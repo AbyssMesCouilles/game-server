@@ -358,3 +358,13 @@ body.menu-open .hud-bl { display: none; }
 .hb-ico svg { width: 44px; height: 22px; color: #fff; }
 .hb-slot { width: 92px; }
 .reconnect { position: fixed; left: 50%; top: 40%; transform: translateX(-50%); z-index: 80; background: rgba(9,12,17,0.9); padding: 16px 24px; border-radius: 8px; border: 1px solid var(--line); font-weight: 600; }
+
+/* "Vous avez éliminé" au-dessus de l'inventaire */
+.kill-notice { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); font-family: var(--display); font-size: 22px; letter-spacing: 1px; white-space: nowrap; text-shadow: 0 2px 6px #000; opacity: 0; pointer-events: none; }
+.kill-notice b { color: var(--danger); font-size: 26px; }
+.kill-notice .kn-label { color: #fff; font-weight: 700; letter-spacing: 3px; font-size: 16px; }
+.kill-notice .kn-head { color: #ffd84a; font-weight: 700; font-size: 16px; }
+.kill-notice .kn-streak { color: #ff8a3d; font-weight: 700; }
+.kill-notice.show { animation: killIn 2.6s ease-out forwards; }
+@keyframes killIn { 0% { opacity: 0; transform: translateX(-50%) scale(1.3); } 8% { opacity: 1; transform: translateX(-50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+.pickup-why { position: absolute; left: 50%; top: 66%; transform: translateX(-50%); background: rgba(9,12,17,0.75); padding: 6px 14px; border-radius: 4px; font-size: 14px; color: var(--muted); }

@@ -145,10 +145,13 @@ export class PlaygroundGame {
       r.tag.innerHTML = `<div class="nt-name"></div><div class="nt-hp"><div></div></div>`; r.tag.querySelector(".nt-name").textContent = p.name;
       this.dom.tags.appendChild(r.tag);
       p.onChange(() => {
-        const last = r.snaps[r.snaps.length - 1];
-        if (!last || last.x !== p.x || last.y !== p.y || last.z !== p.z || last.ry !== p.ry) {
-          r.snaps.push({ t: performance.now(), x: p.x, y: p.y, z: p.z, ry: p.ry }); if (r.snaps.length > 30) r.snaps.shift();
-        }
+        // Horloge de l'envoyeur : un joueur avec une connexion qui "hoquette" ou peu de FPS reste fluide chez les autres
+        const recv = performance.now(), last = r.snaps[r.snaps.length - 1];
+        if (p.ts && p.ts !== r.lastTs) {
+          const o = recv - p.ts; r.offset = r.offset == null ? o : Math.min(o, r.offset + 1.5); r.lastTs = p.ts;
+          const t = p.ts + r.offset;
+          if (!last || t > last.t) { r.snaps.push({ t, x: p.x, y: p.y, z: p.z, ry: p.ry }); if (r.snaps.length > 40) r.snaps.shift(); }
+        } else if (!p.ts && (!last || last.x !== p.x || last.z !== p.z || last.y !== p.y)) { r.snaps.push({ t: recv, x: p.x, y: p.y, z: p.z, ry: p.ry }); if (r.snaps.length > 40) r.snaps.shift(); }
         r.target.set(p.x, p.y, p.z); r.ry = p.ry;
         if (r.char.healing !== p.healing) r.char.setHealing(p.healing);
         if (p.emoteSeq !== r.emoteSeq) { r.emoteSeq = p.emoteSeq; if (p.emote) r.char.playEmote(p.emote); }
@@ -220,7 +223,7 @@ export class PlaygroundGame {
       this.startRagdoll(this.me, imp.add(this.vel.clone().multiplyScalar(0.5)));
       this.vel.set(0, 0, 0);
     } else {
-      if (me && m.killer === me.name && !m.self) audio.play("kill");
+      if (me && m.killer === me.name && !m.self) { audio.play("kill"); this.killNotice(m.victim, m.weapon === "headshot", m.streak); }
       const r = this.remotes.get(m.victimSid);
       if (r) this.startRagdoll(r.char, imp);
     }
@@ -273,6 +276,14 @@ export class PlaygroundGame {
       if (e.h === "w" || e.h === "b") { this.fx.impact(at, e.m); if (impacts++ < 3) audio.play("impact", { ...this.spatial(at), mat: e.m }); }
       else if (e.h === "p") this.fx.blood(at, m.w === "shotgun" ? 6 : 12);
     }
+  }
+
+  /** "Vous avez éliminé X" au-dessus de l'inventaire. */
+  killNotice(name, head, streak) {
+    const el = document.getElementById("killNotice");
+    el.innerHTML = `<span class="kn-label">VOUS AVEZ ÉLIMINÉ</span> <b></b>${head ? ' <span class="kn-head">TÊTE</span>' : ""}${streak >= 2 ? ` <span class="kn-streak">🔥 ${streak}</span>` : ""}`;
+    el.querySelector("b").textContent = name;
+    el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
   }
 
   /** Petit message au centre (objet ramassé…). */
@@ -719,8 +730,8 @@ export class PlaygroundGame {
 
     this.frame++;
     if (!this.dead) this.simulate(dt);
-    if (this.keysEnabled && GUNS[this.gun]?.auto && this.keys.has(settings.binds.attack) && !this.wheel.open) this.fire(true);
     else this.ledge = null;
+    if (!this.dead && this.keysEnabled && GUNS[this.gun]?.auto && this.keys.has(settings.binds.attack) && !this.wheel.open) this.fire(true);
     if (!this.ragdolls.has(this.me)) this.me.root.position.copy(this.pos);
     this.me.update(dt, Math.hypot(this.vel.x, this.vel.z));
     this.updateRemotes(dt);
@@ -1027,6 +1038,19 @@ export class PlaygroundGame {
       const html = `<kbd>${keyLabel(settings.binds.jump)}</kbd> ${label}`;
       if (p.innerHTML !== html) p.innerHTML = html;
     } else p.classList.add("hidden");
+    // Objet au sol qu'on ne peut pas prendre : on dit pourquoi (au lieu d'avoir l'impression d'un bug)
+    if (this.frame % 10 === 0) {
+      let why = "";
+      for (const pk of this.room.state.pickups.values()) {
+        if (Math.hypot(pk.x - this.pos.x, pk.z - this.pos.z) > 1.6 || Math.abs(pk.y - this.pos.y) > 1.6) continue;
+        if (pk.kind === "bandage" && this.bandages >= 5) why = "Bandages au maximum (5)";
+        else if (pk.kind === "kit" && this.kits >= 2) why = "Kits de soin au maximum (2)";
+        else if (GUNS[pk.kind] && this.primary === pk.kind) why = `Tu as déjà ${pk.kind === "ar" ? "un fusil d'assaut" : "un pompe"}`;
+        if (why) break;
+      }
+      const pw = this.dom.pickupWhy ??= document.getElementById("pickupWhy");
+      if (pw.textContent !== why) { pw.textContent = why; pw.classList.toggle("hidden", !why); }
+    }
     // Peu de vie : battements de cœur + image désaturée
     const low = !this.dead && this.hp <= 35;
     if (low) { this.heartT -= dt; if (this.heartT <= 0) { this.heartT = 0.55 + this.hp / 60; audio.play("heartbeat", { vol: 0.8 }); } }
@@ -1059,7 +1083,7 @@ export class PlaygroundGame {
   sendState(force) {
     this.sendT = 0;
     if (this.dead && !force) return;
-    this.room.send("state", { x: +this.pos.x.toFixed(3), y: +this.pos.y.toFixed(3), z: +this.pos.z.toFixed(3), ry: +this.me.root.rotation.y.toFixed(3), pitch: +this.pitch.toFixed(2), anim: this.anim });
+    this.room.send("state", { ts: Math.floor(performance.now()) >>> 0, x: +this.pos.x.toFixed(3), y: +this.pos.y.toFixed(3), z: +this.pos.z.toFixed(3), ry: +this.me.root.rotation.y.toFixed(3), pitch: +this.pitch.toFixed(2), anim: this.anim });
   }
 
   render() { this.renderer.render(this.scene, this.camera); }

@@ -16,7 +16,7 @@ class PlayerState extends Schema {
     this.id = ""; this.name = ""; this.skin = "default";
     this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.pitch = 0;
     this.anim = "idle"; this.emote = ""; this.emoteSeq = 0; this.punchSeq = 0;
-    this.hp = 100; this.dead = false;
+    this.hp = 100; this.dead = false; this.ts = 0;
     this.weapon = "fists"; this.primary = ""; this.bandages = 2; this.kits = 0; this.healing = "";
     // tableau des scores
     this.kills = 0; this.deaths = 0; this.dmgDealt = 0; this.dmgTaken = 0; this.streak = 0; this.bestStreak = 0;
@@ -27,7 +27,7 @@ defineTypes(PlayerState, {
   id: "string", name: "string", skin: "string",
   x: "number", y: "number", z: "number", ry: "number", pitch: "number",
   anim: "string", emote: "string", emoteSeq: "uint16", punchSeq: "uint16",
-  hp: "uint8", dead: "boolean",
+  hp: "uint8", dead: "boolean", ts: "uint32",
   weapon: "string", primary: "string", bandages: "uint8", kits: "uint8", healing: "string",
   kills: "uint16", deaths: "uint16", dmgDealt: "uint32", dmgTaken: "uint32", streak: "uint16", bestStreak: "uint16",
   headshots: "uint16", shots: "uint32", hits: "uint32", healsUsed: "uint16",
@@ -131,6 +131,7 @@ class PlaygroundRoom extends Room {
       p.x = Math.max(-HALF, Math.min(HALF, x)); p.y = Math.max(-6, Math.min(30, y)); p.z = Math.max(-HALF, Math.min(HALF, z));
       p.ry = Number(m.ry) || 0; p.pitch = Math.max(-1.6, Math.min(1.6, Number(m.pitch) || 0));
       if (ANIMS.has(m.anim)) p.anim = m.anim;
+      const ts = Number(m.ts); if (Number.isFinite(ts)) p.ts = ts >>> 0; // heure d'envoi du joueur (lissage chez les autres)
       // historique des positions (compensation de latence)
       let h = this.history.get(sid); if (!h) this.history.set(sid, h = []);
       h.push({ t: Date.now(), x: p.x, y: p.y, z: p.z, anim: p.anim }); if (h.length > 40) h.shift();
@@ -247,7 +248,8 @@ class PlaygroundRoom extends Room {
   }
 
   // ---------- Compensation de latence ----------
-  rewindFor(sid) { return Math.min(300, (this.rtt.get(sid) || 80) / 2 + 100); } // demi-ping + délai d'interpolation des clients
+  // demi-ping + délai d'interpolation, plafonné : un joueur avec un très mauvais ping n'avantage pas ses tirs au détriment des autres
+  rewindFor(sid) { return Math.min(200, (this.rtt.get(sid) || 80) / 2 + 110); }
   posAt(sid, ago) {
     const p = this.state.players.get(sid), h = this.history.get(sid);
     if (!h?.length) return p;
@@ -279,7 +281,7 @@ class PlaygroundRoom extends Room {
     const now = Date.now();
     for (const [id, pk] of [...this.state.pickups.entries()]) {
       if (!this.state.pickups.has(id)) continue;
-      if (Math.hypot(pk.x - p.x, pk.z - p.z) > 1.1 || Math.abs(pk.y - p.y) > 1.3) continue;
+      if (Math.hypot(pk.x - p.x, pk.z - p.z) > 1.5 || Math.abs(pk.y - p.y) > 1.6) continue;
       const di = this.dropInfo.get(id);
       if (di && di.by === client.sessionId && now - di.t < 2000) continue; // on ne ramasse pas tout de suite ce qu'on vient de lâcher
       if (pk.kind === "bandage") { if (p.bandages >= HEALS.bandage.max) continue; p.bandages++; }
