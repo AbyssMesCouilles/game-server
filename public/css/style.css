@@ -218,7 +218,7 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 
 .toast.invite { border-left-color: var(--accent); }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 
-#loading { z-index: 90; flex-direction: column; gap: 18px; }
+#loading { z-index: 90; flex-direction: column; gap: 18px; white-space: pre-line; text-align: center; }
 .spinner { width: 42px; height: 42px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 

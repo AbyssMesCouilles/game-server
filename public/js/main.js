@@ -71,8 +71,9 @@ $("loginForm").onsubmit = e => {
   audio.play("click"); show("login", false); connect(name);
 };
 
+let connectTries = 0;
 async function connect(name) {
-  loading("Connexion au serveur…");
+  if (!connectTries) loading("Connexion au serveur…");
   try {
     const room = await net.connectSocial(name);
     room.onMessage("me", me => {
@@ -87,12 +88,19 @@ async function connect(name) {
       if (code === 4001) { toast("Ton compte s'est connecté ailleurs.", "error"); return; }
       if (code !== 1000 && state !== "quit") { toast("Connexion perdue, reconnexion…", "error"); setTimeout(() => reconnect(), 3000); }
     });
-    loading(false); enterLobby();
+    connectTries = 0; loading(false); enterLobby();
   } catch (err) {
     loading(false);
     const msg = String(err?.message || err);
     if (/pseudo/i.test(msg)) showLogin(msg);
-    else { toast("Serveur injoignable. Nouvel essai dans 3 s…", "error"); setTimeout(() => connect(name), 3000); }
+    else {
+      console.error("Connexion échouée :", err);
+      connectTries++;
+      // Render gratuit : le serveur peut mettre ~1 min à se réveiller. On reste sur l'écran de chargement.
+      loading(connectTries < 3 ? "Réveil du serveur… (jusqu'à 1 minute)" : `Le serveur ne répond pas encore… essai ${connectTries}
+(${msg.slice(0, 80)})`);
+      setTimeout(() => connect(name), 4000);
+    }
   }
 }
 async function reconnect() { try { await connect(net.me?.name || net.savedName); if (game) net.setStatus("playground", net.game?.roomId); } catch {} }
