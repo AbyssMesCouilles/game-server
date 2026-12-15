@@ -17,13 +17,13 @@ class SocialRoom extends Room {
     // ---------- Amis ----------
     this.onMessage("friend:request", (client, handle) => {
       const me = client.userData.acc;
-      const target = accounts.findByHandle(handle);
-      if (!target) return client.send("toast", { type: "error", text: "Joueur introuvable. Format : Pseudo#1234" });
+      const target = accounts.findByName(handle);
+      if (!target) return client.send("toast", { type: "error", text: "Aucun joueur ne porte ce pseudo." });
       if (target.id === me.id) return client.send("toast", { type: "error", text: "Tu ne peux pas t'ajouter toi-même." });
       if (me.friends.has(target.id)) return client.send("toast", { type: "info", text: `${target.name} est déjà ton ami.` });
       if (me.incoming.has(target.id)) return this.acceptFriend(me, target);
       me.outgoing.add(target.id); target.incoming.add(me.id); accounts.save();
-      client.send("toast", { type: "ok", text: `Demande envoyée à ${target.name}#${target.tag}` });
+      client.send("toast", { type: "ok", text: `Demande envoyée à ${target.name}` });
       this.notify(target.id, { type: "info", text: `${me.name} veut t'ajouter en ami.` });
       this.pushFriends(me.id); this.pushFriends(target.id);
     });
@@ -41,6 +41,19 @@ class SocialRoom extends Room {
       const me = client.userData.acc, other = accounts.byId.get(id);
       me.friends.delete(id); if (other) other.friends.delete(me.id);
       accounts.save(); this.pushFriends(me.id); this.pushFriends(id);
+    });
+
+    // ---------- Compte : pseudo et skin ----------
+    this.onMessage("rename", (client, name) => {
+      const me = client.userData.acc, err = accounts.rename(me, name);
+      if (err) return client.send("toast", { type: "error", text: err });
+      this.sendMe(client, me); client.send("toast", { type: "ok", text: `Tu t'appelles maintenant ${me.name}.` });
+      this.pushParty(this.parties.get(this.online.get(me.id)?.partyId)); this.pushToFriendsOf(me);
+    });
+    this.onMessage("skin:select", (client, skin) => {
+      const me = client.userData.acc;
+      if (!accounts.selectSkin(me, skin)) return client.send("toast", { type: "error", text: "Ce skin n'est pas débloqué." });
+      this.sendMe(client, me); this.pushParty(this.parties.get(this.online.get(me.id)?.partyId));
     });
 
     // ---------- Présence ----------
@@ -117,17 +130,16 @@ class SocialRoom extends Room {
   }
 
   onAuth(_client, options) {
-    const acc = accounts.login(options.token, options.name);
-    if (!acc) throw new Error("Pseudo invalide (3 à 16 caractères, lettres/chiffres/_/-).");
-    return acc;
+    return accounts.login(options.token, options.name); // lève "Pseudo déjà pris" / "Pseudo invalide"
   }
+  sendMe(client, acc) { client.send("me", { id: acc.id, token: acc.token, name: acc.name, skin: acc.skin, skins: acc.skins }); }
 
   onJoin(client, _options, acc) {
     const prev = this.online.get(acc.id);
     if (prev) { prev.client.leave(4001); this.leaveParty(acc.id); }
     client.userData = { acc };
     this.online.set(acc.id, { client, status: "lobby", roomId: null, partyId: null });
-    client.send("me", { id: acc.id, token: acc.token, name: acc.name, tag: acc.tag, skin: acc.skin });
+    this.sendMe(client, acc);
     this.createParty(acc.id);
     this.pushFriends(acc.id);
     this.pushToFriendsOf(acc);
@@ -185,7 +197,7 @@ class SocialRoom extends Room {
     if (!party) return;
     const members = [...party.members].map(id => {
       const a = accounts.byId.get(id), o = this.online.get(id);
-      return { id, name: a?.name, tag: a?.tag, status: o?.status || "offline", leader: id === party.leader };
+      return { id, name: a?.name, skin: a?.skin || "default", status: o?.status || "offline", leader: id === party.leader };
     });
     const msg = { id: party.id, leader: party.leader, privacy: party.privacy, roomId: party.roomId, members };
     for (const m of party.members) this.online.get(m)?.client.send("party", msg);
@@ -206,7 +218,7 @@ class SocialRoom extends Room {
   describe(id) {
     const a = accounts.byId.get(id); if (!a) return null;
     const o = this.online.get(id), party = this.parties.get(o?.partyId);
-    return { id, name: a.name, tag: a.tag, online: !!o, status: o?.status || "offline", roomId: o?.roomId || null,
+    return { id, name: a.name, skin: a.skin, online: !!o, status: o?.status || "offline", roomId: o?.roomId || null,
              partyId: party?.id || null, partyPublic: party?.privacy === "public", partySize: party?.members.size || 0 };
   }
 

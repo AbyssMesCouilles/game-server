@@ -5,23 +5,27 @@ const KEY = "proto.settings.v1";
 export const ACTIONS = [
   ["forward", "Avancer"], ["back", "Reculer"], ["left", "Gauche"], ["right", "Droite"],
   ["jump", "Sauter / Escalader"], ["sprint", "Sprint"], ["crouch", "S'accroupir"], ["aim", "Viser (zoom)"],
-  ["attack", "Frapper"], ["emote", "Roue d'emotes"],
+  ["attack", "Frapper / Tirer / Utiliser"], ["reload", "Recharger"], ["slot1", "Inventaire : Poings"], ["slot2", "Inventaire : Pistolet"],
+  ["slot3", "Inventaire : Bandage"], ["heal", "Se soigner (bandage direct)"], ["emote", "Roue d'emotes"],
 ];
 
 export const DEFAULT_BINDS = {
   forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD",
   jump: "Space", sprint: "ShiftLeft", crouch: "ControlLeft", aim: "Mouse2", attack: "Mouse0", emote: "KeyB",
+  reload: "KeyR", slot1: "Digit1", slot2: "Digit2", slot3: "Digit3", heal: "KeyH",
 };
 
+// pixelRatio : 1 = résolution de l'écran (au-delà ça coûte très cher en FPS)
 export const QUALITY = {
   low:    { label: "Basse",   shadows: 0,    pixelRatio: 0.75, aa: false },
-  medium: { label: "Moyenne", shadows: 1024, pixelRatio: 1,    aa: true },
-  high:   { label: "Haute",   shadows: 2048, pixelRatio: 1.5,  aa: true },
-  ultra:  { label: "Ultra",   shadows: 4096, pixelRatio: 2,    aa: true },
+  medium: { label: "Moyenne", shadows: 1024, pixelRatio: 1,    aa: false },
+  high:   { label: "Haute",   shadows: 2048, pixelRatio: 1,    aa: true },
+  ultra:  { label: "Ultra",   shadows: 2048, pixelRatio: 1.5,  aa: true },
 };
+export const FPS_CAPS = [60, 120, 144, 180, 240, 360, 0]; // 0 = illimité
 
 const DEFAULTS = {
-  fullscreen: isDesktop, quality: "high", renderScale: 100, fov: 75, sensitivity: 50, showFps: false, showPing: false, showFrameTime: false, cameraShake: 100,
+  fullscreen: isDesktop, quality: "high", renderScale: 100, fov: 75, sensitivity: 50, showFps: false, showPing: false, showFrameTime: false, cameraShake: 100, fpsCap: 0, vsync: true,
   volMaster: 80, volSfx: 80, volMusic: 50,
   binds: { ...DEFAULT_BINDS },
 };

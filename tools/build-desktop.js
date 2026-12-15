@@ -2,14 +2,8 @@
 const fs = require("fs"), path = require("path");
 const ROOT = path.join(__dirname, ".."), OUT = path.join(ROOT, "desktop", "dist");
 fs.rmSync(OUT, { recursive: true, force: true });
-fs.cpSync(path.join(ROOT, "public"), OUT, { recursive: true });
-const three = path.join(ROOT, "node_modules", "three");
-for (const f of ["build/three.module.js", "examples/jsm/loaders/GLTFLoader.js", "examples/jsm/utils/BufferGeometryUtils.js",
-                 "examples/jsm/utils/SkeletonUtils.js", "examples/jsm/objects/Sky.js"]) {
-  const dst = path.join(OUT, "vendor", "three", f);
-  fs.mkdirSync(path.dirname(dst), { recursive: true });
-  fs.copyFileSync(path.join(three, f), dst);
-}
+// seulement le jeu compilé (build/app.js), le style, les données : pas les sources ni three.js en vrac
+fs.cpSync(path.join(ROOT, "public"), OUT, { recursive: true, filter: src => !/[\\/]public[\\/](js|vendor)([\\/]|$)/.test(src) });
 console.log("desktop/dist prêt");
 
 // --build : compile le .exe (Tauri/Rust, profil release optimisé) puis copie le résultat dans release/

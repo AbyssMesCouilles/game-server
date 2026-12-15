@@ -1,5 +1,6 @@
 // Éléments d'interface : toasts, paramètres, liste d'amis.
-import { settings, saveSettings, ACTIONS, DEFAULT_BINDS, QUALITY, keyLabel } from "./settings.js";
+import { settings, saveSettings, ACTIONS, DEFAULT_BINDS, QUALITY, FPS_CAPS, keyLabel } from "./settings.js";
+import { isDesktop } from "./platform.js";
 import { audio } from "./audio.js";
 
 const $ = id => document.getElementById(id);
@@ -21,7 +22,10 @@ export function toast(text, type = "info", { actions = [], timeout = 4000, sound
 
 // ---------- Paramètres ----------
 let listening = null;
-export function openSettings() { $("settings").classList.remove("hidden"); renderSettings(); audio.play("open"); }
+export function openSettings(tab) {
+  $("settings").classList.remove("hidden"); renderSettings(); audio.play("open");
+  if (tab) $("settings").querySelector(`[data-stab="${tab}"]`)?.click();
+}
 export function closeSettings() { stopListening(); $("settings").classList.add("hidden"); audio.play("close"); }
 export const settingsOpen = () => !$("settings").classList.contains("hidden");
 
@@ -31,6 +35,9 @@ function slider(key, label, min, max, unit = "") {
 function renderSettings() {
   $("stab-graphics").innerHTML =
     `<div class="set-row"><label>Qualité graphique</label><div class="seg" data-key="quality">${Object.entries(QUALITY).map(([k, q]) => `<button data-v="${k}" class="${settings.quality === k ? "on" : ""}">${q.label}</button>`).join("")}</div></div>` +
+    `<div class="set-row"><label>Limite de FPS</label><div class="seg" data-key="fpsCap">${FPS_CAPS.map(v => `<button data-v="${v}" class="${settings.fpsCap === v ? "on" : ""}">${v || "∞"}</button>`).join("")}</div></div>` +
+    `<div class="set-row"><label>Synchro verticale (VSync)${isDesktop ? "" : '<span class="note">version PC uniquement</span>'}</label>${isDesktop
+      ? `<button class="toggle ${settings.vsync ? "on" : ""}" data-key="vsync"></button>` : '<span class="muted">Imposée par le navigateur</span>'}</div>` +
     slider("renderScale", "Résolution de rendu", 50, 100, "%") +
     slider("fov", "Champ de vision", 60, 100, "°") +
     slider("sensitivity", "Sensibilité de la souris", 1, 100) +
@@ -81,7 +88,7 @@ export function initSettingsUI() {
       root.querySelectorAll(".stab-view").forEach(v => v.classList.toggle("hidden", v.id !== "stab-" + t.dataset.stab));
       stopListening(); audio.play("click"); return;
     }
-    if (t.parentElement?.classList.contains("seg")) { settings[t.parentElement.dataset.key] = t.dataset.v; saveSettings(t.parentElement.dataset.key); renderSettings(); audio.play("click"); return; }
+    if (t.parentElement?.classList.contains("seg")) { const k = t.parentElement.dataset.key; settings[k] = k === "fpsCap" ? Number(t.dataset.v) : t.dataset.v; saveSettings(t.parentElement.dataset.key); renderSettings(); audio.play("click"); return; }
     if (t.classList.contains("toggle")) { settings[t.dataset.key] = !settings[t.dataset.key]; saveSettings(t.dataset.key); renderSettings(); audio.play("click"); return; }
     if (t.classList.contains("keybind")) { listen(t); audio.play("click"); return; }
     if (t.id === "resetBinds") { settings.binds = { ...DEFAULT_BINDS }; saveSettings("binds"); renderSettings(); audio.play("back"); return; }
@@ -102,7 +109,7 @@ export function renderFriends(data, { party, onAction }) {
   };
   const row = (f, statusText, dotCls, buttons) => {
     const el = document.createElement("div"); el.className = "friend";
-    el.innerHTML = `<span class="dot ${dotCls}"></span><div class="finfo"><span class="fname">${esc(f.name)}</span><span class="ftag">#${esc(f.tag)}</span><div class="fstatus">${statusText}</div></div><div class="factions"></div>`;
+    el.innerHTML = `<span class="dot ${dotCls}"></span><div class="finfo"><span class="fname">${esc(f.name)}</span><div class="fstatus">${statusText}</div></div><div class="factions"></div>`;
     const box = el.querySelector(".factions");
     for (const [label, cls, act, title] of buttons) {
       const b = document.createElement("button"); b.className = `mini ${cls}`; b.textContent = label; if (title) b.title = title;
@@ -125,7 +132,7 @@ export function renderFriends(data, { party, onAction }) {
   section("DEMANDES ENVOYÉES", data.outgoing, f => row(f, "En attente…", "", [["Annuler", "", "decline"]]));
   if (!data.incoming.length && !data.friends.length && !data.outgoing.length) {
     const e = document.createElement("div"); e.className = "empty";
-    e.textContent = "Aucun ami pour l'instant. Ajoute quelqu'un avec son identifiant (Pseudo#1234)."; list.appendChild(e);
+    e.textContent = "Aucun ami pour l'instant. Ajoute quelqu'un avec son pseudo."; list.appendChild(e);
   }
 }
 

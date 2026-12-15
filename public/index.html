@@ -7,12 +7,6 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="css/style.css">
-  <script type="importmap">
-  { "imports": {
-      "three": "/vendor/three/build/three.module.js",
-      "three/addons/": "/vendor/three/examples/jsm/"
-  } }
-  </script>
 </head>
 <body>
   <canvas id="scene"></canvas>
@@ -56,7 +50,7 @@
         <button id="settingsBtn" class="icon-btn" title="Paramètres">
           <svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.3 7.3 0 0 0 1.7 1L11 21h4l.4-2.9a7.3 7.3 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 16.5 12 3.5 3.5 0 0 1 13 15.5z" fill="currentColor"/></svg>
         </button>
-        <div class="player-chip"><span class="dot online"></span><span id="meName">—</span><span id="meTag" class="muted"></span></div>
+        <button id="playerChip" class="player-chip" title="Changer de pseudo"><span class="dot online"></span><span id="meName">—</span><span class="muted">✎</span></button>
       </div>
     </header>
 
@@ -93,12 +87,17 @@
 
     <section id="tab-skins" class="tab-view hidden">
       <div class="skins-col">
-        <div class="section-label">SKINS</div>
+        <div class="section-label">SKINS <span class="muted">— clique pour voir l'aperçu sur ton perso</span></div>
         <div id="skinGrid" class="skin-grid"></div>
+        <div id="skinDetail" class="skin-detail">
+          <div><div id="skinDetailName" class="skin-name">Défaut</div><div id="skinDetailState" class="muted">Équipé</div></div>
+          <button id="skinSelectBtn" class="btn primary small">SÉLECTIONNER</button>
+        </div>
       </div>
     </section>
   </div>
 
+  <div id="lobbyNames" class="lobby-names"></div>
   <!-- HUD en jeu -->
   <div id="hud" class="hidden">
     <div id="nametags"></div>
@@ -107,6 +106,9 @@
     <div class="hud-tl"><div class="hud-mode">PLAYGROUND</div><div id="hudPlayers" class="muted">1 joueur</div></div>
     <div id="killfeed"></div>
     <div id="climbPrompt" class="climb-prompt hidden"></div>
+    <div id="hotbar" class="hotbar"></div>
+    <div id="ammo" class="ammo hidden"></div>
+    <div id="healBar" class="heal-bar hidden"><div class="heal-label">🩹 Bandage… reste immobile</div><div class="heal-track"><div id="healFill"></div></div></div>
     <div id="dmgPop" class="dmg-pop"></div>
     <div class="hud-bl">
       <div id="hpRow" class="stat-row"><span class="stat-label">VIE</span><div class="stat-bar hp"><div id="hpLag" class="lag"></div><div id="hpBar"></div></div><span id="hpText">100</span></div>
@@ -139,9 +141,9 @@
         <div class="party-head"><div class="fl-title">TON SALON</div><div id="privacySeg2" class="seg small"><button data-v="private">Privé</button><button data-v="public">Public</button></div></div>
         <div id="partyMembers2" class="party-members"></div>
       </div>
-      <div class="my-handle">Ton identifiant : <b id="myHandle">—</b> <button id="copyHandle" class="mini">Copier</button></div>
+      <div class="my-handle">Ton pseudo : <b id="myHandle">—</b> <button id="copyHandle" class="mini">Copier</button></div>
       <form id="addFriendForm" class="add-friend" autocomplete="off">
-        <input id="addFriendInput" placeholder="Pseudo#1234" spellcheck="false">
+        <input id="addFriendInput" placeholder="Pseudo de ton ami" spellcheck="false">
         <button class="btn primary small" type="submit">Ajouter</button>
       </form>
       <div id="friendList" class="friend-list"></div>
@@ -157,12 +159,17 @@
           <button class="stab active" data-stab="graphics">GRAPHISMES</button>
           <button class="stab" data-stab="controls">COMMANDES</button>
           <button class="stab" data-stab="audio">AUDIO</button>
+          <button class="stab" data-stab="account">COMPTE</button>
         </nav>
         <button id="settingsClose" class="icon-btn" title="Fermer">✕</button>
       </div>
       <div id="stab-graphics" class="stab-view"></div>
       <div id="stab-controls" class="stab-view hidden"></div>
       <div id="stab-audio" class="stab-view hidden"></div>
+      <div id="stab-account" class="stab-view hidden">
+        <form id="renameForm" class="set-row" autocomplete="off"><label>Pseudo</label><div class="ctrl"><input id="renameInput" class="text-input" maxlength="16" spellcheck="false"><button class="btn primary small" type="submit">Changer</button></div></form>
+        <p class="muted small-note">Les pseudos sont uniques : tes amis t'ajoutent avec ton pseudo.</p>
+      </div>
     </div>
   </div>
 
@@ -171,6 +178,6 @@
   <div id="perf" class="perf hidden"></div>
   <div id="toasts"></div>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="build/app.js"></script>
 </body>
 </html>

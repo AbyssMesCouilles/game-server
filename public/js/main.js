@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { settings, onSettingsChange, saveSettings, QUALITY } from "./settings.js";
 import { audio } from "./audio.js";
 import { net } from "./net.js";
-import { Character, loadCharacterAssets, EMOTES, skinArt } from "./character.js";
+import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt } from "./character.js";
 import { buildLobbyStage, loadMapData } from "./world.js";
 import { PlaygroundGame } from "./game.js";
 import { isDesktop, setFullscreen, quitApp } from "./platform.js";
@@ -14,11 +14,12 @@ const show = (id, on = true) => $(id).classList.toggle("hidden", !on);
 
 // ---------- Rendu ----------
 const canvas = $("scene");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+// L'antialiasing se choisit à la création du contexte (changer la qualité Basse/Moyenne ↔ Haute s'applique au redémarrage)
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !!(QUALITY[settings.quality] || QUALITY.high).aa, powerPreference: "high-performance", stencil: false });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.05, 4000);
+const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.05, 500);
 
 function applyGraphics() {
   const q = QUALITY[settings.quality] || QUALITY.high;
@@ -36,6 +37,11 @@ function applyGraphics() {
 addEventListener("resize", applyGraphics);
 onSettingsChange(k => {
   if (k === "fullscreenSync") return;
+  if (k === "vsync" && isDesktop) {
+    const inv = window.__TAURI__?.core?.invoke;
+    inv?.("set_vsync", { on: settings.vsync }).then(() => toast("VSync modifiée : redémarre le jeu pour l'appliquer.", "info", {
+      timeout: 10000, actions: [{ label: "Redémarrer", cls: "accent", onClick: () => inv("restart_app") }] })).catch(e => toast("VSync : " + e, "error"));
+  }
   if (k === "fullscreen") setFullscreen(settings.fullscreen);
   applyGraphics(); if (k === "binds") game?.renderHints();
 });
@@ -101,11 +107,12 @@ async function connect(name) {
   try {
     const room = await net.connectSocial(name);
     room.onMessage("me", me => {
-      $("meName").textContent = me.name; $("meTag").textContent = "#" + me.tag; $("myHandle").textContent = `${me.name}#${me.tag}`;
+      $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
+      lobbyChar?.setSkin(previewSkin || me.skin); renderSkins();
     });
     room.onMessage("pong", onPong);
     room.onMessage("friends", data => { friendsData = data; refreshFriends(); });
-    room.onMessage("party", p => { party = p; refreshParty(); refreshFriends(); });
+    room.onMessage("party", p => { party = p; refreshParty(); refreshFriends(); syncLobbyMembers(); });
     room.onMessage("parties", list => { publicParties = list; renderPublicParties(list, p => net.social?.send("party:join", p.id)); });
     room.onMessage("toast", t => toast(t.text, t.type));
     room.onMessage("partyInvite", inv => toast(`${inv.from} t'invite dans son salon${inv.inGame ? " (en jeu)" : ""}`, "invite", {
@@ -144,13 +151,22 @@ function enterLobby() {
   state = "lobby"; show("lobby"); show("hud", false); document.body.classList.remove("menu-open");
   audio.stopAmbience(); audio.startMusic();
   net.setStatus("lobby");
-  renderSkins(); refreshParty(); requestPublic();
+  renderSkins(); refreshParty(); requestPublic(); syncLobbyMembers();
 }
 
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b === t));
-  show("tab-play", t.dataset.tab === "play"); show("tab-skins", t.dataset.tab === "skins"); audio.play("click");
+  show("tab-play", t.dataset.tab === "play"); show("tab-skins", t.dataset.tab === "skins"); show("partyPanel", t.dataset.tab === "play"); audio.play("click");
+  if (t.dataset.tab !== "skins") { previewSkin = null; lobbyChar?.setSkin(net.me?.skin || "default"); renderSkins(); }
 });
+$("playerChip").onclick = () => { audio.play("click"); openSettings("account"); };
+$("renameForm").onsubmit = e => {
+  e.preventDefault(); const v = $("renameInput").value.trim();
+  if (!/^[\p{L}\p{N}_-]{3,16}$/u.test(v)) { toast("3 à 16 caractères : lettres, chiffres, _ et -", "error"); return; }
+  if (v === net.me?.name) return;
+  net.social?.send("rename", v); audio.play("click");
+};
+$("renameInput").addEventListener("keydown", e => { if (e.code !== "Escape") e.stopPropagation(); });
 document.querySelectorAll(".mode-card").forEach(c => c.onclick = () => {
   if (c.disabled) return;
   document.querySelectorAll(".mode-card").forEach(b => b.classList.toggle("selected", b === c));
@@ -193,26 +209,54 @@ function refreshParty() {
   btn.textContent = leader ? "JOUER" : party.roomId ? "REJOINDRE LA PARTIE" : "EN ATTENTE DU CHEF";
 }
 
-const SKINS = [
-  { id: "default", name: "Défaut", color: "#8b8f7c", rar: "#8b95a3" },
-  { id: "urban", name: "Urbain", color: "#4b5563", rar: "#46b6ff" },
-  { id: "desert", name: "Désert", color: "#b08d57", rar: "#46b6ff" },
-  { id: "arctic", name: "Arctique", color: "#cfd8e3", rar: "#a26bff" },
-  { id: "neon", name: "Néon", color: "#22d3ee", rar: "#a26bff" },
-  { id: "gold", name: "Doré", color: "#f2b33d", rar: "#ffb020" },
-];
+// ---------- Skins : aperçu sur ton perso, "Sélectionner" seulement si débloqué ----------
+let previewSkin = null;
 const LOCK = `<svg class="lock" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>`;
+const hex = c => "#" + c.toString(16).padStart(6, "0");
 function renderSkins() {
   const grid = $("skinGrid"); grid.innerHTML = "";
+  const owned = net.me?.skins || ["default"], equipped = net.me?.skin || "default", shown = previewSkin || equipped;
   for (const s of SKINS) {
-    const locked = s.id !== "default", el = document.createElement("button");
-    el.className = `skin ${locked ? "locked" : "equipped"}`;
-    el.innerHTML = `<div class="art">${skinArt(s.color)}</div>${locked ? LOCK : ""}<div class="skin-name">${s.name}</div><div class="skin-state">${locked ? "VERROUILLÉ" : "ÉQUIPÉ"}</div><div class="rar" style="background:${s.rar}"></div>`;
-    el.onclick = () => {
-      if (locked) { el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); audio.play("error"); toast("Ce skin n'est pas encore déblocable.", "info", { sound: "back" }); }
-      else { audio.play("click"); lobbyChar?.playEmote("victory"); }
-    };
+    const locked = !owned.includes(s.id), el = document.createElement("button");
+    el.className = `skin ${locked ? "locked" : ""} ${s.id === equipped ? "equipped" : ""} ${s.id === shown ? "previewing" : ""}`;
+    el.innerHTML = `<div class="art">${skinArt(hex(s.color === 0xffffff ? 0x8b8f7c : s.color))}</div>${locked ? LOCK : ""}<div class="skin-name">${s.name}</div><div class="skin-state">${s.id === equipped ? "ÉQUIPÉ" : locked ? "VERROUILLÉ" : "DÉBLOQUÉ"}</div><div class="rar" style="background:${s.rar}"></div>`;
+    el.onclick = () => { audio.play("click"); previewSkin = s.id; lobbyChar?.setSkin(s.id); lobbyChar?.playEmote("victory"); renderSkins(); };
     grid.appendChild(el);
+  }
+  const sel = SKINS.find(s => s.id === shown) || SKINS[0], locked = !owned.includes(sel.id);
+  $("skinDetailName").textContent = sel.name;
+  $("skinDetailState").textContent = sel.id === equipped ? "Équipé" : locked ? "Verrouillé — aperçu seulement" : "Débloqué";
+  const btn = $("skinSelectBtn");
+  btn.disabled = locked || sel.id === equipped;
+  btn.textContent = sel.id === equipped ? "ÉQUIPÉ" : locked ? "🔒 VERROUILLÉ" : "SÉLECTIONNER";
+}
+$("skinSelectBtn").onclick = () => { if (previewSkin) { net.social?.send("skin:select", previewSkin); audio.play("click"); } };
+
+// ---------- Membres du salon affichés à côté de toi dans le lobby ----------
+const lobbyMembers = new Map(); // id -> { char, label }
+const SPOTS = [[-1.9, -0.5, 0.35], [1.9, -0.5, -0.35], [-3.4, -1.3, 0.5]];
+function syncLobbyMembers() {
+  if (!lobby) return;
+  const others = (party?.members || []).filter(m => m.id !== net.me?.id).slice(0, SPOTS.length);
+  for (const [id, lm] of lobbyMembers) if (!others.some(m => m.id === id)) { lm.char.dispose(); lm.label.remove(); lobbyMembers.delete(id); }
+  others.forEach((m, i) => {
+    let lm = lobbyMembers.get(m.id);
+    if (!lm) {
+      lm = { char: new Character(m.skin), label: document.createElement("div") };
+      lm.label.className = "lobby-name"; $("lobbyNames").appendChild(lm.label); lobby.scene.add(lm.char.root); lobbyMembers.set(m.id, lm);
+      lm.char.playEmote("wave");
+    }
+    if (lm.char.skin !== m.skin) lm.char.setSkin(m.skin);
+    const [x, z, ry] = SPOTS[i]; lm.char.root.position.set(x, 0, z); lm.char.root.rotation.y = ry;
+    lm.label.innerHTML = `${m.leader ? '<span class="crown">♛</span> ' : ""}${m.name.replace(/[<>&]/g, "")}`;
+  });
+}
+function updateLobbyLabels() {
+  const v = new THREE.Vector3();
+  for (const lm of lobbyMembers.values()) {
+    v.copy(lm.char.root.position); v.y += 2.05; v.project(camera);
+    lm.label.style.display = state === "lobby" && v.z < 1 ? "" : "none";
+    lm.label.style.left = `${(v.x * 0.5 + 0.5) * innerWidth}px`; lm.label.style.top = `${(-v.y * 0.5 + 0.5) * innerHeight}px`;
   }
 }
 
@@ -220,7 +264,7 @@ function renderSkins() {
 function enterGame(room) {
   loading(false);
   leavingGame = false;
-  state = "game"; show("lobby", false); show("hud"); closePanel(true);
+  state = "game"; show("lobby", false); show("hud"); closePanel(true); updateLobbyLabels();
   audio.stopMusic(); audio.startAmbience(); audio.play("spawn");
   game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId });
   room.onMessage("pong", onPong);
@@ -374,19 +418,23 @@ let ping = null;
 function onPong(t) { if (typeof t === "number") ping = performance.now() - t; }
 setInterval(() => {
   const room = net.game || net.social;
-  try { room?.send("ping", performance.now()); } catch {}
+  if (room?.connection?.isOpen) try { room.send("ping", performance.now()); } catch {}
 }, 1500);
 
 // ---------- Boucle principale ----------
 let last = performance.now(), statT = 0, statN = 0, ftSum = 0, ftMax = 0, emoteT = 6;
 function loop(now) {
   requestAnimationFrame(loop);
+  // Limite de FPS : on saute les images en trop
+  if (settings.fpsCap > 0 && now - last < 1000 / settings.fpsCap - 0.4) return;
   const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
   if (state === "game" && game) { game.update(dt); game.render(); }
   else if (lobby) {
     // Lobby : personnage en idle, caméra qui respire légèrement, emote de temps en temps
     const t = now / 1000;
     lobbyChar.update(dt);
+    for (const lm of lobbyMembers.values()) lm.char.update(dt);
+    updateLobbyLabels();
     emoteT -= dt; if (emoteT <= 0) { emoteT = 9 + Math.random() * 6; if (!lobbyChar.emoting) lobbyChar.playEmote(EMOTES[Math.floor(Math.random() * EMOTES.length)].id); }
     lobby.ring.material.color.setHSL(0.11, 0.85, 0.5 + 0.08 * Math.sin(t * 2));
     const narrow = innerWidth < 900;

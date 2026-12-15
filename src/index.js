@@ -18,8 +18,6 @@ app.get("/stats", async (_req, res) => {
 });
 
 // Le jeu (client) est servi par le même serveur : les joueurs ouvrent juste l'adresse.
-const cache = { maxAge: "1h" };
-app.use("/vendor/three", express.static(path.join(ROOT, "node_modules/three"), cache));
 app.use(express.static(path.join(ROOT, "public"), { maxAge: 0 }));
 
 const gameServer = new Server({

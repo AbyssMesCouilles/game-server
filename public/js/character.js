@@ -1,6 +1,6 @@
 // Personnage humain semi-réaliste (modèle "Soldier" des exemples three.js, animé).
-// Par-dessus les animations du modèle, des poses procédurales ajoutent : emotes, escalade, coups,
-// accroupi, inclinaison en course, réception de saut, réaction aux coups, buste qui suit la visée et ragdoll.
+// Par-dessus les animations du modèle, des poses procédurales ajoutent : emotes, escalade, coups, accroupi
+// (IK des jambes : les pieds restent au sol), glissade, soin, pistolet en main, inclinaisons, ragdoll.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
@@ -12,13 +12,24 @@ let template = null;
 export async function loadCharacterAssets(onProgress) {
   try {
     const gltf = await new GLTFLoader().loadAsync(MODEL_URL, e => e.total && onProgress?.(e.loaded / e.total));
-    gltf.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+    gltf.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; } });
     template = { scene: gltf.scene, clips: gltf.animations };
   } catch (e) {
     console.warn("Modèle non chargé, personnage de secours utilisé.", e);
     template = null;
   }
 }
+
+// ---------- Skins : variantes de couleur / matière du modèle ----------
+export const SKINS = [
+  { id: "default", name: "Défaut", rar: "#8b95a3", color: 0xffffff },
+  { id: "urban", name: "Urbain", rar: "#46b6ff", color: 0x6f7986, roughness: 0.9 },
+  { id: "desert", name: "Désert", rar: "#46b6ff", color: 0xe3c48f },
+  { id: "arctic", name: "Arctique", rar: "#a26bff", color: 0xf4f8ff, emissive: 0x1a2430 },
+  { id: "neon", name: "Néon", rar: "#a26bff", color: 0x5ff2ff, emissive: 0x06505c },
+  { id: "gold", name: "Doré", rar: "#ffb020", color: 0xffcc55, metalness: 0.9, roughness: 0.28 },
+];
+const SKIN_BY_ID = Object.fromEntries(SKINS.map(s => [s.id, s]));
 
 export const EMOTES = [
   { id: "wave", label: "Coucou", icon: "👋", dur: 2.4 },
@@ -29,7 +40,7 @@ export const EMOTES = [
   { id: "victory", label: "Victoire", icon: "🙌", dur: 2.6 },
 ];
 const EMOTE_DUR = Object.fromEntries(EMOTES.map(e => [e.id, e.dur]));
-const MOVING = new Set(["walk", "run", "sprint", "jump", "fall", "climb", "crouchwalk"]);
+const MOVING = new Set(["walk", "run", "sprint", "jump", "fall", "climb", "crouchwalk", "slide"]);
 
 // Directions dans l'espace du personnage : il regarde vers +Z, sa droite est -X.
 const V = (x, y, z) => new THREE.Vector3(x, y, z).normalize();
@@ -50,7 +61,6 @@ function emotePose(id, t) {
   }
   return null;
 }
-
 function climbPose(t) {
   const a = Math.sin(t * 9), b = Math.sin(t * 9 + Math.PI);
   return {
@@ -64,34 +74,53 @@ function fallPose(t) {
   return { legs: { R: [V(-0.15, -0.9, 0.3), V(0, -1, -0.25)], L: [V(0.15, -0.95, 0.1), V(0, -1, -0.15)] },
            arms: { R: [V(-0.8, 0.35 + w, 0.2)], L: [V(0.8, 0.35 - w, 0.2)] } };
 }
-function crouchPose(phase, moving) {
-  const s = moving ? Math.sin(phase) : 0;
-  return { legs: { R: [V(-0.12, -0.5, 0.85 + 0.35 * s), V(0, -1, -0.45)], L: [V(0.12, -0.5, 0.85 - 0.35 * s), V(0, -1, -0.45)] } };
-}
 function ragdollPose(t, energy, seed) {
-  // en vol : membres qui battent l'air ; au sol : bras et jambes écartés, relâchés
   const f = (o) => Math.sin(t * (9 + seed * 3) + o) * energy;
   return {
     arms: { R: [V(-0.9, 0.2 + f(0), 0.3 + f(1)), V(-0.6, 0.4 + f(2), 0.4)], L: [V(0.9, 0.1 + f(3), 0.2 - f(1)), V(0.6, 0.5 - f(2), 0.3)] },
     legs: { R: [V(-0.35, -0.9, 0.15 + f(4)), V(-0.1, -1, -0.2 + f(5) * 0.5)], L: [V(0.4, -0.9, -0.1 - f(4)), V(0.1, -1, 0.1 - f(5) * 0.5)] },
   };
 }
+function healPose(t) {
+  const w = Math.sin(t * 9) * 0.35;
+  return { arms: { R: [V(-0.25, -0.55, 0.8), V(0.55, 0.25 + w * 0.3, 0.6 + w)], L: [V(0.25, -0.6, 0.75), V(-0.55, 0.3 - w * 0.3, 0.6 - w)] } };
+}
 
-const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), qA = new THREE.Quaternion(), qB = new THREE.Quaternion(),
-  qC = new THREE.Quaternion(), qD = new THREE.Quaternion(), qI = new THREE.Quaternion(), vRight = new THREE.Vector3();
+// ---------- Pistolet (géométrie partagée, très légère) ----------
+let pistolProto = null;
+function makePistol() {
+  if (!pistolProto) {
+    const metal = new THREE.MeshStandardMaterial({ color: 0x24272b, metalness: 0.75, roughness: 0.38 });
+    const grip = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.85 });
+    const g = new THREE.Group();
+    const add = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; g.add(m); };
+    add(new THREE.BoxGeometry(0.032, 0.04, 0.19), metal, 0, 0.025, 0.06);        // culasse
+    add(new THREE.BoxGeometry(0.03, 0.025, 0.16), grip, 0, -0.005, 0.05);         // carcasse
+    add(new THREE.BoxGeometry(0.028, 0.1, 0.045), grip, 0, -0.06, -0.015, -0.25); // poignée
+    add(new THREE.CylinderGeometry(0.007, 0.007, 0.02, 8), metal, 0, 0.025, 0.16, Math.PI / 2); // bouche du canon
+    pistolProto = g;
+  }
+  return pistolProto.clone();
+}
+
+const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3(), tmpD = new THREE.Vector3(),
+  qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), qC = new THREE.Quaternion(), qD = new THREE.Quaternion(), qI = new THREE.Quaternion(),
+  vRight = new THREE.Vector3(), ikHip = new THREE.Vector3(), ikT = new THREE.Vector3(), ikK = new THREE.Vector3(), ikHint = new THREE.Vector3();
 
 export class Character {
-  constructor() {
+  constructor(skin = "default") {
     this.root = new THREE.Group();     // aux pieds, orienté par le jeu (rotation.y)
     this.pivot = new THREE.Group();    // centre du corps : inclinaisons, emotes, ragdoll
     this.pivot.position.y = HIP;
     this.root.add(this.pivot);
     this.state = "idle"; this.overlay = null;
-    this.punchT = -1; this.punchSide = 1; this.climbT = 0; this.airT = 0;
-    this.airW = 0; this.overlayW = 0; this.crouchW = 0; this.stepPhase = 0;
+    this.punchT = -1; this.punchSide = 1; this.climbT = 0; this.airT = 0; this.healT = 0; this.recoilT = -1; this.flashT = -1;
+    this.airW = 0; this.overlayW = 0; this.crouchW = 0; this.slideW = 0; this.healW = 0; this.stepPhase = 0;
     this.lean = 0; this.roll = 0; this.landT = -1; this.landK = 0; this.flinchT = -1; this.flinchDir = 0;
-    this.aimPitch = 0; this.ragdoll = null; this.seed = Math.random();
+    this.aimPitch = 0; this.aiming = false; this.weapon = "fists"; this.ragdoll = null; this.seed = Math.random();
     if (template) this.buildFromTemplate(); else this.buildFallback();
+    this.pistol = makePistol(); this.pistol.visible = false; this.root.add(this.pistol);
+    this.setSkin(skin);
   }
 
   buildFromTemplate() {
@@ -99,6 +128,9 @@ export class Character {
     model.rotation.y = Math.PI;               // le modèle regarde vers -Z, on le retourne vers +Z
     model.position.y = -HIP;
     this.pivot.add(model);
+    // matériaux propres à ce personnage (skin et flash rouge individuels)
+    this.materials = [];
+    model.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); this.materials.push(o.material); } });
     this.mixer = new THREE.AnimationMixer(model);
     this.actions = {};
     for (const clip of template.clips) this.actions[clip.name] = this.mixer.clipAction(clip);
@@ -106,6 +138,10 @@ export class Character {
     this.bones = {};
     model.traverse(o => { if (o.isBone) this.bones[o.name.replace("mixamorig", "")] = o; });
     this.weights = { Idle: 1, Walk: 0, Run: 0 };
+    // longueurs des os des jambes (pour l'IK)
+    this.root.updateMatrixWorld(true);
+    const b = this.bones, len = (a, c) => a && c ? a.getWorldPosition(tmpA).distanceTo(c.getWorldPosition(tmpB)) : 0.45;
+    this.legLen = [len(b.RightUpLeg, b.RightLeg), len(b.RightLeg, b.RightFoot)];
   }
 
   buildFallback() {
@@ -114,13 +150,23 @@ export class Character {
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), new THREE.MeshStandardMaterial({ color: 0xd9b38c, roughness: 0.6 }));
     head.position.y = 1.62 - HIP;
     for (const m of [body, head]) { m.castShadow = true; this.pivot.add(m); }
+    this.materials = [mat, head.material];
+  }
+
+  setSkin(id) {
+    const s = SKIN_BY_ID[id] || SKIN_BY_ID.default; this.skin = s.id;
+    for (const m of this.materials || []) {
+      m.userData.base ??= { roughness: m.roughness, metalness: m.metalness };
+      m.color.setHex(s.color); m.emissive?.setHex(s.emissive || 0);
+      m.roughness = s.roughness ?? m.userData.base.roughness; m.metalness = s.metalness ?? m.userData.base.metalness;
+    }
   }
 
   // ---------- Commandes ----------
-  /** idle | walk | run | sprint | aim | jump | fall | climb | emote | crouch | crouchwalk */
+  /** idle | walk | run | sprint | aim | jump | fall | climb | emote | crouch | crouchwalk | slide | heal */
   setState(state) {
     if (state === this.state) return;
-    if (MOVING.has(state)) this.overlay = null;   // bouger annule l'emote ; "idle" ne l'annule pas (évite de couper une emote distante)
+    if (MOVING.has(state)) this.overlay = null;   // bouger annule l'emote ; "idle" ne l'annule pas
     if ((state === "jump" || state === "fall") && this.state !== "jump" && this.state !== "fall") this.airT = 0;
     this.state = state;
   }
@@ -128,29 +174,42 @@ export class Character {
   cancelEmote() { this.overlay = null; if (this.state === "emote") this.state = "idle"; }
   get emoting() { return !!this.overlay; }
   punch() { this.punchT = 0; this.punchSide = -this.punchSide; }
+  recoil() { this.recoilT = 0; }
   land(k) { this.landT = 0; this.landK = Math.min(1, k); }
   flinch(side = 0) { this.flinchT = 0; this.flinchDir = side; }
+  flash() { this.flashT = 0; }
   setAimPitch(p) { this.aimPitch = p; }
+  setAiming(on) { this.aiming = on; }
+  setWeapon(w) { this.weapon = w; this.pistol.visible = w === "pistol" && !this.ragdoll; }
   setLean(forward, roll) { this.leanTarget = forward; this.rollTarget = roll; }
+  /** Position du bout du canon (monde) : d'où partent les balles. */
+  muzzleWorld(out) { return this.pistol.localToWorld(out.set(0, 0.025, 0.18)); }
 
-  /** Active le ragdoll : la position/rotation du corps est pilotée de l'extérieur (physique du jeu). */
-  startRagdoll() { this.ragdoll = { t: 0, energy: 1 }; this.overlay = null; }
-  stopRagdoll() { this.ragdoll = null; this.pivot.quaternion.identity(); this.pivot.position.set(0, HIP, 0); }
+  startRagdoll() { this.ragdoll = { t: 0, energy: 1 }; this.overlay = null; this.pistol.visible = false; }
+  stopRagdoll() { this.ragdoll = null; this.pivot.quaternion.identity(); this.pivot.position.set(0, HIP, 0); this.setWeapon(this.weapon); }
   setRagdollEnergy(e) { if (this.ragdoll) this.ragdoll.energy = e; }
 
   // ---------- Mise à jour ----------
   update(dt, speed = 0) {
     if (this.overlay) { this.overlay.t += dt; if (this.overlay.t > EMOTE_DUR[this.overlay.id]) this.cancelEmote(); }
-    this.overlayW += ((this.overlay ? 1 : 0) - this.overlayW) * Math.min(1, dt * 10);
+    const ease = (w, on, k) => w + ((on ? 1 : 0) - w) * Math.min(1, dt * k);
+    this.overlayW = ease(this.overlayW, this.overlay, 10);
     const inAir = this.state === "jump" || this.state === "fall";
-    this.airW += ((inAir ? 1 : 0) - this.airW) * Math.min(1, dt * 8);
-    this.airT += dt;
-    const crouching = this.state === "crouch" || this.state === "crouchwalk";
-    this.crouchW += ((crouching ? 1 : 0) - this.crouchW) * Math.min(1, dt * 12);
+    this.airW = ease(this.airW, inAir, 8); this.airT += dt;
+    this.crouchW = ease(this.crouchW, this.state === "crouch" || this.state === "crouchwalk", 12);
+    this.slideW = ease(this.slideW, this.state === "slide", 14);
+    this.healW = ease(this.healW, this.state === "heal", 10); if (this.state === "heal") this.healT += dt;
     if (this.state === "climb") this.climbT += dt;
     if (this.punchT >= 0) { this.punchT += dt; if (this.punchT > 0.36) this.punchT = -1; }
+    if (this.recoilT >= 0) { this.recoilT += dt; if (this.recoilT > 0.18) this.recoilT = -1; }
     if (this.landT >= 0) { this.landT += dt; if (this.landT > 0.35) this.landT = -1; }
     if (this.flinchT >= 0) { this.flinchT += dt; if (this.flinchT > 0.35) this.flinchT = -1; }
+    if (this.flashT >= 0) {
+      this.flashT += dt; const k = Math.max(0, 1 - this.flashT / 0.18);
+      const base = SKIN_BY_ID[this.skin]?.emissive || 0;
+      for (const m of this.materials) m.emissive?.setRGB(((base >> 16) & 255) / 255 + 0.9 * k, ((base >> 8) & 255) / 255, (base & 255) / 255);
+      if (k <= 0) this.flashT = -1;
+    }
     this.stepPhase += dt * Math.max(2, speed * 2.6);
     if (this.ragdoll) this.ragdoll.t += dt;
 
@@ -173,56 +232,72 @@ export class Character {
 
     if (this.ragdoll) { this.applyBones(ragdollPose(this.ragdoll.t, this.ragdoll.energy, this.seed), 1); return; }
 
-    // Corps entier : emote, accroupi, réception, inclinaison, réaction aux coups
+    // Corps entier : emote, accroupi, glissade, réception, inclinaison, réaction aux coups
     const pose = this.overlay ? emotePose(this.overlay.id, this.overlay.t) : null;
     const landDip = this.landT >= 0 ? Math.sin(Math.min(1, this.landT / 0.35) * Math.PI) * (0.08 + 0.17 * this.landK) : 0;
     this.lean += ((this.leanTarget || 0) - this.lean) * Math.min(1, dt * 6);
     this.roll += ((this.rollTarget || 0) - this.roll) * Math.min(1, dt * 6);
     const flinch = this.flinchT >= 0 ? Math.sin(Math.min(1, this.flinchT / 0.35) * Math.PI) : 0;
-    this.pivot.position.y = HIP + (pose?.bob || 0) * this.overlayW - 0.4 * this.crouchW - landDip;
-    this.pivot.rotation.set(this.lean + 0.18 * this.crouchW - 0.3 * flinch + landDip * 0.8, (pose?.sway || 0) * this.overlayW, this.roll + flinch * this.flinchDir * 0.25, "YXZ");
+    this.drop = 0.42 * this.crouchW + 0.5 * this.slideW + landDip;
+    this.pivot.position.y = HIP + (pose?.bob || 0) * this.overlayW - this.drop;
+    this.pivot.rotation.set(this.lean * (1 - this.slideW) + 0.22 * this.crouchW - 0.45 * this.slideW - 0.3 * flinch + landDip * 0.8,
+      (pose?.sway || 0) * this.overlayW, this.roll + flinch * this.flinchDir * 0.25, "YXZ");
 
     if (!this.mixer) return;
-    // Poses procédurales sur les os
     let p = null, w = 0;
     if (this.overlay) { p = pose; w = this.overlayW; }
     else if (this.state === "climb") { p = climbPose(this.climbT); w = 1; }
     else if (this.airW > 0.01) { p = this.state === "fall" && this.airT > 0.5 ? fallPose(this.airT) : JUMP_POSE; w = this.airW * 0.85; }
-    else if (this.crouchW > 0.01) { p = crouchPose(this.stepPhase, this.state === "crouchwalk"); w = this.crouchW * 0.9; }
-    else if (this.landT >= 0) { p = crouchPose(0, false); w = Math.sin(Math.min(1, this.landT / 0.35) * Math.PI) * 0.6 * (0.3 + this.landK); }
+    else if (this.healW > 0.01) { p = healPose(this.healT); w = this.healW; }
     this.applyBones(p, w);
   }
 
   applyBones(pose, w) {
-    const punching = this.punchT >= 0 && !this.ragdoll;
-    const aiming = Math.abs(this.aimPitch) > 0.02 && !this.ragdoll && !this.overlay;
-    if (!pose && !punching && !aiming) return;
+    const b = this.bones;
     this.root.updateMatrixWorld(true);
     this.pivot.getWorldQuaternion(qC);
-    const b = this.bones;
-    const aim = (bone, child, dir, weight) => {
+    const aimWorld = (bone, child, want, weight) => {
       if (!bone || !child || weight <= 0) return;
       bone.getWorldPosition(tmpA); child.getWorldPosition(tmpB);
       const cur = tmpB.sub(tmpA).normalize();
-      const want = tmpA.copy(dir).applyQuaternion(qC);
       qD.setFromUnitVectors(cur, want); qA.slerpQuaternions(qI, qD, Math.min(1, weight));
       bone.getWorldQuaternion(qB); qB.premultiply(qA);
       bone.parent.getWorldQuaternion(qA).invert();
       bone.quaternion.copy(qA.multiply(qB));
       bone.updateMatrixWorld(true);
     };
+    const aim = (bone, child, dir, weight) => aimWorld(bone, child, tmpC.copy(dir).applyQuaternion(qC), weight);
     const limb = (side, upper, lower, end, dirs, weight) => {
       if (!dirs) return;
       aim(b[side + upper], b[side + lower], dirs[0], weight);
       if (dirs[1]) aim(b[side + lower], b[side + end], dirs[1], weight);
     };
+    // IK à 2 os : la jambe va poser le pied sur "target" (monde), genou vers l'avant
+    const legIK = (side, target, weight) => {
+      const up = b[side + "UpLeg"], knee = b[side + "Leg"], foot = b[side + "Foot"];
+      if (!up || !knee || !foot || weight <= 0) return;
+      const [L1, L2] = this.legLen;
+      up.getWorldPosition(ikHip);
+      const toT = ikT.copy(target).sub(ikHip); let d = toT.length();
+      d = Math.min(d, (L1 + L2) * 0.999); toT.normalize();
+      const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+      ikHint.set(0, 0, 1).applyQuaternion(this.root.quaternion);            // genou vers l'avant du perso
+      ikHint.addScaledVector(toT, -ikHint.dot(toT)).normalize();
+      ikK.copy(ikHip).addScaledVector(toT, a).addScaledVector(ikHint, h);
+      aimWorld(up, knee, tmpD.copy(ikK).sub(ikHip).normalize(), weight);
+      knee.getWorldPosition(ikHip);
+      aimWorld(knee, foot, tmpD.subVectors(target, ikHip).normalize(), weight);
+    };
+    const footAt = (x, y, z) => this.root.localToWorld(tmpD.set(x, y, z)).clone();
+
     // Buste qui suit la visée (haut / bas)
-    if (aiming && b.Spine1) {
+    if (!this.overlay && b.Spine1 && Math.abs(this.aimPitch) > 0.02) {
       vRight.set(-1, 0, 0).applyQuaternion(qC);
-      qA.setFromAxisAngle(vRight, -this.aimPitch * 0.45);
+      qA.setFromAxisAngle(vRight, -this.aimPitch * (this.aiming ? 0.6 : 0.35));
       b.Spine1.getWorldQuaternion(qB); qB.premultiply(qA);
       b.Spine1.parent.getWorldQuaternion(qA).invert();
       b.Spine1.quaternion.copy(qA.multiply(qB)); b.Spine1.updateMatrixWorld(true);
+      this.pivot.getWorldQuaternion(qC);
     }
     if (pose) {
       limb("Right", "Arm", "ForeArm", "Hand", pose.arms?.R, w);
@@ -230,17 +305,56 @@ export class Character {
       limb("Right", "UpLeg", "Leg", "Foot", pose.legs?.R, w);
       limb("Left", "UpLeg", "Leg", "Foot", pose.legs?.L, w);
     }
-    if (punching) {
-      // crochets alternés gauche / droite avec rotation du buste
+    // Accroupi : vraies jambes pliées, pieds au sol (IK), avance en canard
+    if (this.crouchW > 0.01 && !this.ragdoll) {
+      const moving = this.state === "crouchwalk", s = Math.sin(this.stepPhase);
+      const zR = moving ? 0.28 * s : 0.16, zL = moving ? -0.28 * s : -0.08;
+      const yR = 0.09 + (moving ? Math.max(0, Math.cos(this.stepPhase)) * 0.07 : 0), yL = 0.09 + (moving ? Math.max(0, -Math.cos(this.stepPhase)) * 0.07 : 0);
+      legIK("Right", footAt(-0.14, yR, zR), this.crouchW);
+      legIK("Left", footAt(0.14, yL, zL), this.crouchW);
+      if (this.weapon !== "pistol") { limb("Right", "Arm", "ForeArm", "Hand", [V(-0.3, -0.75, 0.55), V(-0.1, -0.2, 1)], this.crouchW * 0.6); limb("Left", "Arm", "ForeArm", "Hand", [V(0.3, -0.75, 0.55), V(0.1, -0.2, 1)], this.crouchW * 0.6); }
+    }
+    // Glissade : jambe avant tendue, jambe arrière pliée, main au sol
+    if (this.slideW > 0.01 && !this.ragdoll) {
+      legIK("Right", footAt(-0.16, 0.1, 0.95), this.slideW);
+      legIK("Left", footAt(0.18, 0.08, 0.15), this.slideW);
+      limb("Left", "Arm", "ForeArm", "Hand", [V(0.6, -0.6, -0.4), V(0.2, -1, -0.2)], this.slideW);
+      if (this.weapon !== "pistol") limb("Right", "Arm", "ForeArm", "Hand", [V(-0.4, 0.15, 0.85), V(-0.1, 0.4, 1)], this.slideW);
+    }
+    // Réception de saut : genoux qui plient
+    if (this.landT >= 0 && this.crouchW < 0.5 && this.slideW < 0.5) {
+      const k = Math.sin(Math.min(1, this.landT / 0.35) * Math.PI) * (0.4 + this.landK * 0.6);
+      legIK("Right", footAt(-0.12, 0.09, 0.08), k); legIK("Left", footAt(0.12, 0.09, -0.02), k);
+    }
+    // Pistolet en main
+    if (this.weapon === "pistol" && !this.overlay && this.state !== "climb" && this.healW < 0.5) {
+      const rec = this.recoilT >= 0 ? Math.sin(Math.min(1, this.recoilT / 0.18) * Math.PI) * 0.45 : 0;
+      if (this.aiming) {
+        const sp = Math.sin(this.aimPitch * 0.6), cp = Math.cos(this.aimPitch * 0.6);
+        limb("Right", "Arm", "ForeArm", "Hand", [V(-0.12, sp * 0.9 - 0.05, cp), V(0.02, sp + rec, cp)], 1);
+        limb("Left", "Arm", "ForeArm", "Hand", [V(0.38, sp * 0.8 - 0.12, cp), V(-0.55, sp + 0.05 + rec, cp)], 1);
+      } else {
+        limb("Right", "Arm", "ForeArm", "Hand", [V(-0.22, -0.78, 0.5), V(-0.05, -0.15 + rec, 1)], 0.9);
+      }
+    }
+    if (this.punchT >= 0 && !this.ragdoll) {
       const k = Math.sin(Math.min(1, this.punchT / 0.3) * Math.PI), s = this.punchSide;
       const hit = s > 0 ? "Right" : "Left", guard = s > 0 ? "Left" : "Right", x = s > 0 ? -1 : 1;
       limb(hit, "Arm", "ForeArm", "Hand", [V(0.1 * x, 0.22, 1), V(-0.05 * x, 0.18, 1)], k);
       limb(guard, "Arm", "ForeArm", "Hand", [V(-0.35 * x, -0.45, 0.6), V(0.3 * x, 0.65, 0.6)], 0.8);
       this.pivot.rotation.y += -0.35 * k * s;
     }
+    // Le pistolet suit la main droite et vise dans la direction du regard
+    if (this.pistol.visible && b.RightHand) {
+      b.RightHand.getWorldPosition(tmpA);
+      this.root.worldToLocal(tmpA);
+      this.pistol.position.copy(tmpA);
+      const pitch = this.aiming ? this.aimPitch : -0.25;
+      this.pistol.rotation.set(-pitch - (this.recoilT >= 0 ? Math.sin(Math.min(1, this.recoilT / 0.18) * Math.PI) * 0.4 : 0), 0, 0);
+    }
   }
 
-  dispose() { this.root.removeFromParent(); this.mixer?.stopAllAction(); }
+  dispose() { this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); }
 }
 
 /** Petite illustration SVG pour les cartes de skin. */

@@ -12,7 +12,7 @@ tauri = { version = "2", features = [] }
 
 # Compilation optimisée au maximum pour la version finale
 [profile.release]
-opt-level = 3
+opt-level = "s"   # exe plus petit (le jeu lui-même tourne dans le moteur WebView2)
 lto = true
 codegen-units = 1
 panic = "abort"

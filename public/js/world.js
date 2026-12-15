@@ -1,6 +1,7 @@
 // Construction des décors : la map Playground (conteneurs) et la scène du lobby.
 import * as THREE from "three";
 import { Sky } from "three/addons/objects/Sky.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // ---------- Textures procédurales ----------
 function canvasTex(w, h, draw, repeatX = 1, repeatY = 1, srgb = true) {
@@ -102,31 +103,50 @@ function barrelMaterials() {
   };
 }
 
+// Découpe une BoxGeometry en ses 6 faces (une géométrie par face) pour les regrouper par matériau.
+function boxFaces(geo) {
+  const ng = geo.toNonIndexed(), out = [];
+  for (const g of geo.groups) {
+    const f = new THREE.BufferGeometry();
+    for (const name of ["position", "normal", "uv"]) {
+      const a = ng.attributes[name];
+      f.setAttribute(name, new THREE.BufferAttribute(a.array.slice(g.start * a.itemSize, (g.start + g.count) * a.itemSize), a.itemSize));
+    }
+    out.push(f);
+  }
+  ng.dispose(); return out;
+}
+
 export function buildPlayground(renderer) {
   const scene = new THREE.Scene();
   const colliders = [];   // boîtes alignées { min, max, mat, climbable, disabled, mesh }
   const solids = [];      // meshes pour la collision caméra
-  const props = new Map(); // id -> { type, collider, mesh, mats }
+  const props = new Map(); // id -> { type, collider, mat }
   const HALF = MAP.half;
+  const buckets = new Map(); // matériau -> géométries statiques à fusionner (1 appel de dessin par matériau)
+  const addStatic = (geo, mat) => { if (!buckets.has(mat)) buckets.set(mat, []); buckets.get(mat).push(geo); };
 
-  // Ciel physique + lumière du soleil
-  const sky = new Sky(); sky.scale.setScalar(3000); scene.add(sky);
-  const u = sky.material.uniforms;
-  u.turbidity.value = 6; u.rayleigh.value = 1.6; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8;
+  // Ciel physique calculé UNE fois dans une cubemap (au lieu de recalculer le shader à chaque image)
   const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(58), THREE.MathUtils.degToRad(135));
-  u.sunPosition.value.copy(sunDir);
+  const skyScene = new THREE.Scene(), sky = new Sky(); sky.scale.setScalar(50); skyScene.add(sky);
+  const u = sky.material.uniforms;
+  u.turbidity.value = 6; u.rayleigh.value = 1.6; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8; u.sunPosition.value.copy(sunDir);
+  const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+  new THREE.CubeCamera(0.1, 100, cubeRT).update(renderer, skyScene);
+  scene.background = cubeRT.texture;
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const envScene = new THREE.Scene(); const skyCopy = new Sky(); skyCopy.scale.setScalar(50); skyCopy.material.uniforms.sunPosition.value.copy(sunDir);
-  skyCopy.material.uniforms.turbidity.value = 6; envScene.add(skyCopy);
-  scene.environment = pmrem.fromScene(envScene, 0.04).texture; scene.environmentIntensity = 0.55;
+  scene.environment = pmrem.fromScene(skyScene, 0.04).texture; scene.environmentIntensity = 0.55;
+  pmrem.dispose(); sky.geometry.dispose(); sky.material.dispose();
   scene.fog = new THREE.Fog(0xb9c4cc, 60, 260);
 
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
-  sun.position.copy(sunDir).multiplyScalar(60); sun.castShadow = true;
-  const sc = sun.shadow.camera; sc.left = -42; sc.right = 42; sc.top = 42; sc.bottom = -42; sc.near = 1; sc.far = 160;
-  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+  sun.position.copy(sunDir).multiplyScalar(50); sun.castShadow = true;
+  const sc = sun.shadow.camera; sc.left = -28; sc.right = 28; sc.top = 28; sc.bottom = -28; sc.near = 1; sc.far = 120; // ombres autour du joueur
+  sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
   scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x5b5246, 0.6));
+  // Lumière réutilisable pour les flashs (explosions, tirs) : jamais ajoutée/retirée → pas de recompilation des shaders
+  const flashLight = new THREE.PointLight(0xffa040, 0, 30, 1.6); scene.add(flashLight);
 
   // Sol
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), groundMaterial());
@@ -134,30 +154,41 @@ export function buildPlayground(renderer) {
   ground.material.map.repeat.set(40, 40);
   scene.add(ground);
 
-  const addBox = (cx, cy, cz, sx, sy, sz, material, mat = "concrete", climbable = true) => {
+  const collider = (cx, cy, cz, sx, sy, sz, mat, climbable = true, mesh = null) => {
+    const col = { min: new THREE.Vector3(cx - sx / 2, cy, cz - sz / 2), max: new THREE.Vector3(cx + sx / 2, cy + sy, cz + sz / 2), mat, climbable, disabled: false, mesh };
+    colliders.push(col); return col;
+  };
+  // Boîte statique : fusionnée avec les autres du même matériau
+  const staticBox = (cx, cy, cz, sx, sy, sz, materials, mat, climbable = true) => {
+    const geo = new THREE.BoxGeometry(sx, sy, sz); geo.translate(cx, cy + sy / 2, cz);
+    const list = Array.isArray(materials) ? materials : Array(6).fill(materials);
+    boxFaces(geo).forEach((f, i) => addStatic(f, list[i]));
+    geo.dispose();
+    return collider(cx, cy, cz, sx, sy, sz, mat, climbable);
+  };
+  // Boîte dynamique (destructible) : mesh à part
+  const propBox = (cx, cy, cz, sx, sy, sz, material, mat) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), material);
-    m.position.set(cx, cy + sy / 2, cz); m.castShadow = m.receiveShadow = true; scene.add(m);
-    const col = { min: new THREE.Vector3(cx - sx / 2, cy, cz - sz / 2), max: new THREE.Vector3(cx + sx / 2, cy + sy, cz + sz / 2), mat, climbable, disabled: false, mesh: m };
-    colliders.push(col); solids.push(m);
-    return col;
+    m.position.set(cx, cy + sy / 2, cz); m.castShadow = m.receiveShadow = true; scene.add(m); solids.push(m);
+    return collider(cx, cy, cz, sx, sy, sz, mat, true, m);
   };
 
   // Murs d'enceinte en béton (non escaladables)
   const wallMat = concreteMaterial(); wallMat.map.repeat.set(6, 1);
   const H = MAP.wall.height, T = MAP.wall.thick, S = HALF * 2 + T * 2;
-  addBox(0, 0, -HALF - T / 2, S, H, T, wallMat, "concrete", false);
-  addBox(0, 0, HALF + T / 2, S, H, T, wallMat, "concrete", false);
-  addBox(-HALF - T / 2, 0, 0, T, H, S, wallMat, "concrete", false);
-  addBox(HALF + T / 2, 0, 0, T, H, S, wallMat, "concrete", false);
+  staticBox(0, 0, -HALF - T / 2, S, H, T, wallMat, "concrete", false);
+  staticBox(0, 0, HALF + T / 2, S, H, T, wallMat, "concrete", false);
+  staticBox(-HALF - T / 2, 0, 0, T, H, S, wallMat, "concrete", false);
+  staticBox(HALF + T / 2, 0, 0, T, H, S, wallMat, "concrete", false);
 
   // Conteneurs maritimes (2,44 m de large, 2,59 m de haut)
   const COLORS = [0x2f5f8a, 0x9c2f24, 0x2e6b45, 0xb5762a, 0x6d6f73, 0x8a3b1f, 0x1f4f6e];
   const CW = 2.44, CH = 2.59;
-  for (const [x, z, long, alongX, level, color] of MAP.containers) {
-    const len = long ? 12.19 : 6.06, hex = color ? parseInt(color, 16) : COLORS[Math.floor(Math.random() * COLORS.length)];
+  MAP.containers.forEach(([x, z, long, alongX, level, color], i) => {
+    const len = long ? 12.19 : 6.06, hex = color ? parseInt(color, 16) : COLORS[i % COLORS.length];
     const mats = containerMaterials(hex);
-    addBox(x, level * CH, z, alongX ? len : CW, CH, alongX ? CW : len, [mats.side, mats.side, mats.roof, mats.roof, mats.side, mats.side], "metal");
-  }
+    staticBox(x, level * CH, z, alongX ? len : CW, CH, alongX ? CW : len, [mats.side, mats.side, mats.roof, mats.roof, mats.side, mats.side], "metal");
+  });
 
   // Caisses en bois (destructibles)
   const wood = new THREE.MeshStandardMaterial({ roughness: 0.85, map: canvasTex(256, 256, (g, w, h) => {
@@ -167,32 +198,38 @@ export function buildPlayground(renderer) {
     g.strokeStyle = "#5b4429"; g.lineWidth = 18; g.strokeRect(9, 9, w - 18, h - 18);
     g.beginPath(); g.moveTo(9, 9); g.lineTo(w - 9, h - 9); g.stroke();
   }) });
-  for (const c of MAP.crates) props.set(c.id, { type: "crate", collider: addBox(c.x, c.lvl * 1.1, c.z, 1.1, 1.1, 1.1, wood, "wood"), mat: wood });
+  for (const c of MAP.crates) props.set(c.id, { type: "crate", collider: propBox(c.x, c.lvl * 1.1, c.z, 1.1, 1.1, 1.1, wood, "wood"), mat: wood });
 
   // Barrières béton (destructibles)
   const jersey = concreteMaterial();
   for (const b of MAP.barriers)
-    props.set(b.id, { type: "barrier", collider: addBox(b.x, 0, b.z, b.alongX ? 3.6 : 0.7, 0.9, b.alongX ? 0.7 : 3.6, jersey, "concrete"), mat: jersey });
+    props.set(b.id, { type: "barrier", collider: propBox(b.x, 0, b.z, b.alongX ? 3.6 : 0.7, 0.9, b.alongX ? 0.7 : 3.6, jersey, "concrete"), mat: jersey });
 
-  // Bidons d'essence : explosent quand on les frappe
-  const bm = barrelMaterials(), barrelGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.92, 24);
+  // Bidons d'essence : explosent quand on les frappe ou qu'on leur tire dessus
+  const bm = barrelMaterials(), barrelGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.92, 20);
   for (const g of MAP.barrels) {
-    const col = addBox(g.x, 0, g.z, 0.6, 0.92, 0.6, bm.side, "metal");
+    const col = propBox(g.x, 0, g.z, 0.6, 0.92, 0.6, bm.side, "metal");
     col.mesh.geometry.dispose(); col.mesh.geometry = barrelGeo; col.mesh.material = [bm.side, bm.cap, bm.cap];
     col.mesh.rotation.y = Math.random() * Math.PI;
     props.set(g.id, { type: "barrel", collider: col, mat: bm.side });
   }
 
-  // Décor hors-map (entrepôts lointains, sans collision)
+  // Décor hors-map (entrepôts lointains, sans collision, fusionnés)
   const shed = new THREE.MeshStandardMaterial({ color: 0x7d8288, roughness: 0.8, metalness: 0.2 });
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * Math.PI * 2, d = 70 + Math.random() * 50, w = 20 + Math.random() * 30, h = 8 + Math.random() * 14;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 18 + Math.random() * 20), shed);
-    m.position.set(Math.cos(a) * d, h / 2, Math.sin(a) * d); m.rotation.y = -a; scene.add(m);
+    const geo = new THREE.BoxGeometry(w, h, 18 + Math.random() * 20);
+    geo.rotateY(-a); geo.translate(Math.cos(a) * d, h / 2, Math.sin(a) * d); addStatic(geo, shed);
   }
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a3d40, metalness: 0.7, roughness: 0.4 });
-  for (const [x, z] of [[-28, -28], [28, -28], [-28, 28], [28, 28]]) {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 9, 8), poleMat); p.position.set(x, 4.5, z); p.castShadow = true; scene.add(p);
+  for (const [x, z] of [[-28, -28], [28, -28], [-28, 28], [28, 28]]) { const g = new THREE.CylinderGeometry(0.1, 0.14, 9, 8); g.translate(x, 4.5, z); addStatic(g.toNonIndexed(), poleMat); g.dispose(); }
+
+  // Fusion : un mesh par matériau
+  for (const [mat, geos] of buckets) {
+    const merged = mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g), false);
+    const m = new THREE.Mesh(merged, mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
+    if (mat !== shed && mat !== poleMat) solids.push(m);
+    geos.forEach(g => g.dispose());
   }
 
   /** Active / désactive un objet destructible (mesh + collision). */
@@ -203,7 +240,24 @@ export function buildPlayground(renderer) {
     if (!alive && i >= 0) solids.splice(i, 1); else if (alive && i < 0) solids.push(p.collider.mesh);
   };
 
-  return { scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, spawns: MAP.spawns };
+  return { scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, spawns: MAP.spawns };
+}
+
+// ---------- Objets à ramasser ----------
+let bandageProto = null;
+export function makeBandagePickup() {
+  if (!bandageProto) {
+    const tex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = "#f3f1ea"; g.fillRect(0, 0, w, h); g.fillStyle = "#d22b2b"; g.fillRect(w * 0.4, h * 0.18, w * 0.2, h * 0.64); g.fillRect(w * 0.18, h * 0.4, w * 0.64, h * 0.2); });
+    const g = new THREE.Group();
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.24), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }));
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.16, 16), new THREE.MeshStandardMaterial({ color: 0xf6f4ee, roughness: 0.9 }));
+    roll.rotation.z = Math.PI / 2; roll.position.set(0, 0.15, 0);
+    const glow = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.45, 32), new THREE.MeshBasicMaterial({ color: 0x4fd18b, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
+    glow.rotation.x = -Math.PI / 2; glow.position.y = -0.33; glow.name = "glow";
+    box.castShadow = roll.castShadow = true;
+    g.add(box, roll, glow); bandageProto = g;
+  }
+  return bandageProto.clone();
 }
 
 // ---------- Scène du lobby ----------

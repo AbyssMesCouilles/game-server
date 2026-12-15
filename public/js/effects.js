@@ -18,8 +18,8 @@ const smokeTex = () => {
 };
 
 export class Effects {
-  constructor(scene) {
-    this.scene = scene; this.items = [];
+  constructor(scene, flashLight) {
+    this.scene = scene; this.items = []; this.light = flashLight; this.lightT = 0; this.lightPeak = 0;
     this.tex = { glow: radialTexture("rgba(255,220,150,1)", "rgba(255,120,20,0)"), smoke: smokeTex(), dot: radialTexture("rgba(255,255,255,1)", "rgba(255,255,255,0)"),
       scorch: radialTexture("rgba(10,8,6,0.85)", "rgba(10,8,6,0)") };
     this.boxGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -33,8 +33,7 @@ export class Effects {
 
   /** Grosse explosion de bidon. */
   explosion(pos) {
-    const light = new THREE.PointLight(0xffa040, 0, 30, 1.6); light.position.copy(pos).add(new THREE.Vector3(0, 1, 0)); this.scene.add(light);
-    this.add({ t: 0, life: 0.6, obj: light, upd: (it, k) => { light.intensity = 160 * (1 - k) ** 2; } });
+    this.flash(pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xffa040, 160, 0.6);
     // boule de feu
     for (let i = 0; i < 9; i++) {
       const s = this.sprite(this.tex.glow, new THREE.Color().setHSL(0.06 + Math.random() * 0.06, 1, 0.6), THREE.AdditiveBlending);
@@ -108,21 +107,58 @@ export class Effects {
   }
 
   /** Nuage de poussière (impact violent). */
-  dust(pos, n = 10, color = 0x9c8f7a) {
+  dust(pos, n = 10, color = 0x9c8f7a, size = 1) {
     for (let i = 0; i < n; i++) {
       const s = this.sprite(this.tex.smoke, color, THREE.NormalBlending, 0);
       const v = new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 1.5, (Math.random() - 0.5) * 4);
       s.position.copy(pos);
       this.add({ t: 0, life: 1.2 + Math.random(), obj: s, upd: (it, k, dt) => {
         s.position.addScaledVector(v, dt); v.multiplyScalar(1 - dt * 2.5);
-        s.scale.setScalar(0.6 + k * 2.4); s.material.opacity = Math.min(1, k * 10) * (1 - k) * 0.7;
+        s.scale.setScalar((0.6 + k * 2.4) * size); s.material.opacity = Math.min(1, k * 10) * (1 - k) * 0.7;
       } });
     }
   }
 
+  /** Flash lumineux (une seule lumière réutilisée : aucune recompilation de shader). */
+  flash(pos, color, intensity, life) {
+    if (!this.light) return;
+    if (intensity < this.light.intensity) return;
+    this.light.position.copy(pos); this.light.color.setHex(color); this.lightPeak = intensity; this.lightLife = life; this.lightT = 0;
+    this.light.intensity = intensity;
+  }
+
+  /** Tir : flash du canon + traînée de la balle. */
+  shot(from, to) {
+    this.flash(from, 0xffc070, 12, 0.06);
+    const s = this.sprite(this.tex.glow, 0xffd090, THREE.AdditiveBlending); s.position.copy(from); s.scale.setScalar(0.35);
+    this.add({ t: 0, life: 0.05, obj: s, upd: (it, k) => { s.material.opacity = 1 - k; } });
+    const geo = new THREE.BufferGeometry().setFromPoints([from, to]);
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.scene.add(line);
+    this.add({ t: 0, life: 0.07, obj: line, upd: (it, k) => { line.material.opacity = 0.8 * (1 - k); } });
+  }
+
+  /** Impact de balle sur le décor selon la matière. */
+  impact(pos, mat) {
+    if (mat === "metal") this.sparks(pos.clone().setY(pos.y - 0.5), 10, 0xffd090, 4);
+    else this.dust(pos, 3, mat === "wood" ? 0x8a6a43 : 0xa09a90, 0.35);
+  }
+  /** Impact sur un joueur : gerbe rouge foncé. */
+  blood(pos, n = 12) {
+    const geo = new THREE.BufferGeometry(), p = new Float32Array(n * 3), v = [];
+    for (let i = 0; i < n; i++) { p.set([pos.x, pos.y, pos.z], i * 3); v.push(new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).multiplyScalar(4)); }
+    geo.setAttribute("position", new THREE.BufferAttribute(p, 3));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x8a0d0d, size: 0.07, transparent: true, depthWrite: false }));
+    this.scene.add(pts);
+    this.add({ t: 0, life: 0.5, obj: pts, upd: (it, k, dt) => {
+      for (let i = 0; i < n; i++) { v[i].y -= 12 * dt; p[i * 3] += v[i].x * dt; p[i * 3 + 1] += v[i].y * dt; p[i * 3 + 2] += v[i].z * dt; }
+      geo.attributes.position.needsUpdate = true; pts.material.opacity = 1 - k;
+    } });
+  }
+
   /** Fait trembler un objet (ex. conteneur percuté). */
   wobble(mesh, strength = 0.12) {
-    if (mesh.userData.wobbling) return;
+    if (!mesh || mesh.userData.wobbling) return;
     const base = mesh.position.clone(); mesh.userData.wobbling = true;
     this.add({ t: 0, life: 0.6, obj: null, upd: (it, k) => {
       const a = strength * (1 - k) * Math.sin(k * 50);
@@ -131,6 +167,7 @@ export class Effects {
   }
 
   update(dt) {
+    if (this.light && this.light.intensity > 0) { this.lightT += dt; this.light.intensity = this.lightPeak * Math.max(0, 1 - this.lightT / this.lightLife) ** 2; }
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i]; it.t += dt;
       if (it.t < 0) { if (it.obj) it.obj.visible = false; continue; }
@@ -144,7 +181,7 @@ export class Effects {
     it.done?.();
     if (!it.obj) return;
     it.obj.removeFromParent();
-    if (it.obj.isPoints || (it.obj.isMesh && it.obj.geometry !== this.boxGeo)) it.obj.geometry.dispose();
+    if (it.obj.isPoints || it.obj.isLine || (it.obj.isMesh && it.obj.geometry !== this.boxGeo)) it.obj.geometry.dispose();
     if (it.obj.material && !(it.obj.isMesh && it.obj.geometry === this.boxGeo)) it.obj.material.dispose?.();
   }
   clear() { for (const it of this.items) this.dispose(it); this.items = []; }

@@ -1,4 +1,4 @@
-// Comptes joueurs : pseudo#tag, amis, demandes d'ami.
+// Comptes joueurs : pseudo unique, skins, amis, demandes d'ami.
 // Stockés dans data/accounts.json. Sur Render gratuit, le disque est effacé à chaque
 // redéploiement : à remplacer par une vraie base de données plus tard.
 const fs = require("fs");
@@ -9,11 +9,14 @@ const FILE = path.join(__dirname, "..", "data", "accounts.json");
 const byToken = new Map();   // token -> account
 const byId = new Map();      // id -> account
 
+// Skins existants (seul "default" est débloqué pour l'instant)
+const SKINS = ["default", "urban", "desert", "arctic", "neon", "gold"];
+
 function load() {
   try {
     const raw = JSON.parse(fs.readFileSync(FILE, "utf8"));
     for (const a of raw) {
-      const acc = { ...a, friends: new Set(a.friends), incoming: new Set(a.incoming), outgoing: new Set(a.outgoing) };
+      const acc = { skins: ["default"], ...a, friends: new Set(a.friends), incoming: new Set(a.incoming), outgoing: new Set(a.outgoing) };
       byToken.set(acc.token, acc); byId.set(acc.id, acc);
     }
     console.log(`${byId.size} comptes chargés`);
@@ -35,37 +38,39 @@ function cleanName(raw) {
   return name.length >= 3 ? name : null;
 }
 
-function freeTag(name, exceptId) {
-  for (let i = 0; i < 200; i++) {
-    const tag = String(Math.floor(1000 + Math.random() * 9000));
-    const taken = [...byId.values()].some(a => a.id !== exceptId && a.name.toLowerCase() === name.toLowerCase() && a.tag === tag);
-    if (!taken) return tag;
-  }
-  return String(Date.now() % 10000).padStart(4, "0");
+function findByName(name) {
+  const n = String(name || "").trim().replace(/#\d{4}$/, "").toLowerCase();
+  if (!n) return null;
+  return [...byId.values()].find(a => a.name.toLowerCase() === n) || null;
 }
 
-/** Retrouve ou crée le compte lié au token du navigateur. */
+/** Retrouve ou crée le compte lié au token du navigateur. Lève une erreur si le pseudo est pris. */
 function login(token, rawName) {
-  const name = cleanName(rawName);
   let acc = typeof token === "string" && token.length >= 16 ? byToken.get(token) : null;
-  if (!acc) {
-    if (!name) return null;
-    const newToken = crypto.randomBytes(24).toString("hex");
-    acc = { id: crypto.randomUUID(), token: newToken, name, tag: freeTag(name), skin: "default",
-            friends: new Set(), incoming: new Set(), outgoing: new Set() };
-    byToken.set(acc.token, acc); byId.set(acc.id, acc); save();
-  } else if (name && name !== acc.name) {
-    acc.name = name; acc.tag = freeTag(name, acc.id); save();
-  }
+  if (acc) return acc;
+  const name = cleanName(rawName);
+  if (!name) throw new Error("Pseudo invalide (3 à 16 caractères, lettres/chiffres/_/-).");
+  if (findByName(name)) throw new Error("Pseudo déjà pris, choisis-en un autre.");
+  acc = { id: crypto.randomUUID(), token: crypto.randomBytes(24).toString("hex"), name, skin: "default", skins: ["default"],
+          friends: new Set(), incoming: new Set(), outgoing: new Set() };
+  byToken.set(acc.token, acc); byId.set(acc.id, acc); save();
   return acc;
 }
 
-function findByHandle(handle) {
-  const m = String(handle || "").trim().match(/^(.+)#(\d{4})$/);
-  if (!m) return null;
-  const n = m[1].toLowerCase();
-  return [...byId.values()].find(a => a.name.toLowerCase() === n && a.tag === m[2]) || null;
+/** Change le pseudo (unique). Retourne un message d'erreur ou null. */
+function rename(acc, rawName) {
+  const name = cleanName(rawName);
+  if (!name) return "Pseudo invalide (3 à 16 caractères, lettres/chiffres/_/-).";
+  const other = findByName(name);
+  if (other && other.id !== acc.id) return "Pseudo déjà pris.";
+  acc.name = name; save();
+  return null;
+}
+
+function selectSkin(acc, skin) {
+  if (!SKINS.includes(skin) || !acc.skins.includes(skin)) return false;
+  acc.skin = skin; save(); return true;
 }
 
 load();
-module.exports = { login, byId, byToken, findByHandle, save, cleanName };
+module.exports = { login, rename, selectSkin, byId, byToken, findByName, save, cleanName, SKINS };
