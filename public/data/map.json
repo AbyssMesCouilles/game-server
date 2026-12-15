@@ -1,0 +1,26 @@
+{
+  "half": 30,
+  "wall": { "height": 3.6, "thick": 1 },
+  "containers": [
+    [-8, -6, true, true, 0], [-8, -6, false, true, 1, "9c2f24"], [6, -12, true, false, 0], [12, 4, false, true, 0],
+    [12, 4, false, true, 1], [-16, 10, true, false, 0], [-3, 14, false, false, 0], [2, 2, false, true, 0],
+    [20, -18, true, true, 0], [20, -15.5, true, true, 0], [20, -16.75, true, true, 1, "2e6b45"], [-20, -20, false, false, 0],
+    [-22, 22, true, true, 0], [22, 20, false, false, 0], [22, 20, false, false, 1], [22, 20, false, false, 2, "b5762a"],
+    [-24, -4, false, false, 0], [8, 22, true, true, 0], [-12, 24, false, true, 0]
+  ],
+  "crates": [
+    { "id": "c1", "x": 0, "z": -4, "lvl": 0 }, { "id": "c2", "x": 1.3, "z": -4, "lvl": 0 }, { "id": "c3", "x": 0.6, "z": -4, "lvl": 1 },
+    { "id": "c4", "x": -2, "z": 8, "lvl": 0 }, { "id": "c5", "x": 15, "z": -4, "lvl": 0 }, { "id": "c6", "x": -14, "z": -14, "lvl": 0 },
+    { "id": "c7", "x": -14, "z": -12.8, "lvl": 0 }, { "id": "c8", "x": 10, "z": 14, "lvl": 0 }, { "id": "c9", "x": -11, "z": 3, "lvl": 0 },
+    { "id": "c10", "x": 17.5, "z": 8.8, "lvl": 0 }
+  ],
+  "barriers": [
+    { "id": "b1", "x": -4, "z": -18, "alongX": true }, { "id": "b2", "x": 4, "z": 8, "alongX": false },
+    { "id": "b3", "x": -18, "z": 2, "alongX": true }, { "id": "b4", "x": 14, "z": 12, "alongX": true }
+  ],
+  "barrels": [
+    { "id": "g1", "x": 3.2, "z": -4.6 }, { "id": "g2", "x": -12.2, "z": 4.2 }, { "id": "g3", "x": 16.5, "z": 8 },
+    { "id": "g4", "x": -6, "z": 20 }, { "id": "g5", "x": 12, "z": -4 }
+  ],
+  "spawns": [[-24, -24], [24, -24], [-24, 24], [24, 24], [0, -26], [0, 26], [-26, 0], [26, 0]]
+}

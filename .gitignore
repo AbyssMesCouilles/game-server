@@ -1,5 +1,5 @@
 node_modules
-data/
+/data/
 .claude/
 desktop/dist/
 desktop/src-tauri/target/
