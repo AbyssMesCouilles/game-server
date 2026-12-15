@@ -92,6 +92,8 @@ export class PlaygroundGame {
     room.onMessage("respawn", m => {
       if (m.sid === this.sid) {
         this.teleport(m); this.dead = false; this.hp = 100; this.stopRagdoll(this.me);
+        this.reloadT = 0; this.me.setReload(-1); this.mags.pistol = GUNS.pistol.mag;
+        this.slot = "fists"; this.selectSlot("pistol", true); // l'arme du mort ne reste pas en main
         this.dom.death.classList.add("hidden"); audio.play("spawn"); this.updateHpUi(true);
       } else {
         const r = this.remotes.get(m.sid); if (!r) return;
@@ -154,7 +156,10 @@ export class PlaygroundGame {
         } else if (!p.ts && (!last || last.x !== p.x || last.z !== p.z || last.y !== p.y)) { r.snaps.push({ t: recv, x: p.x, y: p.y, z: p.z, ry: p.ry }); if (r.snaps.length > 40) r.snaps.shift(); }
         r.target.set(p.x, p.y, p.z); r.ry = p.ry;
         if (r.char.healing !== p.healing) r.char.setHealing(p.healing);
-        if (p.emoteSeq !== r.emoteSeq) { r.emoteSeq = p.emoteSeq; if (p.emote) r.char.playEmote(p.emote); }
+        if (p.emoteSeq !== r.emoteSeq) {
+          r.emoteSeq = p.emoteSeq;
+          if (p.emote) { r.char.playEmote(p.emote); r.danceStop?.(); r.danceStop = EMOTES.find(e => e.id === p.emote)?.music ? audio.dance(p.emote, { ...this.spatial(r.char.root.position), vol: this.spatial(r.char.root.position).vol * 0.8 }) : null; }
+        }
         if (p.punchSeq !== r.punchSeq) { r.punchSeq = p.punchSeq; r.char.punch(); audio.play("swing", this.spatial(r.char.root.position)); }
         if (p.anim !== "emote") {
           if ((r.prevAnim === "fall" || r.prevAnim === "jump") && !["fall", "jump", "climb"].includes(p.anim)) {
@@ -216,7 +221,7 @@ export class PlaygroundGame {
     imp.y = Math.max(imp.y, 3.2);
     const me = this.room.state.players.get(this.sid);
     if (m.victimSid === this.sid) {
-      this.dead = true; this.climb = this.mantle = null; this.crouching = false; this.closeWheel(false);
+      this.dead = true; this.climb = this.mantle = null; this.crouching = false; this.closeWheel(false); this.cancelHeal(true);
       audio.play("death");
       this.dom.deathText.textContent = m.self ? "Tu t'es fait exploser — réapparition dans 3 s" : `Éliminé par ${m.killer} — réapparition dans 3 s`;
       this.dom.death.classList.remove("hidden");
@@ -351,6 +356,7 @@ export class PlaygroundGame {
     if (this.bound("attack", c) && !this.wheel.open) this.useSlot();
     SLOTS.forEach((sl, i) => { if (this.bound("slot" + (i + 1), c)) this.selectSlot(sl); });
     if (this.bound("reload", c)) this.startReload();
+    if (this.bound("interact", c) && this.swapTarget) { this.room.send("swap", this.swapTarget); audio.play("equip"); }
     if (this.bound("heal", c)) this.startHeal(this.bandages ? "bandage" : "kit");
     if (this.bound("sprint", c) && settings.sprintMode === "toggle") this.sprintOn = !this.sprintOn;
     if (this.bound("crouch", c)) {
@@ -407,6 +413,7 @@ export class PlaygroundGame {
     if (!this.onGround || this.climb || this.mantle) return;
     this.crouching = false;
     this.me.playEmote(id); this.anim = "emote"; this.sendState(true); this.room.send("emote", id); audio.play("emote");
+    this.danceStop?.(); this.danceStop = EMOTES.find(e => e.id === id)?.music ? audio.dance(id) : null;
   }
 
   // ---------------- Actions ----------------
@@ -737,8 +744,11 @@ export class PlaygroundGame {
     this.updateRemotes(dt);
     this.stepRagdolls(dt);
     this.fx.update(dt);
+    // la musique de danse s'arrête dès que l'emote s'arrête
+    if (this.danceStop && !this.me.emoting) { this.danceStop(); this.danceStop = null; }
+    for (const r of this.remotes.values()) if (r.danceStop && !r.char.emoting) { r.danceStop(); r.danceStop = null; }
     const tt = performance.now() / 1000;
-    for (const m of this.pickups.values()) { m.rotation.y = tt * 1.5 + m.userData.phase; m.position.y = 0.45 + Math.sin(tt * 2.5 + m.userData.phase) * 0.08; }
+    for (const m of this.pickups.values()) { m.rotation.y = tt * 1.5 + m.userData.phase; m.position.y = m.userData.y + 0.45 + Math.sin(tt * 2.5 + m.userData.phase) * 0.08; }
     this.updateCamera(dt);
     this.updateHud(dt);
     this.sendT += dt; if (this.sendT >= SEND_INTERVAL) this.sendState();
@@ -1048,8 +1058,14 @@ export class PlaygroundGame {
         else if (GUNS[pk.kind] && this.primary === pk.kind) why = `Tu as déjà ${pk.kind === "ar" ? "un fusil d'assaut" : "un pompe"}`;
         if (why) break;
       }
+      // arme au sol alors qu'on en a déjà une : on demande avant de remplacer (pas d'échange accidentel en plein combat)
+      this.swapTarget = null;
+      if (this.primary && !this.dead) for (const [id, pk] of this.room.state.pickups) {
+        if (!GUNS[pk.kind] || pk.kind === this.primary || Math.hypot(pk.x - this.pos.x, pk.z - this.pos.z) > 1.6 || Math.abs(pk.y - this.pos.y) > 1.0) continue;
+        this.swapTarget = id; why = `<kbd>${keyLabel(settings.binds.interact)}</kbd> Remplacer ${GUNS[this.primary].name} par ${GUNS[pk.kind].name} ?`; break;
+      }
       const pw = this.dom.pickupWhy ??= document.getElementById("pickupWhy");
-      if (pw.textContent !== why) { pw.textContent = why; pw.classList.toggle("hidden", !why); }
+      if (pw.innerHTML !== why) { pw.innerHTML = why; pw.classList.toggle("hidden", !why); pw.classList.toggle("swap", !!this.swapTarget); }
     }
     // Peu de vie : battements de cœur + image désaturée
     const low = !this.dead && this.hp <= 35;
@@ -1090,7 +1106,7 @@ export class PlaygroundGame {
 
   dispose() {
     for (const [ev, fn] of Object.entries(this.handlers)) window.removeEventListener(ev, fn);
-    for (const r of this.remotes.values()) { r.char.dispose(); r.tag.remove(); }
+    this.danceStop?.(); for (const r of this.remotes.values()) { r.danceStop?.(); r.char.dispose(); r.tag.remove(); }
     this.remotes.clear(); this.ragdolls.clear(); this.me.dispose(); this.fx.clear();
     for (const m of this.pickups.values()) m.removeFromParent(); this.pickups.clear();
     this.dom.healBar.classList.add("hidden");

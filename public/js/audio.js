@@ -267,6 +267,22 @@ class AudioEngine {
     }
   }
 
+  /** Musique de danse (emotes Disco / Robot) : boucle de 8 s. Retourne une fonction pour l'arrêter. */
+  dance(style, opts = {}) {
+    if (!this.ctx || this.ctx.state !== "running") return () => {};
+    const dest = this.out(opts.vol ?? 0.9, opts.pan || 0), b = 60 / (style === "robot" ? 110 : 120), mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+    const bass = style === "robot" ? [33, 33, 36, 31] : [40, 40, 43, 45], lead = style === "robot" ? [69, 72, 76, 72] : [64, 67, 71, 74];
+    for (let i = 0; i * b / 2 < 7.9; i++) {
+      const t = i * b / 2, bar = Math.floor(i / 8) % 4;
+      if (i % 2 === 0) this.tone({ f0: 150, f1: 45, dur: 0.18, vol: 0.45, dest, delay: t });                                   // grosse caisse
+      else this.noise({ dur: 0.04, vol: 0.08, type: "highpass", f0: 7000, dest, delay: t });                                       // charleston
+      if (i % 4 === 2) this.noise({ dur: 0.14, vol: 0.2, type: "bandpass", f0: style === "robot" ? 2500 : 1600, q: 1, dest, delay: t }); // clap
+      this.tone({ type: style === "robot" ? "square" : "sawtooth", f0: mtof(bass[bar] + (i % 2 ? 12 : 0)), dur: b / 2.2, vol: 0.07, dest, delay: t }); // basse
+      if (i % 2 === 0) this.tone({ type: style === "robot" ? "square" : "triangle", f0: mtof(lead[(i / 2) % 4] + (bar % 2 ? 5 : 0)), dur: b / 2, vol: 0.035, dest, delay: t }); // mélodie
+    }
+    return () => { try { dest.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1); } catch {} };
+  }
+
   /** Pas réaliste : un "pas" sourd (talon) puis la pointe, filtrés selon la surface. */
   footstep(mat, g, dest) {
     const r = (a, b) => a + Math.random() * (b - a);

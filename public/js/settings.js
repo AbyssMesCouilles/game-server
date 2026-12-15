@@ -7,13 +7,13 @@ export const ACTIONS = [
   ["jump", "Sauter / Escalader"], ["sprint", "Sprint"], ["crouch", "S'accroupir"], ["aim", "Viser (zoom)"],
   ["attack", "Frapper / Tirer / Utiliser"], ["reload", "Recharger"], ["slot1", "Inventaire 1 : Poings"], ["slot2", "Inventaire 2 : Pistolet"],
   ["slot3", "Inventaire 3 : Arme principale"], ["slot4", "Inventaire 4 : Bandage"], ["slot5", "Inventaire 5 : Kit de soin"],
-  ["heal", "Se soigner (direct)"], ["scoreboard", "Tableau des scores (maintenir)"], ["emote", "Roue d'emotes"],
+  ["heal", "Se soigner (direct)"], ["interact", "Interagir (remplacer l'arme au sol)"], ["scoreboard", "Tableau des scores (maintenir)"], ["emote", "Roue d'emotes"],
 ];
 
 export const DEFAULT_BINDS = {
   forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD",
   jump: "Space", sprint: "ShiftLeft", crouch: "ControlLeft", aim: "Mouse2", attack: "Mouse0", emote: "KeyB",
-  reload: "KeyR", slot1: "Digit1", slot2: "Digit2", slot3: "Digit3", slot4: "Digit4", slot5: "Digit5", heal: "KeyH", scoreboard: "Tab",
+  reload: "KeyR", slot1: "Digit1", slot2: "Digit2", slot3: "Digit3", slot4: "Digit4", slot5: "Digit5", heal: "KeyH", interact: "KeyE", scoreboard: "Tab",
 };
 
 // pixelRatio : 1 = résolution de l'écran (au-delà ça coûte très cher en FPS)

@@ -232,6 +232,31 @@ function renderSkins() {
 }
 $("skinSelectBtn").onclick = () => { if (previewSkin) { net.social?.send("skin:select", previewSkin); audio.play("click"); } };
 
+// ---------- Roue d'emotes dans le lobby (clic sur une emote) ----------
+let lobbyDance = null;
+function openLobbyWheel() {
+  if (state !== "lobby") return;
+  const wrap = $("emoteWheel"), wheel = wrap.querySelector(".wheel");
+  wheel.querySelectorAll(".wheel-slot").forEach(e => e.remove());
+  EMOTES.forEach((em, i) => {
+    const a = (i / EMOTES.length) * Math.PI * 2 - Math.PI / 2, el = document.createElement("button");
+    el.className = "wheel-slot"; el.style.left = `${50 + Math.cos(a) * 34}%`; el.style.top = `${50 + Math.sin(a) * 34}%`;
+    el.innerHTML = `<div class="ico">${em.icon}</div><div class="lbl">${em.label}</div>`;
+    el.onmouseenter = () => { $("wheelCenter").textContent = em.label.toUpperCase(); audio.play("wheel"); };
+    el.onclick = e => { e.stopPropagation(); closeLobbyWheel(); lobbyChar?.playEmote(em.id); audio.play("emote"); lobbyDance?.(); lobbyDance = em.music ? audio.dance(em.id) : null; emoteT = em.dur + 6; };
+    wheel.appendChild(el);
+  });
+  $("wheelCenter").textContent = "EMOTES"; wrap.classList.remove("hidden"); wrap.classList.add("clickable"); audio.play("open", { vol: 0.5 });
+}
+function closeLobbyWheel() { const w = $("emoteWheel"); w.classList.add("hidden"); w.classList.remove("clickable"); }
+$("lobbyEmoteBtn").onclick = e => { e.stopPropagation(); openLobbyWheel(); };
+$("emoteWheel").addEventListener("click", () => { if ($("emoteWheel").classList.contains("clickable")) closeLobbyWheel(); });
+addEventListener("keydown", e => {
+  if (state === "lobby" && e.code === settings.binds.emote && !e.repeat && !settingsOpen() && !panelOpen() && document.activeElement?.tagName !== "INPUT") {
+    $("emoteWheel").classList.contains("hidden") ? openLobbyWheel() : closeLobbyWheel();
+  }
+});
+
 // ---------- Membres du salon affichés à côté de toi dans le lobby ----------
 const lobbyMembers = new Map(); // id -> { char, label }
 const SPOTS = [[-1.9, -0.5, 0.35], [1.9, -0.5, -0.35], [-3.4, -1.3, 0.5]];
@@ -264,7 +289,7 @@ function updateLobbyLabels() {
 function enterGame(room) {
   loading(false);
   leavingGame = false;
-  state = "game"; show("lobby", false); show("hud"); closePanel(true); updateLobbyLabels();
+  state = "game"; show("lobby", false); show("hud"); closePanel(true); updateLobbyLabels(); closeLobbyWheel(); lobbyDance?.(); lobbyDance = null;
   audio.stopMusic(); audio.startAmbience(); audio.play("spawn");
   game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId });
   room.onMessage("pong", onPong);
@@ -457,6 +482,7 @@ function loop(now) {
     // Lobby : personnage en idle, caméra qui respire légèrement, emote de temps en temps
     const t = now / 1000;
     lobbyChar.update(dt);
+    if (lobbyDance && !lobbyChar.emoting) { lobbyDance(); lobbyDance = null; }
     for (const lm of lobbyMembers.values()) lm.char.update(dt);
     updateLobbyLabels();
     emoteT -= dt; if (emoteT <= 0) { emoteT = 9 + Math.random() * 6; if (!lobbyChar.emoting) lobbyChar.playEmote(EMOTES[Math.floor(Math.random() * EMOTES.length)].id); }

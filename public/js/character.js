@@ -38,6 +38,8 @@ export const EMOTES = [
   { id: "clap", label: "Bravo", icon: "👏", dur: 2.4 },
   { id: "shrug", label: "Bof", icon: "🤷", dur: 1.8 },
   { id: "victory", label: "Victoire", icon: "🙌", dur: 2.6 },
+  { id: "disco", label: "Disco", icon: "🪩", dur: 8, music: true },
+  { id: "robot", label: "Robot", icon: "🤖", dur: 8, music: true },
 ];
 const EMOTE_DUR = Object.fromEntries(EMOTES.map(e => [e.id, e.dur]));
 const MOVING = new Set(["walk", "run", "sprint", "jump", "fall", "climb", "crouchwalk", "slide"]);
@@ -58,6 +60,17 @@ function emotePose(id, t) {
       arms: { R: [V(-0.7, 0.35 * s(b), 0.6 * c(b)), V(-0.1, 0.9 * s(b + 1), 0.6)], L: [V(0.7, -0.35 * s(b), -0.6 * c(b) + 0.4), V(0.1, -0.9 * s(b + 1), 0.6)] },
       legs: { R: [V(-0.15, -1, 0.35 * Math.max(0, s(b))), V(0, -1, -0.2)], L: [V(0.15, -1, 0.35 * Math.max(0, -s(b))), V(0, -1, -0.2)] },
       bob: 0.05 * Math.abs(s(b)), sway: 0.35 * s(b * 0.5) }; }
+    case "disco": { // bras pointé vers le ciel puis vers le sol, en rythme (120 BPM)
+      const beat = t * 2, ph = Math.floor(beat) % 2, k = Math.sin((beat % 1) * Math.PI);
+      const up = ph === 0 ? V(-0.55, 0.85, 0.25) : V(0.35, -0.75, 0.5);
+      return { arms: { R: [up, up], L: [V(0.45, -0.7, 0.3), V(-0.2, 0.3, 0.9)] },
+        legs: { R: [V(-0.2, -1, 0.15 * k), V(0, -1, -0.1)], L: [V(0.2, -1, 0.15 * (1 - k)), V(0, -1, -0.1)] },
+        bob: 0.06 * k, sway: (ph ? 0.3 : -0.3) * k }; }
+    case "robot": { // mouvements saccadés (le temps avance par crans)
+      const q = Math.floor(t * 4) / 4, a = Math.floor(q * 2) % 4;
+      const poses = [[V(-0.9, 0, 0.3), V(-0.1, 0, 1)], [V(-0.9, 0, 0.3), V(-0.2, 1, 0.1)], [V(-0.3, -0.9, 0.3), V(0, -0.2, 1)], [V(-0.9, 0.1, 0.2), V(-0.3, -1, 0.1)]];
+      const P = poses[a], Q = poses[(a + 2) % 4];
+      return { arms: { R: P, L: [V(-Q[0].x, Q[0].y, Q[0].z), V(-Q[1].x, Q[1].y, Q[1].z)] }, sway: [0, 0.4, 0, -0.4][a], bob: a % 2 ? 0.03 : 0 }; }
   }
   return null;
 }
@@ -435,9 +448,18 @@ export class Character {
         hand.getWorldPosition(tmpA); this.root.worldToLocal(tmpA); it.position.copy(tmpA);
         if (this.healing) it.rotation.set(0.3, 0, Math.PI / 2);
         else {
-          const pitch = this.aiming ? this.aimPitch : TWO_HANDED.has(this.weapon) ? -0.15 : -0.25;
-          const rec = this.recoilT >= 0 ? Math.sin(Math.min(1, this.recoilT / 0.18) * Math.PI) * (this.weapon === "shotgun" ? 0.6 : 0.35) : 0;
-          it.rotation.set(-pitch - rec + rk * 0.5, 0, rk * 0.7, "YXZ");
+          // l'arme suit les mains : main droite → main gauche (deux mains) ou avant-bras → main (pistolet)
+          const two = TWO_HANDED.has(this.weapon) && rk <= 0 && b.LeftHand;
+          const from = two ? b.RightHand : b.RightForeArm, to = two ? b.LeftHand : b.RightHand;
+          from.getWorldPosition(tmpB); to.getWorldPosition(tmpC);
+          const dir = tmpC.sub(tmpB);
+          if (dir.lengthSq() > 1e-6) {
+            this.root.getWorldQuaternion(qA).invert(); dir.applyQuaternion(qA).normalize();
+            if (two && dir.z < 0.3) dir.set(0, Math.sin(this.aimPitch * 0.6), 1).normalize(); // sécurité si les mains se croisent
+            it.quaternion.setFromUnitVectors(tmpD.set(0, 0, 1), dir);
+          }
+          const rec = this.recoilT >= 0 ? Math.sin(Math.min(1, this.recoilT / 0.18) * Math.PI) * (this.weapon === "shotgun" ? 0.5 : 0.3) : 0;
+          if (rec || rk) it.rotateX(-rec + rk * 0.5).rotateZ(rk * 0.7);
         }
       }
     }

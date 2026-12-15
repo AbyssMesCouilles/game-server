@@ -45,7 +45,7 @@ defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pi
 
 const HALF = MAP.half;
 const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch"]);
-const EMOTES = new Set(["wave", "dance", "salute", "clap", "shrug", "victory"]);
+const EMOTES = new Set(["wave", "dance", "salute", "clap", "shrug", "victory", "disco", "robot"]);
 const PUNCH = { damage: 20, range: 1.9, cooldown: 420 };
 const BLAST = { radius: 7, propRadius: 5, maxDamage: 110, restoreMs: 25000, chainMs: 180 };
 const GUNS = {
@@ -178,6 +178,19 @@ class PlaygroundRoom extends Room {
       if (best) { const k = 1 / best.d; this.damage(sid, best.sid, PUNCH.damage, "fists", { x: best.dx * k * 4, y: 2.2, z: best.dz * k * 4 }); }
     });
 
+    // ---- Remplacer son arme principale par celle au sol (confirmé par le joueur) ----
+    this.onMessage("swap", (client, id) => {
+      const sid = client.sessionId, p = this.state.players.get(sid), pk = this.state.pickups.get(String(id));
+      if (!p || p.dead || !pk || !GUNS[pk.kind] || pk.kind === "pistol" || p.primary === pk.kind) return;
+      if (Math.hypot(pk.x - p.x, pk.z - p.z) > 1.8 || Math.abs(pk.y - p.y) > 1.0) return;
+      const old = p.primary, wasHolding = p.weapon === old;
+      this.state.pickups.delete(pk.id || String(id)); this.dropInfo.delete(String(id));
+      if (old) this.drop(old, pk.x, pk.y, pk.z, sid); // l'ancienne arme prend sa place au sol
+      p.primary = pk.kind; if (wasHolding) p.weapon = pk.kind;
+      this.broadcast("pickup", { sid, kind: pk.kind, x: pk.x, y: pk.y, z: pk.z });
+      if (String(id).startsWith("p")) this.clock.setTimeout(() => this.spawnPickup(), 20000 + Math.random() * 10000);
+    });
+
     // ---- Tir : origine + directions (plusieurs plombs pour le pompe) ----
     this.onMessage("shoot", (client, m = {}) => {
       const sid = client.sessionId, p = this.state.players.get(sid), now = Date.now();
@@ -223,8 +236,8 @@ class PlaygroundRoom extends Room {
       for (const [tsid, { v, head, d }] of dmg) {
         p.hits++; if (head) p.headshots++;
         const t = this.state.players.get(tsid), lethal = t && t.hp <= Math.round(v);
-        const push = m.w === "shotgun" ? (lethal ? 24 : 5) : lethal ? 6 : 2.5;
-        this.damage(sid, tsid, Math.round(v), head ? "headshot" : m.w, { x: d[0] * push, y: m.w === "shotgun" && lethal ? 8 : 0.8, z: d[2] * push });
+        const push = m.w === "shotgun" ? (lethal ? 24 : 2) : lethal ? 6 : 0; // plus de petite poussée à chaque balle reçue
+        this.damage(sid, tsid, Math.round(v), head ? "headshot" : m.w, push ? { x: d[0] * push, y: m.w === "shotgun" && lethal ? 8 : 0.5, z: d[2] * push } : null);
       }
     });
 
@@ -281,15 +294,13 @@ class PlaygroundRoom extends Room {
     const now = Date.now();
     for (const [id, pk] of [...this.state.pickups.entries()]) {
       if (!this.state.pickups.has(id)) continue;
-      if (Math.hypot(pk.x - p.x, pk.z - p.z) > 1.5 || Math.abs(pk.y - p.y) > 1.6) continue;
+      if (Math.hypot(pk.x - p.x, pk.z - p.z) > 1.5 || Math.abs(pk.y - p.y) > 1.0) continue;
       const di = this.dropInfo.get(id);
       if (di && di.by === client.sessionId && now - di.t < 2000) continue; // on ne ramasse pas tout de suite ce qu'on vient de lâcher
       if (pk.kind === "bandage") { if (p.bandages >= HEALS.bandage.max) continue; p.bandages++; }
       else if (pk.kind === "kit") { if (p.kits >= HEALS.kit.max) continue; p.kits++; }
-      else { // arme : remplace l'arme principale, l'ancienne tombe au sol
-        if (p.primary === pk.kind) continue;
-        if (p.primary) this.drop(p.primary, p.x, p.y, p.z, client.sessionId);
-        if (p.weapon === p.primary) p.weapon = pk.kind;
+      else { // arme : ramassée automatiquement seulement si on n'en a pas. Sinon il faut confirmer ("Remplacer ?")
+        if (p.primary) continue;
         p.primary = pk.kind;
       }
       this.state.pickups.delete(id); this.dropInfo.delete(id);
