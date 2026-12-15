@@ -24,5 +24,12 @@ if (process.argv.includes("--build")) {
   fs.copyFileSync(path.join(tgt, "prototype.exe"), path.join(rel, "PROTOTYPE.exe"));
   const nsis = path.join(tgt, "bundle", "nsis");
   for (const f of fs.readdirSync(nsis).filter(f => f.endsWith(".exe"))) fs.copyFileSync(path.join(nsis, f), path.join(rel, f));
+  // Copie aussi sur le Bureau (dossier PROTOTYPE)
+  const desk = path.join(require("os").homedir(), "Desktop", "PROTOTYPE");
+  try {
+    fs.mkdirSync(desk, { recursive: true });
+    for (const f of fs.readdirSync(rel)) fs.copyFileSync(path.join(rel, f), path.join(desk, f));
+    console.log("Copié sur le Bureau : " + desk);
+  } catch (e) { console.warn("Copie sur le Bureau impossible :", e.message); }
   console.log("\n.exe prêts dans le dossier release/");
 }
