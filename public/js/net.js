@@ -1,0 +1,41 @@
+// Connexion au serveur (Colyseus). Le jeu est servi par le serveur lui-même.
+import { Client } from "/vendor/colyseus.mjs";
+const TOKEN_KEY = "proto.token", NAME_KEY = "proto.name";
+const endpoint = location.origin.replace(/^http/, "ws");
+
+export const net = {
+  client: new Client(endpoint),
+  social: null,
+  game: null,
+  me: null,
+  get token() { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } },
+  set token(v) { try { localStorage.setItem(TOKEN_KEY, v); } catch {} },
+  get savedName() { try { return localStorage.getItem(NAME_KEY); } catch { return null; } },
+  set savedName(v) { try { localStorage.setItem(NAME_KEY, v); } catch {} },
+
+  async connectSocial(name) {
+    const room = await this.client.joinOrCreate("social", { token: this.token, name });
+    this.social = room;
+    room.onMessage("me", me => { this.me = me; this.token = me.token; this.savedName = me.name; });
+    return room;
+  },
+
+  async createPlayground() {
+    this.game = await this.client.create("playground", { token: this.token });
+    return this.game;
+  },
+
+  async joinPlayground(roomId) {
+    this.game = await this.client.joinById(roomId, { token: this.token });
+    return this.game;
+  },
+
+  async leaveGame() {
+    const g = this.game; this.game = null;
+    if (g) try { await g.leave(true); } catch {}
+  },
+
+  setStatus(status, roomId) {
+    try { this.social?.send("status", { status, roomId }); } catch {}
+  },
+};

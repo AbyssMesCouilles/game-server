@@ -1,0 +1,59 @@
+// Paramètres joueur (sauvegardés dans le navigateur)
+const KEY = "proto.settings.v1";
+
+export const ACTIONS = [
+  ["forward", "Avancer"], ["back", "Reculer"], ["left", "Gauche"], ["right", "Droite"],
+  ["jump", "Sauter / Escalader"], ["sprint", "Sprint"], ["aim", "Viser (zoom)"],
+  ["attack", "Frapper"], ["emote", "Roue d'emotes"],
+];
+
+export const DEFAULT_BINDS = {
+  forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD",
+  jump: "Space", sprint: "ShiftLeft", aim: "Mouse2", attack: "Mouse0", emote: "KeyB",
+};
+
+export const QUALITY = {
+  low:    { label: "Basse",   shadows: 0,    pixelRatio: 0.75, aa: false },
+  medium: { label: "Moyenne", shadows: 1024, pixelRatio: 1,    aa: true },
+  high:   { label: "Haute",   shadows: 2048, pixelRatio: 1.5,  aa: true },
+  ultra:  { label: "Ultra",   shadows: 4096, pixelRatio: 2,    aa: true },
+};
+
+const DEFAULTS = {
+  quality: "high", renderScale: 100, fov: 75, sensitivity: 50, showFps: false,
+  volMaster: 80, volSfx: 80, volMusic: 50,
+  binds: { ...DEFAULT_BINDS },
+};
+
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || "{}");
+    return { ...DEFAULTS, ...s, binds: { ...DEFAULT_BINDS, ...(s.binds || {}) } };
+  } catch { return structuredClone(DEFAULTS); }
+}
+
+export const settings = load();
+const listeners = new Set();
+
+export function saveSettings(changedKey) {
+  try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch {}
+  listeners.forEach(fn => fn(changedKey));
+}
+export function onSettingsChange(fn) { listeners.add(fn); }
+
+// ---- Libellé lisible d'une touche (respecte la disposition du clavier si possible) ----
+let layoutMap = null;
+navigator.keyboard?.getLayoutMap?.().then(m => { layoutMap = m; }).catch(() => {});
+const NAMES = {
+  Space: "Espace", ShiftLeft: "Maj G", ShiftRight: "Maj D", ControlLeft: "Ctrl G", ControlRight: "Ctrl D",
+  AltLeft: "Alt", AltRight: "Alt Gr", Tab: "Tab", CapsLock: "Verr Maj", Enter: "Entrée", Backspace: "Retour",
+  Mouse0: "Clic gauche", Mouse1: "Clic molette", Mouse2: "Clic droit", Mouse3: "Souris 4", Mouse4: "Souris 5",
+  ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→",
+};
+export function keyLabel(code) {
+  if (!code) return "—";
+  if (NAMES[code]) return NAMES[code];
+  const fromLayout = layoutMap?.get(code);
+  if (fromLayout) return fromLayout.toUpperCase();
+  return code.replace(/^Key|^Digit/, "");
+}

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PROTOTYPE</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+  { "imports": {
+      "three": "/vendor/three/build/three.module.js",
+      "three/addons/": "/vendor/three/examples/jsm/"
+  } }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="vignette"></div>
+
+  <!-- Écran de démarrage -->
+  <div id="splash" class="screen">
+    <div class="splash-inner">
+      <div class="logo big">PROTO<span>TYPE</span></div>
+      <div id="splashStatus" class="splash-status">Chargement…</div>
+      <div class="bar"><div id="splashBar"></div></div>
+      <button id="splashBtn" class="btn primary hidden">CLIQUE POUR COMMENCER</button>
+    </div>
+  </div>
+
+  <!-- Choix du pseudo -->
+  <div id="login" class="screen modal-bg hidden">
+    <form id="loginForm" class="card login-card" autocomplete="off">
+      <div class="logo">PROTO<span>TYPE</span></div>
+      <h2>Choisis ton pseudo</h2>
+      <p class="muted">3 à 16 caractères : lettres, chiffres, _ et -</p>
+      <input id="loginName" maxlength="16" placeholder="Pseudo" spellcheck="false">
+      <div id="loginError" class="error"></div>
+      <button class="btn primary wide" type="submit">VALIDER</button>
+    </form>
+  </div>
+
+  <!-- Lobby -->
+  <div id="lobby" class="hidden">
+    <header class="topbar">
+      <div class="logo">PROTO<span>TYPE</span></div>
+      <nav class="tabs">
+        <button class="tab active" data-tab="play">JOUER</button>
+        <button class="tab" data-tab="skins">SKINS</button>
+      </nav>
+      <div class="topbar-right">
+        <button id="friendsBtn" class="icon-btn" title="Amis">
+          <svg viewBox="0 0 24 24"><path d="M16 11a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-8 1a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm8 1c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4zm-8 .5c-.4 0-.8 0-1.3.1C4.3 13.9 0 15 0 17.5V20h6v-3c0-1.3.7-2.4 2-3.5z" fill="currentColor"/></svg>
+          <span id="friendsBadge" class="badge hidden">0</span>
+        </button>
+        <button id="settingsBtn" class="icon-btn" title="Paramètres">
+          <svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.3 7.3 0 0 0 1.7 1L11 21h4l.4-2.9a7.3 7.3 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 16.5 12 3.5 3.5 0 0 1 13 15.5z" fill="currentColor"/></svg>
+        </button>
+        <div class="player-chip"><span class="dot online"></span><span id="meName">—</span><span id="meTag" class="muted"></span></div>
+      </div>
+    </header>
+
+    <section id="tab-play" class="tab-view">
+      <div class="play-col">
+        <div class="section-label">MODE DE JEU</div>
+        <button class="mode-card disabled" data-mode="1v1" disabled>
+          <div class="mode-title">1 VS 1</div>
+          <div class="mode-desc">Le mode principal. Affronte un adversaire.</div>
+          <div class="mode-tag">BIENTÔT</div>
+        </button>
+        <button class="mode-card selected" data-mode="playground">
+          <div class="mode-title">PLAYGROUND</div>
+          <div class="mode-desc">Map libre avec tes amis invités. Pas d'objectif.</div>
+          <div class="mode-tag ok">DISPONIBLE</div>
+        </button>
+        <button id="playBtn" class="btn primary play-btn">JOUER</button>
+      </div>
+    </section>
+
+    <section id="tab-skins" class="tab-view hidden">
+      <div class="skins-col">
+        <div class="section-label">SKINS</div>
+        <div id="skinGrid" class="skin-grid"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- HUD en jeu -->
+  <div id="hud" class="hidden">
+    <div id="nametags"></div>
+    <div id="crosshair"><div class="ch-dot"></div><div class="ch-ring"></div></div>
+    <div id="hitmarker"></div>
+    <div class="hud-tl"><div class="hud-mode">PLAYGROUND</div><div id="hudPlayers" class="muted">1 joueur</div></div>
+    <div id="killfeed"></div>
+    <div id="fps" class="hidden">0 FPS</div>
+    <div class="hud-bl">
+      <div class="stat-row"><span class="stat-label">VIE</span><div class="stat-bar hp"><div id="hpBar"></div></div><span id="hpText">100</span></div>
+      <div class="stat-row"><span class="stat-label">ENDURANCE</span><div class="stat-bar st"><div id="stBar"></div></div></div>
+    </div>
+    <div id="hints" class="hud-hints"></div>
+    <div id="lockHint" class="lock-hint hidden">Clique pour jouer</div>
+    <div id="deathScreen" class="hidden"><div class="death-title">ÉLIMINÉ</div><div id="deathText" class="muted"></div></div>
+  </div>
+
+  <!-- Roue d'emotes -->
+  <div id="emoteWheel" class="hidden"><div class="wheel"><div id="wheelCenter" class="wheel-center">EMOTES</div></div></div>
+
+  <!-- Menu Échap (droite) -->
+  <aside id="escPanel" class="hidden">
+    <div id="escMain" class="esc-view">
+      <div class="esc-head"><div class="logo">PROTO<span>TYPE</span></div><div id="escContext" class="muted">Lobby</div></div>
+      <nav class="esc-nav">
+        <button class="esc-item" data-act="resume" data-only="game">Reprendre</button>
+        <button class="esc-item" data-act="friends">Liste d'amis <span id="escFriendsCount" class="muted"></span></button>
+        <button class="esc-item" data-act="settings">Paramètres</button>
+        <button class="esc-item danger" data-act="leave" data-only="game">Quitter la partie</button>
+        <button class="esc-item danger" data-act="quit">Quitter</button>
+      </nav>
+      <div class="esc-foot muted">Échap pour fermer</div>
+    </div>
+    <div id="escFriends" class="esc-view hidden">
+      <div class="esc-head"><button class="back-btn" data-act="back">‹ Retour</button><h3>Liste d'amis</h3></div>
+      <div class="my-handle">Ton identifiant : <b id="myHandle">—</b> <button id="copyHandle" class="mini">Copier</button></div>
+      <form id="addFriendForm" class="add-friend" autocomplete="off">
+        <input id="addFriendInput" placeholder="Pseudo#1234" spellcheck="false">
+        <button class="btn primary small" type="submit">Ajouter</button>
+      </form>
+      <div id="friendList" class="friend-list"></div>
+    </div>
+  </aside>
+
+  <!-- Paramètres -->
+  <div id="settings" class="screen modal-bg hidden">
+    <div class="card settings-card">
+      <div class="settings-head">
+        <h2>Paramètres</h2>
+        <nav class="tabs small">
+          <button class="stab active" data-stab="graphics">GRAPHISMES</button>
+          <button class="stab" data-stab="controls">COMMANDES</button>
+          <button class="stab" data-stab="audio">AUDIO</button>
+        </nav>
+        <button id="settingsClose" class="icon-btn" title="Fermer">✕</button>
+      </div>
+      <div id="stab-graphics" class="stab-view"></div>
+      <div id="stab-controls" class="stab-view hidden"></div>
+      <div id="stab-audio" class="stab-view hidden"></div>
+    </div>
+  </div>
+
+  <div id="loading" class="screen modal-bg hidden"><div class="spinner"></div><div id="loadingText">Connexion…</div></div>
+  <div id="quitScreen" class="screen hidden"><div class="splash-inner"><div class="logo big">PROTO<span>TYPE</span></div><p class="muted">Merci d'avoir joué. Tu peux fermer cet onglet.</p><button class="btn" onclick="location.reload()">RELANCER</button></div></div>
+  <div id="toasts"></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
