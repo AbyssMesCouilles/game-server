@@ -6,4 +6,3 @@ desktop/src-tauri/target/
 desktop/src-tauri/gen/
 release/
 .tmp/
-public/build/
