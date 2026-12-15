@@ -1,9 +1,10 @@
-// Prépare le dossier desktop/dist : le jeu (public/) + les fichiers three.js utilisés.
+// Prépare le dossier desktop/dist (le lanceur) et compile le .exe.
 const fs = require("fs"), path = require("path");
 const ROOT = path.join(__dirname, ".."), OUT = path.join(ROOT, "desktop", "dist");
 fs.rmSync(OUT, { recursive: true, force: true });
-// seulement le jeu compilé (build/app.js), le style, les données : pas les sources ni three.js en vrac
-fs.cpSync(path.join(ROOT, "public"), OUT, { recursive: true, filter: src => !/[\\/]public[\\/](js|vendor)([\\/]|$)/.test(src) });
+// Le .exe ne contient que le LANCEUR : le jeu est chargé depuis le serveur, donc toujours à jour sans réinstaller
+fs.mkdirSync(OUT, { recursive: true });
+fs.copyFileSync(path.join(ROOT, "desktop", "launcher", "index.html"), path.join(OUT, "index.html"));
 console.log("desktop/dist prêt");
 
 // --build : compile le .exe (Tauri/Rust, profil release optimisé) puis copie le résultat dans release/

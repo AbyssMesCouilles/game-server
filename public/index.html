@@ -101,14 +101,14 @@
   <!-- HUD en jeu -->
   <div id="hud" class="hidden">
     <div id="nametags"></div>
-    <div id="crosshair"><div class="ch-dot"></div><div class="ch-ring"></div></div>
+    <div id="crosshair"><div class="ch-dot"></div><div class="ch-ring"></div><div class="ch-line t"></div><div class="ch-line b"></div><div class="ch-line l"></div><div class="ch-line r"></div><div class="ch-circle"></div></div>
     <div id="hitmarker"></div>
     <div class="hud-tl"><div class="hud-mode">PLAYGROUND</div><div id="hudPlayers" class="muted">1 joueur</div></div>
     <div id="killfeed"></div>
     <div id="climbPrompt" class="climb-prompt hidden"></div>
     <div id="hotbar" class="hotbar"></div>
     <div id="ammo" class="ammo hidden"></div>
-    <div id="healBar" class="heal-bar hidden"><div class="heal-label">🩹 Bandage… reste immobile</div><div class="heal-track"><div id="healFill"></div></div></div>
+    <div id="healBar" class="heal-bar hidden"><div id="healLabel" class="heal-label">🩹 Bandage… reste immobile</div><div class="heal-track"><div id="healFill"></div></div></div>
     <div id="dmgPop" class="dmg-pop"></div>
     <div class="hud-bl">
       <div id="hpRow" class="stat-row"><span class="stat-label">VIE</span><div class="stat-bar hp"><div id="hpLag" class="lag"></div><div id="hpBar"></div></div><span id="hpText">100</span></div>
@@ -117,6 +117,13 @@
     <div id="hints" class="hud-hints"></div>
     <div id="lockHint" class="lock-hint hidden">Clique pour reprendre le contrôle de la caméra</div>
     <div id="deathScreen" class="hidden"><div class="death-title">ÉLIMINÉ</div><div id="deathText" class="muted"></div></div>
+  </div>
+
+  <!-- Tableau des scores (Tab) -->
+  <div id="scoreboard" class="scoreboard hidden">
+    <div class="sb-title">TABLEAU DES SCORES</div>
+    <table><thead><tr><th>#</th><th class="sn">Joueur</th><th>Kills</th><th>Morts</th><th>K/D</th><th>Dégâts infligés</th><th>Dégâts subis</th><th>Meilleure série</th><th>Têtes</th><th>Précision</th><th>Soins</th></tr></thead>
+    <tbody id="scoreBody"></tbody></table>
   </div>
 
   <!-- Roue d'emotes -->

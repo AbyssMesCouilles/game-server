@@ -41,13 +41,16 @@ function renderSettings() {
     slider("renderScale", "Résolution de rendu", 50, 100, "%") +
     slider("fov", "Champ de vision", 60, 100, "°") +
     slider("sensitivity", "Sensibilité de la souris", 1, 100) +
+    slider("aimSensitivity", "Sensibilité en visée (% de la normale)", 10, 150, "%") +
     `<div class="set-row"><label>Plein écran <span class="muted">(F11)</span></label><button class="toggle ${settings.fullscreen ? "on" : ""}" data-key="fullscreen"></button></div>` +
     slider("cameraShake", "Effets de caméra (secousses)", 0, 100, "%") +
     `<div class="set-row"><label>Afficher les FPS</label><button class="toggle ${settings.showFps ? "on" : ""}" data-key="showFps"></button></div>` +
     `<div class="set-row"><label>Afficher le ping</label><button class="toggle ${settings.showPing ? "on" : ""}" data-key="showPing"></button></div>` +
     `<div class="set-row"><label>Afficher le frame time</label><button class="toggle ${settings.showFrameTime ? "on" : ""}" data-key="showFrameTime"></button></div>`;
   $("stab-audio").innerHTML = slider("volMaster", "Volume général", 0, 100, "%") + slider("volSfx", "Effets sonores", 0, 100, "%") + slider("volMusic", "Musique", 0, 100, "%");
-  $("stab-controls").innerHTML = ACTIONS.map(([a, label]) =>
+  const mode = (key, label) => `<div class="set-row"><label>${label}</label><div class="seg" data-key="${key}">` +
+    [["hold", "Maintenir"], ["toggle", "Appuyer"]].map(([v, l]) => `<button data-v="${v}" class="${settings[key] === v ? "on" : ""}">${l}</button>`).join("") + `</div></div>`;
+  $("stab-controls").innerHTML = mode("sprintMode", "Sprint") + mode("crouchMode", "S'accroupir") + ACTIONS.map(([a, label]) =>
     `<div class="set-row"><label>${label}</label><button class="keybind" data-bind="${a}">${esc(keyLabel(settings.binds[a]))}</button></div>`).join("") +
     `<div class="set-row"><label>Menu</label><span class="muted">Échap (fixe)</span></div>` +
     `<div class="set-foot"><button class="btn small" id="resetBinds">Réinitialiser les touches</button></div>`;

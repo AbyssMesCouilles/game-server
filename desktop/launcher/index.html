@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07090c; color: #e9edf2; font-family: "Segoe UI", sans-serif; overflow: hidden; user-select: none; }
+  .wrap { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+          background: radial-gradient(ellipse at center, #1a222d 0%, #07090c 75%); }
+  .logo { font-weight: 800; font-size: 64px; letter-spacing: 12px; }
+  .logo span { color: #f2b33d; }
+  .status { color: #8b95a3; font-size: 15px; letter-spacing: 1px; min-height: 20px; }
+  .bar { width: 360px; height: 4px; background: rgba(255,255,255,0.09); border-radius: 2px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: #f2b33d; transition: width .25s; }
+  .bar.busy > div { width: 30%; animation: busy 1.1s ease-in-out infinite; }
+  @keyframes busy { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+  .ver { position: fixed; bottom: 14px; right: 18px; color: #4a5361; font-size: 12px; }
+  button { font: inherit; font-weight: 700; letter-spacing: 2px; padding: 10px 22px; border-radius: 6px; border: 0; background: #f2b33d; color: #17130a; cursor: pointer; display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo">PROTO<span>TYPE</span></div>
+  <div id="status" class="status">Recherche de mises à jour…</div>
+  <div id="bar" class="bar busy"><div id="fill"></div></div>
+  <button id="retry">RÉESSAYER</button>
+</div>
+<div id="ver" class="ver">Lanceur v2</div>
+<script>
+// Lanceur : vérifie la version du jeu sur le serveur, puis charge le jeu en ligne (toujours à jour, sans réinstaller).
+const SERVER = "https://game-server-jxzl.onrender.com";
+const $ = id => document.getElementById(id);
+const status = t => $("status").textContent = t;
+let tries = 0;
+async function check() {
+  $("retry").style.display = "none"; $("bar").classList.add("busy");
+  try {
+    const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 8000);
+    const res = await fetch(SERVER + "/version?t=" + Date.now(), { signal: ctrl.signal, cache: "no-store" }); clearTimeout(to);
+    const v = await res.json();
+    let last = null; try { last = localStorage.getItem("proto.version"); } catch {}
+    $("ver").textContent = `Lanceur v2 · jeu ${v.version}`;
+    $("bar").classList.remove("busy");
+    if (last && last !== v.version) {
+      status(`Mise à jour vers la version ${v.version}…`);
+      for (let p = 0; p <= 100; p += 10) { $("fill").style.width = p + "%"; await new Promise(r => setTimeout(r, 90)); }
+      status("Mise à jour installée");
+    } else { $("fill").style.width = "100%"; status(last ? "Le jeu est à jour" : "Installation du jeu…"); }
+    try { localStorage.setItem("proto.version", v.version); } catch {}
+    await new Promise(r => setTimeout(r, 400));
+    status("Lancement…");
+    location.replace(SERVER + "/?app=desktop");
+  } catch {
+    tries++;
+    if (tries < 30) { status(tries < 3 ? "Connexion au serveur…" : "Réveil du serveur… (jusqu'à 1 minute)"); setTimeout(check, 3000); }
+    else { status("Serveur injoignable. Vérifie ta connexion internet."); $("bar").classList.remove("busy"); $("retry").style.display = "block"; tries = 0; }
+  }
+}
+$("retry").onclick = check;
+check();
+</script>
+</body>
+</html>

@@ -272,11 +272,24 @@ function enterGame(room) {
   net.setStatus("playground", room.roomId);
   room.onLeave(code => {
     if (leavingGame || state !== "game") return;
-    toast(code === 4001 ? "Tu as rejoint cette partie ailleurs." : "Déconnecté de la partie.", "error");
-    exitGameToLobby();
+    if (code === 4001) { toast("Tu as rejoint cette partie ailleurs.", "error"); exitGameToLobby(); return; }
+    reconnectGame(room.reconnectionToken);
   });
   refreshFriends();
   lockPointer(); syncInput();
+}
+
+/** Connexion coupée (serveur instable, Wi-Fi…) : on retente pendant 20 s sans perdre sa place. */
+async function reconnectGame(token) {
+  const box = document.createElement("div"); box.className = "reconnect"; box.textContent = "Connexion perdue… reconnexion"; document.body.appendChild(box);
+  game?.setInput(false, false);
+  for (let i = 0; i < 10 && state === "game"; i++) {
+    try {
+      const room = await net.client.reconnect(token);
+      box.remove(); net.game = room; teardownGame(); enterGame(room); toast("Reconnecté !", "ok", { timeout: 1500 }); return;
+    } catch { box.textContent = `Connexion perdue… reconnexion (essai ${i + 2}/10)`; await new Promise(r => setTimeout(r, 2000)); }
+  }
+  box.remove(); toast("Impossible de se reconnecter à la partie.", "error"); exitGameToLobby();
 }
 
 async function joinGame(roomId) {
@@ -302,12 +315,13 @@ const DEBUG = new URLSearchParams(location.search).has("debug");
 if (DEBUG) window.__dbg = { get game() { return game; }, net, get party() { return party; } };
 const panelOpen = () => !$("escPanel").classList.contains("hidden");
 const locked = () => document.pointerLockElement === canvas || (DEBUG && state === "game" && !panelOpen());
-function lockPointer() {
+function lockPointer(retry = 0) {
   if (state !== "game" || locked() || panelOpen() || settingsOpen()) return;
+  const fail = () => { if (retry > 0) setTimeout(() => lockPointer(retry - 1), 1100); }; // le navigateur refuse parfois juste après Échap : on réessaie
   try {
     const p = canvas.requestPointerLock({ unadjustedMovement: true });
-    p?.catch?.(() => { try { canvas.requestPointerLock()?.catch?.(() => {}); } catch {} });
-  } catch { try { canvas.requestPointerLock(); } catch {} }
+    p?.catch?.(() => { try { const q = canvas.requestPointerLock(); q?.catch?.(fail); } catch { fail(); } });
+  } catch { try { canvas.requestPointerLock(); } catch { fail(); } }
 }
 function syncInput() {
   const keys = state === "game" && !panelOpen() && !settingsOpen() && (DEBUG || document.hasFocus());
@@ -316,17 +330,23 @@ function syncInput() {
   show("lockHint", keys && !locked());
   document.body.classList.toggle("menu-open", state === "game" && panelOpen());
 }
+let autoOpenedAt = 0;
 document.addEventListener("pointerlockchange", () => {
-  if (state === "game" && !locked() && !leavingGame && !panelOpen() && !settingsOpen()) {
-    // Échap → menu. Changement de fenêtre (Alt+Tab) → pas de menu, on reprend dès le retour.
-    setTimeout(() => { if (state === "game" && !locked() && document.hasFocus() && !panelOpen() && !settingsOpen()) openPanel(); syncInput(); }, 120);
+  if (state === "game" && !locked() && !leavingGame && !panelOpen() && !settingsOpen() && document.hasFocus()) {
+    openPanel(); autoOpenedAt = performance.now(); // Échap : le menu s'ouvre tout de suite
   }
   syncInput();
 });
 addEventListener("focus", () => { syncInput(); });
-addEventListener("blur", () => syncInput());
+addEventListener("blur", () => {
+  // Alt+Tab : la souris est libérée juste avant la perte de focus → on referme le menu ouvert par erreur
+  if (state === "game" && panelOpen() && performance.now() - autoOpenedAt < 300) closePanel(true);
+  syncInput();
+});
 document.addEventListener("mousedown", e => {
-  if (state !== "game" || locked() || panelOpen() || settingsOpen()) return;
+  if (state !== "game" || locked() || settingsOpen()) return;
+  // clic n'importe où à côté du menu = reprendre
+  if (panelOpen()) { if (!$("escPanel").contains(e.target) && !$("toasts").contains(e.target)) { e.preventDefault(); resume(); } return; }
   if (e.target === canvas || $("hud").contains(e.target)) lockPointer();
 });
 
@@ -377,7 +397,7 @@ document.addEventListener("keydown", e => {
   } else openPanel();
 });
 document.addEventListener("keyup", e => {
-  if (e.code === "Escape" && relockOnKeyup) { relockOnKeyup = false; setTimeout(lockPointer, 30); }
+  if (e.code === "Escape" && relockOnKeyup) { relockOnKeyup = false; lockPointer(2); }
 });
 new MutationObserver(syncInput).observe($("settings"), { attributes: true, attributeFilter: ["class"] });
 
@@ -415,7 +435,11 @@ for (const id of ["addFriendInput", "loginName"]) $(id).addEventListener("keydow
 
 // ---------- Ping ----------
 let ping = null;
-function onPong(t) { if (typeof t === "number") ping = performance.now() - t; }
+function onPong(t) {
+  if (typeof t !== "number") return;
+  ping = performance.now() - t;
+  try { if (net.game?.connection?.isOpen) net.game.send("rtt", Math.round(ping)); } catch {} // pour la compensation de latence côté serveur
+}
 setInterval(() => {
   const room = net.game || net.social;
   if (room?.connection?.isOpen) try { room.send("ping", performance.now()); } catch {}

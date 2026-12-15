@@ -68,7 +68,7 @@ function groundMaterial() {
       for (let k = 0; k < 8; k++) { x += (Math.random() - 0.5) * 40; y += (Math.random() - 0.5) * 40; g.lineTo(x, y); } g.stroke();
     }
   }, 12, 12);
-  return new THREE.MeshStandardMaterial({ map, roughness: 0.95, metalness: 0 });
+  return new THREE.MeshLambertMaterial({ map }); // Lambert : bien moins coûteux, rendu identique sur un sol mat
 }
 
 function concreteMaterial() {
@@ -78,7 +78,7 @@ function concreteMaterial() {
     const dirt = g.createLinearGradient(0, h, 0, 0); dirt.addColorStop(0, "rgba(50,45,35,0.5)"); dirt.addColorStop(0.4, "rgba(50,45,35,0)");
     g.fillStyle = dirt; g.fillRect(0, 0, w, h);
   });
-  return new THREE.MeshStandardMaterial({ map, roughness: 0.9 });
+  return new THREE.MeshLambertMaterial({ map });
 }
 
 // ---------- Map Playground ----------
@@ -148,10 +148,12 @@ export function buildPlayground(renderer) {
   // Lumière réutilisable pour les flashs (explosions, tirs) : jamais ajoutée/retirée → pas de recompilation des shaders
   const flashLight = new THREE.PointLight(0xffa040, 0, 30, 1.6); scene.add(flashLight);
 
-  // Sol
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), groundMaterial());
-  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
-  ground.material.map.repeat.set(40, 40);
+  // Sol avec des ouvertures (escaliers et trappe vers le souterrain)
+  const shape = new THREE.Shape([new THREE.Vector2(-200, -200), new THREE.Vector2(200, -200), new THREE.Vector2(200, 200), new THREE.Vector2(-200, 200)]);
+  for (const [x0, z0, x1, z1] of MAP.holes) shape.holes.push(new THREE.Path([new THREE.Vector2(x0, -z0), new THREE.Vector2(x0, -z1), new THREE.Vector2(x1, -z1), new THREE.Vector2(x1, -z0)]));
+  const ground = new THREE.Mesh(new THREE.ShapeGeometry(shape), groundMaterial());
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; ground.matrixAutoUpdate = false; ground.updateMatrix();
+  ground.material.map.repeat.set(0.1, 0.1);
   scene.add(ground);
 
   const collider = (cx, cy, cz, sx, sy, sz, mat, climbable = true, mesh = null) => {
@@ -166,11 +168,15 @@ export function buildPlayground(renderer) {
     geo.dispose();
     return collider(cx, cy, cz, sx, sy, sz, mat, climbable);
   };
-  // Boîte dynamique (destructible) : mesh à part
-  const propBox = (cx, cy, cz, sx, sy, sz, material, mat) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), material);
-    m.position.set(cx, cy + sy / 2, cz); m.castShadow = m.receiveShadow = true; scene.add(m); solids.push(m);
-    return collider(cx, cy, cz, sx, sy, sz, mat, true, m);
+  // Objets destructibles : un seul "InstancedMesh" par type (1 appel de dessin pour toutes les caisses, etc.)
+  const groups = new Map(); // clé -> { geo, material, list: [{ matrix, col }] }
+  const propBox = (cx, cy, cz, sx, sy, sz, material, mat, geoKey = "box", geo = null, rotY = 0) => {
+    const key = geoKey + sx + "x" + sy + "x" + sz;
+    if (!groups.has(key)) groups.set(key, { geo: geo || new THREE.BoxGeometry(sx, sy, sz), material, list: [] });
+    const col = collider(cx, cy, cz, sx, sy, sz, mat, true, null);
+    const matrix = new THREE.Matrix4().compose(new THREE.Vector3(cx, cy + sy / 2, cz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY), new THREE.Vector3(1, 1, 1));
+    groups.get(key).list.push({ matrix, col });
+    return col;
   };
 
   // Murs d'enceinte en béton (non escaladables)
@@ -190,6 +196,27 @@ export function buildPlayground(renderer) {
     staticBox(x, level * CH, z, alongX ? len : CW, CH, alongX ? CW : len, [mats.side, mats.side, mats.roof, mats.roof, mats.side, mats.side], "metal");
   });
 
+  // Boîtes statiques générées : souterrain, escaliers, conteneurs ouverts, garde-corps
+  const looks = {
+    // légère auto-illumination : le souterrain reste lisible sans ajouter de lumières (coûteuses)
+    concrete: concreteMaterial(), stairs: new THREE.MeshLambertMaterial({ color: 0x8a8780, emissive: 0x24221e }),
+    tunnelWall: new THREE.MeshLambertMaterial({ color: 0x5d5a55, emissive: 0x2a2722 }), tunnelFloor: new THREE.MeshLambertMaterial({ color: 0x45433f, emissive: 0x1c1a17 }),
+    tunnelCeil: new THREE.MeshLambertMaterial({ color: 0x3a3936, emissive: 0x161513 }),
+  };
+  for (const b of MAP.boxes) {
+    let m = looks[b.look] || looks.concrete;
+    if (b.look === "container" || b.look === "containerRoof") { const cm = containerMaterials(parseInt(b.color, 16)); m = b.look === "container" ? cm.side : cm.roof; }
+    staticBox((b.min[0] + b.max[0]) / 2, b.min[1], (b.min[2] + b.max[2]) / 2, b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2], m, b.mat, b.climbable);
+  }
+  // néons du souterrain (décor lumineux, sans calcul d'éclairage)
+  const neon = new THREE.MeshBasicMaterial({ color: 0xfff4d6 });
+  for (const d of MAP.decor) {
+    const g = new THREE.BoxGeometry(d.max[0] - d.min[0], d.max[1] - d.min[1], d.max[2] - d.min[2]);
+    g.translate((d.min[0] + d.max[0]) / 2, (d.min[1] + d.max[1]) / 2, (d.min[2] + d.max[2]) / 2); addStatic(g, neon);
+  }
+  // le souterrain est éclairé par une lumière d'ambiance (le soleil n'y entre pas grâce aux ombres)
+  const under = new THREE.PointLight(0xffe2b0, 40, 45, 1.0); under.position.set(0, -1.2, 0); scene.add(under);
+
   // Caisses en bois (destructibles)
   const wood = new THREE.MeshStandardMaterial({ roughness: 0.85, map: canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = "#8a6a43"; g.fillRect(0, 0, w, h);
@@ -208,10 +235,14 @@ export function buildPlayground(renderer) {
   // Bidons d'essence : explosent quand on les frappe ou qu'on leur tire dessus
   const bm = barrelMaterials(), barrelGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.92, 20);
   for (const g of MAP.barrels) {
-    const col = propBox(g.x, 0, g.z, 0.6, 0.92, 0.6, bm.side, "metal");
-    col.mesh.geometry.dispose(); col.mesh.geometry = barrelGeo; col.mesh.material = [bm.side, bm.cap, bm.cap];
-    col.mesh.rotation.y = Math.random() * Math.PI;
+    const col = propBox(g.x, 0, g.z, 0.6, 0.92, 0.6, [bm.side, bm.cap, bm.cap], "metal", "barrel", barrelGeo, Math.random() * Math.PI);
     props.set(g.id, { type: "barrel", collider: col, mat: bm.side });
+  }
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (const grp of groups.values()) {
+    const im = new THREE.InstancedMesh(grp.geo, grp.material, grp.list.length);
+    grp.list.forEach((it, i) => { im.setMatrixAt(i, it.matrix); it.col.inst = { im, i, matrix: it.matrix }; it.col.mesh = im; });
+    im.castShadow = im.receiveShadow = true; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); scene.add(im); solids.push(im);
   }
 
   // Décor hors-map (entrepôts lointains, sans collision, fusionnés)
@@ -228,19 +259,20 @@ export function buildPlayground(renderer) {
   for (const [mat, geos] of buckets) {
     const merged = mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g), false);
     const m = new THREE.Mesh(merged, mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
-    if (mat !== shed && mat !== poleMat) solids.push(m);
+    if (mat !== shed && mat !== poleMat && mat !== neon) solids.push(m);
+    if (mat === neon) m.castShadow = m.receiveShadow = false;
     geos.forEach(g => g.dispose());
   }
 
   /** Active / désactive un objet destructible (mesh + collision). */
   const setProp = (id, alive) => {
     const p = props.get(id); if (!p) return;
-    p.collider.disabled = !alive; p.collider.mesh.visible = alive;
-    const i = solids.indexOf(p.collider.mesh);
-    if (!alive && i >= 0) solids.splice(i, 1); else if (alive && i < 0) solids.push(p.collider.mesh);
+    p.collider.disabled = !alive;
+    const { im, i, matrix } = p.collider.inst; im.setMatrixAt(i, alive ? matrix : zero); im.instanceMatrix.needsUpdate = true;
   };
 
-  return { scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, spawns: MAP.spawns };
+  const inHole = (x, z) => MAP.holes.some(h => x > h[0] && x < h[2] && z > h[1] && z < h[3]);
+  return { scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, spawns: MAP.spawns };
 }
 
 // ---------- Objets à ramasser ----------

@@ -186,6 +186,21 @@ class AudioEngine {
       // ---- Pistolet ----
       case "gunshot": {
         const rv = this.sfxReverb(), far = opts.far ? 0.5 : 1;
+        if (opts.w === "shotgun") { // pompe : énorme détonation grave
+          this.noise({ dur: 0.12, vol: 1.0 * far, type: "highpass", f0: 600, a: 0.001, dest });
+          this.noise({ dur: 0.45, vol: 0.9, type: "lowpass", f0: 2500, f1: 150, a: 0.001, dest });
+          this.tone({ f0: 110, f1: 35, dur: 0.35, vol: 0.9, dest, a: 0.001 });
+          this.noise({ dur: 1.4, vol: 0.35, type: "lowpass", f0: 1200, f1: 150, dest: rv });
+          if (!opts.far) { this.noise({ dur: 0.06, vol: 0.25, type: "bandpass", f0: 1400, q: 4, dest, delay: 0.45 }); this.noise({ dur: 0.06, vol: 0.25, type: "bandpass", f0: 1100, q: 4, dest, delay: 0.6 }); } // pompe
+          break;
+        }
+        if (opts.w === "ar") { // fusil : claquement sec et court
+          this.noise({ dur: 0.07, vol: 0.75 * far, type: "highpass", f0: 1200, a: 0.001, dest });
+          this.noise({ dur: 0.16, vol: 0.55, type: "lowpass", f0: 4000, f1: 400, a: 0.001, dest });
+          this.tone({ f0: 180, f1: 60, dur: 0.12, vol: 0.55, dest, a: 0.001 });
+          this.noise({ dur: 0.5, vol: 0.15, type: "lowpass", f0: 1800, f1: 250, dest: rv });
+          break;
+        }
         this.noise({ dur: 0.09, vol: 0.9 * far, type: "highpass", f0: 900, a: 0.001, dest });
         this.noise({ dur: 0.25, vol: 0.7, type: "lowpass", f0: 3500, f1: 300, a: 0.001, dest });
         this.tone({ f0: 160, f1: 45, dur: 0.18, vol: 0.7, dest, a: 0.001 });
@@ -195,6 +210,8 @@ class AudioEngine {
       }
       case "dryfire": this.noise({ dur: 0.03, vol: 0.2, type: "bandpass", f0: 2500, q: 4, dest }); break;
       case "reload":
+        if (opts.w === "shotgun") { for (let i = 0; i < 5; i++) { this.noise({ dur: 0.05, vol: 0.2, type: "bandpass", f0: 1500, q: 5, dest, delay: 0.3 + i * 0.38 }); this.tone({ type: "triangle", f0: 700, dur: 0.05, vol: 0.05, dest, delay: 0.32 + i * 0.38 }); } break; }
+        if (opts.w === "ar") { this.noise({ dur: 0.06, vol: 0.25, type: "bandpass", f0: 1600, q: 4, dest }); this.noise({ dur: 0.08, vol: 0.3, type: "bandpass", f0: 1100, q: 4, dest, delay: 0.9 }); this.noise({ dur: 0.06, vol: 0.35, type: "bandpass", f0: 2400, q: 6, dest, delay: 1.6 }); break; }
         this.noise({ dur: 0.05, vol: 0.2, type: "bandpass", f0: 1800, q: 5, dest });
         this.noise({ dur: 0.06, vol: 0.25, type: "bandpass", f0: 1200, q: 5, dest, delay: 0.55 });
         this.tone({ type: "triangle", f0: 900, dur: 0.05, vol: 0.06, dest, delay: 0.55 });

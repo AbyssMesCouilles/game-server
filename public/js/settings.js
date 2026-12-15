@@ -5,14 +5,15 @@ const KEY = "proto.settings.v1";
 export const ACTIONS = [
   ["forward", "Avancer"], ["back", "Reculer"], ["left", "Gauche"], ["right", "Droite"],
   ["jump", "Sauter / Escalader"], ["sprint", "Sprint"], ["crouch", "S'accroupir"], ["aim", "Viser (zoom)"],
-  ["attack", "Frapper / Tirer / Utiliser"], ["reload", "Recharger"], ["slot1", "Inventaire : Poings"], ["slot2", "Inventaire : Pistolet"],
-  ["slot3", "Inventaire : Bandage"], ["heal", "Se soigner (bandage direct)"], ["emote", "Roue d'emotes"],
+  ["attack", "Frapper / Tirer / Utiliser"], ["reload", "Recharger"], ["slot1", "Inventaire 1 : Poings"], ["slot2", "Inventaire 2 : Pistolet"],
+  ["slot3", "Inventaire 3 : Arme principale"], ["slot4", "Inventaire 4 : Bandage"], ["slot5", "Inventaire 5 : Kit de soin"],
+  ["heal", "Se soigner (direct)"], ["scoreboard", "Tableau des scores (maintenir)"], ["emote", "Roue d'emotes"],
 ];
 
 export const DEFAULT_BINDS = {
   forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD",
   jump: "Space", sprint: "ShiftLeft", crouch: "ControlLeft", aim: "Mouse2", attack: "Mouse0", emote: "KeyB",
-  reload: "KeyR", slot1: "Digit1", slot2: "Digit2", slot3: "Digit3", heal: "KeyH",
+  reload: "KeyR", slot1: "Digit1", slot2: "Digit2", slot3: "Digit3", slot4: "Digit4", slot5: "Digit5", heal: "KeyH", scoreboard: "Tab",
 };
 
 // pixelRatio : 1 = résolution de l'écran (au-delà ça coûte très cher en FPS)
@@ -25,7 +26,7 @@ export const QUALITY = {
 export const FPS_CAPS = [60, 120, 144, 180, 240, 360, 0]; // 0 = illimité
 
 const DEFAULTS = {
-  fullscreen: isDesktop, quality: "high", renderScale: 100, fov: 75, sensitivity: 50, showFps: false, showPing: false, showFrameTime: false, cameraShake: 100, fpsCap: 0, vsync: true,
+  fullscreen: isDesktop, quality: "high", renderScale: 100, fov: 75, sensitivity: 50, aimSensitivity: 60, sprintMode: "hold", crouchMode: "hold", showFps: false, showPing: false, showFrameTime: false, cameraShake: 100, fpsCap: 0, vsync: true,
   volMaster: 80, volSfx: 80, volMusic: 50,
   binds: { ...DEFAULT_BINDS },
 };

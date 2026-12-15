@@ -11,6 +11,10 @@ const ROOT = path.join(__dirname, "..");
 const app = express();
 
 app.get("/health", (_req, res) => res.send("ok"));
+// Version du jeu (le lanceur PC l'affiche et sait ainsi qu'une mise à jour a eu lieu)
+const fsys = require("fs");
+const VERSION = (process.env.RENDER_GIT_COMMIT || "").slice(0, 7) || (() => { try { return fsys.statSync(path.join(ROOT, "public/build/app.js")).mtime.toISOString().slice(0, 16); } catch { return "dev"; } })();
+app.get("/version", (_req, res) => { res.set("Access-Control-Allow-Origin", "*"); res.json({ version: VERSION }); });
 app.get("/stats", async (_req, res) => {
   const rooms = await matchMaker.query({});
   const count = name => rooms.filter(r => r.name === name).reduce((n, r) => n + r.clients, 0);
@@ -26,5 +30,5 @@ const gameServer = new Server({
 gameServer.define("social", SocialRoom);
 gameServer.define("playground", PlaygroundRoom);
 
-gameServer.listen(PORT).then(() => console.log(`Serveur prêt : http://localhost:${PORT}`));
+require("./accounts").ready.then(() => gameServer.listen(PORT)).then(() => console.log(`Serveur prêt : http://localhost:${PORT}`));
 process.on("SIGTERM", () => gameServer.gracefullyShutdown());

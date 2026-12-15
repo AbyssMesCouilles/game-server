@@ -1,5 +1,6 @@
-// Playground : petite map libre, sans objectif.
-// Accès : public (tout le monde peut entrer) ou privé (invitation requise, géré par le salon).
+// Playground : carte libre, sans objectif. Accès public ou privé (géré par le salon).
+// Armes : poings, pistolet (tout le monde), fusil d'assaut et pompe (à ramasser). Soins : bandages et kits.
+// Le serveur fait autorité sur les dégâts, avec compensation de latence (on rembobine les cibles).
 const fs = require("fs");
 const path = require("path");
 const { Room } = require("colyseus");
@@ -15,22 +16,27 @@ class PlayerState extends Schema {
     this.id = ""; this.name = ""; this.skin = "default";
     this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.pitch = 0;
     this.anim = "idle"; this.emote = ""; this.emoteSeq = 0; this.punchSeq = 0;
-    this.hp = 100; this.dead = false; this.kills = 0; this.deaths = 0;
-    this.weapon = "fists"; this.bandages = 2; this.healing = false;
+    this.hp = 100; this.dead = false;
+    this.weapon = "fists"; this.primary = ""; this.bandages = 2; this.kits = 0; this.healing = "";
+    // tableau des scores
+    this.kills = 0; this.deaths = 0; this.dmgDealt = 0; this.dmgTaken = 0; this.streak = 0; this.bestStreak = 0;
+    this.headshots = 0; this.shots = 0; this.hits = 0; this.healsUsed = 0;
   }
 }
 defineTypes(PlayerState, {
   id: "string", name: "string", skin: "string",
   x: "number", y: "number", z: "number", ry: "number", pitch: "number",
   anim: "string", emote: "string", emoteSeq: "uint16", punchSeq: "uint16",
-  hp: "uint8", dead: "boolean", kills: "uint16", deaths: "uint16",
-  weapon: "string", bandages: "uint8", healing: "boolean",
+  hp: "uint8", dead: "boolean",
+  weapon: "string", primary: "string", bandages: "uint8", kits: "uint8", healing: "string",
+  kills: "uint16", deaths: "uint16", dmgDealt: "uint32", dmgTaken: "uint32", streak: "uint16", bestStreak: "uint16",
+  headshots: "uint16", shots: "uint32", hits: "uint32", healsUsed: "uint16",
 });
 
 class Pickup extends Schema {
-  constructor(kind, x, z) { super(); this.kind = kind; this.x = x; this.z = z; }
+  constructor(kind, x, y, z) { super(); this.kind = kind; this.x = x; this.y = y; this.z = z; }
 }
-defineTypes(Pickup, { kind: "string", x: "number", z: "number" });
+defineTypes(Pickup, { kind: "string", x: "number", y: "number", z: "number" });
 
 class PlaygroundState extends Schema {
   constructor() { super(); this.players = new MapSchema(); this.pickups = new MapSchema(); }
@@ -38,25 +44,35 @@ class PlaygroundState extends Schema {
 defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup } });
 
 const HALF = MAP.half;
-const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "aim", "emote", "crouch", "crouchwalk", "slide", "heal"]);
-const WEAPONS = new Set(["fists", "pistol", "bandage"]);
-const PISTOL = { cooldown: 170, body: 25, head: 50, range: 120 };
-const HEAL = { amount: 30, ms: 2000, max: 5 };
-const BANDAGE_PICKUPS = 5;
+const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch"]);
+const EMOTES = new Set(["wave", "dance", "salute", "clap", "shrug", "victory"]);
+const PUNCH = { damage: 20, range: 1.9, cooldown: 420 };
+const BLAST = { radius: 7, propRadius: 5, maxDamage: 110, restoreMs: 25000, chainMs: 180 };
+const GUNS = {
+  pistol:  { cd: 165, body: 25, head: 50, pellets: 1, range: 120, far: 40, farMul: 0.7 },
+  ar:      { cd: 90,  body: 17, head: 34, pellets: 1, range: 150, far: 50, farMul: 0.75 },
+  shotgun: { cd: 820, body: 9,  head: 22, pellets: 10, range: 45, near: 7 },
+};
+const HEALS = { bandage: { ms: 2000, amount: 30, max: 5 }, kit: { ms: 8000, amount: 100, max: 2 } };
+// Probabilités d'apparition au sol (sur 100) : soins fréquents, armes moins, kit rare
+const DROPS = [["bandage", 45], ["ar", 22], ["shotgun", 18], ["kit", 15]];
+const PICKUP_COUNT = 16;
 
-// Boîtes de collision du décor (mêmes données que le client) pour les balles
+// ---------- Géométrie du décor pour les balles ----------
 const CH = 2.59, WORLD_BOXES = [];
 {
-  const H = MAP.half, T = MAP.wall.thick, S = H * 2 + T * 2, W = MAP.wall.height;
-  const box = (cx, cy, cz, sx, sy, sz, mat, id) => WORLD_BOXES.push({ min: [cx - sx / 2, cy, cz - sz / 2], max: [cx + sx / 2, cy + sy, cz + sz / 2], mat, id });
-  box(0, 0, -H - T / 2, S, W, T, "concrete"); box(0, 0, H + T / 2, S, W, T, "concrete");
-  box(-H - T / 2, 0, 0, T, W, S, "concrete"); box(H + T / 2, 0, 0, T, W, S, "concrete");
-  for (const [x, z, long, ax, lvl] of MAP.containers) { const len = long ? 12.19 : 6.06; box(x, lvl * CH, z, ax ? len : 2.44, CH, ax ? 2.44 : len, "metal"); }
-  for (const c of MAP.crates) box(c.x, c.lvl * 1.1, c.z, 1.1, 1.1, 1.1, "wood", c.id);
-  for (const b of MAP.barriers) box(b.x, 0, b.z, b.alongX ? 3.6 : 0.7, 0.9, b.alongX ? 0.7 : 3.6, "concrete", b.id);
-  for (const g of MAP.barrels) box(g.x, 0, g.z, 0.6, 0.92, 0.6, "metal", g.id);
+  const H = HALF, T = MAP.wall.thick, S = H * 2 + T * 2, W = MAP.wall.height;
+  const add = (cx, cy, cz, sx, sy, sz, mat, id) => WORLD_BOXES.push({ min: [cx - sx / 2, cy, cz - sz / 2], max: [cx + sx / 2, cy + sy, cz + sz / 2], mat, id });
+  add(0, 0, -H - T / 2, S, W, T, "concrete"); add(0, 0, H + T / 2, S, W, T, "concrete");
+  add(-H - T / 2, 0, 0, T, W, S, "concrete"); add(H + T / 2, 0, 0, T, W, S, "concrete");
+  for (const [x, z, long, ax, lvl] of MAP.containers) { const len = long ? 12.19 : 6.06; add(x, lvl * CH, z, ax ? len : 2.44, CH, ax ? 2.44 : len, "metal"); }
+  for (const b of MAP.boxes) WORLD_BOXES.push({ min: b.min, max: b.max, mat: b.mat });
+  for (const c of MAP.crates) add(c.x, c.lvl * 1.1, c.z, 1.1, 1.1, 1.1, "wood", c.id);
+  for (const b of MAP.barriers) add(b.x, 0, b.z, b.alongX ? 3.6 : 0.7, 0.9, b.alongX ? 0.7 : 3.6, "concrete", b.id);
+  for (const g of MAP.barrels) add(g.x, 0, g.z, 0.6, 0.92, 0.6, "metal", g.id);
 }
-function rayBox(o, d, b) { // intersection rayon / boîte (méthode des plans)
+const inHole = (x, z) => MAP.holes.some(h => x > h[0] && x < h[2] && z > h[1] && z < h[3]);
+function rayBox(o, d, b) {
   let t0 = 0, t1 = Infinity;
   for (let i = 0; i < 3; i++) {
     if (Math.abs(d[i]) < 1e-9) { if (o[i] < b.min[i] || o[i] > b.max[i]) return null; continue; }
@@ -70,7 +86,7 @@ function raySphere(o, d, c, r) {
   const b = ox * d[0] + oy * d[1] + oz * d[2], cc = ox * ox + oy * oy + oz * oz - r * r, disc = b * b - cc;
   if (disc < 0) return null; const t = -b - Math.sqrt(disc); return t >= 0 ? t : null;
 }
-function rayCylinder(o, d, x, z, r, y0, y1) { // cylindre vertical
+function rayCylinder(o, d, x, z, r, y0, y1) {
   const ox = o[0] - x, oz = o[2] - z, a = d[0] * d[0] + d[2] * d[2];
   if (a < 1e-9) return null;
   const b = ox * d[0] + oz * d[2], c = ox * ox + oz * oz - r * r, disc = b * b - a * c;
@@ -78,111 +94,49 @@ function rayCylinder(o, d, x, z, r, y0, y1) { // cylindre vertical
   const t = (-b - Math.sqrt(disc)) / a; if (t < 0) return null;
   const y = o[1] + d[1] * t; return y >= y0 && y <= y1 ? t : null;
 }
-function hitboxes(p) { // corps + tête selon la posture
-  const crouch = p.anim === "crouch" || p.anim === "crouchwalk", slide = p.anim === "slide";
+function hitboxes(p) {
+  const crouch = ["crouch", "crouchwalk", "healcrouch"].includes(p.anim), slide = p.anim === "slide";
   const top = slide ? 0.8 : crouch ? 1.0 : 1.45, head = slide ? 0.9 : crouch ? 1.17 : 1.63;
   return { y0: p.y + 0.05, y1: p.y + top, head: [p.x, p.y + head, p.z] };
 }
-const EMOTES = new Set(["wave", "dance", "salute", "clap", "shrug", "victory"]);
-const PUNCH = { damage: 20, range: 1.9, cooldown: 420 };
-const BLAST = { radius: 7, propRadius: 5, maxDamage: 110, restoreMs: 25000, chainMs: 180 };
 
 class PlaygroundRoom extends Room {
   maxClients = 16;
 
   onCreate(options = {}) {
     this.setState(new PlaygroundState());
-    this.setPatchRate(50);             // 20 envois / seconde
+    this.setPatchRate(50);
     this.isPublic = options.privacy === "public";
-    this.allowed = new Set();          // comptes autorisés (invités / membres du salon)
-    this.owner = null;
-    this.setPrivate(true);             // jamais dans le matchmaking automatique : on entre par le salon
-    this.lastPunch = new Map();
+    this.allowed = new Set(); this.owner = null;
+    this.setPrivate(true);
+    this.lastPunch = new Map(); this.lastShot = new Map(); this.healStart = new Map();
+    this.history = new Map(); this.rtt = new Map(); this.dropInfo = new Map();
     registry.rooms.set(this.roomId, this);
 
-    // Décor destructible : caisses, barrières, bidons d'essence
     this.props = new Map();
     for (const c of MAP.crates) this.props.set(c.id, { type: "crate", x: c.x, y: c.lvl * 1.1, z: c.z, h: 1.1, alive: true, lvl: c.lvl });
     for (const b of MAP.barriers) this.props.set(b.id, { type: "barrier", x: b.x, y: 0, z: b.z, h: 0.9, alive: true, lvl: 0 });
     for (const g of MAP.barrels) this.props.set(g.id, { type: "barrel", x: g.x, y: 0, z: g.z, h: 0.95, alive: true, lvl: 0 });
+    for (let i = 0; i < PICKUP_COUNT; i++) this.spawnPickup();
 
     this.onMessage("ping", (client, t) => client.send("pong", t));
-    this.lastShot = new Map(); this.healStart = new Map();
-    for (let i = 0; i < BANDAGE_PICKUPS; i++) this.spawnPickup();
-
-    this.onMessage("weapon", (client, w) => {
-      const p = this.state.players.get(client.sessionId);
-      if (p && WEAPONS.has(w)) { p.weapon = w; if (p.healing) this.stopHeal(client.sessionId); }
-    });
-
-    // ---- Pistolet : le client envoie l'origine et la direction, le serveur calcule l'impact ----
-    this.onMessage("shoot", (client, m = {}) => {
-      const sid = client.sessionId, p = this.state.players.get(sid), now = Date.now();
-      if (!p || p.dead || p.weapon !== "pistol" || now - (this.lastShot.get(sid) || 0) < PISTOL.cooldown) return;
-      const o = [Number(m.o?.x), Number(m.o?.y), Number(m.o?.z)], d = [Number(m.d?.x), Number(m.d?.y), Number(m.d?.z)];
-      if (![...o, ...d].every(Number.isFinite)) return;
-      if (Math.hypot(o[0] - p.x, o[1] - (p.y + 1.2), o[2] - p.z) > 2.5) return; // la balle doit partir du joueur
-      const len = Math.hypot(...d); if (len < 0.5) return; d[0] /= len; d[1] /= len; d[2] /= len;
-      this.lastShot.set(sid, now);
-      if (p.healing) this.stopHeal(sid);
-      let best = { t: PISTOL.range, kind: "none" };
-      for (const b of WORLD_BOXES) {
-        if (b.id && !this.props.get(b.id)?.alive) continue;
-        const t = rayBox(o, d, b);
-        if (t != null && t < best.t) best = { t, kind: b.id?.startsWith("g") ? "barrel" : "world", mat: b.mat, id: b.id };
-      }
-      if (o[1] + d[1] * best.t < 0) { const t = -o[1] / d[1]; if (t > 0 && t < best.t) best = { t, kind: "world", mat: "asphalt" }; }
-      this.state.players.forEach((t, tsid) => {
-        if (tsid === sid || t.dead) return;
-        const hb = hitboxes(t);
-        const th = raySphere(o, d, hb.head, 0.22);
-        if (th != null && th < best.t) best = { t: th, kind: "player", sid: tsid, head: true };
-        const tb = rayCylinder(o, d, t.x, t.z, 0.36, hb.y0, hb.y1);
-        if (tb != null && tb < best.t) best = { t: tb, kind: "player", sid: tsid, head: false };
-      });
-      const e = { x: o[0] + d[0] * best.t, y: o[1] + d[1] * best.t, z: o[2] + d[2] * best.t };
-      this.broadcast("shot", { sid, o: { x: o[0], y: o[1], z: o[2] }, e, hit: best.kind, mat: best.mat, head: !!best.head, target: best.sid });
-      if (best.kind === "barrel") this.explode(best.id, sid);
-      else if (best.kind === "player") {
-        const dmg = Math.round((best.head ? PISTOL.head : PISTOL.body) * (best.t > 40 ? 0.7 : 1));
-        this.damage(sid, best.sid, dmg, best.head ? "headshot" : "pistol", { x: d[0] * 2.5, y: 0.8, z: d[2] * 2.5 });
-      }
-    });
-
-    // ---- Bandage : 2 s immobile, +30 PV ----
-    this.onMessage("heal:start", (client) => {
-      const p = this.state.players.get(client.sessionId);
-      if (!p || p.dead || p.bandages <= 0 || p.hp >= 100) return;
-      p.healing = true; this.healStart.set(client.sessionId, { t: Date.now(), x: p.x, z: p.z });
-    });
-    this.onMessage("heal:cancel", (client) => this.stopHeal(client.sessionId));
-    this.onMessage("heal:finish", (client) => {
-      const sid = client.sessionId, p = this.state.players.get(sid), h = this.healStart.get(sid);
-      if (!p || !p.healing || !h || p.dead) return;
-      if (Date.now() - h.t < HEAL.ms - 150 || Math.hypot(p.x - h.x, p.z - h.z) > 0.5) return this.stopHeal(sid);
-      p.hp = Math.min(100, p.hp + HEAL.amount); p.bandages--; this.stopHeal(sid);
-      this.broadcast("healed", { sid });
-    });
+    this.onMessage("rtt", (client, ms) => { const v = Number(ms); if (v >= 0 && v < 2000) this.rtt.set(client.sessionId, v); });
 
     this.onMessage("state", (client, m = {}) => {
-      const p = this.state.players.get(client.sessionId);
+      const sid = client.sessionId, p = this.state.players.get(sid);
       if (!p || p.dead) return;
       const x = Number(m.x), y = Number(m.y), z = Number(m.z);
       if (![x, y, z].every(Number.isFinite)) return;
-      // Anti-téléportation basique : 20 m max entre deux envois (50 ms)
       if (Math.hypot(x - p.x, z - p.z) > 20) return client.send("correct", { x: p.x, y: p.y, z: p.z });
-      p.x = Math.max(-HALF, Math.min(HALF, x)); p.y = Math.max(-1, Math.min(30, y)); p.z = Math.max(-HALF, Math.min(HALF, z));
+      p.x = Math.max(-HALF, Math.min(HALF, x)); p.y = Math.max(-6, Math.min(30, y)); p.z = Math.max(-HALF, Math.min(HALF, z));
       p.ry = Number(m.ry) || 0; p.pitch = Math.max(-1.6, Math.min(1.6, Number(m.pitch) || 0));
       if (ANIMS.has(m.anim)) p.anim = m.anim;
-      const h = this.healStart.get(client.sessionId);
-      if (p.healing && h && Math.hypot(p.x - h.x, p.z - h.z) > 0.5) this.stopHeal(client.sessionId);
-      // ramassage des bandages au sol
-      if (p.bandages < HEAL.max && p.y < 1.5) this.state.pickups.forEach((pk, id) => {
-        if (pk.kind !== "bandage" || Math.hypot(pk.x - p.x, pk.z - p.z) > 1.1 || p.bandages >= HEAL.max) return;
-        p.bandages++; this.state.pickups.delete(id);
-        this.broadcast("pickup", { sid: client.sessionId, kind: "bandage", x: pk.x, z: pk.z });
-        this.clock.setTimeout(() => this.spawnPickup(), 15000 + Math.random() * 10000);
-      });
+      // historique des positions (compensation de latence)
+      let h = this.history.get(sid); if (!h) this.history.set(sid, h = []);
+      h.push({ t: Date.now(), x: p.x, y: p.y, z: p.z, anim: p.anim }); if (h.length > 40) h.shift();
+      const hs = this.healStart.get(sid);
+      if (p.healing && hs && Math.hypot(p.x - hs.x, p.z - hs.z) > 0.5) this.stopHeal(sid);
+      this.collectPickups(client, p);
     });
 
     this.onMessage("emote", (client, name) => {
@@ -191,34 +145,161 @@ class PlaygroundRoom extends Room {
       p.emote = name; p.emoteSeq = (p.emoteSeq + 1) % 65535;
     });
 
-    this.onMessage("punch", (client) => {
+    this.onMessage("weapon", (client, w) => {
       const p = this.state.players.get(client.sessionId);
-      const now = Date.now();
-      if (!p || p.dead || now - (this.lastPunch.get(client.sessionId) || 0) < PUNCH.cooldown) return;
-      this.lastPunch.set(client.sessionId, now);
+      if (!p || !["fists", "pistol", "primary", "bandage", "kit"].includes(w)) return;
+      const real = w === "primary" ? p.primary : w;
+      if (!real) return;
+      p.weapon = real; if (p.healing) this.stopHeal(client.sessionId);
+    });
+
+    this.onMessage("punch", (client) => {
+      const sid = client.sessionId, p = this.state.players.get(sid), now = Date.now();
+      if (!p || p.dead || now - (this.lastPunch.get(sid) || 0) < PUNCH.cooldown) return;
+      this.lastPunch.set(sid, now);
       p.punchSeq = (p.punchSeq + 1) % 65535;
-      const fx = Math.sin(p.ry), fz = Math.cos(p.ry);
+      const fx = Math.sin(p.ry), fz = Math.cos(p.ry), rewind = this.rewindFor(sid);
       const inFront = (dx, dz, d) => d > 0.01 && (dx * fx + dz * fz) / d >= 0.45;
       let best = null, bestD = Infinity;
-      this.state.players.forEach((t, sid) => {
-        if (sid === client.sessionId || t.dead || Math.abs(t.y - p.y) > 1.5) return;
-        const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz);
-        if (d <= PUNCH.range && inFront(dx, dz, d) && d < bestD) { best = { sid, dx, dz, d }; bestD = d; }
+      this.state.players.forEach((t, tsid) => {
+        if (tsid === sid || t.dead) return;
+        const tp = this.posAt(tsid, rewind);
+        if (Math.abs(tp.y - p.y) > 1.5) return;
+        const dx = tp.x - p.x, dz = tp.z - p.z, d = Math.hypot(dx, dz);
+        if (d <= PUNCH.range && inFront(dx, dz, d) && d < bestD) { best = { sid: tsid, dx, dz, d }; bestD = d; }
       });
       for (const [id, pr] of this.props) {
         if (pr.type !== "barrel" || !pr.alive || Math.abs(pr.y - p.y) > 1.4) continue;
         const dx = pr.x - p.x, dz = pr.z - p.z, d = Math.hypot(dx, dz) - 0.3;
         if (d <= PUNCH.range - 0.2 && inFront(dx, dz, d + 0.3) && d < bestD) { best = { barrel: id }; bestD = d; }
       }
-      if (best?.barrel) return this.explode(best.barrel, client.sessionId);
-      if (best) {
-        const k = 1 / best.d;
-        this.damage(client.sessionId, best.sid, PUNCH.damage, "fists", { x: best.dx * k * 4, y: 2.2, z: best.dz * k * 4 });
+      if (best?.barrel) return this.explode(best.barrel, sid);
+      if (best) { const k = 1 / best.d; this.damage(sid, best.sid, PUNCH.damage, "fists", { x: best.dx * k * 4, y: 2.2, z: best.dz * k * 4 }); }
+    });
+
+    // ---- Tir : origine + directions (plusieurs plombs pour le pompe) ----
+    this.onMessage("shoot", (client, m = {}) => {
+      const sid = client.sessionId, p = this.state.players.get(sid), now = Date.now();
+      const W = GUNS[m.w];
+      if (!p || p.dead || !W || p.weapon !== m.w || now - (this.lastShot.get(sid) || 0) < W.cd * 0.85) return;
+      if (m.w !== "pistol" && p.primary !== m.w) return;
+      const o = [Number(m.o?.x), Number(m.o?.y), Number(m.o?.z)];
+      if (!o.every(Number.isFinite) || Math.hypot(o[0] - p.x, o[1] - (p.y + 1.2), o[2] - p.z) > 2.5) return;
+      const dirs = (Array.isArray(m.d) ? m.d : [m.d]).slice(0, W.pellets).map(v => [Number(v?.x), Number(v?.y), Number(v?.z)])
+        .filter(d => d.every(Number.isFinite)).map(d => { const l = Math.hypot(...d) || 1; return [d[0] / l, d[1] / l, d[2] / l]; });
+      if (!dirs.length) return;
+      const d0 = dirs[0]; if (dirs.some(d => d[0] * d0[0] + d[1] * d0[1] + d[2] * d0[2] < 0.96)) return; // dispersion maximale
+      this.lastShot.set(sid, now); p.shots++;
+      if (p.healing) this.stopHeal(sid);
+      const rewind = this.rewindFor(sid), targets = [];
+      this.state.players.forEach((t, tsid) => { if (tsid !== sid && !t.dead) targets.push({ sid: tsid, hb: hitboxes(this.posAt(tsid, rewind)) }); });
+      const ends = [], dmg = new Map();
+      for (const d of dirs) {
+        let best = { t: W.range, kind: "none" };
+        for (const b of WORLD_BOXES) {
+          if (b.id && !this.props.get(b.id)?.alive) continue;
+          const t = rayBox(o, d, b);
+          if (t != null && t < best.t) best = { t, kind: b.id?.startsWith("g") ? "barrel" : "world", mat: b.mat, id: b.id };
+        }
+        if (d[1] < 0) { const t = -o[1] / d[1]; if (t > 0 && t < best.t && !inHole(o[0] + d[0] * t, o[2] + d[2] * t)) best = { t, kind: "world", mat: "asphalt" }; }
+        for (const tg of targets) {
+          const th = raySphere(o, d, tg.hb.head, 0.22);
+          if (th != null && th < best.t) best = { t: th, kind: "player", sid: tg.sid, head: true };
+          const tb = rayCylinder(o, d, tg.hb.head[0], tg.hb.head[2], 0.36, tg.hb.y0, tg.hb.y1);
+          if (tb != null && tb < best.t) best = { t: tb, kind: "player", sid: tg.sid, head: false };
+        }
+        ends.push({ x: +(o[0] + d[0] * best.t).toFixed(2), y: +(o[1] + d[1] * best.t).toFixed(2), z: +(o[2] + d[2] * best.t).toFixed(2), h: best.kind[0], m: best.mat, hd: best.head ? 1 : 0 });
+        if (best.kind === "barrel") this.explode(best.id, sid);
+        else if (best.kind === "player") {
+          let v = best.head ? W.head : W.body;
+          if (W.near && best.t > W.near) v *= Math.pow(W.near / best.t, 1.5);
+          if (W.far && best.t > W.far) v *= W.farMul;
+          const cur = dmg.get(best.sid) || { v: 0, head: false, d };
+          cur.v += v; cur.head ||= best.head; dmg.set(best.sid, cur);
+        }
       }
+      this.broadcast("shot", { sid, w: m.w, o: { x: +o[0].toFixed(2), y: +o[1].toFixed(2), z: +o[2].toFixed(2) }, ends });
+      for (const [tsid, { v, head, d }] of dmg) {
+        p.hits++; if (head) p.headshots++;
+        const t = this.state.players.get(tsid), lethal = t && t.hp <= Math.round(v);
+        const push = m.w === "shotgun" ? (lethal ? 24 : 5) : lethal ? 6 : 2.5;
+        this.damage(sid, tsid, Math.round(v), head ? "headshot" : m.w, { x: d[0] * push, y: m.w === "shotgun" && lethal ? 8 : 0.8, z: d[2] * push });
+      }
+    });
+
+    // ---- Soins : bandage (2 s, +30) ou kit (8 s, vie pleine). Immobile. ----
+    this.onMessage("heal:start", (client, kind) => {
+      const p = this.state.players.get(client.sessionId), H = HEALS[kind];
+      if (!p || !H || p.dead || p.hp >= 100) return;
+      if ((kind === "bandage" ? p.bandages : p.kits) <= 0) return;
+      p.healing = kind; this.healStart.set(client.sessionId, { t: Date.now(), x: p.x, z: p.z, kind });
+    });
+    this.onMessage("heal:cancel", (client) => this.stopHeal(client.sessionId));
+    this.onMessage("heal:finish", (client) => {
+      const sid = client.sessionId, p = this.state.players.get(sid), h = this.healStart.get(sid);
+      if (!p || !p.healing || !h || p.dead) return;
+      const H = HEALS[h.kind];
+      if (Date.now() - h.t < H.ms - 200 || Math.hypot(p.x - h.x, p.z - h.z) > 0.5) return this.stopHeal(sid);
+      p.hp = Math.min(100, p.hp + H.amount); if (h.kind === "bandage") p.bandages--; else p.kits--;
+      p.healsUsed++; this.stopHeal(sid);
+      this.broadcast("healed", { sid, kind: h.kind });
     });
   }
 
-  /** Explosion d'un bidon : dégâts + propulsion des joueurs, destruction du décor proche, réactions en chaîne. */
+  // ---------- Compensation de latence ----------
+  rewindFor(sid) { return Math.min(300, (this.rtt.get(sid) || 80) / 2 + 100); } // demi-ping + délai d'interpolation des clients
+  posAt(sid, ago) {
+    const p = this.state.players.get(sid), h = this.history.get(sid);
+    if (!h?.length) return p;
+    const t = Date.now() - ago;
+    for (let i = h.length - 1; i > 0; i--) {
+      if (h[i - 1].t <= t) {
+        const a = h[i - 1], b = h[i], k = b.t > a.t ? Math.min(1, (t - a.t) / (b.t - a.t)) : 1;
+        return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, anim: b.anim };
+      }
+    }
+    return h[0];
+  }
+
+  // ---------- Objets au sol ----------
+  spawnPickup(kind) {
+    if (!kind) { let r = Math.random() * 100; for (const [k, w] of DROPS) { if ((r -= w) < 0) { kind = k; break; } } }
+    const used = new Set([...this.state.pickups.values()].map(p => `${p.x},${p.z}`));
+    const free = MAP.spots.filter(s => !used.has(`${s[0]},${s[2]}`));
+    const s = free[Math.floor(Math.random() * free.length)]; if (!s) return;
+    this.state.pickups.set("p" + Math.random().toString(36).slice(2, 9), new Pickup(kind, s[0], s[1], s[2]));
+  }
+  drop(kind, x, y, z, bySid) {
+    const id = "d" + Math.random().toString(36).slice(2, 9);
+    this.state.pickups.set(id, new Pickup(kind, x, y, z));
+    this.dropInfo.set(id, { by: bySid, t: Date.now() });
+  }
+  collectPickups(client, p) {
+    // on parcourt une COPIE : ramasser une arme en fait tomber une autre (sinon boucle infinie)
+    const now = Date.now();
+    for (const [id, pk] of [...this.state.pickups.entries()]) {
+      if (!this.state.pickups.has(id)) continue;
+      if (Math.hypot(pk.x - p.x, pk.z - p.z) > 1.1 || Math.abs(pk.y - p.y) > 1.3) continue;
+      const di = this.dropInfo.get(id);
+      if (di && di.by === client.sessionId && now - di.t < 2000) continue; // on ne ramasse pas tout de suite ce qu'on vient de lâcher
+      if (pk.kind === "bandage") { if (p.bandages >= HEALS.bandage.max) continue; p.bandages++; }
+      else if (pk.kind === "kit") { if (p.kits >= HEALS.kit.max) continue; p.kits++; }
+      else { // arme : remplace l'arme principale, l'ancienne tombe au sol
+        if (p.primary === pk.kind) continue;
+        if (p.primary) this.drop(p.primary, p.x, p.y, p.z, client.sessionId);
+        if (p.weapon === p.primary) p.weapon = pk.kind;
+        p.primary = pk.kind;
+      }
+      this.state.pickups.delete(id); this.dropInfo.delete(id);
+      this.broadcast("pickup", { sid: client.sessionId, kind: pk.kind, x: pk.x, y: pk.y, z: pk.z });
+      if (id.startsWith("p")) this.clock.setTimeout(() => this.spawnPickup(), 20000 + Math.random() * 10000);
+      if (!["bandage", "kit"].includes(pk.kind)) break; // une seule arme par passage
+    }
+    // les armes lâchées disparaissent après 60 s (évite d'encombrer la carte)
+    for (const [id, di] of this.dropInfo) if (now - di.t > 60000) { this.state.pickups.delete(id); this.dropInfo.delete(id); }
+  }
+
+  // ---------- Explosions ----------
   explode(id, bySid) {
     const b = this.props.get(id);
     if (!b || !b.alive) return;
@@ -231,7 +312,6 @@ class PlaygroundRoom extends Room {
       if (d > BLAST.propRadius) continue;
       if (pr.type === "barrel") chain.push(pid); else { pr.alive = false; destroyed.push(pid); }
     }
-    // ce qui était posé sur un objet détruit tombe avec
     for (const [pid, pr] of this.props) {
       if (pr.alive && pr.lvl > 0 && destroyed.some(d => { const o = this.props.get(d); return Math.hypot(o.x - pr.x, o.z - pr.z) < 1.2; })) { pr.alive = false; destroyed.push(pid); }
     }
@@ -240,8 +320,7 @@ class PlaygroundRoom extends Room {
       if (t.dead) return;
       const dx = t.x - cx, dy = t.y + 0.9 - cy, dz = t.z - cz, d = Math.hypot(dx, dy, dz);
       if (d > BLAST.radius) return;
-      const k = 1 - d / BLAST.radius, h = Math.hypot(dx, dz) || 1;
-      const force = 6 + 16 * k;
+      const k = 1 - d / BLAST.radius, h = Math.hypot(dx, dz) || 1, force = 6 + 16 * k;
       this.damage(bySid, sid, Math.round(BLAST.maxDamage * Math.pow(k, 1.2)), "explosion", { x: dx / h * force, y: 5 + 9 * k, z: dz / h * force });
     });
     for (const c of chain) this.clock.setTimeout(() => this.explode(c, bySid), BLAST.chainMs);
@@ -252,38 +331,39 @@ class PlaygroundRoom extends Room {
     }, BLAST.restoreMs);
   }
 
-  /** Point d'entrée unique pour les dégâts (les futures armes passeront par ici). */
+  /** Point d'entrée unique pour les dégâts. */
   damage(attackerSid, targetSid, amount, weapon, impulse) {
     const a = this.state.players.get(attackerSid), t = this.state.players.get(targetSid);
     if (!t || t.dead || amount <= 0) return;
-    t.hp = Math.max(0, t.hp - amount);
+    const real = Math.min(t.hp, amount);
+    t.hp -= real; t.dmgTaken += real; if (a && a !== t) a.dmgDealt += real;
     if (t.healing) this.stopHeal(targetSid);
     this.broadcast("hit", { target: targetSid, attacker: attackerSid, amount, weapon, impulse });
     if (t.hp > 0) return;
-    t.dead = true; t.deaths++; if (a && attackerSid !== targetSid) a.kills++;
-    this.broadcast("kill", { killer: a?.name || "?", victim: t.name, victimSid: targetSid, self: attackerSid === targetSid, weapon, impulse });
+    t.dead = true; t.deaths++; t.streak = 0;
+    if (a && attackerSid !== targetSid) { a.kills++; a.streak++; a.bestStreak = Math.max(a.bestStreak, a.streak); }
+    if (t.primary) { this.drop(t.primary, t.x, t.y, t.z, null); t.primary = ""; }
+    this.broadcast("kill", { killer: a?.name || "?", victim: t.name, victimSid: targetSid, self: attackerSid === targetSid, weapon, impulse, streak: a?.streak || 0 });
     this.clock.setTimeout(() => this.respawn(targetSid), 3500);
   }
 
+  /** Réapparition : parmi les points libres, on choisit l'un des plus éloignés des autres joueurs. */
+  chooseSpawn(sid) {
+    const others = [...this.state.players.entries()].filter(([s, p]) => s !== sid && !p.dead);
+    const scored = MAP.spawns.map(s => ({ s, d: others.length ? Math.min(...others.map(([, p]) => Math.hypot(p.x - s[0], p.z - s[2]))) : Math.random() * 100 }));
+    scored.sort((a, b) => b.d - a.d);
+    const top = scored.slice(0, Math.min(4, scored.length));
+    return top[Math.floor(Math.random() * top.length)].s;
+  }
   respawn(sid) {
     const p = this.state.players.get(sid); if (!p) return;
-    const s = MAP.spawns[Math.floor(Math.random() * MAP.spawns.length)];
-    p.x = s[0]; p.y = 0; p.z = s[1]; p.hp = 100; p.dead = false; p.anim = "idle"; p.bandages = 2;
+    const s = this.chooseSpawn(sid);
+    p.x = s[0]; p.y = s[1]; p.z = s[2]; p.hp = 100; p.dead = false; p.anim = "idle"; p.bandages = 2; p.kits = 0; p.weapon = "pistol";
+    this.history.delete(sid);
     this.broadcast("respawn", { sid, x: p.x, y: p.y, z: p.z });
   }
 
-  stopHeal(sid) { const p = this.state.players.get(sid); if (p) p.healing = false; this.healStart.delete(sid); }
-
-  /** Fait apparaître un bandage à un endroit libre au hasard. */
-  spawnPickup() {
-    for (let i = 0; i < 40; i++) {
-      const x = (Math.random() * 2 - 1) * (HALF - 3), z = (Math.random() * 2 - 1) * (HALF - 3);
-      const blocked = WORLD_BOXES.some(b => b.min[1] < 0.5 && x > b.min[0] - 0.8 && x < b.max[0] + 0.8 && z > b.min[2] - 0.8 && z < b.max[2] + 0.8);
-      if (blocked) continue;
-      this.state.pickups.set(Math.random().toString(36).slice(2, 9), new Pickup("bandage", x, z));
-      return;
-    }
-  }
+  stopHeal(sid) { const p = this.state.players.get(sid); if (p) p.healing = ""; this.healStart.delete(sid); }
 
   // ---- accès (appelé par le salon social) ----
   allow(accId) { this.allowed.add(accId); }
@@ -298,23 +378,23 @@ class PlaygroundRoom extends Room {
   }
 
   onJoin(client, _options, acc) {
-    for (const [sid, p] of this.state.players) {        // même compte déjà dedans : on remplace
+    for (const [sid, p] of this.state.players) {
       if (p.id === acc.id) { this.clients.find(c => c.sessionId === sid)?.leave(4001); this.state.players.delete(sid); }
     }
     const p = new PlayerState();
-    const s = MAP.spawns[this.state.players.size % MAP.spawns.length];
-    Object.assign(p, { id: acc.id, name: acc.name, skin: acc.skin, x: s[0], y: 0, z: s[1] });
+    Object.assign(p, { id: acc.id, name: acc.name, skin: acc.skin, weapon: "pistol" });
     this.state.players.set(client.sessionId, p);
+    const s = this.chooseSpawn(client.sessionId); p.x = s[0]; p.y = s[1]; p.z = s[2];
     client.send("spawn", { x: p.x, y: p.y, z: p.z });
     client.send("props", { destroyed: [...this.props].filter(([, pr]) => !pr.alive).map(([id]) => id) });
   }
 
   async onLeave(client, consented) {
     if (!consented) {
-      try { await this.allowReconnection(client, 10); return; } catch {}
+      try { await this.allowReconnection(client, 20); return; } catch {}
     }
     this.state.players.delete(client.sessionId);
-    this.lastPunch.delete(client.sessionId);
+    this.lastPunch.delete(client.sessionId); this.lastShot.delete(client.sessionId); this.history.delete(client.sessionId); this.rtt.delete(client.sessionId);
   }
 
   onDispose() { registry.rooms.delete(this.roomId); }
