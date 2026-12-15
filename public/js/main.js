@@ -6,6 +6,8 @@ import { net } from "./net.js";
 import { Character, loadCharacterAssets, EMOTES, skinArt } from "./character.js";
 import { buildLobbyStage } from "./world.js";
 import { PlaygroundGame } from "./game.js";
+import { isDesktop, setFullscreen, quitApp } from "./platform.js";
+import { saveSettings } from "./settings.js";
 import { toast, initSettingsUI, openSettings, closeSettings, settingsOpen, isRebinding, renderFriends } from "./ui.js";
 
 const $ = id => document.getElementById(id);
@@ -33,7 +35,27 @@ function applyGraphics() {
   show("fps", settings.showFps && state === "game");
 }
 addEventListener("resize", applyGraphics);
-onSettingsChange(k => { applyGraphics(); if (k === "binds") game?.renderHints(); });
+onSettingsChange(k => {
+  if (k === "fullscreenSync") return;
+  if (k === "fullscreen") setFullscreen(settings.fullscreen);
+  applyGraphics(); if (k === "binds") game?.renderHints();
+});
+// Plein écran : F11 bascule, et on garde le réglage synchronisé si le navigateur quitte le plein écran
+addEventListener("keydown", e => {
+  if (e.code === "F11") { e.preventDefault(); settings.fullscreen = !settings.fullscreen; saveSettings("fullscreen"); }
+}, true);
+document.addEventListener("fullscreenchange", () => {
+  if (isDesktop) return;
+  const on = !!document.fullscreenElement;
+  if (on !== settings.fullscreen) { settings.fullscreen = on; saveSettings("fullscreenSync"); }
+});
+// Version PC : pas de menu clic droit ni de raccourcis de navigateur (recharger, rechercher, imprimer…)
+if (isDesktop) {
+  addEventListener("contextmenu", e => e.preventDefault());
+  addEventListener("keydown", e => {
+    if (e.code === "F5" || ((e.ctrlKey || e.metaKey) && ["KeyR", "KeyF", "KeyP", "KeyG", "KeyU", "KeyJ"].includes(e.code))) e.preventDefault();
+  }, true);
+}
 
 // ---------- État ----------
 let state = "splash", game = null, lobby = null, lobbyChar = null, friendsData = { friends: [], incoming: [], outgoing: [] };
@@ -54,6 +76,7 @@ let leavingGame = false, selectedMode = "playground";
 })();
 
 $("splashBtn").onclick = () => {
+  if (settings.fullscreen) setFullscreen(true);
   audio.init(); audio.play("play"); audio.startMusic();
   show("splash", false);
   if (net.savedName) connect(net.savedName); else showLogin();
@@ -261,7 +284,7 @@ async function quit() {
   audio.stopMusic(); audio.stopAmbience();
   await net.leaveGame(); try { await net.social?.leave(true); } catch {}
   teardownGame(); closePanel(true); show("lobby", false); show("hud", false); show("quitScreen");
-  window.close(); // ne fonctionne que si l'onglet a été ouvert par un script ; sinon l'écran de fin reste affiché
+  quitApp(); // sur PC ferme le jeu ; sur le web l'écran de fin reste affiché
 }
 
 // ---------- Amis ----------

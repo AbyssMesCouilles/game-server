@@ -5,6 +5,8 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
+    "desktop:dev": "node tools/build-desktop.js && cd desktop && tauri dev",
+    "desktop:build": "node tools/build-desktop.js --build",
     "build:client-lib": "esbuild tools/colyseus-entry.js --bundle --format=esm --platform=browser --minify --outfile=public/vendor/colyseus.mjs"
   },
   "engines": {
@@ -19,6 +21,7 @@
     "three": "0.170.0"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
     "esbuild": "^0.24.2"
   }
 }

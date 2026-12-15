@@ -34,6 +34,7 @@ function renderSettings() {
     slider("renderScale", "Résolution de rendu", 50, 100, "%") +
     slider("fov", "Champ de vision", 60, 100, "°") +
     slider("sensitivity", "Sensibilité de la souris", 1, 100) +
+    `<div class="set-row"><label>Plein écran <span class="muted">(F11)</span></label><button class="toggle ${settings.fullscreen ? "on" : ""}" data-key="fullscreen"></button></div>` +
     `<div class="set-row"><label>Afficher les FPS</label><button class="toggle ${settings.showFps ? "on" : ""}" data-key="showFps"></button></div>`;
   $("stab-audio").innerHTML = slider("volMaster", "Volume général", 0, 100, "%") + slider("volSfx", "Effets sonores", 0, 100, "%") + slider("volMusic", "Musique", 0, 100, "%");
   $("stab-controls").innerHTML = ACTIONS.map(([a, label]) =>

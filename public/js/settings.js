@@ -1,4 +1,5 @@
 // Paramètres joueur (sauvegardés dans le navigateur)
+import { isDesktop } from "./platform.js";
 const KEY = "proto.settings.v1";
 
 export const ACTIONS = [
@@ -20,7 +21,7 @@ export const QUALITY = {
 };
 
 const DEFAULTS = {
-  quality: "high", renderScale: 100, fov: 75, sensitivity: 50, showFps: false,
+  fullscreen: isDesktop, quality: "high", renderScale: 100, fov: 75, sensitivity: 50, showFps: false,
   volMaster: 80, volSfx: 80, volMusic: 50,
   binds: { ...DEFAULT_BINDS },
 };

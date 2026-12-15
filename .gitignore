@@ -1,3 +1,8 @@
 node_modules
 data/
 .claude/
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+release/
+.tmp/
