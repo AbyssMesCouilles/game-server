@@ -35,7 +35,10 @@ function renderSettings() {
     slider("fov", "Champ de vision", 60, 100, "°") +
     slider("sensitivity", "Sensibilité de la souris", 1, 100) +
     `<div class="set-row"><label>Plein écran <span class="muted">(F11)</span></label><button class="toggle ${settings.fullscreen ? "on" : ""}" data-key="fullscreen"></button></div>` +
-    `<div class="set-row"><label>Afficher les FPS</label><button class="toggle ${settings.showFps ? "on" : ""}" data-key="showFps"></button></div>`;
+    slider("cameraShake", "Effets de caméra (secousses)", 0, 100, "%") +
+    `<div class="set-row"><label>Afficher les FPS</label><button class="toggle ${settings.showFps ? "on" : ""}" data-key="showFps"></button></div>` +
+    `<div class="set-row"><label>Afficher le ping</label><button class="toggle ${settings.showPing ? "on" : ""}" data-key="showPing"></button></div>` +
+    `<div class="set-row"><label>Afficher le frame time</label><button class="toggle ${settings.showFrameTime ? "on" : ""}" data-key="showFrameTime"></button></div>`;
   $("stab-audio").innerHTML = slider("volMaster", "Volume général", 0, 100, "%") + slider("volSfx", "Effets sonores", 0, 100, "%") + slider("volMusic", "Musique", 0, 100, "%");
   $("stab-controls").innerHTML = ACTIONS.map(([a, label]) =>
     `<div class="set-row"><label>${label}</label><button class="keybind" data-bind="${a}">${esc(keyLabel(settings.binds[a]))}</button></div>`).join("") +
@@ -89,8 +92,9 @@ export function initSettingsUI() {
 export const isRebinding = () => !!listening;
 
 // ---------- Liste d'amis ----------
-export function renderFriends(data, { inGame, myRoomId, onAction }) {
+export function renderFriends(data, { party, onAction }) {
   const list = $("friendList"); list.innerHTML = "";
+  const inParty = new Set((party?.members || []).map(m => m.id));
   const section = (title, items, render) => {
     if (!items.length) return;
     const h = document.createElement("div"); h.className = "fl-title"; h.textContent = `${title} (${items.length})`; list.appendChild(h);
@@ -100,8 +104,8 @@ export function renderFriends(data, { inGame, myRoomId, onAction }) {
     const el = document.createElement("div"); el.className = "friend";
     el.innerHTML = `<span class="dot ${dotCls}"></span><div class="finfo"><span class="fname">${esc(f.name)}</span><span class="ftag">#${esc(f.tag)}</span><div class="fstatus">${statusText}</div></div><div class="factions"></div>`;
     const box = el.querySelector(".factions");
-    for (const [label, cls, act] of buttons) {
-      const b = document.createElement("button"); b.className = `mini ${cls}`; b.textContent = label;
+    for (const [label, cls, act, title] of buttons) {
+      const b = document.createElement("button"); b.className = `mini ${cls}`; b.textContent = label; if (title) b.title = title;
       b.onclick = () => { audio.play("click"); onAction(act, f); }; box.appendChild(b);
     }
     return el;
@@ -109,16 +113,47 @@ export function renderFriends(data, { inGame, myRoomId, onAction }) {
   section("DEMANDES REÇUES", data.incoming, f => row(f, "Veut devenir ton ami", "", [["Accepter", "ok", "accept"], ["Refuser", "danger", "decline"]]));
   const sorted = [...data.friends].sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
   section("AMIS", sorted, f => {
-    const btns = [];
-    if (f.online && inGame && f.roomId !== myRoomId) btns.push(["Inviter", "accent", "invite"]);
-    if (f.status === "playground" && f.roomId && f.roomId !== myRoomId) btns.push(["Rejoindre", "ok", "join"]);
-    btns.push(["✕", "", "remove"]);
-    const st = !f.online ? "Hors ligne" : f.status === "playground" ? (f.roomId === myRoomId ? "Dans ta partie" : "En Playground") : "Dans le lobby";
+    const btns = [], mine = inParty.has(f.id);
+    if (f.online && !mine) btns.push(["Inviter", "accent", "invite", "L'inviter dans ton salon"]);
+    if (f.online && !mine && f.partyPublic) btns.push(["Rejoindre", "ok", "join", "Son salon est public"]);
+    btns.push(["✕", "", "remove", "Retirer de mes amis"]);
+    let st = !f.online ? "Hors ligne" : f.status === "playground" ? "En Playground" : "Dans le lobby";
+    if (mine) st += " · dans ton salon";
+    else if (f.online && f.partySize > 1) st += ` · salon ${f.partyPublic ? "public" : "privé"} (${f.partySize})`;
     return row(f, st, !f.online ? "" : f.status === "playground" ? "playground" : "online", btns);
   });
   section("DEMANDES ENVOYÉES", data.outgoing, f => row(f, "En attente…", "", [["Annuler", "", "decline"]]));
   if (!data.incoming.length && !data.friends.length && !data.outgoing.length) {
     const e = document.createElement("div"); e.className = "empty";
     e.textContent = "Aucun ami pour l'instant. Ajoute quelqu'un avec son identifiant (Pseudo#1234)."; list.appendChild(e);
+  }
+}
+
+/** Membres du salon (lobby et menu Échap). */
+export function renderParty(container, party, myId, onKick) {
+  container.innerHTML = "";
+  if (!party) return;
+  const iAmLeader = party.leader === myId;
+  for (const m of party.members) {
+    const el = document.createElement("div"); el.className = "pm";
+    const st = m.status === "playground" ? "En jeu" : "Lobby";
+    el.innerHTML = `<span class="dot ${m.status === "playground" ? "playground" : "online"}"></span><span class="pm-name">${esc(m.name)}${m.id === myId ? " <span class='muted'>(toi)</span>" : ""}</span>${m.leader ? '<span class="crown" title="Chef du salon">♛</span>' : ""}<span class="pm-status">${st}</span>`;
+    if (iAmLeader && m.id !== myId) {
+      const b = document.createElement("button"); b.className = "mini danger"; b.textContent = "Exclure";
+      b.onclick = () => { audio.play("click"); onKick(m); }; el.appendChild(b);
+    }
+    container.appendChild(el);
+  }
+}
+
+export function renderPublicParties(list, onJoin) {
+  const box = $("publicList"); box.innerHTML = "";
+  if (!list.length) { box.innerHTML = `<div class="empty">Aucun salon public pour l'instant.</div>`; return; }
+  for (const p of list) {
+    const el = document.createElement("div"); el.className = "pub";
+    el.innerHTML = `<span class="dot ${p.inGame ? "playground" : "online"}"></span><span class="pub-name">Salon de <b>${esc(p.leader)}</b> · ${p.size} joueur${p.size > 1 ? "s" : ""}${p.inGame ? " · en jeu" : ""}</span>`;
+    const b = document.createElement("button"); b.className = "mini ok"; b.textContent = "Rejoindre";
+    b.onclick = () => { audio.play("click"); onJoin(p); }; el.appendChild(b);
+    box.appendChild(el);
   }
 }

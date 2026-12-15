@@ -77,6 +77,20 @@
       </div>
     </section>
 
+    <aside id="partyPanel" class="party-panel">
+      <div class="party-head">
+        <div class="section-label">SALON</div>
+        <div id="privacySeg" class="seg small"><button data-v="private">Privé</button><button data-v="public">Public</button></div>
+      </div>
+      <div id="partyMembers" class="party-members"></div>
+      <div class="party-actions">
+        <button id="partyInviteBtn" class="btn small">+ Inviter des amis</button>
+        <button id="partyLeaveBtn" class="btn small ghost hidden">Quitter le salon</button>
+      </div>
+      <div class="section-label pub-label">SALONS PUBLICS <button id="pubRefresh" class="mini">↻</button></div>
+      <div id="publicList" class="public-list"></div>
+    </aside>
+
     <section id="tab-skins" class="tab-view hidden">
       <div class="skins-col">
         <div class="section-label">SKINS</div>
@@ -92,13 +106,14 @@
     <div id="hitmarker"></div>
     <div class="hud-tl"><div class="hud-mode">PLAYGROUND</div><div id="hudPlayers" class="muted">1 joueur</div></div>
     <div id="killfeed"></div>
-    <div id="fps" class="hidden">0 FPS</div>
+    <div id="climbPrompt" class="climb-prompt hidden"></div>
+    <div id="dmgPop" class="dmg-pop"></div>
     <div class="hud-bl">
-      <div class="stat-row"><span class="stat-label">VIE</span><div class="stat-bar hp"><div id="hpBar"></div></div><span id="hpText">100</span></div>
+      <div id="hpRow" class="stat-row"><span class="stat-label">VIE</span><div class="stat-bar hp"><div id="hpLag" class="lag"></div><div id="hpBar"></div></div><span id="hpText">100</span></div>
       <div class="stat-row"><span class="stat-label">ENDURANCE</span><div class="stat-bar st"><div id="stBar"></div></div></div>
     </div>
     <div id="hints" class="hud-hints"></div>
-    <div id="lockHint" class="lock-hint hidden">Clique pour jouer</div>
+    <div id="lockHint" class="lock-hint hidden">Clique pour reprendre le contrôle de la caméra</div>
     <div id="deathScreen" class="hidden"><div class="death-title">ÉLIMINÉ</div><div id="deathText" class="muted"></div></div>
   </div>
 
@@ -120,6 +135,10 @@
     </div>
     <div id="escFriends" class="esc-view hidden">
       <div class="esc-head"><button class="back-btn" data-act="back">‹ Retour</button><h3>Liste d'amis</h3></div>
+      <div class="esc-party">
+        <div class="party-head"><div class="fl-title">TON SALON</div><div id="privacySeg2" class="seg small"><button data-v="private">Privé</button><button data-v="public">Public</button></div></div>
+        <div id="partyMembers2" class="party-members"></div>
+      </div>
       <div class="my-handle">Ton identifiant : <b id="myHandle">—</b> <button id="copyHandle" class="mini">Copier</button></div>
       <form id="addFriendForm" class="add-friend" autocomplete="off">
         <input id="addFriendInput" placeholder="Pseudo#1234" spellcheck="false">
@@ -149,6 +168,7 @@
 
   <div id="loading" class="screen modal-bg hidden"><div class="spinner"></div><div id="loadingText">Connexion…</div></div>
   <div id="quitScreen" class="screen hidden"><div class="splash-inner"><div class="logo big">PROTO<span>TYPE</span></div><p class="muted">Merci d'avoir joué. Tu peux fermer cet onglet.</p><button class="btn" onclick="location.reload()">RELANCER</button></div></div>
+  <div id="perf" class="perf hidden"></div>
   <div id="toasts"></div>
 
   <script type="module" src="js/main.js"></script>

@@ -1,58 +1,118 @@
-// Salon "social" : tout le monde connecté y est. Gère présence, amis et invitations.
+// Salon "social" : tout le monde connecté y est.
+// Gère présence, amis, salons (groupes) publics / privés, invitations et ping.
+const crypto = require("crypto");
 const { Room } = require("colyseus");
 const accounts = require("../accounts");
+const registry = require("../registry");
 
 class SocialRoom extends Room {
   maxClients = 2000;
 
   onCreate() {
-    this.online = new Map(); // accountId -> { client, status, roomId }
+    this.online = new Map();   // accountId -> { client, status, roomId, partyId }
+    this.parties = new Map();  // partyId -> { id, leader, members:Set, invited:Set, privacy, roomId }
 
+    this.onMessage("ping", (client, t) => client.send("pong", t));
+
+    // ---------- Amis ----------
     this.onMessage("friend:request", (client, handle) => {
       const me = client.userData.acc;
       const target = accounts.findByHandle(handle);
       if (!target) return client.send("toast", { type: "error", text: "Joueur introuvable. Format : Pseudo#1234" });
       if (target.id === me.id) return client.send("toast", { type: "error", text: "Tu ne peux pas t'ajouter toi-même." });
       if (me.friends.has(target.id)) return client.send("toast", { type: "info", text: `${target.name} est déjà ton ami.` });
-      if (me.incoming.has(target.id)) return this.accept(me, target);
+      if (me.incoming.has(target.id)) return this.acceptFriend(me, target);
       me.outgoing.add(target.id); target.incoming.add(me.id); accounts.save();
       client.send("toast", { type: "ok", text: `Demande envoyée à ${target.name}#${target.tag}` });
-      this.notify(target.id, { type: "info", text: `${me.name} veut t'ajouter en ami.`, sound: "notify" });
+      this.notify(target.id, { type: "info", text: `${me.name} veut t'ajouter en ami.` });
       this.pushFriends(me.id); this.pushFriends(target.id);
     });
-
     this.onMessage("friend:accept", (client, id) => {
       const me = client.userData.acc, other = accounts.byId.get(id);
-      if (other && me.incoming.has(id)) this.accept(me, other);
+      if (other && me.incoming.has(id)) this.acceptFriend(me, other);
     });
-
     this.onMessage("friend:decline", (client, id) => {
       const me = client.userData.acc, other = accounts.byId.get(id);
       me.incoming.delete(id); me.outgoing.delete(id);
       if (other) { other.outgoing.delete(me.id); other.incoming.delete(me.id); }
       accounts.save(); this.pushFriends(me.id); this.pushFriends(id);
     });
-
     this.onMessage("friend:remove", (client, id) => {
       const me = client.userData.acc, other = accounts.byId.get(id);
       me.friends.delete(id); if (other) other.friends.delete(me.id);
       accounts.save(); this.pushFriends(me.id); this.pushFriends(id);
     });
 
+    // ---------- Présence ----------
     this.onMessage("status", (client, { status, roomId } = {}) => {
       const me = client.userData.acc, o = this.online.get(me.id);
       if (!o) return;
       o.status = status === "playground" ? "playground" : "lobby";
       o.roomId = o.status === "playground" ? String(roomId || "") : null;
-      this.pushToFriendsOf(me);
+      const party = this.parties.get(o.partyId);
+      if (party && party.leader === me.id) { party.roomId = o.roomId; this.syncRoomAccess(party); }
+      this.pushParty(party); this.pushToFriendsOf(me);
     });
 
-    this.onMessage("invite", (client, id) => {
-      const me = client.userData.acc, o = this.online.get(me.id);
-      if (!me.friends.has(id) || !o?.roomId) return;
-      if (!this.online.has(id)) return client.send("toast", { type: "error", text: "Ce joueur n'est pas en ligne." });
-      this.online.get(id).client.send("invite", { from: me.name, roomId: o.roomId });
+    // ---------- Salons ----------
+    this.onMessage("party:invite", (client, id) => {
+      const me = client.userData.acc, o = this.online.get(me.id), party = this.parties.get(o?.partyId);
+      const target = this.online.get(id);
+      if (!party || !me.friends.has(id)) return;
+      if (!target) return client.send("toast", { type: "error", text: "Ce joueur n'est pas en ligne." });
+      if (party.members.has(id)) return client.send("toast", { type: "info", text: "Il est déjà dans ton salon." });
+      party.invited.add(id);
+      const room = party.roomId && registry.rooms.get(party.roomId); if (room) room.allow(id);
+      target.client.send("partyInvite", { partyId: party.id, from: me.name, inGame: !!party.roomId });
       client.send("toast", { type: "ok", text: "Invitation envoyée." });
+    });
+    this.onMessage("party:accept", (client, partyId) => {
+      const me = client.userData.acc, party = this.parties.get(partyId);
+      if (!party) return client.send("toast", { type: "error", text: "Ce salon n'existe plus." });
+      if (!party.invited.has(me.id) && party.privacy !== "public") return client.send("toast", { type: "error", text: "Salon privé : il te faut une invitation." });
+      this.joinParty(me, party);
+    });
+    this.onMessage("party:join", (client, partyId) => {
+      const me = client.userData.acc, party = this.parties.get(partyId);
+      if (!party) return client.send("toast", { type: "error", text: "Ce salon n'existe plus." });
+      if (party.privacy !== "public" && !party.invited.has(me.id)) return client.send("toast", { type: "error", text: "Salon privé : il te faut une invitation." });
+      this.joinParty(me, party);
+    });
+    this.onMessage("party:leave", (client) => {
+      const me = client.userData.acc, o = this.online.get(me.id), party = this.parties.get(o?.partyId);
+      if (!party || party.members.size <= 1) return;
+      this.leaveParty(me.id); this.createParty(me.id);
+    });
+    this.onMessage("party:kick", (client, id) => {
+      const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);
+      if (!party || party.leader !== me.id || id === me.id || !party.members.has(id)) return;
+      this.leaveParty(id); this.createParty(id);
+      this.notify(id, { type: "info", text: "Tu as été retiré du salon." });
+    });
+    this.onMessage("party:privacy", (client, privacy) => {
+      const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);
+      if (!party || party.leader !== me.id) return;
+      party.privacy = privacy === "public" ? "public" : "private";
+      this.syncRoomAccess(party); this.pushParty(party);
+      for (const m of party.members) this.pushToFriendsOf(accounts.byId.get(m));
+    });
+    this.onMessage("party:start", (client, { roomId } = {}) => {
+      const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);
+      if (!party || party.leader !== me.id || !registry.rooms.has(roomId)) return;
+      party.roomId = roomId; this.syncRoomAccess(party);
+      for (const m of party.members) {
+        const o = this.online.get(m);
+        if (m !== me.id && o && o.roomId !== roomId) o.client.send("party:goto", { roomId, by: me.name });
+      }
+      this.pushParty(party);
+    });
+    this.onMessage("parties:list", (client) => {
+      const mine = this.online.get(client.userData.acc.id)?.partyId;
+      const list = [...this.parties.values()].filter(p => p.privacy === "public" && p.id !== mine).slice(0, 30).map(p => {
+        const leader = accounts.byId.get(p.leader);
+        return { id: p.id, leader: leader?.name || "?", size: p.members.size, inGame: !!p.roomId };
+      });
+      client.send("parties", list);
     });
   }
 
@@ -64,10 +124,11 @@ class SocialRoom extends Room {
 
   onJoin(client, _options, acc) {
     const prev = this.online.get(acc.id);
-    if (prev) prev.client.leave(4001); // même compte ouvert ailleurs
+    if (prev) { prev.client.leave(4001); this.leaveParty(acc.id); }
     client.userData = { acc };
-    this.online.set(acc.id, { client, status: "lobby", roomId: null });
+    this.online.set(acc.id, { client, status: "lobby", roomId: null, partyId: null });
     client.send("me", { id: acc.id, token: acc.token, name: acc.name, tag: acc.tag, skin: acc.skin });
+    this.createParty(acc.id);
     this.pushFriends(acc.id);
     this.pushToFriendsOf(acc);
   }
@@ -75,17 +136,68 @@ class SocialRoom extends Room {
   onLeave(client) {
     const acc = client.userData?.acc;
     if (acc && this.online.get(acc.id)?.client === client) {
+      this.leaveParty(acc.id);
       this.online.delete(acc.id);
       this.pushToFriendsOf(acc);
     }
   }
 
-  accept(me, other) {
+  // ---------- Salons : logique ----------
+  createParty(accId) {
+    const party = { id: crypto.randomUUID().slice(0, 8), leader: accId, members: new Set([accId]), invited: new Set(), privacy: "private", roomId: null };
+    this.parties.set(party.id, party);
+    const o = this.online.get(accId); if (o) o.partyId = party.id;
+    this.pushParty(party);
+    return party;
+  }
+
+  joinParty(acc, party) {
+    const o = this.online.get(acc.id); if (!o || o.partyId === party.id) return;
+    this.leaveParty(acc.id);
+    party.members.add(acc.id); party.invited.delete(acc.id); o.partyId = party.id;
+    const room = party.roomId && registry.rooms.get(party.roomId);
+    if (room) { room.allow(acc.id); if (o.roomId !== party.roomId) o.client.send("party:goto", { roomId: party.roomId, by: accounts.byId.get(party.leader)?.name }); }
+    for (const m of party.members) if (m !== acc.id) this.notify(m, { type: "ok", text: `${acc.name} a rejoint le salon.` });
+    this.pushParty(party); this.pushToFriendsOf(acc);
+  }
+
+  leaveParty(accId) {
+    const o = this.online.get(accId), party = this.parties.get(o?.partyId);
+    if (!party) return;
+    party.members.delete(accId); if (o) o.partyId = null;
+    if (!party.members.size) { this.parties.delete(party.id); return; }
+    if (party.leader === accId) {
+      party.leader = [...party.members][0];
+      const lo = this.online.get(party.leader); party.roomId = lo?.roomId || null;
+    }
+    this.pushParty(party);
+  }
+
+  syncRoomAccess(party) {
+    const room = party.roomId && registry.rooms.get(party.roomId);
+    if (!room) return;
+    room.setPublic(party.privacy === "public");
+    for (const m of party.members) room.allow(m);
+    for (const i of party.invited) room.allow(i);
+  }
+
+  pushParty(party) {
+    if (!party) return;
+    const members = [...party.members].map(id => {
+      const a = accounts.byId.get(id), o = this.online.get(id);
+      return { id, name: a?.name, tag: a?.tag, status: o?.status || "offline", leader: id === party.leader };
+    });
+    const msg = { id: party.id, leader: party.leader, privacy: party.privacy, roomId: party.roomId, members };
+    for (const m of party.members) this.online.get(m)?.client.send("party", msg);
+  }
+
+  // ---------- Amis : logique ----------
+  acceptFriend(me, other) {
     me.incoming.delete(other.id); me.outgoing.delete(other.id);
     other.incoming.delete(me.id); other.outgoing.delete(me.id);
     me.friends.add(other.id); other.friends.add(me.id); accounts.save();
-    this.notify(me.id, { type: "ok", text: `${other.name} est maintenant ton ami.`, sound: "notify" });
-    this.notify(other.id, { type: "ok", text: `${me.name} a accepté ta demande d'ami.`, sound: "notify" });
+    this.notify(me.id, { type: "ok", text: `${other.name} est maintenant ton ami.` });
+    this.notify(other.id, { type: "ok", text: `${me.name} a accepté ta demande d'ami.` });
     this.pushFriends(me.id); this.pushFriends(other.id);
   }
 
@@ -93,8 +205,9 @@ class SocialRoom extends Room {
 
   describe(id) {
     const a = accounts.byId.get(id); if (!a) return null;
-    const o = this.online.get(id);
-    return { id, name: a.name, tag: a.tag, online: !!o, status: o?.status || "offline", roomId: o?.roomId || null };
+    const o = this.online.get(id), party = this.parties.get(o?.partyId);
+    return { id, name: a.name, tag: a.tag, online: !!o, status: o?.status || "offline", roomId: o?.roomId || null,
+             partyId: party?.id || null, partyPublic: party?.privacy === "public", partySize: party?.members.size || 0 };
   }
 
   pushFriends(id) {
@@ -105,6 +218,7 @@ class SocialRoom extends Room {
   }
 
   pushToFriendsOf(acc) {
+    if (!acc) return;
     for (const id of [...acc.friends, ...acc.incoming, ...acc.outgoing]) this.pushFriends(id);
   }
 }

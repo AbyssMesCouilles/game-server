@@ -81,12 +81,33 @@ function concreteMaterial() {
 }
 
 // ---------- Map Playground ----------
-export const MAP_HALF = 30;
+export let MAP = null;
+export async function loadMapData() { MAP = await (await fetch("data/map.json")).json(); return MAP; }
+
+function barrelMaterials() {
+  const side = canvasTex(512, 256, (g, w, h) => {
+    g.fillStyle = "#a8231b"; g.fillRect(0, 0, w, h);
+    speckle(g, w, h, 6000, 0.2);
+    for (const y of [h * 0.18, h * 0.5, h * 0.82]) { g.fillStyle = "rgba(0,0,0,0.35)"; g.fillRect(0, y - 6, w, 4); g.fillStyle = "rgba(255,255,255,0.12)"; g.fillRect(0, y - 2, w, 3); }
+    // pictogramme "inflammable"
+    for (const cx of [w * 0.25, w * 0.75]) {
+      g.save(); g.translate(cx, h * 0.5); g.rotate(Math.PI / 4); g.fillStyle = "#f2b33d"; g.fillRect(-34, -34, 68, 68); g.strokeStyle = "#111"; g.lineWidth = 4; g.strokeRect(-30, -30, 60, 60); g.restore();
+      g.fillStyle = "#111"; g.beginPath(); g.moveTo(cx, h * 0.5 - 24); g.quadraticCurveTo(cx + 22, h * 0.5 + 2, cx, h * 0.5 + 20); g.quadraticCurveTo(cx - 22, h * 0.5 + 2, cx, h * 0.5 - 24); g.fill();
+    }
+    for (let i = 0; i < 20; i++) { g.fillStyle = `rgba(60,30,15,${Math.random() * 0.4})`; g.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 14, 2 + Math.random() * 10); }
+  });
+  return {
+    side: new THREE.MeshStandardMaterial({ map: side, roughness: 0.5, metalness: 0.55 }),
+    cap: new THREE.MeshStandardMaterial({ color: 0x7d1a14, roughness: 0.45, metalness: 0.6 }),
+  };
+}
 
 export function buildPlayground(renderer) {
   const scene = new THREE.Scene();
-  const colliders = [];   // boîtes alignées { min, max, metal }
+  const colliders = [];   // boîtes alignées { min, max, mat, climbable, disabled, mesh }
   const solids = [];      // meshes pour la collision caméra
+  const props = new Map(); // id -> { type, collider, mesh, mats }
+  const HALF = MAP.half;
 
   // Ciel physique + lumière du soleil
   const sky = new Sky(); sky.scale.setScalar(3000); scene.add(sky);
@@ -96,7 +117,7 @@ export function buildPlayground(renderer) {
   u.sunPosition.value.copy(sunDir);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene(); const skyCopy = new Sky(); skyCopy.scale.setScalar(50); skyCopy.material.uniforms.sunPosition.value.copy(sunDir);
-  Object.assign(skyCopy.material.uniforms.turbidity, { value: 6 }); envScene.add(skyCopy);
+  skyCopy.material.uniforms.turbidity.value = 6; envScene.add(skyCopy);
   scene.environment = pmrem.fromScene(envScene, 0.04).texture; scene.environmentIntensity = 0.55;
   scene.fog = new THREE.Fog(0xb9c4cc, 60, 260);
 
@@ -113,44 +134,32 @@ export function buildPlayground(renderer) {
   ground.material.map.repeat.set(40, 40);
   scene.add(ground);
 
-  const addBox = (cx, cy, cz, sx, sy, sz, material, metal = false, collide = true, climbable = true) => {
+  const addBox = (cx, cy, cz, sx, sy, sz, material, mat = "concrete", climbable = true) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), material);
     m.position.set(cx, cy + sy / 2, cz); m.castShadow = m.receiveShadow = true; scene.add(m);
-    if (collide) {
-      colliders.push({ min: new THREE.Vector3(cx - sx / 2, cy, cz - sz / 2), max: new THREE.Vector3(cx + sx / 2, cy + sy, cz + sz / 2), metal, climbable });
-      solids.push(m);
-    }
-    return m;
+    const col = { min: new THREE.Vector3(cx - sx / 2, cy, cz - sz / 2), max: new THREE.Vector3(cx + sx / 2, cy + sy, cz + sz / 2), mat, climbable, disabled: false, mesh: m };
+    colliders.push(col); solids.push(m);
+    return col;
   };
 
-  // Murs d'enceinte en béton
+  // Murs d'enceinte en béton (non escaladables)
   const wallMat = concreteMaterial(); wallMat.map.repeat.set(6, 1);
-  const H = 3.6, T = 1, S = MAP_HALF * 2 + T * 2;
-  addBox(0, 0, -MAP_HALF - T / 2, S, H, T, wallMat, false, true, false);
-  addBox(0, 0, MAP_HALF + T / 2, S, H, T, wallMat, false, true, false);
-  addBox(-MAP_HALF - T / 2, 0, 0, T, H, S, wallMat, false, true, false);
-  addBox(MAP_HALF + T / 2, 0, 0, T, H, S, wallMat, false, true, false);
+  const H = MAP.wall.height, T = MAP.wall.thick, S = HALF * 2 + T * 2;
+  addBox(0, 0, -HALF - T / 2, S, H, T, wallMat, "concrete", false);
+  addBox(0, 0, HALF + T / 2, S, H, T, wallMat, "concrete", false);
+  addBox(-HALF - T / 2, 0, 0, T, H, S, wallMat, "concrete", false);
+  addBox(HALF + T / 2, 0, 0, T, H, S, wallMat, "concrete", false);
 
   // Conteneurs maritimes (2,44 m de large, 2,59 m de haut)
   const COLORS = [0x2f5f8a, 0x9c2f24, 0x2e6b45, 0xb5762a, 0x6d6f73, 0x8a3b1f, 0x1f4f6e];
   const CW = 2.44, CH = 2.59;
-  const container = (x, z, long, alongX, level = 0, color) => {
-    const len = long ? 12.19 : 6.06, hex = color ?? COLORS[Math.floor(Math.random() * COLORS.length)];
+  for (const [x, z, long, alongX, level, color] of MAP.containers) {
+    const len = long ? 12.19 : 6.06, hex = color ? parseInt(color, 16) : COLORS[Math.floor(Math.random() * COLORS.length)];
     const mats = containerMaterials(hex);
-    const sx = alongX ? len : CW, sz = alongX ? CW : len;
-    const m = addBox(x, level * CH, z, sx, CH, sz, [mats.side, mats.side, mats.roof, mats.roof, mats.side, mats.side], true);
-    return m;
-  };
-  const layout = [
-    [-8, -6, true, true, 0], [-8, -6, false, true, 1, 0x9c2f24], [6, -12, true, false, 0], [12, 4, false, true, 0],
-    [12, 4, false, true, 1], [-16, 10, true, false, 0], [-3, 14, false, false, 0], [2, 2, false, true, 0],
-    [20, -18, true, true, 0], [20, -15.5, true, true, 0], [20, -16.75, true, true, 1, 0x2e6b45], [-20, -20, false, false, 0],
-    [-22, 22, true, true, 0], [22, 20, false, false, 0], [22, 20, false, false, 1], [22, 20, false, false, 2, 0xb5762a],
-    [-24, -4, false, false, 0], [8, 22, true, true, 0], [-12, 24, false, true, 0],
-  ];
-  for (const [x, z, long, ax, lvl, col] of layout) container(x, z, long, ax, lvl, col);
+    addBox(x, level * CH, z, alongX ? len : CW, CH, alongX ? CW : len, [mats.side, mats.side, mats.roof, mats.roof, mats.side, mats.side], "metal");
+  }
 
-  // Caisses en bois (sautables)
+  // Caisses en bois (destructibles)
   const wood = new THREE.MeshStandardMaterial({ roughness: 0.85, map: canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = "#8a6a43"; g.fillRect(0, 0, w, h);
     for (let y = 0; y < h; y += 32) { g.fillStyle = `rgba(0,0,0,${0.1 + Math.random() * 0.15})`; g.fillRect(0, y, w, 2); }
@@ -158,29 +167,43 @@ export function buildPlayground(renderer) {
     g.strokeStyle = "#5b4429"; g.lineWidth = 18; g.strokeRect(9, 9, w - 18, h - 18);
     g.beginPath(); g.moveTo(9, 9); g.lineTo(w - 9, h - 9); g.stroke();
   }) });
-  for (const [x, z, lvl] of [[0, -4, 0], [1.3, -4, 0], [0.6, -4, 1], [-2, 8, 0], [15, -4, 0], [-14, -14, 0], [-14, -12.8, 0], [10, 14, 0]])
-    addBox(x, lvl * 1.1, z, 1.1, 1.1, 1.1, wood);
+  for (const c of MAP.crates) props.set(c.id, { type: "crate", collider: addBox(c.x, c.lvl * 1.1, c.z, 1.1, 1.1, 1.1, wood, "wood"), mat: wood });
 
-  // Barrières béton
+  // Barrières béton (destructibles)
   const jersey = concreteMaterial();
-  for (const [x, z, ax] of [[-4, -18, true], [4, 8, false], [-18, 2, true], [14, 12, true]])
-    addBox(x, 0, z, ax ? 3.6 : 0.7, 0.9, ax ? 0.7 : 3.6, jersey);
+  for (const b of MAP.barriers)
+    props.set(b.id, { type: "barrier", collider: addBox(b.x, 0, b.z, b.alongX ? 3.6 : 0.7, 0.9, b.alongX ? 0.7 : 3.6, jersey, "concrete"), mat: jersey });
+
+  // Bidons d'essence : explosent quand on les frappe
+  const bm = barrelMaterials(), barrelGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.92, 24);
+  for (const g of MAP.barrels) {
+    const col = addBox(g.x, 0, g.z, 0.6, 0.92, 0.6, bm.side, "metal");
+    col.mesh.geometry.dispose(); col.mesh.geometry = barrelGeo; col.mesh.material = [bm.side, bm.cap, bm.cap];
+    col.mesh.rotation.y = Math.random() * Math.PI;
+    props.set(g.id, { type: "barrel", collider: col, mat: bm.side });
+  }
 
   // Décor hors-map (entrepôts lointains, sans collision)
   const shed = new THREE.MeshStandardMaterial({ color: 0x7d8288, roughness: 0.8, metalness: 0.2 });
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * Math.PI * 2, d = 70 + Math.random() * 50, w = 20 + Math.random() * 30, h = 8 + Math.random() * 14;
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 18 + Math.random() * 20), shed);
-    m.position.set(Math.cos(a) * d, h / 2, Math.sin(a) * d); m.rotation.y = -a; m.castShadow = false; scene.add(m);
+    m.position.set(Math.cos(a) * d, h / 2, Math.sin(a) * d); m.rotation.y = -a; scene.add(m);
   }
-  // Lampadaires
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a3d40, metalness: 0.7, roughness: 0.4 });
   for (const [x, z] of [[-28, -28], [28, -28], [-28, 28], [28, 28]]) {
     const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 9, 8), poleMat); p.position.set(x, 4.5, z); p.castShadow = true; scene.add(p);
   }
 
-  const spawns = [[-24, -24], [24, -24], [-24, 24], [24, 24], [0, -26], [0, 26], [-26, 0], [26, 0]];
-  return { scene, sun, sunOffset: sun.position.clone(), colliders, solids, spawns };
+  /** Active / désactive un objet destructible (mesh + collision). */
+  const setProp = (id, alive) => {
+    const p = props.get(id); if (!p) return;
+    p.collider.disabled = !alive; p.collider.mesh.visible = alive;
+    const i = solids.indexOf(p.collider.mesh);
+    if (!alive && i >= 0) solids.splice(i, 1); else if (alive && i < 0) solids.push(p.collider.mesh);
+  };
+
+  return { scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, spawns: MAP.spawns };
 }
 
 // ---------- Scène du lobby ----------

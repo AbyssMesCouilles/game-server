@@ -62,11 +62,12 @@ class AudioEngine {
     s.start(t, Math.random()); s.stop(t + dur + 0.05);
   }
 
-  /** Joue un effet. opts.vol (0-1) et opts.pan (-1..1) pour les sons 3D. */
+  /** Joue un effet. opts.vol (0-1), opts.pan (-1..1), opts.mat (asphalt|metal|wood|concrete), opts.k (intensité 0-1). */
   play(name, opts = {}) {
     if (!this.ctx || this.ctx.state !== "running") return;
     const vol = opts.vol ?? 1; if (vol < 0.01) return;
     const dest = this.out(vol, opts.pan || 0), r = (a, b) => a + Math.random() * (b - a);
+    const mat = opts.mat || "asphalt", k = Math.max(0, Math.min(1, opts.k ?? 0.5));
     switch (name) {
       case "hover": this.tone({ f0: 2200, dur: 0.035, vol: 0.035, dest }); break;
       case "click":
@@ -83,42 +84,133 @@ class AudioEngine {
       case "play":
         this.tone({ type: "sawtooth", f0: 110, f1: 220, dur: 0.5, vol: 0.08, a: 0.02, dest });
         this.noise({ dur: 0.6, vol: 0.15, type: "bandpass", f0: 300, f1: 3000, q: 1.5, a: 0.2, dest }); break;
+
+      // ---- Pas : marche / course / accroupi, selon la surface ----
       case "step": {
-        const metal = opts.metal;
-        this.noise({ dur: r(0.06, 0.09), vol: metal ? 0.16 : 0.22, type: "lowpass", f0: r(500, 800), f1: 200, dest });
-        this.tone({ f0: r(85, 110), f1: 50, dur: 0.07, vol: 0.18, dest });
-        if (metal) { this.tone({ type: "triangle", f0: r(170, 240), dur: 0.18, vol: 0.05, dest }); this.noise({ dur: 0.12, vol: 0.06, type: "bandpass", f0: r(1800, 2600), q: 8, dest }); }
+        const run = opts.run, soft = opts.crouch ? 0.45 : 1, g = (run ? 1.25 : 0.85) * soft;
+        this.surface(mat, g, dest, false);
+        if (run) this.noise({ dur: 0.05, vol: 0.06 * g, type: "highpass", f0: r(2500, 4000), dest, delay: 0.015 }); // frottement de semelle
+        if (opts.crouch) this.noise({ dur: 0.12, vol: 0.03, type: "bandpass", f0: 1300, q: 1, a: 0.03, dest }); // tissu
         break;
       }
-      case "jump": this.noise({ dur: 0.18, vol: 0.12, type: "bandpass", f0: 400, f1: 1200, q: 1, a: 0.02, dest }); break;
+      case "jump":
+        this.surface(mat, 0.9, dest, false);
+        this.noise({ dur: 0.2, vol: 0.1, type: "bandpass", f0: 400, f1: 1300, q: 1, a: 0.03, dest });   // vêtements
+        this.tone({ f0: 210, f1: 150, dur: 0.12, vol: 0.04, dest, delay: 0.02 });                       // souffle
+        break;
       case "land":
-        this.tone({ f0: 90, f1: 40, dur: 0.15, vol: 0.35, dest });
-        this.noise({ dur: 0.12, vol: 0.25, type: "lowpass", f0: 900, f1: 200, dest });
-        if (opts.metal) this.tone({ type: "triangle", f0: 150, dur: 0.4, vol: 0.08, dest }); break;
+        this.surface(mat, 0.8 + k * 1.6, dest, true);
+        this.noise({ dur: 0.15, vol: 0.08 * (0.5 + k), type: "bandpass", f0: 700, q: 0.8, a: 0.01, dest });   // vêtements
+        if (k > 0.6) this.tone({ f0: 140, f1: 90, dur: 0.18, vol: 0.06, dest, delay: 0.05 });                 // "hmpf"
+        break;
+      case "crouch": this.noise({ dur: 0.22, vol: 0.06, type: "bandpass", f0: r(900, 1400), q: 1.2, a: 0.04, dest }); break;
+      case "grab": // main qui attrape un rebord
+        this.noise({ dur: 0.04, vol: 0.2, type: "highpass", f0: 1500, dest });
+        this.surface(mat, 0.7, dest, false); break;
       case "climb":
-        this.noise({ dur: 0.1, vol: 0.12, type: "bandpass", f0: r(700, 1100), q: 3, dest });
-        if (opts.metal) this.tone({ type: "triangle", f0: r(260, 340), dur: 0.15, vol: 0.05, dest }); break;
+        this.noise({ dur: 0.12, vol: 0.1, type: "bandpass", f0: r(700, 1100), q: 3, dest });
+        if (mat === "metal") this.tone({ type: "triangle", f0: r(260, 340), dur: 0.18, vol: 0.05, dest }); break;
       case "mantle":
-        this.noise({ dur: 0.25, vol: 0.18, type: "bandpass", f0: 300, f1: 1400, q: 1, a: 0.03, dest });
-        this.tone({ f0: 80, f1: 45, dur: 0.12, vol: 0.2, dest, delay: 0.2 }); break;
-      case "swing": this.noise({ dur: 0.16, vol: 0.2, type: "bandpass", f0: 350, f1: 1700, q: 1.8, a: 0.04, dest }); break;
-      case "hit":
-        this.tone({ f0: 140, f1: 45, dur: 0.14, vol: 0.45, dest });
-        this.noise({ dur: 0.06, vol: 0.35, type: "lowpass", f0: 2500, f1: 400, dest }); break;
+        this.noise({ dur: 0.25, vol: 0.16, type: "bandpass", f0: 300, f1: 1400, q: 1, a: 0.03, dest });
+        this.tone({ f0: 180, f1: 120, dur: 0.15, vol: 0.05, dest, delay: 0.05 });
+        this.surface(mat, 1.0, dest, false, 0.22); break;
+
+      // ---- Combat ----
+      case "swing": {
+        const f = r(320, 420);
+        this.noise({ dur: 0.17, vol: 0.22, type: "bandpass", f0: f, f1: f * 4.5, q: 1.8, a: 0.04, dest });
+        this.tone({ f0: 190, f1: 140, dur: 0.08, vol: 0.04, dest }); break;
+      }
+      case "hit": // coup qui touche un corps
+        this.tone({ f0: r(130, 160), f1: 45, dur: 0.16, vol: 0.5, dest });
+        this.noise({ dur: 0.05, vol: 0.4, type: "bandpass", f0: r(1200, 1800), q: 1.2, dest });
+        this.noise({ dur: 0.12, vol: 0.25, type: "lowpass", f0: 900, f1: 200, dest, delay: 0.01 }); break;
+      case "hitMetal": // coup de poing sur un bidon
+        for (const f of [320, 517, 811]) this.tone({ type: "triangle", f0: f * r(0.97, 1.03), dur: 0.5, vol: 0.06, dest });
+        this.noise({ dur: 0.05, vol: 0.3, type: "highpass", f0: 2000, dest }); break;
       case "hitmarker": this.tone({ type: "triangle", f0: 2600, dur: 0.05, vol: 0.12, dest }); break;
       case "hurt":
-        this.tone({ f0: 120, f1: 50, dur: 0.2, vol: 0.4, dest });
-        this.noise({ dur: 0.25, vol: 0.15, type: "lowpass", f0: 600, f1: 120, dest }); break;
+        this.tone({ f0: 120, f1: 50, dur: 0.22, vol: 0.45, dest });
+        this.noise({ dur: 0.25, vol: 0.18, type: "lowpass", f0: 700, f1: 120, dest });
+        this.tone({ type: "sawtooth", f0: 260, f1: 180, dur: 0.18, vol: 0.03, dest, delay: 0.03 }); break;
+      case "heartbeat":
+        this.tone({ f0: 60, f1: 40, dur: 0.14, vol: 0.5, dest }); this.tone({ f0: 55, f1: 38, dur: 0.16, vol: 0.38, dest, delay: 0.22 }); break;
       case "kill":
         this.tone({ type: "triangle", f0: 660, dur: 0.12, vol: 0.12, dest });
         this.tone({ type: "triangle", f0: 990, dur: 0.25, vol: 0.12, dest, delay: 0.1 }); break;
       case "death":
-        this.tone({ type: "sawtooth", f0: 220, f1: 40, dur: 1.0, vol: 0.12, a: 0.01, dest });
-        this.noise({ dur: 0.9, vol: 0.18, type: "lowpass", f0: 1200, f1: 80, dest }); break;
+        this.tone({ type: "sawtooth", f0: 220, f1: 40, dur: 1.0, vol: 0.1, a: 0.01, dest });
+        this.noise({ dur: 0.9, vol: 0.16, type: "lowpass", f0: 1200, f1: 80, dest }); break;
+
+      // ---- Corps propulsé (ragdoll) ----
+      case "body": // le corps tape une surface
+        this.surface(mat, 0.6 + k * 1.4, dest, true);
+        this.tone({ f0: 95, f1: 45, dur: 0.18, vol: 0.25 * (0.4 + k), dest }); break;
+      case "bigImpact": { // impact exagéré sur un conteneur : "il prend cher"
+        const rv = this.sfxReverb();
+        this.tone({ f0: 70, f1: 30, dur: 0.6, vol: 0.9, dest });
+        for (const f of [88, 141, 209, 317, 466]) this.tone({ type: "triangle", f0: f * r(0.97, 1.03), dur: r(1.0, 1.8), vol: 0.09, dest: rv, a: 0.003 });
+        this.noise({ dur: 0.25, vol: 0.6, type: "lowpass", f0: 3000, f1: 200, dest });
+        this.noise({ dur: 0.4, vol: 0.25, type: "bandpass", f0: 2200, q: 6, dest: rv, delay: 0.02 });
+        break;
+      }
+      case "whoosh": this.noise({ dur: 0.45, vol: 0.2, type: "bandpass", f0: 250, f1: 1800, q: 1.5, a: 0.1, dest }); break;
+
+      // ---- Explosion ----
+      case "explosion": {
+        const rv = this.sfxReverb();
+        this.tone({ f0: 55, f1: 22, dur: 1.6, vol: 1.0, dest, a: 0.002 });                     // sub
+        this.noise({ dur: 2.6, vol: 0.9, type: "lowpass", f0: 2400, f1: 60, a: 0.002, dest });  // souffle
+        this.noise({ dur: 2.0, vol: 0.5, type: "lowpass", f0: 1500, f1: 80, dest: rv });
+        this.noise({ dur: 0.08, vol: 0.8, type: "highpass", f0: 1500, dest });                  // claquement
+        for (let i = 0; i < 14; i++) this.noise({ dur: r(0.02, 0.06), vol: r(0.05, 0.15), type: "bandpass", f0: r(1500, 5000), q: 2, dest, delay: r(0.1, 1.2) }); // crépitements
+        break;
+      }
+      case "debris":
+        for (let i = 0; i < 6; i++) {
+          const m = Math.random() < 0.5 ? "wood" : "concrete";
+          this.surface(m, r(0.3, 0.7), dest, false, r(0.4, 1.6));
+        }
+        break;
+      case "propBreak": // caisse / barrière qui éclate
+        this.noise({ dur: 0.3, vol: 0.4, type: "bandpass", f0: r(500, 900), q: 1.5, dest });
+        for (let i = 0; i < 4; i++) this.noise({ dur: 0.04, vol: 0.2, type: "bandpass", f0: r(800, 2000), q: 4, dest, delay: r(0, 0.15) });
+        break;
+
       case "emote": this.tone({ f0: 660, f1: 990, dur: 0.15, vol: 0.12, dest }); this.tone({ f0: 1320, dur: 0.3, vol: 0.06, dest, delay: 0.08 }); break;
       case "wheel": this.tone({ type: "triangle", f0: 1500, dur: 0.03, vol: 0.06, dest }); break;
       case "spawn": this.noise({ dur: 0.7, vol: 0.12, type: "bandpass", f0: 2400, f1: 300, q: 2, a: 0.05, dest }); this.tone({ f0: 330, f1: 660, dur: 0.4, vol: 0.08, dest }); break;
     }
+  }
+
+  /** Son d'un contact avec une surface : g = force (0.3 léger … 2.5 violent), land = impact lourd. */
+  surface(mat, g, dest, land, delay = 0) {
+    const r = (a, b) => a + Math.random() * (b - a), d = delay;
+    switch (mat) {
+      case "metal": // conteneur : creux et résonnant
+        this.tone({ f0: r(70, 90), f1: 45, dur: land ? 0.5 : 0.22, vol: 0.22 * g, dest, delay: d });
+        this.tone({ type: "triangle", f0: r(160, 240), dur: land ? 0.6 : 0.25, vol: 0.05 * g, dest, delay: d });
+        this.noise({ dur: 0.08, vol: 0.12 * g, type: "bandpass", f0: r(1800, 2800), q: 6, dest, delay: d });
+        break;
+      case "wood":
+        this.tone({ f0: r(120, 150), f1: 80, dur: 0.1, vol: 0.2 * g, dest, delay: d });
+        this.noise({ dur: 0.07, vol: 0.18 * g, type: "bandpass", f0: r(500, 900), q: 4, dest, delay: d });
+        if (land) this.noise({ dur: 0.18, vol: 0.06 * g, type: "bandpass", f0: r(300, 500), q: 8, dest, delay: d + 0.04 }); // grincement
+        break;
+      case "concrete":
+        this.tone({ f0: r(90, 110), f1: 50, dur: 0.08, vol: 0.2 * g, dest, delay: d });
+        this.noise({ dur: 0.06, vol: 0.2 * g, type: "lowpass", f0: r(1200, 1600), f1: 300, dest, delay: d });
+        break;
+      default: // asphalte : sourd + gravillons
+        this.tone({ f0: r(85, 105), f1: 48, dur: land ? 0.16 : 0.07, vol: 0.2 * g, dest, delay: d });
+        this.noise({ dur: r(0.06, 0.09), vol: 0.2 * g, type: "lowpass", f0: r(600, 900), f1: 200, dest, delay: d });
+        this.noise({ dur: 0.04, vol: 0.05 * g, type: "highpass", f0: r(3000, 5000), dest, delay: d + 0.01 });
+    }
+  }
+
+  sfxReverb() {
+    if (!this.rv) { this.rv = this.ctx.createConvolver(); this.rv.buffer = this.impulse(2.8, 2.2); const g = this.ctx.createGain(); g.gain.value = 0.6; this.rv.connect(g).connect(this.sfx); }
+    return this.rv;
   }
 
   // ---------- Musique du lobby (synthwave calme, générée) ----------

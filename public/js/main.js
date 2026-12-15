@@ -1,14 +1,13 @@
-// Point d'entrée : rendu, enchaînement des écrans (splash → pseudo → lobby → partie), menu Échap.
+// Point d'entrée : rendu, enchaînement des écrans (splash → pseudo → lobby → partie), salons, menu Échap, stats.
 import * as THREE from "three";
-import { settings, onSettingsChange, QUALITY } from "./settings.js";
+import { settings, onSettingsChange, saveSettings, QUALITY } from "./settings.js";
 import { audio } from "./audio.js";
 import { net } from "./net.js";
 import { Character, loadCharacterAssets, EMOTES, skinArt } from "./character.js";
-import { buildLobbyStage } from "./world.js";
+import { buildLobbyStage, loadMapData } from "./world.js";
 import { PlaygroundGame } from "./game.js";
 import { isDesktop, setFullscreen, quitApp } from "./platform.js";
-import { saveSettings } from "./settings.js";
-import { toast, initSettingsUI, openSettings, closeSettings, settingsOpen, isRebinding, renderFriends } from "./ui.js";
+import { toast, initSettingsUI, openSettings, closeSettings, settingsOpen, isRebinding, renderFriends, renderParty, renderPublicParties } from "./ui.js";
 
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle("hidden", !on);
@@ -32,7 +31,7 @@ function applyGraphics() {
     if (q.shadows && light.shadow.mapSize.x !== q.shadows) { light.shadow.mapSize.set(q.shadows, q.shadows); light.shadow.map?.dispose(); light.shadow.map = null; }
   };
   setShadow(game?.world.sun); setShadow(lobby?.key);
-  show("fps", settings.showFps && state === "game");
+  show("perf", settings.showFps || settings.showPing || settings.showFrameTime);
 }
 addEventListener("resize", applyGraphics);
 onSettingsChange(k => {
@@ -47,25 +46,27 @@ addEventListener("keydown", e => {
 document.addEventListener("fullscreenchange", () => {
   if (isDesktop) return;
   const on = !!document.fullscreenElement;
+  if (on) navigator.keyboard?.lock?.(["Escape", "ControlLeft", "KeyW"]).catch(() => {}); // évite que Ctrl+W ferme l'onglet en plein écran
   if (on !== settings.fullscreen) { settings.fullscreen = on; saveSettings("fullscreenSync"); }
 });
 // Version PC : pas de menu clic droit ni de raccourcis de navigateur (recharger, rechercher, imprimer…)
 if (isDesktop) {
   addEventListener("contextmenu", e => e.preventDefault());
   addEventListener("keydown", e => {
-    if (e.code === "F5" || ((e.ctrlKey || e.metaKey) && ["KeyR", "KeyF", "KeyP", "KeyG", "KeyU", "KeyJ"].includes(e.code))) e.preventDefault();
+    if (e.code === "F5" || ((e.ctrlKey || e.metaKey) && ["KeyR", "KeyF", "KeyP", "KeyG", "KeyU", "KeyJ", "KeyW"].includes(e.code))) e.preventDefault();
   }, true);
 }
 
 // ---------- État ----------
-let state = "splash", game = null, lobby = null, lobbyChar = null, friendsData = { friends: [], incoming: [], outgoing: [] };
+let state = "splash", game = null, lobby = null, lobbyChar = null;
+let friendsData = { friends: [], incoming: [], outgoing: [] }, party = null, publicParties = [];
 let leavingGame = false, selectedMode = "playground";
 
 // ---------- Splash ----------
 (async () => {
   initSettingsUI();
   $("splashStatus").textContent = "Chargement du personnage…";
-  await loadCharacterAssets(p => { $("splashBar").style.width = Math.round(p * 100) + "%"; });
+  await Promise.all([loadMapData(), loadCharacterAssets(p => { $("splashBar").style.width = Math.round(p * 100) + "%"; })]);
   $("splashBar").style.width = "100%";
   lobby = buildLobbyStage();
   lobbyChar = new Character(); lobbyChar.root.rotation.y = -0.35; lobby.scene.add(lobbyChar.root);
@@ -102,16 +103,25 @@ async function connect(name) {
     room.onMessage("me", me => {
       $("meName").textContent = me.name; $("meTag").textContent = "#" + me.tag; $("myHandle").textContent = `${me.name}#${me.tag}`;
     });
+    room.onMessage("pong", onPong);
     room.onMessage("friends", data => { friendsData = data; refreshFriends(); });
+    room.onMessage("party", p => { party = p; refreshParty(); refreshFriends(); });
+    room.onMessage("parties", list => { publicParties = list; renderPublicParties(list, p => net.social?.send("party:join", p.id)); });
     room.onMessage("toast", t => toast(t.text, t.type));
-    room.onMessage("invite", inv => toast(`${inv.from} t'invite dans son Playground`, "invite", {
-      timeout: 15000, actions: [{ label: "Rejoindre", cls: "ok", onClick: () => joinGame(inv.roomId) }],
+    room.onMessage("partyInvite", inv => toast(`${inv.from} t'invite dans son salon${inv.inGame ? " (en jeu)" : ""}`, "invite", {
+      timeout: 20000, actions: [{ label: "Rejoindre", cls: "ok", onClick: () => net.social?.send("party:accept", inv.partyId) }],
     }));
+    room.onMessage("party:goto", ({ roomId, by }) => {
+      if (net.game?.roomId === roomId) return;
+      toast(`${by || "Le chef"} lance la partie…`, "info", { timeout: 2500 });
+      joinGame(roomId);
+    });
     room.onLeave(code => {
       if (code === 4001) { toast("Ton compte s'est connecté ailleurs.", "error"); return; }
       if (code !== 1000 && state !== "quit") { toast("Connexion perdue, reconnexion…", "error"); setTimeout(() => reconnect(), 3000); }
     });
-    connectTries = 0; loading(false); enterLobby();
+    connectTries = 0; loading(false);
+    if (state === "game") net.setStatus("playground", net.game?.roomId); else enterLobby();
   } catch (err) {
     loading(false);
     const msg = String(err?.message || err);
@@ -120,22 +130,21 @@ async function connect(name) {
       console.error("Connexion échouée :", err);
       connectTries++;
       // Render gratuit : le serveur peut mettre ~1 min à se réveiller. On reste sur l'écran de chargement.
-      loading(connectTries < 3 ? "Réveil du serveur… (jusqu'à 1 minute)" : `Le serveur ne répond pas encore… essai ${connectTries}
-(${msg.slice(0, 80)})`);
+      loading(connectTries < 3 ? "Réveil du serveur… (jusqu'à 1 minute)" : `Le serveur ne répond pas encore… essai ${connectTries}\n(${msg.slice(0, 80)})`);
       setTimeout(() => connect(name), 4000);
     }
   }
 }
-async function reconnect() { try { await connect(net.me?.name || net.savedName); if (game) net.setStatus("playground", net.game?.roomId); } catch {} }
+async function reconnect() { try { await connect(net.me?.name || net.savedName); } catch {} }
 
 function loading(text) { show("loading", !!text); if (text) $("loadingText").textContent = text; }
 
 // ---------- Lobby ----------
 function enterLobby() {
-  state = "lobby"; show("lobby"); show("hud", false); show("fps", false);
+  state = "lobby"; show("lobby"); show("hud", false); document.body.classList.remove("menu-open");
   audio.stopAmbience(); audio.startMusic();
   net.setStatus("lobby");
-  renderSkins();
+  renderSkins(); refreshParty(); requestPublic();
 }
 
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
@@ -148,14 +157,41 @@ document.querySelectorAll(".mode-card").forEach(c => c.onclick = () => {
   selectedMode = c.dataset.mode; audio.play("click");
 });
 $("playBtn").onclick = async () => {
-  if (selectedMode !== "playground") return;
+  if (selectedMode !== "playground" || !party) return;
+  const leader = party.leader === net.me?.id;
+  if (!leader) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else audio.play("error"); return; }
   audio.play("play"); loading("Création du Playground…");
-  try { enterGame(await net.createPlayground()); }
-  catch (e) { loading(false); toast("Impossible de créer la partie : " + (e?.message || e), "error"); }
+  try {
+    const room = await net.createPlayground(party.privacy);
+    enterGame(room);
+    net.social?.send("party:start", { roomId: room.roomId });
+  } catch (e) { loading(false); toast("Impossible de créer la partie : " + (e?.message || e), "error"); }
 };
 $("friendsBtn").onclick = () => { audio.play("click"); openPanel("friends"); };
 $("settingsBtn").onclick = () => { audio.play("click"); openSettings(); };
+$("partyInviteBtn").onclick = () => { audio.play("click"); openPanel("friends"); };
+$("partyLeaveBtn").onclick = () => { audio.play("back"); net.social?.send("party:leave"); };
+$("pubRefresh").onclick = () => { audio.play("click"); requestPublic(); };
+for (const id of ["privacySeg", "privacySeg2"]) $(id).addEventListener("click", e => {
+  const v = e.target.closest("button")?.dataset.v; if (!v || !party || party.leader !== net.me?.id) return;
+  audio.play("click"); net.social?.send("party:privacy", v);
+});
 document.addEventListener("mouseover", e => { const b = e.target.closest?.("button:not(:disabled)"); if (b && !b.contains(e.relatedTarget)) audio.play("hover"); });
+
+function requestPublic() { if (state === "lobby") net.social?.send("parties:list"); }
+setInterval(requestPublic, 6000);
+
+function refreshParty() {
+  if (!party) return;
+  const me = net.me?.id, leader = party.leader === me;
+  const kick = m => net.social?.send("party:kick", m.id);
+  renderParty($("partyMembers"), party, me, kick); renderParty($("partyMembers2"), party, me, kick);
+  for (const id of ["privacySeg", "privacySeg2"]) $(id).querySelectorAll("button").forEach(b => { b.classList.toggle("on", b.dataset.v === party.privacy); b.disabled = !leader; });
+  show("partyLeaveBtn", party.members.length > 1);
+  const btn = $("playBtn");
+  btn.classList.toggle("waiting", !leader && !party.roomId);
+  btn.textContent = leader ? "JOUER" : party.roomId ? "REJOINDRE LA PARTIE" : "EN ATTENTE DU CHEF";
+}
 
 const SKINS = [
   { id: "default", name: "Défaut", color: "#8b8f7c", rar: "#8b95a3" },
@@ -187,6 +223,7 @@ function enterGame(room) {
   state = "game"; show("lobby", false); show("hud"); closePanel(true);
   audio.stopMusic(); audio.startAmbience(); audio.play("spawn");
   game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId });
+  room.onMessage("pong", onPong);
   applyGraphics();
   net.setStatus("playground", room.roomId);
   room.onLeave(code => {
@@ -203,57 +240,72 @@ async function joinGame(roomId) {
   loading("Connexion à la partie…");
   if (game) { leavingGame = true; await net.leaveGame(); teardownGame(); }
   try { enterGame(await net.joinPlayground(roomId)); }
-  catch (e) { loading(false); toast("Partie introuvable ou pleine.", "error"); if (state !== "lobby") enterLobby(); }
+  catch (e) {
+    loading(false);
+    const msg = String(e?.message || "");
+    toast(/privée/i.test(msg) ? "Partie privée : il te faut une invitation." : "Partie introuvable ou pleine.", "error");
+    if (state !== "lobby") enterLobby();
+  }
 }
 
-function teardownGame() { game?.dispose(); game = null; document.exitPointerLock?.(); }
+function teardownGame() { game?.dispose(); game = null; if (document.pointerLockElement) document.exitPointerLock(); }
 function exitGameToLobby() { teardownGame(); closePanel(true); enterLobby(); }
 async function leaveGame() { leavingGame = true; audio.play("back"); await net.leaveGame(); exitGameToLobby(); }
 
-// ---------- Pointeur (souris capturée en jeu) ----------
+// ---------- Souris capturée / clavier ----------
 // ?debug dans l'adresse : joue sans capture de la souris (tests) et expose window.__dbg
 const DEBUG = new URLSearchParams(location.search).has("debug");
-if (DEBUG) window.__dbg = { get game() { return game; }, net };
-const locked = () => document.pointerLockElement === canvas || (DEBUG && state === "game" && $("escPanel").classList.contains("hidden"));
+if (DEBUG) window.__dbg = { get game() { return game; }, net, get party() { return party; } };
+const panelOpen = () => !$("escPanel").classList.contains("hidden");
+const locked = () => document.pointerLockElement === canvas || (DEBUG && state === "game" && !panelOpen());
 function lockPointer() {
-  if (state !== "game") return;
+  if (state !== "game" || locked() || panelOpen() || settingsOpen()) return;
   try {
     const p = canvas.requestPointerLock({ unadjustedMovement: true });
-    p?.catch?.(() => { try { canvas.requestPointerLock()?.catch?.(() => show("lockHint")); } catch { show("lockHint"); } });
-  } catch { show("lockHint"); }
+    p?.catch?.(() => { try { canvas.requestPointerLock()?.catch?.(() => {}); } catch {} });
+  } catch { try { canvas.requestPointerLock(); } catch {} }
 }
 function syncInput() {
-  const panel = !$("escPanel").classList.contains("hidden");
-  game?.setInputEnabled(locked() && !panel && !settingsOpen());
-  show("lockHint", state === "game" && !locked() && !panel && !settingsOpen());
+  const keys = state === "game" && !panelOpen() && !settingsOpen() && (DEBUG || document.hasFocus());
+  game?.setInput(keys, keys && locked());
+  // Le clavier marche même sans capture : un simple clic n'importe où recapture la caméra
+  show("lockHint", keys && !locked());
+  document.body.classList.toggle("menu-open", state === "game" && panelOpen());
 }
 document.addEventListener("pointerlockchange", () => {
-  if (state === "game" && !locked() && !leavingGame && $("escPanel").classList.contains("hidden") && !settingsOpen()) openPanel();
+  if (state === "game" && !locked() && !leavingGame && !panelOpen() && !settingsOpen()) {
+    // Échap → menu. Changement de fenêtre (Alt+Tab) → pas de menu, on reprend dès le retour.
+    setTimeout(() => { if (state === "game" && !locked() && document.hasFocus() && !panelOpen() && !settingsOpen()) openPanel(); syncInput(); }, 120);
+  }
   syncInput();
 });
-canvas.addEventListener("mousedown", () => { if (state === "game" && !locked() && $("escPanel").classList.contains("hidden") && !settingsOpen()) lockPointer(); });
-$("hud").addEventListener("mousedown", () => { if (state === "game" && !locked()) lockPointer(); });
+addEventListener("focus", () => { syncInput(); });
+addEventListener("blur", () => syncInput());
+document.addEventListener("mousedown", e => {
+  if (state !== "game" || locked() || panelOpen() || settingsOpen()) return;
+  if (e.target === canvas || $("hud").contains(e.target)) lockPointer();
+});
 
 // ---------- Menu Échap (panneau de droite) ----------
 function openPanel(view = "main") {
   const inGame = state === "game";
   if (state !== "game" && state !== "lobby") return;
-  const wasOpen = !$("escPanel").classList.contains("hidden");
+  const wasOpen = panelOpen();
   show("escPanel");
-  document.querySelectorAll("#escPanel [data-only=game]").forEach(b => show(b.id || (b.id = "esc-" + b.dataset.act), inGame));
+  document.querySelectorAll("#escPanel [data-only=game]").forEach(b => b.classList.toggle("hidden", !inGame));
   $("escContext").textContent = inGame ? "En partie · Playground" : "Lobby";
   show("escMain", view === "main"); show("escFriends", view === "friends");
-  if (view === "friends") refreshFriends();
+  if (view === "friends") { refreshFriends(); refreshParty(); }
   if (!wasOpen) audio.play("open");
-  if (locked()) document.exitPointerLock();
+  if (document.pointerLockElement) document.exitPointerLock();
   syncInput();
 }
 function closePanel(silent) {
-  if ($("escPanel").classList.contains("hidden")) return;
+  if (!panelOpen()) return;
   show("escPanel", false); if (!silent) audio.play("close");
   syncInput();
 }
-function resume() { closePanel(); if (state === "game") lockPointer(); }
+function resume() { closePanel(); lockPointer(); }
 
 $("escPanel").addEventListener("click", e => {
   const act = e.target.closest("[data-act]")?.dataset.act; if (!act) return;
@@ -268,14 +320,20 @@ $("escPanel").addEventListener("click", e => {
   }
 });
 
+let relockOnKeyup = false;
 document.addEventListener("keydown", e => {
-  if (e.code !== "Escape" || isRebinding()) return;
+  if (e.code !== "Escape" || isRebinding() || e.repeat) return;
   e.preventDefault();
   if (settingsOpen()) { closeSettings(); syncInput(); return; }
   if (state !== "game" && state !== "lobby") return;
-  const open = !$("escPanel").classList.contains("hidden");
-  if (open && !$("escFriends").classList.contains("hidden")) { openPanel("main"); return; }
-  if (open) { state === "game" ? resume() : closePanel(); } else openPanel();
+  if (panelOpen()) {
+    if (!$("escFriends").classList.contains("hidden")) { openPanel("main"); return; }
+    closePanel();
+    relockOnKeyup = state === "game"; // on recapture la souris au relâchement d'Échap, sinon le navigateur l'annule
+  } else openPanel();
+});
+document.addEventListener("keyup", e => {
+  if (e.code === "Escape" && relockOnKeyup) { relockOnKeyup = false; setTimeout(lockPointer, 30); }
 });
 new MutationObserver(syncInput).observe($("settings"), { attributes: true, attributeFilter: ["class"] });
 
@@ -292,15 +350,15 @@ function refreshFriends() {
   const n = friendsData.incoming.length, online = friendsData.friends.filter(f => f.online).length;
   $("friendsBadge").textContent = n; show("friendsBadge", n > 0);
   $("escFriendsCount").textContent = `${online}/${friendsData.friends.length}` + (n ? ` · ${n} demande${n > 1 ? "s" : ""}` : "");
-  renderFriends(friendsData, { inGame: state === "game", myRoomId: net.game?.roomId, onAction: friendAction });
+  renderFriends(friendsData, { party, onAction: friendAction });
 }
 function friendAction(act, f) {
   const s = net.social; if (!s) return;
   if (act === "accept") s.send("friend:accept", f.id);
   if (act === "decline") s.send("friend:decline", f.id);
   if (act === "remove") { if (confirm(`Retirer ${f.name} de tes amis ?`)) s.send("friend:remove", f.id); }
-  if (act === "invite") s.send("invite", f.id);
-  if (act === "join") joinGame(f.roomId);
+  if (act === "invite") s.send("party:invite", f.id);
+  if (act === "join" && f.partyId) s.send("party:join", f.partyId);
 }
 $("addFriendForm").onsubmit = e => {
   e.preventDefault();
@@ -311,11 +369,19 @@ $("copyHandle").onclick = () => { navigator.clipboard?.writeText($("myHandle").t
 // éviter que la saisie dans les champs déclenche les commandes du jeu
 for (const id of ["addFriendInput", "loginName"]) $(id).addEventListener("keydown", e => { if (e.code !== "Escape") e.stopPropagation(); });
 
+// ---------- Ping ----------
+let ping = null;
+function onPong(t) { if (typeof t === "number") ping = performance.now() - t; }
+setInterval(() => {
+  const room = net.game || net.social;
+  try { room?.send("ping", performance.now()); } catch {}
+}, 1500);
+
 // ---------- Boucle principale ----------
-let last = performance.now(), fpsT = 0, fpsN = 0, emoteT = 6;
+let last = performance.now(), statT = 0, statN = 0, ftSum = 0, ftMax = 0, emoteT = 6;
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
   if (state === "game" && game) { game.update(dt); game.render(); }
   else if (lobby) {
     // Lobby : personnage en idle, caméra qui respire légèrement, emote de temps en temps
@@ -324,10 +390,21 @@ function loop(now) {
     emoteT -= dt; if (emoteT <= 0) { emoteT = 9 + Math.random() * 6; if (!lobbyChar.emoting) lobbyChar.playEmote(EMOTES[Math.floor(Math.random() * EMOTES.length)].id); }
     lobby.ring.material.color.setHSL(0.11, 0.85, 0.5 + 0.08 * Math.sin(t * 2));
     const narrow = innerWidth < 900;
-    camera.position.set((narrow ? 0 : -1.1) + Math.sin(t * 0.25) * 0.08, 1.35 + Math.sin(t * 0.4) * 0.03, 4.4);
-    camera.lookAt(narrow ? 0 : -1.1 + 0.55, 1.0, 0);
+    camera.position.set((narrow ? 0 : -0.6) + Math.sin(t * 0.25) * 0.08, 1.35 + Math.sin(t * 0.4) * 0.03, 4.6);
+    camera.lookAt(narrow ? 0 : -0.2, 1.0, 0);
+    camera.rotation.z = 0;
     if (camera.fov !== 40) { camera.fov = 40; camera.updateProjectionMatrix(); }
     renderer.render(lobby.scene, camera);
   }
-  fpsN++; fpsT += dt; if (fpsT >= 0.5) { $("fps").textContent = `${Math.round(fpsN / fpsT)} FPS`; fpsN = 0; fpsT = 0; }
+  // Statistiques : FPS, ping, frame time (moyen et pire image)
+  statN++; statT += frameMs; ftSum += frameMs; ftMax = Math.max(ftMax, frameMs);
+  if (statT >= 500) {
+    const parts = [];
+    const fps = Math.round(statN * 1000 / statT), cls = (v, w, b) => v >= b ? "bad" : v >= w ? "warn" : "";
+    if (settings.showFps) parts.push(`<span class="${fps < 30 ? "bad" : fps < 55 ? "warn" : ""}">${fps} FPS</span>`);
+    if (settings.showPing) parts.push(`<span class="${ping == null ? "" : cls(ping, 80, 150)}">Ping ${ping == null ? "—" : Math.round(ping) + " ms"}</span>`);
+    if (settings.showFrameTime) parts.push(`<span class="${cls(ftMax, 25, 50)}">Frame ${(ftSum / statN).toFixed(1)} ms · max ${ftMax.toFixed(1)}</span>`);
+    $("perf").innerHTML = parts.join("");
+    statN = 0; statT = 0; ftSum = 0; ftMax = 0;
+  }
 }

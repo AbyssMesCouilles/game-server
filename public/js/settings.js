@@ -4,13 +4,13 @@ const KEY = "proto.settings.v1";
 
 export const ACTIONS = [
   ["forward", "Avancer"], ["back", "Reculer"], ["left", "Gauche"], ["right", "Droite"],
-  ["jump", "Sauter / Escalader"], ["sprint", "Sprint"], ["aim", "Viser (zoom)"],
+  ["jump", "Sauter / Escalader"], ["sprint", "Sprint"], ["crouch", "S'accroupir"], ["aim", "Viser (zoom)"],
   ["attack", "Frapper"], ["emote", "Roue d'emotes"],
 ];
 
 export const DEFAULT_BINDS = {
   forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD",
-  jump: "Space", sprint: "ShiftLeft", aim: "Mouse2", attack: "Mouse0", emote: "KeyB",
+  jump: "Space", sprint: "ShiftLeft", crouch: "ControlLeft", aim: "Mouse2", attack: "Mouse0", emote: "KeyB",
 };
 
 export const QUALITY = {
@@ -21,7 +21,7 @@ export const QUALITY = {
 };
 
 const DEFAULTS = {
-  fullscreen: isDesktop, quality: "high", renderScale: 100, fov: 75, sensitivity: 50, showFps: false,
+  fullscreen: isDesktop, quality: "high", renderScale: 100, fov: 75, sensitivity: 50, showFps: false, showPing: false, showFrameTime: false, cameraShake: 100,
   volMaster: 80, volSfx: 80, volMusic: 50,
   binds: { ...DEFAULT_BINDS },
 };

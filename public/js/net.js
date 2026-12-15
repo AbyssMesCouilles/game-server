@@ -21,8 +21,8 @@ export const net = {
     return room;
   },
 
-  async createPlayground() {
-    this.game = await this.client.create("playground", { token: this.token });
+  async createPlayground(privacy = "private") {
+    this.game = await this.client.create("playground", { token: this.token, privacy });
     return this.game;
   },
 
