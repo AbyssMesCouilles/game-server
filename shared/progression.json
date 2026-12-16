@@ -1,56 +1,747 @@
 {
-  "emotes": [
-    { "id": "wave", "name": "Coucou" }, { "id": "dance", "name": "Danse" }, { "id": "salute", "name": "Salut" }, { "id": "clap", "name": "Bravo" },
-    { "id": "shrug", "name": "Bof" }, { "id": "victory", "name": "Victoire" }, { "id": "disco", "name": "Disco" }, { "id": "robot", "name": "Robot" },
-    { "id": "flex", "name": "Muscles", "quest": true }, { "id": "spin", "name": "Toupie", "quest": true }, { "id": "bow", "name": "Révérence", "quest": true },
-    { "id": "facepalm", "name": "Consterné", "quest": true }, { "id": "guitar", "name": "Air guitare", "quest": true }, { "id": "pushups", "name": "Pompes", "quest": true },
-    { "id": "meditate", "name": "Méditation", "quest": true }, { "id": "windmill", "name": "Moulinet", "quest": true }
-  ],
-  "tiers": { "easy": "Facile", "medium": "Moyen", "hard": "Difficile", "epic": "Épique" },
-  "quests": [
-    { "id": "q_firstkill", "tier": "easy", "name": "Premier sang", "desc": "Élimine 1 joueur.", "stat": "kills", "n": 1, "reward": { "type": "skin", "id": "recrue", "name": "skin Recrue" } },
-    { "id": "q_games3", "tier": "easy", "name": "Habitué", "desc": "Joue 3 parties.", "stat": "games", "n": 3, "reward": { "type": "emote", "id": "flex", "name": "emote Muscles" } },
-    { "id": "q_heals", "tier": "easy", "name": "Premiers soins", "desc": "Utilise 5 soins (bandages ou kits).", "stat": "heals", "n": 5, "reward": { "type": "skin", "id": "infirmier", "name": "skin Infirmier" } },
-    { "id": "q_slides", "tier": "easy", "name": "Glisse urbaine", "desc": "Fais 10 glissades.", "stat": "slides", "n": 10, "reward": { "type": "skin", "id": "urban", "name": "skin Urbain" } },
-    { "id": "q_climbs", "tier": "easy", "name": "Grimpeur", "desc": "Escalade 15 obstacles.", "stat": "climbs", "n": 15, "reward": { "type": "emote", "id": "spin", "name": "emote Toupie" } },
-    { "id": "q_barrels", "tier": "easy", "name": "Artificier", "desc": "Fais exploser 5 bidons.", "stat": "barrels", "n": 5, "reward": { "type": "skin", "id": "artificier", "name": "skin Artificier" } },
-    { "id": "q_maps3", "tier": "easy", "name": "Explorateur", "desc": "Joue sur 3 cartes différentes.", "stat": "mapsCount", "n": 3, "reward": { "type": "skin", "id": "desert", "name": "skin Désert" } },
-    { "id": "q_emotes", "tier": "easy", "name": "Showman", "desc": "Fais 10 emotes en partie.", "stat": "emotes", "n": 10, "reward": { "type": "emote", "id": "bow", "name": "emote Révérence" } },
-    { "id": "q_mods2", "tier": "easy", "name": "Bricoleur", "desc": "Tire avec 2 mods différents.", "stat": "modsCount", "n": 2, "reward": { "type": "skin", "id": "mecano", "name": "skin Mécano" } },
-    { "id": "q_head10", "tier": "easy", "name": "Dans le mille", "desc": "Touche 10 fois à la tête.", "stat": "headshots", "n": 10, "reward": { "type": "skin", "id": "tireur", "name": "skin Tireur" } },
-
-    { "id": "q_kills25", "tier": "medium", "name": "Commando", "desc": "Élimine 25 joueurs.", "stat": "kills", "n": 25, "reward": { "type": "skin", "id": "commando", "name": "skin Commando" } },
-    { "id": "q_shotgun10", "tier": "medium", "name": "Duel au soleil", "desc": "10 éliminations au fusil à pompe.", "stat": "killsCat.shotgun", "n": 10, "reward": { "type": "skin", "id": "cowboy", "name": "skin Cowboy" } },
-    { "id": "q_ar10", "tier": "medium", "name": "Fantassin", "desc": "10 éliminations au fusil d'assaut.", "stat": "killsCat.ar", "n": 10, "reward": { "type": "skin", "id": "soldat", "name": "skin Soldat" } },
-    { "id": "q_melee8", "tier": "medium", "name": "Bagarreur", "desc": "8 éliminations au corps-à-corps.", "stat": "killsCat.melee", "n": 8, "reward": { "type": "skin", "id": "brute", "name": "skin Brute" } },
-    { "id": "q_sniper5", "tier": "medium", "name": "Ombre", "desc": "5 éliminations au sniper.", "stat": "killsCat.sniper", "n": 5, "reward": { "type": "skin", "id": "fantome", "name": "skin Fantôme" } },
-    { "id": "q_boom5", "tier": "medium", "name": "Pyromane", "desc": "5 éliminations explosives ou par le feu.", "stat": "boomKills", "n": 5, "reward": { "type": "skin", "id": "pyro", "name": "skin Pyro" } },
-    { "id": "q_streak5", "tier": "medium", "name": "Prédateur", "desc": "Fais une série de 5 éliminations sans mourir.", "stat": "bestStreak", "n": 5, "reward": { "type": "skin", "id": "tigre", "name": "skin Tigre" } },
-    { "id": "q_dmg2k", "tier": "medium", "name": "Puissance de feu", "desc": "Inflige 2 000 dégâts.", "stat": "damage", "n": 2000, "reward": { "type": "skin", "id": "acier", "name": "skin Acier" } },
-    { "id": "q_maps6", "tier": "medium", "name": "Globe-trotteur", "desc": "Joue sur les 6 cartes.", "stat": "mapsCount", "n": 6, "reward": { "type": "skin", "id": "arctic", "name": "skin Arctique" } },
-    { "id": "q_special5", "tier": "medium", "name": "Farceur", "desc": "5 éliminations avec des armes spéciales (poulets, saucisses, coussins, ricochets, flammes).", "stat": "killsCat.special", "n": 5, "reward": { "type": "skin", "id": "clown", "name": "skin Clown" } },
-    { "id": "q_pan3", "tier": "medium", "name": "Coup de poêle", "desc": "3 éliminations à la poêle (frappée ou lancée).", "stat": "killsW.pan", "n": 3, "reward": { "type": "skin", "id": "chef", "name": "skin Chef" } },
-    { "id": "q_games15", "tier": "medium", "name": "Rockeur", "desc": "Joue 15 parties.", "stat": "games", "n": 15, "reward": { "type": "emote", "id": "guitar", "name": "emote Air guitare" } },
-    { "id": "q_hsk10", "tier": "medium", "name": "Lame affûtée", "desc": "10 éliminations par tir à la tête.", "stat": "headshotKills", "n": 10, "reward": { "type": "skin", "id": "samourai", "name": "skin Samouraï" } },
-    { "id": "q_deaths20", "tier": "medium", "name": "Persévérant", "desc": "Réapparais 20 fois.", "stat": "deaths", "n": 20, "reward": { "type": "emote", "id": "facepalm", "name": "emote Consterné" } },
-
-    { "id": "q_kills100", "tier": "hard", "name": "Élite", "desc": "Élimine 100 joueurs.", "stat": "kills", "n": 100, "reward": { "type": "skin", "id": "elite", "name": "skin Élite" } },
-    { "id": "q_streak10", "tier": "hard", "name": "Dragon", "desc": "Fais une série de 10 éliminations.", "stat": "bestStreak", "n": 10, "reward": { "type": "skin", "id": "dragon", "name": "skin Dragon" } },
-    { "id": "q_dmg10k", "tier": "hard", "name": "Magma", "desc": "Inflige 10 000 dégâts.", "stat": "damage", "n": 10000, "reward": { "type": "skin", "id": "lave", "name": "skin Lave" } },
-    { "id": "q_sniper25", "tier": "hard", "name": "Sang-froid", "desc": "25 éliminations au sniper.", "stat": "killsCat.sniper", "n": 25, "reward": { "type": "skin", "id": "glace", "name": "skin Glace" } },
-    { "id": "q_boom15", "tier": "hard", "name": "Zone contaminée", "desc": "15 éliminations explosives ou par le feu.", "stat": "boomKills", "n": 15, "reward": { "type": "skin", "id": "toxique", "name": "skin Toxique" } },
-    { "id": "q_hsk30", "tier": "hard", "name": "Tête dans les étoiles", "desc": "30 éliminations par tir à la tête.", "stat": "headshotKills", "n": 30, "reward": { "type": "skin", "id": "galaxie", "name": "skin Galaxie" } },
-    { "id": "q_melee20", "tier": "hard", "name": "Chevalier", "desc": "20 éliminations au corps-à-corps.", "stat": "killsCat.melee", "n": 20, "reward": { "type": "skin", "id": "chevalier", "name": "skin Chevalier" } },
-    { "id": "q_legend10", "tier": "hard", "name": "Légende", "desc": "10 éliminations avec une arme légendaire.", "stat": "killsRar.4", "n": 10, "reward": { "type": "skin", "id": "gold", "name": "skin Doré" } },
-    { "id": "q_games50", "tier": "hard", "name": "Endurance", "desc": "Joue 50 parties.", "stat": "games", "n": 50, "reward": { "type": "emote", "id": "pushups", "name": "emote Pompes" } },
-    { "id": "q_smg25", "tier": "hard", "name": "Néon", "desc": "25 éliminations au pistolet-mitrailleur.", "stat": "killsCat.smg", "n": 25, "reward": { "type": "skin", "id": "neon", "name": "skin Néon" } },
-
-    { "id": "q_kills250", "tier": "epic", "name": "Machine de guerre", "desc": "Élimine 250 joueurs.", "stat": "kills", "n": 250, "reward": { "type": "skin", "id": "robot", "name": "skin Robot" } },
-    { "id": "q_streak15", "tier": "epic", "name": "Renaissance", "desc": "Fais une série de 15 éliminations.", "stat": "bestStreak", "n": 15, "reward": { "type": "skin", "id": "phenix", "name": "skin Phénix" } },
-    { "id": "q_dmg25k", "tier": "epic", "name": "Miroir", "desc": "Inflige 25 000 dégâts.", "stat": "damage", "n": 25000, "reward": { "type": "skin", "id": "chrome", "name": "skin Chrome" } },
-    { "id": "q_shotgun50", "tier": "epic", "name": "Berserker", "desc": "50 éliminations au fusil à pompe.", "stat": "killsCat.shotgun", "n": 50, "reward": { "type": "skin", "id": "viking", "name": "skin Viking" } },
-    { "id": "q_pistol50", "tier": "epic", "name": "Corsaire", "desc": "50 éliminations au pistolet ou revolver.", "stat": "killsCat.pistol", "n": 50, "reward": { "type": "skin", "id": "pirate", "name": "skin Pirate" } },
-    { "id": "q_games100", "tier": "epic", "name": "Zen", "desc": "Joue 100 parties.", "stat": "games", "n": 100, "reward": { "type": "emote", "id": "meditate", "name": "emote Méditation" } },
-    { "id": "q_mods12", "tier": "epic", "name": "Armurier", "desc": "Tire avec 12 mods différents.", "stat": "modsCount", "n": 12, "reward": { "type": "emote", "id": "windmill", "name": "emote Moulinet" } }
-  ]
+ "emotes": [
+  {
+   "id": "wave",
+   "name": "Coucou"
+  },
+  {
+   "id": "dance",
+   "name": "Danse"
+  },
+  {
+   "id": "salute",
+   "name": "Salut"
+  },
+  {
+   "id": "clap",
+   "name": "Bravo"
+  },
+  {
+   "id": "shrug",
+   "name": "Bof"
+  },
+  {
+   "id": "victory",
+   "name": "Victoire"
+  },
+  {
+   "id": "disco",
+   "name": "Disco"
+  },
+  {
+   "id": "robot",
+   "name": "Robot"
+  },
+  {
+   "id": "flex",
+   "name": "Muscles",
+   "quest": true
+  },
+  {
+   "id": "spin",
+   "name": "Toupie",
+   "quest": true
+  },
+  {
+   "id": "bow",
+   "name": "Révérence",
+   "quest": true
+  },
+  {
+   "id": "facepalm",
+   "name": "Consterné",
+   "quest": true
+  },
+  {
+   "id": "guitar",
+   "name": "Air guitare",
+   "quest": true
+  },
+  {
+   "id": "pushups",
+   "name": "Pompes",
+   "quest": true
+  },
+  {
+   "id": "meditate",
+   "name": "Méditation",
+   "quest": true
+  },
+  {
+   "id": "windmill",
+   "name": "Moulinet",
+   "quest": true
+  }
+ ],
+ "tiers": {
+  "easy": "Facile",
+  "medium": "Moyen",
+  "hard": "Difficile",
+  "epic": "Épique"
+ },
+ "quests": [
+  {
+   "id": "q_firstkill",
+   "tier": "easy",
+   "name": "Premier sang",
+   "desc": "Élimine 1 joueur.",
+   "stat": "kills",
+   "n": 1,
+   "reward": {
+    "type": "skin",
+    "id": "recrue",
+    "name": "skin Recrue"
+   }
+  },
+  {
+   "id": "q_games3",
+   "tier": "easy",
+   "name": "Habitué",
+   "desc": "Joue 3 parties.",
+   "stat": "games",
+   "n": 3,
+   "reward": {
+    "type": "emote",
+    "id": "flex",
+    "name": "emote Muscles"
+   }
+  },
+  {
+   "id": "q_heals",
+   "tier": "easy",
+   "name": "Premiers soins",
+   "desc": "Utilise 5 soins (bandages ou kits).",
+   "stat": "heals",
+   "n": 5,
+   "reward": {
+    "type": "skin",
+    "id": "infirmier",
+    "name": "skin Infirmier"
+   }
+  },
+  {
+   "id": "q_slides",
+   "tier": "easy",
+   "name": "Glisse urbaine",
+   "desc": "Fais 10 glissades.",
+   "stat": "slides",
+   "n": 10,
+   "reward": {
+    "type": "skin",
+    "id": "urban",
+    "name": "skin Urbain"
+   }
+  },
+  {
+   "id": "q_climbs",
+   "tier": "easy",
+   "name": "Grimpeur",
+   "desc": "Escalade 15 obstacles.",
+   "stat": "climbs",
+   "n": 15,
+   "reward": {
+    "type": "emote",
+    "id": "spin",
+    "name": "emote Toupie"
+   }
+  },
+  {
+   "id": "q_barrels",
+   "tier": "easy",
+   "name": "Artificier",
+   "desc": "Fais exploser 5 bidons.",
+   "stat": "barrels",
+   "n": 5,
+   "reward": {
+    "type": "skin",
+    "id": "artificier",
+    "name": "skin Artificier"
+   }
+  },
+  {
+   "id": "q_maps3",
+   "tier": "easy",
+   "name": "Explorateur",
+   "desc": "Joue sur 3 cartes différentes.",
+   "stat": "mapsCount",
+   "n": 3,
+   "reward": {
+    "type": "skin",
+    "id": "desert",
+    "name": "skin Désert"
+   }
+  },
+  {
+   "id": "q_emotes",
+   "tier": "easy",
+   "name": "Showman",
+   "desc": "Fais 10 emotes en partie.",
+   "stat": "emotes",
+   "n": 10,
+   "reward": {
+    "type": "emote",
+    "id": "bow",
+    "name": "emote Révérence"
+   }
+  },
+  {
+   "id": "q_mods2",
+   "tier": "easy",
+   "name": "Bricoleur",
+   "desc": "Tire avec 2 mods différents.",
+   "stat": "modsCount",
+   "n": 2,
+   "reward": {
+    "type": "skin",
+    "id": "mecano",
+    "name": "skin Mécano"
+   }
+  },
+  {
+   "id": "q_head10",
+   "tier": "easy",
+   "name": "Dans le mille",
+   "desc": "Touche 10 fois à la tête.",
+   "stat": "headshots",
+   "n": 10,
+   "reward": {
+    "type": "skin",
+    "id": "tireur",
+    "name": "skin Tireur"
+   }
+  },
+  {
+   "id": "q_kills25",
+   "tier": "medium",
+   "name": "Commando",
+   "desc": "Élimine 25 joueurs.",
+   "stat": "kills",
+   "n": 25,
+   "reward": {
+    "type": "skin",
+    "id": "commando",
+    "name": "skin Commando"
+   }
+  },
+  {
+   "id": "q_shotgun10",
+   "tier": "medium",
+   "name": "Duel au soleil",
+   "desc": "10 éliminations au fusil à pompe.",
+   "stat": "killsCat.shotgun",
+   "n": 10,
+   "reward": {
+    "type": "skin",
+    "id": "cowboy",
+    "name": "skin Cowboy"
+   }
+  },
+  {
+   "id": "q_ar10",
+   "tier": "medium",
+   "name": "Fantassin",
+   "desc": "10 éliminations au fusil d'assaut.",
+   "stat": "killsCat.ar",
+   "n": 10,
+   "reward": {
+    "type": "skin",
+    "id": "soldat",
+    "name": "skin Soldat"
+   }
+  },
+  {
+   "id": "q_melee8",
+   "tier": "medium",
+   "name": "Bagarreur",
+   "desc": "8 éliminations au corps-à-corps.",
+   "stat": "killsCat.melee",
+   "n": 8,
+   "reward": {
+    "type": "skin",
+    "id": "brute",
+    "name": "skin Brute"
+   }
+  },
+  {
+   "id": "q_sniper5",
+   "tier": "medium",
+   "name": "Ombre",
+   "desc": "5 éliminations au sniper.",
+   "stat": "killsCat.sniper",
+   "n": 5,
+   "reward": {
+    "type": "skin",
+    "id": "fantome",
+    "name": "skin Fantôme"
+   }
+  },
+  {
+   "id": "q_boom5",
+   "tier": "medium",
+   "name": "Pyromane",
+   "desc": "5 éliminations explosives ou par le feu.",
+   "stat": "boomKills",
+   "n": 5,
+   "reward": {
+    "type": "skin",
+    "id": "pyro",
+    "name": "skin Pyro"
+   }
+  },
+  {
+   "id": "q_streak5",
+   "tier": "medium",
+   "name": "Prédateur",
+   "desc": "Fais une série de 5 éliminations sans mourir.",
+   "stat": "bestStreak",
+   "n": 5,
+   "reward": {
+    "type": "skin",
+    "id": "tigre",
+    "name": "skin Tigre"
+   }
+  },
+  {
+   "id": "q_dmg2k",
+   "tier": "medium",
+   "name": "Puissance de feu",
+   "desc": "Inflige 2 000 dégâts.",
+   "stat": "damage",
+   "n": 2000,
+   "reward": {
+    "type": "skin",
+    "id": "acier",
+    "name": "skin Acier"
+   }
+  },
+  {
+   "id": "q_maps6",
+   "tier": "medium",
+   "name": "Globe-trotteur",
+   "desc": "Joue sur les 6 cartes.",
+   "stat": "mapsCount",
+   "n": 6,
+   "reward": {
+    "type": "skin",
+    "id": "arctic",
+    "name": "skin Arctique"
+   }
+  },
+  {
+   "id": "q_special5",
+   "tier": "medium",
+   "name": "Farceur",
+   "desc": "5 éliminations avec des armes spéciales (poulets, saucisses, coussins, ricochets, flammes).",
+   "stat": "killsCat.special",
+   "n": 5,
+   "reward": {
+    "type": "skin",
+    "id": "clown",
+    "name": "skin Clown"
+   }
+  },
+  {
+   "id": "q_pan3",
+   "tier": "medium",
+   "name": "Coup de poêle",
+   "desc": "3 éliminations à la poêle (frappée ou lancée).",
+   "stat": "killsW.pan",
+   "n": 3,
+   "reward": {
+    "type": "skin",
+    "id": "chef",
+    "name": "skin Chef"
+   }
+  },
+  {
+   "id": "q_games15",
+   "tier": "medium",
+   "name": "Rockeur",
+   "desc": "Joue 15 parties.",
+   "stat": "games",
+   "n": 15,
+   "reward": {
+    "type": "emote",
+    "id": "guitar",
+    "name": "emote Air guitare"
+   }
+  },
+  {
+   "id": "q_hsk10",
+   "tier": "medium",
+   "name": "Lame affûtée",
+   "desc": "10 éliminations par tir à la tête.",
+   "stat": "headshotKills",
+   "n": 10,
+   "reward": {
+    "type": "skin",
+    "id": "samourai",
+    "name": "skin Samouraï"
+   }
+  },
+  {
+   "id": "q_deaths20",
+   "tier": "medium",
+   "name": "Persévérant",
+   "desc": "Réapparais 20 fois.",
+   "stat": "deaths",
+   "n": 20,
+   "reward": {
+    "type": "emote",
+    "id": "facepalm",
+    "name": "emote Consterné"
+   }
+  },
+  {
+   "id": "q_kills100",
+   "tier": "hard",
+   "name": "Élite",
+   "desc": "Élimine 100 joueurs.",
+   "stat": "kills",
+   "n": 100,
+   "reward": {
+    "type": "skin",
+    "id": "elite",
+    "name": "skin Élite"
+   }
+  },
+  {
+   "id": "q_streak10",
+   "tier": "hard",
+   "name": "Dragon",
+   "desc": "Fais une série de 10 éliminations.",
+   "stat": "bestStreak",
+   "n": 10,
+   "reward": {
+    "type": "skin",
+    "id": "dragon",
+    "name": "skin Dragon"
+   }
+  },
+  {
+   "id": "q_dmg10k",
+   "tier": "hard",
+   "name": "Magma",
+   "desc": "Inflige 10 000 dégâts.",
+   "stat": "damage",
+   "n": 10000,
+   "reward": {
+    "type": "skin",
+    "id": "lave",
+    "name": "skin Lave"
+   }
+  },
+  {
+   "id": "q_sniper25",
+   "tier": "hard",
+   "name": "Sang-froid",
+   "desc": "25 éliminations au sniper.",
+   "stat": "killsCat.sniper",
+   "n": 25,
+   "reward": {
+    "type": "skin",
+    "id": "glace",
+    "name": "skin Glace"
+   }
+  },
+  {
+   "id": "q_boom15",
+   "tier": "hard",
+   "name": "Zone contaminée",
+   "desc": "15 éliminations explosives ou par le feu.",
+   "stat": "boomKills",
+   "n": 15,
+   "reward": {
+    "type": "skin",
+    "id": "toxique",
+    "name": "skin Toxique"
+   }
+  },
+  {
+   "id": "q_hsk30",
+   "tier": "hard",
+   "name": "Tête dans les étoiles",
+   "desc": "30 éliminations par tir à la tête.",
+   "stat": "headshotKills",
+   "n": 30,
+   "reward": {
+    "type": "skin",
+    "id": "galaxie",
+    "name": "skin Galaxie"
+   }
+  },
+  {
+   "id": "q_melee20",
+   "tier": "hard",
+   "name": "Chevalier",
+   "desc": "20 éliminations au corps-à-corps.",
+   "stat": "killsCat.melee",
+   "n": 20,
+   "reward": {
+    "type": "skin",
+    "id": "chevalier",
+    "name": "skin Chevalier"
+   }
+  },
+  {
+   "id": "q_legend10",
+   "tier": "hard",
+   "name": "Légende",
+   "desc": "10 éliminations avec une arme légendaire.",
+   "stat": "killsRar.4",
+   "n": 10,
+   "reward": {
+    "type": "skin",
+    "id": "gold",
+    "name": "skin Doré"
+   }
+  },
+  {
+   "id": "q_games50",
+   "tier": "hard",
+   "name": "Endurance",
+   "desc": "Joue 50 parties.",
+   "stat": "games",
+   "n": 50,
+   "reward": {
+    "type": "emote",
+    "id": "pushups",
+    "name": "emote Pompes"
+   }
+  },
+  {
+   "id": "q_smg25",
+   "tier": "hard",
+   "name": "Néon",
+   "desc": "25 éliminations au pistolet-mitrailleur.",
+   "stat": "killsCat.smg",
+   "n": 25,
+   "reward": {
+    "type": "skin",
+    "id": "neon",
+    "name": "skin Néon"
+   }
+  },
+  {
+   "id": "q_kills250",
+   "tier": "epic",
+   "name": "Machine de guerre",
+   "desc": "Élimine 250 joueurs.",
+   "stat": "kills",
+   "n": 250,
+   "reward": {
+    "type": "skin",
+    "id": "robot",
+    "name": "skin Robot"
+   }
+  },
+  {
+   "id": "q_streak15",
+   "tier": "epic",
+   "name": "Renaissance",
+   "desc": "Fais une série de 15 éliminations.",
+   "stat": "bestStreak",
+   "n": 15,
+   "reward": {
+    "type": "skin",
+    "id": "phenix",
+    "name": "skin Phénix"
+   }
+  },
+  {
+   "id": "q_dmg25k",
+   "tier": "epic",
+   "name": "Miroir",
+   "desc": "Inflige 25 000 dégâts.",
+   "stat": "damage",
+   "n": 25000,
+   "reward": {
+    "type": "skin",
+    "id": "chrome",
+    "name": "skin Chrome"
+   }
+  },
+  {
+   "id": "q_shotgun50",
+   "tier": "epic",
+   "name": "Berserker",
+   "desc": "50 éliminations au fusil à pompe.",
+   "stat": "killsCat.shotgun",
+   "n": 50,
+   "reward": {
+    "type": "skin",
+    "id": "viking",
+    "name": "skin Viking"
+   }
+  },
+  {
+   "id": "q_pistol50",
+   "tier": "epic",
+   "name": "Corsaire",
+   "desc": "50 éliminations au pistolet ou revolver.",
+   "stat": "killsCat.pistol",
+   "n": 50,
+   "reward": {
+    "type": "skin",
+    "id": "pirate",
+    "name": "skin Pirate"
+   }
+  },
+  {
+   "id": "q_games100",
+   "tier": "epic",
+   "name": "Zen",
+   "desc": "Joue 100 parties.",
+   "stat": "games",
+   "n": 100,
+   "reward": {
+    "type": "emote",
+    "id": "meditate",
+    "name": "emote Méditation"
+   }
+  },
+  {
+   "id": "q_mods12",
+   "tier": "epic",
+   "name": "Armurier",
+   "desc": "Tire avec 12 mods différents.",
+   "stat": "modsCount",
+   "n": 12,
+   "reward": {
+    "type": "emote",
+    "id": "windmill",
+    "name": "emote Moulinet"
+   }
+  },
+  {
+   "id": "q_games5",
+   "tier": "easy",
+   "name": "Échauffement",
+   "desc": "Joue 5 parties.",
+   "stat": "games",
+   "n": 5,
+   "reward": {
+    "type": "skin",
+    "id": "pixel",
+    "name": "skin Pixel"
+   }
+  },
+  {
+   "id": "q_climbs40",
+   "tier": "easy",
+   "name": "Acrobate",
+   "desc": "Escalade 40 obstacles.",
+   "stat": "climbs",
+   "n": 40,
+   "reward": {
+    "type": "skin",
+    "id": "epouvantail",
+    "name": "skin Épouvantail"
+   }
+  },
+  {
+   "id": "q_dmg5k",
+   "tier": "medium",
+   "name": "Mécanique lourde",
+   "desc": "Inflige 5 000 dégâts.",
+   "stat": "damage",
+   "n": 5000,
+   "reward": {
+    "type": "skin",
+    "id": "automate",
+    "name": "skin Automate"
+   }
+  },
+  {
+   "id": "q_maps4",
+   "tier": "medium",
+   "name": "Voyageur",
+   "desc": "Joue sur 4 cartes différentes.",
+   "stat": "mapsCount",
+   "n": 4,
+   "reward": {
+    "type": "skin",
+    "id": "astronaute",
+    "name": "skin Astronaute"
+   }
+  },
+  {
+   "id": "q_heals25",
+   "tier": "medium",
+   "name": "Câlin",
+   "desc": "Utilise 25 soins.",
+   "stat": "heals",
+   "n": 25,
+   "reward": {
+    "type": "skin",
+    "id": "nounours",
+    "name": "skin Nounours"
+   }
+  },
+  {
+   "id": "q_slides25",
+   "tier": "medium",
+   "name": "Glissade givrée",
+   "desc": "Fais 25 glissades.",
+   "stat": "slides",
+   "n": 25,
+   "reward": {
+    "type": "skin",
+    "id": "bonhomme",
+    "name": "skin Bonhomme de neige"
+   }
+  },
+  {
+   "id": "q_melee40",
+   "tier": "hard",
+   "name": "Force de la roche",
+   "desc": "40 éliminations au corps-à-corps.",
+   "stat": "killsCat.melee",
+   "n": 40,
+   "reward": {
+    "type": "skin",
+    "id": "golem",
+    "name": "skin Golem"
+   }
+  },
+  {
+   "id": "q_ar30",
+   "tier": "hard",
+   "name": "Grand fond",
+   "desc": "30 éliminations au fusil d'assaut.",
+   "stat": "killsCat.ar",
+   "n": 30,
+   "reward": {
+    "type": "skin",
+    "id": "scaphandrier",
+    "name": "skin Scaphandrier"
+   }
+  },
+  {
+   "id": "q_special20",
+   "tier": "hard",
+   "name": "Venu d'ailleurs",
+   "desc": "20 éliminations avec des armes spéciales.",
+   "stat": "killsCat.special",
+   "n": 20,
+   "reward": {
+    "type": "skin",
+    "id": "alien",
+    "name": "skin Alien"
+   }
+  },
+  {
+   "id": "q_knife25",
+   "tier": "epic",
+   "name": "Ombre silencieuse",
+   "desc": "25 éliminations au couteau.",
+   "stat": "killsW.knife",
+   "n": 25,
+   "reward": {
+    "type": "skin",
+    "id": "ninja",
+    "name": "skin Ninja"
+   }
+  }
+ ]
 }

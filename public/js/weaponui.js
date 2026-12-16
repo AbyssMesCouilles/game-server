@@ -68,6 +68,7 @@ export function shortName(kind) {
   const D = S.def(kind); if (!D) return "";
   const map = { pistol_sil: "Pistolet sil.", smg: "PM", smg_sil: "PM silencieux", ar: "Fusil d'assaut", lmg: "Mitrailleuse", shotgun: "Pompe Chasseur", tacshotgun: "Pompe tactique",
     sniper_tac: "Sniper tactique", sniper_heavy: "Sniper lourd", rpg: "Lance-roquettes", flamethrower: "Lance-flammes", ricochet: "Ricochets", chicken: "Lance-poulets",
-    sausage: "Saucisses", pillow: "Coussins", knife: "Couteau", bat: "Batte", baton: "Matraque", charge: "Pistolet à charge" };
+    sausage: "Saucisses", pillow: "Coussins", knife: "Couteau", bat: "Batte", baton: "Matraque", charge: "Pistolet à charge",
+    dmr: "Précision", burst: "Rafale", doublebarrel: "Double canon", grenadelauncher: "Lance-grenades" };
   return map[kind] || D.name;
 }

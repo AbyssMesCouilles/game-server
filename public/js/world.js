@@ -111,10 +111,19 @@ function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) 
 
 // ---------- Matières des décors (créées à la demande, partagées) ----------
 const lookCache = new Map();
+/** Matière d'un décor. Les variantes de couleur partagent UNE matière (la couleur est mise dans les sommets) :
+ *  toutes les voitures, peintures, murs colorés… d'un même type se dessinent en un seul appel. Renvoie un repère
+ *  { isTint, base, tint } que addStatic sait traiter ; baseMat() donne la vraie matière. */
 function lookMat(name, color) {
-  const key = name + (color || "");
-  if (lookCache.has(key)) return lookCache.get(key);
-  const c = color ? new THREE.Color(parseInt(color, 16)) : null;
+  const base = baseMat(name); if (!base) return null;
+  const key = name + "|" + (color || "");
+  if (!lookCache.has(key)) lookCache.set(key, { isTint: true, base, tint: new THREE.Color(color ? parseInt(color, 16) : base.userData.defTint) });
+  return lookCache.get(key);
+}
+const baseCache = new Map();
+function baseMat(name) {
+  if (baseCache.has(name)) return baseCache.get(name);
+  const c = null;
   let m;
   switch (name) {
     case "brick": m = new THREE.MeshLambertMaterial({ map: canvasTex(256, 256, (g, w, h) => {
@@ -154,13 +163,25 @@ function lookMat(name, color) {
     default: return null;
   }
   m.userData.shared = true;
-  lookCache.set(key, m); return m;
+  m.userData.defTint = m.color.getHex(); m.color.setHex(0xffffff); m.vertexColors = true; // la couleur vient des sommets
+  baseCache.set(name, m); return m;
+}
+/** Enseigne lumineuse avec texte (boutiques). */
+function signMat(text, color) {
+  const key = "sign|" + text + color; if (lookCache.has(key)) return lookCache.get(key);
+  const tex = canvasTex(512, 96, (g, w, h) => {
+    g.fillStyle = "#14171c"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#" + (color || "f2b33d"); g.fillRect(0, h - 8, w, 8);
+    g.font = "bold 58px Segoe UI, Arial"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.shadowColor = "#" + (color || "f2b33d"); g.shadowBlur = 18; g.fillStyle = "#ffffff"; g.fillText(text, w / 2, h / 2 - 2);
+  });
+  const m = new THREE.MeshBasicMaterial({ map: tex }); m.userData.shared = true; lookCache.set(key, m); return m;
 }
 // Sol de la carte selon le thème
 function themedGround(kind, lite) {
-  if (kind === "grass") { const m = lookMat("grass"); const g = m.clone(); g.map = m.map.clone(); g.map.needsUpdate = true; g.map.repeat.set(0.25, 0.25); return g; }
-  if (kind === "dirt") { const m = lookMat("dirt").clone(); m.map = lookMat("dirt").map.clone(); m.map.needsUpdate = true; m.map.repeat.set(0.25, 0.25); return m; }
-  if (kind === "tile") { const m = lookMat("tile").clone(); m.map = lookMat("tile").map.clone(); m.map.needsUpdate = true; m.map.repeat.set(0.25, 0.25); return m; }
+  for (const k of ["grass", "dirt", "tile"]) if (kind === k) {
+    const b = baseMat(k), m = b.clone(); m.vertexColors = false; m.color.setHex(b.userData.defTint); m.map = b.map.clone(); m.map.needsUpdate = true; m.map.repeat.set(0.25, 0.25); m.userData = {}; return m;
+  }
   const m = groundMaterial(lite ? 512 : 1024); m.map.repeat.set(0.1, 0.1); return m;
 }
 
@@ -203,7 +224,17 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const props = new Map(); // id -> { type, collider, mat }
   const HALF = MAP.half;
   const buckets = new Map(); // matériau -> géométries statiques à fusionner (1 appel de dessin par matériau)
-  const addStatic = (geo, mat) => { if (!buckets.has(mat)) buckets.set(mat, []); buckets.get(mat).push(geo); };
+  const addStatic = (geo, mat) => {
+    let tint = null;
+    if (mat && mat.isTint) { tint = mat.tint; mat = mat.base; } else if (mat && mat.vertexColors) tint = new THREE.Color(mat.userData.defTint ?? 0xffffff);
+    if (mat.vertexColors) { // couleur de la variante, dans chaque sommet
+      const n = geo.attributes.position.count, a = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { a[i * 3] = tint.r; a[i * 3 + 1] = tint.g; a[i * 3 + 2] = tint.b; }
+      geo.setAttribute("color", new THREE.BufferAttribute(a, 3));
+    }
+    if (!buckets.has(mat)) buckets.set(mat, []); buckets.get(mat).push(geo);
+  };
+  const real = m => (m && m.isTint ? m.base : m);
 
   // Ciel physique calculé UNE fois dans une cubemap (au lieu de recalculer le shader à chaque image)
   const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(58), THREE.MathUtils.degToRad(135));
@@ -291,14 +322,14 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     const cx = (b.min[0] + b.max[0]) / 2, cz = (b.min[2] + b.max[2]) / 2, sx = b.max[0] - b.min[0], sy = b.max[1] - b.min[1], sz = b.max[2] - b.min[2];
     if (b.hidden) { collider(cx, b.min[1], cz, sx, sy, sz, b.mat, b.climbable); continue; } // collision seule (le visuel est dans le décor)
     const m = lookOf(b.look, b.color);
-    if (b.look === "glass" || b.look === "fence") noShadow.add(m);
-    if (b.pass) passMats.add(m); // vitres, grillages : les balles et la caméra passent au travers
-    staticBox(cx, b.min[1], cz, sx, sy, sz, m, b.mat, b.climbable);
+    if (b.look === "glass" || b.look === "fence") noShadow.add(real(m));
+    if (b.pass) passMats.add(real(m)); // vitres, grillages : les balles et la caméra passent au travers
+    staticBox(cx, b.min[1], cz, sx, sy, sz, m, b.mat, b.climbable).pass = !!b.pass;
   }
   // décor sans collision : néons, feuillages, roues, troncs, cheminées…
   const neon = new THREE.MeshBasicMaterial({ color: 0xfff4d6 });
   for (const d of MAP.decor || []) {
-    const m = d.look === "light" || !d.look ? neon : lookOf(d.look, d.color);
+    const m = d.look === "sign" ? signMat(d.text, d.color) : d.look === "light" && !d.color ? neon : d.look === "light" ? lookMat("neonSign", d.color) : !d.look ? neon : lookOf(d.look, d.color);
     let g;
     if (d.type === "cyl") {
       if (d.axis) { g = new THREE.CylinderGeometry(d.r, d.r, d.len || 1, d.seg || 10); if (d.axis === "x") g.rotateZ(Math.PI / 2); else g.rotateX(Math.PI / 2); g.translate(d.x, d.y ?? d.r, d.z); } // couché
@@ -309,7 +340,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     else { g = new THREE.BoxGeometry(d.max[0] - d.min[0], d.max[1] - d.min[1], d.max[2] - d.min[2]); g.translate((d.min[0] + d.max[0]) / 2, (d.min[1] + d.max[1]) / 2, (d.min[2] + d.max[2]) / 2); }
     if (d.rotY) { const c = new THREE.Vector3(); g.computeBoundingBox(); g.boundingBox.getCenter(c); g.translate(-c.x, 0, -c.z); g.rotateY(d.rotY); g.translate(c.x, 0, c.z); }
     addStatic(g.index ? g.toNonIndexed() : g, m);
-    if (m === neon) noShadow.add(m);
+    if (real(m) === neon || real(m).isMeshBasicMaterial) noShadow.add(real(m));
   }
   // lumières d'ambiance (souterrain, intérieurs) : peu nombreuses, jamais ajoutées/retirées en jeu
   const lamps = MAP.lights || ((MAP.holes || []).length ? [{ x: 0, y: -1.2, z: 0, i: 40, d: 45, c: "ffe2b0" }] : []);
@@ -390,9 +421,59 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     const { im, i, matrix } = p.collider.inst; im.setMatrixAt(i, alive ? matrix : zero); im.instanceMatrix.needsUpdate = true;
   };
 
+  // Grille spatiale (cases de 8 m) : on ne teste que les boîtes proches
+  const CELL = 8, grid = new Map(); let stamp = 0;
+  const cellKey = (i, j) => i * 100003 + j;
+  for (const c of colliders) {
+    for (let i = Math.floor(c.min.x / CELL); i <= Math.floor(c.max.x / CELL); i++) for (let j = Math.floor(c.min.z / CELL); j <= Math.floor(c.max.z / CELL); j++) {
+      const k = cellKey(i, j); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c);
+    }
+  }
+  const qOut = [];
+  /** Boîtes dont la case touche le rectangle (x0,z0)-(x1,z1). Le tableau renvoyé est réutilisé : à copier si on le garde. */
+  const query = (x0, z0, x1, z1) => {
+    stamp++; qOut.length = 0;
+    const i0 = Math.floor(Math.min(x0, x1) / CELL), i1 = Math.floor(Math.max(x0, x1) / CELL), j0 = Math.floor(Math.min(z0, z1) / CELL), j1 = Math.floor(Math.max(z0, z1) / CELL);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const l = grid.get(cellKey(i, j)); if (l) for (const c of l) if (c._q !== stamp) { c._q = stamp; qOut.push(c); } }
+    return qOut;
+  };
+  // Rayon contre les boîtes de collision (bien plus rapide que de tester chaque triangle des décors fusionnés)
+  const raycast = (o, d, far, out = null) => {
+    let best = far;
+    const list = far < 400 ? query(o.x, o.z, o.x + d.x * far, o.z + d.z * far).slice() : colliders;
+    for (const c of list) {
+      if (c.disabled || c.pass) continue;
+      let t0 = 0, t1 = best;
+      const mn = c.min, mx = c.max;
+      let ok = true;
+      for (const ax of ["x", "y", "z"]) {
+        const dd = d[ax], oo = o[ax];
+        if (Math.abs(dd) < 1e-9) { if (oo < mn[ax] || oo > mx[ax]) { ok = false; break; } continue; }
+        let a = (mn[ax] - oo) / dd, b = (mx[ax] - oo) / dd; if (a > b) { const t = a; a = b; b = t; }
+        if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) { ok = false; break; }
+      }
+      if (ok && t0 > 1e-4 && t0 < best) { best = t0; if (out) { out.c = c; } }
+    }
+    if (out && best < far) { // normale de la face touchée
+      const p = { x: o.x + d.x * best, y: o.y + d.y * best, z: o.z + d.z * best }, c = out.c;
+      let bestAx = "y", bd = Infinity, sg = 1;
+      for (const ax of ["x", "y", "z"]) for (const [v, s] of [[c.min[ax], -1], [c.max[ax], 1]]) { const dd = Math.abs(p[ax] - v); if (dd < bd) { bd = dd; bestAx = ax; sg = s; } }
+      out.n = { x: 0, y: 0, z: 0 }; out.n[bestAx] = sg; out.t = best;
+    }
+    return best < far ? best : null;
+  };
   const holes = MAP.holes || [];
   const inHole = (x, z) => holes.some(h => x > h[0] && x < h[2] && z > h[1] && z < h[3]);
-  return { scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP };
+  // échelles : barreaux et montants (décor) ; la montée est gérée par le jeu
+  const ladderMat = baseMat("metalSheet"), ladders = MAP.ladders || [], ladderGeos = [];
+  for (const L of ladders) {
+    const ax = Math.abs(L.nx) > 0.5, w = 0.25, h = L.y1 - L.y0, ox = L.x + L.nx * 0.06, oz = L.z + L.nz * 0.06;
+    for (const s of [-1, 1]) { const g = new THREE.BoxGeometry(ax ? 0.05 : 0.05, h, ax ? 0.05 : 0.05); g.translate(ox + (ax ? 0 : s * w), L.y0 + h / 2, oz + (ax ? s * w : 0)); addLadder(g); }
+    for (let y = L.y0 + 0.3; y < L.y1; y += 0.3) { const g = new THREE.BoxGeometry(ax ? 0.04 : w * 2, 0.035, ax ? w * 2 : 0.04); g.translate(ox, y, oz); addLadder(g); }
+  }
+  if (ladderGeos.length) { const m = new THREE.Mesh(mergeGeometries(ladderGeos, false), ladderMat); m.castShadow = true; m.matrixAutoUpdate = false; scene.add(m); } // un seul appel de dessin
+  function addLadder(g) { const ng = g.toNonIndexed(); g.dispose(); const n = ng.attributes.position.count; ng.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3).fill(0.55), 3)); ladderGeos.push(ng); }
+  return { scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP };
 }
 
 // ---------- Objets à ramasser ----------

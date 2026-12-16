@@ -10,7 +10,6 @@ import { statRows, rarColor, rarName } from "./weaponui.js";
 const $ = id => document.getElementById(id);
 const SLOT_ORDER = ["muzzle", "barrel", "optic", "under", "mag", "trigger", "stock", "zoom"];
 const MODDABLE = Object.keys(S.W).filter(k => S.W[k].modClass);
-const NO_MODS = Object.keys(S.W).filter(k => !S.W[k].modClass && S.W[k].spawn > 0 && !S.W[k].heal && S.W[k].arch !== "throw");
 
 /** Libellé lisible d'une condition de déblocage. */
 export function condLabel(c) {
@@ -53,7 +52,7 @@ function render() {
   $("modsList").innerHTML = Object.entries(cats).map(([cat, list]) => `<div class="ml-cat">${S.DATA.categories[cat]}</div>` + list.map(k => {
     const n = S.activeMods(k, net.me?.mods, unlockedList()).length;
     return `<button class="ml-item ${k === kind ? "on" : ""}" data-k="${k}"><span class="ml-ico">${itemIcon(k)}</span><span class="ml-name">${S.W[k].name}</span>${n ? `<span class="ml-n">${n}</span>` : ""}</button>`;
-  }).join("")).join("") + `<div class="ml-cat">Sans mods</div><div class="ml-none">${NO_MODS.map(k => S.W[k].name).join(" · ")}<br><span class="muted">Les lance-roquettes, armes spéciales et armes de corps-à-corps n'acceptent pas de mods.</span></div>`;
+  }).join("")).join("");
   // emplacements
   const slots = S.slotsFor(kind), eq = equipped(kind), unl = unlockedList();
   const active = S.activeMods(kind, net.me?.mods, unl);
@@ -63,7 +62,8 @@ function render() {
     // tous les mods de cet emplacement qui concernent cette famille d'armes (y compris incompatibles, pour les montrer)
     const all = Object.keys(S.MODS).filter(id => S.MODS[id].slot === slot && S.MODS[id].classes.includes(D.modClass) && (!S.MODS[id].unlockBy || S.MODS[id].unlockBy[kind] || slot !== "zoom"));
     if (!all.length && !builtin) continue;
-    html += `<div class="ms-slot"><div class="ms-slot-head">${S.DATA.modSlots[slot]}${slot === "muzzle" ? ` <span class="muted">· un seul accessoire de bouche</span>` : ""}</div>`;
+    const cur = eq[slot] && (slots[slot] || []).includes(eq[slot]) && S.isUnlocked(unl, eq[slot], kind) ? S.MODS[eq[slot]].name : "";
+    html += `<div class="ms-slot"><div class="ms-slot-head"><span>${S.DATA.modSlots[slot]}</span><span class="ms-eq">${cur ? "✔ " + cur : ""}</span></div>`;
     if (builtin) { html += `<div class="mod-card builtin"><div class="mc-name">${S.MODS[builtin]?.name || builtin} intégré</div><div class="mc-desc">Arme silencieuse d'origine : ses statistiques propres sont conservées. Cet emplacement ne peut pas recevoir d'autre mod.</div></div></div>`; continue; }
     for (const id of all) {
       const m = S.MODS[id], ok = (slots[slot] || []).includes(id), isUnl = S.isUnlocked(unl, id, kind), on = eq[slot] === id && ok && isUnl;
@@ -81,7 +81,7 @@ function render() {
   }
   $("modsSlots").innerHTML = html || `<div class="muted">Aucun emplacement de mod pour cette arme.</div>`;
   // statistiques réelles (choix de la rareté pour comparer)
-  $("modsTitle").innerHTML = `<div class="mt-name">${D.name}</div><div class="mt-sub">${S.DATA.categories[D.cat]} · ${active.length ? active.map(a => S.MODS[a].name).join(", ") : "aucun mod équipé"}</div>`;
+  $("modsTitle").innerHTML = `<div class="mt-name">${D.name}</div><div class="mt-sub">${S.DATA.categories[D.cat]}${active.length ? " · " + active.map(a => S.MODS[a].name).join(", ") : ""}</div>`;
   $("modsRar").innerHTML = S.R.map((r, i) => `<button class="rar-chip ${i === view.rar ? "on" : ""}" data-rar="${i}" style="--rar:${r.color}">${r.name}</button>`).join("");
   $("modsStats").innerHTML = `<table class="wc-stats">${statRows(kind, view.rar, active).map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("")}</table>` +
     `<div class="muted small-note">Statistiques réelles en ${rarName(view.rar).toLowerCase()} avec tes mods. Les mods sont à toi : ils s'appliquent à toutes les armes de ce type que tu ramasses, et ne partent pas avec une arme lâchée.</div>`;

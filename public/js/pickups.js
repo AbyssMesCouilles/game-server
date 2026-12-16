@@ -1,0 +1,99 @@
+// Objets au sol, dessinés en "instances" : toutes les pièces identiques (même forme, même matière) partagent
+// un seul appel de dessin, quel que soit le nombre d'objets. Anneau et colonne de lumière : un appel chacun.
+import * as THREE from "three";
+import { makeItem } from "./items.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import S from "../../shared/stats.js";
+
+const RARCOL = S.R.map(r => new THREE.Color(r.color));
+const m4 = new THREE.Matrix4(), m4b = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+const protoCache = new Map(); // kind -> géométrie unique (couleurs par sommet), tournée et mise à l'échelle
+function proto(kind) {
+  if (protoCache.has(kind)) return protoCache.get(kind);
+  const g = makeItem(kind), D = S.def(kind) || {}, s = D.hold === "2h" ? 1.5 : D.hold === "bat" ? 1.3 : 2.0;
+  g.scale.setScalar(s); g.rotation.z = D.hold === "2h" ? 0.25 : 0; g.updateMatrixWorld(true);
+  const geos = [];
+  g.traverse(o => {
+    if (!o.isMesh) return;
+    let geo = o.geometry.clone().applyMatrix4(o.matrixWorld); if (geo.index) geo = geo.toNonIndexed();
+    for (const n of Object.keys(geo.attributes)) if (n !== "position" && n !== "normal") geo.deleteAttribute(n);
+    const c = o.material.color.clone(); if (o.material.emissive) c.add(o.material.emissive.clone().multiplyScalar(o.material.emissiveIntensity || 1));
+    const n = geo.attributes.position.count, col = new Float32Array(n * 3); for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3)); geos.push(geo);
+  });
+  const geo = mergeGeometries(geos, false); protoCache.set(kind, geo); return geo;
+}
+
+class Batch { // un InstancedMesh qui grandit si besoin ; suppression par échange avec le dernier
+  constructor(scene, geo, mat, cap = 16, color = false) { Object.assign(this, { scene, geo, mat, n: 0, owners: [], color }); this.make(cap); }
+  make(cap) {
+    const old = this.mesh, m = new THREE.InstancedMesh(this.geo, this.mat, cap);
+    m.count = this.n; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false;
+    if (this.color) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+    if (old) { m.instanceMatrix.array.set(old.instanceMatrix.array.subarray(0, this.n * 16)); if (this.color) m.instanceColor.array.set(old.instanceColor.array.subarray(0, this.n * 3)); old.removeFromParent(); old.dispose(); }
+    this.mesh = m; this.scene.add(m);
+  }
+  add(owner, color) {
+    if (this.n >= this.mesh.instanceMatrix.count) this.make(this.mesh.instanceMatrix.count * 2);
+    const i = this.n++; this.owners[i] = owner; this.mesh.count = this.n;
+    if (color) { this.mesh.setColorAt(i, color); this.mesh.instanceColor.needsUpdate = true; }
+    return i;
+  }
+  remove(i) {
+    const last = --this.n, m = this.mesh;
+    if (i !== last) {
+      m.getMatrixAt(last, m4); m.setMatrixAt(i, m4);
+      if (this.color) { const c = new THREE.Color(); m.getColorAt(last, c); m.setColorAt(i, c); m.instanceColor.needsUpdate = true; }
+      const o = this.owners[last]; this.owners[i] = o; o.ref.idx = i;
+    }
+    this.owners.length = this.n; m.count = this.n; m.instanceMatrix.needsUpdate = true;
+  }
+}
+
+export class PickupField {
+  constructor(scene) {
+    this.scene = scene; this.items = new Map(); this.geoIds = new Map();
+    // toutes les armes au sol en UN seul appel de dessin (BatchedMesh : plusieurs formes, une matière)
+    this.bm = new THREE.BatchedMesh(96, 120000, 0, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }));
+    this.bm.frustumCulled = false; this.bm.perObjectFrustumCulled = true; scene.add(this.bm);
+    this.ringGeo = new THREE.RingGeometry(0.38, 0.5, 32).rotateX(-Math.PI / 2);
+    this.beamGeo = new THREE.CylinderGeometry(0.06, 0.18, 2.4, 10, 1, true);
+    this.ring = new Batch(scene, this.ringGeo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }), 32, true);
+    this.beam = new Batch(scene, this.beamGeo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), 16, true);
+  }
+  geoId(kind) { if (!this.geoIds.has(kind)) this.geoIds.set(kind, this.bm.addGeometry(proto(kind))); return this.geoIds.get(kind); }
+  /** Ajoute un objet ; renvoie un objet léger { position, userData } utilisé par le jeu (étiquettes, poussière). */
+  add(id, kind, rar, x, y, z) {
+    const it = { id, position: new THREE.Vector3(x, y + 0.45, z), userData: { y, phase: Math.random() * 6 }, refs: [] };
+    try { it.inst = this.bm.addInstance(this.geoId(kind)); } catch (e) { console.warn("objet au sol non affiché", kind, e); }
+    const col = RARCOL[rar] || RARCOL[0];
+    const rr = { b: this.ring, idx: 0, ring: true }; rr.idx = this.ring.add({ ref: rr }, col); it.refs.push(rr);
+    if (rar >= 2) { const br = { b: this.beam, idx: 0, beam: true }; br.idx = this.beam.add({ ref: br }, col); it.refs.push(br); }
+    this.items.set(id, it); this.place(it, 0);
+    return it;
+  }
+  remove(id) {
+    const it = this.items.get(id); if (!it) return;
+    if (it.inst != null) this.bm.deleteInstance(it.inst);
+    for (const r of it.refs.sort((a, b) => b.idx - a.idx)) r.b.remove(r.idx);
+    this.items.delete(id);
+  }
+  place(it, t) {
+    const ph = it.userData.phase, y = it.userData.y + 0.45 + Math.sin(t * 2.5 + ph) * 0.08;
+    it.position.y = y;
+    if (it.inst != null) { m4b.compose(v.set(it.position.x, y, it.position.z), q.setFromEuler(e.set(0, t * 1.5 + ph, 0)), sc.set(1, 1, 1)); this.bm.setMatrixAt(it.inst, m4b); }
+    for (const r of it.refs) {
+      if (r.ring) m4.makeTranslation(it.position.x, it.userData.y + 0.03, it.position.z);
+      else m4.makeTranslation(it.position.x, it.userData.y + 1.2, it.position.z);
+      r.b.mesh.setMatrixAt(r.idx, m4);
+    }
+  }
+  update(t) {
+    for (const it of this.items.values()) this.place(it, t);
+    this.ring.mesh.instanceMatrix.needsUpdate = true; this.beam.mesh.instanceMatrix.needsUpdate = true;
+  }
+  dispose() {
+    for (const b of [this.ring, this.beam]) { b.mesh.removeFromParent(); b.mesh.dispose(); }
+    this.bm.removeFromParent(); this.bm.dispose(); this.items.clear();
+  }
+}

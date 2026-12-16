@@ -13,7 +13,7 @@ class MapBuilder {
     Object.assign(this, { id: o.id, name: o.name, desc: o.desc, half: o.half || 50, theme: o.theme || {} });
     this.rnd = mulberry(o.seed || 1);
     this.boxes = []; this.decor = []; this.crates = []; this.barriers = []; this.barrels = []; this.containers = []; this.lights = [];
-    this.spawns = []; this.spots = []; this.occ = []; this.nc = 0; this.nb = 0; this.ng = 0;
+    this.spawns = []; this.spots = []; this.occ = []; this.nc = 0; this.nb = 0; this.ng = 0; this.ladders = []; this.npcRoutes = [];
   }
   R(a, b) { return a + this.rnd() * (b - a); }
   pick(list) { return list[Math.floor(this.rnd() * list.length)]; }
@@ -86,7 +86,18 @@ class MapBuilder {
     this.occupy(x0 - 0.5, z0 - 0.5, x1 + 0.5, z1 + 0.5);
     // cage d'escalier : deux voies côte à côte (montée vers +x puis retour vers -x)
     const N = Math.ceil(fh / 0.3), L = N * 0.36, lane = 1.3, land = 1.2;
-    const sx = o.stairX ?? (ix0 + land), sz = o.stairZ ?? iz0 + 0.05, runs = roofAccess ? floors : floors - 1;
+    const runs = roofAccess ? floors : floors - 1;
+    // coin de la cage d'escalier : le premier qui ne gêne aucune porte (zone de 1,6 m derrière chaque porte)
+    const doorZones = (o.doors || []).map(dr => {
+      const w = (dr.w || 1.4) / 2 + 0.5;
+      if (dr.side === "s" || dr.side === "n") { const c = x0 + (x1 - x0) * dr.at, z = dr.side === "s" ? iz0 : iz1; return [c - w, Math.min(z, z + (dr.side === "s" ? 1.8 : -1.8)), c + w, Math.max(z, z + (dr.side === "s" ? 1.8 : -1.8))]; }
+      const c = z0 + (z1 - z0) * dr.at, x = dr.side === "w" ? ix0 : ix1; return [Math.min(x, x + (dr.side === "w" ? 1.8 : -1.8)), c - w, Math.max(x, x + (dr.side === "w" ? 1.8 : -1.8)), c + w];
+    });
+    const fits = (ax, az) => { const r = [ax - 0.3, az - 0.1, ax + L + 0.3, az + 2 * lane + 0.1]; return !doorZones.some(d => r[0] < d[2] && r[2] > d[0] && r[1] < d[3] && r[3] > d[1]); };
+    const cands = [[ix0 + land, iz0 + 0.05], [ix0 + land, iz1 - 2 * lane - 0.05], [ix1 - land - L, iz0 + 0.05], [ix1 - land - L, iz1 - 2 * lane - 0.05]];
+    const pickC = runs > 0 ? (cands.find(([a, b]) => fits(a, b)) || cands[0]) : cands[0];
+    const sx = o.stairX ?? pickC[0], sz = o.stairZ ?? pickC[1];
+    this.lastStairs = [sx - 0.3, sz - 0.1, sx + L + 1.4, sz + 2 * lane + 0.1];
     const laneZ = f => (f % 2 === 0 ? sz : sz + lane);
     for (let f = 0; f < runs; f++) {
       if (f % 2 === 0) this.steps(sx, laneZ(f), "x", 1, f * fh, fh, lane, o.stairLook || "stairs", mat);
@@ -139,9 +150,69 @@ class MapBuilder {
     // emplacements d'objets à chaque étage et sur le toit
     const cx = (ix0 + ix1) / 2 + (ix1 - ix0) * 0.2, cz = (iz0 + iz1) / 2 + (iz1 - iz0) * 0.15;
     for (let f = 0; f < floors; f++) this.spots.push([r2(cx), f === 0 ? 0.02 : f * fh, r2(cz)]);
+    if (o.furnish) for (let f = 0; f < floors; f++) this.furnish(ix0, iz0, ix1, iz1, f * fh + (f ? 0 : 0.02) + (o.baseY || 0), o.furnish, doorZones, f);
     if (roofAccess) this.spots.push([r2((x0 + x1) / 2 + 1), H, r2((z0 + z1) / 2 + 1)]);
     return { ix0, iz0, ix1, iz1, H, fh, floors };
   }
+  /** Meubles d'un étage, contre les murs, sans gêner l'escalier ni les portes. */
+  furnish(ix0, iz0, ix1, iz1, y, kind, doorZones, floor) {
+    const blocked = [this.lastStairs, ...doorZones];
+    const ok = (a, b, c, d) => !blocked.some(z => z && a < z[2] + 0.4 && c > z[0] - 0.4 && b < z[3] + 0.4 && d > z[1] - 0.4);
+    const put = (w, dpt, h, look, color, coll = true, along = "n") => {
+      // essaie le long du mur nord, puis sud, est, ouest
+      for (const side of [along, "s", "e", "w", "n"]) for (let t = 0; t < 8; t++) {
+        const k = this.rnd();
+        let a, b;
+        if (side === "n" || side === "s") { a = ix0 + 0.2 + k * (ix1 - ix0 - w - 0.4); b = side === "n" ? iz1 - dpt - 0.05 : iz0 + 0.05; }
+        else { b = iz0 + 0.2 + k * (iz1 - iz0 - w - 0.4); a = side === "e" ? ix1 - dpt - 0.05 : ix0 + 0.05; }
+        const ww = side === "n" || side === "s" ? w : dpt, dd = side === "n" || side === "s" ? dpt : w;
+        if (a < ix0 || b < iz0 || a + ww > ix1 || b + dd > iz1 || !ok(a, b, a + ww, b + dd)) continue;
+        blocked.push([a, b, a + ww, b + dd]);
+        if (coll) this.box(a, y, b, a + ww, y + h, b + dd, look, look === "metalSheet" ? "metal" : "wood", h <= 1.3, color ? { color } : {});
+        else this.deco({ look, color, min: [a, y, b], max: [a + ww, y + h, b + dd] });
+        return [a, b, ww, dd];
+      }
+      return null;
+    };
+    const P = this.pick.bind(this), wood = ["8a6a48", "6b4a30", "a07a52", "5a4030"], fabric = ["7a3a3a", "3a5a7a", "4a6a3a", "8a7a5a", "5a4a6a"];
+    if (kind === "home") {
+      const t = put(1.4, 0.8, 0.76, "woodDark", P(wood), true, "n"); // table
+      if (t) for (const dx of [0.15, t[2] - 0.6]) this.deco({ look: "woodDark", color: P(wood), min: [t[0] + dx, y, t[1] - 0.55], max: [t[0] + dx + 0.45, y + 0.9, t[1] - 0.1] });
+      put(2.0, 0.85, 0.8, "paint", P(fabric), true, "s"); // canapé
+      put(1.2, 0.4, 1.9, "woodDark", P(wood), true, "e");  // bibliothèque
+      if (floor > 0) { const b = put(2.0, 1.4, 0.5, "paint", "d8d4cc", true, "n"); if (b) this.deco({ look: "paint", color: P(fabric), min: [b[0], y + 0.5, b[1] + 0.1], max: [b[0] + b[2], y + 0.56, b[1] + b[3] - 0.1] }); }
+      else put(2.4, 0.6, 0.92, "paint", "c8c0b0", true, "w"); // plan de travail
+    } else if (kind === "office") {
+      for (let i = 0; i < 3; i++) { const d = put(1.5, 0.75, 0.76, "paint", "c8c4bc", true, i % 2 ? "s" : "n"); if (d) this.deco({ look: "window", min: [d[0] + 0.5, y + 0.76, d[1] + 0.3], max: [d[0] + 1.0, y + 1.1, d[1] + 0.34] }); }
+      put(1.0, 0.5, 1.4, "metalSheet", "6a7078", true, "e"); // armoire
+    } else if (kind === "farm") {
+      put(1.8, 1.2, 1.2, "hay", null, true, "n"); put(1.8, 1.2, 1.2, "hay", null, true, "s"); put(1.4, 0.7, 0.9, "woodDark", P(wood), true, "e");
+    }
+  }
+  /** Panneau avec texte (enseigne). */
+  sign(x0, y0, z0, x1, y1, z1, text, color) { this.deco({ look: "sign", text, color, min: [x0, y0, z0], max: [x1, y1, z1] }); }
+  /** Échelle contre un mur : (x, z) sur la face, n = direction vers l'extérieur. */
+  ladder(x, z, nx, nz, y0, y1) { this.ladders.push({ x: r2(x), z: r2(z), nx, nz, y0, y1 }); }
+  /** Rangée de petits bâtiments séparés par des ruelles (3 m), le long d'un axe. */
+  row(x0, z0, x1, z1, axis, opt = {}) {
+    const len = axis === "x" ? x1 - x0 : z1 - z0; let a = 0, k = 0;
+    while (a < len - 4) {
+      const w = Math.min(len - a, 7 + this.rnd() * 5), b = a + w;
+      const bx0 = axis === "x" ? x0 + a : x0, bx1 = axis === "x" ? x0 + b : x1, bz0 = axis === "x" ? z0 : z0 + a, bz1 = axis === "x" ? z1 : z0 + b;
+      if (k % 3 === 1 || w < 6.5) { // fermé, toit plat, une échelle côté ruelle
+        const h = 4 + Math.floor(this.rnd() * 3) * 1.5;
+        this.occupy(bx0, bz0, bx1, bz1); this.box(bx0, 0, bz0, bx1, h, bz1, opt.look || "brick", "concrete", false, { color: this.pick(["c8a090", "b8b0a0", "d0c0a8", "a89888"]) });
+        this.box(bx0, h, bz0, bx1, h + 0.2, bz1, "concrete", "concrete", true);
+        if (axis === "x") this.ladder(bx1, (bz0 + bz1) / 2, 1, 0, 0, h + 0.2); else this.ladder((bx0 + bx1) / 2, bz1, 0, 1, 0, h + 0.2);
+      } else {
+        const side = opt.door || (axis === "x" ? "s" : "w");
+        this.building({ x0: bx0, z0: bz0, x1: bx1, z1: bz1, floors: 1 + (this.rnd() < 0.5 ? 1 : 0), fh: 3.2, look: opt.look || "plaster", color: this.pick(["e0d6c0", "d0c4b0", "c8d0c4", "d8c8c8"]), doors: [{ side, at: 0.5 }], furnish: opt.furnish || "home" });
+      }
+      a = b + 3; k++; // ruelle
+    }
+  }
+  /** Trajet des passants autour d'un pâté de maisons (sur le trottoir). */
+  route(x0, z0, x1, z1, y = 0.15, inset = 0.9) { this.npcRoutes.push([[x0 + inset, z0 + inset], [x1 - inset, z0 + inset], [x1 - inset, z1 - inset], [x0 + inset, z1 - inset]].map(([a, b]) => [r2(a), r2(b), y])); }
   /** Voiture : caisse + habitacle (collisions), roues et vitres (décor). axis : "x" ou "z". */
   car(x, z, axis = "x", color, kind = "sedan") {
     const dims = { sedan: [4.3, 1.8, 1.05, 1.55, 2.2], van: [5.0, 2.0, 2.15, 2.15, 0], bus: [10.5, 2.5, 3.0, 3.0, 0], pickup: [5.2, 1.9, 1.1, 1.8, 2.0] }[kind];
@@ -202,7 +273,7 @@ class MapBuilder {
   save() {
     const out = { id: this.id, name: this.name, desc: this.desc, half: this.half, wall: { height: this.theme.wallH || 3.6, thick: 1 }, theme: this.theme,
       containers: this.containers, crates: this.crates, barriers: this.barriers, barrels: this.barrels, boxes: this.boxes, decor: this.decor,
-      holes: [], spawns: this.spawns, spots: this.spots, lights: this.lights };
+      holes: [], spawns: this.spawns, spots: this.spots, lights: this.lights, ladders: this.ladders, npcRoutes: this.npcRoutes };
     fs.writeFileSync(path.join(OUT, this.id + ".json"), JSON.stringify(out));
     console.log(`${this.id.padEnd(9)} ${this.boxes.length} boîtes, ${this.decor.length} décors, ${this.crates.length} caisses, ${this.barriers.length} barrières, ${this.barrels.length} bidons, ${this.spawns.length} apparitions, ${this.spots.length} emplacements`);
   }
@@ -218,10 +289,12 @@ function merge(ops) {
 // FORÊT : arbres serrés, rochers, cabane, tour de guet, tas de bûches
 // =====================================================================
 function forest() {
-  const m = new MapBuilder({ id: "forest", name: "Forêt", desc: "Forêt dense : arbres, rochers, une cabane et une tour de guet.", half: 50, seed: 11,
+  const m = new MapBuilder({ id: "forest", name: "Forêt", desc: "Forêt dense : arbres, rochers, une cabane et une tour de guet.", half: 62, seed: 11,
     theme: { ground: "grass", groundMat: "wood", fog: "9fb39a", fogNear: 45, fogFar: 200, sun: 2.3, sunElev: 52, sunAz: 120, hemiSky: "d3ebc6", hemiGround: "3d4a2a", hemi: 0.75, outside: "trees", wall: "woodDark", noPoles: true, turbidity: 4 } });
   // cabane en bois (accessible, un étage + toit accessible)
-  m.building({ x0: -8, z0: -6, x1: 4, z1: 4, floors: 2, fh: 3.0, look: "wood", mat: "wood", floorLook: "woodDark", roofLook: "woodDark", parapetLook: "woodDark", doors: [{ side: "s", at: 0.7 }, { side: "e", at: 0.5 }], stairLook: "woodDark" });
+  m.building({ x0: -8, z0: -6, x1: 4, z1: 4, floors: 2, fh: 3.0, look: "wood", mat: "wood", floorLook: "woodDark", roofLook: "woodDark", parapetLook: "woodDark", doors: [{ side: "s", at: 0.7 }, { side: "e", at: 0.5 }], stairLook: "woodDark", furnish: "home" });
+  m.building({ x0: 36, z0: 36, x1: 46, z1: 44, floors: 1, fh: 3.0, look: "wood", mat: "wood", floorLook: "woodDark", roofLook: "woodDark", parapetLook: "woodDark", doors: [{ side: "s", at: 0.4 }], stairLook: "woodDark", furnish: "farm" });
+  m.ladder(41, 36, 0, -1, 0, 3.0);
   // tour de guet : plateforme à 5,5 m sur pilotis, escalier en bois
   const tx = 28, tz = -26;
   m.occupy(tx - 3, tz - 3, tx + 3, tz + 10);
@@ -244,8 +317,8 @@ function forest() {
   for (let i = 0; i < 26; i++) m.rock(m.R(-44, 44), m.R(-44, 44), m.R(1.5, 4), m.R(1.0, 2.4), m.R(1.5, 4));
   // arbres : beaucoup, mais des clairières restent ouvertes
   const clear = [[-2, -1, 13], [28, -26, 6], [-30, 30, 9], [25, 28, 8]];
-  for (let i = 0, n = 0; i < 2500 && n < 150; i++) {
-    const x = m.R(-46, 46), z = m.R(-46, 46);
+  for (let i = 0, n = 0; i < 4000 && n < 230; i++) {
+    const x = m.R(-58, 58), z = m.R(-58, 58);
     if (clear.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r)) continue;
     if (m.tree(x, z, m.rnd() < 0.6 ? "pine" : "oak", m.R(0.85, 1.2))) n++;
   }
@@ -260,13 +333,13 @@ function forest() {
 // CENTRE COMMERCIAL : atrium à ciel ouvert, galerie à l'étage, boutiques, escaliers, parking
 // =====================================================================
 function mall() {
-  const m = new MapBuilder({ id: "mall", name: "Centre commercial", desc: "Deux niveaux de boutiques autour d'un atrium, galerie vitrée et parking.", half: 50, seed: 22,
+  const m = new MapBuilder({ id: "mall", name: "Centre commercial", desc: "Deux niveaux de boutiques à thème autour d'un atrium, galerie vitrée et grand parking.", half: 60, seed: 22,
     theme: { ground: "dirt", groundMat: "asphalt", fog: "c9d2da", fogNear: 70, fogFar: 260, sun: 2.4, sunElev: 62, hemi: 0.95, outside: "city", wall: "plaster", noPoles: true } });
   const X0 = -38, X1 = 38, Z0 = -28, Z1 = 28, FH = 4.2, t = 0.4;
   // parking (sol en asphalte autour du bâtiment) : voitures garées
-  m.box(-50, 0, -50, 50, 0.01, Z0 - 0.5, "paint", "asphalt", true, { color: "3e3f42" });
-  m.box(-50, 0, Z1 + 0.5, 50, 0.01, 50, "paint", "asphalt", true, { color: "3e3f42" });
-  for (let x = -44; x <= 44; x += 3.2) for (const z of [-46, -39, 39, 46]) if (m.rnd() < 0.55) m.car(x, z, "z", undefined, m.rnd() < 0.15 ? "van" : "sedan");
+  m.box(-60, 0, -60, 60, 0.01, Z0 - 0.5, "paint", "asphalt", true, { color: "3e3f42" });
+  m.box(-60, 0, Z1 + 0.5, 60, 0.01, 60, "paint", "asphalt", true, { color: "3e3f42" });
+  for (let x = -54; x <= 54; x += 3.2) for (const z of [-55, -47, -39, 39, 47, 55]) { if (m.rnd() < 0.5) m.car(x, z, "z", undefined, m.rnd() < 0.15 ? "van" : "sedan"); m.deco({ look: "paint", color: "d8d4c8", min: [x - 1.62, 0.012, z - 2.4], max: [x - 1.52, 0.02, z + 2.4] }); }
   for (const [x, z] of [[-45, 0], [45, 0], [-45, -12], [45, 14]]) m.car(x, z, "x", undefined, "pickup");
   // façade : murs extérieurs sur deux niveaux, grandes entrées au milieu de chaque côté
   const ent = c => [{ a: c - 2.5, b: c + 2.5, yb: 0, yt: 3.2 }];
@@ -324,9 +397,9 @@ function mall() {
         m.box(xa + 0.15, y0, zFront - 0.06, c - 1.1, y0 + 2.7, zFront + 0.06, "glass", "metal", false, { pass: true });
         m.box(c + 1.1, y0, zFront - 0.06, xb - 0.15, y0 + 2.7, zFront + 0.06, "glass", "metal", false, { pass: true });
         m.box(xa, y0 + 2.7, zFront - 0.2, xb, y1, zFront + 0.2, "paint", "concrete", false, { color: col });
-        m.deco({ look: "neonSign", color: col, min: [c - 1.6, y0 + 2.95, zFront + side * -0.22], max: [c + 1.6, y0 + 3.45, zFront + side * -0.21] });
-        // comptoir / rayon (couverture)
-        m.box(c - 1.8, y0, (zIn + zFront) / 2 - 0.5, c + 1.8, y0 + 1.05, (zIn + zFront) / 2 + 0.5, "woodDark", "wood", true);
+
+        // boutique à thème : enseigne + aménagement propre (rayons, comptoirs = couverture)
+        shopInterior(m, SHOPS[(k * 3 + (side > 0 ? 5 : 0) + f * 7) % SHOPS.length], xa + 0.3, Math.min(zIn, zFront) + 0.3, xb - 0.3, Math.max(zIn, zFront) - 0.3, y0 + (f ? 0 : 0.02), side, zFront, c);
         m.spots.push([r2(c + 2.5), y0 + (f ? 0 : 0.02), r2((zIn + zFront) / 2 + side * 2.2)]);
       }
     }
@@ -362,7 +435,7 @@ function mall() {
 // VILLE : rues, trottoirs, immeubles accessibles de 1 à 4 étages, toits reliés, voitures
 // =====================================================================
 function city() {
-  const m = new MapBuilder({ id: "city", name: "Ville", desc: "Rues, voitures, immeubles accessibles de plusieurs hauteurs et toits reliés.", half: 50, seed: 33,
+  const m = new MapBuilder({ id: "city", name: "Ville", desc: "Rues, ruelles, grand parking, immeubles meublés de plusieurs hauteurs, échelles et passants.", half: 68, seed: 33,
     theme: { fog: "b4bcc4", fogNear: 60, fogFar: 240, sun: 2.5, sunElev: 55, sunAz: 150, outside: "city", wall: "brick", noPoles: true } });
   // trottoirs (marche de 15 cm) autour des pâtés de maisons ; rues de 10 m
   const blocks = [[-46, -46, -18, -18], [-10, -46, 18, -18], [26, -46, 46, -18], [-46, -10, -18, 18], [26, -10, 46, 18], [-46, 26, -18, 46], [-10, 26, 18, 46], [26, 26, 46, 46]];
@@ -382,11 +455,13 @@ function city() {
     { x0: -8, z0: 30, x1: 4, z1: 44, floors: 2, look: "brick", doors: [{ side: "s", at: 0.5 }, { side: "e", at: 0.5 }] },
     { x0: 28, z0: 30, x1: 44, z1: 44, floors: 4, look: "brick", doors: [{ side: "s", at: 0.5 }, { side: "w", at: 0.4 }] },
   ];
-  const info = B.map(b => m.building({ ...b, fh: 3.2, floorLook: "tile", roofLook: "concrete", parapetLook: b.look, t: 0.3 }));
+  const info = B.map((b, i) => m.building({ ...b, fh: 3.2, floorLook: "tile", roofLook: "concrete", parapetLook: b.look, t: 0.3, furnish: i % 2 ? "office" : "home" }));
+  for (const [x0, z0, x1, z1] of blocks) m.route(x0, z0, x1, z1);
   // bâtiments fermés (volumes pleins, toits en hauteur) pour varier
   for (const [x0, z0, x1, z1, h] of [[-28, -30, -20, -22, 9], [10, -32, 16, -22, 6], [-44, 10, -36, 16, 7], [36, 8, 44, 16, 11], [-28, 34, -20, 44, 8], [8, 34, 16, 44, 5]]) {
     m.occupy(x0, z0, x1, z1); m.box(x0, 0, z0, x1, h, z1, "brick", "concrete", false, { color: "c8a090" });
     m.box(x0, h, z0, x1, h + 0.2, z1, "concrete", "concrete", true);
+    m.ladder((x0 + x1) / 2, z0, 0, -1, 0.15, h + 0.2);
   }
   // passerelle entre deux toits (bloc nord-ouest 3 étages ↔ 2 étages)
   m.box(-30, 6.4, -38.6, -28, 6.6, -37.4, "woodDark", "wood", true);
@@ -405,8 +480,9 @@ function city() {
     if (Math.abs(i) < 6) continue;
     m.deco({ type: "cyl", look: "metalSheet", color: "3a3d40", x, z, r: 0.08, y0: 0, y1: 5.5, seg: 6 }); m.deco({ look: "light", min: [x - 0.25, 5.4, z - 0.25], max: [x + 0.25, 5.55, z + 0.25] });
   }
-  m.scatter({ crates: 6, barriers: 10, barrels: 8 });
-  for (const [x, z] of [[-22, -40], [0, -24], [22, -40], [-40, -22], [-22, 0], [22, -2], [40, 22], [22, 40], [0, 24], [-22, 40], [-40, 22], [40, -22], [12, 0], [-12, -2], [0, 12], [0, -12]]) m.spawns.push([x, 0, z]);
+  cityOutskirts(m);
+  m.scatter({ crates: 10, barriers: 14, barrels: 10 });
+  for (const [x, z] of [[-60, 0], [60, 0], [0, 60], [0, -60], [58, -50], [58, 50], [-58, 50], [-58, -50], [-22, -40], [0, -24], [22, -40], [-40, -22], [-22, 0], [22, -2], [40, 22], [22, 40], [0, 24], [-22, 40], [-40, 22], [40, -22], [12, 0], [-12, -2], [0, 12], [0, -12]]) m.spawns.push([x, 0, z]);
   m.scatterPoints(22, m.spots, 1);
   void info;
   m.save();
@@ -416,7 +492,7 @@ function city() {
 // VILLAGE DE CAMPAGNE : maisons, église et clocher, grange avec foin, ferme, clôtures, tracteurs
 // =====================================================================
 function village() {
-  const m = new MapBuilder({ id: "village", name: "Village de campagne", desc: "Maisons, église avec clocher, grange à foin, champs et clôtures.", half: 50, seed: 44,
+  const m = new MapBuilder({ id: "village", name: "Village de campagne", desc: "Maisons meublées, église avec clocher, grange à foin, champs, clôtures et ferme.", half: 58, seed: 44,
     theme: { ground: "grass", groundMat: "wood", fog: "c9d6e0", fogNear: 60, fogFar: 240, sun: 2.6, sunElev: 38, sunAz: 110, sunColor: "ffe6c4", hemiSky: "d8e6ff", hemiGround: "4a5232", hemi: 0.7, outside: "hills", wall: "rock", noPoles: true } });
   // chemins de terre (décor plat)
   m.deco({ look: "dirt", min: [-50, 0.005, -3], max: [50, 0.02, 3] });
@@ -428,9 +504,11 @@ function village() {
     { x0: 14, z0: 8, x1: 24, z1: 18, color: "e6d8bc", doors: [{ side: "s", at: 0.4 }] },
     { x0: 26, z0: -20, x1: 36, z1: -10, color: "d6c8a8", doors: [{ side: "w", at: 0.5 }] },
   ];
-  for (const h of houses) m.building({ ...h, floors: 2, fh: 3.0, look: "plaster", floorLook: "woodDark", roofAccess: false, pitched: true, roofLook: "roof", roofColor: "a0482e" });
+  houses.push({ x0: -50, z0: 30, x1: -40, z1: 40, color: "e8dcc4", doors: [{ side: "e", at: 0.5 }] }, { x0: 40, z0: 44, x1: 50, z1: 54, color: "dccfb4", doors: [{ side: "w", at: 0.5 }] }, { x0: -48, z0: -54, x1: -38, z1: -46, color: "e6d8bc", doors: [{ side: "n", at: 0.5 }] });
+  for (const h of houses) m.building({ ...h, floors: 2, fh: 3.0, look: "plaster", floorLook: "woodDark", roofAccess: false, pitched: true, roofLook: "roof", roofColor: "a0482e", furnish: "home" });
   // église : nef haute + clocher accessible (plateforme à 9 m)
   m.building({ x0: -12, z0: 20, x1: 4, z1: 34, floors: 1, fh: 6, look: "rock", floorLook: "tile", roofAccess: false, pitched: true, roofLook: "roof", roofColor: "5a5f66", doors: [{ side: "s", at: 0.5, w: 2.2, h: 3.2 }], windows: true });
+  for (let r = 0; r < 4; r++) for (const sx of [-1, 1]) m.box(-4 + sx * 3 - 1.4, 0.02, 24 + r * 2, -4 + sx * 3 + 1.4, 0.5, 24.5 + r * 2, "woodDark", "wood", true);
   const bx = 5.5, bz = 30; // clocher à côté de la nef (on monte jusqu'à la plateforme du sommet)
   m.building({ x0: bx, z0: bz - 4, x1: bx + 5, z1: bz + 4, floors: 3, fh: 3.0, look: "rock", floorLook: "woodDark", roofLook: "woodDark", parapetLook: "rock", doors: [{ side: "n", at: 0.5 }], stairX: bx + 0.31, stairZ: bz - 3.65 });
   for (const [px, pz] of [[0.25, -3.75], [4.75, -3.75], [0.25, 3.75], [4.75, 3.75]]) m.deco({ look: "rock", min: [bx + px - 0.2, 10, bz + pz - 0.2], max: [bx + px + 0.2, 12.6, bz + pz + 0.2] });
@@ -475,7 +553,7 @@ function village() {
 // CENTRALE NUCLÉAIRE : réacteur, salle des turbines avec passerelles, tuyauteries, cuves, conteneurs
 // =====================================================================
 function nuclear() {
-  const m = new MapBuilder({ id: "nuclear", name: "Centrale nucléaire", desc: "Salle des turbines et passerelles, tuyauteries, cuves et stockage de conteneurs.", half: 52, seed: 55,
+  const m = new MapBuilder({ id: "nuclear", name: "Centrale nucléaire", desc: "Salle des turbines et passerelles, tuyauteries, cuves avec échelles et stockage de conteneurs.", half: 60, seed: 55,
     theme: { fog: "c8c4b0", fogNear: 60, fogFar: 250, sun: 2.4, sunElev: 48, sunAz: 160, sunColor: "fff0d0", turbidity: 8, outside: "plant", noPoles: true } });
   // réacteur : bâtiment cylindrique (collision : octogone approximé par des boîtes), accès par une porte
   const RX = -24, RZ = -22, RR = 11;
@@ -522,6 +600,8 @@ function nuclear() {
     m.deco({ type: "cyl", look: "paint", color: "e4e4de", x, z, r, y0: 0, y1: h, seg: 20 });
     m.deco({ type: "sphere", look: "paint", color: "e4e4de", x, y: h, z, r, sy: 0.35 });
     m.deco({ look: "hazard", min: [x - r - 0.02, 1.5, z - 0.6], max: [x - r + 0.02, 2.1, z + 0.6] });
+    m.box(x - r * 0.85, h, z - r * 0.85, x + r * 0.85, h + 0.2, z + r * 0.85, "metalSheet", "metal", true, { color: "d8d8d0" });
+    m.ladder(x, z - r * 0.85, 0, -1, 0, h + 0.2);
   }
   // tuyauteries : basses (on se cache derrière, on les enjambe) et hautes (décor)
   for (const [x0, x1, z, y] of [[-20, 6, 2, 0.6], [24, 46, 2, 0.6], [-46, -30, -4, 0.6]]) {
@@ -538,6 +618,102 @@ function nuclear() {
   for (const [x, z] of [[-46, -46], [-10, -46], [44, -44], [46, -2], [46, 44], [10, 46], [-20, 46], [-46, 40], [-46, 24], [-4, 26], [30, 12], [0, 0], [-34, -2], [20, -2], [-16, 30], [40, 44]]) m.spawns.push([x, 0, z]);
   m.scatterPoints(26, m.spots, 1);
   m.save();
+}
+
+// ---------- Boutiques à thème (centre commercial) ----------
+const SHOPS = [
+  { name: "MODE & CO", col: "c94f3d", kind: "clothes" }, { name: "HIGH-TECH", col: "3d7ec9", kind: "tech" }, { name: "SPORT 2000", col: "3dc98a", kind: "sport" },
+  { name: "ÉPICERIE", col: "c9b03d", kind: "grocery" }, { name: "LIBRAIRIE", col: "9a6a3d", kind: "books" }, { name: "CAFÉ", col: "6b3d2a", kind: "cafe" },
+  { name: "JOUETS", col: "e07b39", kind: "toys" }, { name: "PHARMACIE", col: "2fae5a", kind: "pharma" }, { name: "BIJOUX", col: "b89a3d", kind: "jewel" },
+  { name: "CHAUSSURES", col: "9a3dc9", kind: "shoes" },
+];
+function shopInterior(m, S, x0, z0, x1, z1, y, side, zFront, c) {
+  const back = side < 0 ? z0 : z1, dir = side < 0 ? 1 : -1; // fond de la boutique, direction vers la vitrine
+  m.sign(c - 1.9, y + 2.92, zFront - dir * 0.22, c + 1.9, y + 3.5, zFront - dir * 0.21, S.name, S.col);
+  const P = m.pick.bind(m), w = x1 - x0, cols = ["d83a3a", "3a7ad8", "3ad87a", "e8c83a", "8a3ad8", "e87a3a", "f0f0f0", "202020"];
+  const za = dir > 0 ? back : back - 0.5, zb = za + 0.5, front = dir > 0 ? zb : za; // rayonnage du fond
+  const shelf = (look, color, h = 1.8, items = true) => {
+    m.box(x0, y, za, x1, y + h, zb, look, look === "metalSheet" ? "metal" : "wood", false, color ? { color } : {});
+    if (items) for (let lvl = 0.4; lvl < h - 0.1; lvl += 0.45) for (let x = x0 + 0.1; x < x1 - 0.25; x += 0.22 + m.rnd() * 0.12)
+      m.deco({ look: "paint", color: P(cols), min: [x, y + lvl, front - 0.02], max: [x + 0.16, y + lvl + 0.16 + m.rnd() * 0.12, front + dir * 0.14] });
+  };
+  const counter = (xa, xb, zz, h = 1.05, look = "woodDark", color) => m.box(xa, y, zz - 0.35, xb, y + h, zz + 0.35, look, "wood", true, color ? { color } : {});
+  const mid = (z0 + z1) / 2;
+  switch (S.kind) {
+    case "clothes":
+      for (const xx of [x0 + 1.2, x0 + w / 2, x1 - 1.6]) { m.box(xx - 0.8, y, mid - 0.05, xx + 0.8, y + 1.5, mid + 0.05, "metalSheet", "metal", false); for (let k = 0; k < 7; k++) m.deco({ look: "paint", color: P(cols), min: [xx - 0.75 + k * 0.22, y + 0.6, mid - 0.25], max: [xx - 0.6 + k * 0.22, y + 1.45, mid + 0.25] }); }
+      for (const xx of [x0 + 0.6, x1 - 0.6]) { m.deco({ type: "cyl", look: "paint", color: "e8e0d8", x: xx, z: back + dir * 0.8, r: 0.18, y0: y, y1: y + 1.6 }); m.deco({ type: "sphere", look: "paint", color: "e8e0d8", x: xx, y: y + 1.75, z: back + dir * 0.8, r: 0.13 }); }
+      break;
+    case "tech":
+      shelf("paint", "2a2d31", 2.2, false);
+      for (let x = x0 + 0.3; x < x1 - 1; x += 1.3) m.deco({ look: "light", color: P(["5fa8ff", "7fd0ff", "a0ffd8"]), min: [x, y + 1.2, front], max: [x + 1.1, y + 1.9, front + dir * 0.02] });
+      counter(x0 + 1.5, x1 - 1.5, mid, 0.95, "paint", "e8e8e8");
+      for (let x = x0 + 1.8; x < x1 - 1.8; x += 0.7) m.deco({ look: "window", min: [x, y + 0.95, mid - 0.2], max: [x + 0.4, y + 1.05, mid + 0.1] });
+      break;
+    case "sport":
+      shelf("metalSheet", "c8c8c8");
+      for (let i = 0; i < 9; i++) m.deco({ type: "sphere", look: "paint", color: P(["f08a2a", "ffffff", "2a8af0", "f0d02a"]), x: x0 + 1 + m.rnd() * (w - 2), y: y + 0.13, z: mid + (m.rnd() - 0.5) * 2, r: 0.12 });
+      m.box(x0 + 1, y, mid - 0.4, x0 + 3.2, y + 0.9, mid + 0.4, "paint", "concrete", true, { color: "3dc98a" });
+      break;
+    case "grocery":
+      for (const zz of [mid - 1.2, mid + 1.2]) {
+        m.box(x0 + 1, y, zz - 0.35, x1 - 1, y + 1.6, zz + 0.35, "metalSheet", "metal", false, { color: "d8d8d8" });
+        for (let x = x0 + 1.1; x < x1 - 1.2; x += 0.25) for (const lv of [0.35, 0.85, 1.3]) m.deco({ look: "paint", color: P(cols), min: [x, y + lv, zz - 0.42], max: [x + 0.18, y + lv + 0.22, zz + 0.42] });
+      }
+      break;
+    case "books":
+      shelf("woodDark", "5a3a22", 2.1);
+      for (const xx of [x0 + w * 0.3, x0 + w * 0.7]) { m.box(xx - 0.9, y, mid - 0.45, xx + 0.9, y + 0.8, mid + 0.45, "woodDark", "wood", true); for (let k = 0; k < 6; k++) m.deco({ look: "paint", color: P(cols), min: [xx - 0.8 + k * 0.27, y + 0.8, mid - 0.2], max: [xx - 0.6 + k * 0.27, y + 0.86, mid + 0.15] }); }
+      break;
+    case "cafe":
+      counter(x0 + 0.5, x0 + w * 0.55, back + dir * 1.0, 1.1, "woodDark");
+      m.deco({ look: "metalSheet", color: "9aa3ab", min: [x0 + 1, y + 1.1, back + dir * 1.0 - 0.2], max: [x0 + 1.5, y + 1.6, back + dir * 1.0 + 0.2] });
+      for (const [xx, zz] of [[x0 + w * 0.3, mid + dir * 0.8], [x0 + w * 0.7, mid + dir * 0.8], [x0 + w * 0.75, mid - dir * 0.6]]) {
+        m.box(xx - 0.45, y, zz - 0.45, xx + 0.45, y + 0.75, zz + 0.45, "paint", "wood", true, { color: "c8b8a0" });
+        for (const s2 of [-1, 1]) m.deco({ look: "woodDark", min: [xx + s2 * 0.6 - 0.2, y, zz - 0.2], max: [xx + s2 * 0.6 + 0.2, y + 0.85, zz + 0.2] });
+      }
+      break;
+    case "toys":
+      shelf("paint", "f0c040");
+      for (let i = 0; i < 10; i++) { const xx = x0 + 0.8 + m.rnd() * (w - 1.6), zz = mid + (m.rnd() - 0.5) * 2.4; if (i % 2) m.deco({ type: "sphere", look: "paint", color: "8a5a32", x: xx, y: y + 0.3, z: zz, r: 0.3 }); else m.deco({ look: "paint", color: P(cols), min: [xx - 0.25, y, zz - 0.25], max: [xx + 0.25, y + 0.5, zz + 0.25] }); }
+      m.box(x0 + w / 2 - 1, y, mid - 0.5, x0 + w / 2 + 1, y + 1.0, mid + 0.5, "paint", "wood", true, { color: "e07b39" });
+      break;
+    case "pharma":
+      shelf("paint", "f4f4f4"); counter(x0 + 1, x1 - 1, mid, 1.05, "paint", "f4f4f4");
+      m.deco({ look: "light", color: "3aff7a", min: [c - 0.3, y + 2.2, front], max: [c + 0.3, y + 2.8, front + dir * 0.02] });
+      break;
+    case "jewel":
+      for (const xx of [x0 + 1.5, x1 - 1.5]) {
+        m.box(xx - 0.9, y, mid - 0.4, xx + 0.9, y + 0.9, mid + 0.4, "paint", "wood", true, { color: "1e1e22" });
+        m.deco({ look: "glass", min: [xx - 0.9, y + 0.9, mid - 0.4], max: [xx + 0.9, y + 1.15, mid + 0.4] });
+        for (let k = 0; k < 5; k++) m.deco({ look: "paint", color: "ffcc44", min: [xx - 0.7 + k * 0.3, y + 0.92, mid - 0.05], max: [xx - 0.6 + k * 0.3, y + 0.97, mid + 0.05] });
+      }
+      break;
+    case "shoes":
+      shelf("paint", "e8e0d8", 1.6);
+      for (const xx of [x0 + w * 0.35, x0 + w * 0.65]) m.box(xx - 0.6, y, mid - 0.6, xx + 0.6, y + 0.45, mid + 0.6, "paint", "wood", true, { color: "9a3dc9" });
+      break;
+  }
+}
+
+// ---------- Ville : faubourgs (ruelles, grand parking à l'est) ----------
+function cityOutskirts(m) {
+  for (const b of [[-66, -66, -50, 66], [50, -66, 66, -36], [50, 36, 66, 66], [-48, 50, 48, 66], [-48, -66, 48, -50]]) m.box(b[0], 0, b[1], b[2], 0.15, b[3], "paint", "concrete", true, { color: "9b9890" });
+  m.row(-64, -62, -54, 62, "z", { door: "e" });
+  m.row(-46, 54, 46, 64, "x", { door: "s" });
+  m.row(-46, -64, 46, -54, "x", { door: "n" });
+  m.row(53, -64, 64, -40, "z", { door: "w" }); m.row(53, 40, 64, 64, "z", { door: "w" });
+  const PX0 = 50.5, PX1 = 66, PZ0 = -34, PZ1 = 34;
+  m.occupy(PX0, PZ0, PX1, PZ1);
+  m.box(PX0, 0, PZ0, PX1, 0.01, PZ1, "paint", "asphalt", true, { color: "34363a" });
+  for (let z = PZ0 + 2; z < PZ1 - 2; z += 2.8) for (const x of [54.5, 62.5]) {
+    m.deco({ look: "paint", color: "e8e6e0", min: [x - 2.6, 0.012, z - 0.05], max: [x + 2.6, 0.02, z + 0.05] });
+    if (m.rnd() < 0.55) m.car(x, z + 1.4, "x", undefined, m.rnd() < 0.2 ? "van" : "sedan");
+  }
+  m.box(57.9, 0, -33, 59.1, 0.2, 33, "paint", "concrete", true, { color: "8a8a84" });
+  for (const z of [-28, -10, 10, 28]) { m.deco({ type: "cyl", look: "metalSheet", color: "3a3d40", x: 58.5, z, r: 0.1, y0: 0.2, y1: 7, seg: 6 }); m.deco({ look: "light", min: [58, 6.9, z - 0.5], max: [59, 7.05, z + 0.5] }); }
+  m.route(50, -66, 66, -36); m.route(50, 36, 66, 66); m.route(-66, -66, -50, 66);
+  for (const [x, z] of [[56, -20], [62, 0], [56, 20], [-58, -30], [-58, 30], [0, 52], [0, -52]]) m.spots.push([x, 0.15, z]);
 }
 
 fs.mkdirSync(OUT, { recursive: true });

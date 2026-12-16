@@ -52,9 +52,13 @@ class Proj extends Schema {
 defineTypes(Proj, { kind: "string", x: "number", y: "number", z: "number", vx: "number", vy: "number", vz: "number" });
 
 class PlaygroundState extends Schema {
-  constructor() { super(); this.players = new MapSchema(); this.pickups = new MapSchema(); this.projs = new MapSchema(); this.map = "conteneur"; this.loseInv = true; this.startPistol = true; }
+  constructor() { super(); this.players = new MapSchema(); this.pickups = new MapSchema(); this.projs = new MapSchema(); this.npcs = new MapSchema(); this.map = "conteneur"; this.loseInv = true; this.startPistol = true; }
 }
-defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, map: "string", loseInv: "boolean", startPistol: "boolean" });
+/** Passant (PNJ) : marche sur les trottoirs, peut être tué, réapparaît. */
+class Npc extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.hp = 100; this.dead = false; this.skin = "default"; this.anim = "walk"; } }
+defineTypes(Npc, { x: "number", y: "number", z: "number", ry: "number", hp: "uint8", dead: "boolean", skin: "string", anim: "string" });
+defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, map: "string", loseInv: "boolean", startPistol: "boolean" });
+const NPC_SKINS = ["default", "recrue", "urban", "desert", "mecano", "cowboy", "soldat", "chef", "infirmier", "arctic", "clown", "pirate", "mannequin", "astronaute", "nounours"];
 
 const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch"]);
 const EMOTES = new Set(["wave", "dance", "salute", "clap", "shrug", "victory", "disco", "robot", "windmill", "pushups", "meditate", "guitar", "spin", "facepalm", "bow", "flex"]);
@@ -90,6 +94,8 @@ class PlaygroundRoom extends Room {
     for (const g of this.M.data.barrels || []) this.props.set(g.id, { type: "barrel", x: g.x, y: 0, z: g.z, h: 0.95, alive: true, lvl: 0 });
     this.alive = id => this.props.get(id)?.alive !== false;
     for (let i = 0; i < this.M.pickupCount; i++) this.spawnPickup();
+    this.npcs = new Map(); this.npcSeq = 0;
+    if ((this.M.data.npcRoutes || []).length) for (let i = 0; i < 12; i++) this.spawnNpc();
 
     this.setSimulationInterval(() => this.tick(), TICK);
     // copie de sauvegarde régulière chez chaque joueur (statistiques, quêtes, déblocages)
@@ -155,15 +161,21 @@ class PlaygroundRoom extends Room {
     const it = p.inv[i]; it.k = kind; it.r = rar; it.n = n || 1;
     const mag = this.magOf(sid, kind, rar); it.a = ammo == null ? mag : Math.min(ammo, mag || ammo);
   }
-  /** Où ranger un objet : pile existante, emplacement préféré (réglages), puis un emplacement libre non réservé. */
+  /** Où ranger un objet : pile existante, emplacement préféré (réglages, quitte à déplacer l'objet qui l'occupe),
+   *  puis un emplacement libre non réservé, puis n'importe quel emplacement libre. null = inventaire plein. */
   placeFor(p, sid, kind) {
     const D = S.def(kind), stack = D.stack || 1;
     if (stack > 1) for (let i = 0; i < 5; i++) if (p.inv[i].k === kind && p.inv[i].n < stack) return { i, stack: true };
-    const prefs = this.prefs.get(sid) || {}, pref = Number.isInteger(prefs[D.cat]) ? prefs[D.cat] : -1;
-    if (pref >= 0 && pref < 5 && !p.inv[pref].k) return { i: pref };
-    const reserved = new Set(Object.entries(prefs).filter(([c, s]) => c !== D.cat && Number.isInteger(s) && s >= 0).map(([, s]) => s));
-    for (let i = 0; i < 5; i++) if (!p.inv[i].k && !reserved.has(i)) return { i };
-    return null;
+    const prefs = this.prefs.get(sid) || {}, pref = Number.isInteger(+prefs[D.cat]) && prefs[D.cat] !== null ? +prefs[D.cat] : -1;
+    const reserved = new Set(Object.entries(prefs).filter(([c, s]) => c !== D.cat && Number.isInteger(+s) && +s >= 0).map(([, s]) => +s));
+    const freeSlot = (avoid) => { for (let i = 0; i < 5; i++) if (!p.inv[i].k && i !== avoid && !reserved.has(i)) return i; for (let i = 0; i < 5; i++) if (!p.inv[i].k && i !== avoid) return i; return -1; };
+    if (pref >= 0 && pref < 5) {
+      if (!p.inv[pref].k) return { i: pref };
+      const occ = S.def(p.inv[pref].k);
+      if (occ && occ.cat !== D.cat) { const f = freeSlot(pref); if (f >= 0) { this.moveItem(sid, pref, f); return { i: pref }; } } // l'intrus va ailleurs
+    }
+    const f = freeSlot(-1);
+    return f >= 0 ? { i: f } : null;
   }
   giveStartKit(p, sid) {
     for (let i = 0; i < 5; i++) this.clearSlot(p, i);
@@ -301,9 +313,46 @@ class PlaygroundRoom extends Room {
     }
     return h[0];
   }
+  /** Joueurs et passants vivants : fn(état, identifiant) ; les passants ont l'identifiant "npc:<id>". */
+  forTargets(fn) {
+    this.state.players.forEach((t, sid) => fn(t, sid));
+    for (const [id, n] of this.npcs) fn(n.s, "npc:" + id);
+  }
+  // ---- Passants ----
+  spawnNpc() {
+    const routes = this.M.data.npcRoutes || []; if (!routes.length) return;
+    const route = routes[Math.floor(Math.random() * routes.length)], i = Math.floor(Math.random() * route.length), p = route[i];
+    const id = "n" + (++this.npcSeq), s = new Npc();
+    Object.assign(s, { x: p[0], y: p[2] || 0, z: p[1], skin: NPC_SKINS[Math.floor(Math.random() * NPC_SKINS.length)] });
+    this.state.npcs.set(id, s);
+    this.npcs.set(id, { s, route, next: (i + 1) % route.length, speed: 1.2 + Math.random() * 0.5, panic: 0, vx: 0, vz: 0 });
+  }
+  stepNpcs(dt, now) {
+    for (const [id, n] of this.npcs) {
+      const s = n.s; if (s.dead) continue;
+      const run = now < n.panic, p = n.route[n.next], dx = p[0] - s.x, dz = p[1] - s.z, d = Math.hypot(dx, dz), v = run ? 4.4 : n.speed;
+      if (d < 0.3) { n.next = (n.next + 1) % n.route.length; continue; }
+      const k = Math.min(d, v * dt) / d; n.vx = dx * k / dt; n.vz = dz * k / dt;
+      s.x = +(s.x + dx * k).toFixed(2); s.z = +(s.z + dz * k).toFixed(2); s.y = p[2] || 0; s.ry = +Math.atan2(dx, dz).toFixed(2);
+      const a = run ? "run" : "walk"; if (s.anim !== a) s.anim = a;
+    }
+  }
+  damageNpc(attackerSid, id, amount, weapon, impulse, head) {
+    const n = this.npcs.get(id); if (!n || n.s.dead || amount <= 0) return;
+    n.s.hp = Math.max(0, n.s.hp - amount); n.panic = Date.now() + 6000;
+    if (Math.random() < 0.5) n.next = (n.next + n.route.length - 1) % n.route.length; // fait demi-tour en courant
+    this.broadcast("hit", { target: "npc:" + id, attacker: attackerSid, amount, weapon: head ? "headshot" : weapon, impulse });
+    if (n.s.hp > 0) return;
+    n.s.dead = true; n.s.anim = "dead";
+    const a = this.state.players.get(attackerSid);
+    this.broadcast("npcKill", { id, by: a ? a.name : "", impulse, weapon });
+    this.clock.setTimeout(() => { this.state.npcs.delete(id); this.npcs.delete(id); }, 9000);   // le corps disparaît
+    this.clock.setTimeout(() => this.spawnNpc(), 15000);                                          // un autre passant arrive
+  }
   targetsFor(sid) {
     const out = [], rw = this.rewindFor(sid);
     this.state.players.forEach((t, tsid) => { if (tsid !== sid && !t.dead) out.push({ sid: tsid, hb: C.hitboxes(this.posAt(tsid, rw)) }); });
+    for (const [id, n] of this.npcs) if (!n.s.dead) out.push({ sid: "npc:" + id, hb: C.hitboxes({ x: n.s.x - n.vx * rw / 1000, y: n.s.y, z: n.s.z - n.vz * rw / 1000, anim: "walk" }) });
     return out;
   }
 
@@ -380,7 +429,7 @@ class PlaygroundRoom extends Room {
   flushDamage(sid, dmg, st) {
     const p = this.state.players.get(sid);
     for (const [tsid, { v, head, d }] of dmg) {
-      p.hits++; if (head) { p.headshots++; progression.record(this.accs.get(sid), "headshot"); }
+      p.hits++; if (head && !tsid.startsWith("npc:")) { p.headshots++; progression.record(this.accs.get(sid), "headshot"); }
       const t = this.state.players.get(tsid), lethal = t && t.hp <= Math.round(v);
       const push = st.cat === "shotgun" ? (lethal ? 24 : 2) : lethal ? 6 : 0;
       this.damage(sid, tsid, Math.round(v), st.kind, push ? { x: d[0] * push, y: st.cat === "shotgun" && lethal ? 8 : 0.5, z: d[2] * push } : null, head);
@@ -416,7 +465,7 @@ class PlaygroundRoom extends Room {
     this.reloads.delete(sid); it.a--;
     p.firing = true; this.firingUntil = this.firingUntil || new Map(); this.firingUntil.set(sid, Date.now() + 220);
     const F = st.flame;
-    this.state.players.forEach((t, tsid) => {
+    this.forTargets((t, tsid) => {
       if (tsid === sid || t.dead) return;
       const c = [t.x, t.y + 1.0, t.z], v = [c[0] - o[0], c[1] - o[1], c[2] - o[2]], dist = Math.hypot(...v);
       if (dist > F.range || dist < 0.01) return;
@@ -444,9 +493,9 @@ class PlaygroundRoom extends Room {
     this.broadcast("melee", { sid, w: kind }, { except: client });
     const fx = Math.sin(p.ry), fz = Math.cos(p.ry), rw = this.rewindFor(sid), cosCone = Math.cos(ML.cone + 0.35);
     let best = null, bestD = Infinity;
-    this.state.players.forEach((t, tsid) => {
+    this.forTargets((t, tsid) => {
       if (tsid === sid || t.dead) return;
-      const tp = this.posAt(tsid, rw);
+      const tp = tsid.startsWith("npc:") ? t : this.posAt(tsid, rw);
       if (Math.abs(tp.y - p.y) > 1.5) return;
       const dx = tp.x - p.x, dz = tp.z - p.z, d = Math.hypot(dx, dz);
       if (d <= ML.range && d > 0.01 && (dx * fx + dz * fz) / d >= cosCone && d < bestD) { best = { sid: tsid, dx, dz, d }; bestD = d; }
@@ -523,6 +572,7 @@ class PlaygroundRoom extends Room {
     if (this.firingUntil) for (const [sid, t] of this.firingUntil) if (now > t) { const p = this.state.players.get(sid); if (p) p.firing = false; this.firingUntil.delete(sid); }
     // projectiles
     for (const pr of [...this.projs.values()]) this.stepProj(pr, dt);
+    this.stepNpcs(dt, now);
     // armes lâchées : disparaissent après 60 s
     for (const [id, di] of this.dropInfo) if (now - di.t > 60000) { this.state.pickups.delete(id); this.dropInfo.delete(id); }
   }
@@ -546,13 +596,14 @@ class PlaygroundRoom extends Room {
       pr.x += pr.vx * h; pr.y += pr.vy * h; pr.z += pr.vz * h;
       // joueurs
       let hitP = null;
-      this.state.players.forEach((t, sid) => { if (hitP || t.dead || (sid === pr.owner && pr.age < 0.4)) return; if (C.distToBody(pr.x, pr.y, pr.z, t) < pr.radius + 0.05) hitP = { t, sid }; });
+      this.forTargets((t, sid) => { if (hitP || t.dead || (sid === pr.owner && pr.age < 0.4)) return; if (C.distToBody(pr.x, pr.y, pr.z, t) < pr.radius + 0.05) hitP = { t, sid }; });
       if (hitP) return this.projEnd(pr, hitP);
       // décor + sol
       let n = null;
       for (const b of this.M.boxes) { if (b.id && !this.alive(b.id)) continue; const c = C.sphereBox(pr.x, pr.y, pr.z, pr.radius, b); if (c) { n = c.n; pr.x += n[0] * c.pen; pr.y += n[1] * c.pen; pr.z += n[2] * c.pen; break; } }
       if (!n && pr.y < pr.radius && pr.y > -1 && !this.M.inHole(pr.x, pr.z)) { n = [0, 1, 0]; pr.y = pr.radius; }
       if (n) {
+        if (pr.kind === "chicken" && (pr.hits = (pr.hits || 0) + 1) >= 2) return this.projEnd(pr, null);
         if (pr.kind === "grenade" || (pr.kind === "sausage" && pr.bounces > 0) || pr.kind === "chicken") {
           const dot = pr.vx * n[0] + pr.vy * n[1] + pr.vz * n[2], e = pr.kind === "chicken" ? 1 : pr.bounce || 0.4;
           pr.vx -= (1 + e) * dot * n[0]; pr.vy -= (1 + e) * dot * n[1]; pr.vz -= (1 + e) * dot * n[2];
@@ -573,6 +624,11 @@ class PlaygroundRoom extends Room {
     if (pr.kind === "rocket" || pr.kind === "grenade" || pr.kind === "chicken") {
       const E = P.explode || { r: 3, dmg: 40 };
       return this.explodeAt(pr.x, pr.y, pr.z, E.r, E.dmg, pr.owner, pr.kind === "rocket" ? "rpg" : pr.kind, pr.kind);
+    }
+    if (pr.kind === "arrow") { // carreau d'arbalète : gros dégâts, se plante dans le décor
+      this.broadcast("projfx", { k: hit ? "stab" : "thunk", x: pr.x, y: pr.y, z: pr.z });
+      if (hit) this.damage(pr.owner, hit.sid, Math.round(st.dmg || 90), "crossbow", { x: pr.vx * 0.08, y: 0.6, z: pr.vz * 0.08 }, false);
+      return;
     }
     if (pr.kind === "sausage") {
       this.broadcast("projfx", { k: "boing", x: pr.x, y: pr.y, z: pr.z });
@@ -629,7 +685,7 @@ class PlaygroundRoom extends Room {
       if (pr.alive && pr.lvl > 0 && destroyed.some(d => { const o = this.props.get(d); return Math.hypot(o.x - pr.x, o.z - pr.z) < 1.2; })) { pr.alive = false; destroyed.push(pid); }
     }
     this.broadcast("explode", { id: barrelId, kind, r: radius, x: cx, y: cy, z: cz, destroyed });
-    this.state.players.forEach((t, sid) => {
+    this.forTargets((t, sid) => {
       if (t.dead) return;
       const dx = t.x - cx, dy = t.y + 0.9 - cy, dz = t.z - cz, d = Math.hypot(dx, dy, dz);
       if (d > radius) return;
@@ -657,6 +713,7 @@ class PlaygroundRoom extends Room {
 
   /** Point d'entrée unique pour les dégâts. */
   damage(attackerSid, targetSid, amount, weapon, impulse, head, quiet) {
+    if (typeof targetSid === "string" && targetSid.startsWith("npc:")) return this.damageNpc(attackerSid, targetSid.slice(4), amount, weapon, impulse, head);
     const a = this.state.players.get(attackerSid), t = this.state.players.get(targetSid);
     if (!t || t.dead || amount <= 0) return;
     const real = Math.min(t.hp, amount);
@@ -667,6 +724,7 @@ class PlaygroundRoom extends Room {
     else this.clientOf(targetSid)?.send("hit", { target: targetSid, attacker: attackerSid, amount, weapon, impulse: null, burn: 1 });
     if (t.hp > 0) return;
     t.dead = true; t.deaths++; t.streak = 0; t.down = false; t.stunned = false; t.burning = false;
+    for (const it of t.inv) if (it.k && S.def(it.k).mag) it.a = this.magOf(targetSid, it.k, it.r); // armes rechargées
     this.stuns.delete(targetSid); this.burns.delete(targetSid); this.reloads.delete(targetSid); this.stopHeal(targetSid);
     progression.record(this.accs.get(targetSid), "death");
     if (a && attackerSid !== targetSid) {
@@ -679,7 +737,7 @@ class PlaygroundRoom extends Room {
       for (let s = 0; s < 5; s++) {
         const it = t.inv[s]; if (!it.k) continue;
         const ang = (i++ / 5) * Math.PI * 2;
-        this.drop(it.k, t.x + Math.cos(ang) * 0.8, t.y, t.z + Math.sin(ang) * 0.8, null, it.r, it.a, it.n);
+        this.drop(it.k, t.x + Math.cos(ang) * 0.8, t.y, t.z + Math.sin(ang) * 0.8, null, it.r, S.def(it.k).mag ? this.magOf(targetSid, it.k, it.r) : it.a, it.n);
         this.clearSlot(t, s);
       }
       t.sl = -1; this.refreshWeapon(targetSid);

@@ -66,6 +66,13 @@ class SocialRoom extends Room {
       this.sendMe(client, me);
       for (const room of registry.rooms.values()) room.refreshAccount?.(me.id); // l'arme en main se met à jour en partie
     });
+    // casier : emotes choisies pour la roue (8 au plus, seulement des emotes débloquées)
+    this.onMessage("emotes:set", (client, list) => {
+      const me = client.userData.acc; progression.ensure(me);
+      if (!Array.isArray(list)) return;
+      me.emoteSet = [...new Set(list.map(String))].filter(id => progression.canEmote(me, id) && progression.PROG.emotes.some(e => e.id === id)).slice(0, 8);
+      accounts.save(me); this.sendMe(client, me);
+    });
     this.onMessage("skin:select", (client, skin) => {
       const me = client.userData.acc;
       if (!accounts.selectSkin(me, skin)) return client.send("toast", { type: "error", text: "Ce skin n'est pas débloqué." });

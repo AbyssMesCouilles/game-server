@@ -16,7 +16,7 @@ function ensure(acc) {
   acc.stats ||= {};
   acc.unlocked ||= { skins: [], emotes: [], mods: [] };
   for (const k of ["skins", "emotes", "mods"]) acc.unlocked[k] ||= [];
-  if (!acc.unlocked.skins.includes("default")) acc.unlocked.skins.push("default");
+  for (const free of ["default", "mannequin"]) if (!acc.unlocked.skins.includes(free)) acc.unlocked.skins.push(free); // deux skins gratuits
   for (const e of BASE_EMOTES) if (!acc.unlocked.emotes.includes(e)) acc.unlocked.emotes.push(e);
   if (Array.isArray(acc.skins)) { for (const s of acc.skins) if (!acc.unlocked.skins.includes(s)) acc.unlocked.skins.push(s); delete acc.skins; }
   acc.mods ||= {};
@@ -94,7 +94,7 @@ function refresh(acc) {
 /** Données envoyées au joueur (menus skins, mods, quêtes). */
 function publicData(acc) {
   ensure(acc);
-  return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin };
+  return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, emoteSet: acc.emoteSet || null };
 }
 
 /** Équipe / retire un mod pour une arme (seulement s'il est débloqué et compatible). */

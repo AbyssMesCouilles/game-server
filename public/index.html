@@ -40,7 +40,7 @@
       <div class="logo">PROTO<span>TYPE</span></div>
       <nav class="tabs">
         <button class="tab active" data-tab="play">JOUER</button>
-        <button class="tab" data-tab="skins">SKINS</button>
+        <button class="tab" data-tab="skins">CASIER</button>
         <button class="tab" data-tab="quests">QUÊTES <span id="questsBadge" class="tab-badge hidden"></span></button>
       </nav>
       <div class="topbar-right">
@@ -100,6 +100,7 @@
       <div class="quests-col">
         <div class="section-label">QUÊTES <span class="muted">— termine-les en jouant pour débloquer des skins et des emotes (sauvegardé)</span></div>
         <div id="questSummary" class="quest-summary"></div>
+        <div id="questFilter" class="seg small quest-filter"><button data-qf="all" class="on">Tout</button><button data-qf="skin">Skins</button><button data-qf="emote">Emotes</button><button data-qf="mod">Mods</button></div>
         <div id="questList" class="quest-list"></div>
       </div>
     </section>
@@ -112,11 +113,14 @@
           <div><div id="skinDetailName" class="skin-name">Défaut</div><div id="skinDetailState" class="muted">Équipé</div></div>
           <button id="skinSelectBtn" class="btn primary small">SÉLECTIONNER</button>
         </div>
+        <div class="section-label locker-label">EMOTES DE LA ROUE <span class="muted">— choisis jusqu'à 8 emotes débloquées (clic pour équiper / retirer)</span></div>
+        <div id="emoteGrid" class="emote-grid"></div>
       </div>
     </section>
   </div>
 
   <div id="lobbyNames" class="lobby-names"></div>
+  <button id="musicBtn" class="music-btn hidden" title="Musique du lobby">♫</button>
   <!-- HUD en jeu -->
   <div id="hud" class="hidden">
     <div id="nametags"></div>

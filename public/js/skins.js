@@ -164,3 +164,115 @@ export function buildAccessory(name, sk) {
   g.userData.at = at;
   return g;
 }
+
+// ---------- Modèles de personnage entièrement différents (formes fixées sur le squelette : mêmes animations, même hitbox) ----------
+// Pour chaque modèle : forme de chaque segment du corps (box / cyl / sphere / ico), couleurs, extras.
+const SEGS = [
+  ["Hips", "Spine", "pelvis"], ["Spine", "Spine1", "belly"], ["Spine1", "Spine2", "belly"], ["Spine2", "Neck", "chest"], ["Neck", "Head", "neck"],
+  ["LeftShoulder", "LeftArm", "shoulder"], ["RightShoulder", "RightArm", "shoulder"],
+  ["LeftArm", "LeftForeArm", "upperArm"], ["RightArm", "RightForeArm", "upperArm"], ["LeftForeArm", "LeftHand", "foreArm"], ["RightForeArm", "RightHand", "foreArm"],
+  ["LeftUpLeg", "LeftLeg", "thigh"], ["RightUpLeg", "RightLeg", "thigh"], ["LeftLeg", "LeftFoot", "shin"], ["RightLeg", "RightFoot", "shin"],
+  ["LeftFoot", "LeftToeBase", "foot"], ["RightFoot", "RightToeBase", "foot"],
+];
+const J = (shape, a, b, col, extra = {}) => ({ shape, a, b, col, ...extra }); // a = largeur / rayon, b = profondeur / rayon de fin
+export const MODELS = {
+  mannequin: { pelvis: J("box", 0.32, 0.2, "#b9bcc0"), belly: J("cyl", 0.15, 0.14, "#b9bcc0"), chest: J("box", 0.38, 0.22, "#c4c7cb"), neck: J("cyl", 0.05, 0.05, "#a8abb0"),
+    shoulder: J("sphere", 0.07, 0, "#a8abb0"), upperArm: J("cyl", 0.055, 0.05, "#b9bcc0"), foreArm: J("cyl", 0.048, 0.042, "#b9bcc0"), thigh: J("cyl", 0.08, 0.065, "#b9bcc0"), shin: J("cyl", 0.06, 0.05, "#b9bcc0"), foot: J("box", 0.1, 0.08, "#a8abb0"),
+    head: J("sphere", 0.12, 0, "#c4c7cb", { oy: 0.1, sy: 1.15 }), hand: J("sphere", 0.05, 0, "#a8abb0"), joint: "#9a9da2" },
+  automate: { pelvis: J("box", 0.34, 0.22, "#6f7a84"), belly: J("box", 0.28, 0.2, "#4a535c"), chest: J("box", 0.44, 0.28, "#8a96a0"), neck: J("cyl", 0.04, 0.04, "#30363c"),
+    shoulder: J("box", 0.12, 0.12, "#c84a2a"), upperArm: J("box", 0.1, 0.1, "#8a96a0"), foreArm: J("box", 0.09, 0.09, "#6f7a84"), thigh: J("box", 0.13, 0.13, "#8a96a0"), shin: J("box", 0.11, 0.11, "#6f7a84"), foot: J("box", 0.13, 0.1, "#30363c"),
+    head: J("box", 0.24, 0.24, "#8a96a0", { oy: 0.12, h: 0.24 }), hand: J("box", 0.09, 0.06, "#30363c"), eyes: "#ff5a2a", metal: 0.6 },
+  golem: { pelvis: J("ico", 0.2, 0, "#7a6e60"), belly: J("ico", 0.2, 0, "#857868"), chest: J("ico", 0.27, 0, "#8f8270"), neck: J("ico", 0.08, 0, "#6e6356"),
+    shoulder: J("ico", 0.13, 0, "#6e6356"), upperArm: J("ico", 0.1, 0, "#7a6e60"), foreArm: J("ico", 0.1, 0, "#857868"), thigh: J("ico", 0.12, 0, "#7a6e60"), shin: J("ico", 0.1, 0, "#857868"), foot: J("ico", 0.09, 0, "#6e6356"),
+    head: J("ico", 0.15, 0, "#8f8270", { oy: 0.1 }), hand: J("ico", 0.08, 0, "#6e6356"), eyes: "#8aff6a" },
+  astronaute: { pelvis: J("box", 0.36, 0.25, "#eceeef"), belly: J("cyl", 0.17, 0.16, "#eceeef"), chest: J("box", 0.44, 0.28, "#f4f5f6"), neck: J("cyl", 0.08, 0.08, "#c8ccd0"),
+    shoulder: J("sphere", 0.09, 0, "#eceeef"), upperArm: J("cyl", 0.075, 0.07, "#eceeef"), foreArm: J("cyl", 0.07, 0.065, "#eceeef"), thigh: J("cyl", 0.1, 0.085, "#eceeef"), shin: J("cyl", 0.085, 0.08, "#eceeef"), foot: J("box", 0.13, 0.11, "#8a9096"),
+    head: J("sphere", 0.17, 0, "#f4f5f6", { oy: 0.1 }), hand: J("sphere", 0.065, 0, "#c8ccd0"), visor: "#e8b84a", pack: "#dcdfe2" },
+  epouvantail: { pelvis: J("box", 0.32, 0.2, "#5a4a8a"), belly: J("box", 0.32, 0.2, "#8a6a3a"), chest: J("box", 0.4, 0.22, "#8a6a3a"), neck: J("cyl", 0.04, 0.04, "#c9a648"),
+    shoulder: J("sphere", 0.06, 0, "#8a6a3a"), upperArm: J("cyl", 0.05, 0.06, "#8a6a3a"), foreArm: J("cyl", 0.05, 0.06, "#8a6a3a"), thigh: J("cyl", 0.07, 0.07, "#5a4a8a"), shin: J("cyl", 0.06, 0.07, "#5a4a8a"), foot: J("box", 0.1, 0.08, "#3a2a1a"),
+    head: J("sphere", 0.16, 0, "#e8892a", { oy: 0.1, sy: 0.85 }), hand: J("sphere", 0.05, 0, "#c9a648"), pumpkin: true },
+  pixel: { pelvis: J("box", 0.32, 0.2, "#2a6ad8"), belly: J("box", 0.32, 0.2, "#3ad87a"), chest: J("box", 0.4, 0.24, "#3ad87a"), neck: J("box", 0.1, 0.1, "#f0c8a0"),
+    shoulder: J("box", 0.1, 0.1, "#3ad87a"), upperArm: J("box", 0.1, 0.1, "#3ad87a"), foreArm: J("box", 0.09, 0.09, "#f0c8a0"), thigh: J("box", 0.13, 0.13, "#2a6ad8"), shin: J("box", 0.12, 0.12, "#2a6ad8"), foot: J("box", 0.13, 0.1, "#5a3a22"),
+    head: J("box", 0.26, 0.26, "#f0c8a0", { oy: 0.13, h: 0.26 }), hand: J("box", 0.09, 0.09, "#f0c8a0"), hair: "#5a3a22" },
+  scaphandrier: { pelvis: J("box", 0.36, 0.24, "#6b5434"), belly: J("cyl", 0.17, 0.17, "#6b5434"), chest: J("box", 0.44, 0.28, "#7a6040"), neck: J("cyl", 0.1, 0.1, "#b8862a"),
+    shoulder: J("sphere", 0.09, 0, "#7a6040"), upperArm: J("cyl", 0.08, 0.075, "#6b5434"), foreArm: J("cyl", 0.075, 0.07, "#6b5434"), thigh: J("cyl", 0.1, 0.09, "#6b5434"), shin: J("cyl", 0.09, 0.09, "#6b5434"), foot: J("box", 0.14, 0.12, "#3a3a3a"),
+    head: J("sphere", 0.19, 0, "#c9973a", { oy: 0.1 }), hand: J("sphere", 0.065, 0, "#3a3a3a"), portholes: true, metal: 0.7 },
+  nounours: { pelvis: J("sphere", 0.2, 0, "#8a5a32"), belly: J("sphere", 0.21, 0, "#c99a6a"), chest: J("sphere", 0.23, 0, "#8a5a32"), neck: J("sphere", 0.08, 0, "#8a5a32"),
+    shoulder: J("sphere", 0.08, 0, "#8a5a32"), upperArm: J("cyl", 0.075, 0.07, "#8a5a32"), foreArm: J("cyl", 0.07, 0.07, "#8a5a32"), thigh: J("cyl", 0.1, 0.09, "#8a5a32"), shin: J("cyl", 0.09, 0.09, "#8a5a32"), foot: J("sphere", 0.08, 0, "#c99a6a"),
+    head: J("sphere", 0.17, 0, "#8a5a32", { oy: 0.1 }), hand: J("sphere", 0.07, 0, "#c99a6a"), ears: "#8a5a32", rough: 1 },
+  bonhomme: { pelvis: J("sphere", 0.24, 0, "#f4f8fc"), belly: J("sphere", 0.2, 0, "#f4f8fc"), chest: J("sphere", 0.2, 0, "#f4f8fc"), neck: J("sphere", 0.08, 0, "#d83a3a"),
+    shoulder: J("sphere", 0.05, 0, "#f4f8fc"), upperArm: J("cyl", 0.03, 0.025, "#6b4426"), foreArm: J("cyl", 0.025, 0.02, "#6b4426"), thigh: J("cyl", 0.1, 0.09, "#f4f8fc"), shin: J("cyl", 0.09, 0.09, "#f4f8fc"), foot: J("sphere", 0.07, 0, "#e8eef4"),
+    head: J("sphere", 0.15, 0, "#f4f8fc", { oy: 0.1 }), hand: J("sphere", 0.035, 0, "#6b4426"), carrot: true },
+  alien: { pelvis: J("box", 0.26, 0.18, "#5ab85a"), belly: J("cyl", 0.11, 0.1, "#5ab85a"), chest: J("box", 0.32, 0.2, "#62c462"), neck: J("cyl", 0.04, 0.035, "#5ab85a"),
+    shoulder: J("sphere", 0.05, 0, "#5ab85a"), upperArm: J("cyl", 0.045, 0.04, "#5ab85a"), foreArm: J("cyl", 0.04, 0.035, "#5ab85a"), thigh: J("cyl", 0.065, 0.055, "#5ab85a"), shin: J("cyl", 0.05, 0.045, "#5ab85a"), foot: J("box", 0.09, 0.07, "#3a8a3a"),
+    head: J("sphere", 0.16, 0, "#6ad06a", { oy: 0.14, sy: 1.35 }), hand: J("sphere", 0.045, 0, "#5ab85a"), bigEyes: true },
+  ninja: { pelvis: J("box", 0.32, 0.2, "#22283a"), belly: J("box", 0.3, 0.2, "#22283a"), chest: J("box", 0.4, 0.23, "#2a3248"), neck: J("cyl", 0.05, 0.05, "#22283a"),
+    shoulder: J("sphere", 0.065, 0, "#2a3248"), upperArm: J("cyl", 0.055, 0.05, "#2a3248"), foreArm: J("cyl", 0.05, 0.045, "#22283a"), thigh: J("cyl", 0.08, 0.065, "#2a3248"), shin: J("cyl", 0.06, 0.055, "#22283a"), foot: J("box", 0.1, 0.08, "#1a1e2a"),
+    head: J("sphere", 0.12, 0, "#2a3248", { oy: 0.1, sy: 1.1 }), hand: J("sphere", 0.05, 0, "#1a1e2a"), band: "#c82a2a" },
+};
+// skins à modèle (le premier, Mannequin, est gratuit)
+SKINS.push(
+  { id: "mannequin", name: "Mannequin", rar: C.base, model: "mannequin", free: true },
+  { id: "automate", name: "Automate", rar: C.medium, model: "automate" },
+  { id: "golem", name: "Golem", rar: C.hard, model: "golem" },
+  { id: "astronaute", name: "Astronaute", rar: C.medium, model: "astronaute" },
+  { id: "epouvantail", name: "Épouvantail", rar: C.easy, model: "epouvantail" },
+  { id: "pixel", name: "Pixel", rar: C.easy, model: "pixel" },
+  { id: "scaphandrier", name: "Scaphandrier", rar: C.hard, model: "scaphandrier" },
+  { id: "nounours", name: "Nounours", rar: C.medium, model: "nounours" },
+  { id: "bonhomme", name: "Bonhomme de neige", rar: C.medium, model: "bonhomme" },
+  { id: "alien", name: "Alien", rar: C.hard, model: "alien" },
+  { id: "ninja", name: "Ninja", rar: C.epic, model: "ninja" },
+);
+for (const s of SKINS) SKIN_BY_ID[s.id] = s;
+
+const segGeo = new Map();
+/** Construit le modèle sur les os du personnage. Renvoie les meshes ajoutés et leurs matières (propres au personnage, pour le flash). */
+export function buildModel(name, bones) {
+  const M = MODELS[name]; if (!M) return null;
+  const mats = new Map(), meshes = [];
+  const mat = col => { if (!mats.has(col)) mats.set(col, new THREE.MeshStandardMaterial({ color: col, roughness: M.rough ?? 0.6, metalness: M.metal || 0.05 })); return mats.get(col); };
+  const sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
+  const addTo = (bone, geo, col, opts = {}) => {
+    const m = new THREE.Mesh(geo, opts.material || mat(col)); m.castShadow = true;
+    if (opts.pos) m.position.copy(opts.pos); if (opts.quat) m.quaternion.copy(opts.quat);
+    bone.add(m); meshes.push(m); return m;
+  };
+  const shapeGeo = (j, len, s) => {
+    const a = j.a / s, b = (j.b || j.a) / s;
+    switch (j.shape) {
+      case "box": return new THREE.BoxGeometry(a, j.h ? j.h / s : len, b);
+      case "cyl": return new THREE.CylinderGeometry(b, a, len, 10);
+      case "sphere": return new THREE.SphereGeometry(a, 14, 10);
+      default: return new THREE.IcosahedronGeometry(a, 0);
+    }
+  };
+  for (const [A, B, part] of SEGS) {
+    const a = bones[A], b = bones[B], j = M[part]; if (!a || !b || !j) continue;
+    a.getWorldScale(sc); const s = sc.x || 1, v = b.position.clone(), len = v.length(); if (len < 1e-6) continue;
+    const torso = part === "pelvis" || part === "belly" || part === "chest";
+    const geo = shapeGeo(j, len * (torso ? 1.7 : 1.2), s); // segments qui se chevauchent : silhouette continue
+    q.setFromUnitVectors(up, v.clone().normalize());
+    const round = j.shape === "sphere" || j.shape === "ico";
+    addTo(a, geo, j.col, { pos: round ? v.clone().multiplyScalar(0.5) : v.clone().multiplyScalar(0.5), quat: q });
+    if (M.joint && (part === "upperArm" || part === "thigh")) addTo(b, new THREE.SphereGeometry(j.b / s * 1.05, 10, 8), M.joint);
+  }
+  const head = bones.Head; if (head && M.head) {
+    head.getWorldScale(sc); const s = sc.x || 1, j = M.head, g = shapeGeo(j, (j.h || j.a * 2), s);
+    const h = addTo(head, g, j.col, { pos: new THREE.Vector3(0, (j.oy || 0.1) / s, 0) }); if (j.sy) h.scale.y = j.sy;
+    const at = (x, y, z) => new THREE.Vector3(x / s, (j.oy + y) / s, z / s);
+    const glow = c => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.5 });
+    if (M.eyes) for (const x of [-0.05, 0.05]) addTo(head, new THREE.BoxGeometry(0.05 / s, 0.025 / s, 0.02 / s), M.eyes, { pos: at(x, 0.02, j.a * 0.95), material: glow(M.eyes) });
+    if (M.visor) addTo(head, new THREE.SphereGeometry(j.a * 0.92 / s, 16, 10, -Math.PI * 0.35, Math.PI * 0.7, Math.PI * 0.3, Math.PI * 0.35), M.visor, { pos: at(0, 0, 0.012), material: new THREE.MeshStandardMaterial({ color: M.visor, metalness: 0.9, roughness: 0.15 }) });
+    if (M.pumpkin) { addTo(head, new THREE.CylinderGeometry(0.02 / s, 0.025 / s, 0.06 / s, 6), "#3a6a2a", { pos: at(0, j.a * 0.85, 0) }); for (const x of [-0.05, 0.05]) addTo(head, new THREE.ConeGeometry(0.025 / s, 0.03 / s, 3), "#201008", { pos: at(x, 0.03, j.a * 0.92), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) }); }
+    if (M.hair) addTo(head, new THREE.BoxGeometry(0.28 / s, 0.06 / s, 0.28 / s), M.hair, { pos: at(0, 0.13, -0.01) });
+    if (M.portholes) for (const [x, z, ry] of [[0, j.a * 0.92, 0], [j.a * 0.92, 0, Math.PI / 2], [-j.a * 0.92, 0, -Math.PI / 2]]) addTo(head, new THREE.CylinderGeometry(0.06 / s, 0.06 / s, 0.03 / s, 14), "#1a2a3a", { pos: at(x, 0, z), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, ry, 0, "YXZ")), material: new THREE.MeshStandardMaterial({ color: "#1a2a3a", metalness: 0.8, roughness: 0.1 }) });
+    if (M.ears) for (const x of [-0.11, 0.11]) addTo(head, new THREE.SphereGeometry(0.055 / s, 10, 8), M.ears, { pos: at(x, 0.13, 0) });
+    if (M.carrot) { addTo(head, new THREE.ConeGeometry(0.025 / s, 0.14 / s, 8), "#f07a1a", { pos: at(0, 0, j.a + 0.06), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) }); for (const x of [-0.05, 0.05]) addTo(head, new THREE.SphereGeometry(0.018 / s, 6, 5), "#111111", { pos: at(x, 0.05, j.a * 0.92) }); addTo(head, new THREE.CylinderGeometry(0.1 / s, 0.11 / s, 0.12 / s, 14), "#151515", { pos: at(0, j.a + 0.04, 0) }); }
+    if (M.bigEyes) for (const x of [-0.06, 0.06]) addTo(head, new THREE.SphereGeometry(0.045 / s, 10, 8), "#0a0a0a", { pos: at(x, 0.04, j.a * 0.85), material: new THREE.MeshStandardMaterial({ color: "#050505", roughness: 0.05, metalness: 0.6 }) }).scale.set(1, 1.4, 0.5);
+    if (M.band) addTo(head, new THREE.CylinderGeometry(j.a * 1.02 / s, j.a * 1.02 / s, 0.035 / s, 16, 1, true), M.band, { pos: at(0, 0.05, 0), material: new THREE.MeshStandardMaterial({ color: M.band, side: THREE.DoubleSide }) });
+  }
+  for (const side of ["Left", "Right"]) { const hb = bones[side + "Hand"]; if (hb && M.hand) { hb.getWorldScale(sc); addTo(hb, shapeGeo(M.hand, M.hand.a * 2, sc.x || 1), M.hand.col, { pos: new THREE.Vector3(0, 0.05 / (sc.x || 1), 0) }); } }
+  if (M.pack && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Spine2, new THREE.BoxGeometry(0.34 / s, 0.42 / s, 0.18 / s), M.pack, { pos: new THREE.Vector3(0, 0.02 / s, -0.2 / s) }); }
+  return { meshes, materials: [...mats.values()] };
+}

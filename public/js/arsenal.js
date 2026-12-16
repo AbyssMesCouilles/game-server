@@ -9,8 +9,8 @@ import { net } from "./net.js";
 import { makeItem, itemIcon } from "./items.js";
 import { weaponCard, rarColor, rarName, shortName } from "./weaponui.js";
 
-const MELEE_DUR = { knife: 0.3, bat: 0.66, baton: 0.42, pan: 0.55 };
-const GRAV = { grenade: 18, sausage: 14, pillow: 5, chicken: 0, rocket: 0, thrown_knife: 9, thrown_pan: 10 };
+const MELEE_DUR = { knife: 0.3, bat: 0.66, baton: 0.42, pan: 0.55, axe: 0.7, machete: 0.45 };
+const GRAV = { grenade: 18, sausage: 14, pillow: 5, chicken: 0, rocket: 0, arrow: 4, thrown_knife: 9, thrown_pan: 10, thrown_axe: 10 };
 const esc = t => String(t).replace(/[<>&"]/g, "");
 const tmpV = new THREE.Vector3(), tmpU = new THREE.Vector3(), tmpW = new THREE.Vector3();
 
@@ -89,6 +89,7 @@ export const Arsenal = {
     if (pref >= 0 && !this.inv[pref].k) return { i: pref };
     const reserved = new Set(Object.entries(prefs).filter(([c, s]) => c !== D.cat && Number.isInteger(s) && s >= 0).map(([, s]) => s));
     for (let i = 0; i < 5; i++) if (!this.inv[i].k && !reserved.has(i)) return { i };
+    for (let i = 0; i < 5; i++) if (!this.inv[i].k) return { i }; // comme le serveur : un emplacement libre avant de remplacer
     return null;
   },
 
@@ -146,18 +147,18 @@ export const Arsenal = {
     this.dom.invDetail.innerHTML = it && it.k
       ? weaponCard(it.k, it.r, this.myMods(it.k)) + `<div class="inv-actions"><button class="btn small" data-inv="hold">${this.sl === this.invSel ? "EN MAIN" : "PRENDRE EN MAIN"}</button><button class="btn small ghost" data-inv="drop">LÂCHER <kbd>${keyLabel(b.drop)}</kbd></button></div>`
       : `<div class="muted inv-empty">Emplacement libre.<br>Ramasse un objet au sol pour le remplir.</div>`;
-    if (!slots.dataset.bound) {
-      slots.dataset.bound = "1";
-      slots.addEventListener("click", e => { const el = e.target.closest(".inv-slot"); if (!el) return; this.invSel = +el.dataset.i; audio.play("click"); this.renderInventory(); });
-      slots.addEventListener("dblclick", e => { const el = e.target.closest(".inv-slot"); if (el && this.inv[+el.dataset.i].k) { this.invSel = +el.dataset.i; if (this.sl !== this.invSel) this.selectSlot(this.invSel); this.renderInventory(); } });
-      slots.addEventListener("dragstart", e => { const el = e.target.closest(".inv-slot"); if (!el) return; e.dataTransfer.setData("text/plain", el.dataset.i); e.dataTransfer.effectAllowed = "move"; });
-      slots.addEventListener("dragover", e => { if (e.target.closest(".inv-slot")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } });
-      slots.addEventListener("drop", e => {
+    // gestionnaires réassignés à chaque affichage : toujours liés à la partie en cours (sinon une ancienne partie répondait)
+    {
+      slots.onclick = (e => { const el = e.target.closest(".inv-slot"); if (!el) return; this.invSel = +el.dataset.i; audio.play("click"); this.renderInventory(); });
+      slots.ondblclick = (e => { const el = e.target.closest(".inv-slot"); if (el && this.inv[+el.dataset.i].k) { this.invSel = +el.dataset.i; if (this.sl !== this.invSel) this.selectSlot(this.invSel); this.renderInventory(); } });
+      slots.ondragstart = (e => { const el = e.target.closest(".inv-slot"); if (!el) return; e.dataTransfer.setData("text/plain", el.dataset.i); e.dataTransfer.effectAllowed = "move"; });
+      slots.ondragover = (e => { if (e.target.closest(".inv-slot")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } });
+      slots.ondrop = (e => {
         const el = e.target.closest(".inv-slot"); if (!el) return; e.preventDefault();
         const a = +e.dataTransfer.getData("text/plain"), c = +el.dataset.i; if (!(a >= 0 && a < 5) || a === c) return;
         this.swapLocal(a, c); this.room.send("inv:move", [a, c]); this.invSel = c; audio.play("equip"); this.renderInventory(); this.renderHotbar();
       });
-      this.dom.invDetail.addEventListener("click", e => {
+      this.dom.invDetail.onclick = (e => {
         const act = e.target.closest("[data-inv]")?.dataset.inv; if (!act) return;
         if (act === "hold" && this.sl !== this.invSel) this.selectSlot(this.invSel);
         if (act === "drop" && this.inv[this.invSel].k) { this.room.send("inv:drop", this.invSel); audio.play("drop"); }
@@ -179,7 +180,7 @@ export const Arsenal = {
   attackPress() {
     if (this.dead || this.wheel.open || this.invOpen) return;
     switch (this.st.arch) {
-      case "melee": return this.melee();
+      case "melee": return this.aiming && this.canThrow() ? this.throwItem() : this.melee(); // viser puis tirer = lancer
       case "throw": return this.throwItem();
       case "heal": return this.startHeal(this.kind);
       case "flame": return;                    // tir continu, géré dans updateArsenal
@@ -207,11 +208,12 @@ export const Arsenal = {
   traceAim(start, dir, range) {
     let dist = range;
     this.ray.set(start, dir); this.ray.far = range;
-    const hit = this.ray.intersectObjects(this.world.solids, false)[0]; if (hit) dist = hit.distance;
+    const hit = this.world.raycast(start, dir, range); if (hit != null) dist = hit;
     for (const r of this.remotes.values()) {
       if (r.state.dead) continue;
       const t = rayVsBody(start, dir, r.char.root.position, r.state.anim, r.state.down); if (t != null && t < dist) dist = t;
     }
+    for (const o of this.npcs?.values() || []) { if (o.state.dead) continue; const t = rayVsBody(start, dir, o.char.root.position, "walk", false); if (t != null && t < dist) dist = t; }
     if (dir.y < 0) { const tg = -start.y / dir.y, gx = start.x + dir.x * tg, gz = start.z + dir.z * tg; if (tg > 0 && tg < dist && start.y > -0.5 && !this.world.inHole(gx, gz)) dist = tg; }
     return dist;
   },
@@ -268,6 +270,8 @@ export const Arsenal = {
     this.bloom = Math.min(0.06, this.bloom + (st.bloom || 0));
     this.dom.cross.classList.remove("fire"); void this.dom.cross.offsetWidth; this.dom.cross.classList.add("fire");
     if (st.kind === "shotgun") this.pumpT = 0;      // pompe : on réarme après chaque tir
+    // fusil rafale : 3 balles par appui, puis une pause
+    if (st.burst) { if (!this.inBurst) { this.inBurst = true; this.burstLeft = st.burst - 1; } else this.burstLeft--; if (this.burstLeft <= 0 || this.ammo[i] === 0) { this.inBurst = false; this.nextShot = now + st.burstCd; } }
     if (this.ammo[i] === 0) setTimeout(() => { if (this.sl === i && !this.dead && this.ammo[i] === 0) this.startReload(); }, 280);
     this.renderHotbar();
   },
@@ -378,7 +382,7 @@ export const Arsenal = {
     audio.play("swing", { w: this.kind });
     // ce qu'on frappe devant soi (mur, conteneur, caisse, bidon) : son selon la matière
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), reach = Math.min(1.1, ML.range * 0.45), px = this.pos.x + fx * reach, pz = this.pos.z + fz * reach, py = this.pos.y + 1.2;
-    const box = this.colliders().find(b => !b.disabled && px > b.min.x - 0.3 && px < b.max.x + 0.3 && pz > b.min.z - 0.3 && pz < b.max.z + 0.3 && py > b.min.y && py < b.max.y + 0.3);
+    const box = this.colliders(px, pz, 2).find(b => !b.disabled && px > b.min.x - 0.3 && px < b.max.x + 0.3 && pz > b.min.z - 0.3 && pz < b.max.z + 0.3 && py > b.min.y && py < b.max.y + 0.3);
     if (box) {
       const isBarrel = [...this.world.props.values()].some(p => p.type === "barrel" && p.collider === box);
       setTimeout(() => {
@@ -415,24 +419,52 @@ export const Arsenal = {
     this.room.send("throw", { o: { x: +hand.x.toFixed(3), y: +hand.y.toFixed(3), z: +hand.z.toFixed(3) }, d: { x: +d.x.toFixed(4), y: +d.y.toFixed(4), z: +d.z.toFixed(4) }, power: 1 });
   },
   /** Trajectoire prévue (en visée avec un objet à lancer). */
+  /** Trajectoire prévue en visée : objet lancé (arc + bulle au point d'impact) ou balle à ricochets (rebonds). */
   updateArc() {
-    const show = this.aiming && !this.dead && this.canThrow();
-    if (!show) { if (this.arc) this.arc.visible = false; return; }
+    const throwing = this.aiming && !this.dead && this.canThrow(), rico = this.aiming && !this.dead && this.st.arch === "ricochet";
+    if (!throwing && !rico) { if (this.arc) this.arc.visible = this.arcDot.visible = false; return; }
     if (!this.arc) {
-      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(40 * 3), 3));
-      this.arc = new THREE.Line(g, new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.25, gapSize: 0.15, transparent: true, opacity: 0.75, depthWrite: false }));
-      this.arc.frustumCulled = false; this.scene.add(this.arc);
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(64 * 3), 3));
+      this.arc = new THREE.Line(g, new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.22, gapSize: 0.12, transparent: true, opacity: 0.8, depthWrite: false }));
+      this.arc.frustumCulled = false; this.arc.renderOrder = 3; this.scene.add(this.arc);
+      this.arcDot = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 10), new THREE.MeshBasicMaterial({ color: 0xffe28a, transparent: true, opacity: 0.45, depthWrite: false }));
+      this.arcDot.renderOrder = 3; this.scene.add(this.arcDot);
     }
-    const { hand, v, grav } = this.throwVelocity(), vel = v.clone();
-    const pos = this.arc.geometry.attributes.position, p = hand.clone();
-    let n = 0;
-    for (; n < 40; n++) {
-      pos.setXYZ(n, p.x, p.y, p.z);
-      const h = 0.045; vel.y -= grav * h; p.addScaledVector(vel, h);
-      if (p.y < this.groundAt(p, p.y + 0.05).y || this.colliders().some(b => !b.disabled && p.x > b.min.x && p.x < b.max.x && p.y > b.min.y && p.y < b.max.y && p.z > b.min.z && p.z < b.max.z)) { n++; pos.setXYZ(n < 40 ? n : 39, p.x, p.y, p.z); n++; break; }
+    const pos = this.arc.geometry.attributes.position, hitInfo = {};
+    let n = 0, end = null;
+    if (throwing) { // arc : pas fins, collision par rayon entre deux points
+      const { hand, v, grav } = this.throwVelocity(), vel = v.clone(), p = hand.clone(), dir = new THREE.Vector3();
+      pos.setXYZ(n++, p.x, p.y, p.z);
+      for (let k = 0; k < 63; k++) {
+        const h = 0.03, prev = p.clone(); vel.y -= grav * h; p.addScaledVector(vel, h);
+        dir.subVectors(p, prev); const len = dir.length(); dir.divideScalar(len || 1);
+        const t = this.world.raycast(prev, dir, len), gy = this.groundAt(p, p.y + 0.05).y;
+        if (t != null) p.copy(prev).addScaledVector(dir, t);
+        else if (p.y < gy) p.y = gy;
+        pos.setXYZ(n++, p.x, p.y, p.z);
+        if (t != null || p.y <= gy + 1e-3 || this.remoteHit(p)) { end = p; break; }
+      }
+      this.arc.material.color.set(0xffffff);
+    } else { // ricochets : rebonds sur les murs, comme le serveur
+      const { base, start } = this.aimBasis(), m = this.muzzle();
+      const target = start.clone().addScaledVector(base, this.traceAim(start, base, this.st.range || 90));
+      let o = m.clone(), d = target.sub(m).normalize(), left = this.st.range || 90;
+      pos.setXYZ(n++, o.x, o.y, o.z);
+      for (let b = 0; b <= (this.st.bounces || 3) && left > 0.5 && n < 64; b++) {
+        const t = this.world.raycast(o, d, left, hitInfo), gt = d.y < 0 && o.y > -0.5 ? -o.y / d.y : Infinity;
+        let dist = t ?? left, nrm = t != null ? hitInfo.n : null;
+        if (gt < dist && !this.world.inHole(o.x + d.x * gt, o.z + d.z * gt)) { dist = gt; nrm = { x: 0, y: 1, z: 0 }; }
+        o = o.clone().addScaledVector(d, dist); pos.setXYZ(n++, o.x, o.y, o.z); left -= dist; end = o;
+        if (!nrm) break;
+        const dot = d.x * nrm.x + d.y * nrm.y + d.z * nrm.z; d = new THREE.Vector3(d.x - 2 * dot * nrm.x, d.y - 2 * dot * nrm.y, d.z - 2 * dot * nrm.z);
+        o.x += nrm.x * 0.02; o.y += nrm.y * 0.02; o.z += nrm.z * 0.02;
+      }
+      this.arc.material.color.set(0x9ff0ff);
     }
-    this.arc.geometry.setDrawRange(0, Math.min(40, n)); pos.needsUpdate = true; this.arc.computeLineDistances(); this.arc.visible = true;
+    this.arc.geometry.setDrawRange(0, n); pos.needsUpdate = true; this.arc.computeLineDistances(); this.arc.visible = true;
+    this.arcDot.visible = !!end; if (end) { this.arcDot.position.copy(end); this.arcDot.scale.setScalar(0.9 + 0.15 * Math.sin(performance.now() / 150)); }
   },
+  remoteHit(p) { for (const r of this.remotes.values()) { const q = r.char.root.position; if (!r.state.dead && Math.hypot(p.x - q.x, p.z - q.z) < 0.4 && p.y > q.y && p.y < q.y + 1.8) return true; } return false; },
 
   // ---------------- Étourdissement / mise à terre ----------------
   onStun(m) {
@@ -451,6 +483,7 @@ export const Arsenal = {
     if (this.me.isDown !== down) this.me.setDown(down);
     if (!this.dead) {
       const atk = this.keysEnabled && this.keys.has(settings.binds.attack) && !this.wheel.open && !this.invOpen;
+      if (this.inBurst) { if (this.sl < 0 || !this.st.burst || this.reload) this.inBurst = false; else this.fireGun(true); }
       if (atk && this.st.arch === "flame") this.flameTick();
       else { this.stopFlame(); if (atk && this.st.auto && this.st.mag) this.fireGun(true); }
     } else { this.stopFlame(); this.cancelCharge(); }
@@ -547,7 +580,7 @@ export const Arsenal = {
       o.v.y -= (GRAV[o.kind] ?? 9) * dt; o.srv.addScaledVector(o.v, dt);
       const m = o.mesh;
       if (m.position.distanceToSquared(o.srv) > 16) m.position.copy(o.srv); else m.position.lerp(o.srv, Math.min(1, dt * 18));
-      if (o.kind === "rocket" || o.kind === "sausage" || o.kind === "chicken") { if (o.v.lengthSq() > 0.01) m.lookAt(tmpU.copy(m.position).add(o.v)); }
+      if (o.kind === "rocket" || o.kind === "sausage" || o.kind === "chicken" || o.kind === "arrow") { if (o.v.lengthSq() > 0.01) m.lookAt(tmpU.copy(m.position).add(o.v)); }
       else if (o.kind === "grenade") { m.rotation.x += dt * 9; m.rotation.z += dt * 5; }
       else if (o.kind.startsWith("thrown_")) { if (o.v.lengthSq() > 0.01) m.lookAt(tmpU.copy(m.position).add(o.v)); m.rotateX(o.t * 22); }
       else if (o.kind === "pillow") { m.rotation.y += dt * 2; m.rotation.z = Math.sin(o.t * 6) * 0.2; }
@@ -592,7 +625,7 @@ export const Arsenal = {
     for (const el of this.pickLabels.values()) el.remove(); this.pickLabels.clear();
     for (const g of this.glints.values()) g.removeFromParent(); this.glints.clear();
     for (const r of this.remotes.values()) { r.flameSnd?.stop(); r.flameSnd = null; }
-    this.arc?.removeFromParent(); this.arc = null;
+    this.arc?.removeFromParent(); this.arcDot?.removeFromParent(); this.arc = this.arcDot = null;
     this.dom.pickCard.classList.add("hidden"); this.dom.pickCard.dataset.html = "";
     this.dom.reload.classList.add("hidden"); this.dom.scope.classList.add("hidden");
     this.closeInventory();
@@ -628,6 +661,7 @@ function makeProjMesh(kind) {
       break;
     }
     case "sausage": add(new THREE.CapsuleGeometry(0.07, 0.3, 4, 10).rotateX(Math.PI / 2), pm(0xa8452c, { roughness: 0.45 })); break;
+    case "arrow": add(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 6).rotateX(Math.PI / 2), pm(0x6b4426)); add(new THREE.ConeGeometry(0.02, 0.07, 6).rotateX(Math.PI / 2), pm(0x9aa3ab, { metalness: 0.8 }), 0, 0, 0.28); break;
     case "pillow": add(new THREE.SphereGeometry(0.5, 16, 10).scale(1, 0.35, 0.72), pm(0xdfe8f5, { roughness: 0.95 })); break;
     default: { // couteau / poêle lancés : le vrai modèle
       const it = makeItem(kind.replace("thrown_", "")); it.visible = true; g.add(it);

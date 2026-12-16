@@ -7,6 +7,7 @@ import { Effects } from "./effects.js";
 import { settings, keyLabel } from "./settings.js";
 import { audio } from "./audio.js";
 import { Arsenal } from "./arsenal.js";
+import { PickupField } from "./pickups.js";
 import { itemIcon } from "./items.js";
 import { rarColor, rarName } from "./weaponui.js";
 import S from "../../shared/stats.js";
@@ -36,6 +37,7 @@ export class PlaygroundGame {
     this.world = world; this.scene = world.scene;
     for (const id of world.props.keys()) world.setProp(id, true);
     this.fx = new Effects(this.scene, world.flashLight);
+    this.field = new PickupField(this.scene);
     this.fx.lite = this.perf = !!settings.perfMode;
     this.keysEnabled = false; this.lookEnabled = false;
     this.keys = new Set(); this.mouse = { dx: 0, dy: 0 };
@@ -110,11 +112,10 @@ export class PlaygroundGame {
       else audio.play("pickup", this.spatial(at));
     });
     room.state.pickups.onAdd((pk, id) => {
-      const mesh = this.makePickup(pk.kind, pk.rar); mesh.position.set(pk.x, pk.y + 0.45, pk.z); mesh.userData.phase = Math.random() * 6; mesh.userData.y = pk.y;
-      this.scene.add(mesh); this.pickups.set(id, mesh);
+      this.pickups.set(id, this.field.add(id, pk.kind, pk.rar, pk.x, pk.y, pk.z));
     });
     room.state.pickups.onRemove((_pk, id) => {
-      const m = this.pickups.get(id); if (m) { this.fx.dust(m.position, 3, 0xffffff, 0.4); m.removeFromParent(); this.pickups.delete(id); }
+      const m = this.pickups.get(id); if (m) { this.fx.dust(m.position, 3, 0xffffff, 0.4); this.field.remove(id); this.pickups.delete(id); }
       const l = this.pickLabels.get(id); if (l) { l.remove(); this.pickLabels.delete(id); }
     });
     room.onMessage("stun", m => this.onStun(m));
@@ -127,7 +128,7 @@ export class PlaygroundGame {
     room.onMessage("melee", m => {
       const r = this.remotes.get(m.sid); if (!r) return;
       const ML = S.def(m.w)?.melee;
-      if (m.w === "fists" || !ML) r.char.punch(); else r.char.attack(ML.anim, { knife: 0.3, bat: 0.66, baton: 0.42, pan: 0.55 }[m.w] || 0.4);
+      if (m.w === "fists" || !ML) r.char.punch(); else r.char.attack(ML.anim, { knife: 0.3, bat: 0.66, baton: 0.42, pan: 0.55, axe: 0.7, machete: 0.45 }[m.w] || 0.4);
       audio.play("swing", { ...this.spatial(r.char.root.position), w: m.w });
     });
     room.onMessage("throwfx", m => { const r = this.remotes.get(m.sid); if (r) { r.char.throwAnim(); audio.play(m.w === "grenade" ? "pin" : "throw", this.spatial(r.char.root.position)); } });
@@ -139,8 +140,28 @@ export class PlaygroundGame {
       else if (m.k === "clang") audio.play("clang", sp);
       else if (m.k === "bonk") audio.play("panHit", sp);
       else if (m.k === "stab") audio.play("meleeHit", { ...sp, w: "knife" });
+      else if (m.k === "thunk") { audio.play("impact", { ...sp, mat: "wood" }); this.fx.dust(at, 2, 0x8a6a43, 0.3); }
     });
     room.onMessage("unlock", list => this.onUnlock?.(list));
+    // ---- passants (ville) ----
+    this.npcs = new Map();
+    room.state.npcs.onAdd((n, id) => {
+      const o = { state: n, char: new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry };
+      o.char.root.position.copy(o.target); o.char.root.rotation.y = n.ry; this.scene.add(o.char.root);
+      n.onChange(() => { o.target.set(n.x, n.y, n.z); o.ry = n.ry; if (n.anim !== "dead") o.char.setState(n.anim); });
+      this.npcs.set(id, o);
+    });
+    room.state.npcs.onRemove((_n, id) => {
+      const o = this.npcs.get(id); if (!o) return;
+      this.fx.dust(o.char.root.position, 6, 0x9c8f7a, 0.8); this.ragdolls.delete(o.char); o.char.dispose(); this.npcs.delete(id);
+    });
+    room.onMessage("npcKill", m => {
+      const o = this.npcs.get(m.id); if (!o) return;
+      const imp = new THREE.Vector3(m.impulse?.x || 0, Math.max(3, m.impulse?.y || 0), m.impulse?.z || 0);
+      this.startRagdoll(o.char, imp);
+      const me = this.room.state.players.get(this.sid);
+      if (me && m.by === me.name) this.notice("Passant éliminé");
+    });
     room.onMessage("restore", m => m.ids.forEach(id => {
       this.world.setProp(id, true);
       const c = this.world.props.get(id)?.collider; if (c) this.fx.dust(this.center(c), 4, 0xbbbbbb);
@@ -220,7 +241,7 @@ export class PlaygroundGame {
         this.me.flinch(side);
       }
     } else {
-      const r = this.remotes.get(m.target);
+      const r = this.remotes.get(m.target) || (typeof m.target === "string" && m.target.startsWith("npc:") ? this.npcs.get(m.target.slice(4)) : null);
       const head = m.weapon === "headshot";
       if (melee) audio.play("meleeHit", { ...(r ? this.spatial(r.char.root.position) : {}), w: m.weapon, vol: m.attacker === this.sid ? 1 : undefined });
       if (m.attacker === this.sid) {
@@ -397,7 +418,9 @@ export class PlaygroundGame {
     }
     if (this.bound("jump", c) && !this.mantle && !this.climb && !this.wheel.open && this.downT <= 0 && this.stunT <= 0) {
       // au sol : on saute toujours. En l'air, contre un rebord : 2e appui = escalade
-      if (this.onGround) { this.slide = null; this.crouching = false; this.crouchOn = false; this.jump(); }
+      if (this.onLadder) { this.leaveLadder(true); }
+      else if (this.onGround && this.ledge?.vault) this.startClimb(this.ledge);
+      else if (this.onGround) { this.slide = null; this.crouching = false; this.crouchOn = false; this.jump(); }
       else if (this.ledge) this.startClimb(this.ledge);
     }
   }
@@ -419,7 +442,8 @@ export class PlaygroundGame {
     const wheel = this.dom.wheel.querySelector(".wheel");
     wheel.querySelectorAll(".wheel-slot").forEach(e => e.remove());
     // emotes de base + celles débloquées par les quêtes ; au-delà de 8 : deux anneaux
-    const u = net.me?.unlocked?.emotes || [], list = this.wheelList = EMOTES.filter(e => !e.quest || u.includes(e.id)), two = list.length > 8;
+    const u = net.me?.unlocked?.emotes || [], set = net.me?.emoteSet;
+    const list = this.wheelList = set?.length ? set.map(id => EMOTES.find(e => e.id === id)).filter(Boolean) : EMOTES.filter(e => !e.quest || u.includes(e.id)), two = list.length > 8;
     wheel.classList.toggle("big", two);
     list.forEach((em, i) => {
       const ring = two && i >= 8 ? 1 : 0, n = ring ? list.length - 8 : Math.min(8, list.length), k = ring ? i - 8 : i;
@@ -485,12 +509,13 @@ export class PlaygroundGame {
   }
 
   // ---------------- Escalade ----------------
-  colliders() { return this.world.colliders; }
+  /** Boîtes de collision autour d'un point (grille spatiale : quelques dizaines au lieu de milliers). */
+  colliders(x = this.pos.x, z = this.pos.z, r = 6) { return this.world.query(x - r, z - r, x + r, z + r).slice(); }
   columnTop(b, x, z) { // sommet de la pile d'objets (ex. conteneurs empilés)
     let top = b.max.y, changed = true;
     while (changed) {
       changed = false;
-      for (const o of this.colliders()) {
+      for (const o of this.colliders(x, z, 2)) {
         if (o.disabled || o.min.y > top + 0.05 || o.max.y <= top + 0.01) continue;
         if (x < o.min.x || x > o.max.x || z < o.min.z || z > o.max.z) continue;
         top = o.max.y; changed = true;
@@ -499,11 +524,11 @@ export class PlaygroundGame {
     return top;
   }
   supportAt(x, z, top) {
-    return this.colliders().some(o => !o.disabled && Math.abs(o.max.y - top) < 0.06 && x > o.min.x + 0.05 && x < o.max.x - 0.05 && z > o.min.z + 0.05 && z < o.max.z - 0.05);
+    return this.colliders(x, z, 2).some(o => !o.disabled && Math.abs(o.max.y - top) < 0.06 && x > o.min.x + 0.05 && x < o.max.x - 0.05 && z > o.min.z + 0.05 && z < o.max.z - 0.05);
   }
   blockedAt(x, y, z, h = HEIGHT) {
     const r = RADIUS * 0.9;
-    return this.colliders().some(o => {
+    return this.colliders(x, z, 2).some(o => {
       if (o.disabled || o.min.y >= y + h || o.max.y <= y + 0.05) return false;
       const cx = clamp(x, o.min.x, o.max.x), cz = clamp(z, o.min.z, o.max.z);
       return (x - cx) ** 2 + (z - cz) ** 2 < r * r;
@@ -513,7 +538,7 @@ export class PlaygroundGame {
   baseGround(x, y, z) { return y < -0.5 || this.world.inHole(x, z) ? -1e9 : 0; }
   groundAt(p, maxY = p.y + STEP + 0.01) {
     let y = this.baseGround(p.x, p.y, p.z), mat = this.world.groundMat;
-    for (const o of this.colliders()) {
+    for (const o of this.colliders(p.x, p.z, 2)) {
       if (o.disabled || o.max.y > maxY || o.max.y <= y) continue;
       const cx = clamp(p.x, o.min.x, o.max.x), cz = clamp(p.z, o.min.z, o.max.z);
       if ((p.x - cx) ** 2 + (p.z - cz) ** 2 < (RADIUS * 0.9) ** 2) { y = o.max.y; mat = o.mat; }
@@ -550,6 +575,18 @@ export class PlaygroundGame {
     return best;
   }
 
+  /** Échelle devant soi (pieds au niveau du bas de l'échelle, on avance vers elle). */
+  findLadder(wish) {
+    for (const L of this.world.ladders || []) {
+      const dx = this.pos.x - L.x, dz = this.pos.z - L.z;
+      if (Math.hypot(dx, dz) > 0.8 || this.pos.y < L.y0 - 0.3 || this.pos.y > L.y1 - 0.5) continue;
+      if (wish.lengthSq() && -(wish.x * L.nx + wish.z * L.nz) < 0.3) continue;
+      return L;
+    }
+    return null;
+  }
+  grabLadder(L) { this.onLadder = L; this.crouching = false; this.slide = null; this.me.cancelEmote(); this.cancelHeal(); audio.play("grab", { mat: "metal" }); }
+  leaveLadder(jumped) { const L = this.onLadder; this.onLadder = null; if (jumped && L) { this.vel.set(L.nx * 3, 2, L.nz * 3); this.onGround = false; } }
   startClimb(L) {
     this.climbSlow = this.exhausted || this.stamina < L.cost;  // sans endurance on escalade quand même, mais plus lentement
     this.drainStamina(L.cost);
@@ -610,7 +647,7 @@ export class PlaygroundGame {
       rag.t += dt; rag.acc = Math.min(rag.acc + dt, 0.05);
       const P = rag.P, Q = rag.prev;
       // décor proche seulement (accélère beaucoup les collisions)
-      const c = P[0], near = this.colliders().filter(b => !b.disabled && c.x > b.min.x - 3 && c.x < b.max.x + 3 && c.z > b.min.z - 3 && c.z < b.max.z + 3 && c.y > b.min.y - 3 && c.y < b.max.y + 3);
+      const c = P[0], near = this.colliders(c.x, c.z, 5).filter(b => !b.disabled && c.x > b.min.x - 3 && c.x < b.max.x + 3 && c.z > b.min.z - 3 && c.z < b.max.z + 3 && c.y > b.min.y - 3 && c.y < b.max.y + 3);
       while (rag.acc >= h) {
         rag.acc -= h;
         for (let i = 0; i < P.length; i++) { // intégration de Verlet
@@ -681,6 +718,7 @@ export class PlaygroundGame {
     if (!this.ragdolls.has(this.me)) this.me.root.position.copy(this.pos);
     this.me.update(dt, Math.hypot(this.vel.x, this.vel.z));
     this.updateRemotes(dt);
+    this.updateNpcs(dt);
     this.updateRemoteWeapons(dt);
     this.stepRagdolls(dt);
     this.fx.update(dt);
@@ -688,7 +726,7 @@ export class PlaygroundGame {
     if (this.danceStop && !this.me.emoting) { this.danceStop(); this.danceStop = null; }
     for (const r of this.remotes.values()) if (r.danceStop && !r.char.emoting) { r.danceStop(); r.danceStop = null; }
     const tt = performance.now() / 1000;
-    for (const m of this.pickups.values()) { m.rotation.y = tt * 1.5 + m.userData.phase; m.position.y = m.userData.y + 0.45 + Math.sin(tt * 2.5 + m.userData.phase) * 0.08; }
+    this.field.update(tt);
     this.updateCamera(dt);
     this.updateHud(dt);
     this.sendT += dt; if (this.sendT >= SEND_INTERVAL) this.sendState();
@@ -733,6 +771,21 @@ export class PlaygroundGame {
         this.pos.copy(m.to); this.mantle = null; this.onGround = true; this.vel.set(0, 0, 0);
         this.groundMat = this.groundAt(this.pos).mat; audio.play("land", { mat: this.groundMat, k: 0.2 }); this.me.land(0.3);
       }
+      return;
+    }
+    // Échelle : avancer = monter, reculer = descendre, Sauter = lâcher
+    if (!this.onLadder && this.nearLadder && iz > 0) this.grabLadder(this.nearLadder);
+    if (this.onLadder) {
+      const L = this.onLadder; this.staminaIdle = 0;
+      this.pos.x += ((L.x + L.nx * 0.42) - this.pos.x) * Math.min(1, dt * 12); this.pos.z += ((L.z + L.nz * 0.42) - this.pos.z) * Math.min(1, dt * 12);
+      this.pos.y += iz * 3.2 * dt; this.vel.set(0, 0, 0);
+      this.facing = Math.atan2(-L.nx, -L.nz); this.me.root.rotation.y = this.facing;
+      this.climbSnd -= dt * Math.abs(iz); if (this.climbSnd <= 0) { this.climbSnd = 0.28; audio.play("climb", { mat: "metal" }); }
+      this.me.setState("climb"); this.anim = "climb";
+      if (this.pos.y >= L.y1 - 0.35 && iz > 0) { // en haut : on se hisse sur le toit
+        const tx = L.x - L.nx * 0.7, tz = L.z - L.nz * 0.7, top = this.groundAt({ x: tx, y: L.y1 + 0.3, z: tz }, L.y1 + 0.4).y;
+        this.onLadder = null; this.startMantle(new THREE.Vector3(tx, top, tz));
+      } else if (this.pos.y <= L.y0 && iz < 0) this.leaveLadder(false);
       return;
     }
     // Escalade : on monte le long du mur jusqu'au rebord, puis on se hisse
@@ -785,7 +838,12 @@ export class PlaygroundGame {
 
     // Rebord devant ? (invite à l'écran)
     // Rebord : seulement en l'air et en avançant vers lui (on saute, puis 2e appui = escalade)
-    this.ledge = !this.onGround && moving && !this.crouching && this.stun <= 0 && !held ? this.findLedge(wish) : null;
+    this.ledge = null;
+    if (moving && !this.crouching && this.stun <= 0 && !held && !this.onLadder) {
+      const L = this.findLedge(wish);
+      if (L && (!this.onGround || L.vault)) this.ledge = L; // au sol : seulement pour enjamber (fenêtres, barrières), en un appui
+    }
+    this.nearLadder = this.onGround && !held ? this.findLadder(wish) : null;
 
     // Orientation du perso
     const hs = Math.hypot(this.vel.x, this.vel.z);
@@ -797,6 +855,7 @@ export class PlaygroundGame {
     this.me.root.rotation.y += turn;
     this.me.setLean(sprinting ? 0.16 : hs > 3 ? 0.06 : 0, clamp(-turn / Math.max(dt, 1e-3) * 0.03, -0.18, 0.18) * (hs / SPEED.sprint));
     this.me.setAimPitch(this.aiming || this.faceT > 0 ? this.pitch : this.pitch * 0.4);
+    { let md = hs > 0.4 ? Math.atan2(this.vel.x, this.vel.z) - this.me.root.rotation.y : 0; md = Math.atan2(Math.sin(md), Math.cos(md)); this.me.setMoveDir(md); }
     this.me.setAiming((this.aiming || this.faceT > 0) && !!this.st.mag);
 
     // Pas
@@ -833,7 +892,7 @@ export class PlaygroundGame {
   }
 
   moveAndCollide(dt) {
-    const p = this.pos, boxes = this.colliders(), height = this.crouching ? CROUCH_HEIGHT : HEIGHT;
+    const p = this.pos, boxes = this.colliders(this.pos.x, this.pos.z, 3 + Math.hypot(this.vel.x, this.vel.z) * dt).slice(), height = this.crouching ? CROUCH_HEIGHT : HEIGHT;
     const prevY = p.y;
     // Horizontal (2 passes pour les coins)
     p.x += this.vel.x * dt; p.z += this.vel.z * dt;
@@ -882,7 +941,8 @@ export class PlaygroundGame {
         else root.position.lerp(this.v1, Math.min(1, dt * 25));
         let d = b.ry - root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); root.rotation.y += d * Math.min(1, dt * 15);
       }
-      const moved = Math.hypot(root.position.x - r.last.x, root.position.z - r.last.z);
+      const mdx = root.position.x - r.last.x, mdz = root.position.z - r.last.z, moved = Math.hypot(mdx, mdz);
+      if (moved > 1e-3) { let md = Math.atan2(mdx, mdz) - root.rotation.y; r.char.setMoveDir(Math.atan2(Math.sin(md), Math.cos(md))); } else r.char.setMoveDir(0);
       r.last.copy(root.position);
       // hors de l'écran : on ne calcule pas le squelette (gros gain de FPS)
       sphere.center.set(root.position.x, root.position.y + 1, root.position.z);
@@ -890,7 +950,8 @@ export class PlaygroundGame {
       root.visible = visible;
       // mode performance : les joueurs lointains sont animés une image sur deux (le temps est cumulé, rien ne ralentit)
       r.accDt = (r.accDt || 0) + dt; r.accMove = (r.accMove || 0) + moved;
-      const far = this.perf && !ragging && root.position.distanceToSquared(this.camera.position) > 625;
+      const d2 = root.position.distanceToSquared(this.camera.position), far = this.perf && !ragging && d2 > 625;
+      r.char.lod = d2 > 400; // à plus de 20 m : doigts figés (invisibles à cette distance)
       if ((visible && (!far || (this.frame + (r.idx ??= Math.floor(Math.random() * 2))) % 2 === 0)) || this.frame % 15 === 0) {
         r.char.update(r.accDt, r.accMove / Math.max(r.accDt, 1e-3)); r.accDt = 0; r.accMove = 0;
       }
@@ -913,6 +974,25 @@ export class PlaygroundGame {
         r.tag.style.transform = `translate(${((head.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px, ${((-head.y * 0.5 + 0.5) * innerHeight).toFixed(0)}px) translate(-50%, -100%)`;
         r.tag.style.opacity = Math.max(0.35, 1 - dist / 45).toFixed(2);
       }
+    }
+  }
+
+  /** Passants : position lissée, animation seulement s'ils sont à l'écran (et une image sur deux au loin). */
+  updateNpcs(dt) {
+    const sphere = this.sphere ??= new THREE.Sphere(new THREE.Vector3(), 1.4);
+    for (const o of this.npcs.values()) {
+      const root = o.char.root, rag = this.ragdolls.has(o.char);
+      if (!rag && !o.state.dead) {
+        const before = this.v1.copy(root.position);
+        root.position.lerp(o.target, Math.min(1, dt * 10));
+        let d = o.ry - root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); root.rotation.y += d * Math.min(1, dt * 8);
+        o.speed = before.distanceTo(root.position) / Math.max(dt, 1e-3);
+      }
+      sphere.center.set(root.position.x, root.position.y + 1, root.position.z);
+      const vis = rag || this.frustum.intersectsSphere(sphere); root.visible = vis;
+      o.acc = (o.acc || 0) + dt;
+      const far = root.position.distanceToSquared(this.camera.position) > 900;
+      if (vis && (!far || this.frame % 2 === 0)) { o.char.lod = true; o.char.update(o.acc, o.speed || 0); o.acc = 0; }
     }
   }
 
@@ -969,9 +1049,8 @@ export class PlaygroundGame {
     const origin = pv.clone().addScaledVector(right, shoulder + bobX); origin.y += bobY + this.dip;
     // Collision caméra
     let want = targetDist;
-    this.ray.set(origin, dir.clone().negate()); this.ray.far = targetDist + 0.3;
-    const hit = this.ray.intersectObjects(this.world.solids, false)[0];
-    if (hit) want = Math.max(0.3, hit.distance - 0.3);
+    const hit = this.world.raycast(origin, this.v3.copy(dir).negate(), targetDist + 0.3);
+    if (hit != null) want = Math.max(0.3, hit - 0.3);
     this.camDist += (want - this.camDist) * Math.min(1, dt * (want < this.camDist ? 30 : 8));
     cam.position.copy(origin).addScaledVector(dir, -this.camDist);
     if (this.pos.y > -0.5 && cam.position.y < 0.2 && !this.world.inHole(cam.position.x, cam.position.z)) cam.position.y = 0.2;
@@ -997,7 +1076,11 @@ export class PlaygroundGame {
     }
     // Invite d'escalade
     const L = this.ledge, p = this.dom.prompt;
-    if (L && !this.climb && !this.mantle && !this.dead) {
+    if ((this.nearLadder || this.onLadder) && !this.mantle && !this.dead) {
+      p.classList.remove("hidden", "tired");
+      const html = this.onLadder ? `<kbd>${keyLabel(settings.binds.forward)}</kbd> Monter · <kbd>${keyLabel(settings.binds.back)}</kbd> Descendre · <kbd>${keyLabel(settings.binds.jump)}</kbd> Lâcher` : `<kbd>${keyLabel(settings.binds.forward)}</kbd> Monter à l'échelle`;
+      if (p.innerHTML !== html) p.innerHTML = html;
+    } else if (L && !this.climb && !this.mantle && !this.dead) {
       p.classList.remove("hidden"); p.classList.toggle("tired", !L.ok);
       const label = L.vault ? "Enjamber" : L.h <= VAULT_MAX ? "Monter" : "Escalader";
       const html = `<kbd>${keyLabel(settings.binds.jump)}</kbd> ${label}`;
@@ -1046,13 +1129,14 @@ export class PlaygroundGame {
     for (const [ev, fn] of Object.entries(this.handlers)) window.removeEventListener(ev, fn);
     this.danceStop?.(); for (const r of this.remotes.values()) { r.danceStop?.(); r.char.dispose(); r.tag.remove(); }
     this.disposeArsenal();
+    for (const o of this.npcs?.values() || []) o.char.dispose(); this.npcs?.clear();
     this.remotes.clear(); this.ragdolls.clear(); this.me.dispose(); this.fx.clear();
-    for (const m of this.pickups.values()) m.removeFromParent(); this.pickups.clear();
+    this.field.dispose(); this.pickups.clear();
     this.dom.healBar.classList.add("hidden");
     this.dom.feed.innerHTML = ""; this.dom.death.classList.add("hidden"); this.dom.prompt.classList.add("hidden");
     this.dom.canvas.style.filter = ""; this.dom.vignette.style.opacity = "0";
     this.dom.healBar.classList.add("hidden"); this.dom.score.classList.add("hidden"); clearTimeout(this.scoreTimer);
-    for (const m of this.pickups.values()) m.removeFromParent(); this.pickups.clear();
+    
     clearTimeout(this.lagTimer);
     this.closeWheel(false);
   }

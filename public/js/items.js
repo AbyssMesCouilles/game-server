@@ -3,6 +3,7 @@
 // +Z = vers l'avant (canon), +Y = vers le haut, +X = côté gauche de l'arme.
 // userData : muzzle (bout du canon), fore (z de la main gauche, armes à deux mains), mag / pump / bolt / payload (pièces animées).
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 let M = null;
 function mats() {
@@ -186,6 +187,60 @@ const BUILDERS = {
     part(g, "pi.pil", () => B(0.18, 0.1, 0.1), m.pillow, 0, 0.11, 0.52, 0, "payload");
     return { muzzle: [0, 0.11, 0.55], fore: 0.25 };
   },
+  dmr(g, m) {
+    part(g, "dm.grip", () => B(0.03, 0.09, 0.04), m.poly, 0, -0.005, 0, -0.2);
+    part(g, "dm.recv", () => B(0.05, 0.08, 0.5), m.tan, 0, 0.05, 0.16);
+    part(g, "dm.barrel", () => CY(0.012, 0.34, 10), m.metal, 0, 0.055, 0.58);
+    part(g, "dm.mag", () => B(0.035, 0.1, 0.06), m.poly, 0, -0.04, 0.15, 0.1, "mag");
+    part(g, "dm.stock", () => B(0.045, 0.11, 0.28), m.tan, 0, 0.03, -0.24, 0, "stock");
+    part(g, "dm.scope", () => CY(0.022, 0.22, 12), m.poly, 0, 0.115, 0.12);
+    return { muzzle: [0, 0.055, 0.75], fore: 0.26, top: [0, 0.1, 0.12], under: [0, 0.01, 0.42], stock: [0, 0.03, -0.24], scope: true };
+  },
+  burst(g, m) {
+    part(g, "bu.grip", () => B(0.03, 0.09, 0.04), m.poly, 0, -0.005, 0, -0.2);
+    part(g, "bu.recv", () => B(0.052, 0.085, 0.4), m.poly, 0, 0.05, 0.12);
+    part(g, "bu.guard", () => B(0.05, 0.065, 0.2), m.metal, 0, 0.05, 0.37);
+    part(g, "bu.barrel", () => CY(0.011, 0.16, 10), m.metal, 0, 0.055, 0.54);
+    part(g, "bu.mag", () => B(0.035, 0.13, 0.06), m.metal, 0, -0.05, 0.14, 0.2, "mag");
+    part(g, "bu.stock", () => B(0.045, 0.1, 0.24), m.poly, 0, 0.03, -0.2, 0, "stock");
+    part(g, "bu.rail", () => B(0.02, 0.012, 0.3), m.metal, 0, 0.1, 0.15);
+    return { muzzle: [0, 0.055, 0.62], fore: 0.24, top: [0, 0.1, 0.1], under: [0, 0.01, 0.4], stock: [0, 0.03, -0.2] };
+  },
+  doublebarrel(g, m) {
+    part(g, "db.grip", () => B(0.03, 0.09, 0.045), m.wood, 0, -0.01, 0, -0.35);
+    part(g, "db.recv", () => B(0.06, 0.06, 0.12), m.steel, 0, 0.05, 0.05);
+    part(g, "db.b1", () => CY(0.016, 0.5, 10), m.metal, 0.017, 0.06, 0.36);
+    part(g, "db.b2", () => CY(0.016, 0.5, 10), m.metal, -0.017, 0.06, 0.36);
+    part(g, "db.fore", () => B(0.05, 0.035, 0.18), m.wood, 0, 0.03, 0.25);
+    part(g, "db.stock", () => B(0.045, 0.11, 0.3), m.wood, 0, 0.0, -0.22, 0.12, "stock");
+    return { muzzle: [0, 0.06, 0.61], fore: 0.25, top: [0, 0.09, 0.05], under: [0, 0.0, 0.3], stock: [0, 0.0, -0.22], port: [0, 0.06, 0.12] };
+  },
+  crossbow(g, m) {
+    part(g, "cb.grip", () => B(0.03, 0.09, 0.045), m.poly, 0, -0.01, 0, -0.2);
+    part(g, "cb.body", () => B(0.05, 0.05, 0.6), m.wood, 0, 0.04, 0.2);
+    part(g, "cb.bow", () => B(0.6, 0.03, 0.03), m.metal, 0, 0.05, 0.46);
+    part(g, "cb.stock", () => B(0.045, 0.1, 0.22), m.wood, 0, 0.02, -0.2, 0, "stock");
+    part(g, "cb.bolt", () => CY(0.008, 0.4, 6), m.steel, 0, 0.075, 0.25, 0, "payload");
+    return { muzzle: [0, 0.075, 0.5], fore: 0.25, port: [0, 0.075, 0.3] };
+  },
+  axe(g, m) {
+    part(g, "ax.handle", () => B(0.03, 0.03, 0.5), m.wood, 0, 0, 0.14);
+    part(g, "ax.head", () => B(0.012, 0.16, 0.1), m.steel, 0, 0.05, 0.36);
+    return { muzzle: [0, 0.05, 0.42] };
+  },
+  machete(g, m) {
+    part(g, "mc.handle", () => B(0.028, 0.032, 0.13), m.poly, 0, 0, 0.0);
+    part(g, "mc.blade", () => B(0.004, 0.05, 0.4), m.steel, 0, 0.008, 0.26);
+    return { muzzle: [0, 0, 0.46] };
+  },
+  grenadelauncher(g, m) {
+    part(g, "gl.grip", () => B(0.03, 0.09, 0.045), m.poly, 0, -0.01, 0, -0.2);
+    part(g, "gl.drum", () => CY(0.07, 0.16, 12), m.olive, 0, 0.04, 0.12);
+    part(g, "gl.tube", () => CY(0.035, 0.42, 12), m.metal, 0, 0.06, 0.38);
+    part(g, "gl.fore", () => B(0.04, 0.06, 0.12), m.poly, 0, 0.0, 0.3);
+    part(g, "gl.stock", () => B(0.045, 0.1, 0.22), m.olive, 0, 0.03, -0.2, 0, "stock");
+    return { muzzle: [0, 0.06, 0.6], fore: 0.3, port: [0, 0.06, 0.2] };
+  },
   knife(g, m) {
     part(g, "kn.handle", () => B(0.026, 0.03, 0.11), m.poly, 0, 0, 0.0);
     part(g, "kn.guard", () => B(0.05, 0.012, 0.012), m.steel, 0, 0, 0.06);
@@ -251,11 +306,33 @@ function addMods(g, data, mods, m) {
   if (mz) data.muzzle = mz.toArray();
 }
 
+const ANIMATED = new Set(["mag", "pump", "bolt", "payload"]);
+const bakeCache = new Map();
+/** Fusionne les pièces fixes d'une arme par matière : ~10 meshes → 2 à 4 (beaucoup moins d'appels de dessin). */
+function bake(g, key) {
+  let baked = bakeCache.get(key);
+  const fixed = g.children.filter(o => o.isMesh && !ANIMATED.has(o.name));
+  if (!baked) {
+    const byMat = new Map();
+    for (const o of fixed) {
+      o.updateMatrix();
+      let geo = o.geometry.clone().applyMatrix4(o.matrix); if (geo.index) geo = geo.toNonIndexed();
+      for (const n of Object.keys(geo.attributes)) if (!["position", "normal", "uv"].includes(n)) geo.deleteAttribute(n);
+      if (!byMat.has(o.material)) byMat.set(o.material, []); byMat.get(o.material).push(geo);
+    }
+    baked = [...byMat].map(([mat, geos]) => ({ mat, geo: geos.length > 1 ? mergeGeometries(geos, false) : geos[0] })).filter(b => b.geo);
+    bakeCache.set(key, baked);
+  }
+  for (const o of fixed) g.remove(o);
+  for (const b of baked) { const mesh = new THREE.Mesh(b.geo, b.mat); mesh.castShadow = true; g.add(mesh); }
+}
+
 /** Crée le modèle d'un objet, avec les accessoires des mods actifs. */
 export function makeItem(kind, mods = []) {
   const m = mats(), g = new THREE.Group(), build = BUILDERS[kind];
   const data = build ? build(g, m) || {} : {};
   addMods(g, data, mods, m);
+  bake(g, kind + "|" + mods.join(","));
   g.userData = {
     kind, muzzle: new THREE.Vector3(...(data.muzzle || [0, 0, 0.2])), fore: data.fore ?? null,
     port: data.port ? new THREE.Vector3(...data.port) : null, scope: !!data.scope,
@@ -277,6 +354,6 @@ const SVG = {
 export function itemIcon(kind) {
   const map = { pistol: SVG.pistol, pistol_sil: SVG.pistol, revolver: SVG.pistol, charge: SVG.pistol, smg: SVG.smg, smg_sil: SVG.smg, ar: SVG.rifle, ak: SVG.rifle,
     lmg: SVG.rifle, ricochet: SVG.rifle, shotgun: SVG.shotgun, tacshotgun: SVG.shotgun, sniper_tac: SVG.sniper, sniper_heavy: SVG.sniper, rpg: SVG.rpg,
-    flamethrower: "🔥", chicken: "🐔", sausage: "🌭", pillow: "🛏️", knife: "🔪", bat: "🏏", baton: "⚡", pan: "🍳", grenade: "💣", bandage: "🩹", kit: "➕", fists: "✊" };
+    flamethrower: "🔥", dmr: SVG.sniper, burst: SVG.rifle, doublebarrel: SVG.shotgun, crossbow: "🏹", axe: "🪓", machete: "🗡️", grenadelauncher: SVG.rpg, chicken: "🐔", sausage: "🌭", pillow: "🛏️", knife: "🔪", bat: "🏏", baton: "⚡", pan: "🍳", grenade: "💣", bandage: "🩹", kit: "➕", fists: "✊" };
   return map[kind] || "·";
 }

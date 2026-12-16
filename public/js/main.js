@@ -53,6 +53,7 @@ onSettingsChange(k => {
   }
   if (k === "fullscreen") setFullscreen(settings.fullscreen);
   applyGraphics(); if (k === "binds") game?.renderHints();
+  if (k === "slotPrefs") try { game?.room.send("inv:prefs", settings.slotPrefs || {}); } catch {} // emplacements préférés pris en compte tout de suite
 });
 // Plein écran : F11 bascule, et on garde le réglage synchronisé si le navigateur quitte le plein écran
 addEventListener("keydown", e => {
@@ -84,7 +85,7 @@ let leavingGame = false, selectedMode = "playground";
   await Promise.all([loadMapData(), loadCharacterAssets(p => { $("splashBar").style.width = Math.round(p * 100) + "%"; })]);
   $("splashBar").style.width = "100%";
   lobby = buildLobbyStage();
-  lobbyChar = new Character(); lobbyChar.root.rotation.y = -0.35; lobby.scene.add(lobbyChar.root);
+  lobbyChar = new Character(); lobbyChar.idleFlair = true; lobbyChar.root.rotation.y = -0.35; lobby.scene.add(lobbyChar.root);
   applyGraphics();
   $("splashStatus").textContent = "Prêt";
   show("splashBtn");
@@ -117,7 +118,7 @@ async function connect(name) {
     const room = await net.connectSocial(name);
     room.onMessage("me", me => {
       $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
-      lobbyChar?.setSkin(previewSkin || me.skin); renderSkins(); renderQuests(); game?.buildWheel();
+      lobbyChar?.setSkin(previewSkin || me.skin); renderSkins(); renderQuests(); renderEmoteLocker(); game?.buildWheel();
       const seen = Number(localStorage.getItem("proto.questsSeen") || 0), nq = (me.quests || []).length;
       $("questsBadge").textContent = nq - seen > 0 ? `+${nq - seen}` : ""; show("questsBadge", nq - seen > 0);
     });
@@ -159,8 +160,10 @@ async function reconnect() { try { await connect(net.me?.name || net.savedName);
 function loading(text) { show("loading", !!text); if (text) $("loadingText").textContent = text; }
 
 // ---------- Lobby ----------
+const paintMusicBtn = () => { const on = settings.lobbyMusic !== false; $("musicBtn").classList.toggle("off", !on); $("musicBtn").title = on ? "Couper la musique du lobby" : "Remettre la musique du lobby"; };
+$("musicBtn").onclick = () => { settings.lobbyMusic = settings.lobbyMusic === false; saveSettings("lobbyMusic"); audio.setLobbyMusic(settings.lobbyMusic); paintMusicBtn(); };
 function enterLobby() {
-  state = "lobby"; show("lobby"); show("hud", false); document.body.classList.remove("menu-open");
+  state = "lobby"; show("lobby"); show("hud", false); document.body.classList.remove("menu-open"); show("musicBtn"); paintMusicBtn();
   audio.stopAmbience(); audio.startMusic();
   net.setStatus("lobby");
   renderSkins(); refreshParty(); requestPublic(); syncLobbyMembers();
@@ -249,26 +252,63 @@ $("skinSelectBtn").onclick = () => { if (previewSkin) { net.social?.send("skin:s
 // ---------- Quêtes : progression, récompenses (skins et emotes) ----------
 const TIER_ORDER = ["easy", "medium", "hard", "epic"];
 function questForReward(type, id) { return (net.me?.prog?.quests || []).find(q => q.reward?.type === type && q.reward.id === id) || null; }
+let questFilter = "all";
+$("questFilter").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; questFilter = b.dataset.qf; $("questFilter").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); audio.play("click"); renderQuests(); });
+/** Mods à débloquer présentés comme des quêtes (même progression que l'écran des mods). */
+function modQuests() {
+  const out = [], unl = net.me?.unlocked?.mods || [];
+  for (const id in S.MODS) {
+    const m = S.MODS[id];
+    for (const kind of m.unlockBy ? Object.keys(m.unlockBy) : [null]) {
+      const c = kind ? m.unlockBy[kind] : m.unlock; if (!c) continue;
+      const key = kind ? `${id}@${kind}` : id, n = c.n;
+      out.push({ id: "mod_" + key, tier: n <= 5 ? "easy" : n <= 15 ? "medium" : n <= 1500 ? "hard" : "epic", name: `Mod « ${m.name} »${kind ? ` (${S.def(kind).name})` : ""}`, desc: m.desc, stat: c.stat, n, reward: { type: "mod", id: key }, done: unl.includes(key) });
+    }
+  }
+  return out;
+}
 function renderQuests() {
   const P = net.me?.prog || { quests: [], tiers: {} }, done = new Set(net.me?.quests || []);
   const total = P.quests.length, n = P.quests.filter(q => done.has(q.id)).length;
   const skinsN = (net.me?.unlocked?.skins || []).length, emotesN = EMOTES.filter(e => !e.quest || (net.me?.unlocked?.emotes || []).includes(e.id)).length;
   $("questSummary").innerHTML = `<div class="qs-chip">Quêtes : <b>${n} / ${total}</b></div><div class="qs-chip">Skins : <b>${skinsN} / ${SKINS.length}</b></div><div class="qs-chip">Emotes : <b>${emotesN} / ${EMOTES.length}</b></div>` +
     `<div class="qs-chip">Éliminations : <b>${statValue("kills")}</b></div><div class="qs-chip">Parties : <b>${statValue("games")}</b></div>`;
+  const all = [...P.quests, ...modQuests()].filter(q => questFilter === "all" || q.reward?.type === questFilter);
   $("questList").innerHTML = TIER_ORDER.map(t => {
-    const list = P.quests.filter(q => q.tier === t); if (!list.length) return "";
+    const list = all.filter(q => q.tier === t); if (!list.length) return "";
     return `<div class="q-tier">${(P.tiers || {})[t] || t}</div>` + list.map(q => {
-      const have = Math.min(q.n, Math.floor(statValue(q.stat))), ok = done.has(q.id), pct = ok ? 100 : Math.round(have / q.n * 100);
+      const have = Math.min(q.n, Math.floor(statValue(q.stat))), ok = q.done ?? done.has(q.id), pct = ok ? 100 : Math.round(have / q.n * 100);
       const r = q.reward || {}, em = r.type === "emote" ? EMOTES.find(e => e.id === r.id) : null;
-      const art = r.type === "skin" ? skinArt(r.id) : em ? em.icon : "🎁";
+      const art = r.type === "skin" ? skinArt(r.id) : em ? em.icon : r.type === "mod" ? "🔧" : "🎁";
       return `<div class="quest ${ok ? "done" : ""}"><div><div class="q-name">${ok ? "✔ " : ""}${q.name}</div><div class="q-desc">${q.desc}</div><div class="q-bar"><div style="width:${pct}%"></div></div><div class="q-prog">${ok ? "Terminée" : `${have} / ${q.n}`}</div></div>
-        <div class="q-reward"><div class="q-art">${art}</div><div>${r.type === "skin" ? (SKINS.find(s => s.id === r.id)?.name || r.id) : em ? em.label : ""}<span class="muted">${r.type === "skin" ? "Skin" : "Emote"}${ok ? " · débloqué" : ""}</span></div></div></div>`;
+        <div class="q-reward"><div class="q-art">${art}</div><div>${r.type === "skin" ? (SKINS.find(s => s.id === r.id)?.name || r.id) : em ? em.label : r.type === "mod" ? "Mod d'arme" : ""}<span class="muted">${r.type === "skin" ? "Skin" : r.type === "mod" ? "Mod" : "Emote"}${ok ? " · débloqué" : ""}</span></div></div></div>`;
     }).join("");
   }).join("");
 }
 const statValue = path => path.split(".").reduce((o, k) => (o == null ? 0 : o[k]), net.me?.stats || {}) || 0;
 /** Emotes disponibles pour ce joueur (les 8 de base + celles débloquées par les quêtes). */
-function availableEmotes() { const u = net.me?.unlocked?.emotes || []; return EMOTES.filter(e => !e.quest || u.includes(e.id)); }
+function availableEmotes() {
+  const u = net.me?.unlocked?.emotes || [], set = net.me?.emoteSet;
+  if (set?.length) return set.map(id => EMOTES.find(e => e.id === id)).filter(Boolean); // emotes choisies dans le casier
+  return EMOTES.filter(e => !e.quest || u.includes(e.id));
+}
+/** Casier : emotes équipées pour la roue (8 max), conditions des emotes verrouillées. */
+function renderEmoteLocker() {
+  const u = net.me?.unlocked?.emotes || [], set = net.me?.emoteSet?.length ? net.me.emoteSet : availableEmotes().slice(0, 8).map(e => e.id);
+  $("emoteGrid").innerHTML = EMOTES.map(e => {
+    const unlocked = !e.quest || u.includes(e.id), on = set.includes(e.id), q = questForReward("emote", e.id);
+    return `<button class="emote-card ${on ? "on" : ""} ${unlocked ? "" : "locked"}" data-em="${e.id}" ${unlocked ? "" : "disabled"}><span class="ec-ico">${e.icon}</span><span class="ec-name">${e.label}</span>
+      <span class="ec-state">${on ? "ÉQUIPÉE" : unlocked ? "Disponible" : q ? `🔒 ${q.desc} (${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n})` : "🔒"}</span></button>`;
+  }).join("");
+}
+$("emoteGrid").addEventListener("click", e => {
+  const b = e.target.closest("[data-em]"); if (!b || b.disabled) return;
+  const cur = net.me?.emoteSet?.length ? [...net.me.emoteSet] : availableEmotes().slice(0, 8).map(x => x.id), id = b.dataset.em;
+  const next = cur.includes(id) ? cur.filter(x => x !== id) : cur.length >= 8 ? (toast("8 emotes au maximum dans la roue : retires-en une d'abord.", "error"), null) : [...cur, id];
+  if (!next) return;
+  if (!next.length) { toast("Garde au moins une emote.", "error"); return; }
+  net.me.emoteSet = next; net.social?.send("emotes:set", next); audio.play("equip"); renderEmoteLocker();
+});
 
 // ---------- Roue d'emotes dans le lobby (clic sur une emote) ----------
 let lobbyDance = null;
@@ -333,7 +373,7 @@ async function enterGame(room) {
   if (net.game !== room) return; // quitté entre-temps
   loading(false);
   leavingGame = false;
-  state = "game"; show("lobby", false); show("hud"); closePanel(true); updateLobbyLabels(); closeLobbyWheel(); lobbyDance?.(); lobbyDance = null;
+  state = "game"; show("lobby", false); show("hud"); show("musicBtn", false); closePanel(true); updateLobbyLabels(); closeLobbyWheel(); lobbyDance?.(); lobbyDance = null;
   audio.stopMusic(); audio.startAmbience(); audio.play("spawn");
   game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId });
   $("hudMap").textContent = "· " + (mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");

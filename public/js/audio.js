@@ -480,8 +480,19 @@ class AudioEngine {
     if (!this.ctx || this.musicOn) return;
     this.musicOn = true;
     const t = this.ctx.currentTime;
-    this.musicBus.gain.cancelScheduledValues(t); this.musicBus.gain.setTargetAtTime(1, t, 0.8);
-    if (this.timer) return;
+    this.musicBus.gain.cancelScheduledValues(t); this.musicBus.gain.setTargetAtTime(settings.lobbyMusic === false ? 0 : 1, t, 0.8);
+    // musique du lobby : le morceau "Prototype Ost1" (fichier), en boucle
+    if (!this.lobbyEl) {
+      this.lobbyEl = new Audio("audio/lobby.ogg"); this.lobbyEl.loop = true; this.lobbyEl.crossOrigin = "anonymous";
+      try { this.ctx.createMediaElementSource(this.lobbyEl).connect(this.musicBus); } catch { this.lobbyEl = null; }
+      if (this.lobbyEl) { this.lobbyEl.addEventListener("error", () => { this.lobbyFailed = true; this.startProcedural(); }, { once: true }); }
+    }
+    if (this.lobbyEl && !this.lobbyFailed) { if (this.lobbyEl.paused) this.lobbyEl.play().catch(() => {}); return; }
+    this.startProcedural();
+  }
+  /** Musique générée (secours si le fichier ne se charge pas). */
+  startProcedural() {
+    if (this.timer || !this.musicOn) return;
     this.bpm = 92; this.step = 0; this.nextTime = this.ctx.currentTime + 0.1;
     this.musicDry = this.ctx.createGain(); this.musicDry.connect(this.musicBus);
     this.delay = this.ctx.createDelay(1); this.delay.delayTime.value = 60 / this.bpm * 0.75;
@@ -494,7 +505,12 @@ class AudioEngine {
     this.musicOn = false;
     const t = this.ctx.currentTime;
     this.musicBus.gain.cancelScheduledValues(t); this.musicBus.gain.setTargetAtTime(0, t, 0.6);
-    setTimeout(() => { if (!this.musicOn) { clearInterval(this.timer); this.timer = null; } }, 4000);
+    setTimeout(() => { if (!this.musicOn) { clearInterval(this.timer); this.timer = null; this.lobbyEl?.pause(); } }, 4000);
+  }
+  /** Bouton du lobby : couper / remettre la musique. */
+  setLobbyMusic(on) {
+    if (!this.ctx) return;
+    this.musicBus.gain.cancelScheduledValues(this.ctx.currentTime); this.musicBus.gain.setTargetAtTime(on && this.musicOn ? 1 : 0, this.ctx.currentTime, 0.3);
   }
   schedule() {
     const spb = 60 / this.bpm / 4; // double-croche

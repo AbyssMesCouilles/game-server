@@ -24,7 +24,7 @@ export async function loadCharacterAssets(onProgress) {
 }
 
 // ---------- Skins : motif, matière et accessoires (skins.js) ----------
-import { SKINS, SKIN_BY_ID, skinTextures, skinSwatch, buildAccessory } from "./skins.js";
+import { SKINS, SKIN_BY_ID, skinTextures, skinSwatch, buildAccessory, buildModel } from "./skins.js";
 export { SKINS, skinSwatch };
 let liteTextures = false; // mode performance : textures de skins plus petites
 export function setLiteSkins(on) { liteTextures = !!on; }
@@ -232,6 +232,13 @@ export class Character {
       m.color.copy(m.userData.rest.color); m.emissive.copy(m.userData.rest.emissive);
       if (hadMaps[0] !== !!m.map || hadMaps[1] !== !!m.emissiveMap) m.needsUpdate = true;
     }
+    // modèle entièrement différent : formes fixées sur les os, la tenue d'origine est masquée
+    if (this.model) { for (const m of this.model.meshes) { m.removeFromParent(); m.geometry.dispose(); } for (const m of this.model.materials) m.dispose(); this.model = null; }
+    const body = this.bodyMeshes ||= (() => { const l = []; this.pivot.traverse(o => { if (o.isSkinnedMesh) l.push(o); }); return l; })();
+    if (s.model && this.bones?.Hips) { this.model = buildModel(s.model, this.bones); for (const b of body) b.visible = !this.model; }
+    else for (const b of body) b.visible = true;
+    this.flashMats = this.model ? this.model.materials : this.materials;
+    for (const m of this.flashMats || []) m.userData.rest ??= { color: m.color.clone(), emissive: m.emissive.clone() };
     // accessoires : chapeaux, casques, sac… (purement visuels : la hitbox ne change pas)
     for (const a of this.accessories || []) a.removeFromParent();
     this.accessories = (s.acc || []).map(n => { const g = buildAccessory(n, s); this.root.add(g); return g; });
@@ -271,6 +278,8 @@ export class Character {
   flash() { this.flashT = 0; }
   setAimPitch(p) { this.aimPitch = p; }
   setAiming(on) { this.aiming = on; }
+  /** Direction du déplacement par rapport au regard (radians) : jambes orientées dans le sens de la marche, buste vers l'avant. */
+  setMoveDir(a) { this.moveDir = a; }
   /** Objet tenu (type d'arme + mods visibles). */
   setWeapon(kind, mods = []) {
     this.weapon = kind || "fists"; this.weaponMods = mods || [];
@@ -372,7 +381,7 @@ export class Character {
     this.downW += ((this.isDown ? 1 : 0) - this.downW) * Math.min(1, dt * 10);
     if (this.flashT >= 0) { // flash rouge quand on est touché (teinte : marche aussi sur les skins lumineux)
       this.flashT += dt; const k = Math.max(0, 1 - this.flashT / 0.18);
-      for (const m of this.materials) { const r = m.userData.rest; if (!r) continue; m.color.copy(r.color).lerp(flashRed, 0.75 * k); m.emissive.copy(r.emissive).lerp(flashRed, 0.6 * k); }
+      for (const m of this.flashMats || this.materials) { const r = m.userData.rest; if (!r) continue; m.color.copy(r.color).lerp(flashRed, 0.75 * k); m.emissive.copy(r.emissive).lerp(flashRed, 0.6 * k); }
       if (k <= 0) this.flashT = -1;
     }
     this.stepPhase += dt * Math.max(2, speed * 2.6);
@@ -390,8 +399,12 @@ export class Character {
       if ((this.state === "aim" || this.state === "crouchwalk") && speed < 0.3) { target.Walk = 0; target.Idle = 1; }
       const k = Math.min(1, dt * 9);
       for (const n in target) { this.weights[n] += (target[n] - this.weights[n]) * k; this.actions[n]?.setEffectiveWeight(this.weights[n]); }
-      if (this.actions.Walk) this.actions.Walk.timeScale = ts;
-      if (this.actions.Run) this.actions.Run.timeScale = ts;
+      // à reculons : l'animation de marche est jouée à l'envers ; de côté : le bassin pivote (voir applyBones)
+      const back = Math.abs(this.moveDir || 0) > 2.1 && speed > 0.4;
+      if (this.actions.Walk) this.actions.Walk.timeScale = back ? -ts : ts;
+      if (this.actions.Run) this.actions.Run.timeScale = back ? -ts : ts;
+      this.twist = (this.twist || 0) + ((speed > 0.4 && !back ? Math.max(-1.0, Math.min(1.0, this.moveDir || 0)) : back ? Math.max(-0.6, Math.min(0.6, Math.PI - Math.abs(this.moveDir)) * Math.sign(this.moveDir || 1) * -1) : 0) - (this.twist || 0)) * Math.min(1, dt * 8);
+      this.idleT = (this.idleT || 0) + dt;
       this.mixer.update(dt);
     }
 
@@ -459,6 +472,25 @@ export class Character {
     };
     const footAt = (x, y, z) => this.root.localToWorld(tmpD.set(x, y, z)).clone();
 
+    // Marche de côté : bassin et jambes tournés vers le déplacement, buste qui reste face au regard
+    if (!this.overlay && b.Hips && b.Spine && Math.abs(this.twist || 0) > 0.02 && !this.ragdoll) {
+      vRight.set(0, 1, 0);
+      qA.setFromAxisAngle(vRight, this.twist); b.Hips.getWorldQuaternion(qB); qB.premultiply(qA);
+      b.Hips.parent.getWorldQuaternion(qA).invert(); b.Hips.quaternion.copy(qA.multiply(qB)); b.Hips.updateMatrixWorld(true);
+      qA.setFromAxisAngle(vRight, -this.twist * 0.9); b.Spine.getWorldQuaternion(qB); qB.premultiply(qA);
+      b.Spine.parent.getWorldQuaternion(qA).invert(); b.Spine.quaternion.copy(qA.multiply(qB)); b.Spine.updateMatrixWorld(true);
+      this.pivot.getWorldQuaternion(qC);
+    }
+    // Attente au lobby : respiration, regard qui balaie la scène, transfert de poids
+    if (this.idleFlair && !this.overlay && this.state === "idle" && b.Head && b.Spine2) {
+      const t = this.idleT || 0, look = Math.sin(t * 0.37) * 0.45 + Math.sin(t * 0.11) * 0.2, nod = Math.sin(t * 0.23) * 0.08;
+      vRight.set(0, 1, 0).applyQuaternion(qC); qA.setFromAxisAngle(vRight, look);
+      b.Head.getWorldQuaternion(qB); qB.premultiply(qA); vRight.set(1, 0, 0).applyQuaternion(qC); qD.setFromAxisAngle(vRight, nod); qB.premultiply(qD);
+      b.Head.parent.getWorldQuaternion(qA).invert(); b.Head.quaternion.copy(qA.multiply(qB)); b.Head.updateMatrixWorld(true);
+      const br = Math.sin(t * 1.6) * 0.025; vRight.set(1, 0, 0).applyQuaternion(qC); qA.setFromAxisAngle(vRight, -br);
+      b.Spine2.getWorldQuaternion(qB); qB.premultiply(qA); b.Spine2.parent.getWorldQuaternion(qA).invert(); b.Spine2.quaternion.copy(qA.multiply(qB)); b.Spine2.updateMatrixWorld(true);
+      this.pivot.position.x = Math.sin(t * 0.5) * 0.025; this.pivot.rotation.z += Math.sin(t * 0.5) * 0.02;
+    }
     // Buste qui suit la visée (haut / bas)
     if (!this.overlay && b.Spine1 && Math.abs(this.aimPitch) > 0.02) {
       vRight.set(-1, 0, 0).applyQuaternion(qC);
@@ -689,6 +721,9 @@ export class Character {
   }
   /** Referme chaque phalange vers la paume. */
   curlFingers(side, curl, isRight) {
+    const fs = this.fingersSet ||= {};
+    if (this.lod && fs[side] === this.weapon) return; // de loin : doigts posés une fois, pas recalculés
+    fs[side] = this.lod ? this.weapon : "";
     const b = this.bones, hand = b[side + "Hand"], mid = b[side + "HandMiddle1"], idx = b[side + "HandIndex1"], pin = b[side + "HandPinky1"];
     if (!mid || !idx || !pin) return;
     hand.getWorldPosition(oA); mid.getWorldPosition(oB); oF0.subVectors(oB, oA).normalize();
@@ -726,7 +761,7 @@ export class Character {
     this.root.getWorldQuaternion(oQ0).invert(); item.quaternion.copy(oQ0).multiply(oQ1);
   }
 
-  dispose() { this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); this.itemCache.clear(); for (const a of this.accessories || []) a.removeFromParent(); }
+  dispose() { if (this.model) { for (const m of this.model.meshes) m.geometry.dispose(); for (const m of this.model.materials) m.dispose(); } this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); this.itemCache.clear(); for (const a of this.accessories || []) a.removeFromParent(); }
 }
 
 /** Petite illustration SVG pour les cartes de skin. */
