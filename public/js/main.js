@@ -254,6 +254,8 @@ const TIER_ORDER = ["easy", "medium", "hard", "epic"];
 function questForReward(type, id) { return (net.me?.prog?.quests || []).find(q => q.reward?.type === type && q.reward.id === id) || null; }
 let questFilter = "all";
 $("questFilter").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; questFilter = b.dataset.qf; $("questFilter").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); audio.play("click"); renderQuests(); });
+let questState = "all";
+$("questState").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; questState = b.dataset.qs; $("questState").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); audio.play("click"); renderQuests(); });
 /** Mods à débloquer présentés comme des quêtes (même progression que l'écran des mods). */
 function modQuests() {
   const out = [], unl = net.me?.unlocked?.mods || [];
@@ -273,7 +275,9 @@ function renderQuests() {
   const skinsN = (net.me?.unlocked?.skins || []).length, emotesN = EMOTES.filter(e => !e.quest || (net.me?.unlocked?.emotes || []).includes(e.id)).length;
   $("questSummary").innerHTML = `<div class="qs-chip">Quêtes : <b>${n} / ${total}</b></div><div class="qs-chip">Skins : <b>${skinsN} / ${SKINS.length}</b></div><div class="qs-chip">Emotes : <b>${emotesN} / ${EMOTES.length}</b></div>` +
     `<div class="qs-chip">Éliminations : <b>${statValue("kills")}</b></div><div class="qs-chip">Parties : <b>${statValue("games")}</b></div>`;
-  const all = [...P.quests, ...modQuests()].filter(q => questFilter === "all" || q.reward?.type === questFilter);
+  const all = [...P.quests, ...modQuests()].filter(q => (questFilter === "all" || q.reward?.type === questFilter)
+    && (questState === "all" || (questState === "done") === !!(q.done ?? done.has(q.id))));
+  if (!all.length) { $("questList").innerHTML = `<div class="muted q-empty">${questState === "done" ? "Rien d'obtenu dans cette catégorie pour l'instant." : "Tout est obtenu dans cette catégorie !"}</div>`; return; }
   $("questList").innerHTML = TIER_ORDER.map(t => {
     const list = all.filter(q => q.tier === t); if (!list.length) return "";
     return `<div class="q-tier">${(P.tiers || {})[t] || t}</div>` + list.map(q => {
@@ -459,7 +463,7 @@ $("pgOptions").addEventListener("click", e => {
   audio.play("click"); saveSettings("pg"); renderPgOptions();
 });
 
-function teardownGame() { game?.dispose(); game = null; if (document.pointerLockElement) document.exitPointerLock(); }
+function teardownGame() { game?.dispose(); game = null; $("killNotice").classList.remove("show"); if (document.pointerLockElement) document.exitPointerLock(); }
 function exitGameToLobby() { teardownGame(); closePanel(true); enterLobby(); }
 async function leaveGame() { leavingGame = true; audio.play("back"); await net.leaveGame(); exitGameToLobby(); }
 

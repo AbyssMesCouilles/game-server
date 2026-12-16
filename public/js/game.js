@@ -369,6 +369,8 @@ export class PlaygroundGame {
     el.innerHTML = `<span class="kn-label">VOUS AVEZ ÉLIMINÉ</span> <b></b>${head ? ' <span class="kn-head">TÊTE</span>' : ""}${streak >= 2 ? ` <span class="kn-streak">🔥 ${streak}</span>` : ""}`;
     el.querySelector("b").textContent = name;
     el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
+    // l'animation repartirait au prochain affichage du HUD (nouvelle partie) : on retire la classe une fois finie
+    clearTimeout(this.killNoticeT); this.killNoticeT = setTimeout(() => el.classList.remove("show"), 2700);
   }
 
   /** Petit message au centre (objet ramassé…). */

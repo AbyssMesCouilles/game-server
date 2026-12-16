@@ -611,3 +611,4 @@ body.menu-open .hud-bl { display: none; }
 .hud-bl { background: linear-gradient(180deg, rgba(14,18,24,0.75), rgba(9,12,17,0.6)); }
 .kf { background: linear-gradient(90deg, rgba(9,12,17,0.55), rgba(9,12,17,0.88)); }
 .scoreboard { background: rgba(9,12,17,0.96); }
+.q-empty { padding: 18px 4px; }
