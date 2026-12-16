@@ -967,16 +967,9 @@ function cemetery() {
 //  Cheval (décor) : corps, cou, tête, pattes, crinière, queue ; une boîte de collision invisible
 // =====================================================================
 function horse(m, x, z, rot = 0, color = "6b4426") {
-  const c = Math.cos(rot), s = Math.sin(rot), P = (dx, dz) => [x + dx * c - dz * s, z + dx * s + dz * c];
-  const dark = color === "1e1a18" ? "3a3430" : "2a1a10";
-  const piece = (dx, dz, y0, y1, w, l, look = "paint", col = color) => { const [px, pz] = P(dx, dz); m.deco({ look, color: col, min: [px - w / 2, y0, pz - l / 2], max: [px + w / 2, y1, pz + l / 2], rotY: -rot }); };
-  piece(0, 0, 1.0, 1.65, 0.6, 1.6);                         // corps
-  piece(0, 0.85, 1.4, 2.1, 0.32, 0.35);                     // cou
-  piece(0, 1.12, 1.85, 2.2, 0.28, 0.55);                    // tête
-  piece(0, 0.82, 1.65, 2.2, 0.08, 0.3, "paint", dark);       // crinière
-  for (const [lx, lz] of [[-0.2, 0.6], [0.2, 0.6], [-0.2, -0.6], [0.2, -0.6]]) { piece(lx, lz, 0, 1.05, 0.13, 0.13); piece(lx, lz, 0, 0.12, 0.15, 0.16, "paint", "1a1410"); }
-  piece(0, -0.85, 0.9, 1.55, 0.08, 0.12, "paint", dark);     // queue
-  const [bx, bz] = P(0, 0.2); m.box(bx - 0.5, 0, bz - 0.5, bx + 0.5, 1.7, bz + 0.5, "paint", "wood", false, { hidden: true });
+  m.deco({ type: "horse", x: r2(x), z: r2(z), rot, color }); // modèle détaillé et animé côté client
+  const c = Math.cos(rot), s = Math.sin(rot), bx = x + 0.2 * -s * 0 + 0.2 * s, bz = z + 0.2 * c;
+  m.box(bx - 0.5, 0, bz - 0.5, bx + 0.5, 1.7, bz + 0.5, "paint", "wood", false, { hidden: true });
 }
 /** Clôture en bois (basse : on l'enjambe), le long de x ou z. */
 function fence(m, x0, z0, x1, z1) {

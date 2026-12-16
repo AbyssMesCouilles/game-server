@@ -204,7 +204,7 @@ export class PlaygroundGame {
           if (p.skin && this.me.skin !== p.skin) this.me.setSkin(p.skin);
           if (p.hp !== this.hp) { this.hp = p.hp; this.updateHpUi(); }
           if (p.sh !== this.sh) { const hit = p.sh < (this.sh || 0); this.sh = p.sh; this.updateShieldUi(hit); }
-          if (p.ar !== this.ar) { this.ar = p.ar; this.updateArmorUi(); this.me.setVest(p.ar > 0); }
+          if (p.ar !== this.ar) { this.ar = p.ar; this.updateArmorUi(); this.me.setVest(p.ar > 0, p.ar > 0); }
           if (p.burning !== this.burning) { this.burning = p.burning; this.dom.burn.classList.toggle("on", p.burning); if (p.burning) audio.play("burn"); }
           if (!p.down && this.downT > 0.15) this.downT = 0.15;
           if (!p.stunned && this.stunT > 0.15) this.stunT = 0.15;
@@ -215,7 +215,7 @@ export class PlaygroundGame {
       }
       const r = { state: p, char: new Character(p.skin), target: new THREE.Vector3(p.x, p.y, p.z), ry: p.ry, emoteSeq: p.emoteSeq, punchSeq: p.punchSeq,
         stepDist: 0, last: new THREE.Vector3(p.x, p.y, p.z), prevAnim: p.anim, snaps: [{ t: performance.now(), x: p.x, y: p.y, z: p.z, ry: p.ry }] };
-      r.char.root.position.copy(r.target); this.scene.add(r.char.root); r.char.setVest(p.ar > 0); r.char.setBag(p.bag); r.jetSeq = p.jet;
+      r.char.root.position.copy(r.target); this.scene.add(r.char.root); r.char.setVest(p.ar > 0, p.ar > 0); r.char.setBag(p.bag); r.jetSeq = p.jet;
       r.tag = document.createElement("div"); r.tag.className = "nametag";
       r.tag.innerHTML = `<div class="nt-name"></div><div class="nt-sh"><div></div></div><div class="nt-hp"><div></div></div>`; r.tag.querySelector(".nt-name").textContent = p.name;
       this.dom.tags.appendChild(r.tag);
@@ -238,7 +238,7 @@ export class PlaygroundGame {
         } else if (!p.ts && (!last || last.x !== p.x || last.z !== p.z || last.y !== p.y)) { r.snaps.push({ t: recv, x: p.x, y: p.y, z: p.z, ry: p.ry }); if (r.snaps.length > 40) r.snaps.shift(); }
         r.target.set(p.x, p.y, p.z); r.ry = p.ry;
         if (r.char.healing !== p.healing) r.char.setHealing(p.healing);
-        if ((p.ar > 0) !== !!r.char.vestOn) r.char.setVest(p.ar > 0);
+        if ((p.ar > 0) !== !!r.char.vestConfirmed) r.char.setVest(p.ar > 0, p.ar > 0);
         if (p.bag !== r.char.bagId) r.char.setBag(p.bag);
         if (p.jet !== r.jetSeq) { if (r.jetSeq != null) { r.jetT = JET.show; r.char.showJetpack(JET.show); audio.play("jetpack", this.spatial(r.char.root.position)); } r.jetSeq = p.jet; }
         if (p.emoteSeq !== r.emoteSeq) {
@@ -257,7 +257,7 @@ export class PlaygroundGame {
         if (r.char.weapon !== p.weapon || r.wmods !== p.wmods) { r.wmods = p.wmods; r.char.setWeapon(p.weapon, p.wmods ? p.wmods.split(",") : []); }
         if (r.char.isDown !== p.down) r.char.setDown(p.down);
         if (r.char.stunned !== p.stunned) { r.char.setStunned(p.stunned); if (p.stunned) this.fx.zap(this.v1.copy(r.char.root.position).setY(r.char.root.position.y + 1.2)); }
-        r.char.setLean(p.anim === "sprint" ? 0.14 : 0, 0);
+        r.char.setLean(p.anim === "sprint" ? 0.14 : p.anim === "run" ? 0.06 : 0, 0);
         r.tag.querySelector(".nt-hp > div").style.width = p.hp + "%";
         const shEl = r.tag.querySelector(".nt-sh"); shEl.style.display = p.sh > 0 ? "" : "none"; shEl.firstChild.style.width = p.sh + "%";
       });
@@ -817,6 +817,9 @@ export class PlaygroundGame {
     for (const r of this.remotes.values()) if (r.jetT > 0) { r.jetT -= dt; if (r.char.root.visible && this.frame % 2 === 0) this.fx.jetFlame(r.char.backWorld?.() || r.char.root.position.clone().setY(r.char.root.position.y + 1.2)); }
     this.updateJetHud();
     this.world.update?.(dt, this.camera.position); // météo (pluie)
+    // liquide versé dans la bouche (soi + joueurs visibles)
+    if (this.me.pour) this.fx.pourStream(this.me.pour);
+    for (const r of this.remotes.values()) if (r.char.pour && r.char.root.visible) this.fx.pourStream(r.char.pour);
     this.sendT += dt; if (this.sendT >= SEND_INTERVAL) this.sendState();
   }
 
@@ -924,7 +927,6 @@ export class PlaygroundGame {
         const t = (performance.now() - this.heal.start) / 1000, T = S.def(this.heal.kind).heal.time;
         this.dom.healFill.style.width = Math.min(100, t / T * 100) + "%";
         if (Math.floor(t / 1.9) !== Math.floor((t - dt) / 1.9) && t < T - 0.5) audio.play(this.heal.kind === "bandage" || this.heal.kind === "kit" ? "bandage" : "drink", { vol: 0.5 });
-        if (this.heal.kind === "alcohol" && Math.random() < dt * 22) this.fx.spill(this.me.handWorld?.("Right") || this.pos.clone().setY(this.pos.y + 1.5), 0xc8862a); // ça coule partout
         if (t >= T) { this.room.send("heal:finish"); this.heal = null; this.me.setHealing(""); this.dom.healBar.classList.add("hidden"); }
       }
     }
@@ -965,7 +967,11 @@ export class PlaygroundGame {
     let d = this.facing - this.me.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
     const turn = d * Math.min(1, dt * (this.aiming ? 30 : 14));
     this.me.root.rotation.y += turn;
-    this.me.setLean(sprinting ? 0.16 : hs > 3 ? 0.06 : 0, clamp(-turn / Math.max(dt, 1e-3) * 0.03, -0.18, 0.18) * (hs / SPEED.sprint));
+    // dynamisme : on se penche en accélérant, on se redresse en freinant, on s'incline dans les virages et en pas chassés
+    const acc = (hs - (this.prevHs ?? hs)) / Math.max(dt, 1e-3); this.prevHs = hs;
+    this.accLean = (this.accLean || 0) + (clamp(acc * 0.022, -0.16, 0.2) * (this.onGround ? 1 : 0.3) - (this.accLean || 0)) * Math.min(1, dt * 7);
+    const side = this.vel.x * Math.cos(this.me.root.rotation.y) - this.vel.z * Math.sin(this.me.root.rotation.y);
+    this.me.setLean((sprinting ? 0.16 : hs > 3 ? 0.06 : 0) + this.accLean, clamp(-turn / Math.max(dt, 1e-3) * 0.03, -0.18, 0.18) * (hs / SPEED.sprint) + clamp(side * 0.018, -0.1, 0.1));
     this.me.setAimPitch(this.aiming || this.faceT > 0 ? this.pitch : this.pitch * 0.4);
     { let md = hs > 0.4 ? Math.atan2(this.vel.x, this.vel.z) - this.me.root.rotation.y : 0; md = Math.atan2(Math.sin(md), Math.cos(md)); this.me.setMoveDir(md); }
     this.me.setAiming((this.aiming || this.faceT > 0) && !!this.st.mag);

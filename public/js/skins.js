@@ -275,7 +275,7 @@ const segGeo = new Map();
 /** Construit le modèle sur les os du personnage. Renvoie les meshes ajoutés et leurs matières (propres au personnage, pour le flash). */
 export function buildModel(name, bones) {
   const M = MODELS[name]; if (!M) return null;
-  const mats = new Map(), meshes = [];
+  const mats = new Map(), meshes = []; let mouth = null;
   const mat = col => { if (!mats.has(col)) mats.set(col, new THREE.MeshStandardMaterial({ color: col, roughness: M.rough ?? 0.6, metalness: M.metal || 0.05 })); return mats.get(col); };
   const sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
   const addTo = (bone, geo, col, opts = {}) => {
@@ -335,7 +335,7 @@ export function buildModel(name, bones) {
         if (F.ears !== false) addTo(head, new THREE.SphereGeometry(0.028 / s, 10, 8), F.skin || j.col, { pos: at(x * 2.75, 0.0, 0) }).scale.set(0.45, 1, 0.8);
       }
       addTo(head, new THREE.ConeGeometry(0.017 / s, 0.04 / s, 10), F.skin || j.col, { pos: at(0, -0.005, z + 0.012), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) });
-      addTo(head, new RoundedBoxGeometry(0.045 / s, 0.01 / s, 0.012 / s, 2, 0.004 / s), F.mouth || "#6a2a22", { pos: at(0, -0.05, z - 0.008) });
+      mouth = addTo(head, new RoundedBoxGeometry(0.045 / s, 0.01 / s, 0.012 / s, 2, 0.004 / s), F.mouth || "#2a0a08", { pos: at(0, -0.05, z - 0.008) }); mouth.userData.y0 = mouth.position.y;
       if (F.hair) addTo(head, new THREE.SphereGeometry(j.a * 1.04 / s, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), F.hair, { pos: at(0, 0.012, -0.012) });
     }
     const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
@@ -354,7 +354,7 @@ export function buildModel(name, bones) {
   if (M.straps && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; for (const x of [-0.09, 0.09]) addTo(bones.Spine2, new THREE.BoxGeometry(0.045 / s, 0.3 / s, 0.27 / s), M.straps, { pos: new THREE.Vector3(x / s, -0.02 / s, 0) }); for (const x of [-0.08, 0.08]) addTo(bones.Spine2, new THREE.SphereGeometry(0.018 / s, 10, 8), "#e8c83a", { pos: new THREE.Vector3(x / s, 0.06 / s, 0.14 / s), material: new THREE.MeshStandardMaterial({ color: "#e8c83a", metalness: 0.7, roughness: 0.3 }) }); }
   if (M.tail && bones.Hips) { bones.Hips.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Hips, new THREE.CylinderGeometry(0.012 / s, 0.02 / s, 0.45 / s, 6), "#8a1a1a", { pos: new THREE.Vector3(0, -0.05 / s, -0.2 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.0, 0, 0)) }); addTo(bones.Hips, new THREE.ConeGeometry(0.04 / s, 0.07 / s, 3), "#1a0a0a", { pos: new THREE.Vector3(0, -0.22 / s, -0.38 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.0, 0, 0)) }); }
   if (M.pack && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Spine2, new THREE.BoxGeometry(0.34 / s, 0.42 / s, 0.18 / s), M.pack, { pos: new THREE.Vector3(0, 0.02 / s, -0.2 / s) }); }
-  return { meshes, materials: [...mats.values()] };
+  return { meshes, materials: [...mats.values()], mouth };
 }
 
 // ---------- Sacs à dos (cosmétiques, portés dans le dos) ----------

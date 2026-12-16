@@ -328,12 +328,12 @@ const BUILDERS = {
   shield_small(g, m) {
     part(g, "ss.flask", () => new THREE.SphereGeometry(0.045, 12, 10), m.blueGlow, 0, 0, 0);
     part(g, "ss.neck", () => CY(0.014, 0.05, 8).rotateX(Math.PI / 2), m.glass, 0, 0.055, 0);
-    part(g, "ss.cork", () => CY(0.016, 0.02, 8).rotateX(Math.PI / 2), m.cork, 0, 0.088, 0);
+    part(g, "ss.cork", () => CY(0.016, 0.02, 8).rotateX(Math.PI / 2), m.cork, 0, 0.088, 0, 0, "payload");
     return {};
   },
   shield_big(g, m) {
     part(g, "sb.jug", () => CY(0.055, 0.16, 12).rotateX(Math.PI / 2), m.blueGlow, 0, 0, 0);
-    part(g, "sb.cap", () => CY(0.03, 0.03, 10).rotateX(Math.PI / 2), m.white, 0, 0.095, 0);
+    part(g, "sb.cap", () => CY(0.03, 0.03, 10).rotateX(Math.PI / 2), m.white, 0, 0.095, 0, 0, "payload");
     part(g, "sb.label", () => CY(0.057, 0.05, 12).rotateX(Math.PI / 2), m.white, 0, -0.01, 0);
     return {};
   },
@@ -341,11 +341,12 @@ const BUILDERS = {
     part(g, "al.body", () => CY(0.04, 0.17, 12).rotateX(Math.PI / 2), m.amber, 0, 0, 0);
     part(g, "al.neck", () => CY(0.014, 0.08, 8, 0.03).rotateX(Math.PI / 2), m.amber, 0, 0.12, 0);
     part(g, "al.label", () => CY(0.041, 0.06, 12).rotateX(Math.PI / 2), m.tan, 0, -0.01, 0);
-    part(g, "al.cork", () => CY(0.012, 0.02, 8).rotateX(Math.PI / 2), m.cork, 0, 0.165, 0);
+    part(g, "al.cork", () => CY(0.012, 0.02, 8).rotateX(Math.PI / 2), m.cork, 0, 0.165, 0, 0, "payload");
     return {};
   },
   apple(g, m) { part(g, "ap.fruit", () => new THREE.SphereGeometry(0.045, 12, 10).scale(1, 0.9, 1), m.apple, 0, 0, 0); part(g, "ap.leaf", () => B(0.025, 0.004, 0.012), m.leaf, 0.01, 0.045, 0); return {}; },
   coffee(g, m) { part(g, "cf.cup", () => CY(0.035, 0.08, 12, 0.03).rotateX(Math.PI / 2), m.cup, 0, 0, 0); part(g, "cf.lid", () => CY(0.037, 0.012, 12).rotateX(Math.PI / 2), m.coffee, 0, 0.045, 0); return {}; },
+  syringe(g, m) { part(g, "sy.body", () => CY(0.009, 0.1, 8).rotateX(Math.PI / 2), m.glass, 0, 0, 0); part(g, "sy.liq", () => CY(0.007, 0.06, 8).rotateX(Math.PI / 2), m.red, 0, -0.012, 0); part(g, "sy.needle", () => CY(0.0015, 0.05, 4).rotateX(Math.PI / 2), m.steel, 0, 0.075, 0); part(g, "sy.plunger", () => CY(0.012, 0.006, 8).rotateX(Math.PI / 2), m.poly, 0, -0.055, 0); return {}; },
   vest(g, m) {
     part(g, "vs.front", () => B(0.3, 0.32, 0.05), m.vest, 0, 0, 0.06); part(g, "vs.back", () => B(0.3, 0.32, 0.05), m.vest, 0, 0, -0.06);
     part(g, "vs.plate", () => B(0.2, 0.18, 0.02), m.poly, 0, 0.03, 0.09);

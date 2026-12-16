@@ -53,52 +53,77 @@ const MOVING = new Set(["walk", "run", "sprint", "jump", "fall", "climb", "crouc
 
 // Directions dans l'espace du personnage : il regarde vers +Z, sa droite est -X.
 const V = (x, y, z) => new THREE.Vector3(x, y, z).normalize();
+const smooth = t => t * t * (3 - 2 * t);
 
 function emotePose(id, t) {
-  const s = Math.sin, c = Math.cos;
+  const s = Math.sin, c = Math.cos, D = EMOTE_DUR[id] || 2, inn = smooth(Math.min(1, t / 0.3)), out = smooth(Math.min(1, Math.max(0, D - t) / 0.35)), env = inn * out;
+  const mix = (a, b, k) => a.clone().lerp(b, k).normalize(); // passe d'une position à l'autre (élan, puis retour au repos)
+  const RR = V(-0.22, -0.95, 0.15), RF = V(-0.05, -0.85, 0.5), LR = V(0.22, -0.95, 0.15), LF = V(0.05, -0.85, 0.5);
   switch (id) {
-    case "wave": return { arms: { R: [V(-0.55, 0.8, 0.15), V(-0.15 + 0.45 * s(t * 11), 1, 0.25)] } };
-    case "salute": return { arms: { R: [V(-0.85, 0.1, 0.5), V(0.75, 0.55, 0.25)] } };
-    case "clap": { const k = 0.5 + 0.5 * s(t * 14); return { arms: {
-      R: [V(-0.3, -0.35, 0.9), V(0.35 + 0.5 * k, 0.25, 0.8)], L: [V(0.3, -0.35, 0.9), V(-0.35 - 0.5 * k, 0.25, 0.8)] } }; }
-    case "shrug": return { arms: { R: [V(-0.35, -0.9, 0.15), V(-0.75, 0.15, 0.65)], L: [V(0.35, -0.9, 0.15), V(0.75, 0.15, 0.65)] } };
-    case "victory": { const p = 0.15 * s(t * 8); return { arms: { R: [V(-0.5, 0.9, 0.1), V(-0.3, 1, p)], L: [V(0.5, 0.9, 0.1), V(0.3, 1, -p)] }, bob: 0.06 * Math.abs(s(t * 8)) }; }
+    case "wave": { // le bras monte, la main s'agite du poignet, la tête penche, l'autre main sur la hanche
+      const w = s(t * 10) * 0.45;
+      return { arms: { R: [mix(RR, V(-0.6, 0.75, 0.2), env), mix(RF, V(-0.1 + w, 1, 0.25), env)], L: [mix(LR, V(0.55, -0.75, -0.1), env), mix(LF, V(-0.55, 0.1, 0.35), env)] },
+        head: [0.08 * env, -0.25 * env + 0.05 * s(t * 5)], spine: [-0.04 * env, -0.15 * env], sway: 0.05 * s(t * 5) * env }; }
+    case "salute": { // main qui claque au front, torse bombé, regard droit, puis bras qui redescend sec
+      const snap = smooth(Math.min(1, t / 0.18)) * out;
+      return { arms: { R: [mix(RR, V(-0.85, 0.1, 0.5), snap), mix(RF, V(0.75, 0.55, 0.25), snap)], L: [mix(LR, V(0.15, -1, 0), snap), mix(LF, V(0.05, -1, 0.1), snap)] },
+        head: [0.12 * snap, 0], spine: [-0.12 * snap, 0] }; }
+    case "clap": { // les mains se rejoignent, le corps rebondit, la tête accompagne chaque claque
+      const k = 0.5 + 0.5 * s(t * 14);
+      return { arms: { R: [mix(RR, V(-0.3, -0.3, 0.9), env), mix(RF, V(0.35 + 0.5 * k, 0.3, 0.8), env)], L: [mix(LR, V(0.3, -0.3, 0.9), env), mix(LF, V(-0.35 - 0.5 * k, 0.3, 0.8), env)] },
+        head: [(-0.08 + 0.1 * k) * env, 0.08 * s(t * 3) * env], spine: [0.06 * k * env, 0], bob: 0.03 * k * env }; }
+    case "shrug": { // bras ouverts paumes vers le ciel, tête qui penche, petit recul
+      return { arms: { R: [mix(RR, V(-0.4, -0.85, 0.2), env), mix(RF, V(-0.8, 0.2, 0.6), env)], L: [mix(LR, V(0.4, -0.85, 0.2), env), mix(LF, V(0.8, 0.2, 0.6), env)] },
+        head: [0.1 * env, 0], spine: [-0.08 * env, 0], roll: 0.18 * env, bob: 0.03 * env }; }
+    case "victory": { // poings levés qui pompent, petits sauts, tête renversée
+      const p = s(t * 8);
+      return { arms: { R: [mix(RR, V(-0.5, 0.9, 0.1), env), mix(RF, V(-0.3, 1, 0.15 * p), env)], L: [mix(LR, V(0.5, 0.9, 0.1), env), mix(LF, V(0.3, 1, -0.15 * p), env)] },
+        head: [(0.35 + 0.1 * p) * env, 0], spine: [-0.15 * env, 0], bob: 0.08 * Math.abs(p) * env }; }
     case "dance": { const b = t * 7.2; return {
       arms: { R: [V(-0.7, 0.35 * s(b), 0.6 * c(b)), V(-0.1, 0.9 * s(b + 1), 0.6)], L: [V(0.7, -0.35 * s(b), -0.6 * c(b) + 0.4), V(0.1, -0.9 * s(b + 1), 0.6)] },
       legs: { R: [V(-0.15, -1, 0.35 * Math.max(0, s(b))), V(0, -1, -0.2)], L: [V(0.15, -1, 0.35 * Math.max(0, -s(b))), V(0, -1, -0.2)] },
-      bob: 0.05 * Math.abs(s(b)), sway: 0.35 * s(b * 0.5) }; }
-    case "disco": { // bras pointé vers le ciel puis vers le sol, en rythme (120 BPM)
-      const beat = t * 2, ph = Math.floor(beat) % 2, k = Math.sin((beat % 1) * Math.PI);
+      head: [0.12 * Math.abs(s(b)), 0.2 * s(b * 0.5)], spine: [0.05 * s(b), 0.3 * s(b * 0.5)], bob: 0.05 * Math.abs(s(b)), sway: 0.35 * s(b * 0.5) }; }
+    case "disco": { // bras pointé vers le ciel puis vers le sol (120 BPM), la tête suit le doigt
+      const beat = t * 2, ph = Math.floor(beat) % 2, k = s((beat % 1) * Math.PI);
       const up = ph === 0 ? V(-0.55, 0.85, 0.25) : V(0.35, -0.75, 0.5);
       return { arms: { R: [up, up], L: [V(0.45, -0.7, 0.3), V(-0.2, 0.3, 0.9)] },
         legs: { R: [V(-0.2, -1, 0.15 * k), V(0, -1, -0.1)], L: [V(0.2, -1, 0.15 * (1 - k)), V(0, -1, -0.1)] },
-        bob: 0.06 * k, sway: (ph ? 0.3 : -0.3) * k }; }
-    case "robot": { // mouvements saccadés (le temps avance par crans)
+        head: [ph ? -0.3 : 0.4, ph ? 0.2 : -0.35], spine: [ph ? 0.1 : -0.1, ph ? 0.2 : -0.2], bob: 0.06 * k, sway: (ph ? 0.3 : -0.3) * k }; }
+    case "robot": { // saccades : tout bouge par crans, la tête claque d'un côté à l'autre
       const q = Math.floor(t * 4) / 4, a = Math.floor(q * 2) % 4;
       const poses = [[V(-0.9, 0, 0.3), V(-0.1, 0, 1)], [V(-0.9, 0, 0.3), V(-0.2, 1, 0.1)], [V(-0.3, -0.9, 0.3), V(0, -0.2, 1)], [V(-0.9, 0.1, 0.2), V(-0.3, -1, 0.1)]];
       const P = poses[a], Q = poses[(a + 2) % 4];
-      return { arms: { R: P, L: [V(-Q[0].x, Q[0].y, Q[0].z), V(-Q[1].x, Q[1].y, Q[1].z)] }, sway: [0, 0.4, 0, -0.4][a], bob: a % 2 ? 0.03 : 0 }; }
-    case "flex": { const k = 0.5 + 0.5 * s(t * 6); return { arms: { R: [V(-1, 0.15, 0.1), V(-0.15 - 0.2 * k, 1, 0.2)], L: [V(1, 0.15, 0.1), V(0.15 + 0.2 * k, 1, 0.2)] }, bob: 0.02 * k }; }
-    case "spin": return { arms: { R: [V(-1, 0.15, 0), V(-1, 0.2, 0)], L: [V(1, 0.15, 0), V(1, 0.2, 0)] }, spin: t * 13 * Math.min(1, t * 2) * Math.max(0, 1 - Math.max(0, t - 1.9) * 2) };
-    case "bow": { const k = Math.min(1, t * 2) * Math.max(0, Math.min(1, (2.4 - t) * 2)); return { arms: { R: [V(-0.2, -0.75, 0.55), V(0.65, -0.1, 0.6)], L: [V(0.35, -0.85, -0.3), V(-0.3, -0.2, -0.9)] }, pitch: 0.75 * k }; }
-    case "facepalm": return { arms: { R: [V(-0.35, -0.15, 0.9), V(0.55, 0.8, 0.2)], L: [V(0.5, -0.8, 0.2), V(-0.3, -0.3, 0.9)] }, pitch: 0.18, sway: 0.1 * s(t * 3) };
-    case "guitar": { const st = s(t * 15); return { arms: { L: [V(0.75, -0.15, 0.6), V(0.25, 0.25, 1)], R: [V(-0.35, -0.65, 0.65), V(0.35 + 0.25 * st, -0.35, 0.8)] },
-      legs: { R: [V(-0.3, -1, 0.1), V(0, -1, -0.1)], L: [V(0.3, -1, 0.1), V(0, -1, -0.1)] }, bob: 0.04 * Math.abs(s(t * 8)), pitch: 0.1 + 0.08 * Math.abs(s(t * 4)), sway: 0.2 * s(t * 2) }; }
-    case "pushups": { const k = 0.5 + 0.5 * s(t * 4.5), on = Math.min(1, t * 2.5); return { pitch: 1.32 * on, drop: (0.5 + 0.12 * k) * on,
+      return { arms: { R: P, L: [V(-Q[0].x, Q[0].y, Q[0].z), V(-Q[1].x, Q[1].y, Q[1].z)] }, head: [0, [0.4, 0, -0.4, 0][a]], spine: [0, [0, 0.25, 0, -0.25][a]], sway: [0, 0.4, 0, -0.4][a], bob: a % 2 ? 0.03 : 0 }; }
+    case "flex": { // double biceps, puis pose de profil, le torse se tourne
+      const k = 0.5 + 0.5 * s(t * 6), side = t > D / 2;
+      return side ? { arms: { R: [V(-0.6, -0.4, 0.7), V(0.7, 0.2, 0.7)], L: [V(0.6, -0.5, 0.6), V(-0.7, 0.1, 0.7)] }, spine: [0.1, 0.45 * env], head: [0, -0.5 * env], bob: 0.02 * k }
+        : { arms: { R: [mix(RR, V(-1, 0.15, 0.1), env), mix(RF, V(-0.15 - 0.2 * k, 1, 0.2), env)], L: [mix(LR, V(1, 0.15, 0.1), env), mix(LF, V(0.15 + 0.2 * k, 1, 0.2), env)] }, head: [0.15 * env, 0.1 * s(t * 3)], spine: [-0.12 * env, 0], bob: 0.02 * k }; }
+    case "spin": return { arms: { R: [V(-1, 0.15, 0), V(-1, 0.2, 0)], L: [V(1, 0.15, 0), V(1, 0.2, 0)] }, head: [0.25, 0], spin: t * 13 * Math.min(1, t * 2) * Math.max(0, 1 - Math.max(0, t - 1.9) * 2) };
+    case "bow": { // révérence : main sur le cœur, l'autre bras ouvert sur le côté, tête baissée
+      const k = Math.min(1, t * 2) * Math.max(0, Math.min(1, (2.4 - t) * 2));
+      return { arms: { R: [mix(RR, V(-0.2, -0.6, 0.75), k), mix(RF, V(0.75, 0.25, 0.6), k)], L: [mix(LR, V(0.8, -0.4, -0.3), k), mix(LF, V(0.9, -0.2, -0.3), k)] }, pitch: 0.7 * smooth(k), head: [-0.35 * k, 0] }; }
+    case "facepalm": { // main sur le visage, tête qui tombe puis qui secoue lentement
+      return { arms: { R: [mix(RR, V(-0.35, -0.1, 0.9), env), mix(RF, V(0.55, 0.8, 0.2), env)], L: [mix(LR, V(0.5, -0.8, 0.2), env), mix(LF, V(-0.3, -0.3, 0.9), env)] },
+        head: [-0.35 * env, 0.25 * s(t * 3) * env], spine: [0.2 * env, 0], pitch: 0.1 * env, sway: 0.06 * s(t * 3) }; }
+    case "guitar": { const st = s(t * 15), hb = Math.abs(s(t * 8)); return { arms: { L: [V(0.75, -0.15, 0.6), V(0.25, 0.25, 1)], R: [V(-0.35, -0.65, 0.65), V(0.35 + 0.25 * st, -0.35, 0.8)] },
+      legs: { R: [V(-0.3, -1, 0.1), V(0, -1, -0.1)], L: [V(0.3, -1, 0.1), V(0, -1, -0.1)] }, head: [-0.35 * hb + 0.1, 0.15 * s(t * 2)], spine: [0.15 * hb, 0.1 * s(t * 2)], bob: 0.04 * hb, pitch: 0.1 + 0.08 * Math.abs(s(t * 4)), sway: 0.2 * s(t * 2) }; }
+    case "pushups": { const k = 0.5 + 0.5 * s(t * 4.5), on = Math.min(1, t * 2.5); return { pitch: 1.32 * on, drop: (0.5 + 0.12 * k) * on, head: [0.6 * on, 0],
       arms: { R: [V(-0.25, -0.3 + 0.25 * k, 0.9), V(-0.05, -0.15, 1)], L: [V(0.25, -0.3 + 0.25 * k, 0.9), V(0.05, -0.15, 1)] }, legs: { R: [V(-0.08, -1, 0.05), V(0, -1, 0)], L: [V(0.08, -1, 0.05), V(0, -1, 0)] } }; }
-    case "meditate": { const on = Math.min(1, t * 2); return { drop: 0.52 * on, bob: 0.08 * s(t * 1.6) * on,
+    case "meditate": { const on = Math.min(1, t * 2), br = s(t * 1.6); return { drop: 0.52 * on, bob: 0.08 * br * on, head: [(-0.15 + 0.05 * br) * on, 0], spine: [-0.04 * br * on, 0],
       legs: { R: [V(-0.75, -0.15, 0.65), V(0.85, -0.25, 0.2)], L: [V(0.75, -0.15, 0.65), V(-0.85, -0.25, 0.2)] },
       arms: { R: [V(-0.35, -0.85, 0.35), V(-0.4, -0.2, 0.9)], L: [V(0.35, -0.85, 0.35), V(0.4, -0.2, 0.9)] } }; }
     case "windmill": { const a = t * 10; return { arms: { R: [V(-0.3, s(a), c(a)), V(-0.2, s(a), c(a))], L: [V(0.3, -s(a), -c(a)), V(0.2, -s(a), -c(a))] },
-      legs: { R: [V(-0.3, -1, 0), V(-0.1, -1, 0)], L: [V(0.3, -1, 0), V(0.1, -1, 0)] }, sway: 0.25 * s(a * 0.5) }; }
+      legs: { R: [V(-0.3, -1, 0), V(-0.1, -1, 0)], L: [V(0.3, -1, 0), V(0.1, -1, 0)] }, head: [0.1 * s(a), 0.2 * s(a * 0.5)], spine: [0.1 * c(a), 0.25 * s(a)], sway: 0.25 * s(a * 0.5) }; }
   }
   return null;
 }
+/** Escalade d'un mur : une main va chercher plus haut pendant que l'autre tire, le regard vers le rebord. */
 function climbPose(t) {
-  const a = Math.sin(t * 9), b = Math.sin(t * 9 + Math.PI);
+  const ph = t * 6.5, a = Math.sin(ph), reachR = Math.max(0, a), reachL = Math.max(0, -a);
   return {
-    arms: { R: [V(-0.3, 0.85 + 0.15 * a, 0.45), V(-0.1, 1, 0.3)], L: [V(0.3, 0.85 + 0.15 * b, 0.45), V(0.1, 1, 0.3)] },
-    legs: { R: [V(-0.1, -0.6 + 0.3 * a, 0.75), V(0, -1, -0.15)], L: [V(0.1, -0.6 + 0.3 * b, 0.75), V(0, -1, -0.15)] },
+    arms: { R: [V(-0.3, 0.55 + 0.4 * reachR, 0.6 - 0.2 * reachR), V(-0.1, 0.8 + 0.2 * reachR, 0.45)], L: [V(0.3, 0.55 + 0.4 * reachL, 0.6 - 0.2 * reachL), V(0.1, 0.8 + 0.2 * reachL, 0.45)] },
+    legs: { R: [V(-0.1, -0.7 + 0.35 * reachL, 0.65), V(0, -1, -0.25)], L: [V(0.1, -0.7 + 0.35 * reachR, 0.65), V(0, -1, -0.25)] },
+    head: [0.35 + 0.05 * a, 0.08 * a], spine: [-0.08, 0.12 * a],
   };
 }
 /** Échelle : mains et pieds avancent barreau par barreau, au rythme de la montée (immobile = on reste accroché). */
@@ -107,10 +132,16 @@ function ladderPose(ph) {
   return {
     arms: { R: [V(-0.28, 0.5 + 0.35 * a, 0.55), V(-0.05, 0.75 + 0.2 * a, 0.6)], L: [V(0.28, 0.5 - 0.35 * a, 0.55), V(0.05, 0.75 - 0.2 * a, 0.6)] },
     legs: { R: [V(-0.1, -0.75 + 0.45 * up(-a), 0.35 + 0.35 * up(-a)), V(0, -1, -0.25 - 0.3 * up(-a))], L: [V(0.1, -0.75 + 0.45 * up(a), 0.35 + 0.35 * up(a)), V(0, -1, -0.25 - 0.3 * up(a))] },
-    pitch: 0.12 + 0.03 * c,
+    pitch: 0.12 + 0.03 * c, head: [0.25, 0], spine: [0, 0.06 * a],
   };
 }
 const JUMP_POSE = { legs: { R: [V(-0.1, -0.55, 0.8), V(0, -1, -0.45)], L: [V(0.1, -0.85, 0.35), V(0, -1, -0.6)] }, arms: { R: [V(-0.55, -0.35, 0.5)], L: [V(0.55, -0.1, 0.4)] } };
+/** Saut : impulsion (bras lancés vers le haut, jambe d'appui tendue), puis genoux ramenés au sommet, jambes qui se déplient en redescendant. */
+function jumpPose(t) {
+  const push = 1 - smooth(Math.min(1, t / 0.22)), tuck = smooth(Math.min(1, t / 0.3)) * (1 - smooth(Math.min(1, Math.max(0, t - 0.45) / 0.35)));
+  return { legs: { R: [V(-0.1, -0.9 + 0.5 * tuck, 0.2 + 0.65 * tuck), V(0, -1, -0.2 - 0.5 * tuck)], L: [V(0.1, -1, 0.05 + 0.35 * tuck - 0.25 * push), V(0, -1, -0.3 - 0.35 * tuck)] },
+    arms: { R: [V(-0.45, -0.2 + 0.9 * push, 0.5), V(-0.2, 0.4 * push, 0.8)], L: [V(0.45, -0.1 + 0.8 * push, 0.4), V(0.2, 0.3 * push, 0.8)] }, head: [0.1 * push - 0.08 * tuck, 0], spine: [-0.1 * push + 0.12 * tuck, 0] };
+}
 function fallPose(t) {
   const w = Math.sin(t * 10) * 0.25;
   return { legs: { R: [V(-0.15, -0.9, 0.3), V(0, -1, -0.25)], L: [V(0.15, -0.95, 0.1), V(0, -1, -0.15)] },
@@ -123,25 +154,150 @@ function _unusedRagdollPose(t, energy, seed) {
     legs: { R: [V(-0.35, -0.9, 0.15 + f(4)), V(-0.1, -1, -0.2 + f(5) * 0.5)], L: [V(0.4, -0.9, -0.1 - f(4)), V(0.1, -1, 0.1 - f(5) * 0.5)] },
   };
 }
+// ---------- Animations de soin à étapes (images clés) ----------
+// Chaque clé : t (0..1 de la durée), R / L = [bras, avant-bras] (directions dans le repère du buste : x = gauche du perso, y = haut, z = avant),
+// head = [renversée en arrière, tournée], spine = [penchée en avant, torsion], mouth 0..1, tilt (inclinaison de l'objet dans la main),
+// cap (0 aucun, 1 sur la bouteille, 2 dans la main gauche), pour 0..1 (liquide qui coule), syr (seringue visible), worn (gilet enfilé).
+const D3 = (x, y, z) => { const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
+const REST_R = [D3(-0.22, -0.95, 0.15), D3(-0.05, -0.85, 0.5)], REST_L = [D3(0.22, -0.95, 0.15), D3(0.05, -0.85, 0.5)];
+function track(keys) { // complète chaque clé avec les valeurs de la précédente (on n'écrit que ce qui change)
+  let prev = { R: REST_R, L: REST_L, head: [0, 0], spine: [0, 0], mouth: 0, tilt: 0, cap: 0, pour: 0, syr: 0, worn: 0, ease: 1 };
+  return keys.map(k => (prev = { ...prev, ease: 1, ...k, R: k.R ? k.R.map(v => D3(...v)) : prev.R, L: k.L ? k.L.map(v => D3(...v)) : prev.L }));
+}
+const lerpA = (a, b, e) => a.map((v, i) => v + (b[i] - v) * e);
+function sample(keys, k) {
+  let i = 0; while (i < keys.length - 2 && keys[i + 1].t <= k) i++;
+  const a = keys[i], b = keys[i + 1] || a, span = b.t - a.t, e0 = span > 0 ? Math.max(0, Math.min(1, (k - a.t) / span)) : 1, e = b.ease ? smooth(e0) : e0;
+  const dir = (u, v) => { const x = u[0] + (v[0] - u[0]) * e, y = u[1] + (v[1] - u[1]) * e, z = u[2] + (v[2] - u[2]) * e; return new THREE.Vector3(x, y, z).normalize(); };
+  const num = f => a[f] + (b[f] - a[f]) * e;
+  return { arms: { R: [dir(a.R[0], b.R[0]), dir(a.R[1], b.R[1])], L: [dir(a.L[0], b.L[0]), dir(a.L[1], b.L[1])] },
+    head: lerpA(a.head, b.head, e), spine: lerpA(a.spine, b.spine, e), mouth: num("mouth"), tilt: num("tilt"), pour: num("pour"),
+    cap: e < 0.5 ? a.cap : b.cap, syr: e < 0.5 ? a.syr : b.syr, worn: e < 0.5 ? a.worn : b.worn };
+}
+// bouteille tenue devant soi, bras tendu au-dessus du visage pour verser, etc.
+const HOLD_R = [[-0.25, -0.8, 0.4], [0.18, 0.3, 0.95]], RAISE_R = [[-0.12, 0.8, 0.55], [0.12, 0.92, 0.3]];
+const HEAL_ANIMS = {
+  // petite boisson : dévisser le bouchon, le jeter, bras tendu au-dessus de la tête, bouche grande ouverte, ça coule dedans
+  shield_small: track([
+    { t: 0, R: HOLD_R, cap: 1 },
+    { t: 0.1, L: [[0.12, -0.62, 0.7], [-0.62, 0.42, 0.66]] },
+    { t: 0.17, L: [[0.12, -0.6, 0.7], [-0.5, 0.55, 0.65]], spine: [0.08, 0] },
+    { t: 0.24, L: [[0.12, -0.62, 0.7], [-0.64, 0.38, 0.66]] },
+    { t: 0.3, L: [[0.14, -0.55, 0.72], [-0.45, 0.62, 0.62]], cap: 2 },
+    { t: 0.38, L: [[0.55, -0.45, 0.35], [0.75, -0.2, 0.4]], cap: 0, ease: 0 },
+    { t: 0.48, R: RAISE_R, L: [[0.25, -0.95, 0.1], [0.05, -0.9, 0.3]], head: [0.65, 0.05], spine: [-0.1, 0], mouth: 1, tilt: 2.4 },
+    { t: 0.53, pour: 1 },
+    { t: 0.66, head: [0.72, 0.05], spine: [-0.14, 0] },
+    { t: 0.78, head: [0.62, -0.03] },
+    { t: 0.86, pour: 1, mouth: 1 },
+    { t: 0.9, R: HOLD_R, head: [0.1, 0], spine: [0.06, 0], mouth: 0.2, tilt: 0.3, pour: 0 },
+    { t: 0.95, L: [[0.18, -0.3, 0.8], [-0.7, 0.68, 0.2]], mouth: 0 },
+    { t: 1, L: REST_L, head: [0, 0], spine: [0, 0], tilt: 0 },
+  ]),
+  // grande boisson : à deux mains, dévisse, soulève au-dessus de la tête et boit longuement, souffle à la fin
+  shield_big: track([
+    { t: 0, R: HOLD_R, L: [[0.2, -0.75, 0.55], [-0.45, 0.2, 0.85]], cap: 1 },
+    { t: 0.08, L: [[0.1, -0.6, 0.75], [-0.55, 0.55, 0.62]] },
+    { t: 0.14, L: [[0.1, -0.6, 0.75], [-0.4, 0.62, 0.66]] },
+    { t: 0.2, L: [[0.1, -0.6, 0.75], [-0.6, 0.45, 0.65]], cap: 2 },
+    { t: 0.26, L: [[0.6, -0.5, 0.2], [0.7, -0.4, 0.3]], cap: 0 },
+    { t: 0.34, R: RAISE_R, L: [[0.2, 0.75, 0.6], [-0.35, 0.85, 0.3]], head: [0.6, 0], spine: [-0.12, 0], mouth: 1, tilt: 2.3 },
+    { t: 0.38, pour: 1 },
+    { t: 0.55, head: [0.7, 0.04], spine: [-0.16, 0] },
+    { t: 0.7, head: [0.6, -0.04] },
+    { t: 0.82, head: [0.72, 0], pour: 1 },
+    { t: 0.86, R: HOLD_R, L: [[0.2, -0.75, 0.55], [-0.45, 0.2, 0.85]], head: [-0.2, 0], spine: [0.25, 0], mouth: 0.8, tilt: 0.2, pour: 0 },
+    { t: 0.93, head: [0.05, 0], spine: [0.05, 0], mouth: 0.3 },
+    { t: 1, R: HOLD_R, L: REST_L, head: [0, 0], spine: [0, 0], mouth: 0, tilt: 0 },
+  ]),
+  // gnôle : le bouchon arraché avec les dents et recraché, goulot à la bouche en titubant, ça déborde, hoquet
+  alcohol: track([
+    { t: 0, R: HOLD_R, cap: 1 },
+    { t: 0.12, R: [[-0.2, -0.2, 0.9], [0.4, 0.85, 0.3]], head: [-0.1, 0], mouth: 0.6, tilt: 0.3 },
+    { t: 0.2, R: [[-0.35, -0.5, 0.75], [0.1, 0.4, 0.9]], head: [0.15, 0.3], mouth: 0.2, cap: 3, ease: 0 },
+    { t: 0.26, head: [0.05, -0.25], mouth: 0.9, cap: 0 },
+    { t: 0.36, R: [[-0.15, 0.55, 0.8], [0.3, 0.9, 0.2]], head: [0.55, 0.12], spine: [-0.12, 0.08], mouth: 1, tilt: 2.5 },
+    { t: 0.4, pour: 1 },
+    { t: 0.52, R: [[-0.25, 0.5, 0.8], [0.45, 0.85, 0.1]], head: [0.65, -0.15], spine: [-0.18, -0.1] },
+    { t: 0.64, R: [[-0.1, 0.6, 0.78], [0.2, 0.95, 0.3]], head: [0.5, 0.18], spine: [-0.1, 0.12] },
+    { t: 0.76, head: [0.68, -0.1], pour: 1 },
+    { t: 0.82, R: HOLD_R, head: [-0.05, 0.2], spine: [0.12, 0.15], mouth: 0.3, tilt: 0.4, pour: 0 },
+    { t: 0.88, head: [0.25, -0.1], spine: [-0.08, -0.05], mouth: 0.7, ease: 0 },
+    { t: 0.93, L: [[0.2, -0.2, 0.85], [-0.75, 0.6, 0.25]], head: [0.05, 0.1], mouth: 0 },
+    { t: 1, L: REST_L, head: [0, 0], spine: [0, 0], tilt: 0 },
+  ]),
+  // pomme : à la bouche, trois croquées (la tête avance, la bouche s'ouvre), on mâche
+  apple: track([
+    { t: 0, R: HOLD_R },
+    { t: 0.18, R: [[-0.2, -0.3, 0.9], [0.45, 0.85, 0.25]], mouth: 0.8, head: [-0.08, 0] },
+    { t: 0.28, head: [-0.18, 0], spine: [0.08, 0], mouth: 0 },
+    { t: 0.4, head: [-0.05, 0], mouth: 0.8 },
+    { t: 0.5, head: [-0.2, 0.05], spine: [0.1, 0], mouth: 0 },
+    { t: 0.62, head: [-0.05, 0], mouth: 0.8 },
+    { t: 0.72, head: [-0.2, -0.05], mouth: 0 },
+    { t: 0.85, R: HOLD_R, head: [0, 0], spine: [0, 0], mouth: 0.4 },
+    { t: 0.92, mouth: 0 }, { t: 1, mouth: 0.3 },
+  ]),
+  // café : on souffle dessus, une gorgée, petit soupir
+  coffee: track([
+    { t: 0, R: HOLD_R },
+    { t: 0.2, R: [[-0.2, -0.35, 0.9], [0.4, 0.82, 0.38]], head: [-0.1, 0], mouth: 0.3, tilt: 0.1 },
+    { t: 0.35, mouth: 0.15 }, { t: 0.42, mouth: 0.35 },
+    { t: 0.55, R: [[-0.2, -0.2, 0.95], [0.4, 0.88, 0.2]], head: [0.3, 0], mouth: 0.6, tilt: 0.9 },
+    { t: 0.75, head: [0.35, 0], tilt: 1.0, mouth: 0.5 },
+    { t: 0.88, R: HOLD_R, head: [-0.05, 0], spine: [0.05, 0], mouth: 0.4, tilt: 0 },
+    { t: 1, head: [0, 0], spine: [0, 0], mouth: 0 },
+  ]),
+  // bandage : l'avant-bras gauche tendu, la bande fait trois tours qui remontent le bras, on serre fort, on tapote
+  bandage: (() => {
+    const keys = [{ t: 0, R: HOLD_R, L: [[0.3, -0.55, 0.78], [-0.8, 0.12, 0.55]], head: [-0.25, 0.15], spine: [0.1, 0] }];
+    for (let i = 0; i < 12; i++) { const a = (i / 4) * Math.PI * 2, up = i / 12; keys.push({ t: 0.06 + i * 0.06, R: [[-0.3, -0.45 + up * 0.15, 0.82], [0.55 + Math.cos(a) * 0.3 - up * 0.25, 0.12 + Math.sin(a) * 0.35, 0.72]] }); }
+    keys.push({ t: 0.82, R: [[-0.5, -0.3, 0.75], [-0.6, 0.2, 0.75]], head: [-0.2, 0.25] }, { t: 0.88, R: [[-0.25, -0.45, 0.85], [0.55, 0.25, 0.75]] },
+      { t: 0.93, R: [[-0.28, -0.42, 0.84], [0.5, 0.3, 0.7]] }, { t: 1, R: REST_R, L: REST_L, head: [0, 0], spine: [0, 0] });
+    return track(keys);
+  })(),
+  // kit : ouvre la trousse, prend la seringue, se pique dans la cuisse, applique une compresse sur l'épaule, referme
+  kit: track([
+    { t: 0, R: [[-0.2, -0.75, 0.6], [0.3, -0.1, 0.95]], L: [[0.2, -0.75, 0.6], [-0.3, -0.1, 0.95]], head: [-0.3, 0], spine: [0.15, 0] },
+    { t: 0.06, R: [[-0.2, -0.6, 0.75], [0.25, 0.4, 0.88]] },
+    { t: 0.11, R: [[-0.25, -0.75, 0.6], [0.35, -0.05, 0.94]] },
+    { t: 0.18, R: [[-0.2, -0.8, 0.55], [0.15, -0.45, 0.88]], syr: 1 },
+    { t: 0.28, R: [[-0.3, -0.85, 0.42], [-0.1, -0.6, 0.79]], head: [-0.45, -0.1], spine: [0.25, 0] },
+    { t: 0.34, R: [[-0.2, -0.92, 0.3], [0.2, -0.88, 0.42]], head: [-0.5, -0.15], spine: [0.3, 0.05], ease: 0 },
+    { t: 0.44, head: [-0.5, -0.12] },
+    { t: 0.5, R: [[-0.3, -0.8, 0.5], [0.15, -0.3, 0.94]], head: [-0.3, 0], spine: [0.15, 0], syr: 0 },
+    { t: 0.58, R: [[-0.15, -0.3, 0.92], [0.75, 0.55, 0.35]], head: [-0.15, 0.35] },
+    { t: 0.66, R: [[-0.1, -0.35, 0.92], [0.8, 0.45, 0.4]] }, { t: 0.72, R: [[-0.12, -0.25, 0.94], [0.72, 0.6, 0.35]] },
+    { t: 0.78, R: [[-0.1, -0.35, 0.92], [0.8, 0.45, 0.4]] },
+    { t: 0.86, R: [[-0.2, -0.75, 0.6], [0.3, -0.1, 0.95]], head: [-0.3, 0] },
+    { t: 0.92, R: [[-0.2, -0.6, 0.75], [0.25, 0.35, 0.9]] },
+    { t: 1, R: REST_R, L: REST_L, head: [0.1, 0], spine: [-0.05, 0] },
+  ]),
+  // gilet : tenu devant, passé au-dessus de la tête, enfilé, on serre les sangles sur les côtés, on tapote le torse
+  vest: track([
+    { t: 0, R: [[-0.2, -0.7, 0.65], [0.3, 0.1, 0.95]], L: [[0.2, -0.7, 0.65], [-0.3, 0.1, 0.95]] },
+    { t: 0.18, R: [[-0.35, 0.85, 0.35], [-0.05, 0.95, 0.1]], L: [[0.35, 0.85, 0.35], [0.05, 0.95, 0.1]], head: [-0.2, 0] },
+    { t: 0.32, R: [[-0.6, 0.6, 0.2], [0.45, 0.6, -0.1]], L: [[0.6, 0.6, 0.2], [-0.45, 0.6, -0.1]], head: [-0.35, 0], spine: [0.15, 0] },
+    { t: 0.42, R: [[-0.5, -0.4, 0.4], [0.5, 0.6, 0.4]], L: [[0.5, -0.4, 0.4], [-0.5, 0.6, 0.4]], head: [0, 0], spine: [0, 0], worn: 1 },
+    { t: 0.52, R: [[-0.55, -0.8, 0.1], [0.4, 0.2, 0.6]], L: [[0.55, -0.8, 0.1], [-0.4, 0.2, 0.6]] },
+    { t: 0.58, R: [[-0.7, -0.6, 0.1], [-0.6, 0.0, 0.5]], L: [[0.7, -0.6, 0.1], [0.6, 0.0, 0.5]], ease: 0 },
+    { t: 0.64, R: [[-0.55, -0.8, 0.1], [0.4, 0.2, 0.6]], L: [[0.55, -0.8, 0.1], [-0.4, 0.2, 0.6]] },
+    { t: 0.7, R: [[-0.7, -0.6, 0.1], [-0.6, 0.0, 0.5]], L: [[0.7, -0.6, 0.1], [0.6, 0.0, 0.5]], ease: 0 },
+    { t: 0.8, R: [[-0.25, -0.6, 0.75], [0.7, 0.55, 0.45]], L: REST_L, head: [-0.2, 0] },
+    { t: 0.85, R: [[-0.22, -0.55, 0.78], [0.65, 0.65, 0.4]] }, { t: 0.9, R: [[-0.25, -0.6, 0.75], [0.7, 0.55, 0.45]] },
+    { t: 1, R: REST_R, head: [0, 0] },
+  ]),
+};
 function healPose(t, kind) {
-  if (DRINKS.has(kind)) { // boire : la bouteille monte à la bouche, petites gorgées ; l'alcool : n'importe comment
-    const sloppy = kind === "alcohol", sip = Math.sin(t * (sloppy ? 5 : 3.5)) * (sloppy ? 0.25 : 0.08), w = sloppy ? Math.sin(t * 2.3) * 0.35 : 0;
-    if (kind === "apple" || kind === "coffee") return { arms: { R: [V(-0.25, -0.5, 0.6), V(0.4 + sip, 0.8, 0.35)] } };
-    return { arms: { R: [V(-0.3 + w * 0.4, -0.25 + sip * 0.5, 0.65), V(0.35 + w, 0.9, 0.15 + sip)], ...(sloppy ? { L: [V(0.45, -0.55, 0.3 + w * 0.3), V(0.2, -0.6 - w * 0.3, 0.5)] } : {}) } };
-  }
-  if (kind === "vest") { const k = Math.min(1, t / 4.5), z = Math.sin(t * 5) * 0.15; return { arms: { R: [V(-0.3, -0.6, 0.5), V(0.5, 0.2 + z, 0.6 - k * 0.3)], L: [V(0.3, -0.6, 0.5), V(-0.5, 0.2 - z, 0.6 - k * 0.3)] } }; }
-  if (kind === "kit") { // kit de soin : ouvre la trousse, soigne, puis injection à la fin
-    const w = Math.sin(t * 6) * 0.25, inject = t > 6.8 ? Math.min(1, (t - 6.8) / 0.4) : 0;
-    return { arms: {
-      R: [V(-0.2, -0.75, 0.6), inject ? V(0.7, 0.1, 0.5) : V(0.25 + w, -0.2, 0.9)],
-      L: [V(0.2, -0.75, 0.6), V(-0.3 - w, -0.2, 0.9)] } };
-  }
-  // bandage : l'avant-bras gauche devant soi, la main droite enroule la bande autour
-  const a = t * 9, rx = Math.cos(a) * 0.35, ry = Math.sin(a) * 0.35;
-  return { arms: { L: [V(0.35, -0.55, 0.75), V(-0.85, 0.15, 0.45)], R: [V(-0.3, -0.5, 0.8), V(0.55 + rx, 0.1 + ry, 0.7)] } };
+  const keys = HEAL_ANIMS[kind]; if (!keys) return null;
+  const T = (WDEF[kind]?.heal?.time) || 2;
+  return sample(keys, Math.min(1, t / T));
 }
 
 export { makeItem };
+const NECK = { shield_small: [0, 0.1, 0], shield_big: [0, 0.115, 0], alcohol: [0, 0.18, 0], coffee: [0, 0.05, 0] };
+const POUR_COL = { shield_small: 0x4fb6ff, shield_big: 0x4fb6ff, alcohol: 0xc8862a, coffee: 0x3a2214 };
+const hv1 = new THREE.Vector3(), hv2 = new THREE.Vector3(), hv3 = new THREE.Vector3(), hq1 = new THREE.Quaternion(), hq2 = new THREE.Quaternion(), hq3 = new THREE.Quaternion();
 const DRINKS = new Set(["shield_small", "shield_big", "alcohol", "apple", "coffee"]);
 
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3(), tmpD = new THREE.Vector3(),
@@ -291,7 +447,8 @@ export class Character {
   punch() { this.punchT = 0; this.punchSide = -this.punchSide; }
   recoil() { this.recoilT = 0; if (WDEF[this.weapon]?.anim === "raise") this.raiseT = 0; }
   /** Gilet pare-balles visible quand le bouclier n'est pas vide. */
-  setVest(on) {
+  setVest(on, confirmed) {
+    if (confirmed !== undefined) this.vestConfirmed = !!confirmed;
     this.vestOn = !!on;
     if (on && !this.vest) { this.vest = buildVest(); this.root.add(this.vest); (this.extras ||= []).push(this.vest); }
     if (this.vest) this.vest.visible = this.vestOn;
@@ -341,6 +498,7 @@ export class Character {
   /** Soin en cours : "bandage", "kit" ou "" (l'animation s'adapte si on est accroupi). */
   setHealing(kind) {
     if (kind && !this.healing) this.healT = 0;
+    if (!kind) { this.pour = null; if (this.capMesh) this.capMesh.visible = false; if (this.syringe) this.syringe.visible = false; if (this.vestFromAnim) { this.vestFromAnim = false; setTimeout(() => { if (!this.vestConfirmed) this.setVest(false); }, 600); } }
     this.healing = kind || "";
     if (this.healing && !this.healItems[this.healing]) { const it = makeItem(this.healing); this.root.add(it); this.healItems[this.healing] = it; }
     this.refreshHeld();
@@ -461,20 +619,38 @@ export class Character {
     this.drop = 0.42 * this.crouchW + 0.5 * this.slideW + landDip;
     this.pivot.position.y = HIP + ((pose?.bob || 0) - (pose?.drop || 0)) * this.overlayW - this.drop;
     this.pivot.rotation.set(this.lean * (1 - this.slideW) + 0.22 * this.crouchW - 0.45 * this.slideW - 0.3 * flinch + landDip * 0.8 + (pose?.pitch || 0) * this.overlayW,
-      ((pose?.sway || 0) + (pose?.spin || 0)) * this.overlayW, this.roll + flinch * this.flinchDir * 0.25, "YXZ");
+      ((pose?.sway || 0) + (pose?.spin || 0)) * this.overlayW, this.roll + flinch * this.flinchDir * 0.25 + (pose?.roll || 0) * this.overlayW, "YXZ");
     if (this.downW > 0.01) { // à terre (coup de poêle, coussin) : allongé sur le dos, plus difficile à viser
       this.pivot.position.y = lerp(this.pivot.position.y, 0.3, this.downW);
       this.pivot.rotation.x = lerp(this.pivot.rotation.x, -1.42, this.downW);
     }
     if (this.stunned) this.pivot.rotation.z += Math.sin(performance.now() * 0.045) * 0.035;
+    // gestes de combat : le buste accompagne (torsion d'armé, élan, fente) au lieu des seuls bras
+    if (!this.ragdoll && !this.overlay) {
+      let yaw = 0, lean = 0;
+      if (this.throwT >= 0) { const t = Math.min(1, this.throwT / 0.45), wind = smooth(seg(t, 0, 0.45)), rel = smooth(seg(t, 0.45, 0.8)), back = smooth(seg(t, 0.8, 1)); yaw += (0.6 * wind - 1.0 * rel) * (1 - back); lean += (-0.12 * wind + 0.3 * rel) * (1 - back); }
+      if (this.attackT >= 0) {
+        const t = Math.min(1, this.attackT / this.attackDur), k = Math.sin(t * Math.PI);
+        if (this.attackAnim === "stab") { lean += 0.22 * k; yaw -= 0.18 * k; }
+        else if (this.attackAnim === "slam") { const up = smooth(seg(t, 0, 0.3)), dn = smooth(seg(t, 0.3, 0.6)), bk = smooth(seg(t, 0.6, 1)); lean += (-0.15 * up + 0.4 * dn) * (1 - bk); }
+        else { const w = smooth(seg(t, 0, 0.25)), sw = smooth(seg(t, 0.25, 0.7)), f = smooth(seg(t, 0.7, 1)); yaw += (0.55 * w - 1.05 * sw) * (1 - f); lean += 0.15 * sw * (1 - f); }
+      }
+      if (this.punchT >= 0) lean += 0.12 * Math.sin(Math.min(1, this.punchT / 0.3) * Math.PI);
+      this.pivot.rotation.y += yaw; this.pivot.rotation.x += lean;
+    }
 
     if (!this.mixer) return;
     let p = null, w = 0;
     if (this.overlay) { p = pose; w = this.overlayW; }
     else if (this.state === "climb") { p = climbPose(this.climbT); w = 1; }
     else if (this.state === "ladder") { p = ladderPose(this.root.position.y * Math.PI / 0.6); w = 1; this.pivot.rotation.x += 0.1; }
-    else if (this.airW > 0.01) { p = this.state === "fall" && this.airT > 0.5 ? fallPose(this.airT) : JUMP_POSE; w = this.airW * 0.85; }
-    else if (this.healW > 0.01) { p = healPose(this.healT, this.healing); w = this.healW; }
+    else if (this.airW > 0.01) { p = this.state === "fall" && this.airT > 0.8 ? fallPose(this.airT) : jumpPose(this.airT); w = this.airW * 0.85; }
+    else if (this.healW > 0.01) { p = this.healing ? healPose(this.healT, this.healing) : null; w = this.healW; }
+    this.healPoseCur = this.healing && p && this.healW > 0.01 ? p : null;
+    if (this.model?.mouth) { // bouche qui s'ouvre (skins avec visage)
+      const m = this.model.mouth, o = this.healPoseCur?.mouth || 0, h = m.geometry.parameters?.height || 0.01;
+      m.scale.y = 1 + o * 5; m.position.y = m.userData.y0 - o * h * 2.2;
+    }
     this.applyBones(p, w);
     this.updateAccessories();
   }
@@ -535,11 +711,20 @@ export class Character {
       b.Spine1.quaternion.copy(qA.multiply(qB)); b.Spine1.updateMatrixWorld(true);
       this.pivot.getWorldQuaternion(qC);
     }
+    // buste (penché / tourné) puis bras, puis tête : animations à étapes
+    const twistBone = (bone, bend, yaw, k) => {
+      if (!bone || (!bend && !yaw)) return;
+      hv1.set(1, 0, 0).applyQuaternion(qC); hq1.setFromAxisAngle(hv1, bend * k);
+      if (yaw) { hv2.set(0, 1, 0).applyQuaternion(qC); hq1.multiply(hq2.setFromAxisAngle(hv2, yaw * k)); }
+      bone.getWorldQuaternion(hq2); hq2.premultiply(hq1); bone.parent.getWorldQuaternion(hq3).invert(); bone.quaternion.copy(hq3.multiply(hq2)); bone.updateMatrixWorld(true);
+    };
+    if (pose?.spine && !this.ragdoll) { twistBone(b.Spine1, pose.spine[0] * 0.6, pose.spine[1] * 0.5, w); twistBone(b.Spine2, pose.spine[0] * 0.4, pose.spine[1] * 0.5, w); }
     if (pose) {
       limb("Right", "Arm", "ForeArm", "Hand", pose.arms?.R, w);
       limb("Left", "Arm", "ForeArm", "Hand", pose.arms?.L, w);
       limb("Right", "UpLeg", "Leg", "Foot", pose.legs?.R, w);
       limb("Left", "UpLeg", "Leg", "Foot", pose.legs?.L, w);
+      if (pose.head && !this.ragdoll) { twistBone(b.Neck, -pose.head[0] * 0.45, pose.head[1] * 0.5, w); twistBone(b.Head, -pose.head[0] * 0.55, pose.head[1] * 0.5, w); } // tête renversée en arrière = valeur positive
     }
     // Accroupi : vraies jambes pliées, pieds au sol (IK), avance en canard
     if (this.crouchW > 0.01 && !this.ragdoll) {
@@ -561,6 +746,14 @@ export class Character {
     if (this.landT >= 0 && this.crouchW < 0.5 && this.slideW < 0.5) {
       const k = Math.sin(Math.min(1, this.landT / 0.35) * Math.PI) * (0.4 + this.landK * 0.6);
       legIK("Right", footAt(-0.12, 0.09, 0.08), k); legIK("Left", footAt(0.12, 0.09, -0.02), k);
+    }
+    if (this.throwT >= 0 && !this.ragdoll && (WDEF[this.weapon]?.hold || "1h") !== "2h") {
+      const t = Math.min(1, this.throwT / 0.45), k = Math.sin(Math.min(1, t / 0.6) * Math.PI);
+      limb("Left", "Arm", "ForeArm", "Hand", [V(0.25, 0.2, 1), V(0.1, 0.25, 1)], k * 0.9);
+    }
+    if (this.landT >= 0 && this.landK > 0.4 && !this.held && this.crouchW < 0.5) {
+      const k = Math.sin(Math.min(1, this.landT / 0.35) * Math.PI) * this.landK;
+      limb("Right", "Arm", "ForeArm", "Hand", [V(-0.8, -0.3, 0.45), V(-0.6, -0.2, 0.7)], k); limb("Left", "Arm", "ForeArm", "Hand", [V(0.8, -0.3, 0.45), V(0.6, -0.2, 0.7)], k);
     }
     if (this.punchT >= 0 && !this.ragdoll && !this.held) {
       const k = Math.sin(Math.min(1, this.punchT / 0.3) * Math.PI), s = this.punchSide;
@@ -591,7 +784,7 @@ export class Character {
   applyHold(b) {
     if (!b?.RightHand) return;
     this.refreshHeld();
-    if (this.healing) { this.placeInPalm(this.healItems[this.healing], DRINKS.has(this.healing) ? "Right" : "Left"); return; }
+    if (this.healing) { this.holdHealItem(); return; }
     const it = this.held; if (!it || !it.visible) return;
     const D = WDEF[this.weapon] || {}, ud = it.userData, hold = D.hold || "1h";
     const melee = D.arch === "melee" || D.arch === "throw";
@@ -789,6 +982,41 @@ export class Character {
     }
   }
   /** Objet de soin dans la paume (bandage, kit). */
+  /** Objet de soin dans la main pendant l'animation : bouteille orientée vers la bouche pour verser, bouchon, seringue, gilet. */
+  holdHealItem() {
+    const kind = this.healing, it = this.healItems[kind], P = this.healPoseCur, drink = DRINKS.has(kind), b = this.bones;
+    if (!it) return;
+    const side = kind === "kit" ? "Left" : "Right";
+    this.placeInPalm(it, side);
+    // la bouche (monde) : devant le visage, suit la tête renversée
+    const head = b.Head; let mouthW = null;
+    if (head) { head.getWorldScale(hv1); const s = hv1.x || 1; mouthW = head.localToWorld(hv2.set(0, 0.055 / s, 0.11 / s)).clone(); }
+    if (drink && P && mouthW && P.tilt > 0.05) { // goulot qui pointe vers la bouche, de plus en plus quand on verse
+      const k = Math.min(1, P.tilt / 2.3);
+      it.updateMatrixWorld(true); it.getWorldPosition(hv1);
+      hv3.subVectors(mouthW, hv1).normalize();
+      it.getWorldQuaternion(hq1); hv2.set(0, 1, 0).applyQuaternion(hq1);
+      hq2.setFromUnitVectors(hv2, hv3); hq3.identity().slerp(hq2, k); hq1.premultiply(hq3);
+      this.root.getWorldQuaternion(hq2).invert(); it.quaternion.copy(hq2.multiply(hq1));
+    }
+    const pay = it.userData.payload;
+    if (pay) pay.visible = !P || P.cap === 1;
+    // bouchon : dans la main gauche (2) ou entre les dents (3)
+    if (pay && P && (P.cap === 2 || P.cap === 3)) {
+      const c = this.capMesh ||= (() => { const m = pay.clone(); this.root.add(m); return m; })();
+      if (c.userData.src !== kind) { c.geometry = pay.geometry; c.material = pay.material; c.userData.src = kind; }
+      c.visible = true;
+      if (P.cap === 2) this.placeInPalm(c, "Left"); else if (mouthW) { c.position.copy(this.root.worldToLocal(mouthW.clone())); }
+    } else if (this.capMesh) this.capMesh.visible = false;
+    // seringue du kit (main droite)
+    if (kind === "kit") { const sy = this.syringe ||= (() => { const m = makeItem("syringe"); this.root.add(m); return m; })(); sy.visible = !!P?.syr; if (sy.visible) this.placeInPalm(sy, "Right"); }
+    else if (this.syringe) this.syringe.visible = false;
+    // gilet : une fois passé par-dessus la tête, il est porté (avant même la confirmation du serveur)
+    if (kind === "vest") { const worn = !!P?.worn; it.visible = !worn; if (worn && !this.vestOn) { this.setVest(true); this.vestFromAnim = true; } }
+    // liquide qui coule du goulot vers la bouche
+    if (drink && P && P.pour > 0.05 && mouthW && NECK[kind]) { it.updateMatrixWorld(true); this.pour = { from: it.localToWorld(hv1.set(...NECK[kind])).clone(), to: mouthW, k: P.pour, sloppy: kind === "alcohol", color: POUR_COL[kind] }; }
+    else this.pour = null;
+  }
   placeInPalm(item, side) {
     const b = this.bones; if (!item || !b) return;
     const hand = b[side + "Hand"], mid = b[side + "HandMiddle1"], idx = b[side + "HandIndex1"], pin = b[side + "HandPinky1"];
