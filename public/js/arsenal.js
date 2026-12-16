@@ -647,6 +647,7 @@ export const Arsenal = {
 
   disposeArsenal() {
     this.stopFlame(); this.cancelCharge();
+    document.body.ondragover = document.body.ondrop = null; document.body.classList.remove("inv-dragging", "inv-drop-out"); // quitter avec l'inventaire ouvert
     for (const o of this.projMeshes.values()) o.mesh.removeFromParent(); this.projMeshes.clear();
     for (const el of this.pickLabels.values()) el.remove(); this.pickLabels.clear();
     for (const g of this.glints.values()) g.removeFromParent(); this.glints.clear();

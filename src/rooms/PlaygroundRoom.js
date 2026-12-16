@@ -871,7 +871,8 @@ class PlaygroundRoom extends Room {
     }
     const sid = client.sessionId;
     this.state.players.delete(sid);
-    for (const m of [this.accs, this.prefs, this.reloads, this.history, this.rtt, this.stuns, this.burns, this.charges]) m.delete(sid);
+    for (const k of this.last.keys()) if (k.startsWith(sid)) this.last.delete(k); // délais de tir / mêlée du joueur parti
+    for (const m of [this.accs, this.prefs, this.reloads, this.history, this.rtt, this.stuns, this.burns, this.charges, this.healStart, this.view, this.jets, this.lastSelfRespawn, this.firingUntil]) m?.delete(sid);
   }
 
   onDispose() { registry.rooms.delete(this.roomId); }
