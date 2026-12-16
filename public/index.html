@@ -136,10 +136,12 @@
     <div id="killNotice" class="kill-notice"></div>
     <div id="pickCard" class="pick-card hidden"></div>
     <div id="hotbar" class="hotbar"></div>
+    <div id="jetCd" class="jet-cd ready" title="Jetpack"><div class="jet-ico">🚀</div><div class="jet-fill"></div><kbd id="jetKey">X</kbd><span id="jetTxt"></span></div>
     <div id="ammo" class="ammo hidden"></div>
     <div id="healBar" class="heal-bar hidden"><div id="healLabel" class="heal-label">🩹 Bandage… reste immobile</div><div class="heal-track"><div id="healFill"></div></div></div>
     <div id="dmgPop" class="dmg-pop"></div>
     <div class="hud-bl">
+      <div id="shRow" class="stat-row sh-row empty"><span class="stat-label">BOUCLIER</span><div class="stat-bar sh"><div id="shBar"></div><i></i><i></i><i></i></div><span id="shText">0</span></div>
       <div id="hpRow" class="stat-row"><span class="stat-label">VIE</span><div class="stat-bar hp"><div id="hpLag" class="lag"></div><div id="hpBar"></div></div><span id="hpText">100</span></div>
       <div class="stat-row"><span class="stat-label">ENDURANCE</span><div class="stat-bar st"><div id="stBar"></div></div></div>
     </div>
@@ -172,6 +174,7 @@
         <button class="esc-item" data-act="resume" data-only="game">Reprendre</button>
         <button class="esc-item" data-act="friends">Liste d'amis <span id="escFriendsCount" class="muted"></span></button>
         <button class="esc-item" data-act="settings">Paramètres</button>
+        <button class="esc-item" data-act="respawn" data-only="game">Réapparaître <span class="muted">(tu perds ton inventaire)</span></button>
         <button class="esc-item danger" data-act="leave" data-only="game">Quitter la partie</button>
         <button class="esc-item danger" data-act="quit">Quitter</button>
         <div class="esc-sep"></div>

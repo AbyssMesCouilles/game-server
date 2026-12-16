@@ -22,7 +22,7 @@ function build(id, M) {
   return {
     id, data: M, name: M.name || id, half: H, boxes, holes, spawns: M.spawns, spots: M.spots,
     inHole: (x, z) => holes.some(h => x > h[0] && x < h[2] && z > h[1] && z < h[3]),
-    pickupCount: M.pickupCount || Math.max(14, Math.round((M.spots || []).length * 0.38)),
+    pickupCount: M.pickupCount || Math.max(14, Math.round((M.spots || []).length * 0.55)),
   };
 }
 

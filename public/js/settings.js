@@ -9,13 +9,14 @@ export const ACTIONS = [
   ["slot1", "Emplacement 1"], ["slot2", "Emplacement 2"], ["slot3", "Emplacement 3"], ["slot4", "Emplacement 4"], ["slot5", "Emplacement 5"],
   ["inventory", "Inventaire détaillé"], ["interact", "Ramasser / remplacer"], ["drop", "Lâcher l'objet en main"], ["throw", "Lancer (couteau, poêle, grenade)"],
   ["zoom", "Zoom ×1,5 du sniper (en visée)"], ["heal", "Se soigner (direct)"], ["scoreboard", "Tableau des scores (maintenir)"], ["emote", "Roue d'emotes"],
+  ["jetpack", "Jetpack (propulsion)"],
 ];
 
 export const DEFAULT_BINDS = {
   forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD",
   jump: "Space", sprint: "ShiftLeft", crouch: "ControlLeft", aim: "Mouse2", attack: "Mouse0", emote: "KeyB",
   reload: "KeyR", slot1: "Digit1", slot2: "Digit2", slot3: "Digit3", slot4: "Digit4", slot5: "Digit5", heal: "KeyH", interact: "KeyE",
-  inventory: "Tab", scoreboard: "KeyM", drop: "KeyG", throw: "KeyQ", zoom: "Mouse1",
+  inventory: "Tab", scoreboard: "KeyM", drop: "KeyG", throw: "KeyQ", zoom: "Mouse1", jetpack: "KeyX",
 };
 
 // pixelRatio : 1 = résolution de l'écran (au-delà ça coûte très cher en FPS)
@@ -29,7 +30,7 @@ export const FPS_CAPS = [60, 120, 144, 180, 240, 360, 0]; // 0 = illimité
 
 const DEFAULTS = {
   fullscreen: isDesktop, quality: "high", renderScale: 100, fov: 75, sensitivity: 50, aimSensitivity: 60, sprintMode: "hold", crouchMode: "hold", showFps: false, showPing: false, showFrameTime: false, cameraShake: 100, fpsCap: 0, vsync: true,
-  perfMode: false, muteUnfocused: true,
+  perfMode: false, muteUnfocused: true, heartbeat: true,
   volMaster: 80, volSfx: 80, volMusic: 50,
   binds: { ...DEFAULT_BINDS },
   slotPrefs: {}, // catégorie d'arme -> emplacement réservé (0..4)

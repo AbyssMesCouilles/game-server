@@ -742,6 +742,110 @@
     "id": "ninja",
     "name": "skin Ninja"
    }
+  },
+  {
+   "id": "q_jet10",
+   "tier": "easy",
+   "name": "Décollage",
+   "desc": "Utilise le jetpack 10 fois.",
+   "stat": "jetpacks",
+   "n": 10,
+   "reward": {
+    "type": "skin",
+    "id": "tele",
+    "name": "skin Télé"
+   }
+  },
+  {
+   "id": "q_shield250",
+   "tier": "easy",
+   "name": "Sapeur blindé",
+   "desc": "Gagne 250 points de bouclier avec des boissons ou des gilets.",
+   "stat": "shieldGained",
+   "n": 250,
+   "reward": {
+    "type": "skin",
+    "id": "pompier",
+    "name": "skin Pompier"
+   }
+  },
+  {
+   "id": "q_bandage30",
+   "tier": "medium",
+   "name": "Emmailloté",
+   "desc": "Utilise 30 bandages.",
+   "stat": "healsW.bandage",
+   "n": 30,
+   "reward": {
+    "type": "skin",
+    "id": "momie",
+    "name": "skin Momie"
+   }
+  },
+  {
+   "id": "q_maps8",
+   "tier": "medium",
+   "name": "Grand voyageur",
+   "desc": "Joue sur 8 cartes différentes.",
+   "stat": "mapsCount",
+   "n": 8,
+   "reward": {
+    "type": "skin",
+    "id": "pingouin",
+    "name": "skin Pingouin"
+   }
+  },
+  {
+   "id": "q_deaths50",
+   "tier": "medium",
+   "name": "Mort-vivant",
+   "desc": "Meurs 50 fois (et reviens toujours).",
+   "stat": "deaths",
+   "n": 50,
+   "reward": {
+    "type": "skin",
+    "id": "zombie",
+    "name": "skin Zombie"
+   }
+  },
+  {
+   "id": "q_nanmidas3",
+   "tier": "hard",
+   "name": "Duel au soleil",
+   "desc": "3 éliminations avec le Nan Midas.",
+   "stat": "killsW.nanmidas",
+   "n": 3,
+   "reward": {
+    "type": "skin",
+    "id": "chevalier",
+    "name": "skin Chevalier"
+   }
+  },
+  {
+   "id": "q_alcohol25",
+   "tier": "hard",
+   "name": "Sec comme un os",
+   "desc": "Bois 25 bouteilles de gnôle.",
+   "stat": "healsW.alcohol",
+   "n": 25,
+   "reward": {
+    "type": "skin",
+    "id": "squelette",
+    "name": "skin Squelette"
+   }
+  },
+  {
+   "id": "q_kills500",
+   "tier": "epic",
+   "name": "Possédé",
+   "desc": "500 éliminations au total.",
+   "stat": "kills",
+   "n": 500,
+   "reward": {
+    "type": "skin",
+    "id": "diable",
+    "name": "skin Diable"
+   }
   }
  ]
 }

@@ -189,6 +189,20 @@ class MapBuilder {
       put(1.8, 1.2, 1.2, "hay", null, true, "n"); put(1.8, 1.2, 1.2, "hay", null, true, "s"); put(1.4, 0.7, 0.9, "woodDark", P(wood), true, "e");
     }
   }
+  /** Collision d'un cylindre vertical : tranches de boîtes qui épousent le cercle (au lieu d'un carré grossier). */
+  cylBox(x, z, r, y0, y1, mat = "metal", climbable = false, step = 0.7) {
+    const n = Math.max(3, Math.ceil(2 * r / step)), w = 2 * r / n;
+    for (let i = 0; i < n; i++) { const a = -r + i * w, mid = a + w / 2, h = Math.sqrt(Math.max(0, r * r - mid * mid)); this.box(x + a, y0, z - h, x + a + w, y1, z + h, "paint", mat, climbable, { hidden: true }); }
+  }
+  /** Collision d'un cylindre couché (axe x ou z, centre à la hauteur yc) : tranches horizontales. */
+  cylBoxLying(x, yc, z, r, len, axis = "x", mat = "metal", step = 0.5) {
+    const n = Math.max(3, Math.ceil(2 * r / step)), w = 2 * r / n;
+    for (let i = 0; i < n; i++) {
+      const a = -r + i * w, mid = a + w / 2, h = Math.sqrt(Math.max(0, r * r - mid * mid)), y0 = Math.max(0, yc + a), y1 = yc + a + w;
+      if (axis === "x") this.box(x - len / 2, y0, z - h, x + len / 2, y1, z + h, "paint", mat, i >= n - 2, { hidden: true });
+      else this.box(x - h, y0, z - len / 2, x + h, y1, z + len / 2, "paint", mat, i >= n - 2, { hidden: true });
+    }
+  }
   /** Panneau avec texte (enseigne). */
   sign(x0, y0, z0, x1, y1, z1, text, color) { this.deco({ look: "sign", text, color, min: [x0, y0, z0], max: [x1, y1, z1] }); }
   /** Échelle contre un mur : (x, z) sur la face, n = direction vers l'extérieur. */
@@ -559,10 +573,8 @@ function nuclear() {
   m.occupy(RX - RR - 1, RZ - RR - 1, RX + RR + 1, RZ + RR + 1);
   m.deco({ type: "cyl", look: "paint", color: "d6d2c8", x: RX, z: RZ, r: RR, y0: 0, y1: 16, seg: 32 });
   m.deco({ type: "sphere", look: "paint", color: "d6d2c8", x: RX, y: 16, z: RZ, r: RR, sy: 0.5 });
-  m.box(RX - RR * 0.92, 0, RZ - RR * 0.38, RX + RR * 0.92, 16, RZ + RR * 0.38, "paint", "concrete", false, { hidden: true });
-  m.box(RX - RR * 0.38, 0, RZ - RR * 0.92, RX + RR * 0.38, 16, RZ + RR * 0.92, "paint", "concrete", false, { hidden: true });
-  m.box(RX - RR * 0.7, 0, RZ - RR * 0.7, RX + RR * 0.7, 16, RZ + RR * 0.7, "paint", "concrete", false, { hidden: true });
-  m.box(RX - 1.5, 0, RZ + RR - 0.1, RX + 1.5, 3, RZ + RR + 0.6, "hazard", "metal", false);
+  m.cylBox(RX, RZ, RR, 0, 16, "concrete", false, 1.0); // collision qui suit le mur rond
+  m.box(RX - 1.5, 0, RZ + RR - 0.3, RX + 1.5, 3, RZ + RR + 0.3, "hazard", "metal", false);
   // salle des turbines : long hangar ouvert aux extrémités, turbines (couverture) et passerelles à 4 m
   const TX0 = -6, TX1 = 40, TZ0 = -32, TZ1 = -12, TH = 9;
   m.occupy(TX0, TZ0, TX1, TZ1);
@@ -573,7 +585,8 @@ function nuclear() {
   m.box(TX0, TH - 0.3, TZ0, TX1, TH, TZ1, "metalSheet", "metal", true, { color: "6f7a83" });
   m.box(TX0 + 0.4, 0, TZ0 + 0.4, TX1 - 0.4, 0.02, TZ1 - 0.4, "paint", "concrete", true, { color: "6e7d6a" });
   for (const x of [4, 18, 32]) { // turbines : gros cylindres couchés
-    m.box(x - 4, 0, -24.4, x + 4, 4.4, -19.6, "paint", "metal", false, { hidden: true });
+    m.box(x - 4.2, 0, -24.6, x + 4.2, 0.6, -19.4, "paint", "metal", true, { hidden: true }); // socle
+    m.cylBoxLying(x, 2.3, -22, 2.3, 8, "x");
     m.deco({ type: "cyl", look: "paint", color: "3f7a5a", x, y: 2.3, z: -22, r: 2.3, len: 8, axis: "x", seg: 18 });
     m.deco({ look: "paint", color: "2f3a40", min: [x - 4.2, 0, -24.6], max: [x + 4.2, 0.6, -19.4] });
   }
@@ -594,12 +607,12 @@ function nuclear() {
   // cuves (couverture haute) et tuyauteries
   for (const [x, z, r, h] of [[10, 10, 3.2, 8], [18, 10, 3.2, 8], [10, 18, 2.4, 6], [-12, 14, 2.8, 7]]) {
     m.occupy(x - r - 0.5, z - r - 0.5, x + r + 0.5, z + r + 0.5);
-    m.box(x - r * 0.85, 0, z - r * 0.85, x + r * 0.85, h, z + r * 0.85, "paint", "metal", false, { hidden: true });
+    m.cylBox(x, z, r, 0, h);
     m.deco({ type: "cyl", look: "paint", color: "e4e4de", x, z, r, y0: 0, y1: h, seg: 20 });
-    m.deco({ type: "sphere", look: "paint", color: "e4e4de", x, y: h, z, r, sy: 0.35 });
+    m.deco({ type: "sphere", look: "paint", color: "e4e4de", x, y: h, z, r, sy: 0.07 });
     m.deco({ look: "hazard", min: [x - r - 0.02, 1.5, z - 0.6], max: [x - r + 0.02, 2.1, z + 0.6] });
-    m.box(x - r * 0.85, h, z - r * 0.85, x + r * 0.85, h + 0.2, z + r * 0.85, "metalSheet", "metal", true, { color: "d8d8d0" });
-    m.ladder(x, z - r * 0.85, 0, -1, 0, h + 0.2);
+    m.cylBox(x, z, r * 0.95, h, h + 0.2, "metal", true); // plateforme ronde au sommet
+    m.ladder(x, z - r, 0, -1, 0, h + 0.2);
   }
   // tuyauteries : basses (on se cache derrière, on les enjambe) et hautes (décor)
   for (const [x0, x1, z, y] of [[-20, 6, 2, 0.6], [24, 46, 2, 0.6], [-46, -30, -4, 0.6]]) {
@@ -714,5 +727,243 @@ function cityOutskirts(m) {
   for (const [x, z] of [[56, -20], [62, 0], [56, 20], [-58, -30], [-58, 30], [0, 52], [0, -52]]) m.spots.push([x, 0.15, z]);
 }
 
+
+// =====================================================================
+//  Aides communes aux nouvelles cartes
+// =====================================================================
+/** Points d'apparition répartis sur une grille, sur les zones libres. */
+function autoSpawns(m, n = 18) {
+  const H = m.half - 6;
+  for (let i = 0, tries = 0; m.spawns.length < n && tries < 4000; tries++) {
+    const x = m.R(-H, H), z = m.R(-H, H);
+    if (!m.free(x - 0.8, z - 0.8, x + 0.8, z + 0.8, 1)) continue;
+    if (m.spawns.some(s => Math.hypot(s[0] - x, s[2] - z) < 12)) continue;
+    m.spawns.push([+x.toFixed(2), 0, +z.toFixed(2)]);
+  }
+}
+/** Lampadaire : poteau + tête lumineuse + halo au sol (aucune vraie lumière). */
+function lamp(m, x, z, h = 6, color = "ffd9a0", pool = true) {
+  m.box(x - 0.1, 0, z - 0.1, x + 0.1, h, z + 0.1, "metalSheet", "metal", false, { color: "2a2d31" });
+  m.deco({ look: "light", color, min: [x - 0.35, h - 0.05, z - 0.2], max: [x + 0.35, h + 0.1, z + 0.2] });
+  if (pool) m.deco({ look: "glowPool", color, min: [x - 4.5, 0.03, z - 4.5], max: [x + 4.5, 0.035, z + 4.5] });
+}
+/** Ruine : bâtiment accessible dont des pans de murs ont disparu (on garde les murs, on ajoute des trous). */
+function ruin(m, x0, z0, x1, z1, opt = {}) {
+  const info = m.building({ x0, z0, x1, z1, floors: opt.floors || 2, fh: 3.2, look: opt.look || "brick", color: opt.color, doors: opt.doors || [{ side: "s", at: 0.5 }], roofAccess: opt.roof ?? false, floorLook: "concrete", furnish: opt.furnish });
+  for (let i = 0; i < (opt.rubble ?? 4); i++) { const x = m.R(x0 + 1, x1 - 1), z = m.R(z0 + 1, z1 - 1), s = m.R(0.6, 1.4); m.box(x - s, 0, z - s * 0.7, x + s, m.R(0.3, 0.8), z + s * 0.7, "rock", "concrete", true, { color: "8a847a" }); }
+  return info;
+}
+/** Avion de ligne (fuselage rond, ailes, dérive) : on peut monter sur les ailes. */
+function airplane(m, x, z, len = 24, color = "e8ecef", stripe = "2f5f8a") {
+  const r = 1.9, yc = 2.4, hl = len / 2;
+  m.occupy(x - hl - 2, z - 13, x + hl + 2, z + 13);
+  m.cylBoxLying(x, yc, z, r, len, "x");
+  m.deco({ type: "cyl", look: "paint", color, x, y: yc, z, r, len, axis: "x", seg: 18 });
+  for (const s of [-1, 1]) m.deco({ look: "paint", color: stripe, min: [x - hl + 1, yc - 0.35, z + s * (r - 0.02) - 0.02], max: [x + hl - 1, yc - 0.05, z + s * (r - 0.02) + 0.02] });
+  for (let k = 0; k < 9; k++) for (const s of [-1, 1]) m.deco({ look: "window", min: [x - hl + 4 + k * 2, yc + 0.5, z + s * (r - 0.05) - 0.03], max: [x - hl + 4.5 + k * 2, yc + 0.85, z + s * (r - 0.05) + 0.03] });
+  m.deco({ type: "sphere", look: "paint", color, x: x + hl, y: yc, z, r, sy: 1, sx: 1.6 });
+  m.deco({ type: "sphere", look: "window", x: x + hl + 1.6, y: yc + 0.6, z, r: 0.8, sy: 0.4 });
+  m.deco({ type: "cone", look: "paint", color, x: x - hl - 2.5, y: yc, z, r, axis: "-x", len: 5, seg: 16 });
+  m.box(x - hl - 2, yc - 0.5, z - 0.6, x - hl, yc + 0.5, z + 0.6, "paint", "metal", true, { color, hidden: true });
+  for (const s of [-1, 1]) { // ailes et moteurs
+    m.box(x - 2.5, yc - 0.9, z + s * r * 0.6, x + 2.5, yc - 0.6, z + s * 12.5, "paint", "metal", true, { color });
+    m.deco({ type: "cyl", look: "metalSheet", color: "9aa1a8", x: x + 1.5, y: yc - 1.6, z: z + s * 6, r: 0.75, len: 3.4, axis: "x", seg: 14 });
+    m.box(x - 0.2, yc - 2.3, z + s * 6 - 0.7, x + 3.2, yc - 0.9, z + s * 6 + 0.7, "paint", "metal", true, { hidden: true });
+    m.box(x - hl - 0.5, yc + 0.6, z + s * 0.3, x - hl + 2.5, yc + 0.8, z + s * 4.5, "paint", "metal", true, { color }); // empennage
+  }
+  m.box(x - hl - 0.5, yc + r - 0.2, z - 0.15, x - hl + 3, yc + r + 3.5, z + 0.15, "paint", "metal", false, { color: stripe }); // dérive
+  for (const dx of [-hl + 4, 2, hl - 4]) m.deco({ type: "cyl", look: "rubber", x: x + dx, y: 0.4, z, r: 0.4, len: 1.6, axis: "z", seg: 10 });
+  m.steps(x - 1, z + r - 0.2, "z", 1, 0, yc - 0.6, 1.2, "metalSheet", "metal"); // escalier vers l'aile
+  m.spots.push([x, yc - 0.6, z + 8], [x, yc - 0.6, z - 8]);
+}
+
+// =====================================================================
+// AÉROPORT : piste, terminal à 2 étages, hangar ouvert, tour de contrôle, avions
+// =====================================================================
+function airport() {
+  const m = new MapBuilder({ id: "airport", name: "Aéroport", desc: "Piste et avions sur le tarmac, terminal à étages, hangar, tour de contrôle.", half: 64, seed: 71,
+    theme: { fog: "c8d4dc", fogNear: 70, fogFar: 280, sun: 2.7, sunElev: 50, sunAz: 120, outside: "hills", noPoles: true, groundTint: "b8b8b8" } });
+  // piste (marquages au sol)
+  m.deco({ look: "paint", color: "2c2e31", min: [-62, 0.006, -50], max: [62, 0.01, -36] });
+  for (let x = -58; x < 58; x += 8) m.deco({ look: "paint", color: "f0f0f0", min: [x, 0.012, -43.3], max: [x + 4, 0.016, -42.7] });
+  for (const z of [-49, -37]) m.deco({ look: "paint", color: "e8c83a", min: [-62, 0.012, z - 0.15], max: [62, 0.016, z + 0.15] });
+  airplane(m, -22, -43, 26); airplane(m, 26, -10, 22, "f2f2f2", "c94f3d");
+  // terminal (2 étages, grandes baies) + passerelle
+  m.building({ x0: -52, z0: 24, x1: -14, z1: 44, floors: 2, fh: 4, look: "plaster", color: "d8dde2", floorLook: "tile", doors: [{ side: "s", at: 0.2 }, { side: "s", at: 0.5 }, { side: "s", at: 0.8 }, { side: "e", at: 0.5 }], furnish: "office" });
+  for (let x = -50; x < -16; x += 3.4) m.deco({ look: "glass", min: [x, 1, 23.9], max: [x + 2.6, 3.4, 24.02] });
+  m.sign(-40, 8.4, 23.6, -26, 9.6, 23.7, "TERMINAL 2", "3d7ec9");
+  m.box(-14, 4.0, 30, 6, 4.25, 32.5, "metalSheet", "metal", true, { color: "9aa1a8" }); // passerelle
+  m.box(-14, 4.25, 30, 6, 5.2, 30.15, "metalSheet", "metal", true); m.box(-14, 4.25, 32.35, 6, 5.2, 32.5, "metalSheet", "metal", true);
+  for (const x of [-6, 2]) m.box(x - 0.2, 0, 31, x + 0.2, 4.0, 31.5, "metalSheet", "metal");
+  m.ladder(6, 31.25, 1, 0, 0, 4.25);
+  // hangar : grand volume ouvert côté piste, mezzanine avec escalier
+  const HX0 = 22, HX1 = 54, HZ0 = 14, HZ1 = 44, HH = 10;
+  m.occupy(HX0, HZ0, HX1, HZ1);
+  m.wallX(HX0, HX1, HZ1 - 0.2, 0.4, 0, HH, [{ a: 36, b: 40, yb: 0, yt: 3 }], "metalSheet", "metal", "7d868f");
+  m.wallZ(HZ0, HZ1 - 0.4, HX0 + 0.2, 0.4, 0, HH, [{ a: 26, b: 30, yb: 0, yt: 3 }], "metalSheet", "metal", "7d868f");
+  m.wallZ(HZ0, HZ1 - 0.4, HX1 - 0.2, 0.4, 0, HH, [], "metalSheet", "metal", "7d868f");
+  m.wallX(HX0, HX1, HZ0 + 0.2, 0.4, 7, HH, [], "metalSheet", "metal", "7d868f"); // grande porte ouverte (linteau)
+  m.box(HX0, HH - 0.3, HZ0, HX1, HH, HZ1, "metalSheet", "metal", true, { color: "5f676f" });
+  m.box(HX0 + 0.4, 3.8, HZ1 - 6, HX1 - 0.4, 4.0, HZ1 - 0.4, "metalSheet", "metal", true, { color: "c8a83a" });
+  m.steps(HX0 + 1, HZ1 - 7.4, "x", 1, 0, 3.8, 1.3, "metalSheet", "metal");
+  m.sign(30, 7.6, 13.9, 46, 8.8, 14.0, "HANGAR 4", "e07b39");
+  for (const [x, z] of [[30, 26], [44, 30], [38, 20]]) { m.crate(x, z); m.crate(x + 1.1, z); m.crate(x + 0.55, z, 1); }
+  m.spots.push([38, 4, HZ1 - 3], [48, 0, 22], [28, 0, 36]);
+  // tour de contrôle
+  const TX = -50, TZ = -10;
+  m.occupy(TX - 4, TZ - 4, TX + 4, TZ + 4);
+  m.cylBox(TX, TZ, 2.2, 0, 14, "concrete");
+  m.deco({ type: "cyl", look: "paint", color: "d8d4cc", x: TX, z: TZ, r: 2.2, y0: 0, y1: 14, seg: 20 });
+  m.cylBox(TX, TZ, 4, 14, 14.3, "concrete", true);
+  m.deco({ type: "cyl", look: "glass", x: TX, z: TZ, r: 3.9, y0: 14.3, y1: 16.6, seg: 16 });
+  m.deco({ type: "cyl", look: "paint", color: "3a3d40", x: TX, z: TZ, r: 4.2, y0: 16.6, y1: 17.1, seg: 16 });
+  m.box(TX - 3.95, 14.3, TZ - 3.95, TX + 3.95, 15.3, TZ - 3.8, "metalSheet", "metal", true, { hidden: true });
+  m.ladder(TX + 2.2, TZ, 1, 0, 0, 14.3); m.spots.push([TX + 1.5, 14.3, TZ + 1.5]);
+  // véhicules de piste, chariots à bagages, cônes
+  m.car(4, 10, "x", "e8c83a", "van"); m.car(-4, -26, "z", "f0f0f0", "pickup"); m.car(10, -26, "x", "c94f3d", "bus");
+  for (const [x, z] of [[-30, 14], [-26, 14], [-22, 14], [14, 4]]) { m.occupy(x - 1, z - 0.7, x + 1, z + 0.7); m.box(x - 0.9, 0.3, z - 0.6, x + 0.9, 0.9, z + 0.6, "metalSheet", "metal", true, { color: "6a7078" }); m.box(x - 0.6, 0.9, z - 0.4, x + 0.6, 1.4, z + 0.4, "paint", "wood", true, { color: m.pick(["3a5a7a", "7a3a3a", "2a2a2a", "8a7a5a"]) }); }
+  for (let i = 0; i < 14; i++) { const x = m.R(-55, 55), z = m.R(-33, -24); m.deco({ type: "cone", look: "paint", color: "ff7a1a", x, z, r: 0.18, y0: 0, y1: 0.55, seg: 8 }); }
+  m.containers.push([0, 50, true, true, 0, "2f5f8a"], [0, 50, true, true, 1, "9c2f24"], [14, 54, false, true, 0, "2e6b45"]);
+  for (const c of m.containers) { const l = c[2] ? 12.19 : 6.06, sx = c[3] ? l : 2.44, sz = c[3] ? 2.44 : l; m.occupy(c[0] - sx / 2, c[1] - sz / 2, c[0] + sx / 2, c[1] + sz / 2); }
+  m.scatter({ crates: 10, barriers: 12, barrels: 8 });
+  autoSpawns(m, 20); m.scatterPoints(30, m.spots, 1); m.save();
+}
+
+// =====================================================================
+// PARKING DE NUIT : parking à deux niveaux, rangées de voitures, lampadaires, cabine
+// =====================================================================
+function nightParking() {
+  const m = new MapBuilder({ id: "nightparking", name: "Parking de nuit", desc: "Parking éclairé par les lampadaires, étage couvert, voitures pour se cacher.", half: 50, seed: 88,
+    theme: { fog: "0e1420", fogNear: 22, fogFar: 115, skyColor: "0a0f1c", sun: 1.0, sunElev: 38, sunAz: 210, sunColor: "9fb4ff", hemi: 0.95, hemiSky: "5a6a98", hemiGround: "2a2a30", envIntensity: 0.25, turbidity: 1, rayleigh: 0.2, outside: "city", noPoles: true, groundTint: "a0a4ac" } });
+  // marquages et rangées de voitures
+  for (const z of [-36, -24, -12, 12, 24, 36]) for (let x = -44; x <= 44; x += 2.8) {
+    if (Math.abs(x) < 6 && Math.abs(z) < 30) continue;
+    m.deco({ look: "paint", color: "c8c8c0", min: [x - 0.05, 0.008, z - 2.5], max: [x + 0.05, 0.012, z + 2.5] });
+    if (m.rnd() < 0.5 && m.free(x + 0.1, z - 2.3, x + 2.7, z + 2.3, 0.1)) m.car(x + 1.4, z, "z", m.pick(["b03030", "2f5f8a", "d8d4c8", "3a3d40", "e0b23a", "2e6b45", "6d2a6b", "1a1a1a"]), m.rnd() < 0.15 ? "van" : m.rnd() < 0.2 ? "pickup" : "sedan");
+  }
+  // parking couvert à étage (dalle à 3,4 m sur piliers, escaliers aux deux bouts, toit accessible par échelle)
+  const X0 = -18, X1 = 18, Z0 = -6, Z1 = 6, Y = 3.4;
+  m.occupy(X0, Z0, X1, Z1);
+  m.slab(X0, Z0, X1, Z1, Y, 0.3, [X0 + 0.5, Z0 + 0.5, X0 + 4.5, Z0 + 2.0], "concrete", "concrete");
+  for (let x = X0 + 1; x < X1; x += 6) for (const z of [Z0 + 0.5, Z1 - 0.5]) m.box(x - 0.3, 0, z - 0.3, x + 0.3, Y - 0.3, z + 0.3, "concrete", "concrete");
+  m.steps(X0 + 0.5, Z0 + 0.5, "x", 1, 0, Y, 1.5, "stairs");
+  m.box(X0, Y, Z0, X1, Y + 1, Z0 + 0.25, "concrete", "concrete", true); m.box(X0, Y, Z1 - 0.25, X1, Y + 1, Z1, "concrete", "concrete", true);
+  m.box(X1 - 0.25, Y, Z0, X1, Y + 1, Z1, "concrete", "concrete", true);
+  for (const x of [-10, 0, 10]) { m.deco({ look: "light", color: "e8f4ff", min: [x - 0.8, Y - 0.32, -0.1], max: [x + 0.8, Y - 0.3, 0.1] }); m.deco({ look: "glowPool", color: "c8e0ff", min: [x - 3.5, 0.03, -3.5], max: [x + 3.5, 0.035, 3.5] }); }
+  for (const x of [-12, 4]) m.car(x, 0, "x", m.pick(["2f5f8a", "b03030", "d8d4c8"]));
+  for (const x of [-12, 6]) { m.box(x - 2, Y, -1, x + 2, Y + 1.1, 1, "carPaint", "metal", true, { color: m.pick(["3a3d40", "e0b23a", "2e6b45"]) }); m.box(x - 1, Y + 1.1, -0.9, x + 1.2, Y + 1.6, 0.9, "carPaint", "metal", true, { color: "2a2d31" }); } // voitures à l'étage
+  m.spots.push([0, Y, 3], [12, Y, -3], [-8, 0, 3]);
+  // lampadaires (halos lumineux au sol)
+  for (const z of [-30, -18, 18, 30]) for (const x of [-36, -18, 0, 18, 36]) if (m.free(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 0.2)) { m.occupy(x - 0.3, z - 0.3, x + 0.3, z + 0.3); lamp(m, x, z, 7); }
+  // cabine du gardien, barrière, bornes de paiement, conteneurs-poubelles
+  m.building({ x0: 36, z0: -4, x1: 42, z1: 4, floors: 1, fh: 3, look: "plaster", color: "c8c4b8", doors: [{ side: "w", at: 0.5 }], roofAccess: false, furnish: "office" });
+  m.deco({ look: "light", color: "ffe08a", min: [35.9, 1.2, -2.5], max: [35.95, 2.2, -0.5] });
+  m.box(30, 0, -0.1, 35.5, 1.0, 0.1, "hazard", "metal", false, { pass: true });
+  for (const [x, z] of [[-46, -46], [46, -46], [-46, 46], [46, 46]]) { m.occupy(x - 1.2, z - 1, x + 1.2, z + 1); m.box(x - 1.1, 0, z - 0.8, x + 1.1, 1.4, z + 0.8, "paint", "metal", true, { color: "2e6b45" }); }
+  m.sign(-8, 5.0, -6.3, 8, 6.0, -6.2, "PARKING P2", "46b6ff");
+  m.scatter({ crates: 6, barriers: 14, barrels: 6 });
+  autoSpawns(m, 18); m.scatterPoints(30, m.spots, 1); m.save();
+}
+
+// =====================================================================
+// GUERRE : no man's land boueux, tranchées de sacs de sable, bunkers, ruines, carcasses de chars. Brouillard et pluie.
+// =====================================================================
+function war() {
+  const m = new MapBuilder({ id: "war", name: "Guerre", desc: "No man's land sous la pluie et le brouillard : tranchées, bunkers, ruines et chars détruits.", half: 58, seed: 1916,
+    theme: { fog: "7a8084", fogNear: 10, fogFar: 78, skyColor: "7a8084", sun: 1.0, sunElev: 40, sunAz: 200, sunColor: "c8ccd0", hemi: 0.9, hemiSky: "9aa4ac", hemiGround: "3a342c", envIntensity: 0.35, rain: "heavy", ground: "mud", groundTint: "e8d8c0", outside: "hills", noPoles: true, groundMat: "dirt" } });
+  const sand = (x0, z0, x1, z1, h = 1.1) => m.box(x0, 0, z0, x1, h, z1, "paint", "concrete", true, { color: "a8946a" });
+  // deux lignes de tranchées (sacs de sable en zigzag) face à face
+  for (const side of [-1, 1]) {
+    const z = side * 34;
+    for (let x = -50; x < 50; x += 10) { const zz = z + (Math.floor((x + 50) / 10) % 2 ? 2.5 : -2.5) * side; m.occupy(x, zz - 1, x + 8, zz + 1); sand(x, zz - 0.4, x + 8, zz + 0.4); if (m.rnd() < 0.5) sand(x + 8, Math.min(zz, z - 2.5 * side) - 0.4, x + 8.8, Math.max(zz, z + 2.5 * side) + 0.4); }
+    // bunker en béton (entrée côté arrière, meurtrière vers l'avant)
+    for (const bx of [-30, 0, 30]) {
+      const bz = side * 46;
+      m.building({ x0: bx - 5, z0: bz - 3.5, x1: bx + 5, z1: bz + 3.5, floors: 1, fh: 2.6, look: "concrete", color: "8a8a80", t: 0.6, windows: false, doors: [{ side: side > 0 ? "n" : "s", at: 0.5, h: 2.1 }], roofAccess: true });
+      m.box(bx - 3, 1.5, side > 0 ? bz - 3.6 : bz + 3.0, bx + 3, 1.9, side > 0 ? bz - 3.0 : bz + 3.6, "paint", "concrete", false, { hidden: true, pass: true });
+    }
+  }
+  // cratères (décor) et barbelés (on voit et on tire à travers)
+  for (let i = 0; i < 26; i++) { const x = m.R(-52, 52), z = m.R(-26, 26), r = m.R(1.5, 3.5); m.deco({ type: "cyl", look: "mud", color: "3a3026", x, z, r, y0: 0.01, y1: 0.03, seg: 14 }); }
+  for (let i = 0; i < 12; i++) { const x = m.R(-50, 44), z = m.R(-24, 24); if (!m.free(x, z - 0.3, x + 6, z + 0.3, 0.5)) continue; m.box(x, 0, z - 0.25, x + 6, 1.0, z + 0.25, "fence", "metal", false, { pass: true }); }
+  // carcasses de chars (caisse + tourelle + canon) et hérissons tchèques
+  for (const [x, z, rot] of [[-18, -6, 0], [22, 8, 1], [-40, 14, 1]]) {
+    const ax = rot ? "z" : "x", L = 7, W = 3.4; m.occupy(x - 4, z - 4, x + 4, z + 4);
+    if (ax === "x") { m.box(x - L / 2, 0.3, z - W / 2, x + L / 2, 1.9, z + W / 2, "paint", "metal", true, { color: "4a4f3a" }); m.box(x - 1.4, 1.9, z - 1.3, x + 1.6, 2.8, z + 1.3, "paint", "metal", true, { color: "3e4332" }); m.deco({ type: "cyl", look: "paint", color: "2f3326", x: x + 3.6, y: 2.4, z, r: 0.14, len: 4, axis: "x", seg: 8 }); }
+    else { m.box(x - W / 2, 0.3, z - L / 2, x + W / 2, 1.9, z + L / 2, "paint", "metal", true, { color: "4a4f3a" }); m.box(x - 1.3, 1.9, z - 1.4, x + 1.3, 2.8, z + 1.6, "paint", "metal", true, { color: "3e4332" }); m.deco({ type: "cyl", look: "paint", color: "2f3326", x, y: 2.4, z: z + 3.6, r: 0.14, len: 4, axis: "z", seg: 8 }); }
+    m.deco({ type: "sphere", look: "rock", color: "2a2520", x, y: 0.2, z, r: 2.6, sy: 0.12 });
+  }
+  for (let i = 0; i < 16; i++) { const x = m.R(-50, 50), z = m.R(-22, 22); if (!m.free(x - 0.7, z - 0.7, x + 0.7, z + 0.7, 0.5)) continue; m.occupy(x - 0.7, z - 0.7, x + 0.7, z + 0.7); m.box(x - 0.7, 0, z - 0.1, x + 0.7, 1.1, z + 0.1, "metalSheet", "metal", true, { color: "3a3d40" }); m.box(x - 0.1, 0, z - 0.7, x + 0.1, 1.1, z + 0.7, "metalSheet", "metal", true, { color: "3a3d40" }); }
+  // village en ruines au centre
+  ruin(m, -12, -18, -2, -10, { floors: 2, rubble: 5 }); ruin(m, 6, 10, 16, 18, { floors: 2, look: "plaster", color: "a8a090", rubble: 5 }); ruin(m, 30, -20, 40, -12, { floors: 1, rubble: 3, roof: true });
+  m.scatter({ crates: 10, barriers: 0, barrels: 6 });
+  autoSpawns(m, 20); m.scatterPoints(34, m.spots, 1); m.save();
+}
+
+// =====================================================================
+// POST-APO : ville morte, immeubles éventrés, voitures brûlées, bus renversé, barricades de tôle, bidons toxiques
+// =====================================================================
+function postApo() {
+  const m = new MapBuilder({ id: "postapo", name: "Post-apo", desc: "Ville abandonnée sous un ciel orange : ruines, épaves, barricades et bidons toxiques.", half: 58, seed: 2077,
+    theme: { fog: "b08a5a", fogNear: 28, fogFar: 165, sun: 2.1, sunElev: 22, sunAz: 250, sunColor: "ffcc99", turbidity: 14, rayleigh: 3, hemi: 0.7, hemiSky: "e0b080", hemiGround: "4a3a2a", ground: "dirt", groundTint: "b8b8b0", outside: "city", noPoles: true, groundMat: "dirt" } });
+  // route défoncée en croix
+  m.deco({ look: "paint", color: "3a3a38", min: [-58, 0.006, -5], max: [58, 0.01, 5] }); m.deco({ look: "paint", color: "3a3a38", min: [-5, 0.006, -58], max: [5, 0.01, 58] });
+  // immeubles éventrés (accessibles, toits plats)
+  for (const [x0, z0, x1, z1, f, look, color] of [[-46, -46, -30, -32, 3, "brick", null], [-24, -46, -12, -34, 2, "plaster", "b8a890"], [14, -46, 30, -30, 4, "plaster", "a8a8a0"], [36, -44, 48, -32, 2, "brick", null],
+    [-46, 14, -32, 28, 2, "plaster", "b0a080"], [-24, 30, -10, 46, 3, "brick", null], [14, 16, 26, 28, 2, "brick", null], [32, 30, 48, 46, 3, "plaster", "a09888"]])
+    ruin(m, x0, z0, x1, z1, { floors: f, look, color, roof: true, doors: [{ side: z0 < 0 ? "n" : "s", at: 0.5 }, { side: x0 < 0 ? "e" : "w", at: 0.5 }], furnish: m.rnd() < 0.5 ? "home" : undefined, rubble: 3 });
+  // tas de gravats, voitures brûlées, bus couché, barricades
+  for (let i = 0; i < 14; i++) { const x = m.R(-50, 50), z = m.R(-50, 50); m.rock(x, z, m.R(1.5, 3.2), m.R(0.6, 1.4), m.R(1.5, 3)); }
+  for (const [x, z, ax] of [[-14, -2, "x"], [12, 3, "x"], [2, -18, "z"], [-2, 20, "z"], [24, -2, "x"], [-30, 2, "x"]]) m.car(x, z, ax, m.pick(["2a2622", "3a2a20", "4a3a30"]), "sedan");
+  m.car(-38, -14, "x", "8a6a2a", "bus");
+  for (const [x0, z0, x1, z1] of [[-8, 8, -6, 14], [6, -14, 8, -8], [18, 8, 24, 10], [-24, -10, -18, -8]]) { m.occupy(x0, z0, x1, z1); m.box(x0, 0, z0, x1, 2.2, z1, "metalSheet", "metal", true, { color: m.pick(["7a5a3a", "6a6a60", "8a4a2a"]) }); }
+  m.containers.push([40, 4, true, false, 0, "6d5a3a"], [40, 4, true, false, 1, "7a3a2a"], [-44, 40, false, true, 0, "5a5a50"]);
+  for (const c of m.containers) { const l = c[2] ? 12.19 : 6.06, sx = c[3] ? l : 2.44, sz = c[3] ? 2.44 : l; m.occupy(c[0] - sx / 2, c[1] - sz / 2, c[0] + sx / 2, c[1] + sz / 2); }
+  // flaques toxiques (décor lumineux vert)
+  for (let i = 0; i < 8; i++) { const x = m.R(-50, 50), z = m.R(-50, 50), r = m.R(1, 2.2); m.deco({ type: "cyl", look: "neonSign", color: "5aff3a", x, z, r, y0: 0.01, y1: 0.025, seg: 12 }); }
+  m.scatter({ crates: 10, barriers: 8, barrels: 18 });
+  autoSpawns(m, 20); m.scatterPoints(34, m.spots, 1); m.save();
+}
+
+// =====================================================================
+// CIMETIÈRE : allées de tombes, mausolées, chapelle, arbres morts, grille en fer, crépuscule
+// =====================================================================
+function cemetery() {
+  const m = new MapBuilder({ id: "cemetery", name: "Cimetière", desc: "Au crépuscule : rangées de tombes, mausolées, chapelle et arbres morts.", half: 50, seed: 1313,
+    theme: { fog: "5a4c66", fogNear: 16, fogFar: 100, skyColor: "5a4c66", sun: 1.7, sunElev: 16, sunAz: 260, sunColor: "ffa070", turbidity: 10, rayleigh: 2.5, hemi: 1.0, hemiSky: "9a8ab0", hemiGround: "2a2a22", envIntensity: 0.3, ground: "grass", groundTint: "e8f0d8", outside: "trees", noPoles: true, groundMat: "grass" } });
+  // allées en gravier
+  m.deco({ look: "paint", color: "8a8478", min: [-50, 0.006, -1.5], max: [50, 0.01, 1.5] }); m.deco({ look: "paint", color: "8a8478", min: [-1.5, 0.006, -50], max: [1.5, 0.01, 50] });
+  // chapelle au centre-nord (porte côté allée), clocher décoratif
+  m.building({ x0: -7, z0: 30, x1: 7, z1: 44, floors: 1, fh: 6, look: "rock", color: "b0aca0", doors: [{ side: "s", at: 0.5, w: 2, h: 3 }], roofAccess: false, pitched: true, roofLook: "roof", roofColor: "3a3a44", windows: true });
+  m.deco({ look: "rock", color: "a8a498", min: [-1.5, 6, 41], max: [1.5, 12, 44] }); m.deco({ type: "cone", look: "roof", color: "3a3a44", x: 0, z: 42.5, r: 2.3, y0: 12, y1: 15, seg: 4 });
+  m.sign(-2.5, 4.0, 29.6, 2.5, 4.8, 29.7, "REQUIESCAT", "b89a3d");
+  // mausolées (petits bâtiments en pierre, on peut entrer)
+  for (const [x, z, side] of [[-34, 30, "s"], [26, 34, "s"], [-36, -32, "n"], [30, -30, "n"]]) m.building({ x0: x - 3.5, z0: z - 3, x1: x + 3.5, z1: z + 3, floors: 1, fh: 3.2, look: "rock", color: "9a968c", windows: false, doors: [{ side, at: 0.5 }], roofAccess: true });
+  // rangées de tombes (stèles basses : on se cache derrière, on peut monter dessus)
+  for (let z = -42; z <= 24; z += 4) for (let x = -44; x <= 44; x += 3) {
+    if (Math.abs(x) < 4 || Math.abs(z) < 4 || m.rnd() < 0.2 || !m.free(x - 0.5, z - 0.9, x + 0.5, z + 0.9, 0.2)) continue;
+    const kind = m.rnd();
+    if (kind < 0.55) { m.box(x - 0.45, 0, z - 0.1, x + 0.45, 0.85 + m.rnd() * 0.4, z + 0.1, "rock", "concrete", true, { color: m.pick(["8a8680", "a09c94", "6a6660"]) }); m.deco({ look: "dirt", color: "5a4a38", min: [x - 0.4, 0.01, z + 0.15], max: [x + 0.4, 0.12, z + 1.9] }); }
+    else if (kind < 0.8) { m.box(x - 0.08, 0, z - 0.08, x + 0.08, 1.3, z + 0.08, "woodDark", "wood", true); m.deco({ look: "woodDark", min: [x - 0.4, 0.85, z - 0.07], max: [x + 0.4, 1.0, z + 0.07] }); }
+    else { m.box(x - 0.5, 0, z - 0.9, x + 0.5, 0.5, z + 0.9, "rock", "concrete", true, { color: "7a766e" }); m.box(x - 0.35, 0.5, z - 0.9, x + 0.35, 1.4, z - 0.75, "rock", "concrete", true, { color: "8a8680" }); }
+    m.occupy(x - 0.5, z - 0.9, x + 0.5, z + 1.9);
+  }
+  // arbres morts, buissons, lanternes
+  for (let i = 0; i < 18; i++) {
+    const x = m.R(-46, 46), z = m.R(-46, 46); if (!m.free(x - 0.6, z - 0.6, x + 0.6, z + 0.6, 0.6)) continue;
+    m.occupy(x - 0.5, z - 0.5, x + 0.5, z + 0.5); const h = m.R(4, 7);
+    m.box(x - 0.25, 0, z - 0.25, x + 0.25, h * 0.7, z + 0.25, "bark", "wood", false, { hidden: true });
+    m.deco({ type: "cyl", look: "bark", color: "3a3028", x, z, r: 0.3, r2: 0.12, y0: 0, y1: h, seg: 6 });
+    for (let k = 0; k < 3; k++) { const a = m.rnd() * 6.28; m.deco({ type: "cyl", look: "bark", color: "3a3028", x: x + Math.cos(a) * 0.9, z: z + Math.sin(a) * 0.9, r: 0.07, y0: h * 0.55, y1: h * 0.95, seg: 5 }); }
+  }
+  for (const [x, z] of [[-3, -20], [3, -20], [-3, 10], [3, 10], [-20, 3], [20, 3], [-20, -3], [20, -3]]) { m.occupy(x - 0.2, z - 0.2, x + 0.2, z + 0.2); lamp(m, x, z, 2.6, "ffb060"); }
+  // grille en fer (on voit et on tire à travers) avec portail ouvert au sud
+  m.box(-49, 0, -49.2, -3, 2.2, -49, "fence", "metal", false, { pass: true }); m.box(3, 0, -49.2, 49, 2.2, -49, "fence", "metal", false, { pass: true });
+  m.scatter({ crates: 6, barriers: 0, barrels: 4 });
+  autoSpawns(m, 18); m.scatterPoints(30, m.spots, 1); m.save();
+}
+
 fs.mkdirSync(OUT, { recursive: true });
-forest(); mall(); city(); village(); nuclear();
+const only = process.argv.slice(2);
+const ALL = { forest, mall, city, village, nuclear, airport, nightParking, war, postApo, cemetery };
+for (const [k, f] of Object.entries(ALL)) if (!only.length || only.includes(k)) f();

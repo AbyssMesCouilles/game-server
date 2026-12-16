@@ -50,7 +50,8 @@ function renderSettings() {
     `<div class="set-row"><label>Afficher le ping</label><button class="toggle ${settings.showPing ? "on" : ""}" data-key="showPing"></button></div>` +
     `<div class="set-row"><label>Afficher le frame time</label><button class="toggle ${settings.showFrameTime ? "on" : ""}" data-key="showFrameTime"></button></div>`;
   $("stab-audio").innerHTML = slider("volMaster", "Volume général", 0, 100, "%") + slider("volSfx", "Effets sonores", 0, 100, "%") + slider("volMusic", "Musique", 0, 100, "%") +
-    `<div class="set-row"><label>Couper le son quand la fenêtre n'est pas active</label><button class="toggle ${settings.muteUnfocused ? "on" : ""}" data-key="muteUnfocused"></button></div>`;
+    `<div class="set-row"><label>Couper le son quand la fenêtre n'est pas active</label><button class="toggle ${settings.muteUnfocused ? "on" : ""}" data-key="muteUnfocused"></button></div>` +
+    `<div class="set-row"><label>Battements de cœur quand la vie est basse</label><button class="toggle ${settings.heartbeat ? "on" : ""}" data-key="heartbeat"></button></div>`;
   // emplacement réservé par type d'arme : les objets de ce type y vont en priorité, les autres ne le remplissent pas
   const prefs = settings.slotPrefs || {};
   const slotRows = Object.entries(S.DATA.categories).map(([cat, label]) => `<div class="set-row"><label>${label}</label><div class="seg small" data-slotpref="${cat}">` +

@@ -12,7 +12,11 @@ export function statRows(kind, rar = 0, mods = []) {
   const s = S.stats(kind, rar, mods), D = S.def(kind); if (!s) return [];
   const rows = [], sm = S.summary(s);
   if (D.heal) {
-    rows.push(["Soin", `+${D.heal.amount} PV`], ["Durée", `${num(D.heal.time)} s (immobile)`], ["Maximum", `${D.stack} par emplacement`]);
+    const H = D.heal;
+    if (H.mixed) rows.push(["Soin", `+${H.mixed} PV, le surplus en bouclier`]);
+    if (H.amount) rows.push(["Soin", `+${H.amount} PV${H.cap && H.cap < 100 ? ` (jusqu'à ${H.cap})` : ""}`]);
+    if (H.shield) rows.push(["Bouclier", `+${H.shield}${H.shieldCap && H.shieldCap < 100 ? ` (jusqu'à ${H.shieldCap})` : ""}`]);
+    rows.push(["Durée", `${num(H.time)} s${H.mobile ? " (on peut bouger)" : " (immobile)"}`], ["Maximum", `${D.stack} par emplacement`]);
     return rows;
   }
   if (s.melee) {
@@ -32,6 +36,7 @@ export function statRows(kind, rar = 0, mods = []) {
   if (P && P.explode) rows.push(["Dégâts", `${Math.round(P.explode.dmg)} (rayon ${num(P.explode.r)} m)`]);
   else if (D.arch === "flame") rows.push(["Dégâts", `${Math.round(s.dmg)} / souffle + brûlure ${s.flame.burnDps}/s`]);
   else rows.push(["Dégâts", sm.damage + (s.head && s.head !== 1 ? ` · tête ×${num(s.head)}` : "")]);
+  if (s.pellets > 1 && !P) rows.push(["Dégâts max", `${Math.round(s.pellets * s.dmg)} (tous les plombs)${s.head > 1 ? ` · ${Math.round(s.pellets * s.dmg * s.head)} à la tête` : ""}`]);
   rows.push(["Cadence", `${sm.rpm} coups/min`]);
   rows.push(["Chargeur", `${s.mag}`]);
   rows.push(["Rechargement", s.reloadMode === "shell" ? `${num(s.shellTime, 2)} s par cartouche` : `${num(s.reload, 2)} s`]);
@@ -69,6 +74,7 @@ export function shortName(kind) {
   const map = { pistol_sil: "Pistolet sil.", smg: "PM", smg_sil: "PM silencieux", ar: "Fusil d'assaut", lmg: "Mitrailleuse", shotgun: "Pompe Chasseur", tacshotgun: "Pompe tactique",
     sniper_tac: "Sniper tactique", sniper_heavy: "Sniper lourd", rpg: "Lance-roquettes", flamethrower: "Lance-flammes", ricochet: "Ricochets", chicken: "Lance-poulets",
     sausage: "Saucisses", pillow: "Coussins", knife: "Couteau", bat: "Batte", baton: "Matraque", charge: "Pistolet à charge",
-    dmr: "Précision", burst: "Rafale", doublebarrel: "Double canon", grenadelauncher: "Lance-grenades" };
+    dmr: "Précision", burst: "Rafale", doublebarrel: "Double canon", grenadelauncher: "Lance-grenades",
+    shield_small: "Petite boisson", shield_big: "Grande boisson", alcohol: "Gnôle", vest: "Gilet", smoke: "Fumigène", shock: "Impulsion" };
   return map[kind] || D.name;
 }

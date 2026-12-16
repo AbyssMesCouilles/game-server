@@ -46,7 +46,8 @@ function record(acc, ev, d = {}) {
     case "death": inc(st, "deaths"); break;
     case "headshot": inc(st, "headshots"); break;
     case "damage": inc(st, "damage", Math.round(d.amount || 0)); break;
-    case "heal": inc(st, "heals"); break;
+    case "heal": inc(st, "heals"); if (d.kind) { st.healsW ||= {}; inc(st.healsW, d.kind); } if (d.shield) inc(st, "shieldGained", d.shield); break;
+    case "jetpack": inc(st, "jetpacks"); break;
     case "game": inc(st, "games"); st.maps ||= {}; st.maps[d.map] = 1; st.mapsCount = Object.keys(st.maps).length; break;
     case "slide": inc(st, "slides"); break;
     case "climb": inc(st, "climbs"); break;

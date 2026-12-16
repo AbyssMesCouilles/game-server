@@ -828,14 +828,14 @@
    "rarities": [
     "common"
    ],
-   "spawn": 24
+   "spawn": 34
   },
   "kit": {
    "name": "Kit de soin",
    "cat": "heal",
    "arch": "heal",
    "hold": "heal",
-   "stack": 2,
+   "stack": 3,
    "heal": {
     "time": 8,
     "amount": 100
@@ -843,7 +843,7 @@
    "rarities": [
     "common"
    ],
-   "spawn": 7
+   "spawn": 14
   },
   "dmr": {
    "name": "Fusil de précision",
@@ -1053,6 +1053,263 @@
    "snd": "pillow",
    "rarities": [
     "rare",
+    "epic",
+    "legendary"
+   ],
+   "spawn": 2
+  },
+  "shield_small": {
+   "name": "Petite boisson bouclier",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 6,
+   "heal": {
+    "time": 1.6,
+    "shield": 25,
+    "shieldCap": 50
+   },
+   "rarities": [
+    "common"
+   ],
+   "spawn": 14
+  },
+  "shield_big": {
+   "name": "Grande boisson bouclier",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 3,
+   "heal": {
+    "time": 4,
+    "shield": 50
+   },
+   "rarities": [
+    "common"
+   ],
+   "spawn": 8
+  },
+  "vest": {
+   "name": "Gilet pare-balles",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 1,
+   "heal": {
+    "time": 5,
+    "shield": 100
+   },
+   "rarities": [
+    "common"
+   ],
+   "spawn": 3
+  },
+  "alcohol": {
+   "name": "Bouteille de gnôle",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 3,
+   "heal": {
+    "time": 2.6,
+    "mixed": 50,
+    "mobile": true,
+    "sloppy": true
+   },
+   "rarities": [
+    "common"
+   ],
+   "spawn": 9
+  },
+  "apple": {
+   "name": "Pomme",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 8,
+   "heal": {
+    "time": 0.8,
+    "amount": 10,
+    "mobile": true
+   },
+   "rarities": [
+    "common"
+   ],
+   "spawn": 12
+  },
+  "coffee": {
+   "name": "Café serré",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 3,
+   "heal": {
+    "time": 1.2,
+    "mobile": true,
+    "boost": {
+     "speed": 1.3,
+     "time": 10
+    }
+   },
+   "rarities": [
+    "common"
+   ],
+   "spawn": 6
+  },
+  "smoke": {
+   "name": "Fumigène",
+   "cat": "throw",
+   "arch": "throw",
+   "hold": "1h",
+   "stack": 3,
+   "cd": 700,
+   "dmg": 0,
+   "proj": {
+    "kind": "smoke",
+    "speed": 15,
+    "grav": 18,
+    "bounce": 0.3,
+    "bounces": 20,
+    "radius": 0.1,
+    "fuse": 1.6,
+    "smoke": 14
+   },
+   "rarities": [
+    "common"
+   ],
+   "snd": "grenade",
+   "spawn": 6
+  },
+  "shock": {
+   "name": "Grenade à impulsion",
+   "cat": "throw",
+   "arch": "throw",
+   "hold": "1h",
+   "stack": 3,
+   "cd": 700,
+   "dmg": 10,
+   "proj": {
+    "kind": "shock",
+    "speed": 17,
+    "grav": 18,
+    "bounce": 0.35,
+    "bounces": 20,
+    "radius": 0.1,
+    "fuse": 1.3,
+    "explode": {
+     "r": 6.5,
+     "dmg": 10,
+     "force": 2.4
+    }
+   },
+   "rarities": [
+    "common"
+   ],
+   "snd": "grenade",
+   "spawn": 4
+  },
+  "nanmidas": {
+   "name": "Nan Midas",
+   "cat": "pistol",
+   "arch": "hitscan",
+   "hold": "1h",
+   "anim": "raise",
+   "dmg": 5000,
+   "head": 2,
+   "pellets": 1,
+   "cd": 900,
+   "auto": false,
+   "mag": 1,
+   "reload": 4.2,
+   "reloadMode": "mag",
+   "range": 250,
+   "spread": {
+    "hip": 0.02,
+    "aim": 0.0,
+    "move": 0.02,
+    "sprint": 0.05,
+    "air": 0.05
+   },
+   "kick": 0.38,
+   "kickSide": 0.05,
+   "bloom": 0,
+   "zoom": 0.6,
+   "loud": 3,
+   "snd": "sniper_heavy",
+   "rarities": [
+    "legendary"
+   ],
+   "spawn": 1,
+   "reloadAnim": "cylinder"
+  },
+  "uzi": {
+   "name": "Uzi",
+   "cat": "smg",
+   "arch": "hitscan",
+   "hold": "1h",
+   "modClass": "gun",
+   "dmg": 10,
+   "head": 1.5,
+   "pellets": 1,
+   "cd": 52,
+   "auto": true,
+   "mag": 32,
+   "reload": 1.5,
+   "reloadMode": "mag",
+   "range": 55,
+   "far": [
+    18,
+    0.65
+   ],
+   "spread": {
+    "hip": 0.04,
+    "aim": 0.02,
+    "move": 0.012,
+    "sprint": 0.03,
+    "air": 0.04
+   },
+   "kick": 0.014,
+   "kickSide": 0.016,
+   "bloom": 0.004,
+   "zoom": 0.8,
+   "loud": 0.9,
+   "snd": "smg",
+   "spawn": 6
+  },
+  "minigun": {
+   "name": "Minigun",
+   "cat": "lmg",
+   "arch": "hitscan",
+   "hold": "2h",
+   "modClass": "gun",
+   "dmg": 11,
+   "head": 1.5,
+   "pellets": 1,
+   "cd": 40,
+   "auto": true,
+   "mag": 200,
+   "reload": 6,
+   "reloadMode": "mag",
+   "range": 110,
+   "far": [
+    40,
+    0.75
+   ],
+   "spread": {
+    "hip": 0.06,
+    "aim": 0.03,
+    "move": 0.04,
+    "sprint": 0.07,
+    "air": 0.08
+   },
+   "kick": 0.008,
+   "kickSide": 0.01,
+   "bloom": 0.002,
+   "zoom": 0.7,
+   "move": 0.75,
+   "loud": 1.3,
+   "snd": "lmg",
+   "rarities": [
     "epic",
     "legendary"
    ],

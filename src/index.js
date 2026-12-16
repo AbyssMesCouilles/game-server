@@ -22,8 +22,26 @@ app.get("/stats", async (_req, res) => {
   res.json({ online: count("social"), playgrounds: rooms.filter(r => r.name === "playground").length, inPlayground: count("playground") });
 });
 
+// Compression gzip des fichiers texte (code du jeu ~1 Mo, cartes jusqu'à 400 Ko) : ~4× moins à télécharger.
+// Compressé une seule fois puis gardé en mémoire tant que le fichier ne change pas.
+const zlib = require("zlib"), PUB = path.join(ROOT, "public"), gzCache = new Map();
+const TYPES = { ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml" };
+app.use((req, res, next) => {
+  if (req.method !== "GET" || !/gzip/.test(req.headers["accept-encoding"] || "")) return next();
+  let rel = decodeURIComponent(req.path); if (rel.endsWith("/")) rel += "index.html";
+  const ext = path.extname(rel), type = TYPES[ext]; if (!type) return next();
+  const file = path.join(PUB, rel); if (!file.startsWith(PUB)) return next();
+  fsys.stat(file, (err, st) => {
+    if (err || !st.isFile()) return next();
+    let c = gzCache.get(file);
+    if (!c || c.mtime !== st.mtimeMs) { c = { mtime: st.mtimeMs, buf: zlib.gzipSync(fsys.readFileSync(file), { level: 9 }), etag: `"${st.size}-${Math.round(st.mtimeMs)}"` }; gzCache.set(file, c); }
+    if (req.headers["if-none-match"] === c.etag) return res.status(304).end();
+    res.set({ "Content-Type": type, "Content-Encoding": "gzip", "Vary": "Accept-Encoding", "ETag": c.etag, "Cache-Control": "no-cache" });
+    res.end(c.buf);
+  });
+});
 // Le jeu (client) est servi par le même serveur : les joueurs ouvrent juste l'adresse.
-app.use(express.static(path.join(ROOT, "public"), { maxAge: 0 }));
+app.use(express.static(PUB, { maxAge: 0 }));
 
 const gameServer = new Server({
   transport: new WebSocketTransport({ server: http.createServer(app), pingInterval: 5000, pingMaxRetries: 3 }),

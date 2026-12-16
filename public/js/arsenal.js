@@ -58,6 +58,9 @@ export const Arsenal = {
     if (prev !== kind) {
       this.cancelReload(); this.cancelCharge(); this.stopFlame(); this.bloom = 0; this.extraZoom = false; this.pumpT = -1;
       this.nextShot = Math.max(this.nextShot, performance.now() + 200); // temps de sortie de l'arme
+      // arme vide en main : rechargement automatique dès qu'elle est sortie
+      const sl = this.sl;
+      if (sl >= 0 && this.st?.mag && this.ammo[sl] <= 0) setTimeout(() => { if (this.sl === sl && !this.dead && this.ammo[sl] <= 0 && !this.reload) this.startReload(); }, 220);
     }
     this.renderAmmo();
   },
@@ -103,7 +106,7 @@ export const Arsenal = {
         `<div class="hb-ico">${D ? itemIcon(it.k) : ""}</div><div class="hb-name">${D ? shortName(it.k) : "vide"}</div><div class="hb-extra">${extra}</div></div>`;
     }
     html += `<div class="hb-fists ${this.sl < 0 ? "on" : ""}" title="Poings (réappuie sur l'emplacement actif)">✊</div>`;
-    if (this.dom.hotbar.innerHTML !== html) this.dom.hotbar.innerHTML = html;
+    if (this.dom.hotbar._html !== html) { this.dom.hotbar._html = html; this.dom.hotbar.innerHTML = html; }
     this.renderAmmo();
   },
   renderAmmo() {
@@ -115,7 +118,7 @@ export const Arsenal = {
     else if ((D.stack || 1) > 1) count = `<div class="ammo-count"><b>${it.n}</b><span>/ ${D.stack}</span></div>`;
     const html = `<div class="ammo-name" style="color:${col}">${D.name}</div><div class="ammo-rar"><span style="color:${col}">${rarName(it.r)}</span>${st.mods.length ? " · " + st.mods.map(m => S.MODS[m].name).join(", ") : ""}</div>${count}`;
     el.classList.remove("hidden");
-    if (el.innerHTML !== html) el.innerHTML = html;
+    if (el._html !== html) { el._html = html; el.innerHTML = html; }
   },
 
   // ---------------- Écran d'inventaire (Tab) ----------------
@@ -191,8 +194,15 @@ export const Arsenal = {
   attackRelease() { if (this.charge) this.releaseCharge(); },
   quickHeal() {
     if (this.heal) return;
-    const order = this.hp <= 40 ? ["kit", "bandage"] : ["bandage", "kit"];
-    for (const k of order) { const i = this.inv.findIndex(it => it.k === k && it.n > 0); if (i >= 0) { if (this.sl !== i) this.selectSlot(i, true); return this.startHeal(k); } }
+    // la vie d'abord (le plus adapté), puis le bouclier
+    const shieldOrder = (this.sh || 0) < 50 ? ["shield_small", "shield_big", "vest"] : ["shield_big", "vest", "shield_small"];
+    const order = this.hp >= 100 ? [...shieldOrder, "alcohol"] // vie pleine : d'abord les boissons bouclier
+      : [...(this.hp <= 40 ? ["kit", "alcohol", "bandage", "apple"] : ["bandage", "alcohol", "apple", "kit"]), ...shieldOrder];
+    for (const k of order) {
+      const i = this.inv.findIndex(it => it.k === k && it.n > 0);
+      if (i >= 0 && S.healUseful(S.def(k).heal, this.hp, this.sh || 0)) { if (this.sl !== i) this.selectSlot(i, true); return this.startHeal(k); }
+    }
+    if (this.hp >= 100 && (this.sh || 0) >= 100) { audio.play("back"); this.notice("Vie et bouclier au maximum"); return; }
     audio.play("error"); this.notice("Aucun soin dans l'inventaire");
   },
 
@@ -369,7 +379,7 @@ export const Arsenal = {
     this.dom.reloadArc.style.strokeDashoffset = (119.4 * (1 - Math.max(0, Math.min(1, k)))).toFixed(1);
     if (this.dom.reloadText.textContent !== text) this.dom.reloadText.textContent = text;
     const pips = shells ? Array.from({ length: shells.mag }, (_, i) => `<i class="${i < shells.have ? "on" : ""}"></i>`).join("") : "";
-    if (this.dom.reloadPips.innerHTML !== pips) this.dom.reloadPips.innerHTML = pips;
+    if (this.dom.reloadPips._html !== pips) { this.dom.reloadPips._html = pips; this.dom.reloadPips.innerHTML = pips; }
   },
 
   // ---------------- Corps-à-corps ----------------
@@ -660,6 +670,8 @@ function makeProjMesh(kind) {
       g.userData.wings = [w1, w2];
       break;
     }
+    case "smoke": add(new THREE.CylinderGeometry(0.045, 0.045, 0.16, 10), pm(0x8a9096, { metalness: 0.5 })); add(new THREE.CylinderGeometry(0.047, 0.047, 0.03, 10), pm(0x2a7a3a), 0, 0.05, 0); break;
+    case "shock": add(new THREE.SphereGeometry(0.07, 12, 10), pm(0x2a6cff, { emissive: 0x2a6cff, emissiveIntensity: 0.8 })); add(new THREE.TorusGeometry(0.075, 0.01, 6, 16), pm(0xdddddd, { metalness: 0.8 })); break;
     case "sausage": add(new THREE.CapsuleGeometry(0.07, 0.3, 4, 10).rotateX(Math.PI / 2), pm(0xa8452c, { roughness: 0.45 })); break;
     case "arrow": add(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 6).rotateX(Math.PI / 2), pm(0x6b4426)); add(new THREE.ConeGeometry(0.02, 0.07, 6).rotateX(Math.PI / 2), pm(0x9aa3ab, { metalness: 0.8 }), 0, 0, 0.28); break;
     case "pillow": add(new THREE.SphereGeometry(0.5, 16, 10).scale(1, 0.35, 0.72), pm(0xdfe8f5, { roughness: 0.95 })); break;

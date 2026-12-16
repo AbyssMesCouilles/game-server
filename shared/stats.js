@@ -107,11 +107,20 @@ function rollRarity(kind, rnd = Math.random) {
   return pool[pool.length - 1].i;
 }
 
+/** Soins : H = { amount (PV), shield (bouclier), mixed (PV d'abord, le reste en bouclier), cap (plafond PV), shieldCap }.
+ *  Retourne ce qui sera réellement gagné. */
+function healGain(H, hp, sh) {
+  const capH = H.cap || 100, capS = H.shieldCap || 100;
+  if (H.mixed) { const a = Math.max(0, Math.min(H.mixed, 100 - hp)); return { hp: a, sh: Math.max(0, Math.min(H.mixed - a, 100 - sh)) }; }
+  return { hp: H.amount ? Math.max(0, Math.min(H.amount, capH - hp)) : 0, sh: H.shield ? Math.max(0, Math.min(H.shield, capS - sh)) : 0 };
+}
+const healUseful = (H, hp, sh) => { if (H.boost) return true; const g = healGain(H, hp, sh); return g.hp > 0 || g.sh > 0; };
+
 /** Dégâts affichés (par tir, plombs compris) et cadence, pour les fiches d'arme. */
 function summary(s) {
   if (!s) return null;
   const per = s.melee ? s.melee.dmg : s.arch === "charge" ? `${Math.round(s.dmg)}–${Math.round(s.dmgMax)}`
-    : s.proj && s.proj.explode ? Math.round(s.proj.explode.dmg) : s.pellets > 1 ? `${s.pellets} × ${Math.round(s.dmg)}` : Math.round(s.dmg);
+    : s.proj && s.proj.explode ? Math.round(s.proj.explode.dmg) : s.pellets > 1 ? `${s.pellets} × ${Math.round(s.dmg)} = ${Math.round(s.pellets * s.dmg)} max` : Math.round(s.dmg);
   const cd = s.melee ? s.melee.cd : s.cd;
   return {
     damage: typeof per === "number" ? Math.round(per) : per,
@@ -124,4 +133,4 @@ function summary(s) {
   };
 }
 
-module.exports = { DATA, W, R, MODS, def, rarityIdx, compatible, slotsFor, getStat, unlockCond, unlockKey, isUnlocked, activeMods, stats, spreadFor, rollRarity, summary };
+module.exports = { DATA, W, R, MODS, def, rarityIdx, compatible, slotsFor, getStat, unlockCond, unlockKey, isUnlocked, activeMods, stats, spreadFor, rollRarity, summary, healGain, healUseful };

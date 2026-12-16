@@ -16,6 +16,10 @@ function mats() {
     gold: std(0xd9a93a, 0.3, 0.9), rubber: std(0x111111, 0.95, 0), chicken: std(0xf4f0e6, 0.9, 0), comb: std(0xd8282c, 0.7, 0), beak: std(0xf2b33d, 0.6, 0),
     sausage: std(0xb35a3c, 0.55, 0.05), pillow: std(0xf6f2ff, 0.95, 0), lens: std(0x101a2a, 0.1, 0.9), glowRed: std(0xff2020, 0.4, 0, { emissive: 0xff0000, emissiveIntensity: 2 }),
     green: std(0x3c5a3a, 0.8, 0.1),
+    blueGlow: std(0x3aa0ff, 0.2, 0.1, { emissive: 0x1a70ff, emissiveIntensity: 0.9, transparent: true, opacity: 0.9 }), glass: std(0xcfe6ff, 0.1, 0.2, { transparent: true, opacity: 0.45 }),
+    amber: std(0xb8742a, 0.2, 0.1, { transparent: true, opacity: 0.85 }), cork: std(0x9a7a52, 0.9, 0), apple: std(0xc8282c, 0.45, 0.05), leaf: std(0x3a8a3a, 0.7, 0),
+    cup: std(0xf0ece4, 0.6, 0), coffee: std(0x3a2214, 0.3, 0), vest: std(0x3a4630, 0.85, 0.05), smokeCan: std(0x8a9096, 0.5, 0.5), shockBlue: std(0x2a6cff, 0.4, 0.2, { emissive: 0x2a6cff, emissiveIntensity: 0.7 }),
+    darkGold: std(0x8a6a1a, 0.3, 0.9),
   };
   return M;
 }
@@ -268,6 +272,59 @@ const BUILDERS = {
     part(g, "gr.lever", () => B(0.01, 0.05, 0.012), m.steel, 0, 0.03, -0.02);
     return { muzzle: [0, 0, 0.04] };
   },
+  nanmidas(g, m) { // pistolet doré à canon long, gravures sombres
+    part(g, "nm.grip", () => B(0.032, 0.11, 0.045), m.darkGold, 0, -0.012, -0.004, -0.3);
+    part(g, "nm.frame", () => B(0.036, 0.055, 0.12), m.gold, 0, 0.05, 0.05);
+    part(g, "nm.cyl", () => CY(0.026, 0.05, 8), m.darkGold, 0, 0.052, 0.07, 0, "mag");
+    part(g, "nm.barrel", () => CY(0.012, 0.3, 10), m.gold, 0, 0.07, 0.25);
+    part(g, "nm.rib", () => B(0.012, 0.012, 0.3), m.darkGold, 0, 0.085, 0.25);
+    part(g, "nm.gem", () => new THREE.OctahedronGeometry(0.012), m.glowRed, 0, 0.05, 0.11);
+    return { muzzle: [0, 0.07, 0.41], top: [0, 0.09, 0.12] };
+  },
+  uzi(g, m) {
+    part(g, "uz.grip", () => B(0.032, 0.12, 0.045), m.poly, 0, -0.02, 0.0, -0.1);
+    part(g, "uz.body", () => B(0.045, 0.06, 0.22), m.metal, 0, 0.055, 0.06);
+    part(g, "uz.mag", () => B(0.022, 0.14, 0.03), m.metal, 0, -0.1, 0.0, -0.1, "mag");
+    part(g, "uz.barrel", () => CY(0.01, 0.05, 8), m.steel, 0, 0.055, 0.195);
+    return { muzzle: [0, 0.055, 0.22], top: [0, 0.09, 0.05] };
+  },
+  minigun(g, m) {
+    part(g, "mg.grip", () => B(0.035, 0.1, 0.05), m.poly, 0, -0.03, 0, -0.2);
+    part(g, "mg.body", () => B(0.13, 0.13, 0.3), m.metal, 0, 0.05, 0.08);
+    part(g, "mg.box", () => B(0.12, 0.14, 0.16), m.olive, 0.11, -0.04, 0.06, 0, "mag");
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; part(g, "mg.b" + i, () => CY(0.011, 0.5, 6), m.steel, Math.cos(a) * 0.035, 0.05 + Math.sin(a) * 0.035, 0.47); }
+    part(g, "mg.ring", () => CY(0.055, 0.03, 12), m.metal, 0, 0.05, 0.62);
+    part(g, "mg.handle", () => B(0.03, 0.03, 0.2), m.poly, 0, 0.14, 0.08);
+    return { muzzle: [0, 0.05, 0.73], fore: 0.3, top: [0, 0.12, 0.1], under: [0, -0.02, 0.3] };
+  },
+  smoke(g, m) { part(g, "sm.can", () => CY(0.035, 0.12, 10).rotateX(Math.PI / 2), m.smokeCan, 0, 0, 0); part(g, "sm.top", () => CY(0.037, 0.02, 10).rotateX(Math.PI / 2), m.green, 0, 0.06, 0); return { muzzle: [0, 0, 0.04] }; },
+  shock(g, m) { part(g, "sk.ball", () => new THREE.SphereGeometry(0.04, 12, 10), m.shockBlue, 0, 0, 0); part(g, "sk.lever", () => B(0.01, 0.05, 0.012), m.steel, 0, 0.035, -0.02); return { muzzle: [0, 0, 0.04] }; },
+  shield_small(g, m) {
+    part(g, "ss.flask", () => new THREE.SphereGeometry(0.045, 12, 10), m.blueGlow, 0, 0, 0);
+    part(g, "ss.neck", () => CY(0.014, 0.05, 8).rotateX(Math.PI / 2), m.glass, 0, 0.055, 0);
+    part(g, "ss.cork", () => CY(0.016, 0.02, 8).rotateX(Math.PI / 2), m.cork, 0, 0.088, 0);
+    return {};
+  },
+  shield_big(g, m) {
+    part(g, "sb.jug", () => CY(0.055, 0.16, 12).rotateX(Math.PI / 2), m.blueGlow, 0, 0, 0);
+    part(g, "sb.cap", () => CY(0.03, 0.03, 10).rotateX(Math.PI / 2), m.white, 0, 0.095, 0);
+    part(g, "sb.label", () => CY(0.057, 0.05, 12).rotateX(Math.PI / 2), m.white, 0, -0.01, 0);
+    return {};
+  },
+  alcohol(g, m) {
+    part(g, "al.body", () => CY(0.04, 0.17, 12).rotateX(Math.PI / 2), m.amber, 0, 0, 0);
+    part(g, "al.neck", () => CY(0.014, 0.08, 8, 0.03).rotateX(Math.PI / 2), m.amber, 0, 0.12, 0);
+    part(g, "al.label", () => CY(0.041, 0.06, 12).rotateX(Math.PI / 2), m.tan, 0, -0.01, 0);
+    part(g, "al.cork", () => CY(0.012, 0.02, 8).rotateX(Math.PI / 2), m.cork, 0, 0.165, 0);
+    return {};
+  },
+  apple(g, m) { part(g, "ap.fruit", () => new THREE.SphereGeometry(0.045, 12, 10).scale(1, 0.9, 1), m.apple, 0, 0, 0); part(g, "ap.leaf", () => B(0.025, 0.004, 0.012), m.leaf, 0.01, 0.045, 0); return {}; },
+  coffee(g, m) { part(g, "cf.cup", () => CY(0.035, 0.08, 12, 0.03).rotateX(Math.PI / 2), m.cup, 0, 0, 0); part(g, "cf.lid", () => CY(0.037, 0.012, 12).rotateX(Math.PI / 2), m.coffee, 0, 0.045, 0); return {}; },
+  vest(g, m) {
+    part(g, "vs.front", () => B(0.3, 0.32, 0.05), m.vest, 0, 0, 0.06); part(g, "vs.back", () => B(0.3, 0.32, 0.05), m.vest, 0, 0, -0.06);
+    part(g, "vs.plate", () => B(0.2, 0.18, 0.02), m.poly, 0, 0.03, 0.09);
+    return {};
+  },
   bandage(g, m) { part(g, "bd.roll", () => CY(0.045, 0.1, 14), m.white, 0, 0, 0); return {}; },
   kit(g, m) {
     part(g, "kt.box", () => B(0.2, 0.12, 0.14), m.red, 0, 0, 0);
@@ -354,6 +411,8 @@ const SVG = {
 export function itemIcon(kind) {
   const map = { pistol: SVG.pistol, pistol_sil: SVG.pistol, revolver: SVG.pistol, charge: SVG.pistol, smg: SVG.smg, smg_sil: SVG.smg, ar: SVG.rifle, ak: SVG.rifle,
     lmg: SVG.rifle, ricochet: SVG.rifle, shotgun: SVG.shotgun, tacshotgun: SVG.shotgun, sniper_tac: SVG.sniper, sniper_heavy: SVG.sniper, rpg: SVG.rpg,
-    flamethrower: "🔥", dmr: SVG.sniper, burst: SVG.rifle, doublebarrel: SVG.shotgun, crossbow: "🏹", axe: "🪓", machete: "🗡️", grenadelauncher: SVG.rpg, chicken: "🐔", sausage: "🌭", pillow: "🛏️", knife: "🔪", bat: "🏏", baton: "⚡", pan: "🍳", grenade: "💣", bandage: "🩹", kit: "➕", fists: "✊" };
+    flamethrower: "🔥", dmr: SVG.sniper, burst: SVG.rifle, doublebarrel: SVG.shotgun, crossbow: "🏹", axe: "🪓", machete: "🗡️", grenadelauncher: SVG.rpg, chicken: "🐔", sausage: "🌭", pillow: "🛏️", knife: "🔪", bat: "🏏", baton: "⚡", pan: "🍳", grenade: "💣", bandage: "🩹", kit: "➕", fists: "✊",
+    nanmidas: '<svg viewBox="0 0 40 24"><path d="M2 6h36v5H16l-2 10H8l2-10H2z" fill="#e0b040"/></svg>', uzi: SVG.smg, minigun: SVG.rifle,
+    smoke: "💨", shock: "🌀", shield_small: "🧪", shield_big: "🫙", vest: "🦺", alcohol: "🍾", apple: "🍎", coffee: "☕" };
   return map[kind] || "·";
 }

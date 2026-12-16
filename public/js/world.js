@@ -160,6 +160,9 @@ function baseMat(name) {
     case "light": m = new THREE.MeshBasicMaterial({ color: c || 0xfff4d6 }); break;
     case "neonSign": m = new THREE.MeshBasicMaterial({ color: c || 0x46b6ff }); break;
     case "water": m = new THREE.MeshStandardMaterial({ color: c || 0x2f5d6e, roughness: 0.15, metalness: 0.3 }); break;
+    // halo lumineux au sol (lampadaires la nuit) : aucune vraie lumière, juste un dégradé additif (gratuit)
+    case "glowPool": m = new THREE.MeshBasicMaterial({ color: c || 0xffd9a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, map: canvasTex(128, 128, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); r.addColorStop(0, "rgba(255,255,255,0.55)"); r.addColorStop(0.5, "rgba(255,255,255,0.2)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, w, h); }, 1, 1) }); break;
+    case "mud": m = new THREE.MeshLambertMaterial({ color: c || 0x4a3c2c, map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = "#5a4a38"; g.fillRect(0, 0, w, h); speckle(g, w, h, 6000, 0.3); speckle(g, w, h, 2000, 0.2, true); }) }); break;
     default: return null;
   }
   m.userData.shared = true;
@@ -178,11 +181,11 @@ function signMat(text, color) {
   const m = new THREE.MeshBasicMaterial({ map: tex }); m.userData.shared = true; lookCache.set(key, m); return m;
 }
 // Sol de la carte selon le thème
-function themedGround(kind, lite) {
-  for (const k of ["grass", "dirt", "tile"]) if (kind === k) {
-    const b = baseMat(k), m = b.clone(); m.vertexColors = false; m.color.setHex(b.userData.defTint); m.map = b.map.clone(); m.map.needsUpdate = true; m.map.repeat.set(0.25, 0.25); m.userData = {}; return m;
+function themedGround(kind, lite, tint) {
+  for (const k of ["grass", "dirt", "tile", "mud"]) if (kind === k) {
+    const b = baseMat(k), m = b.clone(); m.vertexColors = false; m.color.setHex(tint ? parseInt(tint, 16) : b.userData.defTint); m.map = b.map.clone(); m.map.needsUpdate = true; m.map.repeat.set(0.25, 0.25); m.userData = {}; return m;
   }
-  const m = groundMaterial(lite ? 512 : 1024); m.map.repeat.set(0.1, 0.1); return m;
+  const m = groundMaterial(lite ? 512 : 1024); m.map.repeat.set(0.1, 0.1); if (tint) m.color.setHex(parseInt(tint, 16)); return m;
 }
 
 function barrelMaterials() {
@@ -251,6 +254,8 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   scene.environment = pmrem.fromScene(skyScene, 0.04).texture; scene.environmentIntensity = 0.55;
   pmrem.dispose(); sky.geometry.dispose(); sky.material.dispose();
   scene.fog = new THREE.Fog(TH.fog ? parseInt(TH.fog, 16) : 0xb9c4cc, TH.fogNear ?? 60, TH.fogFar ?? 260);
+  if (TH.skyColor) scene.background = new THREE.Color(parseInt(TH.skyColor, 16)); // nuit, brouillard épais : ciel uni (moins cher)
+  if (TH.envIntensity != null) scene.environmentIntensity = TH.envIntensity;
 
   const sun = new THREE.DirectionalLight(TH.sunColor ? parseInt(TH.sunColor, 16) : 0xfff1dc, TH.sun ?? 2.6);
   sun.position.copy(sunDir).multiplyScalar(50); sun.castShadow = true;
@@ -264,7 +269,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   // Sol avec des ouvertures (escaliers et trappe vers le souterrain)
   const shape = new THREE.Shape([new THREE.Vector2(-200, -200), new THREE.Vector2(200, -200), new THREE.Vector2(200, 200), new THREE.Vector2(-200, 200)]);
   for (const [x0, z0, x1, z1] of MAP.holes || []) shape.holes.push(new THREE.Path([new THREE.Vector2(x0, -z0), new THREE.Vector2(x0, -z1), new THREE.Vector2(x1, -z1), new THREE.Vector2(x1, -z0)]));
-  const ground = new THREE.Mesh(new THREE.ShapeGeometry(shape), themedGround(TH.ground, lite));
+  const ground = new THREE.Mesh(new THREE.ShapeGeometry(shape), themedGround(TH.ground, lite, TH.groundTint));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; ground.matrixAutoUpdate = false; ground.updateMatrix();
   scene.add(ground);
 
@@ -337,8 +342,9 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       if (d.axis) { g = new THREE.CylinderGeometry(d.r, d.r, d.len || 1, d.seg || 10); if (d.axis === "x") g.rotateZ(Math.PI / 2); else g.rotateX(Math.PI / 2); g.translate(d.x, d.y ?? d.r, d.z); } // couché
       else { g = new THREE.CylinderGeometry(d.r2 ?? d.r, d.r, d.y1 - d.y0, d.seg || 10); g.translate(d.x, (d.y0 + d.y1) / 2, d.z); }
     }
+    else if (d.type === "cone" && d.axis) { g = new THREE.ConeGeometry(d.r, d.len || 1, d.seg || 8); g.rotateZ(d.axis === "-x" ? Math.PI / 2 : -Math.PI / 2); g.translate(d.x + (d.axis === "-x" ? -1 : 1) * (d.len || 1) / 2 * 0, d.y ?? d.y0, d.z); } // couché (pointe vers ±x)
     else if (d.type === "cone") { g = new THREE.ConeGeometry(d.r, d.y1 - d.y0, d.seg || 8); g.translate(d.x, (d.y0 + d.y1) / 2, d.z); }
-    else if (d.type === "sphere") { g = new THREE.IcosahedronGeometry(d.r, 1); if (d.sy) g.scale(1, d.sy, 1); g.translate(d.x, d.y, d.z); }
+    else if (d.type === "sphere") { g = new THREE.IcosahedronGeometry(d.r, 1); if (d.sy || d.sx || d.sz) g.scale(d.sx || 1, d.sy || 1, d.sz || 1); g.translate(d.x, d.y, d.z); }
     else { g = new THREE.BoxGeometry(d.max[0] - d.min[0], d.max[1] - d.min[1], d.max[2] - d.min[2]); g.translate((d.min[0] + d.max[0]) / 2, (d.min[1] + d.max[1]) / 2, (d.min[2] + d.max[2]) / 2); }
     if (d.rotY) { const c = new THREE.Vector3(); g.computeBoundingBox(); g.boundingBox.getCenter(c); g.translate(-c.x, 0, -c.z); g.rotateY(d.rotY); g.translate(c.x, 0, c.z); }
     g.computeBoundingBox(); const bs = g.boundingBox.getSize(new THREE.Vector3());
@@ -477,7 +483,25 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   }
   if (ladderGeos.length) { const m = new THREE.Mesh(mergeGeometries(ladderGeos, false), ladderMat); m.castShadow = true; m.matrixAutoUpdate = false; scene.add(m); } // un seul appel de dessin
   function addLadder(g) { const ng = g.toNonIndexed(); g.dispose(); const n = ng.attributes.position.count; ng.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3).fill(0.55), 3)); ladderGeos.push(ng); }
-  return { scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP };
+  // Pluie : traits qui tombent autour de la caméra (un seul appel de dessin, positions recyclées)
+  let update = null;
+  if (TH.rain) {
+    const N = lite ? 900 : 2200, R = 22, H = 18, pos = new Float32Array(N * 6), seeds = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) { seeds[i * 3] = (Math.random() * 2 - 1) * R; seeds[i * 3 + 1] = Math.random() * H; seeds[i * 3 + 2] = (Math.random() * 2 - 1) * R; }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xaab4c0, transparent: true, opacity: 0.35, depthWrite: false }));
+    rain.frustumCulled = false; scene.add(rain);
+    const sp = TH.rain === "heavy" ? 26 : 18, len = 0.55, wind = 2.5; let t = 0;
+    update = (dt, cam) => {
+      t += dt; const cx = cam.x, cy = cam.y, cz = cam.z;
+      for (let i = 0; i < N; i++) {
+        const y = cy - 4 + ((seeds[i * 3 + 1] - t * sp) % H + H) % H, x = cx + seeds[i * 3] + (y - cy) * wind / sp, z = cz + seeds[i * 3 + 2], o = i * 6;
+        pos[o] = x; pos[o + 1] = y; pos[o + 2] = z; pos[o + 3] = x - wind / sp * len; pos[o + 4] = y - len; pos[o + 5] = z;
+      }
+      geo.attributes.position.needsUpdate = true;
+    };
+  }
+  return { update, scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP };
 }
 
 // ---------- Objets à ramasser ----------

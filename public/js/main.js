@@ -382,7 +382,7 @@ async function enterGame(room) {
   game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId });
   $("hudMap").textContent = "· " + (mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
   game.rtt = ping || 120;
-  game.onInventory = open => { if (!open) lockPointer(2); syncInput(); };
+  game.onInventory = open => { if (!open) lockPointer(20); syncInput(); };
   game.onUnlock = ({ news = [], prog } = {}) => {
     if (prog && net.me) { Object.assign(net.me, prog); net.me.skins = prog.unlocked?.skins || net.me.skins; game.heldKey = ""; game.refreshWeapon(); game.renderHotbar(); game.buildWheel(); renderSkins(); renderQuests(); }
     for (const n of news) {
@@ -433,14 +433,19 @@ async function joinGame(roomId) {
 
 /** Options du Playground choisies dans le lobby (carte, armes, règles). */
 function playgroundOptions() { const o = settings.pg; return { map: o.map, startPistol: o.startPistol !== false, loseInv: o.loseInv !== false, weapons: o.weapons || undefined }; }
+// vignette de chaque carte : icône + dégradé aux couleurs de l'ambiance
+const MAP_ART = { conteneur: ["📦", "#2f5f8a", "#1a2a3a"], forest: ["🌲", "#2e6b45", "#152a1c"], mall: ["🛍️", "#a05a8a", "#2a1a26"], city: ["🏙️", "#5a6a80", "#1c222b"],
+  village: ["🏡", "#8a6a3a", "#2a2016"], nuclear: ["☢️", "#8a8a3a", "#26261a"], airport: ["✈️", "#3d7ec9", "#16263a"], nightparking: ["🌙", "#2a3a6a", "#0a0f1c"],
+  war: ["🪖", "#5a5a4a", "#1e1e18"], postapo: ["☣️", "#b0763a", "#2a1a10"], cemetery: ["🪦", "#6a4a8a", "#1a1424"] };
 let mapList = [{ id: "conteneur", name: "Conteneur", desc: "" }];
-fetch("maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) { const order = ["conteneur", "forest", "mall", "city", "village", "nuclear"]; mapList = l.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); renderPgOptions(); } }).catch(() => {});
+fetch("maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) { const order = ["conteneur", "forest", "mall", "city", "village", "nuclear", "airport", "nightparking", "war", "postapo", "cemetery"]; mapList = l.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); renderPgOptions(); } }).catch(() => {});
 const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);
 function renderPgOptions() {
   const o = settings.pg, leader = !party || party.leader === net.me?.id;
   show("pgOptions", leader); show("pgNotLeader", !leader);
   if (!mapList.some(m => m.id === o.map)) o.map = "conteneur";
-  $("mapGrid").innerHTML = mapList.map(m => `<button class="map-card ${m.id === o.map ? "on" : ""}" data-map="${m.id}"><b>${m.name}</b><span>${m.desc || ""}</span></button>`).join("");
+  $("mapGrid").innerHTML = mapList.map(m => { const a = MAP_ART[m.id] || ["🗺️", "#2a3340", "#151a20"];
+    return `<button class="map-card ${m.id === o.map ? "on" : ""}" data-map="${m.id}" style="--m1:${a[1]};--m2:${a[2]}"><i class="map-art">${a[0]}</i><b>${m.name}</b><span>${m.desc || ""}</span></button>`; }).join("");
   document.querySelectorAll("#pgOptions [data-pg]").forEach(b => b.classList.toggle("on", o[b.dataset.pg] !== false));
   const on = new Set(o.weapons || SPAWNABLE);
   $("pgWeaponsBtn").textContent = `Objets au sol : ${SPAWNABLE.filter(k => on.has(k)).length} / ${SPAWNABLE.length} activés ${$("pgWeapons").classList.contains("hidden") ? "▸" : "▾"}`;
@@ -467,6 +472,20 @@ function teardownGame() { game?.dispose(); game = null; $("killNotice").classLis
 function exitGameToLobby() { teardownGame(); closePanel(true); enterLobby(); }
 async function leaveGame() { leavingGame = true; audio.play("back"); await net.leaveGame(); exitGameToLobby(); }
 
+// ---------- Lobby : tourner son personnage en le faisant glisser ----------
+const lobbyDrag = { on: false, rot: -0.35, v: 0, x: 0, t: 0 };
+const lobbyGrabbable = el => el === canvas || (el && !el.closest("button, input, select, a, .panel, .card, .skin, .quest, .seg, #escPanel, #settings, #modsScreen, [data-tab], .tab-body > *"));
+canvas.parentElement.addEventListener("mousedown", e => {
+  if (state !== "lobby" || e.button !== 0 || !lobbyGrabbable(e.target)) return;
+  lobbyDrag.on = true; lobbyDrag.x = e.clientX; lobbyDrag.t = performance.now(); lobbyDrag.v = 0; document.body.classList.add("grabbing");
+}, true);
+addEventListener("mousemove", e => {
+  if (!lobbyDrag.on) return;
+  const dx = e.clientX - lobbyDrag.x, now = performance.now(), d = dx * 0.012;
+  lobbyDrag.rot += d; lobbyDrag.v = d / Math.max(0.008, (now - lobbyDrag.t) / 1000); lobbyDrag.x = e.clientX; lobbyDrag.t = now;
+});
+addEventListener("mouseup", () => { if (lobbyDrag.on) { lobbyDrag.on = false; document.body.classList.remove("grabbing"); if (performance.now() - lobbyDrag.t > 80) lobbyDrag.v = 0; } });
+
 // ---------- Souris capturée / clavier ----------
 // ?debug dans l'adresse : joue sans capture de la souris (tests) et expose window.__dbg
 const DEBUG = new URLSearchParams(location.search).has("debug");
@@ -475,7 +494,8 @@ const panelOpen = () => !$("escPanel").classList.contains("hidden");
 const locked = () => document.pointerLockElement === canvas || (DEBUG && state === "game" && !panelOpen() && !game?.invOpen);
 function lockPointer(retry = 0) {
   if (state !== "game" || locked() || panelOpen() || settingsOpen()) return;
-  const fail = () => { if (retry > 0) setTimeout(() => lockPointer(retry - 1), 1100); }; // le navigateur refuse parfois juste après Échap : on réessaie
+  // le navigateur refuse la capture pendant ~1 s après Échap : on réessaie très souvent (dans la fenêtre d'activation du clic/touche)
+  const fail = () => { if (retry > 0) setTimeout(() => lockPointer(retry - 1), 120); };
   try {
     const p = canvas.requestPointerLock({ unadjustedMovement: true });
     p?.catch?.(() => { try { const q = canvas.requestPointerLock(); q?.catch?.(fail); } catch { fail(); } });
@@ -511,7 +531,7 @@ document.addEventListener("mousedown", e => {
   if (state !== "game" || locked() || settingsOpen() || modsOpen()) return;
   // clic n'importe où à côté du menu = reprendre
   if (panelOpen()) { if (!$("escPanel").contains(e.target) && !$("toasts").contains(e.target)) { e.preventDefault(); resume(); } return; }
-  if (e.target === canvas || $("hud").contains(e.target)) lockPointer();
+  if (e.target === canvas || $("hud").contains(e.target)) lockPointer(20);
 });
 
 // ---------- Menu Échap (panneau de droite) ----------
@@ -533,7 +553,7 @@ function closePanel(silent) {
   show("escPanel", false); if (!silent) audio.play("close");
   syncInput();
 }
-function resume() { closePanel(); lockPointer(); }
+function resume() { closePanel(); lockPointer(20); }
 
 $("escPanel").addEventListener("click", e => {
   const act = e.target.closest("[data-act]")?.dataset.act; if (!act) return;
@@ -544,6 +564,7 @@ $("escPanel").addEventListener("click", e => {
     case "back": openPanel("main"); break;
     case "settings": openSettings(); syncInput(); break;
     case "leave": leaveGame(); break;
+    case "respawn": if (game && !game.dead) { game.room.send("respawn:me"); resume(); } break;
     case "quit": quit(); break;
     case "mods": openMods(game?.kind && game.kind !== "fists" && game.st?.modClass ? game.kind : undefined); syncInput(); break;
   }
@@ -554,7 +575,7 @@ document.addEventListener("keydown", e => {
   if (e.code !== "Escape" || isRebinding() || e.repeat) return;
   e.preventDefault();
   if (settingsOpen()) { closeSettings(); syncInput(); return; }
-  if (modsOpen()) { closeMods(); syncInput(); return; }
+  if (modsOpen()) { closeMods(); syncInput(); if (!panelOpen()) relockOnKeyup = state === "game"; return; }
   if (game?.invOpen) { game.closeInventory(); relockOnKeyup = true; return; }
   if (state !== "game" && state !== "lobby") return;
   if (panelOpen()) {
@@ -564,7 +585,7 @@ document.addEventListener("keydown", e => {
   } else openPanel();
 });
 document.addEventListener("keyup", e => {
-  if (e.code === "Escape" && relockOnKeyup) { relockOnKeyup = false; lockPointer(2); }
+  if (e.code === "Escape" && relockOnKeyup) { relockOnKeyup = false; lockPointer(20); }
 });
 new MutationObserver(syncInput).observe($("settings"), { attributes: true, attributeFilter: ["class"] });
 new MutationObserver(syncInput).observe($("modsScreen"), { attributes: true, attributeFilter: ["class"] });
@@ -629,6 +650,9 @@ function loop(now) {
     if (frameMs > (worst.ms || 0)) worst = { ms: frameMs, upd: t1 - t0, ren: t2 - t1 };
   }
   else if (lobby) {
+    // rotation du personnage à la souris (glisser), avec un peu d'inertie
+    if (!lobbyDrag.on) { lobbyDrag.v *= Math.exp(-dt * 5); lobbyDrag.rot += lobbyDrag.v * dt; }
+    lobbyChar.root.rotation.y = lobbyDrag.rot;
     // Lobby : personnage en idle, caméra qui respire légèrement, emote de temps en temps
     const t = now / 1000;
     lobbyChar.update(dt);
@@ -651,7 +675,7 @@ function loop(now) {
     const fps = Math.round(statN * 1000 / statT), cls = (v, w, b) => v >= b ? "bad" : v >= w ? "warn" : "";
     if (settings.showFps) parts.push(`<span class="${fps < 30 ? "bad" : fps < 55 ? "warn" : ""}">${fps} FPS</span>`);
     if (settings.showPing) parts.push(`<span class="${ping == null ? "" : cls(ping, 80, 150)}">Ping ${ping == null ? "—" : Math.round(ping) + " ms"}</span>`);
-    if (settings.showFrameTime) parts.push(`<span class="${cls(ftMax, 25, 50)}">Frame ${(ftSum / statN).toFixed(1)} ms · max ${ftMax.toFixed(1)}${worst.ms > 4 ? ` <span class="muted">(jeu ${worst.upd.toFixed(1)} · rendu ${worst.ren.toFixed(1)} · autre ${Math.max(0, worst.ms - worst.upd - worst.ren).toFixed(1)})</span>` : ""}</span>`);
+    if (settings.showFrameTime) parts.push(`<span class="${cls(ftMax, 25, 50)}">Frame ${(ftSum / statN).toFixed(1)} ms · max ${ftMax.toFixed(1)}</span>`);
     worst = {};
     $("perf").innerHTML = parts.join("");
     statN = 0; statT = 0; ftSum = 0; ftMax = 0;

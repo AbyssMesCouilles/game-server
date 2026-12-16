@@ -41,8 +41,62 @@ export class Effects {
   }
   add(item) { this.items.push(item); }
 
+  /** Fumigène : gros nuage opaque qui dure t secondes (peu de sprites, très larges : léger). */
+  smoke(pos, t = 14) {
+    const n = this.lite ? 9 : 16, center = pos.clone().setY(pos.y + 0.4);
+    (this.smokes ||= []).push({ c: center.clone().setY(pos.y + 1.6), r: 5.2, until: performance.now() + t * 1000 });
+    for (let i = 0; i < n; i++) {
+      const s = this.sprite(this.tex.smoke, new THREE.Color().setScalar(0.78 + Math.random() * 0.12), THREE.NormalBlending, 0);
+      const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * 3.6, target = new THREE.Vector3(Math.cos(a) * rr, 0.6 + Math.random() * 2.6, Math.sin(a) * rr);
+      const rot = Math.random() * 6, spin = (Math.random() - 0.5) * 0.3, size = 4.5 + Math.random() * 2.5;
+      s.position.copy(center);
+      this.add({ t: -i * 0.05, life: t, obj: s, upd: (it, k, dt) => {
+        const grow = Math.min(1, it.t / 1.6);
+        s.position.set(center.x + target.x * grow, center.y + target.y * grow, center.z + target.z * grow);
+        s.scale.setScalar(size * (0.35 + grow * 0.65)); s.material.rotation = rot + it.t * spin;
+        s.material.opacity = Math.min(0.95, it.t * 2) * (k > 0.85 ? (1 - k) / 0.15 : 1);
+      } });
+    }
+    this.dust(pos, 4, 0xdddddd, 1);
+  }
+  /** Le joueur est-il caché par un fumigène, vu depuis "from" ? */
+  hiddenBySmoke(from, to) {
+    if (!this.smokes?.length) return false;
+    const now = performance.now(); this.smokes = this.smokes.filter(z => z.until > now);
+    for (const z of this.smokes) {
+      const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, L2 = dx * dx + dy * dy + dz * dz || 1;
+      const k = Math.max(0, Math.min(1, ((z.c.x - from.x) * dx + (z.c.y - from.y) * dy + (z.c.z - from.z) * dz) / L2));
+      if (Math.hypot(from.x + dx * k - z.c.x, from.y + dy * k - z.c.y, from.z + dz * k - z.c.z) < z.r) return true;
+    }
+    return false;
+  }
+  /** Liquide renversé (alcool) : gouttes qui tombent. */
+  spill(pos, color = 0xc8862a) {
+    const s = this.sprite(this.tex.dot, color, THREE.NormalBlending, 0.9);
+    const v = new THREE.Vector3((Math.random() - 0.5) * 1.6, 0.6 + Math.random() * 1.2, (Math.random() - 0.5) * 1.6);
+    s.position.copy(pos); const sz = 0.05 + Math.random() * 0.05;
+    this.add({ t: 0, life: 0.7, obj: s, upd: (it, k, dt) => { v.y -= 9.8 * dt; s.position.addScaledVector(v, dt); s.scale.setScalar(sz); s.material.opacity = 0.9 * (1 - k); } });
+  }
+  /** Flamme du jetpack (dans le dos). */
+  jetFlame(pos) {
+    for (let i = 0; i < 2; i++) {
+      const s = this.sprite(this.tex.fire, new THREE.Color().setHSL(0.07 + Math.random() * 0.05, 1, 0.6), THREE.AdditiveBlending);
+      const v = new THREE.Vector3((Math.random() - 0.5) * 0.8, -5 - Math.random() * 3, (Math.random() - 0.5) * 0.8);
+      s.position.copy(pos);
+      this.add({ t: 0, life: 0.25, obj: s, upd: (it, k, dt) => { s.position.addScaledVector(v, dt); s.scale.setScalar(0.5 + k * 0.6); s.material.opacity = 1 - k; } });
+    }
+    if (Math.random() < 0.4) this.dust(pos.clone().setY(pos.y - 0.6), 1, 0x9a9a9a, 0.7);
+  }
+
   /** Explosion : bidon (défaut), roquette (plus grosse, petit champignon), grenade, poulet (plumes). */
   explosion(pos, kind = "barrel", groundY = 0) {
+    if (kind === "shock") { // grenade à impulsion : onde bleue, pas de feu
+      this.flash(pos.clone().setY(pos.y + 1), 0x60b0ff, 90, 0.35); this.sparks(pos, this.lite ? 20 : 40, 0x8fd0ff, 12); this.dust(pos, 8, 0xc8dcff, 1.2);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x8fd0ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      ring.position.copy(pos).setY(groundY + 0.1); this.scene.add(ring);
+      this.add({ t: 0, life: 0.5, obj: ring, upd: (it, k) => { ring.scale.setScalar(1 + k * 6.5); ring.material.opacity = 1 - k; } });
+      return;
+    }
     if (kind === "chicken") { this.feathers(pos, 30); this.sparks(pos, 20, 0xffc070, 7); this.flash(pos.clone().setY(pos.y + 1), 0xffa040, 60, 0.3); this.dust(pos, 6, 0x8f8a80, 0.8); return; }
     if (kind === "rocket") this.mushroom(pos, groundY);
     const big = kind === "rocket" ? 1.35 : kind === "grenade" ? 0.85 : 1;

@@ -361,6 +361,10 @@ class AudioEngine {
 
       // ---- Soin / objets / glissade ----
       case "bandage": for (let i = 0; i < 6; i++) this.noise({ dur: 0.18, vol: 0.08, type: "bandpass", f0: r(1500, 3000), q: 1.5, a: 0.06, dest, delay: i * 0.3 }); break;
+      case "drink": for (let i = 0; i < 4; i++) { this.tone({ f0: r(180, 260), f1: r(90, 140), dur: 0.12, vol: 0.12, type: "sine", dest, delay: i * 0.28 }); this.noise({ dur: 0.1, vol: 0.05, type: "lowpass", f0: 900, dest, delay: i * 0.28 + 0.05 }); } break;
+      case "jetpack": this.noise({ dur: 0.9, vol: 0.35, type: "lowpass", f0: 700, f1: 260, a: 0.02, dest }); this.tone({ f0: 90, f1: 45, dur: 0.6, vol: 0.18, type: "sawtooth", dest }); this.noise({ dur: 0.25, vol: 0.2, type: "highpass", f0: 2500, dest }); break;
+      case "smoke": this.noise({ dur: 2.2, vol: 0.18, type: "bandpass", f0: 1800, f1: 900, q: 0.8, a: 0.05, dest }); break;
+      case "shieldHit": this.tone({ f0: 1400, f1: 900, dur: 0.12, vol: 0.12, type: "triangle", dest }); this.noise({ dur: 0.08, vol: 0.06, type: "highpass", f0: 4000, dest }); break;
       case "healed": this.tone({ f0: 520, f1: 780, dur: 0.3, vol: 0.12, dest }); this.tone({ f0: 1040, dur: 0.4, vol: 0.06, dest, delay: 0.12 }); break;
       case "pickup": this.tone({ type: "triangle", f0: 880, dur: 0.1, vol: 0.1, dest }); this.tone({ type: "triangle", f0: 1320, dur: 0.18, vol: 0.08, dest, delay: 0.08 }); break;
       case "slide":

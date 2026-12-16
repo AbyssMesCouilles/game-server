@@ -101,6 +101,15 @@ function climbPose(t) {
     legs: { R: [V(-0.1, -0.6 + 0.3 * a, 0.75), V(0, -1, -0.15)], L: [V(0.1, -0.6 + 0.3 * b, 0.75), V(0, -1, -0.15)] },
   };
 }
+/** Échelle : mains et pieds avancent barreau par barreau, au rythme de la montée (immobile = on reste accroché). */
+function ladderPose(ph) {
+  const a = Math.sin(ph), c = Math.cos(ph), up = v => Math.max(0, v);
+  return {
+    arms: { R: [V(-0.28, 0.5 + 0.35 * a, 0.55), V(-0.05, 0.75 + 0.2 * a, 0.6)], L: [V(0.28, 0.5 - 0.35 * a, 0.55), V(0.05, 0.75 - 0.2 * a, 0.6)] },
+    legs: { R: [V(-0.1, -0.75 + 0.45 * up(-a), 0.35 + 0.35 * up(-a)), V(0, -1, -0.25 - 0.3 * up(-a))], L: [V(0.1, -0.75 + 0.45 * up(a), 0.35 + 0.35 * up(a)), V(0, -1, -0.25 - 0.3 * up(a))] },
+    pitch: 0.12 + 0.03 * c,
+  };
+}
 const JUMP_POSE = { legs: { R: [V(-0.1, -0.55, 0.8), V(0, -1, -0.45)], L: [V(0.1, -0.85, 0.35), V(0, -1, -0.6)] }, arms: { R: [V(-0.55, -0.35, 0.5)], L: [V(0.55, -0.1, 0.4)] } };
 function fallPose(t) {
   const w = Math.sin(t * 10) * 0.25;
@@ -115,6 +124,12 @@ function _unusedRagdollPose(t, energy, seed) {
   };
 }
 function healPose(t, kind) {
+  if (DRINKS.has(kind)) { // boire : la bouteille monte à la bouche, petites gorgées ; l'alcool : n'importe comment
+    const sloppy = kind === "alcohol", sip = Math.sin(t * (sloppy ? 5 : 3.5)) * (sloppy ? 0.25 : 0.08), w = sloppy ? Math.sin(t * 2.3) * 0.35 : 0;
+    if (kind === "apple" || kind === "coffee") return { arms: { R: [V(-0.25, -0.5, 0.6), V(0.4 + sip, 0.8, 0.35)] } };
+    return { arms: { R: [V(-0.3 + w * 0.4, -0.25 + sip * 0.5, 0.65), V(0.35 + w, 0.9, 0.15 + sip)], ...(sloppy ? { L: [V(0.45, -0.55, 0.3 + w * 0.3), V(0.2, -0.6 - w * 0.3, 0.5)] } : {}) } };
+  }
+  if (kind === "vest") { const k = Math.min(1, t / 4.5), z = Math.sin(t * 5) * 0.15; return { arms: { R: [V(-0.3, -0.6, 0.5), V(0.5, 0.2 + z, 0.6 - k * 0.3)], L: [V(0.3, -0.6, 0.5), V(-0.5, 0.2 - z, 0.6 - k * 0.3)] } }; }
   if (kind === "kit") { // kit de soin : ouvre la trousse, soigne, puis injection à la fin
     const w = Math.sin(t * 6) * 0.25, inject = t > 6.8 ? Math.min(1, (t - 6.8) / 0.4) : 0;
     return { arms: {
@@ -127,6 +142,7 @@ function healPose(t, kind) {
 }
 
 export { makeItem };
+const DRINKS = new Set(["shield_small", "shield_big", "alcohol", "apple", "coffee"]);
 
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3(), tmpD = new THREE.Vector3(),
   qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), qC = new THREE.Quaternion(), qD = new THREE.Quaternion(), qI = new THREE.Quaternion(),
@@ -245,14 +261,15 @@ export class Character {
   }
   /** Les accessoires suivent la tête / le buste (repère calculé à partir des os). */
   updateAccessories() {
-    const b = this.bones; if (!this.accessories?.length || !b?.Head) return;
+    const b = this.bones, list = this.extras?.length ? [...(this.accessories || []), ...this.extras.filter(e => e.visible)] : this.accessories;
+    if (!list?.length || !b?.Head) return;
     b.Head.getWorldPosition(acP); (b.Neck || b.Spine2).getWorldPosition(acN);
     acU.subVectors(acP, acN).normalize();
     this.pivot.getWorldQuaternion(acQ); acF.set(0, 0, 1).applyQuaternion(acQ); acF.addScaledVector(acU, -acF.dot(acU)).normalize();
     acL.crossVectors(acU, acF); acM.makeBasis(acL, acU, acF); acQh.setFromRotationMatrix(acM);
     b.Spine2.getWorldPosition(acS); acU2.set(0, 1, 0).applyQuaternion(acQ);
     this.root.updateMatrixWorld(true); this.root.getWorldQuaternion(acQr).invert();
-    for (const a of this.accessories) {
+    for (const a of list) {
       const at = a.userData.at;
       if (at === "head") { acT.copy(acP); a.quaternion.copy(acQr).multiply(acQh); }
       else { acT.copy(acS).addScaledVector(acF, at === "back" ? -0.17 : 0).addScaledVector(acU2, at === "back" ? -0.02 : 0.06); a.quaternion.copy(acQr).multiply(acQ); }
@@ -272,7 +289,21 @@ export class Character {
   cancelEmote() { this.overlay = null; if (this.state === "emote") this.state = "idle"; }
   get emoting() { return !!this.overlay; }
   punch() { this.punchT = 0; this.punchSide = -this.punchSide; }
-  recoil() { this.recoilT = 0; }
+  recoil() { this.recoilT = 0; if (WDEF[this.weapon]?.anim === "raise") this.raiseT = 0; }
+  /** Gilet pare-balles visible quand le bouclier n'est pas vide. */
+  setVest(on) {
+    this.vestOn = !!on;
+    if (on && !this.vest) { this.vest = buildVest(); this.root.add(this.vest); (this.extras ||= []).push(this.vest); }
+    if (this.vest) this.vest.visible = this.vestOn;
+  }
+  /** Jetpack : apparaît dans le dos le temps de la poussée, puis disparaît. */
+  showJetpack(t = 1) {
+    if (!this.jetpack) { this.jetpack = buildJetpack(); this.root.add(this.jetpack); (this.extras ||= []).push(this.jetpack); }
+    this.jetLeft = t; this.jetDur = t; this.jetpack.visible = true;
+  }
+  /** Point dans le dos (sortie des flammes du jetpack). */
+  backWorld() { if (!this.jetpack?.visible) return null; return this.jetpack.localToWorld(new THREE.Vector3(0, -0.32, 0)); }
+  handWorld(side = "Right") { return this.bones?.[side + "Hand"] ? this.bones[side + "Hand"].getWorldPosition(new THREE.Vector3()) : null; }
   land(k) { this.landT = 0; this.landK = Math.min(1, k); }
   flinch(side = 0) { this.flinchT = 0; this.flinchDir = side; }
   flash() { this.flashT = 0; }
@@ -320,7 +351,7 @@ export class Character {
   setDown(on) { this.isDown = !!on; this.refreshHeld(); }
   setStunned(on) { this.stunned = !!on; }
   refreshHeld() {
-    const hide = !!(this.ragdoll || this.overlay || this.healing || this.state === "climb" || this.isDown);
+    const hide = !!(this.ragdoll || this.overlay || this.healing || this.state === "climb" || this.state === "ladder" || this.isDown);
     if (this.held) this.held.visible = !hide && !(this.throwT >= 0 && this.throwT > 0.26);
     for (const k in this.healItems) this.healItems[k].visible = !this.ragdoll && k === this.healing;
   }
@@ -378,6 +409,11 @@ export class Character {
     if (this.flinchT >= 0) { this.flinchT += dt; if (this.flinchT > 0.35) this.flinchT = -1; }
     if (this.attackT >= 0) { this.attackT += dt; if (this.attackT > this.attackDur) this.attackT = -1; }
     if (this.throwT >= 0) { this.throwT += dt; if (this.throwT > 0.5) this.throwT = -1; }
+    if (this.raiseT >= 0) { this.raiseT += dt; if (this.raiseT > 1.1) this.raiseT = -1; }
+    if (this.jetLeft > 0) { // le jetpack arrive (grossit) puis repart (rétrécit)
+      this.jetLeft -= dt; const e = this.jetDur - this.jetLeft, sc = Math.min(1, e / 0.12, Math.max(0, this.jetLeft) / 0.15);
+      this.jetpack.scale.setScalar(Math.max(0.001, sc)); if (this.jetLeft <= 0) this.jetpack.visible = false;
+    }
     this.downW += ((this.isDown ? 1 : 0) - this.downW) * Math.min(1, dt * 10);
     if (this.flashT >= 0) { // flash rouge quand on est touché (teinte : marche aussi sur les skins lumineux)
       this.flashT += dt; const k = Math.max(0, 1 - this.flashT / 0.18);
@@ -428,6 +464,7 @@ export class Character {
     let p = null, w = 0;
     if (this.overlay) { p = pose; w = this.overlayW; }
     else if (this.state === "climb") { p = climbPose(this.climbT); w = 1; }
+    else if (this.state === "ladder") { p = ladderPose(this.root.position.y * Math.PI / 0.6); w = 1; this.pivot.rotation.x += 0.1; }
     else if (this.airW > 0.01) { p = this.state === "fall" && this.airT > 0.5 ? fallPose(this.airT) : JUMP_POSE; w = this.airW * 0.85; }
     else if (this.healW > 0.01) { p = healPose(this.healT, this.healing); w = this.healW; }
     this.applyBones(p, w);
@@ -546,7 +583,7 @@ export class Character {
   applyHold(b) {
     if (!b?.RightHand) return;
     this.refreshHeld();
-    if (this.healing) { this.placeInPalm(this.healItems[this.healing], "Left"); return; }
+    if (this.healing) { this.placeInPalm(this.healItems[this.healing], DRINKS.has(this.healing) ? "Right" : "Left"); return; }
     const it = this.held; if (!it || !it.visible) return;
     const D = WDEF[this.weapon] || {}, ud = it.userData, hold = D.hold || "1h";
     const melee = D.arch === "melee" || D.arch === "throw";
@@ -594,6 +631,15 @@ export class Character {
     const rec = this.recoilT >= 0 ? Math.sin(Math.min(1, this.recoilT / 0.18) * Math.PI) : 0;
     const heavy = D.cat === "shotgun" || D.cat === "sniper" || D.cat === "launcher";
     oz -= rec * (heavy ? 0.07 : 0.04); pitch += rec * (heavy ? 0.3 : 0.16);
+    // Nan Midas : pose de duel, bras tendu ; au tir, le bras part vers le ciel puis redescend lentement
+    if (D.anim === "raise" && this.attackT < 0 && this.throwT < 0) {
+      if (this.aiming) { ox = 0.09; oy = -0.02; oz = 0.56; pitch = ap; aimFrame = true; }
+      else if (!sprint) { ox = 0.2; oy = -0.16; oz = 0.42; pitch = -0.1 + ap * 0.5; }
+      if (this.raiseT >= 0) {
+        const t = this.raiseT, up = t < 0.12 ? ease(t / 0.12) : 1 - ease(Math.min(1, Math.max(0, t - 0.35) / 0.75));
+        pitch += 1.35 * up; oy += 0.42 * up; oz -= 0.12 * up; roll = -0.25 * up;
+      }
+    }
     // rechargement : l'arme pivote sur le côté pendant que la main gauche travaille
     const rl = melee ? null : this.currentReload();
     if (rl) {
@@ -765,4 +811,32 @@ export function skinArt(id) {
   <g fill="${fill}" stroke="rgba(0,0,0,0.35)" stroke-width="1"><circle cx="30" cy="14" r="10"/><rect x="18" y="27" width="24" height="42" rx="8"/>
   <rect x="8" y="29" width="9" height="36" rx="4.5"/><rect x="43" y="29" width="9" height="36" rx="4.5"/>
   <rect x="19" y="68" width="10" height="46" rx="5"/><rect x="31" y="68" width="10" height="46" rx="5"/></g></svg>`;
+}
+
+// ---------- Gilet pare-balles et jetpack (fixés au buste par updateAccessories) ----------
+function buildVest() {
+  const g = new THREE.Group(); g.userData.at = "chest";
+  const cloth = new THREE.MeshStandardMaterial({ color: 0x3a4630, roughness: 0.85 }), plate = new THREE.MeshStandardMaterial({ color: 0x2a3224, roughness: 0.7, metalness: 0.2 });
+  const strap = new THREE.MeshStandardMaterial({ color: 0x1c1f1a, roughness: 0.9 });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); };
+  add(new THREE.BoxGeometry(0.44, 0.46, 0.06), cloth, 0, -0.14, 0.13);   // devant
+  add(new THREE.BoxGeometry(0.44, 0.46, 0.06), cloth, 0, -0.14, -0.15);  // dos
+  add(new THREE.BoxGeometry(0.06, 0.4, 0.26), cloth, 0.22, -0.16, -0.01); add(new THREE.BoxGeometry(0.06, 0.4, 0.26), cloth, -0.22, -0.16, -0.01);
+  add(new THREE.BoxGeometry(0.3, 0.26, 0.03), plate, 0, -0.08, 0.17);
+  for (const x of [-0.12, 0, 0.12]) add(new THREE.BoxGeometry(0.09, 0.1, 0.05), plate, x, -0.3, 0.18); // poches
+  add(new THREE.BoxGeometry(0.08, 0.04, 0.3), strap, 0.13, 0.1, -0.01); add(new THREE.BoxGeometry(0.08, 0.04, 0.3), strap, -0.13, 0.1, -0.01);
+  g.visible = false; return g;
+}
+function buildJetpack() {
+  const g = new THREE.Group(); g.userData.at = "back";
+  const body = new THREE.MeshStandardMaterial({ color: 0xc8ccd2, roughness: 0.35, metalness: 0.8 }), red = new THREE.MeshStandardMaterial({ color: 0xd8282c, roughness: 0.5 });
+  const noz = new THREE.MeshStandardMaterial({ color: 0x2a2d31, roughness: 0.4, metalness: 0.8, emissive: 0xff6a00, emissiveIntensity: 0.6 });
+  for (const x of [-0.1, 0.1]) {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.42, 12), body); t.position.set(x, -0.08, -0.05); g.add(t);
+    const c = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), red); c.position.set(x, 0.13, -0.05); g.add(c);
+    const n = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, 0.1, 10), noz); n.position.set(x, -0.33, -0.05); g.add(n);
+  }
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.03), red); plate.position.set(0, -0.06, 0.04); g.add(plate);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.visible = false; return g;
 }
