@@ -100,7 +100,7 @@ class PlaygroundRoom extends Room {
     this.onMessage("state", (client, m) => this.onState(client, m || {}));
     this.onMessage("emote", (client, name) => {
       const p = this.state.players.get(client.sessionId);
-      if (!p || p.dead || !EMOTES.has(name)) return;
+      if (!p || p.dead || !EMOTES.has(name) || !progression.canEmote(this.accs.get(client.sessionId), name)) return;
       p.emote = name; p.emoteSeq = (p.emoteSeq + 1) % 65535;
       this.notifyNews(client, progression.record(this.accs.get(client.sessionId), "emote"));
     });
@@ -671,7 +671,7 @@ class PlaygroundRoom extends Room {
     progression.record(this.accs.get(targetSid), "death");
     if (a && attackerSid !== targetSid) {
       a.kills++; a.streak++; a.bestStreak = Math.max(a.bestStreak, a.streak);
-      this.notifyNews(this.clientOf(attackerSid), progression.record(this.accs.get(attackerSid), "kill", { weapon, head, streak: a.streak }));
+      this.notifyNews(this.clientOf(attackerSid), progression.record(this.accs.get(attackerSid), "kill", { weapon, head, streak: a.streak, rar: a.wr }));
     }
     // inventaire perdu à la mort (option du Playground) : tout tombe au sol autour du corps
     if (this.state.loseInv) {

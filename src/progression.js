@@ -8,6 +8,8 @@ const accounts = require("./accounts");
 let PROG = { skins: [], emotes: [], quests: [] };
 try { PROG = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "shared", "progression.json"), "utf8")); } catch { /* fichier ajouté plus tard */ }
 const BASE_EMOTES = (PROG.emotes || []).filter(e => !e.quest).map(e => e.id);
+const QUEST_EMOTES = new Set((PROG.emotes || []).filter(e => e.quest).map(e => e.id));
+const BOOM = new Set(["rpg", "grenade", "chicken", "explosion", "flamethrower"]);
 
 /** Complète un compte avec les champs de progression (comptes créés avant cette mise à jour). */
 function ensure(acc) {
@@ -36,6 +38,8 @@ function record(acc, ev, d = {}) {
       const cat = d.weapon === "explosion" ? "explosion" : S.def(d.weapon)?.cat || "melee";
       st.killsCat ||= {}; inc(st.killsCat, cat);
       if (d.head) inc(st, "headshotKills");
+      if (BOOM.has(d.weapon)) inc(st, "boomKills");
+      st.killsRar ||= {}; inc(st.killsRar, String(d.rar || 0));
       st.bestStreak = Math.max(st.bestStreak || 0, d.streak || 0);
       break;
     }
@@ -108,4 +112,7 @@ function equipMod(acc, weapon, slot, modId) {
   return null;
 }
 
-module.exports = { PROG, ensure, record, refresh, publicData, equipMod };
+/** Emote utilisable par ce joueur ? (les emotes de quête doivent être débloquées) */
+const canEmote = (acc, id) => !QUEST_EMOTES.has(id) || !!acc?.unlocked?.emotes?.includes(id);
+
+module.exports = { PROG, ensure, record, refresh, publicData, equipMod, canEmote };

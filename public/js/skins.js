@@ -1,0 +1,166 @@
+// Skins : motif peint sur la tenue (texture générée à partir de l'originale, détails conservés), matière,
+// visière et accessoires (chapeaux, casques, sac…). La silhouette de collision ne change jamais.
+import * as THREE from "three";
+
+// rar : couleur de rareté (selon la difficulté de la quête qui le débloque)
+const C = { base: "#8b95a3", easy: "#4fd18b", medium: "#46b6ff", hard: "#a26bff", epic: "#ffa040" };
+export const SKINS = [
+  { id: "default", name: "Défaut", rar: C.base },
+  { id: "recrue", name: "Recrue", rar: C.easy, pat: "camo", cols: ["#5b6b3a", "#3f4a2a", "#7a6a48", "#2e3322"], acc: ["cap"], accCol: "#4a5530" },
+  { id: "infirmier", name: "Infirmier", rar: C.easy, pat: "cross", cols: ["#eef0f2", "#d43c3c"], acc: ["cap"], accCol: "#f4f4f4", visor: "#9fd8ff" },
+  { id: "urban", name: "Urbain", rar: C.easy, pat: "digital", cols: ["#5d6670", "#8b949e", "#3a4048", "#b5bcc4"], acc: ["beanie"], accCol: "#2c3036" },
+  { id: "artificier", name: "Artificier", rar: C.easy, pat: "hazard", cols: ["#f0a020", "#202020"], acc: ["helmet"], accCol: "#f2c230" },
+  { id: "desert", name: "Désert", rar: C.easy, pat: "camo", cols: ["#c9ab7a", "#a88758", "#e0cfa8", "#8a6d45"], acc: ["bandana"], accCol: "#b0884f" },
+  { id: "mecano", name: "Mécano", rar: C.easy, pat: "overalls", cols: ["#2f5f9a", "#1e3f6a", "#3a3a3a"], acc: ["capBack"], accCol: "#c8302a" },
+  { id: "tireur", name: "Tireur", rar: C.easy, pat: "digital", cols: ["#4a5a4a", "#6b7b62", "#2e3a2e", "#8a957a"], acc: ["bandana"], accCol: "#2e3a2e" },
+  { id: "commando", name: "Commando", rar: C.medium, pat: "camo", cols: ["#2f3f26", "#1e2618", "#4d5a33", "#141810"], acc: ["helmet", "backpack"], accCol: "#3a4a2a" },
+  { id: "cowboy", name: "Cowboy", rar: C.medium, pat: "leather", cols: ["#8a5a32", "#6b4222", "#c08a52"], acc: ["cowboy"], accCol: "#5a3a1e" },
+  { id: "soldat", name: "Soldat", rar: C.medium, pat: "digital", cols: ["#6b7046", "#4f5434", "#8a8f5e", "#363a22"], acc: ["helmet", "backpack"], accCol: "#4f5434" },
+  { id: "brute", name: "Brute", rar: C.medium, pat: "stripes", cols: ["#2a2a2a", "#b42828"], acc: ["mohawk"], accCol: "#d82020" },
+  { id: "fantome", name: "Fantôme", rar: C.medium, pat: "noise", cols: ["#8f969c", "#c4c9ce", "#5c6268"], acc: ["hood"], accCol: "#7a8086", visor: "#d8f0ff", glowVisor: true },
+  { id: "pyro", name: "Pyro", rar: C.medium, pat: "flames", cols: ["#2a1a14", "#d8401c", "#f2a020"], acc: ["gasmask"], accCol: "#3a3a3a" },
+  { id: "tigre", name: "Tigre", rar: C.medium, pat: "tiger", cols: ["#e8892a", "#161616", "#f6e0b8"], acc: ["ears"], accCol: "#e8892a" },
+  { id: "acier", name: "Acier", rar: C.medium, pat: "plates", cols: ["#9aa3ab", "#6f777e"], metal: 0.75, rough: 0.35, acc: ["helmet"], accCol: "#8a939b", accMetal: 0.8 },
+  { id: "arctic", name: "Arctique", rar: C.medium, pat: "camo", cols: ["#eef3f8", "#c9d3dc", "#a6b3bf", "#ffffff"], acc: ["furhat"], accCol: "#e8e4dc" },
+  { id: "clown", name: "Clown", rar: C.medium, pat: "dots", cols: ["#f4e9d8", "#e23c3c", "#3c8ae2", "#f2c230", "#3cc26e"], acc: ["clownhat", "nose"], accCol: "#e23c3c" },
+  { id: "chef", name: "Chef", rar: C.medium, pat: "checker", cols: ["#f4f4f4", "#2a2a2a"], acc: ["toque"], accCol: "#ffffff" },
+  { id: "samourai", name: "Samouraï", rar: C.medium, pat: "lacquer", cols: ["#9a1c1c", "#1a1a1a", "#c9a040"], acc: ["kabuto"], accCol: "#1a1a1a" },
+  { id: "elite", name: "Élite", rar: C.hard, pat: "carbon", cols: ["#1c1e22", "#2e3238", "#c9a040"], acc: ["visorBand"], accCol: "#ffb020", glow: "#ffb020" },
+  { id: "dragon", name: "Dragon", rar: C.hard, pat: "scales", cols: ["#2e7a3a", "#1a4a22", "#8ad05a"], acc: ["horns"], accCol: "#e8dcc0" },
+  { id: "lave", name: "Lave", rar: C.hard, pat: "lava", cols: ["#2a2220", "#151110", "#ff6a1a"], acc: ["horns"], accCol: "#2a2220", glow: "#ff5a10" },
+  { id: "glace", name: "Glace", rar: C.hard, pat: "ice", cols: ["#bfe6ff", "#7ab8e8", "#f2fbff"], rough: 0.25, metal: 0.2, acc: ["icecrown"], accCol: "#cfeeff", visor: "#7fd0ff", glowVisor: true },
+  { id: "toxique", name: "Toxique", rar: C.hard, pat: "slime", cols: ["#3a3f2a", "#7ce03a", "#2a2e1e"], acc: ["gasmask"], accCol: "#4a5030", glow: "#7cff3a" },
+  { id: "galaxie", name: "Galaxie", rar: C.hard, pat: "stars", cols: ["#141a3a", "#3a1a5a", "#ffffff"], acc: ["halo"], accCol: "#ffe08a", glow: "#ffffff" },
+  { id: "chevalier", name: "Chevalier", rar: C.hard, pat: "plates", cols: ["#c8ccd0", "#8a9096"], metal: 0.85, rough: 0.3, acc: ["knight", "pauldrons"], accCol: "#b8bcc0", accMetal: 0.9 },
+  { id: "gold", name: "Doré", rar: C.hard, pat: "plates", cols: ["#e8b840", "#b8862a"], metal: 0.9, rough: 0.28, acc: ["crown"], accCol: "#ffcc44", accMetal: 0.9 },
+  { id: "neon", name: "Néon", rar: C.hard, pat: "circuit", cols: ["#101820", "#1a2a38", "#3ff2ff"], acc: ["visorBand"], accCol: "#3ff2ff", glow: "#3ff2ff" },
+  { id: "robot", name: "Robot", rar: C.epic, pat: "panels", cols: ["#b8bec4", "#7a8288", "#e84a3a"], metal: 0.7, rough: 0.4, acc: ["antenna", "visorBand"], accCol: "#e84a3a", glow: "#ff3a2a" },
+  { id: "phenix", name: "Phénix", rar: C.epic, pat: "feathers", cols: ["#c0281a", "#f2801a", "#ffd24a"], acc: ["flamecrown"], accCol: "#ffb020", glow: "#ff8a20" },
+  { id: "chrome", name: "Chrome", rar: C.epic, pat: "chrome", cols: ["#e8ecf0", "#9aa4ae"], metal: 1, rough: 0.12, acc: ["visorBand"], accCol: "#9fe8ff", glow: "#9fe8ff" },
+  { id: "viking", name: "Viking", rar: C.epic, pat: "fur", cols: ["#6b4a2e", "#3e2a18", "#a07a50"], acc: ["viking"], accCol: "#8a9096", accMetal: 0.7 },
+  { id: "pirate", name: "Pirate", rar: C.epic, pat: "stripes", cols: ["#f0ece0", "#b02a2a"], acc: ["tricorn", "eyepatch"], accCol: "#1e1e1e" },
+];
+export const SKIN_BY_ID = Object.fromEntries(SKINS.map(s => [s.id, s]));
+
+// ---------- Motifs (dessinés sur un canvas, puis multipliés avec la texture d'origine en niveaux de gris) ----------
+function rnd(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function drawPattern(g, S, sk, glow) {
+  const R = rnd([...sk.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)), c = sk.cols, pick = () => c[Math.floor(R() * c.length)];
+  g.fillStyle = c[0]; g.fillRect(0, 0, S, S);
+  const blob = (x, y, r, col) => { g.fillStyle = col; g.beginPath(); for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI * 2, rr = r * (0.6 + R() * 0.5); i ? g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.fill(); };
+  switch (sk.pat) {
+    case "camo": for (let i = 0; i < 70; i++) blob(R() * S, R() * S, S * (0.04 + R() * 0.07), c[1 + Math.floor(R() * (c.length - 1))]); break;
+    case "digital": { const p = S / 48; for (let i = 0; i < 900; i++) { g.fillStyle = pick(); const x = Math.floor(R() * 48) * p, y = Math.floor(R() * 48) * p; g.fillRect(x, y, p * (1 + Math.floor(R() * 3)), p * (1 + Math.floor(R() * 2))); } break; }
+    case "cross": for (let y = 0; y < S; y += S / 6) for (let x = (y / (S / 6)) % 2 ? S / 12 : 0; x < S; x += S / 6) { g.fillStyle = c[1]; g.fillRect(x + S / 30, y + S / 60, S / 60, S / 20); g.fillRect(x + S / 60 + S / 120, y + S / 30 - S / 120, S / 20, S / 60); } break;
+    case "hazard": g.fillStyle = c[1]; for (let i = -S; i < S * 2; i += S / 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + S / 16, 0); g.lineTo(i + S / 16 - S, S); g.lineTo(i - S, S); g.fill(); } break;
+    case "overalls": g.fillStyle = c[1]; for (let x = 0; x < S; x += S / 32) g.fillRect(x, 0, 1, S); for (let i = 0; i < 25; i++) { g.fillStyle = "rgba(20,20,20,0.35)"; g.beginPath(); g.arc(R() * S, R() * S, S * 0.015 * (1 + R() * 2), 0, 7); g.fill(); } break;
+    case "leather": for (let i = 0; i < 2000; i++) { g.fillStyle = `rgba(0,0,0,${R() * 0.12})`; g.fillRect(R() * S, R() * S, 2 + R() * 4, 1 + R() * 2); } g.strokeStyle = c[2]; g.lineWidth = S / 200; for (let y = S / 10; y < S; y += S / 5) { g.setLineDash([S / 60, S / 60]); g.beginPath(); g.moveTo(0, y); g.lineTo(S, y); g.stroke(); } g.setLineDash([]); break;
+    case "stripes": g.fillStyle = c[1]; for (let y = 0; y < S; y += S / 10) g.fillRect(0, y, S, S / 20); break;
+    case "noise": for (let i = 0; i < 4000; i++) { g.fillStyle = pick(); g.globalAlpha = 0.3; g.fillRect(R() * S, R() * S, S / 40 * R(), S / 40 * R()); } g.globalAlpha = 1; break;
+    case "flames": { const gr = g.createLinearGradient(0, S, 0, 0); gr.addColorStop(0, c[2]); gr.addColorStop(0.45, c[1]); gr.addColorStop(1, c[0]); g.fillStyle = gr; g.fillRect(0, 0, S, S);
+      g.fillStyle = c[0]; for (let x = 0; x < S; x += S / 14) { g.beginPath(); g.moveTo(x, S * 0.35); g.quadraticCurveTo(x + S / 28, S * (0.05 + R() * 0.2), x + S / 14, S * 0.35); g.lineTo(x + S / 14, 0); g.lineTo(x, 0); g.fill(); } break; }
+    case "tiger": g.fillStyle = c[1]; for (let i = 0; i < 26; i++) { const y = R() * S, w = S * (0.25 + R() * 0.4), x = R() * S; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + w / 2, y + S * 0.04 * (R() - 0.5) * 4, x + w, y + S * 0.01); g.quadraticCurveTo(x + w / 2, y + S * 0.035, x, y + S * 0.012); g.fill(); } break;
+    case "plates": case "panels": g.strokeStyle = c[1]; g.lineWidth = S / 160; for (let i = 0; i <= 8; i++) { g.beginPath(); g.moveTo(i * S / 8, 0); g.lineTo(i * S / 8, S); g.stroke(); g.beginPath(); g.moveTo(0, i * S / 8); g.lineTo(S, i * S / 8); g.stroke(); }
+      for (let i = 0; i < 200; i++) { g.fillStyle = c[1]; g.beginPath(); g.arc(Math.round(R() * 8) * S / 8 + S / 40, Math.round(R() * 8) * S / 8 + S / 40, S / 220, 0, 7); g.fill(); }
+      if (sk.pat === "panels") { g.fillStyle = c[2]; for (let i = 0; i < 18; i++) g.fillRect(Math.floor(R() * 8) * S / 8 + S / 50, Math.floor(R() * 8) * S / 8 + S / 50, S / 30, S / 120); }
+      break;
+    case "dots": for (let i = 0; i < 160; i++) { g.fillStyle = c[1 + Math.floor(R() * (c.length - 1))]; g.beginPath(); g.arc(R() * S, R() * S, S * (0.015 + R() * 0.02), 0, 7); g.fill(); } break;
+    case "checker": { const n = 16, p = S / n; g.fillStyle = c[1]; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if ((x + y) % 2) g.fillRect(x * p, y * p, p, p); break; }
+    case "lacquer": g.fillStyle = c[1]; for (let y = 0; y < S; y += S / 9) g.fillRect(0, y, S, S / 36); g.strokeStyle = c[2]; g.lineWidth = S / 300; for (let y = S / 18; y < S; y += S / 9) { g.beginPath(); g.moveTo(0, y); g.lineTo(S, y); g.stroke(); } break;
+    case "carbon": { const p = S / 64; for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { g.fillStyle = (x + Math.floor(y / 2)) % 2 ? c[1] : c[0]; g.fillRect(x * p, y * p, p, p); } g.fillStyle = c[2]; g.fillRect(0, S * 0.48, S, S / 80); break; }
+    case "scales": { const p = S / 24; for (let y = 0; y < 26; y++) for (let x = 0; x < 26; x++) { g.fillStyle = R() < 0.5 ? c[0] : c[1]; g.beginPath(); g.arc(x * p + (y % 2) * p / 2, y * p * 0.8, p * 0.55, 0, Math.PI); g.fill(); g.strokeStyle = c[2]; g.lineWidth = 1; g.stroke(); } break; }
+    case "lava": g.fillStyle = c[1]; for (let i = 0; i < 40; i++) blob(R() * S, R() * S, S * 0.06, c[1]);
+      if (glow) { glow.strokeStyle = c[2]; glow.lineWidth = S / 120; glow.shadowColor = c[2]; glow.shadowBlur = S / 60; }
+      for (let i = 0; i < 40; i++) { let x = R() * S, y = R() * S; const path = [[x, y]]; for (let k = 0; k < 6; k++) { x += (R() - 0.5) * S / 8; y += (R() - 0.5) * S / 8; path.push([x, y]); }
+        for (const ctx of [g, glow].filter(Boolean)) { ctx.strokeStyle = c[2]; ctx.lineWidth = S / 150; ctx.beginPath(); path.forEach(([px, py], j) => j ? ctx.lineTo(px, py) : ctx.moveTo(px, py)); ctx.stroke(); } }
+      break;
+    case "ice": for (let i = 0; i < 90; i++) { g.fillStyle = pick(); g.globalAlpha = 0.6; g.beginPath(); const x = R() * S, y = R() * S, r = S * (0.02 + R() * 0.05); g.moveTo(x, y - r); g.lineTo(x + r * 0.6, y); g.lineTo(x, y + r); g.lineTo(x - r * 0.6, y); g.fill(); } g.globalAlpha = 1; break;
+    case "slime": for (let i = 0; i < 45; i++) blob(R() * S, R() * S, S * (0.02 + R() * 0.05), c[1]);
+      if (glow) for (let i = 0; i < 45; i++) { glow.fillStyle = c[1]; glow.beginPath(); glow.arc(R() * S, R() * S, S * 0.01, 0, 7); glow.fill(); }
+      break;
+    case "stars": { const gr = g.createLinearGradient(0, 0, S, S); gr.addColorStop(0, c[0]); gr.addColorStop(0.5, c[1]); gr.addColorStop(1, c[0]); g.fillStyle = gr; g.fillRect(0, 0, S, S);
+      for (let i = 0; i < 400; i++) { const x = R() * S, y = R() * S, r = R() < 0.9 ? S / 500 : S / 180; for (const ctx of [g, glow].filter(Boolean)) { ctx.fillStyle = c[2]; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); } } break; }
+    case "circuit": g.strokeStyle = c[1]; for (let i = 0; i < 60; i++) { let x = Math.round(R() * 32) * S / 32, y = Math.round(R() * 32) * S / 32; const pts = [[x, y]]; for (let k = 0; k < 4; k++) { if (R() < 0.5) x += (R() < 0.5 ? -1 : 1) * S / 16; else y += (R() < 0.5 ? -1 : 1) * S / 16; pts.push([x, y]); }
+        for (const ctx of [g, glow].filter(Boolean)) { ctx.strokeStyle = c[2]; ctx.lineWidth = S / 300; ctx.beginPath(); pts.forEach(([px, py], j) => j ? ctx.lineTo(px, py) : ctx.moveTo(px, py)); ctx.stroke(); ctx.fillStyle = c[2]; ctx.beginPath(); ctx.arc(x, y, S / 220, 0, 7); ctx.fill(); } }
+      break;
+    case "feathers": { const gr = g.createLinearGradient(0, S, 0, 0); gr.addColorStop(0, c[2]); gr.addColorStop(0.5, c[1]); gr.addColorStop(1, c[0]); g.fillStyle = gr; g.fillRect(0, 0, S, S);
+      for (let i = 0; i < 160; i++) { const x = R() * S, y = R() * S; g.strokeStyle = `rgba(80,10,0,0.35)`; g.lineWidth = S / 400; g.beginPath(); g.ellipse(x, y, S / 60, S / 25, R() * 0.5 - 0.25, 0, 7); g.stroke(); }
+      if (glow) { glow.fillStyle = "rgba(255,140,40,0.35)"; glow.fillRect(0, S * 0.6, S, S * 0.4); } break; }
+    case "chrome": { const gr = g.createLinearGradient(0, 0, 0, S); for (let i = 0; i <= 6; i++) gr.addColorStop(i / 6, i % 2 ? c[0] : c[1]); g.fillStyle = gr; g.fillRect(0, 0, S, S); break; }
+    case "fur": for (let i = 0; i < 6000; i++) { g.strokeStyle = pick(); g.globalAlpha = 0.5; g.lineWidth = 1; const x = R() * S, y = R() * S; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (R() - 0.5) * 4, y + 6 + R() * 8); g.stroke(); } g.globalAlpha = 1; break;
+  }
+}
+
+const texCache = new Map();
+/** Textures d'un skin : couleur (motif × détails d'origine) et éventuellement émission (parties lumineuses). */
+export function skinTextures(sk, original, size = 512) {
+  const key = sk.id + "|" + size;
+  if (texCache.has(key)) return texCache.get(key);
+  const cv = document.createElement("canvas"); cv.width = cv.height = size; const g = cv.getContext("2d");
+  let gv = null, glow = null;
+  if (sk.glow) { gv = document.createElement("canvas"); gv.width = gv.height = size; glow = gv.getContext("2d"); glow.fillStyle = "#000"; glow.fillRect(0, 0, size, size); }
+  drawPattern(g, size, sk, glow);
+  if (original) { // détails de la tenue d'origine (coutures, poches, ombres) conservés
+    g.globalCompositeOperation = "multiply"; g.filter = "grayscale(1) brightness(1.35) contrast(1.1)";
+    g.drawImage(original, 0, 0, size, size); g.filter = "none"; g.globalCompositeOperation = "source-over";
+  }
+  const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4;
+  let emissiveMap = null;
+  if (gv) { emissiveMap = new THREE.CanvasTexture(gv); emissiveMap.colorSpace = THREE.SRGBColorSpace; emissiveMap.flipY = false; }
+  const out = { map, emissiveMap }; texCache.set(key, out); return out;
+}
+
+/** Petite vignette du motif (pour la grille des skins du lobby). */
+const swatchCache = new Map();
+export function skinSwatch(sk) {
+  if (swatchCache.has(sk.id)) return swatchCache.get(sk.id);
+  let url = "";
+  if (sk.pat) { const cv = document.createElement("canvas"); cv.width = cv.height = 96; drawPattern(cv.getContext("2d"), 96, sk, null); url = cv.toDataURL(); }
+  swatchCache.set(sk.id, url); return url;
+}
+
+// ---------- Accessoires (repère de la tête : origine à l'os Head, +Y haut, +Z avant) ----------
+const accMats = new Map();
+function am(color, opts = {}) { const k = color + JSON.stringify(opts); if (!accMats.has(k)) accMats.set(k, new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...opts })); return accMats.get(k); }
+function mesh(geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; return m; }
+export function buildAccessory(name, sk) {
+  const col = sk.accCol || "#444", M = am(col, { metalness: sk.accMetal || 0, roughness: sk.accMetal ? 0.3 : 0.7 }), g = new THREE.Group();
+  const glowM = am(sk.glow || col, { emissive: sk.glow || col, emissiveIntensity: 1.4 });
+  let at = "head";
+  switch (name) {
+    case "cap": g.add(mesh(new THREE.SphereGeometry(0.135, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), M, 0, 0.13, 0), mesh(new THREE.BoxGeometry(0.2, 0.015, 0.12), M, 0, 0.14, 0.15, -0.12)); break;
+    case "capBack": g.add(mesh(new THREE.SphereGeometry(0.135, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), M, 0, 0.13, 0), mesh(new THREE.BoxGeometry(0.2, 0.015, 0.12), M, 0, 0.14, -0.15, 0.12)); break;
+    case "beanie": g.add(mesh(new THREE.SphereGeometry(0.14, 16, 10, 0, Math.PI * 2, 0, Math.PI / 1.8), M, 0, 0.1, 0), mesh(new THREE.TorusGeometry(0.135, 0.025, 6, 20), M, 0, 0.11, 0, Math.PI / 2)); break;
+    case "helmet": g.add(mesh(new THREE.SphereGeometry(0.16, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), M, 0, 0.1, 0), mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 20), M, 0, 0.1, 0)); break;
+    case "bandana": g.add(mesh(new THREE.CylinderGeometry(0.125, 0.12, 0.09, 16, 1, true), am(col, { side: THREE.DoubleSide }), 0, 0.0, 0.03)); break;
+    case "cowboy": g.add(mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.02, 24), M, 0, 0.16, 0), mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.13, 16), M, 0, 0.23, 0), mesh(new THREE.TorusGeometry(0.125, 0.012, 6, 18), am("#2a1a0a"), 0, 0.18, 0, Math.PI / 2)); break;
+    case "mohawk": for (let i = 0; i < 6; i++) g.add(mesh(new THREE.ConeGeometry(0.03, 0.13, 6), M, 0, 0.2 + Math.sin(i / 5 * Math.PI) * 0.03, 0.1 - i * 0.045, -0.2 + i * 0.08)); break;
+    case "hood": g.add(mesh(new THREE.ConeGeometry(0.2, 0.36, 14, 1, true), am(col, { side: THREE.DoubleSide, roughness: 0.9 }), 0, 0.16, -0.03, -0.25)); break;
+    case "gasmask": g.add(mesh(new THREE.BoxGeometry(0.16, 0.1, 0.06), M, 0, 0.0, 0.13), mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.06, 12), am("#555"), 0, -0.03, 0.18, Math.PI / 2), mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 10), am("#555"), 0.08, -0.02, 0.15, Math.PI / 2, 0, 0.6), mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 10), am("#555"), -0.08, -0.02, 0.15, Math.PI / 2, 0, -0.6)); break;
+    case "ears": for (const s of [-1, 1]) g.add(mesh(new THREE.ConeGeometry(0.045, 0.1, 4), M, s * 0.08, 0.21, 0.02, 0, 0, -s * 0.3)); break;
+    case "furhat": g.add(mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.13, 18), am(col, { roughness: 1 }), 0, 0.19, 0)); break;
+    case "clownhat": g.add(mesh(new THREE.ConeGeometry(0.09, 0.24, 12), M, 0, 0.3, 0), mesh(new THREE.SphereGeometry(0.03, 8, 6), am("#f2c230"), 0, 0.43, 0)); break;
+    case "nose": g.add(mesh(new THREE.SphereGeometry(0.035, 10, 8), am("#e02020", { roughness: 0.3 }), 0, 0.03, 0.16)); break;
+    case "toque": g.add(mesh(new THREE.CylinderGeometry(0.12, 0.11, 0.16, 16), am("#ffffff", { roughness: 0.9 }), 0, 0.23, 0), mesh(new THREE.SphereGeometry(0.15, 14, 8), am("#ffffff", { roughness: 0.9 }), 0, 0.34, 0)); break;
+    case "kabuto": g.add(mesh(new THREE.SphereGeometry(0.165, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), M, 0, 0.09, 0), mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.05, 18, 1, true), am("#1a1a1a", { side: THREE.DoubleSide }), 0, 0.07, -0.02));
+      for (const s of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.02, 0.18, 0.04), am("#c9a040", { metalness: 0.8, roughness: 0.3 }), s * 0.07, 0.3, 0.12, 0, 0, -s * 0.5)); break;
+    case "visorBand": g.add(mesh(new THREE.BoxGeometry(0.25, 0.045, 0.03), glowM, 0, 0.06, 0.14)); break;
+    case "horns": for (const s of [-1, 1]) g.add(mesh(new THREE.ConeGeometry(0.035, 0.18, 8), M, s * 0.1, 0.22, 0.02, 0.2, 0, -s * 0.55)); break;
+    case "icecrown": for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; g.add(mesh(new THREE.ConeGeometry(0.025, 0.1 + (i % 2) * 0.06, 5), am(col, { roughness: 0.15, metalness: 0.3, emissive: "#3a8ac0", emissiveIntensity: 0.4 }), Math.cos(a) * 0.11, 0.24, Math.sin(a) * 0.11)); } break;
+    case "halo": g.add(mesh(new THREE.TorusGeometry(0.13, 0.012, 8, 32), glowM, 0, 0.36, 0, Math.PI / 2)); break;
+    case "knight": g.add(mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.3, 18), M, 0, 0.08, 0), mesh(new THREE.BoxGeometry(0.2, 0.02, 0.02), am("#111"), 0, 0.07, 0.16), mesh(new THREE.ConeGeometry(0.03, 0.12, 6), am("#c22", { roughness: 0.8 }), 0, 0.29, 0)); break;
+    case "crown": g.add(mesh(new THREE.CylinderGeometry(0.13, 0.12, 0.06, 16, 1, true), am(col, { metalness: 0.9, roughness: 0.25, side: THREE.DoubleSide }), 0, 0.2, 0));
+      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; g.add(mesh(new THREE.ConeGeometry(0.022, 0.07, 6), am(col, { metalness: 0.9, roughness: 0.25 }), Math.cos(a) * 0.125, 0.26, Math.sin(a) * 0.125)); g.add(mesh(new THREE.SphereGeometry(0.014, 6, 5), am("#e0283c", { roughness: 0.2 }), Math.cos(a) * 0.13, 0.21, Math.sin(a) * 0.13)); }
+      break;
+    case "antenna": g.add(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.2, 6), am("#444", { metalness: 0.8 }), 0.06, 0.3, -0.02), mesh(new THREE.SphereGeometry(0.025, 8, 6), glowM, 0.06, 0.41, -0.02)); break;
+    case "flamecrown": for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; g.add(mesh(new THREE.ConeGeometry(0.03, 0.12 + (i % 2) * 0.05, 6), glowM, Math.cos(a) * 0.1, 0.25, Math.sin(a) * 0.1)); } break;
+    case "viking": g.add(mesh(new THREE.SphereGeometry(0.165, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), M, 0, 0.09, 0), mesh(new THREE.BoxGeometry(0.025, 0.09, 0.03), M, 0, 0.06, 0.16));
+      for (const s of [-1, 1]) g.add(mesh(new THREE.ConeGeometry(0.035, 0.2, 8), am("#efe6d0"), s * 0.17, 0.2, 0, 0, 0, -s * 1.0)); break;
+    case "tricorn": g.add(mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.025, 3), M, 0, 0.17, 0, 0, Math.PI), mesh(new THREE.CylinderGeometry(0.12, 0.13, 0.1, 14), M, 0, 0.21, 0), mesh(new THREE.BoxGeometry(0.06, 0.04, 0.005), am("#eee"), 0, 0.22, 0.135)); break;
+    case "eyepatch": g.add(mesh(new THREE.BoxGeometry(0.05, 0.04, 0.015), am("#111"), -0.045, 0.06, 0.145), mesh(new THREE.TorusGeometry(0.13, 0.004, 4, 24), am("#111"), 0, 0.06, 0, Math.PI / 2, 0, 0.15)); break;
+    case "backpack": at = "back"; g.add(mesh(new THREE.BoxGeometry(0.3, 0.36, 0.14), M, 0, 0, 0), mesh(new THREE.BoxGeometry(0.24, 0.12, 0.05), M, 0, -0.08, -0.09)); break;
+    case "pauldrons": at = "chest"; for (const s of [-1, 1]) g.add(mesh(new THREE.SphereGeometry(0.11, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), M, s * 0.2, 0.08, 0, 0, 0, -s * 0.4)); break;
+  }
+  g.userData.at = at;
+  return g;
+}

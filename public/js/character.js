@@ -23,16 +23,11 @@ export async function loadCharacterAssets(onProgress) {
   }
 }
 
-// ---------- Skins : variantes de couleur / matière du modèle ----------
-export const SKINS = [
-  { id: "default", name: "Défaut", rar: "#8b95a3", color: 0xffffff },
-  { id: "urban", name: "Urbain", rar: "#46b6ff", color: 0x6f7986, roughness: 0.9 },
-  { id: "desert", name: "Désert", rar: "#46b6ff", color: 0xe3c48f },
-  { id: "arctic", name: "Arctique", rar: "#a26bff", color: 0xf4f8ff, emissive: 0x1a2430 },
-  { id: "neon", name: "Néon", rar: "#a26bff", color: 0x5ff2ff, emissive: 0x06505c },
-  { id: "gold", name: "Doré", rar: "#ffb020", color: 0xffcc55, metalness: 0.9, roughness: 0.28 },
-];
-const SKIN_BY_ID = Object.fromEntries(SKINS.map(s => [s.id, s]));
+// ---------- Skins : motif, matière et accessoires (skins.js) ----------
+import { SKINS, SKIN_BY_ID, skinTextures, skinSwatch, buildAccessory } from "./skins.js";
+export { SKINS, skinSwatch };
+let liteTextures = false; // mode performance : textures de skins plus petites
+export function setLiteSkins(on) { liteTextures = !!on; }
 
 export const EMOTES = [
   { id: "wave", label: "Coucou", icon: "👋", dur: 2.4 },
@@ -43,6 +38,15 @@ export const EMOTES = [
   { id: "victory", label: "Victoire", icon: "🙌", dur: 2.6 },
   { id: "disco", label: "Disco", icon: "🪩", dur: 8, music: true },
   { id: "robot", label: "Robot", icon: "🤖", dur: 8, music: true },
+  // débloquées par les quêtes
+  { id: "flex", label: "Muscles", icon: "💪", dur: 2.6, quest: true },
+  { id: "spin", label: "Toupie", icon: "🌀", dur: 2.4, quest: true },
+  { id: "bow", label: "Révérence", icon: "🙇", dur: 2.4, quest: true },
+  { id: "facepalm", label: "Consterné", icon: "🤦", dur: 2.4, quest: true },
+  { id: "guitar", label: "Air guitare", icon: "🎸", dur: 8, music: true, quest: true },
+  { id: "pushups", label: "Pompes", icon: "🏋️", dur: 5, quest: true },
+  { id: "meditate", label: "Méditation", icon: "🧘", dur: 6, quest: true },
+  { id: "windmill", label: "Moulinet", icon: "🌪️", dur: 3, quest: true },
 ];
 const EMOTE_DUR = Object.fromEntries(EMOTES.map(e => [e.id, e.dur]));
 const MOVING = new Set(["walk", "run", "sprint", "jump", "fall", "climb", "crouchwalk", "slide"]);
@@ -74,6 +78,19 @@ function emotePose(id, t) {
       const poses = [[V(-0.9, 0, 0.3), V(-0.1, 0, 1)], [V(-0.9, 0, 0.3), V(-0.2, 1, 0.1)], [V(-0.3, -0.9, 0.3), V(0, -0.2, 1)], [V(-0.9, 0.1, 0.2), V(-0.3, -1, 0.1)]];
       const P = poses[a], Q = poses[(a + 2) % 4];
       return { arms: { R: P, L: [V(-Q[0].x, Q[0].y, Q[0].z), V(-Q[1].x, Q[1].y, Q[1].z)] }, sway: [0, 0.4, 0, -0.4][a], bob: a % 2 ? 0.03 : 0 }; }
+    case "flex": { const k = 0.5 + 0.5 * s(t * 6); return { arms: { R: [V(-1, 0.15, 0.1), V(-0.15 - 0.2 * k, 1, 0.2)], L: [V(1, 0.15, 0.1), V(0.15 + 0.2 * k, 1, 0.2)] }, bob: 0.02 * k }; }
+    case "spin": return { arms: { R: [V(-1, 0.15, 0), V(-1, 0.2, 0)], L: [V(1, 0.15, 0), V(1, 0.2, 0)] }, spin: t * 13 * Math.min(1, t * 2) * Math.max(0, 1 - Math.max(0, t - 1.9) * 2) };
+    case "bow": { const k = Math.min(1, t * 2) * Math.max(0, Math.min(1, (2.4 - t) * 2)); return { arms: { R: [V(-0.2, -0.75, 0.55), V(0.65, -0.1, 0.6)], L: [V(0.35, -0.85, -0.3), V(-0.3, -0.2, -0.9)] }, pitch: 0.75 * k }; }
+    case "facepalm": return { arms: { R: [V(-0.35, -0.15, 0.9), V(0.55, 0.8, 0.2)], L: [V(0.5, -0.8, 0.2), V(-0.3, -0.3, 0.9)] }, pitch: 0.18, sway: 0.1 * s(t * 3) };
+    case "guitar": { const st = s(t * 15); return { arms: { L: [V(0.75, -0.15, 0.6), V(0.25, 0.25, 1)], R: [V(-0.35, -0.65, 0.65), V(0.35 + 0.25 * st, -0.35, 0.8)] },
+      legs: { R: [V(-0.3, -1, 0.1), V(0, -1, -0.1)], L: [V(0.3, -1, 0.1), V(0, -1, -0.1)] }, bob: 0.04 * Math.abs(s(t * 8)), pitch: 0.1 + 0.08 * Math.abs(s(t * 4)), sway: 0.2 * s(t * 2) }; }
+    case "pushups": { const k = 0.5 + 0.5 * s(t * 4.5), on = Math.min(1, t * 2.5); return { pitch: 1.32 * on, drop: (0.5 + 0.12 * k) * on,
+      arms: { R: [V(-0.25, -0.3 + 0.25 * k, 0.9), V(-0.05, -0.15, 1)], L: [V(0.25, -0.3 + 0.25 * k, 0.9), V(0.05, -0.15, 1)] }, legs: { R: [V(-0.08, -1, 0.05), V(0, -1, 0)], L: [V(0.08, -1, 0.05), V(0, -1, 0)] } }; }
+    case "meditate": { const on = Math.min(1, t * 2); return { drop: 0.52 * on, bob: 0.08 * s(t * 1.6) * on,
+      legs: { R: [V(-0.75, -0.15, 0.65), V(0.85, -0.25, 0.2)], L: [V(0.75, -0.15, 0.65), V(-0.85, -0.25, 0.2)] },
+      arms: { R: [V(-0.35, -0.85, 0.35), V(-0.4, -0.2, 0.9)], L: [V(0.35, -0.85, 0.35), V(0.4, -0.2, 0.9)] } }; }
+    case "windmill": { const a = t * 10; return { arms: { R: [V(-0.3, s(a), c(a)), V(-0.2, s(a), c(a))], L: [V(0.3, -s(a), -c(a)), V(0.2, -s(a), -c(a))] },
+      legs: { R: [V(-0.3, -1, 0), V(-0.1, -1, 0)], L: [V(0.3, -1, 0), V(0.1, -1, 0)] }, sway: 0.25 * s(a * 0.5) }; }
   }
   return null;
 }
@@ -121,6 +138,8 @@ const hShR = new THREE.Vector3(), hShL = new THREE.Vector3(), hChest = new THREE
   hPalm = new THREE.Vector3(), hWrist = new THREE.Vector3(), hF = new THREE.Vector3(), hS = new THREE.Vector3(), hN = new THREE.Vector3(), hElbow = new THREE.Vector3(),
   hQ = new THREE.Quaternion(), hQ2 = new THREE.Quaternion(), hQg = new THREE.Quaternion(), hM = new THREE.Matrix4(), hM2 = new THREE.Matrix4(), hAimU = new THREE.Vector3(), hAimF = new THREE.Vector3();
 const FINGERS = ["Index", "Middle", "Ring", "Pinky"];
+const acP = new THREE.Vector3(), acN = new THREE.Vector3(), acU = new THREE.Vector3(), acF = new THREE.Vector3(), acL = new THREE.Vector3(), acS = new THREE.Vector3(), acT = new THREE.Vector3(), acU2 = new THREE.Vector3(),
+  acQ = new THREE.Quaternion(), acQh = new THREE.Quaternion(), acQr = new THREE.Quaternion(), acM = new THREE.Matrix4(), flashRed = new THREE.Color(1, 0.08, 0.05);
 // courbure des doigts (radians par phalange) : prise de poignée, garde-main, manche, main en coupe
 const CURL = {
   grip:   { Index: [0.35, 0.5, 0.3], Middle: [1.25, 1.3, 0.7], Ring: [1.3, 1.3, 0.7], Pinky: [1.3, 1.2], Thumb: [0.45, 0.45, 0.25] },
@@ -197,9 +216,40 @@ export class Character {
   setSkin(id) {
     const s = SKIN_BY_ID[id] || SKIN_BY_ID.default; this.skin = s.id;
     for (const m of this.materials || []) {
-      m.userData.base ??= { roughness: m.roughness, metalness: m.metalness };
-      m.color.setHex(s.color); m.emissive?.setHex(s.emissive || 0);
-      m.roughness = s.roughness ?? m.userData.base.roughness; m.metalness = s.metalness ?? m.userData.base.metalness;
+      const base = m.userData.base ??= { roughness: m.roughness, metalness: m.metalness, map: m.map, emissiveMap: m.emissiveMap };
+      const visor = /visor/i.test(m.name), hadMaps = [!!m.map, !!m.emissiveMap];
+      if (visor) {
+        m.userData.rest = { color: new THREE.Color(s.visor || "#ffffff"), emissive: new THREE.Color(s.glowVisor ? s.visor : "#000000") };
+        m.emissiveIntensity = s.glowVisor ? 0.9 : 1;
+      } else {
+        const tex = s.pat ? skinTextures(s, base.map?.image, liteTextures ? 256 : 512) : null;
+        m.map = tex ? tex.map : base.map; m.emissiveMap = tex?.emissiveMap || base.emissiveMap;
+        m.userData.rest = { color: new THREE.Color("#ffffff"), emissive: new THREE.Color(tex?.emissiveMap ? "#ffffff" : "#000000") };
+        m.emissiveIntensity = tex?.emissiveMap ? 1.3 : 1;
+        m.roughness = s.rough ?? base.roughness; m.metalness = s.metal ?? base.metalness;
+        if (m.metalness > 0.5) m.envMapIntensity = 1.4;
+      }
+      m.color.copy(m.userData.rest.color); m.emissive.copy(m.userData.rest.emissive);
+      if (hadMaps[0] !== !!m.map || hadMaps[1] !== !!m.emissiveMap) m.needsUpdate = true;
+    }
+    // accessoires : chapeaux, casques, sac… (purement visuels : la hitbox ne change pas)
+    for (const a of this.accessories || []) a.removeFromParent();
+    this.accessories = (s.acc || []).map(n => { const g = buildAccessory(n, s); this.root.add(g); return g; });
+  }
+  /** Les accessoires suivent la tête / le buste (repère calculé à partir des os). */
+  updateAccessories() {
+    const b = this.bones; if (!this.accessories?.length || !b?.Head) return;
+    b.Head.getWorldPosition(acP); (b.Neck || b.Spine2).getWorldPosition(acN);
+    acU.subVectors(acP, acN).normalize();
+    this.pivot.getWorldQuaternion(acQ); acF.set(0, 0, 1).applyQuaternion(acQ); acF.addScaledVector(acU, -acF.dot(acU)).normalize();
+    acL.crossVectors(acU, acF); acM.makeBasis(acL, acU, acF); acQh.setFromRotationMatrix(acM);
+    b.Spine2.getWorldPosition(acS); acU2.set(0, 1, 0).applyQuaternion(acQ);
+    this.root.updateMatrixWorld(true); this.root.getWorldQuaternion(acQr).invert();
+    for (const a of this.accessories) {
+      const at = a.userData.at;
+      if (at === "head") { acT.copy(acP); a.quaternion.copy(acQr).multiply(acQh); }
+      else { acT.copy(acS).addScaledVector(acF, at === "back" ? -0.17 : 0).addScaledVector(acU2, at === "back" ? -0.02 : 0.06); a.quaternion.copy(acQr).multiply(acQ); }
+      a.position.copy(this.root.worldToLocal(acT));
     }
   }
 
@@ -299,6 +349,7 @@ export class Character {
     aimTo(b.RightArm, b.RightForeArm, P[6]); aimTo(b.RightForeArm, b.RightHand, P[8]);
     aimTo(b.LeftUpLeg, b.LeftLeg, P[11]); aimTo(b.LeftLeg, b.LeftFoot, P[13]);
     aimTo(b.RightUpLeg, b.RightLeg, P[12]); aimTo(b.RightLeg, b.RightFoot, P[14]);
+    this.updateAccessories();
   }
 
   // ---------- Mise à jour ----------
@@ -319,10 +370,9 @@ export class Character {
     if (this.attackT >= 0) { this.attackT += dt; if (this.attackT > this.attackDur) this.attackT = -1; }
     if (this.throwT >= 0) { this.throwT += dt; if (this.throwT > 0.5) this.throwT = -1; }
     this.downW += ((this.isDown ? 1 : 0) - this.downW) * Math.min(1, dt * 10);
-    if (this.flashT >= 0) {
+    if (this.flashT >= 0) { // flash rouge quand on est touché (teinte : marche aussi sur les skins lumineux)
       this.flashT += dt; const k = Math.max(0, 1 - this.flashT / 0.18);
-      const base = SKIN_BY_ID[this.skin]?.emissive || 0;
-      for (const m of this.materials) m.emissive?.setRGB(((base >> 16) & 255) / 255 + 0.9 * k, ((base >> 8) & 255) / 255, (base & 255) / 255);
+      for (const m of this.materials) { const r = m.userData.rest; if (!r) continue; m.color.copy(r.color).lerp(flashRed, 0.75 * k); m.emissive.copy(r.emissive).lerp(flashRed, 0.6 * k); }
       if (k <= 0) this.flashT = -1;
     }
     this.stepPhase += dt * Math.max(2, speed * 2.6);
@@ -352,9 +402,9 @@ export class Character {
     this.roll += ((this.rollTarget || 0) - this.roll) * Math.min(1, dt * 6);
     const flinch = this.flinchT >= 0 ? Math.sin(Math.min(1, this.flinchT / 0.35) * Math.PI) : 0;
     this.drop = 0.42 * this.crouchW + 0.5 * this.slideW + landDip;
-    this.pivot.position.y = HIP + (pose?.bob || 0) * this.overlayW - this.drop;
-    this.pivot.rotation.set(this.lean * (1 - this.slideW) + 0.22 * this.crouchW - 0.45 * this.slideW - 0.3 * flinch + landDip * 0.8,
-      (pose?.sway || 0) * this.overlayW, this.roll + flinch * this.flinchDir * 0.25, "YXZ");
+    this.pivot.position.y = HIP + ((pose?.bob || 0) - (pose?.drop || 0)) * this.overlayW - this.drop;
+    this.pivot.rotation.set(this.lean * (1 - this.slideW) + 0.22 * this.crouchW - 0.45 * this.slideW - 0.3 * flinch + landDip * 0.8 + (pose?.pitch || 0) * this.overlayW,
+      ((pose?.sway || 0) + (pose?.spin || 0)) * this.overlayW, this.roll + flinch * this.flinchDir * 0.25, "YXZ");
     if (this.downW > 0.01) { // à terre (coup de poêle, coussin) : allongé sur le dos, plus difficile à viser
       this.pivot.position.y = lerp(this.pivot.position.y, 0.3, this.downW);
       this.pivot.rotation.x = lerp(this.pivot.rotation.x, -1.42, this.downW);
@@ -368,6 +418,7 @@ export class Character {
     else if (this.airW > 0.01) { p = this.state === "fall" && this.airT > 0.5 ? fallPose(this.airT) : JUMP_POSE; w = this.airW * 0.85; }
     else if (this.healW > 0.01) { p = healPose(this.healT, this.healing); w = this.healW; }
     this.applyBones(p, w);
+    this.updateAccessories();
   }
 
   applyBones(pose, w) {
@@ -675,12 +726,18 @@ export class Character {
     this.root.getWorldQuaternion(oQ0).invert(); item.quaternion.copy(oQ0).multiply(oQ1);
   }
 
-  dispose() { this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); this.itemCache.clear(); }
+  dispose() { this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); this.itemCache.clear(); for (const a of this.accessories || []) a.removeFromParent(); }
 }
 
 /** Petite illustration SVG pour les cartes de skin. */
-export function skinArt(color) {
-  return `<svg viewBox="0 0 60 120"><g fill="${color}"><circle cx="30" cy="14" r="10"/><rect x="18" y="27" width="24" height="42" rx="8"/>
+/** Silhouette du skin pour la grille (remplie avec le motif du skin). */
+let artSeq = 0;
+export function skinArt(id) {
+  // identifiant unique : un motif défini dans un onglet caché ne s'afficherait pas ailleurs
+  const sk = SKIN_BY_ID[id] || SKIN_BY_ID.default, sw = skinSwatch(sk), pid = "sk_" + sk.id + "_" + (++artSeq);
+  const fill = sw ? `url(#${pid})` : "#8b8f7c";
+  return `<svg viewBox="0 0 60 120">${sw ? `<defs><pattern id="${pid}" patternUnits="userSpaceOnUse" width="60" height="60"><image href="${sw}" width="60" height="60"/></pattern></defs>` : ""}
+  <g fill="${fill}" stroke="rgba(0,0,0,0.35)" stroke-width="1"><circle cx="30" cy="14" r="10"/><rect x="18" y="27" width="24" height="42" rx="8"/>
   <rect x="8" y="29" width="9" height="36" rx="4.5"/><rect x="43" y="29" width="9" height="36" rx="4.5"/>
   <rect x="19" y="68" width="10" height="46" rx="5"/><rect x="31" y="68" width="10" height="46" rx="5"/></g></svg>`;
 }

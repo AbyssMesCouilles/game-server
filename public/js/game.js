@@ -10,6 +10,7 @@ import { Arsenal } from "./arsenal.js";
 import { itemIcon } from "./items.js";
 import { rarColor, rarName } from "./weaponui.js";
 import S from "../../shared/stats.js";
+import { net } from "./net.js";
 
 // Déplacements plus nerveux : accélération franche au sol, vrai contrôle en l'air
 const RADIUS = 0.35, HEIGHT = 1.8, CROUCH_HEIGHT = 1.25, STEP = 0.4, GRAVITY = 22, JUMP_V = 7.4;
@@ -35,6 +36,7 @@ export class PlaygroundGame {
     this.world = world; this.scene = world.scene;
     for (const id of world.props.keys()) world.setProp(id, true);
     this.fx = new Effects(this.scene, world.flashLight);
+    this.fx.lite = this.perf = !!settings.perfMode;
     this.keysEnabled = false; this.lookEnabled = false;
     this.keys = new Set(); this.mouse = { dx: 0, dy: 0 };
     this.remotes = new Map(); this.ragdolls = new Map();
@@ -416,9 +418,13 @@ export class PlaygroundGame {
   buildWheel() {
     const wheel = this.dom.wheel.querySelector(".wheel");
     wheel.querySelectorAll(".wheel-slot").forEach(e => e.remove());
-    EMOTES.forEach((em, i) => {
-      const a = (i / EMOTES.length) * Math.PI * 2 - Math.PI / 2, el = document.createElement("div");
-      el.className = "wheel-slot"; el.style.left = `${50 + Math.cos(a) * 34}%`; el.style.top = `${50 + Math.sin(a) * 34}%`;
+    // emotes de base + celles débloquées par les quêtes ; au-delà de 8 : deux anneaux
+    const u = net.me?.unlocked?.emotes || [], list = this.wheelList = EMOTES.filter(e => !e.quest || u.includes(e.id)), two = list.length > 8;
+    wheel.classList.toggle("big", two);
+    list.forEach((em, i) => {
+      const ring = two && i >= 8 ? 1 : 0, n = ring ? list.length - 8 : Math.min(8, list.length), k = ring ? i - 8 : i;
+      const a = (k / n) * Math.PI * 2 - Math.PI / 2 + (ring ? Math.PI / n : 0), rad = two ? (ring ? 41 : 23) : 34, el = document.createElement("div");
+      el.className = "wheel-slot"; el.style.left = `${50 + Math.cos(a) * rad}%`; el.style.top = `${50 + Math.sin(a) * rad}%`;
       el.innerHTML = `<div class="ico">${em.icon}</div><div class="lbl">${em.label}</div>`;
       wheel.appendChild(el);
     });
@@ -428,18 +434,23 @@ export class PlaygroundGame {
   closeWheel(play) {
     if (!this.wheel.open) return;
     const sel = this.wheel.sel; this.wheel.open = false; this.dom.wheel.classList.add("hidden");
-    if (play && sel >= 0 && !this.dead) this.startEmote(EMOTES[sel].id);
+    if (play && sel >= 0 && !this.dead && this.wheelList[sel]) this.startEmote(this.wheelList[sel].id);
   }
   updateWheel() {
-    const w = this.wheel; w.x += this.mouse.dx; w.y += this.mouse.dy;
-    const len = Math.hypot(w.x, w.y); if (len > 120) { w.x *= 120 / len; w.y *= 120 / len; }
+    const w = this.wheel, list = this.wheelList, two = list.length > 8; w.x += this.mouse.dx; w.y += this.mouse.dy;
+    const max = two ? 150 : 120, len = Math.hypot(w.x, w.y); if (len > max) { w.x *= max / len; w.y *= max / len; }
     let sel = -1;
-    if (len > 30) { let a = Math.atan2(w.y, w.x) + Math.PI / 2; a = (a + Math.PI * 2) % (Math.PI * 2); sel = Math.round(a / (Math.PI * 2 / EMOTES.length)) % EMOTES.length; }
+    if (len > 30) {
+      let a = Math.atan2(w.y, w.x) + Math.PI / 2; a = (a + Math.PI * 2) % (Math.PI * 2);
+      if (!two) sel = Math.round(a / (Math.PI * 2 / list.length)) % list.length;
+      else if (len < 95) sel = Math.round(a / (Math.PI / 4)) % 8;                 // anneau intérieur
+      else { const n = list.length - 8; sel = 8 + ((Math.round((a - Math.PI / n) / (Math.PI * 2 / n)) % n) + n) % n; } // anneau extérieur
+    }
     if (sel !== w.sel) { w.sel = sel; if (sel >= 0) audio.play("wheel"); this.paintWheel(); }
   }
   paintWheel() {
     this.wheelSlots.forEach((el, i) => el.classList.toggle("sel", i === this.wheel.sel));
-    this.dom.wheelCenter.textContent = this.wheel.sel >= 0 ? EMOTES[this.wheel.sel].label.toUpperCase() : "EMOTES";
+    this.dom.wheelCenter.textContent = this.wheel.sel >= 0 ? this.wheelList[this.wheel.sel].label.toUpperCase() : "EMOTES";
   }
   startEmote(id) {
     if (!this.onGround || this.climb || this.mantle) return;
@@ -607,7 +618,7 @@ export class PlaygroundGame {
           const vx = (p.x - q.x) * 0.998, vy = (p.y - q.y) * 0.998, vz = (p.z - q.z) * 0.998;
           q.copy(p); p.x += vx; p.y += vy - G; p.z += vz;
         }
-        for (let it = 0; it < 6; it++) for (let k = 0; k < RAG_LINKS.length; k++) { // os = simples distances
+        for (let it = 0, n = this.perf ? 3 : 6; it < n; it++) for (let k = 0; k < RAG_LINKS.length; k++) { // os = simples distances
           const [a, b] = RAG_LINKS[k], pa = P[a], pb = P[b];
           tmp.subVectors(pb, pa); const len = tmp.length() || 1e-6, diff = (len - rag.rest[k]) / len * 0.5;
           pa.addScaledVector(tmp, diff); pb.addScaledVector(tmp, -diff);
@@ -877,7 +888,12 @@ export class PlaygroundGame {
       sphere.center.set(root.position.x, root.position.y + 1, root.position.z);
       const visible = ragging || this.frustum.intersectsSphere(sphere);
       root.visible = visible;
-      if (visible || this.frame % 15 === 0) r.char.update(dt, moved / Math.max(dt, 1e-3));
+      // mode performance : les joueurs lointains sont animés une image sur deux (le temps est cumulé, rien ne ralentit)
+      r.accDt = (r.accDt || 0) + dt; r.accMove = (r.accMove || 0) + moved;
+      const far = this.perf && !ragging && root.position.distanceToSquared(this.camera.position) > 625;
+      if ((visible && (!far || (this.frame + (r.idx ??= Math.floor(Math.random() * 2))) % 2 === 0)) || this.frame % 15 === 0) {
+        r.char.update(r.accDt, r.accMove / Math.max(r.accDt, 1e-3)); r.accDt = 0; r.accMove = 0;
+      }
       const a = r.state.anim;
       if (!r.state.dead && ["walk", "run", "sprint", "aim", "crouchwalk"].includes(a)) {
         r.stepDist += moved;

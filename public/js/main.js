@@ -3,8 +3,8 @@ import * as THREE from "three";
 import { settings, onSettingsChange, saveSettings, QUALITY } from "./settings.js";
 import { audio } from "./audio.js";
 import { net } from "./net.js";
-import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt } from "./character.js";
-import { buildLobbyStage, loadMapData } from "./world.js";
+import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setLiteSkins } from "./character.js";
+import { buildLobbyStage, loadMapData, setLiteWorld } from "./world.js";
 import { PlaygroundGame } from "./game.js";
 import { isDesktop, setFullscreen, quitApp } from "./platform.js";
 import { toast, initSettingsUI, openSettings, closeSettings, settingsOpen, isRebinding, renderFriends, renderParty, renderPublicParties } from "./ui.js";
@@ -18,14 +18,19 @@ const show = (id, on = true) => $(id).classList.toggle("hidden", !on);
 // ---------- Rendu ----------
 const canvas = $("scene");
 // L'antialiasing se choisit à la création du contexte (changer la qualité Basse/Moyenne ↔ Haute s'applique au redémarrage)
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !!(QUALITY[settings.quality] || QUALITY.high).aa, powerPreference: "high-performance", stencil: false });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !settings.perfMode && !!(QUALITY[settings.quality] || QUALITY.high).aa, powerPreference: "high-performance", stencil: false });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.05, 500);
 
+/** Mode performance (petits PC) : moins de pixels, pas d'ombres ni d'anticrénelage, moins de particules et de décor
+ *  hors carte, animations des joueurs lointains allégées. Rien d'utile au jeu n'est retiré (murs, buissons, brouillard identiques). */
+const PERF = { shadows: 0, pixelRatio: 0.6, aa: false };
 function applyGraphics() {
-  const q = QUALITY[settings.quality] || QUALITY.high;
+  const q = settings.perfMode ? PERF : QUALITY[settings.quality] || QUALITY.high;
+  setLiteSkins(settings.perfMode); setLiteWorld(settings.perfMode);
+  if (game) { game.fx.lite = settings.perfMode; game.perf = settings.perfMode; }
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatio) * settings.renderScale / 100);
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -40,6 +45,7 @@ function applyGraphics() {
 addEventListener("resize", applyGraphics);
 onSettingsChange(k => {
   if (k === "fullscreenSync") return;
+  if (k === "perfMode") toast(settings.perfMode ? "Mode performance activé. Le décor hors carte s'allège à la prochaine partie ; l'anticrénelage au prochain lancement." : "Mode performance désactivé (effet complet au prochain lancement).", "info", { timeout: 6000 });
   if (k === "vsync" && isDesktop) {
     const inv = window.__TAURI__?.core?.invoke;
     inv?.("set_vsync", { on: settings.vsync }).then(() => toast("VSync modifiée : redémarre le jeu pour l'appliquer.", "info", {
@@ -111,9 +117,12 @@ async function connect(name) {
     const room = await net.connectSocial(name);
     room.onMessage("me", me => {
       $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
-      lobbyChar?.setSkin(previewSkin || me.skin); renderSkins();
+      lobbyChar?.setSkin(previewSkin || me.skin); renderSkins(); renderQuests(); game?.buildWheel();
+      const seen = Number(localStorage.getItem("proto.questsSeen") || 0), nq = (me.quests || []).length;
+      $("questsBadge").textContent = nq - seen > 0 ? `+${nq - seen}` : ""; show("questsBadge", nq - seen > 0);
     });
     room.onMessage("pong", onPong);
+    room.onMessage("unlock", ({ news = [] } = {}) => { for (const n of news) toast(n.type === "mod" ? `🔓 Mod débloqué : ${n.name}` : `🏆 Quête terminée : ${n.name}${n.reward?.name ? ` — récompense : ${n.reward.name}` : ""}`, "ok", { timeout: 7000, sound: "unlock" }); });
     room.onMessage("friends", data => { friendsData = data; refreshFriends(); });
     room.onMessage("party", p => { party = p; refreshParty(); refreshFriends(); syncLobbyMembers(); });
     room.onMessage("parties", list => { publicParties = list; renderPublicParties(list, p => net.social?.send("party:join", p.id)); });
@@ -159,7 +168,8 @@ function enterLobby() {
 
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b === t));
-  show("tab-play", t.dataset.tab === "play"); show("tab-skins", t.dataset.tab === "skins"); show("partyPanel", t.dataset.tab === "play"); audio.play("click");
+  show("tab-play", t.dataset.tab === "play"); show("tab-skins", t.dataset.tab === "skins"); show("tab-quests", t.dataset.tab === "quests"); show("partyPanel", t.dataset.tab === "play"); audio.play("click");
+  if (t.dataset.tab === "quests") { renderQuests(); try { localStorage.setItem("proto.questsSeen", String((net.me?.quests || []).length)); } catch {} show("questsBadge", false); }
   if (t.dataset.tab !== "skins") { previewSkin = null; lobbyChar?.setSkin(net.me?.skin || "default"); renderSkins(); }
 });
 $("playerChip").onclick = () => { audio.play("click"); openSettings("account"); };
@@ -218,22 +228,47 @@ const LOCK = `<svg class="lock" viewBox="0 0 24 24"><path fill="currentColor" d=
 const hex = c => "#" + c.toString(16).padStart(6, "0");
 function renderSkins() {
   const grid = $("skinGrid"); grid.innerHTML = "";
-  const owned = net.me?.skins || ["default"], equipped = net.me?.skin || "default", shown = previewSkin || equipped;
+  const owned = net.me?.unlocked?.skins || net.me?.skins || ["default"], equipped = net.me?.skin || "default", shown = previewSkin || equipped;
   for (const s of SKINS) {
     const locked = !owned.includes(s.id), el = document.createElement("button");
     el.className = `skin ${locked ? "locked" : ""} ${s.id === equipped ? "equipped" : ""} ${s.id === shown ? "previewing" : ""}`;
-    el.innerHTML = `<div class="art">${skinArt(hex(s.color === 0xffffff ? 0x8b8f7c : s.color))}</div>${locked ? LOCK : ""}<div class="skin-name">${s.name}</div><div class="skin-state">${s.id === equipped ? "ÉQUIPÉ" : locked ? "VERROUILLÉ" : "DÉBLOQUÉ"}</div><div class="rar" style="background:${s.rar}"></div>`;
+    el.innerHTML = `<div class="art">${skinArt(s.id)}</div>${locked ? LOCK : ""}<div class="skin-name">${s.name}</div><div class="skin-state">${s.id === equipped ? "ÉQUIPÉ" : locked ? "VERROUILLÉ" : "DÉBLOQUÉ"}</div><div class="rar" style="background:${s.rar}"></div>`;
     el.onclick = () => { audio.play("click"); previewSkin = s.id; lobbyChar?.setSkin(s.id); lobbyChar?.playEmote("victory"); renderSkins(); };
     grid.appendChild(el);
   }
   const sel = SKINS.find(s => s.id === shown) || SKINS[0], locked = !owned.includes(sel.id);
   $("skinDetailName").textContent = sel.name;
-  $("skinDetailState").textContent = sel.id === equipped ? "Équipé" : locked ? "Verrouillé — aperçu seulement" : "Débloqué";
+  const q = questForReward("skin", sel.id);
+  $("skinDetailState").innerHTML = sel.id === equipped ? "Équipé" : locked ? `Verrouillé — aperçu seulement${q ? `<div class="skin-quest">🏆 Quête « ${q.name} » : ${q.desc} (${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n})</div>` : ""}` : "Débloqué";
   const btn = $("skinSelectBtn");
   btn.disabled = locked || sel.id === equipped;
   btn.textContent = sel.id === equipped ? "ÉQUIPÉ" : locked ? "🔒 VERROUILLÉ" : "SÉLECTIONNER";
 }
 $("skinSelectBtn").onclick = () => { if (previewSkin) { net.social?.send("skin:select", previewSkin); audio.play("click"); } };
+
+// ---------- Quêtes : progression, récompenses (skins et emotes) ----------
+const TIER_ORDER = ["easy", "medium", "hard", "epic"];
+function questForReward(type, id) { return (net.me?.prog?.quests || []).find(q => q.reward?.type === type && q.reward.id === id) || null; }
+function renderQuests() {
+  const P = net.me?.prog || { quests: [], tiers: {} }, done = new Set(net.me?.quests || []);
+  const total = P.quests.length, n = P.quests.filter(q => done.has(q.id)).length;
+  const skinsN = (net.me?.unlocked?.skins || []).length, emotesN = EMOTES.filter(e => !e.quest || (net.me?.unlocked?.emotes || []).includes(e.id)).length;
+  $("questSummary").innerHTML = `<div class="qs-chip">Quêtes : <b>${n} / ${total}</b></div><div class="qs-chip">Skins : <b>${skinsN} / ${SKINS.length}</b></div><div class="qs-chip">Emotes : <b>${emotesN} / ${EMOTES.length}</b></div>` +
+    `<div class="qs-chip">Éliminations : <b>${statValue("kills")}</b></div><div class="qs-chip">Parties : <b>${statValue("games")}</b></div>`;
+  $("questList").innerHTML = TIER_ORDER.map(t => {
+    const list = P.quests.filter(q => q.tier === t); if (!list.length) return "";
+    return `<div class="q-tier">${(P.tiers || {})[t] || t}</div>` + list.map(q => {
+      const have = Math.min(q.n, Math.floor(statValue(q.stat))), ok = done.has(q.id), pct = ok ? 100 : Math.round(have / q.n * 100);
+      const r = q.reward || {}, em = r.type === "emote" ? EMOTES.find(e => e.id === r.id) : null;
+      const art = r.type === "skin" ? skinArt(r.id) : em ? em.icon : "🎁";
+      return `<div class="quest ${ok ? "done" : ""}"><div><div class="q-name">${ok ? "✔ " : ""}${q.name}</div><div class="q-desc">${q.desc}</div><div class="q-bar"><div style="width:${pct}%"></div></div><div class="q-prog">${ok ? "Terminée" : `${have} / ${q.n}`}</div></div>
+        <div class="q-reward"><div class="q-art">${art}</div><div>${r.type === "skin" ? (SKINS.find(s => s.id === r.id)?.name || r.id) : em ? em.label : ""}<span class="muted">${r.type === "skin" ? "Skin" : "Emote"}${ok ? " · débloqué" : ""}</span></div></div></div>`;
+    }).join("");
+  }).join("");
+}
+const statValue = path => path.split(".").reduce((o, k) => (o == null ? 0 : o[k]), net.me?.stats || {}) || 0;
+/** Emotes disponibles pour ce joueur (les 8 de base + celles débloquées par les quêtes). */
+function availableEmotes() { const u = net.me?.unlocked?.emotes || []; return EMOTES.filter(e => !e.quest || u.includes(e.id)); }
 
 // ---------- Roue d'emotes dans le lobby (clic sur une emote) ----------
 let lobbyDance = null;
@@ -241,9 +276,11 @@ function openLobbyWheel() {
   if (state !== "lobby") return;
   const wrap = $("emoteWheel"), wheel = wrap.querySelector(".wheel");
   wheel.querySelectorAll(".wheel-slot").forEach(e => e.remove());
-  EMOTES.forEach((em, i) => {
-    const a = (i / EMOTES.length) * Math.PI * 2 - Math.PI / 2, el = document.createElement("button");
-    el.className = "wheel-slot"; el.style.left = `${50 + Math.cos(a) * 34}%`; el.style.top = `${50 + Math.sin(a) * 34}%`;
+  const list = availableEmotes(), two = list.length > 8; wheel.classList.toggle("big", two);
+  list.forEach((em, i) => {
+    const ring = two && i >= 8 ? 1 : 0, n = ring ? list.length - 8 : Math.min(8, list.length), k = ring ? i - 8 : i;
+    const a = (k / n) * Math.PI * 2 - Math.PI / 2 + (ring ? Math.PI / n : 0), rad = two ? (ring ? 41 : 23) : 34, el = document.createElement("button");
+    el.className = "wheel-slot"; el.style.left = `${50 + Math.cos(a) * rad}%`; el.style.top = `${50 + Math.sin(a) * rad}%`;
     el.innerHTML = `<div class="ico">${em.icon}</div><div class="lbl">${em.label}</div>`;
     el.onmouseenter = () => { $("wheelCenter").textContent = em.label.toUpperCase(); audio.play("wheel"); };
     el.onclick = e => { e.stopPropagation(); closeLobbyWheel(); lobbyChar?.playEmote(em.id); audio.play("emote"); lobbyDance?.(); lobbyDance = em.music ? audio.dance(em.id) : null; emoteT = em.dur + 6; };
@@ -303,7 +340,7 @@ async function enterGame(room) {
   game.rtt = ping || 120;
   game.onInventory = open => { if (!open) lockPointer(2); syncInput(); };
   game.onUnlock = ({ news = [], prog } = {}) => {
-    if (prog && net.me) { Object.assign(net.me, prog); net.me.skins = prog.unlocked?.skins || net.me.skins; game.heldKey = ""; game.refreshWeapon(); game.renderHotbar(); }
+    if (prog && net.me) { Object.assign(net.me, prog); net.me.skins = prog.unlocked?.skins || net.me.skins; game.heldKey = ""; game.refreshWeapon(); game.renderHotbar(); game.buildWheel(); renderSkins(); renderQuests(); }
     for (const n of news) {
       audio.play("unlock");
       if (n.type === "mod") toast(`🔓 Mod débloqué : ${n.name}`, "ok", { timeout: 6000, sound: "unlock" });
@@ -415,11 +452,15 @@ document.addEventListener("pointerlockchange", () => {
   }
   syncInput();
 });
-addEventListener("focus", () => { syncInput(); });
+addEventListener("focus", () => { syncInput(); focusMute(); });
+// Son coupé quand la fenêtre n'est pas au premier plan (option, activée par défaut)
+function focusMute() { if (state !== "quit") audio.mute(settings.muteUnfocused && (!document.hasFocus() || document.hidden)); }
+document.addEventListener("visibilitychange", focusMute);
+onSettingsChange(k => { if (k === "muteUnfocused") focusMute(); });
 addEventListener("blur", () => {
   // Alt+Tab : la souris est libérée juste avant la perte de focus → on referme le menu ouvert par erreur
   if (state === "game" && panelOpen() && performance.now() - autoOpenedAt < 300) closePanel(true);
-  syncInput();
+  syncInput(); focusMute();
 });
 document.addEventListener("mousedown", e => {
   if (state === "game" && game?.invOpen) { if (!$("inventory").contains(e.target)) { e.preventDefault(); game.closeInventory(); } return; }
@@ -485,10 +526,13 @@ new MutationObserver(syncInput).observe($("settings"), { attributes: true, attri
 new MutationObserver(syncInput).observe($("modsScreen"), { attributes: true, attributeFilter: ["class"] });
 
 async function quit() {
+  if (state === "quit") return;
   state = "quit"; leavingGame = true;
-  audio.stopMusic(); audio.stopAmbience();
-  await net.leaveGame(); try { await net.social?.leave(true); } catch {}
-  teardownGame(); closePanel(true); show("lobby", false); show("hud", false); show("quitScreen");
+  audio.stopMusic(); audio.stopAmbience(); audio.mute(true);
+  teardownGame(); closePanel(true); closeMods(true); show("lobby", false); show("hud", false); show("quitScreen");
+  // on prévient le serveur, sans jamais attendre plus de 0,4 s (une connexion lente bloquait la fermeture)
+  const bye = Promise.allSettled([net.leaveGame(), net.social?.leave(true)]);
+  await Promise.race([bye, new Promise(r => setTimeout(r, 400))]);
   quitApp(); // sur PC ferme le jeu ; sur le web l'écran de fin reste affiché
 }
 
@@ -533,7 +577,8 @@ let last = performance.now(), statT = 0, statN = 0, ftSum = 0, ftMax = 0, emoteT
 function loop(now) {
   requestAnimationFrame(loop);
   // Limite de FPS : on saute les images en trop
-  if (settings.fpsCap > 0 && now - last < 1000 / settings.fpsCap - 0.4) return;
+  const cap = settings.fpsCap || (settings.perfMode ? 60 : 0); // mode performance : 60 images/s par défaut (moins de chauffe, plus stable)
+  if (cap > 0 && now - last < 1000 / cap - 0.4) return;
   const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
   if (state === "game" && game) { game.update(dt); game.render(); }
   else if (lobby) {
@@ -543,7 +588,7 @@ function loop(now) {
     if (lobbyDance && !lobbyChar.emoting) { lobbyDance(); lobbyDance = null; }
     for (const lm of lobbyMembers.values()) lm.char.update(dt);
     updateLobbyLabels();
-    emoteT -= dt; if (emoteT <= 0) { emoteT = 9 + Math.random() * 6; if (!lobbyChar.emoting) lobbyChar.playEmote(EMOTES[Math.floor(Math.random() * EMOTES.length)].id); }
+    emoteT -= dt; if (emoteT <= 0) { emoteT = 9 + Math.random() * 6; if (!lobbyChar.emoting) { const l = availableEmotes().filter(e => !e.music); lobbyChar.playEmote(l[Math.floor(Math.random() * l.length)].id); } }
     lobby.ring.material.color.setHSL(0.11, 0.85, 0.5 + 0.08 * Math.sin(t * 2));
     const narrow = innerWidth < 900;
     camera.position.set((narrow ? 0 : -0.6) + Math.sin(t * 0.25) * 0.08, 1.35 + Math.sin(t * 0.4) * 0.03, 4.6);

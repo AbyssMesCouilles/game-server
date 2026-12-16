@@ -24,7 +24,12 @@ export async function isFullscreen() {
   try { return isDesktop ? await win()?.isFullscreen() : !!document.fullscreenElement; } catch { return false; }
 }
 
+/** Ferme le jeu. Sur PC : commande native (fermeture immédiate), sinon fermeture de la fenêtre. */
 export async function quitApp() {
-  if (isDesktop) { try { await win()?.close(); return; } catch {} }
+  if (isDesktop) {
+    try { await tauri.core.invoke("quit_app"); return; } catch { /* ancien lanceur : pas encore de commande native */ }
+    try { await win()?.destroy(); return; } catch {}
+    try { await win()?.close(); return; } catch {}
+  }
   window.close(); // sur le web, ne fonctionne que si l'onglet a été ouvert par un script
 }

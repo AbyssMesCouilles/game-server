@@ -21,9 +21,15 @@ fn restart_app(app: tauri::AppHandle) {
     app.restart();
 }
 
+/// Fermeture immédiate du jeu (bouton Quitter) : ne dépend pas du réseau ni de la page.
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![set_vsync, restart_app])
+        .invoke_handler(tauri::generate_handler![set_vsync, restart_app, quit_app])
         .setup(|app| {
             let vsync = config_path(app.handle())
                 .and_then(|p| fs::read_to_string(p).ok())

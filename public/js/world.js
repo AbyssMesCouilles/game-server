@@ -51,8 +51,8 @@ function containerMaterials(hex) {
   texCache.set(hex, mats); return mats;
 }
 
-function groundMaterial() {
-  const map = canvasTex(1024, 1024, (g, w, h) => {
+function groundMaterial(size = 1024) {
+  const map = canvasTex(size, size, (g, w, h) => {
     g.fillStyle = "#5a5852"; g.fillRect(0, 0, w, h);
     speckle(g, w, h, 60000, 0.25); speckle(g, w, h, 20000, 0.12, true);
     for (let i = 0; i < 30; i++) { // taches
@@ -93,11 +93,12 @@ export async function loadMapData(id = "conteneur") {
   MAP = mapCache.get(id); return MAP;
 }
 // un seul décor construit à la fois (libéré quand on change de carte : moins de mémoire)
-let built = null;
+let built = null, liteWorld = false;
+export function setLiteWorld(on) { liteWorld = !!on; }
 export function getWorld(renderer, M = MAP) {
-  if (built && built.id === M.id) return built;
+  if (built && built.id === M.id && built.lite === liteWorld) return built;
   if (built) disposeWorld(built);
-  built = buildPlayground(renderer, M); built.id = M.id;
+  built = buildPlayground(renderer, M, { lite: liteWorld }); built.id = M.id; built.lite = liteWorld;
   return built;
 }
 function disposeWorld(w) {
@@ -156,11 +157,11 @@ function lookMat(name, color) {
   lookCache.set(key, m); return m;
 }
 // Sol de la carte selon le thème
-function themedGround(kind) {
+function themedGround(kind, lite) {
   if (kind === "grass") { const m = lookMat("grass"); const g = m.clone(); g.map = m.map.clone(); g.map.needsUpdate = true; g.map.repeat.set(0.25, 0.25); return g; }
   if (kind === "dirt") { const m = lookMat("dirt").clone(); m.map = lookMat("dirt").map.clone(); m.map.needsUpdate = true; m.map.repeat.set(0.25, 0.25); return m; }
   if (kind === "tile") { const m = lookMat("tile").clone(); m.map = lookMat("tile").map.clone(); m.map.needsUpdate = true; m.map.repeat.set(0.25, 0.25); return m; }
-  const m = groundMaterial(); m.map.repeat.set(0.1, 0.1); return m;
+  const m = groundMaterial(lite ? 512 : 1024); m.map.repeat.set(0.1, 0.1); return m;
 }
 
 function barrelMaterials() {
@@ -195,8 +196,8 @@ function boxFaces(geo) {
   ng.dispose(); return out;
 }
 
-export function buildPlayground(renderer, MAP) {
-  const scene = new THREE.Scene(), TH = MAP.theme || {};
+export function buildPlayground(renderer, MAP, opts = {}) {
+  const scene = new THREE.Scene(), TH = MAP.theme || {}, lite = !!opts.lite;
   const colliders = [];   // boîtes alignées { min, max, mat, climbable, disabled, mesh }
   const solids = [];      // meshes pour la collision caméra
   const props = new Map(); // id -> { type, collider, mat }
@@ -210,7 +211,7 @@ export function buildPlayground(renderer, MAP) {
   const u = sky.material.uniforms;
   if (TH.sunElev != null) sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(TH.sunElev), THREE.MathUtils.degToRad(TH.sunAz ?? 135));
   u.turbidity.value = TH.turbidity ?? 6; u.rayleigh.value = TH.rayleigh ?? 1.6; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8; u.sunPosition.value.copy(sunDir);
-  const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+  const cubeRT = new THREE.WebGLCubeRenderTarget(lite ? 128 : 256, { type: THREE.HalfFloatType });
   new THREE.CubeCamera(0.1, 100, cubeRT).update(renderer, skyScene);
   scene.background = cubeRT.texture;
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -230,7 +231,7 @@ export function buildPlayground(renderer, MAP) {
   // Sol avec des ouvertures (escaliers et trappe vers le souterrain)
   const shape = new THREE.Shape([new THREE.Vector2(-200, -200), new THREE.Vector2(200, -200), new THREE.Vector2(200, 200), new THREE.Vector2(-200, 200)]);
   for (const [x0, z0, x1, z1] of MAP.holes || []) shape.holes.push(new THREE.Path([new THREE.Vector2(x0, -z0), new THREE.Vector2(x0, -z1), new THREE.Vector2(x1, -z1), new THREE.Vector2(x1, -z0)]));
-  const ground = new THREE.Mesh(new THREE.ShapeGeometry(shape), themedGround(TH.ground));
+  const ground = new THREE.Mesh(new THREE.ShapeGeometry(shape), themedGround(TH.ground, lite));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; ground.matrixAutoUpdate = false; ground.updateMatrix();
   scene.add(ground);
 
@@ -344,7 +345,7 @@ export function buildPlayground(renderer, MAP) {
 
   // Décor hors-carte (sans collision, fusionné) : toujours AU-DELÀ des murs, jamais à l'intérieur
   const shed = new THREE.MeshStandardMaterial({ color: 0x6d7278, roughness: 0.85, metalness: 0.15 });
-  const rnd = seeded(MAP.id ? [...MAP.id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) : 7), outside = TH.outside || "warehouses";
+  const rnd = seeded(MAP.id ? [...MAP.id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) : 7), outside = lite ? "none" : TH.outside || "warehouses"; // mode performance : rien hors carte
   const ring = (n, fn) => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + rnd() * 0.2; fn(a, Math.cos(a), Math.sin(a)); } };
   const edge = (cx, cz) => Math.max(Math.abs(cx), Math.abs(cz)); // distance au bord (carte carrée)
   if (outside === "warehouses" || outside === "city") {

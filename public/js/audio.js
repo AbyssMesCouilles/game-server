@@ -24,10 +24,12 @@ class AudioEngine {
     onSettingsChange(() => this.applyVolumes());
   }
 
+  /** Coupe / rétablit tout le son (fenêtre inactive, fermeture). */
+  mute(on) { this.muted = !!on; this.applyVolumes(); }
   applyVolumes() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, v = x => Math.pow(x / 100, 1.6);
-    this.master.gain.setTargetAtTime(v(settings.volMaster), t, 0.05);
+    this.master.gain.setTargetAtTime(this.muted ? 0 : v(settings.volMaster), t, this.muted ? 0.02 : 0.05);
     this.sfx.gain.setTargetAtTime(v(settings.volSfx), t, 0.05);
     this.music.gain.setTargetAtTime(v(settings.volMusic) * 0.8, t, 0.05);
   }
@@ -430,6 +432,18 @@ class AudioEngine {
   /** Musique de danse (emotes Disco / Robot) : boucle de 8 s. Retourne une fonction pour l'arrêter. */
   dance(style, opts = {}) {
     if (!this.ctx || this.ctx.state !== "running") return () => {};
+    if (style === "guitar") { // air guitare : riff rock (accords de puissance), batterie
+      const dest = this.out(opts.vol ?? 0.9, opts.pan || 0), b = 60 / 140, mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+      const riff = [40, 40, 43, 40, 45, 43, 40, 38];
+      for (let i = 0; i * b / 2 < 7.9; i++) {
+        const t = i * b / 2, n = riff[Math.floor(i / 2) % riff.length];
+        if (i % 4 === 0) this.tone({ f0: 140, f1: 45, dur: 0.16, vol: 0.5, dest, delay: t });
+        if (i % 4 === 2) this.noise({ dur: 0.16, vol: 0.28, type: "bandpass", f0: 1800, q: 0.8, dest, delay: t });
+        this.noise({ dur: 0.03, vol: 0.06, type: "highpass", f0: 8000, dest, delay: t });
+        for (const iv of [0, 7, 12]) this.tone({ type: "sawtooth", f0: mtof(n + iv), dur: b / 2.4, vol: 0.045, dest, delay: t });
+      }
+      return () => { try { dest.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1); } catch {} };
+    }
     const dest = this.out(opts.vol ?? 0.9, opts.pan || 0), b = 60 / (style === "robot" ? 110 : 120), mtof = m => 440 * Math.pow(2, (m - 69) / 12);
     const bass = style === "robot" ? [33, 33, 36, 31] : [40, 40, 43, 45], lead = style === "robot" ? [69, 72, 76, 72] : [64, 67, 71, 74];
     for (let i = 0; i * b / 2 < 7.9; i++) {

@@ -41,6 +41,7 @@
       <nav class="tabs">
         <button class="tab active" data-tab="play">JOUER</button>
         <button class="tab" data-tab="skins">SKINS</button>
+        <button class="tab" data-tab="quests">QUÊTES <span id="questsBadge" class="tab-badge hidden"></span></button>
       </nav>
       <div class="topbar-right">
         <button id="friendsBtn" class="icon-btn" title="Amis">
@@ -94,6 +95,14 @@
       <div class="section-label pub-label">SALONS PUBLICS <button id="pubRefresh" class="mini">↻</button></div>
       <div id="publicList" class="public-list"></div>
     </aside>
+
+    <section id="tab-quests" class="tab-view hidden">
+      <div class="quests-col">
+        <div class="section-label">QUÊTES <span class="muted">— termine-les en jouant pour débloquer des skins et des emotes (sauvegardé)</span></div>
+        <div id="questSummary" class="quest-summary"></div>
+        <div id="questList" class="quest-list"></div>
+      </div>
+    </section>
 
     <section id="tab-skins" class="tab-view hidden">
       <div class="skins-col">

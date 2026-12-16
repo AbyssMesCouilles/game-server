@@ -56,6 +56,7 @@ class SocialRoom extends Room {
       const me = client.userData.acc; progression.ensure(me);
       const S = require("../../shared/stats");
       for (const id in S.MODS) { const m = S.MODS[id]; for (const k of m.unlockBy ? Object.keys(m.unlockBy) : [null]) { const key = k ? `${id}@${k}` : id; if (!me.unlocked.mods.includes(key)) me.unlocked.mods.push(key); } }
+      for (const q of progression.PROG.quests || []) { const r = q.reward || {}; const list = r.type === "skin" ? me.unlocked.skins : r.type === "emote" ? me.unlocked.emotes : null; if (list && !list.includes(r.id)) list.push(r.id); }
       accounts.save(me); this.sendMe(client, me);
     });
     // Mods d'armes : un par emplacement, seulement s'il est débloqué et compatible
@@ -149,6 +150,9 @@ class SocialRoom extends Room {
   }
   sendMe(client, acc) {
     progression.ensure(acc);
+    // quêtes déjà remplies par les statistiques (ex. quêtes ajoutées par une mise à jour) : validées tout de suite
+    const news = progression.refresh(acc);
+    if (news.length) { accounts.save(acc); client.send("unlock", { news }); }
     client.send("me", { id: acc.id, token: acc.token, name: acc.name, ...progression.publicData(acc), skins: acc.unlocked.skins, prog: progression.PROG });
     client.send("backup", accounts.backupOf(acc));
   }
