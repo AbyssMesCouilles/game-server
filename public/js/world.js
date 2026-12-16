@@ -285,18 +285,24 @@ export function buildPlayground(renderer, MAP) {
     if (look === "container" || look === "containerRoof") { const cm = containerMaterials(parseInt(color || "6d6f73", 16)); return look === "container" ? cm.side : cm.roof; }
     return looks[look] || lookMat(look, color) || looks.concrete;
   };
-  const noShadow = new Set();
+  const noShadow = new Set(), passMats = new Set();
   for (const b of MAP.boxes || []) {
+    const cx = (b.min[0] + b.max[0]) / 2, cz = (b.min[2] + b.max[2]) / 2, sx = b.max[0] - b.min[0], sy = b.max[1] - b.min[1], sz = b.max[2] - b.min[2];
+    if (b.hidden) { collider(cx, b.min[1], cz, sx, sy, sz, b.mat, b.climbable); continue; } // collision seule (le visuel est dans le décor)
     const m = lookOf(b.look, b.color);
     if (b.look === "glass" || b.look === "fence") noShadow.add(m);
-    staticBox((b.min[0] + b.max[0]) / 2, b.min[1], (b.min[2] + b.max[2]) / 2, b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2], m, b.mat, b.climbable);
+    if (b.pass) passMats.add(m); // vitres, grillages : les balles et la caméra passent au travers
+    staticBox(cx, b.min[1], cz, sx, sy, sz, m, b.mat, b.climbable);
   }
   // décor sans collision : néons, feuillages, roues, troncs, cheminées…
   const neon = new THREE.MeshBasicMaterial({ color: 0xfff4d6 });
   for (const d of MAP.decor || []) {
     const m = d.look === "light" || !d.look ? neon : lookOf(d.look, d.color);
     let g;
-    if (d.type === "cyl") { g = new THREE.CylinderGeometry(d.r2 ?? d.r, d.r, d.y1 - d.y0, d.seg || 10); if (d.axis === "x") { g.rotateZ(Math.PI / 2); g.translate(d.x, d.y0, d.z); } else if (d.axis === "z") { g.rotateX(Math.PI / 2); g.translate(d.x, d.y0, d.z); } else g.translate(d.x, (d.y0 + d.y1) / 2, d.z); }
+    if (d.type === "cyl") {
+      if (d.axis) { g = new THREE.CylinderGeometry(d.r, d.r, d.len || 1, d.seg || 10); if (d.axis === "x") g.rotateZ(Math.PI / 2); else g.rotateX(Math.PI / 2); g.translate(d.x, d.y ?? d.r, d.z); } // couché
+      else { g = new THREE.CylinderGeometry(d.r2 ?? d.r, d.r, d.y1 - d.y0, d.seg || 10); g.translate(d.x, (d.y0 + d.y1) / 2, d.z); }
+    }
     else if (d.type === "cone") { g = new THREE.ConeGeometry(d.r, d.y1 - d.y0, d.seg || 8); g.translate(d.x, (d.y0 + d.y1) / 2, d.z); }
     else if (d.type === "sphere") { g = new THREE.IcosahedronGeometry(d.r, 1); if (d.sy) g.scale(1, d.sy, 1); g.translate(d.x, d.y, d.z); }
     else { g = new THREE.BoxGeometry(d.max[0] - d.min[0], d.max[1] - d.min[1], d.max[2] - d.min[2]); g.translate((d.min[0] + d.max[0]) / 2, (d.min[1] + d.max[1]) / 2, (d.min[2] + d.max[2]) / 2); }
@@ -371,7 +377,7 @@ export function buildPlayground(renderer, MAP) {
   for (const [mat, geos] of buckets) {
     const merged = mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g), false);
     const m = new THREE.Mesh(merged, mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
-    if (mat !== shed && mat !== poleMat && mat !== neon && !(mat.transparent && mat.opacity < 0.5)) solids.push(m);
+    if (mat !== shed && mat !== poleMat && mat !== neon && !passMats.has(mat) && !(mat.transparent && mat.opacity < 0.5)) solids.push(m);
     if (noShadow.has(mat)) m.castShadow = m.receiveShadow = false;
     geos.forEach(g => g.dispose());
   }

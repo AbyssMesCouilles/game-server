@@ -51,6 +51,13 @@ class SocialRoom extends Room {
       this.sendMe(client, me); client.send("toast", { type: "ok", text: `Tu t'appelles maintenant ${me.name}.` });
       this.pushParty(this.parties.get(this.online.get(me.id)?.partyId)); this.pushToFriendsOf(me);
     });
+    // tests en local uniquement : tout débloquer
+    if (!process.env.RENDER && process.env.NODE_ENV !== "production") this.onMessage("debug:unlock", client => {
+      const me = client.userData.acc; progression.ensure(me);
+      const S = require("../../shared/stats");
+      for (const id in S.MODS) { const m = S.MODS[id]; for (const k of m.unlockBy ? Object.keys(m.unlockBy) : [null]) { const key = k ? `${id}@${k}` : id; if (!me.unlocked.mods.includes(key)) me.unlocked.mods.push(key); } }
+      accounts.save(me); this.sendMe(client, me);
+    });
     // Mods d'armes : un par emplacement, seulement s'il est débloqué et compatible
     this.onMessage("mod:equip", (client, m = {}) => {
       const me = client.userData.acc, err = progression.equipMod(me, String(m.weapon || ""), String(m.slot || ""), m.mod ? String(m.mod) : null);

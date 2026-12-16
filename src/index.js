@@ -15,6 +15,7 @@ app.get("/health", (_req, res) => res.send("ok"));
 const fsys = require("fs");
 const VERSION = (process.env.RENDER_GIT_COMMIT || "").slice(0, 7) || (() => { try { return fsys.statSync(path.join(ROOT, "public/build/app.js")).mtime.toISOString().slice(0, 16); } catch { return "dev"; } })();
 app.get("/version", (_req, res) => { res.set("Access-Control-Allow-Origin", "*"); res.json({ version: VERSION }); });
+app.get("/maps", (_req, res) => res.json(require("./maps").list()));
 app.get("/stats", async (_req, res) => {
   const rooms = await matchMaker.query({});
   const count = name => rooms.filter(r => r.name === name).reduce((n, r) => n + r.clients, 0);

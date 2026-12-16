@@ -13,7 +13,7 @@ function build(id, M) {
   add(0, 0, -H - T / 2, S, W, T, "concrete"); add(0, 0, H + T / 2, S, W, T, "concrete");
   add(-H - T / 2, 0, 0, T, W, S, "concrete"); add(H + T / 2, 0, 0, T, W, S, "concrete");
   for (const [x, z, long, ax, lvl] of M.containers || []) { const len = long ? 12.19 : 6.06; add(x, lvl * CH, z, ax ? len : 2.44, CH, ax ? 2.44 : len, "metal"); }
-  for (const b of M.boxes || []) boxes.push({ min: b.min, max: b.max, mat: b.mat });
+  for (const b of M.boxes || []) boxes.push({ min: b.min, max: b.max, mat: b.mat, pass: !!b.pass });
   for (const c of M.crates || []) add(c.x, c.lvl * 1.1, c.z, 1.1, 1.1, 1.1, "wood", { id: c.id });
   for (const b of M.barriers || []) add(b.x, 0, b.z, b.alongX ? 3.6 : 0.7, 0.9, b.alongX ? 0.7 : 3.6, "concrete", { id: b.id });
   for (const g of M.barrels || []) add(g.x, 0, g.z, 0.6, 0.92, 0.6, "metal", { id: g.id });

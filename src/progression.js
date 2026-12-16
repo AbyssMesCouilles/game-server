@@ -67,7 +67,10 @@ function refresh(acc) {
     for (const kind of targets) {
       const key = kind ? `${id}@${kind}` : id, cond = kind ? m.unlockBy[kind] : m.unlock;
       if (!cond || acc.unlocked.mods.includes(key)) continue;
-      if (statOf(acc, cond.stat) >= cond.n) { acc.unlocked.mods.push(key); news.push({ type: "mod", id: key, name: m.name + (kind ? ` (${S.def(kind).name})` : "") }); }
+      if (statOf(acc, cond.stat) >= cond.n) {
+        acc.unlocked.mods.push(key); news.push({ type: "mod", id: key, name: m.name + (kind ? ` (${S.def(kind).name})` : "") });
+        if (kind && m.slot === "zoom") { acc.mods[kind] ||= {}; acc.mods[kind].zoom ||= id; } // équipé d'office (un seul mod possible ici)
+      }
     }
   }
   // quêtes

@@ -67,6 +67,15 @@
           <div class="mode-desc">Map libre avec tes amis invités. Pas d'objectif.</div>
           <div class="mode-tag ok">DISPONIBLE</div>
         </button>
+        <div id="pgOptions" class="pg-options">
+          <div class="section-label">CARTE</div>
+          <div id="mapGrid" class="map-grid"></div>
+          <div class="pg-row"><span>Commencer avec un pistolet</span><button class="toggle" data-pg="startPistol"></button></div>
+          <div class="pg-row"><span>Perdre l'inventaire à la mort ?</span><button class="toggle" data-pg="loseInv"></button></div>
+          <button id="pgWeaponsBtn" class="pg-weapons-btn"></button>
+          <div id="pgWeapons" class="pg-weapons hidden"></div>
+        </div>
+        <div id="pgNotLeader" class="muted pg-note hidden">Le chef du salon choisit la carte et les règles de la partie.</div>
         <button id="lobbyEmoteBtn" class="btn small emote-btn">😀 EMOTES <kbd id="lobbyEmoteKey">B</kbd></button>
         <button id="playBtn" class="btn primary play-btn">JOUER</button>
       </div>
@@ -107,7 +116,7 @@
     <div id="crosshair"><div class="ch-dot"></div><div class="ch-ring"></div><div class="ch-line t"></div><div class="ch-line b"></div><div class="ch-line l"></div><div class="ch-line r"></div><div class="ch-circle"></div></div>
     <div id="reloadRing" class="reload-ring hidden"><svg viewBox="0 0 44 44"><circle class="rr-bg" cx="22" cy="22" r="19"/><circle id="reloadArc" class="rr-arc" cx="22" cy="22" r="19"/></svg><div id="reloadText" class="rr-text">RECHARGEMENT</div><div id="reloadPips" class="rr-pips"></div></div>
     <div id="hitmarker"></div>
-    <div class="hud-tl"><div class="hud-mode">PLAYGROUND</div><div id="hudPlayers" class="muted">1 joueur</div></div>
+    <div class="hud-tl"><div class="hud-mode">PLAYGROUND <span id="hudMap" class="hud-map"></span></div><div id="hudPlayers" class="muted">1 joueur</div></div>
     <div id="killfeed"></div>
     <div id="climbPrompt" class="climb-prompt hidden"></div>
     <div id="killNotice" class="kill-notice"></div>
@@ -151,6 +160,8 @@
         <button class="esc-item" data-act="settings">Paramètres</button>
         <button class="esc-item danger" data-act="leave" data-only="game">Quitter la partie</button>
         <button class="esc-item danger" data-act="quit">Quitter</button>
+        <div class="esc-sep"></div>
+        <button class="esc-item" data-act="mods">Mods d'armes</button>
       </nav>
       <div class="esc-foot muted">Échap pour fermer</div>
     </div>
@@ -168,6 +179,21 @@
       <div id="friendList" class="friend-list"></div>
     </div>
   </aside>
+
+  <!-- Mods d'armes -->
+  <div id="modsScreen" class="mods-screen hidden">
+    <div class="mods-head"><div class="logo">MODS <span>D'ARMES</span></div><div class="muted">Un mod par emplacement · seuls les mods débloqués s'équipent · progression sauvegardée</div><button id="modsClose" class="icon-btn" title="Fermer">✕</button></div>
+    <div class="mods-body">
+      <div id="modsList" class="mods-list"></div>
+      <div class="mods-center">
+        <div id="modsTitle" class="mods-title"></div>
+        <div id="modsPreview" class="mods-preview"><div class="mp-hint muted">Glisse pour tourner l'arme</div></div>
+        <div id="modsRar" class="mods-rar"></div>
+        <div id="modsStats" class="mods-stats"></div>
+      </div>
+      <div id="modsSlots" class="mods-slots"></div>
+    </div>
+  </div>
 
   <!-- Paramètres -->
   <div id="settings" class="screen modal-bg hidden">

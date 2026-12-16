@@ -33,13 +33,14 @@ const DEFAULTS = {
   volMaster: 80, volSfx: 80, volMusic: 50,
   binds: { ...DEFAULT_BINDS },
   slotPrefs: {}, // catégorie d'arme -> emplacement réservé (0..4)
+  pg: { map: "conteneur", startPistol: true, loseInv: true, weapons: null }, // options du Playground (weapons null = toutes)
   v: 2,
 };
 
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
-    const out = { ...DEFAULTS, ...s, binds: { ...DEFAULT_BINDS, ...(s.binds || {}) }, slotPrefs: { ...(s.slotPrefs || {}) } };
+    const out = { ...DEFAULTS, ...s, binds: { ...DEFAULT_BINDS, ...(s.binds || {}) }, slotPrefs: { ...(s.slotPrefs || {}) }, pg: { ...DEFAULTS.pg, ...(s.pg || {}) } };
     if (!s.v || s.v < 2) { // mise à jour : Tab ouvre l'inventaire, le tableau des scores passe sur M
       if (out.binds.scoreboard === "Tab") out.binds.scoreboard = DEFAULT_BINDS.scoreboard;
       out.v = 2; out.layoutFix = true;

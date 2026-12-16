@@ -8,6 +8,9 @@ import { buildLobbyStage, loadMapData } from "./world.js";
 import { PlaygroundGame } from "./game.js";
 import { isDesktop, setFullscreen, quitApp } from "./platform.js";
 import { toast, initSettingsUI, openSettings, closeSettings, settingsOpen, isRebinding, renderFriends, renderParty, renderPublicParties } from "./ui.js";
+import { initModsUI, openMods, closeMods, modsOpen } from "./modsui.js";
+import S from "../../shared/stats.js";
+import { itemIcon } from "./items.js";
 
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle("hidden", !on);
@@ -70,7 +73,7 @@ let leavingGame = false, selectedMode = "playground";
 
 // ---------- Splash ----------
 (async () => {
-  initSettingsUI();
+  initSettingsUI(); initModsUI();
   $("splashStatus").textContent = "Chargement du personnage…";
   await Promise.all([loadMapData(), loadCharacterAssets(p => { $("splashBar").style.width = Math.round(p * 100) + "%"; })]);
   $("splashBar").style.width = "100%";
@@ -203,7 +206,7 @@ function refreshParty() {
   const kick = m => net.social?.send("party:kick", m.id);
   renderParty($("partyMembers"), party, me, kick); renderParty($("partyMembers2"), party, me, kick);
   for (const id of ["privacySeg", "privacySeg2"]) $(id).querySelectorAll("button").forEach(b => { b.classList.toggle("on", b.dataset.v === party.privacy); b.disabled = !leader; });
-  show("partyLeaveBtn", party.members.length > 1);
+  show("partyLeaveBtn", party.members.length > 1); renderPgOptions();
   const btn = $("playBtn");
   btn.classList.toggle("waiting", !leader && !party.roomId);
   btn.textContent = leader ? "JOUER" : party.roomId ? "REJOINDRE LA PARTIE" : "EN ATTENTE DU CHEF";
@@ -296,6 +299,7 @@ async function enterGame(room) {
   state = "game"; show("lobby", false); show("hud"); closePanel(true); updateLobbyLabels(); closeLobbyWheel(); lobbyDance?.(); lobbyDance = null;
   audio.stopMusic(); audio.startAmbience(); audio.play("spawn");
   game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId });
+  $("hudMap").textContent = "· " + (mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
   game.rtt = ping || 120;
   game.onInventory = open => { if (!open) lockPointer(2); syncInput(); };
   game.onUnlock = ({ news = [], prog } = {}) => {
@@ -322,13 +326,15 @@ async function enterGame(room) {
 async function reconnectGame(token) {
   const box = document.createElement("div"); box.className = "reconnect"; box.textContent = "Connexion perdue… reconnexion"; document.body.appendChild(box);
   game?.setInput(false, false);
-  for (let i = 0; i < 10 && state === "game"; i++) {
+  const lost = game; // si une autre partie démarre entre-temps, on abandonne cette reconnexion
+  for (let i = 0; i < 10 && state === "game" && game === lost; i++) {
     try {
       const room = await net.client.reconnect(token);
       box.remove(); net.game = net.bindGameRoom(room); teardownGame(); enterGame(room); toast("Reconnecté !", "ok", { timeout: 1500 }); return;
     } catch { box.textContent = `Connexion perdue… reconnexion (essai ${i + 2}/10)`; await new Promise(r => setTimeout(r, 2000)); }
   }
-  box.remove(); toast("Impossible de se reconnecter à la partie.", "error"); exitGameToLobby();
+  box.remove();
+  if (game === lost && state === "game") { toast("Impossible de se reconnecter à la partie.", "error"); exitGameToLobby(); }
 }
 
 async function joinGame(roomId) {
@@ -345,7 +351,36 @@ async function joinGame(roomId) {
 }
 
 /** Options du Playground choisies dans le lobby (carte, armes, règles). */
-function playgroundOptions() { return {}; }
+function playgroundOptions() { const o = settings.pg; return { map: o.map, startPistol: o.startPistol !== false, loseInv: o.loseInv !== false, weapons: o.weapons || undefined }; }
+let mapList = [{ id: "conteneur", name: "Conteneur", desc: "" }];
+fetch("maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) { const order = ["conteneur", "forest", "mall", "city", "village", "nuclear"]; mapList = l.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); renderPgOptions(); } }).catch(() => {});
+const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);
+function renderPgOptions() {
+  const o = settings.pg, leader = !party || party.leader === net.me?.id;
+  show("pgOptions", leader); show("pgNotLeader", !leader);
+  if (!mapList.some(m => m.id === o.map)) o.map = "conteneur";
+  $("mapGrid").innerHTML = mapList.map(m => `<button class="map-card ${m.id === o.map ? "on" : ""}" data-map="${m.id}"><b>${m.name}</b><span>${m.desc || ""}</span></button>`).join("");
+  document.querySelectorAll("#pgOptions [data-pg]").forEach(b => b.classList.toggle("on", o[b.dataset.pg] !== false));
+  const on = new Set(o.weapons || SPAWNABLE);
+  $("pgWeaponsBtn").textContent = `Objets au sol : ${SPAWNABLE.filter(k => on.has(k)).length} / ${SPAWNABLE.length} activés ${$("pgWeapons").classList.contains("hidden") ? "▸" : "▾"}`;
+  const cats = {}; for (const k of SPAWNABLE) (cats[S.W[k].cat] ||= []).push(k);
+  $("pgWeapons").innerHTML = `<div class="pg-w-actions"><button class="mini" data-wall="1">Tout activer</button><button class="mini" data-wall="0">Tout désactiver</button></div>` +
+    Object.entries(cats).map(([c, list]) => `<div class="pg-cat">${S.DATA.categories[c]}</div><div class="pg-wlist">${list.map(k => `<button class="pg-w ${on.has(k) ? "on" : ""}" data-w="${k}"><span class="ic">${itemIcon(k)}</span>${S.W[k].name}${S.W[k].rarities && S.W[k].rarities.length < 5 && S.W[k].mag ? " <span class='muted'>(épique+)</span>" : ""}</button>`).join("")}</div>`).join("");
+}
+$("pgOptions").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const o = settings.pg;
+  if (b.dataset.map) o.map = b.dataset.map;
+  else if (b.dataset.pg) o[b.dataset.pg] = o[b.dataset.pg] === false;
+  else if (b.id === "pgWeaponsBtn") $("pgWeapons").classList.toggle("hidden");
+  else if (b.dataset.wall) o.weapons = b.dataset.wall === "1" ? null : ["bandage"];
+  else if (b.dataset.w) {
+    const set = new Set(o.weapons || SPAWNABLE);
+    if (set.has(b.dataset.w)) { if (set.size > 1) set.delete(b.dataset.w); } else set.add(b.dataset.w);
+    o.weapons = set.size === SPAWNABLE.length ? null : [...set];
+  } else return;
+  audio.play("click"); saveSettings("pg"); renderPgOptions();
+});
 
 function teardownGame() { game?.dispose(); game = null; if (document.pointerLockElement) document.exitPointerLock(); }
 function exitGameToLobby() { teardownGame(); closePanel(true); enterLobby(); }
@@ -366,7 +401,7 @@ function lockPointer(retry = 0) {
   } catch { try { canvas.requestPointerLock(); } catch { fail(); } }
 }
 function syncInput() {
-  const keys = state === "game" && !panelOpen() && !settingsOpen() && (DEBUG || document.hasFocus());
+  const keys = state === "game" && !panelOpen() && !settingsOpen() && !modsOpen() && (DEBUG || document.hasFocus());
   game?.setInput(keys, keys && locked() && !game?.invOpen);
   // Le clavier marche même sans capture : un simple clic n'importe où recapture la caméra
   show("lockHint", keys && !locked() && !game?.invOpen);
@@ -375,7 +410,7 @@ function syncInput() {
 let autoOpenedAt = 0;
 document.addEventListener("pointerlockchange", () => {
   if (game?.invOpen) { syncInput(); return; } // l'inventaire libère la souris volontairement
-  if (state === "game" && !locked() && !leavingGame && !panelOpen() && !settingsOpen() && document.hasFocus()) {
+  if (state === "game" && !locked() && !leavingGame && !panelOpen() && !settingsOpen() && !modsOpen() && document.hasFocus()) {
     openPanel(); autoOpenedAt = performance.now(); // Échap : le menu s'ouvre tout de suite
   }
   syncInput();
@@ -388,7 +423,7 @@ addEventListener("blur", () => {
 });
 document.addEventListener("mousedown", e => {
   if (state === "game" && game?.invOpen) { if (!$("inventory").contains(e.target)) { e.preventDefault(); game.closeInventory(); } return; }
-  if (state !== "game" || locked() || settingsOpen()) return;
+  if (state !== "game" || locked() || settingsOpen() || modsOpen()) return;
   // clic n'importe où à côté du menu = reprendre
   if (panelOpen()) { if (!$("escPanel").contains(e.target) && !$("toasts").contains(e.target)) { e.preventDefault(); resume(); } return; }
   if (e.target === canvas || $("hud").contains(e.target)) lockPointer();
@@ -425,6 +460,7 @@ $("escPanel").addEventListener("click", e => {
     case "settings": openSettings(); syncInput(); break;
     case "leave": leaveGame(); break;
     case "quit": quit(); break;
+    case "mods": openMods(game?.kind && game.kind !== "fists" && game.st?.modClass ? game.kind : undefined); syncInput(); break;
   }
 });
 
@@ -433,6 +469,7 @@ document.addEventListener("keydown", e => {
   if (e.code !== "Escape" || isRebinding() || e.repeat) return;
   e.preventDefault();
   if (settingsOpen()) { closeSettings(); syncInput(); return; }
+  if (modsOpen()) { closeMods(); syncInput(); return; }
   if (game?.invOpen) { game.closeInventory(); relockOnKeyup = true; return; }
   if (state !== "game" && state !== "lobby") return;
   if (panelOpen()) {
@@ -445,6 +482,7 @@ document.addEventListener("keyup", e => {
   if (e.code === "Escape" && relockOnKeyup) { relockOnKeyup = false; lockPointer(2); }
 });
 new MutationObserver(syncInput).observe($("settings"), { attributes: true, attributeFilter: ["class"] });
+new MutationObserver(syncInput).observe($("modsScreen"), { attributes: true, attributeFilter: ["class"] });
 
 async function quit() {
   state = "quit"; leavingGame = true;
