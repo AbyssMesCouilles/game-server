@@ -602,3 +602,12 @@ body.menu-open .hud-bl { display: none; }
 .hud-tl { padding: 8px 12px; border-radius: 8px; background: rgba(9,12,17,0.35); }
 .ch-dot { width: 3px; height: 3px; }
 .pick-card { border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); }
+
+/* Performances : aucun flou d'arrière-plan sur ce qui reste affiché par-dessus le jeu
+   (le navigateur devait re-flouter l'image 3D à chaque image → gros pics de frame time) */
+#hud *, .pick-card, .scoreboard, #emoteWheel .wheel, .hb-slot, .hud-bl, .kf, .notice { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.pick-card { background: rgba(9,12,17,0.93); }
+.hb-slot { background: linear-gradient(180deg, rgba(22,27,35,0.92), rgba(9,12,17,0.92)); }
+.hud-bl { background: linear-gradient(180deg, rgba(14,18,24,0.75), rgba(9,12,17,0.6)); }
+.kf { background: linear-gradient(90deg, rgba(9,12,17,0.55), rgba(9,12,17,0.88)); }
+.scoreboard { background: rgba(9,12,17,0.96); }
