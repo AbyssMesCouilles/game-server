@@ -157,7 +157,8 @@ for oc in open_containers:
 out = {"half": HALF, "wall": {"height": 3.6, "thick": 1}, "containers": containers, "openContainers": open_containers,
        "crates": crates, "barriers": barriers, "barrels": barrels, "boxes": boxes, "decor": decor, "holes": holes,
        "spawns": spawns, "spots": spots}
-path = os.path.join(os.path.dirname(__file__), "..", "public", "data", "map.json")
+# la carte officielle "Conteneur" est figée : ce script ne l'écrase plus
+path = os.path.join(os.path.dirname(__file__), "..", "public", "data", "maps", "conteneur_regen.json")
 json.dump(out, open(path, "w"), separators=(",", ":"))
 print(f"carte : {len(containers)} conteneurs, {len(open_containers)} ouverts, {len(crates)} caisses, {len(barriers)} barrières, "
       f"{len(barrels)} bidons, {len(boxes)} boîtes statiques, {len(spawns)} spawns, {len(spots)} emplacements d'objets")

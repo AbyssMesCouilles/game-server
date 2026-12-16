@@ -115,10 +115,59 @@ class AudioEngine {
 
       // ---- Combat ----
       case "swing": {
+        const w = opts.w || "fists";
+        if (w === "knife") { this.noise({ dur: 0.12, vol: 0.2, type: "bandpass", f0: 2200, f1: 5200, q: 2.5, a: 0.02, dest }); break; }
+        if (w === "bat") { this.noise({ dur: 0.32, vol: 0.34, type: "bandpass", f0: 260, f1: 1100, q: 1.4, a: 0.08, dest, delay: 0.12 }); break; }
+        if (w === "pan") { this.noise({ dur: 0.22, vol: 0.26, type: "bandpass", f0: 500, f1: 1600, q: 1.5, a: 0.05, dest, delay: 0.1 }); break; }
+        if (w === "baton") { this.noise({ dur: 0.2, vol: 0.22, type: "bandpass", f0: 500, f1: 2000, q: 1.6, a: 0.04, dest }); this.tone({ type: "sawtooth", f0: 120, f1: 110, dur: 0.25, vol: 0.05, dest }); break; }
         const f = r(320, 420);
         this.noise({ dur: 0.17, vol: 0.22, type: "bandpass", f0: f, f1: f * 4.5, q: 1.8, a: 0.04, dest });
         this.tone({ f0: 190, f1: 140, dur: 0.08, vol: 0.04, dest }); break;
       }
+      case "meleeHit": { // coup d'arme de mêlée qui touche
+        const w = opts.w;
+        if (w === "pan") return this.play("panHit", opts);
+        if (w === "baton") return this.play("zap", opts);
+        if (w === "knife") { this.noise({ dur: 0.06, vol: 0.4, type: "bandpass", f0: 3200, q: 2, dest }); this.tone({ f0: 160, f1: 60, dur: 0.12, vol: 0.4, dest }); this.noise({ dur: 0.1, vol: 0.2, type: "lowpass", f0: 900, f1: 200, dest, delay: 0.02 }); break; }
+        if (w === "bat") { this.tone({ f0: 130, f1: 55, dur: 0.2, vol: 0.85, dest }); this.noise({ dur: 0.14, vol: 0.55, type: "lowpass", f0: 1600, f1: 250, dest }); this.noise({ dur: 0.04, vol: 0.4, type: "bandpass", f0: 900, q: 3, dest }); break; }
+        return this.play("hit", opts);
+      }
+      case "panHit": { // poêle : BONG métallique bien satisfaisant
+        const rv = this.sfxReverb(), f = r(380, 430);
+        this.tone({ f0: 140, f1: 70, dur: 0.12, vol: 0.6, dest });
+        this.noise({ dur: 0.03, vol: 0.45, type: "highpass", f0: 2500, dest });
+        for (const [m, v, d] of [[1, 0.24, 1.3], [2.76, 0.12, 0.9], [5.4, 0.07, 0.6], [8.93, 0.04, 0.4]]) {
+          this.tone({ type: "sine", f0: f * m, f1: f * m * 0.995, dur: d, vol: v, a: 0.002, dest });
+          this.tone({ type: "sine", f0: f * m * 1.004, dur: d * 0.8, vol: v * 0.4, a: 0.002, dest: rv });
+        }
+        break;
+      }
+      case "zap": // décharge électrique
+        this.tone({ type: "sawtooth", f0: 95, f1: 60, dur: 0.28, vol: 0.22, dest });
+        this.tone({ type: "square", f0: 1500, f1: 900, dur: 0.12, vol: 0.05, dest });
+        for (let i = 0; i < 7; i++) this.noise({ dur: 0.02, vol: r(0.1, 0.25), type: "highpass", f0: 4000, dest, delay: r(0, 0.25) });
+        break;
+      case "bonk": this.tone({ f0: 320, f1: 140, dur: 0.18, vol: 0.35, dest }); this.tone({ type: "triangle", f0: 640, f1: 300, dur: 0.12, vol: 0.08, dest }); break;
+      case "throw": this.noise({ dur: 0.25, vol: 0.22, type: "bandpass", f0: 400, f1: 1700, q: 1.6, a: 0.05, dest }); break;
+      case "pin": this.noise({ dur: 0.03, vol: 0.25, type: "bandpass", f0: 2600, q: 5, dest }); this.tone({ type: "triangle", f0: 3300, dur: 0.18, vol: 0.05, dest, delay: 0.02 }); this.play("throw", { ...opts, vol: (opts.vol ?? 1) * 0.8 }); break;
+      case "clink": this.tone({ type: "triangle", f0: r(2200, 2700), f1: 1900, dur: 0.09, vol: 0.12, dest }); this.noise({ dur: 0.02, vol: 0.15, type: "highpass", f0: 3000, dest }); break;
+      case "clang": this.tone({ type: "triangle", f0: r(900, 1200), f1: 700, dur: 0.3, vol: 0.12, dest }); this.noise({ dur: 0.04, vol: 0.25, type: "highpass", f0: 2500, dest }); break;
+      case "boing":
+        this.tone({ f0: 190, f1: 560, dur: 0.16, vol: 0.28, dest }); this.tone({ f0: 560, f1: 260, dur: 0.22, vol: 0.18, dest, delay: 0.12 });
+        this.tone({ type: "triangle", f0: 380, f1: 900, dur: 0.1, vol: 0.05, dest }); break;
+      case "poof": this.noise({ dur: 0.35, vol: 0.5, type: "lowpass", f0: 900, f1: 150, a: 0.01, dest }); this.tone({ f0: 80, f1: 40, dur: 0.22, vol: 0.4, dest }); break;
+      case "cluck":
+        this.tone({ type: "triangle", f0: r(560, 640), f1: 430, dur: 0.07, vol: 0.14, dest }); this.tone({ type: "triangle", f0: r(650, 720), f1: 380, dur: 0.1, vol: 0.14, dest, delay: 0.1 });
+        this.noise({ dur: 0.05, vol: 0.06, type: "bandpass", f0: 1800, q: 3, dest, delay: 0.1 }); break;
+      case "rocketLaunch":
+        this.noise({ dur: 0.7, vol: 0.7, type: "bandpass", f0: 300, f1: 2000, q: 1.2, a: 0.01, dest }); this.tone({ f0: 80, f1: 38, dur: 0.35, vol: 0.7, dest });
+        this.noise({ dur: 1.2, vol: 0.2, type: "lowpass", f0: 1200, f1: 200, dest: this.sfxReverb() }); break;
+      case "drop": this.noise({ dur: 0.08, vol: 0.25, type: "lowpass", f0: 900, dest }); this.tone({ f0: 140, f1: 80, dur: 0.08, vol: 0.2, dest }); break;
+      case "burn": for (let i = 0; i < 4; i++) this.noise({ dur: 0.03, vol: r(0.05, 0.12), type: "highpass", f0: r(2500, 5000), dest, delay: r(0, 0.3) }); break;
+      case "twang": this.tone({ type: "triangle", f0: r(1900, 2500), f1: r(600, 800), dur: 0.22, vol: 0.1, dest }); break;
+      case "unlock":
+        [0, 4, 7, 12].forEach((n, i) => this.tone({ type: "triangle", f0: 523 * 2 ** (n / 12), dur: 0.3, vol: 0.12, dest, delay: i * 0.09 }));
+        this.tone({ f0: 1046, dur: 0.6, vol: 0.06, dest, delay: 0.36 }); break;
       case "hit": // coup qui touche un corps
         this.tone({ f0: r(130, 160), f1: 45, dur: 0.16, vol: 0.5, dest });
         this.noise({ dur: 0.05, vol: 0.4, type: "bandpass", f0: r(1200, 1800), q: 1.2, dest });
@@ -156,8 +205,9 @@ class AudioEngine {
 
       // ---- Explosion ----
       case "explosion": {
-        const rv = this.sfxReverb();
-        this.tone({ f0: 55, f1: 22, dur: 1.6, vol: 1.0, dest, a: 0.002 });                     // sub
+        const rv = this.sfxReverb(), big = opts.big ? 1.4 : opts.small ? 0.6 : 1;
+        if (opts.big) { this.tone({ f0: 40, f1: 18, dur: 2.6, vol: 1.0, dest, a: 0.004 }); this.noise({ dur: 3.5, vol: 0.5, type: "lowpass", f0: 600, f1: 40, dest: rv, delay: 0.1 }); }
+        this.tone({ f0: 55, f1: 22, dur: 1.6 * big, vol: 1.0, dest, a: 0.002 });                     // sub
         this.noise({ dur: 2.6, vol: 0.9, type: "lowpass", f0: 2400, f1: 60, a: 0.002, dest });  // souffle
         this.noise({ dur: 2.0, vol: 0.5, type: "lowpass", f0: 1500, f1: 80, dest: rv });
         this.noise({ dur: 0.08, vol: 0.8, type: "highpass", f0: 1500, dest });                  // claquement
@@ -185,16 +235,71 @@ class AudioEngine {
 
       // ---- Pistolet ----
       case "gunshot": {
-        const rv = this.sfxReverb(), far = opts.far ? 0.5 : 1;
-        if (opts.w === "shotgun") { // pompe : énorme détonation grave
-          this.noise({ dur: 0.12, vol: 1.0 * far, type: "highpass", f0: 600, a: 0.001, dest });
-          this.noise({ dur: 0.45, vol: 0.9, type: "lowpass", f0: 2500, f1: 150, a: 0.001, dest });
-          this.tone({ f0: 110, f1: 35, dur: 0.35, vol: 0.9, dest, a: 0.001 });
-          this.noise({ dur: 1.4, vol: 0.35, type: "lowpass", f0: 1200, f1: 150, dest: rv });
-          if (!opts.far) { this.noise({ dur: 0.06, vol: 0.25, type: "bandpass", f0: 1400, q: 4, dest, delay: 0.45 }); this.noise({ dur: 0.06, vol: 0.25, type: "bandpass", f0: 1100, q: 4, dest, delay: 0.6 }); } // pompe
+        const rv = this.sfxReverb(), far = opts.far ? 0.5 : 1, w = opts.w || "pistol";
+        if (opts.s || w === "silenced") { // silencieux : "pfft" sourd + bruit mécanique, porte peu
+          const heavy = w === "sniper" || w === "sniper_heavy" ? 1.6 : 1;
+          this.noise({ dur: 0.07, vol: 0.42 * heavy, type: "lowpass", f0: 1700, f1: 380, a: 0.001, dest });
+          this.noise({ dur: 0.03, vol: 0.2, type: "bandpass", f0: 3200, q: 3, dest });
+          this.tone({ f0: 120, f1: 60, dur: 0.07, vol: 0.22 * heavy, dest, a: 0.001 });
+          if (!opts.far) this.tone({ type: "triangle", f0: r(2800, 3400), dur: 0.03, vol: 0.05, dest, delay: 0.035 });
+          if (heavy > 1) this.noise({ dur: 0.45, vol: 0.1, type: "lowpass", f0: 900, f1: 200, dest: rv });
           break;
         }
-        if (opts.w === "ar") { // fusil : claquement sec et court
+        if (w === "shotgun" || w === "tacshotgun") { // pompe : énorme détonation grave
+          const t = w === "tacshotgun" ? 0.8 : 1;
+          this.noise({ dur: 0.12 * t, vol: 1.0 * far, type: "highpass", f0: 600, a: 0.001, dest });
+          this.noise({ dur: 0.45 * t, vol: 0.9 * t, type: "lowpass", f0: 2500, f1: 150, a: 0.001, dest });
+          this.tone({ f0: 110 / t, f1: 35, dur: 0.35 * t, vol: 0.9, dest, a: 0.001 });
+          this.noise({ dur: 1.4 * t, vol: 0.35, type: "lowpass", f0: 1200, f1: 150, dest: rv });
+          break;
+        }
+        if (w === "sniper" || w === "sniper_heavy") { // claquement énorme + écho qui roule au loin
+          const h = w === "sniper_heavy" ? 1.35 : 1;
+          this.noise({ dur: 0.1, vol: 1.0 * far * h, type: "highpass", f0: 800, a: 0.001, dest });
+          this.noise({ dur: 0.4 * h, vol: 0.9, type: "lowpass", f0: 3000, f1: 120, a: 0.001, dest });
+          this.tone({ f0: 140 / h, f1: 28, dur: 0.35 * h, vol: 1.0, dest, a: 0.001 });
+          if (h > 1) this.tone({ f0: 50, f1: 22, dur: 0.9, vol: 0.9, dest, a: 0.002 });
+          this.noise({ dur: 2.2 * h, vol: 0.45 * h, type: "lowpass", f0: 1400, f1: 90, dest: rv });
+          this.noise({ dur: 0.5, vol: 0.18 * h, type: "lowpass", f0: 900, f1: 120, dest, delay: 0.32 });
+          if (h > 1) this.noise({ dur: 0.7, vol: 0.12, type: "lowpass", f0: 700, f1: 90, dest, delay: 0.75 });
+          break;
+        }
+        if (w === "rpg") return this.play("rocketLaunch", opts);
+        if (w === "chicken") { this.noise({ dur: 0.08, vol: 0.4, type: "lowpass", f0: 1500, dest }); this.tone({ f0: 160, f1: 70, dur: 0.1, vol: 0.4, dest }); return this.play("cluck", opts); }
+        if (w === "sausage") { this.tone({ f0: 320, f1: 110, dur: 0.12, vol: 0.4, dest }); this.noise({ dur: 0.08, vol: 0.35, type: "lowpass", f0: 1200, f1: 300, dest }); break; }
+        if (w === "pillow") { this.noise({ dur: 0.25, vol: 0.55, type: "lowpass", f0: 700, f1: 120, a: 0.004, dest }); this.tone({ f0: 90, f1: 45, dur: 0.2, vol: 0.5, dest }); break; }
+        if (w === "charge") { // pistolet à charge : décharge électrique, plus forte une fois chargé
+          const c = 0.5 + (opts.k || 0) * 0.7;
+          this.tone({ type: "sawtooth", f0: 1900, f1: 160, dur: 0.22, vol: 0.18 * c, dest });
+          this.noise({ dur: 0.12, vol: 0.6 * c * far, type: "highpass", f0: 1100, a: 0.001, dest });
+          this.tone({ f0: 150, f1: 40, dur: 0.2, vol: 0.6 * c, dest, a: 0.001 });
+          this.noise({ dur: 0.6, vol: 0.18 * c, type: "lowpass", f0: 1600, f1: 200, dest: rv });
+          break;
+        }
+        if (w === "ricochet") { this.noise({ dur: 0.07, vol: 0.7 * far, type: "highpass", f0: 1300, a: 0.001, dest }); this.tone({ f0: 170, f1: 60, dur: 0.12, vol: 0.5, dest, a: 0.001 }); this.tone({ type: "triangle", f0: 2400, f1: 900, dur: 0.18, vol: 0.06, dest, delay: 0.02 }); break; }
+        if (w === "smg") { // rafale légère et sèche
+          this.noise({ dur: 0.05, vol: 0.65 * far, type: "highpass", f0: 1400, a: 0.001, dest });
+          this.noise({ dur: 0.12, vol: 0.45, type: "lowpass", f0: 4200, f1: 500, a: 0.001, dest });
+          this.tone({ f0: 220, f1: 80, dur: 0.08, vol: 0.45, dest, a: 0.001 });
+          this.noise({ dur: 0.35, vol: 0.12, type: "lowpass", f0: 1800, f1: 300, dest: rv });
+          break;
+        }
+        if (w === "ak" || w === "lmg") { // plus grave et plus lourd que le fusil d'assaut
+          const h = w === "lmg" ? 1.1 : 1;
+          this.noise({ dur: 0.08, vol: 0.85 * far, type: "highpass", f0: 900, a: 0.001, dest });
+          this.noise({ dur: 0.2 * h, vol: 0.65, type: "lowpass", f0: 3200, f1: 300, a: 0.001, dest });
+          this.tone({ f0: 150 / h, f1: 45, dur: 0.16 * h, vol: 0.7, dest, a: 0.001 });
+          this.noise({ dur: 0.7, vol: 0.2, type: "lowpass", f0: 1500, f1: 200, dest: rv });
+          break;
+        }
+        if (w === "revolver") {
+          this.noise({ dur: 0.1, vol: 1.0 * far, type: "highpass", f0: 800, a: 0.001, dest });
+          this.noise({ dur: 0.32, vol: 0.8, type: "lowpass", f0: 3200, f1: 200, a: 0.001, dest });
+          this.tone({ f0: 125, f1: 36, dur: 0.3, vol: 0.85, dest, a: 0.001 });
+          this.noise({ dur: 1.3, vol: 0.32, type: "lowpass", f0: 1400, f1: 150, dest: rv });
+          break;
+        }
+        if (w === "ar") { // fusil : claquement sec et court
           this.noise({ dur: 0.07, vol: 0.75 * far, type: "highpass", f0: 1200, a: 0.001, dest });
           this.noise({ dur: 0.16, vol: 0.55, type: "lowpass", f0: 4000, f1: 400, a: 0.001, dest });
           this.tone({ f0: 180, f1: 60, dur: 0.12, vol: 0.55, dest, a: 0.001 });
@@ -209,13 +314,37 @@ class AudioEngine {
         break;
       }
       case "dryfire": this.noise({ dur: 0.03, vol: 0.2, type: "bandpass", f0: 2500, q: 4, dest }); break;
-      case "reload":
-        if (opts.w === "shotgun") { for (let i = 0; i < 5; i++) { this.noise({ dur: 0.05, vol: 0.2, type: "bandpass", f0: 1500, q: 5, dest, delay: 0.3 + i * 0.38 }); this.tone({ type: "triangle", f0: 700, dur: 0.05, vol: 0.05, dest, delay: 0.32 + i * 0.38 }); } break; }
-        if (opts.w === "ar") { this.noise({ dur: 0.06, vol: 0.25, type: "bandpass", f0: 1600, q: 4, dest }); this.noise({ dur: 0.08, vol: 0.3, type: "bandpass", f0: 1100, q: 4, dest, delay: 0.9 }); this.noise({ dur: 0.06, vol: 0.35, type: "bandpass", f0: 2400, q: 6, dest, delay: 1.6 }); break; }
-        this.noise({ dur: 0.05, vol: 0.2, type: "bandpass", f0: 1800, q: 5, dest });
-        this.noise({ dur: 0.06, vol: 0.25, type: "bandpass", f0: 1200, q: 5, dest, delay: 0.55 });
-        this.tone({ type: "triangle", f0: 900, dur: 0.05, vol: 0.06, dest, delay: 0.55 });
-        this.noise({ dur: 0.05, vol: 0.3, type: "bandpass", f0: 2200, q: 6, dest, delay: 1.05 }); break;
+      case "reload": {
+        const D = opts.dur || 1.5, m = opts.mode || "mag";
+        const click = (f, v, t) => { this.noise({ dur: 0.04, vol: v, type: "bandpass", f0: f, q: 5, dest, delay: t }); this.tone({ type: "triangle", f0: f * 0.55, dur: 0.04, vol: v * 0.2, dest, delay: t }); };
+        const slide = (f0, f1, v, t, d = 0.12) => this.noise({ dur: d, vol: v, type: "bandpass", f0, f1, q: 3, a: 0.02, dest, delay: t });
+        const thunk = (v, t) => { this.tone({ f0: 170, f1: 85, dur: 0.08, vol: v, dest, delay: t }); this.noise({ dur: 0.05, vol: v * 0.6, type: "bandpass", f0: 1100, q: 3, dest, delay: t }); };
+        if (m === "shell") { // distant : chaque cartouche puis la pompe
+          for (let i = 0; i < (opts.shells || 0); i++) { click(1500, 0.2, (i + 1) * (opts.shellTime || 0.5) - 0.06); this.tone({ type: "triangle", f0: 700, dur: 0.05, vol: 0.05, dest, delay: (i + 1) * (opts.shellTime || 0.5) - 0.04 }); }
+          if (opts.shells) { slide(1300, 900, 0.22, opts.shells * opts.shellTime + 0.12, 0.07); slide(900, 1400, 0.22, opts.shells * opts.shellTime + 0.26, 0.07); }
+          break;
+        }
+        if (m === "cylinder") { // barillet : ouvrir, éjecter les douilles, 6 cartouches, refermer
+          click(1700, 0.25, D * 0.08);
+          for (let i = 0; i < 6; i++) this.tone({ type: "triangle", f0: r(3000, 4200), dur: 0.06, vol: 0.05, dest, delay: D * 0.2 + i * 0.025 });
+          for (let i = 0; i < 6; i++) click(r(1200, 1500), 0.12, D * (0.38 + i * 0.065));
+          click(2300, 0.32, D * 0.88); break;
+        }
+        if (m === "single") { // culasse : lever, tirer, insérer, pousser, verrouiller
+          click(1500, 0.25, D * 0.08); slide(900, 1500, 0.22, D * 0.15); click(1100, 0.2, D * 0.45); thunk(0.15, D * 0.47);
+          slide(1500, 900, 0.22, D * 0.74); click(2100, 0.3, D * 0.86); break;
+        }
+        if (m === "rocket") { // tube qui glisse puis se verrouille
+          this.tone({ f0: 100, f1: 60, dur: 0.2, vol: 0.35, dest, delay: D * 0.35 }); slide(500, 900, 0.22, D * 0.42, 0.3);
+          click(1800, 0.3, D * 0.8); thunk(0.25, D * 0.82); break;
+        }
+        if (opts.w === "flame") { this.noise({ dur: 0.5, vol: 0.2, type: "highpass", f0: 3000, a: 0.05, dest, delay: D * 0.3 }); thunk(0.3, D * 0.7); click(1600, 0.25, D * 0.85); break; }
+        // chargeur : déverrouillage, sortie, insertion, armement
+        click(1800, 0.22, D * 0.1); slide(700, 1300, 0.16, D * 0.2); thunk(0.3, D * 0.6); click(1300, 0.22, D * 0.62);
+        slide(1600, 2400, 0.25, D * 0.84, 0.06); click(2400, 0.32, D * 0.9); break;
+      }
+      case "shellIn": this.noise({ dur: 0.05, vol: 0.22, type: "bandpass", f0: 1500, q: 5, dest }); this.tone({ type: "triangle", f0: 700, dur: 0.05, vol: 0.05, dest, delay: 0.02 }); break;
+      case "pump": this.noise({ dur: 0.07, vol: 0.26, type: "bandpass", f0: 1300, f1: 900, q: 3, dest }); this.noise({ dur: 0.07, vol: 0.26, type: "bandpass", f0: 900, f1: 1500, q: 3, dest, delay: 0.14 }); this.tone({ f0: 160, f1: 90, dur: 0.06, vol: 0.12, dest, delay: 0.15 }); break;
       case "equip": this.noise({ dur: 0.08, vol: 0.15, type: "bandpass", f0: 1600, q: 3, dest }); this.tone({ type: "triangle", f0: 700, dur: 0.05, vol: 0.05, dest, delay: 0.06 }); break;
       case "impact": // balle qui touche le décor
         if (mat === "metal") { this.tone({ type: "triangle", f0: r(1800, 2600), f1: r(900, 1400), dur: 0.25, vol: 0.12, dest }); this.noise({ dur: 0.04, vol: 0.3, type: "highpass", f0: 2500, dest }); }
@@ -243,6 +372,37 @@ class AudioEngine {
   }
 
   /** Son d'un contact avec une surface : g = force (0.3 léger … 2.5 violent), land = impact lourd. */
+  /** Son continu (lance-flammes, charge). Renvoie { set({vol, pan, k}), stop() }. */
+  loop(name, opts = {}) {
+    const ctx = this.ctx, none = { set() {}, stop() {} };
+    if (!ctx || ctx.state !== "running") return none;
+    const g = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null, t = ctx.currentTime;
+    g.gain.value = Math.max(0.0001, opts.vol ?? 1); if (p) { p.pan.value = opts.pan || 0; g.connect(p).connect(this.sfx); } else g.connect(this.sfx);
+    const env = ctx.createGain(); env.gain.setValueAtTime(0.0001, t); env.gain.exponentialRampToValueAtTime(1, t + 0.08); env.connect(g);
+    const srcs = []; let setK = () => {};
+    if (name === "flame") {
+      const s = ctx.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true;
+      const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 850; f.Q.value = 0.8;
+      const v = ctx.createGain(); v.gain.value = 0.55; s.connect(f).connect(v).connect(env); s.start(t, Math.random() * 1.5); srcs.push(s);
+      const s2 = ctx.createBufferSource(); s2.buffer = this.noiseBuf; s2.loop = true;
+      const f2 = ctx.createBiquadFilter(); f2.type = "bandpass"; f2.frequency.value = 2600; f2.Q.value = 2;
+      const v2 = ctx.createGain(); v2.gain.value = 0.08; s2.connect(f2).connect(v2).connect(env); s2.start(t, Math.random() * 1.5); srcs.push(s2);
+    } else if (name === "charge") {
+      const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = 220;
+      const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 1400;
+      const v = ctx.createGain(); v.gain.value = 0.05; o.connect(f).connect(v).connect(env); o.start(t); srcs.push(o);
+      const o2 = ctx.createOscillator(); o2.type = "sine"; o2.frequency.value = 440; const v2 = ctx.createGain(); v2.gain.value = 0.04; o2.connect(v2).connect(env); o2.start(t); srcs.push(o2);
+      setK = k => { o.frequency.setTargetAtTime(220 + 700 * k, ctx.currentTime, 0.05); o2.frequency.setTargetAtTime(440 + 1400 * k, ctx.currentTime, 0.05); };
+      const t0 = performance.now(), dur = (opts.dur || 1.2) * 1000, tick = setInterval(() => setK(Math.min(1, (performance.now() - t0) / dur)), 50);
+      srcs.push({ stop: () => clearInterval(tick) });
+    }
+    let stopped = false;
+    return {
+      set: o => { if (stopped) return; const now = ctx.currentTime; if (o.vol != null) g.gain.setTargetAtTime(Math.max(0.0001, o.vol), now, 0.06); if (o.pan != null && p) p.pan.setTargetAtTime(Math.max(-1, Math.min(1, o.pan)), now, 0.06); if (o.k != null) setK(o.k); },
+      stop: () => { if (stopped) return; stopped = true; const now = ctx.currentTime; env.gain.setTargetAtTime(0.0001, now, 0.05); for (const s of srcs) try { s.stop(now + 0.3); } catch {} },
+    };
+  }
+
   surface(mat, g, dest, land, delay = 0) {
     const r = (a, b) => a + Math.random() * (b - a), d = delay;
     switch (mat) {

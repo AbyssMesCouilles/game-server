@@ -1,0 +1,127 @@
+// Statistiques réelles d'une arme : base × rareté × mods personnels du joueur.
+// Fichier partagé : le serveur l'utilise (require) et le jeu aussi (compilé avec esbuild).
+const DATA = require("./weapons.json");
+const W = DATA.weapons, R = DATA.rarities, MODS = DATA.mods;
+
+const def = kind => W[kind] || null;
+const rarityIdx = id => Math.max(0, R.findIndex(r => r.id === id));
+
+/** Un mod peut-il aller sur cette arme ? (classe, exclusions, accessoire intégré, zoom réservé à certains snipers) */
+function compatible(modId, kind) {
+  const m = MODS[modId], w = W[kind];
+  if (!m || !w || !w.modClass) return false;
+  if (!m.classes.includes(w.modClass)) return false;
+  if (m.exclude && m.exclude.includes(kind)) return false;
+  if (w.builtin && w.builtin[m.slot]) return false;
+  if (m.unlockBy && !m.unlockBy[kind]) return false;
+  return true;
+}
+/** Emplacements de mods disponibles pour une arme (avec la liste des mods compatibles par emplacement). */
+function slotsFor(kind) {
+  const out = {};
+  for (const id in MODS) if (compatible(id, kind)) (out[MODS[id].slot] ||= []).push(id);
+  return out;
+}
+const getStat = (stats, path) => path.split(".").reduce((o, k) => (o == null ? 0 : o[k]), stats || {}) || 0;
+const unlockCond = (modId, kind) => { const m = MODS[modId]; return (m && m.unlockBy && m.unlockBy[kind]) || (m && m.unlock) || null; };
+const unlockKey = (modId, kind) => (MODS[modId] && MODS[modId].unlockBy ? `${modId}@${kind}` : modId);
+const isUnlocked = (unlocked, modId, kind) => (unlocked || []).includes(unlockKey(modId, kind));
+
+/** Mods réellement actifs sur une arme : équipés par le joueur, débloqués et compatibles (un seul par emplacement). */
+function activeMods(kind, equipped, unlocked) {
+  const eq = (equipped && equipped[kind]) || {}, out = [];
+  for (const slot in eq) {
+    const id = eq[slot];
+    if (id && MODS[id] && MODS[id].slot === slot && compatible(id, kind) && isUnlocked(unlocked, id, kind)) out.push(id);
+  }
+  return out;
+}
+
+function scaleDamage(s, k) {
+  if (s.dmg) s.dmg *= k;
+  if (s.dmgMax) s.dmgMax *= k;
+  if (s.melee) s.melee.dmg *= k;
+  if (s.throwable) s.throwable.dmg *= k;
+  if (s.proj && s.proj.explode) s.proj.explode.dmg *= k;
+}
+
+/** Statistiques finales. rar = indice de rareté (0 typique … 4 légendaire), mods = liste d'identifiants actifs. */
+function stats(kind, rar = 0, mods = []) {
+  const w = W[kind]; if (!w) return null;
+  const r = R[Math.max(0, Math.min(R.length - 1, rar | 0))];
+  const s = JSON.parse(JSON.stringify(w));
+  s.kind = kind; s.rar = rar | 0; s.rarity = r; s.mods = mods.slice();
+  s.spread = s.spread || { hip: 0, aim: 0, move: 0, sprint: 0, air: 0 };
+  scaleDamage(s, r.dmg);
+  if (s.reload) s.reload *= r.reload;
+  if (s.shellTime) s.shellTime *= r.reload;
+  s.silent = !!(w.builtin && w.builtin.muzzle === "silencer");
+  s.kickUp = s.kick || 0; s.kickSide = s.kickSide || 0; s.bloom = s.bloom || 0; s.sway = s.sway || 0;
+  let stability = 1;
+  for (const id of mods) {
+    const fx = (MODS[id] && MODS[id].fx) || {};
+    if (fx.silent) s.silent = true;
+    if (fx.kickUp) s.kickUp *= fx.kickUp;
+    if (fx.kickSide) s.kickSide *= fx.kickSide;
+    if (fx.bloom) s.bloom *= fx.bloom;
+    if (fx.spread) for (const k in s.spread) s.spread[k] *= fx.spread;
+    if (fx.reddot) { // rapproche la précision "à la hanche" de celle "en visée", sans jamais la dépasser
+      const sp = s.spread;
+      sp.hip = sp.aim + (sp.hip - sp.aim) * fx.reddot; sp.move *= fx.reddot; sp.sprint *= fx.reddot;
+    }
+    if (fx.dmg) scaleDamage(s, fx.dmg);
+    if (fx.range && s.range) s.range *= fx.range;
+    if (fx.magAdd) s.mag += fx.magAdd[w.cat] || 0;
+    if (fx.reload) { s.reload *= fx.reload; if (s.shellTime) s.shellTime *= fx.reload; }
+    if (fx.rate) s.cd *= fx.rate;
+    if (fx.bipod) s.bipod = true;
+    if (fx.stability) stability *= fx.stability;
+    if (fx.noGlint) s.noGlint = true;
+    if (fx.zoom) s.zoom = fx.zoom;
+    if (fx.extraZoom) s.extraZoom = fx.extraZoom;
+    if (fx.adsMove) s.adsMove = fx.adsMove;
+  }
+  if (stability !== 1) { s.sway *= stability; s.kickUp *= stability; s.kickSide *= stability; }
+  return s;
+}
+
+/** Dispersion (radians) selon la situation. moving : 0..1. */
+function spreadFor(s, o) {
+  if (!s || !s.spread) return 0;
+  const sp = s.spread;
+  let v = o.aiming ? sp.aim : sp.hip;
+  v += sp.move * (o.moving || 0);
+  if (o.sprint) v += sp.sprint;
+  if (o.air) v += sp.air;
+  if (o.crouch) v *= 0.75;
+  if (s.bipod) v *= s.cat === "shotgun" ? 0.7 : o.crouch ? 0.48 : 0.6;
+  return v + (o.bloom || 0);
+}
+
+/** Tirage de la rareté d'un objet au sol (les niveaux élevés sont plus rares ; certaines armes sont limitées). */
+function rollRarity(kind, rnd = Math.random) {
+  const w = W[kind]; const allowed = (w && w.rarities) || R.map(r => r.id);
+  const pool = R.map((r, i) => ({ i, w: allowed.includes(r.id) ? r.weight : 0 })).filter(p => p.w > 0);
+  let t = rnd() * pool.reduce((a, p) => a + p.w, 0);
+  for (const p of pool) { if ((t -= p.w) < 0) return p.i; }
+  return pool[pool.length - 1].i;
+}
+
+/** Dégâts affichés (par tir, plombs compris) et cadence, pour les fiches d'arme. */
+function summary(s) {
+  if (!s) return null;
+  const per = s.melee ? s.melee.dmg : s.arch === "charge" ? `${Math.round(s.dmg)}–${Math.round(s.dmgMax)}`
+    : s.proj && s.proj.explode ? Math.round(s.proj.explode.dmg) : s.pellets > 1 ? `${s.pellets} × ${Math.round(s.dmg)}` : Math.round(s.dmg);
+  const cd = s.melee ? s.melee.cd : s.cd;
+  return {
+    damage: typeof per === "number" ? Math.round(per) : per,
+    rpm: cd ? Math.round(60000 / cd) : 0,
+    mag: s.mag || 0,
+    reload: s.reload ? +s.reload.toFixed(2) : 0,
+    reloadMode: s.reloadMode || "",
+    shellTime: s.shellTime ? +s.shellTime.toFixed(2) : 0,
+    head: s.head || 0,
+  };
+}
+
+module.exports = { DATA, W, R, MODS, def, rarityIdx, compatible, slotsFor, getStat, unlockCond, unlockKey, isUnlocked, activeMods, stats, spreadFor, rollRarity, summary };

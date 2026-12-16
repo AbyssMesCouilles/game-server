@@ -178,7 +178,7 @@ $("playBtn").onclick = async () => {
   if (!leader) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else audio.play("error"); return; }
   audio.play("play"); loading("Création du Playground…");
   try {
-    const room = await net.createPlayground(party.privacy);
+    const room = await net.createPlayground({ privacy: party.privacy, ...playgroundOptions() });
     enterGame(room);
     net.social?.send("party:start", { roomId: room.roomId });
   } catch (e) { loading(false); toast("Impossible de créer la partie : " + (e?.message || e), "error"); }
@@ -286,12 +286,26 @@ function updateLobbyLabels() {
 }
 
 // ---------- Partie ----------
-function enterGame(room) {
+async function enterGame(room) {
+  // la carte est connue dès le premier état reçu du serveur
+  if (!room.state?.map) await new Promise(res => { let done = false; const ok = () => { if (!done) { done = true; res(); } }; room.onStateChange.once?.(ok); room.onStateChange(ok); setTimeout(ok, 4000); });
+  try { await loadMapData(room.state?.map || "conteneur"); } catch (e) { console.error(e); }
+  if (net.game !== room) return; // quitté entre-temps
   loading(false);
   leavingGame = false;
   state = "game"; show("lobby", false); show("hud"); closePanel(true); updateLobbyLabels(); closeLobbyWheel(); lobbyDance?.(); lobbyDance = null;
   audio.stopMusic(); audio.startAmbience(); audio.play("spawn");
   game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId });
+  game.rtt = ping || 120;
+  game.onInventory = open => { if (!open) lockPointer(2); syncInput(); };
+  game.onUnlock = ({ news = [], prog } = {}) => {
+    if (prog && net.me) { Object.assign(net.me, prog); net.me.skins = prog.unlocked?.skins || net.me.skins; game.heldKey = ""; game.refreshWeapon(); game.renderHotbar(); }
+    for (const n of news) {
+      audio.play("unlock");
+      if (n.type === "mod") toast(`🔓 Mod débloqué : ${n.name}`, "ok", { timeout: 6000, sound: "unlock" });
+      else if (n.type === "quest") toast(`🏆 Quête terminée : ${n.name}${n.reward?.name ? ` — récompense : ${n.reward.name}` : ""}`, "ok", { timeout: 7000, sound: "unlock" });
+    }
+  };
   room.onMessage("pong", onPong);
   applyGraphics();
   net.setStatus("playground", room.roomId);
@@ -311,7 +325,7 @@ async function reconnectGame(token) {
   for (let i = 0; i < 10 && state === "game"; i++) {
     try {
       const room = await net.client.reconnect(token);
-      box.remove(); net.game = room; teardownGame(); enterGame(room); toast("Reconnecté !", "ok", { timeout: 1500 }); return;
+      box.remove(); net.game = net.bindGameRoom(room); teardownGame(); enterGame(room); toast("Reconnecté !", "ok", { timeout: 1500 }); return;
     } catch { box.textContent = `Connexion perdue… reconnexion (essai ${i + 2}/10)`; await new Promise(r => setTimeout(r, 2000)); }
   }
   box.remove(); toast("Impossible de se reconnecter à la partie.", "error"); exitGameToLobby();
@@ -330,6 +344,9 @@ async function joinGame(roomId) {
   }
 }
 
+/** Options du Playground choisies dans le lobby (carte, armes, règles). */
+function playgroundOptions() { return {}; }
+
 function teardownGame() { game?.dispose(); game = null; if (document.pointerLockElement) document.exitPointerLock(); }
 function exitGameToLobby() { teardownGame(); closePanel(true); enterLobby(); }
 async function leaveGame() { leavingGame = true; audio.play("back"); await net.leaveGame(); exitGameToLobby(); }
@@ -339,7 +356,7 @@ async function leaveGame() { leavingGame = true; audio.play("back"); await net.l
 const DEBUG = new URLSearchParams(location.search).has("debug");
 if (DEBUG) window.__dbg = { get game() { return game; }, net, get party() { return party; } };
 const panelOpen = () => !$("escPanel").classList.contains("hidden");
-const locked = () => document.pointerLockElement === canvas || (DEBUG && state === "game" && !panelOpen());
+const locked = () => document.pointerLockElement === canvas || (DEBUG && state === "game" && !panelOpen() && !game?.invOpen);
 function lockPointer(retry = 0) {
   if (state !== "game" || locked() || panelOpen() || settingsOpen()) return;
   const fail = () => { if (retry > 0) setTimeout(() => lockPointer(retry - 1), 1100); }; // le navigateur refuse parfois juste après Échap : on réessaie
@@ -350,13 +367,14 @@ function lockPointer(retry = 0) {
 }
 function syncInput() {
   const keys = state === "game" && !panelOpen() && !settingsOpen() && (DEBUG || document.hasFocus());
-  game?.setInput(keys, keys && locked());
+  game?.setInput(keys, keys && locked() && !game?.invOpen);
   // Le clavier marche même sans capture : un simple clic n'importe où recapture la caméra
-  show("lockHint", keys && !locked());
+  show("lockHint", keys && !locked() && !game?.invOpen);
   document.body.classList.toggle("menu-open", state === "game" && panelOpen());
 }
 let autoOpenedAt = 0;
 document.addEventListener("pointerlockchange", () => {
+  if (game?.invOpen) { syncInput(); return; } // l'inventaire libère la souris volontairement
   if (state === "game" && !locked() && !leavingGame && !panelOpen() && !settingsOpen() && document.hasFocus()) {
     openPanel(); autoOpenedAt = performance.now(); // Échap : le menu s'ouvre tout de suite
   }
@@ -369,6 +387,7 @@ addEventListener("blur", () => {
   syncInput();
 });
 document.addEventListener("mousedown", e => {
+  if (state === "game" && game?.invOpen) { if (!$("inventory").contains(e.target)) { e.preventDefault(); game.closeInventory(); } return; }
   if (state !== "game" || locked() || settingsOpen()) return;
   // clic n'importe où à côté du menu = reprendre
   if (panelOpen()) { if (!$("escPanel").contains(e.target) && !$("toasts").contains(e.target)) { e.preventDefault(); resume(); } return; }
@@ -414,6 +433,7 @@ document.addEventListener("keydown", e => {
   if (e.code !== "Escape" || isRebinding() || e.repeat) return;
   e.preventDefault();
   if (settingsOpen()) { closeSettings(); syncInput(); return; }
+  if (game?.invOpen) { game.closeInventory(); relockOnKeyup = true; return; }
   if (state !== "game" && state !== "lobby") return;
   if (panelOpen()) {
     if (!$("escFriends").classList.contains("hidden")) { openPanel("main"); return; }
@@ -462,7 +482,7 @@ for (const id of ["addFriendInput", "loginName"]) $(id).addEventListener("keydow
 let ping = null;
 function onPong(t) {
   if (typeof t !== "number") return;
-  ping = performance.now() - t;
+  ping = performance.now() - t; if (game) game.rtt = ping;
   try { if (net.game?.connection?.isOpen) net.game.send("rtt", Math.round(ping)); } catch {} // pour la compensation de latence côté serveur
 }
 setInterval(() => {

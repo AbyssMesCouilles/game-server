@@ -1,7 +1,7 @@
 // Connexion au serveur (Colyseus). Le jeu est servi par le serveur lui-même.
 import { Client } from "colyseus.js";
 import { serverEndpoint } from "./platform.js";
-const TOKEN_KEY = "proto.token", NAME_KEY = "proto.name";
+const TOKEN_KEY = "proto.token", NAME_KEY = "proto.name", BACKUP_KEY = "proto.backup";
 const endpoint = serverEndpoint();
 
 export const net = {
@@ -14,20 +14,29 @@ export const net = {
   get savedName() { try { return localStorage.getItem(NAME_KEY); } catch { return null; } },
   set savedName(v) { try { localStorage.setItem(NAME_KEY, v); } catch {} },
 
+  /** Copie signée du compte (restaurée automatiquement si le serveur a perdu les comptes). */
+  get backup() { try { return JSON.parse(localStorage.getItem(BACKUP_KEY) || "null"); } catch { return null; } },
+  set backup(v) { try { localStorage.setItem(BACKUP_KEY, JSON.stringify(v)); } catch {} },
+
   async connectSocial(name) {
-    const room = await this.client.joinOrCreate("social", { token: this.token, name });
+    const room = await this.client.joinOrCreate("social", { token: this.token, name, backup: this.backup });
     this.social = room;
-    room.onMessage("me", me => { this.me = me; this.token = me.token; this.savedName = me.name; });
+    room.onMessage("me", me => { this.me = me; this.token = me.token; this.savedName = me.name; this.onMe?.(me); });
+    room.onMessage("backup", b => { this.backup = b; });
+    return room;
+  },
+  bindGameRoom(room) {
+    room.onMessage("backup", b => { this.backup = b; });
     return room;
   },
 
-  async createPlayground(privacy = "private") {
-    this.game = await this.client.create("playground", { token: this.token, privacy });
+  async createPlayground(options = {}) {
+    this.game = this.bindGameRoom(await this.client.create("playground", { token: this.token, ...options }));
     return this.game;
   },
 
   async joinPlayground(roomId) {
-    this.game = await this.client.joinById(roomId, { token: this.token });
+    this.game = this.bindGameRoom(await this.client.joinById(roomId, { token: this.token }));
     return this.game;
   },
 

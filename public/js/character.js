@@ -4,6 +4,9 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
+import { makeItem } from "./items.js";
+import WDATA from "../../shared/weapons.json";
+const WDEF = WDATA.weapons;
 
 const MODEL_URL = "https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/models/gltf/Soldier.glb";
 const HIP = 0.95; // hauteur du centre du corps (pivot de rotation)
@@ -106,46 +109,30 @@ function healPose(t, kind) {
   return { arms: { L: [V(0.35, -0.55, 0.75), V(-0.85, 0.15, 0.45)], R: [V(-0.3, -0.5, 0.8), V(0.55 + rx, 0.1 + ry, 0.7)] } };
 }
 
-// ---------- Armes et objets en main (géométries partagées, très légères) ----------
-const protos = {};
-function gunMats() {
-  return protos.mats ??= {
-    metal: new THREE.MeshStandardMaterial({ color: 0x24272b, metalness: 0.75, roughness: 0.38 }),
-    grip: new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.85 }),
-    wood: new THREE.MeshStandardMaterial({ color: 0x6b4426, roughness: 0.7 }),
-    olive: new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: 0.8 }),
-    white: new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.9 }),
-    red: new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.6 }),
-  };
-}
-function build(parts) {
-  const g = new THREE.Group();
-  for (const [geo, mat, x, y, z, rx = 0] of parts) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; g.add(m); }
-  return g;
-}
-const B = (x, y, z) => new THREE.BoxGeometry(x, y, z), C = (r, l) => new THREE.CylinderGeometry(r, r, l, 8);
-/** Modèle 3D d'une arme / d'un objet (le canon pointe vers +Z, origine = poignée). */
-export function makeItem(kind) {
-  const m = gunMats();
-  if (!protos[kind]) {
-    if (kind === "pistol") protos[kind] = build([[B(0.032, 0.04, 0.19), m.metal, 0, 0.025, 0.06], [B(0.03, 0.025, 0.16), m.grip, 0, -0.005, 0.05], [B(0.028, 0.1, 0.045), m.grip, 0, -0.06, -0.015, -0.25]]);
-    else if (kind === "ar") protos[kind] = build([
-      [B(0.05, 0.07, 0.42), m.metal, 0, 0.03, 0.12], [C(0.012, 0.3), m.metal, 0, 0.045, 0.47, Math.PI / 2], [B(0.045, 0.06, 0.22), m.olive, 0, 0.02, 0.26],
-      [B(0.04, 0.14, 0.06), m.grip, 0, -0.08, 0.16, 0.2], [B(0.035, 0.1, 0.04), m.grip, 0, -0.06, -0.02, -0.2], [B(0.05, 0.09, 0.26), m.olive, 0, 0.0, -0.2]]);
-    else if (kind === "shotgun") protos[kind] = build([
-      [C(0.02, 0.62), m.metal, 0, 0.05, 0.3, Math.PI / 2], [C(0.016, 0.5), m.metal, 0, 0.012, 0.28, Math.PI / 2], [B(0.05, 0.05, 0.18), m.wood, 0, 0.01, 0.34],
-      [B(0.05, 0.07, 0.2), m.metal, 0, 0.03, 0.0], [B(0.04, 0.1, 0.05), m.grip, 0, -0.06, -0.06, -0.3], [B(0.05, 0.1, 0.3), m.wood, 0, -0.02, -0.25]]);
-    else if (kind === "bandage") protos[kind] = build([[C(0.045, 0.1), m.white, 0, 0, 0, 0]]);
-    else if (kind === "kit") protos[kind] = build([[B(0.2, 0.12, 0.14), m.red, 0, 0, 0], [B(0.06, 0.125, 0.02), m.white, 0, 0, 0.071], [B(0.02, 0.125, 0.06), m.white, 0, 0, 0.071]]);
-  }
-  return protos[kind].clone();
-}
-const TWO_HANDED = new Set(["ar", "shotgun"]);
+export { makeItem };
 
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3(), tmpD = new THREE.Vector3(),
   qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), qC = new THREE.Quaternion(), qD = new THREE.Quaternion(), qI = new THREE.Quaternion(),
   vRight = new THREE.Vector3(), ikHip = new THREE.Vector3(), ikT = new THREE.Vector3(), ikK = new THREE.Vector3(), ikHint = new THREE.Vector3(),
   ragM = new THREE.Matrix4(), rawA = new THREE.Vector3(), rawB = new THREE.Vector3(), rq1 = new THREE.Quaternion(), rq2 = new THREE.Quaternion();
+// tenue des armes (IK des bras + orientation de la main + doigts)
+const hShR = new THREE.Vector3(), hShL = new THREE.Vector3(), hChest = new THREE.Vector3(), hRight = new THREE.Vector3(), hUp = new THREE.Vector3(), hFwd = new THREE.Vector3(),
+  hGR = new THREE.Vector3(), hGF = new THREE.Vector3(), hGU = new THREE.Vector3(), hGX = new THREE.Vector3(), hGrip = new THREE.Vector3(), hTmp = new THREE.Vector3(), hTmp2 = new THREE.Vector3(),
+  hPalm = new THREE.Vector3(), hWrist = new THREE.Vector3(), hF = new THREE.Vector3(), hS = new THREE.Vector3(), hN = new THREE.Vector3(), hElbow = new THREE.Vector3(),
+  hQ = new THREE.Quaternion(), hQ2 = new THREE.Quaternion(), hQg = new THREE.Quaternion(), hM = new THREE.Matrix4(), hM2 = new THREE.Matrix4(), hAimU = new THREE.Vector3(), hAimF = new THREE.Vector3();
+const FINGERS = ["Index", "Middle", "Ring", "Pinky"];
+// courbure des doigts (radians par phalange) : prise de poignée, garde-main, manche, main en coupe
+const CURL = {
+  grip:   { Index: [0.35, 0.5, 0.3], Middle: [1.25, 1.3, 0.7], Ring: [1.3, 1.3, 0.7], Pinky: [1.3, 1.2], Thumb: [0.45, 0.45, 0.25] },
+  fore:   { Index: [0.95, 1.0, 0.5], Middle: [1.05, 1.1, 0.6], Ring: [1.05, 1.1, 0.6], Pinky: [1.0, 1.0], Thumb: [0.35, 0.3, 0.2] },
+  handle: { Index: [1.3, 1.3, 0.8], Middle: [1.35, 1.35, 0.8], Ring: [1.35, 1.35, 0.8], Pinky: [1.35, 1.3], Thumb: [0.6, 0.45, 0.3] },
+  cup:    { Index: [0.75, 0.8, 0.4], Middle: [0.85, 0.9, 0.5], Ring: [0.9, 0.9, 0.5], Pinky: [0.9, 0.9], Thumb: [0.2, 0.2, 0.1] },
+  hold:   { Index: [0.7, 0.8, 0.5], Middle: [0.8, 0.9, 0.5], Ring: [0.85, 0.9, 0.5], Pinky: [0.85, 0.9], Thumb: [0.4, 0.3, 0.2] },
+};
+const lerp = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t), seg = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
+const oA = new THREE.Vector3(), oB = new THREE.Vector3(), oF0 = new THREE.Vector3(), oS0 = new THREE.Vector3(), oS1 = new THREE.Vector3(), oN = new THREE.Vector3(),
+  oT = new THREE.Vector3(), oT2 = new THREE.Vector3(), oM0 = new THREE.Matrix4(), oM1 = new THREE.Matrix4(), oQ0 = new THREE.Quaternion(), oQ1 = new THREE.Quaternion(), oQ2 = new THREE.Quaternion(),
+  aS = new THREE.Vector3(), aD = new THREE.Vector3(), aH = new THREE.Vector3(), aE = new THREE.Vector3(), aT = new THREE.Vector3(), gP = new THREE.Vector3();
 /** Tourne un os pour que la direction os→enfant pointe vers "want" (monde). */
 function rawAim(bone, child, want) {
   if (!bone || !child) return;
@@ -168,10 +155,10 @@ export class Character {
     this.lean = 0; this.roll = 0; this.landT = -1; this.landK = 0; this.flinchT = -1; this.flinchDir = 0;
     this.aimPitch = 0; this.aiming = false; this.weapon = "fists"; this.ragdoll = null; this.seed = Math.random();
     this.healing = ""; this.reloadK = -1;
+    this.itemCache = new Map(); this.held = null; this.heldKey = ""; this.weaponMods = []; this.healItems = {};
+    this.attackT = -1; this.attackAnim = ""; this.attackDur = 0.35; this.throwT = -1;
+    this.reloadState = null; this.remoteReload = null; this.downW = 0; this.isDown = false; this.stunned = false; this.handMag = null;
     if (template) this.buildFromTemplate(); else this.buildFallback();
-    this.items = {}; this.held = null;
-    for (const k of ["pistol", "ar", "shotgun", "bandage", "kit"]) { const it = makeItem(k); it.visible = false; this.root.add(it); this.items[k] = it; }
-    this.pistol = this.items.pistol; // compat
     this.setSkin(skin);
   }
 
@@ -194,6 +181,8 @@ export class Character {
     this.root.updateMatrixWorld(true);
     const b = this.bones, len = (a, c) => a && c ? a.getWorldPosition(tmpA).distanceTo(c.getWorldPosition(tmpB)) : 0.45;
     this.legLen = [len(b.RightUpLeg, b.RightLeg), len(b.RightLeg, b.RightFoot)];
+    this.armLen = [len(b.RightArm, b.RightForeArm), len(b.RightForeArm, b.RightHand)];
+    this.palmDist = b.RightHandMiddle1 ? len(b.RightHand, b.RightHandMiddle1) * 0.55 : 0.05;
   }
 
   buildFallback() {
@@ -232,21 +221,55 @@ export class Character {
   flash() { this.flashT = 0; }
   setAimPitch(p) { this.aimPitch = p; }
   setAiming(on) { this.aiming = on; }
-  setWeapon(w) { this.weapon = w; this.refreshHeld(); }
+  /** Objet tenu (type d'arme + mods visibles). */
+  setWeapon(kind, mods = []) {
+    this.weapon = kind || "fists"; this.weaponMods = mods || [];
+    const key = this.weapon + "|" + this.weaponMods.join(",");
+    if (key !== this.heldKey) {
+      this.heldKey = key;
+      if (this.held) this.held.removeFromParent();
+      const D = WDEF[this.weapon];
+      let it = null;
+      if (D && D.hold && D.hold !== "none" && D.hold !== "heal") {
+        it = this.itemCache.get(key);
+        if (!it) { it = makeItem(this.weapon, this.weaponMods); this.itemCache.set(key, it); }
+        this.root.add(it);
+      }
+      this.held = it;
+      if (this.handMag) { this.handMag.removeFromParent(); this.handMag = null; }
+      this.reloadState = null; this.remoteReload = null;
+    }
+    this.refreshHeld();
+  }
   /** Soin en cours : "bandage", "kit" ou "" (l'animation s'adapte si on est accroupi). */
-  setHealing(kind) { if (kind && !this.healing) this.healT = 0; this.healing = kind || ""; this.refreshHeld(); }
-  /** Progression du rechargement (0..1) ou -1. */
-  setReload(k) { this.reloadK = k; }
+  setHealing(kind) {
+    if (kind && !this.healing) this.healT = 0;
+    this.healing = kind || "";
+    if (this.healing && !this.healItems[this.healing]) { const it = makeItem(this.healing); this.root.add(it); this.healItems[this.healing] = it; }
+    this.refreshHeld();
+  }
+  /** Compatibilité : progression simple du rechargement (0..1) ou -1. */
+  setReload(k) { if (k < 0) this.reloadState = null; else this.reloadState = { mode: this.reloadState?.mode || "mag", k, phase: 0 }; }
+  /** Rechargement du joueur local, piloté image par image : { mode: mag|shell|single|cylinder|rocket|pump, k, phase }. */
+  setReloadState(st) { this.reloadState = st; }
+  /** Rechargement d'un joueur distant (joué localement à partir de sa durée). */
+  playReload(mode, dur, shells = 0, shellTime = 0) { this.remoteReload = { mode, start: performance.now(), dur, shells, shellTime }; }
+  stopReload() { this.remoteReload = null; this.reloadState = null; }
+  /** Attaque au corps-à-corps : stab | swing | slam. */
+  attack(anim, dur) { this.attackT = 0; this.attackAnim = anim || "stab"; this.attackDur = dur || 0.35; }
+  throwAnim() { this.throwT = 0; }
+  setDown(on) { this.isDown = !!on; this.refreshHeld(); }
+  setStunned(on) { this.stunned = !!on; }
   refreshHeld() {
-    const show = this.ragdoll ? null : this.healing || (this.items[this.weapon] ? this.weapon : null);
-    for (const k in this.items) this.items[k].visible = k === show;
-    this.held = show ? this.items[show] : null;
+    const hide = !!(this.ragdoll || this.overlay || this.healing || this.state === "climb" || this.isDown);
+    if (this.held) this.held.visible = !hide && !(this.throwT >= 0 && this.throwT > 0.26);
+    for (const k in this.healItems) this.healItems[k].visible = !this.ragdoll && k === this.healing;
   }
   setLean(forward, roll) { this.leanTarget = forward; this.rollTarget = roll; }
   /** Position du bout du canon (monde) : d'où partent les balles. */
   muzzleWorld(out) {
-    const it = this.items[this.weapon] || this.items.pistol;
-    return it.localToWorld(out.set(0, 0.03, this.weapon === "ar" ? 0.62 : this.weapon === "shotgun" ? 0.6 : 0.18));
+    if (this.held) { this.held.updateMatrixWorld(true); return this.held.localToWorld(out.copy(this.held.userData.muzzle)); }
+    return this.bones?.RightHand ? this.bones.RightHand.getWorldPosition(out) : out.copy(this.root.position).setY(this.root.position.y + 1.4);
   }
 
   // ---------- Ragdoll : chaque membre est simulé séparément (particules + contraintes), aucune raideur ----------
@@ -293,6 +316,9 @@ export class Character {
     if (this.recoilT >= 0) { this.recoilT += dt; if (this.recoilT > 0.18) this.recoilT = -1; }
     if (this.landT >= 0) { this.landT += dt; if (this.landT > 0.35) this.landT = -1; }
     if (this.flinchT >= 0) { this.flinchT += dt; if (this.flinchT > 0.35) this.flinchT = -1; }
+    if (this.attackT >= 0) { this.attackT += dt; if (this.attackT > this.attackDur) this.attackT = -1; }
+    if (this.throwT >= 0) { this.throwT += dt; if (this.throwT > 0.5) this.throwT = -1; }
+    this.downW += ((this.isDown ? 1 : 0) - this.downW) * Math.min(1, dt * 10);
     if (this.flashT >= 0) {
       this.flashT += dt; const k = Math.max(0, 1 - this.flashT / 0.18);
       const base = SKIN_BY_ID[this.skin]?.emissive || 0;
@@ -329,6 +355,11 @@ export class Character {
     this.pivot.position.y = HIP + (pose?.bob || 0) * this.overlayW - this.drop;
     this.pivot.rotation.set(this.lean * (1 - this.slideW) + 0.22 * this.crouchW - 0.45 * this.slideW - 0.3 * flinch + landDip * 0.8,
       (pose?.sway || 0) * this.overlayW, this.roll + flinch * this.flinchDir * 0.25, "YXZ");
+    if (this.downW > 0.01) { // à terre (coup de poêle, coussin) : allongé sur le dos, plus difficile à viser
+      this.pivot.position.y = lerp(this.pivot.position.y, 0.3, this.downW);
+      this.pivot.rotation.x = lerp(this.pivot.rotation.x, -1.42, this.downW);
+    }
+    if (this.stunned) this.pivot.rotation.z += Math.sin(performance.now() * 0.045) * 0.035;
 
     if (!this.mixer) return;
     let p = null, w = 0;
@@ -399,73 +430,252 @@ export class Character {
       const yR = 0.09 + (moving ? Math.max(0, Math.cos(this.stepPhase)) * 0.07 : 0), yL = 0.09 + (moving ? Math.max(0, -Math.cos(this.stepPhase)) * 0.07 : 0);
       legIK("Right", footAt(-0.14, yR, zR), this.crouchW);
       legIK("Left", footAt(0.14, yL, zL), this.crouchW);
-      if (this.weapon !== "pistol") { limb("Right", "Arm", "ForeArm", "Hand", [V(-0.3, -0.75, 0.55), V(-0.1, -0.2, 1)], this.crouchW * 0.6); limb("Left", "Arm", "ForeArm", "Hand", [V(0.3, -0.75, 0.55), V(0.1, -0.2, 1)], this.crouchW * 0.6); }
+      if (!this.held) { limb("Right", "Arm", "ForeArm", "Hand", [V(-0.3, -0.75, 0.55), V(-0.1, -0.2, 1)], this.crouchW * 0.6); limb("Left", "Arm", "ForeArm", "Hand", [V(0.3, -0.75, 0.55), V(0.1, -0.2, 1)], this.crouchW * 0.6); }
     }
     // Glissade : jambe avant tendue, jambe arrière pliée, main au sol
     if (this.slideW > 0.01 && !this.ragdoll) {
       legIK("Right", footAt(-0.16, 0.1, 0.95), this.slideW);
       legIK("Left", footAt(0.18, 0.08, 0.15), this.slideW);
       limb("Left", "Arm", "ForeArm", "Hand", [V(0.6, -0.6, -0.4), V(0.2, -1, -0.2)], this.slideW);
-      if (this.weapon !== "pistol") limb("Right", "Arm", "ForeArm", "Hand", [V(-0.4, 0.15, 0.85), V(-0.1, 0.4, 1)], this.slideW);
+      if (!this.held) limb("Right", "Arm", "ForeArm", "Hand", [V(-0.4, 0.15, 0.85), V(-0.1, 0.4, 1)], this.slideW);
     }
     // Réception de saut : genoux qui plient
     if (this.landT >= 0 && this.crouchW < 0.5 && this.slideW < 0.5) {
       const k = Math.sin(Math.min(1, this.landT / 0.35) * Math.PI) * (0.4 + this.landK * 0.6);
       legIK("Right", footAt(-0.12, 0.09, 0.08), k); legIK("Left", footAt(0.12, 0.09, -0.02), k);
     }
-    // Arme en main : pistolet à une main, fusil / pompe à deux mains ; animation de rechargement
-    const gun = !this.overlay && this.state !== "climb" && this.healW < 0.5 && (this.weapon === "pistol" || TWO_HANDED.has(this.weapon));
-    const rk = this.reloadK >= 0 ? Math.sin(Math.min(1, this.reloadK) * Math.PI) : 0;
-    if (gun) {
-      const rec = this.recoilT >= 0 ? Math.sin(Math.min(1, this.recoilT / 0.18) * Math.PI) * 0.45 : 0;
-      const sp = Math.sin(this.aimPitch * 0.6), cp = Math.cos(this.aimPitch * 0.6);
-      if (TWO_HANDED.has(this.weapon)) {
-        if (this.aiming) { limb("Right", "Arm", "ForeArm", "Hand", [V(-0.35, sp * 0.8 - 0.25, cp), V(0.05, sp + rec * 0.5, cp)], 1); }
-        else limb("Right", "Arm", "ForeArm", "Hand", [V(-0.3, -0.6, 0.5), V(0.15, -0.05 + rec * 0.4, 1)], 1);
-        // main gauche sous le garde-main (ou qui va chercher un chargeur pendant la recharge)
-        if (rk > 0) limb("Left", "Arm", "ForeArm", "Hand", [V(0.25, -0.8 + 0.3 * Math.cos(this.reloadK * Math.PI * 2), 0.5), V(-0.4, -0.3, 0.7)], 1);
-        else limb("Left", "Arm", "ForeArm", "Hand", this.aiming ? [V(0.15, sp * 0.8 - 0.3, cp), V(-0.25, sp + 0.05, cp)] : [V(0.2, -0.5, 0.8), V(-0.25, 0.05, 1)], 1);
-      } else if (this.aiming) {
-        limb("Right", "Arm", "ForeArm", "Hand", [V(-0.12, sp * 0.9 - 0.05, cp), V(0.02, sp + rec, cp)], 1);
-        limb("Left", "Arm", "ForeArm", "Hand", rk > 0 ? [V(0.25, -0.5, 0.7), V(-0.6, -0.1, 0.6)] : [V(0.38, sp * 0.8 - 0.12, cp), V(-0.55, sp + 0.05 + rec, cp)], 1);
-      } else {
-        limb("Right", "Arm", "ForeArm", "Hand", [V(-0.22, -0.78, 0.5), V(-0.05, -0.15 + rec, 1)], 0.9);
-        if (rk > 0) limb("Left", "Arm", "ForeArm", "Hand", [V(0.2, -0.75, 0.55), V(-0.6, -0.2 + 0.2 * Math.cos(this.reloadK * Math.PI * 2), 0.6)], rk);
-      }
-    }
-    if (this.punchT >= 0 && !this.ragdoll) {
+    if (this.punchT >= 0 && !this.ragdoll && !this.held) {
       const k = Math.sin(Math.min(1, this.punchT / 0.3) * Math.PI), s = this.punchSide;
       const hit = s > 0 ? "Right" : "Left", guard = s > 0 ? "Left" : "Right", x = s > 0 ? -1 : 1;
       limb(hit, "Arm", "ForeArm", "Hand", [V(0.1 * x, 0.22, 1), V(-0.05 * x, 0.18, 1)], k);
       limb(guard, "Arm", "ForeArm", "Hand", [V(-0.35 * x, -0.45, 0.6), V(0.3 * x, 0.65, 0.6)], 0.8);
       this.pivot.rotation.y += -0.35 * k * s;
     }
-    // L'objet tenu suit la main (droite pour les armes, gauche pour bandage / kit)
-    const it = this.held;
-    if (it) {
-      const hand = this.healing ? b.LeftHand : b.RightHand;
-      if (hand) {
-        hand.getWorldPosition(tmpA); this.root.worldToLocal(tmpA); it.position.copy(tmpA);
-        if (this.healing) it.rotation.set(0.3, 0, Math.PI / 2);
-        else {
-          // l'arme suit les mains : main droite → main gauche (deux mains) ou avant-bras → main (pistolet)
-          const two = TWO_HANDED.has(this.weapon) && rk <= 0 && b.LeftHand;
-          const from = two ? b.RightHand : b.RightForeArm, to = two ? b.LeftHand : b.RightHand;
-          from.getWorldPosition(tmpB); to.getWorldPosition(tmpC);
-          const dir = tmpC.sub(tmpB);
-          if (dir.lengthSq() > 1e-6) {
-            this.root.getWorldQuaternion(qA).invert(); dir.applyQuaternion(qA).normalize();
-            if (two && dir.z < 0.3) dir.set(0, Math.sin(this.aimPitch * 0.6), 1).normalize(); // sécurité si les mains se croisent
-            it.quaternion.setFromUnitVectors(tmpD.set(0, 0, 1), dir);
-          }
-          const rec = this.recoilT >= 0 ? Math.sin(Math.min(1, this.recoilT / 0.18) * Math.PI) * (this.weapon === "shotgun" ? 0.5 : 0.3) : 0;
-          if (rec || rk) it.rotateX(-rec + rk * 0.5).rotateZ(rk * 0.7);
-        }
+    this.applyHold(b);
+  }
+
+  /** État du rechargement en cours (joueur local : fourni par le jeu ; joueur distant : rejoué à partir de sa durée). */
+  currentReload() {
+    if (this.reloadState) return this.reloadState;
+    const r = this.remoteReload; if (!r) return null;
+    const el = (performance.now() - r.start) / 1000;
+    if (el >= r.dur) { this.remoteReload = null; return null; }
+    if (r.mode === "shell") {
+      const shellsT = r.shells * r.shellTime;
+      if (el < shellsT) return { mode: "shell", k: el / r.dur, phase: (el / r.shellTime) % 1 };
+      return { mode: "pump", k: Math.min(1, (el - shellsT) / Math.max(0.05, r.dur - shellsT)), phase: 0 };
+    }
+    return { mode: r.mode, k: el / r.dur, phase: 0 };
+  }
+
+  /** Arme en main : l'arme est placée contre le buste / l'épaule, puis les bras viennent la tenir (IK),
+   *  la main s'oriente sur la poignée et les doigts se referment dessus. */
+  applyHold(b) {
+    if (!b?.RightHand) return;
+    this.refreshHeld();
+    if (this.healing) { this.placeInPalm(this.healItems[this.healing], "Left"); return; }
+    const it = this.held; if (!it || !it.visible) return;
+    const D = WDEF[this.weapon] || {}, ud = it.userData, hold = D.hold || "1h";
+    const melee = D.arch === "melee" || D.arch === "throw";
+    const sprint = this.state === "sprint" && !this.aiming;
+    // repère du buste (entre les épaules)
+    b.RightArm.getWorldPosition(hShR); b.LeftArm.getWorldPosition(hShL);
+    hChest.addVectors(hShR, hShL).multiplyScalar(0.5);
+    hRight.subVectors(hShR, hShL).normalize();
+    this.pivot.getWorldQuaternion(hQ); hUp.set(0, 1, 0).applyQuaternion(hQ); hUp.addScaledVector(hRight, -hUp.dot(hRight)).normalize();
+    hFwd.crossVectors(hUp, hRight).normalize();
+    const ap = this.aimPitch;
+    let ox, oy, oz, pitch, yaw = 0, roll = 0, aimFrame = false;
+    if (hold === "2h") {
+      if (this.aiming) { ox = 0.03; oy = -0.1; oz = 0.18; pitch = ap; aimFrame = true; }
+      else if (sprint) { ox = 0.07; oy = -0.26; oz = 0.08; pitch = -0.6; yaw = 0.72; }
+      else { ox = 0.07; oy = -0.19; oz = 0.15; pitch = -0.22 + ap * 0.35; yaw = 0.36; }
+    } else if (hold === "bat") { ox = 0.15; oy = -0.12; oz = 0.12; pitch = 2.15; yaw = -0.25; }
+    else if (this.aiming && !melee) { ox = 0.035; oy = -0.08; oz = 0.41; pitch = ap; aimFrame = true; }
+    else if (sprint) { ox = 0.2; oy = -0.46; oz = 0.13; pitch = -1.1; }
+    else { ox = 0.21; oy = -0.4; oz = 0.24; pitch = melee ? (this.weapon === "pan" ? 0.45 : -0.05) : -0.45 + ap * 0.35; }
+    // attaques au corps-à-corps
+    if (this.attackT >= 0) {
+      const t = Math.min(1, this.attackT / this.attackDur), k = Math.sin(t * Math.PI);
+      aimFrame = false;
+      if (this.attackAnim === "stab") { oz += 0.32 * k; oy += 0.07 * k; pitch = -0.05 + 0.1 * k; yaw = 0; }
+      else if (this.attackAnim === "slam") {
+        const up = ease(seg(t, 0, 0.3)), down = ease(seg(t, 0.3, 0.6)), back = ease(seg(t, 0.6, 1));
+        pitch = lerp(lerp(lerp(0.45, 1.8, up), -0.7, down), 0.45, back);
+        oy = lerp(lerp(lerp(-0.4, -0.02, up), -0.36, down), -0.4, back);
+        oz = lerp(lerp(lerp(0.24, 0.08, up), 0.46, down), 0.24, back);
+      } else if (hold === "bat") {
+        const w = ease(seg(t, 0, 0.25)), sw = ease(seg(t, 0.25, 0.7)), f = ease(seg(t, 0.7, 1));
+        pitch = lerp(lerp(lerp(2.15, 2.5, w), 0.05, sw), -0.25, f); yaw = lerp(lerp(lerp(-0.25, -0.7, w), 1.0, sw), 1.25, f);
+        ox = lerp(0.15, -0.02, sw); oz = lerp(0.12, 0.36, sw) - 0.08 * f; oy = lerp(-0.12, -0.26, sw);
+      } else { // matraque : coup en diagonale
+        const sw = ease(t); yaw = lerp(-0.9, 1.0, sw); pitch = 0.35 - 0.5 * sw; ox = 0.21 - 0.26 * sw; oz = 0.24 + 0.2 * k; oy = -0.3 + 0.05 * k;
+      }
+    }
+    // lancer (grenade, couteau, poêle)
+    if (this.throwT >= 0) {
+      const t = Math.min(1, this.throwT / 0.45), w = ease(seg(t, 0, 0.5)), rl2 = ease(seg(t, 0.5, 1));
+      ox = 0.24; oy = lerp(lerp(-0.4, -0.02, w), -0.25, rl2); oz = lerp(lerp(0.24, -0.16, w), 0.5, rl2); pitch = lerp(lerp(0, 1.2, w), -0.4, rl2); yaw = 0; aimFrame = false;
+    }
+    // recul
+    const rec = this.recoilT >= 0 ? Math.sin(Math.min(1, this.recoilT / 0.18) * Math.PI) : 0;
+    const heavy = D.cat === "shotgun" || D.cat === "sniper" || D.cat === "launcher";
+    oz -= rec * (heavy ? 0.07 : 0.04); pitch += rec * (heavy ? 0.3 : 0.16);
+    // rechargement : l'arme pivote sur le côté pendant que la main gauche travaille
+    const rl = melee ? null : this.currentReload();
+    if (rl) {
+      const sn = rl.mode === "pump" ? 0.4 : Math.sin(Math.min(1, rl.k) * Math.PI);
+      roll = (rl.mode === "cylinder" ? -0.9 : rl.mode === "shell" || rl.mode === "pump" ? -0.55 : rl.mode === "single" ? -0.25 : 0.45) * (rl.mode === "shell" ? 1 : sn);
+      if (this.aiming && rl.mode !== "single") { aimFrame = false; ox = 0.11; oy = -0.27; oz = 0.25; pitch = 0.1; yaw = 0.15; }
+      else if (!this.aiming) pitch = lerp(pitch, 0.12, rl.mode === "shell" ? 1 : sn);
+    }
+    // repère de l'arme (avant / haut / gauche)
+    hGR.copy(hRight).applyAxisAngle(hUp, yaw); hGF.copy(hFwd).applyAxisAngle(hUp, yaw).applyAxisAngle(hGR, pitch).normalize();
+    hGU.crossVectors(hGR, hGF).normalize(); hGR.crossVectors(hGF, hGU).normalize();
+    if (aimFrame) {
+      hAimU.copy(hUp).applyAxisAngle(hRight, ap); hAimF.copy(hFwd).applyAxisAngle(hRight, ap);
+      hGrip.copy(hChest).addScaledVector(hRight, ox).addScaledVector(hAimU, oy).addScaledVector(hAimF, oz);
+    } else hGrip.copy(hChest).addScaledVector(hRight, ox).addScaledVector(hUp, oy).addScaledVector(hFwd, oz);
+    hGX.copy(hGR).negate();
+    hM.makeBasis(hGX, hGU, hGF); hQg.setFromRotationMatrix(hM);
+    if (roll) hQg.multiply(hQ2.setFromAxisAngle(hTmp.set(0, 0, 1), roll));
+    this.root.updateMatrixWorld(true);
+    it.position.copy(this.root.worldToLocal(hTmp.copy(hGrip)));
+    this.root.getWorldQuaternion(hQ).invert(); it.quaternion.copy(hQ).multiply(hQg);
+    it.updateMatrixWorld(true);
+    hM2.extractRotation(it.matrixWorld); hGX.setFromMatrixColumn(hM2, 0); hGU.setFromMatrixColumn(hM2, 1); hGF.setFromMatrixColumn(hM2, 2);
+    this.animateParts(it, rl);
+    // main droite : sur la poignée (ou sur la culasse pendant le réarmement d'un sniper)
+    const boltPhase = !!(rl && rl.mode === "single" && ud.bolt && (rl.k < 0.3 || rl.k > 0.7));
+    if (boltPhase) ud.bolt.getWorldPosition(hPalm); else hPalm.copy(hGrip);
+    if (melee || hold === "bat") { hF.copy(hGX).multiplyScalar(0.9).addScaledVector(hGU, -0.35).normalize(); hS.copy(hGF).negate(); }
+    else { hF.copy(hGX).multiplyScalar(0.85).addScaledVector(hGF, 0.35).addScaledVector(hGU, -0.25).normalize(); hS.copy(hGU).multiplyScalar(-0.95).addScaledVector(hGF, -0.3).normalize(); }
+    this.gripHand("Right", hPalm, hF, hS, melee || hold === "bat" ? CURL.handle : boltPhase ? CURL.hold : CURL.grip, true);
+    // main gauche : garde-main (deux mains), manche (batte), en coupe sous le pistolet en visée
+    let lPalm = null, curlL = CURL.fore;
+    if (hold === "2h" && ud.fore != null) { lPalm = it.localToWorld(gP.set(0, -0.04, ud.fore)); hF.copy(hGX).multiplyScalar(-0.75).addScaledVector(hGU, 0.6).normalize(); hS.copy(hGF).negate(); }
+    else if (hold === "bat") { lPalm = it.localToWorld(gP.set(0, 0, -0.1)); hF.copy(hGX).multiplyScalar(-0.9).addScaledVector(hGU, -0.3).normalize(); hS.copy(hGF).negate(); curlL = CURL.handle; }
+    else if (hold === "1h" && this.aiming && !melee) {
+      lPalm = gP.copy(hGrip).addScaledVector(hGX, 0.035).addScaledVector(hGU, -0.045).addScaledVector(hGF, -0.005);
+      hF.copy(hGX).multiplyScalar(-0.6).addScaledVector(hGU, 0.3).addScaledVector(hGF, 0.5).normalize(); hS.copy(hGU).multiplyScalar(-0.8).addScaledVector(hGF, -0.2).normalize(); curlL = CURL.cup;
+    }
+    // rechargement : trajet de la main gauche (chargeur, cartouches, roquette…)
+    if (rl) {
+      const pouch = hTmp.copy(hChest).addScaledVector(hRight, -0.06).addScaledVector(hUp, -0.5).addScaledVector(hFwd, 0.1).clone();
+      const well = ud.mag ? ud.mag.getWorldPosition(new THREE.Vector3()) : ud.port ? it.localToWorld(ud.port.clone()) : it.localToWorld(new THREE.Vector3(0, -0.06, 0.12));
+      const port = ud.port ? it.localToWorld(ud.port.clone()) : well.clone();
+      const handle = it.localToWorld(new THREE.Vector3(0.03, 0.08, 0.05));
+      const rest = lPalm ? lPalm.clone() : hTmp2.copy(hGrip).addScaledVector(hGU, -0.12).addScaledVector(hGF, 0.05).clone();
+      let target = null;
+      if (rl.mode === "shell") { const ph = rl.phase; target = ph < 0.5 ? pouch.lerp(port, ease(ph / 0.5)) : port.clone().lerp(pouch, ease((ph - 0.5) / 0.5)); }
+      else if (rl.mode === "pump") target = it.localToWorld(new THREE.Vector3(0, -0.04, (ud.fore || 0.3) - 0.07 * Math.sin(rl.k * Math.PI)));
+      else {
+        const k = rl.k, end = rl.mode === "single" || rl.mode === "rocket" ? port : handle;
+        if (k < 0.2) target = rest.clone().lerp(well, ease(k / 0.2));
+        else if (k < 0.45) target = well.clone().lerp(pouch, ease((k - 0.2) / 0.25));
+        else if (k < 0.68) target = pouch.clone().lerp(well, ease((k - 0.45) / 0.23));
+        else if (k < 0.85) target = well.clone().lerp(end, ease((k - 0.68) / 0.17));
+        else target = end.clone().lerp(rest, ease((k - 0.85) / 0.15));
+      }
+      lPalm = target; hF.copy(hGX).multiplyScalar(-0.6).addScaledVector(hGU, 0.5).normalize(); hS.copy(hGF).negate(); curlL = CURL.hold;
+      this.updateHandMag(it, rl, lPalm);
+    } else if (this.handMag) this.handMag.visible = false;
+    if (lPalm) this.gripHand("Left", lPalm, hF, hS, curlL, false);
+  }
+
+  /** Pièces mobiles de l'arme : culasse, pompe, chargeur, munition visible dans le canon. */
+  animateParts(it, rl) {
+    const ud = it.userData;
+    if (ud.bolt) { const h = ud.bolt.userData.home, k = rl && rl.mode === "single" ? (rl.k < 0.3 ? ease(rl.k / 0.3) : rl.k > 0.7 ? 1 - ease((rl.k - 0.7) / 0.3) : 1) : 0; ud.bolt.position.set(h.x, h.y, h.z - 0.07 * k); }
+    if (ud.pump) { const h = ud.pump.userData.home, k = rl && rl.mode === "pump" ? Math.sin(rl.k * Math.PI) : 0; ud.pump.position.set(h.x, h.y, h.z - 0.08 * k); }
+    if (ud.mag) ud.mag.visible = !(rl && (rl.mode === "mag" || rl.mode === "cylinder") && rl.k > 0.2 && rl.k < 0.68);
+    if (ud.payload) ud.payload.visible = !(rl && rl.k < 0.7 && rl.mode !== "shell" && rl.mode !== "pump");
+  }
+  /** Chargeur tenu dans la main gauche pendant l'échange. */
+  updateHandMag(it, rl, palm) {
+    const mag = it.userData.mag;
+    const show = mag && palm && (rl.mode === "mag" || rl.mode === "cylinder") && rl.k > 0.2 && rl.k < 0.68;
+    if (!show) { if (this.handMag) this.handMag.visible = false; return; }
+    if (!this.handMag || this.handMag.userData.src !== mag) { this.handMag?.removeFromParent(); this.handMag = mag.clone(); this.handMag.userData.src = mag; this.root.add(this.handMag); }
+    this.handMag.visible = true;
+    this.handMag.position.copy(this.root.worldToLocal(palm.clone()));
+    this.handMag.quaternion.copy(it.quaternion);
+  }
+  /** Place la main (paume au point "palm"), l'oriente (doigts F, index→auriculaire S) et referme les doigts. */
+  gripHand(side, palm, F, S, curl, isRight) {
+    const hand = this.bones[side + "Hand"]; if (!hand) return;
+    const N = hN.crossVectors(isRight ? S : F, isRight ? F : S).normalize(); // normale de la paume (vers l'objet)
+    hWrist.copy(palm).addScaledVector(F, -this.palmDist).addScaledVector(N, -0.028);
+    this.armIK(side, hWrist, isRight);
+    this.orientHand(side, F, S);
+    this.curlFingers(side, curl, isRight);
+  }
+  /** IK à deux os pour le bras : le poignet va sur "target", coude vers le bas et l'extérieur. */
+  armIK(side, target, isRight) {
+    const b = this.bones, up = b[side + "Arm"], el = b[side + "ForeArm"], hand = b[side + "Hand"];
+    if (!up || !el || !hand) return;
+    const [L1, L2] = this.armLen;
+    up.getWorldPosition(aS);
+    aD.subVectors(target, aS); let d = aD.length(); d = Math.max(0.05, Math.min(d, (L1 + L2) * 0.999)); aD.normalize();
+    const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+    aH.copy(hRight).multiplyScalar(isRight ? 0.55 : -0.55).addScaledVector(hUp, -0.85);
+    aH.addScaledVector(aD, -aH.dot(aD)).normalize();
+    aE.copy(aS).addScaledVector(aD, a).addScaledVector(aH, h);
+    rawAim(up, el, aT.subVectors(aE, aS).normalize());
+    el.getWorldPosition(aS); rawAim(el, hand, aT.subVectors(target, aS).normalize());
+  }
+  /** Tourne la main pour que ses doigts pointent selon F et que l'axe index→auriculaire suive S. */
+  orientHand(side, F, S) {
+    const b = this.bones, hand = b[side + "Hand"], mid = b[side + "HandMiddle1"], idx = b[side + "HandIndex1"], pin = b[side + "HandPinky1"];
+    if (!mid || !idx || !pin) return;
+    hand.getWorldPosition(oA); mid.getWorldPosition(oB); oF0.subVectors(oB, oA).normalize();
+    idx.getWorldPosition(oA); pin.getWorldPosition(oB); oS0.subVectors(oB, oA); oS0.addScaledVector(oF0, -oS0.dot(oF0)).normalize();
+    oS1.copy(S).addScaledVector(F, -S.dot(F)).normalize();
+    oM0.makeBasis(oF0, oS0, oT.crossVectors(oF0, oS0)); oM1.makeBasis(F, oS1, oT2.crossVectors(F, oS1));
+    oQ0.setFromRotationMatrix(oM0); oQ1.setFromRotationMatrix(oM1); oQ1.multiply(oQ0.invert());
+    hand.getWorldQuaternion(oQ2); oQ2.premultiply(oQ1);
+    hand.parent.getWorldQuaternion(oQ0).invert(); hand.quaternion.copy(oQ0.multiply(oQ2)); hand.updateMatrixWorld(true);
+  }
+  /** Referme chaque phalange vers la paume. */
+  curlFingers(side, curl, isRight) {
+    const b = this.bones, hand = b[side + "Hand"], mid = b[side + "HandMiddle1"], idx = b[side + "HandIndex1"], pin = b[side + "HandPinky1"];
+    if (!mid || !idx || !pin) return;
+    hand.getWorldPosition(oA); mid.getWorldPosition(oB); oF0.subVectors(oB, oA).normalize();
+    idx.getWorldPosition(oA); pin.getWorldPosition(oB); oS0.subVectors(oB, oA).normalize();
+    const N = isRight ? oN.crossVectors(oS0, oF0).normalize() : oN.crossVectors(oF0, oS0).normalize();
+    for (const name of [...FINGERS, "Thumb"]) {
+      const angles = curl[name]; if (!angles) continue;
+      for (let j = 0; j < angles.length; j++) {
+        const bone = b[`${side}Hand${name}${j + 1}`]; if (!bone) break;
+        const child = b[`${side}Hand${name}${j + 2}`] || bone.children.find(c => c.isBone);
+        if (!child) continue;
+        bone.getWorldPosition(oA); child.getWorldPosition(oB);
+        const f = oT.subVectors(oB, oA); if (f.lengthSq() < 1e-12) continue; f.normalize();
+        const axis = oT2.crossVectors(f, N); if (axis.lengthSq() < 1e-10) continue; axis.normalize();
+        oQ1.setFromAxisAngle(axis, angles[j]);
+        bone.getWorldQuaternion(oQ2); oQ2.premultiply(oQ1);
+        bone.parent.getWorldQuaternion(oQ0).invert(); bone.quaternion.copy(oQ0.multiply(oQ2)); bone.updateMatrixWorld(true);
       }
     }
   }
+  /** Objet de soin dans la paume (bandage, kit). */
+  placeInPalm(item, side) {
+    const b = this.bones; if (!item || !b) return;
+    const hand = b[side + "Hand"], mid = b[side + "HandMiddle1"], idx = b[side + "HandIndex1"], pin = b[side + "HandPinky1"];
+    if (!hand || !mid || !idx || !pin) return;
+    hand.getWorldPosition(oA); mid.getWorldPosition(oB); oF0.subVectors(oB, oA).normalize();
+    oT.copy(oA).addScaledVector(oF0, this.palmDist);
+    idx.getWorldPosition(oA); pin.getWorldPosition(oB); oS0.subVectors(oB, oA); oS0.addScaledVector(oF0, -oS0.dot(oF0)).normalize();
+    oN.crossVectors(side === "Right" ? oS0 : oF0, side === "Right" ? oF0 : oS0).normalize();
+    oT.addScaledVector(oN, 0.04);
+    oT2.crossVectors(oN, oS0).normalize();
+    oM0.makeBasis(oT2, oN, oS0); oQ1.setFromRotationMatrix(oM0);
+    this.root.updateMatrixWorld(true);
+    item.position.copy(this.root.worldToLocal(oT.clone()));
+    this.root.getWorldQuaternion(oQ0).invert(); item.quaternion.copy(oQ0).multiply(oQ1);
+  }
 
-  dispose() { this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); }
+  dispose() { this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); this.itemCache.clear(); }
 }
 
 /** Petite illustration SVG pour les cartes de skin. */

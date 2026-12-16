@@ -81,9 +81,87 @@ function concreteMaterial() {
   return new THREE.MeshLambertMaterial({ map });
 }
 
-// ---------- Map Playground ----------
+// ---------- Cartes du Playground (public/data/maps/<id>.json) ----------
 export let MAP = null;
-export async function loadMapData() { MAP = await (await fetch("data/map.json")).json(); return MAP; }
+const mapCache = new Map();
+export async function loadMapData(id = "conteneur") {
+  if (!mapCache.has(id)) {
+    const r = await fetch(`data/maps/${id}.json`);
+    if (!r.ok) { if (id !== "conteneur") return loadMapData("conteneur"); throw new Error("Carte introuvable"); }
+    mapCache.set(id, await r.json());
+  }
+  MAP = mapCache.get(id); return MAP;
+}
+// un seul décor construit à la fois (libéré quand on change de carte : moins de mémoire)
+let built = null;
+export function getWorld(renderer, M = MAP) {
+  if (built && built.id === M.id) return built;
+  if (built) disposeWorld(built);
+  built = buildPlayground(renderer, M); built.id = M.id;
+  return built;
+}
+function disposeWorld(w) {
+  w.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map && !m.userData.shared) m.map.dispose(); m.dispose(); }); });
+  w.scene.background?.dispose?.(); w.scene.environment?.dispose?.();
+}
+
+// Générateur pseudo-aléatoire fixe : le décor hors carte est toujours le même
+function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+// ---------- Matières des décors (créées à la demande, partagées) ----------
+const lookCache = new Map();
+function lookMat(name, color) {
+  const key = name + (color || "");
+  if (lookCache.has(key)) return lookCache.get(key);
+  const c = color ? new THREE.Color(parseInt(color, 16)) : null;
+  let m;
+  switch (name) {
+    case "brick": m = new THREE.MeshLambertMaterial({ map: canvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = "#6b3326"; g.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 16) for (let x = (y / 16) % 2 ? -16 : 0; x < w; x += 32) { g.fillStyle = `hsl(${10 + Math.random() * 8},${40 + Math.random() * 15}%,${30 + Math.random() * 10}%)`; g.fillRect(x + 1, y + 1, 30, 14); }
+      speckle(g, w, h, 4000, 0.2);
+    }, 1, 1), color: c || 0xffffff }); m.map.repeat.set(0.5, 0.5); break;
+    case "plaster": m = new THREE.MeshLambertMaterial({ color: c || 0xd8d0c0, map: canvasTex(256, 256, (g, w, h) => { g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); speckle(g, w, h, 9000, 0.12); const d = g.createLinearGradient(0, h, 0, h * 0.6); d.addColorStop(0, "rgba(60,50,40,0.25)"); d.addColorStop(1, "rgba(60,50,40,0)"); g.fillStyle = d; g.fillRect(0, 0, w, h); }) }); break;
+    case "wood": case "woodDark": m = new THREE.MeshLambertMaterial({ color: c || (name === "wood" ? 0xffffff : 0x8a6f55), map: canvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = "#9a7650"; g.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 32) { g.fillStyle = `rgba(0,0,0,${0.12 + Math.random() * 0.12})`; g.fillRect(x, 0, 2, h); for (let i = 0; i < 6; i++) { g.fillStyle = "rgba(60,40,20,0.15)"; g.fillRect(x + 4 + Math.random() * 24, 0, 1, h); } }
+      speckle(g, w, h, 3000, 0.15);
+    }) }); break;
+    case "roof": m = new THREE.MeshLambertMaterial({ color: c || 0xa0482e, map: canvasTex(256, 256, (g, w, h) => { g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 20) { g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(0, y, w, 3); for (let x = (y / 20) % 2 ? 12 : 0; x < w; x += 24) g.fillRect(x, y, 2, 20); } speckle(g, w, h, 3000, 0.15); }) }); break;
+    case "metalSheet": m = new THREE.MeshStandardMaterial({ color: c || 0x9aa1a8, roughness: 0.6, metalness: 0.45, map: canvasTex(256, 128, (g, w, h) => { for (let x = 0; x < w; x++) { const v = 170 + 50 * Math.sin(x / 6); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, 0, 1, h); } speckle(g, w, h, 3000, 0.2); }) }); break;
+    case "glass": m = new THREE.MeshStandardMaterial({ color: c || 0x8fb8cc, roughness: 0.1, metalness: 0.6, transparent: true, opacity: 0.35, depthWrite: false }); break;
+    case "window": m = new THREE.MeshStandardMaterial({ color: c || 0x2b3a46, roughness: 0.15, metalness: 0.7 }); break;
+    case "tile": m = new THREE.MeshLambertMaterial({ color: c || 0xe9e6df, map: canvasTex(256, 256, (g, w, h) => { g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.strokeStyle = "rgba(0,0,0,0.18)"; g.lineWidth = 2; for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64, h); g.stroke(); g.beginPath(); g.moveTo(0, i * 64); g.lineTo(w, i * 64); g.stroke(); } speckle(g, w, h, 2000, 0.06); }), emissive: 0x1a1a18 }); break;
+    case "grass": m = new THREE.MeshLambertMaterial({ color: c || 0xffffff, map: canvasTex(256, 256, (g, w, h) => { g.fillStyle = "#4d6b2e"; g.fillRect(0, 0, w, h); for (let i = 0; i < 9000; i++) { g.fillStyle = `hsla(${80 + Math.random() * 30},${35 + Math.random() * 25}%,${22 + Math.random() * 18}%,0.8)`; g.fillRect(Math.random() * w, Math.random() * h, 1, 2 + Math.random() * 3); } }) }); break;
+    case "dirt": m = new THREE.MeshLambertMaterial({ color: c || 0xffffff, map: canvasTex(256, 256, (g, w, h) => { g.fillStyle = "#7a6248"; g.fillRect(0, 0, w, h); speckle(g, w, h, 12000, 0.25); speckle(g, w, h, 5000, 0.12, true); }) }); break;
+    case "bark": m = new THREE.MeshLambertMaterial({ color: c || 0x5b4330, map: canvasTex(64, 256, (g, w, h) => { g.fillStyle = "#8a7058"; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 4) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.35})`; g.fillRect(x, 0, 2, h); } }) }); break;
+    case "leaves": m = new THREE.MeshLambertMaterial({ color: c || 0x3f6b2a }); break;
+    case "leavesDark": m = new THREE.MeshLambertMaterial({ color: c || 0x2c4f22 }); break;
+    case "rock": m = new THREE.MeshLambertMaterial({ color: c || 0x8a8780, map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = "#9a978f"; g.fillRect(0, 0, w, h); speckle(g, w, h, 6000, 0.35); speckle(g, w, h, 2000, 0.2, true); }) }); break;
+    case "hay": m = new THREE.MeshLambertMaterial({ color: c || 0xd8b55a, map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = "#c9a648"; g.fillRect(0, 0, w, h); for (let i = 0; i < 1500; i++) { g.strokeStyle = `rgba(${120 + Math.random() * 80},${90 + Math.random() * 60},30,0.6)`; g.beginPath(); const x = Math.random() * w, y = Math.random() * h; g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 14, y + (Math.random() - 0.5) * 6); g.stroke(); } }) }); break;
+    case "carPaint": m = new THREE.MeshStandardMaterial({ color: c || 0xb03030, roughness: 0.35, metalness: 0.55 }); break;
+    case "rubber": m = new THREE.MeshLambertMaterial({ color: 0x1b1b1b }); break;
+    case "hazard": m = new THREE.MeshLambertMaterial({ map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = "#e8b818"; g.fillRect(0, 0, w, h); g.fillStyle = "#1a1a1a"; for (let i = -h; i < w; i += 32) { g.beginPath(); g.moveTo(i, h); g.lineTo(i + 16, h); g.lineTo(i + 16 + h, 0); g.lineTo(i + h, 0); g.fill(); } }) }); break;
+    case "paint": m = new THREE.MeshLambertMaterial({ color: c || 0xcccccc }); break;
+    case "fence": m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.5, map: canvasTex(64, 64, (g, w, h) => {
+      g.clearRect(0, 0, w, h); g.strokeStyle = "#9aa3a8"; g.lineWidth = 2;
+      for (let i = -h; i < w; i += 12) { g.beginPath(); g.moveTo(i, h); g.lineTo(i + h, 0); g.stroke(); g.beginPath(); g.moveTo(i, 0); g.lineTo(i + h, h); g.stroke(); }
+    }, 1, 1) }); m.map.repeat.set(0.6, 0.6); break;
+    case "light": m = new THREE.MeshBasicMaterial({ color: c || 0xfff4d6 }); break;
+    case "neonSign": m = new THREE.MeshBasicMaterial({ color: c || 0x46b6ff }); break;
+    case "water": m = new THREE.MeshStandardMaterial({ color: c || 0x2f5d6e, roughness: 0.15, metalness: 0.3 }); break;
+    default: return null;
+  }
+  m.userData.shared = true;
+  lookCache.set(key, m); return m;
+}
+// Sol de la carte selon le thème
+function themedGround(kind) {
+  if (kind === "grass") { const m = lookMat("grass"); const g = m.clone(); g.map = m.map.clone(); g.map.needsUpdate = true; g.map.repeat.set(0.25, 0.25); return g; }
+  if (kind === "dirt") { const m = lookMat("dirt").clone(); m.map = lookMat("dirt").map.clone(); m.map.needsUpdate = true; m.map.repeat.set(0.25, 0.25); return m; }
+  if (kind === "tile") { const m = lookMat("tile").clone(); m.map = lookMat("tile").map.clone(); m.map.needsUpdate = true; m.map.repeat.set(0.25, 0.25); return m; }
+  const m = groundMaterial(); m.map.repeat.set(0.1, 0.1); return m;
+}
 
 function barrelMaterials() {
   const side = canvasTex(512, 256, (g, w, h) => {
@@ -117,8 +195,8 @@ function boxFaces(geo) {
   ng.dispose(); return out;
 }
 
-export function buildPlayground(renderer) {
-  const scene = new THREE.Scene();
+export function buildPlayground(renderer, MAP) {
+  const scene = new THREE.Scene(), TH = MAP.theme || {};
   const colliders = [];   // boîtes alignées { min, max, mat, climbable, disabled, mesh }
   const solids = [];      // meshes pour la collision caméra
   const props = new Map(); // id -> { type, collider, mat }
@@ -130,30 +208,30 @@ export function buildPlayground(renderer) {
   const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(58), THREE.MathUtils.degToRad(135));
   const skyScene = new THREE.Scene(), sky = new Sky(); sky.scale.setScalar(50); skyScene.add(sky);
   const u = sky.material.uniforms;
-  u.turbidity.value = 6; u.rayleigh.value = 1.6; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8; u.sunPosition.value.copy(sunDir);
+  if (TH.sunElev != null) sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(TH.sunElev), THREE.MathUtils.degToRad(TH.sunAz ?? 135));
+  u.turbidity.value = TH.turbidity ?? 6; u.rayleigh.value = TH.rayleigh ?? 1.6; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8; u.sunPosition.value.copy(sunDir);
   const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
   new THREE.CubeCamera(0.1, 100, cubeRT).update(renderer, skyScene);
   scene.background = cubeRT.texture;
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(skyScene, 0.04).texture; scene.environmentIntensity = 0.55;
   pmrem.dispose(); sky.geometry.dispose(); sky.material.dispose();
-  scene.fog = new THREE.Fog(0xb9c4cc, 60, 260);
+  scene.fog = new THREE.Fog(TH.fog ? parseInt(TH.fog, 16) : 0xb9c4cc, TH.fogNear ?? 60, TH.fogFar ?? 260);
 
-  const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
+  const sun = new THREE.DirectionalLight(TH.sunColor ? parseInt(TH.sunColor, 16) : 0xfff1dc, TH.sun ?? 2.6);
   sun.position.copy(sunDir).multiplyScalar(50); sun.castShadow = true;
   const sc = sun.shadow.camera; sc.left = -28; sc.right = 28; sc.top = 28; sc.bottom = -28; sc.near = 1; sc.far = 120; // ombres autour du joueur
   sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
-  scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x5b5246, 0.6));
+  scene.add(new THREE.HemisphereLight(TH.hemiSky ? parseInt(TH.hemiSky, 16) : 0xcfe0ff, TH.hemiGround ? parseInt(TH.hemiGround, 16) : 0x5b5246, TH.hemi ?? 0.6));
   // Lumière réutilisable pour les flashs (explosions, tirs) : jamais ajoutée/retirée → pas de recompilation des shaders
   const flashLight = new THREE.PointLight(0xffa040, 0, 30, 1.6); scene.add(flashLight);
 
   // Sol avec des ouvertures (escaliers et trappe vers le souterrain)
   const shape = new THREE.Shape([new THREE.Vector2(-200, -200), new THREE.Vector2(200, -200), new THREE.Vector2(200, 200), new THREE.Vector2(-200, 200)]);
-  for (const [x0, z0, x1, z1] of MAP.holes) shape.holes.push(new THREE.Path([new THREE.Vector2(x0, -z0), new THREE.Vector2(x0, -z1), new THREE.Vector2(x1, -z1), new THREE.Vector2(x1, -z0)]));
-  const ground = new THREE.Mesh(new THREE.ShapeGeometry(shape), groundMaterial());
+  for (const [x0, z0, x1, z1] of MAP.holes || []) shape.holes.push(new THREE.Path([new THREE.Vector2(x0, -z0), new THREE.Vector2(x0, -z1), new THREE.Vector2(x1, -z1), new THREE.Vector2(x1, -z0)]));
+  const ground = new THREE.Mesh(new THREE.ShapeGeometry(shape), themedGround(TH.ground));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; ground.matrixAutoUpdate = false; ground.updateMatrix();
-  ground.material.map.repeat.set(0.1, 0.1);
   scene.add(ground);
 
   const collider = (cx, cy, cz, sx, sy, sz, mat, climbable = true, mesh = null) => {
@@ -180,7 +258,7 @@ export function buildPlayground(renderer) {
   };
 
   // Murs d'enceinte en béton (non escaladables)
-  const wallMat = concreteMaterial(); wallMat.map.repeat.set(6, 1);
+  const wallMat = (TH.wall && lookMat(TH.wall)) || concreteMaterial(); if (!TH.wall) wallMat.map.repeat.set(6, 1);
   const H = MAP.wall.height, T = MAP.wall.thick, S = HALF * 2 + T * 2;
   staticBox(0, 0, -HALF - T / 2, S, H, T, wallMat, "concrete", false);
   staticBox(0, 0, HALF + T / 2, S, H, T, wallMat, "concrete", false);
@@ -190,7 +268,7 @@ export function buildPlayground(renderer) {
   // Conteneurs maritimes (2,44 m de large, 2,59 m de haut)
   const COLORS = [0x2f5f8a, 0x9c2f24, 0x2e6b45, 0xb5762a, 0x6d6f73, 0x8a3b1f, 0x1f4f6e];
   const CW = 2.44, CH = 2.59;
-  MAP.containers.forEach(([x, z, long, alongX, level, color], i) => {
+  (MAP.containers || []).forEach(([x, z, long, alongX, level, color], i) => {
     const len = long ? 12.19 : 6.06, hex = color ? parseInt(color, 16) : COLORS[i % COLORS.length];
     const mats = containerMaterials(hex);
     staticBox(x, level * CH, z, alongX ? len : CW, CH, alongX ? CW : len, [mats.side, mats.side, mats.roof, mats.roof, mats.side, mats.side], "metal");
@@ -203,19 +281,32 @@ export function buildPlayground(renderer) {
     tunnelWall: new THREE.MeshLambertMaterial({ color: 0x5d5a55, emissive: 0x2a2722 }), tunnelFloor: new THREE.MeshLambertMaterial({ color: 0x45433f, emissive: 0x1c1a17 }),
     tunnelCeil: new THREE.MeshLambertMaterial({ color: 0x3a3936, emissive: 0x161513 }),
   };
-  for (const b of MAP.boxes) {
-    let m = looks[b.look] || looks.concrete;
-    if (b.look === "container" || b.look === "containerRoof") { const cm = containerMaterials(parseInt(b.color, 16)); m = b.look === "container" ? cm.side : cm.roof; }
+  const lookOf = (look, color) => {
+    if (look === "container" || look === "containerRoof") { const cm = containerMaterials(parseInt(color || "6d6f73", 16)); return look === "container" ? cm.side : cm.roof; }
+    return looks[look] || lookMat(look, color) || looks.concrete;
+  };
+  const noShadow = new Set();
+  for (const b of MAP.boxes || []) {
+    const m = lookOf(b.look, b.color);
+    if (b.look === "glass" || b.look === "fence") noShadow.add(m);
     staticBox((b.min[0] + b.max[0]) / 2, b.min[1], (b.min[2] + b.max[2]) / 2, b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2], m, b.mat, b.climbable);
   }
-  // néons du souterrain (décor lumineux, sans calcul d'éclairage)
+  // décor sans collision : néons, feuillages, roues, troncs, cheminées…
   const neon = new THREE.MeshBasicMaterial({ color: 0xfff4d6 });
-  for (const d of MAP.decor) {
-    const g = new THREE.BoxGeometry(d.max[0] - d.min[0], d.max[1] - d.min[1], d.max[2] - d.min[2]);
-    g.translate((d.min[0] + d.max[0]) / 2, (d.min[1] + d.max[1]) / 2, (d.min[2] + d.max[2]) / 2); addStatic(g, neon);
+  for (const d of MAP.decor || []) {
+    const m = d.look === "light" || !d.look ? neon : lookOf(d.look, d.color);
+    let g;
+    if (d.type === "cyl") { g = new THREE.CylinderGeometry(d.r2 ?? d.r, d.r, d.y1 - d.y0, d.seg || 10); if (d.axis === "x") { g.rotateZ(Math.PI / 2); g.translate(d.x, d.y0, d.z); } else if (d.axis === "z") { g.rotateX(Math.PI / 2); g.translate(d.x, d.y0, d.z); } else g.translate(d.x, (d.y0 + d.y1) / 2, d.z); }
+    else if (d.type === "cone") { g = new THREE.ConeGeometry(d.r, d.y1 - d.y0, d.seg || 8); g.translate(d.x, (d.y0 + d.y1) / 2, d.z); }
+    else if (d.type === "sphere") { g = new THREE.IcosahedronGeometry(d.r, 1); if (d.sy) g.scale(1, d.sy, 1); g.translate(d.x, d.y, d.z); }
+    else { g = new THREE.BoxGeometry(d.max[0] - d.min[0], d.max[1] - d.min[1], d.max[2] - d.min[2]); g.translate((d.min[0] + d.max[0]) / 2, (d.min[1] + d.max[1]) / 2, (d.min[2] + d.max[2]) / 2); }
+    if (d.rotY) { const c = new THREE.Vector3(); g.computeBoundingBox(); g.boundingBox.getCenter(c); g.translate(-c.x, 0, -c.z); g.rotateY(d.rotY); g.translate(c.x, 0, c.z); }
+    addStatic(g.index ? g.toNonIndexed() : g, m);
+    if (m === neon) noShadow.add(m);
   }
-  // le souterrain est éclairé par une lumière d'ambiance (le soleil n'y entre pas grâce aux ombres)
-  const under = new THREE.PointLight(0xffe2b0, 40, 45, 1.0); under.position.set(0, -1.2, 0); scene.add(under);
+  // lumières d'ambiance (souterrain, intérieurs) : peu nombreuses, jamais ajoutées/retirées en jeu
+  const lamps = MAP.lights || ((MAP.holes || []).length ? [{ x: 0, y: -1.2, z: 0, i: 40, d: 45, c: "ffe2b0" }] : []);
+  for (const L of lamps.slice(0, 4)) { const pl = new THREE.PointLight(parseInt(L.c || "ffe2b0", 16), L.i, L.d, 1.0); pl.position.set(L.x, L.y, L.z); scene.add(pl); }
 
   // Caisses en bois (destructibles)
   const wood = new THREE.MeshStandardMaterial({ roughness: 0.85, map: canvasTex(256, 256, (g, w, h) => {
@@ -225,16 +316,16 @@ export function buildPlayground(renderer) {
     g.strokeStyle = "#5b4429"; g.lineWidth = 18; g.strokeRect(9, 9, w - 18, h - 18);
     g.beginPath(); g.moveTo(9, 9); g.lineTo(w - 9, h - 9); g.stroke();
   }) });
-  for (const c of MAP.crates) props.set(c.id, { type: "crate", collider: propBox(c.x, c.lvl * 1.1, c.z, 1.1, 1.1, 1.1, wood, "wood"), mat: wood });
+  for (const c of MAP.crates || []) props.set(c.id, { type: "crate", collider: propBox(c.x, c.lvl * 1.1, c.z, 1.1, 1.1, 1.1, wood, "wood"), mat: wood });
 
   // Barrières béton (destructibles)
   const jersey = concreteMaterial();
-  for (const b of MAP.barriers)
+  for (const b of MAP.barriers || [])
     props.set(b.id, { type: "barrier", collider: propBox(b.x, 0, b.z, b.alongX ? 3.6 : 0.7, 0.9, b.alongX ? 0.7 : 3.6, jersey, "concrete"), mat: jersey });
 
   // Bidons d'essence : explosent quand on les frappe ou qu'on leur tire dessus
   const bm = barrelMaterials(), barrelGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.92, 20);
-  for (const g of MAP.barrels) {
+  for (const g of MAP.barrels || []) {
     const col = propBox(g.x, 0, g.z, 0.6, 0.92, 0.6, [bm.side, bm.cap, bm.cap], "metal", "barrel", barrelGeo, Math.random() * Math.PI);
     props.set(g.id, { type: "barrel", collider: col, mat: bm.side });
   }
@@ -245,22 +336,43 @@ export function buildPlayground(renderer) {
     im.castShadow = im.receiveShadow = true; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); scene.add(im); solids.push(im);
   }
 
-  // Décor hors-map (entrepôts lointains, sans collision, fusionnés)
-  const shed = new THREE.MeshStandardMaterial({ color: 0x7d8288, roughness: 0.8, metalness: 0.2 });
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2, d = 70 + Math.random() * 50, w = 20 + Math.random() * 30, h = 8 + Math.random() * 14;
-    const geo = new THREE.BoxGeometry(w, h, 18 + Math.random() * 20);
-    geo.rotateY(-a); geo.translate(Math.cos(a) * d, h / 2, Math.sin(a) * d); addStatic(geo, shed);
+  // Décor hors-carte (sans collision, fusionné) : toujours AU-DELÀ des murs, jamais à l'intérieur
+  const shed = new THREE.MeshStandardMaterial({ color: 0x6d7278, roughness: 0.85, metalness: 0.15 });
+  const rnd = seeded(MAP.id ? [...MAP.id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) : 7), outside = TH.outside || "warehouses";
+  const ring = (n, fn) => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + rnd() * 0.2; fn(a, Math.cos(a), Math.sin(a)); } };
+  const edge = (cx, cz) => Math.max(Math.abs(cx), Math.abs(cz)); // distance au bord (carte carrée)
+  if (outside === "warehouses" || outside === "city") {
+    ring(outside === "city" ? 22 : 14, (a, ca, sa) => {
+      const w = 18 + rnd() * 24, dpt = 14 + rnd() * 16, h = outside === "city" ? 14 + rnd() * 40 : 8 + rnd() * 12;
+      const r = Math.hypot(w, dpt) / 2, d = HALF + 8 + r + rnd() * 40;
+      const geo = new THREE.BoxGeometry(w, h, dpt); geo.rotateY(-a); geo.translate(ca * d, h / 2, sa * d); addStatic(geo, shed);
+    });
+  }
+  if (outside === "trees" || outside === "hills") {
+    const leaves = lookMat("leavesDark"), bark = lookMat("bark");
+    for (let i = 0; i < 160; i++) {
+      const a = rnd() * Math.PI * 2, d = HALF + 4 + rnd() * 60, x = Math.cos(a) * d, z = Math.sin(a) * d;
+      if (edge(x, z) < HALF + 3) continue;
+      const h = 7 + rnd() * 9, cone = new THREE.ConeGeometry(1.8 + rnd() * 1.6, h * 0.8, 7); cone.translate(x, h * 0.6, z); addStatic(cone.toNonIndexed(), leaves);
+      const tr = new THREE.CylinderGeometry(0.2, 0.3, h * 0.3, 6); tr.translate(x, h * 0.15, z); addStatic(tr.toNonIndexed(), bark);
+    }
+    if (outside === "hills") ring(9, (a, ca, sa) => { const r = 30 + rnd() * 25, d = HALF + r * 0.6 + 25; const g = new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.32, 1); g.translate(ca * d, -2, sa * d); addStatic(g.toNonIndexed(), lookMat("grass")); });
+  }
+  if (outside === "plant") { // centrale : tours de refroidissement et pylônes au loin
+    for (const [x, z, r] of [[-HALF - 45, -20, 16], [-HALF - 50, 25, 14], [HALF + 50, -35, 17]]) {
+      const g = new THREE.CylinderGeometry(r * 0.72, r, 42, 24, 1, true); g.translate(x, 21, z); addStatic(g.toNonIndexed(), lookMat("paint", "c9c6bf"));
+    }
+    ring(16, (a, ca, sa) => { const d = HALF + 20 + rnd() * 30, w = 16 + rnd() * 18, h = 8 + rnd() * 10; const geo = new THREE.BoxGeometry(w, h, w * 0.7); geo.rotateY(-a); geo.translate(ca * (d + w * 0.5), h / 2, sa * (d + w * 0.5)); addStatic(geo, shed); });
   }
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a3d40, metalness: 0.7, roughness: 0.4 });
-  for (const [x, z] of [[-28, -28], [28, -28], [-28, 28], [28, 28]]) { const g = new THREE.CylinderGeometry(0.1, 0.14, 9, 8); g.translate(x, 4.5, z); addStatic(g.toNonIndexed(), poleMat); g.dispose(); }
+  if (!TH.noPoles) for (const [x, z] of [[-28, -28], [28, -28], [-28, 28], [28, 28]]) { const g = new THREE.CylinderGeometry(0.1, 0.14, 9, 8); g.translate(x, 4.5, z); addStatic(g.toNonIndexed(), poleMat); g.dispose(); }
 
   // Fusion : un mesh par matériau
   for (const [mat, geos] of buckets) {
     const merged = mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g), false);
     const m = new THREE.Mesh(merged, mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
-    if (mat !== shed && mat !== poleMat && mat !== neon) solids.push(m);
-    if (mat === neon) m.castShadow = m.receiveShadow = false;
+    if (mat !== shed && mat !== poleMat && mat !== neon && !(mat.transparent && mat.opacity < 0.5)) solids.push(m);
+    if (noShadow.has(mat)) m.castShadow = m.receiveShadow = false;
     geos.forEach(g => g.dispose());
   }
 
@@ -271,8 +383,9 @@ export function buildPlayground(renderer) {
     const { im, i, matrix } = p.collider.inst; im.setMatrixAt(i, alive ? matrix : zero); im.instanceMatrix.needsUpdate = true;
   };
 
-  const inHole = (x, z) => MAP.holes.some(h => x > h[0] && x < h[2] && z > h[1] && z < h[3]);
-  return { scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, spawns: MAP.spawns };
+  const holes = MAP.holes || [];
+  const inHole = (x, z) => holes.some(h => x > h[0] && x < h[2] && z > h[1] && z < h[3]);
+  return { scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP };
 }
 
 // ---------- Objets à ramasser ----------

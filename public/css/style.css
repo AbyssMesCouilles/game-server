@@ -377,3 +377,78 @@ body.menu-open .hud-bl { display: none; }
 #emoteWheel.clickable .wheel-slot:hover { background: rgba(242, 179, 61, 0.25); transform: scale(1.12); }
 .emote-btn { align-self: flex-start; }
 .emote-btn kbd { font-size: 11px; padding: 1px 6px; margin-left: 6px; border-radius: 3px; background: rgba(255,255,255,0.12); }
+
+/* ---------- Armes : rareté, rechargement près du viseur, lunette ---------- */
+.hb-slot { box-shadow: inset 0 -3px 0 var(--rar); }
+.hb-slot.on { box-shadow: 0 0 0 1px var(--accent) inset, inset 0 -3px 0 var(--rar); }
+.hb-slot.empty .hb-name { color: var(--muted); font-weight: 600; }
+.hb-fists { align-self: flex-end; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; background: rgba(9,12,17,0.6); border: 1px solid rgba(255,255,255,0.12); font-size: 16px; opacity: 0.55; }
+.hb-fists.on { opacity: 1; border-color: var(--accent); }
+.ammo-rar { font-family: var(--ui); font-size: 12px; font-weight: 600; letter-spacing: 1px; color: var(--muted); margin-top: 2px; }
+.reload-ring { position: absolute; left: 50%; top: 50%; transform: translate(-50%, 30px); text-align: center; pointer-events: none; }
+.reload-ring svg { width: 40px; height: 40px; transform: rotate(-90deg); filter: drop-shadow(0 0 3px rgba(0,0,0,0.8)); }
+.rr-bg { fill: none; stroke: rgba(0,0,0,0.45); stroke-width: 3.5; }
+.rr-arc { fill: none; stroke: var(--accent); stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 119.4; stroke-dashoffset: 119.4; }
+.reload-ring.charge .rr-arc { stroke: #8fe4ff; }
+.rr-text { font-family: var(--display); font-weight: 700; font-size: 11px; letter-spacing: 2px; color: #fff; text-shadow: 0 1px 3px #000; margin-top: 2px; }
+.rr-pips { display: flex; gap: 3px; justify-content: center; margin-top: 3px; }
+.rr-pips i { width: 5px; height: 9px; border-radius: 2px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.4); }
+.rr-pips i.on { background: #e8504a; border-color: #ffb0a0; }
+#crosshair.off { display: none; }
+.scope { position: absolute; inset: 0; pointer-events: none; }
+.scope-lens { position: absolute; inset: 0; background: radial-gradient(circle at center, transparent 0, transparent min(36vh, 36vw), rgba(0,0,0,0.92) calc(min(36vh, 36vw) + 2px), #000 70%); }
+.scope-h, .scope-v { position: absolute; left: 50%; top: 50%; background: rgba(0,0,0,0.85); }
+.scope-h { width: min(72vh, 72vw); height: 1.5px; transform: translate(-50%, -50%); }
+.scope-v { width: 1.5px; height: min(72vh, 72vw); transform: translate(-50%, -50%); }
+.scope-dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #e8504a; box-shadow: 0 0 4px #e8504a; }
+.scope.fine .scope-h, .scope.fine .scope-v { background: rgba(0,0,0,0.9); }
+.scope.fine .scope-h { height: 1px; } .scope.fine .scope-v { width: 1px; }
+.burn-fx { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s; background: radial-gradient(ellipse at center, transparent 45%, rgba(255,110,20,0.45)); }
+.burn-fx.on { opacity: 1; animation: burnFlicker .25s infinite alternate; }
+@keyframes burnFlicker { from { opacity: 0.7; } to { opacity: 1; } }
+#vignette.stun { animation: stunFlash .9s ease-out; }
+@keyframes stunFlash { 0% { opacity: 1; background: radial-gradient(ellipse at center, rgba(120,200,255,0.15) 30%, rgba(60,140,255,0.6)); } 100% { opacity: 0; } }
+.kf i svg { height: 13px; width: auto; vertical-align: -2px; color: #fff; }
+/* objets au sol : nom + rareté */
+.pick-label { position: absolute; left: 0; top: 0; text-align: center; white-space: nowrap; font-size: 12px; font-weight: 600; text-shadow: 0 1px 3px #000, 0 0 6px rgba(0,0,0,0.8); pointer-events: none; }
+.pick-label b { display: block; font-family: var(--display); font-size: 15px; letter-spacing: 1px; }
+.pick-label span { font-size: 11px; letter-spacing: 1px; }
+.pick-card { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); min-width: 280px; max-width: 420px; background: rgba(9,12,17,0.86); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; backdrop-filter: blur(6px); }
+.pick-card .wcard { border: 0; padding: 0; background: none; }
+.pc-act { margin-top: 8px; font-size: 14px; font-weight: 600; }
+.pc-act kbd, .inv-actions kbd { display: inline-block; min-width: 22px; text-align: center; padding: 1px 6px; margin-right: 6px; border-radius: 3px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.3); font-size: 12px; }
+/* fiche d'arme */
+.wcard { border-left: 3px solid var(--rar); padding: 4px 0 4px 12px; }
+.wc-head { display: flex; align-items: center; gap: 12px; }
+.wc-ico { width: 58px; height: 34px; display: grid; place-items: center; font-size: 26px; color: #fff; }
+.wc-ico svg { width: 58px; height: 28px; }
+.wc-name { font-family: var(--display); font-weight: 700; font-size: 20px; letter-spacing: 1px; color: var(--rar); line-height: 1.1; }
+.wc-rar { font-size: 12px; font-weight: 600; letter-spacing: 1px; color: var(--rar); }
+.wc-mods { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.wc-mods.on { color: var(--ok); font-weight: 600; }
+.wc-stats { margin-top: 8px; width: 100%; border-collapse: collapse; font-size: 13px; }
+.wc-stats td { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+.wc-stats td:first-child { color: var(--muted); padding-right: 14px; white-space: nowrap; }
+.wc-stats td:last-child { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* écran d'inventaire */
+.inventory { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 36; width: min(980px, 94vw); background: rgba(9,12,17,0.94); border: 1px solid var(--line); border-radius: 12px; padding: 22px 24px; backdrop-filter: blur(10px); box-shadow: 0 30px 80px rgba(0,0,0,0.6); }
+.inv-head { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; margin-bottom: 16px; font-size: 13px; }
+.inv-title { font-family: var(--display); font-weight: 700; letter-spacing: 4px; font-size: 24px; }
+.inv-body { display: grid; grid-template-columns: 1fr 340px; gap: 22px; }
+.inv-slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; align-content: start; }
+.inv-slot { position: relative; min-height: 150px; padding: 26px 8px 10px; border-radius: 8px; background: rgba(255,255,255,0.04); border: 1px solid var(--line); text-align: center; cursor: pointer; box-shadow: inset 0 -4px 0 var(--rar); transition: border-color .1s, transform .1s; }
+.inv-slot:hover { border-color: rgba(255,255,255,0.3); }
+.inv-slot.sel { border-color: var(--accent); }
+.inv-slot.held::after { content: "EN MAIN"; position: absolute; top: 6px; right: 8px; font-size: 9px; font-weight: 700; letter-spacing: 1px; color: var(--accent); }
+.inv-slot.empty { opacity: 0.5; cursor: default; }
+.inv-slot kbd { position: absolute; top: 6px; left: 8px; font-size: 11px; color: var(--muted); }
+.inv-ico { height: 46px; display: grid; place-items: center; font-size: 30px; color: #fff; }
+.inv-ico svg { width: 70px; height: 32px; }
+.inv-name { font-family: var(--display); font-weight: 700; font-size: 15px; margin-top: 8px; line-height: 1.1; }
+.inv-rar { font-size: 11px; font-weight: 700; letter-spacing: 1px; color: var(--rar); margin-top: 3px; }
+.inv-extra { font-size: 12px; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.inv-detail { min-height: 200px; }
+.inv-actions { display: flex; gap: 8px; margin-top: 14px; }
+.inv-empty { padding: 30px 0; line-height: 1.6; }
+.set-title { font-family: var(--display); letter-spacing: 2px; margin-top: 22px; font-size: 16px; }
+.seg.small button { padding: 4px 9px; }

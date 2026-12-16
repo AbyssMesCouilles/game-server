@@ -1,0 +1,653 @@
+// Armes du joueur local : inventaire de 5 emplacements, tir de chaque type d'arme (balles, plombs, ricochets,
+// charge, projectiles, lance-flammes), rechargement (chargeur ou cartouche par cartouche), corps-à-corps, lancers,
+// soins, viseur, objets au sol et projectiles. Ces méthodes sont ajoutées à PlaygroundGame.
+import * as THREE from "three";
+import S from "../../shared/stats.js";
+import { settings, keyLabel } from "./settings.js";
+import { audio } from "./audio.js";
+import { net } from "./net.js";
+import { makeItem, itemIcon } from "./items.js";
+import { weaponCard, rarColor, rarName, shortName } from "./weaponui.js";
+
+const MELEE_DUR = { knife: 0.3, bat: 0.66, baton: 0.42, pan: 0.55 };
+const GRAV = { grenade: 18, sausage: 14, pillow: 5, chicken: 0, rocket: 0, thrown_knife: 9, thrown_pan: 10 };
+const esc = t => String(t).replace(/[<>&"]/g, "");
+const tmpV = new THREE.Vector3(), tmpU = new THREE.Vector3(), tmpW = new THREE.Vector3();
+
+export const Arsenal = {
+  initArsenal() {
+    this.inv = Array.from({ length: 5 }, () => ({ k: "", r: 0, a: 0, n: 0 }));
+    this.ammo = [0, 0, 0, 0, 0]; this.ammoLock = [0, 0, 0, 0, 0];
+    this.sl = -1; this.selLock = 0;
+    this.kind = "fists"; this.st = S.stats("fists"); this.heldKey = "";
+    this.reload = null; this.pumpT = -1; this.nextShot = 0; this.meleeReady = 0; this.throwReady = 0;
+    this.charge = null; this.bloom = 0; this.swayT = 0; this.extraZoom = false; this.patternRot = 0;
+    this.downT = 0; this.stunT = 0; this.flaming = false; this.flameFx = 0;
+    this.projMeshes = new Map(); this.pickLabels = new Map(); this.pickTarget = null; this.glints = new Map();
+    this.invOpen = false; this.invSel = 0;
+  },
+
+  // ---------------- Inventaire (le serveur fait autorité, munitions prédites localement) ----------------
+  myMods(kind) { const me = net.me; return kind && kind !== "fists" ? S.activeMods(kind, me?.mods, me?.unlocked?.mods) : []; },
+  rttLock() { return (this.rtt || 120) + 250; },
+  syncInventory() {
+    const p = this.room.state.players.get(this.sid); if (!p || !p.inv) return;
+    const now = performance.now(); let changed = false;
+    for (let i = 0; i < 5; i++) {
+      const s = p.inv[i], c = this.inv[i]; if (!s) continue;
+      if (s.k !== c.k || s.r !== c.r) {
+        c.k = s.k; c.r = s.r; c.n = s.n; c.a = s.a; this.ammo[i] = s.a; this.ammoLock[i] = 0;
+        if (this.reload?.slot === i) this.cancelReload();
+        changed = true;
+      } else {
+        if (s.n !== c.n) { c.n = s.n; changed = true; }
+        c.a = s.a;
+      }
+      if (now > this.ammoLock[i] && this.ammo[i] !== c.a && this.reload?.slot !== i) { this.ammo[i] = c.a; changed = true; }
+    }
+    if (now > this.selLock && p.sl !== this.sl) { this.sl = p.sl; changed = true; }
+    if (changed) { this.refreshWeapon(); this.renderHotbar(); if (this.invOpen) this.renderInventory(); }
+  },
+  refreshWeapon() {
+    const it = this.sl >= 0 ? this.inv[this.sl] : null, kind = it && it.k ? it.k : "fists", rar = it && it.k ? it.r : 0;
+    const mods = this.myMods(kind), key = `${kind}|${rar}|${mods.join(",")}`;
+    if (key === this.heldKey) return;
+    const prev = this.kind;
+    this.heldKey = key; this.kind = kind; this.st = S.stats(kind, rar, mods);
+    this.me.setWeapon(kind, mods);
+    if (prev !== kind) {
+      this.cancelReload(); this.cancelCharge(); this.stopFlame(); this.bloom = 0; this.extraZoom = false; this.pumpT = -1;
+      this.nextShot = Math.max(this.nextShot, performance.now() + 200); // temps de sortie de l'arme
+    }
+    this.renderAmmo();
+  },
+  selectSlot(i, silent) {
+    if (this.dead) return;
+    if (i === this.sl) i = -1;                          // réappuyer sur l'emplacement actif = poings
+    if (i >= 0 && !this.inv[i].k) i = -1;
+    if (i === this.sl) return;
+    this.sl = i; this.selLock = performance.now() + 600;
+    this.room.send("inv:sel", i); this.cancelHeal();
+    this.refreshWeapon(); this.renderHotbar();
+    if (!silent) audio.play("equip");
+  },
+  cycleSlot(dir) {
+    const order = [-1, 0, 1, 2, 3, 4].filter(i => i < 0 || this.inv[i].k);
+    let k = order.indexOf(this.sl); if (k < 0) k = 0;
+    const next = order[(k + dir + order.length) % order.length];
+    if (next !== this.sl) { this.sl = next; this.selLock = performance.now() + 600; this.room.send("inv:sel", next); this.cancelHeal(); this.refreshWeapon(); this.renderHotbar(); audio.play("equip", { vol: 0.7 }); }
+  },
+  dropActive() {
+    if (this.sl < 0 || !this.inv[this.sl].k || this.dead) return;
+    this.room.send("inv:drop", this.sl); this.cancelReload(); audio.play("drop");
+  },
+  /** Même logique que le serveur : pile existante, emplacement préféré, puis libre non réservé. */
+  placeFor(kind) {
+    const D = S.def(kind); if (!D) return null;
+    if ((D.stack || 1) > 1) for (let i = 0; i < 5; i++) if (this.inv[i].k === kind && this.inv[i].n < D.stack) return { i, stack: true };
+    const prefs = settings.slotPrefs || {}, pref = Number.isInteger(prefs[D.cat]) ? prefs[D.cat] : -1;
+    if (pref >= 0 && !this.inv[pref].k) return { i: pref };
+    const reserved = new Set(Object.entries(prefs).filter(([c, s]) => c !== D.cat && Number.isInteger(s) && s >= 0).map(([, s]) => s));
+    for (let i = 0; i < 5; i++) if (!this.inv[i].k && !reserved.has(i)) return { i };
+    return null;
+  },
+
+  renderHotbar() {
+    const b = settings.binds;
+    let html = "";
+    for (let i = 0; i < 5; i++) {
+      const it = this.inv[i], D = it.k ? S.def(it.k) : null;
+      const extra = !D ? "" : (D.stack || 1) > 1 ? `×${it.n}` : D.mag ? `${this.ammo[i]}` : "";
+      html += `<div class="hb-slot ${this.sl === i ? "on" : ""} ${D ? "" : "empty"}" style="--rar:${D ? rarColor(it.r) : "transparent"}"><kbd>${keyLabel(b["slot" + (i + 1)])}</kbd>` +
+        `<div class="hb-ico">${D ? itemIcon(it.k) : ""}</div><div class="hb-name">${D ? shortName(it.k) : "vide"}</div><div class="hb-extra">${extra}</div></div>`;
+    }
+    html += `<div class="hb-fists ${this.sl < 0 ? "on" : ""}" title="Poings (réappuie sur l'emplacement actif)">✊</div>`;
+    if (this.dom.hotbar.innerHTML !== html) this.dom.hotbar.innerHTML = html;
+    this.renderAmmo();
+  },
+  renderAmmo() {
+    const it = this.sl >= 0 ? this.inv[this.sl] : null, D = it && it.k ? S.def(it.k) : null, el = this.dom.ammo;
+    if (!D) { el.classList.add("hidden"); return; }
+    const st = this.st, col = rarColor(it.r);
+    let count = "";
+    if (D.mag) { const a = this.ammo[this.sl]; count = `<div class="ammo-count ${a <= Math.ceil(st.mag * 0.25) ? "low" : ""}"><b>${a}</b><span>/ ${st.mag}</span></div>`; }
+    else if ((D.stack || 1) > 1) count = `<div class="ammo-count"><b>${it.n}</b><span>/ ${D.stack}</span></div>`;
+    const html = `<div class="ammo-name" style="color:${col}">${D.name}</div><div class="ammo-rar"><span style="color:${col}">${rarName(it.r)}</span>${st.mods.length ? " · " + st.mods.map(m => S.MODS[m].name).join(", ") : ""}</div>${count}`;
+    el.classList.remove("hidden");
+    if (el.innerHTML !== html) el.innerHTML = html;
+  },
+
+  // ---------------- Écran d'inventaire (Tab) ----------------
+  toggleInventory() { if (this.invOpen) this.closeInventory(); else this.openInventory(); },
+  openInventory() {
+    if (this.dead || this.invOpen) return;
+    this.invOpen = true; this.invSel = this.sl >= 0 ? this.sl : this.inv.findIndex(i => i.k);
+    if (this.invSel < 0) this.invSel = 0;
+    this.dom.inventory.classList.remove("hidden"); audio.play("open", { vol: 0.5 });
+    this.renderInventory();
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.onInventory?.(true);
+  },
+  closeInventory() {
+    if (!this.invOpen) return;
+    this.invOpen = false; this.dom.inventory.classList.add("hidden"); audio.play("close", { vol: 0.5 });
+    this.onInventory?.(false);
+  },
+  renderInventory() {
+    const b = settings.binds, slots = this.dom.invSlots;
+    slots.innerHTML = this.inv.map((it, i) => {
+      const D = it.k ? S.def(it.k) : null, col = D ? rarColor(it.r) : "transparent";
+      const extra = !D ? "" : (D.stack || 1) > 1 ? `×${it.n}` : D.mag ? `${this.ammo[i]} / ${S.stats(it.k, it.r, this.myMods(it.k)).mag}` : "";
+      return `<div class="inv-slot ${D ? "" : "empty"} ${i === this.invSel ? "sel" : ""} ${i === this.sl ? "held" : ""}" data-i="${i}" draggable="${D ? "true" : "false"}" style="--rar:${col}">
+        <kbd>${keyLabel(b["slot" + (i + 1)])}</kbd><div class="inv-ico">${D ? itemIcon(it.k) : ""}</div>
+        <div class="inv-name">${D ? D.name : "Emplacement libre"}</div><div class="inv-rar">${D ? rarName(it.r) : ""}</div><div class="inv-extra">${extra}</div></div>`;
+    }).join("");
+    const it = this.inv[this.invSel];
+    this.dom.invDetail.innerHTML = it && it.k
+      ? weaponCard(it.k, it.r, this.myMods(it.k)) + `<div class="inv-actions"><button class="btn small" data-inv="hold">${this.sl === this.invSel ? "EN MAIN" : "PRENDRE EN MAIN"}</button><button class="btn small ghost" data-inv="drop">LÂCHER <kbd>${keyLabel(b.drop)}</kbd></button></div>`
+      : `<div class="muted inv-empty">Emplacement libre.<br>Ramasse un objet au sol pour le remplir.</div>`;
+    if (!slots.dataset.bound) {
+      slots.dataset.bound = "1";
+      slots.addEventListener("click", e => { const el = e.target.closest(".inv-slot"); if (!el) return; this.invSel = +el.dataset.i; audio.play("click"); this.renderInventory(); });
+      slots.addEventListener("dblclick", e => { const el = e.target.closest(".inv-slot"); if (el && this.inv[+el.dataset.i].k) { this.invSel = +el.dataset.i; if (this.sl !== this.invSel) this.selectSlot(this.invSel); this.renderInventory(); } });
+      slots.addEventListener("dragstart", e => { const el = e.target.closest(".inv-slot"); if (!el) return; e.dataTransfer.setData("text/plain", el.dataset.i); e.dataTransfer.effectAllowed = "move"; });
+      slots.addEventListener("dragover", e => { if (e.target.closest(".inv-slot")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } });
+      slots.addEventListener("drop", e => {
+        const el = e.target.closest(".inv-slot"); if (!el) return; e.preventDefault();
+        const a = +e.dataTransfer.getData("text/plain"), c = +el.dataset.i; if (!(a >= 0 && a < 5) || a === c) return;
+        this.swapLocal(a, c); this.room.send("inv:move", [a, c]); this.invSel = c; audio.play("equip"); this.renderInventory(); this.renderHotbar();
+      });
+      this.dom.invDetail.addEventListener("click", e => {
+        const act = e.target.closest("[data-inv]")?.dataset.inv; if (!act) return;
+        if (act === "hold" && this.sl !== this.invSel) this.selectSlot(this.invSel);
+        if (act === "drop" && this.inv[this.invSel].k) { this.room.send("inv:drop", this.invSel); audio.play("drop"); }
+        this.renderInventory();
+      });
+    }
+  },
+  /** Échange local immédiat (le serveur confirme), munitions comprises. */
+  swapLocal(a, c) {
+    const A = this.inv[a], B = this.inv[c];
+    [A.k, B.k] = [B.k, A.k]; [A.r, B.r] = [B.r, A.r]; [A.a, B.a] = [B.a, A.a]; [A.n, B.n] = [B.n, A.n];
+    [this.ammo[a], this.ammo[c]] = [this.ammo[c], this.ammo[a]];
+    const now = performance.now(); this.ammoLock[a] = this.ammoLock[c] = now + this.rttLock();
+    if (this.sl === a) this.sl = c; else if (this.sl === c) this.sl = a;
+    this.selLock = now + 600; this.cancelReload(); this.refreshWeapon();
+  },
+
+  // ---------------- Actions de la touche d'attaque ----------------
+  attackPress() {
+    if (this.dead || this.wheel.open || this.invOpen) return;
+    switch (this.st.arch) {
+      case "melee": return this.melee();
+      case "throw": return this.throwItem();
+      case "heal": return this.startHeal(this.kind);
+      case "flame": return;                    // tir continu, géré dans updateArsenal
+      case "charge": return this.startCharge();
+      default: return this.fireGun(false);
+    }
+  },
+  attackRelease() { if (this.charge) this.releaseCharge(); },
+  quickHeal() {
+    if (this.heal) return;
+    const order = this.hp <= 40 ? ["kit", "bandage"] : ["bandage", "kit"];
+    for (const k of order) { const i = this.inv.findIndex(it => it.k === k && it.n > 0); if (i >= 0) { if (this.sl !== i) this.selectSlot(i, true); return this.startHeal(k); } }
+    audio.play("error"); this.notice("Aucun soin dans l'inventaire");
+  },
+
+  // ---------------- Visée : point visé à travers le viseur ----------------
+  aimBasis() {
+    const cam = this.camera, base = cam.getWorldDirection(new THREE.Vector3());
+    const u = new THREE.Vector3().crossVectors(base, Math.abs(base.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize();
+    const v = new THREE.Vector3().crossVectors(base, u);
+    const start = cam.position.clone().addScaledVector(base, this.scoped ? 0.2 : this.camDist);
+    return { base, u, v, start };
+  },
+  /** Distance jusqu'au premier obstacle (décor, joueur, sol) le long d'un rayon. */
+  traceAim(start, dir, range) {
+    let dist = range;
+    this.ray.set(start, dir); this.ray.far = range;
+    const hit = this.ray.intersectObjects(this.world.solids, false)[0]; if (hit) dist = hit.distance;
+    for (const r of this.remotes.values()) {
+      if (r.state.dead) continue;
+      const t = rayVsBody(start, dir, r.char.root.position, r.state.anim, r.state.down); if (t != null && t < dist) dist = t;
+    }
+    if (dir.y < 0) { const tg = -start.y / dir.y, gx = start.x + dir.x * tg, gz = start.z + dir.z * tg; if (tg > 0 && tg < dist && start.y > -0.5 && !this.world.inHole(gx, gz)) dist = tg; }
+    return dist;
+  },
+  muzzle() {
+    this.me.root.updateMatrixWorld(true);
+    const m = this.me.muzzleWorld(new THREE.Vector3());
+    if (m.distanceTo(tmpV.set(this.pos.x, this.pos.y + 1.2, this.pos.z)) > 2.3) m.set(this.pos.x, this.pos.y + 1.35, this.pos.z);
+    return m;
+  },
+  currentSpread() {
+    const st = this.st; if (!st || !st.spread || !st.mag) return 0;
+    const hs = Math.hypot(this.vel.x, this.vel.z);
+    let s = S.spreadFor(st, { aiming: this.aiming, moving: hs > 0.5 ? Math.min(1, hs / 5) : 0, sprint: this.anim === "sprint", air: !this.onGround, crouch: this.crouching && !this.slide, bloom: this.bloom });
+    if (this.downT > 0) s += 0.09;           // à terre : beaucoup moins précis
+    return s;
+  },
+  faceAim(t = 0.6) { this.facing = this.yaw; this.me.root.rotation.y = this.yaw; this.faceT = Math.max(this.faceT, t); this.me.cancelEmote(); },
+  canAct() { return !this.dead && !this.climb && !this.mantle && !this.heal && this.stunT <= 0; },
+
+  // ---------------- Armes à feu ----------------
+  fireGun(auto, chargeK = 0) {
+    const st = this.st, i = this.sl, now = performance.now();
+    if (i < 0 || !st.mag || !this.canAct() || now < this.nextShot) return;
+    if (this.reload) {
+      if (this.reload.mode === "shell" && this.ammo[i] > 0) this.cancelReload(true); // tirer interrompt : les cartouches déjà mises restent
+      else return;
+    }
+    if (this.ammo[i] <= 0) { if (!auto) audio.play("dryfire"); this.startReload(); return; }
+    this.ammo[i]--; this.ammoLock[i] = now + this.rttLock(); this.nextShot = now + st.cd;
+    this.faceAim();
+    const { base, u, v, start } = this.aimBasis(), spread = this.currentSpread(), muzzle = this.muzzle();
+    const proj = st.arch === "projectile", n = proj ? 1 : st.pellets || 1, range = st.range || 150, dirs = [];
+    this.patternRot += 1.3;
+    for (let k = 0; k < n; k++) {
+      let a, rr;
+      if (n > 1) { a = k * 2.39996 + this.patternRot; rr = spread * Math.sqrt((k + 0.5) / n) * (0.8 + Math.random() * 0.4); } // motif régulier : moins de hasard
+      else { a = Math.random() * Math.PI * 2; rr = spread * Math.sqrt(Math.random()); }
+      const dir = base.clone().addScaledVector(u, Math.cos(a) * rr).addScaledVector(v, Math.sin(a) * rr).normalize();
+      const dist = this.traceAim(start, dir, proj ? 300 : range), target = start.clone().addScaledVector(dir, dist);
+      const d = target.clone().sub(muzzle).normalize();
+      dirs.push({ x: +d.x.toFixed(4), y: +d.y.toFixed(4), z: +d.z.toFixed(4) });
+      if (st.arch === "hitscan" || st.arch === "charge") this.fx.shot(muzzle, target, { silent: st.silent, color: st.arch === "charge" ? 0x9fe8ff : null, width: st.arch === "charge" ? chargeK : 0 });
+    }
+    if (proj || st.arch === "ricochet") this.fx.shot(muzzle, muzzle.clone().addScaledVector(base, 0.3), { silent: st.silent, noTrail: true });
+    this.room.send("fire", { o: { x: +muzzle.x.toFixed(3), y: +muzzle.y.toFixed(3), z: +muzzle.z.toFixed(3) }, d: dirs, c: +chargeK.toFixed(3) });
+    audio.play("gunshot", { w: st.snd, s: st.silent, k: chargeK });
+    // recul : vertical, latéral, dispersion qui s'accumule
+    const ka = (this.aiming ? 0.65 : 1) * (this.crouching ? 0.85 : 1) * (st.bipod && this.crouching ? 0.55 : 1);
+    this.kick.pitch += st.kickUp * ka * (st.arch === "charge" ? 0.5 + chargeK : 1);
+    this.kick.yaw += (Math.random() - 0.5) * 2 * st.kickSide * ka;
+    this.kick.roll += (Math.random() - 0.5) * st.kickUp * 0.4;
+    this.me.recoil();
+    this.addTrauma(st.cat === "shotgun" ? 0.3 : st.cat === "sniper" ? (st.kind === "sniper_heavy" ? 0.55 : 0.3) : proj ? 0.25 : 0.08 * ka);
+    this.bloom = Math.min(0.06, this.bloom + (st.bloom || 0));
+    this.dom.cross.classList.remove("fire"); void this.dom.cross.offsetWidth; this.dom.cross.classList.add("fire");
+    if (st.kind === "shotgun") this.pumpT = 0;      // pompe : on réarme après chaque tir
+    if (this.ammo[i] === 0) setTimeout(() => { if (this.sl === i && !this.dead && this.ammo[i] === 0) this.startReload(); }, 280);
+    this.renderHotbar();
+  },
+
+  // Pistolet à charge : maintenir pour charger, relâcher pour tirer
+  startCharge() {
+    const i = this.sl, now = performance.now();
+    if (i < 0 || !this.canAct() || now < this.nextShot || this.reload) return;
+    if (this.ammo[i] <= 0) { audio.play("dryfire"); this.startReload(); return; }
+    this.charge = { start: now }; this.room.send("charge");
+    this.chargeSnd = audio.loop("charge", { dur: this.st.chargeTime });
+  },
+  releaseCharge() {
+    const c = this.charge; this.cancelCharge(); if (!c) return;
+    this.fireGun(false, Math.min(1, (performance.now() - c.start) / (this.st.chargeTime * 1000)));
+  },
+  cancelCharge() { this.charge = null; this.chargeSnd?.stop(); this.chargeSnd = null; },
+
+  // Lance-flammes : souffles continus
+  flameTick() {
+    const i = this.sl, st = this.st, now = performance.now();
+    if (i < 0 || !this.canAct() || this.reload) return this.stopFlame();
+    if (this.ammo[i] <= 0) { this.stopFlame(); this.startReload(); return; }
+    this.flaming = true; this.flameSnd ??= audio.loop("flame");
+    this.faceAim(0.3);
+    if (now < this.nextShot) return;
+    this.nextShot = now + st.cd;
+    this.ammo[i]--; this.ammoLock[i] = now + this.rttLock();
+    const { base, start } = this.aimBasis(), muzzle = this.muzzle();
+    const target = start.clone().addScaledVector(base, this.traceAim(start, base, st.flame.range + 4));
+    const d = target.sub(muzzle).normalize();
+    this.room.send("flame", { o: { x: +muzzle.x.toFixed(3), y: +muzzle.y.toFixed(3), z: +muzzle.z.toFixed(3) }, d: { x: +d.x.toFixed(4), y: +d.y.toFixed(4), z: +d.z.toFixed(4) } });
+    this.renderHotbar();
+  },
+  stopFlame() { if (this.flameSnd) { this.flameSnd.stop(); this.flameSnd = null; } this.flaming = false; },
+
+  // ---------------- Rechargement ----------------
+  reloadAnimMode(st) { return st.reloadMode === "shell" ? "shell" : st.reloadAnim || (st.reloadMode === "single" ? "single" : "mag"); },
+  startReload() {
+    const st = this.st, i = this.sl;
+    if (i < 0 || !st.mag || !st.reloadMode || this.reload || this.heal || this.dead || this.stunT > 0) return;
+    if (this.ammo[i] >= st.mag) return;
+    this.cancelCharge();
+    const now = performance.now(), mode = this.reloadAnimMode(st), shells = st.reloadMode === "shell" ? st.mag - this.ammo[i] : 0;
+    this.reload = { slot: i, kind: this.kind, mode: st.reloadMode, anim: mode, start: now, end: now + st.reload * 1000, shellMs: (st.shellTime || 0.5) * 1000,
+      next: now + (st.shellTime || 0.5) * 1000, mag: st.mag, shells };
+    this.room.send("reload");
+    audio.play("reload", { w: st.snd, mode, dur: st.reload, local: true });
+    this.pumpT = -1; this.renderHotbar();
+  },
+  cancelReload(byShot) {
+    const r = this.reload; if (!r) return;
+    this.reload = null; this.me.setReloadState(null);
+    if (r.mode === "shell" && byShot) { /* les cartouches déjà insérées restent dans l'arme */ }
+    this.dom.reload.classList.add("hidden");
+  },
+  updateReload(dt, now) {
+    const r = this.reload;
+    if (!r) {
+      if (this.pumpT >= 0) { // pompe après un tir
+        this.pumpT += dt; const k = (this.pumpT - 0.1) / 0.42;
+        if (k >= 1) { this.pumpT = -1; this.me.setReloadState(null); }
+        else if (k > 0) { if (!this.pumpSnd) { this.pumpSnd = true; audio.play("pump"); } this.me.setReloadState({ mode: "pump", k, phase: 0 }); }
+        else this.pumpSnd = false;
+      }
+      this.dom.reload.classList.toggle("hidden", !this.charge);
+      if (this.charge) this.paintRing(Math.min(1, (now - this.charge.start) / (this.st.chargeTime * 1000)), "CHARGE", "charge");
+      return;
+    }
+    if (this.sl !== r.slot || this.inv[r.slot].k !== r.kind || this.dead) return this.cancelReload();
+    let k;
+    if (r.mode === "shell") {
+      while (now >= r.next && this.ammo[r.slot] < r.mag) {
+        this.ammo[r.slot]++; r.next += r.shellMs; this.ammoLock[r.slot] = now + this.rttLock(); audio.play("shellIn"); this.renderHotbar();
+      }
+      if (this.ammo[r.slot] >= r.mag) { this.reload = null; this.pumpT = 0; this.dom.reload.classList.add("hidden"); return; }
+      const ph = 1 - (r.next - now) / r.shellMs;
+      this.me.setReloadState({ mode: "shell", k: 0.5, phase: Math.max(0, Math.min(1, ph)) });
+      k = (this.ammo[r.slot] + ph) / r.mag;
+      this.paintRing(k, "RECHARGEMENT", "shell", { have: this.ammo[r.slot], mag: r.mag });
+    } else {
+      k = Math.min(1, (now - r.start) / (r.end - r.start));
+      if (now >= r.end) {
+        this.ammo[r.slot] = r.mag; this.ammoLock[r.slot] = now + this.rttLock();
+        this.reload = null; this.me.setReloadState(null); this.dom.reload.classList.add("hidden"); this.renderHotbar(); return;
+      }
+      this.me.setReloadState({ mode: r.anim, k, phase: 0 });
+      this.paintRing(k, "RECHARGEMENT", "");
+    }
+  },
+  /** Anneau de progression près du viseur (rechargement, charge). */
+  paintRing(k, text, cls, shells) {
+    const el = this.dom.reload; el.classList.remove("hidden");
+    el.className = "reload-ring " + (cls || "");
+    this.dom.reloadArc.style.strokeDashoffset = (119.4 * (1 - Math.max(0, Math.min(1, k)))).toFixed(1);
+    if (this.dom.reloadText.textContent !== text) this.dom.reloadText.textContent = text;
+    const pips = shells ? Array.from({ length: shells.mag }, (_, i) => `<i class="${i < shells.have ? "on" : ""}"></i>`).join("") : "";
+    if (this.dom.reloadPips.innerHTML !== pips) this.dom.reloadPips.innerHTML = pips;
+  },
+
+  // ---------------- Corps-à-corps ----------------
+  melee() {
+    const now = performance.now(), ML = this.st.melee;
+    if (!ML || now < this.meleeReady || !this.canAct()) return;
+    this.meleeReady = now + ML.cd; this.punchCd = Math.min(0.45, ML.cd / 1000);
+    this.faceAim(0.4);
+    if (this.kind === "fists") this.me.punch(); else this.me.attack(ML.anim, MELEE_DUR[this.kind] || 0.4);
+    audio.play("swing", { w: this.kind });
+    // ce qu'on frappe devant soi (mur, conteneur, caisse, bidon) : son selon la matière
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), reach = Math.min(1.1, ML.range * 0.45), px = this.pos.x + fx * reach, pz = this.pos.z + fz * reach, py = this.pos.y + 1.2;
+    const box = this.colliders().find(b => !b.disabled && px > b.min.x - 0.3 && px < b.max.x + 0.3 && pz > b.min.z - 0.3 && pz < b.max.z + 0.3 && py > b.min.y && py < b.max.y + 0.3);
+    if (box) {
+      const isBarrel = [...this.world.props.values()].some(p => p.type === "barrel" && p.collider === box);
+      setTimeout(() => {
+        audio.play(this.kind === "pan" ? "panHit" : "punchSurface", { mat: isBarrel ? "barrel" : box.mat, vol: this.kind === "pan" ? 0.6 : 1 });
+        this.fx.dust(this.v3.set(px, py, pz), 2, box.mat === "wood" ? 0x8a6a43 : 0xa09a90, 0.3); this.addTrauma(0.15);
+      }, this.kind === "fists" ? 110 : (MELEE_DUR[this.kind] || 0.4) * 450);
+    }
+    this.kick.pitch -= 0.015; this.kick.roll += 0.01 * (this.me.punchSide || 1);
+    this.sendState(true); this.room.send("melee");
+  },
+
+  // ---------------- Lancers : grenade, couteau, poêle ----------------
+  canThrow() { const D = S.def(this.kind); return !!D && (D.arch === "throw" || !!D.throwable); },
+  /** Vitesse de départ d'un objet lancé. Grenade : lob (+3 m/s vers le haut). Couteau / poêle : la gravité est
+   *  compensée pour arriver pile au viseur (jusqu'à 25 m). Le serveur refait le même calcul de trajectoire. */
+  throwVelocity() {
+    const D = S.def(this.kind), grenade = D.arch === "throw";
+    const speed = grenade ? this.st.proj.speed : D.throwable.speed, grav = grenade ? this.st.proj.grav : D.throwable.grav;
+    const { base, start } = this.aimBasis(), hand = this.muzzle(), dist = this.traceAim(start, base, 60);
+    const d0 = start.clone().addScaledVector(base, dist).sub(hand), flat = Math.min(25, d0.length()); d0.normalize();
+    // direction envoyée au serveur, et vitesse qu'il appliquera (identique à la prévisualisation)
+    const dir = grenade ? d0 : d0.clone().multiplyScalar(speed).add(new THREE.Vector3(0, 0.5 * grav * (flat / speed), 0)).normalize();
+    const v = dir.clone().multiplyScalar(speed); if (grenade) v.y += 3;
+    return { hand, dir, v, grav };
+  },
+  throwItem() {
+    if (!this.canThrow()) return;
+    const now = performance.now();
+    if (now < this.throwReady || !this.canAct() || this.reload) return;
+    this.throwReady = now + 700;
+    const { hand, dir: d } = this.throwVelocity();
+    this.faceAim(0.5); this.me.throwAnim();
+    audio.play(this.kind === "grenade" ? "pin" : "throw");
+    this.room.send("throw", { o: { x: +hand.x.toFixed(3), y: +hand.y.toFixed(3), z: +hand.z.toFixed(3) }, d: { x: +d.x.toFixed(4), y: +d.y.toFixed(4), z: +d.z.toFixed(4) }, power: 1 });
+  },
+  /** Trajectoire prévue (en visée avec un objet à lancer). */
+  updateArc() {
+    const show = this.aiming && !this.dead && this.canThrow();
+    if (!show) { if (this.arc) this.arc.visible = false; return; }
+    if (!this.arc) {
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(40 * 3), 3));
+      this.arc = new THREE.Line(g, new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.25, gapSize: 0.15, transparent: true, opacity: 0.75, depthWrite: false }));
+      this.arc.frustumCulled = false; this.scene.add(this.arc);
+    }
+    const { hand, v, grav } = this.throwVelocity(), vel = v.clone();
+    const pos = this.arc.geometry.attributes.position, p = hand.clone();
+    let n = 0;
+    for (; n < 40; n++) {
+      pos.setXYZ(n, p.x, p.y, p.z);
+      const h = 0.045; vel.y -= grav * h; p.addScaledVector(vel, h);
+      if (p.y < this.groundAt(p, p.y + 0.05).y || this.colliders().some(b => !b.disabled && p.x > b.min.x && p.x < b.max.x && p.y > b.min.y && p.y < b.max.y && p.z > b.min.z && p.z < b.max.z)) { n++; pos.setXYZ(n < 40 ? n : 39, p.x, p.y, p.z); n++; break; }
+    }
+    this.arc.geometry.setDrawRange(0, Math.min(40, n)); pos.needsUpdate = true; this.arc.computeLineDistances(); this.arc.visible = true;
+  },
+
+  // ---------------- Étourdissement / mise à terre ----------------
+  onStun(m) {
+    if (m.down) { this.downT = Math.max(this.downT, m.ms / 1000); this.addTrauma(0.7); this.dip -= 0.3; this.kick.roll += 0.25; audio.play("bonk"); }
+    else { this.stunT = Math.max(this.stunT, m.ms / 1000); this.addTrauma(0.4); audio.play("zap"); this.dom.vignette.classList.remove("stun"); void this.dom.vignette.offsetWidth; this.dom.vignette.classList.add("stun"); }
+    this.cancelReload(); this.cancelCharge(); this.stopFlame(); this.slide = null; this.climb = null; this.mantle = null; this.me.cancelEmote();
+  },
+
+  // ---------------- Boucle ----------------
+  updateArsenal(dt) {
+    this.syncInventory();
+    const now = performance.now();
+    this.bloom = Math.max(0, this.bloom - dt * 0.12);
+    this.stunT = Math.max(0, this.stunT - dt); this.downT = Math.max(0, this.downT - dt);
+    const down = this.downT > 0 && !this.dead;
+    if (this.me.isDown !== down) this.me.setDown(down);
+    if (!this.dead) {
+      const atk = this.keysEnabled && this.keys.has(settings.binds.attack) && !this.wheel.open && !this.invOpen;
+      if (atk && this.st.arch === "flame") this.flameTick();
+      else { this.stopFlame(); if (atk && this.st.auto && this.st.mag) this.fireGun(true); }
+    } else { this.stopFlame(); this.cancelCharge(); }
+    if (this.flaming) { this.flameFx -= dt; if (this.flameFx <= 0) { this.flameFx = 0.035; this.fx.flame(this.muzzle(), this.camera.getWorldDirection(tmpW), this.st.flame.range); } }
+    this.updateReload(dt, now);
+    this.updateArc();
+    if (this.frame % 4 === 0) this.updatePickupUi();
+    this.updateProjectiles(dt);
+  },
+
+  // ---------------- Objets au sol ----------------
+  makePickup(kind, rar) {
+    const g = new THREE.Group(), it = makeItem(kind), D = S.def(kind) || {};
+    it.scale.setScalar(D.hold === "2h" ? 1.5 : D.hold === "bat" ? 1.3 : 2.0); it.visible = true; it.rotation.z = D.hold === "2h" ? 0.25 : 0; g.add(it);
+    const col = new THREE.Color(rarColor(rar));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.5, 32), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = -0.42; g.add(ring);
+    if (rar >= 2) { // colonne de lumière pour les objets rares et plus
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.18, 2.4, 10, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      beam.position.y = 0.75; g.add(beam);
+    }
+    g.traverse(o => { o.castShadow = false; });
+    return g;
+  },
+  /** Étiquettes des objets proches (nom + rareté) et invite de ramassage pour le plus proche. */
+  updatePickupUi() {
+    const pickups = this.room.state.pickups, near = [];
+    for (const [id, pk] of pickups) {
+      const d = Math.hypot(pk.x - this.pos.x, pk.z - this.pos.z), dy = Math.abs(pk.y - this.pos.y);
+      if (d < 9 && dy < 3) near.push({ id, pk, d, dy });
+    }
+    near.sort((a, b) => a.d - b.d);
+    const shown = new Set();
+    for (const { id, pk, d } of near.slice(0, 6)) {
+      if (this.dead) break;
+      const mesh = this.pickups.get(id); if (!mesh) continue;
+      const p = tmpV.copy(mesh.position); p.y += 0.55; p.project(this.camera); if (p.z > 1) continue;
+      let el = this.pickLabels.get(id);
+      if (!el) {
+        const D = S.def(pk.kind); el = document.createElement("div"); el.className = "pick-label";
+        el.innerHTML = `<b style="color:${rarColor(pk.rar)}">${D ? D.name : pk.kind}</b>${pk.n > 1 ? ` ×${pk.n}` : ""}<span style="color:${rarColor(pk.rar)}">${rarName(pk.rar)}</span>`;
+        this.dom.tags.appendChild(el); this.pickLabels.set(id, el);
+      }
+      el.style.transform = `translate(${((p.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px, ${((-p.y * 0.5 + 0.5) * innerHeight).toFixed(0)}px) translate(-50%, -100%)`;
+      el.style.opacity = Math.max(0.35, 1 - d / 9).toFixed(2);
+      shown.add(id);
+    }
+    for (const [id, el] of this.pickLabels) if (!shown.has(id)) { el.remove(); this.pickLabels.delete(id); }
+    // invite pour le plus proche à portée
+    const best = !this.dead && near.find(n => n.d < 1.9 && n.dy < 1.0);
+    this.pickTarget = best ? best.id : null;
+    let html = "";
+    if (best) {
+      const pk = best.pk, D = S.def(pk.kind), pl = this.placeFor(pk.kind), b = settings.binds;
+      const same = !D.heal && D.cat !== "throw" && this.inv.some(it => it.k === pk.kind);
+      let act;
+      if (pl && !same) act = `<span class="muted">Ramassage automatique</span>`;
+      else if (pl) act = `<kbd>${keyLabel(b.interact)}</kbd> Ramasser`;
+      else {
+        const prefs = settings.slotPrefs || {}, pref = prefs[D.cat];
+        const slot = this.sl >= 0 ? this.sl : Number.isInteger(pref) && pref >= 0 ? pref : 0, old = this.inv[slot];
+        act = `<kbd>${keyLabel(b.interact)}</kbd> Remplacer ${old.k ? `<b style="color:${rarColor(old.r)}">${esc(S.def(old.k).name)}</b>` : "l'emplacement"} par <b style="color:${rarColor(pk.rar)}">${esc(D.name)}</b>`;
+      }
+      html = weaponCard(pk.kind, pk.rar, this.myMods(pk.kind), { compact: true }) + `<div class="pc-act">${act}</div>`;
+    }
+    const el = this.dom.pickCard;
+    if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; el.classList.toggle("hidden", !html); }
+  },
+  interact() {
+    if (this.pickTarget && !this.dead) { this.room.send("pickup", this.pickTarget); audio.play("equip"); }
+  },
+
+  // ---------------- Projectiles (roquettes, grenades, poulets, saucisses, coussins, armes lancées) ----------------
+  bindProjectiles() {
+    const projs = this.room.state.projs;
+    projs.onAdd((pr, id) => {
+      const mesh = makeProjMesh(pr.kind); mesh.position.set(pr.x, pr.y, pr.z); this.scene.add(mesh);
+      const o = { mesh, kind: pr.kind, srv: new THREE.Vector3(pr.x, pr.y, pr.z), v: new THREE.Vector3(pr.vx, pr.vy, pr.vz), t: 0, trail: 0, snd: 0 };
+      pr.onChange(() => { o.srv.set(pr.x, pr.y, pr.z); o.v.set(pr.vx, pr.vy, pr.vz); });
+      this.projMeshes.set(id, o);
+      const s = this.spatial(o.srv);
+      if (pr.kind === "chicken") audio.play("cluck", s);
+      if (pr.kind === "rocket") audio.play("rocketLaunch", s);
+    });
+    projs.onRemove((_pr, id) => {
+      const o = this.projMeshes.get(id); if (!o) return;
+      o.mesh.removeFromParent(); o.mesh.traverse(m => { if (m.isMesh && m.userData.own) { m.geometry.dispose(); } });
+      this.projMeshes.delete(id);
+    });
+  },
+  updateProjectiles(dt) {
+    for (const o of this.projMeshes.values()) {
+      o.t += dt;
+      o.v.y -= (GRAV[o.kind] ?? 9) * dt; o.srv.addScaledVector(o.v, dt);
+      const m = o.mesh;
+      if (m.position.distanceToSquared(o.srv) > 16) m.position.copy(o.srv); else m.position.lerp(o.srv, Math.min(1, dt * 18));
+      if (o.kind === "rocket" || o.kind === "sausage" || o.kind === "chicken") { if (o.v.lengthSq() > 0.01) m.lookAt(tmpU.copy(m.position).add(o.v)); }
+      else if (o.kind === "grenade") { m.rotation.x += dt * 9; m.rotation.z += dt * 5; }
+      else if (o.kind.startsWith("thrown_")) { if (o.v.lengthSq() > 0.01) m.lookAt(tmpU.copy(m.position).add(o.v)); m.rotateX(o.t * 22); }
+      else if (o.kind === "pillow") { m.rotation.y += dt * 2; m.rotation.z = Math.sin(o.t * 6) * 0.2; }
+      if (o.kind === "chicken" && m.userData.wings) { const a = Math.sin(o.t * 28) * 0.9; m.userData.wings[0].rotation.z = a; m.userData.wings[1].rotation.z = -a; o.snd -= dt; if (o.snd <= 0) { o.snd = 0.7 + Math.random(); audio.play("cluck", { ...this.spatial(m.position), vol: this.spatial(m.position).vol * 0.6 }); } }
+      if (o.kind === "rocket") { o.trail -= dt; if (o.trail <= 0) { o.trail = 0.025; this.fx.trail(m.position); } }
+    }
+  },
+
+  // ---------------- Effets des autres joueurs : flammes, lueur de lunette ----------------
+  updateRemoteWeapons(dt) {
+    for (const [sid, r] of this.remotes) {
+      const p = r.state;
+      if (!p.dead && p.firing && p.weapon === "flamethrower") {
+        r.flameFx = (r.flameFx || 0) - dt;
+        if (r.flameFx <= 0) {
+          r.flameFx = 0.05; const m = r.char.muzzleWorld(new THREE.Vector3()), cp = Math.cos(p.pitch);
+          this.fx.flame(m, tmpW.set(Math.sin(p.ry) * cp, Math.sin(p.pitch), Math.cos(p.ry) * cp), 8);
+        }
+        if (!r.flameSnd) r.flameSnd = audio.loop("flame", this.spatial(r.char.root.position));
+        else r.flameSnd.set(this.spatial(r.char.root.position));
+      } else if (r.flameSnd) { r.flameSnd.stop(); r.flameSnd = null; }
+      if (p.burning && !p.dead) { r.burnFx = (r.burnFx || 0) - dt; if (r.burnFx <= 0) { r.burnFx = 0.08; this.fx.fireOn(r.char.root.position, p.down ? 0.4 : 1.0); } }
+      // lueur de la lunette : visible quand le sniper te vise (sauf cache-flamme)
+      let g = this.glints.get(sid);
+      const want = p.glint && !p.dead && r.char.root.visible;
+      if (want) {
+        if (!g) { g = this.fx.glintSprite(); this.glints.set(sid, g); }
+        const m = r.char.muzzleWorld(new THREE.Vector3()), cp = Math.cos(p.pitch);
+        const aim = tmpW.set(Math.sin(p.ry) * cp, Math.sin(p.pitch), Math.cos(p.ry) * cp), to = tmpU.copy(this.camera.position).sub(m);
+        const dist = to.length(), dot = aim.dot(to.normalize());
+        const k = Math.max(0, (dot - 0.9) / 0.1);
+        m.addScaledVector(aim, -0.35);
+        g.position.copy(m); g.scale.setScalar(Math.max(0.25, dist * 0.022) * (0.6 + k)); g.material.opacity = 0.15 + 0.85 * k; g.visible = k > 0.02;
+        g.material.rotation += dt * 0.6;
+      } else if (g) g.visible = false;
+    }
+  },
+
+  disposeArsenal() {
+    this.stopFlame(); this.cancelCharge();
+    for (const o of this.projMeshes.values()) o.mesh.removeFromParent(); this.projMeshes.clear();
+    for (const el of this.pickLabels.values()) el.remove(); this.pickLabels.clear();
+    for (const g of this.glints.values()) g.removeFromParent(); this.glints.clear();
+    for (const r of this.remotes.values()) { r.flameSnd?.stop(); r.flameSnd = null; }
+    this.arc?.removeFromParent(); this.arc = null;
+    this.dom.pickCard.classList.add("hidden"); this.dom.pickCard.dataset.html = "";
+    this.dom.reload.classList.add("hidden"); this.dom.scope.classList.add("hidden");
+    this.closeInventory();
+  },
+};
+
+// ---------------- Modèles des projectiles ----------------
+const PM = {};
+function pm(color, opts = {}) { const k = color + JSON.stringify(opts); return PM[k] ??= new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...opts }); }
+function makeProjMesh(kind) {
+  const g = new THREE.Group(), add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.userData.own = true; g.add(m); return m; };
+  switch (kind) {
+    case "rocket": {
+      add(new THREE.CylinderGeometry(0.055, 0.055, 0.5, 10).rotateX(Math.PI / 2), pm(0x56603a));
+      add(new THREE.ConeGeometry(0.055, 0.18, 10).rotateX(Math.PI / 2), pm(0x2b2f22), 0, 0, 0.34);
+      for (let i = 0; i < 4; i++) { const f = add(new THREE.BoxGeometry(0.012, 0.13, 0.12), pm(0x3a3f2c), 0, 0, -0.22); f.rotation.z = i * Math.PI / 2; f.position.set(Math.cos(i * Math.PI / 2) * 0.07, Math.sin(i * Math.PI / 2) * 0.07, -0.22); }
+      add(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffc060 }), 0, 0, -0.3);
+      break;
+    }
+    case "grenade": {
+      add(new THREE.SphereGeometry(0.075, 12, 10).scale(1, 1.2, 1), pm(0x3d4a2c, { roughness: 0.8 }));
+      add(new THREE.CylinderGeometry(0.025, 0.025, 0.05, 8), pm(0x777777, { metalness: 0.7 }), 0, 0.1, 0);
+      break;
+    }
+    case "chicken": {
+      add(new THREE.SphereGeometry(0.22, 12, 10).scale(0.85, 0.9, 1.15), pm(0xf6f2e8));
+      add(new THREE.SphereGeometry(0.11, 10, 8), pm(0xf6f2e8), 0, 0.16, 0.2);
+      add(new THREE.ConeGeometry(0.035, 0.09, 6).rotateX(Math.PI / 2), pm(0xf2a020), 0, 0.15, 0.33);
+      add(new THREE.BoxGeometry(0.03, 0.07, 0.09), pm(0xd8262b), 0, 0.28, 0.2);
+      const w1 = add(new THREE.BoxGeometry(0.22, 0.03, 0.16), pm(0xeae4d6), 0.2, 0.04, 0), w2 = add(new THREE.BoxGeometry(0.22, 0.03, 0.16), pm(0xeae4d6), -0.2, 0.04, 0);
+      w1.geometry.translate(0.1, 0, 0); w2.geometry.translate(-0.1, 0, 0); w1.position.x = 0.15; w2.position.x = -0.15;
+      g.userData.wings = [w1, w2];
+      break;
+    }
+    case "sausage": add(new THREE.CapsuleGeometry(0.07, 0.3, 4, 10).rotateX(Math.PI / 2), pm(0xa8452c, { roughness: 0.45 })); break;
+    case "pillow": add(new THREE.SphereGeometry(0.5, 16, 10).scale(1, 0.35, 0.72), pm(0xdfe8f5, { roughness: 0.95 })); break;
+    default: { // couteau / poêle lancés : le vrai modèle
+      const it = makeItem(kind.replace("thrown_", "")); it.visible = true; g.add(it);
+    }
+  }
+  g.traverse(o => { o.castShadow = kind !== "pillow"; });
+  return g;
+}
+
+/** Rayon contre le corps d'un joueur (cylindre + tête), comme sur le serveur. Retourne la distance ou null. */
+export function rayVsBody(o, d, p, anim, down) {
+  const crouch = anim === "crouch" || anim === "crouchwalk" || anim === "healcrouch", slide = anim === "slide";
+  const top = down ? 0.42 : slide ? 0.8 : crouch ? 1.0 : 1.45, headY = down ? 0.3 : slide ? 0.9 : crouch ? 1.17 : 1.63, R = down ? 0.5 : 0.36;
+  let best = null;
+  const ox = o.x - p.x, oz = o.z - p.z, a = d.x * d.x + d.z * d.z;
+  if (a > 1e-9) {
+    const b = ox * d.x + oz * d.z, c = ox * ox + oz * oz - R * R, disc = b * b - a * c;
+    if (disc >= 0) { const t = (-b - Math.sqrt(disc)) / a, y = o.y + d.y * t; if (t > 0 && y >= p.y && y <= p.y + top) best = t; }
+  }
+  const hx = o.x - p.x, hy = o.y - (p.y + headY), hz = o.z - p.z, hb = hx * d.x + hy * d.y + hz * d.z, hc = hx * hx + hy * hy + hz * hz - 0.22 * 0.22, hd = hb * hb - hc;
+  if (hd >= 0) { const t = -hb - Math.sqrt(hd); if (t > 0 && (best == null || t < best)) best = t; }
+  return best;
+}

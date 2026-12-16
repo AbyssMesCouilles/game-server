@@ -9,13 +9,16 @@ const FILE = path.join(__dirname, "..", "data", "accounts.json");
 const byToken = new Map();   // token -> account
 const byId = new Map();      // id -> account
 
-// Skins existants (seul "default" est débloqué pour l'instant)
-const SKINS = ["default", "urban", "desert", "arctic", "neon", "gold"];
+// Sauvegarde de secours signée : le joueur garde une copie de son compte (progression, mods, skins, amis).
+// Si le serveur a perdu ses comptes (redéploiement sans base de données), le jeu la renvoie et le compte est recréé.
+// La signature empêche de la modifier pour se débloquer des choses. Clé stable d'un déploiement à l'autre.
+const SECRET = process.env.SAVE_SECRET || process.env.RENDER_SERVICE_ID || "proto-dev-secret";
+const sign = data => crypto.createHmac("sha256", SECRET).update(data).digest("base64url");
 
 let db = null;
 function addRaw(list) {
   for (const a of list) {
-      const acc = { skins: ["default"], ...a, friends: new Set(a.friends), incoming: new Set(a.incoming), outgoing: new Set(a.outgoing) };
+      const acc = { ...a, friends: new Set(a.friends), incoming: new Set(a.incoming), outgoing: new Set(a.outgoing) };
       byToken.set(acc.token, acc); byId.set(acc.id, acc);
   }
 }
@@ -37,6 +40,30 @@ async function load() {
 let saveTimer = null;
 const dirty = new Set();
 const plain = a => ({ ...a, friends: [...a.friends], incoming: [...a.incoming], outgoing: [...a.outgoing] });
+/** Copie signée du compte, gardée par le joueur. */
+function backupOf(acc) {
+  const data = JSON.stringify({ ...plain(acc), savedAt: Date.now() });
+  return { d: Buffer.from(data).toString("base64"), s: sign(data) };
+}
+/** Recrée un compte perdu à partir de la copie du joueur (si la signature est valide et le jeton identique). */
+function restore(token, backup) {
+  try {
+    if (!backup || typeof backup.d !== "string" || typeof backup.s !== "string" || backup.d.length > 400000) return null;
+    const data = Buffer.from(backup.d, "base64").toString("utf8");
+    if (sign(data) !== backup.s) return null;
+    const a = JSON.parse(data);
+    if (!a || a.token !== token || !a.id) return null;
+    if (byId.has(a.id)) return byId.get(a.id);
+    let name = cleanName(a.name) || "Joueur";
+    const taken = findByName(name);
+    if (taken) name = (name.slice(0, 12) + Math.floor(1000 + Math.random() * 9000)).slice(0, 16);
+    delete a.savedAt;
+    const acc = { ...a, name, friends: new Set(a.friends || []), incoming: new Set(a.incoming || []), outgoing: new Set(a.outgoing || []) };
+    byToken.set(acc.token, acc); byId.set(acc.id, acc); save(acc);
+    console.log(`Compte restauré depuis la sauvegarde du joueur : ${acc.name}`);
+    return acc;
+  } catch { return null; }
+}
 /** Sauvegarde différée (regroupe les écritures). save(acc) ne réécrit que ce compte en base. */
 function save(acc) {
   if (acc) dirty.add(acc.id); else for (const id of byId.keys()) dirty.add(id);
@@ -68,14 +95,15 @@ function findByName(name) {
 }
 
 /** Retrouve ou crée le compte lié au token du navigateur. Lève une erreur si le pseudo est pris. */
-function login(token, rawName) {
+function login(token, rawName, backup) {
   let acc = typeof token === "string" && token.length >= 16 ? byToken.get(token) : null;
   if (acc) return acc;
+  if (typeof token === "string" && token.length >= 16 && backup) { acc = restore(token, backup); if (acc) return acc; }
   const name = cleanName(rawName);
   if (!name) throw new Error("Pseudo invalide (3 à 16 caractères, lettres/chiffres/_/-).");
   if (findByName(name)) throw new Error("Pseudo déjà pris, choisis-en un autre.");
-  acc = { id: crypto.randomUUID(), token: crypto.randomBytes(24).toString("hex"), name, skin: "default", skins: ["default"],
-          friends: new Set(), incoming: new Set(), outgoing: new Set() };
+  acc = { id: crypto.randomUUID(), token: crypto.randomBytes(24).toString("hex"), name, skin: "default",
+          unlocked: { skins: ["default"], emotes: [], mods: [] }, friends: new Set(), incoming: new Set(), outgoing: new Set() };
   byToken.set(acc.token, acc); byId.set(acc.id, acc); save(acc);
   return acc;
 }
@@ -91,9 +119,9 @@ function rename(acc, rawName) {
 }
 
 function selectSkin(acc, skin) {
-  if (!SKINS.includes(skin) || !acc.skins.includes(skin)) return false;
+  if (typeof skin !== "string" || !(acc.unlocked?.skins || []).includes(skin)) return false;
   acc.skin = skin; save(acc); return true;
 }
 
 const ready = load();
-module.exports = { ready, login, rename, selectSkin, byId, byToken, findByName, save, cleanName, SKINS };
+module.exports = { ready, login, rename, selectSkin, byId, byToken, findByName, save, cleanName, backupOf };

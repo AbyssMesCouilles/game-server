@@ -1,45 +1,37 @@
 // Partie Playground : joueur local (déplacements, sprint, endurance, accroupi, escalade, visée),
 // joueurs distants synchronisés, coups, bidons explosifs, ragdoll, effets caméra et HUD.
 import * as THREE from "three";
-import { Character, EMOTES, makeItem } from "./character.js";
-import { buildPlayground } from "./world.js";
+import { Character, EMOTES } from "./character.js";
+import { getWorld } from "./world.js";
 import { Effects } from "./effects.js";
 import { settings, keyLabel } from "./settings.js";
 import { audio } from "./audio.js";
+import { Arsenal } from "./arsenal.js";
+import { itemIcon } from "./items.js";
+import { rarColor, rarName } from "./weaponui.js";
+import S from "../../shared/stats.js";
 
-const RADIUS = 0.35, HEIGHT = 1.8, CROUCH_HEIGHT = 1.25, STEP = 0.4, GRAVITY = 22, JUMP_V = 7.2;
-const SPEED = { jog: 5.2, sprint: 8.2, aim: 3.0, crouch: 2.3 };
+// Déplacements plus nerveux : accélération franche au sol, vrai contrôle en l'air
+const RADIUS = 0.35, HEIGHT = 1.8, CROUCH_HEIGHT = 1.25, STEP = 0.4, GRAVITY = 22, JUMP_V = 7.4;
+const SPEED = { jog: 5.6, sprint: 8.8, aim: 3.4, crouch: 2.6 };
+const ACCEL = { ground: 20, air: 6, stunned: 1.5 };
 const VAULT_MAX = 1.3, CLIMB_MAX = 2.75, CLIMB_SPEED = 4.4, MANTLE_TIME = 0.3, LEDGE_REACH = 0.6;
 const STAMINA = { max: 100, sprint: 17, climb: 14, vault: 5, regen: 24, delay: 0.8, recover: 25 };
-// Armes : dispersion en radians (hanche / visée / mouvement / sprint / en l'air), recul, chargeur, rechargement
-const GUNS = {
-  pistol:  { name: "Pistolet", mag: 12, reload: 1.3, cd: 170, auto: false, pellets: 1, hip: 0.028, aim: 0.004, move: 0.02, sprint: 0.04, air: 0.05, kick: 0.04, bloom: 0.006, range: 120 },
-  ar:      { name: "Fusil d'assaut", mag: 30, reload: 2.0, cd: 95, auto: true, pellets: 1, hip: 0.035, aim: 0.007, move: 0.03, sprint: 0.05, air: 0.06, kick: 0.022, bloom: 0.004, range: 150 },
-  shotgun: { name: "Pompe", mag: 5, reload: 2.4, cd: 850, auto: false, pellets: 10, hip: 0.11, aim: 0.075, move: 0.02, sprint: 0.03, air: 0.04, kick: 0.09, bloom: 0, range: 45 },
-};
-const HEALS = { bandage: { time: 2.0, label: "🩹 Bandage… reste immobile" }, kit: { time: 8.0, label: "➕ Kit de soin… reste immobile" } };
-const SLIDE = { speed: 11, decay: 1.7, min: 3.2, max: 1.1, cooldown: 0.7 };
-const SLOTS = ["fists", "pistol", "primary", "bandage", "kit"];
+const HEALS = { bandage: { label: "🩹 Bandage… reste immobile" }, kit: { label: "➕ Kit de soin… reste immobile" } };
+const SLIDE = { speed: 12, decay: 1.6, min: 3.4, max: 1.15, cooldown: 0.7 };
 const INTERP_MS = 110; // les autres joueurs sont affichés 110 ms dans le passé : mouvement fluide même avec un ping instable
 const RAG_LINKS = [[0, 1], [1, 2], [1, 3], [1, 4], [3, 4], [0, 9], [0, 10], [9, 10], [3, 9], [4, 10], [3, 10], [4, 9], [0, 3], [0, 4], [2, 3], [2, 4],
   [3, 5], [5, 7], [4, 6], [6, 8], [9, 11], [11, 13], [10, 12], [12, 14]];
 const RAG_R = [0.15, 0.16, 0.12, 0.09, 0.09, 0.07, 0.07, 0.06, 0.06, 0.1, 0.1, 0.08, 0.08, 0.07, 0.07];
-const PICKUP_GLOW = { bandage: 0x4fd18b, kit: 0xff5252, ar: 0x46b6ff, shotgun: 0xffa040 };
-const SEND_INTERVAL = 0.05, HIP = 0.95;
-const WEAPON_ICON = { fists: "✊", explosion: "💥", pistol: "🔫", ar: "🔫", shotgun: "💥", headshot: "🎯" };
+const SEND_INTERVAL = 0.05;
+const killIcon = w => w === "headshot" ? "🎯" : w === "explosion" ? "💥" : w === "flamethrower" ? "🔥" : itemIcon(w) === "·" ? "☠" : itemIcon(w);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-let world = null; // la map est construite une seule fois
-const GUN_SVG = {
-  pistol: `<svg viewBox="0 0 40 24"><path d="M4 6h30v6H16l-2 9H8l2-9H4z" fill="currentColor"/></svg>`,
-  ar: `<svg viewBox="0 0 60 24"><path d="M2 8h10l2-2h30v3h12v3H44v2h-6l-1 8h-5l1-8H22l-3 7h-5l2-7H2z" fill="currentColor"/></svg>`,
-  shotgun: `<svg viewBox="0 0 60 24"><path d="M2 9h14l3-2h39v3H40v3h-8v-2H20l-4 10h-6l3-9H2z" fill="currentColor"/></svg>`,
-};
 
 export class PlaygroundGame {
   constructor({ renderer, camera, room, mySessionId }) {
     this.renderer = renderer; this.camera = camera; this.room = room; this.sid = mySessionId;
-    world ??= buildPlayground(renderer);
+    const world = getWorld(renderer);
     this.world = world; this.scene = world.scene;
     for (const id of world.props.keys()) world.setProp(id, true);
     this.fx = new Effects(this.scene, world.flashLight);
@@ -58,15 +50,13 @@ export class PlaygroundGame {
     this.hp = 100; this.shownHp = 100; this.dead = false; this.aiming = false;
     this.punchCd = 0; this.punchReady = 0; this.sendT = 0; this.stepDist = 0; this.climbSnd = 0; this.airTime = 0; this.heartT = 0;
     this.camPivot = new THREE.Vector3(); this.camDist = 3.2; this.fov = settings.fov;
-    this.trauma = 0; this.kick = { pitch: 0, roll: 0 }; this.dip = 0; this.bobPhase = 0; this.shakeT = 0;
+    this.trauma = 0; this.kick = { pitch: 0, roll: 0, yaw: 0 }; this.dip = 0; this.bobPhase = 0; this.shakeT = 0;
     this.wheel = { open: false, x: 0, y: 0, sel: -1 };
     this.ray = new THREE.Raycaster();
     this.anim = "idle";
-    // Inventaire : poings, pistolet (munitions infinies, chargeur de 12), bandages
-    this.slot = "pistol"; this.mags = { pistol: 12, ar: 30, shotgun: 5 }; this.primary = ""; this.reloadT = 0; this.nextShot = 0; this.faceT = 0; this.bloom = 0;
-    this.heal = null; this.slide = null; this.slideCd = 0; this.pickups = new Map(); this.bandages = 2; this.kits = 0;
-    this.sprintOn = false; this.crouchOn = false; this.spread = 0; this.frustum = new THREE.Frustum(); this.projM = new THREE.Matrix4(); this.frame = 0;
-    this.me.setWeapon("pistol");
+    this.faceT = 0; this.heal = null; this.slide = null; this.slideCd = 0; this.pickups = new Map();
+    this.sprintOn = false; this.crouchOn = false; this.frustum = new THREE.Frustum(); this.projM = new THREE.Matrix4(); this.frame = 0;
+    this.initArsenal();
     this.v1 = new THREE.Vector3(); this.v2 = new THREE.Vector3(); this.v3 = new THREE.Vector3();
 
     const $ = id => document.getElementById(id);
@@ -77,11 +67,15 @@ export class PlaygroundGame {
       hints: $("hints"), vignette: $("vignette"), prompt: $("climbPrompt"), dmg: $("dmgPop"), canvas: renderer.domElement,
       hotbar: $("hotbar"), ammo: $("ammo"), healBar: $("healBar"), healFill: $("healFill"), healLabel: $("healLabel"),
       chLines: [...document.querySelectorAll("#crosshair .ch-line")], score: $("scoreboard"), scoreBody: $("scoreBody"),
+      reload: $("reloadRing"), reloadArc: $("reloadArc"), reloadText: $("reloadText"), reloadPips: $("reloadPips"), scope: $("scope"),
+      pickCard: $("pickCard"), inventory: $("inventory"), invSlots: $("invSlots"), invDetail: $("invDetail"), burn: $("burnFx"),
     };
+    this.room.send("inv:prefs", settings.slotPrefs || {});
     this.renderHotbar();
     this.buildWheel(); this.renderHints(); this.updateHpUi(true);
     this.bindInput();
     this.bindRoom();
+    this.bindProjectiles();
   }
 
   // ---------------- Réseau ----------------
@@ -92,8 +86,7 @@ export class PlaygroundGame {
     room.onMessage("respawn", m => {
       if (m.sid === this.sid) {
         this.teleport(m); this.dead = false; this.hp = 100; this.stopRagdoll(this.me);
-        this.reloadT = 0; this.me.setReload(-1); this.mags.pistol = GUNS.pistol.mag;
-        this.slot = "fists"; this.selectSlot("pistol", true); // l'arme du mort ne reste pas en main
+        this.cancelReload(); this.downT = this.stunT = 0; this.selLock = 0; this.heldKey = "";
         this.dom.death.classList.add("hidden"); audio.play("spawn"); this.updateHpUi(true);
       } else {
         const r = this.remotes.get(m.sid); if (!r) return;
@@ -110,15 +103,42 @@ export class PlaygroundGame {
       else { const r = this.remotes.get(m.sid); if (r) audio.play("healed", this.spatial(r.char.root.position)); }
     });
     room.onMessage("pickup", m => {
-      const at = this.v1.set(m.x, m.y + 0.5, m.z);
-      if (m.sid === this.sid) { audio.play(GUNS[m.kind] ? "equip" : "pickup"); audio.play("pickup"); this.notice(`${{ bandage: "Bandage", kit: "Kit de soin", ar: "Fusil d'assaut", shotgun: "Pompe" }[m.kind]} ramassé`); }
+      const at = this.v1.set(m.x, m.y + 0.5, m.z), D = S.def(m.kind);
+      if (m.sid === this.sid) { audio.play(D?.mag || D?.melee ? "equip" : "pickup"); audio.play("pickup"); if (D) this.notice(`${D.name} ${D.mag || D.melee ? `(${rarName(m.rar)}) ` : ""}ramassé`, rarColor(m.rar)); }
       else audio.play("pickup", this.spatial(at));
     });
     room.state.pickups.onAdd((pk, id) => {
-      const mesh = this.makePickup(pk.kind); mesh.position.set(pk.x, pk.y + 0.45, pk.z); mesh.userData.phase = Math.random() * 6; mesh.userData.y = pk.y;
+      const mesh = this.makePickup(pk.kind, pk.rar); mesh.position.set(pk.x, pk.y + 0.45, pk.z); mesh.userData.phase = Math.random() * 6; mesh.userData.y = pk.y;
       this.scene.add(mesh); this.pickups.set(id, mesh);
     });
-    room.state.pickups.onRemove((_pk, id) => { const m = this.pickups.get(id); if (m) { this.fx.dust(m.position, 3, 0xffffff, 0.4); m.removeFromParent(); this.pickups.delete(id); } });
+    room.state.pickups.onRemove((_pk, id) => {
+      const m = this.pickups.get(id); if (m) { this.fx.dust(m.position, 3, 0xffffff, 0.4); m.removeFromParent(); this.pickups.delete(id); }
+      const l = this.pickLabels.get(id); if (l) { l.remove(); this.pickLabels.delete(id); }
+    });
+    room.onMessage("stun", m => this.onStun(m));
+    room.onMessage("reload", m => {
+      const r = this.remotes.get(m.sid); if (!r) return;
+      r.char.playReload(m.mode, m.dur, m.shells, m.shellTime);
+      const s = this.spatial(r.char.root.position);
+      if (s.vol > 0.03) audio.play("reload", { ...s, vol: s.vol * 0.8, w: S.def(m.w)?.snd, mode: m.mode, dur: m.dur, shells: m.shells, shellTime: m.shellTime });
+    });
+    room.onMessage("melee", m => {
+      const r = this.remotes.get(m.sid); if (!r) return;
+      const ML = S.def(m.w)?.melee;
+      if (m.w === "fists" || !ML) r.char.punch(); else r.char.attack(ML.anim, { knife: 0.3, bat: 0.66, baton: 0.42, pan: 0.55 }[m.w] || 0.4);
+      audio.play("swing", { ...this.spatial(r.char.root.position), w: m.w });
+    });
+    room.onMessage("throwfx", m => { const r = this.remotes.get(m.sid); if (r) { r.char.throwAnim(); audio.play(m.w === "grenade" ? "pin" : "throw", this.spatial(r.char.root.position)); } });
+    room.onMessage("projfx", m => {
+      const at = new THREE.Vector3(m.x, m.y, m.z), sp = this.spatial(at);
+      if (m.k === "boing") { audio.play("boing", sp); this.fx.dust(at, 2, 0xc9a27a, 0.3); }
+      else if (m.k === "poof") { audio.play("poof", sp); this.fx.poof(at); }
+      else if (m.k === "clink") audio.play("clink", sp);
+      else if (m.k === "clang") audio.play("clang", sp);
+      else if (m.k === "bonk") audio.play("panHit", sp);
+      else if (m.k === "stab") audio.play("meleeHit", { ...sp, w: "knife" });
+    });
+    room.onMessage("unlock", list => this.onUnlock?.(list));
     room.onMessage("restore", m => m.ids.forEach(id => {
       this.world.setProp(id, true);
       const c = this.world.props.get(id)?.collider; if (c) this.fx.dust(this.center(c), 4, 0xbbbbbb);
@@ -128,13 +148,9 @@ export class PlaygroundGame {
       if (sid === this.sid) {
         p.onChange(() => {
           if (p.hp !== this.hp) { this.hp = p.hp; this.updateHpUi(); }
-          if (p.bandages !== this.bandages || p.kits !== this.kits) { this.bandages = p.bandages; this.kits = p.kits; this.renderHotbar(); }
-          if (p.primary !== this.primary) {
-            const had = this.primary; this.primary = p.primary;
-            if (p.primary) { this.mags[p.primary] = GUNS[p.primary].mag; if (!had && !this.dead) this.selectSlot("primary", true); else if (this.slot === "primary") this.me.setWeapon(p.primary); }
-            else if (this.slot === "primary") this.selectSlot("pistol", true);
-            this.renderHotbar();
-          }
+          if (p.burning !== this.burning) { this.burning = p.burning; this.dom.burn.classList.toggle("on", p.burning); if (p.burning) audio.play("burn"); }
+          if (!p.down && this.downT > 0.15) this.downT = 0.15;
+          if (!p.stunned && this.stunT > 0.15) this.stunT = 0.15;
           if (!p.healing && this.heal && performance.now() - this.heal.start > 400) this.cancelHeal(true);
           this.updatePlayerCount();
         });
@@ -160,7 +176,6 @@ export class PlaygroundGame {
           r.emoteSeq = p.emoteSeq;
           if (p.emote) { r.char.playEmote(p.emote); r.danceStop?.(); r.danceStop = EMOTES.find(e => e.id === p.emote)?.music ? audio.dance(p.emote, { ...this.spatial(r.char.root.position), vol: this.spatial(r.char.root.position).vol * 0.8 }) : null; }
         }
-        if (p.punchSeq !== r.punchSeq) { r.punchSeq = p.punchSeq; r.char.punch(); audio.play("swing", this.spatial(r.char.root.position)); }
         if (p.anim !== "emote") {
           if ((r.prevAnim === "fall" || r.prevAnim === "jump") && !["fall", "jump", "climb"].includes(p.anim)) {
             r.char.land(0.5); audio.play("land", { ...this.spatial(r.char.root.position), mat: this.groundAt(r.target).mat, k: 0.5 });
@@ -169,8 +184,10 @@ export class PlaygroundGame {
         }
         r.prevAnim = p.anim;
         r.char.setAimPitch(p.anim === "aim" ? p.pitch : p.pitch * 0.4);
-        r.char.setAiming(p.anim === "aim" && !!GUNS[p.weapon]);
-        if (r.char.weapon !== p.weapon) r.char.setWeapon(p.weapon);
+        r.char.setAiming(p.anim === "aim" && !!S.def(p.weapon)?.mag);
+        if (r.char.weapon !== p.weapon || r.wmods !== p.wmods) { r.wmods = p.wmods; r.char.setWeapon(p.weapon, p.wmods ? p.wmods.split(",") : []); }
+        if (r.char.isDown !== p.down) r.char.setDown(p.down);
+        if (r.char.stunned !== p.stunned) { r.char.setStunned(p.stunned); if (p.stunned) this.fx.zap(this.v1.copy(r.char.root.position).setY(r.char.root.position.y + 1.2)); }
         r.char.setLean(p.anim === "sprint" ? 0.14 : 0, 0);
         r.tag.querySelector(".nt-hp > div").style.width = p.hp + "%";
       });
@@ -178,38 +195,44 @@ export class PlaygroundGame {
     });
     players.onRemove((_p, sid) => {
       const r = this.remotes.get(sid); if (!r) return;
-      this.ragdolls.delete(r.char); r.char.dispose(); r.tag.remove(); this.remotes.delete(sid); this.updatePlayerCount();
+      this.ragdolls.delete(r.char); r.char.dispose(); r.tag.remove(); r.flameSnd?.stop(); this.glints.get(sid)?.removeFromParent(); this.glints.delete(sid);
+      this.remotes.delete(sid); this.updatePlayerCount();
     });
   }
 
   onHit(m) {
     const imp = m.impulse ? new THREE.Vector3(m.impulse.x, m.impulse.y, m.impulse.z) : null;
+    const melee = S.def(m.weapon)?.arch === "melee" && m.weapon !== "fists";
+    if (m.burn) { if (m.target === this.sid) { this.flashDamage(m.amount, true); audio.play("burn", { vol: 0.6 }); } return; }
     if (m.target === this.sid) {
       audio.play("hurt"); this.flashDamage(m.amount); this.me.flash(); this.cancelHeal();
-      const soft = this.aiming && m.weapon !== "explosion" ? 0.2 : 1; // en visée : effets très atténués pour pouvoir riposter
-      this.addTrauma((m.weapon === "explosion" ? 0.8 : 0.45) * soft);
+      if (melee) audio.play("meleeHit", { w: m.weapon });
+      const boom = m.weapon === "explosion" || m.weapon === "rpg" || m.weapon === "grenade" || m.weapon === "chicken";
+      const soft = this.aiming && !boom ? 0.2 : 1; // en visée : effets très atténués pour pouvoir riposter
+      this.addTrauma((boom ? 0.8 : 0.45) * soft);
       this.kick.pitch += (0.06 + m.amount * 0.002) * soft; this.kick.roll += (Math.random() - 0.5) * 0.12 * soft;
       if (imp && !this.dead) { // propulsion selon ce qu'on subit
         this.vel.addScaledVector(imp, this.aiming ? 0.5 : 1); if (imp.y > 0) { this.onGround = false; this.airTime = 0.2; }
-        this.stun = m.weapon === "explosion" ? 0.6 : 0.25; this.climb = null; this.mantle = null; this.me.cancelEmote();
+        this.stun = boom ? 0.6 : 0.25; this.climb = null; this.mantle = null; this.me.cancelEmote();
         const side = Math.sign(imp.x * Math.cos(this.facing) - imp.z * Math.sin(this.facing)) || 1;
         this.me.flinch(side);
       }
     } else {
       const r = this.remotes.get(m.target);
       const head = m.weapon === "headshot";
+      if (melee) audio.play("meleeHit", { ...(r ? this.spatial(r.char.root.position) : {}), w: m.weapon, vol: m.attacker === this.sid ? 1 : undefined });
       if (m.attacker === this.sid) {
-        audio.play(m.weapon === "pistol" || head ? "flesh" : "hit"); audio.play(head ? "headshot" : "hitmarker");
+        if (!melee) audio.play(S.def(m.weapon)?.mag || head ? "flesh" : "hit"); audio.play(head ? "headshot" : "hitmarker");
         const hm = this.dom.hit; hm.className = ""; void hm.offsetWidth; hm.className = head ? "show head" : "show"; this.addTrauma(0.1);
         if (r) this.damageNumber(r.char.root.position, m.amount, head);
-      } else if (r) audio.play(m.weapon === "pistol" || head ? "flesh" : "hit", this.spatial(r.char.root.position));
+      } else if (r && !melee) audio.play(S.def(m.weapon)?.mag || head ? "flesh" : "hit", this.spatial(r.char.root.position));
       r?.char.flinch(Math.random() < 0.5 ? -1 : 1); r?.char.flash();
     }
   }
 
   onKill(m) {
     const el = document.createElement("div"); el.className = "kf";
-    const icon = WEAPON_ICON[m.weapon] || "☠";
+    const icon = killIcon(m.weapon);
     if (m.self) { el.innerHTML = `<span></span><i>${icon}</i><span class="muted">s'est fait exploser</span>`; el.querySelector("span").textContent = m.victim; }
     else { el.innerHTML = `<b></b><i>${icon}</i><span></span>`; el.querySelector("b").textContent = m.killer; el.querySelector("span").textContent = m.victim; }
     if (m.streak >= 3 && !m.self) { const st = document.createElement("span"); st.className = "kf-streak"; st.textContent = ` 🔥${m.streak}`; el.appendChild(st); }
@@ -235,12 +258,13 @@ export class PlaygroundGame {
   }
 
   onExplode(m) {
-    const at = new THREE.Vector3(m.x, m.y - 0.5, m.z);
-    this.fx.explosion(at);
+    const at = new THREE.Vector3(m.x, m.y - 0.5, m.z), gy = this.groundAt({ x: m.x, y: m.y + 0.3, z: m.z }, m.y + 0.3).y;
+    this.fx.explosion(at, m.kind, gy > -1e8 ? gy : at.y);
     const d = at.distanceTo(this.camera.position);
-    const s = this.spatial(at); s.vol = Math.max(0.35, 1 - d / 60);
-    audio.play("explosion", s); setTimeout(() => audio.play("debris", { ...s, vol: s.vol * 0.6 }), 350);
-    this.addTrauma(clamp(1.1 - d / 22, 0, 1));
+    const s = this.spatial(at); s.vol = Math.max(0.35, 1 - d / (m.kind === "rocket" ? 90 : 60));
+    if (m.kind === "chicken") { audio.play("explosion", { ...s, small: true }); audio.play("cluck", s); }
+    else { audio.play("explosion", { ...s, big: m.kind === "rocket", small: m.kind === "grenade" }); setTimeout(() => audio.play("debris", { ...s, vol: s.vol * 0.6 }), 350); }
+    this.addTrauma(clamp((m.kind === "rocket" ? 1.4 : 1.1) - d / (m.kind === "rocket" ? 30 : 22), 0, 1));
     const barrel = this.world.props.get(m.id);
     if (barrel) { this.world.setProp(m.id, false); this.fx.debris(this.center(barrel.collider), new THREE.Vector3(0.6, 0.9, 0.6), barrel.mat, at, 12); }
     for (const id of m.destroyed) {
@@ -267,19 +291,29 @@ export class PlaygroundGame {
 
   /** Tir reçu du serveur : traînées, son et impacts (le tireur a déjà vu ses propres traînées). */
   onShot(m) {
-    const o = this.v3.set(m.o.x, m.o.y, m.o.z).clone();
+    const o = this.v3.set(m.o.x, m.o.y, m.o.z).clone(), D = S.def(m.w) || {};
+    const ricochet = D.arch === "ricochet";
     if (m.sid !== this.sid) {
       const r = this.remotes.get(m.sid), from = r && r.char.held ? r.char.muzzleWorld(new THREE.Vector3()) : o;
       r?.char.recoil();
-      for (const e of m.ends) this.fx.shot(from, new THREE.Vector3(e.x, e.y, e.z));
-      const d = o.distanceTo(this.camera.position), s = this.spatial(o); s.vol = Math.max(0.2, 1 - d / 90);
-      audio.play("gunshot", { ...s, far: d > 30, w: m.w });
+      if (!ricochet) for (const e of m.ends) this.fx.shot(from, new THREE.Vector3(e.x, e.y, e.z), { silent: !!m.s, color: D.arch === "charge" ? 0x9fe8ff : null });
+      else this.fx.shot(from, null, { silent: !!m.s, noTrail: true });
+      // un silencieux porte beaucoup moins loin ; le sniper lourd s'entend de très loin
+      const d = o.distanceTo(this.camera.position), reach = (m.s ? 35 : 90) * Math.max(0.6, D.loud || 1), s = this.spatial(o);
+      s.vol = Math.max(m.s ? 0.05 : 0.2, 1 - d / reach) * Math.min(1.3, 0.7 + (D.loud || 1) * 0.3);
+      audio.play("gunshot", { ...s, far: d > 30, w: D.snd || m.w, s: !!m.s });
+      if (m.w === "shotgun" && r) setTimeout(() => { r.char.playReload("pump", 0.45); audio.play("pump", this.spatial(r.char.root.position)); }, 120);
+    }
+    if (ricochet) { // trajet complet avec les rebonds
+      const pts = [m.sid === this.sid ? o : (this.remotes.get(m.sid)?.char.muzzleWorld(new THREE.Vector3()) || o)];
+      for (const e of m.ends) { pts.push(new THREE.Vector3(e.x, e.y, e.z)); if (e.h === "w" && e.mid) audio.play("twang", this.spatial(pts[pts.length - 1])); }
+      this.fx.path(pts);
     }
     let impacts = 0;
     for (const e of m.ends) {
       const at = new THREE.Vector3(e.x, e.y, e.z);
       if (e.h === "w" || e.h === "b") { this.fx.impact(at, e.m); if (impacts++ < 3) audio.play("impact", { ...this.spatial(at), mat: e.m }); }
-      else if (e.h === "p") this.fx.blood(at, m.w === "shotgun" ? 6 : 12);
+      else if (e.h === "p") this.fx.blood(at, (D.pellets || 1) > 1 ? 6 : 12);
     }
   }
 
@@ -292,19 +326,9 @@ export class PlaygroundGame {
   }
 
   /** Petit message au centre (objet ramassé…). */
-  notice(text) {
-    const el = document.createElement("div"); el.className = "notice"; el.textContent = text;
+  notice(text, color) {
+    const el = document.createElement("div"); el.className = "notice"; el.textContent = text; if (color) el.style.color = color;
     this.dom.tags.appendChild(el); setTimeout(() => el.remove(), 1600);
-  }
-
-  /** Objet au sol : modèle de l'objet + anneau lumineux de la couleur de sa rareté. */
-  makePickup(kind) {
-    const g = new THREE.Group(), it = makeItem(kind);
-    it.scale.setScalar(GUNS[kind] ? 1.6 : 2.2); it.visible = true; g.add(it);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.5, 32), new THREE.MeshBasicMaterial({ color: PICKUP_GLOW[kind] || 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
-    ring.rotation.x = -Math.PI / 2; ring.position.y = -0.42; g.add(ring);
-    g.traverse(o => { o.castShadow = false; }); // pas d'ombre pour les objets au sol (moins d'appels de dessin)
-    return g;
   }
 
   updatePlayerCount() {
@@ -327,7 +351,10 @@ export class PlaygroundGame {
     const mcode = e => "Mouse" + e.button;
     this.handlers = {
       keydown: e => {
-        if (e.repeat || !this.keysEnabled) return;
+        if (e.repeat) return;
+        // l'inventaire se ferme aussi quand la souris n'est pas capturée
+        if (this.invOpen && (e.code === settings.binds.inventory || e.code === "Escape")) { e.preventDefault(); this.closeInventory(); return; }
+        if (!this.keysEnabled) return;
         this.press(e.code);
         if (["Space", "Tab", "ControlLeft", "ControlRight", "AltLeft"].includes(e.code)) e.preventDefault();
       },
@@ -337,10 +364,8 @@ export class PlaygroundGame {
       mousemove: e => { if (!this.lookEnabled) return; this.mouse.dx += e.movementX; this.mouse.dy += e.movementY; },
       contextmenu: e => e.preventDefault(),
       wheel: e => {
-        if (!this.lookEnabled || this.wheel.open || this.dead) return;
-        let i = SLOTS.indexOf(this.slot);
-        for (let k = 0; k < SLOTS.length; k++) { i = (i + (e.deltaY > 0 ? 1 : -1) + SLOTS.length) % SLOTS.length; if (SLOTS[i] !== "primary" || this.primary) break; }
-        this.selectSlot(SLOTS[i]);
+        if (!this.lookEnabled || this.wheel.open || this.dead || this.invOpen) return;
+        this.cycleSlot(e.deltaY > 0 ? 1 : -1);
       },
       blur: () => { this.keys.clear(); this.closeWheel(false); },
     };
@@ -351,19 +376,24 @@ export class PlaygroundGame {
   press(c) {
     this.keys.add(c);
     if (this.dead) return;
+    if (this.bound("inventory", c)) { this.toggleInventory(); return; }
+    if (this.invOpen) return;
     if (this.bound("emote", c)) this.openWheel();
     if (this.bound("scoreboard", c)) { this.renderScore(); this.dom.score.classList.remove("hidden"); }
-    if (this.bound("attack", c) && !this.wheel.open) this.useSlot();
-    SLOTS.forEach((sl, i) => { if (this.bound("slot" + (i + 1), c)) this.selectSlot(sl); });
+    if (this.bound("attack", c) && !this.wheel.open) this.attackPress();
+    for (let i = 0; i < 5; i++) if (this.bound("slot" + (i + 1), c)) this.selectSlot(i);
     if (this.bound("reload", c)) this.startReload();
-    if (this.bound("interact", c) && this.swapTarget) { this.room.send("swap", this.swapTarget); audio.play("equip"); }
-    if (this.bound("heal", c)) this.startHeal(this.bandages ? "bandage" : "kit");
+    if (this.bound("interact", c)) this.interact();
+    if (this.bound("heal", c)) this.quickHeal();
+    if (this.bound("drop", c)) this.dropActive();
+    if (this.bound("throw", c)) this.throwItem();
+    if (this.bound("zoom", c) && this.aiming && this.st.extraZoom) { this.extraZoom = !this.extraZoom; audio.play("click", { vol: 0.5 }); }
     if (this.bound("sprint", c) && settings.sprintMode === "toggle") this.sprintOn = !this.sprintOn;
-    if (this.bound("crouch", c)) {
+    if (this.bound("crouch", c) && this.downT <= 0 && this.stunT <= 0) {
       if (this.anim === "sprint" && this.onGround && this.slideCd <= 0) { this.startSlide(); this.sprintOn = false; }
       else { if (settings.crouchMode === "toggle") this.crouchOn = !this.crouchOn; audio.play("crouch", { vol: 0.7 }); }
     }
-    if (this.bound("jump", c) && !this.mantle && !this.climb && !this.wheel.open) {
+    if (this.bound("jump", c) && !this.mantle && !this.climb && !this.wheel.open && this.downT <= 0 && this.stunT <= 0) {
       // au sol : on saute toujours. En l'air, contre un rebord : 2e appui = escalade
       if (this.onGround) { this.slide = null; this.crouching = false; this.crouchOn = false; this.jump(); }
       else if (this.ledge) this.startClimb(this.ledge);
@@ -371,6 +401,8 @@ export class PlaygroundGame {
   }
   release(c) {
     this.keys.delete(c);
+    if (this.bound("attack", c)) this.attackRelease();
+    if (this.bound("aim", c)) this.extraZoom = false;
     if (this.bound("scoreboard", c)) this.dom.score.classList.add("hidden");
     if (this.bound("emote", c)) this.closeWheel(true);
   }
@@ -418,118 +450,14 @@ export class PlaygroundGame {
 
   // ---------------- Actions ----------------
   jump() { this.vel.y = JUMP_V; this.onGround = false; audio.play("jump", { mat: this.groundMat }); this.me.setState("jump"); this.dip -= 0.04; }
-  tryPunch() {
-    if (performance.now() < this.punchReady || this.climb || this.mantle) return;
-    this.punchCd = 0.45; this.punchReady = performance.now() + 420;
-    this.facing = this.yaw; this.me.root.rotation.y = this.yaw;
-    this.me.cancelEmote(); this.me.punch(); audio.play("swing");
-    // ce qu'on frappe devant soi (mur, conteneur, caisse, bidon) : son selon la matière
-    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), px = this.pos.x + fx * 0.75, pz = this.pos.z + fz * 0.75, py = this.pos.y + 1.2;
-    const box = this.colliders().find(b => !b.disabled && px > b.min.x - 0.3 && px < b.max.x + 0.3 && pz > b.min.z - 0.3 && pz < b.max.z + 0.3 && py > b.min.y && py < b.max.y + 0.3);
-    if (box) {
-      const isBarrel = [...this.world.props.values()].some(p => p.type === "barrel" && p.collider === box);
-      setTimeout(() => { audio.play("punchSurface", { mat: isBarrel ? "barrel" : box.mat }); this.fx.dust(this.v3.set(px, py, pz), 2, box.mat === "wood" ? 0x8a6a43 : 0xa09a90, 0.3); this.addTrauma(0.15); }, 110);
-    }
-    this.kick.pitch -= 0.015; this.kick.roll += 0.01 * this.me.punchSide;
-    this.sendState(true); this.room.send("punch");
-  }
-
-  // ---------------- Inventaire ----------------
-  slotItem(slot) { return slot === "primary" ? this.primary : slot; }
-  get gun() { const w = this.slotItem(this.slot); return GUNS[w] ? w : null; }
-  selectSlot(slot, silent) {
-    if ((slot === this.slot && !silent) || this.dead) return;
-    if (slot === "primary" && !this.primary) { if (!silent) audio.play("error"); return; }
-    this.slot = slot; this.reloadT = 0; this.me.setReload(-1); this.cancelHeal(); this.bloom = 0;
-    this.me.setWeapon(this.slotItem(slot)); this.room.send("weapon", slot); if (!silent) audio.play("equip");
-    this.renderHotbar();
-  }
-  useSlot() {
-    if (this.gun) this.fire(false);
-    else if (this.slot === "bandage" || this.slot === "kit") this.startHeal(this.slot);
-    else this.tryPunch();
-  }
-  renderHotbar() {
-    const b = settings.binds, P = this.primary;
-    const ico = { fists: "✊", pistol: GUN_SVG.pistol, ar: GUN_SVG.ar, shotgun: GUN_SVG.shotgun, bandage: "🩹", kit: "➕" };
-    const slots = [["fists", "Poings", ""], ["pistol", "Pistolet", `${this.mags.pistol}`], ["primary", P ? GUNS[P].name : "Arme principale", P ? `${this.mags[P]}` : "vide"],
-      ["bandage", "Bandage", `×${this.bandages}`], ["kit", "Kit de soin", `×${this.kits}`]];
-    this.dom.hotbar.innerHTML = slots.map(([id, name, extra], i) => {
-      const item = this.slotItem(id), empty = (id === "primary" && !P) || (id === "bandage" && !this.bandages) || (id === "kit" && !this.kits);
-      return `<div class="hb-slot ${this.slot === id ? "on" : ""} ${empty ? "empty" : ""}"><kbd>${keyLabel(b["slot" + (i + 1)])}</kbd><div class="hb-ico">${ico[item] || "·"}</div><div class="hb-name">${name}</div><div class="hb-extra">${extra}</div></div>`;
-    }).join("");
-    const g = this.gun;
-    this.dom.ammo.classList.toggle("hidden", !g);
-    if (g) this.dom.ammo.innerHTML = `<div class="ammo-name">${GUNS[g].name}</div>` + (this.reloadT > 0
-      ? `<div class="ammo-reload">RECHARGEMENT<div class="ammo-bar"><div id="reloadFill"></div></div></div>`
-      : `<div class="ammo-count ${this.mags[g] <= Math.ceil(GUNS[g].mag * 0.25) ? "low" : ""}"><b>${this.mags[g]}</b><span>/ ∞</span></div>`);
-  }
-
-  // ---------------- Armes à feu ----------------
-  startReload() {
-    const g = this.gun;
-    if (!g || this.reloadT > 0 || this.mags[g] >= GUNS[g].mag || this.heal) return;
-    this.reloadT = GUNS[g].reload; this.reloadEnd = performance.now() + GUNS[g].reload * 1000; audio.play("reload", { w: g }); this.renderHotbar();
-  }
-  /** Dispersion actuelle (radians) : c'est elle que montre le viseur. */
-  currentSpread() {
-    const G = GUNS[this.gun]; if (!G) return 0;
-    let s = this.aiming ? G.aim : G.hip;
-    const hs = Math.hypot(this.vel.x, this.vel.z);
-    if (hs > 0.5) s += G.move * Math.min(1, hs / 5);
-    if (this.anim === "sprint") s += G.sprint;
-    if (!this.onGround) s += G.air;
-    if (this.crouching && !this.slide) s *= 0.75;
-    return s + this.bloom;
-  }
-  fire(auto) {
-    const w = this.gun, G = GUNS[w], now = performance.now();
-    if (!w || this.reloadT > 0 || now < this.nextShot || this.climb || this.mantle || this.heal) return;
-    if (this.mags[w] <= 0) { if (!auto) audio.play("dryfire"); this.startReload(); return; }
-    this.mags[w]--; this.nextShot = now + G.cd; this.faceT = 0.6;
-    this.facing = this.yaw; this.me.root.rotation.y = this.yaw; this.me.cancelEmote();
-    const cam = this.camera, base = cam.getWorldDirection(new THREE.Vector3()), spread = this.currentSpread();
-    const u = new THREE.Vector3().crossVectors(base, Math.abs(base.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize();
-    const v = new THREE.Vector3().crossVectors(base, u);
-    const start = cam.position.clone().addScaledVector(base, this.camDist);
-    this.me.root.updateMatrixWorld(true);
-    const muzzle = this.me.muzzleWorld(new THREE.Vector3());
-    if (muzzle.distanceTo(this.pos) > 2.2) muzzle.set(this.pos.x, this.pos.y + 1.35, this.pos.z);
-    const dirs = [];
-    for (let i = 0; i < G.pellets; i++) {
-      const a = Math.random() * Math.PI * 2, rr = spread * Math.sqrt(Math.random());
-      const dir = base.clone().addScaledVector(u, Math.cos(a) * rr).addScaledVector(v, Math.sin(a) * rr).normalize();
-      let dist = G.range;
-      this.ray.set(start, dir); this.ray.far = G.range;
-      const hit = this.ray.intersectObjects(this.world.solids, false)[0]; if (hit) dist = hit.distance;
-      for (const r of this.remotes.values()) {
-        if (r.state.dead) continue;
-        const t = rayVsBody(start, dir, r.char.root.position, r.state.anim); if (t != null && t < dist) dist = t;
-      }
-      if (dir.y < 0) { const tg = -start.y / dir.y, gx = start.x + dir.x * tg, gz = start.z + dir.z * tg; if (tg > 0 && tg < dist && start.y > -0.5 && !this.world.inHole(gx, gz)) dist = tg; }
-      const target = start.clone().addScaledVector(dir, dist);
-      const d = target.clone().sub(muzzle).normalize();
-      dirs.push({ x: +d.x.toFixed(4), y: +d.y.toFixed(4), z: +d.z.toFixed(4) });
-      this.fx.shot(muzzle, target);
-    }
-    this.room.send("shoot", { w, o: { x: +muzzle.x.toFixed(3), y: +muzzle.y.toFixed(3), z: +muzzle.z.toFixed(3) }, d: dirs });
-    audio.play("gunshot", { w });
-    const k = this.aiming ? 0.6 : 1;
-    this.me.recoil(); this.kick.pitch += G.kick * k; this.kick.roll += (Math.random() - 0.5) * G.kick * 0.5; this.addTrauma(w === "shotgun" ? 0.35 : 0.1 * k);
-    this.bloom = Math.min(0.05, this.bloom + G.bloom);
-    this.dom.cross.classList.remove("fire"); void this.dom.cross.offsetWidth; this.dom.cross.classList.add("fire");
-    if (this.mags[w] === 0) setTimeout(() => this.startReload(), 250);
-    this.renderHotbar();
-  }
-
   // ---------------- Soins : bandage (2 s) / kit (8 s), immobile, possible accroupi ----------------
   startHeal(kind) {
-    if (this.heal || this.dead || !this.onGround || this.climb || this.mantle || this.slide) return;
-    if (!(kind === "bandage" ? this.bandages : this.kits)) { audio.play("error"); return; }
+    if (this.heal || this.dead || !this.onGround || this.climb || this.mantle || this.slide || this.stunT > 0) return;
+    if (!this.inv.some(it => it.k === kind && it.n > 0)) { audio.play("error"); return; }
     if (this.hp >= 100) { audio.play("back"); this.notice("Vie déjà pleine"); return; }
     if (Math.hypot(this.vel.x, this.vel.z) > 0.6) return;
     this.heal = { kind, start: performance.now() }; this.room.send("heal:start", kind); audio.play("bandage");
-    this.me.cancelEmote(); this.me.setHealing(kind); this.reloadT = 0; this.me.setReload(-1);
+    this.me.cancelEmote(); this.me.setHealing(kind); this.cancelReload();
     this.dom.healLabel.textContent = HEALS[kind].label; this.dom.healBar.classList.remove("hidden"); this.dom.healFill.style.width = "0%";
   }
   cancelHeal(fromServer) {
@@ -573,7 +501,7 @@ export class PlaygroundGame {
   /** Sol "par défaut" : y = 0, sauf au-dessus d'une ouverture ou sous terre (alors seulement le décor). */
   baseGround(x, y, z) { return y < -0.5 || this.world.inHole(x, z) ? -1e9 : 0; }
   groundAt(p, maxY = p.y + STEP + 0.01) {
-    let y = this.baseGround(p.x, p.y, p.z), mat = "asphalt";
+    let y = this.baseGround(p.x, p.y, p.z), mat = this.world.groundMat;
     for (const o of this.colliders()) {
       if (o.disabled || o.max.y > maxY || o.max.y <= y) continue;
       const cx = clamp(p.x, o.min.x, o.max.x), cz = clamp(p.z, o.min.z, o.max.z);
@@ -738,10 +666,11 @@ export class PlaygroundGame {
     this.frame++;
     if (!this.dead) this.simulate(dt);
     else this.ledge = null;
-    if (!this.dead && this.keysEnabled && GUNS[this.gun]?.auto && this.keys.has(settings.binds.attack) && !this.wheel.open) this.fire(true);
+    this.updateArsenal(dt);
     if (!this.ragdolls.has(this.me)) this.me.root.position.copy(this.pos);
     this.me.update(dt, Math.hypot(this.vel.x, this.vel.z));
     this.updateRemotes(dt);
+    this.updateRemoteWeapons(dt);
     this.stepRagdolls(dt);
     this.fx.update(dt);
     // la musique de danse s'arrête dès que l'emote s'arrête
@@ -760,7 +689,8 @@ export class PlaygroundGame {
     const wish = f.clone().multiplyScalar(iz).add(r.multiplyScalar(ix)); if (wish.lengthSq() > 0) wish.normalize();
     const moving = wish.lengthSq() > 0 && !this.wheel.open;
     this.stun = Math.max(0, this.stun - dt);
-    this.aiming = this.isDown("aim") && !this.climb && !this.mantle;
+    this.aiming = this.isDown("aim") && !this.climb && !this.mantle && this.stunT <= 0 && !this.invOpen;
+    const held = this.stunT > 0 || this.downT > 0; // étourdi / à terre : immobile
     if (this.me.emoting && (moving || !this.onGround)) this.me.cancelEmote();
 
     // Accroupi (maintenir) : impossible de se relever sous un plafond
@@ -773,7 +703,7 @@ export class PlaygroundGame {
       if (this.slide.t > SLIDE.max || sp <= SLIDE.min || !this.onGround) this.slide = null;
     }
     const crouchKey = settings.crouchMode === "toggle" ? this.crouchOn : this.isDown("crouch");
-    const wantCrouch = (crouchKey || this.slide) && this.onGround && !this.climb && !this.mantle;
+    const wantCrouch = (crouchKey || this.slide) && this.onGround && !this.climb && !this.mantle && !held;
     if (wantCrouch) this.crouching = true;
     else if (this.crouching && !this.blockedAt(this.pos.x, this.pos.y + CROUCH_HEIGHT - 0.05, this.pos.z, HEIGHT - CROUCH_HEIGHT + 0.05)) this.crouching = false;
 
@@ -809,11 +739,12 @@ export class PlaygroundGame {
     // Vitesse visée
     if (settings.sprintMode === "toggle" && (!moving || iz <= 0 || this.aiming)) this.sprintOn = false;
     const sprintKey = settings.sprintMode === "toggle" ? this.sprintOn : this.isDown("sprint");
-    const canSprint = sprintKey && moving && iz > 0 && !this.aiming && !this.crouching && !this.exhausted && this.stamina > 0 && !this.heal;
+    const canSprint = sprintKey && moving && iz > 0 && !this.aiming && !this.crouching && !this.exhausted && this.stamina > 0 && !this.heal && !held && !this.flaming;
     const sprinting = canSprint && this.onGround;
-    const target = this.crouching ? SPEED.crouch : this.aiming ? SPEED.aim : canSprint ? SPEED.sprint : SPEED.jog;
-    const accel = this.stun > 0 ? 1.5 : this.onGround ? 14 : 3.5;
-    const tx = moving && !this.heal ? wish.x * target : 0, tz = moving && !this.heal ? wish.z * target : 0;
+    const wk = (this.st.move || 1) * (this.aiming ? this.st.adsMove || 1 : 1); // armes lourdes : un peu plus lentes
+    const target = (this.crouching ? SPEED.crouch : this.aiming ? SPEED.aim : canSprint ? SPEED.sprint : SPEED.jog) * wk;
+    const accel = this.stun > 0 || held ? ACCEL.stunned : this.onGround ? ACCEL.ground : ACCEL.air;
+    const go = moving && !this.heal && !held, tx = go ? wish.x * target : 0, tz = go ? wish.z * target : 0;
     if (!this.slide) {
       this.vel.x += (tx - this.vel.x) * Math.min(1, accel * dt);
       this.vel.z += (tz - this.vel.z) * Math.min(1, accel * dt);
@@ -822,19 +753,12 @@ export class PlaygroundGame {
     if (this.heal) {
       if (moving || !this.onGround || this.isDown("jump")) this.cancelHeal();
       else {
-        const t = (performance.now() - this.heal.start) / 1000, T = HEALS[this.heal.kind].time;
+        const t = (performance.now() - this.heal.start) / 1000, T = S.def(this.heal.kind).heal.time;
         this.dom.healFill.style.width = Math.min(100, t / T * 100) + "%";
         if (Math.floor(t / 1.9) !== Math.floor((t - dt) / 1.9) && t < T - 0.5) audio.play("bandage", { vol: 0.5 });
         if (t >= T) { this.room.send("heal:finish"); this.heal = null; this.me.setHealing(""); this.dom.healBar.classList.add("hidden"); }
       }
     }
-    if (this.reloadT > 0) {
-      const g = this.gun, now = performance.now();
-      if (!g) { this.reloadT = 0; this.me.setReload(-1); }
-      else if (now >= this.reloadEnd) { this.reloadT = 0; this.mags[g] = GUNS[g].mag; this.me.setReload(-1); this.renderHotbar(); }
-      else { const k = 1 - (this.reloadEnd - now) / (GUNS[g].reload * 1000); this.me.setReload(k); const f = document.getElementById("reloadFill"); if (f) f.style.width = (k * 100).toFixed(0) + "%"; }
-    }
-    this.bloom = Math.max(0, this.bloom - dt * 0.12);
     if (sprinting) this.drainStamina(STAMINA.sprint * dt); else this.regenStamina(dt);
 
     // Physique
@@ -850,19 +774,19 @@ export class PlaygroundGame {
 
     // Rebord devant ? (invite à l'écran)
     // Rebord : seulement en l'air et en avançant vers lui (on saute, puis 2e appui = escalade)
-    this.ledge = !this.onGround && moving && !this.crouching && this.stun <= 0 ? this.findLedge(wish) : null;
+    this.ledge = !this.onGround && moving && !this.crouching && this.stun <= 0 && !held ? this.findLedge(wish) : null;
 
     // Orientation du perso
     const hs = Math.hypot(this.vel.x, this.vel.z);
     this.faceT = Math.max(0, this.faceT - dt);
     if (this.aiming || this.punchCd > 0.2 || this.faceT > 0 || this.heal) this.facing = this.yaw;
-    else if (moving && hs > 0.5 && this.stun <= 0) this.facing = Math.atan2(this.vel.x, this.vel.z);
+    else if (moving && hs > 0.5 && this.stun <= 0 && !held) this.facing = Math.atan2(this.vel.x, this.vel.z);
     let d = this.facing - this.me.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
     const turn = d * Math.min(1, dt * (this.aiming ? 30 : 14));
     this.me.root.rotation.y += turn;
     this.me.setLean(sprinting ? 0.16 : hs > 3 ? 0.06 : 0, clamp(-turn / Math.max(dt, 1e-3) * 0.03, -0.18, 0.18) * (hs / SPEED.sprint));
     this.me.setAimPitch(this.aiming || this.faceT > 0 ? this.pitch : this.pitch * 0.4);
-    this.me.setAiming((this.aiming || this.faceT > 0) && !!this.gun);
+    this.me.setAiming((this.aiming || this.faceT > 0) && !!this.st.mag);
 
     // Pas
     if (this.onGround && hs > 1) {
@@ -918,7 +842,7 @@ export class PlaygroundGame {
     }
     // Vertical
     p.y += this.vel.y * dt;
-    let groundY = this.baseGround(p.x, prevY, p.z), mat = "asphalt";
+    let groundY = this.baseGround(p.x, prevY, p.z), mat = this.world.groundMat;
     for (const b of boxes) {
       if (b.disabled) continue;
       const cx = clamp(p.x, b.min.x, b.max.x), cz = clamp(p.z, b.min.z, b.max.z);
@@ -977,15 +901,21 @@ export class PlaygroundGame {
   }
 
   updateCamera(dt) {
-    const cam = this.camera, rag = this.ragdolls.get(this.me);
+    const cam = this.camera, rag = this.ragdolls.get(this.me), st = this.st;
     const sprinting = this.anim === "sprint", hs = Math.hypot(this.vel.x, this.vel.z);
-    const targetDist = rag ? 4.2 : this.aiming ? 1.5 : this.crouching ? 2.8 : 3.3, shoulder = rag ? 0 : this.aiming ? 0.62 : 0.55;
-    const targetFov = this.aiming ? settings.fov * (this.gun === "shotgun" ? 0.75 : this.gun ? 0.55 : 0.62) : settings.fov + (sprinting ? 8 : this.slide ? 12 : 0);
-    this.fov += (targetFov - this.fov) * Math.min(1, dt * 10);
+    // lunette (sniper, ×4, ×8) : vue subjective dans la lunette
+    const scoped = this.scoped = !!(this.aiming && st.mag && (st.zoom || 1) <= 0.35 && !this.reload && !rag && !this.dead);
+    const targetDist = rag ? 4.2 : scoped ? 0 : this.aiming ? 1.5 : this.crouching ? 2.8 : 3.3, shoulder = rag || scoped ? 0 : this.aiming ? 0.62 : 0.55;
+    const zoom = st.arch === "melee" || st.arch === "heal" ? 0.62 : st.arch === "throw" ? 0.8 : (st.zoom || 0.6) / (this.extraZoom && st.extraZoom ? st.extraZoom : 1);
+    const targetFov = this.aiming ? settings.fov * zoom : settings.fov + (sprinting ? 8 : this.slide ? 12 : 0);
+    this.fov += (targetFov - this.fov) * Math.min(1, dt * (scoped ? 16 : 10));
     if (Math.abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
+    if (this.me.root.visible === scoped) this.me.root.visible = !scoped;
+    if (this.dom.scope.classList.contains("hidden") === scoped) this.dom.scope.classList.toggle("hidden", !scoped);
+    if (scoped) this.dom.scope.classList.toggle("fine", (st.zoom || 1) <= 0.2);
 
-    // Pivot : la tête, ou le corps en ragdoll
-    const headY = this.slide ? 0.85 : this.crouching ? 1.08 : 1.55;
+    // Pivot : la tête, ou le corps en ragdoll (à terre : au ras du sol)
+    const headY = this.downT > 0 ? 0.5 : scoped ? (this.crouching ? 1.12 : 1.6) : this.slide ? 0.85 : this.crouching ? 1.08 : 1.55;
     const tgt = rag ? rag.P[0].clone().add(new THREE.Vector3(0, 0.5, 0)) : new THREE.Vector3(this.pos.x, this.pos.y + headY, this.pos.z);
     const pv = this.camPivot, kxz = Math.min(1, dt * (rag ? 8 : 30));
     pv.x += (tgt.x - pv.x) * kxz; pv.z += (tgt.z - pv.z) * kxz;
@@ -1001,14 +931,22 @@ export class PlaygroundGame {
     if (sprinting) this.trauma = Math.max(this.trauma, 0.12);
     // Ressorts : creux à l'atterrissage, recul des coups
     this.dip += (0 - this.dip) * Math.min(1, dt * 7);
-    this.kick.pitch *= Math.pow(0.002, dt); this.kick.roll *= Math.pow(0.004, dt);
+    this.kick.pitch *= Math.pow(0.002, dt); this.kick.roll *= Math.pow(0.004, dt); this.kick.yaw *= Math.pow(0.003, dt);
+    // balancement de l'arme en visée (snipers surtout ; plus fort à terre ou en bougeant, moins accroupi)
+    let swP = 0, swY = 0;
+    const swayAmp = (this.aiming ? st.sway || 0 : 0) + (this.downT > 0 ? 0.012 : 0);
+    if (swayAmp) {
+      this.swayT += dt;
+      const amp = swayAmp * (this.crouching ? 0.55 : 1) * (hs > 0.5 ? 1.8 : 1), t = this.swayT;
+      swP = amp * (Math.sin(t * 1.1) * 0.7 + Math.sin(t * 2.3 + 1) * 0.3); swY = amp * (Math.sin(t * 0.8 + 2) * 0.7 + Math.sin(t * 1.9) * 0.3);
+    }
     // Secousses
     this.trauma = Math.max(0, this.trauma - dt * 1.1); this.shakeT += dt;
     const sh = this.trauma * this.trauma * (settings.cameraShake / 100) * (this.aiming ? 0.3 : 1), t = this.shakeT;
     const n = (a, b) => Math.sin(t * a) * 0.6 + Math.sin(t * b + 1.3) * 0.4;
     const shPitch = sh * 0.05 * n(37, 61), shYaw = sh * 0.05 * n(41, 53), shRoll = sh * 0.07 * n(29, 47);
 
-    const pitch = this.pitch + this.kick.pitch + shPitch, yaw = this.yaw + shYaw;
+    const pitch = this.pitch + this.kick.pitch + shPitch + swP, yaw = this.yaw + shYaw + this.kick.yaw + swY;
     const cp = Math.cos(pitch);
     const dir = new THREE.Vector3(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp);
     const right = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw));
@@ -1021,7 +959,7 @@ export class PlaygroundGame {
     this.camDist += (want - this.camDist) * Math.min(1, dt * (want < this.camDist ? 30 : 8));
     cam.position.copy(origin).addScaledVector(dir, -this.camDist);
     if (this.pos.y > -0.5 && cam.position.y < 0.2 && !this.world.inHole(cam.position.x, cam.position.z)) cam.position.y = 0.2;
-    cam.rotation.set(pitch, yaw + Math.PI, this.kick.roll + shRoll + bobRoll, "YXZ");
+    cam.rotation.set(pitch, yaw + Math.PI, this.kick.roll + shRoll + (scoped ? 0 : bobRoll) + (this.downT > 0 ? 0.35 : 0), "YXZ");
 
     // ombres qui suivent le joueur
     const sun = this.world.sun; sun.target.position.set(pv.x, 0, pv.z);
@@ -1031,10 +969,11 @@ export class PlaygroundGame {
   updateHud(dt) {
     this.dom.st.style.width = this.stamina + "%";
     this.dom.stWrap.classList.toggle("exhausted", this.exhausted);
-    this.dom.cross.classList.toggle("aim", this.aiming && !this.gun);
+    const st = this.st, g = !!st.mag && st.arch !== "flame";
+    this.dom.cross.classList.toggle("aim", this.aiming && !g);
     // Viseur = dispersion réelle des balles (s'écarte en courant, en sautant, en tirant…)
-    const g = this.gun;
-    this.dom.cross.classList.toggle("gun", !!g); this.dom.cross.classList.toggle("shotgun", g === "shotgun");
+    this.dom.cross.classList.toggle("gun", g); this.dom.cross.classList.toggle("shotgun", (st.pellets || 1) > 1);
+    this.dom.cross.classList.toggle("off", !!this.scoped || this.invOpen);
     if (g) {
       const spread = this.currentSpread(), fovR = THREE.MathUtils.degToRad(this.camera.fov) / 2;
       const gap = Math.max(3, Math.tan(spread) / Math.tan(fovR) * innerHeight / 2);
@@ -1048,25 +987,6 @@ export class PlaygroundGame {
       const html = `<kbd>${keyLabel(settings.binds.jump)}</kbd> ${label}`;
       if (p.innerHTML !== html) p.innerHTML = html;
     } else p.classList.add("hidden");
-    // Objet au sol qu'on ne peut pas prendre : on dit pourquoi (au lieu d'avoir l'impression d'un bug)
-    if (this.frame % 10 === 0) {
-      let why = "";
-      for (const pk of this.room.state.pickups.values()) {
-        if (Math.hypot(pk.x - this.pos.x, pk.z - this.pos.z) > 1.6 || Math.abs(pk.y - this.pos.y) > 1.6) continue;
-        if (pk.kind === "bandage" && this.bandages >= 5) why = "Bandages au maximum (5)";
-        else if (pk.kind === "kit" && this.kits >= 2) why = "Kits de soin au maximum (2)";
-        else if (GUNS[pk.kind] && this.primary === pk.kind) why = `Tu as déjà ${pk.kind === "ar" ? "un fusil d'assaut" : "un pompe"}`;
-        if (why) break;
-      }
-      // arme au sol alors qu'on en a déjà une : on demande avant de remplacer (pas d'échange accidentel en plein combat)
-      this.swapTarget = null;
-      if (this.primary && !this.dead) for (const [id, pk] of this.room.state.pickups) {
-        if (!GUNS[pk.kind] || pk.kind === this.primary || Math.hypot(pk.x - this.pos.x, pk.z - this.pos.z) > 1.6 || Math.abs(pk.y - this.pos.y) > 1.0) continue;
-        this.swapTarget = id; why = `<kbd>${keyLabel(settings.binds.interact)}</kbd> Remplacer ${GUNS[this.primary].name} par ${GUNS[pk.kind].name} ?`; break;
-      }
-      const pw = this.dom.pickupWhy ??= document.getElementById("pickupWhy");
-      if (pw.innerHTML !== why) { pw.innerHTML = why; pw.classList.toggle("hidden", !why); pw.classList.toggle("swap", !!this.swapTarget); }
-    }
     // Peu de vie : battements de cœur + image désaturée
     const low = !this.dead && this.hp <= 35;
     if (low) { this.heartT -= dt; if (this.heartT <= 0) { this.heartT = 0.55 + this.hp / 60; audio.play("heartbeat", { vol: 0.8 }); } }
@@ -1093,7 +1013,9 @@ export class PlaygroundGame {
     this.dom.hints.innerHTML = `<div class="hints-title">COMMANDES</div>` +
       row("Se déplacer", b.forward, b.left, b.back, b.right) + row("Sprint", b.sprint) + row("Sauter (en l'air contre un rebord : escalader)", b.jump) +
       row("S'accroupir (en sprint : glissade)", b.crouch) + row("Viser", b.aim) + row("Frapper / tirer / utiliser", b.attack) +
-      row("Inventaire", b.slot1, b.slot2, b.slot3, b.slot4, b.slot5) + row("Recharger", b.reload) + row("Se soigner (direct)", b.heal) + row("Tableau des scores", b.scoreboard) + row("Emotes", b.emote) + row("Plein écran", "F11");
+      row("Objets (réappuyer : poings)", b.slot1, b.slot2, b.slot3, b.slot4, b.slot5) + row("Inventaire détaillé", b.inventory) + row("Recharger", b.reload) +
+      row("Ramasser / remplacer", b.interact) + row("Lâcher l'objet en main", b.drop) + row("Lancer (couteau, poêle, grenade)", b.throw) + row("Zoom ×1,5 (sniper, en visée)", b.zoom) +
+      row("Se soigner (direct)", b.heal) + row("Tableau des scores", b.scoreboard) + row("Emotes", b.emote) + row("Plein écran", "F11");
   }
 
   sendState(force) {
@@ -1107,6 +1029,7 @@ export class PlaygroundGame {
   dispose() {
     for (const [ev, fn] of Object.entries(this.handlers)) window.removeEventListener(ev, fn);
     this.danceStop?.(); for (const r of this.remotes.values()) { r.danceStop?.(); r.char.dispose(); r.tag.remove(); }
+    this.disposeArsenal();
     this.remotes.clear(); this.ragdolls.clear(); this.me.dispose(); this.fx.clear();
     for (const m of this.pickups.values()) m.removeFromParent(); this.pickups.clear();
     this.dom.healBar.classList.add("hidden");
@@ -1119,17 +1042,4 @@ export class PlaygroundGame {
   }
 }
 
-/** Rayon contre le corps d'un joueur (cylindre + tête), comme sur le serveur. Retourne la distance ou null. */
-function rayVsBody(o, d, p, anim) {
-  const crouch = anim === "crouch" || anim === "crouchwalk", slide = anim === "slide";
-  const top = slide ? 0.8 : crouch ? 1.0 : 1.45, headY = slide ? 0.9 : crouch ? 1.17 : 1.63;
-  let best = null;
-  const ox = o.x - p.x, oz = o.z - p.z, a = d.x * d.x + d.z * d.z;
-  if (a > 1e-9) {
-    const b = ox * d.x + oz * d.z, c = ox * ox + oz * oz - 0.36 * 0.36, disc = b * b - a * c;
-    if (disc >= 0) { const t = (-b - Math.sqrt(disc)) / a, y = o.y + d.y * t; if (t > 0 && y >= p.y && y <= p.y + top) best = t; }
-  }
-  const hx = o.x - p.x, hy = o.y - (p.y + headY), hz = o.z - p.z, hb = hx * d.x + hy * d.y + hz * d.z, hc = hx * hx + hy * hy + hz * hz - 0.22 * 0.22, hd = hb * hb - hc;
-  if (hd >= 0) { const t = -hb - Math.sqrt(hd); if (t > 0 && (best == null || t < best)) best = t; }
-  return best;
-}
+Object.assign(PlaygroundGame.prototype, Arsenal);

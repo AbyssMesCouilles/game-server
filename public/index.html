@@ -102,13 +102,16 @@
   <!-- HUD en jeu -->
   <div id="hud" class="hidden">
     <div id="nametags"></div>
+    <div id="scope" class="scope hidden"><div class="scope-lens"></div><div class="scope-h"></div><div class="scope-v"></div><div class="scope-dot"></div></div>
+    <div id="burnFx" class="burn-fx"></div>
     <div id="crosshair"><div class="ch-dot"></div><div class="ch-ring"></div><div class="ch-line t"></div><div class="ch-line b"></div><div class="ch-line l"></div><div class="ch-line r"></div><div class="ch-circle"></div></div>
+    <div id="reloadRing" class="reload-ring hidden"><svg viewBox="0 0 44 44"><circle class="rr-bg" cx="22" cy="22" r="19"/><circle id="reloadArc" class="rr-arc" cx="22" cy="22" r="19"/></svg><div id="reloadText" class="rr-text">RECHARGEMENT</div><div id="reloadPips" class="rr-pips"></div></div>
     <div id="hitmarker"></div>
     <div class="hud-tl"><div class="hud-mode">PLAYGROUND</div><div id="hudPlayers" class="muted">1 joueur</div></div>
     <div id="killfeed"></div>
     <div id="climbPrompt" class="climb-prompt hidden"></div>
     <div id="killNotice" class="kill-notice"></div>
-    <div id="pickupWhy" class="pickup-why hidden"></div>
+    <div id="pickCard" class="pick-card hidden"></div>
     <div id="hotbar" class="hotbar"></div>
     <div id="ammo" class="ammo hidden"></div>
     <div id="healBar" class="heal-bar hidden"><div id="healLabel" class="heal-label">🩹 Bandage… reste immobile</div><div class="heal-track"><div id="healFill"></div></div></div>
@@ -122,7 +125,13 @@
     <div id="deathScreen" class="hidden"><div class="death-title">ÉLIMINÉ</div><div id="deathText" class="muted"></div></div>
   </div>
 
-  <!-- Tableau des scores (Tab) -->
+  <!-- Inventaire détaillé (Tab) -->
+  <div id="inventory" class="inventory hidden">
+    <div class="inv-head"><div class="inv-title">INVENTAIRE</div><div class="muted">Glisse un objet pour le déplacer · double-clic pour le prendre en main · Tab pour fermer</div></div>
+    <div class="inv-body"><div id="invSlots" class="inv-slots"></div><div id="invDetail" class="inv-detail"></div></div>
+  </div>
+
+  <!-- Tableau des scores (M) -->
   <div id="scoreboard" class="scoreboard hidden">
     <div class="sb-title">TABLEAU DES SCORES</div>
     <table><thead><tr><th>#</th><th class="sn">Joueur</th><th>Kills</th><th>Morts</th><th>K/D</th><th>Dégâts infligés</th><th>Dégâts subis</th><th>Meilleure série</th><th>Têtes</th><th>Précision</th><th>Soins</th></tr></thead>

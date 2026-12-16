@@ -1,5 +1,6 @@
 // Éléments d'interface : toasts, paramètres, liste d'amis.
 import { settings, saveSettings, ACTIONS, DEFAULT_BINDS, QUALITY, FPS_CAPS, keyLabel } from "./settings.js";
+import S from "../../shared/stats.js";
 import { isDesktop } from "./platform.js";
 import { audio } from "./audio.js";
 
@@ -34,6 +35,7 @@ function slider(key, label, min, max, unit = "") {
 }
 function renderSettings() {
   $("stab-graphics").innerHTML =
+    `<div class="set-row"><label>Mode performance <span class="note">petits PC : moins d'effets, même visibilité</span></label><button class="toggle ${settings.perfMode ? "on" : ""}" data-key="perfMode"></button></div>` +
     `<div class="set-row"><label>Qualité graphique</label><div class="seg" data-key="quality">${Object.entries(QUALITY).map(([k, q]) => `<button data-v="${k}" class="${settings.quality === k ? "on" : ""}">${q.label}</button>`).join("")}</div></div>` +
     `<div class="set-row"><label>Limite de FPS</label><div class="seg" data-key="fpsCap">${FPS_CAPS.map(v => `<button data-v="${v}" class="${settings.fpsCap === v ? "on" : ""}">${v || "∞"}</button>`).join("")}</div></div>` +
     `<div class="set-row"><label>Synchro verticale (VSync)${isDesktop ? "" : '<span class="note">version PC uniquement</span>'}</label>${isDesktop
@@ -47,13 +49,19 @@ function renderSettings() {
     `<div class="set-row"><label>Afficher les FPS</label><button class="toggle ${settings.showFps ? "on" : ""}" data-key="showFps"></button></div>` +
     `<div class="set-row"><label>Afficher le ping</label><button class="toggle ${settings.showPing ? "on" : ""}" data-key="showPing"></button></div>` +
     `<div class="set-row"><label>Afficher le frame time</label><button class="toggle ${settings.showFrameTime ? "on" : ""}" data-key="showFrameTime"></button></div>`;
-  $("stab-audio").innerHTML = slider("volMaster", "Volume général", 0, 100, "%") + slider("volSfx", "Effets sonores", 0, 100, "%") + slider("volMusic", "Musique", 0, 100, "%");
+  $("stab-audio").innerHTML = slider("volMaster", "Volume général", 0, 100, "%") + slider("volSfx", "Effets sonores", 0, 100, "%") + slider("volMusic", "Musique", 0, 100, "%") +
+    `<div class="set-row"><label>Couper le son quand la fenêtre n'est pas active</label><button class="toggle ${settings.muteUnfocused ? "on" : ""}" data-key="muteUnfocused"></button></div>`;
+  // emplacement réservé par type d'arme : les objets de ce type y vont en priorité, les autres ne le remplissent pas
+  const prefs = settings.slotPrefs || {};
+  const slotRows = Object.entries(S.DATA.categories).map(([cat, label]) => `<div class="set-row"><label>${label}</label><div class="seg small" data-slotpref="${cat}">` +
+    [["-1", "Auto"], ["0", "1"], ["1", "2"], ["2", "3"], ["3", "4"], ["4", "5"]].map(([v, l]) => `<button data-v="${v}" class="${String(prefs[cat] ?? -1) === v ? "on" : ""}">${l}</button>`).join("") + `</div></div>`).join("");
   const mode = (key, label) => `<div class="set-row"><label>${label}</label><div class="seg" data-key="${key}">` +
     [["hold", "Maintenir"], ["toggle", "Appuyer"]].map(([v, l]) => `<button data-v="${v}" class="${settings[key] === v ? "on" : ""}">${l}</button>`).join("") + `</div></div>`;
   $("stab-controls").innerHTML = mode("sprintMode", "Sprint") + mode("crouchMode", "S'accroupir") + ACTIONS.map(([a, label]) =>
     `<div class="set-row"><label>${label}</label><button class="keybind" data-bind="${a}">${esc(keyLabel(settings.binds[a]))}</button></div>`).join("") +
     `<div class="set-row"><label>Menu</label><span class="muted">Échap (fixe)</span></div>` +
-    `<div class="set-foot"><button class="btn small" id="resetBinds">Réinitialiser les touches</button></div>`;
+    `<div class="set-foot"><button class="btn small" id="resetBinds">Réinitialiser les touches</button></div>` +
+    `<h4 class="set-title">Emplacements réservés</h4><p class="muted small-note">Choisis l'emplacement de l'inventaire où va chaque type d'objet. Un emplacement réservé n'est pas rempli par les autres types (ramassage automatique).</p>` + slotRows;
 }
 
 function stopListening() {
@@ -90,6 +98,13 @@ export function initSettingsUI() {
       root.querySelectorAll(".stab").forEach(b => b.classList.toggle("active", b === t));
       root.querySelectorAll(".stab-view").forEach(v => v.classList.toggle("hidden", v.id !== "stab-" + t.dataset.stab));
       stopListening(); audio.play("click"); return;
+    }
+    if (t.parentElement?.dataset.slotpref) {
+      const cat = t.parentElement.dataset.slotpref, v = Number(t.dataset.v);
+      settings.slotPrefs ||= {};
+      if (v < 0) delete settings.slotPrefs[cat];
+      else { for (const c in settings.slotPrefs) if (settings.slotPrefs[c] === v) delete settings.slotPrefs[c]; settings.slotPrefs[cat] = v; } // un emplacement = un seul type
+      saveSettings("slotPrefs"); renderSettings(); audio.play("click"); return;
     }
     if (t.parentElement?.classList.contains("seg")) { const k = t.parentElement.dataset.key; settings[k] = k === "fpsCap" ? Number(t.dataset.v) : t.dataset.v; saveSettings(t.parentElement.dataset.key); renderSettings(); audio.play("click"); return; }
     if (t.classList.contains("toggle")) { settings[t.dataset.key] = !settings[t.dataset.key]; saveSettings(t.dataset.key); renderSettings(); audio.play("click"); return; }

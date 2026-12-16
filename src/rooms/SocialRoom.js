@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const { Room } = require("colyseus");
 const accounts = require("../accounts");
 const registry = require("../registry");
+const progression = require("../progression");
 
 class SocialRoom extends Room {
   maxClients = 2000;
@@ -49,6 +50,13 @@ class SocialRoom extends Room {
       if (err) return client.send("toast", { type: "error", text: err });
       this.sendMe(client, me); client.send("toast", { type: "ok", text: `Tu t'appelles maintenant ${me.name}.` });
       this.pushParty(this.parties.get(this.online.get(me.id)?.partyId)); this.pushToFriendsOf(me);
+    });
+    // Mods d'armes : un par emplacement, seulement s'il est débloqué et compatible
+    this.onMessage("mod:equip", (client, m = {}) => {
+      const me = client.userData.acc, err = progression.equipMod(me, String(m.weapon || ""), String(m.slot || ""), m.mod ? String(m.mod) : null);
+      if (err) return client.send("toast", { type: "error", text: err });
+      this.sendMe(client, me);
+      for (const room of registry.rooms.values()) room.refreshAccount?.(me.id); // l'arme en main se met à jour en partie
     });
     this.onMessage("skin:select", (client, skin) => {
       const me = client.userData.acc;
@@ -130,9 +138,13 @@ class SocialRoom extends Room {
   }
 
   onAuth(_client, options) {
-    return accounts.login(options.token, options.name); // lève "Pseudo déjà pris" / "Pseudo invalide"
+    return accounts.login(options.token, options.name, options.backup); // lève "Pseudo déjà pris" / "Pseudo invalide"
   }
-  sendMe(client, acc) { client.send("me", { id: acc.id, token: acc.token, name: acc.name, skin: acc.skin, skins: acc.skins }); }
+  sendMe(client, acc) {
+    progression.ensure(acc);
+    client.send("me", { id: acc.id, token: acc.token, name: acc.name, ...progression.publicData(acc), skins: acc.unlocked.skins, prog: progression.PROG });
+    client.send("backup", accounts.backupOf(acc));
+  }
 
   onJoin(client, _options, acc) {
     const prev = this.online.get(acc.id);

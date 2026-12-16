@@ -17,11 +17,21 @@ const smokeTex = () => {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 };
 
+function starTexture() {
+  const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d");
+  const grd = g.createRadialGradient(64, 64, 0, 64, 64, 40); grd.addColorStop(0, "rgba(255,255,255,1)"); grd.addColorStop(0.25, "rgba(255,240,200,0.6)"); grd.addColorStop(1, "rgba(255,220,150,0)");
+  g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = "rgba(255,250,230,0.9)"; g.fillRect(4, 62, 120, 4); g.fillRect(62, 4, 4, 120);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
 export class Effects {
   constructor(scene, flashLight) {
     this.scene = scene; this.items = []; this.light = flashLight; this.lightT = 0; this.lightPeak = 0;
     this.tex = { glow: radialTexture("rgba(255,220,150,1)", "rgba(255,120,20,0)"), smoke: smokeTex(), dot: radialTexture("rgba(255,255,255,1)", "rgba(255,255,255,0)"),
-      scorch: radialTexture("rgba(10,8,6,0.85)", "rgba(10,8,6,0)") };
+      scorch: radialTexture("rgba(10,8,6,0.85)", "rgba(10,8,6,0)"), fire: radialTexture("rgba(255,236,170,1)", "rgba(255,90,10,0)"),
+      star: starTexture() };
+    this.lite = false; // mode performance : moins de particules (rien d'utile au jeu n'est retiré)
     this.boxGeo = new THREE.BoxGeometry(1, 1, 1);
   }
 
@@ -31,19 +41,22 @@ export class Effects {
   }
   add(item) { this.items.push(item); }
 
-  /** Grosse explosion de bidon. */
-  explosion(pos) {
-    this.flash(pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xffa040, 160, 0.6);
+  /** Explosion : bidon (défaut), roquette (plus grosse, petit champignon), grenade, poulet (plumes). */
+  explosion(pos, kind = "barrel", groundY = 0) {
+    if (kind === "chicken") { this.feathers(pos, 30); this.sparks(pos, 20, 0xffc070, 7); this.flash(pos.clone().setY(pos.y + 1), 0xffa040, 60, 0.3); this.dust(pos, 6, 0x8f8a80, 0.8); return; }
+    if (kind === "rocket") this.mushroom(pos, groundY);
+    const big = kind === "rocket" ? 1.35 : kind === "grenade" ? 0.85 : 1;
+    this.flash(pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xffa040, 160 * big, 0.6);
     // boule de feu
     for (let i = 0; i < 9; i++) {
       const s = this.sprite(this.tex.glow, new THREE.Color().setHSL(0.06 + Math.random() * 0.06, 1, 0.6), THREE.AdditiveBlending);
       const off = new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 1.8, (Math.random() - 0.5) * 2);
       s.position.copy(pos).add(off);
-      const size = 3 + Math.random() * 3;
+      const size = (3 + Math.random() * 3) * big;
       this.add({ t: 0, life: 0.5 + Math.random() * 0.35, obj: s, upd: (it, k) => { s.scale.setScalar(size * (0.3 + k * 0.9)); s.material.opacity = (1 - k) ** 1.5; s.position.y += 0.03; } });
     }
     // fumée
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < (this.lite ? 7 : 16); i++) {
       const s = this.sprite(this.tex.smoke, new THREE.Color(0.18, 0.17, 0.16), THREE.NormalBlending, 0);
       const v = new THREE.Vector3((Math.random() - 0.5) * 3, 1.5 + Math.random() * 2.5, (Math.random() - 0.5) * 3);
       s.position.copy(pos).add(new THREE.Vector3(0, 0.8, 0)); const rot = Math.random() * 6;
@@ -53,14 +66,14 @@ export class Effects {
         s.scale.setScalar(2 + k * 6); s.material.opacity = Math.min(1, k * 8) * (1 - k) * 0.85; s.material.rotation = rot + k;
       } });
     }
-    this.sparks(pos, 70, 0xffb060, 14);
+    this.sparks(pos, this.lite ? 30 : 70, 0xffb060, 14);
     // onde de choc au sol
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 48), new THREE.MeshBasicMaterial({ color: 0xffe0b0, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(pos.x, 0.05, pos.z); this.scene.add(ring);
+    ring.rotation.x = -Math.PI / 2; ring.position.set(pos.x, groundY + 0.05, pos.z); this.scene.add(ring);
     this.add({ t: 0, life: 0.45, obj: ring, upd: (it, k) => { ring.scale.setScalar(1 + k * 9); ring.material.opacity = 0.6 * (1 - k); } });
     // trace noire au sol
     const sc = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({ map: this.tex.scorch, transparent: true, depthWrite: false, opacity: 0.9 }));
-    sc.rotation.x = -Math.PI / 2; sc.rotation.z = Math.random() * 6; sc.position.set(pos.x, 0.02 + Math.random() * 0.01, pos.z); this.scene.add(sc);
+    sc.rotation.x = -Math.PI / 2; sc.rotation.z = Math.random() * 6; sc.position.set(pos.x, groundY + 0.02 + Math.random() * 0.01, pos.z); this.scene.add(sc);
     this.add({ t: 0, life: 30, obj: sc, upd: (it, k) => { sc.material.opacity = 0.9 * Math.min(1, (1 - k) * 5); } });
   }
 
@@ -127,15 +140,97 @@ export class Effects {
     this.light.intensity = intensity;
   }
 
-  /** Tir : flash du canon + traînée de la balle. */
-  shot(from, to) {
-    this.flash(from, 0xffc070, 12, 0.06);
-    const s = this.sprite(this.tex.glow, 0xffd090, THREE.AdditiveBlending); s.position.copy(from); s.scale.setScalar(0.35);
+  /** Tir : flash du canon + traînée de la balle. opts : { silent, color, noTrail, width } */
+  shot(from, to, opts = {}) {
+    if (!opts.silent) this.flash(from, 0xffc070, 12, 0.06);
+    const s = this.sprite(this.tex.glow, opts.color || 0xffd090, THREE.AdditiveBlending); s.position.copy(from); s.scale.setScalar(opts.silent ? 0.12 : 0.35 + (opts.width || 0) * 0.3);
     this.add({ t: 0, life: 0.05, obj: s, upd: (it, k) => { s.material.opacity = 1 - k; } });
+    if (opts.noTrail || !to) return;
     const geo = new THREE.BufferGeometry().setFromPoints([from, to]);
-    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const op = opts.silent ? 0.35 : 0.8;
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: opts.color || 0xffe2a0, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.scene.add(line);
-    this.add({ t: 0, life: 0.07, obj: line, upd: (it, k) => { line.material.opacity = 0.8 * (1 - k); } });
+    this.add({ t: 0, life: opts.width ? 0.16 : 0.07, obj: line, upd: (it, k) => { line.material.opacity = op * (1 - k); } });
+  }
+  /** Trajet d'une balle à ricochets (plusieurs segments). */
+  path(points, color = 0x9ff0ff) {
+    const geo = new THREE.BufferGeometry().setFromPoints(points);
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.scene.add(line);
+    this.add({ t: 0, life: 0.22, obj: line, upd: (it, k) => { line.material.opacity = 0.9 * (1 - k); } });
+  }
+  /** Souffle du lance-flammes : boules de feu qui avancent, grossissent et montent. */
+  flame(from, dir, range) {
+    const n = this.lite ? 1 : 2;
+    for (let i = 0; i < n; i++) {
+      const s = this.sprite(this.tex.fire, new THREE.Color().setHSL(0.05 + Math.random() * 0.06, 1, 0.55), THREE.AdditiveBlending, 0.9);
+      const v = dir.clone().multiplyScalar(range * (1.4 + Math.random() * 0.5)); v.x += (Math.random() - 0.5) * 2.4; v.y += (Math.random() - 0.3) * 2; v.z += (Math.random() - 0.5) * 2.4;
+      s.position.copy(from); const life = 0.45 + Math.random() * 0.2;
+      this.add({ t: 0, life, obj: s, upd: (it, k, dt) => {
+        s.position.addScaledVector(v, dt); v.multiplyScalar(1 - dt * 2.2); v.y += dt * 3;
+        s.scale.setScalar(0.25 + k * 1.8); s.material.opacity = 0.9 * (1 - k) ** 1.2; s.material.color.offsetHSL(-dt * 0.05, 0, -dt * 0.4);
+      } });
+    }
+  }
+  /** Joueur en feu : petites flammes sur le corps. */
+  fireOn(pos, h = 1) {
+    const s = this.sprite(this.tex.fire, new THREE.Color().setHSL(0.06 + Math.random() * 0.05, 1, 0.55), THREE.AdditiveBlending, 0.85);
+    s.position.set(pos.x + (Math.random() - 0.5) * 0.5, pos.y + 0.2 + Math.random() * 1.3 * h, pos.z + (Math.random() - 0.5) * 0.5);
+    this.add({ t: 0, life: 0.5, obj: s, upd: (it, k, dt) => { s.position.y += dt * 1.2; s.scale.setScalar(0.4 + k * 0.5); s.material.opacity = 0.85 * (1 - k); } });
+  }
+  /** Fumée derrière une roquette. */
+  trail(pos) {
+    const s = this.sprite(this.tex.smoke, new THREE.Color(0.75, 0.74, 0.72), THREE.NormalBlending, 0);
+    s.position.copy(pos); const rot = Math.random() * 6; s.material.rotation = rot;
+    this.add({ t: 0, life: this.lite ? 0.6 : 1.2, obj: s, upd: (it, k, dt) => { s.position.y += dt * 0.4; s.scale.setScalar(0.3 + k * 1.4); s.material.opacity = Math.min(1, k * 12) * (1 - k) * 0.55; } });
+    const f = this.sprite(this.tex.fire, 0xffc060, THREE.AdditiveBlending, 1); f.position.copy(pos); f.scale.setScalar(0.45);
+    this.add({ t: 0, life: 0.08, obj: f, upd: (it, k) => { f.material.opacity = 1 - k; } });
+  }
+  /** Petit champignon : colonne de fumée et chapeau qui monte (roquette). */
+  mushroom(pos, groundY) {
+    const n = this.lite ? 6 : 14;
+    for (let i = 0; i < n; i++) { // colonne
+      const s = this.sprite(this.tex.smoke, new THREE.Color(0.32, 0.29, 0.26), THREE.NormalBlending, 0);
+      const h = (i / n) * 5.5, x = (Math.random() - 0.5) * 0.6, z = (Math.random() - 0.5) * 0.6;
+      this.add({ t: -0.05 - i * 0.02, life: 4.5, obj: s, upd: (it, k) => {
+        const rise = Math.min(1, k * 3);
+        s.position.set(pos.x + x, groundY + 0.5 + h * rise, pos.z + z); s.scale.setScalar(1.4 + k * 1.6); s.material.opacity = Math.min(1, k * 10) * (1 - k) * 0.8;
+      } });
+    }
+    for (let i = 0; i < n; i++) { // chapeau
+      const a = (i / n) * Math.PI * 2, s = this.sprite(this.tex.smoke, new THREE.Color(0.38, 0.33, 0.28), THREE.NormalBlending, 0);
+      const fire = this.sprite(this.tex.glow, new THREE.Color().setHSL(0.07, 1, 0.55), THREE.AdditiveBlending, 0);
+      this.add({ t: -0.1, life: 4.8, obj: s, upd: (it, k) => {
+        const rise = Math.min(1, k * 2.6), r = 0.8 + 2.2 * Math.min(1, k * 2);
+        s.position.set(pos.x + Math.cos(a) * r, groundY + 1 + 5.5 * rise + Math.sin(k * 6 + a) * 0.2, pos.z + Math.sin(a) * r);
+        s.scale.setScalar(2 + k * 2.6); s.material.opacity = Math.min(1, k * 8) * (1 - k) * 0.85;
+      } });
+      this.add({ t: -0.05, life: 0.9, obj: fire, upd: (it, k) => {
+        const r = 0.5 + 1.8 * k; fire.position.set(pos.x + Math.cos(a) * r, groundY + 1 + 4 * k, pos.z + Math.sin(a) * r);
+        fire.scale.setScalar(2.2 * (1 - k * 0.5)); fire.material.opacity = (1 - k) ** 1.5;
+      } });
+    }
+  }
+  /** Plumes (lance-poulets). */
+  feathers(pos, n = 24) {
+    for (let i = 0; i < (this.lite ? n / 2 : n); i++) {
+      const s = this.sprite(this.tex.dot, 0xf8f6ef, THREE.NormalBlending, 1);
+      const v = new THREE.Vector3((Math.random() - 0.5) * 6, 2 + Math.random() * 4, (Math.random() - 0.5) * 6), ph = Math.random() * 6;
+      s.position.copy(pos);
+      this.add({ t: 0, life: 2.5 + Math.random(), obj: s, upd: (it, k, dt) => {
+        v.y -= 4 * dt; v.multiplyScalar(1 - dt * 2.5); s.position.addScaledVector(v, dt); s.position.x += Math.sin(it.t * 5 + ph) * dt * 0.6;
+        s.scale.set(0.16, 0.07, 1); s.material.rotation = Math.sin(it.t * 4 + ph); s.material.opacity = 1 - k * k;
+      } });
+    }
+  }
+  /** Bouffée blanche (coussin). */
+  poof(pos) { this.dust(pos, this.lite ? 5 : 10, 0xf4f6fa, 1.2); }
+  /** Étincelles électriques (matraque). */
+  zap(pos) { this.sparks(pos.clone().setY(pos.y - 0.5), 18, 0x9fdcff, 5); this.flash(pos, 0x8fd0ff, 25, 0.12); }
+  /** Lueur de lunette de sniper (sprite toujours face à la caméra). */
+  glintSprite() {
+    const s = this.sprite(this.tex.star, 0xfff4d0, THREE.AdditiveBlending, 1);
+    s.material.depthTest = true; s.renderOrder = 5; return s;
   }
 
   /** Impact de balle sur le décor selon la matière. */
