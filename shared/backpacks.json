@@ -1,0 +1,53 @@
+[
+ {
+  "id": "none",
+  "name": "Aucun",
+  "free": true
+ },
+ {
+  "id": "militaire",
+  "name": "Sac militaire",
+  "free": true
+ },
+ {
+  "id": "ecolier",
+  "name": "Cartable",
+  "free": true
+ },
+ {
+  "id": "rando",
+  "name": "Sac de randonnée"
+ },
+ {
+  "id": "carapace",
+  "name": "Carapace de tortue"
+ },
+ {
+  "id": "ourson",
+  "name": "Ourson en peluche"
+ },
+ {
+  "id": "fusee",
+  "name": "Mini-fusée"
+ },
+ {
+  "id": "ailes",
+  "name": "Ailes d'ange"
+ },
+ {
+  "id": "guitare",
+  "name": "Étui de guitare"
+ },
+ {
+  "id": "frigo",
+  "name": "Mini-frigo"
+ },
+ {
+  "id": "crane",
+  "name": "Sac tête de mort"
+ },
+ {
+  "id": "cristal",
+  "name": "Cristaux lumineux"
+ }
+]

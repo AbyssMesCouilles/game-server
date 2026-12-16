@@ -56,7 +56,7 @@ class SocialRoom extends Room {
       const me = client.userData.acc; progression.ensure(me);
       const S = require("../../shared/stats");
       for (const id in S.MODS) { const m = S.MODS[id]; for (const k of m.unlockBy ? Object.keys(m.unlockBy) : [null]) { const key = k ? `${id}@${k}` : id; if (!me.unlocked.mods.includes(key)) me.unlocked.mods.push(key); } }
-      for (const q of progression.PROG.quests || []) { const r = q.reward || {}; const list = r.type === "skin" ? me.unlocked.skins : r.type === "emote" ? me.unlocked.emotes : null; if (list && !list.includes(r.id)) list.push(r.id); }
+      for (const q of progression.PROG.quests || []) { const r = q.reward || {}; const list = r.type === "skin" ? me.unlocked.skins : r.type === "emote" ? me.unlocked.emotes : r.type === "bag" ? me.unlocked.bags : null; if (list && !list.includes(r.id)) list.push(r.id); }
       accounts.save(me); this.sendMe(client, me);
     });
     // Mods d'armes : un par emplacement, seulement s'il est débloqué et compatible
@@ -80,6 +80,11 @@ class SocialRoom extends Room {
       if (!Array.isArray(list)) return;
       me.emoteSet = [...new Set(list.map(String))].filter(id => progression.canEmote(me, id) && progression.PROG.emotes.some(e => e.id === id)).slice(0, 8);
       accounts.save(me); this.sendMe(client, me);
+    });
+    this.onMessage("bag:select", (client, bag) => {
+      const me = client.userData.acc; progression.ensure(me);
+      if (typeof bag !== "string" || !me.unlocked.bags.includes(bag)) return client.send("toast", { type: "error", text: "Ce sac n'est pas débloqué." });
+      me.bag = bag; accounts.save(me); this.sendMe(client, me); this.pushParty(this.parties.get(this.online.get(me.id)?.partyId));
     });
     this.onMessage("skin:select", (client, skin) => {
       const me = client.userData.acc;
@@ -235,7 +240,7 @@ class SocialRoom extends Room {
     if (!party) return;
     const members = [...party.members].map(id => {
       const a = accounts.byId.get(id), o = this.online.get(id);
-      return { id, name: a?.name, skin: a?.skin || "default", status: o?.status || "offline", leader: id === party.leader };
+      return { id, name: a?.name, skin: a?.skin || "default", bag: a?.bag || "none", status: o?.status || "offline", leader: id === party.leader };
     });
     const msg = { id: party.id, leader: party.leader, privacy: party.privacy, roomId: party.roomId, members };
     for (const m of party.members) this.online.get(m)?.client.send("party", msg);
@@ -256,7 +261,7 @@ class SocialRoom extends Room {
   describe(id) {
     const a = accounts.byId.get(id); if (!a) return null;
     const o = this.online.get(id), party = this.parties.get(o?.partyId);
-    return { id, name: a.name, skin: a.skin, online: !!o, status: o?.status || "offline", roomId: o?.roomId || null,
+    return { id, name: a.name, skin: a.skin, bag: a.bag || "none", online: !!o, status: o?.status || "offline", roomId: o?.roomId || null,
              partyId: party?.id || null, partyPublic: party?.privacy === "public", partySize: party?.members.size || 0 };
   }
 

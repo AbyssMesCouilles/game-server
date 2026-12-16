@@ -24,7 +24,7 @@ export async function loadCharacterAssets(onProgress) {
 }
 
 // ---------- Skins : motif, matière et accessoires (skins.js) ----------
-import { SKINS, SKIN_BY_ID, skinTextures, skinSwatch, buildAccessory, buildModel } from "./skins.js";
+import { SKINS, SKIN_BY_ID, skinTextures, skinSwatch, buildAccessory, buildModel, buildBackpack } from "./skins.js";
 export { SKINS, skinSwatch };
 let liteTextures = false; // mode performance : textures de skins plus petites
 export function setLiteSkins(on) { liteTextures = !!on; }
@@ -296,6 +296,13 @@ export class Character {
     if (on && !this.vest) { this.vest = buildVest(); this.root.add(this.vest); (this.extras ||= []).push(this.vest); }
     if (this.vest) this.vest.visible = this.vestOn;
   }
+  /** Sac à dos cosmétique (caché le temps du jetpack). */
+  setBag(id) {
+    id = id || "none"; if (id === this.bagId) return; this.bagId = id;
+    if (this.bag) { this.bag.removeFromParent(); this.bag.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); this.extras = (this.extras || []).filter(e => e !== this.bag); this.bag = null; }
+    const b = buildBackpack(id); if (!b) return;
+    this.bag = b; this.root.add(b); (this.extras ||= []).push(b);
+  }
   /** Jetpack : apparaît dans le dos le temps de la poussée, puis disparaît. */
   showJetpack(t = 1) {
     if (!this.jetpack) { this.jetpack = buildJetpack(); this.root.add(this.jetpack); (this.extras ||= []).push(this.jetpack); }
@@ -411,6 +418,7 @@ export class Character {
     if (this.throwT >= 0) { this.throwT += dt; if (this.throwT > 0.5) this.throwT = -1; }
     if (this.raiseT >= 0) { this.raiseT += dt; if (this.raiseT > 1.1) this.raiseT = -1; }
     if (this.jetLeft > 0) { // le jetpack arrive (grossit) puis repart (rétrécit)
+      if (this.bag) this.bag.visible = this.jetLeft - dt <= 0;
       this.jetLeft -= dt; const e = this.jetDur - this.jetLeft, sc = Math.min(1, e / 0.12, Math.max(0, this.jetLeft) / 0.15);
       this.jetpack.scale.setScalar(Math.max(0.001, sc)); if (this.jetLeft <= 0) this.jetpack.visible = false;
     }

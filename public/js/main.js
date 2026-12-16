@@ -4,6 +4,7 @@ import { settings, onSettingsChange, saveSettings, QUALITY } from "./settings.js
 import { audio } from "./audio.js";
 import { net } from "./net.js";
 import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setLiteSkins } from "./character.js";
+import { BAGS, bagIcon } from "./skins.js";
 import { buildLobbyStage, loadMapData, setLiteWorld } from "./world.js";
 import { PlaygroundGame } from "./game.js";
 import { isDesktop, setFullscreen, quitApp } from "./platform.js";
@@ -118,7 +119,7 @@ async function connect(name) {
     const room = await net.connectSocial(name);
     room.onMessage("me", me => {
       $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
-      lobbyChar?.setSkin(previewSkin || me.skin); renderSkins(); renderQuests(); renderEmoteLocker(); game?.buildWheel();
+      lobbyChar?.setSkin(previewSkin || me.skin); lobbyChar?.setBag(me.bag); renderSkins(); renderQuests(); renderEmoteLocker(); renderBags(); game?.buildWheel();
       const seen = Number(localStorage.getItem("proto.questsSeen") || 0), nq = (me.quests || []).length;
       $("questsBadge").textContent = nq - seen > 0 ? `+${nq - seen}` : ""; show("questsBadge", nq - seen > 0);
     });
@@ -284,9 +285,9 @@ function renderQuests() {
     return `<div class="q-tier">${(P.tiers || {})[t] || t}</div>` + list.map(q => {
       const have = Math.min(q.n, Math.floor(statValue(q.stat))), ok = q.done ?? done.has(q.id), pct = ok ? 100 : Math.round(have / q.n * 100);
       const r = q.reward || {}, em = r.type === "emote" ? EMOTES.find(e => e.id === r.id) : null;
-      const art = r.type === "skin" ? skinArt(r.id) : em ? em.icon : r.type === "mod" ? "🔧" : "🎁";
+      const art = r.type === "skin" ? skinArt(r.id) : em ? em.icon : r.type === "mod" ? "🔧" : r.type === "bag" ? bagIcon(r.id) : "🎁";
       return `<div class="quest ${ok ? "done" : ""}"><div><div class="q-name">${ok ? "✔ " : ""}${q.name}</div><div class="q-desc">${q.desc}</div><div class="q-bar"><div style="width:${pct}%"></div></div><div class="q-prog">${ok ? "Terminée" : `${have} / ${q.n}`}</div></div>
-        <div class="q-reward"><div class="q-art">${art}</div><div>${r.type === "skin" ? (SKINS.find(s => s.id === r.id)?.name || r.id) : em ? em.label : r.type === "mod" ? "Mod d'arme" : ""}<span class="muted">${r.type === "skin" ? "Skin" : r.type === "mod" ? "Mod" : "Emote"}${ok ? " · débloqué" : ""}</span></div></div></div>`;
+        <div class="q-reward"><div class="q-art">${art}</div><div>${r.type === "skin" ? (SKINS.find(s => s.id === r.id)?.name || r.id) : em ? em.label : r.type === "mod" ? "Mod d'arme" : r.type === "bag" ? (BAGS.find(b => b.id === r.id)?.name || r.id) : ""}<span class="muted">${r.type === "skin" ? "Skin" : r.type === "mod" ? "Mod" : r.type === "bag" ? "Sac à dos" : "Emote"}${ok ? " · débloqué" : ""}</span></div></div></div>`;
     }).join("");
   }).join("");
 }
@@ -297,6 +298,17 @@ function availableEmotes() {
   if (set?.length) return set.map(id => EMOTES.find(e => e.id === id)).filter(Boolean); // emotes choisies dans le casier
   return EMOTES.filter(e => !e.quest || u.includes(e.id));
 }
+/** Casier : sacs à dos (débloqués = cliquables ; verrouillés = quête affichée). */
+function renderBags() {
+  const unl = net.me?.unlocked?.bags || ["none"], cur = net.me?.bag || "none";
+  $("bagGrid").innerHTML = BAGS.map(b => { const ok = unl.includes(b.id), q = ok ? null : questForReward("bag", b.id);
+    return `<button class="bag ${b.id === cur ? "on" : ""} ${ok ? "" : "locked"}" data-bag="${b.id}" title="${ok ? b.name : (q ? `Quête « ${q.name} » : ${q.desc}` : "Verrouillé")}"><span class="bi">${bagIcon(b.id)}</span><span class="bn">${b.name}</span><span class="bs">${b.id === cur ? "ÉQUIPÉ" : ok ? "Débloqué" : q ? `🔒 ${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n}` : "🔒"}</span></button>`; }).join("");
+}
+$("bagGrid").addEventListener("click", e => {
+  const b = e.target.closest("[data-bag]"); if (!b) return;
+  if (b.classList.contains("locked")) { audio.play("error"); toast(b.title, "info"); return; }
+  net.social?.send("bag:select", b.dataset.bag); if (net.me) net.me.bag = b.dataset.bag; lobbyChar?.setBag(b.dataset.bag); audio.play("equip"); renderBags();
+});
 /** Casier : emotes équipées pour la roue (8 max), conditions des emotes verrouillées. */
 function renderEmoteLocker() {
   const u = net.me?.unlocked?.emotes || [], set = net.me?.emoteSet?.length ? net.me.emoteSet : availableEmotes().slice(0, 8).map(e => e.id);
@@ -365,6 +377,7 @@ function syncLobbyMembers() {
       if (m.online) lm.char.playEmote("wave");
     }
     if (m.skin && lm.char.skin !== m.skin) { lm.char.setSkin(m.skin); lm.offline = null; }
+    if ((m.bag || "none") !== lm.char.bagId) { lm.char.setBag(m.bag); lm.offline = null; }
     if (lm.offline !== !m.online) { lm.offline = !m.online; setDim(lm.char, lm.offline); }
     const [x, z, ry] = SPOTS[i]; lm.char.root.position.set(x, 0, z); lm.char.root.rotation.y = ry;
     const st = m.party ? "" : !m.online ? `<span class="ln-st off">hors ligne</span>` : m.status === "playground" ? `<span class="ln-st">en partie</span>` : `<span class="ln-st on">en ligne</span>`;

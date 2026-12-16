@@ -199,6 +199,7 @@ export class PlaygroundGame {
     players.onAdd((p, sid) => {
       if (sid === this.sid) {
         if (p.skin && this.me.skin !== p.skin) this.me.setSkin(p.skin); // notre propre skin (avant : toujours celui par défaut)
+        this.me.setBag(p.bag);
         p.onChange(() => {
           if (p.skin && this.me.skin !== p.skin) this.me.setSkin(p.skin);
           if (p.hp !== this.hp) { this.hp = p.hp; this.updateHpUi(); }
@@ -214,7 +215,7 @@ export class PlaygroundGame {
       }
       const r = { state: p, char: new Character(p.skin), target: new THREE.Vector3(p.x, p.y, p.z), ry: p.ry, emoteSeq: p.emoteSeq, punchSeq: p.punchSeq,
         stepDist: 0, last: new THREE.Vector3(p.x, p.y, p.z), prevAnim: p.anim, snaps: [{ t: performance.now(), x: p.x, y: p.y, z: p.z, ry: p.ry }] };
-      r.char.root.position.copy(r.target); this.scene.add(r.char.root); r.char.setVest(p.ar > 0); r.jetSeq = p.jet;
+      r.char.root.position.copy(r.target); this.scene.add(r.char.root); r.char.setVest(p.ar > 0); r.char.setBag(p.bag); r.jetSeq = p.jet;
       r.tag = document.createElement("div"); r.tag.className = "nametag";
       r.tag.innerHTML = `<div class="nt-name"></div><div class="nt-sh"><div></div></div><div class="nt-hp"><div></div></div>`; r.tag.querySelector(".nt-name").textContent = p.name;
       this.dom.tags.appendChild(r.tag);
@@ -238,6 +239,7 @@ export class PlaygroundGame {
         r.target.set(p.x, p.y, p.z); r.ry = p.ry;
         if (r.char.healing !== p.healing) r.char.setHealing(p.healing);
         if ((p.ar > 0) !== !!r.char.vestOn) r.char.setVest(p.ar > 0);
+        if (p.bag !== r.char.bagId) r.char.setBag(p.bag);
         if (p.jet !== r.jetSeq) { if (r.jetSeq != null) { r.jetT = JET.show; r.char.showJetpack(JET.show); audio.play("jetpack", this.spatial(r.char.root.position)); } r.jetSeq = p.jet; }
         if (p.emoteSeq !== r.emoteSeq) {
           r.emoteSeq = p.emoteSeq;
@@ -934,7 +936,14 @@ export class PlaygroundGame {
     this.moveAndCollide(dt);
     if (!wasGround && this.onGround) {
       const k = clamp((-fallV - 3) / 12, 0, 1);
-      if (fallV < -3) { audio.play("land", { mat: this.groundMat, k }); this.me.land(k); this.dip -= 0.05 + k * 0.25; this.addTrauma(k * 0.35); }
+      // atterrissage en maintenant accroupi : glissade directe, d'autant plus rapide que la chute est haute
+      const crouchHeld = settings.crouchMode === "toggle" ? this.crouchOn : this.isDown("crouch");
+      if (crouchHeld && fallV < -5 && !(this.downT > 0)) {
+        if (Math.hypot(this.vel.x, this.vel.z) < 1) { const f = this.moveDirFlat ?? new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); this.vel.x = f.x * 2; this.vel.z = f.z * 2; }
+        this.slideCd = 0; this.startSlide();
+        if (this.slide) { const boost = SLIDE.speed + k * 5; this.vel.x = this.slide.dir.x * boost; this.vel.z = this.slide.dir.z * boost; this.slide.t = -0.15 * k; }
+        audio.play("land", { mat: this.groundMat, k: k * 0.5 }); this.dip -= 0.05;
+      } else if (fallV < -3) { audio.play("land", { mat: this.groundMat, k }); this.me.land(k); this.dip -= 0.05 + k * 0.25; this.addTrauma(k * 0.35); }
       this.stepDist = 0;
     }
     if (!this.onGround) this.airTime += dt; else this.airTime = 0;

@@ -846,6 +846,123 @@
     "id": "diable",
     "name": "skin Diable"
    }
+  },
+  {
+   "id": "q_bag_rando",
+   "tier": "easy",
+   "name": "Baroudeur",
+   "desc": "Joue 5 parties.",
+   "stat": "games",
+   "n": 5,
+   "reward": {
+    "type": "bag",
+    "id": "rando",
+    "name": "sac Sac de randonnée"
+   }
+  },
+  {
+   "id": "q_bag_carapace",
+   "tier": "easy",
+   "name": "Blindé",
+   "desc": "Gagne 150 points de bouclier.",
+   "stat": "shieldGained",
+   "n": 150,
+   "reward": {
+    "type": "bag",
+    "id": "carapace",
+    "name": "sac Carapace de tortue"
+   }
+  },
+  {
+   "id": "q_bag_ourson",
+   "tier": "easy",
+   "name": "Câlin",
+   "desc": "Fais 15 emotes.",
+   "stat": "emotes",
+   "n": 15,
+   "reward": {
+    "type": "bag",
+    "id": "ourson",
+    "name": "sac Ourson en peluche"
+   }
+  },
+  {
+   "id": "q_bag_fusee",
+   "tier": "medium",
+   "name": "Décollage imminent",
+   "desc": "Utilise le jetpack 25 fois.",
+   "stat": "jetpacks",
+   "n": 25,
+   "reward": {
+    "type": "bag",
+    "id": "fusee",
+    "name": "sac Mini-fusée"
+   }
+  },
+  {
+   "id": "q_bag_ailes",
+   "tier": "medium",
+   "name": "Gardien",
+   "desc": "Utilise 40 soins.",
+   "stat": "heals",
+   "n": 40,
+   "reward": {
+    "type": "bag",
+    "id": "ailes",
+    "name": "sac Ailes d'ange"
+   }
+  },
+  {
+   "id": "q_bag_guitare",
+   "tier": "medium",
+   "name": "Rockeur",
+   "desc": "30 éliminations au corps-à-corps.",
+   "stat": "killsCat.melee",
+   "n": 30,
+   "reward": {
+    "type": "bag",
+    "id": "guitare",
+    "name": "sac Étui de guitare"
+   }
+  },
+  {
+   "id": "q_bag_frigo",
+   "tier": "medium",
+   "name": "Bien au frais",
+   "desc": "Escalade ou monte aux échelles 60 fois.",
+   "stat": "climbs",
+   "n": 60,
+   "reward": {
+    "type": "bag",
+    "id": "frigo",
+    "name": "sac Mini-frigo"
+   }
+  },
+  {
+   "id": "q_bag_crane",
+   "tier": "hard",
+   "name": "Faucheuse",
+   "desc": "150 éliminations.",
+   "stat": "kills",
+   "n": 150,
+   "reward": {
+    "type": "bag",
+    "id": "crane",
+    "name": "sac Sac tête de mort"
+   }
+  },
+  {
+   "id": "q_bag_cristal",
+   "tier": "epic",
+   "name": "Collectionneur",
+   "desc": "Joue sur 12 cartes différentes.",
+   "stat": "mapsCount",
+   "n": 12,
+   "reward": {
+    "type": "bag",
+    "id": "cristal",
+    "name": "sac Cristaux lumineux"
+   }
   }
  ]
 }

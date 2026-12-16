@@ -5,6 +5,7 @@ const path = require("path");
 const S = require("../shared/stats");
 const accounts = require("./accounts");
 
+const BAGS = require("../shared/backpacks.json");
 let PROG = { skins: [], emotes: [], quests: [] };
 try { PROG = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "shared", "progression.json"), "utf8")); } catch { /* fichier ajouté plus tard */ }
 const BASE_EMOTES = (PROG.emotes || []).filter(e => !e.quest).map(e => e.id);
@@ -14,8 +15,10 @@ const BOOM = new Set(["rpg", "grenade", "chicken", "explosion", "flamethrower"])
 /** Complète un compte avec les champs de progression (comptes créés avant cette mise à jour). */
 function ensure(acc) {
   acc.stats ||= {};
-  acc.unlocked ||= { skins: [], emotes: [], mods: [] };
-  for (const k of ["skins", "emotes", "mods"]) acc.unlocked[k] ||= [];
+  acc.unlocked ||= { skins: [], emotes: [], mods: [], bags: [] };
+  for (const k of ["skins", "emotes", "mods", "bags"]) acc.unlocked[k] ||= [];
+  for (const b of BAGS) if (b.free && !acc.unlocked.bags.includes(b.id)) acc.unlocked.bags.push(b.id); // sacs gratuits
+  acc.bag ||= "none";
   for (const free of ["default", "mannequin"]) if (!acc.unlocked.skins.includes(free)) acc.unlocked.skins.push(free); // deux skins gratuits
   for (const e of BASE_EMOTES) if (!acc.unlocked.emotes.includes(e)) acc.unlocked.emotes.push(e);
   if (Array.isArray(acc.skins)) { for (const s of acc.skins) if (!acc.unlocked.skins.includes(s)) acc.unlocked.skins.push(s); delete acc.skins; }
@@ -87,6 +90,7 @@ function refresh(acc) {
     if (r.type === "skin" && !acc.unlocked.skins.includes(r.id)) acc.unlocked.skins.push(r.id);
     if (r.type === "emote" && !acc.unlocked.emotes.includes(r.id)) acc.unlocked.emotes.push(r.id);
     if (r.type === "mod" && !acc.unlocked.mods.includes(r.id)) acc.unlocked.mods.push(r.id);
+    if (r.type === "bag" && !acc.unlocked.bags.includes(r.id)) acc.unlocked.bags.push(r.id);
     news.push({ type: "quest", id: q.id, name: q.name, reward: r });
   }
   return news;
@@ -95,7 +99,7 @@ function refresh(acc) {
 /** Données envoyées au joueur (menus skins, mods, quêtes). */
 function publicData(acc) {
   ensure(acc);
-  return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, emoteSet: acc.emoteSet || null };
+  return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", emoteSet: acc.emoteSet || null };
 }
 
 /** Équipe / retire un mod pour une arme (seulement s'il est débloqué et compatible). */
