@@ -32,7 +32,7 @@ class PlayerState extends Schema {
 }
 defineTypes(PlayerState, {
   id: "string", name: "string", skin: "string",
-  x: "number", y: "number", z: "number", ry: "number", pitch: "number",
+  x: "float32", y: "float32", z: "float32", ry: "float32", pitch: "float32",
   anim: "string", emote: "string", emoteSeq: "uint16", punchSeq: "uint16",
   hp: "uint8", dead: "boolean", ts: "uint32",
   inv: [Item], sl: "int8", weapon: "string", wr: "uint8", wmods: "string",
@@ -44,19 +44,19 @@ defineTypes(PlayerState, {
 class Pickup extends Schema {
   constructor(kind, x, y, z, rar = 0, ammo = 0, n = 1) { super(); this.kind = kind; this.x = x; this.y = y; this.z = z; this.rar = rar; this.ammo = ammo; this.n = n; }
 }
-defineTypes(Pickup, { kind: "string", x: "number", y: "number", z: "number", rar: "uint8", ammo: "uint16", n: "uint8" });
+defineTypes(Pickup, { kind: "string", x: "float32", y: "float32", z: "float32", rar: "uint8", ammo: "uint16", n: "uint8" });
 
 class Proj extends Schema {
   constructor(kind, x, y, z) { super(); this.kind = kind; this.x = x; this.y = y; this.z = z; this.vx = 0; this.vy = 0; this.vz = 0; }
 }
-defineTypes(Proj, { kind: "string", x: "number", y: "number", z: "number", vx: "number", vy: "number", vz: "number" });
+defineTypes(Proj, { kind: "string", x: "float32", y: "float32", z: "float32", vx: "float32", vy: "float32", vz: "float32" });
 
 class PlaygroundState extends Schema {
   constructor() { super(); this.players = new MapSchema(); this.pickups = new MapSchema(); this.projs = new MapSchema(); this.npcs = new MapSchema(); this.map = "conteneur"; this.loseInv = true; this.startPistol = true; }
 }
 /** Passant (PNJ) : marche sur les trottoirs, peut être tué, réapparaît. */
 class Npc extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.hp = 100; this.dead = false; this.skin = "default"; this.anim = "walk"; } }
-defineTypes(Npc, { x: "number", y: "number", z: "number", ry: "number", hp: "uint8", dead: "boolean", skin: "string", anim: "string" });
+defineTypes(Npc, { x: "float32", y: "float32", z: "float32", ry: "float32", hp: "uint8", dead: "boolean", skin: "string", anim: "string" });
 defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, map: "string", loseInv: "boolean", startPistol: "boolean" });
 const NPC_SKINS = ["default", "recrue", "urban", "desert", "mecano", "cowboy", "soldat", "chef", "infirmier", "arctic", "clown", "pirate", "mannequin", "astronaute", "nounours"];
 
@@ -102,8 +102,11 @@ class PlaygroundRoom extends Room {
     this.clock.setInterval(() => { for (const c of this.clients) { const acc = this.accs.get(c.sessionId); if (acc) c.send("backup", accounts.backupOf(acc)); } }, 30000);
 
     this.onMessage("ping", (client, t) => client.send("pong", t));
-    this.onMessage("rtt", (client, ms) => { const v = Number(ms); if (v >= 0 && v < 2000) this.rtt.set(client.sessionId, v); });
-    this.onMessage("state", (client, m) => this.onState(client, m || {}));
+    this.onMessage("rtt", (client, m) => {
+      const v = Number(typeof m === "object" && m ? m.ping : m); if (v >= 0 && v < 2000) this.rtt.set(client.sessionId, v);
+      const w = Number(m && m.view); if (w >= 60 && w <= 400) (this.view ??= new Map()).set(client.sessionId, w);
+    });
+    this.onMessage("state", (client, m) => this.onState(client, Array.isArray(m) ? { ts: m[0], x: m[1], y: m[2], z: m[3], ry: m[4], pitch: m[5], anim: m[6] } : m || {}));
     this.onMessage("emote", (client, name) => {
       const p = this.state.players.get(client.sessionId);
       if (!p || p.dead || !EMOTES.has(name) || !progression.canEmote(this.accs.get(client.sessionId), name)) return;
@@ -300,7 +303,7 @@ class PlaygroundRoom extends Room {
   }
 
   // demi-ping + délai d'interpolation, plafonné : un très mauvais ping n'avantage pas ses tirs au détriment des autres
-  rewindFor(sid) { return Math.min(200, (this.rtt.get(sid) || 80) / 2 + 110); }
+  rewindFor(sid) { return Math.min(280, (this.rtt.get(sid) || 80) / 2 + (this.view?.get(sid) || 110)); }
   posAt(sid, ago) {
     const p = this.state.players.get(sid), h = this.history.get(sid);
     if (!h || !h.length) return p;
@@ -600,7 +603,8 @@ class PlaygroundRoom extends Room {
       if (hitP) return this.projEnd(pr, hitP);
       // décor + sol
       let n = null;
-      for (const b of this.M.boxes) { if (b.id && !this.alive(b.id)) continue; const c = C.sphereBox(pr.x, pr.y, pr.z, pr.radius, b); if (c) { n = c.n; pr.x += n[0] * c.pen; pr.y += n[1] * c.pen; pr.z += n[2] * c.pen; break; } }
+      const rr = pr.radius + 0.01;
+      for (const b of this.M.boxes.near(pr.x - rr, pr.z - rr, pr.x + rr, pr.z + rr)) { if (b.id && !this.alive(b.id)) continue; const c = C.sphereBox(pr.x, pr.y, pr.z, pr.radius, b); if (c) { n = c.n; pr.x += n[0] * c.pen; pr.y += n[1] * c.pen; pr.z += n[2] * c.pen; break; } }
       if (!n && pr.y < pr.radius && pr.y > -1 && !this.M.inHole(pr.x, pr.z)) { n = [0, 1, 0]; pr.y = pr.radius; }
       if (n) {
         if (pr.kind === "chicken" && (pr.hits = (pr.hits || 0) + 1) >= 2) return this.projEnd(pr, null);
@@ -655,7 +659,7 @@ class PlaygroundRoom extends Room {
   /** Hauteur du sol sous un point (décor compris). */
   groundBelow(x, y, z) {
     let g = y < -0.5 || this.M.inHole(x, z) ? -4 : 0;
-    for (const b of this.M.boxes) {
+    for (const b of this.M.boxes.near(x, z, x, z)) {
       if (b.id && !this.alive(b.id)) continue;
       if (x > b.min[0] && x < b.max[0] && z > b.min[2] && z < b.max[2] && b.max[1] <= y + 0.3 && b.max[1] > g) g = b.max[1];
     }

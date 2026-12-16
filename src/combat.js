@@ -45,7 +45,7 @@ function distToBody(px, py, pz, p) {
  */
 function trace(o, d, range, boxes, alive, targets, inHole, skip = null) {
   let best = { t: range, kind: "none" };
-  for (const b of boxes) {
+  for (const b of boxes.alongRay ? boxes.alongRay(o, d, range) : boxes) {
     if (b.pass || (b.id && !alive(b.id))) continue; // vitres et grillages : les balles passent
     const h = rayBox(o, d, b);
     if (h && h.t < best.t && h.t > 1e-4) best = { t: h.t, kind: b.id && b.id[0] === "g" ? "barrel" : "world", mat: b.mat, id: b.id, normal: normalOf(h) };
@@ -67,7 +67,7 @@ function blocked(a, b, boxes, alive) {
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], len = Math.hypot(...d);
   if (len < 1e-6) return false;
   d[0] /= len; d[1] /= len; d[2] /= len;
-  for (const bx of boxes) {
+  for (const bx of boxes.alongRay ? boxes.alongRay(a, d, len) : boxes) {
     if (bx.pass || (bx.id && !alive(bx.id))) continue;
     const h = rayBox(a, d, bx);
     if (h && h.t > 0.05 && h.t < len - 0.05) return true;

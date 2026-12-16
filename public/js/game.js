@@ -203,8 +203,17 @@ export class PlaygroundGame {
         // Horloge de l'envoyeur : un joueur avec une connexion qui "hoquette" ou peu de FPS reste fluide chez les autres
         const recv = performance.now(), last = r.snaps[r.snaps.length - 1];
         if (p.ts && p.ts !== r.lastTs) {
-          const o = recv - p.ts; r.offset = r.offset == null ? o : Math.min(o, r.offset + 1.5); r.lastTs = p.ts;
+          // o = retard de ce paquet (à une constante près). offset = retard le plus faible récent ; jit = écart typique au-dessus.
+          // Le délai d'affichage s'adapte à la connexion réelle : un réseau qui hoquette ne fait plus "sauter" les joueurs.
+          const o = recv - p.ts; r.offset = r.offset == null ? o : Math.min(o, r.offset + 2); r.lastTs = p.ts;
           const t = p.ts + r.offset;
+          // besoin = depuis combien de temps (en temps d'affichage) on n'avait plus de position neuve quand ce paquet arrive :
+          // c'est le délai minimal pour ne jamais tomber à court. Pic retenu, oublié lentement (~4 s).
+          const moving = last && (last.x !== p.x || last.z !== p.z || last.y !== p.y);
+          if (last && moving && t - last.t < 600) { const need = recv - last.t; r.need = r.need == null ? need : need > r.need ? need : r.need + (need - r.need) * 0.012; }
+          // reprise après une pause (joueur immobile) : on repart de la dernière position juste avant ce paquet
+          const prev = r.snaps[r.snaps.length - 2], still = prev && last && prev.x === last.x && prev.y === last.y && prev.z === last.z;
+          if (still && t - last.t > 120) r.snaps.push({ ...last, t: t - SEND_INTERVAL * 1000 });
           if (!last || t > last.t) { r.snaps.push({ t, x: p.x, y: p.y, z: p.z, ry: p.ry }); if (r.snaps.length > 40) r.snaps.shift(); }
         } else if (!p.ts && (!last || last.x !== p.x || last.z !== p.z || last.y !== p.y)) { r.snaps.push({ t: recv, x: p.x, y: p.y, z: p.z, ry: p.ry }); if (r.snaps.length > 40) r.snaps.shift(); }
         r.target.set(p.x, p.y, p.z); r.ry = p.ry;
@@ -943,20 +952,29 @@ export class PlaygroundGame {
     } else this.onGround = false;
   }
 
+  /** Délai moyen d'affichage des autres joueurs (ms) : le serveur rembobine d'autant pour valider nos tirs. */
+  viewDelay() { let n = 0, s = 0; for (const r of this.remotes.values()) if (r.delay) { s += r.delay; n++; } return n ? s / n : INTERP_MS; }
+
   updateRemotes(dt) {
-    const now = performance.now(), renderT = now - INTERP_MS;
+    const now = performance.now();
     this.projM.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.projM);
     const sphere = this.sphere ??= new THREE.Sphere(new THREE.Vector3(), 1.4);
     for (const r of this.remotes.values()) {
       const root = r.char.root, ragging = this.ragdolls.has(r.char);
       if (!ragging) {
         // interpolation entre deux positions reçues (affichées 110 ms dans le passé) ; extrapolation courte si un paquet manque
+        // délai propre à chaque joueur : marge de base + gigue mesurée de sa connexion, qui varie en douceur
+        const want = clamp((r.need ?? 90) + 25, INTERP_MS, 400);
+        r.delay = r.delay == null ? want : r.delay + (want - r.delay) * Math.min(1, dt * (want > r.delay ? 4 : 0.5));
+        const renderT = now - r.delay;
         const S = r.snaps; let a = S[0], b = S[S.length - 1];
         for (let i = S.length - 1; i > 0; i--) if (S[i - 1].t <= renderT) { a = S[i - 1]; b = S[i]; break; }
-        let k = b.t > a.t ? (renderT - a.t) / (b.t - a.t) : 1; k = clamp(k, 0, 1.6);
+        // au-delà du dernier paquet : on prolonge le mouvement 150 ms au plus, puis on attend (pas de saut ensuite : lissage)
+        const span = b.t - a.t; let k = span > 0 ? (renderT - a.t) / span : 1; k = clamp(k, 0, span > 0 && span < 260 ? 1 + 150 / span : 1);
         const x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k, z = a.z + (b.z - a.z) * k;
-        if (root.position.distanceToSquared(this.v1.set(x, y, z)) > 64) root.position.set(x, y, z);
-        else root.position.lerp(this.v1, Math.min(1, dt * 25));
+        const gap2 = root.position.distanceToSquared(this.v1.set(x, y, z));
+        if (gap2 > 64) root.position.set(x, y, z); // vraie téléportation (réapparition)
+        else root.position.lerp(this.v1, Math.min(1, dt * (gap2 > 1 ? 12 : 25)));
         let d = b.ry - root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); root.rotation.y += d * Math.min(1, dt * 15);
       }
       const mdx = root.position.x - r.last.x, mdz = root.position.z - r.last.z, moved = Math.hypot(mdx, mdz);
@@ -1138,7 +1156,12 @@ export class PlaygroundGame {
   sendState(force) {
     this.sendT = 0;
     if (this.dead && !force) return;
-    this.room.send("state", { ts: Math.floor(performance.now()) >>> 0, x: +this.pos.x.toFixed(3), y: +this.pos.y.toFixed(3), z: +this.pos.z.toFixed(3), ry: +this.me.root.rotation.y.toFixed(3), pitch: +this.pitch.toFixed(2), anim: this.anim });
+    const m = { ts: Math.floor(performance.now()) >>> 0, x: +this.pos.x.toFixed(3), y: +this.pos.y.toFixed(3), z: +this.pos.z.toFixed(3), ry: +this.me.root.rotation.y.toFixed(3), pitch: +this.pitch.toFixed(2), anim: this.anim };
+    // immobile : rien à envoyer (un paquet de "présence" toutes les 0,5 s suffit) — moins de trafic pour tout le monde
+    const l = this.lastSent;
+    const same = l && l.x === m.x && l.y === m.y && l.z === m.z && l.ry === m.ry && l.pitch === m.pitch && l.anim === m.anim;
+    if (!force && same && l.same && m.ts - l.ts < 500) return; // (au moins deux paquets identiques envoyés : les autres savent qu'on est arrêté)
+    m.same = !!same; this.lastSent = m; this.room.send("state", [m.ts, m.x, m.y, m.z, m.ry, m.pitch, m.anim]); // tableau : ~2× plus léger que l'objet
   }
 
   render() { this.renderer.render(this.scene, this.camera); }

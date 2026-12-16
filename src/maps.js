@@ -18,10 +18,45 @@ function build(id, M) {
   for (const b of M.barriers || []) add(b.x, 0, b.z, b.alongX ? 3.6 : 0.7, 0.9, b.alongX ? 0.7 : 3.6, "concrete", { id: b.id });
   for (const g of M.barrels || []) add(g.x, 0, g.z, 0.6, 0.92, 0.6, "metal", { id: g.id });
   const holes = M.holes || [];
+  index(boxes, H + T + 1);
   return {
     id, data: M, name: M.name || id, half: H, boxes, holes, spawns: M.spawns, spots: M.spots,
     inHole: (x, z) => holes.some(h => x > h[0] && x < h[2] && z > h[1] && z < h[3]),
     pickupCount: M.pickupCount || Math.max(14, Math.round((M.spots || []).length * 0.38)),
+  };
+}
+
+/** Grille au sol (cases de 4 m) : les tirs, projectiles et explosions ne testent que les boîtes des cases traversées,
+ *  au lieu des milliers de boîtes de la carte. Ajoute boxes.near(x0,z0,x1,z1) et boxes.alongRay(o,d,len). */
+function index(boxes, half) {
+  const C = 4, N = Math.ceil(half * 2 / C), cells = Array.from({ length: N * N }, () => []), big = [];
+  const ci = v => Math.max(0, Math.min(N - 1, Math.floor((v + half) / C)));
+  for (const b of boxes) {
+    const x0 = ci(b.min[0]), x1 = ci(b.max[0]), z0 = ci(b.min[2]), z1 = ci(b.max[2]);
+    if ((x1 - x0 + 1) * (z1 - z0 + 1) > 64) { big.push(b); continue; } // murs d'enceinte : toujours testés
+    for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) cells[z * N + x].push(b);
+  }
+  let stamp = 0; const seen = new Map(), out = [];
+  const collect = (cx, cz) => { for (const b of cells[cz * N + cx]) if (seen.get(b) !== stamp) { seen.set(b, stamp); out.push(b); } };
+  boxes.near = (x0, z0, x1, z1) => {
+    stamp++; out.length = 0; for (const b of big) out.push(b);
+    for (let x = ci(x0); x <= ci(x1); x++) for (let z = ci(z0); z <= ci(z1); z++) collect(x, z);
+    return out;
+  };
+  boxes.alongRay = (o, d, len) => { // parcours des cases (DDA) le long du segment, en 2D
+    stamp++; out.length = 0; for (const b of big) out.push(b);
+    let cx = ci(o[0]), cz = ci(o[2]); const ex = ci(o[0] + d[0] * len), ez = ci(o[2] + d[2] * len);
+    const sx = d[0] > 0 ? 1 : -1, sz = d[2] > 0 ? 1 : -1;
+    const dx = Math.abs(d[0]) > 1e-9 ? C / Math.abs(d[0]) : Infinity, dz = Math.abs(d[2]) > 1e-9 ? C / Math.abs(d[2]) : Infinity;
+    const bx = (cx + (sx > 0 ? 1 : 0)) * C - half, bz = (cz + (sz > 0 ? 1 : 0)) * C - half;
+    let tx = dx === Infinity ? Infinity : (bx - o[0]) / d[0], tz = dz === Infinity ? Infinity : (bz - o[2]) / d[2];
+    for (let i = 0; i < N * 2 + 2; i++) {
+      collect(cx, cz);
+      if (cx === ex && cz === ez) break;
+      if (tx < tz) { if (tx > len) break; cx += sx; tx += dx; } else { if (tz > len) break; cz += sz; tz += dz; }
+      if (cx < 0 || cz < 0 || cx >= N || cz >= N) break;
+    }
+    return out;
   };
 }
 

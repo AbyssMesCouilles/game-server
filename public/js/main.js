@@ -466,7 +466,7 @@ async function leaveGame() { leavingGame = true; audio.play("back"); await net.l
 // ---------- Souris capturée / clavier ----------
 // ?debug dans l'adresse : joue sans capture de la souris (tests) et expose window.__dbg
 const DEBUG = new URLSearchParams(location.search).has("debug");
-if (DEBUG) window.__dbg = { get game() { return game; }, net, get party() { return party; } };
+if (DEBUG) window.__dbg = { get game() { return game; }, net, get party() { return party; }, join: id => joinGame(id) };
 const panelOpen = () => !$("escPanel").classList.contains("hidden");
 const locked = () => document.pointerLockElement === canvas || (DEBUG && state === "game" && !panelOpen() && !game?.invOpen);
 function lockPointer(retry = 0) {
@@ -605,7 +605,7 @@ let ping = null;
 function onPong(t) {
   if (typeof t !== "number") return;
   ping = performance.now() - t; if (game) game.rtt = ping;
-  try { if (net.game?.connection?.isOpen) net.game.send("rtt", Math.round(ping)); } catch {} // pour la compensation de latence côté serveur
+  try { if (net.game?.connection?.isOpen) net.game.send("rtt", { ping: Math.round(ping), view: Math.round(game?.viewDelay?.() || 110) }); } catch {} // pour la compensation de latence côté serveur
 }
 setInterval(() => {
   const room = net.game || net.social;
