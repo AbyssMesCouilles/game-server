@@ -627,7 +627,7 @@ const SHOPS = [
 ];
 function shopInterior(m, S, x0, z0, x1, z1, y, side, zFront, c) {
   const back = side < 0 ? z0 : z1, dir = side < 0 ? 1 : -1; // fond de la boutique, direction vers la vitrine
-  m.sign(c - 1.9, y + 2.92, zFront - dir * 0.22, c + 1.9, y + 3.5, zFront - dir * 0.21, S.name, S.col);
+  m.sign(c - 1.9, y + 2.92, zFront + dir * 0.21, c + 1.9, y + 3.5, zFront + dir * 0.23, S.name, S.col); // côté galerie : visible de l'extérieur
   const P = m.pick.bind(m), w = x1 - x0, cols = ["d83a3a", "3a7ad8", "3ad87a", "e8c83a", "8a3ad8", "e87a3a", "f0f0f0", "202020"];
   const za = dir > 0 ? back : back - 0.5, zb = za + 0.5, front = dir > 0 ? zb : za; // rayonnage du fond
   const shelf = (look, color, h = 1.8, items = true) => {

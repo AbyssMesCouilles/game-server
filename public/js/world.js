@@ -224,7 +224,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const props = new Map(); // id -> { type, collider, mat }
   const HALF = MAP.half;
   const buckets = new Map(); // matériau -> géométries statiques à fusionner (1 appel de dessin par matériau)
-  const addStatic = (geo, mat) => {
+  const addStatic = (geo, mat, small = false) => {
     let tint = null;
     if (mat && mat.isTint) { tint = mat.tint; mat = mat.base; } else if (mat && mat.vertexColors) tint = new THREE.Color(mat.userData.defTint ?? 0xffffff);
     if (mat.vertexColors) { // couleur de la variante, dans chaque sommet
@@ -232,8 +232,10 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       for (let i = 0; i < n; i++) { a[i * 3] = tint.r; a[i * 3 + 1] = tint.g; a[i * 3 + 2] = tint.b; }
       geo.setAttribute("color", new THREE.BufferAttribute(a, 3));
     }
-    if (!buckets.has(mat)) buckets.set(mat, []); buckets.get(mat).push(geo);
+    const key = small ? (smallKeys.get(mat) || (smallKeys.set(mat, { small: mat }), smallKeys.get(mat))) : mat;
+    if (!buckets.has(key)) buckets.set(key, []); buckets.get(key).push(geo);
   };
+  const smallKeys = new Map();
   const real = m => (m && m.isTint ? m.base : m);
 
   // Ciel physique calculé UNE fois dans une cubemap (au lieu de recalculer le shader à chaque image)
@@ -339,7 +341,8 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     else if (d.type === "sphere") { g = new THREE.IcosahedronGeometry(d.r, 1); if (d.sy) g.scale(1, d.sy, 1); g.translate(d.x, d.y, d.z); }
     else { g = new THREE.BoxGeometry(d.max[0] - d.min[0], d.max[1] - d.min[1], d.max[2] - d.min[2]); g.translate((d.min[0] + d.max[0]) / 2, (d.min[1] + d.max[1]) / 2, (d.min[2] + d.max[2]) / 2); }
     if (d.rotY) { const c = new THREE.Vector3(); g.computeBoundingBox(); g.boundingBox.getCenter(c); g.translate(-c.x, 0, -c.z); g.rotateY(d.rotY); g.translate(c.x, 0, c.z); }
-    addStatic(g.index ? g.toNonIndexed() : g, m);
+    g.computeBoundingBox(); const bs = g.boundingBox.getSize(new THREE.Vector3());
+    addStatic(g.index ? g.toNonIndexed() : g, m, bs.x * bs.y * bs.z < 0.15 && Math.max(bs.x, bs.y, bs.z) < 1.2); // petit objet : pas d'ombre
     if (real(m) === neon || real(m).isMeshBasicMaterial) noShadow.add(real(m));
   }
   // lumières d'ambiance (souterrain, intérieurs) : peu nombreuses, jamais ajoutées/retirées en jeu
@@ -406,9 +409,10 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   if (!TH.noPoles) for (const [x, z] of [[-28, -28], [28, -28], [-28, 28], [28, 28]]) { const g = new THREE.CylinderGeometry(0.1, 0.14, 9, 8); g.translate(x, 4.5, z); addStatic(g.toNonIndexed(), poleMat); g.dispose(); }
 
   // Fusion : un mesh par matériau
-  for (const [mat, geos] of buckets) {
+  for (const [key, geos] of buckets) {
+    const small = !!key.small, mat = small ? key.small : key;
     const merged = mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g), false);
-    const m = new THREE.Mesh(merged, mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
+    const m = new THREE.Mesh(merged, mat); m.castShadow = !small; m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
     if (mat !== shed && mat !== poleMat && mat !== neon && !passMats.has(mat) && !(mat.transparent && mat.opacity < 0.5)) solids.push(m);
     if (noShadow.has(mat)) m.castShadow = m.receiveShadow = false;
     geos.forEach(g => g.dispose());

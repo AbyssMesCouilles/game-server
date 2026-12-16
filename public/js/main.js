@@ -613,14 +613,17 @@ setInterval(() => {
 }, 1500);
 
 // ---------- Boucle principale ----------
-let last = performance.now(), statT = 0, statN = 0, ftSum = 0, ftMax = 0, emoteT = 6;
+let last = performance.now(), statT = 0, statN = 0, ftSum = 0, ftMax = 0, emoteT = 6, worst = {};
 function loop(now) {
   requestAnimationFrame(loop);
   // Limite de FPS : on saute les images en trop
   const cap = settings.fpsCap || (settings.perfMode ? 60 : 0); // mode performance : 60 images/s par défaut (moins de chauffe, plus stable)
   if (cap > 0 && now - last < 1000 / cap - 0.4) return;
   const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
-  if (state === "game" && game) { game.update(dt); game.render(); }
+  if (state === "game" && game) {
+    const t0 = performance.now(); game.update(dt); const t1 = performance.now(); game.render(); const t2 = performance.now();
+    if (frameMs > (worst.ms || 0)) worst = { ms: frameMs, upd: t1 - t0, ren: t2 - t1 };
+  }
   else if (lobby) {
     // Lobby : personnage en idle, caméra qui respire légèrement, emote de temps en temps
     const t = now / 1000;
@@ -644,7 +647,8 @@ function loop(now) {
     const fps = Math.round(statN * 1000 / statT), cls = (v, w, b) => v >= b ? "bad" : v >= w ? "warn" : "";
     if (settings.showFps) parts.push(`<span class="${fps < 30 ? "bad" : fps < 55 ? "warn" : ""}">${fps} FPS</span>`);
     if (settings.showPing) parts.push(`<span class="${ping == null ? "" : cls(ping, 80, 150)}">Ping ${ping == null ? "—" : Math.round(ping) + " ms"}</span>`);
-    if (settings.showFrameTime) parts.push(`<span class="${cls(ftMax, 25, 50)}">Frame ${(ftSum / statN).toFixed(1)} ms · max ${ftMax.toFixed(1)}</span>`);
+    if (settings.showFrameTime) parts.push(`<span class="${cls(ftMax, 25, 50)}">Frame ${(ftSum / statN).toFixed(1)} ms · max ${ftMax.toFixed(1)}${worst.ms > 4 ? ` <span class="muted">(jeu ${worst.upd.toFixed(1)} · rendu ${worst.ren.toFixed(1)} · autre ${Math.max(0, worst.ms - worst.upd - worst.ren).toFixed(1)})</span>` : ""}</span>`);
+    worst = {};
     $("perf").innerHTML = parts.join("");
     statN = 0; statT = 0; ftSum = 0; ftMax = 0;
   }

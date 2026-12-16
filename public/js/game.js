@@ -524,7 +524,11 @@ export class PlaygroundGame {
 
   // ---------------- Escalade ----------------
   /** Boîtes de collision autour d'un point (grille spatiale : quelques dizaines au lieu de milliers). */
-  colliders(x = this.pos.x, z = this.pos.z, r = 6) { return this.world.query(x - r, z - r, x + r, z + r).slice(); }
+  colliders(x = this.pos.x, z = this.pos.z, r = 6) {
+    const pool = this.qPool ||= Array.from({ length: 8 }, () => []), out = pool[this.qi = ((this.qi || 0) + 1) % 8];
+    const src = this.world.query(x - r, z - r, x + r, z + r); out.length = src.length; for (let i = 0; i < src.length; i++) out[i] = src[i];
+    return out;
+  }
   columnTop(b, x, z) { // sommet de la pile d'objets (ex. conteneurs empilés)
     let top = b.max.y, changed = true;
     while (changed) {
@@ -1076,7 +1080,7 @@ export class PlaygroundGame {
   }
 
   updateHud(dt) {
-    this.dom.st.style.width = this.stamina + "%";
+    const stw = Math.round(this.stamina); if (stw !== this.lastSt) { this.lastSt = stw; this.dom.st.style.width = stw + "%"; } // écrit seulement si ça change
     this.dom.stWrap.classList.toggle("exhausted", this.exhausted);
     const st = this.st, g = !!st.mag && st.arch !== "flame";
     this.dom.cross.classList.toggle("aim", this.aiming && !g);
