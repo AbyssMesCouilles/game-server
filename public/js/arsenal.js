@@ -126,6 +126,7 @@ export const Arsenal = {
   openInventory() {
     if (this.dead || this.invOpen) return;
     this.invOpen = true; this.invSel = this.sl >= 0 ? this.sl : this.inv.findIndex(i => i.k);
+    this.keys.clear(); this.sprintOn = false; // sinon une touche de déplacement restait "enfoncée" (le relâchement n'arrive pas pendant l'inventaire)
     if (this.invSel < 0) this.invSel = 0;
     this.dom.inventory.classList.remove("hidden"); audio.play("open", { vol: 0.5 });
     this.renderInventory();
@@ -136,6 +137,7 @@ export const Arsenal = {
     if (!this.invOpen) return;
     this.invOpen = false; this.dom.inventory.classList.add("hidden"); audio.play("close", { vol: 0.5 });
     this.dragSlot = -1; document.body.classList.remove("inv-dragging", "inv-drop-out"); document.body.ondragover = document.body.ondrop = null;
+    this.keys.clear(); this.sprintOn = false;
     this.onInventory?.(false);
   },
   renderInventory() {
@@ -158,7 +160,11 @@ export const Arsenal = {
       slots.ondragstart = (e => { const el = e.target.closest(".inv-slot"); if (!el) return; e.dataTransfer.setData("text/plain", el.dataset.i); e.dataTransfer.effectAllowed = "move"; this.dragSlot = +el.dataset.i; document.body.classList.add("inv-dragging"); });
       slots.ondragend = (() => { this.dragSlot = -1; document.body.classList.remove("inv-dragging", "inv-drop-out"); });
       // glisser un objet HORS de l'inventaire = le jeter au sol
-      const outside = e => this.invOpen && this.dragSlot >= 0 && !this.dom.inventory.contains(e.target);
+      const outside = e => { // jeter seulement si on lâche NETTEMENT hors du panneau (60 px de marge) : trier ne jette jamais rien
+        if (!this.invOpen || this.dragSlot < 0) return false;
+        const r = this.dom.inventory.getBoundingClientRect(), M = 60;
+        return e.clientX < r.left - M || e.clientX > r.right + M || e.clientY < r.top - M || e.clientY > r.bottom + M;
+      };
       document.body.ondragover = (e => { const out = outside(e); document.body.classList.toggle("inv-drop-out", out); if (out) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } });
       document.body.ondrop = (e => {
         if (!outside(e)) return; e.preventDefault();
@@ -167,7 +173,7 @@ export const Arsenal = {
       });
       slots.ondragover = (e => { if (e.target.closest(".inv-slot")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } });
       slots.ondrop = (e => {
-        const el = e.target.closest(".inv-slot"); if (!el) return; e.preventDefault();
+        const el = e.target.closest(".inv-slot"); if (!el) return; e.preventDefault(); e.stopPropagation();
         const a = +e.dataTransfer.getData("text/plain"), c = +el.dataset.i; if (!(a >= 0 && a < 5) || a === c) return;
         this.swapLocal(a, c); this.room.send("inv:move", [a, c]); this.invSel = c; audio.play("equip"); this.renderInventory(); this.renderHotbar();
       });

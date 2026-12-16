@@ -42,7 +42,8 @@ export const net = {
 
   async leaveGame() {
     const g = this.game; this.game = null;
-    if (g) try { await g.leave(true); } catch {}
+    // on n'attend jamais plus de 1,5 s la réponse du serveur : sinon le jeu restait bloqué (ex. quitter pendant l'écran de mort)
+    if (g) try { await Promise.race([g.leave(true), new Promise(r => setTimeout(r, 1500))]); } catch {}
   },
 
   setStatus(status, roomId) {

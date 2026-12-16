@@ -482,8 +482,13 @@ $("pgOptions").addEventListener("click", e => {
 });
 
 function teardownGame() { game?.dispose(); game = null; $("killNotice").classList.remove("show"); if (document.pointerLockElement) document.exitPointerLock(); }
-function exitGameToLobby() { teardownGame(); closePanel(true); enterLobby(); }
-async function leaveGame() { leavingGame = true; audio.play("back"); await net.leaveGame(); exitGameToLobby(); }
+function exitGameToLobby() { try { teardownGame(); } catch (e) { console.error(e); game = null; } closePanel(true); enterLobby(); }
+async function leaveGame() {
+  if (state !== "game") return;
+  leavingGame = true; audio.play("back"); closePanel(true);
+  try { await net.leaveGame(); } catch {}
+  try { exitGameToLobby(); } catch (e) { console.error(e); state = "lobby"; show("hud", false); show("lobby"); } // quoi qu'il arrive, retour au lobby
+}
 
 // ---------- Lobby : tourner son personnage en le faisant glisser ----------
 const lobbyDrag = { on: false, rot: -0.35, v: 0, x: 0, t: 0 };

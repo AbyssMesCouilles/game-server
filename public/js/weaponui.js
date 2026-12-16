@@ -76,7 +76,7 @@ export function shortName(kind) {
     sniper_tac: "Sniper tactique", sniper_heavy: "Sniper lourd", rpg: "Lance-roquettes", flamethrower: "Lance-flammes", ricochet: "Ricochets", chicken: "Lance-poulets",
     sausage: "Saucisses", pillow: "Coussins", knife: "Couteau", bat: "Batte", baton: "Matraque", charge: "Pistolet à charge",
     dmr: "Précision", burst: "Rafale", doublebarrel: "Double canon", grenadelauncher: "Lance-grenades",
-    shield_small: "Petite boisson", shield_big: "Grande boisson", alcohol: "Gnôle", vest: "Gilet", smoke: "Fumigène", shock: "Impulsion", autopistol: "Pistolet auto", battlerifle: "Fusil combat", lever: "Levier", autoshotgun: "Pompe auto", semisniper: "Sniper semi", antimat: "Anti-matériel",
+    shield_small: "Petite boisson", shield_big: "Grande boisson", alcohol: "Gnôle", vest: "Gilet", smoke: "Fumigène", shock: "Impulsion", autopistol: "Pistolet auto", carbine: "Carabine préc.", battlerifle: "Fusil combat", lever: "Levier", autoshotgun: "Pompe auto", semisniper: "Sniper semi", antimat: "Anti-matériel",
     hmg: "Mitr. lourde", flaregun: "Détresse", snowball: "Boules de neige", guitar: "Guitare", molotov: "Molotov" };
   return map[kind] || D.name;
 }

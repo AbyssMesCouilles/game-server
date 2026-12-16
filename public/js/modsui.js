@@ -6,6 +6,7 @@ import { makeItem, itemIcon } from "./items.js";
 import { net } from "./net.js";
 import { audio } from "./audio.js";
 import { statRows, rarColor, rarName } from "./weaponui.js";
+import { toast } from "./ui.js";
 
 const $ = id => document.getElementById(id);
 const SLOT_ORDER = ["muzzle", "barrel", "optic", "under", "mag", "trigger", "stock", "zoom"];
@@ -81,7 +82,9 @@ function render() {
   }
   $("modsSlots").innerHTML = html || `<div class="muted">Aucun emplacement de mod pour cette arme.</div>`;
   // statistiques réelles (choix de la rareté pour comparer)
-  $("modsTitle").innerHTML = `<div class="mt-name">${D.name}</div><div class="mt-sub">${S.DATA.categories[D.cat]}${active.length ? " · " + active.map(a => S.MODS[a].name).join(", ") : ""}</div>`;
+  const same = MODDABLE.filter(k => k !== kind && S.W[k].cat === D.cat);
+  $("modsTitle").innerHTML = `<div class="mt-name">${D.name}</div><div class="mt-sub">${S.DATA.categories[D.cat]}${active.length ? " · " + active.map(a => S.MODS[a].name).join(", ") : ""}</div>` +
+    (same.length ? `<button class="btn small mods-all" data-all="1" title="Copie les mods de cette arme sur les ${same.length} autres armes de la catégorie (là où ils sont compatibles et débloqués)">Appliquer à tous les ${S.DATA.categories[D.cat].toLowerCase()}</button>` : "");
   $("modsRar").innerHTML = S.R.map((r, i) => r.exclusive ? "" : `<button class="rar-chip ${i === view.rar ? "on" : ""}" data-rar="${i}" style="--rar:${r.color}">${r.name}</button>`).join("");
   $("modsStats").innerHTML = `<table class="wc-stats">${statRows(kind, view.rar, active).map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("")}</table>` +
     `<div class="muted small-note">Statistiques réelles en ${rarName(view.rar).toLowerCase()} avec tes mods. Les mods sont à toi : ils s'appliquent à toutes les armes de ce type que tu ramasses, et ne partent pas avec une arme lâchée.</div>`;
@@ -93,6 +96,21 @@ function onClick(e) {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.k) { view.kind = b.dataset.k; audio.play("click"); render(); return; }
   if (b.dataset.rar) { view.rar = +b.dataset.rar; audio.play("click"); render(); return; }
+  if (b.dataset.all) { // mêmes mods sur toute la catégorie (emplacement par emplacement, seulement si compatible et débloqué)
+    const src = equipped(view.kind), cat = S.W[view.kind].cat, unl = unlockedList(); let n = 0;
+    for (const k of MODDABLE) {
+      if (k === view.kind || S.W[k].cat !== cat) continue;
+      const slots = S.slotsFor(k);
+      for (const slot of Object.keys(slots)) {
+        const want = src[slot] && slots[slot].includes(src[slot]) && S.isUnlocked(unl, src[slot], k) ? src[slot] : null, cur = equipped(k)[slot] || null;
+        if (want === cur || (!want && !src[slot] && !cur)) continue;
+        if (!want && src[slot]) continue; // mod source incompatible ici : on garde ce qui est équipé
+        net.social?.send("mod:equip", { weapon: k, slot, mod: want });
+        net.me.mods ||= {}; net.me.mods[k] ||= {}; if (want) net.me.mods[k][slot] = want; else delete net.me.mods[k][slot]; n++;
+      }
+    }
+    audio.play(n ? "equip" : "back"); toast(n ? `Mods appliqués à toute la catégorie (${n} changement${n > 1 ? "s" : ""})` : "Rien à changer : déjà identique ou incompatible", n ? "ok" : "info"); render(); return;
+  }
   if (b.dataset.mod && !b.disabled) {
     const slot = b.dataset.slot, cur = equipped(view.kind)[slot];
     net.social?.send("mod:equip", { weapon: view.kind, slot, mod: cur === b.dataset.mod ? null : b.dataset.mod });

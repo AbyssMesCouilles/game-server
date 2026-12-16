@@ -273,16 +273,17 @@ const BUILDERS = {
     return { muzzle: [0, 0, 0.04] };
   },
   // ---------- armes ajoutées : construites à partir d'un gabarit (poignée, corps, canon, chargeur, crosse, lunette) ----------
-  deagle(g, m) { return gen(g, m, "de", { body: [0.04, 0.06, 0.22], bodyMat: m.steel, barrel: 0.04, barrelR: 0.014, mag: [0.028, 0.03, 0.04], grip: 0.11 }); },
-  autopistol(g, m) { return gen(g, m, "ap", { body: [0.032, 0.045, 0.19], bodyMat: m.poly, barrel: 0.03, mag: [0.026, 0.09, 0.035], magY: -0.09, grip: 0.1 }); },
+  // pistolets : culasse au-dessus de la poignée, chargeur DANS la poignée (pas devant)
+  deagle(g, m) { part(g, "de.grip", () => B(0.036, 0.12, 0.05), m.poly, 0, -0.015, -0.005, -0.25); part(g, "de.slide", () => B(0.042, 0.055, 0.25), m.steel, 0, 0.065, 0.075); part(g, "de.frame", () => B(0.036, 0.025, 0.16), m.metal, 0, 0.03, 0.05); part(g, "de.mag", () => B(0.03, 0.02, 0.042), m.metal, 0, -0.072, 0.006, -0.25, "mag"); return { muzzle: [0, 0.07, 0.2], top: [0, 0.095, 0.07] }; },
+  autopistol(g, m) { part(g, "ap.grip", () => B(0.03, 0.1, 0.045), m.poly, 0, -0.01, 0, -0.25); part(g, "ap.slide", () => B(0.032, 0.04, 0.18), m.poly, 0, 0.06, 0.05); part(g, "ap.frame", () => B(0.03, 0.022, 0.12), m.poly, 0, 0.032, 0.04); part(g, "ap.sel", () => B(0.034, 0.012, 0.02), m.orange, 0, 0.06, -0.025); part(g, "ap.mag", () => B(0.026, 0.12, 0.036), m.metal, 0, -0.1, 0.018, -0.25, "mag"); return { muzzle: [0, 0.065, 0.14], top: [0, 0.085, 0.06] }; }, // chargeur long qui dépasse de la poignée
   derringer(g, m) { part(g, "dr.grip", () => B(0.028, 0.07, 0.035), m.wood, 0, -0.005, -0.005, -0.4); part(g, "dr.b1", () => CY(0.011, 0.09, 8), m.gold, 0, 0.04, 0.06); part(g, "dr.b2", () => CY(0.011, 0.09, 8), m.gold, 0, 0.062, 0.06); return { muzzle: [0, 0.05, 0.11] }; },
   pdw(g, m) { return gen(g, m, "pw", { body: [0.05, 0.08, 0.36], bodyMat: m.poly, barrel: 0.06, mag: [0.04, 0.02, 0.22], magY: 0.075, magZ: 0.12, stock: 0.12, twoHand: 0.2 }); },
   vector(g, m) { return gen(g, m, "vc", { body: [0.045, 0.1, 0.3], bodyMat: m.white, barrel: 0.08, mag: [0.028, 0.14, 0.04], stock: 0.2, stockMat: m.poly, twoHand: 0.18 }); },
   bullpup(g, m) { return gen(g, m, "bp", { body: [0.05, 0.09, 0.62], bodyMat: m.olive, bodyZ: 0.05, barrel: 0.14, mag: [0.028, 0.12, 0.05], magZ: -0.14, twoHand: 0.3, scope: true }); },
   battlerifle(g, m) { return gen(g, m, "br", { body: [0.05, 0.07, 0.45], bodyMat: m.tan, barrel: 0.3, mag: [0.03, 0.13, 0.06], stock: 0.28, twoHand: 0.3 }); },
-  carbine(g, m) { return gen(g, m, "cb", { body: [0.045, 0.065, 0.4], bodyMat: m.metal, barrel: 0.28, mag: [0.028, 0.14, 0.05], stock: 0.25, twoHand: 0.28, scope: true }); },
+  carbine(g, m) { return gen(g, m, "cb", { body: [0.042, 0.06, 0.34], bodyMat: m.metal, barrel: 0.55, barrelR: 0.011, mag: [0.026, 0.05, 0.06], stock: 0.34, stockMat: m.wood, foreMat: m.wood, twoHand: 0.34, scope: true, scopeL: 0.3 }); }, // fusil de précision (bois, lunette, canon long)
   lever(g, m) { return gen(g, m, "lv", { body: [0.04, 0.06, 0.3], bodyMat: m.steel, barrel: 0.55, barrelR: 0.012, stock: 0.32, stockMat: m.wood, foreMat: m.wood, twoHand: 0.32, noMag: true }); },
-  autoshotgun(g, m) { return gen(g, m, "as", { body: [0.06, 0.09, 0.5], bodyMat: m.poly, barrel: 0.3, barrelR: 0.02, mag: [0.06, 0.06, 0.06], magY: -0.07, stock: 0.26, twoHand: 0.32 }); },
+  autoshotgun(g, m) { const d = gen(g, m, "as", { body: [0.06, 0.09, 0.5], bodyMat: m.poly, barrel: 0.3, barrelR: 0.022, noMag: true, stock: 0.26, twoHand: 0.32 }); part(g, "as.drum", () => CY(0.075, 0.07, 16).rotateY(Math.PI / 2), m.metal, 0, -0.04, 0.1, 0, "mag"); return d; }, // chargeur tambour
   sawedoff(g, m) { part(g, "so.grip", () => B(0.035, 0.1, 0.05), m.wood, 0, -0.02, -0.01, -0.5); part(g, "so.b1", () => CY(0.018, 0.3, 10), m.steel, 0.018, 0.05, 0.17); part(g, "so.b2", () => CY(0.018, 0.3, 10), m.steel, -0.018, 0.05, 0.17); return { muzzle: [0, 0.05, 0.33], top: [0, 0.075, 0.1] }; },
   semisniper(g, m) { return gen(g, m, "ss", { body: [0.05, 0.08, 0.5], bodyMat: m.green, barrel: 0.5, mag: [0.03, 0.1, 0.06], stock: 0.3, twoHand: 0.35, scope: true, scopeL: 0.32 }); },
   antimat(g, m) { const d = gen(g, m, "am", { body: [0.07, 0.1, 0.6], bodyMat: m.metal, barrel: 0.75, barrelR: 0.022, mag: [0.04, 0.12, 0.08], stock: 0.35, twoHand: 0.4, scope: true, scopeL: 0.4 }); part(g, "am.brake", () => B(0.07, 0.045, 0.09), m.steel, 0, 0.05, 1.07); d.muzzle = [0, 0.05, 1.12]; return d; },
@@ -453,7 +454,7 @@ export function itemIcon(kind) {
     lmg: SVG.rifle, ricochet: SVG.rifle, shotgun: SVG.shotgun, tacshotgun: SVG.shotgun, sniper_tac: SVG.sniper, sniper_heavy: SVG.sniper, rpg: SVG.rpg,
     flamethrower: "🔥", dmr: SVG.sniper, burst: SVG.rifle, doublebarrel: SVG.shotgun, crossbow: "🏹", axe: "🪓", machete: "🗡️", grenadelauncher: SVG.rpg, chicken: "🐔", sausage: "🌭", pillow: "🛏️", knife: "🔪", bat: "🏏", baton: "⚡", pan: "🍳", grenade: "💣", bandage: "🩹", kit: "➕", fists: "✊",
     nanmidas: '<svg viewBox="0 0 40 24"><path d="M2 6h36v5H16l-2 10H8l2-10H2z" fill="#e0b040"/></svg>', uzi: SVG.smg, minigun: SVG.rifle,
-    deagle: SVG.pistol, autopistol: SVG.pistol, derringer: SVG.pistol, flaregun: "🧨", pdw: SVG.smg, vector: SVG.smg, bullpup: SVG.rifle, battlerifle: SVG.rifle, carbine: SVG.rifle,
+    deagle: SVG.pistol, autopistol: SVG.pistol, derringer: SVG.pistol, flaregun: "🧨", pdw: SVG.smg, vector: SVG.smg, bullpup: SVG.rifle, battlerifle: SVG.rifle, carbine: SVG.sniper,
     lever: SVG.sniper, autoshotgun: SVG.shotgun, sawedoff: SVG.shotgun, semisniper: SVG.sniper, antimat: SVG.sniper, hmg: SVG.rifle, musket: SVG.sniper, railgun: SVG.rifle,
     snowball: "❄️", slingshot: "🪃", katana: "⚔️", sledge: "🔨", guitar: "🎸", shovel: "⛏️", molotov: "🍶",
     smoke: "💨", shock: "🌀", shield_small: "🧪", shield_big: "🫙", vest: "🦺", alcohol: "🍾", apple: "🍎", coffee: "☕" };

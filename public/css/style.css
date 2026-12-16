@@ -669,6 +669,7 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; }
 .lobby-name.offline { opacity: 0.6; }
 
 /* Glisser un objet hors de l'inventaire pour le jeter */
-body.inv-dragging::after { content: "Glisse hors du panneau pour jeter"; position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 40; padding: 8px 16px; border-radius: 6px; background: rgba(9,12,17,0.85); border: 1px dashed rgba(255,255,255,0.35); color: var(--muted); font-weight: 600; pointer-events: none; }
+body.inv-dragging::after { content: "Glisse loin du panneau pour jeter"; position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 40; padding: 8px 16px; border-radius: 6px; background: rgba(9,12,17,0.85); border: 1px dashed rgba(255,255,255,0.35); color: var(--muted); font-weight: 600; pointer-events: none; }
 body.inv-drop-out::after { content: "Lâche pour jeter au sol"; color: #fff; border-color: #ff6a4a; background: rgba(160,40,30,0.85); }
 body.inv-drop-out #inventory { outline: 2px dashed rgba(255,106,74,0.7); outline-offset: 6px; }
+.mods-all { margin-top: 8px; }
