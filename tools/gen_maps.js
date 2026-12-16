@@ -334,7 +334,7 @@ function forest() {
 // =====================================================================
 function mall() {
   const m = new MapBuilder({ id: "mall", name: "Centre commercial", desc: "Deux niveaux de boutiques à thème autour d'un atrium, galerie vitrée et grand parking.", half: 60, seed: 22,
-    theme: { ground: "dirt", groundMat: "asphalt", fog: "c9d2da", fogNear: 70, fogFar: 260, sun: 2.4, sunElev: 62, hemi: 0.95, outside: "city", wall: "plaster", noPoles: true } });
+    theme: { ground: "dirt", groundMat: "asphalt", fog: "c9d2da", fogNear: 70, fogFar: 260, sun: 2.4, sunElev: 62, hemi: 1.25, hemiGround: "8a8478", outside: "city", wall: "plaster", noPoles: true } });
   const X0 = -38, X1 = 38, Z0 = -28, Z1 = 28, FH = 4.2, t = 0.4;
   // parking (sol en asphalte autour du bâtiment) : voitures garées
   m.box(-60, 0, -60, 60, 0.01, Z0 - 0.5, "paint", "asphalt", true, { color: "3e3f42" });
@@ -417,7 +417,6 @@ function mall() {
   }
   // aire de restauration (côtés est / ouest) : tables
   for (const x of [-31, -27, 27, 31]) for (const z of [-4, 0, 4]) m.box(x - 0.6, 0, z - 0.6, x + 0.6, 0.78, z + 0.6, "paint", "wood", true, { color: "c8c0b0" });
-  m.lights.push({ x: -30, y: 3.2, z: 0, i: 30, d: 26, c: "fff0d0" }, { x: 30, y: 3.2, z: 0, i: 30, d: 26, c: "fff0d0" }, { x: 0, y: 3.2, z: -21, i: 25, d: 30, c: "fff4e0" }, { x: 0, y: 3.2, z: 21, i: 25, d: 30, c: "fff4e0" });
   for (let x = -34; x <= 34; x += 8) for (const z of [-20, 20]) m.deco({ look: "light", min: [x - 0.8, FH - 0.32, z - 0.1], max: [x + 0.8, FH - 0.28, z + 0.1] });
   // points d'apparition : parking + intérieur ; objets partout (y compris l'étage)
   for (const [x, z] of [[-44, -34], [-20, -34], [0, -34], [20, -34], [44, -34], [-44, 34], [-20, 34], [0, 34], [20, 34], [44, 34], [-44, 0], [44, 0], [-25, 0], [25, 0], [-8, -6], [8, 6]]) m.spawns.push([x, 0, z]);
@@ -590,7 +589,6 @@ function nuclear() {
   m.steps(TX0 + 2.0 + SL, TZ1 - 4.15, "x", -1, 0, 3.8, 1.7, "metalSheet", "metal");  // arrive au bout ouest de la passerelle nord
   for (const x of [0, 10, 24, 34]) for (const z of [TZ0 + 1.4, TZ1 - 1.4]) m.box(x - 0.12, 0, z - 0.12, x + 0.12, 3.8, z + 0.12, "metalSheet", "metal");
   m.spots.push([4, 4, TZ0 + 1.4], [30, 4, TZ1 - 1.4], [25.4, 4, -22]);
-  m.lights.push({ x: 10, y: 7, z: -22, i: 35, d: 30, c: "e8f0ff" }, { x: 28, y: 7, z: -22, i: 35, d: 30, c: "e8f0ff" });
   // salle de contrôle (bâtiment accessible, 2 étages + toit)
   m.building({ x0: -44, z0: 6, x1: -30, z1: 18, floors: 2, fh: 3.4, look: "plaster", color: "c9c6bf", floorLook: "tile", doors: [{ side: "e", at: 0.4 }, { side: "s", at: 0.6 }] });
   // cuves (couverture haute) et tuyauteries
