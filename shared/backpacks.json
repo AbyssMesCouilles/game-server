@@ -49,5 +49,13 @@
  {
   "id": "cristal",
   "name": "Cristaux lumineux"
+ },
+ {
+  "id": "pyramide",
+  "name": "Pyramide dorée"
+ },
+ {
+  "id": "chaton",
+  "name": "Chaton kawaii"
  }
 ]

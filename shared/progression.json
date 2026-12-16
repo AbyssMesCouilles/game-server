@@ -963,6 +963,71 @@
     "id": "cristal",
     "name": "sac Cristaux lumineux"
    }
+  },
+  {
+   "id": "q_ogre",
+   "tier": "hard",
+   "name": "Sors de mon marais",
+   "desc": "40 éliminations au corps-à-corps.",
+   "stat": "killsCat.melee",
+   "n": 40,
+   "reward": {
+    "type": "skin",
+    "id": "ogre",
+    "name": "skin Ogre des marais"
+   }
+  },
+  {
+   "id": "q_plombier",
+   "tier": "medium",
+   "name": "Tuyauterie",
+   "desc": "Monte 100 fois aux échelles ou escalade.",
+   "stat": "climbs",
+   "n": 100,
+   "reward": {
+    "type": "skin",
+    "id": "plombier",
+    "name": "skin Plombier vert"
+   }
+  },
+  {
+   "id": "q_streameur",
+   "tier": "easy",
+   "name": "En direct",
+   "desc": "Joue 3 parties.",
+   "stat": "games",
+   "n": 3,
+   "reward": {
+    "type": "skin",
+    "id": "streameur",
+    "name": "skin Streameur"
+   }
+  },
+  {
+   "id": "q_bag_pyramide",
+   "tier": "hard",
+   "name": "Trésor antique",
+   "desc": "Fais 50 tirs à la tête.",
+   "stat": "headshots",
+   "n": 50,
+   "reward": {
+    "type": "bag",
+    "id": "pyramide",
+    "name": "sac Pyramide dorée"
+   }
+  },
+  {
+   "id": "q_bag_chaton",
+   "tier": "easy",
+   "name": "Mignon mais mortel",
+   "desc": "Fais 25 emotes.",
+   "stat": "emotes",
+   "n": 25,
+   "reward": {
+    "type": "bag",
+    "id": "chaton",
+    "name": "sac Chaton kawaii"
+   }
   }
  ]
 }
