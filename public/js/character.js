@@ -481,13 +481,6 @@ export class Character {
       b.Spine.parent.getWorldQuaternion(qA).invert(); b.Spine.quaternion.copy(qA.multiply(qB)); b.Spine.updateMatrixWorld(true);
       this.pivot.getWorldQuaternion(qC);
     }
-    // Attente au lobby : respiration, regard qui balaie la scène, transfert de poids
-    if (this.idleFlair && !this.overlay && this.state === "idle" && b.Neck) {
-      // rotation douce et absolue du cou (repartie de la pose de l'animation à chaque image : aucune dérive)
-      const t = this.idleT || 0, look = Math.sin(t * 0.37) * 0.22 + Math.sin(t * 0.11) * 0.1, nod = Math.sin(t * 0.23) * 0.04;
-      b.Neck.rotation.y += look; b.Neck.rotation.x += nod; b.Neck.updateMatrixWorld(true);
-      this.pivot.position.x = Math.sin(t * 0.5) * 0.02; this.pivot.rotation.z += Math.sin(t * 0.5) * 0.015;
-    }
     // Buste qui suit la visée (haut / bas)
     if (!this.overlay && b.Spine1 && Math.abs(this.aimPitch) > 0.02) {
       vRight.set(-1, 0, 0).applyQuaternion(qC);

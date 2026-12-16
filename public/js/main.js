@@ -85,7 +85,7 @@ let leavingGame = false, selectedMode = "playground";
   await Promise.all([loadMapData(), loadCharacterAssets(p => { $("splashBar").style.width = Math.round(p * 100) + "%"; })]);
   $("splashBar").style.width = "100%";
   lobby = buildLobbyStage();
-  lobbyChar = new Character(); lobbyChar.idleFlair = true; lobbyChar.root.rotation.y = -0.35; lobby.scene.add(lobbyChar.root);
+  lobbyChar = new Character(); lobbyChar.root.rotation.y = -0.35; lobby.scene.add(lobbyChar.root);
   applyGraphics();
   $("splashStatus").textContent = "Prêt";
   show("splashBtn");
