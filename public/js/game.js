@@ -17,14 +17,14 @@ import { net } from "./net.js";
 const RADIUS = 0.35, HEIGHT = 1.8, CROUCH_HEIGHT = 1.25, STEP = 0.4, GRAVITY = 22, JUMP_V = 7.4;
 const SPEED = { jog: 5.9, sprint: 9.4, aim: 3.6, crouch: 2.8 };
 const ACCEL = { ground: 28, air: 9, stunned: 1.5 }; // départs et arrêts plus vifs ; en l'air l'élan est conservé (voir simulate)
-const VAULT_MAX = 1.3, CLIMB_MAX = 2.75, CLIMB_SPEED = 4.4, MANTLE_TIME = 0.3, LEDGE_REACH = 0.6;
+const VAULT_MAX = 1.3, CLIMB_MAX = 2.75, CLIMB_SPEED = 4.4, MANTLE_TIME = 0.68, LEDGE_REACH = 0.6;
 const STAMINA = { max: 100, sprint: 17, climb: 14, vault: 5, regen: 24, delay: 0.8, recover: 25 };
 const HEALS = { bandage: { label: "🩹 Bandage… reste immobile" }, kit: { label: "➕ Kit de soin… reste immobile" },
   shield_small: { label: "🧪 Petite boisson bouclier… reste immobile" }, shield_big: { label: "🧪 Grande boisson bouclier… reste immobile" },
   vest: { label: "🦺 Tu enfiles le gilet… reste immobile" }, alcohol: { label: "🍾 Tu bois la gnôle… (tu peux bouger)" },
   apple: { label: "🍎 Pomme… (tu peux bouger)" }, coffee: { label: "☕ Café serré… (tu peux bouger)" } };
 const JET = { cd: 12, up: 14, fwd: 12, show: 1.1, thrustUp: 15, thrustFwd: 8 }; // impulsion + poussée continue pendant 1,1 s : ~40 m de portée, ~12 m de haut // jetpack : recharge (s), poussée verticale et vers l'avant, durée d'affichage
-const SLIDE = { speed: 12, decay: 1.6, min: 3.4, max: 1.15, cooldown: 0.7 };
+const SLIDE = { speed: 13.5, decay: 0.9, min: 9.6, max: 1.0, cooldown: 0.45 }; // min = un peu plus que le sprint : sortir d'une glissade ne ralentit jamais
 const INTERP_MS = 110; // les autres joueurs sont affichés 110 ms dans le passé : mouvement fluide même avec un ping instable
 const RAG_LINKS = [[0, 1], [1, 2], [1, 3], [1, 4], [3, 4], [0, 9], [0, 10], [9, 10], [3, 9], [4, 10], [3, 10], [4, 9], [0, 3], [0, 4], [2, 3], [2, 4],
   [3, 5], [5, 7], [4, 6], [6, 8], [9, 11], [11, 13], [10, 12], [12, 14]];
@@ -815,6 +815,7 @@ export class PlaygroundGame {
     if (this.boostT > 0) this.boostT -= dt;
     if (this.jetT > 0) { this.jetT -= dt; if (!this.fx.lite || this.frame % 2 === 0) this.fx.jetFlame(this.me.backWorld?.() || this.pos.clone().setY(this.pos.y + 1.2)); }
     for (const r of this.remotes.values()) if (r.jetT > 0) { r.jetT -= dt; if (r.char.root.visible && this.frame % 2 === 0) this.fx.jetFlame(r.char.backWorld?.() || r.char.root.position.clone().setY(r.char.root.position.y + 1.2)); }
+    if (!this.mantle && this.me.mantleInfo) this.me.mantleInfo = null;
     this.updateJetHud();
     this.world.update?.(dt, this.camera.position); // météo (pluie)
     // liquide versé dans la bouche (soi + joueurs visibles)
@@ -839,11 +840,16 @@ export class PlaygroundGame {
     if (this.slide) {
       this.slide.t += dt;
       const sp = Math.max(SLIDE.min, SLIDE.speed * Math.exp(-this.slide.t * SLIDE.decay));
-      if (moving) this.slide.dir.lerp(wish, Math.min(1, dt * 1.5)).normalize();
+      if (moving) this.slide.dir.lerp(wish, Math.min(1, dt * 3)).normalize(); // on peut orienter sa glissade
       this.vel.x = this.slide.dir.x * sp; this.vel.z = this.slide.dir.z * sp;
-      if (this.slide.t > SLIDE.max || sp <= SLIDE.min || !this.onGround) this.slide = null;
+      if (this.slide.t > SLIDE.max || !this.onGround) {
+        // fin de glissade : on se relève en gardant l'élan (sprint pendant 0,7 s), sans rester accroupi même si la touche est encore enfoncée
+        this.slide = null; this.slideExit = 0.7; this.slideHold = true; if (settings.crouchMode === "toggle") this.crouchOn = false;
+      }
     }
-    const crouchKey = settings.crouchMode === "toggle" ? this.crouchOn : this.isDown("crouch");
+    if (this.slideHold && !this.isDown("crouch")) this.slideHold = false;
+    if (this.slideExit > 0) this.slideExit -= dt;
+    const crouchKey = (settings.crouchMode === "toggle" ? this.crouchOn : this.isDown("crouch")) && !this.slideHold;
     const wantCrouch = (crouchKey || this.slide) && this.onGround && !this.climb && !this.mantle && !held;
     if (wantCrouch) this.crouching = true;
     else if (this.crouching && !this.blockedAt(this.pos.x, this.pos.y + CROUCH_HEIGHT - 0.05, this.pos.z, HEIGHT - CROUCH_HEIGHT + 0.05)) this.crouching = false;
@@ -854,13 +860,19 @@ export class PlaygroundGame {
       if (m.vault) {
         this.pos.x = THREE.MathUtils.lerp(m.from.x, m.to.x, k); this.pos.z = THREE.MathUtils.lerp(m.from.z, m.to.z, k);
         this.pos.y = THREE.MathUtils.lerp(m.from.y, m.to.y, k) + Math.sin(k * Math.PI) * Math.max(0.2, m.peak - Math.max(m.from.y, m.to.y) + 0.2);
-      } else {
-        const ky = 1 - (1 - Math.min(1, k * 1.7)) ** 2, kx = k < 0.45 ? 0 : (k - 0.45) / 0.55;
+      } else { // on se hisse : traction difficile (petit à-coup), puis on pousse sur les bras, puis on passe une jambe
+        const sm = x => x * x * (3 - 2 * x);
+        const ky = k < 0.4 ? 0.42 * sm(k / 0.4) - Math.sin(k / 0.4 * Math.PI) * 0.03 : k < 0.72 ? 0.42 + 0.58 * sm((k - 0.4) / 0.32) : 1;
+        const kx = k < 0.6 ? 0 : sm((k - 0.6) / 0.4);
         this.pos.set(THREE.MathUtils.lerp(m.from.x, m.to.x, kx), THREE.MathUtils.lerp(m.from.y, m.to.y, ky), THREE.MathUtils.lerp(m.from.z, m.to.z, kx));
       }
+      // les mains se posent sur le rebord (le personnage s'en sert d'appui)
+      const fw = this.v1.set(Math.sin(this.facing), 0, Math.cos(this.facing));
+      this.me.mantleInfo = { edge: m.to.clone().addScaledVector(fw, m.vault ? -0.05 : -0.32), k, vault: m.vault };
+      if (!m.grunt && k > 0.3 && !m.vault) { m.grunt = true; audio.play("effort"); }
       this.me.setState("climb"); this.anim = "climb"; this.regenStamina(dt);
       if (k >= 1) {
-        this.pos.copy(m.to); this.mantle = null; this.onGround = true; this.vel.set(0, 0, 0);
+        this.pos.copy(m.to); this.mantle = null; this.me.mantleInfo = null; this.onGround = true; this.vel.set(0, 0, 0);
         this.groundMat = this.groundAt(this.pos).mat; audio.play("land", { mat: this.groundMat, k: 0.2 }); this.me.land(0.3);
       }
       return;
@@ -898,7 +910,8 @@ export class PlaygroundGame {
     const canSprint = sprintKey && moving && iz > 0 && !this.aiming && !this.crouching && !this.exhausted && this.stamina > 0 && !this.heal && !held && !this.flaming;
     const sprinting = canSprint && this.onGround;
     const wk = (this.st.move || 1) * (this.aiming ? this.st.adsMove || 1 : 1); // armes lourdes : un peu plus lentes
-    const target = (this.crouching ? SPEED.crouch : this.aiming ? SPEED.aim : canSprint ? SPEED.sprint : SPEED.jog) * wk;
+    const exitBoost = this.slideExit > 0 && moving && !this.aiming && !this.crouching;
+    const target = (this.crouching ? SPEED.crouch : this.aiming ? SPEED.aim : canSprint || exitBoost ? SPEED.sprint : SPEED.jog) * wk;
     const accel = this.stun > 0 || held ? ACCEL.stunned : this.onGround ? ACCEL.ground : ACCEL.air;
     const healSlow = this.heal?.mobile ? 0.55 : 1, boost = this.boostT > 0 ? this.boostK : 1;
     const go = moving && (!this.heal || this.heal.mobile) && !held, tx = go ? wish.x * target * healSlow * boost : 0, tz = go ? wish.z * target * healSlow * boost : 0;
@@ -1126,6 +1139,7 @@ export class PlaygroundGame {
   }
 
   updateCamera(dt) {
+    this.dtAvg = (this.dtAvg ?? dt) + (dt - (this.dtAvg ?? dt)) * 0.1;
     const cam = this.camera, rag = this.ragdolls.get(this.me), st = this.st;
     const sprinting = this.anim === "sprint", hs = Math.hypot(this.vel.x, this.vel.z);
     // lunette (sniper, ×4, ×8) : vue subjective dans la lunette
@@ -1186,8 +1200,12 @@ export class PlaygroundGame {
     cam.rotation.set(pitch, yaw + Math.PI, this.kick.roll + shRoll + (scoped ? 0 : bobRoll) + (this.downT > 0 ? 0.35 : 0), "YXZ");
 
     // ombres qui suivent le joueur
-    const sun = this.world.sun; sun.target.position.set(pv.x, 0, pv.z);
-    sun.position.copy(sun.target.position).add(this.world.sunOffset);
+    // la zone d'ombre avance par pas de 2 m (pas de scintillement) ; à haut FPS, l'ombre est recalculée une image sur deux
+    const sun = this.world.sun, sx = Math.round(pv.x / 2) * 2, sz = Math.round(pv.z / 2) * 2;
+    sun.target.position.set(sx, 0, sz); sun.position.copy(sun.target.position).add(this.world.sunOffset);
+    const rs = this.renderer.shadowMap; rs.autoUpdate = false;
+    this.shadowSkip = (this.shadowSkip || 0) + 1;
+    if (this.shadowSkip >= (this.dtAvg < 1 / 100 ? 2 : 1)) { rs.needsUpdate = true; this.shadowSkip = 0; }
   }
 
   updateHud(dt) {
@@ -1261,6 +1279,7 @@ export class PlaygroundGame {
   render() { this.renderer.render(this.scene, this.camera); }
 
   dispose() {
+    this.renderer.shadowMap.autoUpdate = true; // le lobby recalcule ses ombres normalement
     for (const [ev, fn] of Object.entries(this.handlers)) window.removeEventListener(ev, fn);
     this.danceStop?.(); for (const r of this.remotes.values()) { r.danceStop?.(); r.char.dispose(); r.tag.remove(); }
     this.disposeArsenal();

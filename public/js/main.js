@@ -689,7 +689,9 @@ let last = performance.now(), statT = 0, statN = 0, ftSum = 0, ftMax = 0, emoteT
 function loop(now) {
   requestAnimationFrame(loop);
   // Limite de FPS : on saute les images en trop
-  const cap = settings.fpsCap || (settings.perfMode ? 60 : 0); // mode performance : 60 images/s par défaut (moins de chauffe, plus stable)
+  let cap = settings.fpsCap || (settings.perfMode ? 60 : 0); // mode performance : 60 images/s par défaut (moins de chauffe, plus stable)
+  if (state !== "game") cap = cap ? Math.min(cap, 60) : 60;    // menus : 60 images/s suffisent (avant : la carte graphique tournait à fond dans le lobby)
+  if (document.hidden || (!document.hasFocus() && state !== "game")) cap = 15;
   if (cap > 0 && now - last < 1000 / cap - 0.4) return;
   const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
   if (state === "game" && game) {

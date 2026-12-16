@@ -70,7 +70,21 @@ class AudioEngine {
     const vol = opts.vol ?? 1; if (vol < 0.01) return;
     const dest = this.out(vol, opts.pan || 0), r = (a, b) => a + Math.random() * (b - a);
     const mat = opts.mat || "asphalt", k = Math.max(0, Math.min(1, opts.k ?? 0.5));
+    // couches communes : douilles qui tintent au sol après un tir, écho de la détonation sur le décor
+    if (name === "gunshot" && !opts.s && opts.w !== "silenced" && !["rpg", "flame", "chicken", "sausage", "pillow", "charge", "crossbow"].includes(opts.w)) {
+      const rv = this.sfxReverb(), near = !opts.far;
+      this.noise({ dur: 0.35, vol: (near ? 0.12 : 0.18), type: "lowpass", f0: 1100, f1: 200, dest: rv, delay: 0.09 }); // écho
+      if (near && Math.random() < 0.85) { const d0 = r(0.32, 0.5); for (let i = 0; i < 3; i++) this.tone({ type: "triangle", f0: r(3800, 5200) / (1 + i * 0.2), dur: 0.05, vol: 0.035 / (1 + i), dest, delay: d0 + i * r(0.06, 0.11) }); }
+    }
+    if (name === "step" && opts.run && Math.random() < 0.7) this.noise({ dur: 0.1, vol: 0.035, type: "bandpass", f0: r(1800, 2600), q: 0.7, a: 0.02, dest, delay: 0.02 }); // vêtements qui frottent en courant
+    if (name === "land" && k > 0.5) this.noise({ dur: 0.25, vol: 0.08 * k, type: "lowpass", f0: 300, f1: 80, dest, delay: 0.01 }); // impact sourd du corps
     switch (name) {
+      case "effort": // souffle et grognement en se hissant (deux "formants" de voix sur un souffle)
+        this.noise({ dur: 0.45, vol: 0.16, type: "bandpass", f0: 650, f1: 480, q: 4, a: 0.05, dest });
+        this.noise({ dur: 0.45, vol: 0.08, type: "bandpass", f0: 1150, f1: 900, q: 5, a: 0.05, dest });
+        this.tone({ type: "sawtooth", f0: r(105, 125), f1: 90, dur: 0.38, vol: 0.035, dest, a: 0.04 });
+        this.noise({ dur: 0.6, vol: 0.05, type: "highpass", f0: 2500, a: 0.2, dest, delay: 0.35 }); break; // expiration
+      case "cloth": this.noise({ dur: 0.12, vol: 0.05 * (opts.vol ?? 1), type: "bandpass", f0: r(1800, 2600), q: 0.7, a: 0.02, dest }); break;
       case "hover": this.tone({ f0: 2200, dur: 0.035, vol: 0.035, dest }); break;
       case "click":
         this.tone({ type: "triangle", f0: 1100, f1: 700, dur: 0.07, vol: 0.18, dest });
@@ -367,9 +381,11 @@ class AudioEngine {
       case "shieldHit": this.tone({ f0: 1400, f1: 900, dur: 0.12, vol: 0.12, type: "triangle", dest }); this.noise({ dur: 0.08, vol: 0.06, type: "highpass", f0: 4000, dest }); break;
       case "healed": this.tone({ f0: 520, f1: 780, dur: 0.3, vol: 0.12, dest }); this.tone({ f0: 1040, dur: 0.4, vol: 0.06, dest, delay: 0.12 }); break;
       case "pickup": this.tone({ type: "triangle", f0: 880, dur: 0.1, vol: 0.1, dest }); this.tone({ type: "triangle", f0: 1320, dur: 0.18, vol: 0.08, dest, delay: 0.08 }); break;
-      case "slide":
-        this.noise({ dur: 0.75, vol: 0.28, type: "bandpass", f0: mat === "metal" ? 1400 : 700, f1: 300, q: 1.2, a: 0.03, dest });
-        this.noise({ dur: 0.3, vol: 0.12, type: "bandpass", f0: 500, f1: 1500, q: 1, a: 0.02, dest }); break;
+      case "slide": // frottement de la semelle et des vêtements, graviers projetés
+        this.noise({ dur: 0.95, vol: 0.3, type: "bandpass", f0: mat === "metal" ? 1400 : mat === "grass" ? 1100 : 700, f1: 280, q: 1.2, a: 0.03, dest });
+        this.noise({ dur: 0.35, vol: 0.12, type: "bandpass", f0: 500, f1: 1500, q: 1, a: 0.02, dest });
+        this.noise({ dur: 0.8, vol: 0.06, type: "bandpass", f0: 2400, q: 0.8, a: 0.05, dest });
+        if (mat !== "metal") for (let i = 0; i < 6; i++) this.tone({ type: "triangle", f0: r(1800, 3500), dur: 0.025, vol: 0.02, dest, delay: r(0.05, 0.7) }); break;
 
       case "emote": this.tone({ f0: 660, f1: 990, dur: 0.15, vol: 0.12, dest }); this.tone({ f0: 1320, dur: 0.3, vol: 0.06, dest, delay: 0.08 }); break;
       case "wheel": this.tone({ type: "triangle", f0: 1500, dur: 0.03, vol: 0.06, dest }); break;
@@ -434,31 +450,72 @@ class AudioEngine {
   }
 
   /** Musique de danse (emotes Disco / Robot) : boucle de 8 s. Retourne une fonction pour l'arrêter. */
+  // ---------- Musique des emotes : vrais morceaux (batterie, basse filtrée, accords, guitare saturée, réverb, compression) ----------
+  musicKit(dest) {
+    const ctx = this.ctx, mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+    const bus = ctx.createGain(), comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.18;
+    bus.connect(comp).connect(dest);
+    const rvSend = ctx.createGain(); rvSend.gain.value = 0.22; rvSend.connect(this.sfxReverb());
+    const dly = ctx.createDelay(1); const fb = ctx.createGain(); fb.gain.value = 0.32; const dlyOut = ctx.createGain(); dlyOut.gain.value = 0.25;
+    dly.connect(fb).connect(dly); dly.connect(dlyOut).connect(bus);
+    const T = d => ctx.currentTime + 0.05 + d, nodes = [];
+    const envG = (t, a, peak, d, rel = 0.05) => { const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.setTargetAtTime(0.0001, t + d, rel); return g; };
+    const osc = (type, f, t, d, detune = 0) => { const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.detune.value = detune; o.start(t); o.stop(t + d + 0.6); nodes.push(o); return o; };
+    const noiseSrc = (t, d) => { const s = ctx.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true; s.start(t, Math.random()); s.stop(t + d + 0.3); nodes.push(s); return s; };
+    const dist = (() => { const sh = ctx.createWaveShaper(), n = 1024, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / n * 2 - 1; c[i] = Math.tanh(x * 6) * 0.9; } sh.curve = c; sh.oversample = "2x"; return sh; })();
+    const K = {
+      kick(d, v = 1) { const t = T(d), o = osc("sine", 160, t, 0.4); o.frequency.exponentialRampToValueAtTime(42, t + 0.12); const g = envG(t, 0.002, 0.95 * v, 0.18, 0.08); o.connect(g).connect(bus);
+        const c = noiseSrc(t, 0.02), f = ctx.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 2500; const gc = envG(t, 0.001, 0.25 * v, 0.008, 0.01); c.connect(f).connect(gc).connect(bus); },
+      snare(d, v = 1) { const t = T(d), n = noiseSrc(t, 0.25), f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 1900; f.Q.value = 0.7; const g = envG(t, 0.001, 0.5 * v, 0.06, 0.06); n.connect(f).connect(g); g.connect(bus); g.connect(rvSend);
+        const o = osc("triangle", 200, t, 0.15); o.frequency.exponentialRampToValueAtTime(150, t + 0.1); o.connect(envG(t, 0.001, 0.35 * v, 0.05, 0.04)).connect(bus); },
+      clap(d, v = 1) { const t = T(d), f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 1400; f.Q.value = 1.2; f.connect(bus); f.connect(rvSend);
+        for (const o of [0, 0.011, 0.022]) { const n = noiseSrc(t + o, 0.15); n.connect(envG(t + o, 0.001, 0.45 * v, o === 0.022 ? 0.08 : 0.008, 0.04)).connect(f); } },
+      hat(d, open = false, v = 1) { const t = T(d), n = noiseSrc(t, 0.3), f = ctx.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 7500; n.connect(f).connect(envG(t, 0.001, (open ? 0.16 : 0.12) * v, open ? 0.16 : 0.025, open ? 0.08 : 0.02)).connect(bus); },
+      bass(d, m, len, type = "sawtooth", cut = 900, v = 1) { const t = T(d), o = osc(type, mtof(m), t, len), s = osc("sine", mtof(m - 12), t, len), f = ctx.createBiquadFilter(); f.type = "lowpass"; f.Q.value = 6;
+        f.frequency.setValueAtTime(cut * 2.5, t); f.frequency.exponentialRampToValueAtTime(cut * 0.4, t + len * 0.8); const g = envG(t, 0.005, 0.32 * v, len * 0.85, 0.04); o.connect(f).connect(g).connect(bus); s.connect(envG(t, 0.005, 0.25 * v, len * 0.85, 0.04)).connect(bus); },
+      chord(d, notes, len, v = 1, bright = 2400) { const t = T(d), f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = bright; f.Q.value = 0.8; const g = envG(t, 0.01, 0.07 * v, len, 0.12); f.connect(g); g.connect(bus); g.connect(rvSend);
+        for (const m of notes) for (const dt of [-9, 9]) osc("sawtooth", mtof(m), t, len + 0.4, dt).connect(f); },
+      pluck(d, m, len, v = 1, type = "square") { const t = T(d), o = osc(type, mtof(m), t, len), f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.setValueAtTime(5000, t); f.frequency.exponentialRampToValueAtTime(600, t + 0.25);
+        const g = envG(t, 0.004, 0.11 * v, len, 0.06); o.connect(f).connect(g); g.connect(bus); g.connect(dly); },
+      lead(d, m, len, v = 1) { const t = T(d), o = osc("sawtooth", mtof(m), t, len, 6), o2 = osc("square", mtof(m), t, len, -6), lfo = osc("sine", 5.5, t, len), lg = ctx.createGain(); lg.gain.value = 9; lfo.connect(lg).connect(o.detune);
+        const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 3200; const g = envG(t, 0.02, 0.08 * v, len, 0.1); o.connect(f); o2.connect(f); f.connect(g); g.connect(bus); g.connect(dly); g.connect(rvSend); },
+      guitar(d, root, len, mute = false, v = 1) { const t = T(d), pre = ctx.createGain(); pre.gain.value = 0.6; const sh = dist, cab = ctx.createBiquadFilter(); cab.type = "lowpass"; cab.frequency.value = mute ? 1400 : 3200; const cab2 = ctx.createBiquadFilter(); cab2.type = "peaking"; cab2.frequency.value = 900; cab2.gain.value = 4;
+        const g = envG(t, 0.003, (mute ? 0.12 : 0.16) * v, mute ? 0.09 : len, mute ? 0.03 : 0.1);
+        for (const iv of [0, 7, 12]) for (const dt of [-7, 7]) osc("sawtooth", mtof(root + iv), t, len, dt).connect(pre);
+        const ws = ctx.createWaveShaper(); ws.curve = sh.curve; pre.connect(ws).connect(cab).connect(cab2).connect(g); g.connect(bus); g.connect(rvSend); },
+    };
+    dly.delayTime.value = 0.3;
+    return { K, bus, stop: () => { try { bus.gain.setTargetAtTime(0, ctx.currentTime, 0.12); setTimeout(() => nodes.forEach(n => { try { n.stop(); } catch {} }), 600); } catch {} } };
+  }
   dance(style, opts = {}) {
     if (!this.ctx || this.ctx.state !== "running") return () => {};
-    if (style === "guitar") { // air guitare : riff rock (accords de puissance), batterie
-      const dest = this.out(opts.vol ?? 0.9, opts.pan || 0), b = 60 / 140, mtof = m => 440 * Math.pow(2, (m - 69) / 12);
-      const riff = [40, 40, 43, 40, 45, 43, 40, 38];
-      for (let i = 0; i * b / 2 < 7.9; i++) {
-        const t = i * b / 2, n = riff[Math.floor(i / 2) % riff.length];
-        if (i % 4 === 0) this.tone({ f0: 140, f1: 45, dur: 0.16, vol: 0.5, dest, delay: t });
-        if (i % 4 === 2) this.noise({ dur: 0.16, vol: 0.28, type: "bandpass", f0: 1800, q: 0.8, dest, delay: t });
-        this.noise({ dur: 0.03, vol: 0.06, type: "highpass", f0: 8000, dest, delay: t });
-        for (const iv of [0, 7, 12]) this.tone({ type: "sawtooth", f0: mtof(n + iv), dur: b / 2.4, vol: 0.045, dest, delay: t });
-      }
-      return () => { try { dest.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1); } catch {} };
+    const dest = this.out(opts.vol ?? 0.9, opts.pan || 0), { K, stop } = this.musicKit(dest), LEN = 7.9;
+    if (style === "guitar") { // rock : batterie, power chords saturés, palm-mute, solo sur le refrain
+      const b = 60 / 140, riff = [40, 40, 43, 40, 45, 43, 38, 40];
+      for (let i = 0; i * b / 2 < LEN; i++) { const t = i * b / 2, bar = Math.floor(i / 8), n = riff[Math.floor(i / 4) % riff.length];
+        if (i % 4 === 0) K.kick(t); if (i % 8 === 4) K.snare(t); if (i % 8 === 7 && bar % 2) K.kick(t, 0.7); K.hat(t, i % 4 === 2, 0.8);
+        if (i % 4 === 0) K.guitar(t, n, b * 1.9); else K.guitar(t, n, b / 2.2, true, 0.8);
+        if (i % 2 === 0) K.bass(t, n - 12, b * 0.9, "sawtooth", 500);
+        if (bar >= 4 && i % 2 === 0) K.lead(t, [64, 67, 69, 71, 74, 71, 69, 67][(i / 2) % 8] + 12, b * 0.9, 0.7); }
+      return stop;
     }
-    const dest = this.out(opts.vol ?? 0.9, opts.pan || 0), b = 60 / (style === "robot" ? 110 : 120), mtof = m => 440 * Math.pow(2, (m - 69) / 12);
-    const bass = style === "robot" ? [33, 33, 36, 31] : [40, 40, 43, 45], lead = style === "robot" ? [69, 72, 76, 72] : [64, 67, 71, 74];
-    for (let i = 0; i * b / 2 < 7.9; i++) {
-      const t = i * b / 2, bar = Math.floor(i / 8) % 4;
-      if (i % 2 === 0) this.tone({ f0: 150, f1: 45, dur: 0.18, vol: 0.45, dest, delay: t });                                   // grosse caisse
-      else this.noise({ dur: 0.04, vol: 0.08, type: "highpass", f0: 7000, dest, delay: t });                                       // charleston
-      if (i % 4 === 2) this.noise({ dur: 0.14, vol: 0.2, type: "bandpass", f0: style === "robot" ? 2500 : 1600, q: 1, dest, delay: t }); // clap
-      this.tone({ type: style === "robot" ? "square" : "sawtooth", f0: mtof(bass[bar] + (i % 2 ? 12 : 0)), dur: b / 2.2, vol: 0.07, dest, delay: t }); // basse
-      if (i % 2 === 0) this.tone({ type: style === "robot" ? "square" : "triangle", f0: mtof(lead[(i / 2) % 4] + (bar % 2 ? 5 : 0)), dur: b / 2, vol: 0.035, dest, delay: t }); // mélodie
+    if (style === "robot") { // électro-funk : 808, basse arpégée, accords filtrés, mélodie de synthé avec écho
+      const b = 60 / 108, prog = [[45, 52, 57, 60], [41, 48, 53, 57], [43, 50, 55, 59], [40, 47, 52, 55]];
+      for (let i = 0; i * b / 4 < LEN; i++) { const t = i * b / 4, step = i % 16, bar = Math.floor(i / 16) % 4, ch = prog[bar];
+        if ([0, 6, 10].includes(step)) K.kick(t); if (step === 4 || step === 12) K.clap(t); if (step % 2 === 0) K.hat(t, step === 14, 0.7);
+        if ([0, 3, 6, 8, 11, 14].includes(step)) K.bass(t, ch[0] - 12 + (step === 11 ? 12 : 0), b / 4 * 1.8, "square", 700);
+        if (step === 0) K.chord(t, ch.map(n => n + 12), b * 3.6, 0.8, 1800);
+        if ([2, 5, 9, 13].includes(step) && bar % 2 === 1) K.pluck(t, ch[(step >> 2) % 4] + 24, b / 4, 0.9, "square"); }
+      return stop;
     }
-    return () => { try { dest.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1); } catch {} };
+    // disco / danse : nu-disco 118 BPM, grosse caisse à chaque temps, charleston ouvert à contretemps, basse en octaves, cordes, refrain chanté au synthé
+    const b = 60 / 118, prog = [[57, 60, 64, 67], [50, 57, 60, 65], [55, 59, 62, 67], [48, 55, 59, 64]], hook = [76, 74, 72, 74, 76, 79, 76, 74];
+    for (let i = 0; i * b / 4 < LEN; i++) { const t = i * b / 4, step = i % 16, bar = Math.floor(i / 16) % 4, ch = prog[bar];
+      if (step % 4 === 0) K.kick(t); if (step === 4 || step === 12) K.clap(t, 0.9); K.hat(t, step % 4 === 2, step % 4 === 2 ? 1 : 0.5);
+      if (step % 2 === 0) K.bass(t, ch[0] - 24 + (step % 4 === 2 ? 12 : 0), b / 2 * 0.9, "sawtooth", 1100);
+      if (step === 0 || step === 10) K.chord(t, ch, step ? b * 1.2 : b * 2.2, 1, 3000);
+      if (step % 4 === 0 && Math.floor(i / 16) >= 2) K.lead(t, hook[(step / 4 + bar * 4) % 8], b * 0.85, 0.8); }
+    return stop;
   }
 
   /** Pas réaliste : un "pas" sourd (talon) puis la pointe, filtrés selon la surface. */

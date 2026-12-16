@@ -10,7 +10,7 @@ import { makeItem, itemIcon } from "./items.js";
 import { weaponCard, rarColor, rarName, shortName } from "./weaponui.js";
 
 const MELEE_DUR = { knife: 0.3, bat: 0.66, baton: 0.42, pan: 0.55, axe: 0.7, machete: 0.45, katana: 0.38, sledge: 0.95, guitar: 0.62, shovel: 0.55 };
-const GRAV = { grenade: 18, sausage: 14, pillow: 5, chicken: 0, rocket: 0, arrow: 4, thrown_knife: 9, thrown_pan: 10, thrown_axe: 10, thrown_shovel: 10, flare: 6, snowball: 12, pebble: 9, molotov: 18 };
+const GRAV = {rocket:  0,  chicken:  0,  sausage:  14,  pillow:  5,  thrown_knife:  7.6,  thrown_pan:  8.5,  grenade:  15.3,  arrow:  4,  thrown_axe:  8.5,  thrown_machete:  7.6,  smoke:  15.3,  shock:  15.3,  flare:  6,  snowball:  12,  pebble:  9,  thrown_shovel:  8.5,  molotov:  15.3}; // = gravité des projectiles du serveur (weapons.json)
 const esc = t => String(t).replace(/[<>&"]/g, "");
 const tmpV = new THREE.Vector3(), tmpU = new THREE.Vector3(), tmpW = new THREE.Vector3();
 

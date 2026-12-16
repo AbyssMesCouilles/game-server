@@ -632,7 +632,7 @@
    "reloadMode": "mag",
    "proj": {
     "kind": "chicken",
-    "speed": 9,
+    "speed": 10.8,
     "grav": 0,
     "homing": 3.2,
     "radius": 0.35,
@@ -668,7 +668,7 @@
    "reloadMode": "mag",
    "proj": {
     "kind": "sausage",
-    "speed": 21,
+    "speed": 27.3,
     "grav": 14,
     "bounce": 0.72,
     "bounces": 5,
@@ -702,7 +702,7 @@
    "reloadMode": "mag",
    "proj": {
     "kind": "pillow",
-    "speed": 15,
+    "speed": 19.5,
     "grav": 5,
     "radius": 0.55,
     "life": 4,
@@ -736,8 +736,8 @@
    },
    "throwable": {
     "dmg": 50,
-    "speed": 30,
-    "grav": 9
+    "speed": 42.0,
+    "grav": 7.6
    },
    "snd": "knife",
    "spawn": 5
@@ -790,8 +790,8 @@
    },
    "throwable": {
     "dmg": 45,
-    "speed": 22,
-    "grav": 10,
+    "speed": 30.8,
+    "grav": 8.5,
     "down": 1000
    },
    "snd": "pan",
@@ -807,8 +807,8 @@
    "dmg": 100,
    "proj": {
     "kind": "grenade",
-    "speed": 17,
-    "grav": 18,
+    "speed": 24.6,
+    "grav": 15.3,
     "bounce": 0.35,
     "bounces": 20,
     "radius": 0.1,
@@ -998,8 +998,8 @@
    },
    "throwable": {
     "dmg": 80,
-    "speed": 22,
-    "grav": 10
+    "speed": 30.8,
+    "grav": 8.5
    },
    "snd": "bat",
    "spawn": 3
@@ -1018,8 +1018,8 @@
    },
    "throwable": {
     "dmg": 45,
-    "speed": 26,
-    "grav": 9
+    "speed": 36.4,
+    "grav": 7.6
    },
    "snd": "knife",
    "spawn": 4
@@ -1175,8 +1175,8 @@
    "dmg": 0,
    "proj": {
     "kind": "smoke",
-    "speed": 15,
-    "grav": 18,
+    "speed": 21.8,
+    "grav": 15.3,
     "bounce": 0.3,
     "bounces": 20,
     "radius": 0.1,
@@ -1199,8 +1199,8 @@
    "dmg": 10,
    "proj": {
     "kind": "shock",
-    "speed": 17,
-    "grav": 18,
+    "speed": 24.6,
+    "grav": 15.3,
     "bounce": 0.35,
     "bounces": 20,
     "radius": 0.1,
@@ -1864,7 +1864,7 @@
    "reloadMode": "single",
    "proj": {
     "kind": "flare",
-    "speed": 38,
+    "speed": 45.6,
     "grav": 6,
     "radius": 0.1,
     "life": 3,
@@ -1899,7 +1899,7 @@
    "reloadMode": "mag",
    "proj": {
     "kind": "snowball",
-    "speed": 28,
+    "speed": 36.4,
     "grav": 12,
     "radius": 0.14,
     "life": 3,
@@ -1931,7 +1931,7 @@
    "reloadMode": "single",
    "proj": {
     "kind": "pebble",
-    "speed": 42,
+    "speed": 50.4,
     "grav": 9,
     "radius": 0.06,
     "life": 3
@@ -2014,8 +2014,8 @@
    },
    "throwable": {
     "dmg": 45,
-    "speed": 22,
-    "grav": 10
+    "speed": 30.8,
+    "grav": 8.5
    },
    "snd": "pan",
    "spawn": 4
@@ -2030,8 +2030,8 @@
    "dmg": 20,
    "proj": {
     "kind": "molotov",
-    "speed": 16,
-    "grav": 18,
+    "speed": 23.2,
+    "grav": 15.3,
     "radius": 0.1,
     "life": 4,
     "fire": {

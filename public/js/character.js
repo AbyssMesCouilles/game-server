@@ -126,6 +126,16 @@ function climbPose(t) {
     head: [0.35 + 0.05 * a, 0.08 * a], spine: [-0.08, 0.12 * a],
   };
 }
+/** Se hisser sur un rebord : jambes qui pendent et poussent, une jambe passe dessus, buste qui bascule vers l'avant (les mains sont placées par IK sur le rebord). */
+function mantlePose(M) {
+  const k = M.k, sm = smooth;
+  if (M.vault) { const t = sm(Math.min(1, k / 0.6)); return { legs: { R: [V(-0.5, -0.4, 0.75), V(-0.3, -0.9, 0.3)], L: [V(0.2, -0.6, 0.75), V(0.1, -1, -0.2)] }, spine: [0.35 * t, 0.2 * t], head: [-0.1, 0.2] }; }
+  const pull = sm(Math.min(1, k / 0.4)), push = sm(Math.max(0, Math.min(1, (k - 0.4) / 0.32))), step = sm(Math.max(0, (k - 0.6) / 0.4)), kick = Math.sin(k * 26) * (1 - push) * 0.25;
+  return {
+    legs: { R: [V(-0.1, -0.95 + 0.85 * push, 0.15 + 0.75 * push + kick), V(0, -1, -0.15 - 0.6 * push)], L: [V(0.1, -0.95, 0.1 - kick * 0.8 + 0.2 * step), V(0, -1, -0.25 + 0.15 * step)] },
+    spine: [0.15 * pull + 0.45 * push - 0.5 * step, 0.06 * Math.sin(k * 9) * (1 - push)], head: [0.45 * (1 - push) - 0.15 * push + 0.1 * step, 0],
+  };
+}
 /** Échelle : mains et pieds avancent barreau par barreau, au rythme de la montée (immobile = on reste accroché). */
 function ladderPose(ph) {
   const a = Math.sin(ph), c = Math.cos(ph), up = v => Math.max(0, v);
@@ -625,6 +635,7 @@ export class Character {
       this.pivot.rotation.x = lerp(this.pivot.rotation.x, -1.42, this.downW);
     }
     if (this.stunned) this.pivot.rotation.z += Math.sin(performance.now() * 0.045) * 0.035;
+    if (this.state === "idle" && !this.overlay && !this.healing) { const ws = Math.sin((this.idleT || 0) * 0.45); this.pivot.rotation.z += ws * 0.012; this.pivot.position.x = ws * 0.012; } else this.pivot.position.x = 0; // transfert de poids d'une jambe à l'autre
     // gestes de combat : le buste accompagne (torsion d'armé, élan, fente) au lieu des seuls bras
     if (!this.ragdoll && !this.overlay) {
       let yaw = 0, lean = 0;
@@ -642,6 +653,7 @@ export class Character {
     if (!this.mixer) return;
     let p = null, w = 0;
     if (this.overlay) { p = pose; w = this.overlayW; }
+    else if (this.state === "climb" && this.mantleInfo) { p = mantlePose(this.mantleInfo); w = 1; }
     else if (this.state === "climb") { p = climbPose(this.climbT); w = 1; }
     else if (this.state === "ladder") { p = ladderPose(this.root.position.y * Math.PI / 0.6); w = 1; this.pivot.rotation.x += 0.1; }
     else if (this.airW > 0.01) { p = this.state === "fall" && this.airT > 0.8 ? fallPose(this.airT) : jumpPose(this.airT); w = this.airW * 0.85; }
@@ -718,6 +730,16 @@ export class Character {
       if (yaw) { hv2.set(0, 1, 0).applyQuaternion(qC); hq1.multiply(hq2.setFromAxisAngle(hv2, yaw * k)); }
       bone.getWorldQuaternion(hq2); hq2.premultiply(hq1); bone.parent.getWorldQuaternion(hq3).invert(); bone.quaternion.copy(hq3.multiply(hq2)); bone.updateMatrixWorld(true);
     };
+    // Marche / course : les épaules tournent à l'inverse des hanches (calé sur la position réelle des pieds), le buste respire
+    const locomote = !this.overlay && !this.ragdoll && this.state !== "climb" && this.state !== "ladder" && this.airW < 0.5 && this.crouchW < 0.5 && this.slideW < 0.5 && !this.healing;
+    if (locomote && b.LeftFoot && b.RightFoot && b.Spine2) {
+      b.LeftFoot.getWorldPosition(tmpA); b.RightFoot.getWorldPosition(tmpB); tmpA.sub(tmpB); hq1.copy(qC).invert(); tmpA.applyQuaternion(hq1);
+      const moving = ["walk", "run", "sprint", "aim"].includes(this.state), stride = Math.max(-1, Math.min(1, tmpA.z / 0.55)), amp = this.state === "sprint" ? 0.22 : this.state === "run" ? 0.16 : 0.1;
+      this.strideK = (this.strideK || 0) + ((moving ? stride * amp : 0) - (this.strideK || 0)) * 0.35;
+      if (Math.abs(this.strideK) > 0.003 && !this.held?.visible) twistBone(b.Spine2, 0, this.strideK, 1);
+      else if (Math.abs(this.strideK) > 0.003) twistBone(b.Spine2, 0, this.strideK * 0.4, 1); // arme en main : buste plus stable
+      if (!moving) { const br = Math.sin((this.idleT || 0) * 1.7); twistBone(b.Spine2, -0.025 * br, 0, 1); } // respiration à l'arrêt
+    }
     if (pose?.spine && !this.ragdoll) { twistBone(b.Spine1, pose.spine[0] * 0.6, pose.spine[1] * 0.5, w); twistBone(b.Spine2, pose.spine[0] * 0.4, pose.spine[1] * 0.5, w); }
     if (pose) {
       limb("Right", "Arm", "ForeArm", "Hand", pose.arms?.R, w);
@@ -761,6 +783,23 @@ export class Character {
       limb(hit, "Arm", "ForeArm", "Hand", [V(0.1 * x, 0.22, 1), V(-0.05 * x, 0.18, 1)], k);
       limb(guard, "Arm", "ForeArm", "Hand", [V(-0.35 * x, -0.45, 0.6), V(0.3 * x, 0.65, 0.6)], 0.8);
       this.pivot.rotation.y += -0.35 * k * s;
+    }
+    // Rechargement : le regard descend sur l'arme, le buste se penche et se tourne un peu vers elle
+    if (this.held?.visible && !this.ragdoll && b.Head) {
+      const rl = this.currentReload();
+      if (rl) { const sn = rl.mode === "shell" ? 0.8 : Math.sin(Math.min(1, rl.k) * Math.PI); this.reloadLook = (this.reloadLook || 0) + (sn - (this.reloadLook || 0)) * 0.25; }
+      else this.reloadLook = (this.reloadLook || 0) * 0.8;
+      if (this.reloadLook > 0.02) { const k = this.reloadLook * (this.aiming ? 0.5 : 1); twistBone(b.Spine2, 0.12 * k, -0.12 * k, 1); twistBone(b.Neck, 0.18 * k, -0.15 * k, 1); twistBone(b.Head, 0.22 * k, -0.15 * k, 1); }
+    }
+    if (this.mantleInfo && this.state === "climb" && !this.ragdoll && b.RightHand) {
+      const M = this.mantleInfo, k = M.k, release = M.vault ? smooth(Math.max(0, (k - 0.55) / 0.3)) : smooth(Math.max(0, (k - 0.78) / 0.22));
+      hRight.set(-1, 0, 0).applyQuaternion(qC); hUp.set(0, 1, 0).applyQuaternion(qC);
+      if (release < 0.99) for (const [side, sx] of [["Right", 1], ["Left", -1]]) {
+        if (M.vault && side === "Left") continue; // saut de haie : une seule main en appui
+        const target = M.edge.clone().addScaledVector(hRight, sx * 0.24).setY(M.edge.y + 0.02);
+        this.bones[side + "Hand"].getWorldPosition(tmpA); target.lerp(tmpA, release);
+        this.armIK(side, target, side === "Right");
+      }
     }
     this.applyHold(b);
   }

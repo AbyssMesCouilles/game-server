@@ -284,7 +284,23 @@ class MapBuilder {
       list.push([r2(x), 0, r2(z)]); i++;
     }
   }
+  /** Un point (pieds) est-il dans une boîte de collision ? (cylindre du joueur : rayon 0,45 m, 1,8 m de haut) */
+  blockedAt(x, y, z, r = 0.45) {
+    return this.boxes.some(b => !b.pass && x + r > b.min[0] && x - r < b.max[0] && z + r > b.min[2] && z - r < b.max[2] && y + 1.8 > b.min[1] && y + 0.25 < b.max[1]);
+  }
+  /** Déplace les apparitions et emplacements d'objets coincés dans un mur vers le point libre le plus proche (même hauteur). */
+  fixPoints(list, label) {
+    let moved = 0;
+    for (const p of list) {
+      if (!this.blockedAt(p[0], p[1], p[2])) continue;
+      let ok = null;
+      for (let rad = 0.5; rad <= 12 && !ok; rad += 0.5) for (let a = 0; a < 16 && !ok; a++) { const x = p[0] + Math.cos(a / 16 * Math.PI * 2) * rad, z = p[2] + Math.sin(a / 16 * Math.PI * 2) * rad; if (Math.abs(x) < this.half - 1.5 && Math.abs(z) < this.half - 1.5 && !this.blockedAt(x, p[1], z)) ok = [r2(x), p[1], r2(z)]; }
+      if (ok) { p[0] = ok[0]; p[2] = ok[2]; moved++; }
+    }
+    if (moved) console.log(`  ${this.id} : ${moved} ${label} sorti(s) d'un mur`);
+  }
   save() {
+    this.fixPoints(this.spawns, "point(s) d'apparition"); this.fixPoints(this.spots, "emplacement(s) d'objet");
     const out = { id: this.id, name: this.name, desc: this.desc, half: this.half, wall: { height: this.theme.wallH || 3.6, thick: 1 }, theme: this.theme,
       containers: this.containers, crates: this.crates, barriers: this.barriers, barrels: this.barrels, boxes: this.boxes, decor: this.decor,
       holes: [], spawns: this.spawns, spots: this.spots, lights: this.lights, ladders: this.ladders, npcRoutes: this.npcRoutes };
