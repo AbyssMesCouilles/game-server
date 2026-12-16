@@ -482,14 +482,11 @@ export class Character {
       this.pivot.getWorldQuaternion(qC);
     }
     // Attente au lobby : respiration, regard qui balaie la scène, transfert de poids
-    if (this.idleFlair && !this.overlay && this.state === "idle" && b.Head && b.Spine2) {
-      const t = this.idleT || 0, look = Math.sin(t * 0.37) * 0.45 + Math.sin(t * 0.11) * 0.2, nod = Math.sin(t * 0.23) * 0.08;
-      vRight.set(0, 1, 0).applyQuaternion(qC); qA.setFromAxisAngle(vRight, look);
-      b.Head.getWorldQuaternion(qB); qB.premultiply(qA); vRight.set(1, 0, 0).applyQuaternion(qC); qD.setFromAxisAngle(vRight, nod); qB.premultiply(qD);
-      b.Head.parent.getWorldQuaternion(qA).invert(); b.Head.quaternion.copy(qA.multiply(qB)); b.Head.updateMatrixWorld(true);
-      const br = Math.sin(t * 1.6) * 0.025; vRight.set(1, 0, 0).applyQuaternion(qC); qA.setFromAxisAngle(vRight, -br);
-      b.Spine2.getWorldQuaternion(qB); qB.premultiply(qA); b.Spine2.parent.getWorldQuaternion(qA).invert(); b.Spine2.quaternion.copy(qA.multiply(qB)); b.Spine2.updateMatrixWorld(true);
-      this.pivot.position.x = Math.sin(t * 0.5) * 0.025; this.pivot.rotation.z += Math.sin(t * 0.5) * 0.02;
+    if (this.idleFlair && !this.overlay && this.state === "idle" && b.Neck) {
+      // rotation douce et absolue du cou (repartie de la pose de l'animation à chaque image : aucune dérive)
+      const t = this.idleT || 0, look = Math.sin(t * 0.37) * 0.22 + Math.sin(t * 0.11) * 0.1, nod = Math.sin(t * 0.23) * 0.04;
+      b.Neck.rotation.y += look; b.Neck.rotation.x += nod; b.Neck.updateMatrixWorld(true);
+      this.pivot.position.x = Math.sin(t * 0.5) * 0.02; this.pivot.rotation.z += Math.sin(t * 0.5) * 0.015;
     }
     // Buste qui suit la visée (haut / bas)
     if (!this.overlay && b.Spine1 && Math.abs(this.aimPitch) > 0.02) {

@@ -80,6 +80,20 @@ export class PlaygroundGame {
     this.bindInput();
     this.bindRoom();
     this.bindProjectiles();
+    this.prewarm();
+  }
+  /** Évite les saccades : compile tous les shaders et envoie toutes les textures au chargement
+   *  (sinon c'est fait la première fois qu'un objet ou un effet apparaît à l'écran → pics de plusieurs ms). */
+  prewarm() {
+    try {
+      const at = new THREE.Vector3(0, -50, 0), far = at.clone().add(new THREE.Vector3(0, 0, 3));
+      this.fx.explosion(at, "rocket", -50); this.fx.shot(at, far); this.fx.shot(at, far, { silent: true }); this.fx.flame(at, new THREE.Vector3(0, 0, 1), 5);
+      this.fx.trail(at); this.fx.feathers(at, 2); this.fx.blood(at, 2); this.fx.path([at, far]); this.fx.fireOn(at); this.fx.dust(at, 1); this.fx.glintSprite().removeFromParent();
+      const tmp = []; for (const k of ["rocket", "grenade", "chicken", "sausage", "pillow", "arrow"]) { const o = new THREE.Object3D(); tmp.push(o); }
+      this.scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ["map", "emissiveMap", "bumpMap", "normalMap"]) if (m[k]) this.renderer.initTexture(m[k]); });
+      this.renderer.compile(this.scene, this.camera);
+      this.fx.clear();
+    } catch (e) { console.warn("préchauffage", e); }
   }
 
   // ---------------- Réseau ----------------
