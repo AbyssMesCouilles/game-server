@@ -963,7 +963,147 @@ function cemetery() {
   autoSpawns(m, 18); m.scatterPoints(30, m.spots, 1); m.save();
 }
 
+// =====================================================================
+//  Cheval (décor) : corps, cou, tête, pattes, crinière, queue ; une boîte de collision invisible
+// =====================================================================
+function horse(m, x, z, rot = 0, color = "6b4426") {
+  const c = Math.cos(rot), s = Math.sin(rot), P = (dx, dz) => [x + dx * c - dz * s, z + dx * s + dz * c];
+  const dark = color === "1e1a18" ? "3a3430" : "2a1a10";
+  const piece = (dx, dz, y0, y1, w, l, look = "paint", col = color) => { const [px, pz] = P(dx, dz); m.deco({ look, color: col, min: [px - w / 2, y0, pz - l / 2], max: [px + w / 2, y1, pz + l / 2], rotY: -rot }); };
+  piece(0, 0, 1.0, 1.65, 0.6, 1.6);                         // corps
+  piece(0, 0.85, 1.4, 2.1, 0.32, 0.35);                     // cou
+  piece(0, 1.12, 1.85, 2.2, 0.28, 0.55);                    // tête
+  piece(0, 0.82, 1.65, 2.2, 0.08, 0.3, "paint", dark);       // crinière
+  for (const [lx, lz] of [[-0.2, 0.6], [0.2, 0.6], [-0.2, -0.6], [0.2, -0.6]]) { piece(lx, lz, 0, 1.05, 0.13, 0.13); piece(lx, lz, 0, 0.12, 0.15, 0.16, "paint", "1a1410"); }
+  piece(0, -0.85, 0.9, 1.55, 0.08, 0.12, "paint", dark);     // queue
+  const [bx, bz] = P(0, 0.2); m.box(bx - 0.5, 0, bz - 0.5, bx + 0.5, 1.7, bz + 0.5, "paint", "wood", false, { hidden: true });
+}
+/** Clôture en bois (basse : on l'enjambe), le long de x ou z. */
+function fence(m, x0, z0, x1, z1) {
+  const ax = Math.abs(x1 - x0) > Math.abs(z1 - z0), L = ax ? x1 - x0 : z1 - z0;
+  m.box(Math.min(x0, x1) - (ax ? 0 : 0.05), 0, Math.min(z0, z1) - (ax ? 0.05 : 0), Math.max(x0, x1) + (ax ? 0 : 0.05), 1.1, Math.max(z0, z1) + (ax ? 0.05 : 0), "wood", "wood", true, { hidden: true });
+  for (const y of [0.45, 0.9]) m.deco({ look: "wood", color: "8a6a48", min: ax ? [Math.min(x0, x1), y, z0 - 0.04] : [x0 - 0.04, y, Math.min(z0, z1)], max: ax ? [Math.max(x0, x1), y + 0.12, z0 + 0.04] : [x0 + 0.04, y + 0.12, Math.max(z0, z1)] });
+  for (let k = 0; k <= Math.abs(L); k += 2.5) { const px = ax ? Math.min(x0, x1) + k : x0, pz = ax ? z0 : Math.min(z0, z1) + k; m.deco({ look: "woodDark", min: [px - 0.07, 0, pz - 0.07], max: [px + 0.07, 1.2, pz + 0.07] }); }
+}
+
+// =====================================================================
+// FERME : grange avec grenier à foin, maison, silo, champs, enclos avec chevaux, tracteur
+// =====================================================================
+function farm() {
+  const m = new MapBuilder({ id: "farm", name: "Ferme", desc: "Grange et grenier à foin, silo, champs de maïs, enclos avec des chevaux, tracteurs.", half: 56, seed: 404,
+    theme: { fog: "c8d8e0", fogNear: 70, fogFar: 260, sun: 2.6, sunElev: 45, sunAz: 140, outside: "hills", noPoles: true, ground: "grass", groundTint: "e8f0d0", groundMat: "grass" } });
+  // grange : rez-de-chaussée ouvert (grandes portes), grenier à foin accessible par escalier, toit à deux pans
+  m.building({ x0: -40, z0: -20, x1: -18, z1: -4, floors: 2, fh: 4, look: "wood", color: "a8302a", t: 0.3, doors: [{ side: "e", at: 0.5, w: 4, h: 3.6 }, { side: "w", at: 0.5, w: 2.4, h: 3 }], roofAccess: false, pitched: true, roofLook: "roof", roofColor: "5a5a60", floorLook: "woodDark", windows: false });
+  for (const [x, z] of [[-36, -16], [-35, -15], [-24, -8], [-23, -7]]) { m.box(x - 0.8, 4, z - 0.6, x + 0.8, 5.2, z + 0.6, "hay", "wood", true); }
+  for (const [x, z] of [[-30, -16], [-29, -9]]) { m.box(x - 0.8, 0.02, z - 0.6, x + 0.8, 1.2, z + 0.6, "hay", "wood", true); }
+  m.spots.push([-30, 4, -12], [-22, 0.02, -12]);
+  // maison de la ferme (meublée) et silo (échelle jusqu'au sommet)
+  m.building({ x0: 18, z0: -44, x1: 32, z1: -32, floors: 2, fh: 3.2, look: "plaster", color: "e8dcc0", doors: [{ side: "n", at: 0.5 }, { side: "w", at: 0.5 }], roofAccess: false, pitched: true, roofLook: "roof", roofColor: "8a3a2a", furnish: "home" });
+  m.occupy(-12, -30, -4, -22); m.cylBox(-8, -26, 3, 0, 14, "metal");
+  m.deco({ type: "cyl", look: "metalSheet", color: "c8ccd0", x: -8, z: -26, r: 3, y0: 0, y1: 14, seg: 20 }); m.deco({ type: "sphere", look: "metalSheet", color: "a8acb0", x: -8, y: 14, z: -26, r: 3, sy: 0.08 });
+  m.cylBox(-8, -26, 2.85, 14, 14.2, "metal", true); m.ladder(-8, -23, 0, 1, 0, 14.2); m.spots.push([-8, 14.2, -26]);
+  // enclos avec chevaux
+  const PX0 = 4, PX1 = 34, PZ0 = 6, PZ1 = 30;
+  m.occupy(PX0, PZ0, PX1, PZ1);
+  fence(m, PX0, PZ0, PX1, PZ0); fence(m, PX0, PZ1, PX1, PZ1); fence(m, PX0, PZ0, PX0, PZ0 + 9); fence(m, PX0, PZ0 + 13, PX0, PZ1); fence(m, PX1, PZ0, PX1, PZ1);
+  const colors = ["6b4426", "1e1a18", "c8a070", "8a5a32", "e8e4dc", "5a3a22"];
+  [[10, 12, 0.4], [18, 20, 2.1], [26, 11, -0.8], [14, 26, 3.6], [29, 24, 1.2], [22, 15, -2.4]].forEach(([x, z, r], i) => horse(m, x, z, r, colors[i]));
+  m.box(PX1 - 6, 0, PZ1 - 3, PX1 - 1, 0.6, PZ1 - 1.6, "woodDark", "wood", true); m.deco({ look: "water", min: [PX1 - 5.9, 0.5, PZ1 - 2.9], max: [PX1 - 1.1, 0.56, PZ1 - 1.7] }); // abreuvoir
+  // écurie (petit bâtiment ouvert) dans l'enclos
+  m.building({ x0: 6, z0: 24, x1: 14, z1: 29.5, floors: 1, fh: 3, look: "wood", color: "8a5a32", doors: [{ side: "s", at: 0.5, w: 3 }], roofAccess: true, windows: false });
+  // champs de maïs (rangées : on s'y cache, on voit à travers en hauteur)
+  for (let x = -48; x < -14; x += 1.6) for (const [z0, z1] of [[10, 26], [30, 48]]) m.deco({ look: "leaves", color: "7a9a3a", min: [x, 0, z0], max: [x + 0.5, 1.9 + Math.sin(x) * 0.2, z1] });
+  for (const [z0, z1] of [[10, 26], [30, 48]]) for (let k = 0; k < 6; k++) m.spots.push([-46 + k * 6, 0, (z0 + z1) / 2]);
+  m.occupy(-48, 10, -14, 26); m.occupy(-48, 30, -14, 48);
+  // tracteurs, bottes de foin rondes, puits, éolienne
+  for (const [x, z, ax] of [[0, -10, "x"], [40, -10, "z"]]) { m.occupy(x - 2.5, z - 2.5, x + 2.5, z + 2.5); const X = ax === "x"; m.box(x - (X ? 1.8 : 0.8), 0.5, z - (X ? 0.8 : 1.8), x + (X ? 1.8 : 0.8), 1.6, z + (X ? 0.8 : 1.8), "paint", "metal", true, { color: "2e8a3a" }); m.box(x - (X ? 1.6 : 0.7), 1.6, z - (X ? 0.7 : 1.6), x + (X ? 0 : 0.7), 2.7, z + (X ? 0.7 : 0), "glass", "metal", true); for (const [dx, dz, r] of [[1.2, 0.9, 0.5], [1.2, -0.9, 0.5], [-1.1, 0.95, 0.85], [-1.1, -0.95, 0.85]]) m.deco({ type: "cyl", look: "rubber", x: x + (X ? dx : dz), y: r, z: z + (X ? dz : dx), r, len: 0.4, axis: X ? "z" : "x", seg: 12 }); }
+  for (const [x, z] of [[44, 20], [46, 26], [42, 30], [-10, 6], [-4, 40]]) { m.occupy(x - 0.9, z - 0.9, x + 0.9, z + 0.9); m.box(x - 0.8, 0, z - 0.6, x + 0.8, 1.4, z + 0.6, "hay", "wood", true, { hidden: true }); m.deco({ type: "cyl", look: "hay", x, y: 0.7, z, r: 0.7, len: 1.2, axis: "z", seg: 14 }); }
+  m.occupy(38, -32, 44, -26); m.box(39, 0, -31, 43, 8, -27, "metalSheet", "metal", false, { hidden: true, pass: true }); for (const [dx, dz] of [[0, 0], [4, 0], [0, 4], [4, 4]]) m.deco({ look: "metalSheet", color: "8a8a8a", min: [39 + dx - 0.08, 0, -31 + dz - 0.08], max: [39 + dx + 0.08, 9, -31 + dz + 0.08] });
+  m.deco({ type: "cyl", look: "metalSheet", color: "c8ccd0", x: 41, z: -29, r: 1.9, y0: 9, y1: 12, seg: 14 }); m.box(39, 9, -31, 43, 9.1, -27, "metalSheet", "metal", true, { hidden: true }); m.ladder(39, -29, -1, 0, 0, 9.1);
+  m.scatter({ crates: 10, barriers: 0, barrels: 6 });
+  autoSpawns(m, 20); m.scatterPoints(30, m.spots, 1); m.save();
+}
+
+// =====================================================================
+// PORT : quais, grues, piles de conteneurs, cargo amarré (on monte à bord), entrepôts
+// =====================================================================
+function harbor() {
+  const m = new MapBuilder({ id: "harbor", name: "Port", desc: "Quais et grues, piles de conteneurs, cargo amarré où l'on peut monter, entrepôts.", half: 60, seed: 900,
+    theme: { fog: "a8b8c4", fogNear: 50, fogFar: 220, sun: 2.4, sunElev: 35, sunAz: 110, outside: "warehouses", noPoles: true, groundTint: "c8c8c8" } });
+  // bassin (eau) au nord, quai bordé de bollards
+  m.deco({ look: "water", color: "2a5a6e", min: [-60, 0.02, 30], max: [60, 0.05, 60] });
+  for (let x = -56; x <= 56; x += 6) { m.box(x - 0.25, 0, 29.4, x + 0.25, 0.6, 29.9, "paint", "metal", true, { color: "2a2d31" }); }
+  m.box(-60, 0, 29.9, 60, 0.3, 30.1, "hazard", "concrete", true);
+  // cargo : coque (boîtes), pont à 4 m, château arrière à étages, passerelle depuis le quai
+  const SX0 = -34, SX1 = 30, SZ0 = 36, SZ1 = 50, D = 4;
+  m.box(SX0, 0, SZ0, SX1, D, SZ0 + 0.4, "paint", "metal", false, { color: "8a2a22" }); m.box(SX0, 0, SZ1 - 0.4, SX1, D, SZ1, "paint", "metal", false, { color: "8a2a22" });
+  m.box(SX0, 0, SZ0, SX0 + 0.4, D, SZ1, "paint", "metal", false, { color: "8a2a22" }); m.box(SX1 - 0.4, 0, SZ0, SX1, D, SZ1, "paint", "metal", false, { color: "8a2a22" });
+  m.box(SX0, D - 0.3, SZ0, SX1, D, SZ1, "metalSheet", "metal", true, { color: "6a7a5a" });
+  for (const x of [SX0 + 0.5, SX1 - 0.9]) m.box(x, D, SZ0, x + 0.4, D + 1, SZ1, "paint", "metal", true, { color: "e8e8e0" });
+  m.box(SX0, D, SZ0, SX1, D + 1, SZ0 + 0.3, "paint", "metal", true, { color: "e8e8e0" }); m.box(SX0, D, SZ1 - 0.3, SX1, D + 1, SZ1, "paint", "metal", true, { color: "e8e8e0" });
+  m.building({ x0: SX0 + 1, z0: SZ0 + 1, x1: SX0 + 11, z1: SZ1 - 1, floors: 3, fh: 3, look: "paint", color: "e8e8e0", baseY: D, doors: [{ side: "e", at: 0.5 }], furnish: "office" });
+  m.boxes.filter(b => b.min[0] >= SX0 + 1 - 0.01 && b.max[0] <= SX0 + 11 + 0.01 && b.min[2] >= SZ0 + 1 - 0.01 && b.max[2] <= SZ1 - 1 + 0.01).forEach(b => { b.min[1] += D; b.max[1] += D; });
+  m.decor.filter(d => d.min && d.min[0] >= SX0 + 1 - 0.01 && d.max[0] <= SX0 + 11 + 0.01 && d.min[2] >= SZ0 + 1 - 0.01 && d.max[2] <= SZ1 - 1 + 0.01).forEach(d => { d.min[1] += D; d.max[1] += D; });
+  m.ladders.forEach(L => { if (L.x >= SX0 && L.x <= SX0 + 12 && L.z >= SZ0) { L.y0 += D; L.y1 += D; } });
+  m.spots = m.spots.map(p => (p[0] >= SX0 + 1 && p[0] <= SX0 + 11 && p[2] >= SZ0 + 1 && p[2] <= SZ1 - 1 ? [p[0], p[1] + D, p[2]] : p));
+  m.steps(4, 31, "z", 1, 0, D, 1.6, "metalSheet", "metal"); // passerelle quai → pont
+  for (const [x, lv, col] of [[0, 0, "2f5f8a"], [0, 1, "c94f3d"], [16, 0, "2e6b45"]]) m.box(x - 6.1, D + lv * 2.59, 43 - 1.22, x + 6.1, D + (lv + 1) * 2.59, 43 + 1.22, "metalSheet", "metal", true, { color: col }); // conteneurs sur le pont
+  m.spots.push([-10, D, 43], [20, D, 39], [10, D + 2.6, 43]);
+  // piles de conteneurs sur le quai, grues portiques
+  for (const [x, z, lv] of [[-44, 10, 2], [-44, 13, 1], [-30, 10, 1], [-30, 18, 3], [28, 8, 2], [28, 11, 1], [44, 16, 2], [44, -6, 1], [12, -8, 2], [-14, -10, 1]]) for (let l = 0; l < lv; l++) m.containers.push([x, z, true, true, l, m.pick(["2f5f8a", "9c2f24", "2e6b45", "b5762a", "6d6f73"])]);
+  for (const c of m.containers) { const l = c[2] ? 12.19 : 6.06, sx = c[3] ? l : 2.44, sz = c[3] ? 2.44 : l; m.occupy(c[0] - sx / 2, c[1] - sz / 2, c[0] + sx / 2, c[1] + sz / 2); }
+  for (const x of [-16, 40]) { m.occupy(x - 6, 18, x + 6, 32); for (const [dx, dz] of [[-5, 19], [5, 19], [-5, 28], [5, 28]]) m.box(x + dx - 0.4, 0, dz - 0.4, x + dx + 0.4, 18, dz + 0.4, "paint", "metal", false, { color: "e0b23a" }); m.box(x - 6, 18, 18.5, x + 6, 19.5, 28.5, "paint", "metal", true, { color: "e0b23a" }); m.ladder(x - 5, 19.4, 0, -1, 0, 19.5); m.spots.push([x, 19.5, 23]); }
+  // entrepôts accessibles au sud
+  m.building({ x0: -50, z0: -50, x1: -26, z1: -30, floors: 1, fh: 7, look: "metalSheet", color: "8a96a0", doors: [{ side: "n", at: 0.3, w: 4, h: 4.5 }, { side: "e", at: 0.5 }], roofAccess: true, windows: false });
+  m.building({ x0: 10, z0: -50, x1: 36, z1: -32, floors: 2, fh: 4, look: "brick", doors: [{ side: "n", at: 0.5, w: 3 }, { side: "w", at: 0.5 }], furnish: "office" });
+  m.car(-6, -24, "x", "e0b23a", "van"); m.car(46, -30, "z", "3a3d40", "pickup"); m.car(-20, 4, "x", "2f5f8a", "bus");
+  m.scatter({ crates: 14, barriers: 8, barrels: 10 });
+  autoSpawns(m, 20); m.scatterPoints(30, m.spots, 1); m.save();
+}
+
+// =====================================================================
+// CHANTIER : immeuble en construction (dalles sans murs), échafaudages, grue, tas de sable, engins
+// =====================================================================
+function construction() {
+  const m = new MapBuilder({ id: "construction", name: "Chantier", desc: "Immeuble en construction ouvert à tous les étages, échafaudages, grue, tas de sable et engins.", half: 52, seed: 1234,
+    theme: { fog: "d8d0c0", fogNear: 60, fogFar: 230, sun: 2.7, sunElev: 52, sunAz: 160, outside: "city", noPoles: true, ground: "dirt", groundTint: "d8c8a8", groundMat: "dirt" } });
+  // immeuble : 5 dalles sur poteaux, escalier sur toute la hauteur, garde-corps partiels
+  const X0 = -18, X1 = 10, Z0 = -14, Z1 = 8, FH = 3.4, N = 5;
+  m.occupy(X0, Z0, X1, Z1);
+  const L = Math.ceil(FH / 0.3) * 0.36, sx = X0 + 1, sz = Z0 + 0.5, lane = 1.3;
+  for (let f = 0; f < N; f++) {
+    if (f % 2 === 0) m.steps(sx, sz, "x", 1, f * FH, FH, lane, "concrete", "concrete"); else m.steps(sx + L, sz + lane, "x", -1, f * FH, FH, lane, "concrete", "concrete");
+    if (f >= 1) { const hz = (f - 1) % 2 === 0 ? sz : sz + lane; m.slab(X0, Z0, X1, Z1, f * FH, 0.25, [sx - 0.05, hz, sx + L + 0.05, hz + lane], "concrete", "concrete"); }
+    for (let x = X0 + 0.5; x <= X1 - 0.3; x += 5.5) for (const z of [Z0 + 0.3, Z1 - 0.3, (Z0 + Z1) / 2]) if (!(x < sx + L + 1 && z < sz + 2 * lane + 0.5)) m.box(x - 0.25, f * FH, z - 0.25, x + 0.25, (f + 1) * FH - 0.25, z + 0.25, "concrete", "concrete");
+    if (f >= 1 && f % 2 === 0) m.wallX(X0, X1, Z1 - 0.15, 0.3, f * FH, f * FH + 1.0, [], "brick", "concrete");
+    m.spots.push([(X0 + X1) / 2 + 3, f * FH + (f ? 0 : 0.02), (Z0 + Z1) / 2 + 2]);
+  }
+  m.slab(X0, Z0, X1, Z1, N * FH, 0.25, [sx - 0.05, ((N - 1) % 2 === 0 ? sz : sz + lane), sx + L + 0.05, ((N - 1) % 2 === 0 ? sz : sz + lane) + lane], "concrete", "concrete");
+  m.spots.push([0, N * FH, 0]);
+  // échafaudage sur la façade sud (plateformes tous les 2 m, échelle)
+  for (let y = 2; y <= 12; y += 2) m.box(X0, y - 0.1, Z0 - 1.6, X1, y, Z0 - 0.4, "woodDark", "wood", true);
+  for (let x = X0; x <= X1; x += 3.5) for (const z of [Z0 - 1.55, Z0 - 0.45]) m.deco({ look: "metalSheet", color: "c8ccd0", min: [x - 0.04, 0, z - 0.04], max: [x + 0.04, 12.8, z + 0.04] });
+  m.ladder(X1 + 0.2, Z0 - 1.0, 1, 0, 0, 12);
+  // grue à tour (mât + flèche), échelle jusqu'à la cabine
+  const CX = 26, CZ = -6; m.occupy(CX - 2, CZ - 2, CX + 2, CZ + 2);
+  m.box(CX - 1, 0, CZ - 1, CX + 1, 26, CZ + 1, "paint", "metal", false, { color: "e0b23a", pass: true });
+  m.box(CX - 1.6, 26, CZ - 1.6, CX + 1.6, 28.5, CZ + 1.6, "paint", "metal", true, { color: "e0b23a" });
+  m.deco({ look: "paint", color: "e0b23a", min: [CX - 30, 28.5, CZ - 0.6], max: [CX + 10, 29.5, CZ + 0.6] });
+  m.deco({ look: "metalSheet", color: "5a5a5a", min: [CX - 22, 12, CZ - 0.05], max: [CX - 21.9, 28.5, CZ + 0.05] });
+  m.box(CX - 23.5, 10.5, CZ - 1.2, CX - 20.5, 12, CZ + 1.2, "metalSheet", "metal", true, { color: "3a3d40" }); // charge suspendue
+  m.ladder(CX + 1, CZ, 1, 0, 0, 26); m.spots.push([CX, 28.5, CZ]);
+  // tas de sable et graviers, buses en béton, engins
+  for (const [x, z, r] of [[-38, 26, 5], [30, 30, 4], [-40, -34, 4]]) { m.occupy(x - r, z - r, x + r, z + r); m.deco({ type: "cone", look: "dirt", color: "d8c090", x, z, r, y0: 0, y1: r * 0.6, seg: 14 }); m.box(x - r * 0.55, 0, z - r * 0.55, x + r * 0.55, r * 0.35, z + r * 0.55, "dirt", "concrete", true, { hidden: true }); }
+  for (const [x, z] of [[-30, 20], [-26, 20], [16, 24], [20, 24]]) { m.occupy(x - 1, z - 1.6, x + 1, z + 1.6); m.cylBoxLying(x, 0.9, z, 0.9, 3, "z", "concrete"); m.deco({ type: "cyl", look: "concrete", x, y: 0.9, z, r: 0.9, len: 3, axis: "z", seg: 14 }); }
+  m.car(-34, -12, "x", "e0b23a", "pickup"); m.car(38, 20, "z", "e8c83a", "van");
+  m.containers.push([-40, 2, false, false, 0, "6d6f73"], [40, -36, false, true, 0, "2f5f8a"]);
+  for (const c of m.containers) { const l = c[2] ? 12.19 : 6.06, sx2 = c[3] ? l : 2.44, sz2 = c[3] ? 2.44 : l; m.occupy(c[0] - sx2 / 2, c[1] - sz2 / 2, c[0] + sx2 / 2, c[1] + sz2 / 2); }
+  for (let x = -50; x <= 50; x += 4) { m.deco({ look: "paint", color: "ff7a1a", min: [x, 0, -50.2], max: [x + 3.6, 1.1, -50.1] }); }
+  m.scatter({ crates: 12, barriers: 16, barrels: 8 });
+  autoSpawns(m, 20); m.scatterPoints(30, m.spots, 1); m.save();
+}
+
 fs.mkdirSync(OUT, { recursive: true });
 const only = process.argv.slice(2);
-const ALL = { forest, mall, city, village, nuclear, airport, nightParking, war, postApo, cemetery };
+const ALL = { forest, mall, city, village, nuclear, airport, nightParking, war, postApo, cemetery, farm, harbor, construction };
 for (const [k, f] of Object.entries(ALL)) if (!only.length || only.includes(k)) f();

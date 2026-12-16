@@ -100,7 +100,7 @@ function spreadFor(s, o) {
 
 /** Tirage de la rareté d'un objet au sol (les niveaux élevés sont plus rares ; certaines armes sont limitées). */
 function rollRarity(kind, rnd = Math.random) {
-  const w = W[kind]; const allowed = (w && w.rarities) || R.map(r => r.id);
+  const w = W[kind]; const allowed = (w && w.rarities) || R.filter(r => !r.exclusive).map(r => r.id); // raretés exclusives (Super légendaire) : seulement si l'arme les liste
   const pool = R.map((r, i) => ({ i, w: allowed.includes(r.id) ? r.weight : 0 })).filter(p => p.w > 0);
   let t = rnd() * pool.reduce((a, p) => a + p.w, 0);
   for (const p of pool) { if ((t -= p.w) < 0) return p.i; }
@@ -109,12 +109,15 @@ function rollRarity(kind, rnd = Math.random) {
 
 /** Soins : H = { amount (PV), shield (bouclier), mixed (PV d'abord, le reste en bouclier), cap (plafond PV), shieldCap }.
  *  Retourne ce qui sera réellement gagné. */
-function healGain(H, hp, sh) {
+function healGain(H, hp, sh, ar = 0) {
+  if (H.armor) return { hp: 0, sh: 0, ar: Math.max(0, H.armor - ar) }; // gilet : remet la durabilité à neuf
   const capH = H.cap || 100, capS = H.shieldCap || 100;
   if (H.mixed) { const a = Math.max(0, Math.min(H.mixed, 100 - hp)); return { hp: a, sh: Math.max(0, Math.min(H.mixed - a, 100 - sh)) }; }
   return { hp: H.amount ? Math.max(0, Math.min(H.amount, capH - hp)) : 0, sh: H.shield ? Math.max(0, Math.min(H.shield, capS - sh)) : 0 };
 }
-const healUseful = (H, hp, sh) => { if (H.boost) return true; const g = healGain(H, hp, sh); return g.hp > 0 || g.sh > 0; };
+const healUseful = (H, hp, sh, ar = 0) => { if (H.boost) return true; const g = healGain(H, hp, sh, ar); return g.hp > 0 || g.sh > 0 || g.ar > 0; };
+/** Gilet pare-balles : il encaisse ARMOR_CUT des dégâts (après le bouclier) et s'use d'autant de points que les dégâts reçus. */
+const ARMOR_CUT = 0.45;
 
 /** Dégâts affichés (par tir, plombs compris) et cadence, pour les fiches d'arme. */
 function summary(s) {
@@ -133,4 +136,4 @@ function summary(s) {
   };
 }
 
-module.exports = { DATA, W, R, MODS, def, rarityIdx, compatible, slotsFor, getStat, unlockCond, unlockKey, isUnlocked, activeMods, stats, spreadFor, rollRarity, summary, healGain, healUseful };
+module.exports = { DATA, W, R, MODS, def, rarityIdx, compatible, slotsFor, getStat, unlockCond, unlockKey, isUnlocked, activeMods, stats, spreadFor, rollRarity, summary, healGain, healUseful, ARMOR_CUT };

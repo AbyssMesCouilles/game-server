@@ -124,7 +124,8 @@ async function connect(name) {
     });
     room.onMessage("pong", onPong);
     room.onMessage("unlock", ({ news = [] } = {}) => { for (const n of news) toast(n.type === "mod" ? `🔓 Mod débloqué : ${n.name}` : `🏆 Quête terminée : ${n.name}${n.reward?.name ? ` — récompense : ${n.reward.name}` : ""}`, "ok", { timeout: 7000, sound: "unlock" }); });
-    room.onMessage("friends", data => { friendsData = data; refreshFriends(); });
+    room.onMessage("friends", data => { friendsData = data; refreshFriends(); syncLobbyMembers(); });
+    room.onMessage("lobby:emote", m => { const lm = lobbyMembers.get(m.id); if (lm && EMOTES.some(e => e.id === m.emote)) lm.char.playEmote(m.emote); });
     room.onMessage("party", p => { party = p; refreshParty(); refreshFriends(); syncLobbyMembers(); });
     room.onMessage("parties", list => { publicParties = list; renderPublicParties(list, p => net.social?.send("party:join", p.id)); });
     room.onMessage("toast", t => toast(t.text, t.type));
@@ -327,7 +328,7 @@ function openLobbyWheel() {
     el.className = "wheel-slot"; el.style.left = `${50 + Math.cos(a) * rad}%`; el.style.top = `${50 + Math.sin(a) * rad}%`;
     el.innerHTML = `<div class="ico">${em.icon}</div><div class="lbl">${em.label}</div>`;
     el.onmouseenter = () => { $("wheelCenter").textContent = em.label.toUpperCase(); audio.play("wheel"); };
-    el.onclick = e => { e.stopPropagation(); closeLobbyWheel(); lobbyChar?.playEmote(em.id); audio.play("emote"); lobbyDance?.(); lobbyDance = em.music ? audio.dance(em.id) : null; emoteT = em.dur + 6; };
+    el.onclick = e => { e.stopPropagation(); closeLobbyWheel(); lobbyChar?.playEmote(em.id); audio.play("emote"); lobbyDance?.(); lobbyDance = em.music ? audio.dance(em.id) : null; try { net.social?.send("lobby:emote", em.id); } catch {} };
     wheel.appendChild(el);
   });
   $("wheelCenter").textContent = "EMOTES"; wrap.classList.remove("hidden"); wrap.classList.add("clickable"); audio.play("open", { vol: 0.5 });
@@ -341,23 +342,34 @@ addEventListener("keydown", e => {
   }
 });
 
-// ---------- Membres du salon affichés à côté de toi dans le lobby ----------
-const lobbyMembers = new Map(); // id -> { char, label }
-const SPOTS = [[-1.9, -0.5, 0.35], [1.9, -0.5, -0.35], [-3.4, -1.3, 0.5]];
+// ---------- Lobby : membres du salon devant, puis tes amis (en ligne ou hors ligne) derrière ----------
+const lobbyMembers = new Map(); // id -> { char, label, offline }
+const SPOTS = [[-1.9, -0.5, 0.35], [1.9, -0.5, -0.35], [-3.4, -1.3, 0.5], [3.4, -1.3, -0.5], [-4.6, -2.6, 0.6], [4.6, -2.6, -0.6], [-2.4, -3.2, 0.3], [2.4, -3.2, -0.3]];
+/** Personnage "fantôme" pour un ami hors ligne : semi-transparent et plus sombre. */
+function setDim(char, on) {
+  char.root.traverse(o => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+    m.userData.dimBase ??= { t: m.transparent, o: m.opacity }; m.transparent = on || m.userData.dimBase.t; m.opacity = on ? 0.35 : m.userData.dimBase.o; m.depthWrite = !on; m.needsUpdate = true; } });
+}
 function syncLobbyMembers() {
   if (!lobby) return;
-  const others = (party?.members || []).filter(m => m.id !== net.me?.id).slice(0, SPOTS.length);
-  for (const [id, lm] of lobbyMembers) if (!others.some(m => m.id === id)) { lm.char.dispose(); lm.label.remove(); lobbyMembers.delete(id); }
-  others.forEach((m, i) => {
+  const partyIds = new Set((party?.members || []).map(m => m.id));
+  const inParty = (party?.members || []).filter(m => m.id !== net.me?.id).map(m => ({ ...m, online: true, party: true }));
+  const friends = (friendsData.friends || []).filter(f => !partyIds.has(f.id)).sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
+  const shown = [...inParty, ...friends].slice(0, SPOTS.length);
+  for (const [id, lm] of lobbyMembers) if (!shown.some(m => m.id === id)) { lm.char.dispose(); lm.label.remove(); lobbyMembers.delete(id); }
+  shown.forEach((m, i) => {
     let lm = lobbyMembers.get(m.id);
     if (!lm) {
-      lm = { char: new Character(m.skin), label: document.createElement("div") };
+      lm = { char: new Character(m.skin || "default"), label: document.createElement("div"), offline: null };
       lm.label.className = "lobby-name"; $("lobbyNames").appendChild(lm.label); lobby.scene.add(lm.char.root); lobbyMembers.set(m.id, lm);
-      lm.char.playEmote("wave");
+      if (m.online) lm.char.playEmote("wave");
     }
-    if (lm.char.skin !== m.skin) lm.char.setSkin(m.skin);
+    if (m.skin && lm.char.skin !== m.skin) { lm.char.setSkin(m.skin); lm.offline = null; }
+    if (lm.offline !== !m.online) { lm.offline = !m.online; setDim(lm.char, lm.offline); }
     const [x, z, ry] = SPOTS[i]; lm.char.root.position.set(x, 0, z); lm.char.root.rotation.y = ry;
-    lm.label.innerHTML = `${m.leader ? '<span class="crown">♛</span> ' : ""}${m.name.replace(/[<>&]/g, "")}`;
+    const st = m.party ? "" : !m.online ? `<span class="ln-st off">hors ligne</span>` : m.status === "playground" ? `<span class="ln-st">en partie</span>` : `<span class="ln-st on">en ligne</span>`;
+    lm.label.classList.toggle("offline", !m.online);
+    lm.label.innerHTML = `${m.leader ? '<span class="crown">♛</span> ' : ""}${String(m.name).replace(/[<>&]/g, "")}${st}`;
   });
 }
 function updateLobbyLabels() {
@@ -436,9 +448,10 @@ function playgroundOptions() { const o = settings.pg; return { map: o.map, start
 // vignette de chaque carte : icône + dégradé aux couleurs de l'ambiance
 const MAP_ART = { conteneur: ["📦", "#2f5f8a", "#1a2a3a"], forest: ["🌲", "#2e6b45", "#152a1c"], mall: ["🛍️", "#a05a8a", "#2a1a26"], city: ["🏙️", "#5a6a80", "#1c222b"],
   village: ["🏡", "#8a6a3a", "#2a2016"], nuclear: ["☢️", "#8a8a3a", "#26261a"], airport: ["✈️", "#3d7ec9", "#16263a"], nightparking: ["🌙", "#2a3a6a", "#0a0f1c"],
-  war: ["🪖", "#5a5a4a", "#1e1e18"], postapo: ["☣️", "#b0763a", "#2a1a10"], cemetery: ["🪦", "#6a4a8a", "#1a1424"] };
+  war: ["🪖", "#5a5a4a", "#1e1e18"], postapo: ["☣️", "#b0763a", "#2a1a10"], cemetery: ["🪦", "#6a4a8a", "#1a1424"],
+  farm: ["🐴", "#6a8a3a", "#1e2a14"], harbor: ["⚓", "#2a6a8a", "#0e1e2a"], construction: ["🏗️", "#c8a03a", "#2a2010"] };
 let mapList = [{ id: "conteneur", name: "Conteneur", desc: "" }];
-fetch("maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) { const order = ["conteneur", "forest", "mall", "city", "village", "nuclear", "airport", "nightparking", "war", "postapo", "cemetery"]; mapList = l.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); renderPgOptions(); } }).catch(() => {});
+fetch("maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) { const order = ["conteneur", "forest", "mall", "city", "village", "nuclear", "airport", "nightparking", "war", "postapo", "cemetery", "farm", "harbor", "construction"]; mapList = l.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); renderPgOptions(); } }).catch(() => {});
 const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);
 function renderPgOptions() {
   const o = settings.pg, leader = !party || party.leader === net.me?.id;
@@ -451,7 +464,7 @@ function renderPgOptions() {
   $("pgWeaponsBtn").textContent = `Objets au sol : ${SPAWNABLE.filter(k => on.has(k)).length} / ${SPAWNABLE.length} activés ${$("pgWeapons").classList.contains("hidden") ? "▸" : "▾"}`;
   const cats = {}; for (const k of SPAWNABLE) (cats[S.W[k].cat] ||= []).push(k);
   $("pgWeapons").innerHTML = `<div class="pg-w-actions"><button class="mini" data-wall="1">Tout activer</button><button class="mini" data-wall="0">Tout désactiver</button></div>` +
-    Object.entries(cats).map(([c, list]) => `<div class="pg-cat">${S.DATA.categories[c]}</div><div class="pg-wlist">${list.map(k => `<button class="pg-w ${on.has(k) ? "on" : ""}" data-w="${k}"><span class="ic">${itemIcon(k)}</span>${S.W[k].name}${S.W[k].rarities && S.W[k].rarities.length < 5 && S.W[k].mag ? " <span class='muted'>(épique+)</span>" : ""}</button>`).join("")}</div>`).join("");
+    Object.entries(cats).map(([c, list]) => `<div class="pg-cat">${S.DATA.categories[c]}</div><div class="pg-wlist">${list.map(k => `<button class="pg-w ${on.has(k) ? "on" : ""}" data-w="${k}"><span class="ic">${itemIcon(k)}</span>${S.W[k].name}${S.W[k].rarities?.includes("superlegendary") ? " <span style='color:#ffe600'>(super légendaire)</span>" : S.W[k].rarities && S.W[k].rarities.length < 5 && S.W[k].mag ? " <span class='muted'>(épique+)</span>" : ""}</button>`).join("")}</div>`).join("");
 }
 $("pgOptions").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
@@ -659,7 +672,6 @@ function loop(now) {
     if (lobbyDance && !lobbyChar.emoting) { lobbyDance(); lobbyDance = null; }
     for (const lm of lobbyMembers.values()) lm.char.update(dt);
     updateLobbyLabels();
-    emoteT -= dt; if (emoteT <= 0) { emoteT = 9 + Math.random() * 6; if (!lobbyChar.emoting) { const l = availableEmotes().filter(e => !e.music); lobbyChar.playEmote(l[Math.floor(Math.random() * l.length)].id); } }
     lobby.ring.material.color.setHSL(0.11, 0.85, 0.5 + 0.08 * Math.sin(t * 2));
     const narrow = innerWidth < 900;
     camera.position.set((narrow ? 0 : -0.6) + Math.sin(t * 0.25) * 0.08, 1.35 + Math.sin(t * 0.4) * 0.03, 4.6);

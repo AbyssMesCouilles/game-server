@@ -21,7 +21,7 @@ class PlayerState extends Schema {
     this.id = ""; this.name = ""; this.skin = "default";
     this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.pitch = 0;
     this.anim = "idle"; this.emote = ""; this.emoteSeq = 0; this.punchSeq = 0;
-    this.hp = 100; this.sh = 0; this.dead = false; this.ts = 0; this.jet = 0;
+    this.hp = 100; this.sh = 0; this.ar = 0; this.dead = false; this.ts = 0; this.jet = 0;
     this.inv = new ArraySchema(new Item(), new Item(), new Item(), new Item(), new Item());
     this.sl = -1; this.weapon = "fists"; this.wr = 0; this.wmods = "";
     this.healing = ""; this.down = false; this.stunned = false; this.burning = false; this.firing = false; this.glint = false;
@@ -34,7 +34,7 @@ defineTypes(PlayerState, {
   id: "string", name: "string", skin: "string",
   x: "float32", y: "float32", z: "float32", ry: "float32", pitch: "float32",
   anim: "string", emote: "string", emoteSeq: "uint16", punchSeq: "uint16",
-  hp: "uint8", sh: "uint8", dead: "boolean", ts: "uint32", jet: "uint16",
+  hp: "uint8", sh: "uint8", ar: "uint8", dead: "boolean", ts: "uint32", jet: "uint16",
   inv: [Item], sl: "int8", weapon: "string", wr: "uint8", wmods: "string",
   healing: "string", down: "boolean", stunned: "boolean", burning: "boolean", firing: "boolean", glint: "boolean",
   kills: "uint16", deaths: "uint16", dmgDealt: "uint32", dmgTaken: "uint32", streak: "uint16", bestStreak: "uint16",
@@ -75,7 +75,8 @@ class PlaygroundRoom extends Room {
 
   onCreate(options = {}) {
     this.setState(new PlaygroundState());
-    this.setPatchRate(50);
+    // 33 ms : mesuré, avec 50 ms un quart des positions envoyées (20/s) étaient écrasées avant d'être transmises
+    this.setPatchRate(Number(process.env.PATCH_MS) || 33);
     this.M = maps.get(options.map);
     this.state.map = this.M.id;
     this.state.loseInv = options.loseInv !== false;
@@ -99,7 +100,13 @@ class PlaygroundRoom extends Room {
     this.npcs = new Map(); this.npcSeq = 0;
     if ((this.M.data.npcRoutes || []).length) for (let i = 0; i < 12; i++) this.spawnNpc();
 
-    this.setSimulationInterval(() => this.tick(), TICK);
+    // mesure de charge : durée des ticks et retard de la boucle (visible dans /stats)
+    this.perf = { n: 0, sum: 0, max: 0, lagMax: 0, last: Date.now() };
+    this.setSimulationInterval(() => {
+      const t0 = performance.now(), now = Date.now(), lag = now - this.perf.last - TICK; this.perf.last = now;
+      this.tick();
+      const ms = performance.now() - t0, P = this.perf; P.n++; P.sum += ms; P.max = Math.max(P.max, ms); P.lagMax = Math.max(P.lagMax, lag);
+    }, TICK);
     // copie de sauvegarde régulière chez chaque joueur (statistiques, quêtes, déblocages)
     this.clock.setInterval(() => { for (const c of this.clients) { const acc = this.accs.get(c.sessionId); if (acc) c.send("backup", accounts.backupOf(acc)); } }, 30000);
 
@@ -125,7 +132,7 @@ class PlaygroundRoom extends Room {
     if (!process.env.RENDER && process.env.NODE_ENV !== "production") this.onMessage("debug:give", (client, m = {}) => {
       const p = this.state.players.get(client.sessionId), i = Math.max(0, Math.min(4, Number(m.slot) || 0));
       if (!p || !S.def(m.kind)) return;
-      this.setSlot(p, i, m.kind, Math.max(0, Math.min(4, m.rar | 0)), null, m.n || 1, client.sessionId); p.sl = i; this.refreshWeapon(client.sessionId);
+      this.setSlot(p, i, m.kind, Math.max(0, Math.min(S.R.length - 1, m.rar | 0)), null, m.n || 1, client.sessionId); p.sl = i; this.refreshWeapon(client.sessionId);
     });
     // ---- armes ----
     this.onMessage("reload", client => this.startReload(client.sessionId));
@@ -137,7 +144,7 @@ class PlaygroundRoom extends Room {
     // ---- soins (objet de l'emplacement actif) ----
     this.onMessage("heal:start", client => {
       const sid = client.sessionId, p = this.state.players.get(sid), it = p && p.inv[p.sl];
-      if (!p || p.dead || !it || !S.def(it.k)?.heal || it.n <= 0 || !S.healUseful(S.def(it.k).heal, p.hp, p.sh)) return;
+      if (!p || p.dead || !it || !S.def(it.k)?.heal || it.n <= 0 || !S.healUseful(S.def(it.k).heal, p.hp, p.sh, p.ar)) return;
       p.healing = it.k; this.healStart.set(sid, { t: Date.now(), x: p.x, z: p.z, slot: p.sl, kind: it.k });
     });
     this.onMessage("heal:cancel", client => this.stopHeal(client.sessionId));
@@ -146,7 +153,7 @@ class PlaygroundRoom extends Room {
       const p = this.state.players.get(client.sessionId); if (!p || p.dead) return;
       const now = Date.now(); if (now - (this.lastSelfRespawn?.get(client.sessionId) || 0) < 5000) return;
       (this.lastSelfRespawn ??= new Map()).set(client.sessionId, now);
-      p.sh = 0; this.damage(client.sessionId, client.sessionId, 9999, "respawn", null, false);
+      p.sh = 0; p.ar = 0; this.damage(client.sessionId, client.sessionId, 9999, "respawn", null, false);
     });
     // jetpack (touche dédiée) : 12 s de recharge, vérifiée ici ; les autres le voient grâce à jet (compteur)
     this.onMessage("jetpack", client => {
@@ -162,7 +169,7 @@ class PlaygroundRoom extends Room {
       if (!p || !p.healing || !h || p.dead) return;
       const H = S.def(h.kind).heal, it = p.inv[h.slot];
       if (Date.now() - h.t < H.time * 1000 - 200 || (!H.mobile && Math.hypot(p.x - h.x, p.z - h.z) > 0.5) || it.k !== h.kind) return this.stopHeal(sid);
-      const g = S.healGain(H, p.hp, p.sh); p.hp += g.hp; p.sh += g.sh;
+      const g = S.healGain(H, p.hp, p.sh, p.ar); p.hp += g.hp; p.sh += g.sh; p.ar += g.ar || 0;
       if (H.boost) client.send("boost", H.boost);
       it.n--; if (it.n <= 0) this.clearSlot(p, h.slot);
       p.healsUsed++; this.stopHeal(sid); this.refreshWeapon(sid);
@@ -647,6 +654,23 @@ class PlaygroundRoom extends Room {
     const st = pr.st || {}, P = st.proj || {};
     if (pr.kind === "smoke") return this.broadcast("smoke", { x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), z: +pr.z.toFixed(2), t: P.smoke || 14 });
     if (pr.kind === "shock") { const E = P.explode; return this.explodeAt(pr.x, pr.y, pr.z, E.r, E.dmg, pr.owner, "shock", "shock", null, E.force); }
+    if (pr.kind === "flare") { const E = P.explode || { r: 2.5, dmg: 40 }; return this.explodeAt(pr.x, pr.y, pr.z, E.r, E.dmg, pr.owner, "flaregun", "flare"); }
+    if (pr.kind === "molotov") { // cocktail : flaques de feu, brûle ceux qui sont dedans
+      const F = P.fire || { r: 3.5, dps: 14, time: 5 }, x = pr.x, y = pr.y, z = pr.z, until = Date.now() + F.time * 1000;
+      this.broadcast("fire", { x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), r: F.r, t: F.time });
+      const burnZone = () => {
+        if (Date.now() > until) return;
+        this.forTargets((t, sid) => { if (t.dead || Math.hypot(t.x - x, t.z - z) > F.r || Math.abs(t.y - y) > 2.5) return; if (sid.startsWith("npc:")) return this.damage(pr.owner, sid, Math.round(F.dps / 2), "molotov", null, false);
+          const b = this.burns.get(sid); this.burns.set(sid, { until: Math.max(b?.until || 0, Date.now() + 1500), by: pr.owner, dps: F.dps, acc: b?.acc || 0 }); });
+        this.clock.setTimeout(burnZone, 500);
+      };
+      return burnZone();
+    }
+    if (pr.kind === "snowball" || pr.kind === "pebble") {
+      this.broadcast("projfx", { k: pr.kind === "snowball" ? "poof" : "clink", x: pr.x, y: pr.y, z: pr.z });
+      if (hit) { this.damage(pr.owner, hit.sid, Math.round(st.dmg || 20), pr.kind === "snowball" ? "snowball" : "slingshot", { x: pr.vx * 0.1, y: 0.8, z: pr.vz * 0.1 }, false); if (P.stun) this.stun(hit.sid, P.stun, false); }
+      return;
+    }
     if (pr.kind === "rocket" || pr.kind === "grenade" || pr.kind === "chicken") {
       const E = P.explode || { r: 3, dmg: 40 };
       return this.explodeAt(pr.x, pr.y, pr.z, E.r, E.dmg, pr.owner, pr.kind === "rocket" ? "rpg" : pr.kind, pr.kind);
@@ -742,9 +766,12 @@ class PlaygroundRoom extends Room {
     if (typeof targetSid === "string" && targetSid.startsWith("npc:")) return this.damageNpc(attackerSid, targetSid.slice(4), amount, weapon, impulse, head);
     const a = this.state.players.get(attackerSid), t = this.state.players.get(targetSid);
     if (!t || t.dead || amount <= 0) return;
-    // le gilet (bouclier) encaisse d'abord
-    const absorbed = Math.min(t.sh, amount), real = absorbed + Math.min(t.hp, amount - absorbed);
+    // le bouclier encaisse d'abord ; puis le gilet réduit les dégâts restants et s'use jusqu'à casser
+    const absorbed = Math.min(t.sh, amount); let rest = amount - absorbed, armorHit = 0, broke = false;
+    if (t.ar > 0 && rest > 0 && weapon !== "respawn") { armorHit = Math.min(t.ar, rest); const cut = Math.round(armorHit * S.ARMOR_CUT); rest -= cut; t.ar -= armorHit; broke = t.ar <= 0; }
+    const real = absorbed + Math.min(t.hp, rest);
     t.sh -= absorbed; t.hp -= real - absorbed; t.dmgTaken += real;
+    if (broke) this.broadcast("vestBreak", { sid: targetSid });
     if (a && a !== t) { a.dmgDealt += real; progression.record(this.accs.get(attackerSid), "damage", { amount: real }); }
     if (t.healing) this.stopHeal(targetSid);
     if (!quiet || t.hp <= 0) this.broadcast("hit", { target: targetSid, attacker: attackerSid, amount, weapon: head ? "headshot" : weapon, impulse, sh: absorbed || undefined });
@@ -784,7 +811,7 @@ class PlaygroundRoom extends Room {
   respawn(sid) {
     const p = this.state.players.get(sid); if (!p) return;
     const s = this.chooseSpawn(sid);
-    p.x = s[0]; p.y = s[1]; p.z = s[2]; p.hp = 100; p.sh = 0; p.dead = false; p.anim = "idle";
+    p.x = s[0]; p.y = s[1]; p.z = s[2]; p.hp = 100; p.sh = 0; p.ar = 0; p.dead = false; p.anim = "idle";
     if (this.state.loseInv || ![...p.inv].some(it => it.k)) this.giveStartKit(p, sid);
     else { // inventaire conservé : munitions rechargées
       for (const it of p.inv) if (it.k && S.def(it.k).mag) it.a = this.magOf(sid, it.k, it.r);

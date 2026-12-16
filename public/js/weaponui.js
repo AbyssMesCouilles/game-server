@@ -15,6 +15,7 @@ export function statRows(kind, rar = 0, mods = []) {
     const H = D.heal;
     if (H.mixed) rows.push(["Soin", `+${H.mixed} PV, le surplus en bouclier`]);
     if (H.amount) rows.push(["Soin", `+${H.amount} PV${H.cap && H.cap < 100 ? ` (jusqu'à ${H.cap})` : ""}`]);
+    if (H.armor) rows.push(["Gilet", `Réduit les dégâts de 45 % jusqu'à avoir encaissé ${H.armor} dégâts, puis casse`], ["Bouclier", "Aucun (séparé)"]);
     if (H.shield) rows.push(["Bouclier", `+${H.shield}${H.shieldCap && H.shieldCap < 100 ? ` (jusqu'à ${H.shieldCap})` : ""}`]);
     rows.push(["Durée", `${num(H.time)} s${H.mobile ? " (on peut bouger)" : " (immobile)"}`], ["Maximum", `${D.stack} par emplacement`]);
     return rows;
@@ -75,6 +76,7 @@ export function shortName(kind) {
     sniper_tac: "Sniper tactique", sniper_heavy: "Sniper lourd", rpg: "Lance-roquettes", flamethrower: "Lance-flammes", ricochet: "Ricochets", chicken: "Lance-poulets",
     sausage: "Saucisses", pillow: "Coussins", knife: "Couteau", bat: "Batte", baton: "Matraque", charge: "Pistolet à charge",
     dmr: "Précision", burst: "Rafale", doublebarrel: "Double canon", grenadelauncher: "Lance-grenades",
-    shield_small: "Petite boisson", shield_big: "Grande boisson", alcohol: "Gnôle", vest: "Gilet", smoke: "Fumigène", shock: "Impulsion" };
+    shield_small: "Petite boisson", shield_big: "Grande boisson", alcohol: "Gnôle", vest: "Gilet", smoke: "Fumigène", shock: "Impulsion", autopistol: "Pistolet auto", battlerifle: "Fusil combat", lever: "Levier", autoshotgun: "Pompe auto", semisniper: "Sniper semi", antimat: "Anti-matériel",
+    hmg: "Mitr. lourde", flaregun: "Détresse", snowball: "Boules de neige", guitar: "Guitare", molotov: "Molotov" };
   return map[kind] || D.name;
 }

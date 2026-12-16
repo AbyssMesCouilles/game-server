@@ -290,7 +290,7 @@ export function buildModel(name, bones) {
     if (M.joint && (part === "upperArm" || part === "thigh")) addTo(b, new THREE.SphereGeometry(j.b / s * 1.05, 10, 8), M.joint);
   }
   const head = bones.Head; if (head && M.head) {
-    head.getWorldScale(sc); const s = sc.x || 1, j = M.head, g = shapeGeo(j, (j.h || j.a * 2), s);
+    head.getWorldScale(sc); const s = sc.x || 1, j = M.head, g = shapeGeo(j, (j.h || j.a * 2) / s, s); // hauteur à l'échelle de l'os (sinon tête cylindrique = disque invisible)
     const h = addTo(head, g, j.col, { pos: new THREE.Vector3(0, (j.oy || 0.1) / s, 0) }); if (j.sy) h.scale.y = j.sy;
     const at = (x, y, z) => new THREE.Vector3(x / s, (j.oy + y) / s, z / s);
     const glow = c => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.5 });

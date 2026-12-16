@@ -82,7 +82,7 @@ function render() {
   $("modsSlots").innerHTML = html || `<div class="muted">Aucun emplacement de mod pour cette arme.</div>`;
   // statistiques réelles (choix de la rareté pour comparer)
   $("modsTitle").innerHTML = `<div class="mt-name">${D.name}</div><div class="mt-sub">${S.DATA.categories[D.cat]}${active.length ? " · " + active.map(a => S.MODS[a].name).join(", ") : ""}</div>`;
-  $("modsRar").innerHTML = S.R.map((r, i) => `<button class="rar-chip ${i === view.rar ? "on" : ""}" data-rar="${i}" style="--rar:${r.color}">${r.name}</button>`).join("");
+  $("modsRar").innerHTML = S.R.map((r, i) => r.exclusive ? "" : `<button class="rar-chip ${i === view.rar ? "on" : ""}" data-rar="${i}" style="--rar:${r.color}">${r.name}</button>`).join("");
   $("modsStats").innerHTML = `<table class="wc-stats">${statRows(kind, view.rar, active).map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("")}</table>` +
     `<div class="muted small-note">Statistiques réelles en ${rarName(view.rar).toLowerCase()} avec tes mods. Les mods sont à toi : ils s'appliquent à toutes les armes de ce type que tu ramasses, et ne partent pas avec une arme lâchée.</div>`;
   $("modsStats").style.setProperty("--rar", rarColor(view.rar));

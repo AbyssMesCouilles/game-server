@@ -15,15 +15,15 @@ import { net } from "./net.js";
 
 // Déplacements plus nerveux : accélération franche au sol, vrai contrôle en l'air
 const RADIUS = 0.35, HEIGHT = 1.8, CROUCH_HEIGHT = 1.25, STEP = 0.4, GRAVITY = 22, JUMP_V = 7.4;
-const SPEED = { jog: 5.6, sprint: 8.8, aim: 3.4, crouch: 2.6 };
-const ACCEL = { ground: 20, air: 6, stunned: 1.5 };
+const SPEED = { jog: 5.9, sprint: 9.4, aim: 3.6, crouch: 2.8 };
+const ACCEL = { ground: 28, air: 9, stunned: 1.5 }; // départs et arrêts plus vifs ; en l'air l'élan est conservé (voir simulate)
 const VAULT_MAX = 1.3, CLIMB_MAX = 2.75, CLIMB_SPEED = 4.4, MANTLE_TIME = 0.3, LEDGE_REACH = 0.6;
 const STAMINA = { max: 100, sprint: 17, climb: 14, vault: 5, regen: 24, delay: 0.8, recover: 25 };
 const HEALS = { bandage: { label: "🩹 Bandage… reste immobile" }, kit: { label: "➕ Kit de soin… reste immobile" },
   shield_small: { label: "🧪 Petite boisson bouclier… reste immobile" }, shield_big: { label: "🧪 Grande boisson bouclier… reste immobile" },
-  vest: { label: "🦺 Gilet pare-balles… reste immobile" }, alcohol: { label: "🍾 Tu bois la gnôle… (tu peux bouger)" },
+  vest: { label: "🦺 Tu enfiles le gilet… reste immobile" }, alcohol: { label: "🍾 Tu bois la gnôle… (tu peux bouger)" },
   apple: { label: "🍎 Pomme… (tu peux bouger)" }, coffee: { label: "☕ Café serré… (tu peux bouger)" } };
-const JET = { cd: 12, up: 17, fwd: 11, show: 1.0 }; // jetpack : recharge (s), poussée verticale et vers l'avant, durée d'affichage
+const JET = { cd: 12, up: 14, fwd: 12, show: 1.1, thrustUp: 15, thrustFwd: 8 }; // impulsion + poussée continue pendant 1,1 s : ~40 m de portée, ~12 m de haut // jetpack : recharge (s), poussée verticale et vers l'avant, durée d'affichage
 const SLIDE = { speed: 12, decay: 1.6, min: 3.4, max: 1.15, cooldown: 0.7 };
 const INTERP_MS = 110; // les autres joueurs sont affichés 110 ms dans le passé : mouvement fluide même avec un ping instable
 const RAG_LINKS = [[0, 1], [1, 2], [1, 3], [1, 4], [3, 4], [0, 9], [0, 10], [9, 10], [3, 9], [4, 10], [3, 10], [4, 9], [0, 3], [0, 4], [2, 3], [2, 4],
@@ -55,7 +55,7 @@ export class PlaygroundGame {
     this.onGround = true; this.groundMat = "asphalt"; this.crouching = false;
     this.stamina = STAMINA.max; this.staminaIdle = 0; this.exhausted = false;
     this.climb = null; this.mantle = null; this.ledge = null; this.stun = 0;
-    this.hp = 100; this.shownHp = 100; this.dead = false; this.aiming = false; this.sh = 0; this.jetReady = 0; this.boostT = 0; this.boostK = 1; this.jetT = 0;
+    this.hp = 100; this.shownHp = 100; this.dead = false; this.aiming = false; this.sh = 0; this.ar = 0; this.jetReady = 0; this.boostT = 0; this.boostK = 1; this.jetT = 0;
     this.punchCd = 0; this.punchReady = 0; this.sendT = 0; this.stepDist = 0; this.climbSnd = 0; this.airTime = 0; this.heartT = 0;
     this.camPivot = new THREE.Vector3(); this.camDist = 3.2; this.fov = settings.fov;
     this.trauma = 0; this.kick = { pitch: 0, roll: 0, yaw: 0 }; this.dip = 0; this.bobPhase = 0; this.shakeT = 0;
@@ -69,7 +69,7 @@ export class PlaygroundGame {
 
     const $ = id => document.getElementById(id);
     this.dom = {
-      hp: $("hpBar"), hpLag: $("hpLag"), hpText: $("hpText"), hpRow: $("hpRow"), sh: $("shBar"), shText: $("shText"), shRow: $("shRow"), jetCd: $("jetCd"), jetTxt: $("jetTxt"), jetFill: document.querySelector("#jetCd .jet-fill"), jetKey: $("jetKey"), st: $("stBar"), stWrap: document.querySelector(".stat-bar.st"),
+      hp: $("hpBar"), hpLag: $("hpLag"), hpText: $("hpText"), hpRow: $("hpRow"), sh: $("shBar"), shText: $("shText"), shRow: $("shRow"), ar: $("arBar"), arText: $("arText"), arRow: $("arRow"), jetCd: $("jetCd"), jetTxt: $("jetTxt"), jetFill: document.querySelector("#jetCd .jet-fill"), jetKey: $("jetKey"), st: $("stBar"), stWrap: document.querySelector(".stat-bar.st"),
       players: $("hudPlayers"), cross: $("crosshair"), hit: $("hitmarker"), feed: $("killfeed"), tags: $("nametags"),
       death: $("deathScreen"), deathText: $("deathText"), wheel: $("emoteWheel"), wheelCenter: $("wheelCenter"),
       hints: $("hints"), vignette: $("vignette"), prompt: $("climbPrompt"), dmg: $("dmgPop"), canvas: renderer.domElement,
@@ -120,6 +120,12 @@ export class PlaygroundGame {
     room.onMessage("correct", p => this.teleport(p));
     room.onMessage("boost", b => { this.boostT = b.time; this.boostK = b.speed; this.notice(`☕ Vitesse +${Math.round((b.speed - 1) * 100)} % pendant ${b.time} s`, "#ffd45a"); });
     room.onMessage("smoke", m => { this.fx.smoke(new THREE.Vector3(m.x, m.y, m.z), m.t); audio.play("smoke", this.spatial(new THREE.Vector3(m.x, m.y, m.z))); });
+    room.onMessage("fire", m => { const at = new THREE.Vector3(m.x, m.y, m.z); this.fx.firePatch(at, m.r, m.t); audio.play("burn", this.spatial(at)); audio.play("propBreak", this.spatial(at)); });
+    room.onMessage("vestBreak", m => {
+      const r = m.sid === this.sid ? null : this.remotes.get(m.sid), pos = r ? r.char.root.position : this.pos;
+      audio.play("propBreak", m.sid === this.sid ? {} : this.spatial(pos)); this.fx.sparks(pos.clone().setY(pos.y + 1.2), 18, 0xcfd6dc, 5);
+      if (m.sid === this.sid) this.notice("🦺 Ton gilet pare-balles est cassé !", "#ff8a3d");
+    });
     room.onMessage("jetpack:no", ms => { this.jetReady = performance.now() + ms; });
     room.onMessage("hit", m => this.onHit(m));
     room.onMessage("kill", m => this.onKill(m));
@@ -196,7 +202,8 @@ export class PlaygroundGame {
         p.onChange(() => {
           if (p.skin && this.me.skin !== p.skin) this.me.setSkin(p.skin);
           if (p.hp !== this.hp) { this.hp = p.hp; this.updateHpUi(); }
-          if (p.sh !== this.sh) { const hit = p.sh < (this.sh || 0); this.sh = p.sh; this.updateShieldUi(hit); this.me.setVest(p.sh > 0); }
+          if (p.sh !== this.sh) { const hit = p.sh < (this.sh || 0); this.sh = p.sh; this.updateShieldUi(hit); }
+          if (p.ar !== this.ar) { this.ar = p.ar; this.updateArmorUi(); this.me.setVest(p.ar > 0); }
           if (p.burning !== this.burning) { this.burning = p.burning; this.dom.burn.classList.toggle("on", p.burning); if (p.burning) audio.play("burn"); }
           if (!p.down && this.downT > 0.15) this.downT = 0.15;
           if (!p.stunned && this.stunT > 0.15) this.stunT = 0.15;
@@ -207,7 +214,7 @@ export class PlaygroundGame {
       }
       const r = { state: p, char: new Character(p.skin), target: new THREE.Vector3(p.x, p.y, p.z), ry: p.ry, emoteSeq: p.emoteSeq, punchSeq: p.punchSeq,
         stepDist: 0, last: new THREE.Vector3(p.x, p.y, p.z), prevAnim: p.anim, snaps: [{ t: performance.now(), x: p.x, y: p.y, z: p.z, ry: p.ry }] };
-      r.char.root.position.copy(r.target); this.scene.add(r.char.root); r.char.setVest(p.sh > 0); r.jetSeq = p.jet;
+      r.char.root.position.copy(r.target); this.scene.add(r.char.root); r.char.setVest(p.ar > 0); r.jetSeq = p.jet;
       r.tag = document.createElement("div"); r.tag.className = "nametag";
       r.tag.innerHTML = `<div class="nt-name"></div><div class="nt-sh"><div></div></div><div class="nt-hp"><div></div></div>`; r.tag.querySelector(".nt-name").textContent = p.name;
       this.dom.tags.appendChild(r.tag);
@@ -230,7 +237,7 @@ export class PlaygroundGame {
         } else if (!p.ts && (!last || last.x !== p.x || last.z !== p.z || last.y !== p.y)) { r.snaps.push({ t: recv, x: p.x, y: p.y, z: p.z, ry: p.ry }); if (r.snaps.length > 40) r.snaps.shift(); }
         r.target.set(p.x, p.y, p.z); r.ry = p.ry;
         if (r.char.healing !== p.healing) r.char.setHealing(p.healing);
-        if ((p.sh > 0) !== !!r.char.vestOn) r.char.setVest(p.sh > 0);
+        if ((p.ar > 0) !== !!r.char.vestOn) r.char.setVest(p.ar > 0);
         if (p.jet !== r.jetSeq) { if (r.jetSeq != null) { r.jetT = JET.show; r.char.showJetpack(JET.show); audio.play("jetpack", this.spatial(r.char.root.position)); } r.jetSeq = p.jet; }
         if (p.emoteSeq !== r.emoteSeq) {
           r.emoteSeq = p.emoteSeq;
@@ -532,7 +539,7 @@ export class PlaygroundGame {
     if (this.heal || this.dead || !this.onGround || this.climb || this.mantle || this.slide || this.stunT > 0) return;
     if (!this.inv.some(it => it.k === kind && it.n > 0)) { audio.play("error"); return; }
     const H = S.def(kind).heal;
-    if (!S.healUseful(H, this.hp, this.sh || 0)) { audio.play("back"); this.notice(H.shield && !H.amount && !H.mixed ? "Bouclier déjà plein" : "Vie déjà pleine"); return; }
+    if (!S.healUseful(H, this.hp, this.sh || 0, this.ar || 0)) { audio.play("back"); this.notice(H.armor ? "Gilet déjà neuf" : H.shield && !H.amount && !H.mixed ? "Bouclier déjà plein" : "Vie déjà pleine"); return; }
     if (!H.mobile && Math.hypot(this.vel.x, this.vel.z) > 0.6) return;
     this.heal = { kind, start: performance.now(), mobile: !!H.mobile }; this.room.send("heal:start", kind); audio.play(H.amount || H.mixed && kind !== "alcohol" ? "bandage" : "drink");
     this.me.cancelEmote(); this.me.setHealing(kind); this.cancelReload();
@@ -667,6 +674,10 @@ export class PlaygroundGame {
     d.hpRow.classList.toggle("low", hp > 0 && hp <= 35);
     this.shownHp = hp;
   }
+  updateArmorUi() {
+    const d = this.dom, v = this.ar || 0;
+    d.ar.style.width = v + "%"; d.arText.textContent = v; d.arRow.classList.toggle("hidden", v <= 0);
+  }
   updateShieldUi(hit) {
     const d = this.dom, v = this.sh || 0;
     d.sh.style.width = v + "%"; d.shText.textContent = v; d.shRow.classList.toggle("empty", v <= 0);
@@ -679,7 +690,7 @@ export class PlaygroundGame {
     this.jetReady = now + JET.cd * 1000; this.room.send("jetpack");
     this.climb = this.mantle = null; this.slide = null; this.crouching = false; this.crouchOn = false; this.cancelHeal();
     if (this.onLadder) this.leaveLadder(false);
-    const f = this.moveDirFlat ?? new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    const f = this.moveDirFlat ?? new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); this.jetDir = f.clone();
     this.vel.y = JET.up; this.vel.x = this.vel.x * 0.4 + f.x * JET.fwd; this.vel.z = this.vel.z * 0.4 + f.z * JET.fwd;
     this.onGround = false; this.airTime = 0.2; this.jetT = JET.show; this.me.showJetpack(JET.show);
     this.addTrauma(0.35); audio.play("jetpack");
@@ -775,7 +786,7 @@ export class PlaygroundGame {
     this.punchCd = Math.max(0, this.punchCd - dt);
     if (this.wheel.open) this.updateWheel();
     else if (this.lookEnabled) {
-      const sens = 0.0006 + settings.sensitivity / 100 * 0.004, k = this.aiming ? (settings.aimSensitivity ?? 60) / 100 : 1;
+      const sens = 0.0006 + settings.sensitivity / 100 * 0.004, k = this.aiming ? (this.scoped ? (settings.scopeSensitivity ?? 45) : (settings.aimSensitivity ?? 60)) / 100 : 1; // lunette : réglage à part
       this.yaw -= this.mouse.dx * sens * k; this.pitch -= this.mouse.dy * sens * k;
       this.pitch = clamp(this.pitch, -1.25, 1.1);
     }
@@ -886,9 +897,23 @@ export class PlaygroundGame {
     const accel = this.stun > 0 || held ? ACCEL.stunned : this.onGround ? ACCEL.ground : ACCEL.air;
     const healSlow = this.heal?.mobile ? 0.55 : 1, boost = this.boostT > 0 ? this.boostK : 1;
     const go = moving && (!this.heal || this.heal.mobile) && !held, tx = go ? wish.x * target * healSlow * boost : 0, tz = go ? wish.z * target * healSlow * boost : 0;
-    if (!this.slide) {
+    if (!this.slide && (this.onGround || accel === ACCEL.stunned)) {
       this.vel.x += (tx - this.vel.x) * Math.min(1, accel * dt);
       this.vel.z += (tz - this.vel.z) * Math.min(1, accel * dt);
+    } else if (!this.slide) {
+      // en l'air : on garde l'élan (saut en sprint, jetpack, explosion) ; on peut accélérer ou dévier, jamais être freiné d'un coup
+      const want = Math.hypot(tx, tz);
+      if (want > 0.01) {
+        const dx = tx / want, dz = tz / want, along = this.vel.x * dx + this.vel.z * dz, add = Math.min(Math.max(0, want - along), accel * want * dt);
+        this.vel.x += dx * add; this.vel.z += dz * add;
+        const sp = Math.hypot(this.vel.x, this.vel.z); if (sp > want && !(this.jetT > 0)) { const kd = Math.max(0, 1 - 0.35 * dt); this.vel.x *= kd; this.vel.z *= kd; } // au-delà de la vitesse de course : l'air freine doucement
+        if (sp > want) { const k = 1 - Math.min(1, 2.2 * dt); const lx = this.vel.x - dx * along, lz = this.vel.z - dz * along; this.vel.x -= lx * (1 - k); this.vel.z -= lz * (1 - k); } // virage : on tourne l'élan vers la direction voulue
+      } else { const k = Math.max(0, 1 - 0.6 * dt); this.vel.x *= k; this.vel.z *= k; } // sans touche : léger freinage de l'air
+    }
+    if (this.jetT > 0 && !this.onGround) { // poussée du jetpack (en plus de l'impulsion de départ)
+      const f = this.moveDirFlat ?? this.jetDir;
+      this.vel.y += JET.thrustUp * dt * Math.min(1, this.jetT / 0.4);
+      if (f) { this.vel.x += f.x * JET.thrustFwd * dt; this.vel.z += f.z * JET.thrustFwd * dt; }
     }
     // Bandage : il faut rester immobile pendant 2 s
     if (this.heal) {
@@ -1207,7 +1232,8 @@ export class PlaygroundGame {
   }
 
   sendState(force) {
-    this.sendT = 0;
+    // on garde le reste du temps (avant : remis à 0 → seulement 10 à 16 envois/s selon les FPS au lieu de 20)
+    this.sendT = force ? 0 : Math.min(Math.max(0, this.sendT - SEND_INTERVAL), SEND_INTERVAL);
     if (this.dead && !force) return;
     const m = { ts: Math.floor(performance.now()) >>> 0, x: +this.pos.x.toFixed(3), y: +this.pos.y.toFixed(3), z: +this.pos.z.toFixed(3), ry: +this.me.root.rotation.y.toFixed(3), pitch: +this.pitch.toFixed(2), anim: this.anim };
     // immobile : rien à envoyer (un paquet de "présence" toutes les 0,5 s suffit) — moins de trafic pour tout le monde

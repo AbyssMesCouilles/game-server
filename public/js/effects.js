@@ -70,6 +70,17 @@ export class Effects {
     }
     return false;
   }
+  /** Flaque de feu (Molotov) : quelques flammes qui dansent pendant t secondes. */
+  firePatch(pos, r = 3.5, t = 5) {
+    const n = this.lite ? 7 : 14;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * r * 0.85, x = pos.x + Math.cos(a) * d, z = pos.z + Math.sin(a) * d;
+      const s = this.sprite(this.tex.fire, new THREE.Color().setHSL(0.06 + Math.random() * 0.05, 1, 0.55), THREE.AdditiveBlending);
+      const ph = Math.random() * 6, sz = 0.9 + Math.random() * 0.8;
+      this.add({ t: -Math.random() * 0.2, life: t, obj: s, upd: (it, k) => { const f = 0.75 + 0.25 * Math.sin(it.t * 9 + ph); s.position.set(x, pos.y + 0.4 * sz * f, z); s.scale.set(sz * 0.9, sz * 1.5 * f, 1); s.material.opacity = Math.min(1, it.t * 4) * (k > 0.85 ? (1 - k) / 0.15 : 1); } });
+    }
+    this.flash(pos.clone().setY(pos.y + 1), 0xff8030, 60, 0.4); this.dust(pos, 4, 0x3a3530, 1);
+  }
   /** Liquide renversé (alcool) : gouttes qui tombent. */
   spill(pos, color = 0xc8862a) {
     const s = this.sprite(this.tex.dot, color, THREE.NormalBlending, 0.9);

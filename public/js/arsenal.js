@@ -9,8 +9,8 @@ import { net } from "./net.js";
 import { makeItem, itemIcon } from "./items.js";
 import { weaponCard, rarColor, rarName, shortName } from "./weaponui.js";
 
-const MELEE_DUR = { knife: 0.3, bat: 0.66, baton: 0.42, pan: 0.55, axe: 0.7, machete: 0.45 };
-const GRAV = { grenade: 18, sausage: 14, pillow: 5, chicken: 0, rocket: 0, arrow: 4, thrown_knife: 9, thrown_pan: 10, thrown_axe: 10 };
+const MELEE_DUR = { knife: 0.3, bat: 0.66, baton: 0.42, pan: 0.55, axe: 0.7, machete: 0.45, katana: 0.38, sledge: 0.95, guitar: 0.62, shovel: 0.55 };
+const GRAV = { grenade: 18, sausage: 14, pillow: 5, chicken: 0, rocket: 0, arrow: 4, thrown_knife: 9, thrown_pan: 10, thrown_axe: 10, thrown_shovel: 10, flare: 6, snowball: 12, pebble: 9, molotov: 18 };
 const esc = t => String(t).replace(/[<>&"]/g, "");
 const tmpV = new THREE.Vector3(), tmpU = new THREE.Vector3(), tmpW = new THREE.Vector3();
 
@@ -135,6 +135,7 @@ export const Arsenal = {
   closeInventory() {
     if (!this.invOpen) return;
     this.invOpen = false; this.dom.inventory.classList.add("hidden"); audio.play("close", { vol: 0.5 });
+    this.dragSlot = -1; document.body.classList.remove("inv-dragging", "inv-drop-out"); document.body.ondragover = document.body.ondrop = null;
     this.onInventory?.(false);
   },
   renderInventory() {
@@ -154,7 +155,16 @@ export const Arsenal = {
     {
       slots.onclick = (e => { const el = e.target.closest(".inv-slot"); if (!el) return; this.invSel = +el.dataset.i; audio.play("click"); this.renderInventory(); });
       slots.ondblclick = (e => { const el = e.target.closest(".inv-slot"); if (el && this.inv[+el.dataset.i].k) { this.invSel = +el.dataset.i; if (this.sl !== this.invSel) this.selectSlot(this.invSel); this.renderInventory(); } });
-      slots.ondragstart = (e => { const el = e.target.closest(".inv-slot"); if (!el) return; e.dataTransfer.setData("text/plain", el.dataset.i); e.dataTransfer.effectAllowed = "move"; });
+      slots.ondragstart = (e => { const el = e.target.closest(".inv-slot"); if (!el) return; e.dataTransfer.setData("text/plain", el.dataset.i); e.dataTransfer.effectAllowed = "move"; this.dragSlot = +el.dataset.i; document.body.classList.add("inv-dragging"); });
+      slots.ondragend = (() => { this.dragSlot = -1; document.body.classList.remove("inv-dragging", "inv-drop-out"); });
+      // glisser un objet HORS de l'inventaire = le jeter au sol
+      const outside = e => this.invOpen && this.dragSlot >= 0 && !this.dom.inventory.contains(e.target);
+      document.body.ondragover = (e => { const out = outside(e); document.body.classList.toggle("inv-drop-out", out); if (out) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } });
+      document.body.ondrop = (e => {
+        if (!outside(e)) return; e.preventDefault();
+        const i = this.dragSlot; this.dragSlot = -1; document.body.classList.remove("inv-dragging", "inv-drop-out");
+        if (i >= 0 && this.inv[i].k) { this.room.send("inv:drop", i); if (this.reload?.slot === i) this.cancelReload(); audio.play("drop"); this.notice(`${S.def(this.inv[i].k)?.name || "Objet"} jeté`); }
+      });
       slots.ondragover = (e => { if (e.target.closest(".inv-slot")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } });
       slots.ondrop = (e => {
         const el = e.target.closest(".inv-slot"); if (!el) return; e.preventDefault();
@@ -195,12 +205,12 @@ export const Arsenal = {
   quickHeal() {
     if (this.heal) return;
     // la vie d'abord (le plus adapté), puis le bouclier
-    const shieldOrder = (this.sh || 0) < 50 ? ["shield_small", "shield_big", "vest"] : ["shield_big", "vest", "shield_small"];
+    const shieldOrder = [...((this.sh || 0) < 50 ? ["shield_small", "shield_big"] : ["shield_big", "shield_small"]), "vest"];
     const order = this.hp >= 100 ? [...shieldOrder, "alcohol"] // vie pleine : d'abord les boissons bouclier
       : [...(this.hp <= 40 ? ["kit", "alcohol", "bandage", "apple"] : ["bandage", "alcohol", "apple", "kit"]), ...shieldOrder];
     for (const k of order) {
       const i = this.inv.findIndex(it => it.k === k && it.n > 0);
-      if (i >= 0 && S.healUseful(S.def(k).heal, this.hp, this.sh || 0)) { if (this.sl !== i) this.selectSlot(i, true); return this.startHeal(k); }
+      if (i >= 0 && S.healUseful(S.def(k).heal, this.hp, this.sh || 0, this.ar || 0)) { if (this.sl !== i) this.selectSlot(i, true); return this.startHeal(k); }
     }
     if (this.hp >= 100 && (this.sh || 0) >= 100) { audio.play("back"); this.notice("Vie et bouclier au maximum"); return; }
     audio.play("error"); this.notice("Aucun soin dans l'inventaire");
@@ -670,6 +680,10 @@ function makeProjMesh(kind) {
       g.userData.wings = [w1, w2];
       break;
     }
+    case "flare": add(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3a2a })); add(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false })); break;
+    case "snowball": add(new THREE.SphereGeometry(0.13, 10, 8), pm(0xf4f8ff, { roughness: 0.9 })); break;
+    case "pebble": add(new THREE.IcosahedronGeometry(0.05, 0), pm(0x8a847a)); break;
+    case "molotov": add(new THREE.CylinderGeometry(0.035, 0.04, 0.18, 8), pm(0x6a8a3a, { transparent: true, opacity: 0.8 })); add(new THREE.SphereGeometry(0.03, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffa030 }), 0, 0.12, 0); break;
     case "smoke": add(new THREE.CylinderGeometry(0.045, 0.045, 0.16, 10), pm(0x8a9096, { metalness: 0.5 })); add(new THREE.CylinderGeometry(0.047, 0.047, 0.03, 10), pm(0x2a7a3a), 0, 0.05, 0); break;
     case "shock": add(new THREE.SphereGeometry(0.07, 12, 10), pm(0x2a6cff, { emissive: 0x2a6cff, emissiveIntensity: 0.8 })); add(new THREE.TorusGeometry(0.075, 0.01, 6, 16), pm(0xdddddd, { metalness: 0.8 })); break;
     case "sausage": add(new THREE.CapsuleGeometry(0.07, 0.3, 4, 10).rotateX(Math.PI / 2), pm(0xa8452c, { roughness: 0.45 })); break;

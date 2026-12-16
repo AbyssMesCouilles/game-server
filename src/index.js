@@ -19,7 +19,9 @@ app.get("/maps", (_req, res) => res.json(require("./maps").list()));
 app.get("/stats", async (_req, res) => {
   const rooms = await matchMaker.query({});
   const count = name => rooms.filter(r => r.name === name).reduce((n, r) => n + r.clients, 0);
-  res.json({ online: count("social"), playgrounds: rooms.filter(r => r.name === "playground").length, inPlayground: count("playground") });
+  // charge serveur : durée moyenne / max des ticks et retard max de la boucle depuis la dernière lecture
+  const perf = [...require("./registry").rooms.values()].filter(r => r.perf).map(r => { const P = r.perf, o = { map: r.M?.id, players: r.clients.length, tickAvg: +(P.sum / Math.max(1, P.n)).toFixed(2), tickMax: +P.max.toFixed(2), loopLagMax: P.lagMax }; Object.assign(P, { n: 0, sum: 0, max: 0, lagMax: 0 }); return o; });
+  res.json({ online: count("social"), playgrounds: rooms.filter(r => r.name === "playground").length, inPlayground: count("playground"), perf });
 });
 
 // Compression gzip des fichiers texte (code du jeu ~1 Mo, cartes jusqu'à 400 Ko) : ~4× moins à télécharger.

@@ -67,6 +67,14 @@ class SocialRoom extends Room {
       for (const room of registry.rooms.values()) room.refreshAccount?.(me.id); // l'arme en main se met à jour en partie
     });
     // casier : emotes choisies pour la roue (8 au plus, seulement des emotes débloquées)
+    // emote jouée dans le lobby : visible par les amis et le salon (anti-spam : 1 par seconde)
+    this.onMessage("lobby:emote", (client, id) => {
+      const me = client.userData?.acc; if (!me) return;
+      if (!progression.canEmote(me, String(id))) return;
+      const now = Date.now(); if (now - (me._lastEmote || 0) < 1000) return; me._lastEmote = now;
+      const o = this.online.get(me.id), party = this.parties.get(o?.partyId), to = new Set([...me.friends, ...(party ? party.members : [])]);
+      for (const fid of to) if (fid !== me.id) this.online.get(fid)?.client.send("lobby:emote", { id: me.id, emote: String(id) });
+    });
     this.onMessage("emotes:set", (client, list) => {
       const me = client.userData.acc; progression.ensure(me);
       if (!Array.isArray(list)) return;

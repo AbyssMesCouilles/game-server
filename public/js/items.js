@@ -272,6 +272,31 @@ const BUILDERS = {
     part(g, "gr.lever", () => B(0.01, 0.05, 0.012), m.steel, 0, 0.03, -0.02);
     return { muzzle: [0, 0, 0.04] };
   },
+  // ---------- armes ajoutées : construites à partir d'un gabarit (poignée, corps, canon, chargeur, crosse, lunette) ----------
+  deagle(g, m) { return gen(g, m, "de", { body: [0.04, 0.06, 0.22], bodyMat: m.steel, barrel: 0.04, barrelR: 0.014, mag: [0.028, 0.03, 0.04], grip: 0.11 }); },
+  autopistol(g, m) { return gen(g, m, "ap", { body: [0.032, 0.045, 0.19], bodyMat: m.poly, barrel: 0.03, mag: [0.026, 0.09, 0.035], magY: -0.09, grip: 0.1 }); },
+  derringer(g, m) { part(g, "dr.grip", () => B(0.028, 0.07, 0.035), m.wood, 0, -0.005, -0.005, -0.4); part(g, "dr.b1", () => CY(0.011, 0.09, 8), m.gold, 0, 0.04, 0.06); part(g, "dr.b2", () => CY(0.011, 0.09, 8), m.gold, 0, 0.062, 0.06); return { muzzle: [0, 0.05, 0.11] }; },
+  pdw(g, m) { return gen(g, m, "pw", { body: [0.05, 0.08, 0.36], bodyMat: m.poly, barrel: 0.06, mag: [0.04, 0.02, 0.22], magY: 0.075, magZ: 0.12, stock: 0.12, twoHand: 0.2 }); },
+  vector(g, m) { return gen(g, m, "vc", { body: [0.045, 0.1, 0.3], bodyMat: m.white, barrel: 0.08, mag: [0.028, 0.14, 0.04], stock: 0.2, stockMat: m.poly, twoHand: 0.18 }); },
+  bullpup(g, m) { return gen(g, m, "bp", { body: [0.05, 0.09, 0.62], bodyMat: m.olive, bodyZ: 0.05, barrel: 0.14, mag: [0.028, 0.12, 0.05], magZ: -0.14, twoHand: 0.3, scope: true }); },
+  battlerifle(g, m) { return gen(g, m, "br", { body: [0.05, 0.07, 0.45], bodyMat: m.tan, barrel: 0.3, mag: [0.03, 0.13, 0.06], stock: 0.28, twoHand: 0.3 }); },
+  carbine(g, m) { return gen(g, m, "cb", { body: [0.045, 0.065, 0.4], bodyMat: m.metal, barrel: 0.28, mag: [0.028, 0.14, 0.05], stock: 0.25, twoHand: 0.28, scope: true }); },
+  lever(g, m) { return gen(g, m, "lv", { body: [0.04, 0.06, 0.3], bodyMat: m.steel, barrel: 0.55, barrelR: 0.012, stock: 0.32, stockMat: m.wood, foreMat: m.wood, twoHand: 0.32, noMag: true }); },
+  autoshotgun(g, m) { return gen(g, m, "as", { body: [0.06, 0.09, 0.5], bodyMat: m.poly, barrel: 0.3, barrelR: 0.02, mag: [0.06, 0.06, 0.06], magY: -0.07, stock: 0.26, twoHand: 0.32 }); },
+  sawedoff(g, m) { part(g, "so.grip", () => B(0.035, 0.1, 0.05), m.wood, 0, -0.02, -0.01, -0.5); part(g, "so.b1", () => CY(0.018, 0.3, 10), m.steel, 0.018, 0.05, 0.17); part(g, "so.b2", () => CY(0.018, 0.3, 10), m.steel, -0.018, 0.05, 0.17); return { muzzle: [0, 0.05, 0.33], top: [0, 0.075, 0.1] }; },
+  semisniper(g, m) { return gen(g, m, "ss", { body: [0.05, 0.08, 0.5], bodyMat: m.green, barrel: 0.5, mag: [0.03, 0.1, 0.06], stock: 0.3, twoHand: 0.35, scope: true, scopeL: 0.32 }); },
+  antimat(g, m) { const d = gen(g, m, "am", { body: [0.07, 0.1, 0.6], bodyMat: m.metal, barrel: 0.75, barrelR: 0.022, mag: [0.04, 0.12, 0.08], stock: 0.35, twoHand: 0.4, scope: true, scopeL: 0.4 }); part(g, "am.brake", () => B(0.07, 0.045, 0.09), m.steel, 0, 0.05, 1.07); d.muzzle = [0, 0.05, 1.12]; return d; },
+  hmg(g, m) { const d = gen(g, m, "hm", { body: [0.1, 0.12, 0.55], bodyMat: m.olive, barrel: 0.5, barrelR: 0.024, mag: [0.12, 0.12, 0.14], magX: 0.11, stock: 0.25, twoHand: 0.4 }); part(g, "hm.jacket", () => CY(0.035, 0.4, 8), m.metal, 0, 0.05, 0.6); return d; },
+  musket(g, m) { return gen(g, m, "mk", { body: [0.04, 0.055, 0.3], bodyMat: m.wood, barrel: 0.75, barrelR: 0.013, stock: 0.35, stockMat: m.wood, foreMat: m.wood, twoHand: 0.4, noMag: true }); },
+  railgun(g, m) { const d = gen(g, m, "rg", { body: [0.07, 0.1, 0.55], bodyMat: m.white, barrel: 0.35, mag: [0.04, 0.05, 0.1], magMat: m.cyan, stock: 0.2, twoHand: 0.32, scope: true }); for (const z of [0.45, 0.55, 0.65]) part(g, "rg.c" + z, () => CY(0.04, 0.025, 14), m.cyan, 0, 0.05, z); return d; },
+  flaregun(g, m) { part(g, "fg.grip", () => B(0.032, 0.1, 0.045), m.red, 0, -0.01, 0, -0.25); part(g, "fg.body", () => B(0.04, 0.05, 0.1), m.red, 0, 0.05, 0.04); part(g, "fg.barrel", () => CY(0.026, 0.14, 12), m.orange, 0, 0.06, 0.15); return { muzzle: [0, 0.06, 0.23] }; },
+  snowball(g, m) { const d = gen(g, m, "sb", { body: [0.12, 0.12, 0.35], bodyMat: m.cyan, barrel: 0.15, barrelR: 0.04, barrelMat: m.white, noMag: true, twoHand: 0.25 }); part(g, "sb.hopper", () => new THREE.SphereGeometry(0.08, 10, 8), m.white, 0, 0.16, 0.05, 0, "payload"); return d; },
+  slingshot(g, m) { part(g, "sl.handle", () => CY(0.014, 0.12, 6).rotateX(Math.PI / 2), m.wood, 0, 0, 0); for (const x of [-0.035, 0.035]) part(g, "sl.f" + x, () => CY(0.01, 0.08, 6).rotateX(Math.PI / 2), m.wood, x, 0.09, 0.02); part(g, "sl.band", () => B(0.07, 0.006, 0.01), m.rubber, 0, 0.13, 0.02); return { muzzle: [0, 0.13, 0.05] }; },
+  katana(g, m) { part(g, "kt.grip", () => B(0.025, 0.025, 0.24), m.poly, 0, 0, 0.02); part(g, "kt.guard", () => B(0.07, 0.015, 0.07), m.gold, 0, 0, 0.15); part(g, "kt.blade", () => B(0.006, 0.03, 0.75), m.steel, 0, 0, 0.53); return { muzzle: [0, 0, 0.9] }; },
+  sledge(g, m) { part(g, "sg.handle", () => B(0.03, 0.03, 0.8), m.wood, 0, 0, 0.25); part(g, "sg.head", () => B(0.1, 0.1, 0.22), m.metal, 0, 0, 0.66, Math.PI / 2); return { muzzle: [0, 0, 0.75] }; },
+  guitar(g, m) { part(g, "gt.neck", () => B(0.04, 0.02, 0.45), m.wood, 0, 0, 0.12); part(g, "gt.body", () => B(0.26, 0.05, 0.32), m.red, 0, 0, 0.5); part(g, "gt.head", () => B(0.05, 0.02, 0.1), m.poly, 0, 0, -0.14); return { muzzle: [0, 0, 0.68] }; },
+  shovel(g, m) { part(g, "sv.handle", () => B(0.025, 0.025, 0.6), m.wood, 0, 0, 0.15); part(g, "sv.blade", () => B(0.17, 0.01, 0.22), m.metal, 0, 0, 0.56); return { muzzle: [0, 0, 0.68] }; },
+  molotov(g, m) { part(g, "ml.bottle", () => CY(0.035, 0.16, 10).rotateX(Math.PI / 2), m.green, 0, 0, 0); part(g, "ml.rag", () => B(0.025, 0.06, 0.025), m.tan, 0, 0.1, 0); return { muzzle: [0, 0, 0.04] }; },
   nanmidas(g, m) { // pistolet doré à canon long, gravures sombres
     part(g, "nm.grip", () => B(0.032, 0.11, 0.045), m.darkGold, 0, -0.012, -0.004, -0.3);
     part(g, "nm.frame", () => B(0.036, 0.055, 0.12), m.gold, 0, 0.05, 0.05);
@@ -333,6 +358,21 @@ const BUILDERS = {
     return {};
   },
 };
+
+/** Gabarit d'arme à feu : o = { body:[l,h,L], bodyMat, bodyZ, barrel (longueur), barrelR, barrelMat, mag:[l,h,L], magY, magZ, magX, magMat, noMag,
+ *  stock (longueur), stockMat, foreMat, twoHand (z de la main gauche), scope, scopeL, grip }. Les pièces sont fusionnées ensuite (bake). */
+function gen(g, m, id, o) {
+  const [bw, bh, bl] = o.body, bz = (o.bodyZ ?? 0) + bl / 2 - 0.06, top = 0.03 + bh;
+  part(g, id + ".grip", () => B(0.032, o.grip || 0.11, 0.045), m.poly, 0, -0.015, 0, -0.25);
+  part(g, id + ".body", () => B(bw, bh, bl), o.bodyMat || m.metal, 0, 0.03 + bh / 2, bz);
+  const front = bz + bl / 2, br = o.barrelR || 0.012, bLen = o.barrel || 0.1, by = 0.03 + bh * 0.6;
+  part(g, id + ".barrel", () => CY(br, bLen, 10), o.barrelMat || m.steel, 0, by, front + bLen / 2);
+  if (o.foreMat) part(g, id + ".fore", () => B(bw * 0.9, bh * 0.6, bLen * 0.55), o.foreMat, 0, by - bh * 0.35, front + bLen * 0.28);
+  if (!o.noMag && o.mag) part(g, id + ".mag", () => B(...o.mag), o.magMat || m.metal, o.magX || 0, o.magY ?? -o.mag[1] / 2 + 0.01, o.magZ ?? 0.07, 0, "mag");
+  if (o.stock) part(g, id + ".stock", () => B(bw * 0.8, bh * 1.1, o.stock), o.stockMat || m.poly, 0, 0.02, bz - bl / 2 - o.stock / 2, 0, "stock");
+  if (o.scope) part(g, id + ".scope", () => CY(0.022, o.scopeL || 0.2, 12), m.poly, 0, top + 0.03, bz);
+  return { muzzle: [0, by, front + bLen], fore: o.twoHand ?? null, top: [0, top, bz], under: [0, 0.02, front - 0.05] };
+}
 
 /** Accessoires visibles des mods (silencieux, lunettes, poignée…). */
 function addMods(g, data, mods, m) {
@@ -413,6 +453,9 @@ export function itemIcon(kind) {
     lmg: SVG.rifle, ricochet: SVG.rifle, shotgun: SVG.shotgun, tacshotgun: SVG.shotgun, sniper_tac: SVG.sniper, sniper_heavy: SVG.sniper, rpg: SVG.rpg,
     flamethrower: "🔥", dmr: SVG.sniper, burst: SVG.rifle, doublebarrel: SVG.shotgun, crossbow: "🏹", axe: "🪓", machete: "🗡️", grenadelauncher: SVG.rpg, chicken: "🐔", sausage: "🌭", pillow: "🛏️", knife: "🔪", bat: "🏏", baton: "⚡", pan: "🍳", grenade: "💣", bandage: "🩹", kit: "➕", fists: "✊",
     nanmidas: '<svg viewBox="0 0 40 24"><path d="M2 6h36v5H16l-2 10H8l2-10H2z" fill="#e0b040"/></svg>', uzi: SVG.smg, minigun: SVG.rifle,
+    deagle: SVG.pistol, autopistol: SVG.pistol, derringer: SVG.pistol, flaregun: "🧨", pdw: SVG.smg, vector: SVG.smg, bullpup: SVG.rifle, battlerifle: SVG.rifle, carbine: SVG.rifle,
+    lever: SVG.sniper, autoshotgun: SVG.shotgun, sawedoff: SVG.shotgun, semisniper: SVG.sniper, antimat: SVG.sniper, hmg: SVG.rifle, musket: SVG.sniper, railgun: SVG.rifle,
+    snowball: "❄️", slingshot: "🪃", katana: "⚔️", sledge: "🔨", guitar: "🎸", shovel: "⛏️", molotov: "🍶",
     smoke: "💨", shock: "🌀", shield_small: "🧪", shield_big: "🫙", vest: "🦺", alcohol: "🍾", apple: "🍎", coffee: "☕" };
   return map[kind] || "·";
 }

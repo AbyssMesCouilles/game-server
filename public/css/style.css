@@ -653,3 +653,22 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; }
 .esc-item { transition: background .12s, padding-left .12s; }
 .esc-item:hover { padding-left: 22px; }
 .esc-item .muted { font-size: 11px; }
+
+/* Gilet pare-balles : durabilité (grise), séparée du bouclier */
+.stat-bar.ar > div { background: linear-gradient(90deg, #6a7078, #cfd6dc); }
+.ar-row #arText { color: #cfd6dc; }
+/* Super légendaire (Nan Midas) : jaune vif qui pulse */
+@keyframes superLeg { 0%, 100% { box-shadow: inset 0 -6px 0 #ffe600, 0 0 10px rgba(255,230,0,0.45); } 50% { box-shadow: inset 0 -6px 0 #fff27a, 0 0 22px rgba(255,230,0,0.9); } }
+.hb-slot[style*="#ffe600"], .inv-slot[style*="#ffe600"] { animation: superLeg 1.4s ease-in-out infinite; border-color: #ffe600 !important; }
+.wcard[style*="#ffe600"] .wc-name, .wcard[style*="#ffe600"] .wc-rar { text-shadow: 0 0 10px rgba(255,230,0,0.8); }
+
+/* Lobby : statut des amis sous leur nom */
+.lobby-name .ln-st { display: block; font-size: 10px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: #ffcf6a; }
+.lobby-name .ln-st.on { color: #4fd18b; }
+.lobby-name .ln-st.off { color: #8a929c; }
+.lobby-name.offline { opacity: 0.6; }
+
+/* Glisser un objet hors de l'inventaire pour le jeter */
+body.inv-dragging::after { content: "Glisse hors du panneau pour jeter"; position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 40; padding: 8px 16px; border-radius: 6px; background: rgba(9,12,17,0.85); border: 1px dashed rgba(255,255,255,0.35); color: var(--muted); font-weight: 600; pointer-events: none; }
+body.inv-drop-out::after { content: "Lâche pour jeter au sol"; color: #fff; border-color: #ff6a4a; background: rgba(160,40,30,0.85); }
+body.inv-drop-out #inventory { outline: 2px dashed rgba(255,106,74,0.7); outline-offset: 6px; }
