@@ -298,6 +298,22 @@ function availableEmotes() {
   if (set?.length) return set.map(id => EMOTES.find(e => e.id === id)).filter(Boolean); // emotes choisies dans le casier
   return EMOTES.filter(e => !e.quest || u.includes(e.id));
 }
+// ---------- Casier : sous-onglets (une seule grille à la fois) et filtre débloqués / à débloquer ----------
+let lockerTab = "skins", lockerFilter = "all";
+function applyLockerFilter() {
+  const sel = { skins: "#skinGrid .skin", bags: "#bagGrid .bag", emotes: "#emoteGrid > *" }[lockerTab];
+  document.querySelectorAll(sel).forEach(el => { const locked = el.classList.contains("locked") || !!el.querySelector(".lock, svg.lock") || /🔒/.test(el.textContent) && !el.classList.contains("on");
+    el.style.display = lockerFilter === "all" || (lockerFilter === "locked") === locked ? "" : "none"; });
+  const cnt = (all, own) => `${own}/${all}`;
+  const u = net.me?.unlocked || {};
+  const set = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; }; // n'écrit que si ça change (sinon l'observateur boucle)
+  set("ltSkins", cnt(SKINS.length, (u.skins || []).length)); set("ltBags", cnt(BAGS.length, (u.bags || []).length));
+  set("ltEmotes", cnt(EMOTES.length, EMOTES.filter(e => !e.quest || (u.emotes || []).includes(e.id)).length));
+}
+$("lockerTabs").addEventListener("click", e => { const b = e.target.closest("[data-lt]"); if (!b) return; lockerTab = b.dataset.lt;
+  $("lockerTabs").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); document.querySelectorAll(".locker-pane").forEach(p => p.classList.toggle("hidden", p.dataset.pane !== lockerTab)); audio.play("click"); applyLockerFilter(); });
+$("lockerFilter").addEventListener("click", e => { const b = e.target.closest("[data-lf]"); if (!b) return; lockerFilter = b.dataset.lf; $("lockerFilter").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); audio.play("click"); applyLockerFilter(); });
+new MutationObserver(() => applyLockerFilter()).observe($("tab-skins"), { childList: true, subtree: true });
 /** Casier : sacs à dos (débloqués = cliquables ; verrouillés = quête affichée). */
 function renderBags() {
   const unl = net.me?.unlocked?.bags || ["none"], cur = net.me?.bag || "none";
@@ -389,7 +405,7 @@ function updateLobbyLabels() {
   const v = new THREE.Vector3();
   for (const lm of lobbyMembers.values()) {
     v.copy(lm.char.root.position); v.y += 2.05; v.project(camera);
-    lm.label.style.display = state === "lobby" && v.z < 1 ? "" : "none";
+    lm.label.style.display = state === "lobby" && v.z < 1 && !$("tab-play").classList.contains("hidden") ? "" : "none"; // noms des amis : seulement sur l'onglet Jouer
     lm.label.style.left = `${(v.x * 0.5 + 0.5) * innerWidth}px`; lm.label.style.top = `${(-v.y * 0.5 + 0.5) * innerHeight}px`;
   }
 }
