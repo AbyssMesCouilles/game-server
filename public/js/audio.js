@@ -493,9 +493,50 @@ class AudioEngine {
     dly.delayTime.value = 0.3;
     return { K, bus, stop: () => { try { bus.gain.setTargetAtTime(0, ctx.currentTime, 0.12); setTimeout(() => nodes.forEach(n => { try { n.stop(); } catch {} }), 600); } catch {} } };
   }
+  /** Voix synthétique (formants) : rire, « youhou »… f0 = hauteur, formants = timbre de la voyelle. */
+  voice(d, f0, f1, len, vowel = "a", v = 1, dest) {
+    const ctx = this.ctx, t = ctx.currentTime + 0.05 + d, F = { a: [800, 1200], o: [500, 900], u: [350, 800], i: [300, 2300], e: [450, 1900] }[vowel];
+    const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5 * v, t + 0.02); g.gain.setTargetAtTime(0.0001, t + len * 0.8, 0.04);
+    for (const [fq, q, gg] of [[F[0], 8, 1], [F[1], 10, 0.5]]) { const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = fq; f.Q.value = q; const fg = ctx.createGain(); fg.gain.value = gg; o.connect(f).connect(fg).connect(g); }
+    const br = this.ctx.createBufferSource(); br.buffer = this.noiseBuf; const bf = ctx.createBiquadFilter(); bf.type = "bandpass"; bf.frequency.value = F[1]; const bg = ctx.createGain(); bg.gain.value = 0.15; br.connect(bf).connect(bg).connect(g); br.start(t); br.stop(t + len + 0.1);
+    g.connect(dest); o.start(t); o.stop(t + len + 0.2);
+  }
   dance(style, opts = {}) {
     if (!this.ctx || this.ctx.state !== "running") return () => {};
+    // la musique du menu se coupe pendant une emote sonore, puis revient
+    const mb = this.musicBus.gain; mb.cancelScheduledValues(this.ctx.currentTime); mb.setTargetAtTime(0, this.ctx.currentTime, 0.15);
+    const restore = () => { if (this.musicOn && settings.lobbyMusic !== false) { mb.cancelScheduledValues(this.ctx.currentTime); mb.setTargetAtTime(1, this.ctx.currentTime + 0.3, 0.6); } };
+    const st = this.danceInner(style, opts);
+    let done = false; const end = () => { if (done) return; done = true; st(); restore(); };
+    setTimeout(end, (opts.dur || 9) * 1000); return end;
+  }
+  danceInner(style, opts = {}) {
     const dest = this.out(opts.vol ?? 0.9, opts.pan || 0), { K, stop } = this.musicKit(dest), LEN = 7.9;
+    if (style === "victory") { // « Youhouuu ! » + petite fanfare
+      this.voice(0.05, 320, 520, 0.28, "u", 0.9, dest); this.voice(0.36, 560, 380, 0.55, "u", 0.9, dest);
+      const b = 0.16; [[67, 0], [72, 1], [76, 2], [79, 3], [76, 5], [79, 6]].forEach(([m, i]) => K.lead(0.2 + i * b, m, i === 6 ? 0.6 : b * 0.9, 0.9)); K.kick(0.2); K.clap(0.2 + 4 * b); K.kick(0.2 + 6 * b);
+      return stop;
+    }
+    if (style === "mdr") { // rire moqueur : « ha ha ha » qui part dans les aigus puis s'essouffle
+      let t = 0; for (let i = 0; i < 11; i++) { const f = 210 + (i < 6 ? i * 18 : (11 - i) * 14); this.voice(t, f * 1.08, f * 0.92, 0.12, i % 4 === 3 ? "e" : "a", 0.8, dest); t += 0.17 + (i > 7 ? 0.05 : 0); }
+      this.voice(t + 0.1, 240, 150, 0.5, "o", 0.6, dest); this.noise({ dur: 0.4, vol: 0.06, type: "highpass", f0: 1800, dest, delay: t + 0.6 }); // soupir
+      return stop;
+    }
+    if (style === "takel") { // musique de cirque (originale) : tuba oum-pa-pa + mélodie de kazoo
+      const b = 60 / 150, mel = [72, 71, 72, 69, 67, 69, 67, 64, 65, 67, 69, 71, 72, 74, 72, 67];
+      for (let i = 0; i * b / 2 < 3.9; i++) { const t = i * b / 2;
+        if (i % 2 === 0) K.bass(t, [48, 43][Math.floor(i / 8) % 2] - (i % 4 === 2 ? 5 : 0), b * 0.4, "square", 600, 0.9); else K.pluck(t, 60 + (Math.floor(i / 8) % 2 ? -5 : 0), b * 0.3, 0.6, "triangle");
+        K.lead(t, mel[i % mel.length], b * 0.45, 0.8); if (i % 4 === 0) K.hat(t, true, 0.5); }
+      return stop;
+    }
+    if (style === "moonwalk") { // mini jingle disco : basse funky, charleston, accord stab, « hee-hee »
+      const b = 60 / 116;
+      for (let i = 0; i * b / 4 < 3.9; i++) { const t = i * b / 4, step = i % 16; if (step % 4 === 0) K.kick(t, 0.8); if (step % 2 === 1) K.hat(t, step % 4 === 3, 0.7); if (step === 4 || step === 12) K.clap(t, 0.7);
+        if ([0, 3, 6, 10, 13].includes(step)) K.bass(t, [40, 40, 43, 45, 47][[0, 3, 6, 10, 13].indexOf(step)], b / 4 * 1.5, "sawtooth", 1200, 0.9); if (step === 0) K.chord(t, [64, 67, 71, 74], b, 0.9, 3500); }
+      this.voice(1.1, 900, 1300, 0.22, "i", 0.6, dest);
+      return stop;
+    }
     if (style === "guitar") { // rock : batterie, power chords saturés, palm-mute, solo sur le refrain
       const b = 60 / 140, riff = [40, 40, 43, 40, 45, 43, 38, 40];
       for (let i = 0; i * b / 2 < LEN; i++) { const t = i * b / 2, bar = Math.floor(i / 8), n = riff[Math.floor(i / 4) % riff.length];

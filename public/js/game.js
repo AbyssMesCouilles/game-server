@@ -321,6 +321,7 @@ export class PlaygroundGame {
     const imp = new THREE.Vector3(m.impulse?.x || 0, m.impulse?.y || 0, m.impulse?.z || 0);
     if (Math.hypot(imp.x, imp.z) < 2) { const a = Math.random() * Math.PI * 2; imp.x += Math.cos(a) * 2; imp.z += Math.sin(a) * 2; }
     imp.y = Math.max(imp.y, 3.2);
+    if (imp.length() > 13) imp.setLength(13); // armes énormes (Nan Midas) : pas de corps qui part en vrille (ni la caméra)
     const me = this.room.state.players.get(this.sid);
     if (m.victimSid === this.sid) {
       this.dead = true; this.climb = this.mantle = null; this.crouching = false; this.closeWheel(false); this.cancelHeal(true);
@@ -474,6 +475,7 @@ export class PlaygroundGame {
     if (this.bound("zoom", c) && this.aiming && this.st.extraZoom) { this.extraZoom = !this.extraZoom; audio.play("click", { vol: 0.5 }); }
     if (this.bound("sprint", c) && settings.sprintMode === "toggle") this.sprintOn = !this.sprintOn;
     if (this.bound("crouch", c) && this.downT <= 0 && this.stunT <= 0) {
+      if (this.slide) { this.cancelSlide(); return; }
       if (this.anim === "sprint" && this.onGround && this.slideCd <= 0) { this.startSlide(); this.sprintOn = false; }
       else { if (settings.crouchMode === "toggle") this.crouchOn = !this.crouchOn; audio.play("crouch", { vol: 0.7 }); }
     }
@@ -563,6 +565,11 @@ export class PlaygroundGame {
   }
 
   // ---------------- Glissade ----------------
+  /** Annule la glissade : on se relève en gardant un peu d'élan ; le tir reste bloqué 0,35 s (pas d'abus glisser-tirer). */
+  cancelSlide() {
+    if (!this.slide) return; this.slide = null; this.slideExit = 0.4; this.slideHold = true; this.crouchOn = false;
+    this.nextShot = Math.max(this.nextShot || 0, performance.now() + 350); this.meleeReady = Math.max(this.meleeReady || 0, performance.now() + 350); audio.play("crouch", { vol: 0.6 });
+  }
   startSlide() {
     const dir = new THREE.Vector3(this.vel.x, 0, this.vel.z); if (dir.lengthSq() < 1) return; dir.normalize();
     this.slide = { t: 0, dir }; this.slideCd = SLIDE.cooldown; this.crouching = true; this.cancelHeal();
@@ -1099,7 +1106,7 @@ export class PlaygroundGame {
       if (b.max.y <= prevY + STEP + 0.01 && b.max.y > groundY) { groundY = b.max.y; mat = b.mat; }
       else if (this.vel.y > 0 && b.min.y >= prevY + height - 0.05 && p.y + height > b.min.y) { p.y = b.min.y - height; this.vel.y = 0; }
     }
-    if (p.y <= groundY || (this.onGround && this.vel.y <= 0 && p.y - groundY < 0.25)) {
+    if (p.y <= groundY || (this.onGround && this.vel.y <= 0 && p.y - groundY < STEP + 0.05)) { // descente d'escalier : on reste collé aux marches
       p.y = groundY; if (this.vel.y < 0) this.vel.y = 0; this.onGround = true; this.groundMat = mat;
     } else this.onGround = false;
   }
@@ -1208,7 +1215,7 @@ export class PlaygroundGame {
     const sp = this.spectateTarget(); if (sp) tgt = sp.char.root.position.clone().setY(sp.char.root.position.y + 1.55); // spectateur : on suit un joueur
     const pv = this.camPivot, kxz = Math.min(1, dt * (rag ? 8 : 30));
     pv.x += (tgt.x - pv.x) * kxz; pv.z += (tgt.z - pv.z) * kxz;
-    pv.y += (tgt.y - pv.y) * Math.min(1, dt * (rag ? 8 : 18));
+    const dy = tgt.y - pv.y; pv.y += dy * Math.min(1, dt * (rag ? 8 : this.onGround && Math.abs(dy) < 0.6 ? 9 : 18)); // marches : la caméra monte et descend en douceur
 
     // Balancement de tête en marchant / courant
     let bobY = 0, bobX = 0, bobRoll = 0;

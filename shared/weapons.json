@@ -477,7 +477,7 @@
    "kick": 0.12,
    "kickSide": 0.02,
    "bloom": 0,
-   "sway": 0.004,
+   "sway": 0.0012,
    "zoom": 0.3,
    "loud": 1.6,
    "snd": "sniper",
@@ -507,7 +507,7 @@
    "kick": 0.22,
    "kickSide": 0.04,
    "bloom": 0,
-   "sway": 0.011,
+   "sway": 0.0033,
    "zoom": 0.24,
    "move": 0.88,
    "loud": 2.6,
@@ -638,8 +638,8 @@
     "radius": 0.35,
     "life": 5,
     "explode": {
-     "r": 3.4,
-     "dmg": 170
+     "r": 3,
+     "dmg": 85
     }
    },
    "spread": {
@@ -654,7 +654,11 @@
    "zoom": 0.7,
    "loud": 0.9,
    "snd": "chicken",
-   "spawn": 2
+   "spawn": 1,
+   "rarities": [
+    "epic",
+    "legendary"
+   ]
   },
   "sausage": {
    "name": "Canon à saucisses",
@@ -878,7 +882,7 @@
    "kick": 0.05,
    "kickSide": 0.012,
    "bloom": 0.006,
-   "sway": 0.002,
+   "sway": 0.0006,
    "zoom": 0.4,
    "loud": 1.3,
    "snd": "ak",
@@ -1591,7 +1595,7 @@
    "loud": 1,
    "snd": "sniper",
    "spawn": 6,
-   "sway": 0.005
+   "sway": 0.0015
   },
   "lever": {
    "name": "Carabine à levier",
@@ -1715,7 +1719,7 @@
    "loud": 1,
    "snd": "sniper",
    "spawn": 3,
-   "sway": 0.005
+   "sway": 0.0015
   },
   "antimat": {
    "name": "Anti-matériel",
@@ -1746,7 +1750,7 @@
    "loud": 2.8,
    "snd": "sniper_heavy",
    "spawn": 1,
-   "sway": 0.013,
+   "sway": 0.0039,
    "move": 0.82,
    "rarities": [
     "epic",

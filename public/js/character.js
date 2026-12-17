@@ -32,15 +32,15 @@ export function setLiteSkins(on) { liteTextures = !!on; }
 export const EMOTES = [
   { id: "wave", label: "Coucou", icon: "👋", dur: 2.4 },
   { id: "dance", label: "Danse", icon: "🕺", dur: 8, music: true },
-  { id: "mdr", label: "MDRRR", icon: "🤣", dur: 3.2 },
-  { id: "takel", label: "Take the L", icon: "🫵", dur: 4 },
+  { id: "mdr", label: "MDRRR", icon: "🤣", dur: 3.2, music: true },
+  { id: "takel", label: "Take the L", icon: "🫵", dur: 4, music: true },
   { id: "pullups", label: "Tractions", icon: "🧗", dur: 5 },
   { id: "sit", label: "Assis", icon: "🪑", dur: 7 },
-  { id: "moonwalk", label: "Moonwalk", icon: "🌙", dur: 4 },
+  { id: "moonwalk", label: "Moonwalk", icon: "🌙", dur: 4, music: true },
   { id: "salute", label: "Salut", icon: "🫡", dur: 2.2 },
   { id: "clap", label: "Bravo", icon: "👏", dur: 2.4 },
   { id: "shrug", label: "Bof", icon: "🤷", dur: 1.8 },
-  { id: "victory", label: "Victoire", icon: "🙌", dur: 2.6 },
+  { id: "victory", label: "Victoire", icon: "🙌", dur: 2.6, music: true },
   { id: "disco", label: "Disco", icon: "🪩", dur: 8, music: true },
   { id: "robot", label: "Robot", icon: "🤖", dur: 8, music: true },
   // débloquées par les quêtes
@@ -453,7 +453,9 @@ export class Character {
       const r = m.userData.rest, base = m.userData.styleBase ??= { color: r.color.clone(), emissive: r.emissive.clone(), metal: m.metalness, rough: m.roughness, ei: m.emissiveIntensity };
       r.color.copy(base.color); r.emissive.copy(base.emissive); m.metalness = base.metal; m.roughness = base.rough; m.emissiveIntensity = base.ei;
       if (style === "ombre") { r.color.multiplyScalar(0.3); m.roughness = 0.95; }
-      else if (style === "neon") { r.emissive.copy(base.color).multiplyScalar(0.9); r.color.multiplyScalar(0.25); m.emissiveIntensity = 1.4; }
+      else if (style === "neon") { // couleur vive propre au skin (avant : les skins texturés devenaient tout blancs)
+        const hsl = base.color.getHSL({}), hue = hsl.s > 0.25 ? hsl.h : ([...s.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 360) / 360;
+        r.color.multiplyScalar(0.3); r.emissive.setHSL(hue, 1, 0.5).multiplyScalar(0.45); m.emissiveIntensity = 1; m.roughness = 0.3; }
       else if (style === "or") { r.color.lerp(GOLD, 0.75); m.metalness = 0.9; m.roughness = 0.25; }
       m.color.copy(r.color); m.emissive.copy(r.emissive);
     }
@@ -487,8 +489,17 @@ export class Character {
     if ((state === "jump" || state === "fall") && this.state !== "jump" && this.state !== "fall") this.airT = 0;
     this.state = state;
   }
-  playEmote(id) { if (EMOTE_DUR[id]) { this.overlay = { id, t: 0 }; this.state = "emote"; } }
-  cancelEmote() { this.overlay = null; if (this.state === "emote") this.state = "idle"; }
+  playEmote(id) {
+    if (!EMOTE_DUR[id]) return; this.overlay = { id, t: 0 }; this.state = "emote";
+    if (id === "pullups") { // barre de traction qui apparaît au-dessus de la tête
+      if (!this.pullBar) { const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0x9aa1a8, metalness: 0.8, roughness: 0.3 });
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.1, 10), m); bar.rotation.z = Math.PI / 2; bar.position.y = 2.25; g.add(bar);
+        for (const x of [-0.55, 0.55]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.25, 8), m); post.position.set(x, 1.125, 0); g.add(post); }
+        g.traverse(o => { if (o.isMesh) o.castShadow = true; }); this.pullBar = g; this.root.add(g); }
+      this.pullBar.visible = true;
+    }
+  }
+  cancelEmote() { this.overlay = null; if (this.state === "emote") this.state = "idle"; if (this.pullBar) this.pullBar.visible = false; }
   get emoting() { return !!this.overlay; }
   punch() { this.punchT = 0; this.punchSide = -this.punchSide; }
   recoil() { this.recoilT = 0; if (WDEF[this.weapon]?.anim === "raise") this.raiseT = 0; }
