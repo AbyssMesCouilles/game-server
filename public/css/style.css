@@ -801,3 +801,6 @@ body.inv-drop-out #inventory { outline: 2px dashed rgba(255,106,74,0.7); outline
 .contracts-col .quest { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
 .contracts-col .q-reward { display: flex; align-items: center; gap: 8px; }
 .contracts-col .q-reward .pin { margin-left: auto; }
+.music-vol { position: fixed; right: 58px; bottom: 24px; z-index: 12; width: 110px; accent-color: var(--accent); opacity: 0.6; transition: opacity .15s; cursor: pointer; }
+.music-vol:hover { opacity: 1; }
+.music-btn.hidden + .music-vol { display: none; }

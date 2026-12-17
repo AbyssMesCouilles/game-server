@@ -181,6 +181,10 @@ function loading(text) { show("loading", !!text); if (text) $("loadingText").tex
 
 // ---------- Lobby ----------
 const paintMusicBtn = () => { const on = settings.lobbyMusic !== false; $("musicBtn").classList.toggle("off", !on); $("musicBtn").title = on ? "Couper la musique du lobby" : "Remettre la musique du lobby"; };
+// curseur de volume de la musique, à côté du bouton ♫ (même réglage que Paramètres > Audio > Musique)
+$("musicVol").value = settings.volMusic;
+$("musicVol").addEventListener("input", e => { settings.volMusic = Number(e.target.value); saveSettings("volMusic"); if (settings.volMusic > 0 && settings.lobbyMusic === false) { settings.lobbyMusic = true; saveSettings("lobbyMusic"); audio.setLobbyMusic(true); paintMusicBtn(); } });
+onSettingsChange(k => { if (k === "volMusic") $("musicVol").value = settings.volMusic; });
 $("musicBtn").onclick = () => { settings.lobbyMusic = settings.lobbyMusic === false; saveSettings("lobbyMusic"); audio.setLobbyMusic(settings.lobbyMusic); paintMusicBtn(); };
 function enterLobby() {
   state = "lobby"; show("lobby"); show("hud", false); document.body.classList.remove("menu-open"); show("musicBtn"); paintMusicBtn();
