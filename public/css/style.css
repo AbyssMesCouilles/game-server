@@ -852,3 +852,5 @@ body.inv-drop-out #inventory { outline: 2px dashed rgba(255,106,74,0.7); outline
 .np-album { font-size: 12px; opacity: .85; }
 .pc-npcover { margin: 6px 22px 0; }
 .np-ctx { font-size: 12px; } .np-ctx a { color: #1ed760; text-decoration: none; } .np-ctx a:hover { text-decoration: underline; }
+.pc-np { flex-wrap: wrap; } .np-prog { flex-basis: 100%; display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.np-bar { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.15); overflow: hidden; } .np-bar > div { height: 100%; background: #1ed760; width: 0; transition: width .25s linear; }

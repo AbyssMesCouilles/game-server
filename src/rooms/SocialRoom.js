@@ -95,11 +95,11 @@ class SocialRoom extends Room {
     });
     this.onMessage("profile:get", (client, id) => {
       const a = accounts.byId.get(String(id)); if (!a) return;
-      const o = this.online.get(a.id); client.send("profile", { ...progression.profileOf(a), online: !!o, status: o?.status || "offline", np: o?.np && Date.now() - o.np.at < 120000 ? o.np : null });
+      const o = this.online.get(a.id); client.send("profile", { ...progression.profileOf(a), online: !!o, status: o?.status || "offline", np: o?.np && Date.now() - o.np.at < (o.np.playing ? 120000 : 600000) ? { ...o.np, pos: o.np.pos + (o.np.playing ? Date.now() - o.np.at : 0) } : null }) // position actuelle calculée côté serveur;
     });
     this.onMessage("profile:np", (client, m) => { // titre en cours d'écoute (Spotify), gardé en mémoire seulement
       const o = this.online.get(client.userData.acc.id); if (!o) return;
-      o.np = m && typeof m.title === "string" ? { title: m.title.slice(0, 120), artist: String(m.artist || "").slice(0, 120), album: String(m.album || "").slice(0, 120), ctx: m.ctx && typeof m.ctx === "object" && ["playlist", "album", "artist", "collection"].includes(m.ctx.type) ? { type: m.ctx.type, name: String(m.ctx.name || "").slice(0, 100), url: /^https:\/\/open\.spotify\.com\//.test(m.ctx.url || "") ? m.ctx.url : "" } : null, art: /^https:\/\/([a-z0-9-]+\.)*(scdn\.co|spotifycdn\.com)\//.test(m.art || "") || (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.art || "") && m.art.length < 20000) ? m.art : "", url: /^https:\/\/open\.spotify\.com\//.test(m.url || "") ? m.url : "", at: Date.now() } : null;
+      o.np = m && typeof m.title === "string" ? { playing: !!m.playing, pos: Math.max(0, Number(m.pos) || 0), dur: Math.max(0, Number(m.dur) || 0), title: m.title.slice(0, 120), artist: String(m.artist || "").slice(0, 120), album: String(m.album || "").slice(0, 120), ctx: m.ctx && typeof m.ctx === "object" && ["playlist", "album", "artist", "collection"].includes(m.ctx.type) ? { type: m.ctx.type, name: String(m.ctx.name || "").slice(0, 100), url: /^https:\/\/open\.spotify\.com\//.test(m.ctx.url || "") ? m.ctx.url : "" } : null, art: /^https:\/\/([a-z0-9-]+\.)*(scdn\.co|spotifycdn\.com)\//.test(m.art || "") || (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.art || "") && m.art.length < 20000) ? m.art : "", url: /^https:\/\/open\.spotify\.com\//.test(m.url || "") ? m.url : "", at: Date.now() } : null;
     });
     this.onMessage("shop:get", client => { const me = client.userData.acc; progression.ensure(me); const { nextMidnight } = require("../shop").parisDay(); client.send("shop", { items: require("../shop").rotation(), coins: me.coins || 0, next: nextMidnight }); });
     this.onMessage("shop:buy", (client, id) => {

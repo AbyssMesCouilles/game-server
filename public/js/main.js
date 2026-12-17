@@ -207,7 +207,10 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
 $("playerChip").onclick = () => { audio.play("click"); openMyProfile(); };
 // ---------- Profil : bannière, tag, description, photo, musique ----------
 // Mon profil s'affiche comme les autres le voient ; le stylo passe en édition (brouillon), « Confirmer » enregistre.
-let profileView = null, myNp = null;
+let profileView = null, myNp = null, npClock = null;
+const fmtMs = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+function tickNp() { const c = npClock, cur = $("npCur"); if (!c || !cur) return; const pos = Math.min(c.dur, c.pos + (c.playing ? performance.now() - c.t : 0)); cur.textContent = fmtMs(pos); $("npFill").style.width = (pos / c.dur * 100).toFixed(1) + "%"; }
+setInterval(tickNp, 250);
 function openMyProfile(opts = {}) {
   const me = net.me || {};
   profileView = { mine: true, edit: !!opts.edit, draft: null };
@@ -237,7 +240,11 @@ function renderProfile() {
   else { $("pcBio").textContent = p?.bio || (V.mine ? "Pas encore de description. Clique le stylo ✎ pour en écrire une." : ""); $("pcBio").classList.toggle("muted", !p?.bio); }
   const np = p?.np; show("pcNp", !!np && !V.edit); show("pcNpCover", !!(V.mine && np?.local && !V.edit));
   if (V.mine && np?.local) $("pcNpCover").innerHTML = `<label class="btn small ghost">🖼️ ${np.art ? "Changer" : "Ajouter"} la pochette de ce fichier local<input id="npCoverIn" type="file" accept="image/*" hidden></label>`;
-  if (np) $("pcNp").innerHTML = `${np.art ? `<img src="${np.art}" alt="">` : "<span class='np-ico'>♫</span>"}<div><div class="muted">EN ÉCOUTE SUR SPOTIFY</div><b>${pesc(np.title)}</b><div class="muted">${pesc(np.artist)}</div>${np.album && np.album !== np.title ? `<div class="muted np-album">💿 ${pesc(np.album)}</div>` : ""}${np.ctx?.name && !(np.ctx.type === "album" && np.ctx.name === np.album) ? `<div class="muted np-ctx">${{ playlist: "📃 Playlist", album: "💿 Album", artist: "🎤 Artiste", collection: "💚" }[np.ctx.type]} ${np.ctx.url ? `<a href="${np.ctx.url}" target="_blank" rel="noopener">${pesc(np.ctx.name)}</a>` : pesc(np.ctx.name)}</div>` : ""}</div>${np.url ? `<a href="${np.url}" target="_blank" rel="noopener" class="mini">Écouter</a>` : ""}`;
+  if (np) $("pcNp").innerHTML = `${np.art ? `<img src="${np.art}" alt="">` : "<span class='np-ico'>♫</span>"}<div><div class="muted">${np.playing === false ? "⏸ EN PAUSE SUR SPOTIFY" : "EN ÉCOUTE SUR SPOTIFY"}</div><b>${pesc(np.title)}</b><div class="muted">${pesc(np.artist)}</div>${np.album && np.album !== np.title ? `<div class="muted np-album">💿 ${pesc(np.album)}</div>` : ""}${np.ctx?.name && !(np.ctx.type === "album" && np.ctx.name === np.album) ? `<div class="muted np-ctx">${{ playlist: "📃 Playlist", album: "💿 Album", artist: "🎤 Artiste", collection: "💚" }[np.ctx.type]} ${np.ctx.url ? `<a href="${np.ctx.url}" target="_blank" rel="noopener">${pesc(np.ctx.name)}</a>` : pesc(np.ctx.name)}</div>` : ""}</div>${np.url ? `<a href="${np.url}" target="_blank" rel="noopener" class="mini">Écouter</a>` : ""}`;
+  if (np && np.dur) { // barre de progression qui avance toute seule (position reçue + temps écoulé)
+    npClock = { pos: Math.min(np.pos || 0, np.dur), dur: np.dur, playing: np.playing !== false, t: performance.now() };
+    $("pcNp").insertAdjacentHTML("beforeend", `<div class="np-prog"><span id="npCur"></span><div class="np-bar"><div id="npFill"></div></div><span>${fmtMs(np.dur)}</span></div>`); tickNp();
+  } else npClock = null;
   const st = p?.stats || {};
   $("pcStats").innerHTML = p && !V.edit ? [["Éliminations", st.kills || 0], ["Parties", st.games || 0], ["Tirs à la tête", st.headshots || 0], ["Meilleure série", st.bestStreak || 0], ["Quêtes", p.quests || 0]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join("") : "";
   show("pcEdit", !!V.edit); if (V.edit) renderProfileEdit();

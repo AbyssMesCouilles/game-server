@@ -76,7 +76,14 @@ async function token() {
 // Toutes les 1,8 s (9 s si l'onglet est caché), + une vérification juste à la fin du morceau ; 429 = on ralentit.
 let spEndTimer = null, spLast = "", spBackoff = 0;
 function poll(cb) {
-  const send = np => { const k = np ? np.title + "|" + np.artist + "|" + (np.art || "").length + "|" + (np.ctx?.name || "") : ""; if (k !== spLast) { spLast = k; cb(np); } };
+  // renvoyé si le morceau change, pause/lecture, saut dans le morceau (écart > 2 s avec la position prévue), ou toutes les 30 s
+  let lastSent = null;
+  const send = np => {
+    const k = np ? np.title + "|" + np.artist + "|" + (np.art || "").length + "|" + (np.ctx?.name || "") + "|" + np.playing : "", now = Date.now();
+    const expected = lastSent?.np ? lastSent.np.pos + (lastSent.np.playing ? now - lastSent.t : 0) : 0;
+    const jumped = np && lastSent?.np && Math.abs(np.pos - expected) > 2000;
+    if (k !== spLast || jumped || (np && now - (lastSent?.t || 0) > 30000)) { spLast = k; lastSent = { np, t: now }; cb(np); }
+  };
   const tick = async () => {
     if (Date.now() < spBackoff) return;
     const at = await token(); if (!at) { spState = "error"; spErr = "session expirée, reconnecte Spotify"; return send(null); }
@@ -85,10 +92,10 @@ function poll(cb) {
       if (r.status === 204) { spState = "idle"; spErr = ""; return send(null); }
       if (r.status === 401 || r.status === 403) { spState = "error"; spErr = r.status === 403 ? "compte non autorisé : ajoute ton email Spotify dans User Management de l'app" : "session expirée, reconnecte Spotify"; return send(null); }
       if (r.status !== 200) { spState = "error"; spErr = "Spotify ne répond pas (" + r.status + ")"; return send(null); } const d = await r.json(), it = d?.item;
-      spState = d.is_playing && it ? "ok" : "idle"; spErr = "";
+      spState = it ? "ok" : "idle"; spErr = "";
       clearTimeout(spEndTimer); if (d.is_playing && it?.duration_ms && d.progress_ms != null) spEndTimer = setTimeout(tick, Math.max(500, it.duration_ms - d.progress_ms + 400)); // morceau suivant : vu tout de suite
-      if (!(d.is_playing && it)) return send(null);
-      const np = { title: it.name, artist: (it.artists || []).map(a => a.name).join(", "), album: it.album?.name || "", art: it.album?.images?.[it.album.images.length - 1]?.url || "", url: it.external_urls?.spotify || "", local: !!it.is_local };
+      if (!it) return send(null);
+      const np = { playing: !!d.is_playing, pos: d.progress_ms || 0, dur: it.duration_ms || 0, title: it.name, artist: (it.artists || []).map(a => a.name).join(", "), album: it.album?.name || "", art: it.album?.images?.[it.album.images.length - 1]?.url || "", url: it.external_urls?.spotify || "", local: !!it.is_local };
       if (!np.art) np.art = localCover(np) || await findCover(np, at) || await playlistCover(d.context, at); // fichier local : la pochette perso, sinon le même titre sur Spotify, sinon la cover de la playlist jouée // fichier local : pochette mise par le joueur, sinon celle du même titre sur Spotify
       np.ctx = await contextInfo(d.context, it, at); // d'où joue la musique : playlist, album, artiste
       send(np);
