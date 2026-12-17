@@ -12,6 +12,9 @@ function canvasTex(w, h, draw, repeatX = 1, repeatY = 1, srgb = true) {
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
+/** Texture procédurale gardée d'une partie à l'autre (avant : redessinée à chaque entrée en jeu, ~50 ms pour le sol de 1024²). */
+const TEXMEMO = new Map();
+function memoTex(key, make) { let t = TEXMEMO.get(key); if (!t) { t = make(); t.userData.keep = true; TEXMEMO.set(key, t); } return t; }
 function speckle(g, w, h, n, alpha, light = false) {
   for (let i = 0; i < n; i++) {
     const v = light ? 255 : 0;
@@ -52,7 +55,7 @@ function containerMaterials(hex) {
 }
 
 function groundMaterial(size = 1024) {
-  const map = canvasTex(size, size, (g, w, h) => {
+  const map = memoTex("ground" + size, () => canvasTex(size, size, (g, w, h) => {
     g.fillStyle = "#5a5852"; g.fillRect(0, 0, w, h);
     speckle(g, w, h, 60000, 0.25); speckle(g, w, h, 20000, 0.12, true);
     for (let i = 0; i < 30; i++) { // taches
@@ -67,17 +70,17 @@ function groundMaterial(size = 1024) {
       let x = Math.random() * w, y = Math.random() * h; g.moveTo(x, y);
       for (let k = 0; k < 8; k++) { x += (Math.random() - 0.5) * 40; y += (Math.random() - 0.5) * 40; g.lineTo(x, y); } g.stroke();
     }
-  }, 12, 12);
+  }, 12, 12));
   return new THREE.MeshLambertMaterial({ map }); // Lambert : bien moins coûteux, rendu identique sur un sol mat
 }
 
 function concreteMaterial() {
-  const map = canvasTex(512, 256, (g, w, h) => {
+  const map = memoTex("concrete", () => canvasTex(512, 256, (g, w, h) => {
     g.fillStyle = "#8d8a82"; g.fillRect(0, 0, w, h); speckle(g, w, h, 20000, 0.2); speckle(g, w, h, 8000, 0.15, true);
     for (let x = 0; x < w; x += 128) { g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(x, 0, 2, h); }
     const dirt = g.createLinearGradient(0, h, 0, 0); dirt.addColorStop(0, "rgba(50,45,35,0.5)"); dirt.addColorStop(0.4, "rgba(50,45,35,0)");
     g.fillStyle = dirt; g.fillRect(0, 0, w, h);
-  });
+  }));
   return new THREE.MeshLambertMaterial({ map });
 }
 
@@ -111,7 +114,7 @@ export function getWorld(renderer, M = MAP) {
   return built;
 }
 function disposeWorld(w) {
-  w.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map && !m.userData.shared) m.map.dispose(); m.dispose(); }); });
+  w.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map && !m.userData.shared && !m.map.userData.keep) m.map.dispose(); m.dispose(); }); });
   w.scene.background?.dispose?.(); w.scene.environment?.dispose?.();
 }
 
@@ -199,7 +202,7 @@ function themedGround(kind, lite, tint) {
 }
 
 function barrelMaterials() {
-  const side = canvasTex(512, 256, (g, w, h) => {
+  const side = memoTex("barrel", () => canvasTex(512, 256, (g, w, h) => {
     g.fillStyle = "#a8231b"; g.fillRect(0, 0, w, h);
     speckle(g, w, h, 6000, 0.2);
     for (const y of [h * 0.18, h * 0.5, h * 0.82]) { g.fillStyle = "rgba(0,0,0,0.35)"; g.fillRect(0, y - 6, w, 4); g.fillStyle = "rgba(255,255,255,0.12)"; g.fillRect(0, y - 2, w, 3); }
@@ -209,29 +212,30 @@ function barrelMaterials() {
       g.fillStyle = "#111"; g.beginPath(); g.moveTo(cx, h * 0.5 - 24); g.quadraticCurveTo(cx + 22, h * 0.5 + 2, cx, h * 0.5 + 20); g.quadraticCurveTo(cx - 22, h * 0.5 + 2, cx, h * 0.5 - 24); g.fill();
     }
     for (let i = 0; i < 20; i++) { g.fillStyle = `rgba(60,30,15,${Math.random() * 0.4})`; g.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 14, 2 + Math.random() * 10); }
-  });
+  }));
   return {
     side: new THREE.MeshStandardMaterial({ map: side, roughness: 0.5, metalness: 0.55 }),
     cap: new THREE.MeshStandardMaterial({ color: 0x7d1a14, roughness: 0.45, metalness: 0.6 }),
   };
 }
 
-// Découpe une BoxGeometry en ses 6 faces (une géométrie par face) pour les regrouper par matériau.
-function boxFaces(geo) {
-  const ng = geo.toNonIndexed(), out = [];
-  for (const g of geo.groups) {
-    const f = new THREE.BufferGeometry();
-    for (const name of ["position", "normal", "uv"]) {
-      const a = ng.attributes[name];
-      f.setAttribute(name, new THREE.BufferAttribute(a.array.slice(g.start * a.itemSize, (g.start + g.count) * a.itemSize), a.itemSize));
-    }
-    out.push(f);
-  }
-  ng.dispose(); return out;
+// Gabarit d'un cube unité (6 faces, non indexé) : les boîtes statiques sont écrites directement dans de grands tableaux
+// (avant : 6 géométries par boîte puis fusion → ~18 000 objets temporaires pour la Ville). Mêmes sommets, normales et UV que BoxGeometry.
+let UNIT_FACES = null;
+function unitFaces() {
+  if (UNIT_FACES) return UNIT_FACES;
+  const g = new THREE.BoxGeometry(1, 1, 1), ng = g.toNonIndexed(), P = ng.attributes.position.array, N = ng.attributes.normal.array, U = ng.attributes.uv.array;
+  UNIT_FACES = g.groups.map(gr => ({ p: P.slice(gr.start * 3, (gr.start + gr.count) * 3), n: N.slice(gr.start * 3, (gr.start + gr.count) * 3), u: U.slice(gr.start * 2, (gr.start + gr.count) * 2), count: gr.count }));
+  g.dispose(); ng.dispose(); return UNIT_FACES;
 }
+/** Tableaux qui grandissent (évite des milliers de petits Float32Array). */
+class Grow { constructor(n = 4096) { this.a = new Float32Array(n); this.n = 0; } push3(x, y, z) { if (this.n + 3 > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); this.a = b; } this.a[this.n++] = x; this.a[this.n++] = y; this.a[this.n++] = z; }
+  push2(x, y) { if (this.n + 2 > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); this.a = b; } this.a[this.n++] = x; this.a[this.n++] = y; } get array() { return this.a.subarray(0, this.n); } }
+
+
 
 export function buildPlayground(renderer, MAP, opts = {}) {
-  const scene = new THREE.Scene(), TH = MAP.theme || {}, lite = !!opts.lite;
+  const scene = new THREE.Scene(), TH = MAP.theme || {}, lite = !!opts.lite; performance.mark("w:start");
   const colliders = [];   // boîtes alignées { min, max, mat, climbable, disabled, mesh }
   const solids = [];      // meshes pour la collision caméra
   const props = new Map(); // id -> { type, collider, mat }
@@ -263,6 +267,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(skyScene, 0.04).texture; scene.environmentIntensity = 0.55;
   pmrem.dispose(); sky.geometry.dispose(); sky.material.dispose();
+  performance.mark("w:sky");
   scene.fog = new THREE.Fog(TH.fog ? parseInt(TH.fog, 16) : 0xb9c4cc, TH.fogNear ?? 60, TH.fogFar ?? 260);
   if (TH.skyColor) scene.background = new THREE.Color(parseInt(TH.skyColor, 16)); // nuit, brouillard épais : ciel uni (moins cher)
   if (TH.envIntensity != null) scene.environmentIntensity = TH.envIntensity;
@@ -288,11 +293,19 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     colliders.push(col); return col;
   };
   // Boîte statique : fusionnée avec les autres du même matériau
+  const fastBuckets = new Map(); // matériau -> { p, n, u, c } écrits directement
   const staticBox = (cx, cy, cz, sx, sy, sz, materials, mat, climbable = true) => {
-    const geo = new THREE.BoxGeometry(sx, sy, sz); geo.translate(cx, cy + sy / 2, cz);
-    const list = Array.isArray(materials) ? materials : Array(6).fill(materials);
-    boxFaces(geo).forEach((f, i) => addStatic(f, list[i]));
-    geo.dispose();
+    const F = unitFaces(), oy = cy + sy / 2, arr = Array.isArray(materials);
+    for (let f = 0; f < 6; f++) {
+      let m = arr ? materials[f] : materials, tint = null;
+      if (m && m.isTint) { tint = m.tint; m = m.base; } else if (m && m.vertexColors) tint = new THREE.Color(m.userData.defTint ?? 0xffffff);
+      let B = fastBuckets.get(m); if (!B) fastBuckets.set(m, B = { p: new Grow(), n: new Grow(), u: new Grow(), c: m.vertexColors ? new Grow() : null });
+      const T = F[f];
+      for (let i = 0; i < T.count; i++) {
+        B.p.push3(T.p[i * 3] * sx + cx, T.p[i * 3 + 1] * sy + oy, T.p[i * 3 + 2] * sz + cz); B.n.push3(T.n[i * 3], T.n[i * 3 + 1], T.n[i * 3 + 2]); B.u.push2(T.u[i * 2], T.u[i * 2 + 1]);
+        if (B.c) B.c.push3(tint.r, tint.g, tint.b);
+      }
+    }
     return collider(cx, cy, cz, sx, sy, sz, mat, climbable);
   };
   // Objets destructibles : un seul "InstancedMesh" par type (1 appel de dessin pour toutes les caisses, etc.)
@@ -323,6 +336,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     staticBox(x, level * CH, z, alongX ? len : CW, CH, alongX ? CW : len, [mats.side, mats.side, mats.roof, mats.roof, mats.side, mats.side], "metal");
   });
 
+  performance.mark("w:ground");
   // Boîtes statiques générées : souterrain, escaliers, conteneurs ouverts, garde-corps
   const looks = {
     // légère auto-illumination : le souterrain reste lisible sans ajouter de lumières (coûteuses)
@@ -345,6 +359,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     if (b.pass) passMats.add(real(m)); // vitres, grillages : les balles et la caméra passent au travers
     staticBox(cx, b.min[1], cz, sx, sy, sz, m, b.mat, b.climbable).pass = !!b.pass;
   }
+  performance.mark("w:boxes");
   // décor sans collision : néons, feuillages, roues, troncs, cheminées…
   const neon = new THREE.MeshBasicMaterial({ color: 0xfff4d6 });
   const horseList = [];
@@ -365,18 +380,19 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     addStatic(g.index ? g.toNonIndexed() : g, m, bs.x * bs.y * bs.z < 0.15 && Math.max(bs.x, bs.y, bs.z) < 1.2); // petit objet : pas d'ombre
     if (real(m) === neon || real(m).isMeshBasicMaterial) noShadow.add(real(m));
   }
+  performance.mark("w:decor");
   // lumières d'ambiance (souterrain, intérieurs) : peu nombreuses, jamais ajoutées/retirées en jeu
   const lamps = MAP.lights || ((MAP.holes || []).length ? [{ x: 0, y: -1.2, z: 0, i: 40, d: 45, c: "ffe2b0" }] : []);
   for (const L of lamps.slice(0, 4)) { const pl = new THREE.PointLight(parseInt(L.c || "ffe2b0", 16), L.i, L.d, 1.0); pl.position.set(L.x, L.y, L.z); scene.add(pl); }
 
   // Caisses en bois (destructibles)
-  const wood = new THREE.MeshStandardMaterial({ roughness: 0.85, map: canvasTex(256, 256, (g, w, h) => {
+  const wood = new THREE.MeshStandardMaterial({ roughness: 0.85, map: memoTex("crate", () => canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = "#8a6a43"; g.fillRect(0, 0, w, h);
     for (let y = 0; y < h; y += 32) { g.fillStyle = `rgba(0,0,0,${0.1 + Math.random() * 0.15})`; g.fillRect(0, y, w, 2); }
     speckle(g, w, h, 6000, 0.2);
     g.strokeStyle = "#5b4429"; g.lineWidth = 18; g.strokeRect(9, 9, w - 18, h - 18);
     g.beginPath(); g.moveTo(9, 9); g.lineTo(w - 9, h - 9); g.stroke();
-  }) });
+  })) });
   for (const c of MAP.crates || []) props.set(c.id, { type: "crate", collider: propBox(c.x, c.lvl * 1.1, c.z, 1.1, 1.1, 1.1, wood, "wood"), mat: wood });
 
   // Barrières béton (destructibles)
@@ -428,16 +444,23 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a3d40, metalness: 0.7, roughness: 0.4 });
   if (!TH.noPoles) for (const [x, z] of [[-28, -28], [28, -28], [-28, 28], [28, 28]]) { const g = new THREE.CylinderGeometry(0.1, 0.14, 9, 8); g.translate(x, 4.5, z); addStatic(g.toNonIndexed(), poleMat); g.dispose(); }
 
-  // Fusion : un mesh par matériau
+  performance.mark("w:props");
+  // Fusion : un mesh par matériau (les boîtes écrites directement d'abord, puis les autres formes du même matériau)
+  for (const [m, B] of fastBuckets) {
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(B.p.array.slice(), 3)); g.setAttribute("normal", new THREE.BufferAttribute(B.n.array.slice(), 3)); g.setAttribute("uv", new THREE.BufferAttribute(B.u.array.slice(), 2));
+    if (B.c) g.setAttribute("color", new THREE.BufferAttribute(B.c.array.slice(), 3));
+    if (!buckets.has(m)) buckets.set(m, []); buckets.get(m).unshift(g);
+  }
   for (const [key, geos] of buckets) {
     const small = !!key.small, mat = small ? key.small : key;
-    const merged = mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g), false);
+    const merged = geos.length === 1 && !geos[0].index ? geos[0] : mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g), false);
     const m = new THREE.Mesh(merged, mat); m.castShadow = !small; m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
     if (mat !== shed && mat !== poleMat && mat !== neon && !passMats.has(mat) && !(mat.transparent && mat.opacity < 0.5)) solids.push(m);
     if (noShadow.has(mat)) m.castShadow = m.receiveShadow = false;
-    geos.forEach(g => g.dispose());
+    geos.forEach(g => g !== merged && g.dispose());
   }
 
+  performance.mark("w:merge");
   /** Active / désactive un objet destructible (mesh + collision). */
   const setProp = (id, alive) => {
     const p = props.get(id); if (!p) return;

@@ -6,8 +6,8 @@ import { net } from "./net.js";
 import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setLiteSkins } from "./character.js";
 import { BAGS, bagIcon, SKIN_STYLES, baseSkinId, skinStyleOf } from "./skins.js";
 import COATS from "../../shared/coats.json";
-import { buildLobbyStage, loadMapData, setLiteWorld, VARIANTS, getWorld } from "./world.js";
-import { PlaygroundGame } from "./game.js";
+import { buildLobbyStage, loadMapData, setLiteWorld, VARIANTS, getWorld } from "./world.js"; // getWorld : aussi pour précharger la carte
+import { PlaygroundGame, prewarmWorld } from "./game.js";
 import { isDesktop, setFullscreen, quitApp } from "./platform.js";
 import { toast, initSettingsUI, openSettings, closeSettings, settingsOpen, isRebinding, renderFriends, renderParty, renderPublicParties } from "./ui.js";
 import { initModsUI, openMods, closeMods, modsOpen } from "./modsui.js";
@@ -192,7 +192,7 @@ function enterLobby() {
   state = "lobby"; show("lobby"); show("hud", false); document.body.classList.remove("menu-open"); show("musicBtn"); paintMusicBtn();
   audio.stopAmbience(); audio.startMusic();
   net.setStatus("lobby");
-  renderSkins(); refreshParty(); requestPublic(); syncLobbyMembers();
+  renderSkins(); refreshParty(); requestPublic(); syncLobbyMembers(); preloadSelectedMap();
 }
 
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
@@ -784,13 +784,13 @@ function updateLobbyLabels() {
 async function enterGame(room) {
   // la carte est connue dès le premier état reçu du serveur
   if (!room.state?.map) await new Promise(res => { let done = false; const ok = () => { if (!done) { done = true; res(); } }; room.onStateChange.once?.(ok); room.onStateChange(ok); setTimeout(ok, 4000); });
-  try { await loadMapData(room.state?.map || "conteneur", room.state?.variant || null); } catch (e) { console.error(e); }
+  performance.mark("g:state"); try { await loadMapData(room.state?.map || "conteneur", room.state?.variant || null); } catch (e) { console.error(e); } performance.mark("g:mapdata");
   if (net.game !== room) return; // quitté entre-temps
   loading(false);
   leavingGame = false;
   state = "game"; show("lobby", false); show("hud"); show("musicBtn", false); closePanel(true); updateLobbyLabels(); closeLobbyWheel(); lobbyDance?.(); lobbyDance = null;
   audio.stopMusic(); audio.startAmbience(); audio.play("spawn");
-  game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId });
+  game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId }); performance.mark("g:ready");
   $("hudMap").textContent = "· " + (mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
   game.rtt = ping || 120; applyGraphics(); // niveaux détaillés (ombres, distance d'affichage…) appliqués à la carte
   game.onMatchEnd = () => { if (game) leaveGame(); }; // fin de partie en mode : retour au salon
@@ -830,7 +830,7 @@ async function reconnectGame(token) {
   if (game === lost && state === "game") { toast("Impossible de se reconnecter à la partie.", "error"); exitGameToLobby(); }
 }
 
-async function joinGame(roomId) {
+async function joinGame(roomId) { performance.clearMarks(); performance.mark("g:join");
   if (net.game?.roomId === roomId) return;
   loading("Connexion à la partie…");
   if (game) { leavingGame = true; await net.leaveGame(); teardownGame(); }
@@ -863,7 +863,24 @@ function drawMapPreview(id, variant) {
   img.classList.add("loading"); img.onload = () => img.classList.remove("loading");
   img.src = variant ? `img/maps/${id}@${variant}.jpg` : base;
 }
+// Préparation de la carte choisie pendant qu'on est au salon : décor construit et shaders compilés en arrière-plan
+// (compilation parallèle du navigateur) → JOUER entre en partie presque instantanément.
+let preloadTimer = null, preloadKey = "";
+function preloadSelectedMap() {
+  clearTimeout(preloadTimer);
+  preloadTimer = setTimeout(() => {
+    if (state !== "lobby" || game) return;
+    const id = settings.pg.map || "conteneur", v = settings.pg.variant || "", key = id + "@" + v; if (key === preloadKey) return;
+    const idle = window.requestIdleCallback || (f => setTimeout(f, 50));
+    idle(async () => {
+      if (state !== "lobby" || game) return;
+      try { const M = await loadMapData(id, v || null); if (state !== "lobby" || game) return; const w = getWorld(renderer, M); preloadKey = key;
+        await prewarmWorld(renderer, w, camera); } catch (e) { console.warn("préchargement", e); }
+    }, { timeout: 1500 });
+  }, 700);
+}
 function renderPgOptions() {
+  preloadSelectedMap();
   drawMapPreview(settings.pg.map || "conteneur", settings.pg.variant || "");
   const o = settings.pg, leader = !party || party.leader === net.me?.id;
   show("pgOptions", leader); show("pgNotLeader", !leader);

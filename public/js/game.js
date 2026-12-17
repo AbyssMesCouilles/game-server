@@ -34,10 +34,22 @@ const killIcon = w => w === "headshot" ? "🎯" : w === "explosion" ? "💥" : w
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 
+/** Préchauffage depuis le salon : effets + un personnage dans le décor préchargé, shaders compilés en parallèle (sans bloquer). */
+export async function prewarmWorld(renderer, world, camera) {
+  const fx = new Effects(world.scene, world.flashLight), ch = new Character(); world.scene.add(ch.root); ch.root.position.set(0, -50, 0); ch.update(0.016);
+  try {
+    const at = new THREE.Vector3(0, -50, 0), far = at.clone().add(new THREE.Vector3(0, 0, 3));
+    fx.explosion(at, "rocket", -50); fx.shot(at, far); fx.shot(at, far, { silent: true }); fx.flame(at, new THREE.Vector3(0, 0, 1), 5);
+    fx.trail(at); fx.feathers(at, 2); fx.blood(at, 2); fx.path([at, far]); fx.fireOn(at); fx.dust(at, 1); fx.glintSprite().removeFromParent();
+    world.scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ["map", "emissiveMap", "bumpMap", "normalMap"]) if (m[k]) renderer.initTexture(m[k]); });
+    await (renderer.compileAsync ? renderer.compileAsync(world.scene, camera) : renderer.compile(world.scene, camera));
+  } catch (e) { console.warn("préchauffage", e); }
+  fx.clear(); for (const t of Object.values(fx.tex || {})) t.dispose?.(); fx.boxGeo?.dispose(); ch.dispose();
+}
 export class PlaygroundGame {
   constructor({ renderer, camera, room, mySessionId }) {
     this.renderer = renderer; this.camera = camera; this.room = room; this.sid = mySessionId;
-    const world = getWorld(renderer);
+    const world = getWorld(renderer); performance.mark("g:world");
     this.world = world; this.scene = world.scene;
     for (const id of world.props.keys()) world.setProp(id, true);
     this.fx = new Effects(this.scene, world.flashLight);
@@ -84,7 +96,7 @@ export class PlaygroundGame {
     this.bindInput();
     this.bindRoom();
     this.bindProjectiles();
-    this.prewarm();
+    performance.mark("g:bind"); this.prewarm(); performance.mark("g:prewarm");
   }
   /** Évite les saccades : compile tous les shaders et envoie toutes les textures au chargement
    *  (sinon c'est fait la première fois qu'un objet ou un effet apparaît à l'écran → pics de plusieurs ms). */
