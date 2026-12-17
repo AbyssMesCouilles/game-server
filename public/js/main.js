@@ -1156,11 +1156,12 @@ setInterval(() => {
 
 // ---------- Boucle principale ----------
 let winFocused = true, nextFrameAt = 0; addEventListener("focus", () => { winFocused = true; }); addEventListener("blur", () => { winFocused = false; });
+let cpuSum = 0;
 let last = performance.now(), statT = 0, statN = 0, ftSum = 0, ftMax = 0, emoteT = 6, worst = {};
 function loop(now) {
   requestAnimationFrame(loop);
   // Limite de FPS : on saute les images en trop
-  let cap = settings.fpsCap || (settings.perfMode ? 60 : 0); // mode performance : 60 images/s par défaut (moins de chauffe, plus stable)
+  let cap = settings.fpsCap || 0; // ∞ = illimité, y compris en mode performance (avant : bridé à 60 sans le dire)
   if (state !== "game") cap = cap ? Math.min(cap, 60) : 60;    // menus : 60 images/s suffisent (avant : la carte graphique tournait à fond dans le lobby)
   // fenêtre au second plan : suivi par les évènements focus/blur (document.hasFocus() se trompe dans l'appli PC → jeu bridé à tort)
   if (document.hidden || (!winFocused && state !== "game")) cap = 15;
@@ -1169,7 +1170,7 @@ function loop(now) {
   if (cap > 0) { const iv = 1000 / cap; if (now < nextFrameAt - Math.min(2, iv * 0.2)) return; nextFrameAt = Math.max(nextFrameAt + iv, now - iv); }
   const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
   if (state === "game" && game) {
-    const t0 = performance.now(); game.update(dt); const t1 = performance.now(); game.render(); const t2 = performance.now();
+    const t0 = performance.now(); game.update(dt); const t1 = performance.now(); game.render(); const t2 = performance.now(); cpuSum += t2 - t0;
     if (frameMs > (worst.ms || 0)) worst = { ms: frameMs, upd: t1 - t0, ren: t2 - t1 };
   }
   else if (lobby) {
@@ -1203,9 +1204,9 @@ function loop(now) {
     const fps = Math.round(statN * 1000 / statT), cls = (v, w, b) => v >= b ? "bad" : v >= w ? "warn" : "";
     if (settings.showFps) parts.push(`<span class="${fps < 30 ? "bad" : fps < 55 ? "warn" : ""}">${fps} FPS</span>`);
     if (settings.showPing) parts.push(`<span class="${ping == null ? "" : cls(ping, 80, 150)}">Ping ${ping == null ? "—" : Math.round(ping) + " ms"}</span>`);
-    if (settings.showFrameTime) parts.push(`<span class="${cls(ftMax, 25, 50)}">Frame ${(ftSum / statN).toFixed(1)} ms · max ${ftMax.toFixed(1)}</span>`);
+    if (settings.showFrameTime) parts.push(`<span class="${cls(ftMax, 25, 50)}">Frame ${(ftSum / statN).toFixed(1)} ms · max ${ftMax.toFixed(1)}${state === "game" ? ` · CPU ${(cpuSum / statN).toFixed(2)} ms` : ""}${isDesktop && settings.vsync !== false ? " · VSync" : ""}</span>`);
     worst = {};
     $("perf").innerHTML = parts.join("");
-    statN = 0; statT = 0; ftSum = 0; ftMax = 0;
+    statN = 0; statT = 0; ftSum = 0; ftMax = 0; cpuSum = 0;
   }
 }
