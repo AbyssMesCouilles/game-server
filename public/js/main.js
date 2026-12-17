@@ -107,7 +107,7 @@ let leavingGame = false, selectedMode = "playground";
   if (net.savedName) { $("splashStatus").textContent = "Connexion au serveur…"; earlyConnect = connect(net.savedName, true); await Promise.race([meReady, new Promise(r => setTimeout(r, 8000))]); }
   $("splashStatus").textContent = "Prêt";
   show("splashBtn");
-  requestAnimationFrame(loop);
+  driveFrames();
 })();
 
 $("splashBtn").onclick = () => {
@@ -1173,16 +1173,30 @@ setInterval(() => {
 let winFocused = true, nextFrameAt = 0; addEventListener("focus", () => { winFocused = true; }); addEventListener("blur", () => { winFocused = false; });
 let cpuSum = 0;
 let last = performance.now(), statT = 0, statN = 0, ftSum = 0, ftMax = 0, emoteT = 6, worst = {};
-function loop(now) {
-  requestAnimationFrame(loop);
-  // Limite de FPS : on saute les images en trop
-  let cap = settings.fpsCap || 0; // ∞ = illimité, y compris en mode performance (avant : bridé à 60 sans le dire)
-  if (state !== "game") { const lc = settings.lobbyFps ?? 60; cap = lc ? (cap ? Math.min(cap, lc) : lc) : cap; } // menus : réglage « FPS dans le lobby » (30, 60 ou illimité)
-  // fenêtre au second plan : suivi par les évènements focus/blur (document.hasFocus() se trompe dans l'appli PC → jeu bridé à tort)
+/** Plafond d'images voulu à cet instant (0 = illimité). */
+function currentCap() {
+  let cap = settings.fpsCap || 0; // ∞ = illimité, y compris en mode performance
+  if (state !== "game") { const lc = settings.lobbyFps ?? 60; cap = lc ? (cap ? Math.min(cap, lc) : lc) : cap; } // menus : réglage « FPS dans le lobby »
+  // fenêtre au second plan : suivi par les évènements focus/blur (document.hasFocus() se trompe dans l'appli PC)
   if (document.hidden || (!winFocused && state !== "game")) cap = 15;
-  else if (!winFocused) cap = cap ? Math.min(cap, 60) : 60; // en partie mais fenêtre au second plan (Discord, autre écran)
-  // limiteur à échéance : une image arrivée un poil en avance (écran 60 Hz, plafond 60) n'est plus jetée (avant : 50-55 images/s au lieu de 60)
-  if (cap > 0) { const iv = 1000 / cap; if (now < nextFrameAt - Math.min(2, iv * 0.2)) return; nextFrameAt = Math.max(nextFrameAt + iv, now - iv); }
+  else if (!winFocused) cap = cap ? Math.min(cap, 60) : 60; // en partie mais fenêtre au second plan
+  return cap;
+}
+// Cadence des images. Illimité : requestAnimationFrame. Plafond : notre propre horloge précise.
+// (Avant : on « sautait » des appels du navigateur ; avec la VSync coupée, le navigateur ralentit quand on ne dessine pas
+//  → plafond 144 = 33 images/s, 360 = 15 mesurés dans le lanceur.)
+const frameTick = new MessageChannel(); let frameDue = 0, rafPending = false;
+frameTick.port1.onmessage = driveFrames;
+function driveFrames() {
+  const cap = currentCap();
+  if (!cap) { if (!rafPending) { rafPending = true; requestAnimationFrame(t => { rafPending = false; loop(performance.now()); driveFrames(); }); } return; }
+  const iv = 1000 / cap, now = performance.now();
+  if (now >= frameDue - 0.25) { frameDue = Math.max(frameDue + iv, now - iv * 0.5); loop(now); }
+  const wait = frameDue - performance.now();
+  // attente : minuterie pour l'essentiel, puis quelques relances très courtes pour tomber pile (pas de minuterie bridée à 4 ms : relancée depuis un message)
+  if (wait > 1.6) setTimeout(() => frameTick.port2.postMessage(0), wait - 1.2); else if (wait > 0.35) setTimeout(() => frameTick.port2.postMessage(0), 0); else frameTick.port2.postMessage(0);
+}
+function loop(now) {
   const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
   if (state === "game" && game) {
     const t0 = performance.now(); game.update(dt); const t1 = performance.now(); game.render(); const t2 = performance.now(); cpuSum += t2 - t0;
