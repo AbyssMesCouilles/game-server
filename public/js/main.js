@@ -101,6 +101,8 @@ let leavingGame = false, selectedMode = "playground";
   lobby = buildLobbyStage();
   lobbyChar = new Character(); lobbyChar.root.rotation.y = -0.35; lobby.scene.add(lobbyChar.root);
   applyGraphics();
+  // connexion au serveur PENDANT le chargement : sauvegarde et cosmétiques déjà appliqués quand on arrive au salon
+  if (net.savedName) { $("splashStatus").textContent = "Connexion au serveur…"; earlyConnect = connect(net.savedName, true); await Promise.race([meReady, new Promise(r => setTimeout(r, 8000))]); }
   $("splashStatus").textContent = "Prêt";
   show("splashBtn");
   requestAnimationFrame(loop);
@@ -110,7 +112,9 @@ $("splashBtn").onclick = () => {
   if (settings.fullscreen) setFullscreen(true);
   audio.init(); audio.play("play"); audio.startMusic();
   show("splash", false);
-  if (net.savedName) connect(net.savedName); else showLogin();
+  if (net.me) enterLobby(); // déjà connecté pendant le chargement
+  else if (net.savedName) { if (earlyConnect) { pendingLobby = true; loading("Connexion au serveur…"); } else connect(net.savedName); }
+  else showLogin();
 };
 
 // ---------- Pseudo & connexion ----------
@@ -125,12 +129,13 @@ $("loginForm").onsubmit = e => {
   audio.play("click"); show("login", false); connect(name);
 };
 
-let connectTries = 0;
-async function connect(name) {
-  if (!connectTries) loading("Connexion au serveur…");
+let connectTries = 0, earlyConnect = null, pendingLobby = false, meResolve; const meReady = new Promise(r => { meResolve = r; });
+async function connect(name, silent = false) {
+  if (!connectTries && !silent) loading("Connexion au serveur…");
   try {
     const room = await net.connectSocial(name);
     room.onMessage("me", me => {
+      meResolve();
       $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
       lobbyChar?.setSkin(previewSkin || me.skin); lobbyChar?.setBag(me.bag); renderSkins(); renderQuests(); renderEmoteLocker(); renderBags(); renderCoats(); renderShop(); renderPin(); if (myNp && !npSent) setNp(myNp); if (profileView?.mine && !profileView.edit) renderProfile(); if (!$("tab-skins").classList.contains("hidden")) renderLocker(); game?.buildWheel();
       const seen = Number(localStorage.getItem("proto.questsSeen") || 0), nq = (me.quests || []).length;
@@ -173,18 +178,21 @@ async function connect(name) {
       if (code === 4001) { toast("Ton compte s'est connecté ailleurs.", "error"); return; }
       if (code !== 1000 && state !== "quit") { toast("Connexion perdue, reconnexion…", "error"); setTimeout(() => reconnect(), 3000); }
     });
-    connectTries = 0; loading(false);
+    connectTries = 0;
+    if (silent && state === "splash" && !pendingLobby) { await Promise.race([meReady, new Promise(r => setTimeout(r, 5000))]); return; } // connecté pendant le chargement : le salon s'ouvrira au clic
+    if (pendingLobby) await Promise.race([meReady, new Promise(r => setTimeout(r, 5000))]);
+    pendingLobby = false; loading(false);
     if (state === "game") net.setStatus("playground", net.game?.roomId); else enterLobby();
   } catch (err) {
-    loading(false);
+    if (!silent || pendingLobby) loading(false);
     const msg = String(err?.message || err);
-    if (/pseudo/i.test(msg)) showLogin(msg);
+    if (/pseudo/i.test(msg)) { earlyConnect = null; if (state !== "splash" || pendingLobby) { pendingLobby = false; showLogin(msg); } }
     else {
       console.error("Connexion échouée :", err);
       connectTries++;
       // Render gratuit : le serveur peut mettre ~1 min à se réveiller. On reste sur l'écran de chargement.
-      loading(connectTries < 3 ? "Réveil du serveur… (jusqu'à 1 minute)" : `Le serveur ne répond pas encore… essai ${connectTries}\n(${msg.slice(0, 80)})`);
-      setTimeout(() => connect(name), 4000);
+      if (!silent || pendingLobby) loading(connectTries < 3 ? "Réveil du serveur… (jusqu'à 1 minute)" : `Le serveur ne répond pas encore… essai ${connectTries}\n(${msg.slice(0, 80)})`);
+      setTimeout(() => connect(name, silent && !pendingLobby), 4000);
     }
   }
 }
