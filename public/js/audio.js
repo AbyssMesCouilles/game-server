@@ -546,6 +546,14 @@ class AudioEngine {
         if (bar >= 4 && i % 2 === 0) K.lead(t, [64, 67, 69, 71, 74, 71, 69, 67][(i / 2) % 8] + 12, b * 0.9, 0.7); }
       return stop;
     }
+    if (style === "dj") { // house avec scratchs
+      const b = 60 / 124;
+      for (let i = 0; i * b / 4 < LEN; i++) { const t = i * b / 4, step = i % 16, ch = [[57, 60, 64], [53, 57, 60], [55, 59, 62], [52, 55, 59]][Math.floor(i / 16) % 4];
+        if (step % 4 === 0) K.kick(t); if (step === 4 || step === 12) K.clap(t, 0.8); if (step % 4 === 2) K.hat(t, true, 0.8);
+        if (step % 4 === 2) K.bass(t, ch[0] - 24, b * 0.4, "sawtooth", 900); if (step === 2 || step === 10) K.chord(t, ch.map(n => n + 12), b * 0.3, 1.2, 4000);
+        if (step === 14 && i > 16) for (let k = 0; k < 3; k++) this.noise({ dur: 0.07, vol: 0.12, type: "bandpass", f0: 900 + k * 500, f1: 300, q: 3, dest, delay: t + k * 0.06 }); }
+      return stop;
+    }
     if (style === "dance") { // chill lo-fi, doux et bas : batterie feutrée, accords de piano électrique, basse ronde, craquement de vinyle
       const b = 60 / 84, prog = [[57, 60, 64, 67, 71], [53, 57, 60, 64, 67], [55, 59, 62, 65, 69], [52, 55, 59, 62, 67]];
       dest.gain.value *= 0.55;

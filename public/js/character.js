@@ -37,6 +37,12 @@ export const EMOTES = [
   { id: "pullups", label: "Tractions", icon: "🧗", dur: 5 },
   { id: "sit", label: "Assis", icon: "🪑", dur: 7 },
   { id: "moonwalk", label: "Moonwalk", icon: "🌙", dur: 4, music: true },
+  // boutique
+  { id: "dj", label: "Air DJ", icon: "🎧", dur: 8, music: true, quest: true, shop: true },
+  { id: "chicken", label: "Danse du poulet", icon: "🐔", dur: 5, quest: true, shop: true },
+  { id: "zombie", label: "Démarche zombie", icon: "🧟", dur: 5, quest: true, shop: true },
+  { id: "boxe", label: "Shadow boxing", icon: "🥊", dur: 4, quest: true, shop: true },
+  { id: "selfie", label: "Selfie", icon: "🤳", dur: 3, quest: true, shop: true },
   { id: "salute", label: "Salut", icon: "🫡", dur: 2.2 },
   { id: "clap", label: "Bravo", icon: "👏", dur: 2.4 },
   { id: "shrug", label: "Bof", icon: "🤷", dur: 1.8 },
@@ -138,6 +144,24 @@ function emotePose(id, t) {
     case "meditate": { const on = Math.min(1, t * 2), br = s(t * 1.6); return { drop: 0.52 * on, bob: 0.08 * br * on, head: [(-0.15 + 0.05 * br) * on, 0], spine: [-0.04 * br * on, 0],
       legs: { R: [V(-0.75, -0.15, 0.65), V(0.85, -0.25, 0.2)], L: [V(0.75, -0.15, 0.65), V(-0.85, -0.25, 0.2)] },
       arms: { R: [V(-0.35, -0.85, 0.35), V(-0.4, -0.2, 0.9)], L: [V(0.35, -0.85, 0.35), V(0.4, -0.2, 0.9)] } }; }
+    case "dj": { // une main sur le casque, l'autre qui scratche, tête qui hoche
+      const sc = s(t * 9), nod = Math.abs(s(t * 7.6));
+      return { arms: { R: [V(-0.4, 0.35, 0.6), V(0.6, 0.8, 0.1)], L: [V(0.3, -0.45, 0.85), V(-0.1 + 0.35 * sc, -0.1, 0.95)] }, head: [-0.25 * nod, 0.25], spine: [0.15 * nod, 0.15], bob: 0.04 * nod, sway: 0.1 * s(t * 3.8) }; }
+    case "chicken": { // bras en ailes qui battent, tête qui picore, genoux qui plient
+      const f = s(t * 10), p = Math.max(0, s(t * 5));
+      return { arms: { R: [V(-0.7, -0.2 + 0.4 * f, 0.1), V(0.5, 0.2, 0.6)], L: [V(0.7, -0.2 + 0.4 * f, 0.1), V(-0.5, 0.2, 0.6)] }, legs: { R: [V(-0.25, -0.9, 0.3 * p), V(0, -1, -0.3 * p)], L: [V(0.25, -0.9, 0.3 * (1 - p)), V(0, -1, -0.3 * (1 - p))] },
+        head: [-0.35 * p, 0], spine: [0.25 * p, 0], bob: 0.05 * Math.abs(f), drop: 0.08 }; }
+    case "zombie": { // bras tendus devant, tête penchée, démarche raide qui tangue
+      const w = s(t * 3);
+      return { arms: { R: [V(-0.15, 0.05, 1), V(-0.1, 0, 1)], L: [V(0.15, 0.1, 1), V(0.1, 0.05, 1)] }, legs: { R: [V(-0.12, -1, 0.25 * w), V(0, -1, 0)], L: [V(0.12, -1, -0.25 * w), V(0, -1, 0)] },
+        head: [-0.2, 0.4 + 0.1 * w], spine: [0.15, 0.1 * w], roll: 0.15 * w, sway: 0.15 * w }; }
+    case "boxe": { // garde haute, enchaînement jab-direct, petits sautillements
+      const ph = (t * 3) % 2, jab = Math.max(0, s(t * 3 * Math.PI) * (ph < 1 ? 1 : 0)), cross = Math.max(0, s(t * 3 * Math.PI) * (ph >= 1 ? 1 : 0)), hop = Math.abs(s(t * 9));
+      return { arms: { L: [mix(V(0.35, -0.45, 0.6), V(0.1, 0.15, 1), jab), mix(V(-0.3, 0.75, 0.55), V(-0.05, 0.15, 1), jab)], R: [mix(V(-0.35, -0.45, 0.6), V(-0.1, 0.15, 1), cross), mix(V(0.3, 0.75, 0.55), V(0.05, 0.15, 1), cross)] },
+        head: [-0.15, 0.1 * (jab - cross)], spine: [0.15, 0.35 * cross - 0.3 * jab], bob: 0.04 * hop }; }
+    case "selfie": { // téléphone tendu au-dessus, pose, tête penchée, signe V
+      const k = env;
+      return { arms: { R: [mix(RR, V(-0.25, 0.55, 0.8), k), mix(RF, V(-0.1, 0.6, 0.8), k)], L: [mix(LR, V(0.45, -0.1, 0.6), k), mix(LF, V(-0.2, 0.9, 0.3), k)] }, head: [0.3 * k, -0.3 * k], spine: [-0.08 * k, -0.15 * k], roll: 0.1 * k }; }
     case "windmill": { const a = t * 10; return { arms: { R: [V(-0.3, s(a), c(a)), V(-0.2, s(a), c(a))], L: [V(0.3, -s(a), -c(a)), V(0.2, -s(a), -c(a))] },
       legs: { R: [V(-0.3, -1, 0), V(-0.1, -1, 0)], L: [V(0.3, -1, 0), V(0.1, -1, 0)] }, head: [0.1 * s(a), 0.2 * s(a * 0.5)], spine: [0.1 * c(a), 0.25 * s(a)], sway: 0.25 * s(a * 0.5) }; }
   }

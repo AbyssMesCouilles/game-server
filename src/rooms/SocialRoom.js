@@ -57,6 +57,7 @@ class SocialRoom extends Room {
       const S = require("../../shared/stats");
       for (const id in S.MODS) { const m = S.MODS[id]; for (const k of m.unlockBy ? Object.keys(m.unlockBy) : [null]) { const key = k ? `${id}@${k}` : id; if (!me.unlocked.mods.includes(key)) me.unlocked.mods.push(key); } }
       for (const q of progression.PROG.quests || []) { const r = q.reward || {}; const list = r.type === "skin" ? me.unlocked.skins : r.type === "emote" ? me.unlocked.emotes : r.type === "bag" ? me.unlocked.bags : r.type === "coat" ? me.unlocked.coats : null; if (list && !list.includes(r.id)) list.push(r.id); }
+      me.coins = (me.coins || 0) + 5000; // tests locaux : pièces pour la boutique
       accounts.save(me); this.sendMe(client, me);
     });
     // Mods d'armes : un par emplacement, seulement s'il est débloqué et compatible
@@ -80,6 +81,12 @@ class SocialRoom extends Room {
       if (!Array.isArray(list)) return;
       me.emoteSet = [...new Set(list.map(String))].filter(id => progression.canEmote(me, id) && progression.PROG.emotes.some(e => e.id === id)).slice(0, 8);
       accounts.save(me); this.sendMe(client, me);
+    });
+    this.onMessage("shop:get", client => { const me = client.userData.acc; progression.ensure(me); const { nextMidnight } = require("../shop").parisDay(); client.send("shop", { items: require("../shop").rotation(), coins: me.coins || 0, next: nextMidnight }); });
+    this.onMessage("shop:buy", (client, id) => {
+      const me = client.userData.acc; progression.ensure(me); const err = require("../shop").buy(me, String(id));
+      if (err) return client.send("toast", { type: "error", text: err });
+      accounts.save(me); this.sendMe(client, me); client.send("toast", { type: "ok", text: "Achat effectué ! Retrouve-le dans ton casier." }); client.send("shop:bought", id);
     });
     this.onMessage("coat:select", (client, coat) => {
       const me = client.userData.acc; progression.ensure(me);

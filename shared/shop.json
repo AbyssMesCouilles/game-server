@@ -1,0 +1,202 @@
+{
+ "items": [
+  {
+   "id": "cyborg",
+   "type": "skin",
+   "name": "Cyborg",
+   "price": 1200,
+   "rar": "epic"
+  },
+  {
+   "id": "viking",
+   "type": "skin",
+   "name": "Viking",
+   "price": 1000,
+   "rar": "hard"
+  },
+  {
+   "id": "gentleman",
+   "type": "skin",
+   "name": "Gentleman",
+   "price": 900,
+   "rar": "hard"
+  },
+  {
+   "id": "pharaon",
+   "type": "skin",
+   "name": "Pharaon",
+   "price": 1200,
+   "rar": "epic"
+  },
+  {
+   "id": "hotdog",
+   "type": "skin",
+   "name": "Hot-dog",
+   "price": 800,
+   "rar": "medium"
+  },
+  {
+   "id": "tonneau",
+   "type": "bag",
+   "name": "Tonneau",
+   "price": 400,
+   "rar": "medium"
+  },
+  {
+   "id": "pizza",
+   "type": "bag",
+   "name": "Boîte à pizza",
+   "price": 350,
+   "rar": "easy"
+  },
+  {
+   "id": "aquarium",
+   "type": "bag",
+   "name": "Aquarium",
+   "price": 600,
+   "rar": "hard"
+  },
+  {
+   "id": "bouclier",
+   "type": "bag",
+   "name": "Bouclier viking",
+   "price": 500,
+   "rar": "medium"
+  },
+  {
+   "id": "pique",
+   "type": "bag",
+   "name": "Panier pique-nique",
+   "price": 350,
+   "rar": "easy"
+  },
+  {
+   "id": "coquillage",
+   "type": "bag",
+   "name": "Coquillage",
+   "price": 450,
+   "rar": "medium"
+  },
+  {
+   "id": "dj",
+   "type": "emote",
+   "name": "Air DJ",
+   "price": 500,
+   "rar": "hard"
+  },
+  {
+   "id": "chicken",
+   "type": "emote",
+   "name": "Danse du poulet",
+   "price": 400,
+   "rar": "medium"
+  },
+  {
+   "id": "zombie",
+   "type": "emote",
+   "name": "Démarche zombie",
+   "price": 350,
+   "rar": "medium"
+  },
+  {
+   "id": "boxe",
+   "type": "emote",
+   "name": "Shadow boxing",
+   "price": 400,
+   "rar": "medium"
+  },
+  {
+   "id": "selfie",
+   "type": "emote",
+   "name": "Selfie",
+   "price": 300,
+   "rar": "easy"
+  },
+  {
+   "id": "cerise",
+   "type": "coat",
+   "name": "Cerisier",
+   "price": 450,
+   "rar": "medium"
+  },
+  {
+   "id": "arcenciel",
+   "type": "coat",
+   "name": "Arc-en-ciel",
+   "price": 600,
+   "rar": "hard"
+  },
+  {
+   "id": "zebre",
+   "type": "coat",
+   "name": "Zèbre",
+   "price": 350,
+   "rar": "easy"
+  },
+  {
+   "id": "galaxie",
+   "type": "coat",
+   "name": "Galaxie",
+   "price": 800,
+   "rar": "epic"
+  }
+ ],
+ "contracts": [
+  {
+   "id": "c_kills15",
+   "name": "Faire 15 éliminations",
+   "stat": "kills",
+   "n": 15,
+   "coins": 150
+  },
+  {
+   "id": "c_games5",
+   "name": "Jouer 5 parties",
+   "stat": "games",
+   "n": 5,
+   "coins": 100
+  },
+  {
+   "id": "c_head20",
+   "name": "Faire 20 tirs à la tête",
+   "stat": "headshots",
+   "n": 20,
+   "coins": 200
+  },
+  {
+   "id": "c_dmg3000",
+   "name": "Infliger 3 000 dégâts",
+   "stat": "damage",
+   "n": 3000,
+   "coins": 200
+  },
+  {
+   "id": "c_heals15",
+   "name": "Utiliser 15 soins",
+   "stat": "heals",
+   "n": 15,
+   "coins": 120
+  },
+  {
+   "id": "c_melee10",
+   "name": "10 éliminations au corps-à-corps",
+   "stat": "killsCat.melee",
+   "n": 10,
+   "coins": 250
+  },
+  {
+   "id": "c_kills50",
+   "name": "Faire 50 éliminations",
+   "stat": "kills",
+   "n": 50,
+   "coins": 500
+  },
+  {
+   "id": "c_boom10",
+   "name": "10 éliminations aux explosifs",
+   "stat": "boomKills",
+   "n": 10,
+   "coins": 300
+  }
+ ]
+}

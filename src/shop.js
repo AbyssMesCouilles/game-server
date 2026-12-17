@@ -1,0 +1,40 @@
+// Boutique : rotation quotidienne (minuit, heure de Paris), achats en pièces, contrats répétables qui rapportent des pièces.
+const SHOP = require("../shared/shop.json");
+const ITEMS = SHOP.items, BY_ID = new Map(ITEMS.map(i => [i.id, i]));
+const DAY = 86400000;
+/** Numéro du jour à Paris et heure du prochain minuit (ms). */
+function parisDay(now = Date.now()) {
+  const off = (() => { const s = new Date(now).toLocaleString("en-US", { timeZone: "Europe/Paris", hour12: false, timeZoneName: "short" }); return /GMT\+2/.test(s) ? 2 : 1; })() * 3600000;
+  const day = Math.floor((now + off) / DAY); return { day, nextMidnight: (day + 1) * DAY - off, off };
+}
+const hash = (a, b) => { let h = 2166136261 ^ a; h = Math.imul(h ^ b, 16777619); h ^= h >>> 13; h = Math.imul(h, 2246822507); return (h ^ (h >>> 16)) >>> 0; };
+// emplacements : [type, durée en jours] — les skins restent 2 à 3 jours, le reste change chaque jour
+const SLOTS = [["skin", 3], ["skin", 2], ["bag", 1], ["bag", 1], ["emote", 1], ["emote", 2], ["coat", 2], ["coat", 1]];
+function rotation(now = Date.now()) {
+  const { day, off } = parisDay(now), used = new Set(), out = [];
+  SLOTS.forEach(([type, dur], i) => {
+    const pool = ITEMS.filter(x => x.type === type && !used.has(x.id)); if (!pool.length) return;
+    const block = Math.floor((day + i) / dur), it = pool[hash(block, i * 97 + dur) % pool.length]; used.add(it.id);
+    out.push({ ...it, ends: ((block + 1) * dur - i) * DAY - off });
+  });
+  return out;
+}
+const statOf = (acc, path) => path.split(".").reduce((o, k) => (o == null ? 0 : o[k]), acc.stats || {}) || 0;
+/** Contrats répétables : progression depuis le dernier palier ; terminé → pièces et on recommence. */
+function contracts(acc) {
+  acc.contracts ||= {}; const news = [];
+  for (const c of SHOP.contracts) {
+    const v = statOf(acc, c.stat); if (acc.contracts[c.id] == null) acc.contracts[c.id] = v;
+    if (v - acc.contracts[c.id] >= c.n) { acc.coins = (acc.coins || 0) + c.coins; acc.contracts[c.id] = v; news.push({ type: "quest", id: c.id, name: `Contrat terminé : ${c.name}`, reward: { type: "coins", n: c.coins, name: `${c.coins} pièces` } }); }
+  }
+  return news;
+}
+function contractView(acc) { acc.contracts ||= {}; return SHOP.contracts.map(c => ({ ...c, have: Math.min(c.n, statOf(acc, c.stat) - (acc.contracts[c.id] ?? statOf(acc, c.stat))) })); }
+function buy(acc, id, now = Date.now()) {
+  const it = rotation(now).find(x => x.id === id); if (!it) return "Cet objet n'est plus en boutique.";
+  const list = { skin: "skins", bag: "bags", emote: "emotes", coat: "coats" }[it.type]; acc.unlocked[list] ||= [];
+  if (acc.unlocked[list].includes(id)) return "Tu possèdes déjà cet objet.";
+  if ((acc.coins || 0) < it.price) return "Pas assez de pièces.";
+  acc.coins -= it.price; acc.unlocked[list].push(id); (acc.unlockedAt ||= {})[list + ":" + id] = Date.now(); return null;
+}
+module.exports = { rotation, contracts, contractView, buy, parisDay, BY_ID };

@@ -42,6 +42,8 @@
         <button class="tab active" data-tab="play">JOUER</button>
         <button class="tab" data-tab="skins">CASIER</button>
         <button class="tab" data-tab="quests">QUÊTES <span id="questsBadge" class="tab-badge hidden"></span></button>
+        <button class="tab" data-tab="shop">BOUTIQUE</button>
+        <button class="tab" data-tab="pass">BATTLE PASS <span class="tab-badge soon-badge">BIENTÔT</span></button>
       </nav>
       <div class="topbar-right">
         <button id="friendsBtn" class="icon-btn" title="Amis">
@@ -99,12 +101,24 @@
       <div id="publicList" class="public-list"></div>
     </aside>
 
+    <section id="tab-shop" class="tab-view hidden">
+      <div class="shop-col">
+        <div class="shop-head"><div><div class="section-label">BOUTIQUE DU JOUR</div><div id="shopTimer" class="muted"></div></div><div class="coins" id="shopCoins">🪙 0</div></div>
+        <div id="shopGrid" class="shop-grid"></div>
+        <div class="muted shop-hint">Gagne des pièces avec les contrats répétables (onglet Quêtes). Clique un objet pour le voir en grand sur ton perso.</div>
+      </div>
+      <div id="shopDetail" class="shop-detail hidden"></div>
+    </section>
+    <section id="tab-pass" class="tab-view hidden">
+      <div class="pass-soon"><div class="pass-title">BATTLE PASS</div><div class="muted">Saison 1 — bientôt disponible. Des paliers de récompenses à débloquer en jouant.</div></div>
+    </section>
     <section id="tab-quests" class="tab-view hidden">
       <div class="quests-col">
         <div class="section-label">QUÊTES <span class="muted">— termine-les en jouant pour débloquer des skins et des emotes (sauvegardé)</span></div>
         <div id="questSummary" class="quest-summary"></div>
         <div id="questFilter" class="seg small quest-filter"><button data-qf="all" class="on">Tout</button><button data-qf="skin">Skins</button><button data-qf="emote">Emotes</button><button data-qf="mod">Mods</button></div>
         <div id="questState" class="seg small quest-filter"><button data-qs="all" class="on">Toutes</button><button data-qs="todo">Pas obtenu</button><button data-qs="done">Obtenu</button></div>
+        <div id="contractList" class="contract-list"></div>
         <div id="questList" class="quest-list"></div>
       </div>
     </section>
@@ -193,6 +207,7 @@
     <div id="voteSolo" class="vote-solo hidden"></div>
     <div id="voteMaps" class="vote-maps"></div>
   </div>
+  <div id="pinQuest" class="pin-quest hidden"></div>
   <div id="modeHud" class="mode-hud hidden"><span class="mh-a" id="mhA">0</span><span class="mh-mid" id="mhMid">MANCHE 1</span><span class="mh-b" id="mhB">0</span></div>
   <div id="modeBanner" class="mode-banner hidden"></div>
   <div id="specHud" class="spec-hud hidden"></div>

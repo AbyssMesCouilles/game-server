@@ -91,6 +91,36 @@
   {
    "id": "moonwalk",
    "name": "Moonwalk"
+  },
+  {
+   "id": "dj",
+   "name": "Air DJ",
+   "quest": true,
+   "shop": true
+  },
+  {
+   "id": "chicken",
+   "name": "Danse du poulet",
+   "quest": true,
+   "shop": true
+  },
+  {
+   "id": "zombie",
+   "name": "Démarche zombie",
+   "quest": true,
+   "shop": true
+  },
+  {
+   "id": "boxe",
+   "name": "Shadow boxing",
+   "quest": true,
+   "shop": true
+  },
+  {
+   "id": "selfie",
+   "name": "Selfie",
+   "quest": true,
+   "shop": true
   }
  ],
  "tiers": {

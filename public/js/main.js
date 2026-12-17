@@ -120,7 +120,7 @@ async function connect(name) {
     const room = await net.connectSocial(name);
     room.onMessage("me", me => {
       $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
-      lobbyChar?.setSkin(previewSkin || me.skin); lobbyChar?.setBag(me.bag); renderSkins(); renderQuests(); renderEmoteLocker(); renderBags(); renderCoats(); game?.buildWheel();
+      lobbyChar?.setSkin(previewSkin || me.skin); lobbyChar?.setBag(me.bag); renderSkins(); renderQuests(); renderEmoteLocker(); renderBags(); renderCoats(); renderShop(); renderPin(); game?.buildWheel();
       const seen = Number(localStorage.getItem("proto.questsSeen") || 0), nq = (me.quests || []).length;
       $("questsBadge").textContent = nq - seen > 0 ? `+${nq - seen}` : ""; show("questsBadge", nq - seen > 0);
     });
@@ -129,6 +129,8 @@ async function connect(name) {
     room.onMessage("friends", data => { friendsData = data; refreshFriends(); syncLobbyMembers(); });
     room.onMessage("lobby:emote", m => { const lm = lobbyMembers.get(m.id); if (lm && EMOTES.some(e => e.id === m.emote)) lm.char.playEmote(m.emote); });
     room.onMessage("party", p => { party = p; refreshParty(); refreshFriends(); syncLobbyMembers(); renderMode(); setLobbyHologram(); });
+    room.onMessage("shop", d => { shop = d; if (net.me) net.me.coins = d.coins; renderShop(); });
+    room.onMessage("shop:bought", () => { renderShop(); renderSkins(); renderBags(); renderCoats(); });
     room.onMessage("vote", v => { vote = v; renderVote(); if (v) audio.play("notify"); });
     room.onMessage("vote:done", async r => { // le chef crée la partie avec le résultat ; les autres sont envoyés dedans (party:goto)
       vote = null; renderVote();
@@ -184,7 +186,8 @@ function enterLobby() {
 
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b === t));
-  show("tab-play", t.dataset.tab === "play"); show("tab-skins", t.dataset.tab === "skins"); show("tab-quests", t.dataset.tab === "quests"); show("partyPanel", t.dataset.tab === "play"); audio.play("click");
+  for (const k of ["play", "skins", "quests", "shop", "pass"]) show("tab-" + k, t.dataset.tab === k); show("partyPanel", t.dataset.tab === "play"); audio.play("click");
+  if (t.dataset.tab === "shop") { net.social?.send("shop:get"); } else if (shopSel) { shopSel = null; show("shopDetail", false); lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); }
   if (t.dataset.tab === "quests") { renderQuests(); try { localStorage.setItem("proto.questsSeen", String((net.me?.quests || []).length)); } catch {} show("questsBadge", false); }
   if (t.dataset.tab !== "skins") { previewSkin = null; lobbyChar?.setSkin(net.me?.skin || "default"); renderSkins(); }
 });
@@ -329,7 +332,46 @@ function modQuests() {
   }
   return out;
 }
+// ---------- Boutique ----------
+let shop = null, shopSel = null;
+const RAR_COL = { easy: "#4fd18b", medium: "#46b6ff", hard: "#a26bff", epic: "#ffa040" }, TYPE_NAME = { skin: "Skin", bag: "Sac à dos", emote: "Emote", coat: "Revêtement" };
+const left = ms => { const h = Math.max(0, Math.floor(ms / 3600000)), m = Math.max(0, Math.floor(ms / 60000) % 60), d = Math.floor(h / 24); return d >= 1 ? `${d} j ${h % 24} h` : `${h} h ${String(m).padStart(2, "0")} min`; };
+const owns = it => ((net.me?.unlocked || {})[{ skin: "skins", bag: "bags", emote: "emotes", coat: "coats" }[it.type]] || []).includes(it.id);
+function shopArt(it) { if (it.type === "skin") return skinArt(it.id); if (it.type === "bag") return `<span class="sa-ico">${bagIcon(it.id)}</span>`; if (it.type === "emote") return `<span class="sa-ico">${EMOTES.find(e => e.id === it.id)?.icon || "💃"}</span>`; return `<span class="coat-sw big" style="background:${COAT_SW[it.id] || "#333"}"></span>`; }
+function renderShop() {
+  if (!shop) return; $("shopCoins").textContent = `🪙 ${net.me?.coins ?? shop.coins}`; $("shopTimer").textContent = `Nouvelle boutique dans ${left(shop.next - Date.now())}`;
+  $("shopGrid").innerHTML = shop.items.map(it => `<button class="shop-card ${shopSel?.id === it.id ? "on" : ""} ${owns(it) ? "owned" : ""}" data-shop="${it.id}" style="--rc:${RAR_COL[it.rar] || "#888"}"><div class="sc-art">${shopArt(it)}</div><div class="sc-name">${it.name}</div><div class="sc-type">${TYPE_NAME[it.type]}</div><div class="sc-price">${owns(it) ? "✔ POSSÉDÉ" : `🪙 ${it.price}`}</div></button>`).join("");
+  if (shopSel) { const it = shopSel;
+    $("shopDetail").innerHTML = `<div class="sd-type" style="color:${RAR_COL[it.rar]}">${TYPE_NAME[it.type]}</div><div class="sd-name">${it.name}</div><div class="muted">Encore en boutique : ${left(it.ends - Date.now())}</div>
+      <div class="muted sd-hint">Fais glisser ton perso pour le tourner${it.type === "emote" ? " — l'emote se joue en boucle" : ""}.</div>
+      ${it.type === "emote" ? `<button class="btn small ghost" id="shopTry">▶ REJOUER L'EMOTE</button>` : ""}
+      <button class="btn primary" id="shopBuy" ${owns(it) || (net.me?.coins || 0) < it.price ? "disabled" : ""}>${owns(it) ? "DÉJÀ POSSÉDÉ" : `ACHETER · 🪙 ${it.price}`}</button>`; }
+}
+function previewShop(it) {
+  lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); lobbyChar?.cancelEmote();
+  if (it.type === "skin") lobbyChar?.setSkin(it.id); if (it.type === "bag") { lobbyChar?.setBag(it.id); lobbyDrag.rot = Math.PI - 0.3; }
+  if (it.type === "coat") lobbyChar?.setWeapon("ar", [], it.id);
+  if (it.type === "emote") { lobbyChar?.playEmote(it.id); lobbyDance?.(); const em = EMOTES.find(e => e.id === it.id); lobbyDance = em?.music ? audio.dance(it.id) : null; }
+}
+$("shopGrid").addEventListener("click", e => { const b = e.target.closest("[data-shop]"); if (!b) return; shopSel = shop.items.find(x => x.id === b.dataset.shop); audio.play("click"); show("shopDetail"); previewShop(shopSel); renderShop(); });
+$("shopDetail").addEventListener("click", e => { if (e.target.id === "shopBuy" && shopSel) { audio.play("click"); net.social?.send("shop:buy", shopSel.id); } if (e.target.id === "shopTry" && shopSel) previewShop(shopSel); });
+setInterval(() => { if (!$("tab-shop").classList.contains("hidden")) { if (shop && Date.now() > shop.next) net.social?.send("shop:get"); else renderShop(); } }, 30000);
+// ---------- Quête épinglée (en haut à droite, discrète) ----------
+function renderPin() {
+  const id = settings.pinnedQuest, el = $("pinQuest"); if (!id) { el.classList.add("hidden"); return; }
+  const c = (net.me?.contracts || []).find(x => x.id === id), q = c || (net.me?.prog?.quests || []).find(x => x.id === id);
+  if (!q || (!c && (net.me?.quests || []).includes(id))) { el.classList.add("hidden"); return; }
+  const have = c ? c.have : Math.min(q.n, Math.floor(statValue(q.stat)));
+  el.innerHTML = `<div class="pq-name">📌 ${q.name}</div><div class="pq-bar"><div style="width:${Math.round(have / q.n * 100)}%"></div></div><div class="pq-n">${have} / ${q.n}${c ? ` · 🪙 ${c.coins}` : ""}</div>`; el.classList.remove("hidden");
+}
+window.__pin = id => { settings.pinnedQuest = settings.pinnedQuest === id ? null : id; saveSettings("pinnedQuest"); audio.play("click"); renderPin(); renderQuests(); };
+function renderContracts() {
+  const list = net.me?.contracts || [];
+  $("contractList").innerHTML = `<div class="q-tier">CONTRATS RÉPÉTABLES <span class="muted">— rapportent des pièces 🪙 ${net.me?.coins || 0}</span></div>` + list.map(c => `<div class="quest contract"><div><div class="q-name">${c.name}</div><div class="q-bar"><div style="width:${Math.round(c.have / c.n * 100)}%"></div></div><div class="q-prog">${c.have} / ${c.n}</div></div>
+    <div class="q-reward"><div class="q-art">🪙</div><div>${c.coins} pièces<span class="muted">Répétable</span></div><button class="mini pin ${settings.pinnedQuest === c.id ? "on" : ""}" onclick="__pin('${c.id}')" title="Épingler">📌</button></div></div>`).join("");
+}
 function renderQuests() {
+  renderContracts(); renderPin();
   const P = net.me?.prog || { quests: [], tiers: {} }, done = new Set(net.me?.quests || []);
   const total = P.quests.length, n = P.quests.filter(q => done.has(q.id)).length;
   const skinsN = (net.me?.unlocked?.skins || []).length, emotesN = EMOTES.filter(e => !e.quest || (net.me?.unlocked?.emotes || []).includes(e.id)).length;
@@ -345,7 +387,7 @@ function renderQuests() {
       const r = q.reward || {}, em = r.type === "emote" ? EMOTES.find(e => e.id === r.id) : null;
       const art = r.type === "skin" ? skinArt(r.id) : em ? em.icon : r.type === "mod" ? "🔧" : r.type === "bag" ? bagIcon(r.id) : r.type === "coat" ? "🎨" : "🎁";
       return `<div class="quest ${ok ? "done" : ""}"><div><div class="q-name">${ok ? "✔ " : ""}${q.name}</div><div class="q-desc">${q.desc}</div><div class="q-bar"><div style="width:${pct}%"></div></div><div class="q-prog">${ok ? "Terminée" : `${have} / ${q.n}`}</div></div>
-        <div class="q-reward"><div class="q-art">${art}</div><div>${r.type === "skin" ? (SKINS.find(s => s.id === r.id)?.name || r.id) : em ? em.label : r.type === "mod" ? "Mod d'arme" : r.type === "bag" ? (BAGS.find(b => b.id === r.id)?.name || r.id) : r.type === "coat" ? (COATS.find(c => c.id === r.id)?.name || r.id) : ""}<span class="muted">${r.type === "skin" ? "Skin" : r.type === "mod" ? "Mod" : r.type === "bag" ? "Sac à dos" : r.type === "coat" ? "Revêtement" : "Emote"}${ok ? " · débloqué" : ""}</span></div></div></div>`;
+        <div class="q-reward">${ok ? "" : `<button class="mini pin ${settings.pinnedQuest === q.id ? "on" : ""}" onclick="__pin('${q.id}')" title="Épingler en haut à droite">📌</button>`}<div class="q-art">${art}</div><div>${r.type === "skin" ? (SKINS.find(s => s.id === r.id)?.name || r.id) : em ? em.label : r.type === "mod" ? "Mod d'arme" : r.type === "bag" ? (BAGS.find(b => b.id === r.id)?.name || r.id) : r.type === "coat" ? (COATS.find(c => c.id === r.id)?.name || r.id) : ""}<span class="muted">${r.type === "skin" ? "Skin" : r.type === "mod" ? "Mod" : r.type === "bag" ? "Sac à dos" : r.type === "coat" ? "Revêtement" : "Emote"}${ok ? " · débloqué" : ""}</span></div></div></div>`;
     }).join("");
   }).join("");
 }
@@ -379,7 +421,7 @@ function renderBags() {
   $("bagGrid").innerHTML = BAGS.map(b => { const ok = unl.includes(b.id), q = ok ? null : questForReward("bag", b.id);
     return `<button class="bag ${b.id === cur ? "on" : ""} ${ok ? "" : "locked"}" data-bag="${b.id}" title="${ok ? b.name : (q ? `Quête « ${q.name} » : ${q.desc}` : "Verrouillé")}"><span class="bi">${bagIcon(b.id)}</span><span class="bn">${b.name}</span><span class="bs">${b.id === cur ? "ÉQUIPÉ" : ok ? "Débloqué" : q ? `🔒 ${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n}` : "🔒"}</span></button>`; }).join("");
 }
-const COAT_SW = { none: "#2a2d31", camo_foret: "repeating-radial-gradient(circle at 30% 40%, #4a5a32 0 6px, #2e3a1e 6px 11px, #6a6a3a 11px 15px)", camo_urbain: "repeating-linear-gradient(90deg, #8a8e94 0 8px, #4a4e54 8px 14px, #c8ccd0 14px 19px)", carbone: "repeating-linear-gradient(45deg, #1a1c1e 0 4px, #2c2f33 4px 8px)", or: "linear-gradient(135deg, #ffe48a, #c8901a)", diamant: "linear-gradient(135deg, #e8f8ff, #7fc8ff, #e8f8ff)", neon: "linear-gradient(135deg, #15161a 40%, #3ad8ff 50%, #15161a 60%)", lave: "linear-gradient(135deg, #1c1410 35%, #ff5a10 50%, #1c1410 65%)", damas: "repeating-linear-gradient(170deg, #8a8a92 0 3px, #c8c8d0 3px 6px)" };
+const COAT_SW = { none: "#2a2d31", camo_foret: "repeating-radial-gradient(circle at 30% 40%, #4a5a32 0 6px, #2e3a1e 6px 11px, #6a6a3a 11px 15px)", camo_urbain: "repeating-linear-gradient(90deg, #8a8e94 0 8px, #4a4e54 8px 14px, #c8ccd0 14px 19px)", carbone: "repeating-linear-gradient(45deg, #1a1c1e 0 4px, #2c2f33 4px 8px)", or: "linear-gradient(135deg, #ffe48a, #c8901a)", diamant: "linear-gradient(135deg, #e8f8ff, #7fc8ff, #e8f8ff)", neon: "linear-gradient(135deg, #15161a 40%, #3ad8ff 50%, #15161a 60%)", lave: "linear-gradient(135deg, #1c1410 35%, #ff5a10 50%, #1c1410 65%)", damas: "repeating-linear-gradient(170deg, #8a8a92 0 3px, #c8c8d0 3px 6px)", cerise: "radial-gradient(circle, #f08ab0 30%, #f8d8e4 31%)", arcenciel: "linear-gradient(135deg, #ff3a3a, #ffe02a, #3ad85a, #2a8aff, #8a3aff)", zebre: "repeating-linear-gradient(60deg, #141414 0 5px, #f4f4f0 5px 10px)", galaxie: "radial-gradient(circle at 40% 50%, #8a3aff, #2a1a6a 50%, #05051a)" };
 function renderCoats() {
   const unl = net.me?.unlocked?.coats || ["none"], cur = net.me?.coat || "none";
   $("coatGrid").innerHTML = COATS.map(c => { const ok = unl.includes(c.id), q = ok ? null : questForReward("coat", c.id);

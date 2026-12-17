@@ -57,5 +57,35 @@
  {
   "id": "chaton",
   "name": "Chaton kawaii"
+ },
+ {
+  "id": "tonneau",
+  "name": "Tonneau",
+  "shop": true
+ },
+ {
+  "id": "pizza",
+  "name": "Boîte à pizza",
+  "shop": true
+ },
+ {
+  "id": "aquarium",
+  "name": "Aquarium",
+  "shop": true
+ },
+ {
+  "id": "bouclier",
+  "name": "Bouclier viking",
+  "shop": true
+ },
+ {
+  "id": "pique",
+  "name": "Panier pique-nique",
+  "shop": true
+ },
+ {
+  "id": "coquillage",
+  "name": "Coquillage",
+  "shop": true
  }
 ]

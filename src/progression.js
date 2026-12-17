@@ -61,7 +61,7 @@ function record(acc, ev, d = {}) {
     case "barrel": inc(st, "barrels"); break;
     case "mods": st.modsUsed ||= {}; for (const m of d.mods || []) st.modsUsed[m] = 1; st.modsCount = Object.keys(st.modsUsed).length; break;
   }
-  const news = refresh(acc);
+  const news = refresh(acc).concat(require("./shop").contracts(acc));
   accounts.save(acc);
   return news;
 }
@@ -100,6 +100,7 @@ function refresh(acc) {
     if (r.type === "bag" && !acc.unlocked.bags.includes(r.id)) acc.unlocked.bags.push(r.id);
     if (r.type === "coat" && !acc.unlocked.coats.includes(r.id)) acc.unlocked.coats.push(r.id);
     news.push({ type: "quest", id: q.id, name: q.name, reward: r });
+    if (r.type && r.id) (acc.unlockedAt ||= {})[({ skin: "skins", emote: "emotes", mod: "mods", bag: "bags", coat: "coats" })[r.type] + ":" + r.id] = Date.now();
   }
   return news;
 }
@@ -107,7 +108,7 @@ function refresh(acc) {
 /** Données envoyées au joueur (menus skins, mods, quêtes). */
 function publicData(acc) {
   ensure(acc);
-  return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", emoteSet: acc.emoteSet || null };
+  return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", coins: acc.coins || 0, contracts: require("./shop").contractView(acc), unlockedAt: acc.unlockedAt || {}, emoteSet: acc.emoteSet || null };
 }
 
 /** Équipe / retire un mod pour une arme (seulement s'il est débloqué et compatible). */
