@@ -88,7 +88,7 @@ function poll(cb) {
       spState = d.is_playing && it ? "ok" : "idle"; spErr = "";
       clearTimeout(spEndTimer); if (d.is_playing && it?.duration_ms && d.progress_ms != null) spEndTimer = setTimeout(tick, Math.max(500, it.duration_ms - d.progress_ms + 400)); // morceau suivant : vu tout de suite
       if (!(d.is_playing && it)) return send(null);
-      const np = { title: it.name, artist: (it.artists || []).map(a => a.name).join(", "), art: it.album?.images?.[it.album.images.length - 1]?.url || "", url: it.external_urls?.spotify || "", local: !!it.is_local };
+      const np = { title: it.name, artist: (it.artists || []).map(a => a.name).join(", "), album: it.album?.name || "", art: it.album?.images?.[it.album.images.length - 1]?.url || "", url: it.external_urls?.spotify || "", local: !!it.is_local };
       if (!np.art) np.art = localCover(np) || await findCover(np, at); // fichier local : pochette mise par le joueur, sinon celle du même titre sur Spotify
       send(np);
     } catch {}

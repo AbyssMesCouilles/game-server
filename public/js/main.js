@@ -235,7 +235,7 @@ function renderProfile() {
   if (V.edit) $("pcBio").innerHTML = `<textarea id="peBio" maxlength="280" rows="3" placeholder="Parle de toi…">${pesc(p.bio)}</textarea><div class="muted pe-count" id="peCount">${p.bio.length}/280</div>`;
   else { $("pcBio").textContent = p?.bio || (V.mine ? "Pas encore de description. Clique le stylo ✎ pour en écrire une." : ""); $("pcBio").classList.toggle("muted", !p?.bio); }
   const np = p?.np; show("pcNp", !!np && !V.edit);
-  if (np) $("pcNp").innerHTML = `${np.art ? `<img src="${np.art}" alt="">` : "<span class='np-ico'>♫</span>"}<div><div class="muted">EN ÉCOUTE SUR SPOTIFY</div><b>${pesc(np.title)}</b><div class="muted">${pesc(np.artist)}</div></div>${np.url ? `<a href="${np.url}" target="_blank" rel="noopener" class="mini">Écouter</a>` : ""}`;
+  if (np) $("pcNp").innerHTML = `${np.art ? `<img src="${np.art}" alt="">` : "<span class='np-ico'>♫</span>"}<div><div class="muted">EN ÉCOUTE SUR SPOTIFY</div><b>${pesc(np.title)}</b><div class="muted">${pesc(np.artist)}</div>${np.album && np.album !== np.title ? `<div class="muted np-album">💿 ${pesc(np.album)}</div>` : ""}</div>${np.url ? `<a href="${np.url}" target="_blank" rel="noopener" class="mini">Écouter</a>` : ""}`;
   const st = p?.stats || {};
   $("pcStats").innerHTML = p && !V.edit ? [["Éliminations", st.kills || 0], ["Parties", st.games || 0], ["Tirs à la tête", st.headshots || 0], ["Meilleure série", st.bestStreak || 0], ["Quêtes", p.quests || 0]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join("") : "";
   show("pcEdit", !!V.edit); if (V.edit) renderProfileEdit();
