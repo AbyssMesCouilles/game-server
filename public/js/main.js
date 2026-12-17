@@ -171,6 +171,7 @@ async function connect(name, silent = false) {
       { label: "Refuser", cls: "danger", onClick: () => net.social?.send("party:approve", { id: r.id, ok: false }) }] }));
     room.onMessage("partyApproved", a => toast(`${a.by} a approuvé votre demande, rejoindre ?${a.inGame ? " (en jeu)" : ""}`, "invite", { timeout: 30000, actions: [
       { label: "Rejoindre", cls: "ok", onClick: () => net.social?.send("party:accept", a.partyId) }] }));
+    room.onMessage("party:launch", () => launchParty()); // tout le salon est prêt
     room.onMessage("party:goto", ({ roomId, by }) => {
       if (net.game?.roomId === roomId) return;
       toast(`${by || "Le chef"} lance la partie…`, "info", { timeout: 2500 });
@@ -373,7 +374,7 @@ function renderMode() {
   $("roundsSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.r === compRounds));
   drawMapPreview(settings.pg.map || "conteneur", compVariant);
   $("compVariant").innerHTML = [["", "Normale"], ...Object.entries(VARIANTS)].map(([k, n]) => `<button data-cv="${k}" class="${compVariant === k ? "on" : ""}">${n}</button>`).join("");
-  $("playBtn").textContent = comp ? "LANCER LE VOTE" : "JOUER";
+  if (party) refreshParty(); else $("playBtn").textContent = comp ? "LANCER LE VOTE" : "JOUER";
 }
 $("modeBtn").onclick = () => { audio.play("open"); document.querySelectorAll(".mode-big").forEach(b => b.classList.toggle("on", b.dataset.mode === selectedMode)); show("modesModal"); };
 $("modesClose").onclick = () => { audio.play("close"); show("modesModal", false); };
@@ -403,21 +404,27 @@ $("voteBox").addEventListener("click", e => {
 });
 window.__specToggle = on => net.social?.send("party:spectate", on);
 $("voteCancel").onclick = () => { audio.play("back"); net.social?.send("vote:cancel"); };
-$("playBtn").onclick = async () => {
+// JOUER : on se déclare « prêt » ; quand tout le salon l'est, le serveur demande au chef de lancer (launchParty)
+$("playBtn").onclick = () => {
+  if (!party) return;
+  if (party.roomId) { audio.play("play"); joinGame(party.roomId); return; } // partie déjà en cours : on la rejoint
+  const meReady = party.members.find(m => m.id === net.me?.id)?.ready;
+  audio.play(meReady ? "back" : "play"); net.social?.send("party:ready", !meReady);
+};
+async function launchParty() {
   if (!party) return;
   if (selectedMode !== "playground") { // modes : le chef lance le vote
     if (party.leader !== net.me?.id) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else { audio.play("error"); toast("Le chef du salon lance la partie.", "info"); } return; }
     audio.play("play"); net.social?.send("vote:start", { mode: selectedMode, rounds: compRounds, variant: compVariant }); return;
   }
-  const leader = party.leader === net.me?.id;
-  if (!leader) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else audio.play("error"); return; }
-  audio.play("play"); loading("Création du Playground…");
+  const leader = party.leader === net.me?.id; if (!leader) return;
+  audio.play("play"); showGameLoading(settings.pg.map || "conteneur", settings.pg.variant || "");
   try {
     const room = await net.createPlayground({ privacy: party.privacy, ...playgroundOptions() });
     enterGame(room);
     net.social?.send("party:start", { roomId: room.roomId });
-  } catch (e) { loading(false); toast("Impossible de créer la partie : " + (e?.message || e), "error"); }
-};
+  } catch (e) { loading(false); $("gameLoading").classList.add("hidden"); toast("Impossible de créer la partie : " + (e?.message || e), "error"); }
+}
 $("friendsBtn").onclick = () => { audio.play("click"); openPanel("friends"); };
 $("settingsBtn").onclick = () => { audio.play("click"); openSettings(); };
 $("partyInviteBtn").onclick = () => { audio.play("click"); openPanel("friends"); };
@@ -439,9 +446,9 @@ function refreshParty() {
   renderParty($("partyMembers"), party, me, kick); renderParty($("partyMembers2"), party, me, kick);
   for (const id of ["privacySeg", "privacySeg2"]) $(id).querySelectorAll("button").forEach(b => { b.classList.toggle("on", b.dataset.v === party.privacy); b.disabled = !leader; });
   show("partyLeaveBtn", party.members.length > 1); renderPgOptions();
-  const btn = $("playBtn");
-  btn.classList.toggle("waiting", !leader && !party.roomId);
-  btn.textContent = leader ? "JOUER" : party.roomId ? "REJOINDRE LA PARTIE" : "EN ATTENTE DU CHEF";
+  const btn = $("playBtn"), mine = party.members.find(m => m.id === me), nReady = party.members.filter(m => m.ready).length, many = party.members.length > 1;
+  btn.classList.toggle("waiting", !!mine?.ready && !party.roomId); btn.classList.toggle("ready", !!mine?.ready);
+  btn.textContent = party.roomId ? "REJOINDRE LA PARTIE" : mine?.ready ? (many ? `PRÊT ✓  ${nReady}/${party.members.length} — ANNULER` : "PRÊT ✓") : many ? `PRÊT (${nReady}/${party.members.length})` : (selectedMode !== "playground" ? "LANCER LE VOTE" : "JOUER");
 }
 
 // ---------- Skins : aperçu sur ton perso, "Sélectionner" seulement si débloqué ----------
@@ -835,17 +842,52 @@ function updateLobbyLabels() {
   }
 }
 
+// ---------- Écran de chargement : image de la carte + astuce ; disparaît dès que le décor est prêt et les premières images dessinées ----------
+const TIPS = [
+  () => `Appuie sur <kbd>${keyLabel(settings.binds.cover)}</kbd> près d'un mur ou d'une voiture pour t'y adosser, puis vise pour sortir de l'angle.`,
+  () => `<kbd>${keyLabel(settings.binds.prone)}</kbd> pour te coucher : presque invisible, et le sniper devient très précis.`,
+  () => `<kbd>${keyLabel(settings.binds.worldMap)}</kbd> ouvre la carte du monde.`,
+  () => `Maintiens <kbd>${keyLabel(settings.binds.emote)}</kbd> pour la roue d'emotes. Tu choisis la place de chaque emote dans le casier.`,
+  () => `Glisse en t'accroupissant pendant un sprint, et annule la glissade en t'accroupissant à nouveau.`,
+  () => `Les contrats de l'onglet Quêtes rapportent des pièces pour la boutique, et se recommencent à l'infini.`,
+  () => `Tire sur un bidon rouge pour le faire exploser près de tes ennemis.`,
+  () => `<kbd>${keyLabel(settings.binds.leanLeft)}</kbd> / <kbd>${keyLabel(settings.binds.leanRight)}</kbd> pour te pencher derrière un angle.`,
+  () => `La gnôle se boit en courant… et même en l'air.`,
+  () => `Épingle une quête : elle s'affiche en haut à droite et avance en direct.`,
+  () => `Le tir à la tête fait beaucoup plus mal : vise haut.`,
+  () => `En groupe, tout le monde clique PRÊT et la partie démarre toute seule.`,
+];
+let loadT0 = 0;
+function showGameLoading(mapId, variant) {
+  const el = $("gameLoading"), img = $("glImg"), base = `img/maps/${mapId}.jpg`;
+  img.onerror = () => { if (!img.src.endsWith(base)) img.src = base; }; img.src = variant ? `img/maps/${mapId}@${variant}.jpg` : base;
+  $("glMap").textContent = (mapList.find(m => m.id === mapId)?.name || mapId) + (variant && VARIANTS[variant] ? " · " + VARIANTS[variant] : "");
+  $("glTip").innerHTML = "💡 " + TIPS[Math.floor(Math.random() * TIPS.length)]();
+  el.classList.remove("hidden", "out"); loadT0 = performance.now(); $("glBar").style.width = "15%";
+}
+function glProgress(k) { $("glBar").style.width = Math.round(15 + 85 * k) + "%"; }
+/** Fin du chargement : le serveur rend le joueur visible/touchable, l'écran s'efface (au moins 0,5 s pour lire la carte et l'astuce). */
+function hideGameLoading() {
+  glProgress(1);
+  const wait = Math.max(0, 500 - (performance.now() - loadT0));
+  setTimeout(() => { try { net.game?.send("loaded"); } catch {} const el = $("gameLoading"); el.classList.add("out"); setTimeout(() => el.classList.add("hidden"), 220); }, wait);
+}
+
 // ---------- Partie ----------
 async function enterGame(room) {
   // la carte est connue dès le premier état reçu du serveur
   if (!room.state?.map) await new Promise(res => { let done = false; const ok = () => { if (!done) { done = true; res(); } }; room.onStateChange.once?.(ok); room.onStateChange(ok); setTimeout(ok, 4000); });
+  showGameLoading(room.state?.map || "conteneur", room.state?.variant || ""); glProgress(0.25);
   performance.mark("g:state"); try { await waitTex(); const M = await loadMapData(room.state?.map || "conteneur", room.state?.variant || null); await loadWorldCache(M); } catch (e) { console.error(e); } performance.mark("g:mapdata");
   if (net.game !== room) return; // quitté entre-temps
   loading(false);
   leavingGame = false;
   state = "game"; show("lobby", false); show("hud"); show("musicBtn", false); closePanel(true); updateLobbyLabels(); closeLobbyWheel(); lobbyDance?.(); lobbyDance = null;
   audio.stopMusic(); audio.startAmbience(); audio.play("spawn");
-  game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId }); performance.mark("g:ready");
+  glProgress(0.6);
+  game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId }); performance.mark("g:ready"); glProgress(0.9);
+  // visible pour les autres seulement après 2 images réellement dessinées (décor, textures et shaders prêts)
+  { const g0 = game, f0 = game.frame || 0, t0 = performance.now(); const wait = () => { if (game !== g0) return; if ((game.frame || 0) - f0 >= 3 || performance.now() - t0 > 4000) hideGameLoading(); else setTimeout(wait, 16); }; setTimeout(wait, 16); }
   $("hudMap").textContent = "· " + (mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
   game.rtt = ping || 120; applyGraphics(); // niveaux détaillés (ombres, distance d'affichage…) appliqués à la carte
   game.onMatchEnd = () => { if (game) leaveGame(); }; // fin de partie en mode : retour au salon

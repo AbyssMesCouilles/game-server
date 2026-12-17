@@ -228,6 +228,14 @@ class SocialRoom extends Room {
       if (v.players.every(id => v.maps[id] && (v.mode !== "1v2" || v.solo[id]))) this.resolveVote(party);
     });
     this.onMessage("vote:cancel", client => { const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId); if (party?.vote && party.leader === me.id) { party.vote.timer?.clear(); party.vote = null; this.pushVote(party); } });
+    // « Prêt » : chaque membre clique JOUER ; quand tout le salon est prêt, le chef lance la partie automatiquement
+    this.onMessage("party:ready", (client, on) => {
+      const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId); if (!party || party.roomId || party.vote) return;
+      party.ready ||= new Set(); if (on) party.ready.add(me.id); else party.ready.delete(me.id);
+      const present = [...party.members].filter(id => this.online.has(id));
+      if (present.length && present.every(id => party.ready.has(id))) { party.ready.clear(); this.online.get(party.leader)?.client.send("party:launch"); }
+      this.pushParty(party);
+    });
     this.onMessage("party:start", (client, { roomId } = {}) => {
       const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);
       if (!party || party.leader !== me.id || !registry.rooms.has(roomId)) return;
@@ -339,8 +347,9 @@ class SocialRoom extends Room {
     if (!party) return;
     const members = [...party.members].map(id => {
       const a = accounts.byId.get(id), o = this.online.get(id);
-      return { id, name: a?.name, skin: a?.skin || "default", bag: a?.bag || "none", status: o?.status || "offline", leader: id === party.leader, spec: !!party.spec?.has(id) };
+      return { id, name: a?.name, skin: a?.skin || "default", bag: a?.bag || "none", status: o?.status || "offline", leader: id === party.leader, spec: !!party.spec?.has(id), ready: !!party.ready?.has(id) };
     });
+    if (party.ready) for (const id of party.ready) if (!party.members.has(id)) party.ready.delete(id); // membre parti : plus « prêt »
     const msg = { id: party.id, leader: party.leader, privacy: party.privacy, roomId: party.roomId, members };
     for (const m of party.members) this.online.get(m)?.client.send("party", msg);
   }

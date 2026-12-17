@@ -1305,9 +1305,9 @@ export class PlaygroundGame {
       const dist = head.distanceTo(this.camera.position);
       const smoked = this.fx.smokes?.length ? this.fx.hiddenBySmoke(this.camera.position, head) : false; // caché dans un fumigène : pas d'étiquette
       head.project(this.camera);
-      if (r.isSpec) { root.visible = false; } // spectateur : invisible
+      if (r.isSpec || r.state.loading) { root.visible = false; } // spectateur ou joueur encore en chargement : invisible
       const prone = r.state.anim === "prone" || r.state.anim === "pronemove"; // couché : pseudo invisible à toute distance
-      const show = visible && !r.isSpec && !prone && head.z < 1 && dist < 45 && !r.state.dead && !smoked;
+      const show = visible && !r.isSpec && !r.state.loading && !prone && head.z < 1 && dist < 45 && !r.state.dead && !smoked;
       if (r.tagShown !== show) { r.tag.style.display = show ? "" : "none"; r.tagShown = show; }
       if (show) {
         const tf = `translate(${((head.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px, ${((-head.y * 0.5 + 0.5) * innerHeight).toFixed(0)}px) translate(-50%, -100%)`, op = Math.max(0.35, 1 - dist / 45).toFixed(1);

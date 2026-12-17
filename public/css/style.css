@@ -900,3 +900,20 @@ body.no-anim *, body.no-anim *::before, body.no-anim *::after { animation: none 
 .set-intro { margin: 0 0 6px; }
 .set-card .set-foot { padding: 10px 0 6px; }
 @media (max-width: 860px) { .settings-card { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .settings-nav { flex-direction: row; overflow-x: auto; } .settings-side { padding: 16px; gap: 10px; } .keys-grid { grid-template-columns: 1fr; } }
+/* ---------- Écran de chargement de partie ---------- */
+.game-loading { position: fixed; inset: 0; z-index: 90; background: #07090c; overflow: hidden; transition: opacity .22s ease; }
+.game-loading.out { opacity: 0; pointer-events: none; }
+.gl-img { position: absolute; inset: -2%; width: 104%; height: 104%; object-fit: cover; animation: glZoom 6s ease-out both; }
+@keyframes glZoom { from { transform: scale(1.06); } to { transform: scale(1); } }
+.gl-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,9,12,.25) 0%, rgba(7,9,12,0) 35%, rgba(7,9,12,.55) 70%, rgba(7,9,12,.92) 100%); }
+.gl-left { position: absolute; left: 48px; bottom: 44px; width: min(520px, 60vw); }
+.gl-kicker { font-family: var(--display); letter-spacing: 4px; font-size: 14px; color: var(--accent); }
+.gl-map { font-family: var(--display); font-size: 54px; letter-spacing: 3px; line-height: 1.05; margin: 4px 0 14px; text-shadow: 0 4px 18px rgba(0,0,0,.6); }
+.gl-bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }
+.gl-bar > div { height: 100%; width: 0; background: var(--accent); transition: width .25s ease; box-shadow: 0 0 12px rgba(242,179,61,.6); }
+.gl-tip { position: absolute; right: 44px; bottom: 44px; max-width: min(460px, 38vw); padding: 14px 18px; border-radius: 12px; background: rgba(9,12,17,.78); border: 1px solid rgba(255,255,255,.1); font-size: 15px; line-height: 1.45; }
+.gl-tip kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 5px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); font: 600 13px/1.4 inherit; text-align: center; }
+/* Prêt (salon) */
+.pm-ready { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; font-weight: 800; background: rgba(255,255,255,.08); color: var(--muted); flex: none; }
+.pm-ready.on { background: #2fa866; color: #fff; box-shadow: 0 0 10px rgba(47,168,102,.5); }
+#playBtn.ready { background: #2fa866; color: #fff; }

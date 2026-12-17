@@ -28,6 +28,7 @@ class PlayerState extends Schema {
     // tableau des scores
     this.kills = 0; this.deaths = 0; this.dmgDealt = 0; this.dmgTaken = 0; this.streak = 0; this.bestStreak = 0;
     this.headshots = 0; this.shots = 0; this.hits = 0; this.healsUsed = 0;
+    this.loading = true; // encore sur l'écran de chargement : invisible et intouchable (PC lents)
   }
 }
 defineTypes(PlayerState, {
@@ -38,7 +39,7 @@ defineTypes(PlayerState, {
   inv: [Item], sl: "int8", weapon: "string", wr: "uint8", wmods: "string",
   healing: "string", down: "boolean", stunned: "boolean", burning: "boolean", firing: "boolean", glint: "boolean",
   kills: "uint16", deaths: "uint16", dmgDealt: "uint32", dmgTaken: "uint32", streak: "uint16", bestStreak: "uint16",
-  headshots: "uint16", shots: "uint32", hits: "uint32", healsUsed: "uint16",
+  headshots: "uint16", shots: "uint32", hits: "uint32", healsUsed: "uint16", loading: "boolean",
 });
 
 class Pickup extends Schema {
@@ -154,7 +155,9 @@ class PlaygroundRoom extends Room {
     // ---- armes ----
     this.onMessage("reload", client => this.startReload(client.sessionId));
     this.onMessage("charge", client => this.charges.set(client.sessionId, Date.now()));
-    this.onMessage("fire", (client, m) => this.onFire(client, m || {}));
+    this.onMessage("fire", (client, m) => { if (!this.state.players.get(client.sessionId)?.loading) this.onFire(client, m || {}); });
+    // fin de l'écran de chargement : le joueur devient visible et touchable
+    this.onMessage("loaded", client => { const p = this.state.players.get(client.sessionId); if (p) p.loading = false; });
     this.onMessage("flame", (client, m) => this.onFlame(client, m || {}));
     this.onMessage("melee", client => this.onMelee(client));
     this.onMessage("throw", (client, m) => this.onThrow(client, m || {}));
@@ -428,7 +431,7 @@ class PlaygroundRoom extends Room {
   targetsFor(sid, vt) {
     const out = [], rw = this.rewindFor(sid), seen = new Map();
     if (Array.isArray(vt)) for (const e of vt.slice(0, 32)) if (Array.isArray(e) && typeof e[0] === "string") seen.set(e[0], Number(e[1]) >>> 0);
-    this.state.players.forEach((t, tsid) => { if (tsid !== sid && !t.dead) out.push({ sid: tsid, hb: C.hitboxes((seen.has(tsid) && this.posAtTs(tsid, seen.get(tsid))) || this.posAt(tsid, rw)) }); });
+    this.state.players.forEach((t, tsid) => { if (tsid !== sid && !t.dead && !t.loading) out.push({ sid: tsid, hb: C.hitboxes((seen.has(tsid) && this.posAtTs(tsid, seen.get(tsid))) || this.posAt(tsid, rw)) }); });
     for (const [id, n] of this.npcs) if (!n.s.dead) out.push({ sid: "npc:" + id, hb: C.hitboxes({ x: n.s.x - n.vx * rw / 1000, y: n.s.y, z: n.s.z - n.vz * rw / 1000, anim: n.mode === "sleep" ? "prone" : n.mode === "shiver" ? "crouch" : "walk", ry: n.s.ry + (n.mode === "sleep" ? Math.PI : 0) }) });
     return out;
   }
@@ -812,7 +815,7 @@ class PlaygroundRoom extends Room {
   damage(attackerSid, targetSid, amount, weapon, impulse, head, quiet) {
     if (typeof targetSid === "string" && targetSid.startsWith("npc:")) return this.damageNpc(attackerSid, targetSid.slice(4), amount, weapon, impulse, head);
     const a = this.state.players.get(attackerSid), t = this.state.players.get(targetSid);
-    if (!t || t.dead || t.spec || amount <= 0) return;
+    if (!t || t.dead || t.spec || t.loading || amount <= 0) return; // en chargement : intouchable
     if (this.state.mode !== "playground" && a && a !== t && a.team === t.team && t.team >= 0) return; // pas de tir allié
     if (this.state.mode !== "playground" && this.state.phase !== "live" && weapon !== "respawn") return;
     // le bouclier encaisse d'abord ; puis le gilet réduit les dégâts restants et s'use jusqu'à casser
