@@ -220,6 +220,7 @@ function openProfileOf(id) { if (id === net.me?.id) return openMyProfile(); prof
   clearInterval(profilePoll); profilePoll = setInterval(() => { if (profileView?.id === id) net.social?.send("profile:get", id); else clearInterval(profilePoll); }, 1500); } // musique en cours à jour
 function closeProfile() { show("profileModal", false); profileView = null; clearInterval(profilePoll); audio.play("close"); }
 $("pcClose").onclick = closeProfile;
+$("pcNpCover").addEventListener("change", async e => { const f = e.target.files?.[0]; if (!f || !myNp) return; try { const d = await setLocalCover(myNp, f); setNp({ ...myNp, art: d }); toast("Pochette enregistrée pour ce morceau.", "ok"); } catch { toast("Image illisible.", "error"); } });
 $("pcPen").onclick = () => { if (!profileView?.mine) return; audio.play("click"); startEdit(); renderProfile(); };
 $("profileModal").addEventListener("mousedown", e => { if (e.target.id === "profileModal") closeProfile(); });
 function renderProfile() {
@@ -234,7 +235,8 @@ function renderProfile() {
   $("pcStatus").textContent = !p ? "" : !p.online ? "Hors ligne" : p.status === "playground" ? "En partie" : "Dans le lobby";
   if (V.edit) $("pcBio").innerHTML = `<textarea id="peBio" maxlength="280" rows="3" placeholder="Parle de toi…">${pesc(p.bio)}</textarea><div class="muted pe-count" id="peCount">${p.bio.length}/280</div>`;
   else { $("pcBio").textContent = p?.bio || (V.mine ? "Pas encore de description. Clique le stylo ✎ pour en écrire une." : ""); $("pcBio").classList.toggle("muted", !p?.bio); }
-  const np = p?.np; show("pcNp", !!np && !V.edit);
+  const np = p?.np; show("pcNp", !!np && !V.edit); show("pcNpCover", !!(V.mine && np?.local && !V.edit));
+  if (V.mine && np?.local) $("pcNpCover").innerHTML = `<label class="btn small ghost">🖼️ ${np.art ? "Changer" : "Ajouter"} la pochette de ce fichier local<input id="npCoverIn" type="file" accept="image/*" hidden></label>`;
   if (np) $("pcNp").innerHTML = `${np.art ? `<img src="${np.art}" alt="">` : "<span class='np-ico'>♫</span>"}<div><div class="muted">EN ÉCOUTE SUR SPOTIFY</div><b>${pesc(np.title)}</b><div class="muted">${pesc(np.artist)}</div>${np.album && np.album !== np.title ? `<div class="muted np-album">💿 ${pesc(np.album)}</div>` : ""}</div>${np.url ? `<a href="${np.url}" target="_blank" rel="noopener" class="mini">Écouter</a>` : ""}`;
   const st = p?.stats || {};
   $("pcStats").innerHTML = p && !V.edit ? [["Éliminations", st.kills || 0], ["Parties", st.games || 0], ["Tirs à la tête", st.headshots || 0], ["Meilleure série", st.bestStreak || 0], ["Quêtes", p.quests || 0]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join("") : "";

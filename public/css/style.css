@@ -850,3 +850,4 @@ body.inv-drop-out #inventory { outline: 2px dashed rgba(255,106,74,0.7); outline
 .pe-actions { display: flex; justify-content: flex-end; gap: 10px; position: sticky; bottom: 0; padding-top: 8px; background: #10141b; }
 .lc-art .sa-ban { width: 100%; height: 46px; } .lc-art .sa-tag { height: 46px; }
 .np-album { font-size: 12px; opacity: .85; }
+.pc-npcover { margin: 6px 22px 0; }
