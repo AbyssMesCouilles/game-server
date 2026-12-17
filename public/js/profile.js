@@ -119,11 +119,21 @@ async function findCover(np, at) {
   const clean = t => String(t || "").replace(/\.(mp3|m4a|flac|wav|ogg)$/i, "").replace(/[\[(].*?[\])]/g, " ").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
   let title = clean(np.title), artist = clean((np.artist || "").split(",")[0]);
   const dash = title.match(/^(.+?)\s+[-–—]\s+(.+)$/); if (dash && !artist) { artist = dash[1]; title = dash[2]; }
-  const tries = [artist && `track:"${title}" artist:"${artist}"`, artist && `${title} ${artist}`, dash && `${dash[2]} ${dash[1]}`, title.length >= 4 && title].filter(Boolean);
+  if (!artist) { coverSearch.set(k, { art: "", at: Date.now() }); return ""; } // sans artiste : on ne devine pas (risque de mauvaise cover)
+  // on ne garde un résultat que si l'ARTISTE correspond (et le titre ou l'album), pour ne pas prendre la cover d'un autre
+  const norm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  const A = norm(artist), T = norm(title), AL = norm(clean(np.album));
+  const sameArtist = list => (list || []).some(x => { const n = norm(x.name); return n && (n === A || n.includes(A) || A.includes(n)); });
+  const close = (a, b) => a && b && (a === b || a.includes(b) || b.includes(a));
   let art = "";
-  for (const q of tries) {
-    try { const r = await fetch("https://api.spotify.com/v1/search?" + new URLSearchParams({ q, type: "track", limit: "1" }), { headers: { Authorization: "Bearer " + at } });
-      if (!r.ok) continue; const imgs = (await r.json()).tracks?.items?.[0]?.album?.images || []; art = (imgs[1] || imgs[0])?.url || ""; if (art) break;
+  const pick = imgs => (imgs?.[1] || imgs?.[0])?.url || "";
+  const tries = [["track", `track:"${title}" artist:"${artist}"`], ["track", `${title} ${artist}`], AL && ["album", `album:"${clean(np.album)}" artist:"${artist}"`]].filter(Boolean);
+  for (const [type, q] of tries) {
+    try { const r = await fetch("https://api.spotify.com/v1/search?" + new URLSearchParams({ q, type, limit: "10" }), { headers: { Authorization: "Bearer " + at } });
+      if (!r.ok) continue; const j = await r.json();
+      if (type === "track") { const t = (j.tracks?.items || []).find(x => sameArtist(x.artists) && (close(norm(x.name), T) || close(norm(x.album?.name), AL))); art = pick(t?.album?.images); }
+      else { const al = (j.albums?.items || []).find(x => sameArtist(x.artists) && close(norm(x.name), AL)); art = pick(al?.images); }
+      if (art) break;
     } catch {}
   }
   coverSearch.set(k, { art, at: Date.now() }); return art;
