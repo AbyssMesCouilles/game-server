@@ -41,6 +41,8 @@ fn main() {
                 .and_then(|p| fs::read_to_string(p).ok())
                 .map(|s| !s.contains("false"))
                 .unwrap_or(true);
+            // fond par défaut de WebView2 sombre : plus de flash blanc pendant le passage lanceur → jeu
+            std::env::set_var("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "FF07090C");
             let mut args = String::from(
                 "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion \
                  --ignore-gpu-blocklist --enable-gpu-rasterization --enable-zero-copy \
@@ -53,6 +55,7 @@ fn main() {
             }
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("PROTOTYPE")
+                .background_color(tauri::window::Color(7, 9, 12, 255)) // fenêtre noire dès l'ouverture (plus d'écran blanc)
                 .inner_size(1600.0, 900.0)
                 .min_inner_size(1024.0, 600.0)
                 .center()
