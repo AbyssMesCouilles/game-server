@@ -1155,15 +1155,18 @@ setInterval(() => {
 }, 1500);
 
 // ---------- Boucle principale ----------
+let winFocused = true, nextFrameAt = 0; addEventListener("focus", () => { winFocused = true; }); addEventListener("blur", () => { winFocused = false; });
 let last = performance.now(), statT = 0, statN = 0, ftSum = 0, ftMax = 0, emoteT = 6, worst = {};
 function loop(now) {
   requestAnimationFrame(loop);
   // Limite de FPS : on saute les images en trop
   let cap = settings.fpsCap || (settings.perfMode ? 60 : 0); // mode performance : 60 images/s par défaut (moins de chauffe, plus stable)
   if (state !== "game") cap = cap ? Math.min(cap, 60) : 60;    // menus : 60 images/s suffisent (avant : la carte graphique tournait à fond dans le lobby)
-  if (document.hidden || (!document.hasFocus() && state !== "game")) cap = 15;
-  else if (!document.hasFocus()) cap = cap ? Math.min(cap, 60) : 60; // en partie mais fenêtre au second plan (Discord, autre écran) : 60 images/s suffisent
-  if (cap > 0 && now - last < 1000 / cap - 0.4) return;
+  // fenêtre au second plan : suivi par les évènements focus/blur (document.hasFocus() se trompe dans l'appli PC → jeu bridé à tort)
+  if (document.hidden || (!winFocused && state !== "game")) cap = 15;
+  else if (!winFocused) cap = cap ? Math.min(cap, 60) : 60; // en partie mais fenêtre au second plan (Discord, autre écran)
+  // limiteur à échéance : une image arrivée un poil en avance (écran 60 Hz, plafond 60) n'est plus jetée (avant : 50-55 images/s au lieu de 60)
+  if (cap > 0) { const iv = 1000 / cap; if (now < nextFrameAt - Math.min(2, iv * 0.2)) return; nextFrameAt = Math.max(nextFrameAt + iv, now - iv); }
   const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
   if (state === "game" && game) {
     const t0 = performance.now(); game.update(dt); const t1 = performance.now(); game.render(); const t2 = performance.now();
