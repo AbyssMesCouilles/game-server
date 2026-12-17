@@ -60,7 +60,7 @@ defineTypes(Npc, { x: "float32", y: "float32", z: "float32", ry: "float32", hp: 
 defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean" });
 const NPC_SKINS = ["default", "recrue", "urban", "desert", "mecano", "cowboy", "soldat", "chef", "infirmier", "arctic", "clown", "pirate", "mannequin", "astronaute", "nounours"];
 
-const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "ladder", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch"]);
+const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "ladder", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch", "prone", "pronemove"]);
 const EMOTES = new Set(["wave", "dance", "salute", "clap", "shrug", "victory", "disco", "robot", "windmill", "pushups", "meditate", "guitar", "spin", "facepalm", "bow", "flex", "mdr", "takel", "pullups", "sit", "moonwalk", "dj", "chicken", "zombie", "boxe", "selfie"]);
 const BLAST_BARREL = { r: 7, dmg: 110 };
 const PROP_RESTORE = 25000;

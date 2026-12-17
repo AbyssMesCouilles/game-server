@@ -254,7 +254,7 @@ export const Arsenal = {
   currentSpread() {
     const st = this.st; if (!st || !st.spread || !st.mag) return 0;
     const hs = Math.hypot(this.vel.x, this.vel.z);
-    let s = S.spreadFor(st, { aiming: this.aiming, moving: hs > 0.5 ? Math.min(1, hs / 5) : 0, sprint: this.anim === "sprint", air: !this.onGround, crouch: this.crouching && !this.slide, bloom: this.bloom });
+    let s = S.spreadFor(st, { aiming: this.aiming, moving: hs > 0.5 ? Math.min(1, hs / 5) : 0, sprint: this.anim === "sprint", air: !this.onGround, crouch: (this.crouching && !this.slide) || this.prone, prone: this.prone, bloom: this.bloom });
     if (this.downT > 0) s += 0.09;           // à terre : beaucoup moins précis
     return s;
   },

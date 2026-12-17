@@ -15,7 +15,7 @@ import { net } from "./net.js";
 
 // Déplacements plus nerveux : accélération franche au sol, vrai contrôle en l'air
 const RADIUS = 0.35, HEIGHT = 1.8, CROUCH_HEIGHT = 1.25, STEP = 0.4, GRAVITY = 22, JUMP_V = 7.4;
-const SPEED = { jog: 5.9, sprint: 9.4, aim: 3.6, crouch: 2.8 };
+const SPEED = { jog: 5.9, sprint: 9.4, aim: 3.6, crouch: 2.8, prone: 1.7 };
 const ACCEL = { ground: 28, air: 9, stunned: 1.5 }; // départs et arrêts plus vifs ; en l'air l'élan est conservé (voir simulate)
 const VAULT_MAX = 1.3, CLIMB_MAX = 2.75, CLIMB_SPEED = 4.4, MANTLE_TIME = 0.68, LEDGE_REACH = 0.6;
 const STAMINA = { max: 100, sprint: 17, climb: 14, vault: 5, regen: 24, delay: 0.8, recover: 25 };
@@ -109,7 +109,7 @@ export class PlaygroundGame {
       if (m.sid === this.sid) {
         this.teleport(m); this.dead = false; this.hp = 100; this.stopRagdoll(this.me); this.boostT = 0;
         // on réapparaît toujours debout (avant : accroupi si on était mort accroupi)
-        this.crouching = false; this.crouchOn = false; this.slide = null; this.onLadder = null; this.anim = "idle"; this.me.setState?.("idle");
+        this.crouching = false; this.crouchOn = false; this.prone = false; this.slide = null; this.onLadder = null; this.anim = "idle"; this.me.setState?.("idle");
         this.cancelReload(); this.downT = this.stunT = 0; this.selLock = 0; this.heldKey = "";
         this.dom.death.classList.add("hidden"); audio.play("spawn"); this.updateHpUi(true);
       } else {
@@ -470,6 +470,9 @@ export class PlaygroundGame {
     if (this.bound("interact", c)) this.interact();
     if (this.bound("heal", c)) this.quickHeal();
     if (this.bound("jetpack", c)) this.useJetpack();
+    if (this.bound("worldMap", c)) this.toggleMap();
+    if (this.bound("prone", c)) this.toggleProne();
+    if (this.bound("cover", c)) this.toggleCover();
     if (this.bound("drop", c)) this.dropActive();
     if (this.bound("throw", c)) this.throwItem();
     if (this.bound("zoom", c) && this.aiming && this.st.extraZoom) { this.extraZoom = !this.extraZoom; audio.play("click", { vol: 0.5 }); }
@@ -479,6 +482,7 @@ export class PlaygroundGame {
       if (this.anim === "sprint" && this.onGround && this.slideCd <= 0) { this.startSlide(); this.sprintOn = false; }
       else { if (settings.crouchMode === "toggle") this.crouchOn = !this.crouchOn; audio.play("crouch", { vol: 0.7 }); }
     }
+    if (this.prone && (this.bound("jump", c) || this.bound("crouch", c))) { this.toggleProne(); return; }
     if (this.bound("jump", c) && !this.mantle && !this.climb && !this.wheel.open && this.downT <= 0 && this.stunT <= 0) {
       // au sol : on saute toujours. En l'air, contre un rebord : 2e appui = escalade
       if (this.onLadder) { this.leaveLadder(true); }
@@ -697,6 +701,78 @@ export class PlaygroundGame {
     const d = this.dom, v = this.ar || 0;
     d.ar.style.width = v + "%"; d.arText.textContent = v; d.arRow.classList.toggle("hidden", v <= 0);
   }
+  /** Cherche un mur juste devant avec un angle sur le côté (pour l'invite « S'adosser »). */
+  findCover() {
+    if (!this.onGround || this.prone || this.slide || this.climb || this.mantle || this.onLadder || this.dead) return null;
+    const f = this.v1.set(Math.sin(this.facing), 0, Math.cos(this.facing)), o = new THREE.Vector3(this.pos.x, this.pos.y + 1.1, this.pos.z), out = {};
+    const d0 = this.world.raycast(o, f, 1.0, out); if (d0 == null || !out.n || Math.abs(out.n.y) > 0.5) return null;
+    const n = new THREE.Vector3(out.n.x, 0, out.n.z).normalize(), t = new THREE.Vector3(-n.z, 0, n.x), dir = n.clone().negate();
+    const probe = side => { const p = o.clone().addScaledVector(t, side * 0.85); return this.world.raycast(p, dir, 1.4) == null; };
+    const r = probe(1), l = probe(-1); if (r === l) return null; // pas d'angle (ou mur trop petit)
+    const right = -(t.x * Math.cos(this.facing) - t.z * Math.sin(this.facing)) * (r ? 1 : -1) > 0 ? 1 : -1; // côté de l'angle vu depuis le perso dos au mur
+    return { n, t, edge: r ? 1 : -1, side: right, dist: d0 };
+  }
+  updateCover(dt, moving, wish) {
+    this.coverT = (this.coverT || 0) - dt;
+    if (!this.cover && this.coverT <= 0) { this.coverT = 0.12; this.coverCand = this.findCover(); }
+    if (!this.cover) return;
+    const C = this.cover;
+    if (!this.onGround || this.prone || this.dead || this.slide) { this.cover = null; return; }
+    if (moving && wish.dot(C.n) > 0.6) { this.cover = null; audio.play("cloth"); return; } // on s'éloigne du mur : on quitte la couverture
+    const back = this.world.raycast(new THREE.Vector3(this.pos.x, this.pos.y + 1.1, this.pos.z), C.n.clone().negate(), 0.9);
+    if (back == null) { this.cover = null; return; } // plus de mur derrière (on a dépassé l'angle)
+    const rx = -Math.cos(this.yaw), rz = Math.sin(this.yaw); C.side = Math.sign(C.t.x * C.edge * rx + C.t.z * C.edge * rz) || 1; // pencher du côté de l'angle
+  }
+  toggleCover() {
+    if (this.cover) { this.cover = null; audio.play("cloth"); return; }
+    const c = this.coverCand || this.findCover(); if (!c) return;
+    this.cover = c; this.sprintOn = false; audio.play("grab", { mat: "concrete" }); audio.play("cloth");
+    this.pos.addScaledVector(c.n.clone().negate(), Math.max(0, c.dist - 0.42)); // dos collé au mur
+  }
+  /** Se coucher / se relever (impossible de se relever sous un obstacle bas). */
+  toggleProne() {
+    if (this.dead || this.mantle || this.climb || this.onLadder) return;
+    if (this.prone) { if (this.blockedAt(this.pos.x, this.pos.y + 0.7, this.pos.z, HEIGHT - 0.7)) { audio.play("error"); return; } this.prone = false; audio.play("crouch", { vol: 0.8 }); return; }
+    if (!this.onGround) return; this.slide = null; this.crouching = false; this.crouchOn = false; this.prone = true; this.cancelHeal(); audio.play("crouch"); audio.play("land", { mat: this.groundMat, k: 0.3 });
+  }
+  // ---------------- Carte du monde : dessin vu de dessus, ombré façon "semi-3D" (pas de rendu 3D) ----------------
+  toggleMap() {
+    const el = document.getElementById("worldMap"), open = el.classList.contains("hidden");
+    el.classList.toggle("hidden", !open); audio.play(open ? "open" : "close", { vol: 0.5 });
+    document.getElementById("wmKey").textContent = keyLabel(settings.binds.worldMap);
+    if (open) { this.drawMapBase(); this.drawMapLive(); clearInterval(this.mapTimer); this.mapTimer = setInterval(() => { if (el.classList.contains("hidden")) clearInterval(this.mapTimer); else this.drawMapLive(); }, 100); }
+  }
+  drawMapBase() {
+    const M = this.world.map, H = M.half + 1, S = 760, k = S / (H * 2), cv = document.createElement("canvas"); cv.width = cv.height = S; const g = cv.getContext("2d");
+    const TH = M.theme || {}, ground = TH.snow ? "#e8eef4" : { grass: "#6a8a4a", dirt: "#9a8462", mud: "#7a6a52", tile: "#bab6ae", snow: "#e8eef4" }[TH.ground] || "#7c7f84";
+    g.fillStyle = ground; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.05})`; g.fillRect(Math.random() * S, Math.random() * S, 3, 3); } // grain
+    const X = x => (x + H) * k, Z = z => (z + H) * k;
+    const boxes = this.world.colliders.filter(c => !c.disabled && c.max.y - c.min.y > 0.12).sort((a, b) => a.max.y - b.max.y);
+    const col = c => ({ metal: "#7a8692", wood: "#a0784a", concrete: "#a8a49c", glass: "#9ac8e0" }[c.mat] || "#9a968e");
+    for (const c of boxes) { // ombre portée (vers le bas-droite, proportionnelle à la hauteur)
+      const h = Math.min(12, c.max.y) * k * 0.35; g.fillStyle = "rgba(0,0,0,0.22)"; g.fillRect(X(c.min.x) + h * 0.6, Z(c.min.z) + h, (c.max.x - c.min.x) * k, (c.max.z - c.min.z) * k); }
+    for (const c of boxes) { // face avant (sombre) puis toit (clair), décalés selon la hauteur
+      const h = Math.min(12, c.max.y) * k * 0.28, x = X(c.min.x), z = Z(c.min.z), w = (c.max.x - c.min.x) * k, d = (c.max.z - c.min.z) * k, base = col(c);
+      g.fillStyle = shade(base, -0.35); g.fillRect(x, z + d - h, w, h);
+      g.fillStyle = shade(base, Math.min(0.25, c.max.y * 0.02)); g.fillRect(x, z - h, w, d);
+      g.strokeStyle = "rgba(0,0,0,0.25)"; g.lineWidth = 1; g.strokeRect(x + 0.5, z - h + 0.5, w - 1, d - 1);
+    }
+    const B = this.room.state.bounds; if (B) { g.strokeStyle = "#46b6ff"; g.lineWidth = 4; g.strokeRect(X(-B), Z(-B), 2 * B * k, 2 * B * k); }
+    g.strokeStyle = "rgba(0,0,0,0.5)"; g.lineWidth = 6; g.strokeRect(0, 0, S, S);
+    this.mapBase = cv; this.mapK = { H, k };
+    document.getElementById("wmTitle").textContent = (M.name || M.id).toUpperCase();
+    function shade(hex, a) { const n = parseInt(hex.slice(1), 16), f = v => Math.max(0, Math.min(255, Math.round(v + (a > 0 ? (255 - v) * a : v * a)))); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; }
+  }
+  drawMapLive() {
+    const cv = document.getElementById("wmCanvas"), g = cv.getContext("2d"), { H, k } = this.mapK; g.drawImage(this.mapBase, 0, 0);
+    const P = (x, z) => [(x + H) * k, (z + H) * k], mine = this.myTeam();
+    for (const [sid, p] of this.room.state.players) { // coéquipiers seulement (en modes) ; personne d'autre en Playground
+      if (sid === this.sid || p.dead || p.spec || mine < 0 || p.team !== mine) continue; const [x, z] = P(p.x, p.z); g.fillStyle = "#4fb6ff"; g.beginPath(); g.arc(x, z, 7, 0, 7); g.fill(); }
+    const [x, z] = P(this.pos.x, this.pos.z), a = this.yaw; // toi : flèche orientée
+    g.save(); g.translate(x, z); g.rotate(-a + Math.PI); g.fillStyle = "#ffd45a"; g.strokeStyle = "#000"; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(0, -13); g.lineTo(9, 10); g.lineTo(0, 5); g.lineTo(-9, 10); g.closePath(); g.fill(); g.stroke(); g.restore();
+  }
   // ---------------- Modes compétitifs ----------------
   myTeam() { return this.room.state.players.get(this.sid)?.team ?? -1; }
   isSpectating() { const me = this.room.state.players.get(this.sid); return this.room.state.mode !== "playground" && (me?.spec || (this.dead && this.deadT > 1.5)); }
@@ -885,8 +961,11 @@ export class PlaygroundGame {
     this.aiming = this.isDown("aim") && !this.climb && !this.mantle && this.stunT <= 0 && !this.invOpen;
     const held = this.stunT > 0 || this.downT > 0 || this.room.state.phase === "countdown"; // étourdi / à terre / compte à rebours : immobile
     if (this.me.emoting && (moving || !this.onGround)) this.me.cancelEmote();
+    // à couvert (adossé à un mur près d'un angle) : en visée, on se penche automatiquement vers l'angle
+    this.updateCover(dt, moving, wish);
+    const coverLean = this.cover && this.aiming ? this.cover.side : 0;
     // peek : se pencher sur le côté (pas en sprint, glissade, escalade ni en l'air)
-    const leanWant = (this.isDown("leanRight") ? 1 : 0) - (this.isDown("leanLeft") ? 1 : 0), canLean = this.onGround && !this.slide && !this.climb && !this.mantle && !this.onLadder && !held;
+    const leanWant = coverLean || (this.isDown("leanRight") ? 1 : 0) - (this.isDown("leanLeft") ? 1 : 0), canLean = this.onGround && !this.slide && !this.climb && !this.mantle && !this.onLadder && !held;
     this.leanK = (this.leanK || 0) + ((canLean ? leanWant : 0) - (this.leanK || 0)) * Math.min(1, dt * 12);
     this.me.setPeek(this.leanK);
 
@@ -962,13 +1041,14 @@ export class PlaygroundGame {
     // Vitesse visée
     if (settings.sprintMode === "toggle" && (!moving || iz <= 0 || this.aiming)) this.sprintOn = false;
     const sprintKey = settings.sprintMode === "toggle" ? this.sprintOn : this.isDown("sprint");
-    const canSprint = sprintKey && moving && iz > 0 && Math.abs(this.leanK || 0) < 0.3 && !this.aiming && !this.crouching && !this.exhausted && this.stamina > 0 && !this.heal && !held && !this.flaming;
+    const canSprint = sprintKey && moving && iz > 0 && !this.prone && !this.cover && Math.abs(this.leanK || 0) < 0.3 && !this.aiming && !this.crouching && !this.exhausted && this.stamina > 0 && !this.heal && !held && !this.flaming;
     const sprinting = canSprint && this.onGround;
     const wk = (this.st.move || 1) * (this.aiming ? this.st.adsMove || 1 : 1); // armes lourdes : un peu plus lentes
     const exitBoost = this.slideExit > 0 && moving && !this.aiming && !this.crouching;
-    const target = (this.crouching ? SPEED.crouch : this.aiming ? SPEED.aim : canSprint || exitBoost ? SPEED.sprint : SPEED.jog) * wk * (1 - Math.abs(this.leanK || 0) * 0.4);
+    const target = (this.cover ? 2.6 : this.prone ? SPEED.prone : this.crouching ? SPEED.crouch : this.aiming ? SPEED.aim : canSprint || exitBoost ? SPEED.sprint : SPEED.jog) * wk * (1 - Math.abs(this.leanK || 0) * 0.4);
     const accel = this.stun > 0 || held ? ACCEL.stunned : this.onGround ? ACCEL.ground : ACCEL.air;
     const healSlow = this.heal?.mobile ? 0.55 : 1, boost = this.boostT > 0 ? this.boostK : 1;
+    if (this.cover && moving) { const tg = this.cover.t, k = wish.dot(tg); wish.copy(tg).multiplyScalar(k); } // à couvert : on longe le mur
     const go = moving && (!this.heal || this.heal.mobile) && !held, tx = go ? wish.x * target * healSlow * boost : 0, tz = go ? wish.z * target * healSlow * boost : 0;
     if (!this.slide && (this.onGround || accel === ACCEL.stunned)) {
       this.vel.x += (tx - this.vel.x) * Math.min(1, accel * dt);
@@ -1030,7 +1110,8 @@ export class PlaygroundGame {
     // Orientation du perso
     const hs = Math.hypot(this.vel.x, this.vel.z);
     this.faceT = Math.max(0, this.faceT - dt);
-    if (this.aiming || this.punchCd > 0.2 || this.faceT > 0 || this.heal) this.facing = this.yaw;
+    if (this.cover && !this.aiming) this.facing = Math.atan2(this.cover.n.x, this.cover.n.z); // dos au mur
+    else if (this.aiming || this.punchCd > 0.2 || this.faceT > 0 || this.heal) this.facing = this.yaw;
     else if (moving && hs > 0.5 && this.stun <= 0 && !held) this.facing = Math.atan2(this.vel.x, this.vel.z);
     let d = this.facing - this.me.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
     const turn = d * Math.min(1, dt * (this.aiming ? 30 : 14));
@@ -1059,6 +1140,7 @@ export class PlaygroundGame {
     if (!this.onGround && this.airTime > 0.12) anim = this.vel.y > 0 ? "jump" : "fall";
     else if (this.me.emoting) anim = "emote";
     else if (this.slide) anim = "slide";
+    else if (this.prone) anim = hs > 0.3 ? "pronemove" : "prone";
     else if (this.heal && !(this.heal.mobile && hs > 0.4)) anim = this.crouching ? "healcrouch" : "heal";
     else if (this.crouching) anim = hs > 0.4 ? "crouchwalk" : "crouch";
     else if (hs > 0.4) anim = this.aiming ? "aim" : sprinting ? "sprint" : hs < 3.5 ? "walk" : "run";
@@ -1078,7 +1160,7 @@ export class PlaygroundGame {
   }
 
   moveAndCollide(dt) {
-    const p = this.pos, boxes = this.colliders(this.pos.x, this.pos.z, 3 + Math.hypot(this.vel.x, this.vel.z) * dt).slice(), height = this.crouching ? CROUCH_HEIGHT : HEIGHT;
+    const p = this.pos, boxes = this.colliders(this.pos.x, this.pos.z, 3 + Math.hypot(this.vel.x, this.vel.z) * dt).slice(), height = this.prone ? 0.7 : this.crouching ? CROUCH_HEIGHT : HEIGHT;
     const prevY = p.y;
     // Horizontal (2 passes pour les coins)
     p.x += this.vel.x * dt; p.z += this.vel.z * dt;
@@ -1165,7 +1247,8 @@ export class PlaygroundGame {
       const smoked = this.fx.smokes?.length ? this.fx.hiddenBySmoke(this.camera.position, head) : false; // caché dans un fumigène : pas d'étiquette
       head.project(this.camera);
       if (r.isSpec) { root.visible = false; } // spectateur : invisible
-      const show = visible && !r.isSpec && head.z < 1 && dist < 45 && !r.state.dead && !smoked;
+      const prone = r.state.anim === "prone" || r.state.anim === "pronemove"; // couché : pseudo invisible à toute distance
+      const show = visible && !r.isSpec && !prone && head.z < 1 && dist < 45 && !r.state.dead && !smoked;
       if (r.tagShown !== show) { r.tag.style.display = show ? "" : "none"; r.tagShown = show; }
       if (show) {
         const tf = `translate(${((head.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px, ${((-head.y * 0.5 + 0.5) * innerHeight).toFixed(0)}px) translate(-50%, -100%)`, op = Math.max(0.35, 1 - dist / 45).toFixed(1);
@@ -1210,7 +1293,7 @@ export class PlaygroundGame {
     if (scoped) this.dom.scope.classList.toggle("fine", (st.zoom || 1) <= 0.2);
 
     // Pivot : la tête, ou le corps en ragdoll (à terre : au ras du sol)
-    const headY = this.downT > 0 ? 0.5 : scoped ? (this.crouching ? 1.12 : 1.6) : this.slide ? 0.85 : this.crouching ? 1.08 : 1.55;
+    const headY = this.prone ? 0.45 : this.downT > 0 ? 0.5 : scoped ? (this.crouching ? 1.12 : 1.6) : this.slide ? 0.85 : this.crouching ? 1.08 : 1.55;
     let tgt = rag ? rag.P[0].clone().add(new THREE.Vector3(0, 0.5, 0)) : new THREE.Vector3(this.pos.x, this.pos.y + headY, this.pos.z);
     const sp = this.spectateTarget(); if (sp) tgt = sp.char.root.position.clone().setY(sp.char.root.position.y + 1.55); // spectateur : on suit un joueur
     const pv = this.camPivot, kxz = Math.min(1, dt * (rag ? 8 : 30));
@@ -1280,7 +1363,11 @@ export class PlaygroundGame {
     }
     // Invite d'escalade
     const L = this.ledge, p = this.dom.prompt;
-    if ((this.nearLadder || this.onLadder) && !this.mantle && !this.dead) {
+    if ((this.coverCand || this.cover) && !this.ledge && !this.nearLadder && !this.onLadder && !this.mantle && !this.dead && !this.prone) {
+      p.classList.remove("hidden", "tired");
+      const html = this.cover ? `<kbd>${keyLabel(settings.binds.aim)}</kbd> Viser depuis l'angle · <kbd>${keyLabel(settings.binds.cover)}</kbd> Quitter` : `<kbd>${keyLabel(settings.binds.cover)}</kbd> S'adosser (peek)`;
+      if (p._html !== html) { p._html = html; p.innerHTML = html; }
+    } else if ((this.nearLadder || this.onLadder) && !this.mantle && !this.dead) {
       p.classList.remove("hidden", "tired");
       const html = this.onLadder ? `<kbd>${keyLabel(settings.binds.forward)}</kbd> Monter · <kbd>${keyLabel(settings.binds.back)}</kbd> Descendre · <kbd>${keyLabel(settings.binds.jump)}</kbd> Lâcher` : `<kbd>${keyLabel(settings.binds.forward)}</kbd> Monter à l'échelle`;
       if (p._html !== html) { p._html = html; p.innerHTML = html; }

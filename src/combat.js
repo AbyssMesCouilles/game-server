@@ -29,6 +29,7 @@ function rayCylinder(o, d, x, z, r, y0, y1) {
 function hitboxes(p) {
   const crouch = ["crouch", "crouchwalk", "healcrouch"].includes(p.anim), slide = p.anim === "slide";
   if (p.down) return { y0: p.y, y1: p.y + 0.42, head: [p.x, p.y + 0.3, p.z], r: 0.5 };
+  if (p.anim === "prone" || p.anim === "pronemove") { const fx = Math.sin(p.ry || 0), fz = Math.cos(p.ry || 0); return { y0: p.y, y1: p.y + 0.4, head: [p.x + fx * 0.7, p.y + 0.32, p.z + fz * 0.7], cx: p.x, cz: p.z, r: 0.45 }; } // couché : très bas, tête devant
   const top = slide ? 0.8 : crouch ? 1.0 : 1.45, head = slide ? 0.9 : crouch ? 1.17 : 1.63;
   // peek : le haut du corps dépasse sur le côté (la tête plus que le torse)
   const L = Math.abs(p.lean || 0) > 1.01 ? p.lean / 10 : p.lean || 0, rx = -Math.cos(p.ry || 0), rz = Math.sin(p.ry || 0);

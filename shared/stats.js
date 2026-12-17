@@ -94,6 +94,7 @@ function spreadFor(s, o) {
   if (o.sprint) v += sp.sprint;
   if (o.air) v += sp.air;
   if (o.crouch) v *= 0.75;
+  if (o.prone && s.cat === "sniper") return s.spread.aim * 0.3 + (o.bloom || 0) * 0.3; // couché au sniper : viseur minuscule, même en bougeant
   if (s.bipod) v *= s.cat === "shotgun" ? 0.7 : o.crouch ? 0.48 : 0.6;
   return v + (o.bloom || 0);
 }

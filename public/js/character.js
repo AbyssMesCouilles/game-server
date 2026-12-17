@@ -651,6 +651,7 @@ export class Character {
     const inAir = this.state === "jump" || this.state === "fall";
     this.airW = ease(this.airW, inAir, 8); this.airT += dt;
     this.crouchW = ease(this.crouchW, this.state === "crouch" || this.state === "crouchwalk", 12);
+    this.proneW = ease(this.proneW || 0, this.state === "prone" || this.state === "pronemove", 7);
     this.slideW = ease(this.slideW, this.state === "slide", 14);
     this.healW = ease(this.healW, !!this.healing, 10); if (this.healing) this.healT += dt;
     if (this.state === "climb") this.climbT += dt;
@@ -706,6 +707,10 @@ export class Character {
     this.pivot.position.y = HIP + ((pose?.bob || 0) - (pose?.drop || 0)) * this.overlayW - this.drop;
     this.pivot.rotation.set(this.lean * (1 - this.slideW) + 0.22 * this.crouchW - 0.45 * this.slideW - 0.3 * flinch + landDip * 0.8 + (pose?.pitch || 0) * this.overlayW,
       ((pose?.sway || 0) + (pose?.spin || 0)) * this.overlayW, this.roll + flinch * this.flinchDir * 0.25 + (pose?.roll || 0) * this.overlayW, "YXZ");
+    if (this.proneW > 0.01) { // couché sur le ventre : corps à plat, appui sur les coudes
+      this.pivot.position.y = lerp(this.pivot.position.y, 0.3, this.proneW); this.pivot.rotation.x = lerp(this.pivot.rotation.x, 1.42, this.proneW);
+      this.pivot.position.z = -0.35 * this.proneW;
+    } else this.pivot.position.z = 0;
     if (this.downW > 0.01) { // à terre (coup de poêle, coussin) : allongé sur le dos, plus difficile à viser
       this.pivot.position.y = lerp(this.pivot.position.y, 0.3, this.downW);
       this.pivot.rotation.x = lerp(this.pivot.rotation.x, -1.42, this.downW);
@@ -731,6 +736,11 @@ export class Character {
     if (!this.mixer) return;
     let p = null, w = 0;
     if (this.overlay) { p = pose; w = this.overlayW; }
+    else if (this.proneW > 0.05) { // ramper : coudes et genoux qui avancent en alternance, tête relevée
+      const c = this.state === "pronemove" ? Math.sin(this.stepPhase * 0.8) : 0;
+      p = { arms: this.held?.visible ? null : { R: [V(-0.3, -0.25, 0.9 + 0.1 * c), V(-0.05, 0.2, 1)], L: [V(0.3, -0.25, 0.9 - 0.1 * c), V(0.05, 0.2, 1)] },
+        legs: { R: [V(-0.15, -1, -0.05 + 0.25 * Math.max(0, c)), V(-0.05, -1, -0.1 + 0.3 * Math.max(0, c))], L: [V(0.15, -1, -0.05 + 0.25 * Math.max(0, -c)), V(0.05, -1, -0.1 + 0.3 * Math.max(0, -c))] },
+        head: [1.15, 0], spine: [-0.3, 0.08 * c] }; w = this.proneW; }
     else if (this.state === "climb" && this.mantleInfo) { p = mantlePose(this.mantleInfo); w = 1; }
     else if (this.state === "climb") { p = climbPose(this.climbT); w = 1; }
     else if (this.state === "ladder") { p = ladderPose(this.root.position.y * Math.PI / 0.6); w = 1; this.pivot.rotation.x += 0.1; }
@@ -910,7 +920,9 @@ export class Character {
     b.RightArm.getWorldPosition(hShR); b.LeftArm.getWorldPosition(hShL);
     hChest.addVectors(hShR, hShL).multiplyScalar(0.5);
     hRight.subVectors(hShR, hShL).normalize();
-    this.pivot.getWorldQuaternion(hQ); hUp.set(0, 1, 0).applyQuaternion(hQ); hUp.addScaledVector(hRight, -hUp.dot(hRight)).normalize();
+    this.pivot.getWorldQuaternion(hQ); hUp.set(0, 1, 0).applyQuaternion(hQ);
+    if (this.proneW > 0.05) hUp.lerp(hv1.set(0, 1, 0), this.proneW); // couché : l'arme reste à l'horizontale (pas vers le sol)
+    hUp.addScaledVector(hRight, -hUp.dot(hRight)).normalize();
     hFwd.crossVectors(hUp, hRight).normalize();
     const ap = this.aimPitch;
     let ox, oy, oz, pitch, yaw = 0, roll = 0, aimFrame = false;
