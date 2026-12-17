@@ -425,6 +425,7 @@ function neonLines(model) {
   return NEON_TEX;
 }
 const tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion();
+const footTgt = new THREE.Vector3(); // cible d'un pied (échelle, escalade) : vecteur à part, jamais réutilisé pendant le calcul de la jambe
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3(), tmpD = new THREE.Vector3(),
   qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), qC = new THREE.Quaternion(), qD = new THREE.Quaternion(), qI = new THREE.Quaternion(),
   vRight = new THREE.Vector3(), ikHip = new THREE.Vector3(), ikT = new THREE.Vector3(), ikK = new THREE.Vector3(), ikHint = new THREE.Vector3(),
@@ -1013,7 +1014,12 @@ export class Character {
       }
     }
     // Échelle : chaque main et chaque pied se posent VRAIMENT sur un barreau, et passent au barreau suivant à tour de rôle
-    if (this.state === "ladder" && this.ladderInfo && !this.ragdoll && b.RightHand) {
+    // garde-fou : seulement si le perso est vraiment face à l'échelle, à bonne distance (sinon animation d'échelle simple, sans risque)
+    const ladderOk = (() => { const L0 = this.ladderInfo; if (!L0) return false;
+      const dx = this.root.position.x - L0.x, dz = this.root.position.z - L0.z, along = dx * L0.nx + dz * L0.nz, lat = Math.abs(dx * -L0.nz + dz * L0.nx);
+      tmpA.set(0, 0, 1).applyQuaternion(this.root.quaternion); const facing = -(tmpA.x * L0.nx + tmpA.z * L0.nz) * Math.sign(along || 1);
+      return Math.abs(along) > 0.2 && Math.abs(along) < 0.75 && lat < 0.35 && facing > 0.7 && this.root.position.y > L0.y0 - 0.2 && this.root.position.y < L0.y1; })();
+    if (this.state === "ladder" && ladderOk && !this.ragdoll && b.RightHand) {
       const L0 = this.ladderInfo, side0 = Math.sign((this.root.position.x - L0.x) * L0.nx + (this.root.position.z - L0.z) * L0.nz) || 1;
       const L = { x: L0.x, z: L0.z, y0: L0.y0, nx: L0.nx * side0, nz: L0.nz * side0 }; // normale tournée vers le perso (certaines échelles sont enregistrées dans l'autre sens)
       const s = this.root.position.y, ox = L0.x + L0.nx * 0.06, oz = L0.z + L0.nz * 0.06;
@@ -1029,8 +1035,8 @@ export class Character {
         tmpB.set(ox, h.y, oz).addScaledVector(hRight, sx * 0.19).add(tmpC.set(L.nx, 0, L.nz).multiplyScalar(0.05 + h.away));
         this.armIK(side, tmpB, side === "Right"); this.curlFingers?.(side, 0.95, side === "Right");
         const f = grip(off + 0.3, 0.12, 0.16, 0.62); // pied opposé à la main
-        tmpB.set(ox, f.y + 0.08, oz).addScaledVector(hRight, sx * 0.13).add(tmpC.set(L.nx, 0, L.nz).multiplyScalar(0.12 + f.away));
-        legIK(side, tmpB, 1);
+        footTgt.set(ox, f.y + 0.08, oz).addScaledVector(hRight, sx * 0.13).add(tmpC.set(L.nx, 0, L.nz).multiplyScalar(0.12 + f.away));
+        legIK(side, footTgt, 1);
       }
     }
     // Escalade d'un mur : mains et pieds sur la paroi à tour de rôle (prises tous les 55 cm), les mains finissent sur le rebord
@@ -1047,8 +1053,8 @@ export class Character {
         tmpB.set(C.x, h.y, C.z).addScaledVector(hRight, sx * 0.24).add(tmpC.set(C.nx, 0, C.nz).multiplyScalar(0.06 + h.away));
         this.armIK(side, tmpB, side === "Right"); this.curlFingers?.(side, 0.85, side === "Right");
         const f = hold(off + sp / 2, 0.25, 0.2, 0.55, C.top - 0.6);
-        tmpB.set(C.x, f.y + 0.06, C.z).addScaledVector(hRight, sx * 0.14).add(tmpC.set(C.nx, 0, C.nz).multiplyScalar(0.16 + f.away));
-        legIK(side, tmpB, 1);
+        footTgt.set(C.x, f.y + 0.06, C.z).addScaledVector(hRight, sx * 0.14).add(tmpC.set(C.nx, 0, C.nz).multiplyScalar(0.16 + f.away));
+        legIK(side, footTgt, 1);
       }
     }
     // tête stabilisée : le regard reste droit quand le corps se penche ou s'incline en courant
