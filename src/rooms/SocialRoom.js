@@ -99,7 +99,7 @@ class SocialRoom extends Room {
     });
     this.onMessage("profile:np", (client, m) => { // titre en cours d'écoute (Spotify), gardé en mémoire seulement
       const o = this.online.get(client.userData.acc.id); if (!o) return;
-      o.np = m && typeof m.title === "string" ? { title: m.title.slice(0, 120), artist: String(m.artist || "").slice(0, 120), art: /^https:\/\/i\.scdn\.co\//.test(m.art || "") ? m.art : "", url: /^https:\/\/open\.spotify\.com\//.test(m.url || "") ? m.url : "", at: Date.now() } : null;
+      o.np = m && typeof m.title === "string" ? { title: m.title.slice(0, 120), artist: String(m.artist || "").slice(0, 120), art: /^https:\/\/i\.scdn\.co\//.test(m.art || "") || (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.art || "") && m.art.length < 20000) ? m.art : "", url: /^https:\/\/open\.spotify\.com\//.test(m.url || "") ? m.url : "", at: Date.now() } : null;
     });
     this.onMessage("shop:get", client => { const me = client.userData.acc; progression.ensure(me); const { nextMidnight } = require("../shop").parisDay(); client.send("shop", { items: require("../shop").rotation(), coins: me.coins || 0, next: nextMidnight }); });
     this.onMessage("shop:buy", (client, id) => {

@@ -13,7 +13,7 @@ import { toast, initSettingsUI, openSettings, closeSettings, settingsOpen, isReb
 import { initModsUI, openMods, closeMods, modsOpen } from "./modsui.js";
 import S from "../../shared/stats.js";
 import { itemIcon } from "./items.js";
-import { BANNERS, TAGS, PRAR_COL, PRAR_NAME, bannerStyle, tagHtml, pfpHtml, shrinkImage, initSpotify, spotifyAvailable, spotifyLinked, spotifyStatus, linkSpotify, unlinkSpotify, esc as pesc } from "./profile.js";
+import { BANNERS, TAGS, PRAR_COL, PRAR_NAME, bannerStyle, tagHtml, pfpHtml, shrinkImage, initSpotify, spotifyAvailable, spotifyLinked, spotifyStatus, setLocalCover, linkSpotify, unlinkSpotify, esc as pesc } from "./profile.js";
 
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle("hidden", !on);
@@ -217,7 +217,7 @@ function openMyProfile(opts = {}) {
 function startEdit(set = {}) { const me = net.me || {}; profileView.edit = true; profileView.draft = { name: me.name, banner: me.banner, tag: me.tag ?? "", bio: me.bio || "", pfp: me.pfp || "", ...set }; }
 let profilePoll = null;
 function openProfileOf(id) { if (id === net.me?.id) return openMyProfile(); profileView = { id, loading: true }; renderProfile(); show("profileModal"); net.social?.send("profile:get", id);
-  clearInterval(profilePoll); profilePoll = setInterval(() => { if (profileView?.id === id) net.social?.send("profile:get", id); else clearInterval(profilePoll); }, 3000); } // musique en cours à jour
+  clearInterval(profilePoll); profilePoll = setInterval(() => { if (profileView?.id === id) net.social?.send("profile:get", id); else clearInterval(profilePoll); }, 1500); } // musique en cours à jour
 function closeProfile() { show("profileModal", false); profileView = null; clearInterval(profilePoll); audio.play("close"); }
 $("pcClose").onclick = closeProfile;
 $("pcPen").onclick = () => { if (!profileView?.mine) return; audio.play("click"); startEdit(); renderProfile(); };
@@ -243,6 +243,7 @@ function renderProfile() {
     const ta = $("peBio"); ta.addEventListener("input", () => { V.draft.bio = ta.value; $("peCount").textContent = `${ta.value.length}/280`; });
     const ni = $("peName"); ni.addEventListener("input", () => { V.draft.name = ni.value; });
     for (const el of [ta, ni]) el.addEventListener("keydown", e => e.stopPropagation());
+    const pc = $("peCover"); if (pc) pc.onchange = async e => { const f = e.target.files[0]; if (!f || !myNp) return; try { const d = await setLocalCover(myNp, f); setNp({ ...myNp, art: d }); toast("Pochette enregistrée pour ce morceau.", "ok"); } catch { toast("Image illisible.", "error"); } };
     $("peFile").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { V.draft.pfp = await shrinkImage(f); audio.play("equip"); renderProfile(); } catch { toast("Image illisible.", "error"); } };
   }
 }
@@ -253,7 +254,7 @@ function renderProfileEdit() {
     <div class="pe-row col"><b>Bannière</b><div class="pe-banners">${BANNERS.filter(b => ub.includes(b.id)).map(b => `<button class="pe-ban ${d.banner === b.id ? "on" : ""}" data-ban="${b.id}" style="${bannerStyle(b.id)};--rc:${PRAR_COL[b.rar]}"><span>${b.name}</span><i>${PRAR_NAME[b.rar]}</i></button>`).join("")}</div></div>
     <div class="pe-row col"><b>Tag</b><div class="pe-tags"><button class="pe-tag ${!d.tag ? "on" : ""}" data-tag="">Aucun</button>${TAGS.filter(t => ut.includes(t.id)).map(t => `<button class="pe-tag ${d.tag === t.id ? "on" : ""}" data-tag="${t.id}">${tagHtml(t.id, true)}</button>`).join("")}</div>
       <div class="muted small-note">Débloque d'autres bannières et tags avec les quêtes et la boutique (casier → Profil).</div></div>
-    ${spotifyAvailable() ? `<div class="pe-row"><b>Spotify</b>${spotifyLinked() ? `<span class="muted">${sp.state === "ok" ? "✅ connecté, ta musique est visible" : sp.state === "idle" ? "✅ connecté — aucune musique en cours de lecture" : sp.state === "error" ? "⚠️ " + pesc(sp.err) : "connexion…"}</span><button class="btn small ghost" data-pe="spoff">Déconnecter</button>` : `<button class="btn small ghost" data-pe="spon">🎧 Connecter Spotify</button>`}</div>` : ""}
+    ${spotifyAvailable() ? `<div class="pe-row"><b>Spotify</b>${spotifyLinked() ? `<span class="muted">${sp.state === "ok" ? "✅ connecté, ta musique est visible" : sp.state === "idle" ? "✅ connecté — aucune musique en cours de lecture" : sp.state === "error" ? "⚠️ " + pesc(sp.err) : "connexion…"}</span><button class="btn small ghost" data-pe="spoff">Déconnecter</button>${myNp?.local ? `<label class="btn small ghost">🖼️ ${myNp.art ? "Changer" : "Ajouter"} la pochette de « ${pesc(myNp.title)} »<input id="peCover" type="file" accept="image/*" hidden></label>` : ""}` : `<button class="btn small ghost" data-pe="spon">🎧 Connecter Spotify</button>`}</div>` : ""}
     <div class="pe-actions"><button class="btn ghost" data-pe="cancel">Annuler</button><button class="btn primary" data-pe="ok">✔ CONFIRMER</button></div>`;
 }
 $("pcEdit").addEventListener("click", e => {

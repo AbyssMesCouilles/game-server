@@ -73,10 +73,10 @@ async function token() {
     t = { at: n.access_token, rt: n.refresh_token || t.rt, exp: Date.now() + n.expires_in * 1000 }; localStorage.setItem(SP_KEY, JSON.stringify(t)); return t.at;
   } catch { return null; }
 }
-// Toutes les 3 s (10 s si l'onglet est caché), + une vérification juste à la fin du morceau ; 429 = on ralentit.
+// Toutes les 1,8 s (9 s si l'onglet est caché), + une vérification juste à la fin du morceau ; 429 = on ralentit.
 let spEndTimer = null, spLast = "", spBackoff = 0;
 function poll(cb) {
-  const send = np => { const k = np ? np.title + "|" + np.artist : ""; if (k !== spLast) { spLast = k; cb(np); } };
+  const send = np => { const k = np ? np.title + "|" + np.artist + "|" + (np.art || "").length : ""; if (k !== spLast) { spLast = k; cb(np); } };
   const tick = async () => {
     if (Date.now() < spBackoff) return;
     const at = await token(); if (!at) { spState = "error"; spErr = "session expirée, reconnecte Spotify"; return send(null); }
@@ -87,11 +87,38 @@ function poll(cb) {
       if (r.status !== 200) { spState = "error"; spErr = "Spotify ne répond pas (" + r.status + ")"; return send(null); } const d = await r.json(), it = d?.item;
       spState = d.is_playing && it ? "ok" : "idle"; spErr = "";
       clearTimeout(spEndTimer); if (d.is_playing && it?.duration_ms && d.progress_ms != null) spEndTimer = setTimeout(tick, Math.max(500, it.duration_ms - d.progress_ms + 400)); // morceau suivant : vu tout de suite
-      send(d.is_playing && it ? { title: it.name, artist: (it.artists || []).map(a => a.name).join(", "), art: it.album?.images?.[it.album.images.length - 1]?.url || "", url: it.external_urls?.spotify || "" } : null);
+      if (!(d.is_playing && it)) return send(null);
+      const np = { title: it.name, artist: (it.artists || []).map(a => a.name).join(", "), art: it.album?.images?.[it.album.images.length - 1]?.url || "", url: it.external_urls?.spotify || "", local: !!it.is_local };
+      if (!np.art) np.art = localCover(np) || await findCover(np, at); // fichier local : pochette mise par le joueur, sinon celle du même titre sur Spotify
+      send(np);
     } catch {}
   };
   clearInterval(spTimer); clearTimeout(spEndTimer); tick();
-  let n = 0; spTimer = setInterval(() => { n++; if (!document.hidden || n % 3 === 0) tick(); }, 3000);
+  let n = 0; spTimer = setInterval(() => { n++; if (!document.hidden || n % 5 === 0) tick(); }, 1800);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
 }
 
+
+// ---------- Pochettes des fichiers locaux (Spotify ne les envoie pas) ----------
+const COV_KEY = "proto.localCovers", coverSearch = new Map();
+const covKey = np => (np.title + "|" + np.artist).toLowerCase();
+function localCover(np) { try { return JSON.parse(localStorage.getItem(COV_KEY) || "{}")[covKey(np)] || ""; } catch { return ""; } }
+/** Pochette choisie par le joueur pour un morceau local (petite image gardée dans le navigateur). */
+export async function setLocalCover(np, file) {
+  const url = URL.createObjectURL(file), img = new Image(); await new Promise((r, j) => { img.onload = r; img.onerror = j; img.src = url; });
+  const c = document.createElement("canvas"); c.width = c.height = 96; const s = Math.min(img.width, img.height);
+  c.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 96, 96); URL.revokeObjectURL(url);
+  const d = c.toDataURL("image/jpeg", 0.8); let m = {}; try { m = JSON.parse(localStorage.getItem(COV_KEY) || "{}"); } catch {}
+  m[covKey(np)] = d; const keys = Object.keys(m); while (keys.length > 60) delete m[keys.shift()]; // 60 pochettes au plus
+  try { localStorage.setItem(COV_KEY, JSON.stringify(m)); } catch {} spLast = ""; return d;
+}
+/** Même titre trouvé dans le catalogue Spotify → sa pochette. */
+async function findCover(np, at) {
+  const k = covKey(np); if (coverSearch.has(k)) return coverSearch.get(k);
+  let art = "";
+  try { const q = `track:${np.title}` + (np.artist ? ` artist:${np.artist.split(",")[0]}` : "");
+    const r = await fetch("https://api.spotify.com/v1/search?" + new URLSearchParams({ q, type: "track", limit: "1" }), { headers: { Authorization: "Bearer " + at } });
+    if (r.ok) { const imgs = (await r.json()).tracks?.items?.[0]?.album?.images || []; art = imgs[imgs.length - 1]?.url || ""; }
+  } catch {}
+  coverSearch.set(k, art); return art;
+}
