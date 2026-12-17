@@ -479,6 +479,12 @@ class AudioEngine {
         const g = envG(t, 0.004, 0.11 * v, len, 0.06); o.connect(f).connect(g); g.connect(bus); g.connect(dly); },
       lead(d, m, len, v = 1) { const t = T(d), o = osc("sawtooth", mtof(m), t, len, 6), o2 = osc("square", mtof(m), t, len, -6), lfo = osc("sine", 5.5, t, len), lg = ctx.createGain(); lg.gain.value = 9; lfo.connect(lg).connect(o.detune);
         const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 3200; const g = envG(t, 0.02, 0.08 * v, len, 0.1); o.connect(f); o2.connect(f); f.connect(g); g.connect(bus); g.connect(dly); g.connect(rvSend); },
+      keys(d, notes, len, v = 1) { // piano électrique : sinus + harmonique douce, trémolo, attaque légère
+        const t = T(d), g = envG(t, 0.012, 0.06 * v, len, 0.3), trem = osc("sine", 4.2, t, len + 0.5), tg = ctx.createGain(); tg.gain.value = 0.25; const mod = ctx.createGain(); mod.gain.value = 1; trem.connect(tg).connect(mod.gain);
+        const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 1800; f.connect(mod).connect(g); g.connect(bus); g.connect(rvSend);
+        for (const m of notes) { osc("sine", mtof(m), t, len + 0.4).connect(f); const h = osc("triangle", mtof(m) * 2, t, len * 0.5); const hg = ctx.createGain(); hg.gain.value = 0.25; h.connect(hg).connect(f); } },
+      vinyl(len) { const t = T(0), n = noiseSrc(t, len), f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 3000; f.Q.value = 0.4; const g = ctx.createGain(); g.gain.value = 0.012; n.connect(f).connect(g).connect(bus);
+        for (let i = 0; i < len * 4; i++) { const tt = T(Math.random() * len), c = noiseSrc(tt, 0.01), cg = envG(tt, 0.001, 0.05, 0.004, 0.004); c.connect(cg).connect(bus); } },
       guitar(d, root, len, mute = false, v = 1) { const t = T(d), pre = ctx.createGain(); pre.gain.value = 0.6; const sh = dist, cab = ctx.createBiquadFilter(); cab.type = "lowpass"; cab.frequency.value = mute ? 1400 : 3200; const cab2 = ctx.createBiquadFilter(); cab2.type = "peaking"; cab2.frequency.value = 900; cab2.gain.value = 4;
         const g = envG(t, 0.003, (mute ? 0.12 : 0.16) * v, mute ? 0.09 : len, mute ? 0.03 : 0.1);
         for (const iv of [0, 7, 12]) for (const dt of [-7, 7]) osc("sawtooth", mtof(root + iv), t, len, dt).connect(pre);
@@ -497,6 +503,17 @@ class AudioEngine {
         if (i % 4 === 0) K.guitar(t, n, b * 1.9); else K.guitar(t, n, b / 2.2, true, 0.8);
         if (i % 2 === 0) K.bass(t, n - 12, b * 0.9, "sawtooth", 500);
         if (bar >= 4 && i % 2 === 0) K.lead(t, [64, 67, 69, 71, 74, 71, 69, 67][(i / 2) % 8] + 12, b * 0.9, 0.7); }
+      return stop;
+    }
+    if (style === "dance") { // chill lo-fi, doux et bas : batterie feutrée, accords de piano électrique, basse ronde, craquement de vinyle
+      const b = 60 / 84, prog = [[57, 60, 64, 67, 71], [53, 57, 60, 64, 67], [55, 59, 62, 65, 69], [52, 55, 59, 62, 67]];
+      dest.gain.value *= 0.55;
+      K.vinyl?.(LEN);
+      for (let i = 0; i * b / 4 < LEN; i++) { const t = i * b / 4, step = i % 16, bar = Math.floor(i / 16) % 4, ch = prog[bar], sw = step % 2 ? b * 0.06 : 0;
+        if (step === 0 || step === 10) K.kick(t, 0.55); if (step === 4 || step === 12) K.snare(t, 0.35); if (step % 2 === 0) K.hat(t + sw, false, 0.35);
+        if (step === 0) K.keys(t, ch, b * 3.8); if (step === 8 && bar % 2) K.keys(t, ch.slice(1), b * 1.6, 0.6);
+        if (step === 0 || step === 7 || step === 10) K.bass(t, ch[0] - 24 + (step === 7 ? 7 : 0), b * 0.8, "triangle", 500, 0.8);
+        if (step % 4 === 2 && Math.floor(i / 16) >= 1 && (step + bar) % 3 === 0) K.pluck(t, ch[(step + bar) % 5] + 12, b / 2, 0.5, "sine"); }
       return stop;
     }
     if (style === "robot") { // électro-funk : 808, basse arpégée, accords filtrés, mélodie de synthé avec écho

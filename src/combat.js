@@ -30,7 +30,9 @@ function hitboxes(p) {
   const crouch = ["crouch", "crouchwalk", "healcrouch"].includes(p.anim), slide = p.anim === "slide";
   if (p.down) return { y0: p.y, y1: p.y + 0.42, head: [p.x, p.y + 0.3, p.z], r: 0.5 };
   const top = slide ? 0.8 : crouch ? 1.0 : 1.45, head = slide ? 0.9 : crouch ? 1.17 : 1.63;
-  return { y0: p.y + 0.05, y1: p.y + top, head: [p.x, p.y + head, p.z], r: 0.36 };
+  // peek : le haut du corps dépasse sur le côté (la tête plus que le torse)
+  const L = Math.abs(p.lean || 0) > 1.01 ? p.lean / 10 : p.lean || 0, rx = -Math.cos(p.ry || 0), rz = Math.sin(p.ry || 0);
+  return { y0: p.y + 0.05, y1: p.y + top, head: [p.x + rx * L * 0.45, p.y + head - Math.abs(L) * 0.08, p.z + rz * L * 0.45], cx: p.x + rx * L * 0.2, cz: p.z + rz * L * 0.2, r: 0.36 };
 }
 /** Distance d'un point au "tronc" d'un joueur (segment vertical). */
 function distToBody(px, py, pz, p) {
@@ -55,7 +57,7 @@ function trace(o, d, range, boxes, alive, targets, inHole, skip = null) {
     if (skip && skip.has(tg.sid)) continue;
     const th = raySphere(o, d, tg.hb.head, 0.22);
     if (th != null && th < best.t) best = { t: th, kind: "player", sid: tg.sid, head: true };
-    const tb = rayCylinder(o, d, tg.hb.head[0], tg.hb.head[2], tg.hb.r, tg.hb.y0, tg.hb.y1);
+    const tb = rayCylinder(o, d, tg.hb.cx ?? tg.hb.head[0], tg.hb.cz ?? tg.hb.head[2], tg.hb.r, tg.hb.y0, tg.hb.y1);
     if (tb != null && tb < best.t) best = { t: tb, kind: "player", sid: tg.sid, head: false };
   }
   return best;

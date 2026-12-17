@@ -240,6 +240,7 @@ export class PlaygroundGame {
         if (r.char.healing !== p.healing) r.char.setHealing(p.healing);
         if ((p.ar > 0) !== !!r.char.vestConfirmed) r.char.setVest(p.ar > 0, p.ar > 0);
         if (p.bag !== r.char.bagId) r.char.setBag(p.bag);
+        r.char.setPeek((p.lean || 0) / 10);
         if (p.jet !== r.jetSeq) { if (r.jetSeq != null) { r.jetT = JET.show; r.char.showJetpack(JET.show); audio.play("jetpack", this.spatial(r.char.root.position)); } r.jetSeq = p.jet; }
         if (p.emoteSeq !== r.emoteSeq) {
           r.emoteSeq = p.emoteSeq;
@@ -834,6 +835,10 @@ export class PlaygroundGame {
     this.aiming = this.isDown("aim") && !this.climb && !this.mantle && this.stunT <= 0 && !this.invOpen;
     const held = this.stunT > 0 || this.downT > 0; // étourdi / à terre : immobile
     if (this.me.emoting && (moving || !this.onGround)) this.me.cancelEmote();
+    // peek : se pencher sur le côté (pas en sprint, glissade, escalade ni en l'air)
+    const leanWant = (this.isDown("leanRight") ? 1 : 0) - (this.isDown("leanLeft") ? 1 : 0), canLean = this.onGround && !this.slide && !this.climb && !this.mantle && !this.onLadder && !held;
+    this.leanK = (this.leanK || 0) + ((canLean ? leanWant : 0) - (this.leanK || 0)) * Math.min(1, dt * 12);
+    this.me.setPeek(this.leanK);
 
     // Accroupi (maintenir) : impossible de se relever sous un plafond
     this.slideCd = Math.max(0, this.slideCd - dt);
@@ -907,11 +912,11 @@ export class PlaygroundGame {
     // Vitesse visée
     if (settings.sprintMode === "toggle" && (!moving || iz <= 0 || this.aiming)) this.sprintOn = false;
     const sprintKey = settings.sprintMode === "toggle" ? this.sprintOn : this.isDown("sprint");
-    const canSprint = sprintKey && moving && iz > 0 && !this.aiming && !this.crouching && !this.exhausted && this.stamina > 0 && !this.heal && !held && !this.flaming;
+    const canSprint = sprintKey && moving && iz > 0 && Math.abs(this.leanK || 0) < 0.3 && !this.aiming && !this.crouching && !this.exhausted && this.stamina > 0 && !this.heal && !held && !this.flaming;
     const sprinting = canSprint && this.onGround;
     const wk = (this.st.move || 1) * (this.aiming ? this.st.adsMove || 1 : 1); // armes lourdes : un peu plus lentes
     const exitBoost = this.slideExit > 0 && moving && !this.aiming && !this.crouching;
-    const target = (this.crouching ? SPEED.crouch : this.aiming ? SPEED.aim : canSprint || exitBoost ? SPEED.sprint : SPEED.jog) * wk;
+    const target = (this.crouching ? SPEED.crouch : this.aiming ? SPEED.aim : canSprint || exitBoost ? SPEED.sprint : SPEED.jog) * wk * (1 - Math.abs(this.leanK || 0) * 0.4);
     const accel = this.stun > 0 || held ? ACCEL.stunned : this.onGround ? ACCEL.ground : ACCEL.air;
     const healSlow = this.heal?.mobile ? 0.55 : 1, boost = this.boostT > 0 ? this.boostK : 1;
     const go = moving && (!this.heal || this.heal.mobile) && !held, tx = go ? wish.x * target * healSlow * boost : 0, tz = go ? wish.z * target * healSlow * boost : 0;
@@ -1146,7 +1151,7 @@ export class PlaygroundGame {
     const scoped = this.scoped = !!(this.aiming && st.mag && (st.zoom || 1) <= 0.35 && !this.reload && !rag && !this.dead);
     const targetDist = rag ? 4.2 : scoped ? 0 : this.aiming ? 1.5 : this.crouching ? 2.8 : 3.3, shoulder = rag || scoped ? 0 : this.aiming ? 0.62 : 0.55;
     const zoom = st.arch === "melee" || st.arch === "heal" ? 0.62 : st.arch === "throw" ? 0.8 : (st.zoom || 0.6) / (this.extraZoom && st.extraZoom ? st.extraZoom : 1);
-    const targetFov = this.aiming ? settings.fov * zoom : settings.fov + (sprinting ? 8 : this.slide ? 12 : 0);
+    const targetFov = this.aiming ? settings.fov * zoom : settings.fov + (this.jetT > 0 ? 14 : sprinting ? 8 : this.slide ? 12 : 0);
     this.fov += (targetFov - this.fov) * Math.min(1, dt * (scoped ? 16 : 10));
     if (Math.abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
     if (this.me.root.visible === scoped) this.me.root.visible = !scoped;
@@ -1189,7 +1194,7 @@ export class PlaygroundGame {
     const cp = Math.cos(pitch);
     const dir = new THREE.Vector3(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp);
     const right = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw));
-    const origin = pv.clone().addScaledVector(right, shoulder + bobX); origin.y += bobY + this.dip;
+    const origin = pv.clone().addScaledVector(right, shoulder + bobX + (this.leanK || 0) * 0.6); origin.y += bobY + this.dip - Math.abs(this.leanK || 0) * 0.08; // peek : la caméra suit la tête
     // Collision caméra
     let want = targetDist;
     const hit = this.world.raycast(origin, this.v3.copy(dir).negate(), targetDist + 0.3);
@@ -1268,12 +1273,12 @@ export class PlaygroundGame {
     // on garde le reste du temps (avant : remis à 0 → seulement 10 à 16 envois/s selon les FPS au lieu de 20)
     this.sendT = force ? 0 : Math.min(Math.max(0, this.sendT - SEND_INTERVAL), SEND_INTERVAL);
     if (this.dead && !force) return;
-    const m = { ts: Math.floor(performance.now()) >>> 0, x: +this.pos.x.toFixed(3), y: +this.pos.y.toFixed(3), z: +this.pos.z.toFixed(3), ry: +this.me.root.rotation.y.toFixed(3), pitch: +this.pitch.toFixed(2), anim: this.anim };
+    const m = { ts: Math.floor(performance.now()) >>> 0, x: +this.pos.x.toFixed(3), y: +this.pos.y.toFixed(3), z: +this.pos.z.toFixed(3), ry: +this.me.root.rotation.y.toFixed(3), pitch: +this.pitch.toFixed(2), anim: this.anim, lean: +(this.leanK || 0).toFixed(1) };
     // immobile : rien à envoyer (un paquet de "présence" toutes les 0,5 s suffit) — moins de trafic pour tout le monde
     const l = this.lastSent;
-    const same = l && l.x === m.x && l.y === m.y && l.z === m.z && l.ry === m.ry && l.pitch === m.pitch && l.anim === m.anim;
+    const same = l && l.x === m.x && l.y === m.y && l.z === m.z && l.ry === m.ry && l.pitch === m.pitch && l.anim === m.anim && l.lean === m.lean;
     if (!force && same && l.same && m.ts - l.ts < 500) return; // (au moins deux paquets identiques envoyés : les autres savent qu'on est arrêté)
-    m.same = !!same; this.lastSent = m; this.room.send("state", [m.ts, m.x, m.y, m.z, m.ry, m.pitch, m.anim]); // tableau : ~2× plus léger que l'objet
+    m.same = !!same; this.lastSent = m; this.room.send("state", [m.ts, m.x, m.y, m.z, m.ry, m.pitch, m.anim, m.lean]); // tableau : ~2× plus léger que l'objet
   }
 
   render() { this.renderer.render(this.scene, this.camera); }

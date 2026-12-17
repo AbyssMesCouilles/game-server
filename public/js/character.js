@@ -31,7 +31,12 @@ export function setLiteSkins(on) { liteTextures = !!on; }
 
 export const EMOTES = [
   { id: "wave", label: "Coucou", icon: "👋", dur: 2.4 },
-  { id: "dance", label: "Danse", icon: "🕺", dur: 4.8 },
+  { id: "dance", label: "Danse", icon: "🕺", dur: 8, music: true },
+  { id: "mdr", label: "MDRRR", icon: "🤣", dur: 3.2 },
+  { id: "takel", label: "Take the L", icon: "🫵", dur: 4 },
+  { id: "pullups", label: "Tractions", icon: "🧗", dur: 5 },
+  { id: "sit", label: "Assis", icon: "🪑", dur: 7 },
+  { id: "moonwalk", label: "Moonwalk", icon: "🌙", dur: 4 },
   { id: "salute", label: "Salut", icon: "🫡", dur: 2.2 },
   { id: "clap", label: "Bravo", icon: "👏", dur: 2.4 },
   { id: "shrug", label: "Bof", icon: "🤷", dur: 1.8 },
@@ -83,12 +88,33 @@ function emotePose(id, t) {
       arms: { R: [V(-0.7, 0.35 * s(b), 0.6 * c(b)), V(-0.1, 0.9 * s(b + 1), 0.6)], L: [V(0.7, -0.35 * s(b), -0.6 * c(b) + 0.4), V(0.1, -0.9 * s(b + 1), 0.6)] },
       legs: { R: [V(-0.15, -1, 0.35 * Math.max(0, s(b))), V(0, -1, -0.2)], L: [V(0.15, -1, 0.35 * Math.max(0, -s(b))), V(0, -1, -0.2)] },
       head: [0.12 * Math.abs(s(b)), 0.2 * s(b * 0.5)], spine: [0.05 * s(b), 0.3 * s(b * 0.5)], bob: 0.05 * Math.abs(s(b)), sway: 0.35 * s(b * 0.5) }; }
-    case "disco": { // bras pointé vers le ciel puis vers le sol (120 BPM), la tête suit le doigt
-      const beat = t * 2, ph = Math.floor(beat) % 2, k = s((beat % 1) * Math.PI);
-      const up = ph === 0 ? V(-0.55, 0.85, 0.25) : V(0.35, -0.75, 0.5);
-      return { arms: { R: [up, up], L: [V(0.45, -0.7, 0.3), V(-0.2, 0.3, 0.9)] },
-        legs: { R: [V(-0.2, -1, 0.15 * k), V(0, -1, -0.1)], L: [V(0.2, -1, 0.15 * (1 - k)), V(0, -1, -0.1)] },
-        head: [ph ? -0.3 : 0.4, ph ? 0.2 : -0.35], spine: [ph ? 0.1 : -0.1, ph ? 0.2 : -0.2], bob: 0.06 * k, sway: (ph ? 0.3 : -0.3) * k }; }
+    case "disco": { // le bras monte en diagonale vers le ciel puis redescend en balayant jusqu'à la hanche opposée, en rythme ; hanches qui roulent
+      const beat = t * 2, k = 0.5 - 0.5 * c(beat * Math.PI), hip = s(beat * Math.PI);
+      const up = V(-0.55, 0.85, 0.25), down = V(0.35, -0.75, 0.5);
+      return { arms: { R: [mix(up, down, k), mix(V(-0.4, 0.95, 0.2), V(0.45, -0.6, 0.6), k)], L: [V(0.45, -0.65 + 0.15 * hip, 0.35), V(-0.25 - 0.1 * hip, 0.25, 0.9)] },
+        legs: { R: [V(-0.2, -1, 0.18 * (1 - k)), V(0, -1, -0.15)], L: [V(0.2, -1, 0.18 * k), V(0, -1, -0.15)] },
+        head: [0.4 - 0.75 * k, -0.35 + 0.55 * k], spine: [-0.1 + 0.2 * k, -0.25 + 0.45 * k], bob: 0.06 * Math.abs(hip), sway: 0.3 * hip }; }
+    case "mdr": { // éclat de rire : plié en deux, une main sur le ventre, l'autre qui tape la cuisse, secoué par le rire
+      const sh = s(t * 22) * 0.04, slap = Math.max(0, s(t * 7));
+      return { arms: { R: [mix(RR, V(-0.25, -0.6, 0.75), env), mix(RF, V(0.7, 0.1, 0.65), env)], L: [mix(LR, V(0.35, -0.85, 0.35), env), mix(LF, V(0.15, -0.75 - 0.2 * slap, 0.55 + 0.2 * slap), env)] },
+        head: [(0.45 - 0.6 * Math.min(1, t / 1.2)) * env + sh * 3, 0.15 * s(t * 2)], spine: [(0.15 + 0.35 * Math.min(1, t / 1.2)) * env, 0.1 * s(t * 2)], pitch: 0.12 * env, bob: Math.abs(sh) * env, sway: 0.05 * s(t * 3) }; }
+    case "takel": { // L sur le front, puis les jambes qui sautillent en ciseaux
+      const hop = s(t * 9), on = env;
+      return { arms: { R: [mix(RR, V(-0.45, 0.45, 0.75), on), mix(RF, V(0.55, 0.75, 0.3), on)], L: [mix(LR, V(0.5, -0.5, 0.5), on), mix(LF, V(0.3, 0.2 * hop, 0.9), on)] },
+        legs: { R: [V(-0.15, -1, 0.45 * Math.max(0, hop)), V(0, -1, -0.3 * Math.max(0, hop))], L: [V(0.15, -1, 0.45 * Math.max(0, -hop)), V(0, -1, -0.3 * Math.max(0, -hop))] },
+        head: [0.15 * on, 0.25 * s(t * 4.5)], spine: [-0.05, 0.2 * s(t * 4.5)], bob: 0.08 * Math.abs(hop) * on, sway: 0.25 * s(t * 4.5) }; }
+    case "pullups": { // tractions à une barre imaginaire : bras tendus au-dessus de la tête, le corps monte et descend, jambes croisées
+      const on = smooth(Math.min(1, t / 0.5)) * out, k = 0.5 - 0.5 * c(Math.max(0, t - 0.5) * 3.2), up = k * on;
+      return { arms: { R: [V(-0.3, 0.9 - 0.9 * up, 0.25 + 0.4 * up), V(0.05, 0.98, 0.1)], L: [V(0.3, 0.9 - 0.9 * up, 0.25 + 0.4 * up), V(-0.05, 0.98, 0.1)] },
+        legs: { R: [V(-0.05, -1, 0.15), V(0.15, -1, -0.45)], L: [V(0.05, -1, 0.15), V(-0.15, -1, -0.45)] }, bob: (0.25 + 0.45 * up) * on, head: [0.2 * on, 0], spine: [-0.05 * on, 0] }; }
+    case "sit": { // s'assoit en tailleur, s'appuie sur ses mains, regarde autour de lui
+      const on = smooth(Math.min(1, t / 0.6)) * out;
+      return { drop: 0.6 * on, pitch: -0.12 * on, legs: { R: [V(-0.5, -0.3, 0.8), V(0.6, -0.4, 0.6)], L: [V(0.5, -0.3, 0.8), V(-0.6, -0.4, 0.6)] },
+        arms: { R: [V(-0.35, -0.85, -0.3), V(-0.1, -0.9, -0.3)], L: [V(0.35, -0.85, -0.3), V(0.1, -0.9, -0.3)] }, head: [0.05 + 0.08 * s(t * 0.9), 0.45 * s(t * 0.6)], spine: [-0.08 + 0.03 * s(t * 1.6), 0.1 * s(t * 0.6)] }; }
+    case "moonwalk": { // glisse en arrière : une jambe tendue qui glisse, l'autre sur la pointe, bras qui accompagnent
+      const st = s(t * 5.5), on = env;
+      return { legs: { R: [V(-0.12, -1, -0.25 * st), V(0, -1, -0.35 * Math.max(0, st))], L: [V(0.12, -1, 0.25 * st), V(0, -1, -0.35 * Math.max(0, -st))] },
+        arms: { R: [V(-0.3, -0.85, 0.3 - 0.4 * st), V(-0.3, -0.4, 0.8)], L: [V(0.3, -0.85, 0.3 + 0.4 * st), V(0.3, -0.4, 0.8)] }, head: [0.1, 0.1 * st], spine: [-0.05, 0.12 * st], bob: 0.03 * Math.abs(st) * on, slideBack: on }; }
     case "robot": { // saccades : tout bouge par crans, la tête claque d'un côté à l'autre
       const q = Math.floor(t * 4) / 4, a = Math.floor(q * 2) % 4;
       const poses = [[V(-0.9, 0, 0.3), V(-0.1, 0, 1)], [V(-0.9, 0, 0.3), V(-0.2, 1, 0.1)], [V(-0.3, -0.9, 0.3), V(0, -0.2, 1)], [V(-0.9, 0.1, 0.2), V(-0.3, -1, 0.1)]];
@@ -171,7 +197,7 @@ function _unusedRagdollPose(t, energy, seed) {
 const D3 = (x, y, z) => { const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
 const REST_R = [D3(-0.22, -0.95, 0.15), D3(-0.05, -0.85, 0.5)], REST_L = [D3(0.22, -0.95, 0.15), D3(0.05, -0.85, 0.5)];
 function track(keys) { // complète chaque clé avec les valeurs de la précédente (on n'écrit que ce qui change)
-  let prev = { R: REST_R, L: REST_L, head: [0, 0], spine: [0, 0], mouth: 0, tilt: 0, cap: 0, pour: 0, syr: 0, worn: 0, ease: 1 };
+  let prev = { R: REST_R, L: REST_L, head: [0, 0], spine: [0, 0], mouth: 0, tilt: 0, cap: 0, pour: 0, syr: 0, worn: 0, twistL: 0, ease: 1 };
   return keys.map(k => (prev = { ...prev, ease: 1, ...k, R: k.R ? k.R.map(v => D3(...v)) : prev.R, L: k.L ? k.L.map(v => D3(...v)) : prev.L }));
 }
 const lerpA = (a, b, e) => a.map((v, i) => v + (b[i] - v) * e);
@@ -181,7 +207,7 @@ function sample(keys, k) {
   const dir = (u, v) => { const x = u[0] + (v[0] - u[0]) * e, y = u[1] + (v[1] - u[1]) * e, z = u[2] + (v[2] - u[2]) * e; return new THREE.Vector3(x, y, z).normalize(); };
   const num = f => a[f] + (b[f] - a[f]) * e;
   return { arms: { R: [dir(a.R[0], b.R[0]), dir(a.R[1], b.R[1])], L: [dir(a.L[0], b.L[0]), dir(a.L[1], b.L[1])] },
-    head: lerpA(a.head, b.head, e), spine: lerpA(a.spine, b.spine, e), mouth: num("mouth"), tilt: num("tilt"), pour: num("pour"),
+    head: lerpA(a.head, b.head, e), spine: lerpA(a.spine, b.spine, e), mouth: num("mouth"), tilt: num("tilt"), pour: num("pour"), twistL: num("twistL"),
     cap: e < 0.5 ? a.cap : b.cap, syr: e < 0.5 ? a.syr : b.syr, worn: e < 0.5 ? a.worn : b.worn };
 }
 // bouteille tenue devant soi, bras tendu au-dessus du visage pour verser, etc.
@@ -190,10 +216,10 @@ const HEAL_ANIMS = {
   // petite boisson : dévisser le bouchon, le jeter, bras tendu au-dessus de la tête, bouche grande ouverte, ça coule dedans
   shield_small: track([
     { t: 0, R: HOLD_R, cap: 1 },
-    { t: 0.1, L: [[0.12, -0.62, 0.7], [-0.62, 0.42, 0.66]] },
+    { t: 0.1, L: [[0.12, -0.62, 0.7], [-0.62, 0.42, 0.66]], twistL: 1 },
     { t: 0.17, L: [[0.12, -0.6, 0.7], [-0.5, 0.55, 0.65]], spine: [0.08, 0] },
     { t: 0.24, L: [[0.12, -0.62, 0.7], [-0.64, 0.38, 0.66]] },
-    { t: 0.3, L: [[0.14, -0.55, 0.72], [-0.45, 0.62, 0.62]], cap: 2 },
+    { t: 0.3, L: [[0.14, -0.55, 0.72], [-0.45, 0.62, 0.62]], cap: 2, twistL: 0 },
     { t: 0.38, L: [[0.55, -0.45, 0.35], [0.75, -0.2, 0.4]], cap: 0, ease: 0 },
     { t: 0.48, R: RAISE_R, L: [[0.25, -0.95, 0.1], [0.05, -0.9, 0.3]], head: [0.65, 0.05], spine: [-0.1, 0], mouth: 1, tilt: 2.4 },
     { t: 0.53, pour: 1 },
@@ -207,9 +233,9 @@ const HEAL_ANIMS = {
   // grande boisson : à deux mains, dévisse, soulève au-dessus de la tête et boit longuement, souffle à la fin
   shield_big: track([
     { t: 0, R: HOLD_R, L: [[0.2, -0.75, 0.55], [-0.45, 0.2, 0.85]], cap: 1 },
-    { t: 0.08, L: [[0.1, -0.6, 0.75], [-0.55, 0.55, 0.62]] },
+    { t: 0.08, L: [[0.1, -0.6, 0.75], [-0.55, 0.55, 0.62]], twistL: 1 },
     { t: 0.14, L: [[0.1, -0.6, 0.75], [-0.4, 0.62, 0.66]] },
-    { t: 0.2, L: [[0.1, -0.6, 0.75], [-0.6, 0.45, 0.65]], cap: 2 },
+    { t: 0.2, L: [[0.1, -0.6, 0.75], [-0.6, 0.45, 0.65]], cap: 2, twistL: 0 },
     { t: 0.26, L: [[0.6, -0.5, 0.2], [0.7, -0.4, 0.3]], cap: 0 },
     { t: 0.34, R: RAISE_R, L: [[0.2, 0.75, 0.6], [-0.35, 0.85, 0.3]], head: [0.6, 0], spine: [-0.12, 0], mouth: 1, tilt: 2.3 },
     { t: 0.38, pour: 1 },
@@ -530,6 +556,8 @@ export class Character {
     if (this.held) this.held.visible = !hide && !(this.throwT >= 0 && this.throwT > 0.26);
     for (const k in this.healItems) this.healItems[k].visible = !this.ragdoll && k === this.healing;
   }
+  /** Peek : -1 (gauche) … 1 (droite) ; le buste s'incline, la tête dépasse. */
+  setPeek(k) { this.peekT = k; }
   setLean(forward, roll) { this.leanTarget = forward; this.rollTarget = roll; }
   /** Position du bout du canon (monde) : d'où partent les balles. */
   muzzleWorld(out) {
@@ -635,6 +663,8 @@ export class Character {
       this.pivot.rotation.x = lerp(this.pivot.rotation.x, -1.42, this.downW);
     }
     if (this.stunned) this.pivot.rotation.z += Math.sin(performance.now() * 0.045) * 0.035;
+    this.peek = (this.peek || 0) + ((this.peekT || 0) - (this.peek || 0)) * Math.min(1, dt * 14);
+    if (Math.abs(this.peek) > 0.01) this.pivot.rotation.z += this.peek * 0.32;
     if (this.state === "idle" && !this.overlay && !this.healing) { const ws = Math.sin((this.idleT || 0) * 0.45); this.pivot.rotation.z += ws * 0.012; this.pivot.position.x = ws * 0.012; } else this.pivot.position.x = 0; // transfert de poids d'une jambe à l'autre
     // gestes de combat : le buste accompagne (torsion d'armé, élan, fente) au lieu des seuls bras
     if (!this.ragdoll && !this.overlay) {
@@ -884,7 +914,9 @@ export class Character {
     const rl = melee ? null : this.currentReload();
     if (rl) {
       const sn = rl.mode === "pump" ? 0.4 : Math.sin(Math.min(1, rl.k) * Math.PI);
-      roll = (rl.mode === "cylinder" ? -0.9 : rl.mode === "shell" || rl.mode === "pump" ? -0.55 : rl.mode === "single" ? -0.25 : 0.45) * (rl.mode === "shell" ? 1 : sn);
+      roll = (rl.mode === "cylinder" ? -1.2 : rl.mode === "shell" || rl.mode === "pump" ? -0.75 : rl.mode === "single" ? -0.35 : 0.7) * (rl.mode === "shell" ? 1 : sn);
+      const slap = Math.exp(-(((rl.k - 0.68) / 0.035) ** 2)); // chargeur claqué : l'arme sursaute
+      pitch += 0.28 * slap; oy += 0.04 * slap; oz += 0.03 * sn; yaw += 0.25 * sn;
       if (this.aiming && rl.mode !== "single") { aimFrame = false; ox = 0.11; oy = -0.27; oz = 0.25; pitch = 0.1; yaw = 0.15; }
       else if (!this.aiming) pitch = lerp(pitch, 0.12, rl.mode === "shell" ? 1 : sn);
     }
@@ -1040,6 +1072,12 @@ export class Character {
     }
     const pay = it.userData.payload;
     if (pay) pay.visible = !P || P.cap === 1;
+    if (P && P.twistL > 0.02 && b.LeftHand && b.LeftForeArm) { // la main gauche dévisse : rotations du poignet par quarts de tour
+      const ang = Math.sin(this.healT * 16) * 0.9 * P.twistL;
+      b.LeftForeArm.getWorldPosition(hv1); b.LeftHand.getWorldPosition(hv2); hv3.subVectors(hv2, hv1).normalize();
+      hq1.setFromAxisAngle(hv3, ang); b.LeftHand.getWorldQuaternion(hq2); hq2.premultiply(hq1); b.LeftHand.parent.getWorldQuaternion(hq3).invert(); b.LeftHand.quaternion.copy(hq3.multiply(hq2)); b.LeftHand.updateMatrixWorld(true);
+      if (pay) pay.rotation.y = this.healT * 16 * P.twistL;
+    } else if (pay) pay.rotation.y = 0;
     // bouchon : dans la main gauche (2) ou entre les dents (3)
     if (pay && P && (P.cap === 2 || P.cap === 3)) {
       const c = this.capMesh ||= (() => { const m = pay.clone(); this.root.add(m); return m; })();

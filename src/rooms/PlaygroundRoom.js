@@ -19,7 +19,7 @@ class PlayerState extends Schema {
   constructor() {
     super();
     this.id = ""; this.name = ""; this.skin = "default"; this.bag = "none";
-    this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.pitch = 0;
+    this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.pitch = 0; this.lean = 0;
     this.anim = "idle"; this.emote = ""; this.emoteSeq = 0; this.punchSeq = 0;
     this.hp = 100; this.sh = 0; this.ar = 0; this.dead = false; this.ts = 0; this.jet = 0;
     this.inv = new ArraySchema(new Item(), new Item(), new Item(), new Item(), new Item());
@@ -32,7 +32,7 @@ class PlayerState extends Schema {
 }
 defineTypes(PlayerState, {
   id: "string", name: "string", skin: "string", bag: "string",
-  x: "float32", y: "float32", z: "float32", ry: "float32", pitch: "float32",
+  x: "float32", y: "float32", z: "float32", ry: "float32", pitch: "float32", lean: "int8",
   anim: "string", emote: "string", emoteSeq: "uint16", punchSeq: "uint16",
   hp: "uint8", sh: "uint8", ar: "uint8", dead: "boolean", ts: "uint32", jet: "uint16",
   inv: [Item], sl: "int8", weapon: "string", wr: "uint8", wmods: "string",
@@ -61,7 +61,7 @@ defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pi
 const NPC_SKINS = ["default", "recrue", "urban", "desert", "mecano", "cowboy", "soldat", "chef", "infirmier", "arctic", "clown", "pirate", "mannequin", "astronaute", "nounours"];
 
 const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "ladder", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch"]);
-const EMOTES = new Set(["wave", "dance", "salute", "clap", "shrug", "victory", "disco", "robot", "windmill", "pushups", "meditate", "guitar", "spin", "facepalm", "bow", "flex"]);
+const EMOTES = new Set(["wave", "dance", "salute", "clap", "shrug", "victory", "disco", "robot", "windmill", "pushups", "meditate", "guitar", "spin", "facepalm", "bow", "flex", "mdr", "takel", "pullups", "sit", "moonwalk"]);
 const BLAST_BARREL = { r: 7, dmg: 110 };
 const PROP_RESTORE = 25000;
 const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);
@@ -115,7 +115,7 @@ class PlaygroundRoom extends Room {
       const v = Number(typeof m === "object" && m ? m.ping : m); if (v >= 0 && v < 2000) this.rtt.set(client.sessionId, v);
       const w = Number(m && m.view); if (w >= 60 && w <= 400) (this.view ??= new Map()).set(client.sessionId, w);
     });
-    this.onMessage("state", (client, m) => this.onState(client, Array.isArray(m) ? { ts: m[0], x: m[1], y: m[2], z: m[3], ry: m[4], pitch: m[5], anim: m[6] } : m || {}));
+    this.onMessage("state", (client, m) => this.onState(client, Array.isArray(m) ? { ts: m[0], x: m[1], y: m[2], z: m[3], ry: m[4], pitch: m[5], anim: m[6], lean: m[7] } : m || {}));
     this.onMessage("emote", (client, name) => {
       const p = this.state.players.get(client.sessionId);
       if (!p || p.dead || !EMOTES.has(name) || !progression.canEmote(this.accs.get(client.sessionId), name)) return;
@@ -312,7 +312,7 @@ class PlaygroundRoom extends Room {
     if ((p.stunned || p.down) && Math.hypot(x - p.x, z - p.z) > 1.5) return client.send("correct", { x: p.x, y: p.y, z: p.z }); // étourdi / à terre : ne peut pas se déplacer
     const H = this.M.half;
     p.x = Math.max(-H, Math.min(H, x)); p.y = Math.max(-6, Math.min(40, y)); p.z = Math.max(-H, Math.min(H, z));
-    p.ry = Number(m.ry) || 0; p.pitch = Math.max(-1.6, Math.min(1.6, Number(m.pitch) || 0));
+    p.ry = Number(m.ry) || 0; p.lean = Math.max(-10, Math.min(10, Math.round((Number(m.lean) || 0) * 10))); p.pitch = Math.max(-1.6, Math.min(1.6, Number(m.pitch) || 0));
     if (ANIMS.has(m.anim) && m.anim !== p.anim) {
       const acc = this.accs.get(sid);
       if (m.anim === "slide") this.notifyNews(client, progression.record(acc, "slide"));
@@ -323,7 +323,7 @@ class PlaygroundRoom extends Room {
     // lueur de lunette : sniper en visée, sauf cache-flamme
     if (p.anim === "aim" && S.def(p.weapon)?.cat === "sniper") p.glint = !this.statsFor(sid, p.weapon, p.wr).noGlint; else p.glint = false;
     let h = this.history.get(sid); if (!h) this.history.set(sid, h = []);
-    h.push({ t: Date.now(), x: p.x, y: p.y, z: p.z, anim: p.anim, down: p.down }); if (h.length > 40) h.shift();
+    h.push({ t: Date.now(), x: p.x, y: p.y, z: p.z, anim: p.anim, down: p.down, lean: p.lean / 10, ry: p.ry }); if (h.length > 40) h.shift();
     const hs = this.healStart.get(sid);
     if (p.healing && hs && !S.def(hs.kind)?.heal?.mobile && Math.hypot(p.x - hs.x, p.z - hs.z) > 0.5) this.stopHeal(sid);
     this.autoPickup(sid, p);
@@ -338,7 +338,7 @@ class PlaygroundRoom extends Room {
     for (let i = h.length - 1; i > 0; i--) {
       if (h[i - 1].t <= t) {
         const a = h[i - 1], b = h[i], k = b.t > a.t ? Math.min(1, (t - a.t) / (b.t - a.t)) : 1;
-        return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, anim: b.anim, down: p.down };
+        return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, anim: b.anim, down: p.down, lean: b.lean, ry: b.ry };
       }
     }
     return h[0];

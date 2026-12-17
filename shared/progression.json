@@ -71,6 +71,26 @@
    "id": "windmill",
    "name": "Moulinet",
    "quest": true
+  },
+  {
+   "id": "mdr",
+   "name": "MDRRR"
+  },
+  {
+   "id": "takel",
+   "name": "Take the L"
+  },
+  {
+   "id": "pullups",
+   "name": "Tractions"
+  },
+  {
+   "id": "sit",
+   "name": "Assis"
+  },
+  {
+   "id": "moonwalk",
+   "name": "Moonwalk"
   }
  ],
  "tiers": {
