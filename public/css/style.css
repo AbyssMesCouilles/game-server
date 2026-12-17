@@ -859,12 +859,44 @@ body.inv-drop-out #inventory { outline: 2px dashed rgba(255,106,74,0.7); outline
 .sc-portrait.ready { opacity: 1; transform: none; }
 .shop-card:hover .sc-portrait.ready { transform: scale(1.05) rotate(-1deg); }
 .shop-card .sc-art:has(.sc-portrait) { height: 126px; }
-/* Animations entre onglets (Jouer, Casier, Quêtes, Boutique…) */
-@keyframes tabIn { from { opacity: 0; transform: translateY(14px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
-@keyframes tabInSide { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
-.tab-view:not(.hidden) { animation: tabIn .32s cubic-bezier(.2,.8,.2,1) both; }
-.tab-view:not(.hidden) > * { animation: tabIn .38s cubic-bezier(.2,.8,.2,1) both; }
-.tab-view:not(.hidden) > *:nth-child(2) { animation-delay: .04s; } .tab-view:not(.hidden) > *:nth-child(3) { animation-delay: .08s; }
-.contracts-col, .shop-detail:not(.hidden), #partyPanel:not(.hidden) { animation: tabInSide .36s cubic-bezier(.2,.8,.2,1) both; }
-.tab { transition: color .2s; } .tab::after { transition: transform .25s cubic-bezier(.2,.8,.2,1), opacity .2s; }
-@media (prefers-reduced-motion: reduce) { .tab-view:not(.hidden), .tab-view:not(.hidden) > *, .contracts-col, .shop-detail, #partyPanel { animation: none !important; } }
+/* Animations entre onglets : seulement opacité + déplacement (gérés par la carte graphique, sans recalcul de la page), courtes */
+@keyframes tabIn { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: none; } }
+@keyframes tabInSide { from { opacity: 0; transform: translate3d(18px, 0, 0); } to { opacity: 1; transform: none; } }
+.tab-view:not(.hidden) { animation: tabIn .2s cubic-bezier(.2,.8,.2,1) both; }
+.shop-detail:not(.hidden), .contracts-col { animation: tabInSide .22s cubic-bezier(.2,.8,.2,1) both; }
+@media (prefers-reduced-motion: reduce) { .tab-view, .shop-detail, .contracts-col { animation: none !important; } }
+/* Option « Animations de l'interface » désactivée : aucune animation ni transition */
+body.no-anim *, body.no-anim *::before, body.no-anim *::after { animation: none !important; transition: none !important; }
+/* Pas de flou d'arrière-plan sur les menus : la 3D bouge derrière, le flou devait être recalculé à chaque image (saccades) */
+*, *::before, *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.modal-bg { background: rgba(5, 7, 10, 0.84); }
+
+/* ---------- Paramètres (refonte) : colonne d'onglets à gauche, réglages en cartes, plus grand et aéré ---------- */
+.settings-card { width: min(1120px, 96vw); height: min(780px, 92vh); display: grid; grid-template-columns: 240px 1fr; padding: 0; overflow: hidden; position: relative; }
+.settings-side { background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.01)); border-right: 1px solid var(--line); padding: 26px 16px; display: flex; flex-direction: column; gap: 22px; }
+.settings-side h2 { font-family: var(--display); font-size: 30px; letter-spacing: 2px; padding: 0 10px; }
+.settings-nav { display: flex; flex-direction: column; gap: 4px; }
+.settings-nav .stab { display: flex; align-items: center; gap: 12px; text-align: left; font-size: 17px; letter-spacing: 1.5px; padding: 13px 14px; border-radius: 10px; border-bottom: 0; text-transform: uppercase; }
+.settings-nav .stab i { font-style: normal; font-size: 18px; width: 24px; text-align: center; }
+.settings-nav .stab:hover { background: rgba(255,255,255,0.05); }
+.settings-nav .stab.active { background: rgba(242,179,61,0.14); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
+.settings-close { position: absolute; top: 18px; right: 18px; z-index: 2; font-size: 18px; }
+.settings-main { min-height: 0; display: flex; flex-direction: column; }
+.settings-main .stab-view { padding: 26px 34px 34px; overflow-y: auto; flex: 1; scrollbar-gutter: stable; }
+.set-card { background: rgba(255,255,255,0.03); border: 1px solid var(--line); border-radius: 14px; padding: 6px 20px 8px; margin-bottom: 18px; }
+.set-card > .set-title { margin: 14px 0 6px; font-size: 15px; letter-spacing: 2.5px; text-transform: uppercase; color: var(--accent); display: flex; align-items: baseline; gap: 10px; }
+.set-title-note { font-family: inherit; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--muted); font-weight: 400; }
+.set-card .set-row { padding: 14px 0; font-size: 15px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+.set-card .set-row:last-child { border-bottom: 0; }
+.set-card .set-row label { display: flex; flex-direction: column; gap: 3px; font-weight: 600; }
+.set-card .set-row .note { margin-left: 0; font-size: 12.5px; font-weight: 400; }
+.set-card .seg button { padding: 8px 14px; font-size: 13px; }
+.set-card .seg.small button { padding: 6px 11px; font-size: 12.5px; }
+.set-card input[type=range] { width: 220px; }
+.set-card .toggle { transform: scale(1.12); }
+.keys-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 34px; }
+.keys-grid .set-row { border-bottom: 1px solid rgba(255,255,255,0.05) !important; }
+.keybind { min-width: 120px; }
+.set-intro { margin: 0 0 6px; }
+.set-card .set-foot { padding: 10px 0 6px; }
+@media (max-width: 860px) { .settings-card { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .settings-nav { flex-direction: row; overflow-x: auto; } .settings-side { padding: 16px; gap: 10px; } .keys-grid { grid-template-columns: 1fr; } }

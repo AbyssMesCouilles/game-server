@@ -36,6 +36,7 @@ function slider(key, label, min, max, unit = "") {
   return `<div class="set-row"><label>${label}</label><div class="ctrl"><input type="range" min="${min}" max="${max}" value="${settings[key]}" data-key="${key}"><span class="val">${settings[key]}${unit}</span></div></div>`;
 }
 function renderSettings() {
+  const keepScroll = [...document.querySelectorAll("#settings .stab-view")].map(v => [v.id, v.scrollTop]);
   const tog = (key, label, note = "", on = !!settings[key]) => `<div class="set-row"><label>${label}${note ? ` <span class="note">${note}</span>` : ""}</label><button class="toggle ${on ? "on" : ""}" data-key="${key}"></button></div>`;
   const sec = t => `<h4 class="set-title">${t}</h4>`;
   const custom = settings.gfx && Object.keys(GFX).some(k => settings.gfx[k] && settings.gfx[k] !== settings.quality);
@@ -52,7 +53,8 @@ function renderSettings() {
     tog("aa", "Anticrénelage (bords lisses)", "au prochain lancement", settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa) +
     sec("Qualité détaillée") +
     Object.entries(GFX).map(([k, g]) => `<div class="set-row"><label>${g.label}${g.note ? ` <span class="note">${g.note}</span>` : ""}</label><div class="seg small" data-gfx="${k}">${(g.off ? [["off", "Désactivé"], ...LEVELS] : LEVELS).map(([v, l]) => `<button data-v="${v}" class="${gfxLevel(k) === v ? "on" : ""}" ${settings.perfMode ? "disabled" : ""}>${l}</button>`).join("")}</div></div>`).join("");
-  $("stab-game").innerHTML = sec("Écran") +
+  $("stab-game").innerHTML = sec("Interface") + tog("uiAnim", "Animations de l'interface", "transitions entre les menus", settings.uiAnim !== false) +
+    sec("Écran") +
     `<div class="set-row"><label>Plein écran <span class="muted">(F11)</span></label><button class="toggle ${settings.fullscreen ? "on" : ""}" data-key="fullscreen"></button></div>` +
     sec("Caméra") +
     slider("fov", "Champ de vision", 60, 100, "°") +
@@ -64,8 +66,8 @@ function renderSettings() {
     tog("showFps", "Afficher les FPS") + tog("showPing", "Afficher le ping") + tog("showFrameTime", "Afficher le frame time") +
     (isDesktop ? sec("Processeur") + `<div class="set-row"><label>Cœurs utilisés par le jeu <span class="note">priorité haute, pas de bridage d'économie d'énergie</span></label><span class="muted" id="cpuInfo">${cpuText()}</span></div>` : "");
   if (isDesktop && !cpuInfo) window.__TAURI__?.core?.invoke?.("cpu_info").then(t => { try { cpuInfo = JSON.parse(t); } catch { cpuInfo = {}; } const el = document.getElementById("cpuInfo"); if (el) el.textContent = cpuText(); }).catch(() => {});
-  $("stab-audio").innerHTML = slider("volMaster", "Volume général", 0, 100, "%") + slider("volSfx", "Effets sonores", 0, 100, "%") + slider("volMusic", "Musique", 0, 100, "%") +
-    `<div class="set-row"><label>Couper le son quand la fenêtre n'est pas active</label><button class="toggle ${settings.muteUnfocused ? "on" : ""}" data-key="muteUnfocused"></button></div>` +
+  $("stab-audio").innerHTML = sec("Volumes") + slider("volMaster", "Volume général", 0, 100, "%") + slider("volSfx", "Effets sonores", 0, 100, "%") + slider("volMusic", "Musique", 0, 100, "%") +
+    sec("Options") + `<div class="set-row"><label>Couper le son quand la fenêtre n'est pas active</label><button class="toggle ${settings.muteUnfocused ? "on" : ""}" data-key="muteUnfocused"></button></div>` +
     `<div class="set-row"><label>Battements de cœur quand la vie est basse</label><button class="toggle ${settings.heartbeat ? "on" : ""}" data-key="heartbeat"></button></div>`;
   // emplacement réservé par type d'arme : les objets de ce type y vont en priorité, les autres ne le remplissent pas
   const prefs = settings.slotPrefs || {};
@@ -73,13 +75,23 @@ function renderSettings() {
     [["-1", "Auto"], ["0", "1"], ["1", "2"], ["2", "3"], ["3", "4"], ["4", "5"]].map(([v, l]) => `<button data-v="${v}" class="${String(prefs[cat] ?? -1) === v ? "on" : ""}">${l}</button>`).join("") + `</div></div>`).join("");
   const mode = (key, label) => `<div class="set-row"><label>${label}</label><div class="seg" data-key="${key}">` +
     [["hold", "Maintenir"], ["toggle", "Appuyer"]].map(([v, l]) => `<button data-v="${v}" class="${settings[key] === v ? "on" : ""}">${l}</button>`).join("") + `</div></div>`;
-  $("stab-controls").innerHTML = mode("sprintMode", "Sprint") + mode("crouchMode", "S'accroupir") + ACTIONS.map(([a, label]) =>
+  $("stab-controls").innerHTML = `<h4 class="set-title">Maintenir ou appuyer</h4>` + mode("sprintMode", "Sprint") + mode("crouchMode", "S'accroupir") +
+    `<h4 class="set-title">Touches <span class="set-title-note">clique une touche puis appuie sur la nouvelle</span></h4><div class="keys-grid">` + ACTIONS.map(([a, label]) =>
     `<div class="set-row"><label>${label}</label><button class="keybind" data-bind="${a}">${esc(keyLabel(settings.binds[a]))}</button></div>`).join("") +
-    `<div class="set-row"><label>Menu</label><span class="muted">Échap (fixe)</span></div>` +
+    `<div class="set-row"><label>Menu</label><span class="muted">Échap (fixe)</span></div></div>` +
     `<div class="set-foot"><button class="btn small" id="resetBinds">Réinitialiser les touches</button></div>` +
-    `<h4 class="set-title">Emplacements réservés</h4><p class="muted small-note">Choisis l'emplacement de l'inventaire où va chaque type d'objet. Un emplacement réservé n'est pas rempli par les autres types (ramassage automatique).</p>` + slotRows;
+    `<h4 class="set-title">Emplacements réservés</h4><p class="muted small-note set-intro">Choisis l'emplacement de l'inventaire où va chaque type d'objet. Un emplacement réservé n'est pas rempli par les autres types (ramassage automatique).</p>` + slotRows;
+  for (const v of ["graphics", "game", "controls", "audio", "account"]) cardify($("stab-" + v));
+  if (keepScroll) for (const [id, y] of keepScroll) { const el = $(id); if (el) el.scrollTop = y; } // la page ne remonte plus en haut à chaque clic
 }
 
+/** Regroupe chaque section (titre + réglages qui suivent) dans une carte : plus lisible. */
+function cardify(view) {
+  if (!view) return; const kids = [...view.children]; if (!kids.some(k => k.classList.contains("set-title"))) return;
+  const frag = document.createDocumentFragment(); let card = null;
+  for (const k of kids) { if (k.classList.contains("set-title")) { card = document.createElement("section"); card.className = "set-card"; frag.appendChild(card); } (card || frag).appendChild(k); }
+  view.replaceChildren(frag);
+}
 function stopListening() {
   if (!listening) return;
   window.removeEventListener("keydown", listening.key, true); window.removeEventListener("mousedown", listening.mouse, true);
@@ -125,7 +137,7 @@ export function initSettingsUI() {
     if (t.parentElement?.dataset.gfx) { const k = t.parentElement.dataset.gfx; settings.gfx = { ...(settings.gfx || {}), [k]: t.dataset.v }; saveSettings("gfx"); renderSettings(); audio.play("click"); return; }
     if (t.parentElement?.dataset.key === "quality") { settings.quality = t.dataset.v; settings.gfx = null; saveSettings("quality"); renderSettings(); audio.play("click"); return; } // préréglage : tous les réglages suivent
     if (t.parentElement?.classList.contains("seg")) { const k = t.parentElement.dataset.key; settings[k] = k === "fpsCap" || k === "lobbyFps" ? Number(t.dataset.v) : t.dataset.v; saveSettings(t.parentElement.dataset.key); renderSettings(); audio.play("click"); return; }
-    if (t.classList.contains("toggle")) { settings[t.dataset.key] = t.dataset.key === "aa" ? !(settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa) : t.dataset.key === "dynRes" ? settings.dynRes === false : !settings[t.dataset.key]; saveSettings(t.dataset.key); renderSettings(); audio.play("click"); return; }
+    if (t.classList.contains("toggle")) { settings[t.dataset.key] = t.dataset.key === "uiAnim" ? settings.uiAnim === false : t.dataset.key === "aa" ? !(settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa) : t.dataset.key === "dynRes" ? settings.dynRes === false : !settings[t.dataset.key]; saveSettings(t.dataset.key); renderSettings(); audio.play("click"); return; }
     if (t.classList.contains("keybind")) { listen(t); audio.play("click"); return; }
     if (t.id === "resetBinds") { settings.binds = { ...DEFAULT_BINDS }; saveSettings("binds"); renderSettings(); audio.play("back"); return; }
     if (t.id === "settingsClose") closeSettings();

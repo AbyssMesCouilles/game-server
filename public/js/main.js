@@ -37,6 +37,8 @@ const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeigh
  *  hors carte, animations des joueurs lointains allégées. Rien d'utile au jeu n'est retiré (murs, buissons, brouillard identiques). */
 const PERF = { shadows: 0, pixelRatio: 0.6, aa: false };
 let dynScale = 1, dynSlow = 0, dynFast = 0; // résolution dynamique : baisse un peu quand les images ralentissent, remonte ensuite
+function applyUiAnim() { document.body.classList.toggle("no-anim", settings.uiAnim === false); }
+applyUiAnim(); onSettingsChange(k => { if (k === "uiAnim") applyUiAnim(); });
 function applyGraphics() {
   const q = { shadows: gfx("shadows"), pixelRatio: settings.perfMode ? PERF.pixelRatio : gfx("res") };
   setLiteSkins(gfx("textures") < 512); setLiteWorld(!gfx("detail"));
@@ -519,7 +521,7 @@ const POSES = [["flex", 1.1], ["victory", 0.9], ["salute", 0.8], ["guitar", 1.3]
 function skinPortrait(id) {
   if (portraits.has(id)) return Promise.resolve(portraits.get(id));
   if (portraitWait.has(id)) return portraitWait.get(id);
-  const job = portraitQ = portraitQ.then(async () => {
+  const job = portraitQ = portraitQ.then(() => new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 600 }))).then(async () => { // après la transition, quand le jeu est libre
     portraitVer ??= await fetch("version").then(r => r.json()).then(v => v.version).catch(() => "dev");
     const key = "pose2:" + portraitVer + ":" + id, disk = await cacheGet("img", key);
     if (disk instanceof Blob) { const url = URL.createObjectURL(disk); portraits.set(id, url); return url; }
@@ -530,7 +532,8 @@ function skinPortrait(id) {
     const cam = new THREE.PerspectiveCamera(27, W / H, 0.1, 30); cam.position.set(0.15, 1.1, 3.95); cam.lookAt(0, 0.96, 0);
     const old = renderer.getRenderTarget(), oc = renderer.getClearColor(new THREE.Color()), oa = renderer.getClearAlpha(), sm = renderer.shadowMap.enabled;
     renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc, cam);
-    const px = new Uint8Array(W * H * 4); renderer.readRenderTargetPixels(rt, 0, 0, W, H, px); renderer.setRenderTarget(old); renderer.setClearColor(oc, oa);
+    const px = new Uint8Array(W * H * 4); renderer.setRenderTarget(old); renderer.setClearColor(oc, oa);
+    if (renderer.readRenderTargetPixelsAsync) await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H, px); else renderer.readRenderTargetPixels(rt, 0, 0, W, H, px); // lecture sans bloquer l'image
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d"), im = g.createImageData(W, H);
     for (let y = 0; y < H; y++) im.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
     g.putImageData(im, 0, 0); c.dispose(); rt.dispose();
@@ -824,8 +827,11 @@ function updateLobbyLabels() {
   const v = new THREE.Vector3();
   for (const lm of lobbyMembers.values()) {
     v.copy(lm.char.root.position); v.y += 2.05; v.project(camera);
-    lm.label.style.display = state === "lobby" && v.z < 1 && !$("tab-play").classList.contains("hidden") ? "" : "none"; // noms des amis : seulement sur l'onglet Jouer
-    lm.label.style.left = `${(v.x * 0.5 + 0.5) * innerWidth}px`; lm.label.style.top = `${(-v.y * 0.5 + 0.5) * innerHeight}px`;
+    const vis = state === "lobby" && v.z < 1 && !$("tab-play").classList.contains("hidden"); // noms des amis : seulement sur l'onglet Jouer
+    if (lm.vis !== vis) { lm.vis = vis; lm.label.style.display = vis ? "" : "none"; } if (!vis) continue;
+    // déplacement par transform (sans recalcul de mise en page), écrit seulement si ça bouge d'au moins un demi-pixel
+    const x = Math.round((v.x * 0.5 + 0.5) * innerWidth * 2) / 2, y = Math.round((-v.y * 0.5 + 0.5) * innerHeight * 2) / 2;
+    if (x !== lm.lx || y !== lm.ly) { lm.lx = x; lm.ly = y; lm.label.style.left = "0"; lm.label.style.top = "0"; lm.label.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -100%)`; }
   }
 }
 

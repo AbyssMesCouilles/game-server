@@ -283,25 +283,28 @@
   </div>
   <div id="settings" class="screen modal-bg hidden">
     <div class="card settings-card">
-      <div class="settings-head">
+      <aside class="settings-side">
         <h2>Paramètres</h2>
-        <nav class="tabs small">
-          <button class="stab active" data-stab="graphics">GRAPHISMES</button>
-          <button class="stab" data-stab="game">JEU</button>
-          <button class="stab" data-stab="controls">COMMANDES</button>
-          <button class="stab" data-stab="audio">AUDIO</button>
-          <button class="stab" data-stab="account">COMPTE</button>
+        <nav class="settings-nav">
+          <button class="stab active" data-stab="graphics"><i>🖥️</i>Graphismes</button>
+          <button class="stab" data-stab="game"><i>🎮</i>Jeu</button>
+          <button class="stab" data-stab="controls"><i>⌨️</i>Commandes</button>
+          <button class="stab" data-stab="audio"><i>🔊</i>Audio</button>
+          <button class="stab" data-stab="account"><i>👤</i>Compte</button>
         </nav>
-        <button id="settingsClose" class="icon-btn" title="Fermer">✕</button>
-      </div>
+      </aside>
+      <button id="settingsClose" class="icon-btn settings-close" title="Fermer">✕</button>
+      <div class="settings-main">
       <div id="stab-graphics" class="stab-view"></div>
       <div id="stab-game" class="stab-view hidden"></div>
       <div id="stab-controls" class="stab-view hidden"></div>
       <div id="stab-audio" class="stab-view hidden"></div>
       <div id="stab-account" class="stab-view hidden">
+        <h4 class="set-title">Compte</h4>
         <form id="renameForm" class="set-row" autocomplete="off"><label>Pseudo</label><div class="ctrl"><input id="renameInput" class="text-input" maxlength="16" spellcheck="false"><button class="btn primary small" type="submit">Changer</button></div></form>
         <p class="muted small-note">Les pseudos sont uniques : tes amis t'ajoutent avec ton pseudo.</p>
         <div class="set-row"><label>Mon profil <span class="note">tel que les autres le voient</span></label><button id="myProfileBtn" class="btn small primary" type="button">VOIR MON PROFIL</button></div>
+      </div>
       </div>
     </div>
   </div>
