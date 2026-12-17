@@ -87,5 +87,37 @@
   "id": "coquillage",
   "name": "Coquillage",
   "shop": true
+ },
+ {
+  "id": "radio",
+  "name": "Radio-cassette"
+ },
+ {
+  "id": "sapin",
+  "name": "Mini sapin"
+ },
+ {
+  "id": "parachute",
+  "name": "Parachute"
+ },
+ {
+  "id": "poubelle",
+  "name": "Sac poubelle"
+ },
+ {
+  "id": "panda",
+  "name": "Panda"
+ },
+ {
+  "id": "ruche",
+  "name": "Ruche"
+ },
+ {
+  "id": "cactus",
+  "name": "Cactus en pot"
+ },
+ {
+  "id": "glaciere",
+  "name": "Glacière"
  }
 ]

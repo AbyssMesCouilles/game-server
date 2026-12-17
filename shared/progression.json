@@ -1169,6 +1169,110 @@
     "id": "diamant",
     "name": "revêtement Diamant"
    }
+  },
+  {
+   "id": "q_bag_radio",
+   "tier": "easy",
+   "name": "Ambiance",
+   "desc": "Fais 40 emotes.",
+   "stat": "emotes",
+   "n": 40,
+   "reward": {
+    "type": "bag",
+    "id": "radio",
+    "name": "sac Radio-cassette"
+   }
+  },
+  {
+   "id": "q_bag_sapin",
+   "tier": "easy",
+   "name": "Esprit de Noël",
+   "desc": "Joue 10 parties.",
+   "stat": "games",
+   "n": 10,
+   "reward": {
+    "type": "bag",
+    "id": "sapin",
+    "name": "sac Mini sapin"
+   }
+  },
+  {
+   "id": "q_bag_parachute",
+   "tier": "medium",
+   "name": "Saut en altitude",
+   "desc": "Utilise le jetpack 60 fois.",
+   "stat": "jetpacks",
+   "n": 60,
+   "reward": {
+    "type": "bag",
+    "id": "parachute",
+    "name": "sac Parachute"
+   }
+  },
+  {
+   "id": "q_bag_poubelle",
+   "tier": "easy",
+   "name": "Ramasse-tout",
+   "desc": "Meurs 25 fois.",
+   "stat": "deaths",
+   "n": 25,
+   "reward": {
+    "type": "bag",
+    "id": "poubelle",
+    "name": "sac Sac poubelle"
+   }
+  },
+  {
+   "id": "q_bag_panda",
+   "tier": "medium",
+   "name": "Gros câlin",
+   "desc": "Utilise 80 soins.",
+   "stat": "heals",
+   "n": 80,
+   "reward": {
+    "type": "bag",
+    "id": "panda",
+    "name": "sac Panda"
+   }
+  },
+  {
+   "id": "q_bag_ruche",
+   "tier": "hard",
+   "name": "Essaim",
+   "desc": "200 éliminations.",
+   "stat": "kills",
+   "n": 200,
+   "reward": {
+    "type": "bag",
+    "id": "ruche",
+    "name": "sac Ruche"
+   }
+  },
+  {
+   "id": "q_bag_cactus",
+   "tier": "medium",
+   "name": "Piquant",
+   "desc": "40 éliminations au fusil à pompe.",
+   "stat": "killsCat.shotgun",
+   "n": 40,
+   "reward": {
+    "type": "bag",
+    "id": "cactus",
+    "name": "sac Cactus en pot"
+   }
+  },
+  {
+   "id": "q_bag_glaciere",
+   "tier": "medium",
+   "name": "Sang-froid",
+   "desc": "40 éliminations au sniper.",
+   "stat": "killsCat.sniper",
+   "n": 40,
+   "reward": {
+    "type": "bag",
+    "id": "glaciere",
+    "name": "sac Glacière"
+   }
   }
  ]
 }

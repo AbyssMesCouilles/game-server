@@ -74,6 +74,7 @@
         </div>
         <div id="pgOptions" class="pg-options">
           <div class="section-label">CARTE</div>
+          <canvas id="mapPreview" class="map-preview" width="400" height="200"></canvas>
           <div id="mapGrid" class="map-grid"></div>
           <div id="mapVariant" class="seg small map-variant"></div>
           <div class="pg-row"><span>Commencer avec un pistolet</span><button class="toggle" data-pg="startPistol"></button></div>
@@ -83,8 +84,8 @@
         </div>
         <div id="pgNotLeader" class="muted pg-note hidden">Le chef du salon choisit la carte et les règles de la partie.</div>
         <button id="lobbyEmoteBtn" class="btn small emote-btn">😀 EMOTES <kbd id="lobbyEmoteKey">B</kbd></button>
-        <button id="playBtn" class="btn primary play-btn">JOUER</button>
       </div>
+      <div class="play-dock"><button id="lobbyEmoteBtn2" class="btn small emote-btn hidden"></button><button id="playBtn" class="btn primary play-btn">JOUER</button></div>
     </section>
 
     <aside id="partyPanel" class="party-panel">

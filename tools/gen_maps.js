@@ -299,7 +299,37 @@ class MapBuilder {
     }
     if (moved) console.log(`  ${this.id} : ${moved} ${label} sorti(s) d'un mur`);
   }
+  /** Décor de détail ajouté à toutes les cartes (selon le thème) : bancs, poubelles, jardinières, bornes, palettes, pneus,
+   *  souches, buissons, fleurs, flaques… Petits objets bas (on se cache derrière, on peut monter dessus), placés sur les zones libres. */
+  enrich() {
+    const STYLE = { city: "urban", nightparking: "urban", postapo: "ruin", harbor: "industrial", construction: "industrial", airport: "urban", nuclear: "industrial",
+      forest: "nature", farm: "nature", cemetery: "nature", village: "nature", war: "ruin" }[this.id];
+    if (!STYLE) return;
+    const n = Math.round((this.half * this.half) / 55), P = this.pick.bind(this), R = this.R.bind(this);
+    const spot = (w, d, m = 0.6) => { for (let i = 0; i < 60; i++) { const x = R(-this.half + 3, this.half - 3), z = R(-this.half + 3, this.half - 3); if (this.free(x - w / 2, z - d / 2, x + w / 2, z + d / 2, m)) { this.occupy(x - w / 2, z - d / 2, x + w / 2, z + d / 2); return [x, z]; } } return null; };
+    const props = {
+      bench: () => { const ax = this.rnd() < 0.5, p = spot(ax ? 1.8 : 0.6, ax ? 0.6 : 1.8); if (!p) return; const [x, z] = p, w = ax ? 0.9 : 0.25, d = ax ? 0.25 : 0.9;
+        this.box(x - w, 0, z - d, x + w, 0.45, z + d, "woodDark", "wood", true, { color: "8a5a32" }); this.deco({ look: "woodDark", color: "7a4a2a", min: ax ? [x - 0.9, 0.45, z + 0.15] : [x + 0.15, 0.45, z - 0.9], max: ax ? [x + 0.9, 0.9, z + 0.25] : [x + 0.25, 0.9, z + 0.9] }); },
+      bin: () => { const p = spot(0.6, 0.6); if (!p) return; this.box(p[0] - 0.28, 0, p[1] - 0.28, p[0] + 0.28, 0.95, p[1] + 0.28, "paint", "metal", true, { hidden: true }); this.deco({ type: "cyl", look: "metalSheet", color: P(["2e6b45", "3a3d40", "2f5f8a"]), x: p[0], z: p[1], r: 0.28, y0: 0, y1: 0.95, seg: 12 }); },
+      planter: () => { const p = spot(1.4, 1.4); if (!p) return; this.box(p[0] - 0.65, 0, p[1] - 0.65, p[0] + 0.65, 0.55, p[1] + 0.65, "concrete", "concrete", true); this.bush(p[0], p[1], 0.75); },
+      hydrant: () => { const p = spot(0.4, 0.4); if (!p) return; this.deco({ type: "cyl", look: "paint", color: "c82a2a", x: p[0], z: p[1], r: 0.14, y0: 0, y1: 0.7, seg: 10 }); this.deco({ type: "sphere", look: "paint", color: "c82a2a", x: p[0], y: 0.72, z: p[1], r: 0.15 }); },
+      pallets: () => { const p = spot(1.3, 1.3); if (!p) return; const h = 0.15 * (1 + Math.floor(this.rnd() * 5)); this.box(p[0] - 0.6, 0, p[1] - 0.5, p[0] + 0.6, h, p[1] + 0.5, "wood", "wood", true, { color: "b89a6a" }); },
+      tires: () => { const p = spot(1, 1); if (!p) return; const k = 1 + Math.floor(this.rnd() * 3); for (let i = 0; i < k; i++) this.deco({ type: "cyl", look: "rubber", x: p[0], y: 0.12 + i * 0.24, z: p[1], r: 0.38, len: 0.24, axis: "x", seg: 14 }); this.box(p[0] - 0.38, 0, p[1] - 0.38, p[0] + 0.38, 0.24 * k, p[1] + 0.38, "rubber", "concrete", true, { hidden: true }); },
+      stump: () => { const p = spot(0.8, 0.8); if (!p) return; this.box(p[0] - 0.3, 0, p[1] - 0.3, p[0] + 0.3, 0.5, p[1] + 0.3, "bark", "wood", true, { hidden: true }); this.deco({ type: "cyl", look: "bark", x: p[0], z: p[1], r: 0.35, r2: 0.3, y0: 0, y1: 0.5, seg: 9 }); },
+      log: () => { const ax = this.rnd() < 0.5, p = spot(ax ? 3 : 0.8, ax ? 0.8 : 3); if (!p) return; this.box(p[0] - (ax ? 1.4 : 0.3), 0, p[1] - (ax ? 0.3 : 1.4), p[0] + (ax ? 1.4 : 0.3), 0.6, p[1] + (ax ? 0.3 : 1.4), "bark", "wood", true, { hidden: true }); this.deco({ type: "cyl", look: "bark", x: p[0], y: 0.3, z: p[1], r: 0.3, len: 2.8, axis: ax ? "x" : "z", seg: 10 }); },
+      bushes: () => { const p = spot(1.5, 1.5, 0.3); if (!p) return; for (let i = 0; i < 3; i++) this.bush(p[0] + R(-0.6, 0.6), p[1] + R(-0.6, 0.6), R(0.45, 0.8)); },
+      flowers: () => { const x = R(-this.half + 3, this.half - 3), z = R(-this.half + 3, this.half - 3); const c = P(["e84a6a", "f0d040", "8a5ad8", "f0f0f0", "f08a2a"]); for (let i = 0; i < 6; i++) this.deco({ type: "sphere", look: "paint", color: c, x: x + R(-0.8, 0.8), y: 0.12, z: z + R(-0.8, 0.8), r: 0.07 }); },
+      rocks: () => { const p = spot(1.2, 1.2); if (!p) return; this.rock(p[0], p[1], R(0.6, 1.2), R(0.3, 0.7), R(0.6, 1.2)); },
+      puddle: () => { const x = R(-this.half + 3, this.half - 3), z = R(-this.half + 3, this.half - 3), r = R(0.6, 1.6); this.deco({ type: "cyl", look: "water", color: "3a5a6a", x, z, r, y0: 0.005, y1: 0.012, seg: 14 }); },
+      debris: () => { const p = spot(1.6, 1.6, 0.3); if (!p) return; for (let i = 0; i < 4; i++) { const w = R(0.2, 0.6); this.deco({ look: "concrete", color: "8a847a", min: [p[0] + R(-0.7, 0.5), 0, p[1] + R(-0.7, 0.5)], max: [p[0] + R(-0.5, 0.7) + w, R(0.08, 0.35), p[1] + R(-0.5, 0.7) + w] }); } },
+      sign: () => { const p = spot(0.4, 0.4); if (!p) return; this.deco({ type: "cyl", look: "metalSheet", color: "8a8a8a", x: p[0], z: p[1], r: 0.04, y0: 0, y1: 2.2, seg: 6 }); this.deco({ look: "paint", color: P(["2f5f8a", "c82a2a", "e8c020"]), min: [p[0] - 0.3, 1.8, p[1] - 0.02], max: [p[0] + 0.3, 2.35, p[1] + 0.02] }); },
+    };
+    const SETS = { urban: ["bench", "bench", "bin", "bin", "planter", "hydrant", "sign", "puddle", "flowers"], industrial: ["pallets", "pallets", "tires", "tires", "bin", "puddle", "sign", "debris"],
+      nature: ["bushes", "bushes", "stump", "log", "flowers", "flowers", "rocks", "puddle"], ruin: ["debris", "debris", "tires", "pallets", "puddle", "rocks", "bin"] }[STYLE];
+    for (let i = 0; i < n; i++) props[SETS[i % SETS.length]]();
+  }
   save() {
+    if (!this.noEnrich) this.enrich();
     this.fixPoints(this.spawns, "point(s) d'apparition"); this.fixPoints(this.spots, "emplacement(s) d'objet");
     const out = { id: this.id, name: this.name, desc: this.desc, half: this.half, wall: { height: this.theme.wallH || 3.6, thick: 1 }, theme: this.theme,
       containers: this.containers, crates: this.crates, barriers: this.barriers, barrels: this.barrels, boxes: this.boxes, decor: this.decor,

@@ -35,6 +35,7 @@ function slider(key, label, min, max, unit = "") {
 }
 function renderSettings() {
   $("stab-graphics").innerHTML =
+    `<div class="set-row"><label>Résolution dynamique <span class="note">baisse un peu la résolution quand les FPS chutent</span></label><button class="toggle ${settings.dynRes !== false ? "on" : ""}" data-key="dynRes"></button></div>` +
     `<div class="set-row"><label>Mode performance <span class="note">petits PC : moins d'effets, même visibilité</span></label><button class="toggle ${settings.perfMode ? "on" : ""}" data-key="perfMode"></button></div>` +
     `<div class="set-row"><label>Qualité graphique</label><div class="seg" data-key="quality">${Object.entries(QUALITY).map(([k, q]) => `<button data-v="${k}" class="${settings.quality === k ? "on" : ""}">${q.label}</button>`).join("")}</div></div>` +
     `<div class="set-row"><label>Limite de FPS</label><div class="seg" data-key="fpsCap">${FPS_CAPS.map(v => `<button data-v="${v}" class="${settings.fpsCap === v ? "on" : ""}">${v || "∞"}</button>`).join("")}</div></div>` +

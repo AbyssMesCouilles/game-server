@@ -772,3 +772,11 @@ body.inv-drop-out #inventory { outline: 2px dashed rgba(255,106,74,0.7); outline
 .world-map { position: fixed; inset: 0; z-index: 45; background: rgba(5,8,12,0.55); display: grid; place-items: center; }
 .wm-box { padding: 14px; border-radius: 14px; background: rgba(9,12,17,0.9); border: 1px solid var(--line); text-align: center; }
 .wm-box canvas { width: min(76vh, 76vw); height: min(76vh, 76vw); border-radius: 10px; display: block; } .wm-title { font-family: var(--display); letter-spacing: 3px; font-size: 20px; margin-bottom: 8px; } .wm-hint { font-size: 12px; margin-top: 6px; }
+
+/* Menu Jouer : le bouton reste toujours visible en bas, aperçu de la carte */
+.play-col { max-height: calc(100vh - 190px); overflow-y: auto; }
+.play-dock { position: absolute; left: 40px; bottom: 26px; width: 400px; z-index: 5; }
+.play-dock .play-btn { width: 100%; box-shadow: 0 8px 26px rgba(0,0,0,0.5); }
+.map-preview { width: 100%; height: 150px; border-radius: 10px; border: 1px solid var(--line); background: #11151b; display: block; }
+.map-grid { max-height: 190px; overflow-y: auto; }
+.play-col { padding-bottom: 76px; }

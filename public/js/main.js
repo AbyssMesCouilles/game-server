@@ -29,11 +29,12 @@ const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeigh
 /** Mode performance (petits PC) : moins de pixels, pas d'ombres ni d'anticrénelage, moins de particules et de décor
  *  hors carte, animations des joueurs lointains allégées. Rien d'utile au jeu n'est retiré (murs, buissons, brouillard identiques). */
 const PERF = { shadows: 0, pixelRatio: 0.6, aa: false };
+let dynScale = 1, dynSlow = 0, dynFast = 0; // résolution dynamique : baisse un peu quand les images ralentissent, remonte ensuite
 function applyGraphics() {
   const q = settings.perfMode ? PERF : QUALITY[settings.quality] || QUALITY.high;
   setLiteSkins(settings.perfMode); setLiteWorld(settings.perfMode);
   if (game) { game.fx.lite = settings.perfMode; game.perf = settings.perfMode; }
-  renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatio) * settings.renderScale / 100);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatio) * settings.renderScale / 100 * (settings.dynRes === false ? 1 : dynScale));
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   const setShadow = light => {
@@ -46,6 +47,7 @@ function applyGraphics() {
 }
 addEventListener("resize", applyGraphics);
 onSettingsChange(k => {
+  if (k === "dynRes") { dynScale = 1; applyGraphics(); }
   if (k === "fullscreenSync") return;
   if (k === "perfMode") toast(settings.perfMode ? "Mode performance activé. Le décor hors carte s'allège à la prochaine partie ; l'anticrénelage au prochain lancement." : "Mode performance désactivé (effet complet au prochain lancement).", "info", { timeout: 6000 });
   if (k === "vsync" && isDesktop) {
@@ -208,6 +210,7 @@ function renderMode() {
   const [t, d] = MODE_INFO[selectedMode] || MODE_INFO.playground; $("modeTitle").textContent = t; $("modeDesc").textContent = d;
   const comp = selectedMode !== "playground"; show("pgOptions", !comp && (!party || party.leader === net.me?.id)); show("compOptions", comp);
   $("roundsSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.r === compRounds));
+  drawMapPreview(settings.pg.map || "conteneur", compVariant);
   $("compVariant").innerHTML = [["", "Normale"], ...Object.entries(VARIANTS)].map(([k, n]) => `<button data-cv="${k}" class="${compVariant === k ? "on" : ""}">${n}</button>`).join("");
   $("playBtn").textContent = comp ? "LANCER LE VOTE" : "JOUER";
 }
@@ -669,7 +672,28 @@ const MAP_ART = { conteneur: ["📦", "#2f5f8a", "#1a2a3a"], forest: ["🌲", "#
 let mapList = [{ id: "conteneur", name: "Conteneur", desc: "" }];
 fetch("maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) { const order = ["conteneur", "forest", "mall", "city", "village", "nuclear", "airport", "nightparking", "war", "postapo", "cemetery", "farm", "harbor", "construction"]; mapList = l.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); renderPgOptions(); } }).catch(() => {});
 const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);
+// Aperçu de la carte choisie (dessin vu du dessus, teinté selon l'ambiance)
+let previewKey = "";
+async function drawMapPreview(id, variant) {
+  const key = id + "@" + variant; if (key === previewKey) return; previewKey = key;
+  let M; try { const r = await fetch(`data/maps/${id}.json`); M = await r.json(); } catch { return; }
+  if (previewKey !== key) return;
+  const cv = $("mapPreview"), g = cv.getContext("2d"), W = cv.width, Hh = cv.height, half = M.half + 1, k = Math.min(W, Hh * 2) / (half * 2), ox = W / 2, oz = Hh / 2;
+  const TH = M.theme || {}, snow = variant === "snow";
+  g.fillStyle = snow ? "#e8eef4" : { grass: "#6a8a4a", dirt: "#9a8462", mud: "#7a6a52", tile: "#bab6ae" }[TH.ground] || "#7c7f84"; g.fillRect(0, 0, W, Hh);
+  g.save(); g.translate(ox, oz); g.scale(1, 0.5); g.rotate(Math.PI / 4); // vue isométrique (semi-3D)
+  const bx = (M.boxes || []).filter(b => b.max[1] - b.min[1] > 0.12 && !b.hidden).sort((a, b) => a.max[1] - b.max[1]);
+  const col = b => b.color ? "#" + b.color : ({ metal: "#7a8692", wood: "#a0784a", concrete: "#a8a49c", glass: "#9ac8e0" }[b.mat] || "#9a968e");
+  for (const b of bx) { g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(b.min[0] * k * 0.72 + 2, b.min[2] * k * 0.72 + 2, (b.max[0] - b.min[0]) * k * 0.72, (b.max[2] - b.min[2]) * k * 0.72); }
+  for (const b of bx) { g.fillStyle = snow ? "#f4f8fc" : col(b); g.fillRect(b.min[0] * k * 0.72, b.min[2] * k * 0.72, (b.max[0] - b.min[0]) * k * 0.72, (b.max[2] - b.min[2]) * k * 0.72); }
+  for (const c of M.containers || []) { const l = c[2] ? 12.19 : 6.06, sx = c[3] ? l : 2.44, sz = c[3] ? 2.44 : l; g.fillStyle = "#" + (c[5] || "6d6f73"); g.fillRect((c[0] - sx / 2) * k * 0.72, (c[1] - sz / 2) * k * 0.72, sx * k * 0.72, sz * k * 0.72); }
+  g.restore();
+  const tint = { night: "rgba(10,20,60,0.55)", storm: "rgba(40,50,60,0.45)", snow: "rgba(255,255,255,0.12)" }[variant]; if (tint) { g.fillStyle = tint; g.fillRect(0, 0, W, Hh); }
+  if (variant === "snow" || variant === "storm") { g.fillStyle = variant === "snow" ? "#fff" : "rgba(200,210,220,0.7)"; for (let i = 0; i < 120; i++) g.fillRect(Math.random() * W, Math.random() * Hh, variant === "snow" ? 2 : 1, variant === "snow" ? 2 : 6); }
+  g.fillStyle = "rgba(0,0,0,0.55)"; g.fillRect(0, Hh - 26, W, 26); g.fillStyle = "#fff"; g.font = "bold 14px Segoe UI"; g.fillText((M.name || id) + (variant ? " · " + (VARIANTS[variant] || "") : ""), 10, Hh - 8);
+}
 function renderPgOptions() {
+  drawMapPreview(settings.pg.map || "conteneur", settings.pg.variant || "");
   const o = settings.pg, leader = !party || party.leader === net.me?.id;
   show("pgOptions", leader); show("pgNotLeader", !leader);
   if (!mapList.some(m => m.id === o.map)) o.map = "conteneur";
@@ -904,6 +928,12 @@ function loop(now) {
     camera.rotation.z = 0;
     if (camera.fov !== 40) { camera.fov = 40; camera.updateProjectionMatrix(); }
     renderer.render(lobby.scene, camera);
+  }
+  // résolution dynamique (en partie seulement) : vise ~60 images/s minimum sans toucher au reste des réglages
+  if (state === "game" && settings.dynRes !== false) {
+    if (frameMs > 19) { dynSlow += frameMs; dynFast = 0; } else if (frameMs < 11) { dynFast += frameMs; dynSlow = Math.max(0, dynSlow - frameMs); }
+    if (dynSlow > 1500 && dynScale > 0.6) { dynScale = Math.max(0.6, dynScale - 0.1); dynSlow = 0; applyGraphics(); }
+    else if (dynFast > 4000 && dynScale < 1) { dynScale = Math.min(1, dynScale + 0.1); dynFast = 0; applyGraphics(); }
   }
   // Statistiques : FPS, ping, frame time (moyen et pire image)
   statN++; statT += frameMs; ftSum += frameMs; ftMax = Math.max(ftMax, frameMs);
