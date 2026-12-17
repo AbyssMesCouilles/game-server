@@ -6,7 +6,10 @@ import { net } from "./net.js";
 import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setLiteSkins } from "./character.js";
 import { BAGS, bagIcon, SKIN_STYLES, baseSkinId, skinStyleOf } from "./skins.js";
 import COATS from "../../shared/coats.json";
-import { buildLobbyStage, loadMapData, setLiteWorld, VARIANTS, getWorld } from "./world.js"; // getWorld : aussi pour précharger la carte
+import { buildLobbyStage, loadMapData, setLiteWorld, VARIANTS, getWorld, loadTextureCache, loadWorldCache } from "./world.js"; // getWorld : aussi pour précharger la carte
+// textures déjà enregistrées sur le disque : chargées dès le démarrage (en parallèle du reste)
+const texCacheReady = loadTextureCache().catch(() => 0);
+const waitTex = () => Promise.race([texCacheReady, new Promise(r => setTimeout(r, 400))]);
 import { PlaygroundGame, prewarmWorld } from "./game.js";
 import { isDesktop, setFullscreen, quitApp } from "./platform.js";
 import { toast, initSettingsUI, openSettings, closeSettings, settingsOpen, isRebinding, renderFriends, renderParty, renderPublicParties } from "./ui.js";
@@ -784,7 +787,7 @@ function updateLobbyLabels() {
 async function enterGame(room) {
   // la carte est connue dès le premier état reçu du serveur
   if (!room.state?.map) await new Promise(res => { let done = false; const ok = () => { if (!done) { done = true; res(); } }; room.onStateChange.once?.(ok); room.onStateChange(ok); setTimeout(ok, 4000); });
-  performance.mark("g:state"); try { await loadMapData(room.state?.map || "conteneur", room.state?.variant || null); } catch (e) { console.error(e); } performance.mark("g:mapdata");
+  performance.mark("g:state"); try { await waitTex(); const M = await loadMapData(room.state?.map || "conteneur", room.state?.variant || null); await loadWorldCache(M); } catch (e) { console.error(e); } performance.mark("g:mapdata");
   if (net.game !== room) return; // quitté entre-temps
   loading(false);
   leavingGame = false;
@@ -874,7 +877,7 @@ function preloadSelectedMap() {
     const idle = window.requestIdleCallback || (f => setTimeout(f, 50));
     idle(async () => {
       if (state !== "lobby" || game) return;
-      try { const M = await loadMapData(id, v || null); if (state !== "lobby" || game) return; const w = getWorld(renderer, M); preloadKey = key;
+      try { await waitTex(); const M = await loadMapData(id, v || null); await loadWorldCache(M); if (state !== "lobby" || game) return; const w = getWorld(renderer, M); preloadKey = key;
         await prewarmWorld(renderer, w, camera); } catch (e) { console.warn("préchargement", e); }
     }, { timeout: 1500 });
   }, 700);
