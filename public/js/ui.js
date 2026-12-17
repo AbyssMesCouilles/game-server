@@ -45,7 +45,8 @@ function renderSettings() {
     sec("Affichage") +
     tog("dynRes", "Résolution dynamique", "baisse un peu la résolution quand les FPS chutent", settings.dynRes !== false) +
     slider("renderScale", "Résolution de rendu", 50, 100, "%") +
-    `<div class="set-row"><label>Limite de FPS</label><div class="seg" data-key="fpsCap">${FPS_CAPS.map(v => `<button data-v="${v}" class="${settings.fpsCap === v ? "on" : ""}">${v || "∞"}</button>`).join("")}</div></div>` +
+    `<div class="set-row"><label>FPS dans le lobby <span class="note">menus : moins d'images = moins de chauffe</span></label><div class="seg" data-key="lobbyFps">${[[30, "30"], [60, "60"], [0, "Illimité"]].map(([v, l]) => `<button data-v="${v}" class="${(settings.lobbyFps ?? 60) === v ? "on" : ""}">${l}</button>`).join("")}</div></div>` +
+    `<div class="set-row"><label>Limite de FPS <span class="note">en partie</span></label><div class="seg" data-key="fpsCap">${FPS_CAPS.map(v => `<button data-v="${v}" class="${settings.fpsCap === v ? "on" : ""}">${v || "∞"}</button>`).join("")}</div></div>` +
     `<div class="set-row"><label>Synchro verticale (VSync)${isDesktop ? "" : '<span class="note">version PC uniquement</span>'}</label>${isDesktop
       ? `<button class="toggle ${settings.vsync ? "on" : ""}" data-key="vsync"></button>` : '<span class="muted">Imposée par le navigateur</span>'}</div>` +
     tog("aa", "Anticrénelage (bords lisses)", "au prochain lancement", settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa) +
@@ -123,7 +124,7 @@ export function initSettingsUI() {
     }
     if (t.parentElement?.dataset.gfx) { const k = t.parentElement.dataset.gfx; settings.gfx = { ...(settings.gfx || {}), [k]: t.dataset.v }; saveSettings("gfx"); renderSettings(); audio.play("click"); return; }
     if (t.parentElement?.dataset.key === "quality") { settings.quality = t.dataset.v; settings.gfx = null; saveSettings("quality"); renderSettings(); audio.play("click"); return; } // préréglage : tous les réglages suivent
-    if (t.parentElement?.classList.contains("seg")) { const k = t.parentElement.dataset.key; settings[k] = k === "fpsCap" ? Number(t.dataset.v) : t.dataset.v; saveSettings(t.parentElement.dataset.key); renderSettings(); audio.play("click"); return; }
+    if (t.parentElement?.classList.contains("seg")) { const k = t.parentElement.dataset.key; settings[k] = k === "fpsCap" || k === "lobbyFps" ? Number(t.dataset.v) : t.dataset.v; saveSettings(t.parentElement.dataset.key); renderSettings(); audio.play("click"); return; }
     if (t.classList.contains("toggle")) { settings[t.dataset.key] = t.dataset.key === "aa" ? !(settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa) : t.dataset.key === "dynRes" ? settings.dynRes === false : !settings[t.dataset.key]; saveSettings(t.dataset.key); renderSettings(); audio.play("click"); return; }
     if (t.classList.contains("keybind")) { listen(t); audio.play("click"); return; }
     if (t.id === "resetBinds") { settings.binds = { ...DEFAULT_BINDS }; saveSettings("binds"); renderSettings(); audio.play("back"); return; }

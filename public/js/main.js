@@ -1162,7 +1162,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   // Limite de FPS : on saute les images en trop
   let cap = settings.fpsCap || 0; // ∞ = illimité, y compris en mode performance (avant : bridé à 60 sans le dire)
-  if (state !== "game") cap = cap ? Math.min(cap, 60) : 60;    // menus : 60 images/s suffisent (avant : la carte graphique tournait à fond dans le lobby)
+  if (state !== "game") { const lc = settings.lobbyFps ?? 60; cap = lc ? (cap ? Math.min(cap, lc) : lc) : cap; } // menus : réglage « FPS dans le lobby » (30, 60 ou illimité)
   // fenêtre au second plan : suivi par les évènements focus/blur (document.hasFocus() se trompe dans l'appli PC → jeu bridé à tort)
   if (document.hidden || (!winFocused && state !== "game")) cap = 15;
   else if (!winFocused) cap = cap ? Math.min(cap, 60) : 60; // en partie mais fenêtre au second plan (Discord, autre écran)
