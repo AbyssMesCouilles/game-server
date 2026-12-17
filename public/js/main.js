@@ -6,7 +6,7 @@ import { net } from "./net.js";
 import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setLiteSkins } from "./character.js";
 import { BAGS, bagIcon, SKIN_STYLES, baseSkinId, skinStyleOf } from "./skins.js";
 import COATS from "../../shared/coats.json";
-import { buildLobbyStage, loadMapData, setLiteWorld } from "./world.js";
+import { buildLobbyStage, loadMapData, setLiteWorld, VARIANTS } from "./world.js";
 import { PlaygroundGame } from "./game.js";
 import { isDesktop, setFullscreen, quitApp } from "./platform.js";
 import { toast, initSettingsUI, openSettings, closeSettings, settingsOpen, isRebinding, renderFriends, renderParty, renderPublicParties } from "./ui.js";
@@ -436,7 +436,7 @@ function updateLobbyLabels() {
 async function enterGame(room) {
   // la carte est connue dès le premier état reçu du serveur
   if (!room.state?.map) await new Promise(res => { let done = false; const ok = () => { if (!done) { done = true; res(); } }; room.onStateChange.once?.(ok); room.onStateChange(ok); setTimeout(ok, 4000); });
-  try { await loadMapData(room.state?.map || "conteneur"); } catch (e) { console.error(e); }
+  try { await loadMapData(room.state?.map || "conteneur", room.state?.variant || null); } catch (e) { console.error(e); }
   if (net.game !== room) return; // quitté entre-temps
   loading(false);
   leavingGame = false;
@@ -495,7 +495,7 @@ async function joinGame(roomId) {
 }
 
 /** Options du Playground choisies dans le lobby (carte, armes, règles). */
-function playgroundOptions() { const o = settings.pg; return { map: o.map, startPistol: o.startPistol !== false, loseInv: o.loseInv !== false, weapons: o.weapons || undefined }; }
+function playgroundOptions() { const o = settings.pg; return { map: o.map, variant: o.variant || "", startPistol: o.startPistol !== false, loseInv: o.loseInv !== false, weapons: o.weapons || undefined }; }
 // vignette de chaque carte : icône + dégradé aux couleurs de l'ambiance
 const MAP_ART = { conteneur: ["📦", "#2f5f8a", "#1a2a3a"], forest: ["🌲", "#2e6b45", "#152a1c"], mall: ["🛍️", "#a05a8a", "#2a1a26"], city: ["🏙️", "#5a6a80", "#1c222b"],
   village: ["🏡", "#8a6a3a", "#2a2016"], nuclear: ["☢️", "#8a8a3a", "#26261a"], airport: ["✈️", "#3d7ec9", "#16263a"], nightparking: ["🌙", "#2a3a6a", "#0a0f1c"],
@@ -510,6 +510,7 @@ function renderPgOptions() {
   if (!mapList.some(m => m.id === o.map)) o.map = "conteneur";
   $("mapGrid").innerHTML = mapList.map(m => { const a = MAP_ART[m.id] || ["🗺️", "#2a3340", "#151a20"];
     return `<button class="map-card ${m.id === o.map ? "on" : ""}" data-map="${m.id}" style="--m1:${a[1]};--m2:${a[2]}"><i class="map-art">${a[0]}</i><b>${m.name}</b><span>${m.desc || ""}</span></button>`; }).join("");
+  $("mapVariant").innerHTML = [["", "Normale"], ...Object.entries(VARIANTS)].map(([k, n]) => `<button data-variant="${k}" class="${(o.variant || "") === k ? "on" : ""}">${{ "": "☀️", snow: "❄️", night: "🌙", storm: "⛈️" }[k]} ${n}</button>`).join("");
   document.querySelectorAll("#pgOptions [data-pg]").forEach(b => b.classList.toggle("on", o[b.dataset.pg] !== false));
   const on = new Set(o.weapons || SPAWNABLE);
   $("pgWeaponsBtn").textContent = `Objets au sol : ${SPAWNABLE.filter(k => on.has(k)).length} / ${SPAWNABLE.length} activés ${$("pgWeapons").classList.contains("hidden") ? "▸" : "▾"}`;
@@ -521,6 +522,7 @@ $("pgOptions").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   const o = settings.pg;
   if (b.dataset.map) o.map = b.dataset.map;
+  else if (b.dataset.variant !== undefined) o.variant = b.dataset.variant;
   else if (b.dataset.pg) o[b.dataset.pg] = o[b.dataset.pg] === false;
   else if (b.id === "pgWeaponsBtn") $("pgWeapons").classList.toggle("hidden");
   else if (b.dataset.wall) o.weapons = b.dataset.wall === "1" ? null : ["bandage"];

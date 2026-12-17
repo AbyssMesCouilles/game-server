@@ -52,12 +52,12 @@ class Proj extends Schema {
 defineTypes(Proj, { kind: "string", x: "float32", y: "float32", z: "float32", vx: "float32", vy: "float32", vz: "float32" });
 
 class PlaygroundState extends Schema {
-  constructor() { super(); this.players = new MapSchema(); this.pickups = new MapSchema(); this.projs = new MapSchema(); this.npcs = new MapSchema(); this.map = "conteneur"; this.loseInv = true; this.startPistol = true; }
+  constructor() { super(); this.players = new MapSchema(); this.pickups = new MapSchema(); this.projs = new MapSchema(); this.npcs = new MapSchema(); this.map = "conteneur"; this.variant = ""; this.loseInv = true; this.startPistol = true; }
 }
 /** Passant (PNJ) : marche sur les trottoirs, peut être tué, réapparaît. */
 class Npc extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.hp = 100; this.dead = false; this.skin = "default"; this.anim = "walk"; } }
 defineTypes(Npc, { x: "float32", y: "float32", z: "float32", ry: "float32", hp: "uint8", dead: "boolean", skin: "string", anim: "string" });
-defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, map: "string", loseInv: "boolean", startPistol: "boolean" });
+defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, map: "string", variant: "string", loseInv: "boolean", startPistol: "boolean" });
 const NPC_SKINS = ["default", "recrue", "urban", "desert", "mecano", "cowboy", "soldat", "chef", "infirmier", "arctic", "clown", "pirate", "mannequin", "astronaute", "nounours"];
 
 const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "ladder", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch"]);
@@ -79,6 +79,7 @@ class PlaygroundRoom extends Room {
     this.setPatchRate(Number(process.env.PATCH_MS) || 33);
     this.M = maps.get(options.map);
     this.state.map = this.M.id;
+    this.state.variant = ["snow", "night", "storm"].includes(options.variant) ? options.variant : "";
     this.state.loseInv = options.loseInv !== false;
     this.state.startPistol = options.startPistol !== false;
     const enabled = Array.isArray(options.weapons) ? options.weapons.filter(k => SPAWNABLE.includes(k)) : SPAWNABLE;

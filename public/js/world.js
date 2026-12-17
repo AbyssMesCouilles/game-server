@@ -84,13 +84,22 @@ function concreteMaterial() {
 // ---------- Cartes du Playground (public/data/maps/<id>.json) ----------
 export let MAP = null;
 const mapCache = new Map();
-export async function loadMapData(id = "conteneur") {
+/** Variantes d'ambiance (même carte, mêmes collisions) : enneigée, nuit, orage. */
+export const VARIANTS = { snow: "Enneigée", night: "Nuit", storm: "Orage" };
+const VARIANT_THEME = {
+  snow: { fog: "dfe6ee", fogNear: 25, fogFar: 150, skyColor: "cdd6e0", sun: 1.7, sunColor: "eef4ff", sunElev: 35, hemi: 1.25, hemiSky: "eef4ff", hemiGround: "a8b0b8", ground: "snow", groundTint: null, snow: true, rain: null, envIntensity: 0.6, groundMat: "grass" },
+  night: { fog: "0e1420", fogNear: 22, fogFar: 115, skyColor: "0a0f1c", sun: 1.0, sunElev: 38, sunColor: "9fb4ff", hemi: 0.9, hemiSky: "5a6a98", hemiGround: "2a2a30", envIntensity: 0.25, rain: null, snow: null },
+  storm: { fog: "6a7078", fogNear: 16, fogFar: 105, skyColor: "5a6068", sun: 0.9, sunColor: "c8ccd0", hemi: 0.95, hemiSky: "9aa4ac", hemiGround: "3a3a3a", envIntensity: 0.3, rain: "heavy", snow: null, lightning: true },
+};
+export async function loadMapData(id = "conteneur", variant = null) {
   if (!mapCache.has(id)) {
     const r = await fetch(`data/maps/${id}.json`);
-    if (!r.ok) { if (id !== "conteneur") return loadMapData("conteneur"); throw new Error("Carte introuvable"); }
+    if (!r.ok) { if (id !== "conteneur") return loadMapData("conteneur", variant); throw new Error("Carte introuvable"); }
     mapCache.set(id, await r.json());
   }
-  MAP = mapCache.get(id); return MAP;
+  const M = mapCache.get(id);
+  MAP = variant && VARIANT_THEME[variant] ? { ...M, id: M.id + "@" + variant, baseId: M.id, theme: { ...(M.theme || {}), ...VARIANT_THEME[variant] } } : M;
+  return MAP;
 }
 // un seul décor construit à la fois (libéré quand on change de carte : moins de mémoire)
 let built = null, liteWorld = false;
@@ -162,6 +171,7 @@ function baseMat(name) {
     case "water": m = new THREE.MeshStandardMaterial({ color: c || 0x2f5d6e, roughness: 0.15, metalness: 0.3 }); break;
     // halo lumineux au sol (lampadaires la nuit) : aucune vraie lumière, juste un dégradé additif (gratuit)
     case "glowPool": m = new THREE.MeshBasicMaterial({ color: c || 0xffd9a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, map: canvasTex(128, 128, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); r.addColorStop(0, "rgba(255,255,255,0.55)"); r.addColorStop(0.5, "rgba(255,255,255,0.2)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, w, h); }, 1, 1) }); break;
+    case "snow": m = new THREE.MeshLambertMaterial({ color: c || 0xf4f8ff, map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = "#f2f6fc"; g.fillRect(0, 0, w, h); speckle(g, w, h, 5000, 0.06); speckle(g, w, h, 1500, 0.08, true); }) }); break;
     case "mud": m = new THREE.MeshLambertMaterial({ color: c || 0x4a3c2c, map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = "#5a4a38"; g.fillRect(0, 0, w, h); speckle(g, w, h, 6000, 0.3); speckle(g, w, h, 2000, 0.2, true); }) }); break;
     default: return null;
   }
@@ -182,7 +192,7 @@ function signMat(text, color) {
 }
 // Sol de la carte selon le thème
 function themedGround(kind, lite, tint) {
-  for (const k of ["grass", "dirt", "tile", "mud"]) if (kind === k) {
+  for (const k of ["grass", "dirt", "tile", "mud", "snow"]) if (kind === k) {
     const b = baseMat(k), m = b.clone(); m.vertexColors = false; m.color.setHex(tint ? parseInt(tint, 16) : b.userData.defTint); m.map = b.map.clone(); m.map.needsUpdate = true; m.map.repeat.set(0.25, 0.25); m.userData = {}; return m;
   }
   const m = groundMaterial(lite ? 512 : 1024); m.map.repeat.set(0.1, 0.1); if (tint) m.color.setHex(parseInt(tint, 16)); return m;
@@ -320,7 +330,9 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     tunnelWall: new THREE.MeshLambertMaterial({ color: 0x5d5a55, emissive: 0x2a2722 }), tunnelFloor: new THREE.MeshLambertMaterial({ color: 0x45433f, emissive: 0x1c1a17 }),
     tunnelCeil: new THREE.MeshLambertMaterial({ color: 0x3a3936, emissive: 0x161513 }),
   };
+  const SNOWY = { grass: ["snow", null], leaves: ["leaves", "dfe8e4"], leavesDark: ["leavesDark", "c8d8d4"], hay: ["hay", "e8e4d8"], roof: ["roof", "e8eef4"] };
   const lookOf = (look, color) => {
+    if (TH.snow && SNOWY[look]) { const [l, c] = SNOWY[look]; return lookMat(l, c ?? color) || lookMat(look, color); } // variante enneigée : végétation et toits sous la neige
     if (look === "container" || look === "containerRoof") { const cm = containerMaterials(parseInt(color || "6d6f73", 16)); return look === "container" ? cm.side : cm.roof; }
     return looks[look] || lookMat(look, color) || looks.concrete;
   };
@@ -398,14 +410,14 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     });
   }
   if (outside === "trees" || outside === "hills") {
-    const leaves = lookMat("leavesDark"), bark = lookMat("bark");
+    const leaves = TH.snow ? lookMat("leavesDark", "c8d8d4") : lookMat("leavesDark"), bark = lookMat("bark");
     for (let i = 0; i < 160; i++) {
       const a = rnd() * Math.PI * 2, d = HALF + 4 + rnd() * 60, x = Math.cos(a) * d, z = Math.sin(a) * d;
       if (edge(x, z) < HALF + 3) continue;
       const h = 7 + rnd() * 9, cone = new THREE.ConeGeometry(1.8 + rnd() * 1.6, h * 0.8, 7); cone.translate(x, h * 0.6, z); addStatic(cone.toNonIndexed(), leaves);
       const tr = new THREE.CylinderGeometry(0.2, 0.3, h * 0.3, 6); tr.translate(x, h * 0.15, z); addStatic(tr.toNonIndexed(), bark);
     }
-    if (outside === "hills") ring(9, (a, ca, sa) => { const r = 30 + rnd() * 25, d = HALF + r * 0.6 + 25; const g = new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.32, 1); g.translate(ca * d, -2, sa * d); addStatic(g.toNonIndexed(), lookMat("grass")); });
+    if (outside === "hills") ring(9, (a, ca, sa) => { const r = 30 + rnd() * 25, d = HALF + r * 0.6 + 25; const g = new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.32, 1); g.translate(ca * d, -2, sa * d); addStatic(g.toNonIndexed(), TH.snow ? lookMat("snow") : lookMat("grass")); });
   }
   if (outside === "plant") { // centrale : tours de refroidissement et pylônes au loin
     for (const [x, z, r] of [[-HALF - 45, -20, 16], [-HALF - 50, 25, 14], [HALF + 50, -35, 17]]) {
@@ -506,6 +518,20 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       geo.attributes.position.needsUpdate = true;
     };
     updaters.push(update);
+  }
+  if (TH.snow) { // flocons : points blancs qui tombent lentement en dérivant (un seul appel de dessin)
+    const N = lite ? 900 : 2200, R = 24, H = 16, pos = new Float32Array(N * 3), seeds = new Float32Array(N * 4);
+    for (let i = 0; i < N; i++) { seeds[i * 4] = (Math.random() * 2 - 1) * R; seeds[i * 4 + 1] = Math.random() * H; seeds[i * 4 + 2] = (Math.random() * 2 - 1) * R; seeds[i * 4 + 3] = Math.random() * 6; }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.07, transparent: true, opacity: 0.9, depthWrite: false }));
+    pts.frustumCulled = false; scene.add(pts); let t = 0;
+    updaters.push((dt, cam) => { t += dt; for (let i = 0; i < N; i++) { const ph = seeds[i * 4 + 3], y = ((seeds[i * 4 + 1] - t * 1.3) % H + H) % H;
+      pos[i * 3] = cam.x + seeds[i * 4] + Math.sin(t * 0.8 + ph) * 0.6; pos[i * 3 + 1] = cam.y - 4 + y; pos[i * 3 + 2] = cam.z + seeds[i * 4 + 2] + Math.cos(t * 0.6 + ph) * 0.6; }
+      geo.attributes.position.needsUpdate = true; });
+  }
+  if (TH.lightning) { // orage : éclairs (la lumière ambiante s'emballe un instant)
+    const hemiL = scene.children.find(o => o.isHemisphereLight), base = hemiL?.intensity || 1; let next = 4 + Math.random() * 6, fl = 0;
+    updaters.push(dt => { next -= dt; if (next <= 0) { fl = 0.35; next = 5 + Math.random() * 9; } if (fl > 0) { fl -= dt; if (hemiL) hemiL.intensity = base * (fl > 0.25 || (fl > 0.1 && fl < 0.17) ? 4 : 1); } else if (hemiL) hemiL.intensity = base; });
   }
   update = updaters.length ? (dt, cam) => { for (const f of updaters) f(dt, cam); } : null;
   return { update, scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP };
