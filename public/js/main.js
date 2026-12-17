@@ -940,7 +940,7 @@ if (DEBUG) window.__dbg = { get game() { return game; }, net, get party() { retu
     const W = 200, H = 300, rows = Math.ceil(ids.length / cols), cv = document.createElement("canvas"); cv.width = W * cols; cv.height = H * rows;
     const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true }); r.setScissorTest(true);
     const sc = new THREE.Scene(); sc.background = new THREE.Color(0x9aa4ae); sc.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2)); const dl = new THREE.DirectionalLight(0xffffff, 1.5); dl.position.set(2, 4, 3); sc.add(dl);
-    const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 50); cam.position.set(0, 1.1, 5.2); cam.lookAt(0, 0.95, 0);
+    const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 50); if (ids.head) { cam.position.set(0, 1.7, 1.3); cam.lookAt(0, 1.62, 0); } else { cam.position.set(0, 1.1, 5.2); cam.lookAt(0, 0.95, 0); }
     for (let i = 0; i < ids.length; i++) {
       const c = new Character(ids[i]); c.root.rotation.y = ids.rot ?? 0.5; sc.add(c.root); c.update?.(0.016); c.update?.(0.3);
       const x = (i % cols) * W, y = (rows - 1 - Math.floor(i / cols)) * H; r.setViewport(x, y, W, H); r.setScissor(x, y, W, H); r.render(sc, cam);
