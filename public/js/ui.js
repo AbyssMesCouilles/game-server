@@ -165,6 +165,11 @@ export function renderParty(container, party, myId, onKick) {
     const el = document.createElement("div"); el.className = "pm";
     const st = m.status === "playground" ? "En jeu" : "Lobby";
     el.innerHTML = `<span class="dot ${m.status === "playground" ? "playground" : "online"}"></span><span class="pm-name">${esc(m.name)}${m.id === myId ? " <span class='muted'>(toi)</span>" : ""}</span>${m.leader ? '<span class="crown" title="Chef du salon">♛</span>' : ""}<span class="pm-status">${st}</span>`;
+    if (m.spec) el.querySelector(".pm-name").insertAdjacentHTML("beforeend", ` <span class="muted">👁 spectateur</span>`);
+    if (m.id === myId && party.members.length > 1) { // ne pas participer : on reste dans le salon et on regarde la partie
+      const sb = document.createElement("button"); sb.className = "mini spec-btn"; sb.textContent = m.spec ? "Participer" : "Spectateur";
+      sb.title = "Rester dans le salon sans jouer : tu regarderas la partie"; sb.onclick = () => { audio.play("click"); window.__specToggle?.(!m.spec); }; el.appendChild(sb);
+    }
     if (iAmLeader && m.id !== myId) {
       const b = document.createElement("button"); b.className = "mini danger"; b.textContent = "Exclure";
       b.onclick = () => { audio.play("click"); onKick(m); }; el.appendChild(b);

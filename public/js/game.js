@@ -76,7 +76,7 @@ export class PlaygroundGame {
       hotbar: $("hotbar"), ammo: $("ammo"), healBar: $("healBar"), healFill: $("healFill"), healLabel: $("healLabel"),
       chLines: [...document.querySelectorAll("#crosshair .ch-line")], score: $("scoreboard"), scoreBody: $("scoreBody"),
       reload: $("reloadRing"), reloadArc: $("reloadArc"), reloadText: $("reloadText"), reloadPips: $("reloadPips"), scope: $("scope"),
-      pickCard: $("pickCard"), inventory: $("inventory"), invSlots: $("invSlots"), invDetail: $("invDetail"), burn: $("burnFx"),
+      pickCard: $("pickCard"), modeHud: $("modeHud"), mhA: $("mhA"), mhB: $("mhB"), mhMid: $("mhMid"), banner: $("modeBanner"), specHud: $("specHud"), inventory: $("inventory"), invSlots: $("invSlots"), invDetail: $("invDetail"), burn: $("burnFx"),
     };
     this.room.send("inv:prefs", settings.slotPrefs || {});
     this.renderHotbar();
@@ -120,6 +120,11 @@ export class PlaygroundGame {
     room.onMessage("correct", p => this.teleport(p));
     room.onMessage("boost", b => { this.boostT = b.time; this.boostK = b.speed; this.notice(`☕ Vitesse +${Math.round((b.speed - 1) * 100)} % pendant ${b.time} s`, "#ffd45a"); });
     room.onMessage("smoke", m => { this.fx.smoke(new THREE.Vector3(m.x, m.y, m.z), m.t); audio.play("smoke", this.spatial(new THREE.Vector3(m.x, m.y, m.z))); });
+    room.onMessage("round", m => { this.banner(`MANCHE ${m.round}`, `${m.scoreA} – ${m.scoreB} · prêt…`, 3200); audio.play("notify"); this.killerSid = null; this.specIdx = 0; });
+    room.onMessage("roundWon", m => { const mine = this.myTeam() === m.winner; this.banner(mine ? "MANCHE GAGNÉE" : "MANCHE PERDUE", `${m.scoreA} – ${m.scoreB}`, 3500); audio.play(mine ? "unlock" : "back"); });
+    room.onMessage("match", m => { const mine = this.myTeam() === m.winner, spec = this.room.state.players.get(this.sid)?.spec;
+      this.banner(spec ? (m.winner === 0 ? "VICTOIRE DES BLEUS" : "VICTOIRE DES ROUGES") : mine ? "VICTOIRE" : "DÉFAITE", `${m.scoreA} – ${m.scoreB} · retour au salon dans 8 s`, 8000); audio.play(mine ? "kill" : "death");
+      setTimeout(() => this.onMatchEnd?.(), 8000); });
     room.onMessage("fire", m => { const at = new THREE.Vector3(m.x, m.y, m.z); this.fx.firePatch(at, m.r, m.t); audio.play("burn", this.spatial(at)); audio.play("propBreak", this.spatial(at)); });
     room.onMessage("vestBreak", m => {
       const r = m.sid === this.sid ? null : this.remotes.get(m.sid), pos = r ? r.char.root.position : this.pos;
@@ -240,6 +245,8 @@ export class PlaygroundGame {
         if (r.char.healing !== p.healing) r.char.setHealing(p.healing);
         if ((p.ar > 0) !== !!r.char.vestConfirmed) r.char.setVest(p.ar > 0, p.ar > 0);
         if (p.bag !== r.char.bagId) r.char.setBag(p.bag);
+        r.tag.classList.toggle("ally", p.team >= 0 && p.team === this.myTeam()); r.tag.classList.toggle("enemy", p.team >= 0 && this.myTeam() >= 0 && p.team !== this.myTeam());
+        r.isSpec = !!p.spec;
         r.char.setPeek((p.lean || 0) / 10);
         if (p.jet !== r.jetSeq) { if (r.jetSeq != null) { r.jetT = JET.show; r.char.showJetpack(JET.show); audio.play("jetpack", this.spatial(r.char.root.position)); } r.jetSeq = p.jet; }
         if (p.emoteSeq !== r.emoteSeq) {
@@ -318,6 +325,8 @@ export class PlaygroundGame {
     if (m.victimSid === this.sid) {
       this.dead = true; this.climb = this.mantle = null; this.crouching = false; this.closeWheel(false); this.cancelHeal(true);
       audio.play("death");
+      this.killerSid = [...this.room.state.players.entries()].find(([, p]) => p.name === m.killer)?.[0] || null;
+      if (this.room.state.mode !== "playground") { this.dom.deathText.textContent = `Éliminé par ${m.killer} — tu le regardes jusqu'à la fin de la manche (clic : changer de joueur)`; } else
       this.dom.deathText.textContent = m.weapon === "respawn" ? "Réapparition…" : m.self ? "Tu t'es fait exploser — réapparition dans 3 s" : `Éliminé par ${m.killer} — réapparition dans 3 s`;
       this.dom.death.classList.remove("hidden");
       this.startRagdoll(this.me, imp.add(this.vel.clone().multiplyScalar(0.5)));
@@ -681,6 +690,38 @@ export class PlaygroundGame {
     const d = this.dom, v = this.ar || 0;
     d.ar.style.width = v + "%"; d.arText.textContent = v; d.arRow.classList.toggle("hidden", v <= 0);
   }
+  // ---------------- Modes compétitifs ----------------
+  myTeam() { return this.room.state.players.get(this.sid)?.team ?? -1; }
+  isSpectating() { const me = this.room.state.players.get(this.sid); return this.room.state.mode !== "playground" && (me?.spec || (this.dead && this.deadT > 1.5)); }
+  /** Joueur suivi par la caméra : celui qui t'a tué, sinon un coéquipier vivant, sinon n'importe qui ; clic pour changer. */
+  spectateTarget() {
+    if (!this.isSpectating()) return null;
+    const live = [...this.remotes.entries()].filter(([sid]) => { const p = this.room.state.players.get(sid); return p && !p.dead && !p.spec; });
+    if (!live.length) return null;
+    const mine = this.myTeam(), sorted = live.sort(([a], [b]) => (a === this.killerSid ? -1 : b === this.killerSid ? 1 : 0) || ((this.room.state.players.get(a).team === mine ? 0 : 1) - (this.room.state.players.get(b).team === mine ? 0 : 1)));
+    const [sid, r] = sorted[(this.specIdx || 0) % sorted.length];
+    const p = this.room.state.players.get(sid), txt = `👁 Tu regardes ${p.name} ${p.team === 0 ? "(bleus)" : "(rouges)"} — clic pour changer`;
+    if (this.dom.specHud._t !== txt) { this.dom.specHud._t = txt; this.dom.specHud.textContent = txt; }
+    return r;
+  }
+  banner(title, sub, ms) { const el = this.dom.banner; el.innerHTML = `${title}<small>${sub || ""}</small>`; el.classList.remove("hidden"); clearTimeout(this.bannerT); this.bannerT = setTimeout(() => el.classList.add("hidden"), ms); }
+  updateModeHud() {
+    const st = this.room.state, comp = st.mode !== "playground", d = this.dom;
+    d.modeHud.classList.toggle("hidden", !comp); if (!comp) return;
+    const mine = this.myTeam(), txt = `${st.scoreA}|${st.scoreB}|${st.round}|${st.phase}|${mine}`;
+    if (d.modeHud._t !== txt) { d.modeHud._t = txt; d.mhA.textContent = st.scoreA; d.mhB.textContent = st.scoreB;
+      d.mhMid.textContent = st.phase === "waiting" ? "EN ATTENTE DES JOUEURS" : `${{ "1v1": "1 VS 1", "2v2": "2 VS 2", "1v2": "1 VS 2" }[st.mode]} · MANCHE ${st.round} · ${st.toWin} POUR GAGNER${mine >= 0 ? ` · TU ES ${mine === 0 ? "BLEU" : "ROUGE"}` : " · SPECTATEUR"}`; }
+    if (this.dead) this.deadT = (this.deadT || 0) + 1 / 60; else this.deadT = 0;
+    const spec = this.isSpectating(); d.specHud.classList.toggle("hidden", !spec);
+    const meSpec = this.room.state.players.get(this.sid)?.spec; if (meSpec) { this.me.root.visible = false; d.death.classList.add("hidden"); }
+  }
+  /** Limite de la zone réduite (1v1) : murs d'énergie semi-transparents. */
+  ensureBarrier(B) {
+    if (this.barrier) return;
+    const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: 0x46b6ff, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    for (const [x, z, ry] of [[0, -B, 0], [0, B, 0], [-B, 0, Math.PI / 2], [B, 0, Math.PI / 2]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(B * 2, 14), mat); m.position.set(x, 7, z); m.rotation.y = ry; g.add(m); }
+    this.scene.add(g); this.barrier = g;
+  }
   updateShieldUi(hit) {
     const d = this.dom, v = this.sh || 0;
     d.sh.style.width = v + "%"; d.shText.textContent = v; d.shRow.classList.toggle("empty", v <= 0);
@@ -817,6 +858,8 @@ export class PlaygroundGame {
     if (this.jetT > 0) { this.jetT -= dt; if (!this.fx.lite || this.frame % 2 === 0) this.fx.jetFlame(this.me.backWorld?.() || this.pos.clone().setY(this.pos.y + 1.2)); }
     for (const r of this.remotes.values()) if (r.jetT > 0) { r.jetT -= dt; if (r.char.root.visible && this.frame % 2 === 0) this.fx.jetFlame(r.char.backWorld?.() || r.char.root.position.clone().setY(r.char.root.position.y + 1.2)); }
     if (!this.mantle && this.me.mantleInfo) this.me.mantleInfo = null;
+    const B = this.room.state.bounds; if (B) { this.pos.x = clamp(this.pos.x, -B + 0.4, B - 0.4); this.pos.z = clamp(this.pos.z, -B + 0.4, B - 0.4); this.ensureBarrier(B); }
+    this.updateModeHud();
     this.updateJetHud();
     this.world.update?.(dt, this.camera.position); // météo (pluie)
     // liquide versé dans la bouche (soi + joueurs visibles)
@@ -833,7 +876,7 @@ export class PlaygroundGame {
     const moving = wish.lengthSq() > 0 && !this.wheel.open;
     this.stun = Math.max(0, this.stun - dt);
     this.aiming = this.isDown("aim") && !this.climb && !this.mantle && this.stunT <= 0 && !this.invOpen;
-    const held = this.stunT > 0 || this.downT > 0; // étourdi / à terre : immobile
+    const held = this.stunT > 0 || this.downT > 0 || this.room.state.phase === "countdown"; // étourdi / à terre / compte à rebours : immobile
     if (this.me.emoting && (moving || !this.onGround)) this.me.cancelEmote();
     // peek : se pencher sur le côté (pas en sprint, glissade, escalade ni en l'air)
     const leanWant = (this.isDown("leanRight") ? 1 : 0) - (this.isDown("leanLeft") ? 1 : 0), canLean = this.onGround && !this.slide && !this.climb && !this.mantle && !this.onLadder && !held;
@@ -1114,7 +1157,8 @@ export class PlaygroundGame {
       const dist = head.distanceTo(this.camera.position);
       const smoked = this.fx.smokes?.length ? this.fx.hiddenBySmoke(this.camera.position, head) : false; // caché dans un fumigène : pas d'étiquette
       head.project(this.camera);
-      const show = visible && head.z < 1 && dist < 45 && !r.state.dead && !smoked;
+      if (r.isSpec) { root.visible = false; } // spectateur : invisible
+      const show = visible && !r.isSpec && head.z < 1 && dist < 45 && !r.state.dead && !smoked;
       if (r.tagShown !== show) { r.tag.style.display = show ? "" : "none"; r.tagShown = show; }
       if (show) {
         const tf = `translate(${((head.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px, ${((-head.y * 0.5 + 0.5) * innerHeight).toFixed(0)}px) translate(-50%, -100%)`, op = Math.max(0.35, 1 - dist / 45).toFixed(1);
@@ -1154,13 +1198,14 @@ export class PlaygroundGame {
     const targetFov = this.aiming ? settings.fov * zoom : settings.fov + (this.jetT > 0 ? 14 : sprinting ? 8 : this.slide ? 12 : 0);
     this.fov += (targetFov - this.fov) * Math.min(1, dt * (scoped ? 16 : 10));
     if (Math.abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
-    if (this.me.root.visible === scoped) this.me.root.visible = !scoped;
+    if (this.me.root.visible === scoped && !this.room.state.players.get(this.sid)?.spec) this.me.root.visible = !scoped;
     if (this.dom.scope.classList.contains("hidden") === scoped) this.dom.scope.classList.toggle("hidden", !scoped);
     if (scoped) this.dom.scope.classList.toggle("fine", (st.zoom || 1) <= 0.2);
 
     // Pivot : la tête, ou le corps en ragdoll (à terre : au ras du sol)
     const headY = this.downT > 0 ? 0.5 : scoped ? (this.crouching ? 1.12 : 1.6) : this.slide ? 0.85 : this.crouching ? 1.08 : 1.55;
-    const tgt = rag ? rag.P[0].clone().add(new THREE.Vector3(0, 0.5, 0)) : new THREE.Vector3(this.pos.x, this.pos.y + headY, this.pos.z);
+    let tgt = rag ? rag.P[0].clone().add(new THREE.Vector3(0, 0.5, 0)) : new THREE.Vector3(this.pos.x, this.pos.y + headY, this.pos.z);
+    const sp = this.spectateTarget(); if (sp) tgt = sp.char.root.position.clone().setY(sp.char.root.position.y + 1.55); // spectateur : on suit un joueur
     const pv = this.camPivot, kxz = Math.min(1, dt * (rag ? 8 : 30));
     pv.x += (tgt.x - pv.x) * kxz; pv.z += (tgt.z - pv.z) * kxz;
     pv.y += (tgt.y - pv.y) * Math.min(1, dt * (rag ? 8 : 18));

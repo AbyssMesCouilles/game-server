@@ -703,3 +703,28 @@ body.inv-drop-out #inventory { outline: 2px dashed rgba(255,106,74,0.7); outline
 .sv-dot { width: 10px; height: 10px; border-radius: 50%; background: #8b95a3; } .sv-ombre { background: #222; border: 1px solid #555; } .sv-neon { background: #4fd0ff; box-shadow: 0 0 6px #4fd0ff; } .sv-or { background: linear-gradient(135deg, #ffe48a, #c8901a); }
 .coat-sw { width: 34px; height: 22px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.25); }
 .map-variant { margin-top: 6px; }
+
+/* Modes de jeu */
+.modes-box { width: min(860px, 94vw); margin: 8vh auto; background: rgba(9,12,17,0.96); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+.modes-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; } .modes-head h2 { margin: 0; font-family: var(--display); letter-spacing: 3px; }
+.modes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.mode-big { text-align: left; padding: 18px; border-radius: 10px; background: linear-gradient(160deg, rgba(242,179,61,0.12), rgba(255,255,255,0.03)); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; cursor: pointer; transition: transform .12s, border-color .12s; }
+.mode-big:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--accent); } .mode-big b { font-family: var(--display); font-size: 22px; letter-spacing: 2px; } .mode-big span { color: var(--muted); font-size: 13px; } .mode-big i { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 1px; color: var(--accent); }
+.mode-big.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; } .mode-big.soon { opacity: 0.45; cursor: not-allowed; }
+.comp-note { font-size: 12px; margin-top: 8px; }
+/* Vote */
+.vote-box { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 60; width: min(900px, 94vw); max-height: 86vh; overflow-y: auto; background: rgba(9,12,17,0.97); border: 1px solid var(--accent); border-radius: 14px; padding: 18px; box-shadow: 0 30px 80px rgba(0,0,0,0.7); }
+.vote-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; } .vote-head b { font-family: var(--display); font-size: 20px; letter-spacing: 2px; flex: 1; }
+.vote-maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.vote-maps .map-card { min-height: 64px; } .vote-maps .vc { position: absolute; right: 8px; bottom: 6px; font-weight: 800; color: var(--accent); }
+.vote-solo { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; } .vote-solo button { padding: 8px 14px; border-radius: 8px; background: rgba(255,255,255,0.05); border: 1px solid var(--line); }
+.vote-solo button.on { border-color: var(--accent); background: rgba(242,179,61,0.15); }
+/* HUD des manches */
+.mode-hud { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 14px; padding: 6px 16px; border-radius: 10px; background: rgba(9,12,17,0.85); font-family: var(--display); font-weight: 700; }
+.mode-hud .mh-a { color: #4fb6ff; font-size: 24px; } .mode-hud .mh-b { color: #ff5a4a; font-size: 24px; } .mode-hud .mh-mid { font-size: 13px; letter-spacing: 2px; color: var(--muted); }
+.mode-banner { position: fixed; top: 28%; left: 50%; transform: translateX(-50%); z-index: 31; font-family: var(--display); font-size: 46px; letter-spacing: 4px; text-shadow: 0 4px 18px #000; pointer-events: none; text-align: center; }
+.mode-banner small { display: block; font-size: 16px; letter-spacing: 2px; color: var(--muted); }
+.spec-hud { position: fixed; bottom: 120px; left: 50%; transform: translateX(-50%); z-index: 30; padding: 8px 16px; border-radius: 8px; background: rgba(9,12,17,0.85); font-weight: 600; }
+.pm .spec-btn { margin-left: 6px; }
+.lobby-name .ln-st.spec { color: #e8f0ff; }
+.nametag.ally .nt-name { color: #6fc8ff; } .nametag.enemy .nt-name { color: #ff6a5a; }

@@ -58,16 +58,18 @@
     <section id="tab-play" class="tab-view">
       <div class="play-col">
         <div class="section-label">MODE DE JEU</div>
-        <button class="mode-card disabled" data-mode="1v1" disabled>
-          <div class="mode-title">1 VS 1</div>
-          <div class="mode-desc">Le mode principal. Affronte un adversaire.</div>
-          <div class="mode-tag">BIENTÔT</div>
+        <button id="modeBtn" class="mode-card selected">
+          <div class="mode-title" id="modeTitle">PLAYGROUND</div>
+          <div class="mode-desc" id="modeDesc">Map libre avec tes amis invités. Pas d'objectif.</div>
+          <div class="mode-tag ok">CHANGER DE MODE ▸</div>
         </button>
-        <button class="mode-card selected" data-mode="playground">
-          <div class="mode-title">PLAYGROUND</div>
-          <div class="mode-desc">Map libre avec tes amis invités. Pas d'objectif.</div>
-          <div class="mode-tag ok">DISPONIBLE</div>
-        </button>
+        <div id="compOptions" class="pg-options hidden">
+          <div class="section-label">MANCHES (meilleur de)</div>
+          <div id="roundsSeg" class="seg small"><button data-r="3">3</button><button data-r="5" class="on">5</button><button data-r="7">7</button><button data-r="9">9</button></div>
+          <div class="section-label">AMBIANCE</div>
+          <div id="compVariant" class="seg small"></div>
+          <div class="muted comp-note" id="compNote">La carte se vote entre joueurs au lancement (ou « Aléatoire »).</div>
+        </div>
         <div id="pgOptions" class="pg-options">
           <div class="section-label">CARTE</div>
           <div id="mapGrid" class="map-grid"></div>
@@ -172,6 +174,28 @@
 
   <!-- Roue d'emotes -->
   <div id="emoteWheel" class="hidden"><div class="wheel"><div id="wheelCenter" class="wheel-center">EMOTES</div></div></div>
+
+  <!-- Menu des modes de jeu -->
+  <div id="modesModal" class="screen modal-bg hidden">
+    <div class="modes-box">
+      <div class="modes-head"><h2>MODES DE JEU</h2><button class="back-btn" id="modesClose">✕</button></div>
+      <div class="modes-grid">
+        <button class="mode-big" data-mode="playground"><b>PLAYGROUND</b><span>Carte libre, réapparitions, aucun objectif.</span><i>Tous</i></button>
+        <button class="mode-big" data-mode="1v1"><b>1 VS 1</b><span>Duel en manches sur une version réduite de la carte.</span><i>2 joueurs</i></button>
+        <button class="mode-big" data-mode="2v2"><b>2 VS 2</b><span>Deux équipes, manches à élimination, carte complète.</span><i>4 joueurs</i></button>
+        <button class="mode-big" data-mode="1v2"><b>1 VS 2</b><span>Un contre deux : on vote qui joue seul.</span><i>3 joueurs</i></button>
+        <button class="mode-big soon" data-mode="decharge" disabled><b>DÉCHARGE</b><span>Nouveau concept, en préparation.</span><i>Bientôt</i></button>
+      </div>
+    </div>
+  </div>
+  <div id="voteBox" class="vote-box hidden">
+    <div class="vote-head"><b id="voteTitle">VOTE</b><span id="voteTimer" class="muted"></span><button class="mini danger" id="voteCancel">Annuler</button></div>
+    <div id="voteSolo" class="vote-solo hidden"></div>
+    <div id="voteMaps" class="vote-maps"></div>
+  </div>
+  <div id="modeHud" class="mode-hud hidden"><span class="mh-a" id="mhA">0</span><span class="mh-mid" id="mhMid">MANCHE 1</span><span class="mh-b" id="mhB">0</span></div>
+  <div id="modeBanner" class="mode-banner hidden"></div>
+  <div id="specHud" class="spec-hud hidden"></div>
 
   <!-- Menu Échap (droite) -->
   <aside id="escPanel" class="hidden">

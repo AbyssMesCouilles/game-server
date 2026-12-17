@@ -197,6 +197,7 @@ export const Arsenal = {
 
   // ---------------- Actions de la touche d'attaque ----------------
   attackPress() {
+    if (this.isSpectating?.()) { this.specIdx = (this.specIdx || 0) + 1; audio.play("click"); return; } // spectateur : clic = joueur suivant
     if (this.dead || this.wheel.open || this.invOpen) return;
     switch (this.st.arch) {
       case "melee": return this.aiming && this.canThrow() ? this.throwItem() : this.melee(); // viser puis tirer = lancer

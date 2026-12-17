@@ -150,6 +150,32 @@ class SocialRoom extends Room {
       this.syncRoomAccess(party); this.pushParty(party);
       for (const m of party.members) this.pushToFriendsOf(accounts.byId.get(m));
     });
+    // ne pas participer : on reste dans le salon (hologramme blanc) et on regardera la partie en spectateur
+    this.onMessage("party:spectate", (client, on) => {
+      const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId); if (!party) return;
+      party.spec ||= new Set(); if (on) party.spec.add(me.id); else party.spec.delete(me.id);
+      this.pushParty(party);
+    });
+    // vote avant une partie en mode (1v1, 2v2, 1v2) : carte (ou « aléatoire ») et, en 1v2, qui joue seul
+    this.onMessage("vote:start", (client, o = {}) => {
+      const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);
+      if (!party || party.leader !== me.id || party.vote) return;
+      const need = { "1v1": 2, "2v2": 4, "1v2": 3 }[o.mode]; if (!need) return;
+      const players = [...party.members].filter(id => !(party.spec || new Set()).has(id) && this.online.has(id));
+      if (players.length !== need) return client.send("toast", { type: "error", text: `Il faut exactement ${need} joueurs (hors spectateurs) pour ce mode : vous êtes ${players.length}.` });
+      party.vote = { mode: o.mode, rounds: [3, 5, 7, 9].includes(+o.rounds) ? +o.rounds : 5, variant: ["snow", "night", "storm"].includes(o.variant) ? o.variant : "", players, maps: {}, solo: {}, ends: Date.now() + 20000 };
+      party.vote.timer = this.clock.setTimeout(() => this.resolveVote(party), 20000);
+      this.pushVote(party);
+    });
+    this.onMessage("vote:cast", (client, o = {}) => {
+      const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId), v = party?.vote;
+      if (!v || !v.players.includes(me.id)) return;
+      if (typeof o.map === "string") v.maps[me.id] = o.map;
+      if (typeof o.solo === "string" && v.players.includes(o.solo)) v.solo[me.id] = o.solo;
+      this.pushVote(party);
+      if (v.players.every(id => v.maps[id] && (v.mode !== "1v2" || v.solo[id]))) this.resolveVote(party);
+    });
+    this.onMessage("vote:cancel", client => { const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId); if (party?.vote && party.leader === me.id) { party.vote.timer?.clear(); party.vote = null; this.pushVote(party); } });
     this.onMessage("party:start", (client, { roomId } = {}) => {
       const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);
       if (!party || party.leader !== me.id || !registry.rooms.has(roomId)) return;
@@ -241,11 +267,27 @@ class SocialRoom extends Room {
     for (const i of party.invited) room.allow(i);
   }
 
+  pushVote(party) {
+    const v = party.vote, msg = v ? { mode: v.mode, rounds: v.rounds, variant: v.variant, players: v.players.map(id => ({ id, name: accounts.byId.get(id)?.name || "?" })), maps: v.maps, solo: v.solo, ends: v.ends } : null;
+    for (const m of party.members) this.online.get(m)?.client.send("vote", msg);
+  }
+  resolveVote(party) {
+    const v = party.vote; if (!v) return; v.timer?.clear(); party.vote = null;
+    const pickTop = obj => { const c = {}; for (const x of Object.values(obj)) c[x] = (c[x] || 0) + 1; const max = Math.max(0, ...Object.values(c)); const top = Object.keys(c).filter(k => c[k] === max); return top.length ? top[Math.floor(Math.random() * top.length)] : null; };
+    const ids = require("../maps").list().map(m => m.id);
+    let map = pickTop(v.maps) || "random"; if (map === "random" || !ids.includes(map)) map = ids[Math.floor(Math.random() * ids.length)]; // « aléatoire » gagnant : une carte au hasard
+    const teams = {}, P = [...v.players].sort(() => Math.random() - 0.5);
+    if (v.mode === "1v2") { const solo = pickTop(v.solo) || P[0]; for (const id of P) teams[id] = id === solo ? 0 : 1; }
+    else P.forEach((id, i) => { teams[id] = i % 2; });
+    const msg = { mode: v.mode, rounds: v.rounds, variant: v.variant, map, teams, spectators: [...(party.spec || [])].filter(id => party.members.has(id)) };
+    for (const m of party.members) this.online.get(m)?.client.send("vote:done", msg);
+    this.pushVote(party);
+  }
   pushParty(party) {
     if (!party) return;
     const members = [...party.members].map(id => {
       const a = accounts.byId.get(id), o = this.online.get(id);
-      return { id, name: a?.name, skin: a?.skin || "default", bag: a?.bag || "none", status: o?.status || "offline", leader: id === party.leader };
+      return { id, name: a?.name, skin: a?.skin || "default", bag: a?.bag || "none", status: o?.status || "offline", leader: id === party.leader, spec: !!party.spec?.has(id) };
     });
     const msg = { id: party.id, leader: party.leader, privacy: party.privacy, roomId: party.roomId, members };
     for (const m of party.members) this.online.get(m)?.client.send("party", msg);

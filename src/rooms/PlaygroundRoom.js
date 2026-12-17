@@ -19,7 +19,7 @@ class PlayerState extends Schema {
   constructor() {
     super();
     this.id = ""; this.name = ""; this.skin = "default"; this.bag = "none"; this.coat = "none";
-    this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.pitch = 0; this.lean = 0;
+    this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.pitch = 0; this.lean = 0; this.team = -1; this.spec = false;
     this.anim = "idle"; this.emote = ""; this.emoteSeq = 0; this.punchSeq = 0;
     this.hp = 100; this.sh = 0; this.ar = 0; this.dead = false; this.ts = 0; this.jet = 0;
     this.inv = new ArraySchema(new Item(), new Item(), new Item(), new Item(), new Item());
@@ -32,7 +32,7 @@ class PlayerState extends Schema {
 }
 defineTypes(PlayerState, {
   id: "string", name: "string", skin: "string", bag: "string", coat: "string",
-  x: "float32", y: "float32", z: "float32", ry: "float32", pitch: "float32", lean: "int8",
+  x: "float32", y: "float32", z: "float32", ry: "float32", pitch: "float32", lean: "int8", team: "int8", spec: "boolean",
   anim: "string", emote: "string", emoteSeq: "uint16", punchSeq: "uint16",
   hp: "uint8", sh: "uint8", ar: "uint8", dead: "boolean", ts: "uint32", jet: "uint16",
   inv: [Item], sl: "int8", weapon: "string", wr: "uint8", wmods: "string",
@@ -52,12 +52,12 @@ class Proj extends Schema {
 defineTypes(Proj, { kind: "string", x: "float32", y: "float32", z: "float32", vx: "float32", vy: "float32", vz: "float32" });
 
 class PlaygroundState extends Schema {
-  constructor() { super(); this.players = new MapSchema(); this.pickups = new MapSchema(); this.projs = new MapSchema(); this.npcs = new MapSchema(); this.map = "conteneur"; this.variant = ""; this.loseInv = true; this.startPistol = true; }
+  constructor() { super(); this.players = new MapSchema(); this.pickups = new MapSchema(); this.projs = new MapSchema(); this.npcs = new MapSchema(); this.map = "conteneur"; this.variant = ""; this.mode = "playground"; this.phase = "live"; this.round = 0; this.scoreA = 0; this.scoreB = 0; this.toWin = 0; this.bounds = 0; this.phaseEnd = 0; this.loseInv = true; this.startPistol = true; }
 }
 /** Passant (PNJ) : marche sur les trottoirs, peut être tué, réapparaît. */
 class Npc extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.hp = 100; this.dead = false; this.skin = "default"; this.anim = "walk"; } }
 defineTypes(Npc, { x: "float32", y: "float32", z: "float32", ry: "float32", hp: "uint8", dead: "boolean", skin: "string", anim: "string" });
-defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, map: "string", variant: "string", loseInv: "boolean", startPistol: "boolean" });
+defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean" });
 const NPC_SKINS = ["default", "recrue", "urban", "desert", "mecano", "cowboy", "soldat", "chef", "infirmier", "arctic", "clown", "pirate", "mannequin", "astronaute", "nounours"];
 
 const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "ladder", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch"]);
@@ -80,6 +80,17 @@ class PlaygroundRoom extends Room {
     this.M = maps.get(options.map);
     this.state.map = this.M.id;
     this.state.variant = ["snow", "night", "storm"].includes(options.variant) ? options.variant : "";
+    // modes compétitifs : équipes fixées par le salon, manches, Desert Eagle de départ, zone réduite en 1v1
+    const MODES = { "1v1": 2, "2v2": 4, "1v2": 3 };
+    if (MODES[options.mode]) {
+      this.state.mode = options.mode; this.state.phase = "waiting";
+      const rounds = [3, 5, 7, 9].includes(+options.rounds) ? +options.rounds : 5; this.state.toWin = Math.ceil(rounds / 2);
+      this.teams = new Map(Object.entries(options.teams || {}).map(([id, t]) => [id, t ? 1 : 0]));
+      this.specIds = new Set(Array.isArray(options.spectators) ? options.spectators : []);
+      this.expected = MODES[options.mode];
+      if (options.mode === "1v1") this.state.bounds = Math.max(22, Math.round(this.M.half * 0.55));
+      this.state.startPistol = false;
+    }
     this.state.loseInv = options.loseInv !== false;
     this.state.startPistol = options.startPistol !== false;
     const enabled = Array.isArray(options.weapons) ? options.weapons.filter(k => SPAWNABLE.includes(k)) : SPAWNABLE;
@@ -151,7 +162,8 @@ class PlaygroundRoom extends Room {
     this.onMessage("heal:cancel", client => this.stopHeal(client.sessionId));
     // réapparaître à la demande (menu Échap) : compte comme une mort sans tueur
     this.onMessage("respawn:me", client => {
-      const p = this.state.players.get(client.sessionId); if (!p || p.dead) return;
+      const p = this.state.players.get(client.sessionId); if (!p || p.dead || p.spec) return;
+      if (this.state.mode !== "playground" && this.state.phase !== "live") return;
       const now = Date.now(); if (now - (this.lastSelfRespawn?.get(client.sessionId) || 0) < 5000) return;
       (this.lastSelfRespawn ??= new Map()).set(client.sessionId, now);
       p.sh = 0; p.ar = 0; this.damage(client.sessionId, client.sessionId, 9999, "respawn", null, false);
@@ -211,7 +223,8 @@ class PlaygroundRoom extends Room {
   giveStartKit(p, sid) {
     for (let i = 0; i < 5; i++) this.clearSlot(p, i);
     p.sl = -1;
-    if (this.state.startPistol) { this.setSlot(p, 0, "pistol", 0, null, 1, sid); p.sl = 0; }
+    if (this.state.mode !== "playground") { if (!p.spec) { this.setSlot(p, 0, "deagle", 0, null, 1, sid); p.sl = 0; } }
+    else if (this.state.startPistol) { this.setSlot(p, 0, "pistol", 0, null, 1, sid); p.sl = 0; }
     this.refreshWeapon(sid);
   }
   refreshWeapon(sid) {
@@ -306,12 +319,13 @@ class PlaygroundRoom extends Room {
   // =====================================================================
   onState(client, m) {
     const sid = client.sessionId, p = this.state.players.get(sid);
-    if (!p || p.dead) return;
+    if (!p || p.dead || p.spec) return;
+    if (this.state.phase === "countdown") { p.ry = Number(m.ry) || p.ry; return; } // compte à rebours : on ne bouge pas
     const x = Number(m.x), y = Number(m.y), z = Number(m.z);
     if (![x, y, z].every(Number.isFinite)) return;
     if (Math.hypot(x - p.x, z - p.z) > 20) return client.send("correct", { x: p.x, y: p.y, z: p.z });
     if ((p.stunned || p.down) && Math.hypot(x - p.x, z - p.z) > 1.5) return client.send("correct", { x: p.x, y: p.y, z: p.z }); // étourdi / à terre : ne peut pas se déplacer
-    const H = this.M.half;
+    const H = this.state.bounds || this.M.half;
     p.x = Math.max(-H, Math.min(H, x)); p.y = Math.max(-6, Math.min(40, y)); p.z = Math.max(-H, Math.min(H, z));
     p.ry = Number(m.ry) || 0; p.lean = Math.max(-10, Math.min(10, Math.round((Number(m.lean) || 0) * 10))); p.pitch = Math.max(-1.6, Math.min(1.6, Number(m.pitch) || 0));
     if (ANIMS.has(m.anim) && m.anim !== p.anim) {
@@ -766,7 +780,9 @@ class PlaygroundRoom extends Room {
   damage(attackerSid, targetSid, amount, weapon, impulse, head, quiet) {
     if (typeof targetSid === "string" && targetSid.startsWith("npc:")) return this.damageNpc(attackerSid, targetSid.slice(4), amount, weapon, impulse, head);
     const a = this.state.players.get(attackerSid), t = this.state.players.get(targetSid);
-    if (!t || t.dead || amount <= 0) return;
+    if (!t || t.dead || t.spec || amount <= 0) return;
+    if (this.state.mode !== "playground" && a && a !== t && a.team === t.team && t.team >= 0) return; // pas de tir allié
+    if (this.state.mode !== "playground" && this.state.phase !== "live" && weapon !== "respawn") return;
     // le bouclier encaisse d'abord ; puis le gilet réduit les dégâts restants et s'use jusqu'à casser
     const absorbed = Math.min(t.sh, amount); let rest = amount - absorbed, armorHit = 0, broke = false;
     if (t.ar > 0 && rest > 0 && weapon !== "respawn") { armorHit = Math.min(t.ar, rest); const cut = Math.round(armorHit * S.ARMOR_CUT); rest -= cut; t.ar -= armorHit; broke = t.ar <= 0; }
@@ -798,7 +814,54 @@ class PlaygroundRoom extends Room {
       t.sl = -1; this.refreshWeapon(targetSid);
     }
     this.broadcast("kill", { killer: a ? a.name : "?", victim: t.name, victimSid: targetSid, self: attackerSid === targetSid, weapon: head ? "headshot" : weapon, impulse, streak: a ? a.streak : 0 });
+    if (this.state.mode !== "playground") { this.checkRoundEnd(); return; } // pas de réapparition pendant une manche
     this.clock.setTimeout(() => this.respawn(targetSid), 3500);
+  }
+
+  // =====================================================================
+  //  Modes compétitifs : manches
+  // =====================================================================
+  fighters() { return [...this.state.players.entries()].filter(([, p]) => !p.spec && p.team >= 0); }
+  maybeStartMatch() {
+    if (this.state.phase !== "waiting") return;
+    const n = this.fighters().length;
+    if (n >= this.expected) this.startRound();
+    else if (!this.waitTimer) this.waitTimer = this.clock.setTimeout(() => { this.waitTimer = null; if (this.state.phase === "waiting" && new Set(this.fighters().map(([, p]) => p.team)).size >= 2) this.startRound(); }, 25000); // on n'attend pas indéfiniment un joueur
+  }
+  /** Bases des équipes : les deux points d'apparition les plus éloignés (dans la zone réduite en 1v1). */
+  teamBases() {
+    const B = this.state.bounds, pts = this.M.spawns.filter(s => !B || (Math.abs(s[0]) < B - 2 && Math.abs(s[2]) < B - 2));
+    const list = pts.length >= 2 ? pts : this.M.spots.filter(s => s[1] < 0.5 && (!B || (Math.abs(s[0]) < B - 2 && Math.abs(s[2]) < B - 2)));
+    let best = [list[0], list[1] || list[0]], bd = -1;
+    for (const a of list) for (const b of list) { const d = Math.hypot(a[0] - b[0], a[2] - b[2]); if (d > bd) { bd = d; best = [a, b]; } }
+    return { bases: best, list };
+  }
+  startRound() {
+    const { bases, list } = this.teamBases(), used = new Set();
+    this.state.round++; this.state.phase = "countdown"; this.state.phaseEnd = Date.now() + 3500;
+    for (const [sid, p] of this.fighters()) {
+      const base = bases[p.team] || bases[0];
+      const near = list.filter(s => !used.has(s)).sort((a, b) => Math.hypot(a[0] - base[0], a[2] - base[2]) - Math.hypot(b[0] - base[0], b[2] - base[2]))[0] || base;
+      used.add(near);
+      Object.assign(p, { x: near[0], y: near[1], z: near[2], hp: 100, sh: 0, ar: 0, dead: false, down: false, stunned: false, burning: false, anim: "idle" });
+      this.stuns.delete(sid); this.burns.delete(sid); this.reloads.delete(sid); this.stopHeal(sid); this.history.delete(sid);
+      this.giveStartKit(p, sid);
+      this.broadcast("respawn", { sid, x: p.x, y: p.y, z: p.z });
+    }
+    this.broadcast("round", { round: this.state.round, scoreA: this.state.scoreA, scoreB: this.state.scoreB });
+    this.clock.setTimeout(() => { if (this.state.phase === "countdown") { this.state.phase = "live"; this.checkRoundEnd(); } }, 3500);
+  }
+  checkRoundEnd() {
+    if (this.state.phase !== "live") return;
+    const alive = [0, 0]; for (const [, p] of this.fighters()) if (!p.dead) alive[p.team]++;
+    const teamsPresent = new Set(this.fighters().map(([, p]) => p.team));
+    if (alive[0] > 0 && alive[1] > 0 && teamsPresent.size >= 2) return;
+    const winner = alive[0] > 0 ? 0 : alive[1] > 0 ? 1 : (teamsPresent.has(0) && !teamsPresent.has(1) ? 0 : 1);
+    if (winner === 0) this.state.scoreA++; else this.state.scoreB++;
+    const over = this.state.scoreA >= this.state.toWin || this.state.scoreB >= this.state.toWin || teamsPresent.size < 2;
+    this.state.phase = over ? "end" : "roundEnd"; this.state.phaseEnd = Date.now() + (over ? 10000 : 4000);
+    this.broadcast(over ? "match" : "roundWon", { winner, scoreA: this.state.scoreA, scoreB: this.state.scoreB });
+    if (!over) this.clock.setTimeout(() => this.startRound(), 4000);
   }
 
   /** Réapparition : parmi les points libres, on choisit l'un des plus éloignés des autres joueurs. */
@@ -859,8 +922,14 @@ class PlaygroundRoom extends Room {
     const p = new PlayerState();
     Object.assign(p, { id: acc.id, name: acc.name, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none" });
     this.state.players.set(client.sessionId, p);
+    if (this.state.mode !== "playground") {
+      const t = this.teams.get(acc.id);
+      if (this.specIds.has(acc.id) || t === undefined || this.state.phase === "live" || this.state.phase === "end") { p.spec = true; p.dead = true; p.team = t ?? -1; } // spectateur
+      else p.team = t;
+    }
     const s = this.chooseSpawn(client.sessionId); p.x = s[0]; p.y = s[1]; p.z = s[2];
     this.giveStartKit(p, client.sessionId);
+    if (this.state.mode !== "playground") this.maybeStartMatch();
     client.send("spawn", { x: p.x, y: p.y, z: p.z });
     client.send("props", { destroyed: [...this.props].filter(([, pr]) => !pr.alive).map(([id]) => id) });
     this.notifyNews(client, progression.record(acc, "game", { map: this.M.id }));
@@ -872,6 +941,7 @@ class PlaygroundRoom extends Room {
     }
     const sid = client.sessionId;
     this.state.players.delete(sid);
+    if (this.state.mode !== "playground") this.checkRoundEnd();
     for (const k of this.last.keys()) if (k.startsWith(sid)) this.last.delete(k); // délais de tir / mêlée du joueur parti
     for (const m of [this.accs, this.prefs, this.reloads, this.history, this.rtt, this.stuns, this.burns, this.charges, this.healStart, this.view, this.jets, this.lastSelfRespawn, this.firingUntil]) m?.delete(sid);
   }

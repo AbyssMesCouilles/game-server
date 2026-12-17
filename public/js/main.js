@@ -128,7 +128,17 @@ async function connect(name) {
     room.onMessage("unlock", ({ news = [] } = {}) => { for (const n of news) toast(n.type === "mod" ? `🔓 Mod débloqué : ${n.name}` : `🏆 Quête terminée : ${n.name}${n.reward?.name ? ` — récompense : ${n.reward.name}` : ""}`, "ok", { timeout: 7000, sound: "unlock" }); });
     room.onMessage("friends", data => { friendsData = data; refreshFriends(); syncLobbyMembers(); });
     room.onMessage("lobby:emote", m => { const lm = lobbyMembers.get(m.id); if (lm && EMOTES.some(e => e.id === m.emote)) lm.char.playEmote(m.emote); });
-    room.onMessage("party", p => { party = p; refreshParty(); refreshFriends(); syncLobbyMembers(); });
+    room.onMessage("party", p => { party = p; refreshParty(); refreshFriends(); syncLobbyMembers(); renderMode(); setLobbyHologram(); });
+    room.onMessage("vote", v => { vote = v; renderVote(); if (v) audio.play("notify"); });
+    room.onMessage("vote:done", async r => { // le chef crée la partie avec le résultat ; les autres sont envoyés dedans (party:goto)
+      vote = null; renderVote();
+      toast(`Carte : ${mapList.find(m => m.id === r.map)?.name || r.map}`, "ok");
+      if (party?.leader !== net.me?.id) return;
+      loading("Création de la partie…");
+      try { const room2 = await net.createPlayground({ privacy: "private", map: r.map, variant: r.variant, mode: r.mode, rounds: r.rounds, teams: r.teams, spectators: r.spectators, startPistol: false, loseInv: true });
+        enterGame(room2); net.social?.send("party:start", { roomId: room2.roomId });
+      } catch (e) { loading(false); toast("Impossible de créer la partie : " + (e?.message || e), "error"); }
+    });
     room.onMessage("parties", list => { publicParties = list; renderPublicParties(list, p => net.social?.send("party:join", p.id)); });
     room.onMessage("toast", t => toast(t.text, t.type));
     room.onMessage("partyInvite", inv => toast(`${inv.from} t'invite dans son salon${inv.inGame ? " (en jeu)" : ""}`, "invite", {
@@ -186,13 +196,51 @@ $("renameForm").onsubmit = e => {
   net.social?.send("rename", v); audio.play("click");
 };
 $("renameInput").addEventListener("keydown", e => { if (e.code !== "Escape") e.stopPropagation(); });
-document.querySelectorAll(".mode-card").forEach(c => c.onclick = () => {
-  if (c.disabled) return;
-  document.querySelectorAll(".mode-card").forEach(b => b.classList.toggle("selected", b === c));
-  selectedMode = c.dataset.mode; audio.play("click");
+// ---------- Modes de jeu (menu à part) ----------
+const MODE_INFO = { playground: ["PLAYGROUND", "Map libre avec tes amis invités. Pas d'objectif."], "1v1": ["1 VS 1", "Duel en manches sur une version réduite de la carte."],
+  "2v2": ["2 VS 2", "Deux équipes, manches à élimination."], "1v2": ["1 VS 2", "Un contre deux : on vote qui joue seul."] };
+let compRounds = 5, compVariant = "";
+function renderMode() {
+  const [t, d] = MODE_INFO[selectedMode] || MODE_INFO.playground; $("modeTitle").textContent = t; $("modeDesc").textContent = d;
+  const comp = selectedMode !== "playground"; show("pgOptions", !comp && (!party || party.leader === net.me?.id)); show("compOptions", comp);
+  $("roundsSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.r === compRounds));
+  $("compVariant").innerHTML = [["", "Normale"], ...Object.entries(VARIANTS)].map(([k, n]) => `<button data-cv="${k}" class="${compVariant === k ? "on" : ""}">${n}</button>`).join("");
+  $("playBtn").textContent = comp ? "LANCER LE VOTE" : "JOUER";
+}
+$("modeBtn").onclick = () => { audio.play("open"); document.querySelectorAll(".mode-big").forEach(b => b.classList.toggle("on", b.dataset.mode === selectedMode)); show("modesModal"); };
+$("modesClose").onclick = () => { audio.play("close"); show("modesModal", false); };
+document.querySelectorAll(".mode-big").forEach(b => b.onclick = () => { if (b.disabled) return; selectedMode = b.dataset.mode; audio.play("click"); show("modesModal", false); renderMode(); });
+$("roundsSeg").onclick = e => { const b = e.target.closest("[data-r]"); if (!b) return; compRounds = +b.dataset.r; audio.play("click"); renderMode(); };
+$("compVariant").onclick = e => { const b = e.target.closest("[data-cv]"); if (!b) return; compVariant = b.dataset.cv; audio.play("click"); renderMode(); };
+// ---------- Vote (carte + joueur seul en 1v2) ----------
+let vote = null, voteTimer = 0;
+function renderVote() {
+  show("voteBox", !!vote); if (!vote) { clearInterval(voteTimer); return; }
+  const meId = net.me?.id, mine = vote.maps[meId], canVote = vote.players.some(p => p.id === meId), counts = {};
+  for (const m of Object.values(vote.maps)) counts[m] = (counts[m] || 0) + 1;
+  $("voteTitle").textContent = `${MODE_INFO[vote.mode]?.[0] || vote.mode} — VOTE DE LA CARTE${canVote ? "" : " (spectateur)"}`;
+  show("voteCancel", party?.leader === meId);
+  const cards = [{ id: "random", name: "Aléatoire", desc: "La carte est tirée au sort" }, ...mapList];
+  $("voteMaps").innerHTML = cards.map(m => { const a = m.id === "random" ? ["🎲", "#4a3a8a", "#1a142a"] : MAP_ART[m.id] || ["🗺️", "#2a3340", "#151a20"];
+    return `<button class="map-card ${mine === m.id ? "on" : ""}" data-vmap="${m.id}" ${canVote ? "" : "disabled"} style="--m1:${a[1]};--m2:${a[2]}"><i class="map-art">${a[0]}</i><b>${m.name}</b><span>${m.id === "random" ? m.desc : ""}</span>${counts[m.id] ? `<span class="vc">${counts[m.id]}</span>` : ""}</button>`; }).join("");
+  show("voteSolo", vote.mode === "1v2");
+  if (vote.mode === "1v2") { const sc = {}; for (const x of Object.values(vote.solo)) sc[x] = (sc[x] || 0) + 1;
+    $("voteSolo").innerHTML = `<b>Qui joue seul ?</b>` + vote.players.map(p => `<button data-vsolo="${p.id}" class="${vote.solo[meId] === p.id ? "on" : ""}" ${canVote ? "" : "disabled"}>${String(p.name).replace(/[<>&]/g, "")}${sc[p.id] ? ` · ${sc[p.id]}` : ""}</button>`).join(""); }
+  clearInterval(voteTimer); const tick = () => { $("voteTimer").textContent = `${Math.max(0, Math.ceil((vote?.ends - Date.now()) / 1000))} s`; }; tick(); voteTimer = setInterval(tick, 500);
+}
+$("voteBox").addEventListener("click", e => {
+  const m = e.target.closest("[data-vmap]"), so = e.target.closest("[data-vsolo]");
+  if (m) { audio.play("click"); net.social?.send("vote:cast", { map: m.dataset.vmap }); }
+  if (so) { audio.play("click"); net.social?.send("vote:cast", { solo: so.dataset.vsolo }); }
 });
+window.__specToggle = on => net.social?.send("party:spectate", on);
+$("voteCancel").onclick = () => { audio.play("back"); net.social?.send("vote:cancel"); };
 $("playBtn").onclick = async () => {
-  if (selectedMode !== "playground" || !party) return;
+  if (!party) return;
+  if (selectedMode !== "playground") { // modes : le chef lance le vote
+    if (party.leader !== net.me?.id) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else { audio.play("error"); toast("Le chef du salon lance la partie.", "info"); } return; }
+    audio.play("play"); net.social?.send("vote:start", { mode: selectedMode, rounds: compRounds, variant: compVariant }); return;
+  }
   const leader = party.leader === net.me?.id;
   if (!leader) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else audio.play("error"); return; }
   audio.play("play"); loading("Création du Playground…");
@@ -400,6 +448,13 @@ function setDim(char, on) {
   char.root.traverse(o => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
     m.userData.dimBase ??= { t: m.transparent, o: m.opacity }; m.transparent = on || m.userData.dimBase.t; m.opacity = on ? 0.35 : m.userData.dimBase.o; m.depthWrite = !on; m.needsUpdate = true; } });
 }
+/** Spectateur dans le salon : personnage en hologramme blanc. */
+function holo(char, on) {
+  char.root.traverse(o => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+    m.userData.holoBase ??= { t: m.transparent, o: m.opacity, e: m.emissive?.clone(), ei: m.emissiveIntensity };
+    const b = m.userData.holoBase; m.transparent = on || b.t; m.opacity = on ? 0.4 : b.o; if (m.emissive) { m.emissive.set(on ? 0xdde8ff : b.e); m.emissiveIntensity = on ? 0.9 : b.ei; } m.depthWrite = !on; m.needsUpdate = true; } });
+}
+function setLobbyHologram() { const me = party?.members?.find(m => m.id === net.me?.id); if (lobbyChar) holo(lobbyChar, !!me?.spec); }
 function syncLobbyMembers() {
   if (!lobby) return;
   const partyIds = new Set((party?.members || []).map(m => m.id));
@@ -417,8 +472,9 @@ function syncLobbyMembers() {
     if (m.skin && lm.char.skin !== m.skin) { lm.char.setSkin(m.skin); lm.offline = null; }
     if ((m.bag || "none") !== lm.char.bagId) { lm.char.setBag(m.bag); lm.offline = null; }
     if (lm.offline !== !m.online) { lm.offline = !m.online; setDim(lm.char, lm.offline); }
+    if (lm.spec !== !!m.spec) { lm.spec = !!m.spec; holo(lm.char, lm.spec); }
     const [x, z, ry] = SPOTS[i]; lm.char.root.position.set(x, 0, z); lm.char.root.rotation.y = ry;
-    const st = m.party ? "" : !m.online ? `<span class="ln-st off">hors ligne</span>` : m.status === "playground" ? `<span class="ln-st">en partie</span>` : `<span class="ln-st on">en ligne</span>`;
+    const st = m.spec ? `<span class="ln-st spec">spectateur</span>` : m.party ? "" : !m.online ? `<span class="ln-st off">hors ligne</span>` : m.status === "playground" ? `<span class="ln-st">en partie</span>` : `<span class="ln-st on">en ligne</span>`;
     lm.label.classList.toggle("offline", !m.online);
     lm.label.innerHTML = `${m.leader ? '<span class="crown">♛</span> ' : ""}${String(m.name).replace(/[<>&]/g, "")}${st}`;
   });
@@ -445,6 +501,7 @@ async function enterGame(room) {
   game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId });
   $("hudMap").textContent = "· " + (mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
   game.rtt = ping || 120;
+  game.onMatchEnd = () => { if (game) leaveGame(); }; // fin de partie en mode : retour au salon
   game.onInventory = open => { if (!open) lockPointer(20); syncInput(); };
   game.onUnlock = ({ news = [], prog } = {}) => {
     if (prog && net.me) { Object.assign(net.me, prog); net.me.skins = prog.unlocked?.skins || net.me.skins; game.heldKey = ""; game.refreshWeapon(); game.renderHotbar(); game.buildWheel(); renderSkins(); renderQuests(); }
