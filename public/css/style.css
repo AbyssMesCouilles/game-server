@@ -693,3 +693,12 @@ body.inv-drop-out #inventory { outline: 2px dashed rgba(255,106,74,0.7); outline
 .locker-pane .bag-grid { overflow-y: auto; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-rows: 96px; align-content: start; }
 .locker-pane .emote-grid { overflow-y: auto; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); align-content: start; }
 .locker-hint { font-size: 12px; }
+
+/* Variantes de skin */
+.sd-btns { display: flex; gap: 8px; }
+.skin-variants { display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; overflow-y: auto; flex: none; }
+.skin-variants .sv { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 6px; background: rgba(255,255,255,0.05); border: 1px solid var(--line); font-size: 12px; cursor: pointer; }
+.skin-variants .sv.on { border-color: var(--accent); background: rgba(242,179,61,0.14); }
+.skin-variants .sv.locked { opacity: 0.55; }
+.sv-dot { width: 10px; height: 10px; border-radius: 50%; background: #8b95a3; } .sv-ombre { background: #222; border: 1px solid #555; } .sv-neon { background: #4fd0ff; box-shadow: 0 0 6px #4fd0ff; } .sv-or { background: linear-gradient(135deg, #ffe48a, #c8901a); }
+.coat-sw { width: 34px; height: 22px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.25); }

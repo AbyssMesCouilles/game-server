@@ -1048,6 +1048,97 @@
     "id": "chaton",
     "name": "sac Chaton kawaii"
    }
+  },
+  {
+   "id": "q_coat_urbain",
+   "tier": "easy",
+   "name": "Béton armé",
+   "desc": "25 éliminations.",
+   "stat": "kills",
+   "n": 25,
+   "reward": {
+    "type": "coat",
+    "id": "camo_urbain",
+    "name": "revêtement Camo urbain"
+   }
+  },
+  {
+   "id": "q_coat_carbone",
+   "tier": "medium",
+   "name": "Fibre de carbone",
+   "desc": "40 éliminations au fusil d'assaut.",
+   "stat": "killsCat.ar",
+   "n": 40,
+   "reward": {
+    "type": "coat",
+    "id": "carbone",
+    "name": "revêtement Carbone"
+   }
+  },
+  {
+   "id": "q_coat_damas",
+   "tier": "medium",
+   "name": "Acier de Damas",
+   "desc": "30 éliminations au corps-à-corps.",
+   "stat": "killsCat.melee",
+   "n": 30,
+   "reward": {
+    "type": "coat",
+    "id": "damas",
+    "name": "revêtement Damas"
+   }
+  },
+  {
+   "id": "q_coat_neon",
+   "tier": "hard",
+   "name": "Néon",
+   "desc": "100 tirs à la tête.",
+   "stat": "headshots",
+   "n": 100,
+   "reward": {
+    "type": "coat",
+    "id": "neon",
+    "name": "revêtement Néon"
+   }
+  },
+  {
+   "id": "q_coat_lave",
+   "tier": "hard",
+   "name": "Volcan",
+   "desc": "60 éliminations aux explosifs.",
+   "stat": "boomKills",
+   "n": 60,
+   "reward": {
+    "type": "coat",
+    "id": "lave",
+    "name": "revêtement Lave"
+   }
+  },
+  {
+   "id": "q_coat_or",
+   "tier": "hard",
+   "name": "Plaqué or",
+   "desc": "300 éliminations.",
+   "stat": "kills",
+   "n": 300,
+   "reward": {
+    "type": "coat",
+    "id": "or",
+    "name": "revêtement Or"
+   }
+  },
+  {
+   "id": "q_coat_diamant",
+   "tier": "epic",
+   "name": "Diamant",
+   "desc": "1000 éliminations.",
+   "stat": "kills",
+   "n": 1000,
+   "reward": {
+    "type": "coat",
+    "id": "diamant",
+    "name": "revêtement Diamant"
+   }
   }
  ]
 }

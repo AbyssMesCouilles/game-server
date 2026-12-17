@@ -56,7 +56,7 @@ class SocialRoom extends Room {
       const me = client.userData.acc; progression.ensure(me);
       const S = require("../../shared/stats");
       for (const id in S.MODS) { const m = S.MODS[id]; for (const k of m.unlockBy ? Object.keys(m.unlockBy) : [null]) { const key = k ? `${id}@${k}` : id; if (!me.unlocked.mods.includes(key)) me.unlocked.mods.push(key); } }
-      for (const q of progression.PROG.quests || []) { const r = q.reward || {}; const list = r.type === "skin" ? me.unlocked.skins : r.type === "emote" ? me.unlocked.emotes : r.type === "bag" ? me.unlocked.bags : null; if (list && !list.includes(r.id)) list.push(r.id); }
+      for (const q of progression.PROG.quests || []) { const r = q.reward || {}; const list = r.type === "skin" ? me.unlocked.skins : r.type === "emote" ? me.unlocked.emotes : r.type === "bag" ? me.unlocked.bags : r.type === "coat" ? me.unlocked.coats : null; if (list && !list.includes(r.id)) list.push(r.id); }
       accounts.save(me); this.sendMe(client, me);
     });
     // Mods d'armes : un par emplacement, seulement s'il est débloqué et compatible
@@ -80,6 +80,11 @@ class SocialRoom extends Room {
       if (!Array.isArray(list)) return;
       me.emoteSet = [...new Set(list.map(String))].filter(id => progression.canEmote(me, id) && progression.PROG.emotes.some(e => e.id === id)).slice(0, 8);
       accounts.save(me); this.sendMe(client, me);
+    });
+    this.onMessage("coat:select", (client, coat) => {
+      const me = client.userData.acc; progression.ensure(me);
+      if (typeof coat !== "string" || !me.unlocked.coats.includes(coat)) return client.send("toast", { type: "error", text: "Ce revêtement n'est pas débloqué." });
+      me.coat = coat; accounts.save(me); this.sendMe(client, me);
     });
     this.onMessage("bag:select", (client, bag) => {
       const me = client.userData.acc; progression.ensure(me);

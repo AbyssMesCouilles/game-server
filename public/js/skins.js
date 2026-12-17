@@ -243,6 +243,23 @@ export const MODELS = {
   streameur: { pelvis: J("box", 0.32, 0.2, "#2a3040"), belly: J("box", 0.3, 0.2, "#1a1a1c"), chest: J("box", 0.4, 0.24, "#1a1a1c"), neck: J("cyl", 0.055, 0.055, "#c89870"),
     shoulder: J("sphere", 0.07, 0, "#1a1a1c"), upperArm: J("cyl", 0.055, 0.05, "#c89870"), foreArm: J("cyl", 0.05, 0.045, "#c89870"), thigh: J("cyl", 0.08, 0.065, "#2a3040"), shin: J("cyl", 0.065, 0.055, "#2a3040"), foot: J("box", 0.11, 0.08, "#e8e8e8"),
     head: J("sphere", 0.125, 0, "#c89870", { oy: 0.1, sy: 1.08 }), hand: J("sphere", 0.05, 0, "#c89870"), headset: "#202024", chain: "#d8d8dc", stubble: "#3a2a20", face: { skin: "#c89870", eyes: "#3a2210", brow: "#1a1210", mouth: "#7a4a3a", hair: "#1a1210" } },
+  // Louis (avec son accord) : quatre tenues. Cheveux châtains en mèche, lunettes fines, petite barbe.
+  louis: { pelvis: J("box", 0.33, 0.21, "#2a3346"), belly: J("box", 0.32, 0.21, "#141414"), chest: J("box", 0.42, 0.25, "#141414"), neck: J("cyl", 0.055, 0.055, "#e8c2a4"),
+    shoulder: J("sphere", 0.075, 0, "#141414"), upperArm: J("cyl", 0.06, 0.055, "#141414"), foreArm: J("cyl", 0.055, 0.05, "#141414"), thigh: J("cyl", 0.085, 0.07, "#2a3346"), shin: J("cyl", 0.07, 0.06, "#2a3346"), foot: J("box", 0.11, 0.08, "#e8e8e8"),
+    head: J("sphere", 0.125, 0, "#e8c2a4", { oy: 0.1, sy: 1.06 }), hand: J("sphere", 0.05, 0, "#e8c2a4"), glasses: "#2a2a2a", fringe: "#5a3a22", zip: "#e8e8e8", fanny: ["#141414", "#e8d020"], stubble: "#5a3a22",
+    face: { skin: "#e8c2a4", eyes: "#4a6a8a", brow: "#4a2e1a", mouth: "#9a5a4a", hair: "#5a3a22" } },
+  louis_chantier: { pelvis: J("box", 0.34, 0.22, "#2a3040"), belly: J("box", 0.33, 0.22, "#ffd21a"), chest: J("box", 0.43, 0.26, "#ffd21a"), neck: J("cyl", 0.055, 0.055, "#e8c2a4"),
+    shoulder: J("sphere", 0.075, 0, "#3a3e46"), upperArm: J("cyl", 0.06, 0.055, "#3a3e46"), foreArm: J("cyl", 0.055, 0.05, "#3a3e46"), thigh: J("cyl", 0.095, 0.08, "#2a3040"), shin: J("cyl", 0.08, 0.07, "#2a3040"), foot: J("box", 0.13, 0.1, "#6a4a2a"),
+    head: J("sphere", 0.125, 0, "#e8c2a4", { oy: 0.1, sy: 1.06 }), hand: J("sphere", 0.055, 0, "#d8a040"), glasses: "#2a2a2a", helmet: "#f4f4f0", hivis: "#c8ccd0", toolbelt: "#5a3a1a", kneepads: "#1a1a1a", stubble: "#5a3a22",
+    face: { skin: "#e8c2a4", eyes: "#4a6a8a", brow: "#4a2e1a", mouth: "#9a5a4a" } },
+  louis_pixlow: { pelvis: J("box", 0.33, 0.21, "#2a3346"), belly: J("box", 0.32, 0.21, "#2ec4b0"), chest: J("box", 0.42, 0.25, "#2ec4b0"), neck: J("cyl", 0.055, 0.055, "#e8c2a4"),
+    shoulder: J("sphere", 0.075, 0, "#2ec4b0"), upperArm: J("cyl", 0.06, 0.055, "#2ec4b0"), foreArm: J("cyl", 0.052, 0.048, "#e8c2a4"), thigh: J("cyl", 0.085, 0.07, "#2a3346"), shin: J("cyl", 0.07, 0.06, "#2a3346"), foot: J("box", 0.11, 0.08, "#1a1a1a"),
+    head: J("sphere", 0.125, 0, "#e8c2a4", { oy: 0.1, sy: 1.06 }), hand: J("sphere", 0.05, 0, "#e8c2a4"), glasses: "#7a5a8a", headset: "#141414", headsetAccent: "#d82a2a", fringe: "#5a3a22",
+    face: { skin: "#e8c2a4", eyes: "#4a6a8a", brow: "#4a2e1a", mouth: "#9a5a4a", hair: "#5a3a22" } },
+  louis_burger: { pelvis: J("box", 0.33, 0.21, "#4a6a9a"), belly: J("box", 0.34, 0.22, "#3a2a1e"), chest: J("box", 0.45, 0.27, "#3a2a1e"), neck: J("cyl", 0.055, 0.055, "#e8c2a4"),
+    shoulder: J("sphere", 0.08, 0, "#e8e4d4"), upperArm: J("cyl", 0.068, 0.062, "#e8e4d4"), foreArm: J("cyl", 0.062, 0.058, "#e8e4d4"), thigh: J("cyl", 0.088, 0.075, "#4a6a9a"), shin: J("cyl", 0.072, 0.065, "#4a6a9a"), foot: J("box", 0.11, 0.08, "#d8d8d8"),
+    head: J("sphere", 0.125, 0, "#e8c2a4", { oy: 0.1, sy: 1.06 }), hand: J("sphere", 0.05, 0, "#e8c2a4"), glasses: "#2a2a2a", fringe: "#5a3a22", stubble: "#5a3a22", varsity: ["#e8e4d4", "#1a1a1a"], patches: ["#e8c020", "#2e8a3a", "#c82a2a", "#9a6a3a"],
+    face: { skin: "#e8c2a4", eyes: "#4a6a8a", brow: "#4a2e1a", mouth: "#9a5a4a", hair: "#5a3a22" } },
 };
 // skins à modèle (le premier, Mannequin, est gratuit)
 SKINS.push(
@@ -268,8 +285,18 @@ SKINS.push(
   { id: "ogre", name: "Ogre des marais", rar: C.hard, model: "ogre" },
   { id: "plombier", name: "Plombier vert", rar: C.medium, model: "plombier" },
   { id: "streameur", name: "Streameur", rar: C.easy, model: "streameur" },
+  { id: "louis", name: "Louis", rar: C.epic, model: "louis", free: true },
+  { id: "louis_chantier", name: "Louis (chantier)", rar: C.epic, model: "louis_chantier", variantOf: "louis", free: true },
+  { id: "louis_pixlow", name: "Pixlow", rar: C.epic, model: "louis_pixlow", variantOf: "louis", free: true },
+  { id: "louis_burger", name: "Louis (burger)", rar: C.epic, model: "louis_burger", variantOf: "louis", free: true },
 );
 for (const s of SKINS) SKIN_BY_ID[s.id] = s;
+/** Styles disponibles pour chaque skin (id "skin~style"), débloqués en faisant des éliminations avec ce skin. */
+export const SKIN_STYLES = [
+  { id: "ombre", name: "Ombre", kills: 10 }, { id: "neon", name: "Néon", kills: 25 }, { id: "or", name: "Or", kills: 50 },
+];
+export const baseSkinId = id => String(id || "default").split("~")[0];
+export const skinStyleOf = id => String(id || "").split("~")[1] || null;
 
 const segGeo = new Map();
 /** Construit le modèle sur les os du personnage. Renvoie les meshes ajoutés et leurs matières (propres au personnage, pour le flash). */
@@ -339,6 +366,12 @@ export function buildModel(name, bones) {
       if (F.hair) addTo(head, new THREE.SphereGeometry(j.a * 1.04 / s, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), F.hair, { pos: at(0, 0.012, -0.012) });
     }
     const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
+    if (M.glasses) { const gm = new THREE.MeshStandardMaterial({ color: M.glasses, metalness: 0.6, roughness: 0.3 }), lens = new THREE.MeshStandardMaterial({ color: "#cfe6ff", transparent: true, opacity: 0.25, roughness: 0.05 });
+      for (const x of [-0.043, 0.043]) { addTo(head, new THREE.TorusGeometry(0.028 / s, 0.0035 / s, 6, 20), M.glasses, { pos: at(x, 0.025, j.a * 0.97), material: gm }).scale.set(1.15, 0.85, 1); addTo(head, new THREE.CircleGeometry(0.027 / s, 16), "#fff", { pos: at(x, 0.025, j.a * 0.965), material: lens }); }
+      addTo(head, new THREE.BoxGeometry(0.03 / s, 0.004 / s, 0.004 / s), M.glasses, { pos: at(0, 0.03, j.a * 0.99), material: gm });
+      for (const x of [-1, 1]) addTo(head, new THREE.BoxGeometry(0.004 / s, 0.004 / s, 0.1 / s), M.glasses, { pos: at(x * 0.072, 0.028, j.a * 0.55), material: gm }); }
+    if (M.fringe) addTo(head, new THREE.SphereGeometry(j.a * 0.75 / s, 14, 8, -Math.PI * 0.55, Math.PI * 0.9, 0, Math.PI * 0.3), M.fringe, { pos: at(0.02, 0.07, 0.035), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35, 0, -0.15)) }); // mèche sur le front
+    if (M.headsetAccent) for (const x of [-1, 1]) addTo(head, new THREE.TorusGeometry(0.046 / s, 0.006 / s, 6, 18), M.headsetAccent, { pos: at(x * (j.a + 0.03), 0.0, 0), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)) });
     if (M.tubeEars) for (const x of [-1, 1]) addTo(head, new THREE.CylinderGeometry(0.018 / s, 0.032 / s, 0.09 / s, 10), M.tubeEars, { pos: at(x * (j.a + 0.03), 0.04, 0), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -x * 1.3)) }); // oreilles en trompette
     if (M.cap) { addTo(head, new THREE.SphereGeometry(j.a * 1.06 / s, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), M.cap, { pos: at(0, 0.03, -0.005) }); addTo(head, new THREE.CylinderGeometry(0.075 / s, 0.075 / s, 0.012 / s, 18, 1, false, -Math.PI / 2, Math.PI), M.cap, { pos: at(0, 0.035, j.a * 0.75) }); addTo(head, new THREE.CircleGeometry(0.035 / s, 16), "#f4f4f4", { pos: at(0, 0.09, j.a * 0.97), material: mat("#f4f4f4") }); }
     if (M.mustache) addTo(head, new THREE.CapsuleGeometry(0.014 / s, 0.06 / s, 4, 8), M.mustache, { pos: at(0, -0.03, j.a * 0.92), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)) });
@@ -352,6 +385,25 @@ export function buildModel(name, bones) {
   if (M.ribs && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; for (let k = 0; k < 4; k++) addTo(bones.Spine2, new THREE.TorusGeometry(0.13 / s, 0.012 / s, 4, 14, Math.PI * 1.6), "#ece6d6", { pos: new THREE.Vector3(0, (-0.06 + k * 0.05) / s, 0.01 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, Math.PI * 1.3)) }); }
   if (M.chain && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Spine2, new THREE.TorusGeometry(0.09 / s, 0.006 / s, 6, 28), M.chain, { pos: new THREE.Vector3(0, 0.17 / s, 0.06 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(1.25, 0, 0)), material: new THREE.MeshStandardMaterial({ color: M.chain, metalness: 0.9, roughness: 0.25 }) }); }
   if (M.straps && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; for (const x of [-0.09, 0.09]) addTo(bones.Spine2, new THREE.BoxGeometry(0.045 / s, 0.3 / s, 0.27 / s), M.straps, { pos: new THREE.Vector3(x / s, -0.02 / s, 0) }); for (const x of [-0.08, 0.08]) addTo(bones.Spine2, new THREE.SphereGeometry(0.018 / s, 10, 8), "#e8c83a", { pos: new THREE.Vector3(x / s, 0.06 / s, 0.14 / s), material: new THREE.MeshStandardMaterial({ color: "#e8c83a", metalness: 0.7, roughness: 0.3 }) }); }
+  const onBone = (bone, geo, col, x, y, z, rx = 0, ry = 0, rz = 0, material) => { if (!bone) return null; bone.getWorldScale(sc); const s = sc.x || 1; return addTo(bone, geo(s), col, { pos: new THREE.Vector3(x / s, y / s, z / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), material }); };
+  if (M.zip) onBone(bones.Spine2, s => new THREE.BoxGeometry(0.012 / s, 0.42 / s, 0.01 / s), M.zip, 0, -0.08, 0.145);
+  if (M.zip) for (const x of [-0.05, 0.05]) onBone(bones.Spine2, s => new THREE.CylinderGeometry(0.004 / s, 0.004 / s, 0.14 / s, 5), "#e8e8e8", x, 0.04, 0.15); // cordons de capuche
+  if (M.zip) onBone(bones.Spine2, s => new THREE.TorusGeometry(0.14 / s, 0.04 / s, 8, 18, Math.PI * 1.2), "#141414", 0, 0.2, -0.05, -0.6, 0, -Math.PI * 0.1); // capuche dans le dos
+  if (M.fanny) { // banane portée en bandoulière
+    onBone(bones.Spine2, s => new THREE.BoxGeometry(0.035 / s, 0.5 / s, 0.012 / s), M.fanny[0], 0, -0.02, 0.155, 0, 0, 0.75);
+    onBone(bones.Spine1 || bones.Spine2, s => new RoundedBoxGeometry(0.26 / s, 0.1 / s, 0.08 / s, 3, 0.03 / s), M.fanny[0], 0.05, -0.02, 0.17, 0, 0, 0.5);
+    onBone(bones.Spine1 || bones.Spine2, s => new THREE.BoxGeometry(0.2 / s, 0.035 / s, 0.005 / s), M.fanny[1], 0.05, -0.02, 0.212, 0, 0, 0.5); }
+  if (M.hivis) { for (const y of [-0.05, -0.17]) onBone(bones.Spine2, s => new THREE.TorusGeometry(0.2 / s, 0.012 / s, 4, 24), M.hivis, 0, y, 0, Math.PI / 2, 0, 0, new THREE.MeshStandardMaterial({ color: M.hivis, metalness: 0.7, roughness: 0.2, emissive: "#555555" })); }
+  if (M.toolbelt) { onBone(bones.Hips, s => new THREE.TorusGeometry(0.19 / s, 0.025 / s, 6, 24), M.toolbelt, 0, 0.06, 0, Math.PI / 2);
+    for (const [x, c] of [[-0.17, "#d82a2a"], [0.17, "#f0c020"], [0.1, "#3a3d42"]]) { onBone(bones.Hips, s => new RoundedBoxGeometry(0.07 / s, 0.12 / s, 0.06 / s, 2, 0.01 / s), M.toolbelt, x, -0.02, 0.06); onBone(bones.Hips, s => new THREE.CylinderGeometry(0.008 / s, 0.008 / s, 0.12 / s, 6), c, x, 0.06, 0.07); } }
+  if (M.kneepads) for (const side of ["Left", "Right"]) onBone(bones[side + "Leg"], s => new RoundedBoxGeometry(0.1 / s, 0.1 / s, 0.05 / s, 2, 0.015 / s), M.kneepads, 0, 0.02, 0.07);
+  if (M.varsity) { // veste "varsity" : bords côtelés rayés, écussons sur la poitrine et les manches
+    for (const y of [-0.21, -0.24]) onBone(bones.Spine1 || bones.Spine2, s => new THREE.TorusGeometry(0.2 / s, 0.012 / s, 4, 24), y === -0.21 ? M.varsity[0] : M.varsity[1], 0, y, 0, Math.PI / 2);
+    onBone(bones.Spine2, s => new THREE.TorusGeometry(0.09 / s, 0.018 / s, 6, 20), M.varsity[0], 0, 0.2, 0.03, 1.3);
+    const P = M.patches;
+    onBone(bones.Spine2, s => new THREE.BoxGeometry(0.11 / s, 0.1 / s, 0.008 / s), P[0], 0.1, 0.04, 0.15); onBone(bones.Spine2, s => new THREE.BoxGeometry(0.06 / s, 0.05 / s, 0.008 / s), P[1], -0.1, -0.14, 0.15);
+    for (const [side, c] of [["Left", P[3]], ["Right", P[2]]]) { onBone(bones[side + "Arm"], s => new THREE.CircleGeometry(0.035 / s, 12), c, 0, 0.12, 0.065); onBone(bones[side + "ForeArm"], s => new THREE.BoxGeometry(0.05 / s, 0.05 / s, 0.008 / s), P[1], 0, 0.1, 0.06); }
+    for (const side of ["Left", "Right"]) onBone(bones[side + "Hand"], s => new THREE.TorusGeometry(0.05 / s, 0.012 / s, 4, 16), M.varsity[1], 0, -0.01, 0, Math.PI / 2); }
   if (M.tail && bones.Hips) { bones.Hips.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Hips, new THREE.CylinderGeometry(0.012 / s, 0.02 / s, 0.45 / s, 6), "#8a1a1a", { pos: new THREE.Vector3(0, -0.05 / s, -0.2 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.0, 0, 0)) }); addTo(bones.Hips, new THREE.ConeGeometry(0.04 / s, 0.07 / s, 3), "#1a0a0a", { pos: new THREE.Vector3(0, -0.22 / s, -0.38 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.0, 0, 0)) }); }
   if (M.pack && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Spine2, new THREE.BoxGeometry(0.34 / s, 0.42 / s, 0.18 / s), M.pack, { pos: new THREE.Vector3(0, 0.02 / s, -0.2 / s) }); }
   return { meshes, materials: [...mats.values()], mouth };

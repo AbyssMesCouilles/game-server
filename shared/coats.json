@@ -1,0 +1,40 @@
+[
+ {
+  "id": "none",
+  "name": "Aucun",
+  "free": true
+ },
+ {
+  "id": "camo_foret",
+  "name": "Camo forêt",
+  "free": true
+ },
+ {
+  "id": "camo_urbain",
+  "name": "Camo urbain"
+ },
+ {
+  "id": "carbone",
+  "name": "Carbone"
+ },
+ {
+  "id": "or",
+  "name": "Or"
+ },
+ {
+  "id": "diamant",
+  "name": "Diamant"
+ },
+ {
+  "id": "neon",
+  "name": "Néon"
+ },
+ {
+  "id": "lave",
+  "name": "Lave"
+ },
+ {
+  "id": "damas",
+  "name": "Damas"
+ }
+]

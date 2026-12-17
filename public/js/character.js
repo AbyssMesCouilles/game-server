@@ -24,7 +24,7 @@ export async function loadCharacterAssets(onProgress) {
 }
 
 // ---------- Skins : motif, matière et accessoires (skins.js) ----------
-import { SKINS, SKIN_BY_ID, skinTextures, skinSwatch, buildAccessory, buildModel, buildBackpack } from "./skins.js";
+import { SKINS, SKIN_BY_ID, skinTextures, skinSwatch, buildAccessory, buildModel, buildBackpack, baseSkinId, skinStyleOf } from "./skins.js";
 export { SKINS, skinSwatch };
 let liteTextures = false; // mode performance : textures de skins plus petites
 export function setLiteSkins(on) { liteTextures = !!on; }
@@ -422,7 +422,7 @@ export class Character {
   }
 
   setSkin(id) {
-    const s = SKIN_BY_ID[id] || SKIN_BY_ID.default; this.skin = s.id;
+    const s = SKIN_BY_ID[baseSkinId(id)] || SKIN_BY_ID.default; this.skin = skinStyleOf(id) ? s.id + "~" + skinStyleOf(id) : s.id; const style = skinStyleOf(id);
     for (const m of this.materials || []) {
       const base = m.userData.base ??= { roughness: m.roughness, metalness: m.metalness, map: m.map, emissiveMap: m.emissiveMap };
       const visor = /visor/i.test(m.name), hadMaps = [!!m.map, !!m.emissiveMap];
@@ -447,6 +447,16 @@ export class Character {
     else for (const b of body) b.visible = true;
     this.flashMats = this.model ? this.model.materials : this.materials;
     for (const m of this.flashMats || []) m.userData.rest ??= { color: m.color.clone(), emissive: m.emissive.clone() };
+    // style de la variante : Ombre (sombre), Néon (les couleurs brillent), Or (métal doré)
+    const GOLD = new THREE.Color("#ffc840");
+    for (const m of this.flashMats || []) {
+      const r = m.userData.rest, base = m.userData.styleBase ??= { color: r.color.clone(), emissive: r.emissive.clone(), metal: m.metalness, rough: m.roughness, ei: m.emissiveIntensity };
+      r.color.copy(base.color); r.emissive.copy(base.emissive); m.metalness = base.metal; m.roughness = base.rough; m.emissiveIntensity = base.ei;
+      if (style === "ombre") { r.color.multiplyScalar(0.3); m.roughness = 0.95; }
+      else if (style === "neon") { r.emissive.copy(base.color).multiplyScalar(0.9); r.color.multiplyScalar(0.25); m.emissiveIntensity = 1.4; }
+      else if (style === "or") { r.color.lerp(GOLD, 0.75); m.metalness = 0.9; m.roughness = 0.25; }
+      m.color.copy(r.color); m.emissive.copy(r.emissive);
+    }
     // accessoires : chapeaux, casques, sac… (purement visuels : la hitbox ne change pas)
     for (const a of this.accessories || []) a.removeFromParent();
     this.accessories = (s.acc || []).map(n => { const g = buildAccessory(n, s); this.root.add(g); return g; });
@@ -512,9 +522,9 @@ export class Character {
   /** Direction du déplacement par rapport au regard (radians) : jambes orientées dans le sens de la marche, buste vers l'avant. */
   setMoveDir(a) { this.moveDir = a; }
   /** Objet tenu (type d'arme + mods visibles). */
-  setWeapon(kind, mods = []) {
-    this.weapon = kind || "fists"; this.weaponMods = mods || [];
-    const key = this.weapon + "|" + this.weaponMods.join(",");
+  setWeapon(kind, mods = [], coat = this.coat) {
+    this.weapon = kind || "fists"; this.weaponMods = mods || []; this.coat = coat || null;
+    const key = this.weapon + "|" + this.weaponMods.join(",") + "|" + (this.coat || "");
     if (key !== this.heldKey) {
       this.heldKey = key;
       if (this.held) this.held.removeFromParent();
@@ -522,7 +532,7 @@ export class Character {
       let it = null;
       if (D && D.hold && D.hold !== "none" && D.hold !== "heal") {
         it = this.itemCache.get(key);
-        if (!it) { it = makeItem(this.weapon, this.weaponMods); this.itemCache.set(key, it); }
+        if (!it) { it = makeItem(this.weapon, this.weaponMods, D.cat === "heal" || D.arch === "throw" ? null : this.coat); this.itemCache.set(key, it); }
         this.root.add(it);
       }
       this.held = it;
@@ -1118,7 +1128,7 @@ export class Character {
 let artSeq = 0;
 export function skinArt(id) {
   // identifiant unique : un motif défini dans un onglet caché ne s'afficherait pas ailleurs
-  const sk = SKIN_BY_ID[id] || SKIN_BY_ID.default, sw = skinSwatch(sk), pid = "sk_" + sk.id + "_" + (++artSeq);
+  const sk = SKIN_BY_ID[baseSkinId(id)] || SKIN_BY_ID.default, sw = skinSwatch(sk), pid = "sk_" + sk.id + "_" + (++artSeq);
   const fill = sw ? `url(#${pid})` : "#8b8f7c";
   return `<svg viewBox="0 0 60 120">${sw ? `<defs><pattern id="${pid}" patternUnits="userSpaceOnUse" width="60" height="60"><image href="${sw}" width="60" height="60"/></pattern></defs>` : ""}
   <g fill="${fill}" stroke="rgba(0,0,0,0.35)" stroke-width="1"><circle cx="30" cy="14" r="10"/><rect x="18" y="27" width="24" height="42" rx="8"/>

@@ -54,7 +54,7 @@ export const Arsenal = {
     if (key === this.heldKey) return;
     const prev = this.kind;
     this.heldKey = key; this.kind = kind; this.st = S.stats(kind, rar, mods);
-    this.me.setWeapon(kind, mods);
+    this.me.setWeapon(kind, mods, this.room.state.players.get(this.sid)?.coat || null);
     if (prev !== kind) {
       this.cancelReload(); this.cancelCharge(); this.stopFlame(); this.bloom = 0; this.extraZoom = false; this.pumpT = -1;
       this.nextShot = Math.max(this.nextShot, performance.now() + 200); // temps de sortie de l'arme

@@ -427,11 +427,36 @@ function bake(g, key) {
 }
 
 /** Crée le modèle d'un objet, avec les accessoires des mods actifs. */
-export function makeItem(kind, mods = []) {
+// ---------- Revêtements d'armes (textures générées une fois, partagées) ----------
+const coatCache = new Map();
+function coatTex(draw, size = 128) { const c = document.createElement("canvas"); c.width = c.height = size; draw(c.getContext("2d"), size); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
+const blobs = (g, n, S, cols, r0, r1) => { for (let i = 0; i < n; i++) { g.fillStyle = cols[i % cols.length]; g.beginPath(); const x = Math.random() * S, y = Math.random() * S, r = r0 + Math.random() * (r1 - r0); g.ellipse(x, y, r, r * (0.5 + Math.random() * 0.6), Math.random() * 3, 0, Math.PI * 2); g.fill(); } };
+export function coatMaterial(id) {
+  if (!id || id === "none") return null;
+  if (coatCache.has(id)) return coatCache.get(id);
+  const std = o => new THREE.MeshStandardMaterial(o); let mat = null;
+  switch (id) {
+    case "camo_foret": mat = std({ roughness: 0.8, metalness: 0.1, map: coatTex((g, S) => { g.fillStyle = "#4a5a32"; g.fillRect(0, 0, S, S); blobs(g, 40, S, ["#2e3a1e", "#6a6a3a", "#3a2a1a"], 8, 22); }) }); break;
+    case "camo_urbain": mat = std({ roughness: 0.75, metalness: 0.15, map: coatTex((g, S) => { g.fillStyle = "#8a8e94"; g.fillRect(0, 0, S, S); for (let i = 0; i < 60; i++) { g.fillStyle = ["#4a4e54", "#c8ccd0", "#2a2c30"][i % 3]; g.fillRect(Math.floor(Math.random() * 16) * 8, Math.floor(Math.random() * 16) * 8, 8 + Math.floor(Math.random() * 3) * 8, 8 + Math.floor(Math.random() * 2) * 8); } }) }); break;
+    case "carbone": mat = std({ roughness: 0.35, metalness: 0.5, map: coatTex((g, S) => { for (let y = 0; y < S; y += 8) for (let x = 0; x < S; x += 8) { g.fillStyle = (x + y) / 8 % 2 ? "#1a1c1e" : "#2c2f33"; g.fillRect(x, y, 8, 8); g.fillStyle = "rgba(255,255,255,0.06)"; g.fillRect(x, y, 8, 2); } }) }); break;
+    case "or": mat = std({ color: 0xffc840, roughness: 0.22, metalness: 1 }); break;
+    case "diamant": mat = std({ roughness: 0.05, metalness: 0.3, color: 0xbfe8ff, emissive: 0x2a6a8a, emissiveIntensity: 0.35, map: coatTex((g, S) => { g.fillStyle = "#cfefff"; g.fillRect(0, 0, S, S); for (let i = 0; i < 40; i++) { g.fillStyle = `hsla(${190 + Math.random() * 40},80%,${70 + Math.random() * 25}%,0.8)`; g.beginPath(); const x = Math.random() * S, y = Math.random() * S, r = 6 + Math.random() * 14; g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.fill(); } }) }); break;
+    case "neon": { const t = coatTex((g, S) => { g.fillStyle = "#000"; g.fillRect(0, 0, S, S); g.strokeStyle = "#fff"; g.lineWidth = 2; for (let i = 0; i < 10; i++) { g.beginPath(); g.moveTo(0, Math.random() * S); g.lineTo(S, Math.random() * S); g.stroke(); } });
+      mat = std({ color: 0x15161a, roughness: 0.4, metalness: 0.4, emissive: 0x3ad8ff, emissiveIntensity: 1.6, emissiveMap: t }); break; }
+    case "lave": { const t = coatTex((g, S) => { g.fillStyle = "#000"; g.fillRect(0, 0, S, S); g.strokeStyle = "#fff"; g.lineWidth = 3; for (let i = 0; i < 14; i++) { g.beginPath(); let x = Math.random() * S, y = Math.random() * S; g.moveTo(x, y); for (let k = 0; k < 5; k++) { x += (Math.random() - 0.5) * 40; y += (Math.random() - 0.5) * 40; g.lineTo(x, y); } g.stroke(); } });
+      mat = std({ color: 0x1c1410, roughness: 0.9, metalness: 0.1, emissive: 0xff5a10, emissiveIntensity: 1.8, emissiveMap: t }); break; }
+    case "damas": mat = std({ roughness: 0.3, metalness: 0.85, map: coatTex((g, S) => { for (let y = 0; y < S; y++) { const v = 120 + 60 * Math.sin(y * 0.35 + Math.sin(y * 0.07) * 4); g.fillStyle = `rgb(${v},${v},${v + 8})`; g.fillRect(0, y, S, 1); } }) }); break;
+  }
+  if (mat) mat.userData.coat = id;
+  coatCache.set(id, mat); return mat;
+}
+export function makeItem(kind, mods = [], coat = null) {
   const m = mats(), g = new THREE.Group(), build = BUILDERS[kind];
   const data = build ? build(g, m) || {} : {};
   addMods(g, data, mods, m);
-  bake(g, kind + "|" + mods.join(","));
+  const cm = coatMaterial(coat);
+  if (cm) { const coatable = new Set([m.metal, m.steel, m.poly, m.wood, m.olive, m.tan, m.green, m.white, m.red, m.gold, m.darkGold]); g.traverse(o => { if (o.isMesh && coatable.has(o.material)) o.material = cm; }); }
+  bake(g, kind + "|" + mods.join(",") + "|" + (cm ? coat : ""));
   g.userData = {
     kind, muzzle: new THREE.Vector3(...(data.muzzle || [0, 0, 0.2])), fore: data.fore ?? null,
     port: data.port ? new THREE.Vector3(...data.port) : null, scope: !!data.scope,

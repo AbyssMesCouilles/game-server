@@ -18,7 +18,7 @@ defineTypes(Item, { k: "string", r: "uint8", a: "uint16", n: "uint8" });
 class PlayerState extends Schema {
   constructor() {
     super();
-    this.id = ""; this.name = ""; this.skin = "default"; this.bag = "none";
+    this.id = ""; this.name = ""; this.skin = "default"; this.bag = "none"; this.coat = "none";
     this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.pitch = 0; this.lean = 0;
     this.anim = "idle"; this.emote = ""; this.emoteSeq = 0; this.punchSeq = 0;
     this.hp = 100; this.sh = 0; this.ar = 0; this.dead = false; this.ts = 0; this.jet = 0;
@@ -31,7 +31,7 @@ class PlayerState extends Schema {
   }
 }
 defineTypes(PlayerState, {
-  id: "string", name: "string", skin: "string", bag: "string",
+  id: "string", name: "string", skin: "string", bag: "string", coat: "string",
   x: "float32", y: "float32", z: "float32", ry: "float32", pitch: "float32", lean: "int8",
   anim: "string", emote: "string", emoteSeq: "uint16", punchSeq: "uint16",
   hp: "uint8", sh: "uint8", ar: "uint8", dead: "boolean", ts: "uint32", jet: "uint16",
@@ -783,7 +783,7 @@ class PlaygroundRoom extends Room {
     progression.record(this.accs.get(targetSid), "death");
     if (a && attackerSid !== targetSid) {
       a.kills++; a.streak++; a.bestStreak = Math.max(a.bestStreak, a.streak);
-      this.notifyNews(this.clientOf(attackerSid), progression.record(this.accs.get(attackerSid), "kill", { weapon, head, streak: a.streak, rar: a.wr }));
+      this.notifyNews(this.clientOf(attackerSid), progression.record(this.accs.get(attackerSid), "kill", { weapon, head, streak: a.streak, rar: a.wr, skin: a.skin }));
     }
     // inventaire perdu à la mort (option du Playground) : tout tombe au sol autour du corps
     if (this.state.loseInv) {
@@ -856,7 +856,7 @@ class PlaygroundRoom extends Room {
     this.accs.set(client.sessionId, acc);
     if (options && options.prefs && typeof options.prefs === "object") this.prefs.set(client.sessionId, options.prefs);
     const p = new PlayerState();
-    Object.assign(p, { id: acc.id, name: acc.name, skin: acc.skin, bag: acc.bag || "none" });
+    Object.assign(p, { id: acc.id, name: acc.name, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none" });
     this.state.players.set(client.sessionId, p);
     const s = this.chooseSpawn(client.sessionId); p.x = s[0]; p.y = s[1]; p.z = s[2];
     this.giveStartKit(p, client.sessionId);

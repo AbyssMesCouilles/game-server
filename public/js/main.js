@@ -4,7 +4,8 @@ import { settings, onSettingsChange, saveSettings, QUALITY } from "./settings.js
 import { audio } from "./audio.js";
 import { net } from "./net.js";
 import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setLiteSkins } from "./character.js";
-import { BAGS, bagIcon } from "./skins.js";
+import { BAGS, bagIcon, SKIN_STYLES, baseSkinId, skinStyleOf } from "./skins.js";
+import COATS from "../../shared/coats.json";
 import { buildLobbyStage, loadMapData, setLiteWorld } from "./world.js";
 import { PlaygroundGame } from "./game.js";
 import { isDesktop, setFullscreen, quitApp } from "./platform.js";
@@ -119,7 +120,7 @@ async function connect(name) {
     const room = await net.connectSocial(name);
     room.onMessage("me", me => {
       $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
-      lobbyChar?.setSkin(previewSkin || me.skin); lobbyChar?.setBag(me.bag); renderSkins(); renderQuests(); renderEmoteLocker(); renderBags(); game?.buildWheel();
+      lobbyChar?.setSkin(previewSkin || me.skin); lobbyChar?.setBag(me.bag); renderSkins(); renderQuests(); renderEmoteLocker(); renderBags(); renderCoats(); game?.buildWheel();
       const seen = Number(localStorage.getItem("proto.questsSeen") || 0), nq = (me.quests || []).length;
       $("questsBadge").textContent = nq - seen > 0 ? `+${nq - seen}` : ""; show("questsBadge", nq - seen > 0);
     });
@@ -235,20 +236,29 @@ function renderSkins() {
   const grid = $("skinGrid"); grid.innerHTML = "";
   const owned = net.me?.unlocked?.skins || net.me?.skins || ["default"], equipped = net.me?.skin || "default", shown = previewSkin || equipped;
   for (const s of SKINS) {
-    const locked = !owned.includes(s.id), el = document.createElement("button");
-    el.className = `skin ${locked ? "locked" : ""} ${s.id === equipped ? "equipped" : ""} ${s.id === shown ? "previewing" : ""}`;
+    if (s.variantOf) continue; // les tenues alternatives sont dans « Modifier »
+    const locked = !owned.includes(s.id), el = document.createElement("button"), fam = id => baseSkinId(SKINS.find(x => x.id === baseSkinId(id))?.variantOf || id);
+    el.className = `skin ${locked ? "locked" : ""} ${fam(equipped) === s.id ? "equipped" : ""} ${fam(shown) === s.id ? "previewing" : ""}`;
     el.innerHTML = `<div class="art">${skinArt(s.id)}</div>${locked ? LOCK : ""}<div class="skin-name">${s.name}</div><div class="skin-state">${s.id === equipped ? "ÉQUIPÉ" : locked ? "VERROUILLÉ" : "DÉBLOQUÉ"}</div><div class="rar" style="background:${s.rar}"></div>`;
     el.onclick = () => { audio.play("click"); previewSkin = s.id; lobbyChar?.setSkin(s.id); lobbyChar?.playEmote("victory"); renderSkins(); };
     grid.appendChild(el);
   }
-  const sel = SKINS.find(s => s.id === shown) || SKINS[0], locked = !owned.includes(sel.id);
+  const selBase = SKINS.find(s => s.id === baseSkinId(shown)) || SKINS[0], style = skinStyleOf(shown), sel = { id: shown, name: selBase.name + (style ? " — " + SKIN_STYLES.find(x => x.id === style)?.name : "") }, locked = !owned.includes(shown);
   $("skinDetailName").textContent = sel.name;
+  // variantes : tenues dédiées (même famille) + styles Ombre / Néon / Or
+  const famId = selBase.variantOf || selBase.id, outfits = SKINS.filter(x => x.id === famId || x.variantOf === famId), kills = (net.me?.stats?.skinKills || {});
+  const vars = [];
+  for (const o of outfits) { vars.push({ id: o.id, name: o.name }); for (const st of SKIN_STYLES) vars.push({ id: o.id + "~" + st.id, name: `${o.name} · ${st.name}`, need: st.kills, have: kills[o.id] || 0 }); }
+  $("skinVariants").innerHTML = vars.map(v => { const ok = owned.includes(v.id); return `<button class="sv ${v.id === shown ? "on" : ""} ${ok ? "" : "locked"}" data-v="${v.id}" title="${ok ? "Débloqué" : v.need ? `${v.need} éliminations avec ce skin (${Math.min(v.need, v.have)} / ${v.need})` : "Verrouillé"}"><span class="sv-dot sv-${skinStyleOf(v.id) || "base"}"></span>${v.name}${ok ? "" : `<span class="muted"> 🔒 ${v.need ? Math.min(v.need, v.have) + "/" + v.need : ""}</span>`}</button>`; }).join("");
+  $("skinVarBtn").textContent = `MODIFIER (${vars.filter(v => owned.includes(v.id)).length}/${vars.length}) ▾`;
   const q = questForReward("skin", sel.id);
   $("skinDetailState").innerHTML = sel.id === equipped ? "Équipé" : locked ? `Verrouillé — aperçu seulement${q ? `<div class="skin-quest">🏆 Quête « ${q.name} » : ${q.desc} (${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n})</div>` : ""}` : "Débloqué";
   const btn = $("skinSelectBtn");
   btn.disabled = locked || sel.id === equipped;
   btn.textContent = sel.id === equipped ? "ÉQUIPÉ" : locked ? "🔒 VERROUILLÉ" : "SÉLECTIONNER";
 }
+$("skinVarBtn").onclick = () => { $("skinVariants").classList.toggle("hidden"); audio.play("click"); };
+$("skinVariants").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (!b) return; audio.play("click"); previewSkin = b.dataset.v; lobbyChar?.setSkin(previewSkin); renderSkins(); });
 $("skinSelectBtn").onclick = () => { if (previewSkin) { net.social?.send("skin:select", previewSkin); audio.play("click"); } };
 
 // ---------- Quêtes : progression, récompenses (skins et emotes) ----------
@@ -285,9 +295,9 @@ function renderQuests() {
     return `<div class="q-tier">${(P.tiers || {})[t] || t}</div>` + list.map(q => {
       const have = Math.min(q.n, Math.floor(statValue(q.stat))), ok = q.done ?? done.has(q.id), pct = ok ? 100 : Math.round(have / q.n * 100);
       const r = q.reward || {}, em = r.type === "emote" ? EMOTES.find(e => e.id === r.id) : null;
-      const art = r.type === "skin" ? skinArt(r.id) : em ? em.icon : r.type === "mod" ? "🔧" : r.type === "bag" ? bagIcon(r.id) : "🎁";
+      const art = r.type === "skin" ? skinArt(r.id) : em ? em.icon : r.type === "mod" ? "🔧" : r.type === "bag" ? bagIcon(r.id) : r.type === "coat" ? "🎨" : "🎁";
       return `<div class="quest ${ok ? "done" : ""}"><div><div class="q-name">${ok ? "✔ " : ""}${q.name}</div><div class="q-desc">${q.desc}</div><div class="q-bar"><div style="width:${pct}%"></div></div><div class="q-prog">${ok ? "Terminée" : `${have} / ${q.n}`}</div></div>
-        <div class="q-reward"><div class="q-art">${art}</div><div>${r.type === "skin" ? (SKINS.find(s => s.id === r.id)?.name || r.id) : em ? em.label : r.type === "mod" ? "Mod d'arme" : r.type === "bag" ? (BAGS.find(b => b.id === r.id)?.name || r.id) : ""}<span class="muted">${r.type === "skin" ? "Skin" : r.type === "mod" ? "Mod" : r.type === "bag" ? "Sac à dos" : "Emote"}${ok ? " · débloqué" : ""}</span></div></div></div>`;
+        <div class="q-reward"><div class="q-art">${art}</div><div>${r.type === "skin" ? (SKINS.find(s => s.id === r.id)?.name || r.id) : em ? em.label : r.type === "mod" ? "Mod d'arme" : r.type === "bag" ? (BAGS.find(b => b.id === r.id)?.name || r.id) : r.type === "coat" ? (COATS.find(c => c.id === r.id)?.name || r.id) : ""}<span class="muted">${r.type === "skin" ? "Skin" : r.type === "mod" ? "Mod" : r.type === "bag" ? "Sac à dos" : r.type === "coat" ? "Revêtement" : "Emote"}${ok ? " · débloqué" : ""}</span></div></div></div>`;
     }).join("");
   }).join("");
 }
@@ -301,13 +311,14 @@ function availableEmotes() {
 // ---------- Casier : sous-onglets (une seule grille à la fois) et filtre débloqués / à débloquer ----------
 let lockerTab = "skins", lockerFilter = "all";
 function applyLockerFilter() {
-  const sel = { skins: "#skinGrid .skin", bags: "#bagGrid .bag", emotes: "#emoteGrid > *" }[lockerTab];
+  const sel = { skins: "#skinGrid .skin", bags: "#bagGrid .bag", emotes: "#emoteGrid > *", coats: "#coatGrid .bag" }[lockerTab];
   document.querySelectorAll(sel).forEach(el => { const locked = el.classList.contains("locked") || !!el.querySelector(".lock, svg.lock") || /🔒/.test(el.textContent) && !el.classList.contains("on");
     el.style.display = lockerFilter === "all" || (lockerFilter === "locked") === locked ? "" : "none"; });
   const cnt = (all, own) => `${own}/${all}`;
   const u = net.me?.unlocked || {};
   const set = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; }; // n'écrit que si ça change (sinon l'observateur boucle)
   set("ltSkins", cnt(SKINS.length, (u.skins || []).length)); set("ltBags", cnt(BAGS.length, (u.bags || []).length));
+  set("ltCoats", cnt(COATS.length, (u.coats || []).length));
   set("ltEmotes", cnt(EMOTES.length, EMOTES.filter(e => !e.quest || (u.emotes || []).includes(e.id)).length));
 }
 $("lockerTabs").addEventListener("click", e => { const b = e.target.closest("[data-lt]"); if (!b) return; lockerTab = b.dataset.lt;
@@ -320,6 +331,17 @@ function renderBags() {
   $("bagGrid").innerHTML = BAGS.map(b => { const ok = unl.includes(b.id), q = ok ? null : questForReward("bag", b.id);
     return `<button class="bag ${b.id === cur ? "on" : ""} ${ok ? "" : "locked"}" data-bag="${b.id}" title="${ok ? b.name : (q ? `Quête « ${q.name} » : ${q.desc}` : "Verrouillé")}"><span class="bi">${bagIcon(b.id)}</span><span class="bn">${b.name}</span><span class="bs">${b.id === cur ? "ÉQUIPÉ" : ok ? "Débloqué" : q ? `🔒 ${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n}` : "🔒"}</span></button>`; }).join("");
 }
+const COAT_SW = { none: "#2a2d31", camo_foret: "repeating-radial-gradient(circle at 30% 40%, #4a5a32 0 6px, #2e3a1e 6px 11px, #6a6a3a 11px 15px)", camo_urbain: "repeating-linear-gradient(90deg, #8a8e94 0 8px, #4a4e54 8px 14px, #c8ccd0 14px 19px)", carbone: "repeating-linear-gradient(45deg, #1a1c1e 0 4px, #2c2f33 4px 8px)", or: "linear-gradient(135deg, #ffe48a, #c8901a)", diamant: "linear-gradient(135deg, #e8f8ff, #7fc8ff, #e8f8ff)", neon: "linear-gradient(135deg, #15161a 40%, #3ad8ff 50%, #15161a 60%)", lave: "linear-gradient(135deg, #1c1410 35%, #ff5a10 50%, #1c1410 65%)", damas: "repeating-linear-gradient(170deg, #8a8a92 0 3px, #c8c8d0 3px 6px)" };
+function renderCoats() {
+  const unl = net.me?.unlocked?.coats || ["none"], cur = net.me?.coat || "none";
+  $("coatGrid").innerHTML = COATS.map(c => { const ok = unl.includes(c.id), q = ok ? null : questForReward("coat", c.id);
+    return `<button class="bag ${c.id === cur ? "on" : ""} ${ok ? "" : "locked"}" data-coat="${c.id}" title="${ok ? c.name : q ? `Quête « ${q.name} » : ${q.desc}` : "Verrouillé"}"><span class="coat-sw" style="background:${COAT_SW[c.id] || "#333"}"></span><span class="bn">${c.name}</span><span class="bs">${c.id === cur ? "ÉQUIPÉ" : ok ? "Débloqué" : q ? `🔒 ${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n}` : "🔒"}</span></button>`; }).join("");
+}
+$("coatGrid").addEventListener("click", e => {
+  const b = e.target.closest("[data-coat]"); if (!b) return;
+  if (b.classList.contains("locked")) { audio.play("error"); toast(b.title, "info"); return; }
+  net.social?.send("coat:select", b.dataset.coat); if (net.me) net.me.coat = b.dataset.coat; audio.play("equip"); renderCoats();
+});
 $("bagGrid").addEventListener("click", e => {
   const b = e.target.closest("[data-bag]"); if (!b) return;
   if (b.classList.contains("locked")) { audio.play("error"); toast(b.title, "info"); return; }
