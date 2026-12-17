@@ -792,8 +792,10 @@ export class Character {
       for (const n in target) { this.weights[n] += (target[n] - this.weights[n]) * k; this.actions[n]?.setEffectiveWeight(this.weights[n]); }
       const back = Math.abs(this.moveDir || 0) > 2.1 && sp > 0.4; // à reculons : la phase tourne à l'envers
       if (LOCO && moving) {
-        const stretch = 1 + Math.min(1, Math.max(0, (sp - 3.7) / 5.7)) * 0.32, stride = lerp(LOCO.walk.stride, LOCO.run.stride, runK) * stretch * (st === "crouchwalk" ? 0.7 : 1);
-        this.locoPhase = (((this.locoPhase || 0) + (back ? -1 : 1) * dt * sp / stride) % 1 + 1) % 1;
+        // cadence posée : proche de celle du modèle, elle n'augmente que doucement avec la vitesse (la foulée s'allonge à la place)
+        const nat = lerp(LOCO.walk.stride / LOCO.walk.dur, LOCO.run.stride / LOCO.run.dur, runK), cad0 = lerp(1 / LOCO.walk.dur, 1 / LOCO.run.dur, runK);
+        const cad = cad0 * Math.pow(Math.max(0.2, sp / nat), lerp(0.7, 0.15, runK)) * (st === "crouchwalk" ? 0.85 : 1);
+        this.locoPhase = (((this.locoPhase || 0) + (back ? -1 : 1) * dt * cad) % 1 + 1) % 1;
       }
       if (LOCO) {
         const ph = this.locoPhase || 0;
@@ -822,10 +824,10 @@ export class Character {
       const acc = (speed - (this.prevSpeed ?? speed)) / id; this.prevSpeed = speed;
       this.yawRateS = (this.yawRateS || 0) + (dy / id - (this.yawRateS || 0)) * Math.min(1, dt * 10);
       this.accS = (this.accS || 0) + (acc - (this.accS || 0)) * Math.min(1, dt * 6);
-      const wantLean = loco ? Math.max(-0.1, Math.min(0.12, this.accS * 0.012)) + (this.state === "sprint" ? 0.11 : this.state === "run" ? 0.045 : 0) : 0;
-      const wantBank = loco ? Math.max(-0.16, Math.min(0.16, -(dy / id) * Math.min(speed, 9) * 0.011)) : 0;
-      this.leanA = (this.leanA || 0) + (wantLean - (this.leanA || 0)) * Math.min(1, dt * 5);
-      this.bankA = (this.bankA || 0) + (wantBank - (this.bankA || 0)) * Math.min(1, dt * 6);
+      const wantLean = loco ? Math.max(-0.05, Math.min(0.06, this.accS * 0.005)) + (this.state === "sprint" ? 0.05 : this.state === "run" ? 0.02 : 0) : 0;
+      const wantBank = loco ? Math.max(-0.07, Math.min(0.07, -(dy / id) * Math.min(speed, 9) * 0.005)) : 0;
+      this.leanA = (this.leanA || 0) + (wantLean - (this.leanA || 0)) * Math.min(1, dt * 3);
+      this.bankA = (this.bankA || 0) + (wantBank - (this.bankA || 0)) * Math.min(1, dt * 3.5);
       const aimK = this.aiming ? 0.3 : 1; this.pivot.rotation.x += this.leanA * aimK; this.pivot.rotation.z += this.bankA * aimK;
     }
     if (this.proneW > 0.01) { // couché sur le ventre : corps à plat, appui sur les coudes
@@ -1012,7 +1014,9 @@ export class Character {
     }
     // Échelle : chaque main et chaque pied se posent VRAIMENT sur un barreau, et passent au barreau suivant à tour de rôle
     if (this.state === "ladder" && this.ladderInfo && !this.ragdoll && b.RightHand) {
-      const L = this.ladderInfo, s = this.root.position.y, ox = L.x + L.nx * 0.06, oz = L.z + L.nz * 0.06;
+      const L0 = this.ladderInfo, side0 = Math.sign((this.root.position.x - L0.x) * L0.nx + (this.root.position.z - L0.z) * L0.nz) || 1;
+      const L = { x: L0.x, z: L0.z, y0: L0.y0, nx: L0.nx * side0, nz: L0.nz * side0 }; // normale tournée vers le perso (certaines échelles sont enregistrées dans l'autre sens)
+      const s = this.root.position.y, ox = L0.x + L0.nx * 0.06, oz = L0.z + L0.nz * 0.06;
       hRight.set(-1, 0, 0).applyQuaternion(this.root.quaternion);
       const rungAt = y => L.y0 + 0.3 * Math.max(1, Math.round((y - L.y0) / 0.3));
       const grip = (offset, reach, lift, release) => { // cycle de 2 barreaux (0,6 m) : tenu, puis déplacé en arc vers 2 barreaux plus haut
