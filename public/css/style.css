@@ -748,7 +748,7 @@ body.inv-drop-out #inventory { outline: 2px dashed rgba(255,106,74,0.7); outline
 .pin-quest .pq-n { color: var(--muted); font-size: 11px; }
 .mini.pin { opacity: 0.5; } .mini.pin.on { opacity: 1; background: rgba(242,179,61,0.25); }
 .contract-list { margin-bottom: 10px; }
-.shop-col { width: min(560px, 44vw); } .shop-detail { right: 16px; width: 270px; top: auto; bottom: 24px; }
+.shop-col { width: min(560px, 44vw); } .shop-detail { position: fixed; right: 24px; width: 270px; top: auto; bottom: 24px; }
 
 /* Casier (refonte) */
 .locker-home { display: grid; grid-template-columns: repeat(2, minmax(180px, 260px)); gap: 14px; margin-top: 20px; }
