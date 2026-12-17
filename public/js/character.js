@@ -129,8 +129,7 @@ function emotePose(id, t) {
     case "fukjerk": { // coups de bassin en rythme, mains devant qui pompent
       const b = t * Math.PI * 2 * 2.1, th = s(b), hit = Math.max(0, th) ** 2, al = s(b * 0.5);
       return { arms: { R: [mix(RR, V(-0.35, -0.25, 0.9), env), mix(RF, V(-0.05, 0.25 + 0.55 * hit * (al > 0 ? 1 : 0.4), 0.95), env)], L: [mix(LR, V(0.35, -0.25, 0.9), env), mix(LF, V(0.05, 0.25 + 0.55 * hit * (al > 0 ? 0.4 : 1), 0.95), env)] },
-        legs: { R: [V(-0.2, -1, 0.12 - 0.22 * th * env), V(0.02, -1, 0.05 * th * env)], L: [V(0.2, -1, 0.12 - 0.22 * th * env), V(-0.02, -1, 0.05 * th * env)] },
-        thrust: 0.08 * th * env, drop: 0.06 * env, head: [0.22 * th * env, 0.1 * al * env], spine: [-0.22 * th * env, 0] }; }
+        drop: 0.04 * env }; }
     case "pullups": { // tractions à une barre imaginaire : bras tendus au-dessus de la tête, le corps monte et descend, jambes croisées
       const on = smooth(Math.min(1, t / 0.5)) * out, k = 0.5 - 0.5 * c(Math.max(0, t - 0.5) * 3.2), up = k * on;
       return { arms: { R: [V(-0.3, 0.9 - 0.9 * up, 0.25 + 0.4 * up), V(0.05, 0.98, 0.1)], L: [V(0.3, 0.9 - 0.9 * up, 0.25 + 0.4 * up), V(-0.05, 0.98, 0.1)] },
@@ -406,6 +405,7 @@ function neonLines(model) {
   NEON_TEX = new THREE.CanvasTexture(c); NEON_TEX.wrapS = NEON_TEX.wrapT = THREE.RepeatWrapping; NEON_TEX.colorSpace = THREE.SRGBColorSpace; NEON_TEX.userData = { shared: true };
   return NEON_TEX;
 }
+const tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion();
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3(), tmpD = new THREE.Vector3(),
   qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), qC = new THREE.Quaternion(), qD = new THREE.Quaternion(), qI = new THREE.Quaternion(),
   vRight = new THREE.Vector3(), ikHip = new THREE.Vector3(), ikT = new THREE.Vector3(), ikK = new THREE.Vector3(), ikHint = new THREE.Vector3(),
@@ -584,7 +584,7 @@ export class Character {
       const sky = new THREE.Group(), tailG = new THREE.ConeGeometry(0.07, 1.6, 8, 1, true); tailG.rotateZ(Math.PI / 2); tailG.translate(0.8, 0, 0);
       const tailM = new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
       const meteors = [];
-      for (let i = 0; i < 4; i++) { const g = new THREE.Group(), st = new THREE.Mesh(geo, mat); st.scale.setScalar(0.16); g.add(st, new THREE.Mesh(tailG, tailM)); sky.add(g); meteors.push({ g, st, t: -i * 0.9 }); }
+      for (let i = 0; i < 4; i++) { const g = new THREE.Group(), st = new THREE.Mesh(geo, mat); st.scale.setScalar(0.06); g.scale.setScalar(0.45); g.add(st, new THREE.Mesh(tailG, tailM)); sky.add(g); meteors.push({ g, st, t: -i * 0.9 }); }
       this.root.add(sky);
       this.starFx = { eyes, sky, meteors, geo, mat, tailG, tailM };
     }
@@ -596,9 +596,9 @@ export class Character {
     if (!on) { if (F.sky.visible) { F.sky.visible = false; for (const e of F.eyes) e.visible = false; } return; }
     for (const e of F.eyes) e.rotation.z += dt * 1.5;
     for (const m of F.meteors) { // traversent le ciel en diagonale au-dessus du joueur, puis recommencent
-      m.t += dt; const k = m.t / 1.6; m.g.visible = k >= 0 && k <= 1; if (k > 1.25) m.t = -Math.random() * 0.8;
+      m.t += dt; const k = m.t / 1.1; m.g.visible = k >= 0 && k <= 1; if (k > 1.25) m.t = -Math.random() * 0.8;
       if (!m.g.visible) continue;
-      const seed = m.seed ??= Math.random(); m.g.position.set(3.2 - k * 6.4, 2.9 - k * 0.7 + seed * 0.4, -1.5 + seed * 3); m.g.rotation.z = -0.24; m.st.rotation.z += dt * 4;
+      const seed = m.seed ??= Math.random(); m.g.position.set(1.1 - k * 2.2, 2.35 - k * 0.25 + seed * 0.15, -0.4 + seed * 0.8); m.g.rotation.z = -0.24; m.st.rotation.z += dt * 4;
     }
   }
   cancelEmote() { this.overlay = null; if (this.state === "emote") this.state = "idle"; if (this.pullBar) this.pullBar.visible = false; }
@@ -968,6 +968,12 @@ export class Character {
         this.bones[side + "Hand"].getWorldPosition(tmpA); target.lerp(tmpA, release);
         this.armIK(side, target, side === "Right");
       }
+    }
+    // FUKJERK : seul le bassin bascule d'avant en arrière (le buste et les jambes compensent : ils ne bougent pas)
+    if (this.overlay?.id === "fukjerk" && b.Hips && b.Spine && !this.ragdoll) {
+      const a = Math.sin(this.overlay.t * Math.PI * 2 * 2.1) * 0.22 * this.overlayW, q = tmpQ.setFromAxisAngle(tmpA.set(1, 0, 0), a), qi = tmpQ2.copy(q).invert();
+      b.Hips.quaternion.multiply(q);
+      for (const c of [b.Spine, b.LeftUpLeg, b.RightUpLeg]) if (c) c.quaternion.premultiply(qi);
     }
     // tractions : les mains agrippent vraiment la barre
     if (this.overlay?.id === "pullups" && this.pullBar?.visible && !this.ragdoll && b.RightHand) {

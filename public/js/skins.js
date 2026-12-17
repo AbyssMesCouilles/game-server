@@ -427,8 +427,6 @@ export function buildModel(name, bones) {
     for (const [x, c] of [[-0.17, "#d82a2a"], [0.17, "#f0c020"], [0.1, "#3a3d42"]]) { onBone(bones.Hips, s => new RoundedBoxGeometry(0.07 / s, 0.12 / s, 0.06 / s, 2, 0.01 / s), M.toolbelt, x, -0.02, 0.06); onBone(bones.Hips, s => new THREE.CylinderGeometry(0.008 / s, 0.008 / s, 0.12 / s, 6), c, x, 0.06, 0.07); } }
   if (M.kneepads) for (const side of ["Left", "Right"]) onBone(bones[side + "Leg"], s => new RoundedBoxGeometry(0.1 / s, 0.1 / s, 0.05 / s, 2, 0.015 / s), M.kneepads, 0, 0.02, 0.07);
   if (M.varsity) { // veste "varsity" : bords côtelés rayés, écussons sur la poitrine et les manches
-    // bord côtelé du bas : une bande qui épouse le torse carré (avant : un anneau rond qui dépassait du bassin)
-    for (const [y, c] of [[-0.13, M.varsity[0]], [-0.155, M.varsity[1]]]) onBone(bones.Spine1 || bones.Spine2, s => new RoundedBoxGeometry(0.355 / s, 0.022 / s, 0.235 / s, 2, 0.008 / s), c, 0, y, 0);
     onBone(bones.Spine2, s => new THREE.TorusGeometry(0.09 / s, 0.018 / s, 6, 20), M.varsity[0], 0, 0.2, 0.03, 1.3);
     const P = M.patches;
     onBone(bones.Spine2, s => new THREE.BoxGeometry(0.11 / s, 0.1 / s, 0.008 / s), P[0], 0.1, 0.04, 0.15); onBone(bones.Spine2, s => new THREE.BoxGeometry(0.06 / s, 0.05 / s, 0.008 / s), P[1], -0.1, -0.14, 0.15);
