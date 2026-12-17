@@ -988,10 +988,10 @@ export class PlaygroundGame {
   }
 
   simulate(dt) {
-    const f = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)), r = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
+    const f = (this.mvF ??= new THREE.Vector3()).set(Math.sin(this.yaw), 0, Math.cos(this.yaw)), r = (this.mvR ??= new THREE.Vector3()).set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
     const ix = (this.isDown("right") ? 1 : 0) - (this.isDown("left") ? 1 : 0), iz = (this.isDown("forward") ? 1 : 0) - (this.isDown("back") ? 1 : 0);
-    const wish = f.clone().multiplyScalar(iz).add(r.multiplyScalar(ix)); if (wish.lengthSq() > 0) wish.normalize();
-    this.moveDirFlat = wish.lengthSq() > 0 ? wish.clone() : null;
+    const wish = (this.mvWish ??= new THREE.Vector3()).copy(f).multiplyScalar(iz).add(r.multiplyScalar(ix)); if (wish.lengthSq() > 0) wish.normalize();
+    this.moveDirFlat = wish.lengthSq() > 0 ? (this.mvFlat ??= new THREE.Vector3()).copy(wish) : null;
     const moving = wish.lengthSq() > 0 && !this.wheel.open;
     this.stun = Math.max(0, this.stun - dt);
     this.aiming = this.isDown("aim") && !this.climb && !this.mantle && this.stunT <= 0 && !this.invOpen;
@@ -1272,9 +1272,10 @@ export class PlaygroundGame {
       root.visible = visible;
       // mode performance : les joueurs lointains sont animés une image sur deux (le temps est cumulé, rien ne ralentit)
       r.accDt = (r.accDt || 0) + dt; r.accMove = (r.accMove || 0) + moved;
-      const d2 = root.position.distanceToSquared(this.camera.position), far = this.perf && !ragging && d2 > 625;
+      // joueurs lointains animés moins souvent (le temps est cumulé : rien ne ralentit) : 1 image sur 2 au-delà de 25 m, 1 sur 3 au-delà de 45 m
+      const d2 = root.position.distanceToSquared(this.camera.position), every = ragging ? 1 : d2 > 2025 ? 3 : d2 > 625 ? 2 : 1, far = every > 1;
       r.char.lod = d2 > 400; // à plus de 20 m : doigts figés (invisibles à cette distance)
-      if ((visible && (!far || (this.frame + (r.idx ??= Math.floor(Math.random() * 2))) % 2 === 0)) || this.frame % 15 === 0) {
+      if ((visible && (!far || (this.frame + (r.idx ??= Math.floor(Math.random() * 3))) % every === 0)) || this.frame % 15 === 0) {
         r.char.update(r.accDt, r.accMove / Math.max(r.accDt, 1e-3)); r.accDt = 0; r.accMove = 0;
       }
       const a = r.state.anim;
@@ -1317,8 +1318,8 @@ export class PlaygroundGame {
       sphere.center.set(root.position.x, root.position.y + 1, root.position.z);
       const vis = rag || this.frustum.intersectsSphere(sphere); root.visible = vis;
       o.acc = (o.acc || 0) + dt;
-      const far = root.position.distanceToSquared(this.camera.position) > 900;
-      if (vis && (!far || this.frame % 2 === 0)) { o.char.lod = true; o.char.update(o.acc, o.speed || 0); o.acc = 0; }
+      const d2 = root.position.distanceToSquared(this.camera.position), every = rag ? 1 : d2 > 1600 ? 3 : d2 > 400 ? 2 : 1;
+      if (vis && (this.frame + (o.idx ??= Math.floor(Math.random() * 3))) % every === 0) { o.char.lod = true; o.char.update(o.acc, o.speed || 0); o.acc = 0; }
     }
   }
 
@@ -1339,8 +1340,9 @@ export class PlaygroundGame {
 
     // Pivot : la tête, ou le corps en ragdoll (à terre : au ras du sol)
     const headY = this.prone ? 0.45 : this.downT > 0 ? 0.5 : scoped ? (this.crouching ? 1.12 : 1.6) : this.slide ? 0.85 : this.crouching ? 1.08 : 1.55;
-    let tgt = rag ? rag.P[0].clone().add(new THREE.Vector3(0, 0.5, 0)) : new THREE.Vector3(this.pos.x, this.pos.y + headY, this.pos.z);
-    const sp = this.spectateTarget(); if (sp) tgt = sp.char.root.position.clone().setY(sp.char.root.position.y + 1.55); // spectateur : on suit un joueur
+    const tgt = this.camTgt ??= new THREE.Vector3(); // vecteurs réutilisés (avant : recréés à chaque image)
+    if (rag) tgt.copy(rag.P[0]).setY(rag.P[0].y + 0.5); else tgt.set(this.pos.x, this.pos.y + headY, this.pos.z);
+    const sp = this.spectateTarget(); if (sp) tgt.copy(sp.char.root.position).setY(sp.char.root.position.y + 1.55); // spectateur : on suit un joueur
     const pv = this.camPivot, kxz = Math.min(1, dt * (rag ? 8 : 30));
     pv.x += (tgt.x - pv.x) * kxz; pv.z += (tgt.z - pv.z) * kxz;
     const dy = tgt.y - pv.y; pv.y += dy * Math.min(1, dt * (rag ? 8 : this.onGround && Math.abs(dy) < 0.6 ? 9 : 18)); // marches : la caméra monte et descend en douceur
@@ -1372,9 +1374,9 @@ export class PlaygroundGame {
 
     const pitch = clamp(this.pitch + this.kick.pitch + shPitch + swP, -1.5, 1.5), yaw = this.yaw + shYaw + this.kick.yaw + swY;
     const cp = Math.cos(pitch);
-    const dir = new THREE.Vector3(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp);
-    const right = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw));
-    const origin = pv.clone().addScaledVector(right, shoulder + bobX + (this.leanK || 0) * 0.6); origin.y += bobY + this.dip - Math.abs(this.leanK || 0) * 0.08; // peek : la caméra suit la tête
+    const dir = (this.camDir ??= new THREE.Vector3()).set(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp);
+    const right = (this.camRight ??= new THREE.Vector3()).set(-Math.cos(yaw), 0, Math.sin(yaw));
+    const origin = (this.camOrigin ??= new THREE.Vector3()).copy(pv).addScaledVector(right, shoulder + bobX + (this.leanK || 0) * 0.6); origin.y += bobY + this.dip - Math.abs(this.leanK || 0) * 0.08; // peek : la caméra suit la tête
     // Collision caméra
     let want = targetDist;
     const hit = this.world.raycast(origin, this.v3.copy(dir).negate(), targetDist + 0.3);
@@ -1389,8 +1391,10 @@ export class PlaygroundGame {
     const sun = this.world.sun, sx = Math.round(pv.x / 2) * 2, sz = Math.round(pv.z / 2) * 2;
     sun.target.position.set(sx, 0, sz); sun.position.copy(sun.target.position).add(this.world.sunOffset);
     const rs = this.renderer.shadowMap; rs.autoUpdate = false;
-    this.shadowSkip = (this.shadowSkip || 0) + 1;
-    if (this.shadowSkip >= (this.dtAvg < 1 / 100 ? 2 : 1)) { rs.needsUpdate = true; this.shadowSkip = 0; }
+    // recalcul des ombres (≈ 20 % du travail de la carte graphique) : 1 image sur 2 dès 50 images/s, 1 sur 3 au-delà de 150 ;
+    // tout de suite si la zone d'ombre se décale (sinon l'ombre « saute »)
+    this.shadowSkip = (this.shadowSkip || 0) + 1; const moved = sx !== this.shadowX || sz !== this.shadowZ; this.shadowX = sx; this.shadowZ = sz;
+    if (moved || this.shadowSkip >= (this.dtAvg < 1 / 150 ? 3 : this.dtAvg < 1 / 50 ? 2 : 1)) { rs.needsUpdate = true; this.shadowSkip = 0; }
   }
 
   updateHud(dt) {
