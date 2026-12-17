@@ -76,7 +76,7 @@ async function token() {
 // Toutes les 1,8 s (9 s si l'onglet est caché), + une vérification juste à la fin du morceau ; 429 = on ralentit.
 let spEndTimer = null, spLast = "", spBackoff = 0;
 function poll(cb) {
-  const send = np => { const k = np ? np.title + "|" + np.artist + "|" + (np.art || "").length : ""; if (k !== spLast) { spLast = k; cb(np); } };
+  const send = np => { const k = np ? np.title + "|" + np.artist + "|" + (np.art || "").length + "|" + (np.ctx?.name || "") : ""; if (k !== spLast) { spLast = k; cb(np); } };
   const tick = async () => {
     if (Date.now() < spBackoff) return;
     const at = await token(); if (!at) { spState = "error"; spErr = "session expirée, reconnecte Spotify"; return send(null); }
@@ -90,6 +90,7 @@ function poll(cb) {
       if (!(d.is_playing && it)) return send(null);
       const np = { title: it.name, artist: (it.artists || []).map(a => a.name).join(", "), album: it.album?.name || "", art: it.album?.images?.[it.album.images.length - 1]?.url || "", url: it.external_urls?.spotify || "", local: !!it.is_local };
       if (!np.art) np.art = localCover(np) || await findCover(np, at) || await playlistCover(d.context, at); // fichier local : la pochette perso, sinon le même titre sur Spotify, sinon la cover de la playlist jouée // fichier local : pochette mise par le joueur, sinon celle du même titre sur Spotify
+      np.ctx = await contextInfo(d.context, it, at); // d'où joue la musique : playlist, album, artiste
       send(np);
     } catch {}
   };
@@ -140,13 +141,23 @@ async function findCover(np, at) {
 }
 
 
-/** Cover de la playlist en cours (celle que le joueur a mise sur Spotify) : dernier recours pour les fichiers locaux. */
+/** Infos de la playlist (nom, lien, cover), gardées en mémoire. */
 const plCache = new Map();
-async function playlistCover(ctx, at) {
-  if (ctx?.type !== "playlist" || !ctx.uri) return "";
+async function playlistInfo(ctx, at) {
+  if (ctx?.type !== "playlist" || !ctx.uri) return null;
   const id = ctx.uri.split(":").pop(); if (plCache.has(id)) return plCache.get(id);
-  let art = "";
-  try { const r = await fetch(`https://api.spotify.com/v1/playlists/${encodeURIComponent(id)}/images`, { headers: { Authorization: "Bearer " + at } });
-    if (r.ok) { const imgs = await r.json(); art = (Array.isArray(imgs) ? imgs : []).sort((a, b) => (a.width || 999) - (b.width || 999)).find(i => (i.width || 300) >= 60)?.url || imgs?.[0]?.url || ""; } } catch {}
-  plCache.set(id, art); return art;
+  let info = null;
+  try { const r = await fetch(`https://api.spotify.com/v1/playlists/${encodeURIComponent(id)}?` + new URLSearchParams({ fields: "name,external_urls,images" }), { headers: { Authorization: "Bearer " + at } });
+    if (r.ok) { const j = await r.json(), imgs = (j.images || []).slice().sort((a, b) => (a.width || 999) - (b.width || 999));
+      info = { name: j.name || "", url: j.external_urls?.spotify || "", art: (imgs.find(i => (i.width || 300) >= 60) || imgs[0])?.url || "" }; } } catch {}
+  plCache.set(id, info); return info;
+}
+async function playlistCover(ctx, at) { return (await playlistInfo(ctx, at))?.art || ""; }
+async function contextInfo(ctx, it, at) {
+  if (!ctx) return null;
+  if (ctx.type === "playlist") { const p = await playlistInfo(ctx, at); return p?.name ? { type: "playlist", name: p.name, url: p.url } : null; }
+  if (ctx.type === "album") return it.album?.name ? { type: "album", name: it.album.name, url: ctx.external_urls?.spotify || "" } : null;
+  if (ctx.type === "artist") { const a = (it.artists || []).find(x => ctx.uri?.endsWith(x.id)) || it.artists?.[0]; return a ? { type: "artist", name: a.name, url: ctx.external_urls?.spotify || "" } : null; }
+  if (ctx.type === "collection") return { type: "collection", name: "Titres likés", url: "" };
+  return null;
 }
