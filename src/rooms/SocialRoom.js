@@ -150,6 +150,27 @@ class SocialRoom extends Room {
       target.client.send("partyInvite", { partyId: party.id, from: me.name, inGame: !!party.roomId });
       client.send("toast", { type: "ok", text: "Invitation envoyée." });
     });
+    // demander à rejoindre le salon d'un ami : le chef de ce salon approuve ou refuse
+    this.onMessage("party:request", (client, friendId) => {
+      const me = client.userData.acc, fo = this.online.get(String(friendId));
+      if (!me.friends.has(String(friendId)) || !fo) return client.send("toast", { type: "error", text: "Cet ami n'est pas en ligne." });
+      const party = this.parties.get(fo.partyId); if (!party) return;
+      if (party.members.has(me.id)) return client.send("toast", { type: "info", text: "Tu es déjà dans ce salon." });
+      const leader = this.online.get(party.leader); if (!leader) return;
+      party.requests ||= new Map(); const last = party.requests.get(me.id) || 0;
+      if (Date.now() - last < 15000) return client.send("toast", { type: "info", text: "Demande déjà envoyée, patiente un peu." });
+      party.requests.set(me.id, Date.now());
+      leader.client.send("partyRequest", { partyId: party.id, id: me.id, name: me.name });
+      client.send("toast", { type: "ok", text: "Demande envoyée au chef du salon." });
+    });
+    this.onMessage("party:approve", (client, m = {}) => {
+      const me = client.userData.acc, o = this.online.get(me.id), party = this.parties.get(o?.partyId), id = String(m.id || "");
+      if (!party || party.leader !== me.id || !party.requests?.has(id)) return;
+      party.requests.delete(id); const target = this.online.get(id); if (!target) return;
+      if (!m.ok) return target.client.send("toast", { type: "info", text: `${me.name} a refusé ta demande.` });
+      party.invited.add(id); const room = party.roomId && registry.rooms.get(party.roomId); if (room) room.allow(id);
+      target.client.send("partyApproved", { partyId: party.id, by: me.name, inGame: !!party.roomId });
+    });
     this.onMessage("party:accept", (client, partyId) => {
       const me = client.userData.acc, party = this.parties.get(partyId);
       if (!party) return client.send("toast", { type: "error", text: "Ce salon n'existe plus." });

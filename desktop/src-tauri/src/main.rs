@@ -4,6 +4,8 @@
 use std::fs;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
+mod cpu;
+
 /// Fichier de réglages du lanceur (lu AVANT de créer la fenêtre : la VSync se règle au démarrage du moteur).
 fn config_path(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join("launcher.json"))
@@ -21,6 +23,10 @@ fn restart_app(app: tauri::AppHandle) {
     app.restart();
 }
 
+/// Processeur détecté et cœurs choisis (affiché dans les paramètres).
+#[tauri::command]
+fn cpu_info() -> String { cpu::info() }
+
 /// Fermeture immédiate du jeu (bouton Quitter) : ne dépend pas du réseau ni de la page.
 #[tauri::command]
 fn quit_app(app: tauri::AppHandle) {
@@ -29,7 +35,7 @@ fn quit_app(app: tauri::AppHandle) {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![set_vsync, restart_app, quit_app])
+        .invoke_handler(tauri::generate_handler![set_vsync, restart_app, quit_app, cpu_info])
         .setup(|app| {
             let vsync = config_path(app.handle())
                 .and_then(|p| fs::read_to_string(p).ok())
@@ -57,6 +63,7 @@ fn main() {
                 .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
                 .additional_browser_args(&args)
                 .build()?;
+            cpu::start(); // priorité, pas d'économie d'énergie, meilleurs cœurs (en arrière-plan)
             Ok(())
         })
         .run(tauri::generate_context!())

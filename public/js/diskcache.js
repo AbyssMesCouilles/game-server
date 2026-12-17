@@ -2,14 +2,14 @@
 // même après avoir éteint le PC. Complète le cache de shaders du navigateur.
 // - textures procédurales (sols, murs, caisses…) : redessinées une seule fois, puis relues
 // - décor construit de chaque carte (géométries fusionnées) : plus besoin de le reconstruire
-const DB = "proto-cache", VER = 1;
+const DB = "proto-cache", VER = 2;
 let dbp = null;
 function db() {
   if (dbp) return dbp;
   dbp = new Promise(res => {
     try {
       const r = indexedDB.open(DB, VER);
-      r.onupgradeneeded = () => { const d = r.result; for (const s of ["tex", "world"]) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s); };
+      r.onupgradeneeded = () => { const d = r.result; for (const s of ["tex", "world", "img"]) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s); };
       r.onsuccess = () => res(r.result); r.onerror = () => res(null); r.onblocked = () => res(null);
     } catch { res(null); }
   });

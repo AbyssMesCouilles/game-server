@@ -10,6 +10,10 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 
+# Réglages du processeur (priorité, économie d'énergie, meilleurs cœurs) : appels Windows directs, sans dépendance lourde
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_System_SystemInformation", "Win32_System_Kernel"] }
+
 # Compilation optimisée au maximum pour la version finale
 [profile.release]
 opt-level = "s"   # exe plus petit (le jeu lui-même tourne dans le moteur WebView2)

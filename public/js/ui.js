@@ -30,6 +30,8 @@ export function openSettings(tab) {
 export function closeSettings() { stopListening(); $("settings").classList.add("hidden"); audio.play("close"); }
 export const settingsOpen = () => !$("settings").classList.contains("hidden");
 
+let cpuInfo = null;
+const cpuText = () => !cpuInfo ? "détection…" : cpuInfo.mode === "x3d" ? `Ryzen X3D : ${cpuInfo.chosen} cœurs du CCD avec le cache 3D (sur ${cpuInfo.logical})` : cpuInfo.mode === "hybrid" ? `Intel hybride : ${cpuInfo.chosen} cœurs performance (sur ${cpuInfo.logical})` : cpuInfo.logical ? `Tous les cœurs (${cpuInfo.logical}) : déjà tous identiques` : "—";
 function slider(key, label, min, max, unit = "") {
   return `<div class="set-row"><label>${label}</label><div class="ctrl"><input type="range" min="${min}" max="${max}" value="${settings[key]}" data-key="${key}"><span class="val">${settings[key]}${unit}</span></div></div>`;
 }
@@ -58,7 +60,9 @@ function renderSettings() {
     slider("aimSensitivity", "Sensibilité en visée (% de la normale)", 10, 150, "%") +
     slider("scopeSensitivity", "Sensibilité avec lunette (% de la normale)", 5, 150, "%") +
     sec("ATH (affichage tête haute)") +
-    tog("showFps", "Afficher les FPS") + tog("showPing", "Afficher le ping") + tog("showFrameTime", "Afficher le frame time");
+    tog("showFps", "Afficher les FPS") + tog("showPing", "Afficher le ping") + tog("showFrameTime", "Afficher le frame time") +
+    (isDesktop ? sec("Processeur") + `<div class="set-row"><label>Cœurs utilisés par le jeu <span class="note">priorité haute, pas de bridage d'économie d'énergie</span></label><span class="muted" id="cpuInfo">${cpuText()}</span></div>` : "");
+  if (isDesktop && !cpuInfo) window.__TAURI__?.core?.invoke?.("cpu_info").then(t => { try { cpuInfo = JSON.parse(t); } catch { cpuInfo = {}; } const el = document.getElementById("cpuInfo"); if (el) el.textContent = cpuText(); }).catch(() => {});
   $("stab-audio").innerHTML = slider("volMaster", "Volume général", 0, 100, "%") + slider("volSfx", "Effets sonores", 0, 100, "%") + slider("volMusic", "Musique", 0, 100, "%") +
     `<div class="set-row"><label>Couper le son quand la fenêtre n'est pas active</label><button class="toggle ${settings.muteUnfocused ? "on" : ""}" data-key="muteUnfocused"></button></div>` +
     `<div class="set-row"><label>Battements de cœur quand la vie est basse</label><button class="toggle ${settings.heartbeat ? "on" : ""}" data-key="heartbeat"></button></div>`;
@@ -156,6 +160,7 @@ export function renderFriends(data, { party, onAction, onProfile }) {
     const btns = [], mine = inParty.has(f.id);
     if (f.online && !mine) btns.push(["Inviter", "accent", "invite", "L'inviter dans ton salon"]);
     if (f.online && !mine && f.partyPublic) btns.push(["Rejoindre", "ok", "join", "Son salon est public"]);
+    else if (f.online && !mine) btns.push(["Demander", "", "request", "Demander à rejoindre son groupe"]);
     btns.push(["✕", "", "remove", "Retirer de mes amis"]);
     let st = !f.online ? "Hors ligne" : f.status === "playground" ? "En Playground" : "Dans le lobby";
     if (mine) st += " · dans ton salon";

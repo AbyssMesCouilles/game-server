@@ -7,6 +7,8 @@ import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setLiteSkins } 
 import { BAGS, bagIcon, SKIN_STYLES, baseSkinId, skinStyleOf } from "./skins.js";
 import COATS from "../../shared/coats.json";
 import { buildLobbyStage, loadMapData, setLiteWorld, VARIANTS, getWorld, loadTextureCache, loadWorldCache } from "./world.js"; // getWorld : aussi pour précharger la carte
+// cache des images, sons, modèle et polices (service worker) : les menus se chargent depuis le disque
+if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !/[?&]nosw/.test(location.search)) navigator.serviceWorker.register("sw.js").catch(() => {});
 // textures déjà enregistrées sur le disque : chargées dès le démarrage (en parallèle du reste)
 const texCacheReady = loadTextureCache().catch(() => 0);
 const waitTex = () => Promise.race([texCacheReady, new Promise(r => setTimeout(r, 400))]);
@@ -16,6 +18,7 @@ import { toast, initSettingsUI, openSettings, closeSettings, settingsOpen, isReb
 import { initModsUI, openMods, closeMods, modsOpen } from "./modsui.js";
 import S from "../../shared/stats.js";
 import { itemIcon } from "./items.js";
+import { cacheGet, cachePut } from "./diskcache.js";
 import { BANNERS, TAGS, PRAR_COL, PRAR_NAME, bannerStyle, tagHtml, pfpHtml, shrinkImage, initSpotify, spotifyAvailable, spotifyLinked, spotifyStatus, setLocalCover, linkSpotify, unlinkSpotify, esc as pesc } from "./profile.js";
 
 const $ = id => document.getElementById(id);
@@ -156,6 +159,11 @@ async function connect(name) {
     room.onMessage("partyInvite", inv => toast(`${inv.from} t'invite dans son salon${inv.inGame ? " (en jeu)" : ""}`, "invite", {
       timeout: 20000, actions: [{ label: "Rejoindre", cls: "ok", onClick: () => net.social?.send("party:accept", inv.partyId) }],
     }));
+    room.onMessage("partyRequest", r => toast(`${r.name} demande à rejoindre ton salon`, "invite", { timeout: 30000, actions: [
+      { label: "Accepter", cls: "ok", onClick: () => net.social?.send("party:approve", { id: r.id, ok: true }) },
+      { label: "Refuser", cls: "danger", onClick: () => net.social?.send("party:approve", { id: r.id, ok: false }) }] }));
+    room.onMessage("partyApproved", a => toast(`${a.by} a approuvé votre demande, rejoindre ?${a.inGame ? " (en jeu)" : ""}`, "invite", { timeout: 30000, actions: [
+      { label: "Rejoindre", cls: "ok", onClick: () => net.social?.send("party:accept", a.partyId) }] }));
     room.onMessage("party:goto", ({ roomId, by }) => {
       if (net.game?.roomId === roomId) return;
       toast(`${by || "Le chef"} lance la partie…`, "info", { timeout: 2500 });
@@ -497,13 +505,43 @@ let shop = null, shopSel = null;
 const RAR_COL = { easy: "#4fd18b", medium: "#46b6ff", hard: "#a26bff", epic: "#ffa040", super: "#ffe600" }, TYPE_NAME = { skin: "Skin", bag: "Sac à dos", emote: "Emote", coat: "Revêtement", banner: "Bannière", tag: "Tag" };
 const left = ms => { const h = Math.max(0, Math.floor(ms / 3600000)), m = Math.max(0, Math.floor(ms / 60000) % 60), d = Math.floor(h / 24); return d >= 1 ? `${d} j ${h % 24} h` : `${h} h ${String(m).padStart(2, "0")} min`; };
 const owns = it => ((net.me?.unlocked || {})[{ skin: "skins", bag: "bags", emote: "emotes", coat: "coats", banner: "banners", tag: "tags" }[it.type]] || []).includes(it.id);
-function shopArt(it) { if (it.type === "banner") return `<span class="sa-ban" style="${bannerStyle(it.id)}"></span>`; if (it.type === "tag") return `<span class="sa-tag">${tagHtml(it.id)}</span>`; if (it.type === "skin") return skinArt(it.id); if (it.type === "bag") return `<span class="sa-ico">${bagIcon(it.id)}</span>`; if (it.type === "emote") return `<span class="sa-ico">${EMOTES.find(e => e.id === it.id)?.icon || "💃"}</span>`; return `<span class="coat-sw big" style="background:${COAT_SW[it.id] || "#333"}"></span>`; }
+// ---------- Portraits 3D des skins (boutique) : le skin dans une pose stylée, rendu une fois puis gardé (mémoire + disque) ----------
+const portraits = new Map(), portraitWait = new Map(); let portraitVer = null, portraitQ = Promise.resolve();
+const POSES = [["flex", 1.1], ["victory", 0.9], ["salute", 0.8], ["guitar", 1.3], ["dj", 1.0], ["disco", 1.4], ["selfie", 1.0], ["boxe", 0.9]];
+function skinPortrait(id) {
+  if (portraits.has(id)) return Promise.resolve(portraits.get(id));
+  if (portraitWait.has(id)) return portraitWait.get(id);
+  const job = portraitQ = portraitQ.then(async () => {
+    portraitVer ??= await fetch("version").then(r => r.json()).then(v => v.version).catch(() => "dev");
+    const key = "pose2:" + portraitVer + ":" + id, disk = await cacheGet("img", key);
+    if (disk instanceof Blob) { const url = URL.createObjectURL(disk); portraits.set(id, url); return url; }
+    const W = 240, H = 320, rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 }), sc = new THREE.Scene();
+    sc.add(new THREE.HemisphereLight(0xffffff, 0x3a4050, 2.0)); const key2 = new THREE.DirectionalLight(0xffffff, 2.2); key2.position.set(2, 3, 4); sc.add(key2); const rim = new THREE.DirectionalLight(0x9fc4ff, 1.4); rim.position.set(-3, 2, -3); sc.add(rim);
+    const c = new Character(id), [emote, at] = POSES[[...String(id)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % POSES.length];
+    c.root.rotation.y = 0.45; sc.add(c.root); c.update(0.016); c.playEmote(emote); for (let t = 0; t < at; t += 0.05) c.update(0.05);
+    const cam = new THREE.PerspectiveCamera(27, W / H, 0.1, 30); cam.position.set(0.15, 1.1, 3.95); cam.lookAt(0, 0.96, 0);
+    const old = renderer.getRenderTarget(), oc = renderer.getClearColor(new THREE.Color()), oa = renderer.getClearAlpha(), sm = renderer.shadowMap.enabled;
+    renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc, cam);
+    const px = new Uint8Array(W * H * 4); renderer.readRenderTargetPixels(rt, 0, 0, W, H, px); renderer.setRenderTarget(old); renderer.setClearColor(oc, oa);
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d"), im = g.createImageData(W, H);
+    for (let y = 0; y < H; y++) im.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+    g.putImageData(im, 0, 0); c.dispose(); rt.dispose();
+    const blob = await new Promise(r => cv.toBlob(r, "image/png")); if (blob) cachePut("img", key, blob);
+    const url = blob ? URL.createObjectURL(blob) : cv.toDataURL(); portraits.set(id, url); return url;
+  }).catch(() => null);
+  portraitWait.set(id, job); return job;
+}
+/** Remplit les <img data-portrait> d'un conteneur dès que leur portrait est prêt. */
+function fillPortraits(root) { for (const im of root.querySelectorAll("img[data-portrait]")) { const id = im.dataset.portrait; if (portraits.has(id)) { im.src = portraits.get(id); im.classList.add("ready"); continue; } skinPortrait(id).then(u => { if (u && im.isConnected) { im.src = u; im.classList.add("ready"); } }); } }
+function shopArt(it) {
+  if (it.type === "skin") return `<img class="sc-portrait ${portraits.has(it.id) ? "ready" : ""}" data-portrait="${it.id}" alt="" ${portraits.has(it.id) ? `src="${portraits.get(it.id)}"` : ""}>`; if (it.type === "banner") return `<span class="sa-ban" style="${bannerStyle(it.id)}"></span>`; if (it.type === "tag") return `<span class="sa-tag">${tagHtml(it.id)}</span>`; if (it.type === "skin") return skinArt(it.id); if (it.type === "bag") return `<span class="sa-ico">${bagIcon(it.id)}</span>`; if (it.type === "emote") return `<span class="sa-ico">${EMOTES.find(e => e.id === it.id)?.icon || "💃"}</span>`; return `<span class="coat-sw big" style="background:${COAT_SW[it.id] || "#333"}"></span>`; }
 function renderShop() {
   if (!shop) return; $("shopCoins").textContent = `🪙 ${net.me?.coins ?? shop.coins}`; $("shopTimer").textContent = `Nouvelle boutique dans ${left(shop.next - Date.now())}`;
   const card = it => `<button class="shop-card ${shopSel?.id === it.id ? "on" : ""} ${owns(it) ? "owned" : ""}" data-shop="${it.id}" style="--rc:${RAR_COL[it.rar] || "#888"}"><div class="sc-art">${shopArt(it)}</div><div class="sc-name">${it.name}</div><div class="sc-type">${TYPE_NAME[it.type]}</div><div class="sc-price">${owns(it) ? "✔ POSSÉDÉ" : `🪙 ${it.price}`}</div></button>`;
   const wk = shop.items.filter(x => x.weekly), day = shop.items.filter(x => !x.weekly);
   $("shopGrid").innerHTML = (wk.length ? `<div class="shop-sec weekly">⭐ SPÉCIAL DE LA SEMAINE <span class="muted">— encore ${left(wk[0].ends - Date.now())}</span></div>` + wk.map(it => card(it).replace('class="shop-card', 'class="shop-card weekly')).join("") : "")
     + `<div class="shop-sec">BOUTIQUE DU JOUR</div>` + day.map(card).join("");
+  fillPortraits($("shopGrid"));
   if (shopSel) { const it = shopSel;
     $("shopDetail").innerHTML = `<div class="sd-type" style="color:${RAR_COL[it.rar]}">${TYPE_NAME[it.type]}</div><div class="sd-name">${it.name}</div><div class="muted">Encore en boutique : ${left(it.ends - Date.now())}</div>
       ${it.type === "banner" ? `<div class="sd-banner" style="${bannerStyle(it.id)}"><div class="sd-bp">${pfpHtml(net.me, 46)}<b>${pesc(net.me?.name)}</b>${tagHtml(net.me?.tag, true)}</div></div>` : it.type === "tag" ? `<div class="sd-tagprev">${pfpHtml(net.me, 40)}<b>${pesc(net.me?.name)}</b>${tagHtml(it.id)}</div>` : ""}
@@ -1092,6 +1130,7 @@ function friendAction(act, f) {
   if (act === "decline") s.send("friend:decline", f.id);
   if (act === "remove") { if (confirm(`Retirer ${f.name} de tes amis ?`)) s.send("friend:remove", f.id); }
   if (act === "invite") s.send("party:invite", f.id);
+  if (act === "request") s.send("party:request", f.id);
   if (act === "join" && f.partyId) s.send("party:join", f.partyId);
 }
 $("addFriendForm").onsubmit = e => {
