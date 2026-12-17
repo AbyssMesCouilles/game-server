@@ -59,7 +59,7 @@ function applyGraphics() {
 }
 addEventListener("resize", applyGraphics);
 onSettingsChange(k => {
-  if (k === "dynRes") { dynScale = 1; applyGraphics(); }
+  if (k === "dynRes" || k === "fpsCap" || k === "lobbyFps") { dynScale = 1; dynSlow = dynFast = 0; } // nouveau plafond : on repart de la pleine résolution, sans oscillation
   if (k === "fullscreenSync") return;
   if (k === "perfMode") toast(settings.perfMode ? "Mode performance activé. Le décor hors carte s'allège à la prochaine partie ; l'anticrénelage au prochain lancement." : "Mode performance désactivé (effet complet au prochain lancement).", "info", { timeout: 6000 });
   if (k === "vsync" && isDesktop) {
@@ -1279,7 +1279,10 @@ function loop(now) {
   }
   // résolution dynamique (en partie seulement) : vise ~60 images/s minimum sans toucher au reste des réglages
   if (state === "game" && settings.dynRes !== false) {
-    if (frameMs > 19) { dynSlow += frameMs; dynFast = 0; } else if (frameMs < 11) { dynFast += frameMs; dynSlow = Math.max(0, dynSlow - frameMs); }
+    // repère = le plafond choisi (ou 60 images/s) : une image de 33 ms avec un plafond à 30 est normale, pas un ralentissement
+    // (avant : seuils fixes 19 / 11 ms → avec un plafond la résolution montait/descendait sans arrêt = saccades pendant ~20 s)
+    const capNow = currentCap(), tgt = 1000 / (capNow ? Math.min(capNow, 240) : 60);
+    if (frameMs > Math.max(19, tgt * 1.35)) { dynSlow += frameMs; dynFast = 0; } else if (frameMs < tgt * 1.08 && frameMs < 15) { dynFast += frameMs; dynSlow = Math.max(0, dynSlow - frameMs); }
     if (dynSlow > 1500 && dynScale > 0.6) { dynScale = Math.max(0.6, dynScale - 0.1); dynSlow = 0; applyGraphics(); }
     else if (dynFast > 4000 && dynScale < 1) { dynScale = Math.min(1, dynScale + 0.1); dynFast = 0; applyGraphics(); }
   }
