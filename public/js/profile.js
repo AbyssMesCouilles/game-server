@@ -89,7 +89,7 @@ function poll(cb) {
       clearTimeout(spEndTimer); if (d.is_playing && it?.duration_ms && d.progress_ms != null) spEndTimer = setTimeout(tick, Math.max(500, it.duration_ms - d.progress_ms + 400)); // morceau suivant : vu tout de suite
       if (!(d.is_playing && it)) return send(null);
       const np = { title: it.name, artist: (it.artists || []).map(a => a.name).join(", "), album: it.album?.name || "", art: it.album?.images?.[it.album.images.length - 1]?.url || "", url: it.external_urls?.spotify || "", local: !!it.is_local };
-      if (!np.art) np.art = localCover(np) || await findCover(np, at); // fichier local : pochette mise par le joueur, sinon celle du même titre sur Spotify
+      if (!np.art) np.art = localCover(np) || await findCover(np, at) || await playlistCover(d.context, at); // fichier local : la pochette perso, sinon le même titre sur Spotify, sinon la cover de la playlist jouée // fichier local : pochette mise par le joueur, sinon celle du même titre sur Spotify
       send(np);
     } catch {}
   };
@@ -129,3 +129,14 @@ async function findCover(np, at) {
   coverSearch.set(k, { art, at: Date.now() }); return art;
 }
 
+
+/** Cover de la playlist en cours (celle que le joueur a mise sur Spotify) : dernier recours pour les fichiers locaux. */
+const plCache = new Map();
+async function playlistCover(ctx, at) {
+  if (ctx?.type !== "playlist" || !ctx.uri) return "";
+  const id = ctx.uri.split(":").pop(); if (plCache.has(id)) return plCache.get(id);
+  let art = "";
+  try { const r = await fetch(`https://api.spotify.com/v1/playlists/${encodeURIComponent(id)}/images`, { headers: { Authorization: "Bearer " + at } });
+    if (r.ok) { const imgs = await r.json(); art = (Array.isArray(imgs) ? imgs : []).sort((a, b) => (a.width || 999) - (b.width || 999)).find(i => (i.width || 300) >= 60)?.url || imgs?.[0]?.url || ""; } } catch {}
+  plCache.set(id, art); return art;
+}
