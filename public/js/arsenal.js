@@ -286,7 +286,7 @@ export const Arsenal = {
       if (st.arch === "hitscan" || st.arch === "charge") this.fx.shot(muzzle, target, { silent: st.silent, color: st.arch === "charge" ? 0x9fe8ff : null, width: st.arch === "charge" ? chargeK : 0 });
     }
     if (proj || st.arch === "ricochet") this.fx.shot(muzzle, muzzle.clone().addScaledVector(base, 0.3), { silent: st.silent, noTrail: true });
-    this.room.send("fire", { o: { x: +muzzle.x.toFixed(3), y: +muzzle.y.toFixed(3), z: +muzzle.z.toFixed(3) }, d: dirs, c: +chargeK.toFixed(3) });
+    this.room.send("fire", { o: { x: +muzzle.x.toFixed(3), y: +muzzle.y.toFixed(3), z: +muzzle.z.toFixed(3) }, d: dirs, c: +chargeK.toFixed(3), vt: this.viewTimes() });
     audio.play("gunshot", { w: st.snd, s: st.silent, k: chargeK });
     // recul : vertical, latéral, dispersion qui s'accumule
     const ka = (this.aiming ? 0.65 : 1) * (this.crouching ? 0.85 : 1) * (st.bipod && this.crouching ? 0.55 : 1);

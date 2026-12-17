@@ -1,5 +1,5 @@
 // Éléments d'interface : toasts, paramètres, liste d'amis.
-import { settings, saveSettings, ACTIONS, DEFAULT_BINDS, QUALITY, FPS_CAPS, keyLabel } from "./settings.js";
+import { settings, saveSettings, ACTIONS, DEFAULT_BINDS, QUALITY, FPS_CAPS, keyLabel, GFX, LEVELS, gfxLevel } from "./settings.js";
 import S from "../../shared/stats.js";
 import { isDesktop } from "./platform.js";
 import { audio } from "./audio.js";
@@ -34,23 +34,31 @@ function slider(key, label, min, max, unit = "") {
   return `<div class="set-row"><label>${label}</label><div class="ctrl"><input type="range" min="${min}" max="${max}" value="${settings[key]}" data-key="${key}"><span class="val">${settings[key]}${unit}</span></div></div>`;
 }
 function renderSettings() {
-  $("stab-graphics").innerHTML =
-    `<div class="set-row"><label>Résolution dynamique <span class="note">baisse un peu la résolution quand les FPS chutent</span></label><button class="toggle ${settings.dynRes !== false ? "on" : ""}" data-key="dynRes"></button></div>` +
-    `<div class="set-row"><label>Mode performance <span class="note">petits PC : moins d'effets, même visibilité</span></label><button class="toggle ${settings.perfMode ? "on" : ""}" data-key="perfMode"></button></div>` +
-    `<div class="set-row"><label>Qualité graphique</label><div class="seg" data-key="quality">${Object.entries(QUALITY).map(([k, q]) => `<button data-v="${k}" class="${settings.quality === k ? "on" : ""}">${q.label}</button>`).join("")}</div></div>` +
+  const tog = (key, label, note = "", on = !!settings[key]) => `<div class="set-row"><label>${label}${note ? ` <span class="note">${note}</span>` : ""}</label><button class="toggle ${on ? "on" : ""}" data-key="${key}"></button></div>`;
+  const sec = t => `<h4 class="set-title">${t}</h4>`;
+  const custom = settings.gfx && Object.keys(GFX).some(k => settings.gfx[k] && settings.gfx[k] !== settings.quality);
+  $("stab-graphics").innerHTML = sec("Préréglage") +
+    `<div class="set-row"><label>Qualité générale <span class="note">${settings.perfMode ? "le mode performance passe tout au minimum" : custom ? "personnalisée : un réglage ci-dessous diffère" : "règle tout d'un coup"}</span></label><div class="seg" data-key="quality">${Object.entries(QUALITY).map(([k, q]) => `<button data-v="${k}" class="${settings.quality === k && !custom ? "on" : ""}">${q.label}</button>`).join("")}${custom ? `<button class="on" disabled>Perso</button>` : ""}</div></div>` +
+    tog("perfMode", "Mode performance", "petits PC : moins d'effets, même visibilité") +
+    sec("Affichage") +
+    tog("dynRes", "Résolution dynamique", "baisse un peu la résolution quand les FPS chutent", settings.dynRes !== false) +
+    slider("renderScale", "Résolution de rendu", 50, 100, "%") +
     `<div class="set-row"><label>Limite de FPS</label><div class="seg" data-key="fpsCap">${FPS_CAPS.map(v => `<button data-v="${v}" class="${settings.fpsCap === v ? "on" : ""}">${v || "∞"}</button>`).join("")}</div></div>` +
     `<div class="set-row"><label>Synchro verticale (VSync)${isDesktop ? "" : '<span class="note">version PC uniquement</span>'}</label>${isDesktop
       ? `<button class="toggle ${settings.vsync ? "on" : ""}" data-key="vsync"></button>` : '<span class="muted">Imposée par le navigateur</span>'}</div>` +
-    slider("renderScale", "Résolution de rendu", 50, 100, "%") +
+    tog("aa", "Anticrénelage (bords lisses)", "au prochain lancement", settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa) +
+    sec("Qualité détaillée") +
+    Object.entries(GFX).map(([k, g]) => `<div class="set-row"><label>${g.label}${g.note ? ` <span class="note">${g.note}</span>` : ""}</label><div class="seg small" data-gfx="${k}">${(g.off ? [["off", "Désactivé"], ...LEVELS] : LEVELS).map(([v, l]) => `<button data-v="${v}" class="${gfxLevel(k) === v ? "on" : ""}" ${settings.perfMode ? "disabled" : ""}>${l}</button>`).join("")}</div></div>`).join("");
+  $("stab-game").innerHTML = sec("Écran") +
+    `<div class="set-row"><label>Plein écran <span class="muted">(F11)</span></label><button class="toggle ${settings.fullscreen ? "on" : ""}" data-key="fullscreen"></button></div>` +
+    sec("Caméra") +
     slider("fov", "Champ de vision", 60, 100, "°") +
+    slider("cameraShake", "Secousses de caméra", 0, 100, "%") +
     slider("sensitivity", "Sensibilité de la souris", 1, 100) +
     slider("aimSensitivity", "Sensibilité en visée (% de la normale)", 10, 150, "%") +
-    slider("scopeSensitivity", "Sensibilité en visée avec lunette (% de la normale)", 5, 150, "%") +
-    `<div class="set-row"><label>Plein écran <span class="muted">(F11)</span></label><button class="toggle ${settings.fullscreen ? "on" : ""}" data-key="fullscreen"></button></div>` +
-    slider("cameraShake", "Effets de caméra (secousses)", 0, 100, "%") +
-    `<div class="set-row"><label>Afficher les FPS</label><button class="toggle ${settings.showFps ? "on" : ""}" data-key="showFps"></button></div>` +
-    `<div class="set-row"><label>Afficher le ping</label><button class="toggle ${settings.showPing ? "on" : ""}" data-key="showPing"></button></div>` +
-    `<div class="set-row"><label>Afficher le frame time</label><button class="toggle ${settings.showFrameTime ? "on" : ""}" data-key="showFrameTime"></button></div>`;
+    slider("scopeSensitivity", "Sensibilité avec lunette (% de la normale)", 5, 150, "%") +
+    sec("ATH (affichage tête haute)") +
+    tog("showFps", "Afficher les FPS") + tog("showPing", "Afficher le ping") + tog("showFrameTime", "Afficher le frame time");
   $("stab-audio").innerHTML = slider("volMaster", "Volume général", 0, 100, "%") + slider("volSfx", "Effets sonores", 0, 100, "%") + slider("volMusic", "Musique", 0, 100, "%") +
     `<div class="set-row"><label>Couper le son quand la fenêtre n'est pas active</label><button class="toggle ${settings.muteUnfocused ? "on" : ""}" data-key="muteUnfocused"></button></div>` +
     `<div class="set-row"><label>Battements de cœur quand la vie est basse</label><button class="toggle ${settings.heartbeat ? "on" : ""}" data-key="heartbeat"></button></div>`;
@@ -109,8 +117,10 @@ export function initSettingsUI() {
       else { for (const c in settings.slotPrefs) if (settings.slotPrefs[c] === v) delete settings.slotPrefs[c]; settings.slotPrefs[cat] = v; } // un emplacement = un seul type
       saveSettings("slotPrefs"); renderSettings(); audio.play("click"); return;
     }
+    if (t.parentElement?.dataset.gfx) { const k = t.parentElement.dataset.gfx; settings.gfx = { ...(settings.gfx || {}), [k]: t.dataset.v }; saveSettings("gfx"); renderSettings(); audio.play("click"); return; }
+    if (t.parentElement?.dataset.key === "quality") { settings.quality = t.dataset.v; settings.gfx = null; saveSettings("quality"); renderSettings(); audio.play("click"); return; } // préréglage : tous les réglages suivent
     if (t.parentElement?.classList.contains("seg")) { const k = t.parentElement.dataset.key; settings[k] = k === "fpsCap" ? Number(t.dataset.v) : t.dataset.v; saveSettings(t.parentElement.dataset.key); renderSettings(); audio.play("click"); return; }
-    if (t.classList.contains("toggle")) { settings[t.dataset.key] = !settings[t.dataset.key]; saveSettings(t.dataset.key); renderSettings(); audio.play("click"); return; }
+    if (t.classList.contains("toggle")) { settings[t.dataset.key] = t.dataset.key === "aa" ? !(settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa) : t.dataset.key === "dynRes" ? settings.dynRes === false : !settings[t.dataset.key]; saveSettings(t.dataset.key); renderSettings(); audio.play("click"); return; }
     if (t.classList.contains("keybind")) { listen(t); audio.play("click"); return; }
     if (t.id === "resetBinds") { settings.binds = { ...DEFAULT_BINDS }; saveSettings("binds"); renderSettings(); audio.play("back"); return; }
     if (t.id === "settingsClose") closeSettings();

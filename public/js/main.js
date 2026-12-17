@@ -1,12 +1,12 @@
 // Point d'entrée : rendu, enchaînement des écrans (splash → pseudo → lobby → partie), salons, menu Échap, stats.
 import * as THREE from "three";
-import { settings, onSettingsChange, saveSettings, QUALITY } from "./settings.js";
+import { settings, onSettingsChange, saveSettings, QUALITY, gfx, gfxLevel } from "./settings.js";
 import { audio } from "./audio.js";
 import { net } from "./net.js";
 import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setLiteSkins } from "./character.js";
 import { BAGS, bagIcon, SKIN_STYLES, baseSkinId, skinStyleOf } from "./skins.js";
 import COATS from "../../shared/coats.json";
-import { buildLobbyStage, loadMapData, setLiteWorld, VARIANTS } from "./world.js";
+import { buildLobbyStage, loadMapData, setLiteWorld, VARIANTS, getWorld } from "./world.js";
 import { PlaygroundGame } from "./game.js";
 import { isDesktop, setFullscreen, quitApp } from "./platform.js";
 import { toast, initSettingsUI, openSettings, closeSettings, settingsOpen, isRebinding, renderFriends, renderParty, renderPublicParties } from "./ui.js";
@@ -20,7 +20,7 @@ const show = (id, on = true) => $(id).classList.toggle("hidden", !on);
 // ---------- Rendu ----------
 const canvas = $("scene");
 // L'antialiasing se choisit à la création du contexte (changer la qualité Basse/Moyenne ↔ Haute s'applique au redémarrage)
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !settings.perfMode && !!(QUALITY[settings.quality] || QUALITY.high).aa, powerPreference: "high-performance", stencil: false });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !settings.perfMode && (settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa), powerPreference: "high-performance", stencil: false });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -31,10 +31,10 @@ const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeigh
 const PERF = { shadows: 0, pixelRatio: 0.6, aa: false };
 let dynScale = 1, dynSlow = 0, dynFast = 0; // résolution dynamique : baisse un peu quand les images ralentissent, remonte ensuite
 function applyGraphics() {
-  const q = settings.perfMode ? PERF : QUALITY[settings.quality] || QUALITY.high;
-  setLiteSkins(settings.perfMode); setLiteWorld(settings.perfMode);
-  if (game) { game.fx.lite = settings.perfMode; game.perf = settings.perfMode; }
-  renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatio) * settings.renderScale / 100 * (settings.dynRes === false ? 1 : dynScale));
+  const q = { shadows: gfx("shadows"), pixelRatio: settings.perfMode ? PERF.pixelRatio : gfx("res") };
+  setLiteSkins(gfx("textures") < 512); setLiteWorld(!gfx("detail"));
+  if (game) { game.fx.lite = !gfx("effects"); game.perf = !gfx("anims"); }
+  renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio, q.pixelRatio > 1 ? q.pixelRatio : 0), q.pixelRatio) * settings.renderScale / 100 * (settings.dynRes === false ? 1 : dynScale));
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   const setShadow = light => {
@@ -43,6 +43,9 @@ function applyGraphics() {
     if (q.shadows && light.shadow.mapSize.x !== q.shadows) { light.shadow.mapSize.set(q.shadows, q.shadows); light.shadow.map?.dispose(); light.shadow.map = null; }
   };
   setShadow(game?.world.sun); setShadow(lobby?.key);
+  if (game?.world.sun) { const c = game.world.sun.shadow.camera, e = gfx("shadowDist"); if (c.right !== e) { c.left = c.bottom = -e; c.right = c.top = e; c.updateProjectionMatrix(); } }
+  // distance d'affichage : brouillard et plan lointain de la caméra
+  const fog = game?.scene?.fog; if (fog) { fog.userData ??= {}; fog.userData.far0 ??= fog.far; fog.userData.near0 ??= fog.near; const k = gfx("view"); fog.far = fog.userData.far0 * k; fog.near = Math.min(fog.userData.near0 * k, fog.far * 0.6); camera.far = Math.max(120, fog.far + 30); camera.updateProjectionMatrix(); }
   show("perf", settings.showFps || settings.showPing || settings.showFrameTime);
 }
 addEventListener("resize", applyGraphics);
@@ -312,6 +315,19 @@ function renderSkins() {
   btn.disabled = locked || sel.id === equipped;
   btn.textContent = sel.id === equipped ? "ÉQUIPÉ" : locked ? "🔒 VERROUILLÉ" : "SÉLECTIONNER";
 }
+// « ? » : comment débloquer chaque variante du skin affiché
+$("skinVarHelp").onclick = () => {
+  audio.play("click"); let box = document.getElementById("svHelp");
+  if (box) { box.remove(); return; }
+  const shown = previewSkin || net.me?.skin || "default", base = SKINS.find(s => s.id === baseSkinId(shown)) || SKINS[0], famId = base.variantOf || base.id, kills = net.me?.stats?.skinKills || {};
+  const outfits = SKINS.filter(x => x.id === famId || x.variantOf === famId), q = id => questForReward("skin", id);
+  box = document.createElement("div"); box.id = "svHelp"; box.className = "sv-help";
+  box.innerHTML = `<div><b>Tenues</b></div>` + outfits.map(o => { const qq = q(o.id); return `• ${o.name} : ${(net.me?.unlocked?.skins || []).includes(o.id) || o.free ? "débloquée" : qq ? `quête « ${qq.name} » — ${qq.desc}` : "boutique ou quête"}`; }).join("<br>") +
+    `<div style="margin-top:6px"><b>Styles</b> (pour chaque tenue, en jouant avec)</div>` + SKIN_STYLES.map(st => `• ${st.name} : ${st.kills} éliminations avec cette tenue`).join("<br>") +
+    `<div class="muted" style="margin-top:6px">Tes éliminations avec ${base.name} : ${kills[base.id] || 0}</div>`;
+  $("skinVariants").after(box);
+};
+$("pinQuest").onclick = () => { if (state !== "lobby") return; document.querySelector('.tab[data-tab="quests"]')?.click(); }; // clic sur la quête épinglée : menu des quêtes
 $("skinVarBtn").onclick = () => { $("skinVariants").classList.toggle("hidden"); audio.play("click"); };
 $("skinVariants").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (!b) return; audio.play("click"); previewSkin = b.dataset.v; lobbyChar?.setSkin(previewSkin); renderSkins(); });
 $("skinSelectBtn").onclick = () => { if (previewSkin) { net.social?.send("skin:select", previewSkin); audio.play("click"); } };
@@ -344,7 +360,10 @@ const owns = it => ((net.me?.unlocked || {})[{ skin: "skins", bag: "bags", emote
 function shopArt(it) { if (it.type === "skin") return skinArt(it.id); if (it.type === "bag") return `<span class="sa-ico">${bagIcon(it.id)}</span>`; if (it.type === "emote") return `<span class="sa-ico">${EMOTES.find(e => e.id === it.id)?.icon || "💃"}</span>`; return `<span class="coat-sw big" style="background:${COAT_SW[it.id] || "#333"}"></span>`; }
 function renderShop() {
   if (!shop) return; $("shopCoins").textContent = `🪙 ${net.me?.coins ?? shop.coins}`; $("shopTimer").textContent = `Nouvelle boutique dans ${left(shop.next - Date.now())}`;
-  $("shopGrid").innerHTML = shop.items.map(it => `<button class="shop-card ${shopSel?.id === it.id ? "on" : ""} ${owns(it) ? "owned" : ""}" data-shop="${it.id}" style="--rc:${RAR_COL[it.rar] || "#888"}"><div class="sc-art">${shopArt(it)}</div><div class="sc-name">${it.name}</div><div class="sc-type">${TYPE_NAME[it.type]}</div><div class="sc-price">${owns(it) ? "✔ POSSÉDÉ" : `🪙 ${it.price}`}</div></button>`).join("");
+  const card = it => `<button class="shop-card ${shopSel?.id === it.id ? "on" : ""} ${owns(it) ? "owned" : ""}" data-shop="${it.id}" style="--rc:${RAR_COL[it.rar] || "#888"}"><div class="sc-art">${shopArt(it)}</div><div class="sc-name">${it.name}</div><div class="sc-type">${TYPE_NAME[it.type]}</div><div class="sc-price">${owns(it) ? "✔ POSSÉDÉ" : `🪙 ${it.price}`}</div></button>`;
+  const wk = shop.items.filter(x => x.weekly), day = shop.items.filter(x => !x.weekly);
+  $("shopGrid").innerHTML = (wk.length ? `<div class="shop-sec weekly">⭐ SPÉCIAL DE LA SEMAINE <span class="muted">— encore ${left(wk[0].ends - Date.now())}</span></div>` + wk.map(it => card(it).replace('class="shop-card', 'class="shop-card weekly')).join("") : "")
+    + `<div class="shop-sec">BOUTIQUE DU JOUR</div>` + day.map(card).join("");
   if (shopSel) { const it = shopSel;
     $("shopDetail").innerHTML = `<div class="sd-type" style="color:${RAR_COL[it.rar]}">${TYPE_NAME[it.type]}</div><div class="sd-name">${it.name}</div><div class="muted">Encore en boutique : ${left(it.ends - Date.now())}</div>
       <div class="muted sd-hint">Fais glisser ton perso pour le tourner${it.type === "emote" ? " — l'emote se joue en boucle" : ""}.</div>
@@ -399,9 +418,16 @@ const statValue = path => path.split(".").reduce((o, k) => (o == null ? 0 : o[k]
 /** Emotes disponibles pour ce joueur (les 8 de base + celles débloquées par les quêtes). */
 function availableEmotes() {
   const u = net.me?.unlocked?.emotes || [], set = net.me?.emoteSet;
-  if (set?.length) return set.map(id => EMOTES.find(e => e.id === id)).filter(Boolean); // emotes choisies dans le casier
+  if (set?.some(Boolean)) return set.map(id => EMOTES.find(e => e.id === id)).filter(Boolean); // emotes choisies dans le casier
   return EMOTES.filter(e => !e.quest || u.includes(e.id));
 }
+/** Les 8 cases de la roue, dans l'ordre (case vide = ""). */
+function wheelSet() {
+  const s = net.me?.emoteSet; if (s?.some(Boolean)) return Array.from({ length: 8 }, (_, i) => s[i] || "");
+  const u = net.me?.unlocked?.emotes || [], d = EMOTES.filter(e => !e.quest || u.includes(e.id)).slice(0, 8).map(e => e.id); return Array.from({ length: 8 }, (_, i) => d[i] || "");
+}
+let wheelPick = -1; // case de la roue sélectionnée dans le casier
+function saveWheel(next) { if (!next.some(Boolean)) { toast("Garde au moins une emote.", "error"); return false; } net.me.emoteSet = next; net.social?.send("emotes:set", next); audio.play("equip"); return true; }
 // ---------- Casier (refonte) : catégories → liste triée (possédé d'abord, ligne de séparation, filtres) ----------
 const RANK = { [SKINS[0]?.rar]: 0, "#8b95a3": 0, "#4fd18b": 1, "#46b6ff": 2, "#a26bff": 3, "#ffa040": 4, easy: 1, medium: 2, hard: 3, epic: 4 };
 const RCOL = ["#8b95a3", "#4fd18b", "#46b6ff", "#a26bff", "#ffa040"];
@@ -427,7 +453,7 @@ function renderLockerHome() {
 function renderLocker() {
   if (!lockCat) { show("lockerHome"); show("lockerCat", false); renderLockerHome(); return; }
   show("lockerHome", false); show("lockerCat");
-  const items = lockerItems(lockCat), eq = equippedId(lockCat), set = net.me?.emoteSet?.length ? net.me.emoteSet : availableEmotes().slice(0, 8).map(e => e.id);
+  const items = lockerItems(lockCat), eq = equippedId(lockCat), set = wheelSet();
   const own = items.filter(x => x.owned), lock = items.filter(x => !x.owned);
   own.sort((a, b) => sortOwned === "recent" ? b.at - a.at : sortOwned === "old" ? a.at - b.at : b.rank - a.rank);
   lock.sort((a, b) => sortLocked === "near" ? b.p - a.p : sortLocked === "far" ? a.p - b.p : b.rank - a.rank);
@@ -440,7 +466,10 @@ function renderLocker() {
   const sel = items.find(x => x.id === lockSel);
   { const old = $("tab-skins").querySelector(".old-locker"), sd = document.getElementById("skinDetail"), sv = document.getElementById("skinVariants"); if (sd && sd.parentElement === $("lcDetail")) { old.prepend(sd); sd.after(sv); } } // on récupère la fiche du skin avant de réécrire le détail
   let det = sel ? `<div><b>${sel.name}</b><div class="muted">${sel.owned ? "Débloqué" : sel.how || "Verrouillé"}</div></div>` : `<div class="muted">Clique un objet pour l'essayer sur ton perso.</div>`;
-  if (sel && lockCat === "emotes") det += `<div class="lc-btns"><button class="btn small ghost" data-act="try">▶ ESSAYER</button>${sel.owned ? `<button class="btn small primary" data-act="equip">${set.includes(sel.id) ? "RETIRER DE LA ROUE" : "METTRE DANS LA ROUE"}</button>` : ""}</div>`;
+  if (sel && lockCat === "emotes") det += `<div class="lc-btns"><button class="btn small ghost" data-act="try">▶ ESSAYER</button>${sel.owned && set.includes(sel.id) ? `<button class="btn small ghost" data-act="unwheel">RETIRER DE LA ROUE</button>` : ""}</div>`;
+  if (lockCat === "emotes") { // mini roue : clique une case pour y placer l'emote sélectionnée (remplace / échange)
+    det += `<div class="lc-wheel-t">TA ROUE <span class="muted">${sel?.owned ? "— clique une case pour y mettre « " + sel.name + " »" : "— choisis une emote débloquée puis une case"}</span></div><div class="lc-wheel">${set.map((id, i) => { const e = EMOTES.find(x => x.id === id), a = i / 8 * Math.PI * 2 - Math.PI / 2;
+      return `<button class="lw-slot ${id && id === sel?.id ? "cur" : ""} ${e ? "" : "empty"}" data-ws="${i}" style="left:${50 + Math.cos(a) * 38}%;top:${50 + Math.sin(a) * 38}%" title="${e ? e.label : "Case vide"}">${e ? e.icon : "+"}</button>`; }).join("")}<div class="lw-mid">${sel?.owned ? EMOTES.find(x => x.id === sel.id)?.icon || "" : "💃"}</div></div>`; }
   else if (sel && sel.owned && lockCat !== "skins") det += `<div class="lc-btns"><button class="btn small primary" data-act="equip" ${sel.id === eq ? "disabled" : ""}>${sel.id === eq ? "ÉQUIPÉ" : lockCat === "coats" ? `ÉQUIPER · ${WCATS.find(w => w[0] === lockWcat)[1]}` : "ÉQUIPER"}</button></div>`;
   $("lcDetail").innerHTML = det;
   if (lockCat === "skins") { $("lcDetail").appendChild($("skinDetail")); $("lcDetail").appendChild($("skinVariants")); }
@@ -460,9 +489,15 @@ $("lcList").addEventListener("click", e => {
   const b = e.target.closest("[data-li]"); if (!b) return; lockSel = b.dataset.li; audio.play("click"); lockerPreview(lockSel); renderLocker();
 });
 $("lcDetail").addEventListener("click", e => {
+  const ws = e.target.closest("[data-ws]");
+  if (ws && lockCat === "emotes") {
+    const it = lockerItems("emotes").find(x => x.id === lockSel); if (!it?.owned) { audio.play("error"); toast("Choisis d'abord une emote débloquée.", "info"); return; }
+    const n = wheelSet(), i = +ws.dataset.ws, from = n.indexOf(lockSel); if (from >= 0) n[from] = n[i]; n[i] = lockSel; // déjà dans la roue : on échange les deux cases
+    if (saveWheel(n)) renderLocker(); return;
+  }
   const a = e.target.closest("[data-act]")?.dataset.act; if (!a || !lockSel) return;
   if (a === "try") return lockerPreview(lockSel);
-  if (lockCat === "emotes") { const b = document.querySelector(`#emoteGrid [data-em="${lockSel}"]`); b?.click(); setTimeout(renderLocker, 50); return; }
+  if (lockCat === "emotes") { if (a === "unwheel") { const n = wheelSet().map(x => x === lockSel ? "" : x); if (saveWheel(n)) renderLocker(); } return; }
   if (lockCat === "bags") { net.social?.send("bag:select", lockSel); net.me.bag = lockSel; }
   if (lockCat === "coats") { net.social?.send("coat:select", { cat: lockWcat, coat: lockSel }); const m = coatMap(); m[lockWcat] = lockSel; net.me.coat = Object.entries(m).map(([k, v]) => `${k}:${v}`).join(";"); }
   audio.play("equip"); renderLocker();
@@ -530,11 +565,12 @@ function openLobbyWheel() {
   if (state !== "lobby") return;
   const wrap = $("emoteWheel"), wheel = wrap.querySelector(".wheel");
   wheel.querySelectorAll(".wheel-slot").forEach(e => e.remove());
-  const list = availableEmotes(), two = list.length > 8; wheel.classList.toggle("big", two);
+  const list = net.me?.emoteSet?.some(Boolean) ? wheelSet().map(id => EMOTES.find(e => e.id === id) || null) : availableEmotes(), two = list.length > 8; wheel.classList.toggle("big", two);
   list.forEach((em, i) => {
     const ring = two && i >= 8 ? 1 : 0, n = ring ? list.length - 8 : Math.min(8, list.length), k = ring ? i - 8 : i;
     const a = (k / n) * Math.PI * 2 - Math.PI / 2 + (ring ? Math.PI / n : 0), rad = two ? (ring ? 41 : 23) : 34, el = document.createElement("button");
     el.className = "wheel-slot"; el.style.left = `${50 + Math.cos(a) * rad}%`; el.style.top = `${50 + Math.sin(a) * rad}%`;
+    if (!em) { el.classList.add("empty"); el.disabled = true; wheel.appendChild(el); return; }
     el.innerHTML = `<div class="ico">${em.icon}</div><div class="lbl">${em.label}</div>`;
     el.onmouseenter = () => { $("wheelCenter").textContent = em.label.toUpperCase(); audio.play("wheel"); };
     el.onclick = e => { e.stopPropagation(); closeLobbyWheel(); lobbyChar?.playEmote(em.id); audio.play("emote"); lobbyDance?.(); lobbyDance = em.music ? audio.dance(em.id) : null; try { net.social?.send("lobby:emote", em.id); } catch {} };
@@ -611,7 +647,7 @@ async function enterGame(room) {
   audio.stopMusic(); audio.startAmbience(); audio.play("spawn");
   game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId });
   $("hudMap").textContent = "· " + (mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
-  game.rtt = ping || 120;
+  game.rtt = ping || 120; applyGraphics(); // niveaux détaillés (ombres, distance d'affichage…) appliqués à la carte
   game.onMatchEnd = () => { if (game) leaveGame(); }; // fin de partie en mode : retour au salon
   game.onInventory = open => { if (!open) lockPointer(20); syncInput(); };
   game.onUnlock = ({ news = [], prog } = {}) => {
@@ -674,23 +710,13 @@ fetch("maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) 
 const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);
 // Aperçu de la carte choisie (dessin vu du dessus, teinté selon l'ambiance)
 let previewKey = "";
-async function drawMapPreview(id, variant) {
-  const key = id + "@" + variant; if (key === previewKey) return; previewKey = key;
-  let M; try { const r = await fetch(`data/maps/${id}.json`); M = await r.json(); } catch { return; }
-  if (previewKey !== key) return;
-  const cv = $("mapPreview"), g = cv.getContext("2d"), W = cv.width, Hh = cv.height, half = M.half + 1, k = Math.min(W, Hh * 2) / (half * 2), ox = W / 2, oz = Hh / 2;
-  const TH = M.theme || {}, snow = variant === "snow";
-  g.fillStyle = snow ? "#e8eef4" : { grass: "#6a8a4a", dirt: "#9a8462", mud: "#7a6a52", tile: "#bab6ae" }[TH.ground] || "#7c7f84"; g.fillRect(0, 0, W, Hh);
-  g.save(); g.translate(ox, oz); g.scale(1, 0.5); g.rotate(Math.PI / 4); // vue isométrique (semi-3D)
-  const bx = (M.boxes || []).filter(b => b.max[1] - b.min[1] > 0.12 && !b.hidden).sort((a, b) => a.max[1] - b.max[1]);
-  const col = b => b.color ? "#" + b.color : ({ metal: "#7a8692", wood: "#a0784a", concrete: "#a8a49c", glass: "#9ac8e0" }[b.mat] || "#9a968e");
-  for (const b of bx) { g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(b.min[0] * k * 0.72 + 2, b.min[2] * k * 0.72 + 2, (b.max[0] - b.min[0]) * k * 0.72, (b.max[2] - b.min[2]) * k * 0.72); }
-  for (const b of bx) { g.fillStyle = snow ? "#f4f8fc" : col(b); g.fillRect(b.min[0] * k * 0.72, b.min[2] * k * 0.72, (b.max[0] - b.min[0]) * k * 0.72, (b.max[2] - b.min[2]) * k * 0.72); }
-  for (const c of M.containers || []) { const l = c[2] ? 12.19 : 6.06, sx = c[3] ? l : 2.44, sz = c[3] ? 2.44 : l; g.fillStyle = "#" + (c[5] || "6d6f73"); g.fillRect((c[0] - sx / 2) * k * 0.72, (c[1] - sz / 2) * k * 0.72, sx * k * 0.72, sz * k * 0.72); }
-  g.restore();
-  const tint = { night: "rgba(10,20,60,0.55)", storm: "rgba(40,50,60,0.45)", snow: "rgba(255,255,255,0.12)" }[variant]; if (tint) { g.fillStyle = tint; g.fillRect(0, 0, W, Hh); }
-  if (variant === "snow" || variant === "storm") { g.fillStyle = variant === "snow" ? "#fff" : "rgba(200,210,220,0.7)"; for (let i = 0; i < 120; i++) g.fillRect(Math.random() * W, Math.random() * Hh, variant === "snow" ? 2 : 1, variant === "snow" ? 2 : 6); }
-  g.fillStyle = "rgba(0,0,0,0.55)"; g.fillRect(0, Hh - 26, W, 26); g.fillStyle = "#fff"; g.font = "bold 14px Segoe UI"; g.fillText((M.name || id) + (variant ? " · " + (VARIANTS[variant] || "") : ""), 10, Hh - 8);
+/** Aperçu de la carte dans le menu Jouer : photo « vue drone » de la carte et de sa variante (JPEG). */
+function drawMapPreview(id, variant) {
+  const key = id + "@" + (variant || ""); if (key === previewKey) return; previewKey = key;
+  const img = $("mapPreview"), base = `img/maps/${id}.jpg`;
+  img.onerror = () => { if (img.src.indexOf(base) < 0) img.src = base; else img.onerror = null; };
+  img.classList.add("loading"); img.onload = () => img.classList.remove("loading");
+  img.src = variant ? `img/maps/${id}@${variant}.jpg` : base;
 }
 function renderPgOptions() {
   drawMapPreview(settings.pg.map || "conteneur", settings.pg.variant || "");
@@ -728,7 +754,7 @@ function exitGameToLobby() { try { teardownGame(); } catch (e) { console.error(e
 async function leaveGame() {
   if (state !== "game") return;
   leavingGame = true; audio.play("back"); closePanel(true);
-  try { await net.leaveGame(); } catch {}
+  net.leaveGame().catch(() => {}); // on n'attend pas le serveur : retour au salon immédiat
   try { exitGameToLobby(); } catch (e) { console.error(e); state = "lobby"; show("hud", false); show("lobby"); } // quoi qu'il arrive, retour au lobby
 }
 
@@ -749,7 +775,34 @@ addEventListener("mouseup", () => { if (lobbyDrag.on) { lobbyDrag.on = false; do
 // ---------- Souris capturée / clavier ----------
 // ?debug dans l'adresse : joue sans capture de la souris (tests) et expose window.__dbg
 const DEBUG = new URLSearchParams(location.search).has("debug");
-if (DEBUG) window.__dbg = { get game() { return game; }, net, get party() { return party; }, join: id => joinGame(id) };
+if (DEBUG) window.__dbg = { get game() { return game; }, net, get party() { return party; }, join: id => joinGame(id),
+  // photo « vue drone » d'une carte (outil de dev : envoyée au serveur local qui l'enregistre en JPEG)
+  async drone(id, variant = null) {
+    const M = await loadMapData(id, variant), w = getWorld(renderer, M), sc = w.scene, half = M.half || 40;
+    const cam = new THREE.PerspectiveCamera(38, 2, 0.5, 2000); cam.position.set(half * 0.95, half * 0.85, half * 0.95); cam.lookAt(0, 0, 0);
+    const fog = sc.fog; sc.fog = null; if (w.sun) { w.sun.shadow.camera.left = w.sun.shadow.camera.bottom = -half; w.sun.shadow.camera.right = w.sun.shadow.camera.top = half; w.sun.shadow.camera.far = 400; w.sun.shadow.camera.updateProjectionMatrix(); w.sun.shadow.mapSize.set(4096, 4096); w.sun.shadow.map?.dispose(); w.sun.shadow.map = null; w.sun.position.set(half * 0.6, half * 1.6, half * 0.3); w.sun.target.position.set(0, 0, 0); w.sun.target.updateMatrixWorld(); }
+    const rt = new THREE.WebGLRenderTarget(1280, 640, { samples: 4, colorSpace: THREE.SRGBColorSpace }); const old = renderer.getRenderTarget(), pr = renderer.getPixelRatio();
+    renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(rt); renderer.render(sc, cam); renderer.render(sc, cam);
+    const px = new Uint8Array(1280 * 640 * 4); renderer.readRenderTargetPixels(rt, 0, 0, 1280, 640, px); renderer.setRenderTarget(old); rt.dispose(); sc.fog = fog;
+    const cv = document.createElement("canvas"); cv.width = 1280; cv.height = 640; const g = cv.getContext("2d"), im = g.createImageData(1280, 640);
+    for (let y = 0; y < 640; y++) im.data.set(px.subarray((639 - y) * 1280 * 4, (640 - y) * 1280 * 4), y * 1280 * 4);
+    g.putImageData(im, 0, 0); const small = document.createElement("canvas"); small.width = 640; small.height = 320; small.getContext("2d").drawImage(cv, 0, 0, 640, 320);
+    const blob = await new Promise(r => small.toBlob(r, "image/jpeg", 0.82));
+    return (await fetch(`dev/shot/${id}${variant ? "@" + variant : ""}`, { method: "POST", body: blob })).json();
+  },
+  // planche de skins (tests visuels) : rend chaque skin face et dos dans une image
+  async sheet(ids, cols = 6) {
+    const W = 200, H = 300, rows = Math.ceil(ids.length / cols), cv = document.createElement("canvas"); cv.width = W * cols; cv.height = H * rows;
+    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true }); r.setScissorTest(true);
+    const sc = new THREE.Scene(); sc.background = new THREE.Color(0x9aa4ae); sc.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2)); const dl = new THREE.DirectionalLight(0xffffff, 1.5); dl.position.set(2, 4, 3); sc.add(dl);
+    const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 50); cam.position.set(0, 1.1, 5.2); cam.lookAt(0, 0.95, 0);
+    for (let i = 0; i < ids.length; i++) {
+      const c = new Character(ids[i]); c.root.rotation.y = ids.rot ?? 0.5; sc.add(c.root); c.update?.(0.016); c.update?.(0.3);
+      const x = (i % cols) * W, y = (rows - 1 - Math.floor(i / cols)) * H; r.setViewport(x, y, W, H); r.setScissor(x, y, W, H); r.render(sc, cam);
+      sc.remove(c.root); c.dispose();
+    }
+    const url = cv.toDataURL("image/jpeg", 0.85); r.dispose(); return url;
+  } };
 const panelOpen = () => !$("escPanel").classList.contains("hidden");
 const locked = () => document.pointerLockElement === canvas || (DEBUG && state === "game" && !panelOpen() && !game?.invOpen);
 function lockPointer(retry = 0) {

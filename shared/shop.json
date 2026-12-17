@@ -198,5 +198,21 @@
    "n": 10,
    "coins": 300
   }
+ ],
+ "weekly": [
+  {
+   "id": "shootingstars",
+   "type": "emote",
+   "name": "Shooting Stars",
+   "price": 2000,
+   "rar": "epic"
+  },
+  {
+   "id": "fukjerk",
+   "type": "emote",
+   "name": "FUKJERK",
+   "price": 1800,
+   "rar": "epic"
+  }
  ]
 }

@@ -43,6 +43,9 @@ export const EMOTES = [
   { id: "zombie", label: "Démarche zombie", icon: "🧟", dur: 5, quest: true, shop: true },
   { id: "boxe", label: "Shadow boxing", icon: "🥊", dur: 4, quest: true, shop: true },
   { id: "selfie", label: "Selfie", icon: "🤳", dur: 3, quest: true, shop: true },
+  // spéciales de la semaine (boutique)
+  { id: "shootingstars", label: "Shooting Stars", icon: "🌠", dur: 600, music: true, quest: true, shop: true, weekly: true, loop: true },
+  { id: "fukjerk", label: "FUKJERK", icon: "🍑", dur: 22.8, music: true, quest: true, shop: true, weekly: true },
   { id: "salute", label: "Salut", icon: "🫡", dur: 2.2 },
   { id: "clap", label: "Bravo", icon: "👏", dur: 2.4 },
   { id: "shrug", label: "Bof", icon: "🤷", dur: 1.8 },
@@ -60,6 +63,7 @@ export const EMOTES = [
   { id: "windmill", label: "Moulinet", icon: "🌪️", dur: 3, quest: true },
 ];
 const EMOTE_DUR = Object.fromEntries(EMOTES.map(e => [e.id, e.dur]));
+EMOTE_DUR.shiver = EMOTE_DUR.sleep = 1e6; // poses des passants (pas dans la roue)
 const MOVING = new Set(["walk", "run", "sprint", "jump", "fall", "climb", "crouchwalk", "slide"]);
 
 // Directions dans l'espace du personnage : il regarde vers +Z, sa droite est -X.
@@ -109,6 +113,24 @@ function emotePose(id, t) {
       return { arms: { R: [mix(RR, V(-0.45, 0.45, 0.75), on), mix(RF, V(0.55, 0.75, 0.3), on)], L: [mix(LR, V(0.5, -0.5, 0.5), on), mix(LF, V(0.3, 0.2 * hop, 0.9), on)] },
         legs: { R: [V(-0.15, -1, 0.45 * Math.max(0, hop)), V(0, -1, -0.3 * Math.max(0, hop))], L: [V(0.15, -1, 0.45 * Math.max(0, -hop)), V(0, -1, -0.3 * Math.max(0, -hop))] },
         head: [0.15 * on, 0.25 * s(t * 4.5)], spine: [-0.05, 0.2 * s(t * 4.5)], bob: 0.08 * Math.abs(hop) * on, sway: 0.25 * s(t * 4.5) }; }
+    case "shiver": { // grelotte : bras croisés qui frottent, épaules rentrées, tremblements rapides
+      const tr = s(t * 47) * 0.5 + s(t * 31) * 0.5, rub = s(t * 6);
+      return { arms: { R: [mix(RR, V(-0.25, -0.55, 0.75), inn), mix(RF, V(0.85, 0.1 + 0.08 * rub, 0.45), inn)], L: [mix(LR, V(0.25, -0.55, 0.75), inn), mix(LF, V(-0.85, 0.1 - 0.08 * rub, 0.45), inn)] },
+        legs: { R: [V(-0.05, -1, 0.05), V(0, -1, -0.05)], L: [V(0.05, -1, 0.05), V(0, -1, -0.05)] },
+        head: [-0.25 * inn + 0.02 * tr, 0.03 * tr], spine: [0.2 * inn, 0.02 * tr], drop: 0.05 * inn, bob: 0.008 * tr, sway: 0.025 * tr }; }
+    case "sleep": { // allongé sur le dos sur son lit, respiration lente
+      const br = s(t * 1.4);
+      return { pitch: -1.5 * inn, drop: (HIP - 0.2) * inn, arms: { R: [V(-0.25, -0.95, 0.1), V(0.15, -0.6, 0.75)], L: [V(0.25, -0.95, 0.1), V(-0.15, -0.6, 0.75)] },
+        legs: { R: [V(-0.06, -1, 0), V(0, -1, 0)], L: [V(0.06, -1, 0), V(0, -1, 0)] }, head: [0.15 + 0.02 * br, 0.3], spine: [0.03 * br, 0], bob: 0.01 * br }; }
+    case "shootingstars": { // la tête levée vers le ciel, bras ballants légèrement écartés, le corps flotte doucement
+      const on = inn, f = s(t * 1.3);
+      return { arms: { R: [mix(RR, V(-0.55, -0.75, 0.15), on), mix(RF, V(-0.5, -0.8, 0.25), on)], L: [mix(LR, V(0.55, -0.75, 0.15), on), mix(LF, V(0.5, -0.8, 0.25), on)] },
+        head: [0.75 * on, 0.08 * s(t * 0.7)], spine: [-0.22 * on, 0], pitch: -0.08 * on, bob: (0.03 + 0.03 * f) * on, sway: 0.12 * s(t * 0.5) }; }
+    case "fukjerk": { // coups de bassin en rythme, mains devant qui pompent
+      const b = t * Math.PI * 2 * 2.1, th = s(b), hit = Math.max(0, th) ** 2, al = s(b * 0.5);
+      return { arms: { R: [mix(RR, V(-0.35, -0.25, 0.9), env), mix(RF, V(-0.05, 0.25 + 0.55 * hit * (al > 0 ? 1 : 0.4), 0.95), env)], L: [mix(LR, V(0.35, -0.25, 0.9), env), mix(LF, V(0.05, 0.25 + 0.55 * hit * (al > 0 ? 0.4 : 1), 0.95), env)] },
+        legs: { R: [V(-0.28, -1, 0.3), V(0.05, -1, -0.35)], L: [V(0.28, -1, 0.3), V(-0.05, -1, -0.35)] },
+        thrust: 0.13 * th * env, pitch: -0.14 * th * env, drop: 0.12 * env, head: [0.18 * th * env, 0.15 * al * env], spine: [-0.1 * th * env, 0.12 * al * env], sway: 0.15 * al * env }; }
     case "pullups": { // tractions à une barre imaginaire : bras tendus au-dessus de la tête, le corps monte et descend, jambes croisées
       const on = smooth(Math.min(1, t / 0.5)) * out, k = 0.5 - 0.5 * c(Math.max(0, t - 0.5) * 3.2), up = k * on;
       return { arms: { R: [V(-0.3, 0.9 - 0.9 * up, 0.25 + 0.4 * up), V(0.05, 0.98, 0.1)], L: [V(0.3, 0.9 - 0.9 * up, 0.25 + 0.4 * up), V(-0.05, 0.98, 0.1)] },
@@ -360,6 +382,30 @@ const POUR_COL = { shield_small: 0x4fb6ff, shield_big: 0x4fb6ff, alcohol: 0xc886
 const hv1 = new THREE.Vector3(), hv2 = new THREE.Vector3(), hv3 = new THREE.Vector3(), hq1 = new THREE.Quaternion(), hq2 = new THREE.Quaternion(), hq3 = new THREE.Quaternion();
 const DRINKS = new Set(["shield_small", "shield_big", "alcohol", "apple", "coffee"]);
 
+/** Texture partagée de lignes de circuit pour la variante Néon (sert de carte d'émission). */
+let NEON_TEX = null, NEON_EDGE = null;
+function neonLines(model) {
+  if (model) { // modèles en formes simples : seulement des arêtes lumineuses (chaque face est dépliée sur toute la texture)
+    if (NEON_EDGE) return NEON_EDGE;
+    const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d");
+    g.fillStyle = "#000"; g.fillRect(0, 0, 128, 128); g.strokeStyle = "#fff"; g.lineWidth = 6; g.strokeRect(3, 3, 122, 122);
+    g.lineWidth = 2; g.beginPath(); g.moveTo(64, 10); g.lineTo(64, 118); g.stroke();
+    NEON_EDGE = new THREE.CanvasTexture(c); NEON_EDGE.colorSpace = THREE.SRGBColorSpace; NEON_EDGE.userData = { shared: true }; return NEON_EDGE;
+  }
+  if (NEON_TEX) return NEON_TEX;
+  const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");
+  g.fillStyle = "#000"; g.fillRect(0, 0, 256, 256); g.strokeStyle = "#fff"; g.lineCap = "round";
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  g.lineWidth = 3; for (let i = 0; i <= 256; i += 64) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
+  g.lineWidth = 2;
+  for (let i = 0; i < 26; i++) { // pistes de circuit : segments en L terminés par un point
+    let x = Math.round(rnd() * 8) * 32, y = Math.round(rnd() * 8) * 32; g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 3; k++) { if (rnd() < 0.5) x += (rnd() < 0.5 ? -1 : 1) * 32; else y += (rnd() < 0.5 ? -1 : 1) * 32; g.lineTo(x, y); }
+    g.stroke(); g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fillStyle = "#fff"; g.fill();
+  }
+  NEON_TEX = new THREE.CanvasTexture(c); NEON_TEX.wrapS = NEON_TEX.wrapT = THREE.RepeatWrapping; NEON_TEX.colorSpace = THREE.SRGBColorSpace; NEON_TEX.userData = { shared: true };
+  return NEON_TEX;
+}
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3(), tmpD = new THREE.Vector3(),
   qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), qC = new THREE.Quaternion(), qD = new THREE.Quaternion(), qI = new THREE.Quaternion(),
   vRight = new THREE.Vector3(), ikHip = new THREE.Vector3(), ikT = new THREE.Vector3(), ikK = new THREE.Vector3(), ikHint = new THREE.Vector3(),
@@ -474,12 +520,15 @@ export class Character {
     // style de la variante : Ombre (sombre), Néon (les couleurs brillent), Or (métal doré)
     const GOLD = new THREE.Color("#ffc840");
     for (const m of this.flashMats || []) {
-      const r = m.userData.rest, base = m.userData.styleBase ??= { color: r.color.clone(), emissive: r.emissive.clone(), metal: m.metalness, rough: m.roughness, ei: m.emissiveIntensity };
+      const r = m.userData.rest, base = m.userData.styleBase ??= { color: r.color.clone(), emissive: r.emissive.clone(), metal: m.metalness, rough: m.roughness, ei: m.emissiveIntensity, emap: m.emissiveMap };
       r.color.copy(base.color); r.emissive.copy(base.emissive); m.metalness = base.metal; m.roughness = base.rough; m.emissiveIntensity = base.ei;
+      const emap = style === "neon" ? neonLines(!!this.model) : base.emap; if (m.emissiveMap !== emap) { m.emissiveMap = emap; m.needsUpdate = true; }
       if (style === "ombre") { r.color.multiplyScalar(0.3); m.roughness = 0.95; }
       else if (style === "neon") { // couleur vive propre au skin (avant : les skins texturés devenaient tout blancs)
         const hsl = base.color.getHSL({}), hue = hsl.s > 0.25 ? hsl.h : ([...s.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 360) / 360;
-        r.color.multiplyScalar(0.3); r.emissive.setHSL(hue, 1, 0.5).multiplyScalar(0.45); m.emissiveIntensity = 1; m.roughness = 0.3; }
+        // corps presque noir et lignes lumineuses en deux teintes (la teinte du skin et sa complémentaire)
+        const k = (this.flashMats.indexOf(m) % 3 === 2) ? 0.5 : 0, l = base.color.getHSL({}).l;
+        r.color.setHSL(hue, 0.35, 0.03 + l * 0.06); r.emissive.setHSL((hue + k) % 1, 1, 0.55); m.emissiveIntensity = this.model ? 1.6 : 2.2; m.roughness = 0.25; m.metalness = 0.4; }
       else if (style === "or") { r.color.lerp(GOLD, 0.75); m.metalness = 0.9; m.roughness = 0.25; }
       m.color.copy(r.color); m.emissive.copy(r.emissive);
     }
@@ -521,6 +570,35 @@ export class Character {
         for (const x of [-0.55, 0.55]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.25, 8), m); post.position.set(x, 1.125, 0); g.add(post); }
         g.traverse(o => { if (o.isMesh) o.castShadow = true; }); this.pullBar = g; this.root.add(g); }
       this.pullBar.visible = true;
+    }
+    if (id === "shootingstars") this.buildStarFx();
+  }
+  /** Shooting Stars : grosses étoiles 3D dans les yeux + étoiles filantes au-dessus de la tête. */
+  buildStarFx() {
+    if (!this.starFx) {
+      const shape = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.42 : 1; shape[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r); }
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.35, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.1, bevelSegments: 2 }); geo.center();
+      const mat = new THREE.MeshStandardMaterial({ color: 0xffe26a, emissive: 0xffc61a, emissiveIntensity: 1.6, metalness: 0.3, roughness: 0.3 });
+      const eyes = [], head = this.bones?.Head; const sc = new THREE.Vector3(); head?.getWorldScale(sc); const k = 1 / (sc.x || 1);
+      for (const x of [-0.045, 0.045]) { const m = new THREE.Mesh(geo, mat); m.scale.setScalar(0.042 * k); m.position.set(x * k, 0.125 * k, 0.135 * k); (head || this.root).add(m); eyes.push(m); }
+      const sky = new THREE.Group(), tailG = new THREE.ConeGeometry(0.07, 1.6, 8, 1, true); tailG.rotateZ(Math.PI / 2); tailG.translate(0.8, 0, 0);
+      const tailM = new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
+      const meteors = [];
+      for (let i = 0; i < 4; i++) { const g = new THREE.Group(), st = new THREE.Mesh(geo, mat); st.scale.setScalar(0.16); g.add(st, new THREE.Mesh(tailG, tailM)); sky.add(g); meteors.push({ g, st, t: -i * 0.9 }); }
+      this.root.add(sky);
+      this.starFx = { eyes, sky, meteors, geo, mat, tailG, tailM };
+    }
+    for (const e of this.starFx.eyes) e.visible = true; this.starFx.sky.visible = true;
+  }
+  updateStarFx(dt) {
+    const F = this.starFx; if (!F) return;
+    const on = this.overlay?.id === "shootingstars";
+    if (!on) { if (F.sky.visible) { F.sky.visible = false; for (const e of F.eyes) e.visible = false; } return; }
+    for (const e of F.eyes) e.rotation.z += dt * 1.5;
+    for (const m of F.meteors) { // traversent le ciel en diagonale au-dessus du joueur, puis recommencent
+      m.t += dt; const k = m.t / 1.6; m.g.visible = k >= 0 && k <= 1; if (k > 1.25) m.t = -Math.random() * 0.8;
+      if (!m.g.visible) continue;
+      const seed = m.seed ??= Math.random(); m.g.position.set(3.2 - k * 6.4, 4.4 - k * 1.6 + seed, -1.5 + seed * 3); m.g.rotation.z = -0.24; m.st.rotation.z += dt * 4;
     }
   }
   cancelEmote() { this.overlay = null; if (this.state === "emote") this.state = "idle"; if (this.pullBar) this.pullBar.visible = false; }
@@ -646,6 +724,7 @@ export class Character {
   // ---------- Mise à jour ----------
   update(dt, speed = 0) {
     if (this.overlay) { this.overlay.t += dt; if (this.overlay.t > EMOTE_DUR[this.overlay.id]) this.cancelEmote(); }
+    if (this.starFx) this.updateStarFx(dt);
     const ease = (w, on, k) => w + ((on ? 1 : 0) - w) * Math.min(1, dt * k);
     this.overlayW = ease(this.overlayW, this.overlay, 10);
     const inAir = this.state === "jump" || this.state === "fall";
@@ -705,6 +784,7 @@ export class Character {
     const flinch = this.flinchT >= 0 ? Math.sin(Math.min(1, this.flinchT / 0.35) * Math.PI) : 0;
     this.drop = 0.42 * this.crouchW + 0.5 * this.slideW + landDip;
     this.pivot.position.y = HIP + ((pose?.bob || 0) - (pose?.drop || 0)) * this.overlayW - this.drop;
+    this.pivot.position.z = (pose?.thrust || 0) * this.overlayW; // coups de bassin (emotes)
     this.pivot.rotation.set(this.lean * (1 - this.slideW) + 0.22 * this.crouchW - 0.45 * this.slideW - 0.3 * flinch + landDip * 0.8 + (pose?.pitch || 0) * this.overlayW,
       ((pose?.sway || 0) + (pose?.spin || 0)) * this.overlayW, this.roll + flinch * this.flinchDir * 0.25 + (pose?.roll || 0) * this.overlayW, "YXZ");
     if (this.proneW > 0.01) { // couché sur le ventre : corps à plat, appui sur les coudes
@@ -886,6 +966,16 @@ export class Character {
         if (M.vault && side === "Left") continue; // saut de haie : une seule main en appui
         const target = M.edge.clone().addScaledVector(hRight, sx * 0.24).setY(M.edge.y + 0.02);
         this.bones[side + "Hand"].getWorldPosition(tmpA); target.lerp(tmpA, release);
+        this.armIK(side, target, side === "Right");
+      }
+    }
+    // tractions : les mains agrippent vraiment la barre
+    if (this.overlay?.id === "pullups" && this.pullBar?.visible && !this.ragdoll && b.RightHand) {
+      const w = Math.min(1, this.overlay.t / 0.35);
+      hRight.set(-1, 0, 0).applyQuaternion(this.root.quaternion); hUp.set(0, 1, 0).applyQuaternion(this.root.quaternion);
+      for (const [side, sx] of [["Right", -1], ["Left", 1]]) {
+        const target = this.pullBar.localToWorld(tmpB.set(sx * 0.24, 2.27, 0.02));
+        if (w < 1) { this.bones[side + "Hand"].getWorldPosition(tmpA); target.lerp(tmpA, 1 - w); }
         this.armIK(side, target, side === "Right");
       }
     }
@@ -1170,7 +1260,12 @@ export class Character {
     this.root.getWorldQuaternion(oQ0).invert(); item.quaternion.copy(oQ0).multiply(oQ1);
   }
 
-  dispose() { if (this.model) { for (const m of this.model.meshes) m.geometry.dispose(); for (const m of this.model.materials) m.dispose(); } this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); this.itemCache.clear(); for (const a of this.accessories || []) a.removeFromParent(); }
+  dispose() { this.root.traverse(o => { if (o.isSkinnedMesh) o.skeleton?.dispose(); }); // texture des os (une par personnage : fuite avant)
+    if (this.model) { for (const m of this.model.meshes) m.geometry.dispose(); for (const m of this.model.materials) m.dispose(); } this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); this.itemCache.clear();
+    // accessoires, sac, barre de traction : géométries propres à ce personnage (fuite de mémoire avant)
+    for (const a of [...(this.accessories || []), this.bag, this.pullBar]) { if (!a) continue; a.removeFromParent(); a.traverse(o => { o.geometry?.dispose(); if (o.material && !o.material.userData?.shared) o.material.dispose?.(); }); }
+    if (this.starFx) { const F = this.starFx; for (const e of F.eyes) e.removeFromParent(); F.sky.removeFromParent(); F.geo.dispose(); F.mat.dispose(); F.tailG.dispose(); F.tailM.dispose(); this.starFx = null; }
+    this.accessories = []; this.bag = null; this.pullBar = null; this.danceProps?.forEach?.(o => o.removeFromParent?.()); }
 }
 
 /** Petite illustration SVG pour les cartes de skin. */

@@ -121,6 +121,18 @@
    "name": "Selfie",
    "quest": true,
    "shop": true
+  },
+  {
+   "id": "shootingstars",
+   "name": "Shooting Stars",
+   "quest": true,
+   "shop": true
+  },
+  {
+   "id": "fukjerk",
+   "name": "FUKJERK",
+   "quest": true,
+   "shop": true
   }
  ],
  "tiers": {

@@ -13,7 +13,7 @@ class MapBuilder {
     Object.assign(this, { id: o.id, name: o.name, desc: o.desc, half: o.half || 50, theme: o.theme || {} });
     this.rnd = mulberry(o.seed || 1);
     this.boxes = []; this.decor = []; this.crates = []; this.barriers = []; this.barrels = []; this.containers = []; this.lights = [];
-    this.spawns = []; this.spots = []; this.occ = []; this.nc = 0; this.nb = 0; this.ng = 0; this.ladders = []; this.npcRoutes = [];
+    this.spawns = []; this.spots = []; this.occ = []; this.nc = 0; this.nb = 0; this.ng = 0; this.ladders = []; this.npcRoutes = []; this.beds = []; this.shelters = [];
   }
   R(a, b) { return a + this.rnd() * (b - a); }
   pick(list) { return list[Math.floor(this.rnd() * list.length)]; }
@@ -180,8 +180,10 @@ class MapBuilder {
       if (t) for (const dx of [0.15, t[2] - 0.6]) this.deco({ look: "woodDark", color: P(wood), min: [t[0] + dx, y, t[1] - 0.55], max: [t[0] + dx + 0.45, y + 0.9, t[1] - 0.1] });
       put(2.0, 0.85, 0.8, "paint", P(fabric), true, "s"); // canapé
       put(1.2, 0.4, 1.9, "woodDark", P(wood), true, "e");  // bibliothèque
-      if (floor > 0) { const b = put(2.0, 1.4, 0.5, "paint", "d8d4cc", true, "n"); if (b) this.deco({ look: "paint", color: P(fabric), min: [b[0], y + 0.5, b[1] + 0.1], max: [b[0] + b[2], y + 0.56, b[1] + b[3] - 0.1] }); }
-      else put(2.4, 0.6, 0.92, "paint", "c8c0b0", true, "w"); // plan de travail
+      if (floor > 0) { const b = put(2.0, 1.4, 0.5, "paint", "d8d4cc", true, "n"); if (b) this.beds.push([r2(b[0] + b[2] / 2), r2(b[1] + b[3] / 2), r2(y + 0.56), b[2] >= b[3] ? 1 : 0]); if (b) this.deco({ look: "paint", color: P(fabric), min: [b[0], y + 0.5, b[1] + 0.1], max: [b[0] + b[2], y + 0.56, b[1] + b[3] - 0.1] }); }
+      else { put(2.4, 0.6, 0.92, "paint", "c8c0b0", true, "w"); // plan de travail
+        // abri (passants qui rentrent quand il pleut) : un point libre au milieu de la pièce
+        const cx = (ix0 + ix1) / 2, cz = (iz0 + iz1) / 2; if (!blocked.some(z => z && cx > z[0] - 0.5 && cx < z[2] + 0.5 && cz > z[1] - 0.5 && cz < z[3] + 0.5)) this.shelters.push([r2(cx), r2(cz), r2(y)]); }
     } else if (kind === "office") {
       for (let i = 0; i < 3; i++) { const d = put(1.5, 0.75, 0.76, "paint", "c8c4bc", true, i % 2 ? "s" : "n"); if (d) this.deco({ look: "window", min: [d[0] + 0.5, y + 0.76, d[1] + 0.3], max: [d[0] + 1.0, y + 1.1, d[1] + 0.34] }); }
       put(1.0, 0.5, 1.4, "metalSheet", "6a7078", true, "e"); // armoire
@@ -333,7 +335,7 @@ class MapBuilder {
     this.fixPoints(this.spawns, "point(s) d'apparition"); this.fixPoints(this.spots, "emplacement(s) d'objet");
     const out = { id: this.id, name: this.name, desc: this.desc, half: this.half, wall: { height: this.theme.wallH || 3.6, thick: 1 }, theme: this.theme,
       containers: this.containers, crates: this.crates, barriers: this.barriers, barrels: this.barrels, boxes: this.boxes, decor: this.decor,
-      holes: [], spawns: this.spawns, spots: this.spots, lights: this.lights, ladders: this.ladders, npcRoutes: this.npcRoutes };
+      holes: [], spawns: this.spawns, spots: this.spots, lights: this.lights, ladders: this.ladders, npcRoutes: this.npcRoutes, beds: this.beds, shelters: this.shelters };
     fs.writeFileSync(path.join(OUT, this.id + ".json"), JSON.stringify(out));
     console.log(`${this.id.padEnd(9)} ${this.boxes.length} boîtes, ${this.decor.length} décors, ${this.crates.length} caisses, ${this.barriers.length} barrières, ${this.barrels.length} bidons, ${this.spawns.length} apparitions, ${this.spots.length} emplacements`);
   }

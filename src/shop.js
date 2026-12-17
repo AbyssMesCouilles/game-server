@@ -1,12 +1,13 @@
 // Boutique : rotation quotidienne (minuit, heure de Paris), achats en pièces, contrats répétables qui rapportent des pièces.
 const SHOP = require("../shared/shop.json");
-const ITEMS = SHOP.items, BY_ID = new Map(ITEMS.map(i => [i.id, i]));
+const ITEMS = SHOP.items, WEEKLY = SHOP.weekly || [], BY_ID = new Map([...ITEMS, ...WEEKLY].map(i => [i.id, i]));
 const DAY = 86400000;
 /** Numéro du jour à Paris et heure du prochain minuit (ms). */
 function parisDay(now = Date.now()) {
   const off = (() => { const s = new Date(now).toLocaleString("en-US", { timeZone: "Europe/Paris", hour12: false, timeZoneName: "short" }); return /GMT\+2/.test(s) ? 2 : 1; })() * 3600000;
   const day = Math.floor((now + off) / DAY); return { day, nextMidnight: (day + 1) * DAY - off, off };
 }
+const WEEK_ANCHOR = parisDay(Date.UTC(2026, 11, 16, 23, 30)).day;
 const hash = (a, b) => { let h = 2166136261 ^ a; h = Math.imul(h ^ b, 16777619); h ^= h >>> 13; h = Math.imul(h, 2246822507); return (h ^ (h >>> 16)) >>> 0; };
 // emplacements : [type, durée en jours] — les skins restent 2 à 3 jours, le reste change chaque jour
 const SLOTS = [["skin", 3], ["skin", 2], ["bag", 1], ["bag", 1], ["emote", 1], ["emote", 2], ["coat", 2], ["coat", 1]];
@@ -17,6 +18,9 @@ function rotation(now = Date.now()) {
     const block = Math.floor((day + i) / dur), it = pool[hash(block, i * 97 + dur) % pool.length]; used.add(it.id);
     out.push({ ...it, ends: ((block + 1) * dur - i) * DAY - off });
   });
+  // spéciales de la semaine : chères, elles restent 7 jours (semaines comptées à partir du 17 décembre 2026)
+  const W0 = WEEK_ANCHOR, wk = Math.floor((day - W0) / 7), wEnds = (W0 + (wk + 1) * 7) * DAY - off;
+  for (let k = 0; k < Math.min(2, WEEKLY.length); k++) out.push({ ...WEEKLY[(wk * 2 + k) % WEEKLY.length], weekly: true, ends: wEnds });
   return out;
 }
 const statOf = (acc, path) => path.split(".").reduce((o, k) => (o == null ? 0 : o[k]), acc.stats || {}) || 0;

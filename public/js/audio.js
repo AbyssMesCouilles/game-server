@@ -1,6 +1,8 @@
 // Moteur audio : effets sonores et musique générés en direct (Web Audio), aucun fichier.
 // Les sons pourront être remplacés plus tard par de vrais fichiers .ogg/.mp3.
 import { settings, onSettingsChange } from "./settings.js";
+// emotes avec un vrai morceau (dans public/audio/emotes)
+const FILE_EMOTES = { shootingstars: { url: "audio/emotes/shootingstars.mp3", loop: true, dur: 14.3 }, fukjerk: { url: "audio/emotes/fukjerk.mp3", dur: 22.8 } };
 
 class AudioEngine {
   ctx = null;
@@ -502,14 +504,25 @@ class AudioEngine {
     const br = this.ctx.createBufferSource(); br.buffer = this.noiseBuf; const bf = ctx.createBiquadFilter(); bf.type = "bandpass"; bf.frequency.value = F[1]; const bg = ctx.createGain(); bg.gain.value = 0.15; br.connect(bf).connect(bg).connect(g); br.start(t); br.stop(t + len + 0.1);
     g.connect(dest); o.start(t); o.stop(t + len + 0.2);
   }
+  /** Précharge le fichier d'une emote (évite le silence au premier lancement). */
+  preloadEmote(style) { const F = FILE_EMOTES[style]; if (!F || !this.ctx) return; (this.fileBufs ||= {}); (this.fileLoads ||= {})[style] ||= fetch(F.url).then(r => r.arrayBuffer()).then(a => this.ctx.decodeAudioData(a)).then(b => (this.fileBufs[style] = b)).catch(() => null); }
   dance(style, opts = {}) {
     if (!this.ctx || this.ctx.state !== "running") return () => {};
     // la musique du menu se coupe pendant une emote sonore, puis revient
     const mb = this.musicBus.gain; mb.cancelScheduledValues(this.ctx.currentTime); mb.setTargetAtTime(0, this.ctx.currentTime, 0.15);
     const restore = () => { if (this.musicOn && settings.lobbyMusic !== false) { mb.cancelScheduledValues(this.ctx.currentTime); mb.setTargetAtTime(1, this.ctx.currentTime + 0.3, 0.6); } };
-    const st = this.danceInner(style, opts);
+    const st = FILE_EMOTES[style] ? this.danceFile(style, opts) : this.danceInner(style, opts);
     let done = false; const end = () => { if (done) return; done = true; st(); restore(); };
-    setTimeout(end, (opts.dur || 9) * 1000); return end;
+    setTimeout(end, (FILE_EMOTES[style]?.loop ? 600 : FILE_EMOTES[style]?.dur || opts.dur || 9) * 1000); return end;
+  }
+  /** Emotes avec un vrai fichier audio (boucle possible). */
+  danceFile(style, opts = {}) {
+    const F = FILE_EMOTES[style], dest = this.out(opts.vol ?? 0.9, opts.pan || 0);
+    let src = null, stopped = false;
+    const go = buf => { if (stopped || !buf) return; src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = !!F.loop; src.connect(dest); src.start(); };
+    (this.fileBufs ||= {})[style] ? go(this.fileBufs[style]) : (this.fileLoads ||= {})[style] ||= fetch(F.url).then(r => r.arrayBuffer()).then(a => this.ctx.decodeAudioData(a)).then(b => (this.fileBufs[style] = b)).catch(() => null);
+    if (!this.fileBufs[style]) this.fileLoads[style].then(go);
+    return () => { stopped = true; const t = this.ctx.currentTime; dest.gain.setTargetAtTime(0, t, 0.08); setTimeout(() => { try { src?.stop(); } catch {} dest.disconnect(); }, 400); };
   }
   danceInner(style, opts = {}) {
     const dest = this.out(opts.vol ?? 0.9, opts.pan || 0), { K, stop } = this.musicKit(dest), LEN = 7.9;

@@ -79,7 +79,9 @@ class SocialRoom extends Room {
     this.onMessage("emotes:set", (client, list) => {
       const me = client.userData.acc; progression.ensure(me);
       if (!Array.isArray(list)) return;
-      me.emoteSet = [...new Set(list.map(String))].filter(id => progression.canEmote(me, id) && progression.PROG.emotes.some(e => e.id === id)).slice(0, 8);
+      // 8 cases dans l'ordre choisi (case vide = "") ; une emote ne peut être qu'une fois dans la roue
+      const seen = new Set(); me.emoteSet = list.slice(0, 8).map(String).map(id => id && !seen.has(id) && progression.canEmote(me, id) && progression.PROG.emotes.some(e => e.id === id) ? (seen.add(id), id) : "");
+      if (!me.emoteSet.some(Boolean)) me.emoteSet = null;
       accounts.save(me); this.sendMe(client, me);
     });
     this.onMessage("shop:get", client => { const me = client.userData.acc; progression.ensure(me); const { nextMidnight } = require("../shop").parisDay(); client.send("shop", { items: require("../shop").rotation(), coins: me.coins || 0, next: nextMidnight }); });

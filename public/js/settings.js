@@ -26,10 +26,25 @@ export const QUALITY = {
   high:   { label: "Haute",   shadows: 2048, pixelRatio: 1,    aa: true },
   ultra:  { label: "Ultra",   shadows: 2048, pixelRatio: 1.5,  aa: true },
 };
+// Réglages graphiques détaillés : chacun a son niveau, le préréglage les met tous au même niveau
+export const LEVELS = [["low", "Basse"], ["medium", "Moyenne"], ["high", "Haute"], ["ultra", "Ultra"]];
+export const GFX = {
+  shadows:    { label: "Qualité des ombres", note: "taille de la carte d'ombres", off: true, v: { low: 512, medium: 1024, high: 2048, ultra: 4096 } },
+  shadowDist: { label: "Distance des ombres", v: { low: 16, medium: 22, high: 28, ultra: 42 } },
+  view:       { label: "Distance d'affichage", note: "brouillard et décor lointain", v: { low: 0.6, medium: 0.8, high: 1, ultra: 1.35 } },
+  res:        { label: "Netteté (résolution max.)", note: "Ultra : au-delà de la résolution de l'écran", v: { low: 0.75, medium: 0.9, high: 1, ultra: 1.5 } },
+  textures:   { label: "Textures des skins", v: { low: 256, medium: 256, high: 512, ultra: 512 } },
+  effects:    { label: "Effets et particules", v: { low: 0, medium: 1, high: 1, ultra: 1 } },
+  detail:     { label: "Détails du décor", note: "décor hors carte (prochaine partie)", v: { low: 0, medium: 1, high: 1, ultra: 1 } },
+  anims:      { label: "Animations lointaines", note: "joueurs et ragdolls loin de toi", v: { low: 0, medium: 0, high: 1, ultra: 1 } },
+};
+export const gfxLevel = k => settings.perfMode ? (k === "shadows" ? "off" : "low") : (settings.gfx?.[k] || settings.quality || "high");
+export const gfx = k => { const l = gfxLevel(k); return l === "off" ? 0 : GFX[k].v[l] ?? GFX[k].v.high; };
 export const FPS_CAPS = [60, 120, 144, 180, 240, 360, 0]; // 0 = illimité
 
 const DEFAULTS = {
   fullscreen: isDesktop, quality: "high", renderScale: 100, fov: 75, sensitivity: 50, aimSensitivity: 60, scopeSensitivity: 45, sprintMode: "hold", crouchMode: "hold", showFps: false, showPing: false, showFrameTime: false, cameraShake: 100, fpsCap: 0, vsync: true,
+  gfx: null, // niveaux détaillés (null = suivent le préréglage)
   perfMode: false, muteUnfocused: true, heartbeat: true, dynRes: true,
   volMaster: 80, volSfx: 80, volMusic: 50,
   binds: { ...DEFAULT_BINDS },

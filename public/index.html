@@ -74,7 +74,7 @@
         </div>
         <div id="pgOptions" class="pg-options">
           <div class="section-label">CARTE</div>
-          <canvas id="mapPreview" class="map-preview" width="400" height="200"></canvas>
+          <img id="mapPreview" class="map-preview" alt="Aperçu de la carte" width="640" height="320">
           <div id="mapGrid" class="map-grid"></div>
           <div id="mapVariant" class="seg small map-variant"></div>
           <div class="pg-row"><span>Commencer avec un pistolet</span><button class="toggle" data-pg="startPistol"></button></div>
@@ -119,9 +119,9 @@
         <div id="questSummary" class="quest-summary"></div>
         <div id="questFilter" class="seg small quest-filter"><button data-qf="all" class="on">Tout</button><button data-qf="skin">Skins</button><button data-qf="emote">Emotes</button><button data-qf="mod">Mods</button></div>
         <div id="questState" class="seg small quest-filter"><button data-qs="all" class="on">Toutes</button><button data-qs="todo">Pas obtenu</button><button data-qs="done">Obtenu</button></div>
-        <div id="contractList" class="contract-list"></div>
         <div id="questList" class="quest-list"></div>
       </div>
+      <aside class="contracts-col"><div id="contractList" class="contract-list"></div></aside>
     </section>
 
     <section id="tab-skins" class="tab-view hidden">
@@ -139,7 +139,7 @@
           <div id="skinGrid" class="skin-grid"></div>
           <div id="skinDetail" class="skin-detail">
             <div><div id="skinDetailName" class="skin-name">Défaut</div><div id="skinDetailState" class="muted">Équipé</div></div>
-            <div class="sd-btns"><button id="skinVarBtn" class="btn small ghost">MODIFIER ▾</button><button id="skinSelectBtn" class="btn primary small">SÉLECTIONNER</button></div>
+            <div class="sd-btns"><button id="skinVarBtn" class="btn small ghost">MODIFIER ▾</button><button id="skinVarHelp" class="btn small ghost" title="Comment débloquer les variantes">?</button><button id="skinSelectBtn" class="btn primary small">SÉLECTIONNER</button></div>
           </div>
           <div id="skinVariants" class="skin-variants hidden"></div>
         </div>
@@ -274,6 +274,7 @@
         <h2>Paramètres</h2>
         <nav class="tabs small">
           <button class="stab active" data-stab="graphics">GRAPHISMES</button>
+          <button class="stab" data-stab="game">JEU</button>
           <button class="stab" data-stab="controls">COMMANDES</button>
           <button class="stab" data-stab="audio">AUDIO</button>
           <button class="stab" data-stab="account">COMPTE</button>
@@ -281,6 +282,7 @@
         <button id="settingsClose" class="icon-btn" title="Fermer">✕</button>
       </div>
       <div id="stab-graphics" class="stab-view"></div>
+      <div id="stab-game" class="stab-view hidden"></div>
       <div id="stab-controls" class="stab-view hidden"></div>
       <div id="stab-audio" class="stab-view hidden"></div>
       <div id="stab-account" class="stab-view hidden">

@@ -61,7 +61,7 @@ defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pi
 const NPC_SKINS = ["default", "recrue", "urban", "desert", "mecano", "cowboy", "soldat", "chef", "infirmier", "arctic", "clown", "pirate", "mannequin", "astronaute", "nounours"];
 
 const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "ladder", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch", "prone", "pronemove"]);
-const EMOTES = new Set(["wave", "dance", "salute", "clap", "shrug", "victory", "disco", "robot", "windmill", "pushups", "meditate", "guitar", "spin", "facepalm", "bow", "flex", "mdr", "takel", "pullups", "sit", "moonwalk", "dj", "chicken", "zombie", "boxe", "selfie"]);
+const EMOTES = new Set(["wave", "dance", "salute", "clap", "shrug", "victory", "disco", "robot", "windmill", "pushups", "meditate", "guitar", "spin", "facepalm", "bow", "flex", "mdr", "takel", "pullups", "sit", "moonwalk", "dj", "chicken", "zombie", "boxe", "selfie", "shootingstars", "fukjerk"]);
 const BLAST_BARREL = { r: 7, dmg: 110 };
 const PROP_RESTORE = 25000;
 const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);
@@ -338,7 +338,7 @@ class PlaygroundRoom extends Room {
     // lueur de lunette : sniper en visée, sauf cache-flamme
     if (p.anim === "aim" && S.def(p.weapon)?.cat === "sniper") p.glint = !this.statsFor(sid, p.weapon, p.wr).noGlint; else p.glint = false;
     let h = this.history.get(sid); if (!h) this.history.set(sid, h = []);
-    h.push({ t: Date.now(), x: p.x, y: p.y, z: p.z, anim: p.anim, down: p.down, lean: p.lean / 10, ry: p.ry }); if (h.length > 40) h.shift();
+    h.push({ t: Date.now(), ts: p.ts, x: p.x, y: p.y, z: p.z, anim: p.anim, down: p.down, lean: p.lean / 10, ry: p.ry }); if (h.length > 40) h.shift();
     const hs = this.healStart.get(sid);
     if (p.healing && hs && !S.def(hs.kind)?.heal?.mobile && Math.hypot(p.x - hs.x, p.z - hs.z) > 0.5) this.stopHeal(sid);
     this.autoPickup(sid, p);
@@ -370,11 +370,22 @@ class PlaygroundRoom extends Room {
     const id = "n" + (++this.npcSeq), s = new Npc();
     Object.assign(s, { x: p[0], y: p[2] || 0, z: p[1], skin: NPC_SKINS[Math.floor(Math.random() * NPC_SKINS.length)] });
     this.state.npcs.set(id, s);
-    this.npcs.set(id, { s, route, next: (i + 1) % route.length, speed: 1.2 + Math.random() * 0.5, panic: 0, vx: 0, vz: 0 });
+    const n = { s, route, next: (i + 1) % route.length, speed: 1.2 + Math.random() * 0.5, panic: 0, vx: 0, vz: 0 };
+    this.npcs.set(id, n); this.placeHome(n);
+  }
+  /** Pluie : certains passants restent à l'abri chez eux et grelottent ; nuit : certains dorment dans leur lit. */
+  placeHome(n) {
+    const v = this.state.variant, D = this.M.data, used = this.usedHomes ||= new Set();
+    const list = v === "storm" ? D.shelters : v === "night" ? D.beds : null; if (!list?.length || Math.random() > (v === "storm" ? 0.55 : 0.45)) return;
+    const free = list.map((p, i) => i).filter(i => !used.has(v + i)); if (!free.length) return;
+    const k = free[Math.floor(Math.random() * free.length)], p = list[k]; used.add(v + k); n.home = v + k;
+    const s = n.s; s.x = p[0] + (v === "storm" ? (Math.random() - 0.5) * 0.8 : 0); s.z = p[1]; s.y = p[2];
+    if (v === "night") { s.ry = p[3] ? Math.PI / 2 : 0; s.anim = "sleep"; n.mode = "sleep"; } else { s.ry = Math.random() * Math.PI * 2; s.anim = "shiver"; n.mode = "shiver"; }
   }
   stepNpcs(dt, now) {
     for (const [id, n] of this.npcs) {
       const s = n.s; if (s.dead) continue;
+      if (n.mode) { if (n.mode === "sleep" && now < n.panic) { n.mode = "shiver"; s.anim = "shiver"; } n.vx = n.vz = 0; continue; } // à l'abri / au lit : ne bouge pas (réveillé par un tir : se recroqueville)
       const run = now < n.panic, p = n.route[n.next], dx = p[0] - s.x, dz = p[1] - s.z, d = Math.hypot(dx, dz), v = run ? 4.4 : n.speed;
       if (d < 0.3) { n.next = (n.next + 1) % n.route.length; continue; }
       const k = Math.min(d, v * dt) / d; n.vx = dx * k / dt; n.vz = dz * k / dt;
@@ -391,13 +402,29 @@ class PlaygroundRoom extends Room {
     n.s.dead = true; n.s.anim = "dead";
     const a = this.state.players.get(attackerSid);
     this.broadcast("npcKill", { id, by: a ? a.name : "", impulse, weapon });
-    this.clock.setTimeout(() => { this.state.npcs.delete(id); this.npcs.delete(id); }, 9000);   // le corps disparaît
+    this.clock.setTimeout(() => { if (n.home) this.usedHomes?.delete(n.home); this.state.npcs.delete(id); this.npcs.delete(id); }, 9000);   // le corps disparaît
     this.clock.setTimeout(() => this.spawnNpc(), 15000);                                          // un autre passant arrive
   }
-  targetsFor(sid) {
-    const out = [], rw = this.rewindFor(sid);
-    this.state.players.forEach((t, tsid) => { if (tsid !== sid && !t.dead) out.push({ sid: tsid, hb: C.hitboxes(this.posAt(tsid, rw)) }); });
-    for (const [id, n] of this.npcs) if (!n.s.dead) out.push({ sid: "npc:" + id, hb: C.hitboxes({ x: n.s.x - n.vx * rw / 1000, y: n.s.y, z: n.s.z - n.vz * rw / 1000, anim: "walk" }) });
+  /** Position du joueur à l'instant ts de SON horloge (celui que le tireur voyait), si c'est récent ; sinon null. */
+  posAtTs(sid, ts) {
+    const p = this.state.players.get(sid), h = this.history.get(sid);
+    if (!h || h.length < 2 || !Number.isFinite(ts)) return null;
+    const dts = (a, b) => ((a - b + 2 ** 31) >>> 0) - 2 ** 31; // écart signé, horloge 32 bits
+    for (let i = h.length - 1; i > 0; i--) {
+      const a = h[i - 1], b = h[i]; if (a.ts == null || b.ts == null) return null;
+      if (dts(ts, a.ts) >= 0) {
+        if (Date.now() - a.t > 450) return null; // trop vieux : pas de rembobinage illimité
+        const span = dts(b.ts, a.ts), k = span > 0 ? Math.min(1, dts(ts, a.ts) / span) : 1;
+        return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, anim: b.anim, down: p.down, lean: b.lean, ry: b.ry };
+      }
+    }
+    return null;
+  }
+  targetsFor(sid, vt) {
+    const out = [], rw = this.rewindFor(sid), seen = new Map();
+    if (Array.isArray(vt)) for (const e of vt.slice(0, 32)) if (Array.isArray(e) && typeof e[0] === "string") seen.set(e[0], Number(e[1]) >>> 0);
+    this.state.players.forEach((t, tsid) => { if (tsid !== sid && !t.dead) out.push({ sid: tsid, hb: C.hitboxes((seen.has(tsid) && this.posAtTs(tsid, seen.get(tsid))) || this.posAt(tsid, rw)) }); });
+    for (const [id, n] of this.npcs) if (!n.s.dead) out.push({ sid: "npc:" + id, hb: C.hitboxes({ x: n.s.x - n.vx * rw / 1000, y: n.s.y, z: n.s.z - n.vz * rw / 1000, anim: n.mode === "sleep" ? "prone" : n.mode === "shiver" ? "crouch" : "walk", ry: n.s.ry + (n.mode === "sleep" ? Math.PI : 0) }) });
     return out;
   }
 
@@ -451,7 +478,7 @@ class PlaygroundRoom extends Room {
     const dirs = (Array.isArray(m.d) ? m.d : [m.d]).slice(0, st.pellets || 1).map(v => this.norm(this.vec(v))).filter(d => d.every(Number.isFinite));
     if (!dirs.length) return;
     const d0 = dirs[0]; if (dirs.some(d => d[0] * d0[0] + d[1] * d0[1] + d[2] * d0[2] < 0.94)) return;
-    const targets = this.targetsFor(sid), ends = [], dmg = new Map();
+    const targets = this.targetsFor(sid, m.vt), ends = [], dmg = new Map();
     for (const d of dirs) {
       if (st.arch === "ricochet") { this.ricochet(sid, o, d, st, targets, ends, dmg); continue; }
       const hit = C.trace(o, d, st.range || 120, this.M.boxes, this.alive, targets, this.M.inHole);

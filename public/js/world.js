@@ -502,6 +502,15 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   for (const d of horseList) { const h = buildHorse(d, lite); scene.add(h.root); updaters.push(h.update); }
   // Pluie : traits qui tombent autour de la caméra (un seul appel de dessin, positions recyclées)
   let update = null;
+  // hauteur du plus haut toit / objet par case d'1 m : la pluie et la neige s'arrêtent dessus (avant : elles traversaient les bâtiments)
+  let roofAt = () => -Infinity;
+  if (TH.rain || TH.snow) {
+    const HF = Math.ceil(MAP.half || 60) + 4, W = HF * 2, top = new Float32Array(W * W).fill(-Infinity);
+    for (const c of colliders) { if (c.max.y - c.min.y < 0.05 && c.max.y < 0.3) continue;
+      const x0 = Math.max(0, Math.floor(c.min.x + HF)), x1 = Math.min(W - 1, Math.floor(c.max.x + HF - 1e-3)), z0 = Math.max(0, Math.floor(c.min.z + HF)), z1 = Math.min(W - 1, Math.floor(c.max.z + HF - 1e-3));
+      for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const k = x * W + z; if (c.max.y > top[k]) top[k] = c.max.y; } }
+    roofAt = (x, z) => { const ix = Math.floor(x + HF), iz = Math.floor(z + HF); return ix < 0 || iz < 0 || ix >= W || iz >= W ? -Infinity : top[ix * W + iz]; };
+  }
   if (TH.rain) {
     const N = lite ? 900 : 2200, R = 22, H = 18, pos = new Float32Array(N * 6), seeds = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) { seeds[i * 3] = (Math.random() * 2 - 1) * R; seeds[i * 3 + 1] = Math.random() * H; seeds[i * 3 + 2] = (Math.random() * 2 - 1) * R; }
@@ -512,7 +521,8 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     update = (dt, cam) => {
       t += dt; const cx = cam.x, cy = cam.y, cz = cam.z;
       for (let i = 0; i < N; i++) {
-        const y = cy - 4 + ((seeds[i * 3 + 1] - t * sp) % H + H) % H, x = cx + seeds[i * 3] + (y - cy) * wind / sp, z = cz + seeds[i * 3 + 2], o = i * 6;
+        let y = cy - 4 + ((seeds[i * 3 + 1] - t * sp) % H + H) % H; const x = cx + seeds[i * 3] + (y - cy) * wind / sp, z = cz + seeds[i * 3 + 2], o = i * 6;
+        if (y - len < roofAt(x, z)) y = -9999; // sous un toit : la goutte est cachée
         pos[o] = x; pos[o + 1] = y; pos[o + 2] = z; pos[o + 3] = x - wind / sp * len; pos[o + 4] = y - len; pos[o + 5] = z;
       }
       geo.attributes.position.needsUpdate = true;
@@ -526,7 +536,8 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.07, transparent: true, opacity: 0.9, depthWrite: false }));
     pts.frustumCulled = false; scene.add(pts); let t = 0;
     updaters.push((dt, cam) => { t += dt; for (let i = 0; i < N; i++) { const ph = seeds[i * 4 + 3], y = ((seeds[i * 4 + 1] - t * 1.3) % H + H) % H;
-      pos[i * 3] = cam.x + seeds[i * 4] + Math.sin(t * 0.8 + ph) * 0.6; pos[i * 3 + 1] = cam.y - 4 + y; pos[i * 3 + 2] = cam.z + seeds[i * 4 + 2] + Math.cos(t * 0.6 + ph) * 0.6; }
+      const fx = cam.x + seeds[i * 4] + Math.sin(t * 0.8 + ph) * 0.6, fz = cam.z + seeds[i * 4 + 2] + Math.cos(t * 0.6 + ph) * 0.6, fy = cam.y - 4 + y;
+      pos[i * 3] = fx; pos[i * 3 + 1] = fy < roofAt(fx, fz) ? -9999 : fy; pos[i * 3 + 2] = fz; }
       geo.attributes.position.needsUpdate = true; });
   }
   if (TH.lightning) { // orage : éclairs (la lumière ambiante s'emballe un instant)

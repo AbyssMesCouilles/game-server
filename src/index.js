@@ -42,6 +42,12 @@ app.use((req, res, next) => {
     res.end(c.buf);
   });
 });
+// Outil de développement (jamais en ligne) : enregistre les photos « vue drone » des cartes rendues par le navigateur
+if (process.env.DEV_TOOLS === "1") app.post("/dev/shot/:name", express.raw({ type: "*/*", limit: "8mb" }), (req, res) => {
+  const ip = req.socket.remoteAddress || ""; if (!/127\.0\.0\.1|::1/.test(ip)) return res.status(403).end();
+  const name = String(req.params.name).replace(/[^a-z0-9@_-]/gi, ""); const dir = path.join(PUB, "img", "maps"); fsys.mkdirSync(dir, { recursive: true });
+  fsys.writeFileSync(path.join(dir, name + ".jpg"), req.body); res.json({ ok: true, bytes: req.body.length });
+});
 // Le jeu (client) est servi par le même serveur : les joueurs ouvrent juste l'adresse.
 app.use(express.static(PUB, { maxAge: 0 }));
 
