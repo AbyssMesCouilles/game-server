@@ -199,12 +199,61 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b === t));
   for (const k of ["play", "skins", "quests", "shop", "pass"]) show("tab-" + k, t.dataset.tab === k); show("partyPanel", t.dataset.tab === "play"); audio.play("click");
   if (t.dataset.tab === "skins") { lockCat = null; renderLocker(); }
+  clearShowcase();
   if (t.dataset.tab !== "shop" && t.dataset.tab !== "skins") { lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; } // l'emote d'essai s'arrête quand on quitte la boutique / le casier
   if (t.dataset.tab === "shop") { net.social?.send("shop:get"); } else if (shopSel) { shopSel = null; show("shopDetail", false); lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); }
   if (t.dataset.tab === "quests") { renderQuests(); try { localStorage.setItem("proto.questsSeen", String((net.me?.quests || []).length)); } catch {} show("questsBadge", false); }
   if (t.dataset.tab !== "skins") { previewSkin = null; lobbyChar?.setSkin(net.me?.skin || "default"); renderSkins(); }
 });
 $("playerChip").onclick = () => { audio.play("click"); openMyProfile(); };
+// ---------- Vitrine 3D : bannière ou tag qui flotte à côté du perso (casier, boutique) ----------
+let showcase = null;
+/** Dessine du HTML/CSS dans une image (SVG foreignObject) : les dégradés CSS des bannières et les tags tels qu'à l'écran. */
+function htmlToCanvas(html, w, h) {
+  return new Promise(res => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${w}px;height:${h}px;display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif">${html}</div></foreignObject></svg>`;
+    const img = new Image(); img.onload = () => { const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(img, 0, 0); res(c); }; img.onerror = () => res(null);
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  });
+}
+function loadImg(src) { return new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }); }
+async function bannerCanvas(id) {
+  const b = BANNERS.find(x => x.id === id); if (!b) return null; const W = 768, H = 256;
+  if (!b.img) return htmlToCanvas(`<div style="width:${W}px;height:${H}px;background:${b.css}"></div>`, W, H);
+  const im = await loadImg(b.img); if (!im) return null; const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+  const k = Math.max(W / im.width, H / im.height), sw = W / k, sh = H / k, [px, py] = (b.pos || "center").split(" ").map(v => v === "center" ? 0.5 : parseFloat(v) / 100 || 0.5);
+  g.drawImage(im, (im.width - sw) * px, (im.height - sh) * (py ?? 0.5), sw, sh, 0, 0, W, H); return c;
+}
+function clearShowcase() { if (!showcase) return; showcase.group.removeFromParent(); showcase.group.traverse(o => { o.geometry?.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m?.map?.dispose(); m?.dispose?.(); }); }); showcase = null; }
+async function showShowcase(kind, id) {
+  const key = kind + ":" + id; if (showcase?.key === key) return; clearShowcase(); if (!lobby) return;
+  const token = showcase = { key, group: new THREE.Group(), t: 0 };
+  const rar = kind === "banner" ? BANNERS.find(b => b.id === id)?.rar : TAGS.find(t => t.id === id)?.rar, rc = new THREE.Color(PRAR_COL[rar] || "#888");
+  // tag : pastille dessinée avec des styles en ligne (la feuille de style du jeu ne s'applique pas dans l'image)
+  let tagW = 0; const T = TAGS.find(t => t.id === id);
+  if (kind === "tag" && T) { const g = document.createElement("canvas").getContext("2d"); g.font = "800 74px Arial, sans-serif"; tagW = Math.ceil(g.measureText(T.name).width + 74 * 1.25 + 22 + 110); }
+  const cv = kind === "banner" ? await bannerCanvas(id) : T ? await htmlToCanvas(`<div style="box-sizing:border-box;width:${tagW}px;height:150px;display:flex;align-items:center;justify-content:center;gap:22px;border-radius:75px;background:${T.bg};color:${T.fg || "#fff"};font:800 74px Arial,sans-serif;letter-spacing:2px;text-shadow:0 4px 8px rgba(0,0,0,.35);white-space:nowrap"><span>${T.icon}</span><span>${pesc(T.name)}</span></div>`, tagW, 150) : null;
+  if (showcase !== token || !cv) return;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const W = kind === "banner" ? 1.5 : 1.3, H = kind === "banner" ? 0.5 : 0.32, D = kind === "banner" ? 0.05 : 0.08;
+  const side = new THREE.MeshStandardMaterial({ color: kind === "tag" && /^#/.test(TAGS.find(t => t.id === id)?.bg || "") ? new THREE.Color(TAGS.find(t => t.id === id).bg).multiplyScalar(0.6) : rc, metalness: 0.7, roughness: 0.3, emissive: rc, emissiveIntensity: rar === "super" ? 0.6 : 0.25 });
+  const front = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4, metalness: 0.1, transparent: kind === "tag", alphaTest: kind === "tag" ? 0.05 : 0 });
+  if (kind === "banner") {
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(W + 0.06, H + 0.06, D), [side, side, side, side, front, side]); slab.castShadow = true; token.group.add(slab);
+  } else { // tag : pastille en relief (bloc arrondi épais + face imprimée devant et derrière)
+    const h = 0.3, w = h * tagW / 150, r = h / 2, sh = new THREE.Shape();
+    sh.moveTo(-w / 2 + r, -h / 2); sh.lineTo(w / 2 - r, -h / 2); sh.absarc(w / 2 - r, 0, r, -Math.PI / 2, Math.PI / 2); sh.lineTo(-w / 2 + r, h / 2); sh.absarc(-w / 2 + r, 0, r, Math.PI / 2, Math.PI * 1.5);
+    const body = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.07, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.012, bevelSegments: 3, curveSegments: 24 }), side); body.position.z = -0.035; body.castShadow = true; token.group.add(body);
+    for (const [z, ry] of [[0.051, 0], [-0.051, Math.PI]]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(w, h), front); f.position.z = z; f.rotation.y = ry; token.group.add(f); }
+  }
+  if (rar === "super") { const glow = new THREE.PointLight(rc, 1.2, 2.5); glow.position.set(0, 0.1, -0.45); token.group.add(glow); }
+  token.group.position.set(1.2, 1.55, 0.35); token.group.scale.setScalar(0.01); lobby.scene.add(token.group);
+}
+function updateShowcase(dt) {
+  const S = showcase; if (!S) return; S.t += dt;
+  const k = Math.min(1, S.t * 3), e = 1 - Math.pow(1 - k, 3); S.group.scale.setScalar(Math.max(0.01, e * 0.85)); // apparition qui grossit
+  S.group.rotation.y = -0.45 + Math.sin(S.t * 0.9) * 0.35; S.group.rotation.x = Math.sin(S.t * 0.6) * 0.06; S.group.position.y = 1.55 + Math.sin(S.t * 1.3) * 0.04;
+}
 // ---------- Profil : bannière, tag, description, photo, musique ----------
 // Mon profil s'affiche comme les autres le voient ; le stylo passe en édition (brouillon), « Confirmer » enregistre.
 let profileView = null, myNp = null, npClock = null;
@@ -463,7 +512,7 @@ function previewShop(it) {
   lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); lobbyChar?.cancelEmote();
   if (it.type === "skin") lobbyChar?.setSkin(it.id); if (it.type === "bag") { lobbyChar?.setBag(it.id); lobbyDrag.rot = Math.PI - 0.3; }
   if (it.type === "coat") lobbyChar?.setWeapon("ar", [], it.id);
-  if (it.type === "banner" || it.type === "tag") lobbyChar?.playEmote("victory");
+  if (it.type === "banner" || it.type === "tag") { lobbyChar?.playEmote("victory"); showShowcase(it.type, it.id); } else clearShowcase();
   if (it.type === "emote") { lobbyChar?.playEmote(it.id); lobbyDance?.(); const em = EMOTES.find(e => e.id === it.id); lobbyDance = em?.music ? audio.dance(it.id) : null; }
 }
 $("shopGrid").addEventListener("click", e => { const b = e.target.closest("[data-shop]"); if (!b) return; shopSel = shop.items.find(x => x.id === b.dataset.shop); audio.play("click"); show("shopDetail"); previewShop(shopSel); renderShop(); });
@@ -570,14 +619,14 @@ function renderLocker() {
   if (lockCat === "skins") { $("lcDetail").appendChild($("skinDetail")); $("lcDetail").appendChild($("skinVariants")); }
 }
 function lockerPreview(x) {
-  lobbyChar?.cancelEmote(); lobbyChar?.setWeapon("fists"); if (lockCat === "profile") return;
+  lobbyChar?.cancelEmote(); lobbyChar?.setWeapon("fists"); if (lockCat === "profile") { const [k, id] = x.split(":"); showShowcase(k === "b" ? "banner" : "tag", id); return; } clearShowcase();
   if (lockCat === "skins") { previewSkin = x; lobbyChar?.setSkin(x); renderSkins(); }
   if (lockCat === "bags") { lobbyChar?.setBag(x); lobbyDrag.rot = Math.PI - 0.3; }
   if (lockCat === "coats") lobbyChar?.setWeapon(WPREVIEW[lockWcat] || "ar", [], `all:${x}`);
   if (lockCat === "emotes") { lobbyChar?.playEmote(x); lobbyDance?.(); lobbyDance = EMOTES.find(e => e.id === x)?.music ? audio.dance(x) : null; } // essai privé : rien n'est envoyé aux amis
 }
 $("lockerHome").addEventListener("click", e => { const b = e.target.closest("[data-lc]"); if (!b) return; lockCat = b.dataset.lc; lockSel = null; audio.play("open"); renderLocker(); });
-$("lcBack").onclick = () => { lockCat = null; audio.play("back"); lobbyChar?.setWeapon("fists"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setSkin(net.me?.skin || "default"); $("tab-skins").querySelector(".old-locker").prepend($("skinDetail")); $("skinDetail").after($("skinVariants")); renderLocker(); };
+$("lcBack").onclick = () => { lockCat = null; clearShowcase(); audio.play("back"); lobbyChar?.setWeapon("fists"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setSkin(net.me?.skin || "default"); $("tab-skins").querySelector(".old-locker").prepend($("skinDetail")); $("skinDetail").after($("skinVariants")); renderLocker(); };
 $("lcWeapons").addEventListener("click", e => { const b = e.target.closest("[data-wc]"); if (!b) return; lockWcat = b.dataset.wc; audio.play("click"); if (lockSel) lockerPreview(lockSel); else lobbyChar?.setWeapon(WPREVIEW[lockWcat], [], net.me?.coat); renderLocker(); });
 $("lcList").addEventListener("click", e => {
   const so = e.target.closest("[data-sort] [data-v]"); if (so) { const k = so.parentElement.dataset.sort; if (k === "owned") sortOwned = so.dataset.v; else sortLocked = so.dataset.v; audio.play("click"); renderLocker(); return; }
@@ -1066,7 +1115,7 @@ function loop(now) {
     lobbyChar.root.rotation.y = lobbyDrag.rot;
     // Lobby : personnage en idle, caméra qui respire légèrement, emote de temps en temps
     const t = now / 1000;
-    lobbyChar.update(dt);
+    lobbyChar.update(dt); updateShowcase(dt);
     if (lobbyDance && !lobbyChar.emoting) { lobbyDance(); lobbyDance = null; }
     for (const lm of lobbyMembers.values()) lm.char.update(dt);
     updateLobbyLabels();
