@@ -131,7 +131,6 @@ function emotePose(id, t) {
       return { arms: { R: [mix(RR, V(-0.35, -0.25, 0.9), env), mix(RF, V(-0.05, 0.25 + 0.55 * hit * (al > 0 ? 1 : 0.4), 0.95), env)], L: [mix(LR, V(0.35, -0.25, 0.9), env), mix(LF, V(0.05, 0.25 + 0.55 * hit * (al > 0 ? 0.4 : 1), 0.95), env)] },
         legs: { R: [V(-0.2, -1, 0.12 - 0.22 * th * env), V(0.02, -1, 0.05 * th * env)], L: [V(0.2, -1, 0.12 - 0.22 * th * env), V(-0.02, -1, 0.05 * th * env)] },
         thrust: 0.08 * th * env, drop: 0.06 * env, head: [0.22 * th * env, 0.1 * al * env], spine: [-0.22 * th * env, 0] }; }
-        thrust: 0.13 * th * env, pitch: -0.14 * th * env, drop: 0.12 * env, head: [0.18 * th * env, 0.15 * al * env], spine: [-0.1 * th * env, 0.12 * al * env], sway: 0.15 * al * env }; }
     case "pullups": { // tractions à une barre imaginaire : bras tendus au-dessus de la tête, le corps monte et descend, jambes croisées
       const on = smooth(Math.min(1, t / 0.5)) * out, k = 0.5 - 0.5 * c(Math.max(0, t - 0.5) * 3.2), up = k * on;
       return { arms: { R: [V(-0.3, 0.9 - 0.9 * up, 0.25 + 0.4 * up), V(0.05, 0.98, 0.1)], L: [V(0.3, 0.9 - 0.9 * up, 0.25 + 0.4 * up), V(-0.05, 0.98, 0.1)] },
