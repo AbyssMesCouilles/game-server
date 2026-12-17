@@ -139,6 +139,146 @@
    "name": "Galaxie",
    "price": 800,
    "rar": "epic"
+  },
+  {
+   "id": "ocean",
+   "type": "banner",
+   "name": "Bannière Océan",
+   "price": 600,
+   "rar": "hard"
+  },
+  {
+   "id": "lave",
+   "type": "banner",
+   "name": "Bannière Lave",
+   "price": 900,
+   "rar": "epic"
+  },
+  {
+   "id": "galaxie",
+   "type": "banner",
+   "name": "Bannière Galaxie",
+   "price": 900,
+   "rar": "epic"
+  },
+  {
+   "id": "aurore",
+   "type": "banner",
+   "name": "Bannière Aurore boréale",
+   "price": 900,
+   "rar": "epic"
+  },
+  {
+   "id": "lingot",
+   "type": "banner",
+   "name": "Bannière Lingot",
+   "price": 1000,
+   "rar": "epic"
+  },
+  {
+   "id": "miku",
+   "type": "banner",
+   "name": "Bannière Miku",
+   "price": 3000,
+   "rar": "super"
+  },
+  {
+   "id": "nyancat",
+   "type": "banner",
+   "name": "Bannière Nyan Cat",
+   "price": 3000,
+   "rar": "super"
+  },
+  {
+   "id": "bassgod",
+   "type": "banner",
+   "name": "Bannière Bass God",
+   "price": 3000,
+   "rar": "super"
+  },
+  {
+   "id": "chiasse",
+   "type": "tag",
+   "name": "Tag Chiasse",
+   "price": 250,
+   "rar": "medium"
+  },
+  {
+   "id": "femboy",
+   "type": "tag",
+   "name": "Tag Femboy",
+   "price": 600,
+   "rar": "hard"
+  },
+  {
+   "id": "pizza",
+   "type": "tag",
+   "name": "Tag Pizza",
+   "price": 250,
+   "rar": "medium"
+  },
+  {
+   "id": "goat",
+   "type": "tag",
+   "name": "Tag GOAT",
+   "price": 900,
+   "rar": "epic"
+  },
+  {
+   "id": "clown",
+   "type": "tag",
+   "name": "Tag Clown",
+   "price": 250,
+   "rar": "medium"
+  },
+  {
+   "id": "fantome",
+   "type": "tag",
+   "name": "Tag Fantôme",
+   "price": 500,
+   "rar": "hard"
+  },
+  {
+   "id": "tryhard",
+   "type": "tag",
+   "name": "Tag Tryhard",
+   "price": 500,
+   "rar": "hard"
+  },
+  {
+   "id": "bot",
+   "type": "tag",
+   "name": "Tag Bot",
+   "price": 250,
+   "rar": "medium"
+  },
+  {
+   "id": "baguette",
+   "type": "tag",
+   "name": "Tag Baguette",
+   "price": 250,
+   "rar": "medium"
+  },
+  {
+   "id": "zinzin",
+   "type": "tag",
+   "name": "Tag Zinzin",
+   "price": 800,
+   "rar": "epic"
+  },
+  {
+   "id": "chef",
+   "type": "tag",
+   "name": "Tag Chef",
+   "price": 500,
+   "rar": "hard"
+  },
+  {
+   "id": "nyan",
+   "type": "tag",
+   "name": "Tag Nyan",
+   "price": 2000,
+   "rar": "super"
   }
  ],
  "contracts": [

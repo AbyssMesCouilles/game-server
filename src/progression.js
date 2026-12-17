@@ -5,7 +5,7 @@ const path = require("path");
 const S = require("../shared/stats");
 const accounts = require("./accounts");
 
-const BAGS = require("../shared/backpacks.json"), COATS = require("../shared/coats.json");
+const BAGS = require("../shared/backpacks.json"), COATS = require("../shared/coats.json"), PROFILE = require("../shared/profile.json");
 let PROG = { skins: [], emotes: [], quests: [] };
 try { PROG = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "shared", "progression.json"), "utf8")); } catch { /* fichier ajouté plus tard */ }
 const BASE_EMOTES = (PROG.emotes || []).filter(e => !e.quest).map(e => e.id);
@@ -16,7 +16,10 @@ const BOOM = new Set(["rpg", "grenade", "chicken", "explosion", "flamethrower"])
 function ensure(acc) {
   acc.stats ||= {};
   acc.unlocked ||= { skins: [], emotes: [], mods: [], bags: [], coats: [] };
-  for (const k of ["skins", "emotes", "mods", "bags", "coats"]) acc.unlocked[k] ||= [];
+  for (const k of ["skins", "emotes", "mods", "bags", "coats", "banners", "tags"]) acc.unlocked[k] ||= [];
+  for (const b of PROFILE.banners) if (b.free && !acc.unlocked.banners.includes(b.id)) acc.unlocked.banners.push(b.id);
+  for (const t of PROFILE.tags) if (t.free && !acc.unlocked.tags.includes(t.id)) acc.unlocked.tags.push(t.id);
+  acc.banner ||= "nuit"; acc.tag ??= "noob"; acc.bio ??= "";
   for (const c of COATS) if (c.free && !acc.unlocked.coats.includes(c.id)) acc.unlocked.coats.push(c.id);
   acc.coat ||= "none";
   for (const b of BAGS) if (b.free && !acc.unlocked.bags.includes(b.id)) acc.unlocked.bags.push(b.id); // sacs gratuits
@@ -99,8 +102,10 @@ function refresh(acc) {
     if (r.type === "mod" && !acc.unlocked.mods.includes(r.id)) acc.unlocked.mods.push(r.id);
     if (r.type === "bag" && !acc.unlocked.bags.includes(r.id)) acc.unlocked.bags.push(r.id);
     if (r.type === "coat" && !acc.unlocked.coats.includes(r.id)) acc.unlocked.coats.push(r.id);
+    if (r.type === "banner" && !acc.unlocked.banners.includes(r.id)) acc.unlocked.banners.push(r.id);
+    if (r.type === "tag" && !acc.unlocked.tags.includes(r.id)) acc.unlocked.tags.push(r.id);
     news.push({ type: "quest", id: q.id, name: q.name, reward: r });
-    if (r.type && r.id) (acc.unlockedAt ||= {})[({ skin: "skins", emote: "emotes", mod: "mods", bag: "bags", coat: "coats" })[r.type] + ":" + r.id] = Date.now();
+    if (r.type && r.id) (acc.unlockedAt ||= {})[({ skin: "skins", emote: "emotes", mod: "mods", bag: "bags", coat: "coats", banner: "banners", tag: "tags" })[r.type] + ":" + r.id] = Date.now();
   }
   return news;
 }
@@ -108,7 +113,7 @@ function refresh(acc) {
 /** Données envoyées au joueur (menus skins, mods, quêtes). */
 function publicData(acc) {
   ensure(acc);
-  return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", coins: acc.coins || 0, contracts: require("./shop").contractView(acc), unlockedAt: acc.unlockedAt || {}, emoteSet: acc.emoteSet || null };
+  return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", coins: acc.coins || 0, contracts: require("./shop").contractView(acc), unlockedAt: acc.unlockedAt || {}, emoteSet: acc.emoteSet || null, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "" };
 }
 
 /** Équipe / retire un mod pour une arme (seulement s'il est débloqué et compatible). */
@@ -129,4 +134,6 @@ function equipMod(acc, weapon, slot, modId) {
 /** Emote utilisable par ce joueur ? (les emotes de quête doivent être débloquées) */
 const canEmote = (acc, id) => !QUEST_EMOTES.has(id) || !!acc?.unlocked?.emotes?.includes(id);
 
-module.exports = { PROG, ensure, record, refresh, publicData, equipMod, canEmote };
+/** Profil public (vu par les autres joueurs). */
+function profileOf(acc) { ensure(acc); const st = acc.stats || {}; return { id: acc.id, name: acc.name, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "", skin: acc.skin, stats: { kills: st.kills || 0, games: st.games || 0, headshots: st.headshots || 0, bestStreak: st.bestStreak || 0 }, quests: (acc.quests || []).length }; }
+module.exports = { profileOf, PROFILE, PROG, ensure, record, refresh, publicData, equipMod, canEmote };

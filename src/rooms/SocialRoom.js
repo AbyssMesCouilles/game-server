@@ -84,6 +84,23 @@ class SocialRoom extends Room {
       if (!me.emoteSet.some(Boolean)) me.emoteSet = null;
       accounts.save(me); this.sendMe(client, me);
     });
+    // ---- Profil : bannière, tag, description (280 car.), photo (JPEG ≤ 40 Ko), musique en cours (Spotify) ----
+    this.onMessage("profile:set", (client, m = {}) => {
+      const me = client.userData.acc; progression.ensure(me); if (!m || typeof m !== "object") return;
+      if (typeof m.banner === "string" && me.unlocked.banners.includes(m.banner)) me.banner = m.banner;
+      if (typeof m.tag === "string" && (m.tag === "" || me.unlocked.tags.includes(m.tag))) me.tag = m.tag;
+      if (typeof m.bio === "string") me.bio = m.bio.replace(/[\u0000-\u0008\u000b-\u001f]/g, "").slice(0, 280);
+      if (typeof m.pfp === "string") { if (m.pfp === "") me.pfp = ""; else if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(m.pfp) && m.pfp.length < 60000) me.pfp = m.pfp; else return client.send("toast", { type: "error", text: "Image trop lourde ou invalide." }); }
+      accounts.save(me); this.sendMe(client, me); this.pushToFriendsOf(me);
+    });
+    this.onMessage("profile:get", (client, id) => {
+      const a = accounts.byId.get(String(id)); if (!a) return;
+      const o = this.online.get(a.id); client.send("profile", { ...progression.profileOf(a), online: !!o, status: o?.status || "offline", np: o?.np && Date.now() - o.np.at < 120000 ? o.np : null });
+    });
+    this.onMessage("profile:np", (client, m) => { // titre en cours d'écoute (Spotify), gardé en mémoire seulement
+      const o = this.online.get(client.userData.acc.id); if (!o) return;
+      o.np = m && typeof m.title === "string" ? { title: m.title.slice(0, 120), artist: String(m.artist || "").slice(0, 120), art: /^https:\/\/i\.scdn\.co\//.test(m.art || "") ? m.art : "", url: /^https:\/\/open\.spotify\.com\//.test(m.url || "") ? m.url : "", at: Date.now() } : null;
+    });
     this.onMessage("shop:get", client => { const me = client.userData.acc; progression.ensure(me); const { nextMidnight } = require("../shop").parisDay(); client.send("shop", { items: require("../shop").rotation(), coins: me.coins || 0, next: nextMidnight }); });
     this.onMessage("shop:buy", (client, id) => {
       const me = client.userData.acc; progression.ensure(me); const err = require("../shop").buy(me, String(id));
@@ -321,7 +338,7 @@ class SocialRoom extends Room {
   describe(id) {
     const a = accounts.byId.get(id); if (!a) return null;
     const o = this.online.get(id), party = this.parties.get(o?.partyId);
-    return { id, name: a.name, skin: a.skin, bag: a.bag || "none", online: !!o, status: o?.status || "offline", roomId: o?.roomId || null,
+    return { id, name: a.name, skin: a.skin, bag: a.bag || "none", pfp: a.pfp || "", tag: a.tag || "", banner: a.banner || "nuit", online: !!o, status: o?.status || "offline", roomId: o?.roomId || null,
              partyId: party?.id || null, partyPublic: party?.privacy === "public", partySize: party?.members.size || 0 };
   }
 

@@ -130,7 +130,8 @@ export function initSettingsUI() {
 export const isRebinding = () => !!listening;
 
 // ---------- Liste d'amis ----------
-export function renderFriends(data, { party, onAction }) {
+import { pfpHtml, tagHtml, bannerStyle } from "./profile.js";
+export function renderFriends(data, { party, onAction, onProfile }) {
   const list = $("friendList"); list.innerHTML = "";
   const inParty = new Set((party?.members || []).map(m => m.id));
   const section = (title, items, render) => {
@@ -139,8 +140,9 @@ export function renderFriends(data, { party, onAction }) {
     for (const f of items) list.appendChild(render(f));
   };
   const row = (f, statusText, dotCls, buttons) => {
-    const el = document.createElement("div"); el.className = "friend";
-    el.innerHTML = `<span class="dot ${dotCls}"></span><div class="finfo"><span class="fname">${esc(f.name)}</span><div class="fstatus">${statusText}</div></div><div class="factions"></div>`;
+    const el = document.createElement("div"); el.className = "friend big";
+    el.innerHTML = `<div class="fban" style="${bannerStyle(f.banner)}"></div><button class="fpfp" title="Voir le profil">${pfpHtml(f, 52)}<span class="dot ${dotCls}"></span></button><div class="finfo"><button class="fname" title="Voir le profil">${esc(f.name)}</button> ${tagHtml(f.tag, true)}<div class="fstatus">${statusText}</div></div><div class="factions"></div>`;
+    for (const b of el.querySelectorAll(".fpfp, .fname")) b.onclick = () => onProfile?.(f);
     const box = el.querySelector(".factions");
     for (const [label, cls, act, title] of buttons) {
       const b = document.createElement("button"); b.className = `mini ${cls}`; b.textContent = label; if (title) b.title = title;

@@ -53,7 +53,7 @@
         <button id="settingsBtn" class="icon-btn" title="Paramètres">
           <svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.3 7.3 0 0 0 1.7 1L11 21h4l.4-2.9a7.3 7.3 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 16.5 12 3.5 3.5 0 0 1 13 15.5z" fill="currentColor"/></svg>
         </button>
-        <button id="playerChip" class="player-chip" title="Changer de pseudo"><span class="dot online"></span><span id="meName">—</span><span class="muted">✎</span></button>
+        <button id="playerChip" class="player-chip" title="Mon profil"><span class="dot online"></span><span id="meName">—</span><span class="muted">✎</span></button>
       </div>
     </header>
 
@@ -269,6 +269,17 @@
   </div>
 
   <!-- Paramètres -->
+  <div id="profileModal" class="screen modal-bg hidden">
+    <div class="profile-card">
+      <div id="pcBanner" class="pc-banner"></div>
+      <button id="pcClose" class="pc-close" title="Fermer">✕</button>
+      <div class="pc-head"><div id="pcPfp" class="pc-pfp"></div><div class="pc-id"><div class="pc-name"><span id="pcName"></span><span id="pcTag"></span></div><div id="pcStatus" class="muted"></div></div></div>
+      <div id="pcBio" class="pc-bio"></div>
+      <div id="pcNp" class="pc-np hidden"></div>
+      <div id="pcStats" class="pc-stats"></div>
+      <div id="pcEdit" class="pc-edit hidden"></div>
+    </div>
+  </div>
   <div id="settings" class="screen modal-bg hidden">
     <div class="card settings-card">
       <div class="settings-head">

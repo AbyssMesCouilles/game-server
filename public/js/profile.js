@@ -1,0 +1,83 @@
+// Profil joueur : bannière, tag (à côté du pseudo), description, photo, musique en cours (Spotify).
+import PROFILE from "../../shared/profile.json";
+export { PROFILE };
+export const BANNERS = PROFILE.banners, TAGS = PROFILE.tags;
+export const PRAR_COL = { easy: "#4fd18b", medium: "#46b6ff", hard: "#a26bff", epic: "#ffa040", super: "#ffe600" };
+export const PRAR_NAME = { easy: "Commun", medium: "Rare", hard: "Épique", epic: "Légendaire", super: "Super légendaire" };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+export { esc };
+/** Style CSS d'une bannière (dégradé ou image). */
+export function bannerStyle(id) {
+  const b = BANNERS.find(x => x.id === id) || BANNERS[0];
+  return b.img ? `background:url('${b.img}') ${b.pos || "center"} / cover no-repeat` : `background:${b.css}`;
+}
+/** Petite étiquette du tag (fond coloré + icône). */
+export function tagHtml(id, small = false) {
+  const t = TAGS.find(x => x.id === id); if (!t) return "";
+  return `<span class="ptag ${small ? "small" : ""} ${t.rar === "super" ? "super" : ""}" style="background:${t.bg};color:${t.fg || "#fff"}"><i>${t.icon}</i>${esc(t.name)}</span>`;
+}
+/** Photo de profil (ou initiale sur fond coloré). */
+export function pfpHtml(p, size = 44) {
+  const col = `hsl(${[...String(p?.name || "?")].reduce((a, c) => a + c.charCodeAt(0), 0) % 360} 55% 45%)`;
+  return p?.pfp ? `<img class="pfp" src="${p.pfp}" style="width:${size}px;height:${size}px" alt="">`
+    : `<span class="pfp" style="width:${size}px;height:${size}px;background:${col};font-size:${Math.round(size * 0.45)}px">${esc((p?.name || "?")[0].toUpperCase())}</span>`;
+}
+/** Image choisie par le joueur → carré 128×128 JPEG (léger, accepté par le serveur). */
+export function shrinkImage(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"), s = Math.min(img.width, img.height);
+      g.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 128, 128); URL.revokeObjectURL(url);
+      let q = 0.85, out = c.toDataURL("image/jpeg", q); while (out.length > 55000 && q > 0.3) { q -= 0.15; out = c.toDataURL("image/jpeg", q); } res(out); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("Image illisible")); };
+    img.src = url;
+  });
+}
+
+// ---------- Spotify (optionnel) : connexion PKCE dans le navigateur, puis « en écoute » envoyé au serveur ----------
+const SP_KEY = "proto.spotify";
+let spClient = "", spTimer = null;
+export async function initSpotify(onNowPlaying) {
+  try { spClient = (await (await fetch("config")).json()).spotify || ""; } catch { spClient = ""; }
+  if (!spClient) return false;
+  const q = new URLSearchParams(location.search), code = q.get("code");
+  if (code && sessionStorage.getItem("sp_verifier")) { // retour de la page de connexion Spotify
+    try {
+      const r = await fetch("https://accounts.spotify.com/api/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ client_id: spClient, grant_type: "authorization_code", code, redirect_uri: location.origin + "/", code_verifier: sessionStorage.getItem("sp_verifier") }) });
+      const t = await r.json(); if (t.access_token) localStorage.setItem(SP_KEY, JSON.stringify({ at: t.access_token, rt: t.refresh_token, exp: Date.now() + t.expires_in * 1000 }));
+    } catch {}
+    sessionStorage.removeItem("sp_verifier"); q.delete("code"); q.delete("state"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
+  }
+  if (spotifyLinked()) poll(onNowPlaying);
+  return true;
+}
+export const spotifyAvailable = () => !!spClient;
+export const spotifyLinked = () => { try { return !!JSON.parse(localStorage.getItem(SP_KEY) || "null"); } catch { return false; } };
+export async function linkSpotify() {
+  const rnd = crypto.getRandomValues(new Uint8Array(48)), verifier = btoa(String.fromCharCode(...rnd)).replace(/[^A-Za-z0-9]/g, "").slice(0, 64);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  const challenge = btoa(String.fromCharCode(...hash)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  sessionStorage.setItem("sp_verifier", verifier);
+  location.href = "https://accounts.spotify.com/authorize?" + new URLSearchParams({ client_id: spClient, response_type: "code", redirect_uri: location.origin + "/", code_challenge_method: "S256", code_challenge: challenge, scope: "user-read-currently-playing" });
+}
+export function unlinkSpotify(onNowPlaying) { localStorage.removeItem(SP_KEY); clearInterval(spTimer); onNowPlaying(null); }
+async function token() {
+  let t; try { t = JSON.parse(localStorage.getItem(SP_KEY) || "null"); } catch {} if (!t) return null;
+  if (Date.now() < t.exp - 60000) return t.at;
+  try {
+    const r = await fetch("https://accounts.spotify.com/api/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: spClient, grant_type: "refresh_token", refresh_token: t.rt }) });
+    const n = await r.json(); if (!n.access_token) { localStorage.removeItem(SP_KEY); return null; }
+    t = { at: n.access_token, rt: n.refresh_token || t.rt, exp: Date.now() + n.expires_in * 1000 }; localStorage.setItem(SP_KEY, JSON.stringify(t)); return t.at;
+  } catch { return null; }
+}
+function poll(cb) {
+  const tick = async () => {
+    const at = await token(); if (!at) return cb(null);
+    try { const r = await fetch("https://api.spotify.com/v1/me/player/currently-playing", { headers: { Authorization: "Bearer " + at } });
+      if (r.status !== 200) return cb(null); const d = await r.json(), it = d?.item;
+      cb(d.is_playing && it ? { title: it.name, artist: (it.artists || []).map(a => a.name).join(", "), art: it.album?.images?.[it.album.images.length - 1]?.url || "", url: it.external_urls?.spotify || "" } : null);
+    } catch {}
+  };
+  clearInterval(spTimer); tick(); spTimer = setInterval(tick, 30000);
+}

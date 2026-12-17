@@ -1285,6 +1285,149 @@
     "id": "glaciere",
     "name": "sac Glacière"
    }
+  },
+  {
+   "id": "q_tag_pro",
+   "tier": "hard",
+   "name": "Professionnel",
+   "desc": "300 éliminations.",
+   "stat": "kills",
+   "n": 300,
+   "reward": {
+    "type": "tag",
+    "id": "pro",
+    "name": "tag Pro"
+   }
+  },
+  {
+   "id": "q_tag_sniper",
+   "tier": "medium",
+   "name": "Œil de lynx",
+   "desc": "30 éliminations au sniper.",
+   "stat": "killsCat.sniper",
+   "n": 30,
+   "reward": {
+    "type": "tag",
+    "id": "sniper",
+    "name": "tag Sniper"
+   }
+  },
+  {
+   "id": "q_tag_rusher",
+   "tier": "medium",
+   "name": "Toujours devant",
+   "desc": "100 glissades.",
+   "stat": "slides",
+   "n": 100,
+   "reward": {
+    "type": "tag",
+    "id": "rusher",
+    "name": "tag Rusher"
+   }
+  },
+  {
+   "id": "q_tag_boucher",
+   "tier": "medium",
+   "name": "Boucher",
+   "desc": "25 éliminations au corps-à-corps.",
+   "stat": "killsCat.melee",
+   "n": 25,
+   "reward": {
+    "type": "tag",
+    "id": "boucher",
+    "name": "tag Boucher"
+   }
+  },
+  {
+   "id": "q_tag_artificier",
+   "tier": "medium",
+   "name": "Ça fait boum",
+   "desc": "25 éliminations aux explosifs.",
+   "stat": "boomKills",
+   "n": 25,
+   "reward": {
+    "type": "tag",
+    "id": "artificier",
+    "name": "tag Artificier"
+   }
+  },
+  {
+   "id": "q_tag_survivant",
+   "tier": "easy",
+   "name": "Increvable",
+   "desc": "Utilise 30 soins.",
+   "stat": "heals",
+   "n": 30,
+   "reward": {
+    "type": "tag",
+    "id": "survivant",
+    "name": "tag Survivant"
+   }
+  },
+  {
+   "id": "q_tag_legende",
+   "tier": "hard",
+   "name": "Légende vivante",
+   "desc": "Série de 15 éliminations.",
+   "stat": "bestStreak",
+   "n": 15,
+   "reward": {
+    "type": "tag",
+    "id": "legende",
+    "name": "tag Légende"
+   }
+  },
+  {
+   "id": "q_ban_sunset",
+   "tier": "easy",
+   "name": "Premières parties",
+   "desc": "Joue 10 parties.",
+   "stat": "games",
+   "n": 10,
+   "reward": {
+    "type": "banner",
+    "id": "sunset",
+    "name": "bannière Coucher de soleil"
+   }
+  },
+  {
+   "id": "q_ban_foret",
+   "tier": "medium",
+   "name": "Explorateur",
+   "desc": "Joue sur 8 cartes différentes.",
+   "stat": "mapsCount",
+   "n": 8,
+   "reward": {
+    "type": "banner",
+    "id": "foret",
+    "name": "bannière Forêt"
+   }
+  },
+  {
+   "id": "q_ban_camo",
+   "tier": "medium",
+   "name": "Commando",
+   "desc": "150 éliminations.",
+   "stat": "kills",
+   "n": 150,
+   "reward": {
+    "type": "banner",
+    "id": "camo",
+    "name": "bannière Camouflage"
+   }
+  },
+  {
+   "id": "q_ban_sang",
+   "tier": "hard",
+   "name": "Carnage",
+   "desc": "50 000 dégâts infligés.",
+   "stat": "damage",
+   "n": 50000,
+   "reward": {
+    "type": "banner",
+    "id": "sang",
+    "name": "bannière Bain de sang"
+   }
   }
  ]
 }

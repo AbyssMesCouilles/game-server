@@ -13,6 +13,7 @@ import { toast, initSettingsUI, openSettings, closeSettings, settingsOpen, isReb
 import { initModsUI, openMods, closeMods, modsOpen } from "./modsui.js";
 import S from "../../shared/stats.js";
 import { itemIcon } from "./items.js";
+import { BANNERS, TAGS, PRAR_COL, PRAR_NAME, bannerStyle, tagHtml, pfpHtml, shrinkImage, initSpotify, spotifyAvailable, spotifyLinked, linkSpotify, unlinkSpotify, esc as pesc } from "./profile.js";
 
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle("hidden", !on);
@@ -125,12 +126,13 @@ async function connect(name) {
     const room = await net.connectSocial(name);
     room.onMessage("me", me => {
       $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
-      lobbyChar?.setSkin(previewSkin || me.skin); lobbyChar?.setBag(me.bag); renderSkins(); renderQuests(); renderEmoteLocker(); renderBags(); renderCoats(); renderShop(); renderPin(); if (!$("tab-skins").classList.contains("hidden")) renderLocker(); game?.buildWheel();
+      lobbyChar?.setSkin(previewSkin || me.skin); lobbyChar?.setBag(me.bag); renderSkins(); renderQuests(); renderEmoteLocker(); renderBags(); renderCoats(); renderShop(); renderPin(); if (profileView?.mine) renderProfile(); if (!$("tab-skins").classList.contains("hidden")) renderLocker(); game?.buildWheel();
       const seen = Number(localStorage.getItem("proto.questsSeen") || 0), nq = (me.quests || []).length;
       $("questsBadge").textContent = nq - seen > 0 ? `+${nq - seen}` : ""; show("questsBadge", nq - seen > 0);
     });
     room.onMessage("pong", onPong);
     room.onMessage("unlock", ({ news = [] } = {}) => { for (const n of news) toast(n.type === "mod" ? `🔓 Mod débloqué : ${n.name}` : `🏆 Quête terminée : ${n.name}${n.reward?.name ? ` — récompense : ${n.reward.name}` : ""}`, "ok", { timeout: 7000, sound: "unlock" }); });
+    room.onMessage("profile", d => { if (profileView && profileView.id === d.id) { profileView.data = d; renderProfile(); } });
     room.onMessage("friends", data => { friendsData = data; refreshFriends(); syncLobbyMembers(); });
     room.onMessage("lobby:emote", m => { const lm = lobbyMembers.get(m.id); if (lm && EMOTES.some(e => e.id === m.emote)) lm.char.playEmote(m.emote); });
     room.onMessage("party", p => { party = p; refreshParty(); refreshFriends(); syncLobbyMembers(); renderMode(); setLobbyHologram(); });
@@ -202,7 +204,55 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   if (t.dataset.tab === "quests") { renderQuests(); try { localStorage.setItem("proto.questsSeen", String((net.me?.quests || []).length)); } catch {} show("questsBadge", false); }
   if (t.dataset.tab !== "skins") { previewSkin = null; lobbyChar?.setSkin(net.me?.skin || "default"); renderSkins(); }
 });
-$("playerChip").onclick = () => { audio.play("click"); openSettings("account"); };
+$("playerChip").onclick = () => { audio.play("click"); openMyProfile(); };
+// ---------- Profil : bannière, tag, description, photo, musique ----------
+let profileView = null, myNp = null;
+function openMyProfile() { profileView = { mine: true }; renderProfile(); show("profileModal"); }
+function openProfileOf(id) { if (id === net.me?.id) return openMyProfile(); profileView = { id, loading: true }; renderProfile(); show("profileModal"); net.social?.send("profile:get", id); }
+function closeProfile() { show("profileModal", false); profileView = null; audio.play("close"); }
+$("pcClose").onclick = closeProfile;
+$("profileModal").addEventListener("mousedown", e => { if (e.target.id === "profileModal") closeProfile(); });
+function renderProfile() {
+  if (!profileView) return;
+  const mine = profileView.mine, me = net.me || {}, p = mine ? { id: me.id, name: me.name, banner: me.banner, tag: me.tag, bio: me.bio, pfp: me.pfp, stats: me.stats || {}, quests: (me.quests || []).length, np: myNp, online: true, status: "lobby" } : profileView.data;
+  $("pcBanner").setAttribute("style", bannerStyle(p?.banner));
+  $("pcPfp").innerHTML = pfpHtml(p || { name: "…" }, 92);
+  $("pcName").textContent = p?.name || "Chargement…"; $("pcTag").innerHTML = p ? tagHtml(p.tag) : "";
+  $("pcStatus").textContent = !p ? "" : !p.online ? "Hors ligne" : p.status === "playground" ? "En partie" : "Dans le lobby";
+  $("pcBio").textContent = p?.bio || (mine ? "Pas encore de description." : ""); $("pcBio").classList.toggle("muted", !p?.bio);
+  const np = p?.np; show("pcNp", !!np);
+  if (np) $("pcNp").innerHTML = `${np.art ? `<img src="${np.art}" alt="">` : "<span class='np-ico'>♫</span>"}<div><div class="muted">EN ÉCOUTE SUR SPOTIFY</div><b>${pesc(np.title)}</b><div class="muted">${pesc(np.artist)}</div></div>${np.url ? `<a href="${np.url}" target="_blank" rel="noopener" class="mini">Écouter</a>` : ""}`;
+  const st = p?.stats || {};
+  $("pcStats").innerHTML = p ? [["Éliminations", st.kills || 0], ["Parties", st.games || 0], ["Tirs à la tête", st.headshots || 0], ["Meilleure série", st.bestStreak || 0], ["Quêtes", p.quests || 0]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join("") : "";
+  show("pcEdit", !!mine); if (mine) renderProfileEdit();
+}
+function howToGet(type, id) { const q = questForReward(type, id); if (q) return `Quête « ${q.name} » : ${q.desc}`; return "En boutique (rotation quotidienne)"; }
+function renderProfileEdit() {
+  const me = net.me || {}, ub = me.unlocked?.banners || [], ut = me.unlocked?.tags || [];
+  const sortL = (list, own) => [...list].sort((a, b) => own.includes(b.id) - own.includes(a.id));
+  $("pcEdit").innerHTML = `<div class="pe-row"><b>Photo de profil</b><label class="btn small ghost">📷 Changer<input id="peFile" type="file" accept="image/*" hidden></label>${me.pfp ? `<button class="btn small ghost" data-pe="nopfp">Retirer</button>` : ""}</div>
+    <div class="pe-row col"><b>Description <span class="muted" id="peCount">${(me.bio || "").length}/280</span></b><textarea id="peBio" maxlength="280" rows="3" placeholder="Parle de toi…">${pesc(me.bio || "")}</textarea><button class="btn small primary" data-pe="bio">Enregistrer la description</button></div>
+    <div class="pe-row col"><b>Bannière <span class="muted">${ub.length}/${BANNERS.length}</span></b><div class="pe-banners">${sortL(BANNERS, ub).map(b => { const ok = ub.includes(b.id);
+      return `<button class="pe-ban ${me.banner === b.id ? "on" : ""} ${ok ? "" : "locked"}" data-ban="${b.id}" title="${ok ? b.name : howToGet("banner", b.id)}" style="${bannerStyle(b.id)};--rc:${PRAR_COL[b.rar]}"><span>${ok ? "" : "🔒 "}${b.name}</span><i>${PRAR_NAME[b.rar]}</i></button>`; }).join("")}</div></div>
+    <div class="pe-row col"><b>Tag <span class="muted">${ut.length}/${TAGS.length}</span></b><div class="pe-tags"><button class="pe-tag ${!me.tag ? "on" : ""}" data-tag="">Aucun</button>${sortL(TAGS, ut).map(t => { const ok = ut.includes(t.id);
+      return `<button class="pe-tag ${me.tag === t.id ? "on" : ""} ${ok ? "" : "locked"}" data-tag="${t.id}" title="${ok ? PRAR_NAME[t.rar] : howToGet("tag", t.id)}">${tagHtml(t.id, true)}</button>`; }).join("")}</div></div>
+    ${spotifyAvailable() ? `<div class="pe-row"><b>Spotify</b>${spotifyLinked() ? `<span class="muted">Connecté : tes amis voient ce que tu écoutes</span><button class="btn small ghost" data-pe="spoff">Déconnecter</button>` : `<button class="btn small ghost" data-pe="spon">🎧 Connecter Spotify</button>`}</div>` : ""}
+    <div class="pe-row"><button class="btn small ghost" data-pe="account">Pseudo et compte…</button></div>`;
+  const ta = $("peBio"); ta.addEventListener("input", () => { $("peCount").textContent = `${ta.value.length}/280`; }); ta.addEventListener("keydown", e => e.stopPropagation());
+  $("peFile").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const d = await shrinkImage(f); net.social?.send("profile:set", { pfp: d }); audio.play("equip"); } catch { toast("Image illisible.", "error"); } };
+}
+$("pcEdit").addEventListener("click", e => {
+  const b = e.target.closest("[data-ban],[data-tag],[data-pe]"); if (!b) return;
+  if (b.dataset.ban) { if (b.classList.contains("locked")) { audio.play("error"); toast(b.title, "info"); return; } net.social?.send("profile:set", { banner: b.dataset.ban }); audio.play("equip"); }
+  else if (b.dataset.tag !== undefined) { if (b.classList.contains("locked")) { audio.play("error"); toast(b.title, "info"); return; } net.social?.send("profile:set", { tag: b.dataset.tag }); audio.play("equip"); }
+  else if (b.dataset.pe === "bio") { net.social?.send("profile:set", { bio: $("peBio").value }); audio.play("equip"); toast("Description enregistrée.", "ok"); }
+  else if (b.dataset.pe === "nopfp") net.social?.send("profile:set", { pfp: "" });
+  else if (b.dataset.pe === "spon") linkSpotify();
+  else if (b.dataset.pe === "spoff") { unlinkSpotify(setNp); renderProfile(); }
+  else if (b.dataset.pe === "account") { closeProfile(); openSettings("account"); }
+});
+function setNp(np) { myNp = np; try { net.social?.send("profile:np", np); } catch {} if (profileView?.mine) renderProfile(); }
+initSpotify(setNp);
 $("renameForm").onsubmit = e => {
   e.preventDefault(); const v = $("renameInput").value.trim();
   if (!/^[\p{L}\p{N}_-]{3,16}$/u.test(v)) { toast("3 à 16 caractères : lettres, chiffres, _ et -", "error"); return; }
@@ -359,10 +409,10 @@ function modQuests() {
 }
 // ---------- Boutique ----------
 let shop = null, shopSel = null;
-const RAR_COL = { easy: "#4fd18b", medium: "#46b6ff", hard: "#a26bff", epic: "#ffa040" }, TYPE_NAME = { skin: "Skin", bag: "Sac à dos", emote: "Emote", coat: "Revêtement" };
+const RAR_COL = { easy: "#4fd18b", medium: "#46b6ff", hard: "#a26bff", epic: "#ffa040", super: "#ffe600" }, TYPE_NAME = { skin: "Skin", bag: "Sac à dos", emote: "Emote", coat: "Revêtement", banner: "Bannière", tag: "Tag" };
 const left = ms => { const h = Math.max(0, Math.floor(ms / 3600000)), m = Math.max(0, Math.floor(ms / 60000) % 60), d = Math.floor(h / 24); return d >= 1 ? `${d} j ${h % 24} h` : `${h} h ${String(m).padStart(2, "0")} min`; };
-const owns = it => ((net.me?.unlocked || {})[{ skin: "skins", bag: "bags", emote: "emotes", coat: "coats" }[it.type]] || []).includes(it.id);
-function shopArt(it) { if (it.type === "skin") return skinArt(it.id); if (it.type === "bag") return `<span class="sa-ico">${bagIcon(it.id)}</span>`; if (it.type === "emote") return `<span class="sa-ico">${EMOTES.find(e => e.id === it.id)?.icon || "💃"}</span>`; return `<span class="coat-sw big" style="background:${COAT_SW[it.id] || "#333"}"></span>`; }
+const owns = it => ((net.me?.unlocked || {})[{ skin: "skins", bag: "bags", emote: "emotes", coat: "coats", banner: "banners", tag: "tags" }[it.type]] || []).includes(it.id);
+function shopArt(it) { if (it.type === "banner") return `<span class="sa-ban" style="${bannerStyle(it.id)}"></span>`; if (it.type === "tag") return `<span class="sa-tag">${tagHtml(it.id)}</span>`; if (it.type === "skin") return skinArt(it.id); if (it.type === "bag") return `<span class="sa-ico">${bagIcon(it.id)}</span>`; if (it.type === "emote") return `<span class="sa-ico">${EMOTES.find(e => e.id === it.id)?.icon || "💃"}</span>`; return `<span class="coat-sw big" style="background:${COAT_SW[it.id] || "#333"}"></span>`; }
 function renderShop() {
   if (!shop) return; $("shopCoins").textContent = `🪙 ${net.me?.coins ?? shop.coins}`; $("shopTimer").textContent = `Nouvelle boutique dans ${left(shop.next - Date.now())}`;
   const card = it => `<button class="shop-card ${shopSel?.id === it.id ? "on" : ""} ${owns(it) ? "owned" : ""}" data-shop="${it.id}" style="--rc:${RAR_COL[it.rar] || "#888"}"><div class="sc-art">${shopArt(it)}</div><div class="sc-name">${it.name}</div><div class="sc-type">${TYPE_NAME[it.type]}</div><div class="sc-price">${owns(it) ? "✔ POSSÉDÉ" : `🪙 ${it.price}`}</div></button>`;
@@ -371,6 +421,7 @@ function renderShop() {
     + `<div class="shop-sec">BOUTIQUE DU JOUR</div>` + day.map(card).join("");
   if (shopSel) { const it = shopSel;
     $("shopDetail").innerHTML = `<div class="sd-type" style="color:${RAR_COL[it.rar]}">${TYPE_NAME[it.type]}</div><div class="sd-name">${it.name}</div><div class="muted">Encore en boutique : ${left(it.ends - Date.now())}</div>
+      ${it.type === "banner" ? `<div class="sd-banner" style="${bannerStyle(it.id)}"><div class="sd-bp">${pfpHtml(net.me, 46)}<b>${pesc(net.me?.name)}</b>${tagHtml(net.me?.tag, true)}</div></div>` : it.type === "tag" ? `<div class="sd-tagprev">${pfpHtml(net.me, 40)}<b>${pesc(net.me?.name)}</b>${tagHtml(it.id)}</div>` : ""}
       <div class="muted sd-hint">Fais glisser ton perso pour le tourner${it.type === "emote" ? " — l'emote se joue en boucle" : ""}.</div>
       ${it.type === "emote" ? `<button class="btn small ghost" id="shopTry">▶ REJOUER L'EMOTE</button>` : ""}
       <button class="btn primary" id="shopBuy" ${owns(it) || (net.me?.coins || 0) < it.price ? "disabled" : ""}>${owns(it) ? "DÉJÀ POSSÉDÉ" : `ACHETER · 🪙 ${it.price}`}</button>`; }
@@ -379,6 +430,7 @@ function previewShop(it) {
   lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); lobbyChar?.cancelEmote();
   if (it.type === "skin") lobbyChar?.setSkin(it.id); if (it.type === "bag") { lobbyChar?.setBag(it.id); lobbyDrag.rot = Math.PI - 0.3; }
   if (it.type === "coat") lobbyChar?.setWeapon("ar", [], it.id);
+  if (it.type === "banner" || it.type === "tag") lobbyChar?.playEmote("victory");
   if (it.type === "emote") { lobbyChar?.playEmote(it.id); lobbyDance?.(); const em = EMOTES.find(e => e.id === it.id); lobbyDance = em?.music ? audio.dance(it.id) : null; }
 }
 $("shopGrid").addEventListener("click", e => { const b = e.target.closest("[data-shop]"); if (!b) return; shopSel = shop.items.find(x => x.id === b.dataset.shop); audio.play("click"); show("shopDetail"); previewShop(shopSel); renderShop(); });
@@ -413,9 +465,9 @@ function renderQuests() {
     return `<div class="q-tier">${(P.tiers || {})[t] || t}</div>` + list.map(q => {
       const have = Math.min(q.n, Math.floor(statValue(q.stat))), ok = q.done ?? done.has(q.id), pct = ok ? 100 : Math.round(have / q.n * 100);
       const r = q.reward || {}, em = r.type === "emote" ? EMOTES.find(e => e.id === r.id) : null;
-      const art = r.type === "skin" ? skinArt(r.id) : em ? em.icon : r.type === "mod" ? "🔧" : r.type === "bag" ? bagIcon(r.id) : r.type === "coat" ? "🎨" : "🎁";
+      const art = r.type === "skin" ? skinArt(r.id) : em ? em.icon : r.type === "mod" ? "🔧" : r.type === "bag" ? bagIcon(r.id) : r.type === "coat" ? "🎨" : r.type === "banner" ? `<span class="sa-ban mini" style="${bannerStyle(r.id)}"></span>` : r.type === "tag" ? (TAGS.find(t => t.id === r.id)?.icon || "🏷️") : "🎁";
       return `<div class="quest ${ok ? "done" : ""}"><div><div class="q-name">${ok ? "✔ " : ""}${q.name}</div><div class="q-desc">${q.desc}</div><div class="q-bar"><div style="width:${pct}%"></div></div><div class="q-prog">${ok ? "Terminée" : `${have} / ${q.n}`}</div></div>
-        <div class="q-reward">${ok ? "" : `<button class="mini pin ${settings.pinnedQuest === q.id ? "on" : ""}" onclick="__pin('${q.id}')" title="Épingler en haut à droite">📌</button>`}<div class="q-art">${art}</div><div>${r.type === "skin" ? (SKINS.find(s => s.id === r.id)?.name || r.id) : em ? em.label : r.type === "mod" ? "Mod d'arme" : r.type === "bag" ? (BAGS.find(b => b.id === r.id)?.name || r.id) : r.type === "coat" ? (COATS.find(c => c.id === r.id)?.name || r.id) : ""}<span class="muted">${r.type === "skin" ? "Skin" : r.type === "mod" ? "Mod" : r.type === "bag" ? "Sac à dos" : r.type === "coat" ? "Revêtement" : "Emote"}${ok ? " · débloqué" : ""}</span></div></div></div>`;
+        <div class="q-reward">${ok ? "" : `<button class="mini pin ${settings.pinnedQuest === q.id ? "on" : ""}" onclick="__pin('${q.id}')" title="Épingler en haut à droite">📌</button>`}<div class="q-art">${art}</div><div>${r.type === "skin" ? (SKINS.find(s => s.id === r.id)?.name || r.id) : em ? em.label : r.type === "mod" ? "Mod d'arme" : r.type === "bag" ? (BAGS.find(b => b.id === r.id)?.name || r.id) : r.type === "coat" ? (COATS.find(c => c.id === r.id)?.name || r.id) : r.type === "banner" ? (BANNERS.find(b => b.id === r.id)?.name || r.id) : r.type === "tag" ? (TAGS.find(t => t.id === r.id)?.name || r.id) : ""}<span class="muted">${r.type === "skin" ? "Skin" : r.type === "mod" ? "Mod" : r.type === "bag" ? "Sac à dos" : r.type === "coat" ? "Revêtement" : r.type === "banner" ? "Bannière" : r.type === "tag" ? "Tag" : "Emote"}${ok ? " · débloqué" : ""}</span></div></div></div>`;
     }).join("");
   }).join("");
 }
@@ -924,7 +976,7 @@ function refreshFriends() {
   const n = friendsData.incoming.length, online = friendsData.friends.filter(f => f.online).length;
   $("friendsBadge").textContent = n; show("friendsBadge", n > 0);
   $("escFriendsCount").textContent = `${online}/${friendsData.friends.length}` + (n ? ` · ${n} demande${n > 1 ? "s" : ""}` : "");
-  renderFriends(friendsData, { party, onAction: friendAction });
+  renderFriends(friendsData, { party, onAction: friendAction, onProfile: f => { audio.play("click"); openProfileOf(f.id); } });
 }
 function friendAction(act, f) {
   const s = net.social; if (!s) return;
