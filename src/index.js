@@ -53,7 +53,7 @@ if (process.env.DEV_TOOLS === "1") app.post("/dev/shot/:name", express.raw({ typ
 app.use(express.static(PUB, { maxAge: 0 }));
 
 const gameServer = new Server({
-  transport: new WebSocketTransport({ server: http.createServer(app), pingInterval: 5000, pingMaxRetries: 3 }),
+  transport: new WebSocketTransport({ server: http.createServer(app), pingInterval: 5000, pingMaxRetries: 3, maxPayload: 128 * 1024 }), // photos de profil (~50 Ko) : la limite par défaut (4 Ko) coupait la connexion
 });
 gameServer.define("social", SocialRoom);
 gameServer.define("playground", PlaygroundRoom);

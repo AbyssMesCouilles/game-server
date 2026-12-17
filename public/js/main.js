@@ -13,7 +13,7 @@ import { toast, initSettingsUI, openSettings, closeSettings, settingsOpen, isReb
 import { initModsUI, openMods, closeMods, modsOpen } from "./modsui.js";
 import S from "../../shared/stats.js";
 import { itemIcon } from "./items.js";
-import { BANNERS, TAGS, PRAR_COL, PRAR_NAME, bannerStyle, tagHtml, pfpHtml, shrinkImage, initSpotify, spotifyAvailable, spotifyLinked, linkSpotify, unlinkSpotify, esc as pesc } from "./profile.js";
+import { BANNERS, TAGS, PRAR_COL, PRAR_NAME, bannerStyle, tagHtml, pfpHtml, shrinkImage, initSpotify, spotifyAvailable, spotifyLinked, spotifyStatus, linkSpotify, unlinkSpotify, esc as pesc } from "./profile.js";
 
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle("hidden", !on);
@@ -126,7 +126,7 @@ async function connect(name) {
     const room = await net.connectSocial(name);
     room.onMessage("me", me => {
       $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
-      lobbyChar?.setSkin(previewSkin || me.skin); lobbyChar?.setBag(me.bag); renderSkins(); renderQuests(); renderEmoteLocker(); renderBags(); renderCoats(); renderShop(); renderPin(); if (profileView?.mine) renderProfile(); if (!$("tab-skins").classList.contains("hidden")) renderLocker(); game?.buildWheel();
+      lobbyChar?.setSkin(previewSkin || me.skin); lobbyChar?.setBag(me.bag); renderSkins(); renderQuests(); renderEmoteLocker(); renderBags(); renderCoats(); renderShop(); renderPin(); if (myNp && !npSent) setNp(myNp); if (profileView?.mine && !profileView.edit) renderProfile(); if (!$("tab-skins").classList.contains("hidden")) renderLocker(); game?.buildWheel();
       const seen = Number(localStorage.getItem("proto.questsSeen") || 0), nq = (me.quests || []).length;
       $("questsBadge").textContent = nq - seen > 0 ? `+${nq - seen}` : ""; show("questsBadge", nq - seen > 0);
     });
@@ -206,53 +206,74 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
 });
 $("playerChip").onclick = () => { audio.play("click"); openMyProfile(); };
 // ---------- Profil : bannière, tag, description, photo, musique ----------
+// Mon profil s'affiche comme les autres le voient ; le stylo passe en édition (brouillon), « Confirmer » enregistre.
 let profileView = null, myNp = null;
-function openMyProfile() { profileView = { mine: true }; renderProfile(); show("profileModal"); }
+function openMyProfile(opts = {}) {
+  const me = net.me || {};
+  profileView = { mine: true, edit: !!opts.edit, draft: null };
+  if (opts.edit) startEdit(opts.set);
+  renderProfile(); show("profileModal");
+}
+function startEdit(set = {}) { const me = net.me || {}; profileView.edit = true; profileView.draft = { name: me.name, banner: me.banner, tag: me.tag ?? "", bio: me.bio || "", pfp: me.pfp || "", ...set }; }
 function openProfileOf(id) { if (id === net.me?.id) return openMyProfile(); profileView = { id, loading: true }; renderProfile(); show("profileModal"); net.social?.send("profile:get", id); }
 function closeProfile() { show("profileModal", false); profileView = null; audio.play("close"); }
 $("pcClose").onclick = closeProfile;
+$("pcPen").onclick = () => { if (!profileView?.mine) return; audio.play("click"); startEdit(); renderProfile(); };
 $("profileModal").addEventListener("mousedown", e => { if (e.target.id === "profileModal") closeProfile(); });
 function renderProfile() {
   if (!profileView) return;
-  const mine = profileView.mine, me = net.me || {}, p = mine ? { id: me.id, name: me.name, banner: me.banner, tag: me.tag, bio: me.bio, pfp: me.pfp, stats: me.stats || {}, quests: (me.quests || []).length, np: myNp, online: true, status: "lobby" } : profileView.data;
+  const V = profileView, me = net.me || {}, d = V.edit ? V.draft : null;
+  const p = V.mine ? { id: me.id, name: d ? d.name : me.name, banner: d ? d.banner : me.banner, tag: d ? d.tag : me.tag, bio: d ? d.bio : me.bio, pfp: d ? d.pfp : me.pfp, stats: me.stats || {}, quests: (me.quests || []).length, np: myNp, online: true, status: game ? "playground" : "lobby" } : V.data;
+  show("pcPen", !!V.mine && !V.edit);
   $("pcBanner").setAttribute("style", bannerStyle(p?.banner));
-  $("pcPfp").innerHTML = pfpHtml(p || { name: "…" }, 92);
-  $("pcName").textContent = p?.name || "Chargement…"; $("pcTag").innerHTML = p ? tagHtml(p.tag) : "";
+  $("pcPfp").innerHTML = pfpHtml(p || { name: "…" }, 92) + (V.edit ? `<label class="pc-pfp-edit" title="Changer la photo">📷<input id="peFile" type="file" accept="image/*" hidden></label>` : "");
+  $("pcName").innerHTML = V.edit ? `<input id="peName" class="pc-name-in" maxlength="16" spellcheck="false" value="${pesc(p.name)}">` : pesc(p?.name || "Chargement…");
+  $("pcTag").innerHTML = p ? tagHtml(p.tag) : "";
   $("pcStatus").textContent = !p ? "" : !p.online ? "Hors ligne" : p.status === "playground" ? "En partie" : "Dans le lobby";
-  $("pcBio").textContent = p?.bio || (mine ? "Pas encore de description." : ""); $("pcBio").classList.toggle("muted", !p?.bio);
-  const np = p?.np; show("pcNp", !!np);
+  if (V.edit) $("pcBio").innerHTML = `<textarea id="peBio" maxlength="280" rows="3" placeholder="Parle de toi…">${pesc(p.bio)}</textarea><div class="muted pe-count" id="peCount">${p.bio.length}/280</div>`;
+  else { $("pcBio").textContent = p?.bio || (V.mine ? "Pas encore de description. Clique le stylo ✎ pour en écrire une." : ""); $("pcBio").classList.toggle("muted", !p?.bio); }
+  const np = p?.np; show("pcNp", !!np && !V.edit);
   if (np) $("pcNp").innerHTML = `${np.art ? `<img src="${np.art}" alt="">` : "<span class='np-ico'>♫</span>"}<div><div class="muted">EN ÉCOUTE SUR SPOTIFY</div><b>${pesc(np.title)}</b><div class="muted">${pesc(np.artist)}</div></div>${np.url ? `<a href="${np.url}" target="_blank" rel="noopener" class="mini">Écouter</a>` : ""}`;
   const st = p?.stats || {};
-  $("pcStats").innerHTML = p ? [["Éliminations", st.kills || 0], ["Parties", st.games || 0], ["Tirs à la tête", st.headshots || 0], ["Meilleure série", st.bestStreak || 0], ["Quêtes", p.quests || 0]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join("") : "";
-  show("pcEdit", !!mine); if (mine) renderProfileEdit();
+  $("pcStats").innerHTML = p && !V.edit ? [["Éliminations", st.kills || 0], ["Parties", st.games || 0], ["Tirs à la tête", st.headshots || 0], ["Meilleure série", st.bestStreak || 0], ["Quêtes", p.quests || 0]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join("") : "";
+  show("pcEdit", !!V.edit); if (V.edit) renderProfileEdit();
+  if (V.edit) {
+    const ta = $("peBio"); ta.addEventListener("input", () => { V.draft.bio = ta.value; $("peCount").textContent = `${ta.value.length}/280`; });
+    const ni = $("peName"); ni.addEventListener("input", () => { V.draft.name = ni.value; });
+    for (const el of [ta, ni]) el.addEventListener("keydown", e => e.stopPropagation());
+    $("peFile").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { V.draft.pfp = await shrinkImage(f); audio.play("equip"); renderProfile(); } catch { toast("Image illisible.", "error"); } };
+  }
 }
-function howToGet(type, id) { const q = questForReward(type, id); if (q) return `Quête « ${q.name} » : ${q.desc}`; return "En boutique (rotation quotidienne)"; }
 function renderProfileEdit() {
-  const me = net.me || {}, ub = me.unlocked?.banners || [], ut = me.unlocked?.tags || [];
-  const sortL = (list, own) => [...list].sort((a, b) => own.includes(b.id) - own.includes(a.id));
-  $("pcEdit").innerHTML = `<div class="pe-row"><b>Photo de profil</b><label class="btn small ghost">📷 Changer<input id="peFile" type="file" accept="image/*" hidden></label>${me.pfp ? `<button class="btn small ghost" data-pe="nopfp">Retirer</button>` : ""}</div>
-    <div class="pe-row col"><b>Description <span class="muted" id="peCount">${(me.bio || "").length}/280</span></b><textarea id="peBio" maxlength="280" rows="3" placeholder="Parle de toi…">${pesc(me.bio || "")}</textarea><button class="btn small primary" data-pe="bio">Enregistrer la description</button></div>
-    <div class="pe-row col"><b>Bannière <span class="muted">${ub.length}/${BANNERS.length}</span></b><div class="pe-banners">${sortL(BANNERS, ub).map(b => { const ok = ub.includes(b.id);
-      return `<button class="pe-ban ${me.banner === b.id ? "on" : ""} ${ok ? "" : "locked"}" data-ban="${b.id}" title="${ok ? b.name : howToGet("banner", b.id)}" style="${bannerStyle(b.id)};--rc:${PRAR_COL[b.rar]}"><span>${ok ? "" : "🔒 "}${b.name}</span><i>${PRAR_NAME[b.rar]}</i></button>`; }).join("")}</div></div>
-    <div class="pe-row col"><b>Tag <span class="muted">${ut.length}/${TAGS.length}</span></b><div class="pe-tags"><button class="pe-tag ${!me.tag ? "on" : ""}" data-tag="">Aucun</button>${sortL(TAGS, ut).map(t => { const ok = ut.includes(t.id);
-      return `<button class="pe-tag ${me.tag === t.id ? "on" : ""} ${ok ? "" : "locked"}" data-tag="${t.id}" title="${ok ? PRAR_NAME[t.rar] : howToGet("tag", t.id)}">${tagHtml(t.id, true)}</button>`; }).join("")}</div></div>
-    ${spotifyAvailable() ? `<div class="pe-row"><b>Spotify</b>${spotifyLinked() ? `<span class="muted">Connecté : tes amis voient ce que tu écoutes</span><button class="btn small ghost" data-pe="spoff">Déconnecter</button>` : `<button class="btn small ghost" data-pe="spon">🎧 Connecter Spotify</button>`}</div>` : ""}
-    <div class="pe-row"><button class="btn small ghost" data-pe="account">Pseudo et compte…</button></div>`;
-  const ta = $("peBio"); ta.addEventListener("input", () => { $("peCount").textContent = `${ta.value.length}/280`; }); ta.addEventListener("keydown", e => e.stopPropagation());
-  $("peFile").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const d = await shrinkImage(f); net.social?.send("profile:set", { pfp: d }); audio.play("equip"); } catch { toast("Image illisible.", "error"); } };
+  const me = net.me || {}, d = profileView.draft, ub = me.unlocked?.banners || [], ut = me.unlocked?.tags || [];
+  const sp = spotifyStatus();
+  $("pcEdit").innerHTML = `${d.pfp ? `<div class="pe-row"><button class="btn small ghost" data-pe="nopfp">Retirer la photo</button></div>` : ""}
+    <div class="pe-row col"><b>Bannière</b><div class="pe-banners">${BANNERS.filter(b => ub.includes(b.id)).map(b => `<button class="pe-ban ${d.banner === b.id ? "on" : ""}" data-ban="${b.id}" style="${bannerStyle(b.id)};--rc:${PRAR_COL[b.rar]}"><span>${b.name}</span><i>${PRAR_NAME[b.rar]}</i></button>`).join("")}</div></div>
+    <div class="pe-row col"><b>Tag</b><div class="pe-tags"><button class="pe-tag ${!d.tag ? "on" : ""}" data-tag="">Aucun</button>${TAGS.filter(t => ut.includes(t.id)).map(t => `<button class="pe-tag ${d.tag === t.id ? "on" : ""}" data-tag="${t.id}">${tagHtml(t.id, true)}</button>`).join("")}</div>
+      <div class="muted small-note">Débloque d'autres bannières et tags avec les quêtes et la boutique (casier → Profil).</div></div>
+    ${spotifyAvailable() ? `<div class="pe-row"><b>Spotify</b>${spotifyLinked() ? `<span class="muted">${sp.state === "ok" ? "✅ connecté, ta musique est visible" : sp.state === "idle" ? "✅ connecté — aucune musique en cours de lecture" : sp.state === "error" ? "⚠️ " + pesc(sp.err) : "connexion…"}</span><button class="btn small ghost" data-pe="spoff">Déconnecter</button>` : `<button class="btn small ghost" data-pe="spon">🎧 Connecter Spotify</button>`}</div>` : ""}
+    <div class="pe-actions"><button class="btn ghost" data-pe="cancel">Annuler</button><button class="btn primary" data-pe="ok">✔ CONFIRMER</button></div>`;
 }
 $("pcEdit").addEventListener("click", e => {
-  const b = e.target.closest("[data-ban],[data-tag],[data-pe]"); if (!b) return;
-  if (b.dataset.ban) { if (b.classList.contains("locked")) { audio.play("error"); toast(b.title, "info"); return; } net.social?.send("profile:set", { banner: b.dataset.ban }); audio.play("equip"); }
-  else if (b.dataset.tag !== undefined) { if (b.classList.contains("locked")) { audio.play("error"); toast(b.title, "info"); return; } net.social?.send("profile:set", { tag: b.dataset.tag }); audio.play("equip"); }
-  else if (b.dataset.pe === "bio") { net.social?.send("profile:set", { bio: $("peBio").value }); audio.play("equip"); toast("Description enregistrée.", "ok"); }
-  else if (b.dataset.pe === "nopfp") net.social?.send("profile:set", { pfp: "" });
+  const b = e.target.closest("[data-ban],[data-tag],[data-pe]"); if (!b || !profileView?.edit) return; const d = profileView.draft;
+  if (b.dataset.ban) { d.banner = b.dataset.ban; audio.play("click"); renderProfile(); }
+  else if (b.dataset.tag !== undefined) { d.tag = b.dataset.tag; audio.play("click"); renderProfile(); }
+  else if (b.dataset.pe === "nopfp") { d.pfp = ""; renderProfile(); }
   else if (b.dataset.pe === "spon") linkSpotify();
   else if (b.dataset.pe === "spoff") { unlinkSpotify(setNp); renderProfile(); }
-  else if (b.dataset.pe === "account") { closeProfile(); openSettings("account"); }
+  else if (b.dataset.pe === "cancel") { profileView.edit = false; profileView.draft = null; audio.play("back"); renderProfile(); }
+  else if (b.dataset.pe === "ok") {
+    const me = net.me || {}, name = d.name.trim();
+    if (name !== me.name) { if (!/^[\p{L}\p{N}_-]{3,16}$/u.test(name)) { toast("Pseudo : 3 à 16 caractères (lettres, chiffres, _ et -)", "error"); return; } net.social?.send("rename", name); }
+    const ch = {}; for (const k of ["banner", "tag", "bio", "pfp"]) if ((d[k] ?? "") !== (me[k] ?? "")) ch[k] = d[k];
+    if (Object.keys(ch).length) net.social?.send("profile:set", ch);
+    Object.assign(me, ch); profileView.edit = false; profileView.draft = null; audio.play("equip"); toast("Profil mis à jour.", "ok"); renderProfile();
+  }
 });
-function setNp(np) { myNp = np; try { net.social?.send("profile:np", np); } catch {} if (profileView?.mine) renderProfile(); }
+let npSent = false;
+function setNp(np) { myNp = np; try { net.social?.send("profile:np", np); npSent = !!net.social; } catch {} if (profileView?.mine && !profileView.edit) renderProfile(); else if (profileView?.edit) renderProfileEdit(); }
 initSpotify(setNp);
+$("myProfileBtn").onclick = () => { closeSettings(); openMyProfile(); };
 $("renameForm").onsubmit = e => {
   e.preventDefault(); const v = $("renameInput").value.trim();
   if (!/^[\p{L}\p{N}_-]{3,16}$/u.test(v)) { toast("3 à 16 caractères : lettres, chiffres, _ et -", "error"); return; }
@@ -499,12 +520,16 @@ function lockerItems(cat) {
   if (cat === "skins") for (const sk of SKINS) { if (sk.variantOf) continue; const q = prog("skin", sk.id); list.push({ id: sk.id, name: sk.name, owned: (u.skins || []).includes(sk.id), rank: RANK[sk.rar] ?? 1, p: q?.p ?? 0, how: sk.shop ? "Disponible en boutique" : q?.how || "", at: at["skins:" + sk.id] || 0, art: skinArt(sk.id) }); }
   if (cat === "bags") for (const b of BAGS) { const q = prog("bag", b.id); list.push({ id: b.id, name: b.name, owned: (u.bags || []).includes(b.id), rank: q?.rank ?? (b.shop ? 3 : b.free ? 0 : 1), p: q?.p ?? 0, how: b.shop ? "Disponible en boutique" : q?.how || "", at: at["bags:" + b.id] || 0, art: `<span class="sa-ico">${bagIcon(b.id)}</span>` }); }
   if (cat === "emotes") for (const e of EMOTES) { const q = prog("emote", e.id); list.push({ id: e.id, name: e.label, owned: !e.quest || (u.emotes || []).includes(e.id), rank: q?.rank ?? (e.shop ? 3 : 0), p: q?.p ?? 0, how: e.shop ? "Disponible en boutique" : q?.how || "", at: at["emotes:" + e.id] || 0, art: `<span class="sa-ico">${e.icon}</span>` }); }
+  if (cat === "profile") { // bannières puis tags
+    for (const b of BANNERS) { const q = prog("banner", b.id); list.push({ id: "b:" + b.id, name: "Bannière " + b.name, owned: (u.banners || []).includes(b.id), rank: RANK[b.rar] ?? (b.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: q?.how || (b.free ? "" : "Disponible en boutique"), at: at["banners:" + b.id] || 0, art: `<span class="sa-ban" style="${bannerStyle(b.id)}"></span>` }); }
+    for (const t of TAGS) { const q = prog("tag", t.id); list.push({ id: "t:" + t.id, name: "Tag " + t.name, owned: (u.tags || []).includes(t.id), rank: RANK[t.rar] ?? (t.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: q?.how || (t.free ? "" : "Disponible en boutique"), at: at["tags:" + t.id] || 0, art: `<span class="sa-tag">${tagHtml(t.id)}</span>` }); }
+  }
   if (cat === "coats") for (const c of COATS) { const q = prog("coat", c.id); list.push({ id: c.id, name: c.name, owned: (u.coats || []).includes(c.id), rank: q?.rank ?? (c.shop ? 3 : 0), p: q?.p ?? 0, how: c.shop ? "Disponible en boutique" : q?.how || "", at: at["coats:" + c.id] || 0, art: `<span class="coat-sw big" style="background:${COAT_SW[c.id] || "#333"}"></span>` }); }
   return list;
 }
-function equippedId(cat) { if (cat === "skins") return baseSkinId(net.me?.skin); if (cat === "bags") return net.me?.bag || "none"; if (cat === "coats") return coatMap()[lockWcat] || (lockWcat === "all" ? "none" : null); return null; }
+function equippedId(cat) { if (cat === "profile") return null; if (cat === "skins") return baseSkinId(net.me?.skin); if (cat === "bags") return net.me?.bag || "none"; if (cat === "coats") return coatMap()[lockWcat] || (lockWcat === "all" ? "none" : null); return null; }
 function renderLockerHome() {
-  const cats = [["skins", "SKINS", "🧍"], ["bags", "SACS À DOS", "🎒"], ["emotes", "EMOTES", "💃"], ["coats", "REVÊTEMENTS", "🎨"]];
+  const cats = [["skins", "SKINS", "🧍"], ["bags", "SACS À DOS", "🎒"], ["emotes", "EMOTES", "💃"], ["coats", "REVÊTEMENTS", "🎨"], ["profile", "PROFIL", "🪪"]];
   $("lockerHome").innerHTML = cats.map(([k, n, ic]) => { const l = lockerItems(k), o = l.filter(x => x.owned).length; return `<button class="lh-card" data-lc="${k}"><span class="lh-ico">${ic}</span><b>${n}</b><span class="muted">${o} / ${l.length} débloqués</span><div class="lh-bar"><div style="width:${Math.round(o / l.length * 100)}%"></div></div></button>`; }).join("");
 }
 function renderLocker() {
@@ -514,7 +539,7 @@ function renderLocker() {
   const own = items.filter(x => x.owned), lock = items.filter(x => !x.owned);
   own.sort((a, b) => sortOwned === "recent" ? b.at - a.at : sortOwned === "old" ? a.at - b.at : b.rank - a.rank);
   lock.sort((a, b) => sortLocked === "near" ? b.p - a.p : sortLocked === "far" ? a.p - b.p : b.rank - a.rank);
-  $("lcTitle").textContent = { skins: "SKINS", bags: "SACS À DOS", emotes: "EMOTES", coats: "REVÊTEMENTS" }[lockCat]; $("lcCount").textContent = `${own.length} / ${items.length} débloqués`;
+  $("lcTitle").textContent = { skins: "SKINS", bags: "SACS À DOS", emotes: "EMOTES", coats: "REVÊTEMENTS", profile: "PROFIL" }[lockCat]; $("lcCount").textContent = `${own.length} / ${items.length} débloqués`;
   show("lcWeapons", lockCat === "coats"); if (lockCat === "coats") $("lcWeapons").innerHTML = WCATS.map(([k, n]) => `<button data-wc="${k}" class="${lockWcat === k ? "on" : ""}">${n}${coatMap()[k] && coatMap()[k] !== "none" ? " •" : ""}</button>`).join("");
   const card = x => `<button class="lc-card ${x.id === lockSel ? "sel" : ""} ${x.owned ? "" : "locked"} ${(lockCat === "emotes" ? set.includes(x.id) : x.id === eq) ? "eq" : ""}" data-li="${x.id}" style="--rc:${RCOL[x.rank] || RCOL[1]}"><div class="lc-art">${x.art}</div><div class="lc-name">${x.name}</div>${x.owned ? "" : `<div class="lc-prog"><div style="width:${Math.round(x.p * 100)}%"></div></div>`}</button>`;
   const seg = (name, cur, opts) => `<div class="seg small lc-sort" data-sort="${name}">${opts.map(([k, n]) => `<button data-v="${k}" class="${cur === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
@@ -527,12 +552,13 @@ function renderLocker() {
   if (lockCat === "emotes") { // mini roue : clique une case pour y placer l'emote sélectionnée (remplace / échange)
     det += `<div class="lc-wheel-t">TA ROUE <span class="muted">${sel?.owned ? "— clique une case pour y mettre « " + sel.name + " »" : "— choisis une emote débloquée puis une case"}</span></div><div class="lc-wheel">${set.map((id, i) => { const e = EMOTES.find(x => x.id === id), a = i / 8 * Math.PI * 2 - Math.PI / 2;
       return `<button class="lw-slot ${id && id === sel?.id ? "cur" : ""} ${e ? "" : "empty"}" data-ws="${i}" style="left:${50 + Math.cos(a) * 38}%;top:${50 + Math.sin(a) * 38}%" title="${e ? e.label : "Case vide"}">${e ? e.icon : "+"}</button>`; }).join("")}<div class="lw-mid">${sel?.owned ? EMOTES.find(x => x.id === sel.id)?.icon || "" : "💃"}</div></div>`; }
+  else if (sel && sel.owned && lockCat === "profile") det += `<div class="lc-btns"><button class="btn small primary" data-act="equip">ÉQUIPER SUR MON PROFIL</button></div>`;
   else if (sel && sel.owned && lockCat !== "skins") det += `<div class="lc-btns"><button class="btn small primary" data-act="equip" ${sel.id === eq ? "disabled" : ""}>${sel.id === eq ? "ÉQUIPÉ" : lockCat === "coats" ? `ÉQUIPER · ${WCATS.find(w => w[0] === lockWcat)[1]}` : "ÉQUIPER"}</button></div>`;
   $("lcDetail").innerHTML = det;
   if (lockCat === "skins") { $("lcDetail").appendChild($("skinDetail")); $("lcDetail").appendChild($("skinVariants")); }
 }
 function lockerPreview(x) {
-  lobbyChar?.cancelEmote(); lobbyChar?.setWeapon("fists");
+  lobbyChar?.cancelEmote(); lobbyChar?.setWeapon("fists"); if (lockCat === "profile") return;
   if (lockCat === "skins") { previewSkin = x; lobbyChar?.setSkin(x); renderSkins(); }
   if (lockCat === "bags") { lobbyChar?.setBag(x); lobbyDrag.rot = Math.PI - 0.3; }
   if (lockCat === "coats") lobbyChar?.setWeapon(WPREVIEW[lockWcat] || "ar", [], `all:${x}`);
@@ -555,6 +581,7 @@ $("lcDetail").addEventListener("click", e => {
   const a = e.target.closest("[data-act]")?.dataset.act; if (!a || !lockSel) return;
   if (a === "try") return lockerPreview(lockSel);
   if (lockCat === "emotes") { if (a === "unwheel") { const n = wheelSet().map(x => x === lockSel ? "" : x); if (saveWheel(n)) renderLocker(); } return; }
+  if (lockCat === "profile") { const [k, id] = lockSel.split(":"); audio.play("click"); openMyProfile({ edit: true, set: k === "b" ? { banner: id } : { tag: id } }); return; } // profil en édition avec l'élément choisi : plus qu'à confirmer
   if (lockCat === "bags") { net.social?.send("bag:select", lockSel); net.me.bag = lockSel; }
   if (lockCat === "coats") { net.social?.send("coat:select", { cat: lockWcat, coat: lockSel }); const m = coatMap(); m[lockWcat] = lockSel; net.me.coat = Object.entries(m).map(([k, v]) => `${k}:${v}`).join(";"); }
   audio.play("equip"); renderLocker();

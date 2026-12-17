@@ -272,7 +272,7 @@
   <div id="profileModal" class="screen modal-bg hidden">
     <div class="profile-card">
       <div id="pcBanner" class="pc-banner"></div>
-      <button id="pcClose" class="pc-close" title="Fermer">✕</button>
+      <button id="pcClose" class="pc-close" title="Fermer">✕</button><button id="pcPen" class="pc-pen hidden" title="Modifier mon profil">✎</button>
       <div class="pc-head"><div id="pcPfp" class="pc-pfp"></div><div class="pc-id"><div class="pc-name"><span id="pcName"></span><span id="pcTag"></span></div><div id="pcStatus" class="muted"></div></div></div>
       <div id="pcBio" class="pc-bio"></div>
       <div id="pcNp" class="pc-np hidden"></div>
@@ -300,6 +300,7 @@
       <div id="stab-account" class="stab-view hidden">
         <form id="renameForm" class="set-row" autocomplete="off"><label>Pseudo</label><div class="ctrl"><input id="renameInput" class="text-input" maxlength="16" spellcheck="false"><button class="btn primary small" type="submit">Changer</button></div></form>
         <p class="muted small-note">Les pseudos sont uniques : tes amis t'ajoutent avec ton pseudo.</p>
+        <div class="set-row"><label>Mon profil <span class="note">tel que les autres le voient</span></label><button id="myProfileBtn" class="btn small primary" type="button">VOIR MON PROFIL</button></div>
       </div>
     </div>
   </div>

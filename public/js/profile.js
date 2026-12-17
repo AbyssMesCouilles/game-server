@@ -28,7 +28,7 @@ export function shrinkImage(file) {
     const url = URL.createObjectURL(file), img = new Image();
     img.onload = () => { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"), s = Math.min(img.width, img.height);
       g.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 128, 128); URL.revokeObjectURL(url);
-      let q = 0.85, out = c.toDataURL("image/jpeg", q); while (out.length > 55000 && q > 0.3) { q -= 0.15; out = c.toDataURL("image/jpeg", q); } res(out); };
+      let q = 0.85, out = c.toDataURL("image/jpeg", q); while (out.length > 45000 && q > 0.3) { q -= 0.15; out = c.toDataURL("image/jpeg", q); } res(out); };
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("Image illisible")); };
     img.src = url;
   });
@@ -36,7 +36,9 @@ export function shrinkImage(file) {
 
 // ---------- Spotify (optionnel) : connexion PKCE dans le navigateur, puis « en écoute » envoyé au serveur ----------
 const SP_KEY = "proto.spotify";
-let spClient = "", spTimer = null;
+let spClient = "", spTimer = null, spState = "off", spErr = "";
+/** État lisible de la connexion Spotify (affiché dans le profil). */
+export const spotifyStatus = () => ({ state: spState, err: spErr });
 export async function initSpotify(onNowPlaying) {
   try { spClient = (await (await fetch("config")).json()).spotify || ""; } catch { spClient = ""; }
   if (!spClient) return false;
@@ -45,7 +47,7 @@ export async function initSpotify(onNowPlaying) {
     try {
       const r = await fetch("https://accounts.spotify.com/api/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ client_id: spClient, grant_type: "authorization_code", code, redirect_uri: location.origin + "/", code_verifier: sessionStorage.getItem("sp_verifier") }) });
-      const t = await r.json(); if (t.access_token) localStorage.setItem(SP_KEY, JSON.stringify({ at: t.access_token, rt: t.refresh_token, exp: Date.now() + t.expires_in * 1000 }));
+      const t = await r.json(); if (!t.access_token) { spState = "error"; spErr = t.error_description || t.error || "connexion refusée"; } if (t.access_token) localStorage.setItem(SP_KEY, JSON.stringify({ at: t.access_token, rt: t.refresh_token, exp: Date.now() + t.expires_in * 1000 }));
     } catch {}
     sessionStorage.removeItem("sp_verifier"); q.delete("code"); q.delete("state"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
   }
@@ -61,7 +63,7 @@ export async function linkSpotify() {
   sessionStorage.setItem("sp_verifier", verifier);
   location.href = "https://accounts.spotify.com/authorize?" + new URLSearchParams({ client_id: spClient, response_type: "code", redirect_uri: location.origin + "/", code_challenge_method: "S256", code_challenge: challenge, scope: "user-read-currently-playing" });
 }
-export function unlinkSpotify(onNowPlaying) { localStorage.removeItem(SP_KEY); clearInterval(spTimer); onNowPlaying(null); }
+export function unlinkSpotify(onNowPlaying) { localStorage.removeItem(SP_KEY); spState = "off"; clearInterval(spTimer); onNowPlaying(null); }
 async function token() {
   let t; try { t = JSON.parse(localStorage.getItem(SP_KEY) || "null"); } catch {} if (!t) return null;
   if (Date.now() < t.exp - 60000) return t.at;
@@ -73,11 +75,14 @@ async function token() {
 }
 function poll(cb) {
   const tick = async () => {
-    const at = await token(); if (!at) return cb(null);
+    const at = await token(); if (!at) { spState = "error"; spErr = "session expirée, reconnecte Spotify"; return cb(null); }
     try { const r = await fetch("https://api.spotify.com/v1/me/player/currently-playing", { headers: { Authorization: "Bearer " + at } });
-      if (r.status !== 200) return cb(null); const d = await r.json(), it = d?.item;
+      if (r.status === 204) { spState = "idle"; spErr = ""; return cb(null); }
+      if (r.status === 401 || r.status === 403) { spState = "error"; spErr = r.status === 403 ? "compte non autorisé : ajoute ton email Spotify dans User Management de l'app" : "session expirée, reconnecte Spotify"; return cb(null); }
+      if (r.status !== 200) { spState = "error"; spErr = "Spotify ne répond pas (" + r.status + ")"; return cb(null); } const d = await r.json(), it = d?.item;
+      spState = d.is_playing && it ? "ok" : "idle"; spErr = "";
       cb(d.is_playing && it ? { title: it.name, artist: (it.artists || []).map(a => a.name).join(", "), art: it.album?.images?.[it.album.images.length - 1]?.url || "", url: it.external_urls?.spotify || "" } : null);
     } catch {}
   };
-  clearInterval(spTimer); tick(); spTimer = setInterval(tick, 30000);
+  clearInterval(spTimer); tick(); spTimer = setInterval(tick, 15000);
 }
