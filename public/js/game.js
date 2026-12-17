@@ -1070,7 +1070,7 @@ export class PlaygroundGame {
       this.pos.y += iz * 3.2 * dt; this.vel.set(0, 0, 0);
       this.facing = Math.atan2(-L.nx, -L.nz); this.me.root.rotation.y = this.facing;
       this.climbSnd -= dt * Math.abs(iz); if (this.climbSnd <= 0) { this.climbSnd = 0.28; audio.play("climb", { mat: "metal" }); }
-      this.me.setState("ladder"); this.anim = "ladder";
+      this.me.setState("ladder"); this.anim = "ladder"; this.me.ladderInfo = L;
       if (this.pos.y >= L.y1 - 0.35 && iz > 0) { // en haut : on se hisse sur le toit
         // on cherche un sol au sommet un peu plus loin si besoin (sinon on boucle sur l'animation d'arrivée)
         let tx, tz, top = -Infinity;
@@ -1087,7 +1087,7 @@ export class PlaygroundGame {
       this.pos.z += ((L.contact.z + L.n.z * (RADIUS + 0.03)) - this.pos.z) * Math.min(1, dt * 12);
       this.pos.y += CLIMB_SPEED * (this.climbSlow ? 0.55 : 1) * dt;
       this.climbSnd -= dt; if (this.climbSnd <= 0) { this.climbSnd = 0.18; audio.play("climb", { mat: L.mat }); }
-      this.me.setState("climb"); this.anim = "climb"; this.staminaIdle = 0;
+      this.me.setState("climb"); this.anim = "climb"; this.staminaIdle = 0; this.me.climbInfo = { x: L.contact.x, z: L.contact.z, nx: L.n.x, nz: L.n.z, top: L.top };
       if (this.pos.y + 1.0 >= L.top || this.climb.t > 2) this.startMantle(L.to);
       return;
     }
@@ -1305,6 +1305,10 @@ export class PlaygroundGame {
       const dist = head.distanceTo(this.camera.position);
       const smoked = this.fx.smokes?.length ? this.fx.hiddenBySmoke(this.camera.position, head) : false; // caché dans un fumigène : pas d'étiquette
       head.project(this.camera);
+      if (r.state.anim === "ladder") { // autre joueur sur une échelle : on retrouve laquelle (mains et pieds sur ses barreaux)
+        if (!r.char.ladderInfo || Math.hypot(r.char.ladderInfo.x - root.position.x, r.char.ladderInfo.z - root.position.z) > 1.2) {
+          let best = null, bd = 1.5; for (const L of this.world.ladders || []) { const d = Math.hypot(L.x - root.position.x, L.z - root.position.z); if (d < bd) { bd = d; best = L; } } r.char.ladderInfo = best; }
+      }
       if (r.isSpec || r.state.loading) { root.visible = false; } // spectateur ou joueur encore en chargement : invisible
       const prone = r.state.anim === "prone" || r.state.anim === "pronemove"; // couché : pseudo invisible à toute distance
       const show = visible && !r.isSpec && !r.state.loading && !prone && head.z < 1 && dist < 45 && !r.state.dead && !smoked;

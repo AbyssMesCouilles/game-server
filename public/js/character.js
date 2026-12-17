@@ -189,6 +189,25 @@ function emotePose(id, t) {
   return null;
 }
 /** Escalade d'un mur : une main va chercher plus haut pendant que l'autre tire, le regard vers le rebord. */
+/** Mesure une fois les cycles « Walk » et « Run » du modèle : durée, longueur de foulée (m par cycle) et phase où le pied droit
+ *  touche le sol (pour caler les deux cycles l'un sur l'autre). */
+let LOCO = null;
+function measureLoco(c) {
+  const out = {}, v = new THREE.Vector3(), N = 90;
+  for (const name of ["Walk", "Run"]) {
+    for (const n in c.actions) c.actions[n].setEffectiveWeight(n === name ? 1 : 0);
+    const dur = c.actions[name].getClip().duration, ys = [], zs = [];
+    for (let i = 0; i < N; i++) { c.mixer.setTime(i / N * dur); c.root.updateMatrixWorld(true); c.bones.RightFoot.getWorldPosition(v); ys.push(v.y); zs.push(v.z); }
+    const ymin = Math.min(...ys); let contact = 0, best = 1e9; const st = [];
+    for (let i = 0; i < N; i++) { if (ys[i] < ymin + 0.04) st.push(i); if (ys[i] < best) { best = ys[i]; contact = i; } }
+    const sz = st.map(i => zs[i]), stanceDist = Math.max(...sz) - Math.min(...sz), stanceT = st.length / N * dur;
+    out[name.toLowerCase()] = { dur, stride: Math.max(0.4, stanceDist / Math.max(0.05, stanceT) * dur), off: contact / N };
+  }
+  // les deux cycles posent le pied droit à la même phase
+  out.run.off = (out.run.off - out.walk.off + 1) % 1; out.walk.off = 0;
+  for (const n in c.actions) c.actions[n].setEffectiveWeight(n === "Idle" ? 1 : 0);
+  return out;
+}
 function climbPose(t) {
   const ph = t * 6.5, a = Math.sin(ph), reachR = Math.max(0, a), reachL = Math.max(0, -a);
   return {
@@ -473,6 +492,9 @@ export class Character {
     for (const n of ["Idle", "Walk", "Run"]) this.actions[n]?.play().setEffectiveWeight(n === "Idle" ? 1 : 0);
     this.bones = {};
     model.traverse(o => { if (o.isBone) this.bones[o.name.replace("mixamorig", "")] = o; });
+    if (!LOCO && this.actions.Walk && this.actions.Run && this.bones.RightFoot) LOCO = measureLoco(this);
+    for (const n of ["Walk", "Run"]) if (this.actions[n]) this.actions[n].timeScale = 0; // temps piloté par la vraie vitesse (plus de pieds qui glissent)
+    this.locoPhase = Math.random();
     this.weights = { Idle: 1, Walk: 0, Run: 0 };
     // longueurs des os des jambes (pour l'IK)
     this.root.updateMatrixWorld(true);
@@ -756,21 +778,28 @@ export class Character {
     if (this.ragdoll) { this.ragdoll.t += dt; return; } // le squelette est piloté par la physique (applyRagdoll)
 
     if (this.mixer) {
+      // Locomotion : marche et course mélangées selon la vitesse réelle, sur UNE phase commune (pieds synchronisés),
+      // avancée de « vitesse / longueur de foulée » → le pied d'appui reste planté au sol. Au sprint la foulée s'allonge
+      // (au lieu de pédaler 2,5× trop vite).
       const target = { Idle: 0, Walk: 0, Run: 0 };
-      let ts = 1;
-      switch (this.ragdoll ? "idle" : this.state) {
-        case "walk": case "aim": case "crouchwalk": target.Walk = 1; ts = Math.max(0.6, speed / 2.6); break;
-        case "run": target.Run = 1; ts = 0.85; break;
-        case "sprint": target.Run = 1; ts = 1.15; break;
-        default: target.Idle = 1;
-      }
-      if ((this.state === "aim" || this.state === "crouchwalk") && speed < 0.3) { target.Walk = 0; target.Idle = 1; }
+      const st = this.ragdoll ? "idle" : this.state, locoSt = st === "walk" || st === "aim" || st === "crouchwalk" || st === "run" || st === "sprint";
+      // tourner sur place : petits pas (au lieu de pivoter les pieds collés au sol)
+      const turning = !locoSt && (st === "idle") && !this.overlay && Math.abs(this.yawRateS || 0) > 1.3;
+      const sp = locoSt ? Math.max(0, speed) : turning ? Math.min(1.1, Math.abs(this.yawRateS) * 0.35) : 0, moving = sp > 0.3;
+      const runK = st === "crouchwalk" ? 0 : Math.min(1, Math.max(0, (sp - 1.9) / 1.6));
+      if (moving) { target.Walk = 1 - runK; target.Run = runK; } else target.Idle = 1;
       const k = Math.min(1, dt * 9);
       for (const n in target) { this.weights[n] += (target[n] - this.weights[n]) * k; this.actions[n]?.setEffectiveWeight(this.weights[n]); }
-      // à reculons : l'animation de marche est jouée à l'envers ; de côté : le bassin pivote (voir applyBones)
-      const back = Math.abs(this.moveDir || 0) > 2.1 && speed > 0.4;
-      if (this.actions.Walk) this.actions.Walk.timeScale = back ? -ts : ts;
-      if (this.actions.Run) this.actions.Run.timeScale = back ? -ts : ts;
+      const back = Math.abs(this.moveDir || 0) > 2.1 && sp > 0.4; // à reculons : la phase tourne à l'envers
+      if (LOCO && moving) {
+        const stretch = 1 + Math.min(1, Math.max(0, (sp - 3.7) / 5.7)) * 0.32, stride = lerp(LOCO.walk.stride, LOCO.run.stride, runK) * stretch * (st === "crouchwalk" ? 0.7 : 1);
+        this.locoPhase = (((this.locoPhase || 0) + (back ? -1 : 1) * dt * sp / stride) % 1 + 1) % 1;
+      }
+      if (LOCO) {
+        const ph = this.locoPhase || 0;
+        if (this.actions.Walk) this.actions.Walk.time = ((ph + LOCO.walk.off) % 1) * LOCO.walk.dur;
+        if (this.actions.Run) this.actions.Run.time = ((ph + LOCO.run.off) % 1) * LOCO.run.dur;
+      }
       this.twist = (this.twist || 0) + ((speed > 0.4 && !back ? Math.max(-1.0, Math.min(1.0, this.moveDir || 0)) : back ? Math.max(-0.6, Math.min(0.6, Math.PI - Math.abs(this.moveDir)) * Math.sign(this.moveDir || 1) * -1) : 0) - (this.twist || 0)) * Math.min(1, dt * 8);
       this.idleT = (this.idleT || 0) + dt;
       this.mixer.update(dt);
@@ -787,6 +816,18 @@ export class Character {
     this.pivot.position.z = (pose?.thrust || 0) * this.overlayW; // coups de bassin (emotes)
     this.pivot.rotation.set(this.lean * (1 - this.slideW) + 0.22 * this.crouchW - 0.45 * this.slideW - 0.3 * flinch + landDip * 0.8 + (pose?.pitch || 0) * this.overlayW,
       ((pose?.sway || 0) + (pose?.spin || 0)) * this.overlayW, this.roll + flinch * this.flinchDir * 0.25 + (pose?.roll || 0) * this.overlayW, "YXZ");
+    { // inertie : le corps se penche quand il accélère / freine, s'incline dans les virages (comme un vrai coureur), plus penché au sprint
+      const yaw = this.root.rotation.y; let dy = yaw - (this.prevYaw ?? yaw); dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.prevYaw = yaw;
+      const loco = !this.overlay && (this.state === "walk" || this.state === "run" || this.state === "sprint" || this.state === "aim"), id = Math.max(dt, 1e-3);
+      const acc = (speed - (this.prevSpeed ?? speed)) / id; this.prevSpeed = speed;
+      this.yawRateS = (this.yawRateS || 0) + (dy / id - (this.yawRateS || 0)) * Math.min(1, dt * 10);
+      this.accS = (this.accS || 0) + (acc - (this.accS || 0)) * Math.min(1, dt * 6);
+      const wantLean = loco ? Math.max(-0.1, Math.min(0.12, this.accS * 0.012)) + (this.state === "sprint" ? 0.11 : this.state === "run" ? 0.045 : 0) : 0;
+      const wantBank = loco ? Math.max(-0.16, Math.min(0.16, -(dy / id) * Math.min(speed, 9) * 0.011)) : 0;
+      this.leanA = (this.leanA || 0) + (wantLean - (this.leanA || 0)) * Math.min(1, dt * 5);
+      this.bankA = (this.bankA || 0) + (wantBank - (this.bankA || 0)) * Math.min(1, dt * 6);
+      const aimK = this.aiming ? 0.3 : 1; this.pivot.rotation.x += this.leanA * aimK; this.pivot.rotation.z += this.bankA * aimK;
+    }
     if (this.proneW > 0.01) { // couché sur le ventre : corps à plat, appui sur les coudes
       this.pivot.position.y = lerp(this.pivot.position.y, 0.3, this.proneW); this.pivot.rotation.x = lerp(this.pivot.rotation.x, 1.42, this.proneW);
       this.pivot.position.z = -0.35 * this.proneW;
@@ -969,6 +1010,45 @@ export class Character {
         this.armIK(side, target, side === "Right");
       }
     }
+    // Échelle : chaque main et chaque pied se posent VRAIMENT sur un barreau, et passent au barreau suivant à tour de rôle
+    if (this.state === "ladder" && this.ladderInfo && !this.ragdoll && b.RightHand) {
+      const L = this.ladderInfo, s = this.root.position.y, ox = L.x + L.nx * 0.06, oz = L.z + L.nz * 0.06;
+      hRight.set(-1, 0, 0).applyQuaternion(this.root.quaternion);
+      const rungAt = y => L.y0 + 0.3 * Math.max(1, Math.round((y - L.y0) / 0.3));
+      const grip = (offset, reach, lift, release) => { // cycle de 2 barreaux (0,6 m) : tenu, puis déplacé en arc vers 2 barreaux plus haut
+        const u = (s + offset) / 0.6, base = Math.floor(u), f = u - base, y0 = rungAt(0.6 * base - offset + reach);
+        if (f < release) return { y: y0, away: 0 };
+        const t = smooth((f - release) / (1 - release)); return { y: y0 + 0.6 * t, away: Math.sin(t * Math.PI) * lift };
+      };
+      for (const [side, sx, off] of [["Right", 1, 0], ["Left", -1, 0.3]]) {
+        const h = grip(off, 1.85, 0.13, 0.7);
+        tmpB.set(ox, h.y, oz).addScaledVector(hRight, sx * 0.19).add(tmpC.set(L.nx, 0, L.nz).multiplyScalar(0.05 + h.away));
+        this.armIK(side, tmpB, side === "Right"); this.curlFingers?.(side, 0.95, side === "Right");
+        const f = grip(off + 0.3, 0.12, 0.16, 0.62); // pied opposé à la main
+        tmpB.set(ox, f.y + 0.08, oz).addScaledVector(hRight, sx * 0.13).add(tmpC.set(L.nx, 0, L.nz).multiplyScalar(0.12 + f.away));
+        legIK(side, tmpB, 1);
+      }
+    }
+    // Escalade d'un mur : mains et pieds sur la paroi à tour de rôle (prises tous les 55 cm), les mains finissent sur le rebord
+    if (this.state === "climb" && !this.mantleInfo && this.climbInfo && !this.ragdoll && b.RightHand) {
+      const C = this.climbInfo, s = this.root.position.y, sp = 0.55;
+      hRight.set(-1, 0, 0).applyQuaternion(this.root.quaternion);
+      const hold = (offset, reach, lift, release, maxY) => {
+        const u = (s + offset) / sp, base = Math.floor(u), f = u - base, y0 = Math.min(maxY, sp * base - offset + reach);
+        if (f < release) return { y: y0, away: 0 };
+        const t = smooth((f - release) / (1 - release)); return { y: Math.min(maxY, y0 + sp * t), away: Math.sin(t * Math.PI) * lift };
+      };
+      for (const [side, sx, off] of [["Right", 1, 0], ["Left", -1, sp / 2]]) {
+        const h = hold(off, 1.95, 0.12, 0.62, C.top + 0.02);
+        tmpB.set(C.x, h.y, C.z).addScaledVector(hRight, sx * 0.24).add(tmpC.set(C.nx, 0, C.nz).multiplyScalar(0.06 + h.away));
+        this.armIK(side, tmpB, side === "Right"); this.curlFingers?.(side, 0.85, side === "Right");
+        const f = hold(off + sp / 2, 0.25, 0.2, 0.55, C.top - 0.6);
+        tmpB.set(C.x, f.y + 0.06, C.z).addScaledVector(hRight, sx * 0.14).add(tmpC.set(C.nx, 0, C.nz).multiplyScalar(0.16 + f.away));
+        legIK(side, tmpB, 1);
+      }
+    }
+    // tête stabilisée : le regard reste droit quand le corps se penche ou s'incline en courant
+    if (b.Head && !this.ragdoll && !this.overlay && Math.abs(this.leanA || 0) > 0.005) twistBone(b.Head, -(this.leanA || 0) * 0.55 * (this.aiming ? 0.3 : 1), 0, 1);
     // FUKJERK : seul le bassin bascule d'avant en arrière (le buste et les jambes compensent : ils ne bougent pas)
     if (this.overlay?.id === "fukjerk" && b.Hips && b.Spine && !this.ragdoll) {
       const a = Math.sin(this.overlay.t * Math.PI * 2 * 2.1) * 0.22 * this.overlayW, q = tmpQ.setFromAxisAngle(tmpA.set(1, 0, 0), a), qi = tmpQ2.copy(q).invert();

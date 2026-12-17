@@ -1,6 +1,6 @@
 // Point d'entrée : rendu, enchaînement des écrans (splash → pseudo → lobby → partie), salons, menu Échap, stats.
 import * as THREE from "three";
-import { settings, onSettingsChange, saveSettings, QUALITY, gfx, gfxLevel } from "./settings.js";
+import { settings, onSettingsChange, saveSettings, QUALITY, gfx, gfxLevel, keyLabel } from "./settings.js";
 import { audio } from "./audio.js";
 import { net } from "./net.js";
 import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setLiteSkins } from "./character.js";
@@ -1049,6 +1049,16 @@ if (DEBUG) window.__dbg = { get game() { return game; }, net, get party() { retu
     g.putImageData(im, 0, 0); const small = document.createElement("canvas"); small.width = 640; small.height = 320; small.getContext("2d").drawImage(cv, 0, 0, 640, 320);
     const blob = await new Promise(r => small.toBlob(r, "image/jpeg", 0.82));
     return (await fetch(`dev/shot/${id}${variant ? "@" + variant : ""}`, { method: "POST", body: blob })).json();
+  },
+  Character, T: { PerspectiveCamera: THREE.PerspectiveCamera, Vector3: THREE.Vector3 }, // (pas tout THREE : ça empêchait d'alléger le code du jeu)
+  /** Banc d'essai d'animation : rend `frames` images d'une scène (perso + décor de test) depuis une caméra donnée. */
+  async bench(setup, frames, opts = {}) {
+    const W = opts.w || 220, H = opts.h || 300, cols = frames.length, cv = document.createElement("canvas"); cv.width = W * cols; cv.height = H;
+    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true }); r.setScissorTest(true);
+    const sc = new THREE.Scene(); sc.background = new THREE.Color(0x9aa4ae); sc.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2)); const dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(3, 5, 2); sc.add(dl);
+    const ctx = await setup(sc, { Mesh: THREE.Mesh, BoxGeometry: THREE.BoxGeometry, MeshStandardMaterial: THREE.MeshStandardMaterial }, Character);
+    for (let i = 0; i < cols; i++) { const cam = await frames[i](ctx, W / H); r.setViewport(i * W, 0, W, H); r.setScissor(i * W, 0, W, H); r.render(sc, cam); }
+    const url = cv.toDataURL("image/jpeg", 0.85); r.dispose(); ctx.dispose?.(); return url;
   },
   // planche de skins (tests visuels) : rend chaque skin face et dos dans une image
   async sheet(ids, cols = 6) {
