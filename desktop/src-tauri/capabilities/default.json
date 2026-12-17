@@ -10,7 +10,11 @@
     "core:window:allow-close",
     "core:window:allow-destroy",
     "core:window:allow-set-fullscreen",
-    "core:window:allow-is-fullscreen"
+    "core:window:allow-is-fullscreen",
+    "allow-set-vsync",
+    "allow-restart-app",
+    "allow-quit-app",
+    "allow-cpu-info"
   ],
   "remote": {
     "urls": [

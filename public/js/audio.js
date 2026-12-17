@@ -76,6 +76,17 @@ class AudioEngine {
     if (name === "gunshot" && !opts.s && opts.w !== "silenced" && !["rpg", "flame", "chicken", "sausage", "pillow", "charge", "crossbow"].includes(opts.w)) {
       const rv = this.sfxReverb(), near = !opts.far;
       this.noise({ dur: 0.35, vol: (near ? 0.12 : 0.18), type: "lowpass", f0: 1100, f1: 200, dest: rv, delay: 0.09 }); // écho
+      // claquement supersonique très bref + "corps" médium de la détonation (ce qui manquait pour que ça claque), léger écart de hauteur à chaque tir
+      const hv = { sniper: 1.4, sniper_heavy: 1.6, shotgun: 1.3, tacshotgun: 1.2, revolver: 1.2, ak: 1.1, lmg: 1.15, smg: 0.75 }[opts.w] || 1, pv = r(0.92, 1.08);
+      if (near) {
+        this.noise({ dur: 0.012, vol: 0.55 * hv, type: "highpass", f0: 5000, a: 0.0005, dest });
+        this.noise({ dur: 0.06 * hv, vol: 0.38 * hv, type: "bandpass", f0: 900 * pv / Math.sqrt(hv), q: 1.2, a: 0.0008, dest });
+        this.tone({ type: "triangle", f0: 75 * pv, f1: 38, dur: 0.12 * hv, vol: 0.35 * hv, dest, a: 0.001 });
+      } else { // de loin : détonation étouffée qui roule
+        this.noise({ dur: 0.5 * hv, vol: 0.22 * hv, type: "lowpass", f0: 700, f1: 120, a: 0.004, dest, delay: 0.02 });
+        this.tone({ f0: 60 * pv, f1: 30, dur: 0.35 * hv, vol: 0.25 * hv, dest, a: 0.004 });
+      }
+      this.noise({ dur: 0.6 * hv, vol: 0.06 * hv, type: "lowpass", f0: 600, f1: 140, dest: rv, delay: r(0.18, 0.3) }); // second écho plus lointain
       if (near && Math.random() < 0.85) { const d0 = r(0.32, 0.5); for (let i = 0; i < 3; i++) this.tone({ type: "triangle", f0: r(3800, 5200) / (1 + i * 0.2), dur: 0.05, vol: 0.035 / (1 + i), dest, delay: d0 + i * r(0.06, 0.11) }); }
     }
     if (name === "step" && opts.run && Math.random() < 0.7) this.noise({ dur: 0.1, vol: 0.035, type: "bandpass", f0: r(1800, 2600), q: 0.7, a: 0.02, dest, delay: 0.02 }); // vêtements qui frottent en courant
@@ -229,6 +240,11 @@ class AudioEngine {
         this.noise({ dur: 2.6, vol: 0.9, type: "lowpass", f0: 2400, f1: 60, a: 0.002, dest });  // souffle
         this.noise({ dur: 2.0, vol: 0.5, type: "lowpass", f0: 1500, f1: 80, dest: rv });
         this.noise({ dur: 0.08, vol: 0.8, type: "highpass", f0: 1500, dest });                  // claquement
+        this.noise({ dur: 0.02, vol: 0.9, type: "highpass", f0: 4500, a: 0.0005, dest });       // onde de choc (attaque très sèche)
+        this.noise({ dur: 0.5 * big, vol: 0.6, type: "bandpass", f0: 420, f1: 120, q: 0.9, a: 0.002, dest }); // corps médium
+        this.tone({ type: "triangle", f0: 32, f1: 20, dur: 2.2 * big, vol: 0.5, dest, a: 0.05, delay: 0.05 }); // grondement qui roule
+        for (let i = 0; i < 3; i++) this.noise({ dur: 0.9, vol: 0.18 / (i + 1), type: "lowpass", f0: 900, f1: 100, dest: rv, delay: 0.35 + i * r(0.35, 0.6) }); // échos sur le décor
+        for (let i = 0; i < 8; i++) this.noise({ dur: r(0.03, 0.08), vol: r(0.04, 0.1), type: "bandpass", f0: r(700, 2200), q: 3, dest, delay: r(0.8, 2.2) }); // débris qui retombent
         for (let i = 0; i < 14; i++) this.noise({ dur: r(0.02, 0.06), vol: r(0.05, 0.15), type: "bandpass", f0: r(1500, 5000), q: 2, dest, delay: r(0.1, 1.2) }); // crépitements
         break;
       }
@@ -255,12 +271,16 @@ class AudioEngine {
       case "gunshot": {
         const rv = this.sfxReverb(), far = opts.far ? 0.5 : 1, w = opts.w || "pistol";
         if (opts.s || w === "silenced") { // silencieux : "pfft" sourd + bruit mécanique, porte peu
-          const heavy = w === "sniper" || w === "sniper_heavy" ? 1.6 : 1;
-          this.noise({ dur: 0.07, vol: 0.42 * heavy, type: "lowpass", f0: 1700, f1: 380, a: 0.001, dest });
-          this.noise({ dur: 0.03, vol: 0.2, type: "bandpass", f0: 3200, q: 3, dest });
-          this.tone({ f0: 120, f1: 60, dur: 0.07, vol: 0.22 * heavy, dest, a: 0.001 });
-          if (!opts.far) this.tone({ type: "triangle", f0: r(2800, 3400), dur: 0.03, vol: 0.05, dest, delay: 0.035 });
-          if (heavy > 1) this.noise({ dur: 0.45, vol: 0.1, type: "lowpass", f0: 900, f1: 200, dest: rv });
+          const heavy = w === "sniper" || w === "sniper_heavy" ? 1.6 : w === "ar" || w === "ak" || w === "dmr" ? 1.25 : 1, pv = r(0.93, 1.07);
+          this.noise({ dur: 0.05 * heavy, vol: 0.4 * heavy, type: "bandpass", f0: 1100 * pv, f1: 500, q: 1.4, a: 0.0008, dest }); // "thup" du gaz piégé
+          this.noise({ dur: 0.09, vol: 0.18, type: "lowpass", f0: 2600, f1: 300, a: 0.002, dest, delay: 0.004 }); // souffle d'air
+          this.tone({ f0: 95 * pv, f1: 50, dur: 0.06, vol: 0.2 * heavy, dest, a: 0.001 });
+          if (!opts.far) { // mécanique : culasse qui recule et revient (clac-clic métallique), bien audible quand le tir est étouffé
+            this.noise({ dur: 0.018, vol: 0.16, type: "bandpass", f0: r(2600, 3200), q: 5, dest, delay: 0.012 });
+            this.tone({ type: "triangle", f0: r(1700, 2100), f1: 1200, dur: 0.025, vol: 0.06, dest, delay: 0.012 });
+            this.noise({ dur: 0.02, vol: 0.13, type: "bandpass", f0: r(3400, 4200), q: 6, dest, delay: r(0.045, 0.06) });
+          }
+          this.noise({ dur: 0.25 * heavy, vol: 0.05 * heavy, type: "lowpass", f0: 800, f1: 200, dest: rv });
           break;
         }
         if (w === "shotgun" || w === "tacshotgun") { // pompe : énorme détonation grave

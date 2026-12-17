@@ -1329,7 +1329,17 @@ export class Character {
       const c = this.capMesh ||= (() => { const m = pay.clone(); this.root.add(m); return m; })();
       if (c.userData.src !== kind) { c.geometry = pay.geometry; c.material = pay.material; c.userData.src = kind; }
       c.visible = true;
-      if (P.cap === 2) this.placeInPalm(c, "Left"); else if (mouthW) { c.position.copy(this.root.worldToLocal(mouthW.clone())); }
+      this.root.updateMatrixWorld(true); this.root.getWorldQuaternion(hq3).invert();
+      if (P.cap === 2) { // dans les doigts gauches : garde l'axe de la bouteille (comme au moment où il vient d'être dévissé), ouverture vers le bas
+        this.placeInPalm(c, "Left");
+        it.updateMatrixWorld(true); it.getWorldQuaternion(hq1); hq1.multiply(pay.quaternion);
+        c.quaternion.copy(hq3).multiply(hq1);
+      } else if (mouthW && head) { // entre les dents : couché, le dessus vers l'avant du visage, l'ouverture contre la bouche
+        head.getWorldQuaternion(hq1); hv3.set(0, 0, 1).applyQuaternion(hq1).normalize();
+        hq2.setFromUnitVectors(hv1.set(0, 1, 0), hv3);
+        c.quaternion.copy(hq3).multiply(hq2);
+        c.position.copy(this.root.worldToLocal(mouthW.clone().addScaledVector(hv3, 0.012)));
+      }
     } else if (this.capMesh) this.capMesh.visible = false;
     // seringue du kit (main droite)
     if (kind === "kit") { const sy = this.syringe ||= (() => { const m = makeItem("syringe"); this.root.add(m); return m; })(); sy.visible = !!P?.syr; if (sy.visible) this.placeInPalm(sy, "Right"); }

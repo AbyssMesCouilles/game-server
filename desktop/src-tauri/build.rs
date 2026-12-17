@@ -1,3 +1,7 @@
 fn main() {
-    tauri_build::build()
+    // commandes du lanceur appelables depuis la page du jeu (chargée en ligne) : déclarées ici, autorisées dans capabilities/default.json
+    tauri_build::try_build(
+        tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&["set_vsync", "restart_app", "quit_app", "cpu_info"])),
+    )
+    .expect("échec de la préparation du lanceur");
 }
