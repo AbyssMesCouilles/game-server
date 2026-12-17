@@ -63,7 +63,7 @@ export async function linkSpotify() {
   sessionStorage.setItem("sp_verifier", verifier);
   location.href = "https://accounts.spotify.com/authorize?" + new URLSearchParams({ client_id: spClient, response_type: "code", redirect_uri: location.origin + "/", code_challenge_method: "S256", code_challenge: challenge, scope: "user-read-currently-playing" });
 }
-export function unlinkSpotify(onNowPlaying) { localStorage.removeItem(SP_KEY); spState = "off"; clearInterval(spTimer); onNowPlaying(null); }
+export function unlinkSpotify(onNowPlaying) { localStorage.removeItem(SP_KEY); spState = "off"; spLast = ""; clearInterval(spTimer); clearTimeout(spEndTimer); onNowPlaying(null); }
 async function token() {
   let t; try { t = JSON.parse(localStorage.getItem(SP_KEY) || "null"); } catch {} if (!t) return null;
   if (Date.now() < t.exp - 60000) return t.at;
@@ -73,16 +73,25 @@ async function token() {
     t = { at: n.access_token, rt: n.refresh_token || t.rt, exp: Date.now() + n.expires_in * 1000 }; localStorage.setItem(SP_KEY, JSON.stringify(t)); return t.at;
   } catch { return null; }
 }
+// Toutes les 3 s (10 s si l'onglet est caché), + une vérification juste à la fin du morceau ; 429 = on ralentit.
+let spEndTimer = null, spLast = "", spBackoff = 0;
 function poll(cb) {
+  const send = np => { const k = np ? np.title + "|" + np.artist : ""; if (k !== spLast) { spLast = k; cb(np); } };
   const tick = async () => {
-    const at = await token(); if (!at) { spState = "error"; spErr = "session expirée, reconnecte Spotify"; return cb(null); }
+    if (Date.now() < spBackoff) return;
+    const at = await token(); if (!at) { spState = "error"; spErr = "session expirée, reconnecte Spotify"; return send(null); }
     try { const r = await fetch("https://api.spotify.com/v1/me/player/currently-playing", { headers: { Authorization: "Bearer " + at } });
-      if (r.status === 204) { spState = "idle"; spErr = ""; return cb(null); }
-      if (r.status === 401 || r.status === 403) { spState = "error"; spErr = r.status === 403 ? "compte non autorisé : ajoute ton email Spotify dans User Management de l'app" : "session expirée, reconnecte Spotify"; return cb(null); }
-      if (r.status !== 200) { spState = "error"; spErr = "Spotify ne répond pas (" + r.status + ")"; return cb(null); } const d = await r.json(), it = d?.item;
+      if (r.status === 429) { spBackoff = Date.now() + (Number(r.headers.get("Retry-After")) || 5) * 1000; return; }
+      if (r.status === 204) { spState = "idle"; spErr = ""; return send(null); }
+      if (r.status === 401 || r.status === 403) { spState = "error"; spErr = r.status === 403 ? "compte non autorisé : ajoute ton email Spotify dans User Management de l'app" : "session expirée, reconnecte Spotify"; return send(null); }
+      if (r.status !== 200) { spState = "error"; spErr = "Spotify ne répond pas (" + r.status + ")"; return send(null); } const d = await r.json(), it = d?.item;
       spState = d.is_playing && it ? "ok" : "idle"; spErr = "";
-      cb(d.is_playing && it ? { title: it.name, artist: (it.artists || []).map(a => a.name).join(", "), art: it.album?.images?.[it.album.images.length - 1]?.url || "", url: it.external_urls?.spotify || "" } : null);
+      clearTimeout(spEndTimer); if (d.is_playing && it?.duration_ms && d.progress_ms != null) spEndTimer = setTimeout(tick, Math.max(500, it.duration_ms - d.progress_ms + 400)); // morceau suivant : vu tout de suite
+      send(d.is_playing && it ? { title: it.name, artist: (it.artists || []).map(a => a.name).join(", "), art: it.album?.images?.[it.album.images.length - 1]?.url || "", url: it.external_urls?.spotify || "" } : null);
     } catch {}
   };
-  clearInterval(spTimer); tick(); spTimer = setInterval(tick, 15000);
+  clearInterval(spTimer); clearTimeout(spEndTimer); tick();
+  let n = 0; spTimer = setInterval(() => { n++; if (!document.hidden || n % 3 === 0) tick(); }, 3000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
 }
+

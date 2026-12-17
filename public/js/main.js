@@ -215,8 +215,10 @@ function openMyProfile(opts = {}) {
   renderProfile(); show("profileModal");
 }
 function startEdit(set = {}) { const me = net.me || {}; profileView.edit = true; profileView.draft = { name: me.name, banner: me.banner, tag: me.tag ?? "", bio: me.bio || "", pfp: me.pfp || "", ...set }; }
-function openProfileOf(id) { if (id === net.me?.id) return openMyProfile(); profileView = { id, loading: true }; renderProfile(); show("profileModal"); net.social?.send("profile:get", id); }
-function closeProfile() { show("profileModal", false); profileView = null; audio.play("close"); }
+let profilePoll = null;
+function openProfileOf(id) { if (id === net.me?.id) return openMyProfile(); profileView = { id, loading: true }; renderProfile(); show("profileModal"); net.social?.send("profile:get", id);
+  clearInterval(profilePoll); profilePoll = setInterval(() => { if (profileView?.id === id) net.social?.send("profile:get", id); else clearInterval(profilePoll); }, 3000); } // musique en cours à jour
+function closeProfile() { show("profileModal", false); profileView = null; clearInterval(profilePoll); audio.play("close"); }
 $("pcClose").onclick = closeProfile;
 $("pcPen").onclick = () => { if (!profileView?.mine) return; audio.play("click"); startEdit(); renderProfile(); };
 $("profileModal").addEventListener("mousedown", e => { if (e.target.id === "profileModal") closeProfile(); });
