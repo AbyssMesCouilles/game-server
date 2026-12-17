@@ -918,3 +918,4 @@ body.no-anim *, body.no-anim *::before, body.no-anim *::after { animation: none 
 .pm-ready.on { background: #2fa866; color: #fff; box-shadow: 0 0 10px rgba(47,168,102,.5); }
 #playBtn.ready { background: #2fa866; color: #fff; }
 .shop-detail { z-index: 25; }
+body:not([data-tab="quests"]) .contracts-col, body:not(:has(#lobby:not(.hidden))) .contracts-col { display: none; }
