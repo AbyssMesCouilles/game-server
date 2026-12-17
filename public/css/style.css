@@ -749,3 +749,22 @@ body.inv-drop-out #inventory { outline: 2px dashed rgba(255,106,74,0.7); outline
 .mini.pin { opacity: 0.5; } .mini.pin.on { opacity: 1; background: rgba(242,179,61,0.25); }
 .contract-list { margin-bottom: 10px; }
 .shop-col { width: min(560px, 44vw); } .shop-detail { right: 16px; width: 270px; top: auto; bottom: 24px; }
+
+/* Casier (refonte) */
+.locker-home { display: grid; grid-template-columns: repeat(2, minmax(180px, 260px)); gap: 14px; margin-top: 20px; }
+.lh-card { display: flex; flex-direction: column; gap: 6px; padding: 22px; border-radius: 14px; background: linear-gradient(160deg, rgba(242,179,61,0.14), rgba(255,255,255,0.03)); border: 1px solid var(--line); text-align: left; cursor: pointer; transition: transform .12s, border-color .12s; }
+.lh-card:hover { transform: translateY(-3px); border-color: var(--accent); } .lh-card b { font-family: var(--display); font-size: 24px; letter-spacing: 3px; } .lh-ico { font-size: 40px; }
+.lh-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.1); overflow: hidden; } .lh-bar > div { height: 100%; background: var(--accent); }
+.locker-cat { width: min(660px, 54vw); height: calc(100vh - 140px); display: flex; flex-direction: column; gap: 8px; }
+.lc-head { display: flex; align-items: center; gap: 12px; } .lc-head b { font-family: var(--display); font-size: 22px; letter-spacing: 3px; }
+.lc-list { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; }
+.lc-sec, .lc-sep { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 700; letter-spacing: 2px; font-size: 12px; color: var(--muted); margin: 10px 0 8px; }
+.lc-sep { border-top: 2px dashed rgba(255,255,255,0.18); padding-top: 12px; margin-top: 16px; position: sticky; top: 0; background: rgba(9,12,17,0.92); z-index: 2; }
+.lc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.lc-card { position: relative; padding: 8px 6px; border-radius: 9px; background: linear-gradient(170deg, color-mix(in srgb, var(--rc) 24%, #12161c), #0c0f13 80%); border: 2px solid color-mix(in srgb, var(--rc) 45%, transparent); display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; }
+.lc-card .lc-art { height: 72px; display: grid; place-items: center; } .lc-card .lc-art svg { height: 72px; } .lc-card .sa-ico { font-size: 38px; } .lc-card .coat-sw.big { width: 70px; height: 44px; }
+.lc-card .lc-name { font-size: 11.5px; font-weight: 600; text-align: center; line-height: 1.1; } .lc-card.locked { opacity: 0.55; filter: grayscale(0.6); }
+.lc-card.sel { border-color: #fff; } .lc-card.eq::after { content: "✔"; position: absolute; top: 4px; right: 7px; color: var(--accent); font-weight: 800; }
+.lc-prog { width: 80%; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.12); overflow: hidden; } .lc-prog > div { height: 100%; background: var(--accent); }
+.lc-detail { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
+.lc-btns { display: flex; gap: 8px; } .lc-weapons { flex-wrap: wrap; }

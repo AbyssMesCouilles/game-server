@@ -120,7 +120,7 @@ async function connect(name) {
     const room = await net.connectSocial(name);
     room.onMessage("me", me => {
       $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
-      lobbyChar?.setSkin(previewSkin || me.skin); lobbyChar?.setBag(me.bag); renderSkins(); renderQuests(); renderEmoteLocker(); renderBags(); renderCoats(); renderShop(); renderPin(); game?.buildWheel();
+      lobbyChar?.setSkin(previewSkin || me.skin); lobbyChar?.setBag(me.bag); renderSkins(); renderQuests(); renderEmoteLocker(); renderBags(); renderCoats(); renderShop(); renderPin(); if (!$("tab-skins").classList.contains("hidden")) renderLocker(); game?.buildWheel();
       const seen = Number(localStorage.getItem("proto.questsSeen") || 0), nq = (me.quests || []).length;
       $("questsBadge").textContent = nq - seen > 0 ? `+${nq - seen}` : ""; show("questsBadge", nq - seen > 0);
     });
@@ -187,6 +187,7 @@ function enterLobby() {
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b === t));
   for (const k of ["play", "skins", "quests", "shop", "pass"]) show("tab-" + k, t.dataset.tab === k); show("partyPanel", t.dataset.tab === "play"); audio.play("click");
+  if (t.dataset.tab === "skins") { lockCat = null; renderLocker(); }
   if (t.dataset.tab === "shop") { net.social?.send("shop:get"); } else if (shopSel) { shopSel = null; show("shopDetail", false); lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); }
   if (t.dataset.tab === "quests") { renderQuests(); try { localStorage.setItem("proto.questsSeen", String((net.me?.quests || []).length)); } catch {} show("questsBadge", false); }
   if (t.dataset.tab !== "skins") { previewSkin = null; lobbyChar?.setSkin(net.me?.skin || "default"); renderSkins(); }
@@ -398,6 +399,71 @@ function availableEmotes() {
   if (set?.length) return set.map(id => EMOTES.find(e => e.id === id)).filter(Boolean); // emotes choisies dans le casier
   return EMOTES.filter(e => !e.quest || u.includes(e.id));
 }
+// ---------- Casier (refonte) : catégories → liste triée (possédé d'abord, ligne de séparation, filtres) ----------
+const RANK = { [SKINS[0]?.rar]: 0, "#8b95a3": 0, "#4fd18b": 1, "#46b6ff": 2, "#a26bff": 3, "#ffa040": 4, easy: 1, medium: 2, hard: 3, epic: 4 };
+const RCOL = ["#8b95a3", "#4fd18b", "#46b6ff", "#a26bff", "#ffa040"];
+const WCATS = [["all", "Toutes"], ["pistol", "Pistolets"], ["smg", "PM"], ["ar", "Fusils d'assaut"], ["shotgun", "Pompes"], ["sniper", "Snipers"], ["lmg", "Mitrailleuses"], ["launcher", "Lanceurs"], ["special", "Spéciales"], ["melee", "Corps-à-corps"]];
+const WPREVIEW = { all: "ar", pistol: "deagle", smg: "vector", ar: "ar", shotgun: "shotgun", sniper: "sniper_tac", lmg: "lmg", launcher: "rpg", special: "crossbow", melee: "katana" };
+let lockCat = null, lockSel = null, lockWcat = "all", sortOwned = "recent", sortLocked = "near";
+const shopItem = id => (shop?.items || []).find(x => x.id === id);
+function coatMap() { return Object.fromEntries(String(net.me?.coat || "").split(";").filter(Boolean).map(x => x.includes(":") ? x.split(":") : ["all", x])); }
+function lockerItems(cat) {
+  const u = net.me?.unlocked || {}, at = net.me?.unlockedAt || {}, list = [];
+  const prog = (type, id) => { const q = questForReward(type, id); return q ? { p: Math.min(1, statValue(q.stat) / q.n), how: `${q.name} : ${q.desc} (${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n})`, rank: RANK[q.tier] ?? 2 } : null; };
+  if (cat === "skins") for (const sk of SKINS) { if (sk.variantOf) continue; const q = prog("skin", sk.id); list.push({ id: sk.id, name: sk.name, owned: (u.skins || []).includes(sk.id), rank: RANK[sk.rar] ?? 1, p: q?.p ?? 0, how: sk.shop ? "Disponible en boutique" : q?.how || "", at: at["skins:" + sk.id] || 0, art: skinArt(sk.id) }); }
+  if (cat === "bags") for (const b of BAGS) { const q = prog("bag", b.id); list.push({ id: b.id, name: b.name, owned: (u.bags || []).includes(b.id), rank: q?.rank ?? (b.shop ? 3 : b.free ? 0 : 1), p: q?.p ?? 0, how: b.shop ? "Disponible en boutique" : q?.how || "", at: at["bags:" + b.id] || 0, art: `<span class="sa-ico">${bagIcon(b.id)}</span>` }); }
+  if (cat === "emotes") for (const e of EMOTES) { const q = prog("emote", e.id); list.push({ id: e.id, name: e.label, owned: !e.quest || (u.emotes || []).includes(e.id), rank: q?.rank ?? (e.shop ? 3 : 0), p: q?.p ?? 0, how: e.shop ? "Disponible en boutique" : q?.how || "", at: at["emotes:" + e.id] || 0, art: `<span class="sa-ico">${e.icon}</span>` }); }
+  if (cat === "coats") for (const c of COATS) { const q = prog("coat", c.id); list.push({ id: c.id, name: c.name, owned: (u.coats || []).includes(c.id), rank: q?.rank ?? (c.shop ? 3 : 0), p: q?.p ?? 0, how: c.shop ? "Disponible en boutique" : q?.how || "", at: at["coats:" + c.id] || 0, art: `<span class="coat-sw big" style="background:${COAT_SW[c.id] || "#333"}"></span>` }); }
+  return list;
+}
+function equippedId(cat) { if (cat === "skins") return baseSkinId(net.me?.skin); if (cat === "bags") return net.me?.bag || "none"; if (cat === "coats") return coatMap()[lockWcat] || (lockWcat === "all" ? "none" : null); return null; }
+function renderLockerHome() {
+  const cats = [["skins", "SKINS", "🧍"], ["bags", "SACS À DOS", "🎒"], ["emotes", "EMOTES", "💃"], ["coats", "REVÊTEMENTS", "🎨"]];
+  $("lockerHome").innerHTML = cats.map(([k, n, ic]) => { const l = lockerItems(k), o = l.filter(x => x.owned).length; return `<button class="lh-card" data-lc="${k}"><span class="lh-ico">${ic}</span><b>${n}</b><span class="muted">${o} / ${l.length} débloqués</span><div class="lh-bar"><div style="width:${Math.round(o / l.length * 100)}%"></div></div></button>`; }).join("");
+}
+function renderLocker() {
+  if (!lockCat) { show("lockerHome"); show("lockerCat", false); renderLockerHome(); return; }
+  show("lockerHome", false); show("lockerCat");
+  const items = lockerItems(lockCat), eq = equippedId(lockCat), set = net.me?.emoteSet?.length ? net.me.emoteSet : availableEmotes().slice(0, 8).map(e => e.id);
+  const own = items.filter(x => x.owned), lock = items.filter(x => !x.owned);
+  own.sort((a, b) => sortOwned === "recent" ? b.at - a.at : sortOwned === "old" ? a.at - b.at : b.rank - a.rank);
+  lock.sort((a, b) => sortLocked === "near" ? b.p - a.p : sortLocked === "far" ? a.p - b.p : b.rank - a.rank);
+  $("lcTitle").textContent = { skins: "SKINS", bags: "SACS À DOS", emotes: "EMOTES", coats: "REVÊTEMENTS" }[lockCat]; $("lcCount").textContent = `${own.length} / ${items.length} débloqués`;
+  show("lcWeapons", lockCat === "coats"); if (lockCat === "coats") $("lcWeapons").innerHTML = WCATS.map(([k, n]) => `<button data-wc="${k}" class="${lockWcat === k ? "on" : ""}">${n}${coatMap()[k] && coatMap()[k] !== "none" ? " •" : ""}</button>`).join("");
+  const card = x => `<button class="lc-card ${x.id === lockSel ? "sel" : ""} ${x.owned ? "" : "locked"} ${(lockCat === "emotes" ? set.includes(x.id) : x.id === eq) ? "eq" : ""}" data-li="${x.id}" style="--rc:${RCOL[x.rank] || RCOL[1]}"><div class="lc-art">${x.art}</div><div class="lc-name">${x.name}</div>${x.owned ? "" : `<div class="lc-prog"><div style="width:${Math.round(x.p * 100)}%"></div></div>`}</button>`;
+  const seg = (name, cur, opts) => `<div class="seg small lc-sort" data-sort="${name}">${opts.map(([k, n]) => `<button data-v="${k}" class="${cur === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
+  $("lcList").innerHTML = `<div class="lc-sec">OBTENUS · ${own.length} ${seg("owned", sortOwned, [["recent", "Récent"], ["old", "Ancien"], ["rar", "Rareté"]])}</div><div class="lc-grid">${own.map(card).join("")}</div>
+    ${lock.length ? `<div class="lc-sep"><span>À DÉBLOQUER · ${lock.length}</span>${seg("locked", sortLocked, [["near", "Proche d'obtenir"], ["far", "Loin d'obtenir"], ["rar", "Rareté"]])}</div><div class="lc-grid">${lock.map(card).join("")}</div>` : ""}`;
+  const sel = items.find(x => x.id === lockSel);
+  { const old = $("tab-skins").querySelector(".old-locker"), sd = document.getElementById("skinDetail"), sv = document.getElementById("skinVariants"); if (sd && sd.parentElement === $("lcDetail")) { old.prepend(sd); sd.after(sv); } } // on récupère la fiche du skin avant de réécrire le détail
+  let det = sel ? `<div><b>${sel.name}</b><div class="muted">${sel.owned ? "Débloqué" : sel.how || "Verrouillé"}</div></div>` : `<div class="muted">Clique un objet pour l'essayer sur ton perso.</div>`;
+  if (sel && lockCat === "emotes") det += `<div class="lc-btns"><button class="btn small ghost" data-act="try">▶ ESSAYER</button>${sel.owned ? `<button class="btn small primary" data-act="equip">${set.includes(sel.id) ? "RETIRER DE LA ROUE" : "METTRE DANS LA ROUE"}</button>` : ""}</div>`;
+  else if (sel && sel.owned && lockCat !== "skins") det += `<div class="lc-btns"><button class="btn small primary" data-act="equip" ${sel.id === eq ? "disabled" : ""}>${sel.id === eq ? "ÉQUIPÉ" : lockCat === "coats" ? `ÉQUIPER · ${WCATS.find(w => w[0] === lockWcat)[1]}` : "ÉQUIPER"}</button></div>`;
+  $("lcDetail").innerHTML = det;
+  if (lockCat === "skins") { $("lcDetail").appendChild($("skinDetail")); $("lcDetail").appendChild($("skinVariants")); }
+}
+function lockerPreview(x) {
+  lobbyChar?.cancelEmote(); lobbyChar?.setWeapon("fists");
+  if (lockCat === "skins") { previewSkin = x; lobbyChar?.setSkin(x); renderSkins(); }
+  if (lockCat === "bags") { lobbyChar?.setBag(x); lobbyDrag.rot = Math.PI - 0.3; }
+  if (lockCat === "coats") lobbyChar?.setWeapon(WPREVIEW[lockWcat] || "ar", [], `all:${x}`);
+  if (lockCat === "emotes") { lobbyChar?.playEmote(x); lobbyDance?.(); lobbyDance = EMOTES.find(e => e.id === x)?.music ? audio.dance(x) : null; } // essai privé : rien n'est envoyé aux amis
+}
+$("lockerHome").addEventListener("click", e => { const b = e.target.closest("[data-lc]"); if (!b) return; lockCat = b.dataset.lc; lockSel = null; audio.play("open"); renderLocker(); });
+$("lcBack").onclick = () => { lockCat = null; audio.play("back"); lobbyChar?.setWeapon("fists"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setSkin(net.me?.skin || "default"); $("tab-skins").querySelector(".old-locker").prepend($("skinDetail")); $("skinDetail").after($("skinVariants")); renderLocker(); };
+$("lcWeapons").addEventListener("click", e => { const b = e.target.closest("[data-wc]"); if (!b) return; lockWcat = b.dataset.wc; audio.play("click"); if (lockSel) lockerPreview(lockSel); else lobbyChar?.setWeapon(WPREVIEW[lockWcat], [], net.me?.coat); renderLocker(); });
+$("lcList").addEventListener("click", e => {
+  const so = e.target.closest("[data-sort] [data-v]"); if (so) { const k = so.parentElement.dataset.sort; if (k === "owned") sortOwned = so.dataset.v; else sortLocked = so.dataset.v; audio.play("click"); renderLocker(); return; }
+  const b = e.target.closest("[data-li]"); if (!b) return; lockSel = b.dataset.li; audio.play("click"); lockerPreview(lockSel); renderLocker();
+});
+$("lcDetail").addEventListener("click", e => {
+  const a = e.target.closest("[data-act]")?.dataset.act; if (!a || !lockSel) return;
+  if (a === "try") return lockerPreview(lockSel);
+  if (lockCat === "emotes") { const b = document.querySelector(`#emoteGrid [data-em="${lockSel}"]`); b?.click(); setTimeout(renderLocker, 50); return; }
+  if (lockCat === "bags") { net.social?.send("bag:select", lockSel); net.me.bag = lockSel; }
+  if (lockCat === "coats") { net.social?.send("coat:select", { cat: lockWcat, coat: lockSel }); const m = coatMap(); m[lockWcat] = lockSel; net.me.coat = Object.entries(m).map(([k, v]) => `${k}:${v}`).join(";"); }
+  audio.play("equip"); renderLocker();
+});
 // ---------- Casier : sous-onglets (une seule grille à la fois) et filtre débloqués / à débloquer ----------
 let lockerTab = "skins", lockerFilter = "all";
 function applyLockerFilter() {

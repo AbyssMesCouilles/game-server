@@ -124,7 +124,14 @@
     </section>
 
     <section id="tab-skins" class="tab-view hidden">
-      <div class="skins-col locker">
+      <div id="lockerHome" class="locker-home"></div>
+      <div id="lockerCat" class="locker-cat hidden">
+        <div class="lc-head"><button class="back-btn" id="lcBack">‹ Casier</button><b id="lcTitle"></b><span id="lcCount" class="muted"></span></div>
+        <div id="lcWeapons" class="seg small lc-weapons hidden"></div>
+        <div id="lcList" class="lc-list"></div>
+        <div id="lcDetail" class="lc-detail"></div>
+      </div>
+      <div class="skins-col locker old-locker hidden">
         <div id="lockerTabs" class="seg locker-tabs"><button data-lt="skins" class="on">Skins <span id="ltSkins" class="lt-n"></span></button><button data-lt="bags">Sacs à dos <span id="ltBags" class="lt-n"></span></button><button data-lt="emotes">Emotes <span id="ltEmotes" class="lt-n"></span></button><button data-lt="coats">Revêtements <span id="ltCoats" class="lt-n"></span></button></div>
         <div id="lockerFilter" class="seg small locker-filter"><button data-lf="all" class="on">Tous</button><button data-lf="owned">Débloqués</button><button data-lf="locked">À débloquer</button></div>
         <div class="locker-pane" data-pane="skins">

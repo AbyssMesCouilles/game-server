@@ -557,8 +557,11 @@ export class Character {
   /** Direction du déplacement par rapport au regard (radians) : jambes orientées dans le sens de la marche, buste vers l'avant. */
   setMoveDir(a) { this.moveDir = a; }
   /** Objet tenu (type d'arme + mods visibles). */
-  setWeapon(kind, mods = [], coat = this.coat) {
-    this.weapon = kind || "fists"; this.weaponMods = mods || []; this.coat = coat || null;
+  setWeapon(kind, mods = [], coatSpec = this.coatSpec) {
+    this.weapon = kind || "fists"; this.weaponMods = mods || []; this.coatSpec = coatSpec || null;
+    // "all:or;pistol:neon" → revêtement de la catégorie de l'arme, sinon celui par défaut
+    const map = Object.fromEntries(String(coatSpec || "").split(";").filter(Boolean).map(x => x.includes(":") ? x.split(":") : ["all", x]));
+    this.coat = map[WDEF[this.weapon]?.cat] || map.all || null; if (this.coat === "none") this.coat = null;
     const key = this.weapon + "|" + this.weaponMods.join(",") + "|" + (this.coat || "");
     if (key !== this.heldKey) {
       this.heldKey = key;

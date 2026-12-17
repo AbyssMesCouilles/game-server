@@ -262,7 +262,7 @@ export class PlaygroundGame {
         r.prevAnim = p.anim;
         r.char.setAimPitch(p.anim === "aim" ? p.pitch : p.pitch * 0.4);
         r.char.setAiming(p.anim === "aim" && !!S.def(p.weapon)?.mag);
-        if (r.char.weapon !== p.weapon || r.wmods !== p.wmods || r.char.coat !== (p.coat || null)) { r.wmods = p.wmods; r.char.setWeapon(p.weapon, p.wmods ? p.wmods.split(",") : [], p.coat || null); }
+        if (r.char.weapon !== p.weapon || r.wmods !== p.wmods || r.char.coatSpec !== (p.coat || null)) { r.wmods = p.wmods; r.char.setWeapon(p.weapon, p.wmods ? p.wmods.split(",") : [], p.coat || null); }
         if (r.char.isDown !== p.down) r.char.setDown(p.down);
         if (r.char.stunned !== p.stunned) { r.char.setStunned(p.stunned); if (p.stunned) this.fx.zap(this.v1.copy(r.char.root.position).setY(r.char.root.position.y + 1.2)); }
         r.char.setLean(p.anim === "sprint" ? 0.14 : p.anim === "run" ? 0.06 : 0, 0);

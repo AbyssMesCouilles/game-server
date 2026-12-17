@@ -88,10 +88,14 @@ class SocialRoom extends Room {
       if (err) return client.send("toast", { type: "error", text: err });
       accounts.save(me); this.sendMe(client, me); client.send("toast", { type: "ok", text: "Achat effectué ! Retrouve-le dans ton casier." }); client.send("shop:bought", id);
     });
-    this.onMessage("coat:select", (client, coat) => {
+    // revêtement par type d'arme (cat = catégorie d'arme, "all" = par défaut) ; stocké en "all:x;pistol:y"
+    this.onMessage("coat:select", (client, o) => {
       const me = client.userData.acc; progression.ensure(me);
-      if (typeof coat !== "string" || !me.unlocked.coats.includes(coat)) return client.send("toast", { type: "error", text: "Ce revêtement n'est pas débloqué." });
-      me.coat = coat; accounts.save(me); this.sendMe(client, me);
+      const { cat, coat } = typeof o === "string" ? { cat: "all", coat: o } : o || {};
+      if (typeof coat !== "string" || !me.unlocked.coats.includes(coat) || !/^[a-z0-9]{1,12}$/.test(String(cat))) return client.send("toast", { type: "error", text: "Ce revêtement n'est pas débloqué." });
+      const map = Object.fromEntries(String(me.coat || "").split(";").filter(Boolean).map(x => x.includes(":") ? x.split(":") : ["all", x]));
+      if (coat === "none" && cat !== "all") delete map[cat]; else map[cat] = coat;
+      me.coat = Object.entries(map).map(([k, v]) => `${k}:${v}`).join(";"); accounts.save(me); this.sendMe(client, me);
     });
     this.onMessage("bag:select", (client, bag) => {
       const me = client.userData.acc; progression.ensure(me);
