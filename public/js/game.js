@@ -189,6 +189,7 @@ export class PlaygroundGame {
       else if (m.k === "thunk") { audio.play("impact", { ...sp, mat: "wood" }); this.fx.dust(at, 2, 0x8a6a43, 0.3); }
     });
     room.onMessage("unlock", list => this.onUnlock?.(list));
+    room.onMessage("prog", p => this.onProg?.(p));
     // ---- passants (ville) ----
     this.npcs = new Map();
     room.state.npcs.onAdd((n, id) => {

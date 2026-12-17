@@ -202,7 +202,7 @@ $("musicBtn").onclick = () => { settings.lobbyMusic = settings.lobbyMusic === fa
 function enterLobby() {
   state = "lobby"; show("lobby"); show("hud", false); document.body.classList.remove("menu-open"); show("musicBtn"); paintMusicBtn();
   audio.stopAmbience(); audio.startMusic();
-  net.setStatus("lobby");
+  net.setStatus("lobby"); try { net.social?.send("me:get"); } catch {}
   renderSkins(); refreshParty(); requestPublic(); syncLobbyMembers(); preloadSelectedMap();
 }
 
@@ -836,6 +836,7 @@ async function enterGame(room) {
   game.rtt = ping || 120; applyGraphics(); // niveaux détaillés (ombres, distance d'affichage…) appliqués à la carte
   game.onMatchEnd = () => { if (game) leaveGame(); }; // fin de partie en mode : retour au salon
   game.onInventory = open => { if (!open) lockPointer(20); syncInput(); };
+  game.onProg = p => { if (!net.me) return; Object.assign(net.me, p); renderPin(); if (!$("tab-quests").classList.contains("hidden")) renderQuests(); }; // quêtes à jour pendant la partie
   game.onUnlock = ({ news = [], prog } = {}) => {
     if (prog && net.me) { Object.assign(net.me, prog); net.me.skins = prog.unlocked?.skins || net.me.skins; game.heldKey = ""; game.refreshWeapon(); game.renderHotbar(); game.buildWheel(); renderSkins(); renderQuests(); }
     for (const n of news) {

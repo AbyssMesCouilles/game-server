@@ -859,3 +859,12 @@ body.inv-drop-out #inventory { outline: 2px dashed rgba(255,106,74,0.7); outline
 .sc-portrait.ready { opacity: 1; transform: none; }
 .shop-card:hover .sc-portrait.ready { transform: scale(1.05) rotate(-1deg); }
 .shop-card .sc-art:has(.sc-portrait) { height: 126px; }
+/* Animations entre onglets (Jouer, Casier, Quêtes, Boutique…) */
+@keyframes tabIn { from { opacity: 0; transform: translateY(14px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes tabInSide { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+.tab-view:not(.hidden) { animation: tabIn .32s cubic-bezier(.2,.8,.2,1) both; }
+.tab-view:not(.hidden) > * { animation: tabIn .38s cubic-bezier(.2,.8,.2,1) both; }
+.tab-view:not(.hidden) > *:nth-child(2) { animation-delay: .04s; } .tab-view:not(.hidden) > *:nth-child(3) { animation-delay: .08s; }
+.contracts-col, .shop-detail:not(.hidden), #partyPanel:not(.hidden) { animation: tabInSide .36s cubic-bezier(.2,.8,.2,1) both; }
+.tab { transition: color .2s; } .tab::after { transition: transform .25s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+@media (prefers-reduced-motion: reduce) { .tab-view:not(.hidden), .tab-view:not(.hidden) > *, .contracts-col, .shop-detail, #partyPanel { animation: none !important; } }

@@ -85,6 +85,7 @@ class SocialRoom extends Room {
       accounts.save(me); this.sendMe(client, me);
     });
     // ---- Profil : bannière, tag, description (280 car.), photo (JPEG ≤ 40 Ko), musique en cours (Spotify) ----
+    this.onMessage("me:get", client => this.sendMe(client, client.userData.acc)); // retour au salon : progression à jour sans relancer le jeu
     this.onMessage("profile:set", (client, m = {}) => {
       const me = client.userData.acc; progression.ensure(me); if (!m || typeof m !== "object") return;
       if (typeof m.banner === "string" && me.unlocked.banners.includes(m.banner)) me.banner = m.banner;

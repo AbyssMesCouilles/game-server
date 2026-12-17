@@ -119,6 +119,11 @@ class PlaygroundRoom extends Room {
       this.tick();
       const ms = performance.now() - t0, P = this.perf; P.n++; P.sum += ms; P.max = Math.max(P.max, ms); P.lagMax = Math.max(P.lagMax, lag);
     }, TICK);
+    // avancement des quêtes en direct (quête épinglée, menu Quêtes) : statistiques renvoyées dès qu'elles changent (2 fois par seconde au plus)
+    this.clock.setInterval(() => { for (const c of this.clients) { const acc = this.accs.get(c.sessionId); if (!acc) continue;
+      const sig = JSON.stringify(acc.stats || {}).length + "|" + JSON.stringify(acc.stats || {}).slice(-64) + "|" + (acc.coins || 0) + "|" + (acc.quests || []).length;
+      if (c.userData?.progSig === sig) continue; (c.userData ||= {}).progSig = sig;
+      c.send("prog", { stats: acc.stats, coins: acc.coins || 0, quests: acc.quests, contracts: require("../shop").contractView(acc) }); } }, 500);
     // copie de sauvegarde régulière chez chaque joueur (statistiques, quêtes, déblocages)
     this.clock.setInterval(() => { for (const c of this.clients) { const acc = this.accs.get(c.sessionId); if (acc) c.send("backup", accounts.backupOf(acc)); } }, 30000);
 
