@@ -807,7 +807,6 @@ const coatSw = id => COAT_SW[id] || coatSwatchCss(id) || "#333";
 /** Recherche dans le casier : sans accents ni majuscules. */
 const fold = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 let lockQuery = {};
-const favoritesFirst = new Set();
 const WCATS = [["all", "Toutes"], ["pistol", "Pistolets"], ["smg", "PM"], ["ar", "Fusils d'assaut"], ["shotgun", "Pompes"], ["sniper", "Snipers"], ["lmg", "Mitrailleuses"], ["launcher", "Lanceurs"], ["special", "Spéciales"], ["melee", "Corps-à-corps"]];
 const WPREVIEW = { all: "ar", pistol: "deagle", smg: "vector", ar: "ar", shotgun: "shotgun", sniper: "sniper_tac", lmg: "lmg", launcher: "rpg", special: "crossbow", melee: "katana" };
 let lockCat = null, lockSel = null, lockWcat = "all", sortOwned = "recent", sortLocked = "near";
@@ -843,13 +842,11 @@ function renderLocker() {
   show("lcSearchClear", !!q);
   const favorites = new Set(net.me?.favorites || []);
   const isFavorite = x => favorites.has(lockCat + ":" + x.id);
-  const first = favoritesFirst.has(lockCat);
-  const starred = items.filter(isFavorite);
-  const rest = first ? items.filter(x => !isFavorite(x)) : items;
-  const own = rest.filter(x => x.owned), lock = rest.filter(x => !x.owned);
-  own.sort((a, b) => sortOwned === "recent" ? b.at - a.at : sortOwned === "old" ? a.at - b.at : b.rank - a.rank);
-  lock.sort((a, b) => sortLocked === "near" ? b.p - a.p : sortLocked === "far" ? a.p - b.p : b.rank - a.rank);
-  $("lcTitle").textContent = Object.fromEntries(LOCK_CATS.map(c => [c[0], c[1]]))[lockCat]; $("lcCount").textContent = q ? `${items.length} résultat${items.length > 1 ? "s" : ""} sur ${all.length}` : `${all.filter(x => x.owned).length} / ${all.length} débloqués`;
+  const own = items.filter(x => x.owned), lock = items.filter(x => !x.owned);
+  const byFavorite = (a, b) => Number(isFavorite(b)) - Number(isFavorite(a));
+  own.sort((a, b) => sortOwned === "fav" ? byFavorite(a, b) || b.at - a.at : sortOwned === "recent" ? b.at - a.at : sortOwned === "old" ? a.at - b.at : b.rank - a.rank);
+  lock.sort((a, b) => sortLocked === "fav" ? byFavorite(a, b) || b.p - a.p : sortLocked === "near" ? b.p - a.p : sortLocked === "far" ? a.p - b.p : b.rank - a.rank);
+  $("lcTitle").textContent = Object.fromEntries(LOCK_CATS.map(c => [c[0], c[1]]))[lockCat]; $("lcCount").textContent = q ? `${items.length} résultat${items.length > 1 ? "s" : ""} sur ${all.length}` : `${own.length} / ${all.length} débloqués`;
   show("lcWeapons", lockCat === "coats"); if (lockCat === "coats") $("lcWeapons").innerHTML = WCATS.map(([k, n]) => `<button data-wc="${k}" class="${lockWcat === k ? "on" : ""}">${n}${coatMap()[k] && coatMap()[k] !== "none" ? " •" : ""}</button>`).join("");
   const card = x => {
     const active = isFavorite(x);
@@ -860,13 +857,10 @@ function renderLocker() {
     </div>`;
   };
   const seg = (name, cur, opts) => `<div class="seg small lc-sort" data-sort="${name}">${opts.map(([k, n]) => `<button data-v="${k}" class="${cur === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
-  const toggle = `<button class="lc-first" data-first aria-pressed="${first}">★ Favoris en premier · ${starred.length}</button>`;
-  const pinned = first && starred.length;
   const focused = $("lcList").querySelector("[data-favorite]:focus")?.dataset.favorite;
-  $("lcList").innerHTML = toggle + (!items.length ? `<div class="lc-empty"><div>🔎</div>Aucun résultat pour « ${pesc(lockQuery[lockCat])} »<button class="btn small ghost" data-clear="1">Effacer la recherche</button></div>`
-    : `${pinned ? `<div class="lc-grid lc-pinned">${starred.map(card).join("")}</div>` : ""}
-    ${own.length || !pinned ? `<div class="lc-sec">OBTENUS · ${own.length} ${seg("owned", sortOwned, [["recent", "Récent"], ["old", "Ancien"], ["rar", "Rareté"]])}</div><div class="lc-grid">${own.map(card).join("") || `<div class="muted lc-none">${q ? "Rien d'obtenu qui corresponde." : "Rien pour l'instant."}</div>`}</div>` : ""}
-    ${lock.length ? `<div class="lc-sep"><span>À DÉBLOQUER · ${lock.length}</span>${seg("locked", sortLocked, [["near", "Proche d'obtenir"], ["far", "Loin d'obtenir"], ["rar", "Rareté"]])}</div><div class="lc-grid">${lock.map(card).join("")}</div>` : ""}`);
+  $("lcList").innerHTML = !items.length ? `<div class="lc-empty"><div>🔎</div>Aucun résultat pour « ${pesc(lockQuery[lockCat])} »<button class="btn small ghost" data-clear="1">Effacer la recherche</button></div>`
+    : `<div class="lc-sec">OBTENUS · ${own.length} ${seg("owned", sortOwned, [["recent", "Récent"], ["old", "Ancien"], ["rar", "Rareté"], ["fav", "★ Favoris"]])}</div><div class="lc-grid">${own.length ? own.map(card).join("") : `<div class="muted lc-none">${q ? "Rien d'obtenu qui corresponde." : "Rien pour l'instant."}</div>`}</div>
+    ${lock.length ? `<div class="lc-sep"><span>À DÉBLOQUER · ${lock.length}</span>${seg("locked", sortLocked, [["near", "Proche d'obtenir"], ["far", "Loin d'obtenir"], ["rar", "Rareté"], ["fav", "★ Favoris"]])}</div><div class="lc-grid">${lock.map(card).join("")}</div>` : ""}`;
   if (focused) $("lcList").querySelector(`[data-favorite="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   fillLoadThumbs($("lcList"));
   const sel = all.find(x => x.id === lockSel); // la sélection reste affichée même si la recherche la masque
@@ -907,14 +901,6 @@ $("lcList").addEventListener("click", e => {
     if (!net.me || !net.social?.connection.isOpen) return toast("Reconnecte-toi pour modifier tes favoris.", "error");
     net.social.send("locker:favorite", lockCat + ":" + star.dataset.favorite);
     audio.play("click");
-    return;
-  }
-  if (e.target.closest("[data-first]")) {
-    if (!favoritesFirst.delete(lockCat)) favoritesFirst.add(lockCat);
-    audio.play("click");
-    renderLocker();
-    $("lcList").scrollTop = 0;
-    $("lcList").querySelector("[data-first]")?.focus({ preventScroll: true });
     return;
   }
   const so = e.target.closest("[data-sort] [data-v]"); if (so) { const k = so.parentElement.dataset.sort; if (k === "owned") sortOwned = so.dataset.v; else sortLocked = so.dataset.v; audio.play("click"); renderLocker(); return; }
