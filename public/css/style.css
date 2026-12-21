@@ -761,6 +761,15 @@ body.inv-drop-out #inventory { outline: 2px dashed rgba(255,106,74,0.7); outline
 .lc-sec, .lc-sep { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 700; letter-spacing: 2px; font-size: 12px; color: var(--muted); margin: 10px 0 8px; }
 .lc-sep { border-top: 2px dashed rgba(255,255,255,0.18); padding-top: 12px; margin-top: 16px; position: sticky; top: 0; background: rgba(9,12,17,0.92); z-index: 2; }
 .lc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.lc-tile { position: relative; min-width: 0; }
+.lc-tile .lc-card { width: 100%; height: 100%; }
+.lc-star, .lc-first { border: 1px solid var(--line); background: #10151de6; color: #dbe1ec; cursor: pointer; }
+.lc-star { position: absolute; top: 4px; left: 4px; padding: 0; width: 28px; height: 28px; border-radius: 50%; font: 20px/1 sans-serif; }
+.lc-first { padding: 6px 11px; border-radius: 8px; font-size: 12px; font-weight: 700; margin: 2px 0 6px; }
+.lc-star[aria-pressed=true], .lc-first[aria-pressed=true] { color: #ffda63; background: #352a13; border-color: #ffda6377; }
+.lc-star:hover, .lc-first:hover { border-color: #ffda63; }
+.lc-star:focus-visible, .lc-first:focus-visible { outline: 2px solid white; }
+.lc-pinned { padding: 4px 0 12px; border-bottom: 1px solid #ffda6355; }
 .lc-card { position: relative; padding: 8px 6px; border-radius: 9px; background: linear-gradient(170deg, color-mix(in srgb, var(--rc) 24%, #12161c), #0c0f13 80%); border: 2px solid color-mix(in srgb, var(--rc) 45%, transparent); display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; }
 .lc-card .lc-art { height: 72px; display: grid; place-items: center; } .lc-card .lc-art svg { height: 72px; } .lc-card .sa-ico { font-size: 38px; } .lc-card .coat-sw.big { width: 70px; height: 44px; }
 .lc-card .lc-name { font-size: 11.5px; font-weight: 600; text-align: center; line-height: 1.1; } .lc-card.locked { opacity: 0.55; filter: grayscale(0.6); }

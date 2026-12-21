@@ -140,6 +140,11 @@ async function connect(name, silent = false) {
   if (!connectTries && !silent) loading("Connexion au serveur…");
   try {
     const room = await net.connectSocial(name);
+    room.onMessage("locker:favorites", favorites => {
+      if (room !== net.social || !net.me) return;
+      net.me.favorites = favorites;
+      if (lockCat && !$("tab-skins").classList.contains("hidden")) renderLocker();
+    });
     room.onMessage("me", me => {
       meResolve();
       $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
@@ -802,6 +807,7 @@ const coatSw = id => COAT_SW[id] || coatSwatchCss(id) || "#333";
 /** Recherche dans le casier : sans accents ni majuscules. */
 const fold = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 let lockQuery = {};
+const favoritesFirst = new Set();
 const WCATS = [["all", "Toutes"], ["pistol", "Pistolets"], ["smg", "PM"], ["ar", "Fusils d'assaut"], ["shotgun", "Pompes"], ["sniper", "Snipers"], ["lmg", "Mitrailleuses"], ["launcher", "Lanceurs"], ["special", "Spéciales"], ["melee", "Corps-à-corps"]];
 const WPREVIEW = { all: "ar", pistol: "deagle", smg: "vector", ar: "ar", shotgun: "shotgun", sniper: "sniper_tac", lmg: "lmg", launcher: "rpg", special: "crossbow", melee: "katana" };
 let lockCat = null, lockSel = null, lockWcat = "all", sortOwned = "recent", sortLocked = "near";
@@ -835,16 +841,33 @@ function renderLocker() {
   const items = q ? all.filter(x => fold(x.name).includes(q) || fold(x.how).includes(q)) : all;
   if ($("lcSearch").value !== (lockQuery[lockCat] || "")) $("lcSearch").value = lockQuery[lockCat] || "";
   show("lcSearchClear", !!q);
-  const own = items.filter(x => x.owned), lock = items.filter(x => !x.owned);
+  const favorites = new Set(net.me?.favorites || []);
+  const isFavorite = x => favorites.has(lockCat + ":" + x.id);
+  const first = favoritesFirst.has(lockCat);
+  const starred = items.filter(isFavorite);
+  const rest = first ? items.filter(x => !isFavorite(x)) : items;
+  const own = rest.filter(x => x.owned), lock = rest.filter(x => !x.owned);
   own.sort((a, b) => sortOwned === "recent" ? b.at - a.at : sortOwned === "old" ? a.at - b.at : b.rank - a.rank);
   lock.sort((a, b) => sortLocked === "near" ? b.p - a.p : sortLocked === "far" ? a.p - b.p : b.rank - a.rank);
-  $("lcTitle").textContent = Object.fromEntries(LOCK_CATS.map(c => [c[0], c[1]]))[lockCat]; $("lcCount").textContent = q ? `${items.length} résultat${items.length > 1 ? "s" : ""} sur ${all.length}` : `${own.length} / ${all.length} débloqués`;
+  $("lcTitle").textContent = Object.fromEntries(LOCK_CATS.map(c => [c[0], c[1]]))[lockCat]; $("lcCount").textContent = q ? `${items.length} résultat${items.length > 1 ? "s" : ""} sur ${all.length}` : `${all.filter(x => x.owned).length} / ${all.length} débloqués`;
   show("lcWeapons", lockCat === "coats"); if (lockCat === "coats") $("lcWeapons").innerHTML = WCATS.map(([k, n]) => `<button data-wc="${k}" class="${lockWcat === k ? "on" : ""}">${n}${coatMap()[k] && coatMap()[k] !== "none" ? " •" : ""}</button>`).join("");
-  const card = x => `<button class="lc-card ${x.id === lockSel ? "sel" : ""} ${x.owned ? "" : "locked"} ${(lockCat === "emotes" ? set.includes(x.id) : x.id === eq) ? "eq" : ""}" data-li="${x.id}" style="--rc:${RCOL[x.rank] || RCOL[1]}"><div class="lc-art">${x.art}</div><div class="lc-name">${x.name}</div>${x.owned ? "" : `<div class="lc-prog"><div style="width:${Math.round(x.p * 100)}%"></div></div>`}</button>`;
+  const card = x => {
+    const active = isFavorite(x);
+    const label = pesc((active ? "Retirer des favoris — " : "Ajouter aux favoris — ") + x.name);
+    return `<div class="lc-tile">
+      <button class="lc-card ${x.id === lockSel ? "sel" : ""} ${x.owned ? "" : "locked"} ${(lockCat === "emotes" ? set.includes(x.id) : x.id === eq) ? "eq" : ""}" data-li="${x.id}" style="--rc:${RCOL[x.rank] || RCOL[1]}"><div class="lc-art">${x.art}</div><div class="lc-name">${x.name}</div>${x.owned ? "" : `<div class="lc-prog"><div style="width:${Math.round(x.p * 100)}%"></div></div>`}</button>
+      <button class="lc-star" data-favorite="${x.id}" aria-pressed="${active}" title="${label}" aria-label="${label}">${active ? "★" : "☆"}</button>
+    </div>`;
+  };
   const seg = (name, cur, opts) => `<div class="seg small lc-sort" data-sort="${name}">${opts.map(([k, n]) => `<button data-v="${k}" class="${cur === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
-  $("lcList").innerHTML = !items.length ? `<div class="lc-empty"><div>🔎</div>Aucun résultat pour « ${pesc(lockQuery[lockCat])} »<button class="btn small ghost" data-clear="1">Effacer la recherche</button></div>`
-    : `<div class="lc-sec">OBTENUS · ${own.length} ${seg("owned", sortOwned, [["recent", "Récent"], ["old", "Ancien"], ["rar", "Rareté"]])}</div><div class="lc-grid">${own.length ? own.map(card).join("") : `<div class="muted lc-none">${q ? "Rien d'obtenu qui corresponde." : "Rien pour l'instant."}</div>`}</div>
-    ${lock.length ? `<div class="lc-sep"><span>À DÉBLOQUER · ${lock.length}</span>${seg("locked", sortLocked, [["near", "Proche d'obtenir"], ["far", "Loin d'obtenir"], ["rar", "Rareté"]])}</div><div class="lc-grid">${lock.map(card).join("")}</div>` : ""}`;
+  const toggle = `<button class="lc-first" data-first aria-pressed="${first}">★ Favoris en premier · ${starred.length}</button>`;
+  const pinned = first && starred.length;
+  const focused = $("lcList").querySelector("[data-favorite]:focus")?.dataset.favorite;
+  $("lcList").innerHTML = toggle + (!items.length ? `<div class="lc-empty"><div>🔎</div>Aucun résultat pour « ${pesc(lockQuery[lockCat])} »<button class="btn small ghost" data-clear="1">Effacer la recherche</button></div>`
+    : `${pinned ? `<div class="lc-grid lc-pinned">${starred.map(card).join("")}</div>` : ""}
+    ${own.length || !pinned ? `<div class="lc-sec">OBTENUS · ${own.length} ${seg("owned", sortOwned, [["recent", "Récent"], ["old", "Ancien"], ["rar", "Rareté"]])}</div><div class="lc-grid">${own.map(card).join("") || `<div class="muted lc-none">${q ? "Rien d'obtenu qui corresponde." : "Rien pour l'instant."}</div>`}</div>` : ""}
+    ${lock.length ? `<div class="lc-sep"><span>À DÉBLOQUER · ${lock.length}</span>${seg("locked", sortLocked, [["near", "Proche d'obtenir"], ["far", "Loin d'obtenir"], ["rar", "Rareté"]])}</div><div class="lc-grid">${lock.map(card).join("")}</div>` : ""}`);
+  if (focused) $("lcList").querySelector(`[data-favorite="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   fillLoadThumbs($("lcList"));
   const sel = all.find(x => x.id === lockSel); // la sélection reste affichée même si la recherche la masque
   { const old = $("tab-skins").querySelector(".old-locker"), sd = document.getElementById("skinDetail"), sv = document.getElementById("skinVariants"); if (sd && sd.parentElement === $("lcDetail")) { old.prepend(sd); sd.after(sv); } } // on récupère la fiche du skin avant de réécrire le détail
@@ -879,6 +902,21 @@ $("lcList").addEventListener("click", e => { if (e.target.closest("[data-clear]"
 $("lcBack").onclick = () => { if (lockCat) lockQuery[lockCat] = ""; lockCat = null; clearShowcase(); audio.play("back"); lobbyChar?.setWeapon("fists"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setSkin(net.me?.skin || "default"); $("tab-skins").querySelector(".old-locker").prepend($("skinDetail")); $("skinDetail").after($("skinVariants")); renderLocker(); };
 $("lcWeapons").addEventListener("click", e => { const b = e.target.closest("[data-wc]"); if (!b) return; lockWcat = b.dataset.wc; audio.play("click"); if (lockSel) lockerPreview(lockSel); else lobbyChar?.setWeapon(WPREVIEW[lockWcat], [], net.me?.coat); renderLocker(); });
 $("lcList").addEventListener("click", e => {
+  const star = e.target.closest("[data-favorite]");
+  if (star) {
+    if (!net.me || !net.social?.connection.isOpen) return toast("Reconnecte-toi pour modifier tes favoris.", "error");
+    net.social.send("locker:favorite", lockCat + ":" + star.dataset.favorite);
+    audio.play("click");
+    return;
+  }
+  if (e.target.closest("[data-first]")) {
+    if (!favoritesFirst.delete(lockCat)) favoritesFirst.add(lockCat);
+    audio.play("click");
+    renderLocker();
+    $("lcList").scrollTop = 0;
+    $("lcList").querySelector("[data-first]")?.focus({ preventScroll: true });
+    return;
+  }
   const so = e.target.closest("[data-sort] [data-v]"); if (so) { const k = so.parentElement.dataset.sort; if (k === "owned") sortOwned = so.dataset.v; else sortLocked = so.dataset.v; audio.play("click"); renderLocker(); return; }
   const b = e.target.closest("[data-li]"); if (!b) return; lockSel = b.dataset.li; audio.play("click"); lockerPreview(lockSel); renderLocker();
 });

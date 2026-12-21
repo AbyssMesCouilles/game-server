@@ -77,6 +77,20 @@ class SocialRoom extends Room {
       const o = this.online.get(me.id), party = this.parties.get(o?.partyId), to = new Set([...me.friends, ...(party ? party.members : [])]);
       for (const fid of to) if (fid !== me.id) this.online.get(fid)?.client.send("lobby:emote", { id: me.id, emote: String(id) });
     });
+    // Préférence privée, indépendante des déblocages et de l'équipement.
+    this.onMessage("locker:favorite", (client, key) => {
+      if (typeof key !== "string" || !/^(?:skins|bags|coats|emotes|loadings|profile:[bt]):[\w-]{1,64}$/.test(key)) return;
+      const me = client.userData.acc;
+      const favorites = new Set(me.favorites || []);
+      if (!favorites.delete(key)) {
+        if (favorites.size >= 1024) return client.send("toast", { type: "error", text: "Limite de favoris atteinte." });
+        favorites.add(key);
+      }
+      me.favorites = [...favorites];
+      accounts.save(me);
+      client.send("locker:favorites", me.favorites);
+      client.send("backup", accounts.backupOf(me));
+    });
     this.onMessage("emotes:set", (client, list) => {
       const me = client.userData.acc; progression.ensure(me);
       if (!Array.isArray(list)) return;
@@ -282,7 +296,7 @@ class SocialRoom extends Room {
     // quêtes déjà remplies par les statistiques (ex. quêtes ajoutées par une mise à jour) : validées tout de suite
     const news = progression.refresh(acc);
     if (news.length) { accounts.save(acc); client.send("unlock", { news }); }
-    client.send("me", { id: acc.id, token: acc.token, name: acc.name, ...progression.publicData(acc), skins: acc.unlocked.skins, prog: progression.PROG });
+    client.send("me", { id: acc.id, token: acc.token, name: acc.name, favorites: acc.favorites || [], ...progression.publicData(acc), skins: acc.unlocked.skins, prog: progression.PROG });
     client.send("backup", accounts.backupOf(acc));
   }
 
