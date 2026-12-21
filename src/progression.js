@@ -17,6 +17,7 @@ const BASE_EMOTES = (PROG.emotes || []).filter(e => !e.quest).map(e => e.id);
 const QUEST_EMOTES = new Set((PROG.emotes || []).filter(e => e.quest).map(e => e.id));
 const BOOM = new Set(["rpg", "grenade", "chicken", "explosion", "flamethrower"]);
 
+const initialized = new WeakSet();
 /** Complète un compte avec les champs de progression (comptes créés avant cette mise à jour). */
 function ensure(acc) {
   acc.stats ||= {};
@@ -40,6 +41,7 @@ function ensure(acc) {
   acc.mods ||= {};
   acc.quests ||= [];
   acc.skin ||= "default";
+  initialized.add(acc);
   return acc;
 }
 
@@ -73,10 +75,24 @@ function addXp(acc, n, why, news) {
 }
 const takeXpPops = acc => { const l = xpPops.get(acc.id); if (!l || !l.length) return null; xpPops.delete(acc.id); return l; };
 
+// Les rafales ne changent que ces compteurs. Garder l'ordre des récompenses
+// sans reparcourir les skins et les 154 quêtes à chaque balle.
+const combatChecks = new Map(["damage", "headshots"].map(stat => [
+  stat, {
+    quests: PROG.quests.filter(q => q.stat === stat),
+    mods: Object.keys(S.MODS).filter(id => {
+      const m = S.MODS[id];
+      return m.unlock?.stat === stat || Object.values(m.unlockBy || {}).some(c => c.stat === stat);
+    })
+  }
+]));
+
 /** Enregistre un évènement de jeu et renvoie la liste des nouveautés débloquées. */
 function record(acc, ev, d = {}) {
   if (!acc) return [];
-  ensure(acc); const st = acc.stats, news = [], X = PASS.XP;
+  if (!initialized.has(acc)) ensure(acc);
+  const st = acc.stats, news = [], X = PASS.XP;
+  if (ev === "mods" && d.mods?.every(m => st.modsUsed?.[m])) return news;
   switch (ev) {
     case "kill": {
       inc(st, "kills"); addXp(acc, X.kill + (d.head ? X.headKill : 0), "kill", news);
@@ -108,7 +124,7 @@ function record(acc, ev, d = {}) {
     case "barrel": inc(st, "barrels"); addXp(acc, X.barrel, "barrel", news); break;
     case "mods": st.modsUsed ||= {}; for (const m of d.mods || []) st.modsUsed[m] = 1; st.modsCount = Object.keys(st.modsUsed).length; break;
   }
-  news.push(...refresh(acc), ...require("./shop").contracts(acc));
+  news.push(...refresh(acc, combatChecks.get(ev === "headshot" ? "headshots" : ev)), ...require("./shop").contracts(acc));
   for (const n of news) if (n.type === "quest" && n.id && n.id.startsWith("c_")) addXp(acc, X.contract, "contract", news); // contrats terminés
   accounts.save(acc);
   return news;
@@ -117,10 +133,11 @@ function record(acc, ev, d = {}) {
 const statOf = (acc, p) => S.getStat(acc.stats, p);
 
 /** Vérifie les conditions de déblocage (mods et quêtes). */
-function refresh(acc) {
-  ensure(acc); const news = [];
+function refresh(acc, checks) {
+  if (!checks) ensure(acc);
+  const news = [];
   // mods : conditions sur les statistiques (le zoom 1,5× se débloque arme par arme)
-  for (const id in S.MODS) {
+  for (const id of checks?.mods || Object.keys(S.MODS)) {
     const m = S.MODS[id];
     const targets = m.unlockBy ? Object.keys(m.unlockBy) : [null];
     for (const kind of targets) {
@@ -133,11 +150,11 @@ function refresh(acc) {
     }
   }
   // variantes de style des skins possédés : 10 / 25 / 50 éliminations avec ce skin
-  for (const base of acc.unlocked.skins.filter(x => !x.includes("~"))) for (const [style, n] of [["ombre", 10], ["neon", 25], ["or", 50]]) {
+  if (!checks) for (const base of acc.unlocked.skins.filter(x => !x.includes("~"))) for (const [style, n] of [["ombre", 10], ["neon", 25], ["or", 50]]) {
     const id = base + "~" + style; if (!acc.unlocked.skins.includes(id) && ((acc.stats.skinKills || {})[base] || 0) >= n) { acc.unlocked.skins.push(id); news.push({ type: "quest", id: "style_" + id, name: `Variante ${style === "or" ? "Or" : style === "neon" ? "Néon" : "Ombre"} débloquée`, reward: { type: "skin", id, name: "variante " + style } }); }
   }
   // quêtes
-  for (const q of PROG.quests || []) {
+  for (const q of checks?.quests || PROG.quests || []) {
     if (acc.quests.includes(q.id)) continue;
     if (statOf(acc, q.stat) < q.n) continue;
     acc.quests.push(q.id);
@@ -159,8 +176,11 @@ function refresh(acc) {
 /** Semaine en cours (lundi minuit, heure de Paris) : quêtes et point de départ de chaque compteur. */
 const WEEK0 = require("./shop").parisDay(Date.UTC(2026, 11, 21, 12)).day; // lundi 21 décembre 2026
 function weekNow() { const { day, off } = require("./shop").parisDay(); const wk = Math.floor((day - WEEK0) / 7); return { wk, ends: (WEEK0 + (wk + 1) * 7) * 86400000 - off }; }
+let currentWeek;
 function weekState(acc) {
-  const { wk, ends } = weekNow(), quests = WEEKLY.questsOf(wk);
+  const { wk, ends } = weekNow();
+  if (currentWeek?.wk !== wk) currentWeek = { wk, quests: WEEKLY.questsOf(wk) };
+  const quests = currentWeek.quests;
   if (acc.weekly.wk !== wk) acc.weekly = { wk, base: {}, done: [] };
   for (const q of quests) if (acc.weekly.base[q.id] == null) acc.weekly.base[q.id] = statOf(acc, q.stat);
   return { wk, ends, quests };

@@ -175,8 +175,6 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 
 #hitmarker { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px; opacity: 0;
   background: linear-gradient(45deg, transparent 45%, #fff 45%, #fff 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, #fff 45%, #fff 55%, transparent 55%);
   -webkit-mask: radial-gradient(circle, transparent 5px, #000 5px); mask: radial-gradient(circle, transparent 5px, #000 5px); }
-#hitmarker.show { animation: hm .25s; }
-@keyframes hm { 0% { opacity: 1; transform: scale(1.3); } 100% { opacity: 0; transform: scale(1); } }
 .hud-tl { position: absolute; top: 22px; left: 28px; }
 .hud-mode { font-family: var(--display); font-weight: 700; letter-spacing: 3px; font-size: 20px; }
 #killfeed { position: absolute; top: 22px; right: 28px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
@@ -241,17 +239,11 @@ body.menu-open .hud-bl { display: none; }
 }
 
 /* ---------- Vie : traînée de dégâts, secousse, alerte ---------- */
-#hpRow.hurt .stat-bar.hp { animation: hpHit .4s; }
-#hpRow.hurt #hpText { animation: hpNum .5s; }
-@keyframes hpHit { 0% { transform: translateX(0); box-shadow: 0 0 0 2px #fff; } 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 100% { transform: none; box-shadow: none; } }
-@keyframes hpNum { 0% { color: #fff; transform: scale(1.5); } 100% { color: inherit; transform: none; } }
 #hpRow.low .stat-bar.hp { animation: lowPulse 0.9s infinite; }
 #hpRow.low #hpText { color: var(--danger); }
 @keyframes lowPulse { 50% { box-shadow: 0 0 14px rgba(232,80,74,0.9); border-color: var(--danger); } }
 #hpText { display: inline-block; }
 .dmg-pop { position: absolute; left: 140px; bottom: 70px; font-family: var(--display); font-weight: 700; font-size: 30px; color: var(--danger); text-shadow: 0 2px 6px #000; opacity: 0; pointer-events: none; }
-.dmg-pop.show { animation: dmgPop 0.9s ease-out; }
-@keyframes dmgPop { 0% { opacity: 1; transform: translateY(0) scale(1.4); } 100% { opacity: 0; transform: translateY(-40px) scale(1); } }
 
 /* ---------- Invite d'escalade ---------- */
 .climb-prompt { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); background: rgba(9,12,17,0.75); border: 1px solid rgba(255,255,255,0.15);
@@ -303,8 +295,6 @@ body.menu-open .hud-bl { display: none; }
 @keyframes dmgFloat { 0% { opacity: 1; transform: translate(-50%, -50%) scale(1.5); } 20% { transform: translate(-50%, -80%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -220%) scale(0.9); } }
 #hitmarker { width: 30px; height: 30px; margin: -15px; }
 #hitmarker.head { filter: drop-shadow(0 0 4px #ffd84a) sepia(1) saturate(8) hue-rotate(5deg); width: 38px; height: 38px; margin: -19px; }
-#crosshair.fire .ch-ring { animation: chFire .15s; }
-@keyframes chFire { 0% { opacity: 1; transform: scale(1.8); } 100% { transform: scale(1); } }
 /* skins */
 .skin.previewing { outline: 2px solid #fff; }
 .skin-detail { margin-top: 14px; display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
@@ -343,7 +333,6 @@ body.menu-open .hud-bl { display: none; }
 .ch-line.r { transform: translateX(var(--gap)); }
 .ch-circle { position: absolute; left: 50%; top: 50%; width: calc(var(--gap) * 2); height: calc(var(--gap) * 2); transform: translate(-50%, -50%); border: 1.5px solid rgba(255,255,255,0.85); border-radius: 50%; box-shadow: 0 0 2px #000; display: none; }
 #crosshair.gun.shotgun .ch-circle { display: block; }
-#crosshair.fire .ch-line, #crosshair.fire .ch-circle { animation: none; }
 /* ---------- Tableau des scores ---------- */
 .scoreboard { position: fixed; left: 50%; top: 12%; transform: translateX(-50%); z-index: 35; background: rgba(9,12,17,0.92); border: 1px solid var(--line); border-radius: 10px; padding: 20px 24px; backdrop-filter: blur(8px); min-width: min(980px, 94vw); pointer-events: none; }
 .sb-title { font-family: var(--display); font-weight: 700; letter-spacing: 4px; font-size: 22px; margin-bottom: 12px; }
@@ -620,7 +609,6 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; }
 .stat-bar.sh > i:nth-of-type(1) { left: 25%; } .stat-bar.sh > i:nth-of-type(2) { left: 50%; } .stat-bar.sh > i:nth-of-type(3) { left: 75%; }
 .sh-row #shText { color: #7fd0ff; }
 .sh-row.empty { opacity: 0.45; }
-.sh-row.hit .stat-bar.sh { animation: hpHit .35s; }
 .stat-bar.st > div { background: linear-gradient(90deg, #c99a2a, #ffd45a) !important; }
 /* Jetpack : recharge visible à côté de l'inventaire */
 .jet-cd { position: absolute; bottom: 22px; left: calc(50% + 292px); width: 58px; height: 58px; border-radius: 6px; background: rgba(9,12,17,0.82); border: 2px solid rgba(255,255,255,0.18); overflow: hidden; display: flex; align-items: center; justify-content: center; }

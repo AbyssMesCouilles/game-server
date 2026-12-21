@@ -100,6 +100,18 @@ export const Arsenal = {
 
   renderHotbar() {
     const b = settings.binds;
+    // Le tir change le compteur, pas les icônes ni les touches.
+    const key = this.sl + "|" + this.inv.map((it, i) => [it.k, it.r, b["slot" + (i + 1)]].join(":")).join("|");
+    if (key === this.hotbarKey) {
+      for (let i = 0; i < 5; i++) {
+        const it = this.inv[i], D = it.k && S.def(it.k);
+        const extra = !D ? "" : (D.stack || 1) > 1 ? "×" + it.n : D.mag ? String(this.ammo[i]) : "";
+        if (this.hotbarExtras[i].textContent !== extra) this.hotbarExtras[i].textContent = extra;
+      }
+      this.renderAmmo();
+      return;
+    }
+    this.hotbarKey = key;
     let html = "";
     for (let i = 0; i < 5; i++) {
       const it = this.inv[i], D = it.k ? S.def(it.k) : null;
@@ -108,19 +120,29 @@ export const Arsenal = {
         `<div class="hb-ico">${D ? itemIcon(it.k) : ""}</div><div class="hb-name">${D ? shortName(it.k) : "vide"}</div><div class="hb-extra">${extra}</div></div>`;
     }
     html += `<div class="hb-fists ${this.sl < 0 ? "on" : ""}" title="Poings (réappuie sur l'emplacement actif)">✊</div>`;
-    if (this.dom.hotbar._html !== html) { this.dom.hotbar._html = html; this.dom.hotbar.innerHTML = html; }
+    this.dom.hotbar.innerHTML = html;
+    this.hotbarExtras = this.dom.hotbar.querySelectorAll(".hb-extra");
     this.renderAmmo();
   },
   renderAmmo() {
     const it = this.sl >= 0 ? this.inv[this.sl] : null, D = it && it.k ? S.def(it.k) : null, el = this.dom.ammo;
     if (!D) { el.classList.add("hidden"); return; }
     const st = this.st, col = rarColor(it.r);
+    const ammoKey = [it.k, it.r, st.mag, st.mods.join(","), D.stack].join("|");
+    if (this.ammoKey === ammoKey && D.mag) {
+      el.classList.remove("hidden");
+      const a = this.ammo[this.sl], count = el.querySelector(".ammo-count");
+      count.classList.toggle("low", a <= Math.ceil(st.mag * 0.25));
+      if (count.firstChild.textContent !== String(a)) count.firstChild.textContent = a;
+      return;
+    }
+    this.ammoKey = ammoKey;
     let count = "";
     if (D.mag) { const a = this.ammo[this.sl]; count = `<div class="ammo-count ${a <= Math.ceil(st.mag * 0.25) ? "low" : ""}"><b>${a}</b><span>/ ${st.mag}</span></div>`; }
     else if ((D.stack || 1) > 1) count = `<div class="ammo-count"><b>${it.n}</b><span>/ ${D.stack}</span></div>`;
     const html = `<div class="ammo-name" style="color:${col}">${D.name}</div><div class="ammo-rar"><span style="color:${col}">${rarName(it.r)}</span>${st.mods.length ? " · " + st.mods.map(m => S.MODS[m].name).join(", ") : ""}</div>${count}`;
     el.classList.remove("hidden");
-    if (el._html !== html) { el._html = html; el.innerHTML = html; }
+    if (D.mag || el._html !== html) { el._html = html; el.innerHTML = html; }
   },
 
   // ---------------- Écran d'inventaire (Tab) ----------------
@@ -299,7 +321,7 @@ export const Arsenal = {
     this.me.recoil();
     this.addTrauma(st.cat === "shotgun" ? 0.3 : st.cat === "sniper" ? (st.kind === "sniper_heavy" ? 0.55 : 0.3) : proj ? 0.25 : 0.08 * ka);
     this.bloom = Math.min(0.06, this.bloom + (st.bloom || 0));
-    this.dom.cross.classList.remove("fire"); void this.dom.cross.offsetWidth; this.dom.cross.classList.add("fire");
+    this.pulse(this.dom.cross.querySelector(".ch-ring"), [{ opacity: 1, transform: "scale(1.8)" }, { transform: "scale(1)" }], 150);
     if (st.kind === "shotgun") this.pumpT = 0;      // pompe : on réarme après chaque tir
     // fusil rafale : 3 balles par appui, puis une pause
     if (st.burst) { if (!this.inBurst) { this.inBurst = true; this.burstLeft = st.burst - 1; } else this.burstLeft--; if (this.burstLeft <= 0 || this.ammo[i] === 0) { this.inBurst = false; this.nextShot = now + st.burstCd; } }

@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { Character, EMOTES, ACTS, WALK_ACTS } from "./character.js";
 import { buildAmbient, makeFire } from "./ambient.js";
+import { addMotion, resetMotion, sampleMotion } from "./motion.js";
 import { getWorld } from "./world.js";
 import { Effects } from "./effects.js";
 import { settings, keyLabel, gfx } from "./settings.js";
@@ -134,6 +135,7 @@ export class PlaygroundGame {
       } else {
         const r = this.remotes.get(m.sid); if (!r) return;
         this.stopRagdoll(r.char); r.target.set(m.x, m.y, m.z); r.char.root.position.copy(r.target);
+        resetMotion(r, m, performance.now());
       }
     });
     room.onMessage("correct", p => this.teleport(p));
@@ -217,7 +219,12 @@ export class PlaygroundGame {
         else if (LOOP.has(n.anim)) { o.act = n.anim; o.walkAct = false; if (o.char.overlay?.id !== n.anim) o.char.playEmote(n.anim); }
         else { o.act = null; if (o.char.overlay) o.char.cancelEmote(); o.char.setState(n.anim); }
       };
-      n.onChange(() => { o.target.set(n.x, n.y, n.z); o.ry = n.ry; pose(); }); pose();
+      let anim = n.anim;
+      n.onChange(() => {
+        o.target.set(n.x, n.y, n.z); o.ry = n.ry;
+        if (anim !== n.anim) { anim = n.anim; pose(); }
+      });
+      pose();
       this.npcs.set(id, o);
     });
     room.state.npcs.onRemove((_n, id) => {
@@ -257,28 +264,15 @@ export class PlaygroundGame {
         return;
       }
       const r = { state: p, char: new Character(p.skin), target: new THREE.Vector3(p.x, p.y, p.z), ry: p.ry, emoteSeq: p.emoteSeq, punchSeq: p.punchSeq,
-        stepDist: 0, last: new THREE.Vector3(p.x, p.y, p.z), prevAnim: p.anim, snaps: [{ t: performance.now(), x: p.x, y: p.y, z: p.z, ry: p.ry }] };
+        stepDist: 0, last: new THREE.Vector3(p.x, p.y, p.z), prevAnim: p.anim };
       r.char.root.position.copy(r.target); this.scene.add(r.char.root); r.char.setVest(p.ar > 0, p.ar > 0); r.char.setBag(p.bag); r.jetSeq = p.jet;
       r.tag = document.createElement("div"); r.tag.className = "nametag";
       r.tag.innerHTML = `<div class="nt-name"></div><div class="nt-sh"><div></div></div><div class="nt-hp"><div></div></div>`; r.tag.querySelector(".nt-name").textContent = p.name;
       this.dom.tags.appendChild(r.tag);
+      resetMotion(r, p, performance.now());
+      const hpBar = r.tag.querySelector(".nt-hp > div"), shBar = r.tag.querySelector(".nt-sh");
       p.onChange(() => {
-        // Horloge de l'envoyeur : un joueur avec une connexion qui "hoquette" ou peu de FPS reste fluide chez les autres
-        const recv = performance.now(), last = r.snaps[r.snaps.length - 1];
-        if (p.ts && p.ts !== r.lastTs) {
-          // o = retard de ce paquet (à une constante près). offset = retard le plus faible récent ; jit = écart typique au-dessus.
-          // Le délai d'affichage s'adapte à la connexion réelle : un réseau qui hoquette ne fait plus "sauter" les joueurs.
-          const o = recv - p.ts; r.offset = r.offset == null ? o : Math.min(o, r.offset + 2); r.lastTs = p.ts;
-          const t = p.ts + r.offset;
-          // besoin = depuis combien de temps (en temps d'affichage) on n'avait plus de position neuve quand ce paquet arrive :
-          // c'est le délai minimal pour ne jamais tomber à court. Pic retenu, oublié lentement (~4 s).
-          const moving = last && (last.x !== p.x || last.z !== p.z || last.y !== p.y);
-          if (last && moving && t - last.t < 600) { const need = recv - last.t; r.need = r.need == null ? need : need > r.need ? need : r.need + (need - r.need) * 0.012; }
-          // reprise après une pause (joueur immobile) : on repart de la dernière position juste avant ce paquet
-          const prev = r.snaps[r.snaps.length - 2], still = prev && last && prev.x === last.x && prev.y === last.y && prev.z === last.z;
-          if (still && t - last.t > 120) r.snaps.push({ ...last, t: t - SEND_INTERVAL * 1000 });
-          if (!last || t > last.t) { r.snaps.push({ t, x: p.x, y: p.y, z: p.z, ry: p.ry }); if (r.snaps.length > 40) r.snaps.shift(); }
-        } else if (!p.ts && (!last || last.x !== p.x || last.z !== p.z || last.y !== p.y)) { r.snaps.push({ t: recv, x: p.x, y: p.y, z: p.z, ry: p.ry }); if (r.snaps.length > 40) r.snaps.shift(); }
+        addMotion(r, p, performance.now());
         r.target.set(p.x, p.y, p.z); r.ry = p.ry;
         if (r.char.healing !== p.healing) r.char.setHealing(p.healing);
         if ((p.ar > 0) !== !!r.char.vestConfirmed) r.char.setVest(p.ar > 0, p.ar > 0);
@@ -304,9 +298,14 @@ export class PlaygroundGame {
         if (r.char.isDown !== p.down) r.char.setDown(p.down);
         if (r.char.stunned !== p.stunned) { r.char.setStunned(p.stunned); if (p.stunned) this.fx.zap(this.v1.copy(r.char.root.position).setY(r.char.root.position.y + 1.2)); }
         r.char.setLean(p.anim === "sprint" ? 0.14 : p.anim === "run" ? 0.06 : 0, 0);
-        r.tag.querySelector(".nt-hp > div").style.width = Math.min(100, p.hp / (p.mhp || 100) * 100) + "%";
+        if (r.hp !== p.hp || r.mhp !== p.mhp) {
+          r.hp = p.hp; r.mhp = p.mhp;
+          hpBar.style.width = Math.min(100, p.hp / (p.mhp || 100) * 100) + "%";
+        }
         if (!!p.adr !== !!r.char.adrenOn) { r.char.setAdren(p.adr); r.tag.classList.toggle("adren", !!p.adr); }
-        const shEl = r.tag.querySelector(".nt-sh"); shEl.style.display = p.sh > 0 ? "" : "none"; shEl.firstChild.style.width = p.sh + "%";
+        if (r.sh !== p.sh) {
+          r.sh = p.sh; shBar.style.display = p.sh > 0 ? "" : "none"; shBar.firstChild.style.width = p.sh + "%";
+        }
       });
       this.remotes.set(sid, r); this.updatePlayerCount();
     });
@@ -337,6 +336,27 @@ export class PlaygroundGame {
     this.fx.slash(from, dir, Math.max(1.4, m.len + 0.9));
     if (m.sid !== this.sid) audio.play("dash", this.spatial(from)); else if (m.n > 0) this.addTrauma(0.25);
   }
+  // Relancer un effet sans forcer le navigateur à recalculer toute la page
+  // (offsetWidth) entre deux messages d'une rafale.
+  pulse(el, frames, duration, easing = "ease") {
+    if (!el) return;
+    if (settings.uiAnim === false) {
+      if (el !== this.dom.hit && el !== this.dom.dmg && el !== this.dom.vignette) return;
+      frames = { opacity: [1, 0] };
+    }
+    el._pulse?.cancel();
+    el._pulse = el.animate(frames, { duration, easing });
+  }
+  pulseBar(el, duration) {
+    this.pulse(el, [
+      { transform: "translateX(0)", boxShadow: "0 0 0 2px #fff" },
+      { transform: "translateX(-6px)", offset: 0.2 },
+      { transform: "translateX(5px)", offset: 0.4 },
+      { transform: "translateX(-3px)", offset: 0.6 },
+      { transform: "none", boxShadow: "none" }
+    ], duration);
+  }
+
   onHit(m) {
     const imp = m.impulse ? new THREE.Vector3(m.impulse.x, m.impulse.y, m.impulse.z) : null;
     const melee = S.def(m.weapon)?.arch === "melee" && m.weapon !== "fists";
@@ -361,7 +381,9 @@ export class PlaygroundGame {
       if (m.attacker === this.sid) {
         if (m.sh) audio.play("shieldHit");
         if (!melee) audio.play(S.def(m.weapon)?.mag || head ? "flesh" : "hit"); audio.play(head ? "headshot" : "hitmarker");
-        const hm = this.dom.hit; hm.className = ""; void hm.offsetWidth; hm.className = head ? "show head" : "show"; this.addTrauma(0.1);
+        const hm = this.dom.hit; hm.classList.toggle("head", head);
+        this.pulse(hm, { opacity: [1, 0], transform: ["scale(1.3)", "scale(1)"] }, 250);
+        this.addTrauma(0.1);
         if (r) this.damageNumber(r.char.root.position, m.amount, head);
       } else if (r && !melee) audio.play(S.def(m.weapon)?.mag || head ? "flesh" : "hit", this.spatial(r.char.root.position));
       r?.char.flinch(Math.random() < 0.5 ? -1 : 1); r?.char.flash();
@@ -427,7 +449,7 @@ export class PlaygroundGame {
     if (p.z > 1) return;
     const el = document.createElement("div"); el.className = "dmgnum" + (head ? " head" : "") + (amount >= 40 ? " big" : "");
     el.textContent = amount; el.style.left = `${(p.x * 0.5 + 0.5) * innerWidth + (Math.random() - 0.5) * 30}px`; el.style.top = `${(-p.y * 0.5 + 0.5) * innerHeight}px`;
-    this.dom.tags.appendChild(el); setTimeout(() => el.remove(), 900);
+    this.dom.tags.appendChild(el); setTimeout(() => el.remove(), settings.uiAnim === false ? 350 : 900);
   }
 
   /** Tir reçu du serveur : traînées, son et impacts (le tireur a déjà vu ses propres traînées). */
@@ -476,6 +498,8 @@ export class PlaygroundGame {
 
   updatePlayerCount() {
     const n = this.room.state.players.size;
+    if (this.lastPlayerCount === n) return;
+    this.lastPlayerCount = n;
     this.dom.players.textContent = `${n} joueur${n > 1 ? "s" : ""}`;
   }
 
@@ -743,16 +767,17 @@ export class PlaygroundGame {
   }
 
   flashDamage(amount) {
-    const v = this.dom.vignette; v.style.transition = "none"; v.style.opacity = String(Math.min(1, 0.5 + amount / 40));
-    requestAnimationFrame(() => { v.style.transition = "opacity .7s"; v.style.opacity = "0"; });
-    const pop = this.dom.dmg; pop.textContent = `-${amount}`; pop.classList.remove("show"); void pop.offsetWidth; pop.classList.add("show");
+    this.pulse(this.dom.vignette, { opacity: [Math.min(1, 0.5 + amount / 40), 0] }, 700);
+    const pop = this.dom.dmg; pop.textContent = `-${amount}`;
+    this.pulse(pop, { opacity: [1, 0], transform: ["scale(1.4)", "translateY(-40px)"] }, 900, "ease-out");
   }
   updateHpUi(reset) {
     const d = this.dom, hp = this.hp, w = Math.min(100, hp / (this.mhp || 100) * 100);
     d.hp.style.width = w + "%"; d.hpText.textContent = hp;
     if (reset || hp >= this.shownHp) { d.hpLag.style.transition = "none"; d.hpLag.style.width = w + "%"; }
     else {
-      d.hpRow.classList.remove("hurt"); void d.hpRow.offsetWidth; d.hpRow.classList.add("hurt");
+      this.pulseBar(d.hp.parentElement, 400);
+      this.pulse(d.hpText, [{ color: "#fff", transform: "scale(1.5)" }, { transform: "none" }], 500);
       clearTimeout(this.lagTimer); clearInterval(this.mapTimer); document.getElementById("worldMap")?.classList.add("hidden");
       this.lagTimer = setTimeout(() => { d.hpLag.style.transition = "width .6s ease-in"; d.hpLag.style.width = Math.min(100, this.hp / (this.mhp || 100) * 100) + "%"; }, 450);
     }
@@ -903,7 +928,7 @@ export class PlaygroundGame {
   updateShieldUi(hit) {
     const d = this.dom, v = this.sh || 0;
     d.sh.style.width = v + "%"; d.shText.textContent = v; d.shRow.classList.toggle("empty", v <= 0);
-    if (hit) { d.shRow.classList.remove("hit"); void d.shRow.offsetWidth; d.shRow.classList.add("hit"); }
+    if (hit) this.pulseBar(d.sh.parentElement, 350);
   }
   // ---------------- Jetpack : touche dédiée, apparaît dans le dos, propulse fort, disparaît après 1 s ----------------
   useJetpack() {
@@ -1034,16 +1059,19 @@ export class PlaygroundGame {
     this.updateCamera(dt);
     this.updateHud(dt);
     if (this.boostT > 0) this.boostT -= dt;
-    if (this.jetT > 0) { this.jetT -= dt; if (!this.fx.lite || this.frame % 2 === 0) this.fx.jetFlame(this.me.backWorld?.() || this.pos.clone().setY(this.pos.y + 1.2)); }
-    for (const r of this.remotes.values()) if (r.jetT > 0) { r.jetT -= dt; if (r.char.root.visible && this.frame % 2 === 0) this.fx.jetFlame(r.char.backWorld?.() || r.char.root.position.clone().setY(r.char.root.position.y + 1.2)); }
+    this.particleTimer = (this.particleTimer || 0) - dt;
+    const emitParticles = this.particleTimer <= 0;
+    if (emitParticles) this.particleTimer = (this.fx.lite ? 1 / 30 : 1 / 60) + Math.max(-dt / 2, this.particleTimer);
+    if (this.jetT > 0) { this.jetT -= dt; if (emitParticles) this.fx.jetFlame(this.me.backWorld?.() || this.pos.clone().setY(this.pos.y + 1.2)); }
+    for (const r of this.remotes.values()) if (r.jetT > 0) { r.jetT -= dt; if (r.char.root.visible && emitParticles) this.fx.jetFlame(r.char.backWorld?.() || r.char.root.position.clone().setY(r.char.root.position.y + 1.2)); }
     if (!this.mantle && this.me.mantleInfo) this.me.mantleInfo = null;
     const B = this.room.state.bounds; if (B) { this.pos.x = clamp(this.pos.x, -B + 0.4, B - 0.4); this.pos.z = clamp(this.pos.z, -B + 0.4, B - 0.4); this.ensureBarrier(B); }
     this.updateModeHud();
     this.updateJetHud();
     this.world.update?.(dt, this.camera.position); // météo (pluie)
     // liquide versé dans la bouche (soi + joueurs visibles)
-    if (this.me.pour) this.fx.pourStream(this.me.pour);
-    for (const r of this.remotes.values()) if (r.char.pour && r.char.root.visible) this.fx.pourStream(r.char.pour);
+    if (emitParticles && this.me.pour) this.fx.pourStream(this.me.pour);
+    for (const r of this.remotes.values()) if (emitParticles && r.char.pour && r.char.root.visible) this.fx.pourStream(r.char.pour);
     this.sendT += dt; if (this.sendT >= SEND_INTERVAL) this.sendState();
   }
 
@@ -1299,10 +1327,10 @@ export class PlaygroundGame {
     } else this.onGround = false;
   }
 
-  /** Délai moyen d'affichage des autres joueurs (ms) : le serveur rembobine d'autant pour valider nos tirs. */
   /** [[sid, ts]] : pour chaque joueur, l'instant affiché chez nous. */
   viewTimes() { const out = []; for (const [sid, r] of this.remotes) if (r.viewTs != null) out.push([sid, r.viewTs]); return out.slice(0, 24); }
-  viewDelay() { let n = 0, s = 0; for (const r of this.remotes.values()) if (r.delay) { s += r.delay; n++; } return n ? s / n : INTERP_MS; }
+  // Le repli pour une cible sans horodatage ne dépend pas des autres connexions.
+  viewDelay() { return INTERP_MS; }
 
   updateRemotes(dt) {
     const now = performance.now();
@@ -1311,22 +1339,15 @@ export class PlaygroundGame {
     for (const r of this.remotes.values()) {
       const root = r.char.root, ragging = this.ragdolls.has(r.char);
       if (!ragging) {
-        // interpolation entre deux positions reçues (affichées 110 ms dans le passé) ; extrapolation courte si un paquet manque
-        // délai propre à chaque joueur : marge de base + gigue mesurée de sa connexion, qui varie en douceur
-        const want = clamp((r.need ?? 90) + 25, INTERP_MS, 400);
-        r.delay = r.delay == null ? want : r.delay + (want - r.delay) * Math.min(1, dt * (want > r.delay ? 4 : 0.5));
-        const renderT = now - r.delay;
-        r.viewTs = r.offset != null ? Math.round(renderT - r.offset) >>> 0 : null; // instant (horloge du joueur visé) qu'on voit à l'écran : le serveur rembobine exactement là
-        const S = r.snaps; let a = S[0], b = S[S.length - 1];
-        for (let i = S.length - 1; i > 0; i--) if (S[i - 1].t <= renderT) { a = S[i - 1]; b = S[i]; break; }
-        // au-delà du dernier paquet : on prolonge le mouvement 150 ms au plus, puis on attend (pas de saut ensuite : lissage)
-        const span = b.t - a.t; let k = span > 0 ? (renderT - a.t) / span : 1; k = clamp(k, 0, span > 0 && span < 260 ? 1 + 150 / span : 1);
-        const x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k, z = a.z + (b.z - a.z) * k;
-        const gap2 = root.position.distanceToSquared(this.v1.set(x, y, z));
-        if (gap2 > 64) root.position.set(x, y, z); // vraie téléportation (réapparition)
-        else if (gap2 > 0.36) root.position.lerp(this.v1, Math.min(1, dt * 14));
-        else root.position.copy(this.v1); // affiché exactement là où le serveur le rembobinera (pas de retard de lissage)
-        let d = b.ry - root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); root.rotation.y += d * Math.min(1, dt * 15);
+        const ry = sampleMotion(r, now, dt, this.v1);
+        const gap = root.position.distanceTo(this.v1);
+        // Rattrapage progressif après un trou réseau. Les réapparitions
+        // remettent explicitement l'historique à zéro dès le message serveur.
+        if (gap > 0.6) r.recovering = true;
+        if (gap < 0.1) r.recovering = false;
+        if (r.recovering) root.position.lerp(this.v1, Math.min(1, dt * 18, dt * 22 / gap));
+        else root.position.copy(this.v1);
+        let d = ry - root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); root.rotation.y += d * Math.min(1, dt * 15);
       }
       const mdx = root.position.x - r.last.x, mdz = root.position.z - r.last.z, moved = Math.hypot(mdx, mdz);
       if (moved > 1e-3) { let md = Math.atan2(mdx, mdz) - root.rotation.y; r.char.setMoveDir(Math.atan2(Math.sin(md), Math.cos(md))); } else r.char.setMoveDir(0);
@@ -1340,7 +1361,8 @@ export class PlaygroundGame {
       // joueurs lointains animés moins souvent (le temps est cumulé : rien ne ralentit) : 1 image sur 2 au-delà de 25 m, 1 sur 3 au-delà de 45 m
       const d2 = root.position.distanceToSquared(this.camera.position), every = ragging ? 1 : d2 > 2025 ? 3 : d2 > 625 ? 2 : 1, far = every > 1;
       r.char.lod = d2 > 400; // à plus de 20 m : doigts figés (invisibles à cette distance)
-      if ((visible && (!far || (this.frame + (r.idx ??= Math.floor(Math.random() * 3))) % every === 0)) || this.frame % 15 === 0) {
+      const scheduled = (this.frame + (r.idx ??= Math.floor(Math.random() * 15))) % every === 0;
+      if (visible ? !far || (scheduled && r.accDt >= 1 / 72) : r.accDt >= 0.25) {
         r.char.update(r.accDt, r.accMove / Math.max(r.accDt, 1e-3)); r.accDt = 0; r.accMove = 0;
       }
       const a = r.state.anim;
@@ -1390,7 +1412,7 @@ export class PlaygroundGame {
       const d2 = root.position.distanceToSquared(this.camera.position), every = rag ? 1 : d2 > 1600 ? 3 : d2 > 400 ? 2 : 1;
       if (o.act && !o.char.overlay && !o.state.dead) o.char.playEmote(o.act, o.walkAct); // les actions durent : on relance l'animation
       if (o.prop && vis) o.prop.update(dt);
-      if (vis && (this.frame + (o.idx ??= Math.floor(Math.random() * 3))) % every === 0) { o.char.lod = true; o.char.update(o.acc, o.speed || 0); o.acc = 0; }
+      if (vis && (rag || (o.acc >= 1 / (every === 1 ? 120 : 60) && (this.frame + (o.idx ??= Math.floor(Math.random() * 3))) % every === 0))) { o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; }
     }
   }
 
@@ -1535,6 +1557,8 @@ export class PlaygroundGame {
     // on garde le reste du temps (avant : remis à 0 → seulement 10 à 16 envois/s selon les FPS au lieu de 20)
     this.sendT = force ? 0 : Math.min(Math.max(0, this.sendT - SEND_INTERVAL), SEND_INTERVAL);
     if (this.dead && !force) return;
+    // Ne pas empiler des positions périmées sur une liaison saturée.
+    if (!force && this.room.connection?.transport?.ws?.bufferedAmount > 8192) return;
     const m = { ts: Math.floor(performance.now()) >>> 0, x: +this.pos.x.toFixed(3), y: +this.pos.y.toFixed(3), z: +this.pos.z.toFixed(3), ry: +this.me.root.rotation.y.toFixed(3), pitch: +this.pitch.toFixed(2), anim: this.anim, lean: +(this.leanK || 0).toFixed(1) };
     // immobile : rien à envoyer (un paquet de "présence" toutes les 0,5 s suffit) — moins de trafic pour tout le monde
     const l = this.lastSent;

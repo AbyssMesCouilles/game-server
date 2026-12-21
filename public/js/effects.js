@@ -33,6 +33,7 @@ export class Effects {
       star: starTexture() };
     this.lite = false; // mode performance : moins de particules (rien d'utile au jeu n'est retiré)
     this.boxGeo = new THREE.BoxGeometry(1, 1, 1);
+    this.bloodPool = [];
   }
 
   sprite(tex, color, blending = THREE.NormalBlending, opacity = 1) {
@@ -336,15 +337,38 @@ export class Effects {
   }
   /** Impact sur un joueur : gerbe rouge foncé. */
   blood(pos, n = 12) {
-    const geo = new THREE.BufferGeometry(), p = new Float32Array(n * 3), v = [];
-    for (let i = 0; i < n; i++) { p.set([pos.x, pos.y, pos.z], i * 3); v.push(new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).multiplyScalar(4)); }
-    geo.setAttribute("position", new THREE.BufferAttribute(p, 3));
-    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x8a0d0d, size: 0.07, transparent: true, depthWrite: false }));
+    // Réutiliser les buffers GPU pendant les rafales. Le pool ne grandit
+    // jamais au-delà de 32 impacts, indépendamment de la durée de la partie.
+    let it = this.bloodPool.pop();
+    if (!it) {
+      const geo = new THREE.BufferGeometry();
+      const xyz = new THREE.BufferAttribute(new Float32Array(36), 3).setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute("position", xyz);
+      const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x8a0d0d, size: 0.07, transparent: true, depthWrite: false }));
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4);
+      it = { obj: pts, blood: true, life: 0.5, velocity: new Float32Array(36), upd: (item, k, dt) => {
+        const p = xyz.array, v = item.velocity;
+        for (let i = 0; i < item.count * 3; i += 3) {
+          v[i + 1] -= 12 * dt;
+          p[i] += v[i] * dt; p[i + 1] += v[i + 1] * dt; p[i + 2] += v[i + 2] * dt;
+        }
+        xyz.needsUpdate = true;
+        pts.material.opacity = 1 - k;
+      } };
+    }
+    it.t = 0;
+    it.count = Math.min(n, 12);
+    const pts = it.obj, v = it.velocity;
+    pts.position.copy(pos);
+    pts.geometry.setDrawRange(0, it.count);
+    pts.geometry.attributes.position.array.fill(0);
+    pts.geometry.attributes.position.needsUpdate = true;
+    pts.material.opacity = 1;
+    for (let i = 0; i < it.count * 3; i += 3) {
+      v[i] = (Math.random() - 0.5) * 4; v[i + 1] = Math.random() * 3.2; v[i + 2] = (Math.random() - 0.5) * 4;
+    }
     this.scene.add(pts);
-    this.add({ t: 0, life: 0.5, obj: pts, upd: (it, k, dt) => {
-      for (let i = 0; i < n; i++) { v[i].y -= 12 * dt; p[i * 3] += v[i].x * dt; p[i * 3 + 1] += v[i].y * dt; p[i * 3 + 2] += v[i].z * dt; }
-      geo.attributes.position.needsUpdate = true; pts.material.opacity = 1 - k;
-    } });
+    this.add(it);
   }
 
   /** Fait trembler un objet (ex. conteneur percuté). */
@@ -372,8 +396,14 @@ export class Effects {
     it.done?.();
     if (!it.obj) return;
     it.obj.removeFromParent();
+    if (it.blood && this.bloodPool.length < 32) { this.bloodPool.push(it); return; }
     if (it.obj.isPoints || it.obj.isLine || (it.obj.isMesh && it.obj.geometry !== this.boxGeo)) it.obj.geometry.dispose();
     if (it.obj.material && !(it.obj.isMesh && it.obj.geometry === this.boxGeo)) it.obj.material.dispose?.();
   }
-  clear() { for (const it of this.items) this.dispose(it); this.items = []; }
+  clear() {
+    for (const it of this.items) this.dispose(it);
+    this.items.length = 0;
+    for (const it of this.bloodPool) { it.obj.geometry.dispose(); it.obj.material.dispose(); }
+    this.bloodPool.length = 0;
+  }
 }

@@ -69,7 +69,7 @@ export class PickupField {
     const col = RARCOL[rar] || RARCOL[0];
     const rr = { b: this.ring, idx: 0, ring: true }; rr.idx = this.ring.add({ ref: rr }, col); it.refs.push(rr);
     if (rar >= 2) { const br = { b: this.beam, idx: 0, beam: true }; br.idx = this.beam.add({ ref: br }, col); it.refs.push(br); }
-    this.items.set(id, it); this.place(it, 0);
+    this.items.set(id, it); this.place(it, 0); this.placeMarkers(it);
     return it;
   }
   remove(id) {
@@ -82,15 +82,19 @@ export class PickupField {
     const ph = it.userData.phase, y = it.userData.y + 0.45 + Math.sin(t * 2.5 + ph) * 0.08;
     it.position.y = y;
     if (it.inst != null) { m4b.compose(v.set(it.position.x, y, it.position.z), q.setFromEuler(e.set(0, t * 1.5 + ph, 0)), sc.set(1, 1, 1)); this.bm.setMatrixAt(it.inst, m4b); }
+  }
+  placeMarkers(it) {
     for (const r of it.refs) {
       if (r.ring) m4.makeTranslation(it.position.x, it.userData.y + 0.03, it.position.z);
       else m4.makeTranslation(it.position.x, it.userData.y + 1.2, it.position.z);
       r.b.mesh.setMatrixAt(r.idx, m4);
+      r.b.mesh.instanceMatrix.needsUpdate = true;
     }
   }
   update(t) {
+    if (t - this.lastUpdate < 1 / 60) return;
+    this.lastUpdate = t;
     for (const it of this.items.values()) this.place(it, t);
-    this.ring.mesh.instanceMatrix.needsUpdate = true; this.beam.mesh.instanceMatrix.needsUpdate = true;
   }
   dispose() {
     for (const b of [this.ring, this.beam]) { b.mesh.removeFromParent(); b.mesh.dispose(); }

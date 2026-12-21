@@ -147,6 +147,7 @@ async function connect(name, silent = false) {
     });
     room.onMessage("me", me => {
       meResolve();
+      if (state === "game" && game) { refreshSkx(); game.buildWheel(); renderPin(); if (panelOpen()) renderEscPass(); return; }
       $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
       lobbyChar?.setSkin(previewSkin || me.skin); lobbyChar?.setBag(me.bag); renderSkins(); renderQuests(); renderEmoteLocker(); renderBags(); renderCoats(); renderShop(); renderPin(); if (myNp && !npSent) setNp(myNp); if (profileView?.mine && !profileView.edit) renderProfile(); if (!$("tab-skins").classList.contains("hidden")) renderLocker(); game?.buildWheel();
       if (me.loading && hasScene(me.loading)) loadingArt(me.loading, renderer); // prêt avant la prochaine partie
@@ -1129,12 +1130,12 @@ async function enterGame(room) {
   game.rtt = ping || 120; applyGraphics(); // niveaux détaillés (ombres, distance d'affichage…) appliqués à la carte
   game.onMatchEnd = () => { if (game) leaveGame(); }; // fin de partie en mode : retour au salon
   game.onInventory = open => { if (!open) lockPointer(20); syncInput(); };
-  game.onProg = p => { if (!net.me) return; Object.assign(net.me, p); renderPin(); renderEscPass(); if (!$("tab-quests").classList.contains("hidden")) renderQuests(); }; // quêtes à jour pendant la partie
+  game.onProg = p => { if (!net.me) return; Object.assign(net.me, p); renderPin(); if (panelOpen()) renderEscPass(); }; // quêtes à jour pendant la partie
   game.onUnlock = ({ news = [], prog } = {}) => {
-    if (prog && net.me) { Object.assign(net.me, prog); net.me.skins = prog.unlocked?.skins || net.me.skins; refreshSkx(); game.heldKey = ""; game.refreshWeapon(); game.renderHotbar(); game.buildWheel(); renderSkins(); renderQuests(); renderEscPass(); }
+    if (prog && net.me) { Object.assign(net.me, prog); net.me.skins = prog.unlocked?.skins || net.me.skins; refreshSkx(); game.renderHotbar(); game.buildWheel(); renderPin(); if (panelOpen()) renderEscPass(); }
     for (const n of news) newsToast(n);
   };
-  game.onXp = m => { if (net.me && m.pass) net.me.pass = m.pass; showXpPops(m.pops || []); renderEscPass(); };
+  game.onXp = m => { if (net.me && m.pass) net.me.pass = m.pass; showXpPops(m.pops || []); if (panelOpen()) renderEscPass(); };
   room.onMessage("pong", onPong);
   applyGraphics();
   net.setStatus("playground", room.roomId);

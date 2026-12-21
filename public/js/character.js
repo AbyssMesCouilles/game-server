@@ -825,9 +825,17 @@ function rawAim(bone, child, want) {
   bone.quaternion.copy(rq1.multiply(rq2)); bone.updateMatrixWorld(true);
 }
 
+// Three parcourt aussi les descendants des groupes masqués. Hors champ,
+// conserver le squelette tel quel, sauf mise à jour explicitement demandée.
+class CharacterRoot extends THREE.Group {
+  updateMatrixWorld(force) {
+    if (this.visible || force) super.updateMatrixWorld(force);
+  }
+}
+
 export class Character {
   constructor(skin = "default") {
-    this.root = new THREE.Group();     // aux pieds, orienté par le jeu (rotation.y)
+    this.root = new CharacterRoot();   // aux pieds, orienté par le jeu (rotation.y)
     this.pivot = new THREE.Group();    // centre du corps : inclinaisons, emotes, ragdoll
     this.pivot.position.y = HIP;
     this.root.add(this.pivot);

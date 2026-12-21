@@ -157,7 +157,7 @@ export function getWorld(renderer, M = MAP) {
   return built;
 }
 function disposeWorld(w) {
-  w.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map && !m.userData.shared) m.map.dispose(); m.dispose(); }); });
+  w.scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map && !m.userData.shared) m.map.dispose(); m.dispose(); }); });
   w.scene.background?.dispose?.(); w.scene.environment?.dispose?.();
 }
 
@@ -332,6 +332,9 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const shape = new THREE.Shape([new THREE.Vector2(-200, -200), new THREE.Vector2(200, -200), new THREE.Vector2(200, 200), new THREE.Vector2(-200, 200)]);
   for (const [x0, z0, x1, z1] of MAP.holes || []) shape.holes.push(new THREE.Path([new THREE.Vector2(x0, -z0), new THREE.Vector2(x0, -z1), new THREE.Vector2(x1, -z1), new THREE.Vector2(x1, -z0)]));
   const ground = new THREE.Mesh(new THREE.ShapeGeometry(shape), themedGround(TH.ground, lite, TH.groundTint));
+  // La racine du décor reste à l'origine. Évite de forcer le parcours
+  // des matrices statiques et des personnages cachés à chaque rendu.
+  scene.matrixAutoUpdate = false;
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; ground.matrixAutoUpdate = false; ground.updateMatrix();
   scene.add(ground);
 
@@ -692,17 +695,41 @@ function buildCarousel(d) {
     if (s < 2 * half) return out.set(-half + s, 0, -r); s -= 2 * half;
     if (s < Math.PI * r) { const a = -Math.PI / 2 + s / r; return out.set(half + Math.cos(a) * r, 0, Math.sin(a) * r); } s -= Math.PI * r;
     if (s < 2 * half) return out.set(half - s, 0, r); s -= 2 * half; const a = Math.PI / 2 + s / r; return out.set(-half + Math.cos(a) * r, 0, Math.sin(a) * r); };
-  const bags = []; const geoS = new THREE.BoxGeometry(0.55, 0.22, 0.38), geoB = new THREE.CapsuleGeometry(0.12, 0.35, 4, 8).rotateZ(Math.PI / 2);
-  for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(i % 3 === 2 ? geoB : geoS, new THREE.MeshStandardMaterial({ color: cols[i % cols.length], roughness: 0.6 })); m.castShadow = true; root.add(m); bags.push({ m, s: i * len / 9 + Math.random() * 0.4, rot: Math.random() * 0.6 - 0.3 }); }
-  const slats = []; const slatG = new THREE.BoxGeometry(0.34, 0.015, 0.5), slatM = new THREE.MeshStandardMaterial({ color: 0x1a1c1e, roughness: 0.8, metalness: 0.3 });
-  for (let i = 0; i < 40; i++) { const m = new THREE.Mesh(slatG, slatM); root.add(m); slats.push({ m, s: i * len / 40 }); }
+  // Un lot par forme, couleurs par instance. Les bornes couvrent tout le tour.
+  const batch = (geo, material, count, shadow) => {
+    const mesh = new THREE.InstancedMesh(geo, material, count);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), half + r + 1);
+    mesh.castShadow = shadow;
+    root.add(mesh);
+    return mesh;
+  };
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.6 });
+  const cases = batch(new THREE.BoxGeometry(0.55, 0.22, 0.38), material, 6, true);
+  const rolls = batch(new THREE.CapsuleGeometry(0.12, 0.35, 4, 8).rotateZ(Math.PI / 2), material, 3, true);
+  const slats = batch(new THREE.BoxGeometry(0.34, 0.015, 0.5), new THREE.MeshStandardMaterial({ color: 0x1a1c1e, roughness: 0.8, metalness: 0.3 }), 40, false);
+  const bags = [];
+  for (let i = 0, box = 0, roll = 0; i < 9; i++) {
+    const mesh = i % 3 === 2 ? rolls : cases, index = mesh === rolls ? roll++ : box++;
+    mesh.setColorAt(index, new THREE.Color(cols[i % cols.length]));
+    bags.push({ mesh, index, s: i * len / 9 + Math.random() * 0.4, rot: Math.random() * 0.6 - 0.3 });
+  }
   root.position.set(d.x, y, d.z);
-  const v = new THREE.Vector3(), v2 = new THREE.Vector3();
+  const v = new THREE.Vector3(), v2 = new THREE.Vector3(), matrix = new THREE.Matrix4();
+  function place(mesh, index, s, height, rot) {
+    at(s, v); at(s + 0.05, v2);
+    matrix.makeRotationY(Math.atan2(v2.x - v.x, v2.z - v.z) + rot).setPosition(v.x, height, v.z);
+    mesh.setMatrixAt(index, matrix);
+  }
+  let phase = 0, elapsed = 0;
   const update = (dt, cam) => {
-    if (cam && root.position.distanceToSquared(cam) > 2500) return;
-    const sp = 0.45 * dt;
-    for (const S of slats) { S.s += sp; at(S.s, v); at(S.s + 0.05, v2); S.m.position.set(v.x, 0.01, v.z); S.m.rotation.y = Math.atan2(v2.x - v.x, v2.z - v.z); }
-    for (const B of bags) { B.s += sp; at(B.s, v); at(B.s + 0.05, v2); B.m.position.set(v.x, 0.13, v.z); B.m.rotation.y = Math.atan2(v2.x - v.x, v2.z - v.z) + B.rot; }
+    elapsed += dt;
+    if (cam && (root.position.distanceToSquared(cam) > 2500 || elapsed < 1 / 60)) return;
+    phase = (phase + 0.45 * elapsed) % len;
+    elapsed = 0;
+    for (let i = 0; i < 40; i++) place(slats, i, phase + i * len / 40, 0.01, 0);
+    for (const b of bags) place(b.mesh, b.index, phase + b.s, 0.13, b.rot);
+    slats.instanceMatrix.needsUpdate = cases.instanceMatrix.needsUpdate = rolls.instanceMatrix.needsUpdate = true;
   };
   update(0);
   return { root, update };

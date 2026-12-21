@@ -104,6 +104,7 @@ class PlaygroundRoom extends Room {
     this.setPrivate(true);
     this.accs = new Map(); this.prefs = new Map(); this.last = new Map(); this.reloads = new Map(); this.healStart = new Map();
     this.adren = new Map(); this.regens = new Map(); this.lastHurt = new Map(); this.fxCache = new Map(); this.windUsed = new Set();
+    this.bursts = new Map(); // un seul mouvement en attente par connexion
     this.history = new Map(); this.rtt = new Map(); this.dropInfo = new Map(); this.stuns = new Map(); this.burns = new Map(); this.charges = new Map();
     this.projs = new Map();
     registry.rooms.set(this.roomId, this);
@@ -127,7 +128,7 @@ class PlaygroundRoom extends Room {
     }, TICK);
     // avancement des quêtes en direct (quête épinglée, menu Quêtes) : statistiques renvoyées dès qu'elles changent (2 fois par seconde au plus)
     this.clock.setInterval(() => { for (const c of this.clients) { const acc = this.accs.get(c.sessionId); if (!acc) continue;
-      const sig = JSON.stringify(acc.stats || {}).length + "|" + JSON.stringify(acc.stats || {}).slice(-64) + "|" + (acc.coins || 0) + "|" + (acc.quests || []).length;
+      const sig = JSON.stringify(acc.stats || {}) + "|" + (acc.coins || 0) + "|" + (acc.quests || []).length;
       if (c.userData?.progSig === sig) continue; (c.userData ||= {}).progSig = sig;
       c.send("prog", { stats: acc.stats, coins: acc.coins || 0, quests: acc.quests, contracts: require("../shop").contractView(acc), pass: progression.passView(acc), weekly: progression.weeklyView(acc), skills: progression.skillsView(acc) }); }
       for (const c of this.clients) { const acc = this.accs.get(c.sessionId), pops = acc && progression.takeXpPops(acc); if (pops) c.send("xp", { pops, pass: progression.passView(acc) }); } }, 500);
@@ -141,7 +142,17 @@ class PlaygroundRoom extends Room {
       const v = Number(typeof m === "object" && m ? m.ping : m); if (v >= 0 && v < 2000) this.rtt.set(client.sessionId, v);
       const w = Number(m && m.view); if (w >= 60 && w <= 400) (this.view ??= new Map()).set(client.sessionId, w);
     });
-    this.onMessage("state", (client, m) => this.onState(client, Array.isArray(m) ? { ts: m[0], x: m[1], y: m[2], z: m[3], ry: m[4], pitch: m[5], anim: m[6], lean: m[7] } : m || {}));
+    this.onMessage("state", (client, m) => {
+      const sid = client.sessionId, now = performance.now();
+      let burst = this.bursts.get(sid);
+      if (!burst) this.bursts.set(sid, burst = { at: -Infinity, pending: null });
+      // 20 Hz normalement. Quand TCP livre un paquet de positions ensemble,
+      // traiter la première immédiatement puis seulement la plus récente.
+      if (now - burst.at < 12) { burst.pending = m; return; }
+      burst.pending = null;
+      burst.at = now;
+      this.applyMovement(client, m);
+    });
     this.onMessage("emote", (client, name) => {
       const p = this.state.players.get(client.sessionId);
       if (!p || p.dead || !EMOTES.has(name) || !progression.canEmote(this.accs.get(client.sessionId), name)) return;
@@ -163,12 +174,12 @@ class PlaygroundRoom extends Room {
     // ---- armes ----
     this.onMessage("reload", client => this.startReload(client.sessionId));
     this.onMessage("charge", client => this.charges.set(client.sessionId, Date.now()));
-    this.onMessage("fire", (client, m) => { if (!this.state.players.get(client.sessionId)?.loading) this.onFire(client, m || {}); });
+    this.onMessage("fire", (client, m) => { this.flushMovement(client); if (!this.state.players.get(client.sessionId)?.loading) this.onFire(client, m || {}); });
     // fin de l'écran de chargement : le joueur devient visible et touchable
     this.onMessage("loaded", client => { const p = this.state.players.get(client.sessionId); if (p) p.loading = false; });
-    this.onMessage("flame", (client, m) => this.onFlame(client, m || {}));
-    this.onMessage("melee", (client, m) => this.onMelee(client, m || {}));
-    this.onMessage("throw", (client, m) => this.onThrow(client, m || {}));
+    this.onMessage("flame", (client, m) => { this.flushMovement(client); this.onFlame(client, m || {}); });
+    this.onMessage("melee", (client, m) => { this.flushMovement(client); this.onMelee(client, m || {}); });
+    this.onMessage("throw", (client, m) => { this.flushMovement(client); this.onThrow(client, m || {}); });
     // ---- soins (objet de l'emplacement actif) ----
     this.onMessage("heal:start", client => {
       const sid = client.sessionId, p = this.state.players.get(sid), it = p && p.inv[p.sl];
@@ -224,9 +235,9 @@ class PlaygroundRoom extends Room {
   /** Effets de l'arbre de compétences du joueur (gardés en cache tant que ses rangs ne changent pas). */
   fxOf(sid) {
     const acc = this.accs.get(sid); if (!acc) return null;
-    const lv = (acc.skills && acc.skills.levels) || {}, key = JSON.stringify(lv); let c = this.fxCache.get(sid);
-    if (!c || c.key !== key) { c = { key, fx: SK.skillFx(lv) }; this.fxCache.set(sid, c); }
-    return c.fx;
+    // refreshAccount invalide ce cache lors d'un achat ou d'une réinitialisation.
+    if (!this.fxCache.has(sid)) this.fxCache.set(sid, SK.skillFx(acc.skills?.levels || {}));
+    return this.fxCache.get(sid);
   }
   /** PV max selon les compétences (le joueur garde ses PV actuels, plafonnés). */
   applyMaxHp(sid, full) { const p = this.state.players.get(sid); if (!p) return; p.mhp = Math.min(200, 100 + (this.fxOf(sid)?.maxHp || 0)); if (full) p.hp = p.mhp; else p.hp = Math.min(p.hp, p.mhp); }
@@ -324,10 +335,10 @@ class PlaygroundRoom extends Room {
   }
   /** Ramassage automatique : soins et grenades s'empilent ; une arme seulement si on n'a pas déjà la même et qu'il reste une place. */
   autoPickup(sid, p) {
-    const now = Date.now();
-    for (const [id, pk] of [...this.state.pickups.entries()]) {
-      if (!this.state.pickups.has(id)) continue;
-      if (Math.hypot(pk.x - p.x, pk.z - p.z) > 1.3 * (this.fxOf(sid)?.pickup || 1) || Math.abs(pk.y - p.y) > 1.0) continue;
+    const now = Date.now(), radius2 = (1.3 * (this.fxOf(sid)?.pickup || 1)) ** 2;
+    for (const [id, pk] of this.state.pickups) {
+      const dx = pk.x - p.x, dz = pk.z - p.z;
+      if (dx * dx + dz * dz > radius2 || Math.abs(pk.y - p.y) > 1.0) continue;
       const di = this.dropInfo.get(id); if (di && di.by === sid && now - di.t < 2500) continue;
       const D = S.def(pk.kind); if (!D) continue;
       const pl = this.placeFor(p, sid, pk.kind); if (!pl) continue;
@@ -354,6 +365,36 @@ class PlaygroundRoom extends Room {
   // =====================================================================
   //  Déplacements, présence
   // =====================================================================
+  applyMovement(client, m) {
+    this.onState(client, Array.isArray(m) ? { ts: m[0], x: m[1], y: m[2], z: m[3], ry: m[4], pitch: m[5], anim: m[6], lean: m[7] } : m || {});
+  }
+  flushMovement(client) {
+    const b = this.bursts.get(client.sessionId);
+    if (b?.pending) {
+      const m = b.pending; b.pending = null;
+      this.applyMovement(client, m);
+    }
+  }
+  onBeforePatch() {
+    for (const client of this.clients) {
+      this.flushMovement(client);
+      // Les deltas Colyseus sont ordonnés et indispensables. Si la file TCP
+      // reste bloquée, seule cette connexion repartira sur un état complet.
+      const ws = client.ref;
+      if (ws?.bufferedAmount > 512 * 1024) {
+        client.blockedSince ??= Date.now();
+        if (Date.now() - client.blockedSince > 3000 && ws.readyState === 1) ws.terminate();
+      } else client.blockedSince = null;
+    }
+  }
+
+  shotFx(message) {
+    // Les traînées tardives sont inutiles. Conserver les dégâts et l'état.
+    let except;
+    for (const c of this.clients) if (c.ref?.bufferedAmount > 32 * 1024) (except ??= []).push(c);
+    this.broadcast("shot", message, { except });
+  }
+
   onState(client, m) {
     const sid = client.sessionId, p = this.state.players.get(sid);
     if (!p || p.dead || p.spec) return;
@@ -472,7 +513,7 @@ class PlaygroundRoom extends Room {
         if (!run && now < n.waitUntil) { n.vx = n.vz = 0; continue; }
         const p = n.route[n.next], dx = p[0] - s.x, dz = p[1] - s.z, d = Math.hypot(dx, dz), v = run ? 4.2 : n.speed;
         if (d < 0.3) {
-          n.next = (n.next + 1) % n.route.length;
+          n.next = (n.next + (n.dir || 1) + n.route.length) % n.route.length;
           if (!run && p[3] > 0) { n.waitUntil = now + p[3] * 1000 * (0.8 + Math.random() * 0.5); s.anim = p[4] || "idle"; if (p[5] != null) s.ry = p[5]; n.vx = n.vz = 0; }
           continue;
         }
@@ -482,7 +523,7 @@ class PlaygroundRoom extends Room {
       }
       if (n.mode) { if (n.mode === "sleep" && now < n.panic) { n.mode = "shiver"; s.anim = "shiver"; } n.vx = n.vz = 0; continue; } // à l'abri / au lit : ne bouge pas (réveillé par un tir : se recroqueville)
       const run = now < n.panic, p = n.route[n.next], dx = p[0] - s.x, dz = p[1] - s.z, d = Math.hypot(dx, dz), v = run ? 4.4 : n.speed;
-      if (d < 0.3) { n.next = (n.next + 1) % n.route.length; continue; }
+      if (d < 0.3) { n.next = (n.next + (n.dir || 1) + n.route.length) % n.route.length; continue; }
       const k = Math.min(d, v * dt) / d; n.vx = dx * k / dt; n.vz = dz * k / dt;
       s.x = +(s.x + dx * k).toFixed(2); s.z = +(s.z + dz * k).toFixed(2); s.y = p[2] || 0; s.ry = +Math.atan2(dx, dz).toFixed(2);
       const a = run ? "run" : "walk"; if (s.anim !== a) s.anim = a;
@@ -491,7 +532,14 @@ class PlaygroundRoom extends Room {
   damageNpc(attackerSid, id, amount, weapon, impulse, head) {
     const n = this.npcs.get(id); if (!n || n.s.dead || amount <= 0) return;
     n.s.hp = Math.max(0, n.s.hp - amount); n.panic = Date.now() + 6000;
-    if (n.route && Math.random() < 0.5) n.next = (n.next + n.route.length - 1) % n.route.length; // fait demi-tour en courant
+    // Une rafale ne doit pas faire sauter plusieurs étapes ni traverser un mur.
+    if (n.route && !n.mode && Date.now() >= (n.turnAfter || 0)) {
+      n.turnAfter = Date.now() + 1200;
+      if (Math.random() < 0.5) {
+        n.dir = -(n.dir || 1);
+        n.next = (n.next + n.dir + n.route.length) % n.route.length;
+      }
+    }
     this.broadcast("hit", { target: "npc:" + id, attacker: attackerSid, amount, weapon: head ? "headshot" : weapon, impulse });
     if (n.s.hp > 0) return;
     n.s.dead = true; n.s.anim = "dead";
@@ -518,11 +566,41 @@ class PlaygroundRoom extends Room {
     }
     return null;
   }
+  // Une extrapolation à partir de la vitesse courante se trompe de côté
+  // lorsque le PNJ fait demi-tour sous les tirs. Conserver 12 pas réels.
+  rememberNpcs(now) {
+    for (const n of this.npcs.values()) {
+      if (n.s.dead || n.kind === "act" || n.mode) continue;
+      const h = n.history ??= [];
+      const point = h.length === 12 ? h.shift() : {};
+      point.t = now; point.x = n.s.x; point.y = n.s.y; point.z = n.s.z; point.ry = n.s.ry;
+      h.push(point);
+    }
+  }
+  npcAt(n, time) {
+    const h = n.history;
+    if (!h?.length) return n.s;
+    for (let i = h.length - 1; i >= 0; i--) {
+      const a = h[i];
+      if (time < a.t) continue;
+      const b = h[i + 1];
+      if (!b) return a;
+      const k = (time - a.t) / Math.max(1, b.t - a.t);
+      return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, ry: a.ry };
+    }
+    return h[0];
+  }
   targetsFor(sid, vt) {
     const out = [], rw = this.rewindFor(sid), seen = new Map();
     if (Array.isArray(vt)) for (const e of vt.slice(0, 32)) if (Array.isArray(e) && typeof e[0] === "string") seen.set(e[0], Number(e[1]) >>> 0);
     this.state.players.forEach((t, tsid) => { if (tsid !== sid && !t.dead && !t.loading) out.push({ sid: tsid, hb: C.hitboxes((seen.has(tsid) && this.posAtTs(tsid, seen.get(tsid))) || this.posAt(tsid, rw)) }); });
-    for (const [id, n] of this.npcs) if (!n.s.dead) out.push({ sid: "npc:" + id, hb: C.hitboxes({ x: n.s.x - n.vx * rw / 1000, y: n.s.y, z: n.s.z - n.vz * rw / 1000, anim: n.mode === "sleep" ? "prone" : n.mode === "shiver" || n.s.anim === "cower" || AMB.CROUCHED.has(n.s.anim) || n.s.anim === "sit" ? "crouch" : "walk", ry: n.s.ry + (n.mode === "sleep" ? Math.PI : 0) }) });
+    // Aller-retour du tireur + lissage visuel des PNJ (~100 ms), plafonné.
+    const at = Date.now() - Math.min(280, (this.rtt.get(sid) ?? 80) + 100);
+    for (const [id, n] of this.npcs) if (!n.s.dead) {
+      const p = this.npcAt(n, at);
+      const anim = n.mode === "sleep" ? "prone" : n.mode === "shiver" || n.s.anim === "cower" || AMB.CROUCHED.has(n.s.anim) || n.s.anim === "sit" ? "crouch" : "walk";
+      out.push({ sid: "npc:" + id, hb: C.hitboxes({ x: p.x, y: p.y, z: p.z, anim, ry: p.ry + (n.mode === "sleep" ? Math.PI : 0) }) });
+    }
     return out;
   }
 
@@ -569,7 +647,7 @@ class PlaygroundRoom extends Room {
     if (st.arch === "projectile") {
       const d = this.norm(this.vec(Array.isArray(m.d) ? m.d[0] : m.d));
       this.spawnProj(st.proj.kind, o, d, st.proj.speed, sid, { st, rar: it.r });
-      this.broadcast("shot", { sid, w: it.k, s: st.silent ? 1 : 0, o: { x: o[0], y: o[1], z: o[2] }, ends: [] });
+      this.shotFx({ sid, w: it.k, s: st.silent ? 1 : 0, o: { x: o[0], y: o[1], z: o[2] }, ends: [] });
       return;
     }
     let dmgMul = 1;
@@ -584,7 +662,7 @@ class PlaygroundRoom extends Room {
       ends.push(this.endOf(o, d, hit));
       this.applyBulletHit(sid, hit, d, st, dmg, dmgMul);
     }
-    this.broadcast("shot", { sid, w: it.k, s: st.silent ? 1 : 0, o: { x: +o[0].toFixed(2), y: +o[1].toFixed(2), z: +o[2].toFixed(2) }, ends });
+    this.shotFx({ sid, w: it.k, s: st.silent ? 1 : 0, o: { x: +o[0].toFixed(2), y: +o[1].toFixed(2), z: +o[2].toFixed(2) }, ends });
     this.flushDamage(sid, dmg, st);
   }
   endOf(o, d, hit) { return { x: +(o[0] + d[0] * hit.t).toFixed(2), y: +(o[1] + d[1] * hit.t).toFixed(2), z: +(o[2] + d[2] * hit.t).toFixed(2), h: hit.kind[0], m: hit.mat, hd: hit.head ? 1 : 0 }; }
@@ -600,7 +678,7 @@ class PlaygroundRoom extends Room {
   flushDamage(sid, dmg, st) {
     const p = this.state.players.get(sid);
     for (const [tsid, { v, head, d }] of dmg) {
-      p.hits++; if (head && !tsid.startsWith("npc:")) { p.headshots++; progression.record(this.accs.get(sid), "headshot"); }
+      p.hits++; if (head && !tsid.startsWith("npc:")) { p.headshots++; this.notifyNews(this.clientOf(sid), progression.record(this.accs.get(sid), "headshot")); }
       const t = this.state.players.get(tsid), lethal = t && t.hp <= Math.round(v);
       const push = st.cat === "shotgun" ? (lethal ? 24 : 2) : lethal ? 6 : 0;
       this.damage(sid, tsid, Math.round(v), st.kind, push ? { x: d[0] * push, y: st.cat === "shotgun" && lethal ? 8 : 0.5, z: d[2] * push } : null, head);
@@ -769,6 +847,7 @@ class PlaygroundRoom extends Room {
     // projectiles
     for (const pr of [...this.projs.values()]) this.stepProj(pr, dt);
     this.stepNpcs(dt, now);
+    this.rememberNpcs(now);
     for (const [sid, A] of this.adren) if (now >= A.until) { this.adren.delete(sid); const p = this.state.players.get(sid); if (p) p.adr = 0; this.clientOf(sid)?.send("adren", { k: 0 }); }
     for (const [sid, R] of this.regens) {
       const p = this.state.players.get(sid); if (!p || p.dead || now > R.until || R.left <= 0) { this.regens.delete(sid); continue; }
@@ -972,10 +1051,11 @@ class PlaygroundRoom extends Room {
     t.sh -= absorbed; t.hp -= hpLoss; t.dmgTaken += real;
     if (real > 0) this.lastHurt.set(targetSid, Date.now());
     if (broke) this.broadcast("vestBreak", { sid: targetSid });
-    if (a && a !== t) { a.dmgDealt += real; progression.record(this.accs.get(attackerSid), "damage", { amount: real }); }
+    if (a && a !== t) a.dmgDealt += real;
     if (t.healing) this.stopHeal(targetSid);
     if (!quiet || t.hp <= 0) this.broadcast("hit", { target: targetSid, attacker: attackerSid, amount, weapon: head ? "headshot" : weapon, impulse, sh: absorbed || undefined });
     else this.clientOf(targetSid)?.send("hit", { target: targetSid, attacker: attackerSid, amount, weapon, impulse: null, burn: 1, sh: absorbed || undefined });
+    if (a && a !== t && real > 0) this.notifyNews(this.clientOf(attackerSid), progression.record(this.accs.get(attackerSid), "damage", { amount: real }));
     if (t.hp > 0) return;
     t.dead = true; t.deaths++; t.streak = 0; t.down = false; t.stunned = false; t.burning = false;
     if (this.adren.delete(targetSid)) this.clientOf(targetSid)?.send("adren", { k: 0 }); t.adr = 0; this.regens.delete(targetSid); this.windUsed.delete(targetSid);
@@ -1035,7 +1115,7 @@ class PlaygroundRoom extends Room {
       const near = list.filter(s => !used.has(s)).sort((a, b) => Math.hypot(a[0] - base[0], a[2] - base[2]) - Math.hypot(b[0] - base[0], b[2] - base[2]))[0] || base;
       used.add(near);
       Object.assign(p, { x: near[0], y: near[1], z: near[2], sh: 0, ar: 0, dead: false, down: false, stunned: false, burning: false, anim: "idle" }); this.applyMaxHp(sid, true);
-      this.stuns.delete(sid); this.burns.delete(sid); this.reloads.delete(sid); this.stopHeal(sid); this.history.delete(sid);
+      this.stuns.delete(sid); this.burns.delete(sid); this.reloads.delete(sid); this.stopHeal(sid); this.history.delete(sid); this.bursts.delete(sid);
       if (this.adren.delete(sid)) { p.adr = 0; this.clientOf(sid)?.send("adren", { k: 0 }); } this.regens.delete(sid); this.windUsed.delete(sid);
       this.giveStartKit(p, sid);
       this.broadcast("respawn", { sid, x: p.x, y: p.y, z: p.z });
@@ -1074,16 +1154,25 @@ class PlaygroundRoom extends Room {
       for (const it of p.inv) if (it.k && S.def(it.k).mag) it.a = this.magOf(sid, it.k, it.r);
       this.refreshWeapon(sid);
     }
-    this.history.delete(sid);
+    this.history.delete(sid); this.bursts.delete(sid);
     this.broadcast("respawn", { sid, x: p.x, y: p.y, z: p.z });
   }
 
   stopHeal(sid) { const p = this.state.players.get(sid); if (p) p.healing = ""; this.healStart.delete(sid); }
   notifyNews(client, news) {
     if (!client || !news || !news.length) return;
-    const acc = this.accs.get(client.sessionId);
-    client.send("unlock", { news, prog: acc ? progression.publicData(acc) : null });
-    if (acc) client.send("backup", accounts.backupOf(acc));
+    // Tir à la tête, dégâts et élimination peuvent chacun débloquer une
+    // récompense. Envoyer une seule sauvegarde, après les événements de combat.
+    if (client.pendingNews) { client.pendingNews.push(...news); return; }
+    client.pendingNews = [...news];
+    setImmediate(() => {
+      const pending = client.pendingNews;
+      client.pendingNews = null;
+      if (this.clientOf(client.sessionId) !== client) return;
+      const acc = this.accs.get(client.sessionId);
+      client.send("unlock", { news: pending, prog: acc ? progression.publicData(acc) : null });
+      if (acc) client.send("backup", accounts.backupOf(acc));
+    });
   }
   /** Mods changés depuis le menu : l'arme en main est recalculée. */
   refreshAccount(accId) {
@@ -1131,6 +1220,7 @@ class PlaygroundRoom extends Room {
   }
 
   async onLeave(client, consented) {
+    this.bursts.delete(client.sessionId);
     if (!consented) {
       try { await this.allowReconnection(client, 20); return; } catch {}
     }

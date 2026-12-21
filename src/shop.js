@@ -2,9 +2,17 @@
 const SHOP = require("../shared/shop.json");
 const ITEMS = SHOP.items, WEEKLY = SHOP.weekly || [], BY_ID = new Map([...ITEMS, ...WEEKLY].map(i => [i.id, i]));
 const DAY = 86400000;
+// Les changements d'heure à Paris se font à l'heure UTC pleine.
+const parisClock = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Paris", timeZoneName: "shortOffset" });
+let cachedHour, cachedOffset;
 /** Numéro du jour à Paris et heure du prochain minuit (ms). */
 function parisDay(now = Date.now()) {
-  const off = (() => { const s = new Date(now).toLocaleString("en-US", { timeZone: "Europe/Paris", hour12: false, timeZoneName: "short" }); return /GMT\+2/.test(s) ? 2 : 1; })() * 3600000;
+  const hour = Math.floor(now / 3600000);
+  if (cachedHour !== hour) {
+    cachedOffset = (parisClock.format(now).includes("GMT+2") ? 2 : 1) * 3600000;
+    cachedHour = hour;
+  }
+  const off = cachedOffset;
   const day = Math.floor((now + off) / DAY); return { day, nextMidnight: (day + 1) * DAY - off, off };
 }
 const WEEK_ANCHOR = parisDay(Date.UTC(2026, 11, 16, 23, 30)).day;
