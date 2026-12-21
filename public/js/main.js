@@ -20,6 +20,7 @@ import S from "../../shared/stats.js";
 import SK from "../../shared/skills.js";
 import PASS from "../../shared/pass.js";
 import PATCH from "../../shared/patchnotes.json";
+import DCH from "../../shared/decharge.js";
 import { itemIcon, coatSwatchCss } from "./items.js";
 import { LOADINGS, loadingArt, hasScene } from "./loadscreens.js";
 import { cacheGet, cachePut } from "./diskcache.js";
@@ -160,7 +161,7 @@ async function connect(name, silent = false) {
     room.onMessage("profile", d => { if (profileView && profileView.id === d.id) { profileView.data = d; renderProfile(); } });
     room.onMessage("friends", data => { friendsData = data; refreshFriends(); syncLobbyMembers(); });
     room.onMessage("lobby:emote", m => { const lm = lobbyMembers.get(m.id); if (lm && EMOTES.some(e => e.id === m.emote)) lm.char.playEmote(m.emote); });
-    room.onMessage("party", p => { party = p; refreshParty(); refreshFriends(); syncLobbyMembers(); renderMode(); setLobbyHologram(); });
+    room.onMessage("party", p => { party = p; if (p.leader === net.me?.id && p.dsel && selectedMode !== "decharge") net.social?.send("party:dsel", { off: true }); if (p.leader !== net.me?.id) { if (p.dsel) { selectedMode = "decharge"; dchSel = p.dsel; } else if (selectedMode === "decharge") selectedMode = "playground"; } refreshParty(); refreshFriends(); syncLobbyMembers(); renderMode(); setLobbyHologram(); });
     room.onMessage("shop", d => { shop = d; if (net.me) net.me.coins = d.coins; renderShop(); });
     room.onMessage("shop:bought", () => { renderShop(); renderSkins(); renderBags(); renderCoats(); });
     room.onMessage("vote", v => { vote = v; renderVote(); if (v) audio.play("notify"); });
@@ -172,6 +173,13 @@ async function connect(name, silent = false) {
       try { const room2 = await net.createPlayground({ privacy: "private", map: r.map, variant: r.variant, mode: r.mode, rounds: r.rounds, teams: r.teams, spectators: r.spectators, startPistol: false, loseInv: true });
         enterGame(room2); net.social?.send("party:start", { roomId: room2.roomId });
       } catch (e) { loading(false); toast("Impossible de créer la partie : " + (e?.message || e), "error"); }
+    });
+    room.onMessage("dch:go", async r => { // le serveur a validé le niveau : le chef crée la partie, les autres suivent (party:goto)
+      if (party?.leader !== net.me?.id) return;
+      showGameLoading("decharge", "");
+      try { const room2 = await net.createPlayground({ privacy: party.privacy, map: "decharge", mode: "decharge", dlvl: r.inf ? 0 : r.lvl, dinf: !!r.inf });
+        enterGame(room2); net.social?.send("party:start", { roomId: room2.roomId });
+      } catch (e) { loading(false); $("gameLoading").classList.add("hidden"); toast("Impossible de créer la partie : " + (e?.message || e), "error"); }
     });
     room.onMessage("parties", list => { publicParties = list; renderPublicParties(list, p => net.social?.send("party:join", p.id)); });
     room.onMessage("toast", t => toast(t.text, t.type));
@@ -382,12 +390,13 @@ $("renameForm").onsubmit = e => {
 };
 $("renameInput").addEventListener("keydown", e => { if (e.code !== "Escape") e.stopPropagation(); });
 // ---------- Modes de jeu (menu à part) ----------
-const MODE_INFO = { playground: ["PLAYGROUND", "Map libre avec tes amis invités. Pas d'objectif."], "1v1": ["1 VS 1", "Duel en manches sur une version réduite de la carte."],
+const MODE_INFO = { playground: ["PLAYGROUND", "Map libre avec tes amis invités. Pas d'objectif."], "1v1": ["1 VS 1", "Duel en manches sur une version réduite de la carte."], decharge: ["DÉCHARGE", "Survie aux zombies, seul ou jusqu'à 4."],
   "2v2": ["2 VS 2", "Deux équipes, manches à élimination."], "1v2": ["1 VS 2", "Un contre deux : on vote qui joue seul."] };
 let compRounds = 5, compVariant = "";
 function renderMode() {
   const [t, d] = MODE_INFO[selectedMode] || MODE_INFO.playground; $("modeTitle").textContent = t; $("modeDesc").textContent = d;
-  const comp = selectedMode !== "playground"; show("pgOptions", !comp && (!party || party.leader === net.me?.id)); show("compOptions", comp);
+  const comp = selectedMode !== "playground", dch = selectedMode === "decharge"; show("pgOptions", !comp && (!party || party.leader === net.me?.id)); show("compOptions", comp && !dch); show("dchOptions", dch);
+  if (dch) { renderDchOptions(); preloadSelectedMap(); }
   $("roundsSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.r === compRounds));
   drawMapPreview(settings.pg.map || "conteneur", compVariant);
   $("compVariant").innerHTML = [["", "Normale"], ...Object.entries(VARIANTS)].map(([k, n]) => `<button data-cv="${k}" class="${compVariant === k ? "on" : ""}">${n}</button>`).join("");
@@ -395,9 +404,75 @@ function renderMode() {
 }
 $("modeBtn").onclick = () => { audio.play("open"); document.querySelectorAll(".mode-big").forEach(b => b.classList.toggle("on", b.dataset.mode === selectedMode)); show("modesModal"); };
 $("modesClose").onclick = () => { audio.play("close"); show("modesModal", false); };
-document.querySelectorAll(".mode-big").forEach(b => b.onclick = () => { if (b.disabled) return; selectedMode = b.dataset.mode; audio.play("click"); show("modesModal", false); renderMode(); });
+document.querySelectorAll(".mode-big").forEach(b => b.onclick = () => {
+  if (b.disabled) return; audio.play("click"); show("modesModal", false);
+  if (b.dataset.mode === "decharge") { openDch(); return; } // le menu Décharge : niveaux, infini, classement
+  if (selectedMode === "decharge" && party?.leader === net.me?.id) net.social?.send("party:dsel", { off: true });
+  selectedMode = b.dataset.mode; renderMode();
+});
 $("roundsSeg").onclick = e => { const b = e.target.closest("[data-r]"); if (!b) return; compRounds = +b.dataset.r; audio.play("click"); renderMode(); };
 $("compVariant").onclick = e => { const b = e.target.closest("[data-cv]"); if (!b) return; compVariant = b.dataset.cv; audio.play("click"); renderMode(); };
+// ---------- Décharge : menu (niveaux, infini, récompenses du niveau 5, classement des amis) ----------
+let dchSel = null, dchKind = "lvl", dchPick = null, dchLbTab = "inf";
+const dchMe = () => net.me?.decharge || { done: 0, best: {}, infWave: 0 };
+function openDch() { const me = dchMe(); dchKind = dchSel?.inf ? "inf" : "lvl"; dchPick = dchSel?.inf ? Math.min(5, (me.done | 0) + 1) : (dchSel?.lvl || Math.min(5, (me.done | 0) + 1)); dchLbTab = dchKind === "inf" ? "inf" : String(dchPick); renderDch(); show("dchModal"); audio.play("open"); }
+function dchRewardChip(r) {
+  const art = r.type === "skin" ? skinArt(r.id) : r.type === "banner" ? `<span class="sa-ban mini" style="${bannerStyle(r.id)}"></span>` : r.type === "tag" ? (TAGS.find(t => t.id === r.id)?.icon || "🏷️") : r.type === "emote" ? (EMOTES.find(e => e.id === r.id)?.icon || "💃") : "🖼️";
+  const kind = { skin: "Skin", banner: "Bannière", tag: "Tag", emote: "Emote", loading: "Écran de chargement" }[r.type];
+  const got = (net.me?.unlocked?.[{ skin: "skins", banner: "banners", tag: "tags", emote: "emotes", loading: "loadings" }[r.type]] || []).includes(r.id);
+  return `<span class="dl-chip ${got ? "got" : ""}" title="${kind} ${pesc(r.name)}"><span class="dc-art">${art}</span><span>${kind}<b>${pesc(r.name)}</b></span></span>`;
+}
+function renderDch() {
+  const me = dchMe(), done = me.done | 0, infOk = done >= DCH.INF_UNLOCK, lead = !party || party.leader === net.me?.id;
+  $("dchKind").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.dk === dchKind));
+  $("dchKind").querySelector('[data-dk="inf"]').innerHTML = `♾️ INFINI${infOk ? "" : " 🔒"}`;
+  const skulls = n => "☠".repeat(n) + `<i>${"☠".repeat(5 - n)}</i>`;
+  if (dchKind === "lvl") {
+    $("dchList").innerHTML = DCH.LEVELS.map(L => {
+      const ok = L.n <= done + 1, fin = L.n <= done, best = me.best?.[L.n] || 0, sel = dchPick === L.n;
+      const rew = L.n === 5 ? `<div class="dl-rew"><span class="muted">${fin ? "Débloqué :" : "À débloquer :"}</span>${DCH.REWARDS.map(dchRewardChip).join("")}</div>` : "";
+      return `<button class="dl-card ${sel ? "on" : ""} ${ok ? "" : "lock"} ${fin ? "done" : ""}" data-dl="${L.n}">
+        <div class="dl-num">${L.n}</div>
+        <div class="dl-main"><b>${L.name}</b><span>${L.desc}</span><div class="dl-meta"><em class="dl-skull">${skulls(L.n)}</em>${best ? `<em>🏆 Record : ${best.toLocaleString("fr-FR")}</em>` : ""}</div>${rew}</div>
+        <div class="dl-side">${fin ? `<div class="dl-st ok">✓ TERMINÉ</div><div class="dl-xp got">XP de 1re victoire<br>obtenue</div>` : ok ? `<div class="dl-st">À FAIRE</div><div class="dl-xp">+${L.xp.toLocaleString("fr-FR")} XP<br><small>à la 1re victoire</small></div>` : `<div class="dl-st lock">🔒</div><div class="dl-xp">Termine le niveau ${L.n - 1}<br><small>+${L.xp.toLocaleString("fr-FR")} XP</small></div>`}</div></button>`;
+    }).join("");
+  } else {
+    $("dchList").innerHTML = `<div class="dl-inf ${infOk ? "" : "lock"}"><div class="di-title">♾️ MODE INFINI</div>
+      <p>Les vagues ne s'arrêtent jamais (avec une pause entre chacune) : survis le plus longtemps possible. L'établi monte jusqu'au niveau 5, tu peux agrandir le cercle deux fois, et le Démonteur revient toutes les 5 vagues — à plusieurs, plus tard.</p>
+      ${infOk ? `<div class="di-best"><div><span>Ton record</span><b>${(me.best?.inf || 0).toLocaleString("fr-FR")}</b></div><div><span>Vagues terminées</span><b>${me.infWave || 0}</b></div></div>` : `<div class="di-lock">🔒 Termine le niveau ${DCH.INF_UNLOCK} pour débloquer le mode Infini</div>`}</div>`;
+  }
+  const tabs = [["inf", "Infini"], ...DCH.LEVELS.map(L => [String(L.n), "Niv. " + L.n])];
+  $("dchLbTabs").innerHTML = tabs.map(([k, n]) => `<button data-lb="${k}" class="${dchLbTab === k ? "on" : ""}">${n}</button>`).join("");
+  const rows = [{ ...net.me, dch: me, me: true }, ...(friendsData.friends || [])].map(p => ({ p, s: p.dch?.best?.[dchLbTab] || 0, w: p.dch?.infWave || 0 })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 12);
+  $("dchLb").innerHTML = rows.length ? rows.map((x, i) => `<div class="lb-row ${x.p.me ? "me" : ""}"><span class="lb-rank">${i + 1}</span>${pfpHtml(x.p, 34)}<div class="lb-name"><b>${pesc(x.p.name)}</b>${tagHtml(x.p.tag, true)}</div><div class="lb-score"><b>${x.s.toLocaleString("fr-FR")}</b>${dchLbTab === "inf" ? `<small>vague ${x.w}</small>` : ""}</div></div>`).join("")
+    : `<div class="muted lb-empty">Personne n'a encore de score ${dchLbTab === "inf" ? "en Infini" : "sur ce niveau"} parmi tes amis. Sois le premier !</div>`;
+  const warn = [], lvl = dchPick;
+  for (const m of party?.members || []) {
+    if (m.id === net.me?.id || m.spec) continue;
+    if (dchKind === "inf" && !m.dinf) warn.push(`${pesc(m.name)} n'a pas terminé le niveau ${DCH.INF_UNLOCK} : le mode Infini est impossible.`);
+    if (dchKind === "lvl" && m.dlvl < lvl) warn.push(`${pesc(m.name)} est niveau ${m.dlvl} et va lancer le niveau ${lvl} (une victoire ne lui débloquera que son niveau suivant).`);
+  }
+  const canPick = dchKind === "inf" ? infOk && !warn.length : !!dchPick && dchPick <= done + 1;
+  $("dchWarn").innerHTML = (lead ? "" : `<div>Seul le chef du salon peut choisir le niveau.</div>`) + warn.map(w => `<div>⚠️ ${w}</div>`).join("");
+  $("dchChoose").disabled = !lead || !canPick;
+}
+function renderDchOptions() {
+  const me = dchMe(), my = Math.min(5, (me.done | 0) + 1), sel = dchSel || { lvl: my }, lead = !party || party.leader === net.me?.id, L = sel.inf ? null : DCH.LEVELS[(sel.lvl || 1) - 1];
+  $("modeDesc").textContent = sel.inf ? "Mode Infini — jusqu'à ce que la horde gagne." : `Niveau ${L.n} — ${L.name} · 5 vagues`;
+  const warn = !sel.inf && sel.lvl > my ? `<div class="dch-optwarn">⚠️ Tu es niveau ${my} et tu vas lancer le niveau ${sel.lvl}. Une victoire ne débloquera que ton niveau ${Math.min(5, my + 1)}.</div>` : sel.inf && (me.done | 0) < DCH.INF_UNLOCK ? `<div class="dch-optwarn">⚠️ Tu n'as pas terminé le niveau ${DCH.INF_UNLOCK} : impossible de jouer en Infini.</div>` : "";
+  $("dchOptions").innerHTML = `<div class="section-label">DÉCHARGE</div><div class="dch-opt"><b>${sel.inf ? "♾️ INFINI" : `NIVEAU ${L.n} · ${L.name.toUpperCase()}`}</b><span>${sel.inf ? `Record : ${(me.best?.inf || 0).toLocaleString("fr-FR")} · ${me.infWave || 0} vague${(me.infWave || 0) > 1 ? "s" : ""}` : `${me.best?.[L.n] ? `Record ${me.best[L.n].toLocaleString("fr-FR")}` : "Pas encore de record"}${L.n > (me.done | 0) ? ` · +${L.xp.toLocaleString("fr-FR")} XP à la 1re victoire` : " · terminé"}`}</span></div>${warn}${lead ? `<button class="btn small ghost dch-change" id="dchChange">CHANGER DE NIVEAU ▸</button>` : `<div class="muted pg-note">Le chef du salon choisit le niveau.</div>`}`;
+  if (lead) $("dchChange").onclick = () => { audio.play("click"); openDch(); };
+}
+$("dchClose").onclick = () => { audio.play("close"); show("dchModal", false); };
+$("dchModal").addEventListener("mousedown", e => { if (e.target.id === "dchModal") { audio.play("close"); show("dchModal", false); } });
+$("dchKind").onclick = e => { const b = e.target.closest("[data-dk]"); if (!b) return; dchKind = b.dataset.dk; dchLbTab = dchKind === "inf" ? "inf" : String(dchPick || 1); audio.play("click"); renderDch(); };
+$("dchList").onclick = e => { const b = e.target.closest("[data-dl]"); if (!b) return; const n = +b.dataset.dl; if (n > (dchMe().done | 0) + 1) { audio.play("error"); toast(`Termine le niveau ${n - 1} pour débloquer celui-ci.`, "info"); return; } dchPick = n; dchLbTab = String(n); audio.play("click"); renderDch(); };
+$("dchLbTabs").onclick = e => { const b = e.target.closest("[data-lb]"); if (!b) return; dchLbTab = b.dataset.lb; audio.play("click"); renderDch(); };
+$("dchChoose").onclick = () => {
+  dchSel = dchKind === "inf" ? { inf: true } : { lvl: dchPick }; selectedMode = "decharge"; audio.play("equip"); show("dchModal", false);
+  if (party && party.leader === net.me?.id) net.social?.send("party:dsel", dchSel);
+  renderMode();
+};
 // ---------- Vote (carte + joueur seul en 1v2) ----------
 let vote = null, voteTimer = 0;
 function renderVote() {
@@ -430,6 +505,10 @@ $("playBtn").onclick = () => {
 };
 async function launchParty() {
   if (!party) return;
+  if (selectedMode === "decharge") { // Décharge : le serveur vérifie les niveaux débloqués, puis le chef crée la partie
+    if (party.leader !== net.me?.id) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else { audio.play("error"); toast("Le chef du salon lance la partie.", "info"); } return; }
+    audio.play("play"); net.social?.send("dch:start", dchSel?.inf ? { inf: true } : { lvl: dchSel?.lvl || DCH.levelOfAcc(net.me) }); return;
+  }
   if (selectedMode !== "playground") { // modes : le chef lance le vote
     if (party.leader !== net.me?.id) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else { audio.play("error"); toast("Le chef du salon lance la partie.", "info"); } return; }
     audio.play("play"); net.social?.send("vote:start", { mode: selectedMode, rounds: compRounds, variant: compVariant }); return;
@@ -465,7 +544,7 @@ function refreshParty() {
   show("partyLeaveBtn", party.members.length > 1); renderPgOptions();
   const btn = $("playBtn"), mine = party.members.find(m => m.id === me), nReady = party.members.filter(m => m.ready).length, many = party.members.length > 1;
   btn.classList.toggle("waiting", !!mine?.ready && !party.roomId); btn.classList.toggle("ready", !!mine?.ready);
-  btn.textContent = party.roomId ? "REJOINDRE LA PARTIE" : mine?.ready ? (many ? `PRÊT ✓  ${nReady}/${party.members.length} — ANNULER` : "PRÊT ✓") : many ? `PRÊT (${nReady}/${party.members.length})` : (selectedMode !== "playground" ? "LANCER LE VOTE" : "JOUER");
+  btn.textContent = party.roomId ? "REJOINDRE LA PARTIE" : mine?.ready ? (many ? `PRÊT ✓  ${nReady}/${party.members.length} — ANNULER` : "PRÊT ✓") : many ? `PRÊT (${nReady}/${party.members.length})` : (selectedMode !== "playground" && selectedMode !== "decharge" ? "LANCER LE VOTE" : "JOUER");
 }
 
 // ---------- Skins : aperçu sur ton perso, "Sélectionner" seulement si débloqué ----------
@@ -632,9 +711,9 @@ function renderQuests() {
     return `<div class="q-tier">${(P.tiers || {})[t] || t}</div>` + list.map(q => {
       const have = Math.min(q.n, Math.floor(statValue(q.stat))), ok = q.done ?? done.has(q.id), pct = ok ? 100 : Math.round(have / q.n * 100);
       const r = q.reward || {}, em = r.type === "emote" ? EMOTES.find(e => e.id === r.id) : null;
-      const art = r.type === "skin" ? skinArt(r.id) : em ? em.icon : r.type === "mod" ? "🔧" : r.type === "bag" ? bagIcon(r.id) : r.type === "coat" ? `<span class="coat-sw" style="background:${coatSw(r.id)}"></span>` : r.type === "banner" ? `<span class="sa-ban mini" style="${bannerStyle(r.id)}"></span>` : r.type === "tag" ? (TAGS.find(t => t.id === r.id)?.icon || "🏷️") : r.type === "loading" ? "🖼️" : "🎁";
+      const art = r.type === "skin" ? skinArt(r.id) : em ? em.icon : r.type === "mod" ? "🔧" : r.type === "bag" ? bagIcon(r.id) : r.type === "coat" ? `<span class="coat-sw" style="background:${coatSw(r.id)}"></span>` : r.type === "banner" ? `<span class="sa-ban mini" style="${bannerStyle(r.id)}"></span>` : r.type === "tag" ? (TAGS.find(t => t.id === r.id)?.icon || "🏷️") : r.type === "loading" ? "🖼️" : r.type === "coins" ? "🪙" : r.type === "pts" ? "⭐" : "🎁";
       return `<div class="quest ${ok ? "done" : ""}"><div><div class="q-name">${ok ? "✔ " : ""}${q.name}</div><div class="q-desc">${q.desc}</div><div class="q-bar"><div style="width:${pct}%"></div></div><div class="q-prog">${ok ? "Terminée" : `${have} / ${q.n}`}</div></div>
-        <div class="q-reward">${ok ? "" : `<button class="mini pin ${settings.pinnedQuest === q.id ? "on" : ""}" onclick="__pin('${q.id}')" title="Épingler en haut à droite">📌</button>`}<div class="q-art">${art}</div><div>${r.type === "skin" ? (SKINS.find(s => s.id === r.id)?.name || r.id) : em ? em.label : r.type === "mod" ? "Mod d'arme" : r.type === "bag" ? (BAGS.find(b => b.id === r.id)?.name || r.id) : r.type === "coat" ? (COATS.find(c => c.id === r.id)?.name || r.id) : r.type === "banner" ? (BANNERS.find(b => b.id === r.id)?.name || r.id) : r.type === "tag" ? (TAGS.find(t => t.id === r.id)?.name || r.id) : r.type === "loading" ? (LOADINGS.find(l => l.id === r.id)?.name || r.id) : ""}<span class="muted">${r.type === "skin" ? "Skin" : r.type === "mod" ? "Mod" : r.type === "bag" ? "Sac à dos" : r.type === "coat" ? "Revêtement" : r.type === "banner" ? "Bannière" : r.type === "tag" ? "Tag" : r.type === "loading" ? "Écran de chargement" : "Emote"}${ok ? " · débloqué" : ""}</span></div></div></div>`;
+        <div class="q-reward">${ok ? "" : `<button class="mini pin ${settings.pinnedQuest === q.id ? "on" : ""}" onclick="__pin('${q.id}')" title="Épingler en haut à droite">📌</button>`}<div class="q-art">${art}</div><div>${r.type === "skin" ? (SKINS.find(s => s.id === r.id)?.name || r.id) : em ? em.label : r.type === "mod" ? "Mod d'arme" : r.type === "bag" ? (BAGS.find(b => b.id === r.id)?.name || r.id) : r.type === "coat" ? (COATS.find(c => c.id === r.id)?.name || r.id) : r.type === "banner" ? (BANNERS.find(b => b.id === r.id)?.name || r.id) : r.type === "tag" ? (TAGS.find(t => t.id === r.id)?.name || r.id) : r.type === "loading" ? (LOADINGS.find(l => l.id === r.id)?.name || r.id) : r.type === "coins" ? `${r.n} pièces` : r.type === "pts" ? `${r.n} point${r.n > 1 ? "s" : ""}` : ""}<span class="muted">${r.type === "skin" ? "Skin" : r.type === "mod" ? "Mod" : r.type === "bag" ? "Sac à dos" : r.type === "coat" ? "Revêtement" : r.type === "banner" ? "Bannière" : r.type === "tag" ? "Tag" : r.type === "loading" ? "Écran de chargement" : r.type === "coins" ? "Pièces" : r.type === "pts" ? "Compétence" : "Emote"}${ok ? " · débloqué" : ""}</span></div></div></div>`;
     }).join("");
   }).join("");
 }
@@ -654,11 +733,12 @@ let wheelPick = -1; // case de la roue sélectionnée dans le casier
 function saveWheel(next) { if (!next.some(Boolean)) { toast("Garde au moins une emote.", "error"); return false; } net.me.emoteSet = next; net.social?.send("emotes:set", next); audio.play("equip"); return true; }
 // ---------- Notifications de progression : quêtes, mods, passe de combat, XP ----------
 function newsToast(n) {
+  if (n.type === "dch") { audio.play("levelup"); return toast(`🧟 Décharge — ${n.name} : ${n.reward?.name || ""} débloqué !`, "ok", { timeout: 9000 }); }
   if (n.type === "mod") return toast(`🔓 Mod débloqué : ${n.name}`, "ok", { timeout: 6000, sound: "unlock" });
   if (n.type === "pass") { audio.play("levelup"); return toast(`🎖️ ${n.name}${n.reward?.name ? ` — ${n.reward.name}` : ""}`, "ok", { timeout: 8000 }); }
   toast(`🏆 Quête terminée : ${n.name}${n.reward?.name ? ` — récompense : ${n.reward.name}` : ""}`, "ok", { timeout: 7000, sound: "unlock" });
 }
-const XP_ICON = { kill: "🎯", headKill: "💥", streak5: "🔥", damage: "⚔️", game: "🎮", minute: "⏱️", heal: "🩹", barrel: "🛢️", quest: "🏆", contract: "🪙", weekly: "⭐", round: "🏁" };
+const XP_ICON = { zkill: "🧟", zwave: "🌊", zclear: "🏆", kill: "🎯", headKill: "💥", streak5: "🔥", damage: "⚔️", game: "🎮", minute: "⏱️", heal: "🩹", barrel: "🛢️", quest: "🏆", contract: "🪙", weekly: "⭐", round: "🏁" };
 /** Petits gains d'XP en partie (« +100 XP Élimination »), qui montent et disparaissent. */
 function showXpPops(pops) {
   const box = $("xpPops"); if (state !== "game") return;
@@ -785,14 +865,21 @@ $("skillsHead").addEventListener("click", e => { if (e.target.id === "skillReset
 
 // ---------- Notes de mise à jour ----------
 let patchTab = 0;
+const PATCH_VERS = [PATCH, ...(PATCH.history || [])];
+const PATCH_TABS = (() => { const out = [{ title: "Tout", icon: "📜" }]; for (const V of PATCH_VERS) for (const s of V.sections) if (!out.some(t => t.title === s.title)) out.push({ title: s.title, icon: s.icon }); return out; })();
+const patchSection = s => (s.intro ? `<p class="pn-intro">${s.intro}</p>` : "") + (s.items || []).map(it => typeof it === "string" ? `<div class="pn-line">• ${it}</div>`
+  : `<div class="pn-item ${it.tag || ""}"><div class="pn-name"><b>${it.name}</b>${it.tag ? `<span class="pn-tag ${it.tag}">${{ nerf: "NERF", buff: "BUFF", ajust: "AJUSTÉ", new: "NOUVEAU" }[it.tag] || ""}</span>` : ""}</div>${(it.changes || []).map(c => `<div class="pn-ch">${c}</div>`).join("")}</div>`).join("");
 function openPatch() { patchTab = 0; renderPatch(); show("patchModal"); show("patchDot", false); settings.seenPatch = PATCH.version; saveSettings("seenPatch"); audio.play("open"); }
 function closePatch() { show("patchModal", false); audio.play("close"); }
 function renderPatch() {
   $("patchTitle").textContent = PATCH.title; $("patchDate").textContent = `${PATCH.date} · version ${PATCH.version}`;
-  $("patchNav").innerHTML = PATCH.sections.map((s, i) => `<button data-pt="${i}" class="${i === patchTab ? "on" : ""}">${s.icon || ""} ${s.title}</button>`).join("");
-  const s = PATCH.sections[patchTab];
-  $("patchBody").innerHTML = (s.intro ? `<p class="pn-intro">${s.intro}</p>` : "") + (s.items || []).map(it => typeof it === "string" ? `<div class="pn-line">• ${it}</div>`
-    : `<div class="pn-item ${it.tag || ""}"><div class="pn-name"><b>${it.name}</b>${it.tag ? `<span class="pn-tag ${it.tag}">${{ nerf: "NERF", buff: "BUFF", ajust: "AJUSTÉ", new: "NOUVEAU" }[it.tag] || ""}</span>` : ""}</div>${(it.changes || []).map(c => `<div class="pn-ch">${c}</div>`).join("")}</div>`).join("");
+  $("patchNav").innerHTML = PATCH_TABS.map((s, i) => `<button data-pt="${i}" class="${i === patchTab ? "on" : ""}">${s.icon || ""} ${s.title}</button>`).join("");
+  const tab = PATCH_TABS[patchTab].title, all = tab === "Tout";
+  // version actuelle en haut ; plus bas, chaque version précédente sous un trait avec son numéro
+  $("patchBody").innerHTML = PATCH_VERS.map((V, vi) => {
+    const secs = all ? V.sections : V.sections.filter(s => s.title === tab); if (!secs.length) return "";
+    return (vi > 0 ? `<div class="pn-sep"><span>Version ${V.version} · ${V.date} — ${V.title}</span></div>` : "") + secs.map(s => (all ? `<h3 class="pn-h">${s.icon || ""} ${s.title}</h3>` : "") + patchSection(s)).join("");
+  }).join("") || `<p class="muted">Rien dans cette catégorie.</p>`;
 }
 $("patchNav").addEventListener("click", e => { const b = e.target.closest("[data-pt]"); if (!b) return; patchTab = +b.dataset.pt; audio.play("click"); renderPatch(); $("patchBody").scrollTop = 0; });
 $("patchClose").onclick = closePatch; $("patchBtn").onclick = () => openPatch();
@@ -802,7 +889,7 @@ show("patchDot", settings.seenPatch !== PATCH.version);
 const RANK = { [SKINS[0]?.rar]: 0, "#8b95a3": 0, "#4fd18b": 1, "#46b6ff": 2, "#a26bff": 3, "#ffa040": 4, "#ffe600": 5, base: 0, easy: 1, medium: 2, hard: 3, epic: 4, super: 5 };
 const RCOL = ["#8b95a3", "#4fd18b", "#46b6ff", "#a26bff", "#ffa040", "#ffe600"];
 /** Où obtenir un objet du passe de combat. */
-const passHow = (type, id) => { const r = PASS.REWARDS.find(x => x.type === type && x.id === id); return r ? { how: `Passe de combat — niveau ${r.lvl}`, rank: RANK[r.rar] ?? 3 } : null; };
+const passHow = (type, id) => { const r = PASS.REWARDS.find(x => x.type === type && x.id === id); if (r) return { how: `Passe de combat — niveau ${r.lvl}`, rank: RANK[r.rar] ?? 3 }; const z = DCH.REWARDS.find(x => x.type === type && x.id === id); return z ? { how: "Décharge — termine le niveau 5", rank: RANK[z.rar] ?? 4 } : null; };
 const shopRank = (type, id) => { const it = [...(shop?.items || [])].find(x => x.type === type && x.id === id); return it ? RANK[it.rar] : null; };
 const coatSw = id => COAT_SW[id] || coatSwatchCss(id) || "#333";
 /** Recherche dans le casier : sans accents ni majuscules. */
@@ -1099,7 +1186,7 @@ function showGameLoading(mapId, variant) {
   img.onerror = () => { if (!img.src.endsWith(base)) img.src = base; }; img.src = variant ? `img/maps/${mapId}@${variant}.jpg` : base;
   el.classList.toggle("custom", !!(ld && hasScene(ld)));
   if (ld && hasScene(ld)) loadingArt(ld, renderer).then(u => { if (u && !el.classList.contains("hidden")) img.src = u; }); // écran de chargement choisi dans le casier
-  $("glMap").textContent = (mapList.find(m => m.id === mapId)?.name || mapId) + (variant && VARIANTS[variant] ? " · " + VARIANTS[variant] : "");
+  $("glMap").textContent = (mapId === "decharge" ? "La Décharge" : mapList.find(m => m.id === mapId)?.name || mapId) + (variant && VARIANTS[variant] ? " · " + VARIANTS[variant] : "");
   $("glTip").innerHTML = "💡 " + TIPS[Math.floor(Math.random() * TIPS.length)]();
   el.classList.remove("hidden", "out"); loadT0 = performance.now(); $("glBar").style.width = "15%";
 }
@@ -1126,7 +1213,8 @@ async function enterGame(room) {
   game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId }); performance.mark("g:ready"); glProgress(0.9);
   // visible pour les autres seulement après 2 images réellement dessinées (décor, textures et shaders prêts)
   { const g0 = game, f0 = game.frame || 0, t0 = performance.now(); const wait = () => { if (game !== g0) return; if ((game.frame || 0) - f0 >= 3 || performance.now() - t0 > 4000) hideGameLoading(); else setTimeout(wait, 16); }; setTimeout(wait, 16); }
-  $("hudMap").textContent = "· " + (mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
+  $("hudMap").textContent = "· " + (room.state.map === "decharge" ? "La Décharge" : mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
+  document.querySelector(".hud-mode").firstChild.textContent = room.state.mode === "decharge" ? "DÉCHARGE " : "PLAYGROUND ";
   game.rtt = ping || 120; applyGraphics(); // niveaux détaillés (ombres, distance d'affichage…) appliqués à la carte
   game.onMatchEnd = () => { if (game) leaveGame(); }; // fin de partie en mode : retour au salon
   game.onInventory = open => { if (!open) lockPointer(20); syncInput(); };
@@ -1203,7 +1291,7 @@ function preloadSelectedMap() {
   clearTimeout(preloadTimer);
   preloadTimer = setTimeout(() => {
     if (state !== "lobby" || game) return;
-    const id = settings.pg.map || "conteneur", v = settings.pg.variant || "", key = id + "@" + v; if (key === preloadKey) return;
+    const dch = selectedMode === "decharge", id = dch ? "decharge" : settings.pg.map || "conteneur", v = dch ? "" : settings.pg.variant || "", key = id + "@" + v; if (key === preloadKey) return;
     const idle = window.requestIdleCallback || (f => setTimeout(f, 50));
     idle(async () => {
       if (state !== "lobby" || game) return;
@@ -1216,7 +1304,7 @@ function renderPgOptions() {
   preloadSelectedMap();
   drawMapPreview(settings.pg.map || "conteneur", settings.pg.variant || "");
   const o = settings.pg, leader = !party || party.leader === net.me?.id;
-  show("pgOptions", leader); show("pgNotLeader", !leader);
+  show("pgOptions", leader && selectedMode !== "decharge"); show("pgNotLeader", !leader && selectedMode !== "decharge"); // Décharge : carte imposée
   if (!mapList.some(m => m.id === o.map)) o.map = "conteneur";
   $("mapGrid").innerHTML = mapList.map(m => { const a = MAP_ART[m.id] || ["🗺️", "#2a3340", "#151a20"];
     return `<button class="map-card ${m.id === o.map ? "on" : ""}" data-map="${m.id}" style="--m1:${a[1]};--m2:${a[2]}"><i class="map-art">${a[0]}</i><b>${m.name}</b><span>${m.desc || ""}</span></button>`; }).join("");
@@ -1345,7 +1433,7 @@ addEventListener("blur", () => {
   syncInput(); focusMute();
 });
 document.addEventListener("mousedown", e => {
-  if (state === "game" && game?.invOpen) { if (!$("inventory").contains(e.target)) { e.preventDefault(); game.closeInventory(); } return; }
+  if (state === "game" && game?.invOpen) { if (!$("inventory").contains(e.target) && !$("dchBench").contains(e.target) && !$("dchEnd").contains(e.target)) { e.preventDefault(); game.closeInventory(); } return; }
   if (state !== "game" || locked() || settingsOpen() || modsOpen()) return;
   // clic n'importe où à côté du menu = reprendre
   if (panelOpen()) { if (!$("escPanel").contains(e.target) && !$("toasts").contains(e.target)) { e.preventDefault(); resume(); } return; }
@@ -1394,6 +1482,7 @@ document.addEventListener("keydown", e => {
   if (e.code !== "Escape" || isRebinding() || e.repeat) return;
   e.preventDefault();
   if (!$("patchModal").classList.contains("hidden")) { closePatch(); return; }
+  if (!$("dchModal").classList.contains("hidden")) { show("dchModal", false); audio.play("close"); return; }
   if (settingsOpen()) { closeSettings(); syncInput(); return; }
   if (modsOpen()) { closeMods(); syncInput(); if (!panelOpen()) relockOnKeyup = state === "game"; return; }
   if (game?.invOpen) { game.closeInventory(); relockOnKeyup = true; return; }

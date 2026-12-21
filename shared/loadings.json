@@ -72,5 +72,11 @@
   "name": "Origines : la légende",
   "rar": "epic",
   "pass": true
+ },
+ {
+  "id": "dch_ecran",
+  "name": "Décharge : la horde",
+  "rar": "epic",
+  "dch": true
  }
 ]

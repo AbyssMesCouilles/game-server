@@ -488,6 +488,11 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     }
     if (outside === "hills") ring(9, (a, ca, sa) => { const r = 30 + rnd() * 25, d = HALF + r * 0.6 + 25; const g = new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.32, 1); g.translate(ca * d, -2, sa * d); addStatic(g.toNonIndexed(), TH.snow ? lookMat("snow") : lookMat("grass")); });
   }
+  if (outside === "junk") { // casse : montagnes de ferraille au loin, puis les ruines d'une ville qui brûle
+    const rustA = lookMat("metalSheet", "6a3a22"), rustB = lookMat("metalSheet", "4a3a30"), ruin = new THREE.MeshStandardMaterial({ color: 0x1a1412, roughness: 0.95 }); ruin.userData.desc = "ruin";
+    ring(14, (a, ca, sa) => { const r = 14 + rnd() * 16, d = HALF + r * 0.55 + 6; const g = new THREE.SphereGeometry(r, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.45 + rnd() * 0.35, 1); g.translate(ca * d, -1, sa * d); addStatic(g.toNonIndexed(), rnd() < 0.5 ? rustA : rustB); });
+    ring(26, (a, ca, sa) => { const w = 10 + rnd() * 18, h = 12 + rnd() * 34, d = HALF + 70 + rnd() * 50; const geo = new THREE.BoxGeometry(w, h, w * 0.8); geo.rotateY(-a); geo.translate(ca * d, h / 2 - 2, sa * d); addStatic(geo, ruin); });
+  }
   if (outside === "plant") { // centrale : tours de refroidissement et pylônes au loin
     for (const [x, z, r] of [[-HALF - 45, -20, 16], [-HALF - 50, 25, 14], [HALF + 50, -35, 17]]) {
       const g = new THREE.CylinderGeometry(r * 0.72, r, 42, 24, 1, true); g.translate(x, 21, z); addStatic(g.toNonIndexed(), lookMat("paint", "c9c6bf"));
@@ -631,9 +636,38 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       pos[i * 3] = fx; pos[i * 3 + 1] = fy < roofAt(fx, fz) ? -9999 : fy; pos[i * 3 + 2] = fz; }
       geo.attributes.position.needsUpdate = true; });
   }
-  if (TH.lightning) { // orage : éclairs (la lumière ambiante s'emballe un instant)
-    const hemiL = scene.children.find(o => o.isHemisphereLight), base = hemiL?.intensity || 1; let next = 4 + Math.random() * 6, fl = 0;
-    updaters.push(dt => { next -= dt; if (next <= 0) { fl = 0.35; next = 5 + Math.random() * 9; } if (fl > 0) { fl -= dt; if (hemiL) hemiL.intensity = base * (fl > 0.25 || (fl > 0.1 && fl < 0.17) ? 4 : 1); } else if (hemiL) hemiL.intensity = base; });
+  if (TH.lightning) { // orage : éclairs (la lumière ambiante s'emballe un instant) ; « red » = ciel en feu de la Décharge
+    const hemiL = scene.children.find(o => o.isHemisphereLight), base = hemiL?.intensity || 1, red = TH.lightning === "red", baseCol = hemiL?.color.clone(); let next = 4 + Math.random() * 6, fl = 0;
+    updaters.push(dt => { next -= dt; if (next <= 0) { fl = 0.35; next = (red ? 8 : 5) + Math.random() * 9; } if (fl > 0) { fl -= dt; const on = fl > 0.25 || (fl > 0.1 && fl < 0.17); if (hemiL) { hemiL.intensity = base * (on ? (red ? 3 : 4) : 1); if (red) hemiL.color.setHex(on ? 0xff7a5a : baseCol.getHex()); } } else if (hemiL) { hemiL.intensity = base; if (red) hemiL.color.copy(baseCol); } });
+  }
+  if (TH.ash && !lite) { // cendres grises qui tombent et braises qui montent (deux nuages de points autour de la caméra)
+    const N = 1400, R = 22, H = 14, pos = new Float32Array(N * 3), seeds = new Float32Array(N * 4);
+    for (let i = 0; i < N; i++) { seeds[i * 4] = (Math.random() * 2 - 1) * R; seeds[i * 4 + 1] = Math.random() * H; seeds[i * 4 + 2] = (Math.random() * 2 - 1) * R; seeds[i * 4 + 3] = Math.random() * 6; }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x8a8480, size: 0.06, transparent: true, opacity: 0.75, depthWrite: false })); pts.frustumCulled = false; scene.add(pts);
+    const E = 140, epos = new Float32Array(E * 3), eseed = new Float32Array(E * 4);
+    for (let i = 0; i < E; i++) { eseed[i * 4] = (Math.random() * 2 - 1) * R; eseed[i * 4 + 1] = Math.random() * H; eseed[i * 4 + 2] = (Math.random() * 2 - 1) * R; eseed[i * 4 + 3] = Math.random() * 6; }
+    const egeo = new THREE.BufferGeometry(); egeo.setAttribute("position", new THREE.BufferAttribute(epos, 3));
+    const emb = new THREE.Points(egeo, new THREE.PointsMaterial({ color: 0xff7a2a, size: 0.09, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending })); emb.frustumCulled = false; scene.add(emb);
+    let t = 0;
+    updaters.push((dt, cam) => { t += dt;
+      for (let i = 0; i < N; i++) { const ph = seeds[i * 4 + 3], y = ((seeds[i * 4 + 1] - t * 0.7) % H + H) % H; pos[i * 3] = cam.x + seeds[i * 4] + Math.sin(t * 0.5 + ph) * 0.9; pos[i * 3 + 1] = cam.y - 4 + y; pos[i * 3 + 2] = cam.z + seeds[i * 4 + 2] + Math.cos(t * 0.4 + ph) * 0.9; }
+      for (let i = 0; i < E; i++) { const ph = eseed[i * 4 + 3], y = ((eseed[i * 4 + 1] + t * 1.1) % H + H) % H; epos[i * 3] = cam.x + eseed[i * 4] + Math.sin(t * 1.3 + ph) * 0.5; epos[i * 3 + 1] = cam.y - 3 + y; epos[i * 3 + 2] = cam.z + eseed[i * 4 + 2] + Math.cos(t * 1.1 + ph) * 0.5; }
+      geo.attributes.position.needsUpdate = true; egeo.attributes.position.needsUpdate = true; emb.material.opacity = 0.6 + 0.3 * Math.sin(t * 7); });
+  }
+  if (TH.apoc) { // ciel de fin du monde : dégradé sang et braise (remplace le ciel physique, trop clair)
+    const c = document.createElement("canvas"); c.width = 16; c.height = 256; const g = c.getContext("2d"), gr = g.createLinearGradient(0, 0, 0, 256);
+    for (const [k, col] of [[0, "#050202"], [0.22, "#14060a"], [0.36, "#2e0c08"], [0.44, "#6a1a0c"], [0.485, "#b8401a"], [0.5, "#7a2a12"], [0.56, "#2a1410"], [1, "#0a0605"]]) gr.addColorStop(k, col);
+    g.fillStyle = gr; g.fillRect(0, 0, 16, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; scene.background = t;
+  }
+  if (TH.apoc && !lite) { // ciel apocalyptique : soleil rouge voilé, nuages de fumée qui dérivent, lueurs d'incendies à l'horizon
+    const tex = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"); for (let i = 0; i < 22; i++) { const x = 30 + Math.random() * 68, y = 30 + Math.random() * 68, r = 16 + Math.random() * 30, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, "rgba(255,255,255,0.5)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    const glowT = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.35, "rgba(255,255,255,0.45)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    const spr = (map, color, op, blend = THREE.NormalBlending) => new THREE.Sprite(new THREE.SpriteMaterial({ map, color, transparent: true, opacity: op, depthWrite: false, fog: false, blending: blend }));
+    const sunS = spr(glowT, 0xff4a1a, 0.85, THREE.AdditiveBlending); sunS.position.copy(sunDir).multiplyScalar(240); sunS.scale.setScalar(70); scene.add(sunS);
+    const clouds = []; for (let i = 0; i < 22; i++) { const s = spr(tex, new THREE.Color().setHSL(0.03, 0.45, 0.08 + Math.random() * 0.1), 0.55 + Math.random() * 0.3); const a = Math.random() * Math.PI * 2, r = 150 + Math.random() * 90; s.position.set(Math.cos(a) * r, 30 + Math.random() * 45, Math.sin(a) * r); s.scale.set(90 + Math.random() * 70, 40 + Math.random() * 30, 1); s.userData = { a, r, sp: (Math.random() - 0.5) * 0.004 }; scene.add(s); clouds.push(s); }
+    const fires = []; for (let i = 0; i < 9; i++) { const s = spr(glowT, new THREE.Color().setHSL(0.04 + Math.random() * 0.04, 1, 0.5), 0.5, THREE.AdditiveBlending); const a = Math.random() * Math.PI * 2, r = 190 + Math.random() * 40; s.position.set(Math.cos(a) * r, 4 + Math.random() * 6, Math.sin(a) * r); s.scale.set(70 + Math.random() * 50, 26 + Math.random() * 16, 1); scene.add(s); fires.push(s); }
+    let t = 0; updaters.push(dt => { t += dt; for (const s of clouds) { s.userData.a += s.userData.sp * dt; s.position.x = Math.cos(s.userData.a) * s.userData.r; s.position.z = Math.sin(s.userData.a) * s.userData.r; } for (let i = 0; i < fires.length; i++) fires[i].material.opacity = 0.4 + 0.15 * Math.sin(t * 1.7 + i * 2.3); });
   }
   update = updaters.length ? (dt, cam) => { for (const f of updaters) f(dt, cam); } : null;
   return { update, scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP };

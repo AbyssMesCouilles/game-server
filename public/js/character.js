@@ -64,6 +64,7 @@ export const EMOTES = [
   { id: "yoga", label: "Yoga", icon: "🧘", dur: 7, quest: true },
   { id: "s0_parade", label: "Parade", icon: "🎖️", dur: 5, music: true, quest: true, pass: true },
   { id: "s0_trophee", label: "Trophée", icon: "🏆", dur: 5, music: true, quest: true, pass: true },
+  { id: "dch_rise", label: "Réveil des morts", icon: "🧟", dur: 4.6, music: true, quest: true, dch: true },
   { id: "salute", label: "Salut", icon: "🫡", dur: 2.2 },
   { id: "clap", label: "Bravo", icon: "👏", dur: 2.4 },
   { id: "shrug", label: "Bof", icon: "🤷", dur: 1.8 },
@@ -390,6 +391,14 @@ function emotePose(id, t) {
       const f = s(t * 10), p = Math.max(0, s(t * 5));
       return { arms: { R: [V(-0.7, -0.2 + 0.4 * f, 0.1), V(0.5, 0.2, 0.6)], L: [V(0.7, -0.2 + 0.4 * f, 0.1), V(-0.5, 0.2, 0.6)] }, legs: { R: [V(-0.25, -0.9, 0.3 * p), V(0, -1, -0.3 * p)], L: [V(0.25, -0.9, 0.3 * (1 - p)), V(0, -1, -0.3 * (1 - p))] },
         head: [-0.35 * p, 0], spine: [0.25 * p, 0], bob: 0.05 * Math.abs(f), drop: 0.08 }; }
+    case "dch_rise": { // sort de terre en griffant, se redresse par à-coups, craque la nuque puis rugit bras levés
+      const k1 = smooth(Math.min(1, t / 0.3)), rise = smooth(Math.min(1, Math.max(0, (t - 1.3) / 1.3))), jerk = Math.floor(rise * 5) / 5, roar = smooth(Math.min(1, Math.max(0, (t - 3.0) / 0.35))) * out, claw = s(t * 9);
+      const drop = 0.78 * (1 - jerk) * k1, low = drop > 0.05;
+      const arms = t < 1.4 ? { R: [V(-0.25, 0.85 + 0.1 * claw, 0.35), V(-0.15, 0.95, 0.25 + 0.2 * claw)], L: [V(0.25, 0.85 - 0.1 * claw, 0.35), V(0.15, 0.95, 0.25 - 0.2 * claw)] }
+        : roar > 0.02 ? { R: [V(-0.75, 0.6, 0.15), V(-0.5, 0.85, 0.1)], L: [V(0.75, 0.6, 0.15), V(0.5, 0.85, 0.1)] }
+        : { R: [V(-0.15, 0.05, 1), V(-0.1, 0, 1)], L: [V(0.15, 0.1, 1), V(0.1, 0.05, 1)] };
+      return { drop, pitch: 0.45 * (1 - rise) * k1, arms, legs: low ? { R: [V(-0.3, -0.45, 0.85), V(0.05, -0.9, -0.4)], L: [V(0.3, -0.45, 0.85), V(-0.05, -0.9, -0.4)] } : undefined,
+        head: [roar > 0.02 ? -0.6 * roar : t < 1.4 ? -0.5 : 0.35, t > 2.6 && t < 3.0 ? 0.7 : 0.15 * s(t * 2)], spine: [roar > 0.02 ? -0.25 * roar : 0.2, 0], roll: 0.1 * s(t * 3) * (1 - roar), bob: t < 1.4 ? 0.03 * Math.abs(claw) : 0 }; }
     case "zombie": { // bras tendus devant, tête penchée, démarche raide qui tangue
       const w = s(t * 3);
       return { arms: { R: [V(-0.15, 0.05, 1), V(-0.1, 0, 1)], L: [V(0.15, 0.1, 1), V(0.1, 0.05, 1)] }, legs: { R: [V(-0.12, -1, 0.25 * w), V(0, -1, 0)], L: [V(0.12, -1, -0.25 * w), V(0, -1, 0)] },
@@ -736,7 +745,7 @@ HEAL_ANIMS.regenpatch = track([
   { t: 1, R: REST_R, head: [0, 0], spine: [0, 0] },
 ]);
 // adrénaline : l'injecteur levé, planté d'un coup sec dans la cuisse, on serre les dents
-HEAL_ANIMS.adrenaline = HEAL_ANIMS.superadrenaline = track([
+HEAL_ANIMS.adrenaline = HEAL_ANIMS.superadrenaline = HEAL_ANIMS.steroids = track([
   { t: 0, R: [[-0.3, -0.25, 0.9], [0.1, 0.55, 0.85]], head: [-0.25, 0], spine: [0.08, 0] },
   { t: 0.3, R: [[-0.35, -0.55, 0.75], [-0.05, 0.4, 0.92]], head: [-0.45, -0.1], spine: [0.18, 0] },
   { t: 0.45, R: [[-0.4, -0.85, 0.35], [-0.05, -0.97, 0.25]], head: [-0.55, -0.15], spine: [0.25, 0.05], mouth: 0.6, ease: 0 },
@@ -827,6 +836,9 @@ function rawAim(bone, child, want) {
 
 // Three parcourt aussi les descendants des groupes masqués. Hors champ,
 // conserver le squelette tel quel, sauf mise à jour explicitement demandée.
+// os gonflés par les stéroïdes : [nom, x, y, z] (épaisseur, longueur, profondeur) ; le cou compense le torse
+let ROID_TEX = null;
+const ROID_BONES = [["Spine2", 1.32, 1.08, 1.35], ["Neck", 0.76, 0.93, 0.74], ["LeftArm", 1.28, 1.04, 1.28], ["RightArm", 1.28, 1.04, 1.28], ["LeftForeArm", 1.12, 1, 1.12], ["RightForeArm", 1.12, 1, 1.12], ["LeftHand", 1.2, 1.1, 1.2], ["RightHand", 1.2, 1.1, 1.2]];
 class CharacterRoot extends THREE.Group {
   updateMatrixWorld(force) {
     if (this.visible || force) super.updateMatrixWorld(force);
@@ -1042,6 +1054,14 @@ export class Character {
     }
     this.adrenFx.material.color.setHex(k >= 2 ? 0xffc030 : 0xfff060);
   }
+  /** Stéroïdes (mode Décharge) : torse et bras gonflés, halo rouge. Appliqué après l'animation à chaque mise à jour. */
+  setRoid(k) {
+    this.roidOn = k || 0;
+    if (!k) { if (this.roidFx) { this.roidFx.removeFromParent(); this.roidFx.material.dispose(); this.roidFx = null; } for (const n of ROID_BONES) this.bones?.[n[0]]?.scale.set(1, 1, 1); return; }
+    if (!this.roidFx) { ROID_TEX ||= (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 4, 32, 32, 32); gr.addColorStop(0, "rgba(255,60,30,0.55)"); gr.addColorStop(0.5, "rgba(220,20,10,0.25)"); gr.addColorStop(1, "rgba(160,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+      this.roidFx = new THREE.Sprite(new THREE.SpriteMaterial({ map: ROID_TEX, color: 0xff2a1a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.18 })); this.roidFx.scale.set(1.5, 2.1, 1); this.roidFx.position.y = 1.05; this.root.add(this.roidFx); }
+  }
+  applyRoid() { if (!this.roidOn || !this.bones) return; for (const [n, x, y, z] of ROID_BONES) this.bones[n]?.scale.set(x, y, z); if (this.roidFx) this.roidFx.material.opacity = 0.12 + 0.07 * Math.sin(performance.now() / 120); }
   setAimPitch(p) { this.aimPitch = p; }
   setAiming(on) { this.aiming = on; }
   /** Direction du déplacement par rapport au regard (radians) : jambes orientées dans le sens de la marche, buste vers l'avant. */
@@ -1810,3 +1830,6 @@ function buildJetpack() {
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   g.visible = false; return g;
 }
+
+// Stéroïdes : les os gonflés sont réappliqués après chaque mise à jour de l'animation (qui les remettrait à zéro)
+{ const up = Character.prototype.update; Character.prototype.update = function (dt, speed) { const r = up.call(this, dt, speed); if (this.roidOn) this.applyRoid(); return r; }; }

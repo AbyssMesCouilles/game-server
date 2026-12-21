@@ -135,7 +135,7 @@ function healGain(H, hp, sh, ar = 0, mhp = 100, fx = null) {
   return { hp: H.amount ? Math.max(0, Math.min(Math.round(H.amount * kh), capH - hp)) : 0, sh: H.shield ? Math.max(0, Math.min(Math.round(H.shield * ks), capS - sh)) : 0 };
 }
 /** Soin utile maintenant ? (adrénaline et café : toujours ; patch : seulement s'il manque de la vie) */
-const healUseful = (H, hp, sh, ar = 0, mhp = 100) => { if (H.boost || H.adren) return true; if (H.regen) return hp < mhp; const g = healGain(H, hp, sh, ar, mhp); return g.hp > 0 || g.sh > 0 || g.ar > 0; };
+const healUseful = (H, hp, sh, ar = 0, mhp = 100) => { if (H.boost || H.adren || H.roid) return true; if (H.regen) return hp < mhp; const g = healGain(H, hp, sh, ar, mhp); return g.hp > 0 || g.sh > 0 || g.ar > 0; };
 /** Gilet pare-balles : il encaisse ARMOR_CUT des dégâts (après le bouclier) et s'use d'autant de points que les dégâts reçus. */
 const ARMOR_CUT = 0.45;
 

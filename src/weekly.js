@@ -37,13 +37,13 @@ for (const [cat, label] of [["ar", "au fusil d'assaut"], ["smg", "au pistolet-mi
   add("cat_" + cat, "killsCat." + cat, "Spécialiste", n => `Fais ${pl(n, "élimination")} ${label}.`, [3, 6, 12]);
 // armes précises
 for (const [k, w] of Object.entries(S.W)) {
-  if (!w.spawn || w.cat === "heal" || k === "nanmidas" || k === "smoke" || k === "shock") continue;
+  if (!w.spawn || w.mode || w.cat === "heal" || k === "nanmidas" || k === "smoke" || k === "shock") continue;
   const rare = w.spawn <= 2 || (w.rarities && w.rarities.every(r => r === "epic" || r === "legendary"));
   add("w_" + k, "killsW." + k, w.name, n => `Fais ${pl(n, "élimination")} avec : ${w.name}.`, rare ? [1, 2, 4] : [2, 4, 8]);
 }
 // soins précis
 for (const [k, w] of Object.entries(S.W)) {
-  if (w.cat !== "heal") continue;
+  if (w.cat !== "heal" || w.mode) continue; // objets du mode Décharge : pas dans les quêtes hebdo (catalogue de la semaine inchangé)
   const rare = w.spawn < 3;
   add("h_" + k, "healsW." + k, w.name, n => `Utilise ${n} fois : ${w.name}.`, rare ? [1, 2, 3] : w.stack > 4 ? [6, 12, 25] : [3, 6, 12]);
 }

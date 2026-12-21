@@ -2145,6 +2145,157 @@
     "superlegendary"
    ],
    "spawn": 0.9
+  },
+  "meat": {
+   "name": "Bout de viande",
+   "cat": "throw",
+   "arch": "throw",
+   "hold": "1h",
+   "stack": 3,
+   "cd": 700,
+   "dmg": 0,
+   "proj": {
+    "kind": "meat",
+    "speed": 17,
+    "grav": 15.3,
+    "bounce": 0.2,
+    "bounces": 5,
+    "radius": 0.12,
+    "life": 6
+   },
+   "rarities": [
+    "common"
+   ],
+   "snd": "grenade",
+   "spawn": 0,
+   "mode": "decharge"
+  },
+  "steroids": {
+   "name": "Stéroïdes",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 2,
+   "heal": {
+    "time": 0.8,
+    "mobile": true,
+    "quick": true,
+    "roid": 15
+   },
+   "rarities": [
+    "epic"
+   ],
+   "spawn": 0,
+   "mode": "decharge"
+  },
+  "c4": {
+   "name": "C4",
+   "cat": "throw",
+   "arch": "throw",
+   "hold": "1h",
+   "stack": 5,
+   "cd": 600,
+   "dmg": 260,
+   "proj": {
+    "kind": "c4",
+    "speed": 14,
+    "grav": 12,
+    "radius": 0.1,
+    "life": 900,
+    "explode": {
+     "r": 5.5,
+     "dmg": 260
+    }
+   },
+   "rarities": [
+    "rare"
+   ],
+   "snd": "grenade",
+   "spawn": 0,
+   "mode": "decharge"
+  },
+  "zbow": {
+   "name": "Arc de l'archer pourri",
+   "cat": "special",
+   "arch": "projectile",
+   "hold": "2h",
+   "dmg": 75,
+   "head": 2.2,
+   "cd": 350,
+   "mag": 1,
+   "reload": 0.55,
+   "reloadMode": "single",
+   "proj": {
+    "kind": "zarrow",
+    "speed": 52,
+    "grav": 5,
+    "radius": 0.08,
+    "life": 4
+   },
+   "spread": {
+    "hip": 0.025,
+    "aim": 0.002,
+    "move": 0.025,
+    "sprint": 0.05,
+    "air": 0.06
+   },
+   "kick": 0.03,
+   "bloom": 0,
+   "zoom": 0.5,
+   "loud": 0.15,
+   "snd": "bow",
+   "builtin": {
+    "muzzle": "silencer"
+   },
+   "rarities": [
+    "rare"
+   ],
+   "spawn": 0,
+   "mode": "decharge"
+  },
+  "zombifier": {
+   "name": "Le Zombifier",
+   "cat": "launcher",
+   "arch": "projectile",
+   "hold": "2h",
+   "dmg": 240,
+   "cd": 700,
+   "mag": 2,
+   "reload": 2.4,
+   "reloadMode": "single",
+   "reloadAnim": "rocket",
+   "proj": {
+    "kind": "zrocket",
+    "speed": 30,
+    "grav": 0,
+    "radius": 0.18,
+    "life": 4,
+    "homing": 1.1,
+    "explode": {
+     "r": 6.5,
+     "dmg": 240
+    }
+   },
+   "spread": {
+    "hip": 0.02,
+    "aim": 0.004,
+    "move": 0.02,
+    "sprint": 0.03,
+    "air": 0.04
+   },
+   "kick": 0.18,
+   "kickSide": 0.04,
+   "bloom": 0,
+   "zoom": 0.6,
+   "move": 0.9,
+   "loud": 1.8,
+   "snd": "zombifier",
+   "rarities": [
+    "legendary",
+    "superlegendary"
+   ],
+   "spawn": 0,
+   "mode": "decharge"
   }
  },
  "modSlots": {

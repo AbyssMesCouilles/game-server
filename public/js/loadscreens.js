@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { Character } from "./character.js";
 import { cacheGet, cachePut } from "./diskcache.js";
 import LOADINGS from "../../shared/loadings.json";
+import { ZombieModel, poseHuman, posePig, ST as ZST } from "./zombies.js";
 export { LOADINGS };
 
 const W = 1920, H = 1080, VER = "ld4";
@@ -47,6 +48,16 @@ function hexPortal(y) { const g = new THREE.Group(); for (let i = 0; i < 3; i++)
 function moneyRain(n) { const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0x5ab86a, side: THREE.DoubleSide, roughness: 0.8 }); for (let i = 0; i < n; i++) { const b = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.14), m); b.position.set((Math.random() - 0.5) * 6, 0.3 + Math.random() * 3.2, (Math.random() - 0.5) * 3); b.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6); g.add(b); } return g; }
 function flakes(n, color = 0xffffff, size = 0.06) { const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color }); for (let i = 0; i < n; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(size * (0.5 + Math.random()), 6, 4), m); s.position.set((Math.random() - 0.5) * 16, Math.random() * 7, -6 + Math.random() * 10); g.add(s); } return g; }
 function stars(n) { const g = new THREE.BufferGeometry(), p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, e = Math.random() * 1.2 - 0.1, r = 60; p.set([Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r + 5, Math.sin(a) * Math.cos(e) * r - 20], i * 3); } g.setAttribute("position", new THREE.BufferAttribute(p, 3)); return new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 0.18, sizeAttenuation: true })); }
+
+/** Zombie de la Décharge figé dans une pose (pour les écrans de chargement). */
+function zombie(type, x, z, ry, st = 1, t = 0.6, lost = 0) {
+  const m = new ZombieModel(type, Math.floor(x * 7 + z * 3) & 7); m.root.position.set(x, 0, z); m.root.rotation.y = ry; if (lost) m.setLost(lost);
+  const A = { t, phase: t * 3, speed: st === 2 ? 5 : 1.2, st, k: 0.8, seed: (Math.abs(x * 13 + z) % 1), atkT: -1, atkDur: 1, flinch: 0, fx: 0, fz: 0, snap: true };
+  for (let i = 0; i < 4; i++) (type === "pig" ? posePig : poseHuman)(m, A, 1);
+  m.root.traverse(o => { if (o.isMesh) o.castShadow = true; }); return m.root;
+}
+function junk(x, z, s = 1) { const g = new THREE.Group(), cols = [0x6a3a22, 0x4a3a30, 0x7a5a3a, 0x3a3a38]; for (let i = 0; i < 9; i++) g.add(mesh(new THREE.BoxGeometry((0.6 + Math.random()) * s, (0.3 + Math.random() * 0.6) * s, (0.5 + Math.random()) * s), mat(cols[i % 4], { roughness: 0.7, metalness: 0.4 }), x + (Math.random() - 0.5) * 2.4 * s, (0.2 + Math.random() * 1.4) * s, z + (Math.random() - 0.5) * 2 * s, Math.random(), Math.random() * 3, Math.random())); return g; }
+function fireBarrel(x, z) { const g = new THREE.Group(); g.add(mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 14), mat(0x4a2a1a, { metalness: 0.5 }), x, 0.45, z)); g.add(glowSprite(0xff7a20, 1.6, 0.9).translateX(x).translateY(1.15).translateZ(z), glowSprite(0xff3a10, 4, 0.35).translateX(x).translateY(1.3).translateZ(z)); return g; }
 
 // ---------- scènes ----------
 // chaque scène : ciel (dégradé), sol, lumières, décor, personnages { skin, emote, at, x, z, ry, weapon, bag, walk }, caméra, retouches
@@ -99,6 +110,12 @@ const SCENES = {
     pedestal: true, props: () => [glowSprite(0x7af0ff, 12, 0.35).translateY(3).translateZ(-3), stars(500)], title: "SAISON 0 · ORIGINES", sub: "La légende",
     chars: [{ skin: "sentinelle", emote: "s0_trophee", at: 1.6, x: 0, y: 0.9, z: -0.3, ry: 0.1 }],
     cam: [[0, 1.7, 6.0], [0, 1.9, -0.5]], fov: 36, bloom: true },
+  // Décharge : la horde déborde du cercle de ferraille (récompense du niveau 5)
+  dch_ecran: { sky: [[0, "#160404"], [0.45, "#5a120a"], [0.75, "#c84a1c"], [1, "#ff9a4a"]], ground: 0x3a2a1e, fog: [0x5a1c10, 12, 55], hemi: [0xffa070, 0x2a140c, 1.35], key: [0xff7a3a, 4.2, [-5, 6, 6]], rim: [0x7aff3a, 2.2, [6, 3, 4]],
+    sun: [0xff3a10, [-8, 6, -40], 30], title: "DÉCHARGE", sub: "La horde", titleCols: ["#ff5a2a", "#9aff5a"],
+    props: () => [junk(-5.2, -4.5, 1.4), junk(5.6, -5.5, 1.6), fireBarrel(-3.2, -2.2), fireBarrel(4.2, -1.6), zombie("boss", 0.4, -6.2, 0.15, ZST.ROAR, 0.8), zombie("bullie", -2.8, -3.4, 0.5, ZST.WALK, 0.4), zombie("walker", 2.4, -2.6, -0.4, ZST.WALK, 1.3), zombie("sprinter", -0.9, -1.6, 0.25, ZST.RUN, 0.3), zombie("walker", 3.4, -0.6, -0.8, ZST.WALK, 2.1, 1), zombie("pig", -3.6, -0.4, 0.7, ZST.CHARGE, 0.5), zombie("archer", 5, -3.2, -0.6, ZST.DRAW, 0.9)],
+    chars: [{ skin: "revenant", emote: "dch_rise", at: 3.3, x: -1.6, z: 1.1, ry: 0.25 }, { skin: "commando", weapon: "zombifier", x: 1.5, z: 1.6, ry: Math.PI - 0.35, aim: true }],
+    cam: [[0.3, 1.45, 6.6], [0, 1.4, -1.5]], fov: 42, bloom: true },
 };
 
 function build(def) {
@@ -141,7 +158,7 @@ function grade(cv, def) {
   if (def.letterbox) { g.fillStyle = "#000"; g.fillRect(0, 0, W, 90); g.fillRect(0, H - 90, W, 90); }
   if (def.title) {
     g.textAlign = "right"; g.shadowColor = "rgba(122,240,255,0.8)"; g.shadowBlur = 24;
-    g.font = "700 64px Rajdhani, sans-serif"; const grd = g.createLinearGradient(W - 900, 0, W - 80, 0); grd.addColorStop(0, "#7af0ff"); grd.addColorStop(1, "#ff6ad5"); g.fillStyle = grd; g.fillText(def.title, W - 80, 150);
+    g.font = "700 64px Rajdhani, sans-serif"; const grd = g.createLinearGradient(W - 900, 0, W - 80, 0); grd.addColorStop(0, def.titleCols?.[0] || "#7af0ff"); grd.addColorStop(1, def.titleCols?.[1] || "#ff6ad5"); g.fillStyle = grd; g.fillText(def.title, W - 80, 150);
     g.shadowBlur = 0; g.font = "600 34px Rajdhani, sans-serif"; g.fillStyle = "rgba(255,255,255,0.85)"; g.fillText(def.sub.toUpperCase(), W - 82, 196);
   }
 }

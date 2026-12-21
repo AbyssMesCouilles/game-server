@@ -91,6 +91,14 @@ function beacon(x, y, z, color = 0xff8a10) {
   return { root: g, update(dt) { pivot.rotation.y += dt * 4; s.material.opacity = 0.4 + 0.4 * Math.abs(Math.sin(pivot.rotation.y)); } };
 }
 
+/** Colonne de fumée noire qui monte (incendie lointain). */
+function smokeColumn(x, z) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); const puffs = [];
+  for (let i = 0; i < 9; i++) { const s = sprite(0x1a1210, 14, THREE.NormalBlending, 0.6); s.material.color.setHex(0x16100e); s.material.fog = false; puffs.push({ s, p: i / 9 }); g.add(s); }
+  const base = sprite(0xff5a1a, 22, THREE.AdditiveBlending, 0.5); base.position.y = 3; base.material.fog = false; g.add(base);
+  return { root: g, far: true, update(dt) { for (const P of puffs) { P.p += dt * 0.04; if (P.p > 1) P.p -= 1; P.s.position.set(Math.sin(P.p * 6) * 4 + P.p * 10, 6 + P.p * 70, Math.cos(P.p * 5) * 3); P.s.scale.setScalar(10 + P.p * 40); P.s.material.opacity = 0.65 * (1 - P.p); } base.material.opacity = 0.4 + Math.random() * 0.15; } };
+}
+
 // ---------- par carte ----------
 const SPOTS = {
   farm: w => [...[[22, -28], [24, -26], [27, -29], [25, -30], [21, -25], [28, -26], [23, -31]].map(([x, z]) => chicken(x, z)), ...[[-14, -14], [-13, -10], [-15, -11]].map(([x, z]) => chicken(x, z, false)), bird(10, 0, { color: 0x222222, y: 14, r: 14 }), bird(-10, 20, { color: 0x222222, y: 16, r: 10 })],
@@ -104,6 +112,18 @@ const SPOTS = {
   construction: w => [beacon(-24, 2.6, -10), beacon(21, 2.6, -3), beacon(1, 2.6, -31), bird(0, 0, { color: 0x444444, y: 20, r: 12 })],
   nightparking: w => [beacon(-41, 1.6, -32, 0x2a6aff), beacon(-39.6, 1.6, -32, 0xff2a2a)],
   war: w => [bird(0, 0, { color: 0x111111, y: 18, r: 20, speed: 0.3 }), bird(-20, 10, { color: 0x111111, y: 20, r: 14, speed: 0.35 })],
+  // Décharge : bidons enflammés autour du cercle (hors des couloirs des zombies), corbeaux, colonnes de fumée au loin
+  decharge: w => {
+    const out = [], gates = [-Math.PI / 2, Math.PI / 6, (5 * Math.PI) / 6];
+    const inCor = (x, z) => gates.some(a => { const al = x * Math.cos(a) + z * Math.sin(a), lat = -x * Math.sin(a) + z * Math.cos(a); return al > 0 && Math.abs(lat) < 5.5; });
+    for (const [deg, r] of [[-30, 27], [90, 27], [210, 27], [-55, 35], [115, 34], [185, 36], [10, 36], [255, 33]]) {
+      const a = deg / 180 * Math.PI, x = Math.cos(a) * r, z = Math.sin(a) * r; if (inCor(x, z)) continue;
+      const f = makeFire("barrel"); f.root.position.set(x, 0, z); out.push(f);
+    }
+    for (let i = 0; i < 5; i++) out.push(bird(0, 0, { color: 0x0a0a0c, y: 16 + i * 2, r: 12 + i * 4, speed: 0.3 + i * 0.05 }));
+    for (const [x, z] of [[-70, -40], [60, -65], [75, 45], [-55, 70]]) out.push(smokeColumn(x, z));
+    return out;
+  },
 };
 
 /** Vie décorative de la carte : animaux, gyrophares, front lointain. update(dt, positionCaméra, joueurs) à chaque image. */
@@ -115,7 +135,7 @@ export function buildAmbient(mapId, scene, half, audio) {
   return {
     update(dt, cam, players) {
       acc += dt; if (acc < 1 / 45) return; const step = acc; acc = 0; // 45 fois par seconde au plus
-      for (const o of list) { if (cam && o.root.position.distanceToSquared(cam) > 8100) { o.root.visible = false; continue; } o.root.visible = true; o.update(step, cam, players); }
+      for (const o of list) { if (cam && !o.far && o.root.position.distanceToSquared(cam) > 8100) { o.root.visible = false; continue; } o.root.visible = true; o.update(step, cam, players); }
       front?.update(step);
     },
     dispose() { for (const o of list) { o.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); o.root.removeFromParent(); } front?.dispose(); },

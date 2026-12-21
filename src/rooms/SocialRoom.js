@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const { Room } = require("colyseus");
 const accounts = require("../accounts");
 const registry = require("../registry");
+const DCH = require("../../shared/decharge");
 const progression = require("../progression");
 
 class SocialRoom extends Room {
@@ -60,6 +61,13 @@ class SocialRoom extends Room {
       for (const r of require("../../shared/pass").REWARDS) progression.grant(me, r);
       me.coins = (me.coins || 0) + 5000; me.skills.pts += 50; me.skills.earned += 50; // tests locaux : pièces et points de compétence
       accounts.save(me); this.sendMe(client, me);
+    });
+    // tests locaux : niveau de Décharge atteint (et récompenses du niveau 5)
+    if (!process.env.RENDER && process.env.NODE_ENV !== "production") this.onMessage("debug:dch", (client, n) => {
+      const me = client.userData.acc; progression.ensure(me); me.decharge ||= { done: 0, best: {}, infWave: 0 };
+      me.decharge.done = Math.max(0, Math.min(5, Number(n) || 0)); me.stats.zdone = me.decharge.done;
+      if (me.decharge.done >= 5) for (const r of DCH.REWARDS) progression.grant(me, r);
+      accounts.save(me); this.sendMe(client, me); this.pushParty(this.parties.get(this.online.get(me.id)?.partyId));
     });
     // Mods d'armes : un par emplacement, seulement s'il est débloqué et compatible
     this.onMessage("mod:equip", (client, m = {}) => {
@@ -240,6 +248,29 @@ class SocialRoom extends Room {
       party.spec ||= new Set(); if (on) party.spec.add(me.id); else party.spec.delete(me.id);
       this.pushParty(party);
     });
+    // ---- Décharge : le chef choisit le niveau (ou l'infini), tout le salon le voit ----
+    this.onMessage("party:dsel", (client, o = {}) => {
+      const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);
+      if (!party || party.leader !== me.id) return;
+      party.dsel = o && o.off ? null : o && o.inf ? { inf: true } : { lvl: Math.max(1, Math.min(5, Number(o.lvl) || 1)) };
+      this.pushParty(party);
+    });
+    this.onMessage("dch:start", (client, o = {}) => {
+      const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);
+      if (!party || party.leader !== me.id) return;
+      progression.ensure(me);
+      const present = [...party.members].filter(id => this.online.has(id) && !(party.spec || new Set()).has(id)).map(id => accounts.byId.get(id)).filter(Boolean);
+      if (present.length > 4) return client.send("toast", { type: "error", text: "Décharge : 4 joueurs au maximum." });
+      if (o.inf) {
+        const locked = present.filter(a => !DCH.infUnlocked(a));
+        if (locked.length) return client.send("toast", { type: "error", text: `Mode Infini impossible : ${locked.map(a => a.name).join(", ")} n'${locked.length > 1 ? "ont" : "a"} pas terminé le niveau ${DCH.INF_UNLOCK}.` });
+        return client.send("dch:go", { inf: true });
+      }
+      const lvl = Math.max(1, Math.min(5, Number(o.lvl) || 1));
+      if (lvl > DCH.levelOfAcc(me)) return client.send("toast", { type: "error", text: `Tu n'as pas encore débloqué le niveau ${lvl}.` });
+      for (const a of present) if (a.id !== me.id && DCH.levelOfAcc(a) < lvl) this.notify(a.id, { type: "info", text: `⚠️ Tu es niveau ${DCH.levelOfAcc(a)} et tu vas lancer le niveau ${lvl} de Décharge (une victoire ne débloque que ton niveau suivant).` });
+      client.send("dch:go", { lvl });
+    });
     // vote avant une partie en mode (1v1, 2v2, 1v2) : carte (ou « aléatoire ») et, en 1v2, qui joue seul
     this.onMessage("vote:start", (client, o = {}) => {
       const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);
@@ -379,10 +410,10 @@ class SocialRoom extends Room {
     if (!party) return;
     const members = [...party.members].map(id => {
       const a = accounts.byId.get(id), o = this.online.get(id);
-      return { id, name: a?.name, skin: a?.skin || "default", bag: a?.bag || "none", status: o?.status || "offline", leader: id === party.leader, spec: !!party.spec?.has(id), ready: !!party.ready?.has(id) };
+      return { id, name: a?.name, skin: a?.skin || "default", bag: a?.bag || "none", status: o?.status || "offline", leader: id === party.leader, spec: !!party.spec?.has(id), ready: !!party.ready?.has(id), dlvl: DCH.levelOfAcc(a), dinf: DCH.infUnlocked(a) };
     });
     if (party.ready) for (const id of party.ready) if (!party.members.has(id)) party.ready.delete(id); // membre parti : plus « prêt »
-    const msg = { id: party.id, leader: party.leader, privacy: party.privacy, roomId: party.roomId, members };
+    const msg = { id: party.id, leader: party.leader, privacy: party.privacy, roomId: party.roomId, members, dsel: party.dsel || null };
     for (const m of party.members) this.online.get(m)?.client.send("party", msg);
   }
 
@@ -401,7 +432,8 @@ class SocialRoom extends Room {
   describe(id) {
     const a = accounts.byId.get(id); if (!a) return null;
     const o = this.online.get(id), party = this.parties.get(o?.partyId);
-    return { id, name: a.name, skin: a.skin, bag: a.bag || "none", pfp: a.pfp || "", tag: a.tag || "", banner: a.banner || "nuit", online: !!o, status: o?.status || "offline", roomId: o?.roomId || null,
+    const dc = a.decharge || {};
+    return { id, name: a.name, skin: a.skin, bag: a.bag || "none", pfp: a.pfp || "", tag: a.tag || "", banner: a.banner || "nuit", online: !!o, dch: { done: dc.done | 0, best: dc.best || {}, infWave: dc.infWave | 0 }, status: o?.status || "offline", roomId: o?.roomId || null,
              partyId: party?.id || null, partyPublic: party?.privacy === "public", partySize: party?.members.size || 0 };
   }
 

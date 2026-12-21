@@ -239,6 +239,12 @@
    "name": "Trophée",
    "quest": true,
    "pass": true
+  },
+  {
+   "id": "dch_rise",
+   "name": "Réveil des morts",
+   "quest": true,
+   "dch": true
   }
  ],
  "tiers": {
@@ -2248,6 +2254,214 @@
     "type": "loading",
     "id": "ld_neige",
     "name": "écran Bataille de neige"
+   }
+  },
+  {
+   "id": "q_dch_first",
+   "tier": "easy",
+   "name": "Premier sang froid",
+   "desc": "Élimine 25 zombies dans la Décharge.",
+   "stat": "zkills",
+   "n": 25,
+   "reward": {
+    "type": "coins",
+    "n": 300,
+    "name": "300 pièces"
+   }
+  },
+  {
+   "id": "q_dch_meat",
+   "tier": "easy",
+   "name": "Boucher",
+   "desc": "Lance 10 bouts de viande aux zombies.",
+   "stat": "zmeat",
+   "n": 10,
+   "reward": {
+    "type": "coins",
+    "n": 250,
+    "name": "250 pièces"
+   }
+  },
+  {
+   "id": "q_dch_bars",
+   "tier": "easy",
+   "name": "Menuisier",
+   "desc": "Pose 8 rambardes devant les brèches.",
+   "stat": "zbars",
+   "n": 8,
+   "reward": {
+    "type": "coins",
+    "n": 300,
+    "name": "300 pièces"
+   }
+  },
+  {
+   "id": "q_dch_waves",
+   "tier": "medium",
+   "name": "Tenir le cercle",
+   "desc": "Survis à 25 vagues de zombies.",
+   "stat": "zwaves",
+   "n": 25,
+   "reward": {
+    "type": "coins",
+    "n": 600,
+    "name": "600 pièces"
+   }
+  },
+  {
+   "id": "q_dch_heads",
+   "tier": "medium",
+   "name": "Viser la tête",
+   "desc": "Élimine 100 zombies d'un tir à la tête.",
+   "stat": "zheadKills",
+   "n": 100,
+   "reward": {
+    "type": "pts",
+    "n": 1,
+    "name": "1 point de compétence"
+   }
+  },
+  {
+   "id": "q_dch_limbs",
+   "tier": "medium",
+   "name": "Démembreur",
+   "desc": "Arrache 150 membres de zombies.",
+   "stat": "zlimbs",
+   "n": 150,
+   "reward": {
+    "type": "coins",
+    "n": 600,
+    "name": "600 pièces"
+   }
+  },
+  {
+   "id": "q_dch_roid",
+   "tier": "medium",
+   "name": "Gonflé à bloc",
+   "desc": "Élimine 30 zombies aux poings sous stéroïdes.",
+   "stat": "zroidKills",
+   "n": 30,
+   "reward": {
+    "type": "coins",
+    "n": 500,
+    "name": "500 pièces"
+   }
+  },
+  {
+   "id": "q_dch_c4",
+   "tier": "medium",
+   "name": "Artificier de la casse",
+   "desc": "Élimine 40 zombies au C4.",
+   "stat": "zc4Kills",
+   "n": 40,
+   "reward": {
+    "type": "coins",
+    "n": 500,
+    "name": "500 pièces"
+   }
+  },
+  {
+   "id": "q_dch_horde",
+   "tier": "hard",
+   "name": "Fléau de la horde",
+   "desc": "Élimine 500 zombies.",
+   "stat": "zkills",
+   "n": 500,
+   "reward": {
+    "type": "coins",
+    "n": 1500,
+    "name": "1500 pièces"
+   }
+  },
+  {
+   "id": "q_dch_boss",
+   "tier": "hard",
+   "name": "Démonteur démonté",
+   "desc": "Abats le Démonteur.",
+   "stat": "zboss",
+   "n": 1,
+   "reward": {
+    "type": "coins",
+    "n": 1000,
+    "name": "1000 pièces"
+   }
+  },
+  {
+   "id": "q_dch_lvl3",
+   "tier": "hard",
+   "name": "Le broyeur",
+   "desc": "Termine le niveau 3 de la Décharge.",
+   "stat": "zdone",
+   "n": 3,
+   "reward": {
+    "type": "pts",
+    "n": 2,
+    "name": "2 points de compétence"
+   }
+  },
+  {
+   "id": "q_dch_inf10",
+   "tier": "hard",
+   "name": "Survivant",
+   "desc": "Termine 10 vagues en mode Infini.",
+   "stat": "zinfBest",
+   "n": 10,
+   "reward": {
+    "type": "coins",
+    "n": 1200,
+    "name": "1200 pièces"
+   }
+  },
+  {
+   "id": "q_dch_massacre",
+   "tier": "epic",
+   "name": "Massacre à la casse",
+   "desc": "Élimine 2 500 zombies.",
+   "stat": "zkills",
+   "n": 2500,
+   "reward": {
+    "type": "pts",
+    "n": 3,
+    "name": "3 points de compétence"
+   }
+  },
+  {
+   "id": "q_dch_boss5",
+   "tier": "epic",
+   "name": "Chasseur de géants",
+   "desc": "Abats 5 Démonteurs.",
+   "stat": "zboss",
+   "n": 5,
+   "reward": {
+    "type": "pts",
+    "n": 2,
+    "name": "2 points de compétence"
+   }
+  },
+  {
+   "id": "q_dch_lvl5",
+   "tier": "epic",
+   "name": "Roi de la ferraille",
+   "desc": "Termine le niveau 5 de la Décharge.",
+   "stat": "zdone",
+   "n": 5,
+   "reward": {
+    "type": "coins",
+    "n": 3000,
+    "name": "3000 pièces"
+   }
+  },
+  {
+   "id": "q_dch_inf25",
+   "tier": "epic",
+   "name": "Increvable",
+   "desc": "Termine 25 vagues en mode Infini.",
+   "stat": "zinfBest",
+   "n": 25,
+   "reward": {
+    "type": "pts",
+    "n": 3,
+    "name": "3 points de compétence"
    }
   }
  ]

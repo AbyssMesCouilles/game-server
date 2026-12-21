@@ -11,6 +11,7 @@ const S = require("../../shared/stats");
 const C = require("../combat");
 const SK = require("../../shared/skills");
 const AMB = require("../ambient");
+const { Horde, Zombie, DchState } = require("../horde");
 
 class Item extends Schema {
   constructor() { super(); this.k = ""; this.r = 0; this.a = 0; this.n = 0; }
@@ -32,6 +33,7 @@ class PlayerState extends Schema {
     this.headshots = 0; this.shots = 0; this.hits = 0; this.healsUsed = 0;
     this.loading = true; // encore sur l'écran de chargement : invisible et intouchable (PC lents)
     this.adr = 0; this.mhp = 100; // adrénaline (0 non, 1 normale, 2 super) ; PV max (compétences)
+    this.scrap = 0; this.score = 0; this.zk = 0; this.roid = 0; // mode Décharge : ferraille, score, zombies tués, stéroïdes
   }
 }
 defineTypes(PlayerState, {
@@ -43,6 +45,7 @@ defineTypes(PlayerState, {
   healing: "string", down: "boolean", stunned: "boolean", burning: "boolean", firing: "boolean", glint: "boolean",
   kills: "uint16", deaths: "uint16", dmgDealt: "uint32", dmgTaken: "uint32", streak: "uint16", bestStreak: "uint16",
   headshots: "uint16", shots: "uint32", hits: "uint32", healsUsed: "uint16", loading: "boolean", adr: "uint8", mhp: "uint8",
+  scrap: "uint32", score: "uint32", zk: "uint16", roid: "uint8",
 });
 
 class Pickup extends Schema {
@@ -56,12 +59,12 @@ class Proj extends Schema {
 defineTypes(Proj, { kind: "string", x: "float32", y: "float32", z: "float32", vx: "float32", vy: "float32", vz: "float32" });
 
 class PlaygroundState extends Schema {
-  constructor() { super(); this.players = new MapSchema(); this.pickups = new MapSchema(); this.projs = new MapSchema(); this.npcs = new MapSchema(); this.map = "conteneur"; this.variant = ""; this.mode = "playground"; this.phase = "live"; this.round = 0; this.scoreA = 0; this.scoreB = 0; this.toWin = 0; this.bounds = 0; this.phaseEnd = 0; this.loseInv = true; this.startPistol = true; }
+  constructor() { super(); this.players = new MapSchema(); this.pickups = new MapSchema(); this.projs = new MapSchema(); this.npcs = new MapSchema(); this.zombies = new MapSchema(); this.dch = new DchState(); this.map = "conteneur"; this.variant = ""; this.mode = "playground"; this.phase = "live"; this.round = 0; this.scoreA = 0; this.scoreB = 0; this.toWin = 0; this.bounds = 0; this.phaseEnd = 0; this.loseInv = true; this.startPistol = true; }
 }
 /** Passant (PNJ) : marche sur les trottoirs, peut être tué, réapparaît. */
 class Npc extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.hp = 100; this.dead = false; this.skin = "default"; this.anim = "walk"; this.w = ""; this.prop = ""; } }
 defineTypes(Npc, { x: "float32", y: "float32", z: "float32", ry: "float32", hp: "uint8", dead: "boolean", skin: "string", anim: "string", w: "string", prop: "string" });
-defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean" });
+defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean" });
 const NPC_SKINS = ["default", "recrue", "urban", "desert", "mecano", "cowboy", "soldat", "chef", "infirmier", "arctic", "clown", "pirate", "mannequin", "astronaute", "nounours"];
 
 const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "ladder", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch", "prone", "pronemove"]);
@@ -72,6 +75,7 @@ const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);
 const TICK = 33;
 const JETPACK_CD = 12000;
 const GRENADES = new Set(["grenade", "smoke", "shock"]);
+const LOBBED = new Set(["grenade", "smoke", "shock", "molotov", "meat", "c4"]); // lancers en cloche (+3 m/s vers le haut, comme l'aperçu de trajectoire)
 let projSeq = 0;
 
 class PlaygroundRoom extends Room {
@@ -97,6 +101,10 @@ class PlaygroundRoom extends Room {
     }
     this.state.loseInv = options.loseInv !== false;
     this.state.startPistol = options.startPistol !== false;
+    if (options.mode === "decharge") { // survie aux zombies : coopération, pas de tir allié, inventaire gardé
+      this.state.mode = "decharge"; this.state.phase = "live"; this.state.loseInv = false; this.state.startPistol = true;
+      this.horde = new Horde(this, options); this.maxClients = 4;
+    }
     const enabled = Array.isArray(options.weapons) ? options.weapons.filter(k => SPAWNABLE.includes(k)) : SPAWNABLE;
     this.enabled = enabled.length ? enabled : ["bandage"];
     this.isPublic = options.privacy === "public";
@@ -114,10 +122,10 @@ class PlaygroundRoom extends Room {
     for (const b of this.M.data.barriers || []) this.props.set(b.id, { type: "barrier", x: b.x, y: 0, z: b.z, h: 0.9, alive: true, lvl: 0 });
     for (const g of this.M.data.barrels || []) this.props.set(g.id, { type: "barrel", x: g.x, y: 0, z: g.z, h: 0.95, alive: true, lvl: 0 });
     this.alive = id => this.props.get(id)?.alive !== false;
-    for (let i = 0; i < this.M.pickupCount; i++) this.spawnPickup();
+    if (!this.horde) for (let i = 0; i < this.M.pickupCount; i++) this.spawnPickup();
     this.npcs = new Map(); this.npcSeq = 0;
-    if ((this.M.data.npcRoutes || []).length) for (let i = 0; i < 12; i++) this.spawnNpc();
-    this.lines = []; for (const a of AMB.ACTORS[this.M.id] || []) this.spawnActor(a); // vie de la carte (fermier, file d'attente, clients…)
+    if ((this.M.data.npcRoutes || []).length && !this.horde) for (let i = 0; i < 12; i++) this.spawnNpc();
+    this.lines = []; if (!this.horde) for (const a of AMB.ACTORS[this.M.id] || []) this.spawnActor(a); // vie de la carte (fermier, file d'attente, clients…)
 
     // mesure de charge : durée des ticks et retard de la boucle (visible dans /stats)
     this.perf = { n: 0, sum: 0, max: 0, lagMax: 0, last: Date.now() };
@@ -171,6 +179,23 @@ class PlaygroundRoom extends Room {
       if (!p || !S.def(m.kind)) return;
       this.setSlot(p, i, m.kind, Math.max(0, Math.min(S.R.length - 1, m.rar | 0)), null, m.n || 1, client.sessionId); p.sl = i; this.refreshWeapon(client.sessionId);
     });
+    // ---- Décharge : établi, rambardes, C4 ----
+    this.onMessage("dch:buy", (client, id) => this.horde?.buy(client, String(id)));
+    this.onMessage("dch:up", client => this.horde?.upgrade(client));
+    this.onMessage("dch:bar", (client, g) => this.horde?.barricade(client, g));
+    this.onMessage("dch:exp", client => this.horde?.expand(client));
+    this.onMessage("dch:det", client => this.horde?.detonate(client.sessionId));
+    // ---- tests en local : invincible, ferraille, vague, zombie précis (jamais sur le serveur en ligne) ----
+    if (!process.env.RENDER && process.env.NODE_ENV !== "production") this.onMessage("debug:dch", (client, m = {}) => {
+      const p = this.state.players.get(client.sessionId), H = this.horde; if (!p || !H) return;
+      if (m.god != null) p.god = !!m.god;
+      if (m.scrap) p.scrap += Number(m.scrap) || 0;
+      if (m.bench) this.state.dch.bench = Math.max(1, Math.min(5, Number(m.bench) || 1));
+      if (m.wave) { H.queue = []; for (const Z of H.zs.values()) if (!Z.dead) H.kill(Z, null, "debug", "tr"); H.startWave(Number(m.wave), Date.now()); }
+      if (m.spawn) { const Z = H.spawn(String(m.spawn), Date.now()); if (Z && m.near) { const a = Math.random() * 6.28; Z.x = p.x + Math.cos(a) * 6; Z.z = p.z + Math.sin(a) * 6; Z.side = "in"; Z.riseUntil = Date.now() + 300; } }
+      if (m.win) H.finish(true);
+      if (m.hold) { H.queue = []; for (const Z of H.zs.values()) if (!Z.dead) H.kill(Z, null, "debug", "tr"); this.state.dch.phase = "pause"; this.state.dch.until = Date.now() + 3600e3; }
+    });
     // ---- armes ----
     this.onMessage("reload", client => this.startReload(client.sessionId));
     this.onMessage("charge", client => this.charges.set(client.sessionId, Date.now()));
@@ -189,7 +214,7 @@ class PlaygroundRoom extends Room {
     this.onMessage("heal:cancel", client => this.stopHeal(client.sessionId));
     // réapparaître à la demande (menu Échap) : compte comme une mort sans tueur
     this.onMessage("respawn:me", client => {
-      const p = this.state.players.get(client.sessionId); if (!p || p.dead || p.spec) return;
+      const p = this.state.players.get(client.sessionId); if (!p || p.dead || p.spec || this.horde) return;
       if (this.state.mode !== "playground" && this.state.phase !== "live") return;
       const now = Date.now(); if (now - (this.lastSelfRespawn?.get(client.sessionId) || 0) < 5000) return;
       (this.lastSelfRespawn ??= new Map()).set(client.sessionId, now);
@@ -217,6 +242,7 @@ class PlaygroundRoom extends Room {
         this.adren.set(sid, { until, k, take: A.take, deal: A.deal, floor: k >= 2 }); p.adr = k;
         client.send("adren", { k, ms: until - now });
       }
+      if (H.roid && this.horde) this.horde.roid(sid, H.roid);
       if (H.regen) { const R = H.regen; this.regens.set(sid, { until: Date.now() + R.time * 1000, left: Math.round(R.amount * (fx.healPower || 1)), rate: R.amount / R.time, acc: 0 }); client.send("regen", { ms: R.time * 1000 }); }
       it.n--; if (it.n <= 0) this.clearSlot(p, h.slot);
       p.healsUsed++; this.stopHeal(sid); this.refreshWeapon(sid);
@@ -266,7 +292,8 @@ class PlaygroundRoom extends Room {
   giveStartKit(p, sid) {
     for (let i = 0; i < 5; i++) this.clearSlot(p, i);
     p.sl = -1;
-    if (this.state.mode !== "playground") { if (!p.spec) { this.setSlot(p, 0, "deagle", 0, null, 1, sid); p.sl = 0; } }
+    if (this.horde) { this.setSlot(p, 0, "pistol", 0, null, 1, sid); this.setSlot(p, 1, "bandage", 0, null, 2, sid); p.sl = 0; }
+    else if (this.state.mode !== "playground") { if (!p.spec) { this.setSlot(p, 0, "deagle", 0, null, 1, sid); p.sl = 0; } }
     else if (this.state.startPistol) { this.setSlot(p, 0, "pistol", 0, null, 1, sid); p.sl = 0; }
     const fx = this.fxOf(sid); // compétence « Trousse de départ »
     if (fx && fx.startKit && this.state.mode === "playground") {
@@ -286,6 +313,7 @@ class PlaygroundRoom extends Room {
   select(sid, slot) {
     const p = this.state.players.get(sid); if (!p || p.dead) return;
     if (!(slot >= -1 && slot < 5)) return;
+    if (this.horde?.isRoid(sid)) slot = -1; // stéroïdes : uniquement les poings
     p.sl = slot; this.reloads.delete(sid); this.charges.delete(sid); this.stopHeal(sid); this.refreshWeapon(sid);
   }
   moveItem(sid, a, b) {
@@ -440,6 +468,7 @@ class PlaygroundRoom extends Room {
   forTargets(fn) {
     this.state.players.forEach((t, sid) => fn(t, sid));
     for (const [id, n] of this.npcs) fn(n.s, "npc:" + id);
+    this.horde?.forTargets(fn);
   }
   // ---- Passants ----
   spawnNpc() {
@@ -601,6 +630,7 @@ class PlaygroundRoom extends Room {
       const anim = n.mode === "sleep" ? "prone" : n.mode === "shiver" || n.s.anim === "cower" || AMB.CROUCHED.has(n.s.anim) || n.s.anim === "sit" ? "crouch" : "walk";
       out.push({ sid: "npc:" + id, hb: C.hitboxes({ x: p.x, y: p.y, z: p.z, anim, ry: p.ry + (n.mode === "sleep" ? Math.PI : 0) }) });
     }
+    this.horde?.hitTargets(sid, out);
     return out;
   }
 
@@ -660,20 +690,24 @@ class PlaygroundRoom extends Room {
       if (st.arch === "ricochet") { this.ricochet(sid, o, d, st, targets, ends, dmg); continue; }
       const hit = C.trace(o, d, st.range || 120, this.M.boxes, this.alive, targets, this.M.inHole);
       ends.push(this.endOf(o, d, hit));
-      this.applyBulletHit(sid, hit, d, st, dmg, dmgMul);
+      this.applyBulletHit(sid, hit, d, st, dmg, dmgMul, o);
     }
     this.shotFx({ sid, w: it.k, s: st.silent ? 1 : 0, o: { x: +o[0].toFixed(2), y: +o[1].toFixed(2), z: +o[2].toFixed(2) }, ends });
     this.flushDamage(sid, dmg, st);
   }
   endOf(o, d, hit) { return { x: +(o[0] + d[0] * hit.t).toFixed(2), y: +(o[1] + d[1] * hit.t).toFixed(2), z: +(o[2] + d[2] * hit.t).toFixed(2), h: hit.kind[0], m: hit.mat, hd: hit.head ? 1 : 0 }; }
-  applyBulletHit(sid, hit, d, st, dmg, mul = 1) {
+  applyBulletHit(sid, hit, d, st, dmg, mul = 1, o = null) {
     if (hit.kind === "barrel") return this.explodeBarrel(hit.id, sid);
     if (hit.kind !== "player") return;
     let v = st.dmg * mul * (hit.head ? st.head || 2 : 1);
     if (st.near && hit.t > st.near) v *= Math.pow(st.near / hit.t, 1.5);
     if (st.far && hit.t > st.far[0]) v *= st.far[1];
-    const cur = dmg.get(hit.sid) || { v: 0, head: false, d };
-    cur.v += v; cur.head ||= hit.head; dmg.set(hit.sid, cur);
+    const cur = dmg.get(hit.sid) || { v: 0, head: false, d, dist: hit.t };
+    cur.v += v; cur.head ||= hit.head; cur.dist = Math.min(cur.dist, hit.t); dmg.set(hit.sid, cur);
+    if (o && this.horde && hit.sid.startsWith("z:")) { // zombie : quelle partie du corps ? (tête, torse, bras, jambe)
+      const zone = this.horde.zoneAt(hit.sid, [o[0] + d[0] * hit.t, o[1] + d[1] * hit.t, o[2] + d[2] * hit.t], hit.head);
+      (cur.zones ||= {})[zone] = (cur.zones[zone] || 0) + v;
+    }
   }
   flushDamage(sid, dmg, st) {
     const p = this.state.players.get(sid);
@@ -681,6 +715,7 @@ class PlaygroundRoom extends Room {
       p.hits++; if (head && !tsid.startsWith("npc:")) { p.headshots++; this.notifyNews(this.clientOf(sid), progression.record(this.accs.get(sid), "headshot")); }
       const t = this.state.players.get(tsid), lethal = t && t.hp <= Math.round(v);
       const push = st.cat === "shotgun" ? (lethal ? 24 : 2) : lethal ? 6 : 0;
+      if (tsid.startsWith("z:")) { this.zinfo = { zones: dmg.get(tsid).zones, dist: dmg.get(tsid).dist }; const sp = st.cat === "shotgun" ? 3 : 0; this.damage(sid, tsid, Math.round(v), st.kind, sp ? { x: d[0] * sp, y: 0.5, z: d[2] * sp } : null, head); this.zinfo = null; continue; }
       this.damage(sid, tsid, Math.round(v), st.kind, push ? { x: d[0] * push, y: st.cat === "shotgun" && lethal ? 8 : 0.5, z: d[2] * push } : null, head);
     }
   }
@@ -693,7 +728,7 @@ class PlaygroundRoom extends Room {
       const end = [pos[0] + dir[0] * hit.t, pos[1] + dir[1] * hit.t, pos[2] + dir[2] * hit.t];
       path.push({ x: +end[0].toFixed(2), y: +end[1].toFixed(2), z: +end[2].toFixed(2), h: hit.kind[0], m: hit.mat, hd: hit.head ? 1 : 0 });
       left -= hit.t;
-      if (hit.kind === "player") { hitSet.add(hit.sid); this.applyBulletHit(sid, hit, dir, st, dmg); pos = [end[0] + dir[0] * 0.05, end[1] + dir[1] * 0.05, end[2] + dir[2] * 0.05]; continue; }
+      if (hit.kind === "player") { hitSet.add(hit.sid); this.applyBulletHit(sid, hit, dir, st, dmg, 1, pos); pos = [end[0] + dir[0] * 0.05, end[1] + dir[1] * 0.05, end[2] + dir[2] * 0.05]; continue; }
       if (hit.kind === "barrel") { this.explodeBarrel(hit.id, sid); break; }
       if (hit.kind !== "world" || bounces-- <= 0) break;
       const n = hit.normal || [0, 1, 0], dot = dir[0] * n[0] + dir[1] * n[1] + dir[2] * n[2];
@@ -721,6 +756,7 @@ class PlaygroundRoom extends Room {
       if ((v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / dist < Math.cos(F.cone)) return;
       if (C.blocked(o, c, this.M.boxes, this.alive)) return;
       this.damage(sid, tsid, Math.max(1, Math.round(st.dmg)), "flamethrower", null, false);
+      if (tsid.startsWith("z:")) { this.horde?.ignite(tsid.slice(2), F.burnDps * 2, F.burn * 1000, sid); return; }
       this.burns.set(tsid, { until: Date.now() + F.burn * 1000, by: sid, dps: F.burnDps, acc: 0 });
     });
     for (const [id, pr] of this.props) {
@@ -736,16 +772,18 @@ class PlaygroundRoom extends Room {
     if (!p || p.dead || p.stunned) return;
     const it = p.sl >= 0 ? p.inv[p.sl] : null, kind = it && it.k && S.def(it.k).arch === "melee" ? it.k : "fists";
     const st = this.statsFor(sid, kind, it && it.k === kind ? it.r : 0), ML = st.melee;
-    if (!this.ready(sid, "melee", ML.cd)) return;
+    const roid = this.horde?.isRoid(sid);
+    if (!this.ready(sid, "melee", roid ? 380 : ML.cd)) return;
     p.punchSeq = (p.punchSeq + 1) % 65535;
     this.stopHeal(sid);
-    this.broadcast("melee", { sid, w: kind }, { except: client });
+    this.broadcast("melee", { sid, w: roid ? "fists" : kind }, { except: client });
+    if (roid) return this.horde.roidPunch(sid, p);
     if (ML.dash > 0) return this.meleeDash(sid, p, kind, ML, m);
     const fx = Math.sin(p.ry), fz = Math.cos(p.ry), rw = this.rewindFor(sid), cosCone = Math.cos(ML.cone + 0.35);
     let best = null, bestD = Infinity;
     this.forTargets((t, tsid) => {
       if (tsid === sid || t.dead) return;
-      const tp = tsid.startsWith("npc:") ? t : this.posAt(tsid, rw);
+      const tp = tsid.includes(":") ? t : this.posAt(tsid, rw);
       if (Math.abs(tp.y - p.y) > 1.5) return;
       const dx = tp.x - p.x, dz = tp.z - p.z, d = Math.hypot(dx, dz);
       if (d <= ML.range && d > 0.01 && (dx * fx + dz * fz) / d >= cosCone && d < bestD) { best = { sid: tsid, dx, dz, d }; bestD = d; }
@@ -758,7 +796,9 @@ class PlaygroundRoom extends Room {
     if (best && best.barrel) return this.explodeBarrel(best.barrel, sid);
     if (!best) return;
     const k = 1 / best.d, push = ML.push || (kind === "fists" ? 4 : 2);
+    if (best.sid.startsWith("z:")) this.zinfo = { zone: p.pitch > 0.16 ? "hd" : p.pitch < -0.32 ? (Math.random() < 0.5 ? "ll" : "lr") : Math.random() < 0.3 ? (Math.random() < 0.5 ? "al" : "ar") : "tr" };
     this.damage(sid, best.sid, Math.round(ML.dmg), kind, { x: best.dx * k * push, y: ML.push ? 1.5 : 1.2, z: best.dz * k * push }, false);
+    this.zinfo = null;
     if (ML.stun) this.stun(best.sid, ML.stun, false);
     if (ML.down) this.stun(best.sid, ML.down, true);
   }
@@ -771,7 +811,7 @@ class PlaygroundRoom extends Room {
     const len = Math.max(0, Math.min(ML.dash, wall.t - 0.45)), reach = len + ML.range * 0.55, rw = this.rewindFor(sid), hits = [];
     this.forTargets((t, tsid) => {
       if (tsid === sid || t.dead) return;
-      const tp = tsid.startsWith("npc:") ? t : this.posAt(tsid, rw);
+      const tp = tsid.includes(":") ? t : this.posAt(tsid, rw);
       if (Math.abs(tp.y - p.y) > 1.6) return;
       const rx = tp.x - p.x, rz = tp.z - p.z, along = rx * dx + rz * dz, side = Math.abs(rx * dz - rz * dx);
       if (along < -0.5 || along > reach || side > 1.3) return;
@@ -797,7 +837,9 @@ class PlaygroundRoom extends Room {
     const o = this.vec(m.o), d = this.norm(this.vec(m.d)); if (!this.validOrigin(p, o)) return;
     const speed = isGrenade ? st.proj.speed * Math.max(0.45, Math.min(1, Number(m.power) || 1)) : D.throwable.speed;
     const kind = isGrenade ? st.proj.kind || "grenade" : D.arch === "melee" ? "thrown_" + it.k : "grenade";
-    this.spawnProj(kind, o, d, speed, sid, { st, rar: it.r, item: it.k });
+    const pr = this.spawnProj(kind, o, d, speed, sid, { st, rar: it.r, item: it.k });
+    if (kind === "c4") this.horde?.c4Thrown(pr);
+    if (kind === "meat") this.notifyNews(client, progression.record(this.accs.get(sid), "zmeat"));
     if (isGrenade) { it.n--; if (it.n <= 0) this.clearSlot(p, p.sl); } else this.clearSlot(p, p.sl);
     this.refreshWeapon(sid);
     this.broadcast("throwfx", { sid, w: D.arch === "throw" ? "grenade" : it.k || kind }, { except: client });
@@ -811,7 +853,7 @@ class PlaygroundRoom extends Room {
     const id = "j" + (++projSeq);
     const thrown = kind.startsWith("thrown_");
     const pr = {
-      id, kind, x: o[0], y: o[1], z: o[2], vx: d[0] * speed, vy: d[1] * speed + (GRENADES.has(kind) ? 3 : 0), vz: d[2] * speed,
+      id, kind, x: o[0], y: o[1], z: o[2], vx: d[0] * speed, vy: d[1] * speed + (LOBBED.has(kind) ? 3 : 0), vz: d[2] * speed,
       owner, age: 0, life: thrown ? 6 : P.life || P.fuse || 5, grav: thrown ? (st.throwable ? st.throwable.grav : 9) : P.grav || 0,
       radius: thrown ? 0.15 : P.radius || 0.15, bounce: P.bounce || 0, bounces: P.bounces || 0, homing: P.homing || 0, speed, fuse: P.fuse || 0,
       st, rar: extra.rar || 0, item: extra.item || "",
@@ -819,6 +861,7 @@ class PlaygroundRoom extends Room {
     this.projs.set(id, pr);
     const s = new Proj(kind, pr.x, pr.y, pr.z); s.vx = pr.vx; s.vy = pr.vy; s.vz = pr.vz;
     this.state.projs.set(id, s);
+    return pr;
   }
   removeProj(id) { this.projs.delete(id); this.state.projs.delete(id); }
 
@@ -848,6 +891,7 @@ class PlaygroundRoom extends Room {
     for (const pr of [...this.projs.values()]) this.stepProj(pr, dt);
     this.stepNpcs(dt, now);
     this.rememberNpcs(now);
+    this.horde?.step(dt, now);
     for (const [sid, A] of this.adren) if (now >= A.until) { this.adren.delete(sid); const p = this.state.players.get(sid); if (p) p.adr = 0; this.clientOf(sid)?.send("adren", { k: 0 }); }
     for (const [sid, R] of this.regens) {
       const p = this.state.players.get(sid); if (!p || p.dead || now > R.until || R.left <= 0) { this.regens.delete(sid); continue; }
@@ -865,6 +909,16 @@ class PlaygroundRoom extends Room {
   stepProj(pr, dt) {
     pr.age += dt;
     if (pr.age > pr.life) return this.projEnd(pr, null);
+    if (pr.stuck) { // C4 collé (au décor ou sur un zombie) : vitesse nulle pour l'affichage, suit le zombie
+      const s = this.state.projs.get(pr.id), follow = this.horde?.c4Follow(pr);
+      if (s) { if (s.vx || s.vy || s.vz) { s.vx = 0; s.vy = 0; s.vz = 0; } if (follow || !pr.synced) { s.x = +pr.x.toFixed(2); s.y = +pr.y.toFixed(2); s.z = +pr.z.toFixed(2); pr.synced = true; } }
+      return;
+    }
+    if (pr.kind === "zrocket" && pr.age > 0.12 && this.horde) { // le Zombifier traque les zombies devant lui
+      let best = null, bd = 26; const cur = this.norm([pr.vx, pr.vy, pr.vz]);
+      this.horde.forTargets(t => { const v = [t.x - pr.x, t.y + 1 - pr.y, t.z - pr.z], d = Math.hypot(...v); if (d < bd && (v[0] * cur[0] + v[1] * cur[1] + v[2] * cur[2]) / d > 0.55) { bd = d; best = t; } });
+      if (best) { const want = this.norm([best.x - pr.x, best.y + 1 - pr.y, best.z - pr.z]), k = Math.min(1, 1.6 * dt); const nd = this.norm([cur[0] + (want[0] - cur[0]) * k, cur[1] + (want[1] - cur[1]) * k, cur[2] + (want[2] - cur[2]) * k]); pr.vx = nd[0] * pr.speed; pr.vy = nd[1] * pr.speed; pr.vz = nd[2] * pr.speed; }
+    }
     if (pr.homing) { // poulets : poursuivent l'ennemi le plus proche
       let best = null, bd = 30;
       this.state.players.forEach((t, sid) => { if (sid === pr.owner || t.dead) return; const d = Math.hypot(t.x - pr.x, t.y + 0.9 - pr.y, t.z - pr.z); if (d < bd) { bd = d; best = t; } });
@@ -881,7 +935,14 @@ class PlaygroundRoom extends Room {
       pr.x += pr.vx * h; pr.y += pr.vy * h; pr.z += pr.vz * h;
       // joueurs
       let hitP = null;
-      this.forTargets((t, sid) => { if (hitP || t.dead || (sid === pr.owner && pr.age < 0.4)) return; if (C.distToBody(pr.x, pr.y, pr.z, t) < pr.radius + 0.05) hitP = { t, sid }; });
+      const zOwned = typeof pr.owner === "string" && pr.owner.startsWith("z:"), passive = pr.kind === "meat" || pr.kind === "c4";
+      this.forTargets((t, sid) => {
+        if (hitP || t.dead || (sid === pr.owner && pr.age < 0.4)) return;
+        if (zOwned && sid.startsWith("z:")) return; // flèches des archers : seulement les joueurs
+        if (passive && (pr.kind === "meat" || !sid.startsWith("z:"))) return; // la viande traverse tout ; le C4 se colle aux zombies
+        if (C.distToBody(pr.x, pr.y, pr.z, t) < pr.radius + 0.05) hitP = { t, sid };
+      });
+      if (hitP && pr.kind === "c4") { pr.vx = pr.vy = pr.vz = 0; pr.stuck = true; this.horde?.c4Stick(pr, hitP.sid); this.broadcast("projfx", { k: "stick", x: pr.x, y: pr.y, z: pr.z }); return; }
       if (hitP) return this.projEnd(pr, hitP);
       // décor + sol
       let n = null;
@@ -889,6 +950,12 @@ class PlaygroundRoom extends Room {
       for (const b of this.M.boxes.near(pr.x - rr, pr.z - rr, pr.x + rr, pr.z + rr)) { if (b.id && !this.alive(b.id)) continue; const c = C.sphereBox(pr.x, pr.y, pr.z, pr.radius, b); if (c) { n = c.n; pr.x += n[0] * c.pen; pr.y += n[1] * c.pen; pr.z += n[2] * c.pen; break; } }
       if (!n && pr.y < pr.radius && pr.y > -1 && !this.M.inHole(pr.x, pr.z)) { n = [0, 1, 0]; pr.y = pr.radius; }
       if (n) {
+        if (pr.kind === "c4") { pr.vx = pr.vy = pr.vz = 0; pr.stuck = true; this.broadcast("projfx", { k: "stick", x: pr.x, y: pr.y, z: pr.z }); break; }
+        if (pr.kind === "meat") { // rebondit un peu, puis reste au sol : appât
+          const dot = pr.vx * n[0] + pr.vy * n[1] + pr.vz * n[2]; pr.vx -= 1.2 * dot * n[0]; pr.vy -= 1.2 * dot * n[1]; pr.vz -= 1.2 * dot * n[2]; pr.vx *= 0.55; pr.vz *= 0.55;
+          if (Math.hypot(pr.vx, pr.vy, pr.vz) < 1.6 || (pr.bnc = (pr.bnc || 0) + 1) > 4) return this.projEnd(pr, null);
+          continue;
+        }
         if (pr.kind === "chicken" && (pr.hits = (pr.hits || 0) + 1) >= 2) return this.projEnd(pr, null);
         if (GRENADES.has(pr.kind) || (pr.kind === "sausage" && pr.bounces > 0) || pr.kind === "chicken") {
           const dot = pr.vx * n[0] + pr.vy * n[1] + pr.vz * n[2], e = pr.kind === "chicken" ? 1 : pr.bounce || 0.4;
@@ -916,6 +983,7 @@ class PlaygroundRoom extends Room {
       const burnZone = () => {
         if (Date.now() > until) return;
         this.forTargets((t, sid) => { if (t.dead || Math.hypot(t.x - x, t.z - z) > F.r || Math.abs(t.y - y) > 2.5) return; if (sid.startsWith("npc:")) return this.damage(pr.owner, sid, Math.round(F.dps / 2), "molotov", null, false);
+          if (sid.startsWith("z:")) { this.horde?.ignite(sid.slice(2), F.dps * 2, 2500, pr.owner); return; }
           const b = this.burns.get(sid); this.burns.set(sid, { until: Math.max(b?.until || 0, Date.now() + 1500), by: pr.owner, dps: F.dps, acc: b?.acc || 0 }); });
         this.clock.setTimeout(burnZone, 500);
       };
@@ -926,6 +994,23 @@ class PlaygroundRoom extends Room {
       if (hit) { this.damage(pr.owner, hit.sid, Math.round(st.dmg || 20), pr.kind === "snowball" ? "snowball" : "slingshot", { x: pr.vx * 0.1, y: 0.8, z: pr.vz * 0.1 }, false); if (P.stun) this.stun(hit.sid, P.stun, false); }
       return;
     }
+    if (pr.kind === "meat") { if (this.horde) this.horde.addLure(pr.x, Math.max(0.08, this.groundBelow(pr.x, pr.y + 0.2, pr.z) + 0.08), pr.z, 100); return; }
+    if (pr.kind === "c4") { this.horde?.c4.delete(pr.id); return; }
+    if (pr.kind === "rarrow") { // flèche d'un archer pourri
+      this.broadcast("projfx", { k: hit ? "stab" : "thunk", x: pr.x, y: pr.y, z: pr.z });
+      if (hit && !hit.sid.startsWith("z:")) this.damage(pr.owner, hit.sid, Math.round(st.dmg || 18), "zarrow", { x: pr.vx * 0.05, y: 0.4, z: pr.vz * 0.05 }, false);
+      return;
+    }
+    if (pr.kind === "zarrow") { // arc récupéré sur un archer
+      this.broadcast("projfx", { k: hit ? "stab" : "thunk", x: pr.x, y: pr.y, z: pr.z });
+      if (hit) {
+        const hb = hit.t.hb, head = !!hb && pr.y > hb.head[1] - (hb.hr || 0.22);
+        if (hit.sid.startsWith("z:")) this.zinfo = { zone: this.horde.zoneAt(hit.sid, [pr.x, pr.y, pr.z], head) };
+        this.damage(pr.owner, hit.sid, Math.round((st.dmg || 75) * (head ? st.head || 2 : 1)), "zbow", { x: pr.vx * 0.06, y: 0.5, z: pr.vz * 0.06 }, head); this.zinfo = null;
+      }
+      return;
+    }
+    if (pr.kind === "zrocket") { const E = P.explode || { r: 6.5, dmg: 240 }; return this.explodeAt(pr.x, pr.y, pr.z, E.r, E.dmg, pr.owner, "zombifier", "zrocket"); }
     if (pr.kind === "rocket" || pr.kind === "grenade" || pr.kind === "chicken") {
       const E = P.explode || { r: 3, dmg: 40 };
       return this.explodeAt(pr.x, pr.y, pr.z, E.r, E.dmg, pr.owner, pr.kind === "rocket" ? "rpg" : pr.kind, pr.kind);
@@ -990,6 +1075,7 @@ class PlaygroundRoom extends Room {
       if (pr.alive && pr.lvl > 0 && destroyed.some(d => { const o = this.props.get(d); return Math.hypot(o.x - pr.x, o.z - pr.z) < 1.2; })) { pr.alive = false; destroyed.push(pid); }
     }
     this.broadcast("explode", { id: barrelId, kind, r: radius, x: cx, y: cy, z: cz, destroyed });
+    this.blast = { x: cx, y: cy, z: cz, r: radius };
     this.forTargets((t, sid) => {
       if (t.dead) return;
       const dx = t.x - cx, dy = t.y + 0.9 - cy, dz = t.z - cz, d = Math.hypot(dx, dy, dz);
@@ -998,6 +1084,7 @@ class PlaygroundRoom extends Room {
       const k = 1 - d / radius, h = Math.hypot(dx, dz) || 1, force = (6 + 16 * k) * forceMul;
       this.ctx = "boom"; this.damage(bySid, sid, Math.max(1, Math.round(maxDmg * Math.pow(k, 1.2))), weapon, { x: dx / h * force, y: (5 + 9 * k) * forceMul, z: dz / h * force }, false); this.ctx = null;
     });
+    this.blast = null;
     for (const c of chain) this.clock.setTimeout(() => this.explodeBarrel(c, bySid), 180);
     if (destroyed.length || barrelId) this.clock.setTimeout(() => {
       const ids = [barrelId, ...destroyed].filter(i => i && !this.props.get(i).alive);
@@ -1020,8 +1107,9 @@ class PlaygroundRoom extends Room {
   /** Point d'entrée unique pour les dégâts. */
   damage(attackerSid, targetSid, amount, weapon, impulse, head, quiet) {
     if (typeof targetSid === "string" && targetSid.startsWith("npc:")) return this.damageNpc(attackerSid, targetSid.slice(4), amount, weapon, impulse, head);
+    if (typeof targetSid === "string" && targetSid.startsWith("z:")) return this.horde?.damage(attackerSid, targetSid.slice(2), amount, weapon, impulse, head, this.zinfo);
     const a = this.state.players.get(attackerSid), t = this.state.players.get(targetSid);
-    if (!t || t.dead || t.spec || t.loading || amount <= 0) return; // en chargement : intouchable
+    if (!t || t.dead || t.spec || t.loading || amount <= 0 || t.god) return; // en chargement : intouchable (god : tests en local)
     if (this.state.mode !== "playground" && a && a !== t && a.team === t.team && t.team >= 0) return; // pas de tir allié
     if (this.state.mode !== "playground" && this.state.phase !== "live" && weapon !== "respawn") return;
     const ft = this.fxOf(targetSid), fa = a && a !== t ? this.fxOf(attackerSid) : null, ctx = this.ctx, D = S.def(weapon);
@@ -1037,6 +1125,7 @@ class PlaygroundRoom extends Room {
       const A1 = a && a !== t ? this.adren.get(attackerSid) : null, A2 = this.adren.get(targetSid);
       if (A1) k *= A1.deal; if (A2) k *= A2.take;
       if (ft) { k *= ft.dmgRes; if (melee) k *= ft.meleeRes; if (boom) k *= ft.boomRes; if (burn) k *= ft.burnRes; }
+      if (this.horde && a === t) k *= 0.5; // Décharge : ses propres explosions font moitié moins mal
       if (k !== 1) amount = Math.max(1, Math.round(amount * k));
     }
     // le bouclier encaisse d'abord ; puis le gilet réduit les dégâts restants et s'use jusqu'à casser
@@ -1084,7 +1173,8 @@ class PlaygroundRoom extends Room {
       }
       t.sl = -1; this.refreshWeapon(targetSid);
     }
-    this.broadcast("kill", { killer: a ? a.name : "?", victim: t.name, victimSid: targetSid, self: attackerSid === targetSid, weapon: head ? "headshot" : weapon, impulse, streak: a ? a.streak : 0 });
+    this.broadcast("kill", { killer: a ? a.name : this.horde?.nameOf(attackerSid) || "?", victim: t.name, victimSid: targetSid, self: attackerSid === targetSid, weapon: head ? "headshot" : weapon, impulse, streak: a ? a.streak : 0 });
+    if (this.horde) { this.horde.onPlayerDeath(targetSid); return; } // Décharge : retour à la vague suivante
     if (this.state.mode !== "playground") { this.checkRoundEnd(); return; } // pas de réapparition pendant une manche
     this.clock.setTimeout(() => this.respawn(targetSid), 3500);
   }
@@ -1205,15 +1295,16 @@ class PlaygroundRoom extends Room {
     const p = new PlayerState();
     Object.assign(p, { id: acc.id, name: acc.name, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none" });
     this.state.players.set(client.sessionId, p);
-    if (this.state.mode !== "playground") {
+    if (this.state.mode !== "playground" && !this.horde) {
       const t = this.teams.get(acc.id);
       if (this.specIds.has(acc.id) || t === undefined || this.state.phase === "live" || this.state.phase === "end") { p.spec = true; p.dead = true; p.team = t ?? -1; } // spectateur
       else p.team = t;
     }
     const s = this.chooseSpawn(client.sessionId); p.x = s[0]; p.y = s[1]; p.z = s[2];
+    if (this.horde) this.horde.onJoin(client, acc, p);
     this.applyMaxHp(client.sessionId, true);
     this.giveStartKit(p, client.sessionId);
-    if (this.state.mode !== "playground") this.maybeStartMatch();
+    if (this.state.mode !== "playground" && !this.horde) this.maybeStartMatch();
     client.send("spawn", { x: p.x, y: p.y, z: p.z });
     client.send("props", { destroyed: [...this.props].filter(([, pr]) => !pr.alive).map(([id]) => id) });
     this.notifyNews(client, progression.record(acc, "game", { map: this.M.id }));
@@ -1226,7 +1317,8 @@ class PlaygroundRoom extends Room {
     }
     const sid = client.sessionId;
     this.state.players.delete(sid);
-    if (this.state.mode !== "playground") this.checkRoundEnd();
+    if (this.horde) { this.horde.onLeave(sid); this.horde.checkDefeat(); }
+    else if (this.state.mode !== "playground") this.checkRoundEnd();
     for (const k of this.last.keys()) if (k.startsWith(sid)) this.last.delete(k); // délais de tir / mêlée du joueur parti
     for (const m of [this.accs, this.prefs, this.reloads, this.history, this.rtt, this.stuns, this.burns, this.charges, this.healStart, this.view, this.jets, this.lastSelfRespawn, this.firingUntil, this.adren, this.regens, this.lastHurt, this.fxCache, this.windUsed]) m?.delete(sid);
   }

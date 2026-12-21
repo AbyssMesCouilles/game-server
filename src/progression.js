@@ -9,6 +9,7 @@ const BAGS = require("../shared/backpacks.json"), COATS = require("../shared/coa
 const PASS = require("../shared/pass");
 const SK = require("../shared/skills");
 const WEEKLY = require("./weekly");
+const DCH = require("../shared/decharge");
 const LISTS = { skin: "skins", emote: "emotes", mod: "mods", bag: "bags", coat: "coats", banner: "banners", tag: "tags", loading: "loadings", style: "styles" };
 const xpPops = new Map(); // gains d'XP à afficher (par compte), envoyés par la partie toutes les 0,5 s
 let PROG = { skins: [], emotes: [], quests: [] };
@@ -87,6 +88,10 @@ const combatChecks = new Map(["damage", "headshots"].map(stat => [
   }
 ]));
 
+// Mode Décharge : seules les quêtes des statistiques de zombies sont à revérifier (rien à voir avec les mods).
+const Z_EVENTS = new Set(["zkill", "zlimb", "zwave", "zmeat", "zbar"]);
+const zChecks = { quests: PROG.quests.filter(q => /^z/.test(q.stat)), mods: [] };
+
 /** Enregistre un évènement de jeu et renvoie la liste des nouveautés débloquées. */
 function record(acc, ev, d = {}) {
   if (!acc) return [];
@@ -123,8 +128,15 @@ function record(acc, ev, d = {}) {
     case "emote": inc(st, "emotes"); break;
     case "barrel": inc(st, "barrels"); addXp(acc, X.barrel, "barrel", news); break;
     case "mods": st.modsUsed ||= {}; for (const m of d.mods || []) st.modsUsed[m] = 1; st.modsCount = Object.keys(st.modsUsed).length; break;
+    // ---- Décharge ----
+    case "zkill": inc(st, "zkills"); if (d.head) inc(st, "zheadKills"); if (d.boss) inc(st, "zboss"); if (d.roid) inc(st, "zroidKills"); if (d.c4) inc(st, "zc4Kills");
+      st.zkillsT ||= {}; inc(st.zkillsT, d.type || "walker"); addXp(acc, d.xp || 12, "zkill", news); break;
+    case "zlimb": inc(st, "zlimbs", d.n || 1); break;
+    case "zwave": inc(st, "zwaves"); addXp(acc, d.xp || 50, "zwave", news); break;
+    case "zmeat": inc(st, "zmeat"); break;
+    case "zbar": inc(st, "zbars"); break;
   }
-  news.push(...refresh(acc, combatChecks.get(ev === "headshot" ? "headshots" : ev)), ...require("./shop").contracts(acc));
+  news.push(...refresh(acc, Z_EVENTS.has(ev) ? zChecks : combatChecks.get(ev === "headshot" ? "headshots" : ev)), ...require("./shop").contracts(acc));
   for (const n of news) if (n.type === "quest" && n.id && n.id.startsWith("c_")) addXp(acc, X.contract, "contract", news); // contrats terminés
   accounts.save(acc);
   return news;
@@ -173,6 +185,33 @@ function refresh(acc, checks) {
   }
   return news;
 }
+/** Fin d'une partie de Décharge : record, niveau suivant débloqué (un seul à la fois), XP de la première victoire,
+ *  récompenses du niveau 5. Un joueur emmené plus loin par son groupe ne débloque que le niveau qu'il devait faire. */
+function dchFinish(acc, { lvl, won, score, waves }) {
+  const news = [], res = { news, newBest: false, prev: 0, first: false, xp: 0, rewards: [], next: 0, unlockedInf: false, waveBest: false };
+  if (!acc) return res;
+  ensure(acc);
+  const d = acc.decharge ||= { done: 0, best: {}, infWave: 0, clears: {} }; d.best ||= {}; d.clears ||= {};
+  const key = lvl ? String(lvl) : "inf";
+  res.prev = d.best[key] || 0;
+  if (score > res.prev) { d.best[key] = score; res.newBest = true; }
+  if (!lvl) { if (waves > (d.infWave || 0)) { d.infWave = waves; res.waveBest = true; } acc.stats.zinfBest = Math.max(acc.stats.zinfBest || 0, waves); }
+  if (lvl && won) {
+    d.clears[key] = (d.clears[key] || 0) + 1; inc(acc.stats, "zlevels");
+    const cur = (d.done | 0) + 1; // le niveau que ce joueur devait faire
+    if (lvl >= cur && cur <= 5) {
+      d.done = cur; res.first = true; res.xp = DCH.LEVELS[cur - 1].xp; res.next = Math.min(5, cur + 1);
+      addXp(acc, res.xp, "zclear", news);
+      if (cur === DCH.INF_UNLOCK) res.unlockedInf = true;
+      if (cur === 5) for (const r of DCH.REWARDS) if (grant(acc, r)) { res.rewards.push(r); news.push({ type: "dch", id: "dch_" + r.id, name: "Niveau 5 terminé", reward: { type: r.type, id: r.id, name: r.name } }); }
+    }
+  }
+  acc.stats.zdone = d.done | 0;
+  news.push(...refresh(acc));
+  accounts.save(acc);
+  return res;
+}
+
 /** Semaine en cours (lundi minuit, heure de Paris) : quêtes et point de départ de chaque compteur. */
 const WEEK0 = require("./shop").parisDay(Date.UTC(2026, 11, 21, 12)).day; // lundi 21 décembre 2026
 function weekNow() { const { day, off } = require("./shop").parisDay(); const wk = Math.floor((day - WEEK0) / 7); return { wk, ends: (WEEK0 + (wk + 1) * 7) * 86400000 - off }; }
@@ -203,7 +242,7 @@ function resetSkills(acc) { ensure(acc); acc.skills.pts += SK.spent(acc.skills.l
 function publicData(acc) {
   ensure(acc);
   return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", coins: acc.coins || 0, contracts: require("./shop").contractView(acc), unlockedAt: acc.unlockedAt || {}, emoteSet: acc.emoteSet || null, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "",
-    loading: acc.loading || "default", pass: passView(acc), weekly: weeklyView(acc), skills: skillsView(acc) };
+    loading: acc.loading || "default", pass: passView(acc), weekly: weeklyView(acc), skills: skillsView(acc), decharge: acc.decharge || { done: 0, best: {}, infWave: 0 } };
 }
 
 /** Équipe / retire un mod pour une arme (seulement s'il est débloqué et compatible). */
@@ -226,4 +265,4 @@ const canEmote = (acc, id) => !QUEST_EMOTES.has(id) || !!acc?.unlocked?.emotes?.
 
 /** Profil public (vu par les autres joueurs). */
 function profileOf(acc) { ensure(acc); const st = acc.stats || {}; return { id: acc.id, name: acc.name, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "", skin: acc.skin, stats: { kills: st.kills || 0, games: st.games || 0, headshots: st.headshots || 0, bestStreak: st.bestStreak || 0 }, quests: (acc.quests || []).length }; }
-module.exports = { profileOf, PROFILE, PROG, ensure, record, refresh, publicData, equipMod, canEmote, passView, weeklyView, skillsView, raiseSkill, resetSkills, takeXpPops, grant };
+module.exports = { profileOf, PROFILE, PROG, ensure, record, refresh, publicData, equipMod, canEmote, passView, weeklyView, skillsView, raiseSkill, resetSkills, takeXpPops, grant, dchFinish };

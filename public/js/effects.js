@@ -125,12 +125,16 @@ export class Effects {
       return;
     }
     if (kind === "chicken") { this.feathers(pos, 30); this.sparks(pos, 20, 0xffc070, 7); this.flash(pos.clone().setY(pos.y + 1), 0xffa040, 60, 0.3); this.dust(pos, 6, 0x8f8a80, 0.8); return; }
-    if (kind === "rocket") this.mushroom(pos, groundY);
-    const big = kind === "rocket" ? 1.35 : kind === "grenade" ? 0.85 : 1;
-    this.flash(pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xffa040, 160 * big, 0.6);
+    if (kind === "rocket" || kind === "zrocket" || kind === "c4") this.mushroom(pos, groundY);
+    const demon = kind === "zrocket", big = kind === "rocket" || kind === "c4" ? 1.35 : demon ? 1.55 : kind === "grenade" ? 0.85 : 1;
+    this.flash(pos.clone().add(new THREE.Vector3(0, 1, 0)), demon ? 0x7aff3a : 0xffa040, 160 * big, 0.6);
+    if (demon) for (let i = 0; i < 6; i++) { // âmes vertes qui s'échappent du Zombifier
+      const s = this.sprite(this.tex.glow, new THREE.Color().setHSL(0.27 + Math.random() * 0.05, 1, 0.55), THREE.AdditiveBlending); const v = new THREE.Vector3((Math.random() - 0.5) * 3, 3 + Math.random() * 3, (Math.random() - 0.5) * 3); s.position.copy(pos);
+      this.add({ t: 0, life: 1.6, obj: s, upd: (it, k, dt) => { s.position.addScaledVector(v, dt); v.multiplyScalar(1 - dt * 0.6); s.scale.setScalar(1.6 * (1 - k * 0.6)); s.material.opacity = 1 - k; } });
+    }
     // boule de feu
     for (let i = 0; i < 9; i++) {
-      const s = this.sprite(this.tex.glow, new THREE.Color().setHSL(0.06 + Math.random() * 0.06, 1, 0.6), THREE.AdditiveBlending);
+      const s = this.sprite(this.tex.glow, new THREE.Color().setHSL(demon ? 0.24 + Math.random() * 0.08 : 0.06 + Math.random() * 0.06, 1, 0.6), THREE.AdditiveBlending);
       const off = new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 1.8, (Math.random() - 0.5) * 2);
       s.position.copy(pos).add(off);
       const size = (3 + Math.random() * 3) * big;

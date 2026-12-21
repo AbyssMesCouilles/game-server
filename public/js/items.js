@@ -24,6 +24,8 @@ function mats() {
     superGold: std(0xf2c040, 0.2, 0.95, { emissive: 0x6a4a00, emissiveIntensity: 0.4 }), superLiquid: std(0x7af0ff, 0.15, 0.1, { emissive: 0x2ad8ff, emissiveIntensity: 1.8 }),
     s0Glow: std(0x7af0ff, 0.3, 0.2, { emissive: 0x7af0ff, emissiveIntensity: 1.8 }), s0Pink: std(0xff6ad5, 0.3, 0.1, { emissive: 0xff6ad5, emissiveIntensity: 2 }),
     s0Glass: std(0x7af0ff, 0.05, 0.3, { transparent: true, opacity: 0.35, emissive: 0x2a8aff, emissiveIntensity: 0.4 }), s0Drum: std(0x1a2a6a, 0.35, 0.7),
+    bone: std(0xd8cfb4, 0.6, 0), rot: std(0x3a4a2a, 0.85, 0.05), zglow: std(0x5aff2a, 0.3, 0.1, { emissive: 0x5aff2a, emissiveIntensity: 2.2 }), flesh: std(0x9a2a2a, 0.5, 0.05), c4: std(0xc8b890, 0.8, 0), sinew: std(0x5a2a22, 0.6, 0.1),
+    roidLiquid: std(0xff3a2a, 0.15, 0.1, { emissive: 0xff2a10, emissiveIntensity: 1.2, transparent: true, opacity: 0.9 }), rust: std(0x7a4a2a, 0.7, 0.5),
     wrapper: std(0x5a2a8a, 0.45, 0.35), choco: std(0x4a2a14, 0.7, 0), sprayWhite: std(0xf2f2f0, 0.35, 0.3), patch: std(0x3ad87a, 0.6, 0, { emissive: 0x0a6a2a, emissiveIntensity: 0.5 }),
   };
   return M;
@@ -371,6 +373,38 @@ const BUILDERS = {
   // super adrénaline : injecteur doré, liquide cyan lumineux
   superadrenaline(g, m) { part(g, "sa.body", () => CY(0.014, 0.13, 10).rotateX(Math.PI / 2), m.superGold, 0, 0, 0); part(g, "sa.win", () => CY(0.0145, 0.05, 10).rotateX(Math.PI / 2), m.superLiquid, 0, 0.012, 0);
     part(g, "sa.tip", () => CY(0.011, 0.025, 8).rotateX(Math.PI / 2), m.rubber, 0, 0.077, 0); part(g, "sa.needle", () => CY(0.0015, 0.03, 4).rotateX(Math.PI / 2), m.steel, 0, 0.102, 0); part(g, "sa.cap", () => CY(0.015, 0.022, 10).rotateX(Math.PI / 2), m.superLiquid, 0, -0.075, 0); return {}; },
+  // ---------- mode Décharge ----------
+  // bout de viande avec son os
+  meat(g, m) { part(g, "mt.flesh", () => new THREE.SphereGeometry(0.07, 10, 8).scale(1.3, 0.8, 1), m.flesh, 0, 0, 0.02); part(g, "mt.bone", () => CY(0.012, 0.2, 6), m.bone, 0, 0.0, 0.02); return { muzzle: [0, 0, 0.1] }; },
+  // stéroïdes : grosse seringue au liquide rouge
+  steroids(g, m) { part(g, "st.body", () => CY(0.017, 0.13, 10).rotateX(Math.PI / 2), m.glass, 0, 0, 0); part(g, "st.liq", () => CY(0.014, 0.1, 10).rotateX(Math.PI / 2), m.roidLiquid, 0, -0.01, 0);
+    part(g, "st.plunger", () => CY(0.005, 0.06, 6).rotateX(Math.PI / 2), m.steel, 0, -0.09, 0); part(g, "st.thumb", () => CY(0.02, 0.006, 10).rotateX(Math.PI / 2), m.poly, 0, -0.12, 0); part(g, "st.needle", () => CY(0.0015, 0.04, 4).rotateX(Math.PI / 2), m.steel, 0, 0.085, 0); return {}; },
+  // C4 : pain d'explosif avec détonateur
+  c4(g, m) { part(g, "c4.block", () => B(0.07, 0.04, 0.12), m.c4, 0, 0, 0.02); part(g, "c4.tape", () => B(0.075, 0.042, 0.02), m.poly, 0, 0, 0.02); part(g, "c4.box", () => B(0.03, 0.02, 0.04), m.poly, 0, 0.03, 0.0); part(g, "c4.led", () => new THREE.SphereGeometry(0.006, 6, 4), m.glowRed, 0.01, 0.043, 0.0); return { muzzle: [0, 0, 0.08] }; },
+  // arc de l'archer pourri : bois noirci, os aux extrémités, corde en tendon
+  zbow(g, m) {
+    part(g, "zb.grip", () => B(0.03, 0.1, 0.04), m.sinew, 0, 0, 0);
+    for (const s of [1, -1]) { part(g, "zb.limb" + s, () => B(0.022, 0.42, 0.03).rotateX(s * 0.32), m.wood, 0, s * 0.24, 0.06); part(g, "zb.tip" + s, () => new THREE.ConeGeometry(0.018, 0.07, 5).rotateX(s > 0 ? 0 : Math.PI), m.bone, 0, s * 0.46, 0.13); }
+    part(g, "zb.string", () => B(0.003, 0.9, 0.003), m.sinew, 0, 0, 0.16);
+    part(g, "zb.arrow", () => CY(0.006, 0.6, 5), m.bone, 0, 0.02, 0.12, 0, "payload");
+    return { muzzle: [0, 0.02, 0.45], fore: null, port: [0, 0.02, 0.2] };
+  },
+  // le Zombifier : lance-roquettes de casse, cage thoracique en guise de canon, crânes, tuyaux qui suintent de lueur verte
+  zombifier(g, m) {
+    part(g, "zf.grip", () => B(0.034, 0.11, 0.05), m.sinew, 0, -0.015, 0, -0.2);
+    part(g, "zf.tube", () => CY(0.075, 0.9, 12), m.rust, 0, 0.08, 0.12);
+    for (let i = 0; i < 6; i++) part(g, "zf.rib" + i, () => new THREE.TorusGeometry(0.085, 0.012, 5, 12, Math.PI * 1.6).rotateY(Math.PI / 2), m.bone, 0, 0.08, -0.18 + i * 0.1);
+    part(g, "zf.mouth", () => CY(0.11, 0.12, 12, 0.08), m.metal, 0, 0.08, 0.6);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; part(g, "zf.tooth" + i, () => new THREE.ConeGeometry(0.014, 0.07, 4).rotateX(Math.PI / 2), m.bone, Math.cos(a) * 0.09, 0.08 + Math.sin(a) * 0.09, 0.68); }
+    part(g, "zf.skull", () => new THREE.SphereGeometry(0.075, 10, 8).scale(1, 1, 1.15), m.bone, 0, 0.2, 0.02);
+    part(g, "zf.jaw", () => B(0.08, 0.03, 0.06), m.bone, 0, 0.15, 0.06);
+    for (const s of [1, -1]) { part(g, "zf.eye" + s, () => new THREE.SphereGeometry(0.016, 6, 5), m.zglow, s * 0.028, 0.21, 0.09); part(g, "zf.horn" + s, () => new THREE.ConeGeometry(0.018, 0.12, 5).rotateZ(s * -0.6), m.poly, s * 0.07, 0.26, 0.0); }
+    part(g, "zf.pipe", () => CY(0.014, 0.5, 6), m.rot, 0.08, 0.0, 0.15);
+    part(g, "zf.vial", () => CY(0.03, 0.12, 8).rotateX(Math.PI / 2), m.zglow, -0.08, 0.02, 0.05);
+    part(g, "zf.sight", () => B(0.02, 0.06, 0.05), m.metal, 0.06, 0.17, 0.3);
+    part(g, "zf.load", () => new THREE.SphereGeometry(0.07, 8, 6), m.bone, 0, 0.08, 0.66, 0, "payload");
+    return { muzzle: [0, 0.08, 0.7], fore: 0.28, port: [0, 0.08, 0.6] };
+  },
   kit(g, m) {
     part(g, "kt.box", () => B(0.2, 0.12, 0.14), m.red, 0, 0, 0);
     part(g, "kt.c1", () => B(0.06, 0.125, 0.02), m.white, 0, 0, 0.071);
@@ -570,6 +604,7 @@ export function itemIcon(kind) {
     lever: SVG.sniper, autoshotgun: SVG.shotgun, sawedoff: SVG.shotgun, semisniper: SVG.sniper, antimat: SVG.sniper, hmg: SVG.rifle, musket: SVG.sniper, railgun: SVG.rifle,
     snowball: "❄️", slingshot: "🪃", katana: "⚔️", sledge: "🔨", guitar: "🎸", shovel: "⛏️", molotov: "🍶",
     smoke: "💨", shock: "🌀", shield_small: "🧪", shield_big: "🫙", vest: "🦺", alcohol: "🍾", apple: "🍎", coffee: "☕",
-    energybar: "🍫", medspray: "🧴", regenpatch: "💚", adrenaline: "💉", superadrenaline: "⚡" };
+    energybar: "🍫", medspray: "🧴", regenpatch: "💚", adrenaline: "💉", superadrenaline: "⚡",
+    meat: "🍖", steroids: "💪", c4: "🧨", zbow: "🏹", zombifier: '<svg viewBox="0 0 64 24"><path d="M2 8h44l6-4h8v16h-8l-6-4H30v6h-5v-6H16v6h-5v-6H2z" fill="#7aff3a"/><circle cx="54" cy="12" r="3" fill="#1a1a1a"/></svg>' };
   return map[kind] || "·";
 }

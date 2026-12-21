@@ -334,7 +334,7 @@ class MapBuilder {
   save() {
     if (!this.noEnrich) this.enrich();
     this.fixPoints(this.spawns, "point(s) d'apparition"); this.fixPoints(this.spots, "emplacement(s) d'objet");
-    const out = { id: this.id, name: this.name, desc: this.desc, half: this.half, wall: { height: this.theme.wallH || 3.6, thick: 1 }, theme: this.theme,
+    const out = { id: this.id, name: this.name, desc: this.desc, half: this.half, ...(this.mode ? { mode: this.mode } : {}), wall: { height: this.theme.wallH || 3.6, thick: 1 }, theme: this.theme,
       containers: this.containers, crates: this.crates, barriers: this.barriers, barrels: this.barrels, boxes: this.boxes, decor: this.decor,
       holes: [], spawns: this.spawns, spots: this.spots, lights: this.lights, ladders: this.ladders, npcRoutes: this.npcRoutes, beds: this.beds, shelters: this.shelters };
     fs.writeFileSync(path.join(OUT, this.id + ".json"), JSON.stringify(out));
@@ -1153,7 +1153,59 @@ function construction() {
   autoSpawns(m, 20); m.scatterPoints(30, m.spots, 1); m.save();
 }
 
+// =====================================================================
+// DÉCHARGE (mode zombies) : casse auto sous un ciel rouge, montagnes de ferraille autour d'un cercle (construit par le jeu).
+// Le centre (rayon 28) et les trois couloirs d'arrivée des zombies restent dégagés.
+// =====================================================================
+function decharge() {
+  const m = new MapBuilder({ id: "decharge", name: "La Décharge", desc: "Casse auto envahie par les morts : survis dans le cercle de ferraille.", half: 46, seed: 666,
+    theme: { fog: "3a1610", fogNear: 14, fogFar: 88, sun: 1.25, sunElev: 7, sunAz: 205, sunColor: "ff6a2a", turbidity: 20, rayleigh: 4.5, hemi: 0.62, hemiSky: "c0583a", hemiGround: "2a1810",
+      ground: "dirt", groundTint: "6a5a4a", outside: "junk", noPoles: true, groundMat: "dirt", envIntensity: 0.28, wall: "metalSheet", wallH: 5, apoc: true, ash: true, lightning: "red" } });
+  m.mode = "decharge"; m.noEnrich = true;
+  const GATES = [-Math.PI / 2, Math.PI / 6, (5 * Math.PI) / 6], CLEAR = 28.5, COR = 4.6;
+  const inCorridor = (x, z, pad = 0) => GATES.some(a => { const al = x * Math.cos(a) + z * Math.sin(a), lat = -x * Math.sin(a) + z * Math.cos(a); return al > 0 && Math.abs(lat) < COR + pad; });
+  const okAt = (x, z, w = 1, d = 1) => { for (const [cx, cz] of [[x - w / 2, z - d / 2], [x + w / 2, z - d / 2], [x - w / 2, z + d / 2], [x + w / 2, z + d / 2], [x, z]]) { if (Math.hypot(cx, cz) < CLEAR || inCorridor(cx, cz, 0.6) || Math.abs(cx) > 44.5 || Math.abs(cz) > 44.5) return false; } return m.free(x - w / 2, z - d / 2, x + w / 2, z + d / 2, 0.4); };
+  const RUST = ["6a3a22", "7a4a2a", "5a4030", "8a5a3a", "4a3a30", "6a5a4a", "3a3a3a"];
+  // sol : terre battue, taches d'huile, flaques toxiques
+  m.deco({ type: "cyl", look: "mud", color: "4a3a2e", x: 0, z: 0, r: 25.5, y0: 0.004, y1: 0.009, seg: 48 });
+  for (let i = 0; i < 40; i++) { const a = m.R(0, 6.28), r = m.R(2, 44), x = Math.cos(a) * r, z = Math.sin(a) * r; if (Math.abs(x) > 44 || Math.abs(z) > 44) continue; m.deco({ type: "cyl", look: "paint", color: m.pick(["15110e", "1e1712", "2a2018"]), x, z, r: m.R(0.4, 1.8), y0: 0.01, y1: 0.014, seg: 12 }); }
+  for (let i = 0; i < 6; i++) { const a = m.R(0, 6.28), r = m.R(30, 42), x = Math.cos(a) * r, z = Math.sin(a) * r; if (inCorridor(x, z)) continue; m.deco({ type: "cyl", look: "neonSign", color: "6aff3a", x, z, r: m.R(0.8, 1.8), y0: 0.012, y1: 0.02, seg: 12 }); }
+  // montagnes de ferraille (collisions en gradins) avec des épaves dessus
+  const pile = (x, z, s) => {
+    if (!okAt(x, z, s * 2, s * 2)) return false; m.occupy(x - s, z - s, x + s, z + s);
+    for (let k = 0; k < 3; k++) { const w = s * (1 - k * 0.3), h = 1.3 + k * 1.3; m.box(x - w, 0, z - w, x + w, h, z + w, "metalSheet", "metal", false, { hidden: true }); }
+    for (let i = 0; i < 7; i++) m.deco({ type: "sphere", look: "metalSheet", color: m.pick(RUST), x: x + m.R(-s, s) * 0.6, y: m.R(0.4, 2.2), z: z + m.R(-s, s) * 0.6, r: m.R(s * 0.45, s * 0.85), sy: m.R(0.45, 0.7) });
+    for (let i = 0; i < 5; i++) { const w = m.R(0.8, 2.2), h = m.R(0.4, 1.2), cx = x + m.R(-s, s) * 0.7, cz = z + m.R(-s, s) * 0.7, y = m.R(0.8, 3.4); m.deco({ look: m.pick(["carPaint", "metalSheet", "metalSheet"]), color: m.pick(RUST), min: [cx - w, y, cz - w * 0.5], max: [cx + w, y + h, cz + w * 0.5] }); }
+    for (let i = 0; i < 4; i++) m.deco({ type: "cyl", look: "rubber", x: x + m.R(-s, s) * 0.8, y: m.R(0.3, 2.6), z: z + m.R(-s, s) * 0.8, r: 0.42, len: 0.28, axis: m.pick(["x", "z"]), seg: 12 });
+    return true;
+  };
+  for (let i = 0, n = 0; i < 400 && n < 16; i++) { const a = m.R(0, 6.28), r = m.R(32, 41); if (pile(Math.cos(a) * r, Math.sin(a) * r, m.R(3, 5.5))) n++; }
+  // cubes de voitures compressées empilés
+  const cube = (x, z, lvl, col) => m.box(x - 1, lvl * 1.25, z - 1.9, x + 1, lvl * 1.25 + 1.2, z + 1.9, "carPaint", "metal", true, { color: col });
+  for (let i = 0, n = 0; i < 300 && n < 9; i++) { const a = m.R(0, 6.28), r = m.R(30, 42), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!okAt(x, z, 2.4, 4.2)) continue; m.occupy(x - 1.2, z - 2.1, x + 1.2, z + 2.1); const h = 1 + Math.floor(m.rnd() * 3); for (let k = 0; k < h; k++) cube(x + m.R(-0.15, 0.15), z, k, m.pick(RUST)); n++; }
+  // épaves de voitures au sol
+  for (let i = 0, n = 0; i < 300 && n < 10; i++) { const a = m.R(0, 6.28), r = m.R(29.5, 42), x = Math.cos(a) * r, z = Math.sin(a) * r, ax = m.rnd() < 0.5 ? "x" : "z"; if (!okAt(x, z, ax === "x" ? 5 : 2.4, ax === "x" ? 2.4 : 5)) continue; m.car(x, z, ax, m.pick(RUST), m.rnd() < 0.2 ? "van" : "sedan"); n++; }
+  // conteneurs rouillés et un bus couché
+  for (const [x, z, alongX] of [[-40, -36, true], [38, 38, false], [-40, 22, false]]) if (okAt(x, z, alongX ? 12.5 : 2.6, alongX ? 2.6 : 12.5)) { m.containers.push([x, z, true, alongX, 0, m.pick(["6d3a2a", "5a4a3a", "3a4a3a"])]); m.occupy(x - (alongX ? 6.2 : 1.3), z - (alongX ? 1.3 : 6.2), x + (alongX ? 6.2 : 1.3), z + (alongX ? 1.3 : 6.2)); }
+  // grue à électroaimant
+  const crane = (x, z) => { if (!okAt(x, z, 3, 3)) return; m.occupy(x - 1.6, z - 1.6, x + 1.6, z + 1.6); m.box(x - 1.2, 0, z - 1.2, x + 1.2, 1.4, z + 1.2, "hazard", "metal", true); m.box(x - 0.35, 1.4, z - 0.35, x + 0.35, 13, z + 0.35, "metalSheet", "metal", false, { color: "c8a02a" });
+    const dx = -Math.sign(x) * 1, dz = -Math.sign(z) * 1; m.deco({ look: "metalSheet", color: "c8a02a", min: [Math.min(x, x + dx * 11) - 0.25, 12.4, Math.min(z, z + dz * 0.01) - 0.25], max: [Math.max(x, x + dx * 11) + 0.25, 12.9, Math.max(z, z + dz * 0.01) + 0.25] });
+    const mx = x + dx * 10; m.deco({ type: "cyl", look: "metalSheet", color: "2a2a2a", x: mx, z, r: 0.03, y0: 6.6, y1: 12.4, seg: 4 }); m.deco({ type: "cyl", look: "metalSheet", color: "3a3a3a", x: mx, z, r: 1.1, y0: 6.2, y1: 6.6, seg: 18 }); };
+  crane(-38, 36); crane(39, -10);
+  // broyeur
+  if (okAt(-30, -38, 7, 5)) { m.occupy(-33.5, -40.5, -26.5, -35.5); m.box(-33.5, 0, -40.5, -26.5, 3.6, -35.5, "hazard", "metal", true); m.box(-32.5, 3.6, -39.5, -27.5, 5.4, -36.5, "metalSheet", "metal", true, { color: "5a5a50" }); m.sign(-31, 4.2, -35.45, -29, 4.9, -35.42, "BROYEUR", "e8b818"); }
+  // poteaux d'éclairage orangés autour du cercle
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + Math.PI / 6 + 0.5, x = Math.cos(a) * 29.5, z = Math.sin(a) * 29.5; if (!inCorridor(x, z)) lamp(m, x, z, 7, "ffa050"); }
+  // bidons explosifs au bord des couloirs (à faire sauter au passage des zombies)
+  for (const a of GATES) for (const [al, lat] of [[27, 3.3], [34, -3.3]]) m.barrel(Math.cos(a) * al - Math.sin(a) * lat, Math.sin(a) * al + Math.cos(a) * lat);
+  // pancartes
+  m.sign(-44.9, 3, -6, -44.8, 4.4, 2, "DÉCHARGE MUNICIPALE", "c83a2a");
+  m.lights.push({ x: 0, y: 9, z: 0, i: 26, d: 44, c: "ff9a60" }, { x: 0, y: 6, z: 32, i: 18, d: 26, c: "ff6a2a" });
+  m.spawns.push([0, 0, 0], [2, 0, 1.5], [-2, 0, 1.5], [0, 0, -2.5]);
+  m.save();
+}
+
 fs.mkdirSync(OUT, { recursive: true });
 const only = process.argv.slice(2);
-const ALL = { forest, mall, city, village, nuclear, airport, nightParking, war, postApo, cemetery, farm, harbor, construction };
+const ALL = { forest, mall, city, village, nuclear, airport, nightParking, war, postApo, cemetery, farm, harbor, construction, decharge };
 for (const [k, f] of Object.entries(ALL)) if (!only.length || only.includes(k)) f();

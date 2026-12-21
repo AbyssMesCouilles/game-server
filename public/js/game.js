@@ -15,6 +15,7 @@ import { rarColor, rarName } from "./weaponui.js";
 import S from "../../shared/stats.js";
 import SK from "../../shared/skills.js";
 import { net } from "./net.js";
+import { HordeView, KILL_ICON } from "./dch.js";
 
 // Déplacements plus nerveux : accélération franche au sol, vrai contrôle en l'air
 const RADIUS = 0.35, HEIGHT = 1.8, CROUCH_HEIGHT = 1.25, STEP = 0.4, GRAVITY = 22, JUMP_V = 7.4;
@@ -35,7 +36,7 @@ const RAG_LINKS = [[0, 1], [1, 2], [1, 3], [1, 4], [3, 4], [0, 9], [0, 10], [9, 
   [3, 5], [5, 7], [4, 6], [6, 8], [9, 11], [11, 13], [10, 12], [12, 14]];
 const RAG_R = [0.15, 0.16, 0.12, 0.09, 0.09, 0.07, 0.07, 0.06, 0.06, 0.1, 0.1, 0.08, 0.08, 0.07, 0.07];
 const SEND_INTERVAL = 0.05;
-const killIcon = w => w === "headshot" ? "🎯" : w === "explosion" ? "💥" : w === "flamethrower" ? "🔥" : itemIcon(w) === "·" ? "☠" : itemIcon(w);
+const killIcon = w => KILL_ICON[w] || (w === "headshot" ? "🎯" : w === "explosion" ? "💥" : w === "flamethrower" ? "🔥" : itemIcon(w) === "·" ? "☠" : itemIcon(w));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 
@@ -104,6 +105,7 @@ export class PlaygroundGame {
     this.bindInput();
     this.bindRoom();
     this.bindProjectiles();
+    if (room.state.mode === "decharge") this.horde = new HordeView(this); // mode zombies
     performance.mark("g:bind"); this.prewarm(); performance.mark("g:prewarm");
   }
   /** Évite les saccades : compile tous les shaders et envoie toutes les textures au chargement
@@ -201,6 +203,7 @@ export class PlaygroundGame {
       else if (m.k === "bonk") audio.play("panHit", sp);
       else if (m.k === "stab") audio.play("meleeHit", { ...sp, w: "knife" });
       else if (m.k === "thunk") { audio.play("impact", { ...sp, mat: "wood" }); this.fx.dust(at, 2, 0x8a6a43, 0.3); }
+      else if (m.k === "stick") audio.zsfx?.("c4beep", sp);
     });
     room.onMessage("unlock", list => this.onUnlock?.(list));
     room.onMessage("prog", p => this.onProg?.(p));
@@ -253,6 +256,7 @@ export class PlaygroundGame {
           if (p.mhp && p.mhp !== this.mhp) { this.mhp = p.mhp; this.updateHpUi(true); }
           if (p.hp !== this.hp) { this.hp = p.hp; this.updateHpUi(); }
           if (!!p.adr !== !!this.me.adrenOn) this.me.setAdren(p.adr);
+          if (!!p.roid !== !!this.me.roidOn) this.me.setRoid?.(p.roid);
           if (p.sh !== this.sh) { const hit = p.sh < (this.sh || 0); this.sh = p.sh; this.updateShieldUi(hit); }
           if (p.ar !== this.ar) { this.ar = p.ar; this.updateArmorUi(); this.me.setVest(p.ar > 0, p.ar > 0); }
           if (p.burning !== this.burning) { this.burning = p.burning; this.dom.burn.classList.toggle("on", p.burning); if (p.burning) audio.play("burn"); }
@@ -303,6 +307,7 @@ export class PlaygroundGame {
           hpBar.style.width = Math.min(100, p.hp / (p.mhp || 100) * 100) + "%";
         }
         if (!!p.adr !== !!r.char.adrenOn) { r.char.setAdren(p.adr); r.tag.classList.toggle("adren", !!p.adr); }
+        if (!!p.roid !== !!r.char.roidOn) r.char.setRoid?.(p.roid);
         if (r.sh !== p.sh) {
           r.sh = p.sh; shBar.style.display = p.sh > 0 ? "" : "none"; shBar.firstChild.style.width = p.sh + "%";
         }
@@ -426,8 +431,9 @@ export class PlaygroundGame {
     const d = at.distanceTo(this.camera.position);
     const s = this.spatial(at); s.vol = Math.max(0.35, 1 - d / (m.kind === "rocket" ? 90 : 60));
     if (m.kind === "chicken") { audio.play("explosion", { ...s, small: true }); audio.play("cluck", s); }
-    else { audio.play("explosion", { ...s, big: m.kind === "rocket", small: m.kind === "grenade" }); setTimeout(() => audio.play("debris", { ...s, vol: s.vol * 0.6 }), 350); }
-    this.addTrauma(clamp((m.kind === "rocket" ? 1.4 : 1.1) - d / (m.kind === "rocket" ? 30 : 22), 0, 1));
+    else { audio.play("explosion", { ...s, big: m.kind === "rocket" || m.kind === "c4", small: m.kind === "grenade", demon: m.kind === "zrocket" }); setTimeout(() => audio.play("debris", { ...s, vol: s.vol * 0.6 }), 350); }
+    const heavy = m.kind === "rocket" || m.kind === "zrocket" || m.kind === "c4";
+    this.addTrauma(clamp((heavy ? 1.4 : 1.1) - d / (heavy ? 30 : 22), 0, 1));
     const barrel = this.world.props.get(m.id);
     if (barrel) { this.world.setProp(m.id, false); this.fx.debris(this.center(barrel.collider), new THREE.Vector3(0.6, 0.9, 0.6), barrel.mat, at, 12); }
     for (const id of m.destroyed) {
@@ -544,7 +550,9 @@ export class PlaygroundGame {
     this.keys.add(c);
     if (this.dead) return;
     if (this.bound("inventory", c)) { this.toggleInventory(); return; }
+    if (this.horde?.benchOpen && this.bound("interact", c)) { this.horde.closeBench(); return; }
     if (this.invOpen) return;
+    if (this.bound("detonate", c)) this.horde?.detonate();
     if (this.bound("emote", c)) this.openWheel();
     if (this.bound("scoreboard", c)) { this.renderScore(); this.dom.score.classList.remove("hidden"); }
     if (this.bound("attack", c) && !this.wheel.open) this.attackPress();
@@ -903,16 +911,16 @@ export class PlaygroundGame {
     if (!live.length) return null;
     const mine = this.myTeam(), sorted = live.sort(([a], [b]) => (a === this.killerSid ? -1 : b === this.killerSid ? 1 : 0) || ((this.room.state.players.get(a).team === mine ? 0 : 1) - (this.room.state.players.get(b).team === mine ? 0 : 1)));
     const [sid, r] = sorted[(this.specIdx || 0) % sorted.length];
-    const p = this.room.state.players.get(sid), txt = `👁 Tu regardes ${p.name} ${p.team === 0 ? "(bleus)" : "(rouges)"} — clic pour changer`;
+    const p = this.room.state.players.get(sid), txt = this.horde ? `👁 Tu regardes ${p.name} — tu reviens à la fin de la vague (clic : changer)` : `👁 Tu regardes ${p.name} ${p.team === 0 ? "(bleus)" : "(rouges)"} — clic pour changer`;
     if (this.dom.specHud._t !== txt) { this.dom.specHud._t = txt; this.dom.specHud.textContent = txt; }
     return r;
   }
   banner(title, sub, ms) { const el = this.dom.banner; el.innerHTML = `${title}<small>${sub || ""}</small>`; el.classList.remove("hidden"); clearTimeout(this.bannerT); this.bannerT = setTimeout(() => el.classList.add("hidden"), ms); }
   updateModeHud() {
-    const st = this.room.state, comp = st.mode !== "playground", d = this.dom;
-    d.modeHud.classList.toggle("hidden", !comp); if (!comp) return;
+    const st = this.room.state, comp = st.mode !== "playground", d = this.dom, dch = st.mode === "decharge";
+    d.modeHud.classList.toggle("hidden", !comp || dch); if (!comp) return;
     const mine = this.myTeam(), txt = `${st.scoreA}|${st.scoreB}|${st.round}|${st.phase}|${mine}`;
-    if (d.modeHud._t !== txt) { d.modeHud._t = txt; d.mhA.textContent = st.scoreA; d.mhB.textContent = st.scoreB;
+    if (!dch && d.modeHud._t !== txt) { d.modeHud._t = txt; d.mhA.textContent = st.scoreA; d.mhB.textContent = st.scoreB;
       d.mhMid.textContent = st.phase === "waiting" ? "EN ATTENTE DES JOUEURS" : `${{ "1v1": "1 VS 1", "2v2": "2 VS 2", "1v2": "1 VS 2" }[st.mode]} · MANCHE ${st.round} · ${st.toWin} POUR GAGNER${mine >= 0 ? ` · TU ES ${mine === 0 ? "BLEU" : "ROUGE"}` : " · SPECTATEUR"}`; }
     if (this.dead) this.deadT = (this.deadT || 0) + 1 / 60; else this.deadT = 0;
     const spec = this.isSpectating(); d.specHud.classList.toggle("hidden", !spec);
@@ -1040,13 +1048,14 @@ export class PlaygroundGame {
     this.mouse.dx = this.mouse.dy = 0;
 
     this.frame++;
-    if (!this.dead) this.simulate(dt);
+    if (!this.dead) { this.simulate(dt); this.horde?.constrain(this.pos); }
     else this.ledge = null;
     this.updateArsenal(dt);
     if (!this.ragdolls.has(this.me)) this.me.root.position.copy(this.pos);
     this.me.update(dt, Math.hypot(this.vel.x, this.vel.z));
     this.updateRemotes(dt);
     this.updateNpcs(dt);
+    this.horde?.update(dt);
     if (this.ambient) { const pl = this.ambPl ||= []; pl.length = 0; pl.push(this.pos); for (const r of this.remotes.values()) pl.push(r.char.root.position); this.ambient.update(dt, this.camera.position, pl); }
     this.updateRemoteWeapons(dt);
     this.stepRagdolls(dt);
@@ -1569,7 +1578,14 @@ export class PlaygroundGame {
 
   render() { this.renderer.render(this.scene, this.camera); }
 
+  /** Retour visuel d'un tir qui touche un zombie (marqueur + chiffre de dégâts). */
+  hitFeedback(head, amount, at) {
+    const hm = this.dom.hit; hm.classList.toggle("head", !!head);
+    this.pulse(hm, { opacity: [1, 0], transform: ["scale(1.3)", "scale(1)"] }, 250);
+    this.addTrauma(0.06); if (at) this.damageNumber(at.clone().setY(at.y - 1.7), amount, head);
+  }
   dispose() {
+    this.horde?.dispose(); this.horde = null;
     this.renderer.shadowMap.autoUpdate = true; // le lobby recalcule ses ombres normalement
     for (const [ev, fn] of Object.entries(this.handlers)) window.removeEventListener(ev, fn);
     this.danceStop?.(); for (const r of this.remotes.values()) { r.danceStop?.(); r.char.dispose(); r.tag.remove(); }

@@ -37,8 +37,8 @@ function hitboxes(p) {
 }
 /** Distance d'un point au "tronc" d'un joueur (segment vertical). */
 function distToBody(px, py, pz, p) {
-  const hb = hitboxes(p), y = Math.max(hb.y0, Math.min(hb.head[1], py));
-  return Math.hypot(px - p.x, py - y, pz - p.z) - hb.r;
+  const hb = p.hb || hitboxes(p), y = Math.max(hb.y0, Math.min(hb.head[1], py)); // p.hb : silhouette fournie (zombies)
+  return Math.hypot(px - (hb.cx ?? p.x), py - y, pz - (hb.cz ?? p.z)) - hb.r;
 }
 
 /**
@@ -56,7 +56,7 @@ function trace(o, d, range, boxes, alive, targets, inHole, skip = null) {
   if (d[1] < 0 && o[1] > -0.5) { const t = -o[1] / d[1]; if (t > 0 && t < best.t && !inHole(o[0] + d[0] * t, o[2] + d[2] * t)) best = { t, kind: "world", mat: "asphalt", normal: [0, 1, 0] }; }
   for (const tg of targets) {
     if (skip && skip.has(tg.sid)) continue;
-    const th = raySphere(o, d, tg.hb.head, 0.22);
+    const th = raySphere(o, d, tg.hb.head, tg.hb.hr || 0.22);
     if (th != null && th < best.t) best = { t: th, kind: "player", sid: tg.sid, head: true };
     const tb = rayCylinder(o, d, tg.hb.cx ?? tg.hb.head[0], tg.hb.cz ?? tg.hb.head[2], tg.hb.r, tg.hb.y0, tg.hb.y1);
     if (tb != null && tb < best.t) best = { t: tb, kind: "player", sid: tg.sid, head: false };

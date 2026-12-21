@@ -66,4 +66,4 @@ for (const f of fs.readdirSync(DIR).filter(f => f.endsWith(".json") && !f.includ
 }
 console.log("Cartes chargées :", [...maps.keys()].join(", "));
 
-module.exports = { get: id => maps.get(id) || maps.get("conteneur"), list: () => [...maps.values()].map(m => ({ id: m.id, name: m.name, desc: m.data.desc || "" })) };
+module.exports = { get: id => maps.get(id) || maps.get("conteneur"), list: () => [...maps.values()].filter(m => !m.data.mode).map(m => ({ id: m.id, name: m.name, desc: m.data.desc || "" })) }; // cartes réservées à un mode (Décharge) : pas dans les votes ni le Playground

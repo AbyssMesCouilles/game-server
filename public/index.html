@@ -76,6 +76,7 @@
           <div id="compVariant" class="seg small"></div>
           <div class="muted comp-note" id="compNote">La carte se vote entre joueurs au lancement (ou « Aléatoire »).</div>
         </div>
+        <div id="dchOptions" class="pg-options dch-options hidden"></div>
         <div id="pgOptions" class="pg-options">
           <div class="section-label">CARTE</div>
           <img id="mapPreview" class="map-preview" alt="Aperçu de la carte" width="640" height="320">
@@ -197,7 +198,16 @@
     <div id="hints" class="hud-hints"></div>
     <div id="lockHint" class="lock-hint hidden">Clique pour reprendre le contrôle de la caméra</div>
     <div id="deathScreen" class="hidden"><div class="death-title">ÉLIMINÉ</div><div id="deathText" class="muted"></div></div>
+    <div id="dchHud" class="dch-hud hidden"></div>
+    <div id="dchScore" class="dch-score hidden"></div>
+    <div id="dchBoss" class="dch-boss hidden"></div>
+    <div id="dchPrompt" class="dch-prompt hidden"></div>
+    <div id="dchRoid" class="dch-roid hidden"></div>
+    <div id="dchPops" class="dch-pops"></div>
   </div>
+  <!-- Établi (Décharge) et écran de fin -->
+  <div id="dchBench" class="dch-bench hidden"><button class="icon-btn bn-close" id="dchBenchClose" title="Fermer">✕</button><div class="bn-body"></div></div>
+  <div id="dchEnd" class="dch-end hidden"></div>
 
   <!-- Inventaire détaillé (Tab) -->
   <div id="inventory" class="inventory hidden">
@@ -224,8 +234,26 @@
         <button class="mode-big" data-mode="1v1"><b>1 VS 1</b><span>Duel en manches sur une version réduite de la carte.</span><i>2 joueurs</i></button>
         <button class="mode-big" data-mode="2v2"><b>2 VS 2</b><span>Deux équipes, manches à élimination, carte complète.</span><i>4 joueurs</i></button>
         <button class="mode-big" data-mode="1v2"><b>1 VS 2</b><span>Un contre deux : on vote qui joue seul.</span><i>3 joueurs</i></button>
-        <button class="mode-big soon" data-mode="decharge" disabled><b>DÉCHARGE</b><span>Nouveau concept, en préparation.</span><i>Bientôt</i></button>
+        <button class="mode-big dch" data-mode="decharge"><b>DÉCHARGE</b><span>Survie aux zombies dans un cercle de ferraille : 5 niveaux et un mode Infini.</span><i>1 à 4 joueurs · NOUVEAU</i></button>
       </div>
+    </div>
+  </div>
+  <!-- Menu du mode Décharge : niveaux, infini, classement des amis -->
+  <div id="dchModal" class="screen modal-bg hidden">
+    <div class="dch-box">
+      <div class="dch-head"><div><div class="dch-kicker">☣ MODE DE JEU</div><h2>DÉCHARGE</h2><div class="muted">Enfermés dans un cercle de ferraille, survivez aux vagues de zombies. Seul ou jusqu'à 4.</div></div><button class="back-btn" id="dchClose">✕</button></div>
+      <div class="dch-cols">
+        <div class="dch-left">
+          <div id="dchKind" class="seg dch-kind"><button data-dk="lvl" class="on">☠ NIVEAUX</button><button data-dk="inf">♾️ INFINI</button></div>
+          <div id="dchList" class="dch-list"></div>
+        </div>
+        <div class="dch-right">
+          <div class="dch-lb-head"><b>🏆 CLASSEMENT DES AMIS</b><span class="muted">Meilleurs scores</span></div>
+          <div id="dchLbTabs" class="seg small dch-lbtabs"></div>
+          <div id="dchLb" class="dch-lb"></div>
+        </div>
+      </div>
+      <div class="dch-foot"><div id="dchWarn" class="dch-warn"></div><button class="btn primary" id="dchChoose">CHOISIR</button></div>
     </div>
   </div>
   <div id="voteBox" class="vote-box hidden">

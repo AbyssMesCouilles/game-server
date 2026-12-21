@@ -12,7 +12,7 @@ import { weaponCard, rarColor, rarName, shortName } from "./weaponui.js";
 const HOLD_SEMI = new Set(["pistol", "pistol_sil", "deagle", "dmr", "semisniper", "carbine", "derringer", "sawedoff", "doublebarrel", "charge"].filter(k => k !== "charge"));
 
 const MELEE_DUR = { knife: 0.3, bat: 0.66, baton: 0.42, pan: 0.55, axe: 0.7, machete: 0.45, katana: 0.38, sledge: 0.95, guitar: 0.62, shovel: 0.55 };
-const GRAV = {rocket:  0,  chicken:  0,  sausage:  14,  pillow:  5,  thrown_knife:  7.6,  thrown_pan:  8.5,  grenade:  15.3,  arrow:  4,  thrown_axe:  8.5,  thrown_machete:  7.6,  smoke:  15.3,  shock:  15.3,  flare:  6,  snowball:  12,  pebble:  9,  thrown_shovel:  8.5,  molotov:  15.3}; // = gravité des projectiles du serveur (weapons.json)
+const GRAV = {rocket:  0,  chicken:  0,  sausage:  14,  pillow:  5,  thrown_knife:  7.6,  thrown_pan:  8.5,  grenade:  15.3,  arrow:  4,  thrown_axe:  8.5,  thrown_machete:  7.6,  smoke:  15.3,  shock:  15.3,  flare:  6,  snowball:  12,  pebble:  9,  thrown_shovel:  8.5,  molotov:  15.3, meat: 15.3, c4: 12, zarrow: 5, rarrow: 9.8, zrocket: 0}; // = gravité des projectiles du serveur (weapons.json)
 const esc = t => String(t).replace(/[<>&"]/g, "");
 const tmpV = new THREE.Vector3(), tmpU = new THREE.Vector3(), tmpW = new THREE.Vector3();
 
@@ -68,6 +68,7 @@ export const Arsenal = {
   },
   selectSlot(i, silent) {
     if (this.dead) return;
+    if (i >= 0 && this.horde?.isRoid()) { if (!silent) { this.notice("💪 Sous stéroïdes : seulement les poings !", "#ff5a3a"); audio.play("error"); } return; }
     if (i === this.sl) i = -1;                          // réappuyer sur l'emplacement actif = poings
     if (i >= 0 && !this.inv[i].k) i = -1;
     if (i === this.sl) return;
@@ -158,6 +159,8 @@ export const Arsenal = {
     this.onInventory?.(true);
   },
   closeInventory() {
+    if (this.horde?.ended) return; // écran de fin de Décharge : il reste affiché
+    if (this.horde?.benchOpen) { this.horde.closeBench(); this.keys.clear(); this.sprintOn = false; return; }
     if (!this.invOpen) return;
     this.invOpen = false; this.dom.inventory.classList.add("hidden"); audio.play("close", { vol: 0.5 });
     this.dragSlot = -1; document.body.classList.remove("inv-dragging", "inv-drop-out"); document.body.ondragover = document.body.ondrop = null;
@@ -267,6 +270,7 @@ export const Arsenal = {
       const t = rayVsBody(start, dir, r.char.root.position, r.state.anim, r.state.down); if (t != null && t < dist) dist = t;
     }
     for (const o of this.npcs?.values() || []) { if (o.state.dead) continue; const t = rayVsBody(start, dir, o.char.root.position, "walk", false); if (t != null && t < dist) dist = t; }
+    if (this.horde) { const t = this.horde.rayHit(start, dir, dist); if (t != null) dist = t; } // zombies
     if (dir.y < 0) { const tg = -start.y / dir.y, gx = start.x + dir.x * tg, gz = start.z + dir.z * tg; if (tg > 0 && tg < dist && start.y > -0.5 && !this.world.inHole(gx, gz)) dist = tg; }
     return dist;
   },
@@ -617,6 +621,7 @@ export const Arsenal = {
     if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; el.classList.toggle("hidden", !html); }
   },
   interact() {
+    if (this.horde?.interact()) return; // établi (mode Décharge)
     if (this.pickTarget && !this.dead) { this.room.send("pickup", this.pickTarget); audio.play("equip"); }
   },
 
@@ -626,7 +631,7 @@ export const Arsenal = {
     projs.onAdd((pr, id) => {
       const mesh = makeProjMesh(pr.kind); mesh.position.set(pr.x, pr.y, pr.z); this.scene.add(mesh);
       const o = { mesh, kind: pr.kind, srv: new THREE.Vector3(pr.x, pr.y, pr.z), v: new THREE.Vector3(pr.vx, pr.vy, pr.vz), t: 0, trail: 0, snd: 0 };
-      pr.onChange(() => { o.srv.set(pr.x, pr.y, pr.z); o.v.set(pr.vx, pr.vy, pr.vz); });
+      pr.onChange(() => { o.srv.set(pr.x, pr.y, pr.z); o.v.set(pr.vx, pr.vy, pr.vz); if (pr.kind === "c4" && Math.abs(pr.vx) + Math.abs(pr.vy) + Math.abs(pr.vz) < 1e-3) o.stuck = true; });
       this.projMeshes.set(id, o);
       const s = this.spatial(o.srv);
       if (pr.kind === "chicken") audio.play("cluck", s);
@@ -641,15 +646,19 @@ export const Arsenal = {
   updateProjectiles(dt) {
     for (const o of this.projMeshes.values()) {
       o.t += dt;
+      if (o.kind === "c4" && o.stuck) { o.mesh.position.lerp(o.srv, Math.min(1, dt * 18)); continue; } // C4 collé : il ne tombe plus
       o.v.y -= (GRAV[o.kind] ?? 9) * dt; o.srv.addScaledVector(o.v, dt);
       const m = o.mesh;
       if (m.position.distanceToSquared(o.srv) > 16) m.position.copy(o.srv); else m.position.lerp(o.srv, Math.min(1, dt * 18));
-      if (o.kind === "rocket" || o.kind === "sausage" || o.kind === "chicken" || o.kind === "arrow") { if (o.v.lengthSq() > 0.01) m.lookAt(tmpU.copy(m.position).add(o.v)); }
+      if (o.kind === "rocket" || o.kind === "sausage" || o.kind === "chicken" || o.kind === "arrow" || o.kind === "zarrow" || o.kind === "rarrow" || o.kind === "zrocket") { if (o.v.lengthSq() > 0.01) m.lookAt(tmpU.copy(m.position).add(o.v)); }
+      else if (o.kind === "meat") { m.rotation.x += dt * 7; m.rotation.z += dt * 4; }
+      else if (o.kind === "c4") { if (!o.stuck) { m.rotation.x += dt * 6; } if (m.userData.led) { const on = (performance.now() / 400 | 0) % 2 === 0; m.userData.led.visible = on; } }
       else if (o.kind === "grenade") { m.rotation.x += dt * 9; m.rotation.z += dt * 5; }
       else if (o.kind.startsWith("thrown_")) { if (o.v.lengthSq() > 0.01) m.lookAt(tmpU.copy(m.position).add(o.v)); m.rotateX(o.t * 22); }
       else if (o.kind === "pillow") { m.rotation.y += dt * 2; m.rotation.z = Math.sin(o.t * 6) * 0.2; }
       if (o.kind === "chicken" && m.userData.wings) { const a = Math.sin(o.t * 28) * 0.9; m.userData.wings[0].rotation.z = a; m.userData.wings[1].rotation.z = -a; o.snd -= dt; if (o.snd <= 0) { o.snd = 0.7 + Math.random(); audio.play("cluck", { ...this.spatial(m.position), vol: this.spatial(m.position).vol * 0.6 }); } }
       if (o.kind === "rocket") { o.trail -= dt; if (o.trail <= 0) { o.trail = 0.025; this.fx.trail(m.position); } }
+      if (o.kind === "zrocket") { o.trail -= dt; if (o.trail <= 0) { o.trail = 0.03; this.fx.trail(m.position); this.fx.sparks(m.position.clone().setY(m.position.y - 0.5), 2, 0x7aff3a, 1.5); } }
     }
   },
 
@@ -734,6 +743,17 @@ function makeProjMesh(kind) {
     case "sausage": add(new THREE.CapsuleGeometry(0.07, 0.3, 4, 10).rotateX(Math.PI / 2), pm(0xa8452c, { roughness: 0.45 })); break;
     case "arrow": add(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 6).rotateX(Math.PI / 2), pm(0x6b4426)); add(new THREE.ConeGeometry(0.02, 0.07, 6).rotateX(Math.PI / 2), pm(0x9aa3ab, { metalness: 0.8 }), 0, 0, 0.28); break;
     case "pillow": add(new THREE.SphereGeometry(0.5, 16, 10).scale(1, 0.35, 0.72), pm(0xdfe8f5, { roughness: 0.95 })); break;
+    case "meat": { add(new THREE.SphereGeometry(0.13, 10, 8).scale(1.3, 0.7, 1), pm(0x9a2a2a, { roughness: 0.5 })); add(new THREE.CylinderGeometry(0.02, 0.02, 0.32, 6).rotateZ(Math.PI / 2), pm(0xe8e0c8)); break; }
+    case "c4": { add(new THREE.BoxGeometry(0.2, 0.07, 0.13), pm(0xc8b890, { roughness: 0.8 })); add(new THREE.BoxGeometry(0.21, 0.02, 0.03), pm(0x2a2a2a), 0, 0.04, 0); const led = add(new THREE.SphereGeometry(0.018, 6, 5), new THREE.MeshBasicMaterial({ color: 0xff2020 }), 0.06, 0.05, 0.03); g.userData.led = led; break; }
+    case "zarrow": case "rarrow": { add(new THREE.CylinderGeometry(0.009, 0.009, 0.62, 5).rotateX(Math.PI / 2), pm(kind === "zarrow" ? 0xd8d0b8 : 0x4a3a2a)); add(new THREE.ConeGeometry(0.022, 0.08, 5).rotateX(Math.PI / 2), pm(0x3a4a2a), 0, 0, 0.34); for (let i = 0; i < 3; i++) { const f = add(new THREE.BoxGeometry(0.004, 0.05, 0.1), pm(0x2a3a1a), 0, 0, -0.27); f.rotation.z = i * 2.09; } break; }
+    case "zrocket": { // le Zombifier tire un crâne hurlant
+      add(new THREE.SphereGeometry(0.13, 10, 8).scale(1, 1, 1.15), pm(0xd8cfb4, { roughness: 0.6 }));
+      add(new THREE.BoxGeometry(0.15, 0.06, 0.1), pm(0xd8cfb4), 0, -0.1, 0.05);
+      for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.035, 6, 5), new THREE.MeshBasicMaterial({ color: 0x7aff3a }), sx * 0.05, 0.02, 0.11);
+      add(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshBasicMaterial({ color: 0x5aff2a, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false }));
+      for (let i = 0; i < 3; i++) { const h = add(new THREE.ConeGeometry(0.03, 0.16, 5).rotateX(-Math.PI / 2), pm(0x2a2418), (i - 1) * 0.07, 0.1, -0.05); h.rotation.z = (i - 1) * 0.4; }
+      break;
+    }
     default: { // couteau / poêle lancés : le vrai modèle
       const it = makeItem(kind.replace("thrown_", "")); it.visible = true; g.add(it);
     }
