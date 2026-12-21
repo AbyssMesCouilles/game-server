@@ -25,29 +25,42 @@ app.get("/stats", async (_req, res) => {
   res.json({ online: count("social"), playgrounds: rooms.filter(r => r.name === "playground").length, inPlayground: count("playground"), perf });
 });
 
-// Compression gzip des fichiers texte (code du jeu ~1 Mo, cartes jusqu'à 400 Ko) : ~4× moins à télécharger.
-// Compressé une seule fois puis gardé en mémoire tant que le fichier ne change pas.
-const zlib = require("zlib"), PUB = path.join(ROOT, "public"), gzCache = new Map();
+// Partager une seule compression asynchrone par fichier et format. Même à
+// froid, l'arrivée de joueurs ne doit pas bloquer la simulation des parties.
+const zlib = require("zlib"), PUB = path.join(ROOT, "public"), cache = new Map();
+const { promisify } = require("util");
+const gzip = promisify(zlib.gzip), brotli = promisify(zlib.brotliCompress);
 const TYPES = { ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml" };
-app.use((req, res, next) => {
-  const ae = req.headers["accept-encoding"] || "", br = /\bbr\b/.test(ae); // Brotli (≈ 17 % plus léger que gzip pour le code du jeu), sinon gzip
-  if (req.method !== "GET" || (!br && !/gzip/.test(ae))) return next();
-  let rel = decodeURIComponent(req.path); if (rel.endsWith("/")) rel += "index.html";
-  const ext = path.extname(rel), type = TYPES[ext]; if (!type) return next();
-  const file = path.join(PUB, rel); if (!file.startsWith(PUB)) return next();
-  fsys.stat(file, (err, st) => {
-    if (err || !st.isFile()) return next();
-    // Brotli prêt (préparé en arrière-plan) sinon gzip tout de suite (rapide) ; jamais de compression lente qui bloquerait les parties
-    let c2 = br ? gzCache.get(file + "|br") : null;
-    if (!c2 || c2.mtime !== st.mtimeMs) {
-      if (br) warmBrotli(file, st);
-      c2 = gzCache.get(file + "|gz");
-      if (!c2 || c2.mtime !== st.mtimeMs) { const raw = fsys.readFileSync(file); c2 = { mtime: st.mtimeMs, buf: zlib.gzipSync(raw, { level: 9 }), etag: `"${st.size}-${Math.round(st.mtimeMs)}g"`, enc: "gzip" }; gzCache.set(file + "|gz", c2); }
-    }
-    if (req.headers["if-none-match"] === c2.etag) return res.status(304).end();
-    res.set({ "Content-Type": type, "Content-Encoding": c2.enc || "br", "Vary": "Accept-Encoding", "ETag": c2.etag, "Cache-Control": "no-cache" });
-    res.end(c2.buf);
-  });
+function compressed(file, st, enc) {
+  const key = file + "|" + enc;
+  const entry = cache.get(key);
+  if (entry?.mtime === st.mtimeMs) return entry.bytes;
+  const bytes = fsys.promises.readFile(file).then(raw => enc === "br"
+    ? brotli(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } })
+    : gzip(raw, { level: 5 }));
+  cache.set(key, { mtime: st.mtimeMs, bytes });
+  bytes.catch(() => { if (cache.get(key)?.bytes === bytes) cache.delete(key); });
+  return bytes;
+}
+app.use(async (req, res, next) => {
+  if (req.method !== "GET") return next();
+  const enc = req.acceptsEncodings("br", "gzip");
+  if (!enc) return next();
+  try {
+    let rel = decodeURIComponent(req.path); if (rel.endsWith("/")) rel += "index.html";
+    const type = TYPES[path.extname(rel)];
+    const file = path.join(PUB, rel);
+    if (!type || !file.startsWith(PUB + path.sep)) return next();
+    const st = await fsys.promises.stat(file);
+    if (!st.isFile()) return next();
+    const etag = `"${st.size}-${Math.round(st.mtimeMs)}-${enc}"`;
+    res.vary("Accept-Encoding");
+    res.set({ "ETag": etag, "Cache-Control": "no-cache" });
+    if (req.headers["if-none-match"] === etag) return res.status(304).end();
+    const buf = await compressed(file, st, enc);
+    res.set({ "Content-Type": type, "Content-Encoding": enc });
+    res.end(buf);
+  } catch { next(); }
 });
 // Outil de développement (jamais en ligne) : enregistre les photos « vue drone » des cartes rendues par le navigateur
 if (process.env.DEV_TOOLS === "1") app.post("/dev/shot/:name", express.raw({ type: "*/*", limit: "8mb" }), (req, res) => {
@@ -55,15 +68,6 @@ if (process.env.DEV_TOOLS === "1") app.post("/dev/shot/:name", express.raw({ typ
   const name = String(req.params.name).replace(/[^a-z0-9@_-]/gi, ""); const dir = path.join(PUB, "img", "maps"); fsys.mkdirSync(dir, { recursive: true });
   fsys.writeFileSync(path.join(dir, name + ".jpg"), req.body); res.json({ ok: true, bytes: req.body.length });
 });
-// Compression Brotli (max) faite en arrière-plan : code du jeu, style, page et toutes les cartes dès le démarrage
-const brPending = new Set();
-function warmBrotli(file, st) {
-  if (brPending.has(file)) return; brPending.add(file);
-  fsys.readFile(file, (err, raw) => { if (err) return brPending.delete(file);
-    zlib.brotliCompress(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length } }, (e, buf) => {
-      brPending.delete(file); if (!e) gzCache.set(file + "|br", { mtime: st.mtimeMs, buf, etag: `"${st.size}-${Math.round(st.mtimeMs)}b"`, enc: "br" }); }); });
-}
-for (const rel of ["build/app.js", "css/style.css", "index.html", ...fsys.readdirSync(path.join(PUB, "data/maps")).map(f => "data/maps/" + f)]) { const file = path.join(PUB, rel); fsys.stat(file, (err, st) => { if (!err) warmBrotli(file, st); }); }
 // Le jeu (client) est servi par le même serveur : les joueurs ouvrent juste l'adresse.
 app.use(express.static(PUB, { maxAge: 0 }));
 
