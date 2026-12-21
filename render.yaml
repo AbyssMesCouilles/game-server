@@ -12,3 +12,24 @@ services:
         value: production
       - key: NODE_VERSION
         value: "20"
+# ---------------------------------------------------------------------------------------------------------------
+# Serveurs supplémentaires (gratuits) dans d'autres régions : décommenter le bloc et l'adapter.
+# - Tous les serveurs doivent avoir la MÊME variable SAVE_SECRET : les comptes passent alors d'un serveur à l'autre.
+#   Sur le serveur d'origine, mettre aussi SAVE_SECRETS = son ancien RENDER_SERVICE_ID (les anciennes sauvegardes restent valables).
+# - GAME_SERVERS (sur chaque serveur) annonce la liste au jeu (Paramètres > Serveur, avec le ping), par exemple :
+#   [{"id":"us","name":"Amérique du Nord","city":"Oregon","flag":"🌎","url":"wss://game-server-us.onrender.com"}]
+#  - type: web
+#    name: game-server-us
+#    runtime: node
+#    region: oregon
+#    plan: free
+#    buildCommand: npm ci --omit=dev
+#    startCommand: npm start
+#    healthCheckPath: /health
+#    envVars:
+#      - key: NODE_ENV
+#        value: production
+#      - key: NODE_VERSION
+#        value: "20"
+#      - key: SERVER_ID
+#        value: us

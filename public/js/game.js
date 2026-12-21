@@ -1499,7 +1499,31 @@ export class PlaygroundGame {
     if (moved || this.shadowSkip >= (this.dtAvg < 1 / 150 ? 3 : this.dtAvg < 1 / 50 ? 2 : 1)) { rs.needsUpdate = true; this.shadowSkip = 0; }
   }
 
+  /** Coéquipiers (modes à équipes, Décharge) : portrait du skin, pseudo, PV, bouclier, état — dans un coin de l'écran. */
+  updateMates(dt) {
+    this.matesT = (this.matesT || 0) - dt; if (this.matesT > 0) return; this.matesT = 0.12;
+    const el = this.dom.mates ||= document.getElementById("mates"); if (!el) return;
+    const st = this.room.state, me = st.players.get(this.sid), mode = st.mode, seen = new Set(); this.mateEls ||= new Map();
+    if (me && me.team >= 0 && mode !== "playground") st.players.forEach((p, sid) => {
+      if (sid === this.sid || p.spec || p.team !== me.team) return;
+      seen.add(sid); let c = this.mateEls.get(sid);
+      if (!c) { c = document.createElement("div"); c.className = "mate"; c.innerHTML = `<div class="mate-pic"><img alt=""><b></b></div><div class="mate-info"><div class="mate-name"></div><div class="mate-hp"><div></div></div><div class="mate-sh"><div></div></div><div class="mate-st"></div></div>`; el.appendChild(c); this.mateEls.set(sid, c); }
+      if (c.dataset.skin !== p.skin) { c.dataset.skin = p.skin; const im = c.querySelector("img"), skin = p.skin; im.classList.remove("ready"); this.portraitOf?.(skin)?.then?.(u => { if (u && c.dataset.skin === skin) { im.src = u; im.classList.add("ready"); } }); }
+      const mhp = p.mhp || 100, hp = p.dead ? 0 : p.hp, k = Math.max(0, Math.min(1, hp / mhp)), sh = p.dead ? 0 : p.sh;
+      const sig = [p.name, hp, mhp, sh, p.dead, p.down, p.loading].join("|"); if (c.dataset.sig === sig) return; c.dataset.sig = sig;
+      c.querySelector(".mate-name").textContent = p.name;
+      c.querySelector(".mate-hp > div").style.width = (k * 100).toFixed(0) + "%";
+      c.querySelector(".mate-sh").style.display = sh ? "" : "none"; c.querySelector(".mate-sh > div").style.width = Math.min(100, sh) + "%";
+      c.querySelector(".mate-st").textContent = p.loading ? "Chargement…" : p.dead ? (mode === "decharge" ? "À terre · revient après la vague" : "Éliminé") : p.down ? `À terre · ${hp} PV` : `${hp} PV${sh ? ` · ${sh} bouclier` : ""}`;
+      c.querySelector(".mate-pic b").textContent = p.dead ? "💀" : "";
+      c.classList.toggle("dead", !!p.dead); c.classList.toggle("low", !p.dead && k < 0.3); c.classList.toggle("down", !!p.down);
+      const prev = +(c.dataset.hp ?? hp); if (hp < prev) { c.classList.remove("hit"); void c.offsetWidth; c.classList.add("hit"); } c.dataset.hp = hp; // flash quand il encaisse
+    });
+    for (const [sid, c] of this.mateEls) if (!seen.has(sid)) { c.remove(); this.mateEls.delete(sid); }
+    const on = this.mateEls.size > 0; if (el.classList.contains("hidden") === on) el.classList.toggle("hidden", !on);
+  }
   updateHud(dt) {
+    this.updateMates(dt);
     const stw = Math.round(this.stamina); if (stw !== this.lastSt) { this.lastSt = stw; this.dom.st.style.width = stw + "%"; } // écrit seulement si ça change
     this.dom.stWrap.classList.toggle("exhausted", this.exhausted);
     const st = this.st, g = !!st.mag && st.arch !== "flame";

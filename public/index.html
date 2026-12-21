@@ -57,6 +57,7 @@
         <button id="settingsBtn" class="icon-btn" title="Paramètres">
           <svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.3 7.3 0 0 0 1.7 1L11 21h4l.4-2.9a7.3 7.3 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 16.5 12 3.5 3.5 0 0 1 13 15.5z" fill="currentColor"/></svg>
         </button>
+        <button id="serverChip" class="server-chip" title="Serveur de jeu (clique pour changer)"><span class="sv-flag">🌐</span><span>…</span></button>
         <button id="playerChip" class="player-chip" title="Mon profil"><span class="dot online"></span><span id="meName">—</span><span class="muted">✎</span></button>
       </div>
     </header>
@@ -116,19 +117,18 @@
       <div id="shopDetail" class="shop-detail hidden"></div>
     </section>
     <section id="tab-pass" class="tab-view hidden">
-      <div class="pass-col">
-        <div id="passHead" class="pass-head"></div>
-        <div id="passTrack" class="pass-track"></div>
-        <div id="passXp" class="pass-xp"></div>
-      </div>
+      <div id="passHead" class="bp-head"></div>
+      <div id="passXp" class="bp-xp"></div>
+      <div class="bp-trackwrap"><button class="bp-arrow l" id="passLeft" title="Précédent">‹</button><div id="passTrack" class="bp-track"></div><button class="bp-arrow r" id="passRight" title="Suivant">›</button></div>
       <aside id="passDetail" class="pass-detail"></aside>
     </section>
     <section id="tab-skills" class="tab-view hidden">
-      <div class="skills-col">
-        <div id="skillsHead" class="skills-head"></div>
-        <div id="skillTree" class="skill-tree"></div>
+      <div class="sk-left">
+        <div id="skillsHead" class="sk-pts"></div>
+        <div id="skillBranches" class="sk-blist"></div>
       </div>
-      <aside class="skills-side"><div id="skillDetail" class="skill-detail"></div><div id="weeklyList" class="weekly-list"></div></aside>
+      <div id="skillTree" class="sk-center"></div>
+      <aside id="skillDetail" class="sk-detail"></aside>
     </section>
     <section id="tab-quests" class="tab-view hidden">
       <div class="quests-col">
@@ -198,6 +198,7 @@
     <div id="hints" class="hud-hints"></div>
     <div id="lockHint" class="lock-hint hidden">Clique pour reprendre le contrôle de la caméra</div>
     <div id="deathScreen" class="hidden"><div class="death-title">ÉLIMINÉ</div><div id="deathText" class="muted"></div></div>
+    <div id="mates" class="mates hidden"></div>
     <div id="dchHud" class="dch-hud hidden"></div>
     <div id="dchScore" class="dch-score hidden"></div>
     <div id="dchBoss" class="dch-boss hidden"></div>
@@ -206,7 +207,7 @@
     <div id="dchPops" class="dch-pops"></div>
   </div>
   <!-- Établi (Décharge) et écran de fin -->
-  <div id="dchBench" class="dch-bench hidden"><button class="icon-btn bn-close" id="dchBenchClose" title="Fermer">✕</button><div class="bn-body"></div></div>
+  <div id="dchBench" class="dch-bench hidden"><div class="bn-shutter"></div><button class="icon-btn bn-close" id="dchBenchClose" title="Fermer">✕</button><div class="bn-body"></div></div>
   <div id="dchEnd" class="dch-end hidden"></div>
 
   <!-- Inventaire détaillé (Tab) -->
@@ -235,6 +236,7 @@
         <button class="mode-big" data-mode="2v2"><b>2 VS 2</b><span>Deux équipes, manches à élimination, carte complète.</span><i>4 joueurs</i></button>
         <button class="mode-big" data-mode="1v2"><b>1 VS 2</b><span>Un contre deux : on vote qui joue seul.</span><i>3 joueurs</i></button>
         <button class="mode-big dch" data-mode="decharge"><b>DÉCHARGE</b><span>Survie aux zombies dans un cercle de ferraille : 5 niveaux et un mode Infini.</span><i>1 à 4 joueurs · NOUVEAU</i></button>
+        <button class="mode-big soon morne" data-mode="morne" aria-disabled="true" title="Bientôt : 2027"><b>MORNE STORY</b><span>Un nouveau mode se prépare dans l'ombre… Rendez-vous en 2027.</span><i>🔒 BIENTÔT : 2027</i></button>
       </div>
     </div>
   </div>
@@ -337,6 +339,7 @@
           <button class="stab" data-stab="game"><i>🎮</i>Jeu</button>
           <button class="stab" data-stab="controls"><i>⌨️</i>Commandes</button>
           <button class="stab" data-stab="audio"><i>🔊</i>Audio</button>
+          <button class="stab" data-stab="server"><i>🌐</i>Serveur</button>
           <button class="stab" data-stab="account"><i>👤</i>Compte</button>
         </nav>
       </aside>
@@ -346,6 +349,7 @@
       <div id="stab-game" class="stab-view hidden"></div>
       <div id="stab-controls" class="stab-view hidden"></div>
       <div id="stab-audio" class="stab-view hidden"></div>
+      <div id="stab-server" class="stab-view hidden"></div>
       <div id="stab-account" class="stab-view hidden">
         <h4 class="set-title">Compte</h4>
         <form id="renameForm" class="set-row" autocomplete="off"><label>Pseudo</label><div class="ctrl"><input id="renameInput" class="text-input" maxlength="16" spellcheck="false"><button class="btn primary small" type="submit">Changer</button></div></form>

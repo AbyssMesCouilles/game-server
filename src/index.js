@@ -10,7 +10,14 @@ const PORT = Number(process.env.PORT) || 2567;
 const ROOT = path.join(__dirname, "..");
 const app = express();
 
-app.get("/health", (_req, res) => res.send("ok"));
+app.get("/health", (_req, res) => { res.set({ "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }); res.send("ok"); }); // aussi le « ping » du choix de serveur
+// Liste des serveurs de jeu (Paramètres > Serveur) : ceux du jeu + ceux annoncés par GAME_SERVERS (JSON, même format)
+app.get("/servers", (_req, res) => {
+  res.set("Access-Control-Allow-Origin", "*");
+  const list = [...require("../shared/servers.json").list];
+  try { for (const s of JSON.parse(process.env.GAME_SERVERS || "[]")) if (s && /^wss?:\/\/\S{3,200}$/.test(s.url) && !list.some(x => x.url === s.url)) list.push({ id: String(s.id || s.url), name: String(s.name || "Serveur"), city: String(s.city || ""), flag: String(s.flag || "🌐"), url: s.url }); } catch {}
+  res.json({ self: process.env.SERVER_ID || "", list });
+});
 // Version du jeu (le lanceur PC l'affiche et sait ainsi qu'une mise à jour a eu lieu)
 const fsys = require("fs");
 const VERSION = (process.env.RENDER_GIT_COMMIT || "").slice(0, 7) || (() => { try { return fsys.statSync(path.join(ROOT, "public/build/app.js")).mtime.toISOString().slice(0, 16); } catch { return "dev"; } })();

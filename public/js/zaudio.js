@@ -76,7 +76,26 @@ P.zsfx = function (name, opts = {}) {
     case "barBreak": for (let i = 0; i < 5; i++) { this.noise({ dur: 0.2, vol: 0.35, type: "bandpass", f0: r(500, 1100), q: 1.5, dest, delay: i * 0.05 }); this.tone({ type: "triangle", f0: r(120, 200), f1: 60, dur: 0.15, vol: 0.15, dest, delay: i * 0.05 }); } break;
     case "buy": this.tone({ type: "triangle", f0: 880, dur: 0.06, vol: 0.12, dest }); this.tone({ type: "triangle", f0: 1320, dur: 0.12, vol: 0.12, dest, delay: 0.06 }); clank(dest, t0 + 0.02, 600, 0.05, 0.4); break; // ka-ching de ferraille
     case "upgrade": [523, 659, 784, 1046].forEach((f, i) => this.tone({ type: "triangle", f0: f, dur: 0.18, vol: 0.12, dest, delay: i * 0.08 })); this.noise({ dur: 0.4, vol: 0.12, type: "highpass", f0: 4000, dest, delay: 0.1 }); break;
-    case "benchOpen": clank(dest, t0, 300, 0.07, 0.5); this.noise({ dur: 0.15, vol: 0.1, type: "bandpass", f0: 1500, dest }); break;
+    case "benchOpen": { // loquet qui saute, puis rideau de fer qui remonte (cliquetis du ressort) et cogne en butée
+      this.tone({ type: "square", f0: 1900, f1: 2600, dur: 0.03, vol: 0.05, dest }); this.noise({ dur: 0.035, vol: 0.14, type: "highpass", f0: 3200, dest });
+      for (let i = 0; i < 10; i++) { const d = 0.06 + i * 0.03; this.noise({ dur: 0.028, vol: 0.11, type: "bandpass", f0: 1500 + i * 170, q: 3, dest, delay: d }); clank(dest, t0 + d, 480 + i * 45, 0.016, 0.12); }
+      this.noise({ dur: 0.34, vol: 0.13, type: "bandpass", f0: 800, f1: 2400, q: 0.8, dest, delay: 0.05 });
+      clank(dest, t0 + 0.4, 230, 0.09, 0.7); thump(dest, t0 + 0.4, 120, 0.16, 0.18); clank(rv, t0 + 0.4, 230, 0.03, 1.2); break; }
+    case "benchClose": { // rideau qui redescend en roulant, claque en bas, puis le loquet se ferme
+      this.noise({ dur: 0.3, vol: 0.16, type: "bandpass", f0: 2300, f1: 700, q: 0.8, dest });
+      for (let i = 0; i < 9; i++) this.noise({ dur: 0.026, vol: 0.1, type: "bandpass", f0: 2700 - i * 190, q: 3, dest, delay: i * 0.03 });
+      thump(dest, t0 + 0.29, 85, 0.42, 0.3); clank(dest, t0 + 0.29, 150, 0.13, 0.9); clank(dest, t0 + 0.3, 410, 0.05, 0.4); clank(rv, t0 + 0.29, 150, 0.05, 1.5);
+      this.tone({ type: "square", f0: 2500, f1: 1700, dur: 0.03, vol: 0.05, dest, delay: 0.47 }); this.noise({ dur: 0.04, vol: 0.13, type: "highpass", f0: 3000, dest, delay: 0.47 }); clank(dest, t0 + 0.47, 900, 0.03, 0.2); break; }
+    case "sweep": { // grand coup qui fend l'air, puis les impacts (plus il y a de zombies, plus ça cogne)
+      const n = Math.min(6, opts.n || 1); this.noise({ dur: 0.22, vol: 0.32, type: "bandpass", f0: 500, f1: 2600, q: 1.1, dest });
+      for (let i = 0; i < n; i++) { this.noise({ dur: 0.12, vol: 0.42, type: "lowpass", f0: 1500, f1: 200, dest, delay: 0.07 + i * 0.035 }); thump(dest, t0 + 0.07 + i * 0.035, 80, 0.32, 0.2); }
+      if (n >= 3) { clank(rv, t0 + 0.09, 120, 0.06, 1.2); this.tone({ f0: 60, f1: 30, dur: 0.4, vol: 0.4, dest, delay: 0.08 }); } break; }
+    case "objStart": [0, 0.3, 0.6].forEach(d => { this.tone({ type: "square", f0: 740, dur: 0.13, vol: 0.05, dest, delay: d }); this.tone({ type: "square", f0: 554, dur: 0.13, vol: 0.05, dest, delay: d + 0.14 }); }); clank(rv, t0, 220, 0.08, 1.6); thump(dest, t0, 60, 0.4, 0.6); break; // sirène
+    case "objTick": this.tone({ type: "triangle", f0: 1250, dur: 0.05, vol: 0.06, dest }); this.tone({ type: "triangle", f0: 1870, dur: 0.05, vol: 0.04, dest, delay: 0.05 }); break;
+    case "objWin": [523, 659, 784, 1046].forEach((f, i) => this.tone({ type: "triangle", f0: f, dur: 0.26, vol: 0.12, dest, delay: i * 0.07 })); for (let i = 0; i < 7; i++) clank(dest, t0 + 0.3 + i * 0.05, r(900, 1600), 0.025, 0.3); break; // pluie de ferraille
+    case "objFail": this.tone({ type: "sawtooth", f0: 220, f1: 110, dur: 0.6, vol: 0.1, dest }); this.tone({ type: "sawtooth", f0: 233, f1: 116, dur: 0.6, vol: 0.07, dest }); break;
+    case "crateOpen": this.tone({ type: "sawtooth", f0: 90, f1: 170, dur: 0.45, vol: 0.05, dest }); for (let i = 0; i < 4; i++) this.noise({ dur: 0.08, vol: 0.35, type: "bandpass", f0: r(600, 1200), q: 1.5, dest, delay: 0.42 + i * 0.04 }); clank(dest, t0 + 0.46, 300, 0.08, 0.6); break; // pied-de-biche, le bois cède
+    case "goldFlee": [1568, 1318, 1046, 784].forEach((f, i) => this.tone({ type: "sine", f0: f, dur: 0.25, vol: 0.06, dest, delay: i * 0.06 })); break;
     case "detonator": this.tone({ type: "square", f0: 1800, dur: 0.06, vol: 0.08, dest }); this.tone({ type: "square", f0: 2400, dur: 0.08, vol: 0.08, dest, delay: 0.07 }); break;
     case "c4beep": this.tone({ type: "square", f0: 2200, dur: 0.05, vol: 0.06, dest }); break;
     case "roid": growl(dest, { f0: 110, f1: 70, len: 0.9, vowel: "a", vol: 0.5, rough: 0.6 }); this.tone({ f0: 60, f1: 40, dur: 0.6, vol: 0.4, dest }); thump(dest, t0 + 0.05, 55, 0.4); thump(dest, t0 + 0.35, 55, 0.4); break; // rugissement + cœur qui cogne

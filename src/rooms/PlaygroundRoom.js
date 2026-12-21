@@ -195,6 +195,7 @@ class PlaygroundRoom extends Room {
       if (m.spawn) { const Z = H.spawn(String(m.spawn), Date.now()); if (Z && m.near) { const a = Math.random() * 6.28; Z.x = p.x + Math.cos(a) * 6; Z.z = p.z + Math.sin(a) * 6; Z.side = "in"; Z.riseUntil = Date.now() + 300; } }
       if (m.win) H.finish(true);
       if (m.hold) { H.queue = []; for (const Z of H.zs.values()) if (!Z.dead) H.kill(Z, null, "debug", "tr"); this.state.dch.phase = "pause"; this.state.dch.until = Date.now() + 3600e3; }
+      if (m.obj) { if (this.state.dch.phase !== "pause") { this.state.dch.phase = "pause"; this.state.dch.until = Date.now() + 22000; } if (H.obj) H.endObjective(false, null, Date.now()); H.startObjective(Date.now(), String(m.obj)); }
     });
     // ---- armes ----
     this.onMessage("reload", client => this.startReload(client.sessionId));
@@ -779,6 +780,7 @@ class PlaygroundRoom extends Room {
     this.broadcast("melee", { sid, w: roid ? "fists" : kind }, { except: client });
     if (roid) return this.horde.roidPunch(sid, p);
     if (ML.dash > 0) return this.meleeDash(sid, p, kind, ML, m);
+    if (this.horde && this.horde.meleeSweep(sid, p, kind, ML)) return; // Décharge : les armes longues balaient la horde
     const fx = Math.sin(p.ry), fz = Math.cos(p.ry), rw = this.rewindFor(sid), cosCone = Math.cos(ML.cone + 0.35);
     let best = null, bestD = Infinity;
     this.forTargets((t, tsid) => {
@@ -823,7 +825,8 @@ class PlaygroundRoom extends Room {
       if (along > -0.3 && along < reach && Math.abs(rx * dz - rz * dx) < 1.1) this.explodeBarrel(id, sid);
     }
     hits.sort((a, b) => a.along - b.along);
-    for (const h of hits.slice(0, 6)) this.damage(sid, h.sid, Math.round(ML.dmg), kind, { x: dx * 5, y: 1.6, z: dz * 5 }, false);
+    const zk = this.horde ? 2 : 1; // Décharge : la ruée tranche la horde (dégâts ×2 sur les zombies)
+    for (const h of hits.slice(0, 6)) this.damage(sid, h.sid, Math.round(ML.dmg * (h.sid.startsWith("z:") ? zk : 1)), kind, { x: dx * 5, y: 1.6, z: dz * 5 }, false);
     this.broadcast("dash", { sid, x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), dx: +dx.toFixed(3), dz: +dz.toFixed(3), len: +len.toFixed(2), n: hits.length });
   }
 

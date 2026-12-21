@@ -268,7 +268,7 @@ export function poseHuman(m, A, dt) {
   const B = m.bones, P = m.kit.P, s = P.s, type = m.type, st = A.st, w = A.seed, lost = m.lost;
   const crawl = (lost & (LB.ll | LB.lr)) === (LB.ll | LB.lr), limp = !crawl && (lost & (LB.ll | LB.lr)), armlessL = lost & LB.al, armlessR = lost & LB.ar;
   const t = A.t, sin = Math.sin, cos = Math.cos;
-  let hipY = P.hip * s, hipX = 0, spineX = 0.18, spineZ = 0, chestY = 0, headX = 0.1, headZ = 0, jaw = 0.12 + 0.1 * Math.max(0, sin(t * 1.7 + w * 5));
+  let hipY = P.hip * s, hipX = 0, hipZ = 0, spineX = 0.18, spineZ = 0, chestY = 0, hipYaw = 0, headX = 0.1, headZ = 0, jaw = 0.12 + 0.1 * Math.max(0, sin(t * 1.7 + w * 5));
   let aL = [-0.2, 0, 0.1], aR = [-0.2, 0, -0.1], fL = [-0.2, 0, 0], fR = [-0.2, 0, 0], tL = [0, 0, 0], tR = [0, 0, 0], sL = [0, 0, 0], sR = [0, 0, 0], ftL = [0, 0, 0], ftR = [0, 0, 0], hips = [0, 0, 0];
   const spd = A.speed;
   if (st === ST.RISE) { // sort de terre : bras tendus vers le ciel qui griffent
@@ -304,6 +304,7 @@ export function poseHuman(m, A, dt) {
       tL = [-a * sin(ph), 0, 0.06]; tR = [a * sin(ph), 0, -0.06]; sL = [Math.max(0, sin(ph + 0.8)) * 0.7 * mv, 0, 0]; sR = [Math.max(0, -sin(ph + 0.8)) * 0.7 * mv, 0, 0];
       aL = [-0.25 + 0.45 * sin(ph) * mv, 0, 0.25]; aR = [-0.25 - 0.45 * sin(ph) * mv, 0, -0.25]; fL = [-0.45, 0, 0]; fR = [-0.45, 0, 0]; hipY -= Math.abs(sin(ph)) * 0.06 * s; hipX = sin(ph) * 0.05 * s;
       jaw = 0.25 + 0.15 * sin(t * 2);
+      if (mv < 0.3) { chestY += sin(t * 0.8) * 0.08; spineX += 0.04 * sin(t * 1.6); headZ += sin(t * 0.5 + w) * 0.12; } // grosse respiration, il cherche sa proie
     } else { // démarche traînante : une jambe qui traîne, bras tendus vers l'avant, tête qui ballotte
       const drag = w > 0.5 ? 1 : -1, a = 0.42 * mv;
       spineX = 0.22 + 0.06 * sin(ph * 2); spineZ = sin(ph) * 0.1 * mv; headX = 0.2 + 0.08 * sin(ph * 2 + 1); headZ = 0.35 * (w - 0.5) + sin(ph) * 0.12;
@@ -314,6 +315,13 @@ export function poseHuman(m, A, dt) {
       aL = reach ? [-1.35 + 0.12 * sin(ph * 0.5 + w), 0, 0.08] : [-0.15 + 0.35 * sin(ph), 0, 0.12]; aR = reach ? [-1.15 + 0.12 * sin(ph * 0.5 + 2), 0, -0.1] : [-0.15 - 0.35 * sin(ph), 0, -0.12];
       fL = [reach ? -0.25 : -0.3, 0, 0]; fR = [reach ? -0.35 : -0.3, 0, 0];
       hipY -= Math.abs(sin(ph)) * 0.035 * s; hipX = sin(ph) * 0.03;
+      chestY = -sin(ph) * 0.16 * mv; hipYaw = sin(ph) * 0.1 * mv; // les épaules tournent à l'inverse des hanches
+      if (mv < 0.3) { // à l'arrêt : il tangue, la tête roule, les bras pendent en se balançant, il respire
+        const id = 1 - mv / 0.3, sw = sin(t * 1.25 + w * 7);
+        spineZ += sw * 0.1 * id; headZ += sin(t * 0.85 + w * 3) * 0.28 * id; hipX += sw * 0.035 * id; chestY += sin(t * 0.6 + w) * 0.14 * id; spineX += sin(t * 2.1 + w) * 0.03 * id;
+        if (!reach) { aL = [-0.12 + sin(t * 1.25 + 1) * 0.12, 0, 0.14]; aR = [-0.12 + sin(t * 1.25 + 2.2) * 0.12, 0, -0.14]; }
+      }
+      if (type === "starved") { spineX += 0.2; headX += 0.12 + 0.13 * sin(t * 7.5) * Math.max(0.3, 1 - mv); headZ += sin(t * 4.2 + w) * 0.12; } // voûté, il renifle
       if (limp) { // une jambe en moins : sautille et se penche du côté manquant
         const side = lost & LB.ll ? 1 : -1; spineZ = side * 0.28 + sin(ph * 2) * 0.1; hipY -= 0.08 + Math.abs(sin(ph * 2)) * 0.06; hips = [0.15, 0, side * 0.2];
         tL = side > 0 ? tL : [-0.5 * sin(ph * 2) * mv, 0, 0]; tR = side < 0 ? tR : [-0.5 * sin(ph * 2) * mv, 0, 0];
@@ -325,17 +333,20 @@ export function poseHuman(m, A, dt) {
   // ---- coup (surimpression) : k va de 0 à 1 ----
   if (A.atkT >= 0 && A.atkT < A.atkDur && !crawl) {
     const k = A.atkT / A.atkDur, up = smooth(clamp(k / 0.55, 0, 1)), down = smooth(clamp((k - 0.55) / 0.2, 0, 1)), back = smooth(clamp((k - 0.8) / 0.2, 0, 1));
+    hipZ += (A.atkKind === "smash" || A.atkKind === "stomp" ? -0.04 * up : 0.13 * down * (1 - back)) * s; // fente vers la cible
     if (A.atkKind === "punch") { chestY += (-0.6 * up + 1.0 * down) * (1 - back); aR = [lerp(aR[0], 0.7, up) * (1 - down) + -1.6 * down * (1 - back), 0, -0.2]; fR = [-1.6 * up * (1 - down), 0, 0]; spineX += 0.3 * down * (1 - back); }
     else if (A.atkKind === "bite") { headX += 0.7 * down * (1 - back); jaw = 0.2 + 0.6 * up - 0.5 * down; spineX += 0.35 * down * (1 - back); }
     else if (A.atkKind === "stomp" || A.atkKind === "smash") { const h = -2.9 * up * (1 - down) - 1.0 * down; aL = [h, 0, 0.25]; aR = [h, 0, -0.25]; fL = [-0.5 * up, 0, 0]; fR = [-0.5 * up, 0, 0]; spineX += -0.3 * up + 0.9 * down * (1 - back); hipY -= 0.25 * s * down * (1 - back); jaw = 0.6 * up; }
     else { const h = lerp(-2.5, -0.5, down); aL = [lerp(aL[0], h, up), 0, 0.2]; aR = [lerp(aR[0], h - 0.25, up), 0, -0.2]; fL = [-0.7 * up * (1 - down), 0, 0]; fR = [-0.9 * up * (1 - down), 0, 0]; spineX += 0.4 * down * (1 - back); jaw = 0.5 * up; }
   }
   // sursaut quand il est touché
-  if (A.flinch > 0) { const f = A.flinch; spineX -= 0.35 * f * A.fx; spineZ += 0.3 * f * A.fz; headX -= (A.fHead ? 0.9 : 0.3) * f; }
+  if (A.flinch > 0) { const f = A.flinch; spineX -= 0.35 * f * A.fx; spineZ += 0.3 * f * A.fz; headX -= (A.fHead ? 0.9 : 0.3) * f; hipZ += 0.08 * f * A.fx * s; hipX += 0.06 * f * A.fz * s; } // il recule sous l'impact
+  // spasmes : de temps en temps la tête sursaute, la mâchoire claque, un bras tressaille
+  if (type !== "boss" && st !== ST.RISE && st !== ST.KNOCK) { const sp = Math.max(0, sin(t * 0.83 + w * 40) - 0.965) * 28; if (sp > 0) { headZ += sp * (w > 0.5 ? 0.55 : -0.55); headX -= sp * 0.25; jaw += sp * 0.35; aR = [aR[0] - sp * 0.35, aR[1], aR[2]]; } }
   // ---- écriture (lissage : transitions douces entre états) ----
   const k = Math.min(1, dt * (A.snap ? 30 : 12)), L = (name, a) => { const b = B[name]; if (!b) return; b.rotation.x = lerp(b.rotation.x, a[0], k); b.rotation.y = lerp(b.rotation.y, a[1], k); b.rotation.z = lerp(b.rotation.z, a[2], k); };
-  B.hips.position.y = lerp(B.hips.position.y, hipY, k); B.hips.position.x = lerp(B.hips.position.x, hipX, k);
-  L("hips", hips); L("spine", [spineX * 0.55, 0, spineZ * 0.5]); L("chest", [spineX * 0.45, chestY, spineZ * 0.5]); L("neck", [headX * 0.5, 0, headZ * 0.4]); L("head", [headX * 0.5, 0, headZ * 0.6]); L("jaw", [jaw, 0, 0]);
+  B.hips.position.y = lerp(B.hips.position.y, hipY, k); B.hips.position.x = lerp(B.hips.position.x, hipX, k); B.hips.position.z = lerp(B.hips.position.z, hipZ, k);
+  L("hips", [hips[0], hips[1] + hipYaw, hips[2]]); L("spine", [spineX * 0.55, 0, spineZ * 0.5]); L("chest", [spineX * 0.45, chestY, spineZ * 0.5]); L("neck", [headX * 0.5, 0, headZ * 0.4]); L("head", [headX * 0.5, 0, headZ * 0.6]); L("jaw", [jaw, 0, 0]);
   L("armL", aL); L("armR", aR); L("foreL", fL); L("foreR", fR); L("thighL", tL); L("thighR", tR); L("shinL", sL); L("shinR", sR); L("footL", ftL); L("footR", ftR);
   L("handL", [0.2, 0, 0.1]); L("handR", [0.2, 0, -0.1]);
 }
@@ -346,11 +357,12 @@ export function posePig(m, A, dt) {
   else if (st === ST.CHARGE || st === ST.RUN) { const ph = A.phase; legs = [sin(ph) * 0.9, sin(ph + 0.4) * 0.9, sin(ph + Math.PI) * 0.9, sin(ph + Math.PI + 0.4) * 0.9]; lows = legs.map(x => Math.max(0, -x) * 0.8); body = [sin(ph * 2) * 0.06, 0, 0]; head = [0.25, 0, 0]; jaw = 0.35; bodyY = 0.58 + Math.abs(sin(ph)) * 0.05; }
   else if (st === ST.ATTACK) { head = [0.5, 0, 0]; jaw = 0.5; }
   else if (st === ST.RISE) { body = [-0.5, 0, 0]; head = [-0.4, 0, 0]; legs = [-1, -1, 0.5, 0.5]; }
-  else { const ph = A.phase, mv = clamp(A.speed / 2, 0, 1); legs = [sin(ph) * 0.45 * mv, sin(ph + Math.PI) * 0.45 * mv, sin(ph + Math.PI) * 0.45 * mv, sin(ph) * 0.45 * mv]; lows = legs.map(x => Math.max(0, -x) * 0.6); head = [0.15 + sin(t * 3) * 0.08, sin(t * 0.7) * 0.3, 0]; jaw = 0.1 + 0.1 * Math.abs(sin(t * 4)); }
+  else { const ph = A.phase, mv = clamp(A.speed / 2, 0, 1); legs = [sin(ph) * 0.45 * mv, sin(ph + Math.PI) * 0.45 * mv, sin(ph + Math.PI) * 0.45 * mv, sin(ph) * 0.45 * mv]; lows = legs.map(x => Math.max(0, -x) * 0.6); head = [0.15 + sin(t * 3) * 0.08 + sin(ph * 2) * 0.08 * mv, sin(t * 0.7) * 0.3, sin(ph) * 0.06 * mv]; jaw = 0.1 + 0.1 * Math.abs(sin(t * 4)); body = [0, 0, sin(ph) * 0.07 * mv]; bodyY = 0.58 + Math.abs(sin(ph)) * 0.025 * mv; if (mv < 0.3) head[0] += 0.25 + sin(t * 9) * 0.08; } // il fouille le sol du groin à l'arrêt
   if (A.flinch > 0) body[2] += 0.3 * A.flinch * A.fz;
   const k = Math.min(1, dt * 12), L = (n, a) => { const b = B[n]; if (!b) return; b.rotation.x = lerp(b.rotation.x, a[0], k); b.rotation.y = lerp(b.rotation.y, a[1], k); b.rotation.z = lerp(b.rotation.z, a[2], k); };
   B.body.position.y = lerp(B.body.position.y, bodyY, k);
   L("body", body); L("head", head); L("jaw", [jaw, 0, 0]); L("tail", [-0.4, tail, 0]);
+  const flap = sin(t * (st === ST.CHARGE ? 22 : 7)) * (st === ST.CHARGE ? 0.5 : 0.18); L("earL", [0.1, 0, 0.08 + flap]); L("earR", [0.1, 0, -0.08 - flap]);
   ["legFL", "legFR", "legBL", "legBR"].forEach((n, i) => L(n, [legs[i], 0, 0])); ["lowFL", "lowFR", "lowBL", "lowBR"].forEach((n, i) => L(n, [lows[i], 0, 0]));
 }
 

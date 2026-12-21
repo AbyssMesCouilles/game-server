@@ -13,7 +13,8 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !/[?
 const texCacheReady = loadTextureCache().catch(() => 0);
 const waitTex = () => Promise.race([texCacheReady, new Promise(r => setTimeout(r, 400))]);
 import { PlaygroundGame, prewarmWorld } from "./game.js";
-import { isDesktop, setFullscreen, quitApp } from "./platform.js";
+import { isDesktop, setFullscreen, quitApp, serverEndpoint } from "./platform.js";
+import SERVERS from "../../shared/servers.json";
 import { toast, initSettingsUI, openSettings, closeSettings, settingsOpen, isRebinding, renderFriends, renderParty, renderPublicParties } from "./ui.js";
 import { initModsUI, openMods, closeMods, modsOpen } from "./modsui.js";
 import S from "../../shared/stats.js";
@@ -109,6 +110,7 @@ let leavingGame = false, selectedMode = "playground";
   lobbyChar = new Character(); lobbyChar.root.rotation.y = -0.35; lobby.scene.add(lobbyChar.root);
   applyGraphics();
   // connexion au serveur PENDANT le chargement : sauvegarde et cosmétiques déjà appliqués quand on arrive au salon
+  await serverPick; renderServerChip();
   if (net.savedName) { $("splashStatus").textContent = "Connexion au serveur…"; earlyConnect = connect(net.savedName, true); await Promise.race([meReady, new Promise(r => setTimeout(r, 8000))]); }
   $("splashStatus").textContent = "Prêt";
   show("splashBtn");
@@ -123,6 +125,107 @@ $("splashBtn").onclick = () => {
   else if (net.savedName) { if (earlyConnect) { pendingLobby = true; loading("Connexion au serveur…"); } else connect(net.savedName); }
   else showLogin();
 };
+
+// ---------- Serveurs : liste, ping, mode automatique, changement à chaud (en groupe, le serveur du chef compte) ----------
+const AUTO_KEY = "proto.autoServer";
+let remoteServers = [], serverPings = new Map(), pingJob = null, pendingMove = null, followResolve = null, serverNote = "";
+const sameUrl = (a, b) => String(a || "").replace(/[/]+$/, "") === String(b || "").replace(/[/]+$/, "");
+const httpOf = u => String(u).replace(/^ws/, "http").replace(/[/]+$/, "");
+function knownServers() {
+  const list = [], add = s => { if (s && /^wss?:[/][/]/.test(s.url || "") && !list.some(x => sameUrl(x.url, s.url))) list.push({ flag: "🌐", city: "", name: "Serveur", ...s }); };
+  SERVERS.list.forEach(add); remoteServers.forEach(add);
+  try { JSON.parse(localStorage.getItem("proto.extraServers") || "[]").forEach(add); } catch {}
+  const here = serverEndpoint(); if (!list.some(x => sameUrl(x.url, here))) add({ id: "here", name: "Ce serveur", city: httpOf(here).replace(/^https?:[/][/]/, ""), flag: "🖥️", url: here });
+  return list;
+}
+const serverOf = url => knownServers().find(s => sameUrl(s.url, url)) || { name: "Serveur", city: "", flag: "🌐", url };
+const pingQ = ms => ms < 70 ? "good" : ms < 140 ? "mid" : "bad";
+/** Ping d'un serveur (meilleur de 3 allers-retours HTTP ; null = injoignable ou en veille). */
+async function pingOne(url) {
+  let best = Infinity;
+  for (let i = 0; i < 3; i++) {
+    const t0 = performance.now();
+    try { await fetch(`${httpOf(url)}/health?p=${Date.now()}${i}`, { cache: "no-store", mode: "no-cors", signal: AbortSignal.timeout(i ? 1500 : 3500) }); best = Math.min(best, performance.now() - t0); }
+    catch { if (i === 0) return null; }
+  }
+  return best === Infinity ? null : Math.round(best);
+}
+function pingAll() {
+  return pingJob ||= Promise.all(knownServers().map(async s => { const ms = await pingOne(s.url); serverPings.set(s.url, ms); renderServerTab(); renderServerChip(); })).finally(() => { pingJob = null; });
+}
+async function fetchServerList(base) { try { const r = await fetch(`${httpOf(base)}/servers`, { cache: "no-store", signal: AbortSignal.timeout(2000) }); const j = await r.json(); if (Array.isArray(j.list)) remoteServers = j.list; } catch {} }
+function fastest() { let b = null; for (const s of knownServers()) { const ms = serverPings.get(s.url); if (ms != null && (!b || ms < b.ms)) b = { s, ms }; } return b; }
+/** Au démarrage : le serveur choisi dans les paramètres, ou le plus rapide en automatique (mesuré pendant le chargement). */
+async function chooseServer() {
+  await fetchServerList(net.endpoint);
+  const pick = settings.server || "auto";
+  await Promise.race([pingAll(), new Promise(r => setTimeout(r, 2200))]);
+  if (pick !== "auto") {
+    if (serverPings.get(pick) === null && fastest()) { serverNote = `${serverOf(pick).name} ne répond pas : connexion au plus rapide.`; net.setEndpoint(fastest().s.url); return; }
+    if (!sameUrl(pick, net.endpoint)) net.setEndpoint(pick); return;
+  }
+  const b = fastest(), url = b?.s.url || localStorage.getItem(AUTO_KEY) || net.endpoint;
+  try { if (b) localStorage.setItem(AUTO_KEY, url); } catch {}
+  if (!sameUrl(url, net.endpoint)) net.setEndpoint(url);
+}
+const serverPick = chooseServer().catch(() => {});
+/** Change de serveur sans redémarrer : copie fraîche du compte, le chef emmène son groupe, reconnexion au salon. */
+async function switchServer(url, follow = null) {
+  if (state === "game") { pendingMove = follow || { server: url }; toast("Tu changeras de serveur à la fin de la partie.", "info"); return; }
+  if (sameUrl(url, net.endpoint) && net.social) { if (follow) followParty(follow); return; }
+  const s = serverOf(url); loading(`Connexion au serveur ${s.name}…`);
+  const ms = await pingOne(url); serverPings.set(url, ms);
+  if (ms == null) { loading(false); toast(`${s.flag} ${s.name} ne répond pas (serveur en veille ?). Il se réveille : réessaie dans 30 s.`, "error", { timeout: 5000 }); renderServerTab(); return; }
+  await new Promise(res => { net.onBackup = res; try { net.social?.send("backup:req"); } catch { res(); } setTimeout(res, 1200); }); net.onBackup = null;
+  const lead = !follow && party && party.leader === net.me?.id && party.members.length > 1, key = Math.random().toString(36).slice(2, 12);
+  if (lead) net.social?.send("party:move", { server: url, key });
+  const old = net.social; if (old) old.switched = true; net.social = null;
+  try { await old?.leave(true); } catch {}
+  net.setEndpoint(url); await connect(net.me?.name || net.savedName);
+  if (lead) net.social?.send("party:host", key);
+  if (follow) followParty(follow);
+  toast(`Connecté à ${s.flag} ${s.name} · ${ms} ms`, "ok", { timeout: 2200 });
+  renderServerTab(); renderServerChip();
+}
+/** Suivre le chef sur son nouveau serveur : on demande à rejoindre son salon (il peut arriver un peu après nous). */
+async function followParty(m) {
+  for (let i = 0; i < 12 && net.social; i++) {
+    const ok = await new Promise(res => { followResolve = r => res(!!r?.ok); setTimeout(() => res(false), 1500); try { net.social.send("party:follow", { leader: m.leader, key: m.key }); } catch { res(false); } });
+    followResolve = null; if (ok) { toast(`Tu as rejoint ${m.by || "le chef"} sur ${serverOf(net.endpoint).name}.`, "ok"); return; }
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  toast("Le groupe n'a pas pu être reformé sur le nouveau serveur.", "error");
+}
+function renderServerChip() {
+  const el = $("serverChip"); if (!el) return; const s = serverOf(net.endpoint), ms = ping != null && net.social ? Math.round(ping) : serverPings.get(s.url);
+  const html = `<span class="sv-flag">${s.flag}</span><span>${pesc(s.name)}</span>${ms != null ? `<b class="${pingQ(ms)}">${ms} ms</b>` : ""}`;
+  if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
+}
+function renderServerTab() {
+  const el = $("stab-server"); if (!el) return;
+  const list = knownServers(), auto = (settings.server || "auto") === "auto", b = fastest();
+  const inParty = !!party && party.members.length > 1, leader = !inParty || party.leader === net.me?.id, leaderName = inParty ? party.members.find(m => m.leader)?.name || "" : "";
+  const pingHtml = url => { if (!serverPings.has(url)) return `<span class="sv-ping wait">mesure…</span>`; const ms = serverPings.get(url); if (ms == null) return `<span class="sv-ping off">en veille / hors ligne</span>`; return `<span class="sv-ping ${pingQ(ms)}"><i class="sv-bars"><b></b><b></b><b></b></i>${ms} ms</span>`; };
+  el.innerHTML = `<h4 class="set-title">Serveur de jeu</h4>
+    <p class="muted small-note">Choisis où tu joues. Le changement est immédiat : ton compte et ta progression te suivent d'un serveur à l'autre.${inParty ? " En groupe, <b>c'est le serveur du chef qui compte</b> : quand il change, tout le groupe le suit." : ""}</p>
+    ${serverNote ? `<div class="sv-lock">⚠ ${pesc(serverNote)}</div>` : ""}
+    ${!leader ? `<div class="sv-lock">🔒 Tu es dans le groupe de <b>${pesc(leaderName)}</b> : c'est son serveur qui s'applique. Quitte le groupe pour choisir le tien.</div>` : ""}
+    <div class="sv-list ${leader ? "" : "locked"}">
+      <button class="sv-card ${auto ? "on" : ""}" data-sv="auto"><span class="sv-flag">⚡</span><span class="sv-txt"><b>Automatique</b><small>${b ? `Le plus rapide : ${b.s.flag} ${pesc(b.s.name)}` : "Mesure en cours…"}</small></span>${b ? pingHtml(b.s.url) : `<span class="sv-ping wait">mesure…</span>`}</button>
+      ${list.map(s => `<button class="sv-card ${!auto && sameUrl(settings.server, s.url) ? "on" : ""}" data-sv="${pesc(s.url)}"><span class="sv-flag">${s.flag}</span><span class="sv-txt"><b>${pesc(s.name)}${sameUrl(s.url, net.endpoint) ? ` <em class="sv-here">CONNECTÉ</em>` : ""}</b><small>${pesc(s.city || httpOf(s.url).replace(/^https?:[/][/]/, ""))}</small></span>${pingHtml(s.url)}</button>`).join("")}
+    </div>
+    <div class="sv-foot"><button class="btn small ghost" id="svRefresh">↻ Mesurer à nouveau</button><span class="muted">Ping mesuré depuis ton PC. Un serveur gratuit en veille se réveille en ~30 s.</span></div>`;
+}
+$("stab-server")?.addEventListener("click", e => {
+  if (e.target.closest("#svRefresh")) { serverPings.clear(); renderServerTab(); pingAll(); audio.play("click"); return; }
+  const c = e.target.closest("[data-sv]"); if (!c) return;
+  if (party && party.members.length > 1 && party.leader !== net.me?.id) { audio.play("error"); toast("En groupe, c'est le chef qui choisit le serveur.", "error"); return; }
+  const v = c.dataset.sv; settings.server = v; saveSettings("server"); serverNote = ""; audio.play("click"); renderServerTab();
+  const url = v === "auto" ? (fastest()?.s.url || net.endpoint) : v;
+  if (!sameUrl(url, net.endpoint)) switchServer(url);
+});
+document.querySelector('[data-stab="server"]')?.addEventListener("click", () => { renderServerTab(); pingAll(); });
+$("serverChip")?.addEventListener("click", () => { audio.play("click"); openSettings("server"); });
 
 // ---------- Pseudo & connexion ----------
 function showLogin(err = "") {
@@ -197,7 +300,10 @@ async function connect(name, silent = false) {
       toast(`${by || "Le chef"} lance la partie…`, "info", { timeout: 2500 });
       joinGame(roomId);
     });
+    room.onMessage("party:move", m => { const s = serverOf(m.server); toast(`${m.by || "Le chef"} emmène le groupe sur ${s.flag} ${s.name}…`, "info", { timeout: 3000 }); switchServer(m.server, m); });
+    room.onMessage("party:followed", r => followResolve?.(r));
     room.onLeave(code => {
+      if (room.switched) return; // on vient de changer de serveur
       if (code === 4001) { toast("Ton compte s'est connecté ailleurs.", "error"); return; }
       if (code !== 1000 && state !== "quit") { toast("Connexion perdue, reconnexion…", "error"); setTimeout(() => reconnect(), 3000); }
     });
@@ -236,6 +342,8 @@ function enterLobby() {
   net.setStatus("lobby"); try { net.social?.send("me:get"); } catch {}
   renderSkins(); refreshParty(); requestPublic(); syncLobbyMembers(); preloadSelectedMap();
   if (settings.seenPatch !== PATCH.version) setTimeout(() => { if (state === "lobby" && $("patchModal").classList.contains("hidden")) openPatch(); }, 1500); // notes de la mise à jour, une fois
+  if (pendingMove) { const m = pendingMove; pendingMove = null; setTimeout(() => switchServer(m.server, m.leader ? m : null), 400); }
+  renderServerChip();
 }
 
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
@@ -405,7 +513,9 @@ function renderMode() {
 $("modeBtn").onclick = () => { audio.play("open"); document.querySelectorAll(".mode-big").forEach(b => b.classList.toggle("on", b.dataset.mode === selectedMode)); show("modesModal"); };
 $("modesClose").onclick = () => { audio.play("close"); show("modesModal", false); };
 document.querySelectorAll(".mode-big").forEach(b => b.onclick = () => {
-  if (b.disabled) return; audio.play("click"); show("modesModal", false);
+  if (b.disabled) return;
+  if (b.dataset.mode === "morne") { audio.play("error"); b.classList.remove("nope"); void b.offsetWidth; b.classList.add("nope"); toast("Morne Story arrive en 2027. Encore un peu de patience…", "info", { timeout: 2600 }); return; }
+  audio.play("click"); show("modesModal", false);
   if (b.dataset.mode === "decharge") { openDch(); return; } // le menu Décharge : niveaux, infini, classement
   if (selectedMode === "decharge" && party?.leader === net.me?.id) net.social?.send("party:dsel", { off: true });
   selectedMode = b.dataset.mode; renderMode();
@@ -656,7 +766,7 @@ document.body.appendChild(document.getElementById("shopDetail"));
 // pareil pour le menu des pièces (contrats) : affiché seulement sur l'onglet Quêtes, directement au bord droit
 document.body.appendChild(document.querySelector(".contracts-col")); document.body.dataset.tab = "play";
 // idem pour les panneaux de droite du passe de combat et des compétences
-document.body.appendChild(document.getElementById("passDetail")); document.body.appendChild(document.querySelector(".skills-side"));
+document.body.appendChild(document.getElementById("passDetail"));
 function renderShop() {
   if (!shop) return; $("shopCoins").textContent = `🪙 ${net.me?.coins ?? shop.coins}`; $("shopTimer").textContent = `Nouvelle boutique dans ${left(shop.next - Date.now())}`;
   const card = it => `<button class="shop-card ${shopSel?.id === it.id ? "on" : ""} ${owns(it) ? "owned" : ""}" data-shop="${it.id}" style="--rc:${RAR_COL[it.rar] || "#888"}"><div class="sc-art">${shopArt(it)}</div><div class="sc-name">${it.name}</div><div class="sc-type">${TYPE_NAME[it.type]}</div><div class="sc-price">${owns(it) ? "✔ POSSÉDÉ" : `🪙 ${it.price}`}</div></button>`;
@@ -786,30 +896,61 @@ function rewardArt(r, big) {
 const TYPE_LABEL = { skin: "Skin", coat: "Revêtement", banner: "Bannière", tag: "Tag", emote: "Emote", bag: "Sac à dos", loading: "Écran de chargement", mod: "Mod d'arme exclusif", style: "Variante de skin exclusive" };
 /** Miniatures des écrans de chargement (rendues à la demande, puis gardées). */
 function fillLoadThumbs(root) { for (const im of root.querySelectorAll("img[data-ld]")) { const id = im.dataset.ld; if (!hasScene(id)) { im.src = `img/maps/${settings.pg.map || "conteneur"}.jpg`; im.classList.add("ready"); continue; } loadingArt(id, renderer).then(u => { if (u && im.isConnected) { im.src = u; im.classList.add("ready"); } }); } }
+const TYPE_DESC = {
+  skin: "Un look complet pour ton personnage, visible par tout le monde en partie.",
+  coat: "Revêtement d'arme : s'applique à toutes tes armes (ou à une catégorie) depuis le casier.",
+  banner: "Bannière de profil : le fond de ta carte de profil, vue par tes amis.",
+  tag: "Tag de profil : affiché à côté de ton pseudo dans les listes et le classement.",
+  emote: "Emote à placer dans ta roue (touche de la roue d'emotes).",
+  bag: "Sac à dos porté par ton personnage.",
+  loading: "Écran de chargement affiché au lancement de chaque partie.",
+  mod: "Mod d'arme exclusif, à monter depuis l'écran des mods d'armes.",
+  style: "Variante exclusive : s'applique à tous les skins que tu possèdes (bouton « MODIFIER » du casier).",
+};
+const PASS_EQUIP = { skin: id => net.social?.send("skin:select", id), bag: id => net.social?.send("bag:select", id), coat: id => net.social?.send("coat:select", { cat: "all", coat: id }),
+  banner: id => net.social?.send("profile:set", { banner: id }), tag: id => net.social?.send("profile:set", { tag: id }), loading: id => net.social?.send("loading:select", id),
+  style: id => net.social?.send("skin:select", baseSkinId(net.me?.skin || "default") + "~" + id) };
+const fmtN = n => Math.round(n || 0).toLocaleString("fr-FR");
+/** XP totale pour atteindre un niveau depuis 0, et XP encore à gagner pour y arriver. */
+const passXpTotal = lvl => { let s = 0; for (let l = 0; l < lvl; l++) s += PASS.xpNeed(l); return s; };
+const PASS_W = 132, PASS_G = 10;
 function renderPass() {
   const p = net.me?.pass || { lvl: 0, into: 0, need: PASS.xpNeed(0), xp: 0 }, S0 = PASS.SEASON, days = Math.max(0, Math.ceil((S0.end - Date.now()) / 86400000));
   try { localStorage.setItem("proto.passSeen", String(p.lvl)); } catch {} paintBadges();
-  $("passHead").innerHTML = `<div class="ph-title"><span class="ph-kicker">${S0.name.toUpperCase()}</span><b>${S0.title.toUpperCase()}</b><span class="muted">Fin de saison dans ${days} jour${days > 1 ? "s" : ""}</span></div>
-    <div class="ph-lvl"><span class="ph-num">${p.lvl}</span><div><div class="muted">NIVEAU</div><div class="ph-bar"><div style="width:${p.lvl >= PASS.LEVELS ? 100 : Math.round(p.into / p.need * 100)}%"></div></div><div class="ph-xp">${p.lvl >= PASS.LEVELS ? "Niveau maximum !" : `${p.into.toLocaleString("fr-FR")} / ${p.need.toLocaleString("fr-FR")} XP — encore ${(p.need - p.into).toLocaleString("fr-FR")} XP`}</div></div></div>`;
-  $("passTrack").innerHTML = PASS.REWARDS.map(r => { const got = p.lvl >= r.lvl, cur = r.lvl === p.lvl + 1;
-    return `<button class="pt-card ${got ? "got" : ""} ${cur ? "cur" : ""} ${passSel?.lvl === r.lvl ? "sel" : ""} ${r.lvl === PASS.LEVELS ? "final" : ""}" data-pl="${r.lvl}" style="--rc:${RAR_COL[r.rar] || "#888"}">
-      <div class="pt-lvl">${r.lvl}</div><div class="pt-art">${rewardArt(r)}</div><div class="pt-name">${r.name}</div><div class="pt-type">${TYPE_LABEL[r.type] || ""}${r.pts ? ` · +${r.pts} pt` : ""}</div>${got ? `<div class="pt-check">✓</div>` : `<div class="pt-lock">🔒</div>`}</button>`; }).join("");
-  fillPortraits($("passTrack")); fillLoadThumbs($("passTrack"));
-  if (!passSel) { const cur = $("passTrack").querySelector(".pt-card.cur") || $("passTrack").querySelector(".pt-card:last-child"); cur?.scrollIntoView({ inline: "center", block: "nearest" }); }
-  $("passXp").innerHTML = `<div class="section-label">GAGNER DE L'XP</div><div class="px-grid">${[["kill", PASS.XP.kill], ["headKill", `+${PASS.XP.headKill}`], ["streak5", PASS.XP.streak5], ["damage", `1 / ${PASS.XP.damagePer} dégâts`], ["game", PASS.XP.game], ["minute", PASS.XP.minute], ["round", PASS.XP.round], ["heal", PASS.XP.heal], ["barrel", PASS.XP.barrel], ["contract", PASS.XP.contract], ["quest", "250 à 900"], ["weekly", "500 à 1 200"]].map(([k, v]) => `<div class="px-it"><span>${XP_ICON[k]}</span>${PASS.XP_LABEL[k]}<b>${typeof v === "number" ? "+" + v : v}</b></div>`).join("")}</div>`;
+  const max = p.lvl >= PASS.LEVELS, pct = max ? 100 : Math.round(p.into / p.need * 100), got = PASS.REWARDS.filter(r => r.lvl <= p.lvl).length;
+  $("passHead").innerHTML = `<div class="bh-season"><span class="bh-kick">PASSE DE COMBAT · ${S0.name.toUpperCase()}</span><b>${S0.title.toUpperCase()}</b><span class="bh-days">⏳ Fin de saison dans ${days} jour${days > 1 ? "s" : ""}</span></div>
+    <div class="bh-level"><div class="bh-ring" style="--p:${pct}"><span>${p.lvl}</span><small>NIVEAU</small></div>
+      <div class="bh-prog"><div class="bh-row"><b>${max ? "Niveau maximum atteint, bravo !" : `Niveau ${p.lvl} → ${p.lvl + 1}`}</b><span>${max ? "" : `${fmtN(p.into)} / ${fmtN(p.need)} XP`}</span></div>
+        <div class="bh-bar"><div style="width:${pct}%"></div></div>
+        <div class="bh-row bh-sub"><span>🎁 ${got} / ${PASS.REWARDS.length} récompenses obtenues</span><span>${max ? "" : `encore <b>${fmtN(p.need - p.into)} XP</b>`}</span></div></div></div>`;
+  const X = PASS.XP, rows = (title, list) => `<div class="bx-group"><div class="bx-title">${title}</div>${list.map(([ic, l, v]) => `<div class="bx-it"><span class="bx-ic">${ic}</span><span>${l}</span><b>${v}</b></div>`).join("")}</div>`;
+  $("passXp").innerHTML = `<div class="bx-head">⚡ GAGNER DE L'XP</div>` +
+    rows("EN PARTIE", [["🎯", "Élimination", "+" + X.kill], ["💥", "Tir à la tête", "+" + X.headKill], ["🔥", "Série de 5", "+" + X.streak5], ["⚔️", "Dégâts infligés", `1 / ${X.damagePer}`], ["🎮", "Partie jouée", "+" + X.game], ["⏱️", "Minute de jeu", "+" + X.minute], ["🏁", "Manche gagnée", "+" + X.round], ["🩹", "Soin", "+" + X.heal]]) +
+    rows("DÉCHARGE", [["🧟", "Zombie éliminé", "12 à 400"], ["🌊", "Vague survécue", "70 à 350"], ["🏆", "1re victoire d'un niveau", "1 500 à 10 000"]]) +
+    rows("QUÊTES", [["🏆", "Quête terminée", "250 à 900"], ["⭐", "Quête de la semaine", "500 à 1 200"], ["🪙", "Contrat", "+" + X.contract]]);
+  const track = $("passTrack"), frac = max ? PASS.LEVELS - 1 : Math.max(0, p.lvl - 1 + p.into / p.need), fill = p.lvl === 0 && !max ? (p.into / p.need) * (PASS_W / 2) : frac * (PASS_W + PASS_G) + PASS_W / 2;
+  track.innerHTML = `<div class="bt-rail" style="width:${PASS.REWARDS.length * (PASS_W + PASS_G) - PASS_G}px"><div style="width:${Math.round(fill)}px"></div></div>` + PASS.REWARDS.map(r => { const g = p.lvl >= r.lvl, cur = r.lvl === p.lvl + 1;
+    return `<button class="bt-card ${g ? "got" : ""} ${cur ? "cur" : ""} ${passSel?.lvl === r.lvl ? "sel" : ""} ${r.lvl === PASS.LEVELS ? "final" : ""}" data-pl="${r.lvl}" style="--rc:${RAR_COL[r.rar] || "#888"}">
+      <div class="bt-lvl">${r.lvl}</div><div class="bt-art">${rewardArt(r)}</div><div class="bt-name">${r.name}</div><div class="bt-type">${TYPE_LABEL[r.type] || ""}${r.pts ? " · ⭐+" + r.pts : ""}</div><div class="bt-state">${g ? "✓" : "🔒"}</div></button>`; }).join("");
+  fillPortraits(track); fillLoadThumbs(track);
+  if (!renderPass.scrolled) { renderPass.scrolled = true; const c = track.querySelector(".bt-card.cur") || track.querySelector(".bt-card:last-child"); if (c) track.scrollLeft = c.offsetLeft - track.clientWidth / 2 + PASS_W / 2; }
   renderPassDetail();
 }
 function renderPassDetail() {
-  const r = passSel, el = $("passDetail");
-  if (!r) { el.innerHTML = `<div class="muted pd-empty">Clique une récompense pour la voir sur ton perso.<br><br>Toutes les récompenses du passe sont <b>exclusives</b> : on ne peut pas les obtenir autrement.</div>`; return; }
-  const p = net.me?.pass || { lvl: 0 }, got = p.lvl >= r.lvl, mod = r.type === "mod" ? S.MODS[r.id] : null, ld = r.type === "loading";
-  el.innerHTML = `<div class="sd-type" style="color:${RAR_COL[r.rar] || "#ccc"}">${TYPE_LABEL[r.type] || ""} · niveau ${r.lvl}</div><div class="sd-name">${r.name}</div>
-    ${ld ? `<img class="pd-loading" data-ld="${r.id}" alt="">` : ""}${mod ? `<div class="pd-mod">${mod.desc}<div class="muted">Emplacement : ${S.DATA.modSlots[mod.slot]} · se monte depuis l'écran des mods d'armes</div></div>` : ""}
-    ${r.type === "style" ? `<div class="muted">S'applique à <b>tous</b> les skins que tu possèdes (bouton « MODIFIER » dans le casier).</div>` : ""}
-    ${r.pts ? `<div class="pd-pts">+ ${r.pts} point de compétence</div>` : ""}
-    <div class="pd-state ${got ? "ok" : ""}">${got ? "✓ Débloqué" : `🔒 Atteins le niveau ${r.lvl}`}</div>
-    ${r.type === "emote" ? `<button class="btn small ghost" id="passTry">▶ REJOUER L'EMOTE</button>` : ""}`;
-  fillLoadThumbs(el);
+  const p = net.me?.pass || { lvl: 0, into: 0, need: PASS.xpNeed(0), xp: 0 }, el = $("passDetail");
+  const next = PASS.REWARDS.find(x => x.lvl === p.lvl + 1), r = passSel || next || PASS.REWARDS[PASS.REWARDS.length - 1];
+  const got = p.lvl >= r.lvl, owned = passOwned(r), mod = r.type === "mod" ? S.MODS[r.id] : null, total = passXpTotal(r.lvl), have = Math.min(total, p.xp || 0), need = Math.max(0, total - have);
+  const col = RAR_COL[r.rar] || "#ccc";
+  el.innerHTML = `<div class="pd-top" style="--rc:${col}"><span class="pd-rar">${PRAR_NAME[r.rar] || ""}</span><span>${TYPE_LABEL[r.type] || ""}</span><span class="pd-lv">NIVEAU ${r.lvl}</span></div>
+    <div class="pd-art big pd-${r.type}" style="--rc:${col}">${rewardArt(r, true)}</div>
+    <div class="pd-name">${r.name}</div>
+    <div class="pd-desc">${TYPE_DESC[r.type] || ""}${mod ? `<div class="pd-mod"><b>${mod.desc}</b><span>Emplacement : ${S.DATA.modSlots[mod.slot]}</span></div>` : ""}</div>
+    ${r.pts ? `<div class="pd-bonus">⭐ Bonus : + ${r.pts} point de compétence</div>` : ""}
+    <div class="pd-state ${got ? "ok" : ""}">${got ? "✓ Débloqué" : `🔒 Niveau ${r.lvl} — encore <b>${fmtN(need)} XP</b>`}</div>
+    ${got ? "" : `<div class="pd-mini"><div style="width:${total ? Math.round(have / total * 100) : 0}%"></div></div>`}
+    <div class="pd-actions"><button class="btn ghost" id="passTry">👁 ESSAYER</button>${owned && PASS_EQUIP[r.type] ? `<button class="btn primary" id="passEquip">ÉQUIPER</button>` : ""}</div>
+    ${!passSel ? `<div class="pd-hint">Prochaine récompense. Clique une carte en bas pour la voir sur ton perso.</div>` : ""}`;
+  fillPortraits(el); fillLoadThumbs(el);
 }
 function previewReward(r) {
   lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; clearShowcase();
@@ -823,45 +964,167 @@ function previewReward(r) {
   if (r.type === "emote") { lobbyChar?.playEmote(r.id); const em = EMOTES.find(e => e.id === r.id); lobbyDance = em?.music ? audio.dance(r.id) : null; }
 }
 $("passTrack").addEventListener("click", e => { const b = e.target.closest("[data-pl]"); if (!b) return; passSel = PASS.REWARDS.find(r => r.lvl === +b.dataset.pl); audio.play("click"); previewReward(passSel); renderPass(); });
-$("passDetail").addEventListener("click", e => { if (e.target.id === "passTry" && passSel) previewReward(passSel); });
+$("passTrack").addEventListener("wheel", e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { $("passTrack").scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false }); // molette = défilement horizontal
+$("passLeft").onclick = () => { $("passTrack").scrollBy({ left: -(PASS_W + PASS_G) * 4, behavior: "smooth" }); audio.play("click"); };
+$("passRight").onclick = () => { $("passTrack").scrollBy({ left: (PASS_W + PASS_G) * 4, behavior: "smooth" }); audio.play("click"); };
+$("passDetail").addEventListener("click", e => {
+  const p = net.me?.pass || { lvl: 0 }, r = passSel || PASS.REWARDS.find(x => x.lvl === p.lvl + 1) || PASS.REWARDS[PASS.REWARDS.length - 1];
+  if (e.target.id === "passTry") { audio.play("click"); previewReward(r); }
+  if (e.target.id === "passEquip" && PASS_EQUIP[r.type]) { audio.play("equip"); PASS_EQUIP[r.type](r.id); toast(`${r.name} équipé`, "ok", { timeout: 1800 }); }
+});
 
-// ---------- Arbre de compétences ----------
-let skillSel = null;
-const fxText = (n, r) => { const k = Object.keys(n.fx)[0], v = n.fx[k] * r; if (["maxHp", "meleeLifesteal", "killShield", "regen", "startKit"].includes(k)) return k === "regen" ? `+${v} PV/s` : k === "startKit" ? (v >= 2 ? "bandages + boissons" : "bandages") : `+${v}`; if (["berserk", "secondWind", "killSpeed", "martyr", "headRefill"].includes(k)) return "actif"; return `${v > 0 ? "+" : "−"}${Math.round(Math.abs(v) * 1000) / 10} %`; };
+// ---------- Arbre de compétences (refonte) ----------
+// À gauche : points et branches. Au centre : l'arbre de la branche choisie (ou les quêtes de la semaine).
+// À droite : la fiche de la compétence choisie, avec les vraies valeurs « avant → après » (ou le résumé de tes bonus).
+let skillSel = null, skillBranch = "gun", skillJust = null, skillResetArm = 0;
+const frN = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString("fr-FR");
+const W0 = id => S.def(id) || {};
+const SPD0 = { jog: 5.9, sprint: 9.4, aim: 3.6 };
+/** Lignes de statistiques de chaque effet : [icône, libellé, valeur(v cumulé), décimales, unité, plus petit = mieux, préfixe]. */
+const skRows = k => ({
+  gunDmg: [["🔫", "Fusil d'assaut · dégâts par balle", v => W0("ar").dmg * (1 + v), 2], ["🎯", "Sniper tactique · dégâts", v => W0("sniper_tac").dmg * (1 + v), 1]],
+  reload: [["🔄", "Rechargement · fusil d'assaut", v => W0("ar").reload * (1 + v), 2, " s", 1], ["🔄", "Rechargement · pistolet", v => W0("pistol").reload * (1 + v), 2, " s", 1]],
+  headMul: [["💀", "Tir à la tête · fusil d'assaut", v => W0("ar").dmg * W0("ar").head * (1 + v), 1], ["💀", "Tir à la tête · pistolet", v => W0("pistol").dmg * W0("pistol").head * (1 + v), 1]],
+  spread: [["✋", "Écart au jugé à 10 m · fusil d'assaut", v => W0("ar").spread.hip * 1000 * (1 + v), 1, " cm", 1]],
+  kick: [["🧲", "Recul par balle · fusil d'assaut", v => W0("ar").kick * 57.3 * (1 + v), 2, "°", 1]],
+  far: [["🔭", `Dégâts au-delà de ${W0("ar").far?.[0] || 50} m · fusil d'assaut`, v => Math.min(100, ((W0("ar").far?.[1] || 0.75) + v) * 100), 0, " %"]],
+  mag: [["📦", "Chargeur · fusil d'assaut", v => v ? Math.ceil(W0("ar").mag * (1 + v)) : W0("ar").mag, 0, " balles"], ["📦", "Chargeur · pistolet", v => v ? Math.ceil(W0("pistol").mag * (1 + v)) : W0("pistol").mag, 0, " balles"]],
+  aimDmg: [["🧘", "En visant · fusil d'assaut, par balle", v => W0("ar").dmg * (1 + v), 2]],
+  sniperDmg: [["🎖️", "Sniper tactique · dégâts", v => W0("sniper_tac").dmg * (1 + v), 1], ["💀", "Sniper tactique · tir à la tête", v => W0("sniper_tac").dmg * W0("sniper_tac").head * (1 + v), 1]],
+  headRefill: [["👑", "Balles rendues par élimination à la tête", v => Math.ceil(W0("ar").mag * v), 0, " / 30"]],
+  meleeDmg: [["🏏", "Batte renforcée · dégâts", v => W0("bat").melee.dmg * (1 + v), 1], ["👊", "Poings · dégâts", v => W0("fists").melee.dmg * (1 + v), 1]],
+  meleeSpeed: [["⚡", "Batte · temps entre deux coups", v => W0("bat").melee.cd / 1000 * (1 + v), 2, " s", 1], ["⚡", "Poings · temps entre deux coups", v => W0("fists").melee.cd / 1000 * (1 + v), 2, " s", 1]],
+  meleeRange: [["📏", "Batte · portée du coup", v => W0("bat").melee.range * (1 + v), 2, " m"]],
+  dash: [["💨", "Katana · distance de la ruée", v => W0("katana").melee.dash * (1 + v), 2, " m"]],
+  meleeLifesteal: [["🩸", "PV rendus par élimination au corps-à-corps", v => v, 0, " PV"]],
+  meleeRes: [["🛡️", "Coup de batte reçu", v => W0("bat").melee.dmg * (1 + v), 1, " dégâts", 1]],
+  throwDmg: [["🪓", "Hache lancée · dégâts", v => W0("axe").throwable.dmg * (1 + v), 1], ["🔪", "Couteau lancé · dégâts", v => W0("knife").throwable.dmg * (1 + v), 1]],
+  meleeShield: [["🔨", "Batte contre un ennemi à bouclier", v => W0("bat").melee.dmg * (1 + v), 1]],
+  berserk: [["😤", "Sous 35 PV · dégâts au corps-à-corps", v => v ? 15 : 0, 0, " %", 0, "+"], ["🏃", "Sous 35 PV · vitesse de déplacement", v => v ? 8 : 0, 0, " %", 0, "+"]],
+  maxHp: [["❤️", "PV maximum", v => 100 + v, 0, " PV"]],
+  healPower: [["🩹", "Bandage · PV rendus", v => Math.round(W0("bandage").heal.amount * (1 + v)), 0, " PV"], ["🍎", "Pomme · PV rendus", v => Math.round(W0("apple").heal.amount * (1 + v)), 0, " PV"]],
+  shieldPower: [["🧪", "Petite boisson · bouclier", v => Math.round(W0("shield_small").heal.shield * (1 + v)), 0], ["🧪", "Grande boisson · bouclier", v => Math.round(W0("shield_big").heal.shield * (1 + v)), 0]],
+  healSpeed: [["⏱️", "Bandage · durée du soin", v => W0("bandage").heal.time * (1 + v), 2, " s", 1], ["⏱️", "Grande boisson · durée", v => W0("shield_big").heal.time * (1 + v), 2, " s", 1]],
+  armorCut: [["🦺", "Dégâts arrêtés par le gilet", v => (S.ARMOR_CUT + v) * 100, 0, " %"]],
+  regen: [["💚", "Régénération hors combat", v => v, 0, " PV/s"]],
+  dmgRes: [["🪨", "Balle de fusil d'assaut reçue", v => W0("ar").dmg * (1 + v), 2, " dégâts", 1], ["💥", "Grenade reçue (au centre)", v => W0("grenade").proj.explode.dmg * (1 + v), 1, " dégâts", 1]],
+  boomRes: [["🧯", "Grenade reçue (au centre)", v => W0("grenade").proj.explode.dmg * (1 + v), 1, " dégâts", 1]],
+  secondWind: [["🌬️", "Un coup mortel te laisse à 1 PV (1 fois par vie)", v => v ? "OUI" : "NON"]],
+  moveSpeed: [["🏃", "Vitesse de course", v => SPD0.jog * (1 + v), 2, " m/s"], ["💨", "Vitesse de sprint", v => SPD0.sprint * (1 + v), 2, " m/s"]],
+  stamina: [["🫁", "Sprint d'une traite", v => 100 / 17 * (1 + v), 1, " s"], ["🔋", "Récupération d'endurance", v => 24 * (1 + v), 1, " /s"]],
+  slide: [["🛹", "Vitesse de glissade", v => 13.5 * (1 + v), 1, " m/s"]],
+  climb: [["🧗", "Vitesse d'escalade", v => 4.4 * (1 + v), 2, " m/s"]],
+  jetCd: [["🚀", "Recharge du jetpack", v => 12 * (1 + v), 1, " s", 1]],
+  aimSpeed: [["🐾", "Déplacement en visant", v => SPD0.aim * (1 + v), 2, " m/s"]],
+  healMove: [["🚶", "Vitesse en te soignant (pomme, gnôle…)", v => Math.min(SPD0.jog, SPD0.jog * 0.55 * (1 + v)), 2, " m/s"]],
+  jump: [["🦘", "Hauteur de saut", v => (7.4 * (1 + v)) ** 2 / 44, 2, " m"]],
+  killSpeed: [["👻", "Vitesse 3 s après une élimination", v => v ? 20 : 0, 0, " %", 0, "+"]],
+  boomDmg: [["💣", "Grenade · dégâts au centre", v => W0("grenade").proj.explode.dmg * (1 + v), 1]],
+  adrenTime: [["💉", "Durée de l'adrénaline", v => W0("adrenaline").heal.adren.time * (1 + v), 1, " s"]],
+  killShield: [["🦴", "Bouclier gagné par élimination", v => v, 0]],
+  pickup: [["🧲", "Rayon de ramassage", v => 1.3 * (1 + v), 2, " m"]],
+  burnRes: [["🔥", "Brûlures subies", v => 100 * (1 + v), 0, " %", 1]],
+  stunRes: [["🪖", "Mise à terre (coup de poêle)", v => (W0("pan").melee.down || 1000) / 1000 * (1 + v), 2, " s", 1]],
+  streakDmg: [["📈", "Dégâts en série de 3 éliminations", v => v * 300, 0, " %", 0, "+"]],
+  startKit: [["🎒", "À la réapparition (mode libre)", v => v >= 2 ? "2 🩹 + 2 🧪" : v ? "2 🩹" : "RIEN"]],
+  martyr: [["🧨", "À ta mort", v => v ? "GRENADE" : "RIEN"]],
+}[k] || []);
+const skFmt = (row, v) => { const x = row[2](v); return typeof x === "string" ? x : `${row[6] || ""}${frN(x, row[3] ?? 1)}${row[4] || ""}`; };
+/** Une ligne « avant → après » en gros. */
+function skRowHtml(row, va, vb, big = true) {
+  const a = row[2](va), b = row[2](vb), txt = typeof a === "string", diff = txt ? 0 : b - a, good = txt ? a !== b : (row[5] ? diff < 0 : diff > 0);
+  const d = txt || Math.abs(diff) < 1e-9 ? "" : `<span class="skr-d ${good ? "up" : "down"}">${diff > 0 ? "+" : "−"}${frN(Math.abs(diff), row[3] ?? 1)}</span>`;
+  return `<div class="skr ${big ? "big" : ""}"><span class="skr-ic">${row[0]}</span><div class="skr-body"><div class="skr-lab">${row[1]}</div>
+    <div class="skr-val"><span class="skr-a">${skFmt(row, va)}</span><span class="skr-arr">➜</span><span class="skr-b ${good ? "good" : ""}">${skFmt(row, vb)}</span>${d}</div></div></div>`;
+}
+const SK_X = { 1: [50], 2: [28, 72], 3: [16, 50, 84] };
+const skState = () => { const sk = net.me?.skills || { pts: 0, levels: {}, earned: 0 }; return { sk, L: sk.levels || {} }; };
+const skBranchMax = bid => SK.NODES.filter(n => n.branch === bid).reduce((s, n) => s + n.max * n.cost, 0);
+
 function renderSkillsTab() {
-  const sk = net.me?.skills || { pts: 0, levels: {}, earned: 0 }, L = sk.levels || {}, spent = SK.spent(L);
-  $("skillsHead").innerHTML = `<div class="sh-pts"><span class="sh-num">${sk.pts}</span><div><b>POINT${sk.pts > 1 ? "S" : ""} DE COMPÉTENCE</b><div class="muted">${spent} investi${spent > 1 ? "s" : ""} · ${SK.TOTAL_POINTS} pour tout débloquer · gagnés avec les quêtes de la semaine et le passe</div></div></div>
-    <button id="skillReset" class="btn small ghost" ${spent ? "" : "disabled"}>RÉINITIALISER (gratuit)</button>`;
-  $("skillTree").innerHTML = SK.BRANCHES.map(b => {
-    const inB = SK.spent(L, b.id);
-    return `<div class="sk-branch" style="--bc:${b.color}"><div class="sk-bhead"><span>${b.icon}</span><b>${b.name}</b><span class="muted">${inB} pts</span></div><div class="sk-bdesc muted">${b.desc}</div>` +
-      [1, 2, 3, 4, 5].map(t => { const nodes = SK.NODES.filter(n => n.branch === b.id && n.tier === t), need = SK.TIER_PTS[t], open = inB >= need;
-        return `<div class="sk-tier ${open ? "open" : ""}"><div class="sk-tl">${open ? "" : `🔒 ${need} pts`}</div><div class="sk-nodes">${nodes.map(n => { const r = L[n.id] | 0, can = !SK.canRaise(L, n.id, sk.pts);
-          return `<button class="sk-node ${r ? "has" : ""} ${r >= n.max ? "max" : ""} ${can ? "can" : ""} ${n.ultimate ? "ult" : ""} ${skillSel === n.id ? "sel" : ""}" data-sk="${n.id}" title="${n.name}"><span class="skn-ico">${n.icon}</span><span class="skn-r">${r}/${n.max}</span></button>`; }).join("")}</div></div>`; }).join("") + `</div>`;
-  }).join("");
-  renderSkillDetail(); renderWeekly();
+  const { sk, L } = skState(), spent = SK.spent(L);
+  const W = net.me?.weekly, wDone = W ? W.quests.filter(q => q.done).length : 0, wPts = W ? W.quests.filter(q => !q.done).reduce((s, q) => s + q.pts, 0) : 0;
+  $("skillsHead").innerHTML = `<div class="skp-num ${sk.pts ? "has" : ""}">${sk.pts}</div><div class="skp-t"><b>POINT${sk.pts > 1 ? "S" : ""} À DÉPENSER</b><small>${spent} investi${spent > 1 ? "s" : ""} sur ${SK.TOTAL_POINTS}</small></div>
+    <div class="skp-bar"><div style="width:${Math.round(spent / SK.TOTAL_POINTS * 100)}%"></div></div>`;
+  $("skillBranches").innerHTML = SK.BRANCHES.map(b => {
+    const inB = SK.spent(L, b.id), mx = skBranchMax(b.id), tier = SK.TIER_PTS.reduce((t, need, i) => i && inB >= need ? i : t, 1), can = SK.NODES.some(n => n.branch === b.id && !SK.canRaise(L, n.id, sk.pts));
+    return `<button class="skb ${skillBranch === b.id ? "on" : ""}" data-br="${b.id}" style="--bc:${b.color}"><span class="skb-ic">${b.icon}</span><span class="skb-t"><b>${b.name}</b><small>${inB} / ${mx} pts · palier ${tier}</small></span>${can ? `<span class="skb-can" title="Amélioration possible">+</span>` : ""}<span class="skb-bar"><i style="width:${Math.round(inB / mx * 100)}%"></i></span></button>`;
+  }).join("") + `<button class="skb wk ${skillBranch === "weekly" ? "on" : ""}" data-br="weekly" style="--bc:#ffd27a"><span class="skb-ic">📅</span><span class="skb-t"><b>Quêtes de la semaine</b><small>${wDone} / ${W?.quests.length || 0} terminées${wPts ? ` · encore ${wPts} pts` : ""}</small></span></button>
+    <button class="skb-reset ${skillResetArm > Date.now() ? "arm" : ""}" id="skillReset" ${spent ? "" : "disabled"}>${skillResetArm > Date.now() ? "⚠ CONFIRMER : tout rendre" : "♻ Réinitialiser (gratuit)"}</button>`;
+  if (skillBranch === "weekly") renderWeekly(); else renderSkillTree();
+  renderSkillDetail();
+}
+function renderSkillTree() {
+  const { sk, L } = skState(), B = SK.BRANCHES.find(b => b.id === skillBranch), inB = SK.spent(L, B.id), pos = {};
+  for (let t = 1; t <= 5; t++) { const ns = SK.NODES.filter(n => n.branch === B.id && n.tier === t); ns.forEach((n, i) => pos[n.id] = { x: SK_X[ns.length][i], y: (t - 0.5) * 20 }); }
+  const nodes = SK.NODES.filter(n => n.branch === B.id);
+  const lines = nodes.filter(n => n.req && pos[n.req[0]]).map(n => { const a = pos[n.req[0]], b = pos[n.id], ok = (L[n.req[0]] | 0) >= n.req[1];
+    return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="${ok ? "on" : ""}" vector-effect="non-scaling-stroke"/>`; }).join("");
+  $("skillTree").innerHTML = `<div class="skt-head" style="--bc:${B.color}"><span class="skt-ic">${B.icon}</span><div><b>${B.name}</b><small>${B.desc}</small></div><span class="skt-pts"><b>${inB}</b> pts investis</span></div>
+    <div class="skt-body" style="--bc:${B.color}">
+      ${[1, 2, 3, 4, 5].map(t => { const need = SK.TIER_PTS[t], open = inB >= need; return `<div class="skt-tier ${open ? "open" : ""}"><span class="skt-tl">PALIER ${t}</span><small>${open ? (need ? `✓ ${need} pts` : "ouvert") : `🔒 ${inB} / ${need} pts`}</small></div>`; }).join("")}
+      <div class="skt-graph"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>
+      ${nodes.map(n => { const r = L[n.id] | 0, err = SK.canRaise(L, n.id, sk.pts), open = inB >= SK.TIER_PTS[n.tier] && (!n.req || (L[n.req[0]] | 0) >= n.req[1]), p = pos[n.id];
+        return `<button class="skn ${r ? "has" : ""} ${r >= n.max ? "max" : ""} ${!err ? "can" : ""} ${open || r ? "" : "lock"} ${n.ultimate ? "ult" : ""} ${skillSel === n.id ? "sel" : ""} ${skillJust === n.id ? "just" : ""}" data-sk="${n.id}" style="left:${p.x}%;top:${p.y}%">
+          <span class="skn-c"><span class="skn-ico">${n.icon}</span></span>${!err ? `<span class="skn-plus">+</span>` : !open && !r ? `<span class="skn-lock">🔒</span>` : ""}
+          <span class="skn-name">${n.name}</span><span class="skn-pips">${Array.from({ length: n.max }, (_, i) => `<i class="${i < r ? "on" : ""}"></i>`).join("")}</span></button>`; }).join("")}
+      </div>
+    </div>`;
 }
 function renderSkillDetail() {
-  const el = $("skillDetail"), n = skillSel && SK.BY_ID[skillSel];
-  if (!n) { el.innerHTML = `<div class="muted">Clique une compétence pour voir ce qu'elle fait.<br>Chaque palier se débloque en investissant des points dans sa branche. Les compétences s'appliquent dans toutes les parties.</div>`; return; }
-  const sk = net.me?.skills || { pts: 0, levels: {} }, r = sk.levels?.[n.id] | 0, err = SK.canRaise(sk.levels, n.id, sk.pts), B = SK.BRANCHES.find(b => b.id === n.branch);
-  el.innerHTML = `<div class="sd-type" style="color:${B.color}">${B.name} · palier ${n.tier}${n.ultimate ? " · ULTIME" : ""}</div><div class="sd-name">${n.icon} ${n.name}</div>
-    <div class="skd-desc">${n.desc}</div><div class="skd-ranks">${Array.from({ length: n.max }, (_, i) => `<i class="${i < r ? "on" : ""}"></i>`).join("")}</div>
-    <div class="skd-now">Actuel : <b>${r ? fxText(n, r) : "—"}</b>${r < n.max ? ` · rang suivant : <b>${fxText(n, r + 1)}</b>` : " · <b>maximum</b>"}</div>
-    ${n.req ? `<div class="muted">Prérequis : ${SK.BY_ID[n.req[0]].name} rang ${n.req[1]}</div>` : ""}
-    <button class="btn primary" id="skillUp" ${err ? "disabled" : ""}>${r >= n.max ? "AU MAXIMUM" : `AMÉLIORER · ${n.cost} point${n.cost > 1 ? "s" : ""}`}</button>${err && r < n.max ? `<div class="skd-err">${err}</div>` : ""}`;
+  const el = $("skillDetail"), n = skillSel && SK.BY_ID[skillSel], { sk, L } = skState();
+  if (!n) { // rien de choisi : résumé de tous les bonus actifs + mode d'emploi
+    const tot = {}; for (const id in L) { const m = SK.BY_ID[id], r = L[id] | 0; if (m && r) for (const k in m.fx) tot[k] = (tot[k] || 0) + m.fx[k] * Math.min(r, m.max); }
+    const keys = SK.NODES.flatMap(m => Object.keys(m.fx)).filter((k, i, a) => a.indexOf(k) === i && tot[k]);
+    el.innerHTML = `<div class="skd-top"><span class="skd-chip">RÉSUMÉ</span><span class="skd-tier">${SK.spent(L)} pts investis</span></div>
+      <div class="skd-name">Tes bonus actifs</div>
+      ${keys.length ? `<div class="skd-sum">${keys.map(k => skRows(k).slice(0, 1).map(row => skRowHtml(row, 0, tot[k], false)).join("")).join("")}</div>` : `<div class="skd-empty">Aucun bonus pour l'instant. Choisis une compétence dans l'arbre pour voir exactement ce qu'elle change.</div>`}
+      <div class="skd-sec">COMMENT ÇA MARCHE</div>
+      <div class="skd-how"><div><span>📅</span><p><b>Gagne des points</b> avec les quêtes de la semaine et les ⭐ du passe de combat.</p></div>
+        <div><span>🌳</span><p><b>Améliore une compétence</b> : 1 point par rang (3 pour une ultime).</p></div>
+        <div><span>🔓</span><p><b>Paliers</b> : investis ${SK.TIER_PTS.slice(2).join(" · ")} points dans une branche pour ouvrir les paliers 2 à 5.</p></div>
+        <div><span>♻️</span><p><b>Réinitialisation gratuite</b>, quand tu veux. Les bonus marchent dans toutes les parties.</p></div></div>`;
+    return;
+  }
+  const B = SK.BRANCHES.find(b => b.id === n.branch), r = L[n.id] | 0, err = SK.canRaise(L, n.id, sk.pts), k = Object.keys(n.fx)[0], per = n.fx[k], rows = skRows(k);
+  const inB = SK.spent(L, n.branch), need = SK.TIER_PTS[n.tier], max = r >= n.max, va = per * r, vb = per * (max ? r : r + 1);
+  const req = [[inB >= need, need ? `Palier ${n.tier} : ${need} pts dans « ${B.name} » <em>(${inB} / ${need})</em>` : `Palier ${n.tier} : ouvert`]];
+  if (n.req) req.push([(L[n.req[0]] | 0) >= n.req[1], `« ${SK.BY_ID[n.req[0]].name} » rang ${n.req[1]} <em>(actuel : ${L[n.req[0]] | 0})</em>`]);
+  if (!max) req.push([sk.pts >= n.cost, `${n.cost} point${n.cost > 1 ? "s" : ""} de compétence <em>(tu en as ${sk.pts})</em>`]);
+  el.innerHTML = `<div class="skd-top" style="--bc:${B.color}"><span class="skd-chip">${B.icon} ${B.name}</span><span class="skd-tier">PALIER ${n.tier}</span>${n.ultimate ? `<span class="skd-ult">ULTIME</span>` : ""}</div>
+    <div class="skd-hero" style="--bc:${B.color}"><div class="skd-icon ${n.ultimate ? "ult" : ""} ${r ? "has" : ""}"><span>${n.icon}</span></div>
+      <div><div class="skd-name">${n.name}</div><div class="skd-rank">Rang <b>${r}</b> / ${n.max}</div><div class="skd-pips">${Array.from({ length: n.max }, (_, i) => `<i class="${i < r ? "on" : i === r && !max ? "next" : ""}"></i>`).join("")}</div></div></div>
+    <div class="skd-desc">${n.desc}</div>
+    <div class="skd-sec">${max ? "EFFET ACTUEL · RANG MAXIMUM" : r ? `RANG ${r} ➜ RANG ${r + 1}` : "SI TU L'APPRENDS"}</div>
+    <div class="skd-rows">${rows.map(row => max ? skRowHtml(row, 0, va) : skRowHtml(row, va, vb)).join("")}</div>
+    ${!max && n.max > 1 && rows[0] ? `<div class="skd-full">Au rang ${n.max} : <b>${skFmt(rows[0], 0)} ➜ ${skFmt(rows[0], per * n.max)}</b> <span>(${rows[0][1].split(" · ").pop()})</span></div>` : ""}
+    <div class="skd-req">${req.map(([ok, t]) => `<div class="${ok ? "ok" : "no"}"><span>${ok ? "✓" : "✗"}</span>${t}</div>`).join("")}</div>
+    <button class="btn primary skd-up" id="skillUp" ${err ? "disabled" : ""}>${max ? "✓ AU MAXIMUM" : req.slice(0, -1).some(x => !x[0]) ? "🔒 CONDITIONS NON REMPLIES" : sk.pts < n.cost ? `IL TE MANQUE ${n.cost - sk.pts} POINT${n.cost - sk.pts > 1 ? "S" : ""}` : `AMÉLIORER · ${n.cost} POINT${n.cost > 1 ? "S" : ""}`}</button>`;
 }
 /** Quêtes de compétence de la semaine (les mêmes pour tout le monde, renouvelées chaque lundi). */
 function renderWeekly() {
-  const W = net.me?.weekly, el = $("weeklyList"); if (!W) { el.innerHTML = ""; return; }
-  const ms = W.ends - Date.now(), d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24;
-  el.innerHTML = `<div class="wl-head"><b>QUÊTES DE LA SEMAINE</b><span class="muted">nouvelles dans ${d ? d + " j " : ""}${h} h</span></div>` + W.quests.map(q => `<div class="wq ${q.done ? "done" : ""} t-${q.tier}">
-    <div class="wq-top"><b>${q.done ? "✓ " : ""}${q.name}</b><span class="wq-rew">+${q.pts} pt${q.pts > 1 ? "s" : ""} · ${q.xp} XP</span></div><div class="wq-desc">${q.desc}</div>
-    <div class="q-bar"><div style="width:${Math.round(Math.min(1, q.have / q.n) * 100)}%"></div></div><div class="q-prog">${q.done ? "Terminée" : `${q.have.toLocaleString("fr-FR")} / ${q.n.toLocaleString("fr-FR")}`}</div></div>`).join("");
+  const W = net.me?.weekly, el = $("skillTree"); if (!W) { el.innerHTML = `<div class="skd-empty">Connexion au serveur…</div>`; return; }
+  const ms = W.ends - Date.now(), d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24, done = W.quests.filter(q => q.done);
+  const TN = { easy: "FACILE", medium: "MOYENNE", hard: "DIFFICILE" };
+  el.innerHTML = `<div class="skt-head" style="--bc:#ffd27a"><span class="skt-ic">📅</span><div><b>Quêtes de la semaine</b><small>Les mêmes pour tout le monde. Nouvelles dans ${d ? d + " j " : ""}${h} h.</small></div><span class="skt-pts"><b>${done.reduce((s, q) => s + q.pts, 0)}</b> pts gagnés</span></div>
+    <div class="wk-grid">${W.quests.map(q => `<div class="wq ${q.done ? "done" : ""} t-${q.tier}"><div class="wq-top"><span class="wq-tier">${TN[q.tier] || ""}</span><span class="wq-rew">⭐ +${q.pts} pt${q.pts > 1 ? "s" : ""} · ${q.xp} XP</span></div>
+      <b class="wq-name">${q.done ? "✓ " : ""}${q.name}</b><div class="wq-desc">${q.desc}</div>
+      <div class="q-bar"><div style="width:${Math.round(Math.min(1, q.have / q.n) * 100)}%"></div></div><div class="q-prog">${q.done ? "Terminée" : `${q.have.toLocaleString("fr-FR")} / ${q.n.toLocaleString("fr-FR")}`}</div></div>`).join("")}</div>`;
 }
-$("skillTree").addEventListener("click", e => { const b = e.target.closest("[data-sk]"); if (!b) return; skillSel = b.dataset.sk; audio.play("click"); renderSkillsTab(); });
-$("skillDetail").addEventListener("click", e => { if (e.target.id === "skillUp" && skillSel) { audio.play("equip"); net.social?.send("skill:up", skillSel); } });
-$("skillsHead").addEventListener("click", e => { if (e.target.id === "skillReset" && confirm("Réinitialiser l'arbre ? Tous tes points te sont rendus (gratuit).")) { audio.play("back"); net.social?.send("skill:reset"); } });
+$("skillBranches").addEventListener("click", e => {
+  if (e.target.closest("#skillReset")) { // deux clics : on demande confirmation dans le bouton lui-même
+    if (skillResetArm > Date.now()) { skillResetArm = 0; audio.play("back"); net.social?.send("skill:reset"); skillSel = null; }
+    else { skillResetArm = Date.now() + 3000; audio.play("click"); setTimeout(() => { if ($("tab-skills") && !$("tab-skills").classList.contains("hidden")) renderSkillsTab(); }, 3100); }
+    renderSkillsTab(); return;
+  }
+  const b = e.target.closest("[data-br]"); if (!b) return;
+  skillBranch = b.dataset.br; if (skillSel && SK.BY_ID[skillSel]?.branch !== skillBranch) skillSel = null; audio.play("click"); renderSkillsTab();
+});
+$("skillTree").addEventListener("click", e => { const b = e.target.closest("[data-sk]"); if (!b) { if (e.target.closest(".skt-graph") && skillSel) { skillSel = null; renderSkillsTab(); } return; } skillSel = b.dataset.sk; audio.play("click"); renderSkillsTab(); });
+$("skillDetail").addEventListener("click", e => {
+  if (e.target.id !== "skillUp" || !skillSel) return;
+  audio.play("equip"); net.social?.send("skill:up", skillSel); skillJust = skillSel; setTimeout(() => { if (skillJust) { skillJust = null; } }, 700);
+});
 
 // ---------- Notes de mise à jour ----------
 let patchTab = 0;
@@ -1217,6 +1480,7 @@ async function enterGame(room) {
   document.querySelector(".hud-mode").firstChild.textContent = room.state.mode === "decharge" ? "DÉCHARGE " : "PLAYGROUND ";
   game.rtt = ping || 120; applyGraphics(); // niveaux détaillés (ombres, distance d'affichage…) appliqués à la carte
   game.onMatchEnd = () => { if (game) leaveGame(); }; // fin de partie en mode : retour au salon
+  game.portraitOf = skinPortrait; // portraits des coéquipiers (HUD)
   game.onInventory = open => { if (!open) lockPointer(20); syncInput(); };
   game.onProg = p => { if (!net.me) return; Object.assign(net.me, p); renderPin(); if (panelOpen()) renderEscPass(); }; // quêtes à jour pendant la partie
   game.onUnlock = ({ news = [], prog } = {}) => {
@@ -1539,7 +1803,7 @@ for (const id of ["addFriendInput", "loginName"]) $(id).addEventListener("keydow
 let ping = null;
 function onPong(t) {
   if (typeof t !== "number") return;
-  ping = performance.now() - t; if (game) game.rtt = ping;
+  ping = performance.now() - t; if (game) game.rtt = ping; else renderServerChip();
   try { if (net.game?.connection?.isOpen) net.game.send("rtt", { ping: Math.round(ping), view: Math.round(game?.viewDelay?.() || 110) }); } catch {} // pour la compensation de latence côté serveur
 }
 setInterval(() => {

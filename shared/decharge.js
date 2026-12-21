@@ -77,6 +77,7 @@ const SHOP = [
   { id: "bandage3", kind: "bandage", n: 3, price: 60, lvl: 1 },
   { id: "meat1", kind: "meat", n: 1, price: 80, lvl: 1 },
   { id: "bat", kind: "bat", rar: 0, price: 80, lvl: 1 },
+  { id: "guitar", kind: "guitar", rar: 1, price: 170, lvl: 1 },
   { id: "machete", kind: "machete", rar: 0, price: 110, lvl: 1 },
   { id: "revolver", kind: "revolver", rar: 1, price: 190, lvl: 1 },
   { id: "smg", kind: "smg", rar: 0, price: 220, lvl: 1 },
@@ -89,6 +90,7 @@ const SHOP = [
   { id: "molotov2", kind: "molotov", n: 2, price: 220, lvl: 2 },
   { id: "c4x2", kind: "c4", n: 2, price: 320, lvl: 2 },
   { id: "steroids", kind: "steroids", n: 1, price: 280, lvl: 2 },
+  { id: "sledge", kind: "sledge", rar: 1, price: 300, lvl: 2 },
   { id: "katana", kind: "katana", rar: 2, price: 420, lvl: 2 },
   { id: "ar", kind: "ar", rar: 2, price: 480, lvl: 2 },
   { id: "ak", kind: "ak", rar: 2, price: 520, lvl: 2 },
@@ -115,6 +117,25 @@ const SHOP = [
   { id: "nanmidas", kind: "nanmidas", rar: 5, price: 5000, lvl: 5 },
 ];
 
+/** Corps-à-corps contre la horde : les armes longues balaient tous les zombies dans leur arc et frappent très fort (le prix du contact).
+ *  k = dégâts ×, arc = demi-angle balayé (rad), n = zombies touchés au maximum, side = dégâts sur les autres (×), push = recul en plus. */
+const MELEE = {
+  bat: { k: 2.2, arc: 1.2, n: 6, side: 0.8, push: 1 }, guitar: { k: 2.0, arc: 1.35, n: 7, side: 0.8, push: 1 },
+  sledge: { k: 2.4, arc: 1.05, n: 6, side: 0.8, push: 2 }, shovel: { k: 2.1, arc: 1.05, n: 5, side: 0.75, push: 3.5 },
+  axe: { k: 2.1, arc: 0.95, n: 4, side: 0.75, push: 2.5 }, machete: { k: 1.9, arc: 0.95, n: 4, side: 0.7, push: 0 },
+  pan: { k: 1.8, arc: 0.85, n: 3, side: 0.7, push: 1 }, baton: { k: 1.6, arc: 0.8, n: 3, side: 0.7, push: 0 },
+  knife: { k: 1.6, arc: 0.5, n: 1, side: 1, push: 0 }, fists: { k: 1.5, arc: 0.5, n: 1, side: 1, push: 0 },
+  katana: { k: 2.0 }, // ruée : dégâts × sur tout le trajet
+};
+/** Objectifs bonus entre les vagues (risqués : des zombies arrivent par la brèche la plus proche). */
+const OBJ = {
+  hold: { name: "Tenir la zone", icon: "🚩", r: 2.6, need: 7000, desc: "Reste dans la zone (à plusieurs, ça va plus vite)" },
+  crate: { name: "Caisse de ravitaillement", icon: "📦", r: 1.5, need: 4500, desc: "Reste près de la caisse pour la forcer" },
+  gold: { name: "Zombie doré", icon: "✨", r: 0, need: 0, desc: "Abats-le avant qu'il s'enfuie (il court autour du cercle)" },
+};
+const objScrap = (t, wave) => t === "hold" ? 150 + 25 * wave : t === "crate" ? 60 + 10 * wave : 300 + 30 * wave;
+const CRATE_LOOT = [["grenade", 0, 2], ["c4", 0, 2], ["shield_big", 0, 1], ["adrenaline", 0, 1], ["kit", 0, 1], ["ar", 2, 1], ["tacshotgun", 2, 1], ["steroids", 0, 1], ["molotov", 0, 2], ["lmg", 3, 1], ["sledge", 2, 1], ["meat", 0, 2]];
+
 /** Récompenses du niveau 5 (toutes sur le thème des zombies). */
 const REWARDS = [
   { type: "skin", id: "revenant", name: "Revenant", rar: "epic" },
@@ -136,5 +157,5 @@ const doneOf = acc => Math.max(0, Math.min(5, (acc && acc.decharge && acc.dechar
 const levelOfAcc = acc => Math.min(5, doneOf(acc) + 1);
 const infUnlocked = acc => doneOf(acc) >= INF_UNLOCK;
 
-module.exports = { ZT, ZI, ARENA, gatePos, benchPos, LEVELS, INF_UNLOCK, infWave, waveMul, waveOf, WAVES, TIMING, MAX_ALIVE, BENCH, BAR, EXPAND, SHOP, REWARDS,
+module.exports = { ZT, ZI, ARENA, gatePos, benchPos, LEVELS, INF_UNLOCK, infWave, waveMul, waveOf, WAVES, TIMING, MAX_ALIVE, BENCH, BAR, EXPAND, SHOP, REWARDS, MELEE, OBJ, objScrap, CRATE_LOOT,
   waveXp, killXpMul, waveScore, waveScrap, levelScore, doneOf, levelOfAcc, infUnlocked };

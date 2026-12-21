@@ -1,0 +1,6 @@
+{
+  "note": "Serveurs de jeu proposés dans Paramètres > Serveur. Chaque serveur peut en annoncer d'autres avec la variable d'environnement GAME_SERVERS (même format). Tous doivent partager la même SAVE_SECRET pour que les comptes passent d'un serveur à l'autre.",
+  "list": [
+    { "id": "eu", "name": "Europe", "city": "Francfort", "flag": "🌍", "url": "wss://game-server-jxzl.onrender.com" }
+  ]
+}

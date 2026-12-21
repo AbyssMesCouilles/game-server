@@ -18,6 +18,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const KILL_ICON = { zclaw: "🧟", zbite: "🦷", zpunch: "👊", zsmash: "💢", zstomp: "💥", zcharge: "🐗", zarrow: "🏹", zcrush: "🦶" };
 export { KILL_ICON };
 const ATK_DUR = { claw: 0.75, punch: 0.95, bite: 0.6, smash: 1.1, stomp: 1.25 };
+/** Plaque au-dessus de chaque zombie : icône et couleur du type. */
+const ZINFO = { walker: ["🧟", "#b8d48a"], starved: ["🍖", "#ffa14a"], sprinter: ["⚡", "#ff6a5a"], bullie: ["💪", "#ffc44a"], archer: ["🏹", "#7af0ff"], pig: ["🐗", "#ff9ac0"], boss: ["💀", "#ff4a2a"] };
 
 export class HordeView {
   constructor(game) {
@@ -27,9 +29,11 @@ export class HordeView {
     this.arena = new Arena(this.scene); this.arena.build(this.R(), this.S.bench || 1);
     prewarmKits();
     this.best = 0; this.c4 = 0; this.roidUntil = 0; this.bested = false; this.t = 0; this.screamT = 12; this.ended = false;
+    this.objMesh = null; this.objT = ""; this.objInfo = null; this.barPrev = [0, 0, 0]; this.barHitT = [0, 0, 0]; this.fxs = []; this.v3 = new THREE.Vector3();
     this.v = new THREE.Vector3(); this.v2 = new THREE.Vector3();
     this.dom = { hud: $("dchHud"), score: $("dchScore"), boss: $("dchBoss"), prompt: $("dchPrompt"), bench: $("dchBench"), end: $("dchEnd"), pops: $("dchPops"), roid: $("dchRoid") };
     this.dom.hud.classList.remove("hidden"); this.dom.score.classList.remove("hidden");
+    this.dom.edge = document.createElement("div"); this.dom.edge.className = "dch-edge hidden"; $("hud").appendChild(this.dom.edge);
     $("dchBenchClose").onclick = () => this.closeBench();
     this.dom.bench.addEventListener("click", e => this.benchClick(e));
     this.bind();
@@ -83,6 +87,21 @@ export class HordeView {
     room.onMessage("dch:no", m => { this.g.notice(m.text, "#ff6a5a"); audio.play("error"); });
     room.onMessage("dch:bought", m => { const Dk = S.def(m.kind); audio.zsfx?.("buy"); this.g.notice(`Acheté : ${Dk ? Dk.name : m.kind}`, "#4fff8a"); this.renderBench(true); });
     room.onMessage("dch:end", m => this.showEnd(m));
+    room.onMessage("dch:sweep", m => this.sweepFx(m));
+    room.onMessage("dch:obj", m => {
+      this.objInfo = m; const O = D.OBJ[m.t]; if (!O) return;
+      this.g.banner("OBJECTIF BONUS", `${O.icon} ${O.name} — ${O.desc} · ${Math.round(m.ms / 1000)} s · 🔩 +${fmt(m.scrap)}${m.t === "gold" ? " au tueur" : " chacun"} · des zombies arrivent par la brèche ${D.ARENA.gateNames[m.g]} !`, 4800);
+      audio.zsfx?.("objStart");
+    });
+    room.onMessage("dch:objend", m => {
+      const O = D.OBJ[m.t] || { icon: "", name: "" }, info = this.objInfo; this.objInfo = null;
+      if (m.ok) {
+        this.g.banner(`${O.icon} OBJECTIF RÉUSSI`, m.t === "gold" ? `${m.by ? esc(m.by) + " a abattu le zombie doré" : "Zombie doré abattu"} · 🔩 +${fmt(m.scrap)}` : `${O.name} · 🔩 +${fmt(m.scrap)} chacun${m.items?.length ? " · du butin est tombé de la caisse !" : ""}`, 3600);
+        audio.zsfx?.("objWin");
+        if (m.t === "crate" && info) { const at = new THREE.Vector3(info.x, 0.7, info.z); audio.zsfx?.("crateOpen", this.g.spatial(at)); this.fx.debris(at, new THREE.Vector3(1.1, 0.12, 0.8), new THREE.MeshStandardMaterial({ color: 0x7a5a32 }), at.clone().setY(0), 7); this.fx.dust(at, 8, 0x8a7a5a, 1); }
+      } else { this.g.notice(`${O.icon} Objectif raté : ${O.name}`, "#ff8a5a"); audio.zsfx?.("objFail"); }
+    });
+    room.onMessage("dch:flee", m => { const at = new THREE.Vector3(m.x, 1, m.z); this.fx.sparks(at, 24, 0xffd84a, 5); this.fx.dust(at.clone().setY(0.2), 6, 0xc8a84a, 1.2); audio.zsfx?.("goldFlee", this.g.spatial(at)); this.g.notice("✨ Le zombie doré s'est enfui…", "#ffd84a"); });
   }
 
   // ---------------- zombies ----------------
@@ -209,11 +228,15 @@ export class HordeView {
       const vis = fr.intersectsSphere(sph); root.visible = vis; o.acc += dt;
       const d2 = root.position.distanceToSquared(cam), every = d2 > 1600 ? 3 : d2 > 500 ? 2 : 1;
       if (vis && (g.frame + o.idx) % every === 0) { if (m.kit.human) poseHuman(m, A, o.acc); else posePig(m, A, o.acc); o.acc = 0; }
-      m.mat.emissive.setRGB(A.flinch > 0.6 ? 0.25 : 0, A.flinch > 0.6 ? 0.04 : 0, 0);
+      const gold = (s.fx & 2) !== 0; if (gold && !o.gold) { o.gold = true; m.mat.color.setRGB(1.55, 1.18, 0.34); m.mat.metalness = 0.75; m.mat.roughness = 0.28; }
+      if (gold && vis) { o.goldT = (o.goldT || 0) - dt; if (o.goldT <= 0) { o.goldT = 0.12; this.fx.sparks(this.v3.set(root.position.x, root.position.y + 0.9 + Math.random() * 0.7, root.position.z), 2, 0xffd84a, 1.6); } }
+      m.mat.emissive.setRGB(A.flinch > 0.6 ? 0.25 : gold ? 0.3 : 0, A.flinch > 0.6 ? 0.04 : gold ? 0.2 : 0, gold ? 0.02 : 0);
     }
     for (let i = this.corpses.length - 1; i >= 0; i--) if (!this.corpses[i].update(dt)) { this.corpses[i].m.dispose(); this.corpses.splice(i, 1); }
     this.gore.update(dt);
     this.updateMeats(dt);
+    this.updateObjective(dt);
+    this.updateFx(dt);
     this.updateHud(dt);
     this.updateLabels();
     // musique : plus intense pendant les vagues, au maximum avec le Démonteur
@@ -230,19 +253,89 @@ export class HordeView {
     });
     for (const [id, o] of this.meats) if (!seen.has(id)) { o.mesh.removeFromParent(); this.meats.delete(id); const l = this.labels.get("m" + id); if (l) { l.remove(); this.labels.delete("m" + id); } }
   }
-  /** Barres de vie au-dessus de la viande et des rambardes, et du Démonteur. */
+  /** Étiquettes 3D : nom et PV de chaque zombie, viande, PV des rambardes, objectif bonus (+ flèche au bord de l'écran s'il est hors champ). */
   updateLabels() {
-    const cam = this.g.camera, show = new Set();
-    const label = (key, pos, html, cls) => {
-      const p = this.v.copy(pos).project(cam); if (p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) return;
-      let el = this.labels.get(key); if (!el) { el = document.createElement("div"); el.className = "dch-bar3d " + cls; this.g.dom.tags.appendChild(el); this.labels.set(key, el); }
+    const cam = this.g.camera, cp = cam.position, show = new Set(), now = performance.now();
+    const label = (key, pos, html, cls, op = 1) => {
+      const p = this.v.copy(pos).project(cam); if (p.z > 1 || Math.abs(p.x) > 1.05 || Math.abs(p.y) > 1.05) return false;
+      let el = this.labels.get(key); if (!el) { el = document.createElement("div"); this.g.dom.tags.appendChild(el); this.labels.set(key, el); }
+      if (el.dataset.c !== cls) { el.dataset.c = cls; el.className = "dch-bar3d " + cls; }
       if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
-      el.style.transform = `translate(${((p.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px, ${((-p.y * 0.5 + 0.5) * innerHeight).toFixed(0)}px) translate(-50%, -100%)`; show.add(key);
+      el.style.transform = `translate(${((p.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px, ${((-p.y * 0.5 + 0.5) * innerHeight).toFixed(0)}px) translate(-50%, -100%)`;
+      const o = op.toFixed(2); if (el.dataset.o !== o) { el.dataset.o = o; el.style.opacity = o; }
+      show.add(key); return true;
     };
-    for (const [id, o] of this.meats) if (o.mesh.position.distanceTo(cam.position) < 40) label("m" + id, this.v2.copy(o.mesh.position).setY(o.mesh.position.y + 0.55), `<i>🍖</i><div class="b3"><div style="width:${o.hp}%"></div></div>`, "meat");
-    for (let i = 0; i < 3; i++) { const b = this.S.bars.get(String(i)); if (!b || b.hp <= 0) continue; const gp = D.gatePos(i, this.R()); label("b" + i, this.v2.set(gp[0], 1.25, gp[1]), `<i>🪵</i><div class="b3"><div style="width:${Math.round(b.hp / b.mhp * 100)}%"></div></div><span>${fmt(b.hp)}</span>`, "bar"); }
-    for (const [k, el] of this.labels) if (!show.has(k)) el.style.transform = "translate(-9999px,0)";
+    // zombies : type + PV (les gros et le doré : PV en chiffres)
+    for (const [id, o] of this.zs) {
+      const s = o.s, root = o.m.root; if (!root.visible || (s.st === ST.RISE && s.y < -0.7)) continue;
+      const d = root.position.distanceTo(cp), boss = !!o.T.boss, gold = (s.fx & 2) !== 0, max = boss || gold ? 70 : 32; if (d > max) continue;
+      const crawl = (o.lb & 3) === 3, h = o.T.id === "pig" ? 1.3 : crawl ? 0.85 : o.T.h + (boss ? 0.5 : 0.32), [ic, col] = gold ? ["✨", "#ffd84a"] : ZINFO[o.T.id] || ZINFO.walker;
+      const pct = s.mhp ? clamp(s.hp / s.mhp, 0, 1) : 0, elite = boss || gold || o.T.id === "bullie";
+      const html = `<div class="zp-n" style="color:${col}">${ic} ${gold ? "Zombie doré" : esc(o.T.name)}</div><div class="zp-b ${pct < 0.35 ? "low" : ""}"><div style="width:${Math.round(pct * 100)}%"></div></div>${elite ? `<span class="zp-hp">${fmt(s.hp)} / ${fmt(s.mhp)}</span>` : ""}`;
+      label("z" + id, this.v2.set(root.position.x, root.position.y + h, root.position.z), html, "zp" + (elite ? " elite" : "") + (gold ? " gold" : ""), clamp(1.3 - d / max, 0.4, 1));
+    }
+    for (const [id, o] of this.meats) if (o.mesh.position.distanceTo(cp) < 40) label("m" + id, this.v2.copy(o.mesh.position).setY(o.mesh.position.y + 0.55), `<i>🍖</i><div class="b3"><div style="width:${o.hp}%"></div></div>`, "meat");
+    // rambardes : nom de la brèche, barre colorée (vert → rouge), PV, flash quand elle encaisse
+    for (let i = 0; i < 3; i++) {
+      const b = this.S.bars.get(String(i)); if (!b || b.hp <= 0) { this.barPrev[i] = 0; continue; }
+      if (b.hp < this.barPrev[i]) this.barHitT[i] = now; this.barPrev[i] = b.hp;
+      const gp = D.gatePos(i, this.R()), k = b.hp / Math.max(1, b.mhp), cls = "bar " + (k < 0.3 ? "crit" : k < 0.6 ? "warn" : "ok") + (now - this.barHitT[i] < 240 ? " hit" : "");
+      label("b" + i, this.v2.set(gp[0], 1.6, gp[1]), `<div class="bl-n">🪵 Rambarde ${D.ARENA.gateNames[i]}</div><div class="b3"><div style="width:${Math.round(k * 100)}%"></div></div><span>${fmt(b.hp)} / ${fmt(b.mhp)} PV</span>`, cls);
+    }
+    // objectif bonus
+    const ot = this.S.ot;
+    if (ot && ot !== "gold" && D.OBJ[ot]) {
+      const O = D.OBJ[ot], secs = Math.max(0, Math.ceil((this.S.ou - Date.now()) / 1000)), at = this.v3.set(this.S.ox, ot === "crate" ? 1.7 : 2.4, this.S.oz);
+      const vis = label("obj", at, `<div class="ob-n">${O.icon} ${O.name.toUpperCase()}</div><div class="b3"><div style="width:${this.S.op}%"></div></div><span>${this.S.op} % · ${secs} s</span>`, "obj");
+      this.edgeMark(vis ? null : at, O.icon);
+    } else if (ot === "gold") { const z = this.goldZ(); this.edgeMark(z && !show.has("z" + z.id) ? z.m.root.position : null, "✨"); }
+    else this.edgeMark(null);
+    for (const [k, el] of this.labels) if (!show.has(k) && el.dataset.off !== "1") { el.dataset.off = "1"; el.style.transform = "translate(-9999px,0)"; } else if (show.has(k)) el.dataset.off = "";
+    for (const [k, el] of this.labels) if (k[0] === "z" && !this.zs.has(k.slice(1))) { el.remove(); this.labels.delete(k); } // zombie disparu
   }
+  goldZ() { for (const o of this.zs.values()) if (o.s.fx & 2) return o; return null; }
+  /** Flèche au bord de l'écran vers l'objectif quand il est hors champ. */
+  edgeMark(pos, icon) {
+    const el = this.dom.edge; if (!el) return;
+    if (!pos) { if (!el.classList.contains("hidden")) el.classList.add("hidden"); return; }
+    const v = this.v.copy(pos).applyMatrix4(this.g.camera.matrixWorldInverse); let x = v.x, y = v.y;
+    if (v.z > 0) y = -Math.abs(y) - Math.abs(v.z); // derrière : en bas, du côté où il faut tourner
+    const a = Math.atan2(y, x), W = innerWidth / 2 - 70, H = innerHeight / 2 - 70, k = Math.min(W / Math.max(1e-3, Math.abs(Math.cos(a))), H / Math.max(1e-3, Math.abs(Math.sin(a))));
+    el.classList.remove("hidden"); if (el.dataset.i !== icon) { el.dataset.i = icon; el.innerHTML = `<i>${icon}</i><b></b>`; }
+    el.style.transform = `translate(${(innerWidth / 2 + Math.cos(a) * k).toFixed(0)}px, ${(innerHeight / 2 - Math.sin(a) * k).toFixed(0)}px) translate(-50%, -50%)`;
+    el.lastChild.style.transform = `rotate(${(-a).toFixed(3)}rad)`;
+  }
+  /** Zone / caisse de l'objectif (anneau au sol qui se remplit, colonne de lumière). */
+  updateObjective(dt) {
+    const S2 = this.S, t = S2.ot && S2.ot !== "gold" ? S2.ot : "";
+    if (t !== this.objT) { this.objT = t; this.clearObj(); if (t) this.buildObj(t, S2.ox, S2.oz, S2.or || 2); }
+    const O = this.objMesh; if (!O) return; const U = O.userData; U.t += dt;
+    if (U.k !== S2.op) { U.k = S2.op; U.fill.geometry.dispose(); U.fill.geometry = new THREE.RingGeometry(U.r - 0.34, U.r - 0.1, 48, 1, Math.PI / 2, -Math.PI * 2 * Math.max(0.002, S2.op / 100)); if (S2.op > 0 && S2.op < 100 && S2.op % 20 === 0) audio.zsfx?.("objTick", { vol: 0.6 }); }
+    U.beam.material.opacity = 0.14 + 0.06 * Math.sin(U.t * 4); U.ring.material.opacity = 0.65 + 0.3 * Math.sin(U.t * 6);
+    if (U.light) U.light.material.opacity = Math.sin(U.t * 10) > 0 ? 1 : 0.2;
+  }
+  buildObj(t, x, z, r) {
+    const g = new THREE.Group(), col = t === "crate" ? 0x4fd1ff : 0xffc23a, mb = o => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, ...o }); g.position.set(x, 0.04, z);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.14, r, 64), mb({ color: col, opacity: 0.8, blending: THREE.AdditiveBlending })); ring.rotation.x = -Math.PI / 2;
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 48), mb({ color: col, opacity: 0.13 })); disc.rotation.x = -Math.PI / 2;
+    const fill = new THREE.Mesh(new THREE.RingGeometry(r - 0.34, r - 0.1, 48, 1, 0, 0.002), mb({ color: 0x4fff8a, opacity: 0.9 })); fill.rotation.x = -Math.PI / 2; fill.position.y = 0.01;
+    const br = t === "crate" ? 0.4 : r * 0.95, beam = new THREE.Mesh(new THREE.CylinderGeometry(br, br, 10, 24, 1, true), mb({ color: col, opacity: 0.12, blending: THREE.AdditiveBlending })); beam.position.y = 5;
+    g.add(disc, ring, fill, beam); g.userData = { t: 0, k: -1, r, fill, ring, beam };
+    if (t === "crate") { const c = makeCrate(); g.add(c); g.userData.light = c.userData.light; }
+    this.scene.add(g); this.objMesh = g;
+  }
+  clearObj() { const O = this.objMesh; if (!O) return; this.objMesh = null; O.removeFromParent(); O.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); }
+  /** Balayage d'une arme longue : arc lumineux devant le joueur, « BALAYAGE ×3 », gros son. */
+  sweepFx(m) {
+    const me = m.sid === this.g.sid, r = me ? null : this.g.remotes.get(m.sid); if (!me && !r) return;
+    const pos = me ? this.g.pos : r.char.root.position, yaw = me ? this.g.yaw : r.char.root.rotation.y, M = D.MELEE[m.w] || { arc: 1 }, R = (S.def(m.w)?.melee?.range || 2.2) + 0.4;
+    const grp = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: m.n >= 3 ? 0xffd08a : 0xfff0d8, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    const arc = new THREE.Mesh(new THREE.RingGeometry(R * 0.4, R, 28, 1, -Math.PI / 2 - M.arc, M.arc * 2), mat); arc.rotation.x = -Math.PI / 2; grp.add(arc);
+    grp.position.set(pos.x, pos.y + 1.05, pos.z); grp.rotation.y = yaw; this.scene.add(grp); this.fxs.push({ o: grp, t: 0, life: 0.24, mat });
+    const sp = me ? { vol: 1 } : this.g.spatial(pos); audio.zsfx?.("sweep", { ...sp, n: m.n });
+    if (me) { this.g.addTrauma(Math.min(0.35, 0.08 + 0.04 * m.n)); if (m.n >= 2) { const el = this.dom.sweep ||= Object.assign(document.createElement("div"), { className: "dch-sweep" }); if (!el.isConnected) $("hud").appendChild(el); el.textContent = `BALAYAGE ×${m.n}`; el.classList.remove("on"); void el.offsetWidth; el.classList.add("on"); } }
+  }
+  updateFx(dt) { for (let i = this.fxs.length - 1; i >= 0; i--) { const f = this.fxs[i]; f.t += dt; const k = f.t / f.life; if (k >= 1) { f.o.removeFromParent(); f.o.traverse(o => o.geometry?.dispose()); f.mat.dispose(); this.fxs.splice(i, 1); continue; } f.mat.opacity = 0.55 * (1 - k); f.o.scale.setScalar(0.85 + 0.3 * k); } }
   updateHud() {
     const S2 = this.S, me = this.me(), now = Date.now(), d = this.dom;
     const lvlName = S2.lvl ? `NIVEAU ${S2.lvl} — ${D.LEVELS[S2.lvl - 1].name.toUpperCase()}` : "MODE INFINI";
@@ -252,7 +345,10 @@ export class HordeView {
     else if (S2.phase === "wave") { line = `${S2.left} zombie${S2.left > 1 ? "s" : ""} restant${S2.left > 1 ? "s" : ""}`; bar = S2.total ? 1 - S2.left / S2.total : 0; }
     else if (S2.phase === "won") line = "Niveau terminé !"; else if (S2.phase === "lost") line = "La horde a gagné…";
     const wave = S2.lvl ? `VAGUE ${Math.max(1, S2.wave)} / ${D.WAVES}` : `VAGUE ${Math.max(1, S2.wave)}`;
-    const html = `<div class="dh-lvl">${lvlName}</div><div class="dh-wave">${wave}</div><div class="dh-bar"><div style="width:${Math.round(bar * 100)}%"></div></div><div class="dh-line">${line}</div>`;
+    const bars = [0, 1, 2].map(i => { const b = S2.bars.get(String(i)); if (!b || b.hp <= 0) return ""; const k = b.hp / Math.max(1, b.mhp); return `<span class="${k < 0.3 ? "crit" : k < 0.6 ? "warn" : ""}">🪵 ${D.ARENA.gateNames[i]} <i><em style="width:${Math.round(k * 100)}%"></em></i> ${fmt(b.hp)}</span>`; }).join("");
+    const ob = S2.ot ? D.OBJ[S2.ot] : null, osecs = ob ? Math.max(0, Math.ceil((S2.ou - now) / 1000)) : 0;
+    const objLine = ob ? `<div class="dh-obj">${ob.icon} <b>BONUS · ${ob.name}</b> ${S2.ot === "gold" ? "" : `${S2.op} % · `}${osecs} s${this.objInfo ? ` · 🔩 +${fmt(this.objInfo.scrap)}` : ""}</div>` : "";
+    const html = `<div class="dh-lvl">${lvlName}</div><div class="dh-wave">${wave}</div><div class="dh-bar"><div style="width:${Math.round(bar * 100)}%"></div></div><div class="dh-line">${line}</div>${bars ? `<div class="dh-bars">${bars}</div>` : ""}${objLine}`;
     if (d.hud.dataset.h !== html) { d.hud.dataset.h = html; d.hud.innerHTML = html; }
     const sc = me ? me.score : 0, scrap = me ? me.scrap : 0, rec = Math.max(this.best, this.bested ? sc : 0);
     const team = []; this.room.state.players.forEach((p, sid) => { if (!p.spec) team.push(`<div class="ds-mate ${p.dead ? "down" : ""}"><b>${esc(p.name)}</b><span>${fmt(p.score)}</span></div>`); });
@@ -273,8 +369,17 @@ export class HordeView {
   }
 
   // ---------------- établi ----------------
-  openBench() { this.benchOpen = true; this.g.invOpen = true; this.benchTab ||= "weapons"; this.g.keys.clear(); if (document.pointerLockElement) document.exitPointerLock(); this.dom.bench.classList.remove("hidden"); this.renderBench(true); audio.zsfx?.("benchOpen"); this.g.onInventory?.(true); }
-  closeBench() { if (!this.benchOpen) return; this.benchOpen = false; this.g.invOpen = false; this.dom.bench.classList.add("hidden"); audio.play("close", { vol: 0.5 }); this.g.onInventory?.(false); }
+  openBench() {
+    this.benchOpen = true; this.g.invOpen = true; this.benchTab ||= "weapons"; this.g.keys.clear(); if (document.pointerLockElement) document.exitPointerLock();
+    const b = this.dom.bench; clearTimeout(this.benchT); b.classList.remove("hidden", "closing"); void b.offsetWidth; b.classList.add("opening"); this.benchT = setTimeout(() => b.classList.remove("opening"), 600);
+    this.renderBench(true); audio.zsfx?.("benchOpen"); this.arena.setBenchOpen?.(true); this.g.onInventory?.(true);
+  }
+  closeBench(quiet) {
+    if (!this.benchOpen) return; this.benchOpen = false; this.g.invOpen = false;
+    const b = this.dom.bench; clearTimeout(this.benchT); b.classList.remove("opening"); void b.offsetWidth; b.classList.add("closing");
+    this.benchT = setTimeout(() => { b.classList.add("hidden"); b.classList.remove("closing"); }, 460);
+    if (!quiet) audio.zsfx?.("benchClose"); this.arena.setBenchOpen?.(false); this.g.onInventory?.(false);
+  }
   benchClick(e) {
     const t = e.target.closest("[data-tab],[data-buy],[data-up],[data-bar],[data-exp]"); if (!t) return;
     if (t.dataset.tab) { this.benchTab = t.dataset.tab; audio.play("click"); this.renderBench(true); return; }
@@ -316,7 +421,7 @@ export class HordeView {
 
   // ---------------- fin de partie ----------------
   showEnd(m) {
-    this.ended = true; this.closeBench(); const mine = m.players.find(p => p.sid === this.g.sid), d = this.dom.end;
+    this.ended = true; this.closeBench(true); const mine = m.players.find(p => p.sid === this.g.sid), d = this.dom.end;
     const title = m.won ? `NIVEAU ${m.lvl} TERMINÉ !` : m.lvl ? "LA HORDE VOUS A EUS" : `VAGUE ${m.waves} TERMINÉE${m.waves > 1 ? "S" : ""}`;
     const sub = m.won ? (m.lvl === 5 ? "Le roi de la ferraille est tombé. Les récompenses zombies sont à toi !" : "La décharge est (presque) calme.") : m.lvl ? `Vous êtes tombés à la vague ${m.wave} sur ${D.WAVES}.` : `Mode Infini · ${m.waves} vague${m.waves > 1 ? "s" : ""} survécue${m.waves > 1 ? "s" : ""}`;
     const rew = mine?.rewards?.length ? `<div class="de-rew"><b>🎁 Récompenses débloquées</b>${mine.rewards.map(r => `<span>${{ skin: "🧟 Skin", banner: "🏳️ Bannière", tag: "🏷️ Tag", emote: "💃 Emote", loading: "🖼️ Écran de chargement" }[r.type] || ""} ${esc(r.name)}</span>`).join("")}</div>` : "";
@@ -338,10 +443,22 @@ export class HordeView {
     for (const c of this.corpses) c.m.dispose(); this.corpses.length = 0;
     for (const o of this.meats.values()) o.mesh.removeFromParent(); this.meats.clear();
     for (const el of this.labels.values()) el.remove(); this.labels.clear();
-    this.gore.clear(); this.arena.dispose();
+    this.gore.clear(); this.arena.dispose(); this.clearObj(); clearTimeout(this.benchT); this.dom.bench.classList.remove("opening", "closing");
+    for (const f of this.fxs) { f.o.removeFromParent(); f.mat.dispose(); } this.fxs.length = 0; this.dom.edge?.remove(); this.dom.sweep?.remove();
     for (const k of ["hud", "score", "boss", "prompt", "bench", "end", "roid"]) this.dom[k]?.classList.add("hidden");
     this.dom.pops.innerHTML = ""; audio.zMusic?.stop(); audio.zAmbience?.stop();
   }
+}
+
+/** Caisse de ravitaillement militaire (objectif bonus) avec son gyrophare. */
+function makeCrate() {
+  const g = new THREE.Group(), mil = new THREE.MeshStandardMaterial({ color: 0x46522e, roughness: 0.8 }), metal = new THREE.MeshStandardMaterial({ color: 0x4a5058, metalness: 0.75, roughness: 0.35 }), wood = new THREE.MeshStandardMaterial({ color: 0x7a5a32, roughness: 0.85 });
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 0.75), mil); box.position.y = 0.35; g.add(box);
+  for (const x of [-0.42, 0.42]) { const band = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 0.77), metal); band.position.set(x, 0.35, 0); g.add(band); }
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.08, 0.79), wood); lid.position.y = 0.74; g.add(lid);
+  for (const x of [-0.25, 0.25]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 4, 10, Math.PI), metal); h.position.set(x, 0.79, 0); g.add(h); }
+  const light = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0x4fd1ff, transparent: true })); light.position.set(0.42, 0.86, 0.26); g.add(light);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; }); g.userData.light = light; g.rotation.y = Math.random() * 3; return g;
 }
 
 /** Bout de viande au sol (avec un os). */

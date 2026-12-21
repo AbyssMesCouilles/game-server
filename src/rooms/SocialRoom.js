@@ -235,6 +235,23 @@ class SocialRoom extends Room {
       this.leaveParty(id); this.createParty(id);
       this.notify(id, { type: "info", text: "Tu as été retiré du salon." });
     });
+    // ---- changement de serveur : le chef emmène son groupe (le serveur du chef compte pour tout le groupe) ----
+    this.onMessage("backup:req", client => { const acc = client.userData?.acc; if (acc) client.send("backup", accounts.backupOf(acc)); }); // copie toute fraîche avant de partir
+    this.onMessage("party:move", (client, m = {}) => {
+      const me = client.userData?.acc, party = me && this.parties.get(this.online.get(me.id)?.partyId);
+      if (!party || party.leader !== me.id || typeof m.server !== "string" || !/^wss?:\/\/\S{3,200}$/.test(m.server)) return;
+      for (const id of party.members) if (id !== me.id) this.online.get(id)?.client.send("party:move", { server: m.server, key: String(m.key || "").slice(0, 40), leader: me.id, by: me.name });
+    });
+    this.onMessage("party:host", (client, key) => { // le chef, arrivé sur le nouveau serveur, ouvre son salon à ceux qui le suivent
+      const me = client.userData?.acc, party = me && this.parties.get(this.online.get(me.id)?.partyId);
+      if (party && party.leader === me.id && typeof key === "string") party.followKey = key.slice(0, 40);
+    });
+    this.onMessage("party:follow", (client, m = {}) => {
+      const me = client.userData?.acc, lo = this.online.get(String(m.leader || "")), party = lo && this.parties.get(lo.partyId);
+      const ok = !!(me && party && party.leader === m.leader && party.followKey && party.followKey === String(m.key || ""));
+      if (ok) { party.invited.add(me.id); this.joinParty(me, party); }
+      client.send("party:followed", { ok });
+    });
     this.onMessage("party:privacy", (client, privacy) => {
       const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);
       if (!party || party.leader !== me.id) return;

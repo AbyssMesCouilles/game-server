@@ -22,6 +22,9 @@ function mats() {
     steel: std({ color: 0x8a8e94, metalness: 0.85, roughness: 0.3 }), dark: std({ color: 0x24221e, metalness: 0.4, roughness: 0.7 }), bulb: new THREE.MeshBasicMaterial({ color: 0xffe0a0 }),
     lampOn: new THREE.MeshBasicMaterial({ color: 0x4fff8a }), lampOff: std({ color: 0x2a3a2a, metalness: 0.3, roughness: 0.6 }),
   };
+  // rideau de fer de l'établi : lames horizontales
+  const slats = corrugated.clone(); slats.center.set(0.5, 0.5); slats.rotation = Math.PI / 2; slats.repeat.set(4, 1); slats.needsUpdate = true;
+  MATS.shutter = std({ map: slats, color: 0xb8bec6, metalness: 0.7, roughness: 0.38, side: THREE.DoubleSide });
   return MATS;
 }
 let glowTex = null;
@@ -118,16 +121,24 @@ export class Arena {
     const vise = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.18, 0.2), M.steel); vise.position.set(0.85, 1.06, 0.2); g.add(vise);
     const board = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 0.06), M.wood); board.position.set(0, 1.65, -0.5); g.add(board);
     for (let i = 0; i < 5; i++) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.3 + (i % 2) * 0.12, 0.03), M.steel); t.position.set(-0.9 + i * 0.32, 1.7, -0.45); t.rotation.z = (i % 3 - 1) * 0.2; g.add(t); }
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.36), new THREE.MeshBasicMaterial({ map: signTex("ÉTABLI", "#14100c", "#4fff8a") })); sign.position.set(0, 2.38, -0.46); g.add(sign);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.36), new THREE.MeshBasicMaterial({ map: signTex("ÉTABLI", "#14100c", "#4fff8a") })); sign.position.set(0, 2.5, -0.46); g.add(sign);
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), M.bulb); lamp.position.set(-0.7, 2.05, -0.2); const halo = glowSprite(0xffd890, 1.8, 0.55); halo.position.copy(lamp.position); g.add(lamp, halo);
-    // voyants de niveau (1 à 5)
-    this.lights = []; for (let i = 0; i < 5; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), M.lampOff); l.position.set(-0.4 + i * 0.2, 2.12, -0.45); g.add(l); this.lights.push(l); }
+    // rideau de fer devant les outils : fermé tant qu'on n'utilise pas l'établi, il remonte dans son coffre à l'ouverture
+    const box = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.16, 0.16), M.dark); box.position.set(0, 2.2, -0.4); g.add(box);
+    this.shutter = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.0, 0.03), M.shutter); this.shutter.position.set(0, 1.62, -0.42); g.add(this.shutter);
+    this.shutterBar = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.05, 0.06), M.steel); g.add(this.shutterBar);
+    this.shutterK = 1; this.shutterWant = 1; this.placeShutter();
+    // voyants de niveau (1 à 5), sur le coffre du rideau
+    this.lights = []; for (let i = 0; i < 5; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), M.lampOff); l.position.set(-0.4 + i * 0.2, 2.2, -0.31); g.add(l); this.lights.push(l); }
     // tas de ferraille à côté
     for (let i = 0; i < 9; i++) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.2 + Math.random() * 0.3, 0.08 + Math.random() * 0.15, 0.2 + Math.random() * 0.3), Math.random() < 0.5 ? M.sheetRust : M.steel); p.position.set(1.55 + Math.random() * 0.6, 0.06 + Math.random() * 0.25, (Math.random() - 0.5) * 0.8); p.rotation.set(Math.random(), Math.random() * 3, Math.random()); g.add(p); }
     g.traverse(o => { if (o.isMesh) o.castShadow = true; });
     this.extras = new THREE.Group(); g.add(this.extras); this.group.add(g); this.benchHalo = halo;
     return g;
   }
+  /** Rideau de fer : k = 1 fermé (déroulé), 0 ouvert (enroulé dans le coffre). */
+  placeShutter() { const k = Math.max(0.04, this.shutterK); this.shutter.scale.y = k; this.shutter.position.y = 2.12 - k * 0.5; this.shutterBar.position.set(0, 2.12 - k, -0.41); }
+  setBenchOpen(open) { this.shutterWant = open ? 0 : 1; }
   /** L'établi s'équipe à chaque niveau (boîte à outils, enclume et chalumeau, groupe électrogène, néon). */
   setBench(lvl) {
     if (lvl === this.benchLvl) return; this.benchLvl = lvl; const M = mats(), X = this.extras;
@@ -143,6 +154,11 @@ export class Arena {
     this.t += dt;
     for (const G of this.gates) G.halo.material.opacity = 0.35 + 0.35 * Math.max(0, Math.sin(this.t * 4 + G.a * 3));
     if (this.fan) this.fan.rotation.z += dt * 25;
+    if (this.shutter && this.shutterK !== this.shutterWant) { // le rideau roule (vite en descendant, avec un petit rebond en bas)
+      const sp = this.shutterWant > this.shutterK ? 4.2 : 3.2; this.shutterK += Math.sign(this.shutterWant - this.shutterK) * Math.min(Math.abs(this.shutterWant - this.shutterK), dt * sp);
+      if (this.shutterK === 1) this.shutterBounce = 0.12; this.placeShutter();
+    }
+    if (this.shutterBounce > 0) { this.shutterBounce = Math.max(0, this.shutterBounce - dt); this.shutterBar.position.y = 1.12 + Math.sin(this.shutterBounce * 60) * this.shutterBounce * 0.15; }
     if (this.benchHalo) this.benchHalo.material.opacity = 0.45 + Math.sin(this.t * 13) * 0.04 + (Math.random() < 0.01 ? -0.3 : 0);
   }
   dispose() { this.group.removeFromParent(); this.group.traverse(o => { if (o.isMesh) o.geometry.dispose(); if (o.isSprite || (o.isMesh && o.material?.map && o.material !== mats().sheet)) o.material?.dispose?.(); }); }

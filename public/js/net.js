@@ -5,7 +5,9 @@ const TOKEN_KEY = "proto.token", NAME_KEY = "proto.name", BACKUP_KEY = "proto.ba
 const endpoint = serverEndpoint();
 
 export const net = {
+  endpoint, // serveur actuel (choisi dans Paramètres > Serveur ; changeable sans redémarrer)
   client: new Client(endpoint),
+  setEndpoint(url) { this.endpoint = url; this.client = new Client(url); },
   social: null,
   game: null,
   me: null,
@@ -22,7 +24,7 @@ export const net = {
     const room = await this.client.joinOrCreate("social", { token: this.token, name, backup: this.backup });
     this.social = room;
     room.onMessage("me", me => { this.me = me; this.token = me.token; this.savedName = me.name; this.onMe?.(me); });
-    room.onMessage("backup", b => { this.backup = b; });
+    room.onMessage("backup", b => { this.backup = b; this.onBackup?.(b); });
     return room;
   },
   bindGameRoom(room) {

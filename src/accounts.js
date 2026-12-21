@@ -5,20 +5,27 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-const FILE = path.join(__dirname, "..", "data", "accounts.json");
+const FILE = process.env.ACCOUNTS_FILE ? path.resolve(process.env.ACCOUNTS_FILE) : path.join(__dirname, "..", "data", "accounts.json");
 const byToken = new Map();   // token -> account
 const byId = new Map();      // id -> account
 
 // Sauvegarde de secours signée : le joueur garde une copie de son compte (progression, mods, skins, amis).
 // Si le serveur a perdu ses comptes (redéploiement sans base de données), le jeu la renvoie et le compte est recréé.
 // La signature empêche de la modifier pour se débloquer des choses. Clé stable d'un déploiement à l'autre.
-const SECRET = process.env.SAVE_SECRET || process.env.RENDER_SERVICE_ID || "proto-dev-secret";
-const sign = data => crypto.createHmac("sha256", SECRET).update(data).digest("base64url");
+// Plusieurs serveurs : ils doivent partager SAVE_SECRET pour accepter les copies des uns et des autres. SAVE_SECRETS (séparées
+// par des virgules) = anciennes clés encore acceptées (ex. l'ancien RENDER_SERVICE_ID). La clé de développement n'est jamais
+// acceptée quand une vraie clé existe (sinon n'importe qui pourrait fabriquer une sauvegarde).
+const SECRETS = [process.env.SAVE_SECRET, process.env.RENDER_SERVICE_ID, ...(process.env.SAVE_SECRETS || "").split(",")].map(s => (s || "").trim()).filter(Boolean);
+if (!SECRETS.length) SECRETS.push("proto-dev-secret");
+const SECRET = SECRETS[0];
+const sign = (data, key = SECRET) => crypto.createHmac("sha256", key).update(data).digest("base64url");
+const signedBy = (data, s) => SECRETS.some(k => sign(data, k) === s);
 
 let db = null;
 function addRaw(list) {
   for (const a of list) {
       const acc = { ...a, friends: new Set(a.friends), incoming: new Set(a.incoming), outgoing: new Set(a.outgoing) };
+      acc.mtime ||= Date.now(); // date de la dernière modification (une copie plus récente venue d'un autre serveur la remplace)
       byToken.set(acc.token, acc); byId.set(acc.id, acc);
   }
 }
@@ -45,14 +52,31 @@ function backupOf(acc) {
   const data = JSON.stringify({ ...plain(acc), savedAt: Date.now() });
   return { d: Buffer.from(data).toString("base64"), s: sign(data) };
 }
-/** Recrée un compte perdu à partir de la copie du joueur (si la signature est valide et le jeton identique). */
-function restore(token, backup) {
+/** Lit une copie signée (null si absente, trop grosse ou falsifiée). */
+function readBackup(backup) {
   try {
     if (!backup || typeof backup.d !== "string" || typeof backup.s !== "string" || backup.d.length > 400000) return null;
     const data = Buffer.from(backup.d, "base64").toString("utf8");
-    if (sign(data) !== backup.s) return null;
-    const a = JSON.parse(data);
-    if (!a || a.token !== token || !a.id) return null;
+    if (!signedBy(data, backup.s)) return null;
+    const a = JSON.parse(data); return a && a.id && a.token ? a : null;
+  } catch { return null; }
+}
+/** Le joueur revient d'un autre serveur avec une copie plus récente de son compte : on reprend sa progression
+ *  (on garde ici ses amis et son pseudo, sauf s'il en a changé et que le nouveau est libre). */
+function syncNewer(acc, backup) {
+  const a = readBackup(backup); if (!a || a.token !== acc.token || a.id !== acc.id || !(a.savedAt > (acc.mtime || 0) + 2000)) return null;
+  const keep = { name: acc.name, token: acc.token, id: acc.id, friends: acc.friends, incoming: acc.incoming, outgoing: acc.outgoing };
+  for (const k of Object.keys(acc)) if (!(k in keep)) delete acc[k];
+  Object.assign(acc, a, keep); delete acc.savedAt;
+  const want = cleanName(a.name); if (want && want !== acc.name && !findByName(want)) acc.name = want;
+  save(acc); console.log(`Compte mis à jour depuis un autre serveur : ${acc.name}`);
+  return acc;
+}
+/** Recrée un compte perdu à partir de la copie du joueur (si la signature est valide et le jeton identique). */
+function restore(token, backup) {
+  try {
+    const a = readBackup(backup);
+    if (!a || a.token !== token) return null;
     if (byId.has(a.id)) return byId.get(a.id);
     let name = cleanName(a.name) || "Joueur";
     const taken = findByName(name);
@@ -66,7 +90,7 @@ function restore(token, backup) {
 }
 /** Sauvegarde différée (regroupe les écritures). save(acc) ne réécrit que ce compte en base. */
 function save(acc) {
-  if (acc) dirty.add(acc.id); else for (const id of byId.keys()) dirty.add(id);
+  if (acc) { dirty.add(acc.id); acc.mtime = Date.now(); } else for (const id of byId.keys()) dirty.add(id);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     const ids = [...dirty]; dirty.clear();
@@ -97,7 +121,7 @@ function findByName(name) {
 /** Retrouve ou crée le compte lié au token du navigateur. Lève une erreur si le pseudo est pris. */
 function login(token, rawName, backup) {
   let acc = typeof token === "string" && token.length >= 16 ? byToken.get(token) : null;
-  if (acc) return acc;
+  if (acc) return (backup && syncNewer(acc, backup)) || acc;
   if (typeof token === "string" && token.length >= 16 && backup) { acc = restore(token, backup); if (acc) return acc; }
   const name = cleanName(rawName);
   if (!name) throw new Error("Pseudo invalide (3 à 16 caractères, lettres/chiffres/_/-).");
