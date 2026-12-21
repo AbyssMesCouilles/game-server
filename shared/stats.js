@@ -45,8 +45,25 @@ function scaleDamage(s, k) {
   if (s.proj && s.proj.explode) s.proj.explode.dmg *= k;
 }
 
-/** Statistiques finales. rar = indice de rareté (0 typique … 4 légendaire), mods = liste d'identifiants actifs. */
-function stats(kind, rar = 0, mods = []) {
+/** Compétences (arbre) appliquées aux statistiques de l'arme : mêmes calculs chez le serveur et chez le joueur. */
+function applySkills(s, fx) {
+  const shoots = ["hitscan", "ricochet", "charge", "projectile", "flame"].includes(s.arch), boom = !!(s.proj && s.proj.explode);
+  if (shoots && !boom) { s.dmg *= fx.gunDmg; if (s.dmgMax) s.dmgMax *= fx.gunDmg; }
+  if (boom) { s.proj.explode.dmg *= fx.boomDmg; if (s.dmg) s.dmg *= fx.boomDmg; }
+  if (s.cat === "sniper") { s.dmg *= fx.sniperDmg; if (s.dmgMax) s.dmgMax *= fx.sniperDmg; }
+  if (s.melee) { s.melee.dmg *= fx.meleeDmg; s.melee.cd *= fx.meleeSpeed; s.melee.range *= fx.meleeRange; if (s.melee.dash) s.melee.dash *= fx.dash; }
+  if (s.throwable) s.throwable.dmg *= fx.throwDmg;
+  if (s.reload) s.reload *= fx.reload;
+  if (s.shellTime) s.shellTime *= fx.reload;
+  if (s.spread) for (const k in s.spread) s.spread[k] *= fx.spread;
+  s.kickUp *= fx.kick; s.kickSide *= fx.kick;
+  if (fx.mag && s.mag > 1 && shoots) s.mag = Math.ceil(s.mag * (1 + fx.mag));
+  if (fx.far && s.far) s.far = [s.far[0], Math.min(1, s.far[1] + fx.far)];
+  if (s.head) s.head *= fx.headMul;
+}
+
+/** Statistiques finales. rar = indice de rareté (0 typique … 4 légendaire), mods = liste d'identifiants actifs, fx = effets des compétences. */
+function stats(kind, rar = 0, mods = [], fx = null) {
   const w = W[kind]; if (!w) return null;
   const r = R[Math.max(0, Math.min(R.length - 1, rar | 0))];
   const s = JSON.parse(JSON.stringify(w));
@@ -82,6 +99,7 @@ function stats(kind, rar = 0, mods = []) {
     if (fx.adsMove) s.adsMove = fx.adsMove;
   }
   if (stability !== 1) { s.sway *= stability; s.kickUp *= stability; s.kickSide *= stability; }
+  if (fx) applySkills(s, fx);
   return s;
 }
 
@@ -110,13 +128,14 @@ function rollRarity(kind, rnd = Math.random) {
 
 /** Soins : H = { amount (PV), shield (bouclier), mixed (PV d'abord, le reste en bouclier), cap (plafond PV), shieldCap }.
  *  Retourne ce qui sera réellement gagné. */
-function healGain(H, hp, sh, ar = 0) {
+function healGain(H, hp, sh, ar = 0, mhp = 100, fx = null) {
   if (H.armor) return { hp: 0, sh: 0, ar: Math.max(0, H.armor - ar) }; // gilet : remet la durabilité à neuf
-  const capH = H.cap || 100, capS = H.shieldCap || 100;
-  if (H.mixed) { const a = Math.max(0, Math.min(H.mixed, 100 - hp)); return { hp: a, sh: Math.max(0, Math.min(H.mixed - a, 100 - sh)) }; }
-  return { hp: H.amount ? Math.max(0, Math.min(H.amount, capH - hp)) : 0, sh: H.shield ? Math.max(0, Math.min(H.shield, capS - sh)) : 0 };
+  const capH = H.cap || mhp, capS = H.shieldCap || 100, kh = (fx && fx.healPower) || 1, ks = (fx && fx.shieldPower) || 1;
+  if (H.mixed) { const a = Math.max(0, Math.min(Math.round(H.mixed * kh), mhp - hp)); return { hp: a, sh: Math.max(0, Math.min(Math.round(H.mixed * kh) - a, 100 - sh)) }; }
+  return { hp: H.amount ? Math.max(0, Math.min(Math.round(H.amount * kh), capH - hp)) : 0, sh: H.shield ? Math.max(0, Math.min(Math.round(H.shield * ks), capS - sh)) : 0 };
 }
-const healUseful = (H, hp, sh, ar = 0) => { if (H.boost) return true; const g = healGain(H, hp, sh, ar); return g.hp > 0 || g.sh > 0 || g.ar > 0; };
+/** Soin utile maintenant ? (adrénaline et café : toujours ; patch : seulement s'il manque de la vie) */
+const healUseful = (H, hp, sh, ar = 0, mhp = 100) => { if (H.boost || H.adren) return true; if (H.regen) return hp < mhp; const g = healGain(H, hp, sh, ar, mhp); return g.hp > 0 || g.sh > 0 || g.ar > 0; };
 /** Gilet pare-balles : il encaisse ARMOR_CUT des dégâts (après le bouclier) et s'use d'autant de points que les dégâts reçus. */
 const ARMOR_CUT = 0.45;
 

@@ -184,6 +184,7 @@ class MapBuilder {
       else { put(2.4, 0.6, 0.92, "paint", "c8c0b0", true, "w"); // plan de travail
         // abri (passants qui rentrent quand il pleut) : un point libre au milieu de la pièce
         const cx = (ix0 + ix1) / 2, cz = (iz0 + iz1) / 2; if (!blocked.some(z => z && cx > z[0] - 0.5 && cx < z[2] + 0.5 && cz > z[1] - 0.5 && cz < z[3] + 0.5)) this.shelters.push([r2(cx), r2(cz), r2(y)]); }
+    } else if (kind === "terminal") { if (floor > 0) this.furnish(ix0, iz0, ix1, iz1, y, "office", doorZones, floor); // rez-de-chaussée : aménagé à part (hall de l'aéroport)
     } else if (kind === "office") {
       for (let i = 0; i < 3; i++) { const d = put(1.5, 0.75, 0.76, "paint", "c8c4bc", true, i % 2 ? "s" : "n"); if (d) this.deco({ look: "window", min: [d[0] + 0.5, y + 0.76, d[1] + 0.3], max: [d[0] + 1.0, y + 1.1, d[1] + 0.34] }); }
       put(1.0, 0.5, 1.4, "metalSheet", "6a7078", true, "e"); // armoire
@@ -837,7 +838,17 @@ function airport() {
   for (const z of [-49, -37]) m.deco({ look: "paint", color: "e8c83a", min: [-62, 0.012, z - 0.15], max: [62, 0.016, z + 0.15] });
   airplane(m, -22, -43, 26); airplane(m, 26, -10, 22, "f2f2f2", "c94f3d");
   // terminal (2 étages, grandes baies) + passerelle
-  m.building({ x0: -52, z0: 24, x1: -14, z1: 44, floors: 2, fh: 4, look: "plaster", color: "d8dde2", floorLook: "tile", doors: [{ side: "s", at: 0.2 }, { side: "s", at: 0.5 }, { side: "s", at: 0.8 }, { side: "e", at: 0.5 }], furnish: "office" });
+  m.building({ x0: -52, z0: 24, x1: -14, z1: 44, floors: 2, fh: 4, look: "plaster", color: "d8dde2", floorLook: "tile", doors: [{ side: "s", at: 0.2 }, { side: "s", at: 0.5 }, { side: "s", at: 0.8 }, { side: "e", at: 0.5 }], furnish: "terminal" });
+  // hall d'arrivée : comptoirs d'enregistrement, portique de sécurité avec file d'attente, tapis à bagages (animé côté client)
+  for (let x = -42; x <= -24; x += 4.5) { m.box(x, 0.02, 41.3, x + 3.4, 1.05, 42.1, "paint", "wood", true, { color: "3a4a5a" }); m.deco({ look: "window", min: [x + 1.2, 1.05, 41.5], max: [x + 1.9, 1.45, 41.55] }); m.deco({ look: "paint", color: "c8302a", min: [x + 0.1, 0.7, 41.28], max: [x + 3.3, 0.85, 41.3] }); }
+  m.sign(-40, 2.9, 43.6, -26, 3.5, 43.65, "ENREGISTREMENT", "3d7ec9");
+  for (const x of [-33.75, -32.25]) m.box(x - 0.12, 0.02, 31.0, x + 0.12, 2.25, 31.6, "metalSheet", "metal", false, { color: "b8c0c8" });
+  m.deco({ look: "metalSheet", color: "b8c0c8", min: [-33.87, 2.25, 31.0], max: [-32.13, 2.45, 31.6] }); m.deco({ look: "light", color: "4fd18b", min: [-33.2, 2.3, 30.95], max: [-32.8, 2.4, 31.0] });
+  m.box(-31.9, 0.02, 30.0, -30.7, 1.0, 33.2, "metalSheet", "metal", true, { color: "6a7078" }); m.deco({ look: "rubber", min: [-31.85, 1.0, 29.4], max: [-30.75, 1.03, 33.8] }); m.deco({ look: "window", min: [-31.7, 1.0, 31.2], max: [-30.9, 1.5, 31.9] });
+  m.sign(-36, 2.9, 24.35, -30, 3.5, 24.4, "CONTRÔLE DE SÉCURITÉ", "c8302a");
+  for (const [x0, x1, z] of [[-37.6, -33.8, 26.4], [-37.4, -33.8, 28.2]]) { m.deco({ look: "paint", color: "c8302a", min: [x0, 0.88, z - 0.02], max: [x1, 0.94, z + 0.02] }); for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / 2) m.deco({ type: "cyl", look: "metalSheet", color: "c8ccd0", x, z, r: 0.04, y0: 0, y1: 0.98, seg: 6 }); }
+  m.box(-24.5, 0.02, 30.0, -18.5, 0.55, 33.0, "metalSheet", "metal", true, { color: "8a9298" }); m.deco({ look: "rubber", min: [-24.3, 0.55, 30.2], max: [-18.7, 0.58, 32.8] });
+  m.sign(-25, 2.9, 43.6, -18, 3.5, 43.65, "BAGAGES", "e8c83a"); m.deco({ type: "carousel", x: -21.5, z: 31.5, w: 6, d: 3, y: 0.58 });
   for (let x = -50; x < -16; x += 3.4) m.deco({ look: "glass", min: [x, 1, 23.9], max: [x + 2.6, 3.4, 24.02] });
   m.sign(-40, 8.4, 23.6, -26, 9.6, 23.7, "TERMINAL 2", "3d7ec9");
   m.box(-14, 4.0, 30, 6, 4.25, 32.5, "metalSheet", "metal", true, { color: "9aa1a8" }); // passerelle
@@ -1014,10 +1025,8 @@ function cemetery() {
 // =====================================================================
 //  Cheval (décor) : corps, cou, tête, pattes, crinière, queue ; une boîte de collision invisible
 // =====================================================================
-function horse(m, x, z, rot = 0, color = "6b4426") {
-  m.deco({ type: "horse", x: r2(x), z: r2(z), rot, color }); // modèle détaillé et animé côté client
-  const c = Math.cos(rot), s = Math.sin(rot), bx = x + 0.2 * -s * 0 + 0.2 * s, bz = z + 0.2 * c;
-  m.box(bx - 0.5, 0, bz - 0.5, bx + 0.5, 1.7, bz + 0.5, "paint", "wood", false, { hidden: true });
+function horse(m, x, z, rot = 0, color = "6b4426", pen = null) {
+  m.deco({ type: "horse", x: r2(x), z: r2(z), rot, color, pen }); // modèle détaillé et animé côté client (il se promène dans l'enclos : pas de collision)
 }
 /** Clôture en bois (basse : on l'enjambe), le long de x ou z. */
 function fence(m, x0, z0, x1, z1) {
@@ -1048,7 +1057,7 @@ function farm() {
   m.occupy(PX0, PZ0, PX1, PZ1);
   fence(m, PX0, PZ0, PX1, PZ0); fence(m, PX0, PZ1, PX1, PZ1); fence(m, PX0, PZ0, PX0, PZ0 + 9); fence(m, PX0, PZ0 + 13, PX0, PZ1); fence(m, PX1, PZ0, PX1, PZ1);
   const colors = ["6b4426", "1e1a18", "c8a070", "8a5a32", "e8e4dc", "5a3a22"];
-  [[10, 12, 0.4], [18, 20, 2.1], [26, 11, -0.8], [14, 26, 3.6], [29, 24, 1.2], [22, 15, -2.4]].forEach(([x, z, r], i) => horse(m, x, z, r, colors[i]));
+  [[10, 12, 0.4], [18, 20, 2.1], [26, 11, -0.8], [14, 16, 3.6], [29, 24, 1.2], [22, 15, -2.4]].forEach(([x, z, r], i) => horse(m, x, z, r, colors[i], [PX0 + 1.6, PZ0 + 1.6, PX1 - 1.6, PZ1 - 7]));
   m.box(PX1 - 6, 0, PZ1 - 3, PX1 - 1, 0.6, PZ1 - 1.6, "woodDark", "wood", true); m.deco({ look: "water", min: [PX1 - 5.9, 0.5, PZ1 - 2.9], max: [PX1 - 1.1, 0.56, PZ1 - 1.7] }); // abreuvoir
   // écurie (petit bâtiment ouvert) dans l'enclos
   m.building({ x0: 6, z0: 24, x1: 14, z1: 29.5, floors: 1, fh: 3, look: "wood", color: "8a5a32", doors: [{ side: "s", at: 0.5, w: 3 }], roofAccess: true, windows: false });
@@ -1093,7 +1102,7 @@ function harbor() {
   // piles de conteneurs sur le quai, grues portiques
   for (const [x, z, lv] of [[-44, 10, 2], [-44, 13, 1], [-30, 10, 1], [-30, 18, 3], [28, 8, 2], [28, 11, 1], [44, 16, 2], [44, -6, 1], [12, -8, 2], [-14, -10, 1]]) for (let l = 0; l < lv; l++) m.containers.push([x, z, true, true, l, m.pick(["2f5f8a", "9c2f24", "2e6b45", "b5762a", "6d6f73"])]);
   for (const c of m.containers) { const l = c[2] ? 12.19 : 6.06, sx = c[3] ? l : 2.44, sz = c[3] ? 2.44 : l; m.occupy(c[0] - sx / 2, c[1] - sz / 2, c[0] + sx / 2, c[1] + sz / 2); }
-  for (const x of [-16, 40]) { m.occupy(x - 6, 18, x + 6, 32); for (const [dx, dz] of [[-5, 19], [5, 19], [-5, 28], [5, 28]]) m.box(x + dx - 0.4, 0, dz - 0.4, x + dx + 0.4, 18, dz + 0.4, "paint", "metal", false, { color: "e0b23a" }); m.box(x - 6, 18, 18.5, x + 6, 19.5, 28.5, "paint", "metal", true, { color: "e0b23a" }); m.ladder(x - 5, 19.4, 0, 1, 0, 19.5); // face +z du pied de grue (avant : orientée vers l intérieur du pied) m.spots.push([x, 19.5, 23]); }
+  for (const x of [-16, 40]) { m.occupy(x - 6, 18, x + 6, 32); for (const [dx, dz] of [[-5, 19], [5, 19], [-5, 28], [5, 28]]) m.box(x + dx - 0.4, 0, dz - 0.4, x + dx + 0.4, 18, dz + 0.4, "paint", "metal", false, { color: "e0b23a" }); m.box(x - 6, 18, 18.5, x + 6, 19.5, 28.5, "paint", "metal", true, { color: "e0b23a" }); m.ladder(x - 5, 19.4, 0, 1, 0, 19.5); /* face +z du pied de grue (avant : orientée vers l'intérieur du pied) */ m.spots.push([x, 19.5, 23]); }
   // entrepôts accessibles au sud
   m.building({ x0: -50, z0: -50, x1: -26, z1: -30, floors: 1, fh: 7, look: "metalSheet", color: "8a96a0", doors: [{ side: "n", at: 0.3, w: 4, h: 4.5 }, { side: "e", at: 0.5 }], roofAccess: true, windows: false });
   m.building({ x0: 10, z0: -50, x1: 36, z1: -32, floors: 2, fh: 4, look: "brick", doors: [{ side: "n", at: 0.5, w: 3 }, { side: "w", at: 0.5 }], furnish: "office" });

@@ -1,0 +1,724 @@
+{
+ "version": "S0.1",
+ "date": "21 décembre 2026",
+ "title": "Saison 0 — « Origines »",
+ "sections": [
+  {
+   "title": "Nouveautés",
+   "icon": "✨",
+   "intro": "La Saison 0 est là : passe de combat, arbre de compétences, quêtes hebdomadaires, cartes vivantes, adrénaline et une montagne de cosmétiques.",
+   "items": [
+    {
+     "name": "Passe de combat — Saison 0",
+     "tag": "new",
+     "changes": [
+      "30 niveaux de récompenses exclusives : revêtements, tags, bannières, emotes, écrans de chargement, mods d'armes exclusifs, variantes de skins Holographique et Glitch, et le skin Sentinelle au niveau 30.",
+      "L'XP se gagne en jouant : éliminations, tirs à la tête, séries, dégâts, temps de jeu, manches gagnées, soins, bidons, quêtes et contrats.",
+      "Ta progression (XP restante pour le niveau suivant) s'affiche en bas du menu Échap, et les gains d'XP apparaissent en partie."
+     ]
+    },
+    {
+     "name": "Arbre de compétences",
+     "tag": "new",
+     "changes": [
+      "5 branches (Armes à feu, Corps-à-corps, Survie, Mobilité, Tactique), 47 compétences, 5 paliers et une compétence ULTIME par branche.",
+      "Dégâts, PV max, soins, résistances, vitesse, endurance, jetpack, adrénaline, bonus d'élimination…",
+      "Points gagnés avec les quêtes de la semaine (et quelques niveaux du passe). Réinitialisation gratuite à tout moment."
+     ]
+    },
+    {
+     "name": "Quêtes de la semaine",
+     "tag": "new",
+     "changes": [
+      "8 quêtes de compétence chaque lundi (3 faciles, 3 moyennes, 2 difficiles), tirées d'un catalogue de plus de 370 quêtes : pas de répétition avant presque un an.",
+      "Elles rapportent des points de compétence et beaucoup d'XP de passe."
+     ]
+    },
+    {
+     "name": "Adrénaline et Super adrénaline",
+     "tag": "new",
+     "changes": [
+      "Adrénaline (légendaire) : un coup de seringue dans la jambe en moins d'une demi-seconde, sans s'arrêter de bouger. Pendant 30 s : dégâts subis divisés par 2, dégâts infligés ×1,2, vie en jaune et minuterie à côté de la vie. Effet perdu à la mort.",
+      "Super adrénaline (super légendaire, plus rare) : mêmes effets pendant 1 minute, et impossible de descendre sous 1 PV. Quand l'effet s'arrête, tu restes à tes PV actuels.",
+      "Trouvées uniquement à l'unité."
+     ]
+    },
+    {
+     "name": "Nouveaux soins",
+     "tag": "new",
+     "changes": [
+      "Barre énergétique : +20 PV en 1 s, en marchant.",
+      "Spray médical : +40 (vie puis bouclier) en 2,2 s.",
+      "Patch régénérant : +50 PV en 10 s, en marchant."
+     ]
+    },
+    {
+     "name": "Katana : la ruée",
+     "tag": "new",
+     "changes": [
+      "Chaque coup de katana fait une ruée de 5 m vers l'avant ; tous les ennemis sur le trajet sont touchés."
+     ]
+    },
+    {
+     "name": "Cartes vivantes",
+     "tag": "new",
+     "changes": [
+      "Ferme : les chevaux se baladent dans l'enclos, fermier à la fourche dans la grange, poules, mécano au tracteur.",
+      "Aéroport : on entre dans le hall — comptoirs d'enregistrement, file d'attente qui avance, portique de sécurité avec fouille, tapis à bagages qui tourne avec les valises.",
+      "Centre commercial : clients qui font du lèche-vitrine, vigile, agent d'entretien, gens qui discutent.",
+      "Et aussi : survivants autour d'un bidon en feu (Post-apo), fossoyeur, familles et corbeaux (Cimetière), dockers et mouettes (Port), ouvriers et soudeurs (Chantier), soldats et explosions sur le front (Guerre), techniciens et gyrophares (Centrale), vigile à la lampe torche (Parking), musicien et pigeons (Ville), campeurs et oiseaux (Forêt), villageois et poules (Village). Le Conteneur reste comme avant.",
+      "Les personnages prennent peur quand on tire près d'eux, et on peut les toucher."
+     ]
+    },
+    {
+     "name": "Salon : PRÊT / PAS PRÊT",
+     "tag": "new",
+     "changes": [
+      "Au-dessus de chaque personnage du salon (le tien compris), comme dans les grands jeux en ligne."
+     ]
+    },
+    {
+     "name": "Casier",
+     "tag": "new",
+     "changes": [
+      "Barre de recherche dans chaque catégorie (accents et majuscules ignorés, ✕ ou Échap pour effacer).",
+      "Nouvelle catégorie : écrans de chargement (rendus en haute définition avec les vrais personnages du jeu). L'écran de chargement dure au moins 1 seconde."
+     ]
+    },
+    {
+     "name": "Emotes spéciales de la semaine",
+     "tag": "new",
+     "changes": [
+      "If You Know, X2 X4 X8, Long Way Home et Check, avec leur musique — super légendaires.",
+      "12 nouvelles emotes (quêtes et boutique) et 2 emotes exclusives au passe."
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Cosmétiques",
+   "icon": "🎨",
+   "intro": "Plus de 200 nouveaux objets, répartis entre quêtes, boutique et passe de combat.",
+   "items": [
+    "29 nouveaux skins (dont Sentinelle, super légendaire, exclusif au passe) et 24 nouveaux accessoires de tête.",
+    "16 nouveaux sacs à dos, 28 nouveaux revêtements d'armes (12 exclusifs au passe).",
+    "21 nouvelles bannières et 23 nouveaux tags de profil.",
+    "12 écrans de chargement, 2 variantes de skins exclusives (Holographique, Glitch), 3 mods d'armes exclusifs.",
+    "55 nouvelles quêtes à récompense, et une boutique plus grande (un skin et un écran de chargement en plus chaque jour, 3 spéciales par semaine)."
+   ]
+  },
+  {
+   "title": "Équilibrage global",
+   "icon": "⚖️",
+   "intro": "On tuait beaucoup trop vite : le temps pour éliminer est allongé d'environ 30 à 60 % selon les armes, les tirs à la tête et les raretés pèsent moins, et les mods ne sont plus obligatoires.",
+   "items": [
+    "Multiplicateur des tirs à la tête réduit (×2 → ×1,5 à ×1,75 pour la plupart des armes ; les snipers restent à ×2 mais font moins de dégâts).",
+    "Rareté Atypique : dégâts ×1,07 → ×1,05",
+    "Rareté Rare : dégâts ×1,14 → ×1,1",
+    "Rareté Épique : dégâts ×1,22 → ×1,15",
+    "Rareté Légendaire : dégâts ×1,3 → ×1,2",
+    "Soins et gilets pare-balles beaucoup plus fréquents au sol."
+   ]
+  },
+  {
+   "title": "Armes",
+   "icon": "🔫",
+   "items": [
+    {
+     "name": "Poings",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 20 → 18 (-10 %)"
+     ]
+    },
+    {
+     "name": "Pistolet",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 24 → 20 (-17 %)",
+      "Multiplicateur tête : 2 → 1,75 (-12 %)"
+     ]
+    },
+    {
+     "name": "Pistolet silencieux",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 20 → 17 (-15 %)",
+      "Multiplicateur tête : 2 → 1,75 (-12 %)"
+     ]
+    },
+    {
+     "name": "Revolver",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 46 → 40 (-13 %)",
+      "Multiplicateur tête : 2 → 1,75 (-12 %)"
+     ]
+    },
+    {
+     "name": "Pistolet à charge",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts max (chargé) : 88 → 72 (-18 %)",
+      "Multiplicateur tête : 1,8 → 1,6 (-11 %)"
+     ]
+    },
+    {
+     "name": "Pistolet-mitrailleur",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 13 → 11 (-15 %)",
+      "Multiplicateur tête : 1,6 → 1,5 (-6 %)"
+     ]
+    },
+    {
+     "name": "Pistolet-mitrailleur silencieux",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 10 → 9 (-10 %)",
+      "Multiplicateur tête : 1,6 → 1,5 (-6 %)"
+     ]
+    },
+    {
+     "name": "Fusil d'assaut",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 17 → 15 (-12 %)",
+      "Multiplicateur tête : 2 → 1,6 (-20 %)",
+      "Délai entre tirs (ms) : 95 → 100 (+5 %)"
+     ]
+    },
+    {
+     "name": "AK-47",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 23 → 19 (-17 %)",
+      "Multiplicateur tête : 2 → 1,6 (-20 %)"
+     ]
+    },
+    {
+     "name": "Mitrailleuse légère",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 19 → 16 (-16 %)",
+      "Multiplicateur tête : 1,8 → 1,5 (-17 %)"
+     ]
+    },
+    {
+     "name": "Pompe Chasseur",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 9 → 8 (-11 %)",
+      "Multiplicateur tête : 2,4 → 1,5 (-37 %)",
+      "Dispersion sans viser : 0,075 → 0,08 (+7 %)",
+      "Dégâts max par tir (tous les plombs) : 90 → 80 (-11 %)"
+     ]
+    },
+    {
+     "name": "Pompe tactique",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 7 → 6 (-14 %)",
+      "Multiplicateur tête : 2,2 → 1,5 (-32 %)",
+      "Délai entre tirs (ms) : 430 → 480 (+12 %)",
+      "Dégâts max par tir (tous les plombs) : 56 → 48 (-14 %)"
+     ]
+    },
+    {
+     "name": "Sniper tactique",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 75 → 70 (-7 %)"
+     ]
+    },
+    {
+     "name": "Sniper lourd",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 105 → 95 (-10 %)"
+     ]
+    },
+    {
+     "name": "Lance-roquettes",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 110 → 100 (-9 %)",
+      "Dégâts d'explosion : 110 → 95 (-14 %)"
+     ]
+    },
+    {
+     "name": "Lance-flammes",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 5 → 4 (-20 %)"
+     ]
+    },
+    {
+     "name": "Fusil à ricochets",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 20 → 17 (-15 %)",
+      "Multiplicateur tête : 1,5 → 1,4 (-7 %)"
+     ]
+    },
+    {
+     "name": "Lance-poulets",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 170 → 140 (-18 %)",
+      "Dégâts d'explosion : 85 → 70 (-18 %)"
+     ]
+    },
+    {
+     "name": "Couteau de combat",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 34 → 30 (-12 %)",
+      "Dégâts lancé : 50 → 42 (-16 %)"
+     ]
+    },
+    {
+     "name": "Batte renforcée",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 60 → 50 (-17 %)"
+     ]
+    },
+    {
+     "name": "Matraque électrique",
+     "tag": "buff",
+     "changes": [
+      "Dégâts : 18 → 24 (+33 %)",
+      "Délai entre coups (ms) : 650 → 600 (-8 %)"
+     ]
+    },
+    {
+     "name": "Poêle à frire",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 50 → 42 (-16 %)",
+      "Dégâts lancé : 45 → 40 (-11 %)"
+     ]
+    },
+    {
+     "name": "Grenade",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 100 → 85 (-15 %)",
+      "Dégâts d'explosion : 100 → 85 (-15 %)"
+     ]
+    },
+    {
+     "name": "Bandage",
+     "tag": "buff",
+     "changes": [
+      "Fréquence au sol : 34 → 42 (+24 %)"
+     ]
+    },
+    {
+     "name": "Kit de soin",
+     "tag": "buff",
+     "changes": [
+      "Fréquence au sol : 14 → 18 (+29 %)"
+     ]
+    },
+    {
+     "name": "Fusil de précision",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 38 → 33 (-13 %)"
+     ]
+    },
+    {
+     "name": "Fusil rafale",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 21 → 17 (-19 %)",
+      "Multiplicateur tête : 2 → 1,6 (-20 %)",
+      "Pause entre rafales (ms) : 380 → 420 (+11 %)"
+     ]
+    },
+    {
+     "name": "Fusil à double canon",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 9 → 7 (-22 %)",
+      "Multiplicateur tête : 2,2 → 1,5 (-32 %)",
+      "Délai entre tirs (ms) : 180 → 240 (+33 %)",
+      "Plombs : 12 → 10 (-17 %)",
+      "Dégâts max par tir (tous les plombs) : 108 → 70 (-35 %)"
+     ]
+    },
+    {
+     "name": "Arbalète",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 95 → 80 (-16 %)"
+     ]
+    },
+    {
+     "name": "Hache",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 70 → 58 (-17 %)",
+      "Dégâts lancé : 80 → 65 (-19 %)"
+     ]
+    },
+    {
+     "name": "Machette",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 42 → 36 (-14 %)",
+      "Dégâts lancé : 45 → 40 (-11 %)"
+     ]
+    },
+    {
+     "name": "Lance-grenades",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 85 → 70 (-18 %)",
+      "Dégâts d'explosion : 85 → 70 (-18 %)"
+     ]
+    },
+    {
+     "name": "Petite boisson bouclier",
+     "tag": "buff",
+     "changes": [
+      "Fréquence au sol : 14 → 19 (+36 %)"
+     ]
+    },
+    {
+     "name": "Grande boisson bouclier",
+     "tag": "buff",
+     "changes": [
+      "Fréquence au sol : 8 → 11 (+38 %)"
+     ]
+    },
+    {
+     "name": "Gilet pare-balles",
+     "tag": "buff",
+     "changes": [
+      "Fréquence au sol : 3 → 8 (+167 %)"
+     ]
+    },
+    {
+     "name": "Bouteille de gnôle",
+     "tag": "buff",
+     "changes": [
+      "Fréquence au sol : 9 → 10 (+11 %)"
+     ]
+    },
+    {
+     "name": "Uzi",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 10 → 9 (-10 %)",
+      "Multiplicateur tête : 1,5 → 1,4 (-7 %)"
+     ]
+    },
+    {
+     "name": "Minigun",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 11 → 9 (-18 %)"
+     ]
+    },
+    {
+     "name": "Desert Eagle",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 52 → 44 (-15 %)",
+      "Multiplicateur tête : 2 → 1,75 (-12 %)"
+     ]
+    },
+    {
+     "name": "Pistolet automatique",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 11 → 9 (-18 %)",
+      "Multiplicateur tête : 1,6 → 1,5 (-6 %)"
+     ]
+    },
+    {
+     "name": "Derringer",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 62 → 46 (-26 %)",
+      "Multiplicateur tête : 1,8 → 1,6 (-11 %)"
+     ]
+    },
+    {
+     "name": "PDW",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 12 → 10 (-17 %)"
+     ]
+    },
+    {
+     "name": "Vector",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 11 → 9 (-18 %)",
+      "Délai entre tirs (ms) : 44 → 48 (+9 %)"
+     ]
+    },
+    {
+     "name": "Fusil bullpup",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 18 → 15 (-17 %)",
+      "Multiplicateur tête : 1,8 → 1,6 (-11 %)"
+     ]
+    },
+    {
+     "name": "Fusil de combat",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 27 → 23 (-15 %)",
+      "Multiplicateur tête : 2 → 1,7 (-15 %)"
+     ]
+    },
+    {
+     "name": "Carabine de précision",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 48 → 41 (-15 %)"
+     ]
+    },
+    {
+     "name": "Carabine à levier",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 58 → 50 (-14 %)"
+     ]
+    },
+    {
+     "name": "Pompe automatique",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 8 → 6 (-25 %)",
+      "Multiplicateur tête : 2,2 → 1,5 (-32 %)",
+      "Délai entre tirs (ms) : 260 → 300 (+15 %)",
+      "Dégâts max par tir (tous les plombs) : 64 → 48 (-25 %)"
+     ]
+    },
+    {
+     "name": "Canon scié",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 9 → 7 (-22 %)",
+      "Multiplicateur tête : 2 → 1,5 (-25 %)",
+      "Plombs : 12 → 10 (-17 %)",
+      "Dégâts max par tir (tous les plombs) : 108 → 70 (-35 %)"
+     ]
+    },
+    {
+     "name": "Sniper semi-auto",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 68 → 54 (-21 %)",
+      "Délai entre tirs (ms) : 330 → 380 (+15 %)"
+     ]
+    },
+    {
+     "name": "Anti-matériel",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 150 → 125 (-17 %)"
+     ]
+    },
+    {
+     "name": "Mitrailleuse lourde",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 24 → 20 (-17 %)"
+     ]
+    },
+    {
+     "name": "Mousquet",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 96 → 85 (-11 %)"
+     ]
+    },
+    {
+     "name": "Railgun",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 30 → 25 (-17 %)",
+      "Dégâts max (chargé) : 135 → 110 (-19 %)"
+     ]
+    },
+    {
+     "name": "Pistolet de détresse",
+     "tag": "buff",
+     "changes": [
+      "Dégâts : 45 → 50 (+11 %)",
+      "Dégâts d'explosion : 45 → 50 (+11 %)",
+      "Rayon d'explosion (m) : 2,6 → 3 (+15 %)"
+     ]
+    },
+    {
+     "name": "Lance-boules de neige",
+     "tag": "buff",
+     "changes": [
+      "Dégâts : 14 → 16 (+14 %)"
+     ]
+    },
+    {
+     "name": "Fronde",
+     "tag": "buff",
+     "changes": [
+      "Dégâts : 32 → 38 (+19 %)",
+      "Rechargement (s) : 0,6 → 0,5 (-17 %)"
+     ]
+    },
+    {
+     "name": "Katana",
+     "tag": "ajust",
+     "changes": [
+      "Dégâts : 48 → 40 (-17 %)",
+      "Délai entre coups (ms) : 480 → 650 (+35 %)",
+      "NOUVEAU : chaque coup fait une ruée de 5,2 m vers l'avant et touche tout le monde sur le trajet"
+     ]
+    },
+    {
+     "name": "Masse",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 85 → 72 (-15 %)"
+     ]
+    },
+    {
+     "name": "Guitare électrique",
+     "tag": "buff",
+     "changes": [
+      "Dégâts : 38 → 42 (+11 %)"
+     ]
+    },
+    {
+     "name": "Pelle",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts : 44 → 38 (-14 %)",
+      "Dégâts lancé : 45 → 40 (-11 %)"
+     ]
+    },
+    {
+     "name": "Cocktail Molotov",
+     "tag": "nerf",
+     "changes": [
+      "Brûlure (dégâts/s) : 14 → 12 (-14 %)"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Mods d'armes",
+   "icon": "🔧",
+   "items": [
+    {
+     "name": "Compensateur",
+     "tag": "nerf",
+     "changes": [
+      "Relèvement du canon vers le haut −35 %."
+     ]
+    },
+    {
+     "name": "Frein de bouche",
+     "tag": "nerf",
+     "changes": [
+      "Recul latéral −45 % et dispersion en rafale −20 % (différent du compensateur, qui agit sur le relèvement)."
+     ]
+    },
+    {
+     "name": "Canon flottant",
+     "tag": "nerf",
+     "changes": [
+      "Précision : dispersion −12 %."
+     ]
+    },
+    {
+     "name": "Canon court",
+     "tag": "nerf",
+     "changes": [
+      "Dégâts +6 %, mais portée −25 % et dispersion +10 %."
+     ]
+    },
+    {
+     "name": "Canon lourd",
+     "tag": "nerf",
+     "changes": [
+      "Tirs répétés plus stables : dispersion en rafale −35 %, relèvement −10 %."
+     ]
+    },
+    {
+     "name": "Viseur point rouge",
+     "tag": "nerf",
+     "changes": [
+      "Pénalité sans viser et en mouvement −30 %. Jamais plus précis que visé à l'arrêt."
+     ]
+    },
+    {
+     "name": "Poignée avant verticale",
+     "tag": "nerf",
+     "changes": [
+      "Dispersion −10 % en toutes situations."
+     ]
+    },
+    {
+     "name": "Chargeur grande capacité",
+     "tag": "nerf",
+     "changes": [
+      "Plus de munitions (fusil +8, PM +10, pompe +2, mitrailleuse +20, pistolet +3), mais rechargement +10 %."
+     ]
+    },
+    {
+     "name": "Chargeur rapide",
+     "tag": "nerf",
+     "changes": [
+      "Rechargement −15 %."
+     ]
+    },
+    {
+     "name": "Détente légère",
+     "tag": "nerf",
+     "changes": [
+      "Cadence de tir +7 %, mais relèvement +15 %."
+     ]
+    },
+    {
+     "name": "Crosse légère",
+     "tag": "nerf",
+     "changes": [
+      "Stabilité +12 % (balancement et recul)."
+     ]
+    },
+    {
+     "name": "Crosse tactique",
+     "tag": "nerf",
+     "changes": [
+      "Stabilité +22 %."
+     ]
+    },
+    {
+     "name": "Crosse lourde",
+     "tag": "nerf",
+     "changes": [
+      "Stabilité +35 %, mais vitesse en visée −10 %."
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Corrections",
+   "icon": "🛠️",
+   "items": [
+    "Bouchons des boissons bouclier, de la gnôle et du café : bien orientés dans la main et entre les dents pendant l'ouverture.",
+    "Synchro verticale du lanceur PC : le réglage fonctionne de nouveau.",
+    "Armes semi-automatiques et rafale : maintenir le clic tire en continu.",
+    "Sons des armes, des explosions et du silencieux retravaillés."
+   ]
+  }
+ ]
+}

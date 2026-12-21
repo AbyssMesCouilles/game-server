@@ -4,15 +4,15 @@
    "id": "common",
    "name": "Typique",
    "color": "#9aa3ad",
-   "dmg": 1.0,
-   "reload": 1.0,
+   "dmg": 1,
+   "reload": 1,
    "weight": 45
   },
   {
    "id": "uncommon",
    "name": "Atypique",
    "color": "#4fd18b",
-   "dmg": 1.07,
+   "dmg": 1.05,
    "reload": 0.95,
    "weight": 28
   },
@@ -20,7 +20,7 @@
    "id": "rare",
    "name": "Rare",
    "color": "#46b6ff",
-   "dmg": 1.14,
+   "dmg": 1.1,
    "reload": 0.9,
    "weight": 16
   },
@@ -28,7 +28,7 @@
    "id": "epic",
    "name": "Épique",
    "color": "#a26bff",
-   "dmg": 1.22,
+   "dmg": 1.15,
    "reload": 0.85,
    "weight": 8
   },
@@ -36,7 +36,7 @@
    "id": "legendary",
    "name": "Légendaire",
    "color": "#ffa040",
-   "dmg": 1.3,
+   "dmg": 1.2,
    "reload": 0.78,
    "weight": 3
   },
@@ -70,7 +70,7 @@
    "arch": "melee",
    "hold": "none",
    "melee": {
-    "dmg": 20,
+    "dmg": 18,
     "range": 1.9,
     "cone": 0.45,
     "cd": 420
@@ -83,8 +83,8 @@
    "arch": "hitscan",
    "hold": "1h",
    "modClass": "pistol",
-   "dmg": 24,
-   "head": 2,
+   "dmg": 20,
+   "head": 1.75,
    "pellets": 1,
    "cd": 170,
    "auto": false,
@@ -120,8 +120,8 @@
    "builtin": {
     "muzzle": "silencer"
    },
-   "dmg": 20,
-   "head": 2,
+   "dmg": 17,
+   "head": 1.75,
    "pellets": 1,
    "cd": 170,
    "mag": 12,
@@ -153,8 +153,8 @@
    "arch": "hitscan",
    "hold": "1h",
    "modClass": "pistol",
-   "dmg": 46,
-   "head": 2,
+   "dmg": 40,
+   "head": 1.75,
    "pellets": 1,
    "cd": 430,
    "mag": 6,
@@ -188,9 +188,9 @@
    "hold": "1h",
    "modClass": "pistol",
    "dmg": 14,
-   "dmgMax": 88,
+   "dmgMax": 72,
    "chargeTime": 1.2,
-   "head": 1.8,
+   "head": 1.6,
    "pellets": 1,
    "cd": 330,
    "mag": 8,
@@ -222,8 +222,8 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "gun",
-   "dmg": 13,
-   "head": 1.6,
+   "dmg": 11,
+   "head": 1.5,
    "pellets": 1,
    "cd": 68,
    "auto": true,
@@ -259,8 +259,8 @@
    "builtin": {
     "muzzle": "silencer"
    },
-   "dmg": 10,
-   "head": 1.6,
+   "dmg": 9,
+   "head": 1.5,
    "pellets": 1,
    "cd": 68,
    "auto": true,
@@ -293,13 +293,13 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "gun",
-   "dmg": 17,
-   "head": 2,
+   "dmg": 15,
+   "head": 1.6,
    "pellets": 1,
-   "cd": 95,
+   "cd": 100,
    "auto": true,
    "mag": 30,
-   "reload": 2.0,
+   "reload": 2,
    "reloadMode": "mag",
    "range": 150,
    "far": [
@@ -327,8 +327,8 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "gun",
-   "dmg": 23,
-   "head": 2,
+   "dmg": 19,
+   "head": 1.6,
    "pellets": 1,
    "cd": 115,
    "auto": true,
@@ -362,8 +362,8 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "gun",
-   "dmg": 19,
-   "head": 1.8,
+   "dmg": 16,
+   "head": 1.5,
    "pellets": 1,
    "cd": 85,
    "auto": true,
@@ -397,8 +397,8 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "gun",
-   "dmg": 9,
-   "head": 2.4,
+   "dmg": 8,
+   "head": 1.5,
    "pellets": 10,
    "cd": 820,
    "mag": 5,
@@ -408,7 +408,7 @@
    "range": 45,
    "near": 7,
    "spread": {
-    "hip": 0.075,
+    "hip": 0.08,
     "aim": 0.05,
     "move": 0.02,
     "sprint": 0.03,
@@ -428,10 +428,10 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "gun",
-   "dmg": 7,
-   "head": 2.2,
+   "dmg": 6,
+   "head": 1.5,
    "pellets": 8,
-   "cd": 430,
+   "cd": 480,
    "mag": 8,
    "reload": 3.4,
    "reloadMode": "shell",
@@ -459,7 +459,7 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "sniper",
-   "dmg": 75,
+   "dmg": 70,
    "head": 2,
    "pellets": 1,
    "cd": 300,
@@ -489,7 +489,7 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "sniper",
-   "dmg": 105,
+   "dmg": 95,
    "head": 2,
    "pellets": 1,
    "cd": 300,
@@ -523,10 +523,10 @@
    "cat": "launcher",
    "arch": "projectile",
    "hold": "2h",
-   "dmg": 110,
+   "dmg": 100,
    "cd": 600,
    "mag": 1,
-   "reload": 3.0,
+   "reload": 3,
    "reloadMode": "single",
    "reloadAnim": "rocket",
    "proj": {
@@ -537,7 +537,7 @@
     "life": 4,
     "explode": {
      "r": 5.5,
-     "dmg": 110
+     "dmg": 95
     }
    },
    "spread": {
@@ -565,11 +565,11 @@
    "cat": "special",
    "arch": "flame",
    "hold": "2h",
-   "dmg": 5,
+   "dmg": 4,
    "cd": 100,
    "auto": true,
    "mag": 100,
-   "reload": 3.0,
+   "reload": 3,
    "reloadMode": "mag",
    "flame": {
     "range": 8,
@@ -596,12 +596,12 @@
    "cat": "special",
    "arch": "ricochet",
    "hold": "2h",
-   "dmg": 20,
-   "head": 1.5,
+   "dmg": 17,
+   "head": 1.4,
    "pellets": 1,
    "cd": 260,
    "mag": 10,
-   "reload": 2.0,
+   "reload": 2,
    "reloadMode": "mag",
    "bounces": 3,
    "range": 90,
@@ -625,7 +625,7 @@
    "cat": "special",
    "arch": "projectile",
    "hold": "2h",
-   "dmg": 170,
+   "dmg": 140,
    "cd": 700,
    "mag": 3,
    "reload": 2.5,
@@ -639,7 +639,7 @@
     "life": 5,
     "explode": {
      "r": 3,
-     "dmg": 85
+     "dmg": 70
     }
    },
    "spread": {
@@ -668,7 +668,7 @@
    "dmg": 12,
    "cd": 330,
    "mag": 6,
-   "reload": 2.0,
+   "reload": 2,
    "reloadMode": "mag",
    "proj": {
     "kind": "sausage",
@@ -732,15 +732,15 @@
    "arch": "melee",
    "hold": "1h",
    "melee": {
-    "dmg": 34,
+    "dmg": 30,
     "range": 1.9,
     "cone": 0.45,
     "cd": 350,
     "anim": "stab"
    },
    "throwable": {
-    "dmg": 50,
-    "speed": 42.0,
+    "dmg": 42,
+    "speed": 42,
     "grav": 7.6
    },
    "snd": "knife",
@@ -752,7 +752,7 @@
    "arch": "melee",
    "hold": "bat",
    "melee": {
-    "dmg": 60,
+    "dmg": 50,
     "range": 2.3,
     "cone": 0.6,
     "cd": 950,
@@ -768,10 +768,10 @@
    "arch": "melee",
    "hold": "1h",
    "melee": {
-    "dmg": 18,
+    "dmg": 24,
     "range": 1.8,
     "cone": 0.5,
-    "cd": 650,
+    "cd": 600,
     "stun": 1000,
     "anim": "swing"
    },
@@ -784,8 +784,8 @@
    "arch": "melee",
    "hold": "1h",
    "melee": {
-    "dmg": 50,
-    "range": 2.0,
+    "dmg": 42,
+    "range": 2,
     "cone": 0.55,
     "cd": 850,
     "down": 1000,
@@ -793,7 +793,7 @@
     "anim": "slam"
    },
    "throwable": {
-    "dmg": 45,
+    "dmg": 40,
     "speed": 30.8,
     "grav": 8.5,
     "down": 1000
@@ -808,7 +808,7 @@
    "hold": "1h",
    "stack": 3,
    "cd": 700,
-   "dmg": 100,
+   "dmg": 85,
    "proj": {
     "kind": "grenade",
     "speed": 24.6,
@@ -819,7 +819,7 @@
     "fuse": 2.5,
     "explode": {
      "r": 5,
-     "dmg": 100
+     "dmg": 85
     }
    },
    "rarities": [
@@ -841,7 +841,7 @@
    "rarities": [
     "common"
    ],
-   "spawn": 34
+   "spawn": 42
   },
   "kit": {
    "name": "Kit de soin",
@@ -856,7 +856,7 @@
    "rarities": [
     "common"
    ],
-   "spawn": 14
+   "spawn": 18
   },
   "dmr": {
    "name": "Fusil de précision",
@@ -864,7 +864,7 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "sniper",
-   "dmg": 38,
+   "dmg": 33,
    "head": 2,
    "pellets": 1,
    "cd": 260,
@@ -894,12 +894,12 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "gun",
-   "dmg": 21,
-   "head": 2,
+   "dmg": 17,
+   "head": 1.6,
    "pellets": 1,
    "cd": 70,
    "burst": 3,
-   "burstCd": 380,
+   "burstCd": 420,
    "mag": 24,
    "reload": 2.1,
    "reloadMode": "mag",
@@ -929,12 +929,12 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "gun",
-   "dmg": 9,
-   "head": 2.2,
-   "pellets": 12,
-   "cd": 180,
+   "dmg": 7,
+   "head": 1.5,
+   "pellets": 10,
+   "cd": 240,
    "mag": 2,
-   "reload": 2.0,
+   "reload": 2,
    "reloadMode": "mag",
    "range": 35,
    "near": 6,
@@ -958,10 +958,10 @@
    "cat": "special",
    "arch": "projectile",
    "hold": "2h",
-   "dmg": 95,
+   "dmg": 80,
    "cd": 400,
    "mag": 1,
-   "reload": 2.0,
+   "reload": 2,
    "reloadMode": "single",
    "proj": {
     "kind": "arrow",
@@ -993,7 +993,7 @@
    "arch": "melee",
    "hold": "1h",
    "melee": {
-    "dmg": 70,
+    "dmg": 58,
     "range": 2.1,
     "cone": 0.5,
     "cd": 1000,
@@ -1001,7 +1001,7 @@
     "anim": "swing"
    },
    "throwable": {
-    "dmg": 80,
+    "dmg": 65,
     "speed": 30.8,
     "grav": 8.5
    },
@@ -1014,14 +1014,14 @@
    "arch": "melee",
    "hold": "1h",
    "melee": {
-    "dmg": 42,
-    "range": 2.0,
+    "dmg": 36,
+    "range": 2,
     "cone": 0.55,
     "cd": 480,
     "anim": "swing"
    },
    "throwable": {
-    "dmg": 45,
+    "dmg": 40,
     "speed": 36.4,
     "grav": 7.6
    },
@@ -1033,7 +1033,7 @@
    "cat": "launcher",
    "arch": "projectile",
    "hold": "2h",
-   "dmg": 85,
+   "dmg": 70,
    "cd": 600,
    "mag": 4,
    "reload": 2.8,
@@ -1049,7 +1049,7 @@
     "fuse": 1.6,
     "explode": {
      "r": 4.2,
-     "dmg": 85
+     "dmg": 70
     }
    },
    "spread": {
@@ -1085,7 +1085,7 @@
    "rarities": [
     "common"
    ],
-   "spawn": 14
+   "spawn": 19
   },
   "shield_big": {
    "name": "Grande boisson bouclier",
@@ -1100,7 +1100,7 @@
    "rarities": [
     "common"
    ],
-   "spawn": 8
+   "spawn": 11
   },
   "vest": {
    "name": "Gilet pare-balles",
@@ -1115,7 +1115,7 @@
    "rarities": [
     "common"
    ],
-   "spawn": 3
+   "spawn": 8
   },
   "alcohol": {
    "name": "Bouteille de gnôle",
@@ -1132,7 +1132,7 @@
    "rarities": [
     "common"
    ],
-   "spawn": 9
+   "spawn": 10
   },
   "apple": {
    "name": "Pomme",
@@ -1238,7 +1238,7 @@
    "range": 250,
    "spread": {
     "hip": 0.02,
-    "aim": 0.0,
+    "aim": 0,
     "move": 0.02,
     "sprint": 0.05,
     "air": 0.05
@@ -1261,8 +1261,8 @@
    "arch": "hitscan",
    "hold": "1h",
    "modClass": "gun",
-   "dmg": 10,
-   "head": 1.5,
+   "dmg": 9,
+   "head": 1.4,
    "pellets": 1,
    "cd": 52,
    "auto": true,
@@ -1295,7 +1295,7 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "gun",
-   "dmg": 11,
+   "dmg": 9,
    "head": 1.5,
    "pellets": 1,
    "cd": 40,
@@ -1334,8 +1334,8 @@
    "arch": "hitscan",
    "hold": "1h",
    "modClass": "pistol",
-   "dmg": 52,
-   "head": 2,
+   "dmg": 44,
+   "head": 1.75,
    "pellets": 1,
    "cd": 380,
    "auto": false,
@@ -1368,8 +1368,8 @@
    "arch": "hitscan",
    "hold": "1h",
    "modClass": "pistol",
-   "dmg": 11,
-   "head": 1.6,
+   "dmg": 9,
+   "head": 1.5,
    "pellets": 1,
    "cd": 58,
    "auto": true,
@@ -1402,8 +1402,8 @@
    "arch": "hitscan",
    "hold": "1h",
    "modClass": "pistol",
-   "dmg": 62,
-   "head": 1.8,
+   "dmg": 46,
+   "head": 1.6,
    "pellets": 1,
    "cd": 250,
    "auto": false,
@@ -1436,7 +1436,7 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "gun",
-   "dmg": 12,
+   "dmg": 10,
    "head": 1.5,
    "pellets": 1,
    "cd": 60,
@@ -1470,10 +1470,10 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "gun",
-   "dmg": 11,
+   "dmg": 9,
    "head": 1.5,
    "pellets": 1,
-   "cd": 44,
+   "cd": 48,
    "auto": true,
    "mag": 25,
    "reload": 1.6,
@@ -1504,13 +1504,13 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "gun",
-   "dmg": 18,
-   "head": 1.8,
+   "dmg": 15,
+   "head": 1.6,
    "pellets": 1,
    "cd": 72,
    "auto": true,
    "mag": 25,
-   "reload": 2.0,
+   "reload": 2,
    "reloadMode": "mag",
    "range": 110,
    "spread": {
@@ -1538,8 +1538,8 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "gun",
-   "dmg": 27,
-   "head": 2,
+   "dmg": 23,
+   "head": 1.7,
    "pellets": 1,
    "cd": 115,
    "auto": true,
@@ -1572,7 +1572,7 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "sniper",
-   "dmg": 48,
+   "dmg": 41,
    "head": 2,
    "pellets": 1,
    "cd": 300,
@@ -1603,7 +1603,7 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "sniper",
-   "dmg": 58,
+   "dmg": 50,
    "head": 2,
    "pellets": 1,
    "cd": 480,
@@ -1634,10 +1634,10 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "gun",
-   "dmg": 8,
-   "head": 2.2,
+   "dmg": 6,
+   "head": 1.5,
    "pellets": 8,
-   "cd": 260,
+   "cd": 300,
    "auto": true,
    "mag": 8,
    "reload": 2.6,
@@ -1665,9 +1665,9 @@
    "arch": "hitscan",
    "hold": "1h",
    "modClass": "gun",
-   "dmg": 9,
-   "head": 2,
-   "pellets": 12,
+   "dmg": 7,
+   "head": 1.5,
+   "pellets": 10,
    "cd": 160,
    "auto": false,
    "mag": 2,
@@ -1696,10 +1696,10 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "sniper",
-   "dmg": 68,
+   "dmg": 54,
    "head": 2,
    "pellets": 1,
-   "cd": 330,
+   "cd": 380,
    "auto": false,
    "mag": 8,
    "reload": 2.4,
@@ -1727,13 +1727,13 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "sniper",
-   "dmg": 150,
+   "dmg": 125,
    "head": 2,
    "pellets": 1,
    "cd": 1300,
    "auto": false,
    "mag": 3,
-   "reload": 4.0,
+   "reload": 4,
    "reloadMode": "mag",
    "range": 450,
    "spread": {
@@ -1763,7 +1763,7 @@
    "arch": "hitscan",
    "hold": "2h",
    "modClass": "gun",
-   "dmg": 24,
+   "dmg": 20,
    "head": 1.8,
    "pellets": 1,
    "cd": 100,
@@ -1797,7 +1797,7 @@
    "cat": "special",
    "arch": "hitscan",
    "hold": "2h",
-   "dmg": 96,
+   "dmg": 85,
    "head": 2,
    "pellets": 1,
    "cd": 600,
@@ -1826,8 +1826,8 @@
    "cat": "special",
    "arch": "charge",
    "hold": "2h",
-   "dmg": 30,
-   "dmgMax": 135,
+   "dmg": 25,
+   "dmgMax": 110,
    "chargeTime": 1.5,
    "head": 1.8,
    "pellets": 1,
@@ -1861,7 +1861,7 @@
    "cat": "special",
    "arch": "projectile",
    "hold": "1h",
-   "dmg": 45,
+   "dmg": 50,
    "cd": 500,
    "mag": 1,
    "reload": 1.8,
@@ -1873,8 +1873,8 @@
     "radius": 0.1,
     "life": 3,
     "explode": {
-     "r": 2.6,
-     "dmg": 45
+     "r": 3,
+     "dmg": 50
     }
    },
    "spread": {
@@ -1896,7 +1896,7 @@
    "cat": "special",
    "arch": "projectile",
    "hold": "2h",
-   "dmg": 14,
+   "dmg": 16,
    "cd": 260,
    "mag": 10,
    "reload": 1.8,
@@ -1928,10 +1928,10 @@
    "cat": "special",
    "arch": "projectile",
    "hold": "1h",
-   "dmg": 32,
+   "dmg": 38,
    "cd": 550,
    "mag": 1,
-   "reload": 0.6,
+   "reload": 0.5,
    "reloadMode": "single",
    "proj": {
     "kind": "pebble",
@@ -1960,11 +1960,12 @@
    "arch": "melee",
    "hold": "bat",
    "melee": {
-    "dmg": 48,
+    "dmg": 40,
     "range": 2.4,
     "cone": 0.6,
-    "cd": 480,
-    "anim": "swing"
+    "cd": 650,
+    "anim": "swing",
+    "dash": 5.2
    },
    "snd": "knife",
    "spawn": 3
@@ -1975,7 +1976,7 @@
    "arch": "melee",
    "hold": "bat",
    "melee": {
-    "dmg": 85,
+    "dmg": 72,
     "range": 2.3,
     "cone": 0.55,
     "cd": 1300,
@@ -1993,7 +1994,7 @@
    "arch": "melee",
    "hold": "bat",
    "melee": {
-    "dmg": 38,
+    "dmg": 42,
     "range": 2.3,
     "cone": 0.7,
     "cd": 800,
@@ -2009,7 +2010,7 @@
    "arch": "melee",
    "hold": "1h",
    "melee": {
-    "dmg": 44,
+    "dmg": 38,
     "range": 2.1,
     "cone": 0.55,
     "cd": 750,
@@ -2017,7 +2018,7 @@
     "anim": "slam"
    },
    "throwable": {
-    "dmg": 45,
+    "dmg": 40,
     "speed": 30.8,
     "grav": 8.5
    },
@@ -2040,7 +2041,7 @@
     "life": 4,
     "fire": {
      "r": 3.5,
-     "dps": 14,
+     "dps": 12,
      "time": 5
     }
    },
@@ -2049,6 +2050,101 @@
    ],
    "snd": "grenade",
    "spawn": 5
+  },
+  "energybar": {
+   "name": "Barre énergétique",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 6,
+   "heal": {
+    "time": 1,
+    "amount": 20,
+    "mobile": true
+   },
+   "rarities": [
+    "common"
+   ],
+   "spawn": 12
+  },
+  "medspray": {
+   "name": "Spray médical",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 3,
+   "heal": {
+    "time": 2.2,
+    "mixed": 40
+   },
+   "rarities": [
+    "common"
+   ],
+   "spawn": 7
+  },
+  "regenpatch": {
+   "name": "Patch régénérant",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 4,
+   "heal": {
+    "time": 1,
+    "mobile": true,
+    "regen": {
+     "amount": 50,
+     "time": 10
+    }
+   },
+   "rarities": [
+    "common"
+   ],
+   "spawn": 6
+  },
+  "adrenaline": {
+   "name": "Adrénaline",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 1,
+   "heal": {
+    "time": 0.45,
+    "mobile": true,
+    "quick": true,
+    "adren": {
+     "k": 1,
+     "time": 30,
+     "take": 0.5,
+     "deal": 1.2
+    }
+   },
+   "rarities": [
+    "legendary"
+   ],
+   "spawn": 2.2
+  },
+  "superadrenaline": {
+   "name": "Super adrénaline",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 1,
+   "heal": {
+    "time": 0.45,
+    "mobile": true,
+    "quick": true,
+    "adren": {
+     "k": 2,
+     "time": 60,
+     "take": 0.5,
+     "deal": 1.2,
+     "floor": 1
+    }
+   },
+   "rarities": [
+    "superlegendary"
+   ],
+   "spawn": 0.9
   }
  },
  "modSlots": {
@@ -2085,9 +2181,9 @@
    "classes": [
     "gun"
    ],
-   "desc": "Relèvement du canon vers le haut −50 %.",
+   "desc": "Relèvement du canon vers le haut −35 %.",
    "fx": {
-    "kickUp": 0.5
+    "kickUp": 0.65
    },
    "unlock": {
     "stat": "headshots",
@@ -2101,10 +2197,10 @@
     "gun",
     "sniper"
    ],
-   "desc": "Recul latéral −60 % et dispersion en rafale −30 % (différent du compensateur, qui agit sur le relèvement).",
+   "desc": "Recul latéral −45 % et dispersion en rafale −20 % (différent du compensateur, qui agit sur le relèvement).",
    "fx": {
-    "kickSide": 0.4,
-    "bloom": 0.7
+    "kickSide": 0.55,
+    "bloom": 0.8
    },
    "unlock": {
     "stat": "kills",
@@ -2133,9 +2229,9 @@
     "gun",
     "pistol"
    ],
-   "desc": "Précision : dispersion −20 %.",
+   "desc": "Précision : dispersion −12 %.",
    "fx": {
-    "spread": 0.8
+    "spread": 0.88
    },
    "unlock": {
     "stat": "kills",
@@ -2150,10 +2246,11 @@
     "pistol",
     "sniper"
    ],
-   "desc": "Dégâts +20 % (choix arcade), portée −15 %.",
+   "desc": "Dégâts +6 %, mais portée −25 % et dispersion +10 %.",
    "fx": {
-    "dmg": 1.2,
-    "range": 0.85
+    "dmg": 1.06,
+    "range": 0.75,
+    "spread": 1.1
    },
    "unlock": {
     "stat": "kills",
@@ -2168,10 +2265,10 @@
     "pistol",
     "sniper"
    ],
-   "desc": "Tirs répétés plus stables : dispersion en rafale −50 %, relèvement −15 %.",
+   "desc": "Tirs répétés plus stables : dispersion en rafale −35 %, relèvement −10 %.",
    "fx": {
-    "bloom": 0.5,
-    "kickUp": 0.85
+    "bloom": 0.65,
+    "kickUp": 0.9
    },
    "unlock": {
     "stat": "damage",
@@ -2185,9 +2282,9 @@
     "gun",
     "pistol"
    ],
-   "desc": "Pénalité sans viser et en mouvement −40 %. Jamais plus précis que visé à l'arrêt.",
+   "desc": "Pénalité sans viser et en mouvement −30 %. Jamais plus précis que visé à l'arrêt.",
    "fx": {
-    "reddot": 0.6
+    "reddot": 0.7
    },
    "unlock": {
     "stat": "kills",
@@ -2245,9 +2342,9 @@
    "classes": [
     "gun"
    ],
-   "desc": "Dispersion −15 % en toutes situations.",
+   "desc": "Dispersion −10 % en toutes situations.",
    "fx": {
-    "spread": 0.85
+    "spread": 0.9
    },
    "unlock": {
     "stat": "games",
@@ -2279,15 +2376,16 @@
    "exclude": [
     "revolver"
    ],
-   "desc": "Plus de munitions : fusil +10, PM +12, pompe +2, mitrailleuse +30, pistolet +4 (compact).",
+   "desc": "Plus de munitions (fusil +8, PM +10, pompe +2, mitrailleuse +20, pistolet +3), mais rechargement +10 %.",
    "fx": {
     "magAdd": {
-     "ar": 10,
-     "smg": 12,
+     "ar": 8,
+     "smg": 10,
      "shotgun": 2,
-     "lmg": 30,
-     "pistol": 4
-    }
+     "lmg": 20,
+     "pistol": 3
+    },
+    "reload": 1.1
    },
    "unlock": {
     "stat": "damage",
@@ -2301,9 +2399,9 @@
     "gun",
     "pistol"
    ],
-   "desc": "Rechargement −25 %.",
+   "desc": "Rechargement −15 %.",
    "fx": {
-    "reload": 0.75
+    "reload": 0.85
    },
    "unlock": {
     "stat": "headshots",
@@ -2317,9 +2415,10 @@
     "gun",
     "pistol"
    ],
-   "desc": "Cadence de tir +15 %.",
+   "desc": "Cadence de tir +7 %, mais relèvement +15 %.",
    "fx": {
-    "rate": 0.87
+    "rate": 0.93,
+    "kickUp": 1.15
    },
    "unlock": {
     "stat": "kills",
@@ -2332,9 +2431,9 @@
    "classes": [
     "sniper"
    ],
-   "desc": "Stabilité +15 % (balancement et recul).",
+   "desc": "Stabilité +12 % (balancement et recul).",
    "fx": {
-    "stability": 0.85
+    "stability": 0.88
    },
    "unlock": {
     "stat": "killsCat.sniper",
@@ -2347,9 +2446,9 @@
    "classes": [
     "sniper"
    ],
-   "desc": "Stabilité +30 %.",
+   "desc": "Stabilité +22 %.",
    "fx": {
-    "stability": 0.7
+    "stability": 0.78
    },
    "unlock": {
     "stat": "killsCat.sniper",
@@ -2362,9 +2461,9 @@
    "classes": [
     "sniper"
    ],
-   "desc": "Stabilité +45 %, mais vitesse en visée −10 %.",
+   "desc": "Stabilité +35 %, mais vitesse en visée −10 %.",
    "fx": {
-    "stability": 0.55,
+    "stability": 0.65,
     "adsMove": 0.9
    },
    "unlock": {
@@ -2391,6 +2490,55 @@
      "stat": "killsW.sniper_heavy",
      "n": 50
     }
+   }
+  },
+  "s0_holo": {
+   "name": "Viseur Origines",
+   "slot": "optic",
+   "classes": [
+    "gun",
+    "pistol"
+   ],
+   "pass": true,
+   "desc": "EXCLUSIF PASSE S0 — réticule holographique : pénalité sans viser et en mouvement −28 %.",
+   "fx": {
+    "reddot": 0.72
+   }
+  },
+  "s0_drum": {
+   "name": "Chargeur tambour",
+   "slot": "mag",
+   "classes": [
+    "gun"
+   ],
+   "exclude": [
+    "burst"
+   ],
+   "pass": true,
+   "desc": "EXCLUSIF PASSE S0 — gros chargeur rond : fusil +12, PM +15, pompe +3, mitrailleuse +30 ; rechargement +30 %.",
+   "fx": {
+    "magAdd": {
+     "ar": 12,
+     "smg": 15,
+     "shotgun": 3,
+     "lmg": 30
+    },
+    "reload": 1.3
+   }
+  },
+  "s0_muzzle": {
+   "name": "Silencieux Origines",
+   "slot": "muzzle",
+   "classes": [
+    "gun",
+    "pistol",
+    "sniper"
+   ],
+   "pass": true,
+   "desc": "EXCLUSIF PASSE S0 — silencieux lumineux : tir discret et relèvement −8 %.",
+   "fx": {
+    "silent": true,
+    "kickUp": 0.92
    }
   }
  }

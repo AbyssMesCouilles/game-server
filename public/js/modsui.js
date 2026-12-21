@@ -71,6 +71,7 @@ function render() {
       const cond = S.unlockCond(id, kind);
       let state;
       if (!ok) state = `<div class="mc-state bad">Incompatible avec ${D.name}${m.exclude?.includes(kind) ? (kind === "revolver" ? " (barillet)" : "") : ""}</div>`;
+      else if (!isUnl && m.pass) state = `<div class="mc-state">🔒 Exclusif : passe de combat (Saison 0)</div>`;
       else if (!isUnl) {
         const have = Math.min(cond.n, statValue(cond.stat)), pct = Math.round(have / cond.n * 100);
         state = `<div class="mc-state">🔒 ${condLabel(cond)}</div><div class="mc-bar"><div style="width:${pct}%"></div></div><div class="mc-prog">${Math.floor(have)} / ${cond.n}</div>`;

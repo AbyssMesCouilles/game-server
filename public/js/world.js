@@ -413,6 +413,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const horseList = [];
   for (const d of MAP.decor || []) {
     if (d.type === "horse") { horseList.push(d); continue; }
+    if (d.type === "carousel") { (scene.userData.carousels ||= []).push(d); continue; } // tapis à bagages : construit et animé plus bas
     if (cached) continue; // géométrie déjà dans le cache disque
     const m = d.look === "sign" ? signMat(d.text, d.color) : d.look === "light" && !d.color ? neon : d.look === "light" ? lookMat("neonSign", d.color) : !d.look ? neon : lookOf(d.look, d.color);
     let g;
@@ -586,6 +587,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const updaters = [];
   // Chevaux : silhouette réaliste (formes lissées) en 3 morceaux animés : corps qui respire, cou + tête qui broutent, queue qui fouette
   for (const d of horseList) { const h = buildHorse(d, lite); scene.add(h.root); updaters.push(h.update); }
+  for (const d of scene.userData.carousels || []) { const c = buildCarousel(d); scene.add(c.root); updaters.push(c.update); }
   // Pluie : traits qui tombent autour de la caméra (un seul appel de dessin, positions recyclées)
   let update = null;
   // hauteur du plus haut toit / objet par case d'1 m : la pluie et la neige s'arrêtent dessus (avant : elles traversaient les bâtiments)
@@ -682,12 +684,37 @@ export function buildLobbyStage() {
 
 // ---------- Cheval réaliste (procédural) ----------
 const horseMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05 });
+/** Tapis à bagages (aéroport) : bande qui tourne en ovale, valises et sacs qui défilent dessus. */
+function buildCarousel(d) {
+  const root = new THREE.Group(), W = d.w || 6, Dd = d.d || 3, y = d.y || 0.58, r = Dd / 2 - 0.35, half = W / 2 - Dd / 2;
+  const len = 4 * half + 2 * Math.PI * r, cols = [0x2a5a8a, 0x8a2a2a, 0x2a2a2a, 0x6a5a3a, 0x3a7a4a, 0xd8a030, 0x5a3a7a, 0xc8c8c8];
+  const at = (s, out) => { s = ((s % len) + len) % len; // point sur l'ovale (sens anti-horaire)
+    if (s < 2 * half) return out.set(-half + s, 0, -r); s -= 2 * half;
+    if (s < Math.PI * r) { const a = -Math.PI / 2 + s / r; return out.set(half + Math.cos(a) * r, 0, Math.sin(a) * r); } s -= Math.PI * r;
+    if (s < 2 * half) return out.set(half - s, 0, r); s -= 2 * half; const a = Math.PI / 2 + s / r; return out.set(-half + Math.cos(a) * r, 0, Math.sin(a) * r); };
+  const bags = []; const geoS = new THREE.BoxGeometry(0.55, 0.22, 0.38), geoB = new THREE.CapsuleGeometry(0.12, 0.35, 4, 8).rotateZ(Math.PI / 2);
+  for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(i % 3 === 2 ? geoB : geoS, new THREE.MeshStandardMaterial({ color: cols[i % cols.length], roughness: 0.6 })); m.castShadow = true; root.add(m); bags.push({ m, s: i * len / 9 + Math.random() * 0.4, rot: Math.random() * 0.6 - 0.3 }); }
+  const slats = []; const slatG = new THREE.BoxGeometry(0.34, 0.015, 0.5), slatM = new THREE.MeshStandardMaterial({ color: 0x1a1c1e, roughness: 0.8, metalness: 0.3 });
+  for (let i = 0; i < 40; i++) { const m = new THREE.Mesh(slatG, slatM); root.add(m); slats.push({ m, s: i * len / 40 }); }
+  root.position.set(d.x, y, d.z);
+  const v = new THREE.Vector3(), v2 = new THREE.Vector3();
+  const update = (dt, cam) => {
+    if (cam && root.position.distanceToSquared(cam) > 2500) return;
+    const sp = 0.45 * dt;
+    for (const S of slats) { S.s += sp; at(S.s, v); at(S.s + 0.05, v2); S.m.position.set(v.x, 0.01, v.z); S.m.rotation.y = Math.atan2(v2.x - v.x, v2.z - v.z); }
+    for (const B of bags) { B.s += sp; at(B.s, v); at(B.s + 0.05, v2); B.m.position.set(v.x, 0.13, v.z); B.m.rotation.y = Math.atan2(v2.x - v.x, v2.z - v.z) + B.rot; }
+  };
+  update(0);
+  return { root, update };
+}
 function buildHorse(d, lite) {
   const coat = new THREE.Color(parseInt(d.color || "6b4426", 16)), light = coat.clone().lerp(new THREE.Color(1, 1, 1), 0.25);
   const dark = coat.getHSL({}).l > 0.6 ? new THREE.Color(0x9a948c) : coat.clone().multiplyScalar(0.28), hoofC = new THREE.Color(0x1a1612), eyeC = new THREE.Color(0x050505), pink = coat.clone().lerp(new THREE.Color(0x2a2220), 0.6);
-  const seg = lite ? 10 : 16, parts = { body: [], neck: [], tail: [] };
+  const seg = lite ? 10 : 16, parts = { body: [], neck: [], tail: [], l0: [], l1: [], l2: [], l3: [] };
+  const LEGP = [[-0.17, 1.05, 0.55], [0.17, 1.05, 0.55], [-0.17, 1.12, -0.6], [0.17, 1.12, -0.6]]; // pivots des pattes (épaules / hanches)
   const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3(), P = new THREE.Vector3();
   const put = (group, geo, color, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+    if (group[0] === "l") { const p = LEGP[+group[1]]; x -= p[0]; y -= p[1]; z -= p[2]; } // pattes : coordonnées relatives à leur pivot
     geo = geo.index ? geo.toNonIndexed() : geo;
     for (const n of Object.keys(geo.attributes)) if (n !== "position" && n !== "normal") geo.deleteAttribute(n);
     geo.applyMatrix4(M4.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)), S.set(sx, sy, sz)));
@@ -702,17 +729,17 @@ function buildHorse(d, lite) {
   put("body", sph(0.22), coat, 0, 1.47, 0.42, 0, 0, 0, 0.8, 0.7, 1.4);
   put("body", sph(0.3), light, 0, 1.0, 0.05, 0, 0, 0, 0.9, 0.55, 1.6);
   // --- pattes : avant-bras / genou / canon / boulet / paturon / sabot ; postérieurs avec jarret vers l'arrière ---
-  for (const sx of [-0.17, 0.17]) {
-    const fz = 0.55;
-    put("body", cyl(0.07, 0.1, 0.5), coat, sx, 0.83, fz); put("body", sph(0.068), coat, sx, 0.56, fz + 0.01);
-    put("body", cyl(0.045, 0.05, 0.4), coat, sx, 0.36, fz); put("body", sph(0.055), dark, sx, 0.16, fz + 0.01);
-    put("body", cyl(0.045, 0.05, 0.1), dark, sx, 0.1, fz + 0.025, 0.25); put("body", cyl(0.065, 0.075, 0.08), hoofC, sx, 0.04, fz + 0.04);
+  [-0.17, 0.17].forEach((sx, i) => {
+    const fz = 0.55, F = "l" + i, Hh = "l" + (i + 2);
+    put(F, cyl(0.07, 0.1, 0.5), coat, sx, 0.83, fz); put(F, sph(0.068), coat, sx, 0.56, fz + 0.01);
+    put(F, cyl(0.045, 0.05, 0.4), coat, sx, 0.36, fz); put(F, sph(0.055), dark, sx, 0.16, fz + 0.01);
+    put(F, cyl(0.045, 0.05, 0.1), dark, sx, 0.1, fz + 0.025, 0.25); put(F, cyl(0.065, 0.075, 0.08), hoofC, sx, 0.04, fz + 0.04);
     const hz = -0.62;
     put("body", sph(0.17), coat, sx, 0.98, hz + 0.05, 0, 0, 0, 0.7, 1.4, 1); // cuisse
-    put("body", cyl(0.06, 0.09, 0.42), coat, sx, 0.72, hz - 0.06, -0.35); put("body", sph(0.065), coat, sx, 0.52, hz - 0.14); // jarret
-    put("body", cyl(0.045, 0.05, 0.38), coat, sx, 0.33, hz - 0.12, 0.08); put("body", sph(0.055), dark, sx, 0.15, hz - 0.1);
-    put("body", cyl(0.045, 0.05, 0.1), dark, sx, 0.09, hz - 0.085, 0.25); put("body", cyl(0.065, 0.075, 0.08), hoofC, sx, 0.04, hz - 0.07);
-  }
+    put(Hh, cyl(0.06, 0.09, 0.42), coat, sx, 0.72, hz - 0.06, -0.35); put(Hh, sph(0.065), coat, sx, 0.52, hz - 0.14); // jarret
+    put(Hh, cyl(0.045, 0.05, 0.38), coat, sx, 0.33, hz - 0.12, 0.08); put(Hh, sph(0.055), dark, sx, 0.15, hz - 0.1);
+    put(Hh, cyl(0.045, 0.05, 0.1), dark, sx, 0.09, hz - 0.085, 0.25); put(Hh, cyl(0.065, 0.075, 0.08), hoofC, sx, 0.04, hz - 0.07);
+  });
   // --- cou + tête (pivot au garrot ; local : +y le long du cou, +z vers l'avant) ---
   put("neck", cyl(0.17, 0.27, 0.8), coat, 0, 0.38, 0);
   put("neck", new THREE.BoxGeometry(0.06, 0.82, 0.16), dark, 0, 0.42, -0.17, -0.05); // crinière
@@ -733,13 +760,30 @@ function buildHorse(d, lite) {
   const root = new THREE.Group(), body = mk(parts.body), neck = new THREE.Group(), tail = new THREE.Group();
   neck.add(mk(parts.neck)); tail.add(mk(parts.tail));
   neck.position.set(0, 1.38, 0.62); tail.position.set(0, 1.42, -0.95);
-  root.add(body, neck, tail); root.position.set(d.x, d.y || 0, d.z); root.rotation.y = d.rot || 0;
+  const legs = [0, 1, 2, 3].map(i => { const L = new THREE.Group(); L.position.set(...LEGP[i]); L.add(mk(parts["l" + i])); return L; });
+  root.add(body, neck, tail, ...legs); root.position.set(d.x, d.y || 0, d.z); root.rotation.y = d.rot || 0;
   const ph = Math.random() * 10; let t = ph, graze = Math.random() < 0.5 ? 1 : 0, next = 3 + Math.random() * 6, g = graze;
+  // promenade dans l'enclos : il broute, puis va au pas vers un autre coin, en tournant doucement
+  const pen = d.pen, goal = new THREE.Vector3(), walkK = { v: 0 }; let walking = false, stride = 0;
   const update = (dt, cam) => {
-    t += dt; next -= dt; if (next <= 0) { graze = graze ? 0 : 1; next = graze ? 5 + Math.random() * 8 : 3 + Math.random() * 6; }
+    t += dt; next -= dt;
+    if (next <= 0) {
+      if (pen && !walking && Math.random() < 0.6) { walking = true; graze = 0; next = 25; goal.set(pen[0] + Math.random() * (pen[2] - pen[0]), 0, pen[1] + Math.random() * (pen[3] - pen[1])); }
+      else { walking = false; graze = graze ? 0 : 1; next = graze ? 5 + Math.random() * 8 : 3 + Math.random() * 6; }
+    }
+    if (walking) {
+      const dx = goal.x - root.position.x, dz = goal.z - root.position.z, dist = Math.hypot(dx, dz);
+      if (dist < 0.4) { walking = false; next = 2 + Math.random() * 4; }
+      else { let a = Math.atan2(dx, dz) - root.rotation.y; a = Math.atan2(Math.sin(a), Math.cos(a)); root.rotation.y += Math.max(-dt * 0.9, Math.min(dt * 0.9, a));
+        const sp = 0.85 * Math.max(0, Math.cos(a)); root.position.x += Math.sin(root.rotation.y) * sp * dt; root.position.z += Math.cos(root.rotation.y) * sp * dt; }
+    }
+    walkK.v += ((walking ? 1 : 0) - walkK.v) * Math.min(1, dt * 3);
     if (cam && root.position.distanceToSquared(cam) > 3600) return; // loin : on n'anime pas
+    stride += dt * 5.2 * walkK.v; const sw = Math.sin(stride) * 0.38 * walkK.v;
+    legs[0].rotation.x = sw; legs[3].rotation.x = sw; legs[1].rotation.x = -sw; legs[2].rotation.x = -sw; // pas : diagonales ensemble
+    body.position.y = Math.abs(Math.sin(stride)) * 0.025 * walkK.v;
     g += (graze - g) * Math.min(1, dt * 1.2);
-    neck.rotation.x = 0.45 + g * 1.35 + Math.sin(t * (g > 0.5 ? 2.2 : 0.7)) * (g > 0.5 ? 0.06 : 0.04);  // broute / tête haute
+    neck.rotation.x = 0.45 + g * 1.35 + Math.sin(t * (g > 0.5 ? 2.2 : 0.7)) * (g > 0.5 ? 0.06 : 0.04) + Math.sin(stride * 2) * 0.05 * walkK.v;  // broute / tête haute / hoche en marchant
     neck.rotation.y = Math.sin(t * 0.37) * 0.15 * (1 - g);
     tail.rotation.z = Math.sin(t * 1.9) * 0.22 + (Math.sin(t * 0.31) > 0.92 ? Math.sin(t * 11) * 0.35 : 0);    // fouette les mouches
     tail.rotation.x = 0.1 + Math.sin(t * 1.3) * 0.05;

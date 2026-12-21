@@ -56,8 +56,9 @@ class SocialRoom extends Room {
       const me = client.userData.acc; progression.ensure(me);
       const S = require("../../shared/stats");
       for (const id in S.MODS) { const m = S.MODS[id]; for (const k of m.unlockBy ? Object.keys(m.unlockBy) : [null]) { const key = k ? `${id}@${k}` : id; if (!me.unlocked.mods.includes(key)) me.unlocked.mods.push(key); } }
-      for (const q of progression.PROG.quests || []) { const r = q.reward || {}; const list = r.type === "skin" ? me.unlocked.skins : r.type === "emote" ? me.unlocked.emotes : r.type === "bag" ? me.unlocked.bags : r.type === "coat" ? me.unlocked.coats : null; if (list && !list.includes(r.id)) list.push(r.id); }
-      me.coins = (me.coins || 0) + 5000; // tests locaux : pièces pour la boutique
+      for (const q of progression.PROG.quests || []) progression.grant(me, q.reward);
+      for (const r of require("../../shared/pass").REWARDS) progression.grant(me, r);
+      me.coins = (me.coins || 0) + 5000; me.skills.pts += 50; me.skills.earned += 50; // tests locaux : pièces et points de compétence
       accounts.save(me); this.sendMe(client, me);
     });
     // Mods d'armes : un par emplacement, seulement s'il est débloqué et compatible
@@ -121,6 +122,23 @@ class SocialRoom extends Room {
       const me = client.userData.acc; progression.ensure(me);
       if (typeof bag !== "string" || !me.unlocked.bags.includes(bag)) return client.send("toast", { type: "error", text: "Ce sac n'est pas débloqué." });
       me.bag = bag; accounts.save(me); this.sendMe(client, me); this.pushParty(this.parties.get(this.online.get(me.id)?.partyId));
+    });
+    // ---- Arbre de compétences ----
+    this.onMessage("skill:up", (client, id) => {
+      const me = client.userData.acc, err = progression.raiseSkill(me, String(id || ""));
+      if (err) return client.send("toast", { type: "error", text: err });
+      this.sendMe(client, me); for (const room of registry.rooms.values()) room.refreshAccount?.(me.id);
+    });
+    this.onMessage("skill:reset", client => {
+      const me = client.userData.acc; progression.resetSkills(me); this.sendMe(client, me);
+      for (const room of registry.rooms.values()) room.refreshAccount?.(me.id);
+      client.send("toast", { type: "ok", text: "Compétences réinitialisées : tous tes points sont revenus." });
+    });
+    // ---- Écran de chargement équipé ----
+    this.onMessage("loading:select", (client, id) => {
+      const me = client.userData.acc; progression.ensure(me);
+      if (typeof id !== "string" || !me.unlocked.loadings.includes(id)) return client.send("toast", { type: "error", text: "Cet écran de chargement n'est pas débloqué." });
+      me.loading = id; accounts.save(me); this.sendMe(client, me);
     });
     this.onMessage("skin:select", (client, skin) => {
       const me = client.userData.acc;

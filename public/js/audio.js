@@ -2,7 +2,9 @@
 // Les sons pourront être remplacés plus tard par de vrais fichiers .ogg/.mp3.
 import { settings, onSettingsChange } from "./settings.js";
 // emotes avec un vrai morceau (dans public/audio/emotes)
-const FILE_EMOTES = { shootingstars: { url: "audio/emotes/shootingstars.mp3", loop: true, dur: 14.3 }, fukjerk: { url: "audio/emotes/fukjerk.mp3", dur: 22.8 } };
+const FILE_EMOTES = { shootingstars: { url: "audio/emotes/shootingstars.mp3", loop: true, dur: 14.3 }, fukjerk: { url: "audio/emotes/fukjerk.mp3", dur: 22.8 },
+  ifyouknow: { url: "audio/emotes/ifyouknow.webm", dur: 15.6 }, x2x4x8: { url: "audio/emotes/x2x4x8.webm", dur: 8.9 },
+  longwayhome: { url: "audio/emotes/longwayhome.webm", dur: 22 }, check: { url: "audio/emotes/check.webm", dur: 30.4 } };
 
 class AudioEngine {
   ctx = null;
@@ -402,6 +404,19 @@ class AudioEngine {
       case "smoke": this.noise({ dur: 2.2, vol: 0.18, type: "bandpass", f0: 1800, f1: 900, q: 0.8, a: 0.05, dest }); break;
       case "shieldHit": this.tone({ f0: 1400, f1: 900, dur: 0.12, vol: 0.12, type: "triangle", dest }); this.noise({ dur: 0.08, vol: 0.06, type: "highpass", f0: 4000, dest }); break;
       case "healed": this.tone({ f0: 520, f1: 780, dur: 0.3, vol: 0.12, dest }); this.tone({ f0: 1040, dur: 0.4, vol: 0.06, dest, delay: 0.12 }); break;
+      case "inject": // clic du stylo injecteur, piqûre et souffle coupé
+        this.noise({ dur: 0.02, vol: 0.35, type: "bandpass", f0: 3200, q: 4, dest }); this.tone({ type: "triangle", f0: 2400, f1: 1600, dur: 0.04, vol: 0.12, dest });
+        this.noise({ dur: 0.12, vol: 0.12, type: "highpass", f0: 5000, dest, delay: 0.05 }); this.noise({ dur: 0.35, vol: 0.12, type: "bandpass", f0: 700, f1: 400, q: 3, a: 0.02, dest, delay: 0.12 }); break;
+      case "adrenaline": // battement de cœur qui s'emballe + montée
+        for (let i = 0; i < 5; i++) { const d = i * (0.34 - i * 0.04); this.tone({ f0: 62, f1: 40, dur: 0.12, vol: 0.5, dest, delay: d }); this.tone({ f0: 55, f1: 38, dur: 0.1, vol: 0.35, dest, delay: d + 0.13 }); }
+        this.tone({ type: "sawtooth", f0: 140, f1: 520, dur: 1.1, vol: 0.05, dest, a: 0.3 }); this.noise({ dur: 1.0, vol: 0.06, type: "bandpass", f0: 600, f1: 3000, q: 1, a: 0.4, dest }); break;
+      case "dash": // lame qui fend l'air + appel du pied
+        this.noise({ dur: 0.22, vol: 0.32, type: "bandpass", f0: 900, f1: 4200, q: 1.6, a: 0.01, dest }); this.noise({ dur: 0.16, vol: 0.18, type: "highpass", f0: 5000, dest, delay: 0.04 });
+        this.tone({ type: "triangle", f0: 3400, f1: 2200, dur: 0.25, vol: 0.05, dest, delay: 0.05 }); this.noise({ dur: 0.08, vol: 0.2, type: "lowpass", f0: 600, dest }); break;
+      case "spray": for (let i = 0; i < 3; i++) this.noise({ dur: 0.35, vol: 0.1, type: "highpass", f0: 3500, a: 0.03, dest, delay: 0.3 + i * 0.5 }); break;
+      case "levelup": // passe de combat : montée de niveau
+        [523, 659, 784, 1047].forEach((f, i) => this.tone({ type: "triangle", f0: f, dur: 0.35, vol: 0.12, dest, delay: i * 0.09 })); this.tone({ f0: 1568, dur: 0.6, vol: 0.06, dest, delay: 0.36 }); break;
+      case "xp": this.tone({ type: "triangle", f0: 1250, f1: 1650, dur: 0.07, vol: 0.05, dest }); break;
       case "pickup": this.tone({ type: "triangle", f0: 880, dur: 0.1, vol: 0.1, dest }); this.tone({ type: "triangle", f0: 1320, dur: 0.18, vol: 0.08, dest, delay: 0.08 }); break;
       case "slide": // frottement de la semelle et des vêtements, graviers projetés
         this.noise({ dur: 0.95, vol: 0.3, type: "bandpass", f0: mat === "metal" ? 1400 : mat === "grass" ? 1100 : 700, f1: 280, q: 1.2, a: 0.03, dest });

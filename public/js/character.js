@@ -44,8 +44,26 @@ export const EMOTES = [
   { id: "boxe", label: "Shadow boxing", icon: "🥊", dur: 4, quest: true, shop: true },
   { id: "selfie", label: "Selfie", icon: "🤳", dur: 3, quest: true, shop: true },
   // spéciales de la semaine (boutique)
-  { id: "shootingstars", label: "Shooting Stars", icon: "🌠", dur: 600, music: true, quest: true, shop: true, weekly: true, loop: true },
-  { id: "fukjerk", label: "FUKJERK", icon: "🍑", dur: 22.8, music: true, quest: true, shop: true, weekly: true },
+  { id: "shootingstars", label: "Shooting Stars", icon: "🌠", dur: 600, music: true, quest: true, shop: true, weekly: true, loop: true, rar: "super" },
+  { id: "fukjerk", label: "FUKJERK", icon: "🍑", dur: 22.8, music: true, quest: true, shop: true, weekly: true, rar: "super" },
+  { id: "ifyouknow", label: "If You Know", icon: "🌹", dur: 15.6, music: true, quest: true, shop: true, weekly: true, rar: "super" },
+  { id: "x2x4x8", label: "X2, X4, X8", icon: "🕊️", dur: 8.9, music: true, quest: true, shop: true, weekly: true, rar: "super" },
+  { id: "longwayhome", label: "Long Way Home", icon: "🏍️", dur: 22, music: true, quest: true, shop: true, weekly: true, rar: "super" },
+  { id: "check", label: "Check", icon: "🕶️", dur: 30.4, music: true, quest: true, shop: true, weekly: true, rar: "super" },
+  { id: "twist", label: "Twist", icon: "🌀", dur: 6, music: true, quest: true, shop: true },
+  { id: "lasso", label: "Lasso", icon: "🤠", dur: 4.5, quest: true, shop: true },
+  { id: "mime", label: "Mur invisible", icon: "🤚", dur: 5, quest: true, shop: true },
+  { id: "sprintplace", label: "Sprint sur place", icon: "🏃", dur: 4, quest: true, shop: true },
+  { id: "hula", label: "Hula hoop", icon: "⭕", dur: 6, music: true, quest: true, shop: true },
+  { id: "salto", label: "Salto arrière", icon: "🤸", dur: 1.6, quest: true, shop: true },
+  { id: "dab", label: "Dab", icon: "🙅", dur: 2.6, quest: true },
+  { id: "fingerguns", label: "Pistolets à doigts", icon: "👉", dur: 3, quest: true },
+  { id: "airpiano", label: "Piano invisible", icon: "🎹", dur: 6, music: true, quest: true },
+  { id: "karate", label: "Kata", icon: "🥋", dur: 4.4, quest: true },
+  { id: "slowclap", label: "Applaudissements lents", icon: "👏", dur: 4.5, quest: true },
+  { id: "yoga", label: "Yoga", icon: "🧘", dur: 7, quest: true },
+  { id: "s0_parade", label: "Parade", icon: "🎖️", dur: 5, music: true, quest: true, pass: true },
+  { id: "s0_trophee", label: "Trophée", icon: "🏆", dur: 5, music: true, quest: true, pass: true },
   { id: "salute", label: "Salut", icon: "🫡", dur: 2.2 },
   { id: "clap", label: "Bravo", icon: "👏", dur: 2.4 },
   { id: "shrug", label: "Bof", icon: "🤷", dur: 1.8 },
@@ -64,6 +82,206 @@ export const EMOTES = [
 ];
 const EMOTE_DUR = Object.fromEntries(EMOTES.map(e => [e.id, e.dur]));
 EMOTE_DUR.shiver = EMOTE_DUR.sleep = 1e6; // poses des passants (pas dans la roue)
+// actions des personnages des cartes (pas dans la roue) : en boucle tant que le serveur les garde
+export const ACTS = ["pitchfork", "feed", "fix", "carry", "search", "searched", "queue", "desk", "phone", "wait", "shop", "talk", "sweep", "warm", "mourn", "dig", "hammer", "weld", "guard", "flashlight", "marshal", "cower"];
+for (const a of ACTS) EMOTE_DUR[a] = 1e6;
+EMOTE_DUR.sit ??= 7; EMOTE_DUR.guitar ??= 8;
+/** Actions faites en marchant : les jambes gardent la marche, seuls les bras et la tête prennent la pose. */
+export const WALK_ACTS = new Set(["carry", "flashlight"]);
+// ---------- Accessoires des emotes : rose, moto et lunettes, colonne de lumière, balles au ralenti, cerceau, lasso, trophée ----------
+const fxV1 = new THREE.Vector3(), fxV2 = new THREE.Vector3(), fxV3 = new THREE.Vector3(), fxQ = new THREE.Quaternion(), fxQ2 = new THREE.Quaternion(), FX_UP = new THREE.Vector3(0, 1, 0);
+const fxMat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...o });
+const fxGlowTex = (() => { let t = null; return () => t ||= (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; return x; })(); })();
+/** Position (repère du personnage) d'un os, et direction de l'avant-bras / d'un segment. */
+function boneLocal(c, name, out) { const b = c.bones?.[name]; if (!b) return null; b.getWorldPosition(out); return c.root.worldToLocal(out); }
+function segDir(c, a, b, out) { const A = c.bones?.[a], B = c.bones?.[b]; if (!A || !B) return null; A.getWorldPosition(fxV3); B.getWorldPosition(out); out.sub(fxV3).normalize(); c.root.getWorldQuaternion(fxQ2).invert(); return out.applyQuaternion(fxQ2); }
+/** Objet tenu en main : placé au creux de la main, orienté selon l'avant-bras (+ un angle vers le haut). */
+function holdInHand(c, obj, side, fwd = 0.06, tiltUp = 0) {
+  const p = boneLocal(c, side + "Hand", fxV1), d = segDir(c, side + "ForeArm", side + "Hand", fxV2); if (!p || !d) return false;
+  if (tiltUp) { d.y += tiltUp; d.normalize(); }
+  obj.position.copy(p).addScaledVector(d, fwd); obj.quaternion.setFromUnitVectors(FX_UP, d); return true;
+}
+/** Accessoire collé à la tête (repère de l'os : +Y haut, +Z avant). */
+function onHead(c, obj, y, z) { const head = c.bones?.Head; if (!head) return false; head.getWorldScale(fxV1); const k = 1 / (fxV1.x || 1); obj.scale.setScalar(k); obj.position.set(0, y * k, z * k); head.add(obj); return true; }
+function sunglasses() {
+  const g = new THREE.Group(), lens = fxMat(0x0a0a0c, { roughness: 0.08, metalness: 0.6 }), fr = fxMat(0x111111, { metalness: 0.5, roughness: 0.3 });
+  for (const x of [-0.042, 0.042]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.03, 0.008), lens); l.position.set(x, 0, 0); g.add(l); }
+  const br = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.008, 0.008), fr); g.add(br);
+  for (const x of [-0.074, 0.074]) { const a = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.008, 0.13), fr); a.position.set(x, 0.004, -0.065); g.add(a); }
+  return g;
+}
+function disposeTree(o) { o.removeFromParent(); o.traverse(x => { x.geometry?.dispose(); if (x.material && !x.material.userData?.keep) x.material.dispose?.(); }); }
+/** Outil tenu à deux mains (fourche, pelle, balai) : le manche va de la main droite vers la gauche et dépasse. */
+function twoHand(c, obj, back = 0.35) {
+  const r = boneLocal(c, "RightHand", fxV1), l = boneLocal(c, "LeftHand", fxV2); if (!r || !l) return false;
+  const d = fxV3.copy(l).sub(r).normalize(); obj.position.copy(r).addScaledVector(d, -back); obj.quaternion.setFromUnitVectors(FX_UP, d); return true;
+}
+/** Outil le long de l'axe +Y (manche de longueur L, tête au bout). */
+function tool(L, head, headMat, shaftMat = fxMat(0x7a5a3a, { roughness: 0.8 })) {
+  const g = new THREE.Group(), sh = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, L, 6), shaftMat); sh.position.y = L / 2; g.add(sh);
+  if (head) { head.position.y += L; g.add(head); } return g;
+}
+const ACT_FX = {
+  pitchfork: c => { const tines = new THREE.Group(), m = fxMat(0x8a9096, { metalness: 0.8, roughness: 0.35 }); tines.add(new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.03, 0.03), m)); for (let i = 0; i < 4; i++) { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.004, 0.3, 5), m); t.position.set(-0.11 + i * 0.075, 0.15, 0); tines.add(t); } const g = tool(1.45, tines, m); return { obj: g, place: () => twoHand(c, g, 0.55) }; },
+  dig: c => { const blade = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.3, 0.02), fxMat(0x6a7078, { metalness: 0.7, roughness: 0.4 })); blade.position.y = 0.12; const g = tool(1.1, blade); return { obj: g, place: () => twoHand(c, g, 0.35) }; },
+  sweep: c => { const br = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.06), fxMat(0xc8a050, { roughness: 1 })); br.position.y = 0.06; const g = tool(1.25, br); g.rotation.order = "YXZ"; return { obj: g, place: () => twoHand(c, g, 0.45) }; },
+  hammer: c => { const h = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.05), fxMat(0x3a3d42, { metalness: 0.8, roughness: 0.4 })); const g = tool(0.32, h); return { obj: g, place: () => holdInHand(c, g, "Right", -0.05) }; },
+  fix: c => { const h = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.012, 6, 10, Math.PI * 1.5), fxMat(0x9aa1a8, { metalness: 0.9, roughness: 0.3 })); h.position.y = 0.02; const g = tool(0.22, h, null, fxMat(0x9aa1a8, { metalness: 0.9, roughness: 0.3 })); return { obj: g, place: () => holdInHand(c, g, "Right", -0.03) }; },
+  phone: c => { const g = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.15, 0.012), fxMat(0x111318, { roughness: 0.3, metalness: 0.4 })); return { obj: g, place: () => holdInHand(c, g, "Right", 0.03, 0.4) }; },
+  feed: c => { const g = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.2, 12, 1, true), fxMat(0x8a9096, { metalness: 0.6, side: THREE.DoubleSide })); return { obj: g, place: () => holdInHand(c, g, "Left", 0.05) }; },
+  carry: c => { const g = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.36, 0.4), fxMat(0xb08a5a, { roughness: 0.9 })); return { obj: g, place: () => { const a = boneLocal(c, "RightHand", fxV1), b = boneLocal(c, "LeftHand", fxV2); if (!a || !b) return false; g.position.copy(a).add(b).multiplyScalar(0.5); g.position.z += 0.12; g.position.y += 0.06; g.rotation.set(0, 0, 0); return true; } }; },
+  shop: c => { const g = new THREE.Group(); for (const [x, col] of [[-0.22, 0xff6a8a], [0.22, 0x46b6ff]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.1), fxMat(col, { roughness: 0.8 })); b.position.x = x; g.add(b); } return { obj: g, place: () => { const a = boneLocal(c, "RightHand", fxV1), b = boneLocal(c, "LeftHand", fxV2); if (!a || !b) return false; g.children[0].position.copy(a).y -= 0.16; g.children[1].position.copy(b).y -= 0.16; return true; } }; },
+  queue: c => { const g = new THREE.Group(), m = fxMat(0x2a5a8a, { roughness: 0.4 }); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.55, 0.22), m)); const h = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 5), fxMat(0x888888, { metalness: 0.8 })); h.position.y = 0.5; g.add(h);
+    return { obj: g, place: () => { const a = boneLocal(c, "RightHand", fxV1); if (!a) return false; g.position.set(a.x - 0.05, 0.3, a.z + 0.05); g.rotation.set(0, 0, 0); return true; } }; },
+  weld: c => { const g = new THREE.Group(), torch = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.012, 0.22, 8), fxMat(0x3a3d42, { metalness: 0.7 })); torch.position.y = 0.11; g.add(torch);
+    const spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxGlowTex(), color: 0xbfe8ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); spark.position.y = 0.25; spark.scale.setScalar(0.35); g.add(spark);
+    return { obj: g, place: () => holdInHand(c, g, "Right", 0.02, -0.2), tick: t => { const f = Math.random(); spark.material.opacity = f < 0.15 ? 0.2 : 0.7 + 0.3 * f; spark.scale.setScalar(0.2 + 0.25 * f); } }; },
+  flashlight: c => { const g = new THREE.Group(), body = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.2, 8), fxMat(0x1a1a1a, { metalness: 0.5 })); body.position.y = 0.1; g.add(body);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.9, 5, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff4d0, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); cone.rotation.x = Math.PI; cone.position.y = 2.7; g.add(cone);
+    return { obj: g, place: () => holdInHand(c, g, "Right", 0.02, 0.05) }; },
+  marshal: c => { const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0xff8a1a, emissive: 0xff6a00, emissiveIntensity: 1.6 }); for (let i = 0; i < 2; i++) { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.4, 8), m); s.position.y = 0.2; const w = new THREE.Group(); w.add(s); g.add(w); }
+    return { obj: g, place: () => holdInHand(c, g.children[0], "Right", 0.0) && holdInHand(c, g.children[1], "Left", 0.0) }; },
+};
+const EMOTE_FX = {
+  ifyouknow(c) { // une rose dans la main tendue, quelques pétales qui tombent
+    const g = new THREE.Group(), stemM = fxMat(0x2e6a2a), petalM = fxMat(0xb0101e, { roughness: 0.45, side: THREE.DoubleSide });
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.006, 0.34, 6), stemM); stem.position.y = 0.12; g.add(stem); g.scale.setScalar(1.25);
+    for (const [y, r] of [[0.1, 0.6], [0.2, -2.2]]) { const lf = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 4), stemM); lf.scale.set(1, 0.25, 0.5); lf.position.set(Math.cos(r) * 0.02, y, Math.sin(r) * 0.02); lf.rotation.z = r; g.add(lf); }
+    const bloom = new THREE.Group(); bloom.position.y = 0.3; g.add(bloom);
+    for (let i = 0; i < 9; i++) { const p = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 6, 0, Math.PI), petalM); const a = i / 9 * Math.PI * 2; p.position.set(Math.cos(a) * 0.012, 0.01 + (i % 3) * 0.008, Math.sin(a) * 0.012); p.rotation.set(-0.5 - (i % 3) * 0.25, a, 0); p.scale.setScalar(0.75 + (i % 3) * 0.18); bloom.add(p); }
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), petalM); core.position.y = 0.025; bloom.add(core);
+    c.root.add(g);
+    const petals = [], pg = new THREE.PlaneGeometry(0.03, 0.025);
+    for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(pg, petalM); m.visible = false; c.root.add(m); petals.push({ m, t: -i * 1.3, v: new THREE.Vector3() }); }
+    return {
+      update(t, dt) {
+        g.visible = holdInHand(c, g, "Right", 0.04, 0.35);
+        for (const p of petals) { p.t += dt; if (p.t < 0) continue; if (!p.m.visible) { p.m.visible = true; bloom.getWorldPosition(fxV1); c.root.worldToLocal(p.m.position.copy(fxV1)); p.v.set((Math.random() - 0.5) * 0.15, -0.28, (Math.random() - 0.5) * 0.15); }
+          p.m.position.addScaledVector(p.v, dt); p.m.position.x += Math.sin(p.t * 3 + p.v.x * 30) * 0.004; p.m.rotation.x += dt * 2.3; p.m.rotation.z += dt * 1.7;
+          if (p.m.position.y < 0.02) { p.m.visible = false; p.t = -1.5 - Math.random() * 1.5; } }
+      },
+      dispose() { disposeTree(g); for (const p of petals) p.m.removeFromParent(); pg.dispose(); petalM.dispose(); },
+    };
+  },
+  x2x4x8(c) { // colonne de lumière venue du ciel, anneau au sol, étincelles qui montent
+    const g = new THREE.Group(); c.root.add(g);
+    const cv = document.createElement("canvas"); cv.width = 4; cv.height = 128; const cx = cv.getContext("2d"), gr = cx.createLinearGradient(0, 128, 0, 0);
+    gr.addColorStop(0, "rgba(255,250,220,0)"); gr.addColorStop(0.1, "rgba(255,246,200,0.55)"); gr.addColorStop(0.6, "rgba(255,240,190,0.2)"); gr.addColorStop(1, "rgba(255,240,200,0)"); cx.fillStyle = gr; cx.fillRect(0, 0, 4, 128);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const beamM = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, opacity: 0 });
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 16, 28, 1, true), beamM); beam.position.y = 8; g.add(beam);
+    const ringM = new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.75, 40), ringM); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
+    const sparks = []; for (let i = 0; i < 26; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxGlowTex(), color: 0xfff0b0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })); s.scale.setScalar(0.08 + Math.random() * 0.06); g.add(s); sparks.push({ s, a: Math.random() * 6.28, r: 0.2 + Math.random() * 0.7, y: Math.random() * 6, v: 0.8 + Math.random() * 1.4 }); }
+    const D = EMOTE_DUR.x2x4x8;
+    return {
+      update(t, dt) {
+        const on = smooth(Math.min(1, t / 1.2)) * smooth(Math.min(1, Math.max(0, D - t) / 0.8));
+        beamM.opacity = 0.5 * on; beam.rotation.y += dt * 0.3; ringM.opacity = 0.7 * on; ring.scale.setScalar(1 + 0.12 * Math.sin(t * 3));
+        for (const p of sparks) { p.y += p.v * dt; p.a += dt * 0.8; if (p.y > 7) p.y = 0; p.s.position.set(Math.cos(p.a) * p.r, p.y, Math.sin(p.a) * p.r); p.s.material.opacity = on * Math.min(1, p.y) * (1 - p.y / 7); }
+      },
+      dispose() { disposeTree(g); tex.dispose(); for (const p of sparks) p.s.material.dispose(); },
+    };
+  },
+  longwayhome(c) { // moto (sous le personnage), lunettes noires ; les roues tournent, le pot d'échappement fume, la route défile
+    const bike = new THREE.Group(), body = fxMat(0x141518, { metalness: 0.6, roughness: 0.35 }), chrome = fxMat(0xd8dde2, { metalness: 1, roughness: 0.18 }), tire = fxMat(0x0c0c0c, { roughness: 0.9 }),
+      red = fxMat(0x9a1418, { metalness: 0.5, roughness: 0.3 }), lamp = fxMat(0xfff4d0, { emissive: 0xfff0c0, emissiveIntensity: 2 }), seat = fxMat(0x2a1a12, { roughness: 0.8 });
+    const wheels = [];
+    for (const z of [-0.72, 0.68]) { const w = new THREE.Group(); w.position.set(0, 0.33, z); const tr = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.075, 10, 28), tire); tr.rotation.y = Math.PI / 2; w.add(tr);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 20), chrome); rim.rotation.z = Math.PI / 2; w.add(rim);
+      for (let i = 0; i < 6; i++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.36, 0.025), body); sp.rotation.x = i / 6 * Math.PI; w.add(sp); }
+      bike.add(w); wheels.push(w); }
+    const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; bike.add(o); return o; };
+    add(new THREE.BoxGeometry(0.16, 0.2, 0.9), body, 0, 0.55, -0.05, 0.12); // cadre
+    add(new THREE.SphereGeometry(0.19, 16, 10), red, 0, 0.78, 0.22).scale.set(0.9, 0.6, 1.35); // réservoir
+    add(new THREE.BoxGeometry(0.24, 0.08, 0.5), seat, 0, 0.78, -0.3); // selle
+    add(new THREE.CylinderGeometry(0.025, 0.025, 0.55, 8), chrome, 0, 0.62, 0.55, 0.45); // fourche
+    add(new THREE.CylinderGeometry(0.018, 0.018, 0.72, 8), chrome, 0, 1.0, 0.52, 0, 0, Math.PI / 2); // guidon
+    add(new THREE.CylinderGeometry(0.09, 0.07, 0.08, 14), chrome, 0, 0.88, 0.7, Math.PI / 2); add(new THREE.CircleGeometry(0.075, 16), lamp, 0, 0.88, 0.745); // phare
+    const pipe = add(new THREE.CylinderGeometry(0.045, 0.05, 0.75, 10), chrome, 0.17, 0.32, -0.45, Math.PI / 2 - 0.12);
+    add(new THREE.BoxGeometry(0.3, 0.26, 0.32), body, 0, 0.42, 0.05); // moteur
+    add(new THREE.BoxGeometry(0.05, 0.03, 0.16), chrome, -0.24, 0.36, 0.1); add(new THREE.BoxGeometry(0.05, 0.03, 0.16), chrome, 0.24, 0.36, 0.1); // repose-pieds
+    c.root.add(bike);
+    const glasses = sunglasses(); onHead(c, glasses, 0.125, 0.14);
+    const puffs = []; for (let i = 0; i < 8; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxGlowTex(), color: 0x9a9a9a, transparent: true, depthWrite: false, opacity: 0 })); bike.add(s); puffs.push({ s, t: -i * 0.18 }); }
+    const lines = []; const lm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false });
+    for (let i = 0; i < 7; i++) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.01, 0.9), lm); l.position.set((i % 2 ? 1 : -1) * (0.6 + Math.random() * 0.9), 0.02, -3 + i); bike.add(l); lines.push(l); }
+    const D = EMOTE_DUR.longwayhome;
+    return {
+      update(t, dt) {
+        const on = smooth(Math.min(1, t / 0.4)) * smooth(Math.min(1, Math.max(0, D - t) / 0.35)), cor = Math.sin(t * 0.55) * 0.12;
+        bike.visible = on > 0.02; bike.scale.setScalar(0.6 + 0.4 * on); bike.rotation.z = cor * on; bike.position.y = Math.sin(t * 55) * 0.003;
+        for (const w of wheels) w.rotation.x += dt * 22;
+        for (const p of puffs) { p.t += dt; if (p.t < 0) continue; const k = p.t / 1.4; if (k > 1) { p.t = 0; continue; } p.s.position.set(0.2 + k * 0.1, 0.3 + k * 0.35, -0.85 - k * 1.6); p.s.scale.setScalar(0.12 + k * 0.5); p.s.material.opacity = 0.35 * (1 - k) * on; }
+        for (const l of lines) { l.position.z -= dt * 14; if (l.position.z < -4) l.position.z += 7; l.material.opacity = 0.35 * on; }
+      },
+      dispose() { disposeTree(bike); disposeTree(glasses); },
+    };
+  },
+  check(c) { // balles au ralenti qui frôlent le danseur (il les esquive)
+    const g = new THREE.Group(); c.root.add(g);
+    const brass = fxMat(0xc89a3a, { metalness: 0.9, roughness: 0.25 }), wakeM = new THREE.MeshBasicMaterial({ color: 0xdfe8ff, transparent: true, opacity: 0.25, depthWrite: false, blending: THREE.AdditiveBlending });
+    const shots = [];
+    for (let i = 0; i < 3; i++) {
+      const b = new THREE.Group(), slug = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.04, 8), brass); slug.rotation.x = Math.PI / 2; b.add(slug);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.025, 8), brass); tip.rotation.x = Math.PI / 2; tip.position.z = 0.032; b.add(tip);
+      const wake = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.05, 1.2, 10, 1, true), wakeM); wake.rotation.x = Math.PI / 2; wake.position.z = -0.62; b.add(wake);
+      for (let r = 0; r < 3; r++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.03 + r * 0.03, 0.003, 4, 20), wakeM); ring.position.z = -0.15 - r * 0.28; b.add(ring); }
+      g.add(b); shots.push({ b, t: -i * 2.6, y: 1.0 + i * 0.35, x: (i - 1) * 0.55 });
+    }
+    return {
+      update(t, dt) { for (const s of shots) { s.t += dt; if (s.t < 0) { s.b.visible = false; continue; } const k = s.t / 4.5; if (k > 1) { s.t = -Math.random() * 2; s.y = 0.9 + Math.random() * 0.9; s.x = (Math.random() - 0.5) * 1.3; continue; } s.b.visible = true; s.b.position.set(s.x, s.y, 5 - k * 10); s.b.rotation.z += dt * 3; } },
+      dispose() { disposeTree(g); wakeM.dispose(); },
+    };
+  },
+  hula(c) {
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.022, 8, 40), fxMat(0xff3a8a, { roughness: 0.4 })); c.root.add(hoop);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.024, 6, 40, Math.PI / 3), fxMat(0xffe14a)); hoop.add(band);
+    return {
+      update(t) { const p = boneLocal(c, "Hips", fxV1); if (!p) return; const a = t * 9; hoop.position.set(p.x + Math.cos(a) * 0.12, p.y + 0.08 + Math.sin(a * 2) * 0.02, p.z + Math.sin(a) * 0.12); hoop.rotation.set(Math.PI / 2 + Math.sin(a) * 0.18, 0, Math.cos(a) * 0.18); band.rotation.z = -a; },
+      dispose() { disposeTree(hoop); },
+    };
+  },
+  lasso(c) {
+    const rope = fxMat(0xc8a060, { roughness: 0.9 }), loop = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.012, 6, 32), rope); c.root.add(loop);
+    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 5), rope); c.root.add(line);
+    return {
+      update(t, dt) {
+        const p = boneLocal(c, "RightHand", fxV1); if (!p) return; const thr = Math.max(0, Math.min(1, (t - 3.25) / 0.45));
+        const a = t * 9, center = fxV2.set(p.x + Math.cos(a) * 0.25 * (1 - thr), p.y + 0.25 + 0.2 * (1 - thr) - thr * 0.6, p.z + 0.2 + thr * 4.5);
+        loop.position.copy(center); loop.rotation.set(Math.PI / 2 - 0.25 * (1 - thr), a * (1 - thr), 0); loop.scale.setScalar(1 + thr * 0.4);
+        const d = fxV3.copy(center).sub(p), L = d.length(); line.position.copy(p).addScaledVector(d, 0.5); line.scale.set(1, L, 1); line.quaternion.setFromUnitVectors(FX_UP, d.normalize());
+      },
+      dispose() { disposeTree(loop); disposeTree(line); },
+    };
+  },
+  s0_trophee(c) { // trophée doré au-dessus de la tête, entre les deux mains
+    const gold = fxMat(0xf2c040, { metalness: 1, roughness: 0.2, emissive: 0x3a2800, emissiveIntensity: 0.4 }), g = new THREE.Group();
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.06, 0.2, 20, 1, true), gold); cup.position.y = 0.26; cup.material.side = THREE.DoubleSide; g.add(cup);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.12, 10), gold); stem.position.y = 0.1; g.add(stem);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.16), fxMat(0x2a1a10, { roughness: 0.5 })); base.position.y = 0.02; g.add(base);
+    for (const x of [-1, 1]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 16, Math.PI), gold); h.position.set(x * 0.14, 0.27, 0); h.rotation.z = x * -Math.PI / 2; g.add(h); }
+    const star = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxGlowTex(), color: 0xfff0a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.6 })); star.position.y = 0.3; star.scale.setScalar(0.6); g.add(star);
+    c.root.add(g);
+    return {
+      update(t) { const a = boneLocal(c, "RightHand", fxV1), b = boneLocal(c, "LeftHand", fxV2); if (!a || !b) return; g.position.copy(a).add(b).multiplyScalar(0.5); g.position.y += 0.02; g.rotation.y = Math.sin(t * 1.5) * 0.3; star.material.opacity = 0.4 + 0.3 * Math.sin(t * 6); },
+      dispose() { disposeTree(g); },
+    };
+  },
+  s0_parade(c) { // confettis
+    const g = new THREE.Group(); c.root.add(g); const geo = new THREE.PlaneGeometry(0.05, 0.03), bits = [];
+    const cols = [0x7af0ff, 0xff6ad5, 0xffe14a, 0x4fd18b, 0xffffff];
+    for (let i = 0; i < 40; i++) { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: cols[i % cols.length], side: THREE.DoubleSide })); g.add(m); bits.push({ m, p: new THREE.Vector3((Math.random() - 0.5) * 2.5, 2.4 + Math.random() * 2, (Math.random() - 0.5) * 2.5), s: 0.4 + Math.random() * 0.5, r: Math.random() * 6 }); }
+    return {
+      update(t, dt) { for (const b of bits) { b.p.y -= b.s * dt; b.r += dt * 4; if (b.p.y < 0) b.p.y = 2.6 + Math.random(); b.m.position.set(b.p.x + Math.sin(t * 2 + b.r) * 0.1, b.p.y, b.p.z); b.m.rotation.set(b.r, b.r * 0.7, 0); } },
+      dispose() { for (const b of bits) b.m.material.dispose(); disposeTree(g); geo.dispose(); },
+    };
+  },
+};
+for (const [k, make] of Object.entries(ACT_FX)) EMOTE_FX[k] = c => {
+  const P = make(c); c.root.add(P.obj); P.obj.visible = false;
+  return { update(t) { P.obj.visible = P.place() !== false; P.tick?.(t); }, dispose() { disposeTree(P.obj); } };
+};
 const MOVING = new Set(["walk", "run", "sprint", "jump", "fall", "climb", "crouchwalk", "slide"]);
 
 // Directions dans l'espace du personnage : il regarde vers +Z, sa droite est -X.
@@ -183,6 +401,116 @@ function emotePose(id, t) {
     case "selfie": { // téléphone tendu au-dessus, pose, tête penchée, signe V
       const k = env;
       return { arms: { R: [mix(RR, V(-0.25, 0.55, 0.8), k), mix(RF, V(-0.1, 0.6, 0.8), k)], L: [mix(LR, V(0.45, -0.1, 0.6), k), mix(LF, V(-0.2, 0.9, 0.3), k)] }, head: [0.3 * k, -0.3 * k], spine: [-0.08 * k, -0.15 * k], roll: 0.1 * k }; }
+    // ---- spéciales de la semaine (avec leur musique) ----
+    case "ifyouknow": { // un genou à terre, une rose tendue, abattu, la tête basse ; respiration lourde
+      const on = smooth(Math.min(1, t / 0.9)) * out, br = s(t * 1.6), sob = Math.max(0, s(t * 0.7)) ** 3;
+      return { drop: 0.47 * on, arms: { R: [mix(RR, V(-0.22, -0.42, 0.88), on), mix(RF, V(-0.02, -0.28 - 0.04 * br, 0.96), on)], L: [mix(LR, V(0.3, -0.85, 0.4), on), mix(LF, V(-0.1, -0.85, 0.5), on)] },
+        legs: { R: [V(-0.14, -0.12 * on - (1 - on), 0.99 * on), V(0, -1, 0.06)], L: [V(0.12, -1, 0.05), V(0, -0.2 * on - (1 - on), -0.98 * on)] },
+        head: [(-0.6 - 0.05 * br - 0.1 * sob) * on, 0.06 * s(t * 0.4)], spine: [(0.28 + 0.03 * br) * on, -0.05], pitch: 0.06 * on, bob: 0.01 * br }; }
+    case "x2x4x8": { // il s'élève, les yeux vers le ciel, les bras tendus vers la lumière comme pour la rejoindre
+      const rise = smooth(Math.min(1, t / (D * 0.85))) * out, reach = 0.5 + 0.5 * s(t * 2.1), sw = s(t * 0.9);
+      return { bob: 1.15 * rise + 0.04 * s(t * 2.4), arms: { R: [mix(RR, V(-0.25, 0.9, 0.3 + 0.1 * reach), inn), mix(RF, V(-0.12, 0.98, 0.15 + 0.15 * reach), inn)], L: [mix(LR, V(0.25, 0.85 + 0.1 * reach, 0.3), inn), mix(LF, V(0.12, 0.98, 0.25 - 0.1 * reach), inn)] },
+        legs: { R: [V(-0.08, -1, 0.12 + 0.08 * sw), V(0, -1, -0.25)], L: [V(0.08, -1, 0.05 - 0.08 * sw), V(0, -1, -0.35)] }, head: [0.9 * inn, 0.08 * sw], spine: [-0.18 * inn, 0], pitch: -0.1 * inn, spin: 0.35 * sw * rise }; }
+    case "longwayhome": { // sur la moto, lunettes noires, le regard droit devant ; la moto vibre et s'incline dans les virages
+      const on = smooth(Math.min(1, t / 0.4)) * out, vib = s(t * 55) * 0.004, cor = s(t * 0.55) * 0.12;
+      return { drop: 0.12 * on, bob: vib, arms: { R: [mix(RR, V(-0.32, -0.45, 0.83), on), mix(RF, V(-0.05, -0.3, 0.95), on)], L: [mix(LR, V(0.32, -0.45, 0.83), on), mix(LF, V(0.05, -0.3, 0.95), on)] },
+        legs: { R: [V(-0.22, -0.5 * on - (1 - on), 0.84 * on), V(0, -0.95, -0.3 * on)], L: [V(0.22, -0.5 * on - (1 - on), 0.84 * on), V(0, -0.95, -0.3 * on)] },
+        head: [0.12 * on, -cor * 0.4], spine: [0.3 * on, 0], roll: cor * on }; }
+    case "check": { // danse au ralenti : ondulations lentes et esquives (penché en arrière, pas de côté)
+      const ph = (t * 0.32) % 4, i = Math.floor(ph), k = smooth(ph - i), sl = s(t * 1.15), on = env;
+      const dodge = i === 1 ? s(k * Math.PI) : 0, side = i === 3 ? s(k * Math.PI) : 0, low = i === 2 ? s(k * Math.PI) : 0;
+      return { arms: { R: [V(-0.6 - 0.2 * dodge, 0.1 + 0.4 * sl + 0.5 * dodge, 0.35 - 0.3 * dodge), V(-0.3, 0.5 + 0.4 * sl, 0.6)], L: [V(0.55, -0.2 - 0.3 * sl + 0.6 * dodge, 0.5), V(0.4, 0.3 - 0.4 * sl, 0.7)] },
+        legs: { R: [V(-0.18 - 0.2 * side, -1, 0.15 + 0.25 * dodge), V(0, -1, -0.2 - 0.3 * low)], L: [V(0.18, -1, 0.1 - 0.3 * dodge), V(0, -1, -0.2 - 0.3 * low)] },
+        head: [0.1 + 0.35 * dodge - 0.2 * low, 0.25 * sl], spine: [0.08 * sl - 0.2 * dodge + 0.3 * low, 0.3 * sl], pitch: (-0.85 * dodge + 0.25 * low) * on, roll: (0.35 * side + 0.05 * sl) * on,
+        sway: (0.35 * s(t * 0.6) + 0.5 * side) * on, drop: (0.22 * low + 0.1 * dodge) * on, bob: 0.02 * sl }; }
+    // ---- boutique ----
+    case "twist": { const b = t * 7, k = s(b); return { spin: 0.55 * k * env, legs: { R: [V(-0.15, -1, 0.25), V(0, -1, -0.35)], L: [V(0.15, -1, 0.25), V(0, -1, -0.35)] }, drop: 0.12 * env + 0.04 * Math.abs(k),
+      arms: { R: [V(-0.6, -0.3, 0.5 - 0.4 * k), V(-0.2, 0.3, 0.9)], L: [V(0.6, -0.3, 0.5 + 0.4 * k), V(0.2, 0.3, 0.9)] }, head: [0.1, -0.35 * k], spine: [0.1, -0.4 * k] }; }
+    case "lasso": { // le bras tourne au-dessus de la tête, puis lance
+      const throwK = smooth(Math.max(0, Math.min(1, (t - 3.2) / 0.35))), a = t * 9;
+      return { arms: { R: [mix(V(-0.3, 0.95, 0.1), V(-0.2, 0.3, 0.95), throwK), mix(V(-0.2 + 0.25 * c(a), 0.85, 0.25 * s(a)), V(-0.05, 0.2, 1), throwK)], L: [mix(LR, V(0.45, -0.5, 0.6), env), mix(LF, V(-0.2, -0.2, 0.95), env)] },
+        legs: { R: [V(-0.22, -1, 0.1), V(0, -1, -0.1)], L: [V(0.22, -1, -0.1), V(0, -1, -0.1)] }, head: [0.25 - 0.2 * throwK, 0], spine: [-0.05 + 0.2 * throwK, -0.2 * throwK], bob: 0.02 * Math.abs(s(t * 4.5)) }; }
+    case "mime": { // les mains à plat sur une vitre invisible, qui glissent pour en trouver le bord
+      const m = s(t * 1.4), up = s(t * 0.9);
+      return { arms: { R: [mix(RR, V(-0.35, 0.1 + 0.25 * up, 0.92), env), mix(RF, V(0.15, 0.55 + 0.2 * up, 0.82), env)], L: [mix(LR, V(0.35, 0.1 - 0.25 * up, 0.92), env), mix(LF, V(-0.15, 0.55 - 0.2 * up, 0.82), env)] },
+        sway: 0.25 * m * env, head: [0.05, -0.3 * m], spine: [0.08, 0.15 * m], roll: 0.06 * m }; }
+    case "sprintplace": { const b = t * 13, k = s(b); return { arms: { R: [V(-0.25, -0.5, 0.7 * k), V(-0.1, 0.5, 0.85)], L: [V(0.25, -0.5, -0.7 * k), V(0.1, 0.5, 0.85)] },
+      legs: { R: [V(-0.12, -0.6 + 0.4 * Math.max(0, k), 0.8 * Math.max(0, k)), V(0, -1, -0.4)], L: [V(0.12, -0.6 + 0.4 * Math.max(0, -k), 0.8 * Math.max(0, -k)), V(0, -1, -0.4)] },
+      bob: 0.06 * Math.abs(k), head: [0.05, 0], spine: [0.12, 0.12 * k], pitch: 0.08 }; }
+    case "hula": { const a = t * 9; return { arms: { R: [mix(RR, V(-0.45, 0.85, 0.15), env), mix(RF, V(0.1, 1, 0.1), env)], L: [mix(LR, V(0.45, 0.85, 0.15), env), mix(LF, V(-0.1, 1, 0.1), env)] },
+      legs: { R: [V(-0.15, -1, 0.1), V(0, -1, -0.15)], L: [V(0.15, -1, 0.1), V(0, -1, -0.15)] }, roll: 0.12 * s(a) * env, pitch: 0.1 * c(a) * env, sway: 0.08 * s(a), head: [0.1, -0.1 * s(a)], drop: 0.05 }; }
+    case "salto": { // élan, salto arrière, réception
+      const crouch = Math.max(0, 1 - Math.abs(t - 0.2) / 0.2), fl = Math.max(0, Math.min(1, (t - 0.3) / 0.75)), air = s(fl * Math.PI), land = Math.max(0, 1 - Math.abs(t - 1.15) / 0.2);
+      return { pitch: -fl * Math.PI * 2, bob: 1.05 * air, drop: 0.35 * crouch + 0.3 * land, legs: { R: [V(-0.12, -0.4 - 0.6 * (1 - air), 0.9 * air + 0.1), V(0, -1, -0.8 * air)], L: [V(0.12, -0.4 - 0.6 * (1 - air), 0.9 * air + 0.1), V(0, -1, -0.8 * air)] },
+        arms: { R: [V(-0.35, 0.8 - 1.2 * crouch, 0.3), V(-0.1, 0.9 - crouch, 0.3)], L: [V(0.35, 0.8 - 1.2 * crouch, 0.3), V(0.1, 0.9 - crouch, 0.3)] }, head: [0.2 * air, 0] }; }
+    // ---- quêtes ----
+    case "dab": { const k = env * (t < 1.2 ? smooth(Math.min(1, t / 0.25)) : smooth(Math.max(0, Math.min(1, (t - 1.45) / 0.2)))), side = t < 1.3 ? 1 : -1;
+      return { arms: { R: [mix(RR, side > 0 ? V(-0.75, 0.55, 0.2) : V(0.2, 0.25, 0.95), k), mix(RF, side > 0 ? V(-0.8, 0.5, 0.1) : V(0.85, 0.35, -0.1), k)], L: [mix(LR, side > 0 ? V(-0.2, 0.25, 0.95) : V(0.75, 0.55, 0.2), k), mix(LF, side > 0 ? V(-0.85, 0.35, -0.1) : V(0.8, 0.5, 0.1), k)] },
+        head: [-0.45 * k, -0.55 * side * k], spine: [0.15 * k, -0.15 * side * k] }; }
+    case "fingerguns": { const pew = Math.max(0, s(t * 9)) ** 4, blow = smooth(Math.max(0, (t - 2.1) / 0.3)) * out;
+      return { arms: { R: [mix(RR, V(-0.25, 0.05, 0.97), env), mix(RF, mix(V(-0.05, 0.1 + 0.3 * pew, 0.99), V(0.5, 0.75, 0.3), blow), env)], L: [mix(LR, V(0.25, 0.05, 0.97), env * (1 - blow)), mix(LF, V(0.05, 0.1 + 0.3 * pew, 0.99), env * (1 - blow))] },
+        head: [0.05 - 0.15 * blow, -0.15 * blow], spine: [-0.05, 0.1 * s(t * 2)], bob: 0.02 * pew, roll: 0.05 * s(t * 3) }; }
+    case "airpiano": { const a = s(t * 2.2), f = s(t * 17);
+      return { arms: { R: [mix(RR, V(-0.25, -0.45, 0.86), env), mix(RF, V(-0.2 + 0.35 * a, -0.05 + 0.08 * Math.max(0, f), 0.95), env)], L: [mix(LR, V(0.25, -0.45, 0.86), env), mix(LF, V(0.2 + 0.35 * a, -0.05 + 0.08 * Math.max(0, -f), 0.95), env)] },
+        head: [-0.15 + 0.12 * Math.abs(s(t * 4.4)), 0.3 * a], spine: [0.15, 0.25 * a], sway: 0.1 * a, drop: 0.05 }; }
+    case "karate": { const ph = Math.floor(t / 1.1) % 4, k = s(Math.min(1, (t % 1.1) / 0.35) * Math.PI / 2) * env;
+      const pose = [ // coup de poing, blocage haut, coup de pied, salut
+        { arms: { R: [V(-0.15, 0.1, 1), V(-0.05, 0.1, 1)], L: [V(0.3, -0.4, 0.6), V(-0.4, 0.5, 0.6)] }, spine: [0.1, -0.35], legs: { R: [V(-0.3, -1, -0.2), V(0, -1, -0.1)], L: [V(0.3, -1, 0.3), V(0, -1, -0.1)] }, drop: 0.18 },
+        { arms: { R: [V(-0.5, 0.65, 0.5), V(0.7, 0.6, 0.3)], L: [V(0.3, -0.4, 0.7), V(-0.3, 0.6, 0.6)] }, spine: [0, 0.3], legs: { R: [V(-0.3, -1, 0.2), V(0, -1, -0.1)], L: [V(0.3, -1, -0.2), V(0, -1, -0.1)] }, drop: 0.18 },
+        { arms: { R: [V(-0.4, -0.3, 0.6), V(0.3, 0.6, 0.6)], L: [V(0.4, -0.3, 0.6), V(-0.3, 0.6, 0.6)] }, spine: [-0.2, -0.2], legs: { R: [V(-0.1, 0.1, 1), V(0, 0.15, 1)], L: [V(0.15, -1, 0), V(0, -1, -0.1)] }, roll: -0.15 },
+        { arms: { R: [V(-0.2, -0.2, 0.95), V(0.6, 0.6, 0.5)], L: [V(0.2, -0.2, 0.95), V(-0.6, 0.6, 0.5)] }, pitch: 0.35, head: [-0.3, 0] },
+      ][ph];
+      return { ...pose, arms: { R: [mix(RR, pose.arms.R[0], k), mix(RF, pose.arms.R[1], k)], L: [mix(LR, pose.arms.L[0], k), mix(LF, pose.arms.L[1], k)] }, drop: (pose.drop || 0) * k, pitch: (pose.pitch || 0) * k, roll: (pose.roll || 0) * k }; }
+    case "slowclap": { const k = 0.5 + 0.5 * s(t * 3.2 - 1.6), cl = k > 0.97 ? 1 : 0;
+      return { arms: { R: [mix(RR, V(-0.3, -0.35, 0.88), env), mix(RF, V(0.15 + 0.5 * k, 0.3, 0.85), env)], L: [mix(LR, V(0.3, -0.35, 0.88), env), mix(LF, V(-0.15 - 0.5 * k, 0.3, 0.85), env)] },
+        head: [-0.05 - 0.05 * cl, 0.15], spine: [-0.06, 0], roll: 0.04 }; }
+    case "yoga": { const tree = t < 3.4, k = tree ? smooth(Math.min(1, t / 0.8)) : smooth(Math.min(1, (t - 3.4) / 0.8)), br = s(t * 1.2);
+      return tree ? { arms: { R: [mix(RR, V(-0.15, 0.95, 0.1), k), mix(RF, V(0.35, 0.92, 0.1), k)], L: [mix(LR, V(0.15, 0.95, 0.1), k), mix(LF, V(-0.35, 0.92, 0.1), k)] },
+          legs: { R: [V(-0.1, -1, 0.02), V(0, -1, 0)], L: [V(0.55, -0.6 * k - (1 - k), 0.3 * k), V(-0.75, -0.65, 0.1)] }, head: [0.05 * br, 0], bob: 0.01 * br, sway: 0.03 * br }
+        : { arms: { R: [mix(RR, V(-1, 0.1, 0.05), k * out), mix(RF, V(-1, 0.1, 0.05), k * out)], L: [mix(LR, V(1, 0.1, 0.05), k * out), mix(LF, V(1, 0.1, 0.05), k * out)] },
+          legs: { R: [V(-0.6, -0.8, 0.1), V(-0.1, -1, 0)], L: [V(0.5, -0.6, 0.6), V(0, -1, -0.05)] }, drop: 0.25 * k * out, head: [0, 0.7 * k * out], spine: [0, 0.2], sway: 1.2 * k * out }; }
+    // ---- passe de combat ----
+    case "s0_parade": { const step = s(t * 6), sal = t > 2.5 && t < 4 ? smooth(Math.min(1, (t - 2.5) / 0.2)) * smooth(Math.min(1, (4 - t) / 0.2)) : 0;
+      return { arms: { R: [mix(V(-0.2, -0.6, 0.6 * step), V(-0.85, 0.1, 0.5), sal), mix(V(0, -0.2, 0.95), V(0.75, 0.55, 0.25), sal)], L: [V(0.2, -0.95, -0.25 * step), V(0.1, -0.9, 0.3)] },
+        legs: { R: [V(-0.12, -0.55 + 0.45 * Math.max(0, -step), 0.75 * Math.max(0, step)), V(0, -1, -0.2)], L: [V(0.12, -0.55 + 0.45 * Math.max(0, step), 0.75 * Math.max(0, -step)), V(0, -1, -0.2)] },
+        head: [0.12, 0], spine: [-0.12, 0], bob: 0.04 * Math.abs(step) }; }
+    case "s0_trophee": { const lift = smooth(Math.min(1, t / 0.6)) * out, pump = 0.5 + 0.5 * s(t * 5);
+      return { arms: { R: [mix(RR, V(-0.3, 0.85 + 0.1 * pump, 0.3), lift), mix(RF, V(0.35, 0.92, 0.15), lift)], L: [mix(LR, V(0.3, 0.85 + 0.1 * pump, 0.3), lift), mix(LF, V(-0.35, 0.92, 0.15), lift)] },
+        head: [0.45 * lift, 0.1 * s(t * 2)], spine: [-0.18 * lift, 0], bob: 0.05 * pump * lift }; }
+    // ---- personnages des cartes ----
+    case "pitchfork": { const c = (t * 0.9) % 1, dn = c < 0.35 ? smooth(c / 0.35) : c < 0.55 ? 1 : 1 - smooth((c - 0.55) / 0.45), up = c > 0.55 && c < 0.8 ? s((c - 0.55) / 0.25 * Math.PI) : 0;
+      return { arms: { R: [V(-0.3, -0.5 + 0.3 * up, 0.8), V(0.15, -0.3 - 0.4 * dn + 0.6 * up, 0.9)], L: [V(0.35, -0.65 + 0.4 * up, 0.65), V(-0.1, -0.5 - 0.3 * dn + 0.7 * up, 0.85)] },
+        spine: [0.35 * dn - 0.1 * up, 0.25 * up], head: [-0.25 * dn + 0.1 * up, 0.2 * up], legs: { R: [V(-0.2, -1, -0.15), V(0, -1, -0.1)], L: [V(0.2, -1, 0.3), V(0, -1, -0.1)] }, drop: 0.08 * dn }; }
+    case "feed": { const k = Math.max(0, s(t * 3.2)) ** 2, w = s(t * 0.6);
+      return { arms: { R: [V(-0.45, -0.4 + 0.3 * k, 0.75), V(-0.2 - 0.4 * k, -0.2 + 0.2 * k, 0.9)], L: [V(0.3, -0.55, 0.75), V(-0.45, 0.1, 0.85)] }, head: [-0.35, 0.2 * w], spine: [0.15, 0.25 * w] }; }
+    case "fix": { const k = s(t * 5); return { drop: 0.5, pitch: 0.25, legs: { R: [V(-0.2, -0.3, 0.95), V(0, -1, -0.1)], L: [V(0.2, -1, 0.15), V(0, -0.2, -1)] },
+      arms: { R: [V(-0.25, -0.35, 0.9), V(0.1 + 0.15 * k, -0.25, 0.95)], L: [V(0.25, -0.4, 0.88), V(-0.1, -0.3, 0.95)] }, head: [-0.3, 0.1 * s(t * 0.7)], spine: [0.2, 0] }; }
+    case "carry": return { arms: { R: [V(-0.25, -0.45, 0.85), V(0.25, 0.15, 0.95)], L: [V(0.25, -0.45, 0.85), V(-0.25, 0.15, 0.95)] }, head: [0.05, 0], spine: [-0.08, 0] };
+    case "search": { const k = s(t * 4.5), lv = 0.5 + 0.5 * s(t * 0.9); // le garde palpe de haut en bas
+      return { arms: { R: [V(-0.15, -0.2 - 0.4 * lv, 0.95), V(0.2, -0.1 + 0.08 * k, 0.95)], L: [V(0.15, -0.2 - 0.4 * lv, 0.95), V(-0.2, -0.1 - 0.08 * k, 0.95)] }, spine: [0.3 * lv, 0], head: [-0.3, 0], drop: 0.15 * lv, legs: { R: [V(-0.2, -1, 0.15), V(0, -1, -0.2)], L: [V(0.2, -1, 0.15), V(0, -1, -0.2)] } }; }
+    case "searched": return { arms: { R: [V(-1, 0.05, 0.05), V(-1, 0.1, 0.05)], L: [V(1, 0.05, 0.05), V(1, 0.1, 0.05)] }, head: [0.05, 0.1 * s(t * 0.8)], legs: { R: [V(-0.22, -1, 0), V(0, -1, 0)], L: [V(0.22, -1, 0), V(0, -1, 0)] }, sway: 0.03 * s(t * 1.1) };
+    case "queue": { const look = (t * 0.25) % 2 < 0.35 ? 1 : 0; // attend, regarde sa montre de temps en temps
+      return { arms: { R: [V(-0.22, -0.97, 0.05), V(-0.08, -0.98, 0.1)], L: [mix(LR, V(0.25, -0.5, 0.8), look), mix(LF, V(-0.65, 0.35, 0.65), look)] }, head: [-0.1 - 0.3 * look, 0.15 * s(t * 0.4)], sway: 0.04 * s(t * 0.5), bob: 0.005 * s(t * 1.4) }; }
+    case "desk": { const k = s(t * 11), j = s(t * 13 + 1); return { arms: { R: [V(-0.2, -0.45, 0.86), V(0.15, -0.12 + 0.04 * k, 0.98)], L: [V(0.2, -0.45, 0.86), V(-0.15, -0.12 + 0.04 * j, 0.98)] }, head: [-0.2, 0.25 * s(t * 0.3)], spine: [0.12, 0] }; }
+    case "phone": { const g = s(t * 1.7); return { arms: { R: [V(-0.4, -0.15, 0.55), V(0.55, 0.8, 0.1)], L: [V(0.3, -0.6, 0.6), V(-0.2 + 0.25 * g, 0.2 + 0.2 * g, 0.9)] }, head: [0.05, 0.3 * s(t * 0.5)], sway: 0.12 * s(t * 0.45), bob: 0.01 * Math.abs(g) }; }
+    case "wait": return { arms: { R: [V(-0.25, -0.55, 0.75), V(0.85, 0.15, 0.45)], L: [V(0.25, -0.55, 0.75), V(-0.85, 0.2, 0.45)] }, head: [0.1, 0.35 * s(t * 0.35)], legs: { R: [V(-0.12, -1, 0.05 + 0.08 * Math.max(0, s(t * 6))), V(0, -1, -0.05)], L: [V(0.14, -1, 0), V(0, -1, 0)] }, sway: 0.05 * s(t * 0.4) };
+    case "shop": return { arms: { R: [V(-0.3, -0.9, 0.2), V(-0.15, -0.95, 0.25)], L: [V(0.3, -0.9, 0.2), V(0.15, -0.95, 0.25)] }, head: [0.05 + 0.08 * s(t * 0.5), 0.35 * s(t * 0.3)], spine: [0.08, 0.15 * s(t * 0.3)], sway: 0.05 * s(t * 0.6) };
+    case "talk": { const g = s(t * 2.3), h = s(t * 1.1); return { arms: { R: [V(-0.35, -0.6, 0.65), V(-0.1 + 0.3 * g, 0.1 + 0.2 * h, 0.95)], L: [V(0.3, -0.85, 0.35), V(0.1 - 0.15 * h, -0.4, 0.85)] }, head: [0.05 + 0.08 * Math.abs(g), 0.2 * h], spine: [0, 0.12 * h], bob: 0.01 * Math.abs(g) }; }
+    case "sweep": { const k = s(t * 2.6); return { arms: { R: [V(-0.2, -0.65, 0.7), V(0.3 + 0.4 * k, -0.6, 0.75)], L: [V(0.3, -0.45, 0.82), V(-0.05 + 0.4 * k, -0.4, 0.9)] }, spine: [0.2, 0.3 * k], head: [-0.25, 0.25 * k], sway: 0.12 * k }; }
+    case "warm": { const r = s(t * 7) * 0.08; return { arms: { R: [V(-0.25, -0.4, 0.88), V(0.2 + r, -0.1, 0.97)], L: [V(0.25, -0.4, 0.88), V(-0.2 + r, -0.1, 0.97)] }, head: [-0.2, 0.15 * s(t * 0.4)], spine: [0.15, 0], drop: 0.04, sway: 0.03 * s(t * 0.7) }; }
+    case "mourn": { const br = s(t * 1.2); return { arms: { R: [V(-0.15, -0.75, 0.6), V(0.4, -0.35, 0.85)], L: [V(0.15, -0.75, 0.6), V(-0.4, -0.35, 0.85)] }, head: [-0.6 + 0.03 * br, 0], spine: [0.18, 0], bob: 0.006 * br }; }
+    case "dig": { const c = (t * 0.7) % 1, push = c < 0.4 ? smooth(c / 0.4) : 1, lift = c > 0.4 ? s((c - 0.4) / 0.6 * Math.PI) : 0;
+      return { arms: { R: [V(-0.25, -0.6 + 0.6 * lift, 0.75), V(0.1, -0.5 + 0.8 * lift, 0.85)], L: [V(0.25, -0.75 + 0.3 * lift, 0.6), V(-0.15, -0.8 + 0.6 * lift, 0.55)] },
+        spine: [0.45 * push - 0.25 * lift, 0.35 * lift], head: [-0.3 * push, 0.2 * lift], drop: 0.15 * push, legs: { R: [V(-0.25, -0.9, 0.35), V(0, -1, -0.25)], L: [V(0.2, -1, -0.15), V(0, -1, -0.1)] } }; }
+    case "hammer": { const c = (t * 2.2) % 1, hit = c < 0.25 ? 1 - smooth(c / 0.25) : smooth((c - 0.25) / 0.75);
+      return { drop: 0.42, pitch: 0.2, legs: { R: [V(-0.2, -0.3, 0.95), V(0, -1, -0.1)], L: [V(0.2, -1, 0.15), V(0, -0.2, -1)] },
+        arms: { R: [V(-0.3, -0.2 + 0.9 * hit, 0.7), V(-0.1, -0.6 + 1.4 * hit, 0.7 - 0.4 * hit)], L: [V(0.25, -0.5, 0.8), V(-0.15, -0.6, 0.75)] }, head: [-0.4, 0], spine: [0.25, -0.1] }; }
+    case "weld": { const k = s(t * 9) * 0.03; return { drop: 0.48, pitch: 0.3, legs: { R: [V(-0.2, -0.3, 0.95), V(0, -1, -0.1)], L: [V(0.2, -1, 0.15), V(0, -0.2, -1)] },
+      arms: { R: [V(-0.2, -0.45, 0.85), V(0.15 + k, -0.45, 0.88)], L: [V(0.2, -0.45, 0.85), V(-0.15, -0.45 + k, 0.88)] }, head: [-0.45, 0], spine: [0.25, 0] }; }
+    case "guard": return { head: [0, 0.4 * s(t * 0.25)], spine: [0, 0.15 * s(t * 0.25)], sway: 0.02 * s(t * 0.8) };
+    case "flashlight": { const k = s(t * 0.9); return { arms: { R: [V(-0.3, -0.2, 0.9), V(-0.05 + 0.25 * k, -0.1, 1)], L: [V(0.25, -0.9, 0.2), V(0.1, -0.9, 0.3)] }, head: [-0.05, 0.25 * k] }; }
+    case "marshal": { const k = s(t * 2.4); return { arms: { R: [V(-0.95, 0.25 + 0.6 * k, 0.15), V(-0.6, 0.75 + 0.2 * k, 0.2)], L: [V(0.95, 0.25 + 0.6 * k, 0.15), V(0.6, 0.75 + 0.2 * k, 0.2)] }, head: [0.15, 0], legs: { R: [V(-0.22, -1, 0), V(0, -1, 0)], L: [V(0.22, -1, 0), V(0, -1, 0)] } }; }
+    case "cower": { const tr = s(t * 31) * 0.02; return { drop: 0.55 * inn, pitch: 0.35 * inn, arms: { R: [V(-0.3, 0.45, 0.6), V(0.6, 0.75, 0.2)], L: [V(0.3, 0.45, 0.6), V(-0.6, 0.75, 0.2)] }, head: [-0.6 + tr, 0], spine: [0.4, 0], legs: { R: [V(-0.25, -0.3, 0.95), V(0, -1, -0.2)], L: [V(0.25, -0.3, 0.95), V(0, -1, -0.2)] }, sway: tr }; }
     case "windmill": { const a = t * 10; return { arms: { R: [V(-0.3, s(a), c(a)), V(-0.2, s(a), c(a))], L: [V(0.3, -s(a), -c(a)), V(0.2, -s(a), -c(a))] },
       legs: { R: [V(-0.3, -1, 0), V(-0.1, -1, 0)], L: [V(0.3, -1, 0), V(0.1, -1, 0)] }, head: [0.1 * s(a), 0.2 * s(a * 0.5)], spine: [0.1 * c(a), 0.25 * s(a)], sway: 0.25 * s(a * 0.5) }; }
   }
@@ -388,6 +716,33 @@ const HEAL_ANIMS = {
     { t: 1, R: REST_R, head: [0, 0] },
   ]),
 };
+// barre énergétique : mangée comme la pomme
+HEAL_ANIMS.energybar = HEAL_ANIMS.apple;
+// spray médical : bras gauche tendu, on vaporise l'avant-bras puis l'épaule, on secoue la bombe
+HEAL_ANIMS.medspray = track([
+  { t: 0, R: HOLD_R, L: [[0.3, -0.55, 0.78], [-0.8, 0.12, 0.55]], head: [-0.25, 0.2], spine: [0.1, 0] },
+  { t: 0.1, R: [[-0.2, -0.3, 0.92], [0.2, 0.75, 0.6]] }, { t: 0.16, R: [[-0.2, -0.35, 0.9], [0.25, 0.6, 0.75]] }, { t: 0.22, R: [[-0.2, -0.3, 0.92], [0.2, 0.75, 0.6]] },
+  { t: 0.32, R: [[-0.3, -0.45, 0.82], [0.65, 0.2, 0.72]], head: [-0.3, 0.3] },
+  { t: 0.5, R: [[-0.3, -0.4, 0.84], [0.75, 0.05, 0.66]] },
+  { t: 0.62, R: [[-0.2, -0.25, 0.94], [0.75, 0.5, 0.42]], L: [[0.45, -0.75, 0.3], [0.2, -0.8, 0.4]], head: [-0.15, 0.45] },
+  { t: 0.82, R: [[-0.15, -0.2, 0.96], [0.8, 0.55, 0.25]] },
+  { t: 1, R: HOLD_R, L: REST_L, head: [0, 0], spine: [0, 0] },
+]);
+// patch : on le colle sur l'épaule gauche et on le lisse du plat de la main
+HEAL_ANIMS.regenpatch = track([
+  { t: 0, R: HOLD_R, head: [-0.1, 0.25] },
+  { t: 0.35, R: [[-0.1, -0.25, 0.96], [0.8, 0.55, 0.25]], head: [-0.2, 0.5], spine: [0.05, 0.1], ease: 0 },
+  { t: 0.55, R: [[-0.12, -0.2, 0.96], [0.78, 0.62, 0.15]] }, { t: 0.72, R: [[-0.1, -0.28, 0.95], [0.82, 0.5, 0.3]] },
+  { t: 1, R: REST_R, head: [0, 0], spine: [0, 0] },
+]);
+// adrénaline : l'injecteur levé, planté d'un coup sec dans la cuisse, on serre les dents
+HEAL_ANIMS.adrenaline = HEAL_ANIMS.superadrenaline = track([
+  { t: 0, R: [[-0.3, -0.25, 0.9], [0.1, 0.55, 0.85]], head: [-0.25, 0], spine: [0.08, 0] },
+  { t: 0.3, R: [[-0.35, -0.55, 0.75], [-0.05, 0.4, 0.92]], head: [-0.45, -0.1], spine: [0.18, 0] },
+  { t: 0.45, R: [[-0.4, -0.85, 0.35], [-0.05, -0.97, 0.25]], head: [-0.55, -0.15], spine: [0.25, 0.05], mouth: 0.6, ease: 0 },
+  { t: 0.8, R: [[-0.42, -0.86, 0.3], [-0.05, -0.97, 0.22]], head: [-0.2, 0], spine: [0.08, 0], mouth: 0.9 },
+  { t: 1, R: REST_R, head: [0.1, 0], spine: [-0.05, 0], mouth: 0 },
+]);
 function healPose(t, kind) {
   const keys = HEAL_ANIMS[kind]; if (!keys) return null;
   const T = (WDEF[kind]?.heal?.time) || 2;
@@ -398,10 +753,20 @@ export { makeItem };
 const NECK = { shield_small: [0, 0.1, 0], shield_big: [0, 0.115, 0], alcohol: [0, 0.18, 0], coffee: [0, 0.05, 0] };
 const POUR_COL = { shield_small: 0x4fb6ff, shield_big: 0x4fb6ff, alcohol: 0xc8862a, coffee: 0x3a2214 };
 const hv1 = new THREE.Vector3(), hv2 = new THREE.Vector3(), hv3 = new THREE.Vector3(), hq1 = new THREE.Quaternion(), hq2 = new THREE.Quaternion(), hq3 = new THREE.Quaternion();
+let ADREN_TEX = null;
 const DRINKS = new Set(["shield_small", "shield_big", "alcohol", "apple", "coffee"]);
 
 /** Texture partagée de lignes de circuit pour la variante Néon (sert de carte d'émission). */
 let NEON_TEX = null, NEON_EDGE = null;
+/** Variante Glitch (passe de combat) : bandes lumineuses horizontales cyan / magenta. */
+let GLITCH_TEX = null;
+function glitchBands() {
+  if (GLITCH_TEX) return GLITCH_TEX;
+  const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, 256, 256);
+  let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 70; i++) { g.fillStyle = r() < 0.5 ? "#3affea" : "#ff3ab8"; g.globalAlpha = 0.5 + r() * 0.5; g.fillRect(r() * 256, r() * 256, 20 + r() * 140, 2 + r() * 8); }
+  GLITCH_TEX = new THREE.CanvasTexture(c); GLITCH_TEX.colorSpace = THREE.SRGBColorSpace; GLITCH_TEX.userData = { shared: true }; return GLITCH_TEX;
+}
 function neonLines(model) {
   if (model) { // modèles en formes simples : seulement des arêtes lumineuses (chaque face est dépliée sur toute la texture)
     if (NEON_EDGE) return NEON_EDGE;
@@ -545,7 +910,7 @@ export class Character {
     for (const m of this.flashMats || []) {
       const r = m.userData.rest, base = m.userData.styleBase ??= { color: r.color.clone(), emissive: r.emissive.clone(), metal: m.metalness, rough: m.roughness, ei: m.emissiveIntensity, emap: m.emissiveMap };
       r.color.copy(base.color); r.emissive.copy(base.emissive); m.metalness = base.metal; m.roughness = base.rough; m.emissiveIntensity = base.ei;
-      const emap = style === "neon" ? neonLines(!!this.model) : base.emap; if (m.emissiveMap !== emap) { m.emissiveMap = emap; m.needsUpdate = true; }
+      const emap = style === "neon" ? neonLines(!!this.model) : style === "glitch" ? glitchBands() : base.emap; if (m.emissiveMap !== emap) { m.emissiveMap = emap; m.needsUpdate = true; }
       if (style === "ombre") { r.color.multiplyScalar(0.3); m.roughness = 0.95; }
       else if (style === "neon") { // couleur vive propre au skin (avant : les skins texturés devenaient tout blancs)
         const hsl = base.color.getHSL({}), hue = hsl.s > 0.25 ? hsl.h : ([...s.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 360) / 360;
@@ -553,8 +918,12 @@ export class Character {
         const k = (this.flashMats.indexOf(m) % 3 === 2) ? 0.5 : 0, l = base.color.getHSL({}).l;
         r.color.setHSL(hue, 0.35, 0.03 + l * 0.06); r.emissive.setHSL((hue + k) % 1, 1, 0.55); m.emissiveIntensity = this.model ? 1.6 : 2.2; m.roughness = 0.25; m.metalness = 0.4; }
       else if (style === "or") { r.color.lerp(GOLD, 0.75); m.metalness = 0.9; m.roughness = 0.25; }
+      else if (style === "holo") { // holographique : reflets irisés qui changent de teinte en continu (voir update)
+        const l = base.color.getHSL({}).l; r.color.setHSL(0.55, 0.25, 0.45 + l * 0.3); r.emissive.setHSL(0.55, 0.9, 0.35); m.emissiveIntensity = 0.55; m.metalness = 0.75; m.roughness = 0.12; }
+      else if (style === "glitch") { r.color.setRGB(0.03, 0.03, 0.05); r.emissive.setRGB(1, 1, 1); m.emissiveIntensity = 1.8; m.roughness = 0.35; m.metalness = 0.3; }
       m.color.copy(r.color); m.emissive.copy(r.emissive);
     }
+    this.styleFx = style === "holo" || style === "glitch" ? style : null;
     // accessoires : chapeaux, casques, sac… (purement visuels : la hitbox ne change pas)
     for (const a of this.accessories || []) a.removeFromParent();
     this.accessories = (s.acc || []).map(n => { const g = buildAccessory(n, s); this.root.add(g); return g; });
@@ -585,8 +954,8 @@ export class Character {
     if ((state === "jump" || state === "fall") && this.state !== "jump" && this.state !== "fall") this.airT = 0;
     this.state = state;
   }
-  playEmote(id) {
-    if (!EMOTE_DUR[id]) return; this.overlay = { id, t: 0 }; this.state = "emote";
+  playEmote(id, keepState = false) {
+    if (!EMOTE_DUR[id]) return; this.overlay = { id, t: 0, keep: keepState }; if (!keepState) this.state = "emote";
     if (id === "pullups") { // barre de traction qui apparaît au-dessus de la tête
       if (!this.pullBar) { const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0x9aa1a8, metalness: 0.8, roughness: 0.3 });
         const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.1, 10), m); bar.rotation.z = Math.PI / 2; bar.position.y = 2.25; g.add(bar);
@@ -595,6 +964,7 @@ export class Character {
       this.pullBar.visible = true;
     }
     if (id === "shootingstars") this.buildStarFx();
+    if (EMOTE_FX[id]) { this.emoteFx?.dispose(); this.emoteFx = EMOTE_FX[id](this); this.emoteFx.id = id; }
   }
   /** Shooting Stars : grosses étoiles 3D dans les yeux + étoiles filantes au-dessus de la tête. */
   buildStarFx() {
@@ -624,7 +994,7 @@ export class Character {
       const seed = m.seed ??= Math.random(); m.g.position.set(1.1 - k * 2.2, 2.35 - k * 0.25 + seed * 0.15, -0.4 + seed * 0.8); m.g.rotation.z = -0.24; m.st.rotation.z += dt * 4;
     }
   }
-  cancelEmote() { this.overlay = null; if (this.state === "emote") this.state = "idle"; if (this.pullBar) this.pullBar.visible = false; }
+  cancelEmote() { this.overlay = null; if (this.state === "emote") this.state = "idle"; if (this.pullBar) this.pullBar.visible = false; if (this.emoteFx) { this.emoteFx.dispose(); this.emoteFx = null; } }
   get emoting() { return !!this.overlay; }
   punch() { this.punchT = 0; this.punchSide = -this.punchSide; }
   recoil() { this.recoilT = 0; if (WDEF[this.weapon]?.anim === "raise") this.raiseT = 0; }
@@ -653,6 +1023,17 @@ export class Character {
   land(k) { this.landT = 0; this.landK = Math.min(1, k); }
   flinch(side = 0) { this.flinchT = 0; this.flinchDir = side; }
   flash() { this.flashT = 0; }
+  /** Adrénaline : halo jaune (doré pour la super) qui pulse autour du personnage, visible par tous. */
+  setAdren(k) {
+    this.adrenOn = k || 0;
+    if (!k) { if (this.adrenFx) { this.adrenFx.removeFromParent(); this.adrenFx.material.dispose(); this.adrenFx = null; } return; }
+    if (!this.adrenFx) {
+      ADREN_TEX ||= (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 4, 32, 32, 32); gr.addColorStop(0, "rgba(255,240,120,0.9)"); gr.addColorStop(0.5, "rgba(255,210,40,0.35)"); gr.addColorStop(1, "rgba(255,200,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+      this.adrenFx = new THREE.Sprite(new THREE.SpriteMaterial({ map: ADREN_TEX, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.4 }));
+      this.adrenFx.scale.set(1.5, 2.3, 1); this.adrenFx.position.y = 1.0; this.root.add(this.adrenFx);
+    }
+    this.adrenFx.material.color.setHex(k >= 2 ? 0xffc030 : 0xfff060);
+  }
   setAimPitch(p) { this.aimPitch = p; }
   setAiming(on) { this.aiming = on; }
   /** Direction du déplacement par rapport au regard (radians) : jambes orientées dans le sens de la marche, buste vers l'avant. */
@@ -770,6 +1151,12 @@ export class Character {
       this.jetpack.scale.setScalar(Math.max(0.001, sc)); if (this.jetLeft <= 0) this.jetpack.visible = false;
     }
     this.downW += ((this.isDown ? 1 : 0) - this.downW) * Math.min(1, dt * 10);
+    if (this.styleFx && this.flashMats) { // variantes animées : irisation (holo), scintillement (glitch)
+      this.styleT = (this.styleT || 0) + dt; const T = this.styleT;
+      if (this.styleFx === "holo") { let i = 0; for (const m of this.flashMats) { const h = (T * 0.12 + i++ * 0.13) % 1; m.userData.rest.emissive.setHSL(h, 0.9, 0.35); if (this.flashT < 0) m.emissive.copy(m.userData.rest.emissive); } }
+      else { const on = Math.sin(T * 23) > 0.85 || Math.sin(T * 7.3) > 0.97 ? 0.3 : 1.8; for (const m of this.flashMats) m.emissiveIntensity = on; }
+    }
+    if (this.adrenFx) { this.adrenT = (this.adrenT || 0) + dt; this.adrenFx.material.opacity = 0.28 + 0.16 * Math.sin(this.adrenT * (this.adrenOn >= 2 ? 9 : 6)); }
     if (this.flashT >= 0) { // flash rouge quand on est touché (teinte : marche aussi sur les skins lumineux)
       this.flashT += dt; const k = Math.max(0, 1 - this.flashT / 0.18);
       for (const m of this.flashMats || this.materials) { const r = m.userData.rest; if (!r) continue; m.color.copy(r.color).lerp(flashRed, 0.75 * k); m.emissive.copy(r.emissive).lerp(flashRed, 0.6 * k); }
@@ -877,6 +1264,7 @@ export class Character {
     }
     this.applyBones(p, w);
     this.updateAccessories();
+    if (this.emoteFx) { if (this.overlay?.id === this.emoteFx.id) this.emoteFx.update(this.overlay.t, dt); else { this.emoteFx.dispose(); this.emoteFx = null; } } // accessoires d'emote (après la pose : collés aux mains)
   }
 
   applyBones(pose, w) {

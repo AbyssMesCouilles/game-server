@@ -56,5 +56,137 @@
   "id": "galaxie",
   "name": "Galaxie",
   "shop": true
+ },
+ {
+  "id": "camodesert",
+  "name": "Camo désert"
+ },
+ {
+  "id": "rouille",
+  "name": "Rouille"
+ },
+ {
+  "id": "bois",
+  "name": "Bois verni"
+ },
+ {
+  "id": "marbre",
+  "name": "Marbre"
+ },
+ {
+  "id": "chromenoir",
+  "name": "Chrome noir"
+ },
+ {
+  "id": "dragon",
+  "name": "Sang de dragon"
+ },
+ {
+  "id": "toxique",
+  "name": "Toxique"
+ },
+ {
+  "id": "camoneige",
+  "name": "Camo neige"
+ },
+ {
+  "id": "bonbon",
+  "name": "Sucre d'orge",
+  "shop": true
+ },
+ {
+  "id": "pixel",
+  "name": "Pixel",
+  "shop": true
+ },
+ {
+  "id": "leopard",
+  "name": "Léopard",
+  "shop": true
+ },
+ {
+  "id": "flammes",
+  "name": "Flammes",
+  "shop": true
+ },
+ {
+  "id": "eclair",
+  "name": "Éclair",
+  "shop": true
+ },
+ {
+  "id": "vagues",
+  "name": "Vagues",
+  "shop": true
+ },
+ {
+  "id": "damier",
+  "name": "Damier",
+  "shop": true
+ },
+ {
+  "id": "aurore",
+  "name": "Aurore",
+  "shop": true
+ },
+ {
+  "id": "s0_bronze",
+  "name": "Bronze Origines",
+  "pass": true
+ },
+ {
+  "id": "s0_argent",
+  "name": "Argent Origines",
+  "pass": true
+ },
+ {
+  "id": "s0_circuit",
+  "name": "Circuit imprimé",
+  "pass": true
+ },
+ {
+  "id": "s0_braise",
+  "name": "Braise",
+  "pass": true
+ },
+ {
+  "id": "s0_givre",
+  "name": "Givre",
+  "pass": true
+ },
+ {
+  "id": "s0_jade",
+  "name": "Jade",
+  "pass": true
+ },
+ {
+  "id": "s0_rubis",
+  "name": "Rubis",
+  "pass": true
+ },
+ {
+  "id": "s0_nebuleuse",
+  "name": "Nébuleuse",
+  "pass": true
+ },
+ {
+  "id": "s0_tigre",
+  "name": "Tigre royal",
+  "pass": true
+ },
+ {
+  "id": "s0_camoneige",
+  "name": "Camo des neiges",
+  "pass": true
+ },
+ {
+  "id": "s0_dorenoir",
+  "name": "Or noir",
+  "pass": true
+ },
+ {
+  "id": "s0_prisme",
+  "name": "Prisme",
+  "pass": true
  }
 ]

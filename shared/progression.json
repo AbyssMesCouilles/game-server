@@ -133,6 +133,112 @@
    "name": "FUKJERK",
    "quest": true,
    "shop": true
+  },
+  {
+   "id": "ifyouknow",
+   "name": "If You Know",
+   "quest": true,
+   "shop": true,
+   "weekly": true
+  },
+  {
+   "id": "x2x4x8",
+   "name": "X2, X4, X8",
+   "quest": true,
+   "shop": true,
+   "weekly": true
+  },
+  {
+   "id": "longwayhome",
+   "name": "Long Way Home",
+   "quest": true,
+   "shop": true,
+   "weekly": true
+  },
+  {
+   "id": "check",
+   "name": "Check",
+   "quest": true,
+   "shop": true,
+   "weekly": true
+  },
+  {
+   "id": "dab",
+   "name": "Dab",
+   "quest": true
+  },
+  {
+   "id": "fingerguns",
+   "name": "Pistolets à doigts",
+   "quest": true
+  },
+  {
+   "id": "airpiano",
+   "name": "Piano invisible",
+   "quest": true
+  },
+  {
+   "id": "karate",
+   "name": "Kata",
+   "quest": true
+  },
+  {
+   "id": "slowclap",
+   "name": "Applaudissements lents",
+   "quest": true
+  },
+  {
+   "id": "yoga",
+   "name": "Yoga",
+   "quest": true
+  },
+  {
+   "id": "twist",
+   "name": "Twist",
+   "quest": true,
+   "shop": true
+  },
+  {
+   "id": "lasso",
+   "name": "Lasso",
+   "quest": true,
+   "shop": true
+  },
+  {
+   "id": "mime",
+   "name": "Mur invisible",
+   "quest": true,
+   "shop": true
+  },
+  {
+   "id": "sprintplace",
+   "name": "Sprint sur place",
+   "quest": true,
+   "shop": true
+  },
+  {
+   "id": "hula",
+   "name": "Hula hoop",
+   "quest": true,
+   "shop": true
+  },
+  {
+   "id": "salto",
+   "name": "Salto arrière",
+   "quest": true,
+   "shop": true
+  },
+  {
+   "id": "s0_parade",
+   "name": "Parade",
+   "quest": true,
+   "pass": true
+  },
+  {
+   "id": "s0_trophee",
+   "name": "Trophée",
+   "quest": true,
+   "pass": true
   }
  ],
  "tiers": {
@@ -1427,6 +1533,721 @@
     "type": "banner",
     "id": "sang",
     "name": "bannière Bain de sang"
+   }
+  },
+  {
+   "id": "q_s_fermier",
+   "tier": "easy",
+   "name": "Retour à la terre",
+   "desc": "Joue 3 parties sur la Ferme.",
+   "stat": "mapGames.farm",
+   "n": 3,
+   "reward": {
+    "type": "skin",
+    "id": "fermier",
+    "name": "skin Fermier"
+   }
+  },
+  {
+   "id": "q_s_explorateur",
+   "tier": "easy",
+   "name": "Expédition",
+   "desc": "Joue 60 minutes.",
+   "stat": "minutes",
+   "n": 60,
+   "reward": {
+    "type": "skin",
+    "id": "explorateur",
+    "name": "skin Explorateur"
+   }
+  },
+  {
+   "id": "q_s_bonbon",
+   "tier": "easy",
+   "name": "Gourmand",
+   "desc": "Mange 20 pommes.",
+   "stat": "healsW.apple",
+   "n": 20,
+   "reward": {
+    "type": "skin",
+    "id": "bonbon",
+    "name": "skin Sucre d'orge"
+   }
+  },
+  {
+   "id": "q_s_abeille",
+   "tier": "easy",
+   "name": "Butineur",
+   "desc": "Utilise 15 soins.",
+   "stat": "heals",
+   "n": 15,
+   "reward": {
+    "type": "skin",
+    "id": "abeille",
+    "name": "skin Abeille"
+   }
+  },
+  {
+   "id": "q_s_hockey",
+   "tier": "medium",
+   "name": "Gardien de but",
+   "desc": "Fais 30 éliminations au corps-à-corps.",
+   "stat": "killsCat.melee",
+   "n": 30,
+   "reward": {
+    "type": "skin",
+    "id": "hockey",
+    "name": "skin Gardien"
+   }
+  },
+  {
+   "id": "q_s_pilote",
+   "tier": "medium",
+   "name": "Tête en l'air",
+   "desc": "Utilise le jetpack 40 fois.",
+   "stat": "jetpacks",
+   "n": 40,
+   "reward": {
+    "type": "skin",
+    "id": "pilote",
+    "name": "skin Pilote"
+   }
+  },
+  {
+   "id": "q_s_plongeur",
+   "tier": "medium",
+   "name": "Grand plongeon",
+   "desc": "Joue 5 parties sur le Port.",
+   "stat": "mapGames.harbor",
+   "n": 5,
+   "reward": {
+    "type": "skin",
+    "id": "plongeur",
+    "name": "skin Plongeur"
+   }
+  },
+  {
+   "id": "q_s_lutin",
+   "tier": "medium",
+   "name": "Atelier du Père Noël",
+   "desc": "Fais 5 éliminations au lance-boules de neige.",
+   "stat": "killsW.snowball",
+   "n": 5,
+   "reward": {
+    "type": "skin",
+    "id": "lutin",
+    "name": "skin Lutin"
+   }
+  },
+  {
+   "id": "q_s_boxeur",
+   "tier": "medium",
+   "name": "Poids lourd",
+   "desc": "Fais 10 éliminations aux poings.",
+   "stat": "killsW.fists",
+   "n": 10,
+   "reward": {
+    "type": "skin",
+    "id": "boxeur",
+    "name": "skin Boxeur"
+   }
+  },
+  {
+   "id": "q_s_magicien",
+   "tier": "hard",
+   "name": "Tour de magie",
+   "desc": "Fais 25 éliminations avec des armes spéciales.",
+   "stat": "killsCat.special",
+   "n": 25,
+   "reward": {
+    "type": "skin",
+    "id": "magicien",
+    "name": "skin Magicien"
+   }
+  },
+  {
+   "id": "q_s_marbre",
+   "tier": "hard",
+   "name": "Statue vivante",
+   "desc": "Fais 6 séries de 3 éliminations.",
+   "stat": "streaks3",
+   "n": 6,
+   "reward": {
+    "type": "skin",
+    "id": "marbre",
+    "name": "skin Statue"
+   }
+  },
+  {
+   "id": "q_s_hacker",
+   "tier": "hard",
+   "name": "Accès autorisé",
+   "desc": "Tire avec 8 mods différents.",
+   "stat": "modsCount",
+   "n": 8,
+   "reward": {
+    "type": "skin",
+    "id": "hacker",
+    "name": "skin Hacker"
+   }
+  },
+  {
+   "id": "q_s_electrique",
+   "tier": "epic",
+   "name": "Haute tension",
+   "desc": "Fais 15 éliminations à la matraque électrique.",
+   "stat": "killsW.baton",
+   "n": 15,
+   "reward": {
+    "type": "skin",
+    "id": "electrique",
+    "name": "skin Électrique"
+   }
+  },
+  {
+   "id": "q_s_glitch",
+   "tier": "epic",
+   "name": "Erreur 404",
+   "desc": "Inflige 80 000 dégâts.",
+   "stat": "damage",
+   "n": 80000,
+   "reward": {
+    "type": "skin",
+    "id": "glitch",
+    "name": "skin Glitch"
+   }
+  },
+  {
+   "id": "q_b_lanterne",
+   "tier": "easy",
+   "name": "Veilleur",
+   "desc": "Joue 2 parties au Parking de nuit.",
+   "stat": "mapGames.nightparking",
+   "n": 2,
+   "reward": {
+    "type": "bag",
+    "id": "lanterne",
+    "name": "sac Lanterne"
+   }
+  },
+  {
+   "id": "q_b_skate",
+   "tier": "easy",
+   "name": "Ride",
+   "desc": "Fais 60 glissades.",
+   "stat": "slides",
+   "n": 60,
+   "reward": {
+    "type": "bag",
+    "id": "skate",
+    "name": "sac Skateboard"
+   }
+  },
+  {
+   "id": "q_b_carquois",
+   "tier": "medium",
+   "name": "Robin",
+   "desc": "Fais 8 éliminations à l'arbalète.",
+   "stat": "killsW.crossbow",
+   "n": 8,
+   "reward": {
+    "type": "bag",
+    "id": "carquois",
+    "name": "sac Carquois"
+   }
+  },
+  {
+   "id": "q_b_fourreau",
+   "tier": "medium",
+   "name": "Voie du sabre",
+   "desc": "Fais 15 éliminations au katana.",
+   "stat": "killsW.katana",
+   "n": 15,
+   "reward": {
+    "type": "bag",
+    "id": "fourreau",
+    "name": "sac Fourreau"
+   }
+  },
+  {
+   "id": "q_b_cible",
+   "tier": "hard",
+   "name": "Dans le mille",
+   "desc": "Fais 60 éliminations par tir à la tête.",
+   "stat": "headshotKills",
+   "n": 60,
+   "reward": {
+    "type": "bag",
+    "id": "cible",
+    "name": "sac Cible"
+   }
+  },
+  {
+   "id": "q_b_oeuf",
+   "tier": "epic",
+   "name": "Œuf de dragon",
+   "desc": "Fais 3 séries de 5 éliminations.",
+   "stat": "streaks5",
+   "n": 3,
+   "reward": {
+    "type": "bag",
+    "id": "oeuf",
+    "name": "sac Œuf de dragon"
+   }
+  },
+  {
+   "id": "q_b_champignon",
+   "tier": "medium",
+   "name": "Cueilleur",
+   "desc": "Joue 5 parties dans la Forêt.",
+   "stat": "mapGames.forest",
+   "n": 5,
+   "reward": {
+    "type": "bag",
+    "id": "champignon",
+    "name": "sac Champignon"
+   }
+  },
+  {
+   "id": "q_e_dab",
+   "tier": "easy",
+   "name": "Swag",
+   "desc": "Fais 20 éliminations.",
+   "stat": "kills",
+   "n": 20,
+   "reward": {
+    "type": "emote",
+    "id": "dab",
+    "name": "emote Dab"
+   }
+  },
+  {
+   "id": "q_e_fingerguns",
+   "tier": "easy",
+   "name": "Cowboy",
+   "desc": "Fais 10 éliminations au pistolet.",
+   "stat": "killsCat.pistol",
+   "n": 10,
+   "reward": {
+    "type": "emote",
+    "id": "fingerguns",
+    "name": "emote Pistolets à doigts"
+   }
+  },
+  {
+   "id": "q_e_airpiano",
+   "tier": "medium",
+   "name": "Virtuose",
+   "desc": "Joue 25 parties.",
+   "stat": "games",
+   "n": 25,
+   "reward": {
+    "type": "emote",
+    "id": "airpiano",
+    "name": "emote Piano invisible"
+   }
+  },
+  {
+   "id": "q_e_karate",
+   "tier": "medium",
+   "name": "Ceinture noire",
+   "desc": "Fais 20 éliminations au corps-à-corps.",
+   "stat": "killsCat.melee",
+   "n": 20,
+   "reward": {
+    "type": "emote",
+    "id": "karate",
+    "name": "emote Kata"
+   }
+  },
+  {
+   "id": "q_e_slowclap",
+   "tier": "hard",
+   "name": "Bravo, champion",
+   "desc": "Meurs 100 fois (on progresse en perdant).",
+   "stat": "deaths",
+   "n": 100,
+   "reward": {
+    "type": "emote",
+    "id": "slowclap",
+    "name": "emote Applaudissements lents"
+   }
+  },
+  {
+   "id": "q_e_yoga",
+   "tier": "hard",
+   "name": "Zénitude",
+   "desc": "Utilise 100 soins.",
+   "stat": "heals",
+   "n": 100,
+   "reward": {
+    "type": "emote",
+    "id": "yoga",
+    "name": "emote Yoga"
+   }
+  },
+  {
+   "id": "q_c_camodesert",
+   "tier": "easy",
+   "name": "Tempête de sable",
+   "desc": "Fais 15 éliminations au fusil d'assaut.",
+   "stat": "killsCat.ar",
+   "n": 15,
+   "reward": {
+    "type": "coat",
+    "id": "camodesert",
+    "name": "revêtement Camo désert"
+   }
+  },
+  {
+   "id": "q_c_rouille",
+   "tier": "easy",
+   "name": "Ferraille",
+   "desc": "Fais exploser 15 bidons.",
+   "stat": "barrels",
+   "n": 15,
+   "reward": {
+    "type": "coat",
+    "id": "rouille",
+    "name": "revêtement Rouille"
+   }
+  },
+  {
+   "id": "q_c_bois",
+   "tier": "medium",
+   "name": "Bûcheron",
+   "desc": "Fais 8 éliminations à la hache.",
+   "stat": "killsW.axe",
+   "n": 8,
+   "reward": {
+    "type": "coat",
+    "id": "bois",
+    "name": "revêtement Bois verni"
+   }
+  },
+  {
+   "id": "q_c_marbre",
+   "tier": "medium",
+   "name": "Sculpteur",
+   "desc": "Joue 120 minutes.",
+   "stat": "minutes",
+   "n": 120,
+   "reward": {
+    "type": "coat",
+    "id": "marbre",
+    "name": "revêtement Marbre"
+   }
+  },
+  {
+   "id": "q_c_chromenoir",
+   "tier": "hard",
+   "name": "Ombre d'acier",
+   "desc": "Fais 40 éliminations au sniper.",
+   "stat": "killsCat.sniper",
+   "n": 40,
+   "reward": {
+    "type": "coat",
+    "id": "chromenoir",
+    "name": "revêtement Chrome noir"
+   }
+  },
+  {
+   "id": "q_c_dragon",
+   "tier": "hard",
+   "name": "Sang de dragon",
+   "desc": "Fais 30 éliminations explosives.",
+   "stat": "boomKills",
+   "n": 30,
+   "reward": {
+    "type": "coat",
+    "id": "dragon",
+    "name": "revêtement Sang de dragon"
+   }
+  },
+  {
+   "id": "q_c_toxique",
+   "tier": "medium",
+   "name": "Contamination",
+   "desc": "Joue 5 parties à la Centrale.",
+   "stat": "mapGames.nuclear",
+   "n": 5,
+   "reward": {
+    "type": "coat",
+    "id": "toxique",
+    "name": "revêtement Toxique"
+   }
+  },
+  {
+   "id": "q_c_camoneige",
+   "tier": "medium",
+   "name": "Grand froid",
+   "desc": "Fais 25 éliminations au pistolet-mitrailleur.",
+   "stat": "killsCat.smg",
+   "n": 25,
+   "reward": {
+    "type": "coat",
+    "id": "camoneige",
+    "name": "revêtement Camo neige"
+   }
+  },
+  {
+   "id": "q_ban_mer",
+   "tier": "easy",
+   "name": "Vue sur mer",
+   "desc": "Joue 3 parties sur le Port.",
+   "stat": "mapGames.harbor",
+   "n": 3,
+   "reward": {
+    "type": "banner",
+    "id": "mer",
+    "name": "bannière Horizon marin"
+   }
+  },
+  {
+   "id": "q_ban_desert",
+   "tier": "easy",
+   "name": "Dunes",
+   "desc": "Joue 30 minutes.",
+   "stat": "minutes",
+   "n": 30,
+   "reward": {
+    "type": "banner",
+    "id": "desert",
+    "name": "bannière Dunes"
+   }
+  },
+  {
+   "id": "q_ban_montagne",
+   "tier": "medium",
+   "name": "Sommet",
+   "desc": "Escalade 150 fois.",
+   "stat": "climbs",
+   "n": 150,
+   "reward": {
+    "type": "banner",
+    "id": "montagne",
+    "name": "bannière Sommets"
+   }
+  },
+  {
+   "id": "q_ban_cyber",
+   "tier": "medium",
+   "name": "Néon city",
+   "desc": "Joue 8 parties en Ville.",
+   "stat": "mapGames.city",
+   "n": 8,
+   "reward": {
+    "type": "banner",
+    "id": "cyber",
+    "name": "bannière Cyber"
+   }
+  },
+  {
+   "id": "q_ban_volcan",
+   "tier": "hard",
+   "name": "Éruption",
+   "desc": "Inflige 30 000 dégâts.",
+   "stat": "damage",
+   "n": 30000,
+   "reward": {
+    "type": "banner",
+    "id": "volcan",
+    "name": "bannière Volcan"
+   }
+  },
+  {
+   "id": "q_ban_abysse",
+   "tier": "hard",
+   "name": "Abysses",
+   "desc": "Fais 200 éliminations.",
+   "stat": "kills",
+   "n": 200,
+   "reward": {
+    "type": "banner",
+    "id": "abysse",
+    "name": "bannière Abysses"
+   }
+  },
+  {
+   "id": "q_ban_couronne",
+   "tier": "epic",
+   "name": "Règne",
+   "desc": "Fais 750 éliminations.",
+   "stat": "kills",
+   "n": 750,
+   "reward": {
+    "type": "banner",
+    "id": "couronne",
+    "name": "bannière Couronne"
+   }
+  },
+  {
+   "id": "q_ban_arcade",
+   "tier": "medium",
+   "name": "Rétro",
+   "desc": "Fais 5 éliminations avec la fronde.",
+   "stat": "killsW.slingshot",
+   "n": 5,
+   "reward": {
+    "type": "banner",
+    "id": "arcade",
+    "name": "bannière Arcade"
+   }
+  },
+  {
+   "id": "q_tag_campeur",
+   "tier": "easy",
+   "name": "Campeur",
+   "desc": "Joue 6 parties dans la Forêt.",
+   "stat": "mapGames.forest",
+   "n": 6,
+   "reward": {
+    "type": "tag",
+    "id": "campeur",
+    "name": "tag Campeur"
+   }
+  },
+  {
+   "id": "q_tag_fantome",
+   "tier": "medium",
+   "name": "Silencieux",
+   "desc": "Fais 15 éliminations au pistolet silencieux.",
+   "stat": "killsW.pistol_sil",
+   "n": 15,
+   "reward": {
+    "type": "tag",
+    "id": "ninja",
+    "name": "tag Ninja"
+   }
+  },
+  {
+   "id": "q_tag_medic",
+   "tier": "easy",
+   "name": "Médic",
+   "desc": "Utilise 40 soins.",
+   "stat": "heals",
+   "n": 40,
+   "reward": {
+    "type": "tag",
+    "id": "medic",
+    "name": "tag Médic"
+   }
+  },
+  {
+   "id": "q_tag_sprinter",
+   "tier": "medium",
+   "name": "Fusée",
+   "desc": "Utilise le jetpack 80 fois.",
+   "stat": "jetpacks",
+   "n": 80,
+   "reward": {
+    "type": "tag",
+    "id": "fusee",
+    "name": "tag Fusée"
+   }
+  },
+  {
+   "id": "q_tag_demolisseur",
+   "tier": "medium",
+   "name": "Démolisseur",
+   "desc": "Fais exploser 40 bidons.",
+   "stat": "barrels",
+   "n": 40,
+   "reward": {
+    "type": "tag",
+    "id": "demolition",
+    "name": "tag Démolition"
+   }
+  },
+  {
+   "id": "q_tag_berserk",
+   "tier": "hard",
+   "name": "Berserk",
+   "desc": "Fais 60 éliminations au corps-à-corps.",
+   "stat": "killsCat.melee",
+   "n": 60,
+   "reward": {
+    "type": "tag",
+    "id": "berserk",
+    "name": "tag Berserk"
+   }
+  },
+  {
+   "id": "q_tag_sniper2",
+   "tier": "hard",
+   "name": "Fantôme",
+   "desc": "Fais 80 éliminations par tir à la tête.",
+   "stat": "headshotKills",
+   "n": 80,
+   "reward": {
+    "type": "tag",
+    "id": "oeil",
+    "name": "tag Œil de lynx"
+   }
+  },
+  {
+   "id": "q_tag_immortel",
+   "tier": "epic",
+   "name": "Immortel",
+   "desc": "Fais 6 séries de 5 éliminations.",
+   "stat": "streaks5",
+   "n": 6,
+   "reward": {
+    "type": "tag",
+    "id": "immortel",
+    "name": "tag Immortel"
+   }
+  },
+  {
+   "id": "q_l_aube",
+   "tier": "easy",
+   "name": "Lever de soleil",
+   "desc": "Joue 8 parties.",
+   "stat": "games",
+   "n": 8,
+   "reward": {
+    "type": "loading",
+    "id": "ld_aube",
+    "name": "écran Aube sur les docks"
+   }
+  },
+  {
+   "id": "q_l_duel",
+   "tier": "medium",
+   "name": "Duel au soleil",
+   "desc": "Fais 30 éliminations au pistolet.",
+   "stat": "killsCat.pistol",
+   "n": 30,
+   "reward": {
+    "type": "loading",
+    "id": "ld_duel",
+    "name": "écran Duel au soleil"
+   }
+  },
+  {
+   "id": "q_l_fete",
+   "tier": "medium",
+   "name": "Soirée dansante",
+   "desc": "Fais 60 emotes.",
+   "stat": "emotes",
+   "n": 60,
+   "reward": {
+    "type": "loading",
+    "id": "ld_fete",
+    "name": "écran Soirée dansante"
+   }
+  },
+  {
+   "id": "q_l_neige",
+   "tier": "hard",
+   "name": "Bataille de neige",
+   "desc": "Fais 15 éliminations au lance-boules de neige.",
+   "stat": "killsW.snowball",
+   "n": 15,
+   "reward": {
+    "type": "loading",
+    "id": "ld_neige",
+    "name": "écran Bataille de neige"
    }
   }
  ]

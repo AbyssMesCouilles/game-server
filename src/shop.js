@@ -10,7 +10,7 @@ function parisDay(now = Date.now()) {
 const WEEK_ANCHOR = parisDay(Date.UTC(2026, 11, 16, 23, 30)).day;
 const hash = (a, b) => { let h = 2166136261 ^ a; h = Math.imul(h ^ b, 16777619); h ^= h >>> 13; h = Math.imul(h, 2246822507); return (h ^ (h >>> 16)) >>> 0; };
 // emplacements : [type, durée en jours] — les skins restent 2 à 3 jours, le reste change chaque jour
-const SLOTS = [["skin", 3], ["skin", 2], ["bag", 1], ["bag", 1], ["emote", 1], ["emote", 2], ["coat", 2], ["coat", 1], ["banner", 2], ["banner", 1], ["tag", 1], ["tag", 1]];
+const SLOTS = [["skin", 3], ["skin", 2], ["skin", 1], ["bag", 1], ["bag", 2], ["emote", 1], ["emote", 2], ["coat", 2], ["coat", 1], ["banner", 2], ["banner", 1], ["tag", 1], ["tag", 1], ["loading", 2]];
 function rotation(now = Date.now()) {
   const { day, off } = parisDay(now), used = new Set(), out = [];
   SLOTS.forEach(([type, dur], i) => {
@@ -20,7 +20,7 @@ function rotation(now = Date.now()) {
   });
   // spéciales de la semaine : chères, elles restent 7 jours (semaines comptées à partir du 17 décembre 2026)
   const W0 = WEEK_ANCHOR, wk = Math.floor((day - W0) / 7), wEnds = (W0 + (wk + 1) * 7) * DAY - off;
-  for (let k = 0; k < Math.min(2, WEEKLY.length); k++) out.push({ ...WEEKLY[(wk * 2 + k) % WEEKLY.length], weekly: true, ends: wEnds });
+  for (let k = 0; k < Math.min(3, WEEKLY.length); k++) out.push({ ...WEEKLY[(wk * 3 + k) % WEEKLY.length], weekly: true, ends: wEnds });
   return out;
 }
 const statOf = (acc, path) => path.split(".").reduce((o, k) => (o == null ? 0 : o[k]), acc.stats || {}) || 0;
@@ -36,7 +36,7 @@ function contracts(acc) {
 function contractView(acc) { acc.contracts ||= {}; return SHOP.contracts.map(c => ({ ...c, have: Math.min(c.n, statOf(acc, c.stat) - (acc.contracts[c.id] ?? statOf(acc, c.stat))) })); }
 function buy(acc, id, now = Date.now()) {
   const it = rotation(now).find(x => x.id === id); if (!it) return "Cet objet n'est plus en boutique.";
-  const list = { skin: "skins", bag: "bags", emote: "emotes", coat: "coats", banner: "banners", tag: "tags" }[it.type]; acc.unlocked[list] ||= [];
+  const list = { skin: "skins", bag: "bags", emote: "emotes", coat: "coats", banner: "banners", tag: "tags", loading: "loadings" }[it.type]; acc.unlocked[list] ||= [];
   if (acc.unlocked[list].includes(id)) return "Tu possèdes déjà cet objet.";
   if ((acc.coins || 0) < it.price) return "Pas assez de pièces.";
   acc.coins -= it.price; acc.unlocked[list].push(id); (acc.unlockedAt ||= {})[list + ":" + id] = Date.now(); return null;

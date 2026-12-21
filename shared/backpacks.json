@@ -119,5 +119,78 @@
  {
   "id": "glaciere",
   "name": "Glacière"
+ },
+ {
+  "id": "violon",
+  "name": "Étui de violon",
+  "shop": true
+ },
+ {
+  "id": "lanterne",
+  "name": "Lanterne"
+ },
+ {
+  "id": "bouee",
+  "name": "Bouée canard",
+  "shop": true
+ },
+ {
+  "id": "skate",
+  "name": "Skateboard"
+ },
+ {
+  "id": "fourreau",
+  "name": "Fourreau"
+ },
+ {
+  "id": "carquois",
+  "name": "Carquois"
+ },
+ {
+  "id": "valise",
+  "name": "Valise de voyage",
+  "shop": true
+ },
+ {
+  "id": "drone",
+  "name": "Drone compagnon",
+  "shop": true
+ },
+ {
+  "id": "cible",
+  "name": "Cible"
+ },
+ {
+  "id": "coeur",
+  "name": "Cœur battant",
+  "shop": true
+ },
+ {
+  "id": "oeuf",
+  "name": "Œuf de dragon"
+ },
+ {
+  "id": "champignon",
+  "name": "Champignon"
+ },
+ {
+  "id": "glace",
+  "name": "Cornet de glace",
+  "shop": true
+ },
+ {
+  "id": "aileron",
+  "name": "Aileron de requin",
+  "shop": true
+ },
+ {
+  "id": "cadeau",
+  "name": "Paquet cadeau",
+  "shop": true
+ },
+ {
+  "id": "s0_reacteur",
+  "name": "Réacteur Origines",
+  "pass": true
  }
 ]

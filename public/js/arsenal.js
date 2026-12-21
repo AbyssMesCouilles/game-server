@@ -52,10 +52,10 @@ export const Arsenal = {
   },
   refreshWeapon() {
     const it = this.sl >= 0 ? this.inv[this.sl] : null, kind = it && it.k ? it.k : "fists", rar = it && it.k ? it.r : 0;
-    const mods = this.myMods(kind), key = `${kind}|${rar}|${mods.join(",")}`;
+    const mods = this.myMods(kind), key = `${kind}|${rar}|${mods.join(",")}|${JSON.stringify(net.me?.skills?.levels || {})}`;
     if (key === this.heldKey) return;
     const prev = this.kind;
-    this.heldKey = key; this.kind = kind; this.st = S.stats(kind, rar, mods);
+    this.heldKey = key; this.kind = kind; this.st = S.stats(kind, rar, mods, this.skx);
     this.me.setWeapon(kind, mods, this.room.state.players.get(this.sid)?.coat || null);
     if (prev !== kind) {
       this.cancelReload(); this.cancelCharge(); this.stopFlame(); this.bloom = 0; this.extraZoom = false; this.pumpT = -1;
@@ -146,7 +146,7 @@ export const Arsenal = {
     const b = settings.binds, slots = this.dom.invSlots;
     slots.innerHTML = this.inv.map((it, i) => {
       const D = it.k ? S.def(it.k) : null, col = D ? rarColor(it.r) : "transparent";
-      const extra = !D ? "" : (D.stack || 1) > 1 ? `×${it.n}` : D.mag ? `${this.ammo[i]} / ${S.stats(it.k, it.r, this.myMods(it.k)).mag}` : "";
+      const extra = !D ? "" : (D.stack || 1) > 1 ? `×${it.n}` : D.mag ? `${this.ammo[i]} / ${S.stats(it.k, it.r, this.myMods(it.k), this.skx).mag}` : "";
       return `<div class="inv-slot ${D ? "" : "empty"} ${i === this.invSel ? "sel" : ""} ${i === this.sl ? "held" : ""}" data-i="${i}" draggable="${D ? "true" : "false"}" style="--rar:${col}">
         <kbd>${keyLabel(b["slot" + (i + 1)])}</kbd><div class="inv-ico">${D ? itemIcon(it.k) : ""}</div>
         <div class="inv-name">${D ? D.name : "Emplacement libre"}</div><div class="inv-rar">${D ? rarName(it.r) : ""}</div><div class="inv-extra">${extra}</div></div>`;
@@ -216,13 +216,14 @@ export const Arsenal = {
     if (this.heal) return;
     // la vie d'abord (le plus adapté), puis le bouclier
     const shieldOrder = [...((this.sh || 0) < 50 ? ["shield_small", "shield_big"] : ["shield_big", "shield_small"]), "vest"];
-    const order = this.hp >= 100 ? [...shieldOrder, "alcohol"] // vie pleine : d'abord les boissons bouclier
-      : [...(this.hp <= 40 ? ["kit", "alcohol", "bandage", "apple"] : ["bandage", "alcohol", "apple", "kit"]), ...shieldOrder];
+    const full = this.hp >= (this.mhp || 100);
+    const order = full ? [...shieldOrder, "alcohol", "medspray"] // vie pleine : d'abord les boissons bouclier
+      : [...(this.hp <= 40 ? ["kit", "medspray", "alcohol", "regenpatch", "bandage", "energybar", "apple"] : ["bandage", "energybar", "regenpatch", "alcohol", "medspray", "apple", "kit"]), ...shieldOrder];
     for (const k of order) {
       const i = this.inv.findIndex(it => it.k === k && it.n > 0);
-      if (i >= 0 && S.healUseful(S.def(k).heal, this.hp, this.sh || 0, this.ar || 0)) { if (this.sl !== i) this.selectSlot(i, true); return this.startHeal(k); }
+      if (i >= 0 && S.healUseful(S.def(k).heal, this.hp, this.sh || 0, this.ar || 0, this.mhp || 100)) { if (this.sl !== i) this.selectSlot(i, true); return this.startHeal(k); }
     }
-    if (this.hp >= 100 && (this.sh || 0) >= 100) { audio.play("back"); this.notice("Vie et bouclier au maximum"); return; }
+    if (full && (this.sh || 0) >= 100) { audio.play("back"); this.notice("Vie et bouclier au maximum"); return; }
     audio.play("error"); this.notice("Aucun soin dans l'inventaire");
   },
 
@@ -421,7 +422,13 @@ export const Arsenal = {
       }, this.kind === "fists" ? 110 : (MELEE_DUR[this.kind] || 0.4) * 450);
     }
     this.kick.pitch -= 0.015; this.kick.roll += 0.01 * (this.me.punchSide || 1);
-    this.sendState(true); this.room.send("melee");
+    this.sendState(true);
+    if (ML.dash && !this.onLadder && !this.prone) { // katana : ruée vers l'avant, tous ceux sur le trajet sont touchés (le serveur vérifie)
+      const dir = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+      this.dash = { t: 0, dur: 0.17, dir, dist: ML.dash }; this.slide = null; this.crouching = false; this.cancelHeal?.();
+      audio.play("dash"); this.addTrauma(0.12); this.room.send("melee", { d: [+dir.x.toFixed(3), +dir.z.toFixed(3)] }); return;
+    }
+    this.room.send("melee");
   },
 
   // ---------------- Lancers : grenade, couteau, poêle ----------------

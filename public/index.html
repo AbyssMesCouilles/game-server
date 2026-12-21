@@ -45,13 +45,15 @@
         <button class="tab" data-tab="skins">CASIER</button>
         <button class="tab" data-tab="quests">QUÊTES <span id="questsBadge" class="tab-badge hidden"></span></button>
         <button class="tab" data-tab="shop">BOUTIQUE</button>
-        <button class="tab" data-tab="pass">BATTLE PASS <span class="tab-badge soon-badge">BIENTÔT</span></button>
+        <button class="tab" data-tab="pass">PASSE DE COMBAT <span id="passBadge" class="tab-badge hidden"></span></button>
+        <button class="tab" data-tab="skills">COMPÉTENCES <span id="skillsBadge" class="tab-badge hidden"></span></button>
       </nav>
       <div class="topbar-right">
         <button id="friendsBtn" class="icon-btn" title="Amis">
           <svg viewBox="0 0 24 24"><path d="M16 11a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-8 1a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm8 1c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4zm-8 .5c-.4 0-.8 0-1.3.1C4.3 13.9 0 15 0 17.5V20h6v-3c0-1.3.7-2.4 2-3.5z" fill="currentColor"/></svg>
           <span id="friendsBadge" class="badge hidden">0</span>
         </button>
+        <button id="patchBtn" class="icon-btn" title="Notes de mise à jour">📜<span id="patchDot" class="badge dot hidden"></span></button>
         <button id="settingsBtn" class="icon-btn" title="Paramètres">
           <svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.3 7.3 0 0 0 1.7 1L11 21h4l.4-2.9a7.3 7.3 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 16.5 12 3.5 3.5 0 0 1 13 15.5z" fill="currentColor"/></svg>
         </button>
@@ -113,7 +115,19 @@
       <div id="shopDetail" class="shop-detail hidden"></div>
     </section>
     <section id="tab-pass" class="tab-view hidden">
-      <div class="pass-soon"><div class="pass-title">BATTLE PASS</div><div class="muted">Saison 1 — bientôt disponible. Des paliers de récompenses à débloquer en jouant.</div></div>
+      <div class="pass-col">
+        <div id="passHead" class="pass-head"></div>
+        <div id="passTrack" class="pass-track"></div>
+        <div id="passXp" class="pass-xp"></div>
+      </div>
+      <aside id="passDetail" class="pass-detail"></aside>
+    </section>
+    <section id="tab-skills" class="tab-view hidden">
+      <div class="skills-col">
+        <div id="skillsHead" class="skills-head"></div>
+        <div id="skillTree" class="skill-tree"></div>
+      </div>
+      <aside class="skills-side"><div id="skillDetail" class="skill-detail"></div><div id="weeklyList" class="weekly-list"></div></aside>
     </section>
     <section id="tab-quests" class="tab-view hidden">
       <div class="quests-col">
@@ -129,7 +143,8 @@
     <section id="tab-skins" class="tab-view hidden">
       <div id="lockerHome" class="locker-home"></div>
       <div id="lockerCat" class="locker-cat hidden">
-        <div class="lc-head"><button class="back-btn" id="lcBack">‹ Casier</button><b id="lcTitle"></b><span id="lcCount" class="muted"></span></div>
+        <div class="lc-head"><button class="back-btn" id="lcBack">‹ Casier</button><b id="lcTitle"></b><span id="lcCount" class="muted"></span>
+          <label class="lc-search"><span class="lcs-ico">🔎</span><input id="lcSearch" type="search" placeholder="Rechercher…" autocomplete="off" spellcheck="false"><button id="lcSearchClear" class="lcs-clear hidden" type="button" title="Effacer la recherche">✕</button></label></div>
         <div id="lcWeapons" class="seg small lc-weapons hidden"></div>
         <div id="lcList" class="lc-list"></div>
         <div id="lcDetail" class="lc-detail"></div>
@@ -176,7 +191,7 @@
     <div class="hud-bl">
       <div id="shRow" class="stat-row sh-row empty"><span class="stat-label">BOUCLIER</span><div class="stat-bar sh"><div id="shBar"></div><i></i><i></i><i></i></div><span id="shText">0</span></div>
       <div id="arRow" class="stat-row ar-row hidden"><span class="stat-label">GILET</span><div class="stat-bar ar"><div id="arBar"></div></div><span id="arText">0</span></div>
-      <div id="hpRow" class="stat-row"><span class="stat-label">VIE</span><div class="stat-bar hp"><div id="hpLag" class="lag"></div><div id="hpBar"></div></div><span id="hpText">100</span></div>
+      <div id="hpRow" class="stat-row"><span class="stat-label">VIE</span><div class="stat-bar hp"><div id="hpLag" class="lag"></div><div id="hpBar"></div></div><span id="hpText">100</span><span id="adrTimer" class="adr-timer hidden"></span><span id="regenTimer" class="regen-timer hidden"></span></div>
       <div class="stat-row"><span class="stat-label">ENDURANCE</span><div class="stat-bar st"><div id="stBar"></div></div></div>
     </div>
     <div id="hints" class="hud-hints"></div>
@@ -237,7 +252,9 @@
         <button class="esc-item danger" data-act="quit">Quitter</button>
         <div class="esc-sep"></div>
         <button class="esc-item" data-act="mods">Mods d'armes</button>
+        <button class="esc-item" data-act="patch">Notes de mise à jour</button>
       </nav>
+      <div id="escPass" class="esc-pass"></div>
       <div class="esc-foot muted">Échap pour fermer</div>
     </div>
     <div id="escFriends" class="esc-view hidden">
@@ -311,6 +328,15 @@
     </div>
   </div>
 
+  <!-- Notes de mise à jour -->
+  <div id="patchModal" class="screen modal-bg hidden">
+    <div class="patch-card">
+      <div class="patch-top"><div><div class="patch-kicker">NOTES DE MISE À JOUR</div><h2 id="patchTitle"></h2><div id="patchDate" class="muted"></div></div><button id="patchClose" class="icon-btn" title="Fermer">✕</button></div>
+      <div id="patchNav" class="seg small patch-nav"></div>
+      <div id="patchBody" class="patch-body"></div>
+    </div>
+  </div>
+  <div id="xpPops" class="xp-pops"></div>
   <div id="gameLoading" class="game-loading hidden">
     <img id="glImg" class="gl-img" alt="">
     <div class="gl-shade"></div>

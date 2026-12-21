@@ -1,0 +1,71 @@
+// Quêtes de compétence hebdomadaires : 8 quêtes par semaine (3 faciles, 3 moyennes, 2 difficiles), tirées d'un très grand
+// catalogue généré (armes, catégories, soins, cartes, actions). Le catalogue est mélangé une fois pour toutes (graine fixe),
+// puis chaque semaine prend les suivantes : aucune répétition avant plus d'un an. Elles rapportent des points de compétence
+// et de l'XP de passe de combat. Changement le lundi à minuit (heure de Paris).
+const S = require("../shared/stats");
+const maps = require("./maps");
+
+const TIERS = { easy: { pts: 1, name: "Facile" }, medium: { pts: 2, name: "Moyenne" }, hard: { pts: 3, name: "Difficile" } };
+const fmt = n => n >= 1000 ? n.toLocaleString("fr-FR") : String(n);
+const pl = (n, w, ws = w + "s") => `${fmt(n)} ${n > 1 ? ws : w}`; // « 1 élimination », « 3 éliminations »
+const pool = { easy: [], medium: [], hard: [] };
+const add = (key, stat, name, desc, ns) => ["easy", "medium", "hard"].forEach((t, i) => { if (ns[i]) pool[t].push({ id: `w_${key}_${t}`, tier: t, stat, name, desc: desc(ns[i]), n: ns[i] }); });
+
+// actions générales
+add("kills", "kills", "Chasseur", n => `Élimine ${pl(n, "joueur")}.`, [8, 15, 30]);
+add("head", "headshots", "Œil de lynx", n => `Touche ${n} fois un ennemi à la tête.`, [12, 25, 50]);
+add("hsk", "headshotKills", "Exécuteur", n => `Fais ${pl(n, "élimination")} par tir à la tête.`, [3, 6, 12]);
+add("dmg", "damage", "Puissance de feu", n => `Inflige ${fmt(n)} dégâts.`, [1500, 3500, 8000]);
+add("games", "games", "Assidu", n => `Joue ${pl(n, "partie")}.`, [3, 6, 10]);
+add("heals", "heals", "Soigneur", n => `Utilise ${pl(n, "soin")}.`, [6, 15, 30]);
+add("shield", "shieldGained", "Blindé", n => `Gagne ${n} points de bouclier.`, [100, 250, 500]);
+add("slides", "slides", "Glisseur", n => `Fais ${pl(n, "glissade")}.`, [15, 40, 80]);
+add("climbs", "climbs", "Grimpeur", n => `Escalade ou monte aux échelles ${n} fois.`, [10, 30, 60]);
+add("jets", "jetpacks", "Pilote", n => `Utilise le jetpack ${n} fois.`, [5, 12, 25]);
+add("boom", "boomKills", "Artificier", n => `Fais ${pl(n, "élimination explosive", "éliminations explosives")} ou par le feu.`, [2, 5, 10]);
+add("barrels", "barrels", "Pyromane", n => `Fais exploser ${pl(n, "bidon")}.`, [3, 8, 15]);
+add("streak3", "streaks3", "En série", n => `Atteins ${n} fois une série de 3 éliminations.`, [1, 3, 6]);
+add("streak5", "streaks5", "Inarrêtable", n => `Atteins ${n} fois une série de 5 éliminations.`, [0, 1, 3]);
+add("epic", "killsRar.3", "Arsenal épique", n => `Fais ${pl(n, "élimination")} avec une arme épique.`, [2, 5, 10]);
+add("legend", "killsRar.4", "Arsenal légendaire", n => `Fais ${pl(n, "élimination")} avec une arme légendaire.`, [1, 3, 8]);
+add("emotes", "emotes", "Showman", n => `Fais ${pl(n, "emote")} en partie.`, [5, 15, 0]);
+add("npc", "npcKills", "Sans pitié", n => `Élimine ${pl(n, "passant")}.`, [3, 8, 0]);
+add("minutes", "minutes", "Marathon", n => `Joue ${n} minutes.`, [20, 45, 90]);
+// catégories d'armes
+for (const [cat, label] of [["ar", "au fusil d'assaut"], ["smg", "au pistolet-mitrailleur"], ["shotgun", "au fusil à pompe"], ["sniper", "au sniper"], ["pistol", "au pistolet"],
+  ["melee", "au corps-à-corps"], ["lmg", "à la mitrailleuse"], ["special", "avec une arme spéciale"], ["launcher", "avec un lanceur"], ["throw", "à la grenade"]])
+  add("cat_" + cat, "killsCat." + cat, "Spécialiste", n => `Fais ${pl(n, "élimination")} ${label}.`, [3, 6, 12]);
+// armes précises
+for (const [k, w] of Object.entries(S.W)) {
+  if (!w.spawn || w.cat === "heal" || k === "nanmidas" || k === "smoke" || k === "shock") continue;
+  const rare = w.spawn <= 2 || (w.rarities && w.rarities.every(r => r === "epic" || r === "legendary"));
+  add("w_" + k, "killsW." + k, w.name, n => `Fais ${pl(n, "élimination")} avec : ${w.name}.`, rare ? [1, 2, 4] : [2, 4, 8]);
+}
+// soins précis
+for (const [k, w] of Object.entries(S.W)) {
+  if (w.cat !== "heal") continue;
+  const rare = w.spawn < 3;
+  add("h_" + k, "healsW." + k, w.name, n => `Utilise ${n} fois : ${w.name}.`, rare ? [1, 2, 3] : w.stack > 4 ? [6, 12, 25] : [3, 6, 12]);
+}
+// cartes (parties et éliminations sur une carte donnée)
+for (const m of maps.list()) {
+  add("mg_" + m.id, "mapGames." + m.id, "Voyageur", n => `Joue ${n} partie${n > 1 ? "s" : ""} sur la carte ${m.name}.`, [1, 3, 5]);
+  add("mk_" + m.id, "mapKills." + m.id, "Terrain conquis", n => `Fais ${pl(n, "élimination")} sur la carte ${m.name}.`, [5, 12, 25]);
+}
+
+// mélange fixe (même ordre sur tous les serveurs)
+function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+for (const [t, list] of Object.entries(pool)) { const r = mulberry({ easy: 11, medium: 22, hard: 33 }[t]); for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } }
+const PER_WEEK = { easy: 3, medium: 3, hard: 2 };
+
+/** Les quêtes de la semaine wk (sans deux fois la même statistique). */
+function questsOf(wk) {
+  const out = [], stats = new Set();
+  for (const t of ["easy", "medium", "hard"]) {
+    const list = pool[t], n = PER_WEEK[t]; let i = (wk * n) % list.length, taken = 0, guard = 0;
+    while (taken < n && guard++ < list.length) { const q = list[i % list.length]; i++; if (stats.has(q.stat)) continue; stats.add(q.stat); out.push({ ...q, pts: TIERS[t].pts }); taken++; }
+  }
+  return out;
+}
+const SIZE = pool.easy.length + pool.medium.length + pool.hard.length;
+module.exports = { questsOf, TIERS, SIZE, pool };

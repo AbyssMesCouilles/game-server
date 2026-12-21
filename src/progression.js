@@ -5,7 +5,12 @@ const path = require("path");
 const S = require("../shared/stats");
 const accounts = require("./accounts");
 
-const BAGS = require("../shared/backpacks.json"), COATS = require("../shared/coats.json"), PROFILE = require("../shared/profile.json");
+const BAGS = require("../shared/backpacks.json"), COATS = require("../shared/coats.json"), PROFILE = require("../shared/profile.json"), LOADINGS = require("../shared/loadings.json");
+const PASS = require("../shared/pass");
+const SK = require("../shared/skills");
+const WEEKLY = require("./weekly");
+const LISTS = { skin: "skins", emote: "emotes", mod: "mods", bag: "bags", coat: "coats", banner: "banners", tag: "tags", loading: "loadings", style: "styles" };
+const xpPops = new Map(); // gains d'XP à afficher (par compte), envoyés par la partie toutes les 0,5 s
 let PROG = { skins: [], emotes: [], quests: [] };
 try { PROG = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "shared", "progression.json"), "utf8")); } catch { /* fichier ajouté plus tard */ }
 const BASE_EMOTES = (PROG.emotes || []).filter(e => !e.quest).map(e => e.id);
@@ -16,7 +21,12 @@ const BOOM = new Set(["rpg", "grenade", "chicken", "explosion", "flamethrower"])
 function ensure(acc) {
   acc.stats ||= {};
   acc.unlocked ||= { skins: [], emotes: [], mods: [], bags: [], coats: [] };
-  for (const k of ["skins", "emotes", "mods", "bags", "coats", "banners", "tags"]) acc.unlocked[k] ||= [];
+  for (const k of ["skins", "emotes", "mods", "bags", "coats", "banners", "tags", "loadings", "styles"]) acc.unlocked[k] ||= [];
+  for (const l of LOADINGS) if (l.free && !acc.unlocked.loadings.includes(l.id)) acc.unlocked.loadings.push(l.id);
+  acc.loading ||= "default";
+  acc.skills ||= { pts: 0, levels: {}, earned: 0 };
+  acc.pass ||= { s: PASS.SEASON.id, xp: 0, got: 0 }; // got = dernier niveau dont la récompense a été donnée
+  acc.weekly ||= { wk: -1, base: {}, done: [] };
   for (const b of PROFILE.banners) if (b.free && !acc.unlocked.banners.includes(b.id)) acc.unlocked.banners.push(b.id);
   for (const t of PROFILE.tags) if (t.free && !acc.unlocked.tags.includes(t.id)) acc.unlocked.tags.push(t.id);
   acc.banner ||= "nuit"; acc.tag ??= "noob"; acc.bio ??= "";
@@ -34,14 +44,45 @@ function ensure(acc) {
 }
 
 const inc = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
+/** Donne une récompense (quête, passe de combat…) ; renvoie true si c'était nouveau. */
+function grant(acc, r) {
+  if (!r || !r.type) return false;
+  if (r.type === "coins") { acc.coins = (acc.coins || 0) + (r.n || 0); return true; }
+  if (r.type === "pts") { acc.skills.pts += r.n || 0; acc.skills.earned += r.n || 0; return true; }
+  const list = LISTS[r.type]; if (!list || !r.id) return false;
+  acc.unlocked[list] ||= [];
+  if (acc.unlocked[list].includes(r.id)) return false;
+  acc.unlocked[list].push(r.id); (acc.unlockedAt ||= {})[list + ":" + r.id] = Date.now();
+  return true;
+}
+/** XP de passe de combat : passe les niveaux et donne leurs récompenses. */
+function addXp(acc, n, why, news) {
+  n = Math.round(n); if (!(n > 0)) return;
+  if (acc.pass.s !== PASS.SEASON.id) acc.pass = { s: PASS.SEASON.id, xp: 0, got: 0 }; // nouvelle saison
+  acc.pass.xp += n;
+  const pops = xpPops.get(acc.id) || []; const last = pops[pops.length - 1];
+  if (last && last.why === why) last.n += n; else pops.push({ n, why }); if (pops.length > 8) pops.shift(); xpPops.set(acc.id, pops);
+  const { lvl } = PASS.levelOf(acc.pass.xp);
+  while (acc.pass.got < lvl) {
+    acc.pass.got++;
+    for (const r of PASS.REWARDS.filter(x => x.lvl === acc.pass.got)) {
+      grant(acc, r); if (r.pts) grant(acc, { type: "pts", n: r.pts });
+      news.push({ type: "pass", lvl: acc.pass.got, name: `Passe de combat : niveau ${acc.pass.got} !`, reward: { type: r.type, id: r.id, name: r.name + (r.pts ? ` + ${r.pts} point de compétence` : "") } });
+    }
+  }
+}
+const takeXpPops = acc => { const l = xpPops.get(acc.id); if (!l || !l.length) return null; xpPops.delete(acc.id); return l; };
 
 /** Enregistre un évènement de jeu et renvoie la liste des nouveautés débloquées. */
 function record(acc, ev, d = {}) {
   if (!acc) return [];
-  ensure(acc); const st = acc.stats;
+  ensure(acc); const st = acc.stats, news = [], X = PASS.XP;
   switch (ev) {
     case "kill": {
-      inc(st, "kills");
+      inc(st, "kills"); addXp(acc, X.kill + (d.head ? X.headKill : 0), "kill", news);
+      if (d.map) { st.mapKills ||= {}; inc(st.mapKills, d.map); }
+      if (d.streak === 3) inc(st, "streaks3");
+      if (d.streak === 5) { inc(st, "streaks5"); addXp(acc, X.streak5, "streak5", news); }
       st.killsW ||= {}; inc(st.killsW, d.weapon || "fists");
       const cat = d.weapon === "explosion" ? "explosion" : S.def(d.weapon)?.cat || "melee";
       st.killsCat ||= {}; inc(st.killsCat, cat);
@@ -54,17 +95,21 @@ function record(acc, ev, d = {}) {
     }
     case "death": inc(st, "deaths"); break;
     case "headshot": inc(st, "headshots"); break;
-    case "damage": inc(st, "damage", Math.round(d.amount || 0)); break;
-    case "heal": inc(st, "heals"); if (d.kind) { st.healsW ||= {}; inc(st.healsW, d.kind); } if (d.shield) inc(st, "shieldGained", d.shield); break;
+    case "damage": { const a = Math.round(d.amount || 0); inc(st, "damage", a); acc._dmgXp = (acc._dmgXp || 0) + a; if (acc._dmgXp >= X.damagePer * 10) { const n = Math.floor(acc._dmgXp / X.damagePer); acc._dmgXp -= n * X.damagePer; addXp(acc, n, "damage", news); } break; }
+    case "heal": inc(st, "heals"); if (d.kind) { st.healsW ||= {}; inc(st.healsW, d.kind); } if (d.shield) inc(st, "shieldGained", d.shield); addXp(acc, X.heal, "heal", news); break;
     case "jetpack": inc(st, "jetpacks"); break;
-    case "game": inc(st, "games"); st.maps ||= {}; st.maps[d.map] = 1; st.mapsCount = Object.keys(st.maps).length; break;
+    case "game": inc(st, "games"); st.maps ||= {}; st.maps[d.map] = 1; st.mapsCount = Object.keys(st.maps).length; st.mapGames ||= {}; inc(st.mapGames, d.map); addXp(acc, X.game, "game", news); break;
+    case "minute": inc(st, "minutes"); addXp(acc, X.minute, "minute", news); break;
+    case "npcKill": inc(st, "npcKills"); break;
+    case "round": addXp(acc, X.round, "round", news); break;
     case "slide": inc(st, "slides"); break;
     case "climb": inc(st, "climbs"); break;
     case "emote": inc(st, "emotes"); break;
-    case "barrel": inc(st, "barrels"); break;
+    case "barrel": inc(st, "barrels"); addXp(acc, X.barrel, "barrel", news); break;
     case "mods": st.modsUsed ||= {}; for (const m of d.mods || []) st.modsUsed[m] = 1; st.modsCount = Object.keys(st.modsUsed).length; break;
   }
-  const news = refresh(acc).concat(require("./shop").contracts(acc));
+  news.push(...refresh(acc), ...require("./shop").contracts(acc));
+  for (const n of news) if (n.type === "quest" && n.id && n.id.startsWith("c_")) addXp(acc, X.contract, "contract", news); // contrats terminés
   accounts.save(acc);
   return news;
 }
@@ -97,23 +142,48 @@ function refresh(acc) {
     if (statOf(acc, q.stat) < q.n) continue;
     acc.quests.push(q.id);
     const r = q.reward || {};
-    if (r.type === "skin" && !acc.unlocked.skins.includes(r.id)) acc.unlocked.skins.push(r.id);
-    if (r.type === "emote" && !acc.unlocked.emotes.includes(r.id)) acc.unlocked.emotes.push(r.id);
-    if (r.type === "mod" && !acc.unlocked.mods.includes(r.id)) acc.unlocked.mods.push(r.id);
-    if (r.type === "bag" && !acc.unlocked.bags.includes(r.id)) acc.unlocked.bags.push(r.id);
-    if (r.type === "coat" && !acc.unlocked.coats.includes(r.id)) acc.unlocked.coats.push(r.id);
-    if (r.type === "banner" && !acc.unlocked.banners.includes(r.id)) acc.unlocked.banners.push(r.id);
-    if (r.type === "tag" && !acc.unlocked.tags.includes(r.id)) acc.unlocked.tags.push(r.id);
+    grant(acc, r);
     news.push({ type: "quest", id: q.id, name: q.name, reward: r });
-    if (r.type && r.id) (acc.unlockedAt ||= {})[({ skin: "skins", emote: "emotes", mod: "mods", bag: "bags", coat: "coats", banner: "banners", tag: "tags" })[r.type] + ":" + r.id] = Date.now();
+    addXp(acc, PASS.XP.quest[q.tier] || 300, "quest", news);
+  }
+  // quêtes de compétence de la semaine
+  const W = weekState(acc);
+  for (const q of W.quests) {
+    if (acc.weekly.done.includes(q.id) || statOf(acc, q.stat) - (acc.weekly.base[q.id] ?? 0) < q.n) continue;
+    acc.weekly.done.push(q.id); grant(acc, { type: "pts", n: q.pts });
+    news.push({ type: "quest", id: q.id, name: `Quête hebdo : ${q.name}`, reward: { type: "pts", n: q.pts, name: `${q.pts} point${q.pts > 1 ? "s" : ""} de compétence` } });
+    addXp(acc, PASS.XP.weekly[q.tier] || 500, "weekly", news);
   }
   return news;
 }
+/** Semaine en cours (lundi minuit, heure de Paris) : quêtes et point de départ de chaque compteur. */
+const WEEK0 = require("./shop").parisDay(Date.UTC(2026, 11, 21, 12)).day; // lundi 21 décembre 2026
+function weekNow() { const { day, off } = require("./shop").parisDay(); const wk = Math.floor((day - WEEK0) / 7); return { wk, ends: (WEEK0 + (wk + 1) * 7) * 86400000 - off }; }
+function weekState(acc) {
+  const { wk, ends } = weekNow(), quests = WEEKLY.questsOf(wk);
+  if (acc.weekly.wk !== wk) acc.weekly = { wk, base: {}, done: [] };
+  for (const q of quests) if (acc.weekly.base[q.id] == null) acc.weekly.base[q.id] = statOf(acc, q.stat);
+  return { wk, ends, quests };
+}
+function weeklyView(acc) {
+  ensure(acc); const W = weekState(acc);
+  return { wk: W.wk, ends: W.ends, quests: W.quests.map(q => ({ id: q.id, tier: q.tier, name: q.name, desc: q.desc, n: q.n, pts: q.pts, xp: PASS.XP.weekly[q.tier], have: Math.max(0, Math.min(q.n, statOf(acc, q.stat) - acc.weekly.base[q.id])), done: acc.weekly.done.includes(q.id) })) };
+}
+function passView(acc) { ensure(acc); const L = PASS.levelOf(acc.pass.s === PASS.SEASON.id ? acc.pass.xp : 0); return { season: PASS.SEASON.id, xp: acc.pass.xp, ...L }; }
+function skillsView(acc) { ensure(acc); return { pts: acc.skills.pts, levels: acc.skills.levels, earned: acc.skills.earned }; }
+/** Arbre de compétences : ajoute un rang (null si ok, sinon le message d'erreur). */
+function raiseSkill(acc, id) {
+  ensure(acc); const err = SK.canRaise(acc.skills.levels, id, acc.skills.pts); if (err) return err;
+  acc.skills.levels[id] = (acc.skills.levels[id] | 0) + 1; acc.skills.pts -= SK.BY_ID[id].cost; accounts.save(acc); return null;
+}
+/** Réinitialisation gratuite : tous les points reviennent. */
+function resetSkills(acc) { ensure(acc); acc.skills.pts += SK.spent(acc.skills.levels); acc.skills.levels = {}; accounts.save(acc); }
 
 /** Données envoyées au joueur (menus skins, mods, quêtes). */
 function publicData(acc) {
   ensure(acc);
-  return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", coins: acc.coins || 0, contracts: require("./shop").contractView(acc), unlockedAt: acc.unlockedAt || {}, emoteSet: acc.emoteSet || null, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "" };
+  return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", coins: acc.coins || 0, contracts: require("./shop").contractView(acc), unlockedAt: acc.unlockedAt || {}, emoteSet: acc.emoteSet || null, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "",
+    loading: acc.loading || "default", pass: passView(acc), weekly: weeklyView(acc), skills: skillsView(acc) };
 }
 
 /** Équipe / retire un mod pour une arme (seulement s'il est débloqué et compatible). */
@@ -136,4 +206,4 @@ const canEmote = (acc, id) => !QUEST_EMOTES.has(id) || !!acc?.unlocked?.emotes?.
 
 /** Profil public (vu par les autres joueurs). */
 function profileOf(acc) { ensure(acc); const st = acc.stats || {}; return { id: acc.id, name: acc.name, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "", skin: acc.skin, stats: { kills: st.kills || 0, games: st.games || 0, headshots: st.headshots || 0, bestStreak: st.bestStreak || 0 }, quests: (acc.quests || []).length }; }
-module.exports = { profileOf, PROFILE, PROG, ensure, record, refresh, publicData, equipMod, canEmote };
+module.exports = { profileOf, PROFILE, PROG, ensure, record, refresh, publicData, equipMod, canEmote, passView, weeklyView, skillsView, raiseSkill, resetSkills, takeXpPops, grant };

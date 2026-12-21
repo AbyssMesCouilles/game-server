@@ -1,0 +1,123 @@
+// Vie des cartes, côté affichage : animaux (poules, corbeaux, mouettes, pigeons, cerfs), feux de camp et bidons enflammés
+// des personnages, explosions lointaines sur le front, gyrophares… Purement décoratif (aucune collision), léger :
+// peu d'objets, animés seulement quand ils sont près de la caméra. Le Conteneur reste sans vie.
+import * as THREE from "three";
+
+const V = new THREE.Vector3();
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, ...o });
+let glowTex = null;
+const glow = () => glowTex ||= (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const sprite = (color, size, blend = THREE.AdditiveBlending, op = 1) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), color, transparent: true, depthWrite: false, blending: blend, opacity: op })); s.scale.setScalar(size); return s; };
+
+// ---------- animaux ----------
+/** Poule : picore, fait quelques pas, s'enfuit quand on s'approche. */
+function chicken(x, z, white = Math.random() < 0.6) {
+  const g = new THREE.Group(), body = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), mat(white ? 0xf4f0e6 : 0x8a4a22)); body.scale.set(0.85, 0.85, 1.15); body.position.y = 0.24; g.add(body);
+  const head = new THREE.Group(); head.position.set(0, 0.36, 0.14); g.add(head);
+  head.add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), body.material));
+  const comb = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.06, 0.07), mat(0xd8282c)); comb.position.set(0, 0.07, 0); head.add(comb);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.06, 6), mat(0xf2b33d)); beak.rotation.x = Math.PI / 2; beak.position.set(0, -0.005, 0.08); head.add(beak);
+  for (const s of [-1, 1]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.14, 4), mat(0xf2b33d)); l.position.set(s * 0.05, 0.07, 0); g.add(l); }
+  g.position.set(x, 0, z); g.rotation.y = Math.random() * 6.28; g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  const home = new THREE.Vector3(x, 0, z), goal = home.clone(); let t = Math.random() * 5, wait = Math.random() * 3, flee = 0;
+  return { root: g, update(dt, cam, players) {
+    t += dt; wait -= dt;
+    for (const p of players) if (Math.hypot(p.x - g.position.x, p.z - g.position.z) < 2.2) { flee = 1.2; goal.set(g.position.x - (p.x - g.position.x) * 2, 0, g.position.z - (p.z - g.position.z) * 2); }
+    if (wait <= 0 && flee <= 0) { goal.set(home.x + (Math.random() - 0.5) * 6, 0, home.z + (Math.random() - 0.5) * 6); wait = 2 + Math.random() * 4; }
+    const dx = goal.x - g.position.x, dz = goal.z - g.position.z, d = Math.hypot(dx, dz), sp = flee > 0 ? 3.2 : 0.7;
+    if (d > 0.15) { g.rotation.y = Math.atan2(dx, dz); const k = Math.min(d, sp * dt); g.position.x += dx / d * k; g.position.z += dz / d * k; g.position.y = Math.abs(Math.sin(t * 14)) * 0.03; head.rotation.x = 0; }
+    else { g.position.y = 0; head.rotation.x = Math.max(0, Math.sin(t * 5)) ** 3 * 1.1; } // picore
+    flee -= dt;
+  } };
+}
+/** Oiseau en vol (corbeau, mouette, pigeon) : tourne en cercle au-dessus d'un point, ailes qui battent. */
+function bird(cx, cz, { color = 0x111111, y = 10, r = 8, speed = 0.5, size = 1 } = {}) {
+  const g = new THREE.Group(), m = mat(color, { roughness: 0.9 }), body = new THREE.Mesh(new THREE.CapsuleGeometry(0.06 * size, 0.18 * size, 4, 6), m); body.rotation.x = Math.PI / 2; g.add(body);
+  const wings = [-1, 1].map(s => { const w = new THREE.Group(), p = new THREE.Mesh(new THREE.BoxGeometry(0.38 * size, 0.01, 0.14 * size), m); p.position.x = s * 0.19 * size; w.add(p); g.add(w); return w; });
+  let a = Math.random() * 6.28, t = Math.random() * 3; const dir = Math.random() < 0.5 ? 1 : -1, yy = y + Math.random() * 3, rr = r * (0.7 + Math.random() * 0.6);
+  return { root: g, update(dt) {
+    t += dt; a += dir * speed * dt;
+    g.position.set(cx + Math.cos(a) * rr, yy + Math.sin(t * 0.7) * 0.6, cz + Math.sin(a) * rr); g.rotation.y = Math.atan2(-Math.sin(a) * dir, Math.cos(a) * dir);
+    const f = Math.sin(t * (Math.sin(t * 0.3) > 0.4 ? 3 : 11)) * 0.7; wings[0].rotation.z = f; wings[1].rotation.z = -f; // plane, puis bat des ailes
+  } };
+}
+/** Pigeon au sol : picore, s'envole si on s'approche, puis revient se poser. */
+function pigeon(x, z) {
+  const P = bird(x, z, { color: 0x6a6e78, y: 0, r: 0.01, size: 0.8 }), g = P.root, home = new THREE.Vector3(x, 0, z), [body, w0, w1] = g.children; let fly = 0, t = Math.random() * 4;
+  g.position.copy(home);
+  return { root: g, update(dt, cam, players) {
+    t += dt;
+    if (fly <= 0 && players.some(p => Math.hypot(p.x - home.x, p.z - home.z) < 3)) fly = 6;
+    if (fly > 0) { // s'envole en spirale, puis revient se poser
+      fly -= dt; const up = Math.min(1, (6 - fly) / 1.5) * Math.min(1, fly / 1.5), a = t * 2;
+      g.position.set(home.x + Math.cos(a) * 3 * up, 0.06 + up * 6, home.z + Math.sin(a) * 3 * up); g.rotation.y = -a; const f = Math.sin(t * 16) * 0.8; w0.rotation.z = f; w1.rotation.z = -f; body.rotation.x = Math.PI / 2; return;
+    }
+    g.position.set(home.x, 0.06, home.z); g.rotation.y += Math.sin(t * 0.7) * dt; w0.rotation.z = w1.rotation.z = 0; body.rotation.x = Math.PI / 2 + Math.max(0, Math.sin(t * 6)) ** 3 * 0.6;
+  } };
+}
+
+// ---------- accessoires des personnages ----------
+/** Feu (feu de camp ou bidon enflammé) : flammes, braises, lueur qui vacille. */
+export function makeFire(kind) {
+  const g = new THREE.Group();
+  if (kind === "barrel") { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 14, 1, true), mat(0x5a3a22, { roughness: 0.95, metalness: 0.4, side: THREE.DoubleSide })); b.position.y = 0.45; b.castShadow = true; g.add(b); }
+  else { for (let i = 0; i < 5; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.8, 6), mat(0x4a3020)); l.rotation.set(Math.PI / 2 - 0.25, i / 5 * 6.28, 0); l.position.y = 0.1; g.add(l); } for (let i = 0; i < 8; i++) { const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.09), mat(0x6a6a6e)); s.position.set(Math.cos(i / 8 * 6.28) * 0.45, 0.05, Math.sin(i / 8 * 6.28) * 0.45); g.add(s); } }
+  const top = kind === "barrel" ? 0.9 : 0.15, flames = [];
+  for (let i = 0; i < 6; i++) { const s = sprite(i % 2 ? 0xffa030 : 0xff6a10, 0.5, THREE.AdditiveBlending, 0.9); g.add(s); flames.push({ s, p: Math.random(), x: (Math.random() - 0.5) * 0.25, z: (Math.random() - 0.5) * 0.25 }); }
+  const halo = sprite(0xff8a30, 3.2, THREE.AdditiveBlending, 0.25); halo.position.y = top + 0.4; g.add(halo);
+  return { root: g, update(dt) { for (const f of flames) { f.p += dt * 1.6; if (f.p > 1) { f.p -= 1; f.x = (Math.random() - 0.5) * 0.25; f.z = (Math.random() - 0.5) * 0.25; } f.s.position.set(f.x * (1 - f.p), top + f.p * 0.8, f.z * (1 - f.p)); f.s.scale.setScalar(0.55 * (1 - f.p * 0.7)); f.s.material.opacity = 0.9 * (1 - f.p); } halo.material.opacity = 0.2 + Math.random() * 0.08; } };
+}
+
+// ---------- effets de carte ----------
+/** Explosions lointaines (front) : éclair, boule de feu, colonne de fumée qui monte, grondement. */
+function warFront(scene, half, audio) {
+  const items = [], cols = [];
+  for (let i = 0; i < 3; i++) { const a = i / 3 * 6.28 + 0.5, x = Math.cos(a) * (half + 25), z = Math.sin(a) * (half + 25), g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g); const puffs = [];
+    for (let k = 0; k < 7; k++) { const s = sprite(0x3a3836, 9, THREE.NormalBlending, 0.5); g.add(s); puffs.push({ s, p: k / 7 }); } cols.push({ g, puffs }); }
+  let next = 3;
+  return { update(dt) {
+    for (const c of cols) for (const p of c.puffs) { p.p = (p.p + dt * 0.04) % 1; p.s.position.set(Math.sin(p.p * 9) * 2, p.p * 40, Math.cos(p.p * 7) * 2); p.s.scale.setScalar(6 + p.p * 18); p.s.material.opacity = 0.45 * Math.min(1, p.p * 6) * (1 - p.p); }
+    next -= dt; if (next <= 0) { next = 5 + Math.random() * 8; const a = Math.random() * 6.28, d = half + 15 + Math.random() * 25, at = new THREE.Vector3(Math.cos(a) * d, 2, Math.sin(a) * d);
+      const f = sprite(0xffb060, 1, THREE.AdditiveBlending, 1); f.position.copy(at); scene.add(f); items.push({ f, t: 0 }); audio?.play("explosion", { vol: 0.18, far: true }); }
+    for (let i = items.length - 1; i >= 0; i--) { const it = items[i]; it.t += dt; const k = it.t / 1.4; it.f.scale.setScalar(4 + k * 26); it.f.material.opacity = Math.max(0, 1 - k); it.f.position.y = 2 + k * 6; if (k >= 1) { it.f.removeFromParent(); it.f.material.dispose(); items.splice(i, 1); } }
+  }, dispose() { for (const c of cols) { c.g.removeFromParent(); for (const p of c.puffs) p.s.material.dispose(); } for (const it of items) { it.f.removeFromParent(); it.f.material.dispose(); } } };
+}
+/** Gyrophare orange qui tourne (centrale, chantier). */
+function beacon(x, y, z, color = 0xff8a10) {
+  const g = new THREE.Group(); g.position.set(x, y, z);
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.2, 10), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.2, transparent: true, opacity: 0.9 })));
+  const beam = new THREE.Mesh(new THREE.ConeGeometry(0.6, 3, 12, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  beam.rotation.z = Math.PI / 2; beam.position.x = 1.5; const pivot = new THREE.Group(); pivot.add(beam); g.add(pivot); const s = sprite(color, 1.2, THREE.AdditiveBlending, 0.7); g.add(s);
+  return { root: g, update(dt) { pivot.rotation.y += dt * 4; s.material.opacity = 0.4 + 0.4 * Math.abs(Math.sin(pivot.rotation.y)); } };
+}
+
+// ---------- par carte ----------
+const SPOTS = {
+  farm: w => [...[[22, -28], [24, -26], [27, -29], [25, -30], [21, -25], [28, -26], [23, -31]].map(([x, z]) => chicken(x, z)), ...[[-14, -14], [-13, -10], [-15, -11]].map(([x, z]) => chicken(x, z, false)), bird(10, 0, { color: 0x222222, y: 14, r: 14 }), bird(-10, 20, { color: 0x222222, y: 16, r: 10 })],
+  village: w => [...[[10, 27], [12, 30], [9, 31], [13, 28], [11, 32]].map(([x, z]) => chicken(x, z)), ...[[-20, 0], [5, -5], [25, 10]].map(([x, z], i) => bird(x, z, { color: 0x333333, y: 13 + i, r: 9 }))],
+  forest: w => [...[[0, 5], [20, -10], [-25, 30], [30, 30], [-30, -20]].map(([x, z], i) => bird(x, z, { color: 0x2a2a2a, y: 15 + i, r: 10 + i * 2, speed: 0.6 }))],
+  cemetery: w => [...[[0, 10], [0, 10], [0, 10], [-20, -20], [-20, -20], [25, 20]].map(([x, z]) => bird(x, z, { color: 0x0a0a0c, y: 9, r: 7, speed: 0.45 }))],
+  postapo: w => [...[[0, 0], [0, 0], [10, 20], [-25, -20], [-25, -20]].map(([x, z]) => bird(x, z, { color: 0x0a0a0c, y: 12, r: 9, speed: 0.4 }))],
+  harbor: w => [...Array.from({ length: 8 }, (_, i) => bird(-30 + (i % 4) * 20, 42 + (i % 2) * 8, { color: 0xf4f4f4, y: 9 + (i % 3) * 2, r: 7, speed: 0.55, size: 1.3 }))],
+  city: w => [...[[0, 37], [1, 38], [-1, 39], [0.5, 40], [-36, 3], [-35, -1], [-37, 0.5], [39, 37], [40, 38]].map(([x, z]) => pigeon(x, z)), bird(0, 0, { color: 0x555555, y: 22, r: 16 })],
+  nuclear: w => [beacon(-34, 3.2, 14), beacon(33, 3.2, 42), beacon(-12, 3.2, -38), beacon(51, 3.2, 13)],
+  construction: w => [beacon(-24, 2.6, -10), beacon(21, 2.6, -3), beacon(1, 2.6, -31), bird(0, 0, { color: 0x444444, y: 20, r: 12 })],
+  nightparking: w => [beacon(-41, 1.6, -32, 0x2a6aff), beacon(-39.6, 1.6, -32, 0xff2a2a)],
+  war: w => [bird(0, 0, { color: 0x111111, y: 18, r: 20, speed: 0.3 }), bird(-20, 10, { color: 0x111111, y: 20, r: 14, speed: 0.35 })],
+};
+
+/** Vie décorative de la carte : animaux, gyrophares, front lointain. update(dt, positionCaméra, joueurs) à chaque image. */
+export function buildAmbient(mapId, scene, half, audio) {
+  if (!mapId || mapId === "conteneur") return null;
+  const list = (SPOTS[mapId]?.() || []).filter(Boolean); for (const o of list) scene.add(o.root);
+  const front = mapId === "war" ? warFront(scene, half || 58, audio) : null;
+  let acc = 0;
+  return {
+    update(dt, cam, players) {
+      acc += dt; if (acc < 1 / 45) return; const step = acc; acc = 0; // 45 fois par seconde au plus
+      for (const o of list) { if (cam && o.root.position.distanceToSquared(cam) > 8100) { o.root.visible = false; continue; } o.root.visible = true; o.update(step, cam, players); }
+      front?.update(step);
+    },
+    dispose() { for (const o of list) { o.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); o.root.removeFromParent(); } front?.dispose(); },
+  };
+}

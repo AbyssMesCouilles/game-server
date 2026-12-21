@@ -1,0 +1,76 @@
+[
+ {
+  "id": "default",
+  "name": "Carte de la partie",
+  "rar": "base",
+  "free": true
+ },
+ {
+  "id": "ld_aube",
+  "name": "Aube sur les docks",
+  "rar": "easy"
+ },
+ {
+  "id": "ld_duel",
+  "name": "Duel au soleil",
+  "rar": "medium"
+ },
+ {
+  "id": "ld_fete",
+  "name": "Soirée dansante",
+  "rar": "medium"
+ },
+ {
+  "id": "ld_neige",
+  "name": "Bataille de neige",
+  "rar": "hard"
+ },
+ {
+  "id": "ld_casse",
+  "name": "Le casse",
+  "rar": "hard",
+  "shop": true
+ },
+ {
+  "id": "ld_plage",
+  "name": "Vacances",
+  "rar": "medium",
+  "shop": true
+ },
+ {
+  "id": "ld_horreur",
+  "name": "Nuit d'horreur",
+  "rar": "hard",
+  "shop": true
+ },
+ {
+  "id": "ld_espace",
+  "name": "Cosmos",
+  "rar": "epic",
+  "shop": true
+ },
+ {
+  "id": "ld_samourai",
+  "name": "Voie du sabre",
+  "rar": "epic",
+  "shop": true
+ },
+ {
+  "id": "s0_ecran1",
+  "name": "Origines : le départ",
+  "rar": "medium",
+  "pass": true
+ },
+ {
+  "id": "s0_ecran2",
+  "name": "Origines : l'affrontement",
+  "rar": "hard",
+  "pass": true
+ },
+ {
+  "id": "s0_ecran3",
+  "name": "Origines : la légende",
+  "rar": "epic",
+  "pass": true
+ }
+]

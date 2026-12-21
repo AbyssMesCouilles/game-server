@@ -279,6 +279,447 @@
    "name": "Tag Nyan",
    "price": 2000,
    "rar": "super"
+  },
+  {
+   "id": "lapin",
+   "type": "skin",
+   "name": "Lapin rose",
+   "price": 800,
+   "rar": "medium"
+  },
+  {
+   "id": "djneon",
+   "type": "skin",
+   "name": "DJ Néon",
+   "price": 1200,
+   "rar": "hard"
+  },
+  {
+   "id": "sorciere",
+   "type": "skin",
+   "name": "Sorcière",
+   "price": 1100,
+   "rar": "hard"
+  },
+  {
+   "id": "perenoel",
+   "type": "skin",
+   "name": "Père Noël",
+   "price": 1500,
+   "rar": "epic"
+  },
+  {
+   "id": "renne",
+   "type": "skin",
+   "name": "Renne",
+   "price": 900,
+   "rar": "medium"
+  },
+  {
+   "id": "leopard",
+   "type": "skin",
+   "name": "Léopard",
+   "price": 900,
+   "rar": "medium"
+  },
+  {
+   "id": "rockabilly",
+   "type": "skin",
+   "name": "Rockabilly",
+   "price": 900,
+   "rar": "medium"
+  },
+  {
+   "id": "arcenciel",
+   "type": "skin",
+   "name": "Arc-en-ciel",
+   "price": 1200,
+   "rar": "hard"
+  },
+  {
+   "id": "graffeur",
+   "type": "skin",
+   "name": "Graffeur",
+   "price": 800,
+   "rar": "medium"
+  },
+  {
+   "id": "vacancier",
+   "type": "skin",
+   "name": "Vacancier",
+   "price": 600,
+   "rar": "easy"
+  },
+  {
+   "id": "highlander",
+   "type": "skin",
+   "name": "Highlander",
+   "price": 900,
+   "rar": "medium"
+  },
+  {
+   "id": "romantique",
+   "type": "skin",
+   "name": "Romantique",
+   "price": 1100,
+   "rar": "hard"
+  },
+  {
+   "id": "apiculteur",
+   "type": "skin",
+   "name": "Apiculteur",
+   "price": 700,
+   "rar": "easy"
+  },
+  {
+   "id": "reveur",
+   "type": "skin",
+   "name": "Rêveur",
+   "price": 600,
+   "rar": "easy"
+  },
+  {
+   "id": "violon",
+   "type": "bag",
+   "name": "Étui de violon",
+   "price": 450,
+   "rar": "medium"
+  },
+  {
+   "id": "bouee",
+   "type": "bag",
+   "name": "Bouée canard",
+   "price": 350,
+   "rar": "easy"
+  },
+  {
+   "id": "valise",
+   "type": "bag",
+   "name": "Valise de voyage",
+   "price": 400,
+   "rar": "medium"
+  },
+  {
+   "id": "drone",
+   "type": "bag",
+   "name": "Drone compagnon",
+   "price": 800,
+   "rar": "epic"
+  },
+  {
+   "id": "coeur",
+   "type": "bag",
+   "name": "Cœur battant",
+   "price": 500,
+   "rar": "hard"
+  },
+  {
+   "id": "glace",
+   "type": "bag",
+   "name": "Cornet de glace",
+   "price": 350,
+   "rar": "easy"
+  },
+  {
+   "id": "aileron",
+   "type": "bag",
+   "name": "Aileron de requin",
+   "price": 600,
+   "rar": "hard"
+  },
+  {
+   "id": "cadeau",
+   "type": "bag",
+   "name": "Paquet cadeau",
+   "price": 400,
+   "rar": "medium"
+  },
+  {
+   "id": "twist",
+   "type": "emote",
+   "name": "Twist",
+   "price": 400,
+   "rar": "medium"
+  },
+  {
+   "id": "lasso",
+   "type": "emote",
+   "name": "Lasso",
+   "price": 450,
+   "rar": "medium"
+  },
+  {
+   "id": "mime",
+   "type": "emote",
+   "name": "Mur invisible",
+   "price": 400,
+   "rar": "medium"
+  },
+  {
+   "id": "sprintplace",
+   "type": "emote",
+   "name": "Sprint sur place",
+   "price": 300,
+   "rar": "easy"
+  },
+  {
+   "id": "hula",
+   "type": "emote",
+   "name": "Hula hoop",
+   "price": 450,
+   "rar": "hard"
+  },
+  {
+   "id": "salto",
+   "type": "emote",
+   "name": "Salto arrière",
+   "price": 600,
+   "rar": "hard"
+  },
+  {
+   "id": "bonbon",
+   "type": "coat",
+   "name": "Sucre d'orge",
+   "price": 400,
+   "rar": "medium"
+  },
+  {
+   "id": "pixel",
+   "type": "coat",
+   "name": "Pixel",
+   "price": 450,
+   "rar": "medium"
+  },
+  {
+   "id": "leopard",
+   "type": "coat",
+   "name": "Léopard",
+   "price": 450,
+   "rar": "medium"
+  },
+  {
+   "id": "flammes",
+   "type": "coat",
+   "name": "Flammes",
+   "price": 600,
+   "rar": "hard"
+  },
+  {
+   "id": "eclair",
+   "type": "coat",
+   "name": "Éclair",
+   "price": 600,
+   "rar": "hard"
+  },
+  {
+   "id": "vagues",
+   "type": "coat",
+   "name": "Vagues",
+   "price": 350,
+   "rar": "easy"
+  },
+  {
+   "id": "damier",
+   "type": "coat",
+   "name": "Damier",
+   "price": 350,
+   "rar": "easy"
+  },
+  {
+   "id": "aurore",
+   "type": "coat",
+   "name": "Aurore",
+   "price": 800,
+   "rar": "epic"
+  },
+  {
+   "id": "sakura",
+   "type": "banner",
+   "name": "Bannière Sakura",
+   "price": 600,
+   "rar": "hard"
+  },
+  {
+   "id": "retro",
+   "type": "banner",
+   "name": "Bannière Rétro 80",
+   "price": 700,
+   "rar": "hard"
+  },
+  {
+   "id": "foudre",
+   "type": "banner",
+   "name": "Bannière Foudre",
+   "price": 800,
+   "rar": "epic"
+  },
+  {
+   "id": "bonbons",
+   "type": "banner",
+   "name": "Bannière Bonbons",
+   "price": 500,
+   "rar": "medium"
+  },
+  {
+   "id": "hiver",
+   "type": "banner",
+   "name": "Bannière Nuit d'hiver",
+   "price": 600,
+   "rar": "hard"
+  },
+  {
+   "id": "jungle",
+   "type": "banner",
+   "name": "Bannière Jungle",
+   "price": 500,
+   "rar": "medium"
+  },
+  {
+   "id": "marbrure",
+   "type": "banner",
+   "name": "Bannière Marbre",
+   "price": 700,
+   "rar": "hard"
+  },
+  {
+   "id": "synthwave",
+   "type": "banner",
+   "name": "Bannière Synthwave",
+   "price": 900,
+   "rar": "epic"
+  },
+  {
+   "id": "pixelart",
+   "type": "banner",
+   "name": "Bannière Pixel",
+   "price": 500,
+   "rar": "medium"
+  },
+  {
+   "id": "papillon",
+   "type": "banner",
+   "name": "Bannière Papillons",
+   "price": 600,
+   "rar": "hard"
+  },
+  {
+   "id": "lapin",
+   "type": "tag",
+   "name": "Tag Lapin",
+   "price": 250,
+   "rar": "medium"
+  },
+  {
+   "id": "frite",
+   "type": "tag",
+   "name": "Tag Frite",
+   "price": 250,
+   "rar": "medium"
+  },
+  {
+   "id": "fromage",
+   "type": "tag",
+   "name": "Tag Fromage",
+   "price": 250,
+   "rar": "medium"
+  },
+  {
+   "id": "sigma",
+   "type": "tag",
+   "name": "Tag Sigma",
+   "price": 600,
+   "rar": "hard"
+  },
+  {
+   "id": "roi",
+   "type": "tag",
+   "name": "Tag Roi",
+   "price": 900,
+   "rar": "epic"
+  },
+  {
+   "id": "dodo",
+   "type": "tag",
+   "name": "Tag Dodo",
+   "price": 250,
+   "rar": "medium"
+  },
+  {
+   "id": "cafe",
+   "type": "tag",
+   "name": "Tag Café",
+   "price": 250,
+   "rar": "medium"
+  },
+  {
+   "id": "alien",
+   "type": "tag",
+   "name": "Tag Alien",
+   "price": 500,
+   "rar": "hard"
+  },
+  {
+   "id": "licorne",
+   "type": "tag",
+   "name": "Tag Licorne",
+   "price": 600,
+   "rar": "hard"
+  },
+  {
+   "id": "flamme",
+   "type": "tag",
+   "name": "Tag En feu",
+   "price": 500,
+   "rar": "hard"
+  },
+  {
+   "id": "diamant",
+   "type": "tag",
+   "name": "Tag Diamant",
+   "price": 900,
+   "rar": "epic"
+  },
+  {
+   "id": "croissant",
+   "type": "tag",
+   "name": "Tag Croissant",
+   "price": 250,
+   "rar": "medium"
+  },
+  {
+   "id": "ld_casse",
+   "type": "loading",
+   "name": "Écran Le casse",
+   "price": 700,
+   "rar": "hard"
+  },
+  {
+   "id": "ld_plage",
+   "type": "loading",
+   "name": "Écran Vacances",
+   "price": 500,
+   "rar": "medium"
+  },
+  {
+   "id": "ld_horreur",
+   "type": "loading",
+   "name": "Écran Nuit d'horreur",
+   "price": 700,
+   "rar": "hard"
+  },
+  {
+   "id": "ld_espace",
+   "type": "loading",
+   "name": "Écran Cosmos",
+   "price": 900,
+   "rar": "epic"
+  },
+  {
+   "id": "ld_samourai",
+   "type": "loading",
+   "name": "Écran Voie du sabre",
+   "price": 900,
+   "rar": "epic"
   }
  ],
  "contracts": [
@@ -341,18 +782,46 @@
  ],
  "weekly": [
   {
+   "id": "ifyouknow",
+   "type": "emote",
+   "name": "If You Know",
+   "price": 2500,
+   "rar": "super"
+  },
+  {
+   "id": "x2x4x8",
+   "type": "emote",
+   "name": "X2, X4, X8",
+   "price": 2500,
+   "rar": "super"
+  },
+  {
+   "id": "longwayhome",
+   "type": "emote",
+   "name": "Long Way Home",
+   "price": 2500,
+   "rar": "super"
+  },
+  {
+   "id": "check",
+   "type": "emote",
+   "name": "Check",
+   "price": 2500,
+   "rar": "super"
+  },
+  {
    "id": "shootingstars",
    "type": "emote",
    "name": "Shooting Stars",
-   "price": 2000,
-   "rar": "epic"
+   "price": 2200,
+   "rar": "super"
   },
   {
    "id": "fukjerk",
    "type": "emote",
    "name": "FUKJERK",
-   "price": 1800,
-   "rar": "epic"
+   "price": 2200,
+   "rar": "super"
   }
  ]
 }

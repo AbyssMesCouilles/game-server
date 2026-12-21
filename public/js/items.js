@@ -20,6 +20,11 @@ function mats() {
     amber: std(0xb8742a, 0.2, 0.1, { transparent: true, opacity: 0.85 }), cork: std(0x9a7a52, 0.9, 0), apple: std(0xc8282c, 0.45, 0.05), leaf: std(0x3a8a3a, 0.7, 0),
     cup: std(0xf0ece4, 0.6, 0), coffee: std(0x3a2214, 0.3, 0), vest: std(0x3a4630, 0.85, 0.05), smokeCan: std(0x8a9096, 0.5, 0.5), shockBlue: std(0x2a6cff, 0.4, 0.2, { emissive: 0x2a6cff, emissiveIntensity: 0.7 }),
     darkGold: std(0x8a6a1a, 0.3, 0.9),
+    adrYellow: std(0xffd21a, 0.35, 0.15, { emissive: 0x6a5000, emissiveIntensity: 0.5 }), adrLiquid: std(0xfff04a, 0.2, 0.1, { emissive: 0xffd000, emissiveIntensity: 1.4 }),
+    superGold: std(0xf2c040, 0.2, 0.95, { emissive: 0x6a4a00, emissiveIntensity: 0.4 }), superLiquid: std(0x7af0ff, 0.15, 0.1, { emissive: 0x2ad8ff, emissiveIntensity: 1.8 }),
+    s0Glow: std(0x7af0ff, 0.3, 0.2, { emissive: 0x7af0ff, emissiveIntensity: 1.8 }), s0Pink: std(0xff6ad5, 0.3, 0.1, { emissive: 0xff6ad5, emissiveIntensity: 2 }),
+    s0Glass: std(0x7af0ff, 0.05, 0.3, { transparent: true, opacity: 0.35, emissive: 0x2a8aff, emissiveIntensity: 0.4 }), s0Drum: std(0x1a2a6a, 0.35, 0.7),
+    wrapper: std(0x5a2a8a, 0.45, 0.35), choco: std(0x4a2a14, 0.7, 0), sprayWhite: std(0xf2f2f0, 0.35, 0.3), patch: std(0x3ad87a, 0.6, 0, { emissive: 0x0a6a2a, emissiveIntensity: 0.5 }),
   };
   return M;
 }
@@ -353,6 +358,19 @@ const BUILDERS = {
     return {};
   },
   bandage(g, m) { part(g, "bd.roll", () => CY(0.045, 0.1, 14), m.white, 0, 0, 0); return {}; },
+  // barre énergétique : emballage violet ouvert d'un côté
+  energybar(g, m) { part(g, "eb.wrap", () => B(0.034, 0.1, 0.02), m.wrapper, 0, -0.012, 0); part(g, "eb.bar", () => B(0.03, 0.035, 0.017), m.choco, 0, 0.05, 0); part(g, "eb.band", () => B(0.036, 0.012, 0.022), m.gold, 0, 0.02, 0); return {}; },
+  // spray médical : bombe blanche à croix rouge, buse en haut
+  medspray(g, m) { part(g, "ms.can", () => CY(0.025, 0.12, 12).rotateX(Math.PI / 2), m.sprayWhite, 0, 0, 0); part(g, "ms.band", () => CY(0.026, 0.03, 12).rotateX(Math.PI / 2), m.red, 0, 0.01, 0);
+    part(g, "ms.cap", () => CY(0.012, 0.025, 8).rotateX(Math.PI / 2), m.poly, 0, 0.072, 0); part(g, "ms.noz", () => B(0.008, 0.008, 0.02), m.poly, 0, 0.08, 0.012); return {}; },
+  // patch régénérant : pochette verte lumineuse
+  regenpatch(g, m) { part(g, "rp.p", () => B(0.07, 0.07, 0.006), m.patch, 0, 0, 0); part(g, "rp.c1", () => B(0.04, 0.012, 0.007), m.white, 0, 0, 0.001); part(g, "rp.c2", () => B(0.012, 0.04, 0.007), m.white, 0, 0, 0.001); return {}; },
+  // adrénaline : stylo injecteur jaune et noir (aiguille vers +Y)
+  adrenaline(g, m) { part(g, "ad.body", () => CY(0.013, 0.12, 10).rotateX(Math.PI / 2), m.adrYellow, 0, 0, 0); part(g, "ad.win", () => CY(0.0135, 0.03, 10).rotateX(Math.PI / 2), m.adrLiquid, 0, 0.01, 0);
+    part(g, "ad.tip", () => CY(0.01, 0.025, 8).rotateX(Math.PI / 2), m.rubber, 0, 0.07, 0); part(g, "ad.needle", () => CY(0.0015, 0.03, 4).rotateX(Math.PI / 2), m.steel, 0, 0.095, 0); part(g, "ad.cap", () => CY(0.014, 0.02, 10).rotateX(Math.PI / 2), m.red, 0, -0.068, 0); return {}; },
+  // super adrénaline : injecteur doré, liquide cyan lumineux
+  superadrenaline(g, m) { part(g, "sa.body", () => CY(0.014, 0.13, 10).rotateX(Math.PI / 2), m.superGold, 0, 0, 0); part(g, "sa.win", () => CY(0.0145, 0.05, 10).rotateX(Math.PI / 2), m.superLiquid, 0, 0.012, 0);
+    part(g, "sa.tip", () => CY(0.011, 0.025, 8).rotateX(Math.PI / 2), m.rubber, 0, 0.077, 0); part(g, "sa.needle", () => CY(0.0015, 0.03, 4).rotateX(Math.PI / 2), m.steel, 0, 0.102, 0); part(g, "sa.cap", () => CY(0.015, 0.022, 10).rotateX(Math.PI / 2), m.superLiquid, 0, -0.075, 0); return {}; },
   kit(g, m) {
     part(g, "kt.box", () => B(0.2, 0.12, 0.14), m.red, 0, 0, 0);
     part(g, "kt.c1", () => B(0.06, 0.125, 0.02), m.white, 0, 0, 0.071);
@@ -398,6 +416,10 @@ function addMods(g, data, mods, m) {
     if (id === "extmag") { const mg = g.getObjectByName("mag"); if (mg) { mg.scale.y = 1.5; mg.position.y -= 0.025; } }
     if (id === "fastmag") { const mg = g.getObjectByName("mag"); if (mg) { const c = mg.clone(); c.name = ""; c.position.x += 0.04; g.add(c); } }
     if (id === "lighttrigger") part(g, "mod.lt", () => B(0.006, 0.02, 0.012), m.gold, 0, 0.02, 0.035);
+    // mods exclusifs du passe (Saison 0) : touches lumineuses cyan / magenta
+    if (id === "s0_muzzle" && mz) { part(g, "mod.s0m", () => CY(0.021, 0.17, 12), m.metal, mz.x, mz.y, mz.z + 0.085); part(g, "mod.s0mg", () => CY(0.0215, 0.02, 12), m.s0Glow, mz.x, mz.y, mz.z + 0.15); mz.z += 0.17; }
+    if (id === "s0_holo" && top) { part(g, "mod.s0h", () => B(0.036, 0.03, 0.055), m.poly, top.x, top.y + 0.012, top.z); part(g, "mod.s0hg", () => B(0.03, 0.024, 0.003), m.s0Glass, top.x, top.y + 0.03, top.z + 0.02); part(g, "mod.s0hd", () => B(0.005, 0.005, 0.002), m.s0Pink, top.x, top.y + 0.03, top.z + 0.022); }
+    if (id === "s0_drum") { const mg = g.getObjectByName("mag"); if (mg) { mg.visible = true; const d = new THREE.Mesh(G("mod.s0d", () => CY(0.06, 0.05, 18).rotateY(Math.PI / 2)), m.s0Drum); d.position.copy(mg.position); d.position.y -= 0.03; d.name = "mag"; mg.name = ""; mg.visible = false; g.add(d); part(g, "mod.s0dr", () => CY(0.061, 0.008, 18).rotateY(Math.PI / 2), m.s0Glow, d.position.x, d.position.y, d.position.z); } }
     if (id.startsWith("stock_")) {
       const st = g.getObjectByName("stock"); if (st) st.scale.set(id === "stock_heavy" ? 1.3 : 1, id === "stock_heavy" ? 1.25 : id === "stock_light" ? 0.7 : 1.05, id === "stock_light" ? 0.85 : 1);
     }
@@ -431,10 +453,69 @@ function bake(g, key) {
 const coatCache = new Map();
 function coatTex(draw, size = 128) { const c = document.createElement("canvas"); c.width = c.height = size; draw(c.getContext("2d"), size); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
 const blobs = (g, n, S, cols, r0, r1) => { for (let i = 0; i < n; i++) { g.fillStyle = cols[i % cols.length]; g.beginPath(); const x = Math.random() * S, y = Math.random() * S, r = r0 + Math.random() * (r1 - r0); g.ellipse(x, y, r, r * (0.5 + Math.random() * 0.6), Math.random() * 3, 0, Math.PI * 2); g.fill(); } };
+// ---------- Revêtements de la Saison 0 : textures générées (motif, couleurs, matière, lueur) ----------
+function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const PAINT = {
+  camo: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); for (let i = 0; i < 46; i++) { g.fillStyle = c[1 + (i % (c.length - 1))]; g.beginPath(); const x = R() * S, y = R() * S, r = 6 + R() * 16; for (let k = 0; k <= 8; k++) { const a = k / 8 * 6.283, rr = r * (0.6 + R() * 0.5); k ? g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.fill(); } },
+  digicamo: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); const p = S / 32; for (let i = 0; i < 500; i++) { g.fillStyle = c[1 + Math.floor(R() * (c.length - 1))]; g.fillRect(Math.floor(R() * 32) * p, Math.floor(R() * 32) * p, p * (1 + Math.floor(R() * 3)), p * (1 + Math.floor(R() * 2))); } },
+  noise: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); for (let i = 0; i < 1600; i++) { g.fillStyle = c[1 + Math.floor(R() * (c.length - 1))]; g.globalAlpha = 0.25 + R() * 0.5; g.fillRect(R() * S, R() * S, 1 + R() * 4, 1 + R() * 4); } g.globalAlpha = 1; },
+  wood: (g, S, c, R) => { for (let y = 0; y < S; y++) { const v = Math.sin(y * 0.22 + Math.sin(y * 0.05) * 5) * 0.5 + 0.5; g.fillStyle = v > 0.6 ? c[1] : v > 0.3 ? c[0] : c[2]; g.fillRect(0, y, S, 1); } for (let i = 0; i < 6; i++) { g.strokeStyle = c[1]; g.lineWidth = 1.5; g.beginPath(); g.ellipse(R() * S, R() * S, 6 + R() * 6, 3 + R() * 3, 0, 0, 7); g.stroke(); } },
+  marble: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); for (let i = 0; i < 18; i++) { let x = R() * S, y = R() * S; g.strokeStyle = c[1 + (i % (c.length - 1))]; g.globalAlpha = 0.4 + R() * 0.4; g.lineWidth = 0.6 + R() * 1.8; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 8; k++) { x += (R() - 0.3) * 22; y += (R() - 0.5) * 14; g.lineTo(x, y); } g.stroke(); } g.globalAlpha = 1; },
+  scales: (g, S, c, R) => { const p = S / 12; for (let y = 0; y < 14; y++) for (let x = 0; x < 14; x++) { g.fillStyle = R() < 0.5 ? c[0] : c[1]; g.beginPath(); g.arc(x * p + (y % 2) * p / 2, y * p * 0.8, p * 0.55, 0, Math.PI); g.fill(); g.strokeStyle = c[2]; g.lineWidth = 1; g.stroke(); } },
+  stripes: (g, S, c) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.fillStyle = c[1]; for (let i = -S; i < S * 2; i += S / 6) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + S / 12, 0); g.lineTo(i + S / 12 - S, S); g.lineTo(i - S, S); g.fill(); } },
+  pixel: (g, S, c, R) => { const p = S / 16; for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { g.fillStyle = c[Math.floor(R() * c.length)]; g.fillRect(x * p, y * p, p, p); } },
+  leopard: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); for (let i = 0; i < 40; i++) { const x = R() * S, y = R() * S, r = 3 + R() * 4; g.fillStyle = c[2]; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.strokeStyle = c[1]; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r + 2, R() * 2, R() * 2 + 4); g.stroke(); } },
+  flames: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); for (let x = 0; x < S; x += 10) { const gr = g.createLinearGradient(0, S, 0, 0); gr.addColorStop(0, c[2]); gr.addColorStop(0.6, c[1]); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.beginPath(); g.moveTo(x, S); g.quadraticCurveTo(x + 5, S * (0.1 + R() * 0.4), x + 10, S); g.fill(); } },
+  lightning: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); for (let i = 0; i < 9; i++) { let x = R() * S, y = 0; g.strokeStyle = c[1]; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x, y); while (y < S) { x += (R() - 0.5) * 14; y += 8 + R() * 8; g.lineTo(x, y); } g.stroke(); } },
+  waves: (g, S, c) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.strokeStyle = c[1]; g.lineWidth = 3; for (let y = 0; y < S; y += 10) { g.beginPath(); for (let x = 0; x <= S; x += 4) g.lineTo(x, y + Math.sin(x * 0.12 + y) * 3); g.stroke(); } },
+  checker: (g, S, c) => { const p = S / 8; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) % 2 ? c[1] : c[0]; g.fillRect(x * p, y * p, p, p); } },
+  gradient: (g, S, c) => { const gr = g.createLinearGradient(0, 0, S, S); c.forEach((col, i) => gr.addColorStop(i / Math.max(1, c.length - 1), col)); g.fillStyle = gr; g.fillRect(0, 0, S, S); },
+  circuit: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.strokeStyle = c[1]; g.lineWidth = 1.4; for (let i = 0; i < 28; i++) { let x = Math.round(R() * 16) * S / 16, y = Math.round(R() * 16) * S / 16; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 3; k++) { if (R() < 0.5) x += (R() < 0.5 ? -1 : 1) * S / 8; else y += (R() < 0.5 ? -1 : 1) * S / 8; g.lineTo(x, y); } g.stroke(); g.fillStyle = c[1]; g.beginPath(); g.arc(x, y, 2, 0, 7); g.fill(); } },
+  embers: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); for (let i = 0; i < 70; i++) { const x = R() * S, y = R() * S, r = 1 + R() * 3, gr = g.createRadialGradient(x, y, 0, x, y, r * 2); gr.addColorStop(0, c[1]); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(x - r * 2, y - r * 2, r * 4, r * 4); } },
+  frost: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.strokeStyle = c[1]; for (let i = 0; i < 26; i++) { const x = R() * S, y = R() * S, r = 4 + R() * 10; g.lineWidth = 0.8; for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); g.stroke(); } } },
+  facets: (g, S, c, R) => { for (let i = 0; i < 60; i++) { g.fillStyle = c[Math.floor(R() * c.length)]; g.beginPath(); const x = R() * S, y = R() * S; g.moveTo(x, y); g.lineTo(x + (R() - 0.5) * 50, y + (R() - 0.5) * 50); g.lineTo(x + (R() - 0.5) * 50, y + (R() - 0.5) * 50); g.fill(); } },
+  nebula: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); for (let i = 0; i < 6; i++) { const x = R() * S, y = R() * S, r = 30 + R() * 50, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, c[1 + (i % (c.length - 1))]); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, S, S); } for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,255,255,${R()})`; g.fillRect(R() * S, R() * S, 1.2, 1.2); } },
+  tiger: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.fillStyle = c[1]; for (let i = 0; i < 14; i++) { const y = R() * S, x = R() * S, w = S * (0.3 + R() * 0.4); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + w / 2, y + (R() - 0.5) * 14, x + w, y + 2); g.quadraticCurveTo(x + w / 2, y + 5 + R() * 5, x, y + 3); g.fill(); } },
+  kintsugi: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); for (let i = 0; i < 12; i++) { let x = R() * S, y = R() * S; g.strokeStyle = c[1]; g.lineWidth = 1 + R() * 1.6; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (R() - 0.5) * 30; y += (R() - 0.5) * 30; g.lineTo(x, y); } g.stroke(); } },
+};
+// id : [motif, couleurs, rugosité, métal, lueur (couleur ou null), intensité de la lueur]
+const COAT_DEF = {
+  camodesert: ["camo", ["#c8a878", "#a8865a", "#e0cca0", "#8a6a40"], 0.8, 0.1], rouille: ["noise", ["#8a4a20", "#5a2a10", "#b86a30", "#3a1a08"], 0.95, 0.3],
+  bois: ["wood", ["#8a5a30", "#6a4020", "#a8703a"], 0.45, 0.05], marbre: ["marble", ["#ece8e0", "#9a968e", "#c8c4bc"], 0.22, 0.05],
+  chromenoir: [null, ["#15171a"], 0.12, 1], dragon: ["scales", ["#3a0a0a", "#5a0e0e", "#ff5a1a"], 0.4, 0.3, "#ff4a10", 0.7], toxique: ["noise", ["#2a3a1a", "#7cff3a", "#3a5a1a"], 0.6, 0.1, "#7cff3a", 0.5],
+  camoneige: ["camo", ["#eef2f6", "#c4ccd4", "#8a96a0", "#ffffff"], 0.8, 0.05],
+  bonbon: ["stripes", ["#f4f0ec", "#e0283c"], 0.35, 0.1], pixel: ["pixel", ["#3a8aff", "#ff3a8a", "#ffe03a", "#3ad87a", "#1a1a2a"], 0.5, 0.1], leopard: ["leopard", ["#e0b060", "#2a1a0a", "#8a5a20"], 0.6, 0.05],
+  flammes: ["flames", ["#111114", "#ff9a20", "#ff3a10"], 0.5, 0.3, "#ff6a10", 0.6], eclair: ["lightning", ["#141a3a", "#fff23a"], 0.4, 0.3, "#fff23a", 1.1], vagues: ["waves", ["#1a6ab8", "#7ad0ff"], 0.35, 0.2],
+  damier: ["checker", ["#f4f4f0", "#141414"], 0.5, 0.1], aurore: ["gradient", ["#0a2a3a", "#2aff9a", "#8a3aff", "#0a1a3a"], 0.3, 0.3, "#3affb0", 0.35],
+  s0_bronze: [null, ["#b0703a"], 0.3, 0.95], s0_argent: [null, ["#d8dde2"], 0.18, 1], s0_circuit: ["circuit", ["#0a1230", "#7af0ff"], 0.35, 0.5, "#7af0ff", 1.4],
+  s0_braise: ["embers", ["#120a08", "#ff7a20"], 0.8, 0.2, "#ff6a10", 1.2], s0_givre: ["frost", ["#bfe6ff", "#ffffff"], 0.15, 0.3, "#9fdcff", 0.3],
+  s0_jade: ["marble", ["#1a7a5a", "#5ad8a0", "#0a4a3a"], 0.12, 0.2], s0_rubis: ["facets", ["#8a0a1a", "#c81a3a", "#ff4a6a", "#5a0a10"], 0.08, 0.4, "#ff1a3a", 0.25],
+  s0_nebuleuse: ["nebula", ["#06061a", "#ff3ab8", "#3a8aff", "#8a3aff"], 0.3, 0.3, "#ffffff", 0.5], s0_tigre: ["tiger", ["#e8892a", "#161616"], 0.5, 0.15],
+  s0_camoneige: ["digicamo", ["#e8eef4", "#9aa8b8", "#5a6a7a", "#ffffff"], 0.7, 0.1], s0_dorenoir: ["kintsugi", ["#0c0c0e", "#ffc840"], 0.25, 0.85, "#ffb020", 0.4],
+  s0_prisme: ["gradient", ["#ff3a3a", "#ffe03a", "#3aff6a", "#3ab4ff", "#a23aff", "#ff3ab8"], 0.12, 0.8, "#ffffff", 0.25],
+};
+const coatCanvas = new Map();
+/** Image du motif d'un revêtement (pour la texture et pour l'aperçu dans les menus). */
+function coatCanvasOf(id) {
+  if (coatCanvas.has(id)) return coatCanvas.get(id);
+  const D = COAT_DEF[id]; if (!D || !D[0]) return null;
+  const c = document.createElement("canvas"); c.width = c.height = 128; const R = seeded([...id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7));
+  PAINT[D[0]](c.getContext("2d"), 128, D[1], R); coatCanvas.set(id, c); return c;
+}
+/** Arrière-plan CSS d'un revêtement (pastille des menus). */
+export function coatSwatchCss(id) {
+  const D = COAT_DEF[id]; if (!D) return null;
+  const c = coatCanvasOf(id); return c ? `url(${c.toDataURL()}) center/cover` : D[1][0];
+}
 export function coatMaterial(id) {
   if (!id || id === "none") return null;
   if (coatCache.has(id)) return coatCache.get(id);
   const std = o => new THREE.MeshStandardMaterial(o); let mat = null;
+  if (COAT_DEF[id]) {
+    const [pat, cols, rough, metal, glow, gi] = COAT_DEF[id], cv = coatCanvasOf(id);
+    let map = null; if (cv) { map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; }
+    mat = std({ color: pat ? 0xffffff : cols[0], map, roughness: rough, metalness: metal, ...(glow ? { emissive: glow, emissiveIntensity: gi, emissiveMap: map } : {}) });
+  }
   switch (id) {
     case "camo_foret": mat = std({ roughness: 0.8, metalness: 0.1, map: coatTex((g, S) => { g.fillStyle = "#4a5a32"; g.fillRect(0, 0, S, S); blobs(g, 40, S, ["#2e3a1e", "#6a6a3a", "#3a2a1a"], 8, 22); }) }); break;
     case "camo_urbain": mat = std({ roughness: 0.75, metalness: 0.15, map: coatTex((g, S) => { g.fillStyle = "#8a8e94"; g.fillRect(0, 0, S, S); for (let i = 0; i < 60; i++) { g.fillStyle = ["#4a4e54", "#c8ccd0", "#2a2c30"][i % 3]; g.fillRect(Math.floor(Math.random() * 16) * 8, Math.floor(Math.random() * 16) * 8, 8 + Math.floor(Math.random() * 3) * 8, 8 + Math.floor(Math.random() * 2) * 8); } }) }); break;
@@ -488,6 +569,7 @@ export function itemIcon(kind) {
     deagle: SVG.pistol, autopistol: SVG.pistol, derringer: SVG.pistol, flaregun: "🧨", pdw: SVG.smg, vector: SVG.smg, bullpup: SVG.rifle, battlerifle: SVG.rifle, carbine: SVG.sniper,
     lever: SVG.sniper, autoshotgun: SVG.shotgun, sawedoff: SVG.shotgun, semisniper: SVG.sniper, antimat: SVG.sniper, hmg: SVG.rifle, musket: SVG.sniper, railgun: SVG.rifle,
     snowball: "❄️", slingshot: "🪃", katana: "⚔️", sledge: "🔨", guitar: "🎸", shovel: "⛏️", molotov: "🍶",
-    smoke: "💨", shock: "🌀", shield_small: "🧪", shield_big: "🫙", vest: "🦺", alcohol: "🍾", apple: "🍎", coffee: "☕" };
+    smoke: "💨", shock: "🌀", shield_small: "🧪", shield_big: "🫙", vest: "🦺", alcohol: "🍾", apple: "🍎", coffee: "☕",
+    energybar: "🍫", medspray: "🧴", regenpatch: "💚", adrenaline: "💉", superadrenaline: "⚡" };
   return map[kind] || "·";
 }

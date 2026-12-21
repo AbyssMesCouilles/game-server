@@ -232,6 +232,22 @@ export class Effects {
     this.scene.add(line);
     this.add({ t: 0, life: opts.width ? 0.16 : 0.07, obj: line, upd: (it, k) => { line.material.opacity = op * (1 - k); } });
   }
+  /** Ruée du katana : un ruban lumineux le long du trajet, qui s'efface, et quelques étincelles. */
+  slash(from, dir, len) {
+    const g = new THREE.PlaneGeometry(len, 0.7, 8, 1), pos = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i); pos.setXYZ(i, x, y * (0.35 + 0.65 * (x / len + 0.5)), 0); }
+    const c = document.createElement("canvas"); c.width = 128; c.height = 16; const cx = c.getContext("2d"), gr = cx.createLinearGradient(0, 0, 128, 0);
+    gr.addColorStop(0, "rgba(160,220,255,0)"); gr.addColorStop(0.7, "rgba(200,240,255,0.7)"); gr.addColorStop(1, "rgba(255,255,255,1)"); cx.fillStyle = gr; cx.fillRect(0, 0, 128, 16);
+    const vg = cx.createLinearGradient(0, 0, 0, 16); vg.addColorStop(0, "rgba(0,0,0,1)"); vg.addColorStop(0.5, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,1)"); cx.globalCompositeOperation = "destination-out"; cx.fillStyle = vg; cx.fillRect(0, 0, 128, 16);
+    const tex = new THREE.CanvasTexture(c), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    m.position.copy(from).addScaledVector(dir, len / 2); m.rotation.set(0, Math.atan2(dir.x, dir.z) - Math.PI / 2, 0.08); this.scene.add(m);
+    this.add({ t: 0, life: 0.28, obj: m, upd: (it, k) => { m.material.opacity = 1 - k; m.scale.y = 1 + k * 0.6; }, done: () => tex.dispose() });
+    if (!this.lite) this.sparks(from.clone().addScaledVector(dir, len), 8, 0xcfeeff, 3);
+  }
+  /** Coup d'adrénaline : éclat jaune autour du joueur. */
+  inject(pos, superK) {
+    this.sparks(pos, this.lite ? 8 : 18, superK ? 0xffc820 : 0xfff060, 3.5); this.flash(pos, 0xffe060, 10, 0.18);
+  }
   /** Trajet d'une balle à ricochets (plusieurs segments). */
   path(points, color = 0x9ff0ff) {
     const geo = new THREE.BufferGeometry().setFromPoints(points);

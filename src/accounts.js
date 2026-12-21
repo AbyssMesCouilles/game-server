@@ -119,7 +119,11 @@ function rename(acc, rawName) {
 }
 
 function selectSkin(acc, skin) {
-  if (typeof skin !== "string" || !(acc.unlocked?.skins || []).includes(skin)) return false;
+  if (typeof skin !== "string") return false;
+  const [base, style] = skin.split("~"), owned = acc.unlocked?.skins || [];
+  // styles exclusifs (passe de combat) : valables sur tous les skins possédés
+  const ok = owned.includes(skin) || (style && owned.includes(base) && (acc.unlocked?.styles || []).includes(style));
+  if (!ok) return false;
   acc.skin = skin; save(acc); return true;
 }
 
