@@ -28,9 +28,13 @@ export function statRows(kind, rar = 0, mods = []) {
     if (s.throwable) rows.push(["Lancer", `${Math.round(s.throwable.dmg)} dégâts`]);
     return rows;
   }
-  if (D.arch === "throw") {
-    const E = s.proj.explode;
-    rows.push(["Dégâts", `${Math.round(E.dmg)} (rayon ${num(E.r)} m)`], ["Explose", `après ${num(s.proj.fuse)} s`], ["Maximum", `${D.stack} par emplacement`]);
+  if (D.arch === "throw") { // (avant : seule l'explosion était prévue → fumigène, Molotov ou viande en main = inventaire cassé)
+    const P = s.proj || {}, E = P.explode, F = P.fire;
+    if (E) rows.push(["Dégâts", `${Math.round(E.dmg)} (rayon ${num(E.r)} m)`], ["Explose", `après ${num(P.fuse)} s`]);
+    if (F) rows.push(["Feu", `${F.dps} dégâts/s pendant ${num(F.time)} s (rayon ${num(F.r)} m)`]);
+    if (P.smoke) rows.push(["Fumée", `${num(P.smoke)} s, cache la vue`]);
+    if (P.kind === "meat") rows.push(["Effet", "Attire les zombies"]);
+    rows.push(["Maximum", `${D.stack} par emplacement`]);
     return rows;
   }
   const P = s.proj;

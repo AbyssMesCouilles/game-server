@@ -4,6 +4,8 @@ import { serverEndpoint } from "./platform.js";
 const TOKEN_KEY = "proto.token", NAME_KEY = "proto.name", BACKUP_KEY = "proto.backup";
 const endpoint = serverEndpoint();
 
+// combats et effets du moment : sans intérêt une fois la partie chargée
+const TRANSIENT = new Set(["shot", "hit", "kill", "explode", "zh", "zk", "flame", "pong", "restore", "dch:shoot", "dch:stomp", "dch:punch", "dch:roar", "dch:meat", "dch:eaten", "dch:kill", "dch:sweep", "dch:roidfx", "dch:flee"]);
 export const net = {
   endpoint, // serveur actuel (choisi dans Paramètres > Serveur ; changeable sans redémarrer)
   client: new Client(endpoint),
@@ -31,8 +33,14 @@ export const net = {
     room.onMessage("dch:me", m => { room.dchMe = m; });
     room.onMessage("props", m => { room.initialProps = m; });
     room.onMessage("backup", b => { this.backup = b; });
+    // Messages reçus pendant le chargement de la carte, avant que la partie ait ses gestionnaires : gardés puis rejoués
+    // par flushEarly (avant : perdus — progression, avis du serveur…). Les effets de combat déjà passés sont ignorés.
+    room.early = [];
+    room.onMessage("*", (type, m) => { if (room.early && room.early.length < 300 && !TRANSIENT.has(type)) room.early.push([type, m]); });
     return room;
   },
+  /** Rejoue les messages gardés pendant le chargement (une fois la partie prête). */
+  flushEarly(room) { const early = room.early; room.early = null; for (const [type, m] of early || []) room.dispatchMessage(type, m); },
 
   async createPlayground(options = {}) {
     this.game = this.bindGameRoom(await this.client.create("playground", { token: this.token, ...options }));

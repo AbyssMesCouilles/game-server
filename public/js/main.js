@@ -1560,6 +1560,7 @@ async function enterGame(room) {
   });
   refreshFriends();
   lockPointer(); syncInput();
+  net.flushEarly(room); // messages arrivés pendant le chargement (tous les gestionnaires existent maintenant)
 }
 
 /** Connexion coupée (serveur instable, Wi-Fi…) : on retente pendant 20 s sans perdre sa place. */

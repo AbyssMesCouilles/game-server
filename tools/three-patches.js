@@ -33,6 +33,14 @@ function patch(src) {
   //    reçoit des tableaux de types différents et V8 la ralentit) → copie native en un bloc quand le cache est typé.
   rep("function copyArray( a, b ) {\n\n\tfor ( let i = 0, l = b.length; i < l; i ++ ) {",
     "function copyArray( a, b ) {\n\n\tif ( a.BYTES_PER_ELEMENT !== undefined && b.length <= a.length ) { a.set( b ); return; }\n\n\tfor ( let i = 0, l = b.length; i < l; i ++ ) {");
+  // 6) Programmes gardés pour toute la session : three.js détruisait un shader dès que plus aucun matériau ne
+  //    l'utilisait → à chaque sortie de partie ~15-18 shaders détruits, puis recompilés au chargement suivant (mesuré).
+  //    Quelques dizaines de programmes au plus : gardés, ils ne coûtent presque rien. Les identifiants des shaders
+  //    personnalisés sont gardés aussi (sinon une nouvelle clé de cache, donc une recompilation, pour les mêmes shaders).
+  rep("\t\tif ( -- program.usedTimes === 0 ) {\n\n\t\t\t// Remove from unordered set\n\t\t\tconst i = programs.indexOf( program );\n\t\t\tprograms[ i ] = programs[ programs.length - 1 ];\n\t\t\tprograms.pop();\n\n\t\t\t// Free WebGL resources\n\t\t\tprogram.destroy();\n\n\t\t}",
+    "\t\t-- program.usedTimes; // gardé (tools/three-patches.js)");
+  rep("\t\t\tif ( shaderStage.usedTimes === 0 ) this.shaderCache.delete( shaderStage.code );",
+    "\t\t\t// étape gardée : même code → même identifiant → même programme réutilisé (tools/three-patches.js)");
   // 3) Bogue de three.js 0.170 : le contrôle des couleurs d'un BatchedMesh lit « colorTexture » (inexistant, donc
   //    toujours différent de null) au lieu de « _colorsTexture » → son programme était réévalué à chaque image.
   rep("object.isBatchedMesh && materialProperties.batchingColor === true && object.colorTexture === null",

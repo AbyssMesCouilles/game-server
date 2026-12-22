@@ -423,7 +423,8 @@ export class Effects {
     for (const pool of this.spritePools.values()) for (const s of pool) s.material.dispose();
     this.spritePools.clear();
     for (const it of this.tracers) { it.obj.geometry.dispose(); it.obj.material.dispose(); }
-    for (const it of this.flashes) it.obj.material.dispose();
+    // les éclairs de bouche sont des sprites groupés (leur lot vient d'être libéré) : rien d'autre à libérer
+    // (avant : material.dispose() sur un sprite groupé → erreur qui interrompait la sortie de partie)
     this.tracers.length = this.flashes.length = 0;
   }
 }
