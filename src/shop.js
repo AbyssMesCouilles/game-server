@@ -28,7 +28,10 @@ function rotation(now = Date.now()) {
   });
   // spéciales de la semaine : chères, elles restent 7 jours (semaines comptées à partir du 17 décembre 2026)
   const W0 = WEEK_ANCHOR, wk = Math.floor((day - W0) / 7), wEnds = (W0 + (wk + 1) * 7) * DAY - off;
-  for (let k = 0; k < Math.min(3, WEEKLY.length); k++) out.push({ ...WEEKLY[(wk * 3 + k) % WEEKLY.length], weekly: true, ends: wEnds });
+  for (let k = 0; k < Math.min(3, WEEKLY.length); k++) {
+    const slot = wk * 3 + k, it = WEEKLY[slot % WEEKLY.length];
+    out.push({ ...it, weekly: true, debut: !!it.debut && slot < WEEKLY.length, ends: wEnds });
+  }
   return out;
 }
 const statOf = (acc, path) => path.split(".").reduce((o, k) => (o == null ? 0 : o[k]), acc.stats || {}) || 0;

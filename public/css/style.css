@@ -798,6 +798,7 @@ body.inv-drop-out #inventory { outline: 2px dashed rgba(255,106,74,0.7); outline
 .play-col { padding-bottom: 76px; }
 .shop-sec { grid-column: 1 / -1; font-family: var(--font-title, inherit); letter-spacing: .12em; font-size: 13px; font-weight: 800; margin: 6px 0 -2px; color: #e8edf2; }
 .shop-sec.weekly { color: #ffcf4a; }
+.shop-card .sc-debut { position: absolute; top: 7px; left: 7px; padding: 3px 7px; background: #ffe342; color: #151126; border-radius: 3px; font-size: 11px; font-weight: 900; letter-spacing: .06em; transform: skew(-7deg); }
 .shop-card.weekly { box-shadow: 0 0 0 2px #ffcf4a inset, 0 0 18px rgba(255,190,40,.35); background: linear-gradient(160deg, rgba(255,200,60,.22), rgba(120,60,200,.25)); }
 /* Casier : mini roue d'emotes éditable */
 .lc-wheel-t { margin-top: 12px; font-weight: 800; font-size: 12px; letter-spacing: .08em; }

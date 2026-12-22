@@ -822,6 +822,46 @@
    "name": "FUKJERK",
    "price": 2200,
    "rar": "super"
+  },
+  {
+   "id": "watchawatcha",
+   "type": "emote",
+   "name": "Watcha Watcha",
+   "price": 2500,
+   "rar": "super",
+   "debut": true
+  },
+  {
+   "id": "ohreally",
+   "type": "emote",
+   "name": "Oh Really?",
+   "price": 2500,
+   "rar": "super",
+   "debut": true
+  },
+  {
+   "id": "pinkdiamond",
+   "type": "emote",
+   "name": "Pink Diamond",
+   "price": 2500,
+   "rar": "super",
+   "debut": true
+  },
+  {
+   "id": "coconus",
+   "type": "emote",
+   "name": "Coconus",
+   "price": 2500,
+   "rar": "super",
+   "debut": true
+  },
+  {
+   "id": "92i",
+   "type": "emote",
+   "name": "92i",
+   "price": 2500,
+   "rar": "super",
+   "debut": true
   }
  ]
 }

@@ -127,7 +127,7 @@ function launchStep(label, percent) {
   await Promise.all([loadMapData(), loadCharacterAssets(p => launchStep("Chargement des personnages", 8 + Math.round(p * 42)))]);
   launchStep("Préparation du salon", 55);
   lobby = buildLobbyStage();
-  lobbyChar = new Character(); lobbyChar.root.rotation.y = -0.35; lobby.scene.add(lobbyChar.root);
+  lobbyChar = new Character(); lobbyChar.root.position.y = .12; lobbyChar.root.rotation.y = -0.35; lobby.scene.add(lobbyChar.root);
   applyGraphics();
   // shaders du salon compilés en parallèle pendant la connexion (avant : ~135 ms d'image figée au premier affichage)
   const lobbyShaders = renderer.compileAsync ? renderer.compileAsync(lobby.scene, camera).catch(() => {}) : null;
@@ -844,7 +844,7 @@ document.body.appendChild(document.querySelector(".contracts-col")); document.bo
 document.body.appendChild(document.getElementById("passDetail"));
 function renderShop() {
   if (!shop) return; $("shopCoins").textContent = `🪙 ${net.me?.coins ?? shop.coins}`; $("shopTimer").textContent = `Nouvelle boutique dans ${left(shop.next - Date.now())}`;
-  const card = it => `<button class="shop-card ${shopSel?.id === it.id ? "on" : ""} ${owns(it) ? "owned" : ""}" data-shop="${it.id}" style="--rc:${RAR_COL[it.rar] || "#888"}"><div class="sc-art">${shopArt(it)}</div><div class="sc-name">${it.name}</div><div class="sc-type">${TYPE_NAME[it.type]}</div><div class="sc-price">${owns(it) ? "✔ POSSÉDÉ" : `🪙 ${it.price}`}</div></button>`;
+  const card = it => `<button class="shop-card ${shopSel?.id === it.id ? "on" : ""} ${owns(it) ? "owned" : ""}" data-shop="${it.id}" style="--rc:${RAR_COL[it.rar] || "#888"}">${it.debut ? '<span class="sc-debut">NOUVEAU</span>' : ""}<div class="sc-art">${shopArt(it)}</div><div class="sc-name">${it.name}</div><div class="sc-type">${TYPE_NAME[it.type]}</div><div class="sc-price">${owns(it) ? "✔ POSSÉDÉ" : `🪙 ${it.price}`}</div></button>`;
   const wk = shop.items.filter(x => x.weekly), day = shop.items.filter(x => !x.weekly);
   $("shopGrid").innerHTML = (wk.length ? `<div class="shop-sec weekly">⭐ SPÉCIAL DE LA SEMAINE <span class="muted">— encore ${left(wk[0].ends - Date.now())}</span></div>` + wk.map(it => card(it).replace('class="shop-card', 'class="shop-card weekly')).join("") : "")
     + `<div class="shop-sec">BOUTIQUE DU JOUR</div>` + day.map(card).join("");
@@ -861,7 +861,7 @@ function previewShop(it) {
   if (it.type === "skin") lobbyChar?.setSkin(it.id); if (it.type === "bag") { lobbyChar?.setBag(it.id); lobbyDrag.rot = Math.PI - 0.3; }
   if (it.type === "coat") lobbyChar?.setWeapon("ar", [], it.id);
   if (it.type === "banner" || it.type === "tag") { lobbyChar?.playEmote("victory"); showShowcase(it.type, it.id); } else clearShowcase();
-  if (it.type === "emote") { lobbyChar?.playEmote(it.id); lobbyDance?.(); const em = EMOTES.find(e => e.id === it.id); lobbyDance = em?.music ? audio.dance(it.id) : null; }
+  if (it.type === "emote") { lobbyChar?.playEmote(it.id); lobbyDance?.(); const em = EMOTES.find(e => e.id === it.id); lobbyDance = em?.music ? audio.dance(it.id, { overlay: lobbyChar?.overlay }) : null; }
   if (it.type === "loading") stopLobbyPreview();
 }
 $("shopGrid").addEventListener("click", e => { const b = e.target.closest("[data-shop]"); if (!b) return; shopSel = shop.items.find(x => x.id === b.dataset.shop); audio.play("click"); show("shopDetail"); previewShop(shopSel); renderShop(); });
@@ -1035,7 +1035,7 @@ function previewReward(r) {
   if (r.type === "mod") { const k = r.id === "s0_drum" ? "ar" : "ar"; lobbyChar?.setWeapon(k, [r.id], net.me?.coat); }
   if (r.type === "bag") { lobbyChar?.setBag(r.id); lobbyDrag.rot = Math.PI - 0.3; }
   if (r.type === "banner" || r.type === "tag") { lobbyChar?.playEmote("victory"); showShowcase(r.type, r.id); }
-  if (r.type === "emote") { lobbyChar?.playEmote(r.id); const em = EMOTES.find(e => e.id === r.id); lobbyDance = em?.music ? audio.dance(r.id) : null; }
+  if (r.type === "emote") { lobbyChar?.playEmote(r.id); const em = EMOTES.find(e => e.id === r.id); lobbyDance = em?.music ? audio.dance(r.id, { overlay: lobbyChar?.overlay }) : null; }
 }
 $("passTrack").addEventListener("click", e => { const b = e.target.closest("[data-pl]"); if (!b) return; passSel = PASS.REWARDS.find(r => r.lvl === +b.dataset.pl); audio.play("click"); previewReward(passSel); renderPass(); });
 $("passTrack").addEventListener("wheel", e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { $("passTrack").scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false }); // molette = défilement horizontal
@@ -1312,7 +1312,7 @@ function lockerPreview(x) {
   if (lockCat === "skins") { previewSkin = x; lobbyChar?.setSkin(x); renderSkinDetail(); }
   if (lockCat === "bags") { lobbyChar?.setBag(x); lobbyDrag.rot = Math.PI - 0.3; }
   if (lockCat === "coats") lobbyChar?.setWeapon(WPREVIEW[lockWcat] || "ar", [], `all:${x}`);
-  if (lockCat === "emotes") { lobbyChar?.playEmote(x); lobbyDance?.(); lobbyDance = EMOTES.find(e => e.id === x)?.music ? audio.dance(x) : null; } // essai privé : rien n'est envoyé aux amis
+  if (lockCat === "emotes") { lobbyChar?.playEmote(x); lobbyDance?.(); lobbyDance = EMOTES.find(e => e.id === x)?.music ? audio.dance(x, { overlay: lobbyChar?.overlay }) : null; } // essai privé : rien n'est envoyé aux amis
   if (lockCat === "loadings") lobbyChar?.playEmote("victory");
 }
 $("lockerHome").addEventListener("click", e => { const b = e.target.closest("[data-lc]"); if (!b) return; lockCat = b.dataset.lc; lockSel = null; audio.play("open"); renderLocker(); });
@@ -1363,7 +1363,7 @@ function openLobbyWheel() {
     if (!em) { el.classList.add("empty"); el.disabled = true; wheel.appendChild(el); return; }
     el.innerHTML = `<div class="ico">${em.icon}</div><div class="lbl">${em.label}</div>`;
     el.onmouseenter = () => { $("wheelCenter").textContent = em.label.toUpperCase(); audio.play("wheel"); };
-    el.onclick = e => { e.stopPropagation(); closeLobbyWheel(); lobbyChar?.playEmote(em.id); audio.play("emote"); lobbyDance?.(); lobbyDance = em.music ? audio.dance(em.id) : null; try { net.social?.send("lobby:emote", em.id); } catch {} };
+    el.onclick = e => { e.stopPropagation(); closeLobbyWheel(); lobbyChar?.playEmote(em.id); audio.play("emote"); lobbyDance?.(); lobbyDance = em.music ? audio.dance(em.id, { overlay: lobbyChar?.overlay }) : null; try { net.social?.send("lobby:emote", em.id); } catch {} };
     wheel.appendChild(el);
   });
   $("wheelCenter").textContent = "EMOTES"; wrap.classList.remove("hidden"); wrap.classList.add("clickable"); audio.play("open", { vol: 0.5 });
@@ -1955,11 +1955,22 @@ function loop(now) {
     updateLobbyLabels();
     lobby.ring.material.color.setHSL(0.11, 0.85, 0.5 + 0.08 * Math.sin(t * 2));
     const narrow = innerWidth < 900;
-    camera.position.set((narrow ? 0 : -0.6) + Math.sin(t * 0.25) * 0.08, 1.35 + Math.sin(t * 0.4) * 0.03, 4.6);
-    camera.lookAt(narrow ? 0 : -0.2, 1.0, 0);
+    const lockerEmote = document.body.dataset.tab === "skins" && lockCat === "emotes";
+    const shopEmote = document.body.dataset.tab === "shop" && shopSel?.type === "emote";
+    const preview = lockerEmote || shopEmote;
+    // Décentrer le rendu dans l'espace libre entre les panneaux sans tourner le personnage.
+    const shift = lockerEmote ? Math.min(660, innerWidth * .54) / 2 + 21
+      : shopEmote ? (Math.min(560, innerWidth * .44) - 270) / 2 : 0;
+    const room = innerWidth - (lockerEmote ? 2 * shift : 2 * shift + 610);
+    const distance = preview ? Math.max(4.6, 3.6 * innerHeight / Math.max(320, room)) : 4.6;
+    camera.position.set((narrow ? 0 : -0.6) + Math.sin(t * 0.25) * 0.08, 1.35 + Math.sin(t * 0.4) * 0.03, distance);
+    camera.lookAt(preview || narrow ? 0 : -0.2, preview ? 1.19 : 1.0, 0);
+    lobby.fill.intensity = preview ? 1.75 : .6;
     camera.rotation.z = 0;
     if (camera.fov !== 40) { camera.fov = 40; camera.updateProjectionMatrix(); }
+    if (preview) camera.setViewOffset(innerWidth, innerHeight, -shift, 0, innerWidth, innerHeight);
     renderer.render(lobby.scene, camera);
+    if (preview) camera.clearViewOffset();
   }
   const capNow = currentCap();
   // résolution dynamique (en partie seulement) : vise ~60 images/s minimum sans toucher au reste des réglages

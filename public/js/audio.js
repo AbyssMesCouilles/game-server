@@ -1,10 +1,23 @@
-// Moteur audio : effets sonores et musique générés en direct (Web Audio), aucun fichier.
-// Les sons pourront être remplacés plus tard par de vrais fichiers .ogg/.mp3.
+import { specialTracks, DROP } from "./specialTracks.js";
 import { settings, onSettingsChange } from "./settings.js";
 // emotes avec un vrai morceau (dans public/audio/emotes)
-const FILE_EMOTES = { shootingstars: { url: "audio/emotes/shootingstars.mp3", loop: true, dur: 14.3 }, fukjerk: { url: "audio/emotes/fukjerk.mp3", dur: 22.8 },
+const FILE_EMOTES = {
+  ...Object.fromEntries(specialTracks.map(({ id, dur }) => [id, { url: "audio/emotes/" + id + ".webm", dur, sync: true }])),
+  shootingstars: { url: "audio/emotes/shootingstars.mp3", loop: true, dur: 14.3 }, fukjerk: { url: "audio/emotes/fukjerk.mp3", dur: 22.8 },
   ifyouknow: { url: "audio/emotes/ifyouknow.webm", dur: 15.6 }, x2x4x8: { url: "audio/emotes/x2x4x8.webm", dur: 8.9 },
   longwayhome: { url: "audio/emotes/longwayhome.webm", dur: 22 }, check: { url: "audio/emotes/check.webm", dur: 30.4 } };
+
+function bassEnvelope(buf) {
+  const data = buf.getChannelData(0), env = new Float32Array(Math.ceil(buf.duration * 50));
+  const step = Math.max(1, Math.round(buf.sampleRate / 6000)), frames = buf.sampleRate / 50;
+  let low = 0;
+  for (let i = 0; i < data.length; i += step) {
+    low += 0.1 * (data[i] - low);
+    const k = Math.floor(i / frames);
+    env[k] = Math.max(env[k], Math.min(1, Math.abs(low) * 1.6));
+  }
+  return env;
+}
 
 class AudioEngine {
   ctx = null;
@@ -540,23 +553,55 @@ class AudioEngine {
     g.connect(dest); o.start(t); o.stop(t + len + 0.2);
   }
   /** Précharge le fichier d'une emote (évite le silence au premier lancement). */
-  preloadEmote(style) { const F = FILE_EMOTES[style]; if (!F || !this.ctx) return; (this.fileBufs ||= {}); (this.fileLoads ||= {})[style] ||= fetch(F.url).then(r => r.arrayBuffer()).then(a => this.ctx.decodeAudioData(a)).then(b => (this.fileBufs[style] = b)).catch(() => null); }
+  preloadEmote(style) {
+    const F = FILE_EMOTES[style]; if (!F || !this.ctx) return;
+    this.fileBufs ||= {}; this.fileLoads ||= {};
+    return this.fileLoads[style] ||= fetch(F.url).then(r => {
+      if (!r.ok) throw Error(r.status);
+      return r.arrayBuffer();
+    }).then(a => this.ctx.decodeAudioData(a)).then(b => (this.fileBufs[style] = b))
+      .catch(() => { delete this.fileLoads[style]; return null; });
+  }
   dance(style, opts = {}) {
     if (!this.ctx || this.ctx.state !== "running") return () => {};
     // la musique du menu se coupe pendant une emote sonore, puis revient
     const mb = this.musicBus.gain; mb.cancelScheduledValues(this.ctx.currentTime); mb.setTargetAtTime(0, this.ctx.currentTime, 0.15);
     const restore = () => { if (this.musicOn && settings.lobbyMusic !== false) { mb.cancelScheduledValues(this.ctx.currentTime); mb.setTargetAtTime(1, this.ctx.currentTime + 0.3, 0.6); } };
     const st = FILE_EMOTES[style] ? this.danceFile(style, opts) : this.danceInner(style, opts);
-    let done = false; const end = () => { if (done) return; done = true; st(); restore(); };
-    setTimeout(end, (FILE_EMOTES[style]?.loop ? 600 : FILE_EMOTES[style]?.dur || opts.dur || 9) * 1000); return end;
+    let done = false; const end = () => { if (done) return; done = true; clearTimeout(timer); st(); restore(); };
+    const file = FILE_EMOTES[style];
+    const timer = setTimeout(end, ((file?.loop ? 600 : file?.dur || opts.dur || 9) + (file?.sync && opts.overlay ? 4 : 0)) * 1000);
+    return end;
   }
   /** Emotes avec un vrai fichier audio (boucle possible). */
   danceFile(style, opts = {}) {
     const F = FILE_EMOTES[style], dest = this.out(opts.vol ?? 0.9, opts.pan || 0);
     let src = null, stopped = false;
-    const go = buf => { if (stopped || !buf) return; src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = !!F.loop; src.connect(dest); src.start(); };
-    (this.fileBufs ||= {})[style] ? go(this.fileBufs[style]) : (this.fileLoads ||= {})[style] ||= fetch(F.url).then(r => r.arrayBuffer()).then(a => this.ctx.decodeAudioData(a)).then(b => (this.fileBufs[style] = b)).catch(() => null);
-    if (!this.fileBufs[style]) this.fileLoads[style].then(go);
+    const pose = F.sync && opts.overlay;
+    // Jouer l'intro entière en local. Pour un autre joueur, rejoindre la danse en cours.
+    if (pose && !opts.remote && !this.fileBufs?.[style]) {
+      const deadline = performance.now() + 4000;
+      pose.clock = () => performance.now() < deadline ? 0 : null;
+    }
+    const go = buf => {
+      if (stopped) return;
+      if (!buf) { if (pose) pose.clock = null; return; }
+      // Conserver la phase du geste même si le premier chargement du morceau a pris du temps.
+      const offset = pose?.t || 0, ctx = this.ctx, start = ctx.currentTime;
+      if (offset >= buf.duration) return;
+      src = ctx.createBufferSource(); src.buffer = buf; src.loop = !!F.loop; src.connect(dest);
+      src.start(start, offset);
+      if (pose) {
+        const latency = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+        pose.clock = () => ctx.state === "running" ? Math.max(offset, ctx.currentTime - start + offset - latency) : null;
+      }
+      if (style === "watchawatcha") {
+        if (offset < DROP) this.tone({ dest, delay: DROP - offset, f0: 105, f1: 36, dur: 0.52, a: 0.008, vol: 0.36 });
+        // Lecture des graves dans le tampon décodé, un seul calcul par piste et aucun micro.
+        if (pose) pose.bass = this.watchaBass ||= bassEnvelope(buf);
+      }
+    };
+    if (this.fileBufs?.[style]) go(this.fileBufs[style]); else this.preloadEmote(style).then(go);
     return () => { stopped = true; const t = this.ctx.currentTime; dest.gain.setTargetAtTime(0, t, 0.08); setTimeout(() => { try { src?.stop(); } catch {} dest.disconnect(); }, 400); };
   }
   danceInner(style, opts = {}) {

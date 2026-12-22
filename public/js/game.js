@@ -314,7 +314,7 @@ export class PlaygroundGame {
         if (p.jet !== r.jetSeq) { if (r.jetSeq != null) { r.jetT = JET.show; r.char.showJetpack(JET.show); audio.play("jetpack", this.spatial(r.char.root.position)); } r.jetSeq = p.jet; }
         if (p.emoteSeq !== r.emoteSeq) {
           r.emoteSeq = p.emoteSeq;
-          if (p.emote) { r.char.playEmote(p.emote); r.danceStop?.(); r.danceStop = EMOTES.find(e => e.id === p.emote)?.music ? audio.dance(p.emote, { ...this.spatial(r.char.root.position), vol: this.spatial(r.char.root.position).vol * 0.8 }) : null; }
+          if (p.emote) { r.char.playEmote(p.emote); r.danceStop?.(); r.danceStop = EMOTES.find(e => e.id === p.emote)?.music ? audio.dance(p.emote, { ...this.spatial(r.char.root.position), overlay: r.char.overlay, remote: true, vol: this.spatial(r.char.root.position).vol * 0.8 }) : null; }
         }
         if (p.anim !== "emote") {
           if ((r.prevAnim === "fall" || r.prevAnim === "jump") && !["fall", "jump", "climb", "ladder"].includes(p.anim)) {
@@ -670,7 +670,7 @@ export class PlaygroundGame {
     if (!this.onGround || this.climb || this.mantle) return;
     this.crouching = false;
     this.me.playEmote(id); this.anim = "emote"; this.sendState(true); this.room.send("emote", id); audio.play("emote");
-    this.danceStop?.(); this.danceStop = EMOTES.find(e => e.id === id)?.music ? audio.dance(id) : null;
+    this.danceStop?.(); this.danceStop = EMOTES.find(e => e.id === id)?.music ? audio.dance(id, { overlay: this.me.overlay }) : null;
   }
 
   // ---------------- Actions ----------------
