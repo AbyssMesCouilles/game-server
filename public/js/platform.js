@@ -20,10 +20,6 @@ export async function setFullscreen(on) {
   } catch { /* le navigateur exige un clic pour passer en plein écran */ }
 }
 
-export async function isFullscreen() {
-  try { return isDesktop ? await win()?.isFullscreen() : !!document.fullscreenElement; } catch { return false; }
-}
-
 /** Ferme le jeu. Sur PC : commande native (fermeture immédiate), sinon fermeture de la fenêtre. */
 export async function quitApp() {
   if (isDesktop) {

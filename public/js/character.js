@@ -572,7 +572,6 @@ function ladderPose(ph) {
     pitch: 0.12 + 0.03 * c, head: [0.25, 0], spine: [0, 0.06 * a],
   };
 }
-const JUMP_POSE = { legs: { R: [V(-0.1, -0.55, 0.8), V(0, -1, -0.45)], L: [V(0.1, -0.85, 0.35), V(0, -1, -0.6)] }, arms: { R: [V(-0.55, -0.35, 0.5)], L: [V(0.55, -0.1, 0.4)] } };
 /** Saut : impulsion (bras lancés vers le haut, jambe d'appui tendue), puis genoux ramenés au sommet, jambes qui se déplient en redescendant. */
 function jumpPose(t) {
   const push = 1 - smooth(Math.min(1, t / 0.22)), tuck = smooth(Math.min(1, t / 0.3)) * (1 - smooth(Math.min(1, Math.max(0, t - 0.45) / 0.35)));
@@ -583,13 +582,6 @@ function fallPose(t) {
   const w = Math.sin(t * 10) * 0.25;
   return { legs: { R: [V(-0.15, -0.9, 0.3), V(0, -1, -0.25)], L: [V(0.15, -0.95, 0.1), V(0, -1, -0.15)] },
            arms: { R: [V(-0.8, 0.35 + w, 0.2)], L: [V(0.8, 0.35 - w, 0.2)] } };
-}
-function _unusedRagdollPose(t, energy, seed) {
-  const f = (o) => Math.sin(t * (9 + seed * 3) + o) * energy;
-  return {
-    arms: { R: [V(-0.9, 0.2 + f(0), 0.3 + f(1)), V(-0.6, 0.4 + f(2), 0.4)], L: [V(0.9, 0.1 + f(3), 0.2 - f(1)), V(0.6, 0.5 - f(2), 0.3)] },
-    legs: { R: [V(-0.35, -0.9, 0.15 + f(4)), V(-0.1, -1, -0.2 + f(5) * 0.5)], L: [V(0.4, -0.9, -0.1 - f(4)), V(0.1, -1, 0.1 - f(5) * 0.5)] },
-  };
 }
 // ---------- Animations de soin à étapes (images clés) ----------
 // Chaque clé : t (0..1 de la durée), R / L = [bras, avant-bras] (directions dans le repère du buste : x = gauche du perso, y = haut, z = avant),

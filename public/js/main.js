@@ -890,7 +890,6 @@ function wheelSet() {
   const s = net.me?.emoteSet; if (s?.some(Boolean)) return Array.from({ length: 8 }, (_, i) => s[i] || "");
   const u = net.me?.unlocked?.emotes || [], d = EMOTES.filter(e => !e.quest || u.includes(e.id)).slice(0, 8).map(e => e.id); return Array.from({ length: 8 }, (_, i) => d[i] || "");
 }
-let wheelPick = -1; // case de la roue sélectionnée dans le casier
 function saveWheel(next) { if (!next.some(Boolean)) { toast("Garde au moins une emote.", "error"); return false; } net.me.emoteSet = next; net.social?.send("emotes:set", next); audio.play("equip"); return true; }
 // ---------- Notifications de progression : quêtes, mods, passe de combat, XP ----------
 function newsToast(n) {
@@ -1212,7 +1211,6 @@ let lockQuery = {};
 const WCATS = [["all", "Toutes"], ["pistol", "Pistolets"], ["smg", "PM"], ["ar", "Fusils d'assaut"], ["shotgun", "Pompes"], ["sniper", "Snipers"], ["lmg", "Mitrailleuses"], ["launcher", "Lanceurs"], ["special", "Spéciales"], ["melee", "Corps-à-corps"]];
 const WPREVIEW = { all: "ar", pistol: "deagle", smg: "vector", ar: "ar", shotgun: "shotgun", sniper: "sniper_tac", lmg: "lmg", launcher: "rpg", special: "crossbow", melee: "katana" };
 let lockCat = null, lockSel = null, lockWcat = "all", sortOwned = "recent", sortLocked = "near";
-const shopItem = id => (shop?.items || []).find(x => x.id === id);
 function coatMap() { return Object.fromEntries(String(net.me?.coat || "").split(";").filter(Boolean).map(x => x.includes(":") ? x.split(":") : ["all", x])); }
 function lockerItems(cat) {
   const u = net.me?.unlocked || {}, at = net.me?.unlockedAt || {}, list = [];

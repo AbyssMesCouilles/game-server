@@ -35,7 +35,6 @@ function signedFrom(data, s, h) {
   }
   return SECRETS.some(k => sign(data, k) === s);
 }
-const signedBy = (data, s) => signedFrom(data, s, null);
 // Un serveur maison ne peut pas vérifier seul une sauvegarde signée ailleurs : il la fait vérifier par un serveur principal.
 const HUBS = (process.env.PROTO_HUBS ? process.env.PROTO_HUBS.split(",") : require("../shared/servers.json").list.map(x => x.url)).map(u => u.trim().replace(/^ws/, "http").replace(/[/]+$/, "")).filter(Boolean);
 

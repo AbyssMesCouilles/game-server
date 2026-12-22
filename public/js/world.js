@@ -709,23 +709,6 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   return { update, scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP };
 }
 
-// ---------- Objets à ramasser ----------
-let bandageProto = null;
-export function makeBandagePickup() {
-  if (!bandageProto) {
-    const tex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = "#f3f1ea"; g.fillRect(0, 0, w, h); g.fillStyle = "#d22b2b"; g.fillRect(w * 0.4, h * 0.18, w * 0.2, h * 0.64); g.fillRect(w * 0.18, h * 0.4, w * 0.64, h * 0.2); });
-    const g = new THREE.Group();
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.24), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }));
-    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.16, 16), new THREE.MeshStandardMaterial({ color: 0xf6f4ee, roughness: 0.9 }));
-    roll.rotation.z = Math.PI / 2; roll.position.set(0, 0.15, 0);
-    const glow = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.45, 32), new THREE.MeshBasicMaterial({ color: 0x4fd18b, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
-    glow.rotation.x = -Math.PI / 2; glow.position.y = -0.33; glow.name = "glow";
-    box.castShadow = roll.castShadow = true;
-    g.add(box, roll, glow); bandageProto = g;
-  }
-  return bandageProto.clone();
-}
-
 // ---------- Scène du lobby ----------
 export function buildLobbyStage() {
   const scene = new THREE.Scene();

@@ -405,7 +405,6 @@ export const SKIN_STYLES = [
 export const baseSkinId = id => String(id || "default").split("~")[0];
 export const skinStyleOf = id => String(id || "").split("~")[1] || null;
 
-const segGeo = new Map();
 /** Construit le modèle sur les os du personnage. Renvoie les meshes ajoutés et leurs matières (propres au personnage, pour le flash). */
 const MODEL_GEOS = new Map(); // modèle + squelette → géométries (jamais libérées : partagées)
 // os dont l'échelle et la longueur servent à construire les formes d'un modèle (clé du partage des géométries)
