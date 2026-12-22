@@ -351,7 +351,8 @@ export function poseHuman(m, A, dt) {
   // spasmes : de temps en temps la tête sursaute, la mâchoire claque, un bras tressaille
   if (type !== "boss" && st !== ST.RISE && st !== ST.KNOCK) { const sp = Math.max(0, sin(t * 0.83 + w * 40) - 0.965) * 28; if (sp > 0) { headZ += sp * (w > 0.5 ? 0.55 : -0.55); headX -= sp * 0.25; jaw += sp * 0.35; aR = [aR[0] - sp * 0.35, aR[1], aR[2]]; } }
   // ---- écriture (lissage : transitions douces entre états) ----
-  const k = Math.min(1, dt * (A.snap ? 30 : 12)), L = (name, a) => { const b = B[name]; if (!b) return; b.rotation.x = lerp(b.rotation.x, a[0], k); b.rotation.y = lerp(b.rotation.y, a[1], k); b.rotation.z = lerp(b.rotation.z, a[2], k); };
+  // un seul recalcul du quaternion par os (avant : trois, un par angle, pour le même résultat)
+  const k = Math.min(1, dt * (A.snap ? 30 : 12)), L = (name, a) => { const b = B[name]; if (!b) return; b.rotation.set(lerp(b.rotation.x, a[0], k), lerp(b.rotation.y, a[1], k), lerp(b.rotation.z, a[2], k)); };
   B.hips.position.y = lerp(B.hips.position.y, hipY, k); B.hips.position.x = lerp(B.hips.position.x, hipX, k); B.hips.position.z = lerp(B.hips.position.z, hipZ, k);
   L("hips", [hips[0], hips[1] + hipYaw, hips[2]]); L("spine", [spineX * 0.55, 0, spineZ * 0.5]); L("chest", [spineX * 0.45, chestY, spineZ * 0.5]); L("neck", [headX * 0.5, 0, headZ * 0.4]); L("head", [headX * 0.5, 0, headZ * 0.6]); L("jaw", [jaw, 0, 0]);
   L("armL", aL); L("armR", aR); L("foreL", fL); L("foreR", fR); L("thighL", tL); L("thighR", tR); L("shinL", sL); L("shinR", sR); L("footL", ftL); L("footR", ftR);
@@ -366,7 +367,7 @@ export function posePig(m, A, dt) {
   else if (st === ST.RISE) { body = [-0.5, 0, 0]; head = [-0.4, 0, 0]; legs = [-1, -1, 0.5, 0.5]; }
   else { const ph = A.phase, mv = clamp(A.speed / 2, 0, 1); legs = [sin(ph) * 0.45 * mv, sin(ph + Math.PI) * 0.45 * mv, sin(ph + Math.PI) * 0.45 * mv, sin(ph) * 0.45 * mv]; lows = legs.map(x => Math.max(0, -x) * 0.6); head = [0.15 + sin(t * 3) * 0.08 + sin(ph * 2) * 0.08 * mv, sin(t * 0.7) * 0.3, sin(ph) * 0.06 * mv]; jaw = 0.1 + 0.1 * Math.abs(sin(t * 4)); body = [0, 0, sin(ph) * 0.07 * mv]; bodyY = 0.58 + Math.abs(sin(ph)) * 0.025 * mv; if (mv < 0.3) head[0] += 0.25 + sin(t * 9) * 0.08; } // il fouille le sol du groin à l'arrêt
   if (A.flinch > 0) body[2] += 0.3 * A.flinch * A.fz;
-  const k = Math.min(1, dt * 12), L = (n, a) => { const b = B[n]; if (!b) return; b.rotation.x = lerp(b.rotation.x, a[0], k); b.rotation.y = lerp(b.rotation.y, a[1], k); b.rotation.z = lerp(b.rotation.z, a[2], k); };
+  const k = Math.min(1, dt * 12), L = (n, a) => { const b = B[n]; if (!b) return; b.rotation.set(lerp(b.rotation.x, a[0], k), lerp(b.rotation.y, a[1], k), lerp(b.rotation.z, a[2], k)); };
   B.body.position.y = lerp(B.body.position.y, bodyY, k);
   L("body", body); L("head", head); L("jaw", [jaw, 0, 0]); L("tail", [-0.4, tail, 0]);
   const flap = sin(t * (st === ST.CHARGE ? 22 : 7)) * (st === ST.CHARGE ? 0.5 : 0.18); L("earL", [0.1, 0, 0.08 + flap]); L("earR", [0.1, 0, -0.08 - flap]);

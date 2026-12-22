@@ -70,7 +70,8 @@
         "Décharge : plus de zombies qui se téléportent quand le jeu ralentit pendant une grosse vague.",
         "Plus de saccade à la première apparition d'un skin (néon, glitch, golem…) ou d'un revêtement d'arme : tout est préparé à l'avance, en fond.",
         "Enchaîner les parties ne recompile plus les shaders : chargement d'une carte déjà jouée ~40 % plus rapide, sans à-coup au début.",
-        "Salon plus léger : arrivée ~0,2 s plus rapide, casier et quêtes jusqu'à 30× plus rapides à afficher, plus d'image figée en parcourant la boutique et le casier."
+        "Salon plus léger : arrivée ~0,2 s plus rapide, casier et quêtes jusqu'à 30× plus rapides à afficher, plus d'image figée en parcourant la boutique et le casier.",
+        "Animation des personnages deux fois plus légère pour le processeur (bras, mains et doigts sur l'arme, poses des zombies), au millimètre près la même : plus de FPS quand il y a beaucoup de monde."
       ]
     },
     {

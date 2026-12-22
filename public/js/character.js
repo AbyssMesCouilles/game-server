@@ -824,13 +824,21 @@ const lerp = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t), seg 
 const oA = new THREE.Vector3(), oB = new THREE.Vector3(), oF0 = new THREE.Vector3(), oS0 = new THREE.Vector3(), oS1 = new THREE.Vector3(), oN = new THREE.Vector3(),
   oT = new THREE.Vector3(), oT2 = new THREE.Vector3(), oM0 = new THREE.Matrix4(), oM1 = new THREE.Matrix4(), oQ0 = new THREE.Quaternion(), oQ1 = new THREE.Quaternion(), oQ2 = new THREE.Quaternion(),
   aS = new THREE.Vector3(), aD = new THREE.Vector3(), aH = new THREE.Vector3(), aE = new THREE.Vector3(), aT = new THREE.Vector3(), gP = new THREE.Vector3();
+// Lectures « monde » sur des matrices déjà à jour. getWorldPosition / getWorldQuaternion recalculent toute la chaîne
+// d'os jusqu'à la racine à CHAQUE appel (~12 matrices pour un doigt) : la tenue des armes en faisait ~1 400 par
+// personnage et par image, pour retrouver les mêmes valeurs. Ici, la chaîne est mise à jour une fois, puis lue.
+const wdP = new THREE.Vector3(), wdS = new THREE.Vector3(), noop = () => {};
+const worldPos = (o, v) => v.setFromMatrixPosition(o.matrixWorld);
+const worldQuat = (o, q) => { o.matrixWorld.decompose(wdP, q, wdS); return q; };
+/** Met à jour la matrice monde d'un os : seule si son parent `p` vient de l'être, sinon toute sa chaîne. */
+const fresh = (o, p) => { o.updateWorldMatrix(o.parent !== p, false); return o; };
 /** Tourne un os pour que la direction os→enfant pointe vers "want" (monde). */
 function rawAim(bone, child, want) {
   if (!bone || !child) return;
-  bone.getWorldPosition(rawA); child.getWorldPosition(rawB);
+  bone.updateWorldMatrix(true, false); worldPos(bone, rawA); worldPos(fresh(child, bone), rawB);
   rq1.setFromUnitVectors(rawB.sub(rawA).normalize(), want);
-  bone.getWorldQuaternion(rq2); rq2.premultiply(rq1);
-  bone.parent.getWorldQuaternion(rq1).invert();
+  worldQuat(bone, rq2).premultiply(rq1);
+  worldQuat(bone.parent, rq1).invert();
   bone.quaternion.copy(rq1.multiply(rq2)); bone.updateMatrixWorld(true);
 }
 
@@ -878,6 +886,9 @@ export class Character {
     for (const n of ["Idle", "Walk", "Run"]) this.actions[n]?.play().setEffectiveWeight(n === "Idle" ? 1 : 0);
     this.bones = {};
     model.traverse(o => { if (o.isBone) this.bones[o.name.replace("mixamorig", "")] = o; });
+    // Les os ne tournent que par quaternions (animations, IK, poses) : three.js recalculait en plus leurs angles d'Euler à
+    // chaque changement, jamais lus (~13 % du temps d'animation d'un personnage). Ne pas utiliser bone.rotation.
+    for (const k in this.bones) this.bones[k].quaternion._onChange(noop);
     if (!LOCO && this.actions.Walk && this.actions.Run && this.bones.RightFoot) LOCO = measureLoco(this);
     for (const n of ["Walk", "Run"]) if (this.actions[n]) this.actions[n].timeScale = 0; // temps piloté par la vraie vitesse (plus de pieds qui glissent)
     this.locoPhase = Math.random();
@@ -957,7 +968,7 @@ export class Character {
     this.pivot.getWorldQuaternion(acQ); acF.set(0, 0, 1).applyQuaternion(acQ); acF.addScaledVector(acU, -acF.dot(acU)).normalize();
     acL.crossVectors(acU, acF); acM.makeBasis(acL, acU, acF); acQh.setFromRotationMatrix(acM);
     b.Spine2.getWorldPosition(acS); acU2.set(0, 1, 0).applyQuaternion(acQ);
-    this.root.updateMatrixWorld(true); this.root.getWorldQuaternion(acQr).invert();
+    this.root.updateWorldMatrix(true, false); this.root.getWorldQuaternion(acQr).invert(); // (repère de la racine seul : avant, tout le squelette était recalculé)
     for (const a of list) {
       const at = a.userData.at;
       if (at === "head") { acT.copy(acP); a.quaternion.copy(acQr).multiply(acQh); }
@@ -1301,11 +1312,11 @@ export class Character {
     this.pivot.getWorldQuaternion(qC);
     const aimWorld = (bone, child, want, weight) => {
       if (!bone || !child || weight <= 0) return;
-      bone.getWorldPosition(tmpA); child.getWorldPosition(tmpB);
+      bone.updateWorldMatrix(true, false); worldPos(bone, tmpA); worldPos(fresh(child, bone), tmpB); // une remontée de chaîne (avant : quatre)
       const cur = tmpB.sub(tmpA).normalize();
       qD.setFromUnitVectors(cur, want); qA.slerpQuaternions(qI, qD, Math.min(1, weight));
-      bone.getWorldQuaternion(qB); qB.premultiply(qA);
-      bone.parent.getWorldQuaternion(qA).invert();
+      worldQuat(bone, qB).premultiply(qA);
+      worldQuat(bone.parent, qA).invert();
       bone.quaternion.copy(qA.multiply(qB));
       bone.updateMatrixWorld(true);
     };
@@ -1328,7 +1339,7 @@ export class Character {
       ikHint.addScaledVector(toT, -ikHint.dot(toT)).normalize();
       ikK.copy(ikHip).addScaledVector(toT, a).addScaledVector(ikHint, h);
       aimWorld(up, knee, tmpD.copy(ikK).sub(ikHip).normalize(), weight);
-      knee.getWorldPosition(ikHip);
+      worldPos(fresh(knee, up), ikHip); // (cuisse tout juste mise à jour)
       aimWorld(knee, foot, tmpD.subVectors(target, ikHip).normalize(), weight);
     };
     const footAt = (x, y, z) => this.root.localToWorld(tmpD.set(x, y, z)).clone();
@@ -1336,18 +1347,18 @@ export class Character {
     // Marche de côté : bassin et jambes tournés vers le déplacement, buste qui reste face au regard
     if (!this.overlay && b.Hips && b.Spine && Math.abs(this.twist || 0) > 0.02 && !this.ragdoll) {
       vRight.set(0, 1, 0);
-      qA.setFromAxisAngle(vRight, this.twist); b.Hips.getWorldQuaternion(qB); qB.premultiply(qA);
-      b.Hips.parent.getWorldQuaternion(qA).invert(); b.Hips.quaternion.copy(qA.multiply(qB)); b.Hips.updateMatrixWorld(true);
-      qA.setFromAxisAngle(vRight, -this.twist * 0.9); b.Spine.getWorldQuaternion(qB); qB.premultiply(qA);
-      b.Spine.parent.getWorldQuaternion(qA).invert(); b.Spine.quaternion.copy(qA.multiply(qB)); b.Spine.updateMatrixWorld(true);
+      qA.setFromAxisAngle(vRight, this.twist); b.Hips.updateWorldMatrix(true, false); worldQuat(b.Hips, qB).premultiply(qA);
+      worldQuat(b.Hips.parent, qA).invert(); b.Hips.quaternion.copy(qA.multiply(qB)); b.Hips.updateMatrixWorld(true);
+      qA.setFromAxisAngle(vRight, -this.twist * 0.9); b.Spine.updateWorldMatrix(true, false); worldQuat(b.Spine, qB).premultiply(qA);
+      worldQuat(b.Spine.parent, qA).invert(); b.Spine.quaternion.copy(qA.multiply(qB)); b.Spine.updateMatrixWorld(true);
       this.pivot.getWorldQuaternion(qC);
     }
     // Buste qui suit la visée (haut / bas)
     if (!this.overlay && b.Spine1 && Math.abs(this.aimPitch) > 0.02) {
       vRight.set(-1, 0, 0).applyQuaternion(qC);
       qA.setFromAxisAngle(vRight, -this.aimPitch * (this.aiming ? 0.6 : 0.35));
-      b.Spine1.getWorldQuaternion(qB); qB.premultiply(qA);
-      b.Spine1.parent.getWorldQuaternion(qA).invert();
+      b.Spine1.updateWorldMatrix(true, false); worldQuat(b.Spine1, qB).premultiply(qA);
+      worldQuat(b.Spine1.parent, qA).invert();
       b.Spine1.quaternion.copy(qA.multiply(qB)); b.Spine1.updateMatrixWorld(true);
       this.pivot.getWorldQuaternion(qC);
     }
@@ -1356,7 +1367,7 @@ export class Character {
       if (!bone || (!bend && !yaw)) return;
       hv1.set(1, 0, 0).applyQuaternion(qC); hq1.setFromAxisAngle(hv1, bend * k);
       if (yaw) { hv2.set(0, 1, 0).applyQuaternion(qC); hq1.multiply(hq2.setFromAxisAngle(hv2, yaw * k)); }
-      bone.getWorldQuaternion(hq2); hq2.premultiply(hq1); bone.parent.getWorldQuaternion(hq3).invert(); bone.quaternion.copy(hq3.multiply(hq2)); bone.updateMatrixWorld(true);
+      bone.updateWorldMatrix(true, false); worldQuat(bone, hq2).premultiply(hq1); worldQuat(bone.parent, hq3).invert(); bone.quaternion.copy(hq3.multiply(hq2)); bone.updateMatrixWorld(true);
     };
     // Marche / course : les épaules tournent à l'inverse des hanches (calé sur la position réelle des pieds), le buste respire
     const locomote = !this.overlay && !this.ragdoll && this.state !== "climb" && this.state !== "ladder" && this.airW < 0.5 && this.crouchW < 0.5 && this.slideW < 0.5 && !this.healing;
@@ -1592,7 +1603,7 @@ export class Character {
     hGX.copy(hGR).negate();
     hM.makeBasis(hGX, hGU, hGF); hQg.setFromRotationMatrix(hM);
     if (roll) hQg.multiply(hQ2.setFromAxisAngle(hTmp.set(0, 0, 1), roll));
-    this.root.updateMatrixWorld(true);
+    this.root.updateWorldMatrix(true, false); // repère de la racine (les os lus ensuite mettent leur propre chaîne à jour)
     it.position.copy(this.root.worldToLocal(hTmp.copy(hGrip)));
     this.root.getWorldQuaternion(hQ).invert(); it.quaternion.copy(hQ).multiply(hQg);
     it.updateMatrixWorld(true);
@@ -1661,7 +1672,7 @@ export class Character {
     hWrist.copy(palm).addScaledVector(F, -this.palmDist).addScaledVector(N, -0.028);
     this.armIK(side, hWrist, isRight);
     this.orientHand(side, F, S);
-    this.curlFingers(side, curl, isRight);
+    this.curlFingers(side, curl, isRight, true); // (main et doigts déjà à jour : orientHand vient de les recalculer)
   }
   /** IK à deux os pour le bras : le poignet va sur "target", coude vers le bas et l'extérieur. */
   armIK(side, target, isRight) {
@@ -1675,29 +1686,33 @@ export class Character {
     aH.addScaledVector(aD, -aH.dot(aD)).normalize();
     aE.copy(aS).addScaledVector(aD, a).addScaledVector(aH, h);
     rawAim(up, el, aT.subVectors(aE, aS).normalize());
-    el.getWorldPosition(aS); rawAim(el, hand, aT.subVectors(target, aS).normalize());
+    worldPos(fresh(el, up), aS); rawAim(el, hand, aT.subVectors(target, aS).normalize()); // (bras tout juste mis à jour)
   }
   /** Tourne la main pour que ses doigts pointent selon F et que l'axe index→auriculaire suive S. */
   orientHand(side, F, S) {
     const b = this.bones, hand = b[side + "Hand"], mid = b[side + "HandMiddle1"], idx = b[side + "HandIndex1"], pin = b[side + "HandPinky1"];
     if (!mid || !idx || !pin) return;
-    hand.getWorldPosition(oA); mid.getWorldPosition(oB); oF0.subVectors(oB, oA).normalize();
-    idx.getWorldPosition(oA); pin.getWorldPosition(oB); oS0.subVectors(oB, oA); oS0.addScaledVector(oF0, -oS0.dot(oF0)).normalize();
+    hand.updateWorldMatrix(true, false); // chaîne du bras une fois ; les doigts lus juste après sont ses enfants
+    worldPos(hand, oA); worldPos(fresh(mid, hand), oB); oF0.subVectors(oB, oA).normalize();
+    worldPos(fresh(idx, hand), oA); worldPos(fresh(pin, hand), oB); oS0.subVectors(oB, oA); oS0.addScaledVector(oF0, -oS0.dot(oF0)).normalize();
     oS1.copy(S).addScaledVector(F, -S.dot(F)).normalize();
     oM0.makeBasis(oF0, oS0, oT.crossVectors(oF0, oS0)); oM1.makeBasis(F, oS1, oT2.crossVectors(F, oS1));
     oQ0.setFromRotationMatrix(oM0); oQ1.setFromRotationMatrix(oM1); oQ1.multiply(oQ0.invert());
-    hand.getWorldQuaternion(oQ2); oQ2.premultiply(oQ1);
-    hand.parent.getWorldQuaternion(oQ0).invert(); hand.quaternion.copy(oQ0.multiply(oQ2)); hand.updateMatrixWorld(true);
+    worldQuat(hand, oQ2).premultiply(oQ1);
+    worldQuat(hand.parent, oQ0).invert(); hand.quaternion.copy(oQ0.multiply(oQ2)); hand.updateMatrixWorld(true);
   }
   /** Referme chaque phalange vers la paume. */
-  curlFingers(side, curl, isRight) {
+  curlFingers(side, curl, isRight, ready = false) {
     const fs = this.fingersSet ||= {};
     if (this.lod && fs[side] === this.weapon) return; // de loin : doigts posés une fois, pas recalculés
     fs[side] = this.lod ? this.weapon : "";
     const b = this.bones, hand = b[side + "Hand"], mid = b[side + "HandMiddle1"], idx = b[side + "HandIndex1"], pin = b[side + "HandPinky1"];
     if (!mid || !idx || !pin) return;
-    hand.getWorldPosition(oA); mid.getWorldPosition(oB); oF0.subVectors(oB, oA).normalize();
-    idx.getWorldPosition(oA); pin.getWorldPosition(oB); oS0.subVectors(oB, oA).normalize();
+    // main et doigts à jour une fois ; ensuite chaque phalange tournée remet sa branche à jour (updateMatrixWorld) :
+    // toutes les matrices lues dans la boucle sont donc exactes, sans remonter la chaîne à chaque lecture
+    if (!ready) hand.updateWorldMatrix(true, true);
+    worldPos(hand, oA); worldPos(mid, oB); oF0.subVectors(oB, oA).normalize();
+    worldPos(idx, oA); worldPos(pin, oB); oS0.subVectors(oB, oA).normalize();
     const N = isRight ? oN.crossVectors(oS0, oF0).normalize() : oN.crossVectors(oF0, oS0).normalize();
     // chaîne des phalanges préparée une fois par squelette (avant : noms d'os reconstruits et tableaux à chaque image)
     if (this.fingerBones !== b) { this.fingerBones = b; this.fingerChain = {}; }
@@ -1710,12 +1725,12 @@ export class Character {
       const { name, j, bone, child } = chain[c], angles = curl[name];
       if (!angles || j >= angles.length || !child) continue;
       {
-        bone.getWorldPosition(oA); child.getWorldPosition(oB);
+        worldPos(bone, oA); worldPos(child, oB);
         const f = oT.subVectors(oB, oA); if (f.lengthSq() < 1e-12) continue; f.normalize();
         const axis = oT2.crossVectors(f, N); if (axis.lengthSq() < 1e-10) continue; axis.normalize();
         oQ1.setFromAxisAngle(axis, angles[j]);
-        bone.getWorldQuaternion(oQ2); oQ2.premultiply(oQ1);
-        bone.parent.getWorldQuaternion(oQ0).invert(); bone.quaternion.copy(oQ0.multiply(oQ2)); bone.updateMatrixWorld(true);
+        worldQuat(bone, oQ2).premultiply(oQ1);
+        worldQuat(bone.parent, oQ0).invert(); bone.quaternion.copy(oQ0.multiply(oQ2)); bone.updateMatrixWorld(true);
       }
     }
   }
@@ -1750,7 +1765,7 @@ export class Character {
       const c = this.capMesh ||= (() => { const m = pay.clone(); this.root.add(m); return m; })();
       if (c.userData.src !== kind) { c.geometry = pay.geometry; c.material = pay.material; c.userData.src = kind; }
       c.visible = true;
-      this.root.updateMatrixWorld(true); this.root.getWorldQuaternion(hq3).invert();
+      this.root.updateWorldMatrix(true, false); this.root.getWorldQuaternion(hq3).invert();
       if (P.cap === 2) { // dans les doigts gauches : garde l'axe de la bouteille (comme au moment où il vient d'être dévissé), ouverture vers le bas
         this.placeInPalm(c, "Left");
         it.updateMatrixWorld(true); it.getWorldQuaternion(hq1); hq1.multiply(pay.quaternion);
@@ -1782,7 +1797,7 @@ export class Character {
     oT.addScaledVector(oN, 0.04);
     oT2.crossVectors(oN, oS0).normalize();
     oM0.makeBasis(oT2, oN, oS0); oQ1.setFromRotationMatrix(oM0);
-    this.root.updateMatrixWorld(true);
+    this.root.updateWorldMatrix(true, false);
     item.position.copy(this.root.worldToLocal(oT.clone()));
     this.root.getWorldQuaternion(oQ0).invert(); item.quaternion.copy(oQ0).multiply(oQ1);
   }
