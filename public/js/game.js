@@ -42,6 +42,11 @@ const RAG_R = [0.15, 0.16, 0.12, 0.09, 0.09, 0.07, 0.07, 0.06, 0.06, 0.1, 0.1, 0
 const SEND_INTERVAL = 0.05;
 const killIcon = w => KILL_ICON[w] || (w === "headshot" ? "🎯" : w === "explosion" ? "💥" : w === "flamethrower" ? "🔥" : itemIcon(w) === "·" ? "☠" : itemIcon(w));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// Personnage d'un autre joueur ou PNJ masqué (hors champ) : ses matrices ne sont pas recalculées. Dès qu'il réapparaît,
+// sa racine (qui bouge à chaque image) force la mise à jour de tous ses os. (Pas pour le joueur local : son arme sert
+// encore quand il est masqué en visée.)
+const UMW = THREE.Object3D.prototype.updateMatrixWorld;
+function skipHidden(force) { if (this.visible) UMW.call(this, force); }
 
 
 /** Préchauffage depuis le salon : effets + un personnage dans le décor préchargé, shaders compilés en parallèle (sans bloquer). */
@@ -238,7 +243,7 @@ export class PlaygroundGame {
     // ---- passants (ville) ----
     this.npcs = new Map();
     room.state.npcs.onAdd((n, id) => {
-      const o = { state: n, char: new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry };
+      const o = { state: n, char: new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry }; o.char.root.updateMatrixWorld = skipHidden;
       o.char.root.position.copy(o.target); o.char.root.rotation.y = n.ry; this.scene.add(o.char.root);
       if (n.w) o.char.setWeapon(n.w);
       if (n.prop) { o.prop = makeFire(n.prop, this.scene); o.prop.root.position.set(n.x + Math.sin(n.ry) * 0.95, n.y, n.z + Math.cos(n.ry) * 0.95); this.scene.add(o.prop.root); } // feu devant les survivants / campeurs
@@ -299,7 +304,7 @@ export class PlaygroundGame {
       }
       const r = { state: p, char: new Character(p.skin), target: new THREE.Vector3(p.x, p.y, p.z), ry: p.ry, emoteSeq: p.emoteSeq, punchSeq: p.punchSeq,
         stepDist: 0, last: new THREE.Vector3(p.x, p.y, p.z), prevAnim: p.anim };
-      r.char.root.position.copy(r.target); this.scene.add(r.char.root); r.char.setVest(p.ar > 0, p.ar > 0); r.char.setBag(p.bag); r.jetSeq = p.jet;
+      r.char.root.position.copy(r.target); r.char.root.updateMatrixWorld = skipHidden; this.scene.add(r.char.root); r.char.setVest(p.ar > 0, p.ar > 0); r.char.setBag(p.bag); r.jetSeq = p.jet;
       r.tag = document.createElement("div"); r.tag.className = "nametag";
       r.tag.innerHTML = `<div class="nt-name"></div><div class="nt-sh"><div></div></div><div class="nt-hp"><div></div></div>`; r.tag.querySelector(".nt-name").textContent = p.name;
       this.dom.tags.appendChild(r.tag);

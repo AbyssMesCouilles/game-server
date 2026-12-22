@@ -51,6 +51,20 @@ function patch(src) {
   //    « prêt ? » dans un minuteur → la promesse ne se terminait JAMAIS (préchargement des cartes et des skins bloqué en
   //    silence). Un matériau sans programme n'a rien à attendre.
   rep("\t\t\t\t\t\tif ( program.isReady() ) {", "\t\t\t\t\t\tif ( program === undefined || program.isReady() ) {");
+  // 9) Tampons des géométries vérifiés à chaque image pour chaque objet dessiné : boucle for…in sur les attributs, puis
+  //    une recherche dans un dictionnaire (WeakMap) par attribut → la fonction JS la plus coûteuse du jeu (5 % du temps).
+  //    Liste des attributs gardée par géométrie (vidée par setAttribute / deleteAttribute) et version déjà envoyée
+  //    notée sur l'attribut (un symbole par moteur de rendu) : un attribut inchangé est passé en une comparaison.
+  rep("function WebGLAttributes( gl ) {\n", "function WebGLAttributes( gl ) {\n\n\tconst _glv = Symbol( 'glv' );\n");
+  rep("\tfunction update( attribute, bufferType ) {\n\n\t\tif ( attribute.isInterleavedBufferAttribute ) attribute = attribute.data;\n",
+    "\tfunction update( attribute, bufferType ) {\n\n\t\tif ( attribute.isInterleavedBufferAttribute ) attribute = attribute.data;\n\n\t\tif ( attribute[ _glv ] === attribute.version ) return;\n");
+  rep("buffers.set( attribute, createBuffer( attribute, bufferType ) );", "buffers.set( attribute, createBuffer( attribute, bufferType ) ); attribute[ _glv ] = attribute.version;");
+  rep("updateBuffer( data.buffer, attribute, bufferType );", "updateBuffer( data.buffer, attribute, bufferType ); attribute[ _glv ] = attribute.version;");
+  rep("\t\t\tbuffers.delete( attribute );", "\t\t\tbuffers.delete( attribute ); attribute[ _glv ] = undefined;");
+  rep("\t\tfor ( const name in geometryAttributes ) {\n\n\t\t\tattributes.update( geometryAttributes[ name ], gl.ARRAY_BUFFER );\n\n\t\t}",
+    "\t\tconst list = geometry._attrList || ( geometry._attrList = Object.values( geometryAttributes ) );\n\n\t\tfor ( let i = 0, n = list.length; i < n; i ++ ) attributes.update( list[ i ], gl.ARRAY_BUFFER );");
+  rep("\tsetAttribute( name, attribute ) {\n\n\t\tthis.attributes[ name ] = attribute;\n", "\tsetAttribute( name, attribute ) {\n\n\t\tthis.attributes[ name ] = attribute; this._attrList = null;\n");
+  rep("\tdeleteAttribute( name ) {\n\n\t\tdelete this.attributes[ name ];\n", "\tdeleteAttribute( name ) {\n\n\t\tdelete this.attributes[ name ]; this._attrList = null;\n");
   return src;
 }
 
