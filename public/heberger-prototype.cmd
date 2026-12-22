@@ -5,8 +5,8 @@ title PROTOTYPE - Serveur maison
 rem ================================================================================================
 rem  PROTOTYPE : heberger un serveur de jeu sur ce PC (gratuit, sans carte, sans rien ouvrir sur la box).
 rem  Installe au besoin Node.js (copie portable, verifiee) et le lanceur dans %LOCALAPPDATA%\PROTOTYPE,
-rem  puis lance le serveur. Fermer la fenetre l'arrete. Options : --setup (refaire les reglages),
-rem  --invite (createur du jeu : code d'hebergement pour un ami).
+rem  puis demarre le serveur en arriere-plan (il redemarre avec Windows) et affiche son etat.
+rem  Options : --stop (arreter), --setup (refaire les reglages), --status (etat).
 rem ================================================================================================
 set "D=%LOCALAPPDATA%\PROTOTYPE"
 set "CURL=%SystemRoot%\System32\curl.exe"
@@ -26,7 +26,8 @@ rem --- lanceur (toujours la derniere version)
 if not exist "%D%\host.js" ( echo Impossible de telecharger le lanceur : verifie ta connexion internet. & goto :end )
 
 "%NODE%" "%D%\host.js" %*
-goto :end
+if errorlevel 1 goto :end
+exit /b 0
 
 :getnode
 echo Installation de Node.js (copie portable, une seule fois)...

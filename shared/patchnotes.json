@@ -49,8 +49,10 @@
         "Le changement est immédiat, sans redémarrer, et ton compte (progression, skins, passe) te suit d'un serveur à l'autre.",
         "En groupe, c'est le serveur du chef qui compte : quand il change, tout le groupe le suit et se reforme automatiquement.",
         "Le serveur actuel et ton ping s'affichent en haut du salon (clique dessus pour changer).",
-        "Serveurs maison : ton PC peut devenir un serveur du jeu (Suisse, France, Italie…), gratuitement et sans rien ouvrir sur ta box. Il apparaît dans la liste avec son drapeau, le badge MAISON et ton ping tant qu'il est allumé.",
-        "Pour héberger : Paramètres ➜ Serveur ➜ « Héberger un serveur », puis le code d'hébergement donné par le créateur du jeu.",
+        "Serveurs maison, ouverts à tous : télécharge « Héberger PROTOTYPE » (Paramètres ➜ Serveur), choisis un nom et un pays, c'est tout. Ton PC devient un serveur du jeu, visible par tout le monde avec son drapeau, le badge MAISON et son ping.",
+        "Il tourne en arrière-plan sans fenêtre, redémarre tout seul avec Windows et empêche la mise en veille du PC tant qu'il tourne. Relance « Serveur maison » pour voir son état, ses joueurs ou l'arrêter.",
+        "Le ping affiché est le vrai : il est mesuré comme les messages du jeu.",
+        "Le serveur Europe reste éveillé 24 h/24 : plus d'attente de réveil.",
         "Si un serveur maison s'arrête, tu reviens tout seul sur le serveur principal, sans rien perdre."
       ]
     },

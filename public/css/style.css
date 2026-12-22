@@ -1309,6 +1309,16 @@ body:not([data-tab="pass"]) .pass-detail, body:not([data-tab="pass"]) #passDetai
 .cflag.c-NL { background: linear-gradient(#ae1c28 33.4%, #fff 0 66.6%, #21468b 0); }
 .cflag.c-LI { background: linear-gradient(#002b7f 50%, #ce1126 0); }
 .cflag.c-ES { background: linear-gradient(#aa151b 25%, #f1bf00 0 75%, #aa151b 0); }
+.cflag.c-PT { background: linear-gradient(90deg, #046a38 40%, #da291c 0); }
+.cflag.c-PL { background: linear-gradient(#fff 50%, #dc143c 0); }
+.cflag.c-IE { background: linear-gradient(90deg, #169b62 33.4%, #fff 0 66.6%, #ff883e 0); }
+.cflag.c-HU { background: linear-gradient(#ce2939 33.4%, #fff 0 66.6%, #477050 0); }
+.cflag.c-RO { background: linear-gradient(90deg, #002b7f 33.4%, #fcd116 0 66.6%, #ce1126 0); }
+.cflag.c-UA { background: linear-gradient(#0057b7 50%, #ffd700 0); }
+.cflag.c-DK { background: linear-gradient(90deg, transparent 30%, #fff 0 42%, transparent 0), linear-gradient(transparent 40%, #fff 0 60%, transparent 0), #c8102e; }
+.cflag.c-SE { background: linear-gradient(90deg, transparent 30%, #fecc02 0 42%, transparent 0), linear-gradient(transparent 40%, #fecc02 0 60%, transparent 0), #006aa7; }
+.cflag.c-FI { background: linear-gradient(90deg, transparent 28%, #002f6c 0 42%, transparent 0), linear-gradient(transparent 38%, #002f6c 0 62%, transparent 0), #fff; }
+.cflag.c-NO { background: linear-gradient(90deg, transparent 31%, #00205b 0 39%, transparent 0), linear-gradient(transparent 44%, #00205b 0 56%, transparent 0), linear-gradient(90deg, transparent 27%, #fff 0 43%, transparent 0), linear-gradient(transparent 36%, #fff 0 64%, transparent 0), #ba0c2f; }
 .sv-live { font-style: normal; font-size: 10px; letter-spacing: 1.5px; color: #1a1205; background: #ffb547; padding: 1px 6px; border-radius: 5px; margin-left: 6px; vertical-align: middle; cursor: help; }
 .sv-host { display: flex; align-items: center; gap: 14px; margin: 14px 0 12px; padding: 12px 14px; border-radius: 12px; background: linear-gradient(90deg, rgba(255,181,71,0.12), rgba(255,181,71,0.03)); border: 1px dashed rgba(255,181,71,0.45); }
 .sv-host-ico { font-size: 26px; flex: none; } .sv-host-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; } .sv-host-txt b { font-size: 14px; } .sv-host-txt small { color: var(--muted); font-size: 12px; line-height: 1.45; } .sv-host-txt small b { font-size: inherit; color: #ffd28a; }

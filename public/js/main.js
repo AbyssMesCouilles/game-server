@@ -140,7 +140,7 @@ function knownServers() {
 }
 const serverOf = url => knownServers().find(s => sameUrl(s.url, url)) || { name: "Serveur", city: "", flag: "🌐", url };
 // Drapeaux dessinés en CSS (les drapeaux emoji ne s'affichent pas sous Windows) ; sinon l'emoji du serveur
-const FLAGS = new Set(["CH", "FR", "IT", "DE", "AT", "LI", "BE", "LU", "NL", "ES"]);
+const FLAGS = new Set(["CH", "FR", "IT", "DE", "AT", "LI", "BE", "LU", "NL", "ES", "PT", "PL", "IE", "HU", "RO", "UA", "DK", "SE", "NO", "FI"]);
 const flagHtml = s => FLAGS.has(s?.country) ? `<span class="sv-flag"><i class="cflag c-${s.country}"></i></span>` : `<span class="sv-flag">${pesc(s?.flag || "🌐")}</span>`;
 const HOST_DL = () => `${httpOf(SERVERS.list[0]?.url || serverEndpoint())}/heberger-prototype.cmd`;
 const pingQ = ms => ms < 70 ? "good" : ms < 140 ? "mid" : "bad";
@@ -251,7 +251,7 @@ function renderServerTab() {
     </div>
     <div class="sv-host">
       <span class="sv-host-ico">🏠</span>
-      <div class="sv-host-txt"><b>Héberger un serveur</b><small>Ton PC peut devenir un serveur du jeu (Suisse, France, Italie…) : il apparaît ici pour tout le monde tant qu'il est allumé. Gratuit, sans rien ouvrir sur ta box. Il te faut un <b>code d'hébergement</b> donné par le créateur du jeu.</small></div>
+      <div class="sv-host-txt"><b>Héberger un serveur</b><small>Ton PC devient un serveur du jeu, <b>ouvert à tous</b> : télécharge « Héberger PROTOTYPE », choisis un nom et un pays, c'est tout. Il tourne en arrière-plan, redémarre avec Windows et apparaît ici tant que ton PC est allumé. Gratuit, sans compte, sans rien ouvrir sur ta box.</small></div>
       <div class="sv-host-btns"><a class="btn small" href="${pesc(HOST_DL())}" target="_blank" rel="noopener" download>Télécharger</a><button class="btn small ghost" id="svHostCopy">Copier le lien</button></div>
     </div>
     <div class="sv-foot"><button class="btn small ghost" id="svRefresh">↻ Mesurer à nouveau</button><span class="muted">Ping mesuré depuis ton PC. Un serveur gratuit en veille se réveille en ~30 s.</span></div>`;

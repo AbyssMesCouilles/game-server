@@ -31,6 +31,20 @@ app.post("/servers/announce", express.json({ limit: "4kb" }), (req, res) => {
   else if (announced.has(a.id) || announced.size < 24) announced.set(a.id, { s: entry(a, { live: true, guest: !!h }), exp: Date.now() + 150e3 });
   res.json({ ok: true });
 });
+// Hébergement ouvert à tous : le lanceur d'un nouveau serveur maison reçoit ici son code personnel (clé dérivée de
+// SAVE_SECRET, révocable comme un code d'invitation). Limité par connexion pour éviter les abus. OPEN_HOSTING=0 pour fermer.
+const regHits = new Map(); let regDay = { d: "", n: 0 };
+app.post("/host/register", express.json({ limit: "1kb" }), (req, res) => {
+  res.set("Access-Control-Allow-Origin", "*");
+  if (!accounts.isMaster || process.env.OPEN_HOSTING === "0") return res.status(403).json({ ok: false });
+  const ip = String(req.headers["cf-connecting-ip"] || req.headers["true-client-ip"] || req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
+  const now = Date.now(), day = new Date().toISOString().slice(0, 10), hits = (regHits.get(ip) || []).filter(t => now - t < 3600e3);
+  if (regDay.d !== day) regDay = { d: day, n: 0 };
+  if (hits.length >= 5 || regDay.n >= 200) return res.status(429).json({ ok: false });
+  hits.push(now); regHits.set(ip, hits); regDay.n++; if (regHits.size > 5000) regHits.clear();
+  const id = Array.from(require("crypto").randomBytes(8), b => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
+  res.json({ ok: true, code: `${id}.${accounts.hostKeyOf(id)}` });
+});
 // Vérification d'une sauvegarde de compte pour un serveur maison invité (il n'a pas SAVE_SECRET). Ne révèle aucune clé.
 app.post("/backup/check", express.json({ limit: "600kb" }), (req, res) => {
   res.set("Access-Control-Allow-Origin", "*");
@@ -134,3 +148,8 @@ gameServer.define("playground", PlaygroundRoom);
 // HOST=127.0.0.1 : n'écoute que sur ce PC (hébergement via tunnel : rien d'ouvert sur le réseau local)
 require("./accounts").ready.then(() => gameServer.listen(PORT, process.env.HOST || undefined)).then(() => console.log(`Serveur prêt : http://localhost:${PORT}`));
 process.on("SIGTERM", () => gameServer.gracefullyShutdown());
+// Render gratuit : le serveur s'endort après 15 min sans visite. Il se rend visite lui-même toutes les 10 min et reste donc
+// disponible 24 h/24 (≈ 744 h par mois, sous les 750 h gratuites d'un compte Render). KEEP_AWAKE=0 pour désactiver.
+if (process.env.RENDER && process.env.RENDER_EXTERNAL_URL && process.env.KEEP_AWAKE !== "0") {
+  setInterval(() => fetch(`${process.env.RENDER_EXTERNAL_URL}/health?keepalive=1`, { signal: AbortSignal.timeout(20e3) }).catch(() => {}), 10 * 60e3);
+}
