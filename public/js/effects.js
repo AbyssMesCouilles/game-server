@@ -33,11 +33,22 @@ export class Effects {
       star: starTexture() };
     this.lite = false; // mode performance : moins de particules (rien d'utile au jeu n'est retiré)
     this.boxGeo = new THREE.BoxGeometry(1, 1, 1);
-    this.bloodPool = [];
+    this.bloodPool = []; this.tracers = []; this.flashes = []; this.spritePools = new Map();
   }
 
   sprite(tex, color, blending = THREE.NormalBlending, opacity = 1) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color, transparent: true, depthWrite: false, blending, opacity }));
+    // Réutiliser le matériau et le programme GPU des fumées, flammes et lueurs.
+    const key = tex.id + "/" + blending;
+    let pool = this.spritePools.get(key);
+    if (!pool) this.spritePools.set(key, pool = []);
+    let s = pool.pop();
+    if (!s) {
+      s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color, transparent: true, depthWrite: false, blending, opacity }));
+      s.userData.pooledFx = key;
+    } else {
+      s.visible = true; s.renderOrder = 0; s.scale.setScalar(1);
+      s.material.rotation = 0; s.material.opacity = opacity; s.material.color.set(color);
+    }
     this.scene.add(s); return s;
   }
   add(item) { this.items.push(item); }
@@ -138,7 +149,7 @@ export class Effects {
       const off = new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 1.8, (Math.random() - 0.5) * 2);
       s.position.copy(pos).add(off);
       const size = (3 + Math.random() * 3) * big;
-      this.add({ t: 0, life: 0.5 + Math.random() * 0.35, obj: s, upd: (it, k) => { s.scale.setScalar(size * (0.3 + k * 0.9)); s.material.opacity = (1 - k) ** 1.5; s.position.y += 0.03; } });
+      this.add({ t: 0, life: 0.5 + Math.random() * 0.35, obj: s, upd: (it, k, dt) => { s.scale.setScalar(size * (0.3 + k * 0.9)); s.material.opacity = (1 - k) ** 1.5; s.position.y += 1.8 * dt; } });
     }
     // fumée
     for (let i = 0; i < (this.lite ? 7 : 16); i++) {
@@ -228,14 +239,28 @@ export class Effects {
   /** Tir : flash du canon + traînée de la balle. opts : { silent, color, noTrail, width } */
   shot(from, to, opts = {}) {
     if (!opts.silent) this.flash(from, 0xffc070, 12, 0.06);
-    const s = this.sprite(this.tex.glow, opts.color || 0xffd090, THREE.AdditiveBlending); s.position.copy(from); s.scale.setScalar(opts.silent ? 0.12 : 0.35 + (opts.width || 0) * 0.3);
-    this.add({ t: 0, life: 0.05, obj: s, upd: (it, k) => { s.material.opacity = 1 - k; } });
+    let flash = this.flashes.pop();
+    if (!flash) {
+      const obj = this.sprite(this.tex.glow, 0xffffff, THREE.AdditiveBlending);
+      flash = { life: 0.05, obj, pool: this.flashes, upd(it, k) { it.obj.material.opacity = 1 - k; } };
+    } else this.scene.add(flash.obj);
+    flash.t = 0; flash.obj.position.copy(from); flash.obj.material.color.setHex(opts.color || 0xffd090);
+    flash.obj.material.opacity = 1; flash.obj.scale.setScalar(opts.silent ? 0.12 : 0.35 + (opts.width || 0) * 0.3);
+    this.add(flash);
     if (opts.noTrail || !to) return;
-    const geo = new THREE.BufferGeometry().setFromPoints([from, to]);
-    const op = opts.silent ? 0.35 : 0.8;
-    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: opts.color || 0xffe2a0, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false }));
-    this.scene.add(line);
-    this.add({ t: 0, life: opts.width ? 0.16 : 0.07, obj: line, upd: (it, k) => { line.material.opacity = op * (1 - k); } });
+    let trail = this.tracers.pop();
+    if (!trail) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3).setUsage(THREE.DynamicDrawUsage));
+      const obj = new THREE.Line(geo, new THREE.LineBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      obj.frustumCulled = false;
+      trail = { obj, pool: this.tracers, upd(it, k) { it.obj.material.opacity = it.op * (1 - k); } };
+    }
+    const line = trail.obj, attr = line.geometry.attributes.position;
+    from.toArray(attr.array, 0); to.toArray(attr.array, 3); attr.needsUpdate = true;
+    trail.t = 0; trail.life = opts.width ? 0.16 : 0.07; trail.op = opts.silent ? 0.35 : 0.8;
+    line.material.color.setHex(opts.color || 0xffe2a0); line.material.opacity = trail.op;
+    this.scene.add(line); this.add(trail);
   }
   /** Ruée du katana : un ruban lumineux le long du trajet, qui s'efface, et quelques étincelles. */
   slash(from, dir, len) {
@@ -400,13 +425,24 @@ export class Effects {
     it.done?.();
     if (!it.obj) return;
     it.obj.removeFromParent();
+    if (it.pool && it.pool.length < 48) { it.pool.push(it); return; }
+    if (it.obj.isSprite) {
+      const pool = this.spritePools.get(it.obj.userData.pooledFx);
+      if (pool && pool.length < 64) { pool.push(it.obj); return; }
+    }
     if (it.blood && this.bloodPool.length < 32) { this.bloodPool.push(it); return; }
     if (it.obj.isPoints || it.obj.isLine || (it.obj.isMesh && it.obj.geometry !== this.boxGeo)) it.obj.geometry.dispose();
     if (it.obj.material && !(it.obj.isMesh && it.obj.geometry === this.boxGeo)) it.obj.material.dispose?.();
   }
-  clear() {
+  clear(keepPools = false) {
     for (const it of this.items) this.dispose(it);
     this.items.length = 0;
+    if (keepPools) return;
+    for (const pool of this.spritePools.values()) for (const s of pool) s.material.dispose();
+    this.spritePools.clear();
+    for (const it of this.tracers) { it.obj.geometry.dispose(); it.obj.material.dispose(); }
+    for (const it of this.flashes) it.obj.material.dispose();
+    this.tracers.length = this.flashes.length = 0;
     for (const it of this.bloodPool) { it.obj.geometry.dispose(); it.obj.material.dispose(); }
     this.bloodPool.length = 0;
   }

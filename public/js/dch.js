@@ -2,6 +2,8 @@
 // HUD de la vague (score, ferraille, record, Démonteur), établi (achats, améliorations, rambardes), C4, écran de fin.
 import * as THREE from "three";
 import D from "../../shared/decharge.js";
+import aim from "../../shared/aim.js";
+import { HordeClock, sampleZombie, recordZombie, readZombie } from "./hordeMotion.js";
 import S from "../../shared/stats.js";
 import { ZombieModel, poseHuman, posePig, Gore, Corpse, ST, LB, ZONES, hash, prewarmKits } from "./zombies.js";
 import { Arena } from "./arena.js";
@@ -28,6 +30,11 @@ export class HordeView {
     this.gore = new Gore(this.scene, this.fx); this.gore.lite = !!game.fx.lite;
     this.arena = new Arena(this.scene); this.arena.build(this.R(), this.S.bench || 1);
     prewarmKits();
+    // Les squelettes et les matériaux de la horde doivent passer sur le GPU
+    // pendant le chargement, avant la première vague. Conserver le programme.
+    this.preview = new ZombieModel("walker", 0);
+    this.preview.root.position.y = -60;
+    this.scene.add(this.preview.root);
     this.best = 0; this.c4 = 0; this.roidUntil = 0; this.bested = false; this.t = 0; this.screamT = 12; this.ended = false;
     this.objMesh = null; this.objT = ""; this.objInfo = null; this.barPrev = [0, 0, 0]; this.barHitT = [0, 0, 0]; this.fxs = []; this.v3 = new THREE.Vector3();
     this.v = new THREE.Vector3(); this.v2 = new THREE.Vector3();
@@ -35,7 +42,8 @@ export class HordeView {
     this.dom.hud.classList.remove("hidden"); this.dom.score.classList.remove("hidden");
     this.dom.edge = document.createElement("div"); this.dom.edge.className = "dch-edge hidden"; $("hud").appendChild(this.dom.edge);
     $("dchBenchClose").onclick = () => this.closeBench();
-    this.dom.bench.addEventListener("click", e => this.benchClick(e));
+    this.onBench = e => this.benchClick(e);
+    this.dom.bench.addEventListener("click", this.onBench);
     this.bind();
     audio.zMusic?.start(); audio.stopAmbience?.(); audio.zAmbience?.start();
     if (window.__dbg) window.__dbg.zk = { ZombieModel, Corpse, poseHuman, posePig, view: this }; // outils de test (?debug)
@@ -46,11 +54,22 @@ export class HordeView {
   // ---------------- réseau ----------------
   bind() {
     const room = this.room, zs = room.state.zombies;
+    this.timeline = new HordeClock();
+    this.snapshot = () => {
+      if (!this.timeline.receive(this.S.stamp, performance.now())) return;
+      for (const o of this.zs.values()) recordZombie(o, this.timeline.tick);
+    };
     zs.onAdd((z, id) => this.add(z, id));
-    zs.onRemove((_z, id) => { const o = this.zs.get(id); if (o) { this.zs.delete(id); o.m.dispose(); } });
+    this.snapshot();
+    room.onStateChange(this.snapshot);
+    zs.onRemove((_z, id) => {
+      const key = "z" + id; this.labels.get(key)?.remove(); this.labels.delete(key);
+      const o = this.zs.get(id); if (o) { this.zs.delete(id); o.m.dispose(); } });
     room.onMessage("zh", m => this.onHit(m));
     room.onMessage("zk", m => this.onKill(m));
-    room.onMessage("dch:me", m => { this.best = m.best || 0; this.bestWave = m.wave || 0; });
+    const setBest = m => { this.best = m.best || 0; this.bestWave = m.wave || 0; };
+    if (room.dchMe) setBest(room.dchMe);
+    room.onMessage("dch:me", setBest);
     room.onMessage("dch:wave", m => {
       const last = m.last ? "DERNIÈRE VAGUE" : this.S.lvl ? `Vague ${m.n} sur ${D.WAVES}` : "Mode Infini";
       this.g.banner(`VAGUE ${m.n}`, `${last} · ${m.total} zombies${m.boss ? " · le Démonteur arrive…" : ""}`, 3600);
@@ -107,15 +126,26 @@ export class HordeView {
   // ---------------- zombies ----------------
   add(z, id) {
     const T = D.ZT[z.t] || D.ZT[0], m = new ZombieModel(T.id, hash(id));
-    m.root.position.set(z.x, z.y, z.z); m.root.rotation.y = z.ry; this.scene.add(m.root);
-    const o = { id, s: z, m, T, target: new THREE.Vector3(z.x, z.y, z.z), A: { t: Math.random() * 10, phase: Math.random() * 6, speed: 0, st: z.st, k: 0, seed: (hash(id) % 1000) / 1000, atkT: -1, atkDur: 0.8, atkKind: "claw", flinch: 0, fx: 0, fz: 0 },
+    if (z.st === ST.DEAD || !z.hp) { m.dispose(); return; }
+    const initial = readZombie(z, {});
+    m.root.position.set(initial.x, initial.y, initial.z); m.root.rotation.y = initial.ry; this.scene.add(m.root);
+    const o = { id, s: z, m, T, samples: [], target: m.root.position.clone(), A: { t: Math.random() * 10, phase: Math.random() * 6, speed: 0, st: z.st, k: 0, seed: (hash(id) % 1000) / 1000, atkT: -1, atkDur: 0.8, atkKind: "claw", flinch: 0, fx: 0, fz: 0 },
       lastAs: z.as, lastSt: z.st, stT: 0, groanT: 2 + Math.random() * 6, idx: hash(id) % 3, acc: 0, lb: 0, stepPh: 0 };
     if (z.lb) { m.setLost(z.lb); o.lb = z.lb; }
     if (z.st === ST.RISE) { this.fx.dust(m.root.position.clone().setY(0.1), 6, 0x4a3a2a, 1.2); audio.zsfx?.("rise", this.g.spatial(m.root.position)); }
     this.zs.set(id, o);
+    if (this.timeline.tick != null) recordZombie(o, this.timeline.tick);
   }
   onHit(a) {
-    const [id, zn, sev, dx, dz, amount, by, head] = a, o = this.zs.get(id); if (!o) return;
+    const [id, zn, sev, dx, dz, amount, by, head] = a, o = this.zs.get(id);
+    // Un tir létal peut arriver avant le premier état du zombie.
+    if (by === this.g.sid) {
+      const at = o ? this.v.copy(o.m.root.position) : null;
+      if (at) at.y += head ? o.T.h * 0.92 : o.T.h * 0.62;
+      this.g.hitFeedback(head, amount, at);
+      audio.play(head ? "headshot" : "hitmarker");
+    }
+    if (!o) return;
     const dir = this.v2.set(dx / 100, 0, dz / 100), zone = ZONES[zn] || "tr", m = o.m;
     const at = m.bonePos(m.kit.human ? { hd: "head", tr: "chest", al: "foreL", ar: "foreR", ll: "shinL", lr: "shinR" }[zone] : zone === "hd" ? "head" : "body", this.v.clone());
     this.gore.ichor(at, dir, head ? 10 : 6, 2.4);
@@ -126,13 +156,14 @@ export class HordeView {
       for (const [bit, key] of [[LB.al, "armL"], [LB.ar, "armR"], [LB.ll, "legL"], [LB.lr, "legR"]]) if (newly & bit) this.gore.limb(m, key, dir, 3.2 + amount / 25);
       m.setLost(newly); audio.zsfx?.("sever", this.g.spatial(at));
     }
-    if (by === this.g.sid) { this.g.hitFeedback?.(head, amount, at); audio.play(head ? "headshot" : "hitmarker"); audio.zsfx?.("flesh", { vol: 0.5 }); }
+    if (by === this.g.sid) audio.zsfx?.("flesh", { vol: 0.5 });
     else if (this.g.spatial(at).vol > 0.05) audio.zsfx?.("flesh", { ...this.g.spatial(at), vol: this.g.spatial(at).vol * 0.5 });
   }
   onKill(d) {
     const o = this.zs.get(d.i); if (!o) return;
     this.zs.delete(d.i);
-    const m = o.m; m.root.position.set(d.x, m.root.position.y, d.z);
+    this.labels.get("z" + d.i)?.remove(); this.labels.delete("z" + d.i);
+    const m = o.m; m.root.visible = true; // lancer la chute depuis la pose affichée
     if (d.how === undefined) d.how = d.h;
     const c = new Corpse(m, d.h, d, this.gore, this);
     this.corpses.push(c); if (this.corpses.length > 16) { const old = this.corpses.shift(); old.m.dispose(); }
@@ -163,12 +194,15 @@ export class HordeView {
   /** Rayon contre les zombies (viseur : la traînée s'arrête sur eux). */
   rayHit(o, d, max) {
     let best = max;
+    const origin = o.toArray(), dir = d.toArray();
     for (const z of this.zs.values()) {
-      const p = z.m.root.position, T = z.T, crawl = (z.lb & 3) === 3, h = T.id === "pig" ? 0.9 : crawl ? 0.5 : T.h, r = T.id === "boss" ? 1 : T.r;
-      const ox = o.x - p.x, oz = o.z - p.z, a = d.x * d.x + d.z * d.z; if (a < 1e-6) continue;
-      const b = ox * d.x + oz * d.z, c = ox * ox + oz * oz - r * r, disc = b * b - a * c; if (disc < 0) continue;
-      const t = (-b - Math.sqrt(disc)) / a; if (t < 0 || t > best) continue;
-      const y = o.y + d.y * t; if (y >= p.y && y <= p.y + h) best = t;
+      const root = z.m.root;
+      if (root.position.y < -1.2) continue;
+      const hb = aim.zombieBox(z.T, root.position, root.rotation.y, (z.lb & 3) === 3 || z.s.st === ST.KNOCK);
+      const head = aim.raySphere(origin, dir, hb.head, hb.hr);
+      const body = aim.rayCylinder(origin, dir, hb.cx, hb.cz, hb.r, hb.y0, hb.y1);
+      if (head != null && head < best) best = head;
+      if (body != null && body < best) best = body;
     }
     return best < max ? best : null;
   }
@@ -191,20 +225,20 @@ export class HordeView {
 
   // ---------------- image par image ----------------
   update(dt) {
+    if (this.preview.root.parent && this.g.frame > 2) this.preview.root.removeFromParent();
     this.t += dt; const g = this.g, cam = g.camera.position, S2 = this.S;
     if (this.arena.R !== this.R()) this.arena.build(this.R(), S2.bench);
     this.arena.setBench(S2.bench || 1); this.arena.update(dt);
     for (let i = 0; i < 3; i++) { const b = S2.bars.get(String(i)); const k = b && b.mhp ? b.hp / b.mhp : 0; const ev = this.arena.setBar(i, k); if (ev === "built") { const gp = D.gatePos(i, this.R()); this.fx.dust(this.v.set(gp[0], 0.4, gp[1]).clone(), 6, 0x8a6a48, 1); } }
     // zombies
+    const view = this.timeline.sample(performance.now(), dt); this.viewStamp = view >>> 0;
     const fr = g.frustum, sph = this.sph ||= new THREE.Sphere(new THREE.Vector3(), 2);
     for (const o of this.zs.values()) {
       const s = o.s, m = o.m, root = m.root, A = o.A;
-      o.target.set(s.x, s.y, s.z);
       const before = this.v.copy(root.position);
-      root.position.lerp(o.target, Math.min(1, dt * 11));
-      let dr = s.ry - root.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); root.rotation.y += dr * Math.min(1, dt * 10);
+      sampleZombie(o, view, dt);
       const sp = Math.hypot(root.position.x - before.x, root.position.z - before.z) / Math.max(dt, 1e-3); A.speed += (sp - A.speed) * Math.min(1, dt * 8);
-      if (s.lb !== o.lb) { const newly = s.lb & ~o.lb; o.lb |= s.lb; m.setLost(newly); }
+      if (s.lb & ~o.lb) { const newly = s.lb & ~o.lb; o.lb |= s.lb; m.setLost(newly); }
       if (s.st !== o.lastSt) { o.lastSt = s.st; o.stT = 0; if (s.st === ST.RUN && o.T.id === "sprinter") audio.zsfx?.("shriek", g.spatial(root.position)); if (s.st === ST.WINDUP) audio.zsfx?.("pigSnort", g.spatial(root.position)); if (s.st === ST.CHARGE) audio.zsfx?.("pigCharge", g.spatial(root.position)); }
       o.stT += dt;
       if (s.as !== o.lastAs) { // nouveau coup
@@ -226,8 +260,12 @@ export class HordeView {
       // animation (pas hors de l'écran ; moins souvent au loin)
       sph.center.set(root.position.x, root.position.y + 1, root.position.z); sph.radius = o.T.id === "boss" ? 3 : 1.6;
       const vis = fr.intersectsSphere(sph); root.visible = vis; o.acc += dt;
-      const d2 = root.position.distanceToSquared(cam), every = d2 > 1600 ? 3 : d2 > 500 ? 2 : 1;
-      if (vis && (g.frame + o.idx) % every === 0) { if (m.kit.human) poseHuman(m, A, o.acc); else posePig(m, A, o.acc); o.acc = 0; }
+      const d2 = root.position.distanceToSquared(cam), rate = d2 > 1600 ? 30 : d2 > 500 ? 45 : d2 > 100 ? 75 : 144;
+      if (vis && o.acc >= 1 / rate) {
+        const step = Math.min(o.acc, 0.1);
+        if (m.kit.human) poseHuman(m, A, step); else posePig(m, A, step);
+        o.acc = 0;
+      }
       const gold = (s.fx & 2) !== 0; if (gold && !o.gold) { o.gold = true; m.mat.color.setRGB(1.55, 1.18, 0.34); m.mat.metalness = 0.75; m.mat.roughness = 0.28; }
       if (gold && vis) { o.goldT = (o.goldT || 0) - dt; if (o.goldT <= 0) { o.goldT = 0.12; this.fx.sparks(this.v3.set(root.position.x, root.position.y + 0.9 + Math.random() * 0.7, root.position.z), 2, 0xffd84a, 1.6); } }
       m.mat.emissive.setRGB(A.flinch > 0.6 ? 0.25 : gold ? 0.3 : 0, A.flinch > 0.6 ? 0.04 : gold ? 0.2 : 0, gold ? 0.02 : 0);
@@ -237,14 +275,15 @@ export class HordeView {
     this.updateMeats(dt);
     this.updateObjective(dt);
     this.updateFx(dt);
-    this.updateHud(dt);
-    this.updateLabels();
+    if (this.t >= (this.nextHud || 0)) { this.nextHud = this.t + 1 / 25; this.updateHud(dt); }
+    if (this.t >= (this.nextLabels || 0)) { this.nextLabels = this.t + 1 / 120; this.updateLabels(); }
     // musique : plus intense pendant les vagues, au maximum avec le Démonteur
     const live = S2.phase === "wave", boss = !!S2.boss, alive = this.zs.size;
     audio.zMusic?.setIntensity(S2.phase === "lost" ? 0 : boss ? 1 : live ? 0.45 + Math.min(0.45, alive / 40) : 0.15, boss);
     this.screamT -= dt; if (this.screamT <= 0) { this.screamT = 14 + Math.random() * 26; audio.zsfx?.(Math.random() < 0.55 ? "farScream" : Math.random() < 0.5 ? "crow" : "creak", { vol: 0.35, pan: Math.random() * 2 - 1 }); }
   }
   updateMeats(dt) {
+    if (!this.S.meats.size && !this.meats.size) return;
     const seen = new Set();
     this.S.meats.forEach((mt, id) => {
       seen.add(id); let o = this.meats.get(id);
@@ -271,8 +310,11 @@ export class HordeView {
       const d = root.position.distanceTo(cp), boss = !!o.T.boss, gold = (s.fx & 2) !== 0, max = boss || gold ? 70 : 32; if (d > max) continue;
       const crawl = (o.lb & 3) === 3, h = o.T.id === "pig" ? 1.3 : crawl ? 0.85 : o.T.h + (boss ? 0.5 : 0.32), [ic, col] = gold ? ["✨", "#ffd84a"] : ZINFO[o.T.id] || ZINFO.walker;
       const pct = s.mhp ? clamp(s.hp / s.mhp, 0, 1) : 0, elite = boss || gold || o.T.id === "bullie";
-      const html = `<div class="zp-n" style="color:${col}">${ic} ${gold ? "Zombie doré" : esc(o.T.name)}</div><div class="zp-b ${pct < 0.35 ? "low" : ""}"><div style="width:${Math.round(pct * 100)}%"></div></div>${elite ? `<span class="zp-hp">${fmt(s.hp)} / ${fmt(s.mhp)}</span>` : ""}`;
-      label("z" + id, this.v2.set(root.position.x, root.position.y + h, root.position.z), html, "zp" + (elite ? " elite" : "") + (gold ? " gold" : ""), clamp(1.3 - d / max, 0.4, 1));
+      if (o.labelHp !== s.hp || o.labelGold !== gold) {
+        o.labelHp = s.hp; o.labelGold = gold;
+        o.label = `<div class="zp-n" style="color:${col}">${ic} ${gold ? "Zombie doré" : esc(o.T.name)}</div><div class="zp-b ${pct < 0.35 ? "low" : ""}"><div style="width:${Math.round(pct * 100)}%"></div></div>${elite ? `<span class="zp-hp">${fmt(s.hp)} / ${fmt(s.mhp)}</span>` : ""}`;
+      }
+      label("z" + id, this.v2.set(root.position.x, root.position.y + h, root.position.z), o.label, "zp" + (elite ? " elite" : "") + (gold ? " gold" : ""), clamp(1.3 - d / max, 0.4, 1));
     }
     for (const [id, o] of this.meats) if (o.mesh.position.distanceTo(cp) < 40) label("m" + id, this.v2.copy(o.mesh.position).setY(o.mesh.position.y + 0.55), `<i>🍖</i><div class="b3"><div style="width:${o.hp}%"></div></div>`, "meat");
     // rambardes : nom de la brèche, barre colorée (vert → rouge), PV, flash quand elle encaisse
@@ -290,8 +332,8 @@ export class HordeView {
       this.edgeMark(vis ? null : at, O.icon);
     } else if (ot === "gold") { const z = this.goldZ(); this.edgeMark(z && !show.has("z" + z.id) ? z.m.root.position : null, "✨"); }
     else this.edgeMark(null);
-    for (const [k, el] of this.labels) if (!show.has(k) && el.dataset.off !== "1") { el.dataset.off = "1"; el.style.transform = "translate(-9999px,0)"; } else if (show.has(k)) el.dataset.off = "";
-    for (const [k, el] of this.labels) if (k[0] === "z" && !this.zs.has(k.slice(1))) { el.remove(); this.labels.delete(k); } // zombie disparu
+    for (const [k, el] of this.labels) if (!show.has(k) && el.dataset.off !== "1") { el.dataset.off = "1"; el.style.transform = "translate(-9999px,0)"; } else if (show.has(k) && el.dataset.off === "1") el.dataset.off = "";
+    // Les étiquettes des morts sont retirées dès la réception de zk.
   }
   goldZ() { for (const o of this.zs.values()) if (o.s.fx & 2) return o; return null; }
   /** Flèche au bord de l'écran vers l'objectif quand il est hors champ. */
@@ -438,13 +480,17 @@ export class HordeView {
   }
 
   dispose() {
+    this.room.onStateChange.remove(this.snapshot);
+    this.dom.bench.removeEventListener("click", this.onBench);
+    $("dchBenchClose").onclick = null;
+    this.preview.dispose();
     clearInterval(this.endTimer);
     for (const o of this.zs.values()) o.m.dispose(); this.zs.clear();
     for (const c of this.corpses) c.m.dispose(); this.corpses.length = 0;
     for (const o of this.meats.values()) o.mesh.removeFromParent(); this.meats.clear();
     for (const el of this.labels.values()) el.remove(); this.labels.clear();
     this.gore.clear(); this.arena.dispose(); this.clearObj(); clearTimeout(this.benchT); this.dom.bench.classList.remove("opening", "closing");
-    for (const f of this.fxs) { f.o.removeFromParent(); f.mat.dispose(); } this.fxs.length = 0; this.dom.edge?.remove(); this.dom.sweep?.remove();
+    for (const f of this.fxs) { f.o.removeFromParent(); f.o.traverse(o => o.geometry?.dispose()); f.mat.dispose(); } this.fxs.length = 0; this.dom.edge?.remove(); this.dom.sweep?.remove();
     for (const k of ["hud", "score", "boss", "prompt", "bench", "end", "roid"]) this.dom[k]?.classList.add("hidden");
     this.dom.pops.innerHTML = ""; audio.zMusic?.stop(); audio.zAmbience?.stop();
   }

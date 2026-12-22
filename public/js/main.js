@@ -8,7 +8,7 @@ import { BAGS, bagIcon, SKIN_STYLES, baseSkinId, skinStyleOf } from "./skins.js"
 import COATS from "../../shared/coats.json";
 import { buildLobbyStage, loadMapData, setLiteWorld, VARIANTS, getWorld, loadTextureCache, loadWorldCache } from "./world.js"; // getWorld : aussi pour précharger la carte
 // cache des images, sons, modèle et polices (service worker) : les menus se chargent depuis le disque
-if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !/[?&]nosw/.test(location.search)) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !/[?&]nosw/.test(location.search)) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 // textures déjà enregistrées sur le disque : chargées dès le démarrage (en parallèle du reste)
 const texCacheReady = loadTextureCache().catch(() => 0);
 const waitTex = () => Promise.race([texCacheReady, new Promise(r => setTimeout(r, 400))]);
@@ -48,7 +48,7 @@ applyUiAnim(); onSettingsChange(k => { if (k === "uiAnim") applyUiAnim(); });
 function applyGraphics() {
   const q = { shadows: gfx("shadows"), pixelRatio: settings.perfMode ? PERF.pixelRatio : gfx("res") };
   setLiteSkins(gfx("textures") < 512); setLiteWorld(!gfx("detail"));
-  if (game) { game.fx.lite = !gfx("effects"); game.perf = !gfx("anims"); }
+  if (game) { game.fx.lite = !gfx("effects"); if (game.horde) game.horde.gore.lite = game.fx.lite; game.perf = !gfx("anims"); }
   renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio, q.pixelRatio > 1 ? q.pixelRatio : 0), q.pixelRatio) * settings.renderScale / 100 * (settings.dynRes === false ? 1 : dynScale));
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -61,12 +61,17 @@ function applyGraphics() {
   if (game?.world.sun) { const c = game.world.sun.shadow.camera, e = gfx("shadowDist"); if (c.right !== e) { c.left = c.bottom = -e; c.right = c.top = e; c.updateProjectionMatrix(); } }
   // distance d'affichage : brouillard et plan lointain de la caméra
   const fog = game?.scene?.fog; if (fog) { fog.userData ??= {}; fog.userData.far0 ??= fog.far; fog.userData.near0 ??= fog.near; const k = gfx("view"); fog.far = fog.userData.far0 * k; fog.near = Math.min(fog.userData.near0 * k, fog.far * 0.6); camera.far = Math.max(120, fog.far + 30); camera.updateProjectionMatrix(); }
-  show("perf", settings.showFps || settings.showPing || settings.showFrameTime);
+  show("perf", settings.showFps || settings.showLow || settings.showPing || settings.showFrameTime);
 }
 addEventListener("resize", applyGraphics);
 onSettingsChange(k => {
   if (k === "dynRes" || k === "fpsCap" || k === "lobbyFps") { dynScale = 1; dynSlow = dynFast = 0; } // nouveau plafond : on repart de la pleine résolution, sans oscillation
   if (k === "fullscreenSync") return;
+  if (["showFps", "showLow", "fpsRefresh", "showPing", "showFrameTime"].includes(k)) {
+    show("perf", settings.showFps || settings.showLow || settings.showPing || settings.showFrameTime);
+    statScene = undefined;
+    return;
+  }
   if (k === "perfMode") toast(settings.perfMode ? "Mode performance activé. Le décor hors carte s'allège à la prochaine partie ; l'anticrénelage au prochain lancement." : "Mode performance désactivé (effet complet au prochain lancement).", "info", { timeout: 6000 });
   if (k === "vsync" && isDesktop) {
     const inv = window.__TAURI__?.core?.invoke;
@@ -780,14 +785,13 @@ const RAR_COL = { easy: "#4fd18b", medium: "#46b6ff", hard: "#a26bff", epic: "#f
 const left = ms => { const h = Math.max(0, Math.floor(ms / 3600000)), m = Math.max(0, Math.floor(ms / 60000) % 60), d = Math.floor(h / 24); return d >= 1 ? `${d} j ${h % 24} h` : `${h} h ${String(m).padStart(2, "0")} min`; };
 const owns = it => ((net.me?.unlocked || {})[{ skin: "skins", bag: "bags", emote: "emotes", coat: "coats", banner: "banners", tag: "tags", loading: "loadings" }[it.type]] || []).includes(it.id);
 // ---------- Portraits 3D des skins (boutique) : le skin dans une pose stylée, rendu une fois puis gardé (mémoire + disque) ----------
-const portraits = new Map(), portraitWait = new Map(); let portraitVer = null, portraitQ = Promise.resolve();
+const portraits = new Map(), portraitWait = new Map(); let portraitQ = Promise.resolve();
 const POSES = [["flex", 1.1], ["victory", 0.9], ["salute", 0.8], ["guitar", 1.3], ["dj", 1.0], ["disco", 1.4], ["selfie", 1.0], ["boxe", 0.9]];
 function skinPortrait(id) {
   if (portraits.has(id)) return Promise.resolve(portraits.get(id));
   if (portraitWait.has(id)) return portraitWait.get(id);
   const job = portraitQ = portraitQ.then(() => new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 600 }))).then(async () => { // après la transition, quand le jeu est libre
-    portraitVer ??= await fetch("version").then(r => r.json()).then(v => v.version).catch(() => "dev");
-    const key = "pose2:" + portraitVer + ":" + id, disk = await cacheGet("img", key);
+    const key = "pose2:" + __PORTRAITS__ + ":" + id, disk = await cacheGet("img", key);
     if (disk instanceof Blob) { const url = URL.createObjectURL(disk); portraits.set(id, url); return url; }
     const W = 240, H = 320, rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 }), sc = new THREE.Scene();
     sc.add(new THREE.HemisphereLight(0xffffff, 0x3a4050, 2.0)); const key2 = new THREE.DirectionalLight(0xffffff, 2.2); key2.position.set(2, 3, 4); sc.add(key2); const rim = new THREE.DirectionalLight(0x9fc4ff, 1.4); rim.position.set(-3, 2, -3); sc.add(rim);
@@ -1507,7 +1511,7 @@ function glProgress(k) { $("glBar").style.width = Math.round(15 + 85 * k) + "%";
 function hideGameLoading() {
   glProgress(1);
   const wait = Math.max(0, 1000 - (performance.now() - loadT0));
-  setTimeout(() => { try { net.game?.send("loaded"); } catch {} const el = $("gameLoading"); el.classList.add("out"); setTimeout(() => el.classList.add("hidden"), 220); }, wait);
+  setTimeout(() => { try { net.game?.send("loaded", { wire: 1 }); } catch {} const el = $("gameLoading"); el.classList.add("out"); setTimeout(() => el.classList.add("hidden"), 220); }, wait);
 }
 
 // ---------- Partie ----------
@@ -1533,12 +1537,20 @@ async function enterGame(room) {
   game.onInventory = open => { if (!open) lockPointer(20); syncInput(); };
   game.onProg = p => { if (!net.me) return; Object.assign(net.me, p); renderPin(); if (panelOpen()) renderEscPass(); }; // quêtes à jour pendant la partie
   game.onUnlock = ({ news = [], prog } = {}) => {
-    if (prog && net.me) { Object.assign(net.me, prog); net.me.skins = prog.unlocked?.skins || net.me.skins; refreshSkx(); game.renderHotbar(); game.buildWheel(); renderPin(); if (panelOpen()) renderEscPass(); }
+    if (prog && net.me) {
+      const skillsChanged = prog.skills && JSON.stringify(net.me.skills?.levels) !== JSON.stringify(prog.skills.levels);
+      const wheelChanged = JSON.stringify(prog.unlocked?.emotes ?? net.me.unlocked?.emotes) !== JSON.stringify(net.me.unlocked?.emotes);
+      Object.assign(net.me, prog); net.me.skins = prog.unlocked?.skins || net.me.skins;
+      if (skillsChanged) refreshSkx();
+      else if (prog.mods) game.refreshWeapon();
+      if (prog.mods || skillsChanged) game.renderHotbar();
+      if (wheelChanged || prog.emoteSet) game.buildWheel();
+      renderPin(); if (panelOpen()) renderEscPass();
+    }
     for (const n of news) newsToast(n);
   };
   game.onXp = m => { if (net.me && m.pass) net.me.pass = m.pass; showXpPops(m.pops || []); if (panelOpen()) renderEscPass(); };
   room.onMessage("pong", onPong);
-  applyGraphics();
   net.setStatus("playground", room.roomId);
   room.onLeave(code => {
     if (leavingGame || state !== "game") return;
@@ -1864,6 +1876,19 @@ setInterval(() => {
 let winFocused = true, nextFrameAt = 0; addEventListener("focus", () => { winFocused = true; }); addEventListener("blur", () => { winFocused = false; });
 let cpuSum = 0;
 let last = performance.now(), statT = 0, statN = 0, ftSum = 0, ftMax = 0, emoteT = 6, worst = {};
+// Fenêtre glissante indépendante de la fréquence d'affichage du compteur.
+const lowFrames = new Float32Array(8192), lowTimes = new Float64Array(lowFrames.length);
+const lowWork = new Float32Array(lowFrames.length);
+let lowHead = 0, lowSize = 0, statScene;
+function lowFps() {
+  if (lowSize < 100) return "—";
+  for (let i = 0; i < lowSize; i++) lowWork[i] = lowFrames[(lowHead - i - 1 + lowFrames.length) % lowFrames.length];
+  lowWork.subarray(0, lowSize).sort();
+  const n = Math.ceil(lowSize / 100);
+  let ms = 0;
+  for (let i = 1; i <= n; i++) ms += lowWork[lowSize - i];
+  return Math.round(1000 * n / ms);
+}
 /** Plafond d'images voulu à cet instant (0 = illimité). */
 function currentCap() {
   let cap = settings.fpsCap || 0; // ∞ = illimité, y compris en mode performance
@@ -1921,15 +1946,26 @@ function loop(now) {
     else if (dynFast > 4000 && dynScale < 1) { dynScale = Math.min(1, dynScale + 0.1); dynFast = 0; applyGraphics(); }
   }
   // Statistiques : FPS, ping, frame time (moyen et pire image)
+  if (statScene !== game || document.hidden || !winFocused) {
+    statScene = game; lowSize = statN = statT = ftSum = ftMax = cpuSum = 0;
+    return;
+  }
+  if (settings.showLow) {
+    lowFrames[lowHead] = frameMs; lowTimes[lowHead] = now;
+    lowHead = (lowHead + 1) % lowFrames.length; lowSize = Math.min(lowSize + 1, lowFrames.length);
+    while (lowSize && now - lowTimes[(lowHead - lowSize + lowFrames.length) % lowFrames.length] > 5000) lowSize--;
+  } else lowSize = 0;
   statN++; statT += frameMs; ftSum += frameMs; ftMax = Math.max(ftMax, frameMs);
-  if (statT >= 500) {
+  if (statT >= (settings.fpsRefresh || 500)) {
     const parts = [];
     const fps = Math.round(statN * 1000 / statT), cls = (v, w, b) => v >= b ? "bad" : v >= w ? "warn" : "";
     if (settings.showFps) parts.push(`<span class="${fps < 30 ? "bad" : fps < 55 ? "warn" : ""}">${fps} FPS</span>`);
+    if (settings.showLow) parts.push(`<span>1 % low · ${lowFps()} FPS</span>`);
     if (settings.showPing) parts.push(`<span class="${ping == null ? "" : cls(ping, 80, 150)}">Ping ${ping == null ? "—" : Math.round(ping) + " ms"}</span>`);
     if (settings.showFrameTime) parts.push(`<span class="${cls(ftMax, 25, 50)}">Frame ${(ftSum / statN).toFixed(1)} ms · max ${ftMax.toFixed(1)}${state === "game" ? ` · CPU ${(cpuSum / statN).toFixed(2)} ms` : ""}${isDesktop && settings.vsync !== false ? " · VSync" : ""}</span>`);
     worst = {};
-    $("perf").innerHTML = parts.join("");
+    const perf = $("perf"), html = parts.join("");
+    if (perf._last !== html) { perf._last = html; perf.innerHTML = html; }
     statN = 0; statT = 0; ftSum = 0; ftMax = 0; cpuSum = 0;
   }
 }

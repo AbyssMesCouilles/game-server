@@ -1,23 +1,62 @@
-// Cache du jeu (service worker) : images, sons, modèle 3D, polices et cartes servis depuis le disque, sans aller-retour réseau.
-// Le code du jeu (app.js, page, style) passe toujours par le serveur d'abord : jamais d'ancienne version après une mise à jour
-// (le cache ne sert qu'en secours si le réseau ne répond pas).
-const C = "proto-assets-v1";
+// Le lanceur et la page utilisent le même cache par origine. Seules les
+// ressources publiques répertoriées par le build sont servies sans réseau.
+importScripts("build/assets.js");
+const C = "proto-assets-v1", pending = new Map();
+const code = /^\/(?:build\/app\.js|css\/style\.css|index\.html)?$/;
+const keyOf = path => location.origin + path + "?asset=" + self.ASSETS[path];
+
 self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", e => e.waitUntil((async () => { for (const k of await caches.keys()) if (k !== C) await caches.delete(k); await self.clients.claim(); })()));
-const ASSET = /\/(img|audio)\/|\.(glb|woff2?|png|jpe?g|webp|ogg|mp3)(\?|$)|fonts\.(googleapis|gstatic)\.com/;
-const CODE = /\/(build\/app\.js|css\/style\.css|index\.html)?$|\/data\/maps\/[^/]+\.json$/;
-self.addEventListener("fetch", e => {
-  const req = e.request; if (req.method !== "GET" || req.headers.has("range")) return; // lecture audio en morceaux : laissée au navigateur
-  const url = new URL(req.url);
-  if (url.origin === location.origin && /^\/(stats|config|version|maps|health|dev)\b/.test(url.pathname)) return; // données vivantes : réseau
-  if (ASSET.test(req.url)) { // cache d'abord, mis à jour en arrière-plan
-    e.respondWith((async () => { const cache = await caches.open(C), hit = await cache.match(req);
-      const net = fetch(req).then(r => { if ((r.status === 200 || r.type === "opaque")) cache.put(req, r.clone()).catch(() => {}); return r; }).catch(() => hit || Response.error());
-      return hit || net; })());
-    return;
+self.addEventListener("activate", e => e.waitUntil((async () => {
+  await self.clients.claim();
+  const cache = await caches.open(C);
+  for (const req of await cache.keys()) {
+    const u = new URL(req.url);
+    if (u.origin === location.origin && u.searchParams.has("asset") && req.url !== keyOf(u.pathname)) await cache.delete(req);
   }
-  if (url.origin === location.origin && CODE.test(url.pathname)) { // réseau d'abord (304 très rapide), cache en secours
-    e.respondWith((async () => { const cache = await caches.open(C);
-      try { const r = await fetch(req); if (r.status === 200) cache.put(req, r.clone()).catch(() => {}); return r; } catch { return (await cache.match(req)) || Response.error(); } })());
+})()));
+
+async function asset(path) {
+  const key = keyOf(path);
+  const cache = await caches.open(C).catch(() => null);
+  const hit = await cache?.match(key).catch(() => null);
+  if (hit) return hit;
+  if (!pending.has(key)) {
+    pending.set(key, (async () => {
+      const response = await fetch(path, { cache: "no-cache" });
+      if (response.status === 200 && cache) await cache.put(key, response.clone()).catch(() => {});
+      return response;
+    })().finally(() => pending.delete(key)));
+  }
+  return (await pending.get(key)).clone();
+}
+
+// Les pistes du jeu sont courtes. Réutiliser la piste entière pour les
+// lectures partielles du lecteur audio, y compris après une mise à jour.
+async function media(path, range) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+  if (!m || (!m[1] && !m[2])) return fetch(path, { headers: { Range: range } });
+  const r = await asset(path);
+  if (r.status !== 200) return r;
+  const blob = await r.blob(), size = blob.size;
+  const start = m[1] ? +m[1] : Math.max(0, size - Number(m[2]));
+  const end = m[1] && m[2] ? Math.min(size - 1, +m[2]) : size - 1;
+  if (start > end) return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + size } });
+  return new Response(blob.slice(start, end + 1), { status: 206, headers: {
+    "Content-Range": `bytes ${start}-${end}/${size}`, "Content-Length": String(end + 1 - start),
+    "Content-Type": blob.type, "Accept-Ranges": "bytes",
+  } });
+}
+
+self.addEventListener("fetch", e => {
+  const req = e.request, url = new URL(req.url), path = url.pathname;
+  if (req.method !== "GET" || url.origin !== location.origin) return;
+  if (self.ASSETS[path]) {
+    const range = req.headers.get("Range");
+    e.respondWith(range ? media(path, range) : asset(path));
+  } else if (code.test(path)) {
+    // Le code et la page continuent à vérifier la version en ligne.
+    const net = fetch(req);
+    e.waitUntil(net.then(async r => { if (r.status === 200) { const copy = r.clone(); await (await caches.open(C)).put(req, copy); } }).catch(() => {}));
+    e.respondWith(net.catch(async () => (await caches.match(req)) || Response.error()));
   }
 });

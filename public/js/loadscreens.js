@@ -10,7 +10,7 @@ export { LOADINGS };
 
 const W = 1920, H = 1080, VER = "ld4";
 const cache = new Map(), wait = new Map();
-let queue = Promise.resolve(), version = null;
+let queue = Promise.resolve();
 
 // ---------- petits décors ----------
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...o });
@@ -169,8 +169,7 @@ export function loadingArt(id, renderer) {
   if (cache.has(id)) return Promise.resolve(cache.get(id));
   if (wait.has(id)) return wait.get(id);
   const job = queue = queue.then(() => new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 800 }))).then(async () => {
-    version ??= await fetch("version").then(r => r.json()).then(v => v.version).catch(() => "dev");
-    const key = `${VER}:${version}:${id}`, disk = await cacheGet("img", key).catch(() => null);
+    const key = `${VER}:${__LOADING_ART__}:${id}`, disk = await cacheGet("img", key).catch(() => null);
     if (disk instanceof Blob) { const u = URL.createObjectURL(disk); cache.set(id, u); return u; }
     try { await document.fonts?.load("700 64px Rajdhani"); } catch {}
     const { sc, cam, chars } = build(def), rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 });
