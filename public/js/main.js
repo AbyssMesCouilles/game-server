@@ -452,6 +452,33 @@ $("musicVol").value = settings.volMusic;
 $("musicVol").addEventListener("input", e => { settings.volMusic = Number(e.target.value); saveSettings("volMusic"); if (settings.volMusic > 0 && settings.lobbyMusic === false) { settings.lobbyMusic = true; saveSettings("lobbyMusic"); audio.setLobbyMusic(true); paintMusicBtn(); } });
 onSettingsChange(k => { if (k === "volMusic") $("musicVol").value = settings.volMusic; });
 $("musicBtn").onclick = () => { settings.lobbyMusic = settings.lobbyMusic === false; saveSettings("lobbyMusic"); audio.setLobbyMusic(settings.lobbyMusic); paintMusicBtn(); };
+let film = null, sequence = "", lastLetter = 0;
+function leaveFilm() { film?.abort(); }
+window.addEventListener("keydown", e => {
+  if (film || state !== "lobby" || previewing || settingsOpen() || e.target?.isContentEditable ||
+      e.target?.closest?.("input,textarea,select,[role=textbox]") || e.ctrlKey || e.altKey || e.metaKey) {
+    sequence = ""; return;
+  }
+  if (e.repeat || e.isComposing) return;
+  const now = performance.now();
+  if (now - lastLetter > 1800) sequence = "";
+  lastLetter = now;
+  const k = e.key.toLowerCase();
+  sequence = "debug".startsWith(sequence + k) ? sequence + k : k === "d" ? k : "";
+  if (sequence !== "debug") return;
+  sequence = ""; e.preventDefault(); e.stopImmediatePropagation();
+  const controller = film = new AbortController();
+  stopLobbyPreview(); audio.init(); audio.stopMusic();
+  const finish = () => {
+    if (film !== controller) return;
+    film = null; controller.abort();
+    if (state === "lobby") audio.startMusic();
+  };
+  import("./morne/director.js").then(({play}) => play({
+    skin: net.me?.skin || "default", audio, signal: controller.signal, finish,
+  })).catch(err => { console.error(err); finish(); });
+}, true);
+
 function stopLobbyPreview() {
   lobbyChar?.cancelEmote();
   lobbyDance?.(); lobbyDance = null;
@@ -1648,7 +1675,7 @@ async function reconnectGame(token) {
   if (game === lost && state === "game") { toast("Impossible de se reconnecter à la partie.", "error"); exitGameToLobby(); }
 }
 
-async function joinGame(roomId) { performance.clearMarks(); performance.mark("g:join");
+async function joinGame(roomId) { leaveFilm(); performance.clearMarks(); performance.mark("g:join");
   if (net.game?.roomId === roomId) return;
   loading("Connexion à la partie…");
   if (game) { leavingGame = true; await net.leaveGame(); teardownGame(); }
@@ -2011,6 +2038,7 @@ function wake() {
 }
 function loop(now) {
   const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
+  if (film) { if (state !== "lobby") leaveFilm(); return; }
   gpuClock.begin(); // temps GPU (seulement quand les paramètres graphiques sont ouverts)
   if (state === "game" && game) {
     const t0 = settings.showFrameTime ? performance.now() : 0;
