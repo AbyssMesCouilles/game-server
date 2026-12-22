@@ -71,7 +71,10 @@ process.on("message", m => {
 // Version du jeu (le lanceur PC l'affiche ; les serveurs maison suivent le même commit que le serveur principal)
 const fsys = require("fs");
 const VERSION = (process.env.RENDER_GIT_COMMIT || "").slice(0, 7) || (() => { try { return fsys.statSync(path.join(ROOT, "public/build/app.js")).mtime.toISOString().slice(0, 16); } catch { return "dev"; } })();
-app.get("/version", (_req, res) => { res.set({ "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }); res.json({ version: VERSION, commit: process.env.RENDER_GIT_COMMIT || "" }); });
+// dernier lanceur PC (public/download, écrit par tools/build-desktop.js --build) : les anciens se mettent à jour seuls
+const LAUNCHER = (() => { try { return JSON.parse(fsys.readFileSync(path.join(ROOT, "public/download/launcher.json"), "utf8")); } catch { return null; } })();
+app.get("/version", (_req, res) => { res.set({ "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }); res.json({ version: VERSION, commit: process.env.RENDER_GIT_COMMIT || "", launcher: LAUNCHER }); });
+app.use("/download", (_req, res, next) => { res.set({ "Access-Control-Allow-Origin": "*", "Cache-Control": "no-cache" }); next(); });
 app.get("/config", (_req, res) => res.json({ spotify: process.env.SPOTIFY_CLIENT_ID || "" })); // intégration Spotify si l'identifiant d'appli est défini
 app.get("/maps", (_req, res) => res.json(require("./maps").list()));
 app.get("/stats", async (_req, res) => {

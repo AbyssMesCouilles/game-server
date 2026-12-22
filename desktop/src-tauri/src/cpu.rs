@@ -20,23 +20,9 @@ pub fn start() {}
 
 #[cfg(windows)]
 unsafe fn tune_tree(mask: usize) {
-    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
+    use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::*;
-    let me = GetCurrentProcessId();
-    let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if snap == INVALID_HANDLE_VALUE { return; }
-    let mut pairs: Vec<(u32, u32)> = Vec::new();
-    let mut e: PROCESSENTRY32W = std::mem::zeroed();
-    e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-    if Process32FirstW(snap, &mut e) != 0 {
-        loop { pairs.push((e.th32ProcessID, e.th32ParentProcessID)); if Process32NextW(snap, &mut e) == 0 { break; } }
-    }
-    CloseHandle(snap);
-    // descendants du lanceur (WebView2 : navigateur → rendu, GPU, utilitaires)
-    let mut tree = vec![me];
-    let mut k = 0;
-    while k < tree.len() { let p = tree[k]; for &(c, pp) in &pairs { if pp == p && c != p && !tree.contains(&c) { tree.push(c); } } k += 1; }
+    let tree = crate::sys::game_tree(GetCurrentProcessId());
     for pid in tree {
         let h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if h.is_null() { continue; }

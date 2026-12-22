@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="css/style.css">
+  <script>if (!window.__TAURI__) { const l = document.createElement("link"); l.rel = "modulepreload"; l.href = "build/app.js"; document.head.append(l); }</script>
 </head>
 <body>
   <canvas id="scene"></canvas>
@@ -26,6 +27,7 @@
       <div class="connect-title">Connexion<span aria-hidden="true">...</span></div>
       <div class="splash-step"><i aria-hidden="true"></i><span id="splashStatus">Initialisation du jeu</span></div>
       <div class="bar"><div id="splashBar"></div></div>
+      <div id="splashDetail"><span></span><span></span></div>
     </div>
     <div id="splashVersion"></div>
   </div>
@@ -380,6 +382,39 @@
   <div id="perf" class="perf hidden"></div>
   <div id="toasts"></div>
 
-  <script type="module" src="build/app.js"></script>
+  <script>
+  // PC : recherche et téléchargement des mises à jour (code du jeu et fichiers modifiés depuis le dernier lancement) sur
+  // l'écran de démarrage, avec la progression (Mo, Mo/s). Tout reste ensuite sur le disque : le jeu se charge plus vite.
+  (async () => {
+    const start = () => { const s = document.createElement("script"); s.type = "module"; s.src = "build/app.js"; document.body.append(s); };
+    if (!window.__TAURI__ || !window.caches || /[?&]nosw\b/.test(location.search)) return start();
+    const $ = id => document.getElementById(id), title = document.querySelector(".connect-title").firstChild, [done, rate] = $("splashDetail").children;
+    const mo = b => (b / 1048576).toFixed(1).replace(".", ",") + " Mo", step = (t, p) => { $("splashStatus").textContent = t; $("splashBar").style.width = p + "%"; };
+    try {
+      title.textContent = "Mise à jour"; step("Recherche de mise à jour", 2);
+      const m = await (await fetch("build/manifest.json", { cache: "no-store" })).json(), cache = await caches.open("proto-assets-v1");
+      const have = new Set((await cache.keys()).map(r => r.url)), key = (p, h) => location.origin + p + "?asset=" + h;
+      const todo = Object.entries(m.assets).filter(([p, [h]]) => !have.has(key(p, h))).map(([p, [h, size]]) => ({ p, size, key: key(p, h) }));
+      let built = null; try { built = localStorage.getItem("proto.appBuild"); } catch {}
+      const app = { p: "/build/app.js", size: m.app[1] }; if (built !== m.app[0]) todo.unshift(app);
+      if (todo.length) {
+        const total = todo.reduce((n, f) => n + f.size, 0), t0 = performance.now(), queue = todo.slice(); let got = 0, shown = 0;
+        const show = () => { const s = (performance.now() - t0) / 1000; done.textContent = mo(Math.min(got, total)) + " / " + mo(total); rate.textContent = s > .25 ? mo(got / s) + "/s" : ""; $("splashBar").style.width = 2 + Math.min(1, got / total) * 98 + "%"; };
+        step("Téléchargement de la mise à jour", 2);
+        const one = async f => {
+          const r = await fetch(f.p, { cache: "no-cache" }); if (!r.ok || !r.body) return;
+          const rd = r.body.getReader(), parts = [];
+          for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; if (performance.now() - shown > 100) { shown = performance.now(); show(); } }
+          const type = r.headers.get("Content-Type") || "";
+          if (f.key) await cache.put(f.key, new Response(new Blob(parts, { type }), { headers: { "Content-Type": type } })); else f.ok = true;
+        };
+        await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await one(queue.shift()).catch(() => {}); }));
+        got = total; show(); step("Mise à jour installée", 100);
+      } else app.ok = true;
+      if (app.ok) try { localStorage.setItem("proto.appBuild", m.app[0]); } catch {}
+    } catch {}
+    title.textContent = "Connexion"; done.textContent = rate.textContent = ""; start();
+  })();
+  </script>
 </body>
 </html>

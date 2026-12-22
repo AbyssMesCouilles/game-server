@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "launcher",
+  "description": "Mise à jour du lanceur : seulement depuis la page intégrée au .exe (jamais depuis une page en ligne)",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-install-update"
+  ]
+}

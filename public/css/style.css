@@ -79,6 +79,7 @@ input { font: inherit; }
 @keyframes launchSpin { to { transform: rotate(360deg); } }
 #splashProgress .bar { width: 100%; background: #ffffff29; }
 #splashBar { background: var(--gold); transition: width .16s; }
+#splashDetail { display: flex; justify-content: space-between; margin-top: .5em; min-height: 1.2em; font-size: clamp(11px, 1.8vh, 19px); color: #d7d9ee; font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (max-aspect-ratio: 4/3) { #splashProgress { width: 64vw; } .season-title { bottom: 12%; } }
 @media (prefers-reduced-motion: reduce) { #splashBtn, .connect-title span, .splash-step i { animation: none; } }
 #glClose { position: absolute; top: 3%; right: 3%; color: white; background: #080c1ce0; letter-spacing: .04em; }

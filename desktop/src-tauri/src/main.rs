@@ -5,6 +5,7 @@ use std::fs;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 mod cpu;
+mod sys;
 
 /// Fichier de réglages du lanceur (lu AVANT de créer la fenêtre : VSync et moteur graphique se règlent au démarrage du moteur).
 fn config_path(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
@@ -67,9 +68,35 @@ fn graphics_info(app: tauri::AppHandle, fell: tauri::State<FellBack>) -> String 
     serde_json::json!({ "api": c.api, "fellBack": fell.0 }).to_string()
 }
 
+/// Relance du jeu (nouveau moteur graphique, VSync) : le nouveau lanceur attend que celui-ci soit complètement fermé.
 #[tauri::command]
-fn restart_app(app: tauri::AppHandle) {
-    app.restart();
+fn restart_app(app: tauri::AppHandle) -> Result<(), String> {
+    sys::relaunch(&app)
+}
+
+/// Mise à jour du lanceur : le nouvel exécutable, téléchargé par la page du lanceur, remplace celui-ci puis le jeu relance.
+/// (Windows permet de renommer un exécutable en cours d'utilisation ; l'ancien est effacé au démarrage suivant.)
+#[tauri::command]
+fn install_update(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("mise à jour invalide".into()) };
+    if data.len() < 500_000 || !data.starts_with(b"MZ") { return Err("fichier de mise à jour invalide".into()); }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let (new, old) = (exe.with_extension("new"), exe.with_extension("old"));
+    fs::write(&new, data).map_err(|e| format!("écriture impossible : {e}"))?;
+    let _ = fs::remove_file(&old);
+    fs::rename(&exe, &old).map_err(|e| { let _ = fs::remove_file(&new); format!("remplacement impossible : {e}") })?;
+    if let Err(e) = fs::rename(&new, &exe) { let _ = fs::rename(&old, &exe); return Err(format!("remplacement impossible : {e}")); }
+    sys::relaunch(&app)
+}
+
+/// Cartes graphiques (nom, mémoire vidéo) et mémoire vidéo utilisée par le jeu / en tout (paramètres graphiques).
+#[tauri::command]
+async fn gpu_info() -> String {
+    let used = sys::vram_used();
+    serde_json::json!({
+        "adapters": sys::adapters().into_iter().map(|(name, vram)| serde_json::json!({ "name": name, "vram": vram })).collect::<Vec<_>>(),
+        "game": used.map(|u| u.0), "used": used.map(|u| u.1),
+    }).to_string()
 }
 
 /// Processeur détecté et cœurs choisis (affiché dans les paramètres).
@@ -83,8 +110,10 @@ fn quit_app(app: tauri::AppHandle) {
 }
 
 fn main() {
+    sys::wait_previous(); // relance : l'ancien lanceur et son WebView2 doivent être fermés avant de démarrer le nouveau
+    if let Ok(exe) = std::env::current_exe() { let _ = fs::remove_file(exe.with_extension("old")); } // reste d'une mise à jour
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![set_vsync, set_graphics, graphics_ok, graphics_info, restart_app, quit_app, cpu_info])
+        .invoke_handler(tauri::generate_handler![set_vsync, set_graphics, graphics_ok, graphics_info, restart_app, quit_app, cpu_info, install_update, gpu_info])
         .setup(|app| {
             let mut conf = read_config(app.handle());
             // moteur graphique à l'essai : lancé une fois ; s'il n'a jamais confirmé l'affichage, retour à l'automatique

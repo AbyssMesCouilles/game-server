@@ -39,6 +39,10 @@ esbuild.build({
   bundle: true, minify: true, format: "esm", platform: "browser", target: "es2020",
   legalComments: "none", logLevel: "warning", plugins: [threePatches],
 }).then(() => {
-  const kb = fs.statSync(path.join(ROOT, "public/build/app.js")).size / 1024;
+  // liste des fichiers du jeu (empreinte, taille) : la version PC télécharge les fichiers modifiés au démarrage (progression)
+  const app = fs.readFileSync(path.join(ROOT, "public/build/app.js")), assets = {};
+  for (const [p, h] of Object.entries(versions)) assets[p] = [h, fs.statSync(path.join(ROOT, "public", p)).size];
+  fs.writeFileSync(path.join(ROOT, "public/build/manifest.json"), JSON.stringify({ app: [crypto.createHash("sha256").update(app).digest("hex").slice(0, 20), app.length], assets }) + "\n");
+  const kb = app.length / 1024;
   console.log(`public/build/app.js : ${kb.toFixed(0)} Ko`);
 }).catch(e => { console.error(e.message || e); process.exit(1); });

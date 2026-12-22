@@ -159,6 +159,12 @@ function launchStep(label, percent) {
   loadGpuChoice().then(L => {
     if (!L) return;
     if (L.fellBack) toast(`${GPU_APIS.find(a => a[0] === L.fellBack)?.[1] || L.fellBack} n'a pas pu afficher le jeu sur ce PC : retour au moteur automatique (DirectX 11).`, "error", { timeout: 12000 });
+    // moteur demandé mais pas démarré (pas pris en charge par ce PC ou ce pilote) : retour à l'automatique, dit clairement
+    const want = { d3d11on12: "DirectX 12", vulkan: "Vulkan", gl: "OpenGL" }[L.api];
+    if (want && gpu.api !== want && /DirectX|Vulkan|OpenGL/.test(gpu.api)) {
+      L.api = "auto"; chooseGpu("auto").catch(() => {});
+      return toast(`${want} n'a pas démarré sur ce PC (${gpu.api} utilisé) : retour au moteur automatique.`, "error", { timeout: 12000 });
+    }
     setTimeout(() => { if (gpuDraws()) confirmGpu(); }, 2500);
   });
 })();
