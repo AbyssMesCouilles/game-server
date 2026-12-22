@@ -89,6 +89,7 @@ export class Arena {
       this.gates.push({ a, halo, x: ax * R, z: az * R });
     }
     flush(lists, this.group);
+    this.group.traverse(o => { if (o.isMesh) o.staticShadow = true; }); // décor fixe : ombres gardées en cache (rambardes et établi bougent)
     // rambardes et établi (à la nouvelle position)
     for (let g = 0; g < 3; g++) { this.bars[g] = null; this.barHp[g] = -1; }
     this.bench = this.buildBench(); this.benchLvl = 0; this.setBench(benchLvl);

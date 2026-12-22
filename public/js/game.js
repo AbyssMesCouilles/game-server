@@ -1539,6 +1539,7 @@ export class PlaygroundGame {
     // recalcul des ombres (≈ 20 % du travail de la carte graphique) : 1 image sur 2 dès 50 images/s, 1 sur 3 au-delà de 150 ;
     // tout de suite si la zone d'ombre se décale (sinon l'ombre « saute »)
     this.shadowSkip = (this.shadowSkip || 0) + 1; const moved = sx !== this.shadowX || sz !== this.shadowZ; this.shadowX = sx; this.shadowZ = sz;
+    if (moved) sun.shadow.staticDirty = true; // décor fixe à redessiner dans son cache (sinon il est seulement recopié)
     if (moved || this.shadowSkip >= (this.dtAvg < 1 / 150 ? 3 : this.dtAvg < 1 / 50 ? 2 : 1)) { rs.needsUpdate = true; this.shadowSkip = 0; }
   }
 
@@ -1601,9 +1602,9 @@ export class PlaygroundGame {
     // Peu de vie : battements de cœur + image désaturée
     const low = !this.dead && this.hp <= 35;
     if (low && settings.heartbeat !== false) { this.heartT -= dt; if (this.heartT <= 0) { this.heartT = 0.55 + this.hp / 60; audio.play("heartbeat", { vol: 0.8 }); } }
-    const sat = this.dead ? 0.25 : low ? 0.45 + this.hp / 70 : 1;
-    const filter = sat < 0.99 ? `saturate(${sat.toFixed(2)})` : "";
-    if (this.dom.canvas.style.filter !== filter) this.dom.canvas.style.filter = filter;
+    // image désaturée : dans la passe finale des effets avancés (gratuit). Avant : un filtre CSS saturate() sur le canvas,
+    // que le navigateur réappliquait à tout l'écran à chaque image (et recalculait à chaque PV perdu) → saccades
+    postfx.saturation = this.dead ? 0.25 : low ? Math.min(1, 0.45 + this.hp / 70) : 1;
   }
 
   /** Tableau des scores (touche Tab maintenue). */

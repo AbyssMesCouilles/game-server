@@ -31,6 +31,7 @@ export class HordeView {
     this.zs = new Map(); this.corpses = []; this.meats = new Map(); this.labels = new Map();
     this.gore = new Gore(this.scene, this.fx); this.gore.lite = !!game.fx.lite;
     this.arena = new Arena(this.scene); this.arena.build(this.R(), this.S.bench || 1);
+    if (game.world?.sun) game.world.sun.shadow.staticDirty = true; // ombres du décor fixe à refaire
     prewarmKits();
     // Les squelettes et les matériaux de la horde doivent passer sur le GPU
     // pendant le chargement, avant la première vague. Conserver le programme.
@@ -234,7 +235,7 @@ export class HordeView {
   update(dt) {
     if (this.preview.root.parent && this.g.frame > 2) this.preview.root.removeFromParent();
     this.t += dt; const g = this.g, cam = g.camera.position, S2 = this.S;
-    if (this.arena.R !== this.R()) this.arena.build(this.R(), S2.bench);
+    if (this.arena.R !== this.R()) { this.arena.build(this.R(), S2.bench); if (this.g.world?.sun) this.g.world.sun.shadow.staticDirty = true; }
     this.arena.setBench(S2.bench || 1); this.arena.update(dt);
     for (let i = 0; i < 3; i++) { const b = S2.bars.get(String(i)); const k = b && b.mhp ? b.hp / b.mhp : 0; const ev = this.arena.setBar(i, k); if (ev === "built") { const gp = D.gatePos(i, this.R()); this.fx.dust(this.v.set(gp[0], 0.4, gp[1]).clone(), 6, 0x8a6a48, 1); } }
     // zombies

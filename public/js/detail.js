@@ -67,7 +67,7 @@ export function buildDetail(MAP, { snow = false } = {}) {
         mesh.setColorAt(i++, col.setHex(base).multiplyScalar(0.7 + R() * 0.55 + (u > 0.3 ? 0.15 : 0))); // dessus plus clair
       }
     }
-    mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere();
+    mesh.castShadow = mesh.receiveShadow = true; mesh.staticShadow = true; mesh.computeBoundingSphere();
     mesh.onBeforeRender = () => { time.value = performance.now() / 1000; };
     group.add(mesh);
     }

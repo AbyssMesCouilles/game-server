@@ -558,6 +558,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   /** Active / désactive un objet destructible (mesh + collision). */
   const setProp = (id, alive) => {
     const p = props.get(id); if (!p) return;
+    sun.shadow.staticDirty = true; // ombres du décor à refaire (objet détruit ou réparé)
     p.collider.disabled = !alive;
     const { im, i, matrix } = p.collider.inst; im.setMatrixAt(i, alive ? matrix : zero); im.instanceMatrix.needsUpdate = true;
   };
@@ -745,11 +746,15 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     let t = 0; updaters.push(dt => { t += dt; for (const s of clouds) { s.userData.a += s.userData.sp * dt; s.position.x = Math.cos(s.userData.a) * s.userData.r; s.position.z = Math.sin(s.userData.a) * s.userData.r; } for (let i = 0; i < fires.length; i++) fires[i].material.opacity = 0.4 + 0.15 * Math.sin(t * 1.7 + i * 2.3); });
   }
   update = updaters.length ? (dt, cam) => { for (const f of updaters) f(dt, cam); } : null;
+  // ombres du décor fixe en cache (voir tools/three-patches.js) : tout ce qui ne bouge jamais est marqué
+  scene.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && o.matrixAutoUpdate === false) o.staticShadow = true; });
+  sun.shadow.cacheStatic = true; sun.shadow.staticDirty = true;
   // modèles détaillés : ajoutés / retirés en direct (paramètres), vitres plus réfléchissantes
   let detail = null;
   const setDetail = on => {
     if (on && !detail) { detail = buildDetail(MAP, { snow: !!TH.snow }); scene.add(detail); }
     else if (!on && detail) { scene.remove(detail); disposeDetail(detail); detail = null; }
+    sun.shadow.staticDirty = true;
     const win = lookMat("window"); if (win) { win.roughness = on ? 0.04 : 0.15; win.metalness = on ? 0.95 : 0.7; win.envMapIntensity = on ? 2.2 : 1; }
   };
   setDetail(detailWorld);

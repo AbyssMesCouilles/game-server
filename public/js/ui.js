@@ -74,7 +74,7 @@ function renderSettings() {
   const G = gfxView();
   const tog = (key, label, note = "", on = !!G[key]) => `<div class="set-row"><label>${label}${note ? ` <span class="note">${note}</span>` : ""}</label><button class="toggle ${on ? "on" : ""}" data-key="${key}"></button></div>`;
   const sec = t => `<h4 class="set-title">${t}</h4>`;
-  const fxSeg = (key, label, note, opts) => `<div class="set-row"><label>${label} <span class="note">${note}</span></label><div class="seg small" data-key="${key}">${opts.map(([v, l]) => `<button data-v="${v}" class="${(G[key] || "high") === v ? "on" : ""}">${l}</button>`).join("")}</div></div>`;
+  const fxSeg = (key, label, note, opts, def = "high") => `<div class="set-row"><label>${label} <span class="note">${note}</span></label><div class="seg small" data-key="${key}">${opts.map(([v, l]) => `<button data-v="${v}" class="${(G[key] || def) === v ? "on" : ""}">${l}</button>`).join("")}</div></div>`;
   const custom = G.gfx && Object.keys(GFX).some(k => G.gfx[k] && G.gfx[k] !== G.quality);
   $("stab-graphics").innerHTML = `<div class="gfx-layout"><div id="gfxList" class="gfx-list">` + sec("Préréglage") +
     `<div class="set-row"><label>Qualité générale <span class="note">${G.perfMode ? "le mode performance passe tout au minimum" : custom ? "personnalisée : un réglage ci-dessous diffère" : "règle tout d'un coup"}</span></label><div class="seg" data-key="quality">${Object.entries(QUALITY).map(([k, q]) => `<button data-v="${k}" class="${G.quality === k && !custom ? "on" : ""}">${q.label}</button>`).join("")}${custom ? `<button class="on" disabled>Perso</button>` : ""}</div></div>` +
@@ -95,7 +95,7 @@ function renderSettings() {
     Object.entries(GFX).map(([k, g]) => `<div class="set-row"><label>${g.label}${g.note ? ` <span class="note">${g.note}</span>` : ""}</label><div class="seg small" data-gfx="${k}">${(g.off ? [["off", "Désactivé"], ...LEVELS] : LEVELS).map(([v, l]) => `<button data-v="${v}" class="${lvlOf(G, k) === v ? "on" : ""}" ${G.perfMode ? "disabled" : ""}>${l}</button>`).join("")}</div></div>`).join("") +
     // effets avancés (PC puissant) : l'interrupteur débloque leurs réglages
     sec("Effets avancés") + tog("fxOn", "Effets avancés", "PC puissant : relief et lumières plus réalistes, plus lourd") +
-    (G.fxOn ? fxSeg("fxAo", "Occlusion ambiante", "ombre de contact : coins, dessous des objets, entre les personnages", [["off", "Désactivée"], ["low", "Basse"], ["medium", "Moyenne"], ["high", "Haute"], ["ultra", "Ultra"]]) +
+    (G.fxOn ? fxSeg("fxAo", "Occlusion ambiante", "ombre de contact : coins, dessous des objets, entre les personnages", [["off", "Désactivée"], ["low", "Basse"], ["medium", "Moyenne"], ["high", "Haute"], ["ultra", "Ultra"]], "medium") +
       fxSeg("fxShadows", "Ombres de contact", "rayons lancés vers le soleil : petits détails, pieds, objets posés", [["off", "Désactivées"], ["high", "Hautes"], ["ultra", "Ultra"]]) +
       fxSeg("fxRefl", "Sol mouillé et reflets", "cartes de pluie : flaques, ronds de pluie, reflets des lumières", [["off", "Désactivés"], ["high", "Hauts"], ["ultra", "Ultra"]]) +
       fxSeg("fxBloom", "Halo lumineux", "lumières, néons, explosions", [["off", "Désactivé"], ["high", "Haut"], ["ultra", "Ultra"]]) +

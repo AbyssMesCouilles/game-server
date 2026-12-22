@@ -254,7 +254,7 @@ const COMPOSITE_FRAG = /* glsl */`
 #include <tonemapping_pars_fragment>
 varying vec2 vUv;
 uniform sampler2D tScene, tAO, tSSR, tBloom, tFlare, tRays;
-uniform float aoK, csK, bloomK;
+uniform float aoK, csK, bloomK, sat;
 void main() {
   vec3 c = textureLod(tScene, vUv, 0.).rgb;
 #ifdef USE_AO
@@ -281,6 +281,7 @@ void main() {
 #elif defined(REINHARD_TONE_MAPPING)
   c = ReinhardToneMapping(c);
 #endif
+  c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, sat); // vie basse : couleurs qui s'éteignent
   gl_FragColor = vec4(c, 1.);
 #ifdef SRGB_TRANSFER
   gl_FragColor = sRGBTransferOETF(gl_FragColor);
@@ -295,11 +296,13 @@ const cam = { proj: { value: new THREE.Matrix4() }, projInv: { value: new THREE.
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _size = new THREE.Vector2();
 
 export const postfx = {
-  active: false, key: "", cfg: null, t: null, m: null, quad: null, comps: new Map(), noise: null, w: 0, h: 0, clock: 0,
+  active: false, saturation: 1, key: "", cfg: null, t: null, m: null, quad: null, comps: new Map(), noise: null, w: 0, h: 0, clock: 0,
   /** Réglages (settings.fx…), taille et antialiasing : les cibles et shaders ne sont recréés que si besoin. */
   configure(renderer, s, w, h, aa) {
     const pick = (v, T, d) => (T[v ?? d] ? v ?? d : "off");
-    const c = s.fxOn ? { ao: pick(s.fxAo, AO, "high"), cs: pick(s.fxShadows, CS, "high"), ssr: pick(s.fxRefl, SSR, "high"), bloom: pick(s.fxBloom, BLOOM, "high"), flare: s.fxFlare !== false, rays: s.fxRays !== false, aa: !!aa } : null;
+    let c = s.fxOn ? { ao: pick(s.fxAo, AO, "medium"), cs: pick(s.fxShadows, CS, "high"), ssr: pick(s.fxRefl, SSR, "high"), bloom: pick(s.fxBloom, BLOOM, "high"), flare: s.fxFlare !== false, rays: s.fxRays !== false, aa: !!aa } : null;
+    // rien d'activé : pas de chaîne du tout (la scène va droit à l'écran, comme sans les effets avancés)
+    if (c && c.ao === "off" && c.cs === "off" && c.ssr === "off" && c.bloom === "off" && !c.flare && !c.rays) c = null;
     const key = c ? JSON.stringify(c) : "";
     this.renderer = renderer;
     if (key !== this.key) { this.dispose(); this.key = key; this.cfg = c; if (c) this.build(c); }
@@ -357,7 +360,7 @@ export const postfx = {
     if (!m) {
       const t = this.t;
       m = mat(COMPOSITE_FRAG, { tScene: { value: t.scene.texture }, tAO: { value: t.aoA?.texture }, tSSR: { value: t.ssrB?.texture }, tBloom: { value: t.mips?.[0].texture }, tFlare: { value: t.flare?.texture }, tRays: { value: t.rays?.texture },
-        aoK: { value: 1 }, csK: { value: 0.5 }, bloomK: { value: 0 }, toneMappingExposure: { value: 1 } }, d);
+        aoK: { value: 1 }, csK: { value: 0.5 }, bloomK: { value: 0 }, sat: { value: 1 }, toneMappingExposure: { value: 1 } }, d);
       this.comps.set(k, m);
     }
     return m;
@@ -421,7 +424,7 @@ export const postfx = {
       }
     }
     const comp = this.composite(renderer, wet, rays), u = comp.uniforms;
-    u.toneMappingExposure.value = renderer.toneMappingExposure; u.bloomK.value = (BLOOM[c.bloom] || [0])[0]; u.csK.value = day ? 0.55 : 0.3;
+    u.sat.value = this.saturation; u.toneMappingExposure.value = renderer.toneMappingExposure; u.bloomK.value = (BLOOM[c.bloom] || [0])[0]; u.csK.value = day ? 0.55 : 0.3;
     this.pass(renderer, comp, old);
     renderer.autoClear = autoClear; info.autoReset = reset;
   },
