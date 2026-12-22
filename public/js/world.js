@@ -8,7 +8,7 @@ import { cacheAll, cachePut, cacheGet, cacheDel, cacheKeys, hash } from "./diskc
 // ---------- Textures procédurales ----------
 // Cache disque : une texture dessinée est enregistrée (PNG, sans perte) puis relue aux lancements suivants
 // version des textures = empreinte du code qui les dessine : une texture modifiée dans une mise à jour est redessinée automatiquement
-const TEXV = "t:" + hash(canvasTex.toString() + speckle.toString() + groundMaterial.toString() + concreteMaterial.toString() + containerMaterials.toString() + baseMat.toString() + signMat.toString() + barrelMaterials.toString() + buildPlayground.toString()) + ":";
+const TEXV = "t:" + __WORLD_ART__ + ":";
 const TEXDISK = new Map(); let TEXKEY = null;
 /** Charge en mémoire les textures déjà enregistrées sur le disque (à appeler au démarrage). */
 export async function loadTextureCache() {
@@ -109,7 +109,7 @@ function concreteMaterial() {
 
 // ---------- Cartes du Playground (public/data/maps/<id>.json) ----------
 export let MAP = null;
-const mapCache = new Map();
+const mapCache = new Map(), pendingMaps = new Map();
 /** Variantes d'ambiance (même carte, mêmes collisions) : enneigée, nuit, orage. */
 export const VARIANTS = { snow: "Enneigée", night: "Nuit", storm: "Orage" };
 const VARIANT_THEME = {
@@ -119,9 +119,10 @@ const VARIANT_THEME = {
 };
 export async function loadMapData(id = "conteneur", variant = null) {
   if (!mapCache.has(id)) {
-    const r = await fetch(`data/maps/${id}.json`);
-    if (!r.ok) { if (id !== "conteneur") return loadMapData("conteneur", variant); throw new Error("Carte introuvable"); }
-    mapCache.set(id, await r.json());
+    if (!pendingMaps.has(id)) pendingMaps.set(id, fetch(`data/maps/${id}.json`).then(r => r.ok ? r.json() : null).finally(() => pendingMaps.delete(id)));
+    const data = await pendingMaps.get(id);
+    if (!data) { if (id !== "conteneur") return loadMapData("conteneur", variant); throw new Error("Carte introuvable"); }
+    mapCache.set(id, data);
   }
   const M = mapCache.get(id);
   MAP = variant && VARIANT_THEME[variant] ? { ...M, id: M.id + "@" + variant, baseId: M.id, theme: { ...(M.theme || {}), ...VARIANT_THEME[variant] } } : M;
@@ -133,9 +134,8 @@ export function setLiteWorld(on) { liteWorld = !!on; }
 // ---------- Cache disque du décor construit ----------
 // clé = carte (avec sa variante) + mode léger + empreinte des données de la carte + empreinte du code de construction :
 // si l'un change (mise à jour), la carte est simplement reconstruite et ré-enregistrée.
-const worldMem = new Map(), mapHash = new WeakMap(); let codeHash = null;
+const worldMem = new Map(), mapHash = new WeakMap(), codeHash = __WORLD_ART__;
 function worldKey(M) {
-  codeHash ??= hash(buildPlayground.toString() + baseMat.toString() + containerMaterials.toString() + unitFaces.toString() + themedGround.toString());
   let h = mapHash.get(M); if (!h) { h = hash(JSON.stringify(M)); mapHash.set(M, h); }
   return "w1:" + M.id + "|" + (liteWorld ? 1 : 0) + "|" + h + "|" + codeHash;
 }
@@ -607,6 +607,16 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const k = x * W + z; if (c.max.y > top[k]) top[k] = c.max.y; } }
     roofAt = (x, z) => { const ix = Math.floor(x + HF), iz = Math.floor(z + HF); return ix < 0 || iz < 0 || ix >= W || iz >= W ? -Infinity : top[ix * W + iz]; };
   }
+  // Les précipitations restent calculées contre les toits. Plafonner les
+  // transferts de sommets par seconde sur les machines à très haut FPS.
+  const weather = fn => {
+    let elapsed = 0;
+    return (dt, cam) => {
+      elapsed += dt;
+      if (elapsed < 1 / 120) return;
+      fn(elapsed, cam); elapsed = 0;
+    };
+  };
   if (TH.rain) {
     const N = lite ? 900 : 2200, R = 22, H = 18, pos = new Float32Array(N * 6), seeds = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) { seeds[i * 3] = (Math.random() * 2 - 1) * R; seeds[i * 3 + 1] = Math.random() * H; seeds[i * 3 + 2] = (Math.random() * 2 - 1) * R; }
@@ -623,7 +633,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       }
       geo.attributes.position.needsUpdate = true;
     };
-    updaters.push(update);
+    updaters.push(weather(update));
   }
   if (TH.snow) { // flocons : points blancs qui tombent lentement en dérivant (un seul appel de dessin)
     const N = lite ? 900 : 2200, R = 24, H = 16, pos = new Float32Array(N * 3), seeds = new Float32Array(N * 4);
@@ -631,29 +641,53 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.07, transparent: true, opacity: 0.9, depthWrite: false }));
     pts.frustumCulled = false; scene.add(pts); let t = 0;
-    updaters.push((dt, cam) => { t += dt; for (let i = 0; i < N; i++) { const ph = seeds[i * 4 + 3], y = ((seeds[i * 4 + 1] - t * 1.3) % H + H) % H;
+    updaters.push(weather((dt, cam) => { t += dt; for (let i = 0; i < N; i++) { const ph = seeds[i * 4 + 3], y = ((seeds[i * 4 + 1] - t * 1.3) % H + H) % H;
       const fx = cam.x + seeds[i * 4] + Math.sin(t * 0.8 + ph) * 0.6, fz = cam.z + seeds[i * 4 + 2] + Math.cos(t * 0.6 + ph) * 0.6, fy = cam.y - 4 + y;
       pos[i * 3] = fx; pos[i * 3 + 1] = fy < roofAt(fx, fz) ? -9999 : fy; pos[i * 3 + 2] = fz; }
-      geo.attributes.position.needsUpdate = true; });
+      geo.attributes.position.needsUpdate = true; }));
   }
   if (TH.lightning) { // orage : éclairs (la lumière ambiante s'emballe un instant) ; « red » = ciel en feu de la Décharge
     const hemiL = scene.children.find(o => o.isHemisphereLight), base = hemiL?.intensity || 1, red = TH.lightning === "red", baseCol = hemiL?.color.clone(); let next = 4 + Math.random() * 6, fl = 0;
     updaters.push(dt => { next -= dt; if (next <= 0) { fl = 0.35; next = (red ? 8 : 5) + Math.random() * 9; } if (fl > 0) { fl -= dt; const on = fl > 0.25 || (fl > 0.1 && fl < 0.17); if (hemiL) { hemiL.intensity = base * (on ? (red ? 3 : 4) : 1); if (red) hemiL.color.setHex(on ? 0xff7a5a : baseCol.getHex()); } } else if (hemiL) { hemiL.intensity = base; if (red) hemiL.color.copy(baseCol); } });
   }
-  if (TH.ash && !lite) { // cendres grises qui tombent et braises qui montent (deux nuages de points autour de la caméra)
-    const N = 1400, R = 22, H = 14, pos = new Float32Array(N * 3), seeds = new Float32Array(N * 4);
-    for (let i = 0; i < N; i++) { seeds[i * 4] = (Math.random() * 2 - 1) * R; seeds[i * 4 + 1] = Math.random() * H; seeds[i * 4 + 2] = (Math.random() * 2 - 1) * R; seeds[i * 4 + 3] = Math.random() * 6; }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x8a8480, size: 0.06, transparent: true, opacity: 0.75, depthWrite: false })); pts.frustumCulled = false; scene.add(pts);
-    const E = 140, epos = new Float32Array(E * 3), eseed = new Float32Array(E * 4);
-    for (let i = 0; i < E; i++) { eseed[i * 4] = (Math.random() * 2 - 1) * R; eseed[i * 4 + 1] = Math.random() * H; eseed[i * 4 + 2] = (Math.random() * 2 - 1) * R; eseed[i * 4 + 3] = Math.random() * 6; }
-    const egeo = new THREE.BufferGeometry(); egeo.setAttribute("position", new THREE.BufferAttribute(epos, 3));
-    const emb = new THREE.Points(egeo, new THREE.PointsMaterial({ color: 0xff7a2a, size: 0.09, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending })); emb.frustumCulled = false; scene.add(emb);
-    let t = 0;
-    updaters.push((dt, cam) => { t += dt;
-      for (let i = 0; i < N; i++) { const ph = seeds[i * 4 + 3], y = ((seeds[i * 4 + 1] - t * 0.7) % H + H) % H; pos[i * 3] = cam.x + seeds[i * 4] + Math.sin(t * 0.5 + ph) * 0.9; pos[i * 3 + 1] = cam.y - 4 + y; pos[i * 3 + 2] = cam.z + seeds[i * 4 + 2] + Math.cos(t * 0.4 + ph) * 0.9; }
-      for (let i = 0; i < E; i++) { const ph = eseed[i * 4 + 3], y = ((eseed[i * 4 + 1] + t * 1.1) % H + H) % H; epos[i * 3] = cam.x + eseed[i * 4] + Math.sin(t * 1.3 + ph) * 0.5; epos[i * 3 + 1] = cam.y - 3 + y; epos[i * 3 + 2] = cam.z + eseed[i * 4 + 2] + Math.cos(t * 1.1 + ph) * 0.5; }
-      geo.attributes.position.needsUpdate = true; egeo.attributes.position.needsUpdate = true; emb.material.opacity = 0.6 + 0.3 * Math.sin(t * 7); });
+  if (TH.ash && !lite) {
+    // Décharge. Les 1 540 particules conservent leur position de départ en
+    // mémoire vidéo. Seuls le temps et la position de la caméra changent.
+    const time = { value: 0 };
+    function cloud(count, color, size, opacity, additive, speed, bottom, freqX, freqZ, amplitude) {
+      const geo = new THREE.BufferGeometry(), pos = new Float32Array(count * 3), phase = new Float32Array(count);
+      for (let i = 0; i < count; i++) {
+        pos[i*3] = (Math.random() * 2 - 1) * 22;
+        pos[i*3 + 1] = Math.random() * 14;
+        pos[i*3 + 2] = (Math.random() * 2 - 1) * 22;
+        phase[i] = Math.random() * 6;
+      }
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute("phase", new THREE.BufferAttribute(phase, 1));
+      const mat = new THREE.PointsMaterial({ color, size, transparent: true, opacity, depthWrite: false,
+        blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+      mat.onBeforeCompile = shader => {
+        shader.uniforms.uTime = time;
+        shader.uniforms.drift = { value: new THREE.Vector4(speed, bottom, freqX, freqZ) };
+        shader.uniforms.amplitude = { value: amplitude };
+        shader.vertexShader = "attribute float phase; uniform float uTime, amplitude; uniform vec4 drift;\n" +
+          shader.vertexShader.replace("#include <begin_vertex>", `
+            vec3 transformed = position;
+            transformed.y = mod(position.y + uTime * drift.x, 14.0) + drift.y;
+            transformed.xz += vec2(sin(uTime * drift.z + phase), cos(uTime * drift.w + phase)) * amplitude;
+          `);
+      };
+      const points = new THREE.Points(geo, mat);
+      points.frustumCulled = false; scene.add(points);
+      return points;
+    }
+    const ash = cloud(1400, 0x8a8480, 0.06, 0.75, false, -0.7, -4, 0.5, 0.4, 0.9);
+    const emb = cloud(140, 0xff7a2a, 0.09, 0.9, true, 1.1, -3, 1.3, 1.1, 0.5);
+    updaters.push((dt, cam) => {
+      time.value += dt;
+      ash.position.copy(cam); emb.position.copy(cam);
+      emb.material.opacity = 0.6 + 0.3 * Math.sin(time.value * 7);
+    });
   }
   if (TH.apoc) { // ciel de fin du monde : dégradé sang et braise (remplace le ciel physique, trop clair)
     const c = document.createElement("canvas"); c.width = 16; c.height = 256; const g = c.getContext("2d"), gr = g.createLinearGradient(0, 0, 0, 256);

@@ -28,6 +28,8 @@ export const net = {
     return room;
   },
   bindGameRoom(room) {
+    room.onMessage("dch:me", m => { room.dchMe = m; });
+    room.onMessage("props", m => { room.initialProps = m; });
     room.onMessage("backup", b => { this.backup = b; });
     return room;
   },

@@ -12,20 +12,7 @@ function rayBox(o, d, b) {
   }
   return { t: t0, axis, sign };
 }
-function raySphere(o, d, c, r) {
-  const ox = o[0] - c[0], oy = o[1] - c[1], oz = o[2] - c[2];
-  const b = ox * d[0] + oy * d[1] + oz * d[2], cc = ox * ox + oy * oy + oz * oz - r * r, disc = b * b - cc;
-  if (disc < 0) return null; const t = -b - Math.sqrt(disc); return t >= 0 ? t : null;
-}
-function rayCylinder(o, d, x, z, r, y0, y1) {
-  const ox = o[0] - x, oz = o[2] - z, a = d[0] * d[0] + d[2] * d[2];
-  if (a < 1e-9) return null;
-  const b = ox * d[0] + oz * d[2], c = ox * ox + oz * oz - r * r, disc = b * b - a * c;
-  if (disc < 0) return null;
-  const t = (-b - Math.sqrt(disc)) / a; if (t < 0) return null;
-  const y = o[1] + d[1] * t; return y >= y0 && y <= y1 ? t : null;
-}
-/** Corps et tête selon la posture (accroupi, glissade, à terre = beaucoup plus bas et donc plus dur à viser). */
+const { raySphere, rayCylinder } = require("../shared/aim");
 function hitboxes(p) {
   const crouch = ["crouch", "crouchwalk", "healcrouch"].includes(p.anim), slide = p.anim === "slide";
   if (p.down) return { y0: p.y, y1: p.y + 0.42, head: [p.x, p.y + 0.3, p.z], r: 0.5 };

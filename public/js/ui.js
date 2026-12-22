@@ -63,7 +63,10 @@ function renderSettings() {
     slider("aimSensitivity", "Sensibilité en visée (% de la normale)", 10, 150, "%") +
     slider("scopeSensitivity", "Sensibilité avec lunette (% de la normale)", 5, 150, "%") +
     sec("ATH (affichage tête haute)") +
-    tog("showFps", "Afficher les FPS") + tog("showPing", "Afficher le ping") + tog("showFrameTime", "Afficher le frame time") +
+    tog("showFps", "Afficher les FPS") +
+    `<div class="set-row"><label>Actualisation du compteur FPS</label><div class="seg small" data-key="fpsRefresh">${[100, 250, 500, 1000, 2000].map(v => `<button data-v="${v}" class="${settings.fpsRefresh === v ? "on" : ""}">${v < 1000 ? v + " ms" : v / 1000 + " s"}</button>`).join("")}</div></div>` +
+    tog("showLow", "Afficher le 1 % low", "FPS des 1 % d’images les plus lentes sur les 5 dernières secondes") +
+    tog("showPing", "Afficher le ping") + tog("showFrameTime", "Afficher le frame time") +
     (isDesktop ? sec("Processeur") + `<div class="set-row"><label>Cœurs utilisés par le jeu <span class="note">priorité haute, pas de bridage d'économie d'énergie</span></label><span class="muted" id="cpuInfo">${cpuText()}</span></div>` : "");
   if (isDesktop && !cpuInfo) window.__TAURI__?.core?.invoke?.("cpu_info").then(t => { try { cpuInfo = JSON.parse(t); } catch { cpuInfo = {}; } const el = document.getElementById("cpuInfo"); if (el) el.textContent = cpuText(); }).catch(() => {});
   $("stab-audio").innerHTML = sec("Volumes") + slider("volMaster", "Volume général", 0, 100, "%") + slider("volSfx", "Effets sonores", 0, 100, "%") + slider("volMusic", "Musique", 0, 100, "%") +
@@ -136,7 +139,7 @@ export function initSettingsUI() {
     }
     if (t.parentElement?.dataset.gfx) { const k = t.parentElement.dataset.gfx; settings.gfx = { ...(settings.gfx || {}), [k]: t.dataset.v }; saveSettings("gfx"); renderSettings(); audio.play("click"); return; }
     if (t.parentElement?.dataset.key === "quality") { settings.quality = t.dataset.v; settings.gfx = null; saveSettings("quality"); renderSettings(); audio.play("click"); return; } // préréglage : tous les réglages suivent
-    if (t.parentElement?.classList.contains("seg")) { const k = t.parentElement.dataset.key; settings[k] = k === "fpsCap" || k === "lobbyFps" ? Number(t.dataset.v) : t.dataset.v; saveSettings(t.parentElement.dataset.key); renderSettings(); audio.play("click"); return; }
+    if (t.parentElement?.classList.contains("seg")) { const k = t.parentElement.dataset.key; settings[k] = k === "fpsCap" || k === "fpsRefresh" || k === "lobbyFps" ? Number(t.dataset.v) : t.dataset.v; saveSettings(t.parentElement.dataset.key); renderSettings(); audio.play("click"); return; }
     if (t.classList.contains("toggle")) { settings[t.dataset.key] = t.dataset.key === "uiAnim" ? settings.uiAnim === false : t.dataset.key === "aa" ? !(settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa) : t.dataset.key === "dynRes" ? settings.dynRes === false : !settings[t.dataset.key]; saveSettings(t.dataset.key); renderSettings(); audio.play("click"); return; }
     if (t.classList.contains("keybind")) { listen(t); audio.play("click"); return; }
     if (t.id === "resetBinds") { settings.binds = { ...DEFAULT_BINDS }; saveSettings("binds"); renderSettings(); audio.play("back"); return; }

@@ -3,6 +3,7 @@
 // (le jeu reçoit la façon dont le zombie est mort pour jouer la bonne animation : tête qui explose, corps soufflé…).
 const { Schema, MapSchema, defineTypes } = require("@colyseus/schema");
 const D = require("../shared/decharge");
+const { zombieBox } = require("../shared/aim");
 const S = require("../shared/stats");
 const progression = require("./progression");
 
@@ -17,18 +18,18 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 class Zombie extends Schema {
-  constructor() { super(); this.x = 0; this.z = 0; this.y = 0; this.ry = 0; this.t = 0; this.hp = 0; this.mhp = 0; this.lb = 0; this.st = 0; this.as = 0; this.fx = 0; }
+  constructor() { super(); this.x = 0; this.z = 0; this.y = 0; this.ry = 0; this.t = 0; this.hp = 0; this.mhp = 0; this.lb = 0; this.st = 0; this.as = 0; this.fx = 0; this.xy = 0; this.face = 0; }
 }
-defineTypes(Zombie, { x: "float32", z: "float32", y: "float32", ry: "float32", t: "uint8", hp: "uint16", mhp: "uint16", lb: "uint8", st: "uint8", as: "uint8", fx: "uint8" });
+defineTypes(Zombie, { x: "float32", z: "float32", y: "float32", ry: "float32", t: "uint8", hp: "uint16", mhp: "uint16", lb: "uint8", st: "uint8", as: "uint8", fx: "uint8", xy: "uint32", face: "int8" });
 class Bar extends Schema { constructor() { super(); this.hp = 0; this.mhp = 0; } }
 defineTypes(Bar, { hp: "uint16", mhp: "uint16" });
 class Meat extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.hp = 100; this.pk = ""; } }
 defineTypes(Meat, { x: "float32", y: "float32", z: "float32", hp: "uint8", pk: "string" });
 class DchState extends Schema {
-  constructor() { super(); this.lvl = 0; this.wave = 0; this.phase = ""; this.until = 0; this.left = 0; this.total = 0; this.bench = 1; this.arena = 0; this.bars = new MapSchema(); this.meats = new MapSchema(); this.boss = ""; this.ot = ""; this.ox = 0; this.oz = 0; this.or = 0; this.op = 0; this.ou = 0; }
+  constructor() { super(); this.lvl = 0; this.wave = 0; this.phase = ""; this.until = 0; this.left = 0; this.total = 0; this.bench = 1; this.arena = 0; this.bars = new MapSchema(); this.meats = new MapSchema(); this.boss = ""; this.ot = ""; this.ox = 0; this.oz = 0; this.or = 0; this.op = 0; this.ou = 0; this.stamp = 0; }
 }
 // ot/ox/oz/or/op/ou : objectif bonus en cours (type, position, rayon, avancée 0-100, fin)
-defineTypes(DchState, { lvl: "uint8", wave: "uint16", phase: "string", until: "float64", left: "uint16", total: "uint16", bench: "uint8", arena: "uint8", bars: { map: Bar }, meats: { map: Meat }, boss: "string", ot: "string", ox: "float32", oz: "float32", or: "float32", op: "uint8", ou: "float64" });
+defineTypes(DchState, { lvl: "uint8", wave: "uint16", phase: "string", until: "float64", left: "uint16", total: "uint16", bench: "uint8", arena: "uint8", bars: { map: Bar }, meats: { map: Meat }, boss: "string", ot: "string", ox: "float32", oz: "float32", or: "float32", op: "uint8", ou: "float64", stamp: "uint32" });
 
 class Horde {
   constructor(room, o = {}) {
@@ -234,34 +235,34 @@ class Horde {
       if (Z.st === ST.RISE) {
         Z.y = -1.7 + clamp((now - Z.riseAt) / (Z.riseUntil - Z.riseAt), 0, 1) * 1.7;
         if (now >= Z.riseUntil) { Z.y = 0; if (T.boss) { this.setSt(Z, ST.ROAR); Z.roarUntil = now + 1900; this.room.broadcast("dch:roar", { id: Z.id }); } else this.setSt(Z, ST.WALK); }
-        this.sync(Z); continue;
+        continue;
       }
-      if (Z.st === ST.ROAR) { if (now < Z.roarUntil) { this.sync(Z); continue; } this.setSt(Z, ST.WALK); }
+      if (Z.st === ST.ROAR) { if (now < Z.roarUntil) { continue; } this.setSt(Z, ST.WALK); }
       if (Z.kb) { // projeté (coup de poing aux stéroïdes, explosion) : glisse, puis se relève
         const k = Math.max(0, 1 - dt * 3.2); Z.x += Z.kb.vx * dt; Z.z += Z.kb.vz * dt; Z.kb.vx *= k; Z.kb.vz *= k;
         if (now >= Z.kb.until) { Z.kb = null; this.setSt(Z, ST.WALK); } else this.setSt(Z, ST.KNOCK);
-        this.constrain(Z); this.sync(Z); continue;
+        this.constrain(Z); continue;
       }
-      if (Z.stunUntil > now) { this.setSt(Z, ST.STUN); this.sync(Z); continue; }
+      if (Z.stunUntil > now) { this.setSt(Z, ST.STUN); continue; }
       if (Z.atk) { // coup en cours : on finit le geste
         const p = Z.atk.sid ? P.get(Z.atk.sid) : null; if (p) this.face(Z, p.x, p.z, dt, 10);
-        if (now >= Z.atk.at) this.resolveAttack(Z, now); this.sync(Z); continue;
+        if (now >= Z.atk.at) this.resolveAttack(Z, now); continue;
       }
-      if (Z.gold) { this.stepGold(Z, dt, now); if (!Z.dead) { this.constrain(Z); this.sync(Z); } continue; }
-      if (Z.charge) { this.stepCharge(Z, dt, now); this.constrain(Z); this.sync(Z); continue; }
+      if (Z.gold) { this.stepGold(Z, dt, now); if (!Z.dead) { this.constrain(Z); } continue; }
+      if (Z.charge) { this.stepCharge(Z, dt, now); this.constrain(Z); continue; }
       if (Z.draw) { // archer : bandage de l'arc, puis tir
         const p = P.get(Z.draw.sid); if (p) this.face(Z, p.x, p.z, dt, 8);
         if (now >= Z.draw.until) { this.shootArrow(Z, Z.draw.sid, now); Z.draw = null; this.setSt(Z, ST.IDLE); }
-        this.sync(Z); continue;
+        continue;
       }
       if (now >= (Z.retarget || 0)) { Z.retarget = now + 300 + Math.random() * 250; this.pickTarget(Z, now); }
       const tg = Z.tg; let tx, tz, p = null;
       if (tg && tg.kind === "meat") { if (tg.L.hp <= 0 || !this.lures.has(tg.L.id)) { Z.tg = null; continue; } tx = tg.L.x; tz = tg.L.z; }
-      else if (tg && tg.kind === "p") { p = P.get(tg.sid); if (!p || p.dead) { Z.tg = null; Z.retarget = 0; this.setSt(Z, ST.IDLE); this.sync(Z); continue; } tx = p.x; tz = p.z; }
-      else { this.setSt(Z, ST.IDLE); this.sync(Z); continue; }
+      else if (tg && tg.kind === "p") { p = P.get(tg.sid); if (!p || p.dead) { Z.tg = null; Z.retarget = 0; this.setSt(Z, ST.IDLE); continue; } tx = p.x; tz = p.z; }
+      else { this.setSt(Z, ST.IDLE); continue; }
       const dist = Math.hypot(tx - Z.x, tz - Z.z), armless = (Z.lost & (LB.al | LB.ar)) === (LB.al | LB.ar);
       // ---- viande : on mange ----
-      if (tg.kind === "meat" && dist < 0.95) { this.face(Z, tx, tz, dt, 6); this.setSt(Z, ST.EAT); tg.L.hp -= (T.eat || 7) * (Z.crawl ? 0.7 : 1) * dt; this.sync(Z); continue; }
+      if (tg.kind === "meat" && dist < 0.95) { this.face(Z, tx, tz, dt, 6); this.setSt(Z, ST.EAT); tg.L.hp -= (T.eat || 7) * (Z.crawl ? 0.7 : 1) * dt; continue; }
       // ---- archer : se poste et tire par-dessus le mur ----
       if (T.ranged && !(Z.lost & (LB.al | LB.ar)) && p) {
         Z.enterAt ??= now + 32000;
@@ -270,13 +271,13 @@ class Horde {
           if (!Z.station) { const a = D.ARENA.gates[Z.gate] + (Math.random() - 0.5) * 0.7, r = R + 5 + Math.random() * 4; Z.station = [Math.cos(a) * r, Math.sin(a) * r]; }
           if (Math.hypot(Z.station[0] - Z.x, Z.station[1] - Z.z) > 0.6) { this.move(Z, Z.station[0], Z.station[1], Z.spd, dt); this.setSt(Z, ST.WALK); }
           else { this.face(Z, tx, tz, dt, 5); this.setSt(Z, ST.IDLE); if (aimable && now >= Z.nextAtk) this.startDraw(Z, tg.sid, now); }
-          this.constrain(Z); this.sync(Z); continue;
+          this.constrain(Z); continue;
         }
-        if (aimable && now >= Z.nextAtk && Math.random() < 0.02) { this.startDraw(Z, tg.sid, now); this.sync(Z); continue; }
+        if (aimable && now >= Z.nextAtk && Math.random() < 0.02) { this.startDraw(Z, tg.sid, now); continue; }
       }
       // ---- cochon : charge ----
       if (T.charge && p && Z.side === "in" && now >= Z.nextAtk && dist < 9 && dist > 2.2 && !(Z.lost & (LB.ll | LB.lr))) {
-        Z.charge = { phase: "windup", until: now + 650, dx: (tx - Z.x) / dist, dz: (tz - Z.z) / dist, sid: tg.sid }; Z.nextAtk = now + T.cd; this.setSt(Z, ST.WINDUP); this.sync(Z); continue;
+        Z.charge = { phase: "windup", until: now + 650, dx: (tx - Z.x) / dist, dz: (tz - Z.z) / dist, sid: tg.sid }; Z.nextAtk = now + T.cd; this.setSt(Z, ST.WINDUP); continue;
       }
       // ---- attaque au corps-à-corps ----
       const reach = (Z.crawl ? 0.95 : T.reach) + 0.35;
@@ -284,16 +285,16 @@ class Horde {
         this.face(Z, tx, tz, dt, 10);
         if (now >= Z.nextAtk) this.startAttack(Z, tg.sid, now, armless);
         else this.setSt(Z, ST.IDLE);
-        this.sync(Z); continue;
+        continue;
       }
       // ---- déplacement ----
       const goal = this.navigate(Z, tx, tz);
-      if (!goal) { Z.tg = null; Z.retarget = 0; this.sync(Z); continue; }
+      if (!goal) { Z.tg = null; Z.retarget = 0; continue; }
       if (Z.atBar && this.barAlive(Z.gate)) { // rambarde : il faut la casser
         this.face(Z, goal[0] + Math.cos(D.ARENA.gates[Z.gate]) * -3, goal[1] + Math.sin(D.ARENA.gates[Z.gate]) * -3, dt, 6);
         if (T.boss) this.breakBar(Z.gate, 99999, Z);
         else if (!T.ranged) { this.setSt(Z, ST.BREAK); this.hitBar(Z.gate, (T.barDps || 14) * (Z.crawl ? 0.5 : 1) * dt, Z); }
-        this.sync(Z); continue;
+        continue;
       }
       let v = Z.spd;
       if (Z.crawl) v = Z.k === "sprinter" ? 1.4 : 0.8;
@@ -303,9 +304,15 @@ class Horde {
       if (Z.burnUntil > now) v *= 1.15;
       this.move(Z, goal[0], goal[1], v, dt);
       this.setSt(Z, Z.k === "sprinter" && !Z.crawl && !(Z.lost & (LB.ll | LB.lr)) ? ST.RUN : T.boss && dist < 9 ? ST.RUN : ST.WALK);
-      this.constrain(Z); this.sync(Z);
+      this.constrain(Z);
     }
     this.separate(dt);
+    // Un seul instantané après la résolution des contacts, y compris pour le tir.
+    if (this.zs.size) {
+      this.S.stamp = now >>> 0;
+      const compact = this.room.clients.every(c => c.compact);
+      for (const Z of this.zs.values()) if (!Z.dead) this.sync(Z, now, compact);
+    }
   }
   face(Z, tx, tz, dt, k) { const want = Math.atan2(tx - Z.x, tz - Z.z); Z.ry += angDiff(want, Z.ry) * Math.min(1, dt * k); }
   move(Z, tx, tz, v, dt) {
@@ -333,39 +340,47 @@ class Horde {
     const list = []; for (const Z of this.zs.values()) if (!Z.dead && Z.st !== ST.RISE) list.push(Z);
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
       const a = list[i], b = list[j], dx = b.x - a.x, dz = b.z - a.z, min = a.T.r + b.T.r - 0.15, d2 = dx * dx + dz * dz;
-      if (d2 >= min * min || d2 < 1e-6) continue;
+      if (a.dead || b.dead || d2 >= min * min || d2 < 1e-6) continue;
       if (a.T.boss !== b.T.boss) { const victim = a.T.boss ? b : a, boss = a.T.boss ? a : b; if (boss.st === ST.RUN || boss.st === ST.WALK) { this.kill(victim, "z:" + boss.id, "zcrush", "tr", { x: (victim.x - boss.x) * 3, y: 1, z: (victim.z - boss.z) * 3 }, { crush: true }, victim.hp); continue; } }
       const d = Math.sqrt(d2), push = (min - d) * 0.5, nx = dx / d, nz = dz / d;
       const wa = a.T.boss ? 0 : b.T.boss ? 1 : 0.5, wb = 1 - wa;
       a.x -= nx * push * 2 * wa; a.z -= nz * push * 2 * wa; b.x += nx * push * 2 * wb; b.z += nz * push * 2 * wb;
     }
   }
-  sync(Z) {
-    const s = Z.s, x = +Z.x.toFixed(2), z = +Z.z.toFixed(2), y = +Z.y.toFixed(2), ry = +Math.atan2(Math.sin(Z.ry), Math.cos(Z.ry)).toFixed(2);
-    if (s.x !== x) s.x = x; if (s.z !== z) s.z = z; if (s.y !== y) s.y = y; if (Math.abs(s.ry - ry) > 0.015) s.ry = ry;
-    const fx = (Z.burnUntil > Date.now() ? 1 : 0) | (Z.gold ? 2 : 0); if (s.fx !== fx) s.fx = fx;
+  sync(Z, now, compact) {
+    const s = Z.s, x = Math.round(Z.x * 100), z = Math.round(Z.z * 100);
+    const ry = Math.atan2(Math.sin(Z.ry), Math.cos(Z.ry));
+    // ±44 m dans l'arène. Deux coordonnées au centimètre dans un uint32.
+    if (compact) {
+      s.xy = (x + 8192) * 16384 + z + 8192;
+      s.face = Math.round(ry * 127 / Math.PI);
+    } else {
+      s.xy = 0; s.x = x / 100; s.z = z / 100;
+      if (Math.abs(s.ry - ry) > 0.015) s.ry = Math.round(ry * 100) / 100;
+    }
+    s.y = Math.round(Z.y * 100) / 100;
+    const fx = (Z.burnUntil > now ? 1 : 0) | (Z.gold ? 2 : 0); if (s.fx !== fx) s.fx = fx;
     this.updateTgt(Z);
-    const h = Z.hist, pt = h.length >= 12 ? h.shift() : {}; pt.t = Date.now(); pt.x = Z.x; pt.z = Z.z; pt.y = Z.y; pt.ry = Z.ry; h.push(pt);
+    const h = Z.hist, pt = h.length >= 12 ? h.shift() : {}; pt.t = now; pt.low = !!Z.crawl || Z.st === ST.KNOCK; pt.x = Z.x; pt.z = Z.z; pt.y = Z.y; pt.ry = Z.ry; h.push(pt);
   }
   /** Cible vue par les armes (projectiles, explosions, corps-à-corps). */
   updateTgt(Z) { const t = Z.tgt; t.x = Z.x; t.y = Z.y; t.z = Z.z; t.dead = !!Z.dead; t.hb = this.hitbox(Z, Z); }
   hitbox(Z, at) {
-    const T = Z.T, sc = T.h / 1.75, x = at.x, z = at.z, y = at.y, ry = at.ry ?? Z.ry, fx = Math.sin(ry), fz = Math.cos(ry);
-    if (Z.k === "pig") return { y0: y + 0.12, y1: y + 0.85, head: [x + fx * 0.78, y + 0.58, z + fz * 0.78], hr: 0.27, cx: x, cz: z, r: 0.48 };
-    if (Z.crawl || Z.st === ST.KNOCK) return { y0: y, y1: y + 0.45, head: [x + fx * 0.75, y + 0.35, z + fz * 0.75], hr: 0.22, cx: x, cz: z, r: 0.42 };
-    if (T.boss) return { y0: y + 0.1, y1: y + 2.95, head: [x + fx * 0.3, y + 3.22, z + fz * 0.3], hr: 0.46, cx: x, cz: z, r: 0.95 };
-    const lean = Z.k === "sprinter" ? 0.3 : Z.k === "bullie" ? 0.22 : 0.14;
-    return { y0: y + 0.05, y1: y + 1.42 * sc, head: [x + fx * lean * sc, y + 1.6 * sc, z + fz * lean * sc], hr: 0.21 * sc, cx: x, cz: z, r: Math.max(0.36, T.r - 0.06) };
+    return zombieBox(Z.T, at, at.ry ?? Z.ry, at.low ?? (Z.crawl || Z.st === ST.KNOCK));
   }
   /** Position d'un zombie à l'instant t (ce que voyait le tireur). */
   posAt(Z, t) {
     const h = Z.hist; if (!h.length) return Z;
-    for (let i = h.length - 1; i >= 0; i--) { const a = h[i]; if (t < a.t) continue; const b = h[i + 1]; if (!b) return a; const k = (t - a.t) / Math.max(1, b.t - a.t); return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, ry: a.ry }; }
+    for (let i = h.length - 1; i >= 0; i--) { const a = h[i]; if (t < a.t) continue; const b = h[i + 1]; if (!b) return a; const k = (t - a.t) / Math.max(1, b.t - a.t); return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, ry: a.ry + angDiff(b.ry, a.ry) * k, low: a.low }; }
     return h[0];
   }
   /** Cibles des tirs (rembobinées comme les passants). */
-  hitTargets(sid, out) {
-    const at = Date.now() - Math.min(280, (this.room.rtt.get(sid) ?? 80) + 100);
+  hitTargets(sid, out, stamp) {
+    const now = Date.now(), rtt = this.room.rtt.get(sid) ?? 80;
+    // L'horloge transmise est celle du serveur (modulo 2^32). Rejet des dates
+    // futures et plafond indépendant du ping annoncé par le tireur.
+    const age = (now - stamp) >>> 0;
+    const at = now - (Number.isInteger(stamp) && age <= Math.min(280, rtt + 180) ? age : Math.min(280, rtt + 100));
     for (const Z of this.zs.values()) if (!Z.dead) { const p = this.posAt(Z, at); this.rewind.set("z:" + Z.id, p); out.push({ sid: "z:" + Z.id, hb: this.hitbox(Z, p) }); }
   }
   forTargets(fn) { for (const Z of this.zs.values()) if (!Z.dead) fn(Z.tgt, "z:" + Z.id); }

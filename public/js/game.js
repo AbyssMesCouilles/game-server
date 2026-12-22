@@ -1,6 +1,7 @@
 // Partie Playground : joueur local (déplacements, sprint, endurance, accroupi, escalade, visée),
 // joueurs distants synchronisés, coups, bidons explosifs, ragdoll, effets caméra et HUD.
 import * as THREE from "three";
+import wire from "../../shared/wire.js";
 import { Character, EMOTES, ACTS, WALK_ACTS } from "./character.js";
 import { buildAmbient, makeFire } from "./ambient.js";
 import { addMotion, resetMotion, sampleMotion } from "./motion.js";
@@ -112,13 +113,28 @@ export class PlaygroundGame {
    *  (sinon c'est fait la première fois qu'un objet ou un effet apparaît à l'écran → pics de plusieurs ms). */
   prewarm() {
     try {
+      // Texture légère réutilisée pour les dégâts, étirée à la taille du HUD.
+      const vignette = this.dom.vignette;
+      if (!vignette.style.getPropertyValue("--hurt")) {
+        const cv = document.createElement("canvas"); cv.width = cv.height = 192;
+        const ctx = cv.getContext("2d"), grad = ctx.createRadialGradient(96, 96, 68, 96, 96, 136);
+        grad.addColorStop(0, "rgba(170,0,0,0)"); grad.addColorStop(1, "rgba(170,0,0,.55)");
+        ctx.fillStyle = grad; ctx.fillRect(0, 0, 192, 192);
+        vignette.style.setProperty("--hurt", "url(" + cv.toDataURL() + ")");
+      }
+      // Préparer les calques du premier impact derrière l'écran de chargement.
+      for (const el of [this.dom.hit, this.dom.vignette, this.dom.dmg]) {
+        el._pulse?.cancel();
+        el._pulse = el.animate({ opacity: [0.005, 0.005] }, 150);
+      }
+      if (audio.ctx) audio.sfxReverb(); // préparer la réverbération avant le premier tir
       const at = new THREE.Vector3(0, -50, 0), far = at.clone().add(new THREE.Vector3(0, 0, 3));
       this.fx.explosion(at, "rocket", -50); this.fx.shot(at, far); this.fx.shot(at, far, { silent: true }); this.fx.flame(at, new THREE.Vector3(0, 0, 1), 5);
       this.fx.trail(at); this.fx.feathers(at, 2); this.fx.blood(at, 2); this.fx.path([at, far]); this.fx.fireOn(at); this.fx.dust(at, 1); this.fx.glintSprite().removeFromParent();
       const tmp = []; for (const k of ["rocket", "grenade", "chicken", "sausage", "pillow", "arrow"]) { const o = new THREE.Object3D(); tmp.push(o); }
       this.scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ["map", "emissiveMap", "bumpMap", "normalMap"]) if (m[k]) this.renderer.initTexture(m[k]); });
       this.renderer.compile(this.scene, this.camera);
-      this.fx.clear();
+      this.fx.clear(true);
     } catch (e) { console.warn("préchauffage", e); }
   }
 
@@ -126,7 +142,9 @@ export class PlaygroundGame {
   bindRoom() {
     const room = this.room, players = room.state.players;
     room.onMessage("spawn", p => this.teleport(p));
-    room.onMessage("props", m => m.destroyed.forEach(id => this.world.setProp(id, false)));
+    const applyProps = m => m.destroyed.forEach(id => this.world.setProp(id, false));
+    if (room.initialProps) applyProps(room.initialProps);
+    room.onMessage("props", applyProps);
     room.onMessage("respawn", m => {
       if (m.sid === this.sid) {
         this.teleport(m); this.dead = false; this.hp = this.mhp; this.stopRagdoll(this.me); this.boostT = 0; this.dash = null;
@@ -163,7 +181,7 @@ export class PlaygroundGame {
     room.onMessage("hit", m => this.onHit(m));
     room.onMessage("kill", m => this.onKill(m));
     room.onMessage("explode", m => this.onExplode(m));
-    room.onMessage("shot", m => this.onShot(m));
+    room.onMessage("shot", m => this.onShot(wire.readShot(m)));
     room.onMessage("healed", m => {
       if (m.sid === this.sid) audio.play("healed");
       else { const r = this.remotes.get(m.sid); if (r) audio.play("healed", this.spatial(r.char.root.position)); }
@@ -249,6 +267,8 @@ export class PlaygroundGame {
 
     players.onAdd((p, sid) => {
       if (sid === this.sid) {
+        // Le message spawn peut précéder la fin du chargement, ou une reconnexion.
+        this.teleport(p); this.dead = !!p.dead; this.mhp = p.mhp || 100; this.hp = p.hp; this.updateHpUi(true);
         if (p.skin && this.me.skin !== p.skin) this.me.setSkin(p.skin); // notre propre skin (avant : toujours celui par défaut)
         this.me.setBag(p.bag);
         p.onChange(() => {
@@ -354,11 +374,11 @@ export class PlaygroundGame {
   }
   pulseBar(el, duration) {
     this.pulse(el, [
-      { transform: "translateX(0)", boxShadow: "0 0 0 2px #fff" },
+      { transform: "translateX(0)" },
       { transform: "translateX(-6px)", offset: 0.2 },
       { transform: "translateX(5px)", offset: 0.4 },
       { transform: "translateX(-3px)", offset: 0.6 },
-      { transform: "none", boxShadow: "none" }
+      { transform: "none" }
     ], duration);
   }
 
@@ -450,8 +470,10 @@ export class PlaygroundGame {
   }
 
   /** Chiffre de dégâts qui flotte au-dessus de la cible (jaune si tir à la tête). */
-  damageNumber(at, amount, head) {
-    const p = this.v2.copy(at); p.y += 2.1; p.project(this.camera);
+  damageNumber(at, amount, head, zombie = false) {
+    const p = at ? this.v2.copy(at) : this.v2.set(0, 0, 0);
+    if (at) { p.y += zombie ? 0.4 : 2.1; p.project(this.camera); }
+    if (zombie && (!at || p.z > 1 || p.z < -1 || Math.abs(p.x) > 0.95 || Math.abs(p.y) > 0.85)) p.set(0.06, 0.1, 0);
     if (p.z > 1) return;
     const el = document.createElement("div"); el.className = "dmgnum" + (head ? " head" : "") + (amount >= 40 ? " big" : "");
     el.textContent = amount; el.style.left = `${(p.x * 0.5 + 0.5) * innerWidth + (Math.random() - 0.5) * 30}px`; el.style.top = `${(-p.y * 0.5 + 0.5) * innerHeight}px`;
@@ -1517,7 +1539,7 @@ export class PlaygroundGame {
       c.querySelector(".mate-st").textContent = p.loading ? "Chargement…" : p.dead ? (mode === "decharge" ? "À terre · revient après la vague" : "Éliminé") : p.down ? `À terre · ${hp} PV` : `${hp} PV${sh ? ` · ${sh} bouclier` : ""}`;
       c.querySelector(".mate-pic b").textContent = p.dead ? "💀" : "";
       c.classList.toggle("dead", !!p.dead); c.classList.toggle("low", !p.dead && k < 0.3); c.classList.toggle("down", !!p.down);
-      const prev = +(c.dataset.hp ?? hp); if (hp < prev) { c.classList.remove("hit"); void c.offsetWidth; c.classList.add("hit"); } c.dataset.hp = hp; // flash quand il encaisse
+      const prev = +(c.dataset.hp ?? hp); if (hp < prev) { c.classList.add("hit"); clearTimeout(c._flash); c._flash = setTimeout(() => c.classList.remove("hit"), 350); } c.dataset.hp = hp; // flash quand il encaisse
     });
     for (const [sid, c] of this.mateEls) if (!seen.has(sid)) { c.remove(); this.mateEls.delete(sid); }
     const on = this.mateEls.size > 0; if (el.classList.contains("hidden") === on) el.classList.toggle("hidden", !on);
@@ -1597,7 +1619,7 @@ export class PlaygroundGame {
     const l = this.lastSent;
     const same = l && l.x === m.x && l.y === m.y && l.z === m.z && l.ry === m.ry && l.pitch === m.pitch && l.anim === m.anim && l.lean === m.lean;
     if (!force && same && l.same && m.ts - l.ts < 500) return; // (au moins deux paquets identiques envoyés : les autres savent qu'on est arrêté)
-    m.same = !!same; this.lastSent = m; this.room.send("state", [m.ts, m.x, m.y, m.z, m.ry, m.pitch, m.anim, m.lean]); // tableau : ~2× plus léger que l'objet
+    m.same = !!same; this.lastSent = m; this.room.send("state", this.room.state.wire === 1 ? wire.state(m) : [m.ts, m.x, m.y, m.z, m.ry, m.pitch, m.anim, m.lean]); // tableau : ~2× plus léger que l'objet
   }
 
   render() { this.renderer.render(this.scene, this.camera); }
@@ -1606,10 +1628,11 @@ export class PlaygroundGame {
   hitFeedback(head, amount, at) {
     const hm = this.dom.hit; hm.classList.toggle("head", !!head);
     this.pulse(hm, { opacity: [1, 0], transform: ["scale(1.3)", "scale(1)"] }, 250);
-    this.addTrauma(0.06); if (at) this.damageNumber(at.clone().setY(at.y - 1.7), amount, head);
+    this.addTrauma(0.06); this.damageNumber(at, amount, head, true);
   }
   dispose() {
     this.horde?.dispose(); this.horde = null;
+    for (const el of this.mateEls?.values() || []) { clearTimeout(el._flash); el.remove(); }
     this.renderer.shadowMap.autoUpdate = true; // le lobby recalcule ses ombres normalement
     for (const [ev, fn] of Object.entries(this.handlers)) window.removeEventListener(ev, fn);
     this.danceStop?.(); for (const r of this.remotes.values()) { r.danceStop?.(); r.char.dispose(); r.tag.remove(); }
@@ -1620,6 +1643,7 @@ export class PlaygroundGame {
     for (const t of Object.values(this.fx.tex || {})) t.dispose?.(); this.fx.boxGeo?.dispose(); // textures des effets : recréées à chaque partie (fuite avant)
     this.field.dispose(); this.pickups.clear();
     this.dom.healBar.classList.add("hidden");
+    for (const el of [this.dom.hit, this.dom.vignette, this.dom.dmg]) el._pulse?.cancel();
     this.dom.feed.innerHTML = ""; this.dom.death.classList.add("hidden"); this.dom.prompt.classList.add("hidden");
     this.dom.canvas.style.filter = ""; this.dom.vignette.style.opacity = "0";
     this.dom.healBar.classList.add("hidden"); this.dom.score.classList.add("hidden"); clearTimeout(this.scoreTimer);

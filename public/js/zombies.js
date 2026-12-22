@@ -218,10 +218,17 @@ export function prewarmKits() { for (const [t, n] of Object.entries(VARIANTS)) f
 // =====================================================================
 //  Un zombie
 // =====================================================================
+// Les zombies hors champ ne nécessitent pas le parcours complet du squelette.
+// bonePos met à jour explicitement les os utilisés par une réaction à un impact.
+class ZombieRoot extends THREE.Group {
+  updateMatrixWorld(force) {
+    if (this.visible || force) super.updateMatrixWorld(force);
+  }
+}
 export class ZombieModel {
   constructor(type, variant = 0) {
     const kit = this.kit = getKit(type, variant);
-    this.type = type; this.root = new THREE.Group(); this.bones = {}; const list = [];
+    this.type = type; this.root = new ZombieRoot(); this.bones = {}; const list = [];
     for (const [name, parent, x, y, z] of kit.rig) { const bn = new THREE.Bone(); bn.name = name; bn.position.set(x, y, z); (parent ? this.bones[parent] : this.root).add(bn); this.bones[name] = bn; list.push(bn); }
     this.root.updateMatrixWorld(true);
     this.skeleton = new THREE.Skeleton(list);
@@ -410,7 +417,7 @@ export class Gore {
     it.pts.geometry.setDrawRange(0, it.n); it.pts.material.opacity = 1; this.scene.add(it.pts);
     const pool = this.pools;
     this.fx.add({ t: 0, life: 0.6, obj: null, upd: (x, k, dt) => { for (let i = 0; i < it.n * 3; i += 3) { vel[i + 1] -= 14 * dt; P[i] += vel[i] * dt; P[i + 1] = Math.max(-pos.y + 0.02, P[i + 1] + vel[i + 1] * dt); P[i + 2] += vel[i + 2] * dt; } it.pts.geometry.attributes.position.needsUpdate = true; it.pts.material.opacity = 1 - k; },
-      done: () => { it.pts.removeFromParent(); if (pool.length < 24) pool.push(it); else { it.pts.geometry.dispose(); it.pts.material.dispose(); } } });
+      done: () => { it.pts.removeFromParent(); if (!this.disposed && pool.length < 24) pool.push(it); else { it.pts.geometry.dispose(); it.pts.material.dispose(); } } });
   }
   /** Explosion d'une tête / d'un torse : morceaux, éclats d'os, brume sombre. */
   burst(pos, dir, n = 10, power = 5, color = 0x2a3418) {
@@ -437,7 +444,12 @@ export class Gore {
       if (m.position.y < g.r) { m.position.y = g.r; g.v.y *= -0.32; g.v.x *= 0.55; g.v.z *= 0.55; g.w.multiplyScalar(0.5); if (Math.abs(g.v.y) < 0.6 && g.v.lengthSq() < 0.4) g.rest = true; }
     }
   }
-  clear() { for (const g of this.gibs) g.m.removeFromParent(); this.gibs.length = 0; }
+  clear() {
+    this.disposed = true;
+    for (const g of this.gibs) g.m.removeFromParent();
+    for (const it of this.pools) { it.pts.geometry.dispose(); it.pts.material.dispose(); }
+    this.gibs.length = this.pools.length = 0;
+  }
 }
 
 /** Mort jouée par le modèle (le zombie n'existe plus côté serveur). how = façon de mourir (voir src/horde.js). */

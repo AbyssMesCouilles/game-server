@@ -2,6 +2,7 @@
 // Inventaire de 5 emplacements, armes avec rareté et mods personnels, projectiles, étourdissements.
 // Le serveur fait autorité sur les dégâts, avec compensation de latence (on rembobine les cibles).
 const { Room } = require("colyseus");
+const wire = require("../../shared/wire");
 const { Schema, MapSchema, ArraySchema, defineTypes } = require("@colyseus/schema");
 const accounts = require("../accounts");
 const registry = require("../registry");
@@ -59,12 +60,12 @@ class Proj extends Schema {
 defineTypes(Proj, { kind: "string", x: "float32", y: "float32", z: "float32", vx: "float32", vy: "float32", vz: "float32" });
 
 class PlaygroundState extends Schema {
-  constructor() { super(); this.players = new MapSchema(); this.pickups = new MapSchema(); this.projs = new MapSchema(); this.npcs = new MapSchema(); this.zombies = new MapSchema(); this.dch = new DchState(); this.map = "conteneur"; this.variant = ""; this.mode = "playground"; this.phase = "live"; this.round = 0; this.scoreA = 0; this.scoreB = 0; this.toWin = 0; this.bounds = 0; this.phaseEnd = 0; this.loseInv = true; this.startPistol = true; }
+  constructor() { super(); this.players = new MapSchema(); this.pickups = new MapSchema(); this.projs = new MapSchema(); this.npcs = new MapSchema(); this.zombies = new MapSchema(); this.dch = new DchState(); this.map = "conteneur"; this.variant = ""; this.mode = "playground"; this.phase = "live"; this.round = 0; this.scoreA = 0; this.scoreB = 0; this.toWin = 0; this.bounds = 0; this.phaseEnd = 0; this.loseInv = true; this.startPistol = true; this.wire = 1; }
 }
 /** Passant (PNJ) : marche sur les trottoirs, peut être tué, réapparaît. */
 class Npc extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.hp = 100; this.dead = false; this.skin = "default"; this.anim = "walk"; this.w = ""; this.prop = ""; } }
 defineTypes(Npc, { x: "float32", y: "float32", z: "float32", ry: "float32", hp: "uint8", dead: "boolean", skin: "string", anim: "string", w: "string", prop: "string" });
-defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean" });
+defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8" });
 const NPC_SKINS = ["default", "recrue", "urban", "desert", "mecano", "cowboy", "soldat", "chef", "infirmier", "arctic", "clown", "pirate", "mannequin", "astronaute", "nounours"];
 
 const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "ladder", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch", "prone", "pronemove"]);
@@ -138,7 +139,9 @@ class PlaygroundRoom extends Room {
     this.clock.setInterval(() => { for (const c of this.clients) { const acc = this.accs.get(c.sessionId); if (!acc) continue;
       const sig = JSON.stringify(acc.stats || {}) + "|" + (acc.coins || 0) + "|" + (acc.quests || []).length;
       if (c.userData?.progSig === sig) continue; (c.userData ||= {}).progSig = sig;
-      c.send("prog", { stats: acc.stats, coins: acc.coins || 0, quests: acc.quests, contracts: require("../shop").contractView(acc), pass: progression.passView(acc), weekly: progression.weeklyView(acc), skills: progression.skillsView(acc) }); }
+      const fields = { stats: acc.stats, coins: acc.coins || 0, quests: acc.quests, contracts: require("../shop").contractView(acc), pass: progression.passView(acc), weekly: progression.weeklyView(acc), skills: progression.skillsView(acc) };
+      const delta = this.progressDelta(c, fields);
+      if (Object.keys(delta).length) c.send("prog", delta); }
       for (const c of this.clients) { const acc = this.accs.get(c.sessionId), pops = acc && progression.takeXpPops(acc); if (pops) c.send("xp", { pops, pass: progression.passView(acc) }); } }, 500);
     // chaque minute passée en partie rapporte de l'XP de passe de combat
     this.clock.setInterval(() => { for (const c of this.clients) { const p = this.state.players.get(c.sessionId), acc = this.accs.get(c.sessionId); if (acc && p && !p.loading && !p.spec) this.notifyNews(c, progression.record(acc, "minute")); } }, 60000);
@@ -200,9 +203,9 @@ class PlaygroundRoom extends Room {
     // ---- armes ----
     this.onMessage("reload", client => this.startReload(client.sessionId));
     this.onMessage("charge", client => this.charges.set(client.sessionId, Date.now()));
-    this.onMessage("fire", (client, m) => { this.flushMovement(client); if (!this.state.players.get(client.sessionId)?.loading) this.onFire(client, m || {}); });
+    this.onMessage("fire", (client, m) => { this.flushMovement(client); const shot = wire.readFire(m); if (shot && !this.state.players.get(client.sessionId)?.loading) this.onFire(client, shot); });
     // fin de l'écran de chargement : le joueur devient visible et touchable
-    this.onMessage("loaded", client => { const p = this.state.players.get(client.sessionId); if (p) p.loading = false; });
+    this.onMessage("loaded", (client, m) => { client.compact = m?.wire === 1; const p = this.state.players.get(client.sessionId); if (p) p.loading = false; });
     this.onMessage("flame", (client, m) => { this.flushMovement(client); this.onFlame(client, m || {}); });
     this.onMessage("melee", (client, m) => { this.flushMovement(client); this.onMelee(client, m || {}); });
     this.onMessage("throw", (client, m) => { this.flushMovement(client); this.onThrow(client, m || {}); });
@@ -395,7 +398,7 @@ class PlaygroundRoom extends Room {
   //  Déplacements, présence
   // =====================================================================
   applyMovement(client, m) {
-    this.onState(client, Array.isArray(m) ? { ts: m[0], x: m[1], y: m[2], z: m[3], ry: m[4], pitch: m[5], anim: m[6], lean: m[7] } : m || {});
+    this.onState(client, wire.readState(m));
   }
   flushMovement(client) {
     const b = this.bursts.get(client.sessionId);
@@ -419,9 +422,13 @@ class PlaygroundRoom extends Room {
 
   shotFx(message) {
     // Les traînées tardives sont inutiles. Conserver les dégâts et l'état.
-    let except;
-    for (const c of this.clients) if (c.ref?.bufferedAmount > 32 * 1024) (except ??= []).push(c);
-    this.broadcast("shot", message, { except });
+    const except = [];
+    let legacy = false;
+    for (const c of this.clients) {
+      if (c.ref?.bufferedAmount > 32 * 1024) except.push(c);
+      else if (!c.compact) legacy = true;
+    }
+    this.broadcast("shot", legacy ? message : wire.shot(message), { except });
   }
 
   onState(client, m) {
@@ -620,7 +627,8 @@ class PlaygroundRoom extends Room {
     }
     return h[0];
   }
-  targetsFor(sid, vt) {
+  targetsFor(sid, vt, zt) {
+    if (this.horde) { const targets = []; this.horde.hitTargets(sid, targets, zt); return targets; }
     const out = [], rw = this.rewindFor(sid), seen = new Map();
     if (Array.isArray(vt)) for (const e of vt.slice(0, 32)) if (Array.isArray(e) && typeof e[0] === "string") seen.set(e[0], Number(e[1]) >>> 0);
     this.state.players.forEach((t, tsid) => { if (tsid !== sid && !t.dead && !t.loading) out.push({ sid: tsid, hb: C.hitboxes((seen.has(tsid) && this.posAtTs(tsid, seen.get(tsid))) || this.posAt(tsid, rw)) }); });
@@ -631,7 +639,6 @@ class PlaygroundRoom extends Room {
       const anim = n.mode === "sleep" ? "prone" : n.mode === "shiver" || n.s.anim === "cower" || AMB.CROUCHED.has(n.s.anim) || n.s.anim === "sit" ? "crouch" : "walk";
       out.push({ sid: "npc:" + id, hb: C.hitboxes({ x: p.x, y: p.y, z: p.z, anim, ry: p.ry + (n.mode === "sleep" ? Math.PI : 0) }) });
     }
-    this.horde?.hitTargets(sid, out);
     return out;
   }
 
@@ -644,7 +651,20 @@ class PlaygroundRoom extends Room {
     const it = p.sl >= 0 ? p.inv[p.sl] : null;
     return it && it.k ? { p, it, D: S.def(it.k), st: this.statsFor(sid, it.k, it.r) } : null;
   }
-  ready(sid, key, cd) { const now = Date.now(), l = this.last.get(sid + key) || 0; if (now - l < cd * 0.85) return false; this.last.set(sid + key, now); return true; }
+  ready(sid, key, cd) {
+    const now = Date.now(), id = sid + key, last = this.last.get(id) || 0;
+    // Une rafale régulière peut arriver avec 30 ms de retard puis 30 ms
+    // d'avance. Absorber cet écart sans accélérer la cadence soutenue.
+    if ((key === "fire" || key === "flame") && cd <= 350) {
+      const next = last + cd;
+      if (now < next - Math.min(45, cd * 0.42)) return false;
+      this.last.set(id, last ? Math.max(next, now - Math.min(30, cd * 0.20)) : now);
+    } else {
+      if (now - last < cd * 0.85) return false;
+      this.last.set(id, now);
+    }
+    return true;
+  }
   validOrigin(p, o) { return o.every(Number.isFinite) && Math.hypot(o[0] - p.x, o[1] - (p.y + 1.2), o[2] - p.z) < 2.6; }
   vec(v) { return [Number(v && v.x), Number(v && v.y), Number(v && v.z)]; }
   norm(d) { const l = Math.hypot(...d) || 1; return [d[0] / l, d[1] / l, d[2] / l]; }
@@ -686,7 +706,7 @@ class PlaygroundRoom extends Room {
     const dirs = (Array.isArray(m.d) ? m.d : [m.d]).slice(0, st.pellets || 1).map(v => this.norm(this.vec(v))).filter(d => d.every(Number.isFinite));
     if (!dirs.length) return;
     const d0 = dirs[0]; if (dirs.some(d => d[0] * d0[0] + d[1] * d0[1] + d[2] * d0[2] < 0.94)) return;
-    const targets = this.targetsFor(sid, m.vt), ends = [], dmg = new Map();
+    const targets = this.targetsFor(sid, m.vt, m.zt), ends = [], dmg = new Map();
     for (const d of dirs) {
       if (st.arch === "ricochet") { this.ricochet(sid, o, d, st, targets, ends, dmg); continue; }
       const hit = C.trace(o, d, st.range || 120, this.M.boxes, this.alive, targets, this.M.inHole);
@@ -1252,6 +1272,22 @@ class PlaygroundRoom extends Room {
   }
 
   stopHeal(sid) { const p = this.state.players.get(sid); if (p) p.healing = ""; this.healStart.delete(sid); }
+  // Les deux messages prog et unlock sont fusionnés par le client. Les champs
+  // inchangés ne sont retransmis qu'à la reconnexion (nouvel objet client).
+  progressDelta(client, fields) {
+    const sent = client.progSent ||= {}, delta = {};
+    for (const k in fields) {
+      const encoded = JSON.stringify(fields[k]);
+      if (sent[k] !== encoded) { sent[k] = encoded; delta[k] = fields[k]; }
+    }
+    return delta;
+  }
+  unlockData(client, acc) {
+    const fields = progression.publicData(acc);
+    // Les données de profil sont déjà synchronisées dans le salon social.
+    delete fields.pfp; delete fields.bio;
+    return this.progressDelta(client, fields);
+  }
   notifyNews(client, news) {
     if (!client || !news || !news.length) return;
     // Tir à la tête, dégâts et élimination peuvent chacun débloquer une
@@ -1263,7 +1299,7 @@ class PlaygroundRoom extends Room {
       client.pendingNews = null;
       if (this.clientOf(client.sessionId) !== client) return;
       const acc = this.accs.get(client.sessionId);
-      client.send("unlock", { news: pending, prog: acc ? progression.publicData(acc) : null });
+      client.send("unlock", { news: pending, prog: acc ? this.unlockData(client, acc) : null });
       if (acc) client.send("backup", accounts.backupOf(acc));
     });
   }
@@ -1272,7 +1308,8 @@ class PlaygroundRoom extends Room {
     for (const [sid, acc] of this.accs) if (acc.id === accId) {
       this.fxCache.delete(sid); this.applyMaxHp(sid, false);
       this.refreshWeapon(sid);
-      this.clientOf(sid)?.send("unlock", { news: [], prog: progression.publicData(acc) });
+      const client = this.clientOf(sid);
+      if (client) client.send("unlock", { news: [], prog: this.unlockData(client, acc) });
     }
   }
 

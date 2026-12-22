@@ -2,7 +2,36 @@
 const esbuild = require("esbuild");
 const path = require("path");
 const ROOT = path.join(__dirname, "..");
+// Une mise à jour réseau ne change pas les clés des ressources artistiques.
+// Normaliser les fins de ligne pour les builds Windows et Linux.
+const fs = require("fs"), crypto = require("crypto");
+const digest = files => {
+  const h = crypto.createHash("sha256");
+  for (const file of files) {
+    const b = fs.readFileSync(path.join(ROOT, file));
+    h.update(file).update("\0").update(/\.(js|json)$/.test(file) ? b.toString("utf8").replace(/\r\n/g, "\n") : b);
+  }
+  return h.digest("hex").slice(0, 20);
+};
+const versions = {};
+function scan(dir) {
+  for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+    const file = dir + "/" + e.name;
+    if (e.isDirectory()) scan(file);
+    else if (/\.(jpg|png|webp|ogg|mp3|webm|json|glb|woff2?)$/i.test(file)) versions[file.slice(6)] = digest([file]);
+  }
+}
+for (const dir of ["public/audio", "public/img", "public/data/maps"]) scan(dir);
+fs.mkdirSync(path.join(ROOT, "public/build"), { recursive: true });
+fs.writeFileSync(path.join(ROOT, "public/build/assets.js"), "// Généré par tools/build-client.js\nself.ASSETS = " + JSON.stringify(versions, null, 2) + ";\n");
+const portrait = ["public/js/character.js", "public/js/skins.js", "public/js/items.js", "shared/weapons.json", "shared/backpacks.json"];
+const art = [...portrait, "public/js/loadscreens.js", "public/js/zombies.js", "shared/loadings.json", "shared/decharge.js"];
 esbuild.buildSync({
+  define: {
+    __PORTRAITS__: JSON.stringify(digest(portrait)),
+    __LOADING_ART__: JSON.stringify(digest(art)),
+    __WORLD_ART__: JSON.stringify(digest(["public/js/world.js"])),
+  },
   entryPoints: [path.join(ROOT, "public/js/main.js")],
   outfile: path.join(ROOT, "public/build/app.js"),
   bundle: true, minify: true, format: "esm", platform: "browser", target: "es2020",

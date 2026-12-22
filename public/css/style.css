@@ -172,9 +172,11 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 
 .ch-dot { width: 4px; height: 4px; border-radius: 50%; background: #fff; box-shadow: 0 0 3px #000; }
 .ch-ring { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border: 1.5px solid rgba(255,255,255,0.75); border-radius: 50%; opacity: 0; transform: scale(1.6); transition: opacity .15s, transform .15s; }
 #crosshair.aim .ch-ring { opacity: 1; transform: scale(1); }
-#hitmarker { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px; opacity: 0;
-  background: linear-gradient(45deg, transparent 45%, #fff 45%, #fff 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, #fff 45%, #fff 55%, transparent 55%);
-  -webkit-mask: radial-gradient(circle, transparent 5px, #000 5px); mask: radial-gradient(circle, transparent 5px, #000 5px); }
+#hitmarker { position: absolute; left: 50%; top: 50%; opacity: 0; color: #fff; pointer-events: none; }
+#hitmarker::before, #hitmarker::after { content: ""; position: absolute; top: calc(50% - 1.5px); left: 0; width: 100%; height: 3px;
+  border-inline: 10px solid currentColor; box-sizing: border-box; transform: rotate(45deg); }
+#hitmarker::after { transform: rotate(-45deg); }
+#hitmarker.head::before, #hitmarker.head::after { border-inline-width: 14px; }
 .hud-tl { position: absolute; top: 22px; left: 28px; }
 .hud-mode { font-family: var(--display); font-weight: 700; letter-spacing: 3px; font-size: 20px; }
 #killfeed { position: absolute; top: 22px; right: 28px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
@@ -207,7 +209,7 @@ body.menu-open .hud-bl { display: none; }
 .lock-hint { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); background: rgba(0,0,0,0.55); padding: 7px 14px; border-radius: 4px; font-size: 13px; color: var(--muted); }
 #deathScreen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: radial-gradient(ellipse, rgba(80,0,0,0.25), rgba(0,0,0,0.55)); }
 .death-title { font-family: var(--display); font-weight: 700; font-size: 64px; letter-spacing: 10px; color: var(--danger); }
-#vignette { position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: 0; background: radial-gradient(ellipse at center, transparent 50%, rgba(170, 0, 0, 0.55)); transition: opacity .4s; }
+#vignette { position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: 0; background: var(--hurt, radial-gradient(ellipse at center, transparent 50%, rgba(170, 0, 0, 0.55))) center / 100% 100%; transition: opacity .4s; }
 
 /* ---------- Roue d'emotes ---------- */
 #emoteWheel { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; pointer-events: none; background: rgba(0,0,0,0.25); }
@@ -294,7 +296,7 @@ body.menu-open .hud-bl { display: none; }
 .dmgnum.head { color: #ffd84a; font-size: 36px; text-shadow: 0 2px 4px #000, 0 0 12px rgba(255,200,0,0.9); }
 @keyframes dmgFloat { 0% { opacity: 1; transform: translate(-50%, -50%) scale(1.5); } 20% { transform: translate(-50%, -80%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -220%) scale(0.9); } }
 #hitmarker { width: 30px; height: 30px; margin: -15px; }
-#hitmarker.head { filter: drop-shadow(0 0 4px #ffd84a) sepia(1) saturate(8) hue-rotate(5deg); width: 38px; height: 38px; margin: -19px; }
+#hitmarker.head { color: #ffd84a; width: 38px; height: 38px; margin: -19px; }
 /* skins */
 .skin.previewing { outline: 2px solid #fff; }
 .skin-detail { margin-top: 14px; display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
@@ -1279,8 +1281,10 @@ body:not([data-tab="pass"]) .pass-detail, body:not([data-tab="pass"]) #passDetai
 .mate-hp > div { height: 100%; background: linear-gradient(90deg, #4fd18b, #a8f0a0); transition: width .25s; } .mate-sh > div { height: 100%; background: #4fb6ff; transition: width .25s; }
 .mate-st { font-size: 11.5px; color: #aeb8c8; }
 .mate.low { border-left-color: #ff5a3a; } .mate.low .mate-hp > div { background: linear-gradient(90deg, #ff3a2a, #ff8a4a); } .mate.low .mate-st { color: #ffb0a0; }
-.mate.down { border-left-color: #ffc23a; } .mate.dead { opacity: 0.62; border-left-color: #6b7385; } .mate.dead .mate-pic img { filter: grayscale(1) brightness(0.7); }
-.mate.hit { animation: mateHit .35s ease-out; } @keyframes mateHit { 0% { background: rgba(170,30,20,0.85); } }
+.mate.down { border-left-color: #ffc23a; } .mate.dead { opacity: 0.62; border-left-color: #6b7385; } .mate.dead .mate-pic img { opacity: .45; }
+.mate { position: relative; }
+.mate::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; border-radius: inherit; background: rgba(200,30,20,.44); }
+.mate.hit::after { animation: mateHit .35s ease-out; } @keyframes mateHit { from { opacity: 1; } }
 /* ---------- Choix du serveur ---------- */
 .server-chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; border-radius: 10px; font-size: 12.5px; font-weight: 700; color: #cfd8e8; background: rgba(255,255,255,0.06); border: 1px solid var(--line); white-space: nowrap; }
 .server-chip:hover { background: rgba(255,255,255,0.12); } .server-chip .sv-flag { font-size: 15px; } .server-chip b { font-weight: 800; }
