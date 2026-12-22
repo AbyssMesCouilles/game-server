@@ -100,12 +100,20 @@ function save(acc) {
         try { await db.query("INSERT INTO accounts (id, data) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data", [id, plain(a)]); }
         catch (e) { console.error("Sauvegarde échouée :", e.message); dirty.add(id); }
       }
-    } else {
-      fs.mkdirSync(path.dirname(FILE), { recursive: true });
-      fs.writeFile(FILE, JSON.stringify([...byId.values()].map(plain)), () => {});
-    }
+    } else writeAll(false);
   }, 500);
 }
+// Fichier : écriture dans un fichier temporaire puis renommage (un arrêt pendant l'écriture ne peut pas abîmer les comptes),
+// et dernière écriture à l'arrêt du serveur (mise à jour, redémarrage) pour ne pas perdre les toutes dernières modifications.
+let touched = false;
+function writeAll(sync) {
+  touched = true;
+  const data = JSON.stringify([...byId.values()].map(plain)), tmp = FILE + ".tmp";
+  fs.mkdirSync(path.dirname(FILE), { recursive: true });
+  if (sync) { fs.writeFileSync(tmp, data); fs.renameSync(tmp, FILE); }
+  else fs.writeFile(tmp, data, e => { if (!e) fs.rename(tmp, FILE, () => {}); });
+}
+process.on("exit", () => { if (!db && (touched || dirty.size)) try { writeAll(true); } catch {} });
 
 function cleanName(raw) {
   const name = String(raw || "").replace(/[^\p{L}\p{N}_\-]/gu, "").slice(0, 16);
