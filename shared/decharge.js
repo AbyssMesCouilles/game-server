@@ -12,7 +12,7 @@ const ZT = [
   { id: "pig", name: "Porc zombifié", hp: 150, speed: 2.4, charge: 11, dmg: 24, cd: 2600, wind: 600, reach: 1.25, score: 100, scrap: 0, xp: 20, r: 0.55, h: 1.0, barDps: 30 },
   { id: "starved", name: "L'Affamé", hp: 80, speed: 1.5, dmg: 11, cd: 1000, wind: 340, reach: 1.25, score: 70, scrap: 24, xp: 14, r: 0.4, h: 1.7, meat: 1, eat: 14, limbs: 1 },
   { id: "boss", name: "Démonteur", hp: 3200, speed: 2.5, dmg: 55, cd: 2300, wind: 700, reach: 2.8, score: 1500, scrap: 400, xp: 400, r: 1.15, h: 3.6, boss: 1 },
-  { id: "archer", name: "Archer pourri", hp: 70, speed: 1.35, dmg: 18, cd: 3300, wind: 1000, reach: 1.2, score: 110, scrap: 40, xp: 20, r: 0.4, h: 1.75, ranged: 1, limbs: 1 },
+  { id: "archer", name: "Archer pourri", hp: 70, speed: 1.35, dmg: 11, cd: 4000, wind: 1000, reach: 1.2, score: 110, scrap: 40, xp: 20, r: 0.4, h: 1.75, ranged: 1, limbs: 1 },
 ];
 const ZI = Object.fromEntries(ZT.map((t, i) => [t.id, i]));
 

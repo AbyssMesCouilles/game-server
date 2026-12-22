@@ -230,8 +230,10 @@ class Horde {
       if (best) { Z.tg = { kind: "meat", L: best }; return; }
     }
     let best = null, bd = Infinity;
+    const ob = Z.obj && !Z.gold ? this.obj : null; // escorte d'un objectif bonus : elle garde l'objectif, sans chasser
     for (const [sid, p] of this.room.state.players) {
       if (p.dead || p.spec || p.loading || (Z.obj && this.atSafeBench(p))) continue;
+      if (ob && Math.hypot(p.x - ob.x, p.z - ob.z) > ob.r + 7) continue;
       const d = Math.hypot(p.x - Z.x, p.z - Z.z) - (Z.tg && Z.tg.sid === sid ? 1.5 : 0); if (d < bd) { bd = d; best = sid; } }
     Z.tg = best ? { kind: "p", sid: best } : null;
   }
@@ -267,7 +269,17 @@ class Horde {
         if (now >= Z.draw.until) { this.shootArrow(Z, Z.draw.sid, now); Z.draw = null; this.setSt(Z, ST.IDLE); }
         continue;
       }
+      if (Z.leave) { // escorte d'un objectif terminé : elle s'en va (sans attaquer) puis disparaît
+        if (now >= Z.leaveAt || Math.hypot(Z.leave[0] - Z.x, Z.leave[1] - Z.z) < 1) { this.despawn(Z); continue; }
+        this.move(Z, Z.leave[0], Z.leave[1], Z.spd, dt); this.setSt(Z, ST.WALK); this.constrain(Z); continue;
+      }
       if (now >= (Z.retarget || 0)) { Z.retarget = now + 300 + Math.random() * 250; this.pickTarget(Z, now); }
+      if (!Z.tg && Z.obj && !Z.gold && this.obj) { // poste de garde autour de l'objectif
+        const ob = this.obj; Z.post ??= Math.random() * Math.PI * 2;
+        const gx = ob.x + Math.cos(Z.post) * (ob.r + 1.5), gz = ob.z + Math.sin(Z.post) * (ob.r + 1.5);
+        if (Math.hypot(gx - Z.x, gz - Z.z) > 0.8) { this.move(Z, gx, gz, Z.spd, dt); this.setSt(Z, ST.WALK); } else this.setSt(Z, ST.IDLE);
+        this.constrain(Z); continue;
+      }
       const tg = Z.tg; let tx, tz, p = null;
       if (tg && tg.kind === "meat") { if (tg.L.hp <= 0 || !this.lures.has(tg.L.id)) { Z.tg = null; continue; } tx = tg.L.x; tz = tg.L.z; }
       else if (tg && tg.kind === "p") { p = P.get(tg.sid); if (!p || p.dead || (Z.obj && this.atSafeBench(p))) { Z.tg = null; Z.retarget = 0; this.setSt(Z, ST.IDLE); continue; } tx = p.x; tz = p.z; }
@@ -462,7 +474,10 @@ class Horde {
     const h = this.room.history.get(sid);
     let vx = 0, vz = 0; if (h && h.length > 4) { const a = h[h.length - 5], b = h[h.length - 1], dtt = Math.max(0.05, (b.t - a.t) / 1000); vx = (b.x - a.x) / dtt; vz = (b.z - a.z) / dtt; }
     const v = 24, g = 9.8; let tx = p.x, tz = p.z; const ty = p.y + 1.05;
-    for (let i = 0; i < 2; i++) { const t = Math.hypot(tx - ox, tz - oz) / (v * 0.8); tx = p.x + vx * t * 0.7; tz = p.z + vz * t * 0.7; }
+    const lead = 0.15 + Math.random() * 0.4; // anticipation imparfaite (avant : 70 %, toujours)
+    for (let i = 0; i < 2; i++) { const t = Math.hypot(tx - ox, tz - oz) / (v * 0.8); tx = p.x + vx * t * lead; tz = p.z + vz * t * lead; }
+    // dispersion : un archer pourri vise mal, et de plus en plus mal avec la distance (rate souvent de loin)
+    { const d0 = Math.hypot(tx - ox, tz - oz), e = (0.5 + d0 * 0.065) * (Math.random() + Math.random() - 1), a = Math.random() * Math.PI * 2; tx += Math.cos(a) * e; tz += Math.sin(a) * e; }
     const dx = tx - ox, dz = tz - oz, d = Math.hypot(dx, dz), hy = ty - oy, v2 = v * v, disc = v2 * v2 - g * (g * d * d + 2 * hy * v2);
     if (disc < 0 || d < 1) return;
     const lo = Math.atan((v2 - Math.sqrt(disc)) / (g * d)), hi = Math.atan((v2 + Math.sqrt(disc)) / (g * d)), R = this.R;
@@ -720,6 +735,8 @@ class Horde {
   endObjective(ok, by, now) {
     const ob = this.obj; if (!ob) return; this.obj = null;
     Object.assign(this.S, { ot: "", op: 0, ou: 0 });
+    // l'escorte encore debout repart par sa brèche (avant : elle fonçait ensuite sur les joueurs, jusqu'à l'établi)
+    for (const Z of this.zs.values()) if (Z.obj && !Z.gold && !Z.dead) { Z.leave = D.gatePos(Z.gate ?? ob.g, this.R, 4); Z.leaveAt = now + 15000; Z.tg = null; }
     const out = { t: ob.t, ok, scrap: 0, by: "", items: [] };
     if (ok) {
       const list = this.players();

@@ -28,7 +28,8 @@ if (process.argv.includes("--build")) {
   const desk = path.join(require("os").homedir(), "Desktop", "PROTOTYPE");
   // anciens installeurs retirés (seul le dernier reste, pas de confusion)
   for (const d of [rel, desk]) { try { for (const f of fs.readdirSync(d)) if (/^PROTOTYPE_[\d.]+_x64-setup\.exe$/.test(f) && !f.includes("_" + VERSION + "_")) fs.rmSync(path.join(d, f)); } catch {} }
-  for (const f of fs.readdirSync(nsis).filter(f => f.endsWith(".exe"))) fs.copyFileSync(path.join(nsis, f), path.join(rel, f));
+  // seulement l'installeur de CETTE version (Tauri garde tous les anciens dans son dossier de compilation)
+  for (const f of fs.readdirSync(nsis).filter(f => f.endsWith(".exe") && f.includes("_" + VERSION + "_"))) fs.copyFileSync(path.join(nsis, f), path.join(rel, f));
   // Copie aussi sur le Bureau (dossier PROTOTYPE)
   try {
     fs.mkdirSync(desk, { recursive: true });

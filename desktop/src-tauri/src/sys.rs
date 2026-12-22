@@ -38,8 +38,11 @@ pub fn wait_previous() {
     use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
     let args: Vec<String> = std::env::args().collect();
     let Some(pid) = args.iter().position(|a| a == "--after").and_then(|i| args.get(i + 1)).and_then(|p| p.parse::<u32>().ok()) else { return };
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    for p in game_tree(pid) {
+    // l'ancien lanceur et son WebView2 (5 s au plus) ; PAS ce lanceur-ci : il a été lancé par l'ancien, donc il fait
+    // partie de son arbre (avant : il attendait sa propre fin, soit 10 s de relance)
+    let me = std::process::id();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    for p in game_tree(pid).into_iter().filter(|&p| p != me) {
         unsafe {
             let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, p);
             if h.is_null() { continue; }
@@ -47,7 +50,7 @@ pub fn wait_previous() {
             CloseHandle(h);
         }
     }
-    std::thread::sleep(std::time::Duration::from_millis(250)); // fichiers du profil WebView2 libérés
+    std::thread::sleep(std::time::Duration::from_millis(150)); // fichiers du profil WebView2 libérés
 }
 #[cfg(not(windows))]
 pub fn wait_previous() {}
