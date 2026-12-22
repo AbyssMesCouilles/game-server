@@ -7,7 +7,7 @@ import { net } from "./net.js";
 import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setLiteSkins } from "./character.js";
 import { BAGS, bagIcon, SKIN_STYLES, baseSkinId, skinStyleOf } from "./skins.js";
 import COATS from "../../shared/coats.json";
-import { buildLobbyStage, loadMapData, setLiteWorld, VARIANTS, getWorld, loadTextureCache, loadWorldCache } from "./world.js"; // getWorld : aussi pour précharger la carte
+import { buildLobbyStage, loadMapData, setLiteWorld, VARIANTS, getWorld, loadTextureCache, loadWorldCache, setWorldDetail } from "./world.js"; // getWorld : aussi pour précharger la carte
 // cache des images, sons, modèle et polices (service worker) : les menus se chargent depuis le disque
 if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !/[?&]nosw\b/.test(location.search)) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 // textures déjà enregistrées sur le disque : chargées dès le démarrage (en parallèle du reste)
@@ -58,6 +58,7 @@ applyUiAnim(); onSettingsChange(k => { if (k === "uiAnim") applyUiAnim(); });
 function applyGraphics() {
   const q = { shadows: gfx("shadows"), pixelRatio: settings.perfMode ? PERF.pixelRatio : gfx("res") };
   setLiteSkins(gfx("textures") < 512); setLiteWorld(!gfx("detail"));
+  const detailOn = !!settings.fxOn && !!settings.fxDetail; setWorldDetail(detailOn); game?.world.setDetail?.(detailOn); // modèles détaillés (en direct)
   if (game) { game.fx.lite = !gfx("effects"); if (game.horde) game.horde.gore.lite = game.fx.lite; game.perf = !gfx("anims"); }
   renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio, q.pixelRatio > 1 ? q.pixelRatio : 0), q.pixelRatio) * settings.renderScale / 100 * (settings.dynRes === false ? 1 : dynScale));
   renderer.setSize(innerWidth, innerHeight, false);

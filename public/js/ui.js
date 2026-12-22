@@ -100,7 +100,8 @@ function renderSettings() {
       fxSeg("fxRefl", "Sol mouillé et reflets", "cartes de pluie : flaques, ronds de pluie, reflets des lumières", [["off", "Désactivés"], ["high", "Hauts"], ["ultra", "Ultra"]]) +
       fxSeg("fxBloom", "Halo lumineux", "lumières, néons, explosions", [["off", "Désactivé"], ["high", "Haut"], ["ultra", "Ultra"]]) +
       tog("fxFlare", "Reflets d'objectif", "lens flare : lumières vives, explosions, soleil", G.fxFlare !== false) +
-      tog("fxRays", "Rayons de soleil", "cartes au ciel dégagé, face au soleil", G.fxRays !== false) : "") +
+      tog("fxRays", "Rayons de soleil", "cartes au ciel dégagé, face au soleil", G.fxRays !== false) +
+      tog("fxDetail", "Modèles détaillés", "vraies feuilles qui bougent au vent, jantes chromées, vitres réfléchissantes", !!G.fxDetail) : "") +
     `</div><aside id="gfxSide" class="gfx-side"></aside></div>` +
     `<div class="gfx-apply"><span>${draft ? `${Object.keys(draft || {}).length} modification${Object.keys(draft || {}).length > 1 ? "s" : ""} en attente` : "Aucune modification en attente"}</span><button class="btn" id="gfxCancel" ${draft ? "" : "disabled"}>Annuler</button><button class="btn primary" id="gfxApply" ${draft ? "" : "disabled"}>Appliquer</button></div>`;
   $("stab-game").innerHTML = sec("Interface") + tog("uiAnim", "Animations de l'interface", "transitions entre les menus", settings.uiAnim !== false) +

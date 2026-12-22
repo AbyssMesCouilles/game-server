@@ -1,5 +1,6 @@
 // Construction des décors : la map Playground (conteneurs) et la scène du lobby.
 import * as THREE from "three";
+import { buildDetail, disposeDetail } from "./detail.js";
 import { batchFor } from "./spriteBatch.js";
 import { Sky } from "three/addons/objects/Sky.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -149,6 +150,9 @@ export async function loadMapData(id = "conteneur", variant = null) {
 // un seul décor construit à la fois (libéré quand on change de carte : moins de mémoire)
 let built = null, liteWorld = false;
 export function setLiteWorld(on) { liteWorld = !!on; }
+/** Modèles détaillés (effets avancés) : feuilles, jantes, vitres réfléchissantes, appliqués à la carte suivante et en direct. */
+let detailWorld = false;
+export function setWorldDetail(on) { detailWorld = !!on; }
 // ---------- Cache disque du décor construit ----------
 // clé = carte (avec sa variante) + mode léger + empreinte des données de la carte + empreinte du code de construction :
 // si l'un change (mise à jour), la carte est simplement reconstruite et ré-enregistrée.
@@ -741,7 +745,15 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     let t = 0; updaters.push(dt => { t += dt; for (const s of clouds) { s.userData.a += s.userData.sp * dt; s.position.x = Math.cos(s.userData.a) * s.userData.r; s.position.z = Math.sin(s.userData.a) * s.userData.r; } for (let i = 0; i < fires.length; i++) fires[i].material.opacity = 0.4 + 0.15 * Math.sin(t * 1.7 + i * 2.3); });
   }
   update = updaters.length ? (dt, cam) => { for (const f of updaters) f(dt, cam); } : null;
-  return { update, scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP };
+  // modèles détaillés : ajoutés / retirés en direct (paramètres), vitres plus réfléchissantes
+  let detail = null;
+  const setDetail = on => {
+    if (on && !detail) { detail = buildDetail(MAP, { snow: !!TH.snow }); scene.add(detail); }
+    else if (!on && detail) { scene.remove(detail); disposeDetail(detail); detail = null; }
+    const win = lookMat("window"); if (win) { win.roughness = on ? 0.04 : 0.15; win.metalness = on ? 0.95 : 0.7; win.envMapIntensity = on ? 2.2 : 1; }
+  };
+  setDetail(detailWorld);
+  return { update, scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail };
 }
 
 // ---------- Scène du lobby ----------

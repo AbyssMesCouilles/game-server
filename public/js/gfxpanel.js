@@ -59,7 +59,7 @@ export function vramParts(v) {
     fx: v.fxOn ? px * ((aa ? 4 * 12 + 12 : 12) + (on("fxAo") || on("fxShadows") ? 4 : 0) + (on("fxRefl") ? 4 : 0) + (on("fxBloom") || v.fxFlare !== false ? 2.7 : 0) + (v.fxFlare !== false ? 0.5 : 0) + (v.fxRays !== false ? 0.5 : 0)) : 0,
     shadows: sh ? sh * sh * 4 + 4 * MB : 0,
     skins: 28 * tex * tex * 4 * 4 / 3,
-    detail: v.fxOn && v.fxDetail ? 72 * MB : 0,
+    detail: v.fxOn && v.fxDetail ? 9 * MB : 0, // ~40 000 feuilles (matrices, couleurs) + jantes
   };
 }
 const PART_LABEL = { screen: "Image et anticrénelage", fx: "Effets avancés", shadows: "Ombres", skins: "Textures des skins", detail: "Modèles détaillés", assets: "Décor, personnages, sons visuels" };
