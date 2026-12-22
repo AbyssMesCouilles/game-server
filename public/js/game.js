@@ -66,7 +66,7 @@ export class PlaygroundGame {
     this.fx = new Effects(this.scene, world.flashLight);
     this.field = new PickupField(this.scene);
     this.fx.lite = !gfx("effects"); this.perf = !gfx("anims");
-    this.keysEnabled = false; this.lookEnabled = false;
+    this.keysEnabled = false; this.lookEnabled = false; this.warmSteps = 8; // tour de préparation (voir la caméra)
     this.keys = new Set(); this.mouse = { dx: 0, dy: 0 };
     this.remotes = new Map(); this.ragdolls = new Map();
 
@@ -1506,7 +1506,10 @@ export class PlaygroundGame {
     const n = (a, b) => Math.sin(t * a) * 0.6 + Math.sin(t * b + 1.3) * 0.4;
     const shPitch = sh * 0.05 * n(37, 61), shYaw = sh * 0.05 * n(41, 53), shRoll = sh * 0.07 * n(29, 47);
 
-    const pitch = clamp(this.pitch + this.kick.pitch + shPitch + swP, -1.5, 1.5), yaw = this.yaw + shYaw + this.kick.yaw + swY;
+    // premières images, sous l'écran de chargement : un tour complet en 8 images (tout ce qui entoure le joueur est
+    // préparé par la carte graphique avant qu'il ne joue — avant : images de 90 à 110 ms en se retournant au début)
+    const warm = this.warmSteps > 0 ? this.warmSteps-- * Math.PI / 4 : 0;
+    const pitch = clamp(this.pitch + this.kick.pitch + shPitch + swP, -1.5, 1.5), yaw = this.yaw + shYaw + this.kick.yaw + swY + warm;
     const cp = Math.cos(pitch);
     const dir = (this.camDir ??= new THREE.Vector3()).set(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp);
     const right = (this.camRight ??= new THREE.Vector3()).set(-Math.cos(yaw), 0, Math.sin(yaw));

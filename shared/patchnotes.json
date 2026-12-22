@@ -71,7 +71,9 @@
         "Plus de saccade à la première apparition d'un skin (néon, glitch, golem…) ou d'un revêtement d'arme : tout est préparé à l'avance, en fond.",
         "Enchaîner les parties ne recompile plus les shaders : chargement d'une carte déjà jouée ~40 % plus rapide, sans à-coup au début.",
         "Salon plus léger : arrivée ~0,2 s plus rapide, casier et quêtes jusqu'à 30× plus rapides à afficher, plus d'image figée en parcourant la boutique et le casier.",
-        "Animation des personnages deux fois plus légère pour le processeur (bras, mains et doigts sur l'arme, poses des zombies), au millimètre près la même : plus de FPS quand il y a beaucoup de monde."
+        "Animation des personnages deux fois plus légère pour le processeur (bras, mains et doigts sur l'arme, poses des zombies), au millimètre près la même : plus de FPS quand il y a beaucoup de monde.",
+        "Plus de saccade au début des parties (jusqu'à ~120 ms, Décharge comprise) : l'écran de chargement reste jusqu'à ce que la carte graphique ait vraiment fini, et le décor tout autour de toi est préparé avant que tu joues.",
+        "Salon : plus d'image figée juste après l'arrivée (jusqu'à 365 ms), et la carte choisie se prépare 2× plus vite."
       ]
     },
     {
@@ -120,7 +122,8 @@
         "Quitter une partie pouvait échouer et bloquer le retour au salon.",
         "L'inventaire ne s'affichait plus avec un fumigène, un cocktail Molotov ou de la viande en main.",
         "Les messages reçus pendant le chargement d'une carte (apparition, déblocages) ne sont plus perdus.",
-        "Création des écrans de chargement : le salon ne se fige plus et ~30 Mo de mémoire graphique ne restent plus pris pour chacun."
+        "Création des écrans de chargement : le salon ne se fige plus et ~30 Mo de mémoire graphique ne restent plus pris pour chacun.",
+        "Le jeu a maintenant son icône dans l'onglet du navigateur."
       ]
     }
   ],

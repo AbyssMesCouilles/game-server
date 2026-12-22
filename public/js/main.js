@@ -40,6 +40,9 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: !settings.perfMode
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// lu maintenant, carte graphique au repos (et gardé par three.js) : plus tard, la première texture le lisait pendant
+// une compilation de shaders et attendait qu'elle finisse (mesuré : 340 ms d'image figée au salon)
+renderer.capabilities.getMaxAnisotropy();
 const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.05, 500);
 
 /** Mode performance (petits PC) : moins de pixels, pas d'ombres ni d'anticrénelage, moins de particules et de décor
@@ -141,8 +144,8 @@ function launchStep(label, percent) {
   show("splashProgress", false);
   show("splashBtn");
   driveFrames();
-  // skins et revêtements à essayer au casier : compilés en fond (~45 ms de préparation, juste après l'affichage du bouton)
-  (window.requestIdleCallback || setTimeout)(() => warmVariants(renderer, lobby.scene, camera), { timeout: 400 });
+  // skins et revêtements à essayer au casier : préparés par petits morceaux pendant les temps libres, compilés en fond
+  warmVariants(renderer, lobby.scene, camera, true);
 })();
 
 $("splashBtn").onclick = () => {
@@ -1525,8 +1528,17 @@ async function enterGame(room) {
   audio.stopMusic(); audio.startAmbience(); audio.play("spawn");
   glProgress(0.6);
   game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId }); performance.mark("g:ready"); glProgress(0.9);
-  // visible pour les autres seulement après 2 images réellement dessinées (décor, textures et shaders prêts)
-  { const g0 = game, f0 = game.frame || 0, t0 = performance.now(); const wait = () => { if (game !== g0) return; if ((game.frame || 0) - f0 >= 3 || performance.now() - t0 > 4000) hideGameLoading(); else setTimeout(wait, 16); }; setTimeout(wait, 16); }
+  // écran de chargement retiré quand la carte graphique a VRAIMENT fini : tour de préparation dessiné (8 directions,
+  // voir game.warmSteps), puis barrière GPU franchie (shaders, textures et tampons envoyés au chargement tous traités).
+  // Avant : retiré après 3 images, la carte graphique travaillait encore → images de 90 à 110 ms au début de la partie.
+  { const g0 = game, f0 = game.frame || 0, t0 = performance.now(), gl = renderer.getContext(); let fence = null;
+    const wait = () => {
+      if (game !== g0) return;
+      const drawn = (game.frame || 0) - f0 >= 3 && !(game.warmSteps > 0);
+      if (drawn && !fence) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
+      const done = fence && gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED;
+      if (done || performance.now() - t0 > 5000) { if (fence) gl.deleteSync(fence); game.warmSteps = 0; hideGameLoading(); } else setTimeout(wait, 16);
+    }; setTimeout(wait, 16); }
   $("hudMap").textContent = "· " + (room.state.map === "decharge" ? "La Décharge" : mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
   document.querySelector(".hud-mode").firstChild.textContent = room.state.mode === "decharge" ? "DÉCHARGE " : "PLAYGROUND ";
   game.rtt = ping || 120; applyGraphics(); // niveaux détaillés (ombres, distance d'affichage…) appliqués à la carte

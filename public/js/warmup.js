@@ -25,13 +25,24 @@ function sendTextures(renderer) {
   later(step);
 }
 
-function build() {
-  const group = new THREE.Group(), box = new THREE.BoxGeometry(0.1, 0.1, 0.1);
-  group.name = "préchauffage";
-  for (const id of SKIN_SAMPLES) { const ch = new Character(); ch.setSkin(id); ch.update(0.016); group.add(ch.root); }
-  for (const c of COATS) { const m = coatMaterial(c.id); if (!m) continue; const mesh = new THREE.Mesh(box, m); mesh.castShadow = true; group.add(mesh); }
-  group.position.set(0, -80, 0); group.updateMatrixWorld(true);
-  return group;
+// Gardien construit par petits morceaux : un personnage par temps libre au salon (avant : ~60 ms d'un bloc, juste
+// quand le bouton « Jouer » apparaît) ; d'un coup si une partie le demande avant la fin (derrière l'écran de chargement).
+let group = null, steps = null, next = 0, waiting = [];
+function buildSteps() {
+  group = new THREE.Group(); group.name = "préchauffage"; group.position.set(0, -80, 0);
+  steps = [...SKIN_SAMPLES.map(id => () => { const ch = new Character(); ch.setSkin(id); ch.update(0.016); group.add(ch.root); }),
+    () => { const box = new THREE.BoxGeometry(0.1, 0.1, 0.1); for (const c of COATS) { const m = coatMaterial(c.id); if (!m) continue; const mesh = new THREE.Mesh(box, m); mesh.castShadow = true; group.add(mesh); } }];
+}
+function finish() { group.updateMatrixWorld(true); keeper = group; for (const f of waiting.splice(0)) f(keeper); return keeper; }
+function buildNow() { if (keeper) return keeper; if (!steps) buildSteps(); while (next < steps.length) steps[next++](); return finish(); }
+function buildLater(done) {
+  if (keeper) return done(keeper);
+  waiting.push(done); if (steps) return; buildSteps();
+  const later = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 1500 }) : f => setTimeout(f, 30);
+  const step = d => { if (keeper) return; const end = performance.now() + Math.min(8, d?.timeRemaining?.() || 8);
+    do steps[next++](); while (next < steps.length && performance.now() < end);
+    if (next < steps.length) later(step); else finish(); };
+  later(step);
 }
 
 /** Image rendue hors écran (portrait, écran de chargement) : ses shaders sont d'abord compilés en parallèle, sans figer le
@@ -45,15 +56,16 @@ export async function compileOffscreen(renderer, scene, camera, target, prep) {
   await job.catch(() => {});
 }
 
-/** Compile (en parallèle, sans attendre) les variantes pour cette scène ; une seule fois par scène. */
-export function warmVariants(renderer, scene, camera) {
+/** Compile (en parallèle, sans attendre) les variantes pour cette scène ; une seule fois par scène.
+ *  `lazy` : le gardien se construit pendant les temps libres (salon) au lieu d'un coup (chargement d'une partie). */
+export function warmVariants(renderer, scene, camera, lazy = false) {
   if (!renderer?.compileAsync || !scene || warmed.has(scene)) return;
   warmed.add(scene);
-  try {
-    if (!keeper) { const t0 = performance.now(); keeper = build(); performance.measure?.("préchauffage des variantes", { start: t0 }); }
-    renderer.compileAsync(keeper, camera, scene).catch(() => {});
-    keeper.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
-      for (const m of ms) for (const k of TEX_KEYS) { const t = m[k]; if (t?.isTexture && !sentTex.has(t)) { sentTex.add(t); queue.push(t); } } });
+  const go = k => { try {
+    renderer.compileAsync(k, camera, scene).catch(() => {});
+    k.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      for (const m of ms) for (const key of TEX_KEYS) { const t = m[key]; if (t?.isTexture && !sentTex.has(t)) { sentTex.add(t); queue.push(t); } } });
     sendTextures(renderer);
-  } catch (e) { console.warn("préchauffage des variantes", e); }
+  } catch (e) { console.warn("préchauffage des variantes", e); } };
+  try { if (lazy) buildLater(go); else go(buildNow()); } catch (e) { console.warn("préchauffage des variantes", e); }
 }

@@ -20,11 +20,14 @@ export async function loadTextureCache() {
 }
 function canvasTex(w, h, draw, repeatX = 1, repeatY = 1, srgb = true) {
   const c = document.createElement("canvas"); c.width = w; c.height = h;
+  // dessin en mémoire vive, pas sur la carte graphique : son enregistrement sur le disque (toBlob) n'attend plus le GPU
+  // (avant : ~120 ms d'image figée juste après un chargement, quand la carte graphique compilait encore les shaders)
+  const g2 = c.getContext("2d", { willReadFrequently: true });
   const key = TEXKEY ? TEXKEY + "@" + w + "x" + h : null; TEXKEY = null;
   const bmp = key && TEXDISK.get(key);
-  if (bmp) c.getContext("2d").drawImage(bmp, 0, 0); // déjà sur le disque : on recopie l'image au lieu de la redessiner
+  if (bmp) g2.drawImage(bmp, 0, 0); // déjà sur le disque : on recopie l'image au lieu de la redessiner
   else {
-    draw(c.getContext("2d"), w, h);
+    draw(g2, w, h);
     if (key) (window.requestIdleCallback || setTimeout)(() => c.toBlob(b => { if (b) { cachePut("tex", TEXV + key, b); createImageBitmap(b).then(x => TEXDISK.set(key, x)).catch(() => {}); } }, "image/png"), { timeout: 4000 });
   }
   const t = new THREE.CanvasTexture(c);
@@ -35,12 +38,26 @@ function canvasTex(w, h, draw, repeatX = 1, repeatY = 1, srgb = true) {
 /** Texture procédurale gardée d'une partie à l'autre (avant : redessinée à chaque entrée en jeu, ~50 ms pour le sol de 1024²). */
 const TEXMEMO = new Map();
 function memoTex(key, make) { let t = TEXMEMO.get(key); if (!t) { TEXKEY = "memo:" + key; t = make(); TEXKEY = null; TEXMEMO.set(key, t); } return t.clone(); } // copie : même image (dessinée une fois), réglages propres (répétition des murs…)
+/** Grain : n petits rectangles (1 à 3 px) noirs ou blancs semi-transparents. Écrits directement dans les pixels, avec
+ *  la même couverture des bords que le canvas (avant : un fillRect par grain, jusqu'à 80 000 par texture, ~170 ms). */
 function speckle(g, w, h, n, alpha, light = false) {
+  const img = g.getImageData(0, 0, w, h), d = img.data, v = light ? 255 : 0;
   for (let i = 0; i < n; i++) {
-    const v = light ? 255 : 0;
-    g.fillStyle = `rgba(${v},${v},${v},${Math.random() * alpha})`;
-    g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2);
+    const a = Math.round(Math.random() * alpha * 255) / 255; // alpha d'une couleur de canvas : 8 bits
+    const x0 = Math.random() * w, y0 = Math.random() * h, x1 = Math.min(w, x0 + 1 + Math.random() * 2), y1 = Math.min(h, y0 + 1 + Math.random() * 2);
+    if (a <= 0) continue;
+    for (let py = Math.floor(y0); py < y1; py++) {
+      const cy = Math.min(py + 1, y1) - Math.max(py, y0);
+      for (let px = Math.floor(x0); px < x1; px++) {
+        const k = a * cy * (Math.min(px + 1, x1) - Math.max(px, x0)), o = (py * w + px) * 4; // part du pixel couverte
+        // mélange « par-dessus » du canvas (exact aussi sur un fond transparent)
+        const ad = d[o + 3] / 255, oa = k + ad * (1 - k); if (oa <= 0) continue;
+        const keep = ad * (1 - k) / oa, add = v * k / oa;
+        d[o] = d[o] * keep + add; d[o + 1] = d[o + 1] * keep + add; d[o + 2] = d[o + 2] * keep + add; d[o + 3] = oa * 255;
+      }
+    }
   }
+  g.putImageData(img, 0, 0);
 }
 
 const texCache = new Map();

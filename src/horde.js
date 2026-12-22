@@ -110,6 +110,9 @@ class Horde {
     if ((this.tickN = (this.tickN || 0) + 1) % 15 === 0) this.checkDefeat();
   }
   startWave(n, now) {
+    // mode niveaux : 5 vagues seulement (avant : une pause après la dernière — objectif bonus — lançait une 6e vague
+    // inexistante et la boucle de la partie plantait à chaque tick)
+    if (this.lvl && n > D.WAVES) return this.finish(true);
     const S = this.S; S.wave = n; S.phase = "wave"; this.mul = D.waveMul(this.lvl, n);
     const comp = D.waveOf(this.lvl, n), np = Math.max(1, this.players().length), more = 1 + 0.35 * (np - 1), list = [];
     for (const [k, c] of Object.entries(comp)) if (k !== "boss") for (let i = 0; i < Math.round(c * more); i++) list.push(k);
