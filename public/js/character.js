@@ -5,7 +5,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { makeItem } from "./items.js";
-import { specialTracks } from "./specialTracks.js";
+import { specialTracks, DROP } from "./specialTracks.js";
+import { faceTarget, easeFace, applyFace, newFace, EXPR } from "./faces.js";
 import { stageEffects, stagePose } from "./stageEmotes.js";
 import WDATA from "../../shared/weapons.json";
 const WDEF = WDATA.weapons;
@@ -294,10 +295,10 @@ const MOVING = new Set(["walk", "run", "sprint", "jump", "fall", "climb", "crouc
 const V = (x, y, z) => new THREE.Vector3(x, y, z).normalize();
 const smooth = t => t * t * (3 - 2 * t);
 
-function emotePose(id, t, bass = 0) {
+function emotePose(id, t, bass = 0, hit = 0) {
   const s = Math.sin, c = Math.cos, D = EMOTE_DUR[id] || 2, inn = smooth(Math.min(1, t / 0.3)), out = smooth(Math.min(1, Math.max(0, D - t) / 0.35)), env = inn * out;
   const special = stagePose[id];
-  if (special) return special(t, V, env, bass);
+  if (special) return special(t, V, env, bass, hit);
   const mix = (a, b, k) => a.clone().lerp(b, k).normalize(); // passe d'une position à l'autre (élan, puis retour au repos)
   const RR = V(-0.22, -0.95, 0.15), RF = V(-0.05, -0.85, 0.5), LR = V(0.22, -0.95, 0.15), LF = V(0.05, -0.85, 0.5);
   switch (id) {
@@ -932,7 +933,7 @@ export class Character {
       if (hadMaps[0] !== !!m.map || hadMaps[1] !== !!m.emissiveMap) m.needsUpdate = true;
     }
     // modèle entièrement différent : formes fixées sur les os, la tenue d'origine est masquée
-    if (this.model) { for (const m of this.model.meshes) { m.removeFromParent(); if (!m.geometry.userData.shared) m.geometry.dispose(); } for (const m of this.model.materials) m.dispose(); this.model = null; } // géométries du modèle partagées entre personnages : gardées
+    if (this.model) { for (const n of this.model.nodes || []) n.removeFromParent(); for (const m of this.model.meshes) { m.removeFromParent(); if (!m.geometry.userData.shared) m.geometry.dispose(); } for (const m of this.model.materials) m.dispose(); this.model = null; } // géométries du modèle partagées entre personnages : gardées
     const body = this.bodyMeshes ||= (() => { const l = []; this.pivot.traverse(o => { if (o.isSkinnedMesh) l.push(o); }); return l; })();
     if (s.model && this.bones?.Hips) { this.model = buildModel(s.model, this.bones); for (const b of body) b.visible = !this.model; }
     else for (const b of body) b.visible = true;
@@ -960,6 +961,21 @@ export class Character {
     // accessoires : chapeaux, casques, sac… (purement visuels : la hitbox ne change pas)
     for (const a of this.accessories || []) a.removeFromParent();
     this.accessories = (s.acc || []).map(n => { const g = buildAccessory(n, s); this.root.add(g); return g; });
+  }
+  /** Visage (skins qui en ont un) : expression de l'emote en cours ou du soin, clignements. Hors emote en partie, rien
+   *  n'est calculé (visage neutre, aucun coût) ; au salon (perso.blinks), les yeux clignent naturellement. */
+  updateFace(dt) {
+    const F = this.model.face, o = this.overlay, heal = this.healPoseCur?.mouth || 0;
+    const live = !!o || heal > 0 || (this.blinks && !this.lod);
+    if (!live && !F.busy) return;
+    const cur = F.cur ||= newFace(), t = (F.t = (F.t || 0) + dt);
+    const rest = easeFace(cur, o ? faceTarget(o.id, o.t, o.hit || 0, DROP) : EXPR.neutral, Math.min(1, dt * 12));
+    // clignement toutes les 2 à 6 s (0,14 s)
+    if (live && (F.blinkAt == null || t > F.blinkAt + 0.14)) F.blinkAt = t + (F.blinkAt == null ? 1 : 2) + Math.random() * 4;
+    const blink = live && t > F.blinkAt ? Math.sin(Math.min(1, (t - F.blinkAt) / 0.14) * Math.PI) : 0;
+    const beat = o?.id === "watchawatcha" ? (o.hit || 0) * 0.5 : 0; // coups de basse : la bouche s'ouvre en rythme
+    applyFace(F, cur, t, blink, heal * 0.9 + beat);
+    F.busy = live || rest > 0.004 || blink > 0; // revient au neutre, puis plus rien
   }
   /** Les accessoires suivent la tête / le buste (repère calculé à partir des os). */
   updateAccessories() {
@@ -1173,6 +1189,7 @@ export class Character {
       const o = this.overlay;
       o.t = o.clock?.() ?? o.t + dt;
       if (o.bass) o.level = (o.level || 0) + ((o.bass[Math.floor(o.t * 50)] || 0) - (o.level || 0)) * Math.min(1, dt * 32);
+      if (o.hits) { const f = o.t * 50, i = Math.floor(f), a = o.hits[i] || 0; o.hit = a + ((o.hits[i + 1] || 0) - a) * (f - i); } // coups de basse (headbang)
       if (o.t > EMOTE_DUR[o.id]) this.cancelEmote();
     }
     if (this.starFx) this.updateStarFx(dt);
@@ -1243,7 +1260,7 @@ export class Character {
     }
 
     // Corps entier : emote, accroupi, glissade, réception, inclinaison, réaction aux coups
-    const pose = this.overlay ? emotePose(this.overlay.id, this.overlay.t, this.overlay.level) : null;
+    const pose = this.overlay ? emotePose(this.overlay.id, this.overlay.t, this.overlay.level, this.overlay.hit) : null;
     const landDip = this.landT >= 0 ? Math.sin(Math.min(1, this.landT / 0.35) * Math.PI) * (0.08 + 0.17 * this.landK) : 0;
     this.lean += ((this.leanTarget || 0) - this.lean) * Math.min(1, dt * 6);
     this.roll += ((this.rollTarget || 0) - this.roll) * Math.min(1, dt * 6);
@@ -1305,10 +1322,7 @@ export class Character {
     else if (this.airW > 0.01) { p = this.state === "fall" && this.airT > 0.8 ? fallPose(this.airT) : jumpPose(this.airT); w = this.airW * 0.85; }
     else if (this.healW > 0.01) { p = this.healing ? healPose(this.healT, this.healing) : null; w = this.healW; }
     this.healPoseCur = this.healing && p && this.healW > 0.01 ? p : null;
-    if (this.model?.mouth) { // bouche qui s'ouvre (skins avec visage)
-      const m = this.model.mouth, o = this.healPoseCur?.mouth || 0, h = m.geometry.parameters?.height || 0.01;
-      m.scale.y = 1 + o * 5; m.position.y = m.userData.y0 - o * h * 2.2;
-    }
+    if (this.model?.face) this.updateFace(dt); // expressions (skins avec visage)
     this.applyBones(p, w);
     this.updateAccessories();
     if (this.emoteFx) { if (this.overlay?.id === this.emoteFx.id) this.emoteFx.update(this.overlay.t, dt); else { this.emoteFx.dispose(); this.emoteFx = null; } } // accessoires d'emote (après la pose : collés aux mains)

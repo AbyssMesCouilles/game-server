@@ -130,7 +130,7 @@ function launchStep(label, percent) {
   await Promise.all([loadMapData(), loadCharacterAssets(p => launchStep("Chargement des personnages", 8 + Math.round(p * 42)))]);
   launchStep("Préparation du salon", 55);
   lobby = buildLobbyStage();
-  lobbyChar = new Character(); lobbyChar.root.position.y = .12; lobbyChar.root.rotation.y = -0.35; lobby.scene.add(lobbyChar.root);
+  lobbyChar = new Character(); lobbyChar.blinks = true; lobbyChar.root.position.y = .12; lobbyChar.root.rotation.y = -0.35; lobby.scene.add(lobbyChar.root);
   applyGraphics();
   // shaders du salon compilés en parallèle pendant la connexion (avant : ~135 ms d'image figée au premier affichage)
   const lobbyShaders = renderer.compileAsync ? renderer.compileAsync(lobby.scene, camera).catch(() => {}) : null;
@@ -1405,7 +1405,7 @@ function syncLobbyMembers() {
   shown.forEach((m, i) => {
     let lm = lobbyMembers.get(m.id);
     if (!lm) {
-      lm = { char: new Character(m.skin || "default"), label: document.createElement("div"), offline: null };
+      lm = { char: new Character(m.skin || "default"), label: document.createElement("div"), offline: null }; lm.char.blinks = true;
       lm.label.className = "lobby-name"; $("lobbyNames").appendChild(lm.label); lobby.scene.add(lm.char.root); lobbyMembers.set(m.id, lm);
       if (m.online) lm.char.playEmote("wave");
     }
@@ -1694,7 +1694,7 @@ addEventListener("mouseup", () => { if (lobbyDrag.on) { lobbyDrag.on = false; do
 // ---------- Souris capturée / clavier ----------
 // ?debug dans l'adresse : joue sans capture de la souris (tests) et expose window.__dbg
 const DEBUG = new URLSearchParams(location.search).has("debug");
-if (DEBUG) window.__dbg = { seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
+if (DEBUG) window.__dbg = { seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, get lobbyChar() { return lobbyChar; }, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
   // photo « vue drone » d'une carte (outil de dev : envoyée au serveur local qui l'enregistre en JPEG)
   async drone(id, variant = null) {
     const M = await loadMapData(id, variant), w = getWorld(renderer, M), sc = w.scene, half = M.half || 40;

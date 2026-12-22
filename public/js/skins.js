@@ -412,7 +412,7 @@ const SIG_SCALE = [...new Set([...SEGS.map(x => x[0]), "Head", "LeftHand", "Righ
 const SIG_LEN = SEGS.map(x => x[1]);
 export function buildModel(name, bones) {
   const M = MODELS[name]; if (!M) return null;
-  const mats = new Map(), meshes = []; let mouth = null;
+  const mats = new Map(), meshes = [], nodes = []; let face = null;
   const mat = col => { if (!mats.has(col)) mats.set(col, new THREE.MeshStandardMaterial({ color: col, roughness: M.rough ?? 0.6, metalness: M.metal || 0.05 })); return mats.get(col); };
   const sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
   // Géométries partagées par tous les personnages qui portent ce modèle (avant : chacun refaisait et renvoyait à la
@@ -456,36 +456,55 @@ export function buildModel(name, bones) {
     const h = addTo(head, g, j.col, { pos: new THREE.Vector3(0, (j.oy || 0.1) / s, 0) }); if (j.sy) h.scale.y = j.sy;
     const at = (x, y, z) => new THREE.Vector3(x / s, (j.oy + y) / s, z / s);
     const glow = c => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.5 });
-    if (M.eyes) for (const x of [-0.05, 0.05]) addTo(head, () => new THREE.BoxGeometry(0.05 / s, 0.025 / s, 0.02 / s), M.eyes, { pos: at(x, 0.02, j.a * 0.95), material: glow(M.eyes) });
+    // ---- visage : petits os (yeux, sourcils, bouche) que les expressions font bouger (voir faces.js) ----
+    const v = (x, y, z) => new THREE.Vector3(x / s, y / s, z / s);
+    const bone = (parent, pos) => { const b = new THREE.Bone(); b.name = "visage"; b.position.copy(pos); parent.add(b); nodes.push(b); return b; };
+    const flat = m => { m.castShadow = false; return m; }; // détail collé au visage : son ombre portée ne se voit pas (un dessin de moins)
+    const rig = { s, eyes: [], pupils: [], brows: [], mouth: null };
+    const eyeBone = pos => { const e = bone(head, pos); rig.eyes.push(e); return e; }; // l'œil se ferme en s'écrasant
+    // bouche en trois morceaux (milieu + deux coins sur leurs os) : sourire, moue, bouche ouverte, en O, dents
+    const mouthOn = (pos, col, material, w = 0.045, h = 0.01) => {
+      const p = bone(head, pos), r = Math.min(0.004, h * 0.4) / s;
+      flat(addTo(p, () => new RoundedBoxGeometry(w * 0.52 / s, h / s, 0.012 / s, 2, r), col, { material }));
+      const corners = [-1, 1].map(side => { const c = bone(p, v(side * w * 0.24, 0, 0)); flat(addTo(c, () => new RoundedBoxGeometry(w * 0.28 / s, h * 0.9 / s, 0.012 / s, 2, r), col, { pos: v(side * w * 0.12, 0, 0), material })); return c; });
+      const teeth = flat(addTo(p, () => new RoundedBoxGeometry(w * 0.5 / s, h * 0.55 / s, 0.004 / s, 1, 0.001 / s), "#f2efe6", { pos: v(0, 0, 0.0065) })); teeth.visible = false;
+      rig.mouth = { p, mid: p.children[0], corners, teeth, y0: p.position.y, h };
+    };
+    if (M.eyes) for (const x of [-0.05, 0.05]) flat(addTo(eyeBone(at(x, 0.02, j.a * 0.95)), () => new THREE.BoxGeometry(0.05 / s, 0.025 / s, 0.02 / s), M.eyes, { material: glow(M.eyes) }));
+    if (M.eyes && !M.face) mouthOn(at(0, -0.055, j.a * 0.95), M.eyes, glow(M.eyes), 0.07, 0.012); // robots, golem : bouche lumineuse
     if (M.visor) addTo(head, () => new THREE.SphereGeometry(j.a * 1.01 / s, 16, 10, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.3, Math.PI * 0.35), M.visor, { pos: at(0, 0, 0.012), material: new THREE.MeshStandardMaterial({ color: M.visor, metalness: 0.9, roughness: 0.15 }) });
-    if (M.pumpkin) { addTo(head, () => new THREE.CylinderGeometry(0.02 / s, 0.025 / s, 0.06 / s, 6), "#3a6a2a", { pos: at(0, j.a * 0.85, 0) }); for (const x of [-0.05, 0.05]) addTo(head, () => new THREE.ConeGeometry(0.025 / s, 0.03 / s, 3), "#201008", { pos: at(x, 0.03, j.a * 0.92), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) }); }
+    if (M.pumpkin) { addTo(head, () => new THREE.CylinderGeometry(0.02 / s, 0.025 / s, 0.06 / s, 6), "#3a6a2a", { pos: at(0, j.a * 0.85, 0) }); for (const x of [-0.05, 0.05]) flat(addTo(eyeBone(at(x, 0.03, j.a * 0.92)), () => new THREE.ConeGeometry(0.025 / s, 0.03 / s, 3), "#201008", { quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) }));
+      mouthOn(at(0, -0.035, j.a * 0.94), "#201008", null, 0.09, 0.016); }
     if (M.hair) { // tête carrée : bloc de cheveux ; tête ronde : calotte qui épouse le crâne (avant : un gros cube posé dessus)
       if (j.shape === "box") addTo(head, () => new THREE.BoxGeometry((j.a + 0.02) / s, 0.06 / s, ((j.b || j.a) + 0.02) / s), M.hair, { pos: at(0, (j.h || j.a) / 2, -0.005) });
       else if (!M.face?.hair) addTo(head, () => new THREE.SphereGeometry(j.a * 1.05 / s, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.4), M.hair, { pos: at(0, 0.01, -0.012) }); }
     if (M.portholes) for (const [x, z, ry] of [[0, j.a * 0.92, 0], [j.a * 0.92, 0, Math.PI / 2], [-j.a * 0.92, 0, -Math.PI / 2]]) addTo(head, () => new THREE.CylinderGeometry(0.06 / s, 0.06 / s, 0.03 / s, 14), "#1a2a3a", { pos: at(x, 0, z), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, ry, 0, "YXZ")), material: new THREE.MeshStandardMaterial({ color: "#1a2a3a", metalness: 0.8, roughness: 0.1 }) });
     if (M.ears) for (const x of [-0.11, 0.11]) addTo(head, () => new THREE.SphereGeometry(0.055 / s, 10, 8), M.ears, { pos: at(x, 0.13, 0) });
-    if (M.carrot) { addTo(head, () => new THREE.ConeGeometry(0.025 / s, 0.14 / s, 8), "#f07a1a", { pos: at(0, 0, j.a + 0.06), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) }); for (const x of [-0.05, 0.05]) addTo(head, () => new THREE.SphereGeometry(0.018 / s, 6, 5), "#111111", { pos: at(x, 0.05, j.a * 0.92) }); addTo(head, () => new THREE.CylinderGeometry(0.1 / s, 0.11 / s, 0.12 / s, 14), "#151515", { pos: at(0, j.a + 0.04, 0) }); }
-    if (M.bigEyes) for (const x of [-0.06, 0.06]) addTo(head, () => new THREE.SphereGeometry(0.045 / s, 10, 8), "#0a0a0a", { pos: at(x, 0.04, j.a * 0.85), material: new THREE.MeshStandardMaterial({ color: "#050505", roughness: 0.05, metalness: 0.6 }) }).scale.set(1, 1.4, 0.5);
+    if (M.carrot) { addTo(head, () => new THREE.ConeGeometry(0.025 / s, 0.14 / s, 8), "#f07a1a", { pos: at(0, 0, j.a + 0.06), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) }); for (const x of [-0.05, 0.05]) flat(addTo(eyeBone(at(x, 0.05, j.a * 0.92)), () => new THREE.SphereGeometry(0.018 / s, 6, 5), "#111111")); mouthOn(at(0, -0.035, j.a * 0.95), "#151515", null, 0.06, 0.012); addTo(head, () => new THREE.CylinderGeometry(0.1 / s, 0.11 / s, 0.12 / s, 14), "#151515", { pos: at(0, j.a + 0.04, 0) }); }
+    if (M.bigEyes) { for (const x of [-0.06, 0.06]) flat(addTo(eyeBone(at(x, 0.04, j.a * 0.85)), () => new THREE.SphereGeometry(0.045 / s, 10, 8), "#0a0a0a", { material: new THREE.MeshStandardMaterial({ color: "#050505", roughness: 0.05, metalness: 0.6 }) })).scale.set(1, 1.4, 0.5);
+      mouthOn(at(0, -0.075, j.a * 0.9), "#1c3a1c", null, 0.035, 0.008); }
     if (M.screen) { addTo(head, () => new THREE.BoxGeometry(0.24 / s, 0.17 / s, 0.02 / s), M.screen, { pos: at(-0.02, 0.0, j.b * 0.5 + 0.005), material: glow(M.screen) }); }
     if (M.antenna) for (const x of [-0.05, 0.05]) addTo(head, () => new THREE.CylinderGeometry(0.006 / s, 0.006 / s, 0.18 / s, 4), "#222222", { pos: at(x, 0.2, 0), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, x * 8)) });
     if (M.slit) addTo(head, () => new THREE.BoxGeometry(0.2 / s, 0.025 / s, 0.02 / s), "#050505", { pos: at(0, 0.03, j.a * 0.98), material: new THREE.MeshBasicMaterial({ color: "#050505" }) });
     if (M.plume) addTo(head, () => new THREE.BoxGeometry(0.03 / s, 0.16 / s, 0.22 / s), M.plume, { pos: at(0, 0.24, -0.03) });
     if (M.wraps) for (let k = 0; k < 5; k++) { const y = -0.075 + k * 0.038, rr = Math.sqrt(Math.max(0.0004, j.a * j.a - (y / (j.sy || 1)) ** 2)) * 1.03; // bandes qui épousent la tête (avant : anneaux qui flottaient au-dessus)
       addTo(head, () => new THREE.TorusGeometry(rr / s, 0.011 / s, 4, 20), M.wraps, { pos: at(0, y, 0), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2 + (k % 2 ? 0.12 : -0.1), 0, 0)) }); }
-    if (M.sockets) { for (const x of [-0.045, 0.045]) addTo(head, () => new THREE.SphereGeometry(0.03 / s, 8, 6), "#0a0a0a", { pos: at(x, 0.02, j.a * 0.85), material: new THREE.MeshBasicMaterial({ color: "#0a0a0a" }) }); addTo(head, () => new THREE.BoxGeometry(0.08 / s, 0.03 / s, 0.02 / s), "#0a0a0a", { pos: at(0, -0.07, j.a * 0.85), material: new THREE.MeshBasicMaterial({ color: "#0a0a0a" }) }); }
+    if (M.sockets) { const dark = new THREE.MeshBasicMaterial({ color: "#0a0a0a" }); for (const x of [-0.045, 0.045]) flat(addTo(eyeBone(at(x, 0.02, j.a * 0.85)), () => new THREE.SphereGeometry(0.03 / s, 8, 6), "#0a0a0a", { material: dark })); mouthOn(at(0, -0.07, j.a * 0.85), "#0a0a0a", dark, 0.08, 0.03); }
     if (M.helmet) { addTo(head, () => new THREE.SphereGeometry(j.a * 1.15 / s, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.helmet, { pos: at(0, 0.03, -0.01) }); addTo(head, () => new THREE.CylinderGeometry(j.a * 1.45 / s, j.a * 1.45 / s, 0.015 / s, 16), M.helmet, { pos: at(0, 0.03, -0.03) }); }
-    if (M.beak) { addTo(head, () => new THREE.ConeGeometry(0.035 / s, 0.1 / s, 8), M.beak, { pos: at(0, -0.01, j.a + 0.03), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) }); for (const x of [-0.05, 0.05]) addTo(head, () => new THREE.SphereGeometry(0.03 / s, 8, 6), M.face, { pos: at(x, 0.04, j.a * 0.85) }); }
+    if (M.beak) { addTo(head, () => new THREE.ConeGeometry(0.035 / s, 0.1 / s, 8), M.beak, { pos: at(0, -0.01, j.a + 0.03), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) }); for (const x of [-0.05, 0.05]) flat(addTo(eyeBone(at(x, 0.04, j.a * 0.85)), () => new THREE.SphereGeometry(0.03 / s, 8, 6), M.face)); }
     if (M.horns) for (const x of [-0.07, 0.07]) addTo(head, () => new THREE.ConeGeometry(0.025 / s, 0.1 / s, 8), M.horns, { pos: at(x, 0.13, 0.02), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -x * 4)) });
     if (M.face) { // visage : yeux (blanc + pupille), sourcils, nez, bouche, oreilles
       const z = j.a * 0.9, F = M.face, white = new THREE.MeshStandardMaterial({ color: "#f4f2ee", roughness: 0.3 }), pupil = new THREE.MeshStandardMaterial({ color: F.eyes || "#2a1a10", roughness: 0.2 });
       for (const x of [-0.042, 0.042]) {
-        addTo(head, () => new THREE.SphereGeometry(0.022 / s, 12, 10), "#fff", { pos: at(x, 0.025, z - 0.01), material: white }).scale.set(1, 0.8, 0.6);
-        addTo(head, () => new THREE.SphereGeometry(0.011 / s, 10, 8), "#000", { pos: at(x, 0.025, z + 0.002), material: pupil });
-        addTo(head, () => new RoundedBoxGeometry(0.04 / s, 0.008 / s, 0.012 / s, 2, 0.003 / s), F.brow || "#3a2a1a", { pos: at(x, 0.058, z - 0.004), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, x > 0 ? -(F.angry || 0.1) : (F.angry || 0.1))) });
+        const eye = eyeBone(at(x, 0.025, z - 0.004));
+        flat(addTo(eye, () => new THREE.SphereGeometry(0.022 / s, 12, 10), "#fff", { pos: v(0, 0, -0.006), material: white })).scale.set(1, 0.8, 0.6);
+        const pup = flat(addTo(eye, () => new THREE.SphereGeometry(0.011 / s, 10, 8), "#000", { pos: v(0, 0, 0.006), material: pupil })); pup.userData.base = pup.position.clone(); rig.pupils.push(pup);
+        const brow = bone(head, at(x, 0.058, z - 0.004)); brow.userData.y0 = brow.position.y; rig.brows.push(brow);
+        flat(addTo(brow, () => new RoundedBoxGeometry(0.04 / s, 0.008 / s, 0.012 / s, 2, 0.003 / s), F.brow || "#3a2a1a", { quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, x > 0 ? -(F.angry || 0.1) : (F.angry || 0.1))) }));
         if (F.ears !== false) addTo(head, () => new THREE.SphereGeometry(0.028 / s, 10, 8), F.skin || j.col, { pos: at(x * 2.75, 0.0, 0) }).scale.set(0.45, 1, 0.8);
       }
       addTo(head, () => new THREE.ConeGeometry(0.017 / s, 0.04 / s, 10), F.skin || j.col, { pos: at(0, -0.005, z + 0.012), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) });
-      mouth = addTo(head, () => new RoundedBoxGeometry(0.045 / s, 0.01 / s, 0.012 / s, 2, 0.004 / s), F.mouth || "#2a0a08", { pos: at(0, -0.05, z - 0.008) }); mouth.userData.y0 = mouth.position.y;
+      if (!rig.mouth) mouthOn(at(0, -0.05, z - 0.008), F.mouth || "#2a0a08");
       if (F.hair) addTo(head, () => new THREE.SphereGeometry(j.a * 1.04 / s, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), F.hair, { pos: at(0, 0.012, -0.012) });
     }
     const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
@@ -507,6 +526,7 @@ export function buildModel(name, bones) {
     if (M.mustache) addTo(head, () => new THREE.CapsuleGeometry(0.014 / s, 0.06 / s, 4, 8), M.mustache, { pos: at(0, -0.03, j.a * 0.92), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)) });
     if (M.headset) { addTo(head, () => new THREE.TorusGeometry(j.a * 1.05 / s, 0.012 / s, 6, 24, Math.PI), M.headset, { pos: at(0, 0.0, -0.005) }); for (const x of [-1, 1]) addTo(head, () => new THREE.CylinderGeometry(0.045 / s, 0.045 / s, 0.035 / s, 18), M.headset, { pos: at(x * (j.a + 0.01), 0.0, 0), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)) }); addTo(head, () => new THREE.CylinderGeometry(0.006 / s, 0.006 / s, 0.13 / s, 6), M.headset, { pos: at(-(j.a - 0.01), -0.05, 0.06), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(1.2, 0, 0.3)) }); addTo(head, () => new THREE.SphereGeometry(0.014 / s, 8, 6), "#333", { pos: at(-0.06, -0.075, j.a * 0.85) }); }
     if (M.stubble) addTo(head, () => new THREE.SphereGeometry(j.a * 0.99 / s, 18, 10, Math.PI * 0.18, Math.PI * 0.64, Math.PI * 0.58, Math.PI * 0.26), M.stubble, { pos: at(0, 0, 0.004), material: new THREE.MeshStandardMaterial({ color: M.stubble, transparent: true, opacity: 0.45, roughness: 1 }) });
+    if (rig.eyes.length || rig.mouth) face = rig;
     if (M.band) addTo(head, () => new THREE.CylinderGeometry(j.a * 1.02 / s, j.a * 1.02 / s, 0.035 / s, 16, 1, true), M.band, { pos: at(0, 0.05, 0), material: new THREE.MeshStandardMaterial({ color: M.band, side: THREE.DoubleSide }) });
   }
   for (const side of ["Left", "Right"]) { const hb = bones[side + "Hand"]; if (hb && M.hand) { hb.getWorldScale(sc); const s = sc.x || 1;
@@ -537,7 +557,7 @@ export function buildModel(name, bones) {
     onBone(bones.Spine2, s => new THREE.TorusGeometry(0.1 / s, 0.012 / s, 4, 16, Math.PI * 4), M.mustard, 0, 0.12, 0.2, 0, 0, 0); }
   if (M.tail && bones.Hips) { bones.Hips.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Hips, () => new THREE.CylinderGeometry(0.012 / s, 0.02 / s, 0.45 / s, 6), "#8a1a1a", { pos: new THREE.Vector3(0, -0.05 / s, -0.2 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.0, 0, 0)) }); addTo(bones.Hips, () => new THREE.ConeGeometry(0.04 / s, 0.07 / s, 3), "#1a0a0a", { pos: new THREE.Vector3(0, -0.22 / s, -0.38 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.0, 0, 0)) }); }
   if (M.pack && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Spine2, () => new THREE.BoxGeometry(0.34 / s, 0.42 / s, 0.18 / s), M.pack, { pos: new THREE.Vector3(0, 0.02 / s, -0.2 / s) }); }
-  return { meshes, materials: [...mats.values()], mouth };
+  return { meshes, nodes, materials: [...mats.values()], face };
 }
 
 // ---------- Sacs à dos (cosmétiques, portés dans le dos) ----------

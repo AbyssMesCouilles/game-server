@@ -7,6 +7,17 @@ const FILE_EMOTES = {
   ifyouknow: { url: "audio/emotes/ifyouknow.webm", dur: 15.6 }, x2x4x8: { url: "audio/emotes/x2x4x8.webm", dur: 8.9 },
   longwayhome: { url: "audio/emotes/longwayhome.webm", dur: 22 }, check: { url: "audio/emotes/check.webm", dur: 30.4 } };
 
+/** Attaques de la basse (50 valeurs/s) : impulsion à chaque coup (remontée brusque des graves), qui retombe en ~0,1 s.
+ *  Le headbang de l'emote suit ces vrais coups (le morceau est syncopé : un tempo fixe tomberait à côté). */
+function bassHits(env) {
+  const hit = new Float32Array(env.length); let h = 0, wait = 0;
+  for (let k = 0; k < env.length; k++) {
+    const rise = env[k] - Math.max(env[k - 1] || 0, env[k - 2] || 0); h *= 0.84; wait--;
+    if (rise > 0.08 && wait <= 0) { h = Math.max(h, Math.min(1, 0.3 + rise * 3)); wait = 9; } // au plus un coup toutes les 0,18 s
+    hit[k] = h;
+  }
+  return hit;
+}
 function bassEnvelope(buf) {
   const data = buf.getChannelData(0), env = new Float32Array(Math.ceil(buf.duration * 50));
   const step = Math.max(1, Math.round(buf.sampleRate / 6000)), frames = buf.sampleRate / 50;
@@ -598,7 +609,7 @@ class AudioEngine {
       if (style === "watchawatcha") {
         if (offset < DROP) this.tone({ dest, delay: DROP - offset, f0: 105, f1: 36, dur: 0.52, a: 0.008, vol: 0.36 });
         // Lecture des graves dans le tampon décodé, un seul calcul par piste et aucun micro.
-        if (pose) pose.bass = this.watchaBass ||= bassEnvelope(buf);
+        if (pose) { pose.bass = this.watchaBass ||= bassEnvelope(buf); pose.hits = this.watchaHits ||= bassHits(pose.bass); }
       }
     };
     if (this.fileBufs?.[style]) go(this.fileBufs[style]); else this.preloadEmote(style).then(go);

@@ -12,14 +12,18 @@ const bounce = t => t < DROP ? 0 : sin(min(PI, (t - DROP) * 8.6));
 
 // Les emotes restent dans le repère du modèle. Ni déplacement réseau ni modification des collisions.
 export const stagePose = {
-  watchawatcha(t, V, w, bass) {
+  watchawatcha(t, V, w, bass, hit = 0) {
     const live = t >= DROP, a = (t - DROP) * TAU * 115 / 60;
     const groove = live ? 1 : .38, nod = live ? .5 * beat(a) + .5 * bass : beat(a), wave = sin(a * .5);
     const kick = bounce(t), pump = live ? .7 * nod + .3 * wave : .25 * wave;
+    // après le drop : vrai headbang sur chaque coup de basse (tête qui plonge, buste qui suit), et entre deux coups la
+    // tête repart en arrière, menton levé — « ce son est incroyable »
+    const hype = live ? ease((t - DROP - .3) / .7) : 0, bang = hype * min(1, hit * 1.7);
     return {
-      bob: (.205 + .015 * nod + kick * .24) * w, thrust: (.095 - .16 * kick) * w,
-      pitch: (.06 - .29 * kick) * w, roll: .055 * wave * groove, sway: .10 * wave,
-      spine: [.12 + .19 * nod * groove - .40 * kick, -.16 * wave], head: [-.24 * nod + .24 * kick, .24 * sin(a * .25)],
+      bob: (.205 + .015 * nod + kick * .24 + .025 * bang) * w, thrust: (.095 - .16 * kick) * w,
+      pitch: (.06 - .29 * kick + .05 * bang) * w, roll: .055 * wave * groove, sway: .10 * wave,
+      spine: [.12 + .19 * nod * groove * (1 - .5 * hype) - .40 * kick + .26 * bang, -.16 * wave],
+      head: [-.24 * nod * (1 - hype) + .24 * kick - .7 * bang + .16 * hype, (.24 - .12 * hype) * sin(a * .25)],
       arms: {
         R: [V(-.52, -.5 + pump + .6 * kick, .73), V(.26 + .22 * wave, .24 + pump + .5 * kick, .7)],
         L: [V(.44, -.80 + .54 * kick, .59), V(-.55, -.28 + .6 * kick, .76)],
@@ -136,13 +140,16 @@ function speaker(c) {
   return {
     update(t) {
       const d = t - DROP, live = d >= 0, kick = live ? exp(-5 * d) : 0, a = d * TAU * 115 / 60;
-      const level = max(beat(a) * .57, c.overlay.level || 0, kick);
+      const level = max(beat(a) * .57, c.overlay.level || 0, kick), hit = live ? c.overlay.hit || 0 : 0;
       const amp = live ? .03 + .081 * level : .003 + .012 * level;
       cab.position.y = .54 + amp * .12 * sin(47 * t);
       cab.rotation.z = live ? amp * .095 * cos(t * 62) : 0;
-      neon.color.setHSL(live ? fract(.88 + d * .18) : .54, .98, .49 + .19 * level);
-      accent.color.setHSL(live ? fract(.53 + d * .18) : .83, 1, .62);
+      // RVB : après le drop, un arc-en-ciel complet toutes les ~0,35 s et un éclat à chaque coup de basse
+      const hue = live ? fract(.88 + d * 2.8) : .54;
+      neon.color.setHSL(hue, .98, min(.8, .49 + .19 * level + .2 * hit));
+      accent.color.setHSL(live ? fract(hue + .5) : .83, 1, min(.85, .62 + .15 * hit));
       for (const { cone, wave } of woofers) {
+        if (live) wave.material.color.setHSL(fract(hue + .25), 1, .62);
         cone.position.z = .51 + amp * (.55 + .5 * cos(t * 72));
         const phase = fract(a / TAU);
         wave.visible = live; wave.scale.setScalar(1 + .68 * phase);
