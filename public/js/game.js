@@ -4,6 +4,7 @@ import * as THREE from "three";
 import wire from "../../shared/wire.js";
 import { Character, EMOTES, ACTS, WALK_ACTS } from "./character.js";
 import { syncBatches } from "./spriteBatch.js";
+import { warmVariants } from "./warmup.js";
 import { buildAmbient, makeFire } from "./ambient.js";
 import { addMotion, resetMotion, sampleMotion } from "./motion.js";
 import { getWorld } from "./world.js";
@@ -51,6 +52,7 @@ export async function prewarmWorld(renderer, world, camera) {
     fx.trail(at); fx.feathers(at, 2); fx.blood(at, 2); fx.path([at, far]); fx.fireOn(at); fx.dust(at, 1); fx.glintSprite().removeFromParent();
     world.scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ["map", "emissiveMap", "bumpMap", "normalMap"]) if (m[k]) renderer.initTexture(m[k]); });
     await (renderer.compileAsync ? renderer.compileAsync(world.scene, camera) : renderer.compile(world.scene, camera));
+    warmVariants(renderer, world.scene, camera); // skins et revêtements (en parallèle, gardés pour toute la session)
   } catch (e) { console.warn("préchauffage", e); }
   fx.clear(); for (const t of Object.values(fx.tex || {})) t.dispose?.(); fx.boxGeo?.dispose(); ch.dispose();
 }
@@ -135,6 +137,7 @@ export class PlaygroundGame {
       const tmp = []; for (const k of ["rocket", "grenade", "chicken", "sausage", "pillow", "arrow"]) { const o = new THREE.Object3D(); tmp.push(o); }
       this.scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ["map", "emissiveMap", "bumpMap", "normalMap"]) if (m[k]) this.renderer.initTexture(m[k]); });
       this.renderer.compile(this.scene, this.camera);
+      warmVariants(this.renderer, this.scene, this.camera); // déjà fait au salon en général ; sinon compilé en parallèle
       this.fx.clear(true);
     } catch (e) { console.warn("préchauffage", e); }
   }
