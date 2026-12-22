@@ -1,14 +1,14 @@
 // Passe de combat — Saison 0 « Origines » : 30 niveaux, XP gagnée en jouant, récompenses exclusives.
 // Fichier partagé (serveur et jeu).
 const SEASON = { id: 0, name: "Saison 0", title: "Origines", start: Date.UTC(2026, 11, 21), end: Date.UTC(2027, 2, 22) };
-const LEVELS = 30;
-/** XP pour passer du niveau lvl au niveau lvl + 1 (de plus en plus long). */
-const xpNeed = lvl => 900 + 100 * lvl;
+const LEVELS = 30, MAX = 50; // niveaux 31 à 50 : bonus, une récompense tous les 5 niveaux
+/** XP pour passer du niveau lvl au niveau lvl + 1 (de plus en plus long ; niveaux bonus : 4 200 chacun). */
+const xpNeed = lvl => lvl < LEVELS ? 900 + 100 * lvl : 4200;
 /** Niveau atteint avec cette XP totale, et avancement dans le niveau en cours. */
 function levelOf(xp) {
   let l = 0, x = Math.max(0, xp | 0);
-  while (l < LEVELS && x >= xpNeed(l)) { x -= xpNeed(l); l++; }
-  return { lvl: l, into: l < LEVELS ? x : 0, need: l < LEVELS ? xpNeed(l) : 0 };
+  while (l < MAX && x >= xpNeed(l)) { x -= xpNeed(l); l++; }
+  return { lvl: l, into: l < MAX ? x : 0, need: l < MAX ? xpNeed(l) : 0 };
 }
 // ce qui rapporte de l'XP
 const XP = {
@@ -49,5 +49,12 @@ const REWARDS = [
   R(28, "coat", "s0_prisme", "Prisme", "epic"),
   R(29, "loading", "s0_ecran3", "Origines : la légende", "epic"),
   R(30, "skin", "sentinelle", "Sentinelle", "super", { pts: 1 }),
+  // ---- niveaux bonus ----
+  R(35, "banner", "s0_audela", "Au-delà des Origines", "epic", { bonus: true, pts: 1 }),
+  R(40, "tag", "s0_audela", "Au-delà", "epic", { bonus: true, pts: 1 }),
+  R(45, "coins", "s0_pieces", "2 000 pièces", "epic", { bonus: true, n: 2000, pts: 1 }),
+  R(50, "emotepick", "super", "Emote super légendaire au choix", "super", { bonus: true, pts: 2 }),
 ];
-module.exports = { SEASON, LEVELS, xpNeed, levelOf, XP, XP_LABEL, REWARDS };
+/** Emotes super légendaires (musique et mise en scène) parmi lesquelles choisir au niveau 50. */
+const PICK_EMOTES = ["watchawatcha", "pinkdiamond", "coconus", "92i", "ohreally", "shootingstars", "fukjerk", "ifyouknow", "x2x4x8", "longwayhome", "check"];
+module.exports = { SEASON, LEVELS, MAX, xpNeed, levelOf, XP, XP_LABEL, REWARDS, PICK_EMOTES };

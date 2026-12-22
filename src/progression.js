@@ -52,6 +52,7 @@ function grant(acc, r) {
   if (!r || !r.type) return false;
   if (r.type === "coins") { acc.coins = (acc.coins || 0) + (r.n || 0); return true; }
   if (r.type === "pts") { acc.skills.pts += r.n || 0; acc.skills.earned += r.n || 0; return true; }
+  if (r.type === "emotepick") { acc.emotePicks = (acc.emotePicks || 0) + (r.n || 1); return true; } // choisie ensuite (pass:pick)
   const list = LISTS[r.type]; if (!list || !r.id) return false;
   acc.unlocked[list] ||= [];
   if (acc.unlocked[list].includes(r.id)) return false;
@@ -242,7 +243,7 @@ function resetSkills(acc) { ensure(acc); acc.skills.pts += SK.spent(acc.skills.l
 function publicData(acc) {
   ensure(acc);
   return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", coins: acc.coins || 0, contracts: require("./shop").contractView(acc), unlockedAt: acc.unlockedAt || {}, emoteSet: acc.emoteSet || null, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "",
-    loading: acc.loading || "default", pass: passView(acc), weekly: weeklyView(acc), skills: skillsView(acc), decharge: acc.decharge || { done: 0, best: {}, infWave: 0 } };
+    loading: acc.loading || "default", emotePicks: acc.emotePicks || 0, pass: passView(acc), weekly: weeklyView(acc), skills: skillsView(acc), decharge: acc.decharge || { done: 0, best: {}, infWave: 0 } };
 }
 
 /** Équipe / retire un mod pour une arme (seulement s'il est débloqué et compatible). */

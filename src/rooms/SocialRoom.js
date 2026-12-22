@@ -126,6 +126,15 @@ class SocialRoom extends Room {
       o.np = m && typeof m.title === "string" ? { playing: !!m.playing, pos: Math.max(0, Number(m.pos) || 0), dur: Math.max(0, Number(m.dur) || 0), title: m.title.slice(0, 120), artist: String(m.artist || "").slice(0, 120), album: String(m.album || "").slice(0, 120), ctx: m.ctx && typeof m.ctx === "object" && ["playlist", "album", "artist", "collection"].includes(m.ctx.type) ? { type: m.ctx.type, name: String(m.ctx.name || "").slice(0, 100), url: /^https:\/\/open\.spotify\.com\//.test(m.ctx.url || "") ? m.ctx.url : "" } : null, art: /^https:\/\/([a-z0-9-]+\.)*(scdn\.co|spotifycdn\.com)\//.test(m.art || "") || (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.art || "") && m.art.length < 20000) ? m.art : "", url: /^https:\/\/open\.spotify\.com\//.test(m.url || "") ? m.url : "", at: Date.now() } : null;
     });
     this.onMessage("shop:get", client => { const me = client.userData.acc; progression.ensure(me); const { nextMidnight } = require("../shop").parisDay(); client.send("shop", { items: require("../shop").rotation(), coins: me.coins || 0, next: nextMidnight }); });
+    // passe de combat, niveau 50 : une emote super légendaire au choix
+    this.onMessage("pass:pick", (client, id) => {
+      const me = client.userData.acc; progression.ensure(me); id = String(id);
+      if (!((me.emotePicks || 0) > 0)) return client.send("toast", { type: "error", text: "Atteins le niveau 50 du passe de combat pour choisir ton emote." });
+      if (!require("../../shared/pass").PICK_EMOTES.includes(id)) return client.send("toast", { type: "error", text: "Cette emote ne fait pas partie du choix." });
+      if (me.unlocked.emotes?.includes(id)) return client.send("toast", { type: "error", text: "Tu as déjà cette emote." });
+      me.emotePicks--; progression.grant(me, { type: "emote", id }); accounts.save(me); this.sendMe(client, me);
+      client.send("toast", { type: "ok", text: "Emote super légendaire débloquée ! Place-la dans ta roue d'emotes depuis le casier." });
+    });
     this.onMessage("shop:buy", (client, id) => {
       const me = client.userData.acc; progression.ensure(me); const err = require("../shop").buy(me, String(id));
       if (err) return client.send("toast", { type: "error", text: err });

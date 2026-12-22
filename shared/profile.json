@@ -34,6 +34,7 @@
   {"id":"papillon","name":"Papillons","rar":"hard","css":"radial-gradient(ellipse at 30% 40%,#ff9ae8 0 5%,transparent 6%),radial-gradient(ellipse at 34% 40%,#9ad8ff 0 5%,transparent 6%),radial-gradient(ellipse at 70% 65%,#ffe08a 0 4%,transparent 5%),linear-gradient(140deg,#e8f8ff,#b8e8c8 60%,#6ac8a0)"},
   {"id":"s0_aube","name":"Aube d'Origines","rar":"medium","css":"radial-gradient(circle at 50% 110%,#ffe9a8,#ff9a5a 30%,transparent 55%),linear-gradient(180deg,#1a2a5a,#6a4a8a 55%,#ff8a5a)","pass":true},
   {"id":"s0_crepuscule","name":"Crépuscule d'Origines","rar":"hard","css":"radial-gradient(circle at 75% 35%,rgba(122,240,255,.5),transparent 30%),linear-gradient(180deg,#0a0a2a,#2a1a5a 50%,#8a2a6a 85%,#ff6a3a)","pass":true},
+  {"id":"s0_audela","name":"Au-delà des Origines","rar":"epic","css":"radial-gradient(circle at 50% 120%,rgba(255,218,39,.55),transparent 45%),repeating-conic-gradient(from 0deg at 50% 120%,rgba(255,255,255,.08) 0 6deg,transparent 6deg 14deg),linear-gradient(180deg,#05051a,#2a0a4a 55%,#7a1a6a)","pass":true},
   {"id":"s0_origines","name":"Origines","rar":"epic","css":"repeating-linear-gradient(60deg,rgba(122,240,255,.18) 0 2px,transparent 2px 22px),repeating-linear-gradient(-60deg,rgba(255,106,213,.18) 0 2px,transparent 2px 22px),radial-gradient(circle at 50% 50%,#2a3a8a,#0a0a2a 70%)","pass":true},
   {"id":"dch_charnier","name":"Charnier","rar":"epic","dch":true,"css":"radial-gradient(ellipse at 30% 120%, rgba(122,255,58,0.45), transparent 55%), linear-gradient(120deg, #1a0606 0%, #4a0e0a 40%, #2a1a0a 70%, #0a0806 100%)"}
  ],
@@ -80,6 +81,7 @@
   {"id":"croissant","name":"Croissant","icon":"🥐","bg":"#c8904a","rar":"medium"},
   {"id":"s0","name":"Saison 0","icon":"🌱","bg":"linear-gradient(90deg,#1a3a5a,#7af0ff)","rar":"easy","pass":true},
   {"id":"s0_veteran","name":"Vétéran S0","icon":"🎖️","bg":"linear-gradient(90deg,#3a2a6a,#ff6ad5)","rar":"medium","pass":true},
+  {"id":"s0_audela","name":"Au-delà","icon":"🌠","bg":"linear-gradient(90deg,#2a0a4a,#ff6ad5,#ffda27)","rar":"epic","pass":true},
   {"id":"s0_legende","name":"Légende S0","icon":"🌌","bg":"linear-gradient(90deg,#0a0a2a,#7af0ff,#ff6ad5)","rar":"epic","pass":true},
   {"id":"dch_survivant","name":"Survivant","icon":"🧟","bg":"#5a1a12","rar":"epic","dch":true}
  ]

@@ -949,6 +949,23 @@ body.no-anim *, body.no-anim *::before, body.no-anim *::after { animation: none 
 .gfx-apply span { margin-right: auto; color: var(--muted); font-size: 14px; }
 .gfx-apply .btn:disabled { opacity: .45; cursor: default; }
 @media (max-width: 1100px) { .gfx-layout { grid-template-columns: 1fr; } .gfx-side { position: static; } }
+/* Passe de combat : niveaux bonus et choix de l'emote super légendaire (niveau 50) */
+.bt-card.bonus { background: linear-gradient(180deg, rgba(122,58,200,0.32), rgba(20,12,40,0.85)); border-color: rgba(255,106,213,0.55); }
+.bt-card.final.mid { width: 132px; } /* skin du niveau 30 : même largeur (les cartes bonus suivent sur le rail) */
+.bt-card.bonus::after { content: "BONUS"; position: absolute; top: 6px; left: 50%; transform: translateX(-50%); font: 700 10px/1 var(--display); letter-spacing: 2px; color: #ffda27; text-shadow: 0 0 8px rgba(255,106,213,0.8); }
+.sa-pick { position: relative; } .sa-pick i { position: absolute; right: -10px; top: -8px; font: 800 20px/1 var(--display); color: #ffda27; font-style: normal; text-shadow: 0 0 10px #ff6ad5; }
+.ep-screen { z-index: 120; background: rgba(5,4,14,0.62); backdrop-filter: blur(3px); align-items: flex-end; justify-content: flex-end; padding: 3vh 3vw; }
+.ep-screen.hidden { display: none; }
+.ep-card { width: min(560px, 92vw); background: linear-gradient(160deg, rgba(42,10,74,0.96), rgba(12,10,24,0.97)); border: 1px solid rgba(255,106,213,0.5); border-radius: 16px; padding: 20px 22px; box-shadow: 0 20px 60px rgba(0,0,0,0.6), 0 0 40px rgba(255,106,213,0.18); }
+.ep-kick { font: 700 12px var(--display); letter-spacing: 3px; color: #ffda27; }
+.ep-card h3 { font-family: var(--display); font-size: 26px; margin: 4px 0 6px; }
+.ep-card p { color: var(--muted); font-size: 13.5px; margin: 0 0 14px; }
+.ep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.ep-it { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); color: var(--text); cursor: pointer; transition: transform .12s, border-color .12s, background .12s; }
+.ep-it span { font-size: 30px; } .ep-it b { font-family: var(--display); letter-spacing: .5px; } .ep-it em { font-style: normal; font-size: 11.5px; color: var(--muted); }
+.ep-it:hover { transform: translateY(-2px); border-color: rgba(255,218,39,0.6); background: rgba(255,218,39,0.08); }
+.ep-it.armed { border-color: #ffda27; background: rgba(255,218,39,0.16); box-shadow: 0 0 18px rgba(255,218,39,0.3); } .ep-it.armed em { color: #ffda27; }
+.ep-it.have { opacity: .4; cursor: default; transform: none; }
 .keys-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 34px; }
 .keys-grid .set-row { border-bottom: 1px solid rgba(255,255,255,0.05) !important; }
 .keybind { min-width: 120px; }

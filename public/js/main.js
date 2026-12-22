@@ -973,7 +973,7 @@ function refreshSkx() { if (!game) return; game.skx = SK.skillFx(net.me?.skills?
 /** Bas du menu Échap : niveau du passe, XP et ce qu'il manque pour le niveau suivant. */
 function renderEscPass() {
   const p = net.me?.pass, el = $("escPass"); if (!el) return; if (!p) { el.innerHTML = ""; return; }
-  const max = p.lvl >= PASS.LEVELS, next = PASS.REWARDS.find(r => r.lvl === p.lvl + 1);
+  const max = p.lvl >= PASS.MAX, next = PASS.REWARDS.find(r => r.lvl === p.lvl + 1);
   const html = `<div class="ep-top"><span class="ep-lvl">${max ? "★" : p.lvl}</span><div><b>PASSE DE COMBAT · ${PASS.SEASON.name.toUpperCase()}</b><div class="muted">${max ? "Niveau maximum atteint, bravo !" : `Niveau ${p.lvl} → ${p.lvl + 1}`}</div></div></div>
     ${max ? "" : `<div class="ep-bar"><div style="width:${Math.round(p.into / p.need * 100)}%"></div></div><div class="ep-row"><span>${p.into.toLocaleString("fr-FR")} / ${p.need.toLocaleString("fr-FR")} XP</span><b>encore ${(p.need - p.into).toLocaleString("fr-FR")} XP</b></div>
     ${next ? `<div class="ep-next muted">Prochaine récompense : <span style="color:${RAR_COL[next.rar] || "#ccc"}">${next.name}</span></div>` : ""}`}`;
@@ -999,10 +999,12 @@ function rewardArt(r, big) {
     case "loading": return `<img class="ld-thumb" data-ld="${r.id}" alt="">`;
     case "mod": return `<span class="sa-ico">🔧</span>`;
     case "style": return `<span class="sa-ico sty-${r.id}">✨</span>`;
+    case "coins": return `<span class="sa-ico">🪙</span>`;
+    case "emotepick": return `<span class="sa-ico sa-pick">🔊<i>?</i></span>`;
   }
   return `<span class="sa-ico">🎁</span>`;
 }
-const TYPE_LABEL = { skin: "Skin", coat: "Revêtement", banner: "Bannière", tag: "Tag", emote: "Emote", bag: "Sac à dos", loading: "Écran de chargement", mod: "Mod d'arme exclusif", style: "Variante de skin exclusive" };
+const TYPE_LABEL = { skin: "Skin", coat: "Revêtement", banner: "Bannière", tag: "Tag", emote: "Emote", bag: "Sac à dos", loading: "Écran de chargement", mod: "Mod d'arme exclusif", style: "Variante de skin exclusive", coins: "Pièces", emotepick: "Emote au choix" };
 /** Miniatures des écrans de chargement (rendues à la demande, puis gardées). */
 function fillLoadThumbs(root) { for (const im of root.querySelectorAll("img[data-ld]")) { const id = im.dataset.ld; if (!hasScene(id)) { im.src = `img/maps/${settings.pg.map || "conteneur"}.jpg`; im.classList.add("ready"); continue; } loadingArt(id, renderer).then(u => { if (u && im.isConnected) { im.src = u; im.classList.add("ready"); } }); } }
 const TYPE_DESC = {
@@ -1015,6 +1017,8 @@ const TYPE_DESC = {
   loading: "Écran de chargement affiché au lancement de chaque partie.",
   mod: "Mod d'arme exclusif, à monter depuis l'écran des mods d'armes.",
   style: "Variante exclusive : s'applique à tous les skins que tu possèdes (bouton « MODIFIER » du casier).",
+  coins: "Pièces à dépenser dans la boutique.",
+  emotepick: "La récompense ultime : choisis UNE emote super légendaire (musique et mise en scène) parmi toutes celles du jeu. Watcha Watcha, Pink Diamond, Coconus, 92i… celle que tu veux.",
 };
 const PASS_EQUIP = { skin: id => net.social?.send("skin:select", id), bag: id => net.social?.send("bag:select", id), coat: id => net.social?.send("coat:select", { cat: "all", coat: id }),
   banner: id => net.social?.send("profile:set", { banner: id }), tag: id => net.social?.send("profile:set", { tag: id }), loading: id => net.social?.send("loading:select", id),
@@ -1026,7 +1030,7 @@ const PASS_W = 132, PASS_G = 10;
 function renderPass() {
   const p = net.me?.pass || { lvl: 0, into: 0, need: PASS.xpNeed(0), xp: 0 }, S0 = PASS.SEASON, days = Math.max(0, Math.ceil((S0.end - Date.now()) / 86400000));
   try { localStorage.setItem("proto.passSeen", String(p.lvl)); } catch {} paintBadges();
-  const max = p.lvl >= PASS.LEVELS, pct = max ? 100 : Math.round(p.into / p.need * 100), got = PASS.REWARDS.filter(r => r.lvl <= p.lvl).length;
+  const max = p.lvl >= PASS.MAX, pct = max ? 100 : Math.round(p.into / p.need * 100), got = PASS.REWARDS.filter(r => r.lvl <= p.lvl).length;
   $("passHead").innerHTML = `<div class="bh-season"><span class="bh-kick">PASSE DE COMBAT · ${S0.name.toUpperCase()}</span><b>${S0.title.toUpperCase()}</b><span class="bh-days">⏳ Fin de saison dans ${days} jour${days > 1 ? "s" : ""}</span></div>
     <div class="bh-level"><div class="bh-ring" style="--p:${pct}"><span>${p.lvl}</span><small>NIVEAU</small></div>
       <div class="bh-prog"><div class="bh-row"><b>${max ? "Niveau maximum atteint, bravo !" : `Niveau ${p.lvl} → ${p.lvl + 1}`}</b><span>${max ? "" : `${fmtN(p.into)} / ${fmtN(p.need)} XP`}</span></div>
@@ -1037,9 +1041,10 @@ function renderPass() {
     rows("EN PARTIE", [["🎯", "Élimination", "+" + X.kill], ["💥", "Tir à la tête", "+" + X.headKill], ["🔥", "Série de 5", "+" + X.streak5], ["⚔️", "Dégâts infligés", `1 / ${X.damagePer}`], ["🎮", "Partie jouée", "+" + X.game], ["⏱️", "Minute de jeu", "+" + X.minute], ["🏁", "Manche gagnée", "+" + X.round], ["🩹", "Soin", "+" + X.heal]]) +
     rows("DÉCHARGE", [["🧟", "Zombie éliminé", "12 à 400"], ["🌊", "Vague survécue", "70 à 350"], ["🏆", "1re victoire d'un niveau", "1 500 à 10 000"]]) +
     rows("QUÊTES", [["🏆", "Quête terminée", "250 à 900"], ["⭐", "Quête de la semaine", "500 à 1 200"], ["🪙", "Contrat", "+" + X.contract]]);
-  const track = $("passTrack"), frac = max ? PASS.LEVELS - 1 : Math.max(0, p.lvl - 1 + p.into / p.need), fill = p.lvl === 0 && !max ? (p.into / p.need) * (PASS_W / 2) : frac * (PASS_W + PASS_G) + PASS_W / 2;
+  const posOf = l => l <= PASS.LEVELS ? l - 1 : PASS.LEVELS - 1 + (l - PASS.LEVELS) / 5; // bonus : une carte tous les 5 niveaux
+  const track = $("passTrack"), frac = max ? posOf(PASS.MAX) : Math.max(0, posOf(p.lvl + p.into / p.need)), fill = p.lvl === 0 && !max ? (p.into / p.need) * (PASS_W / 2) : frac * (PASS_W + PASS_G) + PASS_W / 2;
   track.innerHTML = `<div class="bt-rail" style="width:${PASS.REWARDS.length * (PASS_W + PASS_G) - PASS_G}px"><div style="width:${Math.round(fill)}px"></div></div>` + PASS.REWARDS.map(r => { const g = p.lvl >= r.lvl, cur = r.lvl === p.lvl + 1;
-    return `<button class="bt-card ${g ? "got" : ""} ${cur ? "cur" : ""} ${passSel?.lvl === r.lvl ? "sel" : ""} ${r.lvl === PASS.LEVELS ? "final" : ""}" data-pl="${r.lvl}" style="--rc:${RAR_COL[r.rar] || "#888"}">
+    return `<button class="bt-card ${g ? "got" : ""} ${cur ? "cur" : ""} ${passSel?.lvl === r.lvl ? "sel" : ""} ${r.lvl === PASS.MAX ? "final" : r.lvl === PASS.LEVELS ? "final mid" : ""} ${r.bonus ? "bonus" : ""}" data-pl="${r.lvl}" style="--rc:${RAR_COL[r.rar] || "#888"}">
       <div class="bt-lvl">${r.lvl}</div><div class="bt-art">${rewardArt(r)}</div><div class="bt-name">${r.name}</div><div class="bt-type">${TYPE_LABEL[r.type] || ""}${r.pts ? " · ⭐+" + r.pts : ""}</div><div class="bt-state">${g ? "✓" : "🔒"}</div></button>`; }).join("");
   fillPortraits(track); fillLoadThumbs(track);
   if (!renderPass.scrolled) { renderPass.scrolled = true; const c = track.querySelector(".bt-card.cur") || track.querySelector(".bt-card:last-child"); if (c) track.scrollLeft = c.offsetLeft - track.clientWidth / 2 + PASS_W / 2; }
@@ -1057,7 +1062,7 @@ function renderPassDetail() {
     ${r.pts ? `<div class="pd-bonus">⭐ Bonus : + ${r.pts} point de compétence</div>` : ""}
     <div class="pd-state ${got ? "ok" : ""}">${got ? "✓ Débloqué" : `🔒 Niveau ${r.lvl} — encore <b>${fmtN(need)} XP</b>`}</div>
     ${got ? "" : `<div class="pd-mini"><div style="width:${total ? Math.round(have / total * 100) : 0}%"></div></div>`}
-    <div class="pd-actions"><button class="btn ghost" id="passTry">👁 ESSAYER</button>${owned && PASS_EQUIP[r.type] ? `<button class="btn primary" id="passEquip">ÉQUIPER</button>` : ""}</div>
+    <div class="pd-actions"><button class="btn ghost" id="passTry">👁 ESSAYER</button>${owned && PASS_EQUIP[r.type] ? `<button class="btn primary" id="passEquip">ÉQUIPER</button>` : ""}${r.type === "emotepick" && (net.me?.emotePicks || 0) > 0 ? `<button class="btn primary" id="passPick">🎵 CHOISIR</button>` : ""}</div>
     ${!passSel ? `<div class="pd-hint">Prochaine récompense. Clique une carte en bas pour la voir sur ton perso.</div>` : ""}`;
   fillPortraits(el); fillLoadThumbs(el);
 }
@@ -1071,6 +1076,27 @@ function previewReward(r) {
   if (r.type === "bag") { lobbyChar?.setBag(r.id); lobbyDrag.rot = Math.PI - 0.3; }
   if (r.type === "banner" || r.type === "tag") { lobbyChar?.playEmote("victory"); showShowcase(r.type, r.id); }
   if (r.type === "emote") { lobbyChar?.playEmote(r.id); const em = EMOTES.find(e => e.id === r.id); lobbyDance = em?.music ? audio.dance(r.id, { overlay: lobbyChar?.overlay }) : null; }
+  if (r.type === "emotepick") previewReward({ type: "emote", id: "watchawatcha" });
+}
+/** Niveau 50 : fenêtre de choix de l'emote super légendaire (survol = aperçu sur ton perso). */
+function openEmotePick() {
+  const owned = new Set(net.me?.unlocked?.emotes || []);
+  let el = $("emotePick");
+  if (!el) {
+    el = document.createElement("div"); el.id = "emotePick"; el.className = "screen ep-screen"; document.body.appendChild(el);
+    el.addEventListener("click", e => {
+      if (e.target === el || e.target.closest("[data-close]")) { el.classList.add("hidden"); audio.play("back"); return; }
+      const b = e.target.closest("[data-pick]"); if (!b || b.disabled) return;
+      if (b.classList.contains("armed")) { net.social?.send("pass:pick", b.dataset.pick); el.classList.add("hidden"); audio.play("equip"); return; }
+      el.querySelectorAll(".armed").forEach(x => { x.classList.remove("armed"); x.querySelector("em").textContent = "Aperçu"; }); b.classList.add("armed"); b.querySelector("em").textContent = "Clique encore pour la prendre"; audio.play("click");
+      previewReward({ type: "emote", id: b.dataset.pick });
+    });
+    el.addEventListener("mouseover", e => { const b = e.target.closest("[data-pick]"); if (!b || b.disabled || b === el._hov) return; el._hov = b; previewReward({ type: "emote", id: b.dataset.pick }); });
+  }
+  el.innerHTML = `<div class="ep-card"><div class="ep-kick">PASSE DE COMBAT · NIVEAU 50</div><h3>Choisis ton emote super légendaire</h3><p>Survole une emote pour la voir sur ton perso, clique deux fois pour la prendre. Un seul choix !</p>
+    <div class="ep-grid">${PASS.PICK_EMOTES.map(id => { const e = EMOTES.find(x => x.id === id), have = owned.has(id); return `<button class="ep-it ${have ? "have" : ""}" data-pick="${id}" ${have ? "disabled" : ""}><span>${e?.icon || "🎵"}</span><b>${e?.label || id}</b><em>${have ? "Déjà à toi" : "Aperçu"}</em></button>`; }).join("")}</div>
+    <button class="btn" data-close>Plus tard</button></div>`;
+  el.classList.remove("hidden"); audio.play("open");
 }
 $("passTrack").addEventListener("click", e => { const b = e.target.closest("[data-pl]"); if (!b) return; passSel = PASS.REWARDS.find(r => r.lvl === +b.dataset.pl); audio.play("click"); previewReward(passSel); renderPass(); });
 $("passTrack").addEventListener("wheel", e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { $("passTrack").scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false }); // molette = défilement horizontal
@@ -1079,6 +1105,7 @@ $("passRight").onclick = () => { $("passTrack").scrollBy({ left: (PASS_W + PASS_
 $("passDetail").addEventListener("click", e => {
   const p = net.me?.pass || { lvl: 0 }, r = passSel || PASS.REWARDS.find(x => x.lvl === p.lvl + 1) || PASS.REWARDS[PASS.REWARDS.length - 1];
   if (e.target.id === "passTry") { audio.play("click"); previewReward(r); }
+  if (e.target.id === "passPick") { audio.play("click"); openEmotePick(); }
   if (e.target.id === "passEquip" && PASS_EQUIP[r.type]) { audio.play("equip"); PASS_EQUIP[r.type](r.id); toast(`${r.name} équipé`, "ok", { timeout: 1800 }); }
 });
 
