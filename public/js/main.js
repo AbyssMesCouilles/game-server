@@ -26,6 +26,7 @@ import DCH from "../../shared/decharge.js";
 import { itemIcon, coatSwatchCss } from "./items.js";
 import { LOADINGS, loadingArt, hasScene } from "./loadscreens.js";
 import { compileOffscreen, warmVariants } from "./warmup.js";
+import { postfx } from "./postfx.js";
 import { cacheGet, cachePut } from "./diskcache.js";
 import { BANNERS, TAGS, PRAR_COL, PRAR_NAME, bannerStyle, tagHtml, pfpHtml, shrinkImage, initSpotify, spotifyAvailable, spotifyLinked, spotifyStatus, setLocalCover, linkSpotify, unlinkSpotify, esc as pesc } from "./profile.js";
 
@@ -69,6 +70,8 @@ function applyGraphics() {
   // distance d'affichage : brouillard et plan lointain de la caméra
   const fog = game?.scene?.fog; if (fog) { fog.userData ??= {}; fog.userData.far0 ??= fog.far; fog.userData.near0 ??= fog.near; const k = gfx("view"); fog.far = fog.userData.far0 * k; fog.near = Math.min(fog.userData.near0 * k, fog.far * 0.6); camera.far = Math.max(120, fog.far + 30); camera.updateProjectionMatrix(); }
   show("perf", settings.showFps || settings.showLow || settings.showPing || settings.showFrameTime);
+  // effets avancés (occlusion ambiante, halo) : chaîne créée seulement s'ils sont activés, à la taille de l'écran
+  postfx.configure(renderer, settings, innerWidth, innerHeight, !settings.perfMode && (settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa));
 }
 addEventListener("resize", applyGraphics);
 onSettingsChange(k => {
@@ -1714,7 +1717,7 @@ addEventListener("mouseup", () => { if (lobbyDrag.on) { lobbyDrag.on = false; do
 // ---------- Souris capturée / clavier ----------
 // ?debug dans l'adresse : joue sans capture de la souris (tests) et expose window.__dbg
 const DEBUG = new URLSearchParams(location.search).has("debug");
-if (DEBUG) window.__dbg = { seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, get lobbyChar() { return lobbyChar; }, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
+if (DEBUG) window.__dbg = { seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, get lobbyChar() { return lobbyChar; }, get postfx() { return postfx; }, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
   // photo « vue drone » d'une carte (outil de dev : envoyée au serveur local qui l'enregistre en JPEG)
   async drone(id, variant = null) {
     const M = await loadMapData(id, variant), w = getWorld(renderer, M), sc = w.scene, half = M.half || 40;
@@ -2001,7 +2004,7 @@ function loop(now) {
     camera.rotation.z = 0;
     if (camera.fov !== 40) { camera.fov = 40; camera.updateProjectionMatrix(); }
     if (preview) camera.setViewOffset(innerWidth, innerHeight, -shift, 0, innerWidth, innerHeight);
-    renderer.render(lobby.scene, camera);
+    if (postfx.active) postfx.render(lobby.scene, camera); else renderer.render(lobby.scene, camera);
     if (preview) camera.clearViewOffset();
   }
   const capNow = currentCap();

@@ -5,6 +5,7 @@ import wire from "../../shared/wire.js";
 import { Character, EMOTES, ACTS, WALK_ACTS } from "./character.js";
 import { syncBatches } from "./spriteBatch.js";
 import { warmVariants } from "./warmup.js";
+import { postfx } from "./postfx.js";
 import { buildAmbient, makeFire } from "./ambient.js";
 import { addMotion, resetMotion, sampleMotion } from "./motion.js";
 import { getWorld } from "./world.js";
@@ -1635,7 +1636,7 @@ export class PlaygroundGame {
     m.same = !!same; this.lastSent = m; this.room.send("state", this.room.state.wire === 1 ? wire.state(m) : [m.ts, m.x, m.y, m.z, m.ry, m.pitch, m.anim, m.lean]); // tableau : ~2× plus léger que l'objet
   }
 
-  render() { syncBatches(); this.renderer.render(this.scene, this.camera); }
+  render() { syncBatches(); if (postfx.active) postfx.render(this.scene, this.camera); else this.renderer.render(this.scene, this.camera); }
 
   /** Retour visuel d'un tir qui touche un zombie (marqueur + chiffre de dégâts). */
   hitFeedback(head, amount, at, noNumber = false) {

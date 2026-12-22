@@ -39,6 +39,7 @@ function renderSettings() {
   const keepScroll = [...document.querySelectorAll("#settings .stab-view")].map(v => [v.id, v.scrollTop]);
   const tog = (key, label, note = "", on = !!settings[key]) => `<div class="set-row"><label>${label}${note ? ` <span class="note">${note}</span>` : ""}</label><button class="toggle ${on ? "on" : ""}" data-key="${key}"></button></div>`;
   const sec = t => `<h4 class="set-title">${t}</h4>`;
+  const fxSeg = (key, label, note, opts) => `<div class="set-row"><label>${label} <span class="note">${note}</span></label><div class="seg small" data-key="${key}">${opts.map(([v, l]) => `<button data-v="${v}" class="${(settings[key] || "high") === v ? "on" : ""}">${l}</button>`).join("")}</div></div>`;
   const custom = settings.gfx && Object.keys(GFX).some(k => settings.gfx[k] && settings.gfx[k] !== settings.quality);
   $("stab-graphics").innerHTML = sec("Préréglage") +
     `<div class="set-row"><label>Qualité générale <span class="note">${settings.perfMode ? "le mode performance passe tout au minimum" : custom ? "personnalisée : un réglage ci-dessous diffère" : "règle tout d'un coup"}</span></label><div class="seg" data-key="quality">${Object.entries(QUALITY).map(([k, q]) => `<button data-v="${k}" class="${settings.quality === k && !custom ? "on" : ""}">${q.label}</button>`).join("")}${custom ? `<button class="on" disabled>Perso</button>` : ""}</div></div>` +
@@ -56,7 +57,11 @@ function renderSettings() {
       : `<span class="muted">${gpu.api || "WebGL 2"}</span>`}</div>` +
     tog("aa", "Anticrénelage (bords lisses)", "au prochain lancement", settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa) +
     sec("Qualité détaillée") +
-    Object.entries(GFX).map(([k, g]) => `<div class="set-row"><label>${g.label}${g.note ? ` <span class="note">${g.note}</span>` : ""}</label><div class="seg small" data-gfx="${k}">${(g.off ? [["off", "Désactivé"], ...LEVELS] : LEVELS).map(([v, l]) => `<button data-v="${v}" class="${gfxLevel(k) === v ? "on" : ""}" ${settings.perfMode ? "disabled" : ""}>${l}</button>`).join("")}</div></div>`).join("");
+    Object.entries(GFX).map(([k, g]) => `<div class="set-row"><label>${g.label}${g.note ? ` <span class="note">${g.note}</span>` : ""}</label><div class="seg small" data-gfx="${k}">${(g.off ? [["off", "Désactivé"], ...LEVELS] : LEVELS).map(([v, l]) => `<button data-v="${v}" class="${gfxLevel(k) === v ? "on" : ""}" ${settings.perfMode ? "disabled" : ""}>${l}</button>`).join("")}</div></div>`).join("") +
+    // effets avancés (PC puissant) : l'interrupteur débloque leurs réglages
+    sec("Effets avancés") + tog("fxOn", "Effets avancés", "PC puissant : relief et lumières plus réalistes, plus lourd") +
+    (settings.fxOn ? fxSeg("fxAo", "Occlusion ambiante", "ombre de contact : coins, dessous des objets, entre les personnages", [["off", "Désactivée"], ["low", "Basse"], ["medium", "Moyenne"], ["high", "Haute"], ["ultra", "Ultra"]]) +
+      fxSeg("fxBloom", "Halo lumineux", "lumières, néons, explosions", [["off", "Désactivé"], ["high", "Haut"], ["ultra", "Ultra"]]) : "");
   $("stab-game").innerHTML = sec("Interface") + tog("uiAnim", "Animations de l'interface", "transitions entre les menus", settings.uiAnim !== false) +
     sec("Écran") +
     `<div class="set-row"><label>Plein écran <span class="muted">(F11)</span></label><button class="toggle ${settings.fullscreen ? "on" : ""}" data-key="fullscreen"></button></div>` +
