@@ -1,137 +1,197 @@
 {
-  "version": "S0.3",
-  "title": "Menus repensés, serveurs, Décharge 2.0",
+  "version": "S0.4",
+  "title": "Graphismes nouvelle génération, lanceur 0.2",
   "date": "22 décembre 2026",
   "sections": [
     {
-      "title": "Passe de combat",
-      "icon": "🎖️",
-      "intro": "Le menu du passe a été entièrement repensé : tout tient sur un écran, et la récompense choisie s'affiche en grand.",
+      "title": "Effets avancés refaits",
+      "icon": "✨",
+      "intro": "Toute la chaîne des effets avancés a été réécrite : 2,5 fois plus rapide, plus aucune saccade sous la pluie, et beaucoup plus de rendu.",
       "items": [
-        "En haut : ton niveau dans un anneau de progression, ta barre d'XP et le nombre de récompenses obtenues.",
-        "En bas : les 30 récompenses sur une piste horizontale avec un rail de progression (molette, flèches ou glisser).",
-        "À droite : une grande fiche avec l'aperçu, la rareté, la description, l'XP qu'il te manque et les boutons ESSAYER / ÉQUIPER.",
-        "À gauche : toutes les façons de gagner de l'XP, regroupées (en partie, Décharge, quêtes)."
+        "Sol mouillé sur les cartes de pluie : flaques, ronds de pluie animés, reflets des bus, voitures et lampadaires étirés comme sur une vraie route mouillée. Sec sous les toits.",
+        "Ombres de contact : de petits rayons lancés vers le soleil ajoutent les ombres fines que la carte d'ombres ne voit pas (pieds, objets posés, recoins).",
+        "Occlusion ambiante calculée sans redessiner la scène, halo lumineux en cascade, reflets d'objectif (lens flare) et rayons de soleil sur les cartes au ciel dégagé.",
+        "Modèles détaillés (option) : de vraies feuilles qui bougent au vent avec des ombres tachetées, des jantes chromées sur les roues, des vitres réfléchissantes.",
+        "La nuit et sous l'orage, les lampadaires s'allument : têtes lumineuses et flaques de lumière au sol.",
+        "Mesuré en orage 1440p avec tout activé : 429 ➜ 1 190 FPS, et 0,48 ms de carte graphique pour tous les effets."
       ]
     },
     {
-      "title": "Arbre de compétences",
-      "icon": "🌳",
-      "intro": "Nouvel écran : choisis une branche à gauche, une compétence dans l'arbre, et la fiche de droite te montre exactement ce qui change.",
+      "title": "Paramètres graphiques",
+      "icon": "🖥️",
+      "intro": "Un vrai panneau pro : tu vois l'effet de chaque réglage avant de l'appliquer.",
       "items": [
-        "Valeurs réelles « avant ➜ après » en grand, avec des icônes : par exemple ❤️ PV maximum 100 PV ➜ 104 PV, 🔄 Rechargement du fusil d'assaut 2,00 s ➜ 1,92 s.",
-        "L'arbre est dessiné en graphe : les liens entre compétences, les paliers verrouillés et les rangs sont visibles d'un coup d'œil.",
-        "Conditions claires (✓ / ✗), bouton qui dit ce qu'il manque, aperçu au rang maximum.",
-        "Sans sélection : le résumé de tous tes bonus actifs et un rappel de comment ça marche.",
-        "Les quêtes de la semaine ont leur propre écran, et la réinitialisation (gratuite) se confirme en deux clics."
+        "Fenêtre de droite : le nom de ta carte graphique, sa mémoire vidéo, la mémoire réellement utilisée par le jeu (mesurée par Windows) et le temps GPU de chaque image.",
+        "Chaque changement affiche en direct la mémoire vidéo « avant » et « après », en deux barres translucides superposées, avec le détail par poste.",
+        "Bouton « Appliquer » : rien ne change tant que tu ne valides pas (Annuler pour revenir en arrière).",
+        "Moteur graphique (DirectX 11, DirectX 12, Vulkan, OpenGL) : le changement fonctionne enfin. Le jeu redémarre proprement et te prévient si ton PC ne prend pas en charge le moteur choisi."
       ]
     },
     {
-      "title": "Décharge",
-      "icon": "🧟",
-      "intro": "Le mode zombie gagne en lisibilité et en variété.",
+      "title": "Lanceur PC 0.2",
+      "icon": "🚀",
+      "intro": "Le lanceur se met maintenant à jour tout seul.",
       "items": [
-        "OBJECTIFS BONUS entre les vagues (risqués : des zombies arrivent par la brèche la plus proche) : 🚩 Tenir la zone, 📦 Caisse de ravitaillement (du butin tombe au sol), ✨ Zombie doré qui court autour du cercle.",
-        "Le nom et les PV de chaque zombie s'affichent au-dessus de lui (et en chiffres pour les gros : Bullie, Démonteur, zombie doré).",
-        "Les PV des rambardes sont bien visibles : grande étiquette colorée (vert ➜ orange ➜ rouge) qui clignote quand elle encaisse, et rappel dans le bandeau de vague.",
-        "Les armes de mêlée longues BALAIENT la horde : batte, guitare, masse, pelle, hache, machette… touchent plusieurs zombies et frappent très fort (le prix du contact). « BALAYAGE ×5 » !",
-        "L'établi a un rideau de fer : il remonte quand tu l'ouvres et redescend en claquant quand tu le fermes, avec le bruit métallique qui va avec.",
-        "Une flèche au bord de l'écran indique l'objectif quand il est hors champ.",
-        "Animations des zombies retravaillées : ils tanguent à l'arrêt, les épaules suivent la marche, sursauts nerveux, fente quand ils frappent, recul sous les impacts ; le porc fouille le sol et agite les oreilles."
+        "Recherche et téléchargement des mises à jour sur l'artwork de la saison, avec la barre de progression, les Mo téléchargés sur le total et la vitesse en Mo/s.",
+        "Le jeu télécharge les fichiers modifiés au démarrage puis les garde sur le disque : tout s'affiche plus vite ensuite."
       ]
     },
     {
-      "title": "Serveurs",
-      "icon": "🌐",
-      "intro": "Nouvel onglet Paramètres ➜ Serveur.",
+      "title": "Visages et boissons",
+      "icon": "😄",
+      "intro": "",
       "items": [
-        "Choisis ton serveur dans une liste avec son nom et ton ping en ms, ou laisse « Automatique » prendre le plus rapide.",
-        "Le changement est immédiat, sans redémarrer, et ton compte (progression, skins, passe) te suit d'un serveur à l'autre.",
-        "En groupe, c'est le serveur du chef qui compte : quand il change, tout le groupe le suit et se reforme automatiquement.",
-        "Le serveur actuel et ton ping s'affichent en haut du salon (clique dessus pour changer).",
-        "Serveurs maison, ouverts à tous : télécharge « Héberger PROTOTYPE » (Paramètres ➜ Serveur), choisis un nom et un pays, c'est tout. Ton PC devient un serveur du jeu, visible par tout le monde avec son drapeau, le badge MAISON et son ping.",
-        "Il tourne en arrière-plan sans fenêtre, redémarre tout seul avec Windows et empêche la mise en veille du PC tant qu'il tourne. Relance « Serveur maison » pour voir son état, ses joueurs ou l'arrêter.",
-        "Le ping affiché est le vrai : il est mesuré comme les messages du jeu.",
-        "Le serveur Europe reste éveillé 24 h/24 : plus d'attente de réveil.",
-        "Si un serveur maison s'arrête, tu reviens tout seul sur le serveur principal, sans rien perdre."
+        "Les humains (Louis, le plombier, le gentleman, le streameur…) ont enfin une vraie bouche : elle était cachée dans la tête. Les expressions des emotes se voient (sourire, bouche ouverte, dents).",
+        "Boissons de soin : un vrai liquide dans un verre transparent. Sa surface reste horizontale quand tu penches la bouteille, il clapote quand tu bouges, des bulles montent, et le niveau baisse quand tu bois."
       ]
     },
     {
       "title": "Fluidité",
       "icon": "⚡",
-      "intro": "Images plus régulières, surtout avec une limite de FPS et dans les gros combats.",
+      "intro": "",
       "items": [
-        "Limite de FPS précise : chaque image part à l'instant voulu, sans deux images collées après un retard. Mesuré sur PC : à 360 FPS, le 1 % low passe d'environ 190 à 355 (240 → 238, 144 → 143).",
-        "Le 1 % low est mesuré sur 5 vraies secondes, même au-delà de 2 000 FPS, et repart de zéro quand tu changes de limite.",
-        "Un bogue du moteur 3D recalculait certains shaders à chaque image (armes au sol, effets transparents, ombres) : jusqu'à +40 % de FPS en illimité et beaucoup moins de micro-saccades.",
-        "Fumées, flammes, étincelles, sang et ichor sont dessinés par lots : les grosses fusillades restent fluides.",
-        "Décharge : un chiffre de dégâts par zombie, qui s'additionne pendant une rafale et suit le zombie (lisible même quand toute l'équipe tire au même endroit).",
-        "Décharge : étiquettes des zombies les plus proches, des gros et de ceux que tu viens de toucher (fini le mur de noms illisible).",
-        "Décharge : plus de zombies qui se téléportent quand le jeu ralentit pendant une grosse vague.",
-        "Plus de saccade à la première apparition d'un skin (néon, glitch, golem…) ou d'un revêtement d'arme : tout est préparé à l'avance, en fond.",
-        "Enchaîner les parties ne recompile plus les shaders : chargement d'une carte déjà jouée ~40 % plus rapide, sans à-coup au début.",
-        "Salon plus léger : arrivée ~0,2 s plus rapide, casier et quêtes jusqu'à 30× plus rapides à afficher, plus d'image figée en parcourant la boutique et le casier.",
-        "Animation des personnages deux fois plus légère pour le processeur (bras, mains et doigts sur l'arme, poses des zombies), au millimètre près la même : plus de FPS quand il y a beaucoup de monde.",
-        "Plus de saccade au début des parties (jusqu'à ~120 ms, Décharge comprise) : l'écran de chargement reste jusqu'à ce que la carte graphique ait vraiment fini, et le décor tout autour de toi est préparé avant que tu joues.",
-        "Salon : plus d'image figée juste après l'arrivée (jusqu'à 365 ms), et la carte choisie se prépare 2× plus vite.",
-        "Version PC : nouveau réglage « Moteur graphique » (Paramètres > Graphismes) : DirectX 11 (automatique), DirectX 12, Vulkan ou OpenGL, au prochain lancement. Sur une carte NVIDIA récente, OpenGL a donné jusqu'à +45 % de FPS en ville. Un moteur qui n'affiche rien revient tout seul à l'automatique. (Nouveau lanceur requis.)",
-        "Nouveau : « Effets avancés » (Paramètres > Graphismes, désactivés par défaut, pour PC puissant) : occlusion ambiante (ombre de contact dans les coins, sous les voitures, entre les personnages : de Basse à Ultra) et halo lumineux (lumières, néons, explosions : Haut ou Ultra). Coût mesuré sur une carte haut de gamme : environ un tiers des FPS."
-      ]
-    },
-    {
-      "title": "Interface",
-      "icon": "🖥️",
-      "items": [
-        "Coéquipiers : dans les modes en équipe (1 VS 2, 2 VS 2) et la Décharge, un panneau montre le skin, le pseudo, les PV et le bouclier de tes potes, et clignote quand ils prennent des dégâts.",
-        "Nouveau mode annoncé dans le menu des modes : MORNE STORY, bientôt (2027).",
-        "Visages vivants : les skins qui ont un visage l'ont maintenant complet (bouche pour les robots, l'alien, le bonhomme de neige, la citrouille, le squelette) et expressif selon l'emote : sourire, rire, clin d'œil, sourcils froncés, yeux écarquillés ou fermés… Les yeux clignent au salon. En partie, le visage ne coûte rien hors emote.",
-        "Watcha Watcha : le boom tombe pile sur le drop, vrai headbang sur chaque coup de basse (tête qui plonge, yeux fermés) et RVB de l'enceinte ultra rapide."
-      ]
-    },
-    {
-      "title": "Équilibrage",
-      "icon": "⚖️",
-      "items": [
-        {
-          "name": "Armes longues (Décharge)",
-          "tag": "buff",
-          "changes": [
-            "Batte : balaye jusqu'à 6 zombies, dégâts ×2,2 contre eux",
-            "Guitare : jusqu'à 7 zombies, ×2",
-            "Masse : jusqu'à 6 zombies, ×2,4, met à terre",
-            "Pelle, hache, machette : 4 à 5 zombies",
-            "Coup vers le haut sur le premier zombie : ×1,35 (tête)"
-          ]
-        },
-        {
-          "name": "Katana (Décharge)",
-          "tag": "buff",
-          "changes": [
-            "La ruée fait ×2 de dégâts aux zombies sur le trajet"
-          ]
-        },
-        {
-          "name": "Établi",
-          "tag": "new",
-          "changes": [
-            "Nouveaux achats : guitare électrique (niveau 1) et masse (niveau 2)"
-          ]
-        }
-      ]
-    },
-    {
-      "title": "Corrections",
-      "icon": "🛠️",
-      "items": [
-        "Quitter une partie pouvait échouer et bloquer le retour au salon.",
-        "L'inventaire ne s'affichait plus avec un fumigène, un cocktail Molotov ou de la viande en main.",
-        "Les messages reçus pendant le chargement d'une carte (apparition, déblocages) ne sont plus perdus.",
-        "Création des écrans de chargement : le salon ne se fige plus et ~30 Mo de mémoire graphique ne restent plus pris pour chacun.",
-        "Le jeu a maintenant son icône dans l'onglet du navigateur."
+        "Chargement des parties environ 45 % plus rapide : les shaders sont compilés en parallèle et pour la bonne image (avant : jusqu'à 1,3 s figée sous l'écran de chargement).",
+        "Le préchargement de la carte depuis le salon fonctionne de nouveau (il était bloqué en silence par un bug de three.js).",
+        "Personnages « modèles » (Louis, plombier, PNJ…) : ~40 morceaux regroupés, 39 % d'appels de dessin en moins dans une ville chargée.",
+        "Vérification des tampons de la carte graphique 4 fois moins chère (c'était la fonction la plus coûteuse du jeu), et plus aucun calcul pour les joueurs hors champ."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S0.3",
+      "date": "22 décembre 2026",
+      "title": "Menus repensés, serveurs, Décharge 2.0",
+      "sections": [
+        {
+          "title": "Passe de combat",
+          "icon": "🎖️",
+          "intro": "Le menu du passe a été entièrement repensé : tout tient sur un écran, et la récompense choisie s'affiche en grand.",
+          "items": [
+            "En haut : ton niveau dans un anneau de progression, ta barre d'XP et le nombre de récompenses obtenues.",
+            "En bas : les 30 récompenses sur une piste horizontale avec un rail de progression (molette, flèches ou glisser).",
+            "À droite : une grande fiche avec l'aperçu, la rareté, la description, l'XP qu'il te manque et les boutons ESSAYER / ÉQUIPER.",
+            "À gauche : toutes les façons de gagner de l'XP, regroupées (en partie, Décharge, quêtes)."
+          ]
+        },
+        {
+          "title": "Arbre de compétences",
+          "icon": "🌳",
+          "intro": "Nouvel écran : choisis une branche à gauche, une compétence dans l'arbre, et la fiche de droite te montre exactement ce qui change.",
+          "items": [
+            "Valeurs réelles « avant ➜ après » en grand, avec des icônes : par exemple ❤️ PV maximum 100 PV ➜ 104 PV, 🔄 Rechargement du fusil d'assaut 2,00 s ➜ 1,92 s.",
+            "L'arbre est dessiné en graphe : les liens entre compétences, les paliers verrouillés et les rangs sont visibles d'un coup d'œil.",
+            "Conditions claires (✓ / ✗), bouton qui dit ce qu'il manque, aperçu au rang maximum.",
+            "Sans sélection : le résumé de tous tes bonus actifs et un rappel de comment ça marche.",
+            "Les quêtes de la semaine ont leur propre écran, et la réinitialisation (gratuite) se confirme en deux clics."
+          ]
+        },
+        {
+          "title": "Décharge",
+          "icon": "🧟",
+          "intro": "Le mode zombie gagne en lisibilité et en variété.",
+          "items": [
+            "OBJECTIFS BONUS entre les vagues (risqués : des zombies arrivent par la brèche la plus proche) : 🚩 Tenir la zone, 📦 Caisse de ravitaillement (du butin tombe au sol), ✨ Zombie doré qui court autour du cercle.",
+            "Le nom et les PV de chaque zombie s'affichent au-dessus de lui (et en chiffres pour les gros : Bullie, Démonteur, zombie doré).",
+            "Les PV des rambardes sont bien visibles : grande étiquette colorée (vert ➜ orange ➜ rouge) qui clignote quand elle encaisse, et rappel dans le bandeau de vague.",
+            "Les armes de mêlée longues BALAIENT la horde : batte, guitare, masse, pelle, hache, machette… touchent plusieurs zombies et frappent très fort (le prix du contact). « BALAYAGE ×5 » !",
+            "L'établi a un rideau de fer : il remonte quand tu l'ouvres et redescend en claquant quand tu le fermes, avec le bruit métallique qui va avec.",
+            "Une flèche au bord de l'écran indique l'objectif quand il est hors champ.",
+            "Animations des zombies retravaillées : ils tanguent à l'arrêt, les épaules suivent la marche, sursauts nerveux, fente quand ils frappent, recul sous les impacts ; le porc fouille le sol et agite les oreilles."
+          ]
+        },
+        {
+          "title": "Serveurs",
+          "icon": "🌐",
+          "intro": "Nouvel onglet Paramètres ➜ Serveur.",
+          "items": [
+            "Choisis ton serveur dans une liste avec son nom et ton ping en ms, ou laisse « Automatique » prendre le plus rapide.",
+            "Le changement est immédiat, sans redémarrer, et ton compte (progression, skins, passe) te suit d'un serveur à l'autre.",
+            "En groupe, c'est le serveur du chef qui compte : quand il change, tout le groupe le suit et se reforme automatiquement.",
+            "Le serveur actuel et ton ping s'affichent en haut du salon (clique dessus pour changer).",
+            "Serveurs maison, ouverts à tous : télécharge « Héberger PROTOTYPE » (Paramètres ➜ Serveur), choisis un nom et un pays, c'est tout. Ton PC devient un serveur du jeu, visible par tout le monde avec son drapeau, le badge MAISON et son ping.",
+            "Il tourne en arrière-plan sans fenêtre, redémarre tout seul avec Windows et empêche la mise en veille du PC tant qu'il tourne. Relance « Serveur maison » pour voir son état, ses joueurs ou l'arrêter.",
+            "Le ping affiché est le vrai : il est mesuré comme les messages du jeu.",
+            "Le serveur Europe reste éveillé 24 h/24 : plus d'attente de réveil.",
+            "Si un serveur maison s'arrête, tu reviens tout seul sur le serveur principal, sans rien perdre."
+          ]
+        },
+        {
+          "title": "Fluidité",
+          "icon": "⚡",
+          "intro": "Images plus régulières, surtout avec une limite de FPS et dans les gros combats.",
+          "items": [
+            "Limite de FPS précise : chaque image part à l'instant voulu, sans deux images collées après un retard. Mesuré sur PC : à 360 FPS, le 1 % low passe d'environ 190 à 355 (240 → 238, 144 → 143).",
+            "Le 1 % low est mesuré sur 5 vraies secondes, même au-delà de 2 000 FPS, et repart de zéro quand tu changes de limite.",
+            "Un bogue du moteur 3D recalculait certains shaders à chaque image (armes au sol, effets transparents, ombres) : jusqu'à +40 % de FPS en illimité et beaucoup moins de micro-saccades.",
+            "Fumées, flammes, étincelles, sang et ichor sont dessinés par lots : les grosses fusillades restent fluides.",
+            "Décharge : un chiffre de dégâts par zombie, qui s'additionne pendant une rafale et suit le zombie (lisible même quand toute l'équipe tire au même endroit).",
+            "Décharge : étiquettes des zombies les plus proches, des gros et de ceux que tu viens de toucher (fini le mur de noms illisible).",
+            "Décharge : plus de zombies qui se téléportent quand le jeu ralentit pendant une grosse vague.",
+            "Plus de saccade à la première apparition d'un skin (néon, glitch, golem…) ou d'un revêtement d'arme : tout est préparé à l'avance, en fond.",
+            "Enchaîner les parties ne recompile plus les shaders : chargement d'une carte déjà jouée ~40 % plus rapide, sans à-coup au début.",
+            "Salon plus léger : arrivée ~0,2 s plus rapide, casier et quêtes jusqu'à 30× plus rapides à afficher, plus d'image figée en parcourant la boutique et le casier.",
+            "Animation des personnages deux fois plus légère pour le processeur (bras, mains et doigts sur l'arme, poses des zombies), au millimètre près la même : plus de FPS quand il y a beaucoup de monde.",
+            "Plus de saccade au début des parties (jusqu'à ~120 ms, Décharge comprise) : l'écran de chargement reste jusqu'à ce que la carte graphique ait vraiment fini, et le décor tout autour de toi est préparé avant que tu joues.",
+            "Salon : plus d'image figée juste après l'arrivée (jusqu'à 365 ms), et la carte choisie se prépare 2× plus vite.",
+            "Version PC : nouveau réglage « Moteur graphique » (Paramètres > Graphismes) : DirectX 11 (automatique), DirectX 12, Vulkan ou OpenGL, au prochain lancement. Sur une carte NVIDIA récente, OpenGL a donné jusqu'à +45 % de FPS en ville. Un moteur qui n'affiche rien revient tout seul à l'automatique. (Nouveau lanceur requis.)",
+            "Nouveau : « Effets avancés » (Paramètres > Graphismes, désactivés par défaut, pour PC puissant) : occlusion ambiante (ombre de contact dans les coins, sous les voitures, entre les personnages : de Basse à Ultra) et halo lumineux (lumières, néons, explosions : Haut ou Ultra). Coût mesuré sur une carte haut de gamme : environ un tiers des FPS."
+          ]
+        },
+        {
+          "title": "Interface",
+          "icon": "🖥️",
+          "items": [
+            "Coéquipiers : dans les modes en équipe (1 VS 2, 2 VS 2) et la Décharge, un panneau montre le skin, le pseudo, les PV et le bouclier de tes potes, et clignote quand ils prennent des dégâts.",
+            "Nouveau mode annoncé dans le menu des modes : MORNE STORY, bientôt (2027).",
+            "Visages vivants : les skins qui ont un visage l'ont maintenant complet (bouche pour les robots, l'alien, le bonhomme de neige, la citrouille, le squelette) et expressif selon l'emote : sourire, rire, clin d'œil, sourcils froncés, yeux écarquillés ou fermés… Les yeux clignent au salon. En partie, le visage ne coûte rien hors emote.",
+            "Watcha Watcha : le boom tombe pile sur le drop, vrai headbang sur chaque coup de basse (tête qui plonge, yeux fermés) et RVB de l'enceinte ultra rapide."
+          ]
+        },
+        {
+          "title": "Équilibrage",
+          "icon": "⚖️",
+          "items": [
+            {
+              "name": "Armes longues (Décharge)",
+              "tag": "buff",
+              "changes": [
+                "Batte : balaye jusqu'à 6 zombies, dégâts ×2,2 contre eux",
+                "Guitare : jusqu'à 7 zombies, ×2",
+                "Masse : jusqu'à 6 zombies, ×2,4, met à terre",
+                "Pelle, hache, machette : 4 à 5 zombies",
+                "Coup vers le haut sur le premier zombie : ×1,35 (tête)"
+              ]
+            },
+            {
+              "name": "Katana (Décharge)",
+              "tag": "buff",
+              "changes": [
+                "La ruée fait ×2 de dégâts aux zombies sur le trajet"
+              ]
+            },
+            {
+              "name": "Établi",
+              "tag": "new",
+              "changes": [
+                "Nouveaux achats : guitare électrique (niveau 1) et masse (niveau 2)"
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Corrections",
+          "icon": "🛠️",
+          "items": [
+            "Quitter une partie pouvait échouer et bloquer le retour au salon.",
+            "L'inventaire ne s'affichait plus avec un fumigène, un cocktail Molotov ou de la viande en main.",
+            "Les messages reçus pendant le chargement d'une carte (apparition, déblocages) ne sont plus perdus.",
+            "Création des écrans de chargement : le salon ne se fige plus et ~30 Mo de mémoire graphique ne restent plus pris pour chacun.",
+            "Le jeu a maintenant son icône dans l'onglet du navigateur."
+          ]
+        }
+      ]
+    },
     {
       "version": "S0.2",
       "date": "21 décembre 2026",
