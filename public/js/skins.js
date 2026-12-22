@@ -494,17 +494,20 @@ export function buildModel(name, bones) {
     if (M.beak) { addTo(head, () => new THREE.ConeGeometry(0.035 / s, 0.1 / s, 8), M.beak, { pos: at(0, -0.01, j.a + 0.03), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) }); for (const x of [-0.05, 0.05]) flat(addTo(eyeBone(at(x, 0.04, j.a * 0.85)), () => new THREE.SphereGeometry(0.03 / s, 8, 6), M.face)); }
     if (M.horns) for (const x of [-0.07, 0.07]) addTo(head, () => new THREE.ConeGeometry(0.025 / s, 0.1 / s, 8), M.horns, { pos: at(x, 0.13, 0.02), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -x * 4)) });
     if (M.face) { // visage : yeux (blanc + pupille), sourcils, nez, bouche, oreilles
-      const z = j.a * 0.9, F = M.face, white = new THREE.MeshStandardMaterial({ color: "#f4f2ee", roughness: 0.3 }), pupil = new THREE.MeshStandardMaterial({ color: F.eyes || "#2a1a10", roughness: 0.2 });
+      const F = M.face, white = new THREE.MeshStandardMaterial({ color: "#f4f2ee", roughness: 0.3 }), pupil = new THREE.MeshStandardMaterial({ color: F.eyes || "#2a1a10", roughness: 0.2 });
+      // profondeur de la surface de la tête à cette hauteur (avant : 0,9 x le rayon partout = bouche cachée DANS la tête ronde)
+      const sz = (x, y) => j.shape === "box" ? (j.b || j.a) / 2 : Math.sqrt(Math.max(1e-6, j.a * j.a - x * x - (y / (j.sy || 1)) ** 2));
       for (const x of [-0.042, 0.042]) {
-        const eye = eyeBone(at(x, 0.025, z - 0.004));
+        const eye = eyeBone(at(x, 0.025, sz(x, 0.025) - 0.004));
         flat(addTo(eye, () => new THREE.SphereGeometry(0.022 / s, 12, 10), "#fff", { pos: v(0, 0, -0.006), material: white })).scale.set(1, 0.8, 0.6);
         const pup = flat(addTo(eye, () => new THREE.SphereGeometry(0.011 / s, 10, 8), "#000", { pos: v(0, 0, 0.006), material: pupil })); pup.userData.base = pup.position.clone(); rig.pupils.push(pup);
-        const brow = bone(head, at(x, 0.058, z - 0.004)); brow.userData.y0 = brow.position.y; rig.brows.push(brow);
+        const brow = bone(head, at(x, 0.058, sz(x, 0.058) + 0.001)); brow.userData.y0 = brow.position.y; rig.brows.push(brow);
         flat(addTo(brow, () => new RoundedBoxGeometry(0.04 / s, 0.008 / s, 0.012 / s, 2, 0.003 / s), F.brow || "#3a2a1a", { quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, x > 0 ? -(F.angry || 0.1) : (F.angry || 0.1))) }));
         if (F.ears !== false) addTo(head, () => new THREE.SphereGeometry(0.028 / s, 10, 8), F.skin || j.col, { pos: at(x * 2.75, 0.0, 0) }).scale.set(0.45, 1, 0.8);
       }
-      addTo(head, () => new THREE.ConeGeometry(0.017 / s, 0.04 / s, 10), F.skin || j.col, { pos: at(0, -0.005, z + 0.012), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) });
-      if (!rig.mouth) mouthOn(at(0, -0.05, z - 0.008), F.mouth || "#2a0a08");
+      addTo(head, () => new THREE.ConeGeometry(0.017 / s, 0.04 / s, 10), F.skin || j.col, { pos: at(0, -0.005, sz(0, -0.005) + 0.01), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) });
+      // bouche bien visible : posée sur la peau (dépasse de 3 mm, même sous une barbe de trois jours), plus grande, teinte de lèvres foncée
+      if (!rig.mouth) mouthOn(at(0, -0.054, sz(0, -0.054) - 0.003), "#" + new THREE.Color(F.mouth || "#2a0a08").multiplyScalar(0.6).getHexString(), null, 0.056, 0.013);
       if (F.hair) addTo(head, () => new THREE.SphereGeometry(j.a * 1.04 / s, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), F.hair, { pos: at(0, 0.012, -0.012) });
     }
     const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });

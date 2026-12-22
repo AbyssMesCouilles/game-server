@@ -620,6 +620,17 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   let roofAt = () => -Infinity;
   // effets avancés : soleil (ombres de contact, rayons), sol mouillé sous la pluie (carte des toits : sec à l'abri)
   const fx = scene.userData.fx = { sun, wet: TH.rain ? (TH.rain === "heavy" ? 1 : 0.7) : 0, rays: !TH.rain && !TH.skyColor };
+  // nuit et orage : lampadaires allumés. Têtes plus lumineuses (le halo des effets avancés les fait briller) et flaque
+  // de lumière au sol sous chacun (dégradé additif, pas de vraie lumière : gratuit, un seul appel de dessin)
+  const fc = scene.fog.color, dark = 0.2126 * fc.r + 0.7152 * fc.g + 0.0722 * fc.b < 0.2;
+  baseMat("light").color.setScalar(dark ? 3.2 : 1);
+  const heads = dark ? (MAP.decor || []).filter(d => d.look === "light" && d.max?.[1] > 2.5 && d.min) : [];
+  if (heads.length) {
+    const pool = new THREE.InstancedMesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffc98a, map: baseMat("glowPool").map, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), heads.length);
+    const m4 = new THREE.Matrix4();
+    heads.forEach((d, i) => pool.setMatrixAt(i, m4.makeTranslation((d.min[0] + d.max[0]) / 2, 0.04, (d.min[2] + d.max[2]) / 2)));
+    pool.renderOrder = 1; pool.frustumCulled = false; scene.add(pool);
+  }
   if (TH.rain || TH.snow) {
     const HF = Math.ceil(MAP.half || 60) + 4, W = HF * 2, top = new Float32Array(W * W).fill(-Infinity);
     for (const c of colliders) { if (c.max.y - c.min.y < 0.05 && c.max.y < 0.3) continue;
