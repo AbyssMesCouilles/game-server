@@ -727,7 +727,7 @@ export function buildLobbyStage() {
   key.position.set(3, 6, 4); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0005; scene.add(key, key.target);
   const rim = new THREE.SpotLight(0x6fb6ff, 50, 20, 0.5, 0.7, 1.6); rim.position.set(-3, 4, -4); scene.add(rim, rim.target);
   const rim2 = new THREE.SpotLight(0xf2b33d, 25, 20, 0.5, 0.8, 1.6); rim2.position.set(4, 2, -3); scene.add(rim2, rim2.target);
-  scene.add(new THREE.HemisphereLight(0x8899aa, 0x111111, 0.6));
+  const fill = new THREE.HemisphereLight(0x8899aa, 0x111111, 0.6); scene.add(fill);
 
   // Panneaux lumineux en arrière-plan
   const strip = new THREE.MeshBasicMaterial({ color: 0x23303d });
@@ -735,7 +735,7 @@ export function buildLobbyStage() {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 6), strip);
     m.position.set(i * 1.6, 3, -7 - Math.abs(i) * 0.4); scene.add(m);
   }
-  return { scene, ring, key };
+  return { scene, ring, key, fill };
 }
 
 // ---------- Cheval réaliste (procédural) ----------

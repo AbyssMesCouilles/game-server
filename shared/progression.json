@@ -163,6 +163,41 @@
    "weekly": true
   },
   {
+   "id": "watchawatcha",
+   "name": "Watcha Watcha",
+   "quest": true,
+   "shop": true,
+   "weekly": true
+  },
+  {
+   "id": "ohreally",
+   "name": "Oh Really?",
+   "quest": true,
+   "shop": true,
+   "weekly": true
+  },
+  {
+   "id": "pinkdiamond",
+   "name": "Pink Diamond",
+   "quest": true,
+   "shop": true,
+   "weekly": true
+  },
+  {
+   "id": "coconus",
+   "name": "Coconus",
+   "quest": true,
+   "shop": true,
+   "weekly": true
+  },
+  {
+   "id": "92i",
+   "name": "92i",
+   "quest": true,
+   "shop": true,
+   "weekly": true
+  },
+  {
    "id": "dab",
    "name": "Dab",
    "quest": true

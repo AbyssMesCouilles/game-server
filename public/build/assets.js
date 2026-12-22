@@ -1,10 +1,15 @@
 // Généré par tools/build-client.js
 self.ASSETS = {
+  "/audio/emotes/92i.webm": "cddb77efa3653471a707",
   "/audio/emotes/check.webm": "623fa00102e52edf8938",
+  "/audio/emotes/coconus.webm": "f8cab4ca27befc03ebe6",
   "/audio/emotes/fukjerk.mp3": "0d57ac12a22c15681d92",
   "/audio/emotes/ifyouknow.webm": "79049983bc7287eb8a5c",
   "/audio/emotes/longwayhome.webm": "7b1d40e43d62997371a0",
+  "/audio/emotes/ohreally.webm": "00fb3b43f81ecfb2d517",
+  "/audio/emotes/pinkdiamond.webm": "aff9d37068660cf88107",
   "/audio/emotes/shootingstars.mp3": "6a8e48e1b130a1ad16bb",
+  "/audio/emotes/watchawatcha.webm": "011237f885fce021bab6",
   "/audio/emotes/x2x4x8.webm": "eb619f06879215f6f583",
   "/audio/lobby.ogg": "8dca9fa42a1be0922251",
   "/img/banners/bassgod.jpg": "46fc59886dad212d0f76",

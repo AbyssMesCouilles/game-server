@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { makeItem } from "./items.js";
+import { specialTracks } from "./specialTracks.js";
+import { stageEffects, stagePose } from "./stageEmotes.js";
 import WDATA from "../../shared/weapons.json";
 const WDEF = WDATA.weapons;
 
@@ -44,6 +46,7 @@ export const EMOTES = [
   { id: "boxe", label: "Shadow boxing", icon: "🥊", dur: 4, quest: true, shop: true },
   { id: "selfie", label: "Selfie", icon: "🤳", dur: 3, quest: true, shop: true },
   // spéciales de la semaine (boutique)
+  ...specialTracks,
   { id: "shootingstars", label: "Shooting Stars", icon: "🌠", dur: 600, music: true, quest: true, shop: true, weekly: true, loop: true, rar: "super" },
   { id: "fukjerk", label: "FUKJERK", icon: "🍑", dur: 22.8, music: true, quest: true, shop: true, weekly: true, rar: "super" },
   { id: "ifyouknow", label: "If You Know", icon: "🌹", dur: 15.6, music: true, quest: true, shop: true, weekly: true, rar: "super" },
@@ -145,6 +148,7 @@ const ACT_FX = {
     return { obj: g, place: () => holdInHand(c, g.children[0], "Right", 0.0) && holdInHand(c, g.children[1], "Left", 0.0) }; },
 };
 const EMOTE_FX = {
+  ...stageEffects({ boneLocal, holdInHand, onHead, sunglasses, fxGlowTex }),
   ifyouknow(c) { // une rose dans la main tendue, quelques pétales qui tombent
     const g = new THREE.Group(), stemM = fxMat(0x2e6a2a), petalM = fxMat(0xb0101e, { roughness: 0.45, side: THREE.DoubleSide });
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.006, 0.34, 6), stemM); stem.position.y = 0.12; g.add(stem); g.scale.setScalar(1.25);
@@ -290,8 +294,10 @@ const MOVING = new Set(["walk", "run", "sprint", "jump", "fall", "climb", "crouc
 const V = (x, y, z) => new THREE.Vector3(x, y, z).normalize();
 const smooth = t => t * t * (3 - 2 * t);
 
-function emotePose(id, t) {
+function emotePose(id, t, bass = 0) {
   const s = Math.sin, c = Math.cos, D = EMOTE_DUR[id] || 2, inn = smooth(Math.min(1, t / 0.3)), out = smooth(Math.min(1, Math.max(0, D - t) / 0.35)), env = inn * out;
+  const special = stagePose[id];
+  if (special) return special(t, V, env, bass);
   const mix = (a, b, k) => a.clone().lerp(b, k).normalize(); // passe d'une position à l'autre (élan, puis retour au repos)
   const RR = V(-0.22, -0.95, 0.15), RF = V(-0.05, -0.85, 0.5), LR = V(0.22, -0.95, 0.15), LF = V(0.05, -0.85, 0.5);
   switch (id) {
@@ -991,7 +997,8 @@ export class Character {
       this.pullBar.visible = true;
     }
     if (id === "shootingstars") this.buildStarFx();
-    if (EMOTE_FX[id]) { this.emoteFx?.dispose(); this.emoteFx = EMOTE_FX[id](this); this.emoteFx.id = id; }
+    if (this.emoteFx) { this.emoteFx.dispose(); this.emoteFx = null; }
+    if (EMOTE_FX[id]) { this.emoteFx = EMOTE_FX[id](this); this.emoteFx.id = id; }
   }
   /** Shooting Stars : grosses étoiles 3D dans les yeux + étoiles filantes au-dessus de la tête. */
   buildStarFx() {
@@ -1162,7 +1169,12 @@ export class Character {
 
   // ---------- Mise à jour ----------
   update(dt, speed = 0) {
-    if (this.overlay) { this.overlay.t += dt; if (this.overlay.t > EMOTE_DUR[this.overlay.id]) this.cancelEmote(); }
+    if (this.overlay) {
+      const o = this.overlay;
+      o.t = o.clock?.() ?? o.t + dt;
+      if (o.bass) o.level = (o.level || 0) + ((o.bass[Math.floor(o.t * 50)] || 0) - (o.level || 0)) * Math.min(1, dt * 32);
+      if (o.t > EMOTE_DUR[o.id]) this.cancelEmote();
+    }
     if (this.starFx) this.updateStarFx(dt);
     const ease = (w, on, k) => w + ((on ? 1 : 0) - w) * Math.min(1, dt * k);
     this.overlayW = ease(this.overlayW, this.overlay, 10);
@@ -1231,7 +1243,7 @@ export class Character {
     }
 
     // Corps entier : emote, accroupi, glissade, réception, inclinaison, réaction aux coups
-    const pose = this.overlay ? emotePose(this.overlay.id, this.overlay.t) : null;
+    const pose = this.overlay ? emotePose(this.overlay.id, this.overlay.t, this.overlay.level) : null;
     const landDip = this.landT >= 0 ? Math.sin(Math.min(1, this.landT / 0.35) * Math.PI) * (0.08 + 0.17 * this.landK) : 0;
     this.lean += ((this.leanTarget || 0) - this.lean) * Math.min(1, dt * 6);
     this.roll += ((this.rollTarget || 0) - this.roll) * Math.min(1, dt * 6);
@@ -1381,7 +1393,17 @@ export class Character {
       limb("Left", "Arm", "ForeArm", "Hand", pose.arms?.L, w);
       limb("Right", "UpLeg", "Leg", "Foot", pose.legs?.R, w);
       limb("Left", "UpLeg", "Leg", "Foot", pose.legs?.L, w);
+      if (pose.feet) {
+        legIK("Right", footAt(...pose.feet.R), w);
+        legIK("Left", footAt(...pose.feet.L), w);
+      }
       if (pose.head && !this.ragdoll) { twistBone(b.Neck, -pose.head[0] * 0.45, pose.head[1] * 0.5, w); twistBone(b.Head, -pose.head[0] * 0.55, pose.head[1] * 0.5, w); } // tête renversée en arrière = valeur positive
+    }
+    if (this.overlay?.id === "coconus" && this.emoteFx?.brim && !this.ragdoll) {
+      hRight.set(-1, 0, 0).applyQuaternion(qC); hUp.set(0, 1, 0).applyQuaternion(qC);
+      this.emoteFx.brim.getWorldPosition(tmpB);
+      this.armIK("Right", tmpB, true);
+      this.curlFingers("Right", .4, true); this.curlFingers("Left", .63, false);
     }
     // Accroupi : vraies jambes pliées, pieds au sol (IK), avance en canard
     if (this.crouchW > 0.01 && !this.ragdoll) {
@@ -1798,7 +1820,7 @@ export class Character {
     this.root.getWorldQuaternion(oQ0).invert(); item.quaternion.copy(oQ0).multiply(oQ1);
   }
 
-  dispose() { this.root.traverse(o => { if (o.isSkinnedMesh) o.skeleton?.dispose(); }); // texture des os (une par personnage : fuite avant)
+  dispose() { this.cancelEmote(); this.root.traverse(o => { if (o.isSkinnedMesh) o.skeleton?.dispose(); }); // texture des os (une par personnage : fuite avant)
     if (this.model) { for (const m of this.model.meshes) if (!m.geometry.userData.shared) m.geometry.dispose(); for (const m of this.model.materials) m.dispose(); } this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); this.itemCache.clear();
     // accessoires, sac, barre de traction : géométries propres à ce personnage (fuite de mémoire avant)
     for (const a of [...(this.accessories || []), this.bag, this.pullBar]) { if (!a) continue; a.removeFromParent(); a.traverse(o => { o.geometry?.dispose(); if (o.material && !o.material.userData?.shared) o.material.dispose?.(); }); }
