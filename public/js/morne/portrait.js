@@ -22,7 +22,7 @@ const eyeShader=`
     float rim=min(upper-p.y,p.y-lower);
     if(abs(p.x)>.99||rim<-.075*arc)discard;
     vec2 q=vec2(p.x,p.y*.84)-gaze;
-    float r=length(q)*(.99+fear*.13);
+    float r=length(q)*(.99+fear*.54);
     float a=atan(q.y,q.x);
     vec3 ink=vec3(.009,.004,.012);
     vec3 iris=color*(1.75+.22*sin(51.*a+r*12.)+.16*cos(37.*a))+.031;
@@ -40,8 +40,8 @@ const mouthShader=`
   varying vec2 p;
   uniform float move,ache,side;
   void main(){
-    float x=p.x*(1.+side*.31);
-    float arc=max(0.,1.-x*x);
+    float x=p.x*(1.+side*.47);
+    float arc=pow(max(0.,1.-x*x),1.-min(.46,side*.46));
     float y=p.y+.20*ache*x*x+.04*x;
     float top=.066+.25*move, bottom=-.044-.84*move;
     if(arc<.003||y>arc*top||y<arc*bottom)discard;
@@ -89,13 +89,13 @@ export function portrait(F) {
     pose(t,open,blink,pain,shock,yaw,pitch,speech){
       for(const [i,l] of lids.entries()){
         const tension=pain*(i?.45:.66);
-        l.lid.value=clamp(open*(.88+.051*sin(3*t)+.23*shock-tension)*(1-blink));
+        l.lid.value=clamp(open*(.82+.061*sin(3*t)+.49*shock-tension)*(1-blink*(1-.94*clamp(shock*2))));
         l.fear.value=shock;
         l.gaze.value.set(.23*yaw+(i?-.049:.049)+.086*Math.tanh(sin(3.5*t)*9),
-          .12*pitch+.048*cos(4*t)-.19*(1-smooth(10.7,12.9,t)));
+          .12*pitch+.048*cos(4*t)+.116*shock-.19*(1-smooth(10.7,12.9,t)));
       }
       const u=mouth.material.uniforms;
-      u.move.value=clamp(.044+.035*sin(3*t)+.39*pain+.69*shock+speech);
+      u.move.value=clamp(.044+.035*sin(3*t)+.39*pain+.97*shock+speech);
       u.ache.value=clamp(pain+.26*shock+.1);u.side.value=shock+speech*.7;
     },
     dispose(){for(const p of parts){p.removeFromParent();p.material.dispose();p.geometry.dispose();}}
