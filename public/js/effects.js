@@ -27,6 +27,8 @@ function starTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+function fadeFlash(it, k) { it.obj.material.opacity = (1 - k) * 1.8; }
+
 export class Effects {
   constructor(scene, flashLight) {
     this.scene = scene; this.items = []; this.light = flashLight; this.lightT = 0; this.lightPeak = 0;
@@ -35,7 +37,15 @@ export class Effects {
       star: starTexture() };
     this.lite = false; // mode performance : moins de particules (rien d'utile au jeu n'est retiré)
     this.boxGeo = new THREE.BoxGeometry(1, 1, 1);
-    this.tracers = []; this.flashes = []; this.spritePools = new Map();
+    this.spritePools = new Map();
+    // Toutes les traînées de la scène partagent un seul tampon et un seul dessin.
+    this.trails = []; this.trailCount = 0;
+    const lines = new THREE.BufferGeometry();
+    for (const name of ["position", "color"]) lines.setAttribute(name, new THREE.BufferAttribute(new Float32Array(128 * 6), 3).setUsage(THREE.DynamicDrawUsage));
+    lines.setDrawRange(0, 0);
+    this.streaks = new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    this.streaks.frustumCulled = false; this.streaks.visible = false;
+    scene.add(this.streaks);
     // Fumées, flammes, lueurs, gouttes : groupées par texture et par mélange → un appel de dessin par lot
     // (avant : un par sprite, souvent plus de 100 en plein combat). Créés dès maintenant : programme compilé au chargement.
     this.batches = new Map();
@@ -240,31 +250,54 @@ export class Effects {
     this.light.intensity = intensity;
   }
 
-  /** Tir : flash du canon + traînée de la balle. opts : { silent, color, noTrail, width } */
-  shot(from, to, opts = {}) {
-    if (!opts.silent) this.flash(from, 0xffc070, 12, 0.06);
-    let flash = this.flashes.pop();
-    if (!flash) {
-      const obj = this.sprite(this.tex.glow, 0xffffff, THREE.AdditiveBlending);
-      flash = { life: 0.05, obj, pool: this.flashes, upd(it, k) { it.obj.material.opacity = 1 - k; } };
-    } else flash.obj.batch.attach(flash.obj);
-    flash.t = 0; flash.obj.position.copy(from); flash.obj.material.color.setHex(opts.color || 0xffd090);
-    flash.obj.material.opacity = 1; flash.obj.scale.setScalar(opts.silent ? 0.12 : 0.35 + (opts.width || 0) * 0.3);
-    this.add(flash);
-    if (opts.noTrail || !to) return;
-    let trail = this.tracers.pop();
-    if (!trail) {
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3).setUsage(THREE.DynamicDrawUsage));
-      const obj = new THREE.Line(geo, new THREE.LineBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-      obj.frustumCulled = false;
-      trail = { obj, pool: this.tracers, upd(it, k) { it.obj.material.opacity = it.op * (1 - k); } };
+  // Un éclair par cartouche, puis un point incandescent par plomb. Les
+  // lueurs utilisent le même lot que le canon, y compris sur les armes distantes.
+  shot(from, to, { silent, pellet, follow, color, noTrail, width } = {}) {
+    if (!follow) {
+      if (!silent) this.flash(from, color || 0xff7119, pellet ? 19 : 13, 0.066);
+      const size = silent ? 0.13 : pellet ? 0.95 : 0.64 + (width || 0) * 0.3;
+      const n = silent || this.lite ? 1 : 3;
+      for (let i = 0; i < n; i++) {
+        const obj = this.sprite(this.tex.glow, color || (i ? 0xffc442 : 0xff6617), THREE.AdditiveBlending);
+        obj.position.copy(from);
+        obj.scale.set(size * (i ? 1.34 : 1), size * (i ? 0.17 : 1), 1);
+        obj.material.rotation = i === 1 ? 0.5 : -0.8;
+        this.add({ t: 0, life: i ? 0.044 : 0.072, obj, upd: fadeFlash });
+      }
     }
-    const line = trail.obj, attr = line.geometry.attributes.position;
-    from.toArray(attr.array, 0); to.toArray(attr.array, 3); attr.needsUpdate = true;
-    trail.t = 0; trail.life = opts.width ? 0.16 : 0.07; trail.op = opts.silent ? 0.35 : 0.8;
-    line.material.color.setHex(opts.color || 0xffe2a0); line.material.opacity = trail.op;
-    this.scene.add(line); this.add(trail);
+    if (noTrail || !to || this.trailCount >= 128) return;
+    const index = this.trailCount++;
+    const trail = this.trails[index] ||= { from: new THREE.Vector3(), to: new THREE.Vector3(), color: new THREE.Color() };
+    trail.from.copy(from); trail.to.copy(to); trail.color.setHex(color || 0xff751a);
+    trail.t = 0; trail.life = width ? 0.16 : pellet ? 0.094 : 0.075;
+    trail.gain = silent ? 0.28 : 1;
+    const tip = trail.tip = this.sprite(this.tex.glow, color || 0xff8c19, THREE.AdditiveBlending);
+    tip.scale.setScalar(silent ? 0.045 : pellet ? 0.18 : 0.12);
+    tip.position.copy(from);
+  }
+  updateTrails(dt) {
+    if (!this.trailCount) return;
+    const geo = this.streaks.geometry, { position, color } = geo.attributes;
+    for (let i = 0; i < this.trailCount;) {
+      const p = this.trails[i];
+      const k = (p.t += dt) / p.life;
+      if (k >= 1) {
+        p.tip.removeFromParent();
+        this.trails[i] = this.trails[--this.trailCount]; this.trails[this.trailCount] = p;
+        continue;
+      }
+      const t = Math.min(1, 0.035 + k * 1.65), gain = p.gain * (1 - k);
+      p.tip.position.lerpVectors(p.from, p.to, t);
+      p.tip.material.opacity = 1.7 * gain;
+      _d.lerpVectors(p.from, p.to, Math.max(0, t - 0.58));
+      _d.toArray(position.array, i * 6); p.tip.position.toArray(position.array, i * 6 + 3);
+      _c.copy(p.color).multiplyScalar(gain * 0.08).toArray(color.array, i * 6);
+      _c.multiplyScalar(16).toArray(color.array, i * 6 + 3);
+      i++;
+    }
+    this.streaks.visible = this.trailCount > 0;
+    geo.setDrawRange(0, this.trailCount * 2);
+    position.needsUpdate = color.needsUpdate = true;
   }
   /** Ruée du katana : un ruban lumineux le long du trajet, qui s'efface, et quelques étincelles. */
   slash(from, dir, len) {
@@ -385,6 +418,7 @@ export class Effects {
   }
 
   update(dt) {
+    this.updateTrails(dt);
     if (this.light && this.light.intensity > 0) { this.lightT += dt; this.light.intensity = this.lightPeak * Math.max(0, 1 - this.lightT / this.lightLife) ** 2; }
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i]; it.t += dt;
@@ -415,6 +449,7 @@ export class Effects {
   clear(keepPools = false) {
     for (const it of this.items) this.dispose(it);
     this.items.length = 0;
+    this.streaks.visible = false; this.trailCount = 0;
     for (const b of this.batches.values()) b.clear();
     this.drops.clear(); this.sparkBuf.clear();
     if (keepPools) return;
@@ -422,9 +457,7 @@ export class Effects {
     this.drops.dispose(); this.sparkBuf.dispose();
     for (const pool of this.spritePools.values()) for (const s of pool) s.material.dispose();
     this.spritePools.clear();
-    for (const it of this.tracers) { it.obj.geometry.dispose(); it.obj.material.dispose(); }
-    // les éclairs de bouche sont des sprites groupés (leur lot vient d'être libéré) : rien d'autre à libérer
-    // (avant : material.dispose() sur un sprite groupé → erreur qui interrompait la sortie de partie)
-    this.tracers.length = this.flashes.length = 0;
+    this.streaks.removeFromParent(); this.streaks.geometry.dispose(); this.streaks.material.dispose();
+    this.trails.length = 0;
   }
 }

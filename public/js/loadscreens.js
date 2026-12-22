@@ -62,7 +62,52 @@ function fireBarrel(x, z) { const g = new THREE.Group(); g.add(mesh(new THREE.Cy
 
 // ---------- scènes ----------
 // chaque scène : ciel (dégradé), sol, lumières, décor, personnages { skin, emote, at, x, z, ry, weapon, bag, walk }, caméra, retouches
+// Couverture exportée en JPEG avec ?debug. Aucun rendu de cette scène
+// au lancement du jeu, l'image est disponible dès le premier écran.
+function seasonBackdrop() {
+  const props = [];
+  const sun = mesh(new THREE.CircleGeometry(3.5, 96), new THREE.MeshBasicMaterial({ color: 0xffe8ab, toneMapped: false, fog: false }), 0, 4.25, -12);
+  sun.castShadow = false;
+  props.push(sun, glowSprite(0xff983a, 14, 0.86).translateY(4).translateZ(-11.8));
+  for (const side of [-1, 1]) {
+    const tint = side < 0 ? 0x188fff : 0xff5214;
+    const fill = new THREE.PointLight(tint, 13, 6, 1.6);
+    fill.position.set(side * 2, 1.9, 0.3); props.push(fill);
+    props.push(container(side * 5.5, -0.74, -4.6, side < 0 ? 0x144d8a : 0xa1341e, side * -0.22));
+    props.push(crate(side * 2.55, 0, -1.8), fireBarrel(side * 1.98, -1.2));
+    for (let i = 0; i < 8; i++) {
+      const h = 2.8 + Math.sin(i * 3.8) * 1.3;
+      props.push(mesh(new THREE.BoxGeometry(1.9, h, 2.5), mat(0x212845), side * (4 + i * 1.32), h / 2, -10));
+    }
+    for (let i = 0; i < 15; i++) {
+      const x = 1.3 + (i * 0.57) % 3, y = (i * 0.84) % 3.8;
+      const shard = mesh(new THREE.IcosahedronGeometry(0.025 + 0.045 * Math.abs(Math.cos(i)), 0), mat(0x35303a), side * x, y, -3 + Math.sin(i + side), i, side * i, 2 * i);
+      shard.scale.set(1.4, 0.7, 1); props.push(shard);
+    }
+    for (let i = 0; i < 80; i++) {
+      const streak = glowSprite(i % 3 ? tint : 0xffdb78, 1, 0.85);
+      streak.position.set(side * (0.32 + 4 * Math.random()), Math.random() * 3.6, 1.3 - Math.random() * 5);
+      streak.scale.set(0.02 + Math.random() * 0.16, 0.006 + Math.random() * 0.021, 1);
+      streak.material.rotation = side * (0.3 + Math.random() * 0.6); props.push(streak);
+    }
+  }
+  return props;
+}
 const SCENES = {
+  season0: {
+    sky: [[0,"#162176"],[0.31,"#7845c1"],[0.56,"#fc9561"],[1,"#f95312"]],
+    fog: [0x93597d, 5, 22], ground: 0x201929,
+    hemi: [0xffe9ef, 0x515382, 1.65], key: [0xffe5ba, 3.2, [4, 7, 4]], rim: [0xff873c, 5, [-1, 3, -6]],
+    props: seasonBackdrop,
+    chars: [
+      { skin: "sentinelle", emote: "seasonPose", at: 1, x: 0, z: 0.69, ry: 0.10 },
+      { skin: "glitch", weapon: "ar", run: 13, x: -1.06, z: -0.67, ry: -0.34 },
+      { skin: "samourai", weapon: "shotgun", run: 8, x: 1.08, z: -0.68, ry: 0.32 },
+      { skin: "infirmier", weapon: "sniper_tac", run: 6, x: -1.69, z: -0.4, ry: -0.65 },
+      { skin: "phenix", weapon: "ar", run: 16, x: 1.79, z: -0.56, ry: 0.49 }
+    ],
+    cam: [[0, 0.72, 3.35], [0, 1.31, 0.25]], fov: 37
+  },
   ld_aube: { sky: [[0, "#2a3a6a"], [0.45, "#e8865a"], [0.62, "#ffd08a"], [1, "#ffe8b0"]], ground: 0x6a6a6e, fog: [0xe8a070, 18, 70], hemi: [0xffd8a8, 0x3a3048, 1.1], key: [0xffb070, 3.2, [-8, 4, -10]], rim: [0x7aa8ff, 1.2, [6, 5, 8]],
     sun: [0xffc070, [-14, 6, -40], 26], props: () => [container(-5, 0, -6, 0x2f5f8a, 0.1), container(-5, 2.59, -6, 0x9c2f24, 0.1), container(4.5, 0, -8, 0x2e6b45, -0.2), crate(2.2, 0, -2.2), crate(2.9, 0, -2.6), crate(2.5, 1.1, -2.4)],
     chars: [{ skin: "recrue", emote: "sit", at: 1.2, x: -4.4, y: 5.18, z: -5.6, ry: 2.6 }, { skin: "commando", weapon: "sniper_tac", x: 0.6, z: 0, ry: -2.7, aim: true }, { skin: "explorateur", emote: "salute", at: 0.9, x: -1.4, z: 0.8, ry: 0.3 }],
@@ -140,6 +185,7 @@ function build(def) {
     sc.add(ch.root); if (!c.y) sc.add(shadowBlob(c.x, c.z));
     ch.update(0.016);
     if (c.emote) { ch.playEmote(c.emote); for (let t = 0; t < (c.at || 1); t += 0.05) ch.update(0.05); }
+    else if (c.run) { ch.setState("sprint"); for (let i = 0; i < c.run; i++) ch.update(0.05, 7); }
     else if (c.walk) { ch.setState("walk"); for (let i = 0; i < 18; i++) ch.update(0.05, 1.5); }
     else if (c.aim) { ch.setAiming(true); ch.setState("aim"); for (let i = 0; i < 12; i++) ch.update(0.05); }
     else for (let i = 0; i < 12; i++) ch.update(0.05);
@@ -174,6 +220,7 @@ export function loadingArt(id, renderer) {
     if (disk instanceof Blob) { const u = URL.createObjectURL(disk); cache.set(id, u); return u; }
     try { await document.fonts?.load("700 64px Rajdhani"); } catch {}
     const { sc, cam, chars } = build(def), rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 });
+    if (id === "season0") rt.texture.colorSpace = THREE.SRGBColorSpace;
     const shadows = () => { const sm = renderer.shadowMap.enabled; renderer.shadowMap.enabled = true; return () => { renderer.shadowMap.enabled = sm; }; };
     await compileOffscreen(renderer, sc, cam, rt, shadows);
     const old = renderer.getRenderTarget(), undo = shadows(); renderer.shadowMap.needsUpdate = true;

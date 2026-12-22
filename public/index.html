@@ -6,8 +6,9 @@
   <meta name="color-scheme" content="dark">
   <style>html, body { background: #07090c; } /* fond sombre dès la première image (avant le style : plus d'écran blanc) */</style>
   <title>PROTOTYPE</title>
+  <link rel="preload" as="image" href="img/season0.jpg" fetchpriority="high">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -16,12 +17,17 @@
 
   <!-- Écran de démarrage -->
   <div id="splash" class="screen">
-    <div class="splash-inner">
-      <div class="logo big">PROTO<span>TYPE</span></div>
-      <div id="splashStatus" class="splash-status">Chargement…</div>
-      <div class="bar"><div id="splashBar"></div></div>
-      <button id="splashBtn" class="btn primary hidden">CLIQUE POUR COMMENCER</button>
+    <div class="season-title">
+      <h1>PROTOTYPE</h1>
+      <strong>SAISON 0</strong>
+      <button id="splashBtn" class="hidden" type="button">Cliquer pour jouer</button>
     </div>
+    <div id="splashProgress" role="status">
+      <div class="connect-title">Connexion<span aria-hidden="true">...</span></div>
+      <div class="splash-step"><i aria-hidden="true"></i><span id="splashStatus">Initialisation du jeu</span></div>
+      <div class="bar"><div id="splashBar"></div></div>
+    </div>
+    <div id="splashVersion"></div>
   </div>
 
   <!-- Choix du pseudo -->
@@ -367,6 +373,7 @@
     <div class="gl-shade"></div>
     <div class="gl-left"><div class="gl-kicker">CHARGEMENT</div><div id="glMap" class="gl-map"></div><div class="gl-bar"><div id="glBar"></div></div></div>
     <div id="glTip" class="gl-tip"></div>
+    <button type="button" id="glClose" class="btn hidden"><kbd>Échap</kbd> Fermer l’aperçu</button>
   </div>
   <div id="loading" class="screen modal-bg hidden"><div class="spinner"></div><div id="loadingText">Connexion…</div></div>
   <div id="quitScreen" class="screen hidden"><div class="splash-inner"><div class="logo big">PROTO<span>TYPE</span></div><p class="muted">Merci d'avoir joué. Tu peux fermer cet onglet.</p><button class="btn" onclick="location.reload()">RELANCER</button></div></div>

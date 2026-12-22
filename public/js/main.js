@@ -109,21 +109,36 @@ let friendsData = { friends: [], incoming: [], outgoing: [] }, party = null, pub
 let leavingGame = false, selectedMode = "playground";
 
 // ---------- Splash ----------
+function launchStep(label, percent) {
+  const status = $("splashStatus");
+  if (status.textContent !== label) {
+    status.textContent = label;
+    if (settings.uiAnim !== false && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      status.getAnimations().forEach(a => a.cancel());
+      status.animate({ opacity: [0, 1], transform: ["translateY(4px)", "translateY(0)"] }, 190);
+    }
+  }
+  $("splashBar").style.width = percent + "%";
+}
 (async () => {
   initSettingsUI(); initModsUI();
-  $("splashStatus").textContent = "Chargement du personnage…";
-  await Promise.all([loadMapData(), loadCharacterAssets(p => { $("splashBar").style.width = Math.round(p * 100) + "%"; })]);
-  $("splashBar").style.width = "100%";
+  $("splashVersion").textContent = "Version " + PATCH.version;
+  launchStep("Chargement des personnages", 8);
+  await Promise.all([loadMapData(), loadCharacterAssets(p => launchStep("Chargement des personnages", 8 + Math.round(p * 42)))]);
+  launchStep("Préparation du salon", 55);
   lobby = buildLobbyStage();
   lobbyChar = new Character(); lobbyChar.root.rotation.y = -0.35; lobby.scene.add(lobbyChar.root);
   applyGraphics();
   // shaders du salon compilés en parallèle pendant la connexion (avant : ~135 ms d'image figée au premier affichage)
   const lobbyShaders = renderer.compileAsync ? renderer.compileAsync(lobby.scene, camera).catch(() => {}) : null;
   // connexion au serveur PENDANT le chargement : sauvegarde et cosmétiques déjà appliqués quand on arrive au salon
+  launchStep("Recherche du serveur", 72);
   await serverPick; renderServerChip();
-  if (net.savedName) { $("splashStatus").textContent = "Connexion au serveur…"; earlyConnect = connect(net.savedName, true); await Promise.race([meReady, new Promise(r => setTimeout(r, 8000))]); }
+  if (net.savedName) { launchStep("Accès au serveur", 85); earlyConnect = connect(net.savedName, true); await Promise.race([meReady, new Promise(r => setTimeout(r, 8000))]); }
+  launchStep("Préparation de l’affichage", 94);
   await Promise.race([lobbyShaders, new Promise(r => setTimeout(r, 3000))]);
-  $("splashStatus").textContent = "Prêt";
+  launchStep(net.me ? "Connexion établie" : "Jeu prêt", 100);
+  show("splashProgress", false);
   show("splashBtn");
   driveFrames();
   // skins et revêtements à essayer au casier : compilés en fond (~45 ms de préparation, juste après l'affichage du bouton)
@@ -400,7 +415,13 @@ $("musicVol").value = settings.volMusic;
 $("musicVol").addEventListener("input", e => { settings.volMusic = Number(e.target.value); saveSettings("volMusic"); if (settings.volMusic > 0 && settings.lobbyMusic === false) { settings.lobbyMusic = true; saveSettings("lobbyMusic"); audio.setLobbyMusic(true); paintMusicBtn(); } });
 onSettingsChange(k => { if (k === "volMusic") $("musicVol").value = settings.volMusic; });
 $("musicBtn").onclick = () => { settings.lobbyMusic = settings.lobbyMusic === false; saveSettings("lobbyMusic"); audio.setLobbyMusic(settings.lobbyMusic); paintMusicBtn(); };
+function stopLobbyPreview() {
+  lobbyChar?.cancelEmote();
+  lobbyDance?.(); lobbyDance = null;
+  closeLobbyWheel();
+}
 function enterLobby() {
+  stopLobbyPreview();
   state = "lobby"; show("lobby"); show("hud", false); document.body.classList.remove("menu-open", "ingame"); show("musicBtn"); paintMusicBtn();
   audio.stopAmbience(); audio.startMusic();
   net.setStatus("lobby"); try { net.social?.send("me:get"); } catch {}
@@ -831,7 +852,7 @@ function renderShop() {
   if (shopSel) { const it = shopSel;
     $("shopDetail").innerHTML = `<div class="sd-type" style="color:${RAR_COL[it.rar]}">${TYPE_NAME[it.type]}</div><div class="sd-name">${it.name}</div><div class="muted">Encore en boutique : ${left(it.ends - Date.now())}</div>
       ${it.type === "banner" ? `<div class="sd-banner" style="${bannerStyle(it.id)}"><div class="sd-bp">${pfpHtml(net.me, 46)}<b>${pesc(net.me?.name)}</b>${tagHtml(net.me?.tag, true)}</div></div>` : it.type === "tag" ? `<div class="sd-tagprev">${pfpHtml(net.me, 40)}<b>${pesc(net.me?.name)}</b>${tagHtml(it.id)}</div>` : it.type === "loading" ? `<img class="pd-loading" data-ld="${it.id}" alt="">` : ""}${it.rar === "super" ? `<div class="sd-super">✦ SUPER LÉGENDAIRE</div>` : ""}
-      <div class="muted sd-hint">Fais glisser ton perso pour le tourner${it.type === "emote" ? " — l'emote se joue en boucle" : ""}.</div>
+      ${it.type === "loading" ? '<button id="shopPreview" class="btn ghost"><kbd>F</kbd> Voir en grand</button>' : '<div class="muted sd-hint">Fais glisser ton perso pour le tourner.</div>'}
       ${it.type === "emote" ? `<button class="btn small ghost" id="shopTry">▶ REJOUER L'EMOTE</button>` : ""}
       <button class="btn primary" id="shopBuy" ${owns(it) || (net.me?.coins || 0) < it.price ? "disabled" : ""}>${owns(it) ? "DÉJÀ POSSÉDÉ" : `ACHETER · 🪙 ${it.price}`}</button>`; fillLoadThumbs($("shopDetail")); }
 }
@@ -841,10 +862,10 @@ function previewShop(it) {
   if (it.type === "coat") lobbyChar?.setWeapon("ar", [], it.id);
   if (it.type === "banner" || it.type === "tag") { lobbyChar?.playEmote("victory"); showShowcase(it.type, it.id); } else clearShowcase();
   if (it.type === "emote") { lobbyChar?.playEmote(it.id); lobbyDance?.(); const em = EMOTES.find(e => e.id === it.id); lobbyDance = em?.music ? audio.dance(it.id) : null; }
-  if (it.type === "loading") lobbyChar?.playEmote("victory");
+  if (it.type === "loading") stopLobbyPreview();
 }
 $("shopGrid").addEventListener("click", e => { const b = e.target.closest("[data-shop]"); if (!b) return; shopSel = shop.items.find(x => x.id === b.dataset.shop); audio.play("click"); show("shopDetail"); previewShop(shopSel); renderShop(); });
-$("shopDetail").addEventListener("click", e => { if (e.target.id === "shopBuy" && shopSel) { audio.play("click"); net.social?.send("shop:buy", shopSel.id); } if (e.target.id === "shopTry" && shopSel) previewShop(shopSel); });
+$("shopDetail").addEventListener("click", e => { if (e.target.closest("#shopPreview")) return openLoadPreview(); if (e.target.id === "shopBuy" && shopSel) { audio.play("click"); net.social?.send("shop:buy", shopSel.id); } if (e.target.id === "shopTry" && shopSel) previewShop(shopSel); });
 setInterval(() => { if (!$("tab-shop").classList.contains("hidden")) { if (shop && Date.now() > shop.next) net.social?.send("shop:get"); else renderShop(); } }, 30000);
 // ---------- Quête épinglée (en haut à droite, discrète) ----------
 function renderPin() {
@@ -1441,12 +1462,39 @@ const TIPS = [
   () => `Le tir à la tête fait beaucoup plus mal : vise haut.`,
   () => `En groupe, tout le monde clique PRÊT et la partie démarre toute seule.`,
 ];
-let loadT0 = 0;
-function showGameLoading(mapId, variant) {
-  const el = $("gameLoading"), img = $("glImg"), base = `img/maps/${mapId}.jpg`, ld = net.me?.loading;
+let loadT0 = 0, loadSeq = 0, previewing = false;
+function openLoadPreview() {
+  if (state !== "lobby" || !tabShown("shop") || shopSel?.type !== "loading" || previewing || !$("gameLoading").classList.contains("hidden")) return;
+  showGameLoading(settings.pg.map || "conteneur", settings.pg.variant || "", shopSel.id);
+  $("glClose").focus();
+}
+function closeLoadPreview() {
+  if (!previewing) return;
+  loadSeq++; previewing = false;
+  show("gameLoading", false); show("glClose", false);
+  $("lobby").inert = false;
+  $("shopPreview")?.focus();
+}
+$("glClose").onclick = closeLoadPreview;
+addEventListener("keydown", e => {
+  if (previewing) {
+    if (e.code === "Escape" || e.code === "KeyF") {
+      if (!e.repeat) closeLoadPreview();
+      e.preventDefault();
+    }
+    e.stopImmediatePropagation();
+  } else if (e.code === "KeyF" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !e.target.closest?.("input,textarea,[contenteditable]") && !settingsOpen() && !modsOpen()) {
+    openLoadPreview();
+    if (previewing) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }
+}, true);
+function showGameLoading(mapId, variant, previewId = null) {
+  const seq = ++loadSeq, el = $("gameLoading"), img = $("glImg"), base = `img/maps/${mapId}.jpg`, ld = previewId ?? net.me?.loading;
+  previewing = previewId != null;
+  el.classList.toggle("preview", previewing); show("glClose", previewing); $("lobby").inert = previewing;
   img.onerror = () => { if (!img.src.endsWith(base)) img.src = base; }; img.src = variant ? `img/maps/${mapId}@${variant}.jpg` : base;
   el.classList.toggle("custom", !!(ld && hasScene(ld)));
-  if (ld && hasScene(ld)) loadingArt(ld, renderer).then(u => { if (u && !el.classList.contains("hidden")) img.src = u; }); // écran de chargement choisi dans le casier
+  if (ld && hasScene(ld)) loadingArt(ld, renderer).then(u => { if (u && seq === loadSeq && !el.classList.contains("hidden")) img.src = u; }); // écran de chargement choisi dans le casier
   $("glMap").textContent = (mapId === "decharge" ? "La Décharge" : mapList.find(m => m.id === mapId)?.name || mapId) + (variant && VARIANTS[variant] ? " · " + VARIANTS[variant] : "");
   $("glTip").innerHTML = "💡 " + TIPS[Math.floor(Math.random() * TIPS.length)]();
   el.classList.remove("hidden", "out"); loadT0 = performance.now(); $("glBar").style.width = "15%";
@@ -1455,8 +1503,13 @@ function glProgress(k) { $("glBar").style.width = Math.round(15 + 85 * k) + "%";
 /** Fin du chargement : le serveur rend le joueur visible/touchable, l'écran s'efface (au moins 1 s : le serveur et le décor ont le temps de se caler). */
 function hideGameLoading() {
   glProgress(1);
-  const wait = Math.max(0, 1000 - (performance.now() - loadT0));
-  setTimeout(() => { try { net.game?.send("loaded", { wire: 1 }); } catch {} const el = $("gameLoading"); el.classList.add("out"); setTimeout(() => el.classList.add("hidden"), 220); }, wait);
+  const seq = loadSeq, wait = Math.max(0, 1000 - (performance.now() - loadT0));
+  setTimeout(() => {
+    if (seq !== loadSeq || previewing) return;
+    try { net.game?.send("loaded", { wire: 1 }); } catch {}
+    $("gameLoading").classList.add("out");
+    setTimeout(() => { if (seq === loadSeq) show("gameLoading", false); }, 220);
+  }, wait);
 }
 
 // ---------- Partie ----------
@@ -1468,7 +1521,7 @@ async function enterGame(room) {
   if (net.game !== room) return; // quitté entre-temps
   loading(false);
   leavingGame = false;
-  state = "game"; show("lobby", false); show("hud"); show("musicBtn", false); closePanel(true); updateLobbyLabels(); closeLobbyWheel(); lobbyDance?.(); lobbyDance = null; document.body.classList.add("ingame");
+  state = "game"; show("lobby", false); show("hud"); show("musicBtn", false); closePanel(true); updateLobbyLabels(); stopLobbyPreview(); document.body.classList.add("ingame");
   audio.stopMusic(); audio.startAmbience(); audio.play("spawn");
   glProgress(0.6);
   game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId }); performance.mark("g:ready"); glProgress(0.9);
@@ -1629,7 +1682,7 @@ addEventListener("mouseup", () => { if (lobbyDrag.on) { lobbyDrag.on = false; do
 // ---------- Souris capturée / clavier ----------
 // ?debug dans l'adresse : joue sans capture de la souris (tests) et expose window.__dbg
 const DEBUG = new URLSearchParams(location.search).has("debug");
-if (DEBUG) window.__dbg = { get game() { return game; }, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
+if (DEBUG) window.__dbg = { seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
   // photo « vue drone » d'une carte (outil de dev : envoyée au serveur local qui l'enregistre en JPEG)
   async drone(id, variant = null) {
     const M = await loadMapData(id, variant), w = getWorld(renderer, M), sc = w.scene, half = M.half || 40;
@@ -1886,7 +1939,9 @@ function wake() {
 function loop(now) {
   const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
   if (state === "game" && game) {
-    const t0 = performance.now(); game.update(dt); game.render(); cpuSum += performance.now() - t0;
+    const t0 = settings.showFrameTime ? performance.now() : 0;
+    game.update(dt); game.render();
+    if (settings.showFrameTime) cpuSum += performance.now() - t0;
   }
   else if (lobby) {
     // rotation du personnage à la souris (glisser), avec un peu d'inertie
@@ -1926,7 +1981,7 @@ function loop(now) {
   if (statT >= (settings.fpsRefresh || 500)) {
     const fps = Math.round(statN * 1000 / statT), cls = (v, w, b) => v >= b ? "bad" : v >= w ? "warn" : "";
     perfLine(0, settings.showFps, `${fps} FPS`, fps < 30 ? "bad" : fps < 55 ? "warn" : "");
-    perfLine(1, settings.showLow, `1 % low · ${lowWin.lowFps()} FPS`, "");
+    perfLine(1, settings.showLow, settings.showLow ? `1 % low · ${lowWin.lowFps()} FPS` : "", "");
     perfLine(2, settings.showPing, `Ping ${ping == null ? "—" : Math.round(ping) + " ms"}`, ping == null ? "" : cls(ping, 80, 150));
     perfLine(3, settings.showFrameTime, `Frame ${(ftSum / statN).toFixed(1)} ms · max ${ftMax.toFixed(1)}${state === "game" ? ` · CPU ${(cpuSum / statN).toFixed(2)} ms` : ""}${isDesktop && settings.vsync !== false ? " · VSync" : ""}`, cls(ftMax, 25, 50));
     statN = 0; statT = 0; ftSum = 0; ftMax = 0; cpuSum = 0;

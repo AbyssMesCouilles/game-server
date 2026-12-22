@@ -2,6 +2,7 @@
 // charge, projectiles, lance-flammes), rechargement (chargeur ou cartouche par cartouche), corps-à-corps, lancers,
 // soins, viseur, objets au sol et projectiles. Ces méthodes sont ajoutées à PlaygroundGame.
 import * as THREE from "three";
+import aim from "../../shared/aim.js";
 import wire from "../../shared/wire.js";
 import S from "../../shared/stats.js";
 import { settings, keyLabel } from "./settings.js";
@@ -266,14 +267,14 @@ export const Arsenal = {
   /** Distance jusqu'au premier obstacle (décor, joueur, sol) le long d'un rayon. */
   traceAim(start, dir, range) {
     let dist = range;
-    this.ray.set(start, dir); this.ray.far = range;
     const hit = this.world.raycast(start, dir, range); if (hit != null) dist = hit;
+    const o = start.toArray(), d = dir.toArray();
     if (!this.horde) for (const r of this.remotes.values()) {
       if (r.state.dead) continue;
-      const t = rayVsBody(start, dir, r.char.root.position, r.state.anim, r.state.down); if (t != null && t < dist) dist = t;
+      const t = rayVsBody(o, d, r.char.root, r.state); if (t != null && t < dist) dist = t;
     }
-    for (const o of this.npcs?.values() || []) { if (o.state.dead) continue; const t = rayVsBody(start, dir, o.char.root.position, "walk", false); if (t != null && t < dist) dist = t; }
-    if (this.horde) { const t = this.horde.rayHit(start, dir, dist); if (t != null) dist = t; } // zombies
+    for (const npc of this.npcs?.values() || []) { if (npc.state.dead) continue; const t = rayVsBody(o, d, npc.char.root, npc.state); if (t != null && t < dist) dist = t; }
+    if (this.horde) { const t = this.horde.rayHit(o, d, dist); if (t != null) dist = t; } // zombies
     if (dir.y < 0) { const tg = -start.y / dir.y, gx = start.x + dir.x * tg, gz = start.z + dir.z * tg; if (tg > 0 && tg < dist && start.y > -0.5 && !this.world.inHole(gx, gz)) dist = tg; }
     return dist;
   },
@@ -306,19 +307,28 @@ export const Arsenal = {
     this.faceAim();
     const { base, u, v, start } = this.aimBasis(), spread = this.currentSpread(), muzzle = this.muzzle();
     const proj = st.arch === "projectile", n = proj ? 1 : st.pellets || 1, range = st.range || 150, dirs = [];
+    // Les balles partent de la ligne de visée, même si le canon animé a
+    // déjà dépassé la cible. Ne pas déporter l'origine à travers une cloison.
+    const origin = proj ? muzzle : start;
+    if (!proj) {
+      const head = new THREE.Vector3(this.pos.x, this.pos.y + (this.prone ? 0.45 : this.crouching ? 1.1 : 1.55), this.pos.z);
+      const offset = start.clone().sub(head), len = offset.length();
+      if (len > 1.4 || (len > 0.001 && this.world.raycast(head, offset.normalize(), len) != null)) origin.copy(head);
+    }
     this.patternRot += 1.3;
     for (let k = 0; k < n; k++) {
       let a, rr;
-      if (n > 1) { a = k * 2.39996 + this.patternRot; rr = spread * Math.sqrt((k + 0.5) / n) * (0.8 + Math.random() * 0.4); } // motif régulier : moins de hasard
+      if (n > 1) { a = k * 2.39996 + this.patternRot; rr = spread * Math.sqrt(k / (n - 1)) * (0.8 + Math.random() * 0.4); } // motif régulier : moins de hasard
       else { a = Math.random() * Math.PI * 2; rr = spread * Math.sqrt(Math.random()); }
       const dir = base.clone().addScaledVector(u, Math.cos(a) * rr).addScaledVector(v, Math.sin(a) * rr).normalize();
       const dist = this.traceAim(start, dir, proj ? 300 : range), target = start.clone().addScaledVector(dir, dist);
-      const d = target.clone().sub(muzzle).normalize();
+      const d = proj ? target.clone().sub(muzzle).normalize() : dir;
       dirs.push({ x: +d.x.toFixed(4), y: +d.y.toFixed(4), z: +d.z.toFixed(4) });
-      if (st.arch === "hitscan" || st.arch === "charge") this.fx.shot(muzzle, target, { silent: st.silent, color: st.arch === "charge" ? 0x9fe8ff : null, width: st.arch === "charge" ? chargeK : 0 });
+      if (st.arch === "hitscan" || st.arch === "charge") this.fx.shot(muzzle, target, { pellet: n > 1, follow: k > 0, silent: st.silent, color: st.arch === "charge" ? 0x9fe8ff : null, width: st.arch === "charge" ? chargeK : 0 });
     }
     if (proj || st.arch === "ricochet") this.fx.shot(muzzle, muzzle.clone().addScaledVector(base, 0.3), { silent: st.silent, noTrail: true });
-    this.room.send("fire", this.room.state.wire === 1 ? wire.fire(muzzle, dirs, chargeK, this.horde ? null : this.viewTimes(), this.horde?.viewStamp || 0) : { o: { x: +muzzle.x.toFixed(3), y: +muzzle.y.toFixed(3), z: +muzzle.z.toFixed(3) }, d: dirs, c: +chargeK.toFixed(3), vt: this.viewTimes() });
+    const vt = this.horde ? null : this.viewTimes();
+    this.room.send("fire", this.room.state.wire === 1 ? wire.fire(origin, dirs, chargeK, vt, this.horde?.viewStamp || 0) : { o: { x: origin.x, y: origin.y, z: origin.z }, d: dirs, c: chargeK, vt });
     audio.play("gunshot", { w: st.snd, s: st.silent, k: chargeK });
     // recul : vertical, latéral, dispersion qui s'accumule
     const ka = (this.aiming ? 0.65 : 1) * (this.crouching ? 0.85 : 1) * (st.bipod && this.crouching ? 0.55 : 1);
@@ -780,16 +790,7 @@ function makeProjMesh(kind) {
 }
 
 /** Rayon contre le corps d'un joueur (cylindre + tête), comme sur le serveur. Retourne la distance ou null. */
-export function rayVsBody(o, d, p, anim, down) {
-  const crouch = anim === "crouch" || anim === "crouchwalk" || anim === "healcrouch", slide = anim === "slide";
-  const top = down ? 0.42 : slide ? 0.8 : crouch ? 1.0 : 1.45, headY = down ? 0.3 : slide ? 0.9 : crouch ? 1.17 : 1.63, R = down ? 0.5 : 0.36;
-  let best = null;
-  const ox = o.x - p.x, oz = o.z - p.z, a = d.x * d.x + d.z * d.z;
-  if (a > 1e-9) {
-    const b = ox * d.x + oz * d.z, c = ox * ox + oz * oz - R * R, disc = b * b - a * c;
-    if (disc >= 0) { const t = (-b - Math.sqrt(disc)) / a, y = o.y + d.y * t; if (t > 0 && y >= p.y && y <= p.y + top) best = t; }
-  }
-  const hx = o.x - p.x, hy = o.y - (p.y + headY), hz = o.z - p.z, hb = hx * d.x + hy * d.y + hz * d.z, hc = hx * hx + hy * hy + hz * hz - 0.22 * 0.22, hd = hb * hb - hc;
-  if (hd >= 0) { const t = -hb - Math.sqrt(hd); if (t > 0 && (best == null || t < best)) best = t; }
-  return best;
+function rayVsBody(o, d, root, state) {
+  const p = root.position;
+  return aim.rayBody(o, d, aim.hitboxes({ x: p.x, y: p.y, z: p.z, ry: root.rotation.y, anim: state.anim, down: state.down, lean: state.lean }));
 }

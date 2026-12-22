@@ -12,16 +12,7 @@ function rayBox(o, d, b) {
   }
   return { t: t0, axis, sign };
 }
-const { raySphere, rayCylinder } = require("../shared/aim");
-function hitboxes(p) {
-  const crouch = ["crouch", "crouchwalk", "healcrouch"].includes(p.anim), slide = p.anim === "slide";
-  if (p.down) return { y0: p.y, y1: p.y + 0.42, head: [p.x, p.y + 0.3, p.z], r: 0.5 };
-  if (p.anim === "prone" || p.anim === "pronemove") { const fx = Math.sin(p.ry || 0), fz = Math.cos(p.ry || 0); return { y0: p.y, y1: p.y + 0.4, head: [p.x + fx * 0.7, p.y + 0.32, p.z + fz * 0.7], cx: p.x, cz: p.z, r: 0.45 }; } // couché : très bas, tête devant
-  const top = slide ? 0.8 : crouch ? 1.0 : 1.45, head = slide ? 0.9 : crouch ? 1.17 : 1.63;
-  // peek : le haut du corps dépasse sur le côté (la tête plus que le torse)
-  const L = Math.abs(p.lean || 0) > 1.01 ? p.lean / 10 : p.lean || 0, rx = -Math.cos(p.ry || 0), rz = Math.sin(p.ry || 0);
-  return { y0: p.y + 0.05, y1: p.y + top, head: [p.x + rx * L * 0.45, p.y + head - Math.abs(L) * 0.08, p.z + rz * L * 0.45], cx: p.x + rx * L * 0.2, cz: p.z + rz * L * 0.2, r: 0.36 };
-}
+const { raySphere, rayCylinder, hitboxes } = require("../shared/aim");
 /** Distance d'un point au "tronc" d'un joueur (segment vertical). */
 function distToBody(px, py, pz, p) {
   const hb = p.hb || hitboxes(p), y = Math.max(hb.y0, Math.min(hb.head[1], py)); // p.hb : silhouette fournie (zombies)

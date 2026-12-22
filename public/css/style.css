@@ -29,10 +29,64 @@ input { font: inherit; }
 
 .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 50; }
 .modal-bg { background: rgba(5, 7, 10, 0.72); backdrop-filter: blur(6px); }
-#splash { background: radial-gradient(ellipse at center, #1a222d 0%, #07090c 75%); z-index: 100; }
+#splash {
+  z-index: 100; isolation: isolate; background: #1a1541 url(../img/season0.jpg) center 38% / cover no-repeat;
+  font-family: var(--display); --gold: #ffda27;
+}
+#splash::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(0deg, #05091cf5, #090b2991 23%, transparent 51%),
+    linear-gradient(92deg, #0b258538, transparent 41%, transparent 65%, #ff600e24);
+}
+.season-title {
+  position: absolute; bottom: 6.8%; height: 34%; text-align: center;
+  display: flex; align-items: center; flex-direction: column;
+}
+.season-title h1 {
+  font: 1000 min(13.4vh, 13.6vw)/.95 "Arial Black", "Segoe UI", sans-serif;
+  transform: skewX(-10deg) scaleX(.94); letter-spacing: -.055em; padding-inline: .08em; color: white;
+  text-shadow: 0 .055em 0 #151331, 0 .06em .26em #090c26a1;
+}
+.season-title strong {
+  display: flex; gap: .7em; align-items: center; margin: 1.1vh auto 0;
+  color: var(--gold); font-size: min(4.2vh, 4.8vw); font-weight: 700; letter-spacing: .27em;
+  line-height: 1; text-indent: .27em; text-shadow: 0 2px 5px #171026;
+}
+.season-title strong::before, .season-title strong::after {
+  content: ""; width: 2.8em; height: .1em; background: currentColor; transform: skewX(-32deg);
+}
+#splashBtn {
+  margin-top: 3.6vh; min-width: min(48vh, 74vw); min-height: 9vh; padding: .48em 1.35em;
+  clip-path: polygon(3.5% 0,100% 0,96.5% 100%,0 100%); background: var(--gold); color: #111125;
+  text-transform: uppercase; font: 700 min(3.7vh, 4.6vw)/1 var(--display); letter-spacing: .035em;
+  box-shadow: inset 0 -5px 0 #e39812; animation: invite 3.4s ease-in-out infinite;
+}
+#splashBtn:hover, #splashBtn:focus-visible { animation: none; background: #fff29c; transform: scale(1.04); }
+@keyframes invite { 0%, 28%, 100% { opacity: 1; } 66% { opacity: 0; } }
+#splashProgress, #splashVersion { position: absolute; bottom: 4.2%; text-shadow: 0 2px 5px #111426; }
+#splashVersion { right: 3%; color: #e2e3f4; font-size: clamp(13px, 2vh, 22px); letter-spacing: .12em; font-weight: 600; }
+#splashProgress { left: 3%; width: min(32vw, 420px); }
+.connect-title { font-weight: 700; font-size: min(4.5vw, 5vh); text-transform: uppercase; line-height: 1; }
+.connect-title span { display: inline-block; animation: connecting 1.12s step-end infinite; }
+@keyframes connecting {
+  0% { clip-path: inset(0 100% 0 0); }
+  16%, 83% { clip-path: inset(0 66% 0 0); }
+  33%, 66% { clip-path: inset(0 33% 0 0); }
+  50% { clip-path: inset(0); }
+}
+.splash-step { display: flex; align-items: center; gap: .65em; font-size: clamp(12px, 2.1vh, 22px); color: #f3f2ff; font-weight: 600; margin: .45em 0 .65em; }
+.splash-step i { width: 1em; height: 1em; flex: none; border: 2px solid #ffffff40; border-top-color: var(--gold); border-right-color: var(--gold); border-radius: 50%; animation: launchSpin .75s linear infinite; }
+@keyframes launchSpin { to { transform: rotate(360deg); } }
+#splashProgress .bar { width: 100%; background: #ffffff29; }
+#splashBar { background: var(--gold); transition: width .16s; }
+@media (max-aspect-ratio: 4/3) { #splashProgress { width: 64vw; } .season-title { bottom: 12%; } }
+@media (prefers-reduced-motion: reduce) { #splashBtn, .connect-title span, .splash-step i { animation: none; } }
+#glClose { position: absolute; top: 3%; right: 3%; color: white; background: #080c1ce0; letter-spacing: .04em; }
+#glClose kbd, #shopPreview kbd { padding: .05em .35em; border-radius: 3px; margin-right: 5px; border: 1px solid currentColor; font: inherit; }
+#glClose:hover, #shopPreview:hover { color: #fbd546; }
+.game-loading.preview .gl-bar > div { width: 100% !important; }
 #quitScreen { background: #07090c; z-index: 200; }
 .splash-inner { display: flex; flex-direction: column; align-items: center; gap: 22px; }
-.splash-status { color: var(--muted); font-size: 14px; letter-spacing: 1px; }
 .bar { width: 320px; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .bar > div { height: 100%; width: 0%; background: var(--accent); transition: width .2s; }
 
@@ -667,6 +721,17 @@ body.inv-drop-out #inventory { outline: 2px dashed rgba(255,106,74,0.7); outline
 .mode-hud .mh-a { color: #4fb6ff; font-size: 24px; } .mode-hud .mh-b { color: #ff5a4a; font-size: 24px; } .mode-hud .mh-mid { font-size: 13px; letter-spacing: 2px; color: var(--muted); }
 .mode-banner { position: fixed; top: 28%; left: 50%; transform: translateX(-50%); z-index: 31; font-family: var(--display); font-size: 46px; letter-spacing: 4px; text-shadow: 0 4px 18px #000; pointer-events: none; text-align: center; }
 .mode-banner small { display: block; font-size: 16px; letter-spacing: 2px; color: var(--muted); }
+.mode-banner:is([data-phase="start"], [data-phase="count"], [data-phase="clear"]) {
+  --wave: #ffae37;
+  top: 21%; width: min(720px, 90vw); padding: 9px 20px 12px;
+  font: 700 clamp(24px, 4vw, 50px)/1 var(--display); letter-spacing: .05em; color: var(--wave);
+  background: linear-gradient(90deg, transparent, #080e19e8 23%, #080e19e8 77%, transparent);
+  animation: waveIn .25s ease-out both;
+}
+.mode-banner[data-phase="clear"] { --wave: #66ffbb; }
+.mode-banner[data-phase="start"] { --wave: #ff794c; }
+.mode-banner[data-phase]:not([data-phase=""]) small { color: #fff; margin-top: 6px; line-height: 1.3; font-size: clamp(12px, 1.35vw, 17px); letter-spacing: .04em; }
+@keyframes waveIn { from { opacity: 0; transform: translate(-50%, -8px) scale(.94); } }
 .spec-hud { position: fixed; bottom: 120px; left: 50%; transform: translateX(-50%); z-index: 30; padding: 8px 16px; border-radius: 8px; background: rgba(9,12,17,0.85); font-weight: 600; }
 .pm .spec-btn { margin-left: 6px; }
 .lobby-name .ln-st.spec { color: #e8f0ff; }

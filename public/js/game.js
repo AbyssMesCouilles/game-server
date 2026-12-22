@@ -51,6 +51,7 @@ export async function prewarmWorld(renderer, world, camera) {
     fx.explosion(at, "rocket", -50); fx.shot(at, far); fx.shot(at, far, { silent: true }); fx.flame(at, new THREE.Vector3(0, 0, 1), 5);
     fx.trail(at); fx.feathers(at, 2); fx.blood(at, 2); fx.path([at, far]); fx.fireOn(at); fx.dust(at, 1); fx.glintSprite().removeFromParent();
     world.scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ["map", "emissiveMap", "bumpMap", "normalMap"]) if (m[k]) renderer.initTexture(m[k]); });
+    fx.updateTrails(0);
     await (renderer.compileAsync ? renderer.compileAsync(world.scene, camera) : renderer.compile(world.scene, camera));
     warmVariants(renderer, world.scene, camera); // skins et revêtements (en parallèle, gardés pour toute la session)
   } catch (e) { console.warn("préchauffage", e); }
@@ -83,7 +84,6 @@ export class PlaygroundGame {
     this.camPivot = new THREE.Vector3(); this.camDist = 3.2; this.fov = settings.fov;
     this.trauma = 0; this.kick = { pitch: 0, roll: 0, yaw: 0 }; this.dip = 0; this.bobPhase = 0; this.shakeT = 0;
     this.wheel = { open: false, x: 0, y: 0, sel: -1 };
-    this.ray = new THREE.Raycaster();
     this.anim = "idle";
     this.faceT = 0; this.heal = null; this.slide = null; this.slideCd = 0; this.pickups = new Map();
     this.sprintOn = false; this.crouchOn = false; this.frustum = new THREE.Frustum(); this.projM = new THREE.Matrix4(); this.frame = 0;
@@ -134,12 +134,15 @@ export class PlaygroundGame {
       const at = new THREE.Vector3(0, -50, 0), far = at.clone().add(new THREE.Vector3(0, 0, 3));
       this.fx.explosion(at, "rocket", -50); this.fx.shot(at, far); this.fx.shot(at, far, { silent: true }); this.fx.flame(at, new THREE.Vector3(0, 0, 1), 5);
       this.fx.trail(at); this.fx.feathers(at, 2); this.fx.blood(at, 2); this.fx.path([at, far]); this.fx.fireOn(at); this.fx.dust(at, 1); this.fx.glintSprite().removeFromParent();
-      const tmp = []; for (const k of ["rocket", "grenade", "chicken", "sausage", "pillow", "arrow"]) { const o = new THREE.Object3D(); tmp.push(o); }
       this.scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ["map", "emissiveMap", "bumpMap", "normalMap"]) if (m[k]) this.renderer.initTexture(m[k]); });
+      this.fx.updateTrails(0);
+      // Présenter aussi les lots dynamiques au pilote sous l'écran de
+      // chargement. La compilation seule n'alloue pas les tampons de tir.
       this.renderer.compile(this.scene, this.camera);
+      this.render();
       warmVariants(this.renderer, this.scene, this.camera); // déjà fait au salon en général ; sinon compilé en parallèle
-      this.fx.clear(true);
     } catch (e) { console.warn("préchauffage", e); }
+    finally { this.fx.clear(true); }
   }
 
   // ---------------- Réseau ----------------
@@ -491,7 +494,10 @@ export class PlaygroundGame {
     if (m.sid !== this.sid) {
       const r = this.remotes.get(m.sid), from = r && r.char.held ? r.char.muzzleWorld(new THREE.Vector3()) : o;
       r?.char.recoil();
-      if (!ricochet) for (const e of m.ends) this.fx.shot(from, new THREE.Vector3(e.x, e.y, e.z), { silent: !!m.s, color: D.arch === "charge" ? 0x9fe8ff : null });
+      if (!ricochet) for (let i = 0; i < m.ends.length; i++) {
+        const e = m.ends[i];
+        this.fx.shot(from, this.v3.set(e.x, e.y, e.z), { pellet: m.ends.length > 1, follow: i > 0, silent: !!m.s, color: D.arch === "charge" ? 0x9fe8ff : null });
+      }
       else this.fx.shot(from, null, { silent: !!m.s, noTrail: true });
       // un silencieux porte beaucoup moins loin ; le sniper lourd s'entend de très loin
       const d = o.distanceTo(this.camera.position), reach = (m.s ? 35 : 90) * Math.max(0.6, D.loud || 1), s = this.spatial(o);
@@ -508,7 +514,7 @@ export class PlaygroundGame {
     for (const e of m.ends) {
       const at = new THREE.Vector3(e.x, e.y, e.z);
       if (e.h === "w" || e.h === "b") { this.fx.impact(at, e.m); if (impacts++ < 3) audio.play("impact", { ...this.spatial(at), mat: e.m }); }
-      else if (e.h === "p") this.fx.blood(at, (D.pellets || 1) > 1 ? 6 : 12);
+      else if (e.h === "p" && !this.horde) this.fx.blood(at, (D.pellets || 1) > 1 ? 6 : 12);
     }
   }
 
@@ -941,7 +947,7 @@ export class PlaygroundGame {
     if (this.dom.specHud._t !== txt) { this.dom.specHud._t = txt; this.dom.specHud.textContent = txt; }
     return r;
   }
-  banner(title, sub, ms) { const el = this.dom.banner; el.innerHTML = `${title}<small>${sub || ""}</small>`; el.classList.remove("hidden"); clearTimeout(this.bannerT); this.bannerT = setTimeout(() => el.classList.add("hidden"), ms); }
+  banner(title, sub, ms, phase = "") { const el = this.dom.banner; el.dataset.phase = phase; el.innerHTML = `${title}<small>${sub || ""}</small>`; el.classList.remove("hidden"); clearTimeout(this.bannerT); this.bannerT = setTimeout(() => el.classList.add("hidden"), ms); }
   updateModeHud() {
     const st = this.room.state, comp = st.mode !== "playground", d = this.dom, dch = st.mode === "decharge";
     d.modeHud.classList.toggle("hidden", !comp || dch); if (!comp) return;
@@ -1635,6 +1641,7 @@ export class PlaygroundGame {
     this.addTrauma(0.06); if (!noNumber) this.damageNumber(at, amount, head, true);
   }
   dispose() {
+    clearTimeout(this.bannerT); this.dom.banner.classList.add("hidden");
     this.horde?.dispose(); this.horde = null;
     for (const el of this.mateEls?.values() || []) { clearTimeout(el._flash); el.remove(); }
     this.renderer.shadowMap.autoUpdate = true; // le lobby recalcule ses ombres normalement
