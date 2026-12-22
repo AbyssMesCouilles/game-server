@@ -1,48 +1,51 @@
 {
-  "version": "S0.4",
-  "title": "Graphismes nouvelle génération, lanceur 0.2",
+  "version": "S0.5",
+  "title": "Passe jusqu'au niveau 50, musique de lancement, visages vivants",
   "date": "22 décembre 2026",
   "sections": [
     {
-      "title": "Effets avancés refaits",
-      "icon": "✨",
-      "intro": "Toute la chaîne des effets avancés a été réécrite : 2,5 fois plus rapide, plus aucune saccade sous la pluie, et beaucoup plus de rendu.",
+      "title": "Passe de combat : niveaux bonus",
+      "icon": "🌠",
+      "intro": "Le passe continue après le niveau 30 : 20 niveaux bonus, une récompense tous les 5 niveaux.",
       "items": [
-        "Sol mouillé sur les cartes de pluie : flaques, ronds de pluie animés, reflets des bus, voitures et lampadaires étirés comme sur une vraie route mouillée. Sec sous les toits.",
-        "Ombres de contact : de petits rayons lancés vers le soleil ajoutent les ombres fines que la carte d'ombres ne voit pas (pieds, objets posés, recoins).",
-        "Occlusion ambiante calculée sans redessiner la scène, halo lumineux en cascade, reflets d'objectif (lens flare) et rayons de soleil sur les cartes au ciel dégagé.",
-        "Modèles détaillés (option) : de vraies feuilles qui bougent au vent avec des ombres tachetées, des jantes chromées sur les roues, des vitres réfléchissantes.",
-        "La nuit et sous l'orage, les lampadaires s'allument : têtes lumineuses et flaques de lumière au sol.",
-        "Mesuré en orage 1440p avec tout activé : 429 ➜ 1 190 FPS, et 0,48 ms de carte graphique pour tous les effets."
+        "Niveau 35 : bannière « Au-delà des Origines ». Niveau 40 : tag « Au-delà ». Niveau 45 : 2 000 pièces. Chaque palier donne aussi un point de compétence.",
+        "Niveau 50 : une emote super légendaire AU CHOIX parmi les 11 (Watcha Watcha, Pink Diamond, Coconus, 92i…), plus 2 points de compétence.",
+        "Sur la carte du niveau 50, ton perso joue Watcha Watcha. La fenêtre de choix montre chaque emote sur ton perso au survol."
       ]
     },
     {
-      "title": "Paramètres graphiques",
-      "icon": "🖥️",
-      "intro": "Un vrai panneau pro : tu vois l'effet de chaque réglage avant de l'appliquer.",
-      "items": [
-        "Fenêtre de droite : le nom de ta carte graphique, sa mémoire vidéo, la mémoire réellement utilisée par le jeu (mesurée par Windows) et le temps GPU de chaque image.",
-        "Chaque changement affiche en direct la mémoire vidéo « avant » et « après », en deux barres translucides superposées, avec le détail par poste.",
-        "Bouton « Appliquer » : rien ne change tant que tu ne valides pas (Annuler pour revenir en arrière).",
-        "Moteur graphique (DirectX 11, DirectX 12, Vulkan, OpenGL) : le changement fonctionne enfin. Le jeu redémarre proprement et te prévient si ton PC ne prend pas en charge le moteur choisi."
-      ]
-    },
-    {
-      "title": "Lanceur PC 0.2",
-      "icon": "🚀",
-      "intro": "Le lanceur se met maintenant à jour tout seul.",
-      "items": [
-        "Recherche et téléchargement des mises à jour sur l'artwork de la saison, avec la barre de progression, les Mo téléchargés sur le total et la vitesse en Mo/s.",
-        "Le jeu télécharge les fichiers modifiés au démarrage puis les garde sur le disque : tout s'affiche plus vite ensuite."
-      ]
-    },
-    {
-      "title": "Visages et boissons",
+      "title": "Visages",
       "icon": "😄",
+      "intro": "Les visages vivent enfin, en partie comme au salon.",
+      "items": [
+        "Au calme : regard qui bouge, sourcils qui se lèvent, petit sourire, bouche qui suit la respiration.",
+        "En partie : grimace quand on se fait toucher, sourire en coin après un kill, effort en sprint et en escalade, regard concentré en visée, visage éteint à la mort."
+      ]
+    },
+    {
+      "title": "Son",
+      "icon": "🎵",
       "intro": "",
       "items": [
-        "Les humains (Louis, le plombier, le gentleman, le streameur…) ont enfin une vraie bouche : elle était cachée dans la tête. Les expressions des emotes se voient (sourire, bouche ouverte, dents).",
-        "Boissons de soin : un vrai liquide dans un verre transparent. Sa surface reste horizontale quand tu penches la bouteille, il clapote quand tu bouges, des bulles montent, et le niveau baisse quand tu bois."
+        "Nouvelle musique de lancement sur l'écran de connexion, composition originale. Elle laisse la place à la musique du salon quand tu entres."
+      ]
+    },
+    {
+      "title": "Décharge",
+      "icon": "🧟",
+      "intro": "",
+      "items": [
+        "Archer pourri : il vise beaucoup moins bien, surtout de loin, et fait moins mal (11 au lieu de 18, une flèche toutes les 4 s).",
+        "Objectifs bonus : l'escorte garde l'objectif et n'attaque que ceux qui s'en approchent. À la fin de l'objectif, elle repart par sa brèche au lieu de foncer sur toi jusqu'à l'établi."
+      ]
+    },
+    {
+      "title": "Lanceur PC 0.2.2",
+      "icon": "🚀",
+      "intro": "",
+      "items": [
+        "Changement de moteur graphique : le redémarrage est maintenant immédiat. Avant, le nouveau lanceur attendait sa propre fermeture pendant 10 s.",
+        "La musique de lancement démarre sans clic."
       ]
     },
     {
@@ -50,14 +53,73 @@
       "icon": "⚡",
       "intro": "",
       "items": [
-        "Chargement des parties environ 45 % plus rapide : les shaders sont compilés en parallèle et pour la bonne image (avant : jusqu'à 1,3 s figée sous l'écran de chargement).",
-        "Le préchargement de la carte depuis le salon fonctionne de nouveau (il était bloqué en silence par un bug de three.js).",
-        "Personnages « modèles » (Louis, plombier, PNJ…) : ~40 morceaux regroupés, 39 % d'appels de dessin en moins dans une ville chargée.",
-        "Vérification des tampons de la carte graphique 4 fois moins chère (c'était la fonction la plus coûteuse du jeu), et plus aucun calcul pour les joueurs hors champ."
+        "Les ombres du décor sont gardées en mémoire : à chaque mise à jour, seuls les personnages, zombies et objets mobiles sont redessinés. Passe d'ombres presque deux fois plus légère.",
+        "Vie basse : plus de filtre sur tout l'écran (le navigateur le refaisait à chaque image). La désaturation passe dans les effets avancés.",
+        "Effets avancés activés sans aucun effet : plus aucun coût."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S0.4",
+      "date": "22 décembre 2026",
+      "title": "Graphismes nouvelle génération, lanceur 0.2",
+      "sections": [
+        {
+          "title": "Effets avancés refaits",
+          "icon": "✨",
+          "intro": "Toute la chaîne des effets avancés a été réécrite : 2,5 fois plus rapide, plus aucune saccade sous la pluie, et beaucoup plus de rendu.",
+          "items": [
+            "Sol mouillé sur les cartes de pluie : flaques, ronds de pluie animés, reflets des bus, voitures et lampadaires étirés comme sur une vraie route mouillée. Sec sous les toits.",
+            "Ombres de contact : de petits rayons lancés vers le soleil ajoutent les ombres fines que la carte d'ombres ne voit pas (pieds, objets posés, recoins).",
+            "Occlusion ambiante calculée sans redessiner la scène, halo lumineux en cascade, reflets d'objectif (lens flare) et rayons de soleil sur les cartes au ciel dégagé.",
+            "Modèles détaillés (option) : de vraies feuilles qui bougent au vent avec des ombres tachetées, des jantes chromées sur les roues, des vitres réfléchissantes.",
+            "La nuit et sous l'orage, les lampadaires s'allument : têtes lumineuses et flaques de lumière au sol.",
+            "Mesuré en orage 1440p avec tout activé : 429 ➜ 1 190 FPS, et 0,48 ms de carte graphique pour tous les effets."
+          ]
+        },
+        {
+          "title": "Paramètres graphiques",
+          "icon": "🖥️",
+          "intro": "Un vrai panneau pro : tu vois l'effet de chaque réglage avant de l'appliquer.",
+          "items": [
+            "Fenêtre de droite : le nom de ta carte graphique, sa mémoire vidéo, la mémoire réellement utilisée par le jeu (mesurée par Windows) et le temps GPU de chaque image.",
+            "Chaque changement affiche en direct la mémoire vidéo « avant » et « après », en deux barres translucides superposées, avec le détail par poste.",
+            "Bouton « Appliquer » : rien ne change tant que tu ne valides pas (Annuler pour revenir en arrière).",
+            "Moteur graphique (DirectX 11, DirectX 12, Vulkan, OpenGL) : le changement fonctionne enfin. Le jeu redémarre proprement et te prévient si ton PC ne prend pas en charge le moteur choisi."
+          ]
+        },
+        {
+          "title": "Lanceur PC 0.2",
+          "icon": "🚀",
+          "intro": "Le lanceur se met maintenant à jour tout seul.",
+          "items": [
+            "Recherche et téléchargement des mises à jour sur l'artwork de la saison, avec la barre de progression, les Mo téléchargés sur le total et la vitesse en Mo/s.",
+            "Le jeu télécharge les fichiers modifiés au démarrage puis les garde sur le disque : tout s'affiche plus vite ensuite."
+          ]
+        },
+        {
+          "title": "Visages et boissons",
+          "icon": "😄",
+          "intro": "",
+          "items": [
+            "Les humains (Louis, le plombier, le gentleman, le streameur…) ont enfin une vraie bouche : elle était cachée dans la tête. Les expressions des emotes se voient (sourire, bouche ouverte, dents).",
+            "Boissons de soin : un vrai liquide dans un verre transparent. Sa surface reste horizontale quand tu penches la bouteille, il clapote quand tu bouges, des bulles montent, et le niveau baisse quand tu bois."
+          ]
+        },
+        {
+          "title": "Fluidité",
+          "icon": "⚡",
+          "intro": "",
+          "items": [
+            "Chargement des parties environ 45 % plus rapide : les shaders sont compilés en parallèle et pour la bonne image (avant : jusqu'à 1,3 s figée sous l'écran de chargement).",
+            "Le préchargement de la carte depuis le salon fonctionne de nouveau (il était bloqué en silence par un bug de three.js).",
+            "Personnages « modèles » (Louis, plombier, PNJ…) : ~40 morceaux regroupés, 39 % d'appels de dessin en moins dans une ville chargée.",
+            "Vérification des tampons de la carte graphique 4 fois moins chère (c'était la fonction la plus coûteuse du jeu), et plus aucun calcul pour les joueurs hors champ."
+          ]
+        }
+      ]
+    },
     {
       "version": "S0.3",
       "date": "22 décembre 2026",
