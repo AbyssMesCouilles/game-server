@@ -139,6 +139,10 @@ function knownServers() {
   return list;
 }
 const serverOf = url => knownServers().find(s => sameUrl(s.url, url)) || { name: "Serveur", city: "", flag: "🌐", url };
+// Drapeaux dessinés en CSS (les drapeaux emoji ne s'affichent pas sous Windows) ; sinon l'emoji du serveur
+const FLAGS = new Set(["CH", "FR", "IT", "DE", "AT", "LI", "BE", "LU", "NL", "ES"]);
+const flagHtml = s => FLAGS.has(s?.country) ? `<span class="sv-flag"><i class="cflag c-${s.country}"></i></span>` : `<span class="sv-flag">${pesc(s?.flag || "🌐")}</span>`;
+const HOST_DL = () => `${httpOf(SERVERS.list[0]?.url || serverEndpoint())}/heberger-prototype.cmd`;
 const pingQ = ms => ms < 70 ? "good" : ms < 140 ? "mid" : "bad";
 /** Ping d'un serveur (meilleur de 3 allers-retours HTTP ; null = injoignable ou en veille). */
 async function pingOne(url) {
@@ -153,18 +157,33 @@ async function pingOne(url) {
 function pingAll() {
   return pingJob ||= Promise.all(knownServers().map(async s => { const ms = await pingOne(s.url); serverPings.set(s.url, ms); renderServerTab(); renderServerChip(); })).finally(() => { pingJob = null; });
 }
-async function fetchServerList(base) { try { const r = await fetch(`${httpOf(base)}/servers`, { cache: "no-store", signal: AbortSignal.timeout(2000) }); const j = await r.json(); if (Array.isArray(j.list)) remoteServers = j.list; } catch {} }
+/** Liste des serveurs : demandée au serveur actuel ET aux serveurs du jeu (ils connaissent les serveurs « maison » annoncés à chaud). */
+async function fetchServerList() {
+  const bases = [net.endpoint, serverEndpoint(), ...SERVERS.list.map(s => s.url)].filter((u, i, a) => a.findIndex(x => sameUrl(x, u)) === i);
+  const lists = await Promise.all(bases.map(b => fetch(`${httpOf(b)}/servers`, { cache: "no-store", signal: AbortSignal.timeout(2500) }).then(r => r.json()).then(j => Array.isArray(j.list) ? j.list : null).catch(() => null)));
+  if (lists.every(l => !l)) return;
+  const merged = []; for (const l of lists) for (const s of l || []) if (s?.url && !merged.some(x => sameUrl(x.url, s.url) || (s.id && x.id === s.id))) merged.push(s);
+  remoteServers = merged;
+}
+const refreshServers = () => fetchServerList().then(() => { renderServerTab(); return pingAll(); });
 function fastest() { let b = null; for (const s of knownServers()) { const ms = serverPings.get(s.url); if (ms != null && (!b || ms < b.ms)) b = { s, ms }; } return b; }
+/** Le serveur choisi dans les paramètres. Un serveur « maison » change d'adresse à chaque lancement : on le retrouve par son identifiant. */
+function pickedServer() {
+  const v = settings.server || "auto"; if (v === "auto") return null;
+  const list = knownServers();
+  return list.find(s => sameUrl(s.url, v)) || (settings.serverId && list.find(s => s.id === settings.serverId)) || null;
+}
 /** Au démarrage : le serveur choisi dans les paramètres, ou le plus rapide en automatique (mesuré pendant le chargement). */
 async function chooseServer() {
-  await fetchServerList(net.endpoint);
-  const pick = settings.server || "auto";
+  await fetchServerList();
   await Promise.race([pingAll(), new Promise(r => setTimeout(r, 2200))]);
-  if (pick !== "auto") {
-    if (serverPings.get(pick) === null && fastest()) { serverNote = `${serverOf(pick).name} ne répond pas : connexion au plus rapide.`; net.setEndpoint(fastest().s.url); return; }
-    if (!sameUrl(pick, net.endpoint)) net.setEndpoint(pick); return;
+  if ((settings.server || "auto") !== "auto") {
+    const s = pickedServer();
+    if (s && (serverPings.get(s.url) !== null || !fastest())) { if (!sameUrl(s.url, net.endpoint)) net.setEndpoint(s.url); return; }
+    serverNote = `${s?.name || settings.serverName || "Le serveur choisi"} n'est pas en ligne : connexion au plus rapide.`;
   }
-  const b = fastest(), url = b?.s.url || localStorage.getItem(AUTO_KEY) || net.endpoint;
+  const saved = localStorage.getItem(AUTO_KEY), b = fastest();
+  const url = b?.s.url || (saved && knownServers().some(s => sameUrl(s.url, saved)) ? saved : null) || net.endpoint;
   try { if (b) localStorage.setItem(AUTO_KEY, url); } catch {}
   if (!sameUrl(url, net.endpoint)) net.setEndpoint(url);
 }
@@ -198,12 +217,12 @@ async function followParty(m) {
 }
 function renderServerChip() {
   const el = $("serverChip"); if (!el) return; const s = serverOf(net.endpoint), ms = ping != null && net.social ? Math.round(ping) : serverPings.get(s.url);
-  const html = `<span class="sv-flag">${s.flag}</span><span>${pesc(s.name)}</span>${ms != null ? `<b class="${pingQ(ms)}">${ms} ms</b>` : ""}`;
+  const html = `${flagHtml(s)}<span>${pesc(s.name)}</span>${ms != null ? `<b class="${pingQ(ms)}">${ms} ms</b>` : ""}`;
   if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
 }
 function renderServerTab() {
   const el = $("stab-server"); if (!el) return;
-  const list = knownServers(), auto = (settings.server || "auto") === "auto", b = fastest();
+  const list = knownServers(), auto = (settings.server || "auto") === "auto", b = fastest(), picked = pickedServer();
   const inParty = !!party && party.members.length > 1, leader = !inParty || party.leader === net.me?.id, leaderName = inParty ? party.members.find(m => m.leader)?.name || "" : "";
   const pingHtml = url => { if (!serverPings.has(url)) return `<span class="sv-ping wait">mesure…</span>`; const ms = serverPings.get(url); if (ms == null) return `<span class="sv-ping off">en veille / hors ligne</span>`; return `<span class="sv-ping ${pingQ(ms)}"><i class="sv-bars"><b></b><b></b><b></b></i>${ms} ms</span>`; };
   el.innerHTML = `<h4 class="set-title">Serveur de jeu</h4>
@@ -212,19 +231,27 @@ function renderServerTab() {
     ${!leader ? `<div class="sv-lock">🔒 Tu es dans le groupe de <b>${pesc(leaderName)}</b> : c'est son serveur qui s'applique. Quitte le groupe pour choisir le tien.</div>` : ""}
     <div class="sv-list ${leader ? "" : "locked"}">
       <button class="sv-card ${auto ? "on" : ""}" data-sv="auto"><span class="sv-flag">⚡</span><span class="sv-txt"><b>Automatique</b><small>${b ? `Le plus rapide : ${b.s.flag} ${pesc(b.s.name)}` : "Mesure en cours…"}</small></span>${b ? pingHtml(b.s.url) : `<span class="sv-ping wait">mesure…</span>`}</button>
-      ${list.map(s => `<button class="sv-card ${!auto && sameUrl(settings.server, s.url) ? "on" : ""}" data-sv="${pesc(s.url)}"><span class="sv-flag">${s.flag}</span><span class="sv-txt"><b>${pesc(s.name)}${sameUrl(s.url, net.endpoint) ? ` <em class="sv-here">CONNECTÉ</em>` : ""}</b><small>${pesc(s.city || httpOf(s.url).replace(/^https?:[/][/]/, ""))}</small></span>${pingHtml(s.url)}</button>`).join("")}
+      ${list.map(s => `<button class="sv-card ${!auto && sameUrl(picked?.url, s.url) ? "on" : ""}" data-sv="${pesc(s.url)}">${flagHtml(s)}<span class="sv-txt"><b>${pesc(s.name)}${s.live ? ` <em class="sv-live" title="Le PC d'un joueur : disponible tant qu'il est allumé">MAISON</em>` : ""}${sameUrl(s.url, net.endpoint) ? ` <em class="sv-here">CONNECTÉ</em>` : ""}</b><small>${pesc(s.city || httpOf(s.url).replace(/^https?:[/][/]/, ""))}</small></span>${pingHtml(s.url)}</button>`).join("")}
+    </div>
+    <div class="sv-host">
+      <span class="sv-host-ico">🏠</span>
+      <div class="sv-host-txt"><b>Héberger un serveur</b><small>Ton PC peut devenir un serveur du jeu (Suisse, France, Italie…) : il apparaît ici pour tout le monde tant qu'il est allumé. Gratuit, sans rien ouvrir sur ta box. Il te faut un <b>code d'hébergement</b> donné par le créateur du jeu.</small></div>
+      <div class="sv-host-btns"><a class="btn small" href="${pesc(HOST_DL())}" target="_blank" rel="noopener" download>Télécharger</a><button class="btn small ghost" id="svHostCopy">Copier le lien</button></div>
     </div>
     <div class="sv-foot"><button class="btn small ghost" id="svRefresh">↻ Mesurer à nouveau</button><span class="muted">Ping mesuré depuis ton PC. Un serveur gratuit en veille se réveille en ~30 s.</span></div>`;
 }
 $("stab-server")?.addEventListener("click", e => {
-  if (e.target.closest("#svRefresh")) { serverPings.clear(); renderServerTab(); pingAll(); audio.play("click"); return; }
+  if (e.target.closest("#svRefresh")) { serverPings.clear(); renderServerTab(); refreshServers(); audio.play("click"); return; }
+  if (e.target.closest("#svHostCopy")) { navigator.clipboard?.writeText(HOST_DL()).then(() => toast("Lien copié : ouvre-le dans ton navigateur pour télécharger « Héberger PROTOTYPE ».", "ok", { timeout: 3500 }), () => toast(HOST_DL(), "info", { timeout: 8000 })); audio.play("click"); return; }
+  if (e.target.closest(".sv-host")) return;
   const c = e.target.closest("[data-sv]"); if (!c) return;
   if (party && party.members.length > 1 && party.leader !== net.me?.id) { audio.play("error"); toast("En groupe, c'est le chef qui choisit le serveur.", "error"); return; }
-  const v = c.dataset.sv; settings.server = v; saveSettings("server"); serverNote = ""; audio.play("click"); renderServerTab();
+  const v = c.dataset.sv, sv = v === "auto" ? null : serverOf(v);
+  settings.server = v; settings.serverId = sv?.id || ""; settings.serverName = sv?.name || ""; saveSettings("server"); serverNote = ""; audio.play("click"); renderServerTab();
   const url = v === "auto" ? (fastest()?.s.url || net.endpoint) : v;
   if (!sameUrl(url, net.endpoint)) switchServer(url);
 });
-document.querySelector('[data-stab="server"]')?.addEventListener("click", () => { renderServerTab(); pingAll(); });
+document.querySelector('[data-stab="server"]')?.addEventListener("click", () => { renderServerTab(); refreshServers(); });
 $("serverChip")?.addEventListener("click", () => { audio.play("click"); openSettings("server"); });
 
 // ---------- Pseudo & connexion ----------
@@ -319,6 +346,12 @@ async function connect(name, silent = false) {
     else {
       console.error("Connexion échouée :", err);
       connectTries++;
+      // Un serveur « maison » (PC d'un joueur) peut s'arrêter : après 2 échecs, retour sur le serveur principal du jeu
+      const main = serverEndpoint();
+      if (connectTries >= 2 && ![serverEndpoint(), ...SERVERS.list.map(s => s.url)].some(u => sameUrl(u, net.endpoint))) {
+        toast(`${serverOf(net.endpoint).name} ne répond plus : retour sur ${serverOf(main).flag} ${serverOf(main).name}.`, "error", { timeout: 4000 });
+        net.setEndpoint(main); connectTries = 0;
+      }
       // Render gratuit : le serveur peut mettre ~1 min à se réveiller. On reste sur l'écran de chargement.
       if (!silent || pendingLobby) loading(connectTries < 3 ? "Réveil du serveur… (jusqu'à 1 minute)" : `Le serveur ne répond pas encore… essai ${connectTries}\n(${msg.slice(0, 80)})`);
       setTimeout(() => connect(name, silent && !pendingLobby), 4000);

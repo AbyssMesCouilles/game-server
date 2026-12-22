@@ -11,17 +11,45 @@ const ROOT = path.join(__dirname, "..");
 const app = express();
 
 app.get("/health", (_req, res) => { res.set({ "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }); res.send("ok"); }); // aussi le « ping » du choix de serveur
-// Liste des serveurs de jeu (Paramètres > Serveur) : ceux du jeu + ceux annoncés par GAME_SERVERS (JSON, même format)
-app.get("/servers", (_req, res) => {
+// ---------- Serveurs de jeu (Paramètres > Serveur) ----------
+// Liste = serveurs du jeu (shared/servers.json) + GAME_SERVERS (JSON, même format) + serveurs maison annoncés à chaud.
+// Serveur maison = le PC d'un joueur qui héberge via un tunnel (tools/host.js). Son annonce est signée : avec SAVE_SECRET
+// (serveurs du créateur du jeu) ou avec un code d'hébergement personnel (amis invités, révocable). Sans annonce, il expire.
+const accounts = require("./accounts");
+const DEV = !process.env.RENDER && process.env.NODE_ENV !== "production";
+const announced = new Map(); // id -> { s, exp }
+const clip = (v, n) => String(v || "").replace(/[<>]/g, "").slice(0, n);
+const entry = (s, extra = {}) => ({ id: clip(s.id || s.url, 40), name: clip(s.name, 24) || "Serveur", city: clip(s.city, 40), flag: clip(s.flag, 8) || "🌐", country: /^[A-Z]{2}$/.test(s.country || "") ? s.country : "", url: s.url, ...extra });
+app.post("/servers/announce", express.json({ limit: "4kb" }), (req, res) => {
+  const { payload, sig, h } = req.body || {};
+  if (typeof payload !== "string" || !accounts.signedFrom(payload, sig, h || null)) return res.status(403).json({ ok: false });
+  let a; try { a = JSON.parse(payload); } catch { return res.status(400).json({ ok: false }); }
+  const okUrl = /^wss:[/][/][a-z0-9.-]{3,200}$/.test(a?.url) || (DEV && /^ws:[/][/](127\.0\.0\.1|localhost):\d{2,5}$/.test(a?.url)); // tests en local
+  if (!a || Math.abs(Date.now() - Number(a.ts)) > 5 * 60e3 || !/^[a-z0-9_-]{1,24}$/.test(a.id) || !okUrl) return res.status(400).json({ ok: false });
+  if (h && a.id !== h) return res.status(403).json({ ok: false }); // un hébergeur invité n'annonce que son propre serveur
+  if (a.bye) announced.delete(a.id);
+  else if (announced.has(a.id) || announced.size < 24) announced.set(a.id, { s: entry(a, { live: true, guest: !!h }), exp: Date.now() + 150e3 });
+  res.json({ ok: true });
+});
+// Vérification d'une sauvegarde de compte pour un serveur maison invité (il n'a pas SAVE_SECRET). Ne révèle aucune clé.
+app.post("/backup/check", express.json({ limit: "600kb" }), (req, res) => {
   res.set("Access-Control-Allow-Origin", "*");
-  const list = [...require("../shared/servers.json").list];
-  try { for (const s of JSON.parse(process.env.GAME_SERVERS || "[]")) if (s && /^wss?:\/\/\S{3,200}$/.test(s.url) && !list.some(x => x.url === s.url)) list.push({ id: String(s.id || s.url), name: String(s.name || "Serveur"), city: String(s.city || ""), flag: String(s.flag || "🌐"), url: s.url }); } catch {}
+  if (!accounts.isMaster) return res.status(503).json({});
+  const { d, s, h } = req.body || {};
+  if (typeof d !== "string" || d.length > 400000) return res.status(400).json({ ok: false });
+  res.json({ ok: accounts.signedFrom(Buffer.from(d, "base64").toString("utf8"), s, h || null) });
+});
+app.get("/servers", (_req, res) => {
+  res.set({ "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" });
+  const list = require("../shared/servers.json").list.map(s => entry(s));
+  try { for (const s of JSON.parse(process.env.GAME_SERVERS || "[]")) if (s && /^wss?:[/][/]\S{3,200}$/.test(s.url) && !list.some(x => x.url === s.url)) list.push(entry(s)); } catch {}
+  for (const [id, e] of announced) { if (e.exp < Date.now() || accounts.REVOKED.has(id)) announced.delete(id); else if (!list.some(x => x.url === e.s.url)) list.push(e.s); }
   res.json({ self: process.env.SERVER_ID || "", list });
 });
-// Version du jeu (le lanceur PC l'affiche et sait ainsi qu'une mise à jour a eu lieu)
+// Version du jeu (le lanceur PC l'affiche ; les serveurs maison suivent le même commit que le serveur principal)
 const fsys = require("fs");
 const VERSION = (process.env.RENDER_GIT_COMMIT || "").slice(0, 7) || (() => { try { return fsys.statSync(path.join(ROOT, "public/build/app.js")).mtime.toISOString().slice(0, 16); } catch { return "dev"; } })();
-app.get("/version", (_req, res) => { res.set("Access-Control-Allow-Origin", "*"); res.json({ version: VERSION }); });
+app.get("/version", (_req, res) => { res.set({ "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }); res.json({ version: VERSION, commit: process.env.RENDER_GIT_COMMIT || "" }); });
 app.get("/config", (_req, res) => res.json({ spotify: process.env.SPOTIFY_CLIENT_ID || "" })); // intégration Spotify si l'identifiant d'appli est défini
 app.get("/maps", (_req, res) => res.json(require("./maps").list()));
 app.get("/stats", async (_req, res) => {
@@ -84,5 +112,7 @@ const gameServer = new Server({
 gameServer.define("social", SocialRoom);
 gameServer.define("playground", PlaygroundRoom);
 
-require("./accounts").ready.then(() => gameServer.listen(PORT)).then(() => console.log(`Serveur prêt : http://localhost:${PORT}`));
+// HOST=127.0.0.1 : n'écoute que sur ce PC (hébergement via tunnel : rien d'ouvert sur le réseau local)
+require("./accounts").ready.then(() => gameServer.listen(PORT, process.env.HOST || undefined)).then(() => console.log(`Serveur prêt : http://localhost:${PORT}`));
 process.on("SIGTERM", () => gameServer.gracefullyShutdown());
+process.on("message", m => { if (m === "shutdown") gameServer.gracefullyShutdown(); }); // arrêt propre demandé par tools/host.js (Windows n'a pas de SIGTERM)

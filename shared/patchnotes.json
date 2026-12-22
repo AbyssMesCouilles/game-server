@@ -48,7 +48,10 @@
         "Choisis ton serveur dans une liste avec son nom et ton ping en ms, ou laisse « Automatique » prendre le plus rapide.",
         "Le changement est immédiat, sans redémarrer, et ton compte (progression, skins, passe) te suit d'un serveur à l'autre.",
         "En groupe, c'est le serveur du chef qui compte : quand il change, tout le groupe le suit et se reforme automatiquement.",
-        "Le serveur actuel et ton ping s'affichent en haut du salon (clique dessus pour changer)."
+        "Le serveur actuel et ton ping s'affichent en haut du salon (clique dessus pour changer).",
+        "Serveurs maison : ton PC peut devenir un serveur du jeu (Suisse, France, Italie…), gratuitement et sans rien ouvrir sur ta box. Il apparaît dans la liste avec son drapeau, le badge MAISON et ton ping tant qu'il est allumé.",
+        "Pour héberger : Paramètres ➜ Serveur ➜ « Héberger un serveur », puis le code d'hébergement donné par le créateur du jeu.",
+        "Si un serveur maison s'arrête, tu reviens tout seul sur le serveur principal, sans rien perdre."
       ]
     },
     {

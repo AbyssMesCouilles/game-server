@@ -15,11 +15,29 @@ const byId = new Map();      // id -> account
 // Plusieurs serveurs : ils doivent partager SAVE_SECRET pour accepter les copies des uns et des autres. SAVE_SECRETS (séparées
 // par des virgules) = anciennes clés encore acceptées (ex. l'ancien RENDER_SERVICE_ID). La clé de développement n'est jamais
 // acceptée quand une vraie clé existe (sinon n'importe qui pourrait fabriquer une sauvegarde).
+// Serveurs maison invités (tools/host.js --invite) : pas de SAVE_SECRET mais HOST_KEY = « identifiant.clé », une clé dérivée
+// de SAVE_SECRET propre à chaque hébergeur. Les serveurs principaux la recalculent pour vérifier ses annonces et ses sauvegardes,
+// et peuvent la révoquer (shared/servers.json « revoked » ou variable REVOKED_HOSTS) sans toucher aux autres.
+const HOST = (() => { const m = /^([a-z0-9]{4,24})\.([A-Za-z0-9_-]{30,100})$/.exec((process.env.HOST_KEY || "").trim()); return m ? { id: m[1], key: m[2] } : null; })();
 const SECRETS = [process.env.SAVE_SECRET, process.env.RENDER_SERVICE_ID, ...(process.env.SAVE_SECRETS || "").split(",")].map(s => (s || "").trim()).filter(Boolean);
-if (!SECRETS.length) SECRETS.push("proto-dev-secret");
+if (!SECRETS.length && !HOST) SECRETS.push("proto-dev-secret");
 const SECRET = SECRETS[0];
 const sign = (data, key = SECRET) => crypto.createHmac("sha256", key).update(data).digest("base64url");
-const signedBy = (data, s) => SECRETS.some(k => sign(data, k) === s);
+const hostKeyOf = (id, master = SECRET) => sign("host:" + id, master);
+const REVOKED = new Set([...(require("../shared/servers.json").revoked || []), ...(process.env.REVOKED_HOSTS || "").split(",")].map(s => String(s).trim()).filter(Boolean));
+/** Signature valide ? h = identifiant de l'hébergeur invité qui a signé (absent : signé par un serveur principal). */
+function signedFrom(data, s, h) {
+  if (typeof data !== "string" || typeof s !== "string") return false;
+  if (h) {
+    if (typeof h !== "string" || REVOKED.has(h)) return false;
+    if (HOST && h === HOST.id) return sign(data, HOST.key) === s;
+    return SECRETS.some(m => sign(data, hostKeyOf(h, m)) === s);
+  }
+  return SECRETS.some(k => sign(data, k) === s);
+}
+const signedBy = (data, s) => signedFrom(data, s, null);
+// Un serveur maison ne peut pas vérifier seul une sauvegarde signée ailleurs : il la fait vérifier par un serveur principal.
+const HUBS = (process.env.PROTO_HUBS ? process.env.PROTO_HUBS.split(",") : require("../shared/servers.json").list.map(x => x.url)).map(u => u.trim().replace(/^ws/, "http").replace(/[/]+$/, "")).filter(Boolean);
 
 let db = null;
 function addRaw(list) {
@@ -50,21 +68,34 @@ const plain = a => ({ ...a, friends: [...a.friends], incoming: [...a.incoming], 
 /** Copie signée du compte, gardée par le joueur. */
 function backupOf(acc) {
   const data = JSON.stringify({ ...plain(acc), savedAt: Date.now() });
-  return { d: Buffer.from(data).toString("base64"), s: sign(data) };
+  return HOST ? { d: Buffer.from(data).toString("base64"), s: sign(data, HOST.key), h: HOST.id } : { d: Buffer.from(data).toString("base64"), s: sign(data) };
 }
-/** Lit une copie signée (null si absente, trop grosse ou falsifiée). */
-function readBackup(backup) {
+/** Décode une copie (sans la vérifier) : { a, data } ou null. */
+function decodeBackup(backup) {
   try {
     if (!backup || typeof backup.d !== "string" || typeof backup.s !== "string" || backup.d.length > 400000) return null;
-    const data = Buffer.from(backup.d, "base64").toString("utf8");
-    if (!signedBy(data, backup.s)) return null;
-    const a = JSON.parse(data); return a && a.id && a.token ? a : null;
+    const data = Buffer.from(backup.d, "base64").toString("utf8"), a = JSON.parse(data);
+    return a && a.id && a.token ? { a, data } : null;
   } catch { return null; }
+}
+/** Vérifie la signature d'une copie décodée. Serveur principal : sur place. Serveur maison : par un serveur principal
+ *  (lève une erreur si aucun ne répond, pour ne jamais remplacer le compte du joueur par un compte vide). */
+async function verifyBackup(backup, data) {
+  if (signedFrom(data, backup.s, backup.h)) return true;
+  if (!HOST) return false;
+  for (const hub of HUBS) {
+    try {
+      const r = await fetch(`${hub}/backup/check`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ d: backup.d, s: backup.s, h: backup.h }), signal: AbortSignal.timeout(10000) });
+      const j = await r.json(); if (typeof j.ok === "boolean") return j.ok;
+    } catch {}
+  }
+  throw new Error("Ce serveur ne peut pas vérifier ton compte pour l'instant (serveur principal injoignable).");
 }
 /** Le joueur revient d'un autre serveur avec une copie plus récente de son compte : on reprend sa progression
  *  (on garde ici ses amis et son pseudo, sauf s'il en a changé et que le nouveau est libre). */
-function syncNewer(acc, backup) {
-  const a = readBackup(backup); if (!a || a.token !== acc.token || a.id !== acc.id || !(a.savedAt > (acc.mtime || 0) + 2000)) return null;
+async function syncNewer(acc, backup) {
+  const b = decodeBackup(backup), a = b?.a; if (!a || a.token !== acc.token || a.id !== acc.id || !(a.savedAt > (acc.mtime || 0) + 2000)) return null;
+  try { if (!(await verifyBackup(backup, b.data))) return null; } catch { return null; } // invérifiable pour l'instant : on garde le compte d'ici
   const keep = { name: acc.name, token: acc.token, id: acc.id, friends: acc.friends, incoming: acc.incoming, outgoing: acc.outgoing };
   for (const k of Object.keys(acc)) if (!(k in keep)) delete acc[k];
   Object.assign(acc, a, keep); delete acc.savedAt;
@@ -73,10 +104,10 @@ function syncNewer(acc, backup) {
   return acc;
 }
 /** Recrée un compte perdu à partir de la copie du joueur (si la signature est valide et le jeton identique). */
-function restore(token, backup) {
+async function restore(token, backup) {
+  const b = decodeBackup(backup), a = b?.a;
+  if (!a || a.token !== token || !(await verifyBackup(backup, b.data))) return null;
   try {
-    const a = readBackup(backup);
-    if (!a || a.token !== token) return null;
     if (byId.has(a.id)) return byId.get(a.id);
     let name = cleanName(a.name) || "Joueur";
     const taken = findByName(name);
@@ -127,10 +158,14 @@ function findByName(name) {
 }
 
 /** Retrouve ou crée le compte lié au token du navigateur. Lève une erreur si le pseudo est pris. */
-function login(token, rawName, backup) {
+async function login(token, rawName, backup) {
   let acc = typeof token === "string" && token.length >= 16 ? byToken.get(token) : null;
-  if (acc) return (backup && syncNewer(acc, backup)) || acc;
-  if (typeof token === "string" && token.length >= 16 && backup) { acc = restore(token, backup); if (acc) return acc; }
+  if (acc) return (backup && await syncNewer(acc, backup)) || acc;
+  if (typeof token === "string" && token.length >= 16 && backup) {
+    acc = await restore(token, backup); if (acc) return acc;
+    // serveur maison : un joueur qui a déjà un compte ailleurs n'en reçoit jamais un nouveau ici (il perdrait l'ancien)
+    if (HOST) throw new Error("Ce serveur maison ne reconnaît pas ton compte : retour sur le serveur principal.");
+  }
   const name = cleanName(rawName);
   if (!name) throw new Error("Pseudo invalide (3 à 16 caractères, lettres/chiffres/_/-).");
   if (findByName(name)) throw new Error("Pseudo déjà pris, choisis-en un autre.");
@@ -160,4 +195,4 @@ function selectSkin(acc, skin) {
 }
 
 const ready = load();
-module.exports = { ready, login, rename, selectSkin, byId, byToken, findByName, save, cleanName, backupOf };
+module.exports = { ready, login, rename, selectSkin, byId, byToken, findByName, save, cleanName, backupOf, signedFrom, hostKeyOf, HOST, isMaster: SECRETS.length > 0, REVOKED };

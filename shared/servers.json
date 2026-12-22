@@ -1,6 +1,14 @@
 {
-  "note": "Serveurs de jeu proposés dans Paramètres > Serveur. Chaque serveur peut en annoncer d'autres avec la variable d'environnement GAME_SERVERS (même format). Tous doivent partager la même SAVE_SECRET pour que les comptes passent d'un serveur à l'autre.",
+  "note": "Serveurs du jeu (Paramètres > Serveur). Les serveurs maison (PC de joueurs, tools/host.js) s'ajoutent tout seuls quand ils sont allumés. revoked = identifiants de codes d'hébergement retirés.",
   "list": [
-    { "id": "eu", "name": "Europe", "city": "Francfort", "flag": "🌍", "url": "wss://game-server-jxzl.onrender.com" }
-  ]
+    {
+      "id": "eu",
+      "name": "Europe",
+      "city": "Francfort",
+      "flag": "🌍",
+      "url": "wss://game-server-jxzl.onrender.com",
+      "country": "DE"
+    }
+  ],
+  "revoked": []
 }
