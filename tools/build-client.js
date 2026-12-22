@@ -1,5 +1,6 @@
 // Compile tout le jeu (code + three.js + colyseus) en UN fichier minifié et allégé (tree-shaking).
 const esbuild = require("esbuild");
+const { threePatches } = require("./three-patches");
 const path = require("path");
 const ROOT = path.join(__dirname, "..");
 // Une mise à jour réseau ne change pas les clés des ressources artistiques.
@@ -26,7 +27,8 @@ fs.mkdirSync(path.join(ROOT, "public/build"), { recursive: true });
 fs.writeFileSync(path.join(ROOT, "public/build/assets.js"), "// Généré par tools/build-client.js\nself.ASSETS = " + JSON.stringify(versions, null, 2) + ";\n");
 const portrait = ["public/js/character.js", "public/js/skins.js", "public/js/items.js", "shared/weapons.json", "shared/backpacks.json"];
 const art = [...portrait, "public/js/loadscreens.js", "public/js/zombies.js", "shared/loadings.json", "shared/decharge.js"];
-esbuild.buildSync({
+// (API asynchrone : nécessaire pour les correctifs de three.js, voir tools/three-patches.js)
+esbuild.build({
   define: {
     __PORTRAITS__: JSON.stringify(digest(portrait)),
     __LOADING_ART__: JSON.stringify(digest(art)),
@@ -35,7 +37,8 @@ esbuild.buildSync({
   entryPoints: [path.join(ROOT, "public/js/main.js")],
   outfile: path.join(ROOT, "public/build/app.js"),
   bundle: true, minify: true, format: "esm", platform: "browser", target: "es2020",
-  legalComments: "none", logLevel: "warning",
-});
-const kb = require("fs").statSync(path.join(ROOT, "public/build/app.js")).size / 1024;
-console.log(`public/build/app.js : ${kb.toFixed(0)} Ko`);
+  legalComments: "none", logLevel: "warning", plugins: [threePatches],
+}).then(() => {
+  const kb = fs.statSync(path.join(ROOT, "public/build/app.js")).size / 1024;
+  console.log(`public/build/app.js : ${kb.toFixed(0)} Ko`);
+}).catch(e => { console.error(e.message || e); process.exit(1); });

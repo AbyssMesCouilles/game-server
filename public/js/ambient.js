@@ -2,12 +2,16 @@
 // des personnages, explosions lointaines sur le front, gyrophares… Purement décoratif (aucune collision), léger :
 // peu d'objets, animés seulement quand ils sont près de la caméra. Le Conteneur reste sans vie.
 import * as THREE from "three";
+import { batchFor } from "./spriteBatch.js";
 
 const V = new THREE.Vector3();
 const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, ...o });
 let glowTex = null;
 const glow = () => glowTex ||= (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-const sprite = (color, size, blend = THREE.AdditiveBlending, op = 1) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), color, transparent: true, depthWrite: false, blending: blend, opacity: op })); s.scale.setScalar(size); return s; };
+// Sprites groupés (un appel de dessin par lot pour tous les feux et fumées de la carte ; avant : un par sprite, ~100 en
+// Décharge). Leur position est en coordonnées monde : celle du groupe parent + le décalage local.
+const sprite = (scene, root, color, size, blend = THREE.AdditiveBlending, op = 1, fog = true) => { const s = batchFor(scene, glow(), blend, fog, fog ? 0 : -1).add(color, op, root); s.scale.setScalar(size); (root.userData.sprites ||= []).push(s); return s; };
+const dropSprites = root => { for (const s of root.userData.sprites || []) s.removeFromParent(); root.userData.sprites = []; };
 
 // ---------- animaux ----------
 /** Poule : picore, fait quelques pas, s'enfuit quand on s'approche. */
@@ -58,14 +62,14 @@ function pigeon(x, z) {
 
 // ---------- accessoires des personnages ----------
 /** Feu (feu de camp ou bidon enflammé) : flammes, braises, lueur qui vacille. */
-export function makeFire(kind) {
+export function makeFire(kind, scene) {
   const g = new THREE.Group();
   if (kind === "barrel") { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 14, 1, true), mat(0x5a3a22, { roughness: 0.95, metalness: 0.4, side: THREE.DoubleSide })); b.position.y = 0.45; b.castShadow = true; g.add(b); }
   else { for (let i = 0; i < 5; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.8, 6), mat(0x4a3020)); l.rotation.set(Math.PI / 2 - 0.25, i / 5 * 6.28, 0); l.position.y = 0.1; g.add(l); } for (let i = 0; i < 8; i++) { const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.09), mat(0x6a6a6e)); s.position.set(Math.cos(i / 8 * 6.28) * 0.45, 0.05, Math.sin(i / 8 * 6.28) * 0.45); g.add(s); } }
   const top = kind === "barrel" ? 0.9 : 0.15, flames = [];
-  for (let i = 0; i < 6; i++) { const s = sprite(i % 2 ? 0xffa030 : 0xff6a10, 0.5, THREE.AdditiveBlending, 0.9); g.add(s); flames.push({ s, p: Math.random(), x: (Math.random() - 0.5) * 0.25, z: (Math.random() - 0.5) * 0.25 }); }
-  const halo = sprite(0xff8a30, 3.2, THREE.AdditiveBlending, 0.25); halo.position.y = top + 0.4; g.add(halo);
-  return { root: g, update(dt) { for (const f of flames) { f.p += dt * 1.6; if (f.p > 1) { f.p -= 1; f.x = (Math.random() - 0.5) * 0.25; f.z = (Math.random() - 0.5) * 0.25; } f.s.position.set(f.x * (1 - f.p), top + f.p * 0.8, f.z * (1 - f.p)); f.s.scale.setScalar(0.55 * (1 - f.p * 0.7)); f.s.material.opacity = 0.9 * (1 - f.p); } halo.material.opacity = 0.2 + Math.random() * 0.08; } };
+  for (let i = 0; i < 6; i++) { const s = sprite(scene, g, i % 2 ? 0xffa030 : 0xff6a10, 0.5, THREE.AdditiveBlending, 0.9); flames.push({ s, p: Math.random(), x: (Math.random() - 0.5) * 0.25, z: (Math.random() - 0.5) * 0.25 }); }
+  const halo = sprite(scene, g, 0xff8a30, 3.2, THREE.AdditiveBlending, 0.25), o = g.position;
+  return { root: g, update(dt) { for (const f of flames) { f.p += dt * 1.6; if (f.p > 1) { f.p -= 1; f.x = (Math.random() - 0.5) * 0.25; f.z = (Math.random() - 0.5) * 0.25; } f.s.position.set(o.x + f.x * (1 - f.p), o.y + top + f.p * 0.8, o.z + f.z * (1 - f.p)); f.s.scale.setScalar(0.55 * (1 - f.p * 0.7)); f.s.material.opacity = 0.9 * (1 - f.p); } halo.position.set(o.x, o.y + top + 0.4, o.z); halo.material.opacity = 0.2 + Math.random() * 0.08; }, dispose() { dropSprites(g); } };
 }
 
 // ---------- effets de carte ----------
@@ -73,30 +77,30 @@ export function makeFire(kind) {
 function warFront(scene, half, audio) {
   const items = [], cols = [];
   for (let i = 0; i < 3; i++) { const a = i / 3 * 6.28 + 0.5, x = Math.cos(a) * (half + 25), z = Math.sin(a) * (half + 25), g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g); const puffs = [];
-    for (let k = 0; k < 7; k++) { const s = sprite(0x3a3836, 9, THREE.NormalBlending, 0.5); g.add(s); puffs.push({ s, p: k / 7 }); } cols.push({ g, puffs }); }
+    for (let k = 0; k < 7; k++) { const s = sprite(scene, g, 0x3a3836, 9, THREE.NormalBlending, 0.5); puffs.push({ s, p: k / 7 }); } cols.push({ g, puffs }); }
   let next = 3;
   return { update(dt) {
-    for (const c of cols) for (const p of c.puffs) { p.p = (p.p + dt * 0.04) % 1; p.s.position.set(Math.sin(p.p * 9) * 2, p.p * 40, Math.cos(p.p * 7) * 2); p.s.scale.setScalar(6 + p.p * 18); p.s.material.opacity = 0.45 * Math.min(1, p.p * 6) * (1 - p.p); }
+    for (const c of cols) for (const p of c.puffs) { p.p = (p.p + dt * 0.04) % 1; const o = c.g.position; p.s.position.set(o.x + Math.sin(p.p * 9) * 2, p.p * 40, o.z + Math.cos(p.p * 7) * 2); p.s.scale.setScalar(6 + p.p * 18); p.s.material.opacity = 0.45 * Math.min(1, p.p * 6) * (1 - p.p); }
     next -= dt; if (next <= 0) { next = 5 + Math.random() * 8; const a = Math.random() * 6.28, d = half + 15 + Math.random() * 25, at = new THREE.Vector3(Math.cos(a) * d, 2, Math.sin(a) * d);
-      const f = sprite(0xffb060, 1, THREE.AdditiveBlending, 1); f.position.copy(at); scene.add(f); items.push({ f, t: 0 }); audio?.play("explosion", { vol: 0.18, far: true }); }
-    for (let i = items.length - 1; i >= 0; i--) { const it = items[i]; it.t += dt; const k = it.t / 1.4; it.f.scale.setScalar(4 + k * 26); it.f.material.opacity = Math.max(0, 1 - k); it.f.position.y = 2 + k * 6; if (k >= 1) { it.f.removeFromParent(); it.f.material.dispose(); items.splice(i, 1); } }
-  }, dispose() { for (const c of cols) { c.g.removeFromParent(); for (const p of c.puffs) p.s.material.dispose(); } for (const it of items) { it.f.removeFromParent(); it.f.material.dispose(); } } };
+      const f = batchFor(scene, glow(), THREE.AdditiveBlending).add(0xffb060, 1); f.scale.setScalar(1); f.position.copy(at); items.push({ f, t: 0 }); audio?.play("explosion", { vol: 0.18, far: true }); }
+    for (let i = items.length - 1; i >= 0; i--) { const it = items[i]; it.t += dt; const k = it.t / 1.4; it.f.scale.setScalar(4 + k * 26); it.f.material.opacity = Math.max(0, 1 - k); it.f.position.y = 2 + k * 6; if (k >= 1) { it.f.removeFromParent(); items.splice(i, 1); } }
+  }, dispose() { for (const c of cols) { c.g.removeFromParent(); dropSprites(c.g); } for (const it of items) it.f.removeFromParent(); } };
 }
 /** Gyrophare orange qui tourne (centrale, chantier). */
-function beacon(x, y, z, color = 0xff8a10) {
+function beacon(scene, x, y, z, color = 0xff8a10) {
   const g = new THREE.Group(); g.position.set(x, y, z);
   g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.2, 10), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.2, transparent: true, opacity: 0.9 })));
   const beam = new THREE.Mesh(new THREE.ConeGeometry(0.6, 3, 12, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-  beam.rotation.z = Math.PI / 2; beam.position.x = 1.5; const pivot = new THREE.Group(); pivot.add(beam); g.add(pivot); const s = sprite(color, 1.2, THREE.AdditiveBlending, 0.7); g.add(s);
-  return { root: g, update(dt) { pivot.rotation.y += dt * 4; s.material.opacity = 0.4 + 0.4 * Math.abs(Math.sin(pivot.rotation.y)); } };
+  beam.rotation.z = Math.PI / 2; beam.position.x = 1.5; const pivot = new THREE.Group(); pivot.add(beam); g.add(pivot); const s = sprite(scene, g, color, 1.2, THREE.AdditiveBlending, 0.7); s.position.set(x, y, z);
+  return { root: g, update(dt) { pivot.rotation.y += dt * 4; s.material.opacity = 0.4 + 0.4 * Math.abs(Math.sin(pivot.rotation.y)); }, dispose() { dropSprites(g); } };
 }
 
 /** Colonne de fumée noire qui monte (incendie lointain). */
-function smokeColumn(x, z) {
+function smokeColumn(scene, x, z) {
   const g = new THREE.Group(); g.position.set(x, 0, z); const puffs = [];
-  for (let i = 0; i < 9; i++) { const s = sprite(0x1a1210, 14, THREE.NormalBlending, 0.6); s.material.color.setHex(0x16100e); s.material.fog = false; puffs.push({ s, p: i / 9 }); g.add(s); }
-  const base = sprite(0xff5a1a, 22, THREE.AdditiveBlending, 0.5); base.position.y = 3; base.material.fog = false; g.add(base);
-  return { root: g, far: true, update(dt) { for (const P of puffs) { P.p += dt * 0.04; if (P.p > 1) P.p -= 1; P.s.position.set(Math.sin(P.p * 6) * 4 + P.p * 10, 6 + P.p * 70, Math.cos(P.p * 5) * 3); P.s.scale.setScalar(10 + P.p * 40); P.s.material.opacity = 0.65 * (1 - P.p); } base.material.opacity = 0.4 + Math.random() * 0.15; } };
+  for (let i = 0; i < 9; i++) { const s = sprite(scene, g, 0x16100e, 14, THREE.NormalBlending, 0.6, false); puffs.push({ s, p: i / 9 }); }
+  const base = sprite(scene, g, 0xff5a1a, 22, THREE.AdditiveBlending, 0.5, false); base.position.set(x, 3, z);
+  return { root: g, far: true, update(dt) { for (const P of puffs) { P.p += dt * 0.04; if (P.p > 1) P.p -= 1; P.s.position.set(x + Math.sin(P.p * 6) * 4 + P.p * 10, 6 + P.p * 70, z + Math.cos(P.p * 5) * 3); P.s.scale.setScalar(10 + P.p * 40); P.s.material.opacity = 0.65 * (1 - P.p); } base.material.opacity = 0.4 + Math.random() * 0.15; }, dispose() { dropSprites(g); } };
 }
 
 // ---------- par carte ----------
@@ -108,20 +112,20 @@ const SPOTS = {
   postapo: w => [...[[0, 0], [0, 0], [10, 20], [-25, -20], [-25, -20]].map(([x, z]) => bird(x, z, { color: 0x0a0a0c, y: 12, r: 9, speed: 0.4 }))],
   harbor: w => [...Array.from({ length: 8 }, (_, i) => bird(-30 + (i % 4) * 20, 42 + (i % 2) * 8, { color: 0xf4f4f4, y: 9 + (i % 3) * 2, r: 7, speed: 0.55, size: 1.3 }))],
   city: w => [...[[0, 37], [1, 38], [-1, 39], [0.5, 40], [-36, 3], [-35, -1], [-37, 0.5], [39, 37], [40, 38]].map(([x, z]) => pigeon(x, z)), bird(0, 0, { color: 0x555555, y: 22, r: 16 })],
-  nuclear: w => [beacon(-34, 3.2, 14), beacon(33, 3.2, 42), beacon(-12, 3.2, -38), beacon(51, 3.2, 13)],
-  construction: w => [beacon(-24, 2.6, -10), beacon(21, 2.6, -3), beacon(1, 2.6, -31), bird(0, 0, { color: 0x444444, y: 20, r: 12 })],
-  nightparking: w => [beacon(-41, 1.6, -32, 0x2a6aff), beacon(-39.6, 1.6, -32, 0xff2a2a)],
+  nuclear: sc => [beacon(sc, -34, 3.2, 14), beacon(sc, 33, 3.2, 42), beacon(sc, -12, 3.2, -38), beacon(sc, 51, 3.2, 13)],
+  construction: sc => [beacon(sc, -24, 2.6, -10), beacon(sc, 21, 2.6, -3), beacon(sc, 1, 2.6, -31), bird(0, 0, { color: 0x444444, y: 20, r: 12 })],
+  nightparking: sc => [beacon(sc, -41, 1.6, -32, 0x2a6aff), beacon(sc, -39.6, 1.6, -32, 0xff2a2a)],
   war: w => [bird(0, 0, { color: 0x111111, y: 18, r: 20, speed: 0.3 }), bird(-20, 10, { color: 0x111111, y: 20, r: 14, speed: 0.35 })],
   // Décharge : bidons enflammés autour du cercle (hors des couloirs des zombies), corbeaux, colonnes de fumée au loin
-  decharge: w => {
+  decharge: sc => {
     const out = [], gates = [-Math.PI / 2, Math.PI / 6, (5 * Math.PI) / 6];
     const inCor = (x, z) => gates.some(a => { const al = x * Math.cos(a) + z * Math.sin(a), lat = -x * Math.sin(a) + z * Math.cos(a); return al > 0 && Math.abs(lat) < 5.5; });
     for (const [deg, r] of [[-30, 27], [90, 27], [210, 27], [-55, 35], [115, 34], [185, 36], [10, 36], [255, 33]]) {
       const a = deg / 180 * Math.PI, x = Math.cos(a) * r, z = Math.sin(a) * r; if (inCor(x, z)) continue;
-      const f = makeFire("barrel"); f.root.position.set(x, 0, z); out.push(f);
+      const f = makeFire("barrel", sc); f.root.position.set(x, 0, z); out.push(f);
     }
     for (let i = 0; i < 5; i++) out.push(bird(0, 0, { color: 0x0a0a0c, y: 16 + i * 2, r: 12 + i * 4, speed: 0.3 + i * 0.05 }));
-    for (const [x, z] of [[-70, -40], [60, -65], [75, 45], [-55, 70]]) out.push(smokeColumn(x, z));
+    for (const [x, z] of [[-70, -40], [60, -65], [75, 45], [-55, 70]]) out.push(smokeColumn(sc, x, z));
     return out;
   },
 };
@@ -129,7 +133,7 @@ const SPOTS = {
 /** Vie décorative de la carte : animaux, gyrophares, front lointain. update(dt, positionCaméra, joueurs) à chaque image. */
 export function buildAmbient(mapId, scene, half, audio) {
   if (!mapId || mapId === "conteneur") return null;
-  const list = (SPOTS[mapId]?.() || []).filter(Boolean); for (const o of list) scene.add(o.root);
+  const list = (SPOTS[mapId]?.(scene) || []).filter(Boolean); for (const o of list) scene.add(o.root);
   const front = mapId === "war" ? warFront(scene, half || 58, audio) : null;
   let acc = 0;
   return {
@@ -138,6 +142,6 @@ export function buildAmbient(mapId, scene, half, audio) {
       for (const o of list) { if (cam && !o.far && o.root.position.distanceToSquared(cam) > 8100) { o.root.visible = false; continue; } o.root.visible = true; o.update(step, cam, players); }
       front?.update(step);
     },
-    dispose() { for (const o of list) { o.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); o.root.removeFromParent(); } front?.dispose(); },
+    dispose() { for (const o of list) { o.dispose?.(); o.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); o.root.removeFromParent(); } front?.dispose(); },
   };
 }

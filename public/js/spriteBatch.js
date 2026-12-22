@@ -1,0 +1,151 @@
+// Sprites et particules groupés : UN appel de dessin par texture et par mélange, au lieu d'un par sprite.
+// Mesuré en Décharge (56 zombies, 4 tireurs) : ~130 appels de dessin rien que pour les fumées, flammes, lueurs,
+// bidons enflammés et le ciel, et un objet + un matériau par gerbe d'ichor ou d'étincelles. Chaque appel coûte du
+// temps processeur à three.js (~4 µs) : c'était une bonne part de l'image.
+import * as THREE from "three";
+
+const VS = `
+attribute vec3 iPos; attribute vec3 iSR; attribute vec4 iCol;
+varying vec2 vUv; varying vec4 vCol;
+#include <common>
+#include <fog_pars_vertex>
+void main() {
+  vUv = uv; vCol = iCol;
+  vec4 mvPosition = modelViewMatrix * vec4(iPos, 1.0);
+  vec2 c = position.xy * iSR.xy; float s = sin(iSR.z), k = cos(iSR.z);
+  mvPosition.xy += vec2(k * c.x - s * c.y, s * c.x + k * c.y);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+const FS = `
+uniform sampler2D map;
+varying vec2 vUv; varying vec4 vCol;
+#include <common>
+#include <fog_pars_fragment>
+void main() {
+  vec4 diffuseColor = vCol * texture2D(map, vUv);
+  gl_FragColor = diffuseColor;
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}`;
+
+const ALL = new Set();
+/** À appeler une fois par image juste avant le rendu : recopie tous les lots de sprites dans leurs tampons. */
+export function syncBatches() { for (const b of ALL) if (b.mesh.parent) b.sync(); }
+/** Lot partagé d'une scène pour une texture, un mélange et le brouillard (décor, ciel). */
+export function batchFor(scene, map, blending = THREE.NormalBlending, fog = true, renderOrder = 0) {
+  // décor lointain (ciel, fumées à l'horizon) : renderOrder -1, dessiné avant les effets proches (le lot est trié comme
+  // un seul objet placé à l'origine ; sans ça, un nuage lointain pourrait se dessiner par-dessus une fumée proche)
+  const all = scene.userData.spriteBatches ||= new Map(), key = map.uuid + "/" + blending + "/" + fog + "/" + renderOrder;
+  let b = all.get(key); if (!b || !b.mesh.parent) all.set(key, b = new SpriteBatch(scene, map, { blending, fog, renderOrder }));
+  return b;
+}
+
+/** Sprite « virtuel » : mêmes propriétés qu'un THREE.Sprite pour le code des effets (position, scale, material.opacity,
+ *  material.rotation, material.color, visible, removeFromParent), mais dessiné avec tous les autres de son lot. */
+class VSprite {
+  constructor(batch) { this.batch = batch; this.root = null; this.isSprite = true; this.isVSprite = true; this.position = new THREE.Vector3(); this.scale = new THREE.Vector3(1, 1, 1); this.material = { opacity: 1, rotation: 0, color: new THREE.Color(), depthTest: true }; this.visible = true; this.renderOrder = 0; this.userData = {}; this.slot = -1; }
+  removeFromParent() { this.batch.remove(this); return this; }
+}
+
+export class SpriteBatch {
+  /** map : texture ; options : blending, fog (le brouillard de la scène s'applique), cap (taille de départ). */
+  constructor(scene, map, { blending = THREE.NormalBlending, fog = true, cap = 64, renderOrder = 0 } = {}) {
+    this.live = []; this.free = []; this.cap = 0;
+    const geo = this.geo = new THREE.InstancedBufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    this.grow(cap); geo.instanceCount = 0;
+    this.mat = new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { map: { value: null } }]), vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, blending, fog });
+    this.mat.uniforms.map.value = map;
+    this.mesh = new THREE.Mesh(geo, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = renderOrder; this.mesh.matrixAutoUpdate = false;
+    scene.add(this.mesh); ALL.add(this);
+  }
+  grow(cap) {
+    const old = this.cap ? [this.pos.array, this.sr.array, this.col.array] : null;
+    this.cap = cap;
+    const mk = (n, prev) => { const a = new Float32Array(cap * n); if (prev) a.set(prev.subarray(0, Math.min(prev.length, a.length))); return new THREE.InstancedBufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage); };
+    this.pos = mk(3, old?.[0]); this.sr = mk(3, old?.[1]); this.col = mk(4, old?.[2]);
+    this.geo.setAttribute("iPos", this.pos); this.geo.setAttribute("iSR", this.sr); this.geo.setAttribute("iCol", this.col);
+  }
+  /** Nouveau sprite (couleur, opacité) : à manipuler comme un THREE.Sprite. */
+  add(color = 0xffffff, opacity = 1, root = null) {
+    const s = this.free.pop() || new VSprite(this);
+    s.position.set(0, 0, 0); s.scale.set(1, 1, 1); s.material.opacity = opacity; s.material.rotation = 0; s.material.color.set(color); s.visible = true; s.root = root;
+    if (s.slot < 0) { s.slot = this.live.length; this.live.push(s); }
+    return s;
+  }
+  /** Remet un sprite retiré (même objet) dans le lot. */
+  attach(s) { if (s.slot < 0) { const i = this.free.indexOf(s); if (i >= 0) this.free.splice(i, 1); s.slot = this.live.length; this.live.push(s); } s.visible = true; }
+  /** keep : l'appelant garde l'objet pour le remettre plus tard (attach) — il ne doit pas être réattribué. */
+  remove(s, keep = false) {
+    if (s.slot < 0) return;
+    const last = this.live.pop(); if (last !== s) { this.live[s.slot] = last; last.slot = s.slot; }
+    s.slot = -1; if (!keep && this.free.length < 512) this.free.push(s);
+  }
+  /** Recopie les sprites visibles dans les tampons (une fois par image, avant le rendu). */
+  sync() {
+    const L = this.live; let n = 0;
+    if (L.length > this.cap) this.grow(Math.min(8192, Math.max(L.length, this.cap * 2)));
+    const P = this.pos.array, R = this.sr.array, C = this.col.array, cap = this.cap;
+    for (let i = 0; i < L.length && n < cap; i++) {
+      const s = L[i], m = s.material; if (!s.visible || m.opacity <= 0.002 || (s.root && (!s.root.visible || !s.root.parent))) continue;
+      const a = n * 3, b = n * 4;
+      P[a] = s.position.x; P[a + 1] = s.position.y; P[a + 2] = s.position.z;
+      R[a] = s.scale.x; R[a + 1] = s.scale.y; R[a + 2] = m.rotation;
+      C[b] = m.color.r; C[b + 1] = m.color.g; C[b + 2] = m.color.b; C[b + 3] = m.opacity;
+      n++;
+    }
+    this.geo.instanceCount = n; this.mesh.visible = n > 0; // lot vide : three.js ne le traite même pas
+    if (n) { for (const at of [this.pos, this.sr, this.col]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; } }
+  }
+  clear() { for (const s of this.live) s.slot = -1; this.live.length = 0; this.geo.instanceCount = 0; }
+  dispose() { this.clear(); ALL.delete(this); this.mesh.removeFromParent(); this.geo.dispose(); this.mat.dispose(); }
+}
+
+/** Particules ponctuelles groupées (gouttes d'ichor, de sang, étincelles) : un seul objet, un seul appel de dessin. */
+export class ParticleBuffer {
+  constructor(scene, { size = 0.07, map = null, blending = THREE.NormalBlending, cap = 1024 } = {}) {
+    this.cap = cap; this.n = 0; this.head = 0;
+    const geo = this.geo = new THREE.BufferGeometry();
+    this.p = new Float32Array(cap * 3); this.c = new Float32Array(cap * 4); this.v = new Float32Array(cap * 3);
+    this.age = new Float32Array(cap); this.life = new Float32Array(cap); this.a0 = new Float32Array(cap); this.g = new Float32Array(cap); this.floor = new Float32Array(cap); this.mode = new Uint8Array(cap);
+    this.posAttr = new THREE.BufferAttribute(this.p, 3).setUsage(THREE.DynamicDrawUsage); this.colAttr = new THREE.BufferAttribute(this.c, 4).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute("position", this.posAttr); geo.setAttribute("color", this.colAttr); geo.setDrawRange(0, 0);
+    this.mat = new THREE.PointsMaterial({ size, map, vertexColors: true, transparent: true, depthWrite: false, blending });
+    this.pts = new THREE.Points(geo, this.mat); this.pts.frustumCulled = false; scene.add(this.pts);
+    this.live = 0; this.top = 0;
+  }
+  /** Ajoute une particule (couleur THREE.Color). mode 0 : retombe et reste au sol ; 1 : rebondit ; 2 : traverse le sol. */
+  emit(x, y, z, vx, vy, vz, color, alpha = 1, life = 0.6, gravity = 14, floor = 0.02, mode = 0) {
+    const i = this.head; this.head = (this.head + 1) % this.cap; if (i >= this.top) this.top = i + 1;
+    const a = i * 3, b = i * 4;
+    this.p[a] = x; this.p[a + 1] = y; this.p[a + 2] = z; this.v[a] = vx; this.v[a + 1] = vy; this.v[a + 2] = vz;
+    this.c[b] = color.r; this.c[b + 1] = color.g; this.c[b + 2] = color.b; this.c[b + 3] = alpha;
+    this.age[i] = 0; this.life[i] = life; this.a0[i] = alpha; this.g[i] = gravity; this.floor[i] = floor; this.mode[i] = mode;
+  }
+  update(dt) {
+    let last = -1;
+    for (let i = 0; i < this.top; i++) {
+      if (this.age[i] >= this.life[i]) continue;
+      const age = this.age[i] += dt, a = i * 3, b = i * 4;
+      if (age >= this.life[i]) { this.c[b + 3] = 0; continue; }
+      last = i;
+      this.v[a + 1] -= this.g[i] * dt;
+      this.p[a] += this.v[a] * dt; this.p[a + 1] += this.v[a + 1] * dt; this.p[a + 2] += this.v[a + 2] * dt;
+      const m = this.mode[i];
+      if (m !== 2 && this.p[a + 1] < this.floor[i]) {
+        this.p[a + 1] = this.floor[i];
+        if (m === 1) { this.v[a + 1] *= -0.3; this.v[a] *= 0.6; this.v[a + 2] *= 0.6; } else { this.v[a] = this.v[a + 1] = this.v[a + 2] = 0; }
+      }
+      this.c[b + 3] = this.a0[i] * (1 - age / this.life[i]);
+    }
+    this.top = last + 1;
+    this.geo.setDrawRange(0, this.top); this.pts.visible = this.top > 0;
+    if (this.top) { this.posAttr.clearUpdateRanges(); this.posAttr.addUpdateRange(0, this.top * 3); this.posAttr.needsUpdate = true; this.colAttr.clearUpdateRanges(); this.colAttr.addUpdateRange(0, this.top * 4); this.colAttr.needsUpdate = true; }
+  }
+  clear() { this.age.fill(0); this.life.fill(0); this.top = 0; this.head = 0; this.geo.setDrawRange(0, 0); }
+  dispose() { this.pts.removeFromParent(); this.geo.dispose(); this.mat.dispose(); }
+}

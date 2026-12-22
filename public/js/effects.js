@@ -1,5 +1,7 @@
 // Effets visuels : explosions, fumée, étincelles, débris, poussière, traces au sol, conteneurs qui tremblent.
 import * as THREE from "three";
+import { SpriteBatch, ParticleBuffer } from "./spriteBatch.js";
+const BLOOD = new THREE.Color(0x8a0d0d), _c = new THREE.Color(), _d = new THREE.Vector3();
 
 function radialTexture(inner, outer) {
   const c = document.createElement("canvas"); c.width = c.height = 128;
@@ -33,10 +35,23 @@ export class Effects {
       star: starTexture() };
     this.lite = false; // mode performance : moins de particules (rien d'utile au jeu n'est retiré)
     this.boxGeo = new THREE.BoxGeometry(1, 1, 1);
-    this.bloodPool = []; this.tracers = []; this.flashes = []; this.spritePools = new Map();
+    this.tracers = []; this.flashes = []; this.spritePools = new Map();
+    // Fumées, flammes, lueurs, gouttes : groupées par texture et par mélange → un appel de dessin par lot
+    // (avant : un par sprite, souvent plus de 100 en plein combat). Créés dès maintenant : programme compilé au chargement.
+    this.batches = new Map();
+    for (const [t, b] of [["smoke", THREE.NormalBlending], ["fire", THREE.AdditiveBlending], ["glow", THREE.AdditiveBlending], ["dot", THREE.NormalBlending]]) this.batchFor(this.tex[t], b);
+    this.drops = new ParticleBuffer(scene, { size: 0.07, cap: 2048 }); // sang, ichor
+    this.sparkBuf = new ParticleBuffer(scene, { size: 0.12, map: this.tex.dot, blending: THREE.AdditiveBlending, cap: 2048 });
   }
-
-  sprite(tex, color, blending = THREE.NormalBlending, opacity = 1) {
+  batchFor(tex, blending) {
+    const key = tex.uuid + "/" + blending; let b = this.batches.get(key);
+    if (!b) this.batches.set(key, b = new SpriteBatch(this.scene, tex, { blending }));
+    return b;
+  }
+  /** Sprite d'effet (groupé avec les autres de même texture) : s'utilise comme un THREE.Sprite. */
+  sprite(tex, color, blending = THREE.NormalBlending, opacity = 1) { return this.batchFor(tex, blending).add(color, opacity); }
+  /** Vrai THREE.Sprite (ordre de rendu ou test de profondeur à part : lueur de lunette). */
+  realSprite(tex, color, blending = THREE.NormalBlending, opacity = 1) {
     // Réutiliser le matériau et le programme GPU des fumées, flammes et lueurs.
     const key = tex.id + "/" + blending;
     let pool = this.spritePools.get(key);
@@ -174,23 +189,12 @@ export class Effects {
   }
 
   sparks(pos, n, color, speed) {
-    const geo = new THREE.BufferGeometry(), p = new Float32Array(n * 3), v = [];
+    // particules du tampon commun (avant : un objet, une géométrie et un matériau neufs par gerbe)
+    _c.set(color);
     for (let i = 0; i < n; i++) {
-      p.set([pos.x, pos.y + 0.5, pos.z], i * 3);
-      const d = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.9 + 0.1, Math.random() - 0.5).normalize().multiplyScalar(speed * (0.3 + Math.random()));
-      v.push(d);
+      _d.set(Math.random() - 0.5, Math.random() * 0.9 + 0.1, Math.random() - 0.5).normalize().multiplyScalar(speed * (0.3 + Math.random()));
+      this.sparkBuf.emit(pos.x, pos.y + 0.5, pos.z, _d.x, _d.y, _d.z, _c, 1, 1.3, 15, 0.02, 1);
     }
-    geo.setAttribute("position", new THREE.BufferAttribute(p, 3));
-    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color, size: 0.12, map: this.tex.dot, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    this.scene.add(pts);
-    this.add({ t: 0, life: 1.3, obj: pts, upd: (it, k, dt) => {
-      for (let i = 0; i < n; i++) {
-        v[i].y -= 15 * dt;
-        p[i * 3] += v[i].x * dt; p[i * 3 + 1] = Math.max(0.02, p[i * 3 + 1] + v[i].y * dt); p[i * 3 + 2] += v[i].z * dt;
-        if (p[i * 3 + 1] <= 0.02) { v[i].y *= -0.3; v[i].x *= 0.6; v[i].z *= 0.6; }
-      }
-      geo.attributes.position.needsUpdate = true; pts.material.opacity = 1 - k;
-    } });
   }
 
   /** Débris d'un objet détruit (caisse, barrière, bidon). */
@@ -243,7 +247,7 @@ export class Effects {
     if (!flash) {
       const obj = this.sprite(this.tex.glow, 0xffffff, THREE.AdditiveBlending);
       flash = { life: 0.05, obj, pool: this.flashes, upd(it, k) { it.obj.material.opacity = 1 - k; } };
-    } else this.scene.add(flash.obj);
+    } else flash.obj.batch.attach(flash.obj);
     flash.t = 0; flash.obj.position.copy(from); flash.obj.material.color.setHex(opts.color || 0xffd090);
     flash.obj.material.opacity = 1; flash.obj.scale.setScalar(opts.silent ? 0.12 : 0.35 + (opts.width || 0) * 0.3);
     this.add(flash);
@@ -355,7 +359,7 @@ export class Effects {
   zap(pos) { this.sparks(pos.clone().setY(pos.y - 0.5), 18, 0x9fdcff, 5); this.flash(pos, 0x8fd0ff, 25, 0.12); }
   /** Lueur de lunette de sniper (sprite toujours face à la caméra). */
   glintSprite() {
-    const s = this.sprite(this.tex.star, 0xfff4d0, THREE.AdditiveBlending, 1);
+    const s = this.realSprite(this.tex.star, 0xfff4d0, THREE.AdditiveBlending, 1);
     s.material.depthTest = true; s.renderOrder = 5; return s;
   }
 
@@ -366,38 +370,8 @@ export class Effects {
   }
   /** Impact sur un joueur : gerbe rouge foncé. */
   blood(pos, n = 12) {
-    // Réutiliser les buffers GPU pendant les rafales. Le pool ne grandit
-    // jamais au-delà de 32 impacts, indépendamment de la durée de la partie.
-    let it = this.bloodPool.pop();
-    if (!it) {
-      const geo = new THREE.BufferGeometry();
-      const xyz = new THREE.BufferAttribute(new Float32Array(36), 3).setUsage(THREE.DynamicDrawUsage);
-      geo.setAttribute("position", xyz);
-      const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x8a0d0d, size: 0.07, transparent: true, depthWrite: false }));
-      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4);
-      it = { obj: pts, blood: true, life: 0.5, velocity: new Float32Array(36), upd: (item, k, dt) => {
-        const p = xyz.array, v = item.velocity;
-        for (let i = 0; i < item.count * 3; i += 3) {
-          v[i + 1] -= 12 * dt;
-          p[i] += v[i] * dt; p[i + 1] += v[i + 1] * dt; p[i + 2] += v[i + 2] * dt;
-        }
-        xyz.needsUpdate = true;
-        pts.material.opacity = 1 - k;
-      } };
-    }
-    it.t = 0;
-    it.count = Math.min(n, 12);
-    const pts = it.obj, v = it.velocity;
-    pts.position.copy(pos);
-    pts.geometry.setDrawRange(0, it.count);
-    pts.geometry.attributes.position.array.fill(0);
-    pts.geometry.attributes.position.needsUpdate = true;
-    pts.material.opacity = 1;
-    for (let i = 0; i < it.count * 3; i += 3) {
-      v[i] = (Math.random() - 0.5) * 4; v[i + 1] = Math.random() * 3.2; v[i + 2] = (Math.random() - 0.5) * 4;
-    }
-    this.scene.add(pts);
-    this.add(it);
+    // gouttes du tampon commun : un seul appel de dessin pour tout le sang et l'ichor
+    for (let i = 0, m = Math.min(n, 12); i < m; i++) this.drops.emit(pos.x, pos.y, pos.z, (Math.random() - 0.5) * 4, Math.random() * 3.2, (Math.random() - 0.5) * 4, BLOOD, 1, 0.5, 12, 0, 2);
   }
 
   /** Fait trembler un objet (ex. conteneur percuté). */
@@ -420,30 +394,36 @@ export class Effects {
       it.upd(it, k, dt);
       if (k >= 1) { this.dispose(it); this.items.splice(i, 1); }
     }
+    this.drops.update(dt); this.sparkBuf.update(dt);
   }
   dispose(it) {
     it.done?.();
     if (!it.obj) return;
+    if (it.obj.isVSprite) { // sprite groupé : il quitte son lot (gardé avec l'objet réutilisable s'il en a un)
+      if (it.pool && it.pool.length < 48) { it.obj.batch.remove(it.obj, true); it.pool.push(it); } else it.obj.removeFromParent();
+      return;
+    }
     it.obj.removeFromParent();
     if (it.pool && it.pool.length < 48) { it.pool.push(it); return; }
     if (it.obj.isSprite) {
       const pool = this.spritePools.get(it.obj.userData.pooledFx);
       if (pool && pool.length < 64) { pool.push(it.obj); return; }
     }
-    if (it.blood && this.bloodPool.length < 32) { this.bloodPool.push(it); return; }
     if (it.obj.isPoints || it.obj.isLine || (it.obj.isMesh && it.obj.geometry !== this.boxGeo)) it.obj.geometry.dispose();
     if (it.obj.material && !(it.obj.isMesh && it.obj.geometry === this.boxGeo)) it.obj.material.dispose?.();
   }
   clear(keepPools = false) {
     for (const it of this.items) this.dispose(it);
     this.items.length = 0;
+    for (const b of this.batches.values()) b.clear();
+    this.drops.clear(); this.sparkBuf.clear();
     if (keepPools) return;
+    for (const b of this.batches.values()) b.dispose(); this.batches.clear();
+    this.drops.dispose(); this.sparkBuf.dispose();
     for (const pool of this.spritePools.values()) for (const s of pool) s.material.dispose();
     this.spritePools.clear();
     for (const it of this.tracers) { it.obj.geometry.dispose(); it.obj.material.dispose(); }
     for (const it of this.flashes) it.obj.material.dispose();
     this.tracers.length = this.flashes.length = 0;
-    for (const it of this.bloodPool) { it.obj.geometry.dispose(); it.obj.material.dispose(); }
-    this.bloodPool.length = 0;
   }
 }

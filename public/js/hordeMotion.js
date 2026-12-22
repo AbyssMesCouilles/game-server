@@ -59,7 +59,7 @@ export function sampleZombie(o, view, dt) {
     ry = a.ry + Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, k);
   }
   // Même après une longue image ou une rafale réseau, limiter le saut visuel.
-  const step = 16 * Math.min(dt, 0.035), d2 = pos.distanceToSquared(dest);
+  const step = 16 * Math.min(dt, 0.12), d2 = pos.distanceToSquared(dest); // 16 m/s au plus, sur le temps réel écoulé
   if (d2 > step * step) pos.lerp(dest, step / Math.sqrt(d2)); else pos.copy(dest);
   const dr = ry - root.rotation.y;
   root.rotation.y += Math.atan2(Math.sin(dr), Math.cos(dr)) * Math.min(1, dt * 32);

@@ -1,6 +1,7 @@
 // Point d'entrée : rendu, enchaînement des écrans (splash → pseudo → lobby → partie), salons, menu Échap, stats.
 import * as THREE from "three";
 import { settings, onSettingsChange, saveSettings, QUALITY, gfx, gfxLevel, keyLabel } from "./settings.js";
+import { FrameWindow } from "./frameTiming.js";
 import { audio } from "./audio.js";
 import { net } from "./net.js";
 import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setLiteSkins } from "./character.js";
@@ -1873,22 +1874,12 @@ setInterval(() => {
 }, 1500);
 
 // ---------- Boucle principale ----------
-let winFocused = true, nextFrameAt = 0; addEventListener("focus", () => { winFocused = true; }); addEventListener("blur", () => { winFocused = false; });
+let winFocused = true; addEventListener("focus", () => { winFocused = true; }); addEventListener("blur", () => { winFocused = false; });
 let cpuSum = 0;
-let last = performance.now(), statT = 0, statN = 0, ftSum = 0, ftMax = 0, emoteT = 6, worst = {};
-// Fenêtre glissante indépendante de la fréquence d'affichage du compteur.
-const lowFrames = new Float32Array(8192), lowTimes = new Float64Array(lowFrames.length);
-const lowWork = new Float32Array(lowFrames.length);
-let lowHead = 0, lowSize = 0, statScene;
-function lowFps() {
-  if (lowSize < 100) return "—";
-  for (let i = 0; i < lowSize; i++) lowWork[i] = lowFrames[(lowHead - i - 1 + lowFrames.length) % lowFrames.length];
-  lowWork.subarray(0, lowSize).sort();
-  const n = Math.ceil(lowSize / 100);
-  let ms = 0;
-  for (let i = 1; i <= n; i++) ms += lowWork[lowSize - i];
-  return Math.round(1000 * n / ms);
-}
+let last = performance.now(), statT = 0, statN = 0, ftSum = 0, ftMax = 0;
+// 1 % low : fenêtre glissante de 5 s, remise à zéro quand le plafond, la partie, le focus ou la visibilité changent.
+const lowWin = new FrameWindow();
+let statScene, statCap;
 /** Plafond d'images voulu à cet instant (0 = illimité). */
 function currentCap() {
   let cap = settings.fpsCap || 0; // ∞ = illimité, y compris en mode performance
@@ -1898,25 +1889,59 @@ function currentCap() {
   else if (!winFocused) cap = cap ? Math.min(cap, 60) : 60; // en partie mais fenêtre au second plan
   return cap;
 }
-// Cadence des images. Illimité : requestAnimationFrame. Plafond : notre propre horloge précise.
-// (Avant : on « sautait » des appels du navigateur ; avec la VSync coupée, le navigateur ralentit quand on ne dessine pas
-//  → plafond 144 = 33 images/s, 360 = 15 mesurés dans le lanceur.)
-const frameTick = new MessageChannel(); let frameDue = 0, rafPending = false;
-frameTick.port1.onmessage = driveFrames;
+// Cadence des images.
+// Illimité : une image à chaque requestAnimationFrame.
+// Plafond : on dort avec une minuterie jusqu'à un peu avant l'échéance, puis on attend activement les dernières
+// fractions de milliseconde dans une seule tâche, et l'image part à l'instant voulu. Mesuré sous Windows : les
+// minuteries du navigateur se réveillent 1 à 2 ms trop tard ; la marge suit leur retard réel récent.
+// (Avant : l'approche finale enchaînait des dizaines de milliers de messages par seconde ; chaque message crée un
+//  objet du navigateur, et le ramasse-miettes du navigateur bloquait ensuite le jeu 4 à 5 ms, plusieurs fois par
+//  seconde → images en retard et 1 % low à ~170 pour un plafond de 360.)
+// Jamais de rattrapage : après une image en retard, la suivante attend au moins 85 % de l'intervalle (avant : deux
+// images collées après chaque retard, ce qui se voit et tire le 1 % low vers le bas).
+const tick = new MessageChannel();
+tick.port1.onmessage = () => { spinning = false; pace(); };
+let frameDue = 0, frameCap = -1, rafOn = false, sleepT = 0, sleepAt = 0, spinning = false, timerLate = 1.2;
+const lateLog = new Float32Array(256), lateSort = new Float32Array(256); let lateN = 0;
 function driveFrames() {
+  if (rafOn || sleepT || spinning) return;
+  if (document.hidden) { sleepT = setTimeout(hiddenFrame, 1000 / 15); return; } // onglet caché : pas de requestAnimationFrame
+  if (!currentCap()) { rafOn = true; requestAnimationFrame(rafFrame); return; }
+  pace();
+}
+function rafFrame() { rafOn = false; if (!currentCap() && !document.hidden) loop(performance.now()); driveFrames(); }
+function hiddenFrame() { sleepT = 0; loop(performance.now()); driveFrames(); }
+function yieldThenPace() { spinning = true; tick.port2.postMessage(0); } // rend la main au navigateur (affichage de l'image, réseau, souris)
+function pace() {
   const cap = currentCap();
-  if (!cap) { if (!rafPending) { rafPending = true; requestAnimationFrame(t => { rafPending = false; loop(performance.now()); driveFrames(); }); } return; }
-  const iv = 1000 / cap, now = performance.now();
-  if (now >= frameDue - 0.25) { frameDue = Math.max(frameDue + iv, now - iv * 0.5); loop(now); }
-  const wait = frameDue - performance.now();
-  // attente : minuterie pour l'essentiel, puis quelques relances très courtes pour tomber pile (pas de minuterie bridée à 4 ms : relancée depuis un message)
-  if (wait > 1.6) setTimeout(() => frameTick.port2.postMessage(0), wait - 1.2); else if (wait > 0.35) setTimeout(() => frameTick.port2.postMessage(0), 0); else frameTick.port2.postMessage(0);
+  if (!cap || document.hidden) return driveFrames();
+  const iv = 1000 / cap, margin = Math.min(3, Math.max(0.8, timerLate + 0.25));
+  let now = performance.now();
+  if (cap !== frameCap || frameDue - now > iv * 1.5) { frameCap = cap; frameDue = now; }
+  const wait = frameDue - now;
+  const sleep = Math.floor(wait - margin); // le navigateur compte les délais en millisecondes entières
+  if (sleep >= 1) { sleepAt = now + sleep; sleepT = setTimeout(wake, sleep); return; }
+  if (timerLate > 2) timerLate = Math.max(2, timerLate - 0.002); // marge gonflée par un incident (et plus aucun réveil pour la corriger) : elle redescend
+  if (wait > 0) { const end = frameDue - 0.01; while (now < end) now = performance.now(); } // dernière ligne droite : moins de ~2 ms
+  frameDue = Math.max(frameDue + iv, now + iv * 0.85);
+  loop(now);
+  yieldThenPace();
+}
+function wake() {
+  sleepT = 0;
+  // retard de la minuterie : 99e centile des 256 derniers réveils (un retard isolé ne fait pas attendre activement
+  // pendant des secondes ; un retard qui revient, si)
+  const late = Math.min(4, performance.now() - sleepAt); // au-delà : le jeu était occupé (chargement), pas la minuterie
+  lateLog[lateN++ & 255] = late;
+  if (late > timerLate) timerLate += (late - timerLate) * 0.25;
+  if ((lateN & 15) === 0 && lateN >= 64) { const n = Math.min(lateN, 256); lateSort.set(lateLog.subarray(0, n)); const s = lateSort.subarray(0, n).sort(); timerLate = s[Math.floor(n * 0.99)]; }
+  // la suite passe par un message : une minuterie relancée depuis une minuterie est bridée à 4 ms par le navigateur
+  yieldThenPace();
 }
 function loop(now) {
   const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
   if (state === "game" && game) {
-    const t0 = performance.now(); game.update(dt); const t1 = performance.now(); game.render(); const t2 = performance.now(); cpuSum += t2 - t0;
-    if (frameMs > (worst.ms || 0)) worst = { ms: frameMs, upd: t1 - t0, ren: t2 - t1 };
+    const t0 = performance.now(); game.update(dt); game.render(); cpuSum += performance.now() - t0;
   }
   else if (lobby) {
     // rotation du personnage à la souris (glisser), avec un peu d'inertie
@@ -1936,36 +1961,39 @@ function loop(now) {
     if (camera.fov !== 40) { camera.fov = 40; camera.updateProjectionMatrix(); }
     renderer.render(lobby.scene, camera);
   }
+  const capNow = currentCap();
   // résolution dynamique (en partie seulement) : vise ~60 images/s minimum sans toucher au reste des réglages
   if (state === "game" && settings.dynRes !== false) {
     // repère = le plafond choisi (ou 60 images/s) : une image de 33 ms avec un plafond à 30 est normale, pas un ralentissement
     // (avant : seuils fixes 19 / 11 ms → avec un plafond la résolution montait/descendait sans arrêt = saccades pendant ~20 s)
-    const capNow = currentCap(), tgt = 1000 / (capNow ? Math.min(capNow, 240) : 60);
+    const tgt = 1000 / (capNow ? Math.min(capNow, 240) : 60);
     if (frameMs > Math.max(19, tgt * 1.35)) { dynSlow += frameMs; dynFast = 0; } else if (frameMs < tgt * 1.08 && frameMs < 15) { dynFast += frameMs; dynSlow = Math.max(0, dynSlow - frameMs); }
     if (dynSlow > 1500 && dynScale > 0.6) { dynScale = Math.max(0.6, dynScale - 0.1); dynSlow = 0; applyGraphics(); }
     else if (dynFast > 4000 && dynScale < 1) { dynScale = Math.min(1, dynScale + 0.1); dynFast = 0; applyGraphics(); }
   }
   // Statistiques : FPS, ping, frame time (moyen et pire image)
-  if (statScene !== game || document.hidden || !winFocused) {
-    statScene = game; lowSize = statN = statT = ftSum = ftMax = cpuSum = 0;
+  if (statScene !== game || statCap !== capNow || document.hidden || !winFocused) {
+    statScene = game; statCap = capNow; lowWin.clear(); statN = statT = ftSum = ftMax = cpuSum = 0;
     return;
   }
-  if (settings.showLow) {
-    lowFrames[lowHead] = frameMs; lowTimes[lowHead] = now;
-    lowHead = (lowHead + 1) % lowFrames.length; lowSize = Math.min(lowSize + 1, lowFrames.length);
-    while (lowSize && now - lowTimes[(lowHead - lowSize + lowFrames.length) % lowFrames.length] > 5000) lowSize--;
-  } else lowSize = 0;
+  if (settings.showLow) lowWin.push(now, frameMs);
   statN++; statT += frameMs; ftSum += frameMs; ftMax = Math.max(ftMax, frameMs);
   if (statT >= (settings.fpsRefresh || 500)) {
-    const parts = [];
     const fps = Math.round(statN * 1000 / statT), cls = (v, w, b) => v >= b ? "bad" : v >= w ? "warn" : "";
-    if (settings.showFps) parts.push(`<span class="${fps < 30 ? "bad" : fps < 55 ? "warn" : ""}">${fps} FPS</span>`);
-    if (settings.showLow) parts.push(`<span>1 % low · ${lowFps()} FPS</span>`);
-    if (settings.showPing) parts.push(`<span class="${ping == null ? "" : cls(ping, 80, 150)}">Ping ${ping == null ? "—" : Math.round(ping) + " ms"}</span>`);
-    if (settings.showFrameTime) parts.push(`<span class="${cls(ftMax, 25, 50)}">Frame ${(ftSum / statN).toFixed(1)} ms · max ${ftMax.toFixed(1)}${state === "game" ? ` · CPU ${(cpuSum / statN).toFixed(2)} ms` : ""}${isDesktop && settings.vsync !== false ? " · VSync" : ""}</span>`);
-    worst = {};
-    const perf = $("perf"), html = parts.join("");
-    if (perf._last !== html) { perf._last = html; perf.innerHTML = html; }
+    perfLine(0, settings.showFps, `${fps} FPS`, fps < 30 ? "bad" : fps < 55 ? "warn" : "");
+    perfLine(1, settings.showLow, `1 % low · ${lowWin.lowFps()} FPS`, "");
+    perfLine(2, settings.showPing, `Ping ${ping == null ? "—" : Math.round(ping) + " ms"}`, ping == null ? "" : cls(ping, 80, 150));
+    perfLine(3, settings.showFrameTime, `Frame ${(ftSum / statN).toFixed(1)} ms · max ${ftMax.toFixed(1)}${state === "game" ? ` · CPU ${(cpuSum / statN).toFixed(2)} ms` : ""}${isDesktop && settings.vsync !== false ? " · VSync" : ""}`, cls(ftMax, 25, 50));
     statN = 0; statT = 0; ftSum = 0; ftMax = 0; cpuSum = 0;
   }
+}
+/** Compteur (FPS, 1 % low, ping, frame time) : les lignes sont créées une fois, seul leur texte change (pas de innerHTML). */
+let perfEls = null;
+function perfLine(i, on, text, cls) {
+  if (!perfEls) { perfEls = [0, 1, 2, 3].map(() => Object.assign(document.createElement("span"), { hidden: true })); $("perf").replaceChildren(...perfEls); }
+  const el = perfEls[i];
+  if (el.hidden === on) el.hidden = !on;
+  if (!on) return;
+  if (el.textContent !== text) el.textContent = text;
+  if (el.className !== cls) el.className = cls;
 }

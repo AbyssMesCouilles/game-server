@@ -57,6 +57,20 @@
       ]
     },
     {
+      "title": "Fluidité",
+      "icon": "⚡",
+      "intro": "Images plus régulières, surtout avec une limite de FPS et dans les gros combats.",
+      "items": [
+        "Limite de FPS précise : chaque image part à l'instant voulu, sans deux images collées après un retard. Mesuré sur PC : à 360 FPS, le 1 % low passe d'environ 190 à 355 (240 → 238, 144 → 143).",
+        "Le 1 % low est mesuré sur 5 vraies secondes, même au-delà de 2 000 FPS, et repart de zéro quand tu changes de limite.",
+        "Un bogue du moteur 3D recalculait certains shaders à chaque image (armes au sol, effets transparents, ombres) : jusqu'à +40 % de FPS en illimité et beaucoup moins de micro-saccades.",
+        "Fumées, flammes, étincelles, sang et ichor sont dessinés par lots : les grosses fusillades restent fluides.",
+        "Décharge : un chiffre de dégâts par zombie, qui s'additionne pendant une rafale et suit le zombie (lisible même quand toute l'équipe tire au même endroit).",
+        "Décharge : étiquettes des zombies les plus proches, des gros et de ceux que tu viens de toucher (fini le mur de noms illisible).",
+        "Décharge : plus de zombies qui se téléportent quand le jeu ralentit pendant une grosse vague."
+      ]
+    },
+    {
       "title": "Interface",
       "icon": "🖥️",
       "items": [

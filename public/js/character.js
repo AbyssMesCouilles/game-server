@@ -809,7 +809,7 @@ const hShR = new THREE.Vector3(), hShL = new THREE.Vector3(), hChest = new THREE
   hGR = new THREE.Vector3(), hGF = new THREE.Vector3(), hGU = new THREE.Vector3(), hGX = new THREE.Vector3(), hGrip = new THREE.Vector3(), hTmp = new THREE.Vector3(), hTmp2 = new THREE.Vector3(),
   hPalm = new THREE.Vector3(), hWrist = new THREE.Vector3(), hF = new THREE.Vector3(), hS = new THREE.Vector3(), hN = new THREE.Vector3(), hElbow = new THREE.Vector3(),
   hQ = new THREE.Quaternion(), hQ2 = new THREE.Quaternion(), hQg = new THREE.Quaternion(), hM = new THREE.Matrix4(), hM2 = new THREE.Matrix4(), hAimU = new THREE.Vector3(), hAimF = new THREE.Vector3();
-const FINGERS = ["Index", "Middle", "Ring", "Pinky"];
+const FINGERS = ["Index", "Middle", "Ring", "Pinky"], FINGERS_T = [...FINGERS, "Thumb"];
 const acP = new THREE.Vector3(), acN = new THREE.Vector3(), acU = new THREE.Vector3(), acF = new THREE.Vector3(), acL = new THREE.Vector3(), acS = new THREE.Vector3(), acT = new THREE.Vector3(), acU2 = new THREE.Vector3(),
   acQ = new THREE.Quaternion(), acQh = new THREE.Quaternion(), acQr = new THREE.Quaternion(), acM = new THREE.Matrix4(), flashRed = new THREE.Color(1, 0.08, 0.05);
 // courbure des doigts (radians par phalange) : prise de poignée, garde-main, manche, main en coupe
@@ -1699,12 +1699,17 @@ export class Character {
     hand.getWorldPosition(oA); mid.getWorldPosition(oB); oF0.subVectors(oB, oA).normalize();
     idx.getWorldPosition(oA); pin.getWorldPosition(oB); oS0.subVectors(oB, oA).normalize();
     const N = isRight ? oN.crossVectors(oS0, oF0).normalize() : oN.crossVectors(oF0, oS0).normalize();
-    for (const name of [...FINGERS, "Thumb"]) {
-      const angles = curl[name]; if (!angles) continue;
-      for (let j = 0; j < angles.length; j++) {
-        const bone = b[`${side}Hand${name}${j + 1}`]; if (!bone) break;
-        const child = b[`${side}Hand${name}${j + 2}`] || bone.children.find(c => c.isBone);
-        if (!child) continue;
+    // chaîne des phalanges préparée une fois par squelette (avant : noms d'os reconstruits et tableaux à chaque image)
+    if (this.fingerBones !== b) { this.fingerBones = b; this.fingerChain = {}; }
+    const chain = this.fingerChain[side] ||= FINGERS_T.flatMap(name => {
+      const out = [];
+      for (let j = 0; b[`${side}Hand${name}${j + 1}`]; j++) { const bone = b[`${side}Hand${name}${j + 1}`]; out.push({ name, j, bone, child: b[`${side}Hand${name}${j + 2}`] || bone.children.find(c => c.isBone) || null }); }
+      return out;
+    });
+    for (let c = 0; c < chain.length; c++) {
+      const { name, j, bone, child } = chain[c], angles = curl[name];
+      if (!angles || j >= angles.length || !child) continue;
+      {
         bone.getWorldPosition(oA); child.getWorldPosition(oB);
         const f = oT.subVectors(oB, oA); if (f.lengthSq() < 1e-12) continue; f.normalize();
         const axis = oT2.crossVectors(f, N); if (axis.lengthSq() < 1e-10) continue; axis.normalize();

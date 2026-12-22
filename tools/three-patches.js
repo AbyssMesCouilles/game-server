@@ -1,0 +1,51 @@
+// Correctifs de three.js 0.170 appliqués à la compilation du jeu (plugin esbuild).
+// Chaque motif doit exister une seule fois : si three.js change, la compilation échoue au lieu de casser le jeu en silence.
+//
+// Mesuré en partie (Conteneur, VSync coupée) : sans ces correctifs, three.js réévaluait le programme de plusieurs
+// matériaux À CHAQUE IMAGE (paramètres + clé de cache en chaînes ≈ 20 Ko alloués par image, ~50 Mo/s à 2 500 FPS) :
+// le ramasse-miettes tournait sans arrêt et faisait les pires images (1 % low).
+const fs = require("fs");
+
+function patch(src) {
+  const rep = (a, b) => {
+    const n = src.split(a).length - 1;
+    if (n !== 1) throw new Error(`three.js : motif trouvé ${n} fois au lieu d'une : ${a.slice(0, 80)}`);
+    src = src.replace(a, b);
+  };
+  // 1) Transparents double face : three.js les dessine en deux passes (dos puis face) et marque le matériau
+  //    « modifié » deux fois par image → réévaluation du programme à chaque image. Une seule passe par défaut
+  //    (forceSinglePass), comme la plupart des jeux : rendu identique pour les effets (anneaux, halos, rayons).
+  rep("this.forceSinglePass = false;", "this.forceSinglePass = true;");
+  // 2) Ombres : un seul matériau de profondeur pour tous les objets → il bascule instancié ↔ normal ↔ animé
+  //    plusieurs fois par passe d'ombre, et chaque bascule réévalue son programme. Un matériau par type d'objet.
+  rep("_depthMaterial = new MeshDepthMaterial( { depthPacking: RGBADepthPacking } ),",
+    "_depthMaterial = new MeshDepthMaterial( { depthPacking: RGBADepthPacking } ), _depthMaterialI = new MeshDepthMaterial( { depthPacking: RGBADepthPacking } ), _depthMaterialS = new MeshDepthMaterial( { depthPacking: RGBADepthPacking } ),");
+  rep("result = ( light.isPointLight === true ) ? _distanceMaterial : _depthMaterial;",
+    "result = ( light.isPointLight === true ) ? _distanceMaterial : object.isInstancedMesh === true ? _depthMaterialI : object.isSkinnedMesh === true ? _depthMaterialS : object.isBatchedMesh === true ? _depthMaterialB : _depthMaterial;");
+  rep("_depthMaterialS = new MeshDepthMaterial( { depthPacking: RGBADepthPacking } ),",
+    "_depthMaterialS = new MeshDepthMaterial( { depthPacking: RGBADepthPacking } ), _depthMaterialB = new MeshDepthMaterial( { depthPacking: RGBADepthPacking } ),");
+  // 4) Caches des uniforms à virgule : des tableaux JS ordinaires, nés au même endroit que ceux des booléens → V8 les
+  //    crée en format générique et chaque nombre décimal stocké était alloué (≈ 10 Ko par image). Float64Array :
+  //    mêmes valeurs exactes, aucune allocation. Remplis de zéros = la valeur de départ d'un uniform dans WebGL.
+  rep("class SingleUniform {\n\n\tconstructor( id, activeInfo, addr ) {\n\n\t\tthis.id = id;\n\t\tthis.addr = addr;\n\t\tthis.cache = [];",
+    "const _floatCache = { 0x1406: 1, 0x8b50: 2, 0x8b51: 3, 0x8b52: 4, 0x8b5a: 4, 0x8b5b: 9, 0x8b5c: 16 };\nclass SingleUniform {\n\n\tconstructor( id, activeInfo, addr ) {\n\n\t\tthis.id = id;\n\t\tthis.addr = addr;\n\t\tthis.cache = _floatCache[ activeInfo.type ] ? new Float64Array( _floatCache[ activeInfo.type ] ) : [];");
+  // 5) Copie d'une matrice dans le cache d'un uniform : élément par élément (≈ 0,25 ms par image en Décharge, la fonction
+  //    reçoit des tableaux de types différents et V8 la ralentit) → copie native en un bloc quand le cache est typé.
+  rep("function copyArray( a, b ) {\n\n\tfor ( let i = 0, l = b.length; i < l; i ++ ) {",
+    "function copyArray( a, b ) {\n\n\tif ( a.BYTES_PER_ELEMENT !== undefined && b.length <= a.length ) { a.set( b ); return; }\n\n\tfor ( let i = 0, l = b.length; i < l; i ++ ) {");
+  // 3) Bogue de three.js 0.170 : le contrôle des couleurs d'un BatchedMesh lit « colorTexture » (inexistant, donc
+  //    toujours différent de null) au lieu de « _colorsTexture » → son programme était réévalué à chaque image.
+  rep("object.isBatchedMesh && materialProperties.batchingColor === true && object.colorTexture === null",
+    "object.isBatchedMesh && materialProperties.batchingColor === true && object._colorsTexture === null");
+  rep("object.isBatchedMesh && materialProperties.batchingColor === false && object.colorTexture !== null",
+    "object.isBatchedMesh && materialProperties.batchingColor === false && object._colorsTexture !== null");
+  return src;
+}
+
+const threePatches = {
+  name: "three-patches",
+  setup(build) {
+    build.onLoad({ filter: /[\\/]three[\\/]build[\\/]three\.module\.js$/ }, args => ({ contents: patch(fs.readFileSync(args.path, "utf8")), loader: "js" }));
+  },
+};
+module.exports = { threePatches, patch };

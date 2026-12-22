@@ -21,6 +21,7 @@ const KILL_ICON = { zclaw: "🧟", zbite: "🦷", zpunch: "👊", zsmash: "💢"
 export { KILL_ICON };
 const ATK_DUR = { claw: 0.75, punch: 0.95, bite: 0.6, smash: 1.1, stomp: 1.25 };
 /** Plaque au-dessus de chaque zombie : icône et couleur du type. */
+const byLabel = (a, b) => a.lPri - b.lPri || a.lDist - b.lDist;
 const ZINFO = { walker: ["🧟", "#b8d48a"], starved: ["🍖", "#ffa14a"], sprinter: ["⚡", "#ff6a5a"], bullie: ["💪", "#ffc44a"], archer: ["🏹", "#7af0ff"], pig: ["🐗", "#ff9ac0"], boss: ["💀", "#ff4a2a"] };
 
 export class HordeView {
@@ -140,9 +141,9 @@ export class HordeView {
     const [id, zn, sev, dx, dz, amount, by, head] = a, o = this.zs.get(id);
     // Un tir létal peut arriver avant le premier état du zombie.
     if (by === this.g.sid) {
-      const at = o ? this.v.copy(o.m.root.position) : null;
-      if (at) at.y += head ? o.T.h * 0.92 : o.T.h * 0.62;
-      this.g.hitFeedback(head, amount, at);
+      if (o) o.hitT = performance.now(); // son étiquette reste affichée quelques secondes
+      this.g.hitFeedback(head, amount, null, true); // marqueur ; le chiffre est géré ici (un par zombie)
+      this.dmgPop(id, o, amount, head);
       audio.play(head ? "headshot" : "hitmarker");
     }
     if (!o) return;
@@ -231,13 +232,16 @@ export class HordeView {
     this.arena.setBench(S2.bench || 1); this.arena.update(dt);
     for (let i = 0; i < 3; i++) { const b = S2.bars.get(String(i)); const k = b && b.mhp ? b.hp / b.mhp : 0; const ev = this.arena.setBar(i, k); if (ev === "built") { const gp = D.gatePos(i, this.R()); this.fx.dust(this.v.set(gp[0], 0.4, gp[1]).clone(), 6, 0x8a6a48, 1); } }
     // zombies
-    const view = this.timeline.sample(performance.now(), dt); this.viewStamp = view >>> 0;
+    // Temps réel écoulé (et non le pas de la simulation, plafonné à 50 ms) : quand le jeu rame (grosse vague, 15 FPS),
+    // l'horloge de la horde ne prend plus de retard → plus de « recalage » d'un coup (zombies qui se téléportaient).
+    const nowMs = performance.now(), rdt = Math.min(0.25, Math.max(0, (nowMs - (this.lastSample ?? nowMs)) / 1000)); this.lastSample = nowMs;
+    const view = this.timeline.sample(nowMs, rdt); this.viewStamp = view >>> 0;
     const fr = g.frustum, sph = this.sph ||= new THREE.Sphere(new THREE.Vector3(), 2);
     for (const o of this.zs.values()) {
       const s = o.s, m = o.m, root = m.root, A = o.A;
       const before = this.v.copy(root.position);
-      sampleZombie(o, view, dt);
-      const sp = Math.hypot(root.position.x - before.x, root.position.z - before.z) / Math.max(dt, 1e-3); A.speed += (sp - A.speed) * Math.min(1, dt * 8);
+      sampleZombie(o, view, rdt);
+      const sp = Math.hypot(root.position.x - before.x, root.position.z - before.z) / Math.max(rdt, 1e-3); A.speed += (sp - A.speed) * Math.min(1, dt * 8);
       if (s.lb & ~o.lb) { const newly = s.lb & ~o.lb; o.lb |= s.lb; m.setLost(newly); }
       if (s.st !== o.lastSt) { o.lastSt = s.st; o.stT = 0; if (s.st === ST.RUN && o.T.id === "sprinter") audio.zsfx?.("shriek", g.spatial(root.position)); if (s.st === ST.WINDUP) audio.zsfx?.("pigSnort", g.spatial(root.position)); if (s.st === ST.CHARGE) audio.zsfx?.("pigCharge", g.spatial(root.position)); }
       o.stT += dt;
@@ -277,6 +281,7 @@ export class HordeView {
     this.updateFx(dt);
     if (this.t >= (this.nextHud || 0)) { this.nextHud = this.t + 1 / 25; this.updateHud(dt); }
     if (this.t >= (this.nextLabels || 0)) { this.nextLabels = this.t + 1 / 120; this.updateLabels(); }
+    this.updateDmg();
     // musique : plus intense pendant les vagues, au maximum avec le Démonteur
     const live = S2.phase === "wave", boss = !!S2.boss, alive = this.zs.size;
     audio.zMusic?.setIntensity(S2.phase === "lost" ? 0 : boss ? 1 : live ? 0.45 + Math.min(0.45, alive / 40) : 0.15, boss);
@@ -299,22 +304,34 @@ export class HordeView {
       const p = this.v.copy(pos).project(cam); if (p.z > 1 || Math.abs(p.x) > 1.05 || Math.abs(p.y) > 1.05) return false;
       let el = this.labels.get(key); if (!el) { el = document.createElement("div"); this.g.dom.tags.appendChild(el); this.labels.set(key, el); }
       if (el.dataset.c !== cls) { el.dataset.c = cls; el.className = "dch-bar3d " + cls; }
-      if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
-      el.style.transform = `translate(${((p.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px, ${((-p.y * 0.5 + 0.5) * innerHeight).toFixed(0)}px) translate(-50%, -100%)`;
+      if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; el._hp = undefined; }
+      const x = Math.round((p.x * 0.5 + 0.5) * innerWidth), y = Math.round((-p.y * 0.5 + 0.5) * innerHeight);
+      if (x !== el._x || y !== el._y || el.dataset.off === "1") { el._x = x; el._y = y; el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`; }
       const o = op.toFixed(2); if (el.dataset.o !== o) { el.dataset.o = o; el.style.opacity = o; }
       show.add(key); return true;
     };
-    // zombies : type + PV (les gros et le doré : PV en chiffres)
-    for (const [id, o] of this.zs) {
+    // zombies : type + PV (les gros et le doré : PV en chiffres). Seulement les gros, le doré, ceux qu'on vient de toucher
+    // et les plus proches (16 en tout au plus) : avant, toutes les étiquettes d'une horde (56) se superposaient en un
+    // bloc illisible et coûtaient un recalcul de style à chaque image.
+    const cand = this.labelCand ||= []; cand.length = 0;
+    for (const o of this.zs.values()) {
       const s = o.s, root = o.m.root; if (!root.visible || (s.st === ST.RISE && s.y < -0.7)) continue;
-      const d = root.position.distanceTo(cp), boss = !!o.T.boss, gold = (s.fx & 2) !== 0, max = boss || gold ? 70 : 32; if (d > max) continue;
+      const boss = !!o.T.boss, gold = (s.fx & 2) !== 0, max = boss || gold ? 70 : 32, d = root.position.distanceTo(cp); if (d > max) continue;
+      o.lDist = d; o.lMax = max; o.lPri = boss || gold || o.T.id === "bullie" ? 0 : now - (o.hitT || 0) < 4000 ? 1 : 2; cand.push(o);
+    }
+    cand.sort(byLabel);
+    for (let i = 0; i < cand.length && i < 16; i++) {
+      const o = cand[i], s = o.s, root = o.m.root, d = o.lDist, max = o.lMax, boss = !!o.T.boss, gold = (s.fx & 2) !== 0;
       const crawl = (o.lb & 3) === 3, h = o.T.id === "pig" ? 1.3 : crawl ? 0.85 : o.T.h + (boss ? 0.5 : 0.32), [ic, col] = gold ? ["✨", "#ffd84a"] : ZINFO[o.T.id] || ZINFO.walker;
-      const pct = s.mhp ? clamp(s.hp / s.mhp, 0, 1) : 0, elite = boss || gold || o.T.id === "bullie";
-      if (o.labelHp !== s.hp || o.labelGold !== gold) {
-        o.labelHp = s.hp; o.labelGold = gold;
-        o.label = `<div class="zp-n" style="color:${col}">${ic} ${gold ? "Zombie doré" : esc(o.T.name)}</div><div class="zp-b ${pct < 0.35 ? "low" : ""}"><div style="width:${Math.round(pct * 100)}%"></div></div>${elite ? `<span class="zp-hp">${fmt(s.hp)} / ${fmt(s.mhp)}</span>` : ""}`;
+      const elite = boss || gold || o.T.id === "bullie";
+      if (o.labelGold !== gold || !o.label) { o.labelGold = gold; o.label = `<div class="zp-n" style="color:${col}">${ic} ${gold ? "Zombie doré" : esc(o.T.name)}</div><div class="zp-b"><div></div></div>${elite ? `<span class="zp-hp"></span>` : ""}`; }
+      if (!label("z" + o.id, this.v2.set(root.position.x, root.position.y + h, root.position.z), o.label, "zp" + (elite ? " elite" : "") + (gold ? " gold" : ""), clamp(1.3 - d / max, 0.4, 1))) continue;
+      const el = this.labels.get("z" + o.id);
+      if (el._hp !== s.hp || el._mhp !== s.mhp) { // barre et PV mis à jour directement (avant : tout le HTML reconstruit à chaque dégât)
+        el._hp = s.hp; el._mhp = s.mhp; const pct = s.mhp ? clamp(s.hp / s.mhp, 0, 1) : 0, bar = el.children[1];
+        bar.firstChild.style.width = Math.round(pct * 100) + "%"; bar.classList.toggle("low", pct < 0.35);
+        if (elite && el.children[2]) el.children[2].textContent = `${fmt(s.hp)} / ${fmt(s.mhp)}`;
       }
-      label("z" + id, this.v2.set(root.position.x, root.position.y + h, root.position.z), o.label, "zp" + (elite ? " elite" : "") + (gold ? " gold" : ""), clamp(1.3 - d / max, 0.4, 1));
     }
     for (const [id, o] of this.meats) if (o.mesh.position.distanceTo(cp) < 40) label("m" + id, this.v2.copy(o.mesh.position).setY(o.mesh.position.y + 0.55), `<i>🍖</i><div class="b3"><div style="width:${o.hp}%"></div></div>`, "meat");
     // rambardes : nom de la brèche, barre colorée (vert → rouge), PV, flash quand elle encaisse
@@ -336,6 +353,41 @@ export class HordeView {
     // Les étiquettes des morts sont retirées dès la réception de zk.
   }
   goldZ() { for (const o of this.zs.values()) if (o.s.fx & 2) return o; return null; }
+  /** Chiffres de dégâts : un par zombie, qui s'additionne pendant une rafale et suit le zombie (même après sa mort, à
+   *  sa dernière position). Avant : un chiffre par balle au point d'impact → sous un tir nourri, une pile illisible et
+   *  un élément HTML créé puis détruit à chaque balle. Chaque dégât validé par le serveur reste affiché, additionné. */
+  dmgPop(id, o, amount, head) {
+    const now = performance.now(), M = this.dmgs ||= new Map();
+    let D = M.get(id);
+    if (!D || now - D.t > 600) {
+      if (D) this.dmgFree(D);
+      D = this.dmgPool?.pop() || (() => { const el = document.createElement("div"), inner = document.createElement("div"); el.className = "zdw"; el.appendChild(inner); return { el, inner }; })();
+      D.total = 0; D.head = false; D.flip = false; D.ox = Math.round((Math.random() - 0.5) * 26); D.x = D.y = NaN; D.wx = undefined; D.o = null;
+      M.set(id, D);
+    }
+    D.total += amount; D.t = now; D.head ||= !!head; if (o) D.o = o;
+    D.inner.textContent = D.total;
+    D.flip = !D.flip; D.inner.className = "dmgnum" + (D.head ? " head" : "") + (D.total >= 40 ? " big" : "") + (D.flip ? " re" : ""); // relance l'animation sans recalcul forcé
+    if (!D.el.isConnected) this.g.dom.tags.appendChild(D.el);
+    D.el.hidden = false; this.updateDmg();
+  }
+  updateDmg() {
+    const M = this.dmgs; if (!M || !M.size) return;
+    const now = performance.now(), cam = this.g.camera;
+    for (const [id, D] of M) {
+      if (now - D.t > 950) { M.delete(id); this.dmgFree(D); continue; }
+      const o = D.o;
+      if (o && this.zs.get(id) === o) { const r = o.m.root.position; D.wx = r.x; D.wy = r.y + ((o.lb & 3) === 3 ? 0.9 : o.T.h * 0.95 + 0.25); D.wz = r.z; }
+      let x = 0.53 * innerWidth, y = 0.45 * innerHeight; // zombie inconnu ou hors de l'écran : près du viseur
+      if (D.wx !== undefined) {
+        const p = this.v.set(D.wx, D.wy, D.wz).project(cam);
+        if (p.z < 1 && p.z > -1 && Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.85) { x = (p.x * 0.5 + 0.5) * innerWidth + D.ox; y = (-p.y * 0.5 + 0.5) * innerHeight; }
+      }
+      x = Math.round(x); y = Math.round(y);
+      if (x !== D.x || y !== D.y) { D.x = x; D.y = y; D.el.style.transform = `translate(${x}px, ${y}px)`; }
+    }
+  }
+  dmgFree(D) { D.el.hidden = true; D.o = null; const pool = this.dmgPool ||= []; if (pool.length < 32) pool.push(D); else D.el.remove(); }
   /** Flèche au bord de l'écran vers l'objectif quand il est hors champ. */
   edgeMark(pos, icon) {
     const el = this.dom.edge; if (!el) return;
@@ -489,6 +541,7 @@ export class HordeView {
     for (const c of this.corpses) c.m.dispose(); this.corpses.length = 0;
     for (const o of this.meats.values()) o.mesh.removeFromParent(); this.meats.clear();
     for (const el of this.labels.values()) el.remove(); this.labels.clear();
+    for (const D of this.dmgs?.values() || []) D.el.remove(); this.dmgs?.clear(); for (const D of this.dmgPool || []) D.el.remove(); this.dmgPool = [];
     this.gore.clear(); this.arena.dispose(); this.clearObj(); clearTimeout(this.benchT); this.dom.bench.classList.remove("opening", "closing");
     for (const f of this.fxs) { f.o.removeFromParent(); f.o.traverse(o => o.geometry?.dispose()); f.mat.dispose(); } this.fxs.length = 0; this.dom.edge?.remove(); this.dom.sweep?.remove();
     for (const k of ["hud", "score", "boss", "prompt", "bench", "end", "roid"]) this.dom[k]?.classList.add("hidden");

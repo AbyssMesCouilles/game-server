@@ -1,5 +1,6 @@
 // Construction des décors : la map Playground (conteneurs) et la scène du lobby.
 import * as THREE from "three";
+import { batchFor } from "./spriteBatch.js";
 import { Sky } from "three/addons/objects/Sky.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -697,10 +698,11 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   if (TH.apoc && !lite) { // ciel apocalyptique : soleil rouge voilé, nuages de fumée qui dérivent, lueurs d'incendies à l'horizon
     const tex = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"); for (let i = 0; i < 22; i++) { const x = 30 + Math.random() * 68, y = 30 + Math.random() * 68, r = 16 + Math.random() * 30, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, "rgba(255,255,255,0.5)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
     const glowT = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.35, "rgba(255,255,255,0.45)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-    const spr = (map, color, op, blend = THREE.NormalBlending) => new THREE.Sprite(new THREE.SpriteMaterial({ map, color, transparent: true, opacity: op, depthWrite: false, fog: false, blending: blend }));
-    const sunS = spr(glowT, 0xff4a1a, 0.85, THREE.AdditiveBlending); sunS.position.copy(sunDir).multiplyScalar(240); sunS.scale.setScalar(70); scene.add(sunS);
-    const clouds = []; for (let i = 0; i < 22; i++) { const s = spr(tex, new THREE.Color().setHSL(0.03, 0.45, 0.08 + Math.random() * 0.1), 0.55 + Math.random() * 0.3); const a = Math.random() * Math.PI * 2, r = 150 + Math.random() * 90; s.position.set(Math.cos(a) * r, 30 + Math.random() * 45, Math.sin(a) * r); s.scale.set(90 + Math.random() * 70, 40 + Math.random() * 30, 1); s.userData = { a, r, sp: (Math.random() - 0.5) * 0.004 }; scene.add(s); clouds.push(s); }
-    const fires = []; for (let i = 0; i < 9; i++) { const s = spr(glowT, new THREE.Color().setHSL(0.04 + Math.random() * 0.04, 1, 0.5), 0.5, THREE.AdditiveBlending); const a = Math.random() * Math.PI * 2, r = 190 + Math.random() * 40; s.position.set(Math.cos(a) * r, 4 + Math.random() * 6, Math.sin(a) * r); s.scale.set(70 + Math.random() * 50, 26 + Math.random() * 16, 1); scene.add(s); fires.push(s); }
+    // sprites groupés : un appel de dessin par lot (avant : 32 pour ce ciel), dessinés avant les effets proches
+    const spr = (map, color, op, blend = THREE.NormalBlending) => batchFor(scene, map, blend, false, -1).add(color, op);
+    const sunS = spr(glowT, 0xff4a1a, 0.85, THREE.AdditiveBlending); sunS.position.copy(sunDir).multiplyScalar(240); sunS.scale.setScalar(70);
+    const clouds = []; for (let i = 0; i < 22; i++) { const s = spr(tex, new THREE.Color().setHSL(0.03, 0.45, 0.08 + Math.random() * 0.1), 0.55 + Math.random() * 0.3); const a = Math.random() * Math.PI * 2, r = 150 + Math.random() * 90; s.position.set(Math.cos(a) * r, 30 + Math.random() * 45, Math.sin(a) * r); s.scale.set(90 + Math.random() * 70, 40 + Math.random() * 30, 1); s.userData = { a, r, sp: (Math.random() - 0.5) * 0.004 }; clouds.push(s); }
+    const fires = []; for (let i = 0; i < 9; i++) { const s = spr(glowT, new THREE.Color().setHSL(0.04 + Math.random() * 0.04, 1, 0.5), 0.5, THREE.AdditiveBlending); const a = Math.random() * Math.PI * 2, r = 190 + Math.random() * 40; s.position.set(Math.cos(a) * r, 4 + Math.random() * 6, Math.sin(a) * r); s.scale.set(70 + Math.random() * 50, 26 + Math.random() * 16, 1); fires.push(s); }
     let t = 0; updaters.push(dt => { t += dt; for (const s of clouds) { s.userData.a += s.userData.sp * dt; s.position.x = Math.cos(s.userData.a) * s.userData.r; s.position.z = Math.sin(s.userData.a) * s.userData.r; } for (let i = 0; i < fires.length; i++) fires[i].material.opacity = 0.4 + 0.15 * Math.sin(t * 1.7 + i * 2.3); });
   }
   update = updaters.length ? (dt, cam) => { for (const f of updaters) f(dt, cam); } : null;

@@ -26,7 +26,7 @@ export const Arsenal = {
     this.reload = null; this.pumpT = -1; this.nextShot = 0; this.meleeReady = 0; this.throwReady = 0;
     this.charge = null; this.bloom = 0; this.swayT = 0; this.extraZoom = false; this.patternRot = 0;
     this.downT = 0; this.stunT = 0; this.flaming = false; this.flameFx = 0;
-    this.projMeshes = new Map(); this.pickLabels = new Map(); this.pickTarget = null; this.glints = new Map();
+    this.projMeshes = new Map(); this.pickLabels = new Map(); this.pickShown = []; this.pickTarget = null; this.glints = new Map();
     this.invOpen = false; this.invSel = 0;
   },
 
@@ -36,8 +36,10 @@ export const Arsenal = {
   syncInventory() {
     const p = this.room.state.players.get(this.sid); if (!p || !p.inv) return;
     const now = performance.now(); let changed = false;
+    // une seule copie par image : chaque p.inv[i] d'un ArraySchema recopie toutes ses clés (Array.from)
+    const list = p.inv.toArray();
     for (let i = 0; i < 5; i++) {
-      const s = p.inv[i], c = this.inv[i]; if (!s) continue;
+      const s = list[i], c = this.inv[i]; if (!s) continue;
       if (s.k !== c.k || s.r !== c.r) {
         c.k = s.k; c.r = s.r; c.n = s.n; c.a = s.a; this.ammo[i] = s.a; this.ammoLock[i] = 0;
         if (this.reload?.slot === i) this.cancelReload();
@@ -559,7 +561,7 @@ export const Arsenal = {
     if (this.flaming) { this.flameFx -= dt; if (this.flameFx <= 0) { this.flameFx = 0.035; this.fx.flame(this.muzzle(), this.camera.getWorldDirection(tmpW), this.st.flame.range); } }
     this.updateReload(dt, now);
     this.updateArc();
-    if (this.frame % 4 === 0) this.updatePickupUi();
+    this.updatePickupUi();
     this.updateProjectiles(dt);
   },
 
@@ -578,28 +580,42 @@ export const Arsenal = {
     return g;
   },
   /** Étiquettes des objets proches (nom + rareté) et invite de ramassage pour le plus proche. */
+  /** À chaque image : les étiquettes déjà choisies suivent leur objet (écriture seulement si elles bougent à l'écran).
+   *  La liste des objets proches et la carte de ramassage, elles, sont recalculées ~15 fois par seconde : avant, toutes
+   *  les 4 images (750 fois par seconde à 3 000 FPS, avec la carte HTML de l'arme reconstruite à chaque fois). */
   updatePickupUi() {
+    const now = performance.now();
+    if (now >= (this.pickScanAt || 0)) { this.pickScanAt = now + 66; this.scanPickups(); }
+    for (const L of this.pickShown) {
+      const mesh = this.pickups.get(L.id), el = L.el; if (!mesh) continue;
+      const p = tmpV.copy(mesh.position); p.y += 0.55; p.project(this.camera);
+      const off = p.z > 1; if (el.hidden !== off) el.hidden = off; if (off) continue;
+      const x = Math.round((p.x * 0.5 + 0.5) * innerWidth), y = Math.round((-p.y * 0.5 + 0.5) * innerHeight);
+      if (x !== L.x || y !== L.y) { L.x = x; L.y = y; el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`; }
+    }
+  },
+  scanPickups() {
     const pickups = this.room.state.pickups, near = [];
-    for (const [id, pk] of pickups) {
+    pickups.forEach((pk, id) => {
       const d = Math.hypot(pk.x - this.pos.x, pk.z - this.pos.z), dy = Math.abs(pk.y - this.pos.y);
       if (d < 9 && dy < 3) near.push({ id, pk, d, dy });
-    }
+    });
     near.sort((a, b) => a.d - b.d);
-    const shown = new Set();
+    const shown = new Set(), keep = this.pickShown || [], list = [];
     for (const { id, pk, d } of near.slice(0, 6)) {
       if (this.dead) break;
-      const mesh = this.pickups.get(id); if (!mesh) continue;
-      const p = tmpV.copy(mesh.position); p.y += 0.55; p.project(this.camera); if (p.z > 1) continue;
+      if (!this.pickups.get(id)) continue;
       let el = this.pickLabels.get(id);
       if (!el) {
         const D = S.def(pk.kind); el = document.createElement("div"); el.className = "pick-label";
         el.innerHTML = `<b style="color:${rarColor(pk.rar)}">${D ? D.name : pk.kind}</b>${pk.n > 1 ? ` ×${pk.n}` : ""}<span style="color:${rarColor(pk.rar)}">${rarName(pk.rar)}</span>`;
         this.dom.tags.appendChild(el); this.pickLabels.set(id, el);
       }
-      el.style.transform = `translate(${((p.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px, ${((-p.y * 0.5 + 0.5) * innerHeight).toFixed(0)}px) translate(-50%, -100%)`;
-      el.style.opacity = Math.max(0.35, 1 - d / 9).toFixed(2);
+      const op = Math.max(0.35, 1 - d / 9).toFixed(2); if (el.style.opacity !== op) el.style.opacity = op;
+      list.push(keep.find(L => L.id === id) || { id, el, x: NaN, y: NaN });
       shown.add(id);
     }
+    this.pickShown = list;
     for (const [id, el] of this.pickLabels) if (!shown.has(id)) { el.remove(); this.pickLabels.delete(id); }
     // invite pour le plus proche à portée
     const best = !this.dead && near.find(n => n.d < 1.9 && n.dy < 1.0);
@@ -697,7 +713,7 @@ export const Arsenal = {
     this.stopFlame(); this.cancelCharge();
     document.body.ondragover = document.body.ondrop = null; document.body.classList.remove("inv-dragging", "inv-drop-out"); // quitter avec l'inventaire ouvert
     for (const o of this.projMeshes.values()) o.mesh.removeFromParent(); this.projMeshes.clear();
-    for (const el of this.pickLabels.values()) el.remove(); this.pickLabels.clear();
+    for (const el of this.pickLabels.values()) el.remove(); this.pickLabels.clear(); this.pickShown = [];
     for (const g of this.glints.values()) g.removeFromParent(); this.glints.clear();
     for (const r of this.remotes.values()) { r.flameSnd?.stop(); r.flameSnd = null; }
     this.arc?.removeFromParent(); this.arcDot?.removeFromParent(); this.arc = this.arcDot = null;

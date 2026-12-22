@@ -294,6 +294,11 @@ body.menu-open .hud-bl { display: none; }
 .dmgnum { position: absolute; transform: translate(-50%, -50%); font-family: var(--display); font-weight: 700; font-size: 26px; color: #fff; text-shadow: 0 2px 4px #000, 0 0 10px rgba(255,60,60,0.8); pointer-events: none; animation: dmgFloat .9s ease-out forwards; }
 .dmgnum.big { font-size: 34px; }
 .dmgnum.head { color: #ffd84a; font-size: 36px; text-shadow: 0 2px 4px #000, 0 0 12px rgba(255,200,0,0.9); }
+/* Décharge : un chiffre par zombie qui s'additionne et suit sa cible (l'animation repart à chaque dégât : zdA ↔ zdB) */
+.zdw { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; }
+.zdw .dmgnum { animation-name: zdA; } .zdw .dmgnum.re { animation-name: zdB; }
+@keyframes zdA { 0% { opacity: 1; transform: translate(-50%, -50%) scale(1.45); } 18% { transform: translate(-50%, -75%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -210%) scale(0.9); } }
+@keyframes zdB { 0% { opacity: 1; transform: translate(-50%, -50%) scale(1.45); } 18% { transform: translate(-50%, -75%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -210%) scale(0.9); } }
 @keyframes dmgFloat { 0% { opacity: 1; transform: translate(-50%, -50%) scale(1.5); } 20% { transform: translate(-50%, -80%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -220%) scale(0.9); } }
 #hitmarker { width: 30px; height: 30px; margin: -15px; }
 #hitmarker.head { color: #ffd84a; width: 38px; height: 38px; margin: -19px; }

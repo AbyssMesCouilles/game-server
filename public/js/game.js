@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import wire from "../../shared/wire.js";
 import { Character, EMOTES, ACTS, WALK_ACTS } from "./character.js";
+import { syncBatches } from "./spriteBatch.js";
 import { buildAmbient, makeFire } from "./ambient.js";
 import { addMotion, resetMotion, sampleMotion } from "./motion.js";
 import { getWorld } from "./world.js";
@@ -231,7 +232,7 @@ export class PlaygroundGame {
       const o = { state: n, char: new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry };
       o.char.root.position.copy(o.target); o.char.root.rotation.y = n.ry; this.scene.add(o.char.root);
       if (n.w) o.char.setWeapon(n.w);
-      if (n.prop) { o.prop = makeFire(n.prop); o.prop.root.position.set(n.x + Math.sin(n.ry) * 0.95, n.y, n.z + Math.cos(n.ry) * 0.95); this.scene.add(o.prop.root); } // feu devant les survivants / campeurs
+      if (n.prop) { o.prop = makeFire(n.prop, this.scene); o.prop.root.position.set(n.x + Math.sin(n.ry) * 0.95, n.y, n.z + Math.cos(n.ry) * 0.95); this.scene.add(o.prop.root); } // feu devant les survivants / campeurs
       // passants à l'abri (grelottent), au lit (dorment), personnages des cartes (fermier, file d'attente…) : pose en boucle
       const LOOP = new Set([...ACTS, "shiver", "sleep", "sit", "guitar"]);
       const pose = () => {
@@ -251,7 +252,7 @@ export class PlaygroundGame {
     room.state.npcs.onRemove((_n, id) => {
       const o = this.npcs.get(id); if (!o) return;
       this.fx.dust(o.char.root.position, 6, 0x9c8f7a, 0.8); this.ragdolls.delete(o.char); o.char.dispose(); this.npcs.delete(id);
-      if (o.prop) { o.prop.root.removeFromParent(); o.prop.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); }
+      if (o.prop) { o.prop.dispose?.(); o.prop.root.removeFromParent(); o.prop.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); }
     });
     room.onMessage("npcKill", m => {
       const o = this.npcs.get(m.id); if (!o) return;
@@ -1622,13 +1623,13 @@ export class PlaygroundGame {
     m.same = !!same; this.lastSent = m; this.room.send("state", this.room.state.wire === 1 ? wire.state(m) : [m.ts, m.x, m.y, m.z, m.ry, m.pitch, m.anim, m.lean]); // tableau : ~2× plus léger que l'objet
   }
 
-  render() { this.renderer.render(this.scene, this.camera); }
+  render() { syncBatches(); this.renderer.render(this.scene, this.camera); }
 
   /** Retour visuel d'un tir qui touche un zombie (marqueur + chiffre de dégâts). */
-  hitFeedback(head, amount, at) {
+  hitFeedback(head, amount, at, noNumber = false) {
     const hm = this.dom.hit; hm.classList.toggle("head", !!head);
     this.pulse(hm, { opacity: [1, 0], transform: ["scale(1.3)", "scale(1)"] }, 250);
-    this.addTrauma(0.06); this.damageNumber(at, amount, head, true);
+    this.addTrauma(0.06); if (!noNumber) this.damageNumber(at, amount, head, true);
   }
   dispose() {
     this.horde?.dispose(); this.horde = null;
@@ -1637,7 +1638,7 @@ export class PlaygroundGame {
     for (const [ev, fn] of Object.entries(this.handlers)) window.removeEventListener(ev, fn);
     this.danceStop?.(); for (const r of this.remotes.values()) { r.danceStop?.(); r.char.dispose(); r.tag.remove(); }
     this.disposeArsenal();
-    for (const o of this.npcs?.values() || []) { o.char.dispose(); if (o.prop) { o.prop.root.removeFromParent(); o.prop.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); } } this.npcs?.clear();
+    for (const o of this.npcs?.values() || []) { o.char.dispose(); if (o.prop) { o.prop.dispose?.(); o.prop.root.removeFromParent(); o.prop.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); } } this.npcs?.clear();
     this.ambient?.dispose(); this.ambient = null;
     this.remotes.clear(); this.ragdolls.clear(); this.me.dispose(); this.fx.clear();
     for (const t of Object.values(this.fx.tex || {})) t.dispose?.(); this.fx.boxGeo?.dispose(); // textures des effets : recréées à chaque partie (fuite avant)

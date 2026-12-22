@@ -377,7 +377,7 @@ export function posePig(m, A, dt) {
 //  Morceaux (membres arrachés, têtes) et morts
 // =====================================================================
 const GIB_MAX = 70;
-const ichorMat = () => TMP.ichor ||= new THREE.PointsMaterial({ color: 0x2c3a14, size: 0.07, transparent: true, depthWrite: false });
+const ICHOR_DROP = new THREE.Color(0x2c3a14);
 const chunkMat = () => TMP.chunk ||= new THREE.MeshStandardMaterial({ color: 0x3a4a24, roughness: 0.9 });
 const chunkMat2 = () => TMP.chunk2 ||= new THREE.MeshStandardMaterial({ color: 0x5a3a2a, roughness: 0.85 });
 const boneMat = () => TMP.bone ||= new THREE.MeshStandardMaterial({ color: 0xd8d0b8, roughness: 0.7 });
@@ -386,7 +386,7 @@ let mistTex = null;
 function mist() { return mistTex ||= (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,0.9)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })(); }
 
 export class Gore {
-  constructor(scene, fx) { this.scene = scene; this.fx = fx; this.gibs = []; this.pools = []; this.lite = false; }
+  constructor(scene, fx) { this.scene = scene; this.fx = fx; this.gibs = []; this.lite = false; }
   /** Morceau physique : maillage (géométrie partagée), vitesse, rotation, rebonds au sol, puis il s'enfonce. */
   gib(mesh, v, w, life = 7, r = 0.12) {
     mesh.castShadow = !this.lite; this.scene.add(mesh);
@@ -406,18 +406,10 @@ export class Gore {
   }
   /** Gerbe d'ichor (gouttelettes sombres verdâtres, pas de sang réaliste). */
   ichor(pos, dir, n = 12, spread = 3) {
+    // gouttes du tampon commun des effets : un seul appel de dessin pour toutes les gerbes (avant : un objet par impact)
     if (this.lite) n = Math.ceil(n / 2);
-    let it = this.pools.pop();
-    if (!it) {
-      const geo = new THREE.BufferGeometry(), arr = new Float32Array(30 * 3); geo.setAttribute("position", new THREE.BufferAttribute(arr, 3).setUsage(THREE.DynamicDrawUsage)); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 6);
-      const pts = new THREE.Points(geo, ichorMat().clone()); it = { pts, vel: new Float32Array(90), n: 0 };
-    }
-    const P = it.pts.geometry.attributes.position.array, vel = it.vel; it.n = Math.min(30, n); it.pts.position.copy(pos); P.fill(0);
-    for (let i = 0; i < it.n * 3; i += 3) { vel[i] = (dir?.x || 0) * spread * Math.random() + (Math.random() - 0.5) * spread; vel[i + 1] = Math.random() * spread * 0.9; vel[i + 2] = (dir?.z || 0) * spread * Math.random() + (Math.random() - 0.5) * spread; }
-    it.pts.geometry.setDrawRange(0, it.n); it.pts.material.opacity = 1; this.scene.add(it.pts);
-    const pool = this.pools;
-    this.fx.add({ t: 0, life: 0.6, obj: null, upd: (x, k, dt) => { for (let i = 0; i < it.n * 3; i += 3) { vel[i + 1] -= 14 * dt; P[i] += vel[i] * dt; P[i + 1] = Math.max(-pos.y + 0.02, P[i + 1] + vel[i + 1] * dt); P[i + 2] += vel[i + 2] * dt; } it.pts.geometry.attributes.position.needsUpdate = true; it.pts.material.opacity = 1 - k; },
-      done: () => { it.pts.removeFromParent(); if (!this.disposed && pool.length < 24) pool.push(it); else { it.pts.geometry.dispose(); it.pts.material.dispose(); } } });
+    const dx = dir?.x || 0, dz = dir?.z || 0;
+    for (let i = 0, m = Math.min(30, n); i < m; i++) this.fx.drops.emit(pos.x, pos.y, pos.z, dx * spread * Math.random() + (Math.random() - 0.5) * spread, Math.random() * spread * 0.9, dz * spread * Math.random() + (Math.random() - 0.5) * spread, ICHOR_DROP, 1, 0.6, 14, 0.02, 0);
   }
   /** Explosion d'une tête / d'un torse : morceaux, éclats d'os, brume sombre. */
   burst(pos, dir, n = 10, power = 5, color = 0x2a3418) {
@@ -428,8 +420,8 @@ export class Gore {
       this.gib(m, v, new THREE.Vector3(Math.random() * 20, Math.random() * 20, Math.random() * 20), 4 + Math.random() * 2, 0.05 * sc);
     }
     this.ichor(pos, dir, 22, power * 0.8);
-    for (let i = 0; i < (this.lite ? 2 : 5); i++) { // brume
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: mist(), color, transparent: true, depthWrite: false, opacity: 0.7 })); s.position.copy(pos); this.scene.add(s);
+    for (let i = 0; i < (this.lite ? 2 : 5); i++) { // brume (sprites groupés des effets)
+      const s = this.fx.sprite(mist(), color, THREE.NormalBlending, 0.7); s.position.copy(pos);
       const v = new THREE.Vector3((Math.random() - 0.5) * 1.5 + (dir?.x || 0) * 1.5, Math.random() * 0.8, (Math.random() - 0.5) * 1.5 + (dir?.z || 0) * 1.5);
       this.fx.add({ t: 0, life: 0.9 + Math.random() * 0.5, obj: s, upd: (it, k, dt) => { s.position.addScaledVector(v, dt); s.scale.setScalar(0.3 + k * 1.4); s.material.opacity = 0.7 * (1 - k); } });
     }
@@ -447,8 +439,7 @@ export class Gore {
   clear() {
     this.disposed = true;
     for (const g of this.gibs) g.m.removeFromParent();
-    for (const it of this.pools) { it.pts.geometry.dispose(); it.pts.material.dispose(); }
-    this.gibs.length = this.pools.length = 0;
+    this.gibs.length = 0;
   }
 }
 
