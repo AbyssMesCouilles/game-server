@@ -16,7 +16,18 @@ export const choices=[
   [["Il est quelle heure ?","clock"],["Qui habite ici ?","door"],["Pourquoi j’ai aussi mal au crâne ?","head"]],
   [["Attends, qui m’a fait venir ? Pourquoi moi ?","bye"],["T’es morte ici ? Quand ? Comment ?","bye"],["Et si je rentre ? Je risque quoi ?","bye"]]
 ];
-export function sound(audio,signal){
+export const chapterLines={
+  knight:"Doucement… Je suis le chevalier Christophe.",
+  wound:"Arnold m’a laissé pour mort. Je ne peux plus lever mon épée.",
+  gift:"Prends mon amulette. Elle te parlera… si elle te choisit.",
+  pulse:"Enfin… Un cœur qui bat. Tu m’entends ?",
+  vow:"Je suis l’âme de cet écrin. Choisis ta voie.",
+  guard:"Chevalier. Que ton bouclier ne cède jamais.",
+  mage:"Sorcier. Que les étoiles répondent à ton appel.",
+  medic:"Médic. Que tes mains redonnent la vie.",
+  arnold:"Va. Affronte Arnold. Libère le manoir de Morne."
+};
+export function sound(audio,signal,scene){
   const ctx=audio.ctx,voices={};
   if(!ctx)return {say:()=>null,level:()=>0,move(){},update(){},dispose(){}};
   const rand=dice(1983),bus=ctx.createGain(),score=ctx.createGain(),pan=ctx.createStereoPanner(),nodes=new Set();
@@ -69,7 +80,7 @@ export function sound(audio,signal){
     [15.69,()=>{air(703,92,.85,.35,.45);tone(115,43,.105,.47,.016,bus);}],
     [16.46,()=>air(2441,433,.7,.13,1.23,.41)],[18.5,()=>chime(1318.5)]
   ];
-  let i=0,wind=0,note=0,beat=0,voice=null,begin=0;
+  let i=scene==="prologue"?0:cues.length,wind=0,note=0,beat=0,voice=null,begin=0;
   const notes=[293.66,440,587.33,659.25,698.46,0,554.37,440,349.23,440,523.25,0,329.63,293.66,0,0];
   function update(t,x){
     while(i<cues.length&&t>=cues[i][0])cues[i++][1]();
@@ -83,7 +94,7 @@ export function sound(audio,signal){
   }
   // Le premier dialogue arrive après le réveil. Le chargement ne doit jamais
   // retenir le premier plan, même si une réplique manque sur le serveur.
-  for(const id of Object.keys(lines))loadVoice(id);
+  if(scene!=="map")for(const id of Object.keys(scene==="prologue"?lines:chapterLines))loadVoice(id);
   async function loadVoice(id){
     try{
       const r=await fetch("audio/morne/"+id+".webm",{signal});
@@ -106,7 +117,12 @@ export function sound(audio,signal){
     return (voice.env[i]||0)*(1-k+i)+(voice.env[i+1]||0)*(k-i);
   }
   function move(kind){
-    if(kind==="door"){air(280,45,.73,.75,2.2);tone(196,47,.04,1.3,.28,bus,"triangle");}
+    if(kind==="jump"){air(720,3100,1.2,.32,.43,.07);tone(106,46,.17,.27,.01,bus);}
+    else if(kind==="step"){air(731,180,.76,.3,.28);tone(102,47,.17,.29,.01,bus);}
+    else if(kind==="gem"){[523,784,1046,1568].forEach(chime);air(340,2745,.7,.32,2.2,.62);}
+    else if(kind==="pop"){tone(302,855,.088,.26,.013,bus);tone(111,357,.06,.38,.01,bus);}
+    else if(kind==="node"){chime(880);chime(1318.5);}
+    else if(kind==="door"){air(280,45,.73,.75,2.2);tone(196,47,.04,1.3,.28,bus,"triangle");}
     else if(kind==="slam"){air(309,82,.6,1.17,1.8);tone(112,33,.31,1.88,.005,bus);}
     else {air(382,2454,.92,.144,.68,.19);tone(715,1263,.035,.71,.139,pan);}
   }

@@ -1,11 +1,9 @@
 import * as T from "three";
-import {v,halo,release,smooth,bell,clamp,mix,sin,cos,PI} from "./craft.js";
+import {v,smooth,bell,clamp,mix,sin,cos,PI} from "./craft.js";
 import {manor} from "./manor.js";
 import {actor,eyelids} from "./actor.js";
 import {lulu} from "./lulu.js";
-import {lens} from "./lens.js";
-import {sound,choices,lines} from "./sound.js";
-import {screen} from "./screen.js";
+import {choices,lines} from "./sound.js";
 
 function flight(keys){
   const path=new T.CatmullRomCurve3(keys.map(([,x,y,z])=>v(x,y,z)),false,"catmullrom",.41);
@@ -29,17 +27,11 @@ const entrance=flight([[18.1,2.62,.56,-1.65],[18.94,1.54,2.22,-.36],[19.68,.85,1
 const leave=flight([[0,.72,1.66,.76],[.5,1.24,2.05,-.39],[1.34,-.79,2.74,-2.84],
   [2.37,.3,1.82,-5.72],[2.96,.47,2.5,-7.12],[3.38,-.13,2.41,-8.32],[3.91,0,2.68,-10.58],
   [4.56,.39,2.2,-14.6],[5.32,-.41,3.17,-19],[5.83,0,2.7,-22.56]]);
-export function play({skin,audio,signal,finish}){
-  let app,stage,view,world,hero,ghost,sfx,frame,light,dead=false;
-  let t=0,mode="opening",mark=0,step=0,id="",duration=0,selected="",last=0;
+export function prologue({skin,app,view,stage,light,sfx,next}){
+  const world=manor(stage,light),hero=actor(stage,skin),ghost=lulu(stage,light);
+  let t=0,mode="opening",mark=0,step=0,id="",duration=0,selected="";
   const eye=v(),focus=v(),lastPosition=v(),from=v(),home=v(.72,1.66,.76);
   const elapsed=()=>t-mark;
-  function close(){
-    if(dead)return;dead=true;cancelAnimationFrame(frame);
-    window.removeEventListener("resize",resize); signal.removeEventListener("abort",close);
-    sfx?.dispose();hero?.dispose();world?.dispose();if(stage)release(stage);light?.dispose();view?.dispose();app?.dispose();finish();
-  }
-  function resize(){view?.resize();}
   function set(next){mode=next;mark=t;from.copy(lastPosition);}
   function speak(key){
     set("speaking");id=key;app.say(lines[id]);duration=sfx.say(id)??Math.max(2.6,lines[id].length*.065);
@@ -84,11 +76,14 @@ export function play({skin,audio,signal,finish}){
     const u=elapsed(),exit=mode==="leaving",talking=mode==="speaking",asking=mode==="answer";
     const pos=position(u);lastPosition.copy(pos);
     const rush=talking&&["teeth","door","bye"].includes(id)?bell(u,.62,.24):0;
-    const shock=bell(t,20.89,.26)+rush, speech=asking?(.4+.22*sin(23*u))*smooth(0,.12,u)*smooth(duration,duration-.24,u):0;
+    const fright=talking&&["teeth","door","bye"].includes(id)?u-.43:t-20.65;
+    const shock=bell(fright,.23,.19)+.44*bell(fright,.62,.33), speech=asking?(.4+.22*sin(23*u))*smooth(0,.12,u)*smooth(duration,duration-.24,u):0;
     const open=exit?smooth(1.68,2.96,u)*smooth(5.78,5.21,u):0;
     once("enter",t>18.18);once("greeting",t>20.45);once(id+"rush",rush>.19);
     once("door",exit&&u>=1.68,"door");once("slam",exit&&u>=5.72,"slam");
-    hero.update(t,dt,pos,shock,speech);
+    once(id+"jump",fright>0&&fright<.16,"jump");
+    once(id+"step",fright>.37&&fright<.55,"step");
+    hero.update(t,dt,pos,shock,speech,fright);
     const cam=view.camera,head=hero.head;
     let fov=37,roll=0,focusDist,aperture=4,eyes=1,blur=0,exposure=.96;
     let fade=1-smooth(0,1.04,t);
@@ -121,10 +116,21 @@ export function play({skin,audio,signal,finish}){
       focus.lerpVectors(hero.hips,head,.52+f*.14);fov=35-7*f;
     }else if(t<20.58){
       eye.set(-1.67+.42*(t-18.48),1.73,3.27);focus.lerpVectors(head,pos,.59);fov=36;
-    }else if(t<21.96){
+    }else if(t<20.76){
       hero.root.visible=false;
       eye.copy(head).add(v(-.06,0,-.085));focus.copy(pos).add(v(0,.071,0));
       fov=64+shock*9;roll=.091*shock;aperture=4;focusDist=eye.distanceTo(focus)-.272;
+    }else if(fright>.65&&fright<1.67&&id==="hello"){
+      // Son regard cherche une issue pendant que les mains redescendent.
+      const k=smooth(.65,1.67,fright);
+      eye.copy(head).add(v(.77+.13*k,.08,.68+.42*k));
+      focus.copy(head).add(v(.021,-.039,0));fov=27;roll=.046*(1-k);aperture=7;
+    }else if(fright>=0&&fright<1.67){
+      // Contrechamp sur le bond en arrière, puis sur les mains en garde.
+      const k=smooth(.18,1.52,fright);
+      eye.set(.42-1.26*k,1.14+.42*k,4.12-1.21*k);
+      focus.lerpVectors(head,pos,.46);focus.y-=.29-.27*k;
+      fov=40-6*k;roll=.048*shock;aperture=3.1;
     }else if(exit){
       if(u<1.1){
         eye.set(-1.15,1.64,3.52);focus.lerpVectors(head,pos,.62);fov=43;
@@ -152,31 +158,14 @@ export function play({skin,audio,signal,finish}){
     const kick=bell(t,3.84,.26)*.037+shock*.014;
     eye.y+=kick*sin(56*t);eye.x+=kick*cos(43*t);
     cam.position.copy(eye);cam.lookAt(focus);cam.rotateZ(roll);cam.fov=fov;cam.updateProjectionMatrix();
-    const target=head.clone().lerp(eye,t<21.96||closeup?.8:.27);
+    const target=head.clone().lerp(eye,t<20.76||closeup&&fright>=1.67?.8:.27);
     if(exit)target.lerp(v(0,2.1,-28),smooth(.4,1.07,u));
     ghost.animate(t,pos,target,eye,dt,sfx.level(),grim?"fed":id==="teeth"||id==="door"?"sly":"play",shock,
       smooth(18.15,18.98,t)*(exit?1-smooth(5.18,5.88,u):1));
     world.update(t,eye,open);sfx.update(t,pos.x);
     view.render(stage,t,{focus:focusDist??eye.distanceTo(focus),aperture,eyes,blur,exposure,flash:bell(t,3.37,.081)});
     app.fade(fade);
-    if(exit&&u>7.42)close();
+    if(exit&&u>7.42)next("map");
   }
-  function tick(now){
-    if(dead)return;
-    try{
-      const dt=last?Math.min(.18,(now-last)/1000):0;last=now;t+=dt;
-      draw(dt);
-      if(!dead)frame=requestAnimationFrame(tick);
-    }catch(err){console.error("Morne Story",err);close();}
-  }
-  if(signal.aborted)return finish();
-  signal.addEventListener("abort",close,{once:true});
-  try{
-    app=screen(answer,close);view=lens(app.canvas);
-    window.addEventListener("resize",resize);
-    stage=new T.Scene();light=halo();
-    sfx=sound(audio,signal);
-    world=manor(stage,light);hero=actor(stage,skin);ghost=lulu(stage,light);
-    frame=requestAnimationFrame(tick);
-  }catch(error){console.error("Morne Story",error);close();}
+  return {answer,draw(time,dt){t=time;draw(dt);},dispose(){hero.dispose();world.dispose();}};
 }

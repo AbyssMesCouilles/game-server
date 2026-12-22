@@ -25,15 +25,29 @@ export function screen(answer,exit){
   root.className="morne-film";root.setAttribute("aria-label","Morne Story");
   root.innerHTML='<style>'+style+'</style><div class="cinema"><canvas></canvas><div class="speech" aria-live="polite"></div><div class="answers"></div><div class="veil"></div></div>';
   document.body.appendChild(root);root.showModal();
+  const panel=document.createElement("div");panel.className="story-panel";
+  root.querySelector(".cinema").append(panel);
   const el=k=>root.querySelector(k),list=el(".answers"),caption=el(".speech");
   root.oncancel=e=>{e.preventDefault();exit();};
-  root.addEventListener("click",e=>{e.stopPropagation();const b=e.target.closest("button");if(b)answer(+b.dataset.index);});
+  root.addEventListener("click",e=>{e.stopPropagation();const b=e.target.closest("button");if(b?.hasAttribute("data-index"))answer(+b.dataset.index);});
   function key(e){
     e.stopImmediatePropagation();
     if(e.type!=="keydown"||e.repeat)return;
     if(e.code==="Escape"){e.preventDefault();exit();return;}
     const m=/^(?:Digit|Numpad)([1-3])$/.exec(e.code);
-    if(m){e.preventDefault();answer(+m[1]-1);}
+    if(m){e.preventDefault();answer(+m[1]-1);return;}
+    if(panel.childElementCount){
+      const buttons=[...panel.querySelectorAll("button[data-pick]:enabled")];
+      if(buttons.length&&["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.code)){
+        const dir=["ArrowLeft","ArrowUp"].includes(e.code)?-1:1;
+        e.preventDefault();
+        const idx=buttons.indexOf(document.activeElement);
+        buttons[idx<0?0:(idx+dir+buttons.length)%buttons.length].focus();
+      }
+      if(e.code==="Enter"&&document.activeElement?.tagName!=="BUTTON"){
+        e.preventDefault();buttons[0]?.click();
+      }
+    }
     if(list.children.length&&["ArrowUp","ArrowDown"].includes(e.code)){
       e.preventDefault();const i=[...list.children].indexOf(document.activeElement);
       list.children[i<0?0:(i+(e.code==="ArrowDown"?1:2))%3].focus();
@@ -41,7 +55,7 @@ export function screen(answer,exit){
   }
   for(const name of ["keydown","keyup"])window.addEventListener(name,key,true);
   return {
-    canvas:el("canvas"),
+    panel,canvas:el("canvas"),
     fade(value){el(".veil").style.opacity=value;},
     say(str,player=false){caption.classList.toggle("player",player);caption.textContent=str;},
     options(i){

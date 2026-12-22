@@ -44,7 +44,7 @@ void main(){
  gl_FragColor=vec4(f*.0625,1.);
 }`;
 export function lens(canvas){
-  const r=new T.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:"high-performance"});
+  const r=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:"high-performance"});
   r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;
   const type=r.extensions.has("EXT_color_buffer_float")?T.HalfFloatType:T.UnsignedByteType;
   const target=new T.WebGLRenderTarget(1,1,{type,depthTexture:new T.DepthTexture(1,1)});
@@ -69,7 +69,11 @@ export function lens(canvas){
     r.setRenderTarget(bloom);quad.material=prefilter;r.render(quad,flat);
     r.setRenderTarget(null);quad.material=finish;r.render(quad,flat);
   }
-  return {camera,resize,render,dispose(){
+  function map(scene,cam){
+    r.setRenderTarget(null);
+    r.render(scene,cam);
+  }
+  return {camera,resize,render,map,dispose(){
     quad.geometry.dispose();prefilter.dispose();finish.dispose();target.dispose();bloom.dispose();r.dispose();r.forceContextLoss();
   }};
 }

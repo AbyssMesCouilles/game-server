@@ -474,8 +474,8 @@ window.addEventListener("keydown", e => {
     film = null; controller.abort();
     if (state === "lobby") audio.startMusic();
   };
-  import("./morne/director.js").then(({play}) => play({
-    skin: net.me?.skin || "default", audio, signal: controller.signal, finish,
+  import("./morne/story.js").then(({play}) => play({
+    skin: net.me?.skin || "default", player: net.me?.id || net.me?.name, audio, signal: controller.signal, finish,
   })).catch(err => { console.error(err); finish(); });
 }, true);
 

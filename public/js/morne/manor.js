@@ -19,7 +19,7 @@ function masonry(random,slate=false) {
   map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(slate?2:3,slate?2:4);
   return mat(0xffffff,{map,bumpMap:map,bumpScale:.032});
 }
-function lancet() {
+export function lancet() {
   return tex(192,448,(c,w,h)=>{
     const path=new Path2D("M 8 446 L 8 142 Q 8 67 96 6 Q 184 66 184 142 L184 446 Z");
     c.clip(path);
