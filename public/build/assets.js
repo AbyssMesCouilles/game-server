@@ -67,6 +67,7 @@ self.ASSETS = {
   "/img/maps/war@night.jpg": "da651362508652e5569a",
   "/img/maps/war@snow.jpg": "4430ce03f926debb26f4",
   "/img/maps/war@storm.jpg": "60deabe690a375e21c4b",
+  "/img/season0.jpg": "d11f26b2015869643c7d",
   "/data/maps/airport.json": "09873140aaa75f3b7eb2",
   "/data/maps/cemetery.json": "d24b730d0c37ea741e9a",
   "/data/maps/city.json": "775943a04ae4f5141a61",

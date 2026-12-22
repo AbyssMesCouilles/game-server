@@ -82,6 +82,7 @@ export const EMOTES = [
   { id: "windmill", label: "Moulinet", icon: "🌪️", dur: 3, quest: true },
 ];
 const EMOTE_DUR = Object.fromEntries(EMOTES.map(e => [e.id, e.dur]));
+EMOTE_DUR.seasonPose = 2; // pose statique du visuel de saison, hors casier
 EMOTE_DUR.shiver = EMOTE_DUR.sleep = 1e6; // poses des passants (pas dans la roue)
 // actions des personnages des cartes (pas dans la roue) : en boucle tant que le serveur les garde
 export const ACTS = ["pitchfork", "feed", "fix", "carry", "search", "searched", "queue", "desk", "phone", "wait", "shop", "talk", "sweep", "warm", "mourn", "dig", "hammer", "weld", "guard", "flashlight", "marshal", "cower"];
@@ -306,6 +307,9 @@ function emotePose(id, t) {
       const k = 0.5 + 0.5 * s(t * 14);
       return { arms: { R: [mix(RR, V(-0.3, -0.3, 0.9), env), mix(RF, V(0.35 + 0.5 * k, 0.3, 0.8), env)], L: [mix(LR, V(0.3, -0.3, 0.9), env), mix(LF, V(-0.35 - 0.5 * k, 0.3, 0.8), env)] },
         head: [(-0.08 + 0.1 * k) * env, 0.08 * s(t * 3) * env], spine: [0.06 * k * env, 0], bob: 0.03 * k * env }; }
+    case "seasonPose":
+      return { arms: { R: [V(-1, -0.25, 0.18), V(-0.86, 0.4, 0.6)], L: [V(1, -0.25, 0.18), V(0.86, 0.4, 0.6)] },
+        head: [-0.12, 0], spine: [-0.06, 0] };
     case "shrug": { // bras ouverts paumes vers le ciel, tête qui penche, petit recul
       return { arms: { R: [mix(RR, V(-0.4, -0.85, 0.2), env), mix(RF, V(-0.8, 0.2, 0.6), env)], L: [mix(LR, V(0.4, -0.85, 0.2), env), mix(LF, V(0.8, 0.2, 0.6), env)] },
         head: [0.1 * env, 0], spine: [-0.08 * env, 0], roll: 0.18 * env, bob: 0.03 * env }; }

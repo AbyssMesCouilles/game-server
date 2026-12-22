@@ -560,7 +560,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   // Rayon contre les boîtes de collision (bien plus rapide que de tester chaque triangle des décors fusionnés)
   const raycast = (o, d, far, out = null) => {
     let best = far;
-    const list = far < 400 ? query(o.x, o.z, o.x + d.x * far, o.z + d.z * far).slice() : colliders;
+    const list = far < 400 ? query(o.x, o.z, o.x + d.x * far, o.z + d.z * far) : colliders;
     for (const c of list) {
       if (c.disabled || c.pass) continue;
       let t0 = 0, t1 = best;

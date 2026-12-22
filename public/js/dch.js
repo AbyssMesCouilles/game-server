@@ -24,6 +24,7 @@ const ATK_DUR = { claw: 0.75, punch: 0.95, bite: 0.6, smash: 1.1, stomp: 1.25 };
 const byLabel = (a, b) => a.lPri - b.lPri || a.lDist - b.lDist;
 const ZINFO = { walker: ["🧟", "#b8d48a"], starved: ["🍖", "#ffa14a"], sprinter: ["⚡", "#ff6a5a"], bullie: ["💪", "#ffc44a"], archer: ["🏹", "#7af0ff"], pig: ["🐗", "#ff9ac0"], boss: ["💀", "#ff4a2a"] };
 
+const HIT_BONES = { hd: "head", tr: "chest", al: "foreL", ar: "foreR", ll: "shinL", lr: "shinR" };
 export class HordeView {
   constructor(game) {
     this.g = game; this.room = game.room; this.scene = game.scene; this.fx = game.fx; this.S = this.room.state.dch;
@@ -73,10 +74,11 @@ export class HordeView {
     room.onMessage("dch:me", setBest);
     room.onMessage("dch:wave", m => {
       const last = m.last ? "DERNIÈRE VAGUE" : this.S.lvl ? `Vague ${m.n} sur ${D.WAVES}` : "Mode Infini";
-      this.g.banner(`VAGUE ${m.n}`, `${last} · ${m.total} zombies${m.boss ? " · le Démonteur arrive…" : ""}`, 3600);
+      this.countdown = 0;
+      this.g.banner(`DÉBUT DE LA VAGUE ${m.n}`, `${last} · ${m.total} zombies${m.boss ? " · le Démonteur arrive…" : ""}`, 2700, "start");
       audio.zsfx?.("waveStart"); audio.zMusic?.hit(); this.g.addTrauma(0.25);
     });
-    room.onMessage("dch:clear", m => { this.g.banner(`VAGUE ${m.n} TERMINÉE`, `+${fmt(m.scrap)} 🔩 · +${fmt(m.score)} points · passe à l'établi`, 4200); audio.zsfx?.("waveClear"); });
+    room.onMessage("dch:clear", m => { this.g.banner(`VAGUE ${m.n} TERMINÉE`, `+${fmt(m.scrap)} 🔩 · +${fmt(m.score)} points · Établi sécurisé`, 3100, "clear"); audio.zsfx?.("waveClear"); });
     room.onMessage("dch:boss", m => { this.g.banner("LE DÉMONTEUR", "Il écrase tout sur son passage…", 3600); audio.zsfx?.("bossWarn"); });
     room.onMessage("dch:bossdown", m => { this.g.banner("DÉMONTEUR ABATTU", m.by ? `par ${m.by}` : "", 3200); audio.zsfx?.("bossDown"); });
     room.onMessage("dch:roar", m => { const o = this.zs.get(m.id); const at = o ? o.m.root.position : this.g.pos; audio.zsfx?.("roar", this.g.spatial(at)); this.g.addTrauma(0.5); });
@@ -126,12 +128,12 @@ export class HordeView {
 
   // ---------------- zombies ----------------
   add(z, id) {
+    if (z.st === ST.DEAD || !z.hp) return;
     const T = D.ZT[z.t] || D.ZT[0], m = new ZombieModel(T.id, hash(id));
-    if (z.st === ST.DEAD || !z.hp) { m.dispose(); return; }
     const initial = readZombie(z, {});
     m.root.position.set(initial.x, initial.y, initial.z); m.root.rotation.y = initial.ry; this.scene.add(m.root);
     const o = { id, s: z, m, T, samples: [], target: m.root.position.clone(), A: { t: Math.random() * 10, phase: Math.random() * 6, speed: 0, st: z.st, k: 0, seed: (hash(id) % 1000) / 1000, atkT: -1, atkDur: 0.8, atkKind: "claw", flinch: 0, fx: 0, fz: 0 },
-      lastAs: z.as, lastSt: z.st, stT: 0, groanT: 2 + Math.random() * 6, idx: hash(id) % 3, acc: 0, lb: 0, stepPh: 0 };
+      lastAs: z.as, lastSt: z.st, stT: 0, groanT: 2 + Math.random() * 6, idx: hash(id) % 3, acc: (hash(id) % 13) / (13 * 144), lb: 0, stepPh: 0 };
     if (z.lb) { m.setLost(z.lb); o.lb = z.lb; }
     if (z.st === ST.RISE) { this.fx.dust(m.root.position.clone().setY(0.1), 6, 0x4a3a2a, 1.2); audio.zsfx?.("rise", this.g.spatial(m.root.position)); }
     this.zs.set(id, o);
@@ -148,7 +150,7 @@ export class HordeView {
     }
     if (!o) return;
     const dir = this.v2.set(dx / 100, 0, dz / 100), zone = ZONES[zn] || "tr", m = o.m;
-    const at = m.bonePos(m.kit.human ? { hd: "head", tr: "chest", al: "foreL", ar: "foreR", ll: "shinL", lr: "shinR" }[zone] : zone === "hd" ? "head" : "body", this.v.clone());
+    const at = m.bonePos(m.kit.human ? HIT_BONES[zone] : zone === "hd" ? "head" : "body", this.v);
     this.gore.ichor(at, dir, head ? 10 : 6, 2.4);
     o.A.flinch = Math.min(1, 0.45 + amount / 60); o.A.fHead = !!head;
     const ry = m.root.rotation.y; o.A.fx = dir.x * Math.sin(ry) + dir.z * Math.cos(ry); o.A.fz = dir.x * Math.cos(ry) - dir.z * Math.sin(ry);
@@ -158,7 +160,10 @@ export class HordeView {
       m.setLost(newly); audio.zsfx?.("sever", this.g.spatial(at));
     }
     if (by === this.g.sid) audio.zsfx?.("flesh", { vol: 0.5 });
-    else if (this.g.spatial(at).vol > 0.05) audio.zsfx?.("flesh", { ...this.g.spatial(at), vol: this.g.spatial(at).vol * 0.5 });
+    else {
+      const spatial = this.g.spatial(at);
+      if (spatial.vol > 0.05) { spatial.vol *= 0.5; audio.zsfx?.("flesh", spatial); }
+    }
   }
   onKill(d) {
     const o = this.zs.get(d.i); if (!o) return;
@@ -193,17 +198,18 @@ export class HordeView {
   ash(at) { this.fx.dust(at.clone().setY(at.y + 0.6 + Math.random()), 1, 0x2a2622, 0.6); }
 
   /** Rayon contre les zombies (viseur : la traînée s'arrête sur eux). */
-  rayHit(o, d, max) {
+  rayHit(origin, dir, max) {
     let best = max;
-    const origin = o.toArray(), dir = d.toArray();
     for (const z of this.zs.values()) {
       const root = z.m.root;
       if (root.position.y < -1.2) continue;
-      const hb = aim.zombieBox(z.T, root.position, root.rotation.y, (z.lb & 3) === 3 || z.s.st === ST.KNOCK);
-      const head = aim.raySphere(origin, dir, hb.head, hb.hr);
-      const body = aim.rayCylinder(origin, dir, hb.cx, hb.cz, hb.r, hb.y0, hb.y1);
-      if (head != null && head < best) best = head;
-      if (body != null && body < best) best = body;
+      // Les plombs d'une même cartouche voient exactement la même pose.
+      if (z.boxFrame !== this.g.frame) {
+        z.boxFrame = this.g.frame;
+        z.box = aim.zombieBox(z.T, root.position, root.rotation.y, (z.lb & 3) === 3 || z.s.st === ST.KNOCK);
+      }
+      const t = aim.rayBody(origin, dir, z.box);
+      if (t != null && t < best) best = t;
     }
     return best < max ? best : null;
   }
@@ -279,7 +285,7 @@ export class HordeView {
     this.updateMeats(dt);
     this.updateObjective(dt);
     this.updateFx(dt);
-    if (this.t >= (this.nextHud || 0)) { this.nextHud = this.t + 1 / 25; this.updateHud(dt); }
+    if (this.t >= (this.nextHud || 0)) { this.nextHud = this.t + 1 / 15; this.updateHud(dt); }
     if (this.t >= (this.nextLabels || 0)) { this.nextLabels = this.t + 1 / 120; this.updateLabels(); }
     this.updateDmg();
     // musique : plus intense pendant les vagues, au maximum avec le Démonteur
@@ -299,7 +305,8 @@ export class HordeView {
   }
   /** Étiquettes 3D : nom et PV de chaque zombie, viande, PV des rambardes, objectif bonus (+ flèche au bord de l'écran s'il est hors champ). */
   updateLabels() {
-    const cam = this.g.camera, cp = cam.position, show = new Set(), now = performance.now();
+    const cam = this.g.camera, cp = cam.position, show = this.shownLabels ||= new Set(), now = performance.now();
+    show.clear();
     const label = (key, pos, html, cls, op = 1) => {
       const p = this.v.copy(pos).project(cam); if (p.z > 1 || Math.abs(p.x) > 1.05 || Math.abs(p.y) > 1.05) return false;
       let el = this.labels.get(key); if (!el) { el = document.createElement("div"); this.g.dom.tags.appendChild(el); this.labels.set(key, el); }
@@ -432,13 +439,19 @@ export class HordeView {
   updateFx(dt) { for (let i = this.fxs.length - 1; i >= 0; i--) { const f = this.fxs[i]; f.t += dt; const k = f.t / f.life; if (k >= 1) { f.o.removeFromParent(); f.o.traverse(o => o.geometry?.dispose()); f.mat.dispose(); this.fxs.splice(i, 1); continue; } f.mat.opacity = 0.55 * (1 - k); f.o.scale.setScalar(0.85 + 0.3 * k); } }
   updateHud() {
     const S2 = this.S, me = this.me(), now = Date.now(), d = this.dom;
+    const paused = S2.phase === "pause" || S2.phase === "prep";
+    const secs = paused ? Math.max(0, Math.ceil((S2.until - now) / 1000)) : 0;
+    if (secs > 0 && secs <= 3 && secs !== this.countdown) {
+      this.countdown = secs;
+      this.g.banner(`VAGUE ${S2.wave + 1} DANS ${secs} S`, "Préparez vos armes", 1000, "count");
+    }
     const lvlName = S2.lvl ? `NIVEAU ${S2.lvl} — ${D.LEVELS[S2.lvl - 1].name.toUpperCase()}` : "MODE INFINI";
     let line = "", bar = 0;
-    if (S2.phase === "prep") line = `Préparez-vous… première vague dans ${Math.max(0, Math.ceil((S2.until - now) / 1000))} s`;
-    else if (S2.phase === "pause") line = `Pause · vague ${S2.wave + 1} dans ${Math.max(0, Math.ceil((S2.until - now) / 1000))} s · passe à l'établi (${keyLabel(settings.binds.interact)})`;
+    if (S2.phase === "prep") line = `Première vague dans ${secs} s`;
+    else if (S2.phase === "pause") line = `Vague ${S2.wave + 1} dans ${secs} s · Établi sécurisé (${keyLabel(settings.binds.interact)})`;
     else if (S2.phase === "wave") { line = `${S2.left} zombie${S2.left > 1 ? "s" : ""} restant${S2.left > 1 ? "s" : ""}`; bar = S2.total ? 1 - S2.left / S2.total : 0; }
     else if (S2.phase === "won") line = "Niveau terminé !"; else if (S2.phase === "lost") line = "La horde a gagné…";
-    const wave = S2.lvl ? `VAGUE ${Math.max(1, S2.wave)} / ${D.WAVES}` : `VAGUE ${Math.max(1, S2.wave)}`;
+    const wave = S2.phase === "pause" ? `FIN DE LA VAGUE ${S2.wave}` : S2.phase === "prep" ? "PRÉPARATION" : S2.lvl ? `VAGUE ${Math.max(1, S2.wave)} / ${D.WAVES}` : `VAGUE ${Math.max(1, S2.wave)}`;
     const bars = [0, 1, 2].map(i => { const b = S2.bars.get(String(i)); if (!b || b.hp <= 0) return ""; const k = b.hp / Math.max(1, b.mhp); return `<span class="${k < 0.3 ? "crit" : k < 0.6 ? "warn" : ""}">🪵 ${D.ARENA.gateNames[i]} <i><em style="width:${Math.round(k * 100)}%"></em></i> ${fmt(b.hp)}</span>`; }).join("");
     const ob = S2.ot ? D.OBJ[S2.ot] : null, osecs = ob ? Math.max(0, Math.ceil((S2.ou - now) / 1000)) : 0;
     const objLine = ob ? `<div class="dh-obj">${ob.icon} <b>BONUS · ${ob.name}</b> ${S2.ot === "gold" ? "" : `${S2.op} % · `}${osecs} s${this.objInfo ? ` · 🔩 +${fmt(this.objInfo.scrap)}` : ""}</div>` : "";

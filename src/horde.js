@@ -118,8 +118,7 @@ class Horde {
     list.sort((a, b) => order[a] + Math.random() * 2.6 - order[b] - Math.random() * 2.6);
     for (let b = 0; b < (comp.boss || 0); b++) list.splice(Math.floor(list.length * (0.72 + 0.1 * b)), 0, "boss"); // le Démonteur arrive vers la fin
     if (this.obj) this.endObjective(false, null, now);
-    let extra = 0; for (const Z of this.zs.values()) if (!Z.dead && Z.obj) { Z.obj = false; extra++; } // l'escorte de l'objectif est encore là : elle compte dans la vague
-    this.queue = list; S.total = list.length + extra; S.left = list.length + extra; this.nextSpawn = now + 400;
+    this.queue = list; S.total = list.length; S.left = list.length; this.nextSpawn = now + 400;
     this.reviveAll();
     this.room.broadcast("dch:wave", { n, boss: (comp.boss || 0) > 0, total: list.length, last: !!this.lvl && n === D.WAVES });
   }
@@ -212,6 +211,11 @@ class Horde {
     if (rz < R + 2.4) { const a0 = Math.atan2(Z.z, Z.x), d = angDiff(a, a0), step = Math.sign(d) * Math.min(Math.abs(d), 0.5); return [Math.cos(a0 + step) * (R + 2.9), Math.sin(a0 + step) * (R + 2.9)]; }
     return [ax * (R + 2.2), az * (R + 2.2)];
   }
+  atSafeBench(p) {
+    if (this.S.phase !== "pause") return false;
+    const [x, z] = this.bench;
+    return (p.x - x) ** 2 + (p.z - z) ** 2 <= 3.5 ** 2;
+  }
   pickTarget(Z, now) {
     if (Z.T.meat) { // seuls les zombies de base (et l'Affamé) vont sur la viande
       let best = null, bd = 22;
@@ -223,12 +227,17 @@ class Horde {
       if (best) { Z.tg = { kind: "meat", L: best }; return; }
     }
     let best = null, bd = Infinity;
-    for (const [sid, p] of this.alivePlayers()) { const d = Math.hypot(p.x - Z.x, p.z - Z.z) - (Z.tg && Z.tg.sid === sid ? 1.5 : 0); if (d < bd) { bd = d; best = sid; } }
+    for (const [sid, p] of this.room.state.players) {
+      if (p.dead || p.spec || p.loading || (Z.obj && this.atSafeBench(p))) continue;
+      const d = Math.hypot(p.x - Z.x, p.z - Z.z) - (Z.tg && Z.tg.sid === sid ? 1.5 : 0); if (d < bd) { bd = d; best = sid; } }
     Z.tg = best ? { kind: "p", sid: best } : null;
   }
   setSt(Z, st) { Z.st = st; if (Z.s.st !== st) Z.s.st = st; }
   stepZombies(dt, now) {
     const R = this.R, P = this.room.state.players;
+    if (this.S.phase === "pause" && this.benchRadius !== R) {
+      this.bench = D.benchPos(R); this.benchRadius = R;
+    }
     for (const Z of this.zs.values()) {
       if (Z.dead) continue;
       const T = Z.T;
@@ -258,7 +267,7 @@ class Horde {
       if (now >= (Z.retarget || 0)) { Z.retarget = now + 300 + Math.random() * 250; this.pickTarget(Z, now); }
       const tg = Z.tg; let tx, tz, p = null;
       if (tg && tg.kind === "meat") { if (tg.L.hp <= 0 || !this.lures.has(tg.L.id)) { Z.tg = null; continue; } tx = tg.L.x; tz = tg.L.z; }
-      else if (tg && tg.kind === "p") { p = P.get(tg.sid); if (!p || p.dead) { Z.tg = null; Z.retarget = 0; this.setSt(Z, ST.IDLE); continue; } tx = p.x; tz = p.z; }
+      else if (tg && tg.kind === "p") { p = P.get(tg.sid); if (!p || p.dead || (Z.obj && this.atSafeBench(p))) { Z.tg = null; Z.retarget = 0; this.setSt(Z, ST.IDLE); continue; } tx = p.x; tz = p.z; }
       else { this.setSt(Z, ST.IDLE); continue; }
       const dist = Math.hypot(tx - Z.x, tz - Z.z), armless = (Z.lost & (LB.al | LB.ar)) === (LB.al | LB.ar);
       // ---- viande : on mange ----
@@ -417,7 +426,7 @@ class Horde {
       }
       return;
     }
-    const p = this.room.state.players.get(A.sid); if (!p || p.dead) return;
+    const p = this.room.state.players.get(A.sid); if (!p || p.dead || (Z.obj && this.atSafeBench(p))) return;
     const d = Math.hypot(p.x - Z.x, p.z - Z.z), reach = (Z.crawl ? 0.95 : T.reach) + 0.75;
     if (d > reach || Math.abs(p.y - Z.y) > 1.8) return; // esquivé
     const push = T.boss ? 11 : T.push || 0, nx = (p.x - Z.x) / (d || 1), nz = (p.z - Z.z) / (d || 1);
@@ -721,6 +730,9 @@ class Horde {
         }
       }
     } else if (ob.t === "gold" && ob.zid) { const Z = this.zs.get(ob.zid); if (Z && !Z.dead) this.despawn(Z); }
+    // L'escorte ne survit pas à l'objectif et ne compte jamais comme une
+    // nouvelle vague. Les spawns différés vérifient déjà l'identité de ob.
+    for (const z of this.zs.values()) if (z.obj && !z.dead) this.despawn(z);
     this.room.broadcast("dch:objend", out);
   }
   /** Zombie doré : court autour du cercle (dehors), ne se bat pas, puis s'enfuit s'il n'est pas abattu à temps. */
@@ -735,7 +747,7 @@ class Horde {
   despawn(Z) {
     if (Z.dead) return; Z.dead = true; Z.hp = 0;
     this.room.broadcast("dch:flee", { id: Z.id, x: +Z.x.toFixed(2), z: +Z.z.toFixed(2) });
-    this.room.state.zombies.delete(Z.id); this.zs.delete(Z.id); this.rewind.delete("z:" + Z.id);
+    this.room.state.zombies.delete(Z.id); this.zs.delete(Z.id); this.burns.delete(Z.id); this.rewind.delete("z:" + Z.id);
   }
 
   // =====================================================================

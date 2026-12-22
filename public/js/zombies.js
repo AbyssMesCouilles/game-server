@@ -43,21 +43,24 @@ class Builder {
   }
   /** Assemble les pièces (filtre : quelles pièces ; origin : os dont on se sert comme origine pour un morceau détaché). */
   geometry({ glow = false, bones = null, origin = null, skinned = true } = {}) {
-    const pos = [], nor = [], col = [], si = [], sw = [], o = origin ? this.pos[origin] : [0, 0, 0], r = rng(hash(origin || "body") + 11);
+    const pos = [], nor = [], col = [], si = [], sw = [], indices = [], o = origin ? this.pos[origin] : [0, 0, 0], r = rng(hash(origin || "body") + 11);
     for (const p of this.parts) {
       if (p.glow !== glow || (bones && !bones.has(p.bone))) continue;
-      const g = p.g.index ? p.g.toNonIndexed() : p.g, P = g.attributes.position, N = g.attributes.normal, bi = this.idx[p.bone];
+      const g = p.g, P = g.attributes.position, N = g.attributes.normal, bi = this.idx[p.bone], base = pos.length / 3;
+      // Conserver les indices des pièces. Les sommets communs à plusieurs
+      // triangles sont animés une seule fois et gardent leur couleur.
+      if (g.index) for (const i of g.index.array) indices.push(base + i);
+      else for (let i = 0; i < P.count; i++) indices.push(base + i);
       for (let i = 0; i < P.count; i++) {
         pos.push(P.getX(i) - o[0], P.getY(i) - o[1], P.getZ(i) - o[2]); nor.push(N.getX(i), N.getY(i), N.getZ(i));
         const k = glow ? 1 : 1 - r() * p.jit; col.push(p.color.r * k, p.color.g * k, p.color.b * k);
         if (skinned) { si.push(bi, 0, 0, 0); sw.push(1, 0, 0, 0); }
       }
-      if (g !== p.g) g.dispose();
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     if (skinned) { geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4)); }
-    geo.computeBoundingSphere(); return geo;
+    geo.setIndex(indices); geo.computeBoundingSphere(); return geo;
   }
   subtree(root) { const set = new Set([root]); let grew = true; while (grew) { grew = false; for (const [n, p] of this.rig) if (p && set.has(p) && !set.has(n)) { set.add(n); grew = true; } } return set; }
 }
@@ -225,16 +228,36 @@ class ZombieRoot extends THREE.Group {
     if (this.visible || force) super.updateMatrixWorld(force);
   }
 }
+// La racine se déplace à chaque image. Seule une nouvelle pose nécessite
+// de recalculer les matrices locales et de renvoyer la texture des os.
+class PoseSkeleton extends THREE.Skeleton {
+  update() {
+    if (!this.rig) return super.update();
+    if (!this.dirty) return;
+    this.rig.updateMatrixWorld(true);
+    super.update();
+    this.dirty = false;
+  }
+}
+
 export class ZombieModel {
   constructor(type, variant = 0) {
     const kit = this.kit = getKit(type, variant);
     this.type = type; this.root = new ZombieRoot(); this.bones = {}; const list = [];
-    for (const [name, parent, x, y, z] of kit.rig) { const bn = new THREE.Bone(); bn.name = name; bn.position.set(x, y, z); (parent ? this.bones[parent] : this.root).add(bn); this.bones[name] = bn; list.push(bn); }
-    this.root.updateMatrixWorld(true);
-    this.skeleton = new THREE.Skeleton(list);
+    // L'arc est directement attaché à la main de l'archer dans la scène.
+    const rig = type === "archer" ? this.root : new THREE.Group();
+    for (const [name, parent, x, y, z] of kit.rig) { const bn = new THREE.Bone(); bn.name = name; bn.position.set(x, y, z); (parent ? this.bones[parent] : rig).add(bn); this.bones[name] = bn; list.push(bn); }
+    rig.updateMatrixWorld(true);
+    this.skeleton = new PoseSkeleton(list);
+    if (rig !== this.root) { this.skeleton.rig = rig; this.skeleton.dirty = true; }
     this.mat = kit.mat.clone(); this.mat.emissive = new THREE.Color(0); this.mat.userData.zombie = true;
     this.mesh = new THREE.SkinnedMesh(kit.geo, this.mat); this.mesh.bind(this.skeleton); this.mesh.frustumCulled = false; this.mesh.castShadow = true; this.mesh.receiveShadow = false;
     this.eyes = new THREE.SkinnedMesh(kit.eyes, kit.eyeMat); this.eyes.bind(this.skeleton); this.eyes.frustumCulled = false;
+    if (this.skeleton.rig) this.mesh.bindMode = this.eyes.bindMode = THREE.DetachedBindMode;
+    // Le tri du rendu peut utiliser la sphère du kit partagé, sans calculer
+    // la position de chaque sommet au premier affichage de chaque zombie.
+    this.mesh.boundingSphere = kit.geo.boundingSphere.clone();
+    this.eyes.boundingSphere = kit.eyes.boundingSphere.clone();
     this.root.add(this.mesh, this.eyes);
     this.rest = {}; for (const [n, bn] of Object.entries(this.bones)) this.rest[n] = bn.position.clone();
     for (const s of ["stAL", "stAR", "stLL", "stLR", "stNeck"]) this.bones[s]?.scale.setScalar(1e-4);
@@ -250,6 +273,7 @@ export class ZombieModel {
   }
   /** Membre arraché : l'os est réduit à rien, le moignon apparaît. */
   setLost(mask) {
+    this.skeleton.dirty = true;
     const was = this.lost; this.lost |= mask;
     for (const [bit, bone, st] of [[LB.al, "armL", "stAL"], [LB.ar, "armR", "stAR"], [LB.ll, "thighL", "stLL"], [LB.lr, "thighR", "stLR"]]) {
       if (!(this.lost & bit) || !this.bones[bone]) continue;
@@ -258,10 +282,19 @@ export class ZombieModel {
     if (this.lost & LB.al && this.bow) this.bow.visible = false;
     return this.lost & ~was;
   }
-  hideHead() { if (this.headGone || !this.bones.neck) return; this.headGone = true; this.bones.neck.scale.setScalar(1e-4); this.bones.stNeck?.scale.setScalar(1); }
-  hideUpper() { if (this.upperGone || !this.bones.spine) return; this.upperGone = true; this.bones.spine.scale.setScalar(1e-4); this.bones.stLL?.scale.setScalar(1e-4); }
+  hideHead() { if (this.headGone || !this.bones.neck) return; this.headGone = true; this.skeleton.dirty = true; this.bones.neck.scale.setScalar(1e-4); this.bones.stNeck?.scale.setScalar(1); }
+  hideUpper() { if (this.upperGone || !this.bones.spine) return; this.upperGone = true; this.skeleton.dirty = true; this.bones.spine.scale.setScalar(1e-4); this.bones.stLL?.scale.setScalar(1e-4); }
   /** Position monde d'un os (pour les effets et les morceaux détachés). */
-  bonePos(name, out = new THREE.Vector3()) { const b = this.bones[name]; if (!b) return out.copy(this.root.position); b.updateWorldMatrix(true, false); return out.setFromMatrixPosition(b.matrixWorld); }
+  boneMatrix(b) {
+    b.updateWorldMatrix(true, false);
+    if (!this.skeleton.rig) return b.matrixWorld;
+    this.root.updateWorldMatrix(true, false);
+    return M4.multiplyMatrices(this.root.matrixWorld, b.matrixWorld);
+  }
+  bonePos(name, out = new THREE.Vector3()) {
+    const b = this.bones[name];
+    return b ? out.setFromMatrixPosition(this.boneMatrix(b)) : out.copy(this.root.position);
+  }
   dispose() { this.root.removeFromParent(); this.mat.dispose(); this.skeleton.dispose(); this.bow?.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); }
 }
 
@@ -272,6 +305,7 @@ const TMP = {};
 function set(B, name, x = 0, y = 0, z = 0) { const b = B[name]; if (b) b.rotation.set(x, y, z); }
 /** Pose d'un humanoïde. t = temps, A = { phase, speed, st, k (avancée d'une action), seed, lost, crawl, flinch… } */
 export function poseHuman(m, A, dt) {
+  m.skeleton.dirty = true;
   const B = m.bones, P = m.kit.P, s = P.s, type = m.type, st = A.st, w = A.seed, lost = m.lost;
   const crawl = (lost & (LB.ll | LB.lr)) === (LB.ll | LB.lr), limp = !crawl && (lost & (LB.ll | LB.lr)), armlessL = lost & LB.al, armlessR = lost & LB.ar;
   const t = A.t, sin = Math.sin, cos = Math.cos;
@@ -359,6 +393,7 @@ export function poseHuman(m, A, dt) {
   L("handL", [0.2, 0, 0.1]); L("handR", [0.2, 0, -0.1]);
 }
 export function posePig(m, A, dt) {
+  m.skeleton.dirty = true;
   const B = m.bones, t = A.t, st = A.st, sin = Math.sin;
   let body = [0, 0, 0], head = [0.1, 0, 0], jaw = 0.1, legs = [0, 0, 0, 0], lows = [0, 0, 0, 0], bodyY = 0.58, tail = sin(t * 8) * 0.5;
   if (st === ST.WINDUP) { body = [0.12, 0, 0]; head = [0.35, 0, 0]; legs = [-0.6 + sin(t * 16) * 0.5, 0.1, 0.25, 0.25]; jaw = 0.25; bodyY = 0.53; } // gratte le sol
@@ -398,7 +433,7 @@ export class Gore {
   limb(model, key, dir, force = 4) {
     const G = model.kit.gibs[key]; if (!G) return;
     const mesh = new THREE.Mesh(G.geo, model.kit.mat); const b = model.bones[G.bone]; if (!b) return;
-    b.updateWorldMatrix(true, false); b.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale); mesh.scale.set(1, 1, 1); // même si l'os est déjà réduit à zéro
+    model.boneMatrix(b).decompose(mesh.position, mesh.quaternion, mesh.scale); mesh.scale.set(1, 1, 1); // même si l'os est déjà réduit à zéro
     const v = new THREE.Vector3(dir.x * force * (0.6 + Math.random() * 0.6) + (Math.random() - 0.5) * 2, 2.5 + Math.random() * force * 0.6, dir.z * force * (0.6 + Math.random() * 0.6) + (Math.random() - 0.5) * 2);
     const w = new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 14);
     this.gib(mesh, v, w, 7, key === "upper" ? 0.25 : 0.1);
@@ -511,6 +546,7 @@ export class Corpse {
   update(dt) {
     this.t += dt; const m = this.m, root = m.root, B = m.bones;
     if (this.gone) return this.t < 0.1;
+    m.skeleton.dirty = true;
     if (this.crush) { const k = Math.min(1, this.t / 0.12); root.scale.set(1 + 0.4 * k, 1 - 0.85 * k, 1 + 0.4 * k); if (this.t > 5) { root.position.y -= dt * 0.25; return this.t < 7; } return true; }
     if (this.air) { // en vol : vrille / salto autour du bassin, puis il retombe à plat
       this.vel.y -= 18 * dt; root.position.addScaledVector(this.vel, dt);

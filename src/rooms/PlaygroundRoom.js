@@ -133,7 +133,10 @@ class PlaygroundRoom extends Room {
     this.setSimulationInterval(() => {
       const t0 = performance.now(), now = Date.now(), lag = now - this.perf.last - TICK; this.perf.last = now;
       this.tick();
-      const ms = performance.now() - t0, P = this.perf; P.n++; P.sum += ms; P.max = Math.max(P.max, ms); P.lagMax = Math.max(P.lagMax, lag);
+      const ms = performance.now() - t0, P = this.perf;
+      // Si le serveur bloque, deux tirs peuvent être lus au même tour de boucle.
+      if (Math.max(lag, ms) >= 45) this.catchupUntil = Date.now() + TICK;
+      P.n++; P.sum += ms; P.max = Math.max(P.max, ms); P.lagMax = Math.max(P.lagMax, lag);
     }, TICK);
     // avancement des quêtes en direct (quête épinglée, menu Quêtes) : statistiques renvoyées dès qu'elles changent (2 fois par seconde au plus)
     this.clock.setInterval(() => { for (const c of this.clients) { const acc = this.accs.get(c.sessionId); if (!acc) continue;
@@ -423,9 +426,13 @@ class PlaygroundRoom extends Room {
   shotFx(message) {
     // Les traînées tardives sont inutiles. Conserver les dégâts et l'état.
     const except = [];
+    // Le tireur voit déjà le départ. Sur un impact de zombie, zh donne
+    // l'impact et les dégâts. Conserver les rebonds et les impacts de décor.
+    const predicted = this.horde && message.ends.length > 0 &&
+      message.ends.every(e => e.h === "p") && S.def(message.w)?.arch !== "ricochet";
     let legacy = false;
     for (const c of this.clients) {
-      if (c.ref?.bufferedAmount > 32 * 1024) except.push(c);
+      if (c.ref?.bufferedAmount > 32 * 1024 || (predicted && c.compact && c.sessionId === message.sid)) except.push(c);
       else if (!c.compact) legacy = true;
     }
     this.broadcast("shot", legacy ? message : wire.shot(message), { except });
@@ -658,7 +665,9 @@ class PlaygroundRoom extends Room {
     if ((key === "fire" || key === "flame") && cd <= 350) {
       const next = last + cd;
       if (now < next - Math.min(45, cd * 0.42)) return false;
-      this.last.set(id, last ? Math.max(next, now - Math.min(30, cd * 0.20)) : now);
+      const stalled = now <= this.catchupUntil || now - this.perf?.last > TICK + 45;
+      const credit = stalled ? cd : Math.min(30, cd * 0.20);
+      this.last.set(id, last ? Math.max(next, now - credit) : now);
     } else {
       if (now - last < cd * 0.85) return false;
       this.last.set(id, now);
