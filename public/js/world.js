@@ -618,12 +618,19 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   let update = null;
   // hauteur du plus haut toit / objet par case d'1 m : la pluie et la neige s'arrêtent dessus (avant : elles traversaient les bâtiments)
   let roofAt = () => -Infinity;
+  // effets avancés : soleil (ombres de contact, rayons), sol mouillé sous la pluie (carte des toits : sec à l'abri)
+  const fx = scene.userData.fx = { sun, wet: TH.rain ? (TH.rain === "heavy" ? 1 : 0.7) : 0, rays: !TH.rain && !TH.skyColor };
   if (TH.rain || TH.snow) {
     const HF = Math.ceil(MAP.half || 60) + 4, W = HF * 2, top = new Float32Array(W * W).fill(-Infinity);
     for (const c of colliders) { if (c.max.y - c.min.y < 0.05 && c.max.y < 0.3) continue;
       const x0 = Math.max(0, Math.floor(c.min.x + HF)), x1 = Math.min(W - 1, Math.floor(c.max.x + HF - 1e-3)), z0 = Math.max(0, Math.floor(c.min.z + HF)), z1 = Math.min(W - 1, Math.floor(c.max.z + HF - 1e-3));
       for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const k = x * W + z; if (c.max.y > top[k]) top[k] = c.max.y; } }
     roofAt = (x, z) => { const ix = Math.floor(x + HF), iz = Math.floor(z + HF); return ix < 0 || iz < 0 || ix >= W || iz >= W ? -Infinity : top[ix * W + iz]; };
+    if (TH.rain) {
+      const roof = new THREE.DataTexture(top.map(v => Math.max(v, -1000)), W, W, THREE.RedFormat, THREE.FloatType);
+      roof.minFilter = roof.magFilter = THREE.NearestFilter; roof.needsUpdate = true;
+      Object.assign(fx, { roof, roofHalf: HF, roofSize: W });
+    }
   }
   // Les précipitations restent calculées contre les toits. Plafonner les
   // transferts de sommets par seconde sur les machines à très haut FPS.
@@ -752,6 +759,7 @@ export function buildLobbyStage() {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 6), strip);
     m.position.set(i * 1.6, 3, -7 - Math.abs(i) * 0.4); scene.add(m);
   }
+  scene.userData.fx = { sun: key }; // effets avancés : ombres de contact vers la lumière principale
   return { scene, ring, key, fill };
 }
 

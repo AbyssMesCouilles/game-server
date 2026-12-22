@@ -1653,7 +1653,7 @@ export class PlaygroundGame {
     this.danceStop?.(); for (const r of this.remotes.values()) { r.danceStop?.(); r.char.dispose(); r.tag.remove(); }
     this.disposeArsenal();
     for (const o of this.npcs?.values() || []) { o.char.dispose(); if (o.prop) { o.prop.dispose?.(); o.prop.root.removeFromParent(); o.prop.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); } } this.npcs?.clear();
-    this.ambient?.dispose(); this.ambient = null;
+    this.ambient?.dispose(); this.ambient = null; this.scene.userData.fx?.roof?.dispose();
     this.remotes.clear(); this.ragdolls.clear(); this.me.dispose(); this.fx.clear();
     for (const t of Object.values(this.fx.tex || {})) t.dispose?.(); this.fx.boxGeo?.dispose(); // textures des effets : recréées à chaque partie (fuite avant)
     this.field.dispose(); this.pickups.clear();

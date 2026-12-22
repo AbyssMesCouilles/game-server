@@ -61,7 +61,11 @@ function renderSettings() {
     // effets avancés (PC puissant) : l'interrupteur débloque leurs réglages
     sec("Effets avancés") + tog("fxOn", "Effets avancés", "PC puissant : relief et lumières plus réalistes, plus lourd") +
     (settings.fxOn ? fxSeg("fxAo", "Occlusion ambiante", "ombre de contact : coins, dessous des objets, entre les personnages", [["off", "Désactivée"], ["low", "Basse"], ["medium", "Moyenne"], ["high", "Haute"], ["ultra", "Ultra"]]) +
-      fxSeg("fxBloom", "Halo lumineux", "lumières, néons, explosions", [["off", "Désactivé"], ["high", "Haut"], ["ultra", "Ultra"]]) : "");
+      fxSeg("fxShadows", "Ombres de contact", "rayons lancés vers le soleil : petits détails, pieds, objets posés", [["off", "Désactivées"], ["high", "Hautes"], ["ultra", "Ultra"]]) +
+      fxSeg("fxRefl", "Sol mouillé et reflets", "cartes de pluie : flaques, ronds de pluie, reflets des lumières", [["off", "Désactivés"], ["high", "Hauts"], ["ultra", "Ultra"]]) +
+      fxSeg("fxBloom", "Halo lumineux", "lumières, néons, explosions", [["off", "Désactivé"], ["high", "Haut"], ["ultra", "Ultra"]]) +
+      tog("fxFlare", "Reflets d'objectif", "lens flare : lumières vives, explosions, soleil", settings.fxFlare !== false) +
+      tog("fxRays", "Rayons de soleil", "cartes au ciel dégagé, face au soleil", settings.fxRays !== false) : "");
   $("stab-game").innerHTML = sec("Interface") + tog("uiAnim", "Animations de l'interface", "transitions entre les menus", settings.uiAnim !== false) +
     sec("Écran") +
     `<div class="set-row"><label>Plein écran <span class="muted">(F11)</span></label><button class="toggle ${settings.fullscreen ? "on" : ""}" data-key="fullscreen"></button></div>` +
@@ -149,7 +153,7 @@ export function initSettingsUI() {
     if (t.parentElement?.dataset.gfx) { const k = t.parentElement.dataset.gfx; settings.gfx = { ...(settings.gfx || {}), [k]: t.dataset.v }; saveSettings("gfx"); renderSettings(); audio.play("click"); return; }
     if (t.parentElement?.dataset.key === "quality") { settings.quality = t.dataset.v; settings.gfx = null; saveSettings("quality"); renderSettings(); audio.play("click"); return; } // préréglage : tous les réglages suivent
     if (t.parentElement?.classList.contains("seg")) { const k = t.parentElement.dataset.key; settings[k] = k === "fpsCap" || k === "fpsRefresh" || k === "lobbyFps" ? Number(t.dataset.v) : t.dataset.v; saveSettings(t.parentElement.dataset.key); renderSettings(); audio.play("click"); return; }
-    if (t.classList.contains("toggle")) { settings[t.dataset.key] = t.dataset.key === "uiAnim" ? settings.uiAnim === false : t.dataset.key === "aa" ? !(settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa) : t.dataset.key === "dynRes" ? settings.dynRes === false : !settings[t.dataset.key]; saveSettings(t.dataset.key); renderSettings(); audio.play("click"); return; }
+    if (t.classList.contains("toggle")) { settings[t.dataset.key] = t.dataset.key === "uiAnim" ? settings.uiAnim === false : t.dataset.key === "aa" ? !(settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa) : ["dynRes", "fxFlare", "fxRays"].includes(t.dataset.key) ? settings[t.dataset.key] === false : !settings[t.dataset.key]; saveSettings(t.dataset.key); renderSettings(); audio.play("click"); return; }
     if (t.classList.contains("keybind")) { listen(t); audio.play("click"); return; }
     if (t.id === "resetBinds") { settings.binds = { ...DEFAULT_BINDS }; saveSettings("binds"); renderSettings(); audio.play("back"); return; }
     if (t.id === "settingsClose") closeSettings();
