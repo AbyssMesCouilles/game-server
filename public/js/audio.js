@@ -706,8 +706,74 @@ class AudioEngine {
     return this.rv;
   }
 
+  // ---------- Musique de lancement (écran de connexion) : composition originale, générée en direct ----------
+  // Ré mineur, 96 BPM. Intro : nappe qui monte, souffle qui grimpe, gros coup sourd. Puis arpèges, basse, batterie et un
+  // thème héroïque ; boucle de 8 mesures. S'efface quand la musique du salon prend le relais.
+  startLaunch() {
+    if (!this.ctx || this.launchOn || settings.lobbyMusic === false) return;
+    this.launchOn = true; const ctx = this.ctx, t = ctx.currentTime;
+    this.launchBus = ctx.createGain(); this.launchBus.gain.value = 0.0001; this.launchBus.connect(this.music);
+    this.launchBus.gain.setTargetAtTime(1.35, t, 0.4);
+    this.lDly = ctx.createDelay(1); this.lDly.delayTime.value = 60 / 96 * 0.75;
+    const fb = ctx.createGain(); fb.gain.value = 0.32; const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 3000;
+    this.lDly.connect(lp).connect(fb).connect(this.lDly); lp.connect(this.launchBus);
+    if (!this.noiseBuf) { const b = this.noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    this.lStep = 0; this.lNext = t + 0.15;
+    this.lTimer = setInterval(() => { const spb = 60 / 96 / 4; while (this.lNext < this.ctx.currentTime + 0.2) { this.launchStep(this.lStep, this.lNext, spb); this.lStep++; this.lNext += spb; } }, 25);
+  }
+  stopLaunch(fade = 1.6) {
+    if (!this.launchOn) return; this.launchOn = false;
+    const bus = this.launchBus, t = this.ctx.currentTime; bus.gain.cancelScheduledValues(t); bus.gain.setTargetAtTime(0.0001, t, fade / 4);
+    clearInterval(this.lTimer); setTimeout(() => bus.disconnect(), fade * 1000 + 600);
+  }
+  launchStep(step, t, spb) {
+    const ctx = this.ctx, bus = this.launchBus, mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+    // 4 mesures d'intro, puis 8 mesures en boucle
+    const barAbs = Math.floor(step / 16), intro = barAbs < 4, bar = intro ? barAbs : 4 + (barAbs - 4) % 8, s = step % 16;
+    const prog = [[50, 53, 57], [46, 50, 53], [53, 57, 60], [48, 52, 55]]; // Rém, Si♭, Fa, Do
+    const ch = prog[Math.floor(bar / 2) % 4];
+    const env = (g, start, a, peak, dur) => { g.gain.setValueAtTime(0.0001, start); g.gain.exponentialRampToValueAtTime(peak, start + a); g.gain.exponentialRampToValueAtTime(0.0001, start + dur); };
+    const osc = (type, f, start, dur, peak, cutoff, a = 0.005, dest = bus, send = 0) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), fl = ctx.createBiquadFilter(); o.type = type; o.frequency.value = f; fl.type = "lowpass"; fl.frequency.value = cutoff;
+      env(g, start, a, peak, dur); o.connect(fl).connect(g); g.connect(dest); if (send) { const sg = ctx.createGain(); sg.gain.value = send; g.connect(sg).connect(this.reverb); }
+      o.start(start); o.stop(start + dur + 0.05); return o;
+    };
+    const noise = (start, dur, peak, type, freq, q = 1) => { const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); n.buffer = this.noiseBuf; f.type = type; f.frequency.value = freq; f.Q.value = q; env(g, start, 0.003, peak, dur); n.connect(f).connect(g).connect(bus); n.start(start); n.stop(start + dur + 0.05); return f; };
+    const kick = (start, peak = 0.9) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(150, start); o.frequency.exponentialRampToValueAtTime(42, start + 0.13); env(g, start, 0.003, peak, 0.38); o.connect(g).connect(bus); o.start(start); o.stop(start + 0.45); };
+    // nappe : 2 mesures par accord, 3 voix désaccordées, filtre qui s'ouvre pendant l'intro
+    if (s === 0 && bar % 2 === 0) for (const n of ch) for (const det of [-9, 0, 9]) {
+      const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter(), dur = spb * 32; o.type = "sawtooth"; o.frequency.value = mtof(n); o.detune.value = det;
+      f.type = "lowpass"; f.frequency.setValueAtTime(intro ? 300 + barAbs * 250 : 1300, t); f.frequency.linearRampToValueAtTime(intro ? 600 + barAbs * 300 : 1700, t + dur);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.03, t + 1.2); g.gain.setValueAtTime(0.03, t + dur - 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.6);
+      o.connect(f).connect(g); g.connect(bus); const sg = ctx.createGain(); sg.gain.value = 0.5; g.connect(sg).connect(this.reverb); o.start(t); o.stop(t + dur + 0.7);
+    }
+    if (intro) {
+      if (step === 0) { kick(t, 1); osc("sine", 41, t, 2.6, 0.5, 200, 0.01); noise(t, 1.4, 0.12, "lowpass", 500); } // coup sourd du départ
+      if (barAbs === 0 && s === 0) { const f = noise(t, spb * 64, 0.05, "bandpass", 300, 2); f.frequency.exponentialRampToValueAtTime(5000, t + spb * 63); } // souffle qui monte
+      if (barAbs === 3 && s >= 8 && s % 2 === 0) noise(t, 0.05, 0.05 + s * 0.006, "highpass", 6000); // roulement avant l'entrée
+      return;
+    }
+    if (bar === 4 && s === 0) { kick(t, 1); osc("sine", 41, t, 1.8, 0.45, 200, 0.01); } // entrée
+    // basse : croches, sur la fondamentale
+    if (s % 2 === 0) osc("sawtooth", mtof(ch[0] - 24), t, spb * 1.6, s % 4 === 0 ? 0.16 : 0.1, 420);
+    // arpèges : doubles croches qui montent sur l'accord (deux octaves), avec écho
+    { const seq = [0, 1, 2, 3, 4, 5, 4, 3], tones = [ch[0], ch[1], ch[2], ch[0] + 12, ch[1] + 12, ch[2] + 12], n = tones[seq[s % 8]] + 12;
+      osc("square", mtof(n), t, spb * 0.9, 0.028, 2600, 0.004, bus); const g = ctx.createGain(); g.gain.value = 0.5; }
+    if (s % 4 === 0) { const o = osc("square", mtof(ch[[0, 1, 2, 1][(s / 4) | 0]] + 24), t, spb * 0.8, 0.012, 3200, 0.004, this.lDly); }
+    // batterie : grosse caisse sur les temps, caisse claire sur 2 et 4 (à partir de la 3e mesure), charleston
+    if (s % 4 === 0) kick(t, 0.75);
+    if ((s === 4 || s === 12) && bar >= 6) { noise(t, 0.2, 0.16, "bandpass", 1900, 0.8); osc("triangle", 190, t, 0.12, 0.08, 1200); }
+    if (s % 2 === 1) noise(t, 0.035, 0.035, "highpass", 7500);
+    // thème héroïque sur les 4 dernières mesures de la boucle
+    if (bar >= 8) {
+      const theme = { 8: [[0, 69, 6], [6, 67, 2], [8, 65, 4], [12, 64, 4]], 9: [[0, 62, 8], [8, 65, 4], [12, 69, 4]], 10: [[0, 72, 6], [6, 70, 2], [8, 69, 4], [12, 65, 4]], 11: [[0, 67, 12], [12, 69, 4]] }[bar] || [];
+      for (const [at, n, len] of theme) if (s === at) { const o = osc("sawtooth", mtof(n), t, spb * len * 0.95, 0.05, 2400, 0.03, bus, 0.4); const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5.5; lg.gain.value = 6; lfo.connect(lg).connect(o.detune); lfo.start(t + 0.15); lfo.stop(t + spb * len); }
+    }
+  }
+
   // ---------- Musique du lobby (synthwave calme, générée) ----------
   startMusic() {
+    this.stopLaunch(); // la musique de lancement s'efface, celle du salon prend le relais
     if (!this.ctx || this.musicOn) return;
     this.musicOn = true;
     const t = this.ctx.currentTime;

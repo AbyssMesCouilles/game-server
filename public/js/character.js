@@ -6,7 +6,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { makeItem } from "./items.js";
 import { specialTracks, DROP } from "./specialTracks.js";
-import { faceTarget, easeFace, applyFace, newFace, EXPR } from "./faces.js";
+import { faceTarget, easeFace, applyFace, newFace, EXPR, idleFace } from "./faces.js";
 import { stageEffects, stagePose } from "./stageEmotes.js";
 import WDATA from "../../shared/weapons.json";
 const WDEF = WDATA.weapons;
@@ -965,11 +965,15 @@ export class Character {
   /** Visage (skins qui en ont un) : expression de l'emote en cours ou du soin, clignements. Hors emote en partie, rien
    *  n'est calculé (visage neutre, aucun coût) ; au salon (perso.blinks), les yeux clignent naturellement. */
   updateFace(dt) {
-    const F = this.model.face, o = this.overlay, heal = this.healPoseCur?.mouth || 0;
-    const live = !!o || heal > 0 || (this.blinks && !this.lod);
+    const F = this.model.face, o = this.overlay, heal = this.healPoseCur?.mouth || 0, t0 = F.t || 0;
+    // réaction en cours (douleur, sourire en coin…), sinon l'état du corps (mort, sprint, escalade, visée)
+    const mood = F.mood && t0 < F.moodUntil ? F.mood : null;
+    const body = this.ragdoll ? "dead" : mood || (this.state === "sprint" || this.state === "climb" || this.state === "ladder" ? "effort" : this.aiming ? "focus" : null);
+    const live = !!o || heal > 0 || !!body || ((this.blinks || this.faceNear) && !this.lod);
     if (!live && !F.busy) return;
-    const cur = F.cur ||= newFace(), t = (F.t = (F.t || 0) + dt);
-    const rest = easeFace(cur, o ? faceTarget(o.id, o.t, o.hit || 0, DROP) : EXPR.neutral, Math.min(1, dt * 12));
+    const cur = F.cur ||= newFace(), t = (F.t = t0 + dt);
+    const tgt = o ? faceTarget(o.id, o.t, o.hit || 0, DROP) : body ? EXPR[body] : live ? idleFace(F, t) : EXPR.neutral;
+    const rest = easeFace(cur, tgt, Math.min(1, dt * (body === "pain" ? 24 : 12)));
     // clignement toutes les 2 à 6 s (0,14 s)
     if (live && (F.blinkAt == null || t > F.blinkAt + 0.14)) F.blinkAt = t + (F.blinkAt == null ? 1 : 2) + Math.random() * 4;
     const blink = live && t > F.blinkAt ? Math.sin(Math.min(1, (t - F.blinkAt) / 0.14) * Math.PI) : 0;
@@ -1092,6 +1096,8 @@ export class Character {
       this.roidFx = new THREE.Sprite(new THREE.SpriteMaterial({ map: ROID_TEX, color: 0xff2a1a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.18 })); this.roidFx.scale.set(1.5, 2.1, 1); this.roidFx.position.y = 1.05; this.root.add(this.roidFx); }
   }
   applyRoid() { if (!this.roidOn || !this.bones) return; for (const [n, x, y, z] of ROID_BONES) this.bones[n]?.scale.set(x, y, z); if (this.roidFx) this.roidFx.material.opacity = 0.12 + 0.07 * Math.sin(performance.now() / 120); }
+  /** Réaction passagère du visage (douleur, sourire en coin, cri…), pendant secs secondes. */
+  setMood(id, secs = 0.8) { const F = this.model?.face; if (!F || !EXPR[id]) return; F.mood = id; F.moodUntil = (F.t || 0) + secs; F.busy = true; }
   setAimPitch(p) { this.aimPitch = p; }
   setAiming(on) { this.aiming = on; }
   /** Direction du déplacement par rapport au regard (radians) : jambes orientées dans le sens de la marche, buste vers l'avant. */

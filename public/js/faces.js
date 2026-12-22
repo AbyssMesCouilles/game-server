@@ -32,7 +32,25 @@ export const EXPR = {
   pout: E({ eye: [0.6, 0.6], up: [0.3, 0.3], open: 0.12, wide: 0.5, smile: 0.1 }),
   robot: E({ eye: [1.15, 1.15], smile: 0, open: 0, wide: 1.2 }),
   zombie: E({ eye: [0.6, 0.6], up: [-0.2, -0.2], knit: 0.3, open: 0.55, wide: 0.9, smile: -0.2, gy: -0.3 }),
+  // réactions en partie
+  pain: E({ eye: [0.18, 0.28], up: [-0.25, 0.1], knit: 0.95, open: 0.5, wide: 1.25, smile: -0.7 }),     // touché
+  focus: E({ eye: [0.6, 0.66], up: [-0.18, -0.12], knit: 0.5, smile: -0.08, wide: 0.85 }),               // en visée
+  smirk: E({ eye: [0.78, 0.86], up: [0.05, 0.4], smile: 0.65, wide: 1.05, gx: 0.25 }),                    // après un kill
+  shout: E({ eye: [0.72, 0.72], up: [-0.3, -0.3], knit: 0.85, open: 0.8, wide: 1.1, smile: -0.35 }),
+  dead: E({ eye: [0.02, 0.02], up: [0.1, 0.1], knit: -0.2, open: 0.32, wide: 0.9, smile: -0.25 }),
 };
+
+/** Visage au calme, vivant : regard qui bouge par petites saccades, sourcils qui se lèvent parfois, léger sourire qui
+ *  va et vient, bouche qui suit la respiration (tout est tiré au hasard, propre à chaque visage). */
+export function idleFace(F, t) {
+  const I = F.idle ||= { next: 0, gx: 0, gy: 0, upT: -1, smile: 0.06, f: E({}) };
+  if (t > I.next) {
+    I.next = t + 0.6 + Math.random() * 2.4; I.gx = (Math.random() - 0.5) * 0.9; I.gy = (Math.random() - 0.5) * 0.5;
+    if (Math.random() < 0.22) I.upT = t + 0.5 + Math.random() * 0.6; I.smile = Math.random() < 0.3 ? 0.28 : 0.05;
+  }
+  const f = I.f; f.gx = I.gx; f.gy = I.gy; f.up[0] = f.up[1] = t < I.upT ? 0.4 : 0; f.smile = I.smile; f.open = 0.025 + 0.025 * Math.sin(t * 1.6);
+  return f;
+}
 
 // Emote → expression (une fonction quand le visage change pendant l'emote)
 const at = (t, a, b) => t >= a && t < b;

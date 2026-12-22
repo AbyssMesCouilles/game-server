@@ -128,7 +128,8 @@ fn main() {
                 "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion \
                  --ignore-gpu-blocklist --enable-gpu-rasterization --enable-zero-copy \
                  --disable-background-timer-throttling --disable-renderer-backgrounding \
-                 --disable-backgrounding-occluded-windows --force_high_performance_gpu",
+                 --disable-backgrounding-occluded-windows --force_high_performance_gpu \
+                 --autoplay-policy=no-user-gesture-required",
             );
             if !vsync {
                 // VSync coupée : images illimitées (la limite de FPS du jeu s'applique ensuite)

@@ -136,6 +136,8 @@ function launchStep(label, percent) {
 }
 (async () => {
   initSettingsUI(); initModsUI();
+  try { audio.init(); audio.startLaunch(); } catch {} // musique de lancement (navigateur : elle démarre au premier clic)
+  if (audio.ctx?.state === "suspended") addEventListener("pointerdown", () => audio.ctx.resume(), { once: true, capture: true });
   $("splashVersion").textContent = "Version " + PATCH.version;
   launchStep("Chargement des personnages", 8);
   await Promise.all([loadMapData(), loadCharacterAssets(p => launchStep("Chargement des personnages", 8 + Math.round(p * 42)))]);
@@ -1753,7 +1755,7 @@ addEventListener("mouseup", () => { if (lobbyDrag.on) { lobbyDrag.on = false; do
 // ---------- Souris capturée / clavier ----------
 // ?debug dans l'adresse : joue sans capture de la souris (tests) et expose window.__dbg
 const DEBUG = new URLSearchParams(location.search).has("debug");
-if (DEBUG) window.__dbg = { makeItem, renderer, seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, get lobbyChar() { return lobbyChar; }, get postfx() { return postfx; }, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
+if (DEBUG) window.__dbg = { makeItem, renderer, audio, seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, get lobbyChar() { return lobbyChar; }, get postfx() { return postfx; }, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
   // photo « vue drone » d'une carte (outil de dev : envoyée au serveur local qui l'enregistre en JPEG)
   async drone(id, variant = null) {
     const M = await loadMapData(id, variant), w = getWorld(renderer, M), sc = w.scene, half = M.half || 40;

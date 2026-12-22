@@ -77,7 +77,7 @@ export class PlaygroundGame {
     this.remotes = new Map(); this.ragdolls = new Map();
 
     // Joueur local
-    this.me = new Character();
+    this.me = new Character(); this.me.faceNear = true;
     this.scene.add(this.me.root);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3();
     this.yaw = 0; this.pitch = -0.15; this.facing = 0;
@@ -289,7 +289,7 @@ export class PlaygroundGame {
         p.onChange(() => {
           if (p.skin && this.me.skin !== p.skin) this.me.setSkin(p.skin);
           if (p.mhp && p.mhp !== this.mhp) { this.mhp = p.mhp; this.updateHpUi(true); }
-          if (p.hp !== this.hp) { this.hp = p.hp; this.updateHpUi(); }
+          if (p.hp !== this.hp) { if (p.hp < this.hp && p.hp > 0) this.me.setMood?.("pain", 0.7); this.hp = p.hp; this.updateHpUi(); }
           if (!!p.adr !== !!this.me.adrenOn) this.me.setAdren(p.adr);
           if (!!p.roid !== !!this.me.roidOn) this.me.setRoid?.(p.roid);
           if (p.sh !== this.sh) { const hit = p.sh < (this.sh || 0); this.sh = p.sh; this.updateShieldUi(hit); }
@@ -340,6 +340,7 @@ export class PlaygroundGame {
         if (r.hp !== p.hp || r.mhp !== p.mhp) {
           r.hp = p.hp; r.mhp = p.mhp;
           hpBar.style.width = Math.min(100, p.hp / (p.mhp || 100) * 100) + "%";
+          if (p.hp < (r.faceHp ?? p.hp) && p.hp > 0) r.char.setMood?.("pain", 0.7); r.faceHp = p.hp; // grimace quand il est touché
         }
         if (!!p.adr !== !!r.char.adrenOn) { r.char.setAdren(p.adr); r.tag.classList.toggle("adren", !!p.adr); }
         if (!!p.roid !== !!r.char.roidOn) r.char.setRoid?.(p.roid);
@@ -444,6 +445,8 @@ export class PlaygroundGame {
     imp.y = Math.max(imp.y, 3.2);
     if (imp.length() > 13) imp.setLength(13); // armes énormes (Nan Midas) : pas de corps qui part en vrille (ni la caméra)
     const me = this.room.state.players.get(this.sid);
+    // le tueur esquisse un sourire en coin
+    if (!m.self && m.killer) { if (me && m.killer === me.name) this.me.setMood?.("smirk", 1.6); else for (const r of this.remotes.values()) if (r.state?.name === m.killer) { r.char.setMood?.("smirk", 1.6); break; } }
     if (m.victimSid === this.sid) {
       this.dead = true; this.climb = this.mantle = null; this.crouching = false; this.closeWheel(false); this.cancelHeal(true);
       audio.play("death");
@@ -1404,7 +1407,7 @@ export class PlaygroundGame {
       // hors de l'écran : on ne calcule pas le squelette (gros gain de FPS)
       sphere.center.set(root.position.x, root.position.y + 1, root.position.z);
       const visible = ragging || this.frustum.intersectsSphere(sphere);
-      root.visible = visible;
+      root.visible = visible; r.char.faceNear = visible && root.position.distanceToSquared(this.camera.position) < 196;
       // mode performance : les joueurs lointains sont animés une image sur deux (le temps est cumulé, rien ne ralentit)
       r.accDt = (r.accDt || 0) + dt; r.accMove = (r.accMove || 0) + moved;
       // joueurs lointains animés moins souvent (le temps est cumulé : rien ne ralentit) : 1 image sur 2 au-delà de 25 m, 1 sur 3 au-delà de 45 m
@@ -1456,7 +1459,7 @@ export class PlaygroundGame {
         o.speed = before.distanceTo(root.position) / Math.max(dt, 1e-3);
       }
       sphere.center.set(root.position.x, root.position.y + 1, root.position.z);
-      const vis = rag || this.frustum.intersectsSphere(sphere); root.visible = vis;
+      const vis = rag || this.frustum.intersectsSphere(sphere); root.visible = vis; o.char.faceNear = vis && root.position.distanceToSquared(this.camera.position) < 196;
       o.acc = (o.acc || 0) + dt;
       const d2 = root.position.distanceToSquared(this.camera.position), every = rag ? 1 : d2 > 1600 ? 3 : d2 > 400 ? 2 : 1;
       if (o.act && !o.char.overlay && !o.state.dead) o.char.playEmote(o.act, o.walkAct); // les actions durent : on relance l'animation
