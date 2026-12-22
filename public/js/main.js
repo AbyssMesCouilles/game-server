@@ -25,6 +25,7 @@ import PATCH from "../../shared/patchnotes.json";
 import DCH from "../../shared/decharge.js";
 import { itemIcon, coatSwatchCss } from "./items.js";
 import { LOADINGS, loadingArt, hasScene } from "./loadscreens.js";
+import { compileOffscreen, warmVariants } from "./warmup.js";
 import { cacheGet, cachePut } from "./diskcache.js";
 import { BANNERS, TAGS, PRAR_COL, PRAR_NAME, bannerStyle, tagHtml, pfpHtml, shrinkImage, initSpotify, spotifyAvailable, spotifyLinked, spotifyStatus, setLocalCover, linkSpotify, unlinkSpotify, esc as pesc } from "./profile.js";
 
@@ -115,12 +116,17 @@ let leavingGame = false, selectedMode = "playground";
   lobby = buildLobbyStage();
   lobbyChar = new Character(); lobbyChar.root.rotation.y = -0.35; lobby.scene.add(lobbyChar.root);
   applyGraphics();
+  // shaders du salon compilés en parallèle pendant la connexion (avant : ~135 ms d'image figée au premier affichage)
+  const lobbyShaders = renderer.compileAsync ? renderer.compileAsync(lobby.scene, camera).catch(() => {}) : null;
   // connexion au serveur PENDANT le chargement : sauvegarde et cosmétiques déjà appliqués quand on arrive au salon
   await serverPick; renderServerChip();
   if (net.savedName) { $("splashStatus").textContent = "Connexion au serveur…"; earlyConnect = connect(net.savedName, true); await Promise.race([meReady, new Promise(r => setTimeout(r, 8000))]); }
+  await Promise.race([lobbyShaders, new Promise(r => setTimeout(r, 3000))]);
   $("splashStatus").textContent = "Prêt";
   show("splashBtn");
   driveFrames();
+  // skins et revêtements à essayer au casier : compilés en fond (~45 ms de préparation, juste après l'affichage du bouton)
+  (window.requestIdleCallback || setTimeout)(() => warmVariants(renderer, lobby.scene, camera), { timeout: 400 });
 })();
 
 $("splashBtn").onclick = () => {
@@ -302,7 +308,7 @@ async function connect(name, silent = false) {
       meResolve();
       if (state === "game" && game) { refreshSkx(); game.buildWheel(); renderPin(); if (panelOpen()) renderEscPass(); return; }
       $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
-      lobbyChar?.setSkin(previewSkin || me.skin); lobbyChar?.setBag(me.bag); renderSkins(); renderQuests(); renderEmoteLocker(); renderBags(); renderCoats(); renderShop(); renderPin(); if (myNp && !npSent) setNp(myNp); if (profileView?.mine && !profileView.edit) renderProfile(); if (!$("tab-skins").classList.contains("hidden")) renderLocker(); game?.buildWheel();
+      lobbyChar?.setSkin(previewSkin || me.skin); lobbyChar?.setBag(me.bag); renderSkinDetail(); renderQuests(); renderShop(); renderPin(); if (myNp && !npSent) setNp(myNp); if (profileView?.mine && !profileView.edit) renderProfile(); if (!$("tab-skins").classList.contains("hidden")) renderLocker(); game?.buildWheel();
       if (me.loading && hasScene(me.loading)) loadingArt(me.loading, renderer); // prêt avant la prochaine partie
       refreshSkx(); renderEscPass(); paintBadges(); if (!$("tab-pass").classList.contains("hidden")) renderPass(); if (!$("tab-skills").classList.contains("hidden")) renderSkillsTab();
       const seen = Number(localStorage.getItem("proto.questsSeen") || 0), nq = (me.quests || []).length;
@@ -315,7 +321,7 @@ async function connect(name, silent = false) {
     room.onMessage("lobby:emote", m => { const lm = lobbyMembers.get(m.id); if (lm && EMOTES.some(e => e.id === m.emote)) lm.char.playEmote(m.emote); });
     room.onMessage("party", p => { party = p; if (p.leader === net.me?.id && p.dsel && selectedMode !== "decharge") net.social?.send("party:dsel", { off: true }); if (p.leader !== net.me?.id) { if (p.dsel) { selectedMode = "decharge"; dchSel = p.dsel; } else if (selectedMode === "decharge") selectedMode = "playground"; } refreshParty(); refreshFriends(); syncLobbyMembers(); renderMode(); setLobbyHologram(); });
     room.onMessage("shop", d => { shop = d; if (net.me) net.me.coins = d.coins; renderShop(); });
-    room.onMessage("shop:bought", () => { renderShop(); renderSkins(); renderBags(); renderCoats(); });
+    room.onMessage("shop:bought", () => { renderShop(); renderSkinDetail(); });
     room.onMessage("vote", v => { vote = v; renderVote(); if (v) audio.play("notify"); });
     room.onMessage("vote:done", async r => { // le chef crée la partie avec le résultat ; les autres sont envoyés dedans (party:goto)
       vote = null; renderVote();
@@ -395,7 +401,7 @@ function enterLobby() {
   state = "lobby"; show("lobby"); show("hud", false); document.body.classList.remove("menu-open", "ingame"); show("musicBtn"); paintMusicBtn();
   audio.stopAmbience(); audio.startMusic();
   net.setStatus("lobby"); try { net.social?.send("me:get"); } catch {}
-  renderSkins(); refreshParty(); requestPublic(); syncLobbyMembers(); preloadSelectedMap();
+  renderSkinDetail(); refreshParty(); requestPublic(); syncLobbyMembers(); preloadSelectedMap();
   if (settings.seenPatch !== PATCH.version) setTimeout(() => { if (state === "lobby" && $("patchModal").classList.contains("hidden")) openPatch(); }, 1500); // notes de la mise à jour, une fois
   if (pendingMove) { const m = pendingMove; pendingMove = null; setTimeout(() => switchServer(m.server, m.leader ? m : null), 400); }
   renderServerChip();
@@ -413,7 +419,7 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   if (t.dataset.tab !== "shop" && t.dataset.tab !== "skins" && t.dataset.tab !== "pass") { lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; } // l'emote d'essai s'arrête quand on quitte la boutique / le casier / le passe
   if (t.dataset.tab === "shop") { net.social?.send("shop:get"); } else if (shopSel) { shopSel = null; show("shopDetail", false); lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); }
   if (t.dataset.tab === "quests") { renderQuests(); try { localStorage.setItem("proto.questsSeen", String((net.me?.quests || []).length)); } catch {} show("questsBadge", false); }
-  if (t.dataset.tab !== "skins") { previewSkin = null; lobbyChar?.setSkin(net.me?.skin || "default"); renderSkins(); }
+  if (t.dataset.tab !== "skins") { previewSkin = null; lobbyChar?.setSkin(net.me?.skin || "default"); renderSkinDetail(); }
 });
 $("playerChip").onclick = () => { audio.play("click"); openMyProfile(); };
 // ---------- Vitrine 3D : bannière ou tag qui flotte à côté du perso (casier, boutique) ----------
@@ -712,21 +718,11 @@ function refreshParty() {
   btn.textContent = party.roomId ? "REJOINDRE LA PARTIE" : mine?.ready ? (many ? `PRÊT ✓  ${nReady}/${party.members.length} — ANNULER` : "PRÊT ✓") : many ? `PRÊT (${nReady}/${party.members.length})` : (selectedMode !== "playground" && selectedMode !== "decharge" ? "LANCER LE VOTE" : "JOUER");
 }
 
-// ---------- Skins : aperçu sur ton perso, "Sélectionner" seulement si débloqué ----------
+// ---------- Skins : fiche du skin essayé (casier), "Sélectionner" seulement si débloqué ----------
 let previewSkin = null;
-const LOCK = `<svg class="lock" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>`;
-const hex = c => "#" + c.toString(16).padStart(6, "0");
-function renderSkins() {
-  const grid = $("skinGrid"); grid.innerHTML = "";
+/** Fiche et variantes du skin affiché (la liste des skins est celle du casier). */
+function renderSkinDetail() {
   const owned = net.me?.unlocked?.skins || net.me?.skins || ["default"], equipped = net.me?.skin || "default", shown = previewSkin || equipped;
-  for (const s of SKINS) {
-    if (s.variantOf) continue; // les tenues alternatives sont dans « Modifier »
-    const locked = !owned.includes(s.id), el = document.createElement("button"), fam = id => baseSkinId(SKINS.find(x => x.id === baseSkinId(id))?.variantOf || id);
-    el.className = `skin ${locked ? "locked" : ""} ${fam(equipped) === s.id ? "equipped" : ""} ${fam(shown) === s.id ? "previewing" : ""}`;
-    el.innerHTML = `<div class="art">${skinArt(s.id)}</div>${locked ? LOCK : ""}<div class="skin-name">${s.name}</div><div class="skin-state">${s.id === equipped ? "ÉQUIPÉ" : locked ? "VERROUILLÉ" : "DÉBLOQUÉ"}</div><div class="rar" style="background:${s.rar}"></div>`;
-    el.onclick = () => { audio.play("click"); previewSkin = s.id; lobbyChar?.setSkin(s.id); lobbyChar?.playEmote("victory"); renderSkins(); };
-    grid.appendChild(el);
-  }
   // styles exclusifs du passe (Holographique, Glitch) : valables sur tous les skins possédés
   const ownV = id => owned.includes(id) || (!!skinStyleOf(id) && !!SKIN_STYLES.find(s => s.id === skinStyleOf(id))?.pass && (net.me?.unlocked?.styles || []).includes(skinStyleOf(id)) && owned.includes(baseSkinId(id)));
   const selBase = SKINS.find(s => s.id === baseSkinId(shown)) || SKINS[0], style = skinStyleOf(shown), sel = { id: shown, name: selBase.name + (style ? " — " + SKIN_STYLES.find(x => x.id === style)?.name : "") }, locked = !ownV(shown);
@@ -757,7 +753,7 @@ $("skinVarHelp").onclick = () => {
 };
 $("pinQuest").onclick = () => { if (state !== "lobby") return; document.querySelector('.tab[data-tab="quests"]')?.click(); }; // clic sur la quête épinglée : menu des quêtes
 $("skinVarBtn").onclick = () => { $("skinVariants").classList.toggle("hidden"); audio.play("click"); };
-$("skinVariants").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (!b) return; audio.play("click"); previewSkin = b.dataset.v; lobbyChar?.setSkin(previewSkin); renderSkins(); });
+$("skinVariants").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (!b) return; audio.play("click"); previewSkin = b.dataset.v; lobbyChar?.setSkin(previewSkin); renderSkinDetail(); });
 $("skinSelectBtn").onclick = () => { if (previewSkin) { net.social?.send("skin:select", previewSkin); audio.play("click"); } };
 
 // ---------- Quêtes : progression, récompenses (skins et emotes) ----------
@@ -799,7 +795,8 @@ function skinPortrait(id) {
     const c = new Character(id), [emote, at] = POSES[[...String(id)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % POSES.length];
     c.root.rotation.y = 0.45; sc.add(c.root); c.update(0.016); c.playEmote(emote); for (let t = 0; t < at; t += 0.05) c.update(0.05);
     const cam = new THREE.PerspectiveCamera(27, W / H, 0.1, 30); cam.position.set(0.15, 1.1, 3.95); cam.lookAt(0, 0.96, 0);
-    const old = renderer.getRenderTarget(), oc = renderer.getClearColor(new THREE.Color()), oa = renderer.getClearAlpha(), sm = renderer.shadowMap.enabled;
+    await compileOffscreen(renderer, sc, cam, rt);
+    const old = renderer.getRenderTarget(), oc = renderer.getClearColor(new THREE.Color()), oa = renderer.getClearAlpha();
     renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc, cam);
     const px = new Uint8Array(W * H * 4); renderer.setRenderTarget(old); renderer.setClearColor(oc, oa);
     if (renderer.readRenderTargetPixelsAsync) await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H, px); else renderer.readRenderTargetPixels(rt, 0, 0, W, H, px); // lecture sans bloquer l'image
@@ -1220,15 +1217,15 @@ function coatMap() { return Object.fromEntries(String(net.me?.coat || "").split(
 function lockerItems(cat) {
   const u = net.me?.unlocked || {}, at = net.me?.unlockedAt || {}, list = [];
   const prog = (type, id) => { const q = questForReward(type, id); return q ? { p: Math.min(1, statValue(q.stat) / q.n), how: `${q.name} : ${q.desc} (${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n})`, rank: RANK[q.tier] ?? 2 } : null; };
-  if (cat === "skins") for (const sk of SKINS) { if (sk.variantOf) continue; const q = prog("skin", sk.id), ps = passHow("skin", sk.id); list.push({ id: sk.id, name: sk.name, owned: (u.skins || []).includes(sk.id), rank: RANK[sk.rar] ?? 1, p: q?.p ?? 0, how: ps?.how || (sk.shop ? "Disponible en boutique" : q?.how || ""), at: at["skins:" + sk.id] || 0, art: skinArt(sk.id) }); }
-  if (cat === "bags") for (const b of BAGS) { const q = prog("bag", b.id), ps = passHow("bag", b.id); list.push({ id: b.id, name: b.name, owned: (u.bags || []).includes(b.id), rank: ps?.rank ?? q?.rank ?? shopRank("bag", b.id) ?? (b.shop ? 3 : b.free ? 0 : 1), p: q?.p ?? 0, how: ps?.how || (b.shop ? "Disponible en boutique" : q?.how || ""), at: at["bags:" + b.id] || 0, art: `<span class="sa-ico">${bagIcon(b.id)}</span>` }); }
-  if (cat === "emotes") for (const e of EMOTES) { const q = prog("emote", e.id), ps = passHow("emote", e.id); list.push({ id: e.id, name: e.label, owned: !e.quest || (u.emotes || []).includes(e.id), rank: e.rar === "super" ? 5 : ps?.rank ?? q?.rank ?? (e.shop ? 3 : 0), p: q?.p ?? 0, how: ps?.how || (e.weekly ? "Spéciale de la semaine (boutique)" : e.shop ? "Disponible en boutique" : q?.how || ""), at: at["emotes:" + e.id] || 0, art: `<span class="sa-ico">${e.icon}</span>` }); }
-  if (cat === "loadings") for (const l of LOADINGS) { const q = prog("loading", l.id), ps = passHow("loading", l.id); list.push({ id: l.id, name: l.name, owned: (u.loadings || []).includes(l.id), rank: RANK[l.rar] ?? 1, p: q?.p ?? 0, how: ps?.how || (l.shop ? "Disponible en boutique" : q?.how || ""), at: at["loadings:" + l.id] || 0, art: `<img class="ld-thumb" data-ld="${l.id}" alt="">` }); }
+  if (cat === "skins") for (const sk of SKINS) { if (sk.variantOf) continue; const q = prog("skin", sk.id), ps = passHow("skin", sk.id); list.push({ id: sk.id, name: sk.name, owned: (u.skins || []).includes(sk.id), rank: RANK[sk.rar] ?? 1, p: q?.p ?? 0, how: ps?.how || (sk.shop ? "Disponible en boutique" : q?.how || ""), at: at["skins:" + sk.id] || 0, art: () => skinArt(sk.id) }); }
+  if (cat === "bags") for (const b of BAGS) { const q = prog("bag", b.id), ps = passHow("bag", b.id); list.push({ id: b.id, name: b.name, owned: (u.bags || []).includes(b.id), rank: ps?.rank ?? q?.rank ?? shopRank("bag", b.id) ?? (b.shop ? 3 : b.free ? 0 : 1), p: q?.p ?? 0, how: ps?.how || (b.shop ? "Disponible en boutique" : q?.how || ""), at: at["bags:" + b.id] || 0, art: () => `<span class="sa-ico">${bagIcon(b.id)}</span>` }); }
+  if (cat === "emotes") for (const e of EMOTES) { const q = prog("emote", e.id), ps = passHow("emote", e.id); list.push({ id: e.id, name: e.label, owned: !e.quest || (u.emotes || []).includes(e.id), rank: e.rar === "super" ? 5 : ps?.rank ?? q?.rank ?? (e.shop ? 3 : 0), p: q?.p ?? 0, how: ps?.how || (e.weekly ? "Spéciale de la semaine (boutique)" : e.shop ? "Disponible en boutique" : q?.how || ""), at: at["emotes:" + e.id] || 0, art: () => `<span class="sa-ico">${e.icon}</span>` }); }
+  if (cat === "loadings") for (const l of LOADINGS) { const q = prog("loading", l.id), ps = passHow("loading", l.id); list.push({ id: l.id, name: l.name, owned: (u.loadings || []).includes(l.id), rank: RANK[l.rar] ?? 1, p: q?.p ?? 0, how: ps?.how || (l.shop ? "Disponible en boutique" : q?.how || ""), at: at["loadings:" + l.id] || 0, art: () => `<img class="ld-thumb" data-ld="${l.id}" alt="">` }); }
   if (cat === "profile") { // bannières puis tags
-    for (const b of BANNERS) { const q = prog("banner", b.id), ps = passHow("banner", b.id); list.push({ id: "b:" + b.id, name: "Bannière " + b.name, owned: (u.banners || []).includes(b.id), rank: RANK[b.rar] ?? (b.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: ps?.how || q?.how || (b.free ? "" : "Disponible en boutique"), at: at["banners:" + b.id] || 0, art: `<span class="sa-ban" style="${bannerStyle(b.id)}"></span>` }); }
-    for (const t of TAGS) { const q = prog("tag", t.id), ps = passHow("tag", t.id); list.push({ id: "t:" + t.id, name: "Tag " + t.name, owned: (u.tags || []).includes(t.id), rank: RANK[t.rar] ?? (t.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: ps?.how || q?.how || (t.free ? "" : "Disponible en boutique"), at: at["tags:" + t.id] || 0, art: `<span class="sa-tag">${tagHtml(t.id)}</span>` }); }
+    for (const b of BANNERS) { const q = prog("banner", b.id), ps = passHow("banner", b.id); list.push({ id: "b:" + b.id, name: "Bannière " + b.name, owned: (u.banners || []).includes(b.id), rank: RANK[b.rar] ?? (b.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: ps?.how || q?.how || (b.free ? "" : "Disponible en boutique"), at: at["banners:" + b.id] || 0, art: () => `<span class="sa-ban" style="${bannerStyle(b.id)}"></span>` }); }
+    for (const t of TAGS) { const q = prog("tag", t.id), ps = passHow("tag", t.id); list.push({ id: "t:" + t.id, name: "Tag " + t.name, owned: (u.tags || []).includes(t.id), rank: RANK[t.rar] ?? (t.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: ps?.how || q?.how || (t.free ? "" : "Disponible en boutique"), at: at["tags:" + t.id] || 0, art: () => `<span class="sa-tag">${tagHtml(t.id)}</span>` }); }
   }
-  if (cat === "coats") for (const c of COATS) { const q = prog("coat", c.id), ps = passHow("coat", c.id); list.push({ id: c.id, name: c.name, owned: (u.coats || []).includes(c.id), rank: ps?.rank ?? q?.rank ?? shopRank("coat", c.id) ?? (c.shop ? 3 : 0), p: q?.p ?? 0, how: ps?.how || (c.shop ? "Disponible en boutique" : q?.how || ""), at: at["coats:" + c.id] || 0, art: `<span class="coat-sw big" style="background:${coatSw(c.id)}"></span>` }); }
+  if (cat === "coats") for (const c of COATS) { const q = prog("coat", c.id), ps = passHow("coat", c.id); list.push({ id: c.id, name: c.name, owned: (u.coats || []).includes(c.id), rank: ps?.rank ?? q?.rank ?? shopRank("coat", c.id) ?? (c.shop ? 3 : 0), p: q?.p ?? 0, how: ps?.how || (c.shop ? "Disponible en boutique" : q?.how || ""), at: at["coats:" + c.id] || 0, art: () => `<span class="coat-sw big" style="background:${coatSw(c.id)}"></span>` }); }
   return list;
 }
 function equippedId(cat) { if (cat === "profile") return null; if (cat === "skins") return baseSkinId(net.me?.skin); if (cat === "bags") return net.me?.bag || "none"; if (cat === "loadings") return net.me?.loading || "default"; if (cat === "coats") return coatMap()[lockWcat] || (lockWcat === "all" ? "none" : null); return null; }
@@ -1257,7 +1254,7 @@ function renderLocker() {
     const active = isFavorite(x);
     const label = pesc((active ? "Retirer des favoris — " : "Ajouter aux favoris — ") + x.name);
     return `<div class="lc-tile">
-      <button class="lc-card ${x.id === lockSel ? "sel" : ""} ${x.owned ? "" : "locked"} ${(lockCat === "emotes" ? set.includes(x.id) : x.id === eq) ? "eq" : ""}" data-li="${x.id}" style="--rc:${RCOL[x.rank] || RCOL[1]}"><div class="lc-art">${x.art}</div><div class="lc-name">${x.name}</div>${x.owned ? "" : `<div class="lc-prog"><div style="width:${Math.round(x.p * 100)}%"></div></div>`}</button>
+      <button class="lc-card ${x.id === lockSel ? "sel" : ""} ${x.owned ? "" : "locked"} ${(lockCat === "emotes" ? set.includes(x.id) : x.id === eq) ? "eq" : ""}" data-li="${x.id}" style="--rc:${RCOL[x.rank] || RCOL[1]}"><div class="lc-art">${x.art()}</div><div class="lc-name">${x.name}</div>${x.owned ? "" : `<div class="lc-prog"><div style="width:${Math.round(x.p * 100)}%"></div></div>`}</button>
       <button class="lc-star" data-favorite="${x.id}" aria-pressed="${active}" title="${label}" aria-label="${label}">${active ? "★" : "☆"}</button>
     </div>`;
   };
@@ -1269,7 +1266,7 @@ function renderLocker() {
   if (focused) $("lcList").querySelector(`[data-favorite="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   fillLoadThumbs($("lcList"));
   const sel = all.find(x => x.id === lockSel); // la sélection reste affichée même si la recherche la masque
-  { const old = $("tab-skins").querySelector(".old-locker"), sd = document.getElementById("skinDetail"), sv = document.getElementById("skinVariants"); if (sd && sd.parentElement === $("lcDetail")) { old.prepend(sd); sd.after(sv); } } // on récupère la fiche du skin avant de réécrire le détail
+  if ($("skinDetail").parentElement === $("lcDetail")) $("skinHold").append($("skinDetail"), $("skinVariants")); // on récupère la fiche du skin avant de réécrire le détail
   let det = sel ? `<div><b>${sel.name}</b><div class="muted">${sel.owned ? "Débloqué" : sel.how || "Verrouillé"}</div></div>` : `<div class="muted">Clique un objet pour l'essayer sur ton perso.</div>`;
   if (sel && lockCat === "loadings") det += `<img class="lc-ldbig" data-ld="${sel.id}" alt="">`;
   if (sel && lockCat === "emotes") det += `<div class="lc-btns"><button class="btn small ghost" data-act="try">▶ ESSAYER</button>${sel.owned && set.includes(sel.id) ? `<button class="btn small ghost" data-act="unwheel">RETIRER DE LA ROUE</button>` : ""}</div>`;
@@ -1290,7 +1287,7 @@ $("lcSearch").addEventListener("keydown", e => {
 $("lcSearchClear").onclick = () => { if (!lockCat) return; lockQuery[lockCat] = ""; $("lcSearch").value = ""; audio.play("click"); renderLocker(); $("lcSearch").focus(); };
 function lockerPreview(x) {
   lobbyChar?.cancelEmote(); lobbyChar?.setWeapon("fists"); if (lockCat === "profile") { const [k, id] = x.split(":"); showShowcase(k === "b" ? "banner" : "tag", id); return; } clearShowcase();
-  if (lockCat === "skins") { previewSkin = x; lobbyChar?.setSkin(x); renderSkins(); }
+  if (lockCat === "skins") { previewSkin = x; lobbyChar?.setSkin(x); renderSkinDetail(); }
   if (lockCat === "bags") { lobbyChar?.setBag(x); lobbyDrag.rot = Math.PI - 0.3; }
   if (lockCat === "coats") lobbyChar?.setWeapon(WPREVIEW[lockWcat] || "ar", [], `all:${x}`);
   if (lockCat === "emotes") { lobbyChar?.playEmote(x); lobbyDance?.(); lobbyDance = EMOTES.find(e => e.id === x)?.music ? audio.dance(x) : null; } // essai privé : rien n'est envoyé aux amis
@@ -1298,7 +1295,7 @@ function lockerPreview(x) {
 }
 $("lockerHome").addEventListener("click", e => { const b = e.target.closest("[data-lc]"); if (!b) return; lockCat = b.dataset.lc; lockSel = null; audio.play("open"); renderLocker(); });
 $("lcList").addEventListener("click", e => { if (e.target.closest("[data-clear]")) { lockQuery[lockCat] = ""; $("lcSearch").value = ""; audio.play("click"); renderLocker(); } });
-$("lcBack").onclick = () => { if (lockCat) lockQuery[lockCat] = ""; lockCat = null; clearShowcase(); audio.play("back"); lobbyChar?.setWeapon("fists"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setSkin(net.me?.skin || "default"); $("tab-skins").querySelector(".old-locker").prepend($("skinDetail")); $("skinDetail").after($("skinVariants")); renderLocker(); };
+$("lcBack").onclick = () => { if (lockCat) lockQuery[lockCat] = ""; lockCat = null; clearShowcase(); audio.play("back"); lobbyChar?.setWeapon("fists"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setSkin(net.me?.skin || "default"); $("skinHold").append($("skinDetail"), $("skinVariants")); renderLocker(); };
 $("lcWeapons").addEventListener("click", e => { const b = e.target.closest("[data-wc]"); if (!b) return; lockWcat = b.dataset.wc; audio.play("click"); if (lockSel) lockerPreview(lockSel); else lobbyChar?.setWeapon(WPREVIEW[lockWcat], [], net.me?.coat); renderLocker(); });
 $("lcList").addEventListener("click", e => {
   const star = e.target.closest("[data-favorite]");
@@ -1327,62 +1324,8 @@ $("lcDetail").addEventListener("click", e => {
   if (lockCat === "coats") { net.social?.send("coat:select", { cat: lockWcat, coat: lockSel }); const m = coatMap(); m[lockWcat] = lockSel; net.me.coat = Object.entries(m).map(([k, v]) => `${k}:${v}`).join(";"); }
   audio.play("equip"); renderLocker();
 });
-// ---------- Casier : sous-onglets (une seule grille à la fois) et filtre débloqués / à débloquer ----------
-let lockerTab = "skins", lockerFilter = "all";
-function applyLockerFilter() {
-  const sel = { skins: "#skinGrid .skin", bags: "#bagGrid .bag", emotes: "#emoteGrid > *", coats: "#coatGrid .bag" }[lockerTab];
-  document.querySelectorAll(sel).forEach(el => { const locked = el.classList.contains("locked") || !!el.querySelector(".lock, svg.lock") || /🔒/.test(el.textContent) && !el.classList.contains("on");
-    el.style.display = lockerFilter === "all" || (lockerFilter === "locked") === locked ? "" : "none"; });
-  const cnt = (all, own) => `${own}/${all}`;
-  const u = net.me?.unlocked || {};
-  const set = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; }; // n'écrit que si ça change (sinon l'observateur boucle)
-  set("ltSkins", cnt(SKINS.length, (u.skins || []).length)); set("ltBags", cnt(BAGS.length, (u.bags || []).length));
-  set("ltCoats", cnt(COATS.length, (u.coats || []).length));
-  set("ltEmotes", cnt(EMOTES.length, EMOTES.filter(e => !e.quest || (u.emotes || []).includes(e.id)).length));
-}
-$("lockerTabs").addEventListener("click", e => { const b = e.target.closest("[data-lt]"); if (!b) return; lockerTab = b.dataset.lt;
-  $("lockerTabs").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); document.querySelectorAll(".locker-pane").forEach(p => p.classList.toggle("hidden", p.dataset.pane !== lockerTab)); audio.play("click"); applyLockerFilter(); });
-$("lockerFilter").addEventListener("click", e => { const b = e.target.closest("[data-lf]"); if (!b) return; lockerFilter = b.dataset.lf; $("lockerFilter").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); audio.play("click"); applyLockerFilter(); });
-new MutationObserver(() => applyLockerFilter()).observe($("tab-skins"), { childList: true, subtree: true });
-/** Casier : sacs à dos (débloqués = cliquables ; verrouillés = quête affichée). */
-function renderBags() {
-  const unl = net.me?.unlocked?.bags || ["none"], cur = net.me?.bag || "none";
-  $("bagGrid").innerHTML = BAGS.map(b => { const ok = unl.includes(b.id), q = ok ? null : questForReward("bag", b.id);
-    return `<button class="bag ${b.id === cur ? "on" : ""} ${ok ? "" : "locked"}" data-bag="${b.id}" title="${ok ? b.name : (q ? `Quête « ${q.name} » : ${q.desc}` : "Verrouillé")}"><span class="bi">${bagIcon(b.id)}</span><span class="bn">${b.name}</span><span class="bs">${b.id === cur ? "ÉQUIPÉ" : ok ? "Débloqué" : q ? `🔒 ${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n}` : "🔒"}</span></button>`; }).join("");
-}
+// pastilles des revêtements dessinés en CSS (les autres : image du motif, voir coatSw)
 const COAT_SW = { none: "#2a2d31", camo_foret: "repeating-radial-gradient(circle at 30% 40%, #4a5a32 0 6px, #2e3a1e 6px 11px, #6a6a3a 11px 15px)", camo_urbain: "repeating-linear-gradient(90deg, #8a8e94 0 8px, #4a4e54 8px 14px, #c8ccd0 14px 19px)", carbone: "repeating-linear-gradient(45deg, #1a1c1e 0 4px, #2c2f33 4px 8px)", or: "linear-gradient(135deg, #ffe48a, #c8901a)", diamant: "linear-gradient(135deg, #e8f8ff, #7fc8ff, #e8f8ff)", neon: "linear-gradient(135deg, #15161a 40%, #3ad8ff 50%, #15161a 60%)", lave: "linear-gradient(135deg, #1c1410 35%, #ff5a10 50%, #1c1410 65%)", damas: "repeating-linear-gradient(170deg, #8a8a92 0 3px, #c8c8d0 3px 6px)", cerise: "radial-gradient(circle, #f08ab0 30%, #f8d8e4 31%)", arcenciel: "linear-gradient(135deg, #ff3a3a, #ffe02a, #3ad85a, #2a8aff, #8a3aff)", zebre: "repeating-linear-gradient(60deg, #141414 0 5px, #f4f4f0 5px 10px)", galaxie: "radial-gradient(circle at 40% 50%, #8a3aff, #2a1a6a 50%, #05051a)" };
-function renderCoats() {
-  const unl = net.me?.unlocked?.coats || ["none"], cur = net.me?.coat || "none";
-  $("coatGrid").innerHTML = COATS.map(c => { const ok = unl.includes(c.id), q = ok ? null : questForReward("coat", c.id);
-    return `<button class="bag ${c.id === cur ? "on" : ""} ${ok ? "" : "locked"}" data-coat="${c.id}" title="${ok ? c.name : q ? `Quête « ${q.name} » : ${q.desc}` : "Verrouillé"}"><span class="coat-sw" style="background:${coatSw(c.id)}"></span><span class="bn">${c.name}</span><span class="bs">${c.id === cur ? "ÉQUIPÉ" : ok ? "Débloqué" : q ? `🔒 ${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n}` : "🔒"}</span></button>`; }).join("");
-}
-$("coatGrid").addEventListener("click", e => {
-  const b = e.target.closest("[data-coat]"); if (!b) return;
-  if (b.classList.contains("locked")) { audio.play("error"); toast(b.title, "info"); return; }
-  net.social?.send("coat:select", b.dataset.coat); if (net.me) net.me.coat = b.dataset.coat; audio.play("equip"); renderCoats();
-});
-$("bagGrid").addEventListener("click", e => {
-  const b = e.target.closest("[data-bag]"); if (!b) return;
-  if (b.classList.contains("locked")) { audio.play("error"); toast(b.title, "info"); return; }
-  net.social?.send("bag:select", b.dataset.bag); if (net.me) net.me.bag = b.dataset.bag; lobbyChar?.setBag(b.dataset.bag); audio.play("equip"); renderBags();
-});
-/** Casier : emotes équipées pour la roue (8 max), conditions des emotes verrouillées. */
-function renderEmoteLocker() {
-  const u = net.me?.unlocked?.emotes || [], set = net.me?.emoteSet?.length ? net.me.emoteSet : availableEmotes().slice(0, 8).map(e => e.id);
-  $("emoteGrid").innerHTML = EMOTES.map(e => {
-    const unlocked = !e.quest || u.includes(e.id), on = set.includes(e.id), q = questForReward("emote", e.id);
-    return `<button class="emote-card ${on ? "on" : ""} ${unlocked ? "" : "locked"}" data-em="${e.id}" ${unlocked ? "" : "disabled"}><span class="ec-ico">${e.icon}</span><span class="ec-name">${e.label}</span>
-      <span class="ec-state">${on ? "ÉQUIPÉE" : unlocked ? "Disponible" : q ? `🔒 ${q.desc} (${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n})` : "🔒"}</span></button>`;
-  }).join("");
-}
-$("emoteGrid").addEventListener("click", e => {
-  const b = e.target.closest("[data-em]"); if (!b || b.disabled) return;
-  const cur = net.me?.emoteSet?.length ? [...net.me.emoteSet] : availableEmotes().slice(0, 8).map(x => x.id), id = b.dataset.em;
-  const next = cur.includes(id) ? cur.filter(x => x !== id) : cur.length >= 8 ? (toast("8 emotes au maximum dans la roue : retires-en une d'abord.", "error"), null) : [...cur, id];
-  if (!next) return;
-  if (!next.length) { toast("Garde au moins une emote.", "error"); return; }
-  net.me.emoteSet = next; net.social?.send("emotes:set", next); audio.play("equip"); renderEmoteLocker();
-});
 
 // ---------- Roue d'emotes dans le lobby (clic sur une emote) ----------
 let lobbyDance = null;

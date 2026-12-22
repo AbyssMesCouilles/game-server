@@ -150,20 +150,13 @@
         <div id="lcList" class="lc-list"></div>
         <div id="lcDetail" class="lc-detail"></div>
       </div>
-      <div class="skins-col locker old-locker hidden">
-        <div id="lockerTabs" class="seg locker-tabs"><button data-lt="skins" class="on">Skins <span id="ltSkins" class="lt-n"></span></button><button data-lt="bags">Sacs à dos <span id="ltBags" class="lt-n"></span></button><button data-lt="emotes">Emotes <span id="ltEmotes" class="lt-n"></span></button><button data-lt="coats">Revêtements <span id="ltCoats" class="lt-n"></span></button></div>
-        <div id="lockerFilter" class="seg small locker-filter"><button data-lf="all" class="on">Tous</button><button data-lf="owned">Débloqués</button><button data-lf="locked">À débloquer</button></div>
-        <div class="locker-pane" data-pane="skins">
-          <div id="skinGrid" class="skin-grid"></div>
-          <div id="skinDetail" class="skin-detail">
-            <div><div id="skinDetailName" class="skin-name">Défaut</div><div id="skinDetailState" class="muted">Équipé</div></div>
-            <div class="sd-btns"><button id="skinVarBtn" class="btn small ghost">MODIFIER ▾</button><button id="skinVarHelp" class="btn small ghost" title="Comment débloquer les variantes">?</button><button id="skinSelectBtn" class="btn primary small">SÉLECTIONNER</button></div>
-          </div>
-          <div id="skinVariants" class="skin-variants hidden"></div>
+      <!-- fiche du skin : rangée ici, affichée dans le détail du casier (catégorie Skins) -->
+      <div id="skinHold" class="hidden">
+        <div id="skinDetail" class="skin-detail">
+          <div><div id="skinDetailName" class="skin-name">Défaut</div><div id="skinDetailState" class="muted">Équipé</div></div>
+          <div class="sd-btns"><button id="skinVarBtn" class="btn small ghost">MODIFIER ▾</button><button id="skinVarHelp" class="btn small ghost" title="Comment débloquer les variantes">?</button><button id="skinSelectBtn" class="btn primary small">SÉLECTIONNER</button></div>
         </div>
-        <div class="locker-pane hidden" data-pane="bags"><div class="muted locker-hint">Clic pour équiper — aperçu immédiat sur ton perso.</div><div id="bagGrid" class="bag-grid"></div></div>
-        <div class="locker-pane hidden" data-pane="coats"><div class="muted locker-hint">Revêtement appliqué à toutes tes armes (visible par les autres joueurs).</div><div id="coatGrid" class="bag-grid"></div></div>
-        <div class="locker-pane hidden" data-pane="emotes"><div class="muted locker-hint">Choisis jusqu'à 8 emotes pour ta roue (clic pour équiper / retirer).</div><div id="emoteGrid" class="emote-grid"></div></div>
+        <div id="skinVariants" class="skin-variants hidden"></div>
       </div>
     </section>
   </div>

@@ -90,19 +90,7 @@ input { font: inherit; }
 .mode-tag.ok { background: rgba(79,209,139,0.15); color: var(--ok); }
 .play-btn { margin-top: auto; font-size: 28px; padding: 20px; letter-spacing: 6px; }
 
-.skins-col { width: 560px; }
-.skin-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.skin { position: relative; aspect-ratio: 3/4; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: 12px; text-align: left; }
-.skin:hover { border-color: rgba(255,255,255,0.25); }
-.skin.equipped { border-color: var(--accent); }
-.skin .art { position: absolute; inset: 0; display: grid; place-items: center; }
-.skin .art svg { width: 55%; height: 70%; }
-.skin.locked .art { filter: brightness(0.35) blur(1px); }
-.skin .lock { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); width: 34px; height: 34px; color: var(--muted); }
-.skin-name { position: relative; font-family: var(--display); font-weight: 700; font-size: 18px; letter-spacing: 1px; }
-.skin-state { position: relative; font-size: 11px; font-weight: 700; letter-spacing: 1px; color: var(--muted); }
-.skin.equipped .skin-state { color: var(--accent); }
-.skin .rar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; }
+.skin-name { position: relative; font-family: var(--display); font-weight: 700; font-size: 13px; line-height: 1.1; letter-spacing: 1px; }
 .shake { animation: shake .35s; }
 @keyframes shake { 20%,60% { transform: translateX(-5px); } 40%,80% { transform: translateX(5px); } }
 
@@ -236,7 +224,7 @@ body.menu-open .hud-bl { display: none; }
 @media (max-width: 900px) {
   .logo.big { font-size: 44px; }
   .tab-view { left: 16px; right: 16px; }
-  .play-col, .skins-col { width: auto; }
+  .play-col { width: auto; }
   #escPanel { width: 100%; }
 }
 
@@ -303,7 +291,6 @@ body.menu-open .hud-bl { display: none; }
 #hitmarker { width: 30px; height: 30px; margin: -15px; }
 #hitmarker.head { color: #ffd84a; width: 38px; height: 38px; margin: -19px; }
 /* skins */
-.skin.previewing { outline: 2px solid #fff; }
 .skin-detail { margin-top: 14px; display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
 .skin-detail .btn:disabled { opacity: 0.4; cursor: not-allowed; filter: grayscale(1); }
 .player-chip { cursor: pointer; }
@@ -521,15 +508,7 @@ body.menu-open .hud-bl { display: none; }
 ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.25); }
 
-/* ---------- Skins (grille plus dense) et quêtes ---------- */
-.skins-col { display: flex; flex-direction: column; max-height: 100%; }
-.skin-grid { grid-template-columns: repeat(6, 1fr); grid-auto-rows: 124px; gap: 8px; overflow-y: auto; padding-right: 4px; max-height: calc(100vh - 250px); }
-.skin { padding: 7px; aspect-ratio: auto; height: 124px; }
-.skin .art { bottom: 26px; }
-.skin .art svg { width: 62%; height: 74%; }
-.skin-name { font-size: 13px; line-height: 1.1; }
-.skin-state { font-size: 9px; }
-.skin .lock { width: 24px; height: 24px; }
+/* ---------- Skins et quêtes ---------- */
 .skin-quest { font-size: 12px; color: var(--muted); margin-top: 3px; max-width: 380px; }
 .tab-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--ok); color: #0b1a10; font-size: 11px; margin-left: 4px; vertical-align: 2px; }
 .quests-col { width: min(760px, 100%); display: flex; flex-direction: column; gap: 10px; max-height: 100%; }
@@ -555,17 +534,6 @@ body.menu-open .hud-bl { display: none; }
 .wheel.big .wheel-slot .ico { font-size: 24px; }
 .wheel.big .wheel-slot .lbl { font-size: 13px; }
 
-/* ---------- Casier : emotes ---------- */
-.locker-label { margin-top: 16px; }
-.emote-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
-.emote-card { display: grid; grid-template-columns: 32px 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; text-align: left; padding: 7px 9px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); }
-.emote-card:not(:disabled):hover { border-color: rgba(255,255,255,0.3); }
-.emote-card.on { border-color: var(--accent); background: rgba(242,179,61,0.1); }
-.emote-card.locked { opacity: 0.6; cursor: default; }
-.ec-ico { grid-row: span 2; font-size: 22px; text-align: center; }
-.ec-name { font-weight: 700; font-size: 13px; }
-.ec-state { font-size: 10.5px; color: var(--muted); line-height: 1.25; }
-.emote-card.on .ec-state { color: var(--accent); font-weight: 700; }
 .quest-filter { align-self: flex-start; }
 /* ---------- Mods : présentation plus grande et plus claire ---------- */
 .mods-body { grid-template-columns: 230px 1fr 520px; }
@@ -668,26 +636,6 @@ body.inv-dragging::after { content: "Glisse loin du panneau pour jeter"; positio
 body.inv-drop-out::after { content: "Lâche pour jeter au sol"; color: #fff; border-color: #ff6a4a; background: rgba(160,40,30,0.85); }
 body.inv-drop-out #inventory { outline: 2px dashed rgba(255,106,74,0.7); outline-offset: 6px; }
 .mods-all { margin-top: 8px; }
-
-/* Casier : sacs à dos */
-.bag-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 8px; }
-.bag { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 8px; background: rgba(255,255,255,0.04); border: 1px solid var(--line); cursor: pointer; }
-.bag:hover { border-color: rgba(255,255,255,0.35); }
-.bag.on { border-color: var(--accent); background: rgba(242,179,61,0.12); }
-.bag.locked { opacity: 0.45; }
-.bag .bi { font-size: 22px; } .bag .bn { font-size: 11px; font-weight: 600; text-align: center; line-height: 1.1; } .bag .bs { font-size: 9.5px; color: var(--muted); letter-spacing: 0.5px; }
-
-/* Casier : sous-onglets, une grille à la fois sur toute la hauteur, perso visible à droite */
-.locker { width: min(620px, 52vw); display: flex; flex-direction: column; gap: 10px; height: calc(100vh - 150px); }
-.locker-tabs { align-self: flex-start; } .locker-tabs button { padding: 8px 16px; font-size: 14px; }
-.locker-tabs .lt-n { font-size: 11px; color: var(--muted); margin-left: 4px; }
-.locker-filter { align-self: flex-start; }
-.locker-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
-.locker-pane .skin-grid { flex: 1; min-height: 0; max-height: none; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); grid-auto-rows: 118px; overflow-y: auto; align-content: start; }
-.locker-pane .skin-detail { margin-top: 0; flex: none; }
-.locker-pane .bag-grid { overflow-y: auto; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-rows: 96px; align-content: start; }
-.locker-pane .emote-grid { overflow-y: auto; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); align-content: start; }
-.locker-hint { font-size: 12px; }
 
 /* Variantes de skin */
 .sd-btns { display: flex; gap: 8px; }

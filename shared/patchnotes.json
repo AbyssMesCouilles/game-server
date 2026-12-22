@@ -67,7 +67,10 @@
         "Fumées, flammes, étincelles, sang et ichor sont dessinés par lots : les grosses fusillades restent fluides.",
         "Décharge : un chiffre de dégâts par zombie, qui s'additionne pendant une rafale et suit le zombie (lisible même quand toute l'équipe tire au même endroit).",
         "Décharge : étiquettes des zombies les plus proches, des gros et de ceux que tu viens de toucher (fini le mur de noms illisible).",
-        "Décharge : plus de zombies qui se téléportent quand le jeu ralentit pendant une grosse vague."
+        "Décharge : plus de zombies qui se téléportent quand le jeu ralentit pendant une grosse vague.",
+        "Plus de saccade à la première apparition d'un skin (néon, glitch, golem…) ou d'un revêtement d'arme : tout est préparé à l'avance, en fond.",
+        "Enchaîner les parties ne recompile plus les shaders : chargement d'une carte déjà jouée ~40 % plus rapide, sans à-coup au début.",
+        "Salon plus léger : arrivée ~0,2 s plus rapide, casier et quêtes jusqu'à 30× plus rapides à afficher, plus d'image figée en parcourant la boutique et le casier."
       ]
     },
     {
@@ -107,6 +110,16 @@
             "Nouveaux achats : guitare électrique (niveau 1) et masse (niveau 2)"
           ]
         }
+      ]
+    },
+    {
+      "title": "Corrections",
+      "icon": "🛠️",
+      "items": [
+        "Quitter une partie pouvait échouer et bloquer le retour au salon.",
+        "L'inventaire ne s'affichait plus avec un fumigène, un cocktail Molotov ou de la viande en main.",
+        "Les messages reçus pendant le chargement d'une carte (apparition, déblocages) ne sont plus perdus.",
+        "Création des écrans de chargement : le salon ne se fige plus et ~30 Mo de mémoire graphique ne restent plus pris pour chacun."
       ]
     }
   ],

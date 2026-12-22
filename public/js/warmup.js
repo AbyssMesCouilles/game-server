@@ -34,6 +34,17 @@ function build() {
   return group;
 }
 
+/** Image rendue hors écran (portrait, écran de chargement) : ses shaders sont d'abord compilés en parallèle, sans figer le
+ *  jeu (avant : 50 à 100 ms d'image figée par image générée). `prep` règle le moteur comme pour ce rendu (les shaders en
+ *  dépendent, comme de la cible) et renvoie de quoi le remettre : le jeu continue de s'afficher normalement pendant l'attente. */
+export async function compileOffscreen(renderer, scene, camera, target, prep) {
+  if (!renderer.compileAsync) return;
+  const old = renderer.getRenderTarget(), undo = prep?.(); let job;
+  try { renderer.setRenderTarget(target); job = renderer.compileAsync(scene, camera); }
+  finally { renderer.setRenderTarget(old); undo?.(); }
+  await job.catch(() => {});
+}
+
 /** Compile (en parallèle, sans attendre) les variantes pour cette scène ; une seule fois par scène. */
 export function warmVariants(renderer, scene, camera) {
   if (!renderer?.compileAsync || !scene || warmed.has(scene)) return;

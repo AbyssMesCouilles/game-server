@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { Character } from "./character.js";
 import { cacheGet, cachePut } from "./diskcache.js";
+import { compileOffscreen } from "./warmup.js";
 import LOADINGS from "../../shared/loadings.json";
 import { ZombieModel, poseHuman, posePig, ST as ZST } from "./zombies.js";
 export { LOADINGS };
@@ -173,17 +174,22 @@ export function loadingArt(id, renderer) {
     if (disk instanceof Blob) { const u = URL.createObjectURL(disk); cache.set(id, u); return u; }
     try { await document.fonts?.load("700 64px Rajdhani"); } catch {}
     const { sc, cam, chars } = build(def), rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 });
-    const old = renderer.getRenderTarget(), oldSm = renderer.shadowMap.enabled, oldTm = renderer.toneMappingExposure;
-    renderer.shadowMap.enabled = true; renderer.shadowMap.needsUpdate = true;
+    const shadows = () => { const sm = renderer.shadowMap.enabled; renderer.shadowMap.enabled = true; return () => { renderer.shadowMap.enabled = sm; }; };
+    await compileOffscreen(renderer, sc, cam, rt, shadows);
+    const old = renderer.getRenderTarget(), undo = shadows(); renderer.shadowMap.needsUpdate = true;
     renderer.setRenderTarget(rt); renderer.clear(); renderer.render(sc, cam);
-    const px = new Uint8Array(W * H * 4);
-    if (renderer.readRenderTargetPixelsAsync) await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H, px); else renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
-    renderer.setRenderTarget(old); renderer.shadowMap.enabled = oldSm; renderer.toneMappingExposure = oldTm;
+    const px = new Uint8Array(W * H * 4), read = renderer.readRenderTargetPixelsAsync ? renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H, px) : renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
+    // réglages du jeu remis AVANT d'attendre la lecture (avant : pendant ce temps, le salon se dessinait dans l'image de
+    // l'écran de chargement, avec ombres forcées → écran figé et ~190 ms de shaders compilés pour rien)
+    renderer.setRenderTarget(old); undo(); await read;
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d"), im = g.createImageData(W, H);
     for (let y = 0; y < H; y++) im.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
     g.putImageData(im, 0, 0); grade(cv, def);
     for (const c of chars) c.dispose(); rt.dispose();
-    sc.traverse(o => { o.geometry?.dispose?.(); const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) { m.map?.dispose?.(); m.dispose?.(); } });
+    // carte d'ombre de la lumière (2048² : ~32 Mo de mémoire graphique gardés par image générée avant) ; les zombies
+    // gardent leurs formes, partagées avec la Décharge
+    sc.traverse(o => { if (o.isLight) { o.dispose(); return; } if (o.isSkinnedMesh) { o.skeleton?.dispose(); o.material?.userData?.zombie && o.material.dispose(); return; }
+      o.geometry?.dispose?.(); const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) { m.map?.dispose?.(); m.dispose?.(); } });
     sc.background?.dispose?.();
     const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.92)); if (blob) cachePut("img", key, blob).catch(() => {});
     const u = blob ? URL.createObjectURL(blob) : cv.toDataURL("image/jpeg", 0.92); cache.set(id, u); return u;

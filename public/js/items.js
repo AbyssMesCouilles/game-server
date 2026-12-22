@@ -536,10 +536,14 @@ function coatCanvasOf(id) {
   const c = document.createElement("canvas"); c.width = c.height = 128; const R = seeded([...id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7));
   PAINT[D[0]](c.getContext("2d"), 128, D[1], R); coatCanvas.set(id, c); return c;
 }
-/** Arrière-plan CSS d'un revêtement (pastille des menus). */
+/** Arrière-plan CSS d'un revêtement (pastille des menus). Gardé : le motif ne change pas (avant : image PNG
+ *  réencodée à chaque affichage d'une pastille, ~8 ms chacune). */
+const coatCss = new Map();
 export function coatSwatchCss(id) {
+  if (coatCss.has(id)) return coatCss.get(id);
   const D = COAT_DEF[id]; if (!D) return null;
-  const c = coatCanvasOf(id); return c ? `url(${c.toDataURL()}) center/cover` : D[1][0];
+  const c = coatCanvasOf(id), css = c ? `url(${c.toDataURL()}) center/cover` : D[1][0];
+  coatCss.set(id, css); return css;
 }
 export function coatMaterial(id) {
   if (!id || id === "none") return null;
