@@ -1,6 +1,6 @@
 [package]
 name = "prototype"
-version = "0.1.0"
+version = "0.1.1"
 description = "PROTOTYPE - jeu multijoueur"
 edition = "2021"
 
