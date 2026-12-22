@@ -2,6 +2,7 @@
 // visière et accessoires (chapeaux, casques, sac…). La silhouette de collision ne change jamais.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // rar : couleur de rareté (selon la difficulté de la quête qui le débloque)
 const C = { base: "#8b95a3", easy: "#4fd18b", medium: "#46b6ff", hard: "#a26bff", epic: "#ffa040", super: "#ffe600" };
@@ -560,7 +561,57 @@ export function buildModel(name, bones) {
     onBone(bones.Spine2, s => new THREE.TorusGeometry(0.1 / s, 0.012 / s, 4, 16, Math.PI * 4), M.mustard, 0, 0.12, 0.2, 0, 0, 0); }
   if (M.tail && bones.Hips) { bones.Hips.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Hips, () => new THREE.CylinderGeometry(0.012 / s, 0.02 / s, 0.45 / s, 6), "#8a1a1a", { pos: new THREE.Vector3(0, -0.05 / s, -0.2 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.0, 0, 0)) }); addTo(bones.Hips, () => new THREE.ConeGeometry(0.04 / s, 0.07 / s, 3), "#1a0a0a", { pos: new THREE.Vector3(0, -0.22 / s, -0.38 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.0, 0, 0)) }); }
   if (M.pack && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Spine2, () => new THREE.BoxGeometry(0.34 / s, 0.42 / s, 0.18 / s), M.pack, { pos: new THREE.Vector3(0, 0.02 / s, -0.2 / s) }); }
-  return { meshes, nodes, materials: [...mats.values()], face };
+  return { meshes: mergeModel(meshes, face, bones, cache), nodes, materials: [...mats.values()], face };
+}
+
+/** Regroupe les morceaux d'un modèle : une forme animée par matière (et par ombre portée oui / non), tous sur un même
+ *  squelette fait des os qui portaient les morceaux (chaque sommet suit son os, poids 1 : rendu identique).
+ *  Restent à part : pupilles, milieu de la bouche et dents (déplacés directement par les expressions). Les formes
+ *  regroupées sont gardées par signature de modèle : deux personnages identiques les partagent. */
+function mergeModel(meshes, face, bones, cache) {
+  const keep = new Set([...(face?.pupils || []), face?.mouth?.mid, face?.mouth?.teeth].filter(Boolean));
+  const root = bones.Hips?.parent; if (!root) return meshes;
+  const groups = new Map(), nodes = [], index = new Map(), out = [];
+  for (const m of meshes) {
+    if (keep.has(m) || !m.parent || !m.visible) { out.push(m); continue; }
+    const k = m.material.uuid + (m.castShadow ? "|o" : "|-");
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(m);
+    if (!index.has(m.parent)) { index.set(m.parent, nodes.length); nodes.push(m.parent); }
+  }
+  if (!groups.size) return meshes;
+  const skeleton = new THREE.Skeleton(nodes, nodes.map(() => new THREE.Matrix4()));
+  // sphère englobante autour des hanches (1,6 m : toutes les poses) : le personnage hors champ ou hors des ombres est ignoré
+  const ws = new THREE.Vector3(); root.updateWorldMatrix(true, false); root.getWorldScale(ws);
+  const sphere = new THREE.Sphere(bones.Hips ? root.worldToLocal(bones.Hips.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3(), 1.6 / (ws.x || 1));
+  const merged = cache.merged ||= [];
+  let gi = 0;
+  for (const list of groups.values()) {
+    let geo = merged[gi];
+    if (!geo) {
+      const parts = list.map(m => {
+        m.updateMatrix();
+        let g = m.geometry.clone().applyMatrix4(m.matrix);
+        for (const n of Object.keys(g.attributes)) if (n !== "position" && n !== "normal" && n !== "uv") g.deleteAttribute(n);
+        if (!g.attributes.uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+        const c = g.attributes.position.count, si = new Uint16Array(c * 4), sw = new Float32Array(c * 4), b = index.get(m.parent);
+        for (let i = 0; i < c; i++) { si[i * 4] = b; sw[i * 4] = 1; }
+        g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
+        return g;
+      });
+      const indexed = parts.every(g => g.index);
+      geo = merged[gi] = mergeGeometries(indexed ? parts : parts.map(g => (g.index ? g.toNonIndexed() : g)));
+      for (const g of parts) g.dispose();
+      geo.userData.shared = true;
+    }
+    gi++;
+    const sm = new THREE.SkinnedMesh(geo, list[0].material);
+    sm.castShadow = list[0].castShadow; sm.boundingSphere = sphere;
+    sm.bind(skeleton, new THREE.Matrix4());
+    root.add(sm); out.push(sm);
+    for (const m of list) m.removeFromParent();
+  }
+  return out;
 }
 
 // ---------- Sacs à dos (cosmétiques, portés dans le dos) ----------
