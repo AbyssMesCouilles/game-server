@@ -44,7 +44,15 @@ app.get("/servers", (_req, res) => {
   const list = require("../shared/servers.json").list.map(s => entry(s));
   try { for (const s of JSON.parse(process.env.GAME_SERVERS || "[]")) if (s && /^wss?:[/][/]\S{3,200}$/.test(s.url) && !list.some(x => x.url === s.url)) list.push(entry(s)); } catch {}
   for (const [id, e] of announced) { if (e.exp < Date.now() || accounts.REVOKED.has(id)) announced.delete(id); else if (!list.some(x => x.url === e.s.url)) list.push(e.s); }
+  if (selfLive && !list.some(x => x.url === selfLive.url || x.id === selfLive.id)) list.push(selfLive);
   res.json({ self: process.env.SERVER_ID || "", list });
+});
+// Serveur maison : sa propre entrée (adresse publique du tunnel), donnée par tools/host.js ; arrêt propre demandé par host.js
+// (Windows n'a pas de SIGTERM).
+let selfLive = null;
+process.on("message", m => {
+  if (m === "shutdown") gameServer.gracefullyShutdown();
+  else if (m && m.self && /^wss?:[/][/][a-z0-9.:-]{3,200}$/.test(m.self.url || "")) selfLive = entry(m.self, { live: true });
 });
 // Version du jeu (le lanceur PC l'affiche ; les serveurs maison suivent le même commit que le serveur principal)
 const fsys = require("fs");
@@ -106,13 +114,23 @@ if (process.env.DEV_TOOLS === "1") app.post("/dev/shot/:name", express.raw({ typ
 // Le jeu (client) est servi par le même serveur : les joueurs ouvrent juste l'adresse.
 app.use(express.static(PUB, { maxAge: 0 }));
 
-const gameServer = new Server({
-  transport: new WebSocketTransport({ server: http.createServer(app), pingInterval: 5000, pingMaxRetries: 3, maxPayload: 128 * 1024 }), // photos de profil (~50 Ko) : la limite par défaut (4 Ko) coupait la connexion
-});
+const httpServer = http.createServer(app);
+const transport = new WebSocketTransport({ server: httpServer, pingInterval: 5000, pingMaxRetries: 3, maxPayload: 128 * 1024 }); // photos de profil (~50 Ko) : la limite par défaut (4 Ko) coupait la connexion
+// Ping de la liste des serveurs : un écho WebSocket sur /__ping, le vrai chemin des messages du jeu. À travers un tunnel
+// (serveurs maison), chaque requête HTTP coûte bien plus cher qu'un message WebSocket : la mesure HTTP était fausse.
+{
+  const echo = new transport.wss.constructor({ noServer: true, maxPayload: 64 });
+  echo.on("connection", ws => { ws.on("message", (m, binary) => { try { ws.send(m, { binary }); } catch {} }); setTimeout(() => ws.terminate(), 15000); });
+  const others = httpServer.listeners("upgrade"); httpServer.removeAllListeners("upgrade");
+  httpServer.on("upgrade", (req, socket, head) => {
+    if (/^[/]__ping([?]|$)/.test(req.url || "")) return echo.handleUpgrade(req, socket, head, ws => echo.emit("connection", ws, req));
+    for (const l of others) l.call(httpServer, req, socket, head);
+  });
+}
+const gameServer = new Server({ transport });
 gameServer.define("social", SocialRoom);
 gameServer.define("playground", PlaygroundRoom);
 
 // HOST=127.0.0.1 : n'écoute que sur ce PC (hébergement via tunnel : rien d'ouvert sur le réseau local)
 require("./accounts").ready.then(() => gameServer.listen(PORT, process.env.HOST || undefined)).then(() => console.log(`Serveur prêt : http://localhost:${PORT}`));
 process.on("SIGTERM", () => gameServer.gracefullyShutdown());
-process.on("message", m => { if (m === "shutdown") gameServer.gracefullyShutdown(); }); // arrêt propre demandé par tools/host.js (Windows n'a pas de SIGTERM)

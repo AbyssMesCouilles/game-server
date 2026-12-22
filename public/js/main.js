@@ -144,8 +144,24 @@ const FLAGS = new Set(["CH", "FR", "IT", "DE", "AT", "LI", "BE", "LU", "NL", "ES
 const flagHtml = s => FLAGS.has(s?.country) ? `<span class="sv-flag"><i class="cflag c-${s.country}"></i></span>` : `<span class="sv-flag">${pesc(s?.flag || "🌐")}</span>`;
 const HOST_DL = () => `${httpOf(SERVERS.list[0]?.url || serverEndpoint())}/heberger-prototype.cmd`;
 const pingQ = ms => ms < 70 ? "good" : ms < 140 ? "mid" : "bad";
-/** Ping d'un serveur (meilleur de 3 allers-retours HTTP ; null = injoignable ou en veille). */
-async function pingOne(url) {
+/** Ping d'un serveur : écho WebSocket (/__ping), le vrai chemin des messages du jeu. À travers un tunnel (serveur maison),
+ *  une requête HTTP coûte bien plus cher qu'un message : la mesure HTTP sert seulement de repli (anciens serveurs). */
+function wsPing(url) {
+  return new Promise(res => {
+    let ws = null, t0 = 0, n = 0, best = Infinity, fin = false, timer = 0;
+    const done = v => { if (fin) return; fin = true; clearTimeout(timer); try { ws?.close(); } catch {} res(v); };
+    timer = setTimeout(() => done(best < Infinity ? Math.round(best) : null), 4500);
+    try { ws = new WebSocket(`${String(url).replace(/[/]+$/, "")}/__ping`); } catch { return done(null); }
+    const send = () => { t0 = performance.now(); ws.send("p" + n); };
+    ws.onopen = send;
+    ws.onmessage = e => { if (e.data !== "p" + n) return done(null); best = Math.min(best, performance.now() - t0); if (++n < 4) send(); else done(Math.round(best)); };
+    ws.onerror = () => done(null);
+    ws.onclose = () => done(best < Infinity ? Math.round(best) : null);
+  });
+}
+async function pingOne(url) { const ms = await wsPing(url); return ms != null ? ms : httpPing(url); }
+/** Repli : meilleur de 3 allers-retours HTTP (null = injoignable ou en veille). */
+async function httpPing(url) {
   let best = Infinity;
   for (let i = 0; i < 3; i++) {
     const t0 = performance.now();

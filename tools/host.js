@@ -149,9 +149,9 @@ async function cloudflared() {
   fs.renameSync(exe + ".part", exe); if (!WIN) fs.chmodSync(exe, 0o755);
   return exe;
 }
-function startTunnel(exe, port) {
+function startTunnel(exe, port, metrics) {
   return new Promise((resolve, reject) => {
-    const p = spawn(exe, ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${port}`], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    const p = spawn(exe, ["tunnel", "--no-autoupdate", "--metrics", `127.0.0.1:${metrics}`, "--url", `http://127.0.0.1:${port}`], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     let found = false, tail = "";
     const t = setTimeout(() => { if (!found) { p.kill(); reject(new Error("le tunnel n'a pas donné d'adresse")); } }, 60e3);
     const onData = d => {
@@ -161,6 +161,29 @@ function startTunnel(exe, port) {
     };
     p.stdout.on("data", onData); p.stderr.on("data", onData);
     p.on("exit", code => { clearTimeout(t); if (!found) reject(new Error(`cloudflared s'est arrêté (code ${code}) : ${tail.slice(-200)}`)); });
+  });
+}
+// Entrée du réseau Cloudflare utilisée par le tunnel (lue dans les métriques de cloudflared) : son nom pour l'affichage
+const EDGES = { zrh: "Zurich", gva: "Genève", mxp: "Milan", mil: "Milan", fra: "Francfort", muc: "Munich", str: "Stuttgart", dus: "Düsseldorf", ham: "Hambourg", ber: "Berlin", vie: "Vienne", cdg: "Paris", par: "Paris", lys: "Lyon", mrs: "Marseille", ams: "Amsterdam", bru: "Bruxelles", lux: "Luxembourg", lhr: "Londres", man: "Manchester", mad: "Madrid", bcn: "Barcelone", fco: "Rome", prg: "Prague", waw: "Varsovie", cph: "Copenhague", arn: "Stockholm" };
+async function edgeOf(metrics) {
+  for (let i = 0; i < 15; i++) {
+    try { const m = (await (await fetch(`http://127.0.0.1:${metrics}/metrics`, { signal: AbortSignal.timeout(2000) })).text()).match(/edge_location="([a-z]+)\d*"\} 1/); if (m) return EDGES[m[1]] || m[1].toUpperCase(); } catch {}
+    await sleep(1000);
+  }
+  return "";
+}
+/** Aller-retour d'un message WebSocket par l'adresse publique, comme un joueur (meilleur de 6) : null si impossible. */
+function selfRtt(wss) {
+  if (typeof WebSocket !== "function") return Promise.resolve(null); // Node trop ancien : pas de mesure
+  return new Promise(res => {
+    let ws = null, t0 = 0, n = 0, best = Infinity, fin = false;
+    const done = v => { if (fin) return; fin = true; clearTimeout(timer); try { ws?.close(); } catch {} res(v); };
+    const timer = setTimeout(() => done(best < Infinity ? Math.round(best) : null), 12000);
+    try { ws = new WebSocket(`${wss}/__ping`); } catch { return done(null); }
+    const send = () => { t0 = performance.now(); ws.send("p" + n); };
+    ws.onopen = send;
+    ws.onmessage = e => { if (e.data !== "p" + n) return done(null); best = Math.min(best, performance.now() - t0); if (++n < 6) setTimeout(send, 100); else done(Math.round(best)); };
+    ws.onerror = () => done(null);
   });
 }
 /** Attend que l'adresse du tunnel existe dans le DNS public (vérifié par DNS-over-HTTPS) : si ce PC la demandait trop tôt,
@@ -180,10 +203,11 @@ async function waitDns(host) {
 let game = null, tunnelProc = null, PORT = 2580, INFO = null, wsUrl = "";
 process.on("exit", () => { for (const p of [game, tunnelProc]) try { p?.kill(); } catch {} });
 function startGame() {
-  const env = { ...process.env, NODE_ENV: "production", PORT: String(PORT), HOST: "127.0.0.1", SERVER_ID: INFO.id, ACCOUNTS_FILE: path.join(HOME, "accounts.json"), PROTO_HUBS: hubs().join(","), GAME_SERVERS: JSON.stringify([{ ...INFO, url: wsUrl }]) };
-  for (const k of ["DEV_TOOLS", "RENDER", "DATABASE_URL", "RENDER_SERVICE_ID", "SAVE_SECRET", "SAVE_SECRETS", "HOST_KEY", "REVOKED_HOSTS"]) delete env[k];
+  const env = { ...process.env, NODE_ENV: "production", PORT: String(PORT), HOST: "127.0.0.1", SERVER_ID: INFO.id, ACCOUNTS_FILE: path.join(HOME, "accounts.json"), PROTO_HUBS: hubs().join(",") };
+  for (const k of ["DEV_TOOLS", "RENDER", "DATABASE_URL", "RENDER_SERVICE_ID", "SAVE_SECRET", "SAVE_SECRETS", "HOST_KEY", "REVOKED_HOSTS", "GAME_SERVERS"]) delete env[k];
   if (cfg.secret) { env.SAVE_SECRET = cfg.secret; if (cfg.old) env.SAVE_SECRETS = cfg.old; } else env.HOST_KEY = cfg.key;
   const me = game = fork(path.join(ROOT, "src", "index.js"), [], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe", "ipc"] });
+  tellSelf();
   const out = d => String(d).split(/\r?\n/).forEach(l => { if (/[A-Za-zÀ-ÿ]{3}/.test(l) && !/colyseus|sponsor|star on GitHub|Multiplayer Framework/i.test(l)) log(`${C.dim}[jeu]${C.off} ${l.trim()}`); });
   me.stdout.on("data", out); me.stderr.on("data", out);
   me.on("exit", code => { if (game === me) game = null; if (!stopping && !me.replaced) { warn(`Le serveur de jeu s'est arrêté (code ${code}) : redémarrage…`); setTimeout(() => !stopping && !game && startGame(), 2000); } });
@@ -207,7 +231,10 @@ const stats = async () => { try { return await (await fetch(`http://127.0.0.1:${
 
 // ---------------------------------------------------------------------------------------------- annonce auprès des serveurs du jeu
 const said = new Set(); const once = (k, f) => { if (!said.has(k)) { said.add(k); f(); } };
+/** Le serveur de jeu affiche sa propre adresse publique dans sa liste (/servers). */
+function tellSelf() { if (wsUrl) try { game?.send({ self: { ...INFO, url: wsUrl } }); } catch {} }
 async function announce(bye = false) {
+  if (!bye) tellSelf();
   const payload = JSON.stringify({ ...INFO, url: wsUrl, ts: Date.now(), bye });
   const body = cfg.secret ? { payload, sig: hmac(cfg.secret, payload) } : { payload, sig: hmac(cfg.key.split(".")[1], payload), h: INFO.id };
   await Promise.all(hubs().map(async hub => {
@@ -261,30 +288,38 @@ async function checkUpdate() {
   }
   if (!fs.existsSync(path.join(ROOT, "node_modules", "colyseus"))) { try { npm(["ci", "--omit=dev", "--no-audit", "--no-fund", "--loglevel=error"], ROOT); } catch (e) { fail(e.message); } }
 
-  // adresse publique : tunnel (ou adresse locale en test)
-  let publicUrl;
+  log("🎮 Démarrage du serveur de jeu…");
+  startGame();
+  if (!(await waitHealth(`http://127.0.0.1:${PORT}`, 60, 1000))) fail("Le serveur de jeu ne démarre pas (voir les lignes [jeu] ci-dessus).");
+
+  // adresse publique : tunnel Cloudflare (ou adresse locale en test). Cloudflare choisit son entrée tout seul et elle est
+  // parfois loin (ex. Amsterdam) : on mesure la latence comme un joueur et on rouvre le tunnel (3 essais), puis on garde le meilleur.
+  let publicUrl, rttInfo = "";
   if (has("--local")) publicUrl = `http://127.0.0.1:${PORT}`;
   else {
     if (fs.existsSync(path.join(os.homedir(), ".cloudflared", "config.yaml"))) warn("~/.cloudflared/config.yaml existe : il peut empêcher le tunnel gratuit.");
     const exe = await cloudflared();
-    let tunnel = null;
-    for (let i = 0; i < 3 && !tunnel; i++) { try { log("🌐 Ouverture du tunnel…"); tunnel = await startTunnel(exe, PORT); } catch (e) { warn(e.message); await sleep(3000); } }
-    if (!tunnel) fail("Impossible d'ouvrir le tunnel Cloudflare. Réessaie dans quelques minutes.");
-    publicUrl = tunnel.url; tunnelProc = tunnel.proc;
+    let best = null;
+    for (let i = 1; i <= 3; i++) {
+      let t;
+      try { log(i === 1 ? "🌐 Ouverture du tunnel…" : "🌐 Nouvel essai pour une entrée plus proche…"); t = await startTunnel(exe, PORT, 20300 + (PORT % 1000) * 3 + i); }
+      catch (e) { warn(e.message); await sleep(3000); continue; }
+      t.edge = await edgeOf(20300 + (PORT % 1000) * 3 + i);
+      if (!(await waitDns(new URL(t.url).hostname))) { warn("Adresse du tunnel introuvable dans le DNS."); t.proc.kill(); continue; }
+      await waitHealth(t.url, 20, 1500);
+      t.rtt = await selfRtt(t.url.replace(/^https/, "wss"));
+      log(`   entrée Cloudflare : ${t.edge || "?"} · ${t.rtt != null ? `${t.rtt} ms aller-retour` : "latence non mesurée"}`);
+      if (!best || (t.rtt ?? 999) < (best.rtt ?? 999)) { best?.proc.kill(); best = t; } else t.proc.kill();
+      if (best.rtt != null && best.rtt <= 35) break;
+    }
+    if (!best) fail("Impossible d'ouvrir le tunnel Cloudflare. Réessaie dans quelques minutes.");
+    publicUrl = best.url; tunnelProc = best.proc;
+    rttInfo = `${best.edge ? `entrée ${best.edge}` : ""}${best.rtt != null ? ` · ${best.rtt} ms` : ""}`;
     tunnelProc.on("exit", code => { if (!stopping) { log(`${C.red}✗ Le tunnel s'est fermé (code ${code}). Relance « Héberger PROTOTYPE ».${C.off}`); shutdown(1); } });
   }
-  wsUrl = publicUrl.replace(/^http/, "ws");
-
-  log("🎮 Démarrage du serveur de jeu…");
-  startGame();
-  if (!(await waitHealth(`http://127.0.0.1:${PORT}`, 60, 1000))) fail("Le serveur de jeu ne démarre pas (voir les lignes [jeu] ci-dessus).");
-  if (!has("--local")) {
-    log("⏳ Activation de l'adresse publique…");
-    if (!(await waitDns(new URL(publicUrl).hostname))) fail("L'adresse du tunnel n'apparaît pas dans le DNS. Relance dans quelques minutes.");
-    if (!(await waitHealth(publicUrl, 30, 2000))) warn("L'adresse publique ne répond pas encore, elle peut mettre une minute à s'activer.");
-  }
+  wsUrl = publicUrl.replace(/^http/, "ws"); tellSelf();
   const where = COUNTRIES.find(c => c[0] === INFO.country)?.[1] || "";
-  console.log(`\n${C.green}${C.bold}  ✅ Serveur en ligne : ${INFO.name}${where ? ` (${where})` : ""}${C.off}\n  ${C.dim}${wsUrl}${C.off}\n  Laisse cette fenêtre ouverte et le PC allumé pendant que vous jouez.\n`);
+  console.log(`\n${C.green}${C.bold}  ✅ Serveur en ligne : ${INFO.name}${where && where !== INFO.name ? ` (${where})` : ""}${C.off}${rttInfo ? `  ${C.dim}${rttInfo}${C.off}` : ""}\n  ${C.dim}${wsUrl}${C.off}\n  Laisse cette fenêtre ouverte et le PC allumé pendant que vous jouez.\n`);
 
   await announce();
   setInterval(() => !stopping && announce(), 60e3);
