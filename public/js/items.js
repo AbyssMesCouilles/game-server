@@ -4,6 +4,7 @@
 // userData : muzzle (bout du canon), fore (z de la main gauche, armes à deux mains), mag / pump / bolt / payload (pièces animées).
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { liquidMaterial, animateLiquid } from "./liquid.js";
 
 let M = null;
 function mats() {
@@ -16,7 +17,8 @@ function mats() {
     gold: std(0xd9a93a, 0.3, 0.9), rubber: std(0x111111, 0.95, 0), chicken: std(0xf4f0e6, 0.9, 0), comb: std(0xd8282c, 0.7, 0), beak: std(0xf2b33d, 0.6, 0),
     sausage: std(0xb35a3c, 0.55, 0.05), pillow: std(0xf6f2ff, 0.95, 0), lens: std(0x101a2a, 0.1, 0.9), glowRed: std(0xff2020, 0.4, 0, { emissive: 0xff0000, emissiveIntensity: 2 }),
     green: std(0x3c5a3a, 0.8, 0.1),
-    blueGlow: std(0x3aa0ff, 0.2, 0.1, { emissive: 0x1a70ff, emissiveIntensity: 0.9, transparent: true, opacity: 0.9 }), glass: std(0xcfe6ff, 0.1, 0.2, { transparent: true, opacity: 0.45 }),
+    blueGlow: std(0x3aa0ff, 0.2, 0.1, { emissive: 0x1a70ff, emissiveIntensity: 0.9, transparent: true, opacity: 0.9 }), glass: std(0xcfe6ff, 0.1, 0.2, { transparent: true, opacity: 0.45 }), glassClear: std(0xeef6ff, 0.04, 0, { transparent: true, opacity: 0.2, depthWrite: false, envMapIntensity: 1.8 }),
+    amberGlass: std(0xc8843a, 0.05, 0.05, { transparent: true, opacity: 0.32, depthWrite: false, envMapIntensity: 1.5 }),
     amber: std(0xb8742a, 0.2, 0.1, { transparent: true, opacity: 0.85 }), cork: std(0x9a7a52, 0.9, 0), apple: std(0xc8282c, 0.45, 0.05), leaf: std(0x3a8a3a, 0.7, 0),
     cup: std(0xf0ece4, 0.6, 0), coffee: std(0x3a2214, 0.3, 0), vest: std(0x3a4630, 0.85, 0.05), smokeCan: std(0x8a9096, 0.5, 0.5), shockBlue: std(0x2a6cff, 0.4, 0.2, { emissive: 0x2a6cff, emissiveIntensity: 0.7 }),
     darkGold: std(0x8a6a1a, 0.3, 0.9),
@@ -34,6 +36,13 @@ const B = (x, y, z) => new THREE.BoxGeometry(x, y, z);
 const CY = (r, l, seg = 10, r2 = r) => new THREE.CylinderGeometry(r2, r, l, seg).rotateX(Math.PI / 2); // axe Z
 const geoCache = new Map();
 const G = (key, make) => { if (!geoCache.has(key)) geoCache.set(key, make()); return geoCache.get(key); };
+
+/** Liquide d'une boisson (pièce à part, jamais fusionnée) : niveau entre low et high autour du centre du récipient. */
+function liquid(g, key, geoFn, look, low, high, y = 0) {
+  const mesh = new THREE.Mesh(G(key, geoFn), liquidMaterial(look)); mesh.name = "liquid"; mesh.position.y = y; g.add(mesh);
+  return animateLiquid(mesh, low, high);
+}
+const SHIELD_LIQ = { color: 0x1c64d8, surface: 0x8fe4ff, glow: 0.85, emissive: 0x1a70ff };
 
 function part(g, key, geoFn, mat, x, y, z, rx = 0, name) {
   const m = new THREE.Mesh(G(key, geoFn), mat);
@@ -333,19 +342,22 @@ const BUILDERS = {
   smoke(g, m) { part(g, "sm.can", () => CY(0.035, 0.12, 10).rotateX(Math.PI / 2), m.smokeCan, 0, 0, 0); part(g, "sm.top", () => CY(0.037, 0.02, 10).rotateX(Math.PI / 2), m.green, 0, 0.06, 0); return { muzzle: [0, 0, 0.04] }; },
   shock(g, m) { part(g, "sk.ball", () => new THREE.SphereGeometry(0.04, 12, 10), m.shockBlue, 0, 0, 0); part(g, "sk.lever", () => B(0.01, 0.05, 0.012), m.steel, 0, 0.035, -0.02); return { muzzle: [0, 0, 0.04] }; },
   shield_small(g, m) {
-    part(g, "ss.flask", () => new THREE.SphereGeometry(0.045, 12, 10), m.blueGlow, 0, 0, 0);
+    part(g, "ss.flask", () => new THREE.SphereGeometry(0.047, 18, 14), m.glassClear, 0, 0, 0);
+    liquid(g, "ss.liq", () => new THREE.SphereGeometry(0.043, 22, 16), SHIELD_LIQ, -0.03, 0.022);
     part(g, "ss.neck", () => CY(0.014, 0.05, 8).rotateX(Math.PI / 2), m.glass, 0, 0.055, 0);
     part(g, "ss.cork", () => CY(0.016, 0.02, 8).rotateX(Math.PI / 2), m.cork, 0, 0.088, 0, 0, "payload");
     return {};
   },
   shield_big(g, m) {
-    part(g, "sb.jug", () => CY(0.055, 0.16, 12).rotateX(Math.PI / 2), m.blueGlow, 0, 0, 0);
+    part(g, "sb.jug", () => CY(0.057, 0.165, 18).rotateX(Math.PI / 2), m.glassClear, 0, 0, 0);
+    liquid(g, "sb.liq", () => CY(0.052, 0.15, 20).rotateX(Math.PI / 2), SHIELD_LIQ, -0.066, 0.045);
     part(g, "sb.cap", () => CY(0.03, 0.03, 10).rotateX(Math.PI / 2), m.white, 0, 0.095, 0, 0, "payload");
-    part(g, "sb.label", () => CY(0.057, 0.05, 12).rotateX(Math.PI / 2), m.white, 0, -0.01, 0);
+    part(g, "sb.label", () => CY(0.058, 0.03, 18).rotateX(Math.PI / 2), m.white, 0, -0.045, 0);
     return {};
   },
   alcohol(g, m) {
-    part(g, "al.body", () => CY(0.04, 0.17, 12).rotateX(Math.PI / 2), m.amber, 0, 0, 0);
+    part(g, "al.body", () => CY(0.04, 0.17, 18).rotateX(Math.PI / 2), m.amberGlass, 0, 0, 0);
+    liquid(g, "al.liq", () => CY(0.036, 0.16, 18).rotateX(Math.PI / 2), { color: 0x5a2806, surface: 0xd8963a, glow: 0.12, emissive: 0x4a2008 }, -0.07, 0.035);
     part(g, "al.neck", () => CY(0.014, 0.08, 8, 0.03).rotateX(Math.PI / 2), m.amber, 0, 0.12, 0);
     part(g, "al.label", () => CY(0.041, 0.06, 12).rotateX(Math.PI / 2), m.tan, 0, -0.01, 0);
     part(g, "al.cork", () => CY(0.012, 0.02, 8).rotateX(Math.PI / 2), m.cork, 0, 0.165, 0, 0, "payload");
@@ -461,7 +473,7 @@ function addMods(g, data, mods, m) {
   if (mz) data.muzzle = mz.toArray();
 }
 
-const ANIMATED = new Set(["mag", "pump", "bolt", "payload"]);
+const ANIMATED = new Set(["mag", "pump", "bolt", "payload", "liquid"]);
 const bakeCache = new Map();
 /** Fusionne les pièces fixes d'une arme par matière : ~10 meshes → 2 à 4 (beaucoup moins d'appels de dessin). */
 function bake(g, key) {
@@ -584,7 +596,7 @@ export function makeItem(kind, mods = [], coat = null) {
   g.userData = {
     kind, muzzle: new THREE.Vector3(...(data.muzzle || [0, 0, 0.2])), fore: data.fore ?? null,
     port: data.port ? new THREE.Vector3(...data.port) : null, scope: !!data.scope,
-    mag: g.getObjectByName("mag") || null, pump: g.getObjectByName("pump") || null, bolt: g.getObjectByName("bolt") || null, payload: g.getObjectByName("payload") || null,
+    mag: g.getObjectByName("mag") || null, pump: g.getObjectByName("pump") || null, bolt: g.getObjectByName("bolt") || null, payload: g.getObjectByName("payload") || null, liquid: g.getObjectByName("liquid") || null,
   };
   for (const k of ["mag", "pump", "bolt", "payload"]) { const o = g.userData[k]; if (o) o.userData.home = o.position.clone(); }
   return g;

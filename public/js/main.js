@@ -23,7 +23,7 @@ import SK from "../../shared/skills.js";
 import PASS from "../../shared/pass.js";
 import PATCH from "../../shared/patchnotes.json";
 import DCH from "../../shared/decharge.js";
-import { itemIcon, coatSwatchCss } from "./items.js";
+import { itemIcon, coatSwatchCss, makeItem } from "./items.js";
 import { LOADINGS, loadingArt, hasScene } from "./loadscreens.js";
 import { compileOffscreen, warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
@@ -1725,7 +1725,7 @@ addEventListener("mouseup", () => { if (lobbyDrag.on) { lobbyDrag.on = false; do
 // ---------- Souris capturée / clavier ----------
 // ?debug dans l'adresse : joue sans capture de la souris (tests) et expose window.__dbg
 const DEBUG = new URLSearchParams(location.search).has("debug");
-if (DEBUG) window.__dbg = { seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, get lobbyChar() { return lobbyChar; }, get postfx() { return postfx; }, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
+if (DEBUG) window.__dbg = { makeItem, renderer, seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, get lobbyChar() { return lobbyChar; }, get postfx() { return postfx; }, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
   // photo « vue drone » d'une carte (outil de dev : envoyée au serveur local qui l'enregistre en JPEG)
   async drone(id, variant = null) {
     const M = await loadMapData(id, variant), w = getWorld(renderer, M), sc = w.scene, half = M.half || 40;

@@ -1814,6 +1814,9 @@ export class Character {
     else if (this.syringe) this.syringe.visible = false;
     // gilet : une fois passé par-dessus la tête, il est porté (avant même la confirmation du serveur)
     if (kind === "vest") { const worn = !!P?.worn; it.visible = !worn; if (worn && !this.vestOn) { this.setVest(true); this.vestFromAnim = true; } }
+    // niveau du liquide : baisse pendant qu'on boit, plein pour la bouteille suivante
+    const liq = it.userData.liquid;
+    if (liq) { const now = performance.now(), d = Math.min(0.05, (now - (liq.userData.t || now)) / 1000); liq.userData.t = now; liq.userData.level = drink && P ? Math.max(0.12, (liq.userData.level ?? 1) - (P.pour || 0) * d * 1.4) : 1; }
     // liquide qui coule du goulot vers la bouche
     if (drink && P && P.pour > 0.05 && mouthW && NECK[kind]) { it.updateMatrixWorld(true); this.pour = { from: it.localToWorld(hv1.set(...NECK[kind])).clone(), to: mouthW, k: P.pour, sloppy: kind === "alcohol", color: POUR_COL[kind] }; }
     else this.pour = null;
