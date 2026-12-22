@@ -12,6 +12,9 @@
     "core:window:allow-set-fullscreen",
     "core:window:allow-is-fullscreen",
     "allow-set-vsync",
+    "allow-set-graphics",
+    "allow-graphics-ok",
+    "allow-graphics-info",
     "allow-restart-app",
     "allow-quit-app",
     "allow-cpu-info"

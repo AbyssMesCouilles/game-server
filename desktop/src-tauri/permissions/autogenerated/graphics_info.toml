@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-graphics-info"
+description = "Enables the graphics_info command without any pre-configured scope."
+commands.allow = ["graphics_info"]
+
+[[permission]]
+identifier = "deny-graphics-info"
+description = "Denies the graphics_info command without any pre-configured scope."
+commands.deny = ["graphics_info"]

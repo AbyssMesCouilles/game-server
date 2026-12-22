@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-graphics-ok"
+description = "Enables the graphics_ok command without any pre-configured scope."
+commands.allow = ["graphics_ok"]
+
+[[permission]]
+identifier = "deny-graphics-ok"
+description = "Denies the graphics_ok command without any pre-configured scope."
+commands.deny = ["graphics_ok"]

@@ -1,7 +1,7 @@
 // Éléments d'interface : toasts, paramètres, liste d'amis.
 import { settings, saveSettings, ACTIONS, DEFAULT_BINDS, QUALITY, FPS_CAPS, keyLabel, GFX, LEVELS, gfxLevel } from "./settings.js";
 import S from "../../shared/stats.js";
-import { isDesktop } from "./platform.js";
+import { isDesktop, gpu, GPU_APIS } from "./platform.js";
 import { audio } from "./audio.js";
 
 const $ = id => document.getElementById(id);
@@ -50,6 +50,10 @@ function renderSettings() {
     `<div class="set-row"><label>Limite de FPS <span class="note">en partie</span></label><div class="seg" data-key="fpsCap">${FPS_CAPS.map(v => `<button data-v="${v}" class="${settings.fpsCap === v ? "on" : ""}">${v || "∞"}</button>`).join("")}</div></div>` +
     `<div class="set-row"><label>Synchro verticale (VSync)${isDesktop ? "" : '<span class="note">version PC uniquement</span>'}</label>${isDesktop
       ? `<button class="toggle ${settings.vsync ? "on" : ""}" data-key="vsync"></button>` : '<span class="muted">Imposée par le navigateur</span>'}</div>` +
+    // moteur graphique : choix du lanceur PC (au prochain lancement) ; ailleurs, celui du navigateur est affiché
+    `<div class="set-row"><label>Moteur graphique <span class="note">${gpu.launcher ? `au prochain lancement · actuel : ${gpu.api || "?"}` : isDesktop ? "nouveau lanceur requis" : "version PC uniquement"}</span></label>${gpu.launcher
+      ? `<div class="seg small" data-key="gfxApi">${GPU_APIS.map(([v, l]) => `<button data-v="${v}" class="${(gpu.launcher.api || "auto") === v ? "on" : ""}">${l}</button>`).join("")}</div>`
+      : `<span class="muted">${gpu.api || "WebGL 2"}</span>`}</div>` +
     tog("aa", "Anticrénelage (bords lisses)", "au prochain lancement", settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa) +
     sec("Qualité détaillée") +
     Object.entries(GFX).map(([k, g]) => `<div class="set-row"><label>${g.label}${g.note ? ` <span class="note">${g.note}</span>` : ""}</label><div class="seg small" data-gfx="${k}">${(g.off ? [["off", "Désactivé"], ...LEVELS] : LEVELS).map(([v, l]) => `<button data-v="${v}" class="${gfxLevel(k) === v ? "on" : ""}" ${settings.perfMode ? "disabled" : ""}>${l}</button>`).join("")}</div></div>`).join("");

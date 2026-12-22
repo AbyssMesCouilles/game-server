@@ -73,7 +73,8 @@
         "Salon plus léger : arrivée ~0,2 s plus rapide, casier et quêtes jusqu'à 30× plus rapides à afficher, plus d'image figée en parcourant la boutique et le casier.",
         "Animation des personnages deux fois plus légère pour le processeur (bras, mains et doigts sur l'arme, poses des zombies), au millimètre près la même : plus de FPS quand il y a beaucoup de monde.",
         "Plus de saccade au début des parties (jusqu'à ~120 ms, Décharge comprise) : l'écran de chargement reste jusqu'à ce que la carte graphique ait vraiment fini, et le décor tout autour de toi est préparé avant que tu joues.",
-        "Salon : plus d'image figée juste après l'arrivée (jusqu'à 365 ms), et la carte choisie se prépare 2× plus vite."
+        "Salon : plus d'image figée juste après l'arrivée (jusqu'à 365 ms), et la carte choisie se prépare 2× plus vite.",
+        "Version PC : nouveau réglage « Moteur graphique » (Paramètres > Graphismes) : DirectX 11 (automatique), DirectX 12, Vulkan ou OpenGL, au prochain lancement. Sur une carte NVIDIA récente, OpenGL a donné jusqu'à +45 % de FPS en ville. Un moteur qui n'affiche rien revient tout seul à l'automatique. (Nouveau lanceur requis.)"
       ]
     },
     {

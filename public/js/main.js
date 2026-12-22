@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !/[?
 const texCacheReady = loadTextureCache().catch(() => 0);
 const waitTex = () => Promise.race([texCacheReady, new Promise(r => setTimeout(r, 400))]);
 import { PlaygroundGame, prewarmWorld } from "./game.js";
-import { isDesktop, setFullscreen, quitApp, serverEndpoint } from "./platform.js";
+import { isDesktop, setFullscreen, quitApp, serverEndpoint, gpu, gpuApiOf, loadGpuChoice, confirmGpu, chooseGpu, GPU_APIS } from "./platform.js";
 import SERVERS from "../../shared/servers.json";
 import { toast, initSettingsUI, openSettings, closeSettings, settingsOpen, isRebinding, renderFriends, renderParty, renderPublicParties } from "./ui.js";
 import { initModsUI, openMods, closeMods, modsOpen } from "./modsui.js";
@@ -43,6 +43,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 // lu maintenant, carte graphique au repos (et gardé par three.js) : plus tard, la première texture le lisait pendant
 // une compilation de shaders et attendait qu'elle finisse (mesuré : 340 ms d'image figée au salon)
 renderer.capabilities.getMaxAnisotropy();
+gpu.api = gpuApiOf(renderer.getContext()); // moteur réellement utilisé (DirectX 11, Vulkan, OpenGL…)
 const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.05, 500);
 
 /** Mode performance (petits PC) : moins de pixels, pas d'ombres ni d'anticrénelage, moins de particules et de décor
@@ -83,6 +84,10 @@ onSettingsChange(k => {
     const inv = window.__TAURI__?.core?.invoke;
     inv?.("set_vsync", { on: settings.vsync }).then(() => toast("VSync modifiée : redémarre le jeu pour l'appliquer.", "info", {
       timeout: 10000, actions: [{ label: "Redémarrer", cls: "accent", onClick: () => inv("restart_app") }] })).catch(e => toast("VSync : " + e, "error"));
+  }
+  if (k === "gfxApi" && isDesktop && gpu.launcher) { // moteur graphique : au prochain lancement (le lanceur revient à l'auto si l'essai n'affiche rien)
+    const label = GPU_APIS.find(a => a[0] === settings.gfxApi)?.[1] || settings.gfxApi; gpu.launcher.api = settings.gfxApi;
+    chooseGpu(settings.gfxApi).then(() => toast(`Moteur graphique : ${label} au prochain lancement.`, "info", { timeout: 10000, actions: [{ label: "Redémarrer", cls: "accent", onClick: () => window.__TAURI__?.core?.invoke?.("restart_app") }] })).catch(e => toast("Moteur graphique : " + e, "error"));
   }
   if (k === "fullscreen") setFullscreen(settings.fullscreen);
   applyGraphics(); if (k === "binds") game?.renderHints();
@@ -146,7 +151,22 @@ function launchStep(label, percent) {
   driveFrames();
   // skins et revêtements à essayer au casier : préparés par petits morceaux pendant les temps libres, compilés en fond
   warmVariants(renderer, lobby.scene, camera, true);
+  // PC : moteur graphique choisi dans le lanceur. Un essai qui n'avait rien affiché a été abandonné (retour à l'auto) ;
+  // sinon le moteur est confirmé une fois qu'une vraie image de test est lue correctement (le pilote dessine bien).
+  loadGpuChoice().then(L => {
+    if (!L) return;
+    if (L.fellBack) toast(`${GPU_APIS.find(a => a[0] === L.fellBack)?.[1] || L.fellBack} n'a pas pu afficher le jeu sur ce PC : retour au moteur automatique (DirectX 11).`, "error", { timeout: 12000 });
+    setTimeout(() => { if (gpuDraws()) confirmGpu(); }, 2500);
+  });
 })();
+/** Vérifie que le pilote dessine vraiment : une petite image verte rendue puis relue. */
+function gpuDraws() {
+  try {
+    const rt = new THREE.WebGLRenderTarget(2, 2), sc = new THREE.Scene(), px = new Uint8Array(16), old = renderer.getRenderTarget();
+    sc.background = new THREE.Color(0x00ff00); renderer.setRenderTarget(rt); renderer.render(sc, camera); renderer.readRenderTargetPixels(rt, 0, 0, 2, 2, px); renderer.setRenderTarget(old); rt.dispose();
+    return px[1] > 200 && px[0] < 60 && px[2] < 60;
+  } catch { return false; }
+}
 
 $("splashBtn").onclick = () => {
   if (settings.fullscreen) setFullscreen(true);

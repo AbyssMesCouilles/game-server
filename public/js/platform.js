@@ -20,6 +20,29 @@ export async function setFullscreen(on) {
   } catch { /* le navigateur exige un clic pour passer en plein écran */ }
 }
 
+// ---------- Moteur graphique ----------
+// WebGL est traduit par ANGLE vers l'API du système : sous Windows, Direct3D 11 par défaut. Le lanceur PC peut en
+// imposer une autre (DirectX 12, Vulkan, OpenGL) au prochain lancement ; un essai qui n'affiche rien revient à l'auto.
+export const GPU_APIS = [["auto", "Auto (DirectX 11)"], ["d3d11on12", "DirectX 12"], ["vulkan", "Vulkan"], ["gl", "OpenGL"]];
+/** api : moteur réellement utilisé (lu dans le pilote) ; launcher : { api, fellBack } du lanceur (null = lanceur trop ancien). */
+export const gpu = { api: "", launcher: null };
+/** Nom lisible du moteur utilisé par un contexte WebGL. */
+export function gpuApiOf(gl) {
+  let r = ""; try { const d = gl.getExtension("WEBGL_debug_renderer_info"); r = d ? String(gl.getParameter(d.UNMASKED_RENDERER_WEBGL)) : ""; } catch {}
+  return /Direct3D11on12/i.test(r) ? "DirectX 12" : /Direct3D ?11/i.test(r) ? "DirectX 11" : /Direct3D ?9/i.test(r) ? "DirectX 9" : /Vulkan/i.test(r) ? "Vulkan"
+    : /Metal/i.test(r) ? "Metal" : /OpenGL/i.test(r) ? "OpenGL" : "WebGL 2";
+}
+const invoke = (cmd, args) => tauri?.core?.invoke?.(cmd, args) ?? Promise.reject(new Error("lanceur absent"));
+/** Au démarrage (PC) : moteur choisi dans le lanceur ; un essai raté est signalé (fellBack = moteur abandonné). */
+export async function loadGpuChoice() {
+  if (!isDesktop) return null;
+  try { gpu.launcher = JSON.parse(await invoke("graphics_info")); } catch { gpu.launcher = null; }
+  return gpu.launcher;
+}
+/** Le jeu s'affiche : le moteur à l'essai est gardé. */
+export const confirmGpu = () => { if (gpu.launcher) invoke("graphics_ok").catch(() => {}); };
+export const chooseGpu = api => invoke("set_graphics", { api });
+
 /** Ferme le jeu. Sur PC : commande native (fermeture immédiate), sinon fermeture de la fenêtre. */
 export async function quitApp() {
   if (isDesktop) {
