@@ -331,6 +331,12 @@ export const postfx = {
     if (t.flare) m.flare = mat(FLARE_FRAG, { tSrc: { value: t.mips[1].texture }, amount: { value: 1 }, aspect: { value: 1 } });
     if (t.rays) m.rays = mat(RAYS_FRAG, { ...cam, tDepth: depth, sunUv: { value: new THREE.Vector2() }, sunCol: { value: new THREE.Color() } }, { RAYS: 32 });
     this.w = this.h = 0;
+    const r = this.renderer;
+    if (r?.compileAsync) {
+      const sc = new THREE.Scene(), geo = new THREE.PlaneGeometry(2, 2), old = r.getRenderTarget();
+      for (const x of Object.values(m)) { const q = new THREE.Mesh(geo, x); q.frustumCulled = false; sc.add(q); }
+      try { r.setRenderTarget(t.mips?.[0] || t.aoA || t.scene); r.compileAsync(sc, new THREE.Camera()).catch(() => {}).finally(() => geo.dispose()); } finally { r.setRenderTarget(old); }
+    }
   },
   resize(w, h) {
     if (w === this.w && h === this.h) return;
@@ -355,6 +361,15 @@ export const postfx = {
       this.comps.set(k, m);
     }
     return m;
+  },
+  /** Cible où la scène est dessinée (les shaders de la scène se compilent pour elle) : l'image HDR des effets, ou l'écran. */
+  target() { return this.active && this.t ? this.t.scene : null; },
+  /** Compile en parallèle les shaders de la scène pour la bonne cible (sans attendre). */
+  compileAsync(renderer, scene, camera, targetScene) {
+    if (!renderer.compileAsync) { renderer.compile(scene, camera, targetScene); return Promise.resolve(); }
+    const old = renderer.getRenderTarget(); let job;
+    try { renderer.setRenderTarget(this.target()); job = renderer.compileAsync(scene, camera, targetScene); } finally { renderer.setRenderTarget(old); }
+    return job.catch(() => {});
   },
   pass(renderer, material, target) { this.quad.material = material; renderer.setRenderTarget(target); this.quad.render(renderer); },
   /** Dessine la scène avec les effets (à la place de renderer.render). La scène peut décrire son soleil et sa pluie

@@ -5,6 +5,7 @@
 // temporaire (puis libéré) ne servait donc à rien. Ici, un « gardien » jamais libéré, jamais affiché, garde un
 // exemplaire de chaque variante ; les shaders se compilent en parallèle (sans bloquer le jeu) pour chaque carte.
 import * as THREE from "three";
+import { postfx } from "./postfx.js";
 import { Character } from "./character.js";
 import { coatMaterial } from "./items.js";
 import COATS from "../../shared/coats.json";
@@ -62,7 +63,7 @@ export function warmVariants(renderer, scene, camera, lazy = false) {
   if (!renderer?.compileAsync || !scene || warmed.has(scene)) return;
   warmed.add(scene);
   const go = k => { try {
-    renderer.compileAsync(k, camera, scene).catch(() => {});
+    postfx.compileAsync(renderer, k, camera, scene); // cible des effets avancés s'ils sont actifs
     k.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
       for (const m of ms) for (const key of TEX_KEYS) { const t = m[key]; if (t?.isTexture && !sentTex.has(t)) { sentTex.add(t); queue.push(t); } } });
     sendTextures(renderer);

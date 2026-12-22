@@ -1985,7 +1985,7 @@ function loop(now) {
   gpuClock.begin(); // temps GPU (seulement quand les paramètres graphiques sont ouverts)
   if (state === "game" && game) {
     const t0 = settings.showFrameTime ? performance.now() : 0;
-    game.update(dt); game.render();
+    if (!game.compiling) { game.update(dt); game.render(); } // (shaders de la carte encore en compilation parallèle : on attend)
     if (settings.showFrameTime) cpuSum += performance.now() - t0;
   }
   else if (lobby) {

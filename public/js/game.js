@@ -53,7 +53,7 @@ export async function prewarmWorld(renderer, world, camera) {
     fx.trail(at); fx.feathers(at, 2); fx.blood(at, 2); fx.path([at, far]); fx.fireOn(at); fx.dust(at, 1); fx.glintSprite().removeFromParent();
     world.scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ["map", "emissiveMap", "bumpMap", "normalMap"]) if (m[k]) renderer.initTexture(m[k]); });
     fx.updateTrails(0);
-    await (renderer.compileAsync ? renderer.compileAsync(world.scene, camera) : renderer.compile(world.scene, camera));
+    await postfx.compileAsync(renderer, world.scene, camera); // pour la cible des effets avancés s'ils sont actifs
     warmVariants(renderer, world.scene, camera); // skins et revêtements (en parallèle, gardés pour toute la session)
   } catch (e) { console.warn("préchauffage", e); }
   fx.clear(); for (const t of Object.values(fx.tex || {})) t.dispose?.(); fx.boxGeo?.dispose(); ch.dispose();
@@ -139,8 +139,10 @@ export class PlaygroundGame {
       this.fx.updateTrails(0);
       // Présenter aussi les lots dynamiques au pilote sous l'écran de
       // chargement. La compilation seule n'alloue pas les tampons de tir.
-      this.renderer.compile(this.scene, this.camera);
-      this.render();
+      // compilation parallèle (plusieurs cœurs du pilote) : la partie ne dessine rien tant qu'elle n'est pas finie
+      // (main.js attend this.compiling) ; avant, la première image attendait chaque shader l'un après l'autre (~1,3 s figée)
+      if (this.renderer.compileAsync) { const done = () => { this.compiling = null; }; this.compiling = postfx.compileAsync(this.renderer, this.scene, this.camera).then(done, done); }
+      else { this.renderer.compile(this.scene, this.camera); this.render(); }
       warmVariants(this.renderer, this.scene, this.camera); // déjà fait au salon en général ; sinon compilé en parallèle
     } catch (e) { console.warn("préchauffage", e); }
     finally { this.fx.clear(true); }

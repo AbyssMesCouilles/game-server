@@ -47,6 +47,10 @@ function patch(src) {
     "object.isBatchedMesh && materialProperties.batchingColor === true && object._colorsTexture === null");
   rep("object.isBatchedMesh && materialProperties.batchingColor === false && object.colorTexture !== null",
     "object.isBatchedMesh && materialProperties.batchingColor === false && object._colorsTexture !== null");
+  // 8) compileAsync : un matériau compilé sans programme (objet ignoré par le rendu) faisait planter la vérification
+  //    « prêt ? » dans un minuteur → la promesse ne se terminait JAMAIS (préchargement des cartes et des skins bloqué en
+  //    silence). Un matériau sans programme n'a rien à attendre.
+  rep("\t\t\t\t\t\tif ( program.isReady() ) {", "\t\t\t\t\t\tif ( program === undefined || program.isReady() ) {");
   return src;
 }
 
