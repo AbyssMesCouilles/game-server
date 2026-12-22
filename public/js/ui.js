@@ -3,6 +3,7 @@ import { settings, saveSettings, ACTIONS, DEFAULT_BINDS, QUALITY, FPS_CAPS, keyL
 import S from "../../shared/stats.js";
 import { isDesktop, gpu, GPU_APIS } from "./platform.js";
 import { audio } from "./audio.js";
+import { gfxSideHtml, refreshGpuInfo, gpuClock } from "./gfxpanel.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -25,47 +26,83 @@ export function toast(text, type = "info", { actions = [], timeout = 4000, sound
 let listening = null;
 export function openSettings(tab) {
   $("settings").classList.remove("hidden"); renderSettings(); audio.play("open");
+  if (!tab || tab === "graphics") { gpuClock.on = true; refreshGpuInfo().then(renderGfxSide); }
   if (tab) $("settings").querySelector(`[data-stab="${tab}"]`)?.click();
 }
-export function closeSettings() { stopListening(); $("settings").classList.add("hidden"); audio.play("close"); }
+export function closeSettings() {
+  stopListening(); $("settings").classList.add("hidden"); audio.play("close"); gpuClock.on = false;
+  if (draft) { draft = null; toast("Modifications graphiques non appliquées : annulées.", "info", { timeout: 3000 }); }
+}
+
+// ---------- Graphismes : modifications en attente jusqu'au bouton Appliquer ----------
+let draft = null;
+const gfxView = () => draft ? { ...settings, ...draft } : settings;
+const lvlOf = (v, k) => v.perfMode ? (k === "shadows" ? "off" : "low") : (v.gfx?.[k] || v.quality || "high");
+const gfxVisible = () => settingsOpen() && !$("stab-graphics").classList.contains("hidden");
+function stage(k, v) {
+  draft ||= {}; draft[k] = v;
+  if (JSON.stringify(settings[k] ?? null) === JSON.stringify(v ?? null)) delete draft[k];
+  if (!Object.keys(draft).length) draft = null;
+}
+/** Fenêtre de droite (carte graphique, mémoire vidéo avant / après, temps GPU). */
+function renderGfxSide() { const el = $("gfxSide"); if (el) el.innerHTML = gfxSideHtml(settings, gfxView()); }
+function gfxClick(t) {
+  const G = gfxView(), p = t.parentElement;
+  if (t.id === "gfxApply") {
+    if (!draft) return true;
+    const keys = Object.keys(draft); Object.assign(settings, draft); draft = null;
+    for (const k of keys) saveSettings(k); // tout est déjà en place : chaque notification applique l'état final
+    renderSettings(); audio.play("click"); toast("Paramètres graphiques appliqués.", "info", { timeout: 2500 }); return true;
+  }
+  if (t.id === "gfxCancel") { draft = null; renderSettings(); audio.play("back"); return true; }
+  if (p?.dataset.gfx) stage("gfx", { ...(G.gfx || {}), [p.dataset.gfx]: t.dataset.v });
+  else if (p?.dataset.key === "quality") { stage("quality", t.dataset.v); stage("gfx", null); }
+  else if (p?.classList.contains("seg")) { const k = p.dataset.key; stage(k, ["fpsCap", "lobbyFps"].includes(k) ? Number(t.dataset.v) : t.dataset.v); }
+  else if (t.classList.contains("toggle")) { const k = t.dataset.key; stage(k, k === "aa" ? !(G.aa ?? !!(QUALITY[G.quality] || QUALITY.high).aa) : ["dynRes", "fxFlare", "fxRays", "fxDetail"].includes(k) ? (k === "fxDetail" ? !G[k] : G[k] === false) : !G[k]); }
+  else return false;
+  renderSettings(); audio.play("click"); return true;
+}
 export const settingsOpen = () => !$("settings").classList.contains("hidden");
 
 let cpuInfo = null;
 const cpuText = () => !cpuInfo ? "détection…" : cpuInfo.mode === "x3d" ? `Ryzen X3D : ${cpuInfo.chosen} cœurs du CCD avec le cache 3D (sur ${cpuInfo.logical})` : cpuInfo.mode === "hybrid" ? `Intel hybride : ${cpuInfo.chosen} cœurs performance (sur ${cpuInfo.logical})` : cpuInfo.logical ? `Tous les cœurs (${cpuInfo.logical}) : déjà tous identiques` : "—";
-function slider(key, label, min, max, unit = "") {
-  return `<div class="set-row"><label>${label}</label><div class="ctrl"><input type="range" min="${min}" max="${max}" value="${settings[key]}" data-key="${key}"><span class="val">${settings[key]}${unit}</span></div></div>`;
+function slider(key, label, min, max, unit = "", v = settings) {
+  return `<div class="set-row"><label>${label}</label><div class="ctrl"><input type="range" min="${min}" max="${max}" value="${v[key]}" data-key="${key}"><span class="val">${v[key]}${unit}</span></div></div>`;
 }
 function renderSettings() {
   const keepScroll = [...document.querySelectorAll("#settings .stab-view")].map(v => [v.id, v.scrollTop]);
-  const tog = (key, label, note = "", on = !!settings[key]) => `<div class="set-row"><label>${label}${note ? ` <span class="note">${note}</span>` : ""}</label><button class="toggle ${on ? "on" : ""}" data-key="${key}"></button></div>`;
+  const G = gfxView();
+  const tog = (key, label, note = "", on = !!G[key]) => `<div class="set-row"><label>${label}${note ? ` <span class="note">${note}</span>` : ""}</label><button class="toggle ${on ? "on" : ""}" data-key="${key}"></button></div>`;
   const sec = t => `<h4 class="set-title">${t}</h4>`;
-  const fxSeg = (key, label, note, opts) => `<div class="set-row"><label>${label} <span class="note">${note}</span></label><div class="seg small" data-key="${key}">${opts.map(([v, l]) => `<button data-v="${v}" class="${(settings[key] || "high") === v ? "on" : ""}">${l}</button>`).join("")}</div></div>`;
-  const custom = settings.gfx && Object.keys(GFX).some(k => settings.gfx[k] && settings.gfx[k] !== settings.quality);
-  $("stab-graphics").innerHTML = sec("Préréglage") +
-    `<div class="set-row"><label>Qualité générale <span class="note">${settings.perfMode ? "le mode performance passe tout au minimum" : custom ? "personnalisée : un réglage ci-dessous diffère" : "règle tout d'un coup"}</span></label><div class="seg" data-key="quality">${Object.entries(QUALITY).map(([k, q]) => `<button data-v="${k}" class="${settings.quality === k && !custom ? "on" : ""}">${q.label}</button>`).join("")}${custom ? `<button class="on" disabled>Perso</button>` : ""}</div></div>` +
+  const fxSeg = (key, label, note, opts) => `<div class="set-row"><label>${label} <span class="note">${note}</span></label><div class="seg small" data-key="${key}">${opts.map(([v, l]) => `<button data-v="${v}" class="${(G[key] || "high") === v ? "on" : ""}">${l}</button>`).join("")}</div></div>`;
+  const custom = G.gfx && Object.keys(GFX).some(k => G.gfx[k] && G.gfx[k] !== G.quality);
+  $("stab-graphics").innerHTML = `<div class="gfx-layout"><div id="gfxList" class="gfx-list">` + sec("Préréglage") +
+    `<div class="set-row"><label>Qualité générale <span class="note">${G.perfMode ? "le mode performance passe tout au minimum" : custom ? "personnalisée : un réglage ci-dessous diffère" : "règle tout d'un coup"}</span></label><div class="seg" data-key="quality">${Object.entries(QUALITY).map(([k, q]) => `<button data-v="${k}" class="${G.quality === k && !custom ? "on" : ""}">${q.label}</button>`).join("")}${custom ? `<button class="on" disabled>Perso</button>` : ""}</div></div>` +
     tog("perfMode", "Mode performance", "petits PC : moins d'effets, même visibilité") +
     sec("Affichage") +
-    tog("dynRes", "Résolution dynamique", "baisse un peu la résolution quand les FPS chutent", settings.dynRes !== false) +
-    slider("renderScale", "Résolution de rendu", 50, 100, "%") +
-    `<div class="set-row"><label>FPS dans le lobby <span class="note">menus : moins d'images = moins de chauffe</span></label><div class="seg" data-key="lobbyFps">${[[30, "30"], [60, "60"], [0, "Illimité"]].map(([v, l]) => `<button data-v="${v}" class="${(settings.lobbyFps ?? 60) === v ? "on" : ""}">${l}</button>`).join("")}</div></div>` +
-    `<div class="set-row"><label>Limite de FPS <span class="note">en partie</span></label><div class="seg" data-key="fpsCap">${FPS_CAPS.map(v => `<button data-v="${v}" class="${settings.fpsCap === v ? "on" : ""}">${v || "∞"}</button>`).join("")}</div></div>` +
+    tog("dynRes", "Résolution dynamique", "baisse un peu la résolution quand les FPS chutent", G.dynRes !== false) +
+    slider("renderScale", "Résolution de rendu", 50, 100, "%", G) +
+    `<div class="set-row"><label>FPS dans le lobby <span class="note">menus : moins d'images = moins de chauffe</span></label><div class="seg" data-key="lobbyFps">${[[30, "30"], [60, "60"], [0, "Illimité"]].map(([v, l]) => `<button data-v="${v}" class="${(G.lobbyFps ?? 60) === v ? "on" : ""}">${l}</button>`).join("")}</div></div>` +
+    `<div class="set-row"><label>Limite de FPS <span class="note">en partie</span></label><div class="seg" data-key="fpsCap">${FPS_CAPS.map(v => `<button data-v="${v}" class="${G.fpsCap === v ? "on" : ""}">${v || "∞"}</button>`).join("")}</div></div>` +
     `<div class="set-row"><label>Synchro verticale (VSync)${isDesktop ? "" : '<span class="note">version PC uniquement</span>'}</label>${isDesktop
-      ? `<button class="toggle ${settings.vsync ? "on" : ""}" data-key="vsync"></button>` : '<span class="muted">Imposée par le navigateur</span>'}</div>` +
+      ? `<button class="toggle ${G.vsync ? "on" : ""}" data-key="vsync"></button>` : '<span class="muted">Imposée par le navigateur</span>'}</div>` +
     // moteur graphique : choix du lanceur PC (au prochain lancement) ; ailleurs, celui du navigateur est affiché
     `<div class="set-row"><label>Moteur graphique <span class="note">${gpu.launcher ? `au prochain lancement · actuel : ${gpu.api || "?"}` : isDesktop ? "nouveau lanceur requis" : "version PC uniquement"}</span></label>${gpu.launcher
       ? `<div class="seg small" data-key="gfxApi">${GPU_APIS.map(([v, l]) => `<button data-v="${v}" class="${(gpu.launcher.api || "auto") === v ? "on" : ""}">${l}</button>`).join("")}</div>`
       : `<span class="muted">${gpu.api || "WebGL 2"}</span>`}</div>` +
-    tog("aa", "Anticrénelage (bords lisses)", "au prochain lancement", settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa) +
+    tog("aa", "Anticrénelage (bords lisses)", "au prochain lancement", G.aa ?? !!(QUALITY[G.quality] || QUALITY.high).aa) +
     sec("Qualité détaillée") +
-    Object.entries(GFX).map(([k, g]) => `<div class="set-row"><label>${g.label}${g.note ? ` <span class="note">${g.note}</span>` : ""}</label><div class="seg small" data-gfx="${k}">${(g.off ? [["off", "Désactivé"], ...LEVELS] : LEVELS).map(([v, l]) => `<button data-v="${v}" class="${gfxLevel(k) === v ? "on" : ""}" ${settings.perfMode ? "disabled" : ""}>${l}</button>`).join("")}</div></div>`).join("") +
+    Object.entries(GFX).map(([k, g]) => `<div class="set-row"><label>${g.label}${g.note ? ` <span class="note">${g.note}</span>` : ""}</label><div class="seg small" data-gfx="${k}">${(g.off ? [["off", "Désactivé"], ...LEVELS] : LEVELS).map(([v, l]) => `<button data-v="${v}" class="${lvlOf(G, k) === v ? "on" : ""}" ${G.perfMode ? "disabled" : ""}>${l}</button>`).join("")}</div></div>`).join("") +
     // effets avancés (PC puissant) : l'interrupteur débloque leurs réglages
     sec("Effets avancés") + tog("fxOn", "Effets avancés", "PC puissant : relief et lumières plus réalistes, plus lourd") +
-    (settings.fxOn ? fxSeg("fxAo", "Occlusion ambiante", "ombre de contact : coins, dessous des objets, entre les personnages", [["off", "Désactivée"], ["low", "Basse"], ["medium", "Moyenne"], ["high", "Haute"], ["ultra", "Ultra"]]) +
+    (G.fxOn ? fxSeg("fxAo", "Occlusion ambiante", "ombre de contact : coins, dessous des objets, entre les personnages", [["off", "Désactivée"], ["low", "Basse"], ["medium", "Moyenne"], ["high", "Haute"], ["ultra", "Ultra"]]) +
       fxSeg("fxShadows", "Ombres de contact", "rayons lancés vers le soleil : petits détails, pieds, objets posés", [["off", "Désactivées"], ["high", "Hautes"], ["ultra", "Ultra"]]) +
       fxSeg("fxRefl", "Sol mouillé et reflets", "cartes de pluie : flaques, ronds de pluie, reflets des lumières", [["off", "Désactivés"], ["high", "Hauts"], ["ultra", "Ultra"]]) +
       fxSeg("fxBloom", "Halo lumineux", "lumières, néons, explosions", [["off", "Désactivé"], ["high", "Haut"], ["ultra", "Ultra"]]) +
-      tog("fxFlare", "Reflets d'objectif", "lens flare : lumières vives, explosions, soleil", settings.fxFlare !== false) +
-      tog("fxRays", "Rayons de soleil", "cartes au ciel dégagé, face au soleil", settings.fxRays !== false) : "");
+      tog("fxFlare", "Reflets d'objectif", "lens flare : lumières vives, explosions, soleil", G.fxFlare !== false) +
+      tog("fxRays", "Rayons de soleil", "cartes au ciel dégagé, face au soleil", G.fxRays !== false) : "") +
+    `</div><aside id="gfxSide" class="gfx-side"></aside></div>` +
+    `<div class="gfx-apply"><span>${draft ? `${Object.keys(draft || {}).length} modification${Object.keys(draft || {}).length > 1 ? "s" : ""} en attente` : "Aucune modification en attente"}</span><button class="btn" id="gfxCancel" ${draft ? "" : "disabled"}>Annuler</button><button class="btn primary" id="gfxApply" ${draft ? "" : "disabled"}>Appliquer</button></div>`;
   $("stab-game").innerHTML = sec("Interface") + tog("uiAnim", "Animations de l'interface", "transitions entre les menus", settings.uiAnim !== false) +
     sec("Écran") +
     `<div class="set-row"><label>Plein écran <span class="muted">(F11)</span></label><button class="toggle ${settings.fullscreen ? "on" : ""}" data-key="fullscreen"></button></div>` +
@@ -97,7 +134,8 @@ function renderSettings() {
     `<div class="set-row"><label>Menu</label><span class="muted">Échap (fixe)</span></div></div>` +
     `<div class="set-foot"><button class="btn small" id="resetBinds">Réinitialiser les touches</button></div>` +
     `<h4 class="set-title">Emplacements réservés</h4><p class="muted small-note set-intro">Choisis l'emplacement de l'inventaire où va chaque type d'objet. Un emplacement réservé n'est pas rempli par les autres types (ramassage automatique).</p>` + slotRows;
-  for (const v of ["graphics", "game", "controls", "audio", "account"]) cardify($("stab-" + v));
+  for (const v of ["graphics", "game", "controls", "audio", "account"]) cardify(v === "graphics" ? $("gfxList") : $("stab-" + v));
+  renderGfxSide();
   if (keepScroll) for (const [id, y] of keepScroll) { const el = $(id); if (el) el.scrollTop = y; } // la page ne remonte plus en haut à chaque clic
 }
 
@@ -133,6 +171,7 @@ export function initSettingsUI() {
   const root = $("settings");
   root.addEventListener("input", e => {
     const k = e.target.dataset.key; if (!k) return;
+    if (e.target.closest("#stab-graphics")) { stage(k, Number(e.target.value)); e.target.nextElementSibling.textContent = e.target.value + "%"; renderGfxSide(); const bar = root.querySelector(".gfx-apply"); if (bar) { bar.querySelector("span").textContent = draft ? "Modifications en attente" : "Aucune modification en attente"; for (const b of bar.querySelectorAll("button")) b.disabled = !draft; } return; }
     settings[k] = Number(e.target.value); e.target.nextElementSibling.textContent = e.target.value + (k === "fov" ? "°" : k === "sensitivity" ? "" : "%");
     saveSettings(k);
   });
@@ -141,8 +180,9 @@ export function initSettingsUI() {
     if (t.classList.contains("stab")) {
       root.querySelectorAll(".stab").forEach(b => b.classList.toggle("active", b === t));
       root.querySelectorAll(".stab-view").forEach(v => v.classList.toggle("hidden", v.id !== "stab-" + t.dataset.stab));
-      stopListening(); audio.play("click"); return;
+      stopListening(); audio.play("click"); gpuClock.on = t.dataset.stab === "graphics"; if (gpuClock.on) refreshGpuInfo().then(renderGfxSide); return;
     }
+    if (t.closest("#stab-graphics") && gfxClick(t)) return;
     if (t.parentElement?.dataset.slotpref) {
       const cat = t.parentElement.dataset.slotpref, v = Number(t.dataset.v);
       settings.slotPrefs ||= {};
@@ -159,6 +199,8 @@ export function initSettingsUI() {
     if (t.id === "settingsClose") closeSettings();
   });
   root.addEventListener("mousedown", e => { if (e.target === root) closeSettings(); });
+  // fenêtre de droite en direct : mémoire vidéo (lanceur) et temps GPU, seulement quand les graphismes sont affichés
+  setInterval(() => { if (!gfxVisible()) return; gpuClock.on = true; refreshGpuInfo().then(renderGfxSide); }, 1500);
 }
 export const isRebinding = () => !!listening;
 

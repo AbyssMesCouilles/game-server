@@ -27,6 +27,7 @@ import { itemIcon, coatSwatchCss } from "./items.js";
 import { LOADINGS, loadingArt, hasScene } from "./loadscreens.js";
 import { compileOffscreen, warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
+import { setGfxProvider, gpuClock } from "./gfxpanel.js";
 import { cacheGet, cachePut } from "./diskcache.js";
 import { BANNERS, TAGS, PRAR_COL, PRAR_NAME, bannerStyle, tagHtml, pfpHtml, shrinkImage, initSpotify, spotifyAvailable, spotifyLinked, spotifyStatus, setLocalCover, linkSpotify, unlinkSpotify, esc as pesc } from "./profile.js";
 
@@ -50,6 +51,7 @@ const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeigh
 /** Mode performance (petits PC) : moins de pixels, pas d'ombres ni d'anticrénelage, moins de particules et de décor
  *  hors carte, animations des joueurs lointains allégées. Rien d'utile au jeu n'est retiré (murs, buissons, brouillard identiques). */
 const PERF = { shadows: 0, pixelRatio: 0.6, aa: false };
+setGfxProvider({ renderer, scene: () => state === "game" ? game?.scene : lobby?.scene }); // paramètres : mémoire vidéo, temps GPU
 let dynScale = 1, dynSlow = 0, dynFast = 0; // résolution dynamique : baisse un peu quand les images ralentissent, remonte ensuite
 function applyUiAnim() { document.body.classList.toggle("no-anim", settings.uiAnim === false); }
 applyUiAnim(); onSettingsChange(k => { if (k === "uiAnim") applyUiAnim(); });
@@ -1979,6 +1981,7 @@ function wake() {
 }
 function loop(now) {
   const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
+  gpuClock.begin(); // temps GPU (seulement quand les paramètres graphiques sont ouverts)
   if (state === "game" && game) {
     const t0 = settings.showFrameTime ? performance.now() : 0;
     game.update(dt); game.render();
@@ -2013,6 +2016,7 @@ function loop(now) {
     if (postfx.active) postfx.render(lobby.scene, camera); else renderer.render(lobby.scene, camera);
     if (preview) camera.clearViewOffset();
   }
+  gpuClock.end();
   const capNow = currentCap();
   // résolution dynamique (en partie seulement) : vise ~60 images/s minimum sans toucher au reste des réglages
   if (state === "game" && settings.dynRes !== false) {
