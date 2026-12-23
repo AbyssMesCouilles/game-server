@@ -1,6 +1,6 @@
 // Compile tout le jeu (code + three.js + colyseus) en UN fichier minifié et allégé (tree-shaking).
 const esbuild = require("esbuild");
-const { threePatches } = require("./three-patches");
+const { threePatches, gpuPatches } = require("./three-patches");
 const path = require("path");
 const ROOT = path.join(__dirname, "..");
 // Une mise à jour réseau ne change pas les clés des ressources artistiques.
@@ -27,9 +27,16 @@ fs.mkdirSync(path.join(ROOT, "public/build"), { recursive: true });
 fs.writeFileSync(path.join(ROOT, "public/build/assets.js"), "// Généré par tools/build-client.js\nself.ASSETS = " + JSON.stringify(versions, null, 2) + ";\n");
 const portrait = ["public/js/character.js", "public/js/skins.js", "public/js/items.js", "shared/weapons.json", "shared/backpacks.json"];
 const art = [...portrait, "public/js/loadscreens.js", "public/js/zombies.js", "shared/loadings.json", "shared/decharge.js"];
-// (API asynchrone : nécessaire pour les correctifs de three.js, voir tools/three-patches.js)
+// Le moteur expérimental reste indépendant. Seuls les joueurs qui l'activent
+// téléchargent le second moteur et ses nœuds de rendu.
+const gpuBundle = "public/build/webgpu.js";
 esbuild.build({
+  plugins: [gpuPatches],
+  entryPoints: [path.join(ROOT, "public/js/webgpu.js")], outfile: path.join(ROOT, gpuBundle),
+  bundle: true, minify: true, format: "esm", platform: "browser", target: "es2020", legalComments: "none",
+}).then(() => esbuild.build({
   define: {
+    __WEBGPU_URL__: JSON.stringify("/build/webgpu.js?v=" + digest([gpuBundle])),
     __PORTRAITS__: JSON.stringify(digest(portrait)),
     __LOADING_ART__: JSON.stringify(digest(art)),
     __WORLD_ART__: JSON.stringify(digest(["public/js/world.js"])),
@@ -38,7 +45,7 @@ esbuild.build({
   outfile: path.join(ROOT, "public/build/app.js"),
   bundle: true, minify: true, format: "esm", platform: "browser", target: "es2020",
   legalComments: "none", logLevel: "warning", plugins: [threePatches],
-}).then(() => {
+})).then(() => {
   // liste des fichiers du jeu (empreinte, taille) : la version PC télécharge les fichiers modifiés au démarrage (progression)
   const app = fs.readFileSync(path.join(ROOT, "public/build/app.js")), assets = {};
   for (const [p, h] of Object.entries(versions)) assets[p] = [h, fs.statSync(path.join(ROOT, "public", p)).size];

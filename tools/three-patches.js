@@ -82,4 +82,37 @@ const threePatches = {
     build.onLoad({ filter: /[\\/]three[\\/]build[\\/]three\.module\.js$/ }, args => ({ contents: patch(fs.readFileSync(args.path, "utf8")), loader: "js" }));
   },
 };
-module.exports = { threePatches, patch };
+// Correctifs du moteur expérimental. Les index et les poids des squelettes
+// restent partagés avec le contexte WebGL qui peut reprendre la même image.
+function patchGPU(src) {
+  function rep(a, b) {
+    if (src.split(a).length !== 2) throw Error("Motif WebGPU absent ou ambigu dans three.js : " + a);
+    src = src.replace(a, b);
+  }
+  // Les armes au sol utilisent un BatchedMesh sans index.
+  rep("passEncoderGPU.drawIndexed( counts[ i ], count, starts[ i ] / bytesPerElement, 0, firstInstance );",
+    "if (hasIndex) passEncoderGPU.drawIndexed( counts[ i ], count, starts[ i ] / bytesPerElement, 0, firstInstance ); else passEncoderGPU.draw(counts[i], count, starts[i], firstInstance);");
+  // Le pilote accepte les index 16 bits et les vecteurs uint16x4 directement.
+  // Les convertir en place invaliderait les tampons et formats du moteur de secours.
+  rep("attribute.normalized === false && ( array.constructor === Int16Array",
+    "!(usage & GPUBufferUsage.INDEX) && attribute.itemSize === 1 && attribute.normalized === false && ( array.constructor === Int16Array");
+  rep("geometryAttribute.normalized === false && ( geometryAttribute.array.constructor === Int16Array",
+    "geometryAttribute.itemSize === 1 && geometryAttribute.normalized === false && ( geometryAttribute.array.constructor === Int16Array");
+  // La quatrième composante porte l'intensité des zones sans courant.
+  rep("a[ offset + 4 ] !== v.w", "a[ offset + 3 ] !== v.w");
+  // Une profondeur multisample n'a aucun niveau de mipmap en WGSL.
+  rep("const level = this.levelNode === null ? '0' : this.levelNode.build( builder, 'int' );",
+    "if (this.textureNode.value.isMultisampleRenderTargetTexture) return builder.format('textureDimensions(' + textureProperty + ')', this.getNodeType(builder), output); const level = this.levelNode === null ? '0' : this.levelNode.build( builder, 'int' );");
+  // Une matière partagée peut être détruite après la perte du périphérique.
+  rep("nodeBuilderState.usedTimes --;", "if (!nodeBuilderState) return super.delete(object); nodeBuilderState.usedTimes --;");
+  return src;
+}
+
+const gpuPatches = {
+  name: "three-webgpu",
+  setup(build) {
+    build.onResolve({ filter: /^three$/ }, () => ({ path: require.resolve("three/webgpu") }));
+    build.onLoad({ filter: /[\\/]three[\\/]build[\\/]three\.webgpu\.js$/ }, args => ({ contents: patchGPU(fs.readFileSync(args.path, "utf8")), loader: "js" }));
+  },
+};
+module.exports = { threePatches, gpuPatches, patch };

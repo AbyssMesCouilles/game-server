@@ -60,6 +60,7 @@ export class SpriteBatch {
     this.grow(cap); geo.instanceCount = 0;
     this.mat = new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { map: { value: null } }]), vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, blending, fog });
     this.mat.uniforms.map.value = map;
+    this.mat.userData.spriteBatch = true;
     this.mesh = new THREE.Mesh(geo, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = renderOrder; this.mesh.matrixAutoUpdate = false;
     scene.add(this.mesh); ALL.add(this);
   }

@@ -49,7 +49,7 @@ export class Bench {
     const sun = W.sun, sx = Math.round(this.p.x / 2) * 2, sz = Math.round(this.p.z / 2) * 2; // ombres autour de la caméra (comme en partie)
     if (sx !== this.sx || sz !== this.sz) { this.sx = sx; this.sz = sz; sun.target.position.set(sx, 0, sz); sun.position.copy(sun.target.position).add(W.sunOffset); sun.shadow.staticDirty = true; }
     renderer.shadowMap.needsUpdate = true;
-    if (postfx.active) postfx.render(W.scene, camera); else renderer.render(W.scene, camera);
+    postfx.draw(renderer, W.scene, camera);
     if (this.t >= SEG) {
       const n = this.frames.length, avg = n ? 1000 / (this.frames.reduce((a, b) => a + b, 0) / n) : 0, low = n ? 1000 / pct(this.frames, 0.99) : 0;
       this.res.push({ level: BENCH_LEVELS[this.lvl][0], label: BENCH_LEVELS[this.lvl][1], avg: Math.round(avg), low: Math.round(low), gpu: this.gpu.length ? +(this.gpu.reduce((a, b) => a + b, 0) / this.gpu.length).toFixed(1) : null });

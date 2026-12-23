@@ -12,6 +12,7 @@ export function setGfxProvider(p) { Object.assign(P, p); }
 export const gpuClock = {
   on: false, ms: 0, n: 0, ext: undefined, q: [], cur: null,
   begin() {
+    if (gpu.api === "WebGPU") { this.ms = this.n = 0; return; }
     if (!this.on || !P.renderer || this.ext === null) return;
     const gl = P.renderer.getContext();
     if (this.ext === undefined) this.ext = gl.getExtension("EXT_disjoint_timer_query_webgl2") || null;
@@ -118,7 +119,7 @@ export function gfxSideHtml(cur, next) {
   <div class="gs-src">${measured ? "Mesurée par Windows (Gestionnaire des tâches) ; « après » : estimation des modifications" : "Estimation à partir des réglages et des ressources chargées"}</div>
   <ul class="gs-parts">${lines}</ul>
   <div class="gs-sec">Performance</div>
-  <div class="gs-row"><span>Temps GPU par image</span><b>${gpuClock.ext === null ? "non mesurable" : gpuClock.n > 5 ? gpuClock.ms.toFixed(2).replace(".", ",") + " ms" : "mesure…"}</b></div>
+  <div class="gs-row"><span>Temps GPU par image</span><b>${gpu.api === "WebGPU" || gpuClock.ext === null ? "non mesurable" : gpuClock.n > 5 ? gpuClock.ms.toFixed(2).replace(".", ",") + " ms" : "mesure…"}</b></div>
   <div class="gs-row"><span>Résolution de rendu</span><b>${w} × ${h}</b></div>
   ${P.cpu() ? `<div class="gs-row"><span>Processeur</span><b>${P.cpu()}</b></div>` : ""}`;
 }

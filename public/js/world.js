@@ -736,7 +736,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   // hauteur du plus haut toit / objet par case d'1 m : la pluie et la neige s'arrêtent dessus (avant : elles traversaient les bâtiments)
   let roofAt = () => -Infinity;
   // effets avancés : soleil (ombres de contact, rayons), sol mouillé sous la pluie (carte des toits : sec à l'abri)
-  const fx = scene.userData.fx = { sun, wet: TH.rain ? (TH.rain === "heavy" ? 1 : 0.7) : 0, rays: !TH.rain && !TH.skyColor };
+  const fx = scene.userData.fx = { sun, sky: { uniforms: u, cycle: !!TH.cycle }, decharge: MAP.id === "decharge", wet: TH.rain ? (TH.rain === "heavy" ? 1 : 0.7) : 0, rays: !TH.rain && !TH.skyColor };
   // nuit et orage : lampadaires allumés. Têtes plus lumineuses (le halo des effets avancés les fait briller) et flaque
   // de lumière au sol sous chacun (dégradé additif, pas de vraie lumière : gratuit, un seul appel de dessin)
   const fc = scene.fog.color, dark = 0.2126 * fc.r + 0.7152 * fc.g + 0.0722 * fc.b < 0.2;

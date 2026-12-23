@@ -2017,7 +2017,7 @@ export class PlaygroundGame {
     m.same = !!same; this.lastSent = m; this.room.send("state", this.room.state.wire === 1 ? wire.state(m) : [m.ts, m.x, m.y, m.z, m.ry, m.pitch, m.anim, m.lean]); // tableau : ~2× plus léger que l'objet
   }
 
-  render() { this.horde?.prepareRender(); syncBatches(); if (postfx.active) postfx.render(this.scene, this.camera); else this.renderer.render(this.scene, this.camera); }
+  render() { this.horde?.prepareRender(); syncBatches(); postfx.draw(this.renderer, this.scene, this.camera); }
 
   /** Retour visuel d'un tir qui touche un zombie (marqueur + chiffre de dégâts). */
   hitFeedback(head, amount, at, noNumber = false) {

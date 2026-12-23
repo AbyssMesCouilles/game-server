@@ -88,7 +88,7 @@ function renderSettings() {
     `<div class="set-row"><label>Synchro verticale (VSync)${isDesktop ? "" : '<span class="note">version PC uniquement</span>'}</label>${isDesktop
       ? `<button class="toggle ${G.vsync ? "on" : ""}" data-key="vsync"></button>` : '<span class="muted">Imposée par le navigateur</span>'}</div>` +
     // moteur graphique : choix du lanceur PC (au prochain lancement) ; ailleurs, celui du navigateur est affiché
-    `<div class="set-row"><label>Moteur graphique <span class="note">${gpu.launcher ? `au prochain lancement · actuel : ${gpu.api || "?"}` : isDesktop ? "nouveau lanceur requis" : "version PC uniquement"}</span></label>${gpu.launcher
+    `<div class="set-row"><label>Moteur graphique <span class="note">${gpu.launcher ? `au prochain lancement · actuel : ${gpu.api || "?"}${gpu.launcher.api === "webgpu" ? " · WebGL si un effet est incompatible" : ""}` : isDesktop ? "nouveau lanceur requis" : "version PC uniquement"}</span></label>${gpu.launcher
       ? `<div class="seg small" data-key="gfxApi">${GPU_APIS.map(([v, l]) => `<button data-v="${v}" class="${(gpu.launcher.api || "auto") === v ? "on" : ""}">${l}</button>`).join("")}</div>`
       : `<span class="muted">${gpu.api || "WebGL 2"}</span>`}</div>` +
     tog("aa", "Anticrénelage (bords lisses)", "au prochain lancement", G.aa ?? !!(QUALITY[G.quality] || QUALITY.high).aa) +

@@ -23,7 +23,7 @@ export async function setFullscreen(on) {
 // ---------- Moteur graphique ----------
 // WebGL est traduit par ANGLE vers l'API du système : sous Windows, Direct3D 11 par défaut. Le lanceur PC peut en
 // imposer une autre (DirectX 12, Vulkan, OpenGL) au prochain lancement ; un essai qui n'affiche rien revient à l'auto.
-export const GPU_APIS = [["auto", "Auto (DirectX 11)"], ["d3d11on12", "DirectX 12"], ["vulkan", "Vulkan"], ["gl", "OpenGL"]];
+export const GPU_APIS = [["auto", "Auto (DirectX 11)"], ["d3d11on12", "DirectX 12"], ["vulkan", "Vulkan"], ["gl", "OpenGL"], ["webgpu", "WebGPU (expérimental)"]];
 /** api : moteur réellement utilisé (lu dans le pilote) ; launcher : { api, fellBack } du lanceur (null = lanceur trop ancien). */
 export const gpu = { api: "", launcher: null };
 /** Nom lisible du moteur utilisé par un contexte WebGL. */
@@ -37,11 +37,24 @@ const invoke = (cmd, args) => tauri?.core?.invoke?.(cmd, args) ?? Promise.reject
 export async function loadGpuChoice() {
   if (!isDesktop) return null;
   try { gpu.launcher = JSON.parse(await invoke("graphics_info")); } catch { gpu.launcher = null; }
+  if (gpu.launcher && gpu.launcher.api === "auto") {
+    try {
+      const choice = localStorage.getItem("proto.webgpu");
+      if (choice === "actif") gpu.launcher.api = "webgpu";
+      if (choice === "essai") { localStorage.removeItem("proto.webgpu"); gpu.launcher.fellBack = "webgpu"; }
+    } catch {}
+  }
   return gpu.launcher;
 }
 /** Le jeu s'affiche : le moteur à l'essai est gardé. */
 export const confirmGpu = () => { if (gpu.launcher) invoke("graphics_ok").catch(() => {}); };
-export const chooseGpu = api => invoke("set_graphics", { api });
+// WebGPU n'est pas un pilote ANGLE. Garder le moteur auto du lanceur comme
+// secours, y compris avec les exécutables antérieurs à ce mode.
+export async function chooseGpu(api) {
+  await invoke("set_graphics", { api: api === "webgpu" ? "auto" : api });
+  if (api === "webgpu") localStorage.setItem("proto.webgpu", "actif");
+  else localStorage.removeItem("proto.webgpu");
+}
 
 /** Ferme le jeu. Sur PC : commande native (fermeture immédiate), sinon fermeture de la fenêtre. */
 export async function quitApp() {

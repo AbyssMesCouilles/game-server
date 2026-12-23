@@ -7,6 +7,7 @@
 // Avant : GTAO de three.js redessinait toute la scène pour ses normales et parcourait chaque objet à chaque image
 // (pics de 12 à 23 ms sous la pluie) ; ici le coût ne dépend plus que du nombre de pixels.
 import * as THREE from "three";
+import { drawWebGPU } from "./renderPath.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { generateMagicSquareNoise } from "three/addons/shaders/GTAOShader.js";
 
@@ -296,6 +297,11 @@ const cam = { proj: { value: new THREE.Matrix4() }, projInv: { value: new THREE.
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _size = new THREE.Vector2();
 
 export const postfx = {
+  draw(renderer, scene, camera) {
+    if (drawWebGPU(renderer, scene, camera, this)) return;
+    if (this.active) this.render(scene, camera);
+    else renderer.render(scene, camera);
+  },
   active: false, saturation: 1, key: "", cfg: null, t: null, m: null, quad: null, comps: new Map(), noise: null, w: 0, h: 0, clock: 0,
   /** Réglages (settings.fx…), taille et antialiasing : les cibles et shaders ne sont recréés que si besoin. */
   configure(renderer, s, w, h, aa) {
@@ -306,6 +312,9 @@ export const postfx = {
     const key = c ? JSON.stringify(c) : "";
     this.renderer = renderer;
     if (key !== this.key) { this.dispose(); this.key = key; this.cfg = c; if (c) this.build(c); }
+    this.contact = c && CS[c.cs];
+    this.ao = c && AO[c.ao];
+    this.bloom = c && BLOOM[c.bloom];
     this.active = !!c;
     if (c) { renderer.getDrawingBufferSize(_size); this.resize(_size.x, _size.y); }
   },

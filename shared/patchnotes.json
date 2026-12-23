@@ -41,6 +41,8 @@
       "icon": "⚙️",
       "intro": "Lance le test de performance dans Paramètres › Graphismes › Préréglage.",
       "items": [
+        "Les groupes de zombies éloignés de Décharge demandent moins d’appels de dessin. Les impacts et les animations restent individuels.",
+        "Sur PC, tu peux essayer WebGPU dans Paramètres › Graphismes › Moteur graphique. Redémarre le jeu après ton choix. Les scènes et effets incompatibles repassent automatiquement sur WebGL.",
         "Les explosions ouvrent désormais les portes pour tous les joueurs.",
         "Correction d’une erreur d’envoi de message en quittant une partie."
       ]

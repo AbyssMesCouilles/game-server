@@ -34,6 +34,7 @@ import { itemIcon, coatSwatchCss, makeItem } from "./items.js";
 import { LOADINGS, loadingArt, hasScene } from "./loadscreens.js";
 import { compileOffscreen, warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
+import { startWebGPU, hideWebGPU } from "./renderPath.js";
 import { setGfxProvider, gpuClock } from "./gfxpanel.js";
 import { cacheGet, cachePut } from "./diskcache.js";
 import { BANNERS, TAGS, PRAR_COL, PRAR_NAME, bannerStyle, tagHtml, pfpHtml, shrinkImage, initSpotify, spotifyAvailable, spotifyLinked, spotifyStatus, setLocalCover, linkSpotify, unlinkSpotify, esc as pesc } from "./profile.js";
@@ -171,6 +172,7 @@ function launchStep(label, percent) {
   // sinon le moteur est confirmé une fois qu'une vraie image de test est lue correctement (le pilote dessine bien).
   loadGpuChoice().then(L => {
     if (!L) return;
+    if (L.api === "webgpu") startWebGPU(renderer, text => toast(text, "info", { timeout: 8000 }));
     if (L.fellBack) toast(`${GPU_APIS.find(a => a[0] === L.fellBack)?.[1] || L.fellBack} n'a pas pu afficher le jeu sur ce PC : retour au moteur automatique (DirectX 11).`, "error", { timeout: 12000 });
     // moteur demandé mais pas démarré (pas pris en charge par ce PC ou ce pilote) : retour à l'automatique, dit clairement
     const want = { d3d11on12: "DirectX 12", vulkan: "Vulkan", gl: "OpenGL" }[L.api];
@@ -2278,7 +2280,7 @@ async function startBench() {
 addEventListener("proto:bench", startBench);
 function loop(now) {
   const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
-  if (film) { if (state !== "lobby") leaveFilm(); return; }
+  if (film) { hideWebGPU(); if (state !== "lobby") leaveFilm(); return; }
   gpuClock.begin(); // temps GPU (seulement quand les paramètres graphiques sont ouverts)
   if (state === "game" && game) {
     const t0 = settings.showFrameTime ? performance.now() : 0;
@@ -2288,7 +2290,7 @@ function loop(now) {
   else if (bench?.active) bench.frame(dt, frameMs); // test de performance (parcours dans la Ville)
   else if (lobby && range?.active) {
     range.update(dt); lobbyChar.update(dt); for (const lm of lobbyMembers.values()) lm.char.update(dt); updateLobbyLabels();
-    if (postfx.active) postfx.render(lobby.scene, camera); else renderer.render(lobby.scene, camera);
+    postfx.draw(renderer, lobby.scene, camera);
   }
   else if (lobby) {
     // rotation du personnage à la souris (glisser), avec un peu d'inertie
@@ -2316,7 +2318,7 @@ function loop(now) {
     camera.rotation.z = 0;
     if (camera.fov !== 40) { camera.fov = 40; camera.updateProjectionMatrix(); }
     if (preview) camera.setViewOffset(innerWidth, innerHeight, -shift, 0, innerWidth, innerHeight);
-    if (postfx.active) postfx.render(lobby.scene, camera); else renderer.render(lobby.scene, camera);
+    postfx.draw(renderer, lobby.scene, camera);
     if (preview) camera.clearViewOffset();
   }
   gpuClock.end();
