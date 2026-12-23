@@ -155,6 +155,11 @@ class AudioEngine {
         this.noise({ dur: 0.55, vol: 0.06, type: "bandpass", f0: 900, f1: 1500, q: 2, a: 0.06, dest }); this.tone({ type: "sawtooth", f0: 150, f1: 120, dur: 0.5, vol: 0.01, a: 0.05, dest }); break;
       case "liftMove": { const d = Math.min(9, Math.max(0.6, opts.dur || 3)); // moteur qui ronronne pendant le trajet
         this.tone({ type: "sawtooth", f0: 52, f1: 56, dur: d, vol: 0.02, a: 0.35, dest }); this.noise({ dur: d, vol: 0.04, type: "lowpass", f0: 240, a: 0.35, dest }); break; }
+      case "carAlarm": { // alarme de voiture (7 s) : sirène qui monte, bips rapides, deux tons
+        for (let i = 0; i < 5; i++) this.tone({ type: "square", f0: 620, f1: 1450, dur: 0.48, vol: 0.035, a: 0.01, dest, delay: i * 0.5 });
+        for (let i = 0; i < 16; i++) this.tone({ type: "square", f0: 1760, dur: 0.08, vol: 0.03, dest, delay: 2.5 + i * 0.155 });
+        for (let i = 0; i < 10; i++) this.tone({ type: "square", f0: i % 2 ? 1180 : 880, dur: 0.19, vol: 0.03, dest, delay: 5 + i * 0.2 });
+        break; }
       case "switch": this.noise({ dur: 0.04, vol: 0.25, type: "bandpass", f0: 1800, q: 2, dest }); this.tone({ f0: 160, f1: 90, dur: 0.09, vol: 0.2, dest }); break; // levier qui claque
       case "powerOff": // le courant tombe : bourdonnement qui meurt, petit claquement
         this.tone({ type: "sawtooth", f0: 120, f1: 30, dur: 0.9, vol: 0.05, a: 0.01, dest }); this.tone({ f0: 60, f1: 25, dur: 1.1, vol: 0.12, dest }); this.noise({ dur: 0.18, vol: 0.08, type: "highpass", f0: 3000, dest, delay: 0.02 }); break;

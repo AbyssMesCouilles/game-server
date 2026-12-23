@@ -25,6 +25,7 @@ import { CombatFx } from "./combatfx.js";
 import { GameChat } from "./chat.js";
 import { weaponCard } from "./weaponui.js";
 import MX from "../../shared/modes.js";
+import { buildCarAlarms } from "./caralarms.js";
 const SP_R = new THREE.Vector3(), SP_D = new THREE.Vector3(), SP_O = new THREE.Vector3(), SP_Q = new THREE.Quaternion();
 
 // Déplacements plus nerveux : accélération franche au sol, vrai contrôle en l'air
@@ -76,6 +77,8 @@ export class PlaygroundGame {
     this.world = world; this.scene = world.scene; this.gravK = world.map?.theme?.gravity ?? 1; // faible gravité (Lune)
     for (const id of world.props.keys()) world.setProp(id, true);
     this.fx = new Effects(this.scene, world.flashLight);
+    // alarmes de voitures (une balle dans la carrosserie, une explosion proche) : voir caralarms.js
+    this.alarms = buildCarAlarms(this.scene, world.map, at => audio.play("carAlarm", this.spatial(at)));
     this.field = new PickupField(this.scene);
     this.fx.lite = !gfx("effects"); this.perf = !gfx("anims");
     this.keysEnabled = false; this.lookEnabled = false; this.warmSteps = 8; // tour de préparation (voir la caméra)
@@ -540,6 +543,7 @@ export class PlaygroundGame {
 
   onExplode(m) {
     const at = new THREE.Vector3(m.x, m.y - 0.5, m.z), gy = this.groundAt({ x: m.x, y: m.y + 0.3, z: m.z }, m.y + 0.3).y;
+    if (settings.carAlarms !== false) this.alarms?.blast(at, m.kind === "rocket" || m.kind === "c4" || m.kind === "barrel" ? 8 : 5); // alarmes de voitures
     this.fx.explosion(at, m.kind, gy > -1e8 ? gy : at.y);
     const d = at.distanceTo(this.camera.position);
     const s = this.spatial(at); s.vol = Math.max(0.35, 1 - d / (m.kind === "rocket" ? 90 : 60));
@@ -614,7 +618,7 @@ export class PlaygroundGame {
     let impacts = 0;
     for (const e of m.ends) {
       const at = new THREE.Vector3(e.x, e.y, e.z);
-      if (e.h === "w" || e.h === "b") { this.fx.impact(at, e.m); if (impacts++ < 3) audio.play("impact", { ...this.spatial(at), mat: e.m }); }
+      if (e.h === "w" || e.h === "b") { this.fx.impact(at, e.m); if (impacts++ < 3) audio.play("impact", { ...this.spatial(at), mat: e.m }); if (e.h === "w" && settings.carAlarms !== false) this.alarms?.hit(at); }
       else if (e.h === "p" && !this.horde) this.fx.blood(at, (D.pellets || 1) > 1 ? 6 : 12);
     }
   }
@@ -1315,6 +1319,7 @@ export class PlaygroundGame {
       const dy = LS.step(dt); if (dy && !this.dead && LS.carries(this.pos)) { this.pos.y += dy; if (dy < 0) { this.onGround = true; this.vel.y = Math.min(this.vel.y, 0); } }
     }
     this.world.power?.step(dt); // zones sans courant : scintillement, obscurité
+    this.alarms?.update(dt);
     if (!this.dead) { this.simulate(dt); this.horde?.constrain(this.pos); }
     else this.ledge = null;
     this.updateArsenal(dt);
@@ -1951,7 +1956,7 @@ export class PlaygroundGame {
   }
   dispose() {
     clearTimeout(this.bannerT); clearTimeout(this.endT); clearTimeout(this.annT); clearTimeout(this.inspHide); document.getElementById("inspectCard")?.classList.add("hidden"); document.body.classList.remove("inspecting"); clearInterval(this.endTick); clearTimeout(this.endRef); document.body.classList.remove("caster"); document.getElementById("casterHud")?.classList.add("hidden"); audio.setSpace(0); document.getElementById("announce")?.classList.remove("show"); this.dom.banner.classList.add("hidden");
-    this.horde?.dispose(); this.horde = null;
+    this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null;
     this.world.power?.reset(); // plus de zone sombre au salon
     this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; this.chat?.dispose(); this.chat = null;
     if (this.lavaMesh) { this.lavaMesh.removeFromParent(); this.lavaMesh.geometry.dispose(); this.lavaMesh.material.map.dispose(); this.lavaMesh.material.dispose(); this.lavaMesh = null; } this.dom.ffaEnd?.remove(); this.dom.ffaEnd = null; if (this.ghost) { this.ghost.removeFromParent(); this.ghost = null; }
