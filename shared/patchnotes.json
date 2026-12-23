@@ -1,65 +1,131 @@
 {
-  "version": "S0.5",
-  "title": "Passe jusqu'au niveau 50, musique de lancement, visages vivants",
-  "date": "22 décembre 2026",
+  "version": "S0.6",
+  "title": "Décharge Extra et Cauchemar, nouveaux modes, succès, tchat et cosmétiques",
+  "date": "23 décembre 2026",
   "sections": [
     {
-      "title": "Passe de combat : niveaux bonus",
-      "icon": "🌠",
-      "intro": "Le passe continue après le niveau 30 : 20 niveaux bonus, une récompense tous les 5 niveaux.",
-      "items": [
-        "Niveau 35 : bannière « Au-delà des Origines ». Niveau 40 : tag « Au-delà ». Niveau 45 : 2 000 pièces. Chaque palier donne aussi un point de compétence.",
-        "Niveau 50 : une emote super légendaire AU CHOIX parmi les 11 (Watcha Watcha, Pink Diamond, Coconus, 92i…), plus 2 points de compétence.",
-        "Sur la carte du niveau 50, ton perso joue Watcha Watcha. La fenêtre de choix montre chaque emote sur ton perso au survol."
-      ]
-    },
-    {
-      "title": "Visages",
-      "icon": "😄",
-      "intro": "Les visages vivent enfin, en partie comme au salon.",
-      "items": [
-        "Au calme : regard qui bouge, sourcils qui se lèvent, petit sourire, bouche qui suit la respiration.",
-        "En partie : grimace quand on se fait toucher, sourire en coin après un kill, effort en sprint et en escalade, regard concentré en visée, visage éteint à la mort."
-      ]
-    },
-    {
-      "title": "Son",
-      "icon": "🎵",
-      "intro": "",
-      "items": [
-        "Nouvelle musique de lancement sur l'écran de connexion, composition originale. Elle laisse la place à la musique du salon quand tu entres."
-      ]
-    },
-    {
-      "title": "Décharge",
+      "title": "Décharge : Extra, Cauchemar et mutations",
       "icon": "🧟",
-      "intro": "",
+      "intro": "La Décharge grandit : 11 nouveaux zombies, un niveau Cauchemar, des variantes Extra et une mutation chaque semaine.",
       "items": [
-        "Archer pourri : il vise beaucoup moins bien, surtout de loin, et fait moins mal (11 au lieu de 18, une flèche toutes les 4 s).",
-        "Objectifs bonus : l'escorte garde l'objectif et n'attaque que ceux qui s'en approchent. À la fin de l'objectif, elle repart par sa brèche au lieu de foncer sur toi jusqu'à l'établi."
+        "Nouveaux zombies : chiens, Géant (il lance des zombies), Zombie en feu, Cracheur, Kamikaze, Blindé, Hurleur, Fouisseur, Mère, nuée de corbeaux.",
+        "Niveau 6 « Cauchemar ». Chaque niveau terminé débloque sa variante Extra (le plus dur : Extra Cauchemar).",
+        "Mutation de la semaine : de l'XP à chaque nouvelle rotation. Atouts entre les vagues, tourelle à poser, améliorations permanentes à l'Atelier."
       ]
     },
     {
-      "title": "Lanceur PC 0.2.2",
-      "icon": "🚀",
-      "intro": "",
+      "title": "Armes, objets et combat",
+      "icon": "🔫",
+      "intro": "De quoi varier les parties.",
       "items": [
-        "Changement de moteur graphique : le redémarrage est maintenant immédiat. Avant, le nouveau lanceur attendait sa propre fermeture pendant 10 s.",
-        "La musique de lancement démarre sans clic."
+        "Tronçonneuse, boomerang, lance-harpon, grenade collante, grenade de soin (nuage vert), parapluie, bouclier déployable, détecteur de mouvement, soda pétillant, laser de visée.",
+        "Coup de pied (Y), parade avec invite réflexe, indicateurs de direction des dégâts et des sons, largages annoncés.",
+        "Inspection d'arme (I) : l'arme est levée et tournée, avec sa fiche complète."
       ]
     },
     {
-      "title": "Fluidité",
-      "icon": "⚡",
-      "intro": "",
+      "title": "Nouveaux modes",
+      "icon": "🏁",
+      "intro": "Deux modes chacun pour soi.",
       "items": [
-        "Les ombres du décor sont gardées en mémoire : à chaque mise à jour, seuls les personnages, zombies et objets mobiles sont redessinés. Passe d'ombres presque deux fois plus légère.",
-        "Vie basse : plus de filtre sur tout l'écran (le navigateur le refaisait à chaque image). La désaturation passe dans les effets avancés.",
-        "Effets avancés activés sans aucun effet : plus aucun coût."
+        "Escalade d'armes : 16 armes, une élimination = l'arme suivante, la dernière à la Poêle à frire.",
+        "Le sol est de la lave (jusqu'au 5 janvier) : la lave monte, il faut grimper. Le dernier debout gagne.",
+        "Écran de fin enrichi : distinctions, tableau complet, XP gagnée pendant la partie."
+      ]
+    },
+    {
+      "title": "Progression",
+      "icon": "🏅",
+      "intro": "Plus d'objectifs, plus de récompenses.",
+      "items": [
+        "Quêtes du jour (3 par jour, une à changer), 77 succès avec paliers de récompenses, défis de carte (bronze, argent, or : la bannière de la carte).",
+        "Boutique : lots à prix réduit (tu ne paies que ce qui te manque) et « Offrir à un ami » sur chaque objet."
+      ]
+    },
+    {
+      "title": "Salon, tchat et spectateurs",
+      "icon": "💬",
+      "intro": "Mieux ensemble.",
+      "items": [
+        "Tchat écrit en partie (Entrée, Maj+Entrée pour l'équipe) et tchat du groupe au salon.",
+        "Stand de tir au salon : 30 secondes, record et classement des amis.",
+        "Spectateurs : caméra libre (V) et mode commentateur (H). Recherche dans les paramètres."
+      ]
+    },
+    {
+      "title": "Son et cosmétiques",
+      "icon": "🎧",
+      "intro": "Ambiance et style.",
+      "items": [
+        "Son 3D au casque (option), acoustique des lieux, annonceur désactivable, jingles de victoire et de défaite.",
+        "Effets d'élimination, traînées de jetpack et bannières animées, en boutique et au casier (aperçu en 3D).",
+        "Cartes : 83 portes de bâtiments à ouvrir, fermer… ou enfoncer d'un coup de pied."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S0.5",
+      "title": "Passe jusqu'au niveau 50, musique de lancement, visages vivants",
+      "date": "22 décembre 2026",
+      "sections": [
+        {
+          "title": "Passe de combat : niveaux bonus",
+          "icon": "🌠",
+          "intro": "Le passe continue après le niveau 30 : 20 niveaux bonus, une récompense tous les 5 niveaux.",
+          "items": [
+            "Niveau 35 : bannière « Au-delà des Origines ». Niveau 40 : tag « Au-delà ». Niveau 45 : 2 000 pièces. Chaque palier donne aussi un point de compétence.",
+            "Niveau 50 : une emote super légendaire AU CHOIX parmi les 11 (Watcha Watcha, Pink Diamond, Coconus, 92i…), plus 2 points de compétence.",
+            "Sur la carte du niveau 50, ton perso joue Watcha Watcha. La fenêtre de choix montre chaque emote sur ton perso au survol."
+          ]
+        },
+        {
+          "title": "Visages",
+          "icon": "😄",
+          "intro": "Les visages vivent enfin, en partie comme au salon.",
+          "items": [
+            "Au calme : regard qui bouge, sourcils qui se lèvent, petit sourire, bouche qui suit la respiration.",
+            "En partie : grimace quand on se fait toucher, sourire en coin après un kill, effort en sprint et en escalade, regard concentré en visée, visage éteint à la mort."
+          ]
+        },
+        {
+          "title": "Son",
+          "icon": "🎵",
+          "intro": "",
+          "items": [
+            "Nouvelle musique de lancement sur l'écran de connexion, composition originale. Elle laisse la place à la musique du salon quand tu entres."
+          ]
+        },
+        {
+          "title": "Décharge",
+          "icon": "🧟",
+          "intro": "",
+          "items": [
+            "Archer pourri : il vise beaucoup moins bien, surtout de loin, et fait moins mal (11 au lieu de 18, une flèche toutes les 4 s).",
+            "Objectifs bonus : l'escorte garde l'objectif et n'attaque que ceux qui s'en approchent. À la fin de l'objectif, elle repart par sa brèche au lieu de foncer sur toi jusqu'à l'établi."
+          ]
+        },
+        {
+          "title": "Lanceur PC 0.2.2",
+          "icon": "🚀",
+          "intro": "",
+          "items": [
+            "Changement de moteur graphique : le redémarrage est maintenant immédiat. Avant, le nouveau lanceur attendait sa propre fermeture pendant 10 s.",
+            "La musique de lancement démarre sans clic."
+          ]
+        },
+        {
+          "title": "Fluidité",
+          "icon": "⚡",
+          "intro": "",
+          "items": [
+            "Les ombres du décor sont gardées en mémoire : à chaque mise à jour, seuls les personnages, zombies et objets mobiles sont redessinés. Passe d'ombres presque deux fois plus légère.",
+            "Vie basse : plus de filtre sur tout l'écran (le navigateur le refaisait à chaque image). La désaturation passe dans les effets avancés.",
+            "Effets avancés activés sans aucun effet : plus aucun coût."
+          ]
+        }
+      ]
+    },
     {
       "version": "S0.4",
       "date": "22 décembre 2026",
