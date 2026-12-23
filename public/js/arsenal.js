@@ -700,7 +700,8 @@ export const Arsenal = {
   },
   interact() {
     if (this.horde?.interact()) return; // établi (mode Décharge)
-    if (this.pickTarget && !this.dead) { this.room.send("pickup", this.pickTarget); audio.play("equip"); }
+    if (this.pickTarget && !this.dead) { this.room.send("pickup", this.pickTarget); audio.play("equip"); return; }
+    if (this.nearDoor && !this.dead) this.room.send("door", this.nearDoor.d.id); // ouvrir / fermer la porte la plus proche
   },
 
   // ---------------- Projectiles (roquettes, grenades, poulets, saucisses, coussins, armes lancées) ----------------

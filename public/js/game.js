@@ -217,6 +217,14 @@ export class PlaygroundGame {
     room.onMessage("pcue", m => this.cfx?.parryCue(m));
     room.onMessage("chat", m => this.chat?.add(m));
     room.onMessage("inspectfx", m => this.remotes.get(m.sid)?.char.inspect?.());
+    // portes : état complet (arrivée, retardataires) puis bruitages à chaque changement
+    const applyDoors = (s, instant) => { const list = this.world.map.doors || []; for (let i = 0; i < list.length; i++) this.world.setDoor?.(list[i].id, s?.[i] === "1", instant); };
+    applyDoors(room.state.doors, true); room.state.listen?.("doors", v => applyDoors(v, false));
+    room.onMessage("doorfx", m => {
+      const D = this.world.doors?.get(m.id); if (!D) return; this.world.setDoor(m.id, !!m.open, false, !!m.kick); // (l'état synchronisé fait de même)
+      const at = new THREE.Vector3(D.d.x, 1.1, D.d.z); audio.play(m.kick ? "bigImpact" : m.open ? "doorOpen" : "doorClose", this.spatial(at));
+      if (m.kick) { this.fx.dust(at.clone().setY(0.4), 6, 0x8a7a66, 1); if (Math.hypot(this.pos.x - D.d.x, this.pos.z - D.d.z) < 6) this.addTrauma(0.15); }
+    });
     room.onMessage("parried", m => this.cfx?.parried(m));
     room.onMessage("parryfx", m => this.remotes.get(m.sid)?.char.parryPose?.());
     room.onMessage("kickfx", m => { const r = this.remotes.get(m.sid); if (!r) return; r.char.kick?.(); audio.play("swing", { ...this.spatial(r.char.root.position), w: "bat" }); });
@@ -676,7 +684,7 @@ export class PlaygroundGame {
   }
   stopInspect() { if (!this.inspecting) return; this.inspecting = false; document.body.classList.remove("inspecting"); if (this.me.inspectT >= 0) this.me.inspectT = -1; this.dom.inspect?.classList.add("out"); clearTimeout(this.inspHide); this.inspHide = setTimeout(() => this.dom.inspect?.classList.add("hidden"), 250); }
   /** Coup de pied : repousse et étourdit ce qui est juste devant (le serveur choisit la cible). */
-  kick() {
+  kickAction() {
     const now = performance.now(); if (now < (this.kickReady || 0) || !this.canAct?.() || this.prone) return;
     this.kickReady = now + 1050; this.me.kick?.(); this.faceAim?.(0.4); audio.play("swing", { w: "bat", vol: 0.8 }); this.addTrauma(0.05);
     this.sendState?.(true); this.room.send("kick");
@@ -706,7 +714,7 @@ export class PlaygroundGame {
     if (this.bound("prone", c)) this.toggleProne();
     if (this.bound("parry", c) && this.cfx?.tryParry()) { /* invite réflexe : la touche sert à parer */ }
     else if (this.bound("cover", c)) this.toggleCover();
-    if (this.bound("kick", c)) this.kick();
+    if (this.bound("kick", c)) this.kickAction();
     if (this.bound("inspect", c)) this.inspectWeapon();
     else if (this.inspecting && (this.bound("attack", c) || this.bound("aim", c) || this.bound("reload", c) || this.bound("sprint", c) || /^slot\d/.test(Object.keys(settings.binds).find(a => settings.binds[a] === c) || ""))) this.stopInspect();
     if (this.bound("drop", c)) this.dropActive();
@@ -1807,6 +1815,10 @@ export class PlaygroundGame {
       const gap = Math.max(3, Math.tan(spread) / Math.tan(fovR) * innerHeight / 2);
       if (Math.abs(gap - (this.lastGap || 0)) > 0.3) { this.lastGap = gap; this.dom.cross.style.setProperty("--gap", gap.toFixed(1) + "px"); }
     }
+    // Porte à portée de main (devant soi)
+    this.nearDoor = null;
+    if (this.world.doors?.size && !this.dead) { let bd = 2.3; const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+      for (const D of this.world.doors.values()) { const dx = D.d.x - this.pos.x, dz = D.d.z - this.pos.z, l = Math.hypot(dx, dz); if (l < bd && this.pos.y < 1.6 && (l < 0.9 || (dx * fx + dz * fz) / l > 0.35)) { bd = l; this.nearDoor = D; } } }
     // Invite d'escalade
     const L = this.ledge, p = this.dom.prompt;
     if ((this.coverCand || this.cover) && !this.ledge && !this.nearLadder && !this.onLadder && !this.mantle && !this.dead && !this.prone) {
@@ -1816,6 +1828,10 @@ export class PlaygroundGame {
     } else if ((this.nearLadder || this.onLadder) && !this.mantle && !this.dead) {
       p.classList.remove("hidden", "tired");
       const html = this.onLadder ? `<kbd>${keyLabel(settings.binds.forward)}</kbd> Monter · <kbd>${keyLabel(settings.binds.back)}</kbd> Descendre · <kbd>${keyLabel(settings.binds.jump)}</kbd> Lâcher` : `<kbd>${keyLabel(settings.binds.forward)}</kbd> Monter à l'échelle`;
+      if (p._html !== html) { p._html = html; p.innerHTML = html; }
+    } else if (this.nearDoor && !this.pickTarget && !this.mantle && !this.climb) {
+      p.classList.remove("hidden", "tired");
+      const html = `<kbd>${keyLabel(settings.binds.interact)}</kbd> ${this.nearDoor.col.disabled ? "Fermer la porte" : "Ouvrir la porte"} · <kbd>${keyLabel(settings.binds.kick)}</kbd> L'enfoncer`;
       if (p._html !== html) { p._html = html; p.innerHTML = html; }
     } else if (L && !this.climb && !this.mantle && !this.dead) {
       p.classList.remove("hidden"); p.classList.toggle("tired", !L.ok);

@@ -17,6 +17,7 @@ function build(id, M) {
   for (const c of M.crates || []) add(c.x, c.lvl * 1.1, c.z, 1.1, 1.1, 1.1, "wood", { id: c.id });
   for (const b of M.barriers || []) add(b.x, 0, b.z, b.alongX ? 3.6 : 0.7, 0.9, b.alongX ? 0.7 : 3.6, "concrete", { id: b.id });
   for (const g of M.barrels || []) add(g.x, 0, g.z, 0.6, 0.92, 0.6, "metal", { id: g.id });
+  for (const d of M.doors || []) add(d.x, 0, d.z, d.ax === "x" ? d.w : 0.12, d.h, d.ax === "x" ? 0.12 : d.w, "wood", { id: d.id, door: true }); // fermée : bloque (ouverte : « morte »)
   const holes = M.holes || [];
   index(boxes, H + T + 1);
   return {

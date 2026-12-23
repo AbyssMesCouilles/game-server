@@ -74,7 +74,7 @@ class PlaygroundState extends Schema {
 /** Passant (PNJ) : marche sur les trottoirs, peut être tué, réapparaît. */
 class Npc extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.hp = 100; this.dead = false; this.skin = "default"; this.anim = "walk"; this.w = ""; this.prop = ""; } }
 defineTypes(Npc, { x: "float32", y: "float32", z: "float32", ry: "float32", hp: "uint8", dead: "boolean", skin: "string", anim: "string", w: "string", prop: "string" });
-defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, deploys: { map: Deploy }, lava: "float32", dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8" });
+defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, deploys: { map: Deploy }, lava: "float32", doors: "string", dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8" });
 const NPC_SKINS = ["default", "recrue", "urban", "desert", "mecano", "cowboy", "soldat", "chef", "infirmier", "arctic", "clown", "pirate", "mannequin", "astronaute", "nounours"];
 
 const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "ladder", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch", "prone", "pronemove"]);
@@ -137,6 +137,10 @@ class PlaygroundRoom extends Room {
     for (const c of this.M.data.crates || []) this.props.set(c.id, { type: "crate", x: c.x, y: c.lvl * 1.1, z: c.z, h: 1.1, alive: true, lvl: c.lvl });
     for (const b of this.M.data.barriers || []) this.props.set(b.id, { type: "barrier", x: b.x, y: 0, z: b.z, h: 0.9, alive: true, lvl: 0 });
     for (const g of this.M.data.barrels || []) this.props.set(g.id, { type: "barrel", x: g.x, y: 0, z: g.z, h: 0.95, alive: true, lvl: 0 });
+    // portes : « vivante » = fermée (elle bloque) ; la moitié commence ouverte
+    this.doorList = this.M.data.doors || [];
+    for (const d of this.doorList) this.props.set(d.id, { type: "door", x: d.x, y: 0, z: d.z, h: d.h, alive: Math.random() < 0.5, lvl: 0, door: d });
+    this.state.doors = this.doorList.map(d => this.props.get(d.id).alive ? "0" : "1").join("");
     this.alive = id => this.props.get(id)?.alive !== false;
     if (!this.horde && !this.noPickups) for (let i = 0; i < this.M.pickupCount; i++) this.spawnPickup();
     this.npcs = new Map(); this.npcSeq = 0;
@@ -239,6 +243,12 @@ class PlaygroundRoom extends Room {
       const team = !!m.team && ["1v1", "2v2", "1v2"].includes(this.state.mode) && p.team >= 0 && !p.spec;
       const msg = { sid: client.sessionId, name: p.name, text, team: team ? 1 : 0, t: p.team };
       if (team) { for (const c of this.clients) if (this.state.players.get(c.sessionId)?.team === p.team) c.send("chat", msg); } else this.broadcast("chat", msg);
+    });
+    // portes : ouvrir / fermer (à portée de main) ; on ne referme pas sur quelqu'un
+    this.onMessage("door", (client, id) => {
+      const p = this.state.players.get(client.sessionId), pr = this.props.get(String(id)); if (!p || p.dead || p.spec || !pr || pr.type !== "door") return;
+      if (Math.hypot(pr.x - p.x, pr.z - p.z) > 2.6 || Math.abs(p.y - pr.y) > 2) return;
+      this.toggleDoor(String(id), client.sessionId, false);
     });
     // inspection d'arme : les autres joueurs voient l'animation (au plus une fois par seconde)
     this.onMessage("inspect", client => {
@@ -1004,6 +1014,31 @@ class PlaygroundRoom extends Room {
     const board = fighters.map(([sid, p]) => ({ name: p.name, secs: Math.max(0, Math.round(((this.lavaDead.get(sid) || Date.now()) - t0) / 1000)), alive: !p.dead })).sort((x, y) => y.alive - x.alive || y.secs - x.secs);
     this.broadcast("ffa", { mode: "lava", winner: w ? w[1].name : "", sid: w ? w[0] : "", board });
     if (w) this.notifyNews(this.clientOf(w[0]), progression.record(this.accs.get(w[0]), "ffaWin", { mode: "lava" }));
+  }
+  /** Ouvre ou ferme une porte (kick : enfoncée, toujours ouverte). Refuse de fermer sur un joueur ou un zombie. */
+  toggleDoor(id, by, kick) {
+    const pr = this.props.get(id), d = pr?.door; if (!d) return false;
+    const now = Date.now(); if (now < (pr.next || 0)) return false;
+    const opening = pr.alive; if (kick && !opening) return false;
+    if (!opening) { // fermer : personne dans l'embrasure
+      const hx = (d.ax === "x" ? d.w / 2 : 0.3) + 0.35, hz = (d.ax === "x" ? 0.3 : d.w / 2) + 0.35;
+      let busy = false; this.forTargets((t, tsid) => { if (!busy && !t.dead && Math.abs(t.x - d.x) < hx && Math.abs(t.z - d.z) < hz && t.y < d.h) busy = true; });
+      if (busy) { this.clientOf(by)?.send("toast", { type: "info", text: "Quelqu'un bloque la porte." }); return false; }
+    }
+    pr.alive = !opening; pr.next = now + 350;
+    const i = this.doorList.indexOf(d); if (i >= 0) { const s = this.state.doors; this.state.doors = s.slice(0, i) + (opening ? "1" : "0") + s.slice(i + 1); }
+    this.broadcast("doorfx", { id, open: opening ? 1 : 0, kick: kick ? 1 : 0, by: by || "" });
+    return true;
+  }
+  /** Coup de pied dans une porte fermée, juste devant : elle s'ouvre violemment. */
+  kickProp(sid, p) {
+    const fx = Math.sin(p.ry), fz = Math.cos(p.ry);
+    for (const d of this.doorList) {
+      const pr = this.props.get(d.id); if (!pr.alive || Math.abs(p.y - 0) > 1.5) continue;
+      const dx = d.x - p.x, dz = d.z - p.z, l = Math.hypot(dx, dz); if (l > 1.9 || (dx * fx + dz * fz) / (l || 1) < 0.5) continue;
+      return this.toggleDoor(d.id, sid, true);
+    }
+    return false;
   }
   /** Largage (Playground) : annoncé 21 s avant, la caisse tombe en parachute, deux armes rares et un soin. */
   stepAirdrop(now) {

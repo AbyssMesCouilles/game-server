@@ -481,6 +481,30 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     const col = propBox(g.x, 0, g.z, 0.6, 0.92, 0.6, [bm.side, bm.cap, bm.cap], "metal", "barrel", barrelGeo, Math.random() * Math.PI);
     props.set(g.id, { type: "barrel", collider: col, mat: bm.side });
   }
+  // Portes des bâtiments : panneau en bois sur une charnière (bord de l'ouverture), qui pivote vers l'intérieur.
+  // Ouverte, sa collision est désactivée (passage libre pour les joueurs, les balles et les explosions).
+  const doors = new Map(); let doorTick = null; // animation des portes (ajoutée aux mises à jour du monde plus bas)
+  if ((MAP.doors || []).length) {
+    const doorMat = new THREE.MeshStandardMaterial({ roughness: 0.72, map: memoTex("door", () => canvasTex(128, 256, (g, w, h) => {
+      g.fillStyle = "#6e4a2c"; g.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 16) { g.fillStyle = `rgba(0,0,0,${0.08 + Math.random() * 0.1})`; g.fillRect(x, 0, 2, h); }
+      speckle(g, w, h, 2500, 0.18);
+      g.strokeStyle = "#4a3018"; g.lineWidth = 7; g.strokeRect(14, 14, w - 28, h * 0.42); g.strokeRect(14, h * 0.5, w - 28, h * 0.44); // deux panneaux moulurés
+    })) });
+    const knobMat = new THREE.MeshStandardMaterial({ color: 0xc9b06a, metalness: 0.85, roughness: 0.3 }), panelGeo = new THREE.BoxGeometry(1, 1, 1), knobGeo = new THREE.SphereGeometry(0.045, 10, 8);
+    for (const d of MAP.doors) {
+      const pw = d.w - 0.06, ph = d.h - 0.04, base = d.ax === "x" ? 0 : -Math.PI / 2, openA = (d.ax === "x" ? -d.inn : d.inn) * 1.72;
+      const pivot = new THREE.Group(); pivot.position.set(d.ax === "x" ? d.x - d.w / 2 + 0.03 : d.x, 0.02, d.ax === "x" ? d.z : d.z - d.w / 2 + 0.03); pivot.rotation.y = base;
+      const panel = new THREE.Mesh(panelGeo, doorMat); panel.scale.set(pw, ph, 0.06); panel.position.set(pw / 2, ph / 2, 0); panel.castShadow = true; panel.receiveShadow = true; pivot.add(panel);
+      for (const s of [-1, 1]) { const k = new THREE.Mesh(knobGeo, knobMat); k.position.set(pw - 0.12, 1.0, s * 0.06); pivot.add(k); }
+      scene.add(pivot);
+      const col = collider(d.x, 0, d.z, d.ax === "x" ? d.w : 0.12, d.h, d.ax === "x" ? 0.12 : d.w, "wood", false); col.id = d.id; col.door = true;
+      doors.set(d.id, { d, pivot, col, base, openA, a: 0, target: 0 });
+    }
+    doorTick = dt => { let moved = false; for (const D of doors.values()) { if (D.a === D.target) continue; const sp = D.kick ? 9 : 4.2, step = Math.sign(D.target - D.a) * Math.min(Math.abs(D.target - D.a), dt * sp); D.a += step; if (Math.abs(D.target - D.a) < 0.002) { D.a = D.target; D.kick = false; } D.pivot.rotation.y = D.base + D.a; moved = true; } if (moved) sun.shadow.staticDirty = true; };
+  }
+  /** Ouvre / ferme une porte (instant : sans animation, à l'arrivée dans la partie). */
+  const setDoor = (id, open, instant = false, kick = false) => { const D = doors.get(id); if (!D) return; D.target = open ? D.openA : 0; D.kick = kick; D.col.disabled = open; if (instant) { D.a = D.target; D.pivot.rotation.y = D.base + D.a; sun.shadow.staticDirty = true; } };
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   for (const grp of groups.values()) {
     const im = new THREE.InstancedMesh(grp.geo, grp.material, grp.list.length);
@@ -616,6 +640,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   if (ladderGeos.length) { const m = new THREE.Mesh(mergeGeometries(ladderGeos, false), ladderMat); m.castShadow = true; m.matrixAutoUpdate = false; scene.add(m); } // un seul appel de dessin
   function addLadder(g) { const ng = g.toNonIndexed(); g.dispose(); const n = ng.attributes.position.count; ng.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3).fill(0.55), 3)); ladderGeos.push(ng); }
   const updaters = [];
+  if (doorTick) updaters.push(doorTick);
   // Chevaux : silhouette réaliste (formes lissées) en 3 morceaux animés : corps qui respire, cou + tête qui broutent, queue qui fouette
   for (const d of horseList) { const h = buildHorse(d, lite); scene.add(h.root); updaters.push(h.update); }
   for (const d of scene.userData.carousels || []) { const c = buildCarousel(d); scene.add(c.root); updaters.push(c.update); }
@@ -758,7 +783,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     const win = lookMat("window"); if (win) { win.roughness = on ? 0.04 : 0.15; win.metalness = on ? 0.95 : 0.7; win.envMapIntensity = on ? 2.2 : 1; }
   };
   setDetail(detailWorld);
-  return { update, scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail };
+  return { update, scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor };
 }
 
 // ---------- Scène du lobby ----------

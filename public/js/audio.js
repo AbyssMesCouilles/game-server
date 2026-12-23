@@ -145,6 +145,11 @@ class AudioEngine {
       case "error":
         this.tone({ type: "square", f0: 220, dur: 0.09, vol: 0.06, dest });
         this.tone({ type: "square", f0: 175, dur: 0.14, vol: 0.06, dest, delay: 0.1 }); break;
+      case "doorOpen": // poignée, gond qui grince un peu
+        this.noise({ dur: 0.05, vol: 0.12, type: "bandpass", f0: 2400, q: 3, dest }); this.tone({ type: "sawtooth", f0: r(380, 460), f1: r(520, 640), dur: 0.35, vol: 0.018, a: 0.05, dest, delay: 0.05 });
+        this.noise({ dur: 0.25, vol: 0.05, type: "lowpass", f0: 600, a: 0.04, dest, delay: 0.05 }); break;
+      case "doorClose": // porte qui claque doucement
+        this.tone({ f0: 120, f1: 70, dur: 0.18, vol: 0.3, dest, delay: 0.25 }); this.noise({ dur: 0.12, vol: 0.18, type: "lowpass", f0: 900, f1: 300, dest, delay: 0.25 }); this.noise({ dur: 0.04, vol: 0.1, type: "bandpass", f0: 2600, q: 3, dest, delay: 0.33 }); break;
       case "kfx": // effet d'élimination : petit scintillement
         [1568, 2093, 2637].forEach((f, i) => this.tone({ type: "triangle", f0: f, dur: 0.18, vol: 0.06, dest, delay: i * 0.05 })); this.noise({ dur: 0.25, vol: 0.05, type: "highpass", f0: 6000, dest }); break;
       case "coins": for (let i = 0; i < 6; i++) this.tone({ type: "triangle", f0: r(2600, 3600), f1: r(2000, 2400), dur: 0.08, vol: 0.05, dest, delay: i * r(0.06, 0.11) }); break;
