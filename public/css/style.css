@@ -1715,3 +1715,23 @@ body.range canvas { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.
 .re-board { text-align: left; margin: 6px 0 12px; } .re-board > div:not(.q-tier) { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; padding: 5px 8px; border-radius: 6px; font-size: 14px; } .re-board > div.me { background: rgba(255,210,122,0.1); font-weight: 800; } .re-board span { color: var(--muted); } .re-board em { font-style: normal; color: #ffd45a; font-weight: 700; }
 .re-solo { margin: 10px 0 14px; font-size: 13px; }
 .re-btns { display: flex; gap: 10px; justify-content: center; }
+
+/* Cosmétiques : vignettes des effets d'élimination et des traînées, bannières animées */
+.sa-cos { display: grid; place-items: center; width: 74px; height: 74px; border-radius: 50%; font-size: 40px; background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.18), rgba(0,0,0,0.25) 70%); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.08); }
+.sa-cos.killfx { background: radial-gradient(circle at 35% 30%, rgba(255,140,90,0.35), rgba(40,10,10,0.4) 70%); }
+.sa-cos.trail { background: radial-gradient(circle at 35% 30%, rgba(90,200,255,0.35), rgba(10,20,40,0.4) 70%); }
+.lc-art .sa-cos { width: 56px; height: 56px; font-size: 30px; margin: 0 auto; }
+@keyframes ban-shift { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+@keyframes ban-drift { 0% { background-position: 0% 0%; } 50% { background-position: 100% 60%; } 100% { background-position: 0% 0%; } }
+@keyframes ban-waves { from { background-position: 0 0, 0 0; } to { background-position: 0 66px, 0 0; } }
+@keyframes ban-shine { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+@media (prefers-reduced-motion: reduce) { [style*="animation:ban-"] { animation: none !important; } }
+body.no-anim [style*="animation:ban-"] { animation: none !important; }
+
+/* Inspection d'arme : fiche de l'arme à droite */
+.inspect-card { position: fixed; right: 40px; top: 50%; transform: translateY(-50%); z-index: 27; width: 300px; pointer-events: none; animation: icIn .35s cubic-bezier(.2,.9,.25,1.1); transition: opacity .25s, transform .25s; }
+.inspect-card.hidden { display: none; } .inspect-card.out { opacity: 0; transform: translate(20px, -50%); }
+.inspect-card .wcard { background: rgba(9,12,17,0.88); border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,0.5); }
+.ic-hint { margin-top: 6px; font-size: 11px; color: var(--muted); text-align: right; text-shadow: 0 1px 3px #000; }
+@keyframes icIn { from { opacity: 0; transform: translate(30px, -50%); } }
+body.inspecting #crosshair { opacity: 0; transition: opacity .2s; }

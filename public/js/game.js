@@ -23,6 +23,7 @@ import { HordeView, KILL_ICON } from "./dch.js";
 import { DeployView } from "./deploys.js";
 import { CombatFx } from "./combatfx.js";
 import { GameChat } from "./chat.js";
+import { weaponCard } from "./weaponui.js";
 import MX from "../../shared/modes.js";
 const SP_R = new THREE.Vector3(), SP_D = new THREE.Vector3(), SP_O = new THREE.Vector3(), SP_Q = new THREE.Quaternion();
 
@@ -215,6 +216,7 @@ export class PlaygroundGame {
     room.onMessage("shot", m => { const s = wire.readShot(m); this.onShot(s); if (s && s.sid !== this.sid && s.o && !s.s) this.cfx?.sound(new THREE.Vector3(s.o.x, s.o.y, s.o.z), "shot"); });
     room.onMessage("pcue", m => this.cfx?.parryCue(m));
     room.onMessage("chat", m => this.chat?.add(m));
+    room.onMessage("inspectfx", m => this.remotes.get(m.sid)?.char.inspect?.());
     room.onMessage("parried", m => this.cfx?.parried(m));
     room.onMessage("parryfx", m => this.remotes.get(m.sid)?.char.parryPose?.());
     room.onMessage("kickfx", m => { const r = this.remotes.get(m.sid); if (!r) return; r.char.kick?.(); audio.play("swing", { ...this.spatial(r.char.root.position), w: "bat" }); });
@@ -495,6 +497,10 @@ export class PlaygroundGame {
       this.vel.set(0, 0, 0);
     } else {
       if (me && m.killer === me.name && !m.self) { audio.play("kill"); this.killNotice(m.victim, m.weapon === "headshot", m.streak); this.announceKill(m); }
+      if (m.kfx) { // effet d'élimination du tueur, là où l'adversaire tombe
+        const vr = m.victimSid === this.sid ? null : this.remotes.get(m.victimSid), at = (vr ? vr.char.root.position : this.pos).clone(); at.y += 1.1;
+        this.fx.killEffect(m.kfx, at); audio.play(m.kfx === "foudre" ? "thunder" : m.kfx === "pieces" ? "coins" : "kfx", this.spatial(at));
+      }
       // premier sang : première élimination d'un joueur par un autre, en match (manches, escalade, lave)
       const md = this.room.state.mode;
       if (!this.firstBlood && md !== "playground" && md !== "decharge" && m.killer && !m.self && m.weapon !== "respawn" && m.killer !== "La lave" && this.room.state.players.has(m.victimSid)) {
@@ -658,6 +664,17 @@ export class PlaygroundGame {
     for (const [ev, fn] of Object.entries(this.handlers)) window.addEventListener(ev, fn);
   }
   bound(action, c) { return settings.binds[action] === c; }
+  /** Inspection de l'arme en main : animation, caméra de trois quarts, fiche de l'arme. */
+  inspectWeapon() {
+    const now = performance.now(); if (this.dead || this.aiming || this.reload || this.healing || this.invOpen || now < (this.inspectReady || 0)) return;
+    const it = this.room.state.players.get(this.sid)?.inv?.[this.sl], kind = this.me.weapon;
+    if (!kind || kind === "fists") return this.notice("Prends une arme en main pour l'inspecter.", "#9fb0c8");
+    this.inspectReady = now + 900; this.inspecting = true; this.inspectT = 0; document.body.classList.add("inspecting"); this.me.inspect?.(); audio.play("cloth"); audio.play("equip", { vol: 0.5 });
+    const el = this.dom.inspect ||= document.getElementById("inspectCard");
+    if (el) { el.innerHTML = weaponCard(kind, it?.r || 0, this.myMods?.(kind) || []) + `<div class="ic-hint">${keyLabel(settings.binds.inspect)} : inspecter · bouger ou viser : arrêter</div>`; el.classList.remove("hidden", "out"); }
+    this.room.send("inspect");
+  }
+  stopInspect() { if (!this.inspecting) return; this.inspecting = false; document.body.classList.remove("inspecting"); if (this.me.inspectT >= 0) this.me.inspectT = -1; this.dom.inspect?.classList.add("out"); clearTimeout(this.inspHide); this.inspHide = setTimeout(() => this.dom.inspect?.classList.add("hidden"), 250); }
   /** Coup de pied : repousse et étourdit ce qui est juste devant (le serveur choisit la cible). */
   kick() {
     const now = performance.now(); if (now < (this.kickReady || 0) || !this.canAct?.() || this.prone) return;
@@ -690,6 +707,8 @@ export class PlaygroundGame {
     if (this.bound("parry", c) && this.cfx?.tryParry()) { /* invite réflexe : la touche sert à parer */ }
     else if (this.bound("cover", c)) this.toggleCover();
     if (this.bound("kick", c)) this.kick();
+    if (this.bound("inspect", c)) this.inspectWeapon();
+    else if (this.inspecting && (this.bound("attack", c) || this.bound("aim", c) || this.bound("reload", c) || this.bound("sprint", c) || /^slot\d/.test(Object.keys(settings.binds).find(a => settings.binds[a] === c) || ""))) this.stopInspect();
     if (this.bound("drop", c)) this.dropActive();
     if (this.bound("throw", c)) this.throwItem();
     if (this.bound("zoom", c) && this.aiming && this.st.extraZoom) { this.extraZoom = !this.extraZoom; audio.play("click", { vol: 0.5 }); }
@@ -1275,8 +1294,8 @@ export class PlaygroundGame {
     this.particleTimer = (this.particleTimer || 0) - dt;
     const emitParticles = this.particleTimer <= 0;
     if (emitParticles) this.particleTimer = (this.fx.lite ? 1 / 30 : 1 / 60) + Math.max(-dt / 2, this.particleTimer);
-    if (this.jetT > 0) { this.jetT -= dt; if (emitParticles) this.fx.jetFlame(this.me.backWorld?.() || this.pos.clone().setY(this.pos.y + 1.2)); }
-    for (const r of this.remotes.values()) if (r.jetT > 0) { r.jetT -= dt; if (r.char.root.visible && emitParticles) this.fx.jetFlame(r.char.backWorld?.() || r.char.root.position.clone().setY(r.char.root.position.y + 1.2)); }
+    if (this.jetT > 0) { this.jetT -= dt; if (emitParticles) this.fx.jetFlame(this.me.backWorld?.() || this.pos.clone().setY(this.pos.y + 1.2), this.room.state.players.get(this.sid)?.trail); }
+    for (const r of this.remotes.values()) if (r.jetT > 0) { r.jetT -= dt; if (r.char.root.visible && emitParticles) this.fx.jetFlame(r.char.backWorld?.() || r.char.root.position.clone().setY(r.char.root.position.y + 1.2), r.state?.trail); }
     if (!this.mantle && this.me.mantleInfo) this.me.mantleInfo = null;
     const B = this.room.state.bounds; if (B) { this.pos.x = clamp(this.pos.x, -B + 0.4, B - 0.4); this.pos.z = clamp(this.pos.z, -B + 0.4, B - 0.4); this.ensureBarrier(B); }
     this.updateModeHud(dt); this.updateLava(dt); this.updateAcoustics(dt); this.updateCaster(dt);
@@ -1723,7 +1742,9 @@ export class PlaygroundGame {
     // premières images, sous l'écran de chargement : un tour complet en 8 images (tout ce qui entoure le joueur est
     // préparé par la carte graphique avant qu'il ne joue — avant : images de 90 à 110 ms en se retournant au début)
     const warm = this.warmSteps > 0 ? this.warmSteps-- * Math.PI / 4 : 0;
-    const pitch = clamp(this.pitch + this.kick.pitch + shPitch + swP, -1.5, 1.5), yaw = this.yaw + shYaw + this.kick.yaw + swY + warm;
+    if (this.inspecting) { this.inspectT += dt; const mv = Math.hypot(this.vel.x, this.vel.z) > 1.2; if (this.inspectT > 2.6 || mv || this.aiming || this.dead || this.reload) this.stopInspect(); }
+    this.inspK = (this.inspK || 0) + ((this.inspecting ? 1 : 0) - (this.inspK || 0)) * Math.min(1, dt * 4);
+    const pitch = clamp(this.pitch + this.kick.pitch + shPitch + swP - 0.12 * (this.inspK || 0), -1.5, 1.5), yaw = this.yaw + shYaw + this.kick.yaw + swY + warm + 1.75 * (this.inspK || 0);
     const cp = Math.cos(pitch);
     const dir = (this.camDir ??= new THREE.Vector3()).set(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp);
     const right = (this.camRight ??= new THREE.Vector3()).set(-Math.cos(yaw), 0, Math.sin(yaw));
@@ -1859,7 +1880,7 @@ export class PlaygroundGame {
     this.addTrauma(0.06); if (!noNumber) this.damageNumber(at, amount, head, true);
   }
   dispose() {
-    clearTimeout(this.bannerT); clearTimeout(this.endT); clearTimeout(this.annT); clearInterval(this.endTick); clearTimeout(this.endRef); document.body.classList.remove("caster"); document.getElementById("casterHud")?.classList.add("hidden"); audio.setSpace(0); document.getElementById("announce")?.classList.remove("show"); this.dom.banner.classList.add("hidden");
+    clearTimeout(this.bannerT); clearTimeout(this.endT); clearTimeout(this.annT); clearTimeout(this.inspHide); document.getElementById("inspectCard")?.classList.add("hidden"); document.body.classList.remove("inspecting"); clearInterval(this.endTick); clearTimeout(this.endRef); document.body.classList.remove("caster"); document.getElementById("casterHud")?.classList.add("hidden"); audio.setSpace(0); document.getElementById("announce")?.classList.remove("show"); this.dom.banner.classList.add("hidden");
     this.horde?.dispose(); this.horde = null;
     this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; this.chat?.dispose(); this.chat = null;
     if (this.lavaMesh) { this.lavaMesh.removeFromParent(); this.lavaMesh.geometry.dispose(); this.lavaMesh.material.map.dispose(); this.lavaMesh.material.dispose(); this.lavaMesh = null; } this.dom.ffaEnd?.remove(); this.dom.ffaEnd = null; if (this.ghost) { this.ghost.removeFromParent(); this.ghost = null; }

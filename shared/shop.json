@@ -720,6 +720,139 @@
    "name": "Écran Voie du sabre",
    "price": 900,
    "rar": "epic"
+  },
+  {
+   "id": "confettis",
+   "type": "killfx",
+   "name": "Confettis",
+   "price": 600,
+   "rar": "medium"
+  },
+  {
+   "id": "petales",
+   "type": "killfx",
+   "name": "Pétales",
+   "price": 600,
+   "rar": "medium"
+  },
+  {
+   "id": "neige",
+   "type": "killfx",
+   "name": "Flocons",
+   "price": 500,
+   "rar": "medium"
+  },
+  {
+   "id": "pieces",
+   "type": "killfx",
+   "name": "Pluie de pièces",
+   "price": 800,
+   "rar": "hard"
+  },
+  {
+   "id": "fantome",
+   "type": "killfx",
+   "name": "Âme qui s'envole",
+   "price": 900,
+   "rar": "hard"
+  },
+  {
+   "id": "pixels",
+   "type": "killfx",
+   "name": "Désintégration",
+   "price": 900,
+   "rar": "hard"
+  },
+  {
+   "id": "flammes",
+   "type": "killfx",
+   "name": "Flammes bleues",
+   "price": 1100,
+   "rar": "epic"
+  },
+  {
+   "id": "foudre",
+   "type": "killfx",
+   "name": "Coup de foudre",
+   "price": 1200,
+   "rar": "epic"
+  },
+  {
+   "id": "rose",
+   "type": "trail",
+   "name": "Fumée rose",
+   "price": 600,
+   "rar": "medium"
+  },
+  {
+   "id": "glace",
+   "type": "trail",
+   "name": "Givre",
+   "price": 600,
+   "rar": "medium"
+  },
+  {
+   "id": "toxique",
+   "type": "trail",
+   "name": "Toxique",
+   "price": 600,
+   "rar": "medium"
+  },
+  {
+   "id": "neon",
+   "type": "trail",
+   "name": "Néon cyan",
+   "price": 800,
+   "rar": "hard"
+  },
+  {
+   "id": "etincelles",
+   "type": "trail",
+   "name": "Étincelles dorées",
+   "price": 900,
+   "rar": "hard"
+  },
+  {
+   "id": "arcenciel",
+   "type": "trail",
+   "name": "Arc-en-ciel",
+   "price": 1200,
+   "rar": "epic"
+  },
+  {
+   "id": "anim_aurore",
+   "type": "banner",
+   "name": "Bannière Aurore vivante",
+   "price": 1500,
+   "rar": "epic"
+  },
+  {
+   "id": "anim_neon",
+   "type": "banner",
+   "name": "Bannière Néon pulsé",
+   "price": 1400,
+   "rar": "epic"
+  },
+  {
+   "id": "anim_vagues",
+   "type": "banner",
+   "name": "Bannière Houle",
+   "price": 1200,
+   "rar": "hard"
+  },
+  {
+   "id": "anim_lave",
+   "type": "banner",
+   "name": "Bannière Lave en fusion",
+   "price": 1500,
+   "rar": "epic"
+  },
+  {
+   "id": "anim_cosmos",
+   "type": "banner",
+   "name": "Bannière Cosmos",
+   "price": 1600,
+   "rar": "epic"
   }
  ],
  "contracts": [

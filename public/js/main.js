@@ -26,6 +26,9 @@ import DCH from "../../shared/decharge.js";
 import MX from "../../shared/modes.js";
 import { renderDaily, renderAch, renderMapCh, achToasts, ACH, MAPCH } from "./progress.js";
 import { LobbyRange } from "./lobbyrange.js";
+import CO from "../../shared/cosmetics.js";
+import { Effects } from "./effects.js";
+import { syncBatches } from "./spriteBatch.js";
 import { itemIcon, coatSwatchCss, makeItem } from "./items.js";
 import { LOADINGS, loadingArt, hasScene } from "./loadscreens.js";
 import { compileOffscreen, warmVariants } from "./warmup.js";
@@ -863,6 +866,19 @@ document.addEventListener("mouseover", e => { const b = e.target.closest?.("butt
 function requestPublic() { if (state === "lobby") net.social?.send("parties:list"); }
 setInterval(requestPublic, 6000);
 
+// ---------- Aperçu des effets d'élimination et des traînées dans le salon ----------
+let lobbyFx = null, cosPrev = null;
+function previewCosmetic(cat, id) {
+  if (!lobby || !lobbyChar) return;
+  lobbyFx ||= new Effects(lobby.scene, null);
+  if (cat === "killfx") { if (id !== "none") { lobbyFx.killEffect(id, new THREE.Vector3(1.35, 1.1, 0.4)); audio.play(id === "foudre" ? "thunder" : id === "pieces" ? "coins" : "kfx", { vol: 0.8 }); } cosPrev = null; }
+  else { cosPrev = { id, t: 2.4 }; lobbyChar.playEmote?.("victory"); audio.play("jetpack", { vol: 0.5 }); }
+}
+function updateCosPreview(dt) {
+  if (!lobbyFx) return;
+  if (cosPrev) { cosPrev.t -= dt; const p = lobbyChar.backWorld?.() || lobbyChar.root.position.clone().setY(1.2); lobbyFx.jetFlame(p, cosPrev.id === "none" ? undefined : cosPrev.id); if (cosPrev.t <= 0) cosPrev = null; }
+  lobbyFx.update(dt); syncBatches();
+}
 // ---------- Activité du salon : stand de tir ----------
 let range = null;
 $("rangeBtn").addEventListener("click", () => {
@@ -980,9 +996,9 @@ function modQuests() {
 }
 // ---------- Boutique ----------
 let shop = null, shopSel = null;
-const RAR_COL = { easy: "#4fd18b", medium: "#46b6ff", hard: "#a26bff", epic: "#ffa040", super: "#ffe600" }, TYPE_NAME = { skin: "Skin", bag: "Sac à dos", emote: "Emote", coat: "Revêtement", banner: "Bannière", tag: "Tag", loading: "Écran de chargement" };
+const RAR_COL = { easy: "#4fd18b", medium: "#46b6ff", hard: "#a26bff", epic: "#ffa040", super: "#ffe600" }, TYPE_NAME = { skin: "Skin", bag: "Sac à dos", emote: "Emote", coat: "Revêtement", banner: "Bannière", tag: "Tag", loading: "Écran de chargement", killfx: "Effet d'élimination", trail: "Traînée de jetpack" };
 const left = ms => { const h = Math.max(0, Math.floor(ms / 3600000)), m = Math.max(0, Math.floor(ms / 60000) % 60), d = Math.floor(h / 24); return d >= 1 ? `${d} j ${h % 24} h` : `${h} h ${String(m).padStart(2, "0")} min`; };
-const owns = it => ((net.me?.unlocked || {})[{ skin: "skins", bag: "bags", emote: "emotes", coat: "coats", banner: "banners", tag: "tags", loading: "loadings" }[it.type]] || []).includes(it.id);
+const owns = it => ((net.me?.unlocked || {})[{ skin: "skins", bag: "bags", emote: "emotes", coat: "coats", banner: "banners", tag: "tags", loading: "loadings", killfx: "killfx", trail: "trails" }[it.type]] || []).includes(it.id);
 // ---------- Portraits 3D des skins (boutique) : le skin dans une pose stylée, rendu une fois puis gardé (mémoire + disque) ----------
 const portraits = new Map(), portraitWait = new Map(); let portraitQ = Promise.resolve();
 const POSES = [["flex", 1.1], ["victory", 0.9], ["salute", 0.8], ["guitar", 1.3], ["dj", 1.0], ["disco", 1.4], ["selfie", 1.0], ["boxe", 0.9]];
@@ -1012,7 +1028,10 @@ function skinPortrait(id) {
 }
 /** Remplit les <img data-portrait> d'un conteneur dès que leur portrait est prêt. */
 function fillPortraits(root) { for (const im of root.querySelectorAll("img[data-portrait]")) { const id = im.dataset.portrait; if (portraits.has(id)) { im.src = portraits.get(id); im.classList.add("ready"); continue; } skinPortrait(id).then(u => { if (u && im.isConnected) { im.src = u; im.classList.add("ready"); } }); } }
+/** Vignette d'un effet d'élimination ou d'une traînée : grosse icône sur un fond coloré. */
+const cosArt = (type, id) => { const C = (type === "killfx" ? CO.BY_KFX : CO.BY_TRAIL).get(id); return `<span class="sa-cos ${type}">${C?.icon || "✨"}</span>`; };
 function shopArt(it) {
+  if (it.type === "killfx" || it.type === "trail") return cosArt(it.type, it.id);
   if (it.type === "skin") return `<img class="sc-portrait ${portraits.has(it.id) ? "ready" : ""}" data-portrait="${it.id}" alt="" ${portraits.has(it.id) ? `src="${portraits.get(it.id)}"` : ""}>`; if (it.type === "banner") return `<span class="sa-ban" style="${bannerStyle(it.id)}"></span>`; if (it.type === "tag") return `<span class="sa-tag">${tagHtml(it.id)}</span>`; if (it.type === "skin") return skinArt(it.id); if (it.type === "bag") return `<span class="sa-ico">${bagIcon(it.id)}</span>`; if (it.type === "emote") return `<span class="sa-ico">${EMOTES.find(e => e.id === it.id)?.icon || "💃"}</span>`; if (it.type === "loading") return `<img class="ld-thumb" data-ld="${it.id}" alt="">`; return `<span class="coat-sw big" style="background:${coatSw(it.id)}"></span>`; }
 // la fiche d'achat vit directement dans la page (pas dans l'onglet animé) : toujours collée au bord droit de l'écran
 document.body.appendChild(document.getElementById("shopDetail"));
@@ -1042,7 +1061,8 @@ function renderShop() {
   if (shopSel) { const it = shopSel;
     $("shopDetail").innerHTML = `<div class="sd-type" style="color:${RAR_COL[it.rar]}">${TYPE_NAME[it.type]}</div><div class="sd-name">${it.name}</div><div class="muted">Encore en boutique : ${left(it.ends - Date.now())}</div>
       ${it.type === "banner" ? `<div class="sd-banner" style="${bannerStyle(it.id)}"><div class="sd-bp">${pfpHtml(net.me, 46)}<b>${pesc(net.me?.name)}</b>${tagHtml(net.me?.tag, true)}</div></div>` : it.type === "tag" ? `<div class="sd-tagprev">${pfpHtml(net.me, 40)}<b>${pesc(net.me?.name)}</b>${tagHtml(it.id)}</div>` : it.type === "loading" ? `<img class="pd-loading" data-ld="${it.id}" alt="">` : ""}${it.rar === "super" ? `<div class="sd-super">✦ SUPER LÉGENDAIRE</div>` : ""}
-      ${it.type === "loading" ? '<button id="shopPreview" class="btn ghost"><kbd>F</kbd> Voir en grand</button>' : '<div class="muted sd-hint">Fais glisser ton perso pour le tourner.</div>'}
+      ${it.type === "killfx" || it.type === "trail" ? `<div class="muted sd-hint">${pesc((it.type === "killfx" ? CO.BY_KFX : CO.BY_TRAIL).get(it.id)?.desc || "")} ${it.type === "killfx" ? "Visible par tous quand tu élimines quelqu'un." : "Visible par tous quand tu utilises le jetpack."}</div><button class="btn small ghost" id="shopTry">▶ REVOIR L'APERÇU</button>`
+        : it.type === "loading" ? '<button id="shopPreview" class="btn ghost"><kbd>F</kbd> Voir en grand</button>' : '<div class="muted sd-hint">Fais glisser ton perso pour le tourner.</div>'}
       ${it.type === "emote" ? `<button class="btn small ghost" id="shopTry">▶ REJOUER L'EMOTE</button>` : ""}
       <button class="btn primary" id="shopBuy" ${owns(it) || (net.me?.coins || 0) < it.price ? "disabled" : ""}>${owns(it) ? "DÉJÀ POSSÉDÉ" : `ACHETER · 🪙 ${it.price}`}</button>${giftHtml()}`; fillLoadThumbs($("shopDetail")); }
 }
@@ -1051,7 +1071,7 @@ function bundleCost(b) { const missing = b.items.filter(it => !owns(it)), full =
 /** Petite image d'un objet (lots, cadeaux). */
 function miniArt(it) {
   return it.type === "skin" ? skinArt(it.id) : it.type === "bag" ? bagIcon(it.id) : it.type === "emote" ? (EMOTES.find(e => e.id === it.id)?.icon || "💃") : it.type === "coat" ? `<span class="coat-sw" style="background:${coatSw(it.id)}"></span>`
-    : it.type === "banner" ? `<span class="sa-ban mini" style="${bannerStyle(it.id)}"></span>` : it.type === "tag" ? (TAGS.find(t => t.id === it.id)?.icon || "🏷️") : "🖼️";
+    : it.type === "banner" ? `<span class="sa-ban mini" style="${bannerStyle(it.id)}"></span>` : it.type === "tag" ? (TAGS.find(t => t.id === it.id)?.icon || "🏷️") : it.type === "killfx" ? (CO.BY_KFX.get(it.id)?.icon || "💥") : it.type === "trail" ? (CO.BY_TRAIL.get(it.id)?.icon || "🚀") : "🖼️";
 }
 /** « Offrir à un ami » : bouton, puis la liste des amis (qui possède déjà, prix pour chacun, confirmation en deux clics). */
 function giftHtml() { return `<button class="btn ghost sd-gift" id="shopGift">🎁 ${giftInfo && giftInfo.id === shopSel?.id ? "FERMER" : "OFFRIR À UN AMI"}</button><div id="giftBox" class="gift-box ${giftInfo && giftInfo.id === shopSel?.id ? "" : "hidden"}">${giftBoxHtml()}</div>`; }
@@ -1073,6 +1093,7 @@ function previewShop(it) {
   if (it.type === "banner" || it.type === "tag") { lobbyChar?.playEmote("victory"); showShowcase(it.type, it.id); } else clearShowcase();
   if (it.type === "emote") { lobbyChar?.playEmote(it.id); lobbyDance?.(); const em = EMOTES.find(e => e.id === it.id); lobbyDance = em?.music ? audio.dance(it.id, { overlay: lobbyChar?.overlay }) : null; }
   if (it.type === "loading") stopLobbyPreview();
+  if (it.type === "killfx" || it.type === "trail") previewCosmetic(it.type === "trail" ? "trails" : "killfx", it.id);
 }
 $("shopGrid").addEventListener("click", e => {
   const bb = e.target.closest("[data-bundle]"); if (bb) { const b = (shop.bundles || []).find(x => x.id === bb.dataset.bundle); if (!b) return; shopSel = { ...b, bundle: true }; giftInfo = null; giftArm = null; audio.play("click"); show("shopDetail"); previewBundle(b); renderShop(); return; }
@@ -1515,11 +1536,14 @@ function lockerItems(cat) {
     for (const b of BANNERS) { const q = prog("banner", b.id), ps = passHow("banner", b.id); list.push({ id: "b:" + b.id, name: "Bannière " + b.name, owned: (u.banners || []).includes(b.id), rank: RANK[b.rar] ?? (b.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: ps?.how || q?.how || (b.free ? "" : "Disponible en boutique"), at: at["banners:" + b.id] || 0, art: () => `<span class="sa-ban" style="${bannerStyle(b.id)}"></span>` }); }
     for (const t of TAGS) { const q = prog("tag", t.id), ps = passHow("tag", t.id); list.push({ id: "t:" + t.id, name: "Tag " + t.name, owned: (u.tags || []).includes(t.id), rank: RANK[t.rar] ?? (t.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: ps?.how || q?.how || (t.free ? "" : "Disponible en boutique"), at: at["tags:" + t.id] || 0, art: () => `<span class="sa-tag">${tagHtml(t.id)}</span>` }); }
   }
+  if (cat === "killfx" || cat === "trails") for (const c of cat === "killfx" ? CO.KILLFX : CO.TRAILS) {
+    const owned = !!c.free || (u[cat] || []).includes(c.id); list.push({ id: c.id, name: c.name, owned, rank: RANK[c.rar] ?? 1, p: 0, how: c.free ? "De base" : "Disponible en boutique", at: at[cat + ":" + c.id] || 0, art: () => cosArt(cat === "killfx" ? "killfx" : "trail", c.id) });
+  }
   if (cat === "coats") for (const c of COATS) { const q = prog("coat", c.id), ps = passHow("coat", c.id); list.push({ id: c.id, name: c.name, owned: (u.coats || []).includes(c.id), rank: ps?.rank ?? q?.rank ?? shopRank("coat", c.id) ?? (c.shop ? 3 : 0), p: q?.p ?? 0, how: ps?.how || (c.shop ? "Disponible en boutique" : q?.how || ""), at: at["coats:" + c.id] || 0, art: () => `<span class="coat-sw big" style="background:${coatSw(c.id)}"></span>` }); }
   return list;
 }
-function equippedId(cat) { if (cat === "profile") return null; if (cat === "skins") return baseSkinId(net.me?.skin); if (cat === "bags") return net.me?.bag || "none"; if (cat === "loadings") return net.me?.loading || "default"; if (cat === "coats") return coatMap()[lockWcat] || (lockWcat === "all" ? "none" : null); return null; }
-const LOCK_CATS = [["skins", "SKINS", "🧍"], ["bags", "SACS À DOS", "🎒"], ["emotes", "EMOTES", "💃"], ["coats", "REVÊTEMENTS", "🎨"], ["profile", "PROFIL", "🪪"], ["loadings", "ÉCRANS DE CHARGEMENT", "🖼️"]];
+function equippedId(cat) { if (cat === "profile") return null; if (cat === "killfx") return net.me?.killfx || "none"; if (cat === "trails") return net.me?.trail || "none"; if (cat === "skins") return baseSkinId(net.me?.skin); if (cat === "bags") return net.me?.bag || "none"; if (cat === "loadings") return net.me?.loading || "default"; if (cat === "coats") return coatMap()[lockWcat] || (lockWcat === "all" ? "none" : null); return null; }
+const LOCK_CATS = [["skins", "SKINS", "🧍"], ["bags", "SACS À DOS", "🎒"], ["emotes", "EMOTES", "💃"], ["coats", "REVÊTEMENTS", "🎨"], ["profile", "PROFIL", "🪪"], ["loadings", "ÉCRANS DE CHARGEMENT", "🖼️"], ["killfx", "EFFETS D'ÉLIMINATION", "💥"], ["trails", "TRAÎNÉES DE JETPACK", "🚀"]];
 function renderLockerHome() {
   const cats = LOCK_CATS;
   $("lockerHome").innerHTML = cats.map(([k, n, ic]) => { const l = lockerItems(k), o = l.filter(x => x.owned).length; return `<button class="lh-card" data-lc="${k}"><span class="lh-ico">${ic}</span><b>${n}</b><span class="muted">${o} / ${l.length} débloqués</span><div class="lh-bar"><div style="width:${Math.round(o / l.length * 100)}%"></div></div></button>`; }).join("");
@@ -1576,6 +1600,7 @@ $("lcSearch").addEventListener("keydown", e => {
 });
 $("lcSearchClear").onclick = () => { if (!lockCat) return; lockQuery[lockCat] = ""; $("lcSearch").value = ""; audio.play("click"); renderLocker(); $("lcSearch").focus(); };
 function lockerPreview(x) {
+  if (lockCat === "killfx" || lockCat === "trails") { previewCosmetic(lockCat, x); return; }
   lobbyChar?.cancelEmote(); lobbyChar?.setWeapon("fists"); if (lockCat === "profile") { const [k, id] = x.split(":"); showShowcase(k === "b" ? "banner" : "tag", id); return; } clearShowcase();
   if (lockCat === "skins") { previewSkin = x; lobbyChar?.setSkin(x); renderSkinDetail(); }
   if (lockCat === "bags") { lobbyChar?.setBag(x); lobbyDrag.rot = Math.PI - 0.3; }
@@ -1610,6 +1635,7 @@ $("lcDetail").addEventListener("click", e => {
   if (lockCat === "emotes") { if (a === "unwheel") { const n = wheelSet().map(x => x === lockSel ? "" : x); if (saveWheel(n)) renderLocker(); } return; }
   if (lockCat === "profile") { const [k, id] = lockSel.split(":"); audio.play("click"); openMyProfile({ edit: true, set: k === "b" ? { banner: id } : { tag: id } }); return; } // profil en édition avec l'élément choisi : plus qu'à confirmer
   if (lockCat === "bags") { net.social?.send("bag:select", lockSel); net.me.bag = lockSel; }
+  if (lockCat === "killfx" || lockCat === "trails") { net.social?.send("cosmetic:select", { type: lockCat === "killfx" ? "killfx" : "trail", id: lockSel }); net.me[lockCat === "killfx" ? "killfx" : "trail"] = lockSel; previewCosmetic(lockCat, lockSel); }
   if (lockCat === "loadings") { net.social?.send("loading:select", lockSel); net.me.loading = lockSel; if (hasScene(lockSel)) loadingArt(lockSel, renderer); }
   if (lockCat === "coats") { net.social?.send("coat:select", { cat: lockWcat, coat: lockSel }); const m = coatMap(); m[lockWcat] = lockSel; net.me.coat = Object.entries(m).map(([k, v]) => `${k}:${v}`).join(";"); }
   audio.play("equip"); renderLocker();
@@ -2235,7 +2261,7 @@ function loop(now) {
     lobbyChar.root.rotation.y = lobbyDrag.rot;
     // Lobby : personnage en idle, caméra qui respire légèrement, emote de temps en temps
     const t = now / 1000;
-    lobbyChar.update(dt); updateShowcase(dt);
+    lobbyChar.update(dt); updateShowcase(dt); updateCosPreview(dt);
     if (lobbyDance && !lobbyChar.emoting) { lobbyDance(); lobbyDance = null; }
     for (const lm of lobbyMembers.values()) lm.char.update(dt);
     updateLobbyLabels();

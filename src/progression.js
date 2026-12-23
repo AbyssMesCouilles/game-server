@@ -13,7 +13,7 @@ const DCH = require("../shared/decharge");
 const DAILY = require("./daily");
 const ACH = require("../shared/achievements");
 const MAPCH = require("../shared/mapch");
-const LISTS = { skin: "skins", emote: "emotes", mod: "mods", bag: "bags", coat: "coats", banner: "banners", tag: "tags", loading: "loadings", style: "styles" };
+const LISTS = { skin: "skins", emote: "emotes", mod: "mods", bag: "bags", coat: "coats", banner: "banners", tag: "tags", loading: "loadings", style: "styles", killfx: "killfx", trail: "trails" };
 const xpPops = new Map(); // gains d'XP à afficher (par compte), envoyés par la partie toutes les 0,5 s
 let PROG = { skins: [], emotes: [], quests: [] };
 try { PROG = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "shared", "progression.json"), "utf8")); } catch { /* fichier ajouté plus tard */ }
@@ -26,7 +26,8 @@ const initialized = new WeakSet();
 function ensure(acc) {
   acc.stats ||= {};
   acc.unlocked ||= { skins: [], emotes: [], mods: [], bags: [], coats: [] };
-  for (const k of ["skins", "emotes", "mods", "bags", "coats", "banners", "tags", "loadings", "styles"]) acc.unlocked[k] ||= [];
+  for (const k of ["skins", "emotes", "mods", "bags", "coats", "banners", "tags", "loadings", "styles", "killfx", "trails"]) acc.unlocked[k] ||= [];
+  acc.killfx ||= "none"; acc.trail ||= "none"; // effet d'élimination et traînée de jetpack équipés
   for (const l of LOADINGS) if (l.free && !acc.unlocked.loadings.includes(l.id)) acc.unlocked.loadings.push(l.id);
   acc.loading ||= "default";
   acc.skills ||= { pts: 0, levels: {}, earned: 0 };
@@ -337,7 +338,7 @@ function publicData(acc) {
   ensure(acc);
   return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", coins: acc.coins || 0, contracts: require("./shop").contractView(acc), unlockedAt: acc.unlockedAt || {}, emoteSet: acc.emoteSet || null, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "",
     loading: acc.loading || "default", emotePicks: acc.emotePicks || 0, pass: passView(acc), weekly: weeklyView(acc), skills: skillsView(acc), decharge: acc.decharge || { done: 0, best: {}, infWave: 0 }, dchMut: mutView(acc),
-    daily: dailyView(acc), ach: acc.ach, achMs: acc.achMs, mapch: acc.mapch };
+    daily: dailyView(acc), ach: acc.ach, achMs: acc.achMs, mapch: acc.mapch, killfx: acc.killfx || "none", trail: acc.trail || "none" };
 }
 
 /** Mutation de la semaine : laquelle, jusqu'à quand, déjà gagnée dans cette rotation ? */

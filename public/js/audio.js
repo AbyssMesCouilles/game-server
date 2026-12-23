@@ -145,6 +145,13 @@ class AudioEngine {
       case "error":
         this.tone({ type: "square", f0: 220, dur: 0.09, vol: 0.06, dest });
         this.tone({ type: "square", f0: 175, dur: 0.14, vol: 0.06, dest, delay: 0.1 }); break;
+      case "kfx": // effet d'élimination : petit scintillement
+        [1568, 2093, 2637].forEach((f, i) => this.tone({ type: "triangle", f0: f, dur: 0.18, vol: 0.06, dest, delay: i * 0.05 })); this.noise({ dur: 0.25, vol: 0.05, type: "highpass", f0: 6000, dest }); break;
+      case "coins": for (let i = 0; i < 6; i++) this.tone({ type: "triangle", f0: r(2600, 3600), f1: r(2000, 2400), dur: 0.08, vol: 0.05, dest, delay: i * r(0.06, 0.11) }); break;
+      case "thunder": { // coup de tonnerre : craquement sec puis grondement
+        const rv = this.sfxReverb(); this.noise({ dur: 0.08, vol: 0.5, type: "highpass", f0: 2500, a: 0.001, dest });
+        this.noise({ dur: 1.6, vol: 0.45, type: "lowpass", f0: 900, f1: 80, a: 0.02, dest, delay: 0.05 }); this.noise({ dur: 2.2, vol: 0.2, type: "lowpass", f0: 400, f1: 60, a: 0.2, dest: rv, delay: 0.15 }); break;
+      }
       case "jingleWin": { // victoire : montée de cuivres en majeur, accord final qui sonne
         if (settings.jingles === false) break;
         const rv = this.sfxReverb(), N = [[0, 523], [0.12, 659], [0.24, 784], [0.42, 1047]];

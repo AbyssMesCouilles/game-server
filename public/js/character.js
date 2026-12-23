@@ -1052,6 +1052,8 @@ export class Character {
   get emoting() { return !!this.overlay; }
   punch() { this.punchT = 0; this.punchSide = -this.punchSide; }
   kick() { this.kickT = 0; }
+  /** Inspection de l'arme en main (2,6 s). */
+  inspect() { this.inspectT = 0; }
   parryPose() { this.parryT = 0; }
   recoil() { this.recoilT = 0; if (WDEF[this.weapon]?.anim === "raise") this.raiseT = 0; }
   /** Gilet pare-balles visible quand le bouclier n'est pas vide. */
@@ -1219,6 +1221,7 @@ export class Character {
     if (this.state === "climb") this.climbT += dt;
     if (this.punchT >= 0) { this.punchT += dt; if (this.punchT > 0.36) this.punchT = -1; }
     if (this.kickT >= 0) { this.kickT += dt; if (this.kickT > 0.5) this.kickT = -1; }
+    if (this.inspectT >= 0) { this.inspectT += dt; if (this.inspectT > 2.6 || this.aiming || this.ragdoll) this.inspectT = -1; }
     if (this.parryT >= 0) { this.parryT += dt; if (this.parryT > 0.4) this.parryT = -1; }
     if (this.recoilT >= 0) { this.recoilT += dt; if (this.recoilT > 0.18) this.recoilT = -1; }
     if (this.landT >= 0) { this.landT += dt; if (this.landT > 0.35) this.landT = -1; }
@@ -1641,6 +1644,12 @@ export class Character {
         const t = this.raiseT, up = t < 0.12 ? ease(t / 0.12) : 1 - ease(Math.min(1, Math.max(0, t - 0.35) / 0.75));
         pitch += 1.35 * up; oy += 0.42 * up; oz -= 0.12 * up; roll = -0.25 * up;
       }
+    }
+    // inspection : l'arme monte devant le buste, montre un flanc puis l'autre, puis revient
+    if (this.inspectT >= 0 && this.attackT < 0 && this.throwT < 0 && !this.aiming) {
+      const t = Math.min(1, this.inspectT / 2.6), k = ease(seg(t, 0, 0.16)) * (1 - ease(seg(t, 0.84, 1))), turn = Math.sin(seg(t, 0.16, 0.84) * Math.PI * 2);
+      ox = lerp(ox, 0.14, k); oy = lerp(oy, -0.1, k); oz = lerp(oz, hold === "2h" ? 0.34 : 0.42, k); pitch = lerp(pitch, 0.08 + 0.12 * Math.sin(t * Math.PI * 3), k);
+      yaw = lerp(yaw, 0.55 + 0.75 * turn, k); roll = lerp(roll, 1.1 * Math.sin(seg(t, 0.2, 0.8) * Math.PI), k); aimFrame = false;
     }
     // rechargement : l'arme pivote sur le côté pendant que la main gauche travaille
     const rl = melee ? null : this.currentReload();

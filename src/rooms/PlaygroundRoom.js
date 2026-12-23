@@ -24,7 +24,7 @@ defineTypes(Item, { k: "string", r: "uint8", a: "uint16", n: "uint8" });
 class PlayerState extends Schema {
   constructor() {
     super();
-    this.id = ""; this.name = ""; this.skin = "default"; this.bag = "none"; this.coat = "none";
+    this.id = ""; this.name = ""; this.skin = "default"; this.bag = "none"; this.coat = "none"; this.trail = "none";
     this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.pitch = 0; this.lean = 0; this.team = -1; this.spec = false;
     this.anim = "idle"; this.emote = ""; this.emoteSeq = 0; this.punchSeq = 0;
     this.hp = 100; this.sh = 0; this.ar = 0; this.dead = false; this.ts = 0; this.jet = 0;
@@ -41,7 +41,7 @@ class PlayerState extends Schema {
   }
 }
 defineTypes(PlayerState, {
-  id: "string", name: "string", skin: "string", bag: "string", coat: "string",
+  id: "string", name: "string", skin: "string", bag: "string", coat: "string", trail: "string",
   x: "float32", y: "float32", z: "float32", ry: "float32", pitch: "float32", lean: "int8", team: "int8", spec: "boolean",
   anim: "string", emote: "string", emoteSeq: "uint16", punchSeq: "uint16",
   hp: "uint8", sh: "uint8", ar: "uint8", dead: "boolean", ts: "uint32", jet: "uint16",
@@ -239,6 +239,12 @@ class PlaygroundRoom extends Room {
       const team = !!m.team && ["1v1", "2v2", "1v2"].includes(this.state.mode) && p.team >= 0 && !p.spec;
       const msg = { sid: client.sessionId, name: p.name, text, team: team ? 1 : 0, t: p.team };
       if (team) { for (const c of this.clients) if (this.state.players.get(c.sessionId)?.team === p.team) c.send("chat", msg); } else this.broadcast("chat", msg);
+    });
+    // inspection d'arme : les autres joueurs voient l'animation (au plus une fois par seconde)
+    this.onMessage("inspect", client => {
+      const p = this.state.players.get(client.sessionId), now = Date.now(); if (!p || p.dead || p.spec) return;
+      if (now < (client.inspNext || 0)) return; client.inspNext = now + 1000;
+      this.broadcast("inspectfx", { sid: client.sessionId }, { except: client });
     });
     this.onMessage("loaded", (client, m) => {
       client.compact = m?.wire === 1; const p = this.state.players.get(client.sessionId); if (p) p.loading = false;
@@ -1515,7 +1521,8 @@ class PlaygroundRoom extends Room {
       }
       t.sl = -1; this.refreshWeapon(targetSid);
     }
-    this.broadcast("kill", { killer: a ? a.name : attackerSid === "lava" ? "La lave" : this.horde?.nameOf(attackerSid) || "?", victim: t.name, victimSid: targetSid, self: attackerSid === targetSid, weapon: head ? "headshot" : weapon, impulse, streak: a ? a.streak : 0 });
+    this.broadcast("kill", { killer: a ? a.name : attackerSid === "lava" ? "La lave" : this.horde?.nameOf(attackerSid) || "?", victim: t.name, victimSid: targetSid, self: attackerSid === targetSid, weapon: head ? "headshot" : weapon, impulse, streak: a ? a.streak : 0,
+      kfx: a && attackerSid !== targetSid && this.accs.get(attackerSid)?.killfx !== "none" ? this.accs.get(attackerSid)?.killfx || "" : "" }); // effet d'élimination du tueur
     if (this.horde) { this.horde.onPlayerDeath(targetSid); return; } // Décharge : retour à la vague suivante
     if (this.state.mode === "escalade") { this.ggKill(attackerSid, targetSid, weapon); if (this.state.phase === "live") this.clock.setTimeout(() => { if (this.state.phase === "live") this.respawn(targetSid); }, 2200); return; }
     if (this.state.mode === "lava") { this.lavaDead.set(targetSid, Date.now()); this.lavaCheck(); return; }
@@ -1655,7 +1662,7 @@ class PlaygroundRoom extends Room {
     this.accs.set(client.sessionId, acc);
     if (options && options.prefs && typeof options.prefs === "object") this.prefs.set(client.sessionId, options.prefs);
     const p = new PlayerState();
-    Object.assign(p, { id: acc.id, name: acc.name, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none" });
+    Object.assign(p, { id: acc.id, name: acc.name, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", trail: acc.trail || "none" });
     this.state.players.set(client.sessionId, p);
     if (this.ffa) { // chacun pour soi : spectateur choisi, ou partie de lave déjà commencée
       if (this.specIds.has(acc.id) || (this.state.mode === "lava" && (this.lavaStart && Date.now() > this.lavaStart || this.state.phase === "end"))) { p.spec = true; p.dead = true; }

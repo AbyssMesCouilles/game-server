@@ -226,6 +226,13 @@ class SocialRoom extends Room {
       client.send("toast", { type: "ok", text: "Compétences réinitialisées : tous tes points sont revenus." });
     });
     // ---- Écran de chargement équipé ----
+    // effet d'élimination / traînée de jetpack équipés (« none » : celui de base)
+    this.onMessage("cosmetic:select", (client, m) => {
+      const me = client.userData.acc; progression.ensure(me); const type = m?.type, id = String(m?.id || "");
+      const list = type === "killfx" ? "killfx" : type === "trail" ? "trails" : null; if (!list) return;
+      if (id !== "none" && !me.unlocked[list].includes(id)) return client.send("toast", { type: "error", text: "Cet objet n'est pas débloqué." });
+      if (type === "killfx") me.killfx = id; else me.trail = id; accounts.save(me); this.sendMe(client, me);
+    });
     this.onMessage("loading:select", (client, id) => {
       const me = client.userData.acc; progression.ensure(me);
       if (typeof id !== "string" || !me.unlocked.loadings.includes(id)) return client.send("toast", { type: "error", text: "Cet écran de chargement n'est pas débloqué." });

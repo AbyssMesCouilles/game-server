@@ -9,7 +9,8 @@ export { esc };
 /** Style CSS d'une bannière (dégradé ou image). */
 export function bannerStyle(id) {
   const b = BANNERS.find(x => x.id === id) || BANNERS[0];
-  return b.img ? `background:url('${b.img}') ${b.pos || "center"} / cover no-repeat` : `background:${b.css}`;
+  if (b.img) return `background:url('${b.img}') ${b.pos || "center"} / cover no-repeat`;
+  return b.anim ? `background:${b.css};background-size:${b.anim === "waves" ? "100% 100%" : "300% 300%"};animation:ban-${b.anim} ${b.anim === "shine" ? 5 : b.anim === "waves" ? 6 : 14}s linear infinite` : `background:${b.css}`;
 }
 /** Petite étiquette du tag (fond coloré + icône). */
 export function tagHtml(id, small = false) {

@@ -2,6 +2,12 @@
 import * as THREE from "three";
 import { SpriteBatch, ParticleBuffer } from "./spriteBatch.js";
 const BLOOD = new THREE.Color(0x8a0d0d), _c = new THREE.Color(), _d = new THREE.Vector3();
+/** Traînées de jetpack (cosmétiques) : teinte de la flamme, durée, étincelles, fumée colorée. */
+const JET_TRAILS = {
+  rose: { hue: 0.92, light: 0.7, smoke: 0xff9ad0, life: 0.3 }, glace: { hue: 0.55, sat: 0.8, light: 0.75, sparks: 0xe8f6ff, tex: "glow" },
+  toxique: { hue: 0.3, light: 0.55, smoke: 0x7ad04a }, neon: { hue: 0.5, light: 0.6, sparks: 0x5af0ff, tex: "glow", life: 0.3 },
+  etincelles: { hue: 0.12, light: 0.6, sparks: 0xffd24a }, arcenciel: { hue: "rainbow", life: 0.35, tex: "glow" },
+};
 
 function radialTexture(inner, outer) {
   const c = document.createElement("canvas"); c.width = c.height = 128;
@@ -140,15 +146,76 @@ export class Effects {
     s.position.copy(pos); const sz = 0.05 + Math.random() * 0.05;
     this.add({ t: 0, life: 0.7, obj: s, upd: (it, k, dt) => { v.y -= 9.8 * dt; s.position.addScaledVector(v, dt); s.scale.setScalar(sz); s.material.opacity = 0.9 * (1 - k); } });
   }
-  /** Flamme du jetpack (dans le dos). */
-  jetFlame(pos) {
+  /** Flamme du jetpack (dans le dos) ; trail = traînée cosmétique (voir shared/cosmetics.js). */
+  jetFlame(pos, trail = "none") {
+    const T = JET_TRAILS[trail], now = performance.now() / 1000;
     for (let i = 0; i < 2; i++) {
-      const s = this.sprite(this.tex.fire, new THREE.Color().setHSL(0.07 + Math.random() * 0.05, 1, 0.6), THREE.AdditiveBlending);
-      const v = new THREE.Vector3((Math.random() - 0.5) * 0.8, -5 - Math.random() * 3, (Math.random() - 0.5) * 0.8);
+      const col = !T ? _c.setHSL(0.07 + Math.random() * 0.05, 1, 0.6) : T.hue === "rainbow" ? _c.setHSL((now * 1.6 + i * 0.12 + Math.random() * 0.1) % 1, 1, 0.6) : _c.setHSL(T.hue + (Math.random() - 0.5) * 0.03, T.sat ?? 1, T.light ?? 0.6);
+      const s = this.sprite(T?.tex === "glow" ? this.tex.glow : this.tex.fire, col.clone(), THREE.AdditiveBlending);
+      const v = new THREE.Vector3((Math.random() - 0.5) * 0.8, -5 - Math.random() * 3, (Math.random() - 0.5) * 0.8), life = T?.life || 0.25;
       s.position.copy(pos);
-      this.add({ t: 0, life: 0.25, obj: s, upd: (it, k, dt) => { s.position.addScaledVector(v, dt); s.scale.setScalar(0.5 + k * 0.6); s.material.opacity = 1 - k; } });
+      const glow = T?.tex === "glow", s0 = glow ? 0.32 : 0.5, s1 = glow ? 0.42 : 0.6, op = glow ? 0.6 : 1;
+      this.add({ t: 0, life, obj: s, upd: (it, k, dt) => { s.position.addScaledVector(v, dt); s.scale.setScalar(s0 + k * s1); s.material.opacity = op * (1 - k); } });
     }
-    if (Math.random() < 0.4) this.dust(pos.clone().setY(pos.y - 0.6), 1, 0x9a9a9a, 0.7);
+    if (T?.sparks && !this.lite) { _c.set(T.sparks); for (let i = 0; i < 2; i++) this.sparkBuf.emit(pos.x, pos.y, pos.z, (Math.random() - 0.5) * 2, -2 - Math.random() * 2, (Math.random() - 0.5) * 2, _c, 1, 0.6, 6, 0, 2); }
+    if (T?.smoke && Math.random() < 0.6) { // panache de fumée colorée (lot de fumées commun)
+      const s = this.sprite(this.tex.smoke, new THREE.Color(T.smoke), THREE.NormalBlending, 0), ph = Math.random() * 6, p0 = pos.clone();
+      this.add({ t: 0, life: 1.1, obj: s, upd: (it, k) => { s.position.set(p0.x + Math.sin(ph + k * 3) * 0.2, p0.y - 0.4 - k * 0.6, p0.z); s.scale.setScalar(0.5 + k * 1.2); s.material.opacity = 0.5 * (1 - k); } });
+    } else if (!T && Math.random() < 0.4) this.dust(pos.clone().setY(pos.y - 0.6), 1, 0x9a9a9a, 0.7);
+  }
+  /** Effet d'élimination (cosmétique du tueur) là où l'adversaire tombe. */
+  killEffect(kind, pos) {
+    const P = pos.clone(), n = m => this.lite ? Math.ceil(m / 2) : m;
+    if (kind === "confettis" || kind === "petales" || kind === "neige") {
+      const cols = kind === "confettis" ? [0xff4a5a, 0xffd23a, 0x4ad0ff, 0x6aff7a, 0xc86aff, 0xff8a2a] : kind === "petales" ? [0xffb8d8, 0xff7aa8, 0xffe0ee, 0xe85a8a] : [0xffffff, 0xe8f4ff, 0xcfe6ff];
+      for (let i = 0; i < n(kind === "neige" ? 46 : 40); i++) {
+        const s = this.sprite(this.tex.dot, cols[i % cols.length], THREE.NormalBlending, 1);
+        const v = new THREE.Vector3((Math.random() - 0.5) * 5, 3 + Math.random() * 4.5, (Math.random() - 0.5) * 5), ph = Math.random() * 6, spin = (Math.random() - 0.5) * 12;
+        const w = kind === "confettis" ? 0.11 : kind === "petales" ? 0.13 : 0.07, h = kind === "confettis" ? 0.05 : kind === "petales" ? 0.08 : 0.07;
+        s.position.copy(P);
+        this.add({ t: -Math.random() * 0.08, life: 2.4 + Math.random() * 0.8, obj: s, upd: (it, k, dt) => {
+          v.y -= (kind === "neige" ? 3 : 5) * dt; v.multiplyScalar(1 - dt * 2.2); s.position.addScaledVector(v, dt); s.position.x += Math.sin(it.t * 4 + ph) * dt * 0.7;
+          s.scale.set(w, h * (kind === "confettis" ? Math.abs(Math.cos(it.t * 9 + ph)) + 0.2 : 1), 1); s.material.rotation = ph + it.t * spin; s.material.opacity = 1 - k * k;
+        } });
+      }
+      if (kind === "confettis") this.flash(P, 0xffe0a0, 40, 0.2);
+      return;
+    }
+    if (kind === "pieces") { // pièces d'or qui rebondissent
+      _c.set(0xffc83a); for (let i = 0; i < n(26); i++) this.sparkBuf.emit(P.x, P.y, P.z, (Math.random() - 0.5) * 6, 3 + Math.random() * 4, (Math.random() - 0.5) * 6, _c, 1, 1.6, 14, P.y - 1.08, 1);
+      for (let i = 0; i < 3; i++) { const s = this.sprite(this.tex.star, 0xfff0b0, THREE.AdditiveBlending, 1); s.position.copy(P).add(new THREE.Vector3((Math.random() - 0.5), 0.3 + Math.random() * 0.6, (Math.random() - 0.5)));
+        this.add({ t: -i * 0.1, life: 0.6, obj: s, upd: (it, k) => { s.scale.setScalar(0.6 * Math.sin(k * Math.PI)); s.material.opacity = 1; } }); }
+      this.flash(P, 0xffd060, 30, 0.25); return;
+    }
+    if (kind === "fantome") { // lueur blanche qui s'élève en ondulant
+      const s = this.sprite(this.tex.glow, 0xdfeaff, THREE.AdditiveBlending, 0), s2 = this.sprite(this.tex.dot, 0xffffff, THREE.AdditiveBlending, 0), ph = Math.random() * 6;
+      this.add({ t: 0, life: 2.2, obj: s, upd: (it, k) => { const x = Math.sin(it.t * 3 + ph) * 0.35; s.position.set(P.x + x, P.y + k * 4, P.z); s.scale.set(0.9 * (1 - k * 0.4), 1.4 * (1 - k * 0.3), 1); s.material.opacity = Math.min(1, it.t * 4) * (1 - k); } });
+      this.add({ t: 0, life: 2.2, obj: s2, upd: (it, k) => { const x = Math.sin(it.t * 3 + ph) * 0.35; s2.position.set(P.x + x, P.y + 0.15 + k * 4, P.z); s2.scale.setScalar(0.45); s2.material.opacity = 0.8 * Math.min(1, it.t * 4) * (1 - k); } });
+      _c.set(0xeaf2ff); for (let i = 0; i < n(14); i++) this.sparkBuf.emit(P.x, P.y, P.z, (Math.random() - 0.5) * 1.5, 1 + Math.random() * 2, (Math.random() - 0.5) * 1.5, _c, 1, 1.2, -1, 0, 2);
+      return;
+    }
+    if (kind === "pixels") { // désintégration : pixels néon qui montent et s'éteignent
+      for (let i = 0; i < n(42); i++) { _c.set(i % 3 === 0 ? 0xff3ad0 : i % 3 === 1 ? 0x3af0ff : 0x9a6aff); const a = Math.random() * Math.PI * 2, r = Math.random() * 0.45;
+        this.sparkBuf.emit(P.x + Math.cos(a) * r, P.y - 0.6 + Math.random() * 1.6, P.z + Math.sin(a) * r, (Math.random() - 0.5) * 0.6, 0.6 + Math.random() * 1.6, (Math.random() - 0.5) * 0.6, _c, 1, 1.1 + Math.random() * 0.6, -0.5, 0, 2); }
+      this.flash(P, 0x9a6aff, 40, 0.3); return;
+    }
+    if (kind === "flammes") { // brasier bleu qui jaillit
+      for (let i = 0; i < n(16); i++) { const a = Math.random() * Math.PI * 2, d = Math.random() * 0.7, x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d, sz = 0.6 + Math.random() * 0.7, ph = Math.random() * 6;
+        const s = this.sprite(this.tex.fire, new THREE.Color().setHSL(0.58 + Math.random() * 0.06, 1, 0.6), THREE.AdditiveBlending);
+        this.add({ t: -Math.random() * 0.2, life: 1.2, obj: s, upd: (it, k) => { const f = 0.8 + 0.2 * Math.sin(it.t * 12 + ph); s.position.set(x, P.y - 0.9 + k * 1.8 * sz, z); s.scale.set(sz * 0.8, sz * 1.6 * f, 1); s.material.opacity = Math.min(1, it.t * 6) * (1 - k); } }); }
+      this.flash(P, 0x4a8aff, 70, 0.5); _c.set(0x8ac8ff); for (let i = 0; i < n(18); i++) this.sparkBuf.emit(P.x, P.y - 0.5, P.z, (Math.random() - 0.5) * 3, 2 + Math.random() * 3, (Math.random() - 0.5) * 3, _c, 1, 0.9, 4, 0, 2);
+      return;
+    }
+    if (kind === "foudre") { // éclair du ciel jusqu'à l'adversaire, flash et étincelles
+      const pts = [], top = P.y + 16; let x = P.x + (Math.random() - 0.5) * 3, z = P.z + (Math.random() - 0.5) * 3;
+      for (let i = 0; i <= 10; i++) { const k = i / 10; pts.push(new THREE.Vector3(x + (P.x - x) * k + (i && i < 10 ? (Math.random() - 0.5) * 1.4 : 0), top + (P.y - top) * k, z + (P.z - z) * k + (i && i < 10 ? (Math.random() - 0.5) * 1.4 : 0))); }
+      const bolt = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: 0xe8f4ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+      for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], m = new THREE.Mesh(this.boxGeo, mat), len = a.distanceTo(b); m.position.lerpVectors(a, b, 0.5); m.scale.set(0.14, 0.14, len + 0.1); m.lookAt(b); bolt.add(m); }
+      this.scene.add(bolt); this.path(pts, 0x8ab8ff);
+      this.add({ t: 0, life: 0.32, obj: bolt, done: () => mat.dispose(), upd: (it, k) => { mat.opacity = k < 0.15 ? 1 : (1 - k) * (0.7 + 0.3 * Math.sin(it.t * 60)); } });
+      this.flash(P.clone().setY(P.y + 2), 0xcfe4ff, 160, 0.35); this.sparks(P.clone().setY(P.y - 0.5), n(30), 0xcfe4ff, 9); this.dust(P.clone().setY(P.y - 0.9), 4, 0x8a8a8a, 1);
+      const g = this.sprite(this.tex.glow, 0xbfdcff, THREE.AdditiveBlending, 1); g.position.copy(P); this.add({ t: 0, life: 0.35, obj: g, upd: (it, k) => { g.scale.setScalar(3.5 * (1 - k * 0.5)); g.material.opacity = 1 - k; } });
+    }
   }
 
   /** Explosion : bidon (défaut), roquette (plus grosse, petit champignon), grenade, poulet (plumes). */
