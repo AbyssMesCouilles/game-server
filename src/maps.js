@@ -67,4 +67,7 @@ for (const f of fs.readdirSync(DIR).filter(f => f.endsWith(".json") && !f.includ
 }
 console.log("Cartes chargées :", [...maps.keys()].join(", "));
 
-module.exports = { get: id => maps.get(id) || maps.get("conteneur"), list: () => [...maps.values()].filter(m => !m.data.mode).map(m => ({ id: m.id, name: m.name, desc: m.data.desc || "", ...(m.data.theme?.noVariants ? { noVariants: m.data.theme.noVariants } : {}) })) }; // cartes réservées à un mode (Décharge) : pas dans les votes ni le Playground
+module.exports = {
+  /** Boîtes de la carte + boîtes propres à une salle (cabines d'ascenseur qui montent et descendent), avec leur grille. */
+  withBoxes: (m, extra) => { const b = m.boxes.concat(extra); index(b, m.half + m.data.wall.thick + 1); return b; },
+  get: id => maps.get(id) || maps.get("conteneur"), list: () => [...maps.values()].filter(m => !m.data.mode).map(m => ({ id: m.id, name: m.name, desc: m.data.desc || "", ...(m.data.theme?.noVariants ? { noVariants: m.data.theme.noVariants } : {}) })) }; // cartes réservées à un mode (Décharge) : pas dans les votes ni le Playground

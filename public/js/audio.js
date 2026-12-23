@@ -150,6 +150,11 @@ class AudioEngine {
         this.noise({ dur: 0.25, vol: 0.05, type: "lowpass", f0: 600, a: 0.04, dest, delay: 0.05 }); break;
       case "doorClose": // porte qui claque doucement
         this.tone({ f0: 120, f1: 70, dur: 0.18, vol: 0.3, dest, delay: 0.25 }); this.noise({ dur: 0.12, vol: 0.18, type: "lowpass", f0: 900, f1: 300, dest, delay: 0.25 }); this.noise({ dur: 0.04, vol: 0.1, type: "bandpass", f0: 2600, q: 3, dest, delay: 0.33 }); break;
+      case "liftDing": [1318.5, 1046.5].forEach((f, i) => this.tone({ f0: f, dur: 0.7, vol: 0.08, a: 0.004, dest, delay: i * 0.24 })); break; // carillon d'arrivée
+      case "liftGate": // porte coulissante (galets, léger souffle)
+        this.noise({ dur: 0.55, vol: 0.06, type: "bandpass", f0: 900, f1: 1500, q: 2, a: 0.06, dest }); this.tone({ type: "sawtooth", f0: 150, f1: 120, dur: 0.5, vol: 0.01, a: 0.05, dest }); break;
+      case "liftMove": { const d = Math.min(9, Math.max(0.6, opts.dur || 3)); // moteur qui ronronne pendant le trajet
+        this.tone({ type: "sawtooth", f0: 52, f1: 56, dur: d, vol: 0.02, a: 0.35, dest }); this.noise({ dur: d, vol: 0.04, type: "lowpass", f0: 240, a: 0.35, dest }); break; }
       case "kfx": // effet d'élimination : petit scintillement
         [1568, 2093, 2637].forEach((f, i) => this.tone({ type: "triangle", f0: f, dur: 0.18, vol: 0.06, dest, delay: i * 0.05 })); this.noise({ dur: 0.25, vol: 0.05, type: "highpass", f0: 6000, dest }); break;
       case "coins": for (let i = 0; i < 6; i++) this.tone({ type: "triangle", f0: r(2600, 3600), f1: r(2000, 2400), dur: 0.08, vol: 0.05, dest, delay: i * r(0.06, 0.11) }); break;

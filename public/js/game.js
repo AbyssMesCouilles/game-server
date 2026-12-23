@@ -225,6 +225,8 @@ export class PlaygroundGame {
       const at = new THREE.Vector3(D.d.x, 1.1, D.d.z); audio.play(m.kick ? "bigImpact" : m.open ? "doorOpen" : "doorClose", this.spatial(at));
       if (m.kick) { this.fx.dust(at.clone().setY(0.4), 6, 0x8a7a66, 1); if (Math.hypot(this.pos.x - D.d.x, this.pos.z - D.d.z) < 6) this.addTrauma(0.15); }
     });
+    room.onMessage("lift", m => this.onLiftMsg(m));
+    room.onMessage("lifts", list => { for (const m of list || []) this.onLiftMsg(m, true); });
     room.onMessage("parried", m => this.cfx?.parried(m));
     room.onMessage("parryfx", m => this.remotes.get(m.sid)?.char.parryPose?.());
     room.onMessage("kickfx", m => { const r = this.remotes.get(m.sid); if (!r) return; r.char.kick?.(); audio.play("swing", { ...this.spatial(r.char.root.position), w: "bat" }); });
@@ -545,6 +547,18 @@ export class PlaygroundGame {
       const dv = rag.P[0].clone().sub(at), dist = dv.length();
       if (dist < 7) { dv.y = Math.abs(dv.y) + 0.8; this.pushRagdoll(rag, dv.normalize().multiplyScalar(14 * (1 - dist / 7))); }
     }
+  }
+
+  /** Ascenseur : le serveur annonce la fermeture des portes, le départ ou l'arrivée (instant : à l'arrivée dans la partie). */
+  onLiftMsg(m, instant = false) {
+    const LS = this.world.lifts?.get(m.id); if (!LS) return;
+    const was = LS.ph, before = LS.y, riding = !this.dead && LS.on(this.pos);
+    LS.set(m, instant); if (riding && LS.y !== before) this.pos.y += LS.y - before; // la cabine se recale : on reste dessus
+    if (instant) return;
+    const L = LS.L, at = new THREE.Vector3(L.x, (m.ph === "move" ? LS.y : L.stops[m.at]) + 1.2, L.z), s = this.spatial(at);
+    if (m.ph === "close" || m.ph === "open") audio.play("liftGate", s);
+    if (m.ph === "open") audio.play("liftDing", s);
+    if (m.ph === "move" && was !== "move") audio.play("liftMove", { ...s, dur: Math.abs(L.stops[m.to] - LS.y) / L.speed });
   }
 
   /** Chiffre de dégâts qui flotte au-dessus de la cible (jaune si tir à la tête). */
@@ -1280,6 +1294,10 @@ export class PlaygroundGame {
     this.mouse.dx = this.mouse.dy = 0;
 
     this.frame++;
+    // ascenseurs : la cabine avance d'abord ; debout dessus, on est porté (pas de saccades à la montée ni de chute à la descente)
+    if (this.world.lifts?.size) for (const LS of this.world.lifts.values()) {
+      const dy = LS.step(dt); if (dy && !this.dead && LS.carries(this.pos)) { this.pos.y += dy; if (dy < 0) { this.onGround = true; this.vel.y = Math.min(this.vel.y, 0); } }
+    }
     if (!this.dead) { this.simulate(dt); this.horde?.constrain(this.pos); }
     else this.ledge = null;
     this.updateArsenal(dt);
@@ -1823,9 +1841,21 @@ export class PlaygroundGame {
     this.nearDoor = null;
     if (this.world.doors?.size && !this.dead) { let bd = 2.3; const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
       for (const D of this.world.doors.values()) { const dx = D.d.x - this.pos.x, dz = D.d.z - this.pos.z, l = Math.hypot(dx, dz); if (l < bd && Math.abs(this.pos.y - (D.d.y || 0)) < 1.6 && (l < 0.9 || (dx * fx + dz * fz) / l > 0.35)) { bd = l; this.nearDoor = D; } } }
+    // Ascenseur à portée (dans la cabine, ou devant une porte palière)
+    this.nearLift = null; let liftHtml = null;
+    if (this.world.lifts?.size && !this.dead) for (const LS of this.world.lifts.values()) if (LS.near(this.pos)) { this.nearLift = LS; break; }
+    if (this.nearLift) {
+      const LS = this.nearLift, S = LS.L.stops, inside = LS.inside(this.pos);
+      if (LS.ph !== "open") liftHtml = "Ascenseur en route…";
+      else if (inside) liftHtml = `<kbd>${keyLabel(settings.binds.interact)}</kbd> ${S.length === 2 ? (LS.at === 0 ? "Monter" : "Descendre") : LS.at === 0 ? "Monter tout en haut" : "Descendre au rez-de-chaussée"}`;
+      else if (LS.at !== LS.stopNear(this.pos.y)) liftHtml = `<kbd>${keyLabel(settings.binds.interact)}</kbd> Appeler l'ascenseur`;
+    }
     // Invite d'escalade
     const L = this.ledge, p = this.dom.prompt;
-    if ((this.coverCand || this.cover) && !this.ledge && !this.nearLadder && !this.onLadder && !this.mantle && !this.dead && !this.prone) {
+    if (liftHtml && !this.pickTarget && !this.mantle && !this.climb) { // ascenseur : avant l'invite « s'adosser » (parois de la cabine)
+      p.classList.remove("hidden", "tired");
+      if (p._html !== liftHtml) { p._html = liftHtml; p.innerHTML = liftHtml; }
+    } else if ((this.coverCand || this.cover) && !this.ledge && !this.nearLadder && !this.onLadder && !this.mantle && !this.dead && !this.prone) {
       p.classList.remove("hidden", "tired");
       const html = this.cover ? (this.cover.low ? `<kbd>${keyLabel(settings.binds.aim)}</kbd> Se lever et viser` : `<kbd>${keyLabel(settings.binds.aim)}</kbd> Sortir et viser · <kbd>${keyLabel(settings.binds.left)}</kbd>/<kbd>${keyLabel(settings.binds.right)}</kbd> Changer de côté`) + ` · <kbd>${keyLabel(settings.binds.cover)}</kbd> Quitter` : `<kbd>${keyLabel(settings.binds.cover)}</kbd> ${this.coverCand.low ? "S'abriter (accroupi)" : "S'adosser (peek)"}`;
       if (p._html !== html) { p._html = html; p.innerHTML = html; }

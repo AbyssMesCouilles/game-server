@@ -6,6 +6,7 @@ import { Sky } from "three/addons/objects/Sky.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { cacheAll, cachePut, cacheGet, cacheDel, cacheKeys, hash } from "./diskcache.js";
+import { buildLifts } from "./lifts.js";
 
 // ---------- Textures procédurales ----------
 // Cache disque : une texture dessinée est enregistrée (PNG, sans perte) puis relue aux lancements suivants
@@ -550,6 +551,8 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     }
     doorTick = dt => { let moved = false; for (const D of doors.values()) { if (D.a === D.target) continue; const sp = D.kick ? 9 : 4.2, step = Math.sign(D.target - D.a) * Math.min(Math.abs(D.target - D.a), dt * sp); D.a += step; if (Math.abs(D.target - D.a) < 0.002) { D.a = D.target; D.kick = false; } D.pivot.rotation.y = D.base + D.a; moved = true; } if (moved) sun.shadow.staticDirty = true; };
   }
+  // Ascenseurs (cabine mobile, portes palières) : voir lifts.js
+  const lifts = buildLifts(scene, MAP, collider);
   /** Ouvre / ferme une porte (instant : sans animation, à l'arrivée dans la partie). */
   const setDoor = (id, open, instant = false, kick = false) => { const D = doors.get(id); if (!D) return; D.target = open ? D.openA : 0; D.kick = kick; D.col.disabled = open; if (instant) { D.a = D.target; D.pivot.rotation.y = D.base + D.a; sun.shadow.staticDirty = true; } };
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -941,7 +944,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     const win = lookMat("window"); if (win) { win.roughness = on ? 0.04 : 0.15; win.metalness = on ? 0.95 : 0.7; win.envMapIntensity = on ? 2.2 : 1; }
   };
   setDetail(detailWorld);
-  return { update, scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor };
+  return { update, scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts };
 }
 
 // ---------- Scène du lobby ----------

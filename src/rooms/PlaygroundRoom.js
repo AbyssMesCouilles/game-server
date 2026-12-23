@@ -138,6 +138,14 @@ class PlaygroundRoom extends Room {
     registry.rooms.set(this.roomId, this);
 
     this.props = new Map();
+    // ascenseurs : plancher et toit de chaque cabine (boîtes propres à la salle : les balles s'y arrêtent), à la hauteur de la cabine
+    this.boxes = this.M.boxes;
+    this.lifts = (this.M.data.lifts || []).map(L => {
+      const x0 = L.x - L.w / 2, x1 = L.x + L.w / 2, z0 = L.z - L.d / 2, z1 = L.z + L.d / 2;
+      const l = { L, x0, x1, z0, z1, y: L.stops[0], at: 0, to: 0, ph: "open", t: 0, next: 0, fl: { min: [x0, 0, z0], max: [x1, 0, z1], mat: "metal" }, rf: { min: [x0, 0, z0], max: [x1, 0, z1], mat: "metal" } };
+      this.setLiftBoxes(l); return l;
+    });
+    if (this.lifts.length) this.boxes = maps.withBoxes(this.M, this.lifts.flatMap(l => [l.fl, l.rf]));
     for (const c of this.M.data.crates || []) this.props.set(c.id, { type: "crate", x: c.x, y: c.lvl * 1.1, z: c.z, h: 1.1, alive: true, lvl: c.lvl });
     for (const b of this.M.data.barriers || []) this.props.set(b.id, { type: "barrier", x: b.x, y: b.y || 0, z: b.z, h: 0.9, alive: true, lvl: 0 });
     for (const g of this.M.data.barrels || []) this.props.set(g.id, { type: "barrel", x: g.x, y: g.y || 0, z: g.z, h: 0.95, alive: true, lvl: 0 });
@@ -252,6 +260,20 @@ class PlaygroundRoom extends Room {
       const msg = { sid: client.sessionId, name: p.name, text, team: team ? 1 : 0, t: p.team };
       if (team) { for (const c of this.clients) if (this.state.players.get(c.sessionId)?.team === p.team) c.send("chat", msg); } else this.broadcast("chat", msg);
     });
+    // ascenseurs : E dans la cabine = l'envoyer (2 arrêts : l'autre ; plus : tout en haut depuis le bas, sinon en bas) ;
+    // E devant une porte palière = l'appeler à cet étage
+    this.onMessage("lift", (client, id) => {
+      const p = this.state.players.get(client.sessionId), l = this.lifts.find(q => q.L.id === String(id)), now = Date.now();
+      if (!p || p.dead || p.spec || !l || l.ph !== "open" || now < l.next) return;
+      if (Math.hypot(Math.max(l.x0 - p.x, 0, p.x - l.x1), Math.max(l.z0 - p.z, 0, p.z - l.z1)) > 3) return;
+      const S = l.L.stops, inside = p.x > l.x0 && p.x < l.x1 && p.z > l.z0 && p.z < l.z1 && Math.abs(p.y - l.y) < 1.2;
+      let to;
+      if (inside) to = S.length === 2 ? 1 - l.at : l.at === 0 ? S.length - 1 : 0;
+      else { to = S.reduce((b, y, i) => (Math.abs(y - p.y) < Math.abs(S[b] - p.y) ? i : b), 0); if (Math.abs(S[to] - p.y) > 1.5) return; }
+      if (to === l.at) return;
+      l.to = to; l.ph = "close"; l.t = now + 700; l.next = now + 1200;
+      this.broadcast("lift", this.liftMsg(l));
+    });
     // portes : ouvrir / fermer (à portée de main) ; on ne referme pas sur quelqu'un
     this.onMessage("door", (client, id) => {
       const p = this.state.players.get(client.sessionId), pr = this.props.get(String(id)); if (!p || p.dead || p.spec || !pr || pr.type !== "door") return;
@@ -267,6 +289,7 @@ class PlaygroundRoom extends Room {
     this.onMessage("loaded", (client, m) => {
       client.compact = m?.wire === 1; const p = this.state.players.get(client.sessionId); if (p) p.loading = false;
       if (this.state.mode === "lava" && this.lavaStart > Date.now()) client.send("lava", { in: this.lavaStart - Date.now() }); // arrivé pendant le compte à rebours
+      if (this.lifts.length) client.send("lifts", this.lifts.map(l => this.liftMsg(l))); // ascenseurs : position et portes actuelles
     });
     this.onMessage("flame", (client, m) => { this.flushMovement(client); this.onFlame(client, m || {}); });
     this.onMessage("melee", (client, m) => { this.flushMovement(client); this.onMelee(client, m || {}); });
@@ -415,6 +438,11 @@ class PlaygroundRoom extends Room {
     this.state.pickups.set("p" + Math.random().toString(36).slice(2, 9), new Pickup(kind, s[0], s[1], s[2], rar, D.mag ? 65535 : 0, n));
   }
   drop(kind, x, y, z, bySid, rar = 0, ammo = 0, n = 1) {
+    const l = this.lifts?.length && this.liftAt(x, z, 0.3);
+    if (l) { // jamais dans une cabine (elle repartirait sans l'objet) : sur le palier de l'arrêt le plus proche
+      const S = l.L.stops, f = l.L.face; y = S[S.reduce((b, sy, k) => (Math.abs(sy - y) < Math.abs(S[b] - y) ? k : b), 0)];
+      if (f[0]) x = (f[0] < 0 ? l.x0 : l.x1) + f[0] * 0.9; else z = (f[1] < 0 ? l.z0 : l.z1) + f[1] * 0.9;
+    }
     const id = "d" + Math.random().toString(36).slice(2, 9);
     this.state.pickups.set(id, new Pickup(kind, x, y, z, rar, ammo, n || 1));
     this.dropInfo.set(id, { by: bySid, t: Date.now() });
@@ -780,7 +808,7 @@ class PlaygroundRoom extends Room {
     const targets = this.targetsFor(sid, m.vt, m.zt), ends = [], dmg = new Map();
     for (const d of dirs) {
       if (st.arch === "ricochet") { this.ricochet(sid, o, d, st, targets, ends, dmg); continue; }
-      const hit = C.trace(o, d, st.range || 120, this.M.boxes, this.alive, targets, this.M.inHole);
+      const hit = C.trace(o, d, st.range || 120, this.boxes, this.alive, targets, this.M.inHole);
       const dep = this.deployRay(o, d, hit.t);
       if (dep) { ends.push(this.endOf(o, d, { t: dep.t, kind: "world", mat: dep.kind === "shield" ? "shield" : "metal" })); this.hitDeploy(dep.id, st.dmg * dmgMul, sid); continue; }
       ends.push(this.endOf(o, d, hit));
@@ -818,7 +846,7 @@ class PlaygroundRoom extends Room {
     let pos = o.slice(), dir = d.slice(), left = st.range || 90, bounces = st.bounces || 3;
     const hitSet = new Set(), path = [];
     for (let seg = 0; seg <= bounces + 4 && left > 0.5; seg++) {
-      const hit = C.trace(pos, dir, left, this.M.boxes, this.alive, targets, this.M.inHole, hitSet);
+      const hit = C.trace(pos, dir, left, this.boxes, this.alive, targets, this.M.inHole, hitSet);
       const end = [pos[0] + dir[0] * hit.t, pos[1] + dir[1] * hit.t, pos[2] + dir[2] * hit.t];
       path.push({ x: +end[0].toFixed(2), y: +end[1].toFixed(2), z: +end[2].toFixed(2), h: hit.kind[0], m: hit.mat, hd: hit.head ? 1 : 0 });
       left -= hit.t;
@@ -848,7 +876,7 @@ class PlaygroundRoom extends Room {
       const c = [t.x, t.y + 1.0, t.z], v = [c[0] - o[0], c[1] - o[1], c[2] - o[2]], dist = Math.hypot(...v);
       if (dist > F.range || dist < 0.01) return;
       if ((v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / dist < Math.cos(F.cone)) return;
-      if (C.blocked(o, c, this.M.boxes, this.alive)) return;
+      if (C.blocked(o, c, this.boxes, this.alive)) return;
       if (this.deployRay(o, [v[0] / dist, v[1] / dist, v[2] / dist], dist)?.kind === "shield") return;
       this.damage(sid, tsid, Math.max(1, Math.round(st.dmg)), "flamethrower", null, false);
       if (tsid.startsWith("z:")) { this.horde?.ignite(tsid.slice(2), F.burnDps * 2, F.burn * 1000, sid); return; }
@@ -903,7 +931,7 @@ class PlaygroundRoom extends Room {
   meleeDash(sid, p, kind, ML, m) {
     let dx = Number(m.d && m.d[0]), dz = Number(m.d && m.d[1]); const l = Math.hypot(dx, dz);
     if (!(l > 0.5 && l < 1.5)) { dx = Math.sin(p.ry); dz = Math.cos(p.ry); } else { dx /= l; dz /= l; }
-    const o = [p.x, p.y + 1.0, p.z], wall = C.trace(o, [dx, 0, dz], ML.dash + 0.6, this.M.boxes, this.alive, [], this.M.inHole);
+    const o = [p.x, p.y + 1.0, p.z], wall = C.trace(o, [dx, 0, dz], ML.dash + 0.6, this.boxes, this.alive, [], this.M.inHole);
     const len = Math.max(0, Math.min(ML.dash, wall.t - 0.45)), reach = len + ML.range * 0.55, rw = this.rewindFor(sid), hits = [];
     this.forTargets((t, tsid) => {
       if (tsid === sid || t.dead) return;
@@ -1024,6 +1052,30 @@ class PlaygroundRoom extends Room {
     this.broadcast("ffa", { mode: "lava", winner: w ? w[1].name : "", sid: w ? w[0] : "", board });
     if (w) this.notifyNews(this.clientOf(w[0]), progression.record(this.accs.get(w[0]), "ffaWin", { mode: "lava" }));
   }
+  /** Ascenseurs : portes qui se ferment (0,7 s), trajet, arrivée (portes ouvertes). Sécurité : une cabine qui descend
+   *  vers quelqu'un (sous son plancher, dans la cage) repart vers l'arrêt du dessus. */
+  stepLifts(now, dt) {
+    for (const l of this.lifts) {
+      if (l.ph === "close" && now >= l.t) { l.ph = "move"; l.t0 = now; l.y0 = l.y; this.broadcast("lift", this.liftMsg(l)); }
+      if (l.ph !== "move") continue;
+      const S = l.L.stops; let ty = S[l.to];
+      if (ty < l.y && this.underLift(l)) { const up = S.findIndex(y => y >= l.y - 0.01); l.to = up >= 0 ? up : S.length - 1; ty = S[l.to]; l.t0 = now; l.y0 = l.y; this.broadcast("lift", this.liftMsg(l)); }
+      // position selon l'horloge (et non la cadence des tours, qui varie avec la charge du serveur)
+      const dir = Math.sign(ty - l.y0), yy = l.y0 + dir * l.L.speed * (now - l.t0) / 1000;
+      l.y = dir > 0 ? Math.min(ty, yy) : dir < 0 ? Math.max(ty, yy) : ty;
+      if (l.y === ty) { l.at = l.to; l.ph = "open"; this.broadcast("lift", this.liftMsg(l)); }
+      this.setLiftBoxes(l);
+    }
+  }
+  liftMsg(l) { return { id: l.L.id, ph: l.ph, y: Math.round(l.y * 1000) / 1000, at: l.at, to: l.to }; }
+  setLiftBoxes(l) { const y = l.y, h = l.L.h; l.fl.min[1] = y - 0.15; l.fl.max[1] = y; l.rf.min[1] = y + h + 0.1; l.rf.max[1] = y + h + 0.2; }
+  underLift(l) {
+    let hit = false;
+    this.forTargets(t => { if (!hit && !t.dead && t.x > l.x0 + 0.05 && t.x < l.x1 - 0.05 && t.z > l.z0 + 0.05 && t.z < l.z1 - 0.05 && t.y < l.y - 0.3 && t.y > l.y - 2.3) hit = true; });
+    return hit;
+  }
+  /** Ascenseur dont la cabine couvre (x, z), marge m comprise. */
+  liftAt(x, z, m = 0) { return this.lifts.find(l => x > l.x0 - m && x < l.x1 + m && z > l.z0 - m && z < l.z1 + m); }
   /** Ouvre ou ferme une porte (kick : enfoncée, toujours ouverte). Refuse de fermer sur un joueur ou un zombie. */
   toggleDoor(id, by, kick) {
     const pr = this.props.get(id), d = pr?.door; if (!d) return false;
@@ -1080,7 +1132,8 @@ class PlaygroundRoom extends Room {
     const x = Number(m.x), z = Number(m.z), ry = Number(m.ry) || 0, no = text => client.send("notice", { text, color: "#ff6a5a" });
     if (!Number.isFinite(x) || !Number.isFinite(z) || Math.hypot(x - p.x, z - p.z) > 3.6) return no("Trop loin : rapproche-toi de l'endroit visé.");
     const y = this.groundBelow(x, p.y + 0.6, z); if (Math.abs(y - p.y) > 1.3 || this.M.inHole(x, z)) return no("Pose-le sur un sol plat.");
-    for (const b of this.M.boxes.near(x - 0.5, z - 0.5, x + 0.5, z + 0.5)) {
+    if (this.liftAt(x, z, 0.6)) return no("Pas dans un ascenseur.");
+    for (const b of this.boxes.near(x - 0.5, z - 0.5, x + 0.5, z + 0.5)) {
       if (b.pass || (b.id && !this.alive(b.id))) continue;
       if (x > b.min[0] - 0.35 && x < b.max[0] + 0.35 && z > b.min[2] - 0.35 && z < b.max[2] + 0.35 && b.max[1] > y + 0.15 && b.min[1] < y + 1.7) return no("Pas assez de place ici.");
     }
@@ -1173,7 +1226,7 @@ class PlaygroundRoom extends Room {
     const prev = [pr.x, pr.y, pr.z];
     if (!pr.ret) {
       pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.z += pr.vz * dt; pr.travel += pr.speed * dt;
-      if (pr.travel >= (P.range || 17) || this.groundBelow(pr.x, pr.y + 0.1, pr.z) > pr.y - 0.05 || C.blocked(prev, [pr.x, pr.y, pr.z], this.M.boxes, this.alive)) { pr.ret = true; pr.hits.clear(); this.broadcast("projfx", { k: "boomturn", x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), z: +pr.z.toFixed(2) }); }
+      if (pr.travel >= (P.range || 17) || this.groundBelow(pr.x, pr.y + 0.1, pr.z) > pr.y - 0.05 || C.blocked(prev, [pr.x, pr.y, pr.z], this.boxes, this.alive)) { pr.ret = true; pr.hits.clear(); this.broadcast("projfx", { k: "boomturn", x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), z: +pr.z.toFixed(2) }); }
     } else {
       if (!owner || owner.dead) return this.endBoomerang(pr, false);
       const tx = owner.x, ty = owner.y + 1.3, tz = owner.z, dx = tx - pr.x, dy = ty - pr.y, dz = tz - pr.z, d = Math.hypot(dx, dy, dz) || 1, v = pr.speed * 1.08;
@@ -1223,6 +1276,7 @@ class PlaygroundRoom extends Room {
 
   tick() {
     const now = Date.now(), dt = TICK / 1000;
+    if (this.lifts.length) this.stepLifts(now, dt);
     // rechargements
     for (const [sid, r] of this.reloads) {
       const p = this.state.players.get(sid); if (!p || p.dead || p.sl !== r.slot) { this.reloads.delete(sid); continue; }
@@ -1311,7 +1365,7 @@ class PlaygroundRoom extends Room {
       // décor + sol
       let n = null;
       const rr = pr.radius + 0.01;
-      for (const b of this.M.boxes.near(pr.x - rr, pr.z - rr, pr.x + rr, pr.z + rr)) { if (b.id && !this.alive(b.id)) continue; const c = C.sphereBox(pr.x, pr.y, pr.z, pr.radius, b); if (c) { n = c.n; pr.x += n[0] * c.pen; pr.y += n[1] * c.pen; pr.z += n[2] * c.pen; break; } }
+      for (const b of this.boxes.near(pr.x - rr, pr.z - rr, pr.x + rr, pr.z + rr)) { if (b.id && !this.alive(b.id)) continue; const c = C.sphereBox(pr.x, pr.y, pr.z, pr.radius, b); if (c) { n = c.n; pr.x += n[0] * c.pen; pr.y += n[1] * c.pen; pr.z += n[2] * c.pen; break; } }
       if (!n && pr.y < pr.radius && pr.y > -1 && !this.M.inHole(pr.x, pr.z)) { n = [0, 1, 0]; pr.y = pr.radius; }
       if (!n && this.state.deploys.size) { const dp = this.deployAt(pr.x, pr.y, pr.z, pr.radius); if (dp) { n = dp.n; if (pr.kind !== "healnade" && pr.kind !== "smoke") this.hitDeploy(dp.id, (pr.st && pr.st.dmg) || 20, pr.owner); } } // bouclier déployé
       if (n) {
@@ -1430,7 +1484,7 @@ class PlaygroundRoom extends Room {
   /** Hauteur du sol sous un point (décor compris). */
   groundBelow(x, y, z) {
     let g = y < -0.5 || this.M.inHole(x, z) ? -4 : 0;
-    for (const b of this.M.boxes.near(x, z, x, z)) {
+    for (const b of this.boxes.near(x, z, x, z)) {
       if (b.id && !this.alive(b.id)) continue;
       if (x > b.min[0] && x < b.max[0] && z > b.min[2] && z < b.max[2] && b.max[1] <= y + 0.3 && b.max[1] > g) g = b.max[1];
     }
@@ -1469,7 +1523,7 @@ class PlaygroundRoom extends Room {
       if (t.dead) return;
       const dx = t.x - cx, dy = t.y + 0.9 - cy, dz = t.z - cz, d = Math.hypot(dx, dy, dz);
       if (d > radius) return;
-      if (C.blocked([cx, cy, cz], [t.x, t.y + 1, t.z], this.M.boxes, this.alive) && d > 1.5) return; // un mur protège du souffle
+      if (C.blocked([cx, cy, cz], [t.x, t.y + 1, t.z], this.boxes, this.alive) && d > 1.5) return; // un mur protège du souffle
       const k = 1 - d / radius, h = Math.hypot(dx, dz) || 1, force = (6 + 16 * k) * forceMul;
       this.ctx = "boom"; this.damage(bySid, sid, Math.max(1, Math.round(maxDmg * Math.pow(k, 1.2))), weapon, { x: dx / h * force, y: (5 + 9 * k) * forceMul, z: dz / h * force }, false); this.ctx = null;
     });
@@ -1503,7 +1557,7 @@ class PlaygroundRoom extends Room {
     const near = (a, b) => a.min[0] <= b.max[0] + 0.03 && a.max[0] >= b.min[0] - 0.03 && a.min[1] <= b.max[1] + 0.03 && a.max[1] >= b.min[1] - 0.03 && a.min[2] <= b.max[2] + 0.03 && a.max[2] >= b.min[2] - 0.03;
     for (const w of this.walls) {
       const b = w.box; if (b.min[1] < 0.06) { w.fixed = true; continue; }
-      for (const o of this.M.boxes.near(b.min[0] - 0.1, b.min[2] - 0.1, b.max[0] + 0.1, b.max[2] + 0.1)) {
+      for (const o of this.boxes.near(b.min[0] - 0.1, b.min[2] - 0.1, b.max[0] + 0.1, b.max[2] + 0.1)) {
         if (o.pass || o.min === b.min || !near(o, b) || o.min[1] >= b.max[1] - 0.03) continue;
         if (!o.id) { w.fixed = true; break; }
         const n = o.id[0] === "w" && this.props.get(o.id); if (n && n !== w && !w.nb.includes(n)) w.nb.push(n);
