@@ -191,6 +191,7 @@ class PlaygroundRoom extends Room {
       if (!p || !S.def(m.kind)) return;
       this.setSlot(p, i, m.kind, Math.max(0, Math.min(S.R.length - 1, m.rar | 0)), null, m.n || 1, client.sessionId); p.sl = i; this.refreshWeapon(client.sessionId);
     });
+    if (!process.env.RENDER && process.env.NODE_ENV !== "production") this.onMessage("debug:airdrop", () => { this.dropAt = Date.now(); this.airdrop = null; }); // tests en local
     // ---- Décharge : établi, rambardes, C4 ----
     this.onMessage("dch:buy", (client, id) => this.horde?.buy(client, String(id)));
     this.onMessage("dch:up", client => this.horde?.upgrade(client));
@@ -201,6 +202,9 @@ class PlaygroundRoom extends Room {
     this.onMessage("dch:reroll", client => this.horde?.rerollPerks(client.sessionId));
     this.onMessage("dch:refill", client => this.horde?.refillTurrets(client));
     this.onMessage("deploy", (client, m) => { this.flushMovement(client); this.onDeploy(client, m || {}); });
+    this.onMessage("kick", client => { this.flushMovement(client); this.onKick(client); });
+    // parade : fenêtre de 360 ms ; un coup au corps à corps (joueur ou zombie) qui tombe dedans est bloqué
+    this.onMessage("parry", client => { const sid = client.sessionId, p = this.state.players.get(sid); if (!p || p.dead || p.stunned || !this.ready(sid, "parry", 600)) return; (this.parries ||= new Map()).set(sid, Date.now() + 360); this.broadcast("parryfx", { sid }, { except: client }); });
     // ---- tests en local : invincible, ferraille, vague, zombie précis (jamais sur le serveur en ligne) ----
     if (!process.env.RENDER && process.env.NODE_ENV !== "production") this.onMessage("debug:dch", (client, m = {}) => {
       const p = this.state.players.get(client.sessionId), H = this.horde; if (!p || !H) return;
@@ -891,6 +895,50 @@ class PlaygroundRoom extends Room {
     this.broadcast("throwfx", { sid, w: D.arch === "throw" ? "grenade" : it.k || kind }, { except: client });
   }
 
+  /** Coup de pied : repousse et étourdit ce qui est juste devant (joueur, zombie, passant), enfonce les portes. */
+  onKick(client) {
+    const sid = client.sessionId, p = this.state.players.get(sid);
+    if (!p || p.dead || p.stunned || p.down || !this.ready(sid, "kick", 1050)) return;
+    this.stopHeal(sid);
+    const fx = Math.sin(p.ry), fz = Math.cos(p.ry), rw = this.rewindFor(sid), cosA = Math.cos(0.75); let best = null, bd = 1.9;
+    this.forTargets((t, tsid) => {
+      if (tsid === sid || t.dead) return;
+      const tp = tsid.includes(":") ? t : this.posAt(tsid, rw); if (Math.abs(tp.y - p.y) > 1.3) return;
+      const dx = tp.x - p.x, dz = tp.z - p.z, l = Math.hypot(dx, dz), d = l - (tsid.startsWith("z:") ? 0.3 : 0);
+      if (l > 0.01 && d < bd && (dx * fx + dz * fz) / l >= cosA) { bd = d; best = { sid: tsid, dx, dz }; }
+    });
+    this.broadcast("kickfx", { sid, hit: best ? 1 : 0 }, { except: client });
+    if (this.kickProp?.(sid, p)) return; // porte enfoncée (cartes)
+    if (!best) return;
+    const z = best.sid.startsWith("z:"), l = Math.hypot(best.dx, best.dz) || 1, push = 9;
+    if (z) this.zinfo = { zone: "tr" };
+    this.damage(sid, best.sid, z ? 25 : 12, "kick", { x: best.dx / l * push, y: 2.4, z: best.dz / l * push }, false); this.zinfo = null;
+    if (!z && !best.sid.startsWith("npc:")) this.stun(best.sid, 450, false);
+    this.notifyNews(client, progression.record(this.accs.get(sid), "kick", {}));
+  }
+  /** Largage (Playground) : annoncé 21 s avant, la caisse tombe en parachute, deux armes rares et un soin. */
+  stepAirdrop(now) {
+    if (!this.state.players.size) { this.dropAt = 0; return; }
+    if (!this.dropAt) { this.dropAt = now + 110000 + Math.random() * 60000; return; }
+    const A = this.airdrop;
+    if (!A && now >= this.dropAt) {
+      const spots = (this.M.spots || []).filter(s => (s[1] || 0) < 0.5 && this.groundBelow(s[0], 40, s[2]) < 0.5);
+      const s = spots[Math.floor(Math.random() * spots.length)]; if (!s) { this.dropAt = now + 60000; return; }
+      this.airdrop = { x: s[0], z: s[2], land: now + 21000, fell: false };
+      this.broadcast("airdrop", { phase: "soon", x: s[0], z: s[2], ms: 21000 });
+      return;
+    }
+    if (A && !A.fell && now >= A.land - 6000) { A.fell = true; this.broadcast("airdrop", { phase: "fall", x: A.x, z: A.z, ms: 6000 }); }
+    if (A && now >= A.land) {
+      const R = S.R.map(r => r.id), top = k => { const al = S.W[k].rarities || R.slice(0, 5); return Math.max(...al.map(id => R.indexOf(id))); };
+      const REAL = new Set(["pistol", "smg", "ar", "lmg", "shotgun", "sniper", "launcher"]); // de vraies armes (pas de lance-boules de neige)
+      const guns = SPAWNABLE.filter(k => S.def(k).mag && REAL.has(S.def(k).cat) && this.enabled.includes(k) && top(k) >= 3);
+      for (let i = 0; i < 2 && guns.length; i++) { const k = guns[Math.floor(Math.random() * guns.length)], a = i * Math.PI + Math.random() * 0.8; this.drop(k, A.x + Math.cos(a) * 0.9, 0, A.z + Math.sin(a) * 0.9, null, Math.min(top(k), Math.random() < 0.4 ? 4 : 3), 65535, 1); }
+      this.drop(Math.random() < 0.5 ? "shield_big" : "kit", A.x, 0, A.z + 1.1, null, 0, 0, 1);
+      this.broadcast("airdrop", { phase: "land", x: A.x, z: A.z });
+      this.airdrop = null; this.dropAt = now + 150000 + Math.random() * 90000;
+    }
+  }
   /** Objet à poser (tourelle, bouclier déployable, détecteur de mouvement) : sur le sol, à moins de 3,5 m de soi. */
   onDeploy(client, m) {
     const sid = client.sessionId, a = this.activeItem(sid); if (!a || a.D.arch !== "deploy" || !a.D.deploy) return;
@@ -1078,6 +1126,7 @@ class PlaygroundRoom extends Room {
       p.rgAcc = (p.rgAcc || 0) + fx.regen * dt * 8; if (p.rgAcc >= 1) { const n = Math.floor(p.rgAcc); p.rgAcc -= n; p.hp = Math.min(Math.ceil(p.mhp / 2), p.hp + n); }
     }
     if ((this.sensorTick = (this.sensorTick || 0) + 1) % 12 === 0 && this.state.deploys.size) this.stepSensors(now);
+    if (this.state.mode === "playground" && !this.horde && this.sensorTick % 6 === 0) this.stepAirdrop(now);
     // armes lâchées : disparaissent après 60 s
     for (const [id, di] of this.dropInfo) if (now - di.t > 60000) { this.state.pickups.delete(id); this.dropInfo.delete(id); }
   }
@@ -1314,6 +1363,10 @@ class PlaygroundRoom extends Room {
     if (this.state.mode !== "playground" && a && a !== t && a.team === t.team && t.team >= 0) return; // pas de tir allié
     if (this.state.mode !== "playground" && this.state.phase !== "live" && weapon !== "respawn") return;
     const ft = this.fxOf(targetSid), fa = a && a !== t ? this.fxOf(attackerSid) : null, ctx = this.ctx, D = S.def(weapon);
+    if (D && D.arch === "melee" && ctx !== "thrown" && a && a !== t && (this.parries?.get(targetSid) || 0) > Date.now()) {
+      const dx = a.x - t.x, dz = a.z - t.z, l = Math.hypot(dx, dz) || 1;
+      if ((dx * Math.sin(t.ry) + dz * Math.cos(t.ry)) / l > 0.2) { this.parries.delete(targetSid); this.stun(attackerSid, 1000, false); this.broadcast("parried", { sid: targetSid, by: attackerSid }); this.notifyNews(this.clientOf(targetSid), progression.record(this.accs.get(targetSid), "parry", {})); return; }
+    }
     if (weapon !== "respawn") { // compétences et adrénaline des deux joueurs
       const melee = !!D && D.arch === "melee" && ctx !== "thrown", boom = ctx === "boom", burn = quiet && (weapon === "flamethrower" || weapon === "molotov");
       let k = 1;

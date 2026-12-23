@@ -122,7 +122,8 @@ function renderSettings() {
   if (isDesktop && !cpuInfo) window.__TAURI__?.core?.invoke?.("cpu_info").then(t => { try { cpuInfo = JSON.parse(t); } catch { cpuInfo = {}; } const el = document.getElementById("cpuInfo"); if (el) el.textContent = cpuText(); }).catch(() => {});
   $("stab-audio").innerHTML = sec("Volumes") + slider("volMaster", "Volume général", 0, 100, "%") + slider("volSfx", "Effets sonores", 0, 100, "%") + slider("volMusic", "Musique", 0, 100, "%") +
     sec("Options") + `<div class="set-row"><label>Couper le son quand la fenêtre n'est pas active</label><button class="toggle ${settings.muteUnfocused ? "on" : ""}" data-key="muteUnfocused"></button></div>` +
-    `<div class="set-row"><label>Battements de cœur quand la vie est basse</label><button class="toggle ${settings.heartbeat ? "on" : ""}" data-key="heartbeat"></button></div>`;
+    `<div class="set-row"><label>Battements de cœur quand la vie est basse</label><button class="toggle ${settings.heartbeat ? "on" : ""}" data-key="heartbeat"></button></div>` +
+    `<div class="set-row"><label>Indicateurs de son <span class="note">flèches autour du viseur pour les pas, tirs et explosions proches (jouer sans son, malentendants)</span></label><button class="toggle ${settings.soundViz ? "on" : ""}" data-key="soundViz"></button></div>`;
   // emplacement réservé par type d'arme : les objets de ce type y vont en priorité, les autres ne le remplissent pas
   const prefs = settings.slotPrefs || {};
   const slotRows = Object.entries(S.DATA.categories).map(([cat, label]) => `<div class="set-row"><label>${label}</label><div class="seg small" data-slotpref="${cat}">` +

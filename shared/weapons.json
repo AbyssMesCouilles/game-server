@@ -2526,6 +2526,21 @@
     "common"
    ],
    "spawn": 8
+  },
+  "kick": {
+   "name": "Coup de pied",
+   "cat": "melee",
+   "arch": "melee",
+   "hold": "none",
+   "melee": {
+    "dmg": 12,
+    "range": 1.8,
+    "cone": 0.75,
+    "cd": 1050,
+    "stun": 550,
+    "push": 9
+   },
+   "spawn": 0
   }
  },
  "modSlots": {

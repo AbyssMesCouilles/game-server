@@ -511,6 +511,7 @@ class Horde {
     const T = Z.T, stomp = T.boss && (Z.atkN = (Z.atkN || 0) + 1) % 3 === 0, haste = Z.hasteUntil > now ? 0.75 : 1;
     const kind = stomp ? "stomp" : T.quad || Z.k === "brood" || armless || Z.crawl ? "bite" : T.fly ? "peck" : T.boss || T.heavy ? "smash" : Z.k === "bullie" ? "punch" : "claw";
     Z.atk = { sid, at: now + (stomp ? 850 : T.wind * (Z.crawl ? 1.25 : 1) * haste), kind };
+    if (kind !== "stomp" && kind !== "peck") this.room.clientOf(sid)?.send("pcue", { id: Z.id, ms: Math.round(Z.atk.at - now) });
     Z.nextAtk = now + T.cd * (Z.crawl ? 1.3 : 1) * haste * (this.mutation?.cd || 1); Z.s.as = (Z.s.as + 1) % 256;
     this.setSt(Z, stomp ? ST.STOMP : ST.ATTACK);
   }
@@ -534,6 +535,17 @@ class Horde {
     const p = this.room.state.players.get(A.sid); if (!p || p.dead || (Z.obj && this.atSafeBench(p))) return;
     const d = Math.hypot(p.x - Z.x, p.z - Z.z), reach = (Z.crawl ? 0.95 : T.reach) + 0.75;
     if (d > reach || Math.abs(p.y - Z.y) > (T.fly ? 2.6 : 1.8)) return; // esquivé
+    if ((this.room.parries?.get(A.sid) || 0) > now && A.kind !== "peck") { // paré au bon moment : bloqué, le zombie est sonné
+      const fx = Math.sin(p.ry), fz = Math.cos(p.ry), dx = Z.x - p.x, dz = Z.z - p.z, l = Math.hypot(dx, dz) || 1;
+      if ((dx * fx + dz * fz) / l > 0.1) {
+        this.room.parries.delete(A.sid); Z.stunUntil = now + (T.boss || T.heavy ? 900 : 1600);
+        if (!T.boss && !T.heavy) Z.kb = { vx: dx / l * 4, vz: dz / l * 4, until: now + 380 };
+        p.score += 25; this.checkBest(A.sid, p);
+        this.room.broadcast("parried", { sid: A.sid, z: Z.id });
+        this.room.notifyNews(this.room.clientOf(A.sid), progression.record(this.room.accs.get(A.sid), "parry", { z: 1 }));
+        return;
+      }
+    }
     const push = T.boss ? 11 : T.heavy ? 8 : T.push || 0, nx = (p.x - Z.x) / (d || 1), nz = (p.z - Z.z) / (d || 1);
     const weapon = A.kind === "bite" ? "zbite" : A.kind === "peck" ? "zpeck" : T.boss || T.heavy ? "zsmash" : Z.k === "bullie" ? "zpunch" : T.fire ? "zfire" : "zclaw";
     this.hurt(Z, A.sid, Math.max(1, Math.round(T.dmg * mul)), weapon, push ? { x: nx * push, y: T.boss ? 6 : T.heavy ? 4 : 2.5, z: nz * push } : null);

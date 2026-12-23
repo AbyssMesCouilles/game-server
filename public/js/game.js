@@ -21,6 +21,7 @@ import SK from "../../shared/skills.js";
 import { net } from "./net.js";
 import { HordeView, KILL_ICON } from "./dch.js";
 import { DeployView } from "./deploys.js";
+import { CombatFx } from "./combatfx.js";
 
 // Déplacements plus nerveux : accélération franche au sol, vrai contrôle en l'air
 const RADIUS = 0.35, HEIGHT = 1.8, CROUCH_HEIGHT = 1.25, STEP = 0.4, GRAVITY = 22, JUMP_V = 7.4;
@@ -118,6 +119,7 @@ export class PlaygroundGame {
     this.bindProjectiles();
     if (room.state.mode === "decharge") this.horde = new HordeView(this); // mode zombies
     this.deploys = new DeployView(this); // objets posés au sol (tourelles…)
+    this.cfx = new CombatFx(this); // direction des dégâts, indicateurs de son, parade, largages
     performance.mark("g:bind"); this.prewarm(); performance.mark("g:prewarm");
   }
   /** Évite les saccades : compile tous les shaders et envoie toutes les textures au chargement
@@ -202,10 +204,15 @@ export class PlaygroundGame {
       if (m.sid === this.sid) this.notice("🦺 Ton gilet pare-balles est cassé !", "#ff8a3d");
     });
     room.onMessage("jetpack:no", ms => { this.jetReady = performance.now() + ms; });
-    room.onMessage("hit", m => this.onHit(m));
+    room.onMessage("hit", m => { this.onHit(m); if (m.target === this.sid && !m.burn) this.cfx?.hurt(m); });
     room.onMessage("kill", m => this.onKill(m));
-    room.onMessage("explode", m => this.onExplode(m));
-    room.onMessage("shot", m => this.onShot(wire.readShot(m)));
+    room.onMessage("explode", m => { this.onExplode(m); this.cfx?.sound(new THREE.Vector3(m.x, m.y, m.z), "boom"); });
+    room.onMessage("shot", m => { const s = wire.readShot(m); this.onShot(s); if (s && s.sid !== this.sid && s.o && !s.s) this.cfx?.sound(new THREE.Vector3(s.o.x, s.o.y, s.o.z), "shot"); });
+    room.onMessage("pcue", m => this.cfx?.parryCue(m));
+    room.onMessage("parried", m => this.cfx?.parried(m));
+    room.onMessage("parryfx", m => this.remotes.get(m.sid)?.char.parryPose?.());
+    room.onMessage("kickfx", m => { const r = this.remotes.get(m.sid); if (!r) return; r.char.kick?.(); audio.play("swing", { ...this.spatial(r.char.root.position), w: "bat" }); });
+    room.onMessage("airdrop", m => this.cfx?.airdrop(m));
     room.onMessage("healed", m => {
       if (m.sid === this.sid) audio.play("healed");
       else { const r = this.remotes.get(m.sid); if (r) audio.play("healed", this.spatial(r.char.root.position)); }
@@ -602,6 +609,12 @@ export class PlaygroundGame {
     for (const [ev, fn] of Object.entries(this.handlers)) window.addEventListener(ev, fn);
   }
   bound(action, c) { return settings.binds[action] === c; }
+  /** Coup de pied : repousse et étourdit ce qui est juste devant (le serveur choisit la cible). */
+  kick() {
+    const now = performance.now(); if (now < (this.kickReady || 0) || !this.canAct?.() || this.prone) return;
+    this.kickReady = now + 1050; this.me.kick?.(); this.faceAim?.(0.4); audio.play("swing", { w: "bat", vol: 0.8 }); this.addTrauma(0.05);
+    this.sendState?.(true); this.room.send("kick");
+  }
   isDown(action) { return this.keysEnabled && this.keys.has(settings.binds[action]); }
   press(c) {
     this.keys.add(c);
@@ -620,7 +633,9 @@ export class PlaygroundGame {
     if (this.bound("jetpack", c)) this.useJetpack();
     if (this.bound("worldMap", c)) this.toggleMap();
     if (this.bound("prone", c)) this.toggleProne();
-    if (this.bound("cover", c)) this.toggleCover();
+    if (this.bound("parry", c) && this.cfx?.tryParry()) { /* invite réflexe : la touche sert à parer */ }
+    else if (this.bound("cover", c)) this.toggleCover();
+    if (this.bound("kick", c)) this.kick();
     if (this.bound("drop", c)) this.dropActive();
     if (this.bound("throw", c)) this.throwItem();
     if (this.bound("zoom", c) && this.aiming && this.st.extraZoom) { this.extraZoom = !this.extraZoom; audio.play("click", { vol: 0.5 }); }
@@ -1114,6 +1129,7 @@ export class PlaygroundGame {
     this.updateNpcs(dt);
     this.horde?.update(dt);
     this.deploys?.update(dt);
+    this.cfx?.update(dt);
     if (this.ambient) { const pl = this.ambPl ||= []; pl.length = 0; pl.push(this.pos); for (const r of this.remotes.values()) pl.push(r.char.root.position); this.ambient.update(dt, this.camera.position, pl); }
     this.updateRemoteWeapons(dt);
     if (this.healGlowT > 0) { this.healGlowT -= dt; const el = this.dom.healGlow ||= document.getElementById("hud")?.appendChild(Object.assign(document.createElement("div"), { className: "heal-glow" })); if (el) el.style.opacity = Math.max(0, this.healGlowT / 0.4).toFixed(2); }
@@ -1441,6 +1457,7 @@ export class PlaygroundGame {
         if (r.stepDist > stride) {
           r.stepDist = 0; const s = this.spatial(root.position);
           if (s.vol > 0.02) audio.play("step", { ...s, vol: s.vol * 0.75, mat: this.groundAt(root.position).mat, run: a === "sprint" || a === "run", crouch: a === "crouchwalk" });
+          if (a !== "crouchwalk" && a !== "pronemove") this.cfx?.sound(root.position, "step");
         }
       }
       // étiquette de nom
@@ -1677,7 +1694,7 @@ export class PlaygroundGame {
   dispose() {
     clearTimeout(this.bannerT); this.dom.banner.classList.add("hidden");
     this.horde?.dispose(); this.horde = null;
-    this.deploys?.dispose(); this.deploys = null; if (this.ghost) { this.ghost.removeFromParent(); this.ghost = null; }
+    this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; if (this.ghost) { this.ghost.removeFromParent(); this.ghost = null; }
     for (const el of this.mateEls?.values() || []) { clearTimeout(el._flash); el.remove(); }
     this.renderer.shadowMap.autoUpdate = true; // le lobby recalcule ses ombres normalement
     for (const [ev, fn] of Object.entries(this.handlers)) window.removeEventListener(ev, fn);

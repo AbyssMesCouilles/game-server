@@ -863,7 +863,7 @@ export class Character {
     this.pivot.position.y = HIP;
     this.root.add(this.pivot);
     this.state = "idle"; this.overlay = null;
-    this.punchT = -1; this.punchSide = 1; this.climbT = 0; this.airT = 0; this.healT = 0; this.recoilT = -1; this.flashT = -1;
+    this.punchT = -1; this.punchSide = 1; this.kickT = -1; this.parryT = -1; this.climbT = 0; this.airT = 0; this.healT = 0; this.recoilT = -1; this.flashT = -1;
     this.airW = 0; this.overlayW = 0; this.crouchW = 0; this.slideW = 0; this.healW = 0; this.stepPhase = 0;
     this.lean = 0; this.roll = 0; this.landT = -1; this.landK = 0; this.flinchT = -1; this.flinchDir = 0;
     this.aimPitch = 0; this.aiming = false; this.weapon = "fists"; this.ragdoll = null; this.seed = Math.random();
@@ -1051,6 +1051,8 @@ export class Character {
   cancelEmote() { this.overlay = null; if (this.state === "emote") this.state = "idle"; if (this.pullBar) this.pullBar.visible = false; if (this.emoteFx) { this.emoteFx.dispose(); this.emoteFx = null; } }
   get emoting() { return !!this.overlay; }
   punch() { this.punchT = 0; this.punchSide = -this.punchSide; }
+  kick() { this.kickT = 0; }
+  parryPose() { this.parryT = 0; }
   recoil() { this.recoilT = 0; if (WDEF[this.weapon]?.anim === "raise") this.raiseT = 0; }
   /** Gilet pare-balles visible quand le bouclier n'est pas vide. */
   setVest(on, confirmed) {
@@ -1216,6 +1218,8 @@ export class Character {
     this.healW = ease(this.healW, !!this.healing, 10); if (this.healing) this.healT += dt;
     if (this.state === "climb") this.climbT += dt;
     if (this.punchT >= 0) { this.punchT += dt; if (this.punchT > 0.36) this.punchT = -1; }
+    if (this.kickT >= 0) { this.kickT += dt; if (this.kickT > 0.5) this.kickT = -1; }
+    if (this.parryT >= 0) { this.parryT += dt; if (this.parryT > 0.4) this.parryT = -1; }
     if (this.recoilT >= 0) { this.recoilT += dt; if (this.recoilT > 0.18) this.recoilT = -1; }
     if (this.landT >= 0) { this.landT += dt; if (this.landT > 0.35) this.landT = -1; }
     if (this.flinchT >= 0) { this.flinchT += dt; if (this.flinchT > 0.35) this.flinchT = -1; }
@@ -1468,6 +1472,14 @@ export class Character {
       limb(hit, "Arm", "ForeArm", "Hand", [V(0.1 * x, 0.22, 1), V(-0.05 * x, 0.18, 1)], k);
       limb(guard, "Arm", "ForeArm", "Hand", [V(-0.35 * x, -0.45, 0.6), V(0.3 * x, 0.65, 0.6)], 0.8);
       this.pivot.rotation.y += -0.35 * k * s;
+    }
+    if (this.kickT >= 0 && !this.ragdoll) { // coup de pied : la jambe droite part devant, le buste recule
+      const k = Math.sin(Math.min(1, this.kickT / 0.5) * Math.PI);
+      limb("Right", "UpLeg", "Leg", "Foot", [V(-0.1, -0.2, 1), V(-0.08, -0.05, 1)], k); this.pivot.rotation.y += 0.18 * k;
+    }
+    if (this.parryT >= 0 && !this.ragdoll) { // parade : les avant-bras se lèvent devant le visage
+      const k = Math.sin(Math.min(1, this.parryT / 0.4) * Math.PI);
+      limb("Right", "Arm", "ForeArm", "Hand", [V(-0.2, 0.1, 1), V(0.6, 0.55, 0.3)], k); limb("Left", "Arm", "ForeArm", "Hand", [V(0.2, 0.1, 1), V(-0.6, 0.55, 0.3)], k);
     }
     // Rechargement : le regard descend sur l'arme, le buste se penche et se tourne un peu vers elle
     if (this.held?.visible && !this.ragdoll && b.Head) {
