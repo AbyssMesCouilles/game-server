@@ -1,8 +1,50 @@
 {
   "version": "S0.6",
-  "title": "Décharge Extra et Cauchemar, nouveaux modes, succès, tchat et cosmétiques",
+  "title": "Trois nouvelles cartes, Décharge Extra et Cauchemar, nouveaux modes et cosmétiques",
   "date": "23 décembre 2026",
   "sections": [
+    {
+      "title": "Trois nouvelles cartes",
+      "icon": "🌕",
+      "intro": "Retrouve ces trois terrains dans tous les modes.",
+      "items": [
+        "Sur la Base lunaire, la gravité tombe à 42 % de sa valeur habituelle. Profite des longs sauts pour surprendre tes adversaires.",
+        "Sur le Train en marche, le paysage défile sous les wagons. Une chute sur les voies est fatale.",
+        "Sur la Plateforme pétrolière, surveille les bords des passerelles. Tomber à la mer te coûte la vie."
+      ]
+    },
+    {
+      "title": "Nouveaux passages et abris mobiles",
+      "icon": "🏗️",
+      "intro": "Ouvre une brèche, coupe le courant ou change d’étage pour prendre l’avantage.",
+      "items": [
+        "Les roquettes, le C4 et les bidons explosifs détruisent certaines cloisons du Centre commercial, les cabanes de la Forêt et les parois des granges de la Ferme et du Village. Les morceaux sans appui tombent. Les murs reviennent après 45 secondes si la voie est libre.",
+        "Emprunte les deux ascenseurs vitrés du Centre commercial ou le monte-charge à six arrêts du Chantier. Leur plancher arrête les balles.",
+        "Actionne les tableaux électriques pour plonger une zone dans le noir sur la Base lunaire, dans les boutiques du Centre commercial, dans le souterrain du Conteneur ou au terminal de l’Aéroport.",
+        "Au Port et au Conteneur, soulève un conteneur avec le chariot élévateur pour déplacer ton abri.",
+        "Sur le plat, sors ton skate avec K. Réussis une figure pour gagner un peu de vitesse."
+      ]
+    },
+    {
+      "title": "Cartes vivantes et secrets",
+      "icon": "⛈️",
+      "intro": "Chaque carte cache une statuette dorée. Retrouve les statuettes pour gagner de l’XP et débloquer un succès.",
+      "items": [
+        "Avec la variante « Jour et nuit », la lumière évolue en pleine partie. Pendant les orages, des éclairs traversent le ciel.",
+        "Selon la carte, un avion ou un hélicoptère passe, le train entre dans un tunnel, des météores tombent ou des oiseaux prennent leur envol. Surveille aussi la torchère et tends l’oreille pour la sirène de la centrale, la corne du cargo et les annonces au micro.",
+        "Deux alarmes de voiture au maximum peuvent sonner en même temps. Tu peux les désactiver dans les paramètres.",
+        "Le vent et les explosions emportent les feuilles, les papiers et les canettes."
+      ]
+    },
+    {
+      "title": "Performances et correctifs",
+      "icon": "⚙️",
+      "intro": "Lance le test de performance dans Paramètres › Graphismes › Préréglage.",
+      "items": [
+        "Les explosions ouvrent désormais les portes pour tous les joueurs.",
+        "Correction d’une erreur d’envoi de message en quittant une partie."
+      ]
+    },
     {
       "title": "Décharge : Extra, Cauchemar et mutations",
       "icon": "🧟",
