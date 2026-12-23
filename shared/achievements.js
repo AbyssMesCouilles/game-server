@@ -68,6 +68,9 @@ const LIST = [
   A("a_games2", "modes", "or", "🕹️", "Pilier du serveur", "Joue 500 parties.", "games", 500),
   A("a_time1", "modes", "argent", "⏱️", "Accro", "Joue 10 heures.", "minutes", 600),
   A("a_time2", "modes", "or", "🌙", "Nuits blanches", "Joue 50 heures.", "minutes", 3000),
+  A("a_range1", "modes", "bronze", "🎯", "Tireur forain", "Fais 2 000 points au stand de tir du salon.", "rangeBest", 2000),
+  A("a_range2", "modes", "argent", "🎪", "Roi de la fête foraine", "Fais 5 000 points au stand de tir du salon.", "rangeBest", 5000),
+  A("a_range3", "modes", "or", "🏹", "Main sûre", "Fais 8 000 points au stand de tir du salon.", "rangeBest", 8000),
   // ---- Exploration ----
   A("a_maps", "explo", "argent", "🗺️", "Globe-trotteur", "Joue sur 12 cartes différentes.", "mapsCount", 12),
   A("a_mapch1", "explo", "argent", "🥇", "Cartographe", "Termine 3 défis de carte en or.", "mapGold", 3),

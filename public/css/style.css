@@ -1691,3 +1691,27 @@ body:not(.ingame) .game-chat, body.menu-open .game-chat:not(.open) { display: no
 body.caster .hud-bl, body.caster #hotbar, body.caster #jetCd, body.caster #ammo, body.caster #crosshair, body.caster #deathScreen, body.caster #modeHud, body.caster #mates { display: none !important; }
 .ch-head { display: table; margin: 0 auto 6px; padding: 5px 14px; border-radius: 999px; background: rgba(9,12,17,0.82); text-shadow: none; }
 .ch-score { display: inline-block; min-width: 46px; text-align: center; padding: 2px 10px; border-radius: 8px; background: rgba(9,12,17,0.85); font-size: 30px; text-shadow: none; }
+
+/* Activité du salon : stand de tir */
+.lobby-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; } .range-btn { margin-left: 0; }
+body.range #lobby, body.range #pinQuest, body.range .contracts-col, body.range #musicBtn, body.range #xpPops { display: none !important; }
+body.range canvas { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23000' stroke-opacity='.45' stroke-width='4' /%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='1.6' fill='%23ff4a3a'/%3E%3C/svg%3E") 16 16, crosshair; }
+.range-hud { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+.range-hud.hidden { display: none; }
+.rh-top { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 8px 18px; border-radius: 14px; background: rgba(9,12,17,0.82); border: 1px solid rgba(255,255,255,0.1); }
+.rh-time { font-family: var(--display); font-size: 40px; font-weight: 800; line-height: 1; min-width: 70px; text-align: center; } .rh-time small { font-size: 16px; margin-left: 2px; color: var(--muted); }
+.rh-time.low { color: #ff6a5a; animation: rhPulse .5s ease-in-out infinite alternate; } @keyframes rhPulse { to { transform: scale(1.08); } }
+.rh-score { font-family: var(--display); font-size: 30px; font-weight: 800; color: #ffd45a; line-height: 1; text-align: center; } .rh-score small { display: block; font-size: 11px; letter-spacing: 2px; color: var(--muted); font-weight: 600; }
+.rh-combo { font-size: 13px; font-weight: 700; color: var(--muted); padding: 5px 10px; border-radius: 8px; background: rgba(255,255,255,0.05); } .rh-combo.on { color: #fff; background: rgba(255,140,40,0.25); } .rh-combo b { color: #ffb84a; }
+.rh-help { position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%); font-size: 13px; color: #dfe6ef; padding: 6px 14px; border-radius: 999px; background: rgba(9,12,17,0.7); white-space: nowrap; }
+.rh-pop { position: fixed; z-index: 41; transform: translate(-50%, -50%); font-family: var(--display); font-size: 22px; font-weight: 800; color: #fff; text-shadow: 0 2px 6px #000; pointer-events: none; animation: rhPop .9s ease-out forwards; white-space: nowrap; }
+.rh-pop.bull { color: #ffd45a; } .rh-pop.gold { color: #ffcf3a; font-size: 26px; } .rh-pop.miss { color: #ff7a6a; font-size: 16px; }
+@keyframes rhPop { from { opacity: 1; transform: translate(-50%, -50%) scale(1.2); } to { opacity: 0; transform: translate(-50%, -150%) scale(1); } }
+.range-end { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; background: rgba(0,0,0,0.5); }
+.re-card { width: min(460px, 92vw); padding: 24px; border-radius: 18px; text-align: center; background: linear-gradient(180deg, rgba(30,26,18,0.97), rgba(10,10,10,0.98)); border: 1px solid rgba(255,210,122,0.45); box-shadow: 0 24px 80px rgba(0,0,0,0.7); animation: dpCard .45s cubic-bezier(.2,1.3,.4,1); }
+.re-card h2 { font-family: var(--display); font-size: 54px; color: #ffd45a; margin: 2px 0; } .re-card h2 small { font-size: 18px; color: var(--muted); }
+.re-rec { color: #ffd45a; font-weight: 800; letter-spacing: 1px; }
+.re-stats { display: flex; justify-content: center; gap: 22px; margin: 14px 0; } .re-stats b { display: block; font-family: var(--display); font-size: 26px; } .re-stats small { color: var(--muted); font-size: 12px; }
+.re-board { text-align: left; margin: 6px 0 12px; } .re-board > div:not(.q-tier) { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; padding: 5px 8px; border-radius: 6px; font-size: 14px; } .re-board > div.me { background: rgba(255,210,122,0.1); font-weight: 800; } .re-board span { color: var(--muted); } .re-board em { font-style: normal; color: #ffd45a; font-weight: 700; }
+.re-solo { margin: 10px 0 14px; font-size: 13px; }
+.re-btns { display: flex; gap: 10px; justify-content: center; }

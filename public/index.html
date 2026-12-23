@@ -97,7 +97,8 @@
           <div id="pgWeapons" class="pg-weapons hidden"></div>
         </div>
         <div id="pgNotLeader" class="muted pg-note hidden">Le chef du salon choisit la carte et les règles de la partie.</div>
-        <button id="lobbyEmoteBtn" class="btn small emote-btn">😀 EMOTES <kbd id="lobbyEmoteKey">B</kbd></button>
+        <div class="lobby-acts"><button id="lobbyEmoteBtn" class="btn small emote-btn">😀 EMOTES <kbd id="lobbyEmoteKey">B</kbd></button>
+        <button id="rangeBtn" class="btn small emote-btn range-btn" title="30 secondes pour toucher un maximum de cibles">🎯 STAND DE TIR</button></div>
       </div>
       <div class="play-dock"><button id="lobbyEmoteBtn2" class="btn small emote-btn hidden"></button><button id="playBtn" class="btn primary play-btn">JOUER</button></div>
     </section>
@@ -370,6 +371,7 @@
     </div>
   </div>
 
+  <div id="rangeHud" class="range-hud hidden"></div>
   <!-- Notes de mise à jour -->
   <div id="patchModal" class="screen modal-bg hidden">
     <div class="patch-card">

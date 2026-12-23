@@ -25,6 +25,7 @@ import PATCH from "../../shared/patchnotes.json";
 import DCH from "../../shared/decharge.js";
 import MX from "../../shared/modes.js";
 import { renderDaily, renderAch, renderMapCh, achToasts, ACH, MAPCH } from "./progress.js";
+import { LobbyRange } from "./lobbyrange.js";
 import { itemIcon, coatSwatchCss, makeItem } from "./items.js";
 import { LOADINGS, loadingArt, hasScene } from "./loadscreens.js";
 import { compileOffscreen, warmVariants } from "./warmup.js";
@@ -862,6 +863,27 @@ document.addEventListener("mouseover", e => { const b = e.target.closest?.("butt
 function requestPublic() { if (state === "lobby") net.social?.send("parties:list"); }
 setInterval(requestPublic, 6000);
 
+// ---------- Activité du salon : stand de tir ----------
+let range = null;
+$("rangeBtn").addEventListener("click", () => {
+  if (!lobby || !lobbyChar || state !== "lobby") return;
+  range ||= new LobbyRange({ scene: lobby.scene, camera, char: lobbyChar, canvas, hud: $("rangeHud"), onEnd: showRangeEnd });
+  stopLobbyPreview?.(); range.start();
+});
+function showRangeEnd(r) {
+  const prev = net.me?.stats?.rangeBest || 0, rec = r.score > prev, acc = r.shots ? Math.round(r.hits / r.shots * 100) : 0;
+  net.social?.send("range:score", r); if (net.me) { net.me.stats ||= {}; net.me.stats.rangeBest = Math.max(prev, r.score); }
+  const board = [{ name: net.me?.name || "Moi", s: Math.max(prev, r.score), me: true }, ...(friendsData.friends || []).filter(f => f.range > 0).map(f => ({ name: f.name, s: f.range }))].sort((a, b) => b.s - a.s).slice(0, 8);
+  const el = document.createElement("div"); el.className = "range-end";
+  el.innerHTML = `<div class="re-card"><div class="ffa-kick">STAND DE TIR</div><h2>${r.score.toLocaleString("fr-FR")} <small>points</small></h2>${rec ? `<div class="re-rec">🏆 NOUVEAU RECORD${prev ? ` (avant : ${prev.toLocaleString("fr-FR")})` : ""}</div>` : `<div class="muted">Record : ${prev.toLocaleString("fr-FR")}</div>`}
+    <div class="re-stats"><div><b>${r.hits}</b><small>cibles</small></div><div><b>${acc} %</b><small>précision</small></div><div><b>${r.combo}</b><small>meilleure série</small></div></div>
+    ${board.length > 1 ? `<div class="re-board"><div class="q-tier">CLASSEMENT DES AMIS</div>${board.map((b, i) => `<div class="${b.me ? "me" : ""}"><span>${i + 1}</span><b></b><em>${b.s.toLocaleString("fr-FR")}</em></div>`).join("")}</div>` : `<div class="muted re-solo">Tes amis apparaîtront ici avec leur meilleur score.</div>`}
+    <div class="re-btns"><button class="btn primary" id="rangeAgain">REJOUER</button><button class="btn ghost" id="rangeQuit">QUITTER</button></div></div>`;
+  el.querySelectorAll(".re-board b").forEach((b, i) => { b.textContent = board[i].name; });
+  document.body.appendChild(el);
+  el.querySelector("#rangeAgain").onclick = () => { audio.play("click"); el.remove(); range.stop(); range.start(); };
+  el.querySelector("#rangeQuit").onclick = () => { audio.play("close"); el.remove(); range.stop(); };
+}
 /** Tchat du groupe (salon) : visible quand on est au moins deux. */
 const partyLog = [];
 function addPartyChat(m) {
@@ -1767,7 +1789,7 @@ async function enterGame(room) {
   if (net.game !== room) return; // quitté entre-temps
   loading(false);
   leavingGame = false;
-  state = "game"; show("lobby", false); show("hud"); show("musicBtn", false); closePanel(true); updateLobbyLabels(); stopLobbyPreview(); document.body.classList.add("ingame");
+  range?.stop(); state = "game"; show("lobby", false); show("hud"); show("musicBtn", false); closePanel(true); updateLobbyLabels(); stopLobbyPreview(); document.body.classList.add("ingame");
   audio.stopMusic(); audio.startAmbience(); audio.play("spawn");
   glProgress(0.6);
   game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId }); performance.mark("g:ready"); glProgress(0.9);
@@ -1926,7 +1948,7 @@ async function leaveGame() {
 const lobbyDrag = { on: false, rot: -0.35, v: 0, x: 0, t: 0 };
 const lobbyGrabbable = el => el === canvas || (el && !el.closest("button, input, select, a, .panel, .card, .skin, .quest, .seg, #escPanel, #settings, #modsScreen, [data-tab], .tab-body > *"));
 canvas.parentElement.addEventListener("mousedown", e => {
-  if (state !== "lobby" || e.button !== 0 || !lobbyGrabbable(e.target)) return;
+  if (state !== "lobby" || range?.active || e.button !== 0 || !lobbyGrabbable(e.target)) return;
   lobbyDrag.on = true; lobbyDrag.x = e.clientX; lobbyDrag.t = performance.now(); lobbyDrag.v = 0; document.body.classList.add("grabbing");
 }, true);
 addEventListener("mousemove", e => {
@@ -1939,7 +1961,7 @@ addEventListener("mouseup", () => { if (lobbyDrag.on) { lobbyDrag.on = false; do
 // ---------- Souris capturée / clavier ----------
 // ?debug dans l'adresse : joue sans capture de la souris (tests) et expose window.__dbg
 const DEBUG = new URLSearchParams(location.search).has("debug");
-if (DEBUG) window.__dbg = { makeItem, renderer, audio, seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, get lobbyChar() { return lobbyChar; }, get postfx() { return postfx; }, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
+if (DEBUG) window.__dbg = { makeItem, renderer, audio, seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, get range() { return range; }, get lobbyChar() { return lobbyChar; }, get postfx() { return postfx; }, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
   // photo « vue drone » d'une carte (outil de dev : envoyée au serveur local qui l'enregistre en JPEG)
   async drone(id, variant = null) {
     const M = await loadMapData(id, variant), w = getWorld(renderer, M), sc = w.scene, half = M.half || 40;
@@ -2062,6 +2084,7 @@ let relockOnKeyup = false;
 document.addEventListener("keydown", e => {
   if (e.code !== "Escape" || isRebinding() || e.repeat) return;
   e.preventDefault();
+  if (range?.active) { range.stop(); audio.play("close"); return; } // stand de tir : Échap = quitter
   if (!$("patchModal").classList.contains("hidden")) { closePatch(); return; }
   if (!$("dchModal").classList.contains("hidden")) { show("dchModal", false); audio.play("close"); return; }
   if (settingsOpen()) { closeSettings(); syncInput(); return; }
@@ -2201,6 +2224,10 @@ function loop(now) {
     const t0 = settings.showFrameTime ? performance.now() : 0;
     if (!game.compiling) { game.update(dt); game.render(); } // (shaders de la carte encore en compilation parallèle : on attend)
     if (settings.showFrameTime) cpuSum += performance.now() - t0;
+  }
+  else if (lobby && range?.active) {
+    range.update(dt); lobbyChar.update(dt); for (const lm of lobbyMembers.values()) lm.char.update(dt); updateLobbyLabels();
+    if (postfx.active) postfx.render(lobby.scene, camera); else renderer.render(lobby.scene, camera);
   }
   else if (lobby) {
     // rotation du personnage à la souris (glisser), avec un peu d'inertie

@@ -157,6 +157,14 @@ class SocialRoom extends Room {
       client.send("toast", { type: "ok", text: `🎁 Cadeau envoyé à ${to.name} : ${r.what} (🪙 ${r.price}).` }); client.send("shop:gifted", { id: String(m.id), to: to.id });
       const fo = this.online.get(to.id); if (fo) this.deliverGifts(fo.client, to);
     });
+    // stand de tir du salon : meilleur score gardé avec le compte (valeurs vérifiées)
+    this.onMessage("range:score", (client, m) => {
+      const me = client.userData.acc, score = Math.floor(Number(m?.score)), hits = Math.floor(Number(m?.hits)), shots = Math.floor(Number(m?.shots));
+      if (!(score >= 0 && score <= 25000 && hits >= 0 && hits <= 90 && shots >= hits && shots <= 400 && score <= hits * 600)) return;
+      progression.ensure(me); const st = me.stats; st.rangeGames = (st.rangeGames || 0) + 1; st.rangeHits = (st.rangeHits || 0) + hits;
+      if (score > (st.rangeBest || 0)) st.rangeBest = score;
+      const news = progression.refresh(me); accounts.save(me); if (news.length) client.send("unlock", { news }); this.pushToFriendsOf(me);
+    });
     // tchat du salon de groupe : visible par les membres du groupe
     this.onMessage("chat:party", (client, m) => {
       const me = client.userData.acc, o = this.online.get(me.id), party = this.parties.get(o?.partyId), text = CHAT.clean(m?.text);
@@ -528,7 +536,7 @@ class SocialRoom extends Room {
     const a = accounts.byId.get(id); if (!a) return null;
     const o = this.online.get(id), party = this.parties.get(o?.partyId);
     const dc = a.decharge || {};
-    return { id, name: a.name, skin: a.skin, bag: a.bag || "none", pfp: a.pfp || "", tag: a.tag || "", banner: a.banner || "nuit", online: !!o, dch: { done: dc.done | 0, best: dc.best || {}, infWave: dc.infWave | 0 }, status: o?.status || "offline", roomId: o?.roomId || null,
+    return { id, name: a.name, skin: a.skin, bag: a.bag || "none", pfp: a.pfp || "", tag: a.tag || "", banner: a.banner || "nuit", online: !!o, dch: { done: dc.done | 0, best: dc.best || {}, infWave: dc.infWave | 0 }, range: a.stats?.rangeBest | 0, status: o?.status || "offline", roomId: o?.roomId || null,
              partyId: party?.id || null, partyPublic: party?.privacy === "public", partySize: party?.members.size || 0 };
   }
 
