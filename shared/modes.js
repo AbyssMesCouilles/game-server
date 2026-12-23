@@ -9,7 +9,8 @@ const GG_HUMILIATE = new Set(["pan", "kick", "fists", "knife", "katana", "machet
 /** Le sol est de la lave : la lave monte lentement, il faut grimper toujours plus haut. Le dernier debout gagne. */
 const LAVA = {
   until: Date.UTC(2027, 0, 6, 0, 0, 0), // mode temporaire : jusqu'au 5 janvier inclus (fin des fêtes)
-  maps: ["conteneur", "construction", "harbor"], // cartes avec de quoi grimper (conteneurs, échafaudages)
+  maps: ["conteneur", "construction", "harbor", "lune", "train", "plateforme"], // cartes avec de quoi grimper (conteneurs, échafaudages, ponts)
+  base: { train: 0.6, plateforme: 7.6 }, // hauteur de départ de la lave selon la carte (ponts de la plateforme à 9 m)
   grace: 20000, start: -0.3, rise: 2.85 / 150, max: 3.1, dps: 24,
   hold: 45000, surge: 0.08, top: 40, // palier de 45 s, puis montée finale (8 cm/s) : plus aucun abri, la partie finit toujours
 };

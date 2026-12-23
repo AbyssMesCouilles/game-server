@@ -735,7 +735,7 @@ export const Arsenal = {
     for (const o of this.projMeshes.values()) {
       o.t += dt;
       if (o.kind === "c4" && o.stuck) { o.mesh.position.lerp(o.srv, Math.min(1, dt * 18)); continue; } // C4 collé : il ne tombe plus
-      o.v.y -= (GRAV[o.kind] ?? 9) * dt; o.srv.addScaledVector(o.v, dt);
+      o.v.y -= (GRAV[o.kind] ?? 9) * (this.gravK ?? 1) * dt; o.srv.addScaledVector(o.v, dt);
       const m = o.mesh;
       if (m.position.distanceToSquared(o.srv) > 16) m.position.copy(o.srv); else m.position.lerp(o.srv, Math.min(1, dt * 18));
       if (o.kind === "rocket" || o.kind === "sausage" || o.kind === "chicken" || o.kind === "arrow" || o.kind === "zarrow" || o.kind === "rarrow" || o.kind === "zrocket") { if (o.v.lengthSq() > 0.01) m.lookAt(tmpU.copy(m.position).add(o.v)); }

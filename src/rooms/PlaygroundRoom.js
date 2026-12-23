@@ -97,7 +97,8 @@ class PlaygroundRoom extends Room {
     this.setPatchRate(Number(process.env.PATCH_MS) || 33);
     this.M = maps.get(options.map);
     this.state.map = this.M.id;
-    this.state.variant = ["snow", "night", "storm"].includes(options.variant) ? options.variant : "";
+    this.state.variant = ["snow", "night", "storm"].includes(options.variant) && !(this.M.data.theme?.noVariants || []).includes(options.variant) ? options.variant : ""; // pas de neige sur la Lune…
+    this.gravK = this.M.data.theme?.gravity ?? 1; this.killY = this.M.data.killY ?? null; // faible gravité (projectiles), chute mortelle (mer, train)
     // modes compétitifs : équipes fixées par le salon, manches, Desert Eagle de départ, zone réduite en 1v1
     const MODES = { "1v1": 2, "2v2": 4, "1v2": 3 };
     if (MODES[options.mode]) {
@@ -115,7 +116,7 @@ class PlaygroundRoom extends Room {
       this.ffa = true; this.state.mode = options.mode; this.state.phase = "live"; this.teams = new Map(); this.expected = 0;
       this.specIds = new Set(Array.isArray(options.spectators) ? options.spectators : []);
       if (options.mode === "escalade") { this.state.loseInv = false; this.state.startPistol = false; this.noPickups = true; }
-      if (options.mode === "lava") { this.state.lava = MX.LAVA.start; this.lavaStart = 0; this.lavaDead = new Map(); this.state.startPistol = true; this.state.loseInv = true; } // règles du Playground (objets au sol)
+      if (options.mode === "lava") { this.state.lava = MX.LAVA.start + (MX.LAVA.base?.[this.M.id] || 0); this.lavaStart = 0; this.lavaDead = new Map(); this.state.startPistol = true; this.state.loseInv = true; } // règles du Playground (objets au sol)
     }
     if (options.mode === "decharge") { // survie aux zombies : coopération, pas de tir allié, inventaire gardé
       this.state.mode = "decharge"; this.state.phase = "live"; this.state.loseInv = false; this.state.startPistol = true;
@@ -135,11 +136,11 @@ class PlaygroundRoom extends Room {
 
     this.props = new Map();
     for (const c of this.M.data.crates || []) this.props.set(c.id, { type: "crate", x: c.x, y: c.lvl * 1.1, z: c.z, h: 1.1, alive: true, lvl: c.lvl });
-    for (const b of this.M.data.barriers || []) this.props.set(b.id, { type: "barrier", x: b.x, y: 0, z: b.z, h: 0.9, alive: true, lvl: 0 });
-    for (const g of this.M.data.barrels || []) this.props.set(g.id, { type: "barrel", x: g.x, y: 0, z: g.z, h: 0.95, alive: true, lvl: 0 });
+    for (const b of this.M.data.barriers || []) this.props.set(b.id, { type: "barrier", x: b.x, y: b.y || 0, z: b.z, h: 0.9, alive: true, lvl: 0 });
+    for (const g of this.M.data.barrels || []) this.props.set(g.id, { type: "barrel", x: g.x, y: g.y || 0, z: g.z, h: 0.95, alive: true, lvl: 0 });
     // portes : « vivante » = fermée (elle bloque) ; la moitié commence ouverte
     this.doorList = this.M.data.doors || [];
-    for (const d of this.doorList) this.props.set(d.id, { type: "door", x: d.x, y: 0, z: d.z, h: d.h, alive: Math.random() < 0.5, lvl: 0, door: d });
+    for (const d of this.doorList) this.props.set(d.id, { type: "door", x: d.x, y: d.y || 0, z: d.z, h: d.h, alive: Math.random() < 0.5, lvl: 0, door: d });
     this.state.doors = this.doorList.map(d => this.props.get(d.id).alive ? "0" : "1").join("");
     this.alive = id => this.props.get(id)?.alive !== false;
     if (!this.horde && !this.noPickups) for (let i = 0; i < this.M.pickupCount; i++) this.spawnPickup();
@@ -995,7 +996,8 @@ class PlaygroundRoom extends Room {
     const t = (now - this.lavaStart) / 1000, t1 = (L.max - L.start) / L.rise, t2 = t1 + L.hold / 1000;
     if (t >= t1 && !this.lavaHeld) { this.lavaHeld = true; this.broadcast("lava", { hold: L.hold }); }
     if (t >= t2 && !this.lavaSurge) { this.lavaSurge = true; this.broadcast("lava", { surge: 1 }); }
-    this.state.lava = t < t1 ? L.start + t * L.rise : t < t2 ? L.max : Math.min(L.top, L.max + (t - t2) * L.surge);
+    const base = L.base?.[this.state.map] || 0;
+    this.state.lava = base + (t < t1 ? L.start + t * L.rise : t < t2 ? L.max : Math.min(L.top, L.max + (t - t2) * L.surge));
     const acc = this.lavaAcc ||= new Map();
     for (const [sid, p] of this.state.players) {
       if (p.dead || p.spec || p.loading) continue;
@@ -1022,7 +1024,7 @@ class PlaygroundRoom extends Room {
     const opening = pr.alive; if (kick && !opening) return false;
     if (!opening) { // fermer : personne dans l'embrasure
       const hx = (d.ax === "x" ? d.w / 2 : 0.3) + 0.35, hz = (d.ax === "x" ? 0.3 : d.w / 2) + 0.35;
-      let busy = false; this.forTargets((t, tsid) => { if (!busy && !t.dead && Math.abs(t.x - d.x) < hx && Math.abs(t.z - d.z) < hz && t.y < d.h) busy = true; });
+      let busy = false; this.forTargets((t, tsid) => { if (!busy && !t.dead && Math.abs(t.x - d.x) < hx && Math.abs(t.z - d.z) < hz && t.y < (d.y || 0) + d.h && t.y > (d.y || 0) - 1.5) busy = true; });
       if (busy) { this.clientOf(by)?.send("toast", { type: "info", text: "Quelqu'un bloque la porte." }); return false; }
     }
     pr.alive = !opening; pr.next = now + 350;
@@ -1034,7 +1036,7 @@ class PlaygroundRoom extends Room {
   kickProp(sid, p) {
     const fx = Math.sin(p.ry), fz = Math.cos(p.ry);
     for (const d of this.doorList) {
-      const pr = this.props.get(d.id); if (!pr.alive || Math.abs(p.y - 0) > 1.5) continue;
+      const pr = this.props.get(d.id); if (!pr.alive || Math.abs(p.y - (d.y || 0)) > 1.5) continue;
       const dx = d.x - p.x, dz = d.z - p.z, l = Math.hypot(dx, dz); if (l > 1.9 || (dx * fx + dz * fz) / (l || 1) < 0.5) continue;
       return this.toggleDoor(d.id, sid, true);
     }
@@ -1201,7 +1203,7 @@ class PlaygroundRoom extends Room {
     const thrown = kind.startsWith("thrown_");
     const pr = {
       id, kind, x: o[0], y: o[1], z: o[2], vx: d[0] * speed, vy: d[1] * speed + (LOBBED.has(kind) ? 3 : 0), vz: d[2] * speed,
-      owner, age: 0, life: thrown ? 6 : P.life || P.fuse || 5, grav: thrown ? (st.throwable ? st.throwable.grav : 9) : P.grav || 0,
+      owner, age: 0, life: thrown ? 6 : P.life || P.fuse || 5, grav: (thrown ? (st.throwable ? st.throwable.grav : 9) : P.grav || 0) * this.gravK,
       radius: thrown ? 0.15 : P.radius || 0.15, bounce: P.bounce || 0, bounces: P.bounces || 0, homing: P.homing || 0, speed, fuse: P.fuse || 0,
       st, rar: extra.rar || 0, item: extra.item || "",
     };
@@ -1252,6 +1254,7 @@ class PlaygroundRoom extends Room {
     if ((this.sensorTick = (this.sensorTick || 0) + 1) % 12 === 0 && this.state.deploys.size) this.stepSensors(now);
     if (this.state.mode === "playground" && !this.horde && this.sensorTick % 6 === 0) this.stepAirdrop(now);
     if (this.state.mode === "lava") this.stepLava(now, dt);
+    if (this.killY != null && this.sensorTick % 3 === 0) for (const [sid, p] of this.state.players) if (!p.dead && !p.spec && !p.loading && p.y < this.killY && !p.god) this.damage("void", sid, 9999, "void", null, false, true);
     // armes lâchées : disparaissent après 60 s
     for (const [id, di] of this.dropInfo) if (now - di.t > 60000) { this.state.pickups.delete(id); this.dropInfo.delete(id); }
   }
@@ -1556,7 +1559,7 @@ class PlaygroundRoom extends Room {
       }
       t.sl = -1; this.refreshWeapon(targetSid);
     }
-    this.broadcast("kill", { killer: a ? a.name : attackerSid === "lava" ? "La lave" : this.horde?.nameOf(attackerSid) || "?", victim: t.name, victimSid: targetSid, self: attackerSid === targetSid, weapon: head ? "headshot" : weapon, impulse, streak: a ? a.streak : 0,
+    this.broadcast("kill", { killer: a ? a.name : attackerSid === "lava" ? "La lave" : attackerSid === "void" ? this.M.data.killName || "La chute" : this.horde?.nameOf(attackerSid) || "?", victim: t.name, victimSid: targetSid, self: attackerSid === targetSid, weapon: head ? "headshot" : weapon, impulse, streak: a ? a.streak : 0,
       kfx: a && attackerSid !== targetSid && this.accs.get(attackerSid)?.killfx !== "none" ? this.accs.get(attackerSid)?.killfx || "" : "" }); // effet d'élimination du tueur
     if (this.horde) { this.horde.onPlayerDeath(targetSid); return; } // Décharge : retour à la vague suivante
     if (this.state.mode === "escalade") { this.ggKill(attackerSid, targetSid, weapon); if (this.state.phase === "live") this.clock.setTimeout(() => { if (this.state.phase === "live") this.respawn(targetSid); }, 2200); return; }

@@ -1898,9 +1898,10 @@ function playgroundOptions() { const o = settings.pg; return { map: o.map, varia
 const MAP_ART = { conteneur: ["📦", "#2f5f8a", "#1a2a3a"], forest: ["🌲", "#2e6b45", "#152a1c"], mall: ["🛍️", "#a05a8a", "#2a1a26"], city: ["🏙️", "#5a6a80", "#1c222b"],
   village: ["🏡", "#8a6a3a", "#2a2016"], nuclear: ["☢️", "#8a8a3a", "#26261a"], airport: ["✈️", "#3d7ec9", "#16263a"], nightparking: ["🌙", "#2a3a6a", "#0a0f1c"],
   war: ["🪖", "#5a5a4a", "#1e1e18"], postapo: ["☣️", "#b0763a", "#2a1a10"], cemetery: ["🪦", "#6a4a8a", "#1a1424"],
-  farm: ["🐴", "#6a8a3a", "#1e2a14"], harbor: ["⚓", "#2a6a8a", "#0e1e2a"], construction: ["🏗️", "#c8a03a", "#2a2010"] };
+  farm: ["🐴", "#6a8a3a", "#1e2a14"], harbor: ["⚓", "#2a6a8a", "#0e1e2a"], construction: ["🏗️", "#c8a03a", "#2a2010"],
+  lune: ["🌕", "#5a5f72", "#0e1018"], train: ["🚂", "#8a5a2a", "#22160c"], plateforme: ["🛢️", "#9a4a1a", "#1c120c"] };
 let mapList = [{ id: "conteneur", name: "Conteneur", desc: "" }];
-fetch("maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) { const order = ["conteneur", "forest", "mall", "city", "village", "nuclear", "airport", "nightparking", "war", "postapo", "cemetery", "farm", "harbor", "construction"]; mapList = l.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); renderPgOptions(); } }).catch(() => {});
+fetch("maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) { const order = ["conteneur", "forest", "mall", "city", "village", "nuclear", "airport", "nightparking", "war", "postapo", "cemetery", "farm", "harbor", "construction", "lune", "train", "plateforme"]; mapList = l.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); renderPgOptions(); } }).catch(() => {});
 const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);
 // Aperçu de la carte choisie (dessin vu du dessus, teinté selon l'ambiance)
 let previewKey = "";
@@ -1937,7 +1938,8 @@ function renderPgOptions() {
   $("mapGrid").innerHTML = mapList.map(m => { const a = MAP_ART[m.id] || ["🗺️", "#2a3340", "#151a20"];
     const mt = net.me?.mapch?.[m.id] | 0, medal = mt ? `<em class="map-medal" title="Défi de carte : ${MAPCH.TIERS[mt - 1].name}">${MAPCH.TIERS[mt - 1].medal}</em>` : "";
     return `<button class="map-card ${m.id === o.map ? "on" : ""}" data-map="${m.id}" style="--m1:${a[1]};--m2:${a[2]}"><i class="map-art">${a[0]}</i>${medal}<b>${m.name}</b><span>${m.desc || ""}</span></button>`; }).join("");
-  $("mapVariant").innerHTML = [["", "Normale"], ...Object.entries(VARIANTS)].map(([k, n]) => `<button data-variant="${k}" class="${(o.variant || "") === k ? "on" : ""}">${{ "": "☀️", snow: "❄️", night: "🌙", storm: "⛈️" }[k]} ${n}</button>`).join("");
+  const noVar = mapList.find(m => m.id === o.map)?.noVariants || []; if (noVar.includes(o.variant)) o.variant = "";
+  $("mapVariant").innerHTML = [["", "Normale"], ...Object.entries(VARIANTS).filter(([k]) => !noVar.includes(k))].map(([k, n]) => `<button data-variant="${k}" class="${(o.variant || "") === k ? "on" : ""}">${{ "": "☀️", snow: "❄️", night: "🌙", storm: "⛈️" }[k]} ${n}</button>`).join("");
   document.querySelectorAll("#pgOptions [data-pg]").forEach(b => b.classList.toggle("on", o[b.dataset.pg] !== false));
   const on = new Set(o.weapons || SPAWNABLE);
   $("pgWeaponsBtn").textContent = `Objets au sol : ${SPAWNABLE.filter(k => on.has(k)).length} / ${SPAWNABLE.length} activés ${$("pgWeapons").classList.contains("hidden") ? "▸" : "▾"}`;

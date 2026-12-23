@@ -14,6 +14,7 @@ const MAPS = [
   ["conteneur", "Conteneur"], ["forest", "Forêt"], ["mall", "Centre commercial"], ["city", "Ville"], ["village", "Village de campagne"],
   ["nuclear", "Centrale nucléaire"], ["airport", "Aéroport"], ["nightparking", "Parking de nuit"], ["war", "Guerre"], ["postapo", "Post-apo"],
   ["cemetery", "Cimetière"], ["farm", "Ferme"], ["harbor", "Port"], ["construction", "Chantier"],
+  ["lune", "Base lunaire"], ["train", "Train en marche"], ["plateforme", "Plateforme pétrolière"],
 ].map(([id, name]) => ({ id, name, banner: "map_" + id, tiers: STD(id, name) }));
 MAPS.push({ id: "decharge", name: "La Décharge", banner: "map_decharge", tiers: [
   { stat: "zwaves", n: 25, desc: "Survis à 25 vagues de zombies." },

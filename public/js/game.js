@@ -73,7 +73,7 @@ export class PlaygroundGame {
   constructor({ renderer, camera, room, mySessionId }) {
     this.renderer = renderer; this.camera = camera; this.room = room; this.sid = mySessionId;
     const world = getWorld(renderer); performance.mark("g:world");
-    this.world = world; this.scene = world.scene;
+    this.world = world; this.scene = world.scene; this.gravK = world.map?.theme?.gravity ?? 1; // faible gravité (Lune)
     for (const id of world.props.keys()) world.setProp(id, true);
     this.fx = new Effects(this.scene, world.flashLight);
     this.field = new PickupField(this.scene);
@@ -500,6 +500,7 @@ export class PlaygroundGame {
       else if (md === "lava") this.dom.deathText.textContent = m.weapon === "lava" ? "Tu as fondu dans la lave — tu regardes les survivants (clic : changer de joueur)" : `Éliminé par ${m.killer} — tu regardes les survivants (clic : changer de joueur)`;
       else if (md !== "playground") { this.dom.deathText.textContent = `Éliminé par ${m.killer} — tu le regardes jusqu'à la fin de la manche (clic : changer de joueur)`; } else
       this.dom.deathText.textContent = m.weapon === "respawn" ? "Réapparition…" : m.self ? "Tu t'es fait exploser — réapparition dans 3 s" : `Éliminé par ${m.killer} — réapparition dans 3 s`;
+      if (m.weapon === "void") this.dom.deathText.textContent = this.dom.deathText.textContent.replace(/^Éliminé par [^—]+/, m.killer === "La mer" ? "Tu es tombé à la mer " : "Tu es tombé du train ");
       this.dom.death.classList.remove("hidden");
       this.startRagdoll(this.me, imp.add(this.vel.clone().multiplyScalar(0.5)));
       this.vel.set(0, 0, 0);
@@ -1129,7 +1130,7 @@ export class PlaygroundGame {
       this.lavaMesh.renderOrder = -1; this.scene.add(this.lavaMesh); this.lavaY = st.lava;
     }
     this.lavaY += (st.lava - this.lavaY) * Math.min(1, dt * 2); const m = this.lavaMesh, t = performance.now() / 1000;
-    m.position.y = this.lavaY; m.visible = this.lavaY > -0.29; m.material.map.offset.set(t * 0.012, t * 0.008); m.material.color.setScalar(0.85 + 0.15 * Math.sin(t * 1.3));
+    const lb = MX.LAVA.base?.[st.map] || 0; m.position.y = this.lavaY; m.visible = this.lavaY > lb - 0.29; m.material.map.offset.set(t * 0.012, t * 0.008); m.material.color.setScalar(0.85 + 0.15 * Math.sin(t * 1.3));
     this.emberT = (this.emberT || 0) - dt;
     if (m.visible && this.emberT <= 0) { this.emberT = 0.08; const a = Math.random() * Math.PI * 2, r = 3 + Math.random() * 14; this.fx.sparks(new THREE.Vector3(this.pos.x + Math.cos(a) * r, this.lavaY + 0.1, this.pos.z + Math.sin(a) * r), 2, 0xffa040, 2.5); }
     if (!this.dead && this.pos.y < this.lavaY + 0.4 && m.visible) { this.lavaSnd = (this.lavaSnd || 0) - dt; if (this.lavaSnd <= 0) { this.lavaSnd = 0.6; audio.play("burn", { vol: 0.35 }); } }
@@ -1140,7 +1141,7 @@ export class PlaygroundGame {
     if (MX.FFA.has(st.mode)) { // chacun pour soi
       const me = st.players.get(this.sid); let txt;
       if (st.mode === "escalade") { let lead = null, n = 0; st.players.forEach(p => { if (p.spec) return; n++; if (!lead || p.gg > lead.gg) lead = p; }); const tie = lead && me && lead !== me && lead.gg === me.gg; txt = `${me ? me.gg + 1 : 1}|/${MX.GG.length}|ESCALADE · ${S.def(MX.GG[me?.gg || 0])?.name || ""}${n < 2 ? " · en attente d'adversaires" : lead === me || tie ? " · TU MÈNES" : lead ? ` · meneur : ${lead.name} (${lead.gg + 1})` : ""}`; }
-      else { let alive = 0; st.players.forEach(p => { if (!p.spec && !p.dead) alive++; }); txt = `🌋||${st.lava > -0.29 ? `LAVE ${Math.max(0, st.lava).toFixed(1).replace(".", ",")} m` : "LA LAVE VA MONTER"} · ${alive} survivant${alive > 1 ? "s" : ""}`; }
+      else { let alive = 0; st.players.forEach(p => { if (!p.spec && !p.dead) alive++; }); txt = `🌋||${st.lava > (MX.LAVA.base?.[st.map] || 0) - 0.29 ? `LAVE ${Math.max(0, st.lava).toFixed(1).replace(".", ",")} m` : "LA LAVE VA MONTER"} · ${alive} survivant${alive > 1 ? "s" : ""}`; }
       if (d.modeHud._t !== txt) { d.modeHud._t = txt; d.modeHud.classList.add("ffa"); const [a, b, mid] = txt.split("|"); d.mhA.textContent = a; d.mhB.textContent = b; d.mhMid.textContent = mid; }
       this.deadT = this.dead ? (this.deadT || 0) + dt : 0;
       const spec = this.isSpectating(); d.specHud.classList.toggle("hidden", !spec);
@@ -1206,7 +1207,7 @@ export class PlaygroundGame {
   pushRagdoll(rag, dv) { const h = 1 / 120; for (const q of rag.prev) q.addScaledVector(dv, -h); }
 
   stepRagdolls(dt) {
-    const h = 1 / 120, G = GRAVITY * h * h, tmp = this.v1, n = this.v2;
+    const h = 1 / 120, G = GRAVITY * (this.gravK ?? 1) * h * h, tmp = this.v1, n = this.v2;
     for (const [char, rag] of this.ragdolls) {
       rag.t += dt; rag.acc = Math.min(rag.acc + dt, 0.05);
       const P = rag.P, Q = rag.prev;
@@ -1456,7 +1457,7 @@ export class PlaygroundGame {
 
     // Physique
     const wasGround = this.onGround, fallV = this.vel.y;
-    this.vel.y -= GRAVITY * dt;
+    this.vel.y -= GRAVITY * this.gravK * dt;
     if (this.kind === "umbrella" && this.aiming && !this.onGround && this.vel.y < -2.3) this.vel.y = -2.3; // parapluie ouvert : vol plané
     this.moveAndCollide(dt);
     if (!wasGround && this.onGround) {
@@ -1818,7 +1819,7 @@ export class PlaygroundGame {
     // Porte à portée de main (devant soi)
     this.nearDoor = null;
     if (this.world.doors?.size && !this.dead) { let bd = 2.3; const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-      for (const D of this.world.doors.values()) { const dx = D.d.x - this.pos.x, dz = D.d.z - this.pos.z, l = Math.hypot(dx, dz); if (l < bd && this.pos.y < 1.6 && (l < 0.9 || (dx * fx + dz * fz) / l > 0.35)) { bd = l; this.nearDoor = D; } } }
+      for (const D of this.world.doors.values()) { const dx = D.d.x - this.pos.x, dz = D.d.z - this.pos.z, l = Math.hypot(dx, dz); if (l < bd && Math.abs(this.pos.y - (D.d.y || 0)) < 1.6 && (l < 0.9 || (dx * fx + dz * fz) / l > 0.35)) { bd = l; this.nearDoor = D; } } }
     // Invite d'escalade
     const L = this.ledge, p = this.dom.prompt;
     if ((this.coverCand || this.cover) && !this.ledge && !this.nearLadder && !this.onLadder && !this.mantle && !this.dead && !this.prone) {

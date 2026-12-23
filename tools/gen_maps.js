@@ -13,9 +13,19 @@ class MapBuilder {
     Object.assign(this, { id: o.id, name: o.name, desc: o.desc, half: o.half || 50, theme: o.theme || {} });
     this.rnd = mulberry(o.seed || 1);
     this.boxes = []; this.decor = []; this.crates = []; this.barriers = []; this.barrels = []; this.containers = []; this.lights = [];
-    this.spawns = []; this.spots = []; this.occ = []; this.nc = 0; this.nb = 0; this.ng = 0; this.ladders = []; this.npcRoutes = []; this.beds = []; this.shelters = [];
+    this.spawns = []; this.spots = []; this.occ = []; this.nc = 0; this.nb = 0; this.ng = 0; this.ladders = []; this.npcRoutes = []; this.beds = []; this.shelters = []; this.doors = [];
   }
   R(a, b) { return a + this.rnd() * (b - a); }
+  /** Repère : tout ce qui sera créé après pourra être monté d'un bloc (liftSince). */
+  mark() { return { b: this.boxes.length, d: this.decor.length, l: this.ladders.length, s: this.spots.length, o: this.doors.length }; }
+  /** Monte de dy ce qui a été créé depuis le repère (bâtiment posé sur un pont, une plateforme…). */
+  liftSince(k, dy) {
+    for (const b of this.boxes.slice(k.b)) { b.min[1] = r2(b.min[1] + dy); b.max[1] = r2(b.max[1] + dy); }
+    for (const d of this.decor.slice(k.d)) { if (d.min) { d.min[1] = r2(d.min[1] + dy); d.max[1] = r2(d.max[1] + dy); } if (d.y != null) d.y = r2(d.y + dy); if (d.y0 != null) { d.y0 = r2(d.y0 + dy); d.y1 = r2(d.y1 + dy); } }
+    for (const L of this.ladders.slice(k.l)) { L.y0 = r2(L.y0 + dy); L.y1 = r2(L.y1 + dy); }
+    for (const p of this.spots.slice(k.s)) p[1] = r2(p[1] + dy);
+    for (const d of this.doors.slice(k.o)) d.y = r2((d.y || 0) + dy);
+  }
   pick(list) { return list[Math.floor(this.rnd() * list.length)]; }
   occupy(x0, z0, x1, z1) { this.occ.push([Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)]); }
   free(x0, z0, x1, z1, m = 1.5) {
@@ -103,6 +113,10 @@ class MapBuilder {
       if (f % 2 === 0) this.steps(sx, laneZ(f), "x", 1, f * fh, fh, lane, o.stairLook || "stairs", mat);
       else this.steps(sx + L, laneZ(f), "x", -1, f * fh, fh, lane, o.stairLook || "stairs", mat);
     }
+    // portes (pour le jeu : panneau qui s'ouvre) : au milieu du mur, côté intérieur
+    for (const dr of o.doors || []) { const w = dr.w || 1.4, h = dr.h || 2.4;
+      if (dr.side === "s" || dr.side === "n") this.doors.push({ x: r2(x0 + (x1 - x0) * dr.at), z: r2(dr.side === "s" ? z0 + t / 2 : z1 - t / 2), ax: "x", w, h, inn: dr.side === "s" ? 1 : -1 });
+      else this.doors.push({ x: r2(dr.side === "w" ? x0 + t / 2 : x1 - t / 2), z: r2(z0 + (z1 - z0) * dr.at), ax: "z", w, h, inn: dr.side === "w" ? 1 : -1 }); }
     // murs : portes au rez-de-chaussée, fenêtres à chaque étage
     const win = (a, b) => { const out = []; const n = Math.floor((b - a) / 3.2); for (let i = 0; i < n; i++) { const c = a + (i + 0.5) * (b - a) / n; out.push({ a: c - 0.6, b: c + 0.6 }); } return out; };
     for (let f = 0; f < floors; f++) {
@@ -334,9 +348,15 @@ class MapBuilder {
   save() {
     if (!this.noEnrich) this.enrich();
     this.fixPoints(this.spawns, "point(s) d'apparition"); this.fixPoints(this.spots, "emplacement(s) d'objet");
+    if (this.killY != null) { // chute mortelle : uniquement des points posés sur un sol (une boîte juste dessous)
+      const onFloor = p => this.boxes.some(b => !b.pass && p[0] > b.min[0] + 0.3 && p[0] < b.max[0] - 0.3 && p[2] > b.min[2] + 0.3 && p[2] < b.max[2] - 0.3 && Math.abs(b.max[1] - p[1]) < 0.06);
+      const n0 = this.spawns.length + this.spots.length; this.spawns = this.spawns.filter(onFloor); this.spots = this.spots.filter(onFloor);
+      if (this.spawns.length + this.spots.length < n0) console.log(`  ${this.id} : ${n0 - this.spawns.length - this.spots.length} point(s) sans sol retiré(s)`);
+    }
     const out = { id: this.id, name: this.name, desc: this.desc, half: this.half, ...(this.mode ? { mode: this.mode } : {}), wall: { height: this.theme.wallH || 3.6, thick: 1 }, theme: this.theme,
       containers: this.containers, crates: this.crates, barriers: this.barriers, barrels: this.barrels, boxes: this.boxes, decor: this.decor,
-      holes: [], spawns: this.spawns, spots: this.spots, lights: this.lights, ladders: this.ladders, npcRoutes: this.npcRoutes, beds: this.beds, shelters: this.shelters };
+      holes: [], spawns: this.spawns, spots: this.spots, lights: this.lights, ladders: this.ladders, npcRoutes: this.npcRoutes, beds: this.beds, shelters: this.shelters,
+      ...(this.doors.length ? { doors: this.doors.map((d, i) => ({ id: "d" + (i + 1), ...d })) } : {}), ...(this.killY != null ? { killY: this.killY, killName: this.killName || "La chute" } : {}) };
     fs.writeFileSync(path.join(OUT, this.id + ".json"), JSON.stringify(out));
     console.log(`${this.id.padEnd(9)} ${this.boxes.length} boîtes, ${this.decor.length} décors, ${this.crates.length} caisses, ${this.barriers.length} barrières, ${this.barrels.length} bidons, ${this.spawns.length} apparitions, ${this.spots.length} emplacements`);
   }
@@ -1205,7 +1225,286 @@ function decharge() {
   m.save();
 }
 
+// =====================================================================
+// BASE LUNAIRE : modules pressurisés reliés par des couloirs autour d'un dôme central, fusée sur son pas de tir,
+// atterrisseur, panneaux solaires, antenne, cratères et rovers. Faible gravité : on saute presque trois fois plus haut.
+// =====================================================================
+function lune() {
+  const m = new MapBuilder({ id: "lune", name: "Base lunaire", desc: "Modules reliés par des couloirs, fusée sur son pas de tir, cratères et rovers. Faible gravité : on saute très haut.", half: 56, seed: 4242,
+    theme: { skyColor: "020308", fog: "0c0d14", fogNear: 150, fogFar: 380, sun: 3.0, sunElev: 26, sunAz: 235, sunColor: "f2f4ff", hemi: 0.78, hemiSky: "8a90a8", hemiGround: "4a4a52",
+      envIntensity: 0.3, ground: "regolith", groundTint: "a2a2aa", groundMat: "dirt", outside: "moon", wall: "fence", wallH: 4, noPoles: true, stars: true, earth: true, gravity: 0.42, noVariants: ["snow", "storm"] } });
+  const WHITE = "dfe4ea", PANEL = "b8c0c8", ORANGE = "e07a2a";
+  // couloir pressurisé (sans murs aux extrémités : il relie deux portes)
+  const tube = (x0, z0, x1, z1, axis) => {
+    m.occupy(x0, z0, x1, z1); const top = 3.1;
+    if (axis === "z") { for (const x of [x0 + 0.15, x1 - 0.15]) m.wallZ(z0, z1, x, 0.3, 0, top, [{ a: (z0 + z1) / 2 - 0.9, b: (z0 + z1) / 2 + 0.9, yb: 1.1, yt: 2.2 }], "paint", "metal", PANEL); }
+    else { for (const z of [z0 + 0.15, z1 - 0.15]) m.wallX(x0, x1, z, 0.3, 0, top, [{ a: (x0 + x1) / 2 - 0.9, b: (x0 + x1) / 2 + 0.9, yb: 1.1, yt: 2.2 }], "paint", "metal", PANEL); }
+    m.box(x0, top, z0, x1, top + 0.25, z1, "metalSheet", "metal", true, { color: "c8ccd0" });
+    m.box(x0 + 0.3, 0, z0 + 0.3, x1 - 0.3, 0.03, z1 - 0.3, "tile", "concrete", true);
+  };
+  // dôme central (accès par 4 couloirs) et ses modules
+  m.building({ x0: -7, z0: -7, x1: 7, z1: 7, floors: 1, fh: 4.4, look: "paint", color: WHITE, doors: [{ side: "n", at: 0.5 }, { side: "s", at: 0.5 }, { side: "e", at: 0.5 }, { side: "w", at: 0.5 }], roofAccess: false, furnish: "office" });
+  m.deco({ type: "sphere", look: "glass", x: 0, y: 4.35, z: 0, r: 6.6, sy: 0.55 });
+  m.sign(-2.2, 3.2, -7.05, 2.2, 3.9, -7.02, "MODULE CENTRAL", "2f5f8a");
+  tube(-1.7, 7, 1.7, 16, "z"); tube(-1.7, -16, 1.7, -7, "z"); tube(7, -1.7, 16, 1.7, "x"); tube(-16, -1.7, -7, 1.7, "x");
+  m.building({ x0: -5, z0: 16, x1: 5, z1: 30, floors: 1, fh: 3.6, look: "paint", color: WHITE, doors: [{ side: "s", at: 0.5 }, { side: "n", at: 0.5 }], furnish: "home" });
+  m.building({ x0: -5, z0: -30, x1: 5, z1: -16, floors: 1, fh: 3.6, look: "paint", color: WHITE, doors: [{ side: "n", at: 0.5 }, { side: "s", at: 0.3 }], furnish: "office" });
+  m.building({ x0: 16, z0: -5, x1: 30, z1: 5, floors: 2, fh: 3.2, look: "paint", color: WHITE, doors: [{ side: "w", at: 0.5 }, { side: "e", at: 0.5 }], furnish: "office" });
+  m.building({ x0: -30, z0: -5, x1: -16, z1: 5, floors: 1, fh: 3.6, look: "paint", color: WHITE, doors: [{ side: "e", at: 0.5 }, { side: "w", at: 0.6 }], furnish: "home" });
+  for (const [x, z] of [[-5.3, 23], [5.3, 23], [23, -5.3], [23, 5.3]]) m.deco({ look: "paint", color: ORANGE, min: [x - 0.06, 2.6, z - 1.5], max: [x + 0.06, 2.9, z + 1.5] });
+  // fusée sur son pas de tir (tour avec plateformes et échelles, bras d'accès à la capsule)
+  const RX = -38, RZ = -33, TX = -38, TZ = -40.5;
+  m.occupy(RX - 4, RZ - 4, RX + 4, RZ + 4); m.occupy(TX - 3, TZ - 3, TX + 3, TZ + 3);
+  m.box(RX - 4, 0, RZ - 4, RX + 4, 0.6, RZ + 4, "concrete", "concrete", true);
+  m.cylBox(RX, RZ, 2.2, 0.6, 27, "metal");
+  m.deco({ type: "cyl", look: "paint", color: "eef0f2", x: RX, z: RZ, r: 2.2, y0: 0.6, y1: 27, seg: 24 });
+  m.deco({ type: "cyl", look: "paint", color: "1a1a1e", x: RX, z: RZ, r: 2.25, y0: 12, y1: 13.2, seg: 24 });
+  m.deco({ type: "cone", look: "paint", color: "c83a2a", x: RX, z: RZ, r: 2.2, y0: 27, y1: 33, seg: 24 });
+  for (const [dx, dz] of [[2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]]) m.deco({ look: "paint", color: "c83a2a", min: [RX + dx - (dx ? 0.6 : 0.08), 0.6, RZ + dz - (dz ? 0.6 : 0.08)], max: [RX + dx + (dx ? 0.6 : 0.08), 5, RZ + dz + (dz ? 0.6 : 0.08)] });
+  for (const [dx, dz] of [[-2.2, -2.2], [2.2, -2.2], [-2.2, 2.2], [2.2, 2.2]]) m.box(TX + dx - 0.25, 0, TZ + dz - 0.25, TX + dx + 0.25, 24, TZ + dz + 0.25, "metalSheet", "metal", false, { color: "c8302a" });
+  for (const y of [8, 16, 24]) m.box(TX - 2.5, y - 0.2, TZ - 2.5, TX + 2.5, y, TZ + 2.5, "metalSheet", "metal", true, { color: "6a6e74" });
+  m.ladder(TX + 2.5, TZ - 1.5, 1, 0, 0, 24); m.ladder(TX - 2.5, TZ + 1.5, -1, 0, 0, 16); m.ladder(TX - 1.2, TZ - 2.5, 0, -1, 0, 8);
+  m.box(TX - 0.8, 15.8, TZ + 2.5, TX + 0.8, 16, RZ - 2.1, "metalSheet", "metal", true, { color: "6a6e74" }); // bras d'accès
+  m.spots.push([TX, 8, TZ], [TX, 16, TZ], [TX, 24, TZ]);
+  // atterrisseur sur son aire (corps sur 4 jambes, échelle jusqu'à l'écoutille)
+  const LX = 37, LZ = -37;
+  m.occupy(LX - 9, LZ - 9, LX + 9, LZ + 9);
+  m.deco({ type: "cyl", look: "hazard", x: LX, z: LZ, r: 8.5, y0: 0.005, y1: 0.03, seg: 32 });
+  for (const [dx, dz] of [[-3.4, -3.4], [3.4, -3.4], [-3.4, 3.4], [3.4, 3.4]]) { m.deco({ type: "cyl", look: "metalSheet", color: "c8c0a0", x: LX + dx, z: LZ + dz, r: 0.12, y0: 0, y1: 3.4, seg: 6 }); m.deco({ type: "cyl", look: "metalSheet", color: "c8c0a0", x: LX + dx, z: LZ + dz, r: 0.6, y0: 0, y1: 0.12, seg: 12 }); }
+  m.box(LX - 2.6, 3, LZ - 2.6, LX + 2.6, 6.2, LZ + 2.6, "paint", "metal", true, { color: "d8b84a" });
+  m.box(LX - 1.6, 6.2, LZ - 1.6, LX + 1.6, 7.6, LZ + 1.6, "paint", "metal", true, { color: "c8ccd0" });
+  m.ladder(LX, LZ + 2.6, 0, 1, 0, 6.2); m.spots.push([LX, 6.2, LZ], [LX, 7.6, LZ]);
+  // antenne parabolique (mât, plateforme et échelle)
+  const AX = 40, AZ = 36; m.occupy(AX - 3, AZ - 3, AX + 3, AZ + 3);
+  m.box(AX - 0.5, 0, AZ - 0.5, AX + 0.5, 12, AZ + 0.5, "metalSheet", "metal", false, { color: "9aa0a8" });
+  m.box(AX - 2.4, 12, AZ - 1.8, AX + 0.5, 12.25, AZ + 1.8, "metalSheet", "metal", true, { color: "6a6e74" }); m.ladder(AX + 0.5, AZ, 1, 0, 0, 12.25);
+  m.deco({ type: "sphere", look: "paint", color: "eef0f2", x: AX, y: 14.2, z: AZ - 0.6, r: 3, sy: 0.35 }); m.deco({ type: "cyl", look: "metalSheet", color: "5a5e64", x: AX, z: AZ - 0.6, r: 0.08, y0: 14, y1: 16.4, seg: 6 });
+  m.spots.push([AX, 12.25, AZ]);
+  // panneaux solaires (couverts bas, en rangées)
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 6; i++) {
+    const x = 18 + i * 4.2, z = 16 + row * 5; if (!m.free(x - 1.7, z - 1, x + 1.7, z + 1, 0.3)) continue; m.occupy(x - 1.7, z - 1, x + 1.7, z + 1);
+    m.box(x - 1.6, 0, z - 0.9, x + 1.6, 1.05, z + 0.9, "paint", "metal", true, { hidden: true });
+    m.deco({ look: "glass", color: "1a2c58", min: [x - 1.6, 0.95, z - 0.9], max: [x + 1.6, 1.05, z + 0.9] }); m.deco({ type: "cyl", look: "metalSheet", color: "8a8e94", x, z, r: 0.08, y0: 0, y1: 0.95, seg: 6 });
+  }
+  // cratères : bourrelets de roche (bosses à couvert) autour d'un fond sombre
+  const crater = (x, z, r) => {
+    if (!m.free(x - r - 1, z - r - 1, x + r + 1, z + r + 1, 0.5)) return false; m.occupy(x - r - 1, z - r - 1, x + r + 1, z + r + 1);
+    m.deco({ type: "cyl", look: "rock", color: "b4b4bc", x, z, r: r * 0.92, y0: 0.004, y1: 0.012, seg: 28 });
+    const n = Math.max(10, Math.round(r * 2.4));
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2, cx = x + Math.cos(a) * r, cz = z + Math.sin(a) * r, s = 0.8 + m.rnd() * 0.6, h = 0.4 + m.rnd() * 0.6;
+      m.box(cx - s * 0.55, 0, cz - s * 0.55, cx + s * 0.55, h, cz + s * 0.55, "rock", "concrete", true, { hidden: true });
+      m.deco({ type: "sphere", look: "rock", color: m.pick(["f2f2f8", "e4e4ec", "fafaff"]), x: cx, y: h * 0.35, z: cz, r: s * 0.8, sy: Math.min(1, h / s * 1.4) });
+    }
+    return true;
+  };
+  for (let i = 0, n = 0; i < 300 && n < 9; i++) if (crater(m.R(-46, 46), m.R(-46, 46), m.R(3.5, 7))) n++;
+  // rovers, conteneurs de ravitaillement, caisses et réservoirs
+  m.car(-24, 24, "x", "e8e8e0", "pickup"); m.car(28, -18, "z", "e8e8e0", "pickup"); m.car(-12, -44, "x", "d8d8d0", "van");
+  for (const [x, z, ax, col] of [[-42, 14, false, "e8e8e0"], [44, 8, false, ORANGE], [10, 44, true, "e8e8e0"]]) { const sx = ax ? 6.06 : 2.44, sz = ax ? 2.44 : 6.06; if (m.free(x - sx / 2, z - sz / 2, x + sx / 2, z + sz / 2, 0.5)) { m.containers.push([x, z, false, ax, 0, col]); m.occupy(x - sx / 2, z - sz / 2, x + sx / 2, z + sz / 2); } }
+  for (const [x, z] of [[-22, 34], [24, -30], [-36, 6]]) { m.cylBox(x, z, 1.4, 0, 3.4, "metal"); m.deco({ type: "cyl", look: "paint", color: "dfe4ea", x, z, r: 1.4, y0: 0, y1: 3.4, seg: 18 }); m.deco({ type: "sphere", look: "paint", color: "dfe4ea", x, y: 3.4, z, r: 1.4, sy: 0.5 }); m.occupy(x - 1.6, z - 1.6, x + 1.6, z + 1.6); }
+  m.scatter({ crates: 12, barriers: 8, barrels: 7 });
+  m.lights.push({ x: 0, y: 3.6, z: 0, i: 22, d: 16, c: "dfe8ff" }, { x: LX, y: 9, z: LZ, i: 26, d: 22, c: "ffe2b0" }, { x: 0, y: 3, z: 23, i: 14, d: 12, c: "cfe0ff" });
+  autoSpawns(m, 20); m.scatterPoints(28, m.spots, 1); m.save();
+}
+
+// =====================================================================
+// TRAIN EN MARCHE : un convoi de huit voitures lancé à travers la campagne. On se bat dedans, dessus et de wagon en
+// wagon (passerelles entre les voitures). Tomber du train est mortel. Le décor défile (effet géré par le jeu).
+// =====================================================================
+function train() {
+  const m = new MapBuilder({ id: "train", name: "Train en marche", desc: "Un convoi lancé à pleine vitesse : on se bat dans les voitures, sur les toits, de wagon en wagon. Gare à la chute !", half: 72, seed: 7070,
+    theme: { fog: "c8d4dc", fogNear: 70, fogFar: 280, sun: 2.6, sunElev: 42, sunAz: 140, outside: "hills", noPoles: true, ground: "grass", groundTint: "e0ecd0", groundMat: "grass", hideWalls: true, scroll: { speed: 26 } } });
+  m.noEnrich = true; m.killY = 0.85; m.killName = "La chute";
+  const FL = 1.3, W = 1.55, GAP = 1.5;
+  const floor = (x0, x1, look = "woodDark", color) => m.box(x0, FL - 0.3, -W, x1, FL, W, look, "metal", true, color ? { color } : {});
+  const chassis = (x0, x1) => {
+    m.deco({ look: "metalSheet", color: "26282c", min: [x0 + 0.3, 0.62, -1.15], max: [x1 - 0.3, FL - 0.3, 1.15] });
+    for (const bx of [x0 + 2.1, x1 - 2.1]) { m.deco({ look: "metalSheet", color: "1e2024", min: [bx - 1.3, 0.3, -1.0], max: [bx + 1.3, 0.75, 1.0] });
+      for (const dx of [-0.85, 0.85]) for (const s of [-1, 1]) m.deco({ type: "cyl", look: "metalSheet", color: "3a3a3e", x: bx + dx, y: 0.46, z: s * 0.76, r: 0.46, len: 0.12, axis: "z", seg: 16 }); }
+  };
+  const ladderEnd = (x, dir, top) => m.ladder(x, 1.05, dir, 0, FL, top);
+  const passenger = (x0, x1, col, name) => {
+    floor(x0, x1); chassis(x0, x1); const top = FL + 2.55;
+    const wins = []; for (let x = x0 + 1.7; x < x1 - 1.7; x += 1.95) wins.push({ a: x - 0.55, b: x + 0.55, yb: FL + 1.0, yt: FL + 2.0 });
+    m.wallX(x0, x1, -W + 0.06, 0.12, FL, top, wins, "paint", "metal", col); m.wallX(x0, x1, W - 0.06, 0.12, FL, top, wins, "paint", "metal", col);
+    const door = [{ a: -0.55, b: 0.55, yb: FL, yt: FL + 2.1 }];
+    m.wallZ(-W + 0.12, W - 0.12, x0 + 0.06, 0.12, FL, top, door, "paint", "metal", col); m.wallZ(-W + 0.12, W - 0.12, x1 - 0.06, 0.12, FL, top, door, "paint", "metal", col);
+    m.box(x0, top, -W - 0.05, x1, top + 0.15, W + 0.05, "metalSheet", "metal", true, { color: "3a3d40" });
+    m.deco({ look: "paint", color: "e8d8a0", min: [x0 + 0.2, FL + 2.15, -W - 0.02], max: [x1 - 0.2, FL + 2.3, W + 0.02] }); // filet doré de la livrée
+    for (let x = x0 + 1.25; x < x1 - 1.2; x += 1.95) for (const s of [-1, 1]) m.box(x - 0.42, FL, s > 0 ? W - 0.72 : -W + 0.12, x + 0.42, FL + 0.5, s > 0 ? W - 0.12 : -W + 0.72, "paint", "wood", true, { color: "4a1c1c" });
+    m.lights.length < 2 && m.lights.push({ x: (x0 + x1) / 2, y: FL + 2.2, z: 0, i: 6, d: 10, c: "ffe2b0" });
+    ladderEnd(x0, -1, top + 0.15); ladderEnd(x1, 1, top + 0.15);
+    m.spots.push([(x0 + x1) / 2 - 2, FL, 0], [(x0 + x1) / 2 + 3, top + 0.15, 0]);
+    if (name) m.sign(x0 + 2, FL + 2.35, -W - 0.07, x0 + 5, FL + 2.5, -W - 0.05, name, "e8d8a0");
+  };
+  const flat = (x0, x1, cargo) => {
+    floor(x0, x1, "metalSheet", "4a4038"); chassis(x0, x1);
+    for (const z of [-W, W - 0.12]) m.box(x0, FL, z, x1, FL + 0.32, z + 0.12, "metalSheet", "metal", true, { color: "5a4a3a" });
+    cargo(x0, x1); m.spots.push([(x0 + x1) / 2, FL, 0.6]);
+  };
+  const tank = (x0, x1) => {
+    floor(x0, x1, "metalSheet", "2a2a2e"); chassis(x0, x1); const xc = (x0 + x1) / 2, len = x1 - x0 - 1.6, yc = FL + 1.4;
+    m.cylBoxLying(xc, yc, 0, 1.4, len, "x", "metal"); m.deco({ type: "cyl", look: "paint", color: "1c1c20", x: xc, y: yc, z: 0, r: 1.4, len, axis: "x", seg: 20 });
+    m.deco({ type: "cyl", look: "paint", color: "e8c020", x: xc, y: yc, z: 0, r: 1.42, len: 0.6, axis: "x", seg: 20 });
+    m.box(x0 + 1, yc + 1.38, -0.4, x1 - 1, yc + 1.5, 0.4, "fence", "metal", true, { color: "6a6e74" }); m.ladder(xc - len / 2, 0, -1, 0, FL, yc + 1.5);
+    m.sign(xc - 2.5, yc + 0.2, 1.43, xc + 2.5, yc + 0.8, 1.45, "INFLAMMABLE", "e8c020"); m.spots.push([xc, yc + 1.5, 0]);
+  };
+  const boxcar = (x0, x1) => {
+    floor(x0, x1); chassis(x0, x1); const top = FL + 2.7, xm = (x0 + x1) / 2, door = [{ a: xm - 1.3, b: xm + 1.3, yb: FL, yt: FL + 2.3 }];
+    m.wallX(x0, x1, -W + 0.06, 0.12, FL, top, door, "paint", "metal", "7a3a24"); m.wallX(x0, x1, W - 0.06, 0.12, FL, top, door, "paint", "metal", "7a3a24");
+    for (const x of [x0 + 0.06, x1 - 0.06]) m.wallZ(-W + 0.12, W - 0.12, x, 0.12, FL, top, [{ a: -0.55, b: 0.55, yb: FL, yt: FL + 2.1 }], "paint", "metal", "7a3a24");
+    m.box(x0, top, -W - 0.05, x1, top + 0.15, W + 0.05, "metalSheet", "metal", true, { color: "5a2a1a" });
+    for (const [x, z, l] of [[x0 + 1.4, -0.6, 0], [x0 + 1.4, 0.6, 0], [x0 + 1.4, 0, 1], [x1 - 1.4, 0.5, 0]]) m.crate(x, z, (FL + l * 1.1) / 1.1);
+    ladderEnd(x0, -1, top + 0.15); m.spots.push([xm, FL, 0], [xm, top + 0.15, 0]);
+  };
+  const loco = (x0, x1) => {
+    floor(x0, x1, "metalSheet", "2a2a2e"); chassis(x0, x1); const cab0 = x0 + 0.2, cab1 = x0 + 4.6, top = FL + 2.9;
+    // cabine (à l'arrière de la loco, côté train), fenêtres et portes latérales
+    m.wallX(cab0, cab1, -W + 0.06, 0.12, FL, top, [{ a: cab0 + 1.4, b: cab0 + 2.4, yb: FL, yt: FL + 2.1 }, { a: cab0 + 2.9, b: cab0 + 3.9, yb: FL + 1.1, yt: FL + 2.1 }], "paint", "metal", "1f4a7a");
+    m.wallX(cab0, cab1, W - 0.06, 0.12, FL, top, [{ a: cab0 + 1.4, b: cab0 + 2.4, yb: FL, yt: FL + 2.1 }, { a: cab0 + 2.9, b: cab0 + 3.9, yb: FL + 1.1, yt: FL + 2.1 }], "paint", "metal", "1f4a7a");
+    m.wallZ(-W + 0.12, W - 0.12, cab0 + 0.06, 0.12, FL, top, [{ a: -0.55, b: 0.55, yb: FL, yt: FL + 2.1 }], "paint", "metal", "1f4a7a");
+    m.wallZ(-W + 0.12, W - 0.12, cab1 - 0.06, 0.12, FL, top, [{ a: -1.0, b: 1.0, yb: FL + 1.2, yt: FL + 2.1 }], "paint", "metal", "1f4a7a");
+    m.box(cab0, top, -W - 0.05, cab1, top + 0.15, W + 0.05, "metalSheet", "metal", true, { color: "1a1c20" });
+    m.box(cab0 + 2.6, FL, -0.8, cab0 + 3.8, FL + 1.1, 0.8, "metalSheet", "metal", true, { color: "3a3d40" }); // pupitre
+    // capot moteur, cheminée, phare et chasse-pierres
+    m.box(cab1, FL, -1.15, x1 - 1.2, FL + 2.4, 1.15, "paint", "metal", true, { color: "1f4a7a" });
+    m.deco({ look: "paint", color: "e8c020", min: [cab1, FL + 1.0, -1.17], max: [x1 - 1.2, FL + 1.25, 1.17] });
+    for (const z of [-W, W - 0.1]) m.box(cab1, FL, z, x1, FL + 1.0, z + 0.1, "fence", "metal", true, { color: "c8c8c8" });
+    m.deco({ type: "cyl", look: "metalSheet", color: "1a1a1a", x: x1 - 3, z: 0, r: 0.3, y0: FL + 2.4, y1: FL + 3.2, seg: 10 });
+    m.box(x1 - 1.2, FL, -1.15, x1 - 0.2, FL + 1.8, 1.15, "paint", "metal", true, { color: "c83a2a" });
+    m.deco({ look: "light", color: "fff2c0", min: [x1 - 0.22, FL + 1.3, -0.25], max: [x1 - 0.12, FL + 1.6, 0.25] });
+    m.deco({ look: "hazard", min: [x1 - 0.2, 0.25, -1.5], max: [x1 + 0.6, 1.0, 1.5] });
+    ladderEnd(x0, -1, top + 0.15);
+    m.spots.push([cab0 + 1.5, FL, 0], [(cab1 + x1) / 2, FL + 2.4, 0]);
+  };
+  const caboose = (x0, x1) => {
+    floor(x0, x1); chassis(x0, x1); const top = FL + 2.4;
+    m.wallX(x0 + 1.2, x1 - 1.2, -W + 0.06, 0.12, FL, top, [{ a: x0 + 3, b: x0 + 4, yb: FL + 1, yt: FL + 2 }, { a: x1 - 4, b: x1 - 3, yb: FL + 1, yt: FL + 2 }], "paint", "metal", "a82a1e");
+    m.wallX(x0 + 1.2, x1 - 1.2, W - 0.06, 0.12, FL, top, [{ a: x0 + 3, b: x0 + 4, yb: FL + 1, yt: FL + 2 }, { a: x1 - 4, b: x1 - 3, yb: FL + 1, yt: FL + 2 }], "paint", "metal", "a82a1e");
+    for (const x of [x0 + 1.26, x1 - 1.26]) m.wallZ(-W + 0.12, W - 0.12, x, 0.12, FL, top, [{ a: -0.55, b: 0.55, yb: FL, yt: FL + 2.1 }], "paint", "metal", "a82a1e");
+    m.box(x0 + 1.2, top, -W - 0.05, x1 - 1.2, top + 0.15, W + 0.05, "metalSheet", "metal", true, { color: "3a1a14" });
+    const cx = (x0 + x1) / 2; m.box(cx - 1.6, top + 0.15, -1.1, cx + 1.6, top + 1.4, 1.1, "paint", "metal", true, { color: "a82a1e" }); // vigie
+    for (const x of [x0, x1 - 1.2]) for (const z of [-W, W - 0.1]) m.box(x, FL, z, x + 1.2, FL + 1.0, z + 0.1, "fence", "metal", true, { color: "c8c8c8" });
+    m.ladder(x0 + 1.2, 1.05, -1, 0, FL, top + 0.15); m.spots.push([cx, FL, 0], [cx, top + 1.4, 0]);
+  };
+  // composition (de l'arrière vers la locomotive, qui roule vers +x)
+  const plan = [["caboose", 11], ["flatC", 14], ["passenger", 15], ["tank", 13], ["passenger2", 15], ["flatK", 14], ["boxcar", 13], ["loco", 15]];
+  const total = plan.reduce((s, p) => s + p[1], 0) + GAP * (plan.length - 1); let x = -total / 2;
+  plan.forEach(([kind, len], i) => {
+    const x0 = x, x1 = x + len;
+    if (kind === "caboose") caboose(x0, x1);
+    else if (kind === "flatC") flat(x0, x1, (a, b) => { m.box(a + 1.3, FL, -1.22, a + 7.4, FL + 2.59, 1.22, "metalSheet", "metal", true, { color: "2f5f8a" }); m.box(a + 8.3, FL, -1.22, a + 11.4, FL + 2.59, 1.22, "metalSheet", "metal", true, { color: "c94f3d" }); m.box(a + 8.3, FL + 2.59, -1.22, a + 11.4, FL + 5.18, 1.22, "metalSheet", "metal", true, { color: "2e6b45" }); m.ladder(a + 11.4, 0, 1, 0, FL, FL + 5.18); m.spots.push([a + 4, FL + 2.59, 0], [a + 10, FL + 5.18, 0]); });
+    else if (kind === "passenger") passenger(x0, x1, "2a4a32", "VOITURE 1");
+    else if (kind === "passenger2") passenger(x0, x1, "5a2a3a", "VOITURE-RESTAURANT");
+    else if (kind === "tank") tank(x0, x1);
+    else if (kind === "flatK") flat(x0, x1, (a, b) => { const mk = m.mark(); m.car((a + b) / 2 - 1.5, 0, "x", "c8a02a", "pickup"); m.liftSince(mk, FL); for (const [cx, cz, l] of [[b - 1.4, -0.7, 0], [b - 1.4, 0.7, 0], [b - 1.4, 0, 1], [a + 1.4, 0.6, 0]]) m.crate(cx, cz, (FL + l * 1.1) / 1.1); });
+    else if (kind === "boxcar") boxcar(x0, x1);
+    else if (kind === "loco") loco(x0, x1);
+    if (i < plan.length - 1) { // passerelle et attelage
+      m.box(x1, FL - 0.12, -0.95, x1 + GAP, FL, 0.95, "metalSheet", "metal", true, { color: "3a3d40" });
+      m.deco({ look: "metalSheet", color: "1a1a1a", min: [x1 - 0.2, 0.75, -0.2], max: [x1 + GAP + 0.2, 1.0, 0.2] });
+    }
+    x = x1 + GAP;
+  });
+  // ballast et rails sous le train (le sol défile, voir le jeu)
+  for (const z of [-0.72, 0.72]) m.deco({ look: "metalSheet", color: "8a8e94", min: [-m.half, 0.04, z - 0.05], max: [m.half, 0.16, z + 0.05] });
+  // apparitions : tout le long du convoi (dans les voitures et sur les plateaux), au moins 7 m d'écart
+  for (let x = -total / 2 + 1.5; x < total / 2 - 1.5; x += 2.5) for (const z of [0, -0.3, 0.3]) {
+    const p = [r2(x), FL, z]; if (m.blockedAt(p[0], p[1], p[2], 0.4)) continue;
+    if (!m.boxes.some(b => p[0] > b.min[0] + 0.3 && p[0] < b.max[0] - 0.3 && p[2] > b.min[2] + 0.2 && p[2] < b.max[2] - 0.2 && Math.abs(b.max[1] - FL) < 0.06)) continue;
+    if (m.spawns.some(s => Math.abs(s[0] - p[0]) < 7)) continue; m.spawns.push(p); break;
+  }
+  m.save();
+}
+
+// =====================================================================
+// PLATEFORME PÉTROLIÈRE : un délire industriel dystopique. Plateforme rouillée au milieu d'une mer noire, sous un ciel de
+// smog : pont principal, pont inférieur, pont des réservoirs, quartiers d'habitation avec héliport, tour de forage, torchère
+// en feu, grues, passerelle vers une plateforme satellite. La mer est mortelle.
+// =====================================================================
+function plateforme() {
+  const m = new MapBuilder({ id: "plateforme", name: "Plateforme pétrolière", desc: "Plateforme rouillée au milieu d'une mer noire : passerelles, torchère en feu, tour de forage et smog. Ne tombe pas.", half: 62, seed: 6660,
+    theme: { skyColor: "1c1714", fog: "2a221c", fogNear: 30, fogFar: 175, sun: 1.25, sunElev: 11, sunAz: 250, sunColor: "ff8a4a", turbidity: 18, rayleigh: 3, hemi: 0.72, hemiSky: "8a5a3a", hemiGround: "141210",
+      envIntensity: 0.28, ground: "sea", outside: "sea", noPoles: true, hideWalls: true, apoc: true, ash: true, lightning: true,
+      flares: [[54, 31, -2, 2.4], [-150, 22, 120, 1.4], [170, 18, -90, 1.2]], booms: [[25.5, 9.2, -2, 54, 29.2, -2]] } });
+  m.noEnrich = true; m.killY = 3; m.killName = "La mer";
+  const D = 9, RUST = "6a4a32", YEL = "c8a02a";
+  const rail = (x0, z0, x1, z1, y) => m.box(x0, y, z0, x1, y + 1.1, z1, "fence", "metal", false, { color: YEL });
+  // jambes de la plateforme et entretoises (sous les ponts)
+  for (const [x, z] of [[-21, -17], [21, -17], [-21, 17], [21, 17]]) { m.cylBox(x, z, 2.4, 0, D - 0.4, "metal"); m.deco({ type: "cyl", look: "paint", color: "7a5a2a", x, z, r: 2.4, y0: -2, y1: D - 0.4, seg: 18 }); m.deco({ type: "cyl", look: "hazard", x, z, r: 2.45, y0: 0.2, y1: 1.4, seg: 18 }); }
+  for (const z of [-17, 17]) m.deco({ look: "metalSheet", color: RUST, min: [-21, 4.2, z - 0.4], max: [21, 5, z + 0.4] });
+  for (const x of [-21, 21]) m.deco({ look: "metalSheet", color: RUST, min: [x - 0.4, 4.2, -17], max: [x + 0.4, 5, 17] });
+  // pont principal (et garde-corps, ouverts aux escaliers et à la passerelle)
+  m.box(-26, D - 0.4, -22, 26, D, 22, "metalSheet", "metal", true, { color: "4a4640" });
+  rail(-26, -22, -16, -21.9, D); rail(-11, -22, 26, -21.9, D); rail(-26, 21.9, -3, 22, D); rail(3, 21.9, 26, 22, D); rail(-26, -22, -25.9, 22, D); rail(25.9, -22, 26, 22, D);
+  // pont inférieur au sud (escalier depuis le pont principal)
+  m.box(-26, 4.1, -38, -2, 4.5, -22, "metalSheet", "metal", true, { color: "3e3a34" });
+  rail(-26, -38, -2, -37.9, 4.5); rail(-26, -38, -25.9, -22, 4.5); rail(-2.1, -38, -2, -22, 4.5);
+  m.steps(-16, -22 - Math.ceil(4.5 / 0.3) * 0.36, "z", 1, 4.5, 4.5, 1.6, "metalSheet", "metal");
+  for (const [x, z] of [[-24, -36], [-4, -36]]) { m.cylBox(x, z, 0.8, 0, 4.1, "metal"); m.deco({ type: "cyl", look: "paint", color: "7a5a2a", x, z, r: 0.8, y0: -2, y1: 4.1, seg: 12 }); }
+  m.box(-18, 4.5, -34, -8, 6.0, -30, "metalSheet", "metal", true, { color: "5a5e64" }); m.box(-24, 4.5, -28, -20, 7.1, -24, "metalSheet", "metal", true, { color: "8a2a22" }); // pompes, armoire
+  m.sign(-23.9, 5.5, -28.05, -20.1, 6.6, -28.02, "POMPE 3", "e8c020");
+  m.spots.push([-12, 4.5, -26], [-6, 4.5, -34], [-22, 4.5, -34]);
+  // pont des réservoirs (en hauteur, au nord-ouest), escalier, réservoirs avec échelles
+  m.box(-26, 14.6, -6, -8, 15, 21.9, "metalSheet", "metal", true, { color: "4a4640" });
+  for (const [x, z] of [[-25.5, -5.5], [-8.5, -5.5], [-25.5, 21.4], [-8.5, 21.4]]) m.box(x - 0.3, D, z - 0.3, x + 0.3, 14.6, z + 0.3, "metalSheet", "metal", false, { color: RUST });
+  rail(-26, -6, -14, -5.9, 15); rail(-26, 21.8, -8, 21.9, 15); rail(-8.1, -6, -8, 16.5, 15);
+  m.steps(-8 + Math.ceil(6 / 0.3) * 0.36, 17, "x", -1, D, 6, 1.6, "metalSheet", "metal");
+  for (const [x, z] of [[-20, 2], [-20, 13]]) { m.cylBox(x, z, 2.6, 15, 21, "metal"); m.deco({ type: "cyl", look: "paint", color: "9a9488", x, z, r: 2.6, y0: 15, y1: 21, seg: 20 }); m.deco({ type: "sphere", look: "paint", color: "9a9488", x, y: 21, z, r: 2.6, sy: 0.3 }); m.ladder(x + 2.6, z, 1, 0, 15, 21.5); m.spots.push([x, 21.6, z]); }
+  m.spots.push([-14, 15, 6], [-12, 15, 18]);
+  // quartiers d'habitation sur le pont (3 étages), héliport sur le toit
+  const mk = m.mark();
+  m.building({ x0: 6, z0: -20, x1: 24, z1: -6, floors: 3, fh: 3, look: "paint", color: "b8b0a0", doors: [{ side: "n", at: 0.3 }, { side: "w", at: 0.5 }], furnish: "office", roofAccess: true });
+  m.liftSince(mk, D);
+  m.deco({ type: "cyl", look: "paint", color: "2a2a2e", x: 15, z: -13, r: 6, y0: D + 9.02, y1: D + 9.05, seg: 32 }); m.deco({ type: "cyl", look: "paint", color: "e8c020", x: 15, z: -13, r: 5.3, y0: D + 9.05, y1: D + 9.07, seg: 32 });
+  m.deco({ look: "paint", color: "e8e8e0", min: [13.2, D + 9.07, -15.5], max: [13.9, D + 9.09, -10.5] }); m.deco({ look: "paint", color: "e8e8e0", min: [16.1, D + 9.07, -15.5], max: [16.8, D + 9.09, -10.5] }); m.deco({ look: "paint", color: "e8e8e0", min: [13.9, D + 9.07, -13.35], max: [16.1, D + 9.09, -12.65] });
+  m.sign(6.5, D + 2.3, -5.96, 14, D + 2.9, -5.93, "LOGEMENTS · CONSORTIUM PETRA", "c83a2a");
+  // tour de forage (treillis), plancher de forage, deux paliers et échelle intérieure
+  const DX = -2, DZ = 10; m.box(DX - 4.5, D, DZ - 4.5, DX + 4.5, D + 1.2, DZ + 4.5, "metalSheet", "metal", true, { color: "3a3a3e" });
+  m.steps(DX - 4.5 - 4 * 0.36, DZ - 1, "x", 1, D, 1.2, 1.6, "metalSheet", "metal");
+  for (const [dx, dz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) m.box(DX + dx - 0.25, D + 1.2, DZ + dz - 0.25, DX + dx + 0.25, 42, DZ + dz + 0.25, "metalSheet", "metal", false, { color: YEL });
+  for (let y = D + 5; y < 42; y += 4) { m.deco({ look: "metalSheet", color: YEL, min: [DX - 3, y, DZ - 3.1], max: [DX + 3, y + 0.2, DZ - 2.9] }); m.deco({ look: "metalSheet", color: YEL, min: [DX - 3, y, DZ + 2.9], max: [DX + 3, y + 0.2, DZ + 3.1] }); m.deco({ look: "metalSheet", color: YEL, min: [DX - 3.1, y, DZ - 3], max: [DX - 2.9, y + 0.2, DZ + 3] }); m.deco({ look: "metalSheet", color: YEL, min: [DX + 2.9, y, DZ - 3], max: [DX + 3.1, y + 0.2, DZ + 3] }); }
+  for (const y of [22, 32]) { m.box(DX - 2.8, y - 0.2, DZ - 2.8, DX + 2.8, y, DZ + 2.8, "fence", "metal", true, { color: "6a6e74" }); m.spots.push([DX, y, DZ - 1.5]); }
+  m.box(DX + 2.9, D + 1.2, DZ + 1.0, DX + 3.0, 32, DZ + 2.2, "metalSheet", "metal", false, { color: YEL }); m.ladder(DX + 3.0, DZ + 1.6, 1, 0, D + 1.2, 32);
+  m.deco({ look: "paint", color: "2a2a2e", min: [DX - 2, 42, DZ - 2], max: [DX + 2, 43.5, DZ + 2] }); m.deco({ type: "sphere", look: "light", color: "ff2a1a", x: DX, y: 44, z: DZ, r: 0.35 });
+  m.deco({ type: "cyl", look: "metalSheet", color: "4a4a4e", x: DX, z: DZ, r: 0.25, y0: D + 1.2, y1: 30, seg: 8 }); // train de tiges
+  m.spots.push([DX + 1.5, D + 1.2, DZ + 1.5]);
+  // torchère : bras en treillis au-dessus de la mer et flamme (dessinée par le jeu, voir theme.flares)
+  m.deco({ type: "cyl", look: "metalSheet", color: "3a3230", x: 54, z: -2, r: 0.7, y0: 29, y1: 31, seg: 12 });
+  // grues sur piédestal
+  for (const [x, z, dir] of [[21, 17, -1], [-22, -17.5, 1]]) {
+    m.cylBox(x, z, 1.3, D, D + 7, "metal"); m.deco({ type: "cyl", look: "paint", color: YEL, x, z, r: 1.3, y0: D, y1: D + 7, seg: 16 });
+    m.box(x - 2, D + 7, z - 1.6, x + 2, D + 9.6, z + 1.6, "paint", "metal", true, { color: YEL }); m.ladder(x + 2 * dir, z, dir, 0, D, D + 9.6);
+    m.deco({ look: "paint", color: YEL, min: [Math.min(x, x + dir * 26) , D + 9.6, z - 0.4], max: [Math.max(x, x + dir * 26), D + 10.4, z + 0.4] });
+    m.deco({ type: "sphere", look: "light", color: "ff2a1a", x: x + dir * 26, y: D + 10.6, z, r: 0.25 }); m.spots.push([x, D + 9.6, z]);
+  }
+  // conteneurs, tuyauteries, caisses, bidons sur le pont principal
+  for (const [x0, z0, x1, z1, col, h] of [[-4, -20, 2, -17.5, "2f5f8a", 2.59], [-4, -17.5, 2, -15, "9c2f24", 2.59], [-4, -20, 2, -17.5, "6d6f73", 5.18], [10, 2, 22.2, 4.44, "2e6b45", 2.59], [10, 6, 16, 8.44, "b5762a", 2.59]])
+    m.box(x0, D + (h > 2.6 ? 2.59 : 0), z0, x1, D + h, z1, "metalSheet", "metal", true, { color: col });
+  m.ladder(2, -18.75, 1, 0, D, D + 5.18); m.spots.push([-1, D + 5.18, -18.7], [16, D + 2.59, 3.2]);
+  for (const z of [-3.5, -1.5]) { m.cylBoxLying(-6, D + 0.55, z, 0.5, 26, "x", "metal"); m.deco({ type: "cyl", look: "paint", color: z < -2 ? "8a2a22" : "5a5e64", x: -6, y: D + 0.55, z, r: 0.5, len: 26, axis: "x", seg: 12 }); }
+  for (const [x, z, l] of [[8, 14, 0], [9.2, 14, 0], [8.6, 14, 1], [-24, 16, 0], [-22.8, 16, 0], [22, -2, 0], [12, 19, 0], [12, 17.8, 0]]) m.crate(x, z, (D + l * 1.1) / 1.1);
+  for (const [x, z] of [[4, 18], [5, 18.8], [-24.5, 8], [24.5, 12], [-10, -20.5]]) m.barrels.push({ id: "g" + (++m.ng), x, z, y: D });
+  for (const [x, z, ax] of [[-14, -12, true], [18, 12, false]]) m.barriers.push({ id: "b" + (++m.nb), x, z, alongX: ax, y: D });
+  m.sign(-25.95, D + 1.6, -4, -25.92, D + 2.6, 4, "DANGER · GAZ INFLAMMABLE", "e8c020");
+  // passerelle vers la plateforme satellite (au nord) et la plateforme
+  m.box(-1.6, D - 0.3, 22, 1.6, D, 34, "fence", "metal", true, { color: "6a6e74" }); rail(-1.7, 22, -1.6, 34, D); rail(1.6, 22, 1.7, 34, D);
+  m.box(-11, D - 0.4, 34, 11, D, 47, "metalSheet", "metal", true, { color: "4a4640" });
+  rail(-11, 46.9, 11, 47, D); rail(-11, 34, -1.7, 34.1, D); rail(1.7, 34, 11, 34.1, D); rail(-11, 34, -10.9, 47, D); rail(10.9, 34, 11, 47, D);
+  for (const [x, z] of [[-9, 36], [9, 36], [-9, 45], [9, 45]]) { m.cylBox(x, z, 1, 0, D - 0.4, "metal"); m.deco({ type: "cyl", look: "paint", color: "7a5a2a", x, z, r: 1, y0: -2, y1: D - 0.4, seg: 12 }); }
+  const mk2 = m.mark(); m.building({ x0: -9, z0: 39, x1: -1, z1: 46, floors: 1, fh: 3.2, look: "metalSheet", color: "8a96a0", doors: [{ side: "s", at: 0.5 }, { side: "e", at: 0.5 }], roofAccess: true }); m.liftSince(mk2, D);
+  m.box(3, D, 40, 7, D + 2.2, 44, "metalSheet", "metal", true, { color: "8a2a22" }); m.deco({ type: "cyl", look: "metalSheet", color: "5a5e64", x: 5, z: 42, r: 0.5, y0: D + 2.2, y1: D + 4.5, seg: 10 }); // tête de puits
+  m.spots.push([5, D + 2.2, 42], [8, D, 37], [-5, D + 3.2, 42]);
+  // projecteurs et feux d'obstacle rouges
+  m.lights.push({ x: 0, y: D + 8, z: 0, i: 30, d: 34, c: "ffd8a0" }, { x: 15, y: D + 11, z: -13, i: 16, d: 18, c: "ffe2c0" }, { x: 0, y: D + 6, z: 40, i: 14, d: 16, c: "ffc890" });
+  for (const [x, y, z] of [[-26, D + 1.2, -22], [26, D + 1.2, -22], [-26, D + 1.2, 22], [26, D + 1.2, 22], [6, D + 9.2, -20], [24, D + 9.2, -6]]) m.deco({ type: "sphere", look: "light", color: "ff2a1a", x, y, z, r: 0.18 });
+  // apparitions : ponts, réservoirs, quartiers, satellite
+  for (const p of [[-20, D, -14], [-10, D, -8], [0, D, -10], [8, D, 0], [20, D, 8], [-18, D, 10], [-6, D, 18], [18, D, 18], [-20, 15, 8], [-14, 15, 18], [-14, 4.5, -32], [-6, 4.5, -26], [0, D, 40], [-6, D, 36], [8, D, 45], [12, D + 3, -10], [20, D + 6, -16], [14, D + 9, -9]]) m.spawns.push(p);
+  m.save();
+}
+
 fs.mkdirSync(OUT, { recursive: true });
 const only = process.argv.slice(2);
-const ALL = { forest, mall, city, village, nuclear, airport, nightParking, war, postApo, cemetery, farm, harbor, construction, decharge };
+const ALL = { forest, mall, city, village, nuclear, airport, nightParking, war, postApo, cemetery, farm, harbor, construction, decharge, lune, train, plateforme };
 for (const [k, f] of Object.entries(ALL)) if (!only.length || only.includes(k)) f();

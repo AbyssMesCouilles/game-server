@@ -15,9 +15,9 @@ function build(id, M) {
   for (const [x, z, long, ax, lvl] of M.containers || []) { const len = long ? 12.19 : 6.06; add(x, lvl * CH, z, ax ? len : 2.44, CH, ax ? 2.44 : len, "metal"); }
   for (const b of M.boxes || []) boxes.push({ min: b.min, max: b.max, mat: b.mat, pass: !!b.pass });
   for (const c of M.crates || []) add(c.x, c.lvl * 1.1, c.z, 1.1, 1.1, 1.1, "wood", { id: c.id });
-  for (const b of M.barriers || []) add(b.x, 0, b.z, b.alongX ? 3.6 : 0.7, 0.9, b.alongX ? 0.7 : 3.6, "concrete", { id: b.id });
-  for (const g of M.barrels || []) add(g.x, 0, g.z, 0.6, 0.92, 0.6, "metal", { id: g.id });
-  for (const d of M.doors || []) add(d.x, 0, d.z, d.ax === "x" ? d.w : 0.12, d.h, d.ax === "x" ? 0.12 : d.w, "wood", { id: d.id, door: true }); // fermée : bloque (ouverte : « morte »)
+  for (const b of M.barriers || []) add(b.x, b.y || 0, b.z, b.alongX ? 3.6 : 0.7, 0.9, b.alongX ? 0.7 : 3.6, "concrete", { id: b.id });
+  for (const g of M.barrels || []) add(g.x, g.y || 0, g.z, 0.6, 0.92, 0.6, "metal", { id: g.id });
+  for (const d of M.doors || []) add(d.x, d.y || 0, d.z, d.ax === "x" ? d.w : 0.12, d.h, d.ax === "x" ? 0.12 : d.w, "wood", { id: d.id, door: true }); // fermée : bloque (ouverte : « morte »)
   const holes = M.holes || [];
   index(boxes, H + T + 1);
   return {
@@ -67,4 +67,4 @@ for (const f of fs.readdirSync(DIR).filter(f => f.endsWith(".json") && !f.includ
 }
 console.log("Cartes chargées :", [...maps.keys()].join(", "));
 
-module.exports = { get: id => maps.get(id) || maps.get("conteneur"), list: () => [...maps.values()].filter(m => !m.data.mode).map(m => ({ id: m.id, name: m.name, desc: m.data.desc || "" })) }; // cartes réservées à un mode (Décharge) : pas dans les votes ni le Playground
+module.exports = { get: id => maps.get(id) || maps.get("conteneur"), list: () => [...maps.values()].filter(m => !m.data.mode).map(m => ({ id: m.id, name: m.name, desc: m.data.desc || "", ...(m.data.theme?.noVariants ? { noVariants: m.data.theme.noVariants } : {}) })) }; // cartes réservées à un mode (Décharge) : pas dans les votes ni le Playground

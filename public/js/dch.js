@@ -17,7 +17,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
 const fmt = n => Math.round(n || 0).toLocaleString("fr-FR");
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const KILL_ICON = { lava: "🌋", kick: "🦶", turret: "🔧", zclaw: "🧟", zbite: "🦷", zpunch: "👊", zsmash: "💢", zstomp: "💥", zcharge: "🐗", zarrow: "🏹", zcrush: "🦶", zpeck: "🐦", zboom: "💥", zthrown: "🗿", zacid: "🧪", zfire: "🔥" };
+const KILL_ICON = { void: "🕳️", lava: "🌋", kick: "🦶", turret: "🔧", zclaw: "🧟", zbite: "🦷", zpunch: "👊", zsmash: "💢", zstomp: "💥", zcharge: "🐗", zarrow: "🏹", zcrush: "🦶", zpeck: "🐦", zboom: "💥", zthrown: "🗿", zacid: "🧪", zfire: "🔥" };
 export { KILL_ICON };
 const ATK_DUR = { claw: 0.75, punch: 0.95, bite: 0.6, smash: 1.1, stomp: 1.25, peck: 0.5 };
 /** Plaque au-dessus de chaque zombie : icône et couleur du type. */

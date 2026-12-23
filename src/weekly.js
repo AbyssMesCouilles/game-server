@@ -48,7 +48,9 @@ for (const [k, w] of Object.entries(S.W)) {
   add("h_" + k, "healsW." + k, w.name, n => `Utilise ${n} fois : ${w.name}.`, rare ? [1, 2, 3] : w.stack > 4 ? [6, 12, 25] : [3, 6, 12]);
 }
 // cartes (parties et éliminations sur une carte donnée)
-for (const m of maps.list()) {
+// cartes d'origine seulement : ajouter une carte ne doit pas rebattre le catalogue des semaines (ni les quêtes en cours)
+const WEEKLY_MAPS = new Set(["airport", "cemetery", "city", "construction", "conteneur", "farm", "forest", "harbor", "mall", "nightparking", "nuclear", "postapo", "village", "war"]);
+for (const m of maps.list().filter(x => WEEKLY_MAPS.has(x.id))) {
   add("mg_" + m.id, "mapGames." + m.id, "Voyageur", n => `Joue ${n} partie${n > 1 ? "s" : ""} sur la carte ${m.name}.`, [1, 3, 5]);
   add("mk_" + m.id, "mapKills." + m.id, "Terrain conquis", n => `Fais ${pl(n, "élimination")} sur la carte ${m.name}.`, [5, 12, 25]);
 }
