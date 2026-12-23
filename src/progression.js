@@ -136,6 +136,7 @@ function record(acc, ev, d = {}) {
     case "zwave": inc(st, "zwaves"); addXp(acc, d.xp || 50, "zwave", news); break;
     case "zmeat": inc(st, "zmeat"); break;
     case "zbar": inc(st, "zbars"); break;
+    case "deploy": inc(st, "deploys"); st.deploysK ||= {}; inc(st.deploysK, d.kind || "?"); break;
   }
   news.push(...refresh(acc, Z_EVENTS.has(ev) ? zChecks : combatChecks.get(ev === "headshot" ? "headshots" : ev)), ...require("./shop").contracts(acc));
   for (const n of news) if (n.type === "quest" && n.id && n.id.startsWith("c_")) addXp(acc, X.contract, "contract", news); // contrats terminés
@@ -188,24 +189,34 @@ function refresh(acc, checks) {
 }
 /** Fin d'une partie de Décharge : record, niveau suivant débloqué (un seul à la fois), XP de la première victoire,
  *  récompenses du niveau 5. Un joueur emmené plus loin par son groupe ne débloque que le niveau qu'il devait faire. */
-function dchFinish(acc, { lvl, won, score, waves }) {
-  const news = [], res = { news, newBest: false, prev: 0, first: false, xp: 0, rewards: [], next: 0, unlockedInf: false, waveBest: false };
+function dchFinish(acc, { lvl, won, score, waves, extra, mut, wk }) {
+  const news = [], res = { news, newBest: false, prev: 0, first: false, again: false, xp: 0, rewards: [], next: 0, unlockedInf: false, waveBest: false, shards: 0, extraUnlocked: false };
   if (!acc) return res;
   ensure(acc);
-  const d = acc.decharge ||= { done: 0, best: {}, infWave: 0, clears: {} }; d.best ||= {}; d.clears ||= {};
-  const key = lvl ? String(lvl) : "inf";
+  const d = acc.decharge ||= { done: 0, best: {}, infWave: 0, clears: {} }; d.best ||= {}; d.clears ||= {}; d.xdone ||= []; d.meta ||= {};
+  const key = DCH.keyOf({ lvl, extra, mut: !!mut, wk });
   res.prev = d.best[key] || 0;
   if (score > res.prev) { d.best[key] = score; res.newBest = true; }
   if (!lvl) { if (waves > (d.infWave || 0)) { d.infWave = waves; res.waveBest = true; } acc.stats.zinfBest = Math.max(acc.stats.zinfBest || 0, waves); }
-  if (lvl && won) {
+  // éclats 💠 (améliorations permanentes de l'Atelier) : à chaque partie
+  res.shards = DCH.shardsOf({ lvl, won, waves, extra, mut }); d.shards = (d.shards || 0) + res.shards;
+  if (mut && won) { // mutation de la semaine : l'XP se gagne une fois par rotation (à nouveau la semaine suivante)
+    inc(acc.stats, "zmuts");
+    if (d.mutWk !== wk) { d.mutWk = wk; res.first = true; res.xp = DCH.MUT_XP; addXp(acc, res.xp, "zmut", news); } else res.again = true;
+  } else if (extra && won) { // niveau Extra : XP à la 1re victoire (moins qu'un niveau terminé la 1re fois)
+    inc(acc.stats, "zextras");
+    if (!d.xdone.includes(lvl)) { d.xdone.push(lvl); res.first = true; res.xp = Math.round(DCH.LEVELS[lvl - 1].xp * DCH.EXTRA_XP); addXp(acc, res.xp, "zextra", news); } else res.again = true;
+    acc.stats.zextraDone = d.xdone.length;
+  } else if (lvl && won) {
     d.clears[key] = (d.clears[key] || 0) + 1; inc(acc.stats, "zlevels");
     const cur = (d.done | 0) + 1; // le niveau que ce joueur devait faire
-    if (lvl >= cur && cur <= 5) {
-      d.done = cur; res.first = true; res.xp = DCH.LEVELS[cur - 1].xp; res.next = Math.min(5, cur + 1);
+    if (lvl >= cur && cur <= DCH.NLEVELS) {
+      d.done = cur; res.first = true; res.xp = DCH.LEVELS[cur - 1].xp; res.next = Math.min(DCH.NLEVELS, cur + 1); res.extraUnlocked = true;
       addXp(acc, res.xp, "zclear", news);
       if (cur === DCH.INF_UNLOCK) res.unlockedInf = true;
-      if (cur === 5) for (const r of DCH.REWARDS) if (grant(acc, r)) { res.rewards.push(r); news.push({ type: "dch", id: "dch_" + r.id, name: "Niveau 5 terminé", reward: { type: r.type, id: r.id, name: r.name } }); }
-    }
+      const rew = cur === 5 ? DCH.REWARDS : cur === 6 ? DCH.NIGHTMARE_REWARDS : [];
+      for (const r of rew) if (grant(acc, r)) { res.rewards.push(r); news.push({ type: "dch", id: "dch_" + r.id, name: cur === 6 ? "Cauchemar terminé" : "Niveau 5 terminé", reward: { type: r.type, id: r.id, name: r.name } }); }
+    } else res.again = true;
   }
   acc.stats.zdone = d.done | 0;
   news.push(...refresh(acc));
@@ -243,9 +254,11 @@ function resetSkills(acc) { ensure(acc); acc.skills.pts += SK.spent(acc.skills.l
 function publicData(acc) {
   ensure(acc);
   return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", coins: acc.coins || 0, contracts: require("./shop").contractView(acc), unlockedAt: acc.unlockedAt || {}, emoteSet: acc.emoteSet || null, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "",
-    loading: acc.loading || "default", emotePicks: acc.emotePicks || 0, pass: passView(acc), weekly: weeklyView(acc), skills: skillsView(acc), decharge: acc.decharge || { done: 0, best: {}, infWave: 0 } };
+    loading: acc.loading || "default", emotePicks: acc.emotePicks || 0, pass: passView(acc), weekly: weeklyView(acc), skills: skillsView(acc), decharge: acc.decharge || { done: 0, best: {}, infWave: 0 }, dchMut: mutView(acc) };
 }
 
+/** Mutation de la semaine : laquelle, jusqu'à quand, déjà gagnée dans cette rotation ? */
+function mutView(acc) { const W = weekNow(), m = DCH.mutationOf(W.wk); return { wk: W.wk, ends: W.ends, id: m.id, won: (acc?.decharge?.mutWk ?? -1) === W.wk }; }
 /** Équipe / retire un mod pour une arme (seulement s'il est débloqué et compatible). */
 function equipMod(acc, weapon, slot, modId) {
   ensure(acc);
@@ -266,4 +279,12 @@ const canEmote = (acc, id) => !QUEST_EMOTES.has(id) || !!acc?.unlocked?.emotes?.
 
 /** Profil public (vu par les autres joueurs). */
 function profileOf(acc) { ensure(acc); const st = acc.stats || {}; return { id: acc.id, name: acc.name, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "", skin: acc.skin, stats: { kills: st.kills || 0, games: st.games || 0, headshots: st.headshots || 0, bestStreak: st.bestStreak || 0 }, quests: (acc.quests || []).length }; }
-module.exports = { profileOf, PROFILE, PROG, ensure, record, refresh, publicData, equipMod, canEmote, passView, weeklyView, skillsView, raiseSkill, resetSkills, takeXpPops, grant, dchFinish };
+/** Atelier de la Décharge : achète le rang suivant d'une amélioration permanente avec les éclats. Renvoie une erreur ou null. */
+function buyMeta(acc, id) {
+  ensure(acc); const M = DCH.META_BY_ID[id]; if (!M) return "Amélioration inconnue.";
+  const d = acc.decharge ||= { done: 0, best: {}, infWave: 0, clears: {} }; d.meta ||= {};
+  const r = d.meta[id] | 0; if (r >= M.cost.length) return "Déjà au maximum.";
+  const cost = M.cost[r]; if ((d.shards || 0) < cost) return `Il te faut ${cost} éclats 💠.`;
+  d.shards -= cost; d.meta[id] = r + 1; accounts.save(acc); return null;
+}
+module.exports = { profileOf, PROFILE, PROG, ensure, record, refresh, publicData, equipMod, canEmote, passView, weeklyView, skillsView, raiseSkill, resetSkills, takeXpPops, grant, dchFinish, buyMeta, weekNow };

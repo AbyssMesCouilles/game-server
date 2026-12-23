@@ -35,6 +35,17 @@ const VOICE = { // grognements selon le type
   bullie: () => ({ f0: r(48, 62), f1: r(38, 48), len: r(1.0, 1.6), vowel: "o", rough: 0.7, vol: 0.7 }),
   boss: () => ({ f0: r(32, 40), f1: r(26, 32), len: r(1.4, 2.2), vowel: "o", rough: 1, vol: 0.9 }),
   archer: () => ({ f0: r(95, 130), f1: r(70, 95), len: r(0.7, 1.2), vowel: "u", rough: 0.9 }),
+  // zombies des niveaux Extra
+  dog: () => ({ f0: r(150, 210), f1: r(110, 150), len: r(0.35, 0.7), vowel: "e", rough: 1, vol: 0.45 }),
+  giant: () => ({ f0: r(34, 44), f1: r(26, 34), len: r(1.5, 2.3), vowel: "o", rough: 1, vol: 0.85 }),
+  burner: () => ({ f0: r(120, 160), f1: r(80, 110), len: r(0.8, 1.3), vowel: "a", rough: 1 }),
+  spitter: () => ({ f0: r(80, 105), f1: r(60, 80), len: r(0.9, 1.4), vowel: "u", rough: 0.95 }),
+  bloater: () => ({ f0: r(60, 80), f1: r(45, 60), len: r(1.0, 1.6), vowel: "o", rough: 0.6, vol: 0.55 }),
+  armored: () => ({ f0: r(70, 95), f1: r(55, 70), len: r(0.9, 1.4), vowel: "u", rough: 0.4, vol: 0.4 }),
+  screamer: () => ({ f0: r(220, 300), f1: r(160, 220), len: r(0.6, 1.0), vowel: "i", rough: 0.9 }),
+  burrower: () => ({ f0: r(95, 125), f1: r(70, 90), len: r(0.7, 1.1), vowel: "e", rough: 0.85 }),
+  mother: () => ({ f0: r(50, 62), f1: r(38, 48), len: r(1.3, 2.0), vowel: "a", rough: 0.8, vol: 0.8 }),
+  brood: () => ({ f0: r(320, 420), f1: r(260, 330), len: r(0.25, 0.45), vowel: "i", rough: 1, vol: 0.35 }),
 };
 
 /** Effet ponctuel. opts : vol, pan (spatialisation du jeu), type (zombie). */
@@ -57,6 +68,26 @@ P.zsfx = function (name, opts = {}) {
     case "burnScream": growl(dest, { f0: 260, f1: 120, len: 1.4, vowel: "a", vol: 0.5, rough: 1 }); this.noise({ dur: 1.4, vol: 0.2, type: "bandpass", f0: 900, q: 0.8, dest }); break;
     case "crush": this.noise({ dur: 0.3, vol: 0.6, type: "lowpass", f0: 900, f1: 120, dest }); this.tone({ f0: 90, f1: 40, dur: 0.25, vol: 0.4, dest }); break;
     case "megaHit": case "megaPunch": this.tone({ f0: 120, f1: 35, dur: 0.4, vol: 0.8, dest }); this.noise({ dur: 0.25, vol: 0.6, type: "lowpass", f0: 2500, f1: 200, dest }); this.noise({ dur: 0.9, vol: 0.18, type: "lowpass", f0: 600, dest: rv }); break;
+    // ---- zombies des niveaux Extra ----
+    case "bark": for (let i = 0; i < 2; i++) { growl(dest, { f0: r(260, 330), f1: r(160, 200), len: 0.14, vowel: "a", vol: 0.55, rough: 1, delay: i * r(0.16, 0.24) }); this.noise({ dur: 0.08, vol: 0.2, type: "bandpass", f0: 1200, q: 1.5, dest, delay: i * 0.2 }); } break;
+    case "zscream": growl(dest, { f0: 520, f1: 900, len: 1.3, vowel: "i", vol: 0.8, rough: 1 }); growl(dest, { f0: 380, f1: 700, len: 1.2, vowel: "e", vol: 0.45, rough: 1, delay: 0.05 }); this.noise({ dur: 1.3, vol: 0.28, type: "bandpass", f0: 3200, q: 2, dest }); this.noise({ dur: 1.6, vol: 0.2, type: "bandpass", f0: 1800, q: 1, dest: rv, delay: 0.1 }); break;
+    case "spit": this.noise({ dur: 0.5, vol: 0.25, type: "bandpass", f0: 300, f1: 900, q: 2, a: 0.25, dest }); this.noise({ dur: 0.14, vol: 0.45, type: "lowpass", f0: 1800, f1: 400, dest, delay: 0.45 }); growl(dest, { f0: 90, f1: 140, len: 0.5, vowel: "u", vol: 0.3, rough: 1 }); break;
+    case "splat": this.noise({ dur: 0.3, vol: 0.4, type: "lowpass", f0: 1100, f1: 200, dest }); this.noise({ dur: 0.9, vol: 0.12, type: "highpass", f0: 2500, a: 0.1, dest, delay: 0.1 }); break; // et ça grésille
+    case "fuse": this.noise({ dur: 0.7, vol: 0.3, type: "highpass", f0: 3500, f1: 6000, a: 0.05, dest }); growl(dest, { f0: 70, f1: 180, len: 0.7, vowel: "o", vol: 0.45, rough: 0.7 }); break;
+    case "zboom": this.tone({ f0: 95, f1: 30, dur: 0.6, vol: 0.85, dest }); this.noise({ dur: 0.5, vol: 0.7, type: "lowpass", f0: 1800, f1: 120, dest }); this.noise({ dur: 1.2, vol: 0.25, type: "lowpass", f0: 700, dest: rv }); for (let i = 0; i < 5; i++) this.noise({ dur: 0.06, vol: 0.15, type: "lowpass", f0: r(500, 900), dest, delay: r(0.3, 1) }); break;
+    case "dig": this.noise({ dur: 0.5, vol: 0.18, type: "lowpass", f0: 260, f1: 140, a: 0.1, dest }); for (let i = 0; i < 3; i++) this.noise({ dur: 0.05, vol: 0.08, type: "bandpass", f0: r(500, 1100), q: 2, dest, delay: r(0, 0.4) }); break;
+    case "emerge": this.noise({ dur: 0.6, vol: 0.5, type: "lowpass", f0: 900, f1: 150, dest }); this.tone({ f0: 80, f1: 40, dur: 0.3, vol: 0.4, dest }); growl(dest, { f0: 130, f1: 90, len: 0.6, vowel: "a", vol: 0.5, rough: 1, delay: 0.1 }); break;
+    case "grab": growl(dest, { f0: 48, f1: 36, len: 0.7, vowel: "o", vol: 0.7, rough: 1 }); this.noise({ dur: 0.15, vol: 0.3, type: "lowpass", f0: 800, dest }); break;
+    case "throw": this.noise({ dur: 0.35, vol: 0.35, type: "bandpass", f0: 500, f1: 1400, q: 1.2, dest }); growl(dest, { f0: 44, f1: 60, len: 0.5, vowel: "a", vol: 0.6, rough: 1 }); break;
+    case "land": this.noise({ dur: 0.25, vol: 0.5, type: "lowpass", f0: 700, f1: 120, dest }); this.tone({ f0: 90, f1: 40, dur: 0.2, vol: 0.4, dest }); break;
+    case "brood": this.noise({ dur: 0.5, vol: 0.5, type: "lowpass", f0: 900, f1: 150, dest }); for (let i = 0; i < 6; i++) growl(dest, { f0: r(380, 520), f1: r(300, 400), len: 0.18, vowel: "i", vol: 0.18, rough: 1, delay: 0.2 + i * r(0.05, 0.12) }); break;
+    case "ting": this.tone({ type: "triangle", f0: r(1800, 2600), f1: r(1200, 1600), dur: 0.12, vol: 0.18, dest }); this.tone({ f0: r(3400, 4200), dur: 0.06, vol: 0.06, dest }); break; // balle sur le blindage
+    case "tshot": this.noise({ dur: 0.07, vol: 0.32, type: "bandpass", f0: 2200, f1: 900, q: 0.9, dest }); this.tone({ type: "square", f0: 180, f1: 70, dur: 0.05, vol: 0.12, dest }); break;
+    case "tdeploy": for (let i = 0; i < 3; i++) clank(dest, t0 + i * 0.14, r(260, 380), 0.08, 0.3); this.tone({ type: "triangle", f0: 300, f1: 900, dur: 0.35, vol: 0.12, dest, delay: 0.42 }); break;
+    case "tempty": this.tone({ type: "square", f0: 900, dur: 0.05, vol: 0.06, dest }); this.tone({ type: "square", f0: 600, dur: 0.05, vol: 0.06, dest, delay: 0.08 }); break;
+    case "perk": this.tone({ type: "triangle", f0: 520, f1: 1040, dur: 0.22, vol: 0.2, dest }); this.tone({ type: "sine", f0: 1320, dur: 0.35, vol: 0.12, dest, delay: 0.12 }); this.noise({ dur: 0.4, vol: 0.08, type: "highpass", f0: 5000, dest: rv, delay: 0.1 }); break;
+    case "crowCaw": for (let i = 0; i < (opts.n || 2); i++) growl(dest, { f0: r(620, 820), f1: r(420, 560), len: r(0.18, 0.3), vowel: "a", vol: 0.32, rough: 1, delay: i * r(0.12, 0.3) }); break;
+    case "giantStep": this.tone({ f0: 52, f1: 26, dur: 0.4, vol: 0.45, dest }); this.noise({ dur: 0.22, vol: 0.2, type: "lowpass", f0: 260, dest }); break;
     case "punchWhiff": this.noise({ dur: 0.18, vol: 0.25, type: "bandpass", f0: 900, f1: 400, q: 1.2, dest }); break;
     case "zapDie": for (let i = 0; i < 8; i++) this.tone({ type: "square", f0: r(300, 1400), dur: 0.04, vol: 0.06, dest, delay: i * 0.08 }); break;
     case "bodyFall": this.noise({ dur: 0.18, vol: 0.35, type: "lowpass", f0: 500, f1: 120, dest }); this.tone({ f0: 70, f1: 40, dur: 0.15, vol: 0.2, dest }); break;

@@ -5,7 +5,7 @@ import D from "../../shared/decharge.js";
 import aim from "../../shared/aim.js";
 import { HordeClock, sampleZombie, recordZombie, readZombie } from "./hordeMotion.js";
 import S from "../../shared/stats.js";
-import { ZombieModel, poseHuman, posePig, Gore, Corpse, ST, LB, ZONES, hash, prewarmKits } from "./zombies.js";
+import { ZombieModel, CrowModel, poseHuman, posePig, Gore, Corpse, ST, LB, ZONES, hash, prewarmKits } from "./zombies.js";
 import { Arena } from "./arena.js";
 import { audio } from "./audio.js";
 import "./zaudio.js";
@@ -17,14 +17,19 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
 const fmt = n => Math.round(n || 0).toLocaleString("fr-FR");
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const KILL_ICON = { zclaw: "🧟", zbite: "🦷", zpunch: "👊", zsmash: "💢", zstomp: "💥", zcharge: "🐗", zarrow: "🏹", zcrush: "🦶" };
+const KILL_ICON = { zclaw: "🧟", zbite: "🦷", zpunch: "👊", zsmash: "💢", zstomp: "💥", zcharge: "🐗", zarrow: "🏹", zcrush: "🦶", zpeck: "🐦", zboom: "💥", zthrown: "🗿", zacid: "🧪", zfire: "🔥" };
 export { KILL_ICON };
-const ATK_DUR = { claw: 0.75, punch: 0.95, bite: 0.6, smash: 1.1, stomp: 1.25 };
+const ATK_DUR = { claw: 0.75, punch: 0.95, bite: 0.6, smash: 1.1, stomp: 1.25, peck: 0.5 };
 /** Plaque au-dessus de chaque zombie : icône et couleur du type. */
 const byLabel = (a, b) => a.lPri - b.lPri || a.lDist - b.lDist;
-const ZINFO = { walker: ["🧟", "#b8d48a"], starved: ["🍖", "#ffa14a"], sprinter: ["⚡", "#ff6a5a"], bullie: ["💪", "#ffc44a"], archer: ["🏹", "#7af0ff"], pig: ["🐗", "#ff9ac0"], boss: ["💀", "#ff4a2a"] };
+const ZINFO = { walker: ["🧟", "#b8d48a"], starved: ["🍖", "#ffa14a"], sprinter: ["⚡", "#ff6a5a"], bullie: ["💪", "#ffc44a"], archer: ["🏹", "#7af0ff"], pig: ["🐗", "#ff9ac0"], boss: ["💀", "#ff4a2a"],
+  dog: ["🐕", "#d8a070"], giant: ["🗿", "#ffd23a"], burner: ["🔥", "#ff8a2a"], spitter: ["🤮", "#b8ff3a"], bloater: ["💣", "#d8ff4a"], armored: ["🛡️", "#9fe8ff"], screamer: ["📢", "#e8f4ff"], burrower: ["⛏️", "#ffb84a"], mother: ["👹", "#d07aff"], brood: ["🐛", "#fff04a"], crows: ["🐦", "#ff6a5a"] };
+const BIG = new Set(["boss", "giant", "mother"]);
+export { ZINFO };
 
 const HIT_BONES = { hd: "head", tr: "chest", al: "foreL", ar: "foreR", ll: "shinL", lr: "shinR" };
+const TMPM = {};
+const RAR_PERK = ["commun", "rare", "épique"];
 export class HordeView {
   constructor(game) {
     this.g = game; this.room = game.room; this.scene = game.scene; this.fx = game.fx; this.S = this.room.state.dch;
@@ -32,13 +37,15 @@ export class HordeView {
     this.gore = new Gore(this.scene, this.fx); this.gore.lite = !!game.fx.lite;
     this.arena = new Arena(this.scene); this.arena.build(this.R(), this.S.bench || 1);
     if (game.world?.sun) game.world.sun.shadow.staticDirty = true; // ombres du décor fixe à refaire
-    prewarmKits();
+    prewarmKits(!!this.S.xt || this.S.mut === "invasion");
     // Les squelettes et les matériaux de la horde doivent passer sur le GPU
     // pendant le chargement, avant la première vague. Conserver le programme.
     this.preview = new ZombieModel("walker", 0);
     this.preview.root.position.y = -60;
     this.scene.add(this.preview.root);
     this.best = 0; this.c4 = 0; this.roidUntil = 0; this.bested = false; this.t = 0; this.screamT = 12; this.ended = false;
+    this.perks = {}; this.offer = null; this.acids = []; this.turrets = new Map(); this.mut = D.MUT_BY_ID[this.S.mut] || null; this.zScale = this.mut?.scale || 1;
+    if (this.mut?.fog && game.scene.fog) { this.fog0 = { near: game.scene.fog.near, far: game.scene.fog.far, color: game.scene.fog.color.getHex() }; game.scene.fog.near = 4; game.scene.fog.far = 30; game.scene.fog.color.setHex(0x8a9488); } // mutation « Brume »
     this.objMesh = null; this.objT = ""; this.objInfo = null; this.barPrev = [0, 0, 0]; this.barHitT = [0, 0, 0]; this.fxs = []; this.v3 = new THREE.Vector3();
     this.v = new THREE.Vector3(); this.v2 = new THREE.Vector3();
     this.dom = { hud: $("dchHud"), score: $("dchScore"), boss: $("dchBoss"), prompt: $("dchPrompt"), bench: $("dchBench"), end: $("dchEnd"), pops: $("dchPops"), roid: $("dchRoid") };
@@ -70,7 +77,7 @@ export class HordeView {
       const o = this.zs.get(id); if (o) { this.zs.delete(id); o.m.dispose(); } });
     room.onMessage("zh", m => this.onHit(m));
     room.onMessage("zk", m => this.onKill(m));
-    const setBest = m => { this.best = m.best || 0; this.bestWave = m.wave || 0; };
+    const setBest = m => { this.best = m.best || 0; this.bestWave = m.wave || 0; if (m.perks) { this.perks = m.perks; this.g.dchSpeed = 1 + 0.08 * (m.perks.speed || 0); } if (m.barK) this.barK = m.barK; };
     if (room.dchMe) setBest(room.dchMe);
     room.onMessage("dch:me", setBest);
     room.onMessage("dch:wave", m => {
@@ -124,24 +131,51 @@ export class HordeView {
         if (m.t === "crate" && info) { const at = new THREE.Vector3(info.x, 0.7, info.z); audio.zsfx?.("crateOpen", this.g.spatial(at)); this.fx.debris(at, new THREE.Vector3(1.1, 0.12, 0.8), new THREE.MeshStandardMaterial({ color: 0x7a5a32 }), at.clone().setY(0), 7); this.fx.dust(at, 8, 0x8a7a5a, 1); }
       } else { this.g.notice(`${O.icon} Objectif raté : ${O.name}`, "#ff8a5a"); audio.zsfx?.("objFail"); }
     });
+    room.onMessage("dch:big", m => { const T = D.ZT[D.ZI[m.t]]; if (T) { this.g.notice(`${ZINFO[m.t]?.[0] || "⚠️"} ${T.name} en approche !`, "#ffb84a"); audio.zsfx?.("bossWarn", { vol: 0.5 }); } });
+    room.onMessage("dch:zboom", m => {
+      const at = new THREE.Vector3(m.x, 0.6, m.z); this.fx.explosion(at.clone(), m.k === "volatile" ? "grenade" : "gas", 0);
+      if (m.k === "gas") this.fx.acidPatch?.(at.clone().setY(0.03), m.r * 0.55, 2.5);
+      audio.zsfx?.("zboom", this.g.spatial(at)); this.g.addTrauma(clamp(0.7 - at.distanceTo(this.g.pos) / (m.r * 5), 0, 0.6));
+    });
+    room.onMessage("dch:fuse", m => { const o = this.zs.get(m.id); if (o) { o.fuseT = performance.now(); audio.zsfx?.("fuse", this.g.spatial(o.m.root.position)); } });
+    room.onMessage("dch:scream", m => {
+      const o = this.zs.get(m.id); if (!o) return; const at = o.m.root.position;
+      audio.zsfx?.("zscream", this.g.spatial(at)); this.fx.explosion(at.clone().setY(1.5), "shock", 0); this.g.addTrauma(clamp(0.45 - at.distanceTo(this.g.pos) / 40, 0, 0.35));
+      if (m.n) this.g.notice(`📢 Le Hurleur enrage ${m.n} zombie${m.n > 1 ? "s" : ""} !`, "#ff6a5a");
+    });
+    room.onMessage("dch:grab", m => { const o = this.zs.get(m.g); if (o) audio.zsfx?.("grab", this.g.spatial(o.m.root.position)); });
+    room.onMessage("dch:throw", m => { const o = this.zs.get(m.g); if (o) audio.zsfx?.("throw", this.g.spatial(o.m.root.position)); });
+    room.onMessage("dch:land", m => { const at = new THREE.Vector3(m.x, 0.2, m.z); this.fx.dust(at, 10, 0x6a5a48, 1.4); audio.zsfx?.("land", this.g.spatial(at)); this.g.addTrauma(clamp(0.35 - at.distanceTo(this.g.pos) / 30, 0, 0.3)); });
+    room.onMessage("dch:emerge", m => { const at = new THREE.Vector3(m.x, 0.15, m.z); this.fx.dust(at, 16, 0x5a4830, 1.8); this.fx.debris(at, new THREE.Vector3(0.6, 0.2, 0.6), TMPM.dirt ||= new THREE.MeshStandardMaterial({ color: 0x4a3a28, roughness: 1 }), at.clone().setY(-0.5), 6); audio.zsfx?.("emerge", this.g.spatial(at)); });
+    room.onMessage("dch:spit", m => { const o = this.zs.get(m.id); if (o) audio.zsfx?.("spit", this.g.spatial(o.m.root.position)); });
+    room.onMessage("dch:acid", m => { this.fx.acidPatch?.(new THREE.Vector3(m.x, 0.03, m.z), m.r, m.ms / 1000); this.acids.push({ x: m.x, z: m.z, r: m.r, until: performance.now() + m.ms }); });
+    room.onMessage("dch:brood", m => { const at = new THREE.Vector3(m.x, 0.6, m.z); this.gore.burst(at, null, 10, 4, 0x5a2a4a); audio.zsfx?.("brood", this.g.spatial(at)); });
+    room.onMessage("dch:perks", m => this.showPerks(m));
+    room.onMessage("dch:perk", m => { this.perks = m.perks || this.perks; this.hidePerks(); const P = D.PERK_BY_ID[m.id]; if (P) { this.g.notice(`${P.icon} Atout : ${P.name} — ${P.desc}`, "#ffd84a"); audio.zsfx?.("perk"); } if (m.id === "speed") this.g.dchSpeed = 1 + 0.08 * (this.perks.speed || 0); });
+    room.onMessage("dch:perkall", m => { const P = D.PERK_BY_ID[m.id]; if (P) this.g.notice(`${P.icon} ${esc(m.name)} prend l'atout ${P.name}`, "#c8b07a"); });
+    room.onMessage("dch:tshot", m => this.turretShot(m));
+    room.onMessage("dch:refilled", () => { this.g.notice("🔧 Tourelle rechargée !", "#4fff8a"); audio.zsfx?.("tdeploy"); this.renderBench(true); });
     room.onMessage("dch:flee", m => { const at = new THREE.Vector3(m.x, 1, m.z); this.fx.sparks(at, 24, 0xffd84a, 5); this.fx.dust(at.clone().setY(0.2), 6, 0xc8a84a, 1.2); audio.zsfx?.("goldFlee", this.g.spatial(at)); this.g.notice("✨ Le zombie doré s'est enfui…", "#ffd84a"); });
   }
 
   // ---------------- zombies ----------------
   add(z, id) {
     if (z.st === ST.DEAD || !z.hp) return;
-    const T = D.ZT[z.t] || D.ZT[0], m = new ZombieModel(T.id, hash(id));
+    const T = D.ZT[z.t] || D.ZT[0], m = T.fly ? new CrowModel(hash(id)) : new ZombieModel(T.id, hash(id));
     const initial = readZombie(z, {});
     m.root.position.set(initial.x, initial.y, initial.z); m.root.rotation.y = initial.ry; this.scene.add(m.root);
+    if (this.zScale !== 1) m.root.scale.setScalar(this.zScale);
     const o = { id, s: z, m, T, samples: [], target: m.root.position.clone(), A: { t: Math.random() * 10, phase: Math.random() * 6, speed: 0, st: z.st, k: 0, seed: (hash(id) % 1000) / 1000, atkT: -1, atkDur: 0.8, atkKind: "claw", flinch: 0, fx: 0, fz: 0 },
       lastAs: z.as, lastSt: z.st, stT: 0, groanT: 2 + Math.random() * 6, idx: hash(id) % 3, acc: (hash(id) % 13) / (13 * 144), lb: 0, stepPh: 0 };
     if (z.lb) { m.setLost(z.lb); o.lb = z.lb; }
     if (z.st === ST.RISE) { this.fx.dust(m.root.position.clone().setY(0.1), 6, 0x4a3a2a, 1.2); audio.zsfx?.("rise", this.g.spatial(m.root.position)); }
+    if (T.fly) audio.zsfx?.("crowCaw", { ...this.g.spatial(m.root.position), n: 3 });
+    if (T.id === "dog") audio.zsfx?.("bark", this.g.spatial(m.root.position));
     this.zs.set(id, o);
     if (this.timeline.tick != null) recordZombie(o, this.timeline.tick);
   }
   onHit(a) {
-    const [id, zn, sev, dx, dz, amount, by, head] = a, o = this.zs.get(id);
+    const [id, zn, sev, dx, dz, amount, by, head, flags = 0] = a, o = this.zs.get(id);
     // Un tir létal peut arriver avant le premier état du zombie.
     if (by === this.g.sid) {
       if (o) o.hitT = performance.now(); // son étiquette reste affichée quelques secondes
@@ -152,7 +186,10 @@ export class HordeView {
     if (!o) return;
     const dir = this.v2.set(dx / 100, 0, dz / 100), zone = ZONES[zn] || "tr", m = o.m;
     const at = m.bonePos(m.kit.human ? HIT_BONES[zone] : zone === "hd" ? "head" : "body", this.v);
-    this.gore.ichor(at, dir, head ? 10 : 6, 2.4);
+    if (flags & 1) { this.fx.sparks(at.clone(), 5, 0xfff0c0, 4); audio.zsfx?.("ting", by === this.g.sid ? { vol: 0.7 } : this.g.spatial(at)); } // la balle ricoche sur le blindage
+    else if (o.T.fly) this.fx.feathers?.(at.clone(), 4);
+    else this.gore.ichor(at, dir, head ? 10 : 6, 2.4);
+    if ((flags & 2) && by === this.g.sid) this.critPop();
     o.A.flinch = Math.min(1, 0.45 + amount / 60); o.A.fHead = !!head;
     const ry = m.root.rotation.y; o.A.fx = dir.x * Math.sin(ry) + dir.z * Math.cos(ry); o.A.fz = dir.x * Math.cos(ry) - dir.z * Math.sin(ry);
     if (sev) { // membre arraché : il vole, un moignon apparaît
@@ -172,6 +209,7 @@ export class HordeView {
     this.labels.get("z" + d.i)?.remove(); this.labels.delete("z" + d.i);
     const m = o.m; m.root.visible = true; // lancer la chute depuis la pose affichée
     if (d.how === undefined) d.how = d.h;
+    if (o.T.fly) { m.scatter(this.gore, new THREE.Vector3(d.dx || 0, 0, d.dz || 0)); this.fx.feathers?.(m.bonePos("c", new THREE.Vector3()), 26); audio.zsfx?.("crowCaw", { ...this.g.spatial(m.root.position), n: 4 }); m.dispose(); return; }
     const c = new Corpse(m, d.h, d, this.gore, this);
     this.corpses.push(c); if (this.corpses.length > 16) { const old = this.corpses.shift(); old.m.dispose(); }
     const sp = this.g.spatial(m.root.position);
@@ -179,6 +217,7 @@ export class HordeView {
     if (o.T.boss) { this.g.addTrauma(0.7); }
     if (d.by === this.g.sid && ["headflip", "blast", "burst", "halve", "punch", "headpop"].includes(d.h)) { this.g.addTrauma(0.12); this.styleText(d.h); }
   }
+  critPop() { const el = document.createElement("div"); el.className = "dch-style crit"; el.textContent = "CRITIQUE !"; this.dom.pops.appendChild(el); setTimeout(() => el.remove(), 900); }
   styleText(how) { const t = { headflip: "SALTO !", blast: "EN PIÈCES !", burst: "PULVÉRISÉ !", halve: "COUPÉ EN DEUX !", punch: "K.O. !", headpop: "BOUM, LA TÊTE !" }[how]; if (!t || Math.random() < 0.55) return; const el = document.createElement("div"); el.className = "dch-style"; el.textContent = t; this.dom.pops.appendChild(el); setTimeout(() => el.remove(), 1100); }
   killPop(m) {
     const el = document.createElement("div"); el.className = "dch-pop" + (m.head ? " head" : "") + (m.t === "boss" ? " boss" : "");
@@ -207,7 +246,7 @@ export class HordeView {
       // Les plombs d'une même cartouche voient exactement la même pose.
       if (z.boxFrame !== this.g.frame) {
         z.boxFrame = this.g.frame;
-        z.box = aim.zombieBox(z.T, root.position, root.rotation.y, (z.lb & 3) === 3 || z.s.st === ST.KNOCK);
+        z.box = aim.zombieBox(z.T, root.position, root.rotation.y, (z.lb & 3) === 3 || z.s.st === ST.KNOCK, this.zScale);
       }
       const t = aim.rayBody(origin, dir, z.box);
       if (t != null && t < best) best = t;
@@ -218,8 +257,8 @@ export class HordeView {
   constrain(pos) {
     const R = this.R() - 0.55, r = Math.hypot(pos.x, pos.z); if (r > R) { pos.x *= R / r; pos.z *= R / r; }
     for (const z of this.zs.values()) {
-      if (z.s.st === ST.RISE || z.s.st === ST.DEAD) continue;
-      const p = z.m.root.position, min = (z.T.id === "boss" ? 1.0 : z.T.r * 0.75) + 0.3, dx = pos.x - p.x, dz = pos.z - p.z, d2 = dx * dx + dz * dz;
+      if (z.s.st === ST.RISE || z.s.st === ST.DEAD || z.s.st === ST.BURROW || z.T.fly) continue;
+      const p = z.m.root.position, min = (BIG.has(z.T.id) ? 1.0 : z.T.r * 0.75) * this.zScale + 0.3, dx = pos.x - p.x, dz = pos.z - p.z, d2 = dx * dx + dz * dz;
       if (d2 < min * min && d2 > 1e-6 && Math.abs(pos.y - p.y) < 1.6) { const d = Math.sqrt(d2), k = (min - d) / d; pos.x += dx * k; pos.z += dz * k; }
     }
     const [bx, bz] = D.benchPos(this.R()), ry = Math.atan2(-bx, -bz), lx = (pos.x - bx) * Math.cos(ry) - (pos.z - bz) * Math.sin(ry), lz = (pos.x - bx) * Math.sin(ry) + (pos.z - bz) * Math.cos(ry);
@@ -250,36 +289,45 @@ export class HordeView {
       sampleZombie(o, view, rdt);
       const sp = Math.hypot(root.position.x - before.x, root.position.z - before.z) / Math.max(rdt, 1e-3); A.speed += (sp - A.speed) * Math.min(1, dt * 8);
       if (s.lb & ~o.lb) { const newly = s.lb & ~o.lb; o.lb |= s.lb; m.setLost(newly); }
-      if (s.st !== o.lastSt) { o.lastSt = s.st; o.stT = 0; if (s.st === ST.RUN && o.T.id === "sprinter") audio.zsfx?.("shriek", g.spatial(root.position)); if (s.st === ST.WINDUP) audio.zsfx?.("pigSnort", g.spatial(root.position)); if (s.st === ST.CHARGE) audio.zsfx?.("pigCharge", g.spatial(root.position)); }
+      if (s.st !== o.lastSt) { o.lastSt = s.st; o.stT = 0; if (s.st === ST.RUN && o.T.id === "sprinter") audio.zsfx?.("shriek", g.spatial(root.position)); if (s.st === ST.WINDUP && o.T.id === "pig") audio.zsfx?.("pigSnort", g.spatial(root.position)); if (s.st === ST.CHARGE) audio.zsfx?.("pigCharge", g.spatial(root.position)); }
+      if (s.st === ST.BURROW) { // Fouisseur sous terre : le modèle est caché, une traînée de terre avance
+        root.visible = false; o.digT = (o.digT || 0) - dt;
+        if (o.digT <= 0) { o.digT = 0.11; this.fx.dust(this.v3.set(root.position.x, 0.08, root.position.z).clone(), 2, 0x5a4830, 0.7); o.digS = (o.digS || 0) - 1; if (o.digS <= 0) { o.digS = 5; audio.zsfx?.("dig", g.spatial(root.position)); } }
+        sampleZombie(o, view, rdt); continue;
+      }
       o.stT += dt;
       if (s.as !== o.lastAs) { // nouveau coup
         o.lastAs = s.as;
         if (s.st === ST.DRAW) { A.atkT = -1; audio.zsfx?.("bowDraw", g.spatial(root.position)); }
-        else { const kind = s.st === ST.STOMP ? "stomp" : (o.lb & 12) === 12 || (o.lb & 3) === 3 ? "bite" : o.T.id === "boss" ? "smash" : o.T.id === "bullie" ? "punch" : "claw"; A.atkKind = kind; A.atkDur = ATK_DUR[kind]; A.atkT = 0; audio.zsfx?.(o.T.id === "pig" ? "pigBite" : "zattack", { ...g.spatial(root.position), type: o.T.id }); }
+        else if (s.st === ST.THROW) A.atkT = -1;
+        else { const T = o.T, kind = s.st === ST.STOMP ? "stomp" : T.fly ? "peck" : T.quad || T.id === "brood" || (o.lb & 12) === 12 || (o.lb & 3) === 3 ? "bite" : BIG.has(T.id) ? "smash" : T.id === "bullie" ? "punch" : "claw"; A.atkKind = kind; A.atkDur = ATK_DUR[kind]; A.atkT = 0; audio.zsfx?.(T.id === "pig" ? "pigBite" : T.fly ? "crowCaw" : T.id === "dog" ? "bark" : "zattack", { ...g.spatial(root.position), type: T.id }); }
       }
       if (A.atkT >= 0) { A.atkT += dt; if (A.atkT > A.atkDur) A.atkT = -1; }
       A.flinch = Math.max(0, A.flinch - dt * 4);
       A.st = s.st; A.t += dt;
-      A.k = s.st === ST.RISE ? clamp((s.y + 1.7) / 1.7, 0, 1) : s.st === ST.DRAW ? clamp(o.stT / 1.0, 0, 1) : s.st === ST.ROAR ? clamp(o.stT / 0.6, 0, 1) : 0;
-      const cyc = o.T.id === "sprinter" ? 1.35 : o.T.id === "pig" ? (s.st === ST.CHARGE ? 1.6 : 2.2) : o.T.id === "boss" ? 0.62 : o.T.id === "bullie" ? 0.9 : 2.1;
+      A.k = s.st === ST.RISE ? clamp((s.y + 1.7) / 1.7, 0, 1) : s.st === ST.DRAW ? clamp(o.stT / (o.T.spit ? 0.95 : 1.0), 0, 1) : s.st === ST.ROAR ? clamp(o.stT / 0.6, 0, 1) : s.st === ST.THROW ? clamp(o.stT / 0.65, 0, 1) : s.st === ST.WINDUP ? clamp(o.stT / 0.7, 0, 1) : 0;
+      const id0 = o.T.id, cyc = id0 === "sprinter" ? 1.35 : id0 === "brood" ? 1.5 : id0 === "dog" ? 1.25 : id0 === "pig" ? (s.st === ST.CHARGE ? 1.6 : 2.2) : id0 === "boss" || id0 === "giant" ? 0.62 : id0 === "mother" ? 0.72 : id0 === "bullie" ? 0.9 : 2.1;
       const prevPh = A.phase; A.phase += Math.max(A.speed, s.st === ST.CHARGE ? 8 : 0.25) * dt * cyc * ((o.lb & 3) === 3 ? 2.2 : 1);
       // pas lourds du Démonteur / du Bullie
-      if ((o.T.id === "boss" || o.T.id === "bullie") && Math.floor(prevPh / Math.PI) !== Math.floor(A.phase / Math.PI) && A.speed > 0.5) { const spt = g.spatial(root.position); audio.zsfx?.(o.T.id === "boss" ? "bossStep" : "heavyStep", spt); if (o.T.id === "boss") g.addTrauma(clamp(0.22 - root.position.distanceTo(g.pos) / 90, 0, 0.2)); }
+      if ((BIG.has(id0) || id0 === "bullie") && Math.floor(prevPh / Math.PI) !== Math.floor(A.phase / Math.PI) && A.speed > 0.5) { const spt = g.spatial(root.position); audio.zsfx?.(id0 === "boss" ? "bossStep" : BIG.has(id0) ? "giantStep" : "heavyStep", spt); if (id0 === "boss" || id0 === "giant") g.addTrauma(clamp(0.18 - root.position.distanceTo(g.pos) / 90, 0, 0.16)); }
       // grognements
-      o.groanT -= dt; if (o.groanT <= 0) { o.groanT = (o.T.id === "boss" ? 3 : 4) + Math.random() * 7; const sp2 = g.spatial(root.position); if (sp2.vol > 0.04) audio.zsfx?.(s.st === ST.EAT ? "chomp" : "groan", { ...sp2, type: o.T.id }); }
-      if (s.fx & 1) { o.burnFx = (o.burnFx || 0) - dt; if (o.burnFx <= 0) { o.burnFx = 0.09; this.fx.fireOn(root.position, (o.lb & 3) === 3 ? 0.4 : o.T.h / 1.8); } }
+      o.groanT -= dt; if (o.groanT <= 0) { o.groanT = (BIG.has(id0) ? 3 : 4) + Math.random() * 7; const sp2 = g.spatial(root.position); if (sp2.vol > 0.04) audio.zsfx?.(o.T.fly ? "crowCaw" : id0 === "dog" ? "bark" : s.st === ST.EAT ? "chomp" : "groan", { ...sp2, type: id0 }); }
+      if (s.fx & 5) { o.burnFx = (o.burnFx || 0) - dt; if (o.burnFx <= 0) { o.burnFx = s.fx & 1 ? 0.09 : 0.16; if (root.visible) this.fx.fireOn(root.position, (o.lb & 3) === 3 ? 0.4 : o.T.h / 1.8); } } // en feu (brûlé, ou le Zombie en feu)
       // animation (pas hors de l'écran ; moins souvent au loin)
       sph.center.set(root.position.x, root.position.y + 1, root.position.z); sph.radius = o.T.id === "boss" ? 3 : 1.6;
       const vis = fr.intersectsSphere(sph); root.visible = vis; o.acc += dt;
       const d2 = root.position.distanceToSquared(cam), rate = d2 > 1600 ? 30 : d2 > 500 ? 45 : d2 > 100 ? 75 : 144;
       if (vis && o.acc >= 1 / rate) {
         const step = Math.min(o.acc, 0.1);
-        if (m.kit.human) poseHuman(m, A, step); else posePig(m, A, step);
+        m.kit.pose(m, A, step);
         o.acc = 0;
       }
       const gold = (s.fx & 2) !== 0; if (gold && !o.gold) { o.gold = true; m.mat.color.setRGB(1.55, 1.18, 0.34); m.mat.metalness = 0.75; m.mat.roughness = 0.28; }
       if (gold && vis) { o.goldT = (o.goldT || 0) - dt; if (o.goldT <= 0) { o.goldT = 0.12; this.fx.sparks(this.v3.set(root.position.x, root.position.y + 0.9 + Math.random() * 0.7, root.position.z), 2, 0xffd84a, 1.6); } }
-      m.mat.emissive.setRGB(A.flinch > 0.6 ? 0.25 : gold ? 0.3 : 0, A.flinch > 0.6 ? 0.04 : gold ? 0.2 : 0, gold ? 0.02 : 0);
+      const aura = (s.fx & 4) !== 0, rage = (s.fx & 8) !== 0, fuse = s.st === ST.WINDUP && o.T.boom ? (Math.sin(this.t * 30) > 0 ? 0.55 : 0.15) : 0;
+      const pulse = rage ? 0.12 + 0.08 * Math.sin(this.t * 9 + o.idx) : 0;
+      const ember = aura ? 0.11 + 0.05 * Math.sin(this.t * 13 + o.idx * 2.1) + 0.03 * Math.sin(this.t * 31 + o.idx) : 0; // braises qui palpitent (les fissures, elles, brillent)
+      m.mat.emissive.setRGB(A.flinch > 0.6 ? 0.25 : gold ? 0.3 : aura ? ember : fuse ? fuse * 0.6 : pulse, A.flinch > 0.6 ? 0.04 : gold ? 0.2 : aura ? ember * 0.3 : fuse, gold ? 0.02 : 0);
     }
     for (let i = this.corpses.length - 1; i >= 0; i--) if (!this.corpses[i].update(dt)) { this.corpses[i].m.dispose(); this.corpses.splice(i, 1); }
     this.gore.update(dt);
@@ -324,13 +372,13 @@ export class HordeView {
     const cand = this.labelCand ||= []; cand.length = 0;
     for (const o of this.zs.values()) {
       const s = o.s, root = o.m.root; if (!root.visible || (s.st === ST.RISE && s.y < -0.7)) continue;
-      const boss = !!o.T.boss, gold = (s.fx & 2) !== 0, max = boss || gold ? 70 : 32, d = root.position.distanceTo(cp); if (d > max) continue;
+      const boss = BIG.has(o.T.id), gold = (s.fx & 2) !== 0, max = boss || gold ? 70 : 32, d = root.position.distanceTo(cp); if (d > max) continue;
       o.lDist = d; o.lMax = max; o.lPri = boss || gold || o.T.id === "bullie" ? 0 : now - (o.hitT || 0) < 4000 ? 1 : 2; cand.push(o);
     }
     cand.sort(byLabel);
     for (let i = 0; i < cand.length && i < 16; i++) {
-      const o = cand[i], s = o.s, root = o.m.root, d = o.lDist, max = o.lMax, boss = !!o.T.boss, gold = (s.fx & 2) !== 0;
-      const crawl = (o.lb & 3) === 3, h = o.T.id === "pig" ? 1.3 : crawl ? 0.85 : o.T.h + (boss ? 0.5 : 0.32), [ic, col] = gold ? ["✨", "#ffd84a"] : ZINFO[o.T.id] || ZINFO.walker;
+      const o = cand[i], s = o.s, root = o.m.root, d = o.lDist, max = o.lMax, boss = BIG.has(o.T.id), gold = (s.fx & 2) !== 0;
+      const crawl = (o.lb & 3) === 3, h = (o.T.id === "pig" ? 1.3 : o.T.fly ? 2.75 : o.T.quad ? 1.05 : crawl ? 0.85 : o.T.h + (boss ? 0.5 : 0.32)) * this.zScale, [ic, col] = gold ? ["✨", "#ffd84a"] : ZINFO[o.T.id] || ZINFO.walker;
       const elite = boss || gold || o.T.id === "bullie";
       if (o.labelGold !== gold || !o.label) { o.labelGold = gold; o.label = `<div class="zp-n" style="color:${col}">${ic} ${gold ? "Zombie doré" : esc(o.T.name)}</div><div class="zp-b"><div></div></div>${elite ? `<span class="zp-hp"></span>` : ""}`; }
       if (!label("z" + o.id, this.v2.set(root.position.x, root.position.y + h, root.position.z), o.label, "zp" + (elite ? " elite" : "") + (gold ? " gold" : ""), clamp(1.3 - d / max, 0.4, 1))) continue;
@@ -348,6 +396,12 @@ export class HordeView {
       if (b.hp < this.barPrev[i]) this.barHitT[i] = now; this.barPrev[i] = b.hp;
       const gp = D.gatePos(i, this.R()), k = b.hp / Math.max(1, b.mhp), cls = "bar " + (k < 0.3 ? "crit" : k < 0.6 ? "warn" : "ok") + (now - this.barHitT[i] < 240 ? " hit" : "");
       label("b" + i, this.v2.set(gp[0], 1.6, gp[1]), `<div class="bl-n">🪵 Rambarde ${D.ARENA.gateNames[i]}</div><div class="b3"><div style="width:${Math.round(k * 100)}%"></div></div><span>${fmt(b.hp)} / ${fmt(b.mhp)} PV</span>`, cls);
+    }
+    // tourelles : propriétaire et munitions
+    for (const [id, t] of this.g.deploys?.items || []) {
+      if (t.kind !== "turret" || t.mesh.position.distanceTo(cp) > 34) continue;
+      const d = t.d, k = d.mammo ? d.ammo / d.mammo : 0, who = this.room.state.players.get(d.owner)?.name || "";
+      label("t" + id, this.v2.set(t.mesh.position.x, 2.05, t.mesh.position.z), `<div class="tu-n">🔧 ${esc(who)}</div><div class="b3"><div style="width:${Math.round(k * 100)}%"></div></div><span>${d.ammo ? `${d.ammo} balles` : "VIDE"}</span>`, "turret" + (k <= 0.15 ? " low" : ""));
     }
     // objectif bonus
     const ot = this.S.ot;
@@ -446,7 +500,7 @@ export class HordeView {
       this.countdown = secs;
       this.g.banner(`VAGUE ${S2.wave + 1} DANS ${secs} S`, "Préparez vos armes", 1000, "count");
     }
-    const lvlName = S2.lvl ? `NIVEAU ${S2.lvl} — ${D.LEVELS[S2.lvl - 1].name.toUpperCase()}` : "MODE INFINI";
+    const L0 = D.LEVELS[S2.lvl - 1], lvlName = this.mut ? `MUTATION DE LA SEMAINE — ${this.mut.icon} ${this.mut.name.toUpperCase()}` : S2.lvl ? `${S2.lvl >= 6 ? "😱 CAUCHEMAR" : `NIVEAU ${S2.lvl} — ${L0.name.toUpperCase()}`}${S2.xt ? " · ☣️ EXTRA" : ""}` : "MODE INFINI";
     let line = "", bar = 0;
     if (S2.phase === "prep") line = `Première vague dans ${secs} s`;
     else if (S2.phase === "pause") line = `Vague ${S2.wave + 1} dans ${secs} s · Établi sécurisé (${keyLabel(settings.binds.interact)})`;
@@ -460,7 +514,8 @@ export class HordeView {
     if (d.hud.dataset.h !== html) { d.hud.dataset.h = html; d.hud.innerHTML = html; }
     const sc = me ? me.score : 0, scrap = me ? me.scrap : 0, rec = Math.max(this.best, this.bested ? sc : 0);
     const team = []; this.room.state.players.forEach((p, sid) => { if (!p.spec) team.push(`<div class="ds-mate ${p.dead ? "down" : ""}"><b>${esc(p.name)}</b><span>${fmt(p.score)}</span></div>`); });
-    const sh = `<div class="ds-score"><span>SCORE</span><b>${fmt(sc)}</b></div><div class="ds-scrap">🔩 <b>${fmt(scrap)}</b> <span>ferraille</span></div><div class="ds-rec">Record : ${fmt(rec)}${this.bested ? " 🏆" : ""}</div>${team.length > 1 ? `<div class="ds-team">${team.join("")}</div>` : ""}`;
+    const pk = Object.entries(this.perks || {}).filter(([, n]) => n > 0), perks = pk.length ? `<div class="ds-perks">${pk.map(([id, n]) => { const P = D.PERK_BY_ID[id]; return P ? `<span title="${esc(P.name)} — ${esc(P.desc)}">${P.icon}${n > 1 ? `<b>${n}</b>` : ""}</span>` : ""; }).join("")}</div>` : "";
+    const sh = `<div class="ds-score"><span>SCORE</span><b>${fmt(sc)}</b></div><div class="ds-scrap">🔩 <b>${fmt(scrap)}</b> <span>ferraille</span></div><div class="ds-rec">Record : ${fmt(rec)}${this.bested ? " 🏆" : ""}</div>${perks}${team.length > 1 ? `<div class="ds-team">${team.join("")}</div>` : ""}`;
     if (d.score.dataset.h !== sh) { d.score.dataset.h = sh; d.score.innerHTML = sh; }
     // Démonteur
     const bz = S2.boss && this.room.state.zombies.get(S2.boss);
@@ -487,24 +542,33 @@ export class HordeView {
     const b = this.dom.bench; clearTimeout(this.benchT); b.classList.remove("opening"); void b.offsetWidth; b.classList.add("closing");
     this.benchT = setTimeout(() => { b.classList.add("hidden"); b.classList.remove("closing"); }, 460);
     if (!quiet) audio.zsfx?.("benchClose"); this.arena.setBenchOpen?.(false); this.g.onInventory?.(false);
+    if (this.perkWait && this.offer) setTimeout(() => { if (this.offer && !this.benchOpen) this.showPerks(this.offer); }, 480);
   }
   benchClick(e) {
-    const t = e.target.closest("[data-tab],[data-buy],[data-up],[data-bar],[data-exp]"); if (!t) return;
+    const t = e.target.closest("[data-tab],[data-buy],[data-up],[data-bar],[data-exp],[data-refill]"); if (!t) return;
     if (t.dataset.tab) { this.benchTab = t.dataset.tab; audio.play("click"); this.renderBench(true); return; }
     if (t.disabled) { audio.play("error"); return; }
     if (t.dataset.buy) this.room.send("dch:buy", t.dataset.buy);
     if (t.dataset.up) this.room.send("dch:up");
     if (t.dataset.bar) this.room.send("dch:bar", Number(t.dataset.bar));
     if (t.dataset.exp) this.room.send("dch:exp");
+    if (t.dataset.refill) this.room.send("dch:refill");
     audio.play("click");
   }
   renderBench(force) {
-    const me = this.me(); if (!me) return; const S2 = this.S, lvl = S2.bench || 1, max = S2.lvl ? D.BENCH.max : D.BENCH.maxInf, scrap = me.scrap;
-    const key = [this.benchTab, scrap, lvl, S2.arena, ...[0, 1, 2].map(i => S2.bars.get(String(i))?.hp || 0)].join("|"); if (!force && key === this.benchKey) return; this.benchKey = key;
-    const tabs = [["weapons", "🔫 Armes"], ["items", "🩹 Soins & objets"], ["up", "🔧 Améliorations"], ["bars", "🪵 Rambardes"]];
+    const me = this.me(); if (!me) return; const S2 = this.S, lvl = S2.bench || 1, max = D.benchMax(S2.lvl), scrap = me.scrap;
+    const myTur = [...(this.g.deploys?.items.values() || [])].find(t => t.kind === "turret" && t.d.owner === this.g.sid);
+    const key = [this.benchTab, scrap, lvl, S2.arena, myTur ? myTur.d.ammo : -1, ...[0, 1, 2].map(i => S2.bars.get(String(i))?.hp || 0)].join("|"); if (!force && key === this.benchKey) return; this.benchKey = key;
+    const tabs = [["weapons", "🔫 Armes"], ["items", "🩹 Soins & objets"], ["def", "🛡️ Défenses"], ["up", "🔧 Améliorations"], ["bars", "🪵 Rambardes"]];
+    const barPrice = base => Math.round(base * (this.barK || 1) * (1 - 0.3 * (this.perks?.bars || 0)));
     let body = "";
-    if (this.benchTab === "weapons" || this.benchTab === "items") {
-      const list = D.SHOP.filter(it => { const Dk = S.def(it.kind); const weap = Dk && !["heal", "throw"].includes(Dk.cat); return (this.benchTab === "weapons") === weap && it.lvl <= max; });
+    if (this.benchTab === "def") {
+      const T = D.TURRET, it = D.SHOP.find(x => x.kind === "turret"), lock = lvl < T.lvl, all = [...(this.g.deploys?.items.values() || [])].filter(t => t.kind === "turret").length;
+      body = `<div class="bn-up bn-def"><div class="bn-defcard"><i>${itemIcon("turret")}</i><div><h4>Tourelle automatique</h4><p>Pose-la où tu veux dans le cercle : elle tire seule sur les zombies à ${T.range} m. ${T.ammo} balles (plus avec le Mécanicien de l'Atelier). Une par joueur, ${T.max} dans le cercle.</p></div></div>
+        ${myTur ? `<p>Ta tourelle : <b>${myTur.d.ammo} / ${myTur.d.mammo}</b> balles.</p><button class="btn primary" data-refill="1" ${myTur.d.ammo >= myTur.d.mammo || scrap < T.refill ? "disabled" : ""}>RECHARGER — 🔩 ${fmt(T.refill)}</button>`
+          : lock ? `<p>🔒 Établi niveau ${T.lvl} requis.</p>` : `<button class="btn primary" data-buy="${it.id}" ${scrap < it.price || all >= T.max ? "disabled" : ""}>${all >= T.max ? "LE CERCLE EN A DÉJÀ ASSEZ" : `ACHETER — 🔩 ${fmt(it.price)}`}</button><p class="muted">Achetée, elle va dans ton inventaire : sélectionne-la, vise le sol et clique pour la poser.</p>`}</div>`;
+    } else if (this.benchTab === "weapons" || this.benchTab === "items") {
+      const list = D.SHOP.filter(it => { const Dk = S.def(it.kind); if (!Dk || Dk.cat === "gadget") return false; const weap = !["heal", "throw"].includes(Dk.cat); return (this.benchTab === "weapons") === weap && it.lvl <= max; });
       body = `<div class="bn-grid">${list.map(it => {
         const Dk = S.def(it.kind), lock = it.lvl > lvl, poor = scrap < it.price, rc = Dk.mag || Dk.melee ? rarColor(it.rar || 0) : "#c8c0b0";
         return `<button class="bn-item ${lock ? "lock" : ""} ${poor && !lock ? "poor" : ""}" data-buy="${it.id}" ${lock ? "disabled" : ""} style="--rc:${rc}">
@@ -512,15 +576,16 @@ export class HordeView {
           <em>${lock ? `🔒 Établi niv. ${it.lvl}` : `🔩 ${fmt(it.price)}`}</em></button>`; }).join("")}</div>`;
     } else if (this.benchTab === "up") {
       const next = lvl + 1, cost = D.BENCH.cost[next], can = next <= max;
-      const what = { 2: "Rambardes, fusils d'assaut, pompe tactique, sniper, katana, C4, stéroïdes…", 3: "Mitrailleuse, lance-flammes, sniper lourd, gilet, adrénaline… et le Zombifier !", 4: "Minigun, railgun, super adrénaline, agrandissement du cercle (Infini)", 5: "Zombifier super légendaire, Nan Midas, 2e agrandissement (Infini)" }[next] || "";
+      const what = { 2: "Rambardes, tourelle, fusils d'assaut, pompe tactique, sniper, katana, C4, stéroïdes…", 3: "Mitrailleuse, lance-flammes, sniper lourd, gilet, adrénaline… et le Zombifier !", 4: S2.lvl ? "Minigun, railgun, super adrénaline (Cauchemar)" : "Minigun, railgun, super adrénaline, agrandissement du cercle (Infini)", 5: "Zombifier super légendaire, Nan Midas, 2e agrandissement (Infini)" }[next] || "";
       body = `<div class="bn-up"><div class="bn-lvl">${[1, 2, 3, 4, 5].slice(0, max).map(i => `<span class="${i <= lvl ? "on" : ""}">${i}</span>`).join("")}</div>
-        ${can ? `<p>Niveau ${next} : ${what}</p><button class="btn primary" data-up="1" ${scrap < cost ? "disabled" : ""}>AMÉLIORER L'ÉTABLI — 🔩 ${fmt(cost)}</button><p class="muted">Pour cette partie seulement. Améliorer l'établi permet seulement d'acheter de meilleurs objets.</p>` : `<p>Établi au maximum${S2.lvl ? " (niveau 3 dans les niveaux, jusqu'à 5 en Infini)" : ""}.</p>`}
+        ${can ? `<p>Niveau ${next} : ${what}</p><button class="btn primary" data-up="1" ${scrap < cost ? "disabled" : ""}>AMÉLIORER L'ÉTABLI — 🔩 ${fmt(cost)}</button><p class="muted">Pour cette partie seulement. Améliorer l'établi permet seulement d'acheter de meilleurs objets.</p>` : `<p>Établi au maximum${S2.lvl ? ` (niveau ${max} ici, jusqu'à 5 en Infini)` : ""}.</p>`}
         ${!S2.lvl ? `<hr><h4>⭕ Agrandir le cercle</h4>${D.EXPAND[S2.arena] ? `<p>Rayon ${D.ARENA.radii[S2.arena]} m → ${D.ARENA.radii[S2.arena + 1]} m (établi niveau ${D.EXPAND[S2.arena].lvl} requis)</p><button class="btn" data-exp="1" ${lvl < D.EXPAND[S2.arena].lvl || scrap < D.EXPAND[S2.arena].cost ? "disabled" : ""}>AGRANDIR — 🔩 ${fmt(D.EXPAND[S2.arena].cost)}</button>` : `<p>Le cercle est au maximum.</p>`}` : ""}</div>`;
     } else {
       const built = [0, 1, 2].filter(i => (S2.bars.get(String(i))?.hp || 0) > 0).length;
       body = lvl < D.BAR.lvl ? `<div class="bn-up"><p>🔒 Les rambardes se débloquent avec l'établi niveau ${D.BAR.lvl}.</p></div>` : `<div class="bn-bars"><svg viewBox="-60 -60 120 120" class="bn-map"><circle r="40" class="ring"/>${[0, 1, 2].map(i => { const a = D.ARENA.gates[i], b = S2.bars.get(String(i)), on = (b?.hp || 0) > 0; return `<g transform="translate(${(Math.cos(a) * 40).toFixed(1)},${(Math.sin(a) * 40).toFixed(1)})"><circle r="7" class="gate ${on ? "on" : ""}"/><text y="${Math.sin(a) < 0 ? -11 : 17}">${D.ARENA.gateNames[i]}</text></g>`; }).join("")}<rect x="-6" y="30" width="12" height="6" class="bench"/></svg>
         <div class="bn-gates">${[0, 1, 2].map(i => { const b = S2.bars.get(String(i)), hp = b?.hp || 0, on = hp > 0, full = on && hp >= b.mhp, blocked = !on && built >= D.BAR.max;
-          return `<div class="bn-gate"><b>${D.ARENA.gateNames[i]}</b><span>${on ? `PV ${fmt(hp)} / ${fmt(b.mhp)}` : "Ouverte"}</span>${on ? `<button class="btn small" data-bar="${i}" ${full || scrap < D.BAR.repair ? "disabled" : ""}>${full ? "Intacte" : `Réparer — 🔩 ${D.BAR.repair}`}</button>` : `<button class="btn small" data-bar="${i}" ${blocked || scrap < D.BAR.cost ? "disabled" : ""}>${blocked ? "Laisse-la ouverte" : `Construire — 🔩 ${D.BAR.cost}`}</button>`}</div>`; }).join("")}
+          const burning = on && b.fire, rp = barPrice(D.BAR.repair), bp = barPrice(D.BAR.cost);
+          return `<div class="bn-gate"><b>${D.ARENA.gateNames[i]}${burning ? " 🔥" : ""}</b><span>${on ? `PV ${fmt(hp)} / ${fmt(b.mhp)}` : "Ouverte"}</span>${on ? `<button class="btn small" data-bar="${i}" ${(full && !burning) || scrap < rp ? "disabled" : ""}>${full && !burning ? "Intacte" : `${burning ? "Éteindre et réparer" : "Réparer"} — 🔩 ${rp}`}</button>` : `<button class="btn small" data-bar="${i}" ${blocked || scrap < bp ? "disabled" : ""}>${blocked ? "Laisse-la ouverte" : `Construire — 🔩 ${bp}`}</button>`}</div>`; }).join("")}
         <p class="muted">Bordure en rondins : les zombies doivent la casser avant de passer. 2 brèches au maximum, il en faut toujours une ouverte. Les archers tirent par-dessus, le Démonteur la pulvérise.</p></div></div>`;
     }
     this.dom.bench.querySelector(".bn-body").innerHTML = `<div class="bn-head"><div><div class="bn-title">ÉTABLI <span>niveau ${lvl}${lvl >= max ? " (max)" : ""}</span></div><div class="muted">Les achats et améliorations ne valent que pour cette partie.</div></div><div class="bn-scrap">🔩 ${fmt(scrap)}</div></div>
@@ -530,22 +595,52 @@ export class HordeView {
   // ---------------- fin de partie ----------------
   showEnd(m) {
     this.ended = true; this.closeBench(true); const mine = m.players.find(p => p.sid === this.g.sid), d = this.dom.end;
-    const title = m.won ? `NIVEAU ${m.lvl} TERMINÉ !` : m.lvl ? "LA HORDE VOUS A EUS" : `VAGUE ${m.waves} TERMINÉE${m.waves > 1 ? "S" : ""}`;
-    const sub = m.won ? (m.lvl === 5 ? "Le roi de la ferraille est tombé. Les récompenses zombies sont à toi !" : "La décharge est (presque) calme.") : m.lvl ? `Vous êtes tombés à la vague ${m.wave} sur ${D.WAVES}.` : `Mode Infini · ${m.waves} vague${m.waves > 1 ? "s" : ""} survécue${m.waves > 1 ? "s" : ""}`;
+    const MU = D.MUT_BY_ID[m.mut], nm = m.lvl >= 6, what = MU ? `MUTATION « ${MU.name.toUpperCase()} »` : nm ? "CAUCHEMAR" : `NIVEAU ${m.lvl}${m.extra ? " EXTRA" : ""}`;
+    const title = m.won ? (MU ? `${what} VAINCUE !` : `${what} TERMINÉ !`) : m.lvl ? "LA HORDE VOUS A EUS" : `VAGUE ${m.waves} TERMINÉE${m.waves > 1 ? "S" : ""}`;
+    const sub = m.won ? (MU ? "Reviens lundi : une nouvelle mutation, et de l'XP à regagner." : nm ? (m.extra ? "Extra Cauchemar. Personne n'aurait dû survivre à ça." : "Le Cauchemar est terminé. Tu es une légende de la décharge.") : m.lvl === 5 && !m.extra ? "Le roi de la ferraille est tombé. Les récompenses zombies sont à toi !" : m.extra ? "Même avec les zombies Extra, vous avez tenu." : "La décharge est (presque) calme.") : m.lvl ? `Vous êtes tombés à la vague ${m.wave} sur ${D.WAVES}.` : `Mode Infini · ${m.waves} vague${m.waves > 1 ? "s" : ""} survécue${m.waves > 1 ? "s" : ""}`;
     const rew = mine?.rewards?.length ? `<div class="de-rew"><b>🎁 Récompenses débloquées</b>${mine.rewards.map(r => `<span>${{ skin: "🧟 Skin", banner: "🏳️ Bannière", tag: "🏷️ Tag", emote: "💃 Emote", loading: "🖼️ Écran de chargement" }[r.type] || ""} ${esc(r.name)}</span>`).join("")}</div>` : "";
-    d.innerHTML = `<div class="de-card ${m.won ? "won" : "lost"}"><div class="de-kicker">DÉCHARGE${m.lvl ? ` · NIVEAU ${m.lvl}` : " · INFINI"}</div><h2>${title}</h2><p class="muted">${sub}</p>
+    d.innerHTML = `<div class="de-card ${m.won ? "won" : "lost"}${m.extra || MU ? " special" : ""}"><div class="de-kicker">DÉCHARGE · ${m.lvl ? what : "INFINI"}</div><h2>${title}</h2><p class="muted">${sub}</p>
       ${mine ? `<div class="de-me"><div><span>Ton score</span><b>${fmt(mine.score)}</b>${mine.newBest ? `<em class="de-best">MEILLEUR SCORE !</em>` : `<small>Record : ${fmt(mine.prev)}</small>`}</div><div><span>Zombies</span><b>${fmt(mine.zk)}</b></div>${!m.lvl ? `<div><span>Vagues</span><b>${m.waves}</b>${mine.waveBest ? `<em class="de-best">RECORD !</em>` : ""}</div>` : ""}</div>` : ""}
-      ${mine?.first ? `<div class="de-first">⭐ Première victoire : +${fmt(mine.xp)} XP${mine.next && mine.next > m.lvl ? ` · niveau ${mine.next} débloqué !` : ""}${mine.unlockedInf ? " · MODE INFINI débloqué !" : ""}</div>` : m.won && mine ? `<div class="de-first muted">Niveau déjà terminé : pas de bonus de première victoire${mine.next ? ` · ton niveau suivant : ${mine.next}` : ""}</div>` : ""}
+      ${mine?.first ? `<div class="de-first">⭐ ${MU ? "Mutation de la semaine gagnée" : m.extra ? "Première victoire en Extra" : "Première victoire"} : +${fmt(mine.xp)} XP${mine.next && mine.next > m.lvl ? ` · niveau ${mine.next} débloqué !` : ""}${mine.extraUnlocked && !m.extra ? ` · ☣️ niveau ${m.lvl} EXTRA débloqué !` : ""}${mine.unlockedInf ? " · MODE INFINI débloqué !" : ""}</div>` : m.won && mine ? `<div class="de-first muted">${MU ? "Déjà gagnée cette semaine : l'XP revient lundi avec la prochaine mutation." : m.extra ? "Extra déjà terminé : pas de nouveau bonus d'XP." : `Niveau déjà terminé : pas de bonus de première victoire${mine.next ? ` · ton niveau suivant : ${mine.next}` : ""}`}</div>` : ""}
+      ${mine?.shards ? `<div class="de-shards">💠 +${fmt(mine.shards)} éclats pour l'Atelier (améliorations permanentes)</div>` : ""}
       ${rew}<table class="de-tab"><tr><th>Joueur</th><th>Score</th><th>Zombies</th></tr>${[...m.players].sort((a, b) => b.score - a.score).map(p => `<tr class="${p.sid === this.g.sid ? "me" : ""}"><td>${esc(p.name)}${p.newBest ? " 🏆" : ""}</td><td>${fmt(p.score)}</td><td>${fmt(p.zk)}</td></tr>`).join("")}</table>
       <button class="btn primary" id="dchBack">RETOUR AU SALON</button><div class="muted de-auto" id="dchAuto"></div></div>`;
-    d.classList.remove("hidden"); if (document.pointerLockElement) document.exitPointerLock(); this.g.invOpen = true; this.g.onInventory?.(true);
+    d.classList.remove("hidden"); if (document.pointerLockElement) document.exitPointerLock(); this.g.invOpen = true; this.g.onInventory?.(true); this.hidePerks(true);
     audio.zsfx?.(m.won ? "victory" : "defeat"); audio.zMusic?.setIntensity(0);
     let left = 25; const tick = () => { const a = $("dchAuto"); if (a) a.textContent = `Retour automatique dans ${left} s`; if (left-- <= 0) back(); };
     const back = () => { clearInterval(this.endTimer); d.classList.add("hidden"); this.g.invOpen = false; this.g.onMatchEnd?.(); };
     $("dchBack").onclick = back; tick(); this.endTimer = setInterval(tick, 1000);
   }
 
+  // ---------------- atouts entre les vagues ----------------
+  showPerks(m) {
+    if (this.ended || !m?.ids?.length) return;
+    this.offer = m;
+    if (this.benchOpen) { this.perkWait = true; return; } // l'établi est ouvert : les cartes viendront à sa fermeture
+    const el = this.dom.perks ||= Object.assign(document.createElement("div"), { className: "dch-perks hidden" });
+    if (!el.isConnected) document.body.appendChild(el);
+    el.innerHTML = `<div class="dp-box"><div class="dp-kick">FIN DE LA VAGUE ${m.wave} · CHOISIS UN ATOUT</div><div class="dp-cards">${m.ids.map((id, i) => { const P = D.PERK_BY_ID[id], n = (this.perks[id] || 0) + 1;
+      return `<button class="dp-card r${P.rar}" data-perk="${id}"><kbd>${i + 1}</kbd><i>${P.icon}</i><b>${esc(P.name)}${P.max > 1 ? ` <em>${n}/${P.max}</em>` : ""}</b><span>${esc(P.desc)}</span><small>${RAR_PERK[P.rar] || ""}</small></button>`; }).join("")}</div>
+      <div class="dp-foot">${m.reroll ? `<button class="btn small ghost" data-reroll="1">🔄 RELANCER</button>` : ""}<span class="muted">Sans choix, un atout est tiré au hasard au début de la vague.</span></div></div>`;
+    el.classList.remove("hidden"); el.onclick = e => { const b = e.target.closest("[data-perk]"); if (b) return this.pickPerk(b.dataset.perk); if (e.target.closest("[data-reroll]")) { audio.play("click"); this.room.send("dch:reroll"); } };
+    this.perkKeys ||= e => { if (!this.offer || this.dom.perks?.classList.contains("hidden")) return; const i = +e.key - 1; if (i >= 0 && i < this.offer.ids.length) { e.preventDefault(); e.stopPropagation(); this.pickPerk(this.offer.ids[i]); } };
+    window.addEventListener("keydown", this.perkKeys, true);
+    this.g.invOpen = true; this.g.keys?.clear(); if (document.pointerLockElement) document.exitPointerLock(); this.g.onInventory?.(true);
+    audio.zsfx?.("perk", { vol: 0.6 });
+  }
+  pickPerk(id) { if (!this.offer) return; this.room.send("dch:perk", id); audio.play("equip"); this.hidePerks(); }
+  hidePerks(quiet) {
+    this.offer = null; this.perkWait = false; window.removeEventListener("keydown", this.perkKeys, true);
+    const el = this.dom.perks; if (!el || el.classList.contains("hidden")) return; el.classList.add("hidden");
+    if (!this.benchOpen && !this.ended) { this.g.invOpen = false; this.g.onInventory?.(false); if (!quiet) this.g.lockPointer?.(); }
+  }
+  /** Tir d'une tourelle : traînée jusqu'au zombie visé. */
+  turretShot(m) { const z = this.zs.get(m.z), at = z ? z.m.bonePos(z.m.kit.human ? (m.h ? "head" : "chest") : z.T.fly ? "c" : "body", new THREE.Vector3()) : null; this.g.deploys?.turretShot(m.i, at); }
+
   dispose() {
+    this.hidePerks(true); this.dom.perks?.remove();
+    if (this.fog0 && this.g.scene.fog) { this.g.scene.fog.near = this.fog0.near; this.g.scene.fog.far = this.fog0.far; this.g.scene.fog.color.setHex(this.fog0.color); }
+    this.g.dchSpeed = 1;
     this.room.onStateChange.remove(this.snapshot);
     this.dom.bench.removeEventListener("click", this.onBench);
     $("dchBenchClose").onclick = null;

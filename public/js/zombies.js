@@ -85,12 +85,21 @@ const PIG_RIG = [
   ["legBL", "body", 0.17, -0.1, -0.34], ["lowBL", "legBL", 0, -0.22, 0], ["legBR", "body", -0.17, -0.1, -0.34], ["lowBR", "legBR", 0, -0.22, 0],
   ["tail", "body", 0, 0.08, -0.5], ["earL", "head", 0.12, 0.14, 0.02], ["earR", "head", -0.12, 0.14, 0.02],
 ];
+/** Chien zombie : long, haut sur pattes (mêmes noms d'os que le cochon, sa chute lui va). */
+const DOG_RIG = [
+  ["root", null, 0, 0, 0], ["body", "root", 0, 0.55, 0], ["head", "body", 0, 0.12, 0.42], ["jaw", "head", 0, -0.05, 0.1],
+  ["legFL", "body", 0.11, -0.06, 0.28], ["lowFL", "legFL", 0, -0.24, 0], ["legFR", "body", -0.11, -0.06, 0.28], ["lowFR", "legFR", 0, -0.24, 0],
+  ["legBL", "body", 0.11, -0.04, -0.3], ["lowBL", "legBL", 0, -0.25, 0], ["legBR", "body", -0.11, -0.04, -0.3], ["lowBR", "legBR", 0, -0.25, 0],
+  ["tail", "body", 0, 0.08, -0.42], ["earL", "head", 0.07, 0.1, -0.02], ["earR", "head", -0.07, 0.1, -0.02],
+];
 
 // ---------- couleurs ----------
-const SKIN = { walker: ["#7d8f6a", "#8a9a80", "#6f7f66", "#93937e"], starved: ["#a6a68e", "#9c9a84"], sprinter: ["#7a8a76", "#86907c"], bullie: ["#6f8060", "#7c8466"], archer: ["#8a8270", "#7c7462"], boss: ["#5f6e58"] };
+const SKIN = { walker: ["#7d8f6a", "#8a9a80", "#6f7f66", "#93937e"], starved: ["#a6a68e", "#9c9a84"], sprinter: ["#7a8a76", "#86907c"], bullie: ["#6f8060", "#7c8466"], archer: ["#8a8270", "#7c7462"], boss: ["#5f6e58"],
+  giant: ["#6a7a58"], burner: ["#3a2a22", "#46301f"], spitter: ["#7f9a5a", "#88a062"], bloater: ["#9aa070", "#a4a87a"], armored: ["#7a8a70", "#86907a"], screamer: ["#b8b8a8"], burrower: ["#6a5a40", "#5e5038"], mother: ["#a08a90"], brood: ["#b0aa98", "#a8a290"] };
 const SHIRT = ["#5a6a8a", "#8a3a2a", "#cfc6b4", "#3a5a3a", "#6a5a3a", "#2a2a30", "#7a6a8a", "#a8742a"], PANTS = ["#2a3248", "#3a3a3a", "#4a3a2a", "#2a3a2a", "#5a5a6a"];
 const ICHOR = "#1e2410", FLESH = "#5a2e28", BONE = "#d8d0b8", DARK = "#16140f";
-const EYES = { walker: "#d8ec5a", starved: "#ff7a2a", sprinter: "#ff2a2a", bullie: "#ffb82a", archer: "#7af0ff", boss: "#ff3a1a", pig: "#ff4a3a" };
+const EYES = { walker: "#d8ec5a", starved: "#ff7a2a", sprinter: "#ff2a2a", bullie: "#ffb82a", archer: "#7af0ff", boss: "#ff3a1a", pig: "#ff4a3a",
+  dog: "#ff3a2a", giant: "#ffd23a", burner: "#ffe8a0", spitter: "#b8ff3a", bloater: "#d8ff4a", armored: "#9fe8ff", screamer: "#e8f4ff", burrower: "#ff8a3a", mother: "#d07aff", brood: "#fff04a" };
 const PROPS = {
   walker: { s: 1, hip: 0.95, neckY: 0.29, neckZ: 0.03, sh: 0.2, up: 0.29, fore: 0.27, hx: 0.1, th: 0.43, sn: 0.42 },
   starved: { s: 0.98, hip: 0.96, neckY: 0.28, neckZ: 0.05, sh: 0.18, up: 0.31, fore: 0.3, hx: 0.09, th: 0.44, sn: 0.43 },
@@ -98,10 +107,22 @@ const PROPS = {
   archer: { s: 1, hip: 0.96, neckY: 0.29, neckZ: 0.03, sh: 0.19, up: 0.3, fore: 0.28, hx: 0.095, th: 0.44, sn: 0.43 },
   bullie: { s: 1.2, hip: 0.86, neckY: 0.27, neckZ: 0.07, sh: 0.3, up: 0.31, fore: 0.3, hx: 0.15, th: 0.37, sn: 0.39 },
   boss: { s: 2.0, hip: 0.86, neckY: 0.24, neckZ: 0.1, sh: 0.33, up: 0.3, fore: 0.32, hx: 0.15, th: 0.38, sn: 0.4 },
+  // zombies des niveaux Extra
+  giant: { s: 1.72, hip: 0.86, neckY: 0.22, neckZ: 0.12, sh: 0.34, up: 0.31, fore: 0.33, hx: 0.16, th: 0.38, sn: 0.4 },
+  burner: { s: 1, hip: 0.95, neckY: 0.29, neckZ: 0.03, sh: 0.2, up: 0.29, fore: 0.27, hx: 0.1, th: 0.43, sn: 0.42 },
+  spitter: { s: 1, hip: 0.95, neckY: 0.3, neckZ: 0.06, sh: 0.21, up: 0.29, fore: 0.27, hx: 0.11, th: 0.42, sn: 0.41 },
+  bloater: { s: 0.98, hip: 0.92, neckY: 0.27, neckZ: 0.05, sh: 0.23, up: 0.28, fore: 0.26, hx: 0.12, th: 0.41, sn: 0.41 },
+  armored: { s: 1.06, hip: 0.95, neckY: 0.29, neckZ: 0.03, sh: 0.22, up: 0.3, fore: 0.28, hx: 0.11, th: 0.44, sn: 0.43 },
+  screamer: { s: 1.04, hip: 1.0, neckY: 0.34, neckZ: 0.06, sh: 0.18, up: 0.33, fore: 0.32, hx: 0.09, th: 0.47, sn: 0.46 },
+  burrower: { s: 0.95, hip: 0.9, neckY: 0.26, neckZ: 0.1, sh: 0.21, up: 0.31, fore: 0.31, hx: 0.11, th: 0.41, sn: 0.4 },
+  mother: { s: 1.3, hip: 0.88, neckY: 0.27, neckZ: 0.06, sh: 0.25, up: 0.3, fore: 0.29, hx: 0.14, th: 0.4, sn: 0.4 },
+  brood: { s: 0.52, hip: 0.92, neckY: 0.27, neckZ: 0.05, sh: 0.2, up: 0.27, fore: 0.25, hx: 0.1, th: 0.41, sn: 0.4 },
 };
+const EXTRA_HUMAN = new Set(["giant", "burner", "spitter", "bloater", "armored", "screamer", "burrower", "mother", "brood"]);
 
 /** Habille un humanoïde (vêtements déchirés, côtes, ventre, capuche, armure de ferraille…). */
 function dressHuman(b, type, v) {
+  if (EXTRA_HUMAN.has(type)) return dressExtra(b, type, v);
   const P = PROPS[type], s = P.s, r = b.rnd, pick = a => a[Math.floor(r() * a.length)];
   const skin = SKIN[type][v % SKIN[type].length], shirt = pick(SHIRT), pants = pick(PANTS), shoe = "#1a1816";
   const thin = type === "starved" || type === "archer" ? 0.78 : type === "sprinter" ? 0.86 : 1, big = type === "bullie" ? 1.5 : type === "boss" ? 1.55 : 1;
@@ -193,6 +214,151 @@ function dressPig(b) {
   b.add("cyl", [0.02, 0.008, 0.18], "tail", skin, [0, 0, -0.06], [-1.2, 0, 0]);
 }
 
+/** Zombies des niveaux Extra (humanoïdes) : même squelette que les autres (membres arrachables, moignons), silhouettes à part. */
+function dressExtra(b, type, v) {
+  const P = PROPS[type], s = P.s, r = b.rnd, pick = a => a[Math.floor(r() * a.length)];
+  const L = (bone, kind, args, col, off = [0, 0, 0], rot, scl, o) => b.add(kind, args, bone, col, off.map(x => x * s), rot, scl, o);
+  const G = (bone, kind, args, col, off, rot, scl) => L(bone, kind, args, col, off, rot, scl, { glow: true });
+  const skin = SKIN[type][v % SKIN[type].length], ey = EYES[type], pants = pick(PANTS), shirt = pick(SHIRT), shoe = "#1a1816";
+  const fat = { giant: 1.5, mother: 1.3, armored: 1.12, bloater: 0.95 }[type] || 1, thin = { screamer: 0.72, burrower: 0.9, brood: 0.95, spitter: 0.95 }[type] || 1, w = fat * thin;
+  const cloth = { burner: "#2a1e16", screamer: "#94a4ae", mother: "#4e2c3c", armored: "#283040", burrower: "#4a3e2c" }[type] || (type === "giant" || type === "brood" ? skin : shirt);
+  const legCloth = type === "mother" ? "#4e2c3c" : type === "brood" ? skin : type === "armored" ? "#20262e" : type === "burner" ? "#241a12" : pants;
+  // ---- bassin, ventre, torse ----
+  L("hips", "box", [0.32 * s * w, 0.2 * s, 0.2 * s * w], legCloth, [0, 0.03, 0]);
+  if (type === "giant" || type === "mother") L("spine", "sph", [0.25 * s * fat, 10, 8], skin, [0, 0.1, 0.06], null, [1.05, 0.95, 1.08]);
+  else if (type === "bloater") L("spine", "sph", [0.34 * s, 14, 11], "#a3aa74", [0, 0.1, 0.12], null, [1.05, 1, 1.15]); // ventre énorme
+  else if (type === "spitter") L("spine", "sph", [0.19 * s, 10, 8], "#88a05a", [0, 0.1, 0.07], null, [1, 0.95, 1.12]);
+  else L("spine", "box", [0.28 * s * w, 0.26 * s, 0.17 * s * w], cloth, [0, 0.12, 0]);
+  L("chest", "box", [0.38 * s * w * (type === "giant" ? 1.2 : 1), 0.3 * s, 0.22 * s * w * (fat > 1.2 ? 1.2 : 1)], type === "bloater" || type === "brood" ? skin : cloth, [0, 0.13, 0]);
+  if (type === "screamer") for (let i = 0; i < 4; i++) L("chest", "box", [0.27 * s * thin, 0.016 * s, 0.028 * s], BONE, [0, 0.03 + i * 0.055, 0.085], null, null, { jit: 0.05 }); // côtes sous la blouse
+  L("spine", "box", [0.07 * s, 0.05 * s, 0.02 * s], FLESH, [r() < 0.5 ? 0.06 : -0.06, 0.16, 0.09 * w], null, null, { jit: 0.3 }); // plaie
+  // ---- cou, tête, mâchoire, yeux ----
+  const hr = (type === "brood" ? 0.15 : type === "giant" ? 0.1 : type === "mother" ? 0.105 : 0.115) * s, fatNeck = fat > 1.2 ? 1.3 : 1;
+  L("neck", "cyl", [0.05 * s * fatNeck * thin, 0.06 * s * fatNeck, (type === "screamer" ? 0.16 : 0.1) * s], skin, [0, type === "screamer" ? 0.03 : 0, 0]);
+  L("head", "sph", [hr, 14, 11], skin, [0, 0.1, 0.02], null, type === "screamer" ? [0.85, 1.2, 0.95] : [0.92, 1.05, 1]);
+  L("head", "box", [hr * 1.6, hr * 0.35, hr * 0.5], DARK, [0, 0.12, 0.1], null, null, { jit: 0.05 }); // arcades sombres
+  L("jaw", "box", [hr * 1.3, hr * (type === "screamer" ? 0.85 : 0.42), hr * 1.05], skin, [0, type === "screamer" ? -0.03 : -0.01, 0]);
+  L("jaw", "box", [hr * 1.1, hr * 0.1, hr * 0.15], BONE, [0, 0.025, 0.06], null, null, { jit: 0.05 }); // dents
+  const ez = 0.1 * s + hr * 0.25, es = (type === "brood" ? 1.6 : type === "giant" ? 0.9 : 1) * 0.022 * s;
+  for (const sx of [1, -1]) b.add("sph", [es, 6, 4], "head", ey, [sx * 0.042 * s * (type === "brood" ? 1.25 : 1), 0.12 * s, ez - 0.01], null, null, { glow: true });
+  // ---- bras ----
+  const ar = 0.048 * w * (type === "giant" ? 1.25 : 1);
+  for (const [sd, arm, fore, hand] of [[1, "armL", "foreL", "handL"], [-1, "armR", "foreR", "handR"]]) {
+    const sleeve = type === "armored" ? "#283040" : type === "screamer" ? "#94a4ae" : skin, big = type === "giant" && sd < 0 ? 1.35 : 1; // le Géant a un bras énorme
+    L(arm, "sph", [ar * s * 1.3 * big, 9, 7], sleeve, [0, -0.01, 0]);
+    L(arm, "cap", [ar * s * big, P.up * s * 0.78], sleeve, [0, -P.up / 2, 0]);
+    L(fore, "cap", [ar * s * 0.84 * big, P.fore * s * 0.8], skin, [0, -P.fore / 2, 0]);
+    if (fat > 1.2) L(fore, "sph", [ar * s * 1.2 * big, 8, 6], skin, [0, -P.fore * 0.35, 0], null, [1, 1.5, 1]);
+    const hs = (type === "giant" ? 1.5 * big : type === "mother" ? 1.2 : 1) * s, claw = type === "burrower" ? 2.4 : 1;
+    L(hand, "box", [0.075 * hs, 0.1 * hs, 0.05 * hs], skin, [0, -0.05, 0.01]);
+    for (let f = 0; f < 3; f++) L(hand, "cone", [0.012 * hs * (claw > 1 ? 1.4 : 1), 0.06 * hs * claw, 4], claw > 1 ? "#2a2218" : BONE, [(-0.02 + f * 0.02) * hs / s, -0.115 - (claw - 1) * 0.04, 0.02], [0.4, 0, 0], null, { jit: 0.05 }); // griffes
+    L(sd > 0 ? "stAL" : "stAR", "cyl", [ar * s * 1.15, ar * s * 1.25, 0.06 * s], ICHOR, [0, -0.03, 0]);
+    L(sd > 0 ? "stAL" : "stAR", "sph", [ar * s * 0.55, 6, 4], BONE, [0, -0.06, 0]);
+  }
+  // ---- jambes ----
+  const lr = 0.065 * w * (fat > 1.2 ? 1.25 : 1);
+  for (const [sd, th, sh, ft] of [[1, "thighL", "shinL", "footL"], [-1, "thighR", "shinR", "footR"]]) {
+    L(th, "cap", [lr * s * 1.02, P.th * s * 0.78], legCloth, [0, -P.th / 2, 0]);
+    L(sh, "cap", [lr * s * 0.8, P.sn * s * 0.82], type === "armored" ? "#20262e" : type === "screamer" || type === "brood" ? skin : r() < 0.5 ? skin : legCloth, [0, -P.sn / 2, 0]);
+    L(ft, "box", [0.1 * s * (fat > 1.2 ? 1.2 : 1), 0.07 * s, 0.24 * s], type === "brood" || type === "screamer" ? skin : shoe, [0, -0.03, 0.05]);
+    L(sd > 0 ? "stLL" : "stLR", "cyl", [lr * s * 1.2, lr * s * 1.3, 0.06 * s], ICHOR, [0, -0.05, 0]);
+    L(sd > 0 ? "stLL" : "stLR", "sph", [lr * s * 0.5, 6, 4], BONE, [0, -0.09, 0]);
+  }
+  L("stNeck", "cyl", [0.065 * s * fatNeck, 0.07 * s * fatNeck, 0.05 * s], ICHOR, [0, 0.03, 0]);
+  // ---- signes distinctifs ----
+  switch (type) {
+    case "giant": {
+      for (let i = 0; i < 5; i++) L("chest", "cone", [0.035 * s, 0.14 * s, 5], BONE, [(r() - 0.5) * 0.2, 0.18 + r() * 0.1, -0.14], [-0.9, 0, (r() - 0.5) * 0.6], null, { jit: 0.1 }); // os qui percent le dos
+      for (let i = 0; i < 4; i++) L("chest", "box", [0.11 * s, 0.012 * s, 0.02 * s], FLESH, [-0.12 + i * 0.08, 0.06 + i * 0.03, 0.13], [0, 0, 0.5], null, { jit: 0.2 }); // coutures
+      L("hips", "tor", [0.2 * s, 0.025 * s], "#5a5a58", [0, 0.1, 0], [Math.PI / 2, 0, 0], [1.25, 1, 0.85]); // chaîne à la taille
+      L("armR", "box", [0.16 * s, 0.1 * s, 0.18 * s], "#6a4a32", [-0.02, 0.02, 0], [0, 0, 0.3], null, { jit: 0.3 }); // plaque de tôle à l'épaule
+      L("hips", "box", [0.44 * s, 0.16 * s, 0.3 * s], "#3a3226", [0, -0.06, 0], null, null, { jit: 0.3 }); // pagne en toile de jute
+      break;
+    }
+    case "burner": { // peau calcinée, fissures de braise
+      for (const [bone, n, y0, y1] of [["chest", 5, 0.03, 0.25], ["spine", 3, 0.04, 0.2], ["armL", 2, -0.22, -0.05], ["armR", 2, -0.22, -0.05], ["foreL", 2, -0.22, -0.05], ["foreR", 2, -0.22, -0.05], ["thighL", 2, -0.35, -0.08], ["thighR", 2, -0.35, -0.08]])
+        for (let i = 0; i < n; i++) G(bone, "box", [(0.025 + r() * 0.05) * s, 0.012 * s, 0.014 * s], r() < 0.5 ? "#ff7a1a" : "#ffb63a", [(r() - 0.5) * 0.1, y0 + r() * (y1 - y0), bone === "chest" || bone === "spine" ? 0.105 : 0.045], [0, 0, (r() - 0.5) * 2.4]);
+      G("head", "box", [0.05 * s, 0.01 * s, 0.01 * s], "#ffb63a", [0.03, 0.17, 0.1], [0, 0, 0.6]);
+      G("jaw", "box", [0.07 * s, 0.014 * s, 0.03 * s], "#ff8a2a", [0, 0, 0.07]); // braises dans la gueule
+      break;
+    }
+    case "spitter": { // goitre d'acide, pustules, bave
+      L("neck", "sph", [0.085 * s, 10, 8], "#9ab060", [0, 0, 0.05], null, [1.1, 0.85, 1.05]);
+      for (let i = 0; i < 6; i++) G(i < 3 ? "neck" : "spine", "sph", [(0.016 + r() * 0.014) * s, 6, 4], "#b8ff3a", [(r() - 0.5) * 0.12, i < 3 ? r() * 0.05 : 0.04 + r() * 0.15, i < 3 ? 0.11 : 0.18]);
+      for (let i = 0; i < 3; i++) G("jaw", "cone", [0.008 * s, 0.07 * s, 4], "#a8f03a", [-0.02 + i * 0.02, -0.04, 0.08], [Math.PI, 0, 0]); // bave
+      break;
+    }
+    case "bloater": { // pustules lumineuses sur le ventre, veines, chemise qui ne ferme plus
+      for (let i = 0; i < 12; i++) { const a = r() * Math.PI * 1.6 - 0.8, h = (r() - 0.5) * 0.5; G("spine", "sph", [(0.022 + r() * 0.03) * s, 6, 5], r() < 0.6 ? "#d8ff4a" : "#9aff6a", [Math.sin(a) * 0.33, 0.1 + h * 0.5, 0.12 + Math.cos(a) * 0.36]); }
+      for (let i = 0; i < 6; i++) L("spine", "box", [0.16 * s, 0.01 * s, 0.01 * s], "#4a3a52", [(r() - 0.5) * 0.3, 0.05 + r() * 0.3, 0.47], [0, 0, (r() - 0.5) * 2], null, { jit: 0.2 });
+      L("chest", "box", [0.3 * s, 0.12 * s, 0.05 * s], shirt, [0, 0.2, 0.11], [-0.2, 0, 0]);
+      break;
+    }
+    case "armored": { // casque anti-émeute, gilet, épaulières, genouillères, bouclier au bras
+      L("head", "sph", [hr * 1.28, 12, 9], "#1e2632", [0, 0.13, 0], null, [1, 0.92, 1.08]);
+      L("head", "box", [hr * 1.7, hr * 0.62, 0.02 * s], "#2a3a48", [0, 0.11, 0.12]); // visière
+      G("head", "box", [hr * 1.5, hr * 0.05, 0.01 * s], "#8ad8ff", [0, 0.13, 0.135]); // reflet
+      L("chest", "box", [0.42 * s, 0.32 * s, 0.27 * s], "#1e2632", [0, 0.13, 0], null, null, { jit: 0.08 }); // gilet
+      L("chest", "box", [0.43 * s, 0.035 * s, 0.275 * s], "#c8b040", [0, 0.05, 0]); // bande réfléchissante
+      for (const arm of ["armL", "armR"]) L(arm, "sph", [0.085 * s, 9, 7], "#1e2632", [0, 0, 0], null, [1.1, 0.8, 1.1]);
+      for (const sh of ["shinL", "shinR"]) L(sh, "box", [0.1 * s, 0.12 * s, 0.06 * s], "#1e2632", [0, -0.05, 0.05]);
+      L("foreL", "box", [0.04 * s, 0.6 * s, 0.4 * s], "#3a4c5e", [0.07, -0.18, 0.04], null, null, { jit: 0.05 }); // bouclier
+      L("foreL", "box", [0.045 * s, 0.08 * s, 0.36 * s], "#c8b040", [0.07, 0.02, 0.04]);
+      break;
+    }
+    case "screamer": { // cheveux filasses, gueule immense
+      for (let i = 0; i < 9; i++) L("head", "cone", [0.018 * s, (0.2 + r() * 0.12) * s, 4], "#34342e", [(r() - 0.5) * 0.17, 0.0 - r() * 0.04, -0.1 - r() * 0.02], [Math.PI - 0.18 - r() * 0.22, 0, (r() - 0.5) * 0.35]);
+      L("jaw", "box", [hr * 0.9, hr * 0.5, 0.012 * s], "#1a0808", [0, -0.02, 0.07]);
+      break;
+    }
+    case "burrower": { // un mineur : casque à lampe, mottes de terre sur le dos, griffes de terrassier
+      L("head", "sph", [hr * 1.18, 10, 7], "#b08a28", [0, 0.15, -0.01], null, [1, 0.6, 1.05]);
+      G("head", "cyl", [0.028 * s, 0.03 * s, 0.03 * s], "#fff2b0", [0, 0.19, 0.12], [Math.PI / 2, 0, 0]); // lampe
+      for (let i = 0; i < 6; i++) L(i < 4 ? "chest" : "spine", "box", [(0.06 + r() * 0.06) * s, (0.04 + r() * 0.05) * s, (0.05 + r() * 0.04) * s], r() < 0.5 ? "#5a4830" : "#3e3222", [(r() - 0.5) * 0.25, 0.05 + r() * 0.2, -0.12], [r(), r(), r()], null, { jit: 0.3 });
+      break;
+    }
+    case "mother": { // robe en lambeaux, poches qui palpitent, longs cheveux
+      L("hips", "cyl", [0.2 * s, 0.32 * s, 0.42 * s], "#4e2c3c", [0, -0.16, 0], null, null, { jit: 0.25 });
+      for (let i = 0; i < 5; i++) G("spine", "sph", [(0.04 + r() * 0.035) * s, 8, 6], r() < 0.5 ? "#e07ad8" : "#b85ae8", [(r() - 0.5) * 0.36, 0.02 + r() * 0.22, 0.26 + r() * 0.04]);
+      L("head", "sph", [hr * 1.06, 10, 7], "#1e1418", [0, 0.13, -0.015], null, [1, 0.7, 1.05]); // calotte
+      for (let i = 0; i < 10; i++) L("head", "cone", [0.024 * s, (0.28 + r() * 0.14) * s, 4], "#1e1418", [(r() - 0.5) * 0.2, -0.02 - r() * 0.05, -0.1 - r() * 0.03], [Math.PI - 0.15 - r() * 0.2, 0, (r() - 0.5) * 0.35]);
+      break;
+    }
+    case "brood": // crocs
+      for (let i = 0; i < 4; i++) L("jaw", "cone", [0.012 * s, 0.05 * s, 4], BONE, [-0.04 + i * 0.027, 0, 0.08], [Math.PI, 0, 0], null, { jit: 0.05 });
+      break;
+  }
+}
+/** Chien zombie : pelage pelé, côtes et vertèbres apparentes, une patte écorchée, collier, yeux rouges. */
+function dressDog(b, v) {
+  const r = b.rnd, fur = v % 2 ? "#4a4038" : "#5a4a3a", mange = "#7a6a58", dark = "#2a221c";
+  b.add("sph", [0.2, 12, 9], "body", fur, [0, 0, 0], null, [0.85, 0.82, 1.9]);
+  b.add("sph", [0.17, 10, 8], "body", fur, [0, 0.02, 0.22], null, [1, 1.05, 1.1]); // poitrail
+  for (let i = 0; i < 3; i++) b.add("sph", [0.07 + r() * 0.03, 8, 6], "body", mange, [(r() - 0.5) * 0.3, 0.08 + r() * 0.06, (r() - 0.5) * 0.5], null, [1, 0.4, 1.2], { jit: 0.25 }); // pelade
+  for (let i = 0; i < 4; i++) b.add("box", [0.01, 0.16, 0.035], "body", BONE, [0.165, -0.01, -0.05 + i * 0.07], [0, 0, 0.25], null, { jit: 0.05 }); // côtes
+  b.add("box", [0.1, 0.06, 0.05], "body", FLESH, [-0.16, 0.05, -0.1], null, null, { jit: 0.3 }); // plaie
+  for (let i = 0; i < 5; i++) b.add("cone", [0.02, 0.06, 4], "body", BONE, [0, 0.16, -0.25 + i * 0.12], [-0.4, 0, 0], null, { jit: 0.05 }); // vertèbres
+  b.add("sph", [0.12, 10, 8], "head", fur, [0, 0, 0], null, [1, 0.95, 1.1]);
+  b.add("box", [0.1, 0.08, 0.16], "head", fur, [0, -0.025, 0.12]); // museau
+  b.add("sph", [0.03, 6, 4], "head", dark, [0, 0, 0.2]); // truffe
+  b.add("box", [0.09, 0.03, 0.13], "jaw", fur, [0, -0.02, 0.06]);
+  for (const sx of [1, -1]) {
+    b.add("cone", [0.012, 0.045, 4], "jaw", BONE, [sx * 0.03, 0.01, 0.1], [0, 0, Math.PI], null, { jit: 0.05 });
+    b.add("cone", [0.012, 0.04, 4], "head", BONE, [sx * 0.03, -0.06, 0.17], [Math.PI, 0, 0], null, { jit: 0.05 }); // crocs
+    b.add("sph", [0.02, 6, 4], "head", EYES.dog, [sx * 0.055, 0.03, 0.09], null, null, { glow: true });
+  }
+  for (const [ear, sx] of [["earL", 1], ["earR", -1]]) b.add("cone", [0.045, sx > 0 ? 0.11 : 0.07, 4], ear, fur, [0, 0.04, 0], [-0.2, 0, sx * 0.25], [1, 1, 0.5]); // une oreille déchirée
+  b.add("tor", [0.105, 0.018], "body", "#8a2a22", [0, 0.06, 0.34], [Math.PI / 2 - 0.5, 0, 0]); b.add("box", [0.03, 0.04, 0.008], "body", "#d8b040", [0, -0.05, 0.42]); // collier
+  for (const [up, low] of [["legFL", "lowFL"], ["legFR", "lowFR"], ["legBL", "lowBL"], ["legBR", "lowBR"]]) {
+    const back = up.includes("B");
+    b.add("cyl", [back ? 0.055 : 0.045, 0.035, 0.26], up, fur, [0, -0.12, 0]);
+    b.add("cyl", [0.03, 0.025, 0.25], low, up === "legFL" ? "#8a6a5a" : fur, [0, -0.12, 0]);
+    if (up === "legFL") b.add("cyl", [0.012, 0.012, 0.2], low, BONE, [0.022, -0.12, 0.01]); // l'os à nu
+    b.add("box", [0.05, 0.03, 0.07], low, dark, [0, -0.25, 0.015]);
+  }
+  b.add("cyl", [0.018, 0.008, 0.2], "tail", fur, [0, 0, -0.08], [-1.1, 0, 0]);
+}
+
 // ---------- kits partagés (géométries par type et variante) ----------
 const kits = new Map();
 let baseMat = null, eyeMat = null;
@@ -201,22 +367,22 @@ function materials() {
   eyeMat ||= new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   return { baseMat, eyeMat };
 }
-const VARIANTS = { walker: 4, starved: 2, sprinter: 2, bullie: 2, archer: 2, boss: 1, pig: 1 };
+const VARIANTS = { walker: 4, starved: 2, sprinter: 2, bullie: 2, archer: 2, boss: 1, pig: 1, dog: 2, giant: 1, burner: 2, spitter: 2, bloater: 2, armored: 2, screamer: 1, burrower: 2, mother: 1, brood: 2 };
 export function getKit(type, v = 0) {
   v = v % (VARIANTS[type] || 1); const key = type + v;
   if (kits.has(key)) return kits.get(key);
-  const human = type !== "pig", rig = human ? humanRig(PROPS[type]) : PIG_RIG, b = new Builder(rig, hash(key) + 3);
-  if (human) dressHuman(b, type, v); else dressPig(b);
+  const human = type !== "pig" && type !== "dog", rig = human ? humanRig(PROPS[type]) : type === "dog" ? DOG_RIG : PIG_RIG, b = new Builder(rig, hash(key) + 3);
+  if (human) dressHuman(b, type, v); else if (type === "dog") dressDog(b, v); else dressPig(b);
   const { baseMat: mat, eyeMat: em } = materials();
   const gibRoots = human ? { head: "head", armL: "armL", armR: "armR", legL: "thighL", legR: "thighR", upper: "spine", foreL: "foreL", foreR: "foreR" } : { head: "head", legFL: "legFL", legBR: "legBR", body: "body" };
   const gibs = {};
   for (const [k, bone] of Object.entries(gibRoots)) gibs[k] = { geo: b.geometry({ bones: b.subtree(bone), origin: bone, skinned: false }), bone };
-  const kit = { type, rig, geo: b.geometry(), eyes: b.geometry({ glow: true }), gibs, mat, eyeMat: em, human, P: PROPS[type] };
+  const kit = { type, rig, geo: b.geometry(), eyes: b.geometry({ glow: true }), gibs, mat, eyeMat: em, human, P: PROPS[type] || { s: 1, hip: 0.6 }, pose: human ? poseHuman : type === "dog" ? poseDog : posePig };
   for (const p of b.parts) p.g.dispose();
   kits.set(key, kit); return kit;
 }
 /** Préparation (pendant le chargement) : toutes les géométries sont construites d'avance → pas de saccade à la 1re vague. */
-export function prewarmKits() { for (const [t, n] of Object.entries(VARIANTS)) for (let v = 0; v < n; v++) getKit(t, v); }
+export function prewarmKits(extra) { for (const [t, n] of Object.entries(VARIANTS)) { if (!extra && (EXTRA_HUMAN.has(t) || t === "dog")) continue; for (let v = 0; v < n; v++) getKit(t, v); } } // les zombies Extra seulement s'ils peuvent venir
 
 // =====================================================================
 //  Un zombie
@@ -329,18 +495,31 @@ export function poseHuman(m, A, dt) {
   } else if (st === ST.STUN) { spineX = 0.1 + sin(t * 4) * 0.1; spineZ = sin(t * 3) * 0.2; headX = 0.5; headZ = sin(t * 5) * 0.4; aL = [0.1, 0, 0.3]; aR = [0.1, 0, -0.3]; fL = [-0.1, 0, 0]; fR = [-0.1, 0, 0]; jaw = 0.4; }
   else if (st === ST.KNOCK) { hipY = 0.25 * s; hips = [-1.45, 0, 0]; headX = 0.3; aL = [-2.6 + sin(t * 12) * 0.4, 0, 0.7]; aR = [-2.4 + sin(t * 12 + 1) * 0.4, 0, -0.7]; tL = [-0.5 + sin(t * 10) * 0.3, 0, 0]; tR = [-0.3 + sin(t * 10 + 2) * 0.3, 0, 0]; sL = [0.6, 0, 0]; sR = [0.4, 0, 0]; jaw = 0.5; }
   else if (st === ST.ROAR) { const k = clamp(A.k * 2, 0, 1); spineX = -0.35 * k; headX = -0.7 * k; jaw = 0.75 * k; aL = [-1.6 * k, 0, 0.9 * k]; aR = [-1.6 * k, 0, -0.9 * k]; fL = [-0.9 * k, 0, 0]; fR = [-0.9 * k, 0, 0]; chestY = sin(t * 18) * 0.05 * k; }
-  else if (st === ST.DRAW && !armlessL && !armlessR) { // archer : bande son arc
+  else if (st === ST.THROW) { // Géant : se penche, attrape, puis lance par-dessus sa tête
+    const k = A.k, grab = smooth(clamp(k / 0.45, 0, 1)), sw = smooth(clamp((k - 0.5) / 0.35, 0, 1));
+    spineX = 0.55 * grab - 0.45 * sw; headX = 0.3 * grab - 0.4 * sw; jaw = 0.3 + 0.4 * sw; hipY -= 0.12 * s * grab * (1 - sw);
+    aL = [lerp(-1.3 * grab, -3.0, sw), 0, 0.3]; aR = [lerp(-1.4 * grab, -3.1, sw), 0, -0.3]; fL = [-0.6 * grab * (1 - sw), 0, 0]; fR = [-0.6 * grab * (1 - sw), 0, 0];
+    tL = [-0.3 * grab, 0, 0.1]; sL = [0.5 * grab, 0, 0];
+  } else if (st === ST.WINDUP) { // Kamikaze : la mèche est allumée, il gonfle et tremble
+    const k = A.k, q = 0.05 + 0.12 * k;
+    spineX = -0.25 * k + Math.sin(t * 50) * q; spineZ = Math.sin(t * 43) * q; headX = -0.6 * k; headZ = Math.sin(t * 37) * q * 2; jaw = 0.6 * k;
+    aL = [-0.6 - 1.2 * k, 0, 0.9 * k]; aR = [-0.6 - 1.2 * k, 0, -0.9 * k]; fL = [-0.4, 0, 0]; fR = [-0.4, 0, 0]; hipX = Math.sin(t * 47) * 0.02 * s;
+  } else if (st === ST.DRAW && type === "spitter" && !armlessL && !armlessR) { // Cracheur : la tête part en arrière, le goitre se gonfle, puis il crache
+    const k = clamp(A.k * 1.05, 0, 1), back = smooth(clamp(k / 0.8, 0, 1)), out = smooth(clamp((k - 0.8) / 0.2, 0, 1));
+    spineX = -0.3 * back + 0.6 * out; headX = -0.9 * back + 1.1 * out; jaw = 0.2 + 0.6 * out; chestY = Math.sin(t * 9) * 0.04 * back;
+    aL = [-0.3, 0, 0.5 * back]; aR = [-0.3, 0, -0.5 * back]; fL = [-0.5, 0, 0]; fR = [-0.5, 0, 0];
+  } else if (st === ST.DRAW && !armlessL && !armlessR) { // archer : bande son arc
     const k = clamp(A.k * 1.3, 0, 1); spineX = 0.05; chestY = -0.55 * k; headX = 0; headZ = 0.1;
     aL = [-1.55, 0.0, 0.05 + 0.1 * k]; fL = [-0.05, 0, 0]; aR = [-1.45 * k - 0.2, 0, -0.1]; fR = [-0.4 - 1.9 * k, 0, 0];
     if (m.bowStr) m.bowStr.position.x = -0.12 * k;
   } else {
     // ---- locomotion ----
     const ph = A.phase, run = st === ST.RUN || st === ST.CHARGE, mv = clamp(spd / (run ? 4 : 1.2), 0, 1);
-    if (run && type === "sprinter") { // course effrénée, penché en avant, bras qui battent
+    if (run && (type === "sprinter" || type === "brood")) { // course effrénée, penché en avant, bras qui battent
       spineX = 0.6; headX = -0.45; jaw = 0.45 + 0.2 * sin(t * 13);
       tL = [-0.95 * sin(ph), 0, 0.03]; tR = [0.95 * sin(ph), 0, -0.03]; sL = [0.3 + 1.2 * Math.max(0, sin(ph + 0.9)), 0, 0]; sR = [0.3 + 1.2 * Math.max(0, -sin(ph + 0.9)), 0, 0];
       aL = [0.9 * sin(ph) - 0.6, 0, 0.4]; aR = [-0.9 * sin(ph) - 0.6, 0, -0.4]; fL = [-1.1, 0, 0]; fR = [-1.1, 0, 0]; hipY -= Math.abs(sin(ph)) * 0.05; spineZ = sin(ph) * 0.1;
-    } else if (type === "bullie" || type === "boss") { // pas lourds, balancement
+    } else if (type === "bullie" || type === "boss" || type === "giant" || type === "mother") { // pas lourds, balancement
       const a = (run ? 0.5 : 0.38) * mv; spineX = 0.2 + (run ? 0.15 : 0); spineZ = sin(ph) * 0.13 * mv; headX = 0.15; chestY = sin(ph) * 0.12 * mv;
       tL = [-a * sin(ph), 0, 0.06]; tR = [a * sin(ph), 0, -0.06]; sL = [Math.max(0, sin(ph + 0.8)) * 0.7 * mv, 0, 0]; sR = [Math.max(0, -sin(ph + 0.8)) * 0.7 * mv, 0, 0];
       aL = [-0.25 + 0.45 * sin(ph) * mv, 0, 0.25]; aR = [-0.25 - 0.45 * sin(ph) * mv, 0, -0.25]; fL = [-0.45, 0, 0]; fR = [-0.45, 0, 0]; hipY -= Math.abs(sin(ph)) * 0.06 * s; hipX = sin(ph) * 0.05 * s;
@@ -370,6 +549,11 @@ export function poseHuman(m, A, dt) {
       }
     }
     if (type === "archer" && !armlessL) { aL = [-0.6, 0, 0.15]; fL = [-0.3, 0, 0]; }
+    if (type === "armored" && !armlessL) { aL = [-1.15, 0.35, 0.3]; fL = [-1.2, 0, 0]; } // le bouclier tenu devant lui
+    if (type === "burrower") { spineX += 0.35; headX -= 0.3; if (!armlessL) aL = [-1.0 + 0.3 * Math.sin(A.phase), 0, 0.3]; if (!armlessR) aR = [-1.0 - 0.3 * Math.sin(A.phase), 0, -0.3]; } // voûté, griffes en avant
+    if (type === "bloater") { spineX -= 0.12; aL = [aL[0] * 0.6, 0, 0.45]; aR = [aR[0] * 0.6, 0, -0.45]; } // le ventre l'oblige à se cambrer
+    if (type === "mother") { aL = [aL[0] * 0.7, 0, 0.35]; aR = [aR[0] * 0.7, 0, -0.35]; }
+    if (type === "screamer") { headX -= 0.15; headZ += Math.sin(t * 3 + w * 9) * 0.1; }
   }
   // ---- coup (surimpression) : k va de 0 à 1 ----
   if (A.atkT >= 0 && A.atkT < A.atkDur && !crawl) {
@@ -383,7 +567,7 @@ export function poseHuman(m, A, dt) {
   // sursaut quand il est touché
   if (A.flinch > 0) { const f = A.flinch; spineX -= 0.35 * f * A.fx; spineZ += 0.3 * f * A.fz; headX -= (A.fHead ? 0.9 : 0.3) * f; hipZ += 0.08 * f * A.fx * s; hipX += 0.06 * f * A.fz * s; } // il recule sous l'impact
   // spasmes : de temps en temps la tête sursaute, la mâchoire claque, un bras tressaille
-  if (type !== "boss" && st !== ST.RISE && st !== ST.KNOCK) { const sp = Math.max(0, sin(t * 0.83 + w * 40) - 0.965) * 28; if (sp > 0) { headZ += sp * (w > 0.5 ? 0.55 : -0.55); headX -= sp * 0.25; jaw += sp * 0.35; aR = [aR[0] - sp * 0.35, aR[1], aR[2]]; } }
+  if (type !== "boss" && type !== "giant" && type !== "mother" && st !== ST.RISE && st !== ST.KNOCK && st !== ST.WINDUP) { const sp = Math.max(0, sin(t * 0.83 + w * 40) - 0.965) * 28; if (sp > 0) { headZ += sp * (w > 0.5 ? 0.55 : -0.55); headX -= sp * 0.25; jaw += sp * 0.35; aR = [aR[0] - sp * 0.35, aR[1], aR[2]]; } }
   // ---- écriture (lissage : transitions douces entre états) ----
   // un seul recalcul du quaternion par os (avant : trois, un par angle, pour le même résultat)
   const k = Math.min(1, dt * (A.snap ? 30 : 12)), L = (name, a) => { const b = B[name]; if (!b) return; b.rotation.set(lerp(b.rotation.x, a[0], k), lerp(b.rotation.y, a[1], k), lerp(b.rotation.z, a[2], k)); };
@@ -407,6 +591,94 @@ export function posePig(m, A, dt) {
   L("body", body); L("head", head); L("jaw", [jaw, 0, 0]); L("tail", [-0.4, tail, 0]);
   const flap = sin(t * (st === ST.CHARGE ? 22 : 7)) * (st === ST.CHARGE ? 0.5 : 0.18); L("earL", [0.1, 0, 0.08 + flap]); L("earR", [0.1, 0, -0.08 - flap]);
   ["legFL", "legFR", "legBL", "legBR"].forEach((n, i) => L(n, [legs[i], 0, 0])); ["lowFL", "lowFR", "lowBL", "lowBR"].forEach((n, i) => L(n, [lows[i], 0, 0]));
+}
+
+/** Chien zombie : trot, galop (le dos ondule), morsure en bondissant, reniflements à l'arrêt. */
+export function poseDog(m, A, dt) {
+  m.skeleton.dirty = true;
+  const B = m.bones, t = A.t, st = A.st, sin = Math.sin, ph = A.phase;
+  let body = [0, 0, 0], head = [0.05, 0, 0], jaw = 0.12, legs = [0, 0, 0, 0], lows = [0, 0, 0, 0], bodyY = 0.55, tail = sin(t * 6) * 0.4, ears = 0;
+  if (st === ST.RUN || st === ST.CHARGE) {
+    legs = [sin(ph) * 1.0, sin(ph + 0.3) * 1.0, sin(ph + Math.PI) * 0.9, sin(ph + Math.PI + 0.3) * 0.9];
+    lows = legs.map((x, i) => (i < 2 ? -Math.max(0, x) * 0.9 : Math.max(0, -x) * 1.1));
+    body = [sin(ph) * 0.12, 0, 0]; head = [-0.15 + sin(ph) * 0.1, 0, 0]; jaw = 0.35 + 0.15 * sin(t * 14); bodyY = 0.55 + Math.abs(sin(ph)) * 0.06; tail = -0.6; ears = -0.5;
+  } else if (st === ST.ATTACK) {
+    const k = A.atkT >= 0 ? clamp(A.atkT / A.atkDur, 0, 1) : 0, lunge = Math.sin(k * Math.PI);
+    body = [0.25 * lunge, 0, 0]; head = [0.2 + 0.3 * lunge, 0, 0]; jaw = 0.1 + 0.7 * Math.max(0, Math.sin(k * Math.PI * 2)); bodyY = 0.5 + 0.08 * lunge; legs = [-0.6 * lunge, -0.6 * lunge, 0.4, 0.4]; ears = -0.6;
+  } else if (st === ST.RISE) { body = [-0.5, 0, 0]; head = [-0.4, 0, 0]; legs = [-1, -1, 0.5, 0.5]; jaw = 0.4; }
+  else if (st === ST.STUN) { body = [0, 0, sin(t * 6) * 0.2]; head = [0.4, 0, sin(t * 4) * 0.4]; }
+  else if (st === ST.KNOCK) { body = [0, 0, 1.3]; bodyY = 0.25; legs = legs.map((_, i) => sin(t * 14 + i) * 0.6); }
+  else if (st === ST.BREAK) { legs = [-1.2 + sin(t * 16) * 0.5, -1.2 + sin(t * 16 + 2) * 0.5, 0.3, 0.3]; body = [-0.35, 0, 0]; head = [-0.2, 0, 0]; jaw = 0.3 + 0.3 * Math.abs(sin(t * 10)); bodyY = 0.62; } // il gratte la rambarde
+  else {
+    const mv = clamp(A.speed / 2, 0, 1);
+    legs = [sin(ph) * 0.5 * mv, sin(ph + Math.PI) * 0.5 * mv, sin(ph + Math.PI) * 0.5 * mv, sin(ph) * 0.5 * mv]; lows = legs.map(x => Math.max(0, -x) * 0.7);
+    head = [0.2 + sin(t * 2.5) * 0.08 + (mv < 0.3 ? 0.25 + sin(t * 9) * 0.06 : 0), sin(t * 0.8) * 0.35, 0]; jaw = 0.15 + 0.12 * Math.abs(sin(t * 3)); bodyY = 0.55 + Math.abs(sin(ph)) * 0.02 * mv; tail = sin(t * 9) * 0.3 - 0.2; // il renifle
+  }
+  if (A.flinch > 0) body[2] += 0.3 * A.flinch * A.fz;
+  const k = Math.min(1, dt * 14), L = (n, a) => { const b = B[n]; if (!b) return; b.rotation.set(lerp(b.rotation.x, a[0], k), lerp(b.rotation.y, a[1], k), lerp(b.rotation.z, a[2], k)); };
+  B.body.position.y = lerp(B.body.position.y, bodyY, k);
+  L("body", body); L("head", head); L("jaw", [jaw, 0, 0]); L("tail", [-0.3, tail, 0]); L("earL", [ears, 0, 0.2]); L("earR", [ears, 0, -0.2]);
+  ["legFL", "legFR", "legBL", "legBR"].forEach((n, i) => L(n, [legs[i], 0, 0])); ["lowFL", "lowFR", "lowBL", "lowBR"].forEach((n, i) => L(n, [lows[i], 0, 0]));
+}
+
+// ---------- Nuée de corbeaux : pas de squelette, deux maillages instanciés (corps, ailes) ----------
+let crowGeo = null;
+function crowGeos() {
+  if (crowGeo) return crowGeo;
+  const b = new Builder([["root", null, 0, 0, 0]], 77);
+  b.add("sph", [0.08, 8, 6], "root", "#18181c", [0, 0, 0], null, [0.82, 0.72, 1.75], { jit: 0.1 });
+  b.add("sph", [0.045, 6, 4], "root", "#1e1e22", [0, 0.03, 0.12]);
+  b.add("cone", [0.016, 0.06, 4], "root", "#3a3428", [0, 0.025, 0.18], [Math.PI / 2, 0, 0]);
+  b.add("box", [0.07, 0.008, 0.1], "root", "#141418", [0, 0.005, -0.15]);
+  b.add("sph", [0.012, 4, 3], "root", "#ff2a1a", [0.025, 0.045, 0.15], null, null, { jit: 0 }); b.add("sph", [0.012, 4, 3], "root", "#ff2a1a", [-0.025, 0.045, 0.15], null, null, { jit: 0 });
+  const w = new Builder([["root", null, 0, 0, 0]], 78);
+  w.add("box", [0.17, 0.01, 0.15], "root", "#121216", [0.085, 0, -0.01], null, null, { jit: 0.12 }); // bras de l'aile
+  w.add("box", [0.13, 0.008, 0.11], "root", "#16161b", [0.22, 0, -0.04], [0, 0.35, 0], null, { jit: 0.12 }); // rémiges
+  for (let i = 0; i < 3; i++) w.add("box", [0.07, 0.006, 0.025], "root", "#0e0e12", [0.27 + i * 0.012, 0, -0.08 - i * 0.025], [0, 0.6 + i * 0.15, 0]); // plumes du bout
+  crowGeo = { body: b.geometry({ skinned: false }), wing: w.geometry({ skinned: false }), dead: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }) };
+  for (const p of [...b.parts, ...w.parts]) p.g.dispose();
+  return crowGeo;
+}
+export class CrowModel {
+  constructor(seed = 0) {
+    const G = crowGeos(), rnd = rng(seed + 5);
+    this.type = "crows"; this.root = new ZombieRoot(); this.bones = {}; this.lost = 0; this.t = 0;
+    this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15 }); this.mat.emissive = new THREE.Color(0); this.mat.userData.zombie = true;
+    this.kit = { type: "crows", human: false, gibs: {}, mat: this.mat, P: { s: 1, hip: 0.9 }, pose: (m, A, dt) => m.animate(A, dt) };
+    this.n = 8 + Math.floor(rnd() * 3);
+    this.bodies = new THREE.InstancedMesh(G.body, this.mat, this.n); this.wings = new THREE.InstancedMesh(G.wing, this.mat, this.n * 2);
+    for (const im of [this.bodies, this.wings]) { im.frustumCulled = false; im.castShadow = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); }
+    this.root.add(this.bodies, this.wings);
+    this.birds = Array.from({ length: this.n }, () => ({ a: rnd() * 6.28, r: 0.35 + rnd() * 0.6, h: 1.45 + rnd() * 0.75, w: 1.6 + rnd() * 1.6, ph: rnd() * 6.28, dir: rnd() < 0.5 ? 1 : -1 }));
+    this.skeleton = { dirty: false, dispose() {} };
+    this.animate({ t: 0, atkT: -1, atkDur: 0.5 }, 0.016);
+  }
+  setLost() { return 0; } hideHead() {} hideUpper() {}
+  bonePos(_name, out = new THREE.Vector3()) { return out.set(this.root.position.x, this.root.position.y + 1.75, this.root.position.z); }
+  animate(A, dt) {
+    this.t += dt; const t = this.t, att = A.atkT >= 0 && A.atkT < A.atkDur ? Math.sin(A.atkT / A.atkDur * Math.PI) : 0;
+    const O = TMP.o3 ||= new THREE.Object3D(), W = TMP.o3w ||= new THREE.Object3D();
+    for (let i = 0; i < this.n; i++) {
+      const b = this.birds[i]; b.a += dt * b.w * b.dir * (1 + att);
+      const r = b.r * (1 - 0.5 * att);
+      O.position.set(Math.cos(b.a) * r, b.h + Math.sin(t * 2.3 + b.ph) * 0.18 - att * 0.55, Math.sin(b.a) * r + att * 0.6);
+      O.rotation.set(-att * 0.6, Math.atan2(-Math.sin(b.a) * b.dir, Math.cos(b.a) * b.dir), b.dir * 0.35); O.updateMatrix();
+      this.bodies.setMatrixAt(i, O.matrix);
+      const flap = Math.sin(t * 19 + b.ph) * 0.95;
+      for (const sd of [1, -1]) { W.position.set(sd * 0.045, 0.02, 0); W.rotation.set(0, sd > 0 ? 0 : Math.PI, flap); W.updateMatrix(); W.matrix.premultiply(O.matrix); this.wings.setMatrixAt(i * 2 + (sd > 0 ? 0 : 1), W.matrix); }
+    }
+    this.bodies.instanceMatrix.needsUpdate = true; this.wings.instanceMatrix.needsUpdate = true;
+  }
+  /** Mort : les corbeaux tombent comme des pierres. */
+  scatter(gore, dir) {
+    const G = crowGeos(), M = TMP.m4c ||= new THREE.Matrix4(); this.root.updateMatrixWorld(true);
+    for (let i = 0; i < this.n; i++) {
+      this.bodies.getMatrixAt(i, M); M.premultiply(this.root.matrixWorld);
+      const mesh = new THREE.Mesh(G.body, G.dead); M.decompose(mesh.position, mesh.quaternion, mesh.scale);
+      gore.gib(mesh, new THREE.Vector3((Math.random() - 0.5) * 3 + (dir?.x || 0) * 2, Math.random() * 2, (Math.random() - 0.5) * 3 + (dir?.z || 0) * 2), new THREE.Vector3(Math.random() * 8, Math.random() * 8, Math.random() * 8), 4 + Math.random() * 2, 0.05);
+    }
+  }
+  dispose() { this.root.removeFromParent(); this.bodies.dispose(); this.wings.dispose(); this.mat.dispose(); }
 }
 
 // =====================================================================

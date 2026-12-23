@@ -59,13 +59,19 @@ class Proj extends Schema {
 }
 defineTypes(Proj, { kind: "string", x: "float32", y: "float32", z: "float32", vx: "float32", vy: "float32", vz: "float32" });
 
+/** Objet posé au sol (tourelle, bouclier déployable, détecteur de mouvement). */
+class Deploy extends Schema {
+  constructor() { super(); this.kind = ""; this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.hp = 1; this.mhp = 1; this.owner = ""; this.ammo = 0; this.mammo = 0; this.team = -1; }
+}
+defineTypes(Deploy, { kind: "string", x: "float32", y: "float32", z: "float32", ry: "float32", hp: "uint16", mhp: "uint16", owner: "string", ammo: "uint16", mammo: "uint16", team: "int8" });
+
 class PlaygroundState extends Schema {
-  constructor() { super(); this.players = new MapSchema(); this.pickups = new MapSchema(); this.projs = new MapSchema(); this.npcs = new MapSchema(); this.zombies = new MapSchema(); this.dch = new DchState(); this.map = "conteneur"; this.variant = ""; this.mode = "playground"; this.phase = "live"; this.round = 0; this.scoreA = 0; this.scoreB = 0; this.toWin = 0; this.bounds = 0; this.phaseEnd = 0; this.loseInv = true; this.startPistol = true; this.wire = 1; }
+  constructor() { super(); this.players = new MapSchema(); this.pickups = new MapSchema(); this.projs = new MapSchema(); this.npcs = new MapSchema(); this.zombies = new MapSchema(); this.deploys = new MapSchema(); this.dch = new DchState(); this.map = "conteneur"; this.variant = ""; this.mode = "playground"; this.phase = "live"; this.round = 0; this.scoreA = 0; this.scoreB = 0; this.toWin = 0; this.bounds = 0; this.phaseEnd = 0; this.loseInv = true; this.startPistol = true; this.wire = 1; }
 }
 /** Passant (PNJ) : marche sur les trottoirs, peut être tué, réapparaît. */
 class Npc extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.hp = 100; this.dead = false; this.skin = "default"; this.anim = "walk"; this.w = ""; this.prop = ""; } }
 defineTypes(Npc, { x: "float32", y: "float32", z: "float32", ry: "float32", hp: "uint8", dead: "boolean", skin: "string", anim: "string", w: "string", prop: "string" });
-defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8" });
+defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, deploys: { map: Deploy }, dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8" });
 const NPC_SKINS = ["default", "recrue", "urban", "desert", "mecano", "cowboy", "soldat", "chef", "infirmier", "arctic", "clown", "pirate", "mannequin", "astronaute", "nounours"];
 
 const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "ladder", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch", "prone", "pronemove"]);
@@ -77,7 +83,7 @@ const TICK = 33;
 const JETPACK_CD = 12000;
 const GRENADES = new Set(["grenade", "smoke", "shock"]);
 const LOBBED = new Set(["grenade", "smoke", "shock", "molotov", "meat", "c4"]); // lancers en cloche (+3 m/s vers le haut, comme l'aperçu de trajectoire)
-let projSeq = 0;
+let projSeq = 0, deploySeq = 0;
 
 class PlaygroundRoom extends Room {
   maxClients = 16;
@@ -191,6 +197,10 @@ class PlaygroundRoom extends Room {
     this.onMessage("dch:bar", (client, g) => this.horde?.barricade(client, g));
     this.onMessage("dch:exp", client => this.horde?.expand(client));
     this.onMessage("dch:det", client => this.horde?.detonate(client.sessionId));
+    this.onMessage("dch:perk", (client, id) => this.horde?.pickPerk(client.sessionId, String(id)));
+    this.onMessage("dch:reroll", client => this.horde?.rerollPerks(client.sessionId));
+    this.onMessage("dch:refill", client => this.horde?.refillTurrets(client));
+    this.onMessage("deploy", (client, m) => { this.flushMovement(client); this.onDeploy(client, m || {}); });
     // ---- tests en local : invincible, ferraille, vague, zombie précis (jamais sur le serveur en ligne) ----
     if (!process.env.RENDER && process.env.NODE_ENV !== "production") this.onMessage("debug:dch", (client, m = {}) => {
       const p = this.state.players.get(client.sessionId), H = this.horde; if (!p || !H) return;
@@ -273,7 +283,7 @@ class PlaygroundRoom extends Room {
     return this.fxCache.get(sid);
   }
   /** PV max selon les compétences (le joueur garde ses PV actuels, plafonnés). */
-  applyMaxHp(sid, full) { const p = this.state.players.get(sid); if (!p) return; p.mhp = Math.min(200, 100 + (this.fxOf(sid)?.maxHp || 0)); if (full) p.hp = p.mhp; else p.hp = Math.min(p.hp, p.mhp); }
+  applyMaxHp(sid, full) { const p = this.state.players.get(sid); if (!p) return; p.mhp = Math.min(200, 100 + (this.fxOf(sid)?.maxHp || 0) + (this.horde?.bonusHp(sid) || 0)); if (full) p.hp = p.mhp; else p.hp = Math.min(p.hp, p.mhp); }
   magOf(sid, kind, rar) { const s = this.statsFor(sid, kind, rar); return s && s.mag ? s.mag : 0; }
   clearSlot(p, i) { const it = p.inv[i]; it.k = ""; it.r = 0; it.a = 0; it.n = 0; }
   setSlot(p, i, kind, rar, ammo, n, sid) {
@@ -299,7 +309,7 @@ class PlaygroundRoom extends Room {
   giveStartKit(p, sid) {
     for (let i = 0; i < 5; i++) this.clearSlot(p, i);
     p.sl = -1;
-    if (this.horde) { this.setSlot(p, 0, "pistol", 0, null, 1, sid); this.setSlot(p, 1, "bandage", 0, null, 2, sid); p.sl = 0; }
+    if (this.horde) { this.setSlot(p, 0, "pistol", 0, null, 1, sid); this.setSlot(p, 1, "bandage", 0, null, 2 + this.horde.metaOf(sid, "kit"), sid); p.sl = 0; }
     else if (this.state.mode !== "playground") { if (!p.spec) { this.setSlot(p, 0, "deagle", 0, null, 1, sid); p.sl = 0; } }
     else if (this.state.startPistol) { this.setSlot(p, 0, "pistol", 0, null, 1, sid); p.sl = 0; }
     const fx = this.fxOf(sid); // compétence « Trousse de départ »
@@ -877,6 +887,38 @@ class PlaygroundRoom extends Room {
     this.broadcast("throwfx", { sid, w: D.arch === "throw" ? "grenade" : it.k || kind }, { except: client });
   }
 
+  /** Objet à poser (tourelle, bouclier déployable, détecteur de mouvement) : sur le sol, à moins de 3,5 m de soi. */
+  onDeploy(client, m) {
+    const sid = client.sessionId, a = this.activeItem(sid); if (!a || a.D.arch !== "deploy" || !a.D.deploy) return;
+    const { p, it, D: Dk } = a;
+    if (p.dead || p.down || !this.ready(sid, "deploy", 700)) return;
+    const x = Number(m.x), z = Number(m.z), ry = Number(m.ry) || 0, no = text => client.send("notice", { text, color: "#ff6a5a" });
+    if (!Number.isFinite(x) || !Number.isFinite(z) || Math.hypot(x - p.x, z - p.z) > 3.6) return no("Trop loin : rapproche-toi de l'endroit visé.");
+    const y = this.groundBelow(x, p.y + 0.6, z); if (Math.abs(y - p.y) > 1.3 || this.M.inHole(x, z)) return no("Pose-le sur un sol plat.");
+    for (const b of this.M.boxes.near(x - 0.5, z - 0.5, x + 0.5, z + 0.5)) {
+      if (b.pass || (b.id && !this.alive(b.id))) continue;
+      if (x > b.min[0] - 0.35 && x < b.max[0] + 0.35 && z > b.min[2] - 0.35 && z < b.max[2] + 0.35 && b.max[1] > y + 0.15 && b.min[1] < y + 1.7) return no("Pas assez de place ici.");
+    }
+    const kind = Dk.deploy.kind;
+    const err = kind === "turret" ? (this.horde ? this.horde.placeTurret(sid, x, z, ry) : "La tourelle ne sert qu'en Décharge.") : this.addDeploy(kind, sid, x, y, z, ry, Dk.deploy);
+    if (err) return no(err);
+    it.n--; if (it.n <= 0) this.clearSlot(p, p.sl);
+    this.refreshWeapon(sid); this.stopHeal(sid);
+    this.broadcast("deployed", { sid, kind, x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2) });
+    this.notifyNews(client, progression.record(this.accs.get(sid), "deploy", { kind }));
+  }
+  /** Ajoute un objet posé (o.max : au plus N par joueur, le plus ancien disparaît ; o.life : durée en s). Renvoie une erreur ou null. */
+  addDeploy(kind, owner, x, y, z, ry, o = {}) {
+    const mine = [...this.state.deploys.entries()].filter(([, d]) => d.owner === owner && d.kind === kind);
+    if (o.max && mine.length >= o.max) this.removeDeploy(mine[0][0]);
+    const d = new Deploy(), hp = o.hp || 1;
+    Object.assign(d, { kind, x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), ry: +ry.toFixed(2), hp, mhp: hp, owner, ammo: o.ammo || 0, mammo: o.mammo || o.ammo || 0, team: this.state.players.get(owner)?.team ?? -1 });
+    const id = "y" + (++deploySeq); this.state.deploys.set(id, d);
+    if (o.life) this.clock.setTimeout(() => { if (this.state.deploys.get(id) === d) this.removeDeploy(id); }, o.life * 1000);
+    return null;
+  }
+  removeDeploy(id, broken) { const d = this.state.deploys.get(id); if (!d) return; this.state.deploys.delete(id); if (broken) this.broadcast("deploybreak", { id, kind: d.kind, x: d.x, y: d.y, z: d.z }); }
+
   // =====================================================================
   //  Projectiles (simulés par le serveur, affichés par tous)
   // =====================================================================
@@ -1030,7 +1072,13 @@ class PlaygroundRoom extends Room {
     if (pr.kind === "c4") { this.horde?.c4.delete(pr.id); return; }
     if (pr.kind === "rarrow") { // flèche d'un archer pourri
       this.broadcast("projfx", { k: hit ? "stab" : "thunk", x: pr.x, y: pr.y, z: pr.z });
-      if (hit && !hit.sid.startsWith("z:")) this.damage(pr.owner, hit.sid, Math.round(st.dmg || 18), "zarrow", { x: pr.vx * 0.05, y: 0.4, z: pr.vz * 0.05 }, false);
+      if (hit && !hit.sid.startsWith("z:")) this.horde?.hurt(null, hit.sid, Math.round(st.dmg || 18), "zarrow", { x: pr.vx * 0.05, y: 0.4, z: pr.vz * 0.05 }, pr.owner);
+      return;
+    }
+    if (pr.kind === "acid") { // boule d'acide d'un cracheur : éclabousse, puis une flaque ronge le sol
+      this.broadcast("projfx", { k: "splat", x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), z: +pr.z.toFixed(2) });
+      if (hit && !hit.sid.startsWith("z:")) this.horde?.hurt(null, hit.sid, Math.round(st.dmg || 9), "zacid", { x: pr.vx * 0.04, y: 0.3, z: pr.vz * 0.04 }, pr.owner);
+      this.horde?.acidPool(pr.x, pr.z, pr.owner);
       return;
     }
     if (pr.kind === "zarrow") { // arc récupéré sur un archer

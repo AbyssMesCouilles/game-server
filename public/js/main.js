@@ -390,10 +390,11 @@ async function connect(name, silent = false) {
     room.onMessage("dch:go", async r => { // le serveur a validé le niveau : le chef crée la partie, les autres suivent (party:goto)
       if (party?.leader !== net.me?.id) return;
       showGameLoading("decharge", "");
-      try { const room2 = await net.createPlayground({ privacy: party.privacy, map: "decharge", mode: "decharge", dlvl: r.inf ? 0 : r.lvl, dinf: !!r.inf });
+      try { const room2 = await net.createPlayground({ privacy: party.privacy, map: "decharge", mode: "decharge", dlvl: r.inf ? 0 : r.lvl || 1, dinf: !!r.inf, dextra: !!r.extra, dmut: !!r.mut });
         enterGame(room2); net.social?.send("party:start", { roomId: room2.roomId });
       } catch (e) { loading(false); $("gameLoading").classList.add("hidden"); toast("Impossible de créer la partie : " + (e?.message || e), "error"); }
     });
+    room.onMessage("dch:metaok", () => { audio.play("levelup"); toast("🔧 Amélioration de l'Atelier achetée !", "ok"); if (!$("dchModal").classList.contains("hidden")) renderDch(); });
     room.onMessage("parties", list => { publicParties = list; renderPublicParties(list, p => net.social?.send("party:join", p.id)); });
     room.onMessage("toast", t => toast(t.text, t.type));
     room.onMessage("partyInvite", inv => toast(`${inv.from} t'invite dans son salon${inv.inGame ? " (en jeu)" : ""}`, "invite", {
@@ -671,10 +672,19 @@ document.querySelectorAll(".mode-big").forEach(b => b.onclick = () => {
 });
 $("roundsSeg").onclick = e => { const b = e.target.closest("[data-r]"); if (!b) return; compRounds = +b.dataset.r; audio.play("click"); renderMode(); };
 $("compVariant").onclick = e => { const b = e.target.closest("[data-cv]"); if (!b) return; compVariant = b.dataset.cv; audio.play("click"); renderMode(); };
-// ---------- Décharge : menu (niveaux, infini, récompenses du niveau 5, classement des amis) ----------
+// ---------- Décharge : menu (niveaux, Extra, mutation de la semaine, infini, Atelier, classement des amis) ----------
 let dchSel = null, dchKind = "lvl", dchPick = null, dchLbTab = "inf";
 const dchMe = () => net.me?.decharge || { done: 0, best: {}, infWave: 0 };
-function openDch() { const me = dchMe(); dchKind = dchSel?.inf ? "inf" : "lvl"; dchPick = dchSel?.inf ? Math.min(5, (me.done | 0) + 1) : (dchSel?.lvl || Math.min(5, (me.done | 0) + 1)); dchLbTab = dchKind === "inf" ? "inf" : String(dchPick); renderDch(); show("dchModal"); audio.play("open"); }
+const dchMut = () => net.me?.dchMut || null;
+const fxn = n => (n || 0).toLocaleString("fr-FR");
+const ZICON = { dog: "🐕", giant: "🗿", burner: "🔥", spitter: "🤮", bloater: "💣", armored: "🛡️", screamer: "📢", burrower: "⛏️", mother: "👹", crows: "🐦" };
+const dchKey = () => dchKind === "inf" ? "inf" : dchKind === "mut" ? "m" + (dchMut()?.wk ?? 0) : dchKind === "extra" ? "x" + (dchPick || 1) : String(dchPick || 1);
+function openDch() {
+  const me = dchMe(), done = me.done | 0, my = Math.min(DCH.NLEVELS, done + 1);
+  dchKind = dchSel?.inf ? "inf" : dchSel?.mut ? "mut" : dchSel?.extra ? "extra" : "lvl";
+  dchPick = dchSel?.lvl || (dchKind === "extra" ? Math.max(1, done) : my);
+  dchLbTab = dchKey(); renderDch(); show("dchModal"); audio.play("open");
+}
 function dchRewardChip(r) {
   const art = r.type === "skin" ? skinArt(r.id) : r.type === "banner" ? `<span class="sa-ban mini" style="${bannerStyle(r.id)}"></span>` : r.type === "tag" ? (TAGS.find(t => t.id === r.id)?.icon || "🏷️") : r.type === "emote" ? (EMOTES.find(e => e.id === r.id)?.icon || "💃") : "🖼️";
   const kind = { skin: "Skin", banner: "Bannière", tag: "Tag", emote: "Emote", loading: "Écran de chargement" }[r.type];
@@ -682,53 +692,101 @@ function dchRewardChip(r) {
   return `<span class="dl-chip ${got ? "got" : ""}" title="${kind} ${pesc(r.name)}"><span class="dc-art">${art}</span><span>${kind}<b>${pesc(r.name)}</b></span></span>`;
 }
 function renderDch() {
-  const me = dchMe(), done = me.done | 0, infOk = done >= DCH.INF_UNLOCK, lead = !party || party.leader === net.me?.id;
-  $("dchKind").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.dk === dchKind));
-  $("dchKind").querySelector('[data-dk="inf"]').innerHTML = `♾️ INFINI${infOk ? "" : " 🔒"}`;
-  const skulls = n => "☠".repeat(n) + `<i>${"☠".repeat(5 - n)}</i>`;
+  const me = dchMe(), done = me.done | 0, infOk = done >= DCH.INF_UNLOCK, lead = !party || party.leader === net.me?.id, xdone = me.xdone || [], M = dchMut(), MU = M && DCH.MUT_BY_ID[M.id];
+  const K = $("dchKind"), btn = k => K.querySelector(`[data-dk="${k}"]`);
+  K.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.dk === dchKind));
+  btn("inf").innerHTML = `♾️ INFINI${infOk ? "" : " 🔒"}`;
+  btn("extra").innerHTML = `☣️ EXTRA${done ? "" : " 🔒"}`;
+  btn("mut").innerHTML = `🧬 MUTATION${done >= DCH.MUT_UNLOCK ? (M && !M.won ? ' <i class="dk-new">XP</i>' : "") : " 🔒"}`;
+  btn("meta").innerHTML = `🔧 ATELIER <i class="dk-sh">💠 ${fxn(me.shards)}</i>`;
+  const skulls = n => n >= 6 ? `<span class="dl-nm">😱 CAUCHEMAR</span>` : "☠".repeat(n) + `<i>${"☠".repeat(5 - n)}</i>`;
   if (dchKind === "lvl") {
     $("dchList").innerHTML = DCH.LEVELS.map(L => {
-      const ok = L.n <= done + 1, fin = L.n <= done, best = me.best?.[L.n] || 0, sel = dchPick === L.n;
-      const rew = L.n === 5 ? `<div class="dl-rew"><span class="muted">${fin ? "Débloqué :" : "À débloquer :"}</span>${DCH.REWARDS.map(dchRewardChip).join("")}</div>` : "";
-      return `<button class="dl-card ${sel ? "on" : ""} ${ok ? "" : "lock"} ${fin ? "done" : ""}" data-dl="${L.n}">
+      const ok = L.n <= done + 1, fin = L.n <= done, best = me.best?.[L.n] || 0, sel = dchPick === L.n, rews = L.n === 5 ? DCH.REWARDS : L.n === 6 ? DCH.NIGHTMARE_REWARDS : null;
+      const rew = rews ? `<div class="dl-rew"><span class="muted">${fin ? "Débloqué :" : "À débloquer :"}</span>${rews.map(dchRewardChip).join("")}</div>` : "";
+      return `<button class="dl-card ${sel ? "on" : ""} ${ok ? "" : "lock"} ${fin ? "done" : ""} ${L.n >= 6 ? "nightmare" : ""}" data-dl="${L.n}">
         <div class="dl-num">${L.n}</div>
-        <div class="dl-main"><b>${L.name}</b><span>${L.desc}</span><div class="dl-meta"><em class="dl-skull">${skulls(L.n)}</em>${best ? `<em>🏆 Record : ${best.toLocaleString("fr-FR")}</em>` : ""}</div>${rew}</div>
-        <div class="dl-side">${fin ? `<div class="dl-st ok">✓ TERMINÉ</div><div class="dl-xp got">XP de 1re victoire<br>obtenue</div>` : ok ? `<div class="dl-st">À FAIRE</div><div class="dl-xp">+${L.xp.toLocaleString("fr-FR")} XP<br><small>à la 1re victoire</small></div>` : `<div class="dl-st lock">🔒</div><div class="dl-xp">Termine le niveau ${L.n - 1}<br><small>+${L.xp.toLocaleString("fr-FR")} XP</small></div>`}</div></button>`;
+        <div class="dl-main"><b>${L.name}</b><span>${L.desc}</span><div class="dl-meta"><em class="dl-skull">${skulls(L.n)}</em>${best ? `<em>🏆 Record : ${fxn(best)}</em>` : ""}${fin ? `<em class="dl-xu">☣️ Extra débloqué</em>` : ""}</div>${rew}</div>
+        <div class="dl-side">${fin ? `<div class="dl-st ok">✓ TERMINÉ</div><div class="dl-xp got">XP de 1re victoire<br>obtenue</div>` : ok ? `<div class="dl-st">À FAIRE</div><div class="dl-xp">+${fxn(L.xp)} XP<br><small>à la 1re victoire</small></div>` : `<div class="dl-st lock">🔒</div><div class="dl-xp">Termine le niveau ${L.n - 1}<br><small>+${fxn(L.xp)} XP</small></div>`}</div></button>`;
     }).join("");
+  } else if (dchKind === "extra") {
+    $("dchList").innerHTML = `<div class="dl-intro">☣️ <b>NIVEAUX EXTRA</b> — le même niveau, avec les zombies Extra mélangés à la horde. Termine un niveau pour débloquer sa version Extra. À la 1re victoire : ${Math.round(DCH.EXTRA_XP * 100)} % de l'XP du niveau.</div>` + DCH.LEVELS.map(L => {
+      const ok = L.n <= done, fin = xdone.includes(L.n), best = me.best?.["x" + L.n] || 0, sel = dchPick === L.n, xp = Math.round(L.xp * DCH.EXTRA_XP);
+      const zs = DCH.EXTRA_POOL[L.n - 1].map(k => { const T = DCH.ZT[DCH.ZI[k]]; return `<span class="dl-z" title="${pesc(T.name)}">${ZICON[k] || "🧟"}<b>${pesc(T.name)}</b></span>`; }).join("");
+      return `<button class="dl-card extra ${sel ? "on" : ""} ${ok ? "" : "lock"} ${fin ? "done" : ""} ${L.n >= 6 ? "nightmare" : ""}" data-dl="${L.n}">
+        <div class="dl-num">${L.n}<small>X</small></div>
+        <div class="dl-main"><b>${L.n >= 6 ? "Extra Cauchemar" : L.name + " · Extra"}</b><div class="dl-zs">${zs}</div>${best ? `<div class="dl-meta"><em>🏆 Record : ${fxn(best)}</em></div>` : ""}</div>
+        <div class="dl-side">${fin ? `<div class="dl-st ok">✓ TERMINÉ</div><div class="dl-xp got">XP obtenue</div>` : ok ? `<div class="dl-st">À FAIRE</div><div class="dl-xp">+${fxn(xp)} XP<br><small>à la 1re victoire</small></div>` : `<div class="dl-st lock">🔒</div><div class="dl-xp">Termine le niveau ${L.n}</div>`}</div></button>`;
+    }).join("");
+  } else if (dchKind === "mut") {
+    const ok = done >= DCH.MUT_UNLOCK, left = M ? Math.max(0, M.ends - Date.now()) : 0, dd = Math.floor(left / 86400000), hh = Math.floor(left / 3600000) % 24, best = M ? me.best?.["m" + M.wk] || 0 : 0, L3 = DCH.LEVELS[DCH.MUT_LEVEL - 1];
+    $("dchList").innerHTML = MU ? `<div class="dl-mut ${ok ? "" : "lock"}"><div class="dm-ico">${MU.icon}</div><div class="dm-kick">MUTATION DE LA SEMAINE</div><div class="dm-name">${pesc(MU.name)}</div><p>${pesc(MU.desc)}</p>
+      <div class="dm-info"><span>🗓️ Change dans <b>${dd ? dd + " j " : ""}${hh} h</b> (lundi minuit)</span><span>☠ Vagues du niveau ${DCH.MUT_LEVEL} — ${L3.name}</span>${best ? `<span>🏆 Ton record cette semaine : <b>${fxn(best)}</b></span>` : ""}</div>
+      ${!ok ? `<div class="di-lock">🔒 Termine le niveau ${DCH.MUT_UNLOCK} pour jouer la mutation</div>` : M.won ? `<div class="dm-xp got">✓ Gagnée cette semaine : l'XP revient lundi avec la prochaine mutation</div>` : `<div class="dm-xp">⭐ +${fxn(DCH.MUT_XP)} XP à la première victoire de la semaine</div>`}</div>` : `<div class="muted">Mutation indisponible pour le moment.</div>`;
+  } else if (dchKind === "meta") {
+    const sh = me.shards || 0;
+    $("dchList").innerHTML = `<div class="dl-intro">🔧 <b>ATELIER</b> — des améliorations permanentes pour toutes tes parties de Décharge, achetées avec les éclats 💠 gagnés à chaque partie (vagues terminées, victoires, plus en Extra). Tu as <b>💠 ${fxn(sh)}</b>.</div><div class="dm-grid">` + DCH.META.map(U => {
+      const r = me.meta?.[U.id] | 0, max = U.cost.length, cost = U.cost[r];
+      return `<div class="dm-up ${r >= max ? "max" : ""}"><i>${U.icon}</i><div class="dm-main"><b>${pesc(U.name)}</b><span>${pesc(U.desc(Math.max(1, r)))}${r && r < max ? " → " + pesc(U.desc(r + 1)) : ""}</span><div class="dm-pips">${Array.from({ length: max }, (_, i) => `<em class="${i < r ? "on" : ""}"></em>`).join("")}</div></div>
+        ${r >= max ? `<div class="dm-max">MAX</div>` : `<button class="btn small ${sh >= cost ? "primary" : ""}" data-meta="${U.id}" ${sh >= cost ? "" : "disabled"}>💠 ${fxn(cost)}</button>`}</div>`;
+    }).join("") + "</div>";
   } else {
     $("dchList").innerHTML = `<div class="dl-inf ${infOk ? "" : "lock"}"><div class="di-title">♾️ MODE INFINI</div>
       <p>Les vagues ne s'arrêtent jamais (avec une pause entre chacune) : survis le plus longtemps possible. L'établi monte jusqu'au niveau 5, tu peux agrandir le cercle deux fois, et le Démonteur revient toutes les 5 vagues — à plusieurs, plus tard.</p>
-      ${infOk ? `<div class="di-best"><div><span>Ton record</span><b>${(me.best?.inf || 0).toLocaleString("fr-FR")}</b></div><div><span>Vagues terminées</span><b>${me.infWave || 0}</b></div></div>` : `<div class="di-lock">🔒 Termine le niveau ${DCH.INF_UNLOCK} pour débloquer le mode Infini</div>`}</div>`;
+      ${infOk ? `<div class="di-best"><div><span>Ton record</span><b>${fxn(me.best?.inf)}</b></div><div><span>Vagues terminées</span><b>${me.infWave || 0}</b></div></div>` : `<div class="di-lock">🔒 Termine le niveau ${DCH.INF_UNLOCK} pour débloquer le mode Infini</div>`}</div>`;
   }
-  const tabs = [["inf", "Infini"], ...DCH.LEVELS.map(L => [String(L.n), "Niv. " + L.n])];
+  const tabs = dchKind === "inf" ? [["inf", "Infini"]] : dchKind === "mut" ? [["m" + (M?.wk ?? 0), "Cette semaine"]] : dchKind === "extra" ? DCH.LEVELS.map(L => ["x" + L.n, L.n >= 6 ? "X-Cauch." : "Extra " + L.n]) : dchKind === "meta" ? [] : DCH.LEVELS.map(L => [String(L.n), L.n >= 6 ? "Cauch." : "Niv. " + L.n]);
+  if (tabs.length && !tabs.some(([k]) => k === dchLbTab)) dchLbTab = tabs[0][0];
   $("dchLbTabs").innerHTML = tabs.map(([k, n]) => `<button data-lb="${k}" class="${dchLbTab === k ? "on" : ""}">${n}</button>`).join("");
-  const rows = [{ ...net.me, dch: me, me: true }, ...(friendsData.friends || [])].map(p => ({ p, s: p.dch?.best?.[dchLbTab] || 0, w: p.dch?.infWave || 0 })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 12);
-  $("dchLb").innerHTML = rows.length ? rows.map((x, i) => `<div class="lb-row ${x.p.me ? "me" : ""}"><span class="lb-rank">${i + 1}</span>${pfpHtml(x.p, 34)}<div class="lb-name"><b>${pesc(x.p.name)}</b>${tagHtml(x.p.tag, true)}</div><div class="lb-score"><b>${x.s.toLocaleString("fr-FR")}</b>${dchLbTab === "inf" ? `<small>vague ${x.w}</small>` : ""}</div></div>`).join("")
-    : `<div class="muted lb-empty">Personne n'a encore de score ${dchLbTab === "inf" ? "en Infini" : "sur ce niveau"} parmi tes amis. Sois le premier !</div>`;
+  const rows = dchKind === "meta" ? [] : [{ ...net.me, dch: me, me: true }, ...(friendsData.friends || [])].map(p => ({ p, s: p.dch?.best?.[dchLbTab] || 0, w: p.dch?.infWave || 0 })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 12);
+  $("dchLb").innerHTML = dchKind === "meta" ? `<div class="muted lb-empty">Les améliorations de l'Atelier valent pour toutes tes parties de Décharge (niveaux, Extra, mutation, Infini).</div>` : rows.length ? rows.map((x, i) => `<div class="lb-row ${x.p.me ? "me" : ""}"><span class="lb-rank">${i + 1}</span>${pfpHtml(x.p, 34)}<div class="lb-name"><b>${pesc(x.p.name)}</b>${tagHtml(x.p.tag, true)}</div><div class="lb-score"><b>${fxn(x.s)}</b>${dchLbTab === "inf" ? `<small>vague ${x.w}</small>` : ""}</div></div>`).join("")
+    : `<div class="muted lb-empty">Personne n'a encore de score ${dchLbTab === "inf" ? "en Infini" : dchKind === "mut" ? "sur la mutation de cette semaine" : "sur ce niveau"} parmi tes amis. Sois le premier !</div>`;
   const warn = [], lvl = dchPick;
   for (const m of party?.members || []) {
     if (m.id === net.me?.id || m.spec) continue;
     if (dchKind === "inf" && !m.dinf) warn.push(`${pesc(m.name)} n'a pas terminé le niveau ${DCH.INF_UNLOCK} : le mode Infini est impossible.`);
     if (dchKind === "lvl" && m.dlvl < lvl) warn.push(`${pesc(m.name)} est niveau ${m.dlvl} et va lancer le niveau ${lvl} (une victoire ne lui débloquera que son niveau suivant).`);
   }
-  const canPick = dchKind === "inf" ? infOk && !warn.length : !!dchPick && dchPick <= done + 1;
+  const canPick = dchKind === "inf" ? infOk && !warn.length : dchKind === "mut" ? done >= DCH.MUT_UNLOCK && !!MU : dchKind === "extra" ? !!dchPick && dchPick <= done : dchKind === "lvl" ? !!dchPick && dchPick <= done + 1 : false;
   $("dchWarn").innerHTML = (lead ? "" : `<div>Seul le chef du salon peut choisir le niveau.</div>`) + warn.map(w => `<div>⚠️ ${w}</div>`).join("");
-  $("dchChoose").disabled = !lead || !canPick;
+  $("dchChoose").disabled = !lead || !canPick; $("dchChoose").classList.toggle("hidden", dchKind === "meta");
 }
 function renderDchOptions() {
-  const me = dchMe(), my = Math.min(5, (me.done | 0) + 1), sel = dchSel || { lvl: my }, lead = !party || party.leader === net.me?.id, L = sel.inf ? null : DCH.LEVELS[(sel.lvl || 1) - 1];
-  $("modeDesc").textContent = sel.inf ? "Mode Infini — jusqu'à ce que la horde gagne." : `Niveau ${L.n} — ${L.name} · 5 vagues`;
-  const warn = !sel.inf && sel.lvl > my ? `<div class="dch-optwarn">⚠️ Tu es niveau ${my} et tu vas lancer le niveau ${sel.lvl}. Une victoire ne débloquera que ton niveau ${Math.min(5, my + 1)}.</div>` : sel.inf && (me.done | 0) < DCH.INF_UNLOCK ? `<div class="dch-optwarn">⚠️ Tu n'as pas terminé le niveau ${DCH.INF_UNLOCK} : impossible de jouer en Infini.</div>` : "";
-  $("dchOptions").innerHTML = `<div class="section-label">DÉCHARGE</div><div class="dch-opt"><b>${sel.inf ? "♾️ INFINI" : `NIVEAU ${L.n} · ${L.name.toUpperCase()}`}</b><span>${sel.inf ? `Record : ${(me.best?.inf || 0).toLocaleString("fr-FR")} · ${me.infWave || 0} vague${(me.infWave || 0) > 1 ? "s" : ""}` : `${me.best?.[L.n] ? `Record ${me.best[L.n].toLocaleString("fr-FR")}` : "Pas encore de record"}${L.n > (me.done | 0) ? ` · +${L.xp.toLocaleString("fr-FR")} XP à la 1re victoire` : " · terminé"}`}</span></div>${warn}${lead ? `<button class="btn small ghost dch-change" id="dchChange">CHANGER DE NIVEAU ▸</button>` : `<div class="muted pg-note">Le chef du salon choisit le niveau.</div>`}`;
+  const me = dchMe(), my = Math.min(DCH.NLEVELS, (me.done | 0) + 1), sel = dchSel || { lvl: my }, lead = !party || party.leader === net.me?.id, M = dchMut(), MU = M && DCH.MUT_BY_ID[M.id];
+  const L = sel.inf || sel.mut ? null : DCH.LEVELS[Math.min(DCH.NLEVELS, sel.lvl || 1) - 1], key = sel.inf ? "inf" : sel.mut ? "m" + (M?.wk ?? 0) : (sel.extra ? "x" : "") + L.n, best = me.best?.[key] || 0;
+  const title = sel.inf ? "♾️ INFINI" : sel.mut ? `🧬 MUTATION · ${(MU?.name || "").toUpperCase()}` : `${sel.extra ? "☣️ EXTRA · " : ""}${L.n >= 6 ? "😱 CAUCHEMAR" : `NIVEAU ${L.n} · ${L.name.toUpperCase()}`}`;
+  $("modeDesc").textContent = sel.inf ? "Mode Infini — jusqu'à ce que la horde gagne." : sel.mut ? `Mutation de la semaine — ${MU?.name || ""} · 5 vagues` : `${sel.extra ? "Extra · " : ""}${L.n >= 6 ? "Cauchemar" : `Niveau ${L.n} — ${L.name}`} · 5 vagues`;
+  const info = sel.inf ? `Record : ${fxn(me.best?.inf)} · ${me.infWave || 0} vague${(me.infWave || 0) > 1 ? "s" : ""}`
+    : sel.mut ? `${best ? `Record ${fxn(best)}` : "Pas encore de record cette semaine"} · ${M?.won ? "XP déjà gagnée cette semaine" : `+${fxn(DCH.MUT_XP)} XP à la 1re victoire`}`
+    : sel.extra ? `${best ? `Record ${fxn(best)}` : "Pas encore de record"} · ${(me.xdone || []).includes(L.n) ? "terminé" : `+${fxn(Math.round(L.xp * DCH.EXTRA_XP))} XP à la 1re victoire`}`
+    : `${best ? `Record ${fxn(best)}` : "Pas encore de record"}${L.n > (me.done | 0) ? ` · +${fxn(L.xp)} XP à la 1re victoire` : " · terminé"}`;
+  const warn = !sel.inf && !sel.mut && !sel.extra && sel.lvl > my ? `<div class="dch-optwarn">⚠️ Tu es niveau ${my} et tu vas lancer le niveau ${sel.lvl}. Une victoire ne débloquera que ton niveau ${Math.min(DCH.NLEVELS, my + 1)}.</div>`
+    : sel.inf && (me.done | 0) < DCH.INF_UNLOCK ? `<div class="dch-optwarn">⚠️ Tu n'as pas terminé le niveau ${DCH.INF_UNLOCK} : impossible de jouer en Infini.</div>`
+    : sel.mut && (me.done | 0) < DCH.MUT_UNLOCK ? `<div class="dch-optwarn">⚠️ Termine le niveau ${DCH.MUT_UNLOCK} pour jouer la mutation.</div>`
+    : sel.extra && L.n > (me.done | 0) ? `<div class="dch-optwarn">⚠️ Le niveau ${L.n} n'est pas terminé : sa version Extra est verrouillée.</div>` : "";
+  $("dchOptions").innerHTML = `<div class="section-label">DÉCHARGE</div><div class="dch-opt"><b>${title}</b><span>${info}</span></div>${warn}${lead ? `<button class="btn small ghost dch-change" id="dchChange">CHANGER DE NIVEAU ▸</button>` : `<div class="muted pg-note">Le chef du salon choisit le niveau.</div>`}`;
   if (lead) $("dchChange").onclick = () => { audio.play("click"); openDch(); };
 }
 $("dchClose").onclick = () => { audio.play("close"); show("dchModal", false); };
 $("dchModal").addEventListener("mousedown", e => { if (e.target.id === "dchModal") { audio.play("close"); show("dchModal", false); } });
-$("dchKind").onclick = e => { const b = e.target.closest("[data-dk]"); if (!b) return; dchKind = b.dataset.dk; dchLbTab = dchKind === "inf" ? "inf" : String(dchPick || 1); audio.play("click"); renderDch(); };
-$("dchList").onclick = e => { const b = e.target.closest("[data-dl]"); if (!b) return; const n = +b.dataset.dl; if (n > (dchMe().done | 0) + 1) { audio.play("error"); toast(`Termine le niveau ${n - 1} pour débloquer celui-ci.`, "info"); return; } dchPick = n; dchLbTab = String(n); audio.play("click"); renderDch(); };
+$("dchKind").onclick = e => {
+  const b = e.target.closest("[data-dk]"); if (!b) return; const done = dchMe().done | 0;
+  if (b.dataset.dk === "extra" && !done) { audio.play("error"); toast("Termine le niveau 1 pour débloquer le premier niveau Extra.", "info"); return; }
+  dchKind = b.dataset.dk;
+  if (dchKind === "extra" && (!dchPick || dchPick > done)) dchPick = Math.max(1, done);
+  if (dchKind === "lvl" && (!dchPick || dchPick > done + 1)) dchPick = Math.min(DCH.NLEVELS, done + 1);
+  dchLbTab = dchKey(); audio.play("click"); renderDch();
+};
+$("dchList").onclick = e => {
+  const mt = e.target.closest("[data-meta]"); if (mt) { if (mt.disabled) { audio.play("error"); return; } audio.play("click"); net.social?.send("dch:meta", mt.dataset.meta); return; }
+  const b = e.target.closest("[data-dl]"); if (!b) return; const n = +b.dataset.dl, done = dchMe().done | 0;
+  if (dchKind === "extra" ? n > done : n > done + 1) { audio.play("error"); toast(dchKind === "extra" ? `Termine le niveau ${n} pour débloquer sa version Extra.` : `Termine le niveau ${n - 1} pour débloquer celui-ci.`, "info"); return; }
+  dchPick = n; dchLbTab = dchKey(); audio.play("click"); renderDch();
+};
 $("dchLbTabs").onclick = e => { const b = e.target.closest("[data-lb]"); if (!b) return; dchLbTab = b.dataset.lb; audio.play("click"); renderDch(); };
 $("dchChoose").onclick = () => {
-  dchSel = dchKind === "inf" ? { inf: true } : { lvl: dchPick }; selectedMode = "decharge"; audio.play("equip"); show("dchModal", false);
+  dchSel = dchKind === "inf" ? { inf: true } : dchKind === "mut" ? { mut: true } : dchKind === "extra" ? { lvl: dchPick, extra: true } : { lvl: dchPick };
+  selectedMode = "decharge"; audio.play("equip"); show("dchModal", false);
   if (party && party.leader === net.me?.id) net.social?.send("party:dsel", dchSel);
   renderMode();
 };
@@ -766,7 +824,7 @@ async function launchParty() {
   if (!party) return;
   if (selectedMode === "decharge") { // Décharge : le serveur vérifie les niveaux débloqués, puis le chef crée la partie
     if (party.leader !== net.me?.id) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else { audio.play("error"); toast("Le chef du salon lance la partie.", "info"); } return; }
-    audio.play("play"); net.social?.send("dch:start", dchSel?.inf ? { inf: true } : { lvl: dchSel?.lvl || DCH.levelOfAcc(net.me) }); return;
+    audio.play("play"); net.social?.send("dch:start", dchSel?.inf ? { inf: true } : dchSel?.mut ? { mut: true } : { lvl: dchSel?.lvl || DCH.levelOfAcc(net.me), extra: !!dchSel?.extra }); return;
   }
   if (selectedMode !== "playground") { // modes : le chef lance le vote
     if (party.leader !== net.me?.id) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else { audio.play("error"); toast("Le chef du salon lance la partie.", "info"); } return; }

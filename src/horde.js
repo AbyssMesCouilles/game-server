@@ -8,7 +8,11 @@ const S = require("../shared/stats");
 const progression = require("./progression");
 
 // états affichés (st) — même table dans le jeu (public/js/zombies.js)
-const ST = { RISE: 0, WALK: 1, RUN: 2, ATTACK: 3, EAT: 4, BREAK: 5, DRAW: 6, WINDUP: 7, CHARGE: 8, STUN: 9, KNOCK: 10, ROAR: 11, STOMP: 12, IDLE: 13, DEAD: 14 };
+const ST = { RISE: 0, WALK: 1, RUN: 2, ATTACK: 3, EAT: 4, BREAK: 5, DRAW: 6, WINDUP: 7, CHARGE: 8, STUN: 9, KNOCK: 10, ROAR: 11, STOMP: 12, IDLE: 13, DEAD: 14, THROW: 15, BURROW: 16, FLY: 17 };
+// effets affichés (fx, bits) : 1 brûle · 2 doré · 4 en feu en permanence (Zombie en feu) · 8 enragé (cri du Hurleur)
+const FX = { BURN: 1, GOLD: 2, AURA: 4, HASTE: 8 };
+// petits zombies que le Géant peut attraper et lancer par-dessus les rambardes
+const THROWABLE = new Set(["walker", "starved", "sprinter", "dog", "brood", "burner", "bloater", "screamer", "spitter"]);
 // membres perdus (lb) : jambe gauche, jambe droite, bras gauche, bras droit
 const LB = { ll: 1, lr: 2, al: 4, ar: 8 };
 const ZONE = { hd: 0, tr: 1, al: 2, ar: 3, ll: 4, lr: 5 };
@@ -21,33 +25,48 @@ class Zombie extends Schema {
   constructor() { super(); this.x = 0; this.z = 0; this.y = 0; this.ry = 0; this.t = 0; this.hp = 0; this.mhp = 0; this.lb = 0; this.st = 0; this.as = 0; this.fx = 0; this.xy = 0; this.face = 0; }
 }
 defineTypes(Zombie, { x: "float32", z: "float32", y: "float32", ry: "float32", t: "uint8", hp: "uint16", mhp: "uint16", lb: "uint8", st: "uint8", as: "uint8", fx: "uint8", xy: "uint32", face: "int8" });
-class Bar extends Schema { constructor() { super(); this.hp = 0; this.mhp = 0; } }
-defineTypes(Bar, { hp: "uint16", mhp: "uint16" });
+class Bar extends Schema { constructor() { super(); this.hp = 0; this.mhp = 0; this.fire = false; } }
+defineTypes(Bar, { hp: "uint16", mhp: "uint16", fire: "boolean" });
 class Meat extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.hp = 100; this.pk = ""; } }
 defineTypes(Meat, { x: "float32", y: "float32", z: "float32", hp: "uint8", pk: "string" });
 class DchState extends Schema {
-  constructor() { super(); this.lvl = 0; this.wave = 0; this.phase = ""; this.until = 0; this.left = 0; this.total = 0; this.bench = 1; this.arena = 0; this.bars = new MapSchema(); this.meats = new MapSchema(); this.boss = ""; this.ot = ""; this.ox = 0; this.oz = 0; this.or = 0; this.op = 0; this.ou = 0; this.stamp = 0; }
+  constructor() { super(); this.lvl = 0; this.wave = 0; this.phase = ""; this.until = 0; this.left = 0; this.total = 0; this.bench = 1; this.arena = 0; this.bars = new MapSchema(); this.meats = new MapSchema(); this.boss = ""; this.ot = ""; this.ox = 0; this.oz = 0; this.or = 0; this.op = 0; this.ou = 0; this.stamp = 0; this.xt = false; this.mut = ""; this.wk = 0; }
 }
-// ot/ox/oz/or/op/ou : objectif bonus en cours (type, position, rayon, avancée 0-100, fin)
-defineTypes(DchState, { lvl: "uint8", wave: "uint16", phase: "string", until: "float64", left: "uint16", total: "uint16", bench: "uint8", arena: "uint8", bars: { map: Bar }, meats: { map: Meat }, boss: "string", ot: "string", ox: "float32", oz: "float32", or: "float32", op: "uint8", ou: "float64", stamp: "uint32" });
+// ot/ox/oz/or/op/ou : objectif bonus en cours (type, position, rayon, avancée 0-100, fin) · xt : niveau Extra · mut : mutation de la semaine
+defineTypes(DchState, { lvl: "uint8", wave: "uint16", phase: "string", until: "float64", left: "uint16", total: "uint16", bench: "uint8", arena: "uint8", bars: { map: Bar }, meats: { map: Meat }, boss: "string", ot: "string", ox: "float32", oz: "float32", or: "float32", op: "uint8", ou: "float64", stamp: "uint32", xt: "boolean", mut: "string", wk: "uint16" });
 
 class Horde {
   constructor(room, o = {}) {
     this.room = room; this.S = room.state.dch;
     this.inf = o.dinf === true || o.dlvl === 0 || o.dlvl === "inf";
-    this.lvl = this.inf ? 0 : clamp(Math.round(Number(o.dlvl) || 1), 1, 5);
-    this.S.lvl = this.lvl; this.S.phase = "prep"; this.S.until = 0; this.S.bench = 1; this.S.arena = 0;
+    this.lvl = this.inf ? 0 : clamp(Math.round(Number(o.dlvl) || 1), 1, D.NLEVELS);
+    this.extra = !this.inf && !!o.dextra; this.mutation = null; this.wk = 0;
+    // mutation de la semaine : choisie par le serveur (jamais par le jeu), sur les vagues du niveau MUT_LEVEL
+    if (o.dmut && !this.inf) { this.wk = progression.weekNow().wk; this.mutation = D.mutationOf(this.wk); this.lvl = D.MUT_LEVEL; this.extra = false; }
+    this.S.lvl = this.lvl; this.S.phase = "prep"; this.S.until = 0; this.S.bench = this.mutation?.bench || 1; this.S.arena = 0;
+    this.S.xt = this.extra; this.S.mut = this.mutation?.id || ""; this.S.wk = this.wk;
     for (let g = 0; g < 3; g++) this.S.bars.set(String(g), new Bar());
     this.zs = new Map(); this.seq = 0; this.queue = []; this.nextSpawn = 0; this.mul = D.waveMul(this.lvl, 1);
     this.lures = new Map(); this.lureSeq = 0; this.c4 = new Map(); this.roids = new Map(); this.burns = new Map();
     this.bests = new Map(); this.bested = new Set(); this.rewind = new Map(); this.started = false; this.ended = false;
+    this.perks = new Map(); this.offers = new Map(); this.rerolled = new Set(); this.meta = new Map(); // atouts, améliorations permanentes
+    this.acids = []; this.turretSeq = 0; this.regenAt = 0;
   }
   get R() { return D.ARENA.radii[this.S.arena] || D.ARENA.radii[0]; }
-  key() { return this.lvl ? String(this.lvl) : "inf"; }
+  key() { return D.keyOf({ lvl: this.lvl, extra: this.extra, mut: !!this.mutation, wk: this.wk }); }
+  benchMax() { return D.benchMax(this.lvl); }
+  maxAlive() { return this.lvl ? (this.lvl >= 6 || this.extra ? 26 : D.MAX_ALIVE.levels) : D.MAX_ALIVE.inf; }
+  perk(sid, id) { return (this.perks.get(sid) || {})[id] || 0; }
+  metaOf(sid, id) { return (this.meta.get(sid) || {})[id] || 0; }
+  /** PV max en plus : améliorations permanentes (Peau épaisse) + atout Vigueur. */
+  bonusHp(sid) { return 5 * this.metaOf(sid, "hp") + 15 * this.perk(sid, "vigor"); }
+  /** Ferraille gagnée : atout Ferrailleur, amélioration Fouilleur, mutation Disette. */
+  scrapMul(sid) { return (1 + 0.25 * this.perk(sid, "scrap") + 0.06 * this.metaOf(sid, "loot")) * (this.mutation?.scrap || 1); }
+  giveScrap(sid, p, n) { p.scrap += Math.round(n * this.scrapMul(sid)); }
   players() { const out = []; this.room.state.players.forEach((p, sid) => { if (!p.spec && !p.loading) out.push([sid, p]); }); return out; }
   alivePlayers() { return this.players().filter(([, p]) => !p.dead); }
   aliveCount() { let n = 0; for (const Z of this.zs.values()) if (!Z.dead) n++; return n; }
-  nameOf(sid) { const Z = typeof sid === "string" && sid.startsWith("z:") ? this.zs.get(sid.slice(2)) : null; return Z ? Z.T.name : null; }
+  nameOf(sid) { if (typeof sid !== "string" || !sid.startsWith("z:")) return null; const Z = this.zs.get(sid.slice(2)); return Z ? Z.T.name : this.deadNames?.get(sid.slice(2)) || null; }
   isRoid(sid) { return (this.roids.get(sid) || 0) > Date.now(); }
   barAlive(g) { const b = this.S.bars.get(String(g)); return !!b && b.hp > 0; }
 
@@ -61,16 +80,28 @@ class Horde {
     // le premier joueur (le chef) : le niveau demandé doit être débloqué sur son compte (sinon on lance le sien)
     if (!this.started) {
       this.started = true; this.S.until = Date.now() + D.TIMING.prep;
-      if (this.inf && !D.infUnlocked(acc)) { this.inf = false; this.lvl = D.levelOfAcc(acc); this.S.lvl = this.lvl; }
-      else if (!this.inf && this.lvl > D.levelOfAcc(acc)) { this.lvl = D.levelOfAcc(acc); this.S.lvl = this.lvl; }
+      if (this.mutation && !D.mutUnlocked(acc)) { this.mutation = null; this.S.mut = ""; this.wk = 0; this.S.wk = 0; this.S.bench = 1; this.lvl = D.levelOfAcc(acc); this.S.lvl = this.lvl; }
+      else if (this.inf && !D.infUnlocked(acc)) { this.inf = false; this.lvl = D.levelOfAcc(acc); this.S.lvl = this.lvl; }
+      else if (!this.inf && !this.mutation && this.lvl > D.levelOfAcc(acc)) { this.lvl = D.levelOfAcc(acc); this.S.lvl = this.lvl; }
+      if (this.extra && !D.extraUnlocked(acc, this.lvl)) { this.extra = false; this.S.xt = false; }
+      this.mul = D.waveMul(this.lvl, 1);
     }
+    // améliorations permanentes (Atelier) de ce joueur
+    const meta = {}; for (const m of D.META) meta[m.id] = D.metaRank(acc, m.id); this.meta.set(sid, meta);
+    p.scrap = 60 * meta.scrap;
+    this.perks.set(sid, this.perks.get(sid) || {});
     if (this.inf && !D.infUnlocked(acc)) { p.spec = true; p.dead = true; client.send("notice", { text: "🔒 Termine le niveau 3 de Décharge pour jouer en Infini", color: "#ff8a3d" }); }
     if (this.S.phase === "won" || this.S.phase === "lost") { p.spec = true; p.dead = true; }
     const best = acc?.decharge?.best?.[this.key()] || 0; this.bests.set(sid, best);
-    client.send("dch:me", { best, wave: acc?.decharge?.infWave || 0, lvl: this.lvl });
+    client.send("dch:me", { best, wave: acc?.decharge?.infWave || 0, lvl: this.lvl, perks: this.perks.get(sid), barK: 1 - 0.15 * meta.bar });
     const s = this.spawnPoint(); p.x = s[0]; p.y = 0; p.z = s[2];
+    const offer = this.offers.get(sid); if (offer) client.send("dch:perks", offer); // reconnexion pendant une pause
   }
-  onLeave(sid) { this.roids.delete(sid); this.bests.delete(sid); for (const [id, c] of this.c4) if (c.sid === sid) { this.room.removeProj(id); this.c4.delete(id); } }
+  onLeave(sid) {
+    this.roids.delete(sid); this.bests.delete(sid); this.offers.delete(sid);
+    for (const [id, c] of this.c4) if (c.sid === sid) { this.room.removeProj(id); this.c4.delete(id); }
+    for (const [id, d] of this.room.state.deploys) if (d.owner === sid && d.kind === "turret") this.room.state.deploys.delete(id); // sa tourelle part avec lui
+  }
   /** Mort d'un joueur : pas de réapparition avant la fin de la vague. Tout le monde à terre = partie perdue. */
   onPlayerDeath(sid) {
     this.roids.delete(sid); const p = this.room.state.players.get(sid); if (p) p.roid = 0;
@@ -101,41 +132,56 @@ class Horde {
     if (!this.started) return;
     if (!this.room.state.players.size) return; // plus personne : tout s'arrête
     if ((S.phase === "prep" || S.phase === "pause") && now >= S.until) this.startWave(S.wave + 1, now);
-    else if (S.phase === "wave") { this.spawnTick(now); if (!this.queue.length && !this.aliveCount()) this.waveCleared(now); }
+    else if (S.phase === "wave") { this.spawnTick(now); if (!this.queue.length && !this.aliveCount() && !this.pending) this.waveCleared(now); }
     if (S.phase === "pause") { if (this.objAt && now >= this.objAt) { this.objAt = 0; this.startObjective(now); } if (this.obj) this.stepObjective(dt, now); }
     this.stepZombies(dt, now);
     this.stepLures(dt, now);
     this.stepBurns(dt, now);
+    this.stepAcids(dt, now);
+    this.stepBarFire(dt, now);
+    this.stepTurrets(now);
     for (const [sid, t] of this.roids) if (now >= t) { this.roids.delete(sid); const p = this.room.state.players.get(sid); if (p) p.roid = 0; this.room.clientOf(sid)?.send("dch:roid", { ms: 0 }); }
+    if (now >= this.regenAt) { // atout Régénération : 1 PV toutes les 2 s (par rang)
+      this.regenAt = now + 2000;
+      for (const [sid, p] of this.alivePlayers()) { const r = this.perk(sid, "regen"); if (r && p.hp < p.mhp) p.hp = Math.min(p.mhp, p.hp + r); }
+    }
     if ((this.tickN = (this.tickN || 0) + 1) % 15 === 0) this.checkDefeat();
   }
   startWave(n, now) {
     // mode niveaux : 5 vagues seulement (avant : une pause après la dernière — objectif bonus — lançait une 6e vague
     // inexistante et la boucle de la partie plantait à chaque tick)
     if (this.lvl && n > D.WAVES) return this.finish(true);
-    const S = this.S; S.wave = n; S.phase = "wave"; this.mul = D.waveMul(this.lvl, n);
-    const comp = D.waveOf(this.lvl, n), np = Math.max(1, this.players().length), more = 1 + 0.35 * (np - 1), list = [];
-    for (const [k, c] of Object.entries(comp)) if (k !== "boss") for (let i = 0; i < Math.round(c * more); i++) list.push(k);
+    const S = this.S, M = this.mutation; S.wave = n; S.phase = "wave"; this.mul = D.waveMul(this.lvl, n);
+    const comp = { ...D.waveOf(this.lvl, n, this.extra || !!(M && M.extra)) }, np = Math.max(1, this.players().length), more = 1 + 0.35 * (np - 1), list = [];
+    if (M && M.count) for (const k of Object.keys(comp)) if (k !== "boss") comp[k] = Math.max(k === "walker" ? 1 : 0, Math.round(comp[k] * M.count));
+    if (M && M.swap) for (const [from, [to, f]] of Object.entries(M.swap)) { const k2 = Math.round((comp[from] || 0) * f); comp[from] = (comp[from] || 0) - k2; comp[to] = (comp[to] || 0) + k2; }
+    for (const [k, c] of Object.entries(comp)) if (k !== "boss" && D.ZI[k] != null) for (let i = 0; i < Math.round(c * more); i++) list.push(k);
     // les zombies de base d'abord, les spéciaux mélangés ensuite (petit hasard)
-    const order = { walker: 0, starved: 1, pig: 2, sprinter: 2, archer: 3, bullie: 4 };
-    list.sort((a, b) => order[a] + Math.random() * 2.6 - order[b] - Math.random() * 2.6);
+    const order = { walker: 0, starved: 1, brood: 1, dog: 1.5, pig: 2, sprinter: 2, crows: 2, burrower: 2, burner: 2, bloater: 2.5, archer: 3, spitter: 3, armored: 3, screamer: 3, bullie: 4, giant: 4.5, mother: 4.5 };
+    list.sort((a, b) => (order[a] ?? 2) + Math.random() * 2.6 - (order[b] ?? 2) - Math.random() * 2.6);
+    // chiens en meute : regroupés par trois (ils sortent ensemble de la même brèche)
+    const dogs = list.filter(k => k === "dog"); if (dogs.length) { const rest = list.filter(k => k !== "dog"); for (let i = 0; i < dogs.length; i += 3) rest.splice(Math.floor(Math.random() * (rest.length + 1)), 0, ...dogs.slice(i, i + 3)); list.length = 0; list.push(...rest); }
     for (let b = 0; b < (comp.boss || 0); b++) list.splice(Math.floor(list.length * (0.72 + 0.1 * b)), 0, "boss"); // le Démonteur arrive vers la fin
     if (this.obj) this.endObjective(false, null, now);
     this.queue = list; S.total = list.length; S.left = list.length; this.nextSpawn = now + 400;
     this.reviveAll();
+    for (const [sid] of this.offers) this.pickPerk(sid, null); // atout pas choisi pendant la pause : tiré au hasard
+    for (const [sid, p] of this.alivePlayers()) { const r = this.perk(sid, "shield"); if (r) p.sh = Math.min(100, p.sh + 30 * r); } // atout Bouclier de vague
     this.room.broadcast("dch:wave", { n, boss: (comp.boss || 0) > 0, total: list.length, last: !!this.lvl && n === D.WAVES });
   }
   spawnTick(now) {
     if (!this.queue.length || now < this.nextSpawn) return;
-    if (this.aliveCount() >= (this.lvl ? D.MAX_ALIVE.levels : D.MAX_ALIVE.inf)) return;
-    this.spawn(this.queue.shift(), now);
-    const w = this.S.wave, gap = this.lvl ? Math.max(320, 1150 - 70 * w - 90 * this.lvl) : Math.max(230, 1050 - 32 * w);
+    if (this.aliveCount() >= this.maxAlive()) return;
+    const kind = this.queue.shift(), gate = Math.floor(Math.random() * 3);
+    this.spawn(kind, now, { gate });
+    if (kind === "dog") for (let i = 0; i < 2 && this.queue[0] === "dog"; i++) this.spawn(this.queue.shift(), now, { gate }); // la meute sort ensemble
+    const w = this.S.wave, gap = this.lvl ? Math.max(320, 1150 - 70 * w - 90 * Math.min(5, this.lvl)) : Math.max(230, 1050 - 32 * w);
     this.nextSpawn = now + gap * (0.6 + Math.random() * 0.8);
   }
   waveCleared(now) {
     const S = this.S, n = S.wave;
     for (const [sid, p] of this.players()) {
-      p.scrap += D.waveScrap(this.lvl, n); p.score += D.waveScore(this.lvl, n);
+      this.giveScrap(sid, p, D.waveScrap(this.lvl, n)); p.score += D.waveScore(this.lvl, n);
       const acc = this.room.accs.get(sid);
       this.room.notifyNews(this.room.clientOf(sid), progression.record(acc, "zwave", { xp: D.waveXp(this.lvl, n), wave: n, inf: !this.lvl }));
       this.checkBest(sid, p);
@@ -144,20 +190,23 @@ class Horde {
     S.phase = "pause"; S.until = now + (this.lvl ? D.TIMING.pause : D.TIMING.pauseInf); this.objAt = now + 3200; // objectif bonus juste après la bannière
     this.reviveAll(); // les joueurs à terre reviennent pour la pause (ils peuvent passer à l'établi)
     this.room.broadcast("dch:clear", { n, scrap: D.waveScrap(this.lvl, n), score: D.waveScore(this.lvl, n) });
+    this.offerPerks();
   }
   /** Fin de partie : victoire (niveau terminé) ou défaite (tout le monde à terre — fin normale du mode infini). */
   finish(won) {
     if (this.ended) return; this.ended = true;
     if (this.obj) { this.obj = null; this.S.ot = ""; }
     const S = this.S; S.phase = won ? "won" : "lost"; S.until = Date.now() + D.TIMING.end; this.queue = [];
-    const waves = won ? S.wave : Math.max(0, S.wave - 1), out = [];
+    this.offers.clear();
+    const waves = won ? S.wave : Math.max(0, S.wave - 1), out = [], mut = this.mutation;
     for (const [sid, p] of this.players()) {
-      if (won) p.score += D.levelScore(this.lvl);
-      const acc = this.room.accs.get(sid), res = progression.dchFinish(acc, { lvl: this.lvl, won, score: p.score, waves, kills: p.zk });
+      if (won) p.score += D.levelScore(Math.min(5, this.lvl)) * (this.lvl >= 6 ? 1.6 : 1) * (this.extra ? 1.25 : 1);
+      p.score = Math.round(p.score);
+      const acc = this.room.accs.get(sid), res = progression.dchFinish(acc, { lvl: this.lvl, won, score: p.score, waves, kills: p.zk, extra: this.extra, mut: mut ? mut.id : "", wk: this.wk });
       this.room.notifyNews(this.room.clientOf(sid), res.news);
-      out.push({ sid, name: p.name, score: p.score, zk: p.zk, newBest: res.newBest, prev: res.prev, first: res.first, xp: res.xp, rewards: res.rewards, next: res.next, unlockedInf: res.unlockedInf, waveBest: res.waveBest });
+      out.push({ sid, name: p.name, score: p.score, zk: p.zk, newBest: res.newBest, prev: res.prev, first: res.first, again: res.again, xp: res.xp, rewards: res.rewards, next: res.next, unlockedInf: res.unlockedInf, waveBest: res.waveBest, shards: res.shards, extraUnlocked: res.extraUnlocked });
     }
-    this.room.broadcast("dch:end", { won, lvl: this.lvl, wave: S.wave, waves, players: out });
+    this.room.broadcast("dch:end", { won, lvl: this.lvl, wave: S.wave, waves, players: out, extra: this.extra, mut: mut ? mut.id : "" });
   }
   /** « Meilleur score ! » dès que le joueur dépasse son record pendant la partie. */
   checkBest(sid, p) {
@@ -169,18 +218,25 @@ class Horde {
   //  Zombies : apparition et déplacement
   // =====================================================================
   spawn(kind, now, o = {}) {
-    const T = D.ZT[D.ZI[kind]], id = String(++this.seq), s = new Zombie(), R = this.R;
-    const g = o.gate ?? Math.floor(Math.random() * 3), a = D.ARENA.gates[g], dist = R + (T.boss ? 12 : o.near ? 4 : 7) + Math.random() * (o.near ? 5 : 13), lat = (Math.random() - 0.5) * 6;
-    const x = Math.cos(a) * dist - Math.sin(a) * lat, z = Math.sin(a) * dist + Math.cos(a) * lat;
+    const T = D.ZT[D.ZI[kind]], id = String(++this.seq), s = new Zombie(), R = this.R, M = this.mutation;
+    const g = o.gate ?? Math.floor(Math.random() * 3), a = D.ARENA.gates[g], dist = R + (T.boss || T.heavy ? 12 : o.near ? 4 : 7) + Math.random() * (o.near ? 5 : 13), lat = (Math.random() - 0.5) * 6;
+    let x = Math.cos(a) * dist - Math.sin(a) * lat, z = Math.sin(a) * dist + Math.cos(a) * lat;
+    if (o.at) { x = o.at[0]; z = o.at[1]; } // rejeton : sort du ventre de la Mère
     const np = Math.max(1, this.players().length);
-    const hp = clamp(Math.round(T.hp * this.mul.hp * (T.boss ? 1 + 0.5 * (np - 1) : 1)), 1, 65000);
-    Object.assign(s, { x: +x.toFixed(2), z: +z.toFixed(2), y: -1.7, ry: +Math.atan2(-x, -z).toFixed(2), t: D.ZI[kind], hp, mhp: hp, st: ST.RISE });
+    const hp = clamp(Math.round(T.hp * this.mul.hp * (M?.hp || 1) * (T.boss || T.heavy ? 1 + 0.5 * (np - 1) : 1)), 1, 65000);
+    // apparition : de sous terre (la plupart), déjà sous terre (Fouisseur), en vol (corbeaux), ou d'un bond (rejetons)
+    const st0 = T.burrow ? ST.BURROW : T.fly || o.at ? ST.WALK : ST.RISE, y0 = T.burrow ? -1.25 : T.fly || o.at ? 0 : -1.7;
+    Object.assign(s, { x: +x.toFixed(2), z: +z.toFixed(2), y: y0, ry: +Math.atan2(-x, -z).toFixed(2), t: D.ZI[kind], hp, mhp: hp, st: st0 });
     this.room.state.zombies.set(id, s);
-    const rise = T.boss ? 2600 : 1300 + Math.random() * 600;
-    const Z = { id, s, T, k: kind, x, z, y: -1.7, ry: s.ry, hp, mhp: hp, gate: g, side: "out", st: ST.RISE, riseAt: now, riseUntil: now + rise, lost: 0, crawl: false,
-      spd: T.speed * this.mul.speed * (0.9 + Math.random() * 0.2), dmgMul: 1, nextAtk: now + 600, tgt: { x, y: -1.7, z, dead: false, hb: null }, hist: [], wob: Math.random() * 6 };
+    const rise = T.boss || T.heavy ? 2400 : 1300 + Math.random() * 600;
+    const Z = { id, s, T, k: kind, x, z, y: y0, ry: s.ry, hp, mhp: hp, gate: g, side: o.side || "out", st: st0, riseAt: now, riseUntil: st0 === ST.RISE ? now + rise : now, lost: 0, crawl: false,
+      spd: T.speed * this.mul.speed * (M?.speed || 1) * (0.9 + Math.random() * 0.2), dmgMul: 1, nextAtk: now + 600, tgt: { x, y: y0, z, dead: false, hb: null }, hist: [], wob: Math.random() * 6,
+      nextSpecial: now + 2500 + Math.random() * 3500 };
+    if (T.burrow) { Z.under = true; Z.underUntil = now + 16000; }
     if (T.limbs) { const k = T.limbs === 2 ? 2 : 1; Z.limbMax = { al: hp * 0.3 * k, ar: hp * 0.3 * k, ll: hp * 0.36 * k, lr: hp * 0.36 * k }; Z.limb = { ...Z.limbMax }; }
+    if (T.fire) s.fx = FX.AURA;
     if (T.boss) { this.S.boss = id; this.room.broadcast("dch:boss", { id, name: T.name }); }
+    else if (T.heavy && !o.at) this.room.broadcast("dch:big", { id, t: kind });
     if (o.obj) Z.obj = true;
     if (o.gold) { Z.gold = true; Z.obj = true; Z.ga = a; Z.gdir = Math.random() < 0.5 ? 1 : -1; Z.escapeAt = o.escapeAt; s.fx = 2; }
     this.zs.set(id, Z); this.updateTgt(Z);
@@ -252,6 +308,15 @@ class Horde {
         continue;
       }
       if (Z.st === ST.ROAR) { if (now < Z.roarUntil) { continue; } this.setSt(Z, ST.WALK); }
+      if (Z.held) { // dans la main d'un Géant
+        const G = this.zs.get(Z.held);
+        if (!G || G.dead || !G.throwing) { Z.held = null; Z.y = 0; }
+        else { Z.x = G.x + Math.sin(G.ry) * 0.7; Z.z = G.z + Math.cos(G.ry) * 0.7; Z.y = 1.9; Z.ry = G.ry + Math.PI; this.setSt(Z, ST.KNOCK); continue; }
+      }
+      if (Z.fly) { this.stepFly(Z, now); continue; }            // lancé par un Géant : en l'air
+      if (Z.under) { this.stepUnder(Z, dt, now); continue; }    // Fouisseur : creuse sous le mur
+      if (Z.fuse) { if (now >= Z.fuse) this.explodeBloater(Z, Z.lastBy || null); continue; } // Kamikaze : la mèche est allumée
+      if (Z.throwing) { const p = P.get(Z.throwing.sid); if (p) this.face(Z, p.x, p.z, dt, 6); if (now >= Z.throwing.at) this.releaseThrow(Z, now); continue; }
       if (Z.kb) { // projeté (coup de poing aux stéroïdes, explosion) : glisse, puis se relève
         const k = Math.max(0, 1 - dt * 3.2); Z.x += Z.kb.vx * dt; Z.z += Z.kb.vz * dt; Z.kb.vx *= k; Z.kb.vz *= k;
         if (now >= Z.kb.until) { Z.kb = null; this.setSt(Z, ST.WALK); } else this.setSt(Z, ST.KNOCK);
@@ -266,7 +331,7 @@ class Horde {
       if (Z.charge) { this.stepCharge(Z, dt, now); this.constrain(Z); continue; }
       if (Z.draw) { // archer : bandage de l'arc, puis tir
         const p = P.get(Z.draw.sid); if (p) this.face(Z, p.x, p.z, dt, 8);
-        if (now >= Z.draw.until) { this.shootArrow(Z, Z.draw.sid, now); Z.draw = null; this.setSt(Z, ST.IDLE); }
+        if (now >= Z.draw.until) { if (T.spit) this.spitAcid(Z, Z.draw.sid, now); else this.shootArrow(Z, Z.draw.sid, now); Z.draw = null; this.setSt(Z, ST.IDLE); }
         continue;
       }
       if (Z.leave) { // escorte d'un objectif terminé : elle s'en va (sans attaquer) puis disparaît
@@ -284,11 +349,27 @@ class Horde {
       if (tg && tg.kind === "meat") { if (tg.L.hp <= 0 || !this.lures.has(tg.L.id)) { Z.tg = null; continue; } tx = tg.L.x; tz = tg.L.z; }
       else if (tg && tg.kind === "p") { p = P.get(tg.sid); if (!p || p.dead || (Z.obj && this.atSafeBench(p))) { Z.tg = null; Z.retarget = 0; this.setSt(Z, ST.IDLE); continue; } tx = p.x; tz = p.z; }
       else { this.setSt(Z, ST.IDLE); continue; }
-      const dist = Math.hypot(tx - Z.x, tz - Z.z), armless = (Z.lost & (LB.al | LB.ar)) === (LB.al | LB.ar);
+      const dist = Math.hypot(tx - Z.x, tz - Z.z), armless = (Z.lost & (LB.al | LB.ar)) === (LB.al | LB.ar), haste = Z.hasteUntil > now;
       // ---- viande : on mange ----
       if (tg.kind === "meat" && dist < 0.95) { this.face(Z, tx, tz, dt, 6); this.setSt(Z, ST.EAT); tg.L.hp -= (T.eat || 7) * (Z.crawl ? 0.7 : 1) * dt; continue; }
-      // ---- archer : se poste et tire par-dessus le mur ----
-      if (T.ranged && !(Z.lost & (LB.al | LB.ar)) && p) {
+      // ---- corbeaux : volent droit sur leur proie, par-dessus le mur et les rambardes ----
+      if (T.fly) {
+        if (p && dist < T.reach + 0.25) { this.face(Z, tx, tz, dt, 8); if (now >= Z.nextAtk) this.startAttack(Z, tg.sid, now, false); else this.setSt(Z, ST.FLY); continue; }
+        const w = Math.sin(now / 420 + Z.wob) * 0.9;
+        this.move(Z, tx + w, tz - w * 0.6, Z.spd * (haste ? 1.3 : 1), dt); this.setSt(Z, ST.FLY);
+        Z.x = clamp(Z.x, -44, 44); Z.z = clamp(Z.z, -44, 44); continue;
+      }
+      // ---- Kamikaze : allume la mèche au contact ----
+      if (T.boom && p && dist < 1.85 && Math.abs(p.y - Z.y) < 1.8) { this.lightFuse(Z, now); continue; }
+      // ---- Hurleur : garde ses distances et hurle (la horde autour de lui s'enrage) ----
+      if (T.scream && p && !armless) {
+        if (now >= Z.nextSpecial && dist < 17) { this.setSt(Z, ST.ROAR); Z.roarUntil = now + 1500; Z.nextSpecial = now + 8500 + Math.random() * 3500; this.screamAt(Z, now); continue; }
+        if (dist < 8.5 && dist > 2.6 && (Z.side === "in") === (Math.hypot(tx, tz) < R)) { this.face(Z, tx, tz, dt, 5); this.setSt(Z, ST.IDLE); this.constrain(Z); continue; }
+      }
+      // ---- Géant : attrape un petit zombie et le lance par-dessus le mur ----
+      if (T.thrower && p && now >= Z.nextSpecial && !armless && this.tryThrow(Z, p, tg.sid, now)) continue;
+      // ---- archer / cracheur : se poste et tire par-dessus le mur ----
+      if ((T.ranged || T.spit) && !(Z.lost & (LB.al | LB.ar)) && p) {
         Z.enterAt ??= now + 32000;
         const inside = Z.side === "in", aimable = dist > 5 && dist < (inside ? 15 : 34);
         if (!inside && now < Z.enterAt) {
@@ -317,17 +398,20 @@ class Horde {
       if (Z.atBar && this.barAlive(Z.gate)) { // rambarde : il faut la casser
         this.face(Z, goal[0] + Math.cos(D.ARENA.gates[Z.gate]) * -3, goal[1] + Math.sin(D.ARENA.gates[Z.gate]) * -3, dt, 6);
         if (T.boss) this.breakBar(Z.gate, 99999, Z);
-        else if (!T.ranged) { this.setSt(Z, ST.BREAK); this.hitBar(Z.gate, (T.barDps || 14) * (Z.crawl ? 0.5 : 1) * dt, Z); }
+        else if (T.boom) this.lightFuse(Z, now); // le kamikaze se fait sauter contre la rambarde
+        else if (!T.ranged && !T.spit) { this.setSt(Z, ST.BREAK); this.hitBar(Z.gate, (T.barDps || 14) * (Z.crawl ? 0.5 : 1) * (haste ? 1.4 : 1) * dt, Z); if (T.fire) this.igniteBar(Z.gate, now); }
         continue;
       }
       let v = Z.spd;
       if (Z.crawl) v = Z.k === "sprinter" ? 1.4 : 0.8;
       else if (Z.lost & (LB.ll | LB.lr)) v *= Z.k === "sprinter" ? 0.4 : 0.55; // une jambe en moins : il boite
-      else if ((Z.k === "walker" || Z.k === "starved") && p && dist < 4) v *= 1.55; // petite ruée au contact
+      else if ((Z.k === "walker" || Z.k === "starved" || Z.k === "burner") && p && dist < 4) v *= 1.55; // petite ruée au contact
       if (Z.slowUntil > now) v *= 0.35;
       if (Z.burnUntil > now) v *= 1.15;
+      if (haste) v *= 1.45;
       this.move(Z, goal[0], goal[1], v, dt);
-      this.setSt(Z, Z.k === "sprinter" && !Z.crawl && !(Z.lost & (LB.ll | LB.lr)) ? ST.RUN : T.boss && dist < 9 ? ST.RUN : ST.WALK);
+      const legs = !Z.crawl && !(Z.lost & (LB.ll | LB.lr));
+      this.setSt(Z, (Z.k === "sprinter" || T.quad || Z.k === "brood") && legs ? ST.RUN : (T.boss || haste) && dist < 9 && legs ? ST.RUN : ST.WALK);
       this.constrain(Z);
     }
     this.separate(dt);
@@ -361,7 +445,7 @@ class Horde {
   }
   /** Les zombies ne se superposent pas ; le Démonteur écrase ceux qui sont sur son passage. */
   separate(dt) {
-    const list = []; for (const Z of this.zs.values()) if (!Z.dead && Z.st !== ST.RISE) list.push(Z);
+    const list = []; for (const Z of this.zs.values()) if (!Z.dead && Z.st !== ST.RISE && !Z.T.fly && !Z.under && !Z.fly && !Z.held) list.push(Z);
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
       const a = list[i], b = list[j], dx = b.x - a.x, dz = b.z - a.z, min = a.T.r + b.T.r - 0.15, d2 = dx * dx + dz * dz;
       if (a.dead || b.dead || d2 >= min * min || d2 < 1e-6) continue;
@@ -383,14 +467,14 @@ class Horde {
       if (Math.abs(s.ry - ry) > 0.015) s.ry = Math.round(ry * 100) / 100;
     }
     s.y = Math.round(Z.y * 100) / 100;
-    const fx = (Z.burnUntil > now ? 1 : 0) | (Z.gold ? 2 : 0); if (s.fx !== fx) s.fx = fx;
+    const fx = (Z.burnUntil > now ? FX.BURN : 0) | (Z.gold ? FX.GOLD : 0) | (Z.T.fire ? FX.AURA : 0) | (Z.hasteUntil > now ? FX.HASTE : 0); if (s.fx !== fx) s.fx = fx;
     this.updateTgt(Z);
     const h = Z.hist, pt = h.length >= 12 ? h.shift() : {}; pt.t = now; pt.low = !!Z.crawl || Z.st === ST.KNOCK; pt.x = Z.x; pt.z = Z.z; pt.y = Z.y; pt.ry = Z.ry; h.push(pt);
   }
   /** Cible vue par les armes (projectiles, explosions, corps-à-corps). */
   updateTgt(Z) { const t = Z.tgt; t.x = Z.x; t.y = Z.y; t.z = Z.z; t.dead = !!Z.dead; t.hb = this.hitbox(Z, Z); }
   hitbox(Z, at) {
-    return zombieBox(Z.T, at, at.ry ?? Z.ry, at.low ?? (Z.crawl || Z.st === ST.KNOCK));
+    return zombieBox(Z.T, at, at.ry ?? Z.ry, at.low ?? (Z.crawl || Z.st === ST.KNOCK), this.mutation?.scale || 1);
   }
   /** Position d'un zombie à l'instant t (ce que voyait le tireur). */
   posAt(Z, t) {
@@ -405,9 +489,9 @@ class Horde {
     // futures et plafond indépendant du ping annoncé par le tireur.
     const age = (now - stamp) >>> 0;
     const at = now - (Number.isInteger(stamp) && age <= Math.min(280, rtt + 180) ? age : Math.min(280, rtt + 100));
-    for (const Z of this.zs.values()) if (!Z.dead) { const p = this.posAt(Z, at); this.rewind.set("z:" + Z.id, p); out.push({ sid: "z:" + Z.id, hb: this.hitbox(Z, p) }); }
+    for (const Z of this.zs.values()) if (!Z.dead && !Z.under) { const p = this.posAt(Z, at); this.rewind.set("z:" + Z.id, p); out.push({ sid: "z:" + Z.id, hb: this.hitbox(Z, p) }); }
   }
-  forTargets(fn) { for (const Z of this.zs.values()) if (!Z.dead) fn(Z.tgt, "z:" + Z.id); }
+  forTargets(fn) { for (const Z of this.zs.values()) if (!Z.dead && !Z.under) fn(Z.tgt, "z:" + Z.id); }
   /** Zone touchée par une balle : tête, torse, bras ou jambe (côté gauche/droite du zombie). */
   zoneAt(sid, pt, head) {
     if (head) return "hd";
@@ -424,10 +508,16 @@ class Horde {
   //  Attaques des zombies
   // =====================================================================
   startAttack(Z, sid, now, armless) {
-    const T = Z.T, stomp = T.boss && (Z.atkN = (Z.atkN || 0) + 1) % 3 === 0;
-    Z.atk = { sid, at: now + (stomp ? 850 : T.wind * (Z.crawl ? 1.25 : 1)), kind: stomp ? "stomp" : armless || Z.crawl ? "bite" : T.boss ? "smash" : Z.k === "bullie" ? "punch" : "claw" };
-    Z.nextAtk = now + T.cd * (Z.crawl ? 1.3 : 1); Z.s.as = (Z.s.as + 1) % 256;
+    const T = Z.T, stomp = T.boss && (Z.atkN = (Z.atkN || 0) + 1) % 3 === 0, haste = Z.hasteUntil > now ? 0.75 : 1;
+    const kind = stomp ? "stomp" : T.quad || Z.k === "brood" || armless || Z.crawl ? "bite" : T.fly ? "peck" : T.boss || T.heavy ? "smash" : Z.k === "bullie" ? "punch" : "claw";
+    Z.atk = { sid, at: now + (stomp ? 850 : T.wind * (Z.crawl ? 1.25 : 1) * haste), kind };
+    Z.nextAtk = now + T.cd * (Z.crawl ? 1.3 : 1) * haste * (this.mutation?.cd || 1); Z.s.as = (Z.s.as + 1) % 256;
     this.setSt(Z, stomp ? ST.STOMP : ST.ATTACK);
+  }
+  /** Dégâts infligés par la horde à un joueur (atout Peau dure). by : un autre attaquant que le zombie (flaque d'acide…). */
+  hurt(Z, sid, amount, weapon, impulse, by, quiet) {
+    const r = this.perk(sid, "tough"); if (r) amount = Math.max(1, Math.round(amount * (1 - 0.12 * r)));
+    this.room.damage(by || (Z ? "z:" + Z.id : "z:0"), sid, amount, weapon, impulse, false, quiet);
   }
   resolveAttack(Z, now) {
     const A = Z.atk, T = Z.T; Z.atk = null; this.setSt(Z, ST.IDLE);
@@ -436,16 +526,18 @@ class Horde {
       this.room.broadcast("dch:stomp", { id: Z.id, x: +Z.x.toFixed(2), z: +Z.z.toFixed(2) });
       for (const [sid, p] of this.alivePlayers()) {
         const dx = p.x - Z.x, dz = p.z - Z.z, d = Math.hypot(dx, dz); if (d > 4.8 || p.y > Z.y + 1.4) continue;
-        const k = 1 - d / 4.8; this.room.damage("z:" + Z.id, sid, Math.round(38 * mul * (0.5 + 0.5 * k)), "zstomp", { x: dx / (d || 1) * 9, y: 5, z: dz / (d || 1) * 9 }, false);
+        const k = 1 - d / 4.8; this.hurt(Z, sid, Math.round(38 * mul * (0.5 + 0.5 * k)), "zstomp", { x: dx / (d || 1) * 9, y: 5, z: dz / (d || 1) * 9 });
         this.room.stun(sid, 800, true);
       }
       return;
     }
     const p = this.room.state.players.get(A.sid); if (!p || p.dead || (Z.obj && this.atSafeBench(p))) return;
     const d = Math.hypot(p.x - Z.x, p.z - Z.z), reach = (Z.crawl ? 0.95 : T.reach) + 0.75;
-    if (d > reach || Math.abs(p.y - Z.y) > 1.8) return; // esquivé
-    const push = T.boss ? 11 : T.push || 0, nx = (p.x - Z.x) / (d || 1), nz = (p.z - Z.z) / (d || 1);
-    this.room.damage("z:" + Z.id, A.sid, Math.max(1, Math.round(T.dmg * mul)), A.kind === "bite" ? "zbite" : T.boss ? "zsmash" : Z.k === "bullie" ? "zpunch" : "zclaw", push ? { x: nx * push, y: T.boss ? 6 : 2.5, z: nz * push } : null, false);
+    if (d > reach || Math.abs(p.y - Z.y) > (T.fly ? 2.6 : 1.8)) return; // esquivé
+    const push = T.boss ? 11 : T.heavy ? 8 : T.push || 0, nx = (p.x - Z.x) / (d || 1), nz = (p.z - Z.z) / (d || 1);
+    const weapon = A.kind === "bite" ? "zbite" : A.kind === "peck" ? "zpeck" : T.boss || T.heavy ? "zsmash" : Z.k === "bullie" ? "zpunch" : T.fire ? "zfire" : "zclaw";
+    this.hurt(Z, A.sid, Math.max(1, Math.round(T.dmg * mul)), weapon, push ? { x: nx * push, y: T.boss ? 6 : T.heavy ? 4 : 2.5, z: nz * push } : null);
+    if (T.fire && !p.dead) { const b = this.room.burns.get(A.sid); this.room.burns.set(A.sid, { until: Math.max(b?.until || 0, now + 2600), by: "z:" + Z.id, dps: 7, acc: b?.acc || 0 }); } // il enflamme ce qu'il touche
   }
   stepCharge(Z, dt, now) {
     const C = Z.charge, P = this.room.state.players;
@@ -460,12 +552,26 @@ class Horde {
     let end = now >= C.until;
     for (const [sid, p] of this.alivePlayers()) {
       if (Math.hypot(p.x - Z.x, p.z - Z.z) > 1.1 || Math.abs(p.y - Z.y) > 1.4) continue;
-      this.room.damage("z:" + Z.id, sid, Math.round(Z.T.dmg * this.mul.dmg), "zcharge", { x: C.dx * 10, y: 4, z: C.dz * 10 }, false); end = true; break;
+      this.hurt(Z, sid, Math.round(Z.T.dmg * this.mul.dmg), "zcharge", { x: C.dx * 10, y: 4, z: C.dz * 10 }); end = true; break;
     }
     if (Math.hypot(Z.x, Z.z) > this.R - 0.8 && Z.side === "in") end = true; // le mur arrête la charge
     if (end) { Z.charge = null; this.setSt(Z, ST.IDLE); Z.slowUntil = now + 800; }
   }
-  startDraw(Z, sid, now) { Z.draw = { sid, until: now + 1000 }; Z.nextAtk = now + Z.T.cd * (0.85 + Math.random() * 0.3); Z.s.as = (Z.s.as + 1) % 256; this.setSt(Z, ST.DRAW); }
+  startDraw(Z, sid, now) { Z.draw = { sid, until: now + (Z.T.spit ? 950 : 1000) }; Z.nextAtk = now + Z.T.cd * (0.85 + Math.random() * 0.3); Z.s.as = (Z.s.as + 1) % 256; this.setSt(Z, ST.DRAW); }
+  /** Tir en cloche par-dessus le mur (vitesse fixe) : direction, ou null si la cible est hors de portée. */
+  lob(Z, ox, oy, oz, tx, ty, tz, v, g, high) {
+    const dx = tx - ox, dz = tz - oz, d = Math.hypot(dx, dz), hy = ty - oy, v2 = v * v, disc = v2 * v2 - g * (g * d * d + 2 * hy * v2);
+    if (disc < 0 || d < 1) return null;
+    const lo = Math.atan((v2 - Math.sqrt(disc)) / (g * d)), hi = Math.atan((v2 + Math.sqrt(disc)) / (g * d)), R = this.R;
+    const clears = th => { // hauteur au passage du mur
+      if (Z.side === "in") return true;
+      const r0 = Math.hypot(ox, oz); if (r0 <= R) return true;
+      for (let k = 0.05; k < 1; k += 0.05) { const x = ox + dx * k, z = oz + dz * k; if (Math.hypot(x, z) <= R + 0.3) { const s = d * k, y = oy + Math.tan(th) * s - g * s * s / (2 * v2 * Math.cos(th) ** 2); return y > D.ARENA.wallH + 0.5; } }
+      return true;
+    };
+    const th = !high && clears(lo) ? lo : hi, c = Math.cos(th);
+    return [dx / d * c, Math.sin(th), dz / d * c];
+  }
   /** Flèche en cloche : passe par-dessus le mur (vitesse fixe, tir tendu si possible, sinon en cloche). */
   shootArrow(Z, sid, now) {
     const p = this.room.state.players.get(sid);
@@ -478,19 +584,124 @@ class Horde {
     for (let i = 0; i < 2; i++) { const t = Math.hypot(tx - ox, tz - oz) / (v * 0.8); tx = p.x + vx * t * lead; tz = p.z + vz * t * lead; }
     // dispersion : un archer pourri vise mal, et de plus en plus mal avec la distance (rate souvent de loin)
     { const d0 = Math.hypot(tx - ox, tz - oz), e = (0.5 + d0 * 0.065) * (Math.random() + Math.random() - 1), a = Math.random() * Math.PI * 2; tx += Math.cos(a) * e; tz += Math.sin(a) * e; }
-    const dx = tx - ox, dz = tz - oz, d = Math.hypot(dx, dz), hy = ty - oy, v2 = v * v, disc = v2 * v2 - g * (g * d * d + 2 * hy * v2);
-    if (disc < 0 || d < 1) return;
-    const lo = Math.atan((v2 - Math.sqrt(disc)) / (g * d)), hi = Math.atan((v2 + Math.sqrt(disc)) / (g * d)), R = this.R;
-    const clears = th => { // hauteur au passage du mur
-      if (Z.side === "in") return true;
-      const r0 = Math.hypot(ox, oz); if (r0 <= R) return true;
-      for (let k = 0.05; k < 1; k += 0.05) { const x = ox + dx * k, z = oz + dz * k; if (Math.hypot(x, z) <= R + 0.3) { const s = d * k, y = oy + Math.tan(th) * s - g * s * s / (2 * v2 * Math.cos(th) ** 2); return y > D.ARENA.wallH + 0.5; } }
-      return true;
-    };
-    const th = clears(lo) ? lo : hi, c = Math.cos(th);
-    const dir = [dx / d * c, Math.sin(th), dz / d * c];
+    const dir = this.lob(Z, ox, oy, oz, tx, ty, tz, v, g); if (!dir) return;
     this.room.spawnProj("rarrow", [ox, oy, oz], dir, v, "z:" + Z.id, { st: { dmg: Math.round(Z.T.dmg * this.mul.dmg), proj: { kind: "rarrow", grav: g, radius: 0.08, life: 5 } } });
     this.room.broadcast("dch:shoot", { id: Z.id });
+  }
+  /** Cracheur : une boule d'acide en cloche, visée aux pieds (elle laisse une flaque qui ronge). */
+  spitAcid(Z, sid, now) {
+    const p = this.room.state.players.get(sid);
+    if (!p || p.dead || Z.dead || (Z.lost & (LB.al | LB.ar))) return;
+    const ox = Z.x + Math.sin(Z.ry) * 0.35, oz = Z.z + Math.cos(Z.ry) * 0.35, oy = Z.y + 1.55, e = 0.6 + Math.hypot(p.x - ox, p.z - oz) * 0.05;
+    const tx = p.x + (Math.random() - 0.5) * 2 * e, tz = p.z + (Math.random() - 0.5) * 2 * e;
+    const dir = this.lob(Z, ox, oy, oz, tx, p.y + 0.2, tz, 15.5, 9.8, Math.random() < 0.45); if (!dir) return;
+    this.room.spawnProj("acid", [ox, oy, oz], dir, 15.5, "z:" + Z.id, { st: { dmg: Math.round(Z.T.dmg * this.mul.dmg), proj: { kind: "acid", grav: 9.8, radius: 0.14, life: 5 } } });
+    this.room.broadcast("dch:spit", { id: Z.id });
+  }
+  /** Flaque d'acide : ronge ceux qui marchent dedans pendant 6 s. */
+  acidPool(x, z, by) {
+    if (this.ended) return;
+    const r = 1.7, ms = 6000; this.acids.push({ x, z, r, until: Date.now() + ms, by, acc: new Map() }); if (this.acids.length > 14) this.acids.shift();
+    this.room.broadcast("dch:acid", { x: +x.toFixed(2), z: +z.toFixed(2), r, ms });
+  }
+  stepAcids(dt, now) {
+    for (let i = this.acids.length - 1; i >= 0; i--) {
+      const A = this.acids[i]; if (now > A.until) { this.acids.splice(i, 1); continue; }
+      for (const [sid, p] of this.alivePlayers()) {
+        if (p.y > 0.7 || Math.hypot(p.x - A.x, p.z - A.z) > A.r) continue;
+        const a = (A.acc.get(sid) || 0) + 7 * dt * this.mul.dmg; if (a < 2) { A.acc.set(sid, a); continue; }
+        const n = Math.floor(a); A.acc.set(sid, a - n); this.hurt(null, sid, n, "zacid", null, A.by, true);
+      }
+    }
+  }
+  // ---- Kamikaze ----
+  lightFuse(Z, now) { if (Z.fuse || Z.dead) return; Z.fuse = now + 700; Z.atk = null; this.setSt(Z, ST.WINDUP); this.room.broadcast("dch:fuse", { id: Z.id }); }
+  /** Explosion du kamikaze (mèche, ou abattu) : joueurs, rambardes et autres zombies alentour. by = celui qui l'a abattu. */
+  explodeBloater(Z, by) {
+    if (Z.exploded) return; Z.exploded = true; Z.fuse = 0;
+    const x = Z.x, z = Z.z, r = 3.3, shot = !!by && !String(by).startsWith("z:");
+    this.room.broadcast("dch:zboom", { x: +x.toFixed(2), z: +z.toFixed(2), r, k: "gas" });
+    for (const [sid, p] of this.alivePlayers()) {
+      const d = Math.hypot(p.x - x, p.z - z); if (d > r || Math.abs(p.y - Z.y) > 2.2) continue;
+      const k = 1 - d / r, l = d || 1;
+      this.hurt(Z, sid, Math.max(4, Math.round(Z.T.dmg * this.mul.dmg * (shot ? 0.6 : 1) * (0.35 + 0.65 * k))), "zboom", { x: (p.x - x) / l * 9 * k, y: 4 + 4 * k, z: (p.z - z) / l * 9 * k });
+    }
+    for (let g = 0; g < 3; g++) { const gp = D.gatePos(g, this.R); if (this.barAlive(g) && Math.hypot(gp[0] - x, gp[1] - z) < r + 0.8) this.hitBar(g, 380, Z); }
+    this.room.blast = { x, y: 0.8, z, r };
+    for (const O of [...this.zs.values()]) {
+      if (O === Z || O.dead || O.under) continue;
+      const d = Math.hypot(O.x - x, O.z - z); if (d > r) continue; const k = 1 - d / r, l = d || 1;
+      this.room.ctx = "boom"; this.damage(shot ? by : null, O.id, Math.round(130 * (0.4 + 0.6 * k)), "zboom", { x: (O.x - x) / l * 8, y: 4, z: (O.z - z) / l * 8 }, false, { zone: "tr" }); this.room.ctx = null;
+    }
+    this.room.blast = null;
+    if (!Z.dead) this.kill(Z, shot ? by : null, "zboom", "tr", null, { selfBoom: true });
+  }
+  /** Mutation « Instables » : petite explosion à la mort de chaque zombie (réactions en chaîne). */
+  miniBlast(x, z, by, name) {
+    if (this.ended) return;
+    const r = 2.6; this.room.broadcast("dch:zboom", { x: +x.toFixed(2), z: +z.toFixed(2), r, k: "volatile" });
+    for (const [sid, p] of this.alivePlayers()) { const d = Math.hypot(p.x - x, p.z - z); if (d > r || p.y > 2) continue; const l = d || 1; this.hurt(null, sid, Math.round(10 * (1 - d / r) + 4), "zboom", { x: (p.x - x) / l * 5, y: 3, z: (p.z - z) / l * 5 }, name); }
+    this.room.blast = { x, y: 0.8, z, r };
+    for (const O of [...this.zs.values()]) { if (O.dead || O.under) continue; const d = Math.hypot(O.x - x, O.z - z); if (d > r) continue; const l = d || 1; this.room.ctx = "boom"; this.damage(by, O.id, Math.round(45 * (1 - d / r) + 15), "zboom", { x: (O.x - x) / l * 6, y: 3, z: (O.z - z) / l * 6 }, false, { zone: "tr" }); this.room.ctx = null; }
+    this.room.blast = null;
+  }
+  // ---- Hurleur ----
+  screamAt(Z, now) {
+    let n = 0;
+    for (const O of this.zs.values()) { if (O.dead || O === Z || O.under) continue; if (Math.hypot(O.x - Z.x, O.z - Z.z) < 13) { O.hasteUntil = now + 6500; n++; } }
+    this.room.broadcast("dch:scream", { id: Z.id, n });
+  }
+  // ---- Géant : attrape un petit zombie, puis le lance vers un joueur ----
+  tryThrow(G, p, sid, now) {
+    G.nextSpecial = now + 1200;
+    const dP = Math.hypot(p.x - G.x, p.z - G.z); if (dP < 4.5 || dP > 24) return false;
+    let best = null, bd = 3.4;
+    for (const Z of this.zs.values()) {
+      if (Z === G || Z.dead || Z.fly || Z.under || Z.held || Z.fuse || !THROWABLE.has(Z.k) || Z.st === ST.RISE || Z.atk || Z.obj) continue;
+      const d = Math.hypot(Z.x - G.x, Z.z - G.z); if (d < bd) { bd = d; best = Z; }
+    }
+    if (!best) return false;
+    G.nextSpecial = now + 7500 + Math.random() * 3500;
+    G.throwing = { zid: best.id, at: now + 650, sid, tx: p.x, tz: p.z };
+    best.held = G.id; best.atk = null; best.charge = null; best.draw = null; best.kb = null;
+    this.setSt(G, ST.THROW); G.s.as = (G.s.as + 1) % 256;
+    this.room.broadcast("dch:grab", { g: G.id, z: best.id });
+    return true;
+  }
+  releaseThrow(G, now) {
+    const T = G.throwing; G.throwing = null; this.setSt(G, ST.IDLE);
+    const Z = this.zs.get(T.zid); if (!Z || Z.dead) return;
+    Z.held = null;
+    const p = this.room.state.players.get(T.sid), tx = (p && !p.dead ? p.x : T.tx) + (Math.random() - 0.5) * 3, tz = (p && !p.dead ? p.z : T.tz) + (Math.random() - 0.5) * 3;
+    const d = Math.hypot(tx - Z.x, tz - Z.z), dur = clamp(d / 11, 0.55, 1.7) * 1000;
+    Z.fly = { x0: Z.x, z0: Z.z, y0: 1.9, x1: clamp(tx, -43, 43), z1: clamp(tz, -43, 43), t0: now, dur, peak: 2.4 + d * 0.16 };
+    this.room.broadcast("dch:throw", { g: G.id, z: Z.id });
+  }
+  stepFly(Z, now) {
+    const F = Z.fly, k = clamp((now - F.t0) / F.dur, 0, 1);
+    Z.x = F.x0 + (F.x1 - F.x0) * k; Z.z = F.z0 + (F.z1 - F.z0) * k; Z.y = F.y0 * (1 - k) + 4 * F.peak * k * (1 - k);
+    Z.ry += 0.25; this.setSt(Z, ST.KNOCK);
+    if (k < 1) return;
+    Z.fly = null; Z.y = 0; Z.side = Math.hypot(Z.x, Z.z) < this.R - 0.3 ? "in" : "out"; Z.stunUntil = now + 650;
+    for (const [sid, p] of this.alivePlayers()) { const d = Math.hypot(p.x - Z.x, p.z - Z.z); if (d < 1.4 && p.y < 1.5) { const l = d || 1; this.hurt(Z, sid, Math.round(14 * this.mul.dmg), "zthrown", { x: (p.x - Z.x) / l * 6, y: 3, z: (p.z - Z.z) / l * 6 }); } }
+    this.room.broadcast("dch:land", { id: Z.id, x: +Z.x.toFixed(2), z: +Z.z.toFixed(2) });
+    this.constrain(Z);
+    if (Z.T.boom) this.explodeBloater(Z, null); // un kamikaze lancé explose en retombant
+  }
+  // ---- Fouisseur ----
+  stepUnder(Z, dt, now) {
+    this.setSt(Z, ST.BURROW);
+    if (now >= (Z.retarget || 0)) { Z.retarget = now + 500; this.pickTarget(Z, now); }
+    const p = Z.tg && Z.tg.kind === "p" ? this.room.state.players.get(Z.tg.sid) : null;
+    const tx = p ? p.x : 0, tz = p ? p.z : 0, d = Math.hypot(tx - Z.x, tz - Z.z);
+    if ((p && d < 2.4) || now >= Z.underUntil || (!p && Math.hypot(Z.x, Z.z) < this.R - 3)) return this.emerge(Z, now);
+    this.move(Z, tx, tz, 2.7 * (this.mutation?.speed || 1), dt);
+    Z.x = clamp(Z.x, -43, 43); Z.z = clamp(Z.z, -43, 43);
+  }
+  emerge(Z, now) {
+    Z.under = false; Z.side = Math.hypot(Z.x, Z.z) < this.R - 0.3 ? "in" : "out";
+    Z.y = -1.7; Z.riseAt = now; Z.riseUntil = now + 700; Z.nextAtk = now + 900; this.setSt(Z, ST.RISE);
+    this.room.broadcast("dch:emerge", { id: Z.id, x: +Z.x.toFixed(2), z: +Z.z.toFixed(2) });
   }
 
   // =====================================================================
@@ -503,22 +714,38 @@ class Horde {
     if (b.hp <= 0) this.breakBar(g, 0, Z);
   }
   breakBar(g, _n, Z) {
-    const b = this.S.bars.get(String(g)); if (!b) return; const had = b.hp > 0; b.hp = 0; b.acc = 0;
+    const b = this.S.bars.get(String(g)); if (!b) return; const had = b.hp > 0; b.hp = 0; b.acc = 0; b.fire = false;
     if (had) this.room.broadcast("dch:barbreak", { g, boss: !!(Z && Z.T.boss) });
   }
+  /** Le Zombie en feu met le feu à la rambarde : elle brûle 6 s (même s'il meurt), une réparation l'éteint. */
+  igniteBar(g, now) { const b = this.S.bars.get(String(g)); if (!b || b.hp <= 0) return; b.burnUntil = now + 6000; if (!b.fire) b.fire = true; }
+  stepBarFire(dt, now) {
+    for (const [k, b] of this.S.bars) { if (!b.fire) continue; if (now > b.burnUntil || b.hp <= 0) { b.fire = false; continue; } this.hitBar(+k, 22 * dt, null); }
+  }
+  /** Prix des rambardes : amélioration Charpentier (Atelier) et atout Charpentier. */
+  barPrice(sid, base) { return Math.round(base * (1 - 0.15 * this.metaOf(sid, "bar")) * (1 - 0.3 * this.perk(sid, "bars"))); }
 
   // =====================================================================
   //  Dégâts subis par les zombies (membres, mort)
   // =====================================================================
   damage(by, id, amount, weapon, impulse, head, info) {
-    const Z = this.zs.get(id); if (!Z || Z.dead || !(amount > 0) || Z.st === ST.RISE && Z.y < -1.2) return;
+    const Z = this.zs.get(id); if (!Z || Z.dead || Z.under || !(amount > 0) || Z.st === ST.RISE && Z.y < -1.2) return;
     info = info || {};
     const now = Date.now(), ctx = this.room.ctx, A1 = this.room.adren.get(by), k = A1 ? A1.deal : 1;
+    if (Z.T.fire && (weapon === "flamethrower" || weapon === "molotov" || info.burn)) return; // le Zombie en feu ne craint pas les flammes
+    const M = this.mutation, pk = by && !String(by).startsWith("z:") ? this.perks.get(by) : null, D0 = S.def(weapon), melee = !!D0 && D0.arch === "melee" && ctx !== "thrown";
+    // Blindé : casque et gilet encaissent les tirs de face (pas les explosions, ni les membres, ni le dos)
+    let front = false;
+    if (Z.T.armor && ctx !== "boom") { const P = this.room.state.players.get(by); if (P) { const dx = P.x - Z.x, dz = P.z - Z.z, l = Math.hypot(dx, dz) || 1; front = (dx * Math.sin(Z.ry) + dz * Math.cos(Z.ry)) / l > 0.25; } }
     // dégâts par zone (les plombs d'un fusil à pompe peuvent toucher plusieurs zones)
     const zones = info.zones || { [info.zone || (head ? "hd" : "tr")]: amount };
-    let total = 0, main = "tr", mainD = -1, severed = 0;
+    let total = 0, main = "tr", mainD = -1, severed = 0, deflect = false;
     for (const [zn, d0] of Object.entries(zones)) {
-      const zone = Z.T.limbs ? zn : zn === "hd" ? "hd" : "tr", d = d0 * k * (ZMUL[zone] || 1);
+      const zone = Z.T.limbs ? zn : zn === "hd" ? "hd" : "tr";
+      let d = d0 * k * (ZMUL[zone] || 1);
+      if (front && (zone === "tr" || zone === "hd")) { d *= zone === "hd" ? 0.45 : Z.T.armor * (melee ? 2.2 : 1); deflect = true; }
+      if (M && M.head && zone === "hd") d *= M.head; else if (M && M.body && zone !== "hd") d *= M.body;
+      if (pk) { if (zone === "hd" && pk.head) d *= 1 + 0.25 * pk.head; if (melee && pk.brute) d *= 1 + 0.35 * pk.brute; if (ctx === "boom" && pk.boom) d *= 1 + 0.3 * pk.boom; if (pk.pierce) d *= 1 + 0.12 * pk.pierce; }
       total += d; if (d > mainD) { mainD = d; main = zone; }
       if (Z.limb && LB[zone] && !(Z.lost & LB[zone])) {
         Z.limb[zone] -= d;
@@ -527,6 +754,7 @@ class Horde {
       }
     }
     if (ctx === "boom" && Z.limb && total >= Z.mhp * 0.3) for (const zn of ["al", "ar", "ll", "lr"]) if (!(Z.lost & LB[zn]) && Math.random() < 0.3) severed |= LB[zn]; // le souffle arrache des membres
+    const crit = !!(pk && pk.crit && Math.random() < 0.15 * pk.crit); if (crit) total *= 2; // atout Coup critique
     total = Math.max(1, Math.round(total));
     Z.hp = Math.max(0, Z.hp - total); Z.s.hp = Math.min(65535, Z.hp);
     if (by && !String(by).startsWith("z:")) Z.lastBy = by;
@@ -538,9 +766,9 @@ class Horde {
       if (weapon === "shock") Z.stunUntil = now + 1800;
       const ML = S.def(weapon)?.melee; if (ML && ctx !== "thrown" && (ML.stun || ML.down)) Z.stunUntil = now + (ML.stun || ML.down);
       if (total >= Z.mhp * 0.25 && !Z.T.boss) Z.slowUntil = now + 320;
-      if (impulse && !Z.T.boss && Z.k !== "bullie" && (ctx === "boom" || Math.hypot(impulse.x, impulse.z) > 5)) { Z.kb = { vx: impulse.x * 0.45, vz: impulse.z * 0.45, until: now + 700 }; Z.atk = null; Z.charge = null; Z.draw = null; }
+      if (impulse && !Z.T.boss && !Z.T.heavy && Z.k !== "bullie" && !Z.fly && !Z.held && (ctx === "boom" || Math.hypot(impulse.x, impulse.z) > 5)) { Z.kb = { vx: impulse.x * 0.45, vz: impulse.z * 0.45, until: now + 700 }; Z.atk = null; Z.charge = null; Z.draw = null; }
     }
-    this.room.broadcast("zh", [Z.id, ZONE[main] ?? 1, lethal ? 0 : severed, Math.round(dir[0] * 100), Math.round(dir[1] * 100), total, by || "", head ? 1 : 0]);
+    this.room.broadcast("zh", [Z.id, ZONE[main] ?? 1, lethal ? 0 : severed, Math.round(dir[0] * 100), Math.round(dir[1] * 100), total, by || "", head ? 1 : 0, (deflect ? 1 : 0) | (crit ? 2 : 0)]);
     if (lethal) this.kill(Z, by, weapon, main, impulse, { ...info, dir }, total, severed);
   }
   dirOf(Z, by, impulse) {
@@ -559,12 +787,15 @@ class Horde {
   deathType(Z, weapon, zone, info, dmg) {
     const ctx = this.room.ctx, D0 = S.def(weapon), cat = D0 ? D0.cat : "";
     if (info.crush) return "crush";
+    if (Z.T.boom) return "blast"; // le kamikaze éclate
+    if (Z.T.fly) return "scatter"; // la nuée se disperse, les corbeaux tombent
     if (Z.T.boss) return ctx === "boom" ? "bossblast" : "bossfall";
+    if (Z.T.heavy) return ctx === "boom" && dmg >= Z.mhp * 0.25 ? "bossblast" : "bossfall";
     if (ctx === "roid") return "punch";
     if (ctx === "boom" || weapon === "explosion") { const B = this.room.blast; const d = B ? Math.hypot(Z.x - B.x, Z.z - B.z) : 99; return B && d < B.r * 0.55 ? "blast" : "launch"; }
-    if (weapon === "flamethrower" || weapon === "molotov" || info.burn) return "burn";
+    if (Z.T.fire || weapon === "flamethrower" || weapon === "molotov" || info.burn) return "burn";
     if (weapon === "shock") return "zap";
-    if (Z.k === "pig") return zone === "hd" && dmg >= 28 ? "headpop" : cat === "shotgun" && (info.dist ?? 99) < 7 ? "launch" : "collapse";
+    if (Z.k === "pig" || Z.T.quad) return zone === "hd" && dmg >= 28 ? "headpop" : cat === "shotgun" && (info.dist ?? 99) < 7 ? "launch" : "collapse";
     if (D0 && D0.arch === "melee" && ctx !== "thrown") {
       if (BLADES.has(weapon)) return zone === "hd" ? "behead" : (weapon === "katana" || weapon === "axe") && zone === "tr" ? "halve" : zone === "ll" || zone === "lr" ? "legoff" : "cut";
       return zone === "hd" ? "headsmash" : "knock";
@@ -591,11 +822,26 @@ class Horde {
     const killer = by && !String(by).startsWith("z:") ? by : Z.lastBy;
     const p = killer && this.room.state.players.get(killer);
     if (p) {
-      const head = zone === "hd";
-      p.score += Math.round(T.score * (head ? 1.5 : 1)); p.scrap += T.scrap; p.zk++;
-      this.room.notifyNews(this.room.clientOf(killer), progression.record(this.room.accs.get(killer), "zkill", { type: T.id, head, boss: !!T.boss, xp: Math.round(T.xp * D.killXpMul(this.lvl)), roid: this.room.ctx === "roid", c4: weapon === "c4", weapon }));
-      this.room.clientOf(killer)?.send("dch:kill", { s: Math.round(T.score * (head ? 1.5 : 1)), c: T.scrap, t: T.id, head });
+      const head = zone === "hd", scrap = Math.round(T.scrap * this.scrapMul(killer));
+      p.score += Math.round(T.score * (head ? 1.5 : 1)); p.scrap += scrap; p.zk++;
+      this.room.notifyNews(this.room.clientOf(killer), progression.record(this.room.accs.get(killer), "zkill", { type: T.id, head, boss: !!T.boss, xp: Math.round(T.xp * D.killXpMul(Math.min(5, this.lvl) + (this.lvl >= 6 ? 0.6 : 0) + (this.extra ? 0.4 : 0))), roid: this.room.ctx === "roid", c4: weapon === "c4", weapon }));
+      this.room.clientOf(killer)?.send("dch:kill", { s: Math.round(T.score * (head ? 1.5 : 1)), c: scrap, t: T.id, head });
+      const heal = 3 * this.perk(killer, "vamp") + (this.mutation?.lifesteal || 0); // Vol de vie, Vampires
+      if (heal && !p.dead && p.hp < p.mhp) p.hp = Math.min(p.mhp, p.hp + heal);
+      const loot = this.perk(killer, "loot"); if (loot && !Z.obj && Math.random() < 0.06 * loot) this.room.drop(Math.random() < 0.6 ? "bandage" : "grenade", Z.x, 0, Z.z, null, 0, 0, 1); // Pilleur
       this.checkBest(killer, p);
+    }
+    (this.deadNames ||= new Map()).set(Z.id, T.name); if (this.deadNames.size > 60) this.deadNames.delete(this.deadNames.keys().next().value);
+    if (T.boom && !info.selfBoom) this.room.clock.setTimeout(() => this.explodeBloater(Z, killer || null), 90); // abattu : il éclate quand même
+    if (this.mutation?.deathBlast && !T.boom) { const x = Z.x, z = Z.z; this.room.clock.setTimeout(() => this.miniBlast(x, z, killer || null, "z:" + Z.id), 140); }
+    if (T.brood) { // la Mère : une portée de rejetons sort de son ventre
+      const n = T.brood, side = Z.side, x = Z.x, z = Z.z; this.pending = (this.pending || 0) + 1;
+      this.room.clock.setTimeout(() => {
+        this.pending--; if (this.ended) return;
+        for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + Math.random() * 0.5, r = 0.5 + Math.random() * 0.7; const B = this.spawn("brood", Date.now(), { at: [x + Math.cos(a) * r, z + Math.sin(a) * r], side }); B.stunUntil = Date.now() + 450 + i * 90; }
+        this.S.left += n; this.S.total += n;
+        this.room.broadcast("dch:brood", { x: +x.toFixed(2), z: +z.toFixed(2), n });
+      }, 700);
     }
     // butin : viande du cochon (attire les zombies là où il est mort), arc de l'archer
     if (Z.k === "pig") { const pk = this.room.drop("meat", Z.x, 0, Z.z, null, 0, 0, 1); this.room.dropInfo.delete(pk); this.addLure(Z.x, 0.1, Z.z, 70, pk); }
@@ -608,7 +854,7 @@ class Horde {
   // =====================================================================
   //  Feu, étourdissements
   // =====================================================================
-  ignite(id, dps, ms, by) { const Z = this.zs.get(id); if (!Z || Z.dead) return; const b = this.burns.get(id); this.burns.set(id, { until: Math.max(b?.until || 0, Date.now() + ms), dps: Math.max(dps, 10), by, acc: b?.acc || 0 }); Z.burnUntil = Date.now() + ms; }
+  ignite(id, dps, ms, by) { const Z = this.zs.get(id); if (!Z || Z.dead || Z.T.fire) return; const b = this.burns.get(id); this.burns.set(id, { until: Math.max(b?.until || 0, Date.now() + ms), dps: Math.max(dps, 10), by, acc: b?.acc || 0 }); Z.burnUntil = Date.now() + ms; }
   stepBurns(dt, now) {
     for (const [id, b] of this.burns) {
       const Z = this.zs.get(id); if (!Z || Z.dead || now > b.until) { this.burns.delete(id); continue; }
@@ -666,7 +912,7 @@ class Horde {
   roidPunch(sid, p) {
     const fx = Math.sin(p.ry), fz = Math.cos(p.ry), hits = [];
     for (const Z of this.zs.values()) {
-      if (Z.dead || Z.st === ST.RISE) continue;
+      if (Z.dead || Z.st === ST.RISE || Z.under) continue;
       const dx = Z.x - p.x, dz = Z.z - p.z, d = Math.hypot(dx, dz) - Z.T.r * 0.6; if (d > 2.9 || Math.abs(Z.y - p.y) > 1.6) continue;
       if (d > 0.4 && (dx * fx + dz * fz) / Math.hypot(dx, dz) < Math.cos(0.85)) continue;
       hits.push({ Z, d });
@@ -686,7 +932,7 @@ class Horde {
     const M = D.MELEE[kind]; if (!M || !M.n) return false;
     const fx = Math.sin(p.ry), fz = Math.cos(p.ry), cosA = Math.cos(M.arc), hits = [];
     for (const Z of this.zs.values()) {
-      if (Z.dead || (Z.st === ST.RISE && Z.y < -0.9)) continue;
+      if (Z.dead || Z.under || (Z.st === ST.RISE && Z.y < -0.9)) continue;
       const dx = Z.x - p.x, dz = Z.z - p.z, d = Math.hypot(dx, dz), reach = ML.range + (Z.T.boss ? 0.9 : Z.T.r * 0.6) + 0.25;
       if (d > reach || Math.abs(Z.y - p.y) > 1.7) continue;
       if (d > 0.35 && (dx * fx + dz * fz) / d < cosA) continue;
@@ -740,8 +986,8 @@ class Horde {
     const out = { t: ob.t, ok, scrap: 0, by: "", items: [] };
     if (ok) {
       const list = this.players();
-      if (ob.t === "gold") { for (const [sid, p] of list) { p.scrap += sid === by ? ob.scrap : Math.round(ob.scrap * 0.4); p.score += sid === by ? 500 : 150; this.checkBest(sid, p); } out.by = this.room.state.players.get(by)?.name || ""; }
-      else for (const [sid, p] of list) { p.scrap += ob.scrap; p.score += 250; this.checkBest(sid, p); }
+      if (ob.t === "gold") { for (const [sid, p] of list) { this.giveScrap(sid, p, sid === by ? ob.scrap : Math.round(ob.scrap * 0.4)); p.score += sid === by ? 500 : 150; this.checkBest(sid, p); } out.by = this.room.state.players.get(by)?.name || ""; }
+      else for (const [sid, p] of list) { this.giveScrap(sid, p, ob.scrap); p.score += 250; this.checkBest(sid, p); }
       out.scrap = ob.scrap;
       if (ob.t === "crate") { // butin au sol, autour de la caisse
         for (let i = 0; i < (list.length >= 2 ? 2 : 1); i++) {
@@ -785,8 +1031,8 @@ class Horde {
   buy(client, id) {
     const p = this.canShop(client); if (!p) return;
     const it = D.SHOP.find(x => x.id === id); if (!it) return;
-    const max = this.lvl ? D.BENCH.max : D.BENCH.maxInf;
-    if (it.lvl > max) return this.refuse(client, "Disponible seulement en mode Infini.");
+    const max = this.benchMax();
+    if (it.lvl > max) return this.refuse(client, max >= 4 ? "Disponible seulement en mode Infini." : "Disponible en Cauchemar et en Infini.");
     if (it.lvl > this.S.bench) return this.refuse(client, `Établi niveau ${it.lvl} requis.`);
     if (!this.fits(client.sessionId, p, it.kind, it.n || 1)) return this.refuse(client, "Inventaire plein : lâche (G) ou utilise un objet avant d'en acheter un autre.");
     if (!this.pay(client, p, it.price)) return;
@@ -813,8 +1059,8 @@ class Horde {
   }
   upgrade(client) {
     const p = this.canShop(client); if (!p) return;
-    const max = this.lvl ? D.BENCH.max : D.BENCH.maxInf, next = this.S.bench + 1;
-    if (next > max) return this.refuse(client, this.lvl ? "Établi au maximum (niveau 3 ; jusqu'au niveau 5 en Infini)." : "Établi au maximum.");
+    const max = this.benchMax(), next = this.S.bench + 1;
+    if (next > max) return this.refuse(client, this.lvl ? `Établi au maximum (niveau ${max} ici ; jusqu'au niveau 5 en Infini).` : "Établi au maximum.");
     if (!this.pay(client, p, D.BENCH.cost[next])) return;
     this.S.bench = next; this.room.broadcast("dch:bench", { lvl: next, by: p.name });
   }
@@ -822,12 +1068,12 @@ class Horde {
     const p = this.canShop(client); if (!p) return; g = Number(g); if (!(g >= 0 && g < 3)) return;
     if (this.S.bench < D.BAR.lvl) return this.refuse(client, `Rambardes : établi niveau ${D.BAR.lvl} requis.`);
     const b = this.S.bars.get(String(g));
-    if (b.hp > 0) { if (b.hp >= b.mhp) return this.refuse(client, "Cette rambarde est intacte."); if (!this.pay(client, p, D.BAR.repair)) return; b.hp = b.mhp; this.room.broadcast("dch:bar", { g, by: p.name, repair: 1 }); return; }
+    if (b.hp > 0) { if (b.hp >= b.mhp && !b.fire) return this.refuse(client, "Cette rambarde est intacte."); if (!this.pay(client, p, this.barPrice(client.sessionId, D.BAR.repair))) return; b.hp = b.mhp; b.fire = false; this.room.broadcast("dch:bar", { g, by: p.name, repair: 1 }); return; }
     const built = [0, 1, 2].filter(i => this.barAlive(i)).length;
     if (built >= D.BAR.max) return this.refuse(client, "2 rambardes au maximum : il faut toujours laisser une brèche ouverte.");
     const R = this.R; for (const Z of this.zs.values()) { if (Z.dead) continue; const C = this.corridor(Z.x, Z.z); if (C && C.g === g && Math.abs(C.along - R) < 1.6) return this.refuse(client, "Des zombies bloquent la brèche !"); }
-    if (!this.pay(client, p, D.BAR.cost)) return;
-    b.mhp = D.BAR.hp + 150 * (this.S.bench - D.BAR.lvl); b.hp = b.mhp;
+    if (!this.pay(client, p, this.barPrice(client.sessionId, D.BAR.cost))) return;
+    b.mhp = Math.round((D.BAR.hp + 150 * (this.S.bench - D.BAR.lvl)) * (1 + 0.25 * this.perk(client.sessionId, "bars"))); b.hp = b.mhp; b.fire = false;
     this.room.broadcast("dch:bar", { g, by: p.name });
     this.room.notifyNews(client, progression.record(this.room.accs.get(client.sessionId), "zbar", {}));
   }
@@ -840,6 +1086,85 @@ class Horde {
     this.S.arena++; const R = this.R;
     for (const Z of this.zs.values()) if (!Z.dead && Z.side === "out" && Math.hypot(Z.x, Z.z) < R + 1.5) { const k = (R + 2.5) / Math.max(0.1, Math.hypot(Z.x, Z.z)); Z.x *= k; Z.z *= k; }
     this.room.broadcast("dch:arena", { r: R, by: p.name });
+  }
+
+  // =====================================================================
+  //  Atouts entre les vagues : 3 cartes au hasard (4 avec l'Œil du stratège), on en garde une
+  // =====================================================================
+  offerFor(sid) {
+    const have = this.perks.get(sid) || {}, n = 3 + (this.metaOf(sid, "perk") ? 1 : 0), w = x => [5, 3, 2][x.rar] ?? 3;
+    const pool = D.PERKS.filter(x => (have[x.id] || 0) < x.max), ids = [];
+    while (ids.length < n && pool.length) {
+      let t = Math.random() * pool.reduce((a, x) => a + w(x), 0), i = 0;
+      for (; i < pool.length - 1; i++) if ((t -= w(pool[i])) < 0) break;
+      ids.push(pool.splice(i, 1)[0].id);
+    }
+    if (!ids.length) { this.offers.delete(sid); return null; }
+    const offer = { ids, wave: this.S.wave, reroll: !!this.metaOf(sid, "reroll") && !this.rerolled.has(sid) };
+    this.offers.set(sid, offer); this.room.clientOf(sid)?.send("dch:perks", offer);
+    return offer;
+  }
+  offerPerks() { if (this.ended) return; this.rerolled.clear(); for (const [sid] of this.players()) this.offerFor(sid); }
+  rerollPerks(sid) { const o = this.offers.get(sid); if (!o || !o.reroll) return; this.rerolled.add(sid); this.offerFor(sid); }
+  /** Choix d'un atout (id null ou inconnu : tiré parmi ceux proposés). */
+  pickPerk(sid, id) {
+    const offer = this.offers.get(sid); if (!offer) return;
+    if (!offer.ids.includes(id)) id = offer.ids[Math.floor(Math.random() * offer.ids.length)];
+    this.offers.delete(sid);
+    const have = this.perks.get(sid) || {}; have[id] = (have[id] || 0) + 1; this.perks.set(sid, have);
+    const p = this.room.state.players.get(sid), c = this.room.clientOf(sid);
+    if (id === "vigor" && p) { this.room.applyMaxHp(sid, false); if (!p.dead) p.hp = Math.min(p.mhp, p.hp + 15); }
+    c?.send("dch:perk", { id, perks: have });
+    if (p) this.room.broadcast("dch:perkall", { name: p.name, id }, { except: c });
+  }
+
+  // =====================================================================
+  //  Tourelles (objet acheté à l'établi, posé dans le cercle) : tirent seules sur la horde
+  // =====================================================================
+  turretAmmo(sid) { return Math.round(D.TURRET.ammo * (1 + 0.25 * this.metaOf(sid, "turret"))); }
+  /** Pose d'une tourelle : renvoie un message d'erreur, ou null. */
+  placeTurret(sid, x, z, ry) {
+    const R = this.R, list = [...this.room.state.deploys.values()].filter(d => d.kind === "turret");
+    if (list.filter(d => d.owner === sid).length >= D.TURRET.perPlayer) return "Une tourelle par joueur : la tienne est déjà posée.";
+    if (list.length >= D.TURRET.max) return `${D.TURRET.max} tourelles au maximum dans le cercle.`;
+    if (Math.hypot(x, z) > R - 0.9) return "Pose la tourelle dans le cercle, loin du mur.";
+    const [bx, bz] = D.benchPos(R); if (Math.hypot(x - bx, z - bz) < 2) return "Trop près de l'établi.";
+    if (list.some(d => Math.hypot(d.x - x, d.z - z) < 1.4)) return "Trop près d'une autre tourelle.";
+    const ammo = this.turretAmmo(sid);
+    return this.room.addDeploy("turret", sid, x, 0, z, ry, { hp: 1, ammo, mammo: ammo });
+  }
+  stepTurrets(now) {
+    if (this.S.phase === "won" || this.S.phase === "lost") return;
+    const T = D.TURRET, R2 = T.range * T.range; (this.tur ||= new Map());
+    for (const [id, d] of this.room.state.deploys) {
+      if (d.kind !== "turret") continue;
+      let st = this.tur.get(id); if (!st) this.tur.set(id, st = { next: 0, tgt: null });
+      if (d.ammo <= 0 || now < st.next) continue;
+      // cible : la même tant qu'elle est à portée, sinon le zombie visible le plus proche
+      let Z = st.tgt && this.zs.get(st.tgt);
+      if (!Z || Z.dead || Z.under || Z.st === ST.RISE || (Z.x - d.x) ** 2 + (Z.z - d.z) ** 2 > R2) {
+        Z = null; let bd = R2;
+        for (const O of this.zs.values()) { if (O.dead || O.under || O.st === ST.RISE || O.held) continue; const dd = (O.x - d.x) ** 2 + (O.z - d.z) ** 2; if (dd < bd) { bd = dd; Z = O; } }
+        st.tgt = Z ? Z.id : null;
+      }
+      if (!Z) { st.next = now + 250; continue; }
+      st.next = now + T.cd; d.ammo--;
+      const dx = Z.x - d.x, dz = Z.z - d.z, l = Math.hypot(dx, dz) || 1; d.ry = +Math.atan2(dx, dz).toFixed(2);
+      const head = Math.random() < 0.12;
+      this.damage(d.owner, Z.id, Math.round(T.dmg * (head ? 1.8 : 1)), "turret", { x: dx / l * 0.8, y: 0.2, z: dz / l * 0.8 }, head, { zone: head ? "hd" : "tr" });
+      this.room.broadcast("dch:tshot", { i: id, z: Z.id, h: head ? 1 : 0 });
+      if (d.ammo === 0) this.room.clientOf(d.owner)?.send("notice", { text: "🔧 Ta tourelle est à court de munitions : recharge-la à l'établi.", color: "#ffb84a" });
+    }
+    if (this.tur.size > this.room.state.deploys.size + 4) for (const id of this.tur.keys()) if (!this.room.state.deploys.has(id)) this.tur.delete(id);
+  }
+  refillTurrets(client) {
+    const p = this.canShop(client); if (!p) return;
+    const mine = [...this.room.state.deploys.values()].filter(d => d.kind === "turret" && d.owner === client.sessionId);
+    if (!mine.length) return this.refuse(client, "Tu n'as pas de tourelle posée.");
+    const need = mine.filter(d => d.ammo < d.mammo); if (!need.length) return this.refuse(client, "Ta tourelle est déjà pleine.");
+    if (!this.pay(client, p, D.TURRET.refill * need.length)) return;
+    for (const d of need) d.ammo = d.mammo;
+    client.send("dch:refilled", {});
   }
 }
 

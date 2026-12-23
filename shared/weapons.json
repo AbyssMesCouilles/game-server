@@ -61,7 +61,8 @@
   "special": "Armes spéciales",
   "melee": "Corps-à-corps",
   "throw": "Grenades",
-  "heal": "Soins"
+  "heal": "Soins",
+  "gadget": "Gadgets"
  },
  "weapons": {
   "fists": {
@@ -2293,6 +2294,21 @@
    "rarities": [
     "legendary",
     "superlegendary"
+   ],
+   "spawn": 0,
+   "mode": "decharge"
+  },
+  "turret": {
+   "name": "Tourelle automatique",
+   "cat": "gadget",
+   "arch": "deploy",
+   "hold": "2h",
+   "stack": 1,
+   "deploy": {
+    "kind": "turret"
+   },
+   "rarities": [
+    "epic"
    ],
    "spawn": 0,
    "mode": "decharge"

@@ -2,6 +2,8 @@
 // charge, projectiles, lance-flammes), rechargement (chargeur ou cartouche par cartouche), corps-à-corps, lancers,
 // soins, viseur, objets au sol et projectiles. Ces méthodes sont ajoutées à PlaygroundGame.
 import * as THREE from "three";
+import DCH from "../../shared/decharge.js";
+import { makeGhost, setGhostOk, disposeObject } from "./deploys.js";
 import aim from "../../shared/aim.js";
 import wire from "../../shared/wire.js";
 import S from "../../shared/stats.js";
@@ -14,7 +16,7 @@ import { weaponCard, rarColor, rarName, shortName } from "./weaponui.js";
 const HOLD_SEMI = new Set(["pistol", "pistol_sil", "deagle", "dmr", "semisniper", "carbine", "derringer", "sawedoff", "doublebarrel", "charge"].filter(k => k !== "charge"));
 
 const MELEE_DUR = { knife: 0.3, bat: 0.66, baton: 0.42, pan: 0.55, axe: 0.7, machete: 0.45, katana: 0.38, sledge: 0.95, guitar: 0.62, shovel: 0.55 };
-const GRAV = {rocket:  0,  chicken:  0,  sausage:  14,  pillow:  5,  thrown_knife:  7.6,  thrown_pan:  8.5,  grenade:  15.3,  arrow:  4,  thrown_axe:  8.5,  thrown_machete:  7.6,  smoke:  15.3,  shock:  15.3,  flare:  6,  snowball:  12,  pebble:  9,  thrown_shovel:  8.5,  molotov:  15.3, meat: 15.3, c4: 12, zarrow: 5, rarrow: 9.8, zrocket: 0}; // = gravité des projectiles du serveur (weapons.json)
+const GRAV = {acid: 9.8, rocket:  0,  chicken:  0,  sausage:  14,  pillow:  5,  thrown_knife:  7.6,  thrown_pan:  8.5,  grenade:  15.3,  arrow:  4,  thrown_axe:  8.5,  thrown_machete:  7.6,  smoke:  15.3,  shock:  15.3,  flare:  6,  snowball:  12,  pebble:  9,  thrown_shovel:  8.5,  molotov:  15.3, meat: 15.3, c4: 12, zarrow: 5, rarrow: 9.8, zrocket: 0}; // = gravité des projectiles du serveur (weapons.json)
 const esc = t => String(t).replace(/[<>&"]/g, "");
 const tmpV = new THREE.Vector3(), tmpU = new THREE.Vector3(), tmpW = new THREE.Vector3();
 
@@ -237,8 +239,28 @@ export const Arsenal = {
       case "heal": return this.startHeal(this.kind);
       case "flame": return;                    // tir continu, géré dans updateArsenal
       case "charge": return this.startCharge();
+      case "deploy": return this.deployItem();
       default: return this.fireGun(false);
     }
+  },
+  // ---------------- Objets à poser (tourelle…) : fantôme devant soi, clic pour poser ----------------
+  deployTarget() {
+    const yaw = this.yaw, x = this.pos.x + Math.sin(yaw) * 2.1, z = this.pos.z + Math.cos(yaw) * 2.1;
+    let ok = !this.dead && this.onGround !== false;
+    if (this.horde) { const R = this.horde.R(); if (Math.hypot(x, z) > R - 0.9) ok = false; const [bx, bz] = DCH.benchPos(R); if (Math.hypot(x - bx, z - bz) < 2) ok = false; }
+    return { x, y: this.pos.y, z, ry: yaw, ok };
+  },
+  updateDeployGhost() {
+    const show = !this.dead && this.st?.arch === "deploy" && !this.invOpen && !this.wheel.open;
+    if (!show) { if (this.ghost) this.ghost.visible = false; return; }
+    const kind = this.st.deploy?.kind || "turret";
+    if (!this.ghost || this.ghost.userData.kind !== kind) { if (this.ghost) disposeObject(this.ghost); this.ghost = makeGhost(kind); this.scene.add(this.ghost); }
+    const t = this.deployTarget(); this.ghost.visible = true; this.ghost.position.set(t.x, t.y, t.z); this.ghost.rotation.y = t.ry; setGhostOk(this.ghost, t.ok);
+  },
+  deployItem() {
+    const t = this.deployTarget();
+    if (!t.ok) { audio.play("error"); this.notice?.(this.horde ? "Pose-la dans le cercle, loin du mur et de l'établi." : "Impossible de poser ici.", "#ff6a5a"); return; }
+    this.room.send("deploy", { x: +t.x.toFixed(2), z: +t.z.toFixed(2), ry: +t.ry.toFixed(2) });
   },
   attackRelease() { if (this.charge) this.releaseCharge(); },
   quickHeal() {
@@ -571,6 +593,7 @@ export const Arsenal = {
     if (this.flaming) { this.flameFx -= dt; if (this.flameFx <= 0) { this.flameFx = 0.035; this.fx.flame(this.muzzle(), this.camera.getWorldDirection(tmpW), this.st.flame.range); } }
     this.updateReload(dt, now);
     this.updateArc();
+    this.updateDeployGhost();
     this.updatePickupUi();
     this.updateProjectiles(dt);
   },
@@ -686,6 +709,7 @@ export const Arsenal = {
       if (o.kind === "chicken" && m.userData.wings) { const a = Math.sin(o.t * 28) * 0.9; m.userData.wings[0].rotation.z = a; m.userData.wings[1].rotation.z = -a; o.snd -= dt; if (o.snd <= 0) { o.snd = 0.7 + Math.random(); audio.play("cluck", { ...this.spatial(m.position), vol: this.spatial(m.position).vol * 0.6 }); } }
       if (o.kind === "rocket") { o.trail -= dt; if (o.trail <= 0) { o.trail = 0.025; this.fx.trail(m.position); } }
       if (o.kind === "zrocket") { o.trail -= dt; if (o.trail <= 0) { o.trail = 0.03; this.fx.trail(m.position); this.fx.sparks(m.position.clone().setY(m.position.y - 0.5), 2, 0x7aff3a, 1.5); } }
+      if (o.kind === "acid") { m.rotation.x += dt * 5; m.rotation.y += dt * 3; o.trail -= dt; if (o.trail <= 0) { o.trail = 0.04; this.fx.sparks(m.position, 1, 0x9aff3a, 0.6); } } // gouttes d'acide
     }
   },
 
@@ -773,6 +797,11 @@ function makeProjMesh(kind) {
     case "meat": { add(new THREE.SphereGeometry(0.13, 10, 8).scale(1.3, 0.7, 1), pm(0x9a2a2a, { roughness: 0.5 })); add(new THREE.CylinderGeometry(0.02, 0.02, 0.32, 6).rotateZ(Math.PI / 2), pm(0xe8e0c8)); break; }
     case "c4": { add(new THREE.BoxGeometry(0.2, 0.07, 0.13), pm(0xc8b890, { roughness: 0.8 })); add(new THREE.BoxGeometry(0.21, 0.02, 0.03), pm(0x2a2a2a), 0, 0.04, 0); const led = add(new THREE.SphereGeometry(0.018, 6, 5), new THREE.MeshBasicMaterial({ color: 0xff2020 }), 0.06, 0.05, 0.03); g.userData.led = led; break; }
     case "zarrow": case "rarrow": { add(new THREE.CylinderGeometry(0.009, 0.009, 0.62, 5).rotateX(Math.PI / 2), pm(kind === "zarrow" ? 0xd8d0b8 : 0x4a3a2a)); add(new THREE.ConeGeometry(0.022, 0.08, 5).rotateX(Math.PI / 2), pm(0x3a4a2a), 0, 0, 0.34); for (let i = 0; i < 3; i++) { const f = add(new THREE.BoxGeometry(0.004, 0.05, 0.1), pm(0x2a3a1a), 0, 0, -0.27); f.rotation.z = i * 2.09; } break; }
+    case "acid": { // boule d'acide d'un cracheur : glaire verte lumineuse
+      add(new THREE.IcosahedronGeometry(0.11, 1), new THREE.MeshBasicMaterial({ color: 0x9aff3a }));
+      add(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshBasicMaterial({ color: 0x6aff2a, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false }));
+      break;
+    }
     case "zrocket": { // le Zombifier tire un crâne hurlant
       add(new THREE.SphereGeometry(0.13, 10, 8).scale(1, 1, 1.15), pm(0xd8cfb4, { roughness: 0.6 }));
       add(new THREE.BoxGeometry(0.15, 0.06, 0.1), pm(0xd8cfb4), 0, -0.1, 0.05);

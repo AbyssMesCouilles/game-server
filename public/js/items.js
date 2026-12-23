@@ -52,6 +52,14 @@ function part(g, key, geoFn, mat, x, y, z, rx = 0, name) {
 }
 
 const BUILDERS = {
+  // tourelle repliée, portée à deux mains (dépliée une fois posée : voir deploys.js)
+  turret(g, m) {
+    part(g, "tur.case", () => B(0.2, 0.13, 0.26), m.olive, 0, 0, 0.02); part(g, "tur.lid", () => B(0.205, 0.02, 0.265), m.poly, 0, 0.075, 0.02);
+    part(g, "tur.barrel", () => CY(0.016, 0.22), m.metal, 0, 0.03, 0.2); part(g, "tur.grip", () => B(0.04, 0.03, 0.12), m.rubber, 0, 0.1, -0.02);
+    part(g, "tur.led", () => new THREE.SphereGeometry(0.012, 6, 4), m.glowRed, 0.07, 0.08, 0.13);
+    for (const x of [-0.06, 0.06]) part(g, "tur.leg" + x, () => B(0.015, 0.015, 0.24), m.steel, x, -0.07, 0.0);
+    return { muzzle: [0, 0.03, 0.32] };
+  },
   pistol(g, m) {
     part(g, "p.grip", () => B(0.03, 0.1, 0.045), m.poly, 0, -0.01, 0, -0.25);
     part(g, "p.slide", () => B(0.032, 0.04, 0.19), m.metal, 0, 0.06, 0.055);
@@ -621,6 +629,6 @@ export function itemIcon(kind) {
     snowball: "❄️", slingshot: "🪃", katana: "⚔️", sledge: "🔨", guitar: "🎸", shovel: "⛏️", molotov: "🍶",
     smoke: "💨", shock: "🌀", shield_small: "🧪", shield_big: "🫙", vest: "🦺", alcohol: "🍾", apple: "🍎", coffee: "☕",
     energybar: "🍫", medspray: "🧴", regenpatch: "💚", adrenaline: "💉", superadrenaline: "⚡",
-    meat: "🍖", steroids: "💪", c4: "🧨", zbow: "🏹", zombifier: '<svg viewBox="0 0 64 24"><path d="M2 8h44l6-4h8v16h-8l-6-4H30v6h-5v-6H16v6h-5v-6H2z" fill="#7aff3a"/><circle cx="54" cy="12" r="3" fill="#1a1a1a"/></svg>' };
+    meat: "🍖", steroids: "💪", c4: "🧨", zbow: "🏹", turret: '<svg viewBox="0 0 40 28"><path d="M9 5h19v7H9zM28 7h10v3H28zM16 12h4v6h-4zM17 17l-10 10h4l7-7 7 7h4l-10-10z" fill="currentColor"/></svg>', zombifier: '<svg viewBox="0 0 64 24"><path d="M2 8h44l6-4h8v16h-8l-6-4H30v6h-5v-6H16v6h-5v-6H2z" fill="#7aff3a"/><circle cx="54" cy="12" r="3" fill="#1a1a1a"/></svg>' };
   return map[kind] || "·";
 }

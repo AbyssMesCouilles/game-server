@@ -43,12 +43,15 @@ function rayBody(o, d, box) {
   return head == null ? body : body == null ? head : Math.min(head, body);
 }
 
-function zombieBox(T, at, ry, low) {
-  const sc = T.h / 1.75, x = at.x, z = at.z, y = at.y, fx = Math.sin(ry), fz = Math.cos(ry);
-  if (T.id === "pig") return { y0: y + 0.12, y1: y + 0.85, head: [x + fx * 0.78, y + 0.58, z + fz * 0.78], hr: 0.27, cx: x, cz: z, r: 0.48 };
-  if (low) return { y0: y, y1: y + 0.45, head: [x + fx * 0.75, y + 0.35, z + fz * 0.75], hr: 0.22, cx: x, cz: z, r: 0.42 };
-  if (T.boss) return { y0: y + 0.1, y1: y + 2.95, head: [x + fx * 0.3, y + 3.22, z + fz * 0.3], hr: 0.46, cx: x, cz: z, r: 0.95 };
-  const lean = T.id === "sprinter" ? 0.3 : T.id === "bullie" ? 0.22 : 0.14;
-  return { y0: y + 0.05, y1: y + 1.42 * sc, head: [x + fx * lean * sc, y + 1.6 * sc, z + fz * lean * sc], hr: 0.21 * sc, cx: x, cz: z, r: Math.max(0.36, T.r - 0.06) };
+/** Volume touchable d'un zombie. k : échelle (mutation « Colosses »). */
+function zombieBox(T, at, ry, low, k = 1) {
+  const sc = T.h / 1.75 * k, x = at.x, z = at.z, y = at.y, fx = Math.sin(ry), fz = Math.cos(ry);
+  if (T.fly) return { y0: y + 1.1, y1: y + 2.45, head: [x, y - 9, z], hr: 0.01, cx: x, cz: z, r: 0.8 }; // nuée de corbeaux : pas de tête
+  if (T.id === "pig") return { y0: y + 0.12, y1: y + 0.85 * k, head: [x + fx * 0.78 * k, y + 0.58 * k, z + fz * 0.78 * k], hr: 0.27 * k, cx: x, cz: z, r: 0.48 * k };
+  if (T.quad) return { y0: y + 0.12, y1: y + 0.72 * k, head: [x + fx * 0.55 * k, y + 0.64 * k, z + fz * 0.55 * k], hr: 0.17 * k, cx: x, cz: z, r: 0.36 * k };
+  if (low) return { y0: y, y1: y + 0.45 * k, head: [x + fx * 0.75 * k, y + 0.35 * k, z + fz * 0.75 * k], hr: 0.22 * k, cx: x, cz: z, r: 0.42 * k };
+  if (T.boss) return { y0: y + 0.1, y1: y + 2.95 * k, head: [x + fx * 0.3 * k, y + 3.22 * k, z + fz * 0.3 * k], hr: 0.46 * k, cx: x, cz: z, r: 0.95 * k };
+  const lean = T.id === "sprinter" ? 0.3 : T.id === "bullie" || T.heavy ? 0.22 : T.id === "burrower" ? 0.32 : 0.14;
+  return { y0: y + 0.05, y1: y + 1.42 * sc, head: [x + fx * lean * sc, y + 1.6 * sc, z + fz * lean * sc], hr: 0.21 * sc, cx: x, cz: z, r: Math.max(0.36, (T.r - 0.06) * k) };
 }
 module.exports = { hitboxes, rayBody, zombieBox, raySphere, rayCylinder };

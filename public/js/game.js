@@ -20,6 +20,7 @@ import S from "../../shared/stats.js";
 import SK from "../../shared/skills.js";
 import { net } from "./net.js";
 import { HordeView, KILL_ICON } from "./dch.js";
+import { DeployView } from "./deploys.js";
 
 // Déplacements plus nerveux : accélération franche au sol, vrai contrôle en l'air
 const RADIUS = 0.35, HEIGHT = 1.8, CROUCH_HEIGHT = 1.25, STEP = 0.4, GRAVITY = 22, JUMP_V = 7.4;
@@ -116,6 +117,7 @@ export class PlaygroundGame {
     this.bindRoom();
     this.bindProjectiles();
     if (room.state.mode === "decharge") this.horde = new HordeView(this); // mode zombies
+    this.deploys = new DeployView(this); // objets posés au sol (tourelles…)
     performance.mark("g:bind"); this.prewarm(); performance.mark("g:prewarm");
   }
   /** Évite les saccades : compile tous les shaders et envoie toutes les textures au chargement
@@ -237,6 +239,7 @@ export class PlaygroundGame {
       else if (m.k === "stab") audio.play("meleeHit", { ...sp, w: "knife" });
       else if (m.k === "thunk") { audio.play("impact", { ...sp, mat: "wood" }); this.fx.dust(at, 2, 0x8a6a43, 0.3); }
       else if (m.k === "stick") audio.zsfx?.("c4beep", sp);
+      else if (m.k === "splat") { audio.zsfx?.("splat", sp); this.fx.sparks(at, 10, 0x9aff3a, 3); this.fx.dust(at, 3, 0x6a8a2a, 0.6); }
     });
     room.onMessage("unlock", list => this.onUnlock?.(list));
     room.onMessage("prog", p => this.onProg?.(p));
@@ -1099,6 +1102,7 @@ export class PlaygroundGame {
     this.updateRemotes(dt);
     this.updateNpcs(dt);
     this.horde?.update(dt);
+    this.deploys?.update(dt);
     if (this.ambient) { const pl = this.ambPl ||= []; pl.length = 0; pl.push(this.pos); for (const r of this.remotes.values()) pl.push(r.char.root.position); this.ambient.update(dt, this.camera.position, pl); }
     this.updateRemoteWeapons(dt);
     this.stepRagdolls(dt);
@@ -1229,7 +1233,7 @@ export class PlaygroundGame {
     const X = this.skx, skMove = X.moveSpeed * (X.berserk && this.hp <= 35 ? 1.08 : 1) * (this.aiming ? X.aimSpeed : 1);
     const target = (this.cover ? 2.6 : this.prone ? SPEED.prone : this.crouching ? SPEED.crouch : this.aiming ? SPEED.aim : canSprint || exitBoost ? SPEED.sprint : SPEED.jog) * wk * skMove * (1 - Math.abs(this.leanK || 0) * 0.4);
     const accel = this.stun > 0 || held ? ACCEL.stunned : this.onGround ? ACCEL.ground : ACCEL.air;
-    const healSlow = this.heal?.quick ? 1 : this.heal?.mobile ? Math.min(1, 0.55 * X.healMove) : 1, boost = this.boostT > 0 ? this.boostK : 1;
+    const healSlow = this.heal?.quick ? 1 : this.heal?.mobile ? Math.min(1, 0.55 * X.healMove) : 1, boost = (this.boostT > 0 ? this.boostK : 1) * (this.dchSpeed || 1);
     if (this.cover && moving) { if (this.cover.out > 0.3) wish.set(0, 0, 0); else { const tg = this.cover.t, k = wish.dot(tg); wish.copy(tg).multiplyScalar(k); } } // à couvert : on longe le mur
     const go = moving && (!this.heal || this.heal.mobile) && !held, tx = go ? wish.x * target * healSlow * boost : 0, tz = go ? wish.z * target * healSlow * boost : 0;
     if (this.dash) { // ruée du katana : on fonce droit devant, les murs arrêtent (collisions normales)
@@ -1658,6 +1662,7 @@ export class PlaygroundGame {
   dispose() {
     clearTimeout(this.bannerT); this.dom.banner.classList.add("hidden");
     this.horde?.dispose(); this.horde = null;
+    this.deploys?.dispose(); this.deploys = null; if (this.ghost) { this.ghost.removeFromParent(); this.ghost = null; }
     for (const el of this.mateEls?.values() || []) { clearTimeout(el._flash); el.remove(); }
     this.renderer.shadowMap.autoUpdate = true; // le lobby recalcule ses ombres normalement
     for (const [ev, fn] of Object.entries(this.handlers)) window.removeEventListener(ev, fn);

@@ -67,6 +67,7 @@ class SocialRoom extends Room {
       const me = client.userData.acc; progression.ensure(me); me.decharge ||= { done: 0, best: {}, infWave: 0 };
       me.decharge.done = Math.max(0, Math.min(5, Number(n) || 0)); me.stats.zdone = me.decharge.done;
       if (me.decharge.done >= 5) for (const r of DCH.REWARDS) progression.grant(me, r);
+      if (me.decharge.done >= 6) for (const r of DCH.NIGHTMARE_REWARDS) progression.grant(me, r);
       accounts.save(me); this.sendMe(client, me); this.pushParty(this.parties.get(this.online.get(me.id)?.partyId));
     });
     // Mods d'armes : un par emplacement, seulement s'il est débloqué et compatible
@@ -134,6 +135,12 @@ class SocialRoom extends Room {
       if (me.unlocked.emotes?.includes(id)) return client.send("toast", { type: "error", text: "Tu as déjà cette emote." });
       me.emotePicks--; progression.grant(me, { type: "emote", id }); accounts.save(me); this.sendMe(client, me);
       client.send("toast", { type: "ok", text: "Emote super légendaire débloquée ! Place-la dans ta roue d'emotes depuis le casier." });
+    });
+    // Atelier de la Décharge : améliorations permanentes achetées avec les éclats
+    this.onMessage("dch:meta", (client, id) => {
+      const me = client.userData.acc, err = progression.buyMeta(me, String(id));
+      if (err) return client.send("toast", { type: "error", text: err });
+      this.sendMe(client, me); client.send("dch:metaok", String(id));
     });
     this.onMessage("shop:buy", (client, id) => {
       const me = client.userData.acc; progression.ensure(me); const err = require("../shop").buy(me, String(id));
@@ -278,7 +285,7 @@ class SocialRoom extends Room {
     this.onMessage("party:dsel", (client, o = {}) => {
       const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);
       if (!party || party.leader !== me.id) return;
-      party.dsel = o && o.off ? null : o && o.inf ? { inf: true } : { lvl: Math.max(1, Math.min(5, Number(o.lvl) || 1)) };
+      party.dsel = o && o.off ? null : o && o.inf ? { inf: true } : o && o.mut ? { mut: true } : { lvl: Math.max(1, Math.min(DCH.NLEVELS, Number(o.lvl) || 1)), extra: !!(o && o.extra) };
       this.pushParty(party);
     });
     this.onMessage("dch:start", (client, o = {}) => {
@@ -292,7 +299,15 @@ class SocialRoom extends Room {
         if (locked.length) return client.send("toast", { type: "error", text: `Mode Infini impossible : ${locked.map(a => a.name).join(", ")} n'${locked.length > 1 ? "ont" : "a"} pas terminé le niveau ${DCH.INF_UNLOCK}.` });
         return client.send("dch:go", { inf: true });
       }
-      const lvl = Math.max(1, Math.min(5, Number(o.lvl) || 1));
+      if (o.mut) { // mutation de la semaine : le chef doit avoir terminé le niveau MUT_UNLOCK
+        if (!DCH.mutUnlocked(me)) return client.send("toast", { type: "error", text: `Termine le niveau ${DCH.MUT_UNLOCK} de Décharge pour jouer la mutation de la semaine.` });
+        return client.send("dch:go", { mut: true });
+      }
+      const lvl = Math.max(1, Math.min(DCH.NLEVELS, Number(o.lvl) || 1));
+      if (o.extra) { // niveau Extra : le niveau doit être terminé
+        if (!DCH.extraUnlocked(me, lvl)) return client.send("toast", { type: "error", text: `Termine le niveau ${lvl} pour débloquer sa version Extra.` });
+        return client.send("dch:go", { lvl, extra: true });
+      }
       if (lvl > DCH.levelOfAcc(me)) return client.send("toast", { type: "error", text: `Tu n'as pas encore débloqué le niveau ${lvl}.` });
       for (const a of present) if (a.id !== me.id && DCH.levelOfAcc(a) < lvl) this.notify(a.id, { type: "info", text: `⚠️ Tu es niveau ${DCH.levelOfAcc(a)} et tu vas lancer le niveau ${lvl} de Décharge (une victoire ne débloque que ton niveau suivant).` });
       client.send("dch:go", { lvl });
