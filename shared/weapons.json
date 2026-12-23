@@ -2312,6 +2312,220 @@
    ],
    "spawn": 0,
    "mode": "decharge"
+  },
+  "chainsaw": {
+   "name": "Tronçonneuse",
+   "cat": "melee",
+   "arch": "melee",
+   "hold": "2h",
+   "melee": {
+    "dmg": 15,
+    "range": 2.15,
+    "cone": 0.6,
+    "cd": 130,
+    "anim": "saw",
+    "saw": true,
+    "push": 0.6
+   },
+   "move": 0.92,
+   "snd": "chainsaw",
+   "rarities": [
+    "rare",
+    "epic",
+    "legendary"
+   ],
+   "spawn": 2
+  },
+  "umbrella": {
+   "name": "Parapluie",
+   "cat": "melee",
+   "arch": "melee",
+   "hold": "1h",
+   "melee": {
+    "dmg": 24,
+    "range": 1.95,
+    "cone": 0.5,
+    "cd": 480,
+    "anim": "swing",
+    "push": 3
+   },
+   "umbrella": {
+    "block": 0.25,
+    "glide": 2.3
+   },
+   "snd": "bat",
+   "spawn": 3
+  },
+  "boomerang": {
+   "name": "Boomerang",
+   "cat": "special",
+   "arch": "projectile",
+   "hold": "1h",
+   "dmg": 34,
+   "head": 1.5,
+   "cd": 450,
+   "mag": 1,
+   "proj": {
+    "kind": "boomerang",
+    "speed": 24,
+    "radius": 0.24,
+    "life": 5,
+    "range": 17
+   },
+   "spread": {
+    "hip": 0.012,
+    "aim": 0.004,
+    "move": 0.01,
+    "sprint": 0.02,
+    "air": 0.02
+   },
+   "kick": 0.01,
+   "bloom": 0,
+   "zoom": 0.85,
+   "loud": 0.2,
+   "snd": "throw",
+   "spawn": 3
+  },
+  "harpoon": {
+   "name": "Lance-harpon",
+   "cat": "special",
+   "arch": "projectile",
+   "hold": "2h",
+   "dmg": 48,
+   "head": 1.6,
+   "cd": 400,
+   "mag": 1,
+   "reload": 1.6,
+   "reloadMode": "single",
+   "proj": {
+    "kind": "harpoon",
+    "speed": 46,
+    "grav": 3,
+    "radius": 0.09,
+    "life": 3,
+    "pull": 13
+   },
+   "spread": {
+    "hip": 0.03,
+    "aim": 0.004,
+    "move": 0.025,
+    "sprint": 0.05,
+    "air": 0.06
+   },
+   "kick": 0.04,
+   "bloom": 0,
+   "zoom": 0.65,
+   "loud": 0.4,
+   "snd": "bow",
+   "spawn": 3
+  },
+  "sticky": {
+   "name": "Grenade collante",
+   "cat": "throw",
+   "arch": "throw",
+   "hold": "1h",
+   "stack": 3,
+   "cd": 700,
+   "dmg": 95,
+   "proj": {
+    "kind": "sticky",
+    "speed": 23,
+    "grav": 15.3,
+    "radius": 0.1,
+    "fuse": 2.4,
+    "explode": {
+     "r": 4.4,
+     "dmg": 95
+    }
+   },
+   "rarities": [
+    "uncommon"
+   ],
+   "snd": "grenade",
+   "spawn": 5
+  },
+  "healnade": {
+   "name": "Grenade de soin",
+   "cat": "throw",
+   "arch": "throw",
+   "hold": "1h",
+   "stack": 3,
+   "cd": 700,
+   "dmg": 0,
+   "proj": {
+    "kind": "healnade",
+    "speed": 21.8,
+    "grav": 15.3,
+    "bounce": 0.3,
+    "bounces": 20,
+    "radius": 0.1,
+    "fuse": 1.2,
+    "heal": {
+     "r": 4.2,
+     "hps": 6,
+     "time": 10
+    }
+   },
+   "rarities": [
+    "rare"
+   ],
+   "snd": "grenade",
+   "spawn": 4
+  },
+  "deploy_shield": {
+   "name": "Bouclier déployable",
+   "cat": "gadget",
+   "arch": "deploy",
+   "hold": "2h",
+   "stack": 2,
+   "deploy": {
+    "kind": "shield",
+    "hp": 450,
+    "max": 2,
+    "life": 45
+   },
+   "rarities": [
+    "rare"
+   ],
+   "spawn": 4
+  },
+  "sensor": {
+   "name": "Détecteur de mouvement",
+   "cat": "gadget",
+   "arch": "deploy",
+   "hold": "1h",
+   "stack": 2,
+   "deploy": {
+    "kind": "sensor",
+    "hp": 60,
+    "max": 2,
+    "life": 90,
+    "range": 14
+   },
+   "rarities": [
+    "uncommon"
+   ],
+   "spawn": 4
+  },
+  "soda": {
+   "name": "Soda pétillant",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 3,
+   "heal": {
+    "time": 1.1,
+    "amount": 5,
+    "mobile": true,
+    "jump": {
+     "k": 1.55,
+     "time": 20
+    }
+   },
+   "rarities": [
+    "common"
+   ],
+   "spawn": 8
   }
  },
  "modSlots": {
@@ -2706,6 +2920,22 @@
    "fx": {
     "silent": true,
     "kickUp": 0.92
+   }
+  },
+  "laser": {
+   "name": "Laser de visée",
+   "slot": "under",
+   "classes": [
+    "gun"
+   ],
+   "desc": "Tir de la hanche bien plus précis… mais tout le monde voit ton faisceau rouge.",
+   "fx": {
+    "reddot": 0.5,
+    "laser": true
+   },
+   "unlock": {
+    "stat": "kills",
+    "n": 40
    }
   }
  }

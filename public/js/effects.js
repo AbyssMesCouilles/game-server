@@ -386,6 +386,20 @@ export class Effects {
       } });
     }
   }
+  /** Grenade de soin : nuage vert qui reste en place, étincelles de soin qui montent. */
+  healCloud(pos, r = 4.2, t = 10) {
+    const c = pos.clone().setY(pos.y + 0.3);
+    for (let i = 0, n = this.lite ? 8 : 14; i < n; i++) {
+      const s = this.sprite(this.tex.smoke, new THREE.Color().setHSL(0.33 + Math.random() * 0.05, 0.55, 0.52 + Math.random() * 0.1), THREE.NormalBlending, 0);
+      const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * r * 0.8, target = new THREE.Vector3(Math.cos(a) * rr, 0.4 + Math.random() * 1.6, Math.sin(a) * rr), rot = Math.random() * 6, size = 3 + Math.random() * 2;
+      s.position.copy(c);
+      this.add({ t: -i * 0.04, life: t, obj: s, upd: (it, k) => { const grow = Math.min(1, it.t / 1.2); s.position.set(c.x + target.x * grow, c.y + target.y * grow + Math.sin(it.t * 0.8 + rot) * 0.15, c.z + target.z * grow); s.scale.setScalar(size * (0.4 + grow * 0.6)); s.material.rotation = rot + it.t * 0.15; s.material.opacity = Math.min(0.5, it.t * 1.5) * (k > 0.85 ? (1 - k) / 0.15 : 1); } });
+    }
+    for (let i = 0, n = this.lite ? 6 : 12; i < n; i++) {
+      const sp = this.sprite(this.tex.glow, 0x7aff8a, THREE.AdditiveBlending, 0), a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * r * 0.85, x = c.x + Math.cos(a) * rr, z = c.z + Math.sin(a) * rr, ph = Math.random();
+      this.add({ t: -Math.random() * 0.5, life: t, obj: sp, upd: (it, k) => { const q = (it.t * 0.45 + ph) % 1; sp.position.set(x, c.y + q * 2.2, z); sp.scale.setScalar(0.18 * (1 - q) + 0.05); sp.material.opacity = (1 - q) * 0.9 * (k > 0.9 ? (1 - k) / 0.1 : 1); } });
+    }
+  }
   /** Flaque d'acide (cracheur, kamikaze) : tache verte qui bouillonne au sol puis s'efface. */
   acidPatch(pos, r = 1.7, t = 6) {
     const mat = new THREE.MeshBasicMaterial({ color: 0x8aff2a, map: this.tex.glow, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 });

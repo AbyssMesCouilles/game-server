@@ -51,7 +51,45 @@ function part(g, key, geoFn, mat, x, y, z, rx = 0, name) {
   g.add(m); return m;
 }
 
+const DOUBLE = {}; // matériaux double face (toile du parapluie)
+const umbrellaCloth = () => DOUBLE.um ||= new THREE.MeshStandardMaterial({ color: 0x23233a, roughness: 0.7, metalness: 0.05, side: THREE.DoubleSide });
+const stickyGoo = () => DOUBLE.goo ||= new THREE.MeshStandardMaterial({ color: 0x5aff6a, roughness: 0.25, metalness: 0, emissive: 0x1a8a2a, emissiveIntensity: 0.9 });
+const sodaCan = () => DOUBLE.soda ||= new THREE.MeshStandardMaterial({ color: 0xd8282c, roughness: 0.3, metalness: 0.75 });
+const shieldGlow = () => DOUBLE.sg ||= new THREE.MeshStandardMaterial({ color: 0x3aa0ff, roughness: 0.2, metalness: 0.1, emissive: 0x1a70ff, emissiveIntensity: 1.2 });
 const BUILDERS = {
+  chainsaw(g, m) { // corps orange, guide et chaîne
+    part(g, "cs.body", () => B(0.13, 0.15, 0.3), m.orange, 0, 0, -0.02); part(g, "cs.cover", () => B(0.135, 0.05, 0.22), m.poly, 0, 0.09, -0.04);
+    part(g, "cs.handle", () => B(0.03, 0.03, 0.2), m.rubber, 0, 0.15, 0.0); part(g, "cs.hpost", () => B(0.03, 0.09, 0.03), m.rubber, 0, 0.11, 0.09);
+    part(g, "cs.pull", () => B(0.02, 0.04, 0.05), m.rubber, 0.075, 0.03, -0.12); part(g, "cs.guard", () => B(0.14, 0.11, 0.015), m.poly, 0, 0.1, 0.13);
+    part(g, "cs.chain", () => B(0.03, 0.085, 0.56), m.poly, 0, -0.03, 0.38); part(g, "cs.bar", () => B(0.034, 0.06, 0.55), m.steel, 0, -0.03, 0.38);
+    part(g, "cs.tip", () => CY(0.042, 0.03, 12), m.steel, 0, -0.03, 0.66);
+    return { muzzle: [0, -0.03, 0.62] };
+  },
+  umbrella(g, m) { // fermé (toile roulée) ; ouvert en visée (la toile se déplie devant soi)
+    part(g, "um.shaft", () => CY(0.008, 0.78), m.steel, 0, 0, 0.2); part(g, "um.hook", () => new THREE.TorusGeometry(0.035, 0.01, 6, 12, Math.PI), m.poly, 0, -0.035, -0.19);
+    part(g, "um.furl", () => new THREE.ConeGeometry(0.04, 0.52, 10).rotateX(Math.PI / 2), umbrellaCloth(), 0, 0, 0.36, 0, "furl");
+    const c = part(g, "um.canopy", () => new THREE.ConeGeometry(0.58, 0.26, 16, 1, true).rotateX(Math.PI / 2), umbrellaCloth(), 0, 0, 0.42, 0, "canopy"); c.visible = false;
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, r = part(g, "um.rib" + i, () => B(0.006, 0.006, 0.6), m.steel, Math.cos(a) * 0.27, Math.sin(a) * 0.27, 0.42, 0, "rib"); r.lookAt(Math.cos(a) * 0.58, Math.sin(a) * 0.58, 0.3); r.visible = false; }
+    return { muzzle: [0, 0, 0.6] };
+  },
+  boomerang(g, m) {
+    const a = part(g, "bm.a", () => B(0.045, 0.012, 0.28), m.wood, -0.06, 0, 0.08); a.rotation.y = -0.65;
+    const b = part(g, "bm.b", () => B(0.045, 0.012, 0.28), m.wood, 0.06, 0, 0.08); b.rotation.y = 0.65;
+    part(g, "bm.band", () => B(0.05, 0.014, 0.03), m.red, 0, 0, -0.03);
+    return { muzzle: [0, 0, 0.2] };
+  },
+  harpoon(g, m) { // fusil sous-marin : crosse, tube, harpon et sa corde
+    part(g, "hp.body", () => B(0.06, 0.08, 0.42), m.olive, 0, 0, 0.02); part(g, "hp.grip", () => B(0.035, 0.11, 0.05), m.rubber, 0, -0.08, -0.02);
+    part(g, "hp.tube", () => CY(0.028, 0.46), m.steel, 0, 0.03, 0.36); part(g, "hp.spear", () => CY(0.008, 0.66), m.metal, 0, 0.065, 0.42);
+    part(g, "hp.tip", () => new THREE.ConeGeometry(0.024, 0.1, 6).rotateX(Math.PI / 2), m.steel, 0, 0.065, 0.78);
+    part(g, "hp.coil", () => new THREE.TorusGeometry(0.035, 0.009, 6, 12), m.tan, 0.04, -0.01, 0.1);
+    return { muzzle: [0, 0.065, 0.82] };
+  },
+  sticky(g, m) { part(g, "sk.ball", () => new THREE.SphereGeometry(0.065, 12, 10), stickyGoo(), 0, 0, 0); part(g, "sk.band", () => new THREE.TorusGeometry(0.066, 0.01, 6, 16).rotateX(Math.PI / 2), m.steel, 0, 0, 0); part(g, "sk.led", () => new THREE.SphereGeometry(0.012, 6, 4), m.glowRed, 0, 0.068, 0); return { muzzle: [0, 0, 0.08] }; },
+  healnade(g, m) { part(g, "hn.can", () => new THREE.CylinderGeometry(0.042, 0.042, 0.15, 12), m.white, 0, 0, 0); part(g, "hn.band", () => new THREE.CylinderGeometry(0.044, 0.044, 0.04, 12), m.green, 0, 0, 0); part(g, "hn.cap", () => new THREE.CylinderGeometry(0.025, 0.025, 0.03, 10), m.steel, 0, 0.09, 0); for (const [w, h] of [[0.05, 0.016], [0.016, 0.05]]) part(g, "hn.x" + w, () => B(w, h, 0.006), m.green, 0, 0.0, 0.045); return { muzzle: [0, 0, 0.08] }; },
+  deploy_shield(g, m) { part(g, "dsh.case", () => B(0.32, 0.22, 0.07), m.steel, 0, 0, 0.05); part(g, "dsh.glow", () => B(0.28, 0.025, 0.075), shieldGlow(), 0, 0.06, 0.05); part(g, "dsh.handle", () => B(0.12, 0.03, 0.03), m.rubber, 0, 0.13, 0.05); return { muzzle: [0, 0, 0.1] }; },
+  sensor(g, m) { part(g, "sn.body", () => B(0.08, 0.1, 0.08), m.poly, 0, 0, 0.03); part(g, "sn.dish", () => new THREE.CylinderGeometry(0.05, 0.02, 0.02, 12).rotateX(Math.PI / 2), m.steel, 0, 0.06, 0.06); part(g, "sn.led", () => new THREE.SphereGeometry(0.012, 6, 4), m.glowRed, 0.03, 0.06, 0.08); return { muzzle: [0, 0, 0.1] }; },
+  soda(g, m) { part(g, "so.can", () => new THREE.CylinderGeometry(0.033, 0.033, 0.12, 16), sodaCan(), 0, 0, 0); part(g, "so.top", () => new THREE.CylinderGeometry(0.03, 0.033, 0.012, 16), m.steel, 0, 0.066, 0); part(g, "so.band", () => new THREE.CylinderGeometry(0.0335, 0.0335, 0.03, 16), m.white, 0, 0.01, 0); return { muzzle: [0, 0.07, 0] }; },
   // tourelle repliée, portée à deux mains (dépliée une fois posée : voir deploys.js)
   turret(g, m) {
     part(g, "tur.case", () => B(0.2, 0.13, 0.26), m.olive, 0, 0, 0.02); part(g, "tur.lid", () => B(0.205, 0.02, 0.265), m.poly, 0, 0.075, 0.02);
@@ -481,7 +519,7 @@ function addMods(g, data, mods, m) {
   if (mz) data.muzzle = mz.toArray();
 }
 
-const ANIMATED = new Set(["mag", "pump", "bolt", "payload", "liquid"]);
+const ANIMATED = new Set(["mag", "pump", "bolt", "payload", "liquid", "canopy", "furl", "rib"]); // pièces gardées à part (animées, ou montrées/cachées : toile du parapluie)
 const bakeCache = new Map();
 /** Fusionne les pièces fixes d'une arme par matière : ~10 meshes → 2 à 4 (beaucoup moins d'appels de dessin). */
 function bake(g, key) {
@@ -629,6 +667,7 @@ export function itemIcon(kind) {
     snowball: "❄️", slingshot: "🪃", katana: "⚔️", sledge: "🔨", guitar: "🎸", shovel: "⛏️", molotov: "🍶",
     smoke: "💨", shock: "🌀", shield_small: "🧪", shield_big: "🫙", vest: "🦺", alcohol: "🍾", apple: "🍎", coffee: "☕",
     energybar: "🍫", medspray: "🧴", regenpatch: "💚", adrenaline: "💉", superadrenaline: "⚡",
+    chainsaw: "🪚", umbrella: "☂️", boomerang: "🪃", harpoon: "🔱", sticky: "🟢", healnade: "💚", deploy_shield: "🛡️", sensor: "📡", soda: "🥤",
     meat: "🍖", steroids: "💪", c4: "🧨", zbow: "🏹", turret: '<svg viewBox="0 0 40 28"><path d="M9 5h19v7H9zM28 7h10v3H28zM16 12h4v6h-4zM17 17l-10 10h4l7-7 7 7h4l-10-10z" fill="currentColor"/></svg>', zombifier: '<svg viewBox="0 0 64 24"><path d="M2 8h44l6-4h8v16h-8l-6-4H30v6h-5v-6H16v6h-5v-6H2z" fill="#7aff3a"/><circle cx="54" cy="12" r="3" fill="#1a1a1a"/></svg>' };
   return map[kind] || "·";
 }

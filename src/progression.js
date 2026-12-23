@@ -136,6 +136,7 @@ function record(acc, ev, d = {}) {
     case "zwave": inc(st, "zwaves"); addXp(acc, d.xp || 50, "zwave", news); break;
     case "zmeat": inc(st, "zmeat"); break;
     case "zbar": inc(st, "zbars"); break;
+    case "healOther": inc(st, "healOther", d.n || 1); break;
     case "deploy": inc(st, "deploys"); st.deploysK ||= {}; inc(st.deploysK, d.kind || "?"); break;
   }
   news.push(...refresh(acc, Z_EVENTS.has(ev) ? zChecks : combatChecks.get(ev === "headshot" ? "headshots" : ev)), ...require("./shop").contracts(acc));

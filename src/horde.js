@@ -17,7 +17,7 @@ const THROWABLE = new Set(["walker", "starved", "sprinter", "dog", "brood", "bur
 const LB = { ll: 1, lr: 2, al: 4, ar: 8 };
 const ZONE = { hd: 0, tr: 1, al: 2, ar: 3, ll: 4, lr: 5 };
 const ZMUL = { hd: 1, tr: 1, al: 0.75, ar: 0.75, ll: 0.8, lr: 0.8 };
-const BLADES = new Set(["knife", "machete", "axe", "katana"]);
+const BLADES = new Set(["knife", "machete", "axe", "katana", "chainsaw"]);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 

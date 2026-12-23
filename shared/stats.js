@@ -92,6 +92,7 @@ function stats(kind, rar = 0, mods = [], fx = null) {
     if (fx.reload) { s.reload *= fx.reload; if (s.shellTime) s.shellTime *= fx.reload; }
     if (fx.rate) s.cd *= fx.rate;
     if (fx.bipod) s.bipod = true;
+    if (fx.laser) s.laser = true;
     if (fx.stability) stability *= fx.stability;
     if (fx.noGlint) s.noGlint = true;
     if (fx.zoom) s.zoom = fx.zoom;

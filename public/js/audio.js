@@ -169,6 +169,21 @@ class AudioEngine {
         this.surface(mat, 1.0, dest, false, 0.22); break;
 
       // ---- Combat ----
+      // ---- nouvelles armes et objets ----
+      case "saw": this.tone({ type: "sawtooth", f0: r(92, 104), f1: r(104, 118), dur: 0.15, vol: 0.12, dest }); this.tone({ type: "square", f0: r(190, 215), dur: 0.14, vol: 0.035, dest }); this.noise({ dur: 0.15, vol: 0.08, type: "bandpass", f0: r(1400, 1900), q: 1.4, dest }); break;
+      case "sawStart": for (let i = 0; i < 5; i++) this.noise({ dur: 0.05, vol: 0.12, type: "bandpass", f0: 700, q: 2, dest, delay: i * 0.07 }); this.tone({ type: "sawtooth", f0: 60, f1: 105, dur: 0.5, vol: 0.12, dest, delay: 0.3 }); break;
+      case "boomerang": this.noise({ dur: 0.55, vol: 0.14, type: "bandpass", f0: 650, f1: 1150, q: 2.5, dest }); this.noise({ dur: 0.55, vol: 0.06, type: "bandpass", f0: 1800, f1: 2400, q: 3, dest, delay: 0.03 }); break;
+      case "catch": this.noise({ dur: 0.06, vol: 0.32, type: "lowpass", f0: 1800, dest }); this.tone({ f0: 300, f1: 170, dur: 0.07, vol: 0.12, dest }); break;
+      case "harpoon": this.tone({ type: "triangle", f0: 170, f1: 85, dur: 0.22, vol: 0.32, dest }); for (let i = 0; i < 7; i++) this.tone({ type: "triangle", f0: r(1800, 2700), dur: 0.03, vol: 0.045, dest, delay: 0.05 + i * 0.045 }); break;
+      case "harpoonHit": this.noise({ dur: 0.12, vol: 0.4, type: "lowpass", f0: 1300, f1: 300, dest }); this.tone({ type: "triangle", f0: 110, f1: 60, dur: 0.25, vol: 0.25, dest, delay: 0.05 }); break;
+      case "sticky": this.noise({ dur: 0.16, vol: 0.32, type: "lowpass", f0: 950, f1: 260, dest }); this.tone({ type: "square", f0: 1450, dur: 0.05, vol: 0.06, dest, delay: 0.18 }); this.tone({ type: "square", f0: 1450, dur: 0.05, vol: 0.06, dest, delay: 0.6 }); this.tone({ type: "square", f0: 1700, dur: 0.05, vol: 0.07, dest, delay: 1.0 }); this.tone({ type: "square", f0: 2000, dur: 0.05, vol: 0.08, dest, delay: 1.35 }); this.tone({ type: "square", f0: 2400, dur: 0.05, vol: 0.09, dest, delay: 1.65 }); break;
+      case "healCloud": this.noise({ dur: 1.4, vol: 0.15, type: "highpass", f0: 3000, a: 0.08, dest }); for (let i = 0; i < 4; i++) this.tone({ type: "sine", f0: [660, 880, 990, 1320][i], dur: 0.5, vol: 0.06, dest, delay: 0.2 + i * 0.12 }); break;
+      case "healTick": this.tone({ type: "sine", f0: r(1200, 1500), f1: r(1600, 1900), dur: 0.12, vol: 0.05, dest }); break;
+      case "fizz": this.noise({ dur: 0.08, vol: 0.3, type: "highpass", f0: 4000, dest }); this.noise({ dur: 1.1, vol: 0.07, type: "highpass", f0: 5200, a: 0.05, dest, delay: 0.06 }); break;
+      case "sensorPing": this.tone({ type: "sine", f0: 1850, f1: 1500, dur: 0.12, vol: 0.12, dest }); this.tone({ type: "sine", f0: 2450, dur: 0.08, vol: 0.08, dest, delay: 0.14 }); break;
+      case "shieldUp": this.tone({ type: "sawtooth", f0: 80, f1: 165, dur: 0.6, vol: 0.06, dest }); this.tone({ type: "sine", f0: 420, f1: 940, dur: 0.5, vol: 0.08, dest }); this.noise({ dur: 0.5, vol: 0.06, type: "highpass", f0: 3500, a: 0.2, dest }); break;
+      case "shieldBreak": this.noise({ dur: 0.5, vol: 0.35, type: "highpass", f0: 2500, dest }); for (let i = 0; i < 7; i++) this.tone({ type: "triangle", f0: r(1900, 4200), dur: 0.08, vol: 0.06, dest, delay: r(0, 0.35) }); this.tone({ type: "sine", f0: 600, f1: 90, dur: 0.5, vol: 0.12, dest }); break;
+      case "umbrella": this.noise({ dur: 0.18, vol: 0.24, type: "lowpass", f0: 750, f1: 250, dest }); break;
       case "swing": {
         const w = opts.w || "fists";
         if (w === "knife") { this.noise({ dur: 0.12, vol: 0.2, type: "bandpass", f0: 2200, f1: 5200, q: 2.5, a: 0.02, dest }); break; }

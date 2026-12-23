@@ -1147,8 +1147,14 @@ export class Character {
   setStunned(on) { this.stunned = !!on; }
   refreshHeld() {
     const hide = !!(this.ragdoll || this.overlay || this.healing || this.state === "climb" || this.state === "ladder" || this.isDown);
-    if (this.held) this.held.visible = !hide && !(this.throwT >= 0 && this.throwT > 0.26);
+    if (this.held) this.held.visible = !hide && !this.hideHeld && !(this.throwT >= 0 && this.throwT > 0.26);
     for (const k in this.healItems) this.healItems[k].visible = !this.ragdoll && k === this.healing;
+  }
+  /** Parapluie : toile ouverte quand on vise (elle arrête les tirs de face). */
+  updateUmbrella() {
+    if (this.weapon !== "umbrella" || !this.held) return;
+    const open = !!this.aiming, U = this.held.userData; if (U.umOpen === open) return; U.umOpen = open;
+    this.held.traverse(o => { if (o.name === "canopy" || o.name.startsWith("rib")) o.visible = open; else if (o.name === "furl") o.visible = !open; });
   }
   /** Peek : -1 (gauche) … 1 (droite) ; le buste s'incline, la tête dépasse. */
   setPeek(k) { this.peekT = k; }
@@ -1191,6 +1197,7 @@ export class Character {
 
   // ---------- Mise à jour ----------
   update(dt, speed = 0) {
+    this.updateUmbrella();
     if (this.overlay) {
       const o = this.overlay;
       o.t = o.clock?.() ?? o.t + dt;
@@ -1307,6 +1314,7 @@ export class Character {
       if (this.attackT >= 0) {
         const t = Math.min(1, this.attackT / this.attackDur), k = Math.sin(t * Math.PI);
         if (this.attackAnim === "stab") { lean += 0.22 * k; yaw -= 0.18 * k; }
+        else if (this.attackAnim === "saw") { lean += 0.14; }
         else if (this.attackAnim === "slam") { const up = smooth(seg(t, 0, 0.3)), dn = smooth(seg(t, 0.3, 0.6)), bk = smooth(seg(t, 0.6, 1)); lean += (-0.15 * up + 0.4 * dn) * (1 - bk); }
         else { const w = smooth(seg(t, 0, 0.25)), sw = smooth(seg(t, 0.25, 0.7)), f = smooth(seg(t, 0.7, 1)); yaw += (0.55 * w - 1.05 * sw) * (1 - f); lean += 0.15 * sw * (1 - f); }
       }
@@ -1590,6 +1598,7 @@ export class Character {
       const t = Math.min(1, this.attackT / this.attackDur), k = Math.sin(t * Math.PI);
       aimFrame = false;
       if (this.attackAnim === "stab") { oz += 0.32 * k; oy += 0.07 * k; pitch = -0.05 + 0.1 * k; yaw = 0; }
+      else if (this.attackAnim === "saw") { const v = Math.sin(performance.now() * 0.09) * 0.012; oz += 0.2; oy += 0.05 + v; pitch = 0.06; yaw = v * 2; } // tronçonneuse tenue devant soi, qui vibre
       else if (this.attackAnim === "slam") {
         const up = ease(seg(t, 0, 0.3)), down = ease(seg(t, 0.3, 0.6)), back = ease(seg(t, 0.6, 1));
         pitch = lerp(lerp(lerp(0.45, 1.8, up), -0.7, down), 0.45, back);

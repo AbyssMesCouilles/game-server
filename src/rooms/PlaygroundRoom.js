@@ -57,7 +57,7 @@ defineTypes(Pickup, { kind: "string", x: "float32", y: "float32", z: "float32", 
 class Proj extends Schema {
   constructor(kind, x, y, z) { super(); this.kind = kind; this.x = x; this.y = y; this.z = z; this.vx = 0; this.vy = 0; this.vz = 0; }
 }
-defineTypes(Proj, { kind: "string", x: "float32", y: "float32", z: "float32", vx: "float32", vy: "float32", vz: "float32" });
+defineTypes(Proj, { kind: "string", x: "float32", y: "float32", z: "float32", vx: "float32", vy: "float32", vz: "float32", own: "string" });
 
 /** Objet posé au sol (tourelle, bouclier déployable, détecteur de mouvement). */
 class Deploy extends Schema {
@@ -81,8 +81,8 @@ const PROP_RESTORE = 25000;
 const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);
 const TICK = 33;
 const JETPACK_CD = 12000;
-const GRENADES = new Set(["grenade", "smoke", "shock"]);
-const LOBBED = new Set(["grenade", "smoke", "shock", "molotov", "meat", "c4"]); // lancers en cloche (+3 m/s vers le haut, comme l'aperçu de trajectoire)
+const GRENADES = new Set(["grenade", "smoke", "shock", "healnade"]);
+const LOBBED = new Set(["grenade", "smoke", "shock", "molotov", "meat", "c4", "sticky", "healnade"]); // lancers en cloche (+3 m/s vers le haut, comme l'aperçu de trajectoire)
 let projSeq = 0, deploySeq = 0;
 
 class PlaygroundRoom extends Room {
@@ -253,6 +253,7 @@ class PlaygroundRoom extends Room {
       if (Date.now() - h.t < H.time * (fx.healSpeed || 1) * 1000 - 200 || (!H.mobile && Math.hypot(p.x - h.x, p.z - h.z) > 0.5) || it.k !== h.kind) return this.stopHeal(sid);
       const g = S.healGain(H, p.hp, p.sh, p.ar, p.mhp, fx); p.hp += g.hp; p.sh += g.sh; p.ar += g.ar || 0;
       if (H.boost) client.send("boost", H.boost);
+      if (H.jump) client.send("jumpboost", { k: H.jump.k, ms: H.jump.time * 1000 });
       if (H.adren) { // adrénaline : dégâts subis ÷ 2, dégâts infligés × 1,2 ; la super empêche de descendre sous 1 PV
         const A = H.adren, now = Date.now(), cur = this.adren.get(sid), on = cur && cur.until > now, k = on ? Math.max(cur.k, A.k) : A.k;
         const until = Math.max(on ? cur.until : 0, now + A.time * (fx.adrenTime || 1) * 1000);
@@ -729,6 +730,8 @@ class PlaygroundRoom extends Room {
     for (const d of dirs) {
       if (st.arch === "ricochet") { this.ricochet(sid, o, d, st, targets, ends, dmg); continue; }
       const hit = C.trace(o, d, st.range || 120, this.M.boxes, this.alive, targets, this.M.inHole);
+      const dep = this.deployRay(o, d, hit.t);
+      if (dep) { ends.push(this.endOf(o, d, { t: dep.t, kind: "world", mat: dep.kind === "shield" ? "shield" : "metal" })); this.hitDeploy(dep.id, st.dmg * dmgMul, sid); continue; }
       ends.push(this.endOf(o, d, hit));
       this.applyBulletHit(sid, hit, d, st, dmg, dmgMul, o);
     }
@@ -795,6 +798,7 @@ class PlaygroundRoom extends Room {
       if (dist > F.range || dist < 0.01) return;
       if ((v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / dist < Math.cos(F.cone)) return;
       if (C.blocked(o, c, this.M.boxes, this.alive)) return;
+      if (this.deployRay(o, [v[0] / dist, v[1] / dist, v[2] / dist], dist)?.kind === "shield") return;
       this.damage(sid, tsid, Math.max(1, Math.round(st.dmg)), "flamethrower", null, false);
       if (tsid.startsWith("z:")) { this.horde?.ignite(tsid.slice(2), F.burnDps * 2, F.burn * 1000, sid); return; }
       this.burns.set(tsid, { until: Date.now() + F.burn * 1000, by: sid, dps: F.burnDps, acc: 0 });
@@ -917,6 +921,103 @@ class PlaygroundRoom extends Room {
     if (o.life) this.clock.setTimeout(() => { if (this.state.deploys.get(id) === d) this.removeDeploy(id); }, o.life * 1000);
     return null;
   }
+  // ---- boucliers, détecteurs : touchables par les tirs ----
+  /** Boîte orientée d'un objet posé (demi-largeur, hauteur, demi-épaisseur). */
+  deployBox(d) { return d.kind === "shield" ? [0.95, 1.75, 0.07] : d.kind === "sensor" ? [0.18, 0.5, 0.18] : null; }
+  /** Rayon contre les boucliers et détecteurs : le plus proche avant maxT. */
+  deployRay(o, d, maxT) {
+    if (!this.state.deploys.size) return null; let best = null;
+    for (const [id, dp] of this.state.deploys) {
+      const B = this.deployBox(dp); if (!B) continue;
+      const c = Math.cos(-dp.ry), s = Math.sin(-dp.ry), ox = o[0] - dp.x, oz = o[2] - dp.z, lx = ox * c + oz * s, lz = -ox * s + oz * c, dx = d[0] * c + d[2] * s, dz = -d[0] * s + d[2] * c, ly = o[1] - dp.y;
+      let t0 = 0, t1 = maxT;
+      for (const [p, v, lo, hi] of [[lx, dx, -B[0], B[0]], [ly, d[1], 0, B[1]], [lz, dz, -B[2], B[2]]]) {
+        if (Math.abs(v) < 1e-9) { if (p < lo || p > hi) { t0 = Infinity; break; } continue; }
+        let a = (lo - p) / v, b = (hi - p) / v; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) break;
+      }
+      if (t0 <= t1 && t0 < maxT && (!best || t0 < best.t)) best = { id, t: t0, kind: dp.kind };
+    }
+    return best;
+  }
+  /** Projectile contre un objet posé : normale de contact (vers l'extérieur), ou null. */
+  deployAt(x, y, z, r) {
+    for (const [id, dp] of this.state.deploys) {
+      const B = this.deployBox(dp); if (!B || y < dp.y - r || y > dp.y + B[1] + r) continue;
+      const c = Math.cos(-dp.ry), s = Math.sin(-dp.ry), ox = x - dp.x, oz = z - dp.z, lx = ox * c + oz * s, lz = -ox * s + oz * c;
+      if (Math.abs(lx) > B[0] + r || Math.abs(lz) > B[2] + r) continue;
+      const nz = lz >= 0 ? 1 : -1; return { id, n: [Math.sin(dp.ry) * nz, 0, Math.cos(dp.ry) * nz] };
+    }
+    return null;
+  }
+  hitDeploy(id, dmg, by) {
+    const d = this.state.deploys.get(id); if (!d || d.kind === "turret") return;
+    d.hp = Math.max(0, d.hp - Math.round(dmg)); this.broadcast("deployhit", { id });
+    if (d.hp <= 0) this.removeDeploy(id, true);
+  }
+  /** Détecteurs de mouvement : les ennemis qui bougent à portée sont signalés au propriétaire et à son équipe. */
+  stepSensors(now) {
+    for (const [id, d] of this.state.deploys) {
+      if (d.kind !== "sensor") continue;
+      const R = (S.def("sensor").deploy || {}).range || 14, seen = [];
+      this.state.players.forEach((p, sid) => {
+        if (sid === d.owner || p.dead || p.spec || p.loading || (d.team >= 0 && p.team === d.team && this.state.mode !== "playground")) return;
+        if (Math.hypot(p.x - d.x, p.z - d.z) > R || Math.abs(p.y - d.y) > 6) return;
+        const h = this.history.get(sid); if (!h || h.length < 3) return; const a = h[h.length - 3], b = h[h.length - 1];
+        if (Math.hypot(b.x - a.x, b.z - a.z) / Math.max(0.05, (b.t - a.t) / 1000) > 1.4 || p.anim === "sprint" || p.anim === "jump") seen.push(sid);
+      });
+      if (!seen.length) continue;
+      const owner = this.state.players.get(d.owner);
+      for (const c of this.clients) { const q = this.state.players.get(c.sessionId); if (c.sessionId === d.owner || (q && owner && this.state.mode !== "playground" && q.team === owner.team && q.team >= 0)) c.send("sensor", { id, s: seen }); }
+    }
+  }
+  /** Grenade de soin : nuage vert, tous les joueurs dedans récupèrent de la vie peu à peu. */
+  healCloud(x, y, z, H, by) {
+    const until = Date.now() + H.time * 1000;
+    this.broadcast("healcloud", { x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), r: H.r, t: H.time });
+    const tick = () => {
+      if (Date.now() > until) return;
+      for (const [sid, p] of this.state.players) {
+        if (p.dead || p.spec || p.loading || p.hp >= p.mhp || Math.hypot(p.x - x, p.z - z) > H.r || Math.abs(p.y - y) > 2.6) continue;
+        p.hp = Math.min(p.mhp, p.hp + Math.round(H.hps / 2)); this.clientOf(sid)?.send("healtick", {});
+        if (by && sid !== by) this.notifyNews(this.clientOf(by), progression.record(this.accs.get(by), "healOther", { n: Math.round(H.hps / 2) }));
+      }
+      this.clock.setTimeout(tick, 500);
+    };
+    tick();
+  }
+  /** Boomerang : aller en ligne droite, demi-tour (au bout de sa portée ou contre un mur), retour dans la main. */
+  stepBoomerang(pr, dt) {
+    const P = (pr.st && pr.st.proj) || {}, owner = this.state.players.get(pr.owner), s = this.state.projs.get(pr.id);
+    pr.travel = pr.travel || 0; pr.hits ||= new Set();
+    const prev = [pr.x, pr.y, pr.z];
+    if (!pr.ret) {
+      pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.z += pr.vz * dt; pr.travel += pr.speed * dt;
+      if (pr.travel >= (P.range || 17) || this.groundBelow(pr.x, pr.y + 0.1, pr.z) > pr.y - 0.05 || C.blocked(prev, [pr.x, pr.y, pr.z], this.M.boxes, this.alive)) { pr.ret = true; pr.hits.clear(); this.broadcast("projfx", { k: "boomturn", x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), z: +pr.z.toFixed(2) }); }
+    } else {
+      if (!owner || owner.dead) return this.endBoomerang(pr, false);
+      const tx = owner.x, ty = owner.y + 1.3, tz = owner.z, dx = tx - pr.x, dy = ty - pr.y, dz = tz - pr.z, d = Math.hypot(dx, dy, dz) || 1, v = pr.speed * 1.08;
+      if (d < 0.9) return this.endBoomerang(pr, true);
+      pr.vx = dx / d * v; pr.vy = dy / d * v; pr.vz = dz / d * v; pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.z += pr.vz * dt;
+    }
+    const mx = (prev[0] + pr.x) / 2, my = (prev[1] + pr.y) / 2, mz = (prev[2] + pr.z) / 2; // milieu du pas : pas de cible traversée à pleine vitesse
+    this.forTargets((t, sid) => {
+      if (sid === pr.owner || t.dead || pr.hits.has(sid)) return;
+      if (Math.min(C.distToBody(pr.x, pr.y, pr.z, t), C.distToBody(mx, my, mz, t)) < pr.radius + 0.1) {
+        pr.hits.add(sid); const st = pr.st || {}, hb = t.hb, head = !!hb && pr.y > hb.head[1] - (hb.hr || 0.22);
+        if (sid.startsWith("z:")) this.zinfo = { zone: this.horde.zoneAt(sid, [pr.x, pr.y, pr.z], head) };
+        this.damage(pr.owner, sid, Math.round((st.dmg || 40) * (head ? st.head || 1.5 : 1)), "boomerang", { x: pr.vx * 0.12, y: 1.2, z: pr.vz * 0.12 }, head); this.zinfo = null;
+        this.broadcast("projfx", { k: "bonk", x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), z: +pr.z.toFixed(2) });
+      }
+    });
+    if (s) { s.x = +pr.x.toFixed(2); s.y = +pr.y.toFixed(2); s.z = +pr.z.toFixed(2); s.vx = +pr.vx.toFixed(2); s.vy = +pr.vy.toFixed(2); s.vz = +pr.vz.toFixed(2); }
+  }
+  /** Fin du boomerang : rattrapé (ou perdu) — il revient toujours dans l'inventaire de son lanceur. */
+  endBoomerang(pr, caught) {
+    this.removeProj(pr.id);
+    const p = this.state.players.get(pr.owner); if (!p) return;
+    const it = [...p.inv].find(x => x.k === "boomerang" && x.a < 1); if (it) it.a = 1;
+    if (caught) this.broadcast("projfx", { k: "catch", sid: pr.owner, x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), z: +pr.z.toFixed(2) });
+  }
   removeDeploy(id, broken) { const d = this.state.deploys.get(id); if (!d) return; this.state.deploys.delete(id); if (broken) this.broadcast("deploybreak", { id, kind: d.kind, x: d.x, y: d.y, z: d.z }); }
 
   // =====================================================================
@@ -933,7 +1034,7 @@ class PlaygroundRoom extends Room {
       st, rar: extra.rar || 0, item: extra.item || "",
     };
     this.projs.set(id, pr);
-    const s = new Proj(kind, pr.x, pr.y, pr.z); s.vx = pr.vx; s.vy = pr.vy; s.vz = pr.vz;
+    const s = new Proj(kind, pr.x, pr.y, pr.z); s.vx = pr.vx; s.vy = pr.vy; s.vz = pr.vz; if (kind === "harpoon" || kind === "boomerang") s.own = String(owner || "");
     this.state.projs.set(id, s);
     return pr;
   }
@@ -976,6 +1077,7 @@ class PlaygroundRoom extends Room {
       const fx = this.fxOf(sid); if (!fx || !fx.regen || p.dead || p.hp >= p.mhp / 2 || now - (this.lastHurt.get(sid) || 0) < 6000) continue;
       p.rgAcc = (p.rgAcc || 0) + fx.regen * dt * 8; if (p.rgAcc >= 1) { const n = Math.floor(p.rgAcc); p.rgAcc -= n; p.hp = Math.min(Math.ceil(p.mhp / 2), p.hp + n); }
     }
+    if ((this.sensorTick = (this.sensorTick || 0) + 1) % 12 === 0 && this.state.deploys.size) this.stepSensors(now);
     // armes lâchées : disparaissent après 60 s
     for (const [id, di] of this.dropInfo) if (now - di.t > 60000) { this.state.pickups.delete(id); this.dropInfo.delete(id); }
   }
@@ -983,8 +1085,11 @@ class PlaygroundRoom extends Room {
   stepProj(pr, dt) {
     pr.age += dt;
     if (pr.age > pr.life) return this.projEnd(pr, null);
-    if (pr.stuck) { // C4 collé (au décor ou sur un zombie) : vitesse nulle pour l'affichage, suit le zombie
-      const s = this.state.projs.get(pr.id), follow = this.horde?.c4Follow(pr);
+    if (pr.kind === "boomerang") return this.stepBoomerang(pr, dt);
+    if (pr.stuck) { // C4 / grenade collante (au décor, sur un zombie ou un joueur) : vitesse nulle pour l'affichage, suit sa cible
+      const s = this.state.projs.get(pr.id); let follow = false;
+      if (pr.kind === "sticky") { const t = pr.stickSid ? (pr.stickSid.startsWith("z:") ? this.horde?.zs.get(pr.stickSid.slice(2)) : this.state.players.get(pr.stickSid)) : null; if (t && !t.dead) { pr.x = t.x + pr.off[0]; pr.y = t.y + pr.off[1]; pr.z = t.z + pr.off[2]; follow = true; } else pr.stickSid = null; }
+      else follow = this.horde?.c4Follow(pr);
       if (s) { if (s.vx || s.vy || s.vz) { s.vx = 0; s.vy = 0; s.vz = 0; } if (follow || !pr.synced) { s.x = +pr.x.toFixed(2); s.y = +pr.y.toFixed(2); s.z = +pr.z.toFixed(2); pr.synced = true; } }
       return;
     }
@@ -1017,14 +1122,17 @@ class PlaygroundRoom extends Room {
         if (C.distToBody(pr.x, pr.y, pr.z, t) < pr.radius + 0.05) hitP = { t, sid };
       });
       if (hitP && pr.kind === "c4") { pr.vx = pr.vy = pr.vz = 0; pr.stuck = true; this.horde?.c4Stick(pr, hitP.sid); this.broadcast("projfx", { k: "stick", x: pr.x, y: pr.y, z: pr.z }); return; }
+      if (hitP && pr.kind === "sticky") { const t = hitP.t; pr.vx = pr.vy = pr.vz = 0; pr.stuck = true; pr.stickSid = hitP.sid; pr.off = [pr.x - t.x, pr.y - (t.y || 0), pr.z - t.z]; this.broadcast("projfx", { k: "sticky", x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), z: +pr.z.toFixed(2), on: 1 }); return; }
       if (hitP) return this.projEnd(pr, hitP);
       // décor + sol
       let n = null;
       const rr = pr.radius + 0.01;
       for (const b of this.M.boxes.near(pr.x - rr, pr.z - rr, pr.x + rr, pr.z + rr)) { if (b.id && !this.alive(b.id)) continue; const c = C.sphereBox(pr.x, pr.y, pr.z, pr.radius, b); if (c) { n = c.n; pr.x += n[0] * c.pen; pr.y += n[1] * c.pen; pr.z += n[2] * c.pen; break; } }
       if (!n && pr.y < pr.radius && pr.y > -1 && !this.M.inHole(pr.x, pr.z)) { n = [0, 1, 0]; pr.y = pr.radius; }
+      if (!n && this.state.deploys.size) { const dp = this.deployAt(pr.x, pr.y, pr.z, pr.radius); if (dp) { n = dp.n; if (pr.kind !== "healnade" && pr.kind !== "smoke") this.hitDeploy(dp.id, (pr.st && pr.st.dmg) || 20, pr.owner); } } // bouclier déployé
       if (n) {
         if (pr.kind === "c4") { pr.vx = pr.vy = pr.vz = 0; pr.stuck = true; this.broadcast("projfx", { k: "stick", x: pr.x, y: pr.y, z: pr.z }); break; }
+        if (pr.kind === "sticky") { pr.vx = pr.vy = pr.vz = 0; pr.stuck = true; this.broadcast("projfx", { k: "sticky", x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), z: +pr.z.toFixed(2) }); break; }
         if (pr.kind === "meat") { // rebondit un peu, puis reste au sol : appât
           const dot = pr.vx * n[0] + pr.vy * n[1] + pr.vz * n[2]; pr.vx -= 1.2 * dot * n[0]; pr.vy -= 1.2 * dot * n[1]; pr.vz -= 1.2 * dot * n[2]; pr.vx *= 0.55; pr.vz *= 0.55;
           if (Math.hypot(pr.vx, pr.vy, pr.vz) < 1.6 || (pr.bnc = (pr.bnc || 0) + 1) > 4) return this.projEnd(pr, null);
@@ -1046,9 +1154,22 @@ class PlaygroundRoom extends Room {
 
   /** Fin d'un projectile : explosion, impact, ou retombée de l'arme lancée au sol. */
   projEnd(pr, hit) {
+    if (pr.kind === "boomerang") return this.endBoomerang(pr, false);
     this.removeProj(pr.id);
     const st = pr.st || {}, P = st.proj || {};
     if (pr.kind === "smoke") return this.broadcast("smoke", { x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), z: +pr.z.toFixed(2), t: P.smoke || 14 });
+    if (pr.kind === "sticky") { const E = P.explode || { r: 4.4, dmg: 95 }; return this.explodeAt(pr.x, pr.y + 0.05, pr.z, E.r, E.dmg, pr.owner, "sticky", "grenade"); }
+    if (pr.kind === "healnade") return this.healCloud(pr.x, pr.y, pr.z, P.heal || { r: 4.2, hps: 6, time: 10 }, pr.owner);
+    if (pr.kind === "harpoon") { // harpon : touche, puis tire la cible vers le tireur
+      this.broadcast("projfx", { k: hit ? "harpoon" : "thunk", x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), z: +pr.z.toFixed(2), sid: pr.owner, t: hit ? hit.sid : "" });
+      if (hit) {
+        const own = this.state.players.get(pr.owner), t = hit.t, dx = own ? own.x - t.x : -pr.vx, dz = own ? own.z - t.z : -pr.vz, l = Math.hypot(dx, dz) || 1, pull = Math.min(P.pull || 13, l * 2.2);
+        const hb = t.hb, head = !!hb && pr.y > hb.head[1] - (hb.hr || 0.22);
+        if (hit.sid.startsWith("z:")) this.zinfo = { zone: this.horde.zoneAt(hit.sid, [pr.x, pr.y, pr.z], head) };
+        this.damage(pr.owner, hit.sid, Math.round((st.dmg || 48) * (head ? st.head || 1.6 : 1)), "harpoon", { x: dx / l * pull, y: 3.2, z: dz / l * pull }, head); this.zinfo = null;
+      }
+      return;
+    }
     if (pr.kind === "shock") { const E = P.explode; return this.explodeAt(pr.x, pr.y, pr.z, E.r, E.dmg, pr.owner, "shock", "shock", null, E.force); }
     if (pr.kind === "flare") { const E = P.explode || { r: 2.5, dmg: 40 }; return this.explodeAt(pr.x, pr.y, pr.z, E.r, E.dmg, pr.owner, "flaregun", "flare"); }
     if (pr.kind === "molotov") { // cocktail : flaques de feu, brûle ceux qui sont dedans
@@ -1206,6 +1327,10 @@ class PlaygroundRoom extends Room {
       if (A1) k *= A1.deal; if (A2) k *= A2.take;
       if (ft) { k *= ft.dmgRes; if (melee) k *= ft.meleeRes; if (boom) k *= ft.boomRes; if (burn) k *= ft.burnRes; }
       if (this.horde && a === t) k *= 0.5; // Décharge : ses propres explosions font moitié moins mal
+      if (t.weapon === "umbrella" && t.anim === "aim" && !burn) { // parapluie ouvert : il arrête ce qui vient de face
+        const src = a || (typeof attackerSid === "string" && attackerSid.startsWith("z:") ? this.horde?.zs.get(attackerSid.slice(2)) : null);
+        if (src && src !== t) { const dx = src.x - t.x, dz = src.z - t.z, l = Math.hypot(dx, dz) || 1; if ((dx * Math.sin(t.ry) + dz * Math.cos(t.ry)) / l > 0.3) { k *= boom ? 0.5 : (S.def("umbrella").umbrella?.block || 0.25); this.broadcast("umbrella", { sid: targetSid }); } }
+      }
       if (k !== 1) amount = Math.max(1, Math.round(amount * k));
     }
     // le bouclier encaisse d'abord ; puis le gilet réduit les dégâts restants et s'use jusqu'à casser
@@ -1414,6 +1539,7 @@ class PlaygroundRoom extends Room {
     }
     const sid = client.sessionId;
     this.state.players.delete(sid);
+    for (const [id, d] of this.state.deploys) if (d.owner === sid) this.state.deploys.delete(id);
     if (this.horde) { this.horde.onLeave(sid); this.horde.checkDefeat(); }
     else if (this.state.mode !== "playground") this.checkRoundEnd();
     for (const k of this.last.keys()) if (k.startsWith(sid)) this.last.delete(k); // délais de tir / mêlée du joueur parti

@@ -189,6 +189,11 @@ const SHOP = [
   { id: "smg", kind: "smg", rar: 0, price: 220, lvl: 1 },
   { id: "shotgun", kind: "shotgun", rar: 0, price: 260, lvl: 1 },
   { id: "grenade2", kind: "grenade", n: 2, price: 160, lvl: 1 },
+  { id: "sticky2", kind: "sticky", n: 2, price: 190, lvl: 1 },
+  { id: "soda", kind: "soda", n: 2, price: 70, lvl: 1 },
+  { id: "umbrella", kind: "umbrella", rar: 0, price: 120, lvl: 1 },
+  { id: "boomerang", kind: "boomerang", rar: 1, price: 160, lvl: 1 },
+  { id: "harpoon", kind: "harpoon", rar: 1, price: 240, lvl: 1 },
   // niveau 2
   { id: "kit", kind: "kit", n: 1, price: 140, lvl: 2 },
   { id: "shield2", kind: "shield_small", n: 2, price: 120, lvl: 2 },
@@ -203,6 +208,9 @@ const SHOP = [
   { id: "tacshotgun", kind: "tacshotgun", rar: 2, price: 560, lvl: 2 },
   { id: "sniper_tac", kind: "sniper_tac", rar: 2, price: 540, lvl: 2 },
   { id: "turret", kind: "turret", n: 1, price: 450, lvl: 2 },
+  { id: "healnade2", kind: "healnade", n: 2, price: 240, lvl: 2 },
+  { id: "dshield", kind: "deploy_shield", n: 1, price: 280, lvl: 2 },
+  { id: "chainsaw", kind: "chainsaw", rar: 2, price: 520, lvl: 2 },
   // niveau 3
   { id: "shield_big", kind: "shield_big", n: 1, price: 260, lvl: 3 },
   { id: "vest", kind: "vest", n: 1, price: 320, lvl: 3 },
@@ -233,6 +241,7 @@ const MELEE = {
   pan: { k: 1.8, arc: 0.85, n: 3, side: 0.7, push: 1 }, baton: { k: 1.6, arc: 0.8, n: 3, side: 0.7, push: 0 },
   knife: { k: 1.6, arc: 0.5, n: 1, side: 1, push: 0 }, fists: { k: 1.5, arc: 0.5, n: 1, side: 1, push: 0 },
   katana: { k: 2.0 }, // ruée : dégâts × sur tout le trajet
+  chainsaw: { k: 2.6, arc: 0.75, n: 3, side: 0.8, push: 0 }, umbrella: { k: 1.7, arc: 0.9, n: 3, side: 0.7, push: 1.5 },
 };
 /** Objectifs bonus entre les vagues (risqués : des zombies arrivent par la brèche la plus proche). */
 const OBJ = {

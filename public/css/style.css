@@ -1468,3 +1468,7 @@ body:not([data-tab="pass"]) .pass-detail, body:not([data-tab="pass"]) #passDetai
 .dm-up i { font-style: normal; font-size: 28px; text-align: center; } .dm-up b { font-family: var(--display); font-size: 18px; letter-spacing: 1.5px; } .dm-up span { display: block; font-size: 12.5px; color: #cfd6df; margin-top: 2px; }
 .dm-pips { display: flex; gap: 4px; margin-top: 6px; } .dm-pips em { width: 18px; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.12); } .dm-pips em.on { background: linear-gradient(90deg, #4fb8ff, #8ad8ff); box-shadow: 0 0 6px rgba(138,216,255,0.6); }
 .dm-up.max { border-color: rgba(138,216,255,0.4); } .dm-max { font-family: var(--display); letter-spacing: 2px; color: #8ad8ff; }
+/* soin reçu (nuage de la grenade de soin), joueurs repérés par un détecteur */
+.heal-glow { position: fixed; inset: 0; pointer-events: none; z-index: 3; opacity: 0; box-shadow: inset 0 0 140px rgba(70,255,140,0.42); }
+.tag.spotted, .nametag.spotted { color: #ff5a4a !important; filter: drop-shadow(0 0 6px rgba(255,60,40,0.9)); }
+.tag.spotted::before, .nametag.spotted::before { content: "📡 "; }

@@ -14,7 +14,7 @@ function mats() {
     ghostNo: new THREE.MeshBasicMaterial({ color: 0xff4a3a, transparent: true, opacity: 0.32, depthWrite: false }),
   });
 }
-const SHARED = () => new Set([M.olive, M.dark, M.metal, M.rubber, M.flash, M.ghostOk, M.ghostNo]);
+const SHARED = () => new Set([M.olive, M.dark, M.metal, M.rubber, M.flash, M.ghostOk, M.ghostNo, M.panel]);
 
 /** Tourelle : trépied, tête qui pivote (canon, caisse de munitions, capteur, voyant de munitions). ghost : matériau du fantôme. */
 export function makeTurret(ghost) {
@@ -33,9 +33,32 @@ export function makeTurret(ghost) {
   g.userData = { head, led, flash };
   return g;
 }
+/** Bouclier déployable : deux montants, panneau d'énergie (traverse les corps, arrête les balles). */
+export function makeShield(ghost) {
+  const m = mats(), g = new THREE.Group();
+  const add = (geo, mt, x, y, z) => { const o = new THREE.Mesh(geo, ghost || mt); o.position.set(x, y, z); o.castShadow = !ghost && mt !== M.panel; g.add(o); return o; };
+  M.panel ||= new THREE.MeshBasicMaterial({ color: 0x4fb8ff, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  for (const x of [-0.98, 0.98]) { add(new THREE.BoxGeometry(0.08, 1.8, 0.1), m.dark, x, 0.9, 0); add(new THREE.BoxGeometry(0.22, 0.06, 0.3), m.dark, x, 0.03, 0); }
+  add(new THREE.BoxGeometry(1.9, 0.06, 0.08), m.dark, 0, 1.76, 0);
+  const panel = add(new THREE.PlaneGeometry(1.88, 1.66), ghost ? null : M.panel.clone(), 0, 0.92, 0);
+  const edge = ghost ? null : add(new THREE.BoxGeometry(1.88, 0.025, 0.02), new THREE.MeshBasicMaterial({ color: 0x9fe0ff }), 0, 0.1, 0);
+  g.userData = { panel, edge }; return g;
+}
+/** Détecteur de mouvement : petit trépied, boîtier, antenne parabolique qui tourne, voyant. */
+export function makeSensor(ghost) {
+  const m = mats(), g = new THREE.Group(), head = new THREE.Group();
+  const add = (p, geo, mt, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, ghost || mt); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = !ghost; p.add(o); return o; };
+  for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2; add(g, new THREE.CylinderGeometry(0.012, 0.015, 0.36, 5), m.dark, Math.cos(a) * 0.09, 0.16, Math.sin(a) * 0.09, Math.sin(a) * 0.4, -Math.cos(a) * 0.4); }
+  add(g, new THREE.BoxGeometry(0.14, 0.12, 0.14), m.dark, 0, 0.36, 0);
+  head.position.y = 0.44; g.add(head);
+  add(head, new THREE.CylinderGeometry(0.11, 0.03, 0.04, 14), m.metal, 0, 0.06, 0, 1.1);
+  add(head, new THREE.CylinderGeometry(0.008, 0.008, 0.12, 5), m.metal, 0, 0.05, 0.04, 1.1);
+  const led = add(g, new THREE.SphereGeometry(0.02, 8, 6), ghost || new THREE.MeshBasicMaterial({ color: 0xff2a2a }), 0.06, 0.4, 0.07);
+  g.userData = { head, led }; return g;
+}
 /** Fantôme de placement (vert : possible, rouge : impossible). */
 export function makeGhost(kind) {
-  const g = kind === "turret" ? makeTurret(mats().ghostOk) : new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), mats().ghostOk);
+  const g = kind === "turret" ? makeTurret(mats().ghostOk) : kind === "shield" ? makeShield(mats().ghostOk) : kind === "sensor" ? makeSensor(mats().ghostOk) : new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), mats().ghostOk);
   g.userData.kind = kind; g.userData.ok = true;
   return g;
 }
@@ -50,15 +73,25 @@ export class DeployView {
     deps.onRemove((_d, id) => this.remove(id));
   }
   add(d, id) {
-    const mesh = d.kind === "turret" ? makeTurret() : new THREE.Group();
-    mesh.position.set(d.x, d.y, d.z); if (mesh.userData.head) mesh.userData.head.rotation.y = d.ry;
+    const mesh = d.kind === "turret" ? makeTurret() : d.kind === "shield" ? makeShield() : d.kind === "sensor" ? makeSensor() : new THREE.Group();
+    mesh.position.set(d.x, d.y, d.z); if (d.kind === "turret") mesh.userData.head.rotation.y = d.ry; else mesh.rotation.y = d.ry;
     this.g.scene.add(mesh);
     this.items.set(id, { d, id, kind: d.kind, mesh, shotT: 0, scan: Math.random() * 6, lastK: -1 });
     if (d.kind === "turret") { audio.zsfx?.("tdeploy", this.g.spatial(mesh.position)); this.g.fx.dust(mesh.position.clone().setY(0.1), 6, 0x8a7a68, 0.8); }
+    if (d.kind === "shield") { audio.play("shieldUp", this.g.spatial(mesh.position)); mesh.userData.grow = 0; }
+    if (d.kind === "sensor") audio.play("sensorPing", this.g.spatial(mesh.position));
   }
   remove(id) { const o = this.items.get(id); if (!o) return; this.items.delete(id); disposeObject(o.mesh); }
   update(dt) {
+    const t = performance.now() / 1000;
     for (const o of this.items.values()) {
+      if (o.kind === "shield") { // le panneau se déploie, palpite, vire au rouge en s'abîmant
+        const U = o.mesh.userData, k = o.d.mhp ? o.d.hp / o.d.mhp : 1; U.grow = Math.min(1, (U.grow ?? 1) + dt * 3); U.panel.scale.y = U.grow; U.panel.position.y = 0.09 + 0.83 * U.grow;
+        o.flash = Math.max(0, (o.flash || 0) - dt * 4);
+        U.panel.material.color.setRGB(0.31 + 0.69 * (1 - k), 0.72 * k + 0.2 * (1 - k), 1 * k + 0.2 * (1 - k)); U.panel.material.opacity = 0.22 + 0.06 * Math.sin(t * 5 + o.scan) + o.flash * 0.4;
+        continue;
+      }
+      if (o.kind === "sensor") { const U = o.mesh.userData; U.head.rotation.y += dt * 2.4; o.pingT = Math.max(0, (o.pingT || 0) - dt); U.led.visible = o.pingT > 0 ? Math.sin(t * 30) > 0 : Math.sin(t * 4) > 0.6; continue; }
       if (o.kind !== "turret") continue;
       const d = o.d, U = o.mesh.userData; o.shotT -= dt;
       // vise sa cible ; sans cible, la tête balaye lentement le terrain
@@ -76,6 +109,32 @@ export class DeployView {
     const muzzle = this.v.set(0, 0.06, 0.84).applyMatrix4(head.matrixWorld).clone();
     if (target) this.g.fx.shot(muzzle, target, { color: 0xffd08a });
     audio.zsfx?.("tshot", this.g.spatial(muzzle));
+  }
+  /** Rayon contre les boucliers et détecteurs (le tir local s'arrête dessus, comme sur le serveur). */
+  ray(o, d, maxT) {
+    let best = null;
+    for (const it of this.items.values()) {
+      const B = it.kind === "shield" ? [0.95, 1.75, 0.07] : it.kind === "sensor" ? [0.18, 0.5, 0.18] : null; if (!B) continue;
+      const dp = it.d, c = Math.cos(-dp.ry), s = Math.sin(-dp.ry), ox = o[0] - dp.x, oz = o[2] - dp.z, lx = ox * c + oz * s, lz = -ox * s + oz * c, dx = d[0] * c + d[2] * s, dz = -d[0] * s + d[2] * c, ly = o[1] - dp.y;
+      let t0 = 0, t1 = maxT, ok = true;
+      for (const [p, v, lo, hi] of [[lx, dx, -B[0], B[0]], [ly, d[1], 0, B[1]], [lz, dz, -B[2], B[2]]]) {
+        if (Math.abs(v) < 1e-9) { if (p < lo || p > hi) { ok = false; break; } continue; }
+        let a = (lo - p) / v, b = (hi - p) / v; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) { ok = false; break; }
+      }
+      if (ok && t0 < maxT && (best == null || t0 < best)) best = t0;
+    }
+    return best;
+  }
+  /** Un bouclier ou un détecteur encaisse un tir. */
+  hit(id) { const o = this.items.get(id); if (!o) return; o.flash = 1; if (o.kind === "shield") audio.play("shieldHit", { ...this.g.spatial(o.mesh.position), vol: 0.5 }); }
+  broken(m) { const at = new THREE.Vector3(m.x, m.y + (m.kind === "shield" ? 0.9 : 0.3), m.z); this.g.fx.sparks(at, m.kind === "shield" ? 40 : 14, m.kind === "shield" ? 0x9fe0ff : 0xff6a3a, 6); audio.play(m.kind === "shield" ? "shieldBreak" : "hitMetal", this.g.spatial(at)); }
+  /** Le détecteur a repéré quelqu'un : onde au sol, voyant qui clignote. */
+  ping(id) {
+    const o = this.items.get(id); if (!o) return; o.pingT = 1;
+    if (performance.now() - (o.lastPing || 0) < 900) return; o.lastPing = performance.now(); audio.play("sensorPing", this.g.spatial(o.mesh.position));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    ring.position.copy(o.mesh.position).setY(o.mesh.position.y + 0.05); this.g.scene.add(ring);
+    this.g.fx.add({ t: 0, life: 0.9, obj: ring, upd: (it, k) => { ring.scale.setScalar(1 + k * 13); ring.material.opacity = 0.7 * (1 - k); } });
   }
   dispose() { for (const id of [...this.items.keys()]) this.remove(id); }
 }

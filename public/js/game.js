@@ -178,6 +178,13 @@ export class PlaygroundGame {
     room.onMessage("correct", p => this.teleport(p));
     room.onMessage("boost", b => { this.boostT = b.time; this.boostK = b.speed; if (!b.quiet) this.notice(`☕ Vitesse +${Math.round((b.speed - 1) * 100)} % pendant ${b.time} s`, "#ffd45a"); });
     room.onMessage("adren", m => this.onAdren(m));
+    room.onMessage("jumpboost", m => { this.jumpK = m.k; this.jumpUntil = performance.now() + m.ms; this.notice(`🥤 Sauts plus hauts pendant ${Math.round(m.ms / 1000)} s`, "#7ad8ff"); audio.play("fizz"); });
+    room.onMessage("healcloud", m => { const at = new THREE.Vector3(m.x, m.y, m.z); this.fx.healCloud(at, m.r, m.t); audio.play("healCloud", this.spatial(at)); });
+    room.onMessage("healtick", () => { audio.play("healTick", { vol: 0.45 }); this.healGlowT = 0.4; });
+    room.onMessage("sensor", m => { this.deploys?.ping(m.id); const until = performance.now() + 1300; for (const sid of m.s || []) { const r = this.remotes.get(sid); if (r) r.spotUntil = until; } });
+    room.onMessage("umbrella", m => { const r = m.sid === this.sid ? null : this.remotes.get(m.sid), pos = r ? r.char.root.position : this.pos; audio.play("umbrella", this.spatial(pos)); this.fx.sparks(new THREE.Vector3(pos.x, pos.y + 1.4, pos.z), 6, 0xd8d8e8, 3); });
+    room.onMessage("deployhit", m => this.deploys?.hit(m.id));
+    room.onMessage("deploybreak", m => this.deploys?.broken(m));
     room.onMessage("regen", m => { this.regenUntil = performance.now() + m.ms; this.notice("💚 Régénération : +5 PV/s", "#4fd18b"); });
     room.onMessage("notice", m => { this.notice(m.text, m.color); audio.play("unlock", { vol: 0.5 }); });
     room.onMessage("xp", m => this.onXp?.(m));
@@ -239,6 +246,10 @@ export class PlaygroundGame {
       else if (m.k === "stab") audio.play("meleeHit", { ...sp, w: "knife" });
       else if (m.k === "thunk") { audio.play("impact", { ...sp, mat: "wood" }); this.fx.dust(at, 2, 0x8a6a43, 0.3); }
       else if (m.k === "stick") audio.zsfx?.("c4beep", sp);
+      else if (m.k === "sticky") { audio.play("sticky", sp); this.fx.dust(at, 3, 0x5aff6a, 0.3); }
+      else if (m.k === "harpoon") { audio.play("harpoonHit", sp); this.addTrauma(m.t === this.sid ? 0.4 : 0); }
+      else if (m.k === "boomturn") { this.fx.dust(at, 2, 0xc9a27a, 0.3); }
+      else if (m.k === "catch") audio.play("catch", m.sid === this.sid ? {} : sp);
       else if (m.k === "splat") { audio.zsfx?.("splat", sp); this.fx.sparks(at, 10, 0x9aff3a, 3); this.fx.dust(at, 3, 0x6a8a2a, 0.6); }
     });
     room.onMessage("unlock", list => this.onUnlock?.(list));
@@ -688,7 +699,7 @@ export class PlaygroundGame {
   }
 
   // ---------------- Actions ----------------
-  jump() { this.vel.y = JUMP_V * this.skx.jump; this.onGround = false; audio.play("jump", { mat: this.groundMat }); this.me.setState("jump"); this.dip -= 0.04; }
+  jump() { this.vel.y = JUMP_V * this.skx.jump * (performance.now() < (this.jumpUntil || 0) ? this.jumpK || 1 : 1); this.onGround = false; audio.play("jump", { mat: this.groundMat }); this.me.setState("jump"); this.dip -= 0.04; }
   // ---------------- Soins : bandage (2 s) / kit (8 s), immobile, possible accroupi ----------------
   startHeal(kind) {
     if (this.heal || this.dead || this.climb || this.mantle || this.slide || this.stunT > 0) return;
@@ -1105,6 +1116,7 @@ export class PlaygroundGame {
     this.deploys?.update(dt);
     if (this.ambient) { const pl = this.ambPl ||= []; pl.length = 0; pl.push(this.pos); for (const r of this.remotes.values()) pl.push(r.char.root.position); this.ambient.update(dt, this.camera.position, pl); }
     this.updateRemoteWeapons(dt);
+    if (this.healGlowT > 0) { this.healGlowT -= dt; const el = this.dom.healGlow ||= document.getElementById("hud")?.appendChild(Object.assign(document.createElement("div"), { className: "heal-glow" })); if (el) el.style.opacity = Math.max(0, this.healGlowT / 0.4).toFixed(2); }
     this.stepRagdolls(dt);
     this.fx.update(dt);
     // la musique de danse s'arrête dès que l'emote s'arrête
@@ -1273,6 +1285,7 @@ export class PlaygroundGame {
     // Physique
     const wasGround = this.onGround, fallV = this.vel.y;
     this.vel.y -= GRAVITY * dt;
+    if (this.kind === "umbrella" && this.aiming && !this.onGround && this.vel.y < -2.3) this.vel.y = -2.3; // parapluie ouvert : vol plané
     this.moveAndCollide(dt);
     if (!wasGround && this.onGround) {
       const k = clamp((-fallV - 3) / 12, 0, 1);
@@ -1441,7 +1454,9 @@ export class PlaygroundGame {
       }
       if (r.isSpec || r.state.loading) { root.visible = false; } // spectateur ou joueur encore en chargement : invisible
       const prone = r.state.anim === "prone" || r.state.anim === "pronemove"; // couché : pseudo invisible à toute distance
-      const show = visible && !r.isSpec && !r.state.loading && !prone && head.z < 1 && dist < 45 && !r.state.dead && !smoked;
+      const spotted = (r.spotUntil || 0) > performance.now() && !r.state.dead && head.z < 1 && dist < 90; // repéré par un détecteur de mouvement : visible à travers les murs
+      if (r.tagSpot !== spotted) { r.tag.classList.toggle("spotted", spotted); r.tagSpot = spotted; }
+      const show = spotted || (visible && !r.isSpec && !r.state.loading && !prone && head.z < 1 && dist < 45 && !r.state.dead && !smoked);
       if (r.tagShown !== show) { r.tag.style.display = show ? "" : "none"; r.tagShown = show; }
       if (show) {
         const tf = `translate(${((head.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px, ${((-head.y * 0.5 + 0.5) * innerHeight).toFixed(0)}px) translate(-50%, -100%)`, op = Math.max(0.35, 1 - dist / 45).toFixed(1);

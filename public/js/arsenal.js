@@ -16,7 +16,7 @@ import { weaponCard, rarColor, rarName, shortName } from "./weaponui.js";
 const HOLD_SEMI = new Set(["pistol", "pistol_sil", "deagle", "dmr", "semisniper", "carbine", "derringer", "sawedoff", "doublebarrel", "charge"].filter(k => k !== "charge"));
 
 const MELEE_DUR = { knife: 0.3, bat: 0.66, baton: 0.42, pan: 0.55, axe: 0.7, machete: 0.45, katana: 0.38, sledge: 0.95, guitar: 0.62, shovel: 0.55 };
-const GRAV = {acid: 9.8, rocket:  0,  chicken:  0,  sausage:  14,  pillow:  5,  thrown_knife:  7.6,  thrown_pan:  8.5,  grenade:  15.3,  arrow:  4,  thrown_axe:  8.5,  thrown_machete:  7.6,  smoke:  15.3,  shock:  15.3,  flare:  6,  snowball:  12,  pebble:  9,  thrown_shovel:  8.5,  molotov:  15.3, meat: 15.3, c4: 12, zarrow: 5, rarrow: 9.8, zrocket: 0}; // = gravité des projectiles du serveur (weapons.json)
+const GRAV = {acid: 9.8, sticky: 15.3, healnade: 15.3, harpoon: 3, boomerang: 0, rocket:  0,  chicken:  0,  sausage:  14,  pillow:  5,  thrown_knife:  7.6,  thrown_pan:  8.5,  grenade:  15.3,  arrow:  4,  thrown_axe:  8.5,  thrown_machete:  7.6,  smoke:  15.3,  shock:  15.3,  flare:  6,  snowball:  12,  pebble:  9,  thrown_shovel:  8.5,  molotov:  15.3, meat: 15.3, c4: 12, zarrow: 5, rarrow: 9.8, zrocket: 0}; // = gravité des projectiles du serveur (weapons.json)
 const esc = t => String(t).replace(/[<>&"]/g, "");
 const tmpV = new THREE.Vector3(), tmpU = new THREE.Vector3(), tmpW = new THREE.Vector3();
 
@@ -250,6 +250,29 @@ export const Arsenal = {
     if (this.horde) { const R = this.horde.R(); if (Math.hypot(x, z) > R - 0.9) ok = false; const [bx, bz] = DCH.benchPos(R); if (Math.hypot(x - bx, z - bz) < 2) ok = false; }
     return { x, y: this.pos.y, z, ry: yaw, ok };
   },
+  /** Laser de visée : faisceau rouge et point d'impact, le sien et celui des autres joueurs. */
+  updateLasers() {
+    const list = this.lasers ||= new Map(), used = this.lasersUsed ||= new Set(); used.clear();
+    const beam = (key, from, dir, max) => {
+      let L = list.get(key);
+      if (!L) {
+        const geo = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(6), 3));
+        const line = new THREE.Line(geo, LASER_MAT()); line.frustumCulled = false; const dot = new THREE.Sprite(LASER_DOT()); dot.scale.setScalar(0.09);
+        this.scene.add(line, dot); L = { line, dot }; list.set(key, L);
+      }
+      const d = this.traceAim(from, dir, max), P = L.line.geometry.attributes.position;
+      P.setXYZ(0, from.x, from.y, from.z); P.setXYZ(1, from.x + dir.x * d, from.y + dir.y * d, from.z + dir.z * d); P.needsUpdate = true;
+      L.dot.position.set(from.x + dir.x * (d - 0.03), from.y + dir.y * (d - 0.03), from.z + dir.z * (d - 0.03)); L.dot.visible = d < max - 0.1;
+      L.line.visible = true; used.add(key);
+    };
+    if (this.st?.laser && !this.dead && this.sl >= 0 && !this.heal && !this.reload) { const { base, start } = this.aimBasis(); const m = this.muzzle(); const target = start.clone().addScaledVector(base, this.traceAim(start, base, 80)); beam("me", m, target.sub(m).normalize(), 80); }
+    for (const [sid, r] of this.remotes) {
+      const p = r.state; if (!p || p.dead || !p.wmods || !p.wmods.includes("laser") || !r.char.root.visible) continue;
+      const cp = Math.cos(p.pitch), dir = tmpW.set(Math.sin(p.ry) * cp, Math.sin(p.pitch), Math.cos(p.ry) * cp).clone();
+      beam(sid, r.char.muzzleWorld(new THREE.Vector3()), dir, 60);
+    }
+    for (const [k, L] of list) if (!used.has(k)) { if (L.line.visible) { L.line.visible = false; L.dot.visible = false; } if (k !== "me" && !this.remotes.has(k)) { L.line.removeFromParent(); L.dot.removeFromParent(); L.line.geometry.dispose(); list.delete(k); } }
+  },
   updateDeployGhost() {
     const show = !this.dead && this.st?.arch === "deploy" && !this.invOpen && !this.wheel.open;
     if (!show) { if (this.ghost) this.ghost.visible = false; return; }
@@ -297,6 +320,7 @@ export const Arsenal = {
     }
     for (const npc of this.npcs?.values() || []) { if (npc.state.dead) continue; const t = rayVsBody(o, d, npc.char.root, npc.state); if (t != null && t < dist) dist = t; }
     if (this.horde) { const t = this.horde.rayHit(o, d, dist); if (t != null) dist = t; } // zombies
+    if (this.deploys?.items.size) { const t = this.deploys.ray(o, d, dist); if (t != null) dist = t; } // boucliers et détecteurs posés
     if (dir.y < 0) { const tg = -start.y / dir.y, gx = start.x + dir.x * tg, gz = start.z + dir.z * tg; if (tg > 0 && tg < dist && start.y > -0.5 && !this.world.inHole(gx, gz)) dist = tg; }
     return dist;
   },
@@ -471,7 +495,7 @@ export const Arsenal = {
     this.meleeReady = now + ML.cd; this.punchCd = Math.min(0.45, ML.cd / 1000);
     this.faceAim(0.4);
     if (this.kind === "fists") this.me.punch(); else this.me.attack(ML.anim, MELEE_DUR[this.kind] || 0.4);
-    audio.play("swing", { w: this.kind });
+    if (ML.saw) { audio.play("saw"); if (now - (this.sawLast || 0) > 900) audio.play("sawStart", { vol: 0.5 }); this.sawLast = now; this.addTrauma(0.025); } else audio.play("swing", { w: this.kind });
     // ce qu'on frappe devant soi (mur, conteneur, caisse, bidon) : son selon la matière
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), reach = Math.min(1.1, ML.range * 0.45), px = this.pos.x + fx * reach, pz = this.pos.z + fz * reach, py = this.pos.y + 1.2;
     const box = this.colliders(px, pz, 2).find(b => !b.disabled && px > b.min.x - 0.3 && px < b.max.x + 0.3 && pz > b.min.z - 0.3 && pz < b.max.z + 0.3 && py > b.min.y && py < b.max.y + 0.3);
@@ -583,6 +607,7 @@ export const Arsenal = {
       const atk = this.keysEnabled && this.keys.has(settings.binds.attack) && !this.wheel.open && !this.invOpen;
       if (this.inBurst) { if (this.sl < 0 || !this.st.burst || this.reload) this.inBurst = false; else this.fireGun(true); }
       if (atk && this.st.arch === "flame") this.flameTick();
+      else if (atk && this.st.melee?.saw) { if (now >= (this.meleeReady || 0)) this.melee(); }
       else {
         this.stopFlame();
         if (atk && this.st.auto && this.st.mag) this.fireGun(true);
@@ -594,6 +619,9 @@ export const Arsenal = {
     this.updateReload(dt, now);
     this.updateArc();
     this.updateDeployGhost();
+    this.updateLasers();
+    const flying = this.kind === "boomerang" && !(this.inv?.[this.sl]?.a > 0); // boomerang en l'air : la main est vide
+    if (!!this.me.hideHeld !== flying) { this.me.hideHeld = flying; this.me.refreshHeld(); }
     this.updatePickupUi();
     this.updateProjectiles(dt);
   },
@@ -680,18 +708,27 @@ export const Arsenal = {
     const projs = this.room.state.projs;
     projs.onAdd((pr, id) => {
       const mesh = makeProjMesh(pr.kind); mesh.position.set(pr.x, pr.y, pr.z); this.scene.add(mesh);
-      const o = { mesh, kind: pr.kind, srv: new THREE.Vector3(pr.x, pr.y, pr.z), v: new THREE.Vector3(pr.vx, pr.vy, pr.vz), t: 0, trail: 0, snd: 0 };
+      const o = { mesh, kind: pr.kind, srv: new THREE.Vector3(pr.x, pr.y, pr.z), v: new THREE.Vector3(pr.vx, pr.vy, pr.vz), t: 0, trail: 0, snd: 0, own: pr.own || "" };
       pr.onChange(() => { o.srv.set(pr.x, pr.y, pr.z); o.v.set(pr.vx, pr.vy, pr.vz); if (pr.kind === "c4" && Math.abs(pr.vx) + Math.abs(pr.vy) + Math.abs(pr.vz) < 1e-3) o.stuck = true; });
       this.projMeshes.set(id, o);
       const s = this.spatial(o.srv);
       if (pr.kind === "chicken") audio.play("cluck", s);
       if (pr.kind === "rocket") audio.play("rocketLaunch", s);
+      if (pr.kind === "harpoon") audio.play("harpoon", s);
     });
     projs.onRemove((_pr, id) => {
       const o = this.projMeshes.get(id); if (!o) return;
       o.mesh.removeFromParent(); o.mesh.traverse(m => { if (m.isMesh && m.userData.own) { m.geometry.dispose(); } });
+      if (o.ropeLine) { o.ropeLine.removeFromParent(); o.ropeLine.geometry.dispose(); }
       this.projMeshes.delete(id);
     });
+  },
+  /** Corde du harpon : du canon du tireur jusqu'au harpon. */
+  rope(o) {
+    const shooter = o.own === this.sid ? null : this.remotes.get(o.own); if (o.own !== this.sid && !shooter) return;
+    const from = o.own === this.sid ? this.muzzle() : shooter.char.muzzleWorld(new THREE.Vector3());
+    if (!o.ropeLine) { o.ropeLine = new THREE.Line(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(6), 3)), ROPE_MAT()); o.ropeLine.frustumCulled = false; this.scene.add(o.ropeLine); }
+    const P = o.ropeLine.geometry.attributes.position; P.setXYZ(0, from.x, from.y, from.z); P.setXYZ(1, o.mesh.position.x, o.mesh.position.y, o.mesh.position.z); P.needsUpdate = true;
   },
   updateProjectiles(dt) {
     for (const o of this.projMeshes.values()) {
@@ -709,6 +746,9 @@ export const Arsenal = {
       if (o.kind === "chicken" && m.userData.wings) { const a = Math.sin(o.t * 28) * 0.9; m.userData.wings[0].rotation.z = a; m.userData.wings[1].rotation.z = -a; o.snd -= dt; if (o.snd <= 0) { o.snd = 0.7 + Math.random(); audio.play("cluck", { ...this.spatial(m.position), vol: this.spatial(m.position).vol * 0.6 }); } }
       if (o.kind === "rocket") { o.trail -= dt; if (o.trail <= 0) { o.trail = 0.025; this.fx.trail(m.position); } }
       if (o.kind === "zrocket") { o.trail -= dt; if (o.trail <= 0) { o.trail = 0.03; this.fx.trail(m.position); this.fx.sparks(m.position.clone().setY(m.position.y - 0.5), 2, 0x7aff3a, 1.5); } }
+      if (o.kind === "boomerang") { m.rotation.y += dt * 22; o.snd -= dt; if (o.snd <= 0) { o.snd = 0.5; audio.play("boomerang", this.spatial(m.position)); } }
+      if (o.kind === "sticky" || o.kind === "healnade") { m.rotation.x += dt * 8; m.rotation.z += dt * 5; if (m.userData.led) m.userData.led.visible = (performance.now() / 180 | 0) % 2 === 0; }
+      if (o.kind === "harpoon" && o.own) { if (o.v.lengthSq() > 0.01) m.lookAt(tmpU.copy(m.position).add(o.v)); this.rope(o); }
       if (o.kind === "acid") { m.rotation.x += dt * 5; m.rotation.y += dt * 3; o.trail -= dt; if (o.trail <= 0) { o.trail = 0.04; this.fx.sparks(m.position, 1, 0x9aff3a, 0.6); } } // gouttes d'acide
     }
   },
@@ -746,7 +786,8 @@ export const Arsenal = {
   disposeArsenal() {
     this.stopFlame(); this.cancelCharge();
     document.body.ondragover = document.body.ondrop = null; document.body.classList.remove("inv-dragging", "inv-drop-out"); // quitter avec l'inventaire ouvert
-    for (const o of this.projMeshes.values()) o.mesh.removeFromParent(); this.projMeshes.clear();
+    for (const o of this.projMeshes.values()) { o.mesh.removeFromParent(); o.ropeLine?.removeFromParent(); } this.projMeshes.clear();
+    for (const L of this.lasers?.values() || []) { L.line.removeFromParent(); L.dot.removeFromParent(); L.line.geometry.dispose(); } this.lasers?.clear();
     for (const el of this.pickLabels.values()) el.remove(); this.pickLabels.clear(); this.pickShown = [];
     for (const g of this.glints.values()) g.removeFromParent(); this.glints.clear();
     for (const r of this.remotes.values()) { r.flameSnd?.stop(); r.flameSnd = null; }
@@ -797,6 +838,10 @@ function makeProjMesh(kind) {
     case "meat": { add(new THREE.SphereGeometry(0.13, 10, 8).scale(1.3, 0.7, 1), pm(0x9a2a2a, { roughness: 0.5 })); add(new THREE.CylinderGeometry(0.02, 0.02, 0.32, 6).rotateZ(Math.PI / 2), pm(0xe8e0c8)); break; }
     case "c4": { add(new THREE.BoxGeometry(0.2, 0.07, 0.13), pm(0xc8b890, { roughness: 0.8 })); add(new THREE.BoxGeometry(0.21, 0.02, 0.03), pm(0x2a2a2a), 0, 0.04, 0); const led = add(new THREE.SphereGeometry(0.018, 6, 5), new THREE.MeshBasicMaterial({ color: 0xff2020 }), 0.06, 0.05, 0.03); g.userData.led = led; break; }
     case "zarrow": case "rarrow": { add(new THREE.CylinderGeometry(0.009, 0.009, 0.62, 5).rotateX(Math.PI / 2), pm(kind === "zarrow" ? 0xd8d0b8 : 0x4a3a2a)); add(new THREE.ConeGeometry(0.022, 0.08, 5).rotateX(Math.PI / 2), pm(0x3a4a2a), 0, 0, 0.34); for (let i = 0; i < 3; i++) { const f = add(new THREE.BoxGeometry(0.004, 0.05, 0.1), pm(0x2a3a1a), 0, 0, -0.27); f.rotation.z = i * 2.09; } break; }
+    case "boomerang": { const a = add(new THREE.BoxGeometry(0.06, 0.016, 0.34), pm(0x8a5a2a)); a.position.x = -0.08; a.rotation.y = -0.65; const b = add(new THREE.BoxGeometry(0.06, 0.016, 0.34), pm(0x8a5a2a)); b.position.x = 0.08; b.rotation.y = 0.65; add(new THREE.BoxGeometry(0.06, 0.018, 0.04), pm(0xc8282c), 0, 0, -0.08); break; }
+    case "harpoon": { add(new THREE.CylinderGeometry(0.01, 0.01, 0.7, 6).rotateX(Math.PI / 2), pm(0x9aa3ab, { metalness: 0.8 })); add(new THREE.ConeGeometry(0.03, 0.12, 6).rotateX(Math.PI / 2), pm(0x7a8088, { metalness: 0.9 }), 0, 0, 0.4); for (const s of [-1, 1]) { const f = add(new THREE.BoxGeometry(0.006, 0.05, 0.06), pm(0x7a8088), s * 0.02, 0, 0.3); f.rotation.y = s * 0.5; } break; }
+    case "sticky": { add(new THREE.SphereGeometry(0.075, 12, 10), new THREE.MeshStandardMaterial({ color: 0x5aff6a, roughness: 0.25, emissive: 0x1a8a2a, emissiveIntensity: 0.9 })); add(new THREE.TorusGeometry(0.076, 0.012, 6, 16).rotateX(Math.PI / 2), pm(0x6b7078, { metalness: 0.85 })); g.userData.led = add(new THREE.SphereGeometry(0.02, 6, 5), new THREE.MeshBasicMaterial({ color: 0xff2a2a }), 0, 0.08, 0); break; }
+    case "healnade": { add(new THREE.CylinderGeometry(0.045, 0.045, 0.16, 12), pm(0xf2f2ee)); add(new THREE.CylinderGeometry(0.047, 0.047, 0.045, 12), pm(0x3ad87a)); g.userData.led = add(new THREE.SphereGeometry(0.018, 6, 5), new THREE.MeshBasicMaterial({ color: 0x5aff8a }), 0, 0.1, 0); break; }
     case "acid": { // boule d'acide d'un cracheur : glaire verte lumineuse
       add(new THREE.IcosahedronGeometry(0.11, 1), new THREE.MeshBasicMaterial({ color: 0x9aff3a }));
       add(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshBasicMaterial({ color: 0x6aff2a, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -818,6 +863,10 @@ function makeProjMesh(kind) {
   return g;
 }
 
+const SHARED_MAT = {};
+const LASER_MAT = () => SHARED_MAT.laser ||= new THREE.LineBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.55, depthWrite: false });
+const ROPE_MAT = () => SHARED_MAT.rope ||= new THREE.LineBasicMaterial({ color: 0xc8b48a });
+const LASER_DOT = () => SHARED_MAT.dot ||= (() => { const c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d"), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, "rgba(255,90,80,1)"); gr.addColorStop(0.35, "rgba(255,30,20,0.8)"); gr.addColorStop(1, "rgba(255,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); const t = new THREE.CanvasTexture(c); return new THREE.SpriteMaterial({ map: t, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true }); })();
 /** Rayon contre le corps d'un joueur (cylindre + tête), comme sur le serveur. Retourne la distance ou null. */
 function rayVsBody(o, d, root, state) {
   const p = root.position;
