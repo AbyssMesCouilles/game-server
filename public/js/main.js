@@ -36,6 +36,7 @@ import { compileOffscreen, warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
 import { startWebGPU, hideWebGPU } from "./renderPath.js";
 import { setGfxProvider, gpuClock } from "./gfxpanel.js";
+import { gpuPace } from "./gpuPace.js";
 import { cacheGet, cachePut } from "./diskcache.js";
 import { BANNERS, TAGS, PRAR_COL, PRAR_NAME, bannerStyle, tagHtml, pfpHtml, shrinkImage, initSpotify, spotifyAvailable, spotifyLinked, spotifyStatus, setLocalCover, linkSpotify, unlinkSpotify, esc as pesc } from "./profile.js";
 
@@ -54,6 +55,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 // une compilation de shaders et attendait qu'elle finisse (mesuré : 340 ms d'image figée au salon)
 renderer.capabilities.getMaxAnisotropy();
 gpu.api = gpuApiOf(renderer.getContext()); // moteur réellement utilisé (DirectX 11, Vulkan, OpenGL…)
+gpuPace.attach(renderer.getContext());
 const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.05, 500);
 
 /** Mode performance (petits PC) : moins de pixels, pas d'ombres ni d'anticrénelage, moins de particules et de décor
@@ -1993,7 +1995,7 @@ addEventListener("mouseup", () => { if (lobbyDrag.on) { lobbyDrag.on = false; do
 // ---------- Souris capturée / clavier ----------
 // ?debug dans l'adresse : joue sans capture de la souris (tests) et expose window.__dbg
 const DEBUG = new URLSearchParams(location.search).has("debug");
-if (DEBUG) window.__dbg = { makeItem, renderer, audio, seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, get range() { return range; }, get lobbyChar() { return lobbyChar; }, get postfx() { return postfx; }, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
+if (DEBUG) window.__dbg = { makeItem, renderer, audio, gpuPace, seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, get range() { return range; }, get lobbyChar() { return lobbyChar; }, get postfx() { return postfx; }, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
   // photo « vue drone » d'une carte (outil de dev : envoyée au serveur local qui l'enregistre en JPEG)
   async drone(id, variant = null) {
     const M = await loadMapData(id, variant), w = getWorld(renderer, M), sc = w.scene, half = M.half || 40;
@@ -2208,35 +2210,63 @@ function currentCap() {
 // (Avant : l'approche finale enchaînait des dizaines de milliers de messages par seconde ; chaque message crée un
 //  objet du navigateur, et le ramasse-miettes du navigateur bloquait ensuite le jeu 4 à 5 ms, plusieurs fois par
 //  seconde → images en retard et 1 % low à ~170 pour un plafond de 360.)
+// Dans les deux cas, l'intervalle s'allonge si la carte graphique ne suit pas (gpuPace.js) : une image de plus ne
+// ferait que grossir sa file d'attente, et la file pleine fige tout pendant 20 à 50 ms.
 // Jamais de rattrapage : après une image en retard, la suivante attend au moins 85 % de l'intervalle (avant : deux
 // images collées après chaque retard, ce qui se voit et tire le 1 % low vers le bas).
+// Une image dessinée doit aussi être PRISE par le navigateur avant qu'on dessine la suivante, sinon elle n'est jamais
+// montrée (mesuré : 28 % d'images perdues avec les effets avancés, pour un compteur parfait à 360). Le
+// requestAnimationFrame demandé après chaque image sert de signal. Attention : un requestAnimationFrame qui ne
+// s'accompagne d'aucun dessin fait attendre le navigateur un rafraîchissement d'écran entier (mesuré : trous de 17 ms) ;
+// on n'en demande donc que juste après un dessin (signal) ou pour dessiner dedans (illimité).
 const tick = new MessageChannel();
 tick.port1.onmessage = () => { spinning = false; pace(); };
-let frameDue = 0, frameCap = -1, rafOn = false, sleepT = 0, sleepAt = 0, spinning = false, timerLate = 1.2;
+/** Intervalle voulu entre deux images (ms) ; 0 : une image à chaque requestAnimationFrame. */
+function frameInterval() { const cap = currentCap(); return Math.max(cap ? 1000 / cap : 0, gpuPace.iv); }
+let frameDue = 0, frameCap = -1, rafId = 0, sleepT = 0, sleepAt = 0, spinning = false, timerLate = 1.2;
+let rafDraws = false, shown = true, gate = 0; // rAF qui dessine ou simple signal ; image précédente prise ; minuterie qui limite l'attente du signal
+let missRate = 0, gateOff = 0; // écran plus lent que le plafond (navigateur avec VSync) : attendre le signal ne servirait qu'à ralentir
 const lateLog = new Float32Array(256), lateSort = new Float32Array(256); let lateN = 0;
 function driveFrames() {
-  if (rafOn || sleepT || spinning) return;
+  if ((rafId && rafDraws) || sleepT || spinning || gate) return;
   if (document.hidden) { sleepT = setTimeout(hiddenFrame, 1000 / 15); return; } // onglet caché : pas de requestAnimationFrame
-  if (!currentCap()) { rafOn = true; requestAnimationFrame(rafFrame); return; }
-  pace();
+  if (frameInterval()) return pace();
+  const now = performance.now();
+  if (!gpuPace.ready(now)) { sleepAt = now + 1; sleepT = setTimeout(wake, 1); return; }
+  askFrame(true);
 }
-function rafFrame() { rafOn = false; if (!currentCap() && !document.hidden) loop(performance.now()); driveFrames(); }
-function hiddenFrame() { sleepT = 0; loop(performance.now()); driveFrames(); }
+function askFrame(draws) { rafDraws = draws; shown = draws; if (!rafId) rafId = requestAnimationFrame(rafFrame); }
+function rafFrame() {
+  rafId = 0; shown = true;
+  if (rafDraws) { rafDraws = false; try { loop(performance.now()); } finally { driveFrames(); } return; }
+  // la suite passe par un message : elle s'exécute après l'envoi de l'image à l'écran (dessinée ici, elle la remplacerait)
+  if (gate) { clearTimeout(gate); gate = 0; yieldThenPace(); }
+}
+// onglet qui passe au second plan : le requestAnimationFrame en attente ne viendra pas, la minuterie prend le relais
+document.addEventListener("visibilitychange", () => { if (document.hidden && rafId) { cancelAnimationFrame(rafId); rafId = 0; rafDraws = false; shown = true; if (gate) { clearTimeout(gate); gate = 0; } driveFrames(); } });
+function hiddenFrame() { sleepT = 0; try { loop(performance.now()); } finally { driveFrames(); } }
 function yieldThenPace() { spinning = true; tick.port2.postMessage(0); } // rend la main au navigateur (affichage de l'image, réseau, souris)
+function gateEnd() { gate = 0; yieldThenPace(); }
 function pace() {
-  const cap = currentCap();
-  if (!cap || document.hidden) return driveFrames();
-  const iv = 1000 / cap, margin = Math.min(3, Math.max(0.8, timerLate + 0.25));
+  const cap = currentCap(), iv = frameInterval();
+  if (!iv || document.hidden) return driveFrames();
+  const margin = Math.min(3, Math.max(0.8, timerLate + 0.25));
   let now = performance.now();
   if (cap !== frameCap || frameDue - now > iv * 1.5) { frameCap = cap; frameDue = now; }
   const wait = frameDue - now;
   const sleep = Math.floor(wait - margin); // le navigateur compte les délais en millisecondes entières
   if (sleep >= 1) { sleepAt = now + sleep; sleepT = setTimeout(wake, sleep); return; }
+  // image précédente pas encore prise : on rend la main au lieu d'attendre activement (attente limitée)
+  if (!shown && now > gateOff && now < frameDue + iv * 0.4) { gate = setTimeout(gateEnd, Math.max(1, Math.ceil(frameDue + iv * 0.4 - now))); return; }
   if (timerLate > 2) timerLate = Math.max(2, timerLate - 0.002); // marge gonflée par un incident (et plus aucun réveil pour la corriger) : elle redescend
   if (wait > 0) { const end = frameDue - 0.01; while (now < end) now = performance.now(); } // dernière ligne droite : moins de ~2 ms
+  if (!gpuPace.ready(now)) { sleepAt = now + 1; sleepT = setTimeout(wake, 1); return; } // file de la carte pleine : on la laisse se vider
   frameDue = Math.max(frameDue + iv, now + iv * 0.85);
-  loop(now);
-  yieldThenPace();
+  if (now > gateOff) {
+    missRate += ((shown ? 0 : 1) - missRate) * 0.02; gpuPace.missed = !shown;
+    if (missRate > 0.45) { gateOff = now + 5000; missRate = 0.2; }
+  }
+  try { loop(now); } finally { askFrame(false); pace(); } // prépare la suivante (dormir, ou attendre que celle-ci soit prise)
 }
 function wake() {
   sleepT = 0;
@@ -2281,7 +2311,7 @@ addEventListener("proto:bench", startBench);
 function loop(now) {
   const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
   if (film) { hideWebGPU(); if (state !== "lobby") leaveFilm(); return; }
-  gpuClock.begin(); // temps GPU (seulement quand les paramètres graphiques sont ouverts)
+  gpuPace.tick(now, frameMs, currentCap()); gpuPace.begin(now); // la carte graphique suit-elle ? (sinon l'intervalle s'allonge)
   if (state === "game" && game) {
     const t0 = settings.showFrameTime ? performance.now() : 0;
     if (!game.compiling) { game.update(dt); game.render(); } // (shaders de la carte encore en compilation parallèle : on attend)
@@ -2321,7 +2351,7 @@ function loop(now) {
     postfx.draw(renderer, lobby.scene, camera);
     if (preview) camera.clearViewOffset();
   }
-  gpuClock.end();
+  gpuPace.end();
   const capNow = currentCap();
   // résolution dynamique (en partie seulement) : vise ~60 images/s minimum sans toucher au reste des réglages
   if (state === "game" && settings.dynRes !== false) {

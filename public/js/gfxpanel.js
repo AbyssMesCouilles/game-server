@@ -3,28 +3,18 @@
 // (compteurs de Windows, comme le Gestionnaire des tâches) ; dans le navigateur, elle est estimée (réglages + ressources).
 import { QUALITY, GFX } from "./settings.js";
 import { isDesktop, gpu } from "./platform.js";
+import { gpuPace } from "./gpuPace.js";
 
 const P = { renderer: null, scene: () => null, cpu: () => "" };
 /** main.js fournit le moteur de rendu, la scène affichée et le texte du processeur. */
 export function setGfxProvider(p) { Object.assign(P, p); }
 
-// ---------- Temps GPU par image (EXT_disjoint_timer_query_webgl2), seulement pendant que le panneau est ouvert ----------
+// ---------- Temps GPU par image : mesuré en permanence pour régler la cadence (gpuPace.js) ----------
 export const gpuClock = {
-  on: false, ms: 0, n: 0, ext: undefined, q: [], cur: null,
-  begin() {
-    if (gpu.api === "WebGPU") { this.ms = this.n = 0; return; }
-    if (!this.on || !P.renderer || this.ext === null) return;
-    const gl = P.renderer.getContext();
-    if (this.ext === undefined) this.ext = gl.getExtension("EXT_disjoint_timer_query_webgl2") || null;
-    if (!this.ext) return;
-    while (this.q.length && gl.getQueryParameter(this.q[0], gl.QUERY_RESULT_AVAILABLE)) {
-      const q = this.q.shift();
-      if (!gl.getParameter(this.ext.GPU_DISJOINT_EXT)) { const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; this.ms = this.n++ ? this.ms * 0.92 + ms * 0.08 : ms; }
-      gl.deleteQuery(q);
-    }
-    if (this.q.length < 6) { this.cur = gl.createQuery(); gl.beginQuery(this.ext.TIME_ELAPSED_EXT, this.cur); }
-  },
-  end() { if (!this.cur) return; P.renderer.getContext().endQuery(this.ext.TIME_ELAPSED_EXT); this.q.push(this.cur); this.cur = null; },
+  on: false,
+  get ms() { return gpu.api === "WebGPU" ? 0 : gpuPace.ms; },
+  get n() { return gpu.api === "WebGPU" ? 0 : gpuPace.n; },
+  get ext() { return gpuPace.ext; },
 };
 
 // ---------- Carte graphique ----------

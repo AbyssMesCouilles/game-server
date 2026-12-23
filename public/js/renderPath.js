@@ -1,6 +1,7 @@
 // Le contexte WebGL reste disponible pour les vignettes, les cinématiques et le
 // secours immédiat. Le canevas WebGPU n'intercepte jamais les entrées.
 import { gpu } from "./platform.js";
+import { gpuPace } from "./gpuPace.js";
 import { darkBounds } from "./power.js";
 
 let engine, base, report, blocked, trial, notice;
@@ -69,6 +70,7 @@ export function drawWebGPU(renderer, scene, camera, fx) {
     if (!seen.has(scene)) hideWebGPU();
     engine.lastSun = scene.userData.fx?.sun;
     engine.draw(renderer, scene, camera, fx);
+    gpuPace.follow(engine.ready());
     if (!seen.has(scene)) {
       // Garder le rendu classique jusqu'à la première soumission terminée.
       const current = engine;
