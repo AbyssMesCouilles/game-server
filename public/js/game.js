@@ -29,6 +29,7 @@ import MX from "../../shared/modes.js";
 import { buildCarAlarms } from "./caralarms.js";
 import { MapEvents } from "./mapevents.js";
 import { buildSecret } from "./secret.js";
+import { TagLayer, nameLines } from "./tags.js";
 import { buildFlying } from "./flying.js";
 import { Forklifts } from "./forklift.js";
 const SP_R = new THREE.Vector3(), SP_D = new THREE.Vector3(), SP_O = new THREE.Vector3(), SP_Q = new THREE.Quaternion();
@@ -63,9 +64,13 @@ function skipHidden(force) { if (this.visible) UMW.call(this, force); }
 
 // Les impacts successifs utilisent exactement les mêmes images clés.
 const hitFrames = { opacity: [1, 0], transform: ["scale(1.3)", "scale(1)"] };
+/** Classe de l'invite : écrite seulement si elle change (réécrite à chaque image, elle réveille le style de la page). */
+const promptClass = (p, c) => { if (p.className !== c) p.className = c; };
+
 export class PlaygroundGame {
   constructor({ renderer, camera, room, mySessionId }) {
     this.renderer = renderer; this.camera = camera; this.room = room; this.sid = mySessionId;
+    this.viewWidth = innerWidth; this.viewHeight = innerHeight;
     const world = getWorld(renderer); performance.mark("g:world");
     this.world = world; this.scene = world.scene; this.gravK = room.state.mutator === 'moon' ? 0.42 : room.state.mutator === 'heavy' ? 1.65 : world.map?.theme?.gravity ?? 1; // faible gravité (Lune)
     for (const id of world.props.keys()) world.setProp(id, true);
@@ -107,6 +112,7 @@ export class PlaygroundGame {
     this.v1 = new THREE.Vector3(); this.v2 = new THREE.Vector3(); this.v3 = new THREE.Vector3();
 
     const $ = id => document.getElementById(id);
+    this.tagLayer = new TagLayer(renderer, $("nametags")); // pseudos et noms des objets au sol
     this.dom = {
       hp: $("hpBar"), hpLag: $("hpLag"), hpText: $("hpText"), hpRow: $("hpRow"), sh: $("shBar"), shText: $("shText"), shRow: $("shRow"), ar: $("arBar"), arText: $("arText"), arRow: $("arRow"), jetCd: $("jetCd"), jetTxt: $("jetTxt"), jetFill: document.querySelector("#jetCd .jet-fill"), jetKey: $("jetKey"), st: $("stBar"), stWrap: document.querySelector(".stat-bar.st"),
       players: $("hudPlayers"), cross: $("crosshair"), hit: $("hitmarker"), feed: $("killfeed"), tags: $("nametags"),
@@ -387,18 +393,20 @@ export class PlaygroundGame {
       const r = { state: p, char: new Character(p.skin), target: new THREE.Vector3(p.x, p.y, p.z), ry: p.ry, emoteSeq: p.emoteSeq, punchSeq: p.punchSeq,
         stepDist: 0, last: new THREE.Vector3(p.x, p.y, p.z), prevAnim: p.anim };
       r.char.root.position.copy(r.target); r.char.root.updateMatrixWorld = skipHidden; this.scene.add(r.char.root); r.char.setVest(p.ar > 0, p.ar > 0); r.char.setBag(p.bag); r.jetSeq = p.jet;
-      r.tag = document.createElement("div"); r.tag.className = "nametag";
-      r.tag.innerHTML = `<div class="nt-name"></div><div class="nt-sh"><div></div></div><div class="nt-hp"><div></div></div>`; r.tag.querySelector(".nt-name").textContent = p.name;
-      this.dom.tags.appendChild(r.tag);
+      r.tag = this.tagLayer.add(); r.tagSpot = false;
+      const paintTag = r.paintTag = () => {
+        const mine = this.myTeam();
+        r.tag.text(nameLines(p.name, p.team < 0 ? "" : p.team === mine ? "ally" : mine >= 0 ? "enemy" : "", r.tagSpot));
+        r.tag.setBars(Math.max(0, Math.min(1, p.hp / (p.mhp || 100))), Math.max(0, Math.min(1, p.sh / 100)), !!p.adr);
+      };
+      paintTag();
       resetMotion(r, p, performance.now());
-      const hpBar = r.tag.querySelector(".nt-hp > div"), shBar = r.tag.querySelector(".nt-sh");
       p.onChange(() => {
         addMotion(r, p, performance.now());
         r.target.set(p.x, p.y, p.z); r.ry = p.ry;
         if (r.char.healing !== p.healing) r.char.setHealing(p.healing);
         if ((p.ar > 0) !== !!r.char.vestConfirmed) r.char.setVest(p.ar > 0, p.ar > 0);
         if (p.bag !== r.char.bagId) r.char.setBag(p.bag);
-        r.tag.classList.toggle("ally", p.team >= 0 && p.team === this.myTeam()); r.tag.classList.toggle("enemy", p.team >= 0 && this.myTeam() >= 0 && p.team !== this.myTeam());
         r.isSpec = !!p.spec;
         r.char.setPeek((p.lean || 0) / 10);
         if (!!p.skate !== !!r.skating) { r.skating = !!p.skate; r.char.setSkate(r.skating); } // skate des autres joueurs
@@ -422,13 +430,12 @@ export class PlaygroundGame {
         r.char.setLean(p.anim === "sprint" ? 0.14 : p.anim === "run" ? 0.06 : 0, 0);
         if (r.hp !== p.hp || r.mhp !== p.mhp) {
           r.hp = p.hp; r.mhp = p.mhp;
-          hpBar.style.width = Math.min(100, p.hp / (p.mhp || 100) * 100) + "%";
           if (p.hp < (r.faceHp ?? p.hp) && p.hp > 0) r.char.setMood?.("pain", 0.7); r.faceHp = p.hp; // grimace quand il est touché
         }
-        if (!!p.adr !== !!r.char.adrenOn) { r.char.setAdren(p.adr); r.tag.classList.toggle("adren", !!p.adr); }
+        if (!!p.adr !== !!r.char.adrenOn) { r.char.setAdren(p.adr); }
         if (!!p.roid !== !!r.char.roidOn) r.char.setRoid?.(p.roid);
-        if (r.sh !== p.sh) {
-          r.sh = p.sh; shBar.style.display = p.sh > 0 ? "" : "none"; shBar.firstChild.style.width = p.sh + "%";
+        if (r.tagHp !== p.hp || r.tagMhp !== p.mhp || r.tagSh !== p.sh || r.tagAdr !== p.adr || r.tagTeam !== p.team || r.tagMine !== this.myTeam() || r.tagName !== p.name) {
+          r.tagHp = p.hp; r.tagMhp = p.mhp; r.tagSh = p.sh; r.tagAdr = p.adr; r.tagTeam = p.team; r.tagMine = this.myTeam(); r.tagName = p.name; paintTag();
         }
       });
       this.remotes.set(sid, r); this.updatePlayerCount();
@@ -612,9 +619,11 @@ export class PlaygroundGame {
     if (at) { p.y += zombie ? 0.4 : 2.1; p.project(this.camera); }
     if (zombie && (!at || p.z > 1 || p.z < -1 || Math.abs(p.x) > 0.95 || Math.abs(p.y) > 0.85)) p.set(0.06, 0.1, 0);
     if (p.z > 1) return;
-    const pool = this.damagePool ||= [];
+    const px = (p.x * 0.5 + 0.5) * innerWidth + (Math.random() - 0.5) * 30, py = (-p.y * 0.5 + 0.5) * innerHeight;
+    if (this.tagLayer.numbers && Number.isInteger(amount) && amount >= 0) { this.tagLayer.numbers.add(amount, head ? 2 : amount >= 40 ? 1 : 0, px, py); return; }
+    const pool = this.damagePool ||= []; // textes, et moteur WebGPU
     const el = pool.pop() || document.createElement("div"); el.className = "dmgnum" + (head ? " head" : "") + (amount >= 40 ? " big" : "");
-    el.textContent = amount; el.style.left = `${(p.x * 0.5 + 0.5) * innerWidth + (Math.random() - 0.5) * 30}px`; el.style.top = `${(-p.y * 0.5 + 0.5) * innerHeight}px`;
+    el.textContent = amount; el.style.left = `${px}px`; el.style.top = `${py}px`;
     this.dom.tags.appendChild(el); setTimeout(() => { el.remove(); if (pool.length < 64) pool.push(el); }, settings.uiAnim === false ? 350 : 900);
   }
 
@@ -1735,11 +1744,12 @@ export class PlaygroundGame {
       // hors de l'écran : on ne calcule pas le squelette (gros gain de FPS)
       sphere.center.set(root.position.x, root.position.y + 1, root.position.z);
       const visible = ragging || this.frustum.intersectsSphere(sphere);
-      root.visible = visible; r.char.faceNear = visible && root.position.distanceToSquared(this.camera.position) < 196;
+      const d2 = root.position.distanceToSquared(this.camera.position);
+      root.visible = visible; r.char.faceNear = visible && d2 < 196;
       // mode performance : les joueurs lointains sont animés une image sur deux (le temps est cumulé, rien ne ralentit)
       r.accDt = (r.accDt || 0) + dt; r.accMove = (r.accMove || 0) + moved;
       // joueurs lointains animés moins souvent (le temps est cumulé : rien ne ralentit) : 1 image sur 2 au-delà de 25 m, 1 sur 3 au-delà de 45 m
-      const d2 = root.position.distanceToSquared(this.camera.position), every = ragging ? 1 : d2 > 2025 ? 3 : d2 > 625 ? 2 : 1, far = every > 1;
+      const every = ragging ? 1 : d2 > 2025 ? 3 : d2 > 625 ? 2 : 1, far = every > 1;
       r.char.lod = d2 > 400; // à plus de 20 m : doigts figés (invisibles à cette distance)
       const scheduled = (this.frame + (r.idx ??= Math.floor(Math.random() * 15))) % every === 0;
       if (visible ? !far || (scheduled && r.accDt >= 1 / 72) : r.accDt >= 0.25) {
@@ -1768,14 +1778,13 @@ export class PlaygroundGame {
       }
       if (r.isSpec || r.state.loading) { root.visible = false; } // spectateur ou joueur encore en chargement : invisible
       const prone = r.state.anim === "prone" || r.state.anim === "pronemove"; // couché : pseudo invisible à toute distance
-      const spotted = (r.spotUntil || 0) > performance.now() && !r.state.dead && head.z < 1 && dist < 90; // repéré par un détecteur de mouvement : visible à travers les murs
-      if (r.tagSpot !== spotted) { r.tag.classList.toggle("spotted", spotted); r.tagSpot = spotted; }
+      const spotted = (r.spotUntil || 0) > now && !r.state.dead && head.z < 1 && dist < 90; // repéré par un détecteur de mouvement : visible à travers les murs
+      if (r.tagSpot !== spotted) { r.tagSpot = spotted; r.paintTag(); }
       const show = spotted || (this.caster && !r.isSpec && !r.state.dead && !r.state.loading && head.z < 1 && dist < 150) || (visible && !r.isSpec && !r.state.loading && !prone && head.z < 1 && dist < 45 && !r.state.dead && !smoked);
-      if (r.tagShown !== show) { r.tag.style.display = show ? "" : "none"; r.tagShown = show; }
+      r.tag.show(show);
       if (show) {
-        const tf = `translate(${((head.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px, ${((-head.y * 0.5 + 0.5) * innerHeight).toFixed(0)}px) translate(-50%, -100%)`, op = Math.max(0.35, 1 - dist / 45).toFixed(1);
-        if (tf !== r.tagTf) { r.tag.style.transform = tf; r.tagTf = tf; } // n'écrit dans la page que si ça change (moins de recalculs de style)
-        if (op !== r.tagOp) { r.tag.style.opacity = op; r.tagOp = op; }
+        const x = Math.round((head.x * .5 + .5) * this.viewWidth), y = Math.round((.5 - head.y * .5) * this.viewHeight);
+        r.tag.place(x, y, Math.round(Math.max(0.35, 1 - dist / 45) * 10) / 10);
       }
     }
   }
@@ -1792,9 +1801,10 @@ export class PlaygroundGame {
         o.speed = before.distanceTo(root.position) / Math.max(dt, 1e-3);
       }
       sphere.center.set(root.position.x, root.position.y + 1, root.position.z);
-      const vis = rag || this.frustum.intersectsSphere(sphere); root.visible = vis; o.char.faceNear = vis && root.position.distanceToSquared(this.camera.position) < 196;
+      const d2 = root.position.distanceToSquared(this.camera.position);
+      const vis = rag || this.frustum.intersectsSphere(sphere); root.visible = vis; o.char.faceNear = vis && d2 < 196;
       o.acc = (o.acc || 0) + dt;
-      const d2 = root.position.distanceToSquared(this.camera.position), every = rag ? 1 : d2 > 1600 ? 3 : d2 > 400 ? 2 : 1;
+      const every = rag ? 1 : d2 > 1600 ? 3 : d2 > 400 ? 2 : 1;
       if (o.act && !o.char.overlay && !o.state.dead) o.char.playEmote(o.act, o.walkAct); // les actions durent : on relance l'animation
       if (o.prop && vis) o.prop.update(dt);
       if (vis && (rag || (o.acc >= 1 / (every === 1 ? 120 : 60) && (this.frame + (o.idx ??= Math.floor(Math.random() * 3))) % every === 0))) { o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; }
@@ -1917,11 +1927,21 @@ export class PlaygroundGame {
     const sun = this.world.sun, sx = Math.round(pv.x / 2) * 2, sz = Math.round(pv.z / 2) * 2;
     sun.target.position.set(sx, 0, sz); sun.position.copy(sun.target.position).add(this.world.sunOffset);
     const rs = this.renderer.shadowMap; rs.autoUpdate = false;
-    // recalcul des ombres (≈ 20 % du travail de la carte graphique) : 1 image sur 2 dès 50 images/s, 1 sur 3 au-delà de 150 ;
-    // tout de suite si la zone d'ombre se décale (sinon l'ombre « saute »)
-    this.shadowSkip = (this.shadowSkip || 0) + 1; const moved = sx !== this.shadowX || sz !== this.shadowZ; this.shadowX = sx; this.shadowZ = sz;
-    if (moved) sun.shadow.staticDirty = true; // décor fixe à redessiner dans son cache (sinon il est seulement recopié)
-    if (moved || this.shadowSkip >= (this.dtAvg < 1 / 150 ? 3 : this.dtAvg < 1 / 50 ? 2 : 1)) { rs.needsUpdate = true; this.shadowSkip = 0; }
+    if (!sun.castShadow) return;
+    // Le niveau Haut garde la cadence adaptative historique. Un déplacement
+    // ou une destruction invalide immédiatement les ombres, quel que soit le plafond.
+    const moved = sx !== this.shadowX || sz !== this.shadowZ;
+    this.shadowX = sx; this.shadowZ = sz;
+    if (moved) sun.shadow.staticDirty = true;
+    this.shadowSkip = (this.shadowSkip || 0) + 1;
+    this.shadowTime = (this.shadowTime || 0) + dt;
+    const rate = this.shadowRate;
+    const due = rate > 0 ? this.shadowTime >= 1 / rate :
+      rate < 0 || this.shadowSkip >= (this.dtAvg < 1 / 150 ? 3 : this.dtAvg < 1 / 50 ? 2 : 1);
+    if (sun.shadow.staticDirty || due) {
+      rs.needsUpdate = true; this.shadowSkip = 0;
+      this.shadowTime = due && rate > 0 ? this.shadowTime % (1 / rate) : 0;
+    }
   }
 
   /** Coéquipiers (modes à équipes, Décharge) : portrait du skin, pseudo, PV, bouclier, état — dans un coin de l'écran. */
@@ -1950,7 +1970,10 @@ export class PlaygroundGame {
   updateHud(dt) {
     this.updateMates(dt);
     const stw = Math.round(this.stamina); if (stw !== this.lastSt) { this.lastSt = stw; this.dom.st.style.width = stw + "%"; } // écrit seulement si ça change
-    this.dom.stWrap.classList.toggle("exhausted", this.exhausted);
+    if (this.exhausted !== this.wasExhausted) {
+      this.wasExhausted = this.exhausted;
+      this.dom.stWrap.classList.toggle("exhausted", this.exhausted);
+    }
     const st = this.st, g = !!st.mag && st.arch !== "flame";
     const crossState=(this.aiming&&!g?1:0)|(g?2:0)|(st.pellets>1?4:0)|(this.scoped||this.invOpen?8:0);
     if (crossState!==this.crossState) {
@@ -1991,26 +2014,26 @@ export class PlaygroundGame {
     if (!liftHtml && !this.pickTarget && !this.nearDoor && !this.nearPanel && this.ladderCandidate()) liftHtml = `<kbd>${keyLabel(settings.binds.interact)}</kbd> S’accrocher à l’échelle`;
     const L = this.ledge, p = this.dom.prompt;
     if (liftHtml && !this.pickTarget && !this.mantle && !this.climb) { // ascenseur : avant l'invite « s'adosser » (parois de la cabine)
-      p.classList.remove("hidden", "tired");
+      promptClass(p, "climb-prompt");
       if (p._html !== liftHtml) { p._html = liftHtml; p.innerHTML = liftHtml; }
     } else if ((this.coverCand || this.cover) && !this.ledge && !this.nearLadder && !this.onLadder && !this.mantle && !this.dead && !this.prone) {
-      p.classList.remove("hidden", "tired");
+      promptClass(p, "climb-prompt");
       const html = this.cover ? (this.cover.low ? `<kbd>${keyLabel(settings.binds.aim)}</kbd> Se lever et viser` : `<kbd>${keyLabel(settings.binds.aim)}</kbd> Sortir et viser · <kbd>${keyLabel(settings.binds.left)}</kbd>/<kbd>${keyLabel(settings.binds.right)}</kbd> Changer de côté`) + ` · <kbd>${keyLabel(settings.binds.cover)}</kbd> Quitter` : `<kbd>${keyLabel(settings.binds.cover)}</kbd> ${this.coverCand.low ? "S'abriter (accroupi)" : "S'adosser (peek)"}`;
       if (p._html !== html) { p._html = html; p.innerHTML = html; }
     } else if ((this.nearLadder || this.onLadder) && !this.mantle && !this.dead) {
-      p.classList.remove("hidden", "tired");
+      promptClass(p, "climb-prompt");
       const html = this.onLadder ? `<kbd>${keyLabel(settings.binds.forward)}</kbd> Monter · <kbd>${keyLabel(settings.binds.back)}</kbd> Descendre · <kbd>${keyLabel(settings.binds.jump)}</kbd> Lâcher` : `<kbd>${keyLabel(settings.binds.forward)}</kbd> Monter à l'échelle`;
       if (p._html !== html) { p._html = html; p.innerHTML = html; }
     } else if (this.nearDoor && !this.pickTarget && !this.mantle && !this.climb) {
-      p.classList.remove("hidden", "tired");
+      promptClass(p, "climb-prompt");
       const html = `<kbd>${keyLabel(settings.binds.interact)}</kbd> ${this.nearDoor.col.disabled ? "Fermer la porte" : "Ouvrir la porte"} · <kbd>${keyLabel(settings.binds.kick)}</kbd> L'enfoncer`;
       if (p._html !== html) { p._html = html; p.innerHTML = html; }
     } else if (L && !this.climb && !this.mantle && !this.dead) {
-      p.classList.remove("hidden"); p.classList.toggle("tired", !L.ok);
+      promptClass(p, L.ok ? "climb-prompt" : "climb-prompt tired");
       const label = L.vault ? "Enjamber" : L.h <= VAULT_MAX ? "Monter" : "Escalader";
       const html = `<kbd>${keyLabel(settings.binds.jump)}</kbd> ${label}`;
       if (p._html !== html) { p._html = html; p.innerHTML = html; }
-    } else p.classList.add("hidden");
+    } else promptClass(p, "climb-prompt hidden");
     // adrénaline / patch régénérant : temps restant à côté de la vie
     if (this.adren && this.dom.adrT) { const s = Math.max(0, Math.ceil((this.adren.until - performance.now()) / 1000)); if (s !== this.adrShown) { this.adrShown = s; this.dom.adrT.textContent = `${this.adren.k >= 2 ? "⚡⚡" : "⚡"} ${s} s`; } }
     if (this.dom.regenT) { const s = Math.max(0, Math.ceil((this.regenUntil - performance.now()) / 1000)); if (s !== this.rgShown) { this.rgShown = s; this.dom.regenT.textContent = s ? `💚 ${s} s` : ""; this.dom.regenT.classList.toggle("hidden", !s); } }
@@ -2061,7 +2084,7 @@ export class PlaygroundGame {
     m.same = !!same; this.lastSent = m; this.room.send("state", this.room.state.wire === 1 ? wire.state(m) : [m.ts, m.x, m.y, m.z, m.ry, m.pitch, m.anim, m.lean]); // tableau : ~2× plus léger que l'objet
   }
 
-  render() { this.horde?.prepareRender(); syncBatches(); postfx.draw(this.renderer, this.scene, this.camera); }
+  render() { this.horde?.prepareRender(); syncBatches(this.scene); postfx.draw(this.renderer, this.scene, this.camera); this.tagLayer.draw(); }
 
   /** Retour visuel d'un tir qui touche un zombie (marqueur + chiffre de dégâts). */
   hitFeedback(head, amount, at, noNumber = false) {
@@ -2079,7 +2102,7 @@ export class PlaygroundGame {
     for (const el of this.mateEls?.values() || []) { clearTimeout(el._flash); el.remove(); }
     this.renderer.shadowMap.autoUpdate = true; // le lobby recalcule ses ombres normalement
     for (const [ev, fn] of Object.entries(this.handlers)) window.removeEventListener(ev, fn);
-    this.danceStop?.(); for (const r of this.remotes.values()) { r.danceStop?.(); r.char.dispose(); r.tag.remove(); }
+    this.danceStop?.(); for (const r of this.remotes.values()) { r.danceStop?.(); r.char.dispose(); r.tag.remove(); } this.tagLayer.dispose();
     this.disposeArsenal();
     for (const o of this.npcs?.values() || []) { o.char.dispose(); if (o.prop) { o.prop.dispose?.(); o.prop.root.removeFromParent(); o.prop.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); } } this.npcs?.clear();
     this.ambient?.dispose(); this.ambient = null; this.scene.userData.fx?.roof?.dispose();
@@ -2088,7 +2111,7 @@ export class PlaygroundGame {
     this.field.dispose(); this.pickups.clear();
     this.dom.healBar.classList.add("hidden");
     for (const el of [this.dom.hit, this.dom.vignette, this.dom.dmg]) el._pulse?.cancel();
-    this.dom.feed.innerHTML = ""; this.dom.death.classList.add("hidden"); this.dom.prompt.classList.add("hidden");
+    this.dom.feed.innerHTML = ""; this.dom.death.classList.add("hidden"); promptClass(this.dom.prompt, "climb-prompt hidden");
     this.dom.canvas.style.filter = ""; this.dom.vignette.style.opacity = "0";
     this.dom.healBar.classList.add("hidden"); this.dom.score.classList.add("hidden"); clearTimeout(this.scoreTimer);
     

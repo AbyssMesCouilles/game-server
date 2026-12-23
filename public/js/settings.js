@@ -31,21 +31,41 @@ export const LEVELS = [["low", "Basse"], ["medium", "Moyenne"], ["high", "Haute"
 export const GFX = {
   shadows:    { label: "Qualité des ombres", note: "taille de la carte d'ombres", off: true, v: { low: 512, medium: 1024, high: 2048, ultra: 4096 } },
   shadowDist: { label: "Distance des ombres", v: { low: 16, medium: 22, high: 28, ultra: 42 } },
+  shadowRate: { label: "Fréquence des ombres en partie", note: "30 Hz, 60 Hz, adaptative ou chaque image", v: { low: 30, medium: 60, high: 0, ultra: -1 } },
   view:       { label: "Distance d'affichage", note: "brouillard et décor lointain", v: { low: 0.6, medium: 0.8, high: 1, ultra: 1.35 } },
   res:        { label: "Netteté (résolution max.)", note: "Ultra : au-delà de la résolution de l'écran", v: { low: 0.75, medium: 0.9, high: 1, ultra: 1.5 } },
-  textures:   { label: "Textures des skins", v: { low: 256, medium: 256, high: 512, ultra: 512 } },
+  textures:   { label: "Textures des skins", note: "128 à 1 024 px, au prochain chargement", v: { low: 128, medium: 256, high: 512, ultra: 1024 } },
+  sky:        { label: "Netteté du ciel", note: "prochaine partie", v: { low: 64, medium: 128, high: 256, ultra: 512 } },
+  fxScale:    { label: "Définition des ombres de contact et reflets", note: "avec les effets avancés", v: { low: .25, medium: .375, high: .5, ultra: 1 } },
   effects:    { label: "Effets et particules", v: { low: 0, medium: 1, high: 1, ultra: 1 } },
   detail:     { label: "Détails du décor", note: "décor hors carte (prochaine partie)", v: { low: 0, medium: 1, high: 1, ultra: 1 } },
   anims:      { label: "Animations lointaines", note: "joueurs et ragdolls loin de toi", v: { low: 0, medium: 0, high: 1, ultra: 1 } },
 };
-export const gfxLevel = k => settings.perfMode ? (k === "shadows" ? "off" : "low") : (settings.gfx?.[k] || settings.quality || "high");
-export const gfx = k => { const l = gfxLevel(k); return l === "off" ? 0 : GFX[k].v[l] ?? GFX[k].v.high; };
+export function levelFor(v, k) {
+  if (!v.perfMode) return v.gfx?.[k] || v.quality || "high";
+  if (k === "shadows") return "off";
+  return k === "textures" && !v.ultraPerf ? "medium" : "low";
+}
+export const gfxLevel = k => levelFor(settings, k);
+export function valueFor(v, k) {
+  const level = levelFor(v, k);
+  return level === "off" ? 0 : GFX[k].v[level] ?? GFX[k].v.high;
+}
+export const gfx = k => valueFor(settings, k);
+export function renderRatio(v, width, height, dpr) {
+  const res = v.perfMode ? .6 : valueFor(v, "res");
+  const ratio = (res > 1 ? res : Math.min(dpr, res)) * (v.renderScale ?? 100) / 100;
+  return v.perfMode && v.ultraPerf ? Math.min(ratio, 960 / width, 540 / height) : ratio;
+}
+export const advanced = v => !v.perfMode && !!v.fxOn;
+export const postActive = v => advanced(v) && (v.fxFlare !== false || v.fxRays !== false ||
+  [v.fxAo, v.fxShadows, v.fxBloom, v.fxRefl].some(x => x !== "off"));
 export const FPS_CAPS = [60, 120, 144, 180, 240, 360, 0]; // 0 = illimité
 
 const DEFAULTS = {
   fullscreen: isDesktop, quality: "high", renderScale: 100, fov: 75, sensitivity: 50, aimSensitivity: 60, scopeSensitivity: 45, sprintMode: "hold", crouchMode: "hold", showFps: false, fpsRefresh: 500, showLow: false, showPing: false, showFrameTime: false, cameraShake: 100, fpsCap: 0, vsync: true,
   gfx: null, // niveaux détaillés (null = suivent le préréglage)
-  perfMode: false, muteUnfocused: true, heartbeat: true, dynRes: true, soundViz: false, hrtf: false, acoustics: true, announcer: true, jingles: true, carAlarms: true, mapEvents: true, chat: true,
+  perfMode: false, ultraPerf: false, muteUnfocused: true, heartbeat: true, dynRes: true, soundViz: false, hrtf: false, acoustics: true, announcer: true, jingles: true, carAlarms: true, mapEvents: true, chat: true,
   volMaster: 80, volSfx: 80, volMusic: 50,
   binds: { ...DEFAULT_BINDS },
   slotPrefs: {}, // catégorie d'arme -> emplacement réservé (0..4)

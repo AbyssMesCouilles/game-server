@@ -113,11 +113,36 @@ function drawPattern(g, S, sk, glow) {
   }
 }
 
+// Un seul couple de textures par motif et par résolution. Seuls les motifs
+// sans porteur sont évincés, dans l'ordre de leur dernière utilisation.
 const texCache = new Map();
+let cachedBytes = 0, budget = 16 * 1024 * 1024;
+function trimSkins() {
+  if (cachedBytes <= budget) return;
+  for (const [key, item] of texCache) {
+    if (item.refs) continue;
+    texCache.delete(key); cachedBytes -= item.bytes;
+    item.map.dispose(); item.emissiveMap?.dispose();
+    if (cachedBytes <= budget) break;
+  }
+}
+export function setSkinBudget(size) {
+  const ram = navigator.deviceMemory || 4;
+  const mib = size <= 128 ? 3 : size <= 256 ? 6 : ram <= 2 ? 8 : ram >= 8 ? 32 : 16;
+  budget = mib * 1024 * 1024;
+  trimSkins();
+}
+export function releaseSkinTextures(item) {
+  if (item && --item.refs === 0) trimSkins();
+}
 /** Textures d'un skin : couleur (motif × détails d'origine) et éventuellement émission (parties lumineuses). */
 export function skinTextures(sk, original, size = 512) {
   const key = sk.id + "|" + size;
-  if (texCache.has(key)) return texCache.get(key);
+  const hit = texCache.get(key);
+  if (hit) {
+    texCache.delete(key); texCache.set(key, hit);
+    hit.refs++; return hit;
+  }
   const cv = document.createElement("canvas"); cv.width = cv.height = size; const g = cv.getContext("2d");
   let gv = null, glow = null;
   if (sk.glow) { gv = document.createElement("canvas"); gv.width = gv.height = size; glow = gv.getContext("2d"); glow.fillStyle = "#000"; glow.fillRect(0, 0, size, size); }
@@ -129,7 +154,10 @@ export function skinTextures(sk, original, size = 512) {
   const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4;
   let emissiveMap = null;
   if (gv) { emissiveMap = new THREE.CanvasTexture(gv); emissiveMap.colorSpace = THREE.SRGBColorSpace; emissiveMap.flipY = false; }
-  const out = { map, emissiveMap }; texCache.set(key, out); return out;
+  const bytes = Math.ceil(size * size * 4 * (gv ? 2 : 1) * 4 / 3);
+  const out = { map, emissiveMap, bytes, refs: 1 };
+  texCache.set(key, out); cachedBytes += bytes; trimSkins();
+  return out;
 }
 
 /** Petite vignette du motif (pour la grille des skins du lobby). */

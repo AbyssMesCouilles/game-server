@@ -3,6 +3,7 @@
 // Le serveur décide qui conduit, valide chaque position et accroche / décroche le conteneur (voir shared/forklift.js).
 import * as THREE from "three";
 import F from "../../shared/forklift.js";
+import { fuse } from "./surface.js";
 
 const lerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 const MAT = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.3, ...o });
@@ -24,6 +25,7 @@ function forkliftModel() {
   const carriage = new THREE.Group(); g.add(carriage);
   part(carriage, B(1.1, 0.5, 0.08), dark, 0, 0.3, 1.55);
   for (const x of [-0.45, 0.45]) { part(carriage, B(0.12, 0.06, 1.6), steel, x, 0.03, 2.3); part(carriage, B(0.12, 0.5, 0.06), steel, x, 0.28, 1.52); }
+  fuse(carriage); fuse(g, [beacon]); // 28 pièces -> 3 dessins
   return { g, carriage, beacon };
 }
 /** Conteneur de 20 pieds (grand côté vers +z), tôle nervurée, portes au bout, passages de fourches en bas. */
@@ -39,7 +41,7 @@ function cargoModel(hex) {
   for (const s of [-1, 1]) { part(g, B(wid + 0.04, 0.12, 0.12), frame, 0, h - 0.06, s * (len / 2 - 0.06)); part(g, B(wid + 0.04, 0.12, 0.12), frame, 0, 0.06, s * (len / 2 - 0.06)); }
   for (const s of [-1, 1]) for (const z of [-0.7, 0.7]) part(g, B(0.02, 0.12, 0.36), dark, s * (wid / 2 + 0.005), 0.15, z); // passages de fourches
   for (const xx of [-0.3, 0.3]) part(g, B(0.04, h - 0.4, 0.04), dark, xx, h / 2, len / 2 + 0.02); // barres des portes
-  return g;
+  return fuse(g);
 }
 
 export class Forklifts {
@@ -117,6 +119,6 @@ export class Forklifts {
   }
   dispose() {
     const dyn = this.ctx.world.dynamic;
-    for (const X of [...this.v.values(), ...this.c.values()]) { X.g.removeFromParent(); X.g.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); }); for (const c of X.cols) { const i = dyn.indexOf(c); if (i >= 0) dyn.splice(i, 1); } }
+    for (const X of [...this.v.values(), ...this.c.values()]) { X.g.removeFromParent(); X.g.traverse(o => { o.geometry?.dispose(); if (o.material && !o.material.userData.shared) { o.material.map?.dispose(); o.material.dispose(); } }); for (const c of X.cols) { const i = dyn.indexOf(c); if (i >= 0) dyn.splice(i, 1); } }
   }
 }

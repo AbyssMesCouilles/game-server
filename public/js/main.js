@@ -1,15 +1,15 @@
 // Point d'entrée : rendu, enchaînement des écrans (splash → pseudo → lobby → partie), salons, menu Échap, stats.
 import * as THREE from "three";
-import { settings, onSettingsChange, saveSettings, QUALITY, gfx, gfxLevel, keyLabel } from "./settings.js";
+import { settings, onSettingsChange, saveSettings, QUALITY, gfx, gfxLevel, renderRatio, advanced, postActive, keyLabel } from "./settings.js";
 import { FrameWindow } from "./frameTiming.js";
 import { audio } from "./audio.js";
 import { net } from "./net.js";
-import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setLiteSkins } from "./character.js";
+import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setSkinSize } from "./character.js";
 import { BAGS, bagIcon, SKIN_STYLES, baseSkinId, skinStyleOf } from "./skins.js";
 import COATS from "../../shared/coats.json";
 import { Bench } from "./bench.js";
 import { preview as bakedImage } from "./previews.js";
-import { buildLobbyStage, loadMapData, prefetchMap, setLiteWorld, VARIANTS, getWorld, releaseWorld, loadTextureCache, loadWorldCache, setWorldDetail } from "./world.js"; // getWorld : aussi pour précharger la carte
+import { buildLobbyStage, loadMapData, prefetchMap, setLiteWorld, VARIANTS, getWorld, releaseWorld, releaseShadows, loadTextureCache, loadWorldCache, setWorldDetail } from "./world.js"; // getWorld : aussi pour précharger la carte
 // cache des images, sons, modèle et polices (service worker) : les menus se chargent depuis le disque
 if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !/[?&]nosw\b/.test(location.search)) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 // textures déjà enregistrées sur le disque : chargées dès le démarrage (en parallèle du reste)
@@ -48,7 +48,7 @@ const tabShown = k => !$("tab-" + k).classList.contains("hidden"); // onglet du 
 // ---------- Rendu ----------
 const canvas = $("scene");
 // L'antialiasing se choisit à la création du contexte (changer la qualité Basse/Moyenne ↔ Haute s'applique au redémarrage)
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !settings.perfMode && (settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa), powerPreference: "high-performance", stencil: false });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !postActive(settings) && !settings.perfMode && (settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa), powerPreference: "high-performance", stencil: false });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -59,34 +59,51 @@ gpu.api = gpuApiOf(renderer.getContext()); // moteur réellement utilisé (Direc
 gpuPace.attach(renderer.getContext());
 const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.05, 500);
 
-/** Mode performance (petits PC) : moins de pixels, pas d'ombres ni d'anticrénelage, moins de particules et de décor
- *  hors carte, animations des joueurs lointains allégées. Rien d'utile au jeu n'est retiré (murs, buissons, brouillard identiques). */
-const PERF = { shadows: 0, pixelRatio: 0.6, aa: false };
+// setPixelRatio redimensionne déjà le canevas. Ne pas le réallouer à chaque réglage.
+const viewport = new THREE.Vector2();
 setGfxProvider({ renderer, scene: () => state === "game" ? game?.scene : lobby?.scene }); // paramètres : mémoire vidéo, temps GPU
 let dynScale = 1, dynSlow = 0, dynFast = 0; // résolution dynamique : baisse un peu quand les images ralentissent, remonte ensuite
 function applyUiAnim() { document.body.classList.toggle("no-anim", settings.uiAnim === false); }
 applyUiAnim(); onSettingsChange(k => { if (k === "uiAnim") applyUiAnim(); });
 function applyGraphics() {
-  const q = { shadows: gfx("shadows"), pixelRatio: settings.perfMode ? PERF.pixelRatio : gfx("res") };
-  setLiteSkins(gfx("textures") < 512); setLiteWorld(!gfx("detail"));
-  const detailOn = !!settings.fxOn && !!settings.fxDetail; setWorldDetail(detailOn); game?.world.setDetail?.(detailOn); // modèles détaillés (en direct)
-  if (game) { game.fx.lite = !gfx("effects"); if (game.horde) game.horde.gore.lite = game.fx.lite; game.perf = !gfx("anims"); }
-  renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio, q.pixelRatio > 1 ? q.pixelRatio : 0), q.pixelRatio) * settings.renderScale / 100 * (settings.dynRes === false ? 1 : dynScale));
-  renderer.setSize(innerWidth, innerHeight, false);
+  const shadows = gfx("shadows"), tiny = settings.perfMode && settings.ultraPerf;
+  document.body.classList.toggle("tiny-gpu", tiny);
+  setSkinSize(gfx("textures")); setLiteWorld(!gfx("detail"), tiny ? 0 : gfx("sky"));
+  const detailOn = advanced(settings) && !!settings.fxDetail;
+  setWorldDetail(detailOn); game?.world.setDetail?.(detailOn);
+  if (game) { game.shadowRate = gfx("shadowRate"); game.fx.lite = !gfx("effects"); if (game.horde) game.horde.gore.lite = game.fx.lite; game.perf = !gfx("anims"); }
+  const ratio = renderRatio(settings, innerWidth, innerHeight, devicePixelRatio) * (settings.dynRes === false ? 1 : dynScale);
+  renderer.getSize(viewport);
+  if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+  if (viewport.x !== innerWidth || viewport.y !== innerHeight) renderer.setSize(innerWidth, innerHeight, false);
+  viewport.set(innerWidth, innerHeight);
+  if (game) { game.viewWidth = viewport.x; game.viewHeight = viewport.y; }
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   const setShadow = light => {
     if (!light) return;
-    light.castShadow = q.shadows > 0;
-    if (q.shadows && light.shadow.mapSize.x !== q.shadows) { light.shadow.mapSize.set(q.shadows, q.shadows); light.shadow.map?.dispose(); light.shadow.map = null; }
+    light.castShadow = shadows > 0;
+    if (!shadows || light.shadow.mapSize.x !== shadows) {
+      releaseShadows(light);
+      if (shadows) light.shadow.mapSize.set(shadows, shadows);
+    }
   };
   const benchW = bench?.active ? bench.world : null; // test de performance : ses réglages s'appliquent au monde du test
-  setShadow(game?.world.sun || benchW?.sun); setShadow(lobby?.key);
-  if (game?.world.sun || benchW?.sun) { const c = (game?.world.sun || benchW.sun).shadow.camera, e = gfx("shadowDist"); if (c.right !== e) { c.left = c.bottom = -e; c.right = c.top = e; c.updateProjectionMatrix(); } }
+  const sun = game?.world.sun || benchW?.sun;
+  setShadow(sun); setShadow(lobby?.key);
+  if (game || benchW) releaseShadows(lobby?.key);
+  if (sun) {
+    const c = sun.shadow.camera, e = gfx("shadowDist");
+    if (c.right !== e) {
+      sun.shadow.staticDirty = true;
+      c.left = c.bottom = -e; c.right = c.top = e; c.updateProjectionMatrix();
+    }
+  }
   // distance d'affichage : brouillard et plan lointain de la caméra
   const fog = game?.scene?.fog || benchW?.scene?.fog; if (fog) { fog.userData ??= {}; fog.userData.far0 ??= fog.far; fog.userData.near0 ??= fog.near; const k = gfx("view"); fog.far = fog.userData.far0 * k; fog.near = Math.min(fog.userData.near0 * k, fog.far * 0.6); camera.far = Math.max(120, fog.far + 30); camera.updateProjectionMatrix(); }
   show("perf", settings.showFps || settings.showLow || settings.showPing || settings.showFrameTime);
   // effets avancés (occlusion ambiante, halo) : chaîne créée seulement s'ils sont activés, à la taille de l'écran
-  postfx.configure(renderer, settings, innerWidth, innerHeight, !settings.perfMode && (settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa));
+  postfx.configure(renderer, { ...settings, fxScale: gfx("fxScale") }, innerWidth, innerHeight, !settings.perfMode && (settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa));
+  gpuPace.direct = !postfx.active && !benchW && gpu.launcher?.api !== "webgpu";
 }
 addEventListener("resize", applyGraphics);
 onSettingsChange(k => {
@@ -108,7 +125,8 @@ onSettingsChange(k => {
     chooseGpu(settings.gfxApi).then(() => toast(`Moteur graphique : ${label} au prochain lancement.`, "info", { timeout: 10000, actions: [{ label: "Redémarrer", cls: "accent", onClick: () => window.__TAURI__?.core?.invoke?.("restart_app") }] })).catch(e => toast("Moteur graphique : " + e, "error"));
   }
   if (k === "fullscreen") setFullscreen(settings.fullscreen);
-  applyGraphics(); if (k === "binds") game?.renderHints();
+  if (!k || ["gfx","quality","dynRes","renderScale","perfMode","ultraPerf","aa","fpsCap","lobbyFps"].includes(k) || k.startsWith("fx")) applyGraphics();
+  if (k === "binds") game?.renderHints();
   if (k === "slotPrefs") try { game?.room.send("inv:prefs", settings.slotPrefs || {}); } catch {} // emplacements préférés pris en compte tout de suite
 });
 // Plein écran : F11 bascule, et on garde le réglage synchronisé si le navigateur quitte le plein écran
@@ -164,12 +182,12 @@ function launchStep(label, percent) {
   await Promise.all([loadMapData(), loadCharacterAssets(p => launchStep("Chargement des personnages", 8 + Math.round(p * 42)))]);
   launchStep("Préparation du salon", 55);
   lobby = buildLobbyStage();
-  lobbyChar = new Character(); lobbyChar.blinks = true; lobbyChar.root.position.y = .12; lobbyChar.root.rotation.y = -0.35; lobby.scene.add(lobbyChar.root);
   applyGraphics();
+  lobbyChar = new Character(); lobbyChar.cacheLobbyPose(); lobbyChar.blinks = true; lobbyChar.root.position.y = .12; lobbyChar.root.rotation.y = -0.35; lobby.scene.add(lobbyChar.root);
   // shaders du salon compilés en parallèle pendant la connexion (avant : ~135 ms d'image figée au premier affichage)
   const lobbyShaders = postfx.compileAsync(renderer, lobby.scene, camera).catch(() => {});
   // Construire les variantes pendant la connexion, avant le premier clic.
-  const variants = warmVariants(renderer, lobby.scene, camera, true);
+  const variants = settings.perfMode && settings.ultraPerf ? null : warmVariants(renderer, lobby.scene, camera, true);
   // connexion au serveur PENDANT le chargement : sauvegarde et cosmétiques déjà appliqués quand on arrive au salon
   launchStep("Recherche du serveur", 72);
   await serverPick; renderServerChip();
@@ -523,6 +541,8 @@ function stopLobbyPreview() {
 }
 function enterLobby() {
   stopLobbyPreview();
+  if (gpuPace.sampling) gpuPace.resetSampling(performance.now());
+  idleElapsed = 1 / 480;
   state = "lobby"; show("lobby"); show("hud", false); document.body.classList.remove("menu-open", "ingame"); show("musicBtn"); paintMusicBtn();
   audio.stopAmbience(); audio.startMusic();
   net.setStatus("lobby"); try { net.social?.send("me:get"); } catch {}
@@ -956,7 +976,7 @@ function previewCosmetic(cat, id) {
 function updateCosPreview(dt) {
   if (!lobbyFx) return;
   if (cosPrev) { cosPrev.t -= dt; const p = lobbyChar.backWorld?.() || lobbyChar.root.position.clone().setY(1.2); lobbyFx.jetFlame(p, cosPrev.id === "none" ? undefined : cosPrev.id); if (cosPrev.t <= 0) cosPrev = null; }
-  lobbyFx.update(dt); syncBatches();
+  lobbyFx.update(dt); syncBatches(lobby.scene);
 }
 // ---------- Activité du salon : stand de tir ----------
 let range = null;
@@ -1092,7 +1112,7 @@ async function prepareMenu() {
   const jobs = Array.from($("shopGrid").querySelectorAll("img[data-portrait],img[data-ld]"),
     img => bakedImage(img.dataset.portrait || img.dataset.ld,img.dataset.portrait ? "png" : "jpg"));
   await Promise.race([Promise.all(jobs), new Promise(resolve=>setTimeout(resolve,120))]);
-  if (state !== "splash") return;
+  if (state !== "splash" || (settings.perfMode && settings.ultraPerf)) return;
   const panels = [$("lobby"),document.querySelector(".contracts-col")];
   for (const el of panels) { el.inert = true; el.classList.add("prepare-layout"); }
   try {
@@ -1869,9 +1889,11 @@ function syncMyLabel() {
   if (myLabel._h !== html) { myLabel._h = html; myLabel.innerHTML = html; }
 }
 const labelPosition=new THREE.Vector3();
+const labelMembers = [];
 function updateLobbyLabels() {
   const v=labelPosition, showLabels=state==="lobby" && !$("tab-play").classList.contains("hidden");
-  const all = [...lobbyMembers.values()];
+  const all = labelMembers; all.length = 0;
+  for (const member of lobbyMembers.values()) all.push(member);
   if (myLabel && lobbyChar) { myLm.char = lobbyChar; all.push(myLm); }
   for (const lm of all) {
     if (lm.self && !myLabel.dataset.on) { if (lm.label.style.display !== "none") lm.label.style.display = "none"; lm.vis = false; continue; }
@@ -1879,7 +1901,7 @@ function updateLobbyLabels() {
     const vis = showLabels && v.z < 1;
     if (lm.vis !== vis || (vis && lm.label.style.display === "none")) { lm.vis = vis; lm.label.style.display = vis ? "" : "none"; } if (!vis) continue;
     // déplacement par transform (sans recalcul de mise en page), écrit seulement si ça bouge d'au moins un demi-pixel
-    const x = Math.round((v.x * 0.5 + 0.5) * innerWidth * 2) / 2, y = Math.round((-v.y * 0.5 + 0.5) * innerHeight * 2) / 2;
+    const x = Math.round((v.x * 0.5 + 0.5) * viewport.x * 2) / 2, y = Math.round((-v.y * 0.5 + 0.5) * viewport.y * 2) / 2;
     if (x !== lm.lx || y !== lm.ly) { lm.lx = x; lm.ly = y; lm.label.style.left = "0"; lm.label.style.top = "0"; lm.label.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -100%)`; }
   }
 }
@@ -2102,7 +2124,7 @@ $("pgOptions").addEventListener("click", e => {
   audio.play("click"); saveSettings("pg"); renderPgOptions();
 });
 
-function teardownGame() { game?.dispose(); game = null; $("killNotice").classList.remove("show"); if (document.pointerLockElement) document.exitPointerLock(); }
+function teardownGame() { releaseShadows(game?.world?.sun); game?.dispose(); game = null; $("killNotice").classList.remove("show"); if (document.pointerLockElement) document.exitPointerLock(); }
 function exitGameToLobby() { try { teardownGame(); } catch (e) { console.error(e); game = null; } closePanel(true); enterLobby(); }
 async function leaveGame() {
   if (state !== "game") return;
@@ -2113,6 +2135,7 @@ async function leaveGame() {
 
 // ---------- Lobby : tourner son personnage en le faisant glisser ----------
 const lobbyDrag = { on: false, rot: -0.35, v: 0, x: 0, t: 0 };
+let idleElapsed = 0;
 const lobbyGrabbable = el => el === canvas || (el && !el.closest("button, input, select, a, .panel, .card, .skin, .quest, .seg, #escPanel, #settings, #modsScreen, [data-tab], .tab-body > *"));
 canvas.parentElement.addEventListener("mousedown", e => {
   if (state !== "lobby" || range?.active || e.button !== 0 || !lobbyGrabbable(e.target)) return;
@@ -2371,7 +2394,7 @@ function driveFrames() {
 function askFrame(draws) { rafDraws = draws; shown = draws; if (!rafId) rafId = requestAnimationFrame(rafFrame); }
 function rafFrame() {
   rafId = 0; shown = true;
-  if (rafDraws) { rafDraws = false; try { loop(performance.now()); } finally { driveFrames(); } return; }
+  if (rafDraws) { rafDraws = false; try { loop(gpuPace.hold()); } finally { driveFrames(); } return; }
   // la suite passe par un message : elle s'exécute après l'envoi de l'image à l'écran (dessinée ici, elle la remplacerait)
   if (gate) { clearTimeout(gate); gate = 0; yieldThenPace(); }
 }
@@ -2452,6 +2475,7 @@ function loop(now) {
   }
   else if (bench?.active) bench.frame(dt, frameMs); // test de performance (parcours dans la Ville)
   else if (lobby && range?.active) {
+    lobby.key.shadow.autoUpdate = true; idleElapsed = 0;
     range.update(dt); lobbyChar.update(dt); for (const lm of lobbyMembers.values()) { lm.char.root.visible=true; lm.char.update(dt); } updateLobbyLabels();
     postfx.draw(renderer, lobby.scene, camera);
   }
@@ -2461,31 +2485,46 @@ function loop(now) {
     lobbyChar.root.rotation.y = lobbyDrag.rot;
     // Lobby : personnage en idle, caméra qui respire légèrement, emote de temps en temps
     const t = now / 1000;
-    lobbyChar.update(dt); updateShowcase(dt); updateCosPreview(dt);
+    // La caméra, l'éclairage et l'affichage continuent à chaque image.
+    // Seuls le squelette immobile et son ombre peuvent partager une pose.
+    const tab = document.body.dataset.tab;
+    const idle = state === "lobby" && !lobbyMembers.size && !lobbyDrag.on && Math.abs(lobbyDrag.v) < .001 &&
+      !lobbyChar.emoting && !lobbyDance && !cosPrev && !showcase && tab === "play" && gpu.api !== "WebGPU";
+    idleElapsed += dt;
+    const poseChanged = !idle || idleElapsed >= 1 / 480;
+    if (poseChanged) { lobbyChar.update(idleElapsed); idleElapsed = 0; }
+    lobby.key.shadow.autoUpdate = !idle;
+    if (poseChanged) lobby.key.shadow.needsUpdate = true;
+    updateShowcase(dt); updateCosPreview(dt);
     if (lobbyDance && !lobbyChar.emoting) { lobbyDance(); lobbyDance = null; }
-    const showParty=document.body.dataset.tab==="play" || !document.body.dataset.tab;
+    const showParty=tab==="play" || !tab;
     for (const lm of lobbyMembers.values()) {
       lm.char.root.visible=showParty;
       if(showParty || lm.char.emoting)lm.char.update(dt);
     }
-    updateLobbyLabels();
+    if (poseChanged) updateLobbyLabels();
     lobby.ring.material.color.setHSL(0.11, 0.85, 0.5 + 0.08 * Math.sin(t * 2));
-    const narrow = innerWidth < 900;
-    const lockerEmote = document.body.dataset.tab === "skins" && lockCat === "emotes";
-    const shopEmote = document.body.dataset.tab === "shop" && shopSel?.type === "emote";
+    const narrow = viewport.x < 900;
+    const lockerEmote = tab === "skins" && lockCat === "emotes";
+    const shopEmote = tab === "shop" && shopSel?.type === "emote";
     const preview = lockerEmote || shopEmote;
     // Décentrer le rendu dans l'espace libre entre les panneaux sans tourner le personnage.
-    const shift = lockerEmote ? Math.min(660, innerWidth * .54) / 2 + 21
-      : shopEmote ? (Math.min(560, innerWidth * .44) - 270) / 2 : 0;
-    const room = innerWidth - (lockerEmote ? 2 * shift : 2 * shift + 610);
-    const distance = preview ? Math.max(4.6, 3.6 * innerHeight / Math.max(320, room)) : 4.6;
+    const shift = lockerEmote ? Math.min(660, viewport.x * .54) / 2 + 21
+      : shopEmote ? (Math.min(560, viewport.x * .44) - 270) / 2 : 0;
+    const room = viewport.x - (lockerEmote ? 2 * shift : 2 * shift + 610);
+    const distance = preview ? Math.max(4.6, 3.6 * viewport.y / Math.max(320, room)) : 4.6;
     camera.position.set((narrow ? 0 : -0.6) + Math.sin(t * 0.25) * 0.08, 1.35 + Math.sin(t * 0.4) * 0.03, distance);
     camera.lookAt(preview || narrow ? 0 : -0.2, preview ? 1.19 : 1.0, 0);
     lobby.fill.intensity = preview ? 1.75 : .6;
     camera.rotation.z = 0;
     if (camera.fov !== 40) { camera.fov = 40; camera.updateProjectionMatrix(); }
-    if (preview) camera.setViewOffset(innerWidth, innerHeight, -shift, 0, innerWidth, innerHeight);
-    postfx.draw(renderer, lobby.scene, camera);
+    if (preview) camera.setViewOffset(viewport.x, viewport.y, -shift, 0, viewport.x, viewport.y);
+    if (poseChanged) postfx.draw(renderer, lobby.scene, camera);
+    else {
+      lobbyChar.root.reusePose = true;
+      try { postfx.draw(renderer, lobby.scene, camera); }
+      finally { lobbyChar.root.reusePose = false; }
+    }
     if (preview) camera.clearViewOffset();
   }
   gpuPace.end();

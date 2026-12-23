@@ -3,6 +3,7 @@
 // sans lumière ni passe de rendu en plus, et sans coût quand aucune zone n'est coupée (un seul test par pixel).
 // Les voyants des tableaux et les effets transparents (flammes, flashs, fumées) restent visibles dans le noir.
 import * as THREE from "three";
+import { fuse } from "./surface.js";
 
 export const MAX_DARK = 8; // boîtes sombres à la fois (la base lunaire en compte 7)
 const DMIN = Array.from({ length: MAX_DARK }, () => new THREE.Vector4()), DMAX = Array.from({ length: MAX_DARK }, () => new THREE.Vector4());
@@ -80,6 +81,7 @@ export function buildPower(scene, MAP, lamps = []) {
     const lever = new THREE.Group(); lever.position.set(0.14, 0.02, 0.16); g.add(lever); box(red, 0.04, 0.16, 0.04, 0, 0.08, 0, lever); box(red, 0.09, 0.04, 0.05, 0, 0.16, 0.02, lever);
     // voyant : transparent (donc jamais assombri) — il reste visible dans le noir
     const led = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), new THREE.MeshBasicMaterial({ color: 0x3cff6a, transparent: true, opacity: 1 })); led.position.set(-0.16, -0.08, 0.125); g.add(led);
+    fuse(lever); fuse(g);
     const myLamps = lamps.filter(l => P.boxes.some(b => inside(b, l.light.position)));
     zones.set(P.id, { P, on: true, s: 0, seq: null, t: 0, lever, led, lamps: myLamps });
   }

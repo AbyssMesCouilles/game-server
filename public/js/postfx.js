@@ -13,10 +13,10 @@ import { generateMagicSquareNoise } from "three/addons/shaders/GTAOShader.js";
 
 // occlusion : [échantillons, rayon (m)] · ombres de contact : [pas, longueur (m)] · reflets : [pas]
 const AO = { low: [8, 0.35], medium: [12, 0.4], high: [16, 0.45], ultra: [24, 0.5] };
-const CS = { high: [12, 0.45], ultra: [20, 0.65] };
-const SSR = { high: [20], ultra: [32] };
+const CS = { low: [6, .28], medium: [9, .36], high: [12, 0.45], ultra: [20, 0.65] };
+const SSR = { low: [8], medium: [14], high: [20], ultra: [32] };
 // halo : force, seuil de nuit, seuil de jour (luminosité HDR à partir de laquelle ça brille ; le ciel de jour monte à ~2,9)
-const BLOOM = { high: [0.07, 0.9, 3.0], ultra: [0.1, 0.75, 2.6] };
+const BLOOM = { low: [.045, 1.1, 3.6], medium: [.06, 1., 3.3], high: [0.07, 0.9, 3.0], ultra: [0.1, 0.75, 2.6] };
 const MIPS = 5;
 
 const VERT = /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
@@ -29,6 +29,12 @@ varying vec2 vUv;
 uniform highp sampler2D tDepth;
 uniform mat4 proj, projInv;
 uniform float near, far;
+// Les passes réduites tombent entre quatre texels de profondeur.
+// Reprojeter au centre du texel réellement lu évite les bandes sur les pentes.
+vec2 depthCenter(vec2 uv) {
+  vec2 sz = vec2(textureSize(tDepth, 0));
+  return (floor(uv * sz) + .5) / sz;
+}
 float depthAt(vec2 uv) { return textureLod(tDepth, uv, 0.).x; }
 vec3 viewPos(vec2 uv, float d) { vec4 v = projInv * vec4(vec3(uv, d) * 2. - 1., 1.); return v.xyz / v.w; }
 float viewZ(vec2 uv) { return perspectiveDepthToViewZ(depthAt(uv), near, far); }
@@ -52,17 +58,25 @@ uniform float radius, fade;
 uniform vec3 sunView;
 uniform float csLen;
 void main() {
-  float d = depthAt(vUv);
+  vec2 uv0 = depthCenter(vUv); float d = depthAt(uv0);
   if (d >= 1.) { gl_FragColor = vec4(1., far, 0., 1.); return; }
-  vec3 P = viewPos(vUv, d), N = normalAt(vUv, P), V = normalize(-P);
+  vec3 P = viewPos(uv0, d);
+  float dist = -P.z;
+#if AO_SAMPLES > 0
+  if (dist >= max(fade, 40.)) { gl_FragColor = vec4(1., dist, 0., 1.); return; }
+#else
+  if (dist >= 40.) { gl_FragColor = vec4(1., dist, 0., 1.); return; }
+#endif
+  vec3 N = normalAt(uv0, P), V = normalize(-P);
   vec4 nz = texelFetch(tNoise, ivec2(mod(gl_FragCoord.xy, 5.)), 0);
-  float ao = 1., cs = 0., dist = -P.z, k = 1. - smoothstep(fade * .6, fade, dist);
+  float ao = 1., cs = 0., k = 1. - smoothstep(fade * .6, fade, dist);
 #if AO_SAMPLES > 0
   if (k > 0.) {
     vec3 rv = nz.xyz * 2. - 1., tg = normalize(vec3(rv.xy, 0.)), bt = vec3(-tg.y, tg.x, 0.);
     mat3 K = mat3(tg, bt, vec3(0., 0., 1.));
     const int DIRS = AO_SAMPLES < 30 ? 3 : 5;
     const int STEPS = (AO_SAMPLES + DIRS - 1) / DIRS;
+    vec2 stepUV = vec2(proj[0][0],proj[1][1]) * (.5 * radius / (dist * float(STEPS)));
     float occ = 0.;
     for (int i = 0; i < DIRS; ++i) {
       float a = float(i) / float(DIRS) * PI;
@@ -70,13 +84,15 @@ void main() {
       vec3 nis = normalize(N - sb * dot(N, sb)), tn = cross(nis, sb);
       vec2 ch = vec2(dot(V, tn), dot(V, -tn));
       for (int j = 0; j < STEPS; ++j) {
-        vec3 off = sd * radius * (float(j + 1) / float(STEPS));
+        vec2 delta = sd.xy * stepUV * float(j + 1);
         float f = 2. / float(j + 2);
-        vec2 u1 = toUv(P + off); vec3 s1 = viewPos(u1, depthAt(u1)) - P;
-        if (abs(s1.z) < 1.) ch.x += max(0., (dot(V, normalize(s1)) - ch.x) * f);
-        vec2 u2 = toUv(P - off); vec3 s2 = viewPos(u2, depthAt(u2)) - P;
-        if (abs(s2.z) < 1.) ch.y += max(0., (dot(V, normalize(s2)) - ch.y) * f);
+
+        vec2 u1 = depthCenter(uv0 + delta), u2 = depthCenter(uv0 - delta);
+        vec3 s1 = viewPos(u1, depthAt(u1)) - P, s2 = viewPos(u2, depthAt(u2)) - P;
+        if (!outside(u1) && abs(s1.z)<1. && dot(N,s1) > .0001) ch.x += max(0., (dot(V,normalize(s1))-ch.x)*f);
+        if (!outside(u2) && abs(s2.z)<1. && dot(N,s2) > .0001) ch.y += max(0., (dot(V,normalize(s2))-ch.y)*f);
       }
+      ch = clamp(ch, -1., 1.);
       vec2 sh = sqrt(max(vec2(0.), 1. - ch * ch));
       float nx = dot(nis, st), ny = dot(nis, V);
       occ += nx * .5 * (acos(ch.y) - acos(ch.x) + sh.x * ch.x - sh.y * ch.y) + ny * .5 * (2. - ch.x * ch.x - ch.y * ch.y);
@@ -134,9 +150,9 @@ vec2 ripple(vec2 p, float t) { // ronds de pluie : une goutte par case, à un in
   return (f - o * .5) / max(r, 1e-3) * w;
 }
 void main() {
-  float d = depthAt(vUv);
+  vec2 uv0 = depthCenter(vUv); float d = depthAt(uv0);
   if (d >= 1.) { gl_FragColor = vec4(0.); return; }
-  vec3 P = viewPos(vUv, d), N = normalAt(vUv, P);
+  vec3 P = viewPos(uv0, d), N = normalAt(uv0, P);
   vec3 W = (camWorld * vec4(P, 1.)).xyz, Nw = (camWorld * vec4(N, 0.)).xyz;
   float dist = -P.z, open = smoothstep(.75, .9, Nw.y) * (1. - smoothstep(fade * .6, fade, dist));
   vec2 ruv = (W.zx + roofHalf) / roofSize;
@@ -211,7 +227,15 @@ uniform sampler2D tSrc;
 uniform vec2 texel;
 vec3 s(float x, float y) { return textureLod(tSrc, vUv + vec2(x, y) * texel, 0.).rgb; }
 void main() {
-  gl_FragColor = vec4((s(-1., 1.) + s(1., 1.) + s(-1., -1.) + s(1., -1.) + (s(0., 1.) + s(-1., 0.) + s(1., 0.) + s(0., -1.)) * 2. + s(0., 0.) * 4.) / 16., 1.);
+  // Filtre 1-2-1 séparable. Regrouper les quatre texels par axe en
+  // deux lectures bilinéaires, y compris pour les dimensions impaires.
+  vec2 f = fract(vUv / texel - .5);
+  vec2 w = (.75 - .5 * f);
+  vec2 a = -(.25 * (1. - f)) / w - f;
+  vec2 b = 1. + .25 * f / (1. - w) - f;
+  vec3 top = mix(s(b.x,a.y), s(a.x,a.y), w.x);
+  vec3 bottom = mix(s(b.x,b.y), s(a.x,b.y), w.x);
+  gl_FragColor = vec4(mix(bottom,top,w.y),1.);
 }`;
 
 // Reflets d'objectif : images fantômes colorées à l'opposé des lumières vives, halo circulaire, traînées horizontales.
@@ -306,7 +330,7 @@ export const postfx = {
   /** Réglages (settings.fx…), taille et antialiasing : les cibles et shaders ne sont recréés que si besoin. */
   configure(renderer, s, w, h, aa) {
     const pick = (v, T, d) => (T[v ?? d] ? v ?? d : "off");
-    let c = s.fxOn ? { ao: pick(s.fxAo, AO, "medium"), cs: pick(s.fxShadows, CS, "high"), ssr: pick(s.fxRefl, SSR, "high"), bloom: pick(s.fxBloom, BLOOM, "high"), flare: s.fxFlare !== false, rays: s.fxRays !== false, aa: !!aa } : null;
+    let c = s.fxOn && !s.perfMode ? { ao: pick(s.fxAo, AO, "medium"), cs: pick(s.fxShadows, CS, "high"), ssr: pick(s.fxRefl, SSR, "high"), bloom: pick(s.fxBloom, BLOOM, "high"), flare: s.fxFlare !== false, rays: s.fxRays !== false, aa: aa ? 4 : 0, scale: s.fxScale ?? .5, compact: !!s.fxCompact } : null;
     // rien d'activé : pas de chaîne du tout (la scène va droit à l'écran, comme sans les effets avancés)
     if (c && c.ao === "off" && c.cs === "off" && c.ssr === "off" && c.bloom === "off" && !c.flare && !c.rays) c = null;
     const key = c ? JSON.stringify(c) : "";
@@ -321,11 +345,20 @@ export const postfx = {
   build(c) {
     this.noise = generateMagicSquareNoise();
     this.quad = new FullScreenQuad();
+    // Seuls les effets lumineux ont trois composantes positives sans alpha.
+    const rgb = this.renderer.extensions.has("EXT_color_buffer_float")
+      ? { format: THREE.RGBFormat, internalFormat: "R11F_G11F_B10F" } : {};
+    // R11G11B10 est facultatif avec MSAA. Garder le format 16 bits si le
+    // pilote ne prend pas en charge le nombre d'échantillons demandé.
+    const gl = this.renderer.getContext();
+    const compact = c.compact && rgb.format && (!c.aa ||
+      gl.getInternalformatParameter(gl.RENDERBUFFER, gl.R11F_G11F_B10F, gl.SAMPLES)?.includes(c.aa));
+    this.compact = !!compact;
     const t = this.t = {
-      scene: rt(2, 2, { samples: c.aa ? 4 : 0, depthBuffer: true, depthTexture: new THREE.DepthTexture(2, 2, THREE.FloatType) }),
+      scene: rt(2, 2, { ...(compact ? rgb : {}), samples: c.aa, depthBuffer: true, depthTexture: new THREE.DepthTexture(2, 2, THREE.FloatType) }),
       aoA: c.ao !== "off" || c.cs !== "off" ? rt(2, 2) : null, aoB: c.ao !== "off" || c.cs !== "off" ? rt(2, 2) : null,
-      ssr: c.ssr !== "off" ? rt(2, 2) : null, ssrB: c.ssr !== "off" ? rt(2, 2) : null, flare: c.flare ? rt(2, 2) : null, rays: c.rays ? rt(2, 2) : null,
-      mips: c.bloom !== "off" || c.flare ? Array.from({ length: MIPS }, () => rt(2, 2)) : null,
+      ssr: c.ssr !== "off" ? rt(2, 2) : null, ssrB: c.ssr !== "off" ? rt(2, 2) : null, flare: c.flare ? rt(2, 2, rgb) : null, rays: c.rays ? rt(2, 2, rgb) : null,
+      mips: c.bloom !== "off" || c.flare ? Array.from({ length: MIPS }, () => rt(2, 2, rgb)) : null,
     };
     const depth = { value: t.scene.depthTexture }, m = this.m = {};
     if (t.aoA) {
@@ -353,25 +386,25 @@ export const postfx = {
   resize(w, h) {
     if (w === this.w && h === this.h) return;
     this.w = w; this.h = h;
-    const t = this.t, hw = Math.ceil(w / 2), hh = Math.ceil(h / 2);
+    const t = this.t, hw = Math.ceil(w * this.cfg.scale), hh = Math.ceil(h * this.cfg.scale);
     t.scene.setSize(w, h); t.aoA?.setSize(hw, hh); t.aoB?.setSize(hw, hh); t.ssr?.setSize(hw, hh); t.ssrB?.setSize(hw, hh);
     t.flare?.setSize(Math.ceil(w / 4), Math.ceil(h / 4)); t.rays?.setSize(Math.ceil(w / 4), Math.ceil(h / 4));
     t.mips?.forEach((m, i) => m.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))));
   },
   /** Passe finale adaptée à la scène (avec ou sans sol mouillé / rayons) : compilée une fois par combinaison. */
   composite(renderer, wet, rays) {
+    const key = (wet ? 1 : 0) + (rays ? 2 : 0) + 4 * renderer.toneMapping;
+    const hit = this.comps.get(key);
+    if (hit && hit.outputSpace === renderer.outputColorSpace) return hit.material;
     const c = this.cfg, d = {};
     if (this.t.aoA) d.USE_AO = 1; if (wet) d.USE_SSR = 1; if (c.bloom !== "off") d.USE_BLOOM = 1; if (c.flare) d.USE_FLARE = 1; if (rays) d.USE_RAYS = 1;
     if (TONE[renderer.toneMapping]) d[TONE[renderer.toneMapping]] = 1;
     if (renderer.outputColorSpace === THREE.SRGBColorSpace) d.SRGB_TRANSFER = 1;
-    const k = Object.keys(d).join();
-    let m = this.comps.get(k);
-    if (!m) {
-      const t = this.t;
-      m = mat(COMPOSITE_FRAG, { tScene: { value: t.scene.texture }, tAO: { value: t.aoA?.texture }, tSSR: { value: t.ssrB?.texture }, tBloom: { value: t.mips?.[0].texture }, tFlare: { value: t.flare?.texture }, tRays: { value: t.rays?.texture },
-        aoK: { value: 1 }, csK: { value: 0.5 }, bloomK: { value: 0 }, sat: { value: 1 }, toneMappingExposure: { value: 1 } }, d);
-      this.comps.set(k, m);
-    }
+    hit?.material.dispose();
+    const t = this.t;
+    const m = mat(COMPOSITE_FRAG, { tScene: { value: t.scene.texture }, tAO: { value: t.aoA?.texture }, tSSR: { value: t.ssrB?.texture }, tBloom: { value: t.mips?.[0].texture }, tFlare: { value: t.flare?.texture }, tRays: { value: t.rays?.texture },
+      aoK: { value: 1 }, csK: { value: 0.5 }, bloomK: { value: 0 }, sat: { value: 1 }, toneMappingExposure: { value: 1 } }, d);
+    this.comps.set(key, { material: m, outputSpace: renderer.outputColorSpace });
     return m;
   },
   /** Cible où la scène est dessinée (les shaders de la scène se compilent pour elle) : l'image HDR des effets, ou l'écran. */
@@ -399,7 +432,8 @@ export const postfx = {
     const day = fog && 0.2126 * fog.color.r + 0.7152 * fog.color.g + 0.0722 * fog.color.b > 0.2;
     if (m.ao) {
       const u = m.ao.uniforms; u.fade.value = fade;
-      if (fx.sun) { _v.copy(fx.sun.position).sub(fx.sun.target.position).normalize().transformDirection(camera.matrixWorldInverse); u.sunView.value.copy(_v); }
+      if (!fx.sun) u.sunView.value.set(0,0,0);
+      else { _v.copy(fx.sun.position).sub(fx.sun.target.position).normalize().transformDirection(camera.matrixWorldInverse); u.sunView.value.copy(_v); }
       this.pass(renderer, m.ao, t.aoA);
       m.blur.uniforms.tSrc.value = t.aoA.texture; m.blur.uniforms.dir.value.set(1 / t.aoA.width, 0); this.pass(renderer, m.blur, t.aoB);
       m.blur.uniforms.tSrc.value = t.aoB.texture; m.blur.uniforms.dir.value.set(0, 1 / t.aoA.height); this.pass(renderer, m.blur, t.aoA);
@@ -442,7 +476,7 @@ export const postfx = {
     for (const v of Object.values(this.t)) (Array.isArray(v) ? v : [v]).forEach(r => r?.dispose());
     if (this.t.scene.depthTexture) this.t.scene.depthTexture.dispose();
     for (const x of Object.values(this.m)) x.dispose();
-    for (const x of this.comps.values()) x.dispose();
+    for (const x of this.comps.values()) x.material.dispose();
     this.comps.clear(); this.noise?.dispose(); this.quad?.dispose(); this.t = this.m = this.cfg = null; this.active = false;
   },
 };

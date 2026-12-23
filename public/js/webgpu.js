@@ -160,7 +160,7 @@ function materials(r, bounds) {
   };
 }
 
-// Ombres de contact à demi-résolution. Le rayon suit la direction du soleil
+// Ombres de contact à résolution réglable. Le rayon suit la direction du soleil
 // dans le repère de la caméra et s'arrête dès le premier obstacle proche.
 function contact(depth, camera, sun, [steps, distance]) {
   const inverse = uniform(camera.projectionMatrixInverse), proj = uniform(camera.projectionMatrix);
@@ -242,7 +242,7 @@ function effects(r, scene, camera, fx) {
     result = result.mul(ambient.r);
   }
   if (fx.contact && map.sun) {
-    const occlusion = reduced(contact(depth, camera, sun, fx.contact), 2);
+    const occlusion = reduced(contact(depth, camera, sun, fx.contact), 1 / fx.cfg.scale);
     result = result.mul(occlusion.r.mul(0.5).oneMinus());
   }
   if (fx.bloom || fx.cfg.flare) {

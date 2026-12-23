@@ -1,7 +1,7 @@
 // Paramètres graphiques, fenêtre de droite : carte graphique, mémoire vidéo du jeu AVANT et APRÈS les modifications en
 // attente (en direct, avant d'appliquer) et temps GPU mesuré par image. Sur PC, la mémoire vidéo est lue par le lanceur
 // (compteurs de Windows, comme le Gestionnaire des tâches) ; dans le navigateur, elle est estimée (réglages + ressources).
-import { QUALITY, GFX } from "./settings.js";
+import { QUALITY, renderRatio, valueFor as val, advanced, postActive } from "./settings.js";
 import { isDesktop, gpu } from "./platform.js";
 import { gpuPace } from "./gpuPace.js";
 
@@ -38,19 +38,19 @@ function adapter(r) {
 
 // ---------- Estimation de la mémoire vidéo selon les réglages ----------
 const MB = 1048576, GB = 1073741824;
-const lvl = (v, k) => v.perfMode ? (k === "shadows" ? "off" : "low") : (v.gfx?.[k] || v.quality || "high");
-const val = (v, k) => { const l = lvl(v, k); return l === "off" ? 0 : GFX[k].v[l] ?? GFX[k].v.high; };
+
 /** Parts qui dépendent des réglages (octets) : image à l'écran, effets avancés, ombres, textures des skins, modèles détaillés. */
 export function vramParts(v) {
-  const res = v.perfMode ? 0.6 : val(v, "res"), pr = Math.min(Math.max(devicePixelRatio, res > 1 ? res : 0), res) * (v.renderScale ?? 100) / 100;
+  const pr = renderRatio(v, innerWidth, innerHeight, devicePixelRatio);
   const px = innerWidth * innerHeight * pr * pr, aa = !v.perfMode && (v.aa ?? !!(QUALITY[v.quality] || QUALITY.high).aa), on = (k, d = "high") => (v[k] ?? d) !== "off";
   const sh = val(v, "shadows"), tex = val(v, "textures");
+  const fx = postActive(v), scale = val(v, "fxScale") ** 2;
   return {
-    screen: px * (aa ? 4 * 8 + 8 : 12), // couleur + profondeur (x4 avec l'anticrénelage) + image affichée
-    fx: v.fxOn ? px * ((aa ? 4 * 12 + 12 : 12) + (on("fxAo") || on("fxShadows") ? 4 : 0) + (on("fxRefl") ? 4 : 0) + (on("fxBloom") || v.fxFlare !== false ? 2.7 : 0) + (v.fxFlare !== false ? 0.5 : 0) + (v.fxRays !== false ? 0.5 : 0)) : 0,
-    shadows: sh ? sh * sh * 4 + 4 * MB : 0,
+    screen: px * (aa && !fx ? 4 * 8 + 8 : 12),
+    fx: fx ? px * ((v.fxCompact ? 8 : 12) * (aa ? 5 : 1) + (on("fxAo") || on("fxShadows") ? 16 * scale : 0) + (on("fxRefl") ? 16 * scale : 0) + (on("fxBloom") || v.fxFlare !== false ? 4/3 : 0) + (v.fxFlare !== false ? .25 : 0) + (v.fxRays !== false ? .25 : 0)) : 0,
+    shadows: sh * sh * 16, // cartes de profondeur et couleur, décor fixe et personnages
     skins: 28 * tex * tex * 4 * 4 / 3,
-    detail: v.fxOn && v.fxDetail ? 9 * MB : 0, // ~40 000 feuilles (matrices, couleurs) + jantes
+    detail: advanced(v) && v.fxDetail ? 9 * MB : 0, // ~40 000 feuilles (matrices, couleurs) + jantes
   };
 }
 const PART_LABEL = { screen: "Image et anticrénelage", fx: "Effets avancés", shadows: "Ombres", skins: "Textures des skins", detail: "Modèles détaillés", assets: "Décor, personnages, sons visuels" };

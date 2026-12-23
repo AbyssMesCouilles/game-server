@@ -43,7 +43,7 @@ export function buildDayCycle({ renderer, scene, sun, sunOffset, sky, skyScene, 
       if (renderer.shadowMap) renderer.shadowMap.needsUpdate = true;
     }
     skyT -= dt;
-    if (force || skyT <= 0) { skyT = 1.5; /* ciel recalculé toutes les 1,5 s */ arc(h > 0 ? phi / 0.5 : 1, day.elev, skyDir); if (h <= 0) skyDir.y = Math.min(skyDir.y, -0.08 - 0.3 * -h); u.sunPosition.value.copy(skyDir); u.rayleigh.value = sky0.ray + (3.2 - sky0.ray) * twi; u.turbidity.value = sky0.turb + (11 - sky0.turb) * twi; u.mieCoefficient.value = sky0.mie + 0.006 * twi; cubeCam.update(renderer, skyScene); }
+    if (force || skyT <= 0) { skyT = 1.5; /* ciel recalculé toutes les 1,5 s */ arc(h > 0 ? phi / 0.5 : 1, day.elev, skyDir); if (h <= 0) skyDir.y = Math.min(skyDir.y, -0.08 - 0.3 * -h); u.sunPosition.value.copy(skyDir); u.rayleigh.value = sky0.ray + (3.2 - sky0.ray) * twi; u.turbidity.value = sky0.turb + (11 - sky0.turb) * twi; u.mieCoefficient.value = sky0.mie + 0.006 * twi; if (cubeCam) cubeCam.update(renderer, skyScene); else scene.background.copy(scene.fog.color); }
   }
   apply(true);
   return {

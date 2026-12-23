@@ -30,9 +30,13 @@ void main() {
   #include <fog_fragment>
 }`;
 
-const ALL = new Set();
-/** À appeler une fois par image juste avant le rendu : recopie tous les lots de sprites dans leurs tampons. */
-export function syncBatches() { for (const b of ALL) if (b.mesh.parent && (b.live.length || b.mesh.visible)) b.sync(); }
+// Une ancienne carte ne doit rester ni dans la boucle du salon, ni retenue
+// par un registre global quand toutes les références à sa scène disparaissent.
+const batches = new WeakMap();
+export function syncBatches(scene) {
+  const active = batches.get(scene);
+  if (active) for (const b of active) if (b.mesh.parent && (b.live.length || b.mesh.visible)) b.sync();
+}
 /** Lot partagé d'une scène pour une texture, un mélange et le brouillard (décor, ciel). */
 export function batchFor(scene, map, blending = THREE.NormalBlending, fog = true, renderOrder = 0) {
   // décor lointain (ciel, fumées à l'horizon) : renderOrder -1, dessiné avant les effets proches (le lot est trié comme
@@ -62,13 +66,17 @@ export class SpriteBatch {
     this.mat.uniforms.map.value = map;
     this.mat.userData.spriteBatch = true;
     this.mesh = new THREE.Mesh(geo, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = renderOrder; this.mesh.matrixAutoUpdate = false;
-    scene.add(this.mesh); ALL.add(this);
+    this.group = batches.get(scene);
+    if (!this.group) batches.set(scene, this.group = new Set());
+    scene.add(this.mesh); this.group.add(this);
   }
   grow(cap) {
-    const old = this.cap ? [this.pos.array, this.sr.array, this.col.array] : null;
+    // Libérer les anciennes allocations WebGL avant de remplacer les attributs.
+    // sync réécrit toutes les entrées visibles juste après le redimensionnement.
+    if (this.cap) this.geo.dispose();
     this.cap = cap;
-    const mk = (n, prev) => { const a = new Float32Array(cap * n); if (prev) a.set(prev.subarray(0, Math.min(prev.length, a.length))); return new THREE.InstancedBufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage); };
-    this.pos = mk(3, old?.[0]); this.sr = mk(3, old?.[1]); this.col = mk(4, old?.[2]);
+    const mk = n => new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n).setUsage(THREE.DynamicDrawUsage);
+    this.pos = mk(3); this.sr = mk(3); this.col = mk(4);
     this.geo.setAttribute("iPos", this.pos); this.geo.setAttribute("iSR", this.sr); this.geo.setAttribute("iCol", this.col);
   }
   /** Nouveau sprite (couleur, opacité) : à manipuler comme un THREE.Sprite. */
@@ -84,12 +92,12 @@ export class SpriteBatch {
   remove(s, keep = false) {
     if (s.slot < 0) return;
     const last = this.live.pop(); if (last !== s) { this.live[s.slot] = last; last.slot = s.slot; }
-    s.slot = -1; if (!keep && this.free.length < 512) this.free.push(s);
+    s.slot = -1; if (!keep && this.free.length < 512) { s.root = null; this.free.push(s); }
   }
   /** Recopie les sprites visibles dans les tampons (une fois par image, avant le rendu). */
   sync() {
     const L = this.live; let n = 0;
-    if (L.length > this.cap) this.grow(Math.min(8192, Math.max(L.length, this.cap * 2)));
+    if (this.cap < 8192 && L.length > this.cap) this.grow(Math.min(8192, Math.max(L.length, this.cap * 2)));
     const P = this.pos.array, R = this.sr.array, C = this.col.array, cap = this.cap;
     for (let i = 0; i < L.length && n < cap; i++) {
       const s = L[i], m = s.material; if (!s.visible || m.opacity <= 0.002 || (s.root && (!s.root.visible || !s.root.parent))) continue;
@@ -103,7 +111,7 @@ export class SpriteBatch {
     if (n) { for (const at of [this.pos, this.sr, this.col]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; } }
   }
   clear() { for (const s of this.live) s.slot = -1; this.live.length = 0; this.geo.instanceCount = 0; }
-  dispose() { this.clear(); ALL.delete(this); this.mesh.removeFromParent(); this.geo.dispose(); this.mat.dispose(); }
+  dispose() { this.clear(); this.group.delete(this); this.mesh.removeFromParent(); this.geo.dispose(); this.mat.dispose(); }
 }
 
 /** Particules ponctuelles groupées (gouttes d'ichor, de sang, étincelles) : un seul objet, un seul appel de dessin. */

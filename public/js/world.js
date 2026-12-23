@@ -67,6 +67,7 @@ function speckle(g, w, h, n, alpha, light = false) {
 }
 
 const texCache = new Map();
+let contBump = null, contRoof = null; // relief et toit : communs à toutes les couleurs (la teinte du toit est dans ses sommets)
 function containerMaterials(hex) {
   if (texCache.has(hex)) return texCache.get(hex);
   const base = new THREE.Color(hex);
@@ -91,12 +92,14 @@ function containerMaterials(hex) {
     g.fillStyle = dirt; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(30,20,10,${Math.random() * 0.25})`; g.fillRect(Math.random() * w, Math.random() * h * 0.3, 1, 30 + Math.random() * 120); }
   });
-  TEXKEY = "cont:" + hex + ":bump";
-  const bump = canvasTex(512, 256, (g, w, h) => { ribs(g, w, h, true); speckle(g, w, h, 3000, 0.3); }, 1, 1, false);
+  TEXKEY = "cont:bump";
+  const bump = contBump ||= canvasTex(512, 256, (g, w, h) => { ribs(g, w, h, true); speckle(g, w, h, 3000, 0.3); }, 1, 1, false);
   const side = new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 3, roughness: 0.72, metalness: 0.35 });
-  TEXKEY = "cont:" + hex + ":roof";
-  const roof = new THREE.MeshStandardMaterial({ color: base.clone().multiplyScalar(0.7), roughness: 0.85, metalness: 0.3, map: canvasTex(256, 256, (g, w, h) => { g.fillStyle = "#bbb"; g.fillRect(0, 0, w, h); speckle(g, w, h, 4000, 0.35); }) });
-  side.userData.desc = "cont:" + hex + ":side"; roof.userData.desc = "cont:" + hex + ":roof";
+  TEXKEY = "cont:roof";
+  contRoof ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.3, map: canvasTex(256, 256, (g, w, h) => { g.fillStyle = "#bbb"; g.fillRect(0, 0, w, h); speckle(g, w, h, 4000, 0.35); }) });
+  TEXKEY = null;
+  side.userData.desc = "cont:" + hex + ":side"; contRoof.userData.desc = "cont:" + hex + ":roof"; contRoof.userData.defTint = 0xffffff;
+  const roof = { isTint: true, base: contRoof, tint: base.clone().multiplyScalar(0.7) };
   const mats = { side, roof };
   texCache.set(hex, mats); return mats;
 }
@@ -134,6 +137,8 @@ function concreteMaterial() {
 // ---------- Cartes du Playground (public/data/maps/<id>.json) ----------
 export let MAP = null;
 const mapCache = new Map(), pendingMaps = new Map();
+// Conserver les cartes récemment visitées, sans garder tous les JSON en mémoire.
+const mapLimit = navigator.deviceMemory >= 8 ? 6 : navigator.deviceMemory <= 2 ? 2 : 4;
 /** Variantes d'ambiance (même carte, mêmes collisions) : enneigée, nuit, orage. */
 export const VARIANTS = { snow: "Enneigée", night: "Nuit", storm: "Orage", cycle: "Jour et nuit" };
 const VARIANT_THEME = {
@@ -150,8 +155,12 @@ export async function prefetchMap(id) {
     const data = await pendingMaps.get(id);
     if (!data) return null;
     mapCache.set(id, data);
+    if (mapCache.size > mapLimit) mapCache.delete(mapCache.keys().next().value);
+    return data;
   }
-  return mapCache.get(id);
+  const cached = mapCache.get(id);
+  mapCache.delete(id); mapCache.set(id, cached);
+  return cached;
 }
 export async function loadMapData(id = "conteneur", variant = null) {
   const M = await prefetchMap(id);
@@ -163,8 +172,9 @@ export async function loadMapData(id = "conteneur", variant = null) {
   return MAP;
 }
 // un seul décor construit à la fois (libéré quand on change de carte : moins de mémoire)
-let built = null, liteWorld = false;
-export function setLiteWorld(on) { liteWorld = !!on; }
+let built = null, liteWorld = false, skySize = 256;
+export function setLiteWorld(on, size = 256) { liteWorld = !!on; skySize = size; }
+const reusable = M => built && built.id === M.id && built.lite === liteWorld && built.skySize === skySize;
 /** Modèles détaillés (effets avancés) : feuilles, jantes, vitres réfléchissantes, appliqués à la carte suivante et en direct. */
 let detailWorld = false;
 export function setWorldDetail(on) { detailWorld = !!on; }
@@ -174,11 +184,11 @@ export function setWorldDetail(on) { detailWorld = !!on; }
 const worldMem = new Map(), mapHash = new WeakMap(), codeHash = __WORLD_ART__;
 function worldKey(M) {
   let h = mapHash.get(M); if (!h) { h = hash(JSON.stringify(M)); mapHash.set(M, h); }
-  return "w1:" + M.id + "|" + (liteWorld ? 1 : 0) + "|" + h + "|" + codeHash;
+  return "w3:" + M.id + "|" + (liteWorld ? 1 : 0) + "|" + h + "|" + codeHash;
 }
 /** Lit le décor construit de cette carte depuis le disque (s'il existe), avant getWorld. */
 export async function loadWorldCache(M = MAP) {
-  if (built && built.id === M.id && built.lite === liteWorld) return;
+  if (reusable(M)) return;
   const key = worldKey(M); if (worldMem.has(key)) return;
   const v = await cacheGet("world", key); if (v && Array.isArray(v.meshes)) { worldMem.clear(); worldMem.set(key, v); }
   else if (!loadWorldCache.cleaned) { loadWorldCache.cleaned = true; cacheKeys("world").then(keys => { for (const k of keys) if (!String(k).endsWith("|" + codeHash)) cacheDel("world", k); }); } // décors d'une ancienne version : supprimés
@@ -186,19 +196,28 @@ export async function loadWorldCache(M = MAP) {
 /** Libère le décor construit (après le test de performance : la Ville ne reste pas en mémoire au menu). */
 export function releaseWorld() { if (built) { disposeWorld(built); built = null; } }
 export function getWorld(renderer, M = MAP) {
-  if (built && built.id === M.id && built.lite === liteWorld) return built;
+  if (reusable(M)) return built;
   if (built) disposeWorld(built);
   const key = worldKey(M), cached = worldMem.get(key) || null;
   built = buildPlayground(renderer, M, { lite: liteWorld, cached, cacheKey: key,
     onRecord: data => (window.requestIdleCallback || setTimeout)(() => { cachePut("world", key, data); }, { timeout: 4000 }), // enregistré sans bloquer
     onBadCache: () => { worldMem.delete(key); import("./diskcache.js").then(d => d.cacheDel("world", key)); } });
-  built.id = M.id; built.lite = liteWorld; built.fromCache = !!cached;
+  built.skySize = skySize; built.id = M.id; built.lite = liteWorld; built.fromCache = !!cached;
   return built;
+}
+export function releaseShadows(light) {
+  const s = light?.shadow;
+  if (!s) return;
+  s.map?.dispose(); s.staticMap?.dispose();
+  s.map = s.staticMap = null;
+  s.staticDirty = s.needsUpdate = true;
 }
 function disposeWorld(w) {
   clearDarkZones(); w.cycle?.dispose();
   w.scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map && !m.userData.shared) m.map.dispose(); m.dispose(); }); });
-  w.scene.background?.dispose?.(); w.scene.environment?.dispose?.();
+  releaseShadows(w.sun);
+  w.scene.environment?.dispose(); // libère également les reflets créés par WebGPU
+  for (const target of w.skyTargets) target.dispose();
 }
 
 // Générateur pseudo-aléatoire fixe : le décor hors carte est toujours le même
@@ -343,6 +362,29 @@ class Grow { constructor(n = 4096) { this.a = new Float32Array(n); this.n = 0; }
 
 
 
+// Deux triangles par face. Les sommets b et d sont partagés à l'intérieur
+// d'une face uniquement, de façon à conserver ses UV et ses normales.
+function indexQuads(g) {
+  const count = g.attributes.position.count;
+  const indices = count < 65535 ? new Uint16Array(count * 1.5) : new Uint32Array(count * 1.5);
+  for (let i = 0, n = 0; i < count; i += 4) {
+    indices[n++] = i; indices[n++] = i + 1; indices[n++] = i + 2;
+    indices[n++] = i + 1; indices[n++] = i + 3; indices[n++] = i + 2;
+  }
+  g.setIndex(new THREE.BufferAttribute(indices, 1));
+}
+function mergeStatic(geos) {
+  if (geos.length === 1) return geos[0];
+  // Conserver les index des sphères, cylindres et boîtes lors de la fusion.
+  if (geos.some(g => g.index)) for (const g of geos) if (!g.index) {
+    const n = g.attributes.position.count;
+    const seq = n < 65535 ? new Uint16Array(n) : new Uint32Array(n);
+    for (let i = 0; i < n; i++) seq[i] = i;
+    g.setIndex(new THREE.BufferAttribute(seq, 1));
+  }
+  return mergeGeometries(geos, false);
+}
+
 export function buildPlayground(renderer, MAP, opts = {}) {
   const scene = new THREE.Scene(), TH = MAP.theme || {}, lite = !!opts.lite, cached = opts.cached || null; // cached : décor déjà construit, relu du disque performance.mark("w:start");
   const colliders = [];   // boîtes alignées { min, max, mat, climbable, disabled, mesh }
@@ -371,12 +413,23 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const u = sky.material.uniforms;
   if (TH.sunElev != null) sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(TH.sunElev), THREE.MathUtils.degToRad(TH.sunAz ?? 135));
   u.turbidity.value = TH.turbidity ?? 6; u.rayleigh.value = TH.rayleigh ?? 1.6; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8; u.sunPosition.value.copy(sunDir);
-  const cubeRT = new THREE.WebGLCubeRenderTarget(lite ? 128 : 256, { type: THREE.HalfFloatType });
-  const cubeCam = new THREE.CubeCamera(0.1, 100, cubeRT); cubeCam.update(renderer, skyScene);
-  scene.background = cubeRT.texture;
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(skyScene, 0.04).texture; scene.environmentIntensity = 0.55;
-  pmrem.dispose(); if (!TH.cycle) { sky.geometry.dispose(); sky.material.dispose(); } // jour et nuit : le ciel est recalculé en jeu
+  const skyTargets = [];
+  let cubeCam = null;
+  if (skySize && !TH.skyColor) {
+    const cube = new THREE.WebGLCubeRenderTarget(skySize, { type: THREE.HalfFloatType });
+    skyTargets.push(cube);
+    cubeCam = new THREE.CubeCamera(0.1, 100, cube);
+    if (!TH.cycle) cubeCam.update(renderer, skyScene);
+    scene.background = cube.texture;
+  } else scene.background = new THREE.Color(TH.fog ? parseInt(TH.fog, 16) : 0xb9c4cc);
+  if (skySize) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const env = pmrem.fromScene(skyScene, 0.04);
+    skyTargets.push(env);
+    scene.environment = env.texture; scene.environmentIntensity = 0.55;
+    pmrem.dispose();
+  }
+  if (!TH.cycle) { sky.geometry.dispose(); sky.material.dispose(); }
   performance.mark("w:sky");
   scene.fog = new THREE.Fog(TH.fog ? parseInt(TH.fog, 16) : 0xb9c4cc, TH.fogNear ?? 60, TH.fogFar ?? 260);
   if (TH.skyColor) scene.background = new THREE.Color(parseInt(TH.skyColor, 16)); // nuit, brouillard épais : ciel uni (moins cher)
@@ -415,6 +468,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       let B = fastBuckets.get(m); if (!B) fastBuckets.set(m, B = { p: new Grow(), n: new Grow(), u: new Grow(), c: m.vertexColors ? new Grow() : null });
       const T = F[f];
       for (let i = 0; i < T.count; i++) {
+        if (i === 3 || i === 5) continue; // indexQuads partage b et d
         const x = T.p[i * 3] * sx + cx, y = T.p[i * 3 + 1] * sy + oy, z = T.p[i * 3 + 2] * sz + cz;
         B.p.push3(x, y, z); B.n.push3(T.n[i * 3], T.n[i * 3 + 1], T.n[i * 3 + 2]); if (par) parUV(B, T, x, y, z, par); else B.u.push2(T.u[i * 2], T.u[i * 2 + 1]);
         if (B.c) B.c.push3(tint.r, tint.g, tint.b);
@@ -424,11 +478,11 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   };
   // Objets destructibles : un seul "InstancedMesh" par type (1 appel de dessin pour toutes les caisses, etc.)
   const groups = new Map(); // clé -> { geo, material, list: [{ matrix, col }] }
-  const propBox = (cx, cy, cz, sx, sy, sz, material, mat, geoKey = "box", geo = null, rotY = 0) => {
-    const key = geoKey + sx + "x" + sy + "x" + sz;
-    if (!groups.has(key)) groups.set(key, { geo: geo || new THREE.BoxGeometry(sx, sy, sz), material, list: [] });
+  const propBox = (cx, cy, cz, sx, sy, sz, material, mat, geo = null, rotY = 0) => {
+    const key = geo || material;
+    if (!groups.has(key)) groups.set(key, { geo: geo || new THREE.BoxGeometry(1, 1, 1), material, list: [] });
     const col = collider(cx, cy, cz, sx, sy, sz, mat, true, null);
-    const matrix = new THREE.Matrix4().compose(new THREE.Vector3(cx, cy + sy / 2, cz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY), new THREE.Vector3(1, 1, 1));
+    const matrix = new THREE.Matrix4().compose(new THREE.Vector3(cx, cy + sy / 2, cz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY), geo ? new THREE.Vector3(1, 1, 1) : new THREE.Vector3(sx, sy, sz));
     groups.get(key).list.push({ matrix, col });
     return col;
   };
@@ -543,8 +597,12 @@ export function buildPlayground(renderer, MAP, opts = {}) {
 
   // Bidons d'essence : explosent quand on les frappe ou qu'on leur tire dessus
   const bm = barrelMaterials(), barrelGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.92, 20);
+  // Les deux fonds sont contigus et partagent la même matière.
+  const bottom = barrelGeo.groups.pop();
+  barrelGeo.groups[1].count += bottom.count;
+  const barrelMats = [bm.side, bm.cap];
   for (const g of MAP.barrels || []) {
-    const col = propBox(g.x, g.y || 0, g.z, 0.6, 0.92, 0.6, [bm.side, bm.cap, bm.cap], "metal", "barrel", barrelGeo, Math.random() * Math.PI);
+    const col = propBox(g.x, g.y || 0, g.z, 0.6, 0.92, 0.6, barrelMats, "metal", barrelGeo, Math.random() * Math.PI);
     props.set(g.id, { type: "barrel", collider: col, mat: bm.side });
   }
   // Portes des bâtiments : panneau en bois sur une charnière (bord de l'ouverture), qui pivote vers l'intérieur.
@@ -558,23 +616,30 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       g.strokeStyle = "#4a3018"; g.lineWidth = 7; g.strokeRect(14, 14, w - 28, h * 0.42); g.strokeRect(14, h * 0.5, w - 28, h * 0.44); // deux panneaux moulurés
     })) });
     const knobMat = new THREE.MeshStandardMaterial({ color: 0xc9b06a, metalness: 0.85, roughness: 0.3 }), panelGeo = new THREE.BoxGeometry(1, 1, 1), knobGeo = new THREE.SphereGeometry(0.045, 10, 8);
+    // tous les panneaux en un dessin, toutes les poignées en un autre (Ville : 31 portes, 93 dessins avant)
+    const N = MAP.doors.length, panels = new THREE.InstancedMesh(panelGeo, doorMat, N), knobs = new THREE.InstancedMesh(knobGeo, knobMat, N * 2), mP = new THREE.Matrix4(), mL = new THREE.Matrix4();
+    panels.castShadow = panels.receiveShadow = true;
+    const place = D => {
+      const { pw, ph, i, pivot } = D; pivot.rotation.y = D.base + D.a; pivot.updateMatrix(); mP.copy(pivot.matrix);
+      panels.setMatrixAt(i, mL.makeScale(pw, ph, 0.06).setPosition(pw / 2, ph / 2, 0).premultiply(mP));
+      for (const s of [0, 1]) knobs.setMatrixAt(i * 2 + s, mL.makeTranslation(pw - 0.12, 1.0, s ? 0.06 : -0.06).premultiply(mP));
+      panels.instanceMatrix.needsUpdate = knobs.instanceMatrix.needsUpdate = true;
+    };
     for (const d of MAP.doors) {
       const pw = d.w - 0.06, ph = d.h - 0.04, base = d.ax === "x" ? 0 : -Math.PI / 2, openA = (d.ax === "x" ? -d.inn : d.inn) * 1.72;
       const pivot = new THREE.Group(); pivot.position.set(d.ax === "x" ? d.x - d.w / 2 + 0.03 : d.x, (d.y || 0) + 0.02, d.ax === "x" ? d.z : d.z - d.w / 2 + 0.03); pivot.rotation.y = base;
-      const panel = new THREE.Mesh(panelGeo, doorMat); panel.scale.set(pw, ph, 0.06); panel.position.set(pw / 2, ph / 2, 0); panel.castShadow = true; panel.receiveShadow = true; pivot.add(panel);
-      for (const s of [-1, 1]) { const k = new THREE.Mesh(knobGeo, knobMat); k.position.set(pw - 0.12, 1.0, s * 0.06); pivot.add(k); }
-      scene.add(pivot);
       const col = collider(d.x, d.y || 0, d.z, d.ax === "x" ? d.w : 0.12, d.h, d.ax === "x" ? 0.12 : d.w, "wood", false); col.id = d.id; col.door = true;
-      doors.set(d.id, { d, pivot, col, base, openA, a: 0, target: 0 });
+      const D = { d, pivot, col, base, openA, a: 0, target: 0, pw, ph, i: doors.size, place }; doors.set(d.id, D); place(D);
     }
-    doorTick = dt => { let moved = false; for (const D of doors.values()) { if (D.a === D.target) continue; const sp = D.kick ? 9 : 4.2, step = Math.sign(D.target - D.a) * Math.min(Math.abs(D.target - D.a), dt * sp); D.a += step; if (Math.abs(D.target - D.a) < 0.002) { D.a = D.target; D.kick = false; } D.pivot.rotation.y = D.base + D.a; moved = true; } if (moved) sun.shadow.staticDirty = true; };
+    for (const m of [panels, knobs]) { m.matrixAutoUpdate = false; m.computeBoundingSphere(); m.boundingSphere.radius += 2; scene.add(m); } // marge : une porte ouverte reste dans la sphère
+    doorTick = dt => { let moved = false; for (const D of doors.values()) { if (D.a === D.target) continue; const sp = D.kick ? 9 : 4.2, step = Math.sign(D.target - D.a) * Math.min(Math.abs(D.target - D.a), dt * sp); D.a += step; if (Math.abs(D.target - D.a) < 0.002) { D.a = D.target; D.kick = false; } D.place(D); moved = true; } if (moved) sun.shadow.staticDirty = true; };
   }
   // Ascenseurs (cabine mobile, portes palières) : voir lifts.js
   const lifts = buildLifts(scene, MAP, collider);
   // Interrupteurs : zones électriques et tableaux (voir power.js)
   const power = buildPower(scene, MAP, lampLights);
   /** Ouvre / ferme une porte (instant : sans animation, à l'arrivée dans la partie). */
-  const setDoor = (id, open, instant = false, kick = false) => { const D = doors.get(id); if (!D) return; D.target = open ? D.openA : 0; D.kick = kick; D.col.disabled = open; if (instant) { D.a = D.target; D.pivot.rotation.y = D.base + D.a; sun.shadow.staticDirty = true; } };
+  const setDoor = (id, open, instant = false, kick = false) => { const D = doors.get(id); if (!D) return; D.target = open ? D.openA : 0; D.kick = kick; D.col.disabled = open; if (instant) { D.a = D.target; D.place(D); sun.shadow.staticDirty = true; } };
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   for (const grp of groups.values()) {
     const im = new THREE.InstancedMesh(grp.geo, grp.material, grp.list.length);
@@ -633,11 +698,12 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   // Décor relu du disque : on recrée les meshes fusionnés tels quels (matières retrouvées par leur nom)
   const resolveMat = d => { if (!d) return null; const [k, ...r] = d.split(":"), v = r.join(":");
     if (k === "base") return baseMat(v); if (k === "looks") return looks[v]; if (k === "wall") return wallMat; if (k === "neon") return neon; if (k === "shed") return shed; if (k === "pole") return poleMat;
-    if (k === "cont") { const [hex, part] = v.split(":"); return containerMaterials(Number(hex))[part]; } if (k === "sign") { const [t, c] = JSON.parse(v); return signMat(t, c); } return null; };
+    if (k === "cont") { const [hex, part] = v.split(":"); return real(containerMaterials(Number(hex))[part]); } if (k === "sign") { const [t, c] = JSON.parse(v); return signMat(t, c); } return null; };
   let cacheOk = !!cached;
   if (cached) for (const e of cached.meshes) {
     const mat = resolveMat(e.desc); if (!mat) { cacheOk = false; continue; }
     const g = new THREE.BufferGeometry(); for (const [name, [size, arr]] of Object.entries(e.attrs)) g.setAttribute(name, new THREE.BufferAttribute(arr, size));
+    if (e.index) g.setIndex(new THREE.BufferAttribute(e.index, 1));
     const m = new THREE.Mesh(g, mat); m.castShadow = e.cast; m.receiveShadow = e.recv; m.matrixAutoUpdate = false; scene.add(m); if (e.solid) solids.push(m);
   }
   if (cached && !cacheOk) opts.onBadCache?.();
@@ -646,15 +712,16 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   for (const [m, B] of fastBuckets) {
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(B.p.array.slice(), 3)); g.setAttribute("normal", new THREE.BufferAttribute(B.n.array.slice(), 3)); g.setAttribute("uv", new THREE.BufferAttribute(B.u.array.slice(), 2));
     if (B.c) g.setAttribute("color", new THREE.BufferAttribute(B.c.array.slice(), 3));
+    indexQuads(g);
     if (!buckets.has(m)) buckets.set(m, []); buckets.get(m).unshift(g);
   }
   for (const [key, geos] of buckets) {
     const small = !!key.small, mat = small ? key.small : key;
-    const merged = geos.length === 1 && !geos[0].index ? geos[0] : mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g), false);
+    const merged = mergeStatic(geos);
     const m = new THREE.Mesh(merged, mat); m.castShadow = !small; m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
     const solid = mat !== shed && mat !== poleMat && mat !== neon && !passMats.has(mat) && !(mat.transparent && mat.opacity < 0.5); if (solid) solids.push(m);
     if (noShadow.has(mat)) m.castShadow = m.receiveShadow = false;
-    if (record) { if (!mat.userData.desc) record.bad = true; record.push({ desc: mat.userData.desc, cast: m.castShadow, recv: m.receiveShadow, solid, attrs: Object.fromEntries(Object.entries(merged.attributes).map(([n, a]) => [n, [a.itemSize, a.array.slice()]])) }); }
+    if (record) { if (!mat.userData.desc) record.bad = true; record.push({ desc: mat.userData.desc, cast: m.castShadow, recv: m.receiveShadow, solid, index: merged.index?.array, attrs: Object.fromEntries(Object.entries(merged.attributes).map(([n, a]) => [n, [a.itemSize, a.array]])) }); }
     geos.forEach(g => g !== merged && g.dispose());
   }
 
@@ -670,7 +737,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   if (record && !record.bad && record.length) opts.onRecord?.({ meshes: record });
   /** Active / désactive un objet destructible (mesh + collision). */
   const setProp = (id, alive) => {
-    const p = props.get(id); if (!p) return;
+    const p = props.get(id); if (!p || p.collider.disabled === !alive) return;
     sun.shadow.staticDirty = true; // ombres du décor à refaire (objet détruit ou réparé)
     p.collider.disabled = !alive;
     if (p.brk) { // mur cassable : sommets ramenés en un point (cassé) ou recopiés (remis en place)
@@ -678,7 +745,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       if (alive) a.set(it.orig.subarray(s, e), s); else { const x = it.orig[s], y = it.orig[s + 1], z = it.orig[s + 2]; for (let k = s; k < e; k += 3) { a[k] = x; a[k + 1] = y; a[k + 2] = z; } }
       it.pos.addUpdateRange(s, e - s); it.pos.needsUpdate = true; return;
     }
-    const { im, i, matrix } = p.collider.inst; im.setMatrixAt(i, alive ? matrix : zero); im.instanceMatrix.needsUpdate = true;
+    const { im, i, matrix } = p.collider.inst; im.setMatrixAt(i, alive ? matrix : zero); im.instanceMatrix.addUpdateRange(i * 16, 16); im.instanceMatrix.needsUpdate = true;
   };
 
   // Grille spatiale (cases de 8 m) : on ne teste que les boîtes proches
@@ -976,7 +1043,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   // Variante « Jour et nuit » : soleil, lune, ciel et étoiles qui tournent (phase donnée par le serveur)
   const cycle = TH.cycle ? buildDayCycle({ renderer, scene, sun, sunOffset: sunOffsetV, sky, skyScene, cubeCam, TH }) : null;
   if (cycle) updaters.push((dt, cam) => cycle.update(dt, cam));
-  return { cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power, dynamic };
+  return { skyTargets, cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power, dynamic };
 }
 
 // ---------- Scène du lobby ----------
@@ -1001,10 +1068,10 @@ export function buildLobbyStage() {
 
   // Panneaux lumineux en arrière-plan
   const strip = new THREE.MeshBasicMaterial({ color: 0x23303d });
-  for (let i = -4; i <= 4; i++) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 6), strip);
-    m.position.set(i * 1.6, 3, -7 - Math.abs(i) * 0.4); scene.add(m);
-  }
+  const panels = new THREE.InstancedMesh(new THREE.PlaneGeometry(.06, 6), strip, 9);
+  const matrix = new THREE.Matrix4();
+  for (let i = -4; i <= 4; i++) panels.setMatrixAt(i + 4, matrix.makeTranslation(i * 1.6, 3, -7 - Math.abs(i) * .4));
+  scene.add(panels);
   scene.userData.fx = { sun: key }; // effets avancés : ombres de contact vers la lumière principale
   return { scene, ring, key, fill };
 }

@@ -27,10 +27,10 @@ export async function loadCharacterAssets(onProgress) {
 }
 
 // ---------- Skins : motif, matière et accessoires (skins.js) ----------
-import { SKINS, SKIN_BY_ID, skinTextures, skinSwatch, buildAccessory, buildModel, buildBackpack, baseSkinId, skinStyleOf } from "./skins.js";
+import { SKINS, SKIN_BY_ID, skinTextures, releaseSkinTextures, setSkinBudget, skinSwatch, buildAccessory, buildModel, buildBackpack, baseSkinId, skinStyleOf } from "./skins.js";
 export { SKINS, skinSwatch };
-let liteTextures = false; // mode performance : textures de skins plus petites
-export function setLiteSkins(on) { liteTextures = !!on; }
+let skinSize = 512;
+export function setSkinSize(size) { skinSize = size; setSkinBudget(size); }
 
 export const EMOTES = [
   { id: "wave", label: "Coucou", icon: "👋", dur: 2.4 },
@@ -861,11 +861,24 @@ let ROID_TEX = null;
 const ROID_BONES = [["Spine2", 1.32, 1.08, 1.35], ["Neck", 0.76, 0.93, 0.74], ["LeftArm", 1.28, 1.04, 1.28], ["RightArm", 1.28, 1.04, 1.28], ["LeftForeArm", 1.12, 1, 1.12], ["RightForeArm", 1.12, 1, 1.12], ["LeftHand", 1.2, 1.1, 1.2], ["RightHand", 1.2, 1.1, 1.2]];
 class CharacterRoot extends THREE.Group {
   updateMatrixWorld(force) {
-    if (this.visible || force) super.updateMatrixWorld(force);
+    if (!this.reusePose && (this.visible || force)) super.updateMatrixWorld(force);
   }
 }
 
 export class Character {
+  // Uniquement sur le mannequin du salon. Réutiliser les matrices des os
+  // évite aussi de retransmettre leur texture quand la pose n'a pas changé.
+  cacheLobbyPose() {
+    const seen = new Set(), root = this.root;
+    root.traverse(o => {
+      const sk = o.skeleton;
+      if (!sk || seen.has(sk)) return;
+      seen.add(sk);
+      const update = sk.update;
+      sk.update = function () { if (!root.reusePose) update.call(this); };
+    });
+  }
+
   constructor(skin = "default") {
     this.root = new CharacterRoot();   // aux pieds, orienté par le jeu (rotation.y)
     this.pivot = new THREE.Group();    // centre du corps : inclinaisons, emotes, ragdoll
@@ -924,14 +937,17 @@ export class Character {
 
   setSkin(id) {
     const s = SKIN_BY_ID[baseSkinId(id)] || SKIN_BY_ID.default; this.skin = skinStyleOf(id) ? s.id + "~" + skinStyleOf(id) : s.id; const style = skinStyleOf(id);
+    const previous = this.pattern;
+    this.pattern = null;
     for (const m of this.materials || []) {
+      m.userData.styleBase = null; // l'émission et les reflets dépendent du nouveau motif
       const base = m.userData.base ??= { roughness: m.roughness, metalness: m.metalness, map: m.map, emissiveMap: m.emissiveMap };
       const visor = /visor/i.test(m.name), hadMaps = [!!m.map, !!m.emissiveMap];
       if (visor) {
         m.userData.rest = { color: new THREE.Color(s.visor || "#ffffff"), emissive: new THREE.Color(s.glowVisor ? s.visor : "#000000") };
         m.emissiveIntensity = s.glowVisor ? 0.9 : 1;
       } else {
-        const tex = s.pat ? skinTextures(s, base.map?.image, liteTextures ? 256 : 512) : null;
+        const tex = s.pat ? (this.pattern ??= skinTextures(s, base.map?.image, skinSize)) : null;
         m.map = tex ? tex.map : base.map; m.emissiveMap = tex?.emissiveMap || base.emissiveMap;
         m.userData.rest = { color: new THREE.Color("#ffffff"), emissive: new THREE.Color(tex?.emissiveMap ? "#ffffff" : "#000000") };
         m.emissiveIntensity = tex?.emissiveMap ? 1.3 : 1;
@@ -941,6 +957,7 @@ export class Character {
       m.color.copy(m.userData.rest.color); m.emissive.copy(m.userData.rest.emissive);
       if (hadMaps[0] !== !!m.map || hadMaps[1] !== !!m.emissiveMap) m.needsUpdate = true;
     }
+    releaseSkinTextures(previous);
     // modèle entièrement différent : formes fixées sur les os, la tenue d'origine est masquée
     if (this.model) { for (const n of this.model.nodes || []) n.removeFromParent(); for (const m of this.model.meshes) { m.removeFromParent(); if (!m.geometry.userData.shared) m.geometry.dispose(); } for (const m of this.model.materials) m.dispose(); this.model = null; } // géométries du modèle partagées entre personnages : gardées
     const body = this.bodyMeshes ||= (() => { const l = []; this.pivot.traverse(o => { if (o.isSkinnedMesh) l.push(o); }); return l; })();
@@ -1910,7 +1927,7 @@ export class Character {
     this.root.getWorldQuaternion(oQ0).invert(); item.quaternion.copy(oQ0).multiply(oQ1);
   }
 
-  dispose() { this.cancelEmote(); this.root.traverse(o => { if (o.isSkinnedMesh) o.skeleton?.dispose(); }); // texture des os (une par personnage : fuite avant)
+  dispose() { releaseSkinTextures(this.pattern); this.pattern = null; this.cancelEmote(); this.root.traverse(o => { if (o.isSkinnedMesh) o.skeleton?.dispose(); }); // texture des os (une par personnage : fuite avant)
     if (this.model) { for (const m of this.model.meshes) if (!m.geometry.userData.shared) m.geometry.dispose(); for (const m of this.model.materials) m.dispose(); } this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); this.itemCache.clear();
     // accessoires, sac, barre de traction : géométries propres à ce personnage (fuite de mémoire avant)
     for (const a of [...(this.accessories || []), this.bag, this.pullBar]) { if (!a) continue; a.removeFromParent(); a.traverse(o => { o.geometry?.dispose(); if (o.material && !o.material.userData?.shared) o.material.dispose?.(); }); }

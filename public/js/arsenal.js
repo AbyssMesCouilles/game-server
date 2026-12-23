@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import DCH from "../../shared/decharge.js";
 import { makeGhost, setGhostOk, disposeObject } from "./deploys.js";
+import { itemLines } from "./tags.js";
 import aim from "../../shared/aim.js";
 import wire from "../../shared/wire.js";
 import S from "../../shared/stats.js";
@@ -650,9 +651,9 @@ export const Arsenal = {
     for (const L of this.pickShown) {
       const mesh = this.pickups.get(L.id), el = L.el; if (!mesh) continue;
       const p = tmpV.copy(mesh.position); p.y += 0.55; p.project(this.camera);
-      const off = p.z > 1; if (el.hidden !== off) el.hidden = off; if (off) continue;
+      const off = p.z > 1; el.show(!off); if (off) continue;
       const x = Math.round((p.x * 0.5 + 0.5) * innerWidth), y = Math.round((-p.y * 0.5 + 0.5) * innerHeight);
-      if (x !== L.x || y !== L.y) { L.x = x; L.y = y; el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`; }
+      el.place(x, y, L.op);
     }
   },
   scanPickups() {
@@ -668,12 +669,10 @@ export const Arsenal = {
       if (!this.pickups.get(id)) continue;
       let el = this.pickLabels.get(id);
       if (!el) {
-        const D = S.def(pk.kind); el = document.createElement("div"); el.className = "pick-label";
-        el.innerHTML = `<b style="color:${rarColor(pk.rar)}">${D ? D.name : pk.kind}</b>${pk.n > 1 ? ` ×${pk.n}` : ""}<span style="color:${rarColor(pk.rar)}">${rarName(pk.rar)}</span>`;
-        this.dom.tags.appendChild(el); this.pickLabels.set(id, el);
+        const D = S.def(pk.kind); el = this.tagLayer.add(); el.text(itemLines(D ? D.name : pk.kind, pk.n, rarColor(pk.rar), rarName(pk.rar)));
+        this.pickLabels.set(id, el);
       }
-      const op = Math.max(0.35, 1 - d / 9).toFixed(2); if (el.style.opacity !== op) el.style.opacity = op;
-      list.push(keep.find(L => L.id === id) || { id, el, x: NaN, y: NaN });
+      const L = keep.find(L => L.id === id) || { id, el, op: 1 }; L.op = Math.max(0.35, 1 - d / 9); list.push(L);
       shown.add(id);
     }
     this.pickShown = list;

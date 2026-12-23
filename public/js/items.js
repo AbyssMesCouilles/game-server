@@ -3,6 +3,7 @@
 // +Z = vers l'avant (canon), +Y = vers le haut, +X = côté gauche de l'arme.
 // userData : muzzle (bout du canon), fore (z de la main gauche, armes à deux mains), mag / pump / bolt / payload (pièces animées).
 import * as THREE from "three";
+import { packSurface } from "./surface.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { liquidMaterial, animateLiquid } from "./liquid.js";
 
@@ -546,26 +547,6 @@ function addMods(g, data, mods, m) {
 const ANIMATED = new Set(["mag", "pump", "bolt", "payload", "liquid", "canopy", "furl", "rib"]); // pièces gardées à part (animées, ou montrées/cachées : toile du parapluie)
 const bakeCache = new Map();
 /** Fusionne les pièces fixes d'une arme par matière : ~10 meshes → 2 à 4 (beaucoup moins d'appels de dessin). */
-// Une palette de paramètres PBR pour toutes les pièces fixes sans texture.
-// Chaque sommet pointe au centre d'un texel, sans interpolation entre matériaux.
-const surfaceData = new Uint8Array(256*4), surfaces = new Map();
-const surfaceTex = new THREE.DataTexture(surfaceData,256,1);
-const surfaceMat = new THREE.MeshStandardMaterial({vertexColors:true, metalness:1, roughness:1, metalnessMap:surfaceTex, roughnessMap:surfaceTex});
-function packSurface(geo,m) {
-  if (!m.isMeshStandardMaterial || m.transparent || m.side!==THREE.FrontSide || m.map || m.emissiveMap || m.emissive.getHex() || m.userData.coat || !geo.attributes.uv) return m;
-  let slot=surfaces.get(m);
-  if (slot===undefined) {
-    slot=surfaces.size;
-    if(slot>=256)return m;
-    surfaces.set(m,slot);
-    surfaceData.set([255,Math.round(255*m.roughness),Math.round(255*m.metalness),255],slot*4);
-    surfaceTex.needsUpdate=true;
-  }
-  const uv=geo.attributes.uv, color=new THREE.BufferAttribute(new Float32Array(3*uv.count),3);
-  for(let i=0;i<uv.count;i++){uv.setXY(i,(slot+.5)/256,.5);color.setXYZ(i,m.color.r,m.color.g,m.color.b);}
-  geo.setAttribute("color",color);
-  return surfaceMat;
-}
 function bake(g, key) {
   let baked = bakeCache.get(key);
   const fixed = g.children.filter(o => o.isMesh && !ANIMATED.has(o.name));

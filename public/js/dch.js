@@ -448,10 +448,15 @@ export class HordeView {
     if (!D || now - D.t > 600) {
       if (D) this.dmgFree(D);
       D = this.dmgPool?.pop() || (() => { const el = document.createElement("div"), inner = document.createElement("div"); el.className = "zdw"; el.appendChild(inner); return { el, inner }; })();
-      D.total = 0; D.head = false; D.flip = false; D.ox = Math.round((Math.random() - 0.5) * 26); D.x = D.y = NaN; D.wx = undefined; D.o = null;
+      D.total = 0; D.head = false; D.flip = false; D.ox = Math.round((Math.random() - 0.5) * 26); D.x = D.y = NaN; D.wx = undefined; D.o = null; D.num = null;
       M.set(id, D);
     }
     D.total += amount; D.t = now; D.head ||= !!head; if (o) D.o = o;
+    const N = this.g.tagLayer.numbers;
+    if (N) {
+      const st = D.head ? 2 : D.total >= 40 ? 1 : 0; if (D.num) { D.num.text = String(D.total); D.num.style = st; D.num.t0 = now; N.items.add(D.num); } else D.num = N.add(D.total, st, -999, -999, true);
+      this.updateDmg(); return;
+    }
     D.inner.textContent = D.total;
     D.flip = !D.flip; D.inner.className = "dmgnum" + (D.head ? " head" : "") + (D.total >= 40 ? " big" : "") + (D.flip ? " re" : ""); // relance l'animation sans recalcul forcé
     if (!D.el.isConnected) this.g.dom.tags.appendChild(D.el);
@@ -470,10 +475,10 @@ export class HordeView {
         if (p.z < 1 && p.z > -1 && Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.85) { x = (p.x * 0.5 + 0.5) * innerWidth + D.ox; y = (-p.y * 0.5 + 0.5) * innerHeight; }
       }
       x = Math.round(x); y = Math.round(y);
-      if (x !== D.x || y !== D.y) { D.x = x; D.y = y; D.el.style.transform = `translate(${x}px, ${y}px)`; }
+      if (D.num) { D.num.x = x; D.num.y = y; } else if (x !== D.x || y !== D.y) { D.x = x; D.y = y; D.el.style.transform = `translate(${x}px, ${y}px)`; }
     }
   }
-  dmgFree(D) { D.el.hidden = true; D.o = null; const pool = this.dmgPool ||= []; if (pool.length < 32) pool.push(D); else D.el.remove(); }
+  dmgFree(D) { if (D.num) { this.g.tagLayer.numbers?.items.delete(D.num); D.num = null; } D.el.hidden = true; D.o = null; const pool = this.dmgPool ||= []; if (pool.length < 32) pool.push(D); else D.el.remove(); }
   /** Flèche au bord de l'écran vers l'objectif quand il est hors champ. */
   edgeMark(pos, icon) {
     const el = this.dom.edge; if (!el) return;
