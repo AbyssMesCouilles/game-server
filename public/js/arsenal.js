@@ -604,7 +604,7 @@ export const Arsenal = {
     const down = this.downT > 0 && !this.dead;
     if (this.me.isDown !== down) this.me.setDown(down);
     if (!this.dead) {
-      const atk = this.keysEnabled && this.keys.has(settings.binds.attack) && !this.wheel.open && !this.invOpen;
+      const atk = this.keysEnabled && this.keys.has(settings.binds.attack) && !this.wheel.open && !this.invOpen && !this.driving; // au volant : on ne tire pas
       if (this.inBurst) { if (this.sl < 0 || !this.st.burst || this.reload) this.inBurst = false; else this.fireGun(true); }
       if (atk && this.st.arch === "flame") this.flameTick();
       else if (atk && this.st.melee?.saw) { if (now >= (this.meleeReady || 0)) this.melee(); }
@@ -701,6 +701,7 @@ export const Arsenal = {
   interact() {
     if (this.horde?.interact()) return; // établi (mode Décharge)
     if (this.pickTarget && !this.dead) { this.room.send("pickup", this.pickTarget); audio.play("equip"); return; }
+    if (!this.dead && !this.driving) { const fk = this.forks?.near(this.pos); if (fk) { this.room.send("fkEnter", fk); return; } } // chariot élévateur
     if (this.nearLift && !this.dead && this.nearLift.ph === "open") { this.room.send("lift", this.nearLift.L.id); return; } // appeler / envoyer l'ascenseur
     if (this.nearPanel && !this.dead) { this.room.send("power", this.nearPanel.P.id); return; } // tableau électrique : couper / rétablir le courant
     if (this.nearDoor && !this.dead) this.room.send("door", this.nearDoor.d.id); // ouvrir / fermer la porte la plus proche

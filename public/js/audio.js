@@ -202,6 +202,12 @@ class AudioEngine {
       case "horn": { // corne de brume du cargo : grave, tenue
         const d = 3.6, n = Math.ceil(d * 30), cur = new Float32Array(n); for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d; cur[i] = Math.max(0, Math.min(1, tt / 0.25, (d - tt) / 0.45)); }
         this.shapedTone({ dur: d, curve: cur.map(v => v * 0.12), type: "sawtooth", f0: 92, dest }); this.shapedTone({ dur: d, curve: cur.map(v => v * 0.06), type: "sawtooth", f0: 138, dest }); this.shapedNoise({ dur: d, curve: cur.map(v => v * 0.05), f0: 220, dest }); break; }
+      case "fkEngine": this.noise({ dur: 0.36, vol: 0.12, type: "lowpass", f0: 140, a: 0.05, dest }); this.tone({ type: "sawtooth", f0: 46, dur: 0.32, vol: 0.02, a: 0.05, dest }); break; // moteur diesel
+      case "fkBeep": this.tone({ type: "square", f0: 1180, dur: 0.28, vol: 0.05, dest }); break; // recul
+      case "fkHydraulic": this.noise({ dur: 0.34, vol: 0.08, type: "bandpass", f0: 650, q: 3, a: 0.05, dest }); this.tone({ type: "sawtooth", f0: 95, dur: 0.3, vol: 0.015, dest }); break; // vérin
+      case "fkBump": this.tone({ f0: 90, f1: 50, dur: 0.25, vol: 0.3, dest }); this.noise({ dur: 0.2, vol: 0.22, type: "lowpass", f0: 900, dest }); break;
+      case "fkLift": case "fkDrop": this.tone({ f0: name === "fkLift" ? 80 : 60, f1: 45, dur: 0.4, vol: 0.32, dest }); this.noise({ dur: 0.3, vol: 0.18, type: "lowpass", f0: 700, dest }); this.noise({ dur: 0.06, vol: 0.15, type: "bandpass", f0: 2400, q: 3, dest, delay: 0.05 }); break; // tôle qui claque
+      case "fkStart": this.tone({ type: "sawtooth", f0: 30, f1: 52, dur: 0.6, vol: 0.05, a: 0.1, dest }); this.noise({ dur: 0.6, vol: 0.1, type: "lowpass", f0: 200, a: 0.1, dest }); break; // démarrage
       case "skatePop": this.noise({ dur: 0.05, vol: 0.3, type: "bandpass", f0: 1900, q: 2, dest }); this.tone({ f0: 210, f1: 120, dur: 0.08, vol: 0.18, dest }); break; // claquement du plateau
       case "skateLand": this.noise({ dur: 0.09, vol: 0.32, type: "lowpass", f0: 1400, dest }); this.tone({ f0: 140, f1: 80, dur: 0.12, vol: 0.2, dest }); break;
       case "skateOff": this.noise({ dur: 0.06, vol: 0.18, type: "bandpass", f0: 1200, q: 1.5, dest }); break;

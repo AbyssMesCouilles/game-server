@@ -29,6 +29,7 @@ import { buildCarAlarms } from "./caralarms.js";
 import { MapEvents } from "./mapevents.js";
 import { buildSecret } from "./secret.js";
 import { buildFlying } from "./flying.js";
+import { Forklifts } from "./forklift.js";
 const SP_R = new THREE.Vector3(), SP_D = new THREE.Vector3(), SP_O = new THREE.Vector3(), SP_Q = new THREE.Quaternion();
 
 // Déplacements plus nerveux : accélération franche au sol, vrai contrôle en l'air
@@ -84,6 +85,8 @@ export class PlaygroundGame {
     this.alarms = buildCarAlarms(this.scene, world.map, at => audio.play("carAlarm", this.spatial(at)));
     this.secret = buildSecret(this.scene, world.map); // statuette dorée cachée (secret de la carte)
     this.flying = world.lite ? null : buildFlying(this.scene, world, world.map); // papiers, canettes, feuilles (pas en mode performance)
+    // chariot élévateur (Port, Conteneur) : voir forklift.js
+    this.forks = (world.map.vehicles || []).length ? new Forklifts({ scene: this.scene, world, map: world.map, room, sid: this.sid, sound: (n, at, o = {}) => audio.play(n, { ...this.spatial(at), ...o }) }) : null;
     // événements de carte (avion, tunnel, météores…) : voir mapevents.js
     this.events = new MapEvents({ scene: this.scene, world, map: world.map, listener: () => this.camera.position, notice: (t, c) => this.notice(t, c),
       sound: (name, at, o = {}) => { const s = at ? this.spatial(at) : { pan: 0 }, go = () => audio.play(name, { ...o, pan: s.pan, rel: s.rel, vol: o.vol ?? 1 }); if (o.delay) setTimeout(go, o.delay * 1000); else go(); } });
@@ -253,6 +256,8 @@ export class PlaygroundGame {
       if (m.kick) { this.fx.dust(at.clone().setY(0.4), 6, 0x8a7a66, 1); if (Math.hypot(this.pos.x - D.d.x, this.pos.z - D.d.z) < 6) this.addTrauma(0.15); }
     });
     room.onMessage("lift", m => this.onLiftMsg(m));
+    room.onMessage("fkFix", m => { const V = this.forks?.v.get(m.id); if (V) Object.assign(V.pose, { x: m.x, z: m.z, ry: m.ry, fork: m.f }); }); // position refusée : recalée
+    room.onMessage("fkfx", m => { const C = this.forks?.c.get(m.id); if (C) audio.play(m.k === "lift" ? "fkLift" : "fkDrop", this.spatial(new THREE.Vector3(C.pose.x, 1, C.pose.z))); });
     room.onMessage("mapevent", m => { if (settings.mapEvents !== false) this.events?.start(m.k, m.s); });
     room.onMessage("secret", m => { // statuette dorée : déjà trouvée (à l'arrivée) ou trouvée à l'instant
       if (m.init) { this.secret?.setFound(m.found); return; }
@@ -746,6 +751,7 @@ export class PlaygroundGame {
   isDown(action) { return this.keysEnabled && this.keys.has(settings.binds[action]); }
   press(c) {
     this.keys.add(c);
+    if (this.driving) { if (this.bound("interact", c)) this.room.send("fkExit"); return; } // au volant : seul E (descendre) ; les autres touches pilotent le chariot
     if (this.isSpectating?.()) { // spectateur : caméra libre et mode commentateur
       if (this.bound("freecam", c)) { this.toggleFreeCam(); return; }
       if (this.bound("caster", c)) { this.toggleCaster(); return; }
@@ -764,7 +770,7 @@ export class PlaygroundGame {
     if (this.bound("interact", c)) this.interact();
     if (this.bound("heal", c)) this.quickHeal();
     if (this.bound("jetpack", c)) this.useJetpack();
-    if (this.bound("skate", c)) this.setSkating(!this.skating);
+    if (this.bound("skate", c) && !this.driving) this.setSkating(!this.skating);
     if (this.bound("worldMap", c)) this.toggleMap();
     if (this.bound("prone", c)) this.toggleProne();
     if (this.bound("parry", c) && this.cfx?.tryParry()) { /* invite réflexe : la touche sert à parer */ }
@@ -850,6 +856,19 @@ export class PlaygroundGame {
   }
 
   // ---------------- Actions ----------------
+  /** Chariot élévateur : on prend le volant (le serveur nous a donné la place). */
+  startDriving() {
+    this.driving = true; this.aiming = false; this.setSkating(false); this.cancelHeal?.(); this.keys.delete(settings.binds.attack);
+    if (!this.fkTipShown) { this.fkTipShown = true; const k = a => keyLabel(settings.binds[a]); this.notice(`🚜 ${k("forward")}/${k("back")} avancer, ${k("left")}/${k("right")} tourner, ${k("jump")}/${k("crouch")} fourches, ${k("interact")} descendre`, "#ffd34a"); }
+    audio.play("fkStart");
+  }
+  /** On descend du chariot : à côté de la place du conducteur (côté libre). */
+  stopDriving() {
+    this.driving = false; this.anim = "idle"; this.me.setState("idle");
+    const P = this.fkLast; if (P) { const side = [Math.cos(P.ry), -Math.sin(P.ry)], back = [-Math.sin(P.ry), -Math.cos(P.ry)];
+      for (const [dx, dz] of [[side[0] * 1.6, side[1] * 1.6], [-side[0] * 1.6, -side[1] * 1.6], [back[0] * 2.4, back[1] * 2.4]]) { const x = P.x + dx, z = P.z + dz; if (!this.colliders(x, z, 1).some(c => !c.disabled && x > c.min.x - 0.4 && x < c.max.x + 0.4 && z > c.min.z - 0.4 && z < c.max.z + 0.4 && c.max.y > 0.2 && c.min.y < 1.8)) { this.pos.set(x, 0.02, z); break; } } }
+    this.vel.set(0, 0, 0); this.sendState(true);
+  }
   /** Skate : monter (au sol, debout) ou descendre. */
   setSkating(on) {
     on = !!on && !this.dead && this.onGround && !this.prone && !this.onLadder && !this.climb && !this.mantle && !this.cover && !this.dash;
@@ -1349,10 +1368,18 @@ export class PlaygroundGame {
     for (const k of ["alarms", "events", "secret", "flying"]) { const o = this[k]; if (!o) continue;
       try { if (k === "flying") o.update(dt, this.pos, this.dead ? [] : (this.flyMovers ||= [{ p: this.pos, v: this.vel }])); else o.update(dt); }
       catch (e) { console.warn("effet coupé :", k, e); this[k] = null; } }
-    if (!this.dead) { this.simulate(dt); this.horde?.constrain(this.pos); }
+    if (this.forks) { // chariot élévateur : le serveur dit qui conduit
+      this.forks.sync(this.room.state); const mine = this.forks.mine();
+      if (mine && !this.driving && !this.dead) this.startDriving(); else if (this.driving && (!mine || this.dead)) this.stopDriving();
+    }
+    if (this.driving) { const D = (a, b) => (this.isDown(a) ? 1 : 0) - (this.isDown(b) ? 1 : 0), seat = this.forks.drive(dt, { throttle: D("forward", "back"), steer: D("left", "right"), fork: D("jump", "crouch") });
+      if (seat) { this.pos.set(seat.x, seat.y, seat.z); this.vel.set(0, 0, 0); this.onGround = true; this.anim = "crouch"; this.me.setState("crouch"); const V = this.forks.v.get(this.forks.mine()); if (V) this.fkLast = { ...V.pose }; } }
+    else if (!this.dead) { this.simulate(dt); this.horde?.constrain(this.pos); }
     else this.ledge = null;
+    this.forks?.update(dt);
     this.updateArsenal(dt);
     if (!this.ragdolls.has(this.me)) this.me.root.position.copy(this.pos);
+    if (this.driving) { const V = this.forks?.v.get(this.forks.mine()); if (V) this.me.root.rotation.y = V.pose.ry; } // assis face à l'avant du chariot
     this.me.update(dt, Math.hypot(this.vel.x, this.vel.z));
     this.updateRemotes(dt);
     this.updateNpcs(dt);
@@ -1370,6 +1397,7 @@ export class PlaygroundGame {
     const tt = performance.now() / 1000;
     this.field.update(tt);
     this.updateCamera(dt);
+    if (this.driving) this.forks?.camera(this.camera, this.yaw, this.pitch); // au volant : caméra derrière le chariot
     this.updateHud(dt);
     if (this.boostT > 0) this.boostT -= dt;
     this.particleTimer = (this.particleTimer || 0) - dt;
@@ -1915,6 +1943,10 @@ export class PlaygroundGame {
     this.nearPanel = !this.dead && !liftHtml ? this.world.power?.near(this.pos, this.yaw) || null : null;
     if (this.nearPanel) liftHtml = `<kbd>${keyLabel(settings.binds.interact)}</kbd> ${this.nearPanel.on ? "Couper le courant" : "Rétablir le courant"} · ${this.nearPanel.P.name}`;
     // Invite d'escalade
+    if (!liftHtml && !this.dead && this.forks) { // chariot élévateur : le prendre, ou rappel au volant
+      if (this.driving) liftHtml = `<kbd>${keyLabel(settings.binds.interact)}</kbd> Descendre du chariot · <kbd>${keyLabel(settings.binds.jump)}</kbd>/<kbd>${keyLabel(settings.binds.crouch)}</kbd> Fourches`;
+      else if (this.forks.near(this.pos)) liftHtml = `<kbd>${keyLabel(settings.binds.interact)}</kbd> Conduire le chariot élévateur`;
+    }
     const L = this.ledge, p = this.dom.prompt;
     if (liftHtml && !this.pickTarget && !this.mantle && !this.climb) { // ascenseur : avant l'invite « s'adosser » (parois de la cabine)
       p.classList.remove("hidden", "tired");
@@ -1995,7 +2027,7 @@ export class PlaygroundGame {
   }
   dispose() {
     clearTimeout(this.bannerT); clearTimeout(this.endT); clearTimeout(this.annT); clearTimeout(this.inspHide); document.getElementById("inspectCard")?.classList.add("hidden"); document.body.classList.remove("inspecting"); clearInterval(this.endTick); clearTimeout(this.endRef); document.body.classList.remove("caster"); document.getElementById("casterHud")?.classList.add("hidden"); audio.setSpace(0); document.getElementById("announce")?.classList.remove("show"); this.dom.banner.classList.add("hidden");
-    this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null;
+    this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null; this.forks?.dispose(); this.forks = null;
     this.world.power?.reset(); // plus de zone sombre au salon
     this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; this.chat?.dispose(); this.chat = null;
     if (this.lavaMesh) { this.lavaMesh.removeFromParent(); this.lavaMesh.geometry.dispose(); this.lavaMesh.material.map.dispose(); this.lavaMesh.material.dispose(); this.lavaMesh = null; } this.dom.ffaEnd?.remove(); this.dom.ffaEnd = null; if (this.ghost) { this.ghost.removeFromParent(); this.ghost = null; }

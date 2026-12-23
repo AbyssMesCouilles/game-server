@@ -8,6 +8,7 @@ const accounts = require("../accounts");
 const registry = require("../registry");
 const maps = require("../maps");
 const { secretSpot } = require("../../shared/secrets");
+const FK = require("../../shared/forklift");
 const progression = require("../progression");
 const S = require("../../shared/stats");
 const C = require("../combat");
@@ -53,6 +54,13 @@ defineTypes(PlayerState, {
   scrap: "uint32", score: "uint32", zk: "uint16", roid: "uint8", gg: "uint8",
 });
 
+/** Chariot élévateur : pose (validée), fourches, conducteur, conteneur porté. */
+class Vehicle extends Schema { constructor() { super(); this.x = 0; this.z = 0; this.ry = 0; this.fork = 0; this.driver = ""; this.carry = false; } }
+defineTypes(Vehicle, { x: "float32", z: "float32", ry: "float32", fork: "float32", driver: "string", carry: "boolean" });
+/** Conteneur à soulever : posé (pose) ou porté (held : chariot). */
+class Cargo extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.held = ""; } }
+defineTypes(Cargo, { x: "float32", y: "float32", z: "float32", ry: "float32", held: "string" });
+
 class Pickup extends Schema {
   constructor(kind, x, y, z, rar = 0, ammo = 0, n = 1) { super(); this.kind = kind; this.x = x; this.y = y; this.z = z; this.rar = rar; this.ammo = ammo; this.n = n; }
 }
@@ -75,7 +83,7 @@ class PlaygroundState extends Schema {
 /** Passant (PNJ) : marche sur les trottoirs, peut être tué, réapparaît. */
 class Npc extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.hp = 100; this.dead = false; this.skin = "default"; this.anim = "walk"; this.w = ""; this.prop = ""; } }
 defineTypes(Npc, { x: "float32", y: "float32", z: "float32", ry: "float32", hp: "uint8", dead: "boolean", skin: "string", anim: "string", w: "string", prop: "string" });
-defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, deploys: { map: Deploy }, lava: "float32", doors: "string", power: "string", cycle: "float32", dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8" });
+defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, deploys: { map: Deploy }, vehicles: { map: Vehicle }, cargos: { map: Cargo }, lava: "float32", doors: "string", power: "string", cycle: "float32", dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8" });
 const NPC_SKINS = ["default", "recrue", "urban", "desert", "mecano", "cowboy", "soldat", "chef", "infirmier", "arctic", "clown", "pirate", "mannequin", "astronaute", "nounours"];
 
 const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "ladder", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch", "prone", "pronemove"]);
@@ -154,6 +162,11 @@ class PlaygroundRoom extends Room {
       this.setLiftBoxes(l); return l;
     });
     if (this.lifts.length) this.boxes = maps.withBoxes(this.M, this.lifts.flatMap(l => [l.fl, l.rf]));
+    // chariot élévateur et conteneur à soulever (Port, Conteneur) : boîtes mobiles propres à la salle
+    this.state.vehicles = new MapSchema(); this.state.cargos = new MapSchema(); this.dynBoxes = [];
+    for (const d of this.M.data.vehicles || []) { const V = new Vehicle(); Object.assign(V, { x: d.x, z: d.z, ry: d.ry }); this.state.vehicles.set(d.id, V); for (let i = 0; i < 2; i++) this.dynBoxes.push({ min: [0, 0, 0], max: [0, 0, 0], mat: "metal" }); }
+    for (const d of this.M.data.cargos || []) { const C = new Cargo(); Object.assign(C, { x: d.x, z: d.z, ry: d.ry }); this.state.cargos.set(d.id, C); for (let i = 0; i < 4; i++) this.dynBoxes.push({ min: [0, 0, 0], max: [0, 0, 0], mat: "metal" }); }
+    if (this.dynBoxes.length) { this.boxes = maps.withBoxes(this.M, this.lifts.flatMap(l => [l.fl, l.rf]), this.dynBoxes); this.placeDyn(); }
     for (const c of this.M.data.crates || []) this.props.set(c.id, { type: "crate", x: c.x, y: c.lvl * 1.1, z: c.z, h: 1.1, alive: true, lvl: c.lvl });
     for (const b of this.M.data.barriers || []) this.props.set(b.id, { type: "barrier", x: b.x, y: b.y || 0, z: b.z, h: 0.9, alive: true, lvl: 0 });
     for (const g of this.M.data.barrels || []) this.props.set(g.id, { type: "barrel", x: g.x, y: g.y || 0, z: g.z, h: 0.95, alive: true, lvl: 0 });
@@ -285,6 +298,22 @@ class PlaygroundRoom extends Room {
       if (to === l.at) return;
       l.to = to; l.ph = "close"; l.t = now + 700; l.next = now + 1200;
       this.broadcast("lift", this.liftMsg(l));
+    });
+    // chariot élévateur : monter (place libre, à portée), conduire (positions validées), descendre
+    this.onMessage("fkEnter", (client, id) => {
+      const p = this.state.players.get(client.sessionId), V = this.state.vehicles.get(String(id));
+      if (!p || p.dead || p.spec || !V || V.driver || [...this.state.vehicles.values()].some(o => o.driver === client.sessionId)) return;
+      const s = FK.seat(V); if (Math.hypot(p.x - s.x, p.z - s.z) > 3 || Math.abs(p.y) > 2) return;
+      V.driver = client.sessionId; V.t = Date.now(); p.skate = false;
+    });
+    this.onMessage("fkExit", client => this.releaseVehicle(client.sessionId));
+    this.onMessage("fk", (client, m) => {
+      const id = String(m?.id), V = this.state.vehicles.get(id); if (!V || V.driver !== client.sessionId) return;
+      const x = Number(m.x), z = Number(m.z), ry = Number(m.ry), f = Number(m.f); if (![x, z, ry, f].every(Number.isFinite)) return;
+      const now = Date.now(), dt = Math.max(0.03, (now - (V.t || now)) / 1000), H = this.M.half - 0.5;
+      if (Math.hypot(x - V.x, z - V.z) > 10 * dt + 0.6 || Math.abs(x) > H || Math.abs(z) > H) return client.send("fkFix", { id, x: V.x, z: V.z, ry: V.ry, f: V.fork }); // trop vite ou hors carte
+      V.t = now; V.x = x; V.z = z; V.ry = ry; V.fork = Math.max(0, Math.min(FK.FORK.max, f));
+      this.cargoLogic(V, id); this.placeDyn();
     });
     // interrupteurs : couper / rétablir le courant d'une zone au tableau électrique (à portée de main)
     this.onMessage("power", (client, id) => {
@@ -1104,6 +1133,22 @@ class PlaygroundRoom extends Room {
     this.state.power = this.powerZones.map(z => (z.on ? "1" : "0")).join("");
     this.broadcast("powerfx", { id: Z.P.id, on: on ? 1 : 0, by: by ? this.state.players.get(by)?.name || "" : "" });
   }
+  /** Chariot élévateur : fourches qui montent sous un conteneur = il est porté ; fourches au sol = il est reposé. */
+  cargoLogic(V, vid) {
+    if (!V.carry && V.fork > 0.25) {
+      for (const [cid, C] of this.state.cargos) if (!C.held && C.y < 0.05 && FK.underCargo({ x: V.x, z: V.z, ry: V.ry, fork: 0 }, C)) { C.held = vid; V.carry = true; this.broadcast("fkfx", { k: "lift", id: cid }); break; }
+    } else if (V.carry && V.fork < 0.04) {
+      for (const [cid, C] of this.state.cargos) if (C.held === vid) { const p = FK.carryPose(V); C.x = p.x; C.z = p.z; C.ry = p.ry; C.y = 0; C.held = ""; this.broadcast("fkfx", { k: "drop", id: cid }); }
+      V.carry = false;
+    }
+  }
+  /** Boîtes mobiles (châssis, conteneur posé ou porté) à leur place. */
+  placeDyn() {
+    let i = 0; const put = b => { const d = this.dynBoxes[i++]; for (let k = 0; k < 3; k++) { d.min[k] = b.min[k]; d.max[k] = b.max[k]; } };
+    for (const V of this.state.vehicles.values()) for (const b of FK.bodyBoxes(V)) put(b);
+    for (const C of this.state.cargos.values()) { const V = C.held && this.state.vehicles.get(C.held); for (const b of FK.cargoBoxes(V ? FK.carryPose(V) : C)) put(b); }
+  }
+  releaseVehicle(sid) { for (const V of this.state.vehicles.values()) if (V.driver === sid) V.driver = ""; }
   /** Statuette dorée de la carte : trouvée en passant à moins d'un mètre (une fois par compte et par carte). */
   checkSecret(client, sid, p) {
     const s = this.secretP; if (p.dead || Math.abs(p.x - s[0]) > 1.1 || Math.abs(p.z - s[2]) > 1.1 || Math.abs(p.y - s[1]) > 1.4) return;
@@ -1314,6 +1359,7 @@ class PlaygroundRoom extends Room {
   tick() {
     const now = Date.now(), dt = TICK / 1000;
     if (this.lifts.length) this.stepLifts(now, dt);
+    for (const V of this.state.vehicles.values()) if (V.driver) { const p = this.state.players.get(V.driver); if (!p || p.dead || p.spec) V.driver = ""; } // conducteur parti ou mort : le chariot s'arrête
     for (let i = 0; i < this.powerZones.length; i++) if (!this.powerZones[i].on && now >= this.powerZones[i].until) this.setPower(i, true); // le courant revient
     const evs = MAP_EVENTS[this.M.id]; // événement de carte
     if (evs && this.state.players.size) { if (!this.evNext) this.evNext = now + 45000 + Math.random() * 45000; else if (now >= this.evNext) { this.evNext = now + 140000 + Math.random() * 80000; this.broadcast("mapevent", { k: evs[Math.floor(Math.random() * evs.length)], s: (Math.random() * 2 ** 31) >>> 0 }); } }

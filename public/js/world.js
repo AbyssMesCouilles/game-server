@@ -680,10 +680,12 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   }
   const qOut = [];
   /** Boîtes dont la case touche le rectangle (x0,z0)-(x1,z1). Le tableau renvoyé est réutilisé : à copier si on le garde. */
+  const dynamic = []; // collisions mobiles (chariot élévateur, conteneur porté) : testées en plus de la grille
   const query = (x0, z0, x1, z1) => {
     stamp++; qOut.length = 0;
     const i0 = Math.floor(Math.min(x0, x1) / CELL), i1 = Math.floor(Math.max(x0, x1) / CELL), j0 = Math.floor(Math.min(z0, z1) / CELL), j1 = Math.floor(Math.max(z0, z1) / CELL);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const l = grid.get(cellKey(i, j)); if (l) for (const c of l) if (c._q !== stamp) { c._q = stamp; qOut.push(c); } }
+    for (const c of dynamic) if (c.max.x >= Math.min(x0, x1) && c.min.x <= Math.max(x0, x1) && c.max.z >= Math.min(z0, z1) && c.min.z <= Math.max(z0, z1)) qOut.push(c);
     return qOut;
   };
   // Rayon contre les boîtes de collision (bien plus rapide que de tester chaque triangle des décors fusionnés)
@@ -963,7 +965,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   // Variante « Jour et nuit » : soleil, lune, ciel et étoiles qui tournent (phase donnée par le serveur)
   const cycle = TH.cycle ? buildDayCycle({ renderer, scene, sun, sunOffset: sunOffsetV, sky, skyScene, cubeCam, TH }) : null;
   if (cycle) updaters.push((dt, cam) => cycle.update(dt, cam));
-  return { cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power };
+  return { cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power, dynamic };
 }
 
 // ---------- Scène du lobby ----------
