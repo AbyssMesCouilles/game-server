@@ -28,6 +28,7 @@ import { weaponCard } from "./weaponui.js";
 import MX from "../../shared/modes.js";
 import { buildCarAlarms } from "./caralarms.js";
 import { MapEvents } from "./mapevents.js";
+import { Journal } from "./journal.js";
 import { buildSecret } from "./secret.js";
 import { TagLayer, nameLines } from "./tags.js";
 import { buildFlying } from "./flying.js";
@@ -90,6 +91,7 @@ export class PlaygroundGame {
         if (m.by === this.sid) { this.hitFeedback(!!m.c, m.a, at); audio.play(m.c ? "headshot" : "hitmarker"); } },
       downed: name => { this.notice(`🚁 ${name} a abattu l'hélicoptère !`, "#ffd45a"); audio.play("unlock", { vol: 0.5 });
         const el = document.createElement("div"); el.className = "kf"; el.innerHTML = "<b></b><i>🚁</i><span>Hélicoptère</span>"; el.querySelector("b").textContent = name; this.dom.feed.prepend(el); setTimeout(() => el.remove(), 5000); } });
+    this.journal = new Journal(this); // ce qui arrive à chacun, pour la une de fin de partie
     this.field = new PickupField(this.scene);
     this.fx.lite = !gfx("effects"); this.perf = !gfx("anims");
     this.keysEnabled = false; this.lookEnabled = false; this.warmSteps = 8; // tour de préparation (voir la caméra)
@@ -537,6 +539,7 @@ export class PlaygroundGame {
   }
 
   onKill(m) {
+    this.journal.kill(m);
     const el = document.createElement("div"); el.className = "kf";
     const icon = killIcon(m.weapon);
     if (m.self) { el.innerHTML = `<span></span><i>${m.weapon === "respawn" ? "↻" : icon}</i><span class="muted">${m.weapon === "respawn" ? "a réapparu" : "s'est fait exploser"}</span>`; el.querySelector("span").textContent = m.victim; }

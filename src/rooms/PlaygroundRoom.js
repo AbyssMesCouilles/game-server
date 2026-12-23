@@ -1228,27 +1228,32 @@ class PlaygroundRoom extends Room {
     }
     return false;
   }
+  /** Prime à l'hélicoptère (Playground) : une caisse dorée tombe une fois l'épave au sol, trois armes au sommet de leur rareté. */
+  heliDown(name, fall) { if (this.state.mode === "playground" && !this.noPickups && !this.horde) this.bounty = { by: name, at: Date.now() + fall * 1000 + 2500 }; }
   /** Largage (Playground) : annoncé 21 s avant, la caisse tombe en parachute, deux armes rares et un soin. */
   stepAirdrop(now) {
     if (!this.state.players.size) { this.dropAt = 0; return; }
     if (!this.dropAt) { this.dropAt = now + 110000 + Math.random() * 60000; return; }
-    const A = this.airdrop;
-    if (!A && now >= this.dropAt) {
+    const A = this.airdrop, B = !A && this.bounty && now >= this.bounty.at ? this.bounty : null;
+    if (!A && (B || now >= this.dropAt)) {
+      if (B) this.bounty = null;
       const spots = (this.M.spots || []).filter(s => (s[1] || 0) < 0.5 && this.groundBelow(s[0], 40, s[2]) < 0.5);
-      const s = spots[Math.floor(Math.random() * spots.length)]; if (!s) { this.dropAt = now + 60000; return; }
-      this.airdrop = { x: s[0], z: s[2], land: now + 21000, fell: false };
-      this.broadcast("airdrop", { phase: "soon", x: s[0], z: s[2], ms: 21000 });
+      const s = spots[Math.floor(Math.random() * spots.length)]; if (!s) { if (!B) this.dropAt = now + 60000; return; }
+      const ms = B ? 14000 : 21000;
+      this.airdrop = { x: s[0], z: s[2], land: now + ms, fell: false, by: B?.by };
+      this.broadcast("airdrop", { phase: "soon", x: s[0], z: s[2], ms, by: B?.by });
       return;
     }
-    if (A && !A.fell && now >= A.land - 6000) { A.fell = true; this.broadcast("airdrop", { phase: "fall", x: A.x, z: A.z, ms: 6000 }); }
+    if (A && !A.fell && now >= A.land - 6000) { A.fell = true; this.broadcast("airdrop", { phase: "fall", x: A.x, z: A.z, ms: 6000, by: A.by }); }
     if (A && now >= A.land) {
       const R = S.R.map(r => r.id), top = k => { const al = S.W[k].rarities || R.slice(0, 5); return Math.max(...al.map(id => R.indexOf(id))); };
       const REAL = new Set(["pistol", "smg", "ar", "lmg", "shotgun", "sniper", "launcher"]); // de vraies armes (pas de lance-boules de neige)
       const guns = SPAWNABLE.filter(k => S.def(k).mag && REAL.has(S.def(k).cat) && this.enabled.includes(k) && top(k) >= 3);
-      for (let i = 0; i < 2 && guns.length; i++) { const k = guns[Math.floor(Math.random() * guns.length)], a = i * Math.PI + Math.random() * 0.8; this.drop(k, A.x + Math.cos(a) * 0.9, 0, A.z + Math.sin(a) * 0.9, null, Math.min(top(k), Math.random() < 0.4 ? 4 : 3), 65535, 1); }
-      this.drop(Math.random() < 0.5 ? "shield_big" : "kit", A.x, 0, A.z + 1.1, null, 0, 0, 1);
-      this.broadcast("airdrop", { phase: "land", x: A.x, z: A.z });
-      this.airdrop = null; this.dropAt = now + 150000 + Math.random() * 90000;
+      const count = A.by ? 3 : 2;
+      for (let i = 0; i < count && guns.length; i++) { const k = guns[Math.floor(Math.random() * guns.length)], a = i * Math.PI * 2 / count + Math.random() * 0.8; this.drop(k, A.x + Math.cos(a) * 0.9, 0, A.z + Math.sin(a) * 0.9, null, Math.min(top(k), A.by || Math.random() < 0.4 ? 4 : 3), 65535, 1); }
+      for (const k of A.by ? ["shield_big", "kit"] : [Math.random() < 0.5 ? "shield_big" : "kit"]) this.drop(k, A.x + (A.by && k === "kit" ? 0.7 : 0), 0, A.z + 1.1, null, 0, 0, 1);
+      this.broadcast("airdrop", { phase: "land", x: A.x, z: A.z, by: A.by });
+      this.airdrop = null; this.dropAt = A.by ? Math.max(this.dropAt, now + 60000) : now + 150000 + Math.random() * 90000;
     }
   }
   /** Objet à poser (tourelle, bouclier déployable, détecteur de mouvement) : sur le sol, à moins de 3,5 m de soi. */

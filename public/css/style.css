@@ -1756,3 +1756,14 @@ body.no-anim [style*="animation:ban-"] { animation: none !important; }
 .ic-hint { margin-top: 6px; font-size: 11px; color: var(--muted); text-align: right; text-shadow: 0 1px 3px #000; }
 @keyframes icIn { from { opacity: 0; transform: translate(30px, -50%); } }
 body.inspecting #crosshair { opacity: 0; transition: opacity .2s; }
+
+/* Journal de la partie (journal.js) */
+.jr-card { width: min(980px, 94vw, calc((100vh - 170px) * 16 / 9)); padding: 16px 18px; border-radius: 16px; background: linear-gradient(180deg, rgba(28,24,18,.98), rgba(12,10,8,.98)); border: 1px solid rgba(255,210,122,.35); box-shadow: 0 24px 80px rgba(0,0,0,.7); }
+.jr-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; } .jr-top small { display: block; letter-spacing: 3px; color: var(--accent); font-size: 12px; } .jr-top b { font: 700 24px var(--display); }
+.jr-view { position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #160c06; } .jr-view canvas { width: 100%; height: 100%; display: block; }
+.jr-load { position: absolute; inset: 0; display: grid; place-items: center; background: #160c06; color: #ffcf70; font: 700 22px var(--display); } .jr-load.hidden { display: none; }
+.jr-bar { display: flex; gap: 8px; align-items: center; margin-top: 12px; } .jr-gap { flex: 1; } .jr-bar .btn:disabled { opacity: .55; cursor: default; }
+.jr-chip { position: fixed; left: 57%; bottom: 96px; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 12px; max-width: min(620px, 90vw); padding: 10px 12px 10px 16px; border-radius: 12px; background: #ece3cd; color: #1d1a16; box-shadow: 0 12px 40px rgba(0,0,0,.55); animation: jrIn .5s cubic-bezier(.2,1.4,.4,1) both; }
+.jr-chip div { min-width: 0; } .jr-chip small { display: block; font-size: 11px; letter-spacing: 2px; color: #a3201a; font-weight: 700; } .jr-chip b { display: block; font: 700 18px Georgia, serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jr-chip button { flex: none; } .jr-chip .jr-x { background: none; border: 0; color: #1d1a16; font-size: 16px; cursor: pointer; padding: 6px; }
+@keyframes jrIn { from { transform: translate(-50%, 40px) rotate(-4deg); opacity: 0; } }

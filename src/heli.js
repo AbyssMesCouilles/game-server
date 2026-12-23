@@ -43,7 +43,7 @@ class Heli {
   hurt(sid, amount, at, crit) {
     const a = this.room.state.players.get(sid), dmg = Math.round(amount); if (!a || !(dmg > 0) || !this.flying()) return;
     this.hp = Math.max(0, this.hp - dmg); a.hits++;
-    if (this.hp <= 0) { this.down = H.fallOf(this.F, this.time()); this.by = a.name; }
+    if (this.hp <= 0) { this.down = H.fallOf(this.F, this.time()); this.by = a.name; this.room.heliDown?.(a.name, this.down.dur); }
     this.room.broadcast("heli", { s: this.seed, by: sid, a: dmg, c: crit ? 1 : 0, p: at.map(v => +v.toFixed(2)), h: +(this.hp / this.mhp).toFixed(3), ...(this.down ? { d: this.down.t, n: a.name } : {}) });
   }
   /** État complet pour un joueur qui arrive en cours de route. */

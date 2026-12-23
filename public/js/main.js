@@ -39,6 +39,7 @@ import { startWebGPU, hideWebGPU } from "./renderPath.js";
 import { setGfxProvider, gpuClock } from "./gfxpanel.js";
 import { gpuPace } from "./gpuPace.js";
 import { animPace } from "./animPace.js";
+import { openJournal } from "./journal.js";
 import { cacheGet, cachePut } from "./diskcache.js";
 import { BANNERS, TAGS, PRAR_COL, PRAR_NAME, bannerStyle, tagHtml, pfpHtml, shrinkImage, initSpotify, spotifyAvailable, spotifyLinked, spotifyStatus, setLocalCover, linkSpotify, unlinkSpotify, esc as pesc } from "./profile.js";
 
@@ -1146,6 +1147,24 @@ function skinPortrait(id) {
   }
   return drawPortrait(id);
 }
+/** Tête du skin en gros plan, mine déconfite, fond transparent (photo du journal). */
+async function skinHead(id) {
+  const Z = 768, rt = new THREE.WebGLRenderTarget(Z, Z, { samples: 4 }), sc = new THREE.Scene(), c = new Character(id);
+  sc.add(new THREE.HemisphereLight(0xffffff, 0x8a8478, 1.5)); const k = new THREE.DirectionalLight(0xffffff, 2.1); k.position.set(1.6, 0.9, 4); sc.add(k);
+  c.root.rotation.y = 0.22; c.root.rotation.z = 0.06; sc.add(c.root); c.update(0.016); c.setMood?.("scared", 9); for (let i = 0; i < 12; i++) c.update(0.05); c.root.updateMatrixWorld(true);
+  if (c.bones?.Head) { const h = c.bones.Head, q = h.parent.getWorldQuaternion(new THREE.Quaternion()), up = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.38); h.quaternion.premultiply(q.clone().invert().multiply(up).multiply(q)); c.root.updateMatrixWorld(true); } // menton relevé : le visage face à l'objectif
+  const at = c.bones?.Head ? c.bones.Head.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, 1.6, 0), cam = new THREE.PerspectiveCamera(22, 1, 0.1, 30); cam.position.set(at.x, at.y - 0.12, at.z + 1.75); cam.lookAt(at.x, at.y + 0.1, at.z);
+  try {
+    await compileOffscreen(renderer, sc, cam, rt);
+    const old = renderer.getRenderTarget(), oc = renderer.getClearColor(new THREE.Color()), oa = renderer.getClearAlpha(), px = new Uint8Array(Z * Z * 4);
+    renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc, cam); renderer.setRenderTarget(old); renderer.setClearColor(oc, oa);
+    if (renderer.readRenderTargetPixelsAsync) await renderer.readRenderTargetPixelsAsync(rt, 0, 0, Z, Z, px); else renderer.readRenderTargetPixels(rt, 0, 0, Z, Z, px);
+    const cv = document.createElement("canvas"); cv.width = cv.height = Z; const g = cv.getContext("2d"), im = g.createImageData(Z, Z);
+    const lut = Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * Math.pow(i / 255, 1 / 2.2))); // la cible est en lumière linéaire
+    for (let y = 0; y < Z; y++) for (let x = 0, a = (Z - 1 - y) * Z * 4, b = y * Z * 4; x < Z; x++, a += 4, b += 4) { im.data[b] = lut[px[a]]; im.data[b + 1] = lut[px[a + 1]]; im.data[b + 2] = lut[px[a + 2]]; im.data[b + 3] = px[a + 3]; }
+    g.putImageData(im, 0, 0); return cv;
+  } finally { c.dispose(); rt.dispose(); }
+}
 function drawPortrait(id) {
   const job = portraitQ = portraitQ.then(() => new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 600 }))).then(async () => { // après la transition, quand le jeu est libre
     const key = "pose2:" + __PORTRAITS__ + ":" + id, disk = await cacheGet("img", key);
@@ -2046,7 +2065,7 @@ async function reconnectGame(token) {
   if (game === lost && state === "game") { toast("Impossible de se reconnecter à la partie.", "error"); exitGameToLobby(); }
 }
 
-async function joinGame(roomId) { leaveFilm(); performance.clearMarks(); performance.mark("g:join");
+async function joinGame(roomId) { leaveFilm(); closeJournalChip(); document.querySelector('#journalModal [data-j="close"]')?.click(); performance.clearMarks(); performance.mark("g:join");
   if (net.game?.roomId === roomId) return;
   loading("Connexion à la partie…");
   if (game) { leavingGame = true; await net.leaveGame(); teardownGame(); }
@@ -2127,7 +2146,17 @@ $("pgOptions").addEventListener("click", e => {
 });
 
 function teardownGame() { releaseShadows(game?.world?.sun); game?.dispose(); game = null; $("killNotice").classList.remove("show"); if (document.pointerLockElement) document.exitPointerLock(); }
-function exitGameToLobby() { try { teardownGame(); } catch (e) { console.error(e); game = null; } closePanel(true); enterLobby(); freeWorldLater(); }
+function exitGameToLobby() {
+  let paper = null; try { paper = game?.journal?.edition(); } catch (e) { console.warn("journal", e); }
+  try { teardownGame(); } catch (e) { console.error(e); game = null; } closePanel(true); enterLobby(); freeWorldLater(); if (paper) offerJournal(paper);
+}
+/** De retour au salon : le journal de la partie vient de sortir (lecture au clic, rien ne se dessine avant). */
+function offerJournal(ed) {
+  closeJournalChip(); const el = document.createElement("div"); el.id = "journalChip"; el.className = "jr-chip";
+  el.innerHTML = `<div><small>LE JOURNAL VIENT DE SORTIR</small><b></b></div><button class="btn small primary">Lire</button><button class="jr-x" title="Fermer">✕</button>`; el.querySelector("b").textContent = ed.stories[0].title;
+  el.querySelector(".btn").onclick = () => { closeJournalChip(); audio.play("open"); openJournal(ed, skinHead); }; el.querySelector(".jr-x").onclick = closeJournalChip; $("lobby").appendChild(el);
+}
+function closeJournalChip() { document.getElementById("journalChip")?.remove(); }
 // une minute au salon sans relancer : le décor de la dernière carte est libéré (mémoire vive et graphique) ; il revient du disque
 let worldTimer = 0;
 function freeWorldLater() { clearTimeout(worldTimer); worldTimer = setTimeout(() => { if (state === "lobby" && !game && !bench) releaseWorld(); }, 60000); }
@@ -2156,7 +2185,7 @@ addEventListener("mouseup", () => { if (lobbyDrag.on) { lobbyDrag.on = false; do
 // ---------- Souris capturée / clavier ----------
 // ?debug dans l'adresse : joue sans capture de la souris (tests) et expose window.__dbg
 const DEBUG = new URLSearchParams(location.search).has("debug");
-if (DEBUG) window.__dbg = { TH: THREE, animPace, settings, saveSettings, get lobby() { return lobby; }, get camera() { return camera; }, applyGraphics, makeItem, renderer, audio, gpuPace, seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, get range() { return range; }, get lobbyChar() { return lobbyChar; }, get postfx() { return postfx; }, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
+if (DEBUG) window.__dbg = { TH: THREE, animPace, settings, saveSettings, get lobby() { return lobby; }, get camera() { return camera; }, applyGraphics, makeItem, renderer, audio, gpuPace, seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, get range() { return range; }, get lobbyChar() { return lobbyChar; }, get postfx() { return postfx; }, offerJournal, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
   // photo « vue drone » d'une carte (outil de dev : envoyée au serveur local qui l'enregistre en JPEG)
   async drone(id, variant = null) {
     const M = await loadMapData(id, variant), w = getWorld(renderer, M), sc = w.scene, half = M.half || 40;

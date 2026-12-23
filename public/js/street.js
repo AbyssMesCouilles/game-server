@@ -51,6 +51,12 @@ export class Street {
     this.mark.visible=false;
     g.room.onMessage("hostage",m=>{
       if(this.pending?.id!==m.no)return;
+      // il marchait : un second essai tout seul, s'il est encore à portée
+      if(!this.pending.again && !g.dead && this.pick()===m.no){
+        this.pending={id:m.no,until:performance.now()+1400,again:true};
+        setTimeout(()=>{if(g.street!==this || g.dead || this.pending?.id!==m.no)return;g.sendState(true);g.room.send("hostage",{id:m.no});},220);
+        return;
+      }
       this.pending=null;g.notice("Il s'est dégagé","#ffb36b");
     });
     if(g.room.state.map!=="city")return;
@@ -85,8 +91,10 @@ export class Street {
     const g=this.g;
     if(c===this.bind && !g.horde){
       if(this.mine()){this.letGo();return true;}
-      const id=this.pick();
+      // l'invite vient de s'afficher : elle compte encore même s'il a fait un pas entre-temps (le serveur a la même tolérance)
+      const id=this.pick() || (!this.busy() && performance.now()-(this.seen?.at||0)<350 && g.npcs.has(this.seen.id) ? this.seen.id : "");
       if(id){this.seize(id);return true;}
+      if(!this.busy() && g.npcs.size)g.notice("Aucun passant à portée : approche-toi et regarde-le","#ffb36b");
     }
     if(c==="KeyJ" && this.gate && !this.zip)g.room.send("course");
     if(c==="KeyY" && this.near && !this.zip && !g.me.hostage && !this.run){
@@ -223,6 +231,7 @@ export class Street {
     }
     // Un passant est désigné : l'invite n'apparaît que si la touche va marcher
     if(now>(this.check||0)){this.check=now+90;this.target=g.npcs.size && !g.horde && !g.invOpen && !g.isSpectating?.() && !this.mine() ? this.pick() : "";}
+    if(this.target)this.seen={id:this.target,at:now};
     const aim=!g.me.hostage && this.target && g.npcs.get(this.target);
     this.mark.visible=!!aim;
     if(aim){
