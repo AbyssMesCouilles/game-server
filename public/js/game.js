@@ -76,14 +76,14 @@ export class PlaygroundGame {
     for (const id of world.props.keys()) world.setProp(id, true);
     this.fx = new Effects(this.scene, world.flashLight);
     // alarmes de voitures (une balle dans la carrosserie, une explosion proche) : voir caralarms.js
-    this.alarms = buildCarAlarms(this.scene, world.map, at => audio.play("carAlarm", this.spatial(at)));
+    this.alarms = buildCarAlarms(this.scene, world.map, at => this.soundAt("carAlarm", at, { ref: 13, len: 8 }));
     this.secret = buildSecret(this.scene, world.map); // statuette dorée cachée (secret de la carte)
     this.flying = world.lite ? null : buildFlying(this.scene, world, world.map); // papiers, canettes, feuilles (pas en mode performance)
     // chariot élévateur (Port, Conteneur) : voir forklift.js
     this.forks = (world.map.vehicles || []).length ? new Forklifts({ scene: this.scene, world, map: world.map, room, sid: this.sid, sound: (n, at, o = {}) => audio.play(n, { ...this.spatial(at), ...o }) }) : null;
     // événements de carte (avion, tunnel, météores…) : voir mapevents.js
     this.events = new MapEvents({ scene: this.scene, world, map: world.map, listener: () => this.camera.position, notice: (t, c) => this.notice(t, c),
-      sound: (name, at, o = {}) => { const s = at ? this.spatial(at) : { pan: 0 }; return audio.hold(name, { ...o, pan: s.pan, rel: s.rel, vol: o.vol ?? 1 }); },
+      sound: (name, at, o = {}) => at ? this.soundAt(name, at, o) : audio.hold(name, o),
       compile: o => { if (this.renderer.compileAsync) postfx.compileAsync(this.renderer, o, this.camera, this.scene); }, flash: k => { this.renderer.toneMappingExposure = 1 + k; }, shake: k => { this.trauma = Math.max(this.trauma, k); },
       // hélicoptère touché : étincelles pour tous, marqueur et chiffre pour le tireur ; abattu : annonce à tous
       hit: (at, m) => { this.fx.sparks(at, m.c ? 16 : 9, m.c ? 0xffd070 : 0xffb050, 6); audio.play("impact", { ...this.spatial(at), mat: "metal", vol: m.by === this.sid ? 0.55 : this.spatial(at).vol });
@@ -700,6 +700,17 @@ export class PlaygroundGame {
     if (settings.hrtf) { const v = SP_D.copy(at).sub(this.camera.position).applyQuaternion(SP_Q.copy(this.camera.quaternion).invert()); out.rel = [v.x, v.y, v.z]; } // repère de l'écoute (casque)
     return out;
   }
+  /** Son long accroché à un point du monde (vecteur vivant, ou fonction qui le donne) : direction et volume suivent l'objet et la tête à chaque image.
+   *  o.ref : distance (m) où il a perdu la moitié de son volume ; o.len : durée (s) pendant laquelle le suivre. */
+  soundAt(name, at, o = {}) {
+    const ref = o.ref || 60, where = () => {
+      const p = typeof at === "function" ? at() : at, d = p.distanceTo(this.camera.position), s = this.spatial(p), front = SP_D.copy(p).sub(this.camera.position).normalize().dot(SP_R.set(0, 0, -1).applyQuaternion(this.camera.quaternion));
+      return { pan: s.pan * 1.2 * Math.min(1, d / 6), rel: s.rel, k: 1 / (1 + (d / ref) ** 2), dull: Math.min(0.6, d / 700) + (settings.hrtf ? 0 : 0.22 * Math.max(0, -front)) };
+    };
+    const h = audio.hold(name, { ...o, place: where() }); (this.follow ||= new Set()).add({ h, where, end: performance.now() + ((o.delay || 0) + (o.len || o.dur || 15)) * 1000 });
+    return h;
+  }
+  followSounds() { const now = performance.now(); for (const f of this.follow || []) if (f.h.done || now > f.end) this.follow.delete(f); else f.h.move(f.where()); }
   /** Acoustique : à quel point le lieu est fermé (plafond au-dessus, murs autour), mesuré toutes les 0,35 s par quelques rayons. */
   updateAcoustics(dt) {
     if (settings.acoustics === false) { if (this.spaceK) { this.spaceK = 0; audio.setSpace(0); } return; }
@@ -1409,7 +1420,8 @@ export class PlaygroundGame {
     // effets purement visuels : une erreur dans l'un d'eux le coupe (signalée une fois) sans jamais figer la partie
     for (const k of ["alarms", "events", "secret", "flying"]) { const o = this[k]; if (!o) continue;
       try { if (k === "flying") o.update(dt, this.pos, this.dead ? [] : (this.flyMovers ||= [{ p: this.pos, v: this.vel }])); else o.update(dt); }
-      catch (e) { console.warn("effet coupé :", k, e); this[k] = null; } }
+      catch (e) { console.warn("effet coupé :", k, e); this[k] = null; try { o.dispose?.(); } catch {} } } // ses sons s'arrêtent avec lui
+    this.followSounds();
     if (this.forks) { // chariot élévateur : le serveur dit qui conduit
       this.forks.sync(this.room.state); const mine = this.forks.mine();
       if (mine && !this.driving && !this.dead) this.startDriving(); else if (this.driving && (!mine || this.dead)) this.stopDriving();
@@ -2105,7 +2117,7 @@ export class PlaygroundGame {
   dispose() {
     // les messages encore en route après le départ (tirs, explosions) ne doivent plus rien jouer : seuls ceux du salon restent
     if (this.room.onMessageHandlers) this.room.onMessageHandlers.events = { "*": [() => {}], ...this.netBefore };
-    audio.cutScene(); // plus aucun son de la partie au salon (hélicoptère, sirène, alarmes, échos… et ceux qui étaient programmés)
+    audio.cutScene(); this.follow?.clear(); // plus aucun son de la partie au salon (hélicoptère, sirène, alarmes, échos… et ceux qui étaient programmés)
     clearTimeout(this.bannerT); clearTimeout(this.endT); clearTimeout(this.annT); clearTimeout(this.inspHide); document.getElementById("inspectCard")?.classList.add("hidden"); document.body.classList.remove("inspecting"); clearInterval(this.endTick); clearTimeout(this.endRef); document.body.classList.remove("caster"); document.getElementById("casterHud")?.classList.add("hidden"); audio.setSpace(0); document.getElementById("announce")?.classList.remove("show"); this.dom.banner.classList.add("hidden");
     this.street.dispose();
     this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null; this.forks?.dispose(); this.forks = null;

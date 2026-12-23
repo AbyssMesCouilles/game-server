@@ -73,14 +73,30 @@ class AudioEngine {
   }
   /** setTimeout d'un son de partie : annulé si on la quitte avant. Renvoie de quoi l'annuler. */
   later(fn, ms) { const id = setTimeout(() => { this.timers.delete(id); fn(); }, ms); this.timers.add(id); return () => { clearTimeout(id); this.timers.delete(id); }; }
-  /** Effet long que l'on pourra couper en route : { stop(fondu) }. opts.delay : départ différé (s). */
+  /** Effet long que l'on pourra couper en route : { stop(fondu), move(place), done }. opts.delay : départ différé (s).
+   *  opts.place { pan, rel, k (volume dû à la distance), dull (étouffé, 0-1) } : son accroché à un point du monde, que move() déplace ensuite. */
   hold(name, opts = {}) {
-    let out = null, srcs = [], over = false, cancel = null;
+    let out = null, srcs = [], over = false, cancel = null, place = opts.place, pos = null;
     const go = () => { if (over || !this.ctx || this.ctx.state !== "running") return;
-      const bus = this.sfx, before = this.held; out = this.ctx.createGain(); out.connect(bus); this.sfx = out; this.held = srcs;
-      try { this.play(name, opts); } finally { this.sfx = bus; this.held = before; } };
+      const bus = this.sfx, before = this.held; out = this.ctx.createGain(); this.base = bus; if (place) pos = this.placer(bus, place); out.connect(pos ? pos.input : bus); this.sfx = out; this.held = srcs; this.placed = !!pos;
+      try { this.play(name, opts); } finally { this.sfx = bus; this.held = before; this.base = null; this.placed = false; } };
     if (opts.delay) cancel = this.later(go, opts.delay * 1000); else go();
-    return { stop: (fade = 0.15) => { if (over) return; over = true; cancel?.(); if (out) this.fadeOut(out, srcs, fade); srcs = []; } };
+    return { get done() { return over; }, move: p => { place = p; if (!over) pos?.set(p); },
+      stop: (fade = 0.15) => { if (over) return; over = true; cancel?.(); if (out) this.fadeOut(out, srcs, fade); srcs = []; } };
+  }
+  /** Sortie d'un son placé dans le monde : volume de la distance, aigus mangés par l'air et par le dos, direction. */
+  placer(bus, first) {
+    const ctx = this.ctx, g = ctx.createGain(), f = ctx.createBiquadFilter(), hr = settings.hrtf && ctx.createPanner, p = hr ? ctx.createPanner() : ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    f.type = "lowpass"; f.Q.value = 0.3; g.connect(f); if (hr) { p.panningModel = "HRTF"; p.distanceModel = "linear"; p.maxDistance = 10000; p.rolloffFactor = 0; }
+    (p ? f.connect(p) : f).connect(bus);
+    if (this.space > 0.2 && settings.acoustics !== false) { const s = ctx.createGain(); s.gain.value = (this.space - 0.2) * 0.35; f.connect(s).connect(this.roomSend()); }
+    const to = (param, v, now) => { if (now) param.value = v; else param.setTargetAtTime(v, ctx.currentTime, 0.05); };
+    const set = (o, now) => {
+      to(g.gain, o.k, now); to(f.frequency, 20000 * Math.pow(0.05, Math.min(1, o.dull || 0)), now); if (!p) return;
+      if (!hr) return to(p.pan, Math.max(-1, Math.min(1, o.pan || 0)), now);
+      const r = o.rel || [0, 0, -1], l = Math.hypot(...r) || 1; if (p.positionX) { to(p.positionX, r[0] / l, now); to(p.positionY, r[1] / l, now); to(p.positionZ, r[2] / l, now); } else p.setPosition(r[0] / l, r[1] / l, r[2] / l);
+    };
+    set(first, true); return { input: g, set: o => set(o, false) };
   }
   fadeOut(bus, srcs, fade) {
     const t = this.ctx.currentTime, g = bus.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + fade);
@@ -119,7 +135,7 @@ class AudioEngine {
       g.connect(p).connect(this.sfx);
     } else if (pan && this.ctx.createStereoPanner) { const p = this.ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p).connect(this.sfx); }
     else g.connect(this.sfx);
-    if (this.space > 0.2 && settings.acoustics !== false) { const s = this.ctx.createGain(); s.gain.value = (this.space - 0.2) * 0.35; g.connect(s).connect(this.roomSend()); } // lieu fermé : tout résonne un peu
+    if (this.space > 0.2 && settings.acoustics !== false && !this.placed) { const s = this.ctx.createGain(); s.gain.value = (this.space - 0.2) * 0.35; g.connect(s).connect(this.roomSend()); } // lieu fermé : tout résonne un peu
     return g;
   }
   /** Lieu actuel : 0 = en plein air (écho lointain), 1 = pièce fermée (résonance courte et forte). Lissé par la partie. */
@@ -213,11 +229,11 @@ class AudioEngine {
       // ---- événements de carte ----
       case "jetFly": { // avion de ligne : grondement qui enfle à son passage, sifflement des réacteurs qui baisse en s'éloignant
         const d = opts.dur || 10, pk = opts.peak ?? d / 2, n = Math.ceil(d * 30), cur = new Float32Array(n), fc = new Float32Array(n), w = new Float32Array(n), wf = new Float32Array(n);
-        for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d, x = (tt - pk) / 1.7, e = 1 / (1 + x * x), x2 = (tt - pk) / 1.1; cur[i] = 0.34 * e; fc[i] = 230 + 1500 * e; w[i] = 0.016 / (1 + x2 * x2); wf[i] = tt < pk ? 2700 : 2700 - 700 * Math.min(1, (tt - pk) / 1.5); }
+        for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d, x = (tt - pk) / 1.7, e = 1 / (1 + x * x), x2 = (tt - pk) / 1.1; cur[i] = 0.34 * Math.min(1, tt, d - tt); fc[i] = 230 + 1500 * e; w[i] = 0.016 / (1 + x2 * x2); wf[i] = tt < pk ? 2700 : 2700 - 700 * Math.min(1, (tt - pk) / 1.5); }
         this.shapedNoise({ dur: d, curve: cur, fcurve: fc, q: 0.7, dest }); this.shapedTone({ dur: d, curve: w, type: "sawtooth", fcurve: wf, dest }); break; }
-      case "heliFly": { // hélicoptère : « wop-wop » du rotor, turbine
-        const d = opts.dur || 16, pk = opts.peak ?? d / 2, n = Math.ceil(d * 30), cur = new Float32Array(n), w = new Float32Array(n);
-        for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d, x = (tt - pk) / 3; cur[i] = 0.55 / (1 + x * x); w[i] = cur[i] * 0.03; }
+      case "heliFly": { // hélicoptère : « wop-wop » du rotor, turbine (le volume suit la distance réelle, voir placer)
+        const d = opts.dur || 16, n = Math.ceil(d * 30), cur = new Float32Array(n), w = new Float32Array(n);
+        for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d; cur[i] = 0.55 * Math.min(1, tt / 1.5, (d - tt) / 1.5); w[i] = cur[i] * 0.03; }
         this.shapedNoise({ dur: d, curve: cur, f0: 420, q: 0.8, dest, am: 9.2 }); this.shapedTone({ dur: d, curve: w, type: "sawtooth", f0: 690, f1: 640, dest }); break; }
       case "heliFall": { // rotor de queue arraché : battements qui déraillent, turbine qui s'étrangle, alarme du cockpit
         const d = opts.dur || 5, n = Math.ceil(d * 30), w = new Float32Array(n), wf = new Float32Array(n);
@@ -898,11 +914,11 @@ class AudioEngine {
   /** Réverbération des effets : un départ qui alimente l'écho lointain (dehors) et la résonance de pièce (dedans), dosés selon le lieu. */
   sfxReverb() {
     if (!this.rv) {
-      const ctx = this.ctx; this.rv = ctx.createGain(); // départ commun
+      const ctx = this.ctx, bus = this.base || this.sfx; this.rv = ctx.createGain(); // départ commun (jamais branché sur la sortie passagère d'un seul son)
       this.rvOpen = ctx.createConvolver(); this.rvOpen.buffer = this.irOpen ||= this.impulse(2.8, 2.2); this.rvOpenG = ctx.createGain(); this.rvOpenG.gain.value = 0.6;
       this.rvRoom = ctx.createConvolver(); this.rvRoom.buffer = this.irRoom ||= this.impulse(0.9, 3.2); this.rvRoomG = ctx.createGain(); this.rvRoomG.gain.value = 0;
       const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 180; // la pièce ne gonfle pas les graves
-      this.rv.connect(this.rvOpen).connect(this.rvOpenG).connect(this.sfx); this.rv.connect(this.rvRoom); this.rvRoom.connect(hp).connect(this.rvRoomG).connect(this.sfx);
+      this.rv.connect(this.rvOpen).connect(this.rvOpenG).connect(bus); this.rv.connect(this.rvRoom); this.rvRoom.connect(hp).connect(this.rvRoomG).connect(bus);
       this.setSpace(this.space || 0);
     }
     return this.rv;

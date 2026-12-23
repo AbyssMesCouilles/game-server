@@ -77,7 +77,8 @@ void main() {
     const int DIRS = AO_SAMPLES < 30 ? 3 : 5;
     const int STEPS = (AO_SAMPLES + DIRS - 1) / DIRS;
     vec2 stepUV = vec2(proj[0][0],proj[1][1]) * (.5 * radius / (dist * float(STEPS)));
-    float occ = 0.;
+    // relief minimal compté : la profondeur est arrondie (environ 1 cm à 100 m), et cet arrondi ne doit pas passer pour un creux
+    float occ = 0., relief = .0001 + 4e-6 * dist * dist;
     for (int i = 0; i < DIRS; ++i) {
       float a = float(i) / float(DIRS) * PI;
       vec3 sd = normalize(K * vec3(cos(a), sin(a), 0.)), sb = normalize(cross(sd, V)), st = cross(sb, V);
@@ -89,8 +90,8 @@ void main() {
 
         vec2 u1 = depthCenter(uv0 + delta), u2 = depthCenter(uv0 - delta);
         vec3 s1 = viewPos(u1, depthAt(u1)) - P, s2 = viewPos(u2, depthAt(u2)) - P;
-        if (!outside(u1) && abs(s1.z)<1. && dot(N,s1) > .0001) ch.x += max(0., (dot(V,normalize(s1))-ch.x)*f);
-        if (!outside(u2) && abs(s2.z)<1. && dot(N,s2) > .0001) ch.y += max(0., (dot(V,normalize(s2))-ch.y)*f);
+        if (!outside(u1) && abs(s1.z)<1. && dot(N,s1) > relief) ch.x += max(0., (dot(V,normalize(s1))-ch.x)*f);
+        if (!outside(u2) && abs(s2.z)<1. && dot(N,s2) > relief) ch.y += max(0., (dot(V,normalize(s2))-ch.y)*f);
       }
       ch = clamp(ch, -1., 1.);
       vec2 sh = sqrt(max(vec2(0.), 1. - ch * ch));

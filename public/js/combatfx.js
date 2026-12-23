@@ -70,14 +70,14 @@ export class CombatFx {
     if (m.phase === "soon") {
       this.drop = { x: m.x, z: m.z, land: performance.now() + m.ms };
       g.banner?.("📦 LARGAGE EN APPROCHE", `Une caisse d'armes rares tombe dans ${Math.round(m.ms / 1000)} s — suis le marqueur`, 3600);
-      audio.play("notify"); audio.play("jetpack", { vol: 0.25 });
+      audio.play("notify"); g.soundAt("jetpack", at.clone().setY(45), { vol: 0.5, ref: 90, len: 3 }); // l'avion, au-dessus du point de chute
       this.beam = makeBeam(); this.beam.position.copy(at); g.scene.add(this.beam);
     } else if (m.phase === "fall") {
       const c = makeCrate(); c.position.set(m.x, 55, m.z); g.scene.add(c); this.crates.push({ o: c, t: 0, fall: m.ms / 1000, x: m.x, z: m.z, landed: false });
-      audio.play("whoosh", g.spatial(at));
+      g.soundAt("whoosh", c.position, { ref: 50, len: 3 });
     } else if (m.phase === "land") {
       this.drop = null; if (this.beam) { this.beam.removeFromParent(); this.beam.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); this.beam = null; }
-      g.fx.dust(at.clone().setY(0.2), 16, 0x9c8f7a, 2); audio.play("bigImpact", g.spatial(at)); g.addTrauma(Math.max(0, 0.4 - at.distanceTo(g.pos) / 60));
+      g.fx.dust(at.clone().setY(0.2), 16, 0x9c8f7a, 2); g.soundAt("bigImpact", at, { ref: 40, len: 3 }); g.addTrauma(Math.max(0, 0.4 - at.distanceTo(g.pos) / 60));
       g.notice?.("📦 Le largage a touché le sol !", "#ffd27a");
     }
   }

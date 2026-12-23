@@ -90,7 +90,7 @@ const EVENTS = {
     const C = crossing(r, half, t => 0, 72, 380, 420), y0 = 26;
     const alt = s => y0 + Math.max(0, s + 60) * climb, pathAt = (t, out) => { C.at(t, out); out.y = alt(-380 + 72 * t); return out; };
     ctx.scene.add(P.g); const near = closest(pathAt, C.dur, ctx.listener());
-    ctx.sound("jetFly", near.at, { peak: near.tc, dur: C.dur, vol: Math.max(0.15, Math.min(1, 1.15 - near.dc / 260)) });
+    P.g.position.copy(pathAt(0, new THREE.Vector3())); ctx.sound("jetFly", P.g.position, { peak: near.tc, dur: C.dur, ref: 130 }); // le son suit l'avion
     let t = 0; const p = new THREE.Vector3();
     return { update(dt) { t += dt; pathAt(t, p); const s = -380 + 72 * t, pitch = THREE.MathUtils.degToRad(s + 60 > 0 ? 9 : 3);
       P.g.position.copy(p); P.g.rotation.set(Math.sin(t * 0.7) * 0.03, -C.a, pitch, "YZX"); P.strobe.visible = t % 1.1 < 0.08; return t < C.dur; },
@@ -99,19 +99,19 @@ const EVENTS = {
   /** Hélicoptère : traverse la carte à 34 m, nez baissé. Touché, il fume ; abattu, il part en vrille et s'écrase au loin.
    *  Tout se calcule à partir de l'horloge de l'événement (shared/heli.js) : même image chez tous au même moment. */
   heli(ctx, _r, seed, m0 = {}) {
-    const H = heliModel(), F = HELI.flight(seed, ctx.map.half), N = new Nuke(ctx.scene), far = farMaterial(surfaceMat), P = {}, p = new THREE.Vector3(), L = ctx.listener();
+    const H = heliModel(), F = HELI.flight(seed, ctx.map.half), N = new Nuke(ctx.scene), far = farMaterial(surfaceMat), P = {}, p = new THREE.Vector3();
     let t0 = performance.now() - (m0.t || 0) * 1000, hp = m0.h ?? 1, D = null, boom = false, puffT = 0, spin = 26, snd = null, tail = null;
     const clock = () => (performance.now() - t0) / 1000, place = t => { HELI.poseAt(F, D, t, P); H.g.position.set(P.x, P.y, P.z); H.g.rotation.set(P.roll, P.yaw, P.pitch, "YZX"); };
     ctx.scene.add(H.g); place(clock());
     // shaders de la chute et du champignon compilés dès son arrivée, pendant qu'il approche : pas d'image figée ensuite
     const warm = new THREE.Group(); warm.add(new THREE.Mesh(H.solid[0].geometry, far)); warm.children[0].castShadow = false; ctx.compile?.(warm); ctx.compile?.(N.group);
-    const near = closest((t, out) => { HELI.cruise(F, t, P); return out.set(P.x, P.y, P.z); }, F.dur, L), now0 = clock();
-    if (m0.d == null && now0 < F.dur - 1) snd = ctx.sound("heliFly", near.at, { peak: near.tc - now0, dur: F.dur - now0, vol: Math.max(0.12, Math.min(0.9, 1.05 - near.dc / 200)) });
+    const now0 = clock();
+    if (m0.d == null && now0 < F.dur - 1) snd = ctx.sound("heliFly", H.g.position, { dur: F.dur - now0, ref: 80 }); // le son suit l'appareil
     const fall = at => { if (D) return; D = HELI.fallOf(F, at); hp = 0; for (const o of H.solid) o.material = far; H.blur.visible = false; snd?.stop(0.25); snd = null; tail = H.tail;
-      const left = D.t + D.dur - clock(); place(clock()); if (left > 0.6) snd = ctx.sound("heliFall", H.g.position, { dur: left, vol: Math.max(0.35, Math.min(1, 1.2 - H.g.position.distanceTo(L) / 220)) }); };
+      const left = D.t + D.dur - clock(); place(clock()); if (left > 0.6) snd = ctx.sound("heliFall", H.g.position, { dur: left, ref: 170 }); };
     if (m0.d != null) fall(m0.d);
     const explode = T => { boom = true; H.g.visible = false; snd?.stop(0.08); const at = new THREE.Vector3(D.x, 0, D.z), d = at.distanceTo(ctx.listener()); N.explode(at);
-      if (T < 1) snd = ctx.sound("nuke", at, { delay: Math.min(1.5, d / 340), vol: Math.max(0.55, 1.15 - d / 600) }); return at; };
+      if (T < 1) snd = ctx.sound("nuke", at, { delay: Math.min(1.5, d / 340), ref: 380 }); return at; };
     let hitWave = false;
     return { seed,
       /** Message « heli » du serveur : balle encaissée (h : solidité restante), ou état complet à l'arrivée. */
@@ -145,7 +145,7 @@ const EVENTS = {
     const F = birdFlock(r, gulls ? 14 : 22, gulls ? 0xf2f2ee : 0x1c1c1e, gulls ? 1.6 : 1), C = crossing(r, ctx.map.half, () => 0, gulls ? 9 : 12, 160, 160), alt = 20 + r() * 8;
     ctx.scene.add(F.im); const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3(), tmp = new THREE.Vector3(), side = new THREE.Vector3(-C.dir.z, 0, C.dir.x);
     const near = closest((t, out) => C.at(t, out).setY(alt), C.dur, ctx.listener());
-    if (near.dc < 90) ctx.sound(gulls ? "gulls" : "birds", near.at, { vol: Math.max(0.15, 0.7 - near.dc / 140) });
+    if (near.dc < 90) C.at(0, p).setY(alt), ctx.sound(gulls ? "gulls" : "birds", p, { vol: 0.75, ref: 60, len: 6 }); // p : tête du vol
     let t = 0;
     return { update(dt) { t += dt; C.at(t, p);
       F.birds.forEach((b, i) => { const flap = (t + b.glide) % 5 < 3.6 ? Math.sin(t * b.f + b.ph) : 0.35;
@@ -173,12 +173,12 @@ const EVENTS = {
     return { update(dt) { t += dt;
       for (const M of list) { const k = (t - M.t0) / M.life;
         if (k < 0) continue; if (k > 1) { if (M.m) { M.m.visible = false; } continue; }
-        if (!M.m) { M.m = new THREE.Mesh(geo, head.clone()); M.m.frustumCulled = false; g.add(M.m); M.m.quaternion.setFromUnitVectors(up, dirv.copy(M.v).normalize().negate()); if (M.p.distanceTo(ctx.listener()) < 260) ctx.sound("meteor", M.p, { vol: 0.25 }); }
+        if (!M.m) { M.m = new THREE.Mesh(geo, head.clone()); M.m.frustumCulled = false; g.add(M.m); M.m.position.copy(M.p); M.m.quaternion.setFromUnitVectors(up, dirv.copy(M.v).normalize().negate()); if (M.p.distanceTo(ctx.listener()) < 260) ctx.sound("meteor", M.m.position, { vol: 0.5, ref: 200, len: 2 }); }
         M.m.position.copy(M.p).addScaledVector(M.v, k * M.life); M.m.material.opacity = Math.min(1, k * 6, (1 - k) * 4); }
       for (const I of impacts) { if (t < I.t) continue; const k = t - I.t;
         if (!I.done) { I.done = true; I.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); I.flash.position.copy(I.at).setY(4); g.add(I.flash);
           for (let j = 0; j < 7; j++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustT, transparent: true, depthWrite: false })); s.position.copy(I.at).add(new THREE.Vector3((r() - 0.5) * 10, 2 + r() * 4, (r() - 0.5) * 10)); g.add(s); I.dust.push({ s, v: new THREE.Vector3((r() - 0.5) * 8, 3 + r() * 6, (r() - 0.5) * 8) }); }
-          const d = I.at.distanceTo(ctx.listener()); ctx.sound("meteorHit", I.at, { vol: Math.max(0.2, 0.9 - d / 300), delay: Math.min(1.5, d / 340) }); }
+          const d = I.at.distanceTo(ctx.listener()); ctx.sound("meteorHit", I.at, { vol: 0.95, ref: 150, len: 2, delay: Math.min(1.5, d / 340) }); }
         I.flash.scale.setScalar(30 + k * 40); I.flash.material.opacity = Math.max(0, 1 - k * 2.5);
         for (const D of I.dust) { D.s.position.addScaledVector(D.v, dt); D.v.y -= dt * 1.2; D.s.scale.setScalar(8 + k * 9); D.s.material.opacity = Math.max(0, 0.75 * (1 - k / 4.5)); } }
       return t < 15; },
@@ -197,8 +197,9 @@ const EVENTS = {
     for (const e of [-1, 1]) { parts.push({ geo: box(2.4, 12.5, 3, e * L / 2, 5.75, -10), mat: stone }, { geo: box(2.4, 12.5, 3, e * L / 2, 5.75, 10), mat: stone }, { geo: box(2.4, 2.4, 23, e * L / 2, 11.2, 0), mat: stone }); }
     for (let x = -L / 2 + 6; x < L / 2; x += 12) for (const z of [-8.45, 8.45]) parts.push({ geo: box(0.7, 0.22, 0.12, x, 6.4, z), mat: lamp });
     const g = assemble(parts, false); g.position.x = X0; ctx.scene.add(g);
-    const lx = ctx.listener().x, t0 = (X0 + L / 2 - lx) / v, t1 = (X0 - L / 2 - lx) / v;
-    ctx.sound("whistle", null, { vol: 0.55 }); ctx.sound("tunnel", null, { vol: 0.8, t0: Math.max(0, t0), t1: Math.max(0.5, t1) });
+    // sifflet en tête du convoi ; grondement au point du tunnel le plus proche : il arrive de l'avant, enveloppe, puis s'éloigne derrière
+    const ear = new THREE.Vector3(), nearT = () => { const e = ctx.listener(); return ear.set(Math.max(g.position.x - L / 2, Math.min(g.position.x + L / 2, e.x)), e.y + 3, e.z); };
+    ctx.sound("whistle", new THREE.Vector3(62, 4, 0), { vol: 0.8, ref: 80, len: 2 }); ctx.sound("tunnel", nearT, { vol: 0.8, t0: 0, t1: dur - 1.6, ref: 18, len: dur });
     let t = 0;
     return { update(dt) { t += dt; const gx = X0 - v * t, x0 = gx - L / 2, x1 = gx + L / 2; g.position.x = gx;
       const k = 0.9, e = 1.5; // côtés, dessus et dessous du convoi (dans le tunnel)
@@ -215,15 +216,15 @@ const EVENTS = {
     for (const s of spots) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 2.2, 8), base); b.position.copy(s).setY(s.y + 1.1); g.add(b); // mât : au-dessus des acrotères
       const h = new THREE.Group(); h.position.copy(s).setY(s.y + 2.35); const bl = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 8), bulb); h.add(bl);
       for (const ry of [0, Math.PI]) { const c = new THREE.Mesh(coneG, beam); c.rotation.y = ry; h.add(c); } g.add(h); heads.push(h); }
-    ctx.scene.add(g); ctx.sound("siren", null, { vol: 0.5 }); ctx.notice("⚠ Exercice d'alerte à la centrale : pas de panique", "#ffb04a");
+    ctx.scene.add(g); const near = () => spots.reduce((a, b) => b.distanceTo(ctx.listener()) < a.distanceTo(ctx.listener()) ? b : a); ctx.sound("siren", spots.length ? near : null, { vol: spots.length ? 0.7 : 0.5, ref: 110 }); ctx.notice("⚠ Exercice d'alerte à la centrale : pas de panique", "#ffb04a");
     let t = 0;
     return { update(dt) { t += dt; for (const h of heads) h.rotation.y += dt * 4.2; return t < 13; }, dispose() { freeGroup(g); coneG.dispose(); } };
   },
   /** Plateforme : la torchère s'emballe (flamme trois fois plus haute), le grondement couvre tout un instant. */
   flare(ctx) {
     const F = ctx.map.theme?.flares?.[0]; if (!F) return null;
-    const at = new THREE.Vector3(F[0], F[1], F[2]), d = at.distanceTo(ctx.listener());
-    ctx.sound("flareRoar", at, { vol: Math.max(0.25, Math.min(1, 1.2 - d / 160)) }); ctx.sound("rigHorn", null, { vol: 0.35, delay: 0.6 });
+    const at = new THREE.Vector3(F[0], F[1], F[2]);
+    ctx.sound("flareRoar", at, { ref: 100, len: 9 }); ctx.sound("rigHorn", at, { vol: 0.5, ref: 100, delay: 0.6, len: 3 });
     let t = 0;
     return { update(dt) { t += dt; const k = t < 1.2 ? t / 1.2 : t < 6 ? 1 : Math.max(0, 1 - (t - 6) / 2); ctx.world.hooks?.flareBoost?.(1 + 1.8 * k); return t < 8.2; },
       dispose() { ctx.world.hooks?.flareBoost?.(1); } };
@@ -232,7 +233,7 @@ const EVENTS = {
   horn(ctx, r) {
     const top = (ctx.map.boxes || []).filter(b => b.min[2] > 30 && b.max[1] > 6).sort((a, b) => b.max[1] - a.max[1])[0];
     const at = top ? new THREE.Vector3((top.min[0] + top.max[0]) / 2, top.max[1] + 0.5, (top.min[2] + top.max[2]) / 2) : new THREE.Vector3(20, 12, 43);
-    const d = at.distanceTo(ctx.listener()); ctx.sound("horn", at, { vol: Math.max(0.3, Math.min(1, 1.2 - d / 220)) });
+    ctx.sound("horn", at, { ref: 140, len: 4 });
     const steamT = spriteTex([[0, "rgba(245,245,245,0.9)"], [0.6, "rgba(235,235,235,0.35)"], [1, "rgba(230,230,230,0)"]]), g = new THREE.Group(), puffs = [];
     for (let i = 0; i < 9; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: steamT, transparent: true, depthWrite: false, opacity: 0 })); s.position.copy(at); g.add(s); puffs.push({ s, t0: i * 0.25, dx: (r() - 0.5) * 2 }); }
     ctx.scene.add(g); let t = 0, gulls = null;
