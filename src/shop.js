@@ -45,6 +45,57 @@ function contracts(acc) {
   return news;
 }
 function contractView(acc) { acc.contracts ||= {}; return SHOP.contracts.map(c => ({ ...c, have: Math.min(c.n, statOf(acc, c.stat) - (acc.contracts[c.id] ?? statOf(acc, c.stat))) })); }
+// ---------- Lots : plusieurs objets à prix réduit (on ne paie que ceux qu'on n'a pas) ----------
+const BUNDLES = SHOP.bundles || [];
+const LIST_OF = { skin: "skins", bag: "bags", emote: "emotes", coat: "coats", banner: "banners", tag: "tags", loading: "loadings" };
+const ownsItem = (acc, it) => !!acc.unlocked?.[LIST_OF[it.type]]?.includes(it.id);
+/** Lots du moment : l'édition limitée tant qu'elle dure, plus deux lots qui changent chaque semaine. */
+function bundles(now = Date.now()) {
+  const { day, off } = parisDay(now), W0 = WEEK_ANCHOR, wk = Math.floor((day - W0) / 7), wEnds = (W0 + (wk + 1) * 7) * DAY - off;
+  const lim = BUNDLES.filter(b => b.until && now < b.until), reg = BUNDLES.filter(b => !b.until), out = lim.map(b => ({ ...b, ends: b.until, limited: true }));
+  for (let k = 0; k < Math.min(2, reg.length); k++) out.push({ ...reg[(wk * 2 + k) % reg.length], ends: wEnds });
+  return out.map(b => ({ ...b, items: b.items.map(k => { const [type, id] = k.split(":"); return ITEMS.find(x => x.type === type && x.id === id); }).filter(Boolean).map(it => ({ id: it.id, type: it.type, name: it.name, price: it.price, rar: it.rar })) }));
+}
+/** Prix d'un lot pour ce joueur (réduction appliquée aux objets qui lui manquent). */
+function bundlePrice(acc, b) {
+  const missing = b.items.filter(it => !ownsItem(acc, it)), full = missing.reduce((s, it) => s + it.price, 0);
+  return { missing, full, price: Math.round(full * (1 - b.off) / 10) * 10 };
+}
+/** Ce qui peut s'acheter maintenant : un objet de la boutique du jour ou un lot du moment. */
+function offerOf(id, now = Date.now()) {
+  const b = bundles(now).find(x => x.id === id); if (b) return { bundle: b };
+  const it = rotation(now).find(x => x.id === id); return it ? { item: it } : null;
+}
+/** Donne les objets à acc (sans rien débiter) et renvoie leurs noms. */
+function give(acc, items) {
+  const names = [];
+  for (const it of items) { const list = LIST_OF[it.type]; acc.unlocked[list] ||= []; if (acc.unlocked[list].includes(it.id)) continue; acc.unlocked[list].push(it.id); (acc.unlockedAt ||= {})[list + ":" + it.id] = Date.now(); names.push(it.name); }
+  return names;
+}
+function buyBundle(acc, id, now = Date.now()) {
+  const o = offerOf(id, now); if (!o?.bundle) return { err: "Ce lot n'est plus en boutique." };
+  const P = bundlePrice(acc, o.bundle); if (!P.missing.length) return { err: "Tu possèdes déjà tout ce lot." };
+  if ((acc.coins || 0) < P.price) return { err: "Pas assez de pièces." };
+  acc.coins -= P.price; return { names: give(acc, P.missing), n: P.missing.length };
+}
+// ---------- Cadeaux : un objet (ou un lot) de la boutique offert à un ami ----------
+const GIFTS_PER_DAY = 5;
+function giftsLeft(acc, now = Date.now()) { const { day } = parisDay(now); return acc.giftDay === day ? Math.max(0, GIFTS_PER_DAY - (acc.giftN | 0)) : GIFTS_PER_DAY; }
+/** from offre id à to : { names, price } ou { err }. Les deux comptes doivent être amis. */
+function gift(from, to, id, now = Date.now()) {
+  if (!to || to.id === from.id) return { err: "Ami introuvable." };
+  if (!from.friends?.has?.(to.id)) return { err: "Tu ne peux offrir qu'à tes amis." };
+  if (giftsLeft(from, now) <= 0) return { err: `Tu as déjà offert ${GIFTS_PER_DAY} cadeaux aujourd'hui. Reviens demain !` };
+  const o = offerOf(id, now); if (!o) return { err: "Cet objet n'est plus en boutique." };
+  let items, price;
+  if (o.bundle) { const P = bundlePrice(to, o.bundle); if (!P.missing.length) return { err: `${to.name} possède déjà tout ce lot.` }; items = P.missing; price = P.price; }
+  else { if (ownsItem(to, o.item)) return { err: `${to.name} possède déjà cet objet.` }; items = [o.item]; price = o.item.price; }
+  if ((from.coins || 0) < price) return { err: "Pas assez de pièces." };
+  from.coins -= price; const { day } = parisDay(now); if (from.giftDay !== day) { from.giftDay = day; from.giftN = 0; } from.giftN++;
+  const names = give(to, items);
+  to.giftsIn = [...(to.giftsIn || []), { from: from.name, what: o.bundle ? o.bundle.name : o.item.name, names, at: now, seen: false }].slice(-20);
+  return { names, price, what: o.bundle ? o.bundle.name : o.item.name };
+}
 function buy(acc, id, now = Date.now()) {
   const it = rotation(now).find(x => x.id === id); if (!it) return "Cet objet n'est plus en boutique.";
   const list = { skin: "skins", bag: "bags", emote: "emotes", coat: "coats", banner: "banners", tag: "tags", loading: "loadings" }[it.type]; acc.unlocked[list] ||= [];
@@ -52,4 +103,4 @@ function buy(acc, id, now = Date.now()) {
   if ((acc.coins || 0) < it.price) return "Pas assez de pièces.";
   acc.coins -= it.price; acc.unlocked[list].push(id); (acc.unlockedAt ||= {})[list + ":" + id] = Date.now(); return null;
 }
-module.exports = { rotation, contracts, contractView, buy, parisDay, BY_ID };
+module.exports = { rotation, contracts, contractView, buy, parisDay, BY_ID, bundles, bundlePrice, buyBundle, gift, giftsLeft, ownsItem, GIFTS_PER_DAY };

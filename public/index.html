@@ -140,7 +140,9 @@
     </section>
     <section id="tab-quests" class="tab-view hidden">
       <div class="quests-col">
-        <div class="section-label">QUÊTES <span class="muted">— termine-les en jouant pour débloquer des skins et des emotes (sauvegardé)</span></div>
+        <div id="questNav" class="quest-nav"><button data-qv="daily" class="on">📆 Du jour</button><button data-qv="quests">📜 Quêtes</button><button data-qv="ach">🏅 Succès</button><button data-qv="maps">🗺️ Défis de carte</button></div>
+        <div class="section-label" id="questLabel">QUÊTES <span class="muted">— termine-les en jouant pour débloquer des skins et des emotes (sauvegardé)</span></div>
+        <div id="questView" class="quest-view hidden"></div>
         <div id="questSummary" class="quest-summary"></div>
         <div id="questFilter" class="seg small quest-filter"><button data-qf="all" class="on">Tout</button><button data-qf="skin">Skins</button><button data-qf="emote">Emotes</button><button data-qf="mod">Mods</button></div>
         <div id="questState" class="seg small quest-filter"><button data-qs="all" class="on">Toutes</button><button data-qs="todo">Pas obtenu</button><button data-qs="done">Obtenu</button></div>

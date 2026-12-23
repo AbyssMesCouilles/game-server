@@ -945,7 +945,7 @@ class PlaygroundRoom extends Room {
     const p = this.state.players.get(sid); this.state.phase = "end"; this.state.phaseEnd = Date.now() + 10000;
     const board = [...this.state.players.values()].filter(q => !q.spec).sort((x, y) => y.gg - x.gg || y.kills - x.kills).map(q => ({ name: q.name, gg: q.gg, kills: q.kills }));
     this.broadcast("ffa", { mode: "escalade", winner: p?.name || "", sid, board, forfeit: forfeit ? 1 : 0 });
-    if (!forfeit) this.notifyNews(this.clientOf(sid), progression.record(this.accs.get(sid), "ffaWin", { mode: "escalade" })); // pas d'XP sur un forfait
+    if (!forfeit) this.notifyNews(this.clientOf(sid), progression.record(this.accs.get(sid), "ffaWin", { mode: "escalade", flawless: p && p.deaths === 0 })); // pas d'XP sur un forfait
   }
   /** Escalade : si tous les autres sont partis, le dernier gagne par forfait (sans récompense). */
   ggForfeit() {
@@ -1556,6 +1556,7 @@ class PlaygroundRoom extends Room {
     if (winner === 0) this.state.scoreA++; else this.state.scoreB++;
     for (const [sid, p] of this.fighters()) if (p.team === winner) this.notifyNews(this.clientOf(sid), progression.record(this.accs.get(sid), "round"));
     const over = this.state.scoreA >= this.state.toWin || this.state.scoreB >= this.state.toWin || teamsPresent.size < 2;
+    if (over && teamsPresent.size >= 2) for (const [sid, p] of this.fighters()) if (p.team === winner) this.notifyNews(this.clientOf(sid), progression.record(this.accs.get(sid), "matchWin", { mode: this.state.mode })); // pas sur un forfait
     this.state.phase = over ? "end" : "roundEnd"; this.state.phaseEnd = Date.now() + (over ? 10000 : 4000);
     this.broadcast(over ? "match" : "roundWon", { winner, scoreA: this.state.scoreA, scoreB: this.state.scoreB });
     if (!over) this.clock.setTimeout(() => this.startRound(), 4000);

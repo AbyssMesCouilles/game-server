@@ -8,6 +8,8 @@ const DCH = require("../../shared/decharge");
 const MX = require("../../shared/modes");
 const progression = require("../progression");
 
+const audioOk = client => client.send("daily:ok");
+
 class SocialRoom extends Room {
   maxClients = 2000;
 
@@ -127,7 +129,38 @@ class SocialRoom extends Room {
       const o = this.online.get(client.userData.acc.id); if (!o) return;
       o.np = m && typeof m.title === "string" ? { playing: !!m.playing, pos: Math.max(0, Number(m.pos) || 0), dur: Math.max(0, Number(m.dur) || 0), title: m.title.slice(0, 120), artist: String(m.artist || "").slice(0, 120), album: String(m.album || "").slice(0, 120), ctx: m.ctx && typeof m.ctx === "object" && ["playlist", "album", "artist", "collection"].includes(m.ctx.type) ? { type: m.ctx.type, name: String(m.ctx.name || "").slice(0, 100), url: /^https:\/\/open\.spotify\.com\//.test(m.ctx.url || "") ? m.ctx.url : "" } : null, art: /^https:\/\/([a-z0-9-]+\.)*(scdn\.co|spotifycdn\.com)\//.test(m.art || "") || (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.art || "") && m.art.length < 20000) ? m.art : "", url: /^https:\/\/open\.spotify\.com\//.test(m.url || "") ? m.url : "", at: Date.now() } : null;
     });
-    this.onMessage("shop:get", client => { const me = client.userData.acc; progression.ensure(me); const { nextMidnight } = require("../shop").parisDay(); client.send("shop", { items: require("../shop").rotation(), coins: me.coins || 0, next: nextMidnight }); });
+    this.onMessage("shop:get", client => { const me = client.userData.acc, SH = require("../shop"); progression.ensure(me); const { nextMidnight } = SH.parisDay(); client.send("shop", { items: SH.rotation(), bundles: SH.bundles(), coins: me.coins || 0, next: nextMidnight, giftsLeft: SH.giftsLeft(me) }); });
+    // lots : on ne paie que les objets qui manquent, avec la réduction du lot
+    this.onMessage("shop:bundle", (client, id) => {
+      const me = client.userData.acc; progression.ensure(me); const r = require("../shop").buyBundle(me, String(id));
+      if (r.err) return client.send("toast", { type: "error", text: r.err });
+      const news = progression.record(me, "buy", { n: r.n }); accounts.save(me); this.sendMe(client, me); if (news.length) client.send("unlock", { news });
+      client.send("toast", { type: "ok", text: `Lot acheté : ${r.names.join(", ")}. Retrouve tout dans ton casier.` }); client.send("shop:bought", String(id));
+    });
+    // cadeaux : quels amis peuvent recevoir cet objet (ou ce lot) ?
+    this.onMessage("shop:giftinfo", (client, id) => {
+      const me = client.userData.acc, SH = require("../shop"); progression.ensure(me); id = String(id);
+      const b = SH.bundles().find(x => x.id === id), it = b ? null : SH.rotation().find(x => x.id === id); if (!b && !it) return;
+      const friends = [...me.friends].map(fid => accounts.byId.get(fid)).filter(Boolean).map(a => { progression.ensure(a); const P = b ? SH.bundlePrice(a, b) : null;
+        return { id: a.id, name: a.name, online: this.online.has(a.id), owns: b ? !P.missing.length : SH.ownsItem(a, it), price: b ? P.price : it.price }; })
+        .sort((x, y) => (x.owns - y.owns) || (y.online - x.online) || x.name.localeCompare(y.name));
+      client.send("shop:giftinfo", { id, friends, left: SH.giftsLeft(me), coins: me.coins || 0 });
+    });
+    this.onMessage("shop:gift", (client, m) => {
+      const me = client.userData.acc, SH = require("../shop"); progression.ensure(me); const to = accounts.byId.get(String(m?.to || ""));
+      if (to) progression.ensure(to);
+      const r = SH.gift(me, to, String(m?.id || "")); if (r.err) return client.send("toast", { type: "error", text: r.err });
+      const news = progression.record(me, "giftSent"); progression.record(to, "giftGot"); accounts.save(me); accounts.save(to);
+      this.sendMe(client, me); if (news.length) client.send("unlock", { news });
+      client.send("toast", { type: "ok", text: `🎁 Cadeau envoyé à ${to.name} : ${r.what} (🪙 ${r.price}).` }); client.send("shop:gifted", { id: String(m.id), to: to.id });
+      const fo = this.online.get(to.id); if (fo) this.deliverGifts(fo.client, to);
+    });
+    // quêtes du jour : changer une quête (une fois par jour)
+    this.onMessage("daily:reroll", (client, idx) => {
+      const me = client.userData.acc, err = progression.rerollDaily(me, idx);
+      if (err) return client.send("toast", { type: "error", text: err });
+      this.sendMe(client, me); audioOk(client);
+    });
     // passe de combat, niveau 50 : une emote super légendaire au choix
     this.onMessage("pass:pick", (client, id) => {
       const me = client.userData.acc; progression.ensure(me); id = String(id);
@@ -146,6 +179,7 @@ class SocialRoom extends Room {
     this.onMessage("shop:buy", (client, id) => {
       const me = client.userData.acc; progression.ensure(me); const err = require("../shop").buy(me, String(id));
       if (err) return client.send("toast", { type: "error", text: err });
+      const news = progression.record(me, "buy"); if (news.length) client.send("unlock", { news });
       accounts.save(me); this.sendMe(client, me); client.send("toast", { type: "ok", text: "Achat effectué ! Retrouve-le dans ton casier." }); client.send("shop:bought", id);
     });
     // revêtement par type d'arme (cat = catégorie d'arme, "all" = par défaut) ; stocké en "all:x;pistol:y"
@@ -374,12 +408,20 @@ class SocialRoom extends Room {
     client.send("backup", accounts.backupOf(acc));
   }
 
+  /** Cadeaux reçus pas encore vus : une notification chacun, puis marqués comme vus. */
+  deliverGifts(client, acc) {
+    const list = (acc.giftsIn || []).filter(g => !g.seen); if (!list.length) return;
+    for (const g of list) { g.seen = true; client.send("gift", { from: g.from, what: g.what, names: g.names || [] }); }
+    accounts.save(acc); this.sendMe(client, acc);
+  }
+
   onJoin(client, _options, acc) {
     const prev = this.online.get(acc.id);
     if (prev) { prev.client.leave(4001); this.leaveParty(acc.id); }
     client.userData = { acc };
     this.online.set(acc.id, { client, status: "lobby", roomId: null, partyId: null });
     this.sendMe(client, acc);
+    this.clock.setTimeout(() => { if (this.online.get(acc.id)?.client === client) this.deliverGifts(client, acc); }, 2500); // après l'écran d'accueil
     this.createParty(acc.id);
     this.pushFriends(acc.id);
     this.pushToFriendsOf(acc);

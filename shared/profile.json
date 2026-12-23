@@ -37,7 +37,23 @@
   {"id":"s0_audela","name":"Au-delà des Origines","rar":"epic","css":"radial-gradient(circle at 50% 120%,rgba(255,218,39,.55),transparent 45%),repeating-conic-gradient(from 0deg at 50% 120%,rgba(255,255,255,.08) 0 6deg,transparent 6deg 14deg),linear-gradient(180deg,#05051a,#2a0a4a 55%,#7a1a6a)","pass":true},
   {"id":"s0_origines","name":"Origines","rar":"epic","css":"repeating-linear-gradient(60deg,rgba(122,240,255,.18) 0 2px,transparent 2px 22px),repeating-linear-gradient(-60deg,rgba(255,106,213,.18) 0 2px,transparent 2px 22px),radial-gradient(circle at 50% 50%,#2a3a8a,#0a0a2a 70%)","pass":true},
   {"id":"dch_charnier","name":"Charnier","rar":"epic","dch":true,"css":"radial-gradient(ellipse at 30% 120%, rgba(122,255,58,0.45), transparent 55%), linear-gradient(120deg, #1a0606 0%, #4a0e0a 40%, #2a1a0a 70%, #0a0806 100%)"},
-  {"id":"dch_cauchemar","name":"Cauchemar","rar":"super","dch":true,"css":"radial-gradient(ellipse at 70% 115%, rgba(255,40,60,0.55), transparent 50%), radial-gradient(ellipse at 15% -20%, rgba(150,60,255,0.35), transparent 55%), linear-gradient(115deg, #050208 0%, #22060e 38%, #3a0612 62%, #080204 100%)"}
+  {"id":"dch_cauchemar","name":"Cauchemar","rar":"super","dch":true,"css":"radial-gradient(ellipse at 70% 115%, rgba(255,40,60,0.55), transparent 50%), radial-gradient(ellipse at 15% -20%, rgba(150,60,255,0.35), transparent 55%), linear-gradient(115deg, #050208 0%, #22060e 38%, #3a0612 62%, #080204 100%)"},
+  {"id":"map_conteneur","name":"Conteneur","rar":"hard","mapch":"conteneur","css":"repeating-linear-gradient(90deg,rgba(0,0,0,.22) 0 2px,transparent 2px 9%),linear-gradient(115deg,#1d4f7c 0 31%,#b8452e 31% 62%,#d9a234 62%)"},
+  {"id":"map_forest","name":"Forêt","rar":"hard","mapch":"forest","css":"radial-gradient(ellipse at 18% 120%,rgba(170,230,120,.4),transparent 55%),repeating-linear-gradient(98deg,rgba(8,26,12,.45) 0 3%,transparent 3% 9%),linear-gradient(160deg,#0d2615,#23502d 55%,#5f8f3e)"},
+  {"id":"map_mall","name":"Centre commercial","rar":"hard","mapch":"mall","css":"radial-gradient(circle at 82% 18%,rgba(255,90,200,.6),transparent 42%),radial-gradient(circle at 14% 88%,rgba(80,220,255,.5),transparent 48%),linear-gradient(120deg,#170d2c,#3a1848)"},
+  {"id":"map_city","name":"Ville","rar":"hard","mapch":"city","css":"radial-gradient(rgba(255,214,122,.85) 1px,transparent 1.6px) 0 0/14px 14px,linear-gradient(180deg,rgba(16,22,36,0) 0 35%,#10161f 35%),linear-gradient(180deg,#2b3d63,#7b4a6a 60%,#d08050)"},
+  {"id":"map_village","name":"Village","rar":"hard","mapch":"village","css":"radial-gradient(ellipse at 76% 26%,rgba(255,226,150,.7),transparent 40%),linear-gradient(172deg,#d49a58 0 46%,#6f8a3a 46% 72%,#3e5a22 72%)"},
+  {"id":"map_nuclear","name":"Centrale","rar":"hard","mapch":"nuclear","css":"repeating-linear-gradient(-45deg,rgba(10,12,4,.55) 0 5%,transparent 5% 10%),radial-gradient(circle at 70% 50%,#d9f04a,#76941e 45%,#1b2408)"},
+  {"id":"map_airport","name":"Aéroport","rar":"hard","mapch":"airport","css":"linear-gradient(90deg,transparent 0 8%,rgba(255,255,255,.85) 8% 16%,transparent 16% 28%,rgba(255,255,255,.85) 28% 36%,transparent 36% 48%,rgba(255,255,255,.85) 48% 56%,transparent 56% 68%,rgba(255,255,255,.85) 68% 76%,transparent 76%) 0 82%/100% 5% no-repeat,linear-gradient(180deg,#4d97e0 0 55%,#a9d6ff 55% 66%,#3b4049 66%)"},
+  {"id":"map_nightparking","name":"Parking de nuit","rar":"hard","mapch":"nightparking","css":"radial-gradient(ellipse at 30% 100%,rgba(255,170,60,.45),transparent 45%),radial-gradient(ellipse at 75% 0%,rgba(90,120,255,.45),transparent 50%),repeating-linear-gradient(90deg,rgba(255,255,255,.07) 0 2px,transparent 2px 12%),linear-gradient(180deg,#05070f,#121a38)"},
+  {"id":"map_war","name":"Guerre","rar":"hard","mapch":"war","css":"radial-gradient(ellipse at 70% 30%,rgba(255,140,40,.45),transparent 40%),radial-gradient(circle at 22% 70%,rgba(40,38,30,.8),transparent 35%),linear-gradient(160deg,#4a4a36,#6d6346 50%,#2a281e)"},
+  {"id":"map_postapo","name":"Post-apo","rar":"hard","mapch":"postapo","css":"radial-gradient(circle at 78% 40%,rgba(255,120,40,.55),transparent 38%),repeating-linear-gradient(170deg,rgba(0,0,0,.25) 0 2%,transparent 2% 7%),linear-gradient(170deg,#b5743a,#6a3a1c 55%,#1e120a)"},
+  {"id":"map_cemetery","name":"Cimetière","rar":"hard","mapch":"cemetery","css":"radial-gradient(ellipse at 50% 110%,rgba(200,200,230,.35),transparent 60%),radial-gradient(circle at 80% 22%,#e8e4c8 0 5%,transparent 5.5%),linear-gradient(180deg,#1a1430,#3e2a5a 60%,#20182c)"},
+  {"id":"map_farm","name":"Ferme","rar":"hard","mapch":"farm","css":"repeating-linear-gradient(90deg,rgba(110,70,20,.3) 0 3%,transparent 3% 8%) 0 100%/100% 45% no-repeat,linear-gradient(180deg,#8fc2ec 0 55%,#d8b052 55%)"},
+  {"id":"map_harbor","name":"Port","rar":"hard","mapch":"harbor","css":"repeating-linear-gradient(180deg,rgba(255,255,255,.12) 0 2px,transparent 2px 10%) 0 100%/100% 50% no-repeat,linear-gradient(180deg,#f0a860 0,#c0607a 30%,#2a5a86 50%,#0d2a44)"},
+  {"id":"map_construction","name":"Chantier","rar":"hard","mapch":"construction","css":"repeating-linear-gradient(135deg,#f2b51c 0 6%,#17140c 6% 12%) 0 100%/100% 26% no-repeat,linear-gradient(180deg,#6f8aa6,#c9a565 74%)"},
+  {"id":"map_decharge","name":"La Décharge","rar":"hard","mapch":"decharge","css":"radial-gradient(ellipse at 70% 110%,rgba(255,110,30,.45),transparent 50%),repeating-linear-gradient(60deg,rgba(0,0,0,.25) 0 2%,transparent 2% 6%),linear-gradient(140deg,#3b2a1c,#6a4426 50%,#2a1c12)"},
+  {"id":"trophees","name":"Salle des trophées","rar":"epic","ach":1000,"css":"radial-gradient(ellipse at 50% 120%,rgba(255,210,90,.55),transparent 55%),repeating-linear-gradient(90deg,rgba(255,230,150,.12) 0 2px,transparent 2px 8%),linear-gradient(135deg,#2a1d06,#6b4a12 45%,#c99a2e 70%,#3a2808)"}
  ],
  "tags": [
   {"id":"noob","name":"Noob","icon":"🐣","bg":"#5a6472","rar":"easy","free":true},
@@ -85,6 +101,7 @@
   {"id":"s0_audela","name":"Au-delà","icon":"🌠","bg":"linear-gradient(90deg,#2a0a4a,#ff6ad5,#ffda27)","rar":"epic","pass":true},
   {"id":"s0_legende","name":"Légende S0","icon":"🌌","bg":"linear-gradient(90deg,#0a0a2a,#7af0ff,#ff6ad5)","rar":"epic","pass":true},
   {"id":"dch_survivant","name":"Survivant","icon":"🧟","bg":"#5a1a12","rar":"epic","dch":true},
-  {"id":"dch_cauchemar","name":"Cauchemardesque","icon":"😱","bg":"#3a0612","rar":"super","dch":true}
+  {"id":"dch_cauchemar","name":"Cauchemardesque","icon":"😱","bg":"#3a0612","rar":"super","dch":true},
+  {"id":"succes","name":"Chasseur de succès","icon":"🏅","bg":"#b8860b","rar":"hard","ach":300}
  ]
 }

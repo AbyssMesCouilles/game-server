@@ -24,6 +24,7 @@ import PASS from "../../shared/pass.js";
 import PATCH from "../../shared/patchnotes.json";
 import DCH from "../../shared/decharge.js";
 import MX from "../../shared/modes.js";
+import { renderDaily, renderAch, renderMapCh, achToasts, ACH, MAPCH } from "./progress.js";
 import { itemIcon, coatSwatchCss, makeItem } from "./items.js";
 import { LOADINGS, loadingArt, hasScene } from "./loadscreens.js";
 import { compileOffscreen, warmVariants } from "./warmup.js";
@@ -371,13 +372,17 @@ async function connect(name, silent = false) {
       $("questsBadge").textContent = nq - seen > 0 ? `+${nq - seen}` : ""; show("questsBadge", nq - seen > 0);
     });
     room.onMessage("pong", onPong);
-    room.onMessage("unlock", ({ news = [] } = {}) => { for (const n of news) newsToast(n); });
+    room.onMessage("unlock", ({ news = [] } = {}) => showNews(news));
+    room.onMessage("gift", g => { toast(`🎁 ${g.from} t'a offert : ${g.what} !${g.names?.length > 1 ? ` (${g.names.join(", ")})` : ""} Retrouve-le dans ton casier.`, "ok", { timeout: 10000, sound: "unlock" }); });
+    room.onMessage("shop:giftinfo", d => { giftInfo = d; renderGiftBox(); });
+    room.onMessage("shop:gifted", () => { giftInfo = null; giftArm = null; if (tabShown("shop")) renderShop(); });
+    room.onMessage("daily:ok", () => audio.play("equip"));
     room.onMessage("profile", d => { if (profileView && profileView.id === d.id) { profileView.data = d; renderProfile(); } });
     room.onMessage("friends", data => { friendsData = data; refreshFriends(); syncLobbyMembers(); });
     room.onMessage("lobby:emote", m => { const lm = lobbyMembers.get(m.id); if (lm && EMOTES.some(e => e.id === m.emote)) lm.char.playEmote(m.emote); });
     room.onMessage("party", p => { party = p; if (p.leader === net.me?.id && p.dsel && selectedMode !== "decharge") net.social?.send("party:dsel", { off: true }); if (p.leader !== net.me?.id) { if (p.dsel) { selectedMode = "decharge"; dchSel = p.dsel; } else if (selectedMode === "decharge") selectedMode = "playground"; } refreshParty(); refreshFriends(); syncLobbyMembers(); renderMode(); setLobbyHologram(); });
     room.onMessage("shop", d => { shop = d; if (net.me) net.me.coins = d.coins; if (tabShown("shop")) renderShop(); });
-    room.onMessage("shop:bought", () => { if (tabShown("shop")) renderShop(); renderSkinDetail(); });
+    room.onMessage("shop:bought", () => { giftInfo = null; if (tabShown("shop")) renderShop(); renderSkinDetail(); });
     room.onMessage("vote", v => { vote = v; renderVote(); if (v) audio.play("notify"); });
     room.onMessage("vote:done", async r => { // le chef crée la partie avec le résultat ; les autres sont envoyés dedans (party:goto)
       vote = null; renderVote();
@@ -601,7 +606,7 @@ function renderProfile() {
     $("pcNp").insertAdjacentHTML("beforeend", `<div class="np-prog"><span id="npCur"></span><div class="np-bar"><div id="npFill"></div></div><span>${fmtMs(np.dur)}</span></div>`); tickNp();
   } else npClock = null;
   const st = p?.stats || {};
-  $("pcStats").innerHTML = p && !V.edit ? [["Éliminations", st.kills || 0], ["Parties", st.games || 0], ["Tirs à la tête", st.headshots || 0], ["Meilleure série", st.bestStreak || 0], ["Quêtes", p.quests || 0]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join("") : "";
+  $("pcStats").innerHTML = p && !V.edit ? [["Éliminations", st.kills || 0], ["Parties", st.games || 0], ["Tirs à la tête", st.headshots || 0], ["Meilleure série", st.bestStreak || 0], ["Quêtes", p.quests || 0], ["Points de succès", p.achPts || 0]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join("") : "";
   show("pcEdit", !!V.edit); if (V.edit) renderProfileEdit();
   if (V.edit) {
     const ta = $("peBio"); ta.addEventListener("input", () => { V.draft.bio = ta.value; $("peCount").textContent = `${ta.value.length}/280`; });
@@ -909,7 +914,15 @@ $("skinSelectBtn").onclick = () => { if (previewSkin) { net.social?.send("skin:s
 // ---------- Quêtes : progression, récompenses (skins et emotes) ----------
 const TIER_ORDER = ["easy", "medium", "hard", "epic"];
 function questForReward(type, id) { return (net.me?.prog?.quests || []).find(q => q.reward?.type === type && q.reward.id === id) || null; }
-let questFilter = "all";
+let questFilter = "all", questView = "daily", giftInfo = null, giftArm = null; const achView = { cat: "all", st: "all" };
+const QUEST_LABEL = { daily: "QUÊTES DU JOUR <span class=\"muted\">— 3 petites quêtes, renouvelées chaque jour à minuit</span>", quests: "QUÊTES <span class=\"muted\">— termine-les en jouant pour débloquer des skins et des emotes (sauvegardé)</span>",
+  ach: "SUCCÈS <span class=\"muted\">— tes faits d'armes, pour toujours</span>", maps: "DÉFIS DE CARTE <span class=\"muted\">— trois médailles par carte, la bannière de la carte pour l'or</span>" };
+$("questNav").addEventListener("click", e => { const b = e.target.closest("[data-qv]"); if (!b || b.dataset.qv === questView) return; questView = b.dataset.qv; audio.play("click"); renderQuests(); });
+$("questView").addEventListener("click", e => {
+  const rr = e.target.closest("[data-rr]"); if (rr) { audio.play("click"); net.social?.send("daily:reroll", Number(rr.dataset.rr)); return; }
+  const c = e.target.closest("[data-ac]"); if (c) { achView.cat = c.dataset.ac; audio.play("click"); renderQuests(); return; }
+  const s = e.target.closest("[data-as]"); if (s) { achView.st = s.dataset.as; audio.play("click"); renderQuests(); }
+});
 $("questFilter").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; questFilter = b.dataset.qf; $("questFilter").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); audio.play("click"); renderQuests(); });
 let questState = "all";
 $("questState").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; questState = b.dataset.qs; $("questState").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); audio.play("click"); renderQuests(); });
@@ -971,16 +984,48 @@ document.body.appendChild(document.getElementById("passDetail"));
 function renderShop() {
   if (!shop) return; $("shopCoins").textContent = `🪙 ${net.me?.coins ?? shop.coins}`; $("shopTimer").textContent = `Nouvelle boutique dans ${left(shop.next - Date.now())}`;
   const card = it => `<button class="shop-card ${shopSel?.id === it.id ? "on" : ""} ${owns(it) ? "owned" : ""}" data-shop="${it.id}" style="--rc:${RAR_COL[it.rar] || "#888"}">${it.debut ? '<span class="sc-debut">NOUVEAU</span>' : ""}<div class="sc-art">${shopArt(it)}</div><div class="sc-name">${it.name}</div><div class="sc-type">${TYPE_NAME[it.type]}</div><div class="sc-price">${owns(it) ? "✔ POSSÉDÉ" : `🪙 ${it.price}`}</div></button>`;
-  const wk = shop.items.filter(x => x.weekly), day = shop.items.filter(x => !x.weekly);
-  $("shopGrid").innerHTML = (wk.length ? `<div class="shop-sec weekly">⭐ SPÉCIAL DE LA SEMAINE <span class="muted">— encore ${left(wk[0].ends - Date.now())}</span></div>` + wk.map(it => card(it).replace('class="shop-card', 'class="shop-card weekly')).join("") : "")
+  const wk = shop.items.filter(x => x.weekly), day = shop.items.filter(x => !x.weekly), B = shop.bundles || [];
+  const bundleCard = b => { const P = bundleCost(b), nOwn = b.items.length - P.missing.length;
+    return `<button class="bundle-card ${shopSel?.bundle && shopSel.id === b.id ? "on" : ""} ${P.missing.length ? "" : "owned"}" data-bundle="${b.id}">${b.limited ? '<span class="sc-debut">ÉDITION LIMITÉE</span>' : ""}<div class="bc-icon">${b.icon}</div>
+      <div class="bc-main"><b>${pesc(b.name)}</b><small>${b.items.length} objets${nOwn ? ` · ${nOwn} déjà possédé${nOwn > 1 ? "s" : ""}` : ""} · encore ${left(b.ends - Date.now())}</small><div class="bc-items">${b.items.map(it => `<span class="bc-it ${owns(it) ? "own" : ""}" title="${pesc(it.name)}">${miniArt(it)}</span>`).join("")}</div></div>
+      <div class="bc-price">${P.missing.length ? `<s>🪙 ${P.full}</s><b>🪙 ${P.price}</b>` : "<b>✔ COMPLET</b>"}<span class="bc-off">−${Math.round(b.off * 100)} %</span></div></button>`; };
+  $("shopGrid").innerHTML = (B.length ? `<div class="shop-sec bundles">🎁 LOTS <span class="muted">— tu ne paies que ce qui te manque</span></div>` + B.map(bundleCard).join("") : "") + (wk.length ? `<div class="shop-sec weekly">⭐ SPÉCIAL DE LA SEMAINE <span class="muted">— encore ${left(wk[0].ends - Date.now())}</span></div>` + wk.map(it => card(it).replace('class="shop-card', 'class="shop-card weekly')).join("") : "")
     + `<div class="shop-sec">BOUTIQUE DU JOUR</div>` + day.map(card).join("");
   fillPortraits($("shopGrid")); fillLoadThumbs($("shopGrid"));
+  if (shopSel?.bundle) { const b = B.find(x => x.id === shopSel.id);
+    if (!b) { shopSel = null; show("shopDetail", false); return; }
+    const P = bundleCost(b);
+    $("shopDetail").innerHTML = `<div class="sd-type" style="color:#ffc94a">LOT · −${Math.round(b.off * 100)} %${b.limited ? " · ÉDITION LIMITÉE" : ""}</div><div class="sd-name">${b.icon} ${pesc(b.name)}</div><div class="muted">${b.desc ? pesc(b.desc) + " " : ""}Encore en boutique : ${left(b.ends - Date.now())}</div>
+      <div class="sd-bundle">${b.items.map(it => `<div class="sdb-row ${owns(it) ? "own" : ""}"><span class="sdb-art">${miniArt(it)}</span><div><b>${pesc(it.name)}</b><small>${TYPE_NAME[it.type]}</small></div><span>${owns(it) ? "✔ possédé" : `🪙 ${it.price}`}</span></div>`).join("")}</div>
+      ${P.missing.length ? `<div class="sd-sum"><span>Prix normal</span><s>🪙 ${P.full}</s></div><div class="sd-sum big"><span>Prix du lot</span><b>🪙 ${P.price}</b></div>` : ""}
+      <button class="btn primary" id="shopBuyBundle" ${!P.missing.length || (net.me?.coins || 0) < P.price ? "disabled" : ""}>${P.missing.length ? `ACHETER · 🪙 ${P.price}` : "DÉJÀ COMPLET"}</button>${giftHtml()}`;
+    fillPortraits($("shopDetail")); return; }
   if (shopSel) { const it = shopSel;
     $("shopDetail").innerHTML = `<div class="sd-type" style="color:${RAR_COL[it.rar]}">${TYPE_NAME[it.type]}</div><div class="sd-name">${it.name}</div><div class="muted">Encore en boutique : ${left(it.ends - Date.now())}</div>
       ${it.type === "banner" ? `<div class="sd-banner" style="${bannerStyle(it.id)}"><div class="sd-bp">${pfpHtml(net.me, 46)}<b>${pesc(net.me?.name)}</b>${tagHtml(net.me?.tag, true)}</div></div>` : it.type === "tag" ? `<div class="sd-tagprev">${pfpHtml(net.me, 40)}<b>${pesc(net.me?.name)}</b>${tagHtml(it.id)}</div>` : it.type === "loading" ? `<img class="pd-loading" data-ld="${it.id}" alt="">` : ""}${it.rar === "super" ? `<div class="sd-super">✦ SUPER LÉGENDAIRE</div>` : ""}
       ${it.type === "loading" ? '<button id="shopPreview" class="btn ghost"><kbd>F</kbd> Voir en grand</button>' : '<div class="muted sd-hint">Fais glisser ton perso pour le tourner.</div>'}
       ${it.type === "emote" ? `<button class="btn small ghost" id="shopTry">▶ REJOUER L'EMOTE</button>` : ""}
-      <button class="btn primary" id="shopBuy" ${owns(it) || (net.me?.coins || 0) < it.price ? "disabled" : ""}>${owns(it) ? "DÉJÀ POSSÉDÉ" : `ACHETER · 🪙 ${it.price}`}</button>`; fillLoadThumbs($("shopDetail")); }
+      <button class="btn primary" id="shopBuy" ${owns(it) || (net.me?.coins || 0) < it.price ? "disabled" : ""}>${owns(it) ? "DÉJÀ POSSÉDÉ" : `ACHETER · 🪙 ${it.price}`}</button>${giftHtml()}`; fillLoadThumbs($("shopDetail")); }
+}
+/** Prix d'un lot pour moi : la réduction s'applique aux objets qui me manquent (même calcul que le serveur). */
+function bundleCost(b) { const missing = b.items.filter(it => !owns(it)), full = missing.reduce((s, it) => s + it.price, 0); return { missing, full, price: Math.round(full * (1 - b.off) / 10) * 10 }; }
+/** Petite image d'un objet (lots, cadeaux). */
+function miniArt(it) {
+  return it.type === "skin" ? skinArt(it.id) : it.type === "bag" ? bagIcon(it.id) : it.type === "emote" ? (EMOTES.find(e => e.id === it.id)?.icon || "💃") : it.type === "coat" ? `<span class="coat-sw" style="background:${coatSw(it.id)}"></span>`
+    : it.type === "banner" ? `<span class="sa-ban mini" style="${bannerStyle(it.id)}"></span>` : it.type === "tag" ? (TAGS.find(t => t.id === it.id)?.icon || "🏷️") : "🖼️";
+}
+/** « Offrir à un ami » : bouton, puis la liste des amis (qui possède déjà, prix pour chacun, confirmation en deux clics). */
+function giftHtml() { return `<button class="btn ghost sd-gift" id="shopGift">🎁 ${giftInfo && giftInfo.id === shopSel?.id ? "FERMER" : "OFFRIR À UN AMI"}</button><div id="giftBox" class="gift-box ${giftInfo && giftInfo.id === shopSel?.id ? "" : "hidden"}">${giftBoxHtml()}</div>`; }
+function giftBoxHtml() {
+  const g = giftInfo; if (!g || g.id !== shopSel?.id) return "";
+  if (!g.friends.length) return `<div class="gb-empty">Ajoute des amis (bouton 👥 en haut à droite) pour leur offrir des objets.</div>`;
+  return `<div class="gb-head">Offrir à… <span class="muted">${g.left > 0 ? `encore ${g.left} cadeau${g.left > 1 ? "x" : ""} aujourd'hui` : "plus de cadeau possible aujourd'hui"}</span></div>` + g.friends.map(f => `<div class="gb-row ${f.owns ? "owns" : ""}"><span class="dot ${f.online ? "online" : ""}"></span><b>${pesc(f.name)}</b>${f.owns ? '<span class="muted">possède déjà</span>' : `<button class="mini ${giftArm === f.id ? "arm" : ""}" data-gift="${f.id}" ${g.left <= 0 || (net.me?.coins || 0) < f.price ? "disabled" : ""}>${giftArm === f.id ? `Confirmer · 🪙 ${f.price}` : `Offrir · 🪙 ${f.price}`}</button>`}</div>`).join("");
+}
+function renderGiftBox() { const el = $("giftBox"); if (!el) return; el.innerHTML = giftBoxHtml(); el.classList.toggle("hidden", !(giftInfo && giftInfo.id === shopSel?.id)); const b = $("shopGift"); if (b) b.textContent = `🎁 ${giftInfo && giftInfo.id === shopSel?.id ? "FERMER" : "OFFRIR À UN AMI"}`; }
+function previewBundle(b) {
+  lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); lobbyChar?.cancelEmote(); clearShowcase(); lobbyDance?.(); lobbyDance = null;
+  const sk = b.items.find(it => it.type === "skin"), bag = b.items.find(it => it.type === "bag"), coat = b.items.find(it => it.type === "coat");
+  if (sk) lobbyChar?.setSkin(sk.id); if (bag) lobbyChar?.setBag(bag.id); if (coat) lobbyChar?.setWeapon("ar", [], coat.id);
 }
 function previewShop(it) {
   lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); lobbyChar?.cancelEmote();
@@ -990,8 +1035,21 @@ function previewShop(it) {
   if (it.type === "emote") { lobbyChar?.playEmote(it.id); lobbyDance?.(); const em = EMOTES.find(e => e.id === it.id); lobbyDance = em?.music ? audio.dance(it.id, { overlay: lobbyChar?.overlay }) : null; }
   if (it.type === "loading") stopLobbyPreview();
 }
-$("shopGrid").addEventListener("click", e => { const b = e.target.closest("[data-shop]"); if (!b) return; shopSel = shop.items.find(x => x.id === b.dataset.shop); audio.play("click"); show("shopDetail"); previewShop(shopSel); renderShop(); });
-$("shopDetail").addEventListener("click", e => { if (e.target.closest("#shopPreview")) return openLoadPreview(); if (e.target.id === "shopBuy" && shopSel) { audio.play("click"); net.social?.send("shop:buy", shopSel.id); } if (e.target.id === "shopTry" && shopSel) previewShop(shopSel); });
+$("shopGrid").addEventListener("click", e => {
+  const bb = e.target.closest("[data-bundle]"); if (bb) { const b = (shop.bundles || []).find(x => x.id === bb.dataset.bundle); if (!b) return; shopSel = { ...b, bundle: true }; giftInfo = null; giftArm = null; audio.play("click"); show("shopDetail"); previewBundle(b); renderShop(); return; }
+  const b = e.target.closest("[data-shop]"); if (!b) return; shopSel = shop.items.find(x => x.id === b.dataset.shop); giftInfo = null; giftArm = null; audio.play("click"); show("shopDetail"); previewShop(shopSel); renderShop(); });
+$("shopDetail").addEventListener("click", e => {
+  if (e.target.closest("#shopPreview")) return openLoadPreview();
+  if (e.target.id === "shopBuy" && shopSel) { audio.play("click"); net.social?.send("shop:buy", shopSel.id); }
+  if (e.target.id === "shopBuyBundle" && shopSel?.bundle) { audio.play("click"); net.social?.send("shop:bundle", shopSel.id); }
+  if (e.target.id === "shopTry" && shopSel) previewShop(shopSel);
+  if (e.target.id === "shopGift" && shopSel) { audio.play("click"); giftArm = null; if (giftInfo && giftInfo.id === shopSel.id) { giftInfo = null; renderGiftBox(); } else net.social?.send("shop:giftinfo", shopSel.id); }
+  const g = e.target.closest("[data-gift]"); if (g && shopSel && !g.disabled) {
+    if (giftArm === g.dataset.gift) { giftArm = null; audio.play("click"); net.social?.send("shop:gift", { id: shopSel.id, to: g.dataset.gift }); }
+    else { giftArm = g.dataset.gift; audio.play("click"); const arm = giftArm; setTimeout(() => { if (giftArm === arm) { giftArm = null; renderGiftBox(); } }, 3500); }
+    renderGiftBox();
+  }
+});
 setInterval(() => { if (!$("tab-shop").classList.contains("hidden")) { if (shop && Date.now() > shop.next) net.social?.send("shop:get"); else renderShop(); } }, 30000);
 // ---------- Quête épinglée (en haut à droite, discrète) ----------
 function renderPin() {
@@ -1009,6 +1067,12 @@ function renderContracts() {
 }
 function renderQuests() {
   renderContracts(); renderPin();
+  document.querySelectorAll("#questNav [data-qv]").forEach(b => b.classList.toggle("on", b.dataset.qv === questView));
+  for (const id of ["questSummary", "questFilter", "questState", "questList"]) show(id, questView === "quests");
+  show("questView", questView !== "quests"); if ($("questLabel")._v !== questView) { $("questLabel")._v = questView; $("questLabel").innerHTML = QUEST_LABEL[questView]; }
+  if (questView === "daily") return renderDaily($("questView"), net.me);
+  if (questView === "ach") return renderAch($("questView"), net.me, achView);
+  if (questView === "maps") return renderMapCh($("questView"), net.me, { statValue, bannerStyle });
   const P = net.me?.prog || { quests: [], tiers: {} }, done = new Set(net.me?.quests || []);
   const total = P.quests.length, n = P.quests.filter(q => done.has(q.id)).length;
   const skinsN = (net.me?.unlocked?.skins || []).length, emotesN = EMOTES.filter(e => !e.quest || (net.me?.unlocked?.emotes || []).includes(e.id)).length;
@@ -1042,13 +1106,22 @@ function wheelSet() {
 }
 function saveWheel(next) { if (!next.some(Boolean)) { toast("Garde au moins une emote.", "error"); return false; } net.me.emoteSet = next; net.social?.send("emotes:set", next); audio.play("equip"); return true; }
 // ---------- Notifications de progression : quêtes, mods, passe de combat, XP ----------
+/** Nouveautés reçues d'un coup : succès en file (résumé au-delà de 3), défis de carte regroupés, le reste un par un. */
+function showNews(news) {
+  achToasts(news.filter(n => n.type === "ach"));
+  const maps = news.filter(n => n.type === "mapch");
+  if (maps.length > 2) { const gold = maps.filter(n => n.tier === "or").length; toast(`🗺️ ${maps.length} défis de carte réussis d'un coup${gold ? ` dont ${gold} en or (bannière${gold > 1 ? "s" : ""} de carte)` : ""} — onglet Quêtes › Défis de carte`, "ok", { timeout: 8000, sound: "unlock" }); }
+  for (const n of news) if (n.type !== "ach" && (n.type !== "mapch" || maps.length <= 2)) newsToast(n);
+}
 function newsToast(n) {
+  if (n.type === "daily") return toast(n.id === "d_bonus" ? `🪙 Bonus du jour : les 3 quêtes sont terminées — +${n.reward?.n || 0} pièces` : `📆 Quête du jour terminée : ${n.name} — +${n.reward?.n || 0} XP`, "ok", { timeout: 6000, sound: "unlock" });
+  if (n.type === "mapch") return toast(`${{ or: "🥇", argent: "🥈" }[n.tier] || "🥉"} Défi de carte — ${n.name} : ${n.reward?.name || ""}`, "ok", { timeout: 7000, sound: "unlock" });
   if (n.type === "dch") { audio.play("levelup"); return toast(`🧟 Décharge — ${n.name} : ${n.reward?.name || ""} débloqué !`, "ok", { timeout: 9000 }); }
   if (n.type === "mod") return toast(`🔓 Mod débloqué : ${n.name}`, "ok", { timeout: 6000, sound: "unlock" });
   if (n.type === "pass") { audio.play("levelup"); return toast(`🎖️ ${n.name}${n.reward?.name ? ` — ${n.reward.name}` : ""}`, "ok", { timeout: 8000 }); }
   toast(`🏆 Quête terminée : ${n.name}${n.reward?.name ? ` — récompense : ${n.reward.name}` : ""}`, "ok", { timeout: 7000, sound: "unlock" });
 }
-const XP_ICON = { zkill: "🧟", zwave: "🌊", zclear: "🏆", kill: "🎯", headKill: "💥", streak5: "🔥", damage: "⚔️", game: "🎮", minute: "⏱️", heal: "🩹", barrel: "🛢️", quest: "🏆", contract: "🪙", weekly: "⭐", round: "🏁" };
+const XP_ICON = { daily: "📆", ach: "🏅", mapch: "🗺️", ffaWin: "🏆", zextra: "➕", zmut: "🧬", zkill: "🧟", zwave: "🌊", zclear: "🏆", kill: "🎯", headKill: "💥", streak5: "🔥", damage: "⚔️", game: "🎮", minute: "⏱️", heal: "🩹", barrel: "🛢️", quest: "🏆", contract: "🪙", weekly: "⭐", round: "🏁" };
 /** Petits gains d'XP en partie (« +100 XP Élimination »), qui montent et disparaissent. */
 function showXpPops(pops) {
   const box = $("xpPops"); if (state !== "game") return;
@@ -1379,7 +1452,10 @@ show("patchDot", settings.seenPatch !== PATCH.version);
 const RANK = { [SKINS[0]?.rar]: 0, "#8b95a3": 0, "#4fd18b": 1, "#46b6ff": 2, "#a26bff": 3, "#ffa040": 4, "#ffe600": 5, base: 0, easy: 1, medium: 2, hard: 3, epic: 4, super: 5 };
 const RCOL = ["#8b95a3", "#4fd18b", "#46b6ff", "#a26bff", "#ffa040", "#ffe600"];
 /** Où obtenir un objet du passe de combat. */
-const passHow = (type, id) => { const r = PASS.REWARDS.find(x => x.type === type && x.id === id); if (r) return { how: `Passe de combat — niveau ${r.lvl}`, rank: RANK[r.rar] ?? 3 }; const z = DCH.REWARDS.find(x => x.type === type && x.id === id); return z ? { how: "Décharge — termine le niveau 5", rank: RANK[z.rar] ?? 4 } : null; };
+const passHow = (type, id) => { const r = PASS.REWARDS.find(x => x.type === type && x.id === id); if (r) return { how: `Passe de combat — niveau ${r.lvl}`, rank: RANK[r.rar] ?? 3 }; const z = DCH.REWARDS.find(x => x.type === type && x.id === id); if (z) return { how: "Décharge — termine le niveau 5", rank: RANK[z.rar] ?? 4 };
+  const nz = (DCH.NIGHTMARE_REWARDS || []).find(x => x.type === type && x.id === id); if (nz) return { how: "Décharge — termine le niveau Cauchemar", rank: 5 };
+  const ms = ACH.MILESTONES.find(m => m.reward.type === type && m.reward.id === id); if (ms) return { how: `Succès — atteins ${ms.pts} points de succès`, rank: 4 };
+  const mc = type === "banner" && MAPCH.MAPS.find(m => m.banner === id); return mc ? { how: `Défi de carte (or) — ${mc.name}`, rank: 3 } : null; };
 const shopRank = (type, id) => { const it = [...(shop?.items || [])].find(x => x.type === type && x.id === id); return it ? RANK[it.rar] : null; };
 const coatSw = id => COAT_SW[id] || coatSwatchCss(id) || "#333";
 /** Recherche dans le casier : sans accents ni majuscules. */
@@ -1707,7 +1783,7 @@ async function enterGame(room) {
       if (wheelChanged || prog.emoteSet) game.buildWheel();
       renderPin(); if (panelOpen()) renderEscPass();
     }
-    for (const n of news) newsToast(n);
+    showNews(news);
   };
   game.onXp = m => { if (net.me && m.pass) net.me.pass = m.pass; showXpPops(m.pops || []); if (panelOpen()) renderEscPass(); };
   room.onMessage("pong", onPong);
@@ -1793,7 +1869,8 @@ function renderPgOptions() {
   show("pgOptions", leader && selectedMode !== "decharge"); show("pgNotLeader", !leader && selectedMode !== "decharge"); // Décharge : carte imposée
   if (!mapList.some(m => m.id === o.map)) o.map = "conteneur";
   $("mapGrid").innerHTML = mapList.map(m => { const a = MAP_ART[m.id] || ["🗺️", "#2a3340", "#151a20"];
-    return `<button class="map-card ${m.id === o.map ? "on" : ""}" data-map="${m.id}" style="--m1:${a[1]};--m2:${a[2]}"><i class="map-art">${a[0]}</i><b>${m.name}</b><span>${m.desc || ""}</span></button>`; }).join("");
+    const mt = net.me?.mapch?.[m.id] | 0, medal = mt ? `<em class="map-medal" title="Défi de carte : ${MAPCH.TIERS[mt - 1].name}">${MAPCH.TIERS[mt - 1].medal}</em>` : "";
+    return `<button class="map-card ${m.id === o.map ? "on" : ""}" data-map="${m.id}" style="--m1:${a[1]};--m2:${a[2]}"><i class="map-art">${a[0]}</i>${medal}<b>${m.name}</b><span>${m.desc || ""}</span></button>`; }).join("");
   $("mapVariant").innerHTML = [["", "Normale"], ...Object.entries(VARIANTS)].map(([k, n]) => `<button data-variant="${k}" class="${(o.variant || "") === k ? "on" : ""}">${{ "": "☀️", snow: "❄️", night: "🌙", storm: "⛈️" }[k]} ${n}</button>`).join("");
   document.querySelectorAll("#pgOptions [data-pg]").forEach(b => b.classList.toggle("on", o[b.dataset.pg] !== false));
   const on = new Set(o.weapons || SPAWNABLE);

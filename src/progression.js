@@ -10,6 +10,9 @@ const PASS = require("../shared/pass");
 const SK = require("../shared/skills");
 const WEEKLY = require("./weekly");
 const DCH = require("../shared/decharge");
+const DAILY = require("./daily");
+const ACH = require("../shared/achievements");
+const MAPCH = require("../shared/mapch");
 const LISTS = { skin: "skins", emote: "emotes", mod: "mods", bag: "bags", coat: "coats", banner: "banners", tag: "tags", loading: "loadings", style: "styles" };
 const xpPops = new Map(); // gains d'XP à afficher (par compte), envoyés par la partie toutes les 0,5 s
 let PROG = { skins: [], emotes: [], quests: [] };
@@ -29,6 +32,8 @@ function ensure(acc) {
   acc.skills ||= { pts: 0, levels: {}, earned: 0 };
   acc.pass ||= { s: PASS.SEASON.id, xp: 0, got: 0 }; // got = dernier niveau dont la récompense a été donnée
   acc.weekly ||= { wk: -1, base: {}, done: [] };
+  acc.daily ||= { day: -1, ids: [], base: {}, done: [], rr: 0, bonus: false };
+  acc.ach ||= {}; acc.achMs ||= []; acc.mapch ||= {}; // succès obtenus (id → date), paliers de points donnés, défis de carte (carte → palier)
   for (const b of PROFILE.banners) if (b.free && !acc.unlocked.banners.includes(b.id)) acc.unlocked.banners.push(b.id);
   for (const t of PROFILE.tags) if (t.free && !acc.unlocked.tags.includes(t.id)) acc.unlocked.tags.push(t.id);
   acc.banner ||= "nuit"; acc.tag ??= "noob"; acc.bio ??= "";
@@ -81,6 +86,7 @@ const takeXpPops = acc => { const l = xpPops.get(acc.id); if (!l || !l.length) r
 // sans reparcourir les skins et les 154 quêtes à chaque balle.
 const combatChecks = new Map(["damage", "headshots"].map(stat => [
   stat, {
+    ach: ACH.LIST.filter(a => a.stat === stat),
     quests: PROG.quests.filter(q => q.stat === stat),
     mods: Object.keys(S.MODS).filter(id => {
       const m = S.MODS[id];
@@ -91,7 +97,7 @@ const combatChecks = new Map(["damage", "headshots"].map(stat => [
 
 // Mode Décharge : seules les quêtes des statistiques de zombies sont à revérifier (rien à voir avec les mods).
 const Z_EVENTS = new Set(["zkill", "zlimb", "zwave", "zmeat", "zbar"]);
-const zChecks = { quests: PROG.quests.filter(q => /^z/.test(q.stat)), mods: [] };
+const zChecks = { quests: PROG.quests.filter(q => /^z/.test(q.stat)), mods: [], ach: ACH.LIST.filter(a => /^z/.test(a.stat)), maps: true };
 
 /** Enregistre un évènement de jeu et renvoie la liste des nouveautés débloquées. */
 function record(acc, ev, d = {}) {
@@ -102,7 +108,7 @@ function record(acc, ev, d = {}) {
   switch (ev) {
     case "kill": {
       inc(st, "kills"); addXp(acc, X.kill + (d.head ? X.headKill : 0), "kill", news);
-      if (d.map) { st.mapKills ||= {}; inc(st.mapKills, d.map); }
+      if (d.map) { st.mapKills ||= {}; inc(st.mapKills, d.map); if (d.head) { st.mapHead ||= {}; inc(st.mapHead, d.map); } }
       if (d.streak === 3) inc(st, "streaks3");
       if (d.streak === 5) { inc(st, "streaks5"); addXp(acc, X.streak5, "streak5", news); }
       st.killsW ||= {}; inc(st.killsW, d.weapon || "fists");
@@ -120,7 +126,8 @@ function record(acc, ev, d = {}) {
     case "damage": { const a = Math.round(d.amount || 0); inc(st, "damage", a); acc._dmgXp = (acc._dmgXp || 0) + a; if (acc._dmgXp >= X.damagePer * 10) { const n = Math.floor(acc._dmgXp / X.damagePer); acc._dmgXp -= n * X.damagePer; addXp(acc, n, "damage", news); } break; }
     case "heal": inc(st, "heals"); if (d.kind) { st.healsW ||= {}; inc(st.healsW, d.kind); } if (d.shield) inc(st, "shieldGained", d.shield); addXp(acc, X.heal, "heal", news); break;
     case "jetpack": inc(st, "jetpacks"); break;
-    case "game": inc(st, "games"); st.maps ||= {}; st.maps[d.map] = 1; st.mapsCount = Object.keys(st.maps).length; st.mapGames ||= {}; inc(st.mapGames, d.map); addXp(acc, X.game, "game", news); break;
+    case "game": { const day = require("./shop").parisDay().day; if (acc.playDay !== day) { acc.playDay = day; inc(st, "daysPlayed"); } }
+      inc(st, "games"); st.maps ||= {}; st.maps[d.map] = 1; st.mapsCount = Object.keys(st.maps).length; st.mapGames ||= {}; inc(st.mapGames, d.map); addXp(acc, X.game, "game", news); break;
     case "minute": inc(st, "minutes"); addXp(acc, X.minute, "minute", news); break;
     case "npcKill": inc(st, "npcKills"); break;
     case "round": addXp(acc, X.round, "round", news); break;
@@ -138,7 +145,11 @@ function record(acc, ev, d = {}) {
     case "zbar": inc(st, "zbars"); break;
     case "healOther": inc(st, "healOther", d.n || 1); break;
     case "kick": inc(st, "kicks"); break;
-    case "ffaWin": inc(st, "ffaWins"); st.ffaWinsM ||= {}; inc(st.ffaWinsM, d.mode || "?"); addXp(acc, X.round * 4, "ffaWin", news); break;
+    case "ffaWin": inc(st, "ffaWins"); st.ffaWinsM ||= {}; inc(st.ffaWinsM, d.mode || "?"); if (d.flawless) inc(st, "ggFlawless"); addXp(acc, X.round * 4, "ffaWin", news); break;
+    case "matchWin": inc(st, "matchWins"); st.matchWinsM ||= {}; inc(st.matchWinsM, d.mode || "?"); break;
+    case "giftSent": inc(st, "giftsSent"); break;
+    case "giftGot": inc(st, "giftsGot"); break;
+    case "buy": inc(st, "shopBuys", d.n || 1); break;
     case "parry": inc(st, "parries"); if (d.z) inc(st, "zparries"); break;
     case "deploy": inc(st, "deploys"); st.deploysK ||= {}; inc(st.deploysK, d.kind || "?"); break;
   }
@@ -188,8 +199,75 @@ function refresh(acc, checks) {
     acc.weekly.done.push(q.id); grant(acc, { type: "pts", n: q.pts });
     news.push({ type: "quest", id: q.id, name: `Quête hebdo : ${q.name}`, reward: { type: "pts", n: q.pts, name: `${q.pts} point${q.pts > 1 ? "s" : ""} de compétence` } });
     addXp(acc, PASS.XP.weekly[q.tier] || 500, "weekly", news);
+    if (!acc.weekly.perfect && W.quests.every(x => acc.weekly.done.includes(x.id))) { acc.weekly.perfect = true; inc(acc.stats, "weekPerfect"); }
   }
+  // quêtes du jour (moins rentables que celles de la semaine : de l'XP, et des pièces quand les 3 sont faites)
+  const D = dailyState(acc);
+  for (const q of D.quests) {
+    if (acc.daily.done.includes(q.id) || statOf(acc, q.stat) - (acc.daily.base[q.id] ?? 0) < q.n) continue;
+    const xp = DAILY.TIERS[q.tier].xp; acc.daily.done.push(q.id); inc(acc.stats, "dailyDone");
+    news.push({ type: "daily", id: q.id, name: q.name, reward: { type: "xp", n: xp, name: `${xp} XP` } });
+    addXp(acc, xp, "daily", news);
+  }
+  if (!acc.daily.bonus && D.quests.length && D.quests.every(q => acc.daily.done.includes(q.id))) {
+    acc.daily.bonus = true; acc.coins = (acc.coins || 0) + DAILY.BONUS;
+    news.push({ type: "daily", id: "d_bonus", name: "Les 3 quêtes du jour", reward: { type: "coins", n: DAILY.BONUS, name: `${DAILY.BONUS} pièces` } });
+  }
+  // défis de carte (bronze, argent, or : la bannière de la carte)
+  if (!checks || checks.maps) for (const m of MAPCH.MAPS) {
+    const had = acc.mapch[m.id] | 0, t = MAPCH.tierOf(acc.stats, m); if (t <= had) continue;
+    acc.mapch[m.id] = t;
+    for (let k = had; k < t; k++) {
+      const T = MAPCH.TIERS[k], gold = k === 2;
+      if (gold) grant(acc, { type: "banner", id: m.banner });
+      news.push({ type: "mapch", id: `m_${m.id}_${k}`, map: m.id, tier: T.id, name: `${m.name} — défi ${T.name.toLowerCase()}`, reward: gold ? { type: "banner", id: m.banner, name: `bannière ${m.name} + ${T.xp} XP` } : { type: "xp", n: T.xp, name: `${T.xp} XP` } });
+      addXp(acc, T.xp, "mapch", news);
+    }
+  }
+  // succès (et paliers de points de succès)
+  checkAch(acc, checks ? checks.ach || [] : ACH.LIST, news);
   return news;
+}
+/** Succès : chacun rapporte de l'XP et des points ; les paliers de points donnent des objets de profil. */
+function checkAch(acc, list, news) {
+  let D = null, got = false;
+  for (const a of list) {
+    if (acc.ach[a.id]) continue;
+    let v; // valeurs calculées (objets possédés, niveau du passe…) seulement si ce succès en a besoin
+    if (ACH.DERIVED.has(a.stat)) { D ||= ACH.derived({ stats: acc.stats, unlocked: acc.unlocked, quests: acc.quests, passLvl: PASS.levelOf(acc.pass.s === PASS.SEASON.id ? acc.pass.xp : 0).lvl, mapch: acc.mapch }); v = D[a.stat]; } else v = statOf(acc, a.stat);
+    if (v < a.n) continue;
+    const T = ACH.TIERS[a.tier]; acc.ach[a.id] = Date.now(); got = true;
+    news.push({ type: "ach", id: a.id, name: a.name, tier: a.tier, icon: a.icon, pts: T.pts, reward: { type: "xp", n: T.xp, name: `${T.xp} XP` } });
+    addXp(acc, T.xp, "ach", news);
+  }
+  if (!got) return;
+  const pts = ACH.pointsOf(acc.ach);
+  for (const m of ACH.MILESTONES) if (pts >= m.pts && !acc.achMs.includes(m.pts)) {
+    acc.achMs.push(m.pts); grant(acc, m.reward);
+    news.push({ type: "quest", id: "ach_ms_" + m.pts, name: `${m.pts} points de succès`, reward: m.reward });
+  }
+}
+/** Jour en cours (minuit, heure de Paris) : les 3 quêtes et le point de départ de chaque compteur. */
+function dailyState(acc) {
+  const { day, nextMidnight } = require("./shop").parisDay();
+  if (acc.daily.day !== day) acc.daily = { day, ids: DAILY.questsOf(day).map(q => q.id), base: {}, done: [], rr: 0, bonus: false };
+  const quests = acc.daily.ids.map(id => DAILY.BY_ID.get(id)).filter(Boolean);
+  for (const q of quests) if (acc.daily.base[q.id] == null) acc.daily.base[q.id] = statOf(acc, q.stat);
+  return { day, ends: nextMidnight, quests };
+}
+function dailyView(acc) {
+  ensure(acc); const D = dailyState(acc);
+  return { day: D.day, ends: D.ends, rr: acc.daily.rr | 0, bonus: !!acc.daily.bonus, bonusN: DAILY.BONUS, quests: D.quests.map(q => ({ id: q.id, tier: q.tier, name: q.name, desc: q.desc, n: q.n, xp: DAILY.TIERS[q.tier].xp, have: Math.max(0, Math.min(q.n, statOf(acc, q.stat) - acc.daily.base[q.id])), done: acc.daily.done.includes(q.id) })) };
+}
+/** Changer une quête du jour (une fois par jour) : renvoie null ou le message d'erreur. */
+function rerollDaily(acc, idx) {
+  ensure(acc); const D = dailyState(acc); idx = Number(idx) | 0;
+  if (acc.daily.rr >= 1) return "Tu as déjà changé une quête aujourd'hui.";
+  const q = D.quests[idx]; if (!q) return "Quête introuvable.";
+  if (acc.daily.done.includes(q.id)) return "Cette quête est déjà terminée.";
+  let salt = 0; for (const c of String(acc.id)) salt = (salt * 31 + c.charCodeAt(0)) >>> 0;
+  const r = DAILY.rerollOf(D.day, acc.daily.ids, idx, salt % 997); if (!r) return "Aucune autre quête disponible.";
+  acc.daily.ids[idx] = r.id; delete acc.daily.base[q.id]; acc.daily.base[r.id] = statOf(acc, r.stat); acc.daily.rr = 1; accounts.save(acc); return null;
 }
 /** Fin d'une partie de Décharge : record, niveau suivant débloqué (un seul à la fois), XP de la première victoire,
  *  récompenses du niveau 5. Un joueur emmené plus loin par son groupe ne débloque que le niveau qu'il devait faire. */
@@ -258,7 +336,8 @@ function resetSkills(acc) { ensure(acc); acc.skills.pts += SK.spent(acc.skills.l
 function publicData(acc) {
   ensure(acc);
   return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", coins: acc.coins || 0, contracts: require("./shop").contractView(acc), unlockedAt: acc.unlockedAt || {}, emoteSet: acc.emoteSet || null, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "",
-    loading: acc.loading || "default", emotePicks: acc.emotePicks || 0, pass: passView(acc), weekly: weeklyView(acc), skills: skillsView(acc), decharge: acc.decharge || { done: 0, best: {}, infWave: 0 }, dchMut: mutView(acc) };
+    loading: acc.loading || "default", emotePicks: acc.emotePicks || 0, pass: passView(acc), weekly: weeklyView(acc), skills: skillsView(acc), decharge: acc.decharge || { done: 0, best: {}, infWave: 0 }, dchMut: mutView(acc),
+    daily: dailyView(acc), ach: acc.ach, achMs: acc.achMs, mapch: acc.mapch };
 }
 
 /** Mutation de la semaine : laquelle, jusqu'à quand, déjà gagnée dans cette rotation ? */
@@ -282,7 +361,7 @@ function equipMod(acc, weapon, slot, modId) {
 const canEmote = (acc, id) => !QUEST_EMOTES.has(id) || !!acc?.unlocked?.emotes?.includes(id);
 
 /** Profil public (vu par les autres joueurs). */
-function profileOf(acc) { ensure(acc); const st = acc.stats || {}; return { id: acc.id, name: acc.name, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "", skin: acc.skin, stats: { kills: st.kills || 0, games: st.games || 0, headshots: st.headshots || 0, bestStreak: st.bestStreak || 0 }, quests: (acc.quests || []).length }; }
+function profileOf(acc) { ensure(acc); const st = acc.stats || {}; return { id: acc.id, name: acc.name, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "", skin: acc.skin, stats: { kills: st.kills || 0, games: st.games || 0, headshots: st.headshots || 0, bestStreak: st.bestStreak || 0 }, quests: (acc.quests || []).length, ach: Object.keys(acc.ach || {}).length, achPts: ACH.pointsOf(acc.ach) }; }
 /** Atelier de la Décharge : achète le rang suivant d'une amélioration permanente avec les éclats. Renvoie une erreur ou null. */
 function buyMeta(acc, id) {
   ensure(acc); const M = DCH.META_BY_ID[id]; if (!M) return "Amélioration inconnue.";
@@ -291,4 +370,4 @@ function buyMeta(acc, id) {
   const cost = M.cost[r]; if ((d.shards || 0) < cost) return `Il te faut ${cost} éclats 💠.`;
   d.shards -= cost; d.meta[id] = r + 1; accounts.save(acc); return null;
 }
-module.exports = { profileOf, PROFILE, PROG, ensure, record, refresh, publicData, equipMod, canEmote, passView, weeklyView, skillsView, raiseSkill, resetSkills, takeXpPops, grant, dchFinish, buyMeta, weekNow };
+module.exports = { profileOf, PROFILE, PROG, ensure, record, refresh, publicData, equipMod, canEmote, passView, weeklyView, skillsView, raiseSkill, resetSkills, takeXpPops, grant, dchFinish, buyMeta, weekNow, rerollDaily, dailyView };

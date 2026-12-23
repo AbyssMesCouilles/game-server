@@ -863,5 +863,159 @@
    "rar": "super",
    "debut": true
   }
+ ],
+ "bundles": [
+  {
+   "id": "b_fetes",
+   "name": "Lot des fêtes",
+   "icon": "🎄",
+   "items": [
+    "skin:perenoel",
+    "skin:renne",
+    "bag:cadeau",
+    "banner:hiver",
+    "coat:bonbon"
+   ],
+   "off": 0.35,
+   "until": 1799190000000,
+   "desc": "Édition limitée jusqu'au 5 janvier."
+  },
+  {
+   "id": "b_viking",
+   "name": "Lot Viking",
+   "icon": "🪓",
+   "items": [
+    "skin:viking",
+    "bag:bouclier",
+    "tag:roi",
+    "coat:flammes"
+   ],
+   "off": 0.3
+  },
+  {
+   "id": "b_plage",
+   "name": "Lot Vacances",
+   "icon": "🏖️",
+   "items": [
+    "skin:vacancier",
+    "bag:bouee",
+    "bag:coquillage",
+    "coat:vagues",
+    "banner:ocean",
+    "loading:ld_plage"
+   ],
+   "off": 0.3
+  },
+  {
+   "id": "b_neon",
+   "name": "Lot Néon",
+   "icon": "🎧",
+   "items": [
+    "skin:djneon",
+    "emote:dj",
+    "banner:synthwave",
+    "coat:eclair"
+   ],
+   "off": 0.3
+  },
+  {
+   "id": "b_cosmos",
+   "name": "Lot Cosmos",
+   "icon": "🛰️",
+   "items": [
+    "skin:cyborg",
+    "bag:drone",
+    "loading:ld_espace",
+    "banner:galaxie",
+    "tag:alien"
+   ],
+   "off": 0.3
+  },
+  {
+   "id": "b_gourmand",
+   "name": "Lot Gourmand",
+   "icon": "🍕",
+   "items": [
+    "skin:hotdog",
+    "bag:pizza",
+    "bag:glace",
+    "tag:frite",
+    "tag:fromage"
+   ],
+   "off": 0.3
+  },
+  {
+   "id": "b_frissons",
+   "name": "Lot Frissons",
+   "icon": "👻",
+   "items": [
+    "skin:sorciere",
+    "loading:ld_horreur",
+    "tag:fantome",
+    "emote:zombie"
+   ],
+   "off": 0.3
+  },
+  {
+   "id": "b_retro",
+   "name": "Lot Rétro",
+   "icon": "🕺",
+   "items": [
+    "skin:rockabilly",
+    "emote:twist",
+    "banner:retro",
+    "coat:damier",
+    "coat:pixel"
+   ],
+   "off": 0.3
+  },
+  {
+   "id": "b_nature",
+   "name": "Lot Nature",
+   "icon": "🌿",
+   "items": [
+    "skin:apiculteur",
+    "banner:jungle",
+    "coat:cerise",
+    "bag:pique",
+    "banner:papillon"
+   ],
+   "off": 0.3
+  },
+  {
+   "id": "b_elegance",
+   "name": "Lot Élégance",
+   "icon": "🎩",
+   "items": [
+    "skin:gentleman",
+    "bag:violon",
+    "banner:marbrure",
+    "tag:sigma"
+   ],
+   "off": 0.3
+  },
+  {
+   "id": "b_pharaon",
+   "name": "Lot Pharaon",
+   "icon": "🏺",
+   "items": [
+    "skin:pharaon",
+    "banner:lingot",
+    "tag:diamant"
+   ],
+   "off": 0.3
+  },
+  {
+   "id": "b_nord",
+   "name": "Lot Grand Nord",
+   "icon": "🏔️",
+   "items": [
+    "skin:highlander",
+    "bag:valise",
+    "banner:aurore",
+    "coat:aurore"
+   ],
+   "off": 0.3
+  }
  ]
 }
