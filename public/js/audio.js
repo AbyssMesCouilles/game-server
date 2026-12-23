@@ -73,12 +73,25 @@ class AudioEngine {
     const g = gainNode.gain;
     g.setValueAtTime(0.0001, t); g.exponentialRampToValueAtTime(peak, t + a); g.exponentialRampToValueAtTime(0.0001, t + dur);
   }
-  out(vol = 1, pan = 0) {
+  out(vol = 1, pan = 0, rel = null) {
     const g = this.ctx.createGain(); g.gain.value = vol;
-    if (pan && this.ctx.createStereoPanner) { const p = this.ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p).connect(this.sfx); }
+    if (rel && settings.hrtf && this.ctx.createPanner) { // son 3D au casque : direction réelle (devant, derrière, dessus), le volume reste celui de la distance
+      const p = this.ctx.createPanner(), l = Math.hypot(rel[0], rel[1], rel[2]) || 1;
+      p.panningModel = "HRTF"; p.distanceModel = "linear"; p.refDistance = 1; p.maxDistance = 10000; p.rolloffFactor = 0;
+      if (p.positionX) { p.positionX.value = rel[0] / l; p.positionY.value = rel[1] / l; p.positionZ.value = rel[2] / l; } else p.setPosition(rel[0] / l, rel[1] / l, rel[2] / l);
+      g.connect(p).connect(this.sfx);
+    } else if (pan && this.ctx.createStereoPanner) { const p = this.ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p).connect(this.sfx); }
     else g.connect(this.sfx);
+    if (this.space > 0.2 && settings.acoustics !== false) { const s = this.ctx.createGain(); s.gain.value = (this.space - 0.2) * 0.35; g.connect(s).connect(this.roomSend()); } // lieu fermé : tout résonne un peu
     return g;
   }
+  /** Lieu actuel : 0 = en plein air (écho lointain), 1 = pièce fermée (résonance courte et forte). Lissé par la partie. */
+  setSpace(k) {
+    if (!this.ctx) return; this.space = settings.acoustics === false ? 0 : Math.max(0, Math.min(1, k));
+    if (this.rvOpenG) { const t = this.ctx.currentTime; this.rvOpenG.gain.setTargetAtTime(0.6 * (1 - this.space * 0.75), t, 0.3); this.rvRoomG.gain.setTargetAtTime(this.space * 0.9, t, 0.3); }
+  }
+  /** Départ vers la résonance « pièce » seule (sons de proximité à l'intérieur). */
+  roomSend() { this.sfxReverb(); return this.rvRoom; }
   tone({ type = "sine", f0, f1 = f0, dur = 0.1, vol = 0.2, a = 0.005, dest, delay = 0 }) {
     const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
@@ -96,7 +109,7 @@ class AudioEngine {
   play(name, opts = {}) {
     if (!this.ctx || this.ctx.state !== "running") return;
     const vol = opts.vol ?? 1; if (vol < 0.01) return;
-    const dest = this.out(vol, opts.pan || 0), r = (a, b) => a + Math.random() * (b - a);
+    const dest = this.out(vol, opts.pan || 0, opts.rel), r = (a, b) => a + Math.random() * (b - a);
     const mat = opts.mat || "asphalt", k = Math.max(0, Math.min(1, opts.k ?? 0.5));
     // couches communes : douilles qui tintent au sol après un tir, écho de la détonation sur le décor
     if (name === "gunshot" && !opts.s && opts.w !== "silenced" && !["rpg", "flame", "chicken", "sausage", "pillow", "charge", "crossbow"].includes(opts.w)) {
@@ -132,6 +145,23 @@ class AudioEngine {
       case "error":
         this.tone({ type: "square", f0: 220, dur: 0.09, vol: 0.06, dest });
         this.tone({ type: "square", f0: 175, dur: 0.14, vol: 0.06, dest, delay: 0.1 }); break;
+      case "jingleWin": { // victoire : montée de cuivres en majeur, accord final qui sonne
+        if (settings.jingles === false) break;
+        const rv = this.sfxReverb(), N = [[0, 523], [0.12, 659], [0.24, 784], [0.42, 1047]];
+        for (const [d, f] of N) { this.tone({ type: "sawtooth", f0: f, dur: 0.22, vol: 0.05, a: 0.01, dest, delay: d }); this.tone({ type: "triangle", f0: f, dur: 0.3, vol: 0.09, dest: rv, delay: d }); }
+        for (const f of [523, 659, 784, 1047]) { this.tone({ type: "sawtooth", f0: f, dur: 1.4, vol: 0.035, a: 0.03, dest, delay: 0.62 }); this.tone({ type: "triangle", f0: f / 2, dur: 1.5, vol: 0.06, a: 0.03, dest, delay: 0.62 }); }
+        this.noise({ dur: 0.9, vol: 0.06, type: "highpass", f0: 6000, a: 0.01, dest, delay: 0.62 }); // cymbale
+        this.tone({ f0: 65, f1: 55, dur: 0.5, vol: 0.4, dest, delay: 0.62 }); break;
+      }
+      case "jingleLose": { // défaite : trois notes qui descendent en mineur, tenue grave
+        if (settings.jingles === false) break;
+        const rv = this.sfxReverb();
+        for (const [d, f] of [[0, 392], [0.28, 311], [0.56, 262]]) { this.tone({ type: "triangle", f0: f, dur: 0.42, vol: 0.1, a: 0.02, dest, delay: d }); this.tone({ type: "sine", f0: f, dur: 0.5, vol: 0.06, dest: rv, delay: d }); }
+        for (const f of [131, 156, 196]) this.tone({ type: "sawtooth", f0: f, dur: 1.6, vol: 0.03, a: 0.08, dest, delay: 0.84 });
+        this.tone({ f0: 65, f1: 49, dur: 1.4, vol: 0.25, a: 0.05, dest, delay: 0.84 }); break;
+      }
+      case "announce": // sous l'annonceur : coup sourd et souffle (le « boum » des grandes annonces)
+        this.tone({ f0: 80, f1: 40, dur: 0.5, vol: 0.4, dest }); this.noise({ dur: 0.5, vol: 0.12, type: "lowpass", f0: 2400, f1: 200, a: 0.01, dest }); break;
       case "rumble": { // grondement sourd (la lave remonte)
         const rv = this.sfxReverb();
         this.tone({ f0: 46, f1: 34, dur: 2.6, vol: 0.5, a: 0.5, dest }); this.tone({ type: "triangle", f0: 69, f1: 52, dur: 2.2, vol: 0.12, a: 0.4, dest: rv });
@@ -722,9 +752,28 @@ class AudioEngine {
     if (mat === "wood") this.tone({ f0: r(170, 210), f1: 140, dur: 0.08, vol: 0.06 * g, dest });
   }
 
+  /** Réverbération des effets : un départ qui alimente l'écho lointain (dehors) et la résonance de pièce (dedans), dosés selon le lieu. */
   sfxReverb() {
-    if (!this.rv) { this.rv = this.ctx.createConvolver(); this.rv.buffer = this.impulse(2.8, 2.2); const g = this.ctx.createGain(); g.gain.value = 0.6; this.rv.connect(g).connect(this.sfx); }
+    if (!this.rv) {
+      const ctx = this.ctx; this.rv = ctx.createGain(); // départ commun
+      this.rvOpen = ctx.createConvolver(); this.rvOpen.buffer = this.impulse(2.8, 2.2); this.rvOpenG = ctx.createGain(); this.rvOpenG.gain.value = 0.6;
+      this.rvRoom = ctx.createConvolver(); this.rvRoom.buffer = this.impulse(0.9, 3.2); this.rvRoomG = ctx.createGain(); this.rvRoomG.gain.value = 0;
+      const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 180; // la pièce ne gonfle pas les graves
+      this.rv.connect(this.rvOpen).connect(this.rvOpenG).connect(this.sfx); this.rv.connect(this.rvRoom); this.rvRoom.connect(hp).connect(this.rvRoomG).connect(this.sfx);
+      this.setSpace(this.space || 0);
+    }
     return this.rv;
+  }
+  /** Annonceur : grande voix (synthèse vocale du système, en français) — désactivable dans les paramètres. */
+  announce(text, { rate = 1.02, pitch = 0.8 } = {}) {
+    if (settings.announcer === false || !window.speechSynthesis || this.muted) return;
+    try {
+      const S = window.speechSynthesis, voices = S.getVoices(), fr = voices.filter(v => /^fr/i.test(v.lang));
+      const v = fr.find(x => /paul|henri|thomas|claude|male|homme/i.test(x.name)) || fr[0]; if (!v && voices.length) return; // pas de voix française : seulement l'annonce à l'écran
+      const u = new SpeechSynthesisUtterance(text); u.lang = "fr-FR"; if (v) u.voice = v; u.rate = rate; u.pitch = pitch;
+      u.volume = Math.min(1, Math.pow(settings.volMaster / 100, 1.2) * Math.pow(settings.volSfx / 100, 0.8) * 1.1);
+      if (S.speaking) S.cancel(); S.speak(u);
+    } catch {}
   }
 
   // ---------- Musique de lancement (écran de connexion) : composition originale, générée en direct ----------

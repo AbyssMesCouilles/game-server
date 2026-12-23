@@ -25,6 +25,7 @@ export function toast(text, type = "info", { actions = [], timeout = 4000, sound
 // ---------- Paramètres ----------
 let listening = null;
 export function openSettings(tab) {
+  if (setQuery) { setQuery = ""; $("setSearch").value = ""; }
   $("settings").classList.remove("hidden"); renderSettings(); audio.play("open");
   if (!tab || tab === "graphics") { gpuClock.on = true; refreshGpuInfo().then(renderGfxSide); }
   if (tab) $("settings").querySelector(`[data-stab="${tab}"]`)?.click();
@@ -105,6 +106,7 @@ function renderSettings() {
     `</div><aside id="gfxSide" class="gfx-side"></aside></div>` +
     `<div class="gfx-apply"><span>${draft ? `${Object.keys(draft || {}).length} modification${Object.keys(draft || {}).length > 1 ? "s" : ""} en attente` : "Aucune modification en attente"}</span><button class="btn" id="gfxCancel" ${draft ? "" : "disabled"}>Annuler</button><button class="btn primary" id="gfxApply" ${draft ? "" : "disabled"}>Appliquer</button></div>`;
   $("stab-game").innerHTML = sec("Interface") + tog("uiAnim", "Animations de l'interface", "transitions entre les menus", settings.uiAnim !== false) +
+    tog("chat", "Tchat écrit", "Entrée pour écrire en partie (Maj+Entrée : à ton équipe), et tchat du groupe au salon", settings.chat !== false) +
     sec("Écran") +
     `<div class="set-row"><label>Plein écran <span class="muted">(F11)</span></label><button class="toggle ${settings.fullscreen ? "on" : ""}" data-key="fullscreen"></button></div>` +
     sec("Caméra") +
@@ -123,7 +125,13 @@ function renderSettings() {
   $("stab-audio").innerHTML = sec("Volumes") + slider("volMaster", "Volume général", 0, 100, "%") + slider("volSfx", "Effets sonores", 0, 100, "%") + slider("volMusic", "Musique", 0, 100, "%") +
     sec("Options") + `<div class="set-row"><label>Couper le son quand la fenêtre n'est pas active</label><button class="toggle ${settings.muteUnfocused ? "on" : ""}" data-key="muteUnfocused"></button></div>` +
     `<div class="set-row"><label>Battements de cœur quand la vie est basse</label><button class="toggle ${settings.heartbeat ? "on" : ""}" data-key="heartbeat"></button></div>` +
-    `<div class="set-row"><label>Indicateurs de son <span class="note">flèches autour du viseur pour les pas, tirs et explosions proches (jouer sans son, malentendants)</span></label><button class="toggle ${settings.soundViz ? "on" : ""}" data-key="soundViz"></button></div>`;
+    `<div class="set-row"><label>Indicateurs de son <span class="note">flèches autour du viseur pour les pas, tirs et explosions proches (jouer sans son, malentendants)</span></label><button class="toggle ${settings.soundViz ? "on" : ""}" data-key="soundViz"></button></div>` +
+    sec("Spatialisation") +
+    `<div class="set-row"><label>Son 3D au casque <span class="note">les sons viennent aussi de devant, derrière, du dessus (HRTF) — pour un casque, pas des enceintes</span></label><button class="toggle ${settings.hrtf ? "on" : ""}" data-key="hrtf"></button></div>` +
+    `<div class="set-row"><label>Acoustique des lieux <span class="note">écho dehors, résonance à l'intérieur (hangars, parkings, centre commercial)</span></label><button class="toggle ${settings.acoustics !== false ? "on" : ""}" data-key="acoustics"></button></div>` +
+    sec("Ambiance") +
+    `<div class="set-row"><label>Annonceur <span class="note">voix et grandes annonces : premier sang, éliminations multiples, séries, victoire</span></label><button class="toggle ${settings.announcer !== false ? "on" : ""}" data-key="announcer"></button></div>` +
+    `<div class="set-row"><label>Jingles de victoire et de défaite</label><button class="toggle ${settings.jingles !== false ? "on" : ""}" data-key="jingles"></button></div>`;
   // emplacement réservé par type d'arme : les objets de ce type y vont en priorité, les autres ne le remplissent pas
   const prefs = settings.slotPrefs || {};
   const slotRows = Object.entries(S.DATA.categories).map(([cat, label]) => `<div class="set-row"><label>${label}</label><div class="seg small" data-slotpref="${cat}">` +
@@ -137,10 +145,30 @@ function renderSettings() {
     `<div class="set-foot"><button class="btn small" id="resetBinds">Réinitialiser les touches</button></div>` +
     `<h4 class="set-title">Emplacements réservés</h4><p class="muted small-note set-intro">Choisis l'emplacement de l'inventaire où va chaque type d'objet. Un emplacement réservé n'est pas rempli par les autres types (ramassage automatique).</p>` + slotRows;
   for (const v of ["graphics", "game", "controls", "audio", "account"]) cardify(v === "graphics" ? $("gfxList") : $("stab-" + v));
-  renderGfxSide();
+  renderGfxSide(); applySearch();
   if (keepScroll) for (const [id, y] of keepScroll) { const el = $(id); if (el) el.scrollTop = y; } // la page ne remonte plus en haut à chaque clic
 }
 
+// ---------- Recherche dans les paramètres : filtre les réglages de tous les onglets (accents et majuscules ignorés) ----------
+let setQuery = "";
+const fold = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function applySearch() {
+  const root = $("settings"), q = fold(setQuery.trim()), views = [...root.querySelectorAll(".stab-view")];
+  root.classList.toggle("searching", !!q);
+  if (!q) {
+    for (const r of root.querySelectorAll(".s-hide")) r.classList.remove("s-hide");
+    const act = root.querySelector(".stab.active")?.dataset.stab || "graphics"; views.forEach(v => v.classList.toggle("hidden", v.id !== "stab-" + act));
+    $("setNoMatch").classList.add("hidden"); return;
+  }
+  const words = q.split(/\s+/).filter(Boolean); let total = 0;
+  for (const v of views) {
+    let n = 0;
+    for (const r of v.querySelectorAll(".set-row")) { const t = fold(r.textContent + " " + (r.querySelector("[data-bind]")?.dataset.bind || "")), hit = words.every(w => t.includes(w)); r.classList.toggle("s-hide", !hit); if (hit) n++; }
+    for (const c of v.querySelectorAll(".set-card")) c.classList.toggle("s-hide", !c.querySelector(".set-row:not(.s-hide)"));
+    v.classList.toggle("hidden", !n); total += n;
+  }
+  $("setNoMatch").classList.toggle("hidden", total > 0);
+}
 /** Regroupe chaque section (titre + réglages qui suivent) dans une carte : plus lisible. */
 function cardify(view) {
   if (!view) return; const kids = [...view.children]; if (!kids.some(k => k.classList.contains("set-title"))) return;
@@ -177,9 +205,12 @@ export function initSettingsUI() {
     settings[k] = Number(e.target.value); e.target.nextElementSibling.textContent = e.target.value + (k === "fov" ? "°" : k === "sensitivity" ? "" : "%");
     saveSettings(k);
   });
+  $("setSearch").addEventListener("input", e => { setQuery = e.target.value; applySearch(); });
+  $("setSearch").addEventListener("keydown", e => { if (e.key === "Escape" && setQuery) { e.stopPropagation(); e.preventDefault(); setQuery = ""; e.target.value = ""; applySearch(); } });
   root.addEventListener("click", e => {
     const t = e.target.closest("button"); if (!t) return;
     if (t.classList.contains("stab")) {
+      if (setQuery) { setQuery = ""; $("setSearch").value = ""; applySearch(); }
       root.querySelectorAll(".stab").forEach(b => b.classList.toggle("active", b === t));
       root.querySelectorAll(".stab-view").forEach(v => v.classList.toggle("hidden", v.id !== "stab-" + t.dataset.stab));
       stopListening(); audio.play("click"); gpuClock.on = t.dataset.stab === "graphics"; if (gpuClock.on) refreshGpuInfo().then(renderGfxSide); return;

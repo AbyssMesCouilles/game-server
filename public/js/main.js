@@ -380,6 +380,7 @@ async function connect(name, silent = false) {
     room.onMessage("profile", d => { if (profileView && profileView.id === d.id) { profileView.data = d; renderProfile(); } });
     room.onMessage("friends", data => { friendsData = data; refreshFriends(); syncLobbyMembers(); });
     room.onMessage("lobby:emote", m => { const lm = lobbyMembers.get(m.id); if (lm && EMOTES.some(e => e.id === m.emote)) lm.char.playEmote(m.emote); });
+    room.onMessage("chat:party", m => addPartyChat(m));
     room.onMessage("party", p => { party = p; if (p.leader === net.me?.id && p.dsel && selectedMode !== "decharge") net.social?.send("party:dsel", { off: true }); if (p.leader !== net.me?.id) { if (p.dsel) { selectedMode = "decharge"; dchSel = p.dsel; } else if (selectedMode === "decharge") selectedMode = "playground"; } refreshParty(); refreshFriends(); syncLobbyMembers(); renderMode(); setLobbyHologram(); });
     room.onMessage("shop", d => { shop = d; if (net.me) net.me.coins = d.coins; if (tabShown("shop")) renderShop(); });
     room.onMessage("shop:bought", () => { giftInfo = null; if (tabShown("shop")) renderShop(); renderSkinDetail(); });
@@ -861,8 +862,24 @@ document.addEventListener("mouseover", e => { const b = e.target.closest?.("butt
 function requestPublic() { if (state === "lobby") net.social?.send("parties:list"); }
 setInterval(requestPublic, 6000);
 
+/** Tchat du groupe (salon) : visible quand on est au moins deux. */
+const partyLog = [];
+function addPartyChat(m) {
+  if (settings.chat === false) return;
+  partyLog.push(m); if (partyLog.length > 50) partyLog.shift();
+  const el = $("partyChatLog"), line = document.createElement("div"); line.className = "pc-line" + (m.id === net.me?.id ? " me" : "");
+  line.innerHTML = `<b></b> <span></span>`; line.querySelector("b").textContent = m.name; line.querySelector("span").textContent = m.text;
+  el.appendChild(line); while (el.children.length > 50) el.firstChild.remove(); el.scrollTop = el.scrollHeight;
+  if (m.id !== net.me?.id) audio.play("hover", { vol: 0.6 });
+}
+$("partyChatInput").addEventListener("keydown", e => {
+  e.stopPropagation();
+  if (e.code === "Enter" || e.code === "NumpadEnter") { e.preventDefault(); const t = e.target.value.replace(/\s+/g, " ").trim(); if (t) net.social?.send("chat:party", { text: t }); e.target.value = ""; }
+  if (e.code === "Escape") e.target.blur();
+});
 function refreshParty() {
   if (!party) return;
+  show("partyChat", party.members.length > 1 && settings.chat !== false);
   const me = net.me?.id, leader = party.leader === me;
   const kick = m => net.social?.send("party:kick", m.id);
   renderParty($("partyMembers"), party, me, kick); renderParty($("partyMembers2"), party, me, kick);
@@ -1769,6 +1786,7 @@ async function enterGame(room) {
   document.querySelector(".hud-mode").firstChild.textContent = { decharge: "DÉCHARGE ", escalade: "ESCALADE D'ARMES ", lava: "SOL DE LAVE ", "1v1": "1 VS 1 ", "2v2": "2 VS 2 ", "1v2": "1 VS 2 " }[room.state.mode] || "PLAYGROUND ";
   game.rtt = ping || 120; applyGraphics(); // niveaux détaillés (ombres, distance d'affichage…) appliqués à la carte
   { const mine = game; game.onMatchEnd = () => { if (game && game === mine) leaveGame(); }; } // fin de partie en mode : retour au salon (jamais la partie suivante)
+  game.onChat = (open) => { if (open) { if (locked()) document.exitPointerLock?.(); } else if (state === "game" && !panelOpen()) lockPointer(20); syncInput(); };
   game.portraitOf = skinPortrait; // portraits des coéquipiers (HUD)
   game.onInventory = open => { if (!open) lockPointer(20); syncInput(); };
   game.onProg = p => { if (!net.me) return; Object.assign(net.me, p); renderPin(); if (panelOpen()) renderEscPass(); }; // quêtes à jour pendant la partie
@@ -1785,7 +1803,7 @@ async function enterGame(room) {
     }
     showNews(news);
   };
-  game.onXp = m => { if (net.me && m.pass) net.me.pass = m.pass; showXpPops(m.pops || []); if (panelOpen()) renderEscPass(); };
+  game.onXp = m => { if (net.me && m.pass) net.me.pass = m.pass; game.xpGained = (game.xpGained || 0) + (m.pops || []).reduce((s, p) => s + (p.n || 0), 0); showXpPops(m.pops || []); if (panelOpen()) renderEscPass(); };
   room.onMessage("pong", onPong);
   net.setStatus("playground", room.roomId);
   room.onLeave(code => {
@@ -1971,15 +1989,15 @@ function lockPointer(retry = 0) {
   } catch { try { canvas.requestPointerLock(); } catch { fail(); } }
 }
 function syncInput() {
-  const keys = state === "game" && !panelOpen() && !settingsOpen() && !modsOpen() && (DEBUG || document.hasFocus());
+  const keys = state === "game" && !panelOpen() && !settingsOpen() && !modsOpen() && !game?.chat?.isOpen && (DEBUG || document.hasFocus());
   game?.setInput(keys, keys && locked() && !game?.invOpen);
   // Le clavier marche même sans capture : un simple clic n'importe où recapture la caméra
-  show("lockHint", keys && !locked() && !game?.invOpen);
+  show("lockHint", keys && !locked() && !game?.invOpen && !game?.chat?.isOpen);
   document.body.classList.toggle("menu-open", state === "game" && panelOpen());
 }
 let autoOpenedAt = 0;
 document.addEventListener("pointerlockchange", () => {
-  if (game?.invOpen) { syncInput(); return; } // l'inventaire libère la souris volontairement
+  if (game?.invOpen || game?.chat?.isOpen) { syncInput(); return; } // l'inventaire et le tchat libèrent la souris volontairement
   if (state === "game" && !locked() && !leavingGame && !panelOpen() && !settingsOpen() && !modsOpen() && document.hasFocus()) {
     openPanel(); autoOpenedAt = performance.now(); // Échap : le menu s'ouvre tout de suite
   }

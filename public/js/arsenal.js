@@ -230,7 +230,7 @@ export const Arsenal = {
 
   // ---------------- Actions de la touche d'attaque ----------------
   attackPress() {
-    if (this.isSpectating?.()) { this.specIdx = (this.specIdx || 0) + 1; audio.play("click"); return; } // spectateur : clic = joueur suivant
+    if (this.isSpectating?.()) { if (this.freeCam) this.freeCam = null; else this.specIdx = (this.specIdx || 0) + 1; audio.play("click"); return; } // spectateur : clic = joueur suivant (ou quitter la caméra libre)
     if (this.dead || this.wheel.open || this.invOpen) return;
     if (this.slide) { this.cancelSlide(); return; } // clic pendant une glissade = l'annuler (il faut recliquer pour tirer)
     switch (this.st.arch) {

@@ -6,6 +6,8 @@ const accounts = require("../accounts");
 const registry = require("../registry");
 const DCH = require("../../shared/decharge");
 const MX = require("../../shared/modes");
+const CHAT = require("../chat");
+const partyChatOk = CHAT.limiter();
 const progression = require("../progression");
 
 const audioOk = client => client.send("daily:ok");
@@ -154,6 +156,14 @@ class SocialRoom extends Room {
       this.sendMe(client, me); if (news.length) client.send("unlock", { news });
       client.send("toast", { type: "ok", text: `🎁 Cadeau envoyé à ${to.name} : ${r.what} (🪙 ${r.price}).` }); client.send("shop:gifted", { id: String(m.id), to: to.id });
       const fo = this.online.get(to.id); if (fo) this.deliverGifts(fo.client, to);
+    });
+    // tchat du salon de groupe : visible par les membres du groupe
+    this.onMessage("chat:party", (client, m) => {
+      const me = client.userData.acc, o = this.online.get(me.id), party = this.parties.get(o?.partyId), text = CHAT.clean(m?.text);
+      if (!party || !text) return;
+      if (!partyChatOk(me.id)) return client.send("toast", { type: "error", text: "Doucement : attends un peu avant d'envoyer un autre message." });
+      const msg = { id: me.id, name: me.name, text, at: Date.now() };
+      for (const id of party.members) this.online.get(id)?.client.send("chat:party", msg);
     });
     // quêtes du jour : changer une quête (une fois par jour)
     this.onMessage("daily:reroll", (client, idx) => {

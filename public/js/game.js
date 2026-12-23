@@ -22,7 +22,9 @@ import { net } from "./net.js";
 import { HordeView, KILL_ICON } from "./dch.js";
 import { DeployView } from "./deploys.js";
 import { CombatFx } from "./combatfx.js";
+import { GameChat } from "./chat.js";
 import MX from "../../shared/modes.js";
+const SP_R = new THREE.Vector3(), SP_D = new THREE.Vector3(), SP_O = new THREE.Vector3(), SP_Q = new THREE.Quaternion();
 
 // Déplacements plus nerveux : accélération franche au sol, vrai contrôle en l'air
 const RADIUS = 0.35, HEIGHT = 1.8, CROUCH_HEIGHT = 1.25, STEP = 0.4, GRAVITY = 22, JUMP_V = 7.4;
@@ -121,6 +123,7 @@ export class PlaygroundGame {
     if (room.state.mode === "decharge") this.horde = new HordeView(this); // mode zombies
     this.deploys = new DeployView(this); // objets posés au sol (tourelles…)
     this.cfx = new CombatFx(this); // direction des dégâts, indicateurs de son, parade, largages
+    this.chat = new GameChat(this, { onOpen: () => { this.keys.clear(); this.onChat?.(true); }, onClose: sent => this.onChat?.(false, sent) });
     performance.mark("g:bind"); this.prewarm(); performance.mark("g:prewarm");
   }
   /** Évite les saccades : compile tous les shaders et envoie toutes les textures au chargement
@@ -193,11 +196,12 @@ export class PlaygroundGame {
     room.onMessage("xp", m => this.onXp?.(m));
     room.onMessage("dash", m => this.onDash(m));
     room.onMessage("smoke", m => { this.fx.smoke(new THREE.Vector3(m.x, m.y, m.z), m.t); audio.play("smoke", this.spatial(new THREE.Vector3(m.x, m.y, m.z))); });
-    room.onMessage("round", m => { this.banner(`MANCHE ${m.round}`, `${m.scoreA} – ${m.scoreB} · prêt…`, 3200); audio.play("notify"); this.killerSid = null; this.specIdx = 0; });
+    room.onMessage("round", m => { this.banner(`MANCHE ${m.round}`, `${m.scoreA} – ${m.scoreB} · prêt…`, 3200); audio.play("notify"); this.killerSid = null; this.specIdx = 0;
+      const tw = this.room.state.toWin, last = m.scoreA === tw - 1 && m.scoreB === tw - 1; audio.announce(last ? "Manche décisive !" : `Manche ${m.round}.`); });
     room.onMessage("roundWon", m => { const mine = this.myTeam() === m.winner; this.banner(mine ? "MANCHE GAGNÉE" : "MANCHE PERDUE", `${m.scoreA} – ${m.scoreB}`, 3500); audio.play(mine ? "unlock" : "back"); });
     room.onMessage("match", m => { const mine = this.myTeam() === m.winner, spec = this.room.state.players.get(this.sid)?.spec;
-      this.banner(spec ? (m.winner === 0 ? "VICTOIRE DES BLEUS" : "VICTOIRE DES ROUGES") : mine ? "VICTOIRE" : "DÉFAITE", `${m.scoreA} – ${m.scoreB} · retour au salon dans 8 s`, 8000); audio.play(mine ? "kill" : "death");
-      clearTimeout(this.endT); this.endT = setTimeout(() => this.onMatchEnd?.(), 8000); });
+      audio.play(spec || mine ? "jingleWin" : "jingleLose"); if (!spec) audio.announce(mine ? "Victoire !" : "Défaite.");
+      this.showEndCard({ kicker: `${{ "1v1": "1 VS 1", "2v2": "2 VS 2", "1v2": "1 VS 2" }[this.room.state.mode] || ""}`, title: spec ? (m.winner === 0 ? "VICTOIRE DES BLEUS" : "VICTOIRE DES ROUGES") : mine ? "VICTOIRE" : "DÉFAITE", won: spec || mine, sub: `<span class="ec-a">${m.scoreA}</span> – <span class="ec-b">${m.scoreB}</span>`, secs: 9 }); });
     room.onMessage("fire", m => { const at = new THREE.Vector3(m.x, m.y, m.z); this.fx.firePatch(at, m.r, m.t); audio.play("burn", this.spatial(at)); audio.play("propBreak", this.spatial(at)); });
     room.onMessage("vestBreak", m => {
       const r = m.sid === this.sid ? null : this.remotes.get(m.sid), pos = r ? r.char.root.position : this.pos;
@@ -210,6 +214,7 @@ export class PlaygroundGame {
     room.onMessage("explode", m => { this.onExplode(m); this.cfx?.sound(new THREE.Vector3(m.x, m.y, m.z), "boom"); });
     room.onMessage("shot", m => { const s = wire.readShot(m); this.onShot(s); if (s && s.sid !== this.sid && s.o && !s.s) this.cfx?.sound(new THREE.Vector3(s.o.x, s.o.y, s.o.z), "shot"); });
     room.onMessage("pcue", m => this.cfx?.parryCue(m));
+    room.onMessage("chat", m => this.chat?.add(m));
     room.onMessage("parried", m => this.cfx?.parried(m));
     room.onMessage("parryfx", m => this.remotes.get(m.sid)?.char.parryPose?.());
     room.onMessage("kickfx", m => { const r = this.remotes.get(m.sid); if (!r) return; r.char.kick?.(); audio.play("swing", { ...this.spatial(r.char.root.position), w: "bat" }); });
@@ -217,7 +222,7 @@ export class PlaygroundGame {
     room.onMessage("gg", m => this.onGG(m));
     room.onMessage("ffa", m => this.onFfaEnd(m));
     room.onMessage("lava", m => {
-      if (m.surge) { this.banner("🌋 LA LAVE MONTE ENCORE", "Plus aucun abri ne tiendra : grimpe le plus haut possible !", 4200, "start"); audio.play("rumble"); this.addTrauma(0.25); }
+      if (m.surge) { this.banner("🌋 LA LAVE MONTE ENCORE", "Plus aucun abri ne tiendra : grimpe le plus haut possible !", 4200, "start"); audio.play("rumble"); this.addTrauma(0.25); audio.announce("La lave monte encore !"); }
       else if (m.hold) this.notice(`🌋 La lave se stabilise… pour ${Math.round(m.hold / 1000)} s seulement`, "#ffb84a");
       else { this.banner("🌋 LE SOL EST DE LA LAVE", `La lave commence à monter dans ${Math.round(m.in / 1000)} s : trouve de la hauteur !`, 4200); audio.play("notify"); }
     });
@@ -489,7 +494,12 @@ export class PlaygroundGame {
       this.startRagdoll(this.me, imp.add(this.vel.clone().multiplyScalar(0.5)));
       this.vel.set(0, 0, 0);
     } else {
-      if (me && m.killer === me.name && !m.self) { audio.play("kill"); this.killNotice(m.victim, m.weapon === "headshot", m.streak); }
+      if (me && m.killer === me.name && !m.self) { audio.play("kill"); this.killNotice(m.victim, m.weapon === "headshot", m.streak); this.announceKill(m); }
+      // premier sang : première élimination d'un joueur par un autre, en match (manches, escalade, lave)
+      const md = this.room.state.mode;
+      if (!this.firstBlood && md !== "playground" && md !== "decharge" && m.killer && !m.self && m.weapon !== "respawn" && m.killer !== "La lave" && this.room.state.players.has(m.victimSid)) {
+        this.firstBlood = true; const mine = me && m.killer === me.name; this.announce("PREMIER SANG", mine ? "c'est toi !" : m.killer, { voice: mine ? "Premier sang !" : null, cls: "fb" });
+      }
       const r = this.remotes.get(m.victimSid);
       if (r) this.startRagdoll(r.char, imp);
     }
@@ -588,9 +598,36 @@ export class PlaygroundGame {
 
   spatial(at) {
     const d = at.distanceTo(this.camera.position);
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
-    const dir = at.clone().sub(this.camera.position).normalize();
-    return { vol: Math.max(0, 1 - d / 35) ** 1.5, pan: dir.dot(right) * 0.8 };
+    const right = SP_R.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    const dir = SP_D.copy(at).sub(this.camera.position).normalize();
+    const out = { vol: Math.max(0, 1 - d / 35) ** 1.5, pan: dir.dot(right) * 0.8 };
+    if (settings.hrtf) { const v = SP_D.copy(at).sub(this.camera.position).applyQuaternion(SP_Q.copy(this.camera.quaternion).invert()); out.rel = [v.x, v.y, v.z]; } // repère de l'écoute (casque)
+    return out;
+  }
+  /** Acoustique : à quel point le lieu est fermé (plafond au-dessus, murs autour), mesuré toutes les 0,35 s par quelques rayons. */
+  updateAcoustics(dt) {
+    if (settings.acoustics === false) { if (this.spaceK) { this.spaceK = 0; audio.setSpace(0); } return; }
+    this.acT = (this.acT || 0) - dt; if (this.acT > 0) return; this.acT = 0.35;
+    const o = SP_O.copy(this.camera.position), W = this.world; let up = 0, walls = 0;
+    if (W.raycast(o, SP_D.set(0, 1, 0), 14) != null) up = 1; // raycast : distance du premier obstacle, ou null
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.3; if (W.raycast(o, SP_D.set(Math.cos(a), 0, Math.sin(a)), 12) != null) walls++; }
+    const k = up * 0.55 + (walls / 6) * 0.45; this.spaceK = (this.spaceK || 0) + (k - (this.spaceK || 0)) * 0.35; audio.setSpace(this.spaceK);
+  }
+  /** Annonceur : grande annonce au centre (et voix si activée). */
+  announce(text, sub = "", { voice = text, cls = "" } = {}) {
+    if (settings.announcer === false) return;
+    const el = this.dom.announce ||= document.getElementById("announce"); if (!el) return;
+    el.className = "announce " + cls; el.innerHTML = `<b>${text}</b>${sub ? `<small>${sub}</small>` : ""}`; void el.offsetWidth; el.classList.add("show");
+    clearTimeout(this.annT); this.annT = setTimeout(() => el.classList.remove("show"), 2200);
+    audio.play("announce", { vol: 0.5 }); if (voice) audio.announce(voice);
+  }
+  /** Mes éliminations : multiples (4 s entre deux), séries de 5 et 10. */
+  announceKill(m) {
+    const now = performance.now(); this.multi = now - (this.multiT || 0) < 4000 ? (this.multi || 1) + 1 : 1; this.multiT = now;
+    const N = { 2: "DOUBLE ÉLIMINATION", 3: "TRIPLE ÉLIMINATION", 4: "QUADRUPLE ÉLIMINATION" }[this.multi] || (this.multi >= 5 ? "CARNAGE" : "");
+    if (N) return this.announce(N, "", { voice: { "DOUBLE ÉLIMINATION": "Double élimination !", "TRIPLE ÉLIMINATION": "Triple élimination !", "QUADRUPLE ÉLIMINATION": "Quadruple élimination !" }[N] || "Carnage !", cls: "multi" });
+    if (m.streak === 5) this.announce("INARRÊTABLE", "série de 5 éliminations", { voice: "Inarrêtable !", cls: "streak" });
+    else if (m.streak === 10) this.announce("LÉGENDAIRE", "série de 10 éliminations", { voice: "Légendaire !", cls: "streak" });
   }
   center(c) { return c.min.clone().add(c.max).multiplyScalar(0.5); }
 
@@ -602,7 +639,8 @@ export class PlaygroundGame {
         if (e.repeat) return;
         // l'inventaire se ferme aussi quand la souris n'est pas capturée
         if (this.invOpen && (e.code === settings.binds.inventory || e.code === "Escape")) { e.preventDefault(); this.closeInventory(); return; }
-        if (!this.keysEnabled) return;
+        if (!this.keysEnabled || this.chat?.isOpen) return;
+        if ((e.code === "Enter" || e.code === "NumpadEnter") && this.chat && settings.chat !== false) { e.preventDefault(); this.keys.clear(); this.chat.open(e.shiftKey); return; }
         this.press(e.code);
         if (["Space", "Tab", "ControlLeft", "ControlRight", "AltLeft"].includes(e.code)) e.preventDefault();
       },
@@ -629,6 +667,11 @@ export class PlaygroundGame {
   isDown(action) { return this.keysEnabled && this.keys.has(settings.binds[action]); }
   press(c) {
     this.keys.add(c);
+    if (this.isSpectating?.()) { // spectateur : caméra libre et mode commentateur
+      if (this.bound("freecam", c)) { this.toggleFreeCam(); return; }
+      if (this.bound("caster", c)) { this.toggleCaster(); return; }
+      if (this.bound("attack", c)) { this.attackPress(); return; } // clic : joueur suivant (ou quitter la caméra libre)
+    }
     if (this.dead) return;
     if (this.bound("inventory", c)) { this.toggleInventory(); return; }
     if (this.horde?.benchOpen && this.bound("interact", c)) { this.horde.closeBench(); return; }
@@ -990,11 +1033,13 @@ export class PlaygroundGame {
   /** Joueur suivi par la caméra : celui qui t'a tué, sinon un coéquipier vivant, sinon n'importe qui ; clic pour changer. */
   spectateTarget() {
     if (!this.isSpectating()) return null;
+    if (this.freeCam) { const el = this.dom.specHud, txt = `🎥 Caméra libre — ${keyLabel(settings.binds.freecam)} : suivre un joueur${this.caster ? "" : ` · ${keyLabel(settings.binds.caster)} : commentateur`}`; if (el && el._t !== txt) { el._t = txt; el.textContent = txt; } return null; }
     const live = [...this.remotes.entries()].filter(([sid]) => { const p = this.room.state.players.get(sid); return p && !p.dead && !p.spec; });
     if (!live.length) return null;
     const mine = this.myTeam(), sorted = live.sort(([a], [b]) => (a === this.killerSid ? -1 : b === this.killerSid ? 1 : 0) || ((this.room.state.players.get(a).team === mine ? 0 : 1) - (this.room.state.players.get(b).team === mine ? 0 : 1)));
     const [sid, r] = sorted[(this.specIdx || 0) % sorted.length];
-    const p = this.room.state.players.get(sid), txt = this.horde ? `👁 Tu regardes ${p.name} — tu reviens à la fin de la vague (clic : changer)` : MX.FFA.has(this.room.state.mode) ? `👁 Tu regardes ${p.name} — clic pour changer` : `👁 Tu regardes ${p.name} ${p.team === 0 ? "(bleus)" : "(rouges)"} — clic pour changer`;
+    const p = this.room.state.players.get(sid), keysTip = ` · ${keyLabel(settings.binds.freecam)} : caméra libre · ${keyLabel(settings.binds.caster)} : commentateur`;
+    const txt = (this.horde ? `👁 Tu regardes ${p.name} — tu reviens à la fin de la vague (clic : changer)` : MX.FFA.has(this.room.state.mode) ? `👁 Tu regardes ${p.name} — clic pour changer` : `👁 Tu regardes ${p.name} ${p.team === 0 ? "(bleus)" : "(rouges)"} — clic pour changer`) + (this.caster ? "" : keysTip);
     if (this.dom.specHud._t !== txt) { this.dom.specHud._t = txt; this.dom.specHud.textContent = txt; }
     return r;
   }
@@ -1003,7 +1048,7 @@ export class PlaygroundGame {
   onGG(m) {
     const me = m.sid === this.sid, p = this.room.state.players.get(m.sid), name = p?.name || "?", W = S.def(MX.GG[m.tier]);
     if (m.down) { if (me) { this.notice(`🍳 Humilié par ${m.by} : tu redescends à l'arme ${m.tier + 1}`, "#ff8a5a"); audio.play("back"); } else this.notice(`🍳 ${name} redescend à l'arme ${m.tier + 1}`, "#c8a08a"); return; }
-    if (me) { this.banner(m.tier === MX.GG.length - 1 ? "DERNIÈRE ARME !" : `ARME ${m.tier + 1} / ${MX.GG.length}`, `${W?.name || m.kind}${m.tier === MX.GG.length - 1 ? " — une élimination à la poêle pour gagner" : ""}`, 1600, "start"); audio.play("levelup", { vol: 0.6 }); }
+    if (me) { this.banner(m.tier === MX.GG.length - 1 ? "DERNIÈRE ARME !" : `ARME ${m.tier + 1} / ${MX.GG.length}`, `${W?.name || m.kind}${m.tier === MX.GG.length - 1 ? " — une élimination à la poêle pour gagner" : ""}`, 1600, "start"); audio.play("levelup", { vol: 0.6 }); if (m.tier === MX.GG.length - 1) audio.announce("Dernière arme !"); }
     else if (m.tier >= MX.GG.length - 3) this.notice(`⚠️ ${name} est à l'arme ${m.tier + 1} / ${MX.GG.length} (${W?.name || ""})`, "#ffb84a");
   }
   /** Fin d'une partie chacun pour soi (Escalade, lave) : vainqueur, classement, retour au salon. */
@@ -1012,9 +1057,37 @@ export class PlaygroundGame {
     const esc = s => String(s).replace(/[<>&"]/g, ""), dur = s => s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s` : `${s} s`, board = m.board || [], solo = m.mode === "lava" && board.length === 1;
     const rows = board.map((r, i) => `<tr class="${r.name === this.room.state.players.get(this.sid)?.name ? "me" : ""}"><td>${i + 1}</td><td>${esc(r.name)}</td><td>${m.mode === "escalade" ? `arme ${r.gg + 1} / ${MX.GG.length} · ${r.kills} élim.` : r.alive ? "survivant" : `tenu ${dur(r.secs)}`}</td></tr>`).join("");
     const title = solo ? `TU AS TENU ${dur(board[0].secs)}` : me ? (m.forfeit ? "VICTOIRE PAR FORFAIT" : "VICTOIRE !") : m.winner ? `${esc(m.winner)} GAGNE` : "TOUT LE MONDE A FONDU";
-    el.innerHTML = `<div class="ffa-card ${me && !m.forfeit ? "won" : ""}"><div class="ffa-kick">${m.mode === "escalade" ? "ESCALADE D'ARMES" : "LE SOL EST DE LA LAVE"}</div><h2>${title}</h2>${solo ? "" : `<table>${rows}</table>`}<div class="muted">${m.forfeit ? "Les autres joueurs sont partis : pas de récompense. " : ""}Retour au salon dans quelques secondes…</div></div>`;
-    el.classList.remove("hidden"); audio.play(me ? "unlock" : "back"); if (me) this.addTrauma(0.3);
-    clearTimeout(this.endT); this.endT = setTimeout(() => { el.classList.add("hidden"); this.onMatchEnd?.(); }, 9000);
+    void rows; // tableau complet dessiné par showEndCard (classement du serveur conservé)
+    audio.play(me || (solo && board[0]?.secs >= 120) ? "jingleWin" : "jingleLose"); if (me) { this.addTrauma(0.3); audio.announce("Victoire !"); }
+    this.showEndCard({ kicker: m.mode === "escalade" ? "ESCALADE D'ARMES" : "LE SOL EST DE LA LAVE", title, won: !!me && !m.forfeit, sub: m.forfeit ? "Les autres joueurs sont partis : pas de récompense." : "", order: board.map(r => r.name),
+      extra: m.mode === "escalade" ? ["Arme", n => { const r = board.find(x => x.name === n); return r ? `${r.gg + 1} / ${MX.GG.length}` : "—"; }] : ["Tenu", n => { const r = board.find(x => x.name === n); return r ? (r.alive ? "survivant" : dur(r.secs)) : "—"; }], secs: 9 });
+  }
+  /** Écran de fin : titre, distinctions, tableau des joueurs (équipes en couleur), XP gagnée, retour au salon. */
+  showEndCard({ kicker = "", title, won, sub = "", order = null, extra = null, secs = 9 }) {
+    const st = this.room.state, el = this.dom.ffaEnd ||= document.body.appendChild(Object.assign(document.createElement("div"), { className: "ffa-end hidden" }));
+    const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const teams = ["1v1", "2v2", "1v2"].includes(st.mode), meName = st.players.get(this.sid)?.name;
+    const build = () => {
+    let list = [...st.players.values()].filter(p => !p.spec);
+    list.sort(order ? (a, b) => (order.indexOf(a.name) + 1 || 99) - (order.indexOf(b.name) + 1 || 99) : (a, b) => (teams ? a.team - b.team : 0) || b.kills - a.kills || b.dmgDealt - a.dmgDealt);
+    const accOf = p => p.shots >= 5 ? Math.round(p.hits / p.shots * 100) : null;
+    const best = (f, min) => { let b = null; for (const p of list) { const v = f(p); if (v != null && v >= min && (!b || v > b.v)) b = { p, v }; } return b; };
+    const awards = list.length > 1 ? [["🏅", "MVP", best(p => p.kills * 100000 + p.dmgDealt, 1)], ["💥", "Puissance de feu", best(p => p.dmgDealt, 100)], ["🎯", "Œil de lynx", best(p => p.shots >= 10 ? p.hits / p.shots : null, 0.05)],
+      ["🛡️", "Le mur", best(p => p.dmgTaken, 100)], ["💉", "Infirmier", best(p => p.healsUsed, 2)]].filter(a => a[2]) : [];
+    const rows = list.map(p => `<tr class="${p.name === meName ? "me" : ""} ${teams ? (p.team === 0 ? "ta" : "tb") : ""}"><td>${esc(p.name)}</td>${extra ? `<td>${extra[1](p.name)}</td>` : ""}<td>${p.kills}</td><td>${p.deaths}</td><td>${p.dmgDealt}</td><td>${p.headshots}</td><td>${accOf(p) == null ? "—" : accOf(p) + " %"}</td><td>${p.bestStreak}</td></tr>`).join("");
+    return { awards: awards.map(([i, n, b]) => `<div class="ec-aw"><span>${i}</span><small>${n}</small><b>${esc(b.p.name)}</b></div>`).join(""), rows };
+    };
+    const B = build(), pass = net.me?.pass, xp = Math.round(this.xpGained || 0);
+    el.innerHTML = `<div class="end-card ${won ? "won" : "lost"}"><div class="ffa-kick">${kicker}${kicker ? " · " : ""}${esc((this.world?.map?.name || st.map || "").toUpperCase())}</div><h2>${title}</h2>${sub ? `<div class="ec-sub">${sub}</div>` : ""}
+      <div class="ec-awards">${B.awards}</div>
+      <table class="ec-tab"><thead><tr><th>Joueur</th>${extra ? `<th>${extra[0]}</th>` : ""}<th>Élim.</th><th>Morts</th><th>Dégâts</th><th>Têtes</th><th>Précision</th><th>Série</th></tr></thead><tbody>${B.rows}</tbody></table>
+      ${xp > 0 || pass ? `<div class="ec-xp"><div><b>+${xp.toLocaleString("fr-FR")} XP</b><small>pendant cette partie</small></div>${pass && pass.need ? `<div class="ec-pass"><small>Passe de combat · niveau ${pass.lvl}</small><div class="ep-bar"><div style="width:${Math.round(pass.into / pass.need * 100)}%"></div></div></div>` : ""}</div>` : ""}
+      <div class="muted ec-foot">Retour au salon dans <b class="ec-left">${secs}</b> s</div></div>`;
+    el.classList.remove("hidden"); el._aw = B.awards;
+    const refresh = () => { if (el.classList.contains("hidden")) return; const R = build(), aw = el.querySelector(".ec-awards"), tb = el.querySelector(".ec-tab tbody"); if (tb && tb.innerHTML !== R.rows) tb.innerHTML = R.rows; if (aw && el._aw !== R.awards) { el._aw = R.awards; aw.innerHTML = R.awards; } };
+    clearTimeout(this.endRef); this.endRef = setTimeout(() => { refresh(); this.endRef = setTimeout(refresh, 700); }, 300);
+    clearInterval(this.endTick); let left = secs; this.endTick = setInterval(() => { left--; const b = el.querySelector(".ec-left"); if (b) b.textContent = Math.max(0, left); if (left <= 0) clearInterval(this.endTick); }, 1000);
+    clearTimeout(this.endT); this.endT = setTimeout(() => { el.classList.add("hidden"); this.onMatchEnd?.(); }, secs * 1000);
   }
   /** Lave : surface qui monte, lueur, braises. */
   updateLava(dt) {
@@ -1206,7 +1279,7 @@ export class PlaygroundGame {
     for (const r of this.remotes.values()) if (r.jetT > 0) { r.jetT -= dt; if (r.char.root.visible && emitParticles) this.fx.jetFlame(r.char.backWorld?.() || r.char.root.position.clone().setY(r.char.root.position.y + 1.2)); }
     if (!this.mantle && this.me.mantleInfo) this.me.mantleInfo = null;
     const B = this.room.state.bounds; if (B) { this.pos.x = clamp(this.pos.x, -B + 0.4, B - 0.4); this.pos.z = clamp(this.pos.z, -B + 0.4, B - 0.4); this.ensureBarrier(B); }
-    this.updateModeHud(dt); this.updateLava(dt);
+    this.updateModeHud(dt); this.updateLava(dt); this.updateAcoustics(dt); this.updateCaster(dt);
     this.updateJetHud();
     this.world.update?.(dt, this.camera.position); // météo (pluie)
     // liquide versé dans la bouche (soi + joueurs visibles)
@@ -1529,7 +1602,7 @@ export class PlaygroundGame {
       const prone = r.state.anim === "prone" || r.state.anim === "pronemove"; // couché : pseudo invisible à toute distance
       const spotted = (r.spotUntil || 0) > performance.now() && !r.state.dead && head.z < 1 && dist < 90; // repéré par un détecteur de mouvement : visible à travers les murs
       if (r.tagSpot !== spotted) { r.tag.classList.toggle("spotted", spotted); r.tagSpot = spotted; }
-      const show = spotted || (visible && !r.isSpec && !r.state.loading && !prone && head.z < 1 && dist < 45 && !r.state.dead && !smoked);
+      const show = spotted || (this.caster && !r.isSpec && !r.state.dead && !r.state.loading && head.z < 1 && dist < 150) || (visible && !r.isSpec && !r.state.loading && !prone && head.z < 1 && dist < 45 && !r.state.dead && !smoked);
       if (r.tagShown !== show) { r.tag.style.display = show ? "" : "none"; r.tagShown = show; }
       if (show) {
         const tf = `translate(${((head.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px, ${((-head.y * 0.5 + 0.5) * innerHeight).toFixed(0)}px) translate(-50%, -100%)`, op = Math.max(0.35, 1 - dist / 45).toFixed(1);
@@ -1560,8 +1633,46 @@ export class PlaygroundGame {
     }
   }
 
+  /** Caméra libre (spectateur) : part de la vue actuelle. */
+  toggleFreeCam(on = !this.freeCam) {
+    if (on) { this.freeCam = { pos: this.camera.position.clone() }; this.pitch = clamp(this.pitch, -1.25, 1.1); this.notice("🎥 Caméra libre : déplace-toi avec les touches de mouvement, Espace / Ctrl pour monter ou descendre, Maj pour aller vite", "#9fd0ff"); }
+    else this.freeCam = null;
+    audio.play("click"); this.paintSpecHint();
+  }
+  /** Mode commentateur : tableau de tous les joueurs, pseudos visibles partout, ATH personnel masqué. */
+  toggleCaster(on = !this.caster) {
+    this.caster = on; document.body.classList.toggle("caster", on); this.dom.caster ||= document.getElementById("casterHud");
+    this.dom.caster?.classList.toggle("hidden", !on); this.casterT = 0; audio.play("click"); this.paintSpecHint();
+  }
+  paintSpecHint() { const el = this.dom.specHud; if (el) el._t = null; }
+  updateFreeCam(dt) {
+    const f = this.freeCam, cam = this.camera, k = this.keys, b = settings.binds, yaw = this.yaw, pitch = clamp(this.pitch, -1.5, 1.5), cp = Math.cos(pitch);
+    const fwd = SP_D.set(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp), right = SP_R.set(-Math.cos(yaw), 0, Math.sin(yaw)), mv = SP_O.set(0, 0, 0);
+    if (k.has(b.forward)) mv.add(fwd); if (k.has(b.back)) mv.sub(fwd); if (k.has(b.right)) mv.add(right); if (k.has(b.left)) mv.sub(right);
+    if (k.has(b.jump)) mv.y += 1; if (k.has(b.crouch)) mv.y -= 1;
+    if (mv.lengthSq() > 0) f.pos.addScaledVector(mv.normalize(), (k.has(b.sprint) ? 26 : 9) * dt);
+    const H = (this.world.map?.half || 60) + 15; f.pos.x = clamp(f.pos.x, -H, H); f.pos.z = clamp(f.pos.z, -H, H); f.pos.y = clamp(f.pos.y, 0.4, 90);
+    cam.position.copy(f.pos); cam.rotation.set(pitch, yaw + Math.PI, 0, "YXZ");
+    if (Math.abs(cam.fov - settings.fov) > 0.01) { cam.fov = this.fov = settings.fov; cam.updateProjectionMatrix(); }
+    const sun = this.world.sun, sx = Math.round(f.pos.x / 2) * 2, sz = Math.round(f.pos.z / 2) * 2;
+    if (sx !== this.shadowX || sz !== this.shadowZ) { this.shadowX = sx; this.shadowZ = sz; sun.target.position.set(sx, 0, sz); sun.position.copy(sun.target.position).add(this.world.sunOffset); sun.shadow.staticDirty = true; this.renderer.shadowMap.needsUpdate = true; }
+  }
+  /** Tableau du mode commentateur : équipes (ou classement), vie, bouclier, arme, éliminations / morts. 4 fois par seconde. */
+  updateCaster(dt) {
+    if (!this.caster) return; if (!this.isSpectating()) { this.toggleCaster(false); return; }
+    this.casterT -= dt; if (this.casterT > 0) return; this.casterT = 0.25;
+    const st = this.room.state, teams = ["1v1", "2v2", "1v2"].includes(st.mode), esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const ps = [...st.players.values()].filter(p => !p.spec);
+    const card = p => { const D = S.def(p.weapon), hp = Math.max(0, Math.round(p.hp / (p.mhp || 100) * 100));
+      return `<div class="ch-p ${p.dead ? "dead" : ""}"><div class="ch-top"><b>${esc(p.name)}</b><span>${p.dead ? "💀" : `${p.kills} / ${p.deaths}`}</span></div><div class="ch-hp"><div style="width:${p.dead ? 0 : hp}%"></div>${p.sh > 0 ? `<i style="width:${Math.min(100, p.sh)}%"></i>` : ""}</div><small>${p.dead ? "éliminé" : esc(D?.name || "Poings")}${st.mode === "escalade" ? ` · arme ${p.gg + 1}/${MX.GG.length}` : ""}</small></div>`; };
+    const html = teams ? `<div class="ch-team a"><div class="ch-score">${st.scoreA}</div>${ps.filter(p => p.team === 0).map(card).join("")}</div><div class="ch-mid">MANCHE ${st.round}<small>${st.toWin} pour gagner</small></div><div class="ch-team b"><div class="ch-score">${st.scoreB}</div>${ps.filter(p => p.team === 1).map(card).join("")}</div>`
+      : `<div class="ch-list">${ps.sort((a, b) => (st.mode === "escalade" ? b.gg - a.gg : 0) || b.kills - a.kills).slice(0, 10).map(card).join("")}</div>`;
+    const full = `<div class="ch-head">🎙️ MODE COMMENTATEUR <span>${keyLabel(settings.binds.freecam)} : caméra ${this.freeCam ? "qui suit un joueur" : "libre"} · clic : joueur suivant · ${keyLabel(settings.binds.caster)} : quitter</span></div><div class="ch-body">${html}</div>`;
+    if (this.dom.caster && this.dom.caster._h !== full) { this.dom.caster._h = full; this.dom.caster.innerHTML = full; }
+  }
   updateCamera(dt) {
     this.dtAvg = (this.dtAvg ?? dt) + (dt - (this.dtAvg ?? dt)) * 0.1;
+    if (this.freeCam) { if (this.isSpectating()) return this.updateFreeCam(dt); this.freeCam = null; }
     const cam = this.camera, rag = this.ragdolls.get(this.me), st = this.st;
     const sprinting = this.anim === "sprint", hs = Math.hypot(this.vel.x, this.vel.z);
     // lunette (sniper, ×4, ×8) : vue subjective dans la lunette
@@ -1748,9 +1859,9 @@ export class PlaygroundGame {
     this.addTrauma(0.06); if (!noNumber) this.damageNumber(at, amount, head, true);
   }
   dispose() {
-    clearTimeout(this.bannerT); clearTimeout(this.endT); this.dom.banner.classList.add("hidden");
+    clearTimeout(this.bannerT); clearTimeout(this.endT); clearTimeout(this.annT); clearInterval(this.endTick); clearTimeout(this.endRef); document.body.classList.remove("caster"); document.getElementById("casterHud")?.classList.add("hidden"); audio.setSpace(0); document.getElementById("announce")?.classList.remove("show"); this.dom.banner.classList.add("hidden");
     this.horde?.dispose(); this.horde = null;
-    this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null;
+    this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; this.chat?.dispose(); this.chat = null;
     if (this.lavaMesh) { this.lavaMesh.removeFromParent(); this.lavaMesh.geometry.dispose(); this.lavaMesh.material.map.dispose(); this.lavaMesh.material.dispose(); this.lavaMesh = null; } this.dom.ffaEnd?.remove(); this.dom.ffaEnd = null; if (this.ghost) { this.ghost.removeFromParent(); this.ghost = null; }
     for (const el of this.mateEls?.values() || []) { clearTimeout(el._flash); el.remove(); }
     this.renderer.shadowMap.autoUpdate = true; // le lobby recalcule ses ombres normalement

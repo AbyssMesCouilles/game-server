@@ -14,6 +14,7 @@ const SK = require("../../shared/skills");
 const AMB = require("../ambient");
 const { Horde, Zombie, DchState } = require("../horde");
 const MX = require("../../shared/modes");
+const CHAT = require("../chat");
 
 class Item extends Schema {
   constructor() { super(); this.k = ""; this.r = 0; this.a = 0; this.n = 0; }
@@ -230,6 +231,15 @@ class PlaygroundRoom extends Room {
     this.onMessage("charge", client => this.charges.set(client.sessionId, Date.now()));
     this.onMessage("fire", (client, m) => { this.flushMovement(client); const shot = wire.readFire(m); if (shot && !this.state.players.get(client.sessionId)?.loading) this.onFire(client, shot); });
     // fin de l'écran de chargement : le joueur devient visible et touchable
+    // tchat écrit : à tous, ou à son équipe dans les modes à manches
+    const chatOk = CHAT.limiter();
+    this.onMessage("chat", (client, m) => {
+      const p = this.state.players.get(client.sessionId), text = CHAT.clean(m?.text); if (!p || !text) return;
+      if (!chatOk(client.sessionId)) return client.send("toast", { type: "error", text: "Doucement : attends un peu avant d'envoyer un autre message." });
+      const team = !!m.team && ["1v1", "2v2", "1v2"].includes(this.state.mode) && p.team >= 0 && !p.spec;
+      const msg = { sid: client.sessionId, name: p.name, text, team: team ? 1 : 0, t: p.team };
+      if (team) { for (const c of this.clients) if (this.state.players.get(c.sessionId)?.team === p.team) c.send("chat", msg); } else this.broadcast("chat", msg);
+    });
     this.onMessage("loaded", (client, m) => {
       client.compact = m?.wire === 1; const p = this.state.players.get(client.sessionId); if (p) p.loading = false;
       if (this.state.mode === "lava" && this.lavaStart > Date.now()) client.send("lava", { in: this.lavaStart - Date.now() }); // arrivé pendant le compte à rebours
