@@ -37,6 +37,7 @@ esbuild.build({
 }).then(() => esbuild.build({
   define: {
     __WEBGPU_URL__: JSON.stringify("/build/webgpu.js?v=" + digest([gpuBundle])),
+    __PREVIEWS__: JSON.stringify(Object.fromEntries(Object.entries(versions).filter(([key]) => key.startsWith("/img/preview/")))),
     __PORTRAITS__: JSON.stringify(digest(portrait)),
     __LOADING_ART__: JSON.stringify(digest(art)),
     __WORLD_ART__: JSON.stringify(digest(["public/js/world.js"])),

@@ -142,14 +142,23 @@ const VARIANT_THEME = {
   cycle: { cycle: true }, // le soleil tourne : voir daycycle.js
   storm: { fog: "6a7078", fogNear: 16, fogFar: 105, skyColor: "5a6068", sun: 0.9, sunColor: "c8ccd0", hemi: 0.95, hemiSky: "9aa4ac", hemiGround: "3a3a3a", envIntensity: 0.3, rain: "heavy", snow: null, lightning: true },
 };
-export async function loadMapData(id = "conteneur", variant = null) {
+// Le salon prépare uniquement les données. Ne jamais changer la carte active
+// depuis une requête lancée avant un changement de salon.
+export async function prefetchMap(id) {
   if (!mapCache.has(id)) {
     if (!pendingMaps.has(id)) pendingMaps.set(id, fetch(`data/maps/${id}.json`).then(r => r.ok ? r.json() : null).finally(() => pendingMaps.delete(id)));
     const data = await pendingMaps.get(id);
-    if (!data) { if (id !== "conteneur") return loadMapData("conteneur", variant); throw new Error("Carte introuvable"); }
+    if (!data) return null;
     mapCache.set(id, data);
   }
-  const M = mapCache.get(id);
+  return mapCache.get(id);
+}
+export async function loadMapData(id = "conteneur", variant = null) {
+  const M = await prefetchMap(id);
+  if (!M) {
+    if (id !== "conteneur") return loadMapData("conteneur", variant);
+    throw Error("Carte introuvable");
+  }
   MAP = variant && VARIANT_THEME[variant] ? { ...M, id: M.id + "@" + variant, baseId: M.id, theme: { ...(M.theme || {}), ...VARIANT_THEME[variant] } } : M;
   return MAP;
 }

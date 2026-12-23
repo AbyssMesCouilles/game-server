@@ -115,6 +115,27 @@ input { font: inherit; }
 /* ---------- Lobby ---------- */
 #lobby { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
 #lobby > * { pointer-events: auto; }
+#lobby.hidden.prepare-layout, #lobby.prepare-layout :is(#tab-quests,#tab-shop,#tab-skins).hidden {
+  display: block !important;
+  pointer-events: none;
+  animation: none;
+}
+/* Préparer aussi la rasterisation des cartes et des glyphes, sans interaction. */
+#lobby.hidden.prepare-layout {
+  z-index: 101;
+  opacity: .001;
+  will-change: opacity;
+}
+#lobby.prepare-layout .tab-view,
+#lobby:not(.hidden) :is(#tab-shop,#tab-quests,#tab-skins):not(.hidden),
+.contracts-col { will-change: transform; }
+body .contracts-col.prepare-layout {
+  display: block !important;
+  animation: none;
+  z-index: 101;
+  opacity: .001;
+  pointer-events: none;
+}
 .topbar { position: absolute; top: 0; left: 0; right: 0; height: 72px; display: flex; align-items: center; gap: 40px; padding: 0 36px;
   background: linear-gradient(to bottom, rgba(5,7,10,0.85), rgba(5,7,10,0)); }
 .tabs { display: flex; gap: 6px; }

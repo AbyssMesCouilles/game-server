@@ -8,13 +8,14 @@ import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setLiteSkins } 
 import { BAGS, bagIcon, SKIN_STYLES, baseSkinId, skinStyleOf } from "./skins.js";
 import COATS from "../../shared/coats.json";
 import { Bench } from "./bench.js";
-import { buildLobbyStage, loadMapData, setLiteWorld, VARIANTS, getWorld, releaseWorld, loadTextureCache, loadWorldCache, setWorldDetail } from "./world.js"; // getWorld : aussi pour précharger la carte
+import { preview as bakedImage } from "./previews.js";
+import { buildLobbyStage, loadMapData, prefetchMap, setLiteWorld, VARIANTS, getWorld, releaseWorld, loadTextureCache, loadWorldCache, setWorldDetail } from "./world.js"; // getWorld : aussi pour précharger la carte
 // cache des images, sons, modèle et polices (service worker) : les menus se chargent depuis le disque
 if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !/[?&]nosw\b/.test(location.search)) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 // textures déjà enregistrées sur le disque : chargées dès le démarrage (en parallèle du reste)
 const texCacheReady = loadTextureCache().catch(() => 0);
 const waitTex = () => Promise.race([texCacheReady, new Promise(r => setTimeout(r, 400))]);
-import { PlaygroundGame, prewarmWorld } from "./game.js";
+import { PlaygroundGame } from "./game.js";
 import { isDesktop, setFullscreen, quitApp, serverEndpoint, gpu, gpuApiOf, loadGpuChoice, confirmGpu, chooseGpu, GPU_APIS } from "./platform.js";
 import SERVERS from "../../shared/servers.json";
 import { toast, initSettingsUI, openSettings, closeSettings, settingsOpen, isRebinding, renderFriends, renderParty, renderPublicParties } from "./ui.js";
@@ -166,19 +167,23 @@ function launchStep(label, percent) {
   lobbyChar = new Character(); lobbyChar.blinks = true; lobbyChar.root.position.y = .12; lobbyChar.root.rotation.y = -0.35; lobby.scene.add(lobbyChar.root);
   applyGraphics();
   // shaders du salon compilés en parallèle pendant la connexion (avant : ~135 ms d'image figée au premier affichage)
-  const lobbyShaders = renderer.compileAsync ? renderer.compileAsync(lobby.scene, camera).catch(() => {}) : null;
+  const lobbyShaders = postfx.compileAsync(renderer, lobby.scene, camera).catch(() => {});
+  // Construire les variantes pendant la connexion, avant le premier clic.
+  const variants = warmVariants(renderer, lobby.scene, camera, true);
   // connexion au serveur PENDANT le chargement : sauvegarde et cosmétiques déjà appliqués quand on arrive au salon
   launchStep("Recherche du serveur", 72);
   await serverPick; renderServerChip();
   if (net.savedName) { launchStep("Accès au serveur", 85); earlyConnect = connect(net.savedName, true); await Promise.race([meReady, new Promise(r => setTimeout(r, 8000))]); }
   launchStep("Préparation de l’affichage", 94);
-  await Promise.race([lobbyShaders, new Promise(r => setTimeout(r, 3000))]);
+  await Promise.race([Promise.all([lobbyShaders, variants]), new Promise(r => setTimeout(r, 3000))]);
+  if (net.me && state === "splash") {
+    try { await prepareMenu(); } catch (e) { console.warn("Préparation du salon",e); }
+  }
   launchStep(net.me ? "Connexion établie" : "Jeu prêt", 100);
   show("splashProgress", false);
   show("splashBtn");
   driveFrames();
-  // skins et revêtements à essayer au casier : préparés par petits morceaux pendant les temps libres, compilés en fond
-  warmVariants(renderer, lobby.scene, camera, true);
+
   // PC : moteur graphique choisi dans le lanceur. Un essai qui n'avait rien affiché a été abandonné (retour à l'auto) ;
   // sinon le moteur est confirmé une fois qu'une vraie image de test est lue correctement (le pilote dessine bien).
   loadGpuChoice().then(L => {
@@ -380,6 +385,10 @@ async function connect(name, silent = false) {
     });
     room.onMessage("me", me => {
       meResolve();
+      if (state === "splash" && !shop && !shopRequested) {
+        shopRequested = true;
+        room.send("shop:get");
+      }
       if (state === "game" && game) { refreshSkx(); game.buildWheel(); renderPin(); if (panelOpen()) renderEscPass(); return; }
       $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
       // quêtes et boutique : dessinées seulement si leur onglet est affiché (sinon à son ouverture) — avant, à chaque
@@ -402,7 +411,7 @@ async function connect(name, silent = false) {
     room.onMessage("lobby:emote", m => { const lm = lobbyMembers.get(m.id); if (lm && EMOTES.some(e => e.id === m.emote)) lm.char.playEmote(m.emote); });
     room.onMessage("chat:party", m => addPartyChat(m));
     room.onMessage("party", p => { party = p; if (p.leader === net.me?.id && p.dsel && selectedMode !== "decharge") net.social?.send("party:dsel", { off: true }); if (p.leader !== net.me?.id) { if (p.dsel) { selectedMode = "decharge"; dchSel = p.dsel; } else if (selectedMode === "decharge") selectedMode = "playground"; } refreshParty(); refreshFriends(); syncLobbyMembers(); renderMode(); setLobbyHologram(); });
-    room.onMessage("shop", d => { shop = d; if (net.me) net.me.coins = d.coins; if (tabShown("shop")) renderShop(); });
+    room.onMessage("shop", d => { shop = d; shopArrived(); shopReceived = performance.now(); if (net.me) net.me.coins = d.coins; if (tabShown("shop")) renderShop(); });
     room.onMessage("shop:bought", () => { giftInfo = null; if (tabShown("shop")) renderShop(); renderSkinDetail(); });
     room.onMessage("vote", v => { vote = v; renderVote(); if (v) audio.play("notify"); });
     room.onMessage("vote:done", async r => { // le chef crée la partie avec le résultat ; les autres sont envoyés dedans (party:goto)
@@ -523,6 +532,16 @@ function enterLobby() {
   renderServerChip();
 }
 
+// Les écouteurs, les images déjà décodées et le défilement restent en place
+// lorsque les données envoyées par le serveur ne changent pas.
+const markup = new WeakMap();
+function refreshMarkup(id, html) {
+  const root = $(id);
+  if (markup.get(root) === html && root.hasChildNodes()) return false;
+  root.innerHTML = html;
+  markup.set(root,html);
+  return true;
+}
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   document.body.dataset.tab = t.dataset.tab;
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b === t));
@@ -533,9 +552,9 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   if (t.dataset.tab !== "pass" && t.dataset.tab !== "skins" && t.dataset.tab !== "shop") { lobbyChar?.setWeapon("fists"); lobbyChar?.setBag(net.me?.bag); }
   clearShowcase();
   if (t.dataset.tab !== "shop" && t.dataset.tab !== "skins" && t.dataset.tab !== "pass") { lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; } // l'emote d'essai s'arrête quand on quitte la boutique / le casier / le passe
-  if (t.dataset.tab === "shop") { renderShop(); net.social?.send("shop:get"); } else if (shopSel) { shopSel = null; show("shopDetail", false); lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); }
+  if (t.dataset.tab === "shop") { renderShop(); if (!shop || shop.next <= Date.now() || performance.now()-shopReceived>15000) net.social?.send("shop:get"); } else if (shopSel) { shopSel = null; show("shopDetail", false); lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); }
   if (t.dataset.tab === "quests") { renderQuests(); try { localStorage.setItem("proto.questsSeen", String((net.me?.quests || []).length)); } catch {} show("questsBadge", false); }
-  if (t.dataset.tab !== "skins") { previewSkin = null; lobbyChar?.setSkin(net.me?.skin || "default"); renderSkinDetail(); }
+  if (t.dataset.tab !== "skins" && previewSkin) { previewSkin = null; lobbyChar?.setSkin(net.me?.skin || "default"); renderSkinDetail(); }
 });
 $("playerChip").onclick = () => { audio.play("click"); openMyProfile(); };
 // ---------- Vitrine 3D : bannière ou tag qui flotte à côté du perso (casier, boutique) ----------
@@ -1045,6 +1064,7 @@ $("questState").addEventListener("click", e => { const b = e.target.closest("but
 function modQuests() {
   const out = [], unl = net.me?.unlocked?.mods || [];
   for (const id in S.MODS) {
+
     const m = S.MODS[id];
     for (const kind of m.unlockBy ? Object.keys(m.unlockBy) : [null]) {
       const c = kind ? m.unlockBy[kind] : m.unlock; if (!c) continue;
@@ -1056,6 +1076,33 @@ function modQuests() {
 }
 // ---------- Boutique ----------
 let shop = null, shopSel = null;
+let shopReceived = -Infinity;
+let shopRequested = false, shopArrived;
+const firstShop = new Promise(resolve => { shopArrived = resolve; });
+
+// Faire la première mise en page sous le splash. Les onglets restent masqués
+// et inertes, la classe hidden conserve sa signification pour les écouteurs.
+async function prepareMenu() {
+  renderLockerHome();
+  renderQuests();
+  if (shopRequested && !shop) await Promise.race([firstShop, new Promise(r=>setTimeout(r,180))]);
+  if (state !== "splash") return;
+  if (shop) renderShop();
+  // Donner aux miniatures le temps de se décoder, sans attendre un réseau lent.
+  const jobs = Array.from($("shopGrid").querySelectorAll("img[data-portrait],img[data-ld]"),
+    img => bakedImage(img.dataset.portrait || img.dataset.ld,img.dataset.portrait ? "png" : "jpg"));
+  await Promise.race([Promise.all(jobs), new Promise(resolve=>setTimeout(resolve,120))]);
+  if (state !== "splash") return;
+  const panels = [$("lobby"),document.querySelector(".contracts-col")];
+  for (const el of panels) { el.inert = true; el.classList.add("prepare-layout"); }
+  try {
+    // Laisser le compositeur terminer le premier rendu avant de masquer les panneaux.
+    await Promise.race([new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))),
+      new Promise(resolve => setTimeout(resolve,160))]);
+  } finally {
+    for (const el of panels) { el.classList.remove("prepare-layout"); el.inert = false; }
+  }
+}
 const RAR_COL = { easy: "#4fd18b", medium: "#46b6ff", hard: "#a26bff", epic: "#ffa040", super: "#ffe600" }, TYPE_NAME = { skin: "Skin", bag: "Sac à dos", emote: "Emote", coat: "Revêtement", banner: "Bannière", tag: "Tag", loading: "Écran de chargement", killfx: "Effet d'élimination", trail: "Traînée de jetpack" };
 const left = ms => { const h = Math.max(0, Math.floor(ms / 3600000)), m = Math.max(0, Math.floor(ms / 60000) % 60), d = Math.floor(h / 24); return d >= 1 ? `${d} j ${h % 24} h` : `${h} h ${String(m).padStart(2, "0")} min`; };
 const owns = it => ((net.me?.unlocked || {})[{ skin: "skins", bag: "bags", emote: "emotes", coat: "coats", banner: "banners", tag: "tags", loading: "loadings", killfx: "killfx", trail: "trails" }[it.type]] || []).includes(it.id);
@@ -1065,6 +1112,19 @@ const POSES = [["flex", 1.1], ["victory", 0.9], ["salute", 0.8], ["guitar", 1.3]
 function skinPortrait(id) {
   if (portraits.has(id)) return Promise.resolve(portraits.get(id));
   if (portraitWait.has(id)) return portraitWait.get(id);
+  const baked = bakedImage(id,"png");
+  if (baked) {
+    const task = baked.then(url => {
+      if (!url) return drawPortrait(id);
+      portraits.set(id,url);
+      return url;
+    });
+    portraitWait.set(id,task);
+    return task;
+  }
+  return drawPortrait(id);
+}
+function drawPortrait(id) {
   const job = portraitQ = portraitQ.then(() => new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 600 }))).then(async () => { // après la transition, quand le jeu est libre
     const key = "pose2:" + __PORTRAITS__ + ":" + id, disk = await cacheGet("img", key);
     if (disk instanceof Blob) { const url = URL.createObjectURL(disk); portraits.set(id, url); return url; }
@@ -1092,24 +1152,38 @@ function fillPortraits(root) { for (const im of root.querySelectorAll("img[data-
 const cosArt = (type, id) => { const C = (type === "killfx" ? CO.BY_KFX : CO.BY_TRAIL).get(id); return `<span class="sa-cos ${type}">${C?.icon || "✨"}</span>`; };
 function shopArt(it) {
   if (it.type === "killfx" || it.type === "trail") return cosArt(it.type, it.id);
-  if (it.type === "skin") return `<img class="sc-portrait ${portraits.has(it.id) ? "ready" : ""}" data-portrait="${it.id}" alt="" ${portraits.has(it.id) ? `src="${portraits.get(it.id)}"` : ""}>`; if (it.type === "banner") return `<span class="sa-ban" style="${bannerStyle(it.id)}"></span>`; if (it.type === "tag") return `<span class="sa-tag">${tagHtml(it.id)}</span>`; if (it.type === "skin") return skinArt(it.id); if (it.type === "bag") return `<span class="sa-ico">${bagIcon(it.id)}</span>`; if (it.type === "emote") return `<span class="sa-ico">${EMOTES.find(e => e.id === it.id)?.icon || "💃"}</span>`; if (it.type === "loading") return `<img class="ld-thumb" data-ld="${it.id}" alt="">`; return `<span class="coat-sw big" style="background:${coatSw(it.id)}"></span>`; }
+  if (it.type === "skin") return `<img class="sc-portrait" data-portrait="${it.id}" alt="">`; if (it.type === "banner") return `<span class="sa-ban" style="${bannerStyle(it.id)}"></span>`; if (it.type === "tag") return `<span class="sa-tag">${tagHtml(it.id)}</span>`; if (it.type === "skin") return skinArt(it.id); if (it.type === "bag") return `<span class="sa-ico">${bagIcon(it.id)}</span>`; if (it.type === "emote") return `<span class="sa-ico">${EMOTES.find(e => e.id === it.id)?.icon || "💃"}</span>`; if (it.type === "loading") return `<img class="ld-thumb" data-ld="${it.id}" alt="">`; return `<span class="coat-sw big" style="background:${coatSw(it.id)}"></span>`; }
 // la fiche d'achat vit directement dans la page (pas dans l'onglet animé) : toujours collée au bord droit de l'écran
 document.body.appendChild(document.getElementById("shopDetail"));
 // pareil pour le menu des pièces (contrats) : affiché seulement sur l'onglet Quêtes, directement au bord droit
 document.body.appendChild(document.querySelector(".contracts-col")); document.body.dataset.tab = "play";
 // idem pour les panneaux de droite du passe de combat et des compétences
 document.body.appendChild(document.getElementById("passDetail"));
+let shopLayoutKey;
 function renderShop() {
   if (!shop) return; $("shopCoins").textContent = `🪙 ${net.me?.coins ?? shop.coins}`; $("shopTimer").textContent = `Nouvelle boutique dans ${left(shop.next - Date.now())}`;
-  const card = it => `<button class="shop-card ${shopSel?.id === it.id ? "on" : ""} ${owns(it) ? "owned" : ""}" data-shop="${it.id}" style="--rc:${RAR_COL[it.rar] || "#888"}">${it.debut ? '<span class="sc-debut">NOUVEAU</span>' : ""}<div class="sc-art">${shopArt(it)}</div><div class="sc-name">${it.name}</div><div class="sc-type">${TYPE_NAME[it.type]}</div><div class="sc-price">${owns(it) ? "✔ POSSÉDÉ" : `🪙 ${it.price}`}</div></button>`;
   const wk = shop.items.filter(x => x.weekly), day = shop.items.filter(x => !x.weekly), B = shop.bundles || [];
-  const bundleCard = b => { const P = bundleCost(b), nOwn = b.items.length - P.missing.length;
-    return `<button class="bundle-card ${shopSel?.bundle && shopSel.id === b.id ? "on" : ""} ${P.missing.length ? "" : "owned"}" data-bundle="${b.id}">${b.limited ? '<span class="sc-debut">ÉDITION LIMITÉE</span>' : ""}<div class="bc-icon">${b.icon}</div>
-      <div class="bc-main"><b>${pesc(b.name)}</b><small>${b.items.length} objets${nOwn ? ` · ${nOwn} déjà possédé${nOwn > 1 ? "s" : ""}` : ""} · encore ${left(b.ends - Date.now())}</small><div class="bc-items">${b.items.map(it => `<span class="bc-it ${owns(it) ? "own" : ""}" title="${pesc(it.name)}">${miniArt(it)}</span>`).join("")}</div></div>
-      <div class="bc-price">${P.missing.length ? `<s>🪙 ${P.full}</s><b>🪙 ${P.price}</b>` : "<b>✔ COMPLET</b>"}<span class="bc-off">−${Math.round(b.off * 100)} %</span></div></button>`; };
-  $("shopGrid").innerHTML = (B.length ? `<div class="shop-sec bundles">🎁 LOTS <span class="muted">— tu ne paies que ce qui te manque</span></div>` + B.map(bundleCard).join("") : "") + (wk.length ? `<div class="shop-sec weekly">⭐ SPÉCIAL DE LA SEMAINE <span class="muted">— encore ${left(wk[0].ends - Date.now())}</span></div>` + wk.map(it => card(it).replace('class="shop-card', 'class="shop-card weekly')).join("") : "")
-    + `<div class="shop-sec">BOUTIQUE DU JOUR</div>` + day.map(card).join("");
-  fillPortraits($("shopGrid")); fillLoadThumbs($("shopGrid"));
+  // Les SVG des lots reçoivent un identifiant différent à chaque création.
+  // Comparer les données et les achats avant de générer le moindre SVG.
+  const gridKey = JSON.stringify([shop.items,B,shop.items.map(owns),
+    B.map(b=>[left(b.ends-Date.now()),b.items.map(owns)]),wk.length && left(wk[0].ends-Date.now())]);
+  const root = $("shopGrid");
+  if (gridKey !== shopLayoutKey || !root.hasChildNodes()) {
+    const card = it => `<button class="shop-card ${owns(it) ? "owned" : ""}" data-shop="${it.id}" style="--rc:${RAR_COL[it.rar] || "#888"}">${it.debut ? '<span class="sc-debut">NOUVEAU</span>' : ""}<div class="sc-art">${shopArt(it)}</div><div class="sc-name">${it.name}</div><div class="sc-type">${TYPE_NAME[it.type]}</div><div class="sc-price">${owns(it) ? "✔ POSSÉDÉ" : `🪙 ${it.price}`}</div></button>`;
+    const bundleCard = b => { const P = bundleCost(b), nOwn = b.items.length - P.missing.length;
+      return `<button class="bundle-card ${P.missing.length ? "" : "owned"}" data-bundle="${b.id}">${b.limited ? '<span class="sc-debut">ÉDITION LIMITÉE</span>' : ""}<div class="bc-icon">${b.icon}</div>
+        <div class="bc-main"><b>${pesc(b.name)}</b><small>${b.items.length} objets${nOwn ? ` · ${nOwn} déjà possédé${nOwn > 1 ? "s" : ""}` : ""} · encore ${left(b.ends - Date.now())}</small><div class="bc-items">${b.items.map(it => `<span class="bc-it ${owns(it) ? "own" : ""}" title="${pesc(it.name)}">${miniArt(it)}</span>`).join("")}</div></div>
+        <div class="bc-price">${P.missing.length ? `<s>🪙 ${P.full}</s><b>🪙 ${P.price}</b>` : "<b>✔ COMPLET</b>"}<span class="bc-off">−${Math.round(b.off * 100)} %</span></div></button>`; };
+    const grid = (B.length ? `<div class="shop-sec bundles">🎁 LOTS <span class="muted">— tu ne paies que ce qui te manque</span></div>` + B.map(bundleCard).join("") : "") + (wk.length ? `<div class="shop-sec weekly">⭐ SPÉCIAL DE LA SEMAINE <span class="muted">— encore ${left(wk[0].ends - Date.now())}</span></div>` + wk.map(it => card(it).replace('class="shop-card', 'class="shop-card weekly')).join("") : "")
+      + `<div class="shop-sec">BOUTIQUE DU JOUR</div>` + day.map(card).join("");
+    root.innerHTML = grid;
+    fillPortraits(root); fillLoadThumbs(root);
+    shopLayoutKey = gridKey;
+  }
+  for (const el of root.querySelectorAll("[data-shop],[data-bundle]")) {
+    const key = shopSel?.bundle ? el.dataset.bundle : el.dataset.shop;
+    el.classList.toggle("on", !!shopSel && key === shopSel.id);
+  }
   if (shopSel?.bundle) { const b = B.find(x => x.id === shopSel.id);
     if (!b) { shopSel = null; show("shopDetail", false); return; }
     const P = bundleCost(b);
@@ -1182,8 +1256,16 @@ function renderPin() {
 window.__pin = id => { settings.pinnedQuest = settings.pinnedQuest === id ? null : id; saveSettings("pinnedQuest"); audio.play("click"); renderPin(); renderQuests(); };
 function renderContracts() {
   const list = net.me?.contracts || [];
-  $("contractList").innerHTML = `<div class="q-tier">CONTRATS RÉPÉTABLES <span class="muted">— rapportent des pièces 🪙 ${net.me?.coins || 0}</span></div>` + list.map(c => `<div class="quest contract"><div><div class="q-name">${c.name}</div><div class="q-bar"><div style="width:${Math.round(c.have / c.n * 100)}%"></div></div><div class="q-prog">${c.have} / ${c.n}</div></div>
-    <div class="q-reward"><div class="q-art">🪙</div><div>${c.coins} pièces<span class="muted">Répétable</span></div><button class="mini pin ${settings.pinnedQuest === c.id ? "on" : ""}" onclick="__pin('${c.id}')" title="Épingler">📌</button></div></div>`).join("");
+  refreshMarkup("contractList", `<div class="q-tier">CONTRATS RÉPÉTABLES <span class="muted">— rapportent des pièces 🪙 ${net.me?.coins || 0}</span></div>` + list.map(c => `<div class="quest contract"><div><div class="q-name">${c.name}</div><div class="q-bar"><div style="width:${Math.round(c.have / c.n * 100)}%"></div></div><div class="q-prog">${c.have} / ${c.n}</div></div>
+    <div class="q-reward"><div class="q-art">🪙</div><div>${c.coins} pièces<span class="muted">Répétable</span></div><button class="mini pin ${settings.pinnedQuest === c.id ? "on" : ""}" onclick="__pin('${c.id}')" title="Épingler">📌</button></div></div>`).join(""));
+}
+const questIcons = new Map();
+function questSkinArt(quest,id) {
+  const old = questIcons.get(quest);
+  if (old?.id === id) return old.html;
+  const html = skinArt(id);
+  questIcons.set(quest,{id,html});
+  return html;
 }
 function renderQuests() {
   renderContracts(); renderPin();
@@ -1196,21 +1278,21 @@ function renderQuests() {
   const P = net.me?.prog || { quests: [], tiers: {} }, done = new Set(net.me?.quests || []);
   const total = P.quests.length, n = P.quests.filter(q => done.has(q.id)).length;
   const skinsN = (net.me?.unlocked?.skins || []).length, emotesN = EMOTES.filter(e => !e.quest || (net.me?.unlocked?.emotes || []).includes(e.id)).length;
-  $("questSummary").innerHTML = `<div class="qs-chip">Quêtes : <b>${n} / ${total}</b></div><div class="qs-chip">Skins : <b>${skinsN} / ${SKINS.length}</b></div><div class="qs-chip">Emotes : <b>${emotesN} / ${EMOTES.length}</b></div>` +
-    `<div class="qs-chip">Éliminations : <b>${statValue("kills")}</b></div><div class="qs-chip">Parties : <b>${statValue("games")}</b></div>`;
+  refreshMarkup("questSummary", `<div class="qs-chip">Quêtes : <b>${n} / ${total}</b></div><div class="qs-chip">Skins : <b>${skinsN} / ${SKINS.length}</b></div><div class="qs-chip">Emotes : <b>${emotesN} / ${EMOTES.length}</b></div>` +
+    `<div class="qs-chip">Éliminations : <b>${statValue("kills")}</b></div><div class="qs-chip">Parties : <b>${statValue("games")}</b></div>`);
   const all = [...P.quests, ...modQuests()].filter(q => (questFilter === "all" || q.reward?.type === questFilter)
     && (questState === "all" || (questState === "done") === !!(q.done ?? done.has(q.id))));
-  if (!all.length) { $("questList").innerHTML = `<div class="muted q-empty">${questState === "done" ? "Rien d'obtenu dans cette catégorie pour l'instant." : "Tout est obtenu dans cette catégorie !"}</div>`; return; }
-  $("questList").innerHTML = TIER_ORDER.map(t => {
+  if (!all.length) { refreshMarkup("questList", `<div class="muted q-empty">${questState === "done" ? "Rien d'obtenu dans cette catégorie pour l'instant." : "Tout est obtenu dans cette catégorie !"}</div>`); return; }
+  refreshMarkup("questList", TIER_ORDER.map(t => {
     const list = all.filter(q => q.tier === t); if (!list.length) return "";
     return `<div class="q-tier">${(P.tiers || {})[t] || t}</div>` + list.map(q => {
       const have = Math.min(q.n, Math.floor(statValue(q.stat))), ok = q.done ?? done.has(q.id), pct = ok ? 100 : Math.round(have / q.n * 100);
       const r = q.reward || {}, em = r.type === "emote" ? EMOTES.find(e => e.id === r.id) : null;
-      const art = r.type === "skin" ? skinArt(r.id) : em ? em.icon : r.type === "mod" ? "🔧" : r.type === "bag" ? bagIcon(r.id) : r.type === "coat" ? `<span class="coat-sw" style="background:${coatSw(r.id)}"></span>` : r.type === "banner" ? `<span class="sa-ban mini" style="${bannerStyle(r.id)}"></span>` : r.type === "tag" ? (TAGS.find(t => t.id === r.id)?.icon || "🏷️") : r.type === "loading" ? "🖼️" : r.type === "coins" ? "🪙" : r.type === "pts" ? "⭐" : "🎁";
+      const art = r.type === "skin" ? questSkinArt(q.id,r.id) : em ? em.icon : r.type === "mod" ? "🔧" : r.type === "bag" ? bagIcon(r.id) : r.type === "coat" ? `<span class="coat-sw" style="background:${coatSw(r.id)}"></span>` : r.type === "banner" ? `<span class="sa-ban mini" style="${bannerStyle(r.id)}"></span>` : r.type === "tag" ? (TAGS.find(t => t.id === r.id)?.icon || "🏷️") : r.type === "loading" ? "🖼️" : r.type === "coins" ? "🪙" : r.type === "pts" ? "⭐" : "🎁";
       return `<div class="quest ${ok ? "done" : ""}"><div><div class="q-name">${ok ? "✔ " : ""}${q.name}</div><div class="q-desc">${q.desc}</div><div class="q-bar"><div style="width:${pct}%"></div></div><div class="q-prog">${ok ? "Terminée" : `${have} / ${q.n}`}</div></div>
         <div class="q-reward">${ok ? "" : `<button class="mini pin ${settings.pinnedQuest === q.id ? "on" : ""}" onclick="__pin('${q.id}')" title="Épingler en haut à droite">📌</button>`}<div class="q-art">${art}</div><div>${r.type === "skin" ? (SKINS.find(s => s.id === r.id)?.name || r.id) : em ? em.label : r.type === "mod" ? "Mod d'arme" : r.type === "bag" ? (BAGS.find(b => b.id === r.id)?.name || r.id) : r.type === "coat" ? (COATS.find(c => c.id === r.id)?.name || r.id) : r.type === "banner" ? (BANNERS.find(b => b.id === r.id)?.name || r.id) : r.type === "tag" ? (TAGS.find(t => t.id === r.id)?.name || r.id) : r.type === "loading" ? (LOADINGS.find(l => l.id === r.id)?.name || r.id) : r.type === "coins" ? `${r.n} pièces` : r.type === "pts" ? `${r.n} point${r.n > 1 ? "s" : ""}` : ""}<span class="muted">${r.type === "skin" ? "Skin" : r.type === "mod" ? "Mod" : r.type === "bag" ? "Sac à dos" : r.type === "coat" ? "Revêtement" : r.type === "banner" ? "Bannière" : r.type === "tag" ? "Tag" : r.type === "loading" ? "Écran de chargement" : r.type === "coins" ? "Pièces" : r.type === "pts" ? "Compétence" : "Emote"}${ok ? " · débloqué" : ""}</span></div></div></div>`;
     }).join("");
-  }).join("");
+  }).join(""));
 }
 const statValue = path => path.split(".").reduce((o, k) => (o == null ? 0 : o[k]), net.me?.stats || {}) || 0;
 /** Emotes disponibles pour ce joueur (les 8 de base + celles débloquées par les quêtes). */
@@ -1606,7 +1688,7 @@ function equippedId(cat) { if (cat === "profile") return null; if (cat === "kill
 const LOCK_CATS = [["skins", "SKINS", "🧍"], ["bags", "SACS À DOS", "🎒"], ["emotes", "EMOTES", "💃"], ["coats", "REVÊTEMENTS", "🎨"], ["profile", "PROFIL", "🪪"], ["loadings", "ÉCRANS DE CHARGEMENT", "🖼️"], ["killfx", "EFFETS D'ÉLIMINATION", "💥"], ["trails", "TRAÎNÉES DE JETPACK", "🚀"]];
 function renderLockerHome() {
   const cats = LOCK_CATS;
-  $("lockerHome").innerHTML = cats.map(([k, n, ic]) => { const l = lockerItems(k), o = l.filter(x => x.owned).length; return `<button class="lh-card" data-lc="${k}"><span class="lh-ico">${ic}</span><b>${n}</b><span class="muted">${o} / ${l.length} débloqués</span><div class="lh-bar"><div style="width:${Math.round(o / l.length * 100)}%"></div></div></button>`; }).join("");
+  refreshMarkup("lockerHome", cats.map(([k, n, ic]) => { const l = lockerItems(k), o = l.filter(x => x.owned).length; return `<button class="lh-card" data-lc="${k}"><span class="lh-ico">${ic}</span><b>${n}</b><span class="muted">${o} / ${l.length} débloqués</span><div class="lh-bar"><div style="width:${Math.round(o / l.length * 100)}%"></div></div></button>`; }).join(""));
 }
 function renderLocker() {
   if (!lockCat) { show("lockerHome"); show("lockerCat", false); renderLockerHome(); return; }
@@ -1974,20 +2056,15 @@ function drawMapPreview(id, variant) {
   img.classList.add("loading"); img.onload = () => img.classList.remove("loading");
   img.src = variant && variant !== "cycle" ? `img/maps/${id}@${variant}.jpg` : base;
 }
-// Préparation de la carte choisie pendant qu'on est au salon : décor construit et shaders compilés en arrière-plan
-// (compilation parallèle du navigateur) → JOUER entre en partie presque instantanément.
-let preloadTimer = null, preloadKey = "";
+// Anticiper le transfert sans construire de scène ni compiler de shaders
+// pendant une image interactive. Le chargement de partie prépare déjà le GPU.
+let preloadTimer;
 function preloadSelectedMap() {
   clearTimeout(preloadTimer);
   preloadTimer = setTimeout(() => {
     if (state !== "lobby" || game) return;
-    const dch = selectedMode === "decharge", id = dch ? "decharge" : settings.pg.map || "conteneur", v = dch ? "" : settings.pg.variant || "", key = id + "@" + v; if (key === preloadKey) return;
-    const idle = window.requestIdleCallback || (f => setTimeout(f, 50));
-    idle(async () => {
-      if (state !== "lobby" || game) return;
-      try { await waitTex(); const M = await loadMapData(id, v || null); await loadWorldCache(M); if (state !== "lobby" || game) return; const w = getWorld(renderer, M); preloadKey = key;
-        await prewarmWorld(renderer, w, camera); } catch (e) { console.warn("préchargement", e); }
-    }, { timeout: 1500 });
+    const id = selectedMode === "decharge" ? "decharge" : settings.pg.map || "conteneur";
+    prefetchMap(id).catch(e => console.warn("préchargement",e));
   }, 700);
 }
 function renderPgOptions() {

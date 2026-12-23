@@ -61,20 +61,8 @@ const UMW = THREE.Object3D.prototype.updateMatrixWorld;
 function skipHidden(force) { if (this.visible) UMW.call(this, force); }
 
 
-/** Préchauffage depuis le salon : effets + un personnage dans le décor préchargé, shaders compilés en parallèle (sans bloquer). */
-export async function prewarmWorld(renderer, world, camera) {
-  const fx = new Effects(world.scene, world.flashLight), ch = new Character(); world.scene.add(ch.root); ch.root.position.set(0, -50, 0); ch.update(0.016);
-  try {
-    const at = new THREE.Vector3(0, -50, 0), far = at.clone().add(new THREE.Vector3(0, 0, 3));
-    fx.explosion(at, "rocket", -50); fx.shot(at, far); fx.shot(at, far, { silent: true }); fx.flame(at, new THREE.Vector3(0, 0, 1), 5);
-    fx.trail(at); fx.feathers(at, 2); fx.blood(at, 2); fx.path([at, far]); fx.fireOn(at); fx.dust(at, 1); fx.glintSprite().removeFromParent();
-    world.scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ["map", "emissiveMap", "bumpMap", "normalMap"]) if (m[k]) renderer.initTexture(m[k]); });
-    fx.updateTrails(0);
-    await postfx.compileAsync(renderer, world.scene, camera); // pour la cible des effets avancés s'ils sont actifs
-    warmVariants(renderer, world.scene, camera); // skins et revêtements (en parallèle, gardés pour toute la session)
-  } catch (e) { console.warn("préchauffage", e); }
-  fx.clear(); for (const t of Object.values(fx.tex || {})) t.dispose?.(); fx.boxGeo?.dispose(); ch.dispose();
-}
+// Les impacts successifs utilisent exactement les mêmes images clés.
+const hitFrames = { opacity: [1, 0], transform: ["scale(1.3)", "scale(1)"] };
 export class PlaygroundGame {
   constructor({ renderer, camera, room, mySessionId }) {
     this.renderer = renderer; this.camera = camera; this.room = room; this.sid = mySessionId;
@@ -166,6 +154,7 @@ export class PlaygroundGame {
       this.fx.trail(at); this.fx.feathers(at, 2); this.fx.blood(at, 2); this.fx.path([at, far]); this.fx.fireOn(at); this.fx.dust(at, 1); this.fx.glintSprite().removeFromParent();
       this.scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ["map", "emissiveMap", "bumpMap", "normalMap"]) if (m[k]) this.renderer.initTexture(m[k]); });
       this.fx.updateTrails(0);
+      this.fx.drops.update(0); this.fx.sparkBuf.update(0);
       // Présenter aussi les lots dynamiques au pilote sous l'écran de
       // chargement. La compilation seule n'alloue pas les tampons de tir.
       // compilation parallèle (plusieurs cœurs du pilote) : la partie ne dessine rien tant qu'elle n'est pas finie
@@ -479,8 +468,14 @@ export class PlaygroundGame {
       if (el !== this.dom.hit && el !== this.dom.dmg && el !== this.dom.vignette) return;
       frames = { opacity: [1, 0] };
     }
+    if (frames === hitFrames && el._pulse && el._hitAnim === el._pulse) {
+      el._pulse.currentTime = 0;
+      if (el._pulse.playState !== "running") el._pulse.play();
+      return;
+    }
     el._pulse?.cancel();
     el._pulse = el.animate(frames, { duration, easing });
+    if (frames === hitFrames) el._hitAnim = el._pulse;
   }
   pulseBar(el, duration) {
     this.pulse(el, [
@@ -517,7 +512,7 @@ export class PlaygroundGame {
         if (m.sh) audio.play("shieldHit");
         if (!melee) audio.play(S.def(m.weapon)?.mag || head ? "flesh" : "hit"); audio.play(head ? "headshot" : "hitmarker");
         const hm = this.dom.hit; hm.classList.toggle("head", head);
-        this.pulse(hm, { opacity: [1, 0], transform: ["scale(1.3)", "scale(1)"] }, 250);
+        this.pulse(hm, hitFrames, 250);
         this.addTrauma(0.1);
         if (r) this.damageNumber(r.char.root.position, m.amount, head);
       } else if (r && !melee) audio.play(S.def(m.weapon)?.mag || head ? "flesh" : "hit", this.spatial(r.char.root.position));
@@ -617,9 +612,10 @@ export class PlaygroundGame {
     if (at) { p.y += zombie ? 0.4 : 2.1; p.project(this.camera); }
     if (zombie && (!at || p.z > 1 || p.z < -1 || Math.abs(p.x) > 0.95 || Math.abs(p.y) > 0.85)) p.set(0.06, 0.1, 0);
     if (p.z > 1) return;
-    const el = document.createElement("div"); el.className = "dmgnum" + (head ? " head" : "") + (amount >= 40 ? " big" : "");
+    const pool = this.damagePool ||= [];
+    const el = pool.pop() || document.createElement("div"); el.className = "dmgnum" + (head ? " head" : "") + (amount >= 40 ? " big" : "");
     el.textContent = amount; el.style.left = `${(p.x * 0.5 + 0.5) * innerWidth + (Math.random() - 0.5) * 30}px`; el.style.top = `${(-p.y * 0.5 + 0.5) * innerHeight}px`;
-    this.dom.tags.appendChild(el); setTimeout(() => el.remove(), settings.uiAnim === false ? 350 : 900);
+    this.dom.tags.appendChild(el); setTimeout(() => { el.remove(); if (pool.length < 64) pool.push(el); }, settings.uiAnim === false ? 350 : 900);
   }
 
   /** Tir reçu du serveur : traînées, son et impacts (le tireur a déjà vu ses propres traînées). */
@@ -2070,7 +2066,7 @@ export class PlaygroundGame {
   /** Retour visuel d'un tir qui touche un zombie (marqueur + chiffre de dégâts). */
   hitFeedback(head, amount, at, noNumber = false) {
     const hm = this.dom.hit; hm.classList.toggle("head", !!head);
-    this.pulse(hm, { opacity: [1, 0], transform: ["scale(1.3)", "scale(1)"] }, 250);
+        this.pulse(hm, hitFrames, 250);
     this.addTrauma(0.06); if (!noNumber) this.damageNumber(at, amount, head, true);
   }
   dispose() {

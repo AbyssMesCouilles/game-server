@@ -40,7 +40,7 @@ function buildLater(done) {
   if (keeper) return done(keeper);
   waiting.push(done); if (steps) return; buildSteps();
   const later = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 1500 }) : f => setTimeout(f, 30);
-  const step = d => { if (keeper) return; const end = performance.now() + Math.min(8, d?.timeRemaining?.() || 8);
+  const step = d => { if (keeper) return; const end = performance.now() + Math.min(2, d?.timeRemaining?.() ?? 2);
     do steps[next++](); while (next < steps.length && performance.now() < end);
     if (next < steps.length) later(step); else finish(); };
   later(step);
@@ -63,10 +63,14 @@ export function warmVariants(renderer, scene, camera, lazy = false) {
   if (!renderer?.compileAsync || !scene || warmed.has(scene)) return;
   warmed.add(scene);
   const go = k => { try {
-    postfx.compileAsync(renderer, k, camera, scene); // cible des effets avancés s'ils sont actifs
+    const compiled = postfx.compileAsync(renderer, k, camera, scene); // cible des effets avancés s'ils sont actifs
     k.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
       for (const m of ms) for (const key of TEX_KEYS) { const t = m[key]; if (t?.isTexture && !sentTex.has(t)) { sentTex.add(t); queue.push(t); } } });
     sendTextures(renderer);
+    return compiled;
   } catch (e) { console.warn("préchauffage des variantes", e); } };
-  try { if (lazy) buildLater(go); else go(buildNow()); } catch (e) { console.warn("préchauffage des variantes", e); }
+  try {
+    if (!lazy) return go(buildNow());
+    return new Promise(resolve => buildLater(k => resolve(go(k))));
+  } catch (e) { console.warn("préchauffage des variantes", e); }
 }

@@ -1,0 +1,41 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {readFileSync, readdirSync} = require("node:fs");
+const {join} = require("node:path");
+const {createHash} = require("node:crypto");
+const THREE = require("three");
+
+test("Les aperçus publiés sont référencés par contenu dans le lanceur et le client",()=>{
+  const root = join(__dirname,"../public");
+  const {assets} = require("../public/build/manifest.json");
+  const js = readFileSync(join(root,"build/app.js"),"utf8");
+  const files = readdirSync(join(root,"img/preview"));
+  assert.ok(files.includes("season0.jpg"));
+  for (const file of files) {
+    const path = "/img/preview/"+file;
+    const data = readFileSync(join(root,path));
+    const hash = createHash("sha256").update("public"+path).update("\0").update(data).digest("hex").slice(0,20);
+    assert.deepEqual(assets[path],[hash,data.length]);
+    assert.ok(js.includes(path) && js.includes(hash),path);
+    if(file.endsWith(".png"))assert.deepEqual([data.readUInt32BE(16),data.readUInt32BE(20)],[240,320]);
+  }
+});
+
+test("Particules : expiration, plages GPU, rebouclage et reprise sans perte",async()=>{
+  const src = readFileSync(require.resolve("../public/js/spriteBatch.js"),"utf8");
+  const {ParticleBuffer} = await import("data:text/javascript;base64,"+Buffer.from(
+    src.replace('import * as THREE from "three";','const THREE=await import("'+require("node:url").pathToFileURL(require.resolve("three")).href+'");')
+  ).toString("base64"));
+  const buf = new ParticleBuffer(new THREE.Scene(),{cap:4});
+  const emit=(i,life)=>buf.emit(i,1,0,0,0,0,new THREE.Color(),1,life);
+  emit(1,.1);emit(2,1);emit(3,1);buf.update(.2);
+  assert.deepEqual(buf.geo.drawRange,{start:1,count:2});
+  assert.equal(buf.posAttr.updateRanges[0].start,3);
+  emit(4,1);emit(5,1);buf.update(.1);
+  assert.deepEqual(buf.geo.drawRange,{start:0,count:4});
+  assert.equal(buf.p[0],5);
+  buf.update(2);assert.equal(buf.pts.visible,false);
+  emit(6,1);buf.update(.1);assert.deepEqual(buf.geo.drawRange,{start:0,count:1});
+  buf.clear();assert.equal(buf.pts.visible,false);
+  buf.dispose();
+});

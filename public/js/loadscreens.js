@@ -3,6 +3,7 @@
 // puis gardée en mémoire et sur le disque. « default » = la photo de la carte (comportement d'origine).
 import * as THREE from "three";
 import { Character } from "./character.js";
+import { preview } from "./previews.js";
 import { cacheGet, cachePut } from "./diskcache.js";
 import { compileOffscreen } from "./warmup.js";
 import LOADINGS from "../../shared/loadings.json";
@@ -215,6 +216,15 @@ export function loadingArt(id, renderer) {
   const def = SCENES[id]; if (!def || !renderer) return Promise.resolve(null);
   if (cache.has(id)) return Promise.resolve(cache.get(id));
   if (wait.has(id)) return wait.get(id);
+  const image = preview(id,"jpg");
+  const job = image ? image.then(url => {
+    if (url) { cache.set(id,url); return url; }
+    return renderArt(id,renderer,def);
+  }) : renderArt(id,renderer,def);
+  wait.set(id,job);
+  return job;
+}
+function renderArt(id,renderer,def) {
   const job = queue = queue.then(() => new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 800 }))).then(async () => {
     const key = `${VER}:${__LOADING_ART__}:${id}`, disk = await cacheGet("img", key).catch(() => null);
     if (disk instanceof Blob) { const u = URL.createObjectURL(disk); cache.set(id, u); return u; }
@@ -245,6 +255,6 @@ export function loadingArt(id, renderer) {
     const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.92)); if (blob) cachePut("img", key, blob).catch(() => {});
     const u = blob ? URL.createObjectURL(blob) : cv.toDataURL("image/jpeg", 0.92); cache.set(id, u); return u;
   }).catch(e => { console.warn("écran de chargement", id, e); return null; });
-  wait.set(id, job); return job;
+  return job;
 }
 export const hasScene = id => !!SCENES[id];

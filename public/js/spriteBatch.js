@@ -117,23 +117,27 @@ export class ParticleBuffer {
     geo.setAttribute("position", this.posAttr); geo.setAttribute("color", this.colAttr); geo.setDrawRange(0, 0);
     this.mat = new THREE.PointsMaterial({ size, map, vertexColors: true, transparent: true, depthWrite: false, blending });
     this.pts = new THREE.Points(geo, this.mat); this.pts.frustumCulled = false; scene.add(this.pts);
-    this.live = 0; this.top = 0;
+    this.first = this.top = 0; this.pts.visible = false;
   }
   /** Ajoute une particule (couleur THREE.Color). mode 0 : retombe et reste au sol ; 1 : rebondit ; 2 : traverse le sol. */
   emit(x, y, z, vx, vy, vz, color, alpha = 1, life = 0.6, gravity = 14, floor = 0.02, mode = 0) {
     const i = this.head; this.head = (this.head + 1) % this.cap; if (i >= this.top) this.top = i + 1;
+    if (i < this.first) this.first = i;
     const a = i * 3, b = i * 4;
     this.p[a] = x; this.p[a + 1] = y; this.p[a + 2] = z; this.v[a] = vx; this.v[a + 1] = vy; this.v[a + 2] = vz;
     this.c[b] = color.r; this.c[b + 1] = color.g; this.c[b + 2] = color.b; this.c[b + 3] = alpha;
     this.age[i] = 0; this.life[i] = life; this.a0[i] = alpha; this.g[i] = gravity; this.floor[i] = floor; this.mode[i] = mode;
   }
   update(dt) {
-    let last = -1;
-    for (let i = 0; i < this.top; i++) {
+    if (!this.top) return;
+    // Le tampon est circulaire. Ne pas retraverser ni retransmettre toutes
+    // les places mortes avant la rafale courante à chaque image.
+    let first = this.cap, last = -1;
+    for (let i = this.first; i < this.top; i++) {
       if (this.age[i] >= this.life[i]) continue;
       const age = this.age[i] += dt, a = i * 3, b = i * 4;
       if (age >= this.life[i]) { this.c[b + 3] = 0; continue; }
-      last = i;
+      first = Math.min(first,i); last = i;
       this.v[a + 1] -= this.g[i] * dt;
       this.p[a] += this.v[a] * dt; this.p[a + 1] += this.v[a + 1] * dt; this.p[a + 2] += this.v[a + 2] * dt;
       const m = this.mode[i];
@@ -144,9 +148,17 @@ export class ParticleBuffer {
       this.c[b + 3] = this.a0[i] * (1 - age / this.life[i]);
     }
     this.top = last + 1;
-    this.geo.setDrawRange(0, this.top); this.pts.visible = this.top > 0;
-    if (this.top) { this.posAttr.clearUpdateRanges(); this.posAttr.addUpdateRange(0, this.top * 3); this.posAttr.needsUpdate = true; this.colAttr.clearUpdateRanges(); this.colAttr.addUpdateRange(0, this.top * 4); this.colAttr.needsUpdate = true; }
+    this.first = this.top ? first : 0;
+    const count = this.top - this.first;
+    this.geo.setDrawRange(this.first,count);
+    this.pts.visible = count > 0;
+    if (!count) { this.head = 0; return; }
+    this.posAttr.clearUpdateRanges(); this.posAttr.addUpdateRange(first*3,count*3); this.posAttr.needsUpdate = true;
+    this.colAttr.clearUpdateRanges(); this.colAttr.addUpdateRange(first*4,count*4); this.colAttr.needsUpdate = true;
   }
-  clear() { this.age.fill(0); this.life.fill(0); this.top = 0; this.head = 0; this.geo.setDrawRange(0, 0); }
+  clear() {
+    this.age.fill(0); this.life.fill(0);
+    this.first = this.top = this.head = 0; this.geo.setDrawRange(0,0); this.pts.visible=false;
+  }
   dispose() { this.pts.removeFromParent(); this.geo.dispose(); this.mat.dispose(); }
 }
