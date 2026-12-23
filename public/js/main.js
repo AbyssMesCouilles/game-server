@@ -1181,7 +1181,7 @@ function newsToast(n) {
   if (n.type === "pass") { audio.play("levelup"); return toast(`🎖️ ${n.name}${n.reward?.name ? ` — ${n.reward.name}` : ""}`, "ok", { timeout: 8000 }); }
   toast(`🏆 Quête terminée : ${n.name}${n.reward?.name ? ` — récompense : ${n.reward.name}` : ""}`, "ok", { timeout: 7000, sound: "unlock" });
 }
-const XP_ICON = { daily: "📆", ach: "🏅", mapch: "🗺️", ffaWin: "🏆", zextra: "➕", zmut: "🧬", zkill: "🧟", zwave: "🌊", zclear: "🏆", kill: "🎯", headKill: "💥", streak5: "🔥", damage: "⚔️", game: "🎮", minute: "⏱️", heal: "🩹", barrel: "🛢️", quest: "🏆", contract: "🪙", weekly: "⭐", round: "🏁" };
+const XP_ICON = { secret: "🗿", daily: "📆", ach: "🏅", mapch: "🗺️", ffaWin: "🏆", zextra: "➕", zmut: "🧬", zkill: "🧟", zwave: "🌊", zclear: "🏆", kill: "🎯", headKill: "💥", streak5: "🔥", damage: "⚔️", game: "🎮", minute: "⏱️", heal: "🩹", barrel: "🛢️", quest: "🏆", contract: "🪙", weekly: "⭐", round: "🏁" };
 /** Petits gains d'XP en partie (« +100 XP Élimination »), qui montent et disparaissent. */
 function showXpPops(pops) {
   const box = $("xpPops"); if (state !== "game") return;

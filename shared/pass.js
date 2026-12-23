@@ -15,7 +15,7 @@ const XP = {
   kill: 100, headKill: 40, streak5: 150, damagePer: 10, game: 60, minute: 25, heal: 4, barrel: 10, round: 120,
   quest: { easy: 250, medium: 400, hard: 600, epic: 900 }, contract: 150, weekly: { easy: 500, medium: 800, hard: 1200 },
 };
-const XP_LABEL = { kill: "Élimination", headKill: "Tir à la tête", streak5: "Série de 5", damage: "Dégâts", game: "Partie", minute: "Temps de jeu", heal: "Soin", barrel: "Bidon", quest: "Quête", contract: "Contrat", weekly: "Quête hebdo", round: "Manche", zkill: "Zombie", zwave: "Vague survécue", zclear: "Niveau Décharge", zextra: "Niveau Extra", zmut: "Mutation de la semaine", daily: "Quête du jour", ach: "Succès", mapch: "Défi de carte", ffaWin: "Victoire" };
+const XP_LABEL = { secret: "Statuette dorée", kill: "Élimination", headKill: "Tir à la tête", streak5: "Série de 5", damage: "Dégâts", game: "Partie", minute: "Temps de jeu", heal: "Soin", barrel: "Bidon", quest: "Quête", contract: "Contrat", weekly: "Quête hebdo", round: "Manche", zkill: "Zombie", zwave: "Vague survécue", zclear: "Niveau Décharge", zextra: "Niveau Extra", zmut: "Mutation de la semaine", daily: "Quête du jour", ach: "Succès", mapch: "Défi de carte", ffaWin: "Victoire" };
 // récompenses : surtout des revêtements et des petits objets, le skin tout au bout. pts = points de compétence en bonus.
 const R = (lvl, type, id, name, rar, extra = {}) => ({ lvl, type, id, name, rar, ...extra });
 const REWARDS = [

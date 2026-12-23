@@ -137,6 +137,7 @@ function record(acc, ev, d = {}) {
     case "emote": inc(st, "emotes"); break;
     case "barrel": inc(st, "barrels"); addXp(acc, X.barrel, "barrel", news); break;
     case "wall": inc(st, "walls", Math.max(1, Math.min(40, d.n | 0))); break;
+    case "secret": { st.secrets ||= {}; if (!d.map || st.secrets[d.map]) break; st.secrets[d.map] = 1; st.secretsFound = Object.keys(st.secrets).length; addXp(acc, 150, "secret", news); break; }
     case "mods": st.modsUsed ||= {}; for (const m of d.mods || []) st.modsUsed[m] = 1; st.modsCount = Object.keys(st.modsUsed).length; break;
     // ---- Décharge ----
     case "zkill": inc(st, "zkills"); if (d.head) inc(st, "zheadKills"); if (d.boss) inc(st, "zboss"); if (d.roid) inc(st, "zroidKills"); if (d.c4) inc(st, "zc4Kills");

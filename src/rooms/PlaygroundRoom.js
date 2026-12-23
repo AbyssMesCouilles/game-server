@@ -7,6 +7,7 @@ const { Schema, MapSchema, ArraySchema, defineTypes } = require("@colyseus/schem
 const accounts = require("../accounts");
 const registry = require("../registry");
 const maps = require("../maps");
+const { secretSpot } = require("../../shared/secrets");
 const progression = require("../progression");
 const S = require("../../shared/stats");
 const C = require("../combat");
@@ -167,6 +168,7 @@ class PlaygroundRoom extends Room {
     // interrupteurs : zones électriques de la carte (« 1 » : courant, « 0 » : coupé)
     this.powerZones = (this.M.data.power || []).map(P => ({ P, on: true, until: 0, next: 0 }));
     this.state.power = this.powerZones.map(() => "1").join("");
+    this.secretP = secretSpot(this.M.data); // statuette dorée cachée (voir shared/secrets.js)
     this.alive = id => this.props.get(id)?.alive !== false;
     if (!this.horde && !this.noPickups) for (let i = 0; i < this.M.pickupCount; i++) this.spawnPickup();
     this.npcs = new Map(); this.npcSeq = 0;
@@ -307,6 +309,7 @@ class PlaygroundRoom extends Room {
       client.compact = m?.wire === 1; const p = this.state.players.get(client.sessionId); if (p) p.loading = false;
       if (this.state.mode === "lava" && this.lavaStart > Date.now()) client.send("lava", { in: this.lavaStart - Date.now() }); // arrivé pendant le compte à rebours
       if (this.lifts.length) client.send("lifts", this.lifts.map(l => this.liftMsg(l))); // ascenseurs : position et portes actuelles
+      if (this.secretP) client.send("secret", { init: 1, found: !!this.accs.get(client.sessionId)?.stats?.secrets?.[this.M.id] }); // statuette déjà trouvée ?
     });
     this.onMessage("flame", (client, m) => { this.flushMovement(client); this.onFlame(client, m || {}); });
     this.onMessage("melee", (client, m) => { this.flushMovement(client); this.onMelee(client, m || {}); });
@@ -570,6 +573,7 @@ class PlaygroundRoom extends Room {
     const hs = this.healStart.get(sid);
     if (p.healing && hs && !S.def(hs.kind)?.heal?.mobile && Math.hypot(p.x - hs.x, p.z - hs.z) > 0.5) this.stopHeal(sid);
     this.autoPickup(sid, p);
+    if (this.secretP) this.checkSecret(client, sid, p);
   }
 
   // demi-ping + délai d'interpolation, plafonné : un très mauvais ping n'avantage pas ses tirs au détriment des autres
@@ -1096,6 +1100,13 @@ class PlaygroundRoom extends Room {
     const Z = this.powerZones[i], now = Date.now(); Z.on = on; Z.next = now + 1500; Z.until = on ? 0 : now + POWER_BACK;
     this.state.power = this.powerZones.map(z => (z.on ? "1" : "0")).join("");
     this.broadcast("powerfx", { id: Z.P.id, on: on ? 1 : 0, by: by ? this.state.players.get(by)?.name || "" : "" });
+  }
+  /** Statuette dorée de la carte : trouvée en passant à moins d'un mètre (une fois par compte et par carte). */
+  checkSecret(client, sid, p) {
+    const s = this.secretP; if (p.dead || Math.abs(p.x - s[0]) > 1.1 || Math.abs(p.z - s[2]) > 1.1 || Math.abs(p.y - s[1]) > 1.4) return;
+    const acc = this.accs.get(sid); if (!acc || acc.stats?.secrets?.[this.M.id]) return;
+    this.notifyNews(client, progression.record(acc, "secret", { map: this.M.id }));
+    client.send("secret", { found: true, n: acc.stats?.secretsFound || 1, total: require("../../shared/mapch").MAPS.filter(m => m.id !== "decharge").length });
   }
   /** Ascenseur dont la cabine couvre (x, z), marge m comprise. */
   liftAt(x, z, m = 0) { return this.lifts.find(l => x > l.x0 - m && x < l.x1 + m && z > l.z0 - m && z < l.z1 + m); }

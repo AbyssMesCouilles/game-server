@@ -81,6 +81,8 @@ const LIST = [
   A("a_barrel", "explo", "bronze", "🛢️", "Pyromane", "Fais exploser 100 bidons.", "barrels", 100),
   A("a_wall1", "explo", "bronze", "🧱", "Passe-muraille", "Casse 30 panneaux de mur (planches, cloisons).", "walls", 30),
   A("a_wall2", "explo", "or", "🏚️", "Démolisseur", "Casse 300 panneaux de mur.", "walls", 300),
+  A("a_secret1", "explo", "argent", "🗿", "Chercheur de trésors", "Trouve 5 statuettes dorées cachées sur les cartes.", "secretsFound", 5),
+  A("a_secret2", "explo", "platine", "🏺", "Archéologue", "Trouve la statuette dorée de chaque carte.", "secretsFound", require("./mapch").MAPS.filter(m => m.id !== "decharge").length),
   // ---- Collection ----
   A("a_skins1", "style", "bronze", "👕", "Garde-robe", "Possède 15 skins.", "ownSkins", 15),
   A("a_skins2", "style", "or", "🧥", "Défilé de mode", "Possède 50 skins.", "ownSkins", 50),
