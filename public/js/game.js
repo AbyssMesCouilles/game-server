@@ -83,7 +83,13 @@ export class PlaygroundGame {
     this.forks = (world.map.vehicles || []).length ? new Forklifts({ scene: this.scene, world, map: world.map, room, sid: this.sid, sound: (n, at, o = {}) => audio.play(n, { ...this.spatial(at), ...o }) }) : null;
     // événements de carte (avion, tunnel, météores…) : voir mapevents.js
     this.events = new MapEvents({ scene: this.scene, world, map: world.map, listener: () => this.camera.position, notice: (t, c) => this.notice(t, c),
-      sound: (name, at, o = {}) => { const s = at ? this.spatial(at) : { pan: 0 }, go = () => audio.play(name, { ...o, pan: s.pan, rel: s.rel, vol: o.vol ?? 1 }); if (o.delay) setTimeout(go, o.delay * 1000); else go(); } });
+      sound: (name, at, o = {}) => { const s = at ? this.spatial(at) : { pan: 0 }; return audio.hold(name, { ...o, pan: s.pan, rel: s.rel, vol: o.vol ?? 1 }); },
+      compile: o => { if (this.renderer.compileAsync) postfx.compileAsync(this.renderer, o, this.camera, this.scene); }, flash: k => { this.renderer.toneMappingExposure = 1 + k; }, shake: k => { this.trauma = Math.max(this.trauma, k); },
+      // hélicoptère touché : étincelles pour tous, marqueur et chiffre pour le tireur ; abattu : annonce à tous
+      hit: (at, m) => { this.fx.sparks(at, m.c ? 16 : 9, m.c ? 0xffd070 : 0xffb050, 6); audio.play("impact", { ...this.spatial(at), mat: "metal", vol: m.by === this.sid ? 0.55 : this.spatial(at).vol });
+        if (m.by === this.sid) { this.hitFeedback(!!m.c, m.a, at); audio.play(m.c ? "headshot" : "hitmarker"); } },
+      downed: name => { this.notice(`🚁 ${name} a abattu l'hélicoptère !`, "#ffd45a"); audio.play("unlock", { vol: 0.5 });
+        const el = document.createElement("div"); el.className = "kf"; el.innerHTML = "<b></b><i>🚁</i><span>Hélicoptère</span>"; el.querySelector("b").textContent = name; this.dom.feed.prepend(el); setTimeout(() => el.remove(), 5000); } });
     this.field = new PickupField(this.scene);
     this.fx.lite = !gfx("effects"); this.perf = !gfx("anims");
     this.keysEnabled = false; this.lookEnabled = false; this.warmSteps = 8; // tour de préparation (voir la caméra)
@@ -175,6 +181,7 @@ export class PlaygroundGame {
   // ---------------- Réseau ----------------
   bindRoom() {
     const room = this.room, players = room.state.players;
+    this.netBefore = Object.fromEntries(Object.entries(room.onMessageHandlers?.events || {}).map(([k, l]) => [k, l.slice()]));
     room.onMessage("spawn", p => this.teleport(p));
     const applyProps = m => m.destroyed.forEach(id => this.world.setProp(id, false));
     if (room.initialProps) applyProps(room.initialProps);
@@ -245,7 +252,7 @@ export class PlaygroundGame {
     // orage : le tonnerre arrive avec le retard du son (340 m/s), plus faible au loin
     if (this.world.hooks) this.world.hooks.strike = at => {
       const d = at ? at.distanceTo(this.camera.position) : 220 + Math.random() * 200, s = at ? this.spatial(at) : { vol: 1, pan: 0 };
-      setTimeout(() => audio.play("thunder", { ...s, vol: Math.max(0.2, Math.min(1, 1.25 - d / 260)) * (settings.thunder ?? 1) }), Math.min(3500, d / 0.34));
+      audio.later(() => audio.play("thunder", { ...s, vol: Math.max(0.2, Math.min(1, 1.25 - d / 260)) * (settings.thunder ?? 1) }), Math.min(3500, d / 0.34));
     };
     room.onMessage("powerfx", m => {
       const Z = this.world.power?.zones.get(m.id); if (!Z) return;
@@ -261,7 +268,8 @@ export class PlaygroundGame {
     room.onMessage("lift", m => this.onLiftMsg(m));
     room.onMessage("fkFix", m => { const V = this.forks?.v.get(m.id); if (V) Object.assign(V.pose, { x: m.x, z: m.z, ry: m.ry, fork: m.f }); }); // position refusée : recalée
     room.onMessage("fkfx", m => { const C = this.forks?.c.get(m.id); if (C) audio.play(m.k === "lift" ? "fkLift" : "fkDrop", this.spatial(new THREE.Vector3(C.pose.x, 1, C.pose.z))); });
-    room.onMessage("mapevent", m => { if (settings.mapEvents !== false) this.events?.start(m.k, m.s); });
+    room.onMessage("mapevent", m => { if (settings.mapEvents !== false) this.events?.start(m.k, m.s, m); });
+    room.onMessage("heli", m => this.events?.heli(m));
     room.onMessage("secret", m => { // statuette dorée : déjà trouvée (à l'arrivée) ou trouvée à l'instant
       if (m.init) { this.secret?.setFound(m.found); return; }
       this.secret?.setFound(true); this.secret?.burst(); audio.play("secretFound");
@@ -348,7 +356,7 @@ export class PlaygroundGame {
         o.target.set(n.x, n.y, n.z); o.ry = n.ry;
         if (anim !== n.anim) { anim = n.anim; pose(); }
       });
-      pose();
+      pose(); o.pose = pose;
       this.npcs.set(id, o);
     });
     room.state.npcs.onRemove((_n, id) => {
@@ -416,6 +424,7 @@ export class PlaygroundGame {
           if (p.emote) { r.char.playEmote(p.emote); r.danceStop?.(); r.danceStop = EMOTES.find(e => e.id === p.emote)?.music ? audio.dance(p.emote, { ...this.spatial(r.char.root.position), overlay: r.char.overlay, remote: true, vol: this.spatial(r.char.root.position).vol * 0.8 }) : null; }
         }
         if (p.anim !== "emote") {
+          if (r.prevAnim === "emote" && r.char.emoting) r.char.cancelEmote(); // coupée chez lui (tir, soin…) : sans ça, danse, moto et musique continuaient chez les autres
           if ((r.prevAnim === "fall" || r.prevAnim === "jump") && !["fall", "jump", "climb", "ladder"].includes(p.anim)) {
             r.char.land(0.5); audio.play("land", { ...this.spatial(r.char.root.position), mat: this.groundAt(r.target).mat, k: 0.5 });
           }
@@ -580,7 +589,7 @@ export class PlaygroundGame {
     const d = at.distanceTo(this.camera.position);
     const s = this.spatial(at); s.vol = Math.max(0.35, 1 - d / (m.kind === "rocket" ? 90 : 60));
     if (m.kind === "chicken") { audio.play("explosion", { ...s, small: true }); audio.play("cluck", s); }
-    else { audio.play("explosion", { ...s, big: m.kind === "rocket" || m.kind === "c4", small: m.kind === "grenade", demon: m.kind === "zrocket" }); setTimeout(() => audio.play("debris", { ...s, vol: s.vol * 0.6 }), 350); }
+    else { audio.play("explosion", { ...s, big: m.kind === "rocket" || m.kind === "c4", small: m.kind === "grenade", demon: m.kind === "zrocket" }); audio.later(() => audio.play("debris", { ...s, vol: s.vol * 0.6 }), 350); }
     const heavy = m.kind === "rocket" || m.kind === "zrocket" || m.kind === "c4";
     this.addTrauma(clamp((heavy ? 1.4 : 1.1) - d / (heavy ? 30 : 22), 0, 1));
     const barrel = this.world.props.get(m.id);
@@ -643,7 +652,7 @@ export class PlaygroundGame {
       const d = o.distanceTo(this.camera.position), reach = (m.s ? 35 : 90) * Math.max(0.6, D.loud || 1), s = this.spatial(o);
       s.vol = Math.max(m.s ? 0.05 : 0.2, 1 - d / reach) * Math.min(1.3, 0.7 + (D.loud || 1) * 0.3);
       audio.play("gunshot", { ...s, far: d > 30, w: D.snd || m.w, s: !!m.s });
-      if (m.w === "shotgun" && r) setTimeout(() => { r.char.playReload("pump", 0.45); audio.play("pump", this.spatial(r.char.root.position)); }, 120);
+      if (m.w === "shotgun" && r) audio.later(() => { r.char.playReload("pump", 0.45); audio.play("pump", this.spatial(r.char.root.position)); }, 120);
     }
     if (ricochet) { // trajet complet avec les rebonds
       const pts = [m.sid === this.sid ? o : (this.remotes.get(m.sid)?.char.muzzleWorld(new THREE.Vector3()) || o)];
@@ -1407,7 +1416,7 @@ export class PlaygroundGame {
     }
     if (this.driving) { const D = (a, b) => (this.isDown(a) ? 1 : 0) - (this.isDown(b) ? 1 : 0), seat = this.forks.drive(dt, { throttle: D("forward", "back"), steer: D("left", "right"), fork: D("jump", "crouch") });
       if (seat) { this.pos.set(seat.x, seat.y, seat.z); this.vel.set(0, 0, 0); this.onGround = true; this.anim = "crouch"; this.me.setState("crouch"); const V = this.forks.v.get(this.forks.mine()); if (V) this.fkLast = { ...V.pose }; } }
-    else if (!this.dead) { this.me.hostage = !!this.room.state.players.get(this.sid)?.hostage; if (!this.street.ride(dt)) this.simulate(dt); this.horde?.constrain(this.pos); }
+    else if (!this.dead) { this.me.hostage = !!this.street.mine(); if (!this.street.ride(dt)) this.simulate(dt); this.horde?.constrain(this.pos); }
 
     else this.ledge = null;
     this.street.update();
@@ -1466,7 +1475,7 @@ export class PlaygroundGame {
     this.updateCover(dt, moving, wish);
     const coverLean = this.cover && this.aiming && !this.cover.low && this.cover.edge ? this.cover.side * 0.6 : 0;
     // peek : se pencher sur le côté (pas en sprint, glissade, escalade ni en l'air)
-    const leanWant = this.me.hostage ? 1 : coverLean || (this.isDown("leanRight") ? 1 : 0) - (this.isDown("leanLeft") ? 1 : 0), canLean = this.onGround && !this.slide && !this.climb && !this.mantle && !this.onLadder && !held;
+    const leanWant = this.me.hostage ? .45 : coverLean || (this.isDown("leanRight") ? 1 : 0) - (this.isDown("leanLeft") ? 1 : 0), canLean = this.onGround && !this.slide && !this.climb && !this.mantle && !this.onLadder && !held;
     this.leanK = (this.leanK || 0) + ((canLean ? leanWant : 0) - (this.leanK || 0)) * Math.min(1, dt * 12);
     this.me.setPeek(this.leanK);
 
@@ -1547,7 +1556,7 @@ export class PlaygroundGame {
     // Vitesse visée
     if (settings.sprintMode === "toggle" && (!moving || iz <= 0 || this.aiming)) this.sprintOn = false;
     const sprintKey = settings.sprintMode === "toggle" ? this.sprintOn : this.isDown("sprint");
-    const canSprint = sprintKey && moving && iz > 0 && !this.prone && !this.cover && Math.abs(this.leanK || 0) < 0.3 && !this.aiming && !this.crouching && !this.exhausted && this.stamina > 0 && !this.heal && !held && !this.flaming;
+    const canSprint = sprintKey && moving && iz > 0 && !this.prone && !this.cover && Math.abs(this.leanK || 0) < 0.3 && !this.aiming && !this.crouching && !this.exhausted && this.stamina > 0 && !this.heal && !held && !this.flaming && !this.me.hostage;
     if (this.skating && (this.prone || this.onLadder || this.climb || this.mantle || this.cover || this.dash)) this.setSkating(false); // on descend de la planche
     const skating = this.skating;
     const sprinting = canSprint && this.onGround && !skating; // en skate : pas d'endurance dépensée
@@ -1631,7 +1640,7 @@ export class PlaygroundGame {
     const hs = Math.hypot(this.vel.x, this.vel.z);
     this.faceT = Math.max(0, this.faceT - dt);
     if (this.cover && !this.aiming) this.facing = Math.atan2(this.cover.n.x, this.cover.n.z); // dos au mur
-    else if (this.aiming || this.punchCd > 0.2 || this.faceT > 0 || this.heal) this.facing = this.yaw;
+    else if (this.aiming || this.punchCd > 0.2 || this.faceT > 0 || this.heal || this.me.hostage) this.facing = this.yaw;
     else if (moving && hs > 0.5 && this.stun <= 0 && !held) this.facing = Math.atan2(this.vel.x, this.vel.z);
     let d = this.facing - this.me.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
     const turn = d * Math.min(1, dt * (this.aiming ? 30 : 14));
@@ -1792,9 +1801,9 @@ export class PlaygroundGame {
   /** Passants : position lissée, animation seulement s'ils sont à l'écran (et une image sur deux au loin). */
   updateNpcs(dt) {
     const sphere = this.sphere ??= new THREE.Sphere(new THREE.Vector3(), 1.4);
-    for (const o of this.npcs.values()) {
-      const root = o.char.root, rag = this.ragdolls.has(o.char);
-      if (!rag && !o.state.dead) {
+    for (const [id, o] of this.npcs) {
+      const root = o.char.root, rag = this.ragdolls.has(o.char), held = !rag && !o.state.dead && this.street.hold(id, o, dt); // tenu par un joueur : collé à lui, sans retard
+      if (!rag && !o.state.dead && !held) {
         const before = this.v1.copy(root.position);
         root.position.lerp(o.target, Math.min(1, dt * 10));
         let d = o.ry - root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); root.rotation.y += d * Math.min(1, dt * 8);
@@ -1805,9 +1814,10 @@ export class PlaygroundGame {
       const vis = rag || this.frustum.intersectsSphere(sphere); root.visible = vis; o.char.faceNear = vis && d2 < 196;
       o.acc = (o.acc || 0) + dt;
       const every = rag ? 1 : d2 > 1600 ? 3 : d2 > 400 ? 2 : 1;
-      if (o.act && !o.char.overlay && !o.state.dead) o.char.playEmote(o.act, o.walkAct); // les actions durent : on relance l'animation
+      if (o.act && !held && !o.char.overlay && !o.state.dead) o.char.playEmote(o.act, o.walkAct); // les actions durent : on relance l'animation
       if (o.prop && vis) o.prop.update(dt);
       if (vis && (rag || (o.acc >= 1 / (every === 1 ? 120 : 60) && (this.frame + (o.idx ??= Math.floor(Math.random() * 3))) % every === 0))) { o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; }
+      if (held && vis) this.street.grip(o);
     }
   }
 
@@ -2093,6 +2103,9 @@ export class PlaygroundGame {
     this.addTrauma(0.06); if (!noNumber) this.damageNumber(at, amount, head, true);
   }
   dispose() {
+    // les messages encore en route après le départ (tirs, explosions) ne doivent plus rien jouer : seuls ceux du salon restent
+    if (this.room.onMessageHandlers) this.room.onMessageHandlers.events = { "*": [() => {}], ...this.netBefore };
+    audio.cutScene(); // plus aucun son de la partie au salon (hélicoptère, sirène, alarmes, échos… et ceux qui étaient programmés)
     clearTimeout(this.bannerT); clearTimeout(this.endT); clearTimeout(this.annT); clearTimeout(this.inspHide); document.getElementById("inspectCard")?.classList.add("hidden"); document.body.classList.remove("inspecting"); clearInterval(this.endTick); clearTimeout(this.endRef); document.body.classList.remove("caster"); document.getElementById("casterHud")?.classList.add("hidden"); audio.setSpace(0); document.getElementById("announce")?.classList.remove("show"); this.dom.banner.classList.add("hidden");
     this.street.dispose();
     this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null; this.forks?.dispose(); this.forks = null;
@@ -2108,7 +2121,8 @@ export class PlaygroundGame {
     this.ambient?.dispose(); this.ambient = null; this.scene.userData.fx?.roof?.dispose();
     this.remotes.clear(); this.ragdolls.clear(); this.me.dispose(); this.fx.clear();
     for (const t of Object.values(this.fx.tex || {})) t.dispose?.(); this.fx.boxGeo?.dispose(); // textures des effets : recréées à chaque partie (fuite avant)
-    this.field.dispose(); this.pickups.clear();
+    this.field.dispose(); this.pickups.clear(); for (const b of [this.field.ring, this.field.beam]) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); } this.field.bm.material.dispose();
+    if (this.world.hooks) this.world.hooks.strike = null; // le décor est gardé en réserve au salon : il ne doit pas retenir toute la partie finie
     this.dom.healBar.classList.add("hidden");
     for (const el of [this.dom.hit, this.dom.vignette, this.dom.dmg]) el._pulse?.cancel();
     this.dom.feed.innerHTML = ""; this.dom.death.classList.add("hidden"); promptClass(this.dom.prompt, "climb-prompt hidden");

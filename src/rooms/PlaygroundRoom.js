@@ -18,6 +18,7 @@ const AMB = require("../ambient");
 const { Horde, Zombie, DchState } = require("../horde");
 const MX = require("../../shared/modes");
 const CHAT = require("../chat");
+const { Heli, MUL: HELI_MUL } = require("../heli");
 
 class Item extends Schema {
   constructor() { super(); this.k = ""; this.r = 0; this.a = 0; this.n = 0; }
@@ -258,6 +259,7 @@ class PlaygroundRoom extends Room {
       this.setSlot(p, i, m.kind, Math.max(0, Math.min(S.R.length - 1, m.rar | 0)), null, m.n || 1, client.sessionId); p.sl = i; this.refreshWeapon(client.sessionId);
     });
     if (!process.env.RENDER && process.env.NODE_ENV !== "production") this.onMessage("debug:airdrop", () => { this.dropAt = Date.now(); this.airdrop = null; }); // tests en local
+    if (!process.env.RENDER && process.env.NODE_ENV !== "production") this.onMessage("debug:event", (client, m = {}) => { if (Object.values(MAP_EVENTS).flat().includes(m.k)) this.mapEvent(m.k, Number.isFinite(m.s) ? m.s >>> 0 : undefined); }); // tests en local
     // ---- Décharge : établi, rambardes, C4 ----
     this.onMessage("dch:trap", client => this.horde?.placeTrap(client));
     this.onMessage("dch:buy", (client, id) => this.horde?.buy(client, String(id)));
@@ -354,6 +356,7 @@ class PlaygroundRoom extends Room {
       if (this.dance && !this.swapAt && !p?.spec) this.swapAt = Date.now() + 30000;
       if (this.state.mode === "lava" && this.lavaStart > Date.now()) client.send("lava", { in: this.lavaStart - Date.now() }); // arrivé pendant le compte à rebours
       if (this.lifts.length) client.send("lifts", this.lifts.map(l => this.liftMsg(l))); // ascenseurs : position et portes actuelles
+      if (this.heli && !this.heli.over()) client.send("mapevent", this.heli.sync()); // arrivé pendant son passage ou sa chute
       if (this.secretP) client.send("secret", { init: 1, found: !!this.accs.get(client.sessionId)?.stats?.secrets?.[this.M.id] }); // statuette déjà trouvée ?
     });
     this.onMessage("flame", (client, m) => { this.flushMovement(client); this.onFlame(client, m || {}); });
@@ -699,7 +702,7 @@ class PlaygroundRoom extends Room {
       const D = L.def.line;
       if (L.phase === "wait" && now >= L.until) { L.phase = "move"; L.moved = 0; }
       if (L.phase === "move") { const v = 1.0 * dt; L.s += v; L.moved += v; if (L.moved >= D.step) { L.phase = "wait"; L.until = now + D.wait * 1000 * (0.8 + Math.random() * 0.4); } }
-      for (const id of L.people) { const n = id && this.npcs.get(id); if (n && !n.s.dead) this.placeInLine(n); }
+      for (const id of L.people) { const n = id && this.npcs.get(id); if (n && !n.s.dead && !n.trail && !n.holder) this.placeInLine(n); }
     }
   }
   /** Pluie : certains passants restent à l'abri chez eux et grelottent ; nuit : certains dorment dans leur lit. */
@@ -714,8 +717,9 @@ class PlaygroundRoom extends Room {
   stepNpcs(dt, now) {
     if (this.lines.length) this.stepLines(now, dt);
     for (const [id, n] of this.npcs) {
-      const s = n.s; if (s.dead || n.kind === "line") continue;
+      const s = n.s; if (s.dead) continue;
       if (n.holder && street.carry(this,n,id)) continue;
+      if (street.back(n,dt,now) || n.kind === "line") continue;
       if (n.kind === "act") { const a = now < n.panic ? "cower" : n.act; if (s.anim !== a) s.anim = a; n.vx = n.vz = 0; continue; }
       if (n.kind === "walker") { // trajet : pauses (vitrine, téléphone…), fuite en courant si on tire à côté
         const run = now < n.panic;
@@ -780,7 +784,7 @@ class PlaygroundRoom extends Room {
   // lorsque le PNJ fait demi-tour sous les tirs. Conserver 12 pas réels.
   rememberNpcs(now) {
     for (const n of this.npcs.values()) {
-      if (n.s.dead || n.kind === "act" || n.mode) continue;
+      if (n.s.dead || ((n.kind === "act" || n.mode) && !n.holder && !n.trail)) { if (n.history) n.history = null; continue; }
       const h = n.history ??= [];
       const point = h.length === 12 ? h.shift() : {};
       point.t = now; point.x = n.s.x; point.y = n.s.y; point.z = n.s.z; point.ry = n.s.ry;
@@ -809,9 +813,9 @@ class PlaygroundRoom extends Room {
     const at = Date.now() - Math.min(280, (this.rtt.get(sid) ?? 80) + 100);
     for (const [id, n] of this.npcs) if (!n.s.dead && n.holder !== sid) {
       const p = this.npcAt(n, at);
-      const anim = n.mode === "sleep" ? "prone" : n.mode === "shiver" || n.s.anim === "cower" || AMB.CROUCHED.has(n.s.anim) || n.s.anim === "sit" ? "crouch" : "walk";
-      out.push({ sid: "npc:" + id, hb: C.hitboxes({ x: p.x, y: p.y, z: p.z, anim, ry: p.ry + (n.mode === "sleep" ? Math.PI : 0) }) });
-      if (n.holder) Object.assign(out[out.length-1].hb,{r:.54,y1:p.y+1.58,hr:.29});
+      const anim = n.holder || n.trail ? n.s.anim === "crouch" ? "crouch" : "walk" : n.mode === "sleep" ? "prone" : n.mode === "shiver" || n.s.anim === "cower" || AMB.CROUCHED.has(n.s.anim) || n.s.anim === "sit" ? "crouch" : "walk";
+      out.push({ sid: "npc:" + id, hb: C.hitboxes({ x: p.x, y: p.y, z: p.z, anim, ry: p.ry + (n.mode === "sleep" && !n.trail ? Math.PI : 0) }) });
+      if (n.holder) Object.assign(out[out.length-1].hb,{r:.58,y1:p.y+(n.s.anim==="crouch"?1.05:1.58),hr:.29});
     }
     return out;
   }
@@ -882,18 +886,28 @@ class PlaygroundRoom extends Room {
     const dirs = (Array.isArray(m.d) ? m.d : [m.d]).slice(0, st.pellets || 1).map(v => this.norm(this.vec(v))).filter(d => d.every(Number.isFinite));
     if (!dirs.length) return;
     const d0 = dirs[0]; if (dirs.some(d => d[0] * d0[0] + d[1] * d0[1] + d[2] * d0[2] < 0.94)) return;
-    const targets = this.targetsFor(sid, m.vt, m.zt), ends = [], dmg = new Map();
+    const targets = this.targetsFor(sid, m.vt, m.zt), ends = [], dmg = new Map(), air = this.heli?.flying() ? { v: 0, at: null, crit: false } : null;
     for (const d of dirs) {
       if (st.arch === "ricochet") { this.ricochet(sid, o, d, st, targets, ends, dmg); continue; }
       const hit = C.trace(o, d, st.range || 120, this.boxes, this.alive, targets, this.M.inHole);
       const dep = this.deployRay(o, d, hit.t), um = this.umbrellaRay(o, d, dep ? dep.t : hit.t, sid);
       if (um) { ends.push(this.endOf(o, d, { t: um.t, kind: "world", mat: "cloth" })); this.hitUmbrella(um.sid, st.dmg * dmgMul); continue; } // parapluie ouvert : la balle s'arrête là
       if (dep) { ends.push(this.endOf(o, d, { t: dep.t, kind: "world", mat: dep.kind === "shield" ? "shield" : "metal" })); this.hitDeploy(dep.id, st.dmg * dmgMul, sid); continue; }
+      const hl = air && this.heli.ray(sid, o, d, hit.t); // hélicoptère de passage
+      if (hl) { ends.push(this.endOf(o, d, { t: hl.t, kind: "none" })); this.airHit(air, hl, st, dmgMul); continue; }
       ends.push(this.endOf(o, d, hit));
       this.applyBulletHit(sid, hit, d, st, dmg, dmgMul, o);
     }
     this.shotFx({ sid, w: it.k, s: st.silent ? 1 : 0, o: { x: +o[0].toFixed(2), y: +o[1].toFixed(2), z: +o[2].toFixed(2) }, ends });
     this.flushDamage(sid, dmg, st);
+    if (air?.v) this.heli?.hurt(sid, air.v, air.at, air.crit);
+  }
+  /** Ajoute une balle (ou un plomb) reçue par l'hélicoptère au total du tir. */
+  airHit(air, h, st, mul) {
+    let v = st.dmg * mul * (h.crit ? HELI_MUL.crit : 1) * (st.cat === "sniper" ? HELI_MUL.sniper : 1);
+    if (st.near && h.t > st.near) v *= Math.pow(st.near / h.t, 1.5);
+    if (st.far && h.t > st.far[0]) v *= st.far[1];
+    air.v += v; air.at ||= h.at; air.crit ||= h.crit;
   }
   endOf(o, d, hit) { return { x: +(o[0] + d[0] * hit.t).toFixed(2), y: +(o[1] + d[1] * hit.t).toFixed(2), z: +(o[2] + d[2] * hit.t).toFixed(2), h: hit.kind[0], m: hit.mat, hd: hit.head ? 1 : 0 }; }
   applyBulletHit(sid, hit, d, st, dmg, mul = 1, o = null) {
@@ -924,7 +938,8 @@ class PlaygroundRoom extends Room {
     let pos = o.slice(), dir = d.slice(), left = st.range || 90, bounces = st.bounces || 3;
     const hitSet = new Set(), path = [];
     for (let seg = 0; seg <= bounces + 4 && left > 0.5; seg++) {
-      const hit = C.trace(pos, dir, left, this.boxes, this.alive, targets, this.M.inHole, hitSet), um = this.umbrellaRay(pos, dir, hit.t, sid);
+      const hit = C.trace(pos, dir, left, this.boxes, this.alive, targets, this.M.inHole, hitSet), um = this.umbrellaRay(pos, dir, hit.t, sid), hl = um ? null : this.heli?.ray(sid, pos, dir, hit.t);
+      if (hl) { const air = { v: 0, at: null, crit: false }; this.airHit(air, hl, st, 1); path.push(this.endOf(pos, dir, { t: hl.t, kind: "none" })); this.heli.hurt(sid, air.v, air.at, air.crit); break; }
       if (um) { path.push({ x: +(pos[0] + dir[0] * um.t).toFixed(2), y: +(pos[1] + dir[1] * um.t).toFixed(2), z: +(pos[2] + dir[2] * um.t).toFixed(2), h: "w", m: "cloth", hd: 0 }); this.hitUmbrella(um.sid, st.dmg); break; }
       const end = [pos[0] + dir[0] * hit.t, pos[1] + dir[1] * hit.t, pos[2] + dir[2] * hit.t];
       path.push({ x: +end[0].toFixed(2), y: +end[1].toFixed(2), z: +end[2].toFixed(2), h: hit.kind[0], m: hit.mat, hd: hit.head ? 1 : 0 });
@@ -1423,13 +1438,20 @@ class PlaygroundRoom extends Room {
   }
   removeProj(id) { this.projs.delete(id); this.state.projs.delete(id); }
 
+  /** Événement de carte : tout le monde reçoit la même graine ; l'hélicoptère, lui, peut être abattu (voir heli.js). */
+  mapEvent(k, seed = (Math.random() * 2 ** 31) >>> 0) {
+    if (k === "heli") this.heli = new Heli(this, seed);
+    this.broadcast("mapevent", { k, s: seed });
+  }
+
   tick() {
     const now = Date.now(), dt = TICK / 1000;
     if (this.lifts.length) this.stepLifts(now, dt);
     for (const V of this.state.vehicles.values()) if (V.driver) { const p = this.state.players.get(V.driver); if (!p || p.dead || p.spec) V.driver = ""; } // conducteur parti ou mort : le chariot s'arrête
     for (let i = 0; i < this.powerZones.length; i++) if (!this.powerZones[i].on && now >= this.powerZones[i].until) this.setPower(i, true); // le courant revient
     const evs = MAP_EVENTS[this.M.id]; // événement de carte
-    if (evs && this.state.players.size) { if (!this.evNext) this.evNext = now + 45000 + Math.random() * 45000; else if (now >= this.evNext) { this.evNext = now + 140000 + Math.random() * 80000; this.broadcast("mapevent", { k: evs[Math.floor(Math.random() * evs.length)], s: (Math.random() * 2 ** 31) >>> 0 }); } }
+    if (evs && this.state.players.size) { if (!this.evNext) this.evNext = now + 45000 + Math.random() * 45000; else if (now >= this.evNext) { this.evNext = now + 140000 + Math.random() * 80000; this.mapEvent(evs[Math.floor(Math.random() * evs.length)]); } }
+    if (this.heli?.over(now)) this.heli = null;
     if (this.state.variant === "cycle" && now >= (this.cycleNext || 0)) { this.cycleNext = now + 1000; this.state.cycle = Math.round((((now - this.cycleStart) / 480000 + 0.1) % 1) * 10000) / 10000; } // jour et nuit : 8 min, la partie commence en matinée
     // rechargements
     for (const [sid, r] of this.reloads) {
@@ -1514,6 +1536,7 @@ class PlaygroundRoom extends Room {
     for (let s = 0; s < steps; s++) {
       const h = dt / steps;
       pr.x += pr.vx * h; pr.y += pr.vy * h; pr.z += pr.vz * h;
+      if (this.heli && this.heli.touch(pr)) return;
       // joueurs
       let hitP = null;
       const zOwned = typeof pr.owner === "string" && pr.owner.startsWith("z:"), passive = pr.kind === "meat" || pr.kind === "c4";
@@ -1683,6 +1706,7 @@ class PlaygroundRoom extends Room {
     }
     if (walls) { walls += this.collapseWalls(destroyed); this.notifyNews(this.clientOf(bySid), progression.record(this.accs.get(bySid), "wall", { n: walls })); }
     this.broadcast("explode", { id: barrelId, kind, r: radius, x: cx, y: cy, z: cz, destroyed });
+    this.heli?.blast(cx, cy, cz, radius, maxDmg, bySid);
     this.blast = { x: cx, y: cy, z: cz, r: radius };
     this.forTargets((t, sid) => {
       if (t.dead) return;
@@ -1997,6 +2021,7 @@ class PlaygroundRoom extends Room {
   }
 
   async onLeave(client, consented) {
+    street.drop(this, client.sessionId);
     this.bursts.delete(client.sessionId);
     if (!consented) {
       try { await this.allowReconnection(client, 20); return; } catch {}

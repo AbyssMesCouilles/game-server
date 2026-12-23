@@ -43,7 +43,7 @@ test("Les paliers inversés et la Valse utilisent des armes valides",()=>{
 });
 test("Passant : saisie, déplacement et libération à la mort",()=>{
   const p={x:0,y:0,z:0,ry:0},n={s:{x:1,y:0,z:0},route:[]},handlers={};
-  const r={state:{players:new Map([["a",p]])},M:{},boxes:[],npcs:new Map([["n",n]]),onMessage:(k,f)=>handlers[k]=f};
+  const r={state:{players:new Map([["a",p]])},M:{inHole:()=>false},boxes:[],npcs:new Map([["n",n]]),onMessage:(k,f)=>handlers[k]=f};
   street.bind(r);handlers.hostage({sessionId:"a"});assert.equal(p.hostage,"n");
   assert.ok(street.carry(r,n,"n"));assert.ok(n.s.z>0);
   p.dead=true;assert.equal(street.carry(r,n,"n"),false);assert.equal(p.hostage,"");

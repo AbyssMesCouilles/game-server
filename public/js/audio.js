@@ -38,7 +38,8 @@ class AudioEngine {
     this.master = ctx.createGain();
     this.comp = ctx.createDynamicsCompressor();
     this.master.connect(this.comp).connect(ctx.destination);
-    this.sfx = ctx.createGain(); this.sfx.connect(this.master);
+    this.sfxVol = ctx.createGain(); this.sfxVol.connect(this.master);
+    this.sfx = ctx.createGain(); this.sfx.connect(this.sfxVol); // bus de la partie en cours : jeté d'un bloc en la quittant (cutScene)
     this.music = ctx.createGain(); this.music.connect(this.master);
     this.musicBus = ctx.createGain(); this.musicBus.gain.value = 0; this.musicBus.connect(this.music);
     // Réverb simple pour la musique (convolution sur bruit décroissant)
@@ -58,8 +59,44 @@ class AudioEngine {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, v = x => Math.pow(x / 100, 1.6);
     this.master.gain.setTargetAtTime(this.muted ? 0 : v(settings.volMaster), t, this.muted ? 0.02 : 0.05);
-    this.sfx.gain.setTargetAtTime(v(settings.volSfx), t, 0.05);
+    this.sfxVol.gain.setTargetAtTime(v(settings.volSfx), t, 0.05);
     this.music.gain.setTargetAtTime(v(settings.volMusic) * 0.8, t, 0.05);
+  }
+
+  // ---------- sons liés à la partie ----------
+  live = []; timers = new Set(); held = null;
+  /** Retient une source assez longue pour survivre à la partie (elle ne s'arrête d'elle-même qu'à `end`). */
+  keep(src, end) {
+    const now = this.ctx.currentTime; this.held?.push(src); if (end - now < 0.35) return;
+    if (this.live.length > 160) this.live = this.live.filter(l => l.end > now);
+    this.live.push({ src, end });
+  }
+  /** setTimeout d'un son de partie : annulé si on la quitte avant. Renvoie de quoi l'annuler. */
+  later(fn, ms) { const id = setTimeout(() => { this.timers.delete(id); fn(); }, ms); this.timers.add(id); return () => { clearTimeout(id); this.timers.delete(id); }; }
+  /** Effet long que l'on pourra couper en route : { stop(fondu) }. opts.delay : départ différé (s). */
+  hold(name, opts = {}) {
+    let out = null, srcs = [], over = false, cancel = null;
+    const go = () => { if (over || !this.ctx || this.ctx.state !== "running") return;
+      const bus = this.sfx, before = this.held; out = this.ctx.createGain(); out.connect(bus); this.sfx = out; this.held = srcs;
+      try { this.play(name, opts); } finally { this.sfx = bus; this.held = before; } };
+    if (opts.delay) cancel = this.later(go, opts.delay * 1000); else go();
+    return { stop: (fade = 0.15) => { if (over) return; over = true; cancel?.(); if (out) this.fadeOut(out, srcs, fade); srcs = []; } };
+  }
+  fadeOut(bus, srcs, fade) {
+    const t = this.ctx.currentTime, g = bus.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + fade);
+    for (const s of srcs) try { s.stop(t + fade + 0.02); } catch {} // y compris celles programmées pour plus tard
+    setTimeout(() => bus.disconnect(), fade * 1000 + 250);
+  }
+  /** Fin de la partie : tout ce qui sonne encore s'éteint en 150 ms (hélicoptère, sirène, alarmes, échos, ambiance, voix),
+   *  et ce qui était programmé ne partira pas. Le salon repart sur un bus neuf ; la musique n'est pas concernée. */
+  cutScene(fade = 0.15) {
+    for (const id of this.timers) clearTimeout(id); this.timers.clear();
+    try { window.speechSynthesis?.cancel(); } catch {}
+    if (!this.ctx) return;
+    if (this.amb) { this.live.push({ src: this.amb.s }, { src: this.amb.lfo }); this.amb = null; }
+    this.fadeOut(this.sfx, this.live.map(l => l.src), fade); this.live = [];
+    this.rv = this.rvRoom = this.rvOpenG = this.rvRoomG = null; // la réverbération garde sa traîne : on en refait une au prochain besoin
+    this.sfx = this.ctx.createGain(); this.sfx.connect(this.sfxVol);
   }
 
   impulse(sec, decay) {
@@ -95,13 +132,13 @@ class AudioEngine {
   tone({ type = "sine", f0, f1 = f0, dur = 0.1, vol = 0.2, a = 0.005, dest, delay = 0 }) {
     const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    this.env(g, t, a, vol, dur); o.connect(g).connect(dest || this.sfx); o.start(t); o.stop(t + dur + 0.05);
+    this.env(g, t, a, vol, dur); o.connect(g).connect(dest || this.sfx); o.start(t); o.stop(t + dur + 0.05); this.keep(o, t + dur);
   }
   /** Son dont le volume suit une courbe (passage d'un avion, grondement, sirène) : un seul nœud, sans à-coups. */
   shapedTone({ dur, curve, type = "sine", f0 = 440, f1 = f0, fcurve = null, dest, delay = 0 }) {
     const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = type;
     if (fcurve) o.frequency.setValueCurveAtTime(fcurve, t, dur); else { o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur); }
-    g.gain.value = 0; g.gain.setValueCurveAtTime(curve, t, dur); o.connect(g).connect(dest || this.sfx); o.start(t); o.stop(t + dur + 0.05);
+    g.gain.value = 0; g.gain.setValueCurveAtTime(curve, t, dur); o.connect(g).connect(dest || this.sfx); o.start(t); o.stop(t + dur + 0.05); this.keep(o, t + dur);
   }
   shapedNoise({ dur, curve, type = "lowpass", f0 = 600, f1 = f0, fcurve = null, q = 1, dest, delay = 0, am = 0 }) {
     const t = this.ctx.currentTime + delay, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
@@ -111,16 +148,16 @@ class AudioEngine {
     let out = g;
     if (am) { // volume haché am fois par seconde (rotor d'hélicoptère)
       const m = this.ctx.createGain(), lfo = this.ctx.createOscillator(), lg = this.ctx.createGain(); m.gain.value = 0.5; lg.gain.value = 0.5; lfo.frequency.value = am;
-      lfo.connect(lg).connect(m.gain); g.connect(m); out = m; lfo.start(t); lfo.stop(t + dur + 0.05);
+      lfo.connect(lg).connect(m.gain); g.connect(m); out = m; lfo.start(t); lfo.stop(t + dur + 0.05); this.keep(lfo, t + dur);
     }
-    s.connect(f).connect(g); out.connect(dest || this.sfx); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+    s.connect(f).connect(g); out.connect(dest || this.sfx); s.start(t, Math.random()); s.stop(t + dur + 0.05); this.keep(s, t + dur);
   }
   noise({ dur = 0.1, vol = 0.2, type = "lowpass", f0 = 1000, f1 = f0, q = 1, a = 0.003, dest, delay = 0 }) {
     const t = this.ctx.currentTime + delay, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
     s.buffer = this.noiseBuf; s.loop = true; f.type = type; f.Q.value = q;
     f.frequency.setValueAtTime(f0, t); if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
     this.env(g, t, a, vol, dur); s.connect(f).connect(g).connect(dest || this.sfx);
-    s.start(t, Math.random()); s.stop(t + dur + 0.05);
+    s.start(t, Math.random()); s.stop(t + dur + 0.05); this.keep(s, t + dur);
   }
 
   /** Joue un effet. opts.vol (0-1), opts.pan (-1..1), opts.mat (asphalt|metal|wood|concrete), opts.k (intensité 0-1). */
@@ -182,6 +219,19 @@ class AudioEngine {
         const d = opts.dur || 16, pk = opts.peak ?? d / 2, n = Math.ceil(d * 30), cur = new Float32Array(n), w = new Float32Array(n);
         for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d, x = (tt - pk) / 3; cur[i] = 0.55 / (1 + x * x); w[i] = cur[i] * 0.03; }
         this.shapedNoise({ dur: d, curve: cur, f0: 420, q: 0.8, dest, am: 9.2 }); this.shapedTone({ dur: d, curve: w, type: "sawtooth", f0: 690, f1: 640, dest }); break; }
+      case "heliFall": { // rotor de queue arraché : battements qui déraillent, turbine qui s'étrangle, alarme du cockpit
+        const d = opts.dur || 5, n = Math.ceil(d * 30), w = new Float32Array(n), wf = new Float32Array(n);
+        for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d, k = tt / d; w[i] = 0.05 * Math.min(1, tt / 0.1) * (1 - 0.3 * k); wf[i] = 720 - 430 * k + 130 * Math.sin(tt * (9 + 7 * k)); }
+        this.shapedTone({ dur: d, curve: w, type: "sawtooth", fcurve: wf, dest }); this.shapedNoise({ dur: d, curve: w.map(v => v * 5), type: "bandpass", f0: 900, f1: 300, q: 1.2, dest });
+        for (let t0 = 0; t0 < d - 0.1;) { this.noise({ dur: 0.12, vol: 0.55, type: "lowpass", f0: r(330, 560), a: 0.008, dest, delay: t0 }); if (Math.random() < 0.3) this.noise({ dur: 0.05, vol: 0.2, type: "bandpass", f0: r(1200, 2600), q: 3, dest, delay: t0 }); t0 += 0.11 + 0.1 * (t0 / d) + r(0, 0.05); }
+        for (let i = 0; i < d * 2 - 1; i++) this.tone({ type: "square", f0: i % 2 ? 980 : 760, dur: 0.2, vol: 0.022, dest, delay: 0.3 + i * 0.5 }); break; }
+      case "nuke": { // champignon au loin : coup sec, souffle qui passe, vitres qui tremblent, long grondement
+        const rv = this.sfxReverb(), d = 11, n = d * 30, cur = new Float32Array(n), low = new Float32Array(n), wind = new Float32Array(n);
+        for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d, e = Math.min(1, tt / 0.05) * Math.min(1, (d - tt) / 1.5); cur[i] = 0.95 * e * (0.25 + 0.75 * Math.exp(-tt / 1.6)) * (0.8 + 0.2 * Math.sin(tt * 11) * Math.sin(tt * 4.3)); low[i] = 0.75 * e * Math.exp(-tt / 3.2); wind[i] = 0.34 * Math.exp(-(((tt - 0.75) / 0.55) ** 2)); }
+        this.noise({ dur: 0.14, vol: 0.9, type: "lowpass", f0: 3200, f1: 300, a: 0.001, dest }); this.tone({ f0: 62, f1: 19, dur: 2.4, vol: 1, a: 0.003, dest });
+        this.shapedNoise({ dur: d, curve: cur, f0: 520, f1: 70, q: 0.6, dest }); this.shapedTone({ dur: d, curve: low, f0: 38, f1: 22, dest });
+        this.shapedNoise({ dur: d, curve: wind, type: "bandpass", f0: 700, f1: 260, q: 0.7, dest }); this.noise({ dur: 2.6, vol: 0.5, type: "lowpass", f0: 700, f1: 60, dest: rv, delay: 0.15 });
+        for (let i = 0; i < 22; i++) this.tone({ type: "triangle", f0: r(2300, 5200), dur: r(0.05, 0.16), vol: r(0.01, 0.03), a: 0.001, dest, delay: 0.25 + r(0, 1) ** 1.6 * 1.9 }); break; } // vitres
       case "birds": for (let i = 0; i < 16; i++) this.tone({ f0: r(2600, 3400), f1: r(3600, 4600), dur: r(0.05, 0.12), vol: 0.05, dest, delay: r(0, 5) }); break;
       case "gulls": for (let i = 0; i < 8; i++) { const d0 = r(0, 5); this.tone({ type: "triangle", f0: r(1100, 1400), f1: r(700, 850), dur: 0.35, vol: 0.06, a: 0.03, dest, delay: d0 }); this.tone({ type: "triangle", f0: r(1300, 1500), f1: r(900, 1000), dur: 0.22, vol: 0.05, a: 0.02, dest, delay: d0 + 0.4 }); } break;
       case "meteor": this.noise({ dur: 1.1, vol: 0.12, type: "bandpass", f0: 2400, f1: 300, q: 1.5, a: 0.15, dest }); break;
@@ -617,10 +667,11 @@ class AudioEngine {
       const t0 = performance.now(), dur = (opts.dur || 1.2) * 1000, tick = setInterval(() => setK(Math.min(1, (performance.now() - t0) / dur)), 50);
       srcs.push({ stop: () => clearInterval(tick) });
     }
+    for (const s of srcs) this.keep(s, Infinity);
     let stopped = false;
     return {
       set: o => { if (stopped) return; const now = ctx.currentTime; if (o.vol != null) g.gain.setTargetAtTime(Math.max(0.0001, o.vol), now, 0.06); if (o.pan != null && p) p.pan.setTargetAtTime(Math.max(-1, Math.min(1, o.pan)), now, 0.06); if (o.k != null) setK(o.k); },
-      stop: () => { if (stopped) return; stopped = true; const now = ctx.currentTime; env.gain.setTargetAtTime(0.0001, now, 0.05); for (const s of srcs) try { s.stop(now + 0.3); } catch {} },
+      stop: () => { if (stopped) return; stopped = true; const now = ctx.currentTime; env.gain.setTargetAtTime(0.0001, now, 0.05); for (const s of srcs) try { s.stop(now + 0.3); } catch {} this.live = this.live.filter(l => !srcs.includes(l.src)); },
     };
   }
 
@@ -843,8 +894,8 @@ class AudioEngine {
   sfxReverb() {
     if (!this.rv) {
       const ctx = this.ctx; this.rv = ctx.createGain(); // départ commun
-      this.rvOpen = ctx.createConvolver(); this.rvOpen.buffer = this.impulse(2.8, 2.2); this.rvOpenG = ctx.createGain(); this.rvOpenG.gain.value = 0.6;
-      this.rvRoom = ctx.createConvolver(); this.rvRoom.buffer = this.impulse(0.9, 3.2); this.rvRoomG = ctx.createGain(); this.rvRoomG.gain.value = 0;
+      this.rvOpen = ctx.createConvolver(); this.rvOpen.buffer = this.irOpen ||= this.impulse(2.8, 2.2); this.rvOpenG = ctx.createGain(); this.rvOpenG.gain.value = 0.6;
+      this.rvRoom = ctx.createConvolver(); this.rvRoom.buffer = this.irRoom ||= this.impulse(0.9, 3.2); this.rvRoomG = ctx.createGain(); this.rvRoomG.gain.value = 0;
       const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 180; // la pièce ne gonfle pas les graves
       this.rv.connect(this.rvOpen).connect(this.rvOpenG).connect(this.sfx); this.rv.connect(this.rvRoom); this.rvRoom.connect(hp).connect(this.rvRoomG).connect(this.sfx);
       this.setSpace(this.space || 0);

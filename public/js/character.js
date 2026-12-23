@@ -8,6 +8,9 @@ import { makeItem, umbrellaClear } from "./items.js";
 import { specialTracks, DROP } from "./specialTracks.js";
 import { faceTarget, easeFace, applyFace, newFace, EXPR, idleFace } from "./faces.js";
 import { stageEffects, stagePose } from "./stageEmotes.js";
+import { acquireBike, RIDE, TAILPIPES } from "./motorbike.js";
+import { fuse } from "./surface.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import WDATA from "../../shared/weapons.json";
 const WDEF = WDATA.weapons;
 
@@ -95,7 +98,7 @@ EMOTE_DUR.sit ??= 7; EMOTE_DUR.guitar ??= 8;
 /** Actions faites en marchant : les jambes gardent la marche, seuls les bras et la tête prennent la pose. */
 export const WALK_ACTS = new Set(["carry", "flashlight"]);
 // ---------- Accessoires des emotes : rose, moto et lunettes, colonne de lumière, balles au ralenti, cerceau, lasso, trophée ----------
-const fxV1 = new THREE.Vector3(), fxV2 = new THREE.Vector3(), fxV3 = new THREE.Vector3(), fxQ = new THREE.Quaternion(), fxQ2 = new THREE.Quaternion(), FX_UP = new THREE.Vector3(0, 1, 0);
+const fxV1 = new THREE.Vector3(), fxV2 = new THREE.Vector3(), fxV3 = new THREE.Vector3(), fxQ = new THREE.Quaternion(), fxQ2 = new THREE.Quaternion(), FX_UP = new THREE.Vector3(0, 1, 0), fxM = new THREE.Matrix4();
 const fxMat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...o });
 const fxGlowTex = (() => { let t = null; return () => t ||= (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; return x; })(); })();
 /** Position (repère du personnage) d'un os, et direction de l'avant-bras / d'un segment. */
@@ -108,6 +111,17 @@ function holdInHand(c, obj, side, fwd = 0.06, tiltUp = 0) {
   obj.position.copy(p).addScaledVector(d, fwd); obj.quaternion.setFromUnitVectors(FX_UP, d); return true;
 }
 /** Accessoire collé à la tête (repère de l'os : +Y haut, +Z avant). */
+/** Encombrement (mètres, repère de l'os) de ce qu'un modèle de skin accroche à un os : ses morceaux sont fusionnés, on lit donc
+ *  les sommets liés à cet os. y0 / y1 : tranche de hauteur. */
+function modelBox(c, bone, y0 = -9, y1 = 9) {
+  const B = new THREE.Box3(), p = new THREE.Vector3(), s = bone.getWorldScale(new THREE.Vector3()).x;
+  for (const m of c.model.meshes) {
+    const at = m.geometry.attributes.position, si = m.geometry.attributes.skinIndex, k = si ? m.skeleton.bones.indexOf(bone) : -1; if (si ? k < 0 : m.parent !== bone) continue;
+    if (!si) m.updateMatrix();
+    for (let i = 0; i < at.count; i++) { if (si && si.getX(i) !== k) continue; p.fromBufferAttribute(at, i); if (!si) p.applyMatrix4(m.matrix); p.multiplyScalar(s); if (p.y > y0 && p.y < y1) B.expandByPoint(p); }
+  }
+  return B;
+}
 function onHead(c, obj, y, z) { const head = c.bones?.Head; if (!head) return false; head.getWorldScale(fxV1); const k = 1 / (fxV1.x || 1); obj.scale.setScalar(k); obj.position.set(0, y * k, z * k); head.add(obj); return true; }
 function sunglasses() {
   const g = new THREE.Group(), lens = fxMat(0x0a0a0c, { roughness: 0.08, metalness: 0.6 }), fr = fxMat(0x111111, { metalness: 0.5, roughness: 0.3 });
@@ -116,7 +130,7 @@ function sunglasses() {
   for (const x of [-0.074, 0.074]) { const a = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.008, 0.13), fr); a.position.set(x, 0.004, -0.065); g.add(a); }
   return g;
 }
-function disposeTree(o) { o.removeFromParent(); o.traverse(x => { x.geometry?.dispose(); if (x.material && !x.material.userData?.keep) x.material.dispose?.(); }); }
+function disposeTree(o) { o.removeFromParent(); o.traverse(x => { x.geometry?.dispose(); if (x.isInstancedMesh) x.dispose(); if (x.material && !x.material.userData?.keep && !x.material.userData?.shared) x.material.dispose?.(); }); }
 /** Outil tenu à deux mains (fourche, pelle, balai) : le manche va de la main droite vers la gauche et dépasse. */
 function twoHand(c, obj, back = 0.35) {
   const r = boneLocal(c, "RightHand", fxV1), l = boneLocal(c, "LeftHand", fxV2); if (!r || !l) return false;
@@ -190,40 +204,105 @@ const EMOTE_FX = {
       dispose() { disposeTree(g); tex.dispose(); for (const p of sparks) p.s.material.dispose(); },
     };
   },
-  longwayhome(c) { // moto (sous le personnage), lunettes noires ; les roues tournent, le pot d'échappement fume, la route défile
-    const bike = new THREE.Group(), body = fxMat(0x141518, { metalness: 0.6, roughness: 0.35 }), chrome = fxMat(0xd8dde2, { metalness: 1, roughness: 0.18 }), tire = fxMat(0x0c0c0c, { roughness: 0.9 }),
-      red = fxMat(0x9a1418, { metalness: 0.5, roughness: 0.3 }), lamp = fxMat(0xfff4d0, { emissive: 0xfff0c0, emissiveIntensity: 2 }), seat = fxMat(0x2a1a12, { roughness: 0.8 });
-    const wheels = [];
-    for (const z of [-0.72, 0.68]) { const w = new THREE.Group(); w.position.set(0, 0.33, z); const tr = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.075, 10, 28), tire); tr.rotation.y = Math.PI / 2; w.add(tr);
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 20), chrome); rim.rotation.z = Math.PI / 2; w.add(rim);
-      for (let i = 0; i < 6; i++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.36, 0.025), body); sp.rotation.x = i / 6 * Math.PI; w.add(sp); }
-      bike.add(w); wheels.push(w); }
-    const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; bike.add(o); return o; };
-    add(new THREE.BoxGeometry(0.16, 0.2, 0.9), body, 0, 0.55, -0.05, 0.12); // cadre
-    add(new THREE.SphereGeometry(0.19, 16, 10), red, 0, 0.78, 0.22).scale.set(0.9, 0.6, 1.35); // réservoir
-    add(new THREE.BoxGeometry(0.24, 0.08, 0.5), seat, 0, 0.78, -0.3); // selle
-    add(new THREE.CylinderGeometry(0.025, 0.025, 0.55, 8), chrome, 0, 0.62, 0.55, 0.45); // fourche
-    add(new THREE.CylinderGeometry(0.018, 0.018, 0.72, 8), chrome, 0, 1.0, 0.52, 0, 0, Math.PI / 2); // guidon
-    add(new THREE.CylinderGeometry(0.09, 0.07, 0.08, 14), chrome, 0, 0.88, 0.7, Math.PI / 2); add(new THREE.CircleGeometry(0.075, 16), lamp, 0, 0.88, 0.745); // phare
-    const pipe = add(new THREE.CylinderGeometry(0.045, 0.05, 0.75, 10), chrome, 0.17, 0.32, -0.45, Math.PI / 2 - 0.12);
-    add(new THREE.BoxGeometry(0.3, 0.26, 0.32), body, 0, 0.42, 0.05); // moteur
-    add(new THREE.BoxGeometry(0.05, 0.03, 0.16), chrome, -0.24, 0.36, 0.1); add(new THREE.BoxGeometry(0.05, 0.03, 0.16), chrome, 0.24, 0.36, 0.1); // repose-pieds
-    c.root.add(bike);
-    const glasses = sunglasses(); onHead(c, glasses, 0.125, 0.14);
-    const puffs = []; for (let i = 0; i < 8; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxGlowTex(), color: 0x9a9a9a, transparent: true, depthWrite: false, opacity: 0 })); bike.add(s); puffs.push({ s, t: -i * 0.18 }); }
-    const lines = []; const lm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false });
-    for (let i = 0; i < 7; i++) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.01, 0.9), lm); l.position.set((i % 2 ? 1 : -1) * (0.6 + Math.random() * 0.9), 0.02, -3 + i); bike.add(l); lines.push(l); }
-    const D = EMOTE_DUR.longwayhome;
+  longwayhome(c) { // moto (motorbike.js) : le pilote est posé dessus par IK, les roues tournent, les pots fument, la route défile
+    const B = acquireBike(), { bike } = B, glasses = fuse(sunglasses()); c.root.add(bike); bike.visible = false; onHead(c, glasses, 0.125, 0.14);
+    // fumée + halo du phare : un seul lot de plans tournés vers la caméra (orientation de l'image précédente, invisible à l'œil)
+    const face = new THREE.Quaternion(), N = 12, puffM = new THREE.MeshBasicMaterial({ map: fxGlowTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), puffs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), puffM, N + 1);
+    const lm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false }), lines = new THREE.InstancedMesh(new THREE.BoxGeometry(0.02, 0.01, 0.9), lm, 7), road = [];
+    for (const m of [puffs, lines]) { m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); c.root.add(m); }
+    const grey = new THREE.Color(), one = new THREE.Vector3(1, 1, 1), sc = new THREE.Vector3(), q0 = new THREE.Quaternion(); for (let i = 0; i <= N; i++) puffs.setColorAt(i, grey.setRGB(0, 0, 0));
+    puffs.onBeforeRender = (_r, _s, cam) => { cam.getWorldQuaternion(face); };
+    for (let i = 0; i < 7; i++) road.push(new THREE.Vector3((i % 2 ? 1 : -1) * (0.6 + Math.random() * 0.9), 0.02, -3 + i));
+    const D = EMOTE_DUR.longwayhome, P = new THREE.Vector3(), F = new THREE.Vector3(), Nn = new THREE.Vector3(), A = new THREE.Vector3(), H = new THREE.Vector3(), up = new THREE.Vector3(), qb = new THREE.Quaternion();
+    let on = 0, lit = false;
     return {
-      update(t, dt) {
-        const on = smooth(Math.min(1, t / 0.4)) * smooth(Math.min(1, Math.max(0, D - t) / 0.35)), cor = Math.sin(t * 0.55) * 0.12;
-        bike.visible = on > 0.02; bike.scale.setScalar(0.6 + 0.4 * on); bike.rotation.z = cor * on; bike.position.y = Math.sin(t * 55) * 0.003;
-        for (const w of wheels) w.rotation.x += dt * 22;
-        for (const p of puffs) { p.t += dt; if (p.t < 0) continue; const k = p.t / 1.4; if (k > 1) { p.t = 0; continue; } p.s.position.set(0.2 + k * 0.1, 0.3 + k * 0.35, -0.85 - k * 1.6); p.s.scale.setScalar(0.12 + k * 0.5); p.s.material.opacity = 0.35 * (1 - k) * on; }
-        for (const l of lines) { l.position.z -= dt * 14; if (l.position.z < -4) l.position.z += 7; l.material.opacity = 0.35 * on; }
+      /** Appelé pendant la pose : place la moto, puis le pilote (bassin, pieds, mains) sur elle. */
+      rig(t) {
+        on = smooth(Math.min(1, t / 0.4)) * smooth(Math.min(1, Math.max(0, D - t) / 0.35)); const cor = Math.sin(t * 0.55);
+        if (!lit) { let sc = c.root; while (sc.parent) sc = sc.parent; if (sc.isScene) { lit = true; if (!sc.environment) B.studio(); } } // salon : pas de reflets dans la scène, la moto apporte les siens
+        bike.visible = on > 0.02; bike.scale.setScalar(0.6 + 0.4 * on); bike.rotation.z = cor * 0.12 * on; bike.position.y = Math.sin(t * 55) * 0.003; B.turn((-0.05 * cor + 0.012 * Math.sin(t * 3.1)) * on);
+        bike.updateWorldMatrix(true, true); bike.getWorldQuaternion(qb); up.set(0, 1, 0).applyQuaternion(qb);
+        c.sitAt(bike.localToWorld(P.copy(RIDE.seat)).addScaledVector(up, c.seatH()), on);
+        for (const s of [-1, 1]) {
+          const side = s < 0 ? "Right" : "Left"; P.copy(RIDE.peg); P.x *= -s; P.y += RIDE.pegR; bike.localToWorld(P);
+          F.set(s * 0.22, 0.06, 1).normalize().applyQuaternion(qb); H.set(s * 0.42, 0.25, 0.9).applyQuaternion(qb); c.footTo(side, P, F, up, H, on);
+          B.grip(s, P, A); bike.localToWorld(P); A.applyQuaternion(qb); // la paume coiffe la poignée, les doigts passent devant
+          Nn.set(0, -1, -0.12).applyQuaternion(qb); Nn.addScaledVector(A, -Nn.dot(A)).normalize(); F.crossVectors(Nn, A).multiplyScalar(s).normalize();
+          c.handTo(side, P.addScaledVector(Nn, -RIDE.gripR), F, Nn, CURL.bar, on);
+        }
       },
-      dispose() { disposeTree(bike); disposeTree(glasses); },
+      update(t, dt) {
+        B.front.rotation.x += dt * 22; B.rear.rotation.x += dt * 22; bike.updateMatrix();
+        c.root.getWorldQuaternion(q0).invert().multiply(face);
+        for (let i = 0; i < N; i++) { const k = ((t * 0.75 + i / N) % 1), T = TAILPIPES[i % 2]; P.copy(T).applyMatrix4(bike.matrix); P.x -= k * 0.12 + 0.03 * Math.sin(i * 9 + k * 5); P.y += k * k * 0.42; P.z -= k * 1.5; fxM.compose(P, q0, sc.setScalar(0.09 + k * 0.5)); puffs.setMatrixAt(i, fxM); const g = 0.2 * (1 - k) * Math.min(1, k * 12) * on; puffs.setColorAt(i, grey.setRGB(g, g, g * 1.05)); }
+        P.set(0, 0.815, 0.67).applyMatrix4(bike.matrix); fxM.compose(P, q0, sc.setScalar(0.42)); puffs.setMatrixAt(N, fxM); puffs.setColorAt(N, grey.setRGB(0.36 * on, 0.32 * on, 0.23 * on));
+        for (let i = 0; i < 7; i++) { const l = road[i]; l.z -= dt * 14; if (l.z < -4) l.z += 7; fxM.compose(l, fxQ.identity(), one); lines.setMatrixAt(i, fxM); }
+        lm.opacity = 0.35 * on; puffs.instanceMatrix.needsUpdate = puffs.instanceColor.needsUpdate = lines.instanceMatrix.needsUpdate = true;
+      },
+      /** Écarts réels (m) entre le pilote et ses appuis, lus sur les os (banc d'essai et tests). */
+      mesure() {
+        const out = {}; c.root.updateMatrixWorld(true); bike.getWorldQuaternion(qb); up.set(0, 1, 0).applyQuaternion(qb);
+        out.bassin = c.bones.Hips.getWorldPosition(H).distanceTo(bike.localToWorld(P.copy(RIDE.seat)).addScaledVector(up, c.seatH()));
+        for (const s of [-1, 1]) { const side = s < 0 ? "Right" : "Left"; B.grip(s, P, A); bike.localToWorld(P); c.palmAt(side, H); out["main" + side] = Math.abs(H.distanceTo(P) - RIDE.gripR);
+          P.copy(RIDE.peg); P.x *= -s; P.y += RIDE.pegR; bike.localToWorld(P); c.soleAt(side, H, up); out["pied" + side] = H.distanceTo(P); }
+        return out;
+      },
+      dispose() { B.release(); disposeTree(glasses); disposeTree(puffs); disposeTree(lines); },
     };
+  },
+  selfie(c) { // smartphone : écran allumé vers le visage, doigts derrière, éclair au moment de la photo
+    const g = new THREE.Group(), dark = fxMat(0x14161b, { metalness: 0.55, roughness: 0.28 }), glass = fxMat(0x05060a, { metalness: 0.4, roughness: 0.06 }), ring = fxMat(0xb9bec6, { metalness: 0.95, roughness: 0.2 });
+    const add = (geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; }, W = 0.086, H = 0.178;
+    add(new RoundedBoxGeometry(W, H, 0.0095, 4, 0.0045), ring); add(new RoundedBoxGeometry(W - 0.002, H - 0.002, 0.0101, 4, 0.0045), dark); // tranche métal, dos sombre (écran vers +Z)
+    add(new RoundedBoxGeometry(0.031, 0.034, 0.004, 3, 0.0018), glass, 0.02, 0.062, -0.006);
+    for (const [x, y] of [[0.0275, 0.0705], [0.0275, 0.0535], [0.0125, 0.062]]) { add(new THREE.CylinderGeometry(0.0065, 0.0065, 0.003, 18).rotateX(Math.PI / 2), ring, x, y, -0.009); add(new THREE.CylinderGeometry(0.0052, 0.0052, 0.0034, 18).rotateX(Math.PI / 2), glass, x, y, -0.0092); }
+    add(new RoundedBoxGeometry(0.0016, 0.022, 0.004, 2, 0.0007), ring, W / 2, 0.03, 0);
+    fuse(g);
+    const cv = document.createElement("canvas"); cv.width = 96; cv.height = 200; const x = cv.getContext("2d"), sk = SKIN_BY_ID[baseSkinId(c.skin)] || {}, tone = sk.cols?.[0] || sk.accCol || "#b99a72"; // l'écran montre le joueur, aux couleurs de sa tenue
+    const sky = x.createLinearGradient(0, 0, 0, 200); sky.addColorStop(0, "#5fb2f0"); sky.addColorStop(0.6, "#bfe2f6"); sky.addColorStop(1, "#7fa46a"); x.fillStyle = sky; x.fillRect(0, 0, 96, 200);
+    x.fillStyle = tone; x.beginPath(); x.ellipse(50, 176, 40, 52, 0, 0, 7); x.fill(); x.beginPath(); x.ellipse(50, 98, 22, 28, 0, 0, 7); x.fill(); x.fillStyle = "rgba(10,12,16,0.75)"; x.beginPath(); x.ellipse(50, 94, 16, 9, 0, 0, 7); x.fill();
+    x.strokeStyle = "#ffe14a"; x.lineWidth = 1.6; x.strokeRect(24, 64, 52, 66); x.fillStyle = "rgba(8,9,12,0.55)"; x.fillRect(0, 168, 96, 32); x.fillStyle = "#fff"; x.beginPath(); x.arc(48, 184, 10, 0, 7); x.fill(); x.fillStyle = "#0a0b0e"; x.beginPath(); x.roundRect(36, 5, 24, 7, 3.5); x.fill();
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; const scrM = new THREE.MeshBasicMaterial({ map: tex }), scr = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.007, H - 0.007), scrM); scr.position.z = 0.0053; g.add(scr);
+    const flM = new THREE.SpriteMaterial({ map: fxGlowTex(), color: 0xf4f8ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), fl = new THREE.Sprite(flM); fl.position.set(0.0095, 0.066, 0.02); fl.visible = false; g.add(fl);
+    c.root.add(g); g.visible = false;
+    const D = EMOTE_DUR.selfie, P = new THREE.Vector3(), n = new THREE.Vector3(), u = new THREE.Vector3(), r = new THREE.Vector3(), F = new THREE.Vector3(), Q = new THREE.Vector3(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), out = new THREE.Vector3();
+    return {
+      rig(t) {
+        const k = smooth(Math.min(1, t / 0.45)) * smooth(Math.min(1, Math.max(0, D - t) / 0.35)), f = smooth(seg(t, 0.35, 0.8)), kick = Math.max(0, 1 - Math.abs(t - 1.22) / 0.09) + Math.max(0, 1 - Math.abs(t - 2.3) / 0.09); g.visible = k > 0.12; if (!g.visible) return;
+        // cadrage : le bras cherche l'angle, se fige pour la photo, puis change de côté
+        const re = smooth(seg(t, 1.45, 1.85)), y = 1.53 + 0.09 * k + 0.02 * Math.sin(t * 5) * (1 - f) + 0.035 * re - 0.006 * kick;
+        c.root.updateWorldMatrix(true, false); c.root.localToWorld(P.set(-0.2 - 0.11 * k + 0.06 * re, y, 0.27 + 0.22 * k)); c.bones.Head.getWorldPosition(n); n.y += 0.1; n.sub(P).normalize();
+        u.set(0, 1, 0).applyQuaternion(c.root.getWorldQuaternion(q)); r.crossVectors(u, n).normalize(); u.crossVectors(n, r); // écran (+Z du téléphone) vers le visage
+        const tilt = 0.12 - 0.3 * re; F.copy(u); u.multiplyScalar(Math.cos(tilt)).addScaledVector(r, -Math.sin(tilt)); r.multiplyScalar(Math.cos(tilt)).addScaledVector(F, Math.sin(tilt));
+        F.copy(r).multiplyScalar(-0.8).addScaledVector(u, 0.6).normalize(); Q.copy(P).addScaledVector(u, -0.062).addScaledVector(r, 0.01).addScaledVector(n, -0.007);
+        c.handTo("Right", Q, F, n, CURL.phone, k);
+        // le téléphone suit la main réelle (bras court, transitions) : jamais d'écart
+        c.palmAt("Right", out); P.add(out).sub(Q); g.position.copy(c.root.worldToLocal(P)); m.makeBasis(r, u, n); g.quaternion.setFromRotationMatrix(m).premultiply(q.invert()); g.scale.setScalar(Math.min(1, 0.4 + k));
+        const s = Math.max(Math.max(0, 1 - Math.abs(t - 1.2) / 0.07), Math.max(0, 1 - Math.abs(t - 2.28) / 0.07)); fl.visible = s > 0.01; flM.opacity = s; fl.scale.setScalar(0.1 + 0.26 * s); scrM.color.setScalar(1 + 2.2 * s);
+      },
+      update() {},
+      mesure() { c.root.updateMatrixWorld(true); c.palmAt("Right", out); g.getWorldPosition(P); return { ecart: out.distanceTo(P) }; },
+      dispose() { disposeTree(g); tex.dispose(); flM.dispose(); },
+    };
+  },
+  boxe(c) { // gants de boxe rouges, calés sur les mains
+    const leather = fxMat(0xc01820, { roughness: 0.32 }), cuff = fxMat(0xf2efe8, { roughness: 0.6 }), make = s => {
+      const g = new THREE.Group(), add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; }; // +Y : vers les phalanges, +Z : dos de la main
+      add(new THREE.SphereGeometry(0.078, 22, 16), leather, 0, 0.1, 0.004).scale.set(0.92, 1.02, 0.86); add(new THREE.SphereGeometry(0.066, 20, 14), leather, 0, 0.045, 0).scale.set(0.98, 1, 0.92);
+      const th = add(new THREE.CapsuleGeometry(0.027, 0.05, 6, 12), leather, s * 0.068, 0.07, -0.026); th.rotation.z = s * -0.22;
+      add(new THREE.CylinderGeometry(0.06, 0.064, 0.085, 24), cuff, 0, -0.03, 0); add(new THREE.TorusGeometry(0.0595, 0.007, 8, 24).rotateX(Math.PI / 2), leather, 0, 0.018, 0); return fuse(g); };
+    const gl = { Right: make(-1), Left: make(1) }; for (const k in gl) c.root.add(gl[k]);
+    return { update(t) { const k = Math.min(1, t / 0.2, Math.max(0, EMOTE_DUR.boxe - t) / 0.2 + 0.001); for (const side in gl) { const g = gl[side]; c.handFrame(side, g.position, g.quaternion); g.scale.setScalar(k); } }, dispose() { for (const k in gl) disposeTree(gl[k]); } };
+  },
+  dj(c) { // casque audio : une main plaque l'écouteur, l'autre scratche dans le vide
+    const g = new THREE.Group(), shell = fxMat(0x15171c, { roughness: 0.25, metalness: 0.5 }), pad = fxMat(0x2a2c33, { roughness: 0.9 }), acc = fxMat(0x2fd4ff, { roughness: 0.3, metalness: 0.4 });
+    const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+    add(new THREE.TorusGeometry(0.142, 0.013, 10, 36, Math.PI), shell, 0, 0, 0); add(new THREE.TorusGeometry(0.133, 0.011, 8, 30, Math.PI * 0.6), pad, 0, 0, 0).rotation.z = Math.PI * 0.2;
+    for (const s of [-1, 1]) { const z = Math.PI / 2; add(new THREE.CylinderGeometry(0.047, 0.05, 0.03, 26), shell, s * 0.14, -0.025, 0).rotation.z = z; add(new THREE.TorusGeometry(0.036, 0.015, 10, 24), pad, s * 0.121, -0.025, 0).rotation.y = z; add(new THREE.TorusGeometry(0.036, 0.0045, 8, 26), acc, s * 0.156, -0.025, 0).rotation.y = z; }
+    fuse(g); let big = 1; // écouteurs sur les oreilles, même sur une grosse tête (casque d'astronaute…)
+    if (c.model) { const e = modelBox(c, c.bones.Head, 0.06, 0.15); if (!e.isEmpty()) big = Math.max(1, Math.min(1.6, (e.max.x - e.min.x) / 2 / 0.122)); }
+    if (onHead(c, g, 0.115, 0.012)) g.scale.multiplyScalar(big);
+    return { update() {}, dispose() { disposeTree(g); } };
   },
   check(c) { // balles au ralenti qui frôlent le danseur (il les esquive)
     const g = new THREE.Group(); c.root.add(g);
@@ -318,7 +397,7 @@ function emotePose(id, t, bass = 0, hit = 0) {
     case "salute": { // main qui claque au front, torse bombé, regard droit, puis bras qui redescend sec
       const snap = smooth(Math.min(1, t / 0.18)) * out;
       return { arms: { R: [mix(RR, V(-0.85, 0.1, 0.5), snap), mix(RF, V(0.75, 0.55, 0.25), snap)], L: [mix(LR, V(0.15, -1, 0), snap), mix(LF, V(0.05, -1, 0.1), snap)] },
-        head: [0.12 * snap, 0], spine: [-0.12 * snap, 0] }; }
+        hands: { R: { at: "head", p: [-0.13, 0.15, 0.14], f: [0.62, 0.42, 0.12], n: [0.25, -0.75, -0.55], k: snap, curl: "flat" } }, feet: { R: [-0.1, 0.125, 0], L: [0.1, 0.125, 0] }, feetW: snap, flat: 0.45, head: [0.12 * snap, 0], spine: [-0.12 * snap, 0] }; }
     case "clap": { // les mains se rejoignent, le corps rebondit, la tête accompagne chaque claque
       const k = 0.5 + 0.5 * s(t * 14);
       return { arms: { R: [mix(RR, V(-0.3, -0.3, 0.9), env), mix(RF, V(0.35 + 0.5 * k, 0.3, 0.8), env)], L: [mix(LR, V(0.3, -0.3, 0.9), env), mix(LF, V(-0.35 - 0.5 * k, 0.3, 0.8), env)] },
@@ -328,11 +407,11 @@ function emotePose(id, t, bass = 0, hit = 0) {
         head: [-0.12, 0], spine: [-0.06, 0] };
     case "shrug": { // bras ouverts paumes vers le ciel, tête qui penche, petit recul
       return { arms: { R: [mix(RR, V(-0.4, -0.85, 0.2), env), mix(RF, V(-0.8, 0.2, 0.6), env)], L: [mix(LR, V(0.4, -0.85, 0.2), env), mix(LF, V(0.8, 0.2, 0.6), env)] },
-        head: [0.1 * env, 0], spine: [-0.08 * env, 0], roll: 0.18 * env, bob: 0.03 * env }; }
+        feet: { R: [-0.13, 0.125, -0.05], L: [0.13, 0.125, 0.05] }, feetW: env, flat: 0.4, head: [0.1 * env, 0], spine: [-0.08 * env, 0], roll: 0.18 * env, bob: 0.03 * env }; }
     case "victory": { // poings levés qui pompent, petits sauts, tête renversée
       const p = s(t * 8);
       return { arms: { R: [mix(RR, V(-0.5, 0.9, 0.1), env), mix(RF, V(-0.3, 1, 0.15 * p), env)], L: [mix(LR, V(0.5, 0.9, 0.1), env), mix(LF, V(0.3, 1, -0.15 * p), env)] },
-        head: [(0.35 + 0.1 * p) * env, 0], spine: [-0.15 * env, 0], bob: 0.08 * Math.abs(p) * env }; }
+        fingers: { R: "fist", L: "fist" }, fingersK: env, head: [(0.35 + 0.1 * p) * env, 0], spine: [-0.15 * env, 0], bob: 0.08 * Math.abs(p) * env }; }
     case "dance": { const b = t * 7.2; return {
       arms: { R: [V(-0.7, 0.35 * s(b), 0.6 * c(b)), V(-0.1, 0.9 * s(b + 1), 0.6)], L: [V(0.7, -0.35 * s(b), -0.6 * c(b) + 0.4), V(0.1, -0.9 * s(b + 1), 0.6)] },
       legs: { R: [V(-0.15, -1, 0.35 * Math.max(0, s(b))), V(0, -1, -0.2)], L: [V(0.15, -1, 0.35 * Math.max(0, -s(b))), V(0, -1, -0.2)] },
@@ -346,10 +425,11 @@ function emotePose(id, t, bass = 0, hit = 0) {
     case "mdr": { // éclat de rire : plié en deux, une main sur le ventre, l'autre qui tape la cuisse, secoué par le rire
       const sh = s(t * 22) * 0.04, slap = Math.max(0, s(t * 7));
       return { arms: { R: [mix(RR, V(-0.25, -0.6, 0.75), env), mix(RF, V(0.7, 0.1, 0.65), env)], L: [mix(LR, V(0.35, -0.85, 0.35), env), mix(LF, V(0.15, -0.75 - 0.2 * slap, 0.55 + 0.2 * slap), env)] },
-        head: [(0.45 - 0.6 * Math.min(1, t / 1.2)) * env + sh * 3, 0.15 * s(t * 2)], spine: [(0.15 + 0.35 * Math.min(1, t / 1.2)) * env, 0.1 * s(t * 2)], pitch: 0.12 * env, bob: Math.abs(sh) * env, sway: 0.05 * s(t * 3) }; }
+        head: [(0.45 - 0.6 * Math.min(1, t / 1.2)) * env + sh * 3, 0.15 * s(t * 2)], spine: [(0.15 + 0.35 * Math.min(1, t / 1.2)) * env, 0.1 * s(t * 2)], pitch: 0.12 * env, feet: { R: [-0.17, 0.125, -0.08], L: [0.17, 0.125, 0.08] }, feetW: env, flat: 0.4, fingers: { L: "hold" }, drop: 0.07 * env, bob: Math.abs(sh) * env, sway: 0.05 * s(t * 3) }; }
     case "takel": { // L sur le front, puis les jambes qui sautillent en ciseaux
-      const hop = s(t * 9), on = env;
+      const hop = s(t * 9), on = env, up = smooth(Math.min(1, t / 0.22)) * out;
       return { arms: { R: [mix(RR, V(-0.45, 0.45, 0.75), on), mix(RF, V(0.55, 0.75, 0.3), on)], L: [mix(LR, V(0.5, -0.5, 0.5), on), mix(LF, V(0.3, 0.2 * hop, 0.9), on)] },
+        hands: { R: { at: "head", p: [-0.015, 0.165, 0.155], f: [0.06, 1, 0], n: [0, 0, 1], k: up, curl: "ell" } }, fingers: { L: "fist" },
         legs: { R: [V(-0.15, -1, 0.45 * Math.max(0, hop)), V(0, -1, -0.3 * Math.max(0, hop))], L: [V(0.15, -1, 0.45 * Math.max(0, -hop)), V(0, -1, -0.3 * Math.max(0, -hop))] },
         head: [0.15 * on, 0.25 * s(t * 4.5)], spine: [-0.05, 0.2 * s(t * 4.5)], bob: 0.08 * Math.abs(hop) * on, sway: 0.25 * s(t * 4.5) }; }
     case "shiver": { // grelotte : bras croisés qui frottent, épaules rentrées, tremblements rapides
@@ -373,10 +453,11 @@ function emotePose(id, t, bass = 0, hit = 0) {
       const on = smooth(Math.min(1, t / 0.5)) * out, k = 0.5 - 0.5 * c(Math.max(0, t - 0.5) * 3.2), up = k * on;
       return { arms: { R: [V(-0.3, 0.9 - 0.9 * up, 0.25 + 0.4 * up), V(0.05, 0.98, 0.1)], L: [V(0.3, 0.9 - 0.9 * up, 0.25 + 0.4 * up), V(-0.05, 0.98, 0.1)] },
         legs: { R: [V(-0.05, -1, 0.15), V(0.15, -1, -0.45)], L: [V(0.05, -1, 0.15), V(-0.15, -1, -0.45)] }, bob: (0.25 + 0.45 * up) * on, head: [0.2 * on, 0], spine: [-0.05 * on, 0] }; }
-    case "sit": { // s'assoit en tailleur, s'appuie sur ses mains, regarde autour de lui
-      const on = smooth(Math.min(1, t / 0.6)) * out;
-      return { drop: 0.6 * on, pitch: -0.12 * on, legs: { R: [V(-0.5, -0.3, 0.8), V(0.6, -0.4, 0.6)], L: [V(0.5, -0.3, 0.8), V(-0.6, -0.4, 0.6)] },
-        arms: { R: [V(-0.35, -0.85, -0.3), V(-0.1, -0.9, -0.3)], L: [V(0.35, -0.85, -0.3), V(0.1, -0.9, -0.3)] }, head: [0.05 + 0.08 * s(t * 0.9), 0.45 * s(t * 0.6)], spine: [-0.08 + 0.03 * s(t * 1.6), 0.1 * s(t * 0.6)] }; }
+    case "sit": { // s'assoit en tailleur (élan vers l'arrière, tassement), en appui sur les mains posées derrière lui, regarde autour
+      const on = smooth(Math.min(1, t / 0.7)) * out, settle = Math.max(0, 1 - Math.abs(t - 0.78) / 0.16), h = smooth(Math.max(0, Math.min(1, (t - 0.3) / 0.4))) * out;
+      return { point: on > 0.5 ? { R: [0.62, -0.12, 0.6], L: [-0.62, 0.02, 0.6] } : null, drop: 0.795 * on + 0.015 * settle, pitch: -0.14 * on, legs: { R: [V(-0.62, 0.02 - (1 - on), 0.75), V(0.86, -0.17, 0.3)], L: [V(0.62, 0.02 - (1 - on), 0.75), V(-0.8, -0.12, 0.52)] },
+        arms: { R: [V(-0.35, -0.85, -0.3), V(-0.1, -0.9, -0.3)], L: [V(0.35, -0.85, -0.3), V(0.1, -0.9, -0.3)] }, hands: { R: { p: [-0.3, 0.012, -0.3], f: [-0.75, 0, -0.65], n: [0, -1, 0], k: h, curl: "flat" }, L: { p: [0.3, 0.012, -0.3], f: [0.75, 0, -0.65], n: [0, -1, 0], k: h, curl: "flat" } },
+        head: [(0.05 + 0.08 * s(t * 0.9)) * on, 0.45 * s(t * 0.6) * on], spine: [(0.02 + 0.03 * s(t * 1.6)) * on, 0.08 * s(t * 0.6) * on] }; }
     case "moonwalk": { // glisse en arrière : une jambe tendue qui glisse, l'autre sur la pointe, bras qui accompagnent
       const st = s(t * 5.5), on = env;
       return { legs: { R: [V(-0.12, -1, -0.25 * st), V(0, -1, -0.35 * Math.max(0, st))], L: [V(0.12, -1, 0.25 * st), V(0, -1, -0.35 * Math.max(0, -st))] },
@@ -388,15 +469,19 @@ function emotePose(id, t, bass = 0, hit = 0) {
       return { arms: { R: P, L: [V(-Q[0].x, Q[0].y, Q[0].z), V(-Q[1].x, Q[1].y, Q[1].z)] }, head: [0, [0.4, 0, -0.4, 0][a]], spine: [0, [0, 0.25, 0, -0.25][a]], sway: [0, 0.4, 0, -0.4][a], bob: a % 2 ? 0.03 : 0 }; }
     case "flex": { // double biceps, puis pose de profil, le torse se tourne
       const k = 0.5 + 0.5 * s(t * 6), side = t > D / 2;
-      return side ? { arms: { R: [V(-0.6, -0.4, 0.7), V(0.7, 0.2, 0.7)], L: [V(0.6, -0.5, 0.6), V(-0.7, 0.1, 0.7)] }, spine: [0.1, 0.45 * env], head: [0, -0.5 * env], bob: 0.02 * k }
-        : { arms: { R: [mix(RR, V(-1, 0.15, 0.1), env), mix(RF, V(-0.15 - 0.2 * k, 1, 0.2), env)], L: [mix(LR, V(1, 0.15, 0.1), env), mix(LF, V(0.15 + 0.2 * k, 1, 0.2), env)] }, head: [0.15 * env, 0.1 * s(t * 3)], spine: [-0.12 * env, 0], bob: 0.02 * k }; }
+      return side ? { arms: { R: [V(-0.6, -0.4, 0.7), V(0.7, 0.2, 0.7)], L: [V(0.6, -0.5, 0.6), V(-0.7, 0.1, 0.7)] }, fingers: { R: "fist", L: "fist" }, spine: [0.1, 0.45 * env], head: [0, -0.5 * env], bob: 0.02 * k }
+        : { arms: { R: [mix(RR, V(-1, 0.15, 0.1), env), mix(RF, V(-0.15 - 0.2 * k, 1, 0.2), env)], L: [mix(LR, V(1, 0.15, 0.1), env), mix(LF, V(0.15 + 0.2 * k, 1, 0.2), env)] }, fingers: { R: "fist", L: "fist" }, fingersK: env, head: [0.15 * env, 0.1 * s(t * 3)], spine: [-0.12 * env, 0], bob: 0.02 * k }; }
     case "spin": return { arms: { R: [V(-1, 0.15, 0), V(-1, 0.2, 0)], L: [V(1, 0.15, 0), V(1, 0.2, 0)] }, head: [0.25, 0], spin: t * 13 * Math.min(1, t * 2) * Math.max(0, 1 - Math.max(0, t - 1.9) * 2) };
-    case "bow": { // révérence : main sur le cœur, l'autre bras ouvert sur le côté, tête baissée
-      const k = Math.min(1, t * 2) * Math.max(0, Math.min(1, (2.4 - t) * 2));
-      return { arms: { R: [mix(RR, V(-0.2, -0.6, 0.75), k), mix(RF, V(0.75, 0.25, 0.6), k)], L: [mix(LR, V(0.8, -0.4, -0.3), k), mix(LF, V(0.9, -0.2, -0.3), k)] }, pitch: 0.7 * smooth(k), head: [-0.35 * k, 0] }; }
-    case "facepalm": { // main sur le visage, tête qui tombe puis qui secoue lentement
-      return { arms: { R: [mix(RR, V(-0.35, -0.1, 0.9), env), mix(RF, V(0.55, 0.8, 0.2), env)], L: [mix(LR, V(0.5, -0.8, 0.2), env), mix(LF, V(-0.3, -0.3, 0.9), env)] },
-        head: [-0.35 * env, 0.25 * s(t * 3) * env], spine: [0.2 * env, 0], pitch: 0.1 * env, sway: 0.06 * s(t * 3) }; }
+    case "bow": { // révérence : petit recul d'élan, une jambe glisse derrière, buste qui plonge, main au cœur, l'autre bras qui balaie, puis on se redresse
+      const wind = s(Math.min(1, t / 0.4) * Math.PI) * 0.5, k = smooth(Math.max(0, Math.min(1, (t - 0.25) / 0.55))) * smooth(Math.max(0, Math.min(1, (2.35 - t) / 0.5))), br = s(t * 5) * 0.03 * k;
+      return { arms: { R: [mix(RR, V(-0.2, -0.6, 0.75), k), mix(RF, V(0.75, 0.25, 0.6), k)], L: [mix(LR, V(0.85, -0.25 + 0.3 * wind, -0.25), k), mix(LF, V(0.95, 0.05, -0.2), k)] },
+        feet: { R: [-0.13 + 0.05 * k, 0.125 + 0.05 * s(k * Math.PI), -0.06 - 0.26 * k], L: [0.12, 0.125, 0.06 + 0.05 * k] }, feetW: Math.min(1, t * 6) * out, flat: 0.35,
+        spine: [(0.75 + br) * k - 0.2 * wind, 0.1 * k], pitch: 0.22 * k, drop: 0.13 * k, head: [-0.3 * k + 0.2 * wind, 0] }; }
+    case "facepalm": { // la main claque sur le visage, la tête tombe dedans puis fait non, épaules qui s'affaissent, l'autre main sur la hanche
+      const hitK = smooth(Math.min(1, t / 0.28)) * out, sag = smooth(Math.max(0, Math.min(1, (t - 0.25) / 0.45))) * out, no = s(t * 4.6) * sag;
+      return { arms: { R: [mix(RR, V(-0.35, -0.1, 0.9), hitK), mix(RF, V(0.55, 0.8, 0.2), hitK)], L: [mix(LR, V(0.75, -0.65, -0.1), env), mix(LF, V(-0.6, -0.55, 0.45), env)] },
+        hands: { R: { at: "head", p: [0.0, 0.095, 0.165], f: [0.45, 0.9, 0.05], n: [0.05, 0, -1], k: hitK, curl: "flat" } }, feet: { R: [-0.14, 0.125, -0.05], L: [0.14, 0.125, 0.05] }, feetW: env, flat: 0.4,
+        head: [-0.5 * sag, 0.2 * no], spine: [0.26 * sag, 0.05 * no], drop: 0.03 * sag, sway: 0.03 * no }; }
     case "guitar": { const st = s(t * 15), hb = Math.abs(s(t * 8)); return { arms: { L: [V(0.75, -0.15, 0.6), V(0.25, 0.25, 1)], R: [V(-0.35, -0.65, 0.65), V(0.35 + 0.25 * st, -0.35, 0.8)] },
       legs: { R: [V(-0.3, -1, 0.1), V(0, -1, -0.1)], L: [V(0.3, -1, 0.1), V(0, -1, -0.1)] }, head: [-0.35 * hb + 0.1, 0.15 * s(t * 2)], spine: [0.15 * hb, 0.1 * s(t * 2)], bob: 0.04 * hb, pitch: 0.1 + 0.08 * Math.abs(s(t * 4)), sway: 0.2 * s(t * 2) }; }
     case "pushups": { const k = 0.5 + 0.5 * s(t * 4.5), on = Math.min(1, t * 2.5); return { pitch: 1.32 * on, drop: (0.5 + 0.12 * k) * on, head: [0.6 * on, 0],
@@ -406,7 +491,7 @@ function emotePose(id, t, bass = 0, hit = 0) {
       arms: { R: [V(-0.35, -0.85, 0.35), V(-0.4, -0.2, 0.9)], L: [V(0.35, -0.85, 0.35), V(0.4, -0.2, 0.9)] } }; }
     case "dj": { // une main sur le casque, l'autre qui scratche, tête qui hoche
       const sc = s(t * 9), nod = Math.abs(s(t * 7.6));
-      return { arms: { R: [V(-0.4, 0.35, 0.6), V(0.6, 0.8, 0.1)], L: [V(0.3, -0.45, 0.85), V(-0.1 + 0.35 * sc, -0.1, 0.95)] }, head: [-0.25 * nod, 0.25], spine: [0.15 * nod, 0.15], bob: 0.04 * nod, sway: 0.1 * s(t * 3.8) }; }
+      return { hands: { R: { at: "head", p: [-0.185, 0.09, 0.01], f: [0.05, 0.75, -0.55], n: [1, 0, 0], k: env, curl: "hold" } }, feet: { R: [-0.18, 0.125, -0.07], L: [0.18, 0.125, 0.07] }, feetW: env, flat: 0.45, arms: { R: [V(-0.4, 0.35, 0.6), V(0.6, 0.8, 0.1)], L: [V(0.3, -0.45, 0.85), V(-0.1 + 0.35 * sc, -0.1, 0.95)] }, drop: 0.06 + 0.04 * nod, head: [-0.25 * nod, 0.25], spine: [0.15 * nod, 0.15], sway: 0.1 * s(t * 3.8) }; }
     case "chicken": { // bras en ailes qui battent, tête qui picore, genoux qui plient
       const f = s(t * 10), p = Math.max(0, s(t * 5));
       return { arms: { R: [V(-0.7, -0.2 + 0.4 * f, 0.1), V(0.5, 0.2, 0.6)], L: [V(0.7, -0.2 + 0.4 * f, 0.1), V(-0.5, 0.2, 0.6)] }, legs: { R: [V(-0.25, -0.9, 0.3 * p), V(0, -1, -0.3 * p)], L: [V(0.25, -0.9, 0.3 * (1 - p)), V(0, -1, -0.3 * (1 - p))] },
@@ -425,11 +510,13 @@ function emotePose(id, t, bass = 0, hit = 0) {
         head: [-0.2, 0.4 + 0.1 * w], spine: [0.15, 0.1 * w], roll: 0.15 * w, sway: 0.15 * w }; }
     case "boxe": { // garde haute, enchaînement jab-direct, petits sautillements
       const ph = (t * 3) % 2, jab = Math.max(0, s(t * 3 * Math.PI) * (ph < 1 ? 1 : 0)), cross = Math.max(0, s(t * 3 * Math.PI) * (ph >= 1 ? 1 : 0)), hop = Math.abs(s(t * 9));
-      return { arms: { L: [mix(V(0.35, -0.45, 0.6), V(0.1, 0.15, 1), jab), mix(V(-0.3, 0.75, 0.55), V(-0.05, 0.15, 1), jab)], R: [mix(V(-0.35, -0.45, 0.6), V(-0.1, 0.15, 1), cross), mix(V(0.3, 0.75, 0.55), V(0.05, 0.15, 1), cross)] },
+      return { fingers: { R: "fist", L: "fist" }, feet: { R: [-0.17, 0.125 + 0.05 * Math.max(0, s(t * 9)), -0.2 + 0.04 * cross], L: [0.13, 0.125 + 0.05 * Math.max(0, -s(t * 9)), 0.17 + 0.07 * jab] }, feetW: env, flat: 0.3, drop: 0.09 * env, arms: { L: [mix(V(0.35, -0.45, 0.6), V(0.1, 0.15, 1), jab), mix(V(-0.3, 0.75, 0.55), V(-0.05, 0.15, 1), jab)], R: [mix(V(-0.35, -0.45, 0.6), V(-0.1, 0.15, 1), cross), mix(V(0.3, 0.75, 0.55), V(0.05, 0.15, 1), cross)] },
         head: [-0.15, 0.1 * (jab - cross)], spine: [0.15, 0.35 * cross - 0.3 * jab], bob: 0.04 * hop }; }
-    case "selfie": { // téléphone tendu au-dessus, pose, tête penchée, signe V
-      const k = env;
-      return { arms: { R: [mix(RR, V(-0.25, 0.55, 0.8), k), mix(RF, V(-0.1, 0.6, 0.8), k)], L: [mix(LR, V(0.45, -0.1, 0.6), k), mix(LF, V(-0.2, 0.9, 0.3), k)] }, head: [0.3 * k, -0.3 * k], spine: [-0.08 * k, -0.15 * k], roll: 0.1 * k }; }
+    case "selfie": { // téléphone à bout de bras (accessoire + IK), sourire, V de l'autre main ; on se recadre entre les deux photos
+      const k = env, re = smooth(Math.max(0, Math.min(1, (t - 1.45) / 0.4))), pop = Math.max(0, 1 - Math.abs(t - 1.2) / 0.16) + Math.max(0, 1 - Math.abs(t - 2.28) / 0.16), v = smooth(Math.max(0, Math.min(1, (t - 0.45) / 0.35))) * out;
+      return { arms: { R: [mix(RR, V(-0.25, 0.3, 0.9), k), mix(RF, V(-0.1, 0.5, 0.85), k)], L: [mix(LR, V(0.35, -0.55, 0.6), k), mix(LF, V(-0.05, 0.85, 0.45), k)] },
+        hands: { L: { p: [0.2 - 0.02 * re, 1.5 + 0.1 * re + 0.012 * pop, 0.2], f: [0.12 - 0.35 * re, 1, 0.05], n: [-0.15, 0, 1], k: v, curl: "vee" } }, feet: { R: [-0.15, 0.125, -0.12], L: [0.14, 0.125, 0.1] }, feetW: k, flat: 0.35,
+        head: [(0.12 + 0.05 * pop) * k, (-0.3 + 0.08 * re) * k], spine: [(-0.1 - 0.05 * pop) * k, (-0.12 + 0.24 * re) * k], roll: (0.05 - 0.13 * re) * k, drop: 0.03 * k + 0.015 * pop }; }
     // ---- spéciales de la semaine (avec leur musique) ----
     case "ifyouknow": { // un genou à terre, une rose tendue, abattu, la tête basse ; respiration lourde
       const on = smooth(Math.min(1, t / 0.9)) * out, br = s(t * 1.6), sob = Math.max(0, s(t * 0.7)) ** 3;
@@ -440,11 +527,11 @@ function emotePose(id, t, bass = 0, hit = 0) {
       const rise = smooth(Math.min(1, t / (D * 0.85))) * out, reach = 0.5 + 0.5 * s(t * 2.1), sw = s(t * 0.9);
       return { bob: 1.15 * rise + 0.04 * s(t * 2.4), arms: { R: [mix(RR, V(-0.25, 0.9, 0.3 + 0.1 * reach), inn), mix(RF, V(-0.12, 0.98, 0.15 + 0.15 * reach), inn)], L: [mix(LR, V(0.25, 0.85 + 0.1 * reach, 0.3), inn), mix(LF, V(0.12, 0.98, 0.25 - 0.1 * reach), inn)] },
         legs: { R: [V(-0.08, -1, 0.12 + 0.08 * sw), V(0, -1, -0.25)], L: [V(0.08, -1, 0.05 - 0.08 * sw), V(0, -1, -0.35)] }, head: [0.9 * inn, 0.08 * sw], spine: [-0.18 * inn, 0], pitch: -0.1 * inn, spin: 0.35 * sw * rise }; }
-    case "longwayhome": { // sur la moto, lunettes noires, le regard droit devant ; la moto vibre et s'incline dans les virages
-      const on = smooth(Math.min(1, t / 0.4)) * out, vib = s(t * 55) * 0.004, cor = s(t * 0.55) * 0.12;
-      return { drop: 0.12 * on, bob: vib, arms: { R: [mix(RR, V(-0.32, -0.45, 0.83), on), mix(RF, V(-0.05, -0.3, 0.95), on)], L: [mix(LR, V(0.32, -0.45, 0.83), on), mix(LF, V(0.05, -0.3, 0.95), on)] },
-        legs: { R: [V(-0.22, -0.5 * on - (1 - on), 0.84 * on), V(0, -0.95, -0.3 * on)], L: [V(0.22, -0.5 * on - (1 - on), 0.84 * on), V(0, -0.95, -0.3 * on)] },
-        head: [0.12 * on, -cor * 0.4], spine: [0.3 * on, 0], roll: cor * on }; }
+    case "longwayhome": { // en selle, lunettes noires, le regard droit devant ; bassin, mains et pieds sont posés sur la moto par son accessoire (rig)
+      const on = smooth(Math.min(1, t / 0.4)) * out, cor = s(t * 0.55) * 0.12, w = s(t * 0.8);
+      return { drop: 0.18 * on, arms: { R: [mix(RR, V(-0.45, -0.5, 0.74), on), mix(RF, V(-0.05, -0.1, 0.95), on)], L: [mix(LR, V(0.45, -0.5, 0.74), on), mix(LF, V(0.05, -0.1, 0.95), on)] },
+        legs: { R: [V(-0.3, -0.4 * on - (1 - on), 0.84 * on), V(0, -0.95, 0.2 * on)], L: [V(0.3, -0.4 * on - (1 - on), 0.84 * on), V(0, -0.95, 0.2 * on)] },
+        head: [(0.26 + 0.02 * w) * on, -cor * 0.5 + 0.06 * s(t * 0.37) * on], spine: [(0.13 + 0.015 * w) * on, 0], roll: cor * on }; }
     case "check": { // danse au ralenti : ondulations lentes et esquives (penché en arrière, pas de côté)
       const ph = (t * 0.32) % 4, i = Math.floor(ph), k = smooth(ph - i), sl = s(t * 1.15), on = env;
       const dodge = i === 1 ? s(k * Math.PI) : 0, side = i === 3 ? s(k * Math.PI) : 0, low = i === 2 ? s(k * Math.PI) : 0;
@@ -459,10 +546,12 @@ function emotePose(id, t, bass = 0, hit = 0) {
       const throwK = smooth(Math.max(0, Math.min(1, (t - 3.2) / 0.35))), a = t * 9;
       return { arms: { R: [mix(V(-0.3, 0.95, 0.1), V(-0.2, 0.3, 0.95), throwK), mix(V(-0.2 + 0.25 * c(a), 0.85, 0.25 * s(a)), V(-0.05, 0.2, 1), throwK)], L: [mix(LR, V(0.45, -0.5, 0.6), env), mix(LF, V(-0.2, -0.2, 0.95), env)] },
         legs: { R: [V(-0.22, -1, 0.1), V(0, -1, -0.1)], L: [V(0.22, -1, -0.1), V(0, -1, -0.1)] }, head: [0.25 - 0.2 * throwK, 0], spine: [-0.05 + 0.2 * throwK, -0.2 * throwK], bob: 0.02 * Math.abs(s(t * 4.5)) }; }
-    case "mime": { // les mains à plat sur une vitre invisible, qui glissent pour en trouver le bord
-      const m = s(t * 1.4), up = s(t * 0.9);
-      return { arms: { R: [mix(RR, V(-0.35, 0.1 + 0.25 * up, 0.92), env), mix(RF, V(0.15, 0.55 + 0.2 * up, 0.82), env)], L: [mix(LR, V(0.35, 0.1 - 0.25 * up, 0.92), env), mix(LF, V(-0.15, 0.55 - 0.2 * up, 0.82), env)] },
-        sway: 0.25 * m * env, head: [0.05, -0.3 * m], spine: [0.08, 0.15 * m], roll: 0.06 * m }; }
+    case "mime": { // les paumes à plat sur une vitre invisible, qui se décollent l'une après l'autre pour en chercher le bord
+      const m = s(t * 1.4), step = (o) => { const u = (t * 0.85 + o) % 1, lift = u < 0.4 ? s(u / 0.4 * Math.PI) : 0; return [Math.floor(t * 0.85 + o) + smooth(Math.min(1, u / 0.4)), lift]; };
+      const [a, la] = step(0), [b, lb] = step(0.5), y = q => 1.36 + 0.13 * s(q * 2.4), x = q => 0.06 * s(q * 1.7), Z = 0.4;
+      return { arms: { R: [mix(RR, V(-0.35, 0.1, 0.92), env), mix(RF, V(0.15, 0.55, 0.82), env)], L: [mix(LR, V(0.35, 0.1, 0.92), env), mix(LF, V(-0.15, 0.55, 0.82), env)] },
+        hands: { R: { p: [-0.2 + x(a), y(a), Z - 0.09 * la], f: [0.08, 1, 0.12 * la], n: [0, 0, 1], k: env, curl: "flat" }, L: { p: [0.2 + x(b + 2), y(b + 2), Z - 0.09 * lb], f: [-0.08, 1, 0.12 * lb], n: [0, 0, 1], k: env, curl: "flat" } },
+        feet: { R: [-0.15, 0.125, -0.06], L: [0.15, 0.125, 0.06] }, feetW: env, flat: 0.35, drop: 0.05 * env, head: [0.05, -0.3 * m], spine: [0.06, 0.1 * m], roll: 0.05 * m * env }; }
     case "sprintplace": { const b = t * 13, k = s(b); return { arms: { R: [V(-0.25, -0.5, 0.7 * k), V(-0.1, 0.5, 0.85)], L: [V(0.25, -0.5, -0.7 * k), V(0.1, 0.5, 0.85)] },
       legs: { R: [V(-0.12, -0.6 + 0.4 * Math.max(0, k), 0.8 * Math.max(0, k)), V(0, -1, -0.4)], L: [V(0.12, -0.6 + 0.4 * Math.max(0, -k), 0.8 * Math.max(0, -k)), V(0, -1, -0.4)] },
       bob: 0.06 * Math.abs(k), head: [0.05, 0], spine: [0.12, 0.12 * k], pitch: 0.08 }; }
@@ -478,7 +567,7 @@ function emotePose(id, t, bass = 0, hit = 0) {
         head: [-0.45 * k, -0.55 * side * k], spine: [0.15 * k, -0.15 * side * k] }; }
     case "fingerguns": { const pew = Math.max(0, s(t * 9)) ** 4, blow = smooth(Math.max(0, (t - 2.1) / 0.3)) * out;
       return { arms: { R: [mix(RR, V(-0.25, 0.05, 0.97), env), mix(RF, mix(V(-0.05, 0.1 + 0.3 * pew, 0.99), V(0.5, 0.75, 0.3), blow), env)], L: [mix(LR, V(0.25, 0.05, 0.97), env * (1 - blow)), mix(LF, V(0.05, 0.1 + 0.3 * pew, 0.99), env * (1 - blow))] },
-        head: [0.05 - 0.15 * blow, -0.15 * blow], spine: [-0.05, 0.1 * s(t * 2)], bob: 0.02 * pew, roll: 0.05 * s(t * 3) }; }
+        fingers: { R: "ell", L: "ell" }, fingersK: env, feet: { R: [-0.16, 0.125, -0.07], L: [0.16, 0.125, 0.07] }, feetW: env, flat: 0.4, drop: 0.04 * env, head: [0.05 - 0.15 * blow, -0.15 * blow], spine: [-0.05, 0.1 * s(t * 2)], bob: 0.02 * pew, roll: 0.05 * s(t * 3) }; }
     case "airpiano": { const a = s(t * 2.2), f = s(t * 17);
       return { arms: { R: [mix(RR, V(-0.25, -0.45, 0.86), env), mix(RF, V(-0.2 + 0.35 * a, -0.05 + 0.08 * Math.max(0, f), 0.95), env)], L: [mix(LR, V(0.25, -0.45, 0.86), env), mix(LF, V(0.2 + 0.35 * a, -0.05 + 0.08 * Math.max(0, -f), 0.95), env)] },
         head: [-0.15 + 0.12 * Math.abs(s(t * 4.4)), 0.3 * a], spine: [0.15, 0.25 * a], sway: 0.1 * a, drop: 0.05 }; }
@@ -489,7 +578,7 @@ function emotePose(id, t, bass = 0, hit = 0) {
         { arms: { R: [V(-0.4, -0.3, 0.6), V(0.3, 0.6, 0.6)], L: [V(0.4, -0.3, 0.6), V(-0.3, 0.6, 0.6)] }, spine: [-0.2, -0.2], legs: { R: [V(-0.1, 0.1, 1), V(0, 0.15, 1)], L: [V(0.15, -1, 0), V(0, -1, -0.1)] }, roll: -0.15 },
         { arms: { R: [V(-0.2, -0.2, 0.95), V(0.6, 0.6, 0.5)], L: [V(0.2, -0.2, 0.95), V(-0.6, 0.6, 0.5)] }, pitch: 0.35, head: [-0.3, 0] },
       ][ph];
-      return { ...pose, arms: { R: [mix(RR, pose.arms.R[0], k), mix(RF, pose.arms.R[1], k)], L: [mix(LR, pose.arms.L[0], k), mix(LF, pose.arms.L[1], k)] }, drop: (pose.drop || 0) * k, pitch: (pose.pitch || 0) * k, roll: (pose.roll || 0) * k }; }
+      return { ...pose, fingers: ph === 3 ? { R: "fist", L: "flat" } : { R: "fist", L: "fist" }, fingersK: env, arms: { R: [mix(RR, pose.arms.R[0], k), mix(RF, pose.arms.R[1], k)], L: [mix(LR, pose.arms.L[0], k), mix(LF, pose.arms.L[1], k)] }, drop: (pose.drop || 0) * k, pitch: (pose.pitch || 0) * k, roll: (pose.roll || 0) * k }; }
     case "slowclap": { const k = 0.5 + 0.5 * s(t * 3.2 - 1.6), cl = k > 0.97 ? 1 : 0;
       return { arms: { R: [mix(RR, V(-0.3, -0.35, 0.88), env), mix(RF, V(0.15 + 0.5 * k, 0.3, 0.85), env)], L: [mix(LR, V(0.3, -0.35, 0.88), env), mix(LF, V(-0.15 - 0.5 * k, 0.3, 0.85), env)] },
         head: [-0.05 - 0.05 * cl, 0.15], spine: [-0.06, 0], roll: 0.04 }; }
@@ -500,7 +589,7 @@ function emotePose(id, t, bass = 0, hit = 0) {
           legs: { R: [V(-0.6, -0.8, 0.1), V(-0.1, -1, 0)], L: [V(0.5, -0.6, 0.6), V(0, -1, -0.05)] }, drop: 0.25 * k * out, head: [0, 0.7 * k * out], spine: [0, 0.2], sway: 1.2 * k * out }; }
     // ---- passe de combat ----
     case "s0_parade": { const step = s(t * 6), sal = t > 2.5 && t < 4 ? smooth(Math.min(1, (t - 2.5) / 0.2)) * smooth(Math.min(1, (4 - t) / 0.2)) : 0;
-      return { arms: { R: [mix(V(-0.2, -0.6, 0.6 * step), V(-0.85, 0.1, 0.5), sal), mix(V(0, -0.2, 0.95), V(0.75, 0.55, 0.25), sal)], L: [V(0.2, -0.95, -0.25 * step), V(0.1, -0.9, 0.3)] },
+      return { hands: { R: { at: "head", p: [-0.13, 0.15, 0.14], f: [0.62, 0.42, 0.12], n: [0.25, -0.75, -0.55], k: sal, curl: "flat" } }, arms: { R: [mix(V(-0.2, -0.6, 0.6 * step), V(-0.85, 0.1, 0.5), sal), mix(V(0, -0.2, 0.95), V(0.75, 0.55, 0.25), sal)], L: [V(0.2, -0.95, -0.25 * step), V(0.1, -0.9, 0.3)] },
         legs: { R: [V(-0.12, -0.55 + 0.45 * Math.max(0, -step), 0.75 * Math.max(0, step)), V(0, -1, -0.2)], L: [V(0.12, -0.55 + 0.45 * Math.max(0, step), 0.75 * Math.max(0, -step)), V(0, -1, -0.2)] },
         head: [0.12, 0], spine: [-0.12, 0], bob: 0.04 * Math.abs(step) }; }
     case "s0_trophee": { const lift = smooth(Math.min(1, t / 0.6)) * out, pump = 0.5 + 0.5 * s(t * 5);
@@ -830,8 +919,18 @@ const CURL = {
   fore:   { Index: [0.95, 1.0, 0.5], Middle: [1.05, 1.1, 0.6], Ring: [1.05, 1.1, 0.6], Pinky: [1.0, 1.0], Thumb: [0.35, 0.3, 0.2] },
   handle: { Index: [1.3, 1.3, 0.8], Middle: [1.35, 1.35, 0.8], Ring: [1.35, 1.35, 0.8], Pinky: [1.35, 1.3], Thumb: [0.6, 0.45, 0.3] },
   cup:    { Index: [0.75, 0.8, 0.4], Middle: [0.85, 0.9, 0.5], Ring: [0.9, 0.9, 0.5], Pinky: [0.9, 0.9], Thumb: [0.2, 0.2, 0.1] },
+  // emotes
+  fist:   { Index: [1.2, 1.5, 0.9], Middle: [1.2, 1.5, 0.9], Ring: [1.2, 1.5, 0.9], Pinky: [1.2, 1.5], Thumb: [0.75, 1.1, 0.9] },
+  phone:  { Index: [0.05, 0.5, 0.6], Middle: [0.05, 0.6, 0.7], Ring: [0.08, 0.65, 0.7], Pinky: [0.12, 0.7], Thumb: [0.4, 0.4, 0.3] },
+  bar:    { Index: [0.85, 1.25, 0.8], Middle: [0.9, 1.3, 0.8], Ring: [0.95, 1.3, 0.8], Pinky: [1, 1.3], Thumb: [0.35, 0.9, 0.8], wrap: true },
+  vee:    { Index: [-0.05, 0, 0], Middle: [-0.05, 0, 0], Ring: [1.4, 1.6, 0.9], Pinky: [1.4, 1.6], Thumb: [0.7, 0.8, 0.5] },
+  ell:    { Index: [0, 0, 0], Middle: [1.4, 1.6, 0.9], Ring: [1.4, 1.6, 0.9], Pinky: [1.4, 1.6], Thumb: [-0.25, -0.1, 0] },
+  flat:   { Index: [0, 0, 0], Middle: [0, 0, 0], Ring: [0, 0, 0], Pinky: [0, 0], Thumb: [0, 0, 0] },
   hold:   { Index: [0.7, 0.8, 0.5], Middle: [0.8, 0.9, 0.5], Ring: [0.85, 0.9, 0.5], Pinky: [0.85, 0.9], Thumb: [0.4, 0.3, 0.2] },
 };
+// pied du modèle : hauteur de la cheville et longueur cheville → pointe ; poses au sol (emotes)
+const SOLE = 0.118, FOOT_L = 0.198, gA = new THREE.Vector3(), gB = new THREE.Vector3(), gC = new THREE.Vector3(), gF = new THREE.Vector3(), gH = new THREE.Vector3(), groundU = new THREE.Vector3(), gQ = new THREE.Quaternion();
+const UNGROUNDED = new Set(["dch_rise", "sleep", "pushups", "pullups", "longwayhome", "x2x4x8", "watchawatcha", "salto", "sit", "meditate"]);
 const lerp = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t), seg = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
 const oA = new THREE.Vector3(), oB = new THREE.Vector3(), oF0 = new THREE.Vector3(), oS0 = new THREE.Vector3(), oS1 = new THREE.Vector3(), oN = new THREE.Vector3(),
   oT = new THREE.Vector3(), oT2 = new THREE.Vector3(), oM0 = new THREE.Matrix4(), oM1 = new THREE.Matrix4(), oQ0 = new THREE.Quaternion(), oQ1 = new THREE.Quaternion(), oQ2 = new THREE.Quaternion(),
@@ -1218,7 +1317,7 @@ export class Character {
     this.root.updateMatrixWorld(true);
     return Character.RAG_BONES.map(n => this.bones?.[n] ? this.bones[n].getWorldPosition(new THREE.Vector3()) : this.root.position.clone().add(new THREE.Vector3(0, 1, 0)));
   }
-  startRagdoll() { this.ragdoll = { t: 0 }; this.overlay = null; this.refreshHeld(); }
+  startRagdoll() { this.ragdoll = { t: 0 }; this.overlay = null; if (this.emoteFx) { this.emoteFx.dispose(); this.emoteFx = null; } this.refreshHeld(); } // tué en pleine emote : moto, téléphone… disparaissent avec elle
   stopRagdoll() { this.ragdoll = null; this.root.rotation.set(0, this.root.rotation.y, 0); this.pivot.quaternion.identity(); this.pivot.position.set(0, HIP, 0); this.refreshHeld(); }
   /** Applique la simulation au squelette : bassin + buste orientés, puis chaque os pointé vers l'articulation suivante. */
   applyRagdoll(P) {
@@ -1472,10 +1571,19 @@ export class Character {
       limb("Right", "UpLeg", "Leg", "Foot", pose.legs?.R, w);
       limb("Left", "UpLeg", "Leg", "Foot", pose.legs?.L, w);
       if (pose.feet) {
-        legIK("Right", footAt(...pose.feet.R), w);
-        legIK("Left", footAt(...pose.feet.L), w);
+        const fw = w * (pose.feetW ?? 1);
+        legIK("Right", footAt(...pose.feet.R), fw);
+        legIK("Left", footAt(...pose.feet.L), fw);
+        if (pose.flat) for (const [side, x] of [["Right", -pose.flat], ["Left", pose.flat]]) this.levelFoot(side, gF.set(x, 0, 1).normalize().applyQuaternion(this.root.quaternion), groundU.set(0, 1, 0), fw); // semelles à plat, pointes ouvertes
       }
       if (pose.head && !this.ragdoll) { twistBone(b.Neck, -pose.head[0] * 0.45, pose.head[1] * 0.5, w); twistBone(b.Head, -pose.head[0] * 0.55, pose.head[1] * 0.5, w); } // tête renversée en arrière = valeur positive
+    }
+    if (pose && this.overlay && !this.ragdoll && b.RightFoot) {
+      if (pose.hands) this.placeHands(pose.hands);
+      if (pose.fingers) for (const s in pose.fingers) this.shapeHand(s === "R" ? "Right" : "Left", CURL[pose.fingers[s]], pose.fingersK ?? 1);
+      if (pose.point) for (const s in pose.point) { const side = s === "R" ? "Right" : "Left"; rawAim(b[side + "Foot"], b[side + "ToeBase"], gF.set(...pose.point[s]).normalize().applyQuaternion(this.root.getWorldQuaternion(gQ))); } // pointe de pied allongée
+      if (!UNGROUNDED.has(this.overlay.id)) this.groundFeet();
+      if (this.emoteFx?.id === this.overlay.id) this.emoteFx.rig?.(this.overlay.t);
     }
     if (this.overlay?.id === "coconus" && this.emoteFx?.brim && !this.ragdoll) {
       hRight.set(-1, 0, 0).applyQuaternion(qC); hUp.set(0, 1, 0).applyQuaternion(qC);
@@ -1809,6 +1917,91 @@ export class Character {
     aE.copy(aS).addScaledVector(aD, a).addScaledVector(aH, h);
     rawAim(up, el, aT.subVectors(aE, aS).normalize());
     worldPos(fresh(el, up), aS); rawAim(el, hand, aT.subVectors(target, aS).normalize()); // (bras tout juste mis à jour)
+  }
+  // ---------- Appuis des emotes (mains, pieds, bassin posés par IK ; w : 0 = pose libre, 1 = appui exact) ----------
+  /** Main posée : la paume va au point P, doigts vers F, creux de la main tourné vers N (monde). */
+  handTo(side, P, F, N, curl, w = 1) {
+    const hand = this.bones?.[side + "Hand"], right = side === "Right"; if (!hand || !this.bones[side + "HandMiddle1"] || w <= 0) return;
+    this.pivot.getWorldQuaternion(hQ); hRight.set(-1, 0, 0).applyQuaternion(hQ); hUp.set(0, 1, 0).applyQuaternion(hQ);
+    hWrist.copy(P).addScaledVector(F, -this.palmDist).addScaledVector(N, -0.028); if (w < 1) hWrist.lerp(hand.getWorldPosition(hTmp), 1 - w);
+    this.armIK(side, hWrist, right); hQ2.copy(hand.quaternion);
+    this.orientHand(side, F, right ? hS.crossVectors(N, F) : hS.crossVectors(F, N)); if (w < 1) { hQ2.slerp(hand.quaternion, w); hand.quaternion.copy(hQ2); hand.updateMatrixWorld(true); }
+    if (curl) this.shapeHand(side, curl, w);
+  }
+  /** Doigts en forme (poing, V, prise…), plus ou moins fermés selon k. */
+  shapeHand(side, curl, k = 1) {
+    const b = this.bones; if (!b[side + "HandMiddle1"]) return; b[side + "Hand"].updateWorldMatrix(true, true); this.handAxes(side);
+    const list = this.emoteFingers?.b === b ? this.emoteFingers : (this.emoteFingers = { b });
+    list[side] ||= FINGERS_T.flatMap(n => [1, 2, 3].map(j => [n, j - 1, b[side + "Hand" + n + j], b[side + "Hand" + n + (j + 1)] || b[side + "Hand" + n + j]?.children.find(c => c.isBone)]).filter(x => x[2]));
+    hF.copy(oF0); hN.copy(oN); hS.crossVectors(hF, hN).normalize(); // axe de fermeture fixe : un poing se ferme au-delà de 90°
+    for (const [n, j, bone, child] of list[side]) {
+      const a = (curl[n][j] || 0) * k; if (!a) continue;
+      if (n === "Thumb") { if (!child) continue; worldPos(bone, oA); worldPos(child, oB); oB.sub(oA).normalize(); if (curl.wrap && j) aT.copy(hS).negate(); else aT.crossVectors(oB, hN).normalize(); } else aT.copy(hS);
+      oQ1.setFromAxisAngle(aT, a); worldQuat(bone, oQ2).premultiply(oQ1); worldQuat(bone.parent, oQ0).invert(); bone.quaternion.copy(oQ0.multiply(oQ2)); bone.updateMatrixWorld(true);
+    }
+    (this.fingersSet ||= {})[side] = ""; // l'arme reprendra ses doigts ensuite
+  }
+  /** Creux de la main (monde), lu sur les os. */
+  palmAt(side, out) { this.handAxes(side); return out.copy(oA).addScaledVector(oF0, this.palmDist).addScaledVector(oN, 0.028); }
+  /** Axes réels de la main : oA poignet, oF0 doigts, oN creux de la paume. */
+  handAxes(side) { const b = this.bones; b[side + "HandIndex1"].getWorldPosition(oT); b[side + "HandPinky1"].getWorldPosition(oB); oS0.subVectors(oB, oT); b[side + "Hand"].getWorldPosition(oA); b[side + "HandMiddle1"].getWorldPosition(oB); oF0.subVectors(oB, oA).normalize(); oS0.addScaledVector(oF0, -oS0.dot(oF0)).normalize(); if (side === "Right") oN.crossVectors(oF0, oS0); else oN.crossVectors(oS0, oF0); }
+  /** Repère (racine) d'un objet enfilé sur la main : +Y vers les doigts, +Z sur le dos de la main. */
+  handFrame(side, pos, quat) { if (!this.bones?.[side + "HandMiddle1"]) return; this.handAxes(side); this.root.worldToLocal(pos.copy(oA)); oN.negate(); oM0.makeBasis(oT.crossVectors(oF0, oN), oF0, oN); quat.setFromRotationMatrix(oM0).premultiply(this.root.getWorldQuaternion(oQ0).invert()); }
+  /** Hauteur de l'os du bassin au-dessus de ce sur quoi on s'assoit (selon le gabarit du skin). */
+  seatH() {
+    const M = this.model, b = this.bones; if (!M) return 0.105; if (M.seat) return M.seat;
+    const B = modelBox(this, b.Hips), T = modelBox(this, b.RightUpLeg); let h = 0.07;
+    if (!B.isEmpty()) h = Math.max(h, -B.min.y - 0.012); if (!T.isEmpty()) { T.getSize(oB); h = Math.max(h, 0.04 + Math.min(oB.x, oB.z) / 2); }
+    return M.seat = Math.min(0.16, h);
+  }
+  /** Bassin (monde) amené au point P, face à l'avant ; le reste du corps suit. */
+  sitAt(P, w = 1) {
+    const b = this.bones; if (!b?.Hips) return;
+    b.LeftUpLeg.getWorldPosition(oA); b.RightUpLeg.getWorldPosition(oB); oA.sub(oB).normalize(); this.pivot.getWorldQuaternion(oQ0); oB.set(1, 0, 0).applyQuaternion(oQ0); // l'animation d'attente a le bassin de travers : hanches remises d'équerre
+    oQ1.setFromUnitVectors(oA, oB); oQ2.identity().slerp(oQ1, w); const Q = hQ2.copy(oQ2), spin = b.Spine.getWorldQuaternion(hQg);
+    worldQuat(b.Hips, oQ1).premultiply(Q); worldQuat(b.Hips.parent, oQ0).invert(); b.Hips.quaternion.copy(oQ0.multiply(oQ1)); b.Hips.updateMatrixWorld(true);
+    b.Spine.quaternion.copy(worldQuat(b.Hips, oQ0).invert().multiply(spin)); b.Hips.updateMatrixWorld(true);
+    b.Hips.getWorldPosition(oA); oB.copy(P); this.root.worldToLocal(oA); this.root.worldToLocal(oB); this.pivot.position.addScaledVector(oB.sub(oA), w); this.pivot.updateMatrixWorld(true);
+  }
+  /** Plante du pied posée au point P (milieu de la semelle), pointe vers F, semelle selon U, genou vers H. */
+  footTo(side, P, F, U, H, w = 1) {
+    const b = this.bones, up = b?.[side + "UpLeg"], knee = b?.[side + "Leg"], foot = b?.[side + "Foot"], toe = b?.[side + "ToeBase"]; if (!up || !knee || !foot || w <= 0) return;
+    const [L1, L2] = this.legLen; ikT.copy(P).addScaledVector(F, -0.075).addScaledVector(U, SOLE); if (w < 1) ikT.lerp(foot.getWorldPosition(oA), 1 - w); // cheville
+    up.getWorldPosition(ikHip); aD.subVectors(ikT, ikHip); const d = Math.min(aD.length(), (L1 + L2) * 0.999), a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - a * a)); aD.normalize();
+    aH.copy(H).addScaledVector(aD, -H.dot(aD)).normalize(); aE.copy(ikHip).addScaledVector(aD, a).addScaledVector(aH, h); aT.copy(ikT);
+    if (w < 1) aE.lerp(knee.getWorldPosition(oA), (1 - w) * 0.5);
+    rawAim(up, knee, oB.subVectors(aE, ikHip).normalize()); knee.getWorldPosition(ikHip); rawAim(knee, foot, oB.subVectors(aT, ikHip).normalize());
+    this.levelFoot(side, F, U, w);
+  }
+  /** Pied à plat : cheville → pointe selon F, sans vriller la jambe. */
+  levelFoot(side, F, U, w = 1) {
+    const foot = this.bones[side + "Foot"], toe = this.bones[side + "ToeBase"]; if (!foot || !toe) return;
+    hQ2.copy(foot.quaternion); foot.getWorldPosition(oA); toe.getWorldPosition(oB); oB.sub(oA).normalize(); const dn = -Math.min(0.95, (SOLE - 0.014) / FOOT_L);
+    rawAim(foot, toe, aT.copy(F).multiplyScalar(Math.sqrt(1 - dn * dn)).addScaledVector(U, dn).normalize());
+    if (w < 1) { hQ2.slerp(foot.quaternion, w); foot.quaternion.copy(hQ2); foot.updateMatrixWorld(true); }
+  }
+  soleAt(side, out, U) { const b = this.bones; b[side + "Foot"].getWorldPosition(oA); b[side + "ToeBase"].getWorldPosition(oB); oB.sub(oA); oB.addScaledVector(U, -oB.dot(U)).normalize(); return out.copy(oA).addScaledVector(U, -SOLE).addScaledVector(oB, 0.075); }
+  /** Emotes debout : aucun pied sous le sol (les poses qui baissent le bassin l'y enfonçaient), semelles à plat au contact. */
+  groundFeet() {
+    const b = this.bones, U = groundU.set(0, 1, 0);
+    for (const side of ["Right", "Left"]) {
+      const foot = b[side + "Foot"], toe = b[side + "ToeBase"]; if (!foot || !toe) continue;
+      this.root.worldToLocal(foot.getWorldPosition(gA)); this.root.worldToLocal(toe.getWorldPosition(gB)); if (Math.min(gA.y - SOLE, gB.y - 0.014) > 0.004) continue;
+      gF.subVectors(gB, gA); gF.y = 0; if (gF.length() < 0.05) { this.root.worldToLocal(b[side + "Leg"].getWorldPosition(gH)); gF.subVectors(gA, gH); gF.y = 0; } gF.normalize(); this.root.getWorldQuaternion(gQ); gF.applyQuaternion(gQ);
+      if (gA.y < SOLE) { // cheville remontée, genou plié davantage dans son plan
+        gA.y = SOLE; b[side + "UpLeg"].getWorldPosition(gB); b[side + "Leg"].getWorldPosition(gH).sub(gB); this.root.localToWorld(gA); gH.addScaledVector(gC.copy(gF), 0.05);
+        this.footTo(side, gA.addScaledVector(U, -SOLE).addScaledVector(gF, 0.075), gF, U, gH, 1);
+      } else this.levelFoot(side, gF, U, 1);
+    }
+  }
+  /** Mains posées par une emote : pose.hands = { R: { p, f, n, k, curl, at } } (at : "head" = repère de la tête, sinon personnage). */
+  placeHands(hands) {
+    for (const s in hands) {
+      const h = hands[s], at = h.at === "head" ? this.bones.Head : this.root; if (!(h.k > 0)) continue; at.updateWorldMatrix(true, false);
+      const e = at === this.root ? 1 : 1 / (at.getWorldScale(gB).x || 1); at.localToWorld(gA.set(h.p[0] * e, h.p[1] * e, h.p[2] * e)); at.getWorldQuaternion(gQ);
+      gF.set(...h.f).normalize().applyQuaternion(gQ); gH.set(...h.n).applyQuaternion(gQ); gH.addScaledVector(gF, -gH.dot(gF)).normalize();
+      this.handTo(s === "R" ? "Right" : "Left", gA, gF, gH, h.curl ? CURL[h.curl] : null, h.k);
+    }
   }
   /** Tourne la main pour que ses doigts pointent selon F et que l'axe index→auriculaire suive S. */
   orientHand(side, F, S) {

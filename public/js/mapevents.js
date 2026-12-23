@@ -2,13 +2,18 @@
 // Un avion de ligne décolle au ras de l'aéroport, le train traverse un tunnel, une pluie de météores tombe sur la Lune,
 // la sirène de la centrale retentit, la torchère de la plateforme s'emballe, le cargo du port sonne, le centre
 // commercial passe une annonce, un hélicoptère survole la ville, des oiseaux traversent la campagne.
-// Purement visuel et sonore : rien ne touche les joueurs, rien ne bloque. Le serveur choisit le moment et une graine
+// Purement visuel et sonore : rien ne touche les joueurs, rien ne bloque. Seul l'hélicoptère peut être abattu (le serveur
+// valide les tirs, voir src/heli.js) : il s'écrase hors de la carte dans un énorme champignon. Le serveur choisit le moment et une graine
 // (tout le monde voit le même trajet) ; chaque événement construit ses objets, les anime puis les libère.
 // Jamais de lumière ajoutée en cours de partie (elle ferait recompiler tous les shaders) : feux et lampes sont des
 // matières lumineuses.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { setExtraDark } from "./power.js";
+import { packSurface, surfaceMat } from "./surface.js";
+import { settings } from "./settings.js";
+import { Nuke, farMaterial } from "./nuke.js";
+import HELI from "../../shared/heli.js";
 
 const seeded = s => () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
 const MAT = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.25, ...o });
@@ -61,13 +66,13 @@ function heliModel() {
     { geo: box(2.4, 0.22, 2.56, 0.2, -0.1, 0), mat: white }, { geo: box(0.4, 0.45, 0.4, 0.2, 1.3, 0), mat: dark },
   ];
   for (const z of [-0.85, 0.85]) { parts.push({ geo: box(3.4, 0.08, 0.09, 0.3, -1.45, z), mat: dark }); for (const x of [-0.6, 1.2]) parts.push({ geo: box(0.06, 0.55, 0.06, x, -1.18, z * 0.92), mat: dark }); }
-  const g = assemble(parts);
-  const rotor = new THREE.Group(); rotor.position.set(0.2, 1.58, 0);
-  for (const ry of [0, Math.PI / 2]) { const b = new THREE.Mesh(box(11, 0.05, 0.3, 0, 0, 0), dark); b.rotation.y = ry; b.castShadow = true; rotor.add(b); }
+  // tout dans la matière commune du jeu : un dessin pour la carlingue, un par rotor
+  const g = new THREE.Group(), solid = [], one = list => { const geos = list.map(({ geo, mat }) => { const x = geo.index ? geo.toNonIndexed() : geo; packSurface(x, mat); return x; }), m = new THREE.Mesh(mergeGeometries(geos, false), surfaceMat); m.castShadow = true; solid.push(m); return m; };
+  const rotor = new THREE.Group(), tail = new THREE.Group(); rotor.position.set(0.2, 1.58, 0); tail.position.set(-6.3, 1.0, 0.16);
+  rotor.add(one([{ geo: box(11, 0.05, 0.3, 0, 0, 0), mat: dark }, { geo: box(0.3, 0.05, 11, 0, 0, 0), mat: dark }])); tail.add(one([{ geo: box(0.06, 1.6, 0.16, 0, 0, 0), mat: dark }]));
   const blur = new THREE.Mesh(new THREE.CircleGeometry(5.5, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x15181b, transparent: true, opacity: 0.13, depthWrite: false })); rotor.add(blur);
-  const tail = new THREE.Group(); tail.position.set(-6.3, 1.0, 0.16); const tb = new THREE.Mesh(box(0.06, 1.6, 0.16, 0, 0, 0), dark); tail.add(tb);
-  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), GLOW(0xff3030)); beacon.position.set(-0.2, -1.0, 0); g.add(rotor, tail, beacon);
-  return { g, rotor, tail, beacon };
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), GLOW(0xff3030)); beacon.position.set(-0.2, -1.0, 0); g.add(one(parts), rotor, tail, beacon);
+  return { g, rotor, tail, beacon, blur, solid, dispose() { g.removeFromParent(); g.traverse(o => { o.geometry?.dispose(); if (o.material && o.material !== surfaceMat) o.material.dispose(); }); } };
 }
 function birdFlock(r, n, color, size) {
   const v = new Float32Array([0.16, 0, 0, -0.12, 0, 0, -0.04, 0.14, 0.62, 0.16, 0, 0, -0.04, 0.14, -0.62, -0.12, 0, 0].map(x => x * size));
@@ -91,15 +96,49 @@ const EVENTS = {
       P.g.position.copy(p); P.g.rotation.set(Math.sin(t * 0.7) * 0.03, -C.a, pitch, "YZX"); P.strobe.visible = t % 1.1 < 0.08; return t < C.dur; },
       dispose() { freeGroup(P.g); } };
   },
-  /** Hélicoptère : traverse la carte à 34 m, nez baissé, rotor qui tourne. */
-  heli(ctx, r) {
-    const H = heliModel(), C = crossing(r, ctx.map.half, () => 34, 26, 260, 260); ctx.scene.add(H.g);
-    const pathAt = (t, out) => { C.at(t, out); out.y = 34 + Math.sin(t * 0.8) * 0.8; return out; }, near = closest(pathAt, C.dur, ctx.listener());
-    ctx.sound("heliFly", near.at, { peak: near.tc, dur: C.dur, vol: Math.max(0.12, Math.min(0.9, 1.05 - near.dc / 200)) });
-    let t = 0; const p = new THREE.Vector3();
-    return { update(dt) { t += dt; pathAt(t, p); H.g.position.copy(p); H.g.rotation.set(Math.sin(t * 0.5) * 0.06, -C.a, -0.12, "YZX");
-      H.rotor.rotation.y += dt * 26; H.tail.rotation.z += dt * 40; H.beacon.visible = t % 1 < 0.12; return t < C.dur; },
-      dispose() { freeGroup(H.g); } };
+  /** Hélicoptère : traverse la carte à 34 m, nez baissé. Touché, il fume ; abattu, il part en vrille et s'écrase au loin.
+   *  Tout se calcule à partir de l'horloge de l'événement (shared/heli.js) : même image chez tous au même moment. */
+  heli(ctx, _r, seed, m0 = {}) {
+    const H = heliModel(), F = HELI.flight(seed, ctx.map.half), N = new Nuke(ctx.scene), far = farMaterial(surfaceMat), P = {}, p = new THREE.Vector3(), L = ctx.listener();
+    let t0 = performance.now() - (m0.t || 0) * 1000, hp = m0.h ?? 1, D = null, boom = false, puffT = 0, spin = 26, snd = null, tail = null;
+    const clock = () => (performance.now() - t0) / 1000, place = t => { HELI.poseAt(F, D, t, P); H.g.position.set(P.x, P.y, P.z); H.g.rotation.set(P.roll, P.yaw, P.pitch, "YZX"); };
+    ctx.scene.add(H.g); place(clock());
+    // shaders de la chute et du champignon compilés dès son arrivée, pendant qu'il approche : pas d'image figée ensuite
+    const warm = new THREE.Group(); warm.add(new THREE.Mesh(H.solid[0].geometry, far)); warm.children[0].castShadow = false; ctx.compile?.(warm); ctx.compile?.(N.group);
+    const near = closest((t, out) => { HELI.cruise(F, t, P); return out.set(P.x, P.y, P.z); }, F.dur, L), now0 = clock();
+    if (m0.d == null && now0 < F.dur - 1) snd = ctx.sound("heliFly", near.at, { peak: near.tc - now0, dur: F.dur - now0, vol: Math.max(0.12, Math.min(0.9, 1.05 - near.dc / 200)) });
+    const fall = at => { if (D) return; D = HELI.fallOf(F, at); hp = 0; for (const o of H.solid) o.material = far; H.blur.visible = false; snd?.stop(0.25); snd = null; tail = H.tail;
+      const left = D.t + D.dur - clock(); place(clock()); if (left > 0.6) snd = ctx.sound("heliFall", H.g.position, { dur: left, vol: Math.max(0.35, Math.min(1, 1.2 - H.g.position.distanceTo(L) / 220)) }); };
+    if (m0.d != null) fall(m0.d);
+    const explode = T => { boom = true; H.g.visible = false; snd?.stop(0.08); const at = new THREE.Vector3(D.x, 0, D.z), d = at.distanceTo(ctx.listener()); N.explode(at);
+      if (T < 1) snd = ctx.sound("nuke", at, { delay: Math.min(1.5, d / 340), vol: Math.max(0.55, 1.15 - d / 600) }); return at; };
+    let hitWave = false;
+    return { seed,
+      /** Message « heli » du serveur : balle encaissée (h : solidité restante), ou état complet à l'arrivée. */
+      msg(m) {
+        if (m.t != null) t0 = performance.now() - m.t * 1000;
+        if (m.h != null) hp = m.h;
+        if (m.p) { H.g.updateMatrixWorld(); const at = H.g.localToWorld(new THREE.Vector3(...m.p)); ctx.hit?.(at, m); }
+        if (m.d != null && !D) { if (m.t == null) t0 = performance.now() - m.d * 1000; fall(m.d); if (m.n) ctx.downed?.(m.n); }
+      },
+      update(dt) { const t = clock();
+        if (!D) { if (t >= F.dur) return false; }
+        const T = D ? t - D.t - D.dur : -1;
+        if (T >= HELI.NUKE_TIME) return false;
+        if (!boom) { place(t);
+          if (D) spin += (7 - spin) * Math.min(1, dt * 0.5);
+          H.rotor.rotation.y += dt * spin; H.beacon.visible = t % (D ? 0.3 : 1) < 0.12;
+          H.tail.rotation.z += dt * 40; if (tail && t > D.t + 0.25) { tail.visible = false; tail = null; } // rotor de queue arraché
+          puffT -= dt; const bad = D ? 1 : Math.max(0, (0.8 - hp) / 0.8);
+          if (bad > 0 && puffT <= 0) { puffT = D ? 0.075 : 0.13 - 0.05 * bad; H.g.updateMatrixWorld(); H.g.localToWorld(p.set(D ? -4.6 : -0.6, 1.1, 0));
+            N.puff(t, p, D ? 1.9 + Math.random() * 1.3 : 0.6 + 0.62 * bad, D ? 3 : 1.4 + 1.6 * bad); }
+          if (T >= 0) explode(T);
+        }
+        N.update(t, T, ctx.listener());
+        if (boom) { ctx.flash?.(2.6 * Math.exp(-T / 0.2) + 0.3 * Math.exp(-T / 1.4)); // éclair : exposition de l'image, aucune lumière ajoutée
+          const w = T - Math.min(1.5, N.at.distanceTo(ctx.listener()) / 340); if (w > 0 && w < 3) { ctx.shake?.(hitWave ? 0.42 * (1 - w / 3) : 0.95); hitWave = true; } } // le souffle arrive avec le son
+        return true; },
+      dispose() { snd?.stop(); H.dispose(); N.dispose(); far.dispose(); ctx.flash?.(0); } };
   },
   /** Vol d'oiseaux (ou de mouettes) en V, battements d'ailes et vol plané. */
   birds(ctx, r, gulls = false) {
@@ -207,18 +246,27 @@ const EVENTS = {
   pa(ctx, r) {
     const MSG = ["Le propriétaire d'une trottinette rouge est attendu à l'accueil.", "Le centre commercial fermera ses portes dans quinze minutes.", "Promotion au rayon high-tech : moins 50 % sur les grille-pains connectés.",
       "Un petit garçon prénommé Kévin attend ses parents près de la fontaine.", "Rappel : il est interdit de courir avec des fusées dans les allées.", "Le stand de crêpes vous offre la deuxième crêpe… à moitié prix."];
-    ctx.sound("chime", null, { vol: 0.5 }); setTimeout(() => ctx.notice("📢 " + MSG[Math.floor(r() * MSG.length)], "#9fd0ff"), 900);
-    return { update() { return false; }, dispose() {} };
+    ctx.sound("chime", null, { vol: 0.5 }); let t = 0, said = false;
+    return { update(dt) { t += dt; if (!said && t > 0.9) { said = true; ctx.notice("📢 " + MSG[Math.floor(r() * MSG.length)], "#9fd0ff"); } return t < 3; }, dispose() {} };
   },
 };
 
-/** Événements de la carte en cours : start(kind, seed) au signal du serveur, update(dt) à chaque image. */
+/** Événements de la carte en cours : start(kind, seed, état) au signal du serveur, update(dt) à chaque image. */
 export class MapEvents {
   constructor(ctx) { this.ctx = ctx; this.live = []; }
-  start(kind, seed) {
+  /** m : message complet du serveur (hélicoptère déjà en route pour qui arrive en cours de partie). */
+  start(kind, seed, m) {
     const make = EVENTS[kind]; if (!make) return;
-    try { const ev = make(this.ctx, seeded((seed >>> 0) || 1)); if (ev) this.live.push(ev); } catch (e) { console.warn("événement de carte", kind, e); }
+    const same = kind === "heli" && this.live.find(e => e.seed === seed); if (same) { same.msg(m || {}); return; } // recalage à l'arrivée
+    // chaque événement garde ses sons : interrompu (partie quittée, réglage coupé), il les emporte avec lui
+    const snds = [], ctx = Object.assign(Object.create(this.ctx), { sound: (...a) => { const h = this.ctx.sound(...a); if (h) snds.push(h); return h; } });
+    try { const ev = make(ctx, seeded((seed >>> 0) || 1), seed, m); if (ev) { ev.snds = snds; this.live.push(ev); } } catch (e) { console.warn("événement de carte", kind, e); for (const h of snds) h.stop(); }
   }
-  update(dt) { for (let i = this.live.length - 1; i >= 0; i--) { const ev = this.live[i]; if (!ev.update(dt)) { ev.dispose(); this.live.splice(i, 1); } } }
-  dispose() { for (const ev of this.live) ev.dispose(); this.live = []; }
+  /** Nouvelles de l'hélicoptère : touché, abattu. */
+  heli(m) { this.live.find(e => e.seed === m.s && e.msg)?.msg(m); }
+  update(dt) {
+    if (settings.mapEvents === false && this.live.length) return this.dispose();
+    for (let i = this.live.length - 1; i >= 0; i--) { const ev = this.live[i]; if (!ev.update(dt)) { ev.dispose(); this.live.splice(i, 1); } }
+  }
+  dispose() { for (const ev of this.live) { for (const h of ev.snds) h.stop(0.15); ev.dispose(); } this.live = []; }
 }
