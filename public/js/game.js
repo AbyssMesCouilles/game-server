@@ -22,6 +22,7 @@ import { net } from "./net.js";
 import { HordeView, KILL_ICON } from "./dch.js";
 import { DeployView } from "./deploys.js";
 import { CombatFx } from "./combatfx.js";
+import MX from "../../shared/modes.js";
 
 // Déplacements plus nerveux : accélération franche au sol, vrai contrôle en l'air
 const RADIUS = 0.35, HEIGHT = 1.8, CROUCH_HEIGHT = 1.25, STEP = 0.4, GRAVITY = 22, JUMP_V = 7.4;
@@ -196,7 +197,7 @@ export class PlaygroundGame {
     room.onMessage("roundWon", m => { const mine = this.myTeam() === m.winner; this.banner(mine ? "MANCHE GAGNÉE" : "MANCHE PERDUE", `${m.scoreA} – ${m.scoreB}`, 3500); audio.play(mine ? "unlock" : "back"); });
     room.onMessage("match", m => { const mine = this.myTeam() === m.winner, spec = this.room.state.players.get(this.sid)?.spec;
       this.banner(spec ? (m.winner === 0 ? "VICTOIRE DES BLEUS" : "VICTOIRE DES ROUGES") : mine ? "VICTOIRE" : "DÉFAITE", `${m.scoreA} – ${m.scoreB} · retour au salon dans 8 s`, 8000); audio.play(mine ? "kill" : "death");
-      setTimeout(() => this.onMatchEnd?.(), 8000); });
+      clearTimeout(this.endT); this.endT = setTimeout(() => this.onMatchEnd?.(), 8000); });
     room.onMessage("fire", m => { const at = new THREE.Vector3(m.x, m.y, m.z); this.fx.firePatch(at, m.r, m.t); audio.play("burn", this.spatial(at)); audio.play("propBreak", this.spatial(at)); });
     room.onMessage("vestBreak", m => {
       const r = m.sid === this.sid ? null : this.remotes.get(m.sid), pos = r ? r.char.root.position : this.pos;
@@ -213,6 +214,13 @@ export class PlaygroundGame {
     room.onMessage("parryfx", m => this.remotes.get(m.sid)?.char.parryPose?.());
     room.onMessage("kickfx", m => { const r = this.remotes.get(m.sid); if (!r) return; r.char.kick?.(); audio.play("swing", { ...this.spatial(r.char.root.position), w: "bat" }); });
     room.onMessage("airdrop", m => this.cfx?.airdrop(m));
+    room.onMessage("gg", m => this.onGG(m));
+    room.onMessage("ffa", m => this.onFfaEnd(m));
+    room.onMessage("lava", m => {
+      if (m.surge) { this.banner("🌋 LA LAVE MONTE ENCORE", "Plus aucun abri ne tiendra : grimpe le plus haut possible !", 4200, "start"); audio.play("rumble"); this.addTrauma(0.25); }
+      else if (m.hold) this.notice(`🌋 La lave se stabilise… pour ${Math.round(m.hold / 1000)} s seulement`, "#ffb84a");
+      else { this.banner("🌋 LE SOL EST DE LA LAVE", `La lave commence à monter dans ${Math.round(m.in / 1000)} s : trouve de la hauteur !`, 4200); audio.play("notify"); }
+    });
     room.onMessage("healed", m => {
       if (m.sid === this.sid) audio.play("healed");
       else { const r = this.remotes.get(m.sid); if (r) audio.play("healed", this.spatial(r.char.root.position)); }
@@ -472,7 +480,10 @@ export class PlaygroundGame {
       this.dead = true; this.climb = this.mantle = null; this.crouching = false; this.closeWheel(false); this.cancelHeal(true);
       audio.play("death");
       this.killerSid = [...this.room.state.players.entries()].find(([, p]) => p.name === m.killer)?.[0] || null;
-      if (this.room.state.mode !== "playground") { this.dom.deathText.textContent = `Éliminé par ${m.killer} — tu le regardes jusqu'à la fin de la manche (clic : changer de joueur)`; } else
+      const md = this.room.state.mode;
+      if (md === "escalade") this.dom.deathText.textContent = m.self ? "Tu t'es éliminé tout seul — réapparition dans 2 s" : `Éliminé par ${m.killer} — réapparition dans 2 s`;
+      else if (md === "lava") this.dom.deathText.textContent = m.weapon === "lava" ? "Tu as fondu dans la lave — tu regardes les survivants (clic : changer de joueur)" : `Éliminé par ${m.killer} — tu regardes les survivants (clic : changer de joueur)`;
+      else if (md !== "playground") { this.dom.deathText.textContent = `Éliminé par ${m.killer} — tu le regardes jusqu'à la fin de la manche (clic : changer de joueur)`; } else
       this.dom.deathText.textContent = m.weapon === "respawn" ? "Réapparition…" : m.self ? "Tu t'es fait exploser — réapparition dans 3 s" : `Éliminé par ${m.killer} — réapparition dans 3 s`;
       this.dom.death.classList.remove("hidden");
       this.startRagdoll(this.me, imp.add(this.vel.clone().multiplyScalar(0.5)));
@@ -975,7 +986,7 @@ export class PlaygroundGame {
   }
   // ---------------- Modes compétitifs ----------------
   myTeam() { return this.room.state.players.get(this.sid)?.team ?? -1; }
-  isSpectating() { const me = this.room.state.players.get(this.sid); return this.room.state.mode !== "playground" && (me?.spec || (this.dead && this.deadT > 1.5)); }
+  isSpectating() { const st = this.room.state, me = st.players.get(this.sid); return st.mode !== "playground" && (me?.spec || (this.dead && this.deadT > 1.5 && st.mode !== "escalade")); } // escalade : on réapparaît en 2 s
   /** Joueur suivi par la caméra : celui qui t'a tué, sinon un coéquipier vivant, sinon n'importe qui ; clic pour changer. */
   spectateTarget() {
     if (!this.isSpectating()) return null;
@@ -983,18 +994,63 @@ export class PlaygroundGame {
     if (!live.length) return null;
     const mine = this.myTeam(), sorted = live.sort(([a], [b]) => (a === this.killerSid ? -1 : b === this.killerSid ? 1 : 0) || ((this.room.state.players.get(a).team === mine ? 0 : 1) - (this.room.state.players.get(b).team === mine ? 0 : 1)));
     const [sid, r] = sorted[(this.specIdx || 0) % sorted.length];
-    const p = this.room.state.players.get(sid), txt = this.horde ? `👁 Tu regardes ${p.name} — tu reviens à la fin de la vague (clic : changer)` : `👁 Tu regardes ${p.name} ${p.team === 0 ? "(bleus)" : "(rouges)"} — clic pour changer`;
+    const p = this.room.state.players.get(sid), txt = this.horde ? `👁 Tu regardes ${p.name} — tu reviens à la fin de la vague (clic : changer)` : MX.FFA.has(this.room.state.mode) ? `👁 Tu regardes ${p.name} — clic pour changer` : `👁 Tu regardes ${p.name} ${p.team === 0 ? "(bleus)" : "(rouges)"} — clic pour changer`;
     if (this.dom.specHud._t !== txt) { this.dom.specHud._t = txt; this.dom.specHud.textContent = txt; }
     return r;
   }
   banner(title, sub, ms, phase = "") { const el = this.dom.banner; el.dataset.phase = phase; el.innerHTML = `${title}<small>${sub || ""}</small>`; el.classList.remove("hidden"); clearTimeout(this.bannerT); this.bannerT = setTimeout(() => el.classList.add("hidden"), ms); }
-  updateModeHud() {
+  /** Escalade d'armes : arme suivante (moi), progression des autres, humiliation. */
+  onGG(m) {
+    const me = m.sid === this.sid, p = this.room.state.players.get(m.sid), name = p?.name || "?", W = S.def(MX.GG[m.tier]);
+    if (m.down) { if (me) { this.notice(`🍳 Humilié par ${m.by} : tu redescends à l'arme ${m.tier + 1}`, "#ff8a5a"); audio.play("back"); } else this.notice(`🍳 ${name} redescend à l'arme ${m.tier + 1}`, "#c8a08a"); return; }
+    if (me) { this.banner(m.tier === MX.GG.length - 1 ? "DERNIÈRE ARME !" : `ARME ${m.tier + 1} / ${MX.GG.length}`, `${W?.name || m.kind}${m.tier === MX.GG.length - 1 ? " — une élimination à la poêle pour gagner" : ""}`, 1600, "start"); audio.play("levelup", { vol: 0.6 }); }
+    else if (m.tier >= MX.GG.length - 3) this.notice(`⚠️ ${name} est à l'arme ${m.tier + 1} / ${MX.GG.length} (${W?.name || ""})`, "#ffb84a");
+  }
+  /** Fin d'une partie chacun pour soi (Escalade, lave) : vainqueur, classement, retour au salon. */
+  onFfaEnd(m) {
+    const me = m.sid === this.sid, el = this.dom.ffaEnd ||= document.body.appendChild(Object.assign(document.createElement("div"), { className: "ffa-end hidden" }));
+    const esc = s => String(s).replace(/[<>&"]/g, ""), dur = s => s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s` : `${s} s`, board = m.board || [], solo = m.mode === "lava" && board.length === 1;
+    const rows = board.map((r, i) => `<tr class="${r.name === this.room.state.players.get(this.sid)?.name ? "me" : ""}"><td>${i + 1}</td><td>${esc(r.name)}</td><td>${m.mode === "escalade" ? `arme ${r.gg + 1} / ${MX.GG.length} · ${r.kills} élim.` : r.alive ? "survivant" : `tenu ${dur(r.secs)}`}</td></tr>`).join("");
+    const title = solo ? `TU AS TENU ${dur(board[0].secs)}` : me ? (m.forfeit ? "VICTOIRE PAR FORFAIT" : "VICTOIRE !") : m.winner ? `${esc(m.winner)} GAGNE` : "TOUT LE MONDE A FONDU";
+    el.innerHTML = `<div class="ffa-card ${me && !m.forfeit ? "won" : ""}"><div class="ffa-kick">${m.mode === "escalade" ? "ESCALADE D'ARMES" : "LE SOL EST DE LA LAVE"}</div><h2>${title}</h2>${solo ? "" : `<table>${rows}</table>`}<div class="muted">${m.forfeit ? "Les autres joueurs sont partis : pas de récompense. " : ""}Retour au salon dans quelques secondes…</div></div>`;
+    el.classList.remove("hidden"); audio.play(me ? "unlock" : "back"); if (me) this.addTrauma(0.3);
+    clearTimeout(this.endT); this.endT = setTimeout(() => { el.classList.add("hidden"); this.onMatchEnd?.(); }, 9000);
+  }
+  /** Lave : surface qui monte, lueur, braises. */
+  updateLava(dt) {
+    const st = this.room.state; if (st.mode !== "lava") return;
+    if (!this.lavaMesh) {
+      const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");
+      g.fillStyle = "#c81e0a"; g.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 140; i++) { const x = Math.random() * 256, y = Math.random() * 256, r = 6 + Math.random() * 26, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, Math.random() < 0.5 ? "rgba(255,220,90,0.95)" : "rgba(255,140,30,0.9)"); gr.addColorStop(1, "rgba(200,30,10,0)"); g.fillStyle = gr; for (const [dx, dy] of [[0, 0], [256, 0], [-256, 0], [0, 256], [0, -256]]) { g.save(); g.translate(dx, dy); g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); } }
+      for (let i = 0; i < 40; i++) { g.strokeStyle = "rgba(60,8,4,0.55)"; g.lineWidth = 2 + Math.random() * 3; g.beginPath(); let x = Math.random() * 256, y = Math.random() * 256; g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (Math.random() - 0.5) * 40; y += (Math.random() - 0.5) * 40; g.lineTo(x, y); } g.stroke(); } // croûtes sombres
+      const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; const half = (this.world?.map?.half || 60) + 30; tex.repeat.set(half / 6, half / 6);
+      this.lavaMesh = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, half * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, color: 0xffffff }));
+      this.lavaMesh.renderOrder = -1; this.scene.add(this.lavaMesh); this.lavaY = st.lava;
+    }
+    this.lavaY += (st.lava - this.lavaY) * Math.min(1, dt * 2); const m = this.lavaMesh, t = performance.now() / 1000;
+    m.position.y = this.lavaY; m.visible = this.lavaY > -0.29; m.material.map.offset.set(t * 0.012, t * 0.008); m.material.color.setScalar(0.85 + 0.15 * Math.sin(t * 1.3));
+    this.emberT = (this.emberT || 0) - dt;
+    if (m.visible && this.emberT <= 0) { this.emberT = 0.08; const a = Math.random() * Math.PI * 2, r = 3 + Math.random() * 14; this.fx.sparks(new THREE.Vector3(this.pos.x + Math.cos(a) * r, this.lavaY + 0.1, this.pos.z + Math.sin(a) * r), 2, 0xffa040, 2.5); }
+    if (!this.dead && this.pos.y < this.lavaY + 0.4 && m.visible) { this.lavaSnd = (this.lavaSnd || 0) - dt; if (this.lavaSnd <= 0) { this.lavaSnd = 0.6; audio.play("burn", { vol: 0.35 }); } }
+  }
+  updateModeHud(dt = 1 / 60) {
     const st = this.room.state, comp = st.mode !== "playground", d = this.dom, dch = st.mode === "decharge";
     d.modeHud.classList.toggle("hidden", !comp || dch); if (!comp) return;
+    if (MX.FFA.has(st.mode)) { // chacun pour soi
+      const me = st.players.get(this.sid); let txt;
+      if (st.mode === "escalade") { let lead = null, n = 0; st.players.forEach(p => { if (p.spec) return; n++; if (!lead || p.gg > lead.gg) lead = p; }); const tie = lead && me && lead !== me && lead.gg === me.gg; txt = `${me ? me.gg + 1 : 1}|/${MX.GG.length}|ESCALADE · ${S.def(MX.GG[me?.gg || 0])?.name || ""}${n < 2 ? " · en attente d'adversaires" : lead === me || tie ? " · TU MÈNES" : lead ? ` · meneur : ${lead.name} (${lead.gg + 1})` : ""}`; }
+      else { let alive = 0; st.players.forEach(p => { if (!p.spec && !p.dead) alive++; }); txt = `🌋||${st.lava > -0.29 ? `LAVE ${Math.max(0, st.lava).toFixed(1).replace(".", ",")} m` : "LA LAVE VA MONTER"} · ${alive} survivant${alive > 1 ? "s" : ""}`; }
+      if (d.modeHud._t !== txt) { d.modeHud._t = txt; d.modeHud.classList.add("ffa"); const [a, b, mid] = txt.split("|"); d.mhA.textContent = a; d.mhB.textContent = b; d.mhMid.textContent = mid; }
+      this.deadT = this.dead ? (this.deadT || 0) + dt : 0;
+      const spec = this.isSpectating(); d.specHud.classList.toggle("hidden", !spec);
+      if (me?.spec) { this.me.root.visible = false; d.death.classList.add("hidden"); }
+      return;
+    }
     const mine = this.myTeam(), txt = `${st.scoreA}|${st.scoreB}|${st.round}|${st.phase}|${mine}`;
-    if (!dch && d.modeHud._t !== txt) { d.modeHud._t = txt; d.mhA.textContent = st.scoreA; d.mhB.textContent = st.scoreB;
+    if (!dch && d.modeHud._t !== txt) { d.modeHud._t = txt; d.modeHud.classList.remove("ffa"); d.mhA.textContent = st.scoreA; d.mhB.textContent = st.scoreB;
       d.mhMid.textContent = st.phase === "waiting" ? "EN ATTENTE DES JOUEURS" : `${{ "1v1": "1 VS 1", "2v2": "2 VS 2", "1v2": "1 VS 2" }[st.mode]} · MANCHE ${st.round} · ${st.toWin} POUR GAGNER${mine >= 0 ? ` · TU ES ${mine === 0 ? "BLEU" : "ROUGE"}` : " · SPECTATEUR"}`; }
-    if (this.dead) this.deadT = (this.deadT || 0) + 1 / 60; else this.deadT = 0;
+    this.deadT = this.dead ? (this.deadT || 0) + dt : 0;
     const spec = this.isSpectating(); d.specHud.classList.toggle("hidden", !spec);
     const meSpec = this.room.state.players.get(this.sid)?.spec; if (meSpec) { this.me.root.visible = false; d.death.classList.add("hidden"); }
   }
@@ -1150,7 +1206,7 @@ export class PlaygroundGame {
     for (const r of this.remotes.values()) if (r.jetT > 0) { r.jetT -= dt; if (r.char.root.visible && emitParticles) this.fx.jetFlame(r.char.backWorld?.() || r.char.root.position.clone().setY(r.char.root.position.y + 1.2)); }
     if (!this.mantle && this.me.mantleInfo) this.me.mantleInfo = null;
     const B = this.room.state.bounds; if (B) { this.pos.x = clamp(this.pos.x, -B + 0.4, B - 0.4); this.pos.z = clamp(this.pos.z, -B + 0.4, B - 0.4); this.ensureBarrier(B); }
-    this.updateModeHud();
+    this.updateModeHud(dt); this.updateLava(dt);
     this.updateJetHud();
     this.world.update?.(dt, this.camera.position); // météo (pluie)
     // liquide versé dans la bouche (soi + joueurs visibles)
@@ -1692,9 +1748,10 @@ export class PlaygroundGame {
     this.addTrauma(0.06); if (!noNumber) this.damageNumber(at, amount, head, true);
   }
   dispose() {
-    clearTimeout(this.bannerT); this.dom.banner.classList.add("hidden");
+    clearTimeout(this.bannerT); clearTimeout(this.endT); this.dom.banner.classList.add("hidden");
     this.horde?.dispose(); this.horde = null;
-    this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; if (this.ghost) { this.ghost.removeFromParent(); this.ghost = null; }
+    this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null;
+    if (this.lavaMesh) { this.lavaMesh.removeFromParent(); this.lavaMesh.geometry.dispose(); this.lavaMesh.material.map.dispose(); this.lavaMesh.material.dispose(); this.lavaMesh = null; } this.dom.ffaEnd?.remove(); this.dom.ffaEnd = null; if (this.ghost) { this.ghost.removeFromParent(); this.ghost = null; }
     for (const el of this.mateEls?.values() || []) { clearTimeout(el._flash); el.remove(); }
     this.renderer.shadowMap.autoUpdate = true; // le lobby recalcule ses ombres normalement
     for (const [ev, fn] of Object.entries(this.handlers)) window.removeEventListener(ev, fn);

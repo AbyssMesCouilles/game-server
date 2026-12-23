@@ -23,6 +23,7 @@ import SK from "../../shared/skills.js";
 import PASS from "../../shared/pass.js";
 import PATCH from "../../shared/patchnotes.json";
 import DCH from "../../shared/decharge.js";
+import MX from "../../shared/modes.js";
 import { itemIcon, coatSwatchCss, makeItem } from "./items.js";
 import { LOADINGS, loadingArt, hasScene } from "./loadscreens.js";
 import { compileOffscreen, warmVariants } from "./warmup.js";
@@ -649,11 +650,13 @@ $("renameForm").onsubmit = e => {
 $("renameInput").addEventListener("keydown", e => { if (e.code !== "Escape") e.stopPropagation(); });
 // ---------- Modes de jeu (menu à part) ----------
 const MODE_INFO = { playground: ["PLAYGROUND", "Map libre avec tes amis invités. Pas d'objectif."], "1v1": ["1 VS 1", "Duel en manches sur une version réduite de la carte."], decharge: ["DÉCHARGE", "Survie aux zombies, seul ou jusqu'à 4."],
-  "2v2": ["2 VS 2", "Deux équipes, manches à élimination."], "1v2": ["1 VS 2", "Un contre deux : on vote qui joue seul."] };
+  "2v2": ["2 VS 2", "Deux équipes, manches à élimination."], "1v2": ["1 VS 2", "Un contre deux : on vote qui joue seul."],
+  escalade: ["ESCALADE D'ARMES", "Chacun pour soi : une élimination, une arme de plus. La dernière se joue à la Poêle à frire."], lava: ["LE SOL EST DE LA LAVE", "Événement des fêtes : la lave monte, grimpe toujours plus haut. Le dernier debout gagne."] };
 let compRounds = 5, compVariant = "";
 function renderMode() {
   const [t, d] = MODE_INFO[selectedMode] || MODE_INFO.playground; $("modeTitle").textContent = t; $("modeDesc").textContent = d;
-  const comp = selectedMode !== "playground", dch = selectedMode === "decharge"; show("pgOptions", !comp && (!party || party.leader === net.me?.id)); show("compOptions", comp && !dch); show("dchOptions", dch);
+  const comp = selectedMode !== "playground", dch = selectedMode === "decharge", ffa = MX.FFA.has(selectedMode); show("pgOptions", !comp && (!party || party.leader === net.me?.id)); show("compOptions", comp && !dch); show("dchOptions", dch);
+  $("roundsSeg").classList.toggle("hidden", ffa); $("roundsSeg").previousElementSibling?.classList.toggle("hidden", ffa); // pas de manches en chacun pour soi
   if (dch) { renderDchOptions(); preloadSelectedMap(); }
   $("roundsSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.r === compRounds));
   drawMapPreview(settings.pg.map || "conteneur", compVariant);
@@ -667,6 +670,7 @@ document.querySelectorAll(".mode-big").forEach(b => b.onclick = () => {
   if (b.dataset.mode === "morne") { audio.play("error"); b.classList.remove("nope"); void b.offsetWidth; b.classList.add("nope"); toast("Morne Story arrive en 2027. Encore un peu de patience…", "info", { timeout: 2600 }); return; }
   audio.play("click"); show("modesModal", false);
   if (b.dataset.mode === "decharge") { openDch(); return; } // le menu Décharge : niveaux, infini, classement
+  if (b.dataset.mode === "lava" && !MX.lavaOpen()) { audio.play("error"); toast("L'événement « Le sol est de la lave » est terminé.", "info"); return; }
   if (selectedMode === "decharge" && party?.leader === net.me?.id) net.social?.send("party:dsel", { off: true });
   selectedMode = b.dataset.mode; renderMode();
 });
@@ -798,7 +802,7 @@ function renderVote() {
   for (const m of Object.values(vote.maps)) counts[m] = (counts[m] || 0) + 1;
   $("voteTitle").textContent = `${MODE_INFO[vote.mode]?.[0] || vote.mode} — VOTE DE LA CARTE${canVote ? "" : " (spectateur)"}`;
   show("voteCancel", party?.leader === meId);
-  const cards = [{ id: "random", name: "Aléatoire", desc: "La carte est tirée au sort" }, ...mapList];
+  const cards = [{ id: "random", name: "Aléatoire", desc: "La carte est tirée au sort" }, ...mapList.filter(m => vote.mode !== "lava" || MX.LAVA.maps.includes(m.id))];
   $("voteMaps").innerHTML = cards.map(m => { const a = m.id === "random" ? ["🎲", "#4a3a8a", "#1a142a"] : MAP_ART[m.id] || ["🗺️", "#2a3340", "#151a20"];
     return `<button class="map-card ${mine === m.id ? "on" : ""}" data-vmap="${m.id}" ${canVote ? "" : "disabled"} style="--m1:${a[1]};--m2:${a[2]}"><i class="map-art">${a[0]}</i><b>${m.name}</b><span>${m.id === "random" ? m.desc : ""}</span>${counts[m.id] ? `<span class="vc">${counts[m.id]}</span>` : ""}</button>`; }).join("");
   show("voteSolo", vote.mode === "1v2");
@@ -1686,9 +1690,9 @@ async function enterGame(room) {
       if (done || performance.now() - t0 > 5000) { if (fence) gl.deleteSync(fence); game.warmSteps = 0; hideGameLoading(); } else setTimeout(wait, 16);
     }; setTimeout(wait, 16); }
   $("hudMap").textContent = "· " + (room.state.map === "decharge" ? "La Décharge" : mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
-  document.querySelector(".hud-mode").firstChild.textContent = room.state.mode === "decharge" ? "DÉCHARGE " : "PLAYGROUND ";
+  document.querySelector(".hud-mode").firstChild.textContent = { decharge: "DÉCHARGE ", escalade: "ESCALADE D'ARMES ", lava: "SOL DE LAVE ", "1v1": "1 VS 1 ", "2v2": "2 VS 2 ", "1v2": "1 VS 2 " }[room.state.mode] || "PLAYGROUND ";
   game.rtt = ping || 120; applyGraphics(); // niveaux détaillés (ombres, distance d'affichage…) appliqués à la carte
-  game.onMatchEnd = () => { if (game) leaveGame(); }; // fin de partie en mode : retour au salon
+  { const mine = game; game.onMatchEnd = () => { if (game && game === mine) leaveGame(); }; } // fin de partie en mode : retour au salon (jamais la partie suivante)
   game.portraitOf = skinPortrait; // portraits des coéquipiers (HUD)
   game.onInventory = open => { if (!open) lockPointer(20); syncInput(); };
   game.onProg = p => { if (!net.me) return; Object.assign(net.me, p); renderPin(); if (panelOpen()) renderEscPass(); }; // quêtes à jour pendant la partie

@@ -132,6 +132,12 @@ class AudioEngine {
       case "error":
         this.tone({ type: "square", f0: 220, dur: 0.09, vol: 0.06, dest });
         this.tone({ type: "square", f0: 175, dur: 0.14, vol: 0.06, dest, delay: 0.1 }); break;
+      case "rumble": { // grondement sourd (la lave remonte)
+        const rv = this.sfxReverb();
+        this.tone({ f0: 46, f1: 34, dur: 2.6, vol: 0.5, a: 0.5, dest }); this.tone({ type: "triangle", f0: 69, f1: 52, dur: 2.2, vol: 0.12, a: 0.4, dest: rv });
+        this.noise({ dur: 2.4, vol: 0.35, type: "lowpass", f0: 260, f1: 90, a: 0.6, dest }); this.noise({ dur: 1.6, vol: 0.08, type: "bandpass", f0: 900, f1: 300, q: 1.2, a: 0.3, dest: rv, delay: 0.3 });
+        break;
+      }
       case "notify":
         this.tone({ f0: 880, dur: 0.5, vol: 0.12, dest }); this.tone({ f0: 1318, dur: 0.6, vol: 0.1, dest, delay: 0.09 }); break;
       case "open": this.noise({ dur: 0.22, vol: 0.12, type: "bandpass", f0: 500, f1: 2600, q: 2, a: 0.05, dest }); break;

@@ -1,0 +1,21 @@
+// Modes chacun pour soi : Escalade d'armes et « Le sol est de la lave » (mode temporaire, événement des fêtes).
+// Fichier partagé : le serveur applique les règles, le jeu affiche les mêmes chiffres.
+
+/** Escalade d'armes : chaque élimination donne l'arme suivante ; la dernière se joue à la Poêle à frire. */
+const GG = ["pistol", "revolver", "smg", "uzi", "shotgun", "ar", "ak", "burst", "tacshotgun", "dmr", "lmg", "sniper_tac", "crossbow", "rpg", "chicken", "pan"];
+/** Une élimination au corps à corps fait redescendre la victime d'une arme. */
+const GG_HUMILIATE = new Set(["pan", "kick", "fists", "knife", "katana", "machete", "bat", "axe"]);
+
+/** Le sol est de la lave : la lave monte lentement, il faut grimper toujours plus haut. Le dernier debout gagne. */
+const LAVA = {
+  until: Date.UTC(2027, 0, 6, 0, 0, 0), // mode temporaire : jusqu'au 5 janvier inclus (fin des fêtes)
+  maps: ["conteneur", "construction", "harbor"], // cartes avec de quoi grimper (conteneurs, échafaudages)
+  grace: 20000, start: -0.3, rise: 2.85 / 150, max: 3.1, dps: 24,
+  hold: 45000, surge: 0.08, top: 40, // palier de 45 s, puis montée finale (8 cm/s) : plus aucun abri, la partie finit toujours
+};
+const lavaOpen = (now = Date.now()) => now < LAVA.until;
+/** Nombre de joueurs (hors spectateurs) pour lancer chaque mode. */
+const PLAYERS = { "1v1": [2, 2], "2v2": [4, 4], "1v2": [3, 3], escalade: [2, 8], lava: [1, 8] };
+const FFA = new Set(["escalade", "lava"]);
+
+module.exports = { GG, GG_HUMILIATE, LAVA, lavaOpen, PLAYERS, FFA };

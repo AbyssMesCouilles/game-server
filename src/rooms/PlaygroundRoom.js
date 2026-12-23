@@ -13,6 +13,7 @@ const C = require("../combat");
 const SK = require("../../shared/skills");
 const AMB = require("../ambient");
 const { Horde, Zombie, DchState } = require("../horde");
+const MX = require("../../shared/modes");
 
 class Item extends Schema {
   constructor() { super(); this.k = ""; this.r = 0; this.a = 0; this.n = 0; }
@@ -35,6 +36,7 @@ class PlayerState extends Schema {
     this.loading = true; // encore sur l'écran de chargement : invisible et intouchable (PC lents)
     this.adr = 0; this.mhp = 100; // adrénaline (0 non, 1 normale, 2 super) ; PV max (compétences)
     this.scrap = 0; this.score = 0; this.zk = 0; this.roid = 0; // mode Décharge : ferraille, score, zombies tués, stéroïdes
+    this.gg = 0; // Escalade d'armes : arme atteinte
   }
 }
 defineTypes(PlayerState, {
@@ -46,7 +48,7 @@ defineTypes(PlayerState, {
   healing: "string", down: "boolean", stunned: "boolean", burning: "boolean", firing: "boolean", glint: "boolean",
   kills: "uint16", deaths: "uint16", dmgDealt: "uint32", dmgTaken: "uint32", streak: "uint16", bestStreak: "uint16",
   headshots: "uint16", shots: "uint32", hits: "uint32", healsUsed: "uint16", loading: "boolean", adr: "uint8", mhp: "uint8",
-  scrap: "uint32", score: "uint32", zk: "uint16", roid: "uint8",
+  scrap: "uint32", score: "uint32", zk: "uint16", roid: "uint8", gg: "uint8",
 });
 
 class Pickup extends Schema {
@@ -71,7 +73,7 @@ class PlaygroundState extends Schema {
 /** Passant (PNJ) : marche sur les trottoirs, peut être tué, réapparaît. */
 class Npc extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.hp = 100; this.dead = false; this.skin = "default"; this.anim = "walk"; this.w = ""; this.prop = ""; } }
 defineTypes(Npc, { x: "float32", y: "float32", z: "float32", ry: "float32", hp: "uint8", dead: "boolean", skin: "string", anim: "string", w: "string", prop: "string" });
-defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, deploys: { map: Deploy }, dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8" });
+defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, deploys: { map: Deploy }, lava: "float32", dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8" });
 const NPC_SKINS = ["default", "recrue", "urban", "desert", "mecano", "cowboy", "soldat", "chef", "infirmier", "arctic", "clown", "pirate", "mannequin", "astronaute", "nounours"];
 
 const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "ladder", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch", "prone", "pronemove"]);
@@ -108,6 +110,12 @@ class PlaygroundRoom extends Room {
     }
     this.state.loseInv = options.loseInv !== false;
     this.state.startPistol = options.startPistol !== false;
+    if (MX.FFA.has(options.mode) && !(options.mode === "lava" && !MX.lavaOpen())) { // chacun pour soi : Escalade d'armes, sol de lave
+      this.ffa = true; this.state.mode = options.mode; this.state.phase = "live"; this.teams = new Map(); this.expected = 0;
+      this.specIds = new Set(Array.isArray(options.spectators) ? options.spectators : []);
+      if (options.mode === "escalade") { this.state.loseInv = false; this.state.startPistol = false; this.noPickups = true; }
+      if (options.mode === "lava") { this.state.lava = MX.LAVA.start; this.lavaStart = 0; this.lavaDead = new Map(); this.state.startPistol = true; this.state.loseInv = true; } // règles du Playground (objets au sol)
+    }
     if (options.mode === "decharge") { // survie aux zombies : coopération, pas de tir allié, inventaire gardé
       this.state.mode = "decharge"; this.state.phase = "live"; this.state.loseInv = false; this.state.startPistol = true;
       this.horde = new Horde(this, options); this.maxClients = 4;
@@ -129,7 +137,7 @@ class PlaygroundRoom extends Room {
     for (const b of this.M.data.barriers || []) this.props.set(b.id, { type: "barrier", x: b.x, y: 0, z: b.z, h: 0.9, alive: true, lvl: 0 });
     for (const g of this.M.data.barrels || []) this.props.set(g.id, { type: "barrel", x: g.x, y: 0, z: g.z, h: 0.95, alive: true, lvl: 0 });
     this.alive = id => this.props.get(id)?.alive !== false;
-    if (!this.horde) for (let i = 0; i < this.M.pickupCount; i++) this.spawnPickup();
+    if (!this.horde && !this.noPickups) for (let i = 0; i < this.M.pickupCount; i++) this.spawnPickup();
     this.npcs = new Map(); this.npcSeq = 0;
     if ((this.M.data.npcRoutes || []).length && !this.horde) for (let i = 0; i < 12; i++) this.spawnNpc();
     this.lines = []; if (!this.horde) for (const a of AMB.ACTORS[this.M.id] || []) this.spawnActor(a); // vie de la carte (fermier, file d'attente, clients…)
@@ -222,7 +230,10 @@ class PlaygroundRoom extends Room {
     this.onMessage("charge", client => this.charges.set(client.sessionId, Date.now()));
     this.onMessage("fire", (client, m) => { this.flushMovement(client); const shot = wire.readFire(m); if (shot && !this.state.players.get(client.sessionId)?.loading) this.onFire(client, shot); });
     // fin de l'écran de chargement : le joueur devient visible et touchable
-    this.onMessage("loaded", (client, m) => { client.compact = m?.wire === 1; const p = this.state.players.get(client.sessionId); if (p) p.loading = false; });
+    this.onMessage("loaded", (client, m) => {
+      client.compact = m?.wire === 1; const p = this.state.players.get(client.sessionId); if (p) p.loading = false;
+      if (this.state.mode === "lava" && this.lavaStart > Date.now()) client.send("lava", { in: this.lavaStart - Date.now() }); // arrivé pendant le compte à rebours
+    });
     this.onMessage("flame", (client, m) => { this.flushMovement(client); this.onFlame(client, m || {}); });
     this.onMessage("melee", (client, m) => { this.flushMovement(client); this.onMelee(client, m || {}); });
     this.onMessage("throw", (client, m) => { this.flushMovement(client); this.onThrow(client, m || {}); });
@@ -315,6 +326,8 @@ class PlaygroundRoom extends Room {
     for (let i = 0; i < 5; i++) this.clearSlot(p, i);
     p.sl = -1;
     if (this.horde) { this.setSlot(p, 0, "pistol", 0, null, 1, sid); this.setSlot(p, 1, "bandage", 0, null, 2 + this.horde.metaOf(sid, "kit"), sid); p.sl = 0; }
+    else if (this.state.mode === "escalade") { if (!p.spec) { this.setSlot(p, 0, MX.GG[Math.min(p.gg, MX.GG.length - 1)], 0, null, 1, sid); p.sl = 0; } }
+    else if (this.state.mode === "lava") { if (this.state.startPistol) { this.setSlot(p, 0, "pistol", 0, null, 1, sid); p.sl = 0; } }
     else if (this.state.mode !== "playground") { if (!p.spec) { this.setSlot(p, 0, "deagle", 0, null, 1, sid); p.sl = 0; } }
     else if (this.state.startPistol) { this.setSlot(p, 0, "pistol", 0, null, 1, sid); p.sl = 0; }
     const fx = this.fxOf(sid); // compétence « Trousse de départ »
@@ -916,6 +929,66 @@ class PlaygroundRoom extends Room {
     if (!z && !best.sid.startsWith("npc:")) this.stun(best.sid, 450, false);
     this.notifyNews(client, progression.record(this.accs.get(sid), "kick", {}));
   }
+  // =====================================================================
+  //  Escalade d'armes : une arme par élimination, la poêle pour finir
+  // =====================================================================
+  ggKill(aSid, vSid, weapon) {
+    const a = this.state.players.get(aSid), v = this.state.players.get(vSid);
+    if (v && a && aSid !== vSid && MX.GG_HUMILIATE.has(weapon) && v.gg > 0) { v.gg--; this.broadcast("gg", { sid: vSid, tier: v.gg, down: 1, by: a.name }); } // humiliation
+    if (!a || aSid === vSid || a.dead || this.state.phase !== "live") return;
+    this.ggStarted = true;
+    if (a.gg >= MX.GG.length - 1) return this.ggWin(aSid);
+    a.gg++; this.clearSlot(a, 0); this.setSlot(a, 0, MX.GG[a.gg], 0, null, 1, aSid); a.sl = 0; this.reloads.delete(aSid); this.charges.delete(aSid); this.refreshWeapon(aSid);
+    this.broadcast("gg", { sid: aSid, tier: a.gg, kind: MX.GG[a.gg] });
+  }
+  ggWin(sid, forfeit = false) {
+    const p = this.state.players.get(sid); this.state.phase = "end"; this.state.phaseEnd = Date.now() + 10000;
+    const board = [...this.state.players.values()].filter(q => !q.spec).sort((x, y) => y.gg - x.gg || y.kills - x.kills).map(q => ({ name: q.name, gg: q.gg, kills: q.kills }));
+    this.broadcast("ffa", { mode: "escalade", winner: p?.name || "", sid, board, forfeit: forfeit ? 1 : 0 });
+    if (!forfeit) this.notifyNews(this.clientOf(sid), progression.record(this.accs.get(sid), "ffaWin", { mode: "escalade" })); // pas d'XP sur un forfait
+  }
+  /** Escalade : si tous les autres sont partis, le dernier gagne par forfait (sans récompense). */
+  ggForfeit() {
+    if (this.state.phase !== "live") return;
+    const f = [...this.state.players.entries()].filter(([, p]) => !p.spec);
+    if (f.length === 1 && this.ggStarted) this.ggWin(f[0][0], true);
+  }
+  // =====================================================================
+  //  Le sol est de la lave : la lave monte, le dernier debout gagne
+  // =====================================================================
+  stepLava(now, dt) {
+    if (this.state.phase !== "live") return;
+    const L = MX.LAVA;
+    if (!this.lavaStart) { // départ quand tout le monde a chargé (au plus 15 s après le premier)
+      const ps = [...this.state.players.values()].filter(p => !p.spec);
+      if (!this.lavaFirst && ps.some(p => !p.loading)) this.lavaFirst = now;
+      if (this.lavaFirst && (ps.every(p => !p.loading) || now - this.lavaFirst > 15000)) { this.lavaStart = now + L.grace; this.broadcast("lava", { in: L.grace }); }
+      return;
+    }
+    if (now < this.lavaStart) return;
+    const t = (now - this.lavaStart) / 1000, t1 = (L.max - L.start) / L.rise, t2 = t1 + L.hold / 1000;
+    if (t >= t1 && !this.lavaHeld) { this.lavaHeld = true; this.broadcast("lava", { hold: L.hold }); }
+    if (t >= t2 && !this.lavaSurge) { this.lavaSurge = true; this.broadcast("lava", { surge: 1 }); }
+    this.state.lava = t < t1 ? L.start + t * L.rise : t < t2 ? L.max : Math.min(L.top, L.max + (t - t2) * L.surge);
+    const acc = this.lavaAcc ||= new Map();
+    for (const [sid, p] of this.state.players) {
+      if (p.dead || p.spec || p.loading) continue;
+      if (p.y < this.state.lava - 0.02) {
+        const a = (acc.get(sid) || 0) + MX.LAVA.dps * dt; if (a >= 3) { const n = Math.floor(a); acc.set(sid, a - n); this.damage("lava", sid, n, "lava", null, false, true); } else acc.set(sid, a);
+        if (!p.dead) p.burning = true;
+      } else if (p.burning && !this.burns.has(sid)) p.burning = false;
+    }
+  }
+  lavaCheck() {
+    if (this.state.mode !== "lava" || this.state.phase !== "live") return;
+    const fighters = [...this.state.players.entries()].filter(([, p]) => !p.spec), alive = fighters.filter(([, p]) => !p.dead);
+    if (alive.length > (fighters.length >= 2 ? 1 : 0)) return;
+    const w = alive[0], t0 = this.lavaStart || Date.now();
+    this.state.phase = "end"; this.state.phaseEnd = Date.now() + 10000;
+    const board = fighters.map(([sid, p]) => ({ name: p.name, secs: Math.max(0, Math.round(((this.lavaDead.get(sid) || Date.now()) - t0) / 1000)), alive: !p.dead })).sort((x, y) => y.alive - x.alive || y.secs - x.secs);
+    this.broadcast("ffa", { mode: "lava", winner: w ? w[1].name : "", sid: w ? w[0] : "", board });
+    if (w) this.notifyNews(this.clientOf(w[0]), progression.record(this.accs.get(w[0]), "ffaWin", { mode: "lava" }));
+  }
   /** Largage (Playground) : annoncé 21 s avant, la caisse tombe en parachute, deux armes rares et un soin. */
   stepAirdrop(now) {
     if (!this.state.players.size) { this.dropAt = 0; return; }
@@ -1127,6 +1200,7 @@ class PlaygroundRoom extends Room {
     }
     if ((this.sensorTick = (this.sensorTick || 0) + 1) % 12 === 0 && this.state.deploys.size) this.stepSensors(now);
     if (this.state.mode === "playground" && !this.horde && this.sensorTick % 6 === 0) this.stepAirdrop(now);
+    if (this.state.mode === "lava") this.stepLava(now, dt);
     // armes lâchées : disparaissent après 60 s
     for (const [id, di] of this.dropInfo) if (now - di.t > 60000) { this.state.pickups.delete(id); this.dropInfo.delete(id); }
   }
@@ -1431,8 +1505,10 @@ class PlaygroundRoom extends Room {
       }
       t.sl = -1; this.refreshWeapon(targetSid);
     }
-    this.broadcast("kill", { killer: a ? a.name : this.horde?.nameOf(attackerSid) || "?", victim: t.name, victimSid: targetSid, self: attackerSid === targetSid, weapon: head ? "headshot" : weapon, impulse, streak: a ? a.streak : 0 });
+    this.broadcast("kill", { killer: a ? a.name : attackerSid === "lava" ? "La lave" : this.horde?.nameOf(attackerSid) || "?", victim: t.name, victimSid: targetSid, self: attackerSid === targetSid, weapon: head ? "headshot" : weapon, impulse, streak: a ? a.streak : 0 });
     if (this.horde) { this.horde.onPlayerDeath(targetSid); return; } // Décharge : retour à la vague suivante
+    if (this.state.mode === "escalade") { this.ggKill(attackerSid, targetSid, weapon); if (this.state.phase === "live") this.clock.setTimeout(() => { if (this.state.phase === "live") this.respawn(targetSid); }, 2200); return; }
+    if (this.state.mode === "lava") { this.lavaDead.set(targetSid, Date.now()); this.lavaCheck(); return; }
     if (this.state.mode !== "playground") { this.checkRoundEnd(); return; } // pas de réapparition pendant une manche
     this.clock.setTimeout(() => this.respawn(targetSid), 3500);
   }
@@ -1497,7 +1573,7 @@ class PlaygroundRoom extends Room {
     const p = this.state.players.get(sid); if (!p) return;
     const s = this.chooseSpawn(sid);
     p.x = s[0]; p.y = s[1]; p.z = s[2]; p.sh = 0; p.ar = 0; p.dead = false; p.anim = "idle"; this.applyMaxHp(sid, true);
-    if (this.state.loseInv || ![...p.inv].some(it => it.k)) this.giveStartKit(p, sid);
+    if (this.state.loseInv || ![...p.inv].some(it => it.k) || this.state.mode === "escalade") this.giveStartKit(p, sid);
     else { // inventaire conservé : munitions rechargées
       for (const it of p.inv) if (it.k && S.def(it.k).mag) it.a = this.magOf(sid, it.k, it.r);
       this.refreshWeapon(sid);
@@ -1570,7 +1646,9 @@ class PlaygroundRoom extends Room {
     const p = new PlayerState();
     Object.assign(p, { id: acc.id, name: acc.name, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none" });
     this.state.players.set(client.sessionId, p);
-    if (this.state.mode !== "playground" && !this.horde) {
+    if (this.ffa) { // chacun pour soi : spectateur choisi, ou partie de lave déjà commencée
+      if (this.specIds.has(acc.id) || (this.state.mode === "lava" && (this.lavaStart && Date.now() > this.lavaStart || this.state.phase === "end"))) { p.spec = true; p.dead = true; }
+    } else if (this.state.mode !== "playground" && !this.horde) {
       const t = this.teams.get(acc.id);
       if (this.specIds.has(acc.id) || t === undefined || this.state.phase === "live" || this.state.phase === "end") { p.spec = true; p.dead = true; p.team = t ?? -1; } // spectateur
       else p.team = t;
@@ -1579,7 +1657,7 @@ class PlaygroundRoom extends Room {
     if (this.horde) this.horde.onJoin(client, acc, p);
     this.applyMaxHp(client.sessionId, true);
     this.giveStartKit(p, client.sessionId);
-    if (this.state.mode !== "playground" && !this.horde) this.maybeStartMatch();
+    if (this.state.mode !== "playground" && !this.horde && !this.ffa) this.maybeStartMatch();
     client.send("spawn", { x: p.x, y: p.y, z: p.z });
     client.send("props", { destroyed: [...this.props].filter(([, pr]) => !pr.alive).map(([id]) => id) });
     this.notifyNews(client, progression.record(acc, "game", { map: this.M.id }));
@@ -1594,7 +1672,9 @@ class PlaygroundRoom extends Room {
     this.state.players.delete(sid);
     for (const [id, d] of this.state.deploys) if (d.owner === sid) this.state.deploys.delete(id);
     if (this.horde) { this.horde.onLeave(sid); this.horde.checkDefeat(); }
-    else if (this.state.mode !== "playground") this.checkRoundEnd();
+    else if (this.state.mode === "lava") this.lavaCheck();
+    else if (this.state.mode === "escalade") this.ggForfeit();
+    else if (this.state.mode !== "playground" && !this.ffa) this.checkRoundEnd();
     for (const k of this.last.keys()) if (k.startsWith(sid)) this.last.delete(k); // délais de tir / mêlée du joueur parti
     for (const m of [this.accs, this.prefs, this.reloads, this.history, this.rtt, this.stuns, this.burns, this.charges, this.healStart, this.view, this.jets, this.lastSelfRespawn, this.firingUntil, this.adren, this.regens, this.lastHurt, this.fxCache, this.windUsed]) m?.delete(sid);
   }

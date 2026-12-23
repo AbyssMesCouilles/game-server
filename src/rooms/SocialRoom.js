@@ -5,6 +5,7 @@ const { Room } = require("colyseus");
 const accounts = require("../accounts");
 const registry = require("../registry");
 const DCH = require("../../shared/decharge");
+const MX = require("../../shared/modes");
 const progression = require("../progression");
 
 class SocialRoom extends Room {
@@ -316,9 +317,10 @@ class SocialRoom extends Room {
     this.onMessage("vote:start", (client, o = {}) => {
       const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);
       if (!party || party.leader !== me.id || party.vote) return;
-      const need = { "1v1": 2, "2v2": 4, "1v2": 3 }[o.mode]; if (!need) return;
+      const rule = MX.PLAYERS[o.mode]; if (!rule) return;
+      if (o.mode === "lava" && !MX.lavaOpen()) return client.send("toast", { type: "error", text: "L'événement « Le sol est de la lave » est terminé." });
       const players = [...party.members].filter(id => !(party.spec || new Set()).has(id) && this.online.has(id));
-      if (players.length !== need) return client.send("toast", { type: "error", text: `Il faut exactement ${need} joueurs (hors spectateurs) pour ce mode : vous êtes ${players.length}.` });
+      if (players.length < rule[0] || players.length > rule[1]) return client.send("toast", { type: "error", text: rule[0] === rule[1] ? `Il faut exactement ${rule[0]} joueurs (hors spectateurs) pour ce mode : vous êtes ${players.length}.` : `Ce mode se joue de ${rule[0]} à ${rule[1]} joueurs (hors spectateurs) : vous êtes ${players.length}.` });
       party.vote = { mode: o.mode, rounds: [3, 5, 7, 9].includes(+o.rounds) ? +o.rounds : 5, variant: ["snow", "night", "storm"].includes(o.variant) ? o.variant : "", players, maps: {}, solo: {}, ends: Date.now() + 20000 };
       party.vote.timer = this.clock.setTimeout(() => this.resolveVote(party), 20000);
       this.pushVote(party);
@@ -438,11 +440,11 @@ class SocialRoom extends Room {
   resolveVote(party) {
     const v = party.vote; if (!v) return; v.timer?.clear(); party.vote = null;
     const pickTop = obj => { const c = {}; for (const x of Object.values(obj)) c[x] = (c[x] || 0) + 1; const max = Math.max(0, ...Object.values(c)); const top = Object.keys(c).filter(k => c[k] === max); return top.length ? top[Math.floor(Math.random() * top.length)] : null; };
-    const ids = require("../maps").list().map(m => m.id);
+    const ids = v.mode === "lava" ? MX.LAVA.maps : require("../maps").list().map(m => m.id);
     let map = pickTop(v.maps) || "random"; if (map === "random" || !ids.includes(map)) map = ids[Math.floor(Math.random() * ids.length)]; // « aléatoire » gagnant : une carte au hasard
     const teams = {}, P = [...v.players].sort(() => Math.random() - 0.5);
     if (v.mode === "1v2") { const solo = pickTop(v.solo) || P[0]; for (const id of P) teams[id] = id === solo ? 0 : 1; }
-    else P.forEach((id, i) => { teams[id] = i % 2; });
+    else if (!MX.FFA.has(v.mode)) P.forEach((id, i) => { teams[id] = i % 2; });
     const msg = { mode: v.mode, rounds: v.rounds, variant: v.variant, map, teams, spectators: [...(party.spec || [])].filter(id => party.members.has(id)) };
     for (const m of party.members) this.online.get(m)?.client.send("vote:done", msg);
     this.pushVote(party);

@@ -138,6 +138,7 @@ function record(acc, ev, d = {}) {
     case "zbar": inc(st, "zbars"); break;
     case "healOther": inc(st, "healOther", d.n || 1); break;
     case "kick": inc(st, "kicks"); break;
+    case "ffaWin": inc(st, "ffaWins"); st.ffaWinsM ||= {}; inc(st.ffaWinsM, d.mode || "?"); addXp(acc, X.round * 4, "ffaWin", news); break;
     case "parry": inc(st, "parries"); if (d.z) inc(st, "zparries"); break;
     case "deploy": inc(st, "deploys"); st.deploysK ||= {}; inc(st.deploysK, d.kind || "?"); break;
   }
