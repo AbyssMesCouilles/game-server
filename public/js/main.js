@@ -1786,7 +1786,7 @@ function showGameLoading(mapId, variant, previewId = null) {
   const seq = ++loadSeq, el = $("gameLoading"), img = $("glImg"), base = `img/maps/${mapId}.jpg`, ld = previewId ?? net.me?.loading;
   previewing = previewId != null;
   el.classList.toggle("preview", previewing); show("glClose", previewing); $("lobby").inert = previewing;
-  img.onerror = () => { if (!img.src.endsWith(base)) img.src = base; }; img.src = variant ? `img/maps/${mapId}@${variant}.jpg` : base;
+  img.onerror = () => { if (!img.src.endsWith(base)) img.src = base; }; img.src = variant && variant !== "cycle" ? `img/maps/${mapId}@${variant}.jpg` : base; // jour et nuit : l'aperçu normal
   el.classList.toggle("custom", !!(ld && hasScene(ld)));
   if (ld && hasScene(ld)) loadingArt(ld, renderer).then(u => { if (u && seq === loadSeq && !el.classList.contains("hidden")) img.src = u; }); // écran de chargement choisi dans le casier
   $("glMap").textContent = (mapId === "decharge" ? "La Décharge" : mapList.find(m => m.id === mapId)?.name || mapId) + (variant && VARIANTS[variant] ? " · " + VARIANTS[variant] : "");
@@ -1911,7 +1911,7 @@ function drawMapPreview(id, variant) {
   const img = $("mapPreview"), base = `img/maps/${id}.jpg`;
   img.onerror = () => { if (img.src.indexOf(base) < 0) img.src = base; else img.onerror = null; };
   img.classList.add("loading"); img.onload = () => img.classList.remove("loading");
-  img.src = variant ? `img/maps/${id}@${variant}.jpg` : base;
+  img.src = variant && variant !== "cycle" ? `img/maps/${id}@${variant}.jpg` : base;
 }
 // Préparation de la carte choisie pendant qu'on est au salon : décor construit et shaders compilés en arrière-plan
 // (compilation parallèle du navigateur) → JOUER entre en partie presque instantanément.

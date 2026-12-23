@@ -380,7 +380,7 @@ class SocialRoom extends Room {
       if (o.mode === "lava" && !MX.lavaOpen()) return client.send("toast", { type: "error", text: "L'événement « Le sol est de la lave » est terminé." });
       const players = [...party.members].filter(id => !(party.spec || new Set()).has(id) && this.online.has(id));
       if (players.length < rule[0] || players.length > rule[1]) return client.send("toast", { type: "error", text: rule[0] === rule[1] ? `Il faut exactement ${rule[0]} joueurs (hors spectateurs) pour ce mode : vous êtes ${players.length}.` : `Ce mode se joue de ${rule[0]} à ${rule[1]} joueurs (hors spectateurs) : vous êtes ${players.length}.` });
-      party.vote = { mode: o.mode, rounds: [3, 5, 7, 9].includes(+o.rounds) ? +o.rounds : 5, variant: ["snow", "night", "storm"].includes(o.variant) ? o.variant : "", players, maps: {}, solo: {}, ends: Date.now() + 20000 };
+      party.vote = { mode: o.mode, rounds: [3, 5, 7, 9].includes(+o.rounds) ? +o.rounds : 5, variant: ["snow", "night", "storm", "cycle"].includes(o.variant) ? o.variant : "", players, maps: {}, solo: {}, ends: Date.now() + 20000 };
       party.vote.timer = this.clock.setTimeout(() => this.resolveVote(party), 20000);
       this.pushVote(party);
     });

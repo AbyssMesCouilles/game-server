@@ -74,7 +74,7 @@ class PlaygroundState extends Schema {
 /** Passant (PNJ) : marche sur les trottoirs, peut être tué, réapparaît. */
 class Npc extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.hp = 100; this.dead = false; this.skin = "default"; this.anim = "walk"; this.w = ""; this.prop = ""; } }
 defineTypes(Npc, { x: "float32", y: "float32", z: "float32", ry: "float32", hp: "uint8", dead: "boolean", skin: "string", anim: "string", w: "string", prop: "string" });
-defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, deploys: { map: Deploy }, lava: "float32", doors: "string", power: "string", dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8" });
+defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, deploys: { map: Deploy }, lava: "float32", doors: "string", power: "string", cycle: "float32", dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8" });
 const NPC_SKINS = ["default", "recrue", "urban", "desert", "mecano", "cowboy", "soldat", "chef", "infirmier", "arctic", "clown", "pirate", "mannequin", "astronaute", "nounours"];
 
 const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "ladder", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch", "prone", "pronemove"]);
@@ -101,7 +101,9 @@ class PlaygroundRoom extends Room {
     this.setPatchRate(Number(process.env.PATCH_MS) || 33);
     this.M = maps.get(options.map);
     this.state.map = this.M.id;
-    this.state.variant = ["snow", "night", "storm"].includes(options.variant) && !(this.M.data.theme?.noVariants || []).includes(options.variant) ? options.variant : ""; // pas de neige sur la Lune…
+    const th = this.M.data.theme || {}; // « Jour et nuit » : pas sur une carte au ciel figé (nuit, crépuscule, ciel de cendres…)
+    this.state.variant = ["snow", "night", "storm", "cycle"].includes(options.variant) && !(th.noVariants || []).includes(options.variant) && !(options.variant === "cycle" && th.skyColor) ? options.variant : "";
+    this.cycleStart = Date.now(); this.state.cycle = 0.1; // pas de neige sur la Lune…
     this.gravK = this.M.data.theme?.gravity ?? 1; this.killY = this.M.data.killY ?? null; // faible gravité (projectiles), chute mortelle (mer, train)
     // modes compétitifs : équipes fixées par le salon, manches, Desert Eagle de départ, zone réduite en 1v1
     const MODES = { "1v1": 2, "2v2": 4, "1v2": 3 };
@@ -1295,6 +1297,7 @@ class PlaygroundRoom extends Room {
     const now = Date.now(), dt = TICK / 1000;
     if (this.lifts.length) this.stepLifts(now, dt);
     for (let i = 0; i < this.powerZones.length; i++) if (!this.powerZones[i].on && now >= this.powerZones[i].until) this.setPower(i, true); // le courant revient
+    if (this.state.variant === "cycle" && now >= (this.cycleNext || 0)) { this.cycleNext = now + 1000; this.state.cycle = Math.round((((now - this.cycleStart) / 480000 + 0.1) % 1) * 10000) / 10000; } // jour et nuit : 8 min, la partie commence en matinée
     // rechargements
     for (const [sid, r] of this.reloads) {
       const p = this.state.players.get(sid); if (!p || p.dead || p.sl !== r.slot) { this.reloads.delete(sid); continue; }

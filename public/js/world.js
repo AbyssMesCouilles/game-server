@@ -7,6 +7,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { cacheAll, cachePut, cacheGet, cacheDel, cacheKeys, hash } from "./diskcache.js";
 import { buildLifts } from "./lifts.js";
+import { buildDayCycle } from "./daycycle.js";
+import { strike } from "./storm.js";
 import { installDarkZones, buildPower, clearDarkZones } from "./power.js";
 installDarkZones(); // zones sans courant (interrupteurs) : ajoutées aux shaders avant toute compilation
 
@@ -133,10 +135,11 @@ function concreteMaterial() {
 export let MAP = null;
 const mapCache = new Map(), pendingMaps = new Map();
 /** Variantes d'ambiance (même carte, mêmes collisions) : enneigée, nuit, orage. */
-export const VARIANTS = { snow: "Enneigée", night: "Nuit", storm: "Orage" };
+export const VARIANTS = { snow: "Enneigée", night: "Nuit", storm: "Orage", cycle: "Jour et nuit" };
 const VARIANT_THEME = {
   snow: { fog: "dfe6ee", fogNear: 25, fogFar: 150, skyColor: "cdd6e0", sun: 1.7, sunColor: "eef4ff", sunElev: 35, hemi: 1.25, hemiSky: "eef4ff", hemiGround: "a8b0b8", ground: "snow", groundTint: null, snow: true, rain: null, envIntensity: 0.6, groundMat: "grass" },
   night: { fog: "0e1420", fogNear: 22, fogFar: 115, skyColor: "0a0f1c", sun: 1.0, sunElev: 38, sunColor: "9fb4ff", hemi: 0.9, hemiSky: "5a6a98", hemiGround: "2a2a30", envIntensity: 0.25, rain: null, snow: null },
+  cycle: { cycle: true }, // le soleil tourne : voir daycycle.js
   storm: { fog: "6a7078", fogNear: 16, fogFar: 105, skyColor: "5a6068", sun: 0.9, sunColor: "c8ccd0", hemi: 0.95, hemiSky: "9aa4ac", hemiGround: "3a3a3a", envIntensity: 0.3, rain: "heavy", snow: null, lightning: true },
 };
 export async function loadMapData(id = "conteneur", variant = null) {
@@ -182,7 +185,7 @@ export function getWorld(renderer, M = MAP) {
   return built;
 }
 function disposeWorld(w) {
-  clearDarkZones();
+  clearDarkZones(); w.cycle?.dispose();
   w.scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map && !m.userData.shared) m.map.dispose(); m.dispose(); }); });
   w.scene.background?.dispose?.(); w.scene.environment?.dispose?.();
 }
@@ -358,11 +361,11 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   if (TH.sunElev != null) sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(TH.sunElev), THREE.MathUtils.degToRad(TH.sunAz ?? 135));
   u.turbidity.value = TH.turbidity ?? 6; u.rayleigh.value = TH.rayleigh ?? 1.6; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8; u.sunPosition.value.copy(sunDir);
   const cubeRT = new THREE.WebGLCubeRenderTarget(lite ? 128 : 256, { type: THREE.HalfFloatType });
-  new THREE.CubeCamera(0.1, 100, cubeRT).update(renderer, skyScene);
+  const cubeCam = new THREE.CubeCamera(0.1, 100, cubeRT); cubeCam.update(renderer, skyScene);
   scene.background = cubeRT.texture;
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(skyScene, 0.04).texture; scene.environmentIntensity = 0.55;
-  pmrem.dispose(); sky.geometry.dispose(); sky.material.dispose();
+  pmrem.dispose(); if (!TH.cycle) { sky.geometry.dispose(); sky.material.dispose(); } // jour et nuit : le ciel est recalculé en jeu
   performance.mark("w:sky");
   scene.fog = new THREE.Fog(TH.fog ? parseInt(TH.fog, 16) : 0xb9c4cc, TH.fogNear ?? 60, TH.fogFar ?? 260);
   if (TH.skyColor) scene.background = new THREE.Color(parseInt(TH.skyColor, 16)); // nuit, brouillard épais : ciel uni (moins cher)
@@ -719,7 +722,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   }
   if (ladderGeos.length) { const m = new THREE.Mesh(mergeGeometries(ladderGeos, false), ladderMat); m.castShadow = true; m.matrixAutoUpdate = false; scene.add(m); } // un seul appel de dessin
   function addLadder(g) { const ng = g.toNonIndexed(); g.dispose(); const n = ng.attributes.position.count; ng.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3).fill(0.55), 3)); ladderGeos.push(ng); }
-  const updaters = [];
+  const updaters = [], hooks = {}; // hooks.strike(point|null) : un éclair est tombé (le jeu joue le tonnerre)
   if (doorTick) updaters.push(doorTick);
   // Chevaux : silhouette réaliste (formes lissées) en 3 morceaux animés : corps qui respire, cou + tête qui broutent, queue qui fouette
   for (const d of horseList) { const h = buildHorse(d, lite); scene.add(h.root); updaters.push(h.update); }
@@ -792,9 +795,14 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       pos[i * 3] = fx; pos[i * 3 + 1] = fy < roofAt(fx, fz) ? -9999 : fy; pos[i * 3 + 2] = fz; }
       geo.attributes.position.needsUpdate = true; }));
   }
-  if (TH.lightning) { // orage : éclairs (la lumière ambiante s'emballe un instant) ; « red » = ciel en feu de la Décharge
-    const hemiL = scene.children.find(o => o.isHemisphereLight), base = hemiL?.intensity || 1, red = TH.lightning === "red", baseCol = hemiL?.color.clone(); let next = 4 + Math.random() * 6, fl = 0;
-    updaters.push(dt => { next -= dt; if (next <= 0) { fl = 0.35; next = (red ? 8 : 5) + Math.random() * 9; } if (fl > 0) { fl -= dt; const on = fl > 0.25 || (fl > 0.1 && fl < 0.17); if (hemiL) { hemiL.intensity = base * (on ? (red ? 3 : 4) : 1); if (red) hemiL.color.setHex(on ? 0xff7a5a : baseCol.getHex()); } } else if (hemiL) { hemiL.intensity = base; if (red) hemiL.color.copy(baseCol); } });
+  if (TH.lightning) { // orage : éclairs (trait visible au loin, la lumière ambiante s'emballe un instant) ; « red » = ciel en feu de la Décharge
+    const hemiL = scene.children.find(o => o.isHemisphereLight), base = hemiL?.intensity || 1, red = TH.lightning === "red", baseCol = hemiL?.color.clone(); let next = 4 + Math.random() * 6, fl = 0; const bolts = [];
+    // point d'impact : à 50-90 m du joueur (au-delà, le brouillard de l'orage coupe la vue), de préférence hors de la carte
+    const spot = cam => { let best = null; for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, d = 50 + Math.random() * 40, p = new THREE.Vector3(cam.x + Math.cos(a) * d, 0, cam.z + Math.sin(a) * d); best = p; if (Math.max(Math.abs(p.x), Math.abs(p.z)) > HALF + 4) break; } return best; };
+    updaters.push((dt, cam) => { next -= dt; if (next <= 0) { fl = 0.35; next = (red ? 8 : 5) + Math.random() * 9;
+        if (cam && Math.random() < 0.65) { const at = spot(cam); bolts.push(strike(scene, at, red ? 0xff9a6a : 0xdfe8ff)); hooks.strike?.(at); }
+        else hooks.strike?.(null); } // éclair caché dans les nuages : tonnerre lointain
+      for (let i = bolts.length - 1; i >= 0; i--) if (!bolts[i].update(dt)) bolts.splice(i, 1); if (fl > 0) { fl -= dt; const on = fl > 0.25 || (fl > 0.1 && fl < 0.17); if (hemiL) { hemiL.intensity = base * (on ? (red ? 3 : 4) : 1); if (red) hemiL.color.setHex(on ? 0xff7a5a : baseCol.getHex()); } } else if (hemiL) { hemiL.intensity = base; if (red) hemiL.color.copy(baseCol); } });
   }
   if (TH.ash && !lite) {
     // Décharge. Les 1 540 particules conservent leur position de départ en
@@ -950,7 +958,11 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     const win = lookMat("window"); if (win) { win.roughness = on ? 0.04 : 0.15; win.metalness = on ? 0.95 : 0.7; win.envMapIntensity = on ? 2.2 : 1; }
   };
   setDetail(detailWorld);
-  return { update, scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power };
+  const sunOffsetV = sun.position.clone();
+  // Variante « Jour et nuit » : soleil, lune, ciel et étoiles qui tournent (phase donnée par le serveur)
+  const cycle = TH.cycle ? buildDayCycle({ renderer, scene, sun, sunOffset: sunOffsetV, sky, skyScene, cubeCam, TH }) : null;
+  if (cycle) updaters.push((dt, cam) => cycle.update(dt, cam));
+  return { cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power };
 }
 
 // ---------- Scène du lobby ----------

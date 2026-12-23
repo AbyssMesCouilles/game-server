@@ -223,6 +223,13 @@ export class PlaygroundGame {
     // interrupteurs : courant de chaque zone (« 1 » : courant, « 0 » : coupé)
     const applyPower = (s, instant) => { (this.world.map.power || []).forEach((P, i) => this.world.power?.set(P.id, s?.[i] !== "0", instant)); };
     applyPower(room.state.power, true); room.state.listen?.("power", v => applyPower(v, false));
+    // variante « Jour et nuit » : phase du jour donnée par le serveur
+    if (this.world.cycle) { this.world.cycle.setPhase(room.state.cycle); room.state.listen?.("cycle", v => this.world.cycle?.setPhase(v)); }
+    // orage : le tonnerre arrive avec le retard du son (340 m/s), plus faible au loin
+    if (this.world.hooks) this.world.hooks.strike = at => {
+      const d = at ? at.distanceTo(this.camera.position) : 220 + Math.random() * 200, s = at ? this.spatial(at) : { vol: 1, pan: 0 };
+      setTimeout(() => audio.play("thunder", { ...s, vol: Math.max(0.2, Math.min(1, 1.25 - d / 260)) * (settings.thunder ?? 1) }), Math.min(3500, d / 0.34));
+    };
     room.onMessage("powerfx", m => {
       const Z = this.world.power?.zones.get(m.id); if (!Z) return;
       const sw = Z.P.sw, s = this.spatial(new THREE.Vector3(sw.x, sw.y, sw.z));
