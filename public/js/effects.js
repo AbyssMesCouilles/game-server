@@ -275,8 +275,7 @@ export class Effects {
   }
 
   /** Débris d'un objet détruit (caisse, barrière, bidon). */
-  debris(center, size, material, from, power = 10) {
-    const n = 10;
+  debris(center, size, material, from, power = 10, n = 10, floorY = 0) {
     for (let i = 0; i < n; i++) {
       const m = new THREE.Mesh(this.boxGeo, material);
       const s = new THREE.Vector3(size.x * (0.15 + Math.random() * 0.3), size.y * (0.1 + Math.random() * 0.3), size.z * (0.15 + Math.random() * 0.3));
@@ -288,7 +287,7 @@ export class Effects {
       this.scene.add(m);
       this.add({ t: 0, life: 5 + Math.random() * 2, obj: m, upd: (it, k, dt) => {
         v.y -= 20 * dt; m.position.addScaledVector(v, dt);
-        const floor = s.y / 2;
+        const floor = floorY + s.y / 2;
         if (m.position.y < floor) { m.position.y = floor; v.y *= -0.3; v.x *= 0.6; v.z *= 0.6; w.multiplyScalar(0.6); }
         m.rotation.x += w.x * dt; m.rotation.y += w.y * dt; m.rotation.z += w.z * dt;
         if (k > 0.85) m.scale.copy(s).multiplyScalar((1 - k) / 0.15);

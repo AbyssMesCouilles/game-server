@@ -531,11 +531,14 @@ export class PlaygroundGame {
     this.addTrauma(clamp((heavy ? 1.4 : 1.1) - d / (heavy ? 30 : 22), 0, 1));
     const barrel = this.world.props.get(m.id);
     if (barrel) { this.world.setProp(m.id, false); this.fx.debris(this.center(barrel.collider), new THREE.Vector3(0.6, 0.9, 0.6), barrel.mat, at, 12); }
+    const nWalls = m.destroyed.filter(id => this.world.props.get(id)?.type === "wall").length; let snd = 0;
     for (const id of m.destroyed) {
       const p = this.world.props.get(id); if (!p) continue;
-      const c = this.center(p.collider), size = p.collider.max.clone().sub(p.collider.min);
-      this.world.setProp(id, false); this.fx.debris(c, size, p.mat, at, 9);
-      audio.play("propBreak", this.spatial(c));
+      const c = this.center(p.collider), size = p.collider.max.clone().sub(p.collider.min), wall = p.type === "wall";
+      // mur cassable : éclats au sol de son étage, poussière ; au plus ~40 éclats par explosion
+      this.world.setProp(id, false); this.fx.debris(c, size, p.mat, at, 9, wall ? Math.max(4, Math.min(12, Math.floor(40 / nWalls))) : 10, wall ? p.collider.min.y : 0);
+      if (wall) this.fx.dust(c, 5, p.dust, 1.4);
+      if (snd++ < 3) audio.play("propBreak", this.spatial(c));
     }
     // les corps au sol proches sont soufflés aussi
     for (const rag of this.ragdolls.values()) {

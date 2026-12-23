@@ -79,6 +79,8 @@ const LIST = [
   A("a_slide", "explo", "bronze", "🛝", "Glisse urbaine", "Fais 500 glissades.", "slides", 500),
   A("a_jet", "explo", "argent", "🚀", "Astronaute", "Utilise le jetpack 200 fois.", "jetpacks", 200),
   A("a_barrel", "explo", "bronze", "🛢️", "Pyromane", "Fais exploser 100 bidons.", "barrels", 100),
+  A("a_wall1", "explo", "bronze", "🧱", "Passe-muraille", "Casse 30 panneaux de mur (planches, cloisons).", "walls", 30),
+  A("a_wall2", "explo", "or", "🏚️", "Démolisseur", "Casse 300 panneaux de mur.", "walls", 300),
   // ---- Collection ----
   A("a_skins1", "style", "bronze", "👕", "Garde-robe", "Possède 15 skins.", "ownSkins", 15),
   A("a_skins2", "style", "or", "🧥", "Défilé de mode", "Possède 50 skins.", "ownSkins", 50),

@@ -81,6 +81,9 @@ const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb",
 const EMOTES = new Set((progression.PROG.emotes || []).map(e => e.id)); // toutes les emotes connues (celles à débloquer sont vérifiées par canEmote)
 const BLAST_BARREL = { r: 7, dmg: 110 };
 const PROP_RESTORE = 25000;
+const WALL_RESTORE = 45000; // murs cassables : remis en place plus tard que les caisses
+const WALL_BREAK = { rocket: 1.25, zrocket: 1.5, c4: 1.8, barrel: 1.4 }; // rayon d'arrachage des murs cassables par explosif (les grenades n'y font rien)
+const boxDist = (b, x, y, z) => Math.hypot(Math.max(b.min[0] - x, 0, x - b.max[0]), Math.max(b.min[1] - y, 0, y - b.max[1]), Math.max(b.min[2] - z, 0, z - b.max[2]));
 const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);
 const TICK = 33;
 const JETPACK_CD = 12000;
@@ -138,6 +141,10 @@ class PlaygroundRoom extends Room {
     for (const c of this.M.data.crates || []) this.props.set(c.id, { type: "crate", x: c.x, y: c.lvl * 1.1, z: c.z, h: 1.1, alive: true, lvl: c.lvl });
     for (const b of this.M.data.barriers || []) this.props.set(b.id, { type: "barrier", x: b.x, y: b.y || 0, z: b.z, h: 0.9, alive: true, lvl: 0 });
     for (const g of this.M.data.barrels || []) this.props.set(g.id, { type: "barrel", x: g.x, y: g.y || 0, z: g.z, h: 0.95, alive: true, lvl: 0 });
+    // murs cassables (planches, cloisons) : panneaux reliés à leurs voisins ; un morceau qui ne tient plus à rien tombe aussi
+    this.walls = [];
+    for (const b of this.M.data.boxes || []) if (b.brk) { const w = { type: "wall", x: (b.min[0] + b.max[0]) / 2, y: b.min[1], z: (b.min[2] + b.max[2]) / 2, h: b.max[1] - b.min[1], alive: true, lvl: 0, box: b, nb: [], fixed: false }; this.props.set(b.id, w); this.walls.push(w); }
+    this.linkWalls();
     // portes : « vivante » = fermée (elle bloque) ; la moitié commence ouverte
     this.doorList = this.M.data.doors || [];
     for (const d of this.doorList) this.props.set(d.id, { type: "door", x: d.x, y: d.y || 0, z: d.z, h: d.h, alive: Math.random() < 0.5, lvl: 0, door: d });
@@ -1441,17 +1448,21 @@ class PlaygroundRoom extends Room {
     this.explodeAt(b.x, b.y + 0.5, b.z, BLAST_BARREL.r, BLAST_BARREL.dmg * (this.fxOf(bySid)?.boomDmg || 1), bySid, "explosion", "barrel", id);
   }
   explodeAt(cx, cy, cz, radius, maxDmg, bySid, weapon, kind, barrelId, forceMul = 1) {
-    const destroyed = [], chain = [];
+    const destroyed = [], chain = [], wallR = WALL_BREAK[kind] || 0;
     const propR = Math.min(5, radius * 0.75);
+    let walls = 0;
     for (const [pid, pr] of this.props) {
       if (!pr.alive) continue;
+      if (pr.type === "wall") { if (wallR && boxDist(pr.box, cx, cy, cz) < wallR) { pr.alive = false; destroyed.push(pid); walls++; } continue; }
       const d = Math.hypot(pr.x - cx, pr.y + pr.h / 2 - cy, pr.z - cz);
       if (d > propR) continue;
+      if (pr.type === "door") { this.toggleDoor(pid, bySid, true); continue; } // porte fermée soufflée : grande ouverte (comme enfoncée)
       if (pr.type === "barrel") chain.push(pid); else { pr.alive = false; destroyed.push(pid); }
     }
     for (const [pid, pr] of this.props) {
       if (pr.alive && pr.lvl > 0 && destroyed.some(d => { const o = this.props.get(d); return Math.hypot(o.x - pr.x, o.z - pr.z) < 1.2; })) { pr.alive = false; destroyed.push(pid); }
     }
+    if (walls) { walls += this.collapseWalls(destroyed); this.notifyNews(this.clientOf(bySid), progression.record(this.accs.get(bySid), "wall", { n: walls })); }
     this.broadcast("explode", { id: barrelId, kind, r: radius, x: cx, y: cy, z: cz, destroyed });
     this.blast = { x: cx, y: cy, z: cz, r: radius };
     this.forTargets((t, sid) => {
@@ -1464,11 +1475,49 @@ class PlaygroundRoom extends Room {
     });
     this.blast = null;
     for (const c of chain) this.clock.setTimeout(() => this.explodeBarrel(c, bySid), 180);
-    if (destroyed.length || barrelId) this.clock.setTimeout(() => {
-      const ids = [barrelId, ...destroyed].filter(i => i && !this.props.get(i).alive);
-      ids.forEach(i => { this.props.get(i).alive = true; });
-      this.broadcast("restore", { ids });
-    }, PROP_RESTORE);
+    const back = [barrelId, ...destroyed.filter(i => this.props.get(i).type !== "wall")].filter(Boolean);
+    if (back.length) this.restoreLater(back, PROP_RESTORE);
+    if (walls) this.restoreLater(destroyed.filter(i => this.props.get(i).type === "wall"), WALL_RESTORE);
+  }
+  /** Remet en place des objets détruits. Ceux qu'un joueur, un passant ou un zombie occupe attendent qu'il s'écarte (sinon il resterait coincé dedans). */
+  restoreLater(ids, ms) {
+    this.clock.setTimeout(() => {
+      const ok = [], wait = [];
+      for (const i of ids) { const pr = this.props.get(i); if (pr && !pr.alive) (this.propBusy(pr) ? wait : ok).push(i); }
+      for (const i of ok) this.props.get(i).alive = true;
+      if (ok.length) this.broadcast("restore", { ids: ok });
+      if (wait.length) this.restoreLater(wait, 2000);
+    }, ms);
+  }
+  propBusy(pr) {
+    const b = pr.box, r = pr.type === "barrier" ? 2.1 : 1.1; let busy = false;
+    this.forTargets(t => {
+      if (busy || t.dead || t.y + 1.9 < pr.y || t.y > pr.y + pr.h) return;
+      if (b ? t.x > b.min[0] - 0.45 && t.x < b.max[0] + 0.45 && t.z > b.min[2] - 0.45 && t.z < b.max[2] + 0.45 : Math.hypot(t.x - pr.x, t.z - pr.z) < r) busy = true;
+    });
+    return busy;
+  }
+  /** Appuis des murs cassables : un panneau posé au sol ou sur du décor fixe tient toujours ; sinon il tient tant qu'un
+   *  voisin cassable (dessous ou à côté) est debout. Un appui par le haut ne compte pas. */
+  linkWalls() {
+    const near = (a, b) => a.min[0] <= b.max[0] + 0.03 && a.max[0] >= b.min[0] - 0.03 && a.min[1] <= b.max[1] + 0.03 && a.max[1] >= b.min[1] - 0.03 && a.min[2] <= b.max[2] + 0.03 && a.max[2] >= b.min[2] - 0.03;
+    for (const w of this.walls) {
+      const b = w.box; if (b.min[1] < 0.06) { w.fixed = true; continue; }
+      for (const o of this.M.boxes.near(b.min[0] - 0.1, b.min[2] - 0.1, b.max[0] + 0.1, b.max[2] + 0.1)) {
+        if (o.pass || o.min === b.min || !near(o, b) || o.min[1] >= b.max[1] - 0.03) continue;
+        if (!o.id) { w.fixed = true; break; }
+        const n = o.id[0] === "w" && this.props.get(o.id); if (n && n !== w && !w.nb.includes(n)) w.nb.push(n);
+      }
+    }
+  }
+  /** Les panneaux dont tous les appuis viennent de tomber tombent aussi (ajoutés à la liste). Rend le nombre tombé. */
+  collapseWalls(destroyed) {
+    let n = 0;
+    for (let again = true; again;) {
+      again = false;
+      for (const w of this.walls) if (w.alive && !w.fixed && w.nb.length && w.nb.every(o => !o.alive)) { w.alive = false; destroyed.push(w.box.id); n++; again = true; }
+    }
+    return n;
   }
 
   /** down : mis à terre (ne bouge plus, vise mal, peut tirer). Sinon étourdi (ne peut rien faire, très bref). */

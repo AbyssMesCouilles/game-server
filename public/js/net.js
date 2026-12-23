@@ -30,6 +30,8 @@ export const net = {
     return room;
   },
   bindGameRoom(room) {
+    // connexion en train de se fermer (on quitte la partie) : l'envoi est ignoré (avant : erreur « WebSocket is already in CLOSING or CLOSED state »)
+    for (const k of ["send", "sendBytes"]) if (typeof room[k] === "function") { const f = room[k].bind(room); room[k] = (...a) => { if (room.connection?.isOpen !== false) f(...a); }; }
     room.onMessage("dch:me", m => { room.dchMe = m; });
     room.onMessage("props", m => { room.initialProps = m; });
     room.onMessage("backup", b => { this.backup = b; });

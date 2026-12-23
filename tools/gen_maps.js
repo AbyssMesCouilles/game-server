@@ -357,6 +357,7 @@ class MapBuilder {
       containers: this.containers, crates: this.crates, barriers: this.barriers, barrels: this.barrels, boxes: this.boxes, decor: this.decor,
       holes: [], spawns: this.spawns, spots: this.spots, lights: this.lights, ladders: this.ladders, npcRoutes: this.npcRoutes, beds: this.beds, shelters: this.shelters,
       ...(this.doors.length ? { doors: this.doors.map((d, i) => ({ id: "d" + (i + 1), ...d })) } : {}), ...(this.killY != null ? { killY: this.killY, killName: this.killName || "La chute" } : {}) };
+    require("./breakables").mark(out); // murs en planches et cloisons : panneaux cassables
     fs.writeFileSync(path.join(OUT, this.id + ".json"), JSON.stringify(out));
     console.log(`${this.id.padEnd(9)} ${this.boxes.length} boîtes, ${this.decor.length} décors, ${this.crates.length} caisses, ${this.barriers.length} barrières, ${this.barrels.length} bidons, ${this.spawns.length} apparitions, ${this.spots.length} emplacements`);
   }

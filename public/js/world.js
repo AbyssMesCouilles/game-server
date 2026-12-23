@@ -308,7 +308,16 @@ function unitFaces() {
   if (UNIT_FACES) return UNIT_FACES;
   const g = new THREE.BoxGeometry(1, 1, 1), ng = g.toNonIndexed(), P = ng.attributes.position.array, N = ng.attributes.normal.array, U = ng.attributes.uv.array;
   UNIT_FACES = g.groups.map(gr => ({ p: P.slice(gr.start * 3, (gr.start + gr.count) * 3), n: N.slice(gr.start * 3, (gr.start + gr.count) * 3), u: U.slice(gr.start * 2, (gr.start + gr.count) * 2), count: gr.count }));
+  // axe (et sens) de la position qui donne u et v sur chaque face : sert à caler la texture d'un morceau sur son mur d'origine
+  for (const F of UNIT_FACES) F.ax = [0, 1].map(c => { for (let a = 0; a < 3; a++) for (const s of [1, -1]) if ([...Array(F.count).keys()].every(i => Math.abs(F.u[i * 2 + c] - (s > 0 ? F.p[i * 3 + a] + 0.5 : 0.5 - F.p[i * 3 + a])) < 1e-6)) return [a, s]; return [0, 1]; });
   g.dispose(); ng.dispose(); return UNIT_FACES;
+}
+/** UV d'un sommet (x, y, z) d'un morceau de mur, calée sur la boîte d'origine par = [x0, y0, z0, x1, y1, z1]. */
+const PW = [0, 0, 0];
+function parUV(B, F, x, y, z, par) {
+  PW[0] = x; PW[1] = y; PW[2] = z;
+  const [a, s] = F.ax[0], [b, t] = F.ax[1], nu = (PW[a] - par[a]) / (par[a + 3] - par[a]), nv = (PW[b] - par[b]) / (par[b + 3] - par[b]);
+  B.u.push2(s > 0 ? nu : 1 - nu, t > 0 ? nv : 1 - nv);
 }
 /** Tableaux qui grandissent (évite des milliers de petits Float32Array). */
 class Grow { constructor(n = 4096) { this.a = new Float32Array(n); this.n = 0; } push3(x, y, z) { if (this.n + 3 > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); this.a = b; } this.a[this.n++] = x; this.a[this.n++] = y; this.a[this.n++] = z; }
@@ -380,7 +389,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   };
   // Boîte statique : fusionnée avec les autres du même matériau
   const fastBuckets = new Map(); // matériau -> { p, n, u, c } écrits directement
-  const staticBox = (cx, cy, cz, sx, sy, sz, materials, mat, climbable = true) => {
+  const staticBox = (cx, cy, cz, sx, sy, sz, materials, mat, climbable = true, par = null) => {
     const F = unitFaces(), oy = cy + sy / 2, arr = Array.isArray(materials);
     if (!cached) for (let f = 0; f < 6; f++) {
       let m = arr ? materials[f] : materials, tint = null;
@@ -388,7 +397,8 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       let B = fastBuckets.get(m); if (!B) fastBuckets.set(m, B = { p: new Grow(), n: new Grow(), u: new Grow(), c: m.vertexColors ? new Grow() : null });
       const T = F[f];
       for (let i = 0; i < T.count; i++) {
-        B.p.push3(T.p[i * 3] * sx + cx, T.p[i * 3 + 1] * sy + oy, T.p[i * 3 + 2] * sz + cz); B.n.push3(T.n[i * 3], T.n[i * 3 + 1], T.n[i * 3 + 2]); B.u.push2(T.u[i * 2], T.u[i * 2 + 1]);
+        const x = T.p[i * 3] * sx + cx, y = T.p[i * 3 + 1] * sy + oy, z = T.p[i * 3 + 2] * sz + cz;
+        B.p.push3(x, y, z); B.n.push3(T.n[i * 3], T.n[i * 3 + 1], T.n[i * 3 + 2]); if (par) parUV(B, T, x, y, z, par); else B.u.push2(T.u[i * 2], T.u[i * 2 + 1]);
         if (B.c) B.c.push3(tint.r, tint.g, tint.b);
       }
     }
@@ -441,13 +451,33 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     return looks[look] || lookMat(look, color) || looks.concrete;
   };
   const noShadow = new Set(), passMats = new Set();
+  // Murs cassables (planches, cloisons) : fusionnés par matériau comme le décor, mais jamais mis en cache disque.
+  // Casser un panneau = ramener ses sommets en un point (aucun appel de dessin en plus, aucune géométrie recréée).
+  const brk = new Map(), debrisMats = new Map();
+  const breakBox = b => {
+    const cx = (b.min[0] + b.max[0]) / 2, cz = (b.min[2] + b.max[2]) / 2, sx = b.max[0] - b.min[0], sy = b.max[1] - b.min[1], sz = b.max[2] - b.min[2], oy = b.min[1] + sy / 2;
+    let m = lookOf(b.look, b.color), tint = null;
+    if (m && m.isTint) { tint = m.tint; m = m.base; } else if (m && m.vertexColors) tint = new THREE.Color(m.userData.defTint ?? 0xffffff);
+    let B = brk.get(m); if (!B) brk.set(m, B = { p: new Grow(1024), n: new Grow(1024), u: new Grow(1024), c: m.vertexColors ? new Grow(1024) : null, items: [] });
+    const start = B.p.n / 3;
+    for (const T of unitFaces()) for (let i = 0; i < T.count; i++) {
+      const x = T.p[i * 3] * sx + cx, y = T.p[i * 3 + 1] * sy + oy, z = T.p[i * 3 + 2] * sz + cz;
+      B.p.push3(x, y, z); B.n.push3(T.n[i * 3], T.n[i * 3 + 1], T.n[i * 3 + 2]); if (b.par) parUV(B, T, x, y, z, b.par); else B.u.push2(T.u[i * 2], T.u[i * 2 + 1]);
+      if (B.c) B.c.push3(tint.r, tint.g, tint.b);
+    }
+    const item = { start, count: B.p.n / 3 - start, dead: false }; B.items.push(item);
+    const dk = m.uuid + (tint ? tint.getHexString() : ""); // éclats : même matière, teinte en couleur unie
+    if (!debrisMats.has(dk)) { const d = m.clone(); d.vertexColors = false; if (tint) d.color.copy(m.color).multiply(tint); debrisMats.set(dk, d); }
+    props.set(b.id, { type: "wall", collider: collider(cx, b.min[1], cz, sx, sy, sz, b.mat, b.climbable ?? true), mat: debrisMats.get(dk), brk: item, dust: b.look === "wood" ? 0x8a6a43 : 0xc8c2b4 });
+  };
   for (const b of MAP.boxes || []) {
     const cx = (b.min[0] + b.max[0]) / 2, cz = (b.min[2] + b.max[2]) / 2, sx = b.max[0] - b.min[0], sy = b.max[1] - b.min[1], sz = b.max[2] - b.min[2];
+    if (b.brk) { breakBox(b); continue; } // mur cassable
     if (b.hidden) { collider(cx, b.min[1], cz, sx, sy, sz, b.mat, b.climbable); continue; } // collision seule (le visuel est dans le décor)
     const m = lookOf(b.look, b.color);
     if (b.look === "glass" || b.look === "fence") noShadow.add(real(m));
     if (b.pass) passMats.add(real(m)); // vitres, grillages : les balles et la caméra passent au travers
-    staticBox(cx, b.min[1], cz, sx, sy, sz, m, b.mat, b.climbable).pass = !!b.pass;
+    staticBox(cx, b.min[1], cz, sx, sy, sz, m, b.mat, b.climbable, b.par).pass = !!b.pass;
   }
   performance.mark("w:boxes");
   // décor sans collision : néons, feuillages, roues, troncs, cheminées…
@@ -605,6 +635,14 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     geos.forEach(g => g !== merged && g.dispose());
   }
 
+  for (const [m, B] of brk) { // murs cassables : un mesh par matériau (sommets modifiables)
+    const g = new THREE.BufferGeometry(), pos = new THREE.BufferAttribute(B.p.array.slice(), 3); pos.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute("position", pos); g.setAttribute("normal", new THREE.BufferAttribute(B.n.array.slice(), 3)); g.setAttribute("uv", new THREE.BufferAttribute(B.u.array.slice(), 2));
+    if (B.c) g.setAttribute("color", new THREE.BufferAttribute(B.c.array.slice(), 3));
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; scene.add(mesh); solids.push(mesh);
+    const orig = pos.array.slice(); for (const it of B.items) { it.pos = pos; it.orig = orig; }
+  }
   performance.mark("w:merge");
   if (record && !record.bad && record.length) opts.onRecord?.({ meshes: record });
   /** Active / désactive un objet destructible (mesh + collision). */
@@ -612,6 +650,11 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     const p = props.get(id); if (!p) return;
     sun.shadow.staticDirty = true; // ombres du décor à refaire (objet détruit ou réparé)
     p.collider.disabled = !alive;
+    if (p.brk) { // mur cassable : sommets ramenés en un point (cassé) ou recopiés (remis en place)
+      const it = p.brk, a = it.pos.array, s = it.start * 3, e = s + it.count * 3; if (it.dead === !alive) return; it.dead = !alive;
+      if (alive) a.set(it.orig.subarray(s, e), s); else { const x = it.orig[s], y = it.orig[s + 1], z = it.orig[s + 2]; for (let k = s; k < e; k += 3) { a[k] = x; a[k + 1] = y; a[k + 2] = z; } }
+      it.pos.addUpdateRange(s, e - s); it.pos.needsUpdate = true; return;
+    }
     const { im, i, matrix } = p.collider.inst; im.setMatrixAt(i, alive ? matrix : zero); im.instanceMatrix.needsUpdate = true;
   };
 
