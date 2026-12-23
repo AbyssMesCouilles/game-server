@@ -31,10 +31,12 @@ function canvasTex(w, h, draw, repeatX = 1, repeatY = 1, srgb = true) {
   const g2 = c.getContext("2d", { willReadFrequently: true });
   const key = TEXKEY ? TEXKEY + "@" + w + "x" + h : null; TEXKEY = null;
   const bmp = key && TEXDISK.get(key);
-  if (bmp) g2.drawImage(bmp, 0, 0); // déjà sur le disque : on recopie l'image au lieu de la redessiner
+  // déjà sur le disque : on recopie l'image au lieu de la redessiner, puis on la libère (chaque texture n'est faite
+  // qu'une fois par lancement et le canevas la garde : l'image décodée faisait double emploi en mémoire)
+  if (bmp) { g2.drawImage(bmp, 0, 0); TEXDISK.delete(key); bmp.close(); }
   else {
     draw(g2, w, h);
-    if (key) (window.requestIdleCallback || setTimeout)(() => c.toBlob(b => { if (b) { cachePut("tex", TEXV + key, b); createImageBitmap(b).then(x => TEXDISK.set(key, x)).catch(() => {}); } }, "image/png"), { timeout: 4000 });
+    if (key) (window.requestIdleCallback || setTimeout)(() => c.toBlob(b => { if (b) cachePut("tex", TEXV + key, b); }, "image/png"), { timeout: 4000 });
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeatX, repeatY); t.anisotropy = 8;
@@ -194,7 +196,7 @@ export async function loadWorldCache(M = MAP) {
   else if (!loadWorldCache.cleaned) { loadWorldCache.cleaned = true; cacheKeys("world").then(keys => { for (const k of keys) if (!String(k).endsWith("|" + codeHash)) cacheDel("world", k); }); } // décors d'une ancienne version : supprimés
 }
 /** Libère le décor construit (après le test de performance : la Ville ne reste pas en mémoire au menu). */
-export function releaseWorld() { if (built) { disposeWorld(built); built = null; } }
+export function releaseWorld() { if (built) { disposeWorld(built); built = null; } worldMem.clear(); }
 export function getWorld(renderer, M = MAP) {
   if (reusable(M)) return built;
   if (built) disposeWorld(built);
@@ -268,10 +270,12 @@ function baseMat(name) {
     case "rubber": m = new THREE.MeshLambertMaterial({ color: 0x1b1b1b }); break;
     case "hazard": m = new THREE.MeshLambertMaterial({ map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = "#e8b818"; g.fillRect(0, 0, w, h); g.fillStyle = "#1a1a1a"; for (let i = -h; i < w; i += 32) { g.beginPath(); g.moveTo(i, h); g.lineTo(i + 16, h); g.lineTo(i + 16 + h, 0); g.lineTo(i + h, 0); g.fill(); } }) }); break;
     case "paint": m = new THREE.MeshLambertMaterial({ color: c || 0xcccccc }); break;
-    case "fence": m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.5, map: canvasTex(64, 64, (g, w, h) => {
-      g.clearRect(0, 0, w, h); g.strokeStyle = "#9aa3a8"; g.lineWidth = 2;
-      for (let i = -h; i < w; i += 12) { g.beginPath(); g.moveTo(i, h); g.lineTo(i + h, 0); g.stroke(); g.beginPath(); g.moveTo(i, 0); g.lineTo(i + h, h); g.stroke(); }
-    }, 1, 1) }); m.map.repeat.set(0.6, 0.6); break;
+    // grillage : la maille est dans l'opacité seule (la couleur ne noircit plus en s'éloignant) et fondue au loin au lieu
+    // d'être tranchée ; ses coordonnées sont en mètres (voir staticBox) : étirée sur un mur, elle faisait de gros traits noirs
+    case "fence": m = new THREE.MeshLambertMaterial({ color: c || 0x9aa3a8, side: THREE.DoubleSide, transparent: true, alphaTest: 0.04, depthWrite: false, forceSinglePass: true, alphaMap: canvasTex(64, 64, (g, w, h) => {
+      g.fillStyle = "#000"; g.fillRect(0, 0, w, h); g.strokeStyle = "#fff"; g.lineWidth = 2;
+      for (let i = -h; i < w; i += 16) { g.beginPath(); g.moveTo(i, h); g.lineTo(i + h, 0); g.stroke(); g.beginPath(); g.moveTo(i, 0); g.lineTo(i + h, h); g.stroke(); }
+    }, 1, 1, false) }); m.userData.metres = 1 / 0.6; break;
     case "light": m = new THREE.MeshBasicMaterial({ color: c || 0xfff4d6 }); break;
     case "neonSign": m = new THREE.MeshBasicMaterial({ color: c || 0x46b6ff }); break;
     case "water": m = new THREE.MeshStandardMaterial({ color: c || 0x2f5d6e, roughness: 0.15, metalness: 0.3 }); break;
@@ -356,6 +360,8 @@ function parUV(B, F, x, y, z, par) {
   const [a, s] = F.ax[0], [b, t] = F.ax[1], nu = (PW[a] - par[a]) / (par[a + 3] - par[a]), nv = (PW[b] - par[b]) / (par[b + 3] - par[b]);
   B.u.push2(s > 0 ? nu : 1 - nu, t > 0 ? nv : 1 - nv);
 }
+/** Motif à l'échelle réelle : k répétitions par mètre, quelle que soit la taille du bloc. */
+function metreUV(B, F, x, y, z, k) { PW[0] = x; PW[1] = y; PW[2] = z; B.u.push2(PW[F.ax[0][0]] * k, PW[F.ax[1][0]] * k); }
 /** Tableaux qui grandissent (évite des milliers de petits Float32Array). */
 class Grow { constructor(n = 4096) { this.a = new Float32Array(n); this.n = 0; } push3(x, y, z) { if (this.n + 3 > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); this.a = b; } this.a[this.n++] = x; this.a[this.n++] = y; this.a[this.n++] = z; }
   push2(x, y) { if (this.n + 2 > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); this.a = b; } this.a[this.n++] = x; this.a[this.n++] = y; } get array() { return this.a.subarray(0, this.n); } }
@@ -466,11 +472,11 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       let m = arr ? materials[f] : materials, tint = null;
       if (m && m.isTint) { tint = m.tint; m = m.base; } else if (m && m.vertexColors) tint = new THREE.Color(m.userData.defTint ?? 0xffffff);
       let B = fastBuckets.get(m); if (!B) fastBuckets.set(m, B = { p: new Grow(), n: new Grow(), u: new Grow(), c: m.vertexColors ? new Grow() : null });
-      const T = F[f];
+      const T = F[f], k = m.userData.metres;
       for (let i = 0; i < T.count; i++) {
         if (i === 3 || i === 5) continue; // indexQuads partage b et d
         const x = T.p[i * 3] * sx + cx, y = T.p[i * 3 + 1] * sy + oy, z = T.p[i * 3 + 2] * sz + cz;
-        B.p.push3(x, y, z); B.n.push3(T.n[i * 3], T.n[i * 3 + 1], T.n[i * 3 + 2]); if (par) parUV(B, T, x, y, z, par); else B.u.push2(T.u[i * 2], T.u[i * 2 + 1]);
+        B.p.push3(x, y, z); B.n.push3(T.n[i * 3], T.n[i * 3 + 1], T.n[i * 3 + 2]); if (k) metreUV(B, T, x, y, z, k); else if (par) parUV(B, T, x, y, z, par); else B.u.push2(T.u[i * 2], T.u[i * 2 + 1]);
         if (B.c) B.c.push3(tint.r, tint.g, tint.b);
       }
     }
@@ -490,12 +496,14 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   // Murs d'enceinte en béton (non escaladables)
   const wallMat = (TH.wall && lookMat(TH.wall)) || concreteMaterial(); if (!TH.wall) { wallMat.map.repeat.set(6, 1); wallMat.userData.desc = "wall"; }
   const H = MAP.wall.height, T = MAP.wall.thick, S = HALF * 2 + T * 2;
+  // matière à motif (brique, crépi, tôle…) : une répétition tous les 4 m (étirée sur 100 m, elle rayait le mur de traits sombres)
+  const tile = TH.wall ? [0, 0, 0, 4, H, 4] : null;
   if (TH.hideWalls) { collider(0, 0, -HALF - T / 2, S, H, T, "concrete", false); collider(0, 0, HALF + T / 2, S, H, T, "concrete", false); collider(-HALF - T / 2, 0, 0, T, H, S, "concrete", false); collider(HALF + T / 2, 0, 0, T, H, S, "concrete", false); }
   else {
-  staticBox(0, 0, -HALF - T / 2, S, H, T, wallMat, "concrete", false);
-  staticBox(0, 0, HALF + T / 2, S, H, T, wallMat, "concrete", false);
-  staticBox(-HALF - T / 2, 0, 0, T, H, S, wallMat, "concrete", false);
-  staticBox(HALF + T / 2, 0, 0, T, H, S, wallMat, "concrete", false);
+  staticBox(0, 0, -HALF - T / 2, S, H, T, wallMat, "concrete", false, tile);
+  staticBox(0, 0, HALF + T / 2, S, H, T, wallMat, "concrete", false, tile);
+  staticBox(-HALF - T / 2, 0, 0, T, H, S, wallMat, "concrete", false, tile);
+  staticBox(HALF + T / 2, 0, 0, T, H, S, wallMat, "concrete", false, tile);
   }
 
   // Conteneurs maritimes (2,44 m de large, 2,59 m de haut)
@@ -523,6 +531,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     return looks[look] || lookMat(look, color) || looks.concrete;
   };
   const noShadow = new Set(), passMats = new Set();
+  if (TH.wall === "fence") noShadow.add(wallMat.isTint ? wallMat.base : wallMat);
   // Murs cassables (planches, cloisons) : fusionnés par matériau comme le décor, mais jamais mis en cache disque.
   // Casser un panneau = ramener ses sommets en un point (aucun appel de dessin en plus, aucune géométrie recréée).
   const brk = new Map(), debrisMats = new Map();

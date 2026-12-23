@@ -32,15 +32,18 @@ export const gpuPace = {
     this.pressure = this.lateSamples = this.skip = this.iv = this.slow = 0; this.kick = false;
     this.k = 1; this.nextAdjust = this.due = this.kickAt = now; this.kickGap = 700;
   },
+  /** Attente maximale : un tiers de plus que le travail réel de la carte ou du jeu (0,4 ms de marge pour le navigateur). */
+  top() { return Math.max(this.ms, Math.min(this.own, this.cpu + 0.4), FLOOR) * 1.35; },
   /** Une mesure est revenue : la file s'allonge-t-elle ? Le délai normal est de quelques images, à la cadence du moment. */
   feedback(now, sent) {
     if (sent < this.nextAdjust) return; // ne pas réagir deux fois au même retard
     const age = now - sent, limit = Math.max(this.lag, this.avg * 4 + this.ms * 1.5 + 3);
     if (age > limit) {
       if (++this.lateSamples < 2) return;
-      // jamais plus d'un tiers au-dessus du travail réel : la régulation ne peut pas s'entretenir elle-même
-      const work = Math.max(this.own, this.ms, FLOOR);
-      this.pressure = Math.max(this.pressure, Math.min(work * 1.35, Math.max((this.pressure || work) * 1.06, this.ms * 1.02)));
+      // Jamais plus d'un tiers au-dessus du travail réel. « own » (intervalle observé) ne compte que près du temps du jeu :
+      // sinon une lenteur passagère était apprise comme normale, l'attente s'ajoutait à elle-même et le jeu tombait à 20 images/s.
+      const top = this.top(), work = top / 1.35;
+      this.pressure = Math.max(this.pressure, Math.min(top, Math.max((this.pressure || work) * 1.06, this.ms * 1.02)));
       this.nextAdjust = now;
     } else {
       this.lateSamples = 0;
@@ -141,6 +144,7 @@ export const gpuPace = {
     if (sample) {
       if (!this.pressure) this.own += (Math.min(frameMs, this.own * 1.5 + .1) - this.own) * .04;
       this.avg += (Math.min(frameMs, this.avg * 2 + .2) - this.avg) * .02;
+      if (this.pressure > 3 && this.pressure > this.top()) this.pressure = Math.max(3, this.top()); // le travail a baissé (carte repassée à pleine vitesse) : on suit
       this.iv = this.pressure > 3 ? this.pressure : 0; // au-delà de 3 ms, une vraie minuterie (pace) coûte moins cher
       this.rhythm(now, frameMs);
       this.missed = false;

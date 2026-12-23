@@ -103,7 +103,10 @@ void main() {
 #if CS_STEPS > 0
   // ombre de contact : un petit rayon vers le soleil ; touché si un objet proche passe devant (épaisseur limitée)
   if (dot(N, sunView) > .05 && dist < 40.) {
-    vec3 ray = sunView * (csLen / float(CS_STEPS)), p = P + N * (.01 + .0015 * dist) + ray * nz.x;
+    // décalage uniforme (25 valeurs réparties, effacées par le flou 5 x 5) : le cosinus du bruit en répétait certaines,
+    // et l'ombre d'un objet proche de la caméra se découpait en peigne
+    float jit = fract(atan(nz.y * 2. - 1., nz.x * 2. - 1.) / 6.2831853 + .02);
+    vec3 ray = sunView * (csLen / float(CS_STEPS)), p = P + N * (.01 + .0015 * dist) + ray * (jit - 1.);
     for (int i = 0; i < CS_STEPS; ++i) {
       p += ray; vec2 uv = toUv(p);
       if (outside(uv)) break;

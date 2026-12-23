@@ -8,13 +8,13 @@ export const ACTIONS = [
   ["attack", "Frapper / Tirer / Utiliser"], ["reload", "Recharger"],
   ["slot1", "Emplacement 1"], ["slot2", "Emplacement 2"], ["slot3", "Emplacement 3"], ["slot4", "Emplacement 4"], ["slot5", "Emplacement 5"],
   ["inventory", "Inventaire détaillé"], ["interact", "Ramasser / remplacer"], ["drop", "Lâcher l'objet en main"], ["throw", "Lancer (couteau, poêle, grenade)"],
-  ["zoom", "Zoom ×1,5 du sniper (en visée)"], ["heal", "Se soigner (direct)"], ["scoreboard", "Tableau des scores (maintenir)"], ["emote", "Roue d'emotes"],
+  ["zoom", "Zoom ×1,5 du sniper (en visée)"], ["heal", "Se soigner (direct)"], ["scoreboard", "Tableau des scores (maintenir)"], ["emote", "Roue d'emotes"], ["hostage", "Saisir / relâcher un passant"],
   ["jetpack", "Jetpack (propulsion)"], ["skate", "Skate (monter / descendre)"], ["leanLeft", "Se pencher à gauche (peek)"], ["leanRight", "Se pencher à droite (peek)"], ["worldMap", "Carte"], ["prone", "Se coucher"], ["cover", "S'adosser à un mur"], ["detonate", "Faire exploser le C4 (Décharge)"], ["kick", "Coup de pied"], ["parry", "Parer (quand l'invite apparaît)"], ["inspect", "Inspecter l'arme"], ["freecam", "Caméra libre (spectateur)"], ["caster", "Mode commentateur (spectateur)"],
 ];
 
 export const DEFAULT_BINDS = {
   forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD",
-  jump: "Space", sprint: "ShiftLeft", crouch: "ControlLeft", aim: "Mouse2", attack: "Mouse0", emote: "KeyB",
+  jump: "Space", sprint: "ShiftLeft", crouch: "ControlLeft", aim: "Mouse2", attack: "Mouse0", emote: "KeyB", hostage: "KeyL",
   reload: "KeyR", slot1: "Digit1", slot2: "Digit2", slot3: "Digit3", slot4: "Digit4", slot5: "Digit5", heal: "KeyH", interact: "KeyE",
   inventory: "Tab", scoreboard: "KeyM", drop: "KeyG", throw: "KeyQ", zoom: "Mouse1", jetpack: "KeyX", leanLeft: "KeyZ", leanRight: "KeyC", worldMap: "KeyN", prone: "KeyV", cover: "KeyF", detonate: "KeyT", kick: "KeyY", parry: "KeyF", freecam: "KeyV", caster: "KeyH", inspect: "KeyI", skate: "KeyK",
 };

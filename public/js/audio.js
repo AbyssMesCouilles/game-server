@@ -759,7 +759,12 @@ class AudioEngine {
     return this.fileLoads[style] ||= fetch(F.url).then(r => {
       if (!r.ok) throw Error(r.status);
       return r.arrayBuffer();
-    }).then(a => this.ctx.decodeAudioData(a)).then(b => (this.fileBufs[style] = b))
+    }).then(a => this.ctx.decodeAudioData(a)).then(b => {
+      // seules les 3 dernières musiques restent décodées (8 à 11 Mo chacune) : les autres se redécodent à la demande
+      const old = Object.keys(this.fileBufs).filter(k => k !== style);
+      while (old.length > 2) { const k = old.shift(); delete this.fileBufs[k]; delete this.fileLoads[k]; }
+      return (this.fileBufs[style] = b);
+    })
       .catch(() => { delete this.fileLoads[style]; return null; });
   }
   dance(style, opts = {}) {

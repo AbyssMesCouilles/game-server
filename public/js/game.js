@@ -2071,7 +2071,7 @@ export class PlaygroundGame {
   renderHints() {
     const b = settings.binds, row = (txt, ...codes) => `<div>${codes.map(c => `<kbd>${keyLabel(c)}</kbd>`).join("")}<span>${txt}</span></div>`;
     this.dom.hints.innerHTML = `<div class="hints-title">COMMANDES</div>` +
-      (this.room.state.mode==="decharge" ? row("Piège à ours · 25 ferrailles (3 max)", "KeyP") : row("Saisir / relâcher un passant","KeyL")) +
+      (this.room.state.mode==="decharge" ? row("Piège à ours · 25 ferrailles (3 max)", "KeyP") : row("Saisir / relâcher un passant", settings.binds.hostage || "KeyL")) +
       (this.room.state.map==="city" ? row("Tyrolienne entre deux toits","KeyY") + (this.room.state.mode==="playground" ? row("Course au nord-ouest (−45, −45) · skate équipé ou jetpack","KeyJ") : "") : "") +
       row("Se déplacer", b.forward, b.left, b.back, b.right) + row("Sprint", b.sprint) + row("Sauter (en l'air contre un rebord : escalader)", b.jump) +
       row("S'accroupir (en sprint : glissade)", b.crouch) + row("Viser", b.aim) + row("Frapper / tirer / utiliser", b.attack) +
@@ -2121,7 +2121,7 @@ export class PlaygroundGame {
     this.ambient?.dispose(); this.ambient = null; this.scene.userData.fx?.roof?.dispose();
     this.remotes.clear(); this.ragdolls.clear(); this.me.dispose(); this.fx.clear();
     for (const t of Object.values(this.fx.tex || {})) t.dispose?.(); this.fx.boxGeo?.dispose(); // textures des effets : recréées à chaque partie (fuite avant)
-    this.field.dispose(); this.pickups.clear(); for (const b of [this.field.ring, this.field.beam]) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); } this.field.bm.material.dispose();
+    this.field.dispose(); this.pickups.clear();
     if (this.world.hooks) this.world.hooks.strike = null; // le décor est gardé en réserve au salon : il ne doit pas retenir toute la partie finie
     this.dom.healBar.classList.add("hidden");
     for (const el of [this.dom.hit, this.dom.vignette, this.dom.dmg]) el._pulse?.cancel();

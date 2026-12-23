@@ -38,6 +38,7 @@ import { postfx } from "./postfx.js";
 import { startWebGPU, hideWebGPU } from "./renderPath.js";
 import { setGfxProvider, gpuClock } from "./gfxpanel.js";
 import { gpuPace } from "./gpuPace.js";
+import { animPace } from "./animPace.js";
 import { cacheGet, cachePut } from "./diskcache.js";
 import { BANNERS, TAGS, PRAR_COL, PRAR_NAME, bannerStyle, tagHtml, pfpHtml, shrinkImage, initSpotify, spotifyAvailable, spotifyLinked, spotifyStatus, setLocalCover, linkSpotify, unlinkSpotify, esc as pesc } from "./profile.js";
 
@@ -498,7 +499,8 @@ async function connect(name, silent = false) {
 }
 async function reconnect() { try { await connect(net.me?.name || net.savedName); } catch {} }
 
-function loading(text) { show("loading", !!text); if (text) $("loadingText").textContent = text; }
+let busy = false; // écran d'attente affiché : le navigateur anime lui-même (le jeu peut calculer longtemps)
+function loading(text) { busy = !!text; show("loading", busy); if (text) $("loadingText").textContent = text; }
 
 // ---------- Lobby ----------
 const paintMusicBtn = () => { const on = settings.lobbyMusic !== false; $("musicBtn").classList.toggle("off", !on); $("musicBtn").title = on ? "Couper la musique du lobby" : "Remettre la musique du lobby"; };
@@ -1976,7 +1978,7 @@ async function enterGame(room) {
   // la carte est connue dès le premier état reçu du serveur
   if (!room.state?.map) await new Promise(res => { let done = false; const ok = () => { if (!done) { done = true; res(); } }; room.onStateChange.once?.(ok); room.onStateChange(ok); setTimeout(ok, 4000); });
   showGameLoading(room.state?.map || "conteneur", room.state?.variant || ""); glProgress(0.25);
-  performance.mark("g:state"); try { await waitTex(); const M = await loadMapData(room.state?.map || "conteneur", room.state?.variant || null); await loadWorldCache(M); } catch (e) { console.error(e); } performance.mark("g:mapdata");
+  clearTimeout(worldTimer); performance.mark("g:state"); try { await waitTex(); const M = await loadMapData(room.state?.map || "conteneur", room.state?.variant || null); await loadWorldCache(M); } catch (e) { console.error(e); } performance.mark("g:mapdata");
   if (net.game !== room) return; // quitté entre-temps
   loading(false);
   leavingGame = false;
@@ -2125,7 +2127,10 @@ $("pgOptions").addEventListener("click", e => {
 });
 
 function teardownGame() { releaseShadows(game?.world?.sun); game?.dispose(); game = null; $("killNotice").classList.remove("show"); if (document.pointerLockElement) document.exitPointerLock(); }
-function exitGameToLobby() { try { teardownGame(); } catch (e) { console.error(e); game = null; } closePanel(true); enterLobby(); }
+function exitGameToLobby() { try { teardownGame(); } catch (e) { console.error(e); game = null; } closePanel(true); enterLobby(); freeWorldLater(); }
+// une minute au salon sans relancer : le décor de la dernière carte est libéré (mémoire vive et graphique) ; il revient du disque
+let worldTimer = 0;
+function freeWorldLater() { clearTimeout(worldTimer); worldTimer = setTimeout(() => { if (state === "lobby" && !game && !bench) releaseWorld(); }, 60000); }
 async function leaveGame() {
   if (state !== "game") return;
   leavingGame = true; audio.play("back"); closePanel(true);
@@ -2151,7 +2156,7 @@ addEventListener("mouseup", () => { if (lobbyDrag.on) { lobbyDrag.on = false; do
 // ---------- Souris capturée / clavier ----------
 // ?debug dans l'adresse : joue sans capture de la souris (tests) et expose window.__dbg
 const DEBUG = new URLSearchParams(location.search).has("debug");
-if (DEBUG) window.__dbg = { makeItem, renderer, audio, gpuPace, seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, get range() { return range; }, get lobbyChar() { return lobbyChar; }, get postfx() { return postfx; }, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
+if (DEBUG) window.__dbg = { TH: THREE, animPace, settings, saveSettings, get lobby() { return lobby; }, get camera() { return camera; }, applyGraphics, makeItem, renderer, audio, gpuPace, seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, get range() { return range; }, get lobbyChar() { return lobbyChar; }, get postfx() { return postfx; }, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
   // photo « vue drone » d'une carte (outil de dev : envoyée au serveur local qui l'enregistre en JPEG)
   async drone(id, variant = null) {
     const M = await loadMapData(id, variant), w = getWorld(renderer, M), sc = w.scene, half = M.half || 40;
@@ -2467,7 +2472,7 @@ addEventListener("proto:bench", startBench);
 function loop(now) {
   const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
   if (film) { hideWebGPU(); if (state !== "lobby") leaveFilm(); return; }
-  gpuPace.tick(now, frameMs, currentCap()); gpuPace.begin(now); // la carte graphique suit-elle ? (sinon l'intervalle s'allonge)
+  gpuPace.tick(now, frameMs, currentCap()); gpuPace.begin(now); if (!busy && !(game && (game.compiling || game.warmSteps))) animPace.tick(now); // la carte graphique suit-elle ? (sinon l'intervalle s'allonge)
   if (state === "game" && game) {
     const t0 = settings.showFrameTime ? performance.now() : 0;
     if (!game.compiling) { game.update(dt); game.render(); } // (shaders de la carte encore en compilation parallèle : on attend)

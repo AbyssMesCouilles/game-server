@@ -14,7 +14,7 @@ const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 function forkliftModel() {
   const yel = MAT(0xe0b23a), dark = MAT(0x2a2c2e, { metalness: 0.5 }), black = MAT(0x161616, { roughness: 0.9, metalness: 0 }), steel = MAT(0x9aa0a6, { metalness: 0.8, roughness: 0.35 }), seatM = MAT(0x1e1e20, { roughness: 0.8 });
   const g = new THREE.Group();
-  part(g, B(1.5, 0.85, 2.6), yel, 0, 0.72, -0.2); part(g, B(1.5, 0.9, 0.6), dark, 0, 0.75, -1.2); // châssis, contrepoids
+  part(g, B(1.5, 0.85, 2.6), yel, 0, 0.72, -0.2); part(g, B(1.52, 0.9, 0.62), dark, 0, 0.75, -1.21); // châssis, contrepoids (1 cm plus large : au même endroit, les deux faces se disputaient les pixels en hachures)
   part(g, B(0.5, 0.12, 0.5), seatM, 0, 1.21, -0.35); part(g, B(0.5, 0.55, 0.1), seatM, 0, 1.48, -0.6); // siège
   part(g, new THREE.CylinderGeometry(0.03, 0.03, 0.5, 8), dark, 0, 1.35, 0.25).rotation.x = -0.6; part(g, new THREE.TorusGeometry(0.17, 0.025, 6, 16), dark, 0, 1.58, 0.12).rotation.x = Math.PI / 2 - 0.6; // volant
   for (const x of [-0.68, 0.68]) for (const z of [-0.9, 0.55]) part(g, B(0.06, 1.12, 0.06), dark, x, 1.71, z); // montants du toit de protection

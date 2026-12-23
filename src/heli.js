@@ -3,7 +3,7 @@
 const H = require("../shared/heli");
 // ce qui explose au contact ; ce qui le traverse ; le reste (flèches, boules de neige, haches…) tape et disparaît
 const BOOM = new Set(["rocket", "zrocket", "grenade", "chicken", "sticky", "flare", "shock"]), PASS = new Set(["meat", "c4", "smoke", "healnade", "boomerang"]);
-const HP = n => 300 + 80 * Math.min(5, Math.max(1, n)); // ~3,5 s de fusil d'assaut au but pour un joueur seul, il passe à portée ~9 s
+const HP = n => 340 + 40 * Math.min(5, Math.max(1, n)); // ~3,5 s de fusil d'assaut au but pour un joueur seul, il passe à portée ~9 s
 const MUL = { crit: 1.5, sniper: 2.2, boom: 4, proj: 1.6 };
 
 class Heli {

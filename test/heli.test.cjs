@@ -29,9 +29,9 @@ test("Hélicoptère : la balle touche la carlingue, la poutre est un point faibl
 test("Hélicoptère : compensation du ping, une seule chute, état pour les retardataires", () => {
   const r = room(3), h = new Heli(r, 11, Date.now() - 9500), now = Date.now(), o = [0, 1.5, 0];
   const vu = H.cruise(h.F, h.time(now - 100)); assert.ok(h.ray("p0", o, aim(o, vu), 200, now));
-  assert.equal(h.mhp, 540);
-  h.hurt("inconnu", 999, [0, 0, 0], false); assert.equal(h.hp, 540); // seulement un joueur de la salle
-  h.hurt("p0", 100, [0, 0, 0], false); assert.equal(h.sync().h, 0.815); assert.equal(h.sync().d, undefined);
+  assert.equal(h.mhp, 460);
+  h.hurt("inconnu", 999, [0, 0, 0], false); assert.equal(h.hp, 460); // seulement un joueur de la salle
+  h.hurt("p0", 100, [0, 0, 0], false); assert.equal(h.sync().h, 0.783); assert.equal(h.sync().d, undefined);
   h.hurt("p1", 1000, [0, 0, 0], true); h.hurt("p2", 1000, [0, 0, 0], true);
   assert.equal(r.sent.length, 2); assert.equal(r.sent[1][1].n, "J1"); assert.equal(h.by, "J1"); assert.equal(h.sync().d, h.down.t);
   assert.equal(h.ray("p0", o, aim(o, vu), 200), null); assert.equal(h.over(), false);

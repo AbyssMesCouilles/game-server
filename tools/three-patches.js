@@ -69,10 +69,67 @@ function patch(src) {
   //     dans une carte à part seulement quand la zone d'ombre bouge (shadow.staticDirty) ; à chaque mise à jour, cette
   //     carte est recopiée (blit couleur + profondeur, quasi gratuit) puis seuls les objets mobiles sont dessinés.
   //     Mesuré en Décharge : les ombres prenaient 43 % du temps de la carte graphique, une image sur trois.
-  rep("function WebGLShadowMap( renderer, objects, capabilities ) {\n", "function WebGLShadowMap( renderer, objects, capabilities ) {\n\n\tlet _shadowPass = 0; // 0 : tout, 1 : décor fixe seul, 2 : tout sauf le décor fixe\n");
-  rep("\t\t\trenderer.setRenderTarget( shadow.map );\n\t\t\trenderer.clear();\n", "\t\t\tif ( shadow.cacheStatic === true && shadow.getViewportCount() === 1 && this.type !== VSMShadowMap ) {\n\n\t\t\t\tif ( ! shadow.staticMap || shadow.staticMap.width !== shadow.map.width || shadow.staticMap.height !== shadow.map.height ) { if ( shadow.staticMap ) shadow.staticMap.dispose(); shadow.staticMap = shadow.map.clone(); shadow.staticDirty = true; }\n\t\t\t\tif ( shadow.staticDirty ) {\n\t\t\t\t\trenderer.setRenderTarget( shadow.staticMap ); renderer.clear();\n\t\t\t\t\tconst vp0 = shadow.getViewport( 0 ); _viewport.set( _viewportSize.x * vp0.x, _viewportSize.y * vp0.y, _viewportSize.x * vp0.z, _viewportSize.y * vp0.w ); _state.viewport( _viewport );\n\t\t\t\t\tshadow.updateMatrices( light, 0 ); _frustum = shadow.getFrustum(); _shadowPass = 1; renderObject( scene, camera, shadow.camera, light, this.type ); _shadowPass = 0;\n\t\t\t\t\tshadow.staticDirty = false;\n\t\t\t\t}\n\t\t\t\trenderer.setRenderTarget( shadow.map );\n\t\t\t\tconst _gl = renderer.getContext(), _p = renderer.properties, _w = shadow.map.width, _h = shadow.map.height;\n\t\t\t\t_state.bindFramebuffer( _gl.READ_FRAMEBUFFER, _p.get( shadow.staticMap ).__webglFramebuffer ); _state.bindFramebuffer( _gl.DRAW_FRAMEBUFFER, _p.get( shadow.map ).__webglFramebuffer );\n\t\t\t\t_gl.blitFramebuffer( 0, 0, _w, _h, 0, 0, _w, _h, _gl.COLOR_BUFFER_BIT | _gl.DEPTH_BUFFER_BIT, _gl.NEAREST ); _state.bindFramebuffer( _gl.READ_FRAMEBUFFER, null ); _state.bindFramebuffer( _gl.DRAW_FRAMEBUFFER, null ); renderer.setRenderTarget( shadow.map );\n\t\t\t\t_shadowPass = 2;\n\n\t\t\t} else {\n\n\t\t\t\trenderer.setRenderTarget( shadow.map );\n\t\t\t\trenderer.clear();\n\n\t\t\t}\n");
+  rep("function WebGLShadowMap( renderer, objects, capabilities ) {\n", "function WebGLShadowMap( renderer, objects, capabilities ) {\n\n\t// une profondeur neuve par carte : un clone partagerait la même texture que l'original\n\tconst _shadowDepth = ( w, h ) => { const d = new DepthTexture( w, h, UnsignedIntType ); d.compareFunction = LessEqualCompare; d.minFilter = d.magFilter = LinearFilter; return d; };\n\tlet _shadowPass = 0; // 0 : tout, 1 : décor fixe seul, 2 : tout sauf le décor fixe\n");
+  rep("\t\t\trenderer.setRenderTarget( shadow.map );\n\t\t\trenderer.clear();\n", "\t\t\tif ( shadow.cacheStatic === true && shadow.getViewportCount() === 1 && this.type !== VSMShadowMap ) {\n\n\t\t\t\tif ( ! shadow.staticMap || shadow.staticMap.width !== shadow.map.width || shadow.staticMap.height !== shadow.map.height ) { if ( shadow.staticMap ) shadow.staticMap.dispose(); shadow.staticMap = shadow.map.clone(); if ( shadow.map.depthTexture ) shadow.staticMap.depthTexture = _shadowDepth( shadow.map.width, shadow.map.height ); shadow.staticDirty = true; }\n\t\t\t\tif ( shadow.staticDirty ) {\n\t\t\t\t\trenderer.setRenderTarget( shadow.staticMap ); renderer.clear();\n\t\t\t\t\tconst vp0 = shadow.getViewport( 0 ); _viewport.set( _viewportSize.x * vp0.x, _viewportSize.y * vp0.y, _viewportSize.x * vp0.z, _viewportSize.y * vp0.w ); _state.viewport( _viewport );\n\t\t\t\t\tshadow.updateMatrices( light, 0 ); _frustum = shadow.getFrustum(); _shadowPass = 1; renderObject( scene, camera, shadow.camera, light, this.type ); _shadowPass = 0;\n\t\t\t\t\tshadow.staticDirty = false;\n\t\t\t\t}\n\t\t\t\trenderer.setRenderTarget( shadow.map );\n\t\t\t\tconst _gl = renderer.getContext(), _p = renderer.properties, _w = shadow.map.width, _h = shadow.map.height;\n\t\t\t\t_state.bindFramebuffer( _gl.READ_FRAMEBUFFER, _p.get( shadow.staticMap ).__webglFramebuffer ); _state.bindFramebuffer( _gl.DRAW_FRAMEBUFFER, _p.get( shadow.map ).__webglFramebuffer );\n\t\t\t\t_gl.blitFramebuffer( 0, 0, _w, _h, 0, 0, _w, _h, shadow.map.depthTexture ? _gl.DEPTH_BUFFER_BIT : _gl.COLOR_BUFFER_BIT | _gl.DEPTH_BUFFER_BIT, _gl.NEAREST ); _state.bindFramebuffer( _gl.READ_FRAMEBUFFER, null ); _state.bindFramebuffer( _gl.DRAW_FRAMEBUFFER, null ); renderer.setRenderTarget( shadow.map );\n\t\t\t\t_shadowPass = 2;\n\n\t\t\t} else {\n\n\t\t\t\trenderer.setRenderTarget( shadow.map );\n\t\t\t\trenderer.clear();\n\n\t\t\t}\n");
   rep("\t\t\tshadow.needsUpdate = false;\n\n\t\t}\n\n\t\t_previousType = this.type;", "\t\t\tshadow.needsUpdate = false; _shadowPass = 0;\n\n\t\t}\n\n\t\t_previousType = this.type;");
   rep("if ( ( object.castShadow || ( object.receiveShadow && type === VSMShadowMap ) ) && ( ! object.frustumCulled || _frustum.intersectsObject( object ) ) ) {", "if ( ( object.castShadow || ( object.receiveShadow && type === VSMShadowMap ) ) && ( _shadowPass === 0 || ( _shadowPass === 1 ) === ( object.staticShadow === true ) ) && ( ! object.frustumCulled || _frustum.intersectsObject( object ) ) ) {");
+  // 11) Ombres douces : three.js lisait 17 fois la carte d'ombres par pixel (profondeur rangée dans une couleur, comparée à
+  //     la main). La vraie profondeur est lue par le comparateur de la carte graphique, qui mélange 4 points par lecture :
+  //     les poids du filtre 3 × 3 (1-f, 1, 1, f) / 3 par axe se séparent, 4 lectures bien placées donnent la même valeur.
+  //     La carte d'ombres n'écrit plus de couleur du tout. Ombres des lampes ponctuelles (non utilisées) : inchangées.
+  for (const n of ["", "I", "S", "B"]) {
+    const a = `_depthMaterial${n} = new MeshDepthMaterial( { depthPacking: RGBADepthPacking } )`;
+    rep(a, a.replace("RGBADepthPacking }", "RGBADepthPacking, colorWrite: false }"));
+  }
+  rep("shadow.map = new WebGLRenderTarget( _shadowMapSize.x, _shadowMapSize.y, pars );",
+    "const hw = shadow.isPointLightShadow !== true && this.type !== VSMShadowMap; if ( hw ) pars.format = RedFormat;\n\t\t\t\tshadow.map = new WebGLRenderTarget( _shadowMapSize.x, _shadowMapSize.y, pars );\n\t\t\t\tif ( hw ) shadow.map.depthTexture = _shadowDepth( _shadowMapSize.x, _shadowMapSize.y );");
+  rep("const shadowMap = ( light.shadow && light.shadow.map ) ? light.shadow.map.texture : null;",
+    "const shadowMap = ( light.shadow && light.shadow.map ) ? light.shadow.map.depthTexture || light.shadow.map.texture : null;");
+  rep("textures.setTexture2D( v[ i ] || emptyTexture, units[ i ] );",
+    "textures.setTexture2D( v[ i ] || ( this.type === 0x8b62 ? emptyShadowTexture : emptyTexture ), units[ i ] );");
+  rep("const emptyShadowTexture = /*@__PURE__*/ new DepthTexture( 1, 1 );",
+    "const emptyShadowTexture = new DepthTexture( 1, 1 ); emptyShadowTexture.compareFunction = LessEqualCompare; emptyShadowTexture.needsUpdate = true;");
+  const chunk = (name, edit) => {
+    const m = src.match(new RegExp(`var ${name} = ("(?:[^"\\\\]|\\\\.)*");`));
+    if (!m) throw new Error("three.js : shader introuvable : " + name);
+    let g = JSON.parse(m[1]);
+    const r = (a, b) => { const n = g.split(a).length - 1; if (n !== 1) throw new Error(`three.js, ${name} : motif trouvé ${n} fois : ${a.slice(0, 80)}`); g = g.replace(a, () => b); };
+    edit(r, () => g, v => { g = v; });
+    src = src.replace(m[0], () => `var ${name} = ${JSON.stringify(g)};`);
+  };
+  chunk("shadowmap_pars_fragment", (r, get, set) => {
+    r("uniform sampler2D directionalShadowMap[", "uniform sampler2DShadow directionalShadowMap[");
+    r("uniform sampler2D spotShadowMap[", "uniform sampler2DShadow spotShadowMap[");
+    const g = get(), a = g.indexOf("float getShadow("), b = g.indexOf("vec2 cubeToUV(");
+    if (a < 0 || b < a) throw new Error("three.js : getShadow introuvable");
+    set(g.slice(0, a) + `float getShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
+	vec3 p = shadowCoord.xyz / shadowCoord.w;
+	p.z += shadowBias;
+	if ( p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0 ) return 1.0;
+	vec2 texelSize = vec2( 1.0 ) / shadowMapSize;
+	vec2 f = fract( p.xy * shadowMapSize + 0.5 ), c = p.xy - f * texelSize;
+	vec2 wa = 2.0 - f, wb = 1.0 + f, a = c - ( 1.0 - f ) / wa * texelSize, b = c + ( 1.0 + f / wb ) * texelSize;
+	float shadow = ( wa.x * wa.y * textureLod( shadowMap, vec3( a, p.z ), 0.0 ) + wb.x * wa.y * textureLod( shadowMap, vec3( b.x, a.y, p.z ), 0.0 )
+		+ wa.x * wb.y * textureLod( shadowMap, vec3( a.x, b.y, p.z ), 0.0 ) + wb.x * wb.y * textureLod( shadowMap, vec3( b, p.z ), 0.0 ) ) / 9.0;
+	return mix( 1.0, shadow, shadowIntensity );
+}
+` + g.slice(b));
+  });
+  // 12) Lumières sans effet sur le pixel : une lampe éteinte ou trop loin (couleur nulle) et l'ombre d'une face qui tourne
+  //     le dos au soleil (éclairage déjà nul) étaient calculées en entier pour rien.
+  chunk("lights_fragment_begin", (r, get, set) => {
+    const call = "RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );";
+    const parts = get().split(call); if (parts.length !== 4) throw new Error("three.js : lumières directes introuvables");
+    set(parts[0] + "if ( directLight.visible ) " + call + parts[1] + "if ( directLight.visible ) " + call + parts[2] + call + parts[3]);
+    r("directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[",
+      "directLight.color *= ( receiveShadow && LIT_SIDE ) ? getShadow( directionalShadowMap[");
+    r("directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( spotShadowMap[",
+      "directLight.color *= ( directLight.visible && receiveShadow && LIT_SIDE ) ? getShadow( spotShadowMap[");
+    set("#if defined( USE_CLEARCOAT ) || defined( TOON )\n#define LIT_SIDE true\n#else\n#define LIT_SIDE dot( geometryNormal, directLight.direction ) > 0.0\n#endif\n" + get());
+  });
+  // 13) Ciel dessiné après les objets opaques, seulement là où il se voit (avant : tout l'écran, puis recouvert).
+  rep("renderList.unshift( boxMesh, boxMesh.geometry, boxMesh.material, 0, 0, null );",
+    "boxMesh.material.depthTest = true; renderList.push( boxMesh, boxMesh.geometry, boxMesh.material, 0, 0, null );");
   return src;
 }
 

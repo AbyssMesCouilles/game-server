@@ -54,7 +54,7 @@ export class PickupField {
   constructor(scene) {
     this.scene = scene; this.items = new Map(); this.geoIds = new Map();
     // toutes les armes au sol en UN seul appel de dessin (BatchedMesh : plusieurs formes, une matière)
-    this.bm = new THREE.BatchedMesh(96, 120000, 0, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }));
+    this.bm = new THREE.BatchedMesh(96, 24000, 0, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }));
     // pas de tri des objets à chaque image (matière opaque : aucun intérêt, et ce tri allouait à chaque image)
     this.bm.frustumCulled = false; this.bm.perObjectFrustumCulled = true; this.bm.sortObjects = false; scene.add(this.bm);
     this.ringGeo = new THREE.RingGeometry(0.38, 0.5, 32).rotateX(-Math.PI / 2);
@@ -62,7 +62,15 @@ export class PickupField {
     this.ring = new Batch(scene, this.ringGeo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }), 32, true);
     this.beam = new Batch(scene, this.beamGeo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), 16, true);
   }
-  geoId(kind) { if (!this.geoIds.has(kind)) this.geoIds.set(kind, this.bm.addGeometry(proto(kind))); return this.geoIds.get(kind); }
+  geoId(kind) {
+    if (!this.geoIds.has(kind)) {
+      // la place grandit avec les objets réellement vus (avant : 120 000 sommets réservés à chaque partie, 4 Mo)
+      const geo = proto(kind), need = geo.attributes.position.count, bm = this.bm;
+      if (bm.unusedVertexCount < need) bm.setGeometrySize(Math.ceil((bm._maxVertexCount + need) * 1.5), 0);
+      this.geoIds.set(kind, bm.addGeometry(geo));
+    }
+    return this.geoIds.get(kind);
+  }
   /** Ajoute un objet ; renvoie un objet léger { position, userData } utilisé par le jeu (étiquettes, poussière). */
   add(id, kind, rar, x, y, z) {
     const it = { id, position: new THREE.Vector3(x, y + 0.45, z), userData: { y, phase: Math.random() * 6 }, refs: [] };
@@ -98,7 +106,7 @@ export class PickupField {
     for (const it of this.items.values()) this.place(it, t);
   }
   dispose() {
-    for (const b of [this.ring, this.beam]) { b.mesh.removeFromParent(); b.mesh.dispose(); }
-    this.bm.removeFromParent(); this.bm.dispose(); this.items.clear();
+    for (const b of [this.ring, this.beam]) { b.mesh.removeFromParent(); b.mesh.dispose(); b.geo.dispose(); b.mat.dispose(); }
+    this.bm.removeFromParent(); this.bm.dispose(); this.bm.material.dispose(); this.items.clear();
   }
 }
