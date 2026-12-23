@@ -5,6 +5,7 @@ import D from "../../shared/decharge.js";
 import aim from "../../shared/aim.js";
 import { HordeClock, sampleZombie, recordZombie, readZombie } from "./hordeMotion.js";
 import S from "../../shared/stats.js";
+import { HordeBatch } from "./hordeBatch.js";
 import { ZombieModel, CrowModel, poseHuman, posePig, Gore, Corpse, ST, LB, ZONES, hash, prewarmKits } from "./zombies.js";
 import { Arena } from "./arena.js";
 import { audio } from "./audio.js";
@@ -43,6 +44,7 @@ export class HordeView {
     this.preview = new ZombieModel("walker", 0);
     this.preview.root.position.y = -60;
     this.scene.add(this.preview.root);
+    this.batch = new HordeBatch(game, this.preview);
     this.best = 0; this.c4 = 0; this.roidUntil = 0; this.bested = false; this.t = 0; this.screamT = 12; this.ended = false;
     this.perks = {}; this.offer = null; this.acids = []; this.turrets = new Map(); this.mut = D.MUT_BY_ID[this.S.mut] || null; this.zScale = this.mut?.scale || 1;
     if (this.mut?.fog && game.scene.fog) { this.fog0 = { near: game.scene.fog.near, far: game.scene.fog.far, color: game.scene.fog.color.getHex() }; game.scene.fog.near = 4; game.scene.fog.far = 30; game.scene.fog.color.setHex(0x8a9488); } // mutation « Brume »
@@ -207,7 +209,7 @@ export class HordeView {
     const o = this.zs.get(d.i); if (!o) return;
     this.zs.delete(d.i);
     this.labels.get("z" + d.i)?.remove(); this.labels.delete("z" + d.i);
-    const m = o.m; m.root.visible = true; // lancer la chute depuis la pose affichée
+    const m = o.m; m.root.visible = true; if (m.eyes) { m.eyes.visible = true; m.mesh.material = m.mat; } // lancer la chute depuis la pose affichée
     if (d.how === undefined) d.how = d.h;
     if (o.T.fly) { m.scatter(this.gore, new THREE.Vector3(d.dx || 0, 0, d.dz || 0)); this.fx.feathers?.(m.bonePos("c", new THREE.Vector3()), 26); audio.zsfx?.("crowCaw", { ...this.g.spatial(m.root.position), n: 4 }); m.dispose(); return; }
     const c = new Corpse(m, d.h, d, this.gore, this);
@@ -329,6 +331,7 @@ export class HordeView {
       const ember = aura ? 0.11 + 0.05 * Math.sin(this.t * 13 + o.idx * 2.1) + 0.03 * Math.sin(this.t * 31 + o.idx) : 0; // braises qui palpitent (les fissures, elles, brillent)
       m.mat.emissive.setRGB(A.flinch > 0.6 ? 0.25 : gold ? 0.3 : aura ? ember : fuse ? fuse * 0.6 : pulse, A.flinch > 0.6 ? 0.04 : gold ? 0.2 : aura ? ember * 0.3 : fuse, gold ? 0.02 : 0);
     }
+
     for (let i = this.corpses.length - 1; i >= 0; i--) if (!this.corpses[i].update(dt)) { this.corpses[i].m.dispose(); this.corpses.splice(i, 1); }
     this.gore.update(dt);
     this.updateMeats(dt);
@@ -637,6 +640,11 @@ export class HordeView {
   /** Tir d'une tourelle : traînée jusqu'au zombie visé. */
   turretShot(m) { const z = this.zs.get(m.z), at = z ? z.m.bonePos(z.m.kit.human ? (m.h ? "head" : "chest") : z.T.fly ? "c" : "body", new THREE.Vector3()) : null; this.g.deploys?.turretShot(m.i, at); }
 
+  prepareRender() {
+    try { this.batch.update(this.zs, this.g.camera.position); }
+    catch (e) { this.batch.enabled = false; this.batch.reset(); console.warn("Rendu individuel de secours", e); }
+  }
+
   dispose() {
     this.hidePerks(true); this.dom.perks?.remove();
     if (this.fog0 && this.g.scene.fog) { this.g.scene.fog.near = this.fog0.near; this.g.scene.fog.far = this.fog0.far; this.g.scene.fog.color.setHex(this.fog0.color); }
@@ -644,7 +652,7 @@ export class HordeView {
     this.room.onStateChange.remove(this.snapshot);
     this.dom.bench.removeEventListener("click", this.onBench);
     $("dchBenchClose").onclick = null;
-    this.preview.dispose();
+    this.batch.dispose(); this.preview.dispose();
     clearInterval(this.endTimer);
     for (const o of this.zs.values()) o.m.dispose(); this.zs.clear();
     for (const c of this.corpses) c.m.dispose(); this.corpses.length = 0;
