@@ -74,14 +74,15 @@ class PlaygroundState extends Schema {
 /** Passant (PNJ) : marche sur les trottoirs, peut être tué, réapparaît. */
 class Npc extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.hp = 100; this.dead = false; this.skin = "default"; this.anim = "walk"; this.w = ""; this.prop = ""; } }
 defineTypes(Npc, { x: "float32", y: "float32", z: "float32", ry: "float32", hp: "uint8", dead: "boolean", skin: "string", anim: "string", w: "string", prop: "string" });
-defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, deploys: { map: Deploy }, lava: "float32", doors: "string", dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8" });
+defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, deploys: { map: Deploy }, lava: "float32", doors: "string", power: "string", dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8" });
 const NPC_SKINS = ["default", "recrue", "urban", "desert", "mecano", "cowboy", "soldat", "chef", "infirmier", "arctic", "clown", "pirate", "mannequin", "astronaute", "nounours"];
 
 const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "ladder", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch", "prone", "pronemove"]);
 const EMOTES = new Set((progression.PROG.emotes || []).map(e => e.id)); // toutes les emotes connues (celles à débloquer sont vérifiées par canEmote)
 const BLAST_BARREL = { r: 7, dmg: 110 };
 const PROP_RESTORE = 25000;
-const WALL_RESTORE = 45000; // murs cassables : remis en place plus tard que les caisses
+const WALL_RESTORE = 45000;
+const POWER_BACK = 60000; // interrupteurs : le courant revient seul au bout d'une minute // murs cassables : remis en place plus tard que les caisses
 const WALL_BREAK = { rocket: 1.25, zrocket: 1.5, c4: 1.8, barrel: 1.4 }; // rayon d'arrachage des murs cassables par explosif (les grenades n'y font rien)
 const boxDist = (b, x, y, z) => Math.hypot(Math.max(b.min[0] - x, 0, x - b.max[0]), Math.max(b.min[1] - y, 0, y - b.max[1]), Math.max(b.min[2] - z, 0, z - b.max[2]));
 const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);
@@ -157,6 +158,9 @@ class PlaygroundRoom extends Room {
     this.doorList = this.M.data.doors || [];
     for (const d of this.doorList) this.props.set(d.id, { type: "door", x: d.x, y: d.y || 0, z: d.z, h: d.h, alive: Math.random() < 0.5, lvl: 0, door: d });
     this.state.doors = this.doorList.map(d => this.props.get(d.id).alive ? "0" : "1").join("");
+    // interrupteurs : zones électriques de la carte (« 1 » : courant, « 0 » : coupé)
+    this.powerZones = (this.M.data.power || []).map(P => ({ P, on: true, until: 0, next: 0 }));
+    this.state.power = this.powerZones.map(() => "1").join("");
     this.alive = id => this.props.get(id)?.alive !== false;
     if (!this.horde && !this.noPickups) for (let i = 0; i < this.M.pickupCount; i++) this.spawnPickup();
     this.npcs = new Map(); this.npcSeq = 0;
@@ -273,6 +277,13 @@ class PlaygroundRoom extends Room {
       if (to === l.at) return;
       l.to = to; l.ph = "close"; l.t = now + 700; l.next = now + 1200;
       this.broadcast("lift", this.liftMsg(l));
+    });
+    // interrupteurs : couper / rétablir le courant d'une zone au tableau électrique (à portée de main)
+    this.onMessage("power", (client, id) => {
+      const p = this.state.players.get(client.sessionId), i = this.powerZones.findIndex(z => z.P.id === String(id)), Z = this.powerZones[i];
+      if (!p || p.dead || p.spec || !Z || Date.now() < Z.next) return;
+      const { x, y, z } = Z.P.sw; if (Math.hypot(x - p.x, z - p.z) > 2.6 || Math.abs(p.y + 1.35 - y) > 2) return;
+      this.setPower(i, !Z.on, client.sessionId);
     });
     // portes : ouvrir / fermer (à portée de main) ; on ne referme pas sur quelqu'un
     this.onMessage("door", (client, id) => {
@@ -1074,6 +1085,12 @@ class PlaygroundRoom extends Room {
     this.forTargets(t => { if (!hit && !t.dead && t.x > l.x0 + 0.05 && t.x < l.x1 - 0.05 && t.z > l.z0 + 0.05 && t.z < l.z1 - 0.05 && t.y < l.y - 0.3 && t.y > l.y - 2.3) hit = true; });
     return hit;
   }
+  /** Courant d'une zone : coupé (pour une minute) ou rétabli. by : qui a actionné le tableau. */
+  setPower(i, on, by = "") {
+    const Z = this.powerZones[i], now = Date.now(); Z.on = on; Z.next = now + 1500; Z.until = on ? 0 : now + POWER_BACK;
+    this.state.power = this.powerZones.map(z => (z.on ? "1" : "0")).join("");
+    this.broadcast("powerfx", { id: Z.P.id, on: on ? 1 : 0, by: by ? this.state.players.get(by)?.name || "" : "" });
+  }
   /** Ascenseur dont la cabine couvre (x, z), marge m comprise. */
   liftAt(x, z, m = 0) { return this.lifts.find(l => x > l.x0 - m && x < l.x1 + m && z > l.z0 - m && z < l.z1 + m); }
   /** Ouvre ou ferme une porte (kick : enfoncée, toujours ouverte). Refuse de fermer sur un joueur ou un zombie. */
@@ -1277,6 +1294,7 @@ class PlaygroundRoom extends Room {
   tick() {
     const now = Date.now(), dt = TICK / 1000;
     if (this.lifts.length) this.stepLifts(now, dt);
+    for (let i = 0; i < this.powerZones.length; i++) if (!this.powerZones[i].on && now >= this.powerZones[i].until) this.setPower(i, true); // le courant revient
     // rechargements
     for (const [sid, r] of this.reloads) {
       const p = this.state.players.get(sid); if (!p || p.dead || p.sl !== r.slot) { this.reloads.delete(sid); continue; }

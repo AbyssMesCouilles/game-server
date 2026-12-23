@@ -702,6 +702,7 @@ export const Arsenal = {
     if (this.horde?.interact()) return; // établi (mode Décharge)
     if (this.pickTarget && !this.dead) { this.room.send("pickup", this.pickTarget); audio.play("equip"); return; }
     if (this.nearLift && !this.dead && this.nearLift.ph === "open") { this.room.send("lift", this.nearLift.L.id); return; } // appeler / envoyer l'ascenseur
+    if (this.nearPanel && !this.dead) { this.room.send("power", this.nearPanel.P.id); return; } // tableau électrique : couper / rétablir le courant
     if (this.nearDoor && !this.dead) this.room.send("door", this.nearDoor.d.id); // ouvrir / fermer la porte la plus proche
   },
 

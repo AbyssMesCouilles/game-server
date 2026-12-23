@@ -7,6 +7,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { cacheAll, cachePut, cacheGet, cacheDel, cacheKeys, hash } from "./diskcache.js";
 import { buildLifts } from "./lifts.js";
+import { installDarkZones, buildPower, clearDarkZones } from "./power.js";
+installDarkZones(); // zones sans courant (interrupteurs) : ajoutées aux shaders avant toute compilation
 
 // ---------- Textures procédurales ----------
 // Cache disque : une texture dessinée est enregistrée (PNG, sans perte) puis relue aux lancements suivants
@@ -180,6 +182,7 @@ export function getWorld(renderer, M = MAP) {
   return built;
 }
 function disposeWorld(w) {
+  clearDarkZones();
   w.scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map && !m.userData.shared) m.map.dispose(); m.dispose(); }); });
   w.scene.background?.dispose?.(); w.scene.environment?.dispose?.();
 }
@@ -506,7 +509,8 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   performance.mark("w:decor");
   // lumières d'ambiance (souterrain, intérieurs) : peu nombreuses, jamais ajoutées/retirées en jeu
   const lamps = MAP.lights || ((MAP.holes || []).length ? [{ x: 0, y: -1.2, z: 0, i: 40, d: 45, c: "ffe2b0" }] : []);
-  for (const L of lamps.slice(0, 4)) { const pl = new THREE.PointLight(parseInt(L.c || "ffe2b0", 16), L.i, L.d, 1.0); pl.position.set(L.x, L.y, L.z); scene.add(pl); }
+  const lampLights = []; // gardées pour les interrupteurs (une zone sans courant éteint ses lampes)
+  for (const L of lamps.slice(0, 4)) { const pl = new THREE.PointLight(parseInt(L.c || "ffe2b0", 16), L.i, L.d, 1.0); pl.position.set(L.x, L.y, L.z); scene.add(pl); lampLights.push({ light: pl, base: L.i }); }
 
   // Caisses en bois (destructibles)
   const wood = new THREE.MeshStandardMaterial({ roughness: 0.85, map: memoTex("crate", () => canvasTex(256, 256, (g, w, h) => {
@@ -553,6 +557,8 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   }
   // Ascenseurs (cabine mobile, portes palières) : voir lifts.js
   const lifts = buildLifts(scene, MAP, collider);
+  // Interrupteurs : zones électriques et tableaux (voir power.js)
+  const power = buildPower(scene, MAP, lampLights);
   /** Ouvre / ferme une porte (instant : sans animation, à l'arrivée dans la partie). */
   const setDoor = (id, open, instant = false, kick = false) => { const D = doors.get(id); if (!D) return; D.target = open ? D.openA : 0; D.kick = kick; D.col.disabled = open; if (instant) { D.a = D.target; D.pivot.rotation.y = D.base + D.a; sun.shadow.staticDirty = true; } };
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -944,7 +950,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     const win = lookMat("window"); if (win) { win.roughness = on ? 0.04 : 0.15; win.metalness = on ? 0.95 : 0.7; win.envMapIntensity = on ? 2.2 : 1; }
   };
   setDetail(detailWorld);
-  return { update, scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts };
+  return { update, scene, sun, sunOffset: sun.position.clone(), colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power };
 }
 
 // ---------- Scène du lobby ----------

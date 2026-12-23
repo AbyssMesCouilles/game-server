@@ -220,6 +220,15 @@ export class PlaygroundGame {
     // portes : état complet (arrivée, retardataires) puis bruitages à chaque changement
     const applyDoors = (s, instant) => { const list = this.world.map.doors || []; for (let i = 0; i < list.length; i++) this.world.setDoor?.(list[i].id, s?.[i] === "1", instant); };
     applyDoors(room.state.doors, true); room.state.listen?.("doors", v => applyDoors(v, false));
+    // interrupteurs : courant de chaque zone (« 1 » : courant, « 0 » : coupé)
+    const applyPower = (s, instant) => { (this.world.map.power || []).forEach((P, i) => this.world.power?.set(P.id, s?.[i] !== "0", instant)); };
+    applyPower(room.state.power, true); room.state.listen?.("power", v => applyPower(v, false));
+    room.onMessage("powerfx", m => {
+      const Z = this.world.power?.zones.get(m.id); if (!Z) return;
+      const sw = Z.P.sw, s = this.spatial(new THREE.Vector3(sw.x, sw.y, sw.z));
+      audio.play("switch", s); audio.play(m.on ? "powerOn" : "powerOff", { ...s, vol: Math.max(s.vol, 0.35) });
+      this.notice(m.on ? `💡 Le courant est revenu : ${Z.P.name}` : m.by ? `⚡ ${m.by} a coupé le courant : ${Z.P.name}` : `⚡ Coupure de courant : ${Z.P.name}`, m.on ? "#9be7a0" : "#ffd84a");
+    });
     room.onMessage("doorfx", m => {
       const D = this.world.doors?.get(m.id); if (!D) return; this.world.setDoor(m.id, !!m.open, false, !!m.kick); // (l'état synchronisé fait de même)
       const at = new THREE.Vector3(D.d.x, 1.1, D.d.z); audio.play(m.kick ? "bigImpact" : m.open ? "doorOpen" : "doorClose", this.spatial(at));
@@ -1298,6 +1307,7 @@ export class PlaygroundGame {
     if (this.world.lifts?.size) for (const LS of this.world.lifts.values()) {
       const dy = LS.step(dt); if (dy && !this.dead && LS.carries(this.pos)) { this.pos.y += dy; if (dy < 0) { this.onGround = true; this.vel.y = Math.min(this.vel.y, 0); } }
     }
+    this.world.power?.step(dt); // zones sans courant : scintillement, obscurité
     if (!this.dead) { this.simulate(dt); this.horde?.constrain(this.pos); }
     else this.ledge = null;
     this.updateArsenal(dt);
@@ -1850,6 +1860,9 @@ export class PlaygroundGame {
       else if (inside) liftHtml = `<kbd>${keyLabel(settings.binds.interact)}</kbd> ${S.length === 2 ? (LS.at === 0 ? "Monter" : "Descendre") : LS.at === 0 ? "Monter tout en haut" : "Descendre au rez-de-chaussée"}`;
       else if (LS.at !== LS.stopNear(this.pos.y)) liftHtml = `<kbd>${keyLabel(settings.binds.interact)}</kbd> Appeler l'ascenseur`;
     }
+    // Tableau électrique à portée (interrupteur)
+    this.nearPanel = !this.dead && !liftHtml ? this.world.power?.near(this.pos, this.yaw) || null : null;
+    if (this.nearPanel) liftHtml = `<kbd>${keyLabel(settings.binds.interact)}</kbd> ${this.nearPanel.on ? "Couper le courant" : "Rétablir le courant"} · ${this.nearPanel.P.name}`;
     // Invite d'escalade
     const L = this.ledge, p = this.dom.prompt;
     if (liftHtml && !this.pickTarget && !this.mantle && !this.climb) { // ascenseur : avant l'invite « s'adosser » (parois de la cabine)
@@ -1932,6 +1945,7 @@ export class PlaygroundGame {
   dispose() {
     clearTimeout(this.bannerT); clearTimeout(this.endT); clearTimeout(this.annT); clearTimeout(this.inspHide); document.getElementById("inspectCard")?.classList.add("hidden"); document.body.classList.remove("inspecting"); clearInterval(this.endTick); clearTimeout(this.endRef); document.body.classList.remove("caster"); document.getElementById("casterHud")?.classList.add("hidden"); audio.setSpace(0); document.getElementById("announce")?.classList.remove("show"); this.dom.banner.classList.add("hidden");
     this.horde?.dispose(); this.horde = null;
+    this.world.power?.reset(); // plus de zone sombre au salon
     this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; this.chat?.dispose(); this.chat = null;
     if (this.lavaMesh) { this.lavaMesh.removeFromParent(); this.lavaMesh.geometry.dispose(); this.lavaMesh.material.map.dispose(); this.lavaMesh.material.dispose(); this.lavaMesh = null; } this.dom.ffaEnd?.remove(); this.dom.ffaEnd = null; if (this.ghost) { this.ghost.removeFromParent(); this.ghost = null; }
     for (const el of this.mateEls?.values() || []) { clearTimeout(el._flash); el.remove(); }
