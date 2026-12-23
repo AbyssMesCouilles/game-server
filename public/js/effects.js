@@ -490,6 +490,7 @@ export class Effects {
 
   /** Impact de balle sur le décor selon la matière. */
   impact(pos, mat) {
+    if (mat === "cloth") return; // toile du parapluie : le son et le recul de la toile suffisent
     if (mat === "metal") this.sparks(pos.clone().setY(pos.y - 0.5), 10, 0xffd090, 4);
     else this.dust(pos, 3, mat === "wood" ? 0x8a6a43 : 0xa09a90, 0.35);
   }

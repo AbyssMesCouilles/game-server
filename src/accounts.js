@@ -95,7 +95,7 @@ async function verifyBackup(backup, data) {
 async function syncNewer(acc, backup) {
   const b = decodeBackup(backup), a = b?.a; if (!a || a.token !== acc.token || a.id !== acc.id || !(a.savedAt > (acc.mtime || 0) + 2000)) return null;
   try { if (!(await verifyBackup(backup, b.data))) return null; } catch { return null; } // invérifiable pour l'instant : on garde le compte d'ici
-  const keep = { name: acc.name, token: acc.token, id: acc.id, friends: acc.friends, incoming: acc.incoming, outgoing: acc.outgoing };
+  const keep = { name: acc.name, token: acc.token, id: acc.id, friends: acc.friends, incoming: acc.incoming, outgoing: acc.outgoing, cards: { ...(a.cards || {}), ...(acc.cards || {}) }, unfriended: { ...(a.unfriended || {}), ...(acc.unfriended || {}) } };
   for (const k of Object.keys(acc)) if (!(k in keep)) delete acc[k];
   Object.assign(acc, a, keep); delete acc.savedAt;
   const want = cleanName(a.name); if (want && want !== acc.name && !findByName(want)) acc.name = want;
@@ -118,9 +118,60 @@ async function restore(token, backup) {
     return acc;
   } catch { return null; }
 }
-/** Sauvegarde différée (regroupe les écritures). save(acc) ne réécrit que ce compte en base. */
-function save(acc) {
-  if (acc) { dirty.add(acc.id); acc.mtime = Date.now(); } else for (const id of byId.keys()) dirty.add(id);
+// ---- Amis après une mise à jour ----
+// Le serveur gratuit perd ses comptes à chaque mise à jour ; chacun revient avec sa propre copie signée, à son rythme.
+// Chaque compte garde donc une petite fiche de ses amis (pseudo, apparence, records) : un ami pas encore revenu reste
+// affiché, hors ligne. « unfriended » retient les amis retirés (ou refusés) pendant leur absence.
+const links = a => [...a.friends, ...a.incoming, ...a.outgoing];
+function cardOf(a) {
+  const dc = a.decharge || {};
+  return { name: a.name, skin: a.skin || "default", bag: a.bag || "none", tag: a.tag || "", banner: a.banner || "nuit", range: a.stats?.rangeBest | 0,
+    dch: { done: dc.done | 0, best: dc.best || {}, infWave: dc.infWave | 0, xinfWave: dc.xinfWave | 0 }, seen: a.seen || 0 };
+}
+/** Met à jour les fiches des amis présents sur ce serveur. true si quelque chose a changé. */
+function refreshCards(acc) {
+  const old = acc.cards || {}, next = {}; let changed = false;
+  for (const id of links(acc)) {
+    const a = byId.get(id), card = a ? cardOf(a) : old[id]; if (!card) continue;
+    next[id] = card; if (a && JSON.stringify(card) !== JSON.stringify(old[id])) changed = true;
+  }
+  if (!changed && Object.keys(old).length === Object.keys(next).length) return false;
+  acc.cards = next; return true;
+}
+const MAX_UNFRIENDED = 200;
+/** Retient un ami retiré ou une demande refusée (valable même s'il n'est pas encore revenu sur ce serveur). */
+function unfriend(acc, id) {
+  acc.friends.delete(id); acc.incoming.delete(id); acc.outgoing.delete(id);
+  const u = acc.unfriended = { ...(acc.unfriended || {}), [id]: Date.now() }, keys = Object.keys(u);
+  if (keys.length > MAX_UNFRIENDED) for (const k of keys.sort((a, b) => u[a] - u[b]).slice(0, keys.length - MAX_UNFRIENDED)) delete u[k];
+}
+/** Deux comptes redeviennent (ou deviennent) amis. */
+function befriend(a, b) {
+  for (const [x, y] of [[a, b], [b, a]]) { x.friends.add(y.id); x.incoming.delete(y.id); x.outgoing.delete(y.id); if (x.unfriended) delete x.unfriended[y.id]; }
+}
+/** Retour d'un compte sur ce serveur : remet d'accord ses amitiés avec celles des comptes déjà là. Liste des comptes modifiés. */
+function relink(acc) {
+  const touched = new Set();
+  for (const id of links(acc)) {
+    const o = byId.get(id); if (!o || o === acc) continue;
+    if (o.unfriended?.[acc.id]) { acc.friends.delete(id); acc.incoming.delete(id); acc.outgoing.delete(id); touched.add(acc); }
+    else if (acc.friends.has(id)) { if (!o.friends.has(acc.id)) { befriend(acc, o); touched.add(acc).add(o); } }
+    else if (o.friends.has(acc.id)) { befriend(acc, o); touched.add(acc).add(o); } // demande acceptée pendant l'absence
+    else if (acc.outgoing.has(id) && !o.incoming.has(acc.id)) { o.incoming.add(acc.id); touched.add(o); } // demande jamais arrivée
+  }
+  for (const id of Object.keys(acc.unfriended || {})) { // retirés pendant leur absence (ou copie plus ancienne de leur côté)
+    const o = byId.get(id); if (!o || !links(o).includes(acc.id)) continue;
+    o.friends.delete(acc.id); o.incoming.delete(acc.id); o.outgoing.delete(acc.id); touched.add(o);
+  }
+  // ajoutés par un compte déjà là pendant notre absence
+  for (const o of byId.values()) if (o !== acc && o.friends.has(acc.id) && !acc.friends.has(o.id) && !acc.unfriended?.[o.id]) { befriend(acc, o); touched.add(acc).add(o); }
+  for (const a of touched) save(a, true);
+  return [...touched];
+}
+/** Sauvegarde différée (regroupe les écritures). save(acc) ne réécrit que ce compte en base. sameDate : amitiés et fiches
+ *  seulement ; la date du compte ne bouge pas, sinon sa progression faite ensuite sur un autre serveur serait ignorée. */
+function save(acc, sameDate = false) {
+  if (acc) { dirty.add(acc.id); if (!sameDate) acc.mtime = Date.now(); } else for (const id of byId.keys()) dirty.add(id);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     const ids = [...dirty]; dirty.clear();
@@ -194,4 +245,4 @@ function selectSkin(acc, skin) {
 }
 
 const ready = load();
-module.exports = { ready, login, rename, selectSkin, byId, byToken, findByName, save, cleanName, backupOf, signedFrom, hostKeyOf, HOST, isMaster: SECRETS.length > 0, REVOKED };
+module.exports = { ready, login, cardOf, refreshCards, unfriend, befriend, relink, rename, selectSkin, byId, byToken, findByName, save, cleanName, backupOf, signedFrom, hostKeyOf, HOST, isMaster: SECRETS.length > 0, REVOKED };

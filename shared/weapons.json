@@ -2351,6 +2351,10 @@
    },
    "umbrella": {
     "block": 0.25,
+    "hp": 380,
+    "rest": 4500,
+    "broken": 6000,
+    "r": 1.05,
     "glide": 2.3
    },
    "snd": "bat",

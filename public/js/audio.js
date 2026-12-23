@@ -548,6 +548,7 @@ class AudioEngine {
       case "pump": this.noise({ dur: 0.07, vol: 0.26, type: "bandpass", f0: 1300, f1: 900, q: 3, dest }); this.noise({ dur: 0.07, vol: 0.26, type: "bandpass", f0: 900, f1: 1500, q: 3, dest, delay: 0.14 }); this.tone({ f0: 160, f1: 90, dur: 0.06, vol: 0.12, dest, delay: 0.15 }); break;
       case "equip": this.noise({ dur: 0.08, vol: 0.15, type: "bandpass", f0: 1600, q: 3, dest }); this.tone({ type: "triangle", f0: 700, dur: 0.05, vol: 0.05, dest, delay: 0.06 }); break;
       case "impact": // balle qui touche le décor
+        if (mat === "cloth") break; // parapluie : son « umbrella »
         if (mat === "metal") { this.tone({ type: "triangle", f0: r(1800, 2600), f1: r(900, 1400), dur: 0.25, vol: 0.12, dest }); this.noise({ dur: 0.04, vol: 0.3, type: "highpass", f0: 2500, dest }); }
         else if (mat === "wood") this.noise({ dur: 0.07, vol: 0.35, type: "bandpass", f0: r(700, 1000), q: 3, dest });
         else this.noise({ dur: 0.06, vol: 0.35, type: "bandpass", f0: r(1500, 2500), q: 1.5, dest });

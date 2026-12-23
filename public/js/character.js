@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
-import { makeItem } from "./items.js";
+import { makeItem, umbrellaClear } from "./items.js";
 import { specialTracks, DROP } from "./specialTracks.js";
 import { faceTarget, easeFace, applyFace, newFace, EXPR, idleFace } from "./faces.js";
 import { stageEffects, stagePose } from "./stageEmotes.js";
@@ -295,11 +295,20 @@ const MOVING = new Set(["walk", "run", "sprint", "jump", "fall", "climb", "crouc
 const V = (x, y, z) => new THREE.Vector3(x, y, z).normalize();
 const smooth = t => t * t * (3 - 2 * t);
 
+// Le rig consomme les directions de la pose immédiatement, avant la pose suivante.
+const poseVectors=[];
+let poseIndex=0;
+function poseVector(x,y,z) {
+  const slot=poseIndex++;
+  return (poseVectors[slot] ||= new THREE.Vector3()).set(x,y,z).normalize();
+}
 function emotePose(id, t, bass = 0, hit = 0) {
+  poseIndex=0;
+  const V=poseVector;
   const s = Math.sin, c = Math.cos, D = EMOTE_DUR[id] || 2, inn = smooth(Math.min(1, t / 0.3)), out = smooth(Math.min(1, Math.max(0, D - t) / 0.35)), env = inn * out;
   const special = stagePose[id];
   if (special) return special(t, V, env, bass, hit);
-  const mix = (a, b, k) => a.clone().lerp(b, k).normalize(); // passe d'une position à l'autre (élan, puis retour au repos)
+  const mix = (a, b, k) => (poseVectors[poseIndex++] ||= new THREE.Vector3()).copy(a).lerp(b, k).normalize(); // passe d'une position à l'autre (élan, puis retour au repos)
   const RR = V(-0.22, -0.95, 0.15), RF = V(-0.05, -0.85, 0.5), LR = V(0.22, -0.95, 0.15), LF = V(0.05, -0.85, 0.5);
   switch (id) {
     case "wave": { // le bras monte, la main s'agite du poignet, la tête penche, l'autre main sur la hanche
@@ -968,7 +977,7 @@ export class Character {
     const F = this.model.face, o = this.overlay, heal = this.healPoseCur?.mouth || 0, t0 = F.t || 0;
     // réaction en cours (douleur, sourire en coin…), sinon l'état du corps (mort, sprint, escalade, visée)
     const mood = F.mood && t0 < F.moodUntil ? F.mood : null;
-    const body = this.ragdoll ? "dead" : mood || (this.state === "sprint" || this.state === "climb" || this.state === "ladder" ? "effort" : this.aiming ? "focus" : null);
+    const body = this.ragdoll ? "dead" : this.hostage ? "smirk" : mood || (this.state === "sprint" || this.state === "climb" || this.state === "ladder" ? "effort" : this.aiming ? "focus" : null);
     const live = !!o || heal > 0 || !!body || ((this.blinks || this.faceNear) && !this.lod);
     if (!live && !F.busy) return;
     const cur = F.cur ||= newFace(), t = (F.t = t0 + dt);
@@ -1162,11 +1171,18 @@ export class Character {
     if (this.held) this.held.visible = !hide && !this.hideHeld && !(this.throwT >= 0 && this.throwT > 0.26);
     for (const k in this.healItems) this.healItems[k].visible = !this.ragdoll && k === this.healing;
   }
-  /** Parapluie : toile ouverte quand on vise (elle arrête les tirs de face). */
-  updateUmbrella() {
-    if (this.weapon !== "umbrella" || !this.held) return;
-    const open = !!this.aiming, U = this.held.userData; if (U.umOpen === open) return; U.umOpen = open;
-    this.held.traverse(o => { if (o.name === "canopy" || o.name.startsWith("rib")) o.visible = open; else if (o.name === "furl") o.visible = !open; });
+  /** Parapluie : déployé en grand devant soi quand on vise (umOpen, réglé par le jeu) ; il arrête les balles. Trop
+   *  touché, il se retourne (umBroken : instant où il redevient utilisable). */
+  updateUmbrella(dt = 0) {
+    if (this.weapon !== "umbrella" || !this.held) { this.umK = 0; return; }
+    const open = !!this.umOpen && !this.ragdoll && !this.overlay, U = this.held.userData, was = this.umK || 0;
+    this.umK = open ? Math.min(1, was + dt / 0.16) : Math.max(0, was - dt / 0.12);
+    if (!U.um) { U.um = {}; this.held.traverse(o => { if (o.name === "canopy" || o.name === "rib" || o.name === "furl") U.um[o.name] = o; }); if (this.umClear && U.um.canopy) { U.um.canopy.material = umbrellaClear(); U.um.canopy.castShadow = false; } }
+    const { canopy, rib, furl } = U.um, k = this.umK, vis = k > 0.01; if (!canopy) return;
+    canopy.visible = rib.visible = vis; furl.visible = !vis; if (!vis) return;
+    const e = k * k * (3 - 2 * k), flip = this.umBroken > performance.now(), hit = this.umHit > 0 ? (this.umHit = Math.max(0, this.umHit - dt * 6)) : 0;
+    const r = (0.05 + 0.95 * e) * (flip ? 0.8 : 1), z = flip ? -0.9 + 0.08 * Math.sin(performance.now() * 0.03) : 1 + 0.9 * (1 - e) - 0.22 * hit;
+    canopy.scale.set(r, r, z); rib.scale.set(r, r, z);
   }
   /** Peek : -1 (gauche) … 1 (droite) ; le buste s'incline, la tête dépasse. */
   setPeek(k) { this.peekT = k; }
@@ -1211,7 +1227,7 @@ export class Character {
   update(dt, speed = 0) {
     if (this.skateFlipT > 0 && this.skateBoard) { this.skateFlipT -= dt; const k = 1 - Math.max(0, this.skateFlipT) / 0.45; this.skateBoard.rotation.z = k * Math.PI * 2; this.skateBoard.position.y = Math.sin(k * Math.PI) * 0.22; if (this.skateFlipT <= 0) { this.skateBoard.rotation.z = 0; this.skateBoard.position.y = 0; } }
     if (this.skating) speed = 0; // sur la planche : les jambes ne courent pas
-    this.updateUmbrella();
+    this.updateUmbrella(dt);
     if (this.overlay) {
       const o = this.overlay;
       o.t = o.clock?.() ?? o.t + dt;
@@ -1618,6 +1634,13 @@ export class Character {
     else if (this.aiming && !melee) { ox = 0.035; oy = -0.08; oz = 0.41; pitch = ap; aimFrame = true; }
     else if (sprint) { ox = 0.2; oy = -0.46; oz = 0.13; pitch = -1.1; }
     else { ox = 0.21; oy = -0.4; oz = 0.24; pitch = melee ? (this.weapon === "pan" ? 0.45 : -0.05) : -0.45 + ap * 0.35; }
+    // parapluie déployé : bras tendu, toile face au danger ; en l'air, au-dessus de la tête (vol plané)
+    if (this.hostage && !melee) { ox += .23; oz += .07; }
+    if (this.umK > 0 && this.weapon === "umbrella") {
+      const k = ease(this.umK), air = this.state === "fall" || this.state === "jump";
+      this.umAir = (this.umAir || 0) + ((air ? 1 : 0) - (this.umAir || 0)) * 0.18; const u = this.umAir;
+      ox = lerp(ox, lerp(0.1, 0.12, u), k); oy = lerp(oy, lerp(-0.14, 0.34, u), k); oz = lerp(oz, lerp(0.5, 0.12, u), k); pitch = lerp(pitch, lerp(ap, 1.45, u), k); aimFrame = k > 0.5 && u < 0.5;
+    }
     // attaques au corps-à-corps
     if (this.attackT >= 0) {
       const t = Math.min(1, this.attackT / this.attackDur), k = Math.sin(t * Math.PI);
@@ -1722,6 +1745,10 @@ export class Character {
       lPalm = target; hF.copy(hGX).multiplyScalar(-0.6).addScaledVector(hGU, 0.5).normalize(); hS.copy(hGF).negate(); curlL = CURL.hold;
       this.updateHandMag(it, rl, lPalm);
     } else if (this.handMag) this.handMag.visible = false;
+    if (this.hostage && !rl && !melee) {
+      lPalm=hv1.copy(hChest).addScaledVector(hFwd,.47).addScaledVector(hRight,-.18).addScaledVector(hUp,-.08);
+      hF.copy(hRight); hS.copy(hUp); curlL=CURL.hold;
+    }
     if (lPalm) this.gripHand("Left", lPalm, hF, hS, curlL, false);
   }
 

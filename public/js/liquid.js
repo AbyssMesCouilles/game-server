@@ -40,7 +40,7 @@ export function animateLiquid(mesh, low, high) {
   mesh.onBeforeRender = () => {
     const now = performance.now() / 1000, dt = st.t ? Math.min(1 / 30, Math.max(1e-4, now - st.t)) : 0;
     _c.setFromMatrixPosition(mesh.matrixWorld);
-    if (dt) {
+    if (dt && (!_c.equals(st.p) || st.v.lengthSq()+st.w.lengthSq()+st.wv.lengthSq()>1e-8)) {
       // accélération de la bouteille (lissée) → la surface vise la gravité apparente, puis oscille (ressort peu amorti)
       const vx = (_c.x - st.p.x) / dt, vy = (_c.y - st.p.y) / dt, vz = (_c.z - st.p.z) / dt;
       const ax = (vx - st.v.x) / dt, az = (vz - st.v.z) / dt;

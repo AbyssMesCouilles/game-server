@@ -229,8 +229,12 @@ export function loadingArt(id, renderer) {
     // réglages du jeu remis AVANT d'attendre la lecture (avant : pendant ce temps, le salon se dessinait dans l'image de
     // l'écran de chargement, avec ombres forcées → écran figé et ~190 ms de shaders compilés pour rien)
     renderer.setRenderTarget(old); undo(); await read;
-    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d"), im = g.createImageData(W, H);
-    for (let y = 0; y < H; y++) im.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d"), im = new ImageData(new Uint8ClampedArray(px.buffer),W,H);
+    // Retourner les lignes sur place, sans deuxième image RGBA de 8 Mo.
+    const stride=W*4, row=new Uint8Array(stride);
+    for(let a=0,b=px.length-stride;a<b;a+=stride,b-=stride){
+      row.set(px.subarray(a,a+stride)); px.copyWithin(a,b,b+stride); px.set(row,b);
+    }
     g.putImageData(im, 0, 0); grade(cv, def);
     for (const c of chars) c.dispose(); rt.dispose();
     // carte d'ombre de la lumière (2048² : ~32 Mo de mémoire graphique gardés par image générée avant) ; les zombies

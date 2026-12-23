@@ -78,6 +78,7 @@
           <div class="mode-desc" id="modeDesc">Map libre avec tes amis invités. Pas d'objectif.</div>
           <div class="mode-tag ok">CHANGER DE MODE ▸</div>
         </button>
+        <div id="mixRules" style="display:flex;gap:6px;align-items:center"><select id="rulesSelect" aria-label="Mutateur" style="flex:1;min-width:0;background:#182234;color:white;padding:8px;border:1px solid #42526c;border-radius:7px"></select><button id="roulette" class="btn small">🎲 Roue</button></div>
         <div id="compOptions" class="pg-options hidden">
           <div class="section-label">MANCHES (meilleur de)</div>
           <div id="roundsSeg" class="seg small"><button data-r="3">3</button><button data-r="5" class="on">5</button><button data-r="7">7</button><button data-r="9">9</button></div>
@@ -244,6 +245,8 @@
         <button class="mode-big" data-mode="2v2"><b>2 VS 2</b><span>Deux équipes, manches à élimination, carte complète.</span><i>4 joueurs</i></button>
         <button class="mode-big" data-mode="1v2"><b>1 VS 2</b><span>Un contre deux : on vote qui joue seul.</span><i>3 joueurs</i></button>
         <button class="mode-big gg" data-mode="escalade"><b>ESCALADE D'ARMES</b><span>Chaque élimination te donne l'arme suivante : 16 armes, la dernière se joue à la Poêle à frire.</span><i>2 à 8 joueurs · NOUVEAU</i></button>
+        <button class="mode-big gg" data-mode="reverse"><b>ESCALADE INVERSÉE</b><span>Du lance-roquettes à la poêle. Chaque élimination change ton arme.</span><i>2 à 8 joueurs</i></button>
+        <button class="mode-big gg" data-mode="dance"><b>VALSE DES ARMES</b><span>Tous avec la même arme, nouvelle arme toutes les 30 s. Premier à 16 éliminations.</span><i>2 à 8 joueurs</i></button>
         <button class="mode-big lava" data-mode="lava"><b>LE SOL EST DE LA LAVE</b><span>La lave monte : grimpe toujours plus haut, le dernier debout gagne.</span><i>ÉVÉNEMENT · 1 à 8 joueurs · jusqu'au 5 janvier</i></button>
         <button class="mode-big dch" data-mode="decharge"><b>DÉCHARGE</b><span>Survie aux zombies dans un cercle de ferraille : 6 niveaux, variantes Extra, mutation de la semaine et mode Infini.</span><i>1 à 4 joueurs · NOUVEAU</i></button>
         <button class="mode-big soon morne" data-mode="morne" aria-disabled="true" title="Bientôt : 2027"><b>MORNE STORY</b><span>Un nouveau mode se prépare dans l'ombre… Rendez-vous en 2027.</span><i>🔒 BIENTÔT : 2027</i></button>
@@ -256,7 +259,7 @@
       <div class="dch-head"><div><div class="dch-kicker">☣ MODE DE JEU</div><h2>DÉCHARGE</h2><div class="muted">Enfermés dans un cercle de ferraille, survivez aux vagues de zombies. Seul ou jusqu'à 4.</div></div><button class="back-btn" id="dchClose">✕</button></div>
       <div class="dch-cols">
         <div class="dch-left">
-          <div id="dchKind" class="seg dch-kind"><button data-dk="lvl" class="on">☠ NIVEAUX</button><button data-dk="extra">☣️ EXTRA</button><button data-dk="mut">🧬 MUTATION</button><button data-dk="inf">♾️ INFINI</button><button data-dk="meta">🔧 ATELIER</button></div>
+          <div id="dchKind" class="seg dch-kind"><button data-dk="lvl" class="on">☠ NIVEAUX</button><button data-dk="extra">☣️ EXTRA</button><button data-dk="mut">🧬 MUTATION</button><button data-dk="inf">♾️ INFINI</button><button data-dk="xinf">☣ ∞ EXTRA</button><button data-dk="meta">🔧 ATELIER</button></div>
           <div id="dchList" class="dch-list"></div>
         </div>
         <div class="dch-right">

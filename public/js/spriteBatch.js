@@ -32,7 +32,7 @@ void main() {
 
 const ALL = new Set();
 /** À appeler une fois par image juste avant le rendu : recopie tous les lots de sprites dans leurs tampons. */
-export function syncBatches() { for (const b of ALL) if (b.mesh.parent) b.sync(); }
+export function syncBatches() { for (const b of ALL) if (b.mesh.parent && (b.live.length || b.mesh.visible)) b.sync(); }
 /** Lot partagé d'une scène pour une texture, un mélange et le brouillard (décor, ciel). */
 export function batchFor(scene, map, blending = THREE.NormalBlending, fog = true, renderOrder = 0) {
   // décor lointain (ciel, fumées à l'horizon) : renderOrder -1, dessiné avant les effets proches (le lot est trié comme

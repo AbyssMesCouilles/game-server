@@ -19,4 +19,7 @@ const lavaOpen = (now = Date.now()) => now < LAVA.until;
 const PLAYERS = { "1v1": [2, 2], "2v2": [4, 4], "1v2": [3, 3], escalade: [2, 8], lava: [1, 8] };
 const FFA = new Set(["escalade", "lava"]);
 
-module.exports = { GG, GG_HUMILIATE, LAVA, lavaOpen, PLAYERS, FFA };
+const mutators = { moon: "Gravité lunaire", hit: "Un seul coup", heads: "Grosses têtes", knife: "Couteau seulement", rush: "Super vitesse", heavy: "Gravité lourde" };
+const reverse = ["rpg", "sniper_tac", "lmg", "tacshotgun", "ak", "ar", "burst", "dmr", "shotgun", "crossbow", "smg", "uzi", "revolver", "pistol", "chicken", "pan"];
+const dance = GG.slice(0, -1);
+module.exports = { mutators, reverse, dance, GG, GG_HUMILIATE, LAVA, lavaOpen, PLAYERS, FFA };

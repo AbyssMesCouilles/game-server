@@ -283,7 +283,8 @@ function dchFinish(acc, { lvl, won, score, waves, extra, mut, wk }) {
   const key = DCH.keyOf({ lvl, extra, mut: !!mut, wk });
   res.prev = d.best[key] || 0;
   if (score > res.prev) { d.best[key] = score; res.newBest = true; }
-  if (!lvl) { if (waves > (d.infWave || 0)) { d.infWave = waves; res.waveBest = true; } acc.stats.zinfBest = Math.max(acc.stats.zinfBest || 0, waves); }
+  if (!lvl && extra) { if (waves > (d.xinfWave || 0)) { d.xinfWave = waves; res.waveBest = true; } }
+  else if (!lvl) { if (waves > (d.infWave || 0)) { d.infWave = waves; res.waveBest = true; } acc.stats.zinfBest = Math.max(acc.stats.zinfBest || 0, waves); }
   // éclats 💠 (améliorations permanentes de l'Atelier) : à chaque partie
   res.shards = DCH.shardsOf({ lvl, won, waves, extra, mut }); d.shards = (d.shards || 0) + res.shards;
   if (mut && won) { // mutation de la semaine : l'XP se gagne une fois par rotation (à nouveau la semaine suivante)

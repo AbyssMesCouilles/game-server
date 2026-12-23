@@ -29,25 +29,29 @@ class SocialRoom extends Room {
       if (target.id === me.id) return client.send("toast", { type: "error", text: "Tu ne peux pas t'ajouter toi-même." });
       if (me.friends.has(target.id)) return client.send("toast", { type: "info", text: `${target.name} est déjà ton ami.` });
       if (me.incoming.has(target.id)) return this.acceptFriend(me, target);
-      me.outgoing.add(target.id); target.incoming.add(me.id); accounts.save();
+      me.outgoing.add(target.id); target.incoming.add(me.id); if (me.unfriended) delete me.unfriended[target.id]; if (target.unfriended) delete target.unfriended[me.id]; accounts.save(me, true); accounts.save(target, true);
       client.send("toast", { type: "ok", text: `Demande envoyée à ${target.name}` });
       this.notify(target.id, { type: "info", text: `${me.name} veut t'ajouter en ami.` });
       this.pushFriends(me.id); this.pushFriends(target.id);
     });
     this.onMessage("friend:accept", (client, id) => {
-      const me = client.userData.acc, other = accounts.byId.get(id);
-      if (other && me.incoming.has(id)) this.acceptFriend(me, other);
+      const me = client.userData.acc, other = accounts.byId.get(id); if (!me.incoming.has(id)) return;
+      if (other) return this.acceptFriend(me, other);
+      // pas encore revenu depuis la mise à jour : l'amitié sera confirmée à sa prochaine connexion
+      me.incoming.delete(id); me.friends.add(id); accounts.save(me, true); this.pushFriends(me.id);
     });
     this.onMessage("friend:decline", (client, id) => {
       const me = client.userData.acc, other = accounts.byId.get(id);
-      me.incoming.delete(id); me.outgoing.delete(id);
-      if (other) { other.outgoing.delete(me.id); other.incoming.delete(me.id); }
-      accounts.save(); this.pushFriends(me.id); this.pushFriends(id);
+      if (typeof id !== "string" || (!me.incoming.has(id) && !me.outgoing.has(id))) return;
+      accounts.unfriend(me, id);
+      if (other) { other.outgoing.delete(me.id); other.incoming.delete(me.id); accounts.save(other, true); }
+      accounts.save(me, true); this.pushFriends(me.id); this.pushFriends(id);
     });
     this.onMessage("friend:remove", (client, id) => {
       const me = client.userData.acc, other = accounts.byId.get(id);
-      me.friends.delete(id); if (other) other.friends.delete(me.id);
-      accounts.save(); this.pushFriends(me.id); this.pushFriends(id);
+      if (typeof id !== "string" || !me.friends.has(id)) return;
+      accounts.unfriend(me, id); if (other) { other.friends.delete(me.id); accounts.save(other, true); }
+      accounts.save(me, true); this.pushFriends(me.id); this.pushFriends(id);
     });
 
     // ---------- Compte : pseudo et skin ----------
@@ -124,12 +128,16 @@ class SocialRoom extends Room {
       accounts.save(me); this.sendMe(client, me); this.pushToFriendsOf(me);
     });
     this.onMessage("profile:get", (client, id) => {
-      const a = accounts.byId.get(String(id)); if (!a) return;
+      const a = accounts.byId.get(String(id));
+      if (!a) return client.userData.acc.cards?.[String(id)] && client.send("toast", { type: "info", text: "Son profil complet reviendra à sa prochaine connexion." });
       const o = this.online.get(a.id); client.send("profile", { ...progression.profileOf(a), online: !!o, status: o?.status || "offline", np: o?.np && Date.now() - o.np.at < (o.np.playing ? 120000 : 600000) ? { ...o.np, pos: o.np.pos + (o.np.playing ? Date.now() - o.np.at : 0) } : null }) // position actuelle calculée côté serveur;
     });
     this.onMessage("profile:np", (client, m) => { // titre en cours d'écoute (Spotify), gardé en mémoire seulement
       const o = this.online.get(client.userData.acc.id); if (!o) return;
+      const before = this.listening(o);
       o.np = m && typeof m.title === "string" ? { playing: !!m.playing, pos: Math.max(0, Number(m.pos) || 0), dur: Math.max(0, Number(m.dur) || 0), title: m.title.slice(0, 120), artist: String(m.artist || "").slice(0, 120), album: String(m.album || "").slice(0, 120), ctx: m.ctx && typeof m.ctx === "object" && ["playlist", "album", "artist", "collection"].includes(m.ctx.type) ? { type: m.ctx.type, name: String(m.ctx.name || "").slice(0, 100), url: /^https:\/\/open\.spotify\.com\//.test(m.ctx.url || "") ? m.ctx.url : "" } : null, art: /^https:\/\/([a-z0-9-]+\.)*(scdn\.co|spotifycdn\.com)\//.test(m.art || "") || (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.art || "") && m.art.length < 20000) ? m.art : "", url: /^https:\/\/open\.spotify\.com\//.test(m.url || "") ? m.url : "", at: Date.now() } : null;
+      const now = this.listening(o), me = client.userData.acc; // amis prévenus seulement si le morceau change (petit message, pas toute la liste)
+      if (before?.t !== now?.t || before?.a !== now?.a) for (const fid of me.friends) this.online.get(fid)?.client.send("friend:np", { id: me.id, np: now });
     });
     this.onMessage("shop:get", client => { const me = client.userData.acc, SH = require("../shop"); progression.ensure(me); const { nextMidnight } = SH.parisDay(); client.send("shop", { items: SH.rotation(), bundles: SH.bundles(), coins: me.coins || 0, next: nextMidnight, giftsLeft: SH.giftsLeft(me) }); });
     // lots : on ne paie que les objets qui manquent, avec la réduction du lot
@@ -345,7 +353,7 @@ class SocialRoom extends Room {
     this.onMessage("party:dsel", (client, o = {}) => {
       const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);
       if (!party || party.leader !== me.id) return;
-      party.dsel = o && o.off ? null : o && o.inf ? { inf: true } : o && o.mut ? { mut: true } : { lvl: Math.max(1, Math.min(DCH.NLEVELS, Number(o.lvl) || 1)), extra: !!(o && o.extra) };
+      party.dsel = o && o.off ? null : o && o.inf ? { inf: true, extra: !!o.extra } : o && o.mut ? { mut: true } : { lvl: Math.max(1, Math.min(DCH.NLEVELS, Number(o.lvl) || 1)), extra: !!(o && o.extra) };
       this.pushParty(party);
     });
     this.onMessage("dch:start", (client, o = {}) => {
@@ -355,9 +363,10 @@ class SocialRoom extends Room {
       const present = [...party.members].filter(id => this.online.has(id) && !(party.spec || new Set()).has(id)).map(id => accounts.byId.get(id)).filter(Boolean);
       if (present.length > 4) return client.send("toast", { type: "error", text: "Décharge : 4 joueurs au maximum." });
       if (o.inf) {
+        if (o.extra && present.some(a => !DCH.extraDone(a, 3))) return client.send("toast", {type:"error",text:"Chaque joueur doit terminer le niveau 3 en Extra."});
         const locked = present.filter(a => !DCH.infUnlocked(a));
         if (locked.length) return client.send("toast", { type: "error", text: `Mode Infini impossible : ${locked.map(a => a.name).join(", ")} n'${locked.length > 1 ? "ont" : "a"} pas terminé le niveau ${DCH.INF_UNLOCK}.` });
-        return client.send("dch:go", { inf: true });
+        return client.send("dch:go", { inf: true, extra: !!o.extra });
       }
       if (o.mut) { // mutation de la semaine : le chef doit avoir terminé le niveau MUT_UNLOCK
         if (!DCH.mutUnlocked(me)) return client.send("toast", { type: "error", text: `Termine le niveau ${DCH.MUT_UNLOCK} de Décharge pour jouer la mutation de la semaine.` });
@@ -445,16 +454,18 @@ class SocialRoom extends Room {
     if (prev) { prev.client.leave(4001); this.leaveParty(acc.id); }
     client.userData = { acc };
     this.online.set(acc.id, { client, status: "lobby", roomId: null, partyId: null });
+    const linked = accounts.relink(acc);
     this.sendMe(client, acc);
     this.clock.setTimeout(() => { if (this.online.get(acc.id)?.client === client) this.deliverGifts(client, acc); }, 2500); // après l'écran d'accueil
     this.createParty(acc.id);
     this.pushFriends(acc.id);
-    this.pushToFriendsOf(acc);
+    this.pushToFriendsOf(acc); for (const a of linked) if (a !== acc && !acc.friends.has(a.id)) this.pushFriends(a.id);
   }
 
   onLeave(client) {
     const acc = client.userData?.acc;
     if (acc && this.online.get(acc.id)?.client === client) {
+      acc.seen = Date.now(); accounts.save(acc, true);
       this.leaveParty(acc.id);
       this.online.delete(acc.id);
       this.pushToFriendsOf(acc);
@@ -520,7 +531,7 @@ class SocialRoom extends Room {
     if (!party) return;
     const members = [...party.members].map(id => {
       const a = accounts.byId.get(id), o = this.online.get(id);
-      return { id, name: a?.name, skin: a?.skin || "default", bag: a?.bag || "none", status: o?.status || "offline", leader: id === party.leader, spec: !!party.spec?.has(id), ready: !!party.ready?.has(id), dlvl: DCH.levelOfAcc(a), dinf: DCH.infUnlocked(a) };
+      return { id, name: a?.name, skin: a?.skin || "default", bag: a?.bag || "none", status: o?.status || "offline", leader: id === party.leader, spec: !!party.spec?.has(id), ready: !!party.ready?.has(id), dlvl: DCH.levelOfAcc(a), xinf: DCH.extraDone(a,3), dinf: DCH.infUnlocked(a) };
     });
     if (party.ready) for (const id of party.ready) if (!party.members.has(id)) party.ready.delete(id); // membre parti : plus « prêt »
     const msg = { id: party.id, leader: party.leader, privacy: party.privacy, roomId: party.roomId, members, dsel: party.dsel || null };
@@ -529,9 +540,7 @@ class SocialRoom extends Room {
 
   // ---------- Amis : logique ----------
   acceptFriend(me, other) {
-    me.incoming.delete(other.id); me.outgoing.delete(other.id);
-    other.incoming.delete(me.id); other.outgoing.delete(me.id);
-    me.friends.add(other.id); other.friends.add(me.id); accounts.save();
+    accounts.befriend(me, other); accounts.save(me, true); accounts.save(other, true);
     this.notify(me.id, { type: "ok", text: `${other.name} est maintenant ton ami.` });
     this.notify(other.id, { type: "ok", text: `${me.name} a accepté ta demande d'ami.` });
     this.pushFriends(me.id); this.pushFriends(other.id);
@@ -539,19 +548,28 @@ class SocialRoom extends Room {
 
   notify(id, toast) { this.online.get(id)?.client.send("toast", toast); }
 
-  describe(id) {
-    const a = accounts.byId.get(id); if (!a) return null;
+  /** Titre écouté en ce moment (Spotify), ou null. */
+  listening(o) { const np = o?.np; return np?.playing && np.title && Date.now() - np.at < 120000 ? { t: np.title, a: np.artist } : null; }
+
+  /** Fiche d'un ami pour me. Compte pas encore revenu depuis une mise à jour : dernière fiche connue, hors ligne (away). */
+  describe(id, me) {
+    const a = accounts.byId.get(id);
+    if (!a) return { id, name: "Ami", skin: "default", bag: "none", tag: "", banner: "nuit", range: 0, dch: { done: 0, best: {}, infWave: 0 }, ...(me?.cards?.[id] || { noName: true }), pfp: "", online: false, away: true, status: "offline", roomId: null, partyId: null, partyPublic: false, partySize: 0 };
     const o = this.online.get(id), party = this.parties.get(o?.partyId);
-    const dc = a.decharge || {};
-    return { id, name: a.name, skin: a.skin, bag: a.bag || "none", pfp: a.pfp || "", tag: a.tag || "", banner: a.banner || "nuit", online: !!o, dch: { done: dc.done | 0, best: dc.best || {}, infWave: dc.infWave | 0 }, range: a.stats?.rangeBest | 0, status: o?.status || "offline", roomId: o?.roomId || null,
+    return { id, ...accounts.cardOf(a), pfp: a.pfp || "", online: !!o, np: this.listening(o), status: o?.status || "offline", roomId: o?.roomId || null,
              partyId: party?.id || null, partyPublic: party?.privacy === "public", partySize: party?.members.size || 0 };
   }
 
   pushFriends(id) {
     const o = this.online.get(id); const acc = accounts.byId.get(id);
     if (!o || !acc) return;
-    const list = s => [...s].map(x => this.describe(x)).filter(Boolean);
+    const list = s => [...s].map(x => this.describe(x, acc));
     o.client.send("friends", { friends: list(acc.friends), incoming: list(acc.incoming), outgoing: list(acc.outgoing) });
+    // copie du joueur à jour (amis et fiches), sans attendre la prochaine récompense : c'est elle qui survit aux mises à jour
+    const links = [...acc.friends].sort().join() + "|" + [...acc.incoming].sort().join() + "|" + [...acc.outgoing].sort().join(), cards = accounts.refreshCards(acc);
+    if (cards) accounts.save(acc, true);
+    if ((cards || o.links !== links) && !o.backupT) o.backupT = this.clock.setTimeout(() => { o.backupT = null; if (this.online.get(id) === o) o.client.send("backup", accounts.backupOf(acc)); }, 1500);
+    o.links = links;
   }
 
   pushToFriendsOf(acc) {

@@ -1,3 +1,4 @@
+import { Street } from "./street.js";
 // Partie Playground : joueur local (déplacements, sprint, endurance, accroupi, escalade, visée),
 // joueurs distants synchronisés, coups, bidons explosifs, ragdoll, effets caméra et HUD.
 import * as THREE from "three";
@@ -78,7 +79,7 @@ export class PlaygroundGame {
   constructor({ renderer, camera, room, mySessionId }) {
     this.renderer = renderer; this.camera = camera; this.room = room; this.sid = mySessionId;
     const world = getWorld(renderer); performance.mark("g:world");
-    this.world = world; this.scene = world.scene; this.gravK = world.map?.theme?.gravity ?? 1; // faible gravité (Lune)
+    this.world = world; this.scene = world.scene; this.gravK = room.state.mutator === 'moon' ? 0.42 : room.state.mutator === 'heavy' ? 1.65 : world.map?.theme?.gravity ?? 1; // faible gravité (Lune)
     for (const id of world.props.keys()) world.setProp(id, true);
     this.fx = new Effects(this.scene, world.flashLight);
     // alarmes de voitures (une balle dans la carrosserie, une explosion proche) : voir caralarms.js
@@ -203,7 +204,14 @@ export class PlaygroundGame {
     room.onMessage("healcloud", m => { const at = new THREE.Vector3(m.x, m.y, m.z); this.fx.healCloud(at, m.r, m.t); audio.play("healCloud", this.spatial(at)); });
     room.onMessage("healtick", () => { audio.play("healTick", { vol: 0.45 }); this.healGlowT = 0.4; });
     room.onMessage("sensor", m => { this.deploys?.ping(m.id); const until = performance.now() + 1300; for (const sid of m.s || []) { const r = this.remotes.get(sid); if (r) r.spotUntil = until; } });
-    room.onMessage("umbrella", m => { const r = m.sid === this.sid ? null : this.remotes.get(m.sid), pos = r ? r.char.root.position : this.pos; audio.play("umbrella", this.spatial(pos)); this.fx.sparks(new THREE.Vector3(pos.x, pos.y + 1.4, pos.z), 6, 0xd8d8e8, 3); });
+    room.onMessage("umbrella", m => { // impact sur la toile (m.k : solidité restante) ; m.b : elle s'est retournée, pour b ms
+      const r = m.sid === this.sid ? null : this.remotes.get(m.sid);
+      if (!r && m.sid !== this.sid) return;
+      const ch = r ? r.char : this.me, pos = ch.root.position;
+      audio.play("umbrella", this.spatial(pos)); ch.umHit = 1;
+      if (m.b) { ch.umBroken = performance.now() + m.b; ch.umOpen = false; audio.play("cloth", { ...this.spatial(pos), vol: 3 }); if (!r) this.notice("☂️ Parapluie retourné : prêt dans " + Math.round(m.b / 1000) + " s", "#ffb35c"); }
+      else if (!r && m.k < 0.35) this.notice("☂️ Il ne tiendra plus longtemps", "#ffb35c");
+    });
     room.onMessage("deployhit", m => this.deploys?.hit(m.id));
     room.onMessage("deploybreak", m => this.deploys?.broken(m));
     room.onMessage("regen", m => { this.regenUntil = performance.now() + m.ms; this.notice("💚 Régénération : +5 PV/s", "#4fd18b"); });
@@ -326,6 +334,7 @@ export class PlaygroundGame {
     room.onMessage("prog", p => this.onProg?.(p));
     // ---- passants (ville) ----
     this.npcs = new Map();
+    this.street = new Street(this);
     room.state.npcs.onAdd((n, id) => {
       const o = { state: n, char: new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry }; o.char.root.updateMatrixWorld = skipHidden;
       o.char.root.position.copy(o.target); o.char.root.rotation.y = n.ry; this.scene.add(o.char.root);
@@ -417,7 +426,7 @@ export class PlaygroundGame {
         }
         r.prevAnim = p.anim;
         r.char.setAimPitch(p.anim === "aim" ? p.pitch : p.pitch * 0.4);
-        r.char.setAiming(p.anim === "aim" && !!S.def(p.weapon)?.mag);
+        r.char.setAiming(p.anim === "aim" && !!S.def(p.weapon)?.mag); r.char.umOpen = p.weapon === "umbrella" && (p.anim === "aim" || p.anim === "fall") && !(r.char.umBroken > performance.now());
         if (r.char.weapon !== p.weapon || r.wmods !== p.wmods || r.char.coatSpec !== (p.coat || null)) { r.wmods = p.wmods; r.char.setWeapon(p.weapon, p.wmods ? p.wmods.split(",") : [], p.coat || null); }
         if (r.char.isDown !== p.down) r.char.setDown(p.down);
         if (r.char.stunned !== p.stunned) { r.char.setStunned(p.stunned); if (p.stunned) this.fx.zap(this.v1.copy(r.char.root.position).setY(r.char.root.position.y + 1.2)); }
@@ -761,14 +770,20 @@ export class PlaygroundGame {
     if (this.bound("inventory", c)) { this.toggleInventory(); return; }
     if (this.horde?.benchOpen && this.bound("interact", c)) { this.horde.closeBench(); return; }
     if (this.invOpen) return;
+    if (this.street.key(c)) return;
     if (this.bound("detonate", c)) this.horde?.detonate();
     if (this.bound("emote", c)) this.openWheel();
     if (this.bound("scoreboard", c)) { this.renderScore(); this.dom.score.classList.remove("hidden"); }
     if (this.bound("attack", c) && !this.wheel.open) this.attackPress();
     for (let i = 0; i < 5; i++) if (this.bound("slot" + (i + 1), c)) this.selectSlot(i);
     if (this.bound("reload", c)) this.startReload();
-    if (this.bound("interact", c)) this.interact();
+    if (this.bound("interact", c)) {
+      const l = this.ladderCandidate();
+      if (l && !this.nearLift && !this.pickTarget && !this.nearDoor && !this.nearPanel) { this.grabLadder(l); return; }
+      this.interact();
+    }
     if (this.bound("heal", c)) this.quickHeal();
+    if (this.horde && c === "KeyP" && !this.horde.benchOpen) this.room.send("dch:trap");
     if (this.bound("jetpack", c)) this.useJetpack();
     if (this.bound("skate", c) && !this.driving) this.setSkating(!this.skating);
     if (this.bound("worldMap", c)) this.toggleMap();
@@ -991,7 +1006,20 @@ export class PlaygroundGame {
     }
     return null;
   }
-  grabLadder(L) { this.onLadder = L; this.crouching = false; this.slide = null; this.me.cancelEmote(); this.cancelHeal(); audio.play("grab", { mat: "metal" }); }
+  ladderCandidate() {
+    if (this.dead || this.onLadder || this.climb || this.mantle || this.driving || this.ladderCd > 0 || this.stunT > 0) return null;
+    let best = null, dist = 2.6 * 2.6;
+    for (const l of this.world.ladders || []) {
+      const dx = this.pos.x - l.x, dz = this.pos.z - l.z, d = dx*dx + dz*dz;
+      if (d > dist || dx * l.nx + dz * l.nz < -0.1 || this.pos.y < l.y0 - 0.3 || this.pos.y > l.y1 - 0.36) continue;
+      const dir = this.v2.set(l.x + l.nx * 0.42 - this.pos.x, 0, l.z + l.nz * 0.42 - this.pos.z);
+      const len = dir.length();
+      if (len > 0.2 && this.world.raycast(this.v1.copy(this.pos).setY(this.pos.y + 0.8), dir.normalize(), len)) continue;
+      dist = d; best = l;
+    }
+    return best;
+  }
+  grabLadder(L) { this.setSkating(false); this.prone = false; this.vel.set(0,0,0); this.onLadder = L; this.crouching = false; this.slide = null; this.me.cancelEmote(); this.cancelHeal(); audio.play("grab", { mat: "metal" }); }
   leaveLadder(jumped) { const L = this.onLadder; this.onLadder = null; if (jumped && L) { this.vel.set(L.nx * 3, 2, L.nz * 3); this.onGround = false; } }
   startClimb(L) {
     this.climbSlow = this.exhausted || this.stamina < L.cost;  // sans endurance on escalade quand même, mais plus lentement
@@ -1155,7 +1183,7 @@ export class PlaygroundGame {
   banner(title, sub, ms, phase = "") { const el = this.dom.banner; el.dataset.phase = phase; el.innerHTML = `${title}<small>${sub || ""}</small>`; el.classList.remove("hidden"); clearTimeout(this.bannerT); this.bannerT = setTimeout(() => el.classList.add("hidden"), ms); }
   /** Escalade d'armes : arme suivante (moi), progression des autres, humiliation. */
   onGG(m) {
-    const me = m.sid === this.sid, p = this.room.state.players.get(m.sid), name = p?.name || "?", W = S.def(MX.GG[m.tier]);
+    const me = m.sid === this.sid, p = this.room.state.players.get(m.sid), name = p?.name || "?", W = S.def(m.kind || (this.room.state.format === "reverse" ? MX.reverse : MX.GG)[m.tier]);
     if (m.down) { if (me) { this.notice(`🍳 Humilié par ${m.by} : tu redescends à l'arme ${m.tier + 1}`, "#ff8a5a"); audio.play("back"); } else this.notice(`🍳 ${name} redescend à l'arme ${m.tier + 1}`, "#c8a08a"); return; }
     if (me) { this.banner(m.tier === MX.GG.length - 1 ? "DERNIÈRE ARME !" : `ARME ${m.tier + 1} / ${MX.GG.length}`, `${W?.name || m.kind}${m.tier === MX.GG.length - 1 ? " — une élimination à la poêle pour gagner" : ""}`, 1600, "start"); audio.play("levelup", { vol: 0.6 }); if (m.tier === MX.GG.length - 1) audio.announce("Dernière arme !"); }
     else if (m.tier >= MX.GG.length - 3) this.notice(`⚠️ ${name} est à l'arme ${m.tier + 1} / ${MX.GG.length} (${W?.name || ""})`, "#ffb84a");
@@ -1168,7 +1196,7 @@ export class PlaygroundGame {
     const title = solo ? `TU AS TENU ${dur(board[0].secs)}` : me ? (m.forfeit ? "VICTOIRE PAR FORFAIT" : "VICTOIRE !") : m.winner ? `${esc(m.winner)} GAGNE` : "TOUT LE MONDE A FONDU";
     void rows; // tableau complet dessiné par showEndCard (classement du serveur conservé)
     audio.play(me || (solo && board[0]?.secs >= 120) ? "jingleWin" : "jingleLose"); if (me) { this.addTrauma(0.3); audio.announce("Victoire !"); }
-    this.showEndCard({ kicker: m.mode === "escalade" ? "ESCALADE D'ARMES" : "LE SOL EST DE LA LAVE", title, won: !!me && !m.forfeit, sub: m.forfeit ? "Les autres joueurs sont partis : pas de récompense." : "", order: board.map(r => r.name),
+    this.showEndCard({ kicker: m.mode === "escalade" ? (this.room.state.format === "dance" ? "VALSE DES ARMES" : this.room.state.format === "reverse" ? "ESCALADE INVERSÉE" : "ESCALADE D'ARMES") : "LE SOL EST DE LA LAVE", title, won: !!me && !m.forfeit, sub: m.forfeit ? "Les autres joueurs sont partis : pas de récompense." : "", order: board.map(r => r.name),
       extra: m.mode === "escalade" ? ["Arme", n => { const r = board.find(x => x.name === n); return r ? `${r.gg + 1} / ${MX.GG.length}` : "—"; }] : ["Tenu", n => { const r = board.find(x => x.name === n); return r ? (r.alive ? "survivant" : dur(r.secs)) : "—"; }], secs: 9 });
   }
   /** Écran de fin : titre, distinctions, tableau des joueurs (équipes en couleur), XP gagnée, retour au salon. */
@@ -1221,7 +1249,7 @@ export class PlaygroundGame {
     d.modeHud.classList.toggle("hidden", !comp || dch); if (!comp) return;
     if (MX.FFA.has(st.mode)) { // chacun pour soi
       const me = st.players.get(this.sid); let txt;
-      if (st.mode === "escalade") { let lead = null, n = 0; st.players.forEach(p => { if (p.spec) return; n++; if (!lead || p.gg > lead.gg) lead = p; }); const tie = lead && me && lead !== me && lead.gg === me.gg; txt = `${me ? me.gg + 1 : 1}|/${MX.GG.length}|ESCALADE · ${S.def(MX.GG[me?.gg || 0])?.name || ""}${n < 2 ? " · en attente d'adversaires" : lead === me || tie ? " · TU MÈNES" : lead ? ` · meneur : ${lead.name} (${lead.gg + 1})` : ""}`; }
+      if (st.mode === "escalade") { let lead = null, n = 0; st.players.forEach(p => { if (p.spec) return; n++; if (!lead || p.gg > lead.gg) lead = p; }); const tie = lead && me && lead !== me && lead.gg === me.gg; txt = `${me ? me.gg + 1 : 1}|/${MX.GG.length}|${st.format === "dance" ? "VALSE" : st.format === "reverse" ? "INVERSÉE" : "ESCALADE"} · ${S.def(me?.weapon || "fists")?.name || ""}${n < 2 ? " · en attente d'adversaires" : lead === me || tie ? " · TU MÈNES" : lead ? ` · meneur : ${lead.name} (${lead.gg + 1})` : ""}`; }
       else { let alive = 0; st.players.forEach(p => { if (!p.spec && !p.dead) alive++; }); txt = `🌋||${st.lava > (MX.LAVA.base?.[st.map] || 0) - 0.29 ? `LAVE ${Math.max(0, st.lava).toFixed(1).replace(".", ",")} m` : "LA LAVE VA MONTER"} · ${alive} survivant${alive > 1 ? "s" : ""}`; }
       if (d.modeHud._t !== txt) { d.modeHud._t = txt; d.modeHud.classList.add("ffa"); const [a, b, mid] = txt.split("|"); d.mhA.textContent = a; d.mhB.textContent = b; d.mhMid.textContent = mid; }
       this.deadT = this.dead ? (this.deadT || 0) + dt : 0;
@@ -1374,12 +1402,15 @@ export class PlaygroundGame {
     }
     if (this.driving) { const D = (a, b) => (this.isDown(a) ? 1 : 0) - (this.isDown(b) ? 1 : 0), seat = this.forks.drive(dt, { throttle: D("forward", "back"), steer: D("left", "right"), fork: D("jump", "crouch") });
       if (seat) { this.pos.set(seat.x, seat.y, seat.z); this.vel.set(0, 0, 0); this.onGround = true; this.anim = "crouch"; this.me.setState("crouch"); const V = this.forks.v.get(this.forks.mine()); if (V) this.fkLast = { ...V.pose }; } }
-    else if (!this.dead) { this.simulate(dt); this.horde?.constrain(this.pos); }
+    else if (!this.dead) { this.me.hostage = !!this.room.state.players.get(this.sid)?.hostage; if (!this.street.ride(dt)) this.simulate(dt); this.horde?.constrain(this.pos); }
+
     else this.ledge = null;
+    this.street.update();
     this.forks?.update(dt);
     this.updateArsenal(dt);
     if (!this.ragdolls.has(this.me)) this.me.root.position.copy(this.pos);
     if (this.driving) { const V = this.forks?.v.get(this.forks.mine()); if (V) this.me.root.rotation.y = V.pose.ry; } // assis face à l'avant du chariot
+    if (this.room.state.mutator === "heads") this.me.bones?.Head?.scale.setScalar(1.75);
     this.me.update(dt, Math.hypot(this.vel.x, this.vel.z));
     this.updateRemotes(dt);
     this.updateNpcs(dt);
@@ -1430,7 +1461,7 @@ export class PlaygroundGame {
     this.updateCover(dt, moving, wish);
     const coverLean = this.cover && this.aiming && !this.cover.low && this.cover.edge ? this.cover.side * 0.6 : 0;
     // peek : se pencher sur le côté (pas en sprint, glissade, escalade ni en l'air)
-    const leanWant = coverLean || (this.isDown("leanRight") ? 1 : 0) - (this.isDown("leanLeft") ? 1 : 0), canLean = this.onGround && !this.slide && !this.climb && !this.mantle && !this.onLadder && !held;
+    const leanWant = this.me.hostage ? 1 : coverLean || (this.isDown("leanRight") ? 1 : 0) - (this.isDown("leanLeft") ? 1 : 0), canLean = this.onGround && !this.slide && !this.climb && !this.mantle && !this.onLadder && !held;
     this.leanK = (this.leanK || 0) + ((canLean ? leanWant : 0) - (this.leanK || 0)) * Math.min(1, dt * 12);
     this.me.setPeek(this.leanK);
 
@@ -1517,7 +1548,7 @@ export class PlaygroundGame {
     const sprinting = canSprint && this.onGround && !skating; // en skate : pas d'endurance dépensée
     const wk = (this.st.move || 1) * (this.aiming ? this.st.adsMove || 1 : 1); // armes lourdes : un peu plus lentes
     const exitBoost = this.slideExit > 0 && moving && !this.aiming && !this.crouching;
-    const X = this.skx, skMove = X.moveSpeed * (X.berserk && this.hp <= 35 ? 1.08 : 1) * (this.aiming ? X.aimSpeed : 1);
+    const X = this.skx, skMove = (this.me.hostage ? .53 : 1) * (this.room.state.mutator === "rush" ? 1.55 : 1) * X.moveSpeed * (X.berserk && this.hp <= 35 ? 1.08 : 1) * (this.aiming ? X.aimSpeed : 1);
     const target = skating ? (this.aiming ? 6.5 : sprintKey && iz > 0 ? 12.2 : 8.8) * wk * skMove // skate : rapide sur le plat (maj : pousser)
       : (this.cover ? 2.6 : this.prone ? SPEED.prone : this.crouching ? SPEED.crouch : this.aiming ? SPEED.aim : canSprint || exitBoost ? SPEED.sprint : SPEED.jog) * wk * skMove * (1 - Math.abs(this.leanK || 0) * 0.4);
     const accel = this.stun > 0 || held ? ACCEL.stunned : this.onGround ? ACCEL.ground : ACCEL.air;
@@ -1562,7 +1593,7 @@ export class PlaygroundGame {
     // Physique
     const wasGround = this.onGround, fallV = this.vel.y;
     this.vel.y -= GRAVITY * this.gravK * dt;
-    if (this.kind === "umbrella" && this.aiming && !this.onGround && this.vel.y < -2.3) this.vel.y = -2.3; // parapluie ouvert : vol plané
+    if (this.kind === "umbrella" && this.aiming && !this.onGround && this.vel.y < -2.3 && !(this.me.umBroken > performance.now())) this.vel.y = -2.3; // parapluie ouvert : vol plané
     this.moveAndCollide(dt);
     if (!wasGround && this.onGround) {
       if (this.skating && this.skTrick) { // réception de la figure : en roulant, un petit élan
@@ -1608,6 +1639,7 @@ export class PlaygroundGame {
     this.me.setAimPitch(this.aiming || this.faceT > 0 ? this.pitch : this.pitch * 0.4);
     { let md = hs > 0.4 ? Math.atan2(this.vel.x, this.vel.z) - this.me.root.rotation.y : 0; md = Math.atan2(Math.sin(md), Math.cos(md)); this.me.setMoveDir(md); }
     this.me.setAiming((this.aiming || this.faceT > 0) && !!this.st.mag);
+    this.me.umClear = true; this.me.umOpen = this.kind === "umbrella" && this.aiming && !this.crouching && !this.prone && !(this.me.umBroken > performance.now());
 
     // Pas
     if (this.skating && this.onGround && hs > 1) { this.rollT = (this.rollT || 0) - dt; if (this.rollT <= 0) { this.rollT = 0.2; audio.play("skateRoll", { vol: Math.min(0.55, hs / 16), mat: this.groundMat }); } } // roues
@@ -1715,6 +1747,8 @@ export class PlaygroundGame {
       r.char.lod = d2 > 400; // à plus de 20 m : doigts figés (invisibles à cette distance)
       const scheduled = (this.frame + (r.idx ??= Math.floor(Math.random() * 15))) % every === 0;
       if (visible ? !far || (scheduled && r.accDt >= 1 / 72) : r.accDt >= 0.25) {
+        if (this.room.state.mutator === "heads") r.char.bones?.Head?.scale.setScalar(1.75);
+        r.char.hostage = !!r.state.hostage;
         r.char.update(r.accDt, r.accMove / Math.max(r.accDt, 1e-3)); r.accDt = 0; r.accMove = 0;
       }
       const a = r.state.anim;
@@ -1821,8 +1855,13 @@ export class PlaygroundGame {
     this.fov += (targetFov - this.fov) * Math.min(1, dt * (scoped ? 16 : 10));
     if (Math.abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
     if (this.me.root.visible === scoped && !this.room.state.players.get(this.sid)?.spec) this.me.root.visible = !scoped;
-    if (this.dom.scope.classList.contains("hidden") === scoped) this.dom.scope.classList.toggle("hidden", !scoped);
-    if (scoped) this.dom.scope.classList.toggle("fine", (st.zoom || 1) <= 0.2);
+    const scopeState = scoped ? ((st.zoom || 1) <= .2 ? 2 : 1) : 0;
+    if (this.scopeState !== scopeState) {
+      this.scopeState=scopeState;
+      this.dom.scope.classList.toggle("hidden", !scoped);
+      this.dom.scope.classList.toggle("fine",scopeState===2);
+    }
+
 
     // Pivot : la tête, ou le corps en ragdoll (à terre : au ras du sol)
     const headY = this.prone ? 0.45 : this.downT > 0 ? 0.5 : scoped ? (this.crouching ? 1.12 : 1.6) : this.slide ? 0.85 : this.crouching ? 1.08 : 1.55;
@@ -1917,11 +1956,17 @@ export class PlaygroundGame {
     const stw = Math.round(this.stamina); if (stw !== this.lastSt) { this.lastSt = stw; this.dom.st.style.width = stw + "%"; } // écrit seulement si ça change
     this.dom.stWrap.classList.toggle("exhausted", this.exhausted);
     const st = this.st, g = !!st.mag && st.arch !== "flame";
-    this.dom.cross.classList.toggle("aim", this.aiming && !g);
+    const crossState=(this.aiming&&!g?1:0)|(g?2:0)|(st.pellets>1?4:0)|(this.scoped||this.invOpen?8:0);
+    if (crossState!==this.crossState) {
+      this.crossState=crossState;
+      const cl=this.dom.cross.classList;
+      cl.toggle("aim",!!(crossState&1));cl.toggle("gun",g);
+      cl.toggle("shotgun",!!(crossState&4));cl.toggle("off",!!(crossState&8));
+    }
     // Viseur = dispersion réelle des balles (s'écarte en courant, en sautant, en tirant…)
-    this.dom.cross.classList.toggle("gun", g); this.dom.cross.classList.toggle("shotgun", (st.pellets || 1) > 1);
-    this.dom.cross.classList.toggle("off", !!this.scoped || this.invOpen);
-    if (g) {
+
+
+    if (g && !(crossState&8)) {
       const spread = this.currentSpread(), fovR = THREE.MathUtils.degToRad(this.camera.fov) / 2;
       const gap = Math.max(3, Math.tan(spread) / Math.tan(fovR) * innerHeight / 2);
       if (Math.abs(gap - (this.lastGap || 0)) > 0.3) { this.lastGap = gap; this.dom.cross.style.setProperty("--gap", gap.toFixed(1) + "px"); }
@@ -1947,6 +1992,7 @@ export class PlaygroundGame {
       if (this.driving) liftHtml = `<kbd>${keyLabel(settings.binds.interact)}</kbd> Descendre du chariot · <kbd>${keyLabel(settings.binds.jump)}</kbd>/<kbd>${keyLabel(settings.binds.crouch)}</kbd> Fourches`;
       else if (this.forks.near(this.pos)) liftHtml = `<kbd>${keyLabel(settings.binds.interact)}</kbd> Conduire le chariot élévateur`;
     }
+    if (!liftHtml && !this.pickTarget && !this.nearDoor && !this.nearPanel && this.ladderCandidate()) liftHtml = `<kbd>${keyLabel(settings.binds.interact)}</kbd> S’accrocher à l’échelle`;
     const L = this.ledge, p = this.dom.prompt;
     if (liftHtml && !this.pickTarget && !this.mantle && !this.climb) { // ascenseur : avant l'invite « s'adosser » (parois de la cabine)
       p.classList.remove("hidden", "tired");
@@ -1996,6 +2042,8 @@ export class PlaygroundGame {
   renderHints() {
     const b = settings.binds, row = (txt, ...codes) => `<div>${codes.map(c => `<kbd>${keyLabel(c)}</kbd>`).join("")}<span>${txt}</span></div>`;
     this.dom.hints.innerHTML = `<div class="hints-title">COMMANDES</div>` +
+      (this.room.state.mode==="decharge" ? row("Piège à ours · 25 ferrailles (3 max)", "KeyP") : row("Saisir / relâcher un passant","KeyL")) +
+      (this.room.state.map==="city" ? row("Tyrolienne entre deux toits","KeyY") + (this.room.state.mode==="playground" ? row("Course au nord-ouest (−45, −45) · skate équipé ou jetpack","KeyJ") : "") : "") +
       row("Se déplacer", b.forward, b.left, b.back, b.right) + row("Sprint", b.sprint) + row("Sauter (en l'air contre un rebord : escalader)", b.jump) +
       row("S'accroupir (en sprint : glissade)", b.crouch) + row("Viser", b.aim) + row("Frapper / tirer / utiliser", b.attack) +
       row("Objets (réappuyer : poings)", b.slot1, b.slot2, b.slot3, b.slot4, b.slot5) + row("Inventaire détaillé", b.inventory) + row("Recharger", b.reload) +
@@ -2027,6 +2075,7 @@ export class PlaygroundGame {
   }
   dispose() {
     clearTimeout(this.bannerT); clearTimeout(this.endT); clearTimeout(this.annT); clearTimeout(this.inspHide); document.getElementById("inspectCard")?.classList.add("hidden"); document.body.classList.remove("inspecting"); clearInterval(this.endTick); clearTimeout(this.endRef); document.body.classList.remove("caster"); document.getElementById("casterHud")?.classList.add("hidden"); audio.setSpace(0); document.getElementById("announce")?.classList.remove("show"); this.dom.banner.classList.add("hidden");
+    this.street.dispose();
     this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null; this.forks?.dispose(); this.forks = null;
     this.world.power?.reset(); // plus de zone sombre au salon
     this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; this.chat?.dispose(); this.chat = null;

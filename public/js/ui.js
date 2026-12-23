@@ -243,6 +243,9 @@ export const isRebinding = () => !!listening;
 
 // ---------- Liste d'amis ----------
 import { pfpHtml, tagHtml, bannerStyle } from "./profile.js";
+const SPOTIFY_LOGO = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1ed760"/><path d="M5.6 8.9c4.4-1.3 9.4-.9 13 1.2M6.3 12.3c3.7-1 7.7-.6 10.7 1.2M7 15.5c2.9-.8 6-.4 8.5 1" fill="none" stroke="#0b0d12" stroke-width="1.7" stroke-linecap="round"/></svg>';
+/** « il y a 3 h » (dernière connexion d'un ami). */
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 2 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} j`; };
 export function renderFriends(data, { party, onAction, onProfile }) {
   const list = $("friendList"); list.innerHTML = "";
   const inParty = new Set((party?.members || []).map(m => m.id));
@@ -253,7 +256,7 @@ export function renderFriends(data, { party, onAction, onProfile }) {
   };
   const row = (f, statusText, dotCls, buttons) => {
     const el = document.createElement("div"); el.className = "friend big";
-    el.innerHTML = `<div class="fban" style="${bannerStyle(f.banner)}"></div><button class="fpfp" title="Voir le profil">${pfpHtml(f, 52)}<span class="dot ${dotCls}"></span></button><div class="finfo"><button class="fname" title="Voir le profil">${esc(f.name)}</button> ${tagHtml(f.tag, true)}<div class="fstatus">${statusText}</div></div><div class="factions"></div>`;
+    el.innerHTML = `<div class="fban" style="${bannerStyle(f.banner)}"></div><button class="fpfp" title="Voir le profil">${pfpHtml(f, 52)}<span class="dot ${dotCls}"></span></button><div class="finfo"><button class="fname" title="Voir le profil">${esc(f.name)}</button> ${tagHtml(f.tag, true)}<div class="fstatus">${statusText}</div>${f.online && f.np ? `<div class="fmusic" title="${esc(f.np.t)}${f.np.a ? " — " + esc(f.np.a) : ""}">${SPOTIFY_LOGO}<b>Spotify</b><span>${esc(f.np.t)}</span></div>` : ""}</div><div class="factions"></div>`;
     for (const b of el.querySelectorAll(".fpfp, .fname")) b.onclick = () => onProfile?.(f);
     const box = el.querySelector(".factions");
     for (const [label, cls, act, title] of buttons) {
@@ -270,7 +273,7 @@ export function renderFriends(data, { party, onAction, onProfile }) {
     if (f.online && !mine && f.partyPublic) btns.push(["Rejoindre", "ok", "join", "Son salon est public"]);
     else if (f.online && !mine) btns.push(["Demander", "", "request", "Demander à rejoindre son groupe"]);
     btns.push(["✕", "", "remove", "Retirer de mes amis"]);
-    let st = !f.online ? "Hors ligne" : f.status === "playground" ? "En Playground" : "Dans le lobby";
+    let st = !f.online ? (f.noName ? "Hors ligne · son pseudo reviendra à sa prochaine connexion" : "Hors ligne" + (f.seen ? " · vu " + ago(f.seen) : "")) : f.status === "playground" ? "En Playground" : "Dans le lobby";
     if (mine) st += " · dans ton salon";
     else if (f.online && f.partySize > 1) st += ` · salon ${f.partyPublic ? "public" : "privé"} (${f.partySize})`;
     return row(f, st, !f.online ? "" : f.status === "playground" ? "playground" : "online", btns);

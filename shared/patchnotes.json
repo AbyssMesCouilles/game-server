@@ -4,6 +4,20 @@
   "date": "23 décembre 2026",
   "sections": [
     {
+      "title": "Entre les toits",
+      "icon": "🎲",
+      "intro": "Le chef du salon peut choisir un mutateur ou tourner la roue. En Playground, la roue peut aussi tirer la carte.",
+      "items": [
+        "Valse des armes change l’arme de tout le monde toutes les 30 secondes. En Escalade inversée, passe du lance-roquettes à la poêle. En Escalade, le dernier reçoit 20 de bouclier en réapparaissant s’il a au moins deux paliers de retard sur le premier.",
+        "Gravité lunaire ou lourde, super vitesse, grosses têtes, un seul coup ou couteau seulement. Décharge et Morne Story gardent leurs propres règles.",
+        "Ville : Y près d’un câble pour prendre la tyrolienne, saut pour lâcher. En Playground, rejoins le cercle turquoise au nord-ouest (−45, −45). J lance la course ou l’annule. Sors le skate avant le départ ou utilise ton jetpack pour franchir la première porte en hauteur. Les fantômes des amis restent sur le serveur jusqu’au redémarrage, dans la limite des 512 records conservés.",
+        "L près d’un passant pour le saisir ou le relâcher. Tu ralentis et il encaisse les tirs de face. Vise avec ton parapluie pour déployer sa toile. La touche d’interaction permet de s’accrocher à une échelle.",
+        "Décharge : termine le niveau 3 en Extra pour débloquer Infini Extra et son classement distinct. P pose un piège à ours pour 25 ferrailles, trois actifs par joueur.",
+        "Le statut Spotify apparaît sous l’activité des amis qui partagent leur écoute. Les fiches des amis hors ligne sont conservées.",
+        "Les pièces fixes des armes et accessoires partagent leur rendu. Moins de calculs pour les viseurs, les particules, les animations et les menus."
+      ]
+    },
+    {
       "title": "Trois nouvelles cartes",
       "icon": "🌕",
       "intro": "Retrouve ces trois terrains dans tous les modes.",

@@ -40,7 +40,8 @@ class Horde {
     this.room = room; this.S = room.state.dch;
     this.inf = o.dinf === true || o.dlvl === 0 || o.dlvl === "inf";
     this.lvl = this.inf ? 0 : clamp(Math.round(Number(o.dlvl) || 1), 1, D.NLEVELS);
-    this.extra = !this.inf && !!o.dextra; this.mutation = null; this.wk = 0;
+    this.extra = !!o.dextra; this.mutation = null; this.wk = 0;
+    this.traps = new Map(); this.trapId = 0;
     // mutation de la semaine : choisie par le serveur (jamais par le jeu), sur les vagues du niveau MUT_LEVEL
     if (o.dmut && !this.inf) { this.wk = progression.weekNow().wk; this.mutation = D.mutationOf(this.wk); this.lvl = D.MUT_LEVEL; this.extra = false; }
     this.S.lvl = this.lvl; this.S.phase = "prep"; this.S.until = 0; this.S.bench = this.mutation?.bench || 1; this.S.arena = 0;
@@ -83,17 +84,18 @@ class Horde {
       if (this.mutation && !D.mutUnlocked(acc)) { this.mutation = null; this.S.mut = ""; this.wk = 0; this.S.wk = 0; this.S.bench = 1; this.lvl = D.levelOfAcc(acc); this.S.lvl = this.lvl; }
       else if (this.inf && !D.infUnlocked(acc)) { this.inf = false; this.lvl = D.levelOfAcc(acc); this.S.lvl = this.lvl; }
       else if (!this.inf && !this.mutation && this.lvl > D.levelOfAcc(acc)) { this.lvl = D.levelOfAcc(acc); this.S.lvl = this.lvl; }
-      if (this.extra && !D.extraUnlocked(acc, this.lvl)) { this.extra = false; this.S.xt = false; }
+      if (this.extra && !(this.inf ? D.extraDone(acc,3) : D.extraUnlocked(acc, this.lvl))) { this.extra = false; this.S.xt = false; }
       this.mul = D.waveMul(this.lvl, 1);
     }
     // améliorations permanentes (Atelier) de ce joueur
     const meta = {}; for (const m of D.META) meta[m.id] = D.metaRank(acc, m.id); this.meta.set(sid, meta);
     p.scrap = 60 * meta.scrap;
     this.perks.set(sid, this.perks.get(sid) || {});
+    if (this.inf && this.extra && !D.extraDone(acc,3)) { p.spec=true; p.dead=true; client.send("notice",{text:"Termine le niveau 3 en Extra.",color:"#ff8a3d"}); }
     if (this.inf && !D.infUnlocked(acc)) { p.spec = true; p.dead = true; client.send("notice", { text: "🔒 Termine le niveau 3 de Décharge pour jouer en Infini", color: "#ff8a3d" }); }
     if (this.S.phase === "won" || this.S.phase === "lost") { p.spec = true; p.dead = true; }
     const best = acc?.decharge?.best?.[this.key()] || 0; this.bests.set(sid, best);
-    client.send("dch:me", { best, wave: acc?.decharge?.infWave || 0, lvl: this.lvl, perks: this.perks.get(sid), barK: 1 - 0.15 * meta.bar });
+    client.send("dch:me", { best, wave: acc?.decharge?.[this.extra ? "xinfWave" : "infWave"] || 0, lvl: this.lvl, perks: this.perks.get(sid), barK: 1 - 0.15 * meta.bar });
     const s = this.spawnPoint(); p.x = s[0]; p.y = 0; p.z = s[2];
     const offer = this.offers.get(sid); if (offer) client.send("dch:perks", offer); // reconnexion pendant une pause
   }
@@ -322,6 +324,7 @@ class Horde {
         if (now >= Z.kb.until) { Z.kb = null; this.setSt(Z, ST.WALK); } else this.setSt(Z, ST.KNOCK);
         this.constrain(Z); continue;
       }
+      if (this.traps.size && !Z.T.fly && Z.y < 0.6 && this.triggerTrap(Z, now)) continue;
       if (Z.stunUntil > now) { this.setSt(Z, ST.STUN); continue; }
       if (Z.atk) { // coup en cours : on finit le geste
         const p = Z.atk.sid ? P.get(Z.atk.sid) : null; if (p) this.face(Z, p.x, p.z, dt, 10);
@@ -740,6 +743,26 @@ class Horde {
   // =====================================================================
   //  Dégâts subis par les zombies (membres, mort)
   // =====================================================================
+  placeTrap(client) {
+    const sid = client.sessionId, p = this.room.state.players.get(sid);
+    if (!p || p.dead || p.spec || p.down || p.loading || !["prep","pause","wave"].includes(this.S.phase) || !this.room.ready(sid,"trap",500)) return;
+    if (p.scrap < 25 || [...this.traps.values()].filter(t => t.sid === sid).length >= 3)
+      return client.send("notice", { text: "Piège · 25 ferrailles · 3 actifs maximum", color: "#ffbf54" });
+    if (Math.hypot(p.x,p.z) > this.R || [...this.traps.values()].some(t => Math.hypot(t.x-p.x,t.z-p.z)<1)) return;
+    const t = { id: ++this.trapId, x:p.x, z:p.z, sid };
+    p.scrap -= 25; this.traps.set(t.id,t); this.room.broadcast("trap",t);
+  }
+  triggerTrap(Z, now) {
+    for (const [id,t] of this.traps) {
+      if ((Z.x-t.x)**2 + (Z.z-t.z)**2 > 0.58) continue;
+      this.traps.delete(id); this.room.broadcast("trap",{id, snap:true});
+      Z.atk = null; Z.stunUntil = now + (Z.T.boss ? 900 : 3100);
+      this.setSt(Z, ST.STUN);
+      this.damage(t.sid,Z.id,95,"trap",null,false,{zone:"tr"});
+      return true;
+    }
+    return false;
+  }
   damage(by, id, amount, weapon, impulse, head, info) {
     const Z = this.zs.get(id); if (!Z || Z.dead || Z.under || !(amount > 0) || Z.st === ST.RISE && Z.y < -1.2) return;
     info = info || {};

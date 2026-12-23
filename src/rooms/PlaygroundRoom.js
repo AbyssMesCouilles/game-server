@@ -1,4 +1,5 @@
 // Playground : carte libre, sans objectif. Accès public ou privé (géré par le salon).
+const street = require("../street");
 // Inventaire de 5 emplacements, armes avec rareté et mods personnels, projectiles, étourdissements.
 // Le serveur fait autorité sur les dégâts, avec compensation de latence (on rembobine les cibles).
 const { Room } = require("colyseus");
@@ -39,6 +40,7 @@ class PlayerState extends Schema {
     this.loading = true; // encore sur l'écran de chargement : invisible et intouchable (PC lents)
     this.adr = 0; this.mhp = 100; // adrénaline (0 non, 1 normale, 2 super) ; PV max (compétences)
     this.scrap = 0; this.score = 0; this.zk = 0; this.roid = 0; // mode Décharge : ferraille, score, zombies tués, stéroïdes
+    this.hostage = "";
     this.gg = 0; // Escalade d'armes : arme atteinte
   }
 }
@@ -46,6 +48,7 @@ defineTypes(PlayerState, {
   id: "string", name: "string", skin: "string", bag: "string", coat: "string", trail: "string",
   x: "float32", y: "float32", z: "float32", ry: "float32", pitch: "float32", lean: "int8", team: "int8", spec: "boolean",
   anim: "string", emote: "string", emoteSeq: "uint16", punchSeq: "uint16",
+  hostage: "string",
   hp: "uint8", sh: "uint8", ar: "uint8", dead: "boolean", ts: "uint32", jet: "uint16", skate: "boolean",
   inv: [Item], sl: "int8", weapon: "string", wr: "uint8", wmods: "string",
   healing: "string", down: "boolean", stunned: "boolean", burning: "boolean", firing: "boolean", glint: "boolean",
@@ -83,7 +86,7 @@ class PlaygroundState extends Schema {
 /** Passant (PNJ) : marche sur les trottoirs, peut être tué, réapparaît. */
 class Npc extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.hp = 100; this.dead = false; this.skin = "default"; this.anim = "walk"; this.w = ""; this.prop = ""; } }
 defineTypes(Npc, { x: "float32", y: "float32", z: "float32", ry: "float32", hp: "uint8", dead: "boolean", skin: "string", anim: "string", w: "string", prop: "string" });
-defineTypes(PlaygroundState, { players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, deploys: { map: Deploy }, vehicles: { map: Vehicle }, cargos: { map: Cargo }, lava: "float32", doors: "string", power: "string", cycle: "float32", dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8" });
+defineTypes(PlaygroundState, { mutator: "string", format: "string", players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, deploys: { map: Deploy }, vehicles: { map: Vehicle }, cargos: { map: Cargo }, lava: "float32", doors: "string", power: "string", cycle: "float32", dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8" });
 const NPC_SKINS = ["default", "recrue", "urban", "desert", "mecano", "cowboy", "soldat", "chef", "infirmier", "arctic", "clown", "pirate", "mannequin", "astronaute", "nounours"];
 
 const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "ladder", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch", "prone", "pronemove"]);
@@ -114,6 +117,15 @@ class PlaygroundRoom extends Room {
     this.setPatchRate(Number(process.env.PATCH_MS) || 33);
     this.M = maps.get(options.map);
     this.state.map = this.M.id;
+    this.state.format = options.mode === "escalade" && ["reverse","dance"].includes(options.format) ? options.format : "";
+    this.state.mutator = options.mode !== "decharge" && Object.hasOwn(MX.mutators, options.mutator) ? options.mutator : "";
+    this.order = this.state.format === "reverse" ? MX.reverse : MX.GG;
+    this.dance = this.state.format === "dance";
+    this.danceSlot = 0;
+    if (this.dance && this.state.mutator === "knife") this.state.mutator = "";
+    street.bind(this);
+    this.knives = this.state.mutator === "knife";
+    if (this.knives) this.noPickups = true;
     const th = this.M.data.theme || {}; // « Jour et nuit » : pas sur une carte au ciel figé (nuit, crépuscule, ciel de cendres…)
     this.state.variant = ["snow", "night", "storm", "cycle"].includes(options.variant) && !(th.noVariants || []).includes(options.variant) && !(options.variant === "cycle" && th.skyColor) ? options.variant : "";
     this.cycleStart = Date.now(); this.state.cycle = 0.1; // pas de neige sur la Lune…
@@ -147,7 +159,7 @@ class PlaygroundRoom extends Room {
     this.allowed = new Set(); this.owner = null;
     this.setPrivate(true);
     this.accs = new Map(); this.prefs = new Map(); this.last = new Map(); this.reloads = new Map(); this.healStart = new Map();
-    this.adren = new Map(); this.regens = new Map(); this.lastHurt = new Map(); this.fxCache = new Map(); this.windUsed = new Set();
+    this.adren = new Map(); this.regens = new Map(); this.lastHurt = new Map(); this.fxCache = new Map(); this.umb = new Map(); this.windUsed = new Set();
     this.bursts = new Map(); // un seul mouvement en attente par connexion
     this.history = new Map(); this.rtt = new Map(); this.dropInfo = new Map(); this.stuns = new Map(); this.burns = new Map(); this.charges = new Map();
     this.projs = new Map();
@@ -247,6 +259,7 @@ class PlaygroundRoom extends Room {
     });
     if (!process.env.RENDER && process.env.NODE_ENV !== "production") this.onMessage("debug:airdrop", () => { this.dropAt = Date.now(); this.airdrop = null; }); // tests en local
     // ---- Décharge : établi, rambardes, C4 ----
+    this.onMessage("dch:trap", client => this.horde?.placeTrap(client));
     this.onMessage("dch:buy", (client, id) => this.horde?.buy(client, String(id)));
     this.onMessage("dch:up", client => this.horde?.upgrade(client));
     this.onMessage("dch:bar", (client, g) => this.horde?.barricade(client, g));
@@ -336,6 +349,9 @@ class PlaygroundRoom extends Room {
     });
     this.onMessage("loaded", (client, m) => {
       client.compact = m?.wire === 1; const p = this.state.players.get(client.sessionId); if (p) p.loading = false;
+      if (this.horde) for (const trap of this.horde.traps.values()) client.send("trap",trap);
+      if (this.state.mutator) client.send("notice", { text: MX.mutators[this.state.mutator], color: "#ffd460" });
+      if (this.dance && !this.swapAt && !p?.spec) this.swapAt = Date.now() + 30000;
       if (this.state.mode === "lava" && this.lavaStart > Date.now()) client.send("lava", { in: this.lavaStart - Date.now() }); // arrivé pendant le compte à rebours
       if (this.lifts.length) client.send("lifts", this.lifts.map(l => this.liftMsg(l))); // ascenseurs : position et portes actuelles
       if (this.secretP) client.send("secret", { init: 1, found: !!this.accs.get(client.sessionId)?.stats?.secrets?.[this.M.id] }); // statuette déjà trouvée ?
@@ -434,13 +450,15 @@ class PlaygroundRoom extends Room {
   giveStartKit(p, sid) {
     for (let i = 0; i < 5; i++) this.clearSlot(p, i);
     p.sl = -1;
-    if (this.horde) { this.setSlot(p, 0, "pistol", 0, null, 1, sid); this.setSlot(p, 1, "bandage", 0, null, 2 + this.horde.metaOf(sid, "kit"), sid); p.sl = 0; }
-    else if (this.state.mode === "escalade") { if (!p.spec) { this.setSlot(p, 0, MX.GG[Math.min(p.gg, MX.GG.length - 1)], 0, null, 1, sid); p.sl = 0; } }
+    if (this.knives && !p.spec) { this.setSlot(p, 0, "knife", 0, null, 1, sid); p.sl = 0; }
+    else if (this.dance && !p.spec) { this.setSlot(p, 0, MX.dance[this.danceSlot], 0, null, 1, sid); p.sl = 0; }
+    else if (this.horde) { this.setSlot(p, 0, "pistol", 0, null, 1, sid); this.setSlot(p, 1, "bandage", 0, null, 2 + this.horde.metaOf(sid, "kit"), sid); p.sl = 0; }
+    else if (this.state.mode === "escalade") { if (!p.spec) { this.setSlot(p, 0, this.order[Math.min(p.gg, this.order.length - 1)], 0, null, 1, sid); p.sl = 0; } }
     else if (this.state.mode === "lava") { if (this.state.startPistol) { this.setSlot(p, 0, "pistol", 0, null, 1, sid); p.sl = 0; } }
     else if (this.state.mode !== "playground") { if (!p.spec) { this.setSlot(p, 0, "deagle", 0, null, 1, sid); p.sl = 0; } }
     else if (this.state.startPistol) { this.setSlot(p, 0, "pistol", 0, null, 1, sid); p.sl = 0; }
     const fx = this.fxOf(sid); // compétence « Trousse de départ »
-    if (fx && fx.startKit && this.state.mode === "playground") {
+    if (!this.knives && fx && fx.startKit && this.state.mode === "playground") {
       const give = (kind, n) => { const pl = this.placeFor(p, sid, kind); if (pl && !pl.stack) this.setSlot(p, pl.i, kind, 0, null, n, sid); };
       give("bandage", 2); if (fx.startKit >= 2) give("shield_small", 2);
     }
@@ -468,6 +486,7 @@ class PlaygroundRoom extends Room {
     this.reloads.delete(sid); this.refreshWeapon(sid);
   }
   dropSlot(sid, slot) {
+    if (this.knives || this.noPickups) return;
     const p = this.state.players.get(sid); if (!p || p.dead || !(slot >= 0 && slot < 5) || !p.inv[slot].k) return;
     const it = p.inv[slot], fx = Math.sin(p.ry), fz = Math.cos(p.ry);
     this.drop(it.k, p.x + fx * 0.9, p.y, p.z + fz * 0.9, sid, it.r, it.a, it.n);
@@ -512,6 +531,7 @@ class PlaygroundRoom extends Room {
   }
   /** Ramassage automatique : soins et grenades s'empilent ; une arme seulement si on n'a pas déjà la même et qu'il reste une place. */
   autoPickup(sid, p) {
+    if (this.noPickups) return;
     const now = Date.now(), radius2 = (1.3 * (this.fxOf(sid)?.pickup || 1)) ** 2;
     for (const [id, pk] of this.state.pickups) {
       const dx = pk.x - p.x, dz = pk.z - p.z;
@@ -526,6 +546,7 @@ class PlaygroundRoom extends Room {
   }
   /** Ramassage avec la touche Interagir : si l'inventaire est plein, l'objet remplace celui de l'emplacement actif. */
   manualPickup(client, id) {
+    if (this.noPickups) return;
     const sid = client.sessionId, p = this.state.players.get(sid), pk = this.state.pickups.get(id);
     if (!p || p.dead || !pk) return;
     if (Math.hypot(pk.x - p.x, pk.z - p.z) > 1.9 * (this.fxOf(sid)?.pickup || 1) || Math.abs(pk.y - p.y) > 1.0) return;
@@ -694,6 +715,7 @@ class PlaygroundRoom extends Room {
     if (this.lines.length) this.stepLines(now, dt);
     for (const [id, n] of this.npcs) {
       const s = n.s; if (s.dead || n.kind === "line") continue;
+      if (n.holder && street.carry(this,n,id)) continue;
       if (n.kind === "act") { const a = now < n.panic ? "cower" : n.act; if (s.anim !== a) s.anim = a; n.vx = n.vz = 0; continue; }
       if (n.kind === "walker") { // trajet : pauses (vitrine, téléphone…), fuite en courant si on tire à côté
         const run = now < n.panic;
@@ -729,6 +751,7 @@ class PlaygroundRoom extends Room {
     }
     this.broadcast("hit", { target: "npc:" + id, attacker: attackerSid, amount, weapon: head ? "headshot" : weapon, impulse });
     if (n.s.hp > 0) return;
+    if (n.holder) street.release(this,n);
     n.s.dead = true; n.s.anim = "dead";
     const a = this.state.players.get(attackerSid);
     if (a) this.notifyNews(this.clientOf(attackerSid), progression.record(this.accs.get(attackerSid), "npcKill"));
@@ -781,13 +804,14 @@ class PlaygroundRoom extends Room {
     if (this.horde) { const targets = []; this.horde.hitTargets(sid, targets, zt); return targets; }
     const out = [], rw = this.rewindFor(sid), seen = new Map();
     if (Array.isArray(vt)) for (const e of vt.slice(0, 32)) if (Array.isArray(e) && typeof e[0] === "string") seen.set(e[0], Number(e[1]) >>> 0);
-    this.state.players.forEach((t, tsid) => { if (tsid !== sid && !t.dead && !t.loading) out.push({ sid: tsid, hb: C.hitboxes((seen.has(tsid) && this.posAtTs(tsid, seen.get(tsid))) || this.posAt(tsid, rw)) }); });
+    this.state.players.forEach((t, tsid) => { if (tsid !== sid && !t.dead && !t.loading) { const hb = C.hitboxes((seen.has(tsid) && this.posAtTs(tsid, seen.get(tsid))) || this.posAt(tsid, rw)); if (this.state.mutator === "heads") hb.hr = 0.385; out.push({ sid: tsid, hb }); } });
     // Aller-retour du tireur + lissage visuel des PNJ (~100 ms), plafonné.
     const at = Date.now() - Math.min(280, (this.rtt.get(sid) ?? 80) + 100);
-    for (const [id, n] of this.npcs) if (!n.s.dead) {
+    for (const [id, n] of this.npcs) if (!n.s.dead && n.holder !== sid) {
       const p = this.npcAt(n, at);
       const anim = n.mode === "sleep" ? "prone" : n.mode === "shiver" || n.s.anim === "cower" || AMB.CROUCHED.has(n.s.anim) || n.s.anim === "sit" ? "crouch" : "walk";
       out.push({ sid: "npc:" + id, hb: C.hitboxes({ x: p.x, y: p.y, z: p.z, anim, ry: p.ry + (n.mode === "sleep" ? Math.PI : 0) }) });
+      if (n.holder) Object.assign(out[out.length-1].hb,{r:.54,y1:p.y+1.58,hr:.29});
     }
     return out;
   }
@@ -862,7 +886,8 @@ class PlaygroundRoom extends Room {
     for (const d of dirs) {
       if (st.arch === "ricochet") { this.ricochet(sid, o, d, st, targets, ends, dmg); continue; }
       const hit = C.trace(o, d, st.range || 120, this.boxes, this.alive, targets, this.M.inHole);
-      const dep = this.deployRay(o, d, hit.t);
+      const dep = this.deployRay(o, d, hit.t), um = this.umbrellaRay(o, d, dep ? dep.t : hit.t, sid);
+      if (um) { ends.push(this.endOf(o, d, { t: um.t, kind: "world", mat: "cloth" })); this.hitUmbrella(um.sid, st.dmg * dmgMul); continue; } // parapluie ouvert : la balle s'arrête là
       if (dep) { ends.push(this.endOf(o, d, { t: dep.t, kind: "world", mat: dep.kind === "shield" ? "shield" : "metal" })); this.hitDeploy(dep.id, st.dmg * dmgMul, sid); continue; }
       ends.push(this.endOf(o, d, hit));
       this.applyBulletHit(sid, hit, d, st, dmg, dmgMul, o);
@@ -899,7 +924,8 @@ class PlaygroundRoom extends Room {
     let pos = o.slice(), dir = d.slice(), left = st.range || 90, bounces = st.bounces || 3;
     const hitSet = new Set(), path = [];
     for (let seg = 0; seg <= bounces + 4 && left > 0.5; seg++) {
-      const hit = C.trace(pos, dir, left, this.boxes, this.alive, targets, this.M.inHole, hitSet);
+      const hit = C.trace(pos, dir, left, this.boxes, this.alive, targets, this.M.inHole, hitSet), um = this.umbrellaRay(pos, dir, hit.t, sid);
+      if (um) { path.push({ x: +(pos[0] + dir[0] * um.t).toFixed(2), y: +(pos[1] + dir[1] * um.t).toFixed(2), z: +(pos[2] + dir[2] * um.t).toFixed(2), h: "w", m: "cloth", hd: 0 }); this.hitUmbrella(um.sid, st.dmg); break; }
       const end = [pos[0] + dir[0] * hit.t, pos[1] + dir[1] * hit.t, pos[2] + dir[2] * hit.t];
       path.push({ x: +end[0].toFixed(2), y: +end[1].toFixed(2), z: +end[2].toFixed(2), h: hit.kind[0], m: hit.mat, hd: hit.head ? 1 : 0 });
       left -= hit.t;
@@ -931,6 +957,7 @@ class PlaygroundRoom extends Room {
       if ((v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / dist < Math.cos(F.cone)) return;
       if (C.blocked(o, c, this.boxes, this.alive)) return;
       if (this.deployRay(o, [v[0] / dist, v[1] / dist, v[2] / dist], dist)?.kind === "shield") return;
+      const um = this.umbrellaRay(o, [v[0] / dist, v[1] / dist, v[2] / dist], dist, sid); if (um) return this.hitUmbrella(um.sid, st.dmg);
       this.damage(sid, tsid, Math.max(1, Math.round(st.dmg)), "flamethrower", null, false);
       if (tsid.startsWith("z:")) { this.horde?.ignite(tsid.slice(2), F.burnDps * 2, F.burn * 1000, sid); return; }
       this.burns.set(tsid, { until: Date.now() + F.burn * 1000, by: sid, dps: F.burnDps, acc: 0 });
@@ -1011,6 +1038,7 @@ class PlaygroundRoom extends Room {
     const { p, it, D, st } = a;
     const isGrenade = D.arch === "throw";
     if (!isGrenade && !D.throwable) return;
+    if (this.knives) return;
     if (!this.ready(sid, "throw", 600)) return;
     const o = this.vec(m.o), d = this.norm(this.vec(m.d)); if (!this.validOrigin(p, o)) return;
     const speed = isGrenade ? st.proj.speed * Math.max(0.45, Math.min(1, Number(m.power) || 1)) : D.throwable.speed;
@@ -1049,12 +1077,14 @@ class PlaygroundRoom extends Room {
   // =====================================================================
   ggKill(aSid, vSid, weapon) {
     const a = this.state.players.get(aSid), v = this.state.players.get(vSid);
-    if (v && a && aSid !== vSid && MX.GG_HUMILIATE.has(weapon) && v.gg > 0) { v.gg--; this.broadcast("gg", { sid: vSid, tier: v.gg, down: 1, by: a.name }); } // humiliation
+    if (!this.dance && v && a && aSid !== vSid && MX.GG_HUMILIATE.has(weapon) && v.gg > 0) { v.gg--; this.broadcast("gg", { sid: vSid, tier: v.gg, down: 1, by: a.name }); } // humiliation
     if (!a || aSid === vSid || a.dead || this.state.phase !== "live") return;
     this.ggStarted = true;
     if (a.gg >= MX.GG.length - 1) return this.ggWin(aSid);
-    a.gg++; this.clearSlot(a, 0); this.setSlot(a, 0, MX.GG[a.gg], 0, null, 1, aSid); a.sl = 0; this.reloads.delete(aSid); this.charges.delete(aSid); this.refreshWeapon(aSid);
-    this.broadcast("gg", { sid: aSid, tier: a.gg, kind: MX.GG[a.gg] });
+    a.gg++;
+    if (this.dance || this.knives) return;
+    this.clearSlot(a, 0); this.setSlot(a, 0, this.order[a.gg], 0, null, 1, aSid); a.sl = 0; this.reloads.delete(aSid); this.charges.delete(aSid); this.refreshWeapon(aSid);
+    this.broadcast("gg", { sid: aSid, tier: a.gg, kind: this.order[a.gg] });
   }
   ggWin(sid, forfeit = false) {
     const p = this.state.players.get(sid); this.state.phase = "end"; this.state.phaseEnd = Date.now() + 10000;
@@ -1255,6 +1285,43 @@ class PlaygroundRoom extends Room {
     }
     return best;
   }
+  // ---- Parapluie déployé (viser avec le parapluie en main) : un grand disque devant le porteur arrête les balles, pour lui
+  // comme pour ceux qui s'abritent derrière. Après trop de dégâts il se retourne quelques secondes. ----
+  /** Disque du parapluie ouvert d'un joueur : centre, normale (vers l'avant) et rayon, ou null. */
+  umbrellaOf(sid, p) {
+    if (p.weapon !== "umbrella" || p.anim !== "aim" || p.dead || p.down || p.stunned) return null;
+    if (this.umb.get(sid)?.broke > Date.now()) return null;
+    const cp = Math.cos(p.pitch || 0), n = [Math.sin(p.ry) * cp, Math.sin(p.pitch || 0), Math.cos(p.ry) * cp];
+    return { n, c: [p.x + n[0] * 0.95, p.y + 1.3 + n[1] * 0.95, p.z + n[2] * 0.95], r: S.def("umbrella").umbrella.r };
+  }
+  /** Premier parapluie ouvert touché de face par un tir avant maxT : { sid, t }, ou null. */
+  umbrellaRay(o, d, maxT, except) {
+    let best = null;
+    this.state.players.forEach((p, sid) => {
+      if (sid === except || p.weapon !== "umbrella") return; const U = this.umbrellaOf(sid, p); if (!U) return;
+      const dn = d[0] * U.n[0] + d[1] * U.n[1] + d[2] * U.n[2]; if (dn > -0.05) return; // de dos ou de profil : il ne protège pas
+      const t = ((U.c[0] - o[0]) * U.n[0] + (U.c[1] - o[1]) * U.n[1] + (U.c[2] - o[2]) * U.n[2]) / dn; if (!(t > 0 && t < (best ? best.t : maxT))) return;
+      const x = o[0] + d[0] * t - U.c[0], y = o[1] + d[1] * t - U.c[1], z = o[2] + d[2] * t - U.c[2];
+      if (x * x + y * y + z * z < U.r * U.r) best = { sid, t };
+    });
+    return best;
+  }
+  /** Projectile contre un parapluie ouvert : normale, ou null. */
+  umbrellaAt(x, y, z, r, vx, vy, vz, except) {
+    let out = null;
+    this.state.players.forEach((p, sid) => {
+      if (out || sid === except || p.weapon !== "umbrella") return; const U = this.umbrellaOf(sid, p); if (!U || vx * U.n[0] + vy * U.n[1] + vz * U.n[2] > 0) return;
+      const dx = x - U.c[0], dy = y - U.c[1], dz = z - U.c[2], h = dx * U.n[0] + dy * U.n[1] + dz * U.n[2];
+      if (Math.abs(h) < r + 0.22 && dx * dx + dy * dy + dz * dz - h * h < U.r * U.r) out = { sid, n: U.n };
+    });
+    return out;
+  }
+  hitUmbrella(sid, dmg) {
+    const now = Date.now(), K = S.def("umbrella").umbrella, u = this.umb.get(sid) || { hp: K.hp, at: 0, broke: 0 };
+    if (now - u.at > K.rest) u.hp = K.hp; // laissé tranquille : remis en état
+    u.at = now; u.hp -= dmg; const broke = u.hp <= 0; if (broke) { u.broke = now + K.broken; u.hp = K.hp; }
+    this.umb.set(sid, u); this.broadcast("umbrella", { sid, k: broke ? 0 : +(u.hp / K.hp).toFixed(2), ...(broke ? { b: K.broken } : {}) });
+  }
   /** Projectile contre un objet posé : normale de contact (vers l'extérieur), ou null. */
   deployAt(x, y, z, r) {
     for (const [id, dp] of this.state.deploys) {
@@ -1387,8 +1454,18 @@ class PlaygroundRoom extends Room {
     // projectiles
     for (const pr of [...this.projs.values()]) this.stepProj(pr, dt);
     this.stepNpcs(dt, now);
+    if (this.runs.size) street.tick(this,now);
     this.rememberNpcs(now);
     this.horde?.step(dt, now);
+    if (this.swapAt && now >= this.swapAt && this.state.phase === "live") {
+      this.swapAt = now + 30000;
+      this.danceSlot = (this.danceSlot + 1) % MX.dance.length;
+      for (const [sid, p] of this.state.players) if (!p.dead && !p.spec) {
+        this.reloads.delete(sid); this.charges.delete(sid);
+        this.giveStartKit(p, sid);
+      }
+      this.broadcast("notice", { text: "Valse · " + S.def(MX.dance[this.danceSlot]).name, color: "#ffce52" });
+    }
     for (const [sid, A] of this.adren) if (now >= A.until) { this.adren.delete(sid); const p = this.state.players.get(sid); if (p) p.adr = 0; this.clientOf(sid)?.send("adren", { k: 0 }); }
     for (const [sid, R] of this.regens) {
       const p = this.state.players.get(sid); if (!p || p.dead || now > R.until || R.left <= 0) { this.regens.delete(sid); continue; }
@@ -1400,7 +1477,7 @@ class PlaygroundRoom extends Room {
       p.rgAcc = (p.rgAcc || 0) + fx.regen * dt * 8; if (p.rgAcc >= 1) { const n = Math.floor(p.rgAcc); p.rgAcc -= n; p.hp = Math.min(Math.ceil(p.mhp / 2), p.hp + n); }
     }
     if ((this.sensorTick = (this.sensorTick || 0) + 1) % 12 === 0 && this.state.deploys.size) this.stepSensors(now);
-    if (this.state.mode === "playground" && !this.horde && this.sensorTick % 6 === 0) this.stepAirdrop(now);
+    if (this.state.mode === "playground" && !this.noPickups && !this.horde && this.sensorTick % 6 === 0) this.stepAirdrop(now);
     if (this.state.mode === "lava") this.stepLava(now, dt);
     if (this.killY != null && this.sensorTick % 3 === 0) for (const [sid, p] of this.state.players) if (!p.dead && !p.spec && !p.loading && p.y < this.killY && !p.god) this.damage("void", sid, 9999, "void", null, false, true);
     // armes lâchées : disparaissent après 60 s
@@ -1455,6 +1532,7 @@ class PlaygroundRoom extends Room {
       for (const b of this.boxes.near(pr.x - rr, pr.z - rr, pr.x + rr, pr.z + rr)) { if (b.id && !this.alive(b.id)) continue; const c = C.sphereBox(pr.x, pr.y, pr.z, pr.radius, b); if (c) { n = c.n; pr.x += n[0] * c.pen; pr.y += n[1] * c.pen; pr.z += n[2] * c.pen; break; } }
       if (!n && pr.y < pr.radius && pr.y > -1 && !this.M.inHole(pr.x, pr.z)) { n = [0, 1, 0]; pr.y = pr.radius; }
       if (!n && this.state.deploys.size) { const dp = this.deployAt(pr.x, pr.y, pr.z, pr.radius); if (dp) { n = dp.n; if (pr.kind !== "healnade" && pr.kind !== "smoke") this.hitDeploy(dp.id, (pr.st && pr.st.dmg) || 20, pr.owner); } } // bouclier déployé
+      if (!n) { const um = this.umbrellaAt(pr.x, pr.y, pr.z, pr.radius, pr.vx, pr.vy, pr.vz, pr.owner); if (um) { n = um.n; if (pr.kind !== "healnade" && pr.kind !== "smoke") this.hitUmbrella(um.sid, (pr.st && pr.st.dmg) || 20); } } // parapluie ouvert
       if (n) {
         if (pr.kind === "c4") { pr.vx = pr.vy = pr.vz = 0; pr.stuck = true; this.broadcast("projfx", { k: "stick", x: pr.x, y: pr.y, z: pr.z }); break; }
         if (pr.kind === "sticky") { pr.vx = pr.vy = pr.vz = 0; pr.stuck = true; this.broadcast("projfx", { k: "sticky", x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), z: +pr.z.toFixed(2) }); break; }
@@ -1698,17 +1776,19 @@ class PlaygroundRoom extends Room {
       if (A1) k *= A1.deal; if (A2) k *= A2.take;
       if (ft) { k *= ft.dmgRes; if (melee) k *= ft.meleeRes; if (boom) k *= ft.boomRes; if (burn) k *= ft.burnRes; }
       if (this.horde && a === t) k *= 0.5; // Décharge : ses propres explosions font moitié moins mal
-      if (t.weapon === "umbrella" && t.anim === "aim" && !burn) { // parapluie ouvert : il arrête ce qui vient de face
+      if (t.weapon === "umbrella" && !burn && !["hitscan", "ricochet", "charge"].includes(D?.arch) && this.umbrellaOf(targetSid, t)) { // parapluie ouvert : coups et explosions de face amortis (les balles, elles, s'arrêtent sur la toile)
         const src = a || (typeof attackerSid === "string" && attackerSid.startsWith("z:") ? this.horde?.zs.get(attackerSid.slice(2)) : null);
-        if (src && src !== t) { const dx = src.x - t.x, dz = src.z - t.z, l = Math.hypot(dx, dz) || 1; if ((dx * Math.sin(t.ry) + dz * Math.cos(t.ry)) / l > 0.3) { k *= boom ? 0.5 : (S.def("umbrella").umbrella?.block || 0.25); this.broadcast("umbrella", { sid: targetSid }); } }
+        if (src && src !== t) { const dx = src.x - t.x, dz = src.z - t.z, l = Math.hypot(dx, dz) || 1; if ((dx * Math.sin(t.ry) + dz * Math.cos(t.ry)) / l > 0.3) { k *= boom ? 0.5 : S.def("umbrella").umbrella.block; this.hitUmbrella(targetSid, amount * 0.6); } }
       }
       if (k !== 1) amount = Math.max(1, Math.round(amount * k));
     }
     // le bouclier encaisse d'abord ; puis le gilet réduit les dégâts restants et s'use jusqu'à casser
+    const one = this.state.mutator === "hit" && a && a !== t;
+    if (one) amount = t.hp + t.ar + t.sh;
     const absorbed = Math.min(t.sh, amount); let rest = amount - absorbed, armorHit = 0, broke = false;
     if (t.ar > 0 && rest > 0 && weapon !== "respawn") { armorHit = Math.min(t.ar, rest); const cut = Math.round(armorHit * (S.ARMOR_CUT + (ft?.armorCut || 0))); rest -= cut; t.ar -= armorHit; broke = t.ar <= 0; }
     let hpLoss = Math.min(t.hp, rest);
-    if (hpLoss >= t.hp && weapon !== "respawn") { // super adrénaline : impossible de descendre sous 1 PV ; « Second souffle » : une fois par vie
+    if (!one && hpLoss >= t.hp && weapon !== "respawn") { // super adrénaline : impossible de descendre sous 1 PV ; « Second souffle » : une fois par vie
       if (this.adren.get(targetSid)?.floor) hpLoss = t.hp - 1;
       else if (ft && ft.secondWind && !this.windUsed.has(targetSid) && t.hp > 1) { hpLoss = t.hp - 1; this.windUsed.add(targetSid); this.clientOf(targetSid)?.send("notice", { text: "🌬️ Second souffle !", color: "#4fd18b" }); }
     }
@@ -1819,6 +1899,13 @@ class PlaygroundRoom extends Room {
     const p = this.state.players.get(sid); if (!p) return;
     const s = this.chooseSpawn(sid);
     p.x = s[0]; p.y = s[1]; p.z = s[2]; p.sh = 0; p.ar = 0; p.dead = false; p.anim = "idle"; p.skate = false; this.applyMaxHp(sid, true);
+    if (this.state.mode === "escalade" && !this.dance && !p.spec) {
+      const rivals = [...this.state.players.values()].filter(q => q !== p && !q.spec);
+      if (rivals.length && rivals.every(q => q.gg > p.gg) && rivals.some(q => q.gg >= p.gg + 2)) {
+        p.sh = 20;
+        this.clientOf(sid)?.send("notice", { text: "Rattrapage · +20 de bouclier", color: "#71ebff" });
+      }
+    }
     if (this.state.loseInv || ![...p.inv].some(it => it.k) || this.state.mode === "escalade") this.giveStartKit(p, sid);
     else { // inventaire conservé : munitions rechargées
       for (const it of p.inv) if (it.k && S.def(it.k).mag) it.a = this.magOf(sid, it.k, it.r);
@@ -1915,6 +2002,7 @@ class PlaygroundRoom extends Room {
       try { await this.allowReconnection(client, 20); return; } catch {}
     }
     const sid = client.sessionId;
+    this.umb.delete(sid);
     this.state.players.delete(sid);
     for (const [id, d] of this.state.deploys) if (d.owner === sid) this.state.deploys.delete(id);
     if (this.horde) { this.horde.onLeave(sid); this.horde.checkDefeat(); }

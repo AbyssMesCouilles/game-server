@@ -74,7 +74,9 @@ const EXTRA_XP = 0.45; // XP de la 1re victoire en Extra = 45 % de celle du nive
 const BIG = new Set(["giant", "mother"]); // au plus un par vague (deux en Cauchemar)
 /** Composition d'une vague Extra : la vague du niveau, dont ~22-34 % des zombies de base deviennent des zombies Extra. */
 function extraWave(lvl, wave, seed = Math.random) {
-  const base = { ...LEVELS[lvl - 1].waves[wave - 1] }, pool = EXTRA_POOL[lvl - 1].filter(k => !BIG.has(k) || wave >= 3);
+  const base = lvl ? { ...LEVELS[lvl-1].waves[wave-1] } : infWave(wave);
+  if (!lvl) { lvl = Math.min(6, 2 + Math.ceil(wave / 3)); wave = Math.min(wave, 5); }
+  const pool = EXTRA_POOL[lvl - 1].filter(k => !BIG.has(k) || wave >= 3);
   const total = Object.entries(base).reduce((a, [k, n]) => a + (k === "boss" ? 0 : n), 0);
   let n = Math.max(2, Math.round(total * (0.2 + 0.025 * lvl + 0.02 * wave)));
   const take = Math.min(base.walker || 0, Math.round(n * 0.55)); base.walker -= take;
@@ -163,7 +165,7 @@ function waveMul(lvl, wave) {
   const L = LEVELS[lvl - 1];
   return { hp: L.hp * (1 + 0.1 * (wave - 1)), dmg: L.dmg * (1 + 0.05 * (wave - 1)), speed: 1 + 0.07 * (wave - 1) + 0.03 * (lvl - 1) };
 }
-const waveOf = (lvl, wave, extra) => (lvl ? (extra ? extraWave(lvl, wave) : LEVELS[lvl - 1].waves[wave - 1]) : infWave(wave));
+const waveOf = (lvl, wave, extra) => (lvl ? (extra ? extraWave(lvl, wave) : LEVELS[lvl - 1].waves[wave - 1]) : extra ? extraWave(0, wave) : infWave(wave));
 /** Niveau d'établi maximal : 3 dans les niveaux, 4 en Cauchemar, 5 en Infini. */
 const benchMax = lvl => (!lvl ? 5 : lvl >= 6 ? 4 : 3);
 const WAVES = 5;
@@ -282,7 +284,7 @@ const extraUnlocked = (acc, lvl) => lvl >= 1 && lvl <= doneOf(acc);
 const mutUnlocked = acc => doneOf(acc) >= MUT_UNLOCK;
 const extraDone = (acc, lvl) => !!(acc && acc.decharge && Array.isArray(acc.decharge.xdone) && acc.decharge.xdone.includes(lvl));
 /** Clé des records : niveau (1-6), Extra (x1-x6), mutation de la semaine (m + semaine), infini. */
-const keyOf = ({ lvl, extra, mut, wk }) => (mut ? "m" + wk : !lvl ? "inf" : (extra ? "x" : "") + lvl);
+const keyOf = ({ lvl, extra, mut, wk }) => (mut ? "m" + wk : !lvl ? (extra ? "xinf" : "inf") : (extra ? "x" : "") + lvl);
 
 module.exports = { ZT, ZI, ARENA, gatePos, benchPos, LEVELS, NLEVELS, INF_UNLOCK, infWave, waveMul, waveOf, benchMax, WAVES, TIMING, MAX_ALIVE, BENCH, BAR, EXPAND, SHOP, REWARDS, NIGHTMARE_REWARDS, MELEE, OBJ, objScrap, CRATE_LOOT,
   waveXp, killXpMul, waveScore, waveScrap, levelScore, doneOf, levelOfAcc, infUnlocked, extraUnlocked, mutUnlocked, extraDone, keyOf,

@@ -53,6 +53,31 @@ function part(g, key, geoFn, mat, x, y, z, rx = 0, name) {
 
 const DOUBLE = {}; // matériaux double face (toile du parapluie)
 const umbrellaCloth = () => DOUBLE.um ||= new THREE.MeshStandardMaterial({ color: 0x23233a, roughness: 0.7, metalness: 0.05, side: THREE.DoubleSide });
+/** Toile du joueur local : translucide, on vise au travers (les autres voient la vraie toile). */
+export const umbrellaClear = () => DOUBLE.umc ||= new THREE.MeshStandardMaterial({ color: 0x5c66a8, roughness: 0.6, metalness: 0, side: THREE.DoubleSide, transparent: true, opacity: 0.24, depthWrite: false });
+const UMB_R = 1.05; // rayon de la toile ouverte : le même que sur le serveur (weapons.json « umbrella.r »)
+/** Toile ouverte : huit pans tendus entre les baleines, creux vers le porteur. */
+function canopyGeo() {
+  const rings = 5, seg = 48, pos = [], uv = [], idx = [];
+  for (let i = 0; i <= rings; i++) for (let j = 0; j <= seg; j++) {
+    const k = i / rings, a = j / seg * Math.PI * 2, between = 1 - Math.abs(Math.cos(a * 4)); // 0 sur une baleine, 1 au milieu d'un pan
+    const r = UMB_R * Math.sin(k * 1.05) / Math.sin(1.05) * (1 - 0.09 * between * k * k), z = 0.44 * (1 - k * k) - 0.05 * between * k;
+    pos.push(Math.cos(a) * r, Math.sin(a) * r, z); uv.push(j / seg, k);
+  }
+  for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) { const a = i * (seg + 1) + j, b = a + seg + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+/** Les huit baleines et leurs contre-fiches, en une seule forme (un appel de dessin au lieu de huit). */
+function ribsGeo() {
+  const geos = [], a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
+  const bar = (r0, z0, r1, z1, ang, w) => {
+    a.set(Math.cos(ang) * r0, Math.sin(ang) * r0, z0); b.set(Math.cos(ang) * r1, Math.sin(ang) * r1, z1);
+    const g = new THREE.BoxGeometry(w, a.distanceTo(b), w); g.applyQuaternion(q.setFromUnitVectors(Y, b.clone().sub(a).normalize())); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); geos.push(g);
+  };
+  const at = k => [UMB_R * Math.sin(k * 1.05) / Math.sin(1.05), 0.44 * (1 - k * k) - 0.012];
+  for (let i = 0; i < 8; i++) { const ang = i / 8 * Math.PI * 2; for (let s = 0; s < 4; s++) { const p = at(s / 4), n = at((s + 1) / 4); bar(p[0], p[1], n[0], n[1], ang, 0.009); } const m = at(0.5); bar(0.01, 0.06, m[0], m[1], ang, 0.007); }
+  return mergeGeometries(geos, false);
+}
 const stickyGoo = () => DOUBLE.goo ||= new THREE.MeshStandardMaterial({ color: 0x5aff6a, roughness: 0.25, metalness: 0, emissive: 0x1a8a2a, emissiveIntensity: 0.9 });
 const sodaCan = () => DOUBLE.soda ||= new THREE.MeshStandardMaterial({ color: 0xd8282c, roughness: 0.3, metalness: 0.75 });
 const shieldGlow = () => DOUBLE.sg ||= new THREE.MeshStandardMaterial({ color: 0x3aa0ff, roughness: 0.2, metalness: 0.1, emissive: 0x1a70ff, emissiveIntensity: 1.2 });
@@ -68,8 +93,7 @@ const BUILDERS = {
   umbrella(g, m) { // fermé (toile roulée) ; ouvert en visée (la toile se déplie devant soi)
     part(g, "um.shaft", () => CY(0.008, 0.78), m.steel, 0, 0, 0.2); part(g, "um.hook", () => new THREE.TorusGeometry(0.035, 0.01, 6, 12, Math.PI), m.poly, 0, -0.035, -0.19);
     part(g, "um.furl", () => new THREE.ConeGeometry(0.04, 0.52, 10).rotateX(Math.PI / 2), umbrellaCloth(), 0, 0, 0.36, 0, "furl");
-    const c = part(g, "um.canopy", () => new THREE.ConeGeometry(0.58, 0.26, 16, 1, true).rotateX(Math.PI / 2), umbrellaCloth(), 0, 0, 0.42, 0, "canopy"); c.visible = false;
-    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, r = part(g, "um.rib" + i, () => B(0.006, 0.006, 0.6), m.steel, Math.cos(a) * 0.27, Math.sin(a) * 0.27, 0.42, 0, "rib"); r.lookAt(Math.cos(a) * 0.58, Math.sin(a) * 0.58, 0.3); r.visible = false; }
+    for (const [k, geo, mat, name] of [["um.canopy", canopyGeo, umbrellaCloth(), "canopy"], ["um.ribs", ribsGeo, m.steel, "rib"]]) part(g, k, geo, mat, 0, 0, 0.16, 0, name).visible = false;
     return { muzzle: [0, 0, 0.6] };
   },
   boomerang(g, m) {
@@ -522,6 +546,26 @@ function addMods(g, data, mods, m) {
 const ANIMATED = new Set(["mag", "pump", "bolt", "payload", "liquid", "canopy", "furl", "rib"]); // pièces gardées à part (animées, ou montrées/cachées : toile du parapluie)
 const bakeCache = new Map();
 /** Fusionne les pièces fixes d'une arme par matière : ~10 meshes → 2 à 4 (beaucoup moins d'appels de dessin). */
+// Une palette de paramètres PBR pour toutes les pièces fixes sans texture.
+// Chaque sommet pointe au centre d'un texel, sans interpolation entre matériaux.
+const surfaceData = new Uint8Array(256*4), surfaces = new Map();
+const surfaceTex = new THREE.DataTexture(surfaceData,256,1);
+const surfaceMat = new THREE.MeshStandardMaterial({vertexColors:true, metalness:1, roughness:1, metalnessMap:surfaceTex, roughnessMap:surfaceTex});
+function packSurface(geo,m) {
+  if (!m.isMeshStandardMaterial || m.transparent || m.side!==THREE.FrontSide || m.map || m.emissiveMap || m.emissive.getHex() || m.userData.coat || !geo.attributes.uv) return m;
+  let slot=surfaces.get(m);
+  if (slot===undefined) {
+    slot=surfaces.size;
+    if(slot>=256)return m;
+    surfaces.set(m,slot);
+    surfaceData.set([255,Math.round(255*m.roughness),Math.round(255*m.metalness),255],slot*4);
+    surfaceTex.needsUpdate=true;
+  }
+  const uv=geo.attributes.uv, color=new THREE.BufferAttribute(new Float32Array(3*uv.count),3);
+  for(let i=0;i<uv.count;i++){uv.setXY(i,(slot+.5)/256,.5);color.setXYZ(i,m.color.r,m.color.g,m.color.b);}
+  geo.setAttribute("color",color);
+  return surfaceMat;
+}
 function bake(g, key) {
   let baked = bakeCache.get(key);
   const fixed = g.children.filter(o => o.isMesh && !ANIMATED.has(o.name));
@@ -531,13 +575,14 @@ function bake(g, key) {
       o.updateMatrix();
       let geo = o.geometry.clone().applyMatrix4(o.matrix); if (geo.index) geo = geo.toNonIndexed();
       for (const n of Object.keys(geo.attributes)) if (!["position", "normal", "uv"].includes(n)) geo.deleteAttribute(n);
-      if (!byMat.has(o.material)) byMat.set(o.material, []); byMat.get(o.material).push(geo);
+      const mat=packSurface(geo,o.material);
+      if (!byMat.has(mat)) byMat.set(mat, []); byMat.get(mat).push(geo);
     }
     baked = [...byMat].map(([mat, geos]) => ({ mat, geo: geos.length > 1 ? mergeGeometries(geos, false) : geos[0] })).filter(b => b.geo);
     bakeCache.set(key, baked);
   }
   for (const o of fixed) g.remove(o);
-  for (const b of baked) { const mesh = new THREE.Mesh(b.geo, b.mat); mesh.castShadow = true; g.add(mesh); }
+  for (const b of baked) { const mesh = new THREE.Mesh(b.geo, b.mat); mesh.matrixAutoUpdate=false; mesh.castShadow = true; g.add(mesh); }
 }
 
 /** Crée le modèle d'un objet, avec les accessoires des mods actifs. */

@@ -1,3 +1,4 @@
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 // Mode Décharge (jeu) : affichage de la horde (zombies, morts, morceaux), de l'arène, de la viande et des rambardes,
 // HUD de la vague (score, ferraille, record, Démonteur), établi (achats, améliorations, rambardes), C4, écran de fin.
 import * as THREE from "three";
@@ -77,13 +78,33 @@ export class HordeView {
     zs.onRemove((_z, id) => {
       const key = "z" + id; this.labels.get(key)?.remove(); this.labels.delete(key);
       const o = this.zs.get(id); if (o) { this.zs.delete(id); o.m.dispose(); } });
+    this.traps = new Map();
+    const teeth = [new THREE.TorusGeometry(.43,.048,5,18),new THREE.BoxGeometry(.84,.05,.04),new THREE.CylinderGeometry(.14,.14,.07,10).rotateX(Math.PI/2)];
+    for(let i=0;i<16;i++){
+      const a=i*Math.PI/8;
+      teeth.push(new THREE.ConeGeometry(.068,.17,4).rotateX(Math.PI/2).translate(.415*Math.cos(a),.415*Math.sin(a),.092));
+    }
+    this.trapGeo = mergeGeometries(teeth); teeth.forEach(t=>t.dispose());
+    this.trapMat = new THREE.MeshStandardMaterial({color:0xff922b, metalness:.6});
+    room.onMessage("trap", t => {
+      const old = this.traps.get(t.id);
+      if (t.snap) {
+        if (old) { old.removeFromParent(); this.fx.sparks(old.position,12,0xffb844); audio.play("grab",{mat:"metal"}); }
+        this.traps.delete(t.id); return;
+      }
+      if (old) return;
+      const ring = new THREE.Mesh(this.trapGeo,this.trapMat);
+      ring.rotation.x = -Math.PI/2; ring.position.set(t.x,.09,t.z);
+      this.traps.set(t.id,ring); this.scene.add(ring);
+    });
     room.onMessage("zh", m => this.onHit(m));
     room.onMessage("zk", m => this.onKill(m));
     const setBest = m => { this.best = m.best || 0; this.bestWave = m.wave || 0; if (m.perks) { this.perks = m.perks; this.g.dchSpeed = 1 + 0.08 * (m.perks.speed || 0); } if (m.barK) this.barK = m.barK; };
     if (room.dchMe) setBest(room.dchMe);
     room.onMessage("dch:me", setBest);
     room.onMessage("dch:wave", m => {
-      const last = m.last ? "DERNIÈRE VAGUE" : this.S.lvl ? `Vague ${m.n} sur ${D.WAVES}` : "Mode Infini";
+      this.g.notice("P · Piège à ours pour 25 ferrailles", "#ffc15c");
+      const last = m.last ? "DERNIÈRE VAGUE" : this.S.lvl ? `Vague ${m.n} sur ${D.WAVES}` : this.S.xt ? "Infini Extra" : "Mode Infini";
       this.countdown = 0;
       this.g.banner(`DÉBUT DE LA VAGUE ${m.n}`, `${last} · ${m.total} zombies${m.boss ? " · le Démonteur arrive…" : ""}`, 2700, "start");
       audio.zsfx?.("waveStart"); audio.zMusic?.hit(); this.g.addTrauma(0.25);
@@ -600,7 +621,7 @@ export class HordeView {
     this.ended = true; this.closeBench(true); const mine = m.players.find(p => p.sid === this.g.sid), d = this.dom.end;
     const MU = D.MUT_BY_ID[m.mut], nm = m.lvl >= 6, what = MU ? `MUTATION « ${MU.name.toUpperCase()} »` : nm ? "CAUCHEMAR" : `NIVEAU ${m.lvl}${m.extra ? " EXTRA" : ""}`;
     const title = m.won ? (MU ? `${what} VAINCUE !` : `${what} TERMINÉ !`) : m.lvl ? "LA HORDE VOUS A EUS" : `VAGUE ${m.waves} TERMINÉE${m.waves > 1 ? "S" : ""}`;
-    const sub = m.won ? (MU ? "Reviens lundi : une nouvelle mutation, et de l'XP à regagner." : nm ? (m.extra ? "Extra Cauchemar. Personne n'aurait dû survivre à ça." : "Le Cauchemar est terminé. Tu es une légende de la décharge.") : m.lvl === 5 && !m.extra ? "Le roi de la ferraille est tombé. Les récompenses zombies sont à toi !" : m.extra ? "Même avec les zombies Extra, vous avez tenu." : "La décharge est (presque) calme.") : m.lvl ? `Vous êtes tombés à la vague ${m.wave} sur ${D.WAVES}.` : `Mode Infini · ${m.waves} vague${m.waves > 1 ? "s" : ""} survécue${m.waves > 1 ? "s" : ""}`;
+    const sub = m.won ? (MU ? "Reviens lundi : une nouvelle mutation, et de l'XP à regagner." : nm ? (m.extra ? "Extra Cauchemar. Personne n'aurait dû survivre à ça." : "Le Cauchemar est terminé. Tu es une légende de la décharge.") : m.lvl === 5 && !m.extra ? "Le roi de la ferraille est tombé. Les récompenses zombies sont à toi !" : m.extra ? "Même avec les zombies Extra, vous avez tenu." : "La décharge est (presque) calme.") : m.lvl ? `Vous êtes tombés à la vague ${m.wave} sur ${D.WAVES}.` : `Mode Infini${m.extra?" Extra":""} · ${m.waves} vague${m.waves > 1 ? "s" : ""} survécue${m.waves > 1 ? "s" : ""}`;
     const rew = mine?.rewards?.length ? `<div class="de-rew"><b>🎁 Récompenses débloquées</b>${mine.rewards.map(r => `<span>${{ skin: "🧟 Skin", banner: "🏳️ Bannière", tag: "🏷️ Tag", emote: "💃 Emote", loading: "🖼️ Écran de chargement" }[r.type] || ""} ${esc(r.name)}</span>`).join("")}</div>` : "";
     d.innerHTML = `<div class="de-card ${m.won ? "won" : "lost"}${m.extra || MU ? " special" : ""}"><div class="de-kicker">DÉCHARGE · ${m.lvl ? what : "INFINI"}</div><h2>${title}</h2><p class="muted">${sub}</p>
       ${mine ? `<div class="de-me"><div><span>Ton score</span><b>${fmt(mine.score)}</b>${mine.newBest ? `<em class="de-best">MEILLEUR SCORE !</em>` : `<small>Record : ${fmt(mine.prev)}</small>`}</div><div><span>Zombies</span><b>${fmt(mine.zk)}</b></div>${!m.lvl ? `<div><span>Vagues</span><b>${m.waves}</b>${mine.waveBest ? `<em class="de-best">RECORD !</em>` : ""}</div>` : ""}</div>` : ""}
@@ -652,6 +673,8 @@ export class HordeView {
     this.room.onStateChange.remove(this.snapshot);
     this.dom.bench.removeEventListener("click", this.onBench);
     $("dchBenchClose").onclick = null;
+    for (const t of this.traps.values()) t.removeFromParent();
+    this.trapGeo.dispose(); this.trapMat.dispose();
     this.batch.dispose(); this.preview.dispose();
     clearInterval(this.endTimer);
     for (const o of this.zs.values()) o.m.dispose(); this.zs.clear();
