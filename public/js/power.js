@@ -39,8 +39,13 @@ float darkZone( vec3 p ) {
 #endif
 ` + THREE.ShaderChunk.opaque_fragment;
 }
+// Boîtes sombres « en plus » (événements : le tunnel du train), écrites après celles des zones sans courant
+let ZN = 0, EXTRA = [];
+function writeExtra() { let i = ZN; for (const x of EXTRA) { if (i >= MAX_DARK) break; if (!(x.k > 0.001)) continue; const b = x.b; DMIN[i].set(b[0], b[1], b[2], x.k); DMAX[i].set(b[3], b[4], b[5], x.e ?? EDGE); i++; } for (; i < MAX_DARK; i++) DMIN[i].w = 0; }
+/** list : [{ b: [x0, y0, z0, x1, y1, z1], k: obscurité 0 → 1, e: fondu au bord (m) }] ; vide : plus rien. */
+export function setExtraDark(list) { EXTRA = list || []; writeExtra(); }
 /** Plus aucune zone sombre (fin de partie, autre carte, salon). */
-export function clearDarkZones() { for (const v of DMIN) v.w = 0; }
+export function clearDarkZones() { ZN = 0; EXTRA = []; for (const v of DMIN) v.w = 0; }
 
 // Scintillement : coupure (les néons hésitent puis meurent) et retour du courant (ils clignotent avant de tenir)
 const OFF = [[0.06, 0.65], [0.12, 0.1], [0.2, 0.8], [0.27, 0.3], [Infinity, 1]];
@@ -81,7 +86,7 @@ export function buildPower(scene, MAP, lamps = []) {
   const upload = () => {
     let i = 0;
     for (const Z of zones.values()) { if (Z.s <= 0.001) continue; for (const b of Z.P.boxes) { if (i >= MAX_DARK) break; DMIN[i].set(b[0], b[1], b[2], Z.s * Z.P.k); DMAX[i].set(b[3], b[4], b[5], EDGE); i++; } }
-    for (; i < MAX_DARK; i++) DMIN[i].w = 0;
+    ZN = i; writeExtra(); // puis les boîtes des événements
     for (const Z of zones.values()) for (const l of Z.lamps) l.light.intensity = l.base * (1 - Z.s * Z.P.k);
   };
   return {

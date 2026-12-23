@@ -26,6 +26,7 @@ import { GameChat } from "./chat.js";
 import { weaponCard } from "./weaponui.js";
 import MX from "../../shared/modes.js";
 import { buildCarAlarms } from "./caralarms.js";
+import { MapEvents } from "./mapevents.js";
 const SP_R = new THREE.Vector3(), SP_D = new THREE.Vector3(), SP_O = new THREE.Vector3(), SP_Q = new THREE.Quaternion();
 
 // Déplacements plus nerveux : accélération franche au sol, vrai contrôle en l'air
@@ -79,6 +80,9 @@ export class PlaygroundGame {
     this.fx = new Effects(this.scene, world.flashLight);
     // alarmes de voitures (une balle dans la carrosserie, une explosion proche) : voir caralarms.js
     this.alarms = buildCarAlarms(this.scene, world.map, at => audio.play("carAlarm", this.spatial(at)));
+    // événements de carte (avion, tunnel, météores…) : voir mapevents.js
+    this.events = new MapEvents({ scene: this.scene, world, map: world.map, listener: () => this.camera.position, notice: (t, c) => this.notice(t, c),
+      sound: (name, at, o = {}) => { const s = at ? this.spatial(at) : { pan: 0 }, go = () => audio.play(name, { ...o, pan: s.pan, rel: s.rel, vol: o.vol ?? 1 }); if (o.delay) setTimeout(go, o.delay * 1000); else go(); } });
     this.field = new PickupField(this.scene);
     this.fx.lite = !gfx("effects"); this.perf = !gfx("anims");
     this.keysEnabled = false; this.lookEnabled = false; this.warmSteps = 8; // tour de préparation (voir la caméra)
@@ -245,6 +249,7 @@ export class PlaygroundGame {
       if (m.kick) { this.fx.dust(at.clone().setY(0.4), 6, 0x8a7a66, 1); if (Math.hypot(this.pos.x - D.d.x, this.pos.z - D.d.z) < 6) this.addTrauma(0.15); }
     });
     room.onMessage("lift", m => this.onLiftMsg(m));
+    room.onMessage("mapevent", m => { if (settings.mapEvents !== false) this.events?.start(m.k, m.s); });
     room.onMessage("lifts", list => { for (const m of list || []) this.onLiftMsg(m, true); });
     room.onMessage("parried", m => this.cfx?.parried(m));
     room.onMessage("parryfx", m => this.remotes.get(m.sid)?.char.parryPose?.());
@@ -1319,7 +1324,7 @@ export class PlaygroundGame {
       const dy = LS.step(dt); if (dy && !this.dead && LS.carries(this.pos)) { this.pos.y += dy; if (dy < 0) { this.onGround = true; this.vel.y = Math.min(this.vel.y, 0); } }
     }
     this.world.power?.step(dt); // zones sans courant : scintillement, obscurité
-    this.alarms?.update(dt);
+    this.alarms?.update(dt); this.events?.update(dt);
     if (!this.dead) { this.simulate(dt); this.horde?.constrain(this.pos); }
     else this.ledge = null;
     this.updateArsenal(dt);
@@ -1956,7 +1961,7 @@ export class PlaygroundGame {
   }
   dispose() {
     clearTimeout(this.bannerT); clearTimeout(this.endT); clearTimeout(this.annT); clearTimeout(this.inspHide); document.getElementById("inspectCard")?.classList.add("hidden"); document.body.classList.remove("inspecting"); clearInterval(this.endTick); clearTimeout(this.endRef); document.body.classList.remove("caster"); document.getElementById("casterHud")?.classList.add("hidden"); audio.setSpace(0); document.getElementById("announce")?.classList.remove("show"); this.dom.banner.classList.add("hidden");
-    this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null;
+    this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null;
     this.world.power?.reset(); // plus de zone sombre au salon
     this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; this.chat?.dispose(); this.chat = null;
     if (this.lavaMesh) { this.lavaMesh.removeFromParent(); this.lavaMesh.geometry.dispose(); this.lavaMesh.material.map.dispose(); this.lavaMesh.material.dispose(); this.lavaMesh = null; } this.dom.ffaEnd?.remove(); this.dom.ffaEnd = null; if (this.ghost) { this.ghost.removeFromParent(); this.ghost = null; }

@@ -82,7 +82,11 @@ const EMOTES = new Set((progression.PROG.emotes || []).map(e => e.id)); // toute
 const BLAST_BARREL = { r: 7, dmg: 110 };
 const PROP_RESTORE = 25000;
 const WALL_RESTORE = 45000;
-const POWER_BACK = 60000; // interrupteurs : le courant revient seul au bout d'une minute // murs cassables : remis en place plus tard que les caisses
+const POWER_BACK = 60000; // interrupteurs : le courant revient seul au bout d'une minute
+// événements de carte (visuels et sonores, sans effet sur le jeu) : ce qui peut arriver sur chaque carte
+const MAP_EVENTS = { airport: ["plane", "plane", "heli"], train: ["tunnel"], lune: ["meteors"], harbor: ["horn", "gulls"], nuclear: ["alarm", "heli"], plateforme: ["flare", "heli"],
+  mall: ["pa", "pa", "heli"], farm: ["birds"], village: ["birds", "heli"], forest: ["birds"], cemetery: ["birds"], city: ["heli"], nightparking: ["heli"], postapo: ["heli", "birds"],
+  war: ["heli", "birds"], construction: ["heli", "birds"], conteneur: ["heli", "gulls"] }; // murs cassables : remis en place plus tard que les caisses
 const WALL_BREAK = { rocket: 1.25, zrocket: 1.5, c4: 1.8, barrel: 1.4 }; // rayon d'arrachage des murs cassables par explosif (les grenades n'y font rien)
 const boxDist = (b, x, y, z) => Math.hypot(Math.max(b.min[0] - x, 0, x - b.max[0]), Math.max(b.min[1] - y, 0, y - b.max[1]), Math.max(b.min[2] - z, 0, z - b.max[2]));
 const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);
@@ -1297,6 +1301,8 @@ class PlaygroundRoom extends Room {
     const now = Date.now(), dt = TICK / 1000;
     if (this.lifts.length) this.stepLifts(now, dt);
     for (let i = 0; i < this.powerZones.length; i++) if (!this.powerZones[i].on && now >= this.powerZones[i].until) this.setPower(i, true); // le courant revient
+    const evs = MAP_EVENTS[this.M.id]; // événement de carte
+    if (evs && this.state.players.size) { if (!this.evNext) this.evNext = now + 45000 + Math.random() * 45000; else if (now >= this.evNext) { this.evNext = now + 140000 + Math.random() * 80000; this.broadcast("mapevent", { k: evs[Math.floor(Math.random() * evs.length)], s: (Math.random() * 2 ** 31) >>> 0 }); } }
     if (this.state.variant === "cycle" && now >= (this.cycleNext || 0)) { this.cycleNext = now + 1000; this.state.cycle = Math.round((((now - this.cycleStart) / 480000 + 0.1) % 1) * 10000) / 10000; } // jour et nuit : 8 min, la partie commence en matinée
     // rechargements
     for (const [sid, r] of this.reloads) {

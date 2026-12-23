@@ -132,7 +132,8 @@ function renderSettings() {
     sec("Ambiance") +
     `<div class="set-row"><label>Annonceur <span class="note">voix et grandes annonces : premier sang, éliminations multiples, séries, victoire</span></label><button class="toggle ${settings.announcer !== false ? "on" : ""}" data-key="announcer"></button></div>` +
     `<div class="set-row"><label>Jingles de victoire et de défaite</label><button class="toggle ${settings.jingles !== false ? "on" : ""}" data-key="jingles"></button></div>` +
-    `<div class="set-row"><label>Alarmes de voitures <span class="note">une balle dans une voiture ou une explosion proche la fait hurler 7 s (2 à la fois au plus)</span></label><button class="toggle ${settings.carAlarms !== false ? "on" : ""}" data-key="carAlarms"></button></div>`;
+    `<div class="set-row"><label>Alarmes de voitures <span class="note">une balle dans une voiture ou une explosion proche la fait hurler 7 s (2 à la fois au plus)</span></label><button class="toggle ${settings.carAlarms !== false ? "on" : ""}" data-key="carAlarms"></button></div>` +
+    `<div class="set-row"><label>Événements de carte <span class="note">avion qui décolle, tunnel du train, météores, sirène, hélicoptère, oiseaux… (sans effet sur le jeu)</span></label><button class="toggle ${settings.mapEvents !== false ? "on" : ""}" data-key="mapEvents"></button></div>`;
   // emplacement réservé par type d'arme : les objets de ce type y vont en priorité, les autres ne le remplissent pas
   const prefs = settings.slotPrefs || {};
   const slotRows = Object.entries(S.DATA.categories).map(([cat, label]) => `<div class="set-row"><label>${label}</label><div class="seg small" data-slotpref="${cat}">` +

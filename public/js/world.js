@@ -907,12 +907,13 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       let light = null; if (i === 0) { light = new THREE.PointLight(0xff8a3a, 60, 90, 1.4); light.position.set(x, y + s * 1.5, z); scene.add(light); }
       flames.push({ x, y, z, s, parts, puffs, light });
     });
-    let t = 0;
+    let t = 0, boost = 1; hooks.flareBoost = k => { boost = k; }; // événement « la torchère s'emballe »
     updaters.push(dt => { t += dt;
       for (const F of flames) {
-        for (const P of F.parts) { const f = 0.8 + 0.25 * Math.sin(t * 11 + P.ph) + 0.12 * Math.sin(t * 23 + P.ph * 2); P.sp.scale.set(F.s * 1.3 * (0.9 + 0.1 * f), F.s * 3.2 * f, 1); P.sp.material.opacity = 0.75 + 0.25 * f; }
+        const B = F === flames[0] ? boost : 1;
+        for (const P of F.parts) { const f = 0.8 + 0.25 * Math.sin(t * 11 + P.ph) + 0.12 * Math.sin(t * 23 + P.ph * 2); P.sp.scale.set(F.s * 1.3 * (0.9 + 0.1 * f) * (1 + (B - 1) * 0.5), F.s * 3.2 * f * B, 1); P.sp.material.opacity = 0.75 + 0.25 * f; }
         for (const P of F.puffs) { P.t = (P.t + dt * 0.08) % 1; const k = P.t; P.sp.position.set(F.x + k * 14, F.y + F.s * 2 + k * 18, F.z + Math.sin(k * 5) * 2); P.sp.scale.setScalar(F.s * (1.5 + k * 7)); P.sp.material.opacity = 0.55 * (1 - k) * Math.min(1, k * 6); }
-        if (F.light) F.light.intensity = 55 + 18 * Math.sin(t * 9) + 8 * Math.sin(t * 21);
+        if (F.light) F.light.intensity = (55 + 18 * Math.sin(t * 9) + 8 * Math.sin(t * 21)) * (0.6 + 0.4 * B);
       }
     });
   }

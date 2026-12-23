@@ -97,6 +97,24 @@ class AudioEngine {
     o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
     this.env(g, t, a, vol, dur); o.connect(g).connect(dest || this.sfx); o.start(t); o.stop(t + dur + 0.05);
   }
+  /** Son dont le volume suit une courbe (passage d'un avion, grondement, sirène) : un seul nœud, sans à-coups. */
+  shapedTone({ dur, curve, type = "sine", f0 = 440, f1 = f0, fcurve = null, dest, delay = 0 }) {
+    const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = type;
+    if (fcurve) o.frequency.setValueCurveAtTime(fcurve, t, dur); else { o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur); }
+    g.gain.value = 0; g.gain.setValueCurveAtTime(curve, t, dur); o.connect(g).connect(dest || this.sfx); o.start(t); o.stop(t + dur + 0.05);
+  }
+  shapedNoise({ dur, curve, type = "lowpass", f0 = 600, f1 = f0, fcurve = null, q = 1, dest, delay = 0, am = 0 }) {
+    const t = this.ctx.currentTime + delay, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+    s.buffer = this.noiseBuf; s.loop = true; f.type = type; f.Q.value = q;
+    if (fcurve) f.frequency.setValueCurveAtTime(fcurve, t, dur); else { f.frequency.setValueAtTime(f0, t); if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t + dur); }
+    g.gain.value = 0; g.gain.setValueCurveAtTime(curve, t, dur);
+    let out = g;
+    if (am) { // volume haché am fois par seconde (rotor d'hélicoptère)
+      const m = this.ctx.createGain(), lfo = this.ctx.createOscillator(), lg = this.ctx.createGain(); m.gain.value = 0.5; lg.gain.value = 0.5; lfo.frequency.value = am;
+      lfo.connect(lg).connect(m.gain); g.connect(m); out = m; lfo.start(t); lfo.stop(t + dur + 0.05);
+    }
+    s.connect(f).connect(g); out.connect(dest || this.sfx); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+  }
   noise({ dur = 0.1, vol = 0.2, type = "lowpass", f0 = 1000, f1 = f0, q = 1, a = 0.003, dest, delay = 0 }) {
     const t = this.ctx.currentTime + delay, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
     s.buffer = this.noiseBuf; s.loop = true; f.type = type; f.Q.value = q;
@@ -155,6 +173,36 @@ class AudioEngine {
         this.noise({ dur: 0.55, vol: 0.06, type: "bandpass", f0: 900, f1: 1500, q: 2, a: 0.06, dest }); this.tone({ type: "sawtooth", f0: 150, f1: 120, dur: 0.5, vol: 0.01, a: 0.05, dest }); break;
       case "liftMove": { const d = Math.min(9, Math.max(0.6, opts.dur || 3)); // moteur qui ronronne pendant le trajet
         this.tone({ type: "sawtooth", f0: 52, f1: 56, dur: d, vol: 0.02, a: 0.35, dest }); this.noise({ dur: d, vol: 0.04, type: "lowpass", f0: 240, a: 0.35, dest }); break; }
+      // ---- événements de carte ----
+      case "jetFly": { // avion de ligne : grondement qui enfle à son passage, sifflement des réacteurs qui baisse en s'éloignant
+        const d = opts.dur || 10, pk = opts.peak ?? d / 2, n = Math.ceil(d * 30), cur = new Float32Array(n), fc = new Float32Array(n), w = new Float32Array(n), wf = new Float32Array(n);
+        for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d, x = (tt - pk) / 1.7, e = 1 / (1 + x * x), x2 = (tt - pk) / 1.1; cur[i] = 0.34 * e; fc[i] = 230 + 1500 * e; w[i] = 0.016 / (1 + x2 * x2); wf[i] = tt < pk ? 2700 : 2700 - 700 * Math.min(1, (tt - pk) / 1.5); }
+        this.shapedNoise({ dur: d, curve: cur, fcurve: fc, q: 0.7, dest }); this.shapedTone({ dur: d, curve: w, type: "sawtooth", fcurve: wf, dest }); break; }
+      case "heliFly": { // hélicoptère : « wop-wop » du rotor, turbine
+        const d = opts.dur || 16, pk = opts.peak ?? d / 2, n = Math.ceil(d * 30), cur = new Float32Array(n), w = new Float32Array(n);
+        for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d, x = (tt - pk) / 3; cur[i] = 0.55 / (1 + x * x); w[i] = cur[i] * 0.03; }
+        this.shapedNoise({ dur: d, curve: cur, f0: 420, q: 0.8, dest, am: 9.2 }); this.shapedTone({ dur: d, curve: w, type: "sawtooth", f0: 690, f1: 640, dest }); break; }
+      case "birds": for (let i = 0; i < 16; i++) this.tone({ f0: r(2600, 3400), f1: r(3600, 4600), dur: r(0.05, 0.12), vol: 0.05, dest, delay: r(0, 5) }); break;
+      case "gulls": for (let i = 0; i < 8; i++) { const d0 = r(0, 5); this.tone({ type: "triangle", f0: r(1100, 1400), f1: r(700, 850), dur: 0.35, vol: 0.06, a: 0.03, dest, delay: d0 }); this.tone({ type: "triangle", f0: r(1300, 1500), f1: r(900, 1000), dur: 0.22, vol: 0.05, a: 0.02, dest, delay: d0 + 0.4 }); } break;
+      case "meteor": this.noise({ dur: 1.1, vol: 0.12, type: "bandpass", f0: 2400, f1: 300, q: 1.5, a: 0.15, dest }); break;
+      case "meteorHit": this.tone({ f0: 70, f1: 28, dur: 1.1, vol: 0.35, a: 0.01, dest }); this.noise({ dur: 1.4, vol: 0.25, type: "lowpass", f0: 600, f1: 90, a: 0.01, dest }); break;
+      case "whistle": for (const f of [523, 659]) this.tone({ type: "sawtooth", f0: f, f1: f * 0.985, dur: 1.5, vol: 0.03, a: 0.08, dest }); this.noise({ dur: 1.5, vol: 0.05, type: "bandpass", f0: 1800, q: 2, a: 0.08, dest }); break;
+      case "tunnel": { // grondement dans le tunnel (de l'entrée de la bouche à la sortie)
+        const t0 = opts.t0 ?? 0, t1 = opts.t1 ?? 5, d = t1 + 1.6, n = Math.ceil(d * 30), cur = new Float32Array(n);
+        for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d; cur[i] = 0.6 * Math.max(0, Math.min(1, (tt - t0 + 0.6) / 1.2, (t1 + 1.4 - tt) / 1.2)); }
+        this.shapedNoise({ dur: d, curve: cur, f0: 170, q: 0.8, dest }); break; }
+      case "siren": { // sirène d'alerte qui monte et redescend
+        const d = 12, n = d * 40, fc = new Float32Array(n), cur = new Float32Array(n);
+        for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d; fc[i] = 380 + 520 * Math.sin(Math.PI * ((tt % 4) / 4)); cur[i] = 0.05 * Math.max(0, Math.min(1, tt / 0.8, (d - tt) / 1.2)); }
+        this.shapedTone({ dur: d, curve: cur, type: "sawtooth", fcurve: fc, dest }); this.shapedTone({ dur: d, curve: cur.map(v => v * 0.5), type: "square", fcurve: fc.map(f => f * 1.5), dest }); break; }
+      case "flareRoar": { const d = 8, n = d * 30, cur = new Float32Array(n);
+        for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d; cur[i] = 0.5 * (tt < 1.2 ? tt / 1.2 : tt < 6 ? 1 : Math.max(0, 1 - (tt - 6) / 2)) * (0.85 + 0.15 * Math.sin(tt * 23)); }
+        this.shapedNoise({ dur: d, curve: cur, f0: 380, q: 0.6, dest }); break; }
+      case "rigHorn": for (let i = 0; i < 3; i++) this.tone({ type: "square", f0: i % 2 ? 330 : 247, dur: 0.6, vol: 0.035, a: 0.04, dest, delay: i * 0.75 }); break;
+      case "horn": { // corne de brume du cargo : grave, tenue
+        const d = 3.6, n = Math.ceil(d * 30), cur = new Float32Array(n); for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d; cur[i] = Math.max(0, Math.min(1, tt / 0.25, (d - tt) / 0.45)); }
+        this.shapedTone({ dur: d, curve: cur.map(v => v * 0.12), type: "sawtooth", f0: 92, dest }); this.shapedTone({ dur: d, curve: cur.map(v => v * 0.06), type: "sawtooth", f0: 138, dest }); this.shapedNoise({ dur: d, curve: cur.map(v => v * 0.05), f0: 220, dest }); break; }
+      case "chime": [[659, 0], [523, 0.42], [392, 0.84]].forEach(([f, d0]) => { this.tone({ f0: f, dur: 1.6, vol: 0.09, a: 0.005, dest, delay: d0 }); this.tone({ f0: f * 2, dur: 0.9, vol: 0.025, dest, delay: d0 }); }); break;
       case "carAlarm": { // alarme de voiture (7 s) : sirène qui monte, bips rapides, deux tons
         for (let i = 0; i < 5; i++) this.tone({ type: "square", f0: 620, f1: 1450, dur: 0.48, vol: 0.035, a: 0.01, dest, delay: i * 0.5 });
         for (let i = 0; i < 16; i++) this.tone({ type: "square", f0: 1760, dur: 0.08, vol: 0.03, dest, delay: 2.5 + i * 0.155 });

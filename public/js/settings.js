@@ -45,7 +45,7 @@ export const FPS_CAPS = [60, 120, 144, 180, 240, 360, 0]; // 0 = illimité
 const DEFAULTS = {
   fullscreen: isDesktop, quality: "high", renderScale: 100, fov: 75, sensitivity: 50, aimSensitivity: 60, scopeSensitivity: 45, sprintMode: "hold", crouchMode: "hold", showFps: false, fpsRefresh: 500, showLow: false, showPing: false, showFrameTime: false, cameraShake: 100, fpsCap: 0, vsync: true,
   gfx: null, // niveaux détaillés (null = suivent le préréglage)
-  perfMode: false, muteUnfocused: true, heartbeat: true, dynRes: true, soundViz: false, hrtf: false, acoustics: true, announcer: true, jingles: true, carAlarms: true, chat: true,
+  perfMode: false, muteUnfocused: true, heartbeat: true, dynRes: true, soundViz: false, hrtf: false, acoustics: true, announcer: true, jingles: true, carAlarms: true, mapEvents: true, chat: true,
   volMaster: 80, volSfx: 80, volMusic: 50,
   binds: { ...DEFAULT_BINDS },
   slotPrefs: {}, // catégorie d'arme -> emplacement réservé (0..4)
