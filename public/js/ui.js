@@ -92,6 +92,7 @@ function renderSettings() {
       ? `<div class="seg small" data-key="gfxApi">${GPU_APIS.map(([v, l]) => `<button data-v="${v}" class="${(gpu.launcher.api || "auto") === v ? "on" : ""}">${l}</button>`).join("")}</div>`
       : `<span class="muted">${gpu.api || "WebGL 2"}</span>`}</div>` +
     tog("aa", "Anticrénelage (bords lisses)", "au prochain lancement", G.aa ?? !!(QUALITY[G.quality] || QUALITY.high).aa) +
+    `<div class="set-row"><label>Test de performance <span class="note">parcours automatique de 30 s qui note ton PC et propose le meilleur réglage</span></label><button class="btn small" id="benchStart">Lancer le test</button></div>` +
     sec("Qualité détaillée") +
     Object.entries(GFX).map(([k, g]) => `<div class="set-row"><label>${g.label}${g.note ? ` <span class="note">${g.note}</span>` : ""}</label><div class="seg small" data-gfx="${k}">${(g.off ? [["off", "Désactivé"], ...LEVELS] : LEVELS).map(([v, l]) => `<button data-v="${v}" class="${lvlOf(G, k) === v ? "on" : ""}" ${G.perfMode ? "disabled" : ""}>${l}</button>`).join("")}</div></div>`).join("") +
     // effets avancés (PC puissant) : l'interrupteur débloque leurs réglages
@@ -231,6 +232,7 @@ export function initSettingsUI() {
     if (t.classList.contains("toggle")) { settings[t.dataset.key] = t.dataset.key === "uiAnim" ? settings.uiAnim === false : t.dataset.key === "aa" ? !(settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa) : ["dynRes", "fxFlare", "fxRays"].includes(t.dataset.key) ? settings[t.dataset.key] === false : !settings[t.dataset.key]; saveSettings(t.dataset.key); renderSettings(); audio.play("click"); return; }
     if (t.classList.contains("keybind")) { listen(t); audio.play("click"); return; }
     if (t.id === "resetBinds") { settings.binds = { ...DEFAULT_BINDS }; saveSettings("binds"); renderSettings(); audio.play("back"); return; }
+    if (t.id === "benchStart") { closeSettings(); dispatchEvent(new CustomEvent("proto:bench")); return; } // test de performance
     if (t.id === "settingsClose") closeSettings();
   });
   root.addEventListener("mousedown", e => { if (e.target === root) closeSettings(); });

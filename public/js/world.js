@@ -174,6 +174,8 @@ export async function loadWorldCache(M = MAP) {
   const v = await cacheGet("world", key); if (v && Array.isArray(v.meshes)) { worldMem.clear(); worldMem.set(key, v); }
   else if (!loadWorldCache.cleaned) { loadWorldCache.cleaned = true; cacheKeys("world").then(keys => { for (const k of keys) if (!String(k).endsWith("|" + codeHash)) cacheDel("world", k); }); } // décors d'une ancienne version : supprimés
 }
+/** Libère le décor construit (après le test de performance : la Ville ne reste pas en mémoire au menu). */
+export function releaseWorld() { if (built) { disposeWorld(built); built = null; } }
 export function getWorld(renderer, M = MAP) {
   if (built && built.id === M.id && built.lite === liteWorld) return built;
   if (built) disposeWorld(built);

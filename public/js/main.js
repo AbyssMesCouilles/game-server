@@ -7,7 +7,8 @@ import { net } from "./net.js";
 import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setLiteSkins } from "./character.js";
 import { BAGS, bagIcon, SKIN_STYLES, baseSkinId, skinStyleOf } from "./skins.js";
 import COATS from "../../shared/coats.json";
-import { buildLobbyStage, loadMapData, setLiteWorld, VARIANTS, getWorld, loadTextureCache, loadWorldCache, setWorldDetail } from "./world.js"; // getWorld : aussi pour précharger la carte
+import { Bench } from "./bench.js";
+import { buildLobbyStage, loadMapData, setLiteWorld, VARIANTS, getWorld, releaseWorld, loadTextureCache, loadWorldCache, setWorldDetail } from "./world.js"; // getWorld : aussi pour précharger la carte
 // cache des images, sons, modèle et polices (service worker) : les menus se chargent depuis le disque
 if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !/[?&]nosw\b/.test(location.search)) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 // textures déjà enregistrées sur le disque : chargées dès le démarrage (en parallèle du reste)
@@ -74,10 +75,11 @@ function applyGraphics() {
     light.castShadow = q.shadows > 0;
     if (q.shadows && light.shadow.mapSize.x !== q.shadows) { light.shadow.mapSize.set(q.shadows, q.shadows); light.shadow.map?.dispose(); light.shadow.map = null; }
   };
-  setShadow(game?.world.sun); setShadow(lobby?.key);
-  if (game?.world.sun) { const c = game.world.sun.shadow.camera, e = gfx("shadowDist"); if (c.right !== e) { c.left = c.bottom = -e; c.right = c.top = e; c.updateProjectionMatrix(); } }
+  const benchW = bench?.active ? bench.world : null; // test de performance : ses réglages s'appliquent au monde du test
+  setShadow(game?.world.sun || benchW?.sun); setShadow(lobby?.key);
+  if (game?.world.sun || benchW?.sun) { const c = (game?.world.sun || benchW.sun).shadow.camera, e = gfx("shadowDist"); if (c.right !== e) { c.left = c.bottom = -e; c.right = c.top = e; c.updateProjectionMatrix(); } }
   // distance d'affichage : brouillard et plan lointain de la caméra
-  const fog = game?.scene?.fog; if (fog) { fog.userData ??= {}; fog.userData.far0 ??= fog.far; fog.userData.near0 ??= fog.near; const k = gfx("view"); fog.far = fog.userData.far0 * k; fog.near = Math.min(fog.userData.near0 * k, fog.far * 0.6); camera.far = Math.max(120, fog.far + 30); camera.updateProjectionMatrix(); }
+  const fog = game?.scene?.fog || benchW?.scene?.fog; if (fog) { fog.userData ??= {}; fog.userData.far0 ??= fog.far; fog.userData.near0 ??= fog.near; const k = gfx("view"); fog.far = fog.userData.far0 * k; fog.near = Math.min(fog.userData.near0 * k, fog.far * 0.6); camera.far = Math.max(120, fog.far + 30); camera.updateProjectionMatrix(); }
   show("perf", settings.showFps || settings.showLow || settings.showPing || settings.showFrameTime);
   // effets avancés (occlusion ambiante, halo) : chaîne créée seulement s'ils sont activés, à la taille de l'écran
   postfx.configure(renderer, settings, innerWidth, innerHeight, !settings.perfMode && (settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa));
@@ -124,7 +126,7 @@ if (isDesktop) {
 }
 
 // ---------- État ----------
-let state = "splash", game = null, lobby = null, lobbyChar = null;
+let state = "splash", game = null, lobby = null, lobbyChar = null, bench = null;
 let friendsData = { friends: [], incoming: [], outgoing: [] }, party = null, publicParties = [];
 let leavingGame = false, selectedMode = "playground";
 
@@ -1939,7 +1941,7 @@ function renderPgOptions() {
     const mt = net.me?.mapch?.[m.id] | 0, medal = mt ? `<em class="map-medal" title="Défi de carte : ${MAPCH.TIERS[mt - 1].name}">${MAPCH.TIERS[mt - 1].medal}</em>` : "";
     return `<button class="map-card ${m.id === o.map ? "on" : ""}" data-map="${m.id}" style="--m1:${a[1]};--m2:${a[2]}"><i class="map-art">${a[0]}</i>${medal}<b>${m.name}</b><span>${m.desc || ""}</span></button>`; }).join("");
   const noVar = mapList.find(m => m.id === o.map)?.noVariants || []; if (noVar.includes(o.variant)) o.variant = "";
-  $("mapVariant").innerHTML = [["", "Normale"], ...Object.entries(VARIANTS).filter(([k]) => !noVar.includes(k))].map(([k, n]) => `<button data-variant="${k}" class="${(o.variant || "") === k ? "on" : ""}">${{ "": "☀️", snow: "❄️", night: "🌙", storm: "⛈️" }[k]} ${n}</button>`).join("");
+  $("mapVariant").innerHTML = [["", "Normale"], ...Object.entries(VARIANTS).filter(([k]) => !noVar.includes(k))].map(([k, n]) => `<button data-variant="${k}" class="${(o.variant || "") === k ? "on" : ""}">${{ "": "☀️", snow: "❄️", night: "🌙", storm: "⛈️", cycle: "🌗" }[k]} ${n}</button>`).join("");
   document.querySelectorAll("#pgOptions [data-pg]").forEach(b => b.classList.toggle("on", o[b.dataset.pg] !== false));
   const on = new Set(o.weapons || SPAWNABLE);
   $("pgWeaponsBtn").textContent = `Objets au sol : ${SPAWNABLE.filter(k => on.has(k)).length} / ${SPAWNABLE.length} activés ${$("pgWeapons").classList.contains("hidden") ? "▸" : "▾"}`;
@@ -2188,6 +2190,7 @@ const lowWin = new FrameWindow();
 let statScene, statCap;
 /** Plafond d'images voulu à cet instant (0 = illimité). */
 function currentCap() {
+  if (bench?.active) return 0; // test de performance : mesure sans plafond
   let cap = settings.fpsCap || 0; // ∞ = illimité, y compris en mode performance
   if (state !== "game") { const lc = settings.lobbyFps ?? 60; cap = lc ? (cap ? Math.min(cap, lc) : lc) : cap; } // menus : réglage « FPS dans le lobby »
   // fenêtre au second plan : suivi par les évènements focus/blur (document.hasFocus() se trompe dans l'appli PC)
@@ -2244,6 +2247,35 @@ function wake() {
   // la suite passe par un message : une minuterie relancée depuis une minuterie est bridée à 4 ms par le navigateur
   yieldThenPace();
 }
+// ---------- Test de performance (Paramètres › Graphismes) ----------
+function benchBox() {
+  let el = document.getElementById("benchBox");
+  if (!el) { el = document.createElement("div"); el.id = "benchBox"; el.style.cssText = "position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:60;min-width:340px;max-width:92vw;padding:16px 20px;border-radius:12px;background:rgba(10,14,20,.9);border:1px solid rgba(255,255,255,.12);color:#e8eef6;font:14px/1.45 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.45)"; document.body.appendChild(el); }
+  return el;
+}
+async function startBench() {
+  if (state !== "lobby" || bench?.active) { toast("Lance le test de performance depuis le menu principal.", "info"); return; }
+  const box = benchBox(), esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  show("lobby", false); show("musicBtn", false); camera.clearViewOffset(); camera.fov = settings.fov || 75; camera.updateProjectionMatrix();
+  const end = () => { removeEventListener("keydown", cancel); show("lobby", true); show("musicBtn", true); releaseWorld(); bench = null; };
+  const cancel = e => { if (e.key === "Escape" && bench?.active) { bench.stop(); end(); box.remove(); toast("Test de performance annulé.", "info"); } };
+  addEventListener("keydown", cancel);
+  bench = new Bench({ renderer, camera, postfx, applyGraphics, loadMapData, getWorld, gpuClock,
+    onStep: (i, n, label) => { box.innerHTML = `<b>⏱️ Test de performance</b> — qualité <b>${label}</b> (${i + 1}/${n})<div style="height:6px;margin:10px 0 6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden"><div style="height:100%;width:${(i + 1) / n * 100}%;background:#f2b33a;transition:width .3s"></div></div><span style="opacity:.7;font-size:12px">Parcours automatique dans la Ville · Échap : annuler</span>`; },
+    onDone: (res, rec, slow) => {
+      end(); const label = { low: "Basse", medium: "Moyenne", high: "Haute", ultra: "Ultra" }[rec];
+      box.innerHTML = `<b>⏱️ Résultats du test de performance</b>
+        <table style="width:100%;margin:10px 0;border-collapse:collapse;font-size:13px"><tr style="opacity:.65;text-align:left"><th style="padding:3px 6px">Qualité</th><th style="padding:3px 6px">Images/s</th><th style="padding:3px 6px">1 % bas</th><th style="padding:3px 6px">Carte graphique</th></tr>
+        ${res.map(r => `<tr style="${r.level === rec ? "background:rgba(242,179,58,.16);font-weight:600" : ""}"><td style="padding:3px 6px">${r.level === rec ? "✓ " : ""}${esc(r.label)}</td><td style="padding:3px 6px">${r.avg}</td><td style="padding:3px 6px">${r.low}</td><td style="padding:3px 6px">${r.gpu != null ? r.gpu + " ms" : "—"}</td></tr>`).join("")}</table>
+        <div style="margin-bottom:12px">${slow ? "Même en Basse, ça reste juste : choisis <b>Basse</b> et active le <b>mode performance</b>." : `Conseil : <b>${label}</b> — le plus beau réglage qui reste fluide sur ta machine.`}</div>
+        <div style="display:flex;gap:8px;justify-content:flex-end"><button id="benchKeep" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:transparent;color:inherit;cursor:pointer">Garder mes réglages</button><button id="benchApply" style="padding:7px 14px;border-radius:8px;border:0;background:#f2b33a;color:#1a1206;font-weight:700;cursor:pointer">Appliquer « ${label} »</button></div>`;
+      box.querySelector("#benchKeep").onclick = () => box.remove();
+      box.querySelector("#benchApply").onclick = () => { settings.quality = rec; settings.gfx = null; if (slow) settings.perfMode = true; saveSettings("quality"); applyGraphics(); box.remove(); toast(`Qualité « ${label} » appliquée.`, "success"); };
+    } });
+  box.innerHTML = "<b>⏱️ Test de performance</b> — préparation de la Ville…";
+  try { await bench.start(); } catch (e) { bench?.stop(); end(); box.remove(); toast("Test de performance impossible : " + (e?.message || e), "error"); }
+}
+addEventListener("proto:bench", startBench);
 function loop(now) {
   const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
   if (film) { if (state !== "lobby") leaveFilm(); return; }
@@ -2253,6 +2285,7 @@ function loop(now) {
     if (!game.compiling) { game.update(dt); game.render(); } // (shaders de la carte encore en compilation parallèle : on attend)
     if (settings.showFrameTime) cpuSum += performance.now() - t0;
   }
+  else if (bench?.active) bench.frame(dt, frameMs); // test de performance (parcours dans la Ville)
   else if (lobby && range?.active) {
     range.update(dt); lobbyChar.update(dt); for (const lm of lobbyMembers.values()) lm.char.update(dt); updateLobbyLabels();
     if (postfx.active) postfx.render(lobby.scene, camera); else renderer.render(lobby.scene, camera);
