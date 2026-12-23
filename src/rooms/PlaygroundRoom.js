@@ -27,7 +27,7 @@ class PlayerState extends Schema {
     super();
     this.id = ""; this.name = ""; this.skin = "default"; this.bag = "none"; this.coat = "none"; this.trail = "none";
     this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.pitch = 0; this.lean = 0; this.team = -1; this.spec = false;
-    this.anim = "idle"; this.emote = ""; this.emoteSeq = 0; this.punchSeq = 0;
+    this.anim = "idle"; this.emote = ""; this.emoteSeq = 0; this.punchSeq = 0; this.skate = false;
     this.hp = 100; this.sh = 0; this.ar = 0; this.dead = false; this.ts = 0; this.jet = 0;
     this.inv = new ArraySchema(new Item(), new Item(), new Item(), new Item(), new Item());
     this.sl = -1; this.weapon = "fists"; this.wr = 0; this.wmods = "";
@@ -45,7 +45,7 @@ defineTypes(PlayerState, {
   id: "string", name: "string", skin: "string", bag: "string", coat: "string", trail: "string",
   x: "float32", y: "float32", z: "float32", ry: "float32", pitch: "float32", lean: "int8", team: "int8", spec: "boolean",
   anim: "string", emote: "string", emoteSeq: "uint16", punchSeq: "uint16",
-  hp: "uint8", sh: "uint8", ar: "uint8", dead: "boolean", ts: "uint32", jet: "uint16",
+  hp: "uint8", sh: "uint8", ar: "uint8", dead: "boolean", ts: "uint32", jet: "uint16", skate: "boolean",
   inv: [Item], sl: "int8", weapon: "string", wr: "uint8", wmods: "string",
   healing: "string", down: "boolean", stunned: "boolean", burning: "boolean", firing: "boolean", glint: "boolean",
   kills: "uint16", deaths: "uint16", dmgDealt: "uint32", dmgTaken: "uint32", streak: "uint16", bestStreak: "uint16",
@@ -329,6 +329,9 @@ class PlaygroundRoom extends Room {
       (this.lastSelfRespawn ??= new Map()).set(client.sessionId, now);
       p.sh = 0; p.ar = 0; this.damage(client.sessionId, client.sessionId, 9999, "respawn", null, false);
     });
+    // skate : monter / descendre (les autres voient la planche) ; figure réussie : statistique (au plus une toutes les 0,7 s)
+    this.onMessage("skate", (client, on) => { const p = this.state.players.get(client.sessionId); if (p && !p.dead && !p.spec) p.skate = !!on; });
+    this.onMessage("skatetrick", client => { const p = this.state.players.get(client.sessionId), now = Date.now(); if (!p || p.dead || !p.skate || now < (client.skNext || 0)) return; client.skNext = now + 700; this.notifyNews(client, progression.record(this.accs.get(client.sessionId), "skateTrick")); });
     // jetpack (touche dédiée) : 12 s de recharge, vérifiée ici ; les autres le voient grâce à jet (compteur)
     this.onMessage("jetpack", client => {
       const p = this.state.players.get(client.sessionId); if (!p || p.dead || p.down || p.stunned) return;
@@ -1769,7 +1772,7 @@ class PlaygroundRoom extends Room {
   respawn(sid) {
     const p = this.state.players.get(sid); if (!p) return;
     const s = this.chooseSpawn(sid);
-    p.x = s[0]; p.y = s[1]; p.z = s[2]; p.sh = 0; p.ar = 0; p.dead = false; p.anim = "idle"; this.applyMaxHp(sid, true);
+    p.x = s[0]; p.y = s[1]; p.z = s[2]; p.sh = 0; p.ar = 0; p.dead = false; p.anim = "idle"; p.skate = false; this.applyMaxHp(sid, true);
     if (this.state.loseInv || ![...p.inv].some(it => it.k) || this.state.mode === "escalade") this.giveStartKit(p, sid);
     else { // inventaire conservé : munitions rechargées
       for (const it of p.inv) if (it.k && S.def(it.k).mag) it.a = this.magOf(sid, it.k, it.r);

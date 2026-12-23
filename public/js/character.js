@@ -1071,6 +1071,14 @@ export class Character {
     this.bag = b; this.root.add(b); (this.extras ||= []).push(b);
   }
   /** Jetpack : apparaît dans le dos le temps de la poussée, puis disparaît. */
+  /** Skate sous les pieds : le corps monte de la hauteur de la planche. */
+  setSkate(on) {
+    if (on && !this.skateBoard) { this.skateBoard = buildSkate(); this.root.add(this.skateBoard); } // aux pieds (pas dans les accessoires, qui suivent la tête ou le buste)
+    if (this.skateBoard) this.skateBoard.visible = !!on;
+    this.skateLift = on ? 0.13 : 0; this.skating = !!on;
+  }
+  /** Figure : la planche fait un tour sur elle-même (kickflip) en sautant avec le joueur. */
+  skateTrick() { if (this.skateBoard) this.skateFlipT = 0.45; }
   showJetpack(t = 1) {
     if (!this.jetpack) { this.jetpack = buildJetpack(); this.root.add(this.jetpack); (this.extras ||= []).push(this.jetpack); }
     this.jetLeft = t; this.jetDur = t; this.jetpack.visible = true;
@@ -1201,6 +1209,8 @@ export class Character {
 
   // ---------- Mise à jour ----------
   update(dt, speed = 0) {
+    if (this.skateFlipT > 0 && this.skateBoard) { this.skateFlipT -= dt; const k = 1 - Math.max(0, this.skateFlipT) / 0.45; this.skateBoard.rotation.z = k * Math.PI * 2; this.skateBoard.position.y = Math.sin(k * Math.PI) * 0.22; if (this.skateFlipT <= 0) { this.skateBoard.rotation.z = 0; this.skateBoard.position.y = 0; } }
+    if (this.skating) speed = 0; // sur la planche : les jambes ne courent pas
     this.updateUmbrella();
     if (this.overlay) {
       const o = this.overlay;
@@ -1286,7 +1296,7 @@ export class Character {
     this.roll += ((this.rollTarget || 0) - this.roll) * Math.min(1, dt * 6);
     const flinch = this.flinchT >= 0 ? Math.sin(Math.min(1, this.flinchT / 0.35) * Math.PI) : 0;
     this.drop = 0.42 * this.crouchW + 0.5 * this.slideW + landDip;
-    this.pivot.position.y = HIP + ((pose?.bob || 0) - (pose?.drop || 0)) * this.overlayW - this.drop;
+    this.pivot.position.y = HIP + ((pose?.bob || 0) - (pose?.drop || 0)) * this.overlayW - this.drop + (this.skateLift || 0);
     this.pivot.position.z = (pose?.thrust || 0) * this.overlayW; // coups de bassin (emotes)
     this.pivot.rotation.set(this.lean * (1 - this.slideW) + 0.22 * this.crouchW - 0.45 * this.slideW - 0.3 * flinch + landDip * 0.8 + (pose?.pitch || 0) * this.overlayW,
       ((pose?.sway || 0) + (pose?.spin || 0)) * this.overlayW, this.roll + flinch * this.flinchDir * 0.25 + (pose?.roll || 0) * this.overlayW, "YXZ");
@@ -1924,3 +1934,15 @@ function buildJetpack() {
 
 // Stéroïdes : les os gonflés sont réappliqués après chaque mise à jour de l'animation (qui les remettrait à zéro)
 { const up = Character.prototype.update; Character.prototype.update = function (dt, speed) { const r = up.call(this, dt, speed); if (this.roidOn) this.applyRoid(); return r; }; }
+
+/** Planche de skate (plateau à relevés, grip noir, dessous coloré, trucks, roues) : axe long vers l'avant (z). */
+const SKATE_MATS = {};
+function buildSkate() {
+  const M = SKATE_MATS; M.grip ||= new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.95 }); M.deck ||= new THREE.MeshStandardMaterial({ color: 0xd8562a, roughness: 0.6 });
+  M.truck ||= new THREE.MeshStandardMaterial({ color: 0xb8bcc2, metalness: 0.85, roughness: 0.3 }); M.wheel ||= new THREE.MeshStandardMaterial({ color: 0xf2ecd8, roughness: 0.5 });
+  const g = new THREE.Group(), add = (geo, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.x = rx; o.castShadow = true; g.add(o); return o; };
+  add(new THREE.BoxGeometry(0.21, 0.012, 0.56), M.grip, 0, 0.121, 0); add(new THREE.BoxGeometry(0.21, 0.02, 0.56), M.deck, 0, 0.105, 0);
+  for (const s of [-1, 1]) { add(new THREE.BoxGeometry(0.21, 0.02, 0.15), M.deck, 0, 0.125, s * 0.34, -s * 0.38); add(new THREE.BoxGeometry(0.21, 0.01, 0.15), M.grip, 0, 0.138, s * 0.34, -s * 0.38); } // relevés
+  for (const z of [-0.2, 0.2]) { add(new THREE.BoxGeometry(0.16, 0.04, 0.05), M.truck, 0, 0.07, z); for (const x of [-0.085, 0.085]) { const w = add(new THREE.CylinderGeometry(0.03, 0.03, 0.035, 12), M.wheel, x, 0.032, z); w.rotation.z = Math.PI / 2; } }
+  g.visible = false; return g;
+}

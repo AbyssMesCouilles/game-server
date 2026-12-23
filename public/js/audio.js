@@ -202,6 +202,10 @@ class AudioEngine {
       case "horn": { // corne de brume du cargo : grave, tenue
         const d = 3.6, n = Math.ceil(d * 30), cur = new Float32Array(n); for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d; cur[i] = Math.max(0, Math.min(1, tt / 0.25, (d - tt) / 0.45)); }
         this.shapedTone({ dur: d, curve: cur.map(v => v * 0.12), type: "sawtooth", f0: 92, dest }); this.shapedTone({ dur: d, curve: cur.map(v => v * 0.06), type: "sawtooth", f0: 138, dest }); this.shapedNoise({ dur: d, curve: cur.map(v => v * 0.05), f0: 220, dest }); break; }
+      case "skatePop": this.noise({ dur: 0.05, vol: 0.3, type: "bandpass", f0: 1900, q: 2, dest }); this.tone({ f0: 210, f1: 120, dur: 0.08, vol: 0.18, dest }); break; // claquement du plateau
+      case "skateLand": this.noise({ dur: 0.09, vol: 0.32, type: "lowpass", f0: 1400, dest }); this.tone({ f0: 140, f1: 80, dur: 0.12, vol: 0.2, dest }); break;
+      case "skateOff": this.noise({ dur: 0.06, vol: 0.18, type: "bandpass", f0: 1200, q: 1.5, dest }); break;
+      case "skateRoll": this.noise({ dur: 0.32, vol: 0.09, type: "lowpass", f0: mat === "asphalt" ? 520 : 900, a: 0.06, dest }); if (Math.random() < 0.18) this.noise({ dur: 0.03, vol: 0.06, type: "bandpass", f0: 2200, q: 2, dest, delay: Math.random() * 0.2 }); break; // roues (joints du sol)
       case "secretFound": [1047, 1319, 1568, 2093].forEach((f, i) => this.tone({ type: "triangle", f0: f, dur: 0.5, vol: 0.08, dest, delay: i * 0.09 })); this.noise({ dur: 0.9, vol: 0.05, type: "highpass", f0: 6000, a: 0.05, dest, delay: 0.3 }); break; // trouvaille
       case "chime": [[659, 0], [523, 0.42], [392, 0.84]].forEach(([f, d0]) => { this.tone({ f0: f, dur: 1.6, vol: 0.09, a: 0.005, dest, delay: d0 }); this.tone({ f0: f * 2, dur: 0.9, vol: 0.025, dest, delay: d0 }); }); break;
       case "carAlarm": { // alarme de voiture (7 s) : sirène qui monte, bips rapides, deux tons

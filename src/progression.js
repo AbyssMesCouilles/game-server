@@ -127,6 +127,7 @@ function record(acc, ev, d = {}) {
     case "damage": { const a = Math.round(d.amount || 0); inc(st, "damage", a); acc._dmgXp = (acc._dmgXp || 0) + a; if (acc._dmgXp >= X.damagePer * 10) { const n = Math.floor(acc._dmgXp / X.damagePer); acc._dmgXp -= n * X.damagePer; addXp(acc, n, "damage", news); } break; }
     case "heal": inc(st, "heals"); if (d.kind) { st.healsW ||= {}; inc(st.healsW, d.kind); } if (d.shield) inc(st, "shieldGained", d.shield); addXp(acc, X.heal, "heal", news); break;
     case "jetpack": inc(st, "jetpacks"); break;
+    case "skateTrick": inc(st, "skateTricks"); break;
     case "game": { const day = require("./shop").parisDay().day; if (acc.playDay !== day) { acc.playDay = day; inc(st, "daysPlayed"); } }
       inc(st, "games"); st.maps ||= {}; st.maps[d.map] = 1; st.mapsCount = Object.keys(st.maps).length; st.mapGames ||= {}; inc(st.mapGames, d.map); addXp(acc, X.game, "game", news); break;
     case "minute": inc(st, "minutes"); addXp(acc, X.minute, "minute", news); break;

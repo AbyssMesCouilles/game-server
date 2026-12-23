@@ -78,6 +78,7 @@ const LIST = [
   A("a_climb", "explo", "bronze", "🧗", "Alpiniste", "Escalade 500 fois un obstacle ou une échelle.", "climbs", 500),
   A("a_slide", "explo", "bronze", "🛝", "Glisse urbaine", "Fais 500 glissades.", "slides", 500),
   A("a_jet", "explo", "argent", "🚀", "Astronaute", "Utilise le jetpack 200 fois.", "jetpacks", 200),
+  A("a_skate", "explo", "bronze", "🛹", "Planchiste", "Réussis 50 figures en skate (saute, puis retombe en roulant).", "skateTricks", 50),
   A("a_barrel", "explo", "bronze", "🛢️", "Pyromane", "Fais exploser 100 bidons.", "barrels", 100),
   A("a_wall1", "explo", "bronze", "🧱", "Passe-muraille", "Casse 30 panneaux de mur (planches, cloisons).", "walls", 30),
   A("a_wall2", "explo", "or", "🏚️", "Démolisseur", "Casse 300 panneaux de mur.", "walls", 300),

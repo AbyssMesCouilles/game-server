@@ -398,6 +398,7 @@ export class PlaygroundGame {
         r.tag.classList.toggle("ally", p.team >= 0 && p.team === this.myTeam()); r.tag.classList.toggle("enemy", p.team >= 0 && this.myTeam() >= 0 && p.team !== this.myTeam());
         r.isSpec = !!p.spec;
         r.char.setPeek((p.lean || 0) / 10);
+        if (!!p.skate !== !!r.skating) { r.skating = !!p.skate; r.char.setSkate(r.skating); } // skate des autres joueurs
         if (p.jet !== r.jetSeq) { if (r.jetSeq != null) { r.jetT = JET.show; r.char.showJetpack(JET.show); audio.play("jetpack", this.spatial(r.char.root.position)); } r.jetSeq = p.jet; }
         if (p.emoteSeq !== r.emoteSeq) {
           r.emoteSeq = p.emoteSeq;
@@ -763,6 +764,7 @@ export class PlaygroundGame {
     if (this.bound("interact", c)) this.interact();
     if (this.bound("heal", c)) this.quickHeal();
     if (this.bound("jetpack", c)) this.useJetpack();
+    if (this.bound("skate", c)) this.setSkating(!this.skating);
     if (this.bound("worldMap", c)) this.toggleMap();
     if (this.bound("prone", c)) this.toggleProne();
     if (this.bound("parry", c) && this.cfx?.tryParry()) { /* invite réflexe : la touche sert à parer */ }
@@ -848,7 +850,15 @@ export class PlaygroundGame {
   }
 
   // ---------------- Actions ----------------
-  jump() { this.vel.y = JUMP_V * this.skx.jump * (performance.now() < (this.jumpUntil || 0) ? this.jumpK || 1 : 1); this.onGround = false; audio.play("jump", { mat: this.groundMat }); this.me.setState("jump"); this.dip -= 0.04; }
+  /** Skate : monter (au sol, debout) ou descendre. */
+  setSkating(on) {
+    on = !!on && !this.dead && this.onGround && !this.prone && !this.onLadder && !this.climb && !this.mantle && !this.cover && !this.dash;
+    if (on === !!this.skating) return;
+    this.skating = on; this.me.setSkate(on); this.room.send("skate", on ? 1 : 0); audio.play(on ? "skatePop" : "skateOff");
+    if (on && !this.skateTipShown) { this.skateTipShown = true; this.notice(`🛹 Skate : sautez pour une figure (petit élan à la réception) · ${keyLabel(settings.binds.skate)} pour descendre`, "#9fd0ff"); }
+  }
+  jump() { if (this.skating) { this.skTrick = true; this.me.skateTrick(); audio.play("skatePop"); }
+    this.vel.y = JUMP_V * this.skx.jump * (performance.now() < (this.jumpUntil || 0) ? this.jumpK || 1 : 1); this.onGround = false; audio.play("jump", { mat: this.groundMat }); this.me.setState("jump"); this.dip -= 0.04; }
   // ---------------- Soins : bandage (2 s) / kit (8 s), immobile, possible accroupi ----------------
   startHeal(kind) {
     if (this.heal || this.dead || this.climb || this.mantle || this.slide || this.stunT > 0) return;
@@ -1329,6 +1339,7 @@ export class PlaygroundGame {
     this.mouse.dx = this.mouse.dy = 0;
 
     this.frame++;
+    if (this.skating && this.dead) this.setSkating(false);
     // ascenseurs : la cabine avance d'abord ; debout dessus, on est porté (pas de saccades à la montée ni de chute à la descente)
     if (this.world.lifts?.size) for (const LS of this.world.lifts.values()) {
       const dy = LS.step(dt); if (dy && !this.dead && LS.carries(this.pos)) { this.pos.y += dy; if (dy < 0) { this.onGround = true; this.vel.y = Math.min(this.vel.y, 0); } }
@@ -1473,11 +1484,14 @@ export class PlaygroundGame {
     if (settings.sprintMode === "toggle" && (!moving || iz <= 0 || this.aiming)) this.sprintOn = false;
     const sprintKey = settings.sprintMode === "toggle" ? this.sprintOn : this.isDown("sprint");
     const canSprint = sprintKey && moving && iz > 0 && !this.prone && !this.cover && Math.abs(this.leanK || 0) < 0.3 && !this.aiming && !this.crouching && !this.exhausted && this.stamina > 0 && !this.heal && !held && !this.flaming;
-    const sprinting = canSprint && this.onGround;
+    if (this.skating && (this.prone || this.onLadder || this.climb || this.mantle || this.cover || this.dash)) this.setSkating(false); // on descend de la planche
+    const skating = this.skating;
+    const sprinting = canSprint && this.onGround && !skating; // en skate : pas d'endurance dépensée
     const wk = (this.st.move || 1) * (this.aiming ? this.st.adsMove || 1 : 1); // armes lourdes : un peu plus lentes
     const exitBoost = this.slideExit > 0 && moving && !this.aiming && !this.crouching;
     const X = this.skx, skMove = X.moveSpeed * (X.berserk && this.hp <= 35 ? 1.08 : 1) * (this.aiming ? X.aimSpeed : 1);
-    const target = (this.cover ? 2.6 : this.prone ? SPEED.prone : this.crouching ? SPEED.crouch : this.aiming ? SPEED.aim : canSprint || exitBoost ? SPEED.sprint : SPEED.jog) * wk * skMove * (1 - Math.abs(this.leanK || 0) * 0.4);
+    const target = skating ? (this.aiming ? 6.5 : sprintKey && iz > 0 ? 12.2 : 8.8) * wk * skMove // skate : rapide sur le plat (maj : pousser)
+      : (this.cover ? 2.6 : this.prone ? SPEED.prone : this.crouching ? SPEED.crouch : this.aiming ? SPEED.aim : canSprint || exitBoost ? SPEED.sprint : SPEED.jog) * wk * skMove * (1 - Math.abs(this.leanK || 0) * 0.4);
     const accel = this.stun > 0 || held ? ACCEL.stunned : this.onGround ? ACCEL.ground : ACCEL.air;
     const healSlow = this.heal?.quick ? 1 : this.heal?.mobile ? Math.min(1, 0.55 * X.healMove) : 1, boost = (this.boostT > 0 ? this.boostK : 1) * (this.dchSpeed || 1);
     if (this.cover && moving) { if (this.cover.out > 0.3) wish.set(0, 0, 0); else { const tg = this.cover.t, k = wish.dot(tg); wish.copy(tg).multiplyScalar(k); } } // à couvert : on longe le mur
@@ -1487,8 +1501,9 @@ export class PlaygroundGame {
       if (k >= 1) { this.dash = null; const v = Math.hypot(this.vel.x, this.vel.z), keep = Math.min(v, SPEED.jog); if (v > 0) { this.vel.x *= keep / v; this.vel.z *= keep / v; } }
       else { const sp = D.dist / D.dur; this.vel.x = D.dir.x * sp; this.vel.z = D.dir.z * sp; this.facing = Math.atan2(D.dir.x, D.dir.z); }
     } else if (!this.slide && (this.onGround || accel === ACCEL.stunned)) {
-      this.vel.x += (tx - this.vel.x) * Math.min(1, accel * dt);
-      this.vel.z += (tz - this.vel.z) * Math.min(1, accel * dt);
+      const ga = skating && accel !== ACCEL.stunned ? (go ? 2.4 : 0.45) : accel; // skate : on prend de l'élan, puis on glisse
+      this.vel.x += (tx - this.vel.x) * Math.min(1, ga * dt);
+      this.vel.z += (tz - this.vel.z) * Math.min(1, ga * dt);
     } else if (!this.slide) {
       // en l'air : on garde l'élan (saut en sprint, jetpack, explosion) ; on peut accélérer ou dévier, jamais être freiné d'un coup
       const want = Math.hypot(tx, tz);
@@ -1522,6 +1537,10 @@ export class PlaygroundGame {
     if (this.kind === "umbrella" && this.aiming && !this.onGround && this.vel.y < -2.3) this.vel.y = -2.3; // parapluie ouvert : vol plané
     this.moveAndCollide(dt);
     if (!wasGround && this.onGround) {
+      if (this.skating && this.skTrick) { // réception de la figure : en roulant, un petit élan
+        this.skTrick = false; audio.play("skateLand");
+        if (this.airTime > 0.35 && Math.hypot(this.vel.x, this.vel.z) > 2) { this.boostT = 1.6; this.boostK = 1.15; this.room.send("skatetrick"); this.damageNumber(null, "Kickflip !", false); }
+      }
       const k = clamp((-fallV - 3) / 12, 0, 1);
       // atterrissage en maintenant accroupi : glissade directe, d'autant plus rapide que la chute est haute
       const crouchHeld = settings.crouchMode === "toggle" ? this.crouchOn : this.isDown("crouch");
@@ -1563,7 +1582,8 @@ export class PlaygroundGame {
     this.me.setAiming((this.aiming || this.faceT > 0) && !!this.st.mag);
 
     // Pas
-    if (this.onGround && hs > 1) {
+    if (this.skating && this.onGround && hs > 1) { this.rollT = (this.rollT || 0) - dt; if (this.rollT <= 0) { this.rollT = 0.2; audio.play("skateRoll", { vol: Math.min(0.55, hs / 16), mat: this.groundMat }); } } // roues
+    else if (this.onGround && hs > 1) {
       this.stepDist += hs * dt;
       const stride = sprinting ? 2.4 : this.crouching ? 1.1 : this.aiming ? 1.3 : 1.9;
       if (this.stepDist > stride) {
@@ -1577,6 +1597,7 @@ export class PlaygroundGame {
     if (!this.onGround && this.airTime > 0.12) anim = this.vel.y > 0 ? "jump" : "fall";
     else if (this.me.emoting) anim = "emote";
     else if (this.slide) anim = "slide";
+    else if (this.skating && this.onGround) anim = this.aiming ? "aim" : "idle"; // debout sur la planche
     else if (this.prone) anim = hs > 0.3 ? "pronemove" : "prone";
     else if (this.heal && !(this.heal.mobile && hs > 0.4)) anim = this.crouching ? "healcrouch" : "heal";
     else if (this.crouching) anim = hs > 0.4 ? "crouchwalk" : "crouch";
