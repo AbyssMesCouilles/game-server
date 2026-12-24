@@ -1,7 +1,7 @@
 // Paramètres graphiques, fenêtre de droite : carte graphique, mémoire vidéo du jeu AVANT et APRÈS les modifications en
 // attente (en direct, avant d'appliquer) et temps GPU mesuré par image. Sur PC, la mémoire vidéo est lue par le lanceur
 // (compteurs de Windows, comme le Gestionnaire des tâches) ; dans le navigateur, elle est estimée (réglages + ressources).
-import { aaOf, aaRatios, valueFor as val, advanced, postActive } from "./settings.js";
+import { compactOn, aaOf, aaRatios, valueFor as val, advanced, postActive } from "./settings.js";
 import { isDesktop, gpu } from "./platform.js";
 import { gpuPace } from "./gpuPace.js";
 
@@ -47,7 +47,7 @@ export function vramParts(v) {
   const fx = postActive(v), scale = val(v, "fxScale") ** 2;
   return {
     screen: out * 12 + (fx ? 0 : px * aa * 8) + (A.mode === "smaa" ? px * 20 : A.mode === "fxaa" ? px * 8 : A.mode === "fsr" ? px * 4 + out * 4 : 0),
-    fx: fx ? px * ((v.fxCompact ? 8 : 12) * (aa ? aa + 1 : 1) + (on("fxAo") || on("fxShadows") ? 16 * scale : 0) + (on("fxRefl") ? 16 * scale : 0) + (on("fxBloom") || v.fxFlare !== false ? 4/3 : 0) + (v.fxFlare !== false ? .25 : 0) + (v.fxRays !== false ? .25 : 0)) : 0,
+    fx: fx ? px * ((compactOn(v) ? 8 : 12) * (aa ? aa + 1 : 1) + (on("fxAo") || on("fxShadows") ? 16 * scale : 0) + (on("fxRefl") ? 16 * scale : 0) + (on("fxBloom") || v.fxFlare !== false ? 4/3 : 0) + (v.fxFlare !== false ? .25 : 0) + (v.fxRays !== false ? .25 : 0)) : 0,
     shadows: sh * sh * 16, // cartes de profondeur et couleur, décor fixe et personnages
     skins: 28 * tex * tex * 4 * 4 / 3,
     detail: advanced(v) && v.fxDetail ? 9 * MB : 0, // ~40 000 feuilles (matrices, couleurs) + jantes

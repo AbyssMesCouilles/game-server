@@ -1,3 +1,4 @@
+import { buildSunFlare } from "./sunflare.js";
 import { Street } from "./street.js";
 // Partie Playground : joueur local (déplacements, sprint, endurance, accroupi, escalade, visée),
 // joueurs distants synchronisés, coups, bidons explosifs, ragdoll, effets caméra et HUD.
@@ -1412,6 +1413,9 @@ export class PlaygroundGame {
     // papiers, canettes, feuilles qui s'envolent
     const fly = !this.world.lite && !tiny && !off;
     if (fly && !this.flying) this.flying = buildFlying(this.scene, this.world, this.world.map); else if (!fly && this.flying) { this.flying.dispose(); this.flying = null; }
+    // reflet du soleil : cartes au ciel dégagé
+    const flare = settings.sunFlare !== false && !settings.perfMode && !!this.scene.userData.fx?.rays;
+    if (flare && !this.sunFlare) this.sunFlare = buildSunFlare(this.scene, this.world); else if (!flare && this.sunFlare) { this.sunFlare.dispose(); this.sunFlare = null; }
     // animaux, gyrophares, front lointain
     if (!tiny && !this.ambient) this.ambient = buildAmbient(this.room.state.map, this.scene, this.room.state.bounds || 58, audio); else if (tiny && this.ambient) { this.ambient.dispose(); this.ambient = null; }
   }
@@ -2130,7 +2134,7 @@ export class PlaygroundGame {
     m.same = !!same; this.lastSent = m; this.room.send("state", this.room.state.wire === 1 ? wire.state(m) : [m.ts, m.x, m.y, m.z, m.ry, m.pitch, m.anim, m.lean]); // tableau : ~2× plus léger que l'objet
   }
 
-  render() { this.horde?.prepareRender(); syncBatches(this.scene); postfx.draw(this.renderer, this.scene, this.camera); this.tagLayer.draw(); }
+  render() { this.sunFlare?.update(this.dtAvg || 0.016, this.camera); this.horde?.prepareRender(); syncBatches(this.scene); postfx.draw(this.renderer, this.scene, this.camera); this.tagLayer.draw(); }
 
   /** Retour visuel d'un tir qui touche un zombie (marqueur + chiffre de dégâts). */
   hitFeedback(head, amount, at, noNumber = false) {
@@ -2154,7 +2158,7 @@ export class PlaygroundGame {
     this.danceStop?.(); for (const r of this.remotes.values()) { r.danceStop?.(); r.char.dispose(); r.tag.remove(); } this.tagLayer.dispose();
     this.disposeArsenal();
     for (const o of this.npcs?.values() || []) { o.char.dispose(); if (o.prop) { o.prop.dispose?.(); o.prop.root.removeFromParent(); o.prop.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); } } this.npcs?.clear();
-    this.ambient?.dispose(); this.ambient = null; this.scene.userData.fx?.roof?.dispose();
+    this.ambient?.dispose(); this.ambient = null; this.sunFlare?.dispose(); this.sunFlare = null; this.scene.userData.fx?.roof?.dispose();
     this.remotes.clear(); this.ragdolls.clear(); this.me.dispose(); this.fx.clear();
     for (const t of Object.values(this.fx.tex || {})) t.dispose?.(); this.fx.boxGeo?.dispose(); // textures des effets : recréées à chaque partie (fuite avant)
     this.field.dispose(); this.pickups.clear();

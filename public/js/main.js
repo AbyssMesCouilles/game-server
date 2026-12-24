@@ -36,6 +36,7 @@ import { itemIcon, coatSwatchCss, makeItem } from "./items.js";
 import { LOADINGS, loadingArt, hasScene } from "./loadscreens.js";
 import { compileOffscreen, warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
+import { aa } from "./aa.js";
 import { startWebGPU, hideWebGPU, setWebGPUSmooth } from "./renderPath.js";
 import { setPlainShading, setTextureLevel } from "./plain.js";
 import { setGfxProvider, gpuClock } from "./gfxpanel.js";
@@ -51,8 +52,9 @@ const tabShown = k => !$("tab-" + k).classList.contains("hidden"); // onglet du 
 
 // ---------- Rendu ----------
 const canvas = $("scene");
-// MSAA ×4 du canevas s'il est choisi au lancement (le plus rapide). Tout autre choix, ou un changement, passe par aa.js, sans redémarrer.
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !postActive(settings) && aaOf(settings).mode === "msaa", powerPreference: "high-performance", stencil: false });
+// Jamais d'anticrénelage dans le canevas : il est fixé à sa création, et ses ~118 Mo en 1440p restaient pris même après
+// avoir baissé les réglages. aa.js fait le même MSAA dans une cible à part, rendue dès qu'on le coupe (même cadence mesurée).
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -70,7 +72,13 @@ let skinsAt = ""; // définition et rendu des tenues en place
 let dynScale = 1, dynSlow = 0, dynFast = 0; // résolution dynamique : baisse un peu quand les images ralentissent, remonte ensuite
 function applyUiAnim() { document.body.classList.toggle("no-anim", settings.uiAnim === false); }
 applyUiAnim(); onSettingsChange(k => { if (k === "uiAnim") applyUiAnim(); });
+// Changer la taille du canevas l'efface. Fait hors d'une image, l'écran restait noir jusqu'au dessin suivant : les
+// réglages sont donc appliqués au début d'une image, juste avant qu'elle soit dessinée.
+let gfxDirty = false;
+function requestGraphics() { gfxDirty = true; }
+let warmKey = ""; // effets avancés en cours de compilation : l'ancien rendu continue en attendant
 function applyGraphics() {
+  gfxDirty = false;
   const shadows = gfx("shadows"), tiny = ultraOn(settings), plain = gfxLevel("textures") === "off", skins = gfx("textures") || 128;
   document.body.classList.toggle("tiny-gpu", tiny);
   // textures, décor, ciel : appliqués tout de suite à la carte affichée
@@ -115,11 +123,17 @@ function applyGraphics() {
   const fog = game?.scene?.fog || benchW?.scene?.fog; if (fog) { fog.userData ??= {}; fog.userData.far0 ??= fog.far; fog.userData.near0 ??= fog.near; const k = gfx("view"); fog.far = fog.userData.far0 * k; fog.near = Math.min(fog.userData.near0 * k, fog.far * 0.6); camera.far = Math.max(120, fog.far + 30); camera.updateProjectionMatrix(); }
   show("perf", settings.showFps || settings.showLow || settings.showPing || settings.showFrameTime);
   // effets avancés (occlusion ambiante, halo) : chaîne créée seulement s'ils sont activés, à la taille de l'écran
-  postfx.configure(renderer, { ...settings, fxScale: gfx("fxScale") }, mode, fsr ? R.scene * dyn : 1);
+  const fxs = { ...settings, fxScale: gfx("fxScale") }, live = game && !game.compiling ? game.scene : state === "lobby" ? lobby?.scene : null, want = postfx.keyOf(fxs, mode);
+  if (live && want && want !== postfx.key && !postfx.isReady(want)) {
+    // shaders compilés en parallèle (avant : jusqu'à 0,8 s d'image figée), puis bascule d'un coup
+    if (warmKey !== want) { warmKey = want; postfx.warm(renderer, fxs, mode, live, camera).finally(() => { if (warmKey === want) { warmKey = ""; requestGraphics(); } }); }
+    if (!postfx.active) aa.configure(renderer, mode, fsr ? R.scene * dyn : 1, false); else postfx.follow(fsr ? R.scene * dyn : 1);
+  } else { warmKey = ""; postfx.configure(renderer, fxs, mode, fsr ? R.scene * dyn : 1); }
   setWebGPUSmooth(mode.mode === "msaa", renderer);
+  gpuPace.low = !!settings.lowLat;
   gpuPace.direct = !postfx.active && !benchW && gpu.launcher?.api !== "webgpu";
 }
-addEventListener("resize", applyGraphics);
+addEventListener("resize", requestGraphics);
 onSettingsChange(k => {
   if (k === "dynRes" || k === "fpsCap" || k === "lobbyFps") { dynScale = 1; dynSlow = dynFast = 0; } // nouveau plafond : on repart de la pleine résolution, sans oscillation
   if (k === "fullscreenSync") return;
@@ -138,7 +152,7 @@ onSettingsChange(k => {
     chooseGpu(settings.gfxApi).then(() => toast(`Moteur graphique : ${label} au prochain lancement.`, "info", { timeout: 10000, actions: [{ label: "Redémarrer", cls: "accent", onClick: () => window.__TAURI__?.core?.invoke?.("restart_app") }] })).catch(e => toast("Moteur graphique : " + e, "error"));
   }
   if (k === "fullscreen") setFullscreen(settings.fullscreen);
-  if (!k || ["gfx","quality","dynRes","renderScale","perfMode","ultraPerf","aa","aaMode","aaPerf","aaLevel","fpsCap","lobbyFps"].includes(k) || k.startsWith("fx")) applyGraphics();
+  if (!k || ["gfx","quality","dynRes","renderScale","perfMode","ultraPerf","aa","aaMode","aaPerf","aaLevel","sunFlare","lowLat","fpsCap","lobbyFps"].includes(k) || k.startsWith("fx")) requestGraphics();
   if (k === "binds") game?.renderHints();
   if (k === "slotPrefs") try { game?.room.send("inv:prefs", settings.slotPrefs || {}); } catch {} // emplacements préférés pris en compte tout de suite
 });
@@ -555,7 +569,7 @@ function stopLobbyPreview() {
 }
 function enterLobby() {
   stopLobbyPreview();
-  if (gpuPace.sampling) gpuPace.resetSampling(performance.now());
+  if (gpuPace.sampling) { gpuPace.resetSampling(performance.now()); gpuPace.kick = 60; }
   idleElapsed = 1 / 480;
   state = "lobby"; show("lobby"); show("hud", false); document.body.classList.remove("menu-open", "ingame"); show("musicBtn"); paintMusicBtn();
   audio.stopAmbience(); audio.startMusic();
@@ -2041,7 +2055,7 @@ async function enterGame(room) {
       const drawn = (game.frame || 0) - f0 >= 3 && !(game.warmSteps > 0);
       if (drawn && !fence) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
       const done = fence && gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED;
-      if (done || performance.now() - t0 > 5000) { if (fence) gl.deleteSync(fence); game.warmSteps = 0; hideGameLoading(); } else setTimeout(wait, 16);
+      if (done || performance.now() - t0 > 5000) { if (fence) gl.deleteSync(fence); game.warmSteps = 0; hideGameLoading(); if (gpuPace.sampling) gpuPace.kick = 60; } else setTimeout(wait, 16);
     }; setTimeout(wait, 16); }
   $("hudMap").textContent = "· " + (room.state.map === "decharge" ? "La Décharge" : mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
   document.querySelector(".hud-mode").firstChild.textContent = { decharge: "DÉCHARGE ", escalade: "ESCALADE D'ARMES ", lava: "SOL DE LAVE ", "1v1": "1 VS 1 ", "2v2": "2 VS 2 ", "1v2": "1 VS 2 " }[room.state.mode] || "PLAYGROUND ";
@@ -2469,7 +2483,8 @@ function gateEnd() { gate = 0; yieldThenPace(); }
 function pace() {
   const cap = currentCap(), iv = frameInterval();
   if (!iv || document.hidden) return driveFrames();
-  const margin = Math.min(3, Math.max(0.8, timerLate + 0.25));
+  // réglages bas : jamais d'attente active, elle prenait presque deux fois le temps du jeu au processeur
+  const lazy = settings.perfMode || settings.quality === "low", margin = lazy ? 0.5 : Math.min(3, Math.max(0.8, timerLate + 0.25));
   let now = performance.now();
   if (cap !== frameCap || frameDue - now > iv * 1.5) { frameCap = cap; frameDue = now; }
   const wait = frameDue - now;
@@ -2478,7 +2493,7 @@ function pace() {
   // image précédente pas encore prise : on rend la main au lieu d'attendre activement (attente limitée)
   if (!shown && now > gateOff && now < frameDue + iv * 0.4) { gate = setTimeout(gateEnd, Math.max(1, Math.ceil(frameDue + iv * 0.4 - now))); return; }
   if (timerLate > 2) timerLate = Math.max(2, timerLate - 0.002); // marge gonflée par un incident (et plus aucun réveil pour la corriger) : elle redescend
-  if (wait > 0) { const end = frameDue - 0.01; while (now < end) now = performance.now(); } // dernière ligne droite : moins de ~2 ms
+  if (wait > 0 && !lazy) { const end = frameDue - 0.01; while (now < end) now = performance.now(); } // dernière ligne droite : moins de ~2 ms
   if (!gpuPace.ready(now)) { sleepAt = now + 1; sleepT = setTimeout(wake, 1); return; } // file de la carte pleine : on la laisse se vider
   frameDue = Math.max(frameDue + iv, now + iv * 0.85);
   if (now > gateOff) {
@@ -2530,6 +2545,7 @@ addEventListener("proto:bench", startBench);
 function loop(now) {
   const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
   if (film) { hideWebGPU(); if (state !== "lobby") leaveFilm(); return; }
+  if (gfxDirty && !(game && game.compiling)) applyGraphics();
   gpuPace.tick(now, frameMs, currentCap()); gpuPace.begin(now); if (!busy && !(game && (game.compiling || game.warmSteps))) animPace.tick(now); // la carte graphique suit-elle ? (sinon l'intervalle s'allonge)
   if (state === "game" && game) {
     const t0 = settings.showFrameTime ? performance.now() : 0;
@@ -2598,8 +2614,8 @@ function loop(now) {
     // (avant : seuils fixes 19 / 11 ms → avec un plafond la résolution montait/descendait sans arrêt = saccades pendant ~20 s)
     const tgt = 1000 / (capNow ? Math.min(capNow, 240) : 60);
     if (frameMs > Math.max(19, tgt * 1.35)) { dynSlow += frameMs; dynFast = 0; } else if (frameMs < tgt * 1.08 && frameMs < 15) { dynFast += frameMs; dynSlow = Math.max(0, dynSlow - frameMs); }
-    if (dynSlow > 1500 && dynScale > 0.6) { dynScale = Math.max(0.6, dynScale - 0.1); dynSlow = 0; applyGraphics(); }
-    else if (dynFast > 4000 && dynScale < 1) { dynScale = Math.min(1, dynScale + 0.1); dynFast = 0; applyGraphics(); }
+    if (dynSlow > 1500 && dynScale > 0.6) { dynScale = Math.max(0.6, dynScale - 0.1); dynSlow = 0; requestGraphics(); }
+    else if (dynFast > 4000 && dynScale < 1) { dynScale = Math.min(1, dynScale + 0.1); dynFast = 0; requestGraphics(); }
   }
   // Statistiques : FPS, ping, frame time (moyen et pire image)
   if (statScene !== game || statCap !== capNow || document.hidden || !winFocused) {

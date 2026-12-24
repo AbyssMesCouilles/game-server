@@ -93,6 +93,8 @@ export function aaRatios(v, width, height, dpr) {
   const out = Math.min(dpr, 1); return { out, scene: Math.min(base, out * FSR_SCALE[level]) / out }; // jamais plus lourd que sans FSR côté 3D
 }
 export const advanced = v => !v.perfMode && !!v.fxOn;
+/** HDR compact (deux fois moins de mémoire) : choix du joueur, sinon automatique sauf en qualité Ultra. */
+export const compactOn = v => v.fxCompact ?? v.quality !== "ultra";
 export const postActive = v => advanced(v) && (v.fxFlare !== false || v.fxRays !== false ||
   [v.fxAo, v.fxShadows, v.fxBloom, v.fxRefl].some(x => x !== "off"));
 export const FPS_CAPS = [60, 120, 144, 180, 240, 360, 0]; // 0 = illimité

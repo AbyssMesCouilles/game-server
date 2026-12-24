@@ -26,6 +26,7 @@ export const gpuPace = {
   // Sans plancher, le jeu remplit la file du pilote, qui bloque ensuite 10 à 40 ms (1 % low à 120 en DirectX 11 sur 12).
   // Une image sur vingt porte une mesure : sur DirectX 11 sur 12, tout mesurer divise la cadence par trois.
   direct: false, sampling: false, pressure: 0, lateSamples: 0, nextAdjust: 0,
+  low: false, lat: 0, // faible latence : une seule image en file ; lat : délai moyen entre le départ d'une image et sa fin sur la carte (ms)
   avg: 1, due: 0, kick: false, stalls: 0, stallAt: 0, lag: 8, // lag : délai normal de retour d'une mesure (ms), selon le moteur graphique
   kickAt: 0, kickGap: 0, slow: 0,
   resetSampling(now) {
@@ -72,7 +73,7 @@ export const gpuPace = {
     if (this.kick) {
       // Relance du rythme rapide : le navigateur n'y revient qu'après une image plus longue qu'un rafraîchissement
       // standard (16,7 ms ; mesuré : 12 ms sans effet, 17 ms à chaque fois). Une seule fois, au salon, quand rien ne bouge.
-      this.kick = false; const end = now + KICK; while (now < end) now = performance.now();
+      const end = now + (this.kick === true ? KICK : this.kick); this.kick = false; while (now < end) now = performance.now();
       this.due = now; return now;
     }
     const iv = Math.max(FLOOR, this.pressure);
@@ -115,7 +116,7 @@ export const gpuPace = {
       if (!ext) { gl.deleteSync(q); this.done(at, now); continue; }
       const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; this.free.push(q);
       if (this.wg || ms > 100 || gl.getParameter(ext.GPU_DISJOINT_EXT)) continue;
-      this.measure(ms);
+      this.measure(ms); const l = Math.min(200, now - at); this.lat += (l - this.lat) * (this.lat ? 0.08 : 1);
       if (this.sampling) this.feedback(now, at);
     }
   },
@@ -131,6 +132,8 @@ export const gpuPace = {
   ready(now) {
     this.poll(now); const m = this.ms;
     if (this.sampling && !this.off) return this.age(now) < 150; // attente par minuterie : seulement si la carte est vraiment bloquée (sinon gels de 40 ms)
+    // seulement quand la carte est la limite : sinon la file est déjà presque vide et attendre ne ferait que perdre des images
+    if (this.low && !this.off && m > 3) return Math.max(this.busy.length, this.wg) < 1 || this.age(now) > 150;
     return this.off || Math.max(this.busy.length, this.wg) < (m > 5 ? 2 : m > 2 ? 3 : m > 1 ? 4 : 6) || this.age(now) < 4;
   },
   /** Au départ d'une image : la carte suit-elle ? frameMs : temps depuis la précédente ; cap : plafond (0 = illimité). */
@@ -140,6 +143,9 @@ export const gpuPace = {
     if (sample !== this.sampling) {
       this.sampling = sample;
       this.resetSampling(now);
+      // Retour au rendu direct (effets avancés coupés, plafond retiré) : le navigateur restait dans son rythme lent, sans
+      // jamais en sortir (mesuré sur Ville : 1 650 images/s au lieu de 2 500 à 3 000). Une seule pause de 60 ms suffit.
+      if (sample) this.kick = 60;
     }
     if (sample) {
       if (!this.pressure) this.own += (Math.min(frameMs, this.own * 1.5 + .1) - this.own) * .04;

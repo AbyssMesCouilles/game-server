@@ -1,5 +1,5 @@
 // Éléments d'interface : toasts, paramètres, liste d'amis.
-import { settings, saveSettings, ACTIONS, DEFAULT_BINDS, QUALITY, FPS_CAPS, keyLabel, GFX, LEVELS, gfxLevel, levelFor as lvlOf, AA, aaOf, aaAdvice } from "./settings.js";
+import { settings, saveSettings, ACTIONS, DEFAULT_BINDS, QUALITY, FPS_CAPS, keyLabel, GFX, LEVELS, gfxLevel, levelFor as lvlOf, AA, aaOf, aaAdvice, compactOn } from "./settings.js";
 import S from "../../shared/stats.js";
 import { isDesktop, gpu, GPU_APIS } from "./platform.js";
 import { audio } from "./audio.js";
@@ -67,7 +67,7 @@ function gfxClick(t) {
   else if (t.classList.contains("toggle")) { const k = t.dataset.key;
     if (k === "ultraPerf" && !G.ultraPerf) stage("perfMode", true);
     if (k === "perfMode" && G.perfMode) stage("ultraPerf", false);
-    stage(k, ["dynRes", "fxFlare", "fxRays", "fxDetail"].includes(k) ? (k === "fxDetail" ? !G[k] : G[k] === false) : !G[k]); }
+    stage(k, k === "fxCompact" ? !compactOn(G) : ["dynRes", "sunFlare", "fxFlare", "fxRays", "fxDetail"].includes(k) ? (k === "fxDetail" ? !G[k] : G[k] === false) : !G[k]); }
   else return false;
   renderSettings(); audio.play("click"); return true;
 }
@@ -109,12 +109,14 @@ function renderSettings() {
       : `<span class="muted">${gpu.api || "WebGL 2"}</span>`}</div>` +
     aaRows(G) +
     `<div class="set-row"><label>Test de performance <span class="note">parcours automatique de 30 s qui note ton PC et propose le meilleur réglage</span></label><button class="btn small" id="benchStart">Lancer le test</button></div>` +
+    tog("lowLat", "Faible latence", "quand la carte graphique est à fond : elle ne prend jamais d'avance, la souris répond plus vite (quelques FPS en moins)", !!G.lowLat) +
+    tog("sunFlare", "Reflet du soleil", G.perfMode ? "coupé en mode performance" : "éclat et taches de bokeh quand tu regardes le soleil", G.sunFlare !== false && !G.perfMode) +
     sec("Qualité détaillée") +
     Object.entries(GFX).map(([k, g]) => `<div class="set-row"><label>${g.label}${g.note ? ` <span class="note">${g.note}</span>` : ""}</label><div class="seg small" data-gfx="${k}">${(g.off ? [["off", g.off === true ? "Désactivé" : g.off], ...LEVELS] : LEVELS).map(([v, l]) => `<button data-v="${v}" class="${lvlOf(G, k) === v ? "on" : ""}" ${G.perfMode && !(k === "effects" && (v === "off" || v === "low")) ? "disabled" : ""}>${l}</button>`).join("")}</div></div>`).join("") +
     // effets avancés (PC puissant) : l'interrupteur débloque leurs réglages
     sec("Effets avancés") + (G.perfMode ? '<div class="set-row"><label>En pause en mode performance. Tes réglages sont conservés.</label></div>' : tog("fxOn", "Effets avancés", "PC puissant : relief et lumières plus réalistes, plus lourd")) +
     (G.fxOn && !G.perfMode ? fxSeg("fxAo", "Occlusion ambiante", "ombre de contact : coins, dessous des objets, entre les personnages", [["off", "Désactivée"], ["low", "Basse"], ["medium", "Moyenne"], ["high", "Haute"], ["ultra", "Ultra"]], "medium") +
-      tog("fxCompact", "HDR compact", "WebGL sur GPU compatible. Réduit la mémoire des couleurs avec des dégradés moins précis.") +
+      tog("fxCompact", "HDR compact", "deux fois moins de mémoire pour les couleurs, dégradés un peu moins précis (automatique sauf en qualité Ultra)", compactOn(G)) +
       fxSeg("fxShadows", "Ombres de contact", "rayons lancés vers le soleil : petits détails, pieds, objets posés", [["off", "Désactivées"], ["low", "Bas"], ["medium", "Moyen"], ["high", "Hautes"], ["ultra", "Ultra"]]) +
       fxSeg("fxRefl", "Sol mouillé et reflets", "cartes de pluie : flaques, ronds de pluie, reflets des lumières", [["off", "Désactivés"], ["low", "Bas"], ["medium", "Moyen"], ["high", "Hauts"], ["ultra", "Ultra"]]) +
       fxSeg("fxBloom", "Halo lumineux", "lumières, néons, explosions", [["off", "Désactivé"], ["low", "Bas"], ["medium", "Moyen"], ["high", "Haut"], ["ultra", "Ultra"]]) +

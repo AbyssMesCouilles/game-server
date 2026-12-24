@@ -33,7 +33,8 @@ const tune = t => {
 /** Inscrit une texture du décor : elle suit le réglage tout de suite et à chaque changement. */
 export function trackTexture(t) { const r = new WeakRef(t); textures.add(r); if (level !== "high") tune(t); return t; }
 export function setTextureLevel(next) {
-  if (next === "off") return; // couleurs unies : les textures ne servent plus, inutile de les refaire
+  // couleurs unies : les textures ne servent plus, leur mémoire vidéo est rendue (three.js les renvoie si on en a besoin)
+  if (next === "off") { for (const r of textures) r.deref()?.dispose(); return; }
   if (next === "medium") next = "high"; // même décor ; seules les textures des personnages diffèrent
   if (next === level) return; level = next;
   for (const r of textures) { const t = r.deref(); if (!t) { textures.delete(r); continue; } t.dispose(); }

@@ -22,7 +22,7 @@ const sentTex = new WeakSet(), queue = []; let sending = false;
 function sendTextures(renderer) {
   if (sending) return; sending = true;
   const later = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 400 }) : f => setTimeout(f, 30);
-  const step = () => { const t = queue.shift(); if (!t) { sending = false; return; } try { renderer.initTexture(t); } catch {} later(step); };
+  const step = () => { if (globalThis.PLAIN3D) queue.length = 0; const t = queue.shift(); if (!t) { sending = false; return; } try { renderer.initTexture(t); } catch {} later(step); };
   later(step);
 }
 

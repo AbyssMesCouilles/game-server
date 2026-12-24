@@ -425,6 +425,11 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   // Ciel physique calculé UNE fois dans une cubemap (au lieu de recalculer le shader à chaque image)
   const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(58), THREE.MathUtils.degToRad(135));
   const skyScene = new THREE.Scene(), sky = new Sky(); sky.scale.setScalar(50); skyScene.add(sky);
+  // ciel affiché : l'éclat autour du soleil est adouci (il blanchissait la moitié de l'écran). Les reflets et la lumière
+  // de la carte gardent le ciel d'origine : uGlow vaut 1 seulement pendant le dessin du ciel affiché.
+  const glow = sky.material.uniforms.uGlow = { value: 0 };
+  sky.material.fragmentShader = "uniform float uGlow;\n" + sky.material.fragmentShader.replace("gl_FragColor = vec4( retColor, 1.0 );", "float lum = max( retColor.r, max( retColor.g, retColor.b ) ); if ( uGlow > 0.5 && lum > SKY_KNEE ) retColor *= ( SKY_KNEE + SKY_ROOM * ( 1.0 - exp( ( SKY_KNEE - lum ) / SKY_ROOM ) ) ) / lum;\n gl_FragColor = vec4( retColor, 1.0 );").replaceAll("SKY_KNEE", "0.7").replaceAll("SKY_ROOM", "0.4");
+  const drawSky = () => { glow.value = 1; try { cubeCam.update(renderer, skyScene); } finally { glow.value = 0; } };
   const u = sky.material.uniforms;
   if (TH.sunElev != null) sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(TH.sunElev), THREE.MathUtils.degToRad(TH.sunAz ?? 135));
   u.turbidity.value = TH.turbidity ?? 6; u.rayleigh.value = TH.rayleigh ?? 1.6; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8; u.sunPosition.value.copy(sunDir);
@@ -435,13 +440,16 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       const pmrem = new THREE.PMREMGenerator(renderer), target = pmrem.fromScene(skyScene, 0.04);
       skyTargets.push(target); env = target.texture; pmrem.dispose();
     }
+    if (!size) { // Ultra performance : reflets et ciel rendus à la carte graphique
+      for (const t of skyTargets.splice(0)) t.dispose(); env = null; cubeCam = null; cubeSize = 0;
+    }
     scene.environment = size ? env : null;
     if (fixedSky || TH.skyColor) return;
-    if (size && size !== cubeSize && !(TH.cycle && cubeCam)) {
+    if (size && size !== cubeSize) {
       if (cubeCam) { const old = cubeCam.renderTarget; skyTargets.splice(skyTargets.indexOf(old), 1); old.dispose(); }
       const cube = new THREE.WebGLCubeRenderTarget(cubeSize = size, { type: THREE.HalfFloatType }); skyTargets.push(cube);
       cubeCam = new THREE.CubeCamera(0.1, 100, cube);
-      if (!TH.cycle) cubeCam.update(renderer, skyScene);
+      drawSky();
     }
     // brouillard du cycle jour et nuit : le ciel uni garde la même couleur que lui
     scene.background = size && cubeCam ? cubeCam.renderTarget.texture : scene.fog && TH.cycle ? scene.fog.color : plainSky.set(TH.fog ? parseInt(TH.fog, 16) : 0xb9c4cc);
@@ -1093,7 +1101,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   setDetail(detailWorld);
   const sunOffsetV = sun.position.clone();
   // Variante « Jour et nuit » : soleil, lune, ciel et étoiles qui tournent (phase donnée par le serveur)
-  const cycle = TH.cycle ? buildDayCycle({ renderer, scene, sun, sunOffset: sunOffsetV, sky, skyScene, cubeCam, TH }) : null;
+  const cycle = TH.cycle ? buildDayCycle({ renderer, scene, sun, sunOffset: sunOffsetV, sky, skyScene, drawSky: () => { if (!cubeCam) return false; drawSky(); return true; }, TH }) : null;
   if (cycle) updaters.push((dt, cam) => cycle.update(dt, cam));
   const own = [...scene.children];
   return { setLite: setExtras, setSky, setBare, plain, setPlain, environment: () => env, get lite() { return liteNow; }, skyTargets, cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power, dynamic };

@@ -9,6 +9,7 @@
 import * as THREE from "three";
 import { drawWebGPU } from "./renderPath.js";
 import { aa } from "./aa.js";
+import { compactOn } from "./settings.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { generateMagicSquareNoise } from "three/addons/shaders/GTAOShader.js";
 
@@ -272,11 +273,13 @@ void main() {
 const RAYS_FRAG = COMMON + /* glsl */`
 uniform vec2 sunUv;
 uniform vec3 sunCol;
+uniform float aspect;
 void main() {
   vec2 dd = (vUv - sunUv) / float(RAYS) * .9, uv = vUv - dd * hash(gl_FragCoord.xy);
   float acc = 0., w = 1.;
   for (int i = 0; i < RAYS; ++i) { uv -= dd; acc += step(.99999, depthAt(clamp(uv, 0., 1.))) * w; w *= .962; }
-  gl_FragColor = vec4(sunCol * acc / float(RAYS), 1.);
+  float far = length((vUv - sunUv) * vec2(aspect, 1.));
+  gl_FragColor = vec4(sunCol * acc / float(RAYS) * exp(-far * 3.2), 1.); // seulement près du soleil : ailleurs, ils voilaient toute l'image
 }`;
 
 // Passe finale : occlusion, ombres de contact, sol mouillé, halo, reflets, rayons, puis tonalité et couleurs de l'écran.
@@ -344,14 +347,48 @@ export const postfx = {
   },
   active: false, saturation: 1, key: "", cfg: null, t: null, m: null, quad: null, comps: new Map(), noise: null, w: 0, h: 0, clock: 0,
   /** Réglages (settings.fx…), taille et antialiasing : les cibles et shaders ne sont recréés que si besoin. */
-  configure(renderer, s, mode, scale = 1) {
+  options(s, mode) {
     const pick = (v, T, d) => (T[v ?? d] ? v ?? d : "off");
-    let c = s.fxOn && !s.perfMode ? { ao: pick(s.fxAo, AO, "medium"), cs: pick(s.fxShadows, CS, "high"), ssr: pick(s.fxRefl, SSR, "high"), bloom: pick(s.fxBloom, BLOOM, "high"), flare: s.fxFlare !== false, rays: s.fxRays !== false, aa: mode.mode === "fsr" ? 4 : mode.samples, scale: s.fxScale ?? .5, compact: !!s.fxCompact } : null;
+    let c = s.fxOn && !s.perfMode ? { ao: pick(s.fxAo, AO, "medium"), cs: pick(s.fxShadows, CS, "high"), ssr: pick(s.fxRefl, SSR, "high"), bloom: pick(s.fxBloom, BLOOM, "high"), flare: s.fxFlare !== false, rays: s.fxRays !== false, aa: mode.mode === "fsr" ? 4 : mode.samples, scale: s.fxScale ?? .5, compact: compactOn(s) } : null;
     // rien d'activé : pas de chaîne du tout (la scène va droit à l'écran, comme sans les effets avancés)
     if (c && c.ao === "off" && c.cs === "off" && c.ssr === "off" && c.bloom === "off" && !c.flare && !c.rays) c = null;
-    const key = c ? JSON.stringify(c) : "";
+    return c;
+  },
+  keyOf(s, mode) { const c = this.options(s, mode); return c ? JSON.stringify(c) : ""; },
+  next: null, // chaîne préparée à l'avance : { key, chain }
+  isReady(key) { return this.next?.key === key && this.next.done; },
+  /** Prépare les effets sans toucher au rendu en cours : shaders des passes et de la scène compilés en parallèle. */
+  async warm(renderer, s, mode, scene, camera) {
+    const c = this.options(s, mode), key = JSON.stringify(c); this.dropNext();
+    const n = this.next = { key, done: false }, now = this.chain(); this.renderer = renderer;
+    this.t = this.m = null; this.comps = new Map(); this.cfg = c; this.build(c);
+    const old = renderer.getRenderTarget(), list = new Set(), fx = scene.userData.fx || {};
+    const take = o => o.traverse(x => { for (const m of [].concat(x.material || [])) { const p = renderer.properties.get(m).currentProgram; if (p) list.add(p); } });
+    try {
+      const wet = !!(this.m.ssr && fx.wet && fx.roof), geo = new THREE.PlaneGeometry(2, 2), sc = new THREE.Scene(), cam0 = new THREE.Camera();
+      const add = m => { const q = new THREE.Mesh(geo, m); q.frustumCulled = false; sc.add(q); };
+      renderer.setRenderTarget(this.t.scene); renderer.compile(scene, camera); take(scene);
+      for (const m of Object.values(this.m)) add(m);
+      renderer.setRenderTarget(this.t.mips?.[0] || this.t.aoA || this.t.scene); renderer.compile(sc, cam0); take(sc);
+      sc.clear(); add(this.composite(renderer, wet, false)); if (this.m.rays && fx.rays) add(this.composite(renderer, wet, true));
+      renderer.setRenderTarget(null); renderer.compile(sc, cam0); take(sc); geo.dispose();
+    } finally { renderer.setRenderTarget(old); n.chain = this.chain(); this.restore(now); }
+    // le rendu continue : three.js reprend les anciens programmes, ceux-ci restent en réserve
+    for (const end = performance.now() + 8000; performance.now() < end; await new Promise(r => setTimeout(r, 16))) { for (const p of list) if (p.isReady()) list.delete(p); if (!list.size) break; }
+    n.done = true;
+  },
+  chain() { return { t: this.t, m: this.m, comps: this.comps, cfg: this.cfg, noise: this.noise, quad: this.quad, w: this.w, h: this.h, compact: this.compact }; },
+  restore(c) { Object.assign(this, c); },
+  dropNext() { const n = this.next; this.next = null; if (n?.chain) { const now = this.chain(), a = this.active; this.restore(n.chain); this.dispose(); this.restore(now); this.active = a; } },
+  /** Suit la taille du canevas en attendant la nouvelle chaîne. */
+  follow(scale) { this.renderer.getDrawingBufferSize(_size); this.resize(Math.max(1, Math.round(_size.x * scale)), Math.max(1, Math.round(_size.y * scale))); },
+  configure(renderer, s, mode, scale = 1) {
+    const c = this.options(s, mode), key = c ? JSON.stringify(c) : "";
     this.renderer = renderer;
-    if (key !== this.key) { this.dispose(); this.key = key; this.cfg = c; if (c) this.build(c); }
+    if (key !== this.key) {
+      this.dispose(); this.key = key; this.cfg = c;
+      if (c && this.isReady(key)) { this.restore(this.next.chain); this.next = null; } else { this.dropNext(); if (c) this.build(c); }
+    }
     this.contact = c && CS[c.cs];
     this.ao = c && AO[c.ao];
     this.bloom = c && BLOOM[c.bloom];
@@ -392,7 +429,7 @@ export const postfx = {
       m.up = mat(UP_FRAG, { tSrc: { value: null }, texel: { value: new THREE.Vector2() } }, {}, { blending: THREE.AdditiveBlending, transparent: true });
     }
     if (t.flare) m.flare = mat(FLARE_FRAG, { tSrc: { value: t.mips[1].texture }, amount: { value: 1 }, aspect: { value: 1 } });
-    if (t.rays) m.rays = mat(RAYS_FRAG, { ...cam, tDepth: depth, sunUv: { value: new THREE.Vector2() }, sunCol: { value: new THREE.Color() } }, { RAYS: 32 });
+    if (t.rays) m.rays = mat(RAYS_FRAG, { ...cam, tDepth: depth, sunUv: { value: new THREE.Vector2() }, sunCol: { value: new THREE.Color() }, aspect: { value: 1 } }, { RAYS: 32 });
     this.w = this.h = 0;
     const r = this.renderer;
     if (r?.compileAsync) {
@@ -480,8 +517,8 @@ export const postfx = {
       if (facing > 0.15) {
         _v2.copy(camera.position).addScaledVector(_v, 1000).project(camera);
         m.rays.uniforms.sunUv.value.set(_v2.x * 0.5 + 0.5, _v2.y * 0.5 + 0.5);
-        m.rays.uniforms.sunCol.value.copy(fx.sun.color).multiplyScalar(0.55 * fx.sun.intensity / 2.6 * THREE.MathUtils.smoothstep(facing, 0.15, 0.9));
-        this.pass(renderer, m.rays, t.rays); rays = true;
+        m.rays.uniforms.sunCol.value.copy(fx.sun.color).multiplyScalar(0.36 * fx.sun.intensity / 2.6 * THREE.MathUtils.smoothstep(facing, 0.15, 0.9));
+        m.rays.uniforms.aspect.value = t.scene.width / t.scene.height; this.pass(renderer, m.rays, t.rays); rays = true;
       }
     }
     const comp = this.composite(renderer, wet, rays), u = comp.uniforms;

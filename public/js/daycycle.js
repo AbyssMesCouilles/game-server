@@ -7,7 +7,7 @@ import * as THREE from "three";
 export const CYCLE_S = 480; // durée d'un jour complet (s) : 4 min de jour, 4 min de nuit
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-export function buildDayCycle({ renderer, scene, sun, sunOffset, sky, skyScene, cubeCam, TH }) {
+export function buildDayCycle({ renderer, scene, sun, sunOffset, sky, skyScene, drawSky, TH }) {
   const hemi = scene.children.find(o => o.isHemisphereLight), u = sky.material.uniforms;
   const day = { sun: sun.intensity, col: sun.color.clone(), hemi: hemi.intensity, sky: hemi.color.clone(), ground: hemi.groundColor.clone(), fog: scene.fog.color.clone(), env: scene.environmentIntensity, elev: Math.max(TH.sunElev ?? 55, 40), az: TH.sunAz ?? 135 };
   const night = { sun: 0.85, col: new THREE.Color(0x9fb4ff), hemi: 0.8, sky: new THREE.Color(0x5a6a98), ground: new THREE.Color(0x2a2a30), fog: new THREE.Color(0x0e1420), env: 0.22 };
@@ -43,7 +43,7 @@ export function buildDayCycle({ renderer, scene, sun, sunOffset, sky, skyScene, 
       if (renderer.shadowMap) renderer.shadowMap.needsUpdate = true;
     }
     skyT -= dt;
-    if (force || skyT <= 0) { skyT = 1.5; /* ciel recalculé toutes les 1,5 s */ arc(h > 0 ? phi / 0.5 : 1, day.elev, skyDir); if (h <= 0) skyDir.y = Math.min(skyDir.y, -0.08 - 0.3 * -h); u.sunPosition.value.copy(skyDir); u.rayleigh.value = sky0.ray + (3.2 - sky0.ray) * twi; u.turbidity.value = sky0.turb + (11 - sky0.turb) * twi; u.mieCoefficient.value = sky0.mie + 0.006 * twi; if (cubeCam) cubeCam.update(renderer, skyScene); else scene.background.copy(scene.fog.color); }
+    if (force || skyT <= 0) { skyT = 1.5; /* ciel recalculé toutes les 1,5 s */ arc(h > 0 ? phi / 0.5 : 1, day.elev, skyDir); if (h <= 0) skyDir.y = Math.min(skyDir.y, -0.08 - 0.3 * -h); u.sunPosition.value.copy(skyDir); u.rayleigh.value = sky0.ray + (3.2 - sky0.ray) * twi; u.turbidity.value = sky0.turb + (11 - sky0.turb) * twi; u.mieCoefficient.value = sky0.mie + 0.006 * twi; if (!drawSky()) scene.background?.isColor && scene.background.copy(scene.fog.color); }
   }
   apply(true);
   return {
