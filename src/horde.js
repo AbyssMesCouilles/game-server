@@ -1090,7 +1090,8 @@ class Horde {
   }
   buy(client, id, slot) {
     const p = this.canShop(client); if (!p) return;
-    const it = D.SHOP.find(x => x.id === id); if (!it) return;
+    const surprise=id==="surprise";
+    let it=surprise?{lvl:1,price:D.SURPRISE,kind:"smg"}:D.SHOP.find(x=>x.id===id);if(!it)return;
     const max = this.benchMax();
     if (it.lvl > max) return this.refuse(client, max >= 4 ? "Disponible seulement en mode Infini." : "Disponible en Cauchemar et en Infini.");
     if (it.lvl > this.S.bench) return this.refuse(client, `Établi niveau ${it.lvl} requis.`);
@@ -1098,6 +1099,11 @@ class Horde {
     if (full && !swap) { // plein : le joueur choisit l'objet qu'il remplace (rien n'est payé avant)
       if (p.scrap < it.price) return void this.pay(client, p, it.price);
       return client.send("dch:full", { id });
+    }
+    if(surprise){
+      const choices=D.SHOP.filter(x=>x.lvl<=this.S.bench && x.lvl<=max && S.def(x.kind)?.mag && !S.def(x.kind).melee);
+      if(!choices.length)return;
+      it={...choices[Math.floor(Math.random()*choices.length)],price:D.SURPRISE};
     }
     if (!this.pay(client, p, it.price)) return;
     if (swap) this.swapItem(sid, p, slot, it.kind, it.rar || 0, it.n || 1); else this.giveItem(sid, p, it.kind, it.rar || 0, it.n || 1);

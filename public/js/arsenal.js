@@ -159,7 +159,9 @@ export const Arsenal = {
   openInventory() {
     if (this.dead || this.invOpen) return;
     this.invOpen = true; this.invSel = this.sl >= 0 ? this.sl : this.inv.findIndex(i => i.k);
-    this.keys.clear(); this.sprintOn = false; // sinon une touche de déplacement restait "enfoncée" (le relâchement n'arrive pas pendant l'inventaire)
+    // Conserver les touches physiques, jamais une copie à restaurer après le relâchement.
+    for(const code of this.keys)if(!this.movementKey(code))this.keys.delete(code);
+    this.extraZoom=false;this.cancelCharge();this.stopFlame();
     if (this.invSel < 0) this.invSel = 0;
     this.dom.inventory.classList.remove("hidden"); audio.play("open", { vol: 0.5 });
     (this.invUI ||= new InventoryUI(this)).mount();
@@ -173,7 +175,7 @@ export const Arsenal = {
     if (this.horde?.benchOpen) { this.horde.closeBench(); this.keys.clear(); this.sprintOn = false; return; }
     if (!this.invOpen) return;
     this.invOpen = false; this.dom.inventory.classList.add("hidden"); audio.play("close", { vol: 0.5 });
-    this.invUI?.unmount(); this.keys.clear(); this.sprintOn = false;
+    this.invUI?.unmount();
     this.onInventory?.(false);
   },
   renderInventory() { this.invUI?.render(); },

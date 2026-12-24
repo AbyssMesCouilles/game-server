@@ -54,6 +54,7 @@ export class InventoryUI {
 
   // ---------------- contenu ----------------
   html(it, i) {
+    if(it.id==="surprise")return '<div class="inv-ico">?</div><b>Arme surprise</b>';
     const g = this.g, D = S.def(it.k), extra = (D.stack || 1) > 1 ? `×${it.n}` : D.mag ? `${i < 0 ? S.stats(it.k, it.r, g.myMods(it.k), g.skx).mag : g.ammo[i]} / ${S.stats(it.k, it.r, g.myMods(it.k), g.skx).mag}` : "";
     return `<div class="inv-ico">${itemIcon(it.k)}</div><div class="inv-name">${D.name}</div><div class="inv-rar">${rarName(it.r)}</div><div class="inv-extra">${extra}</div>`;
   }
@@ -73,7 +74,7 @@ export class InventoryUI {
   pop(t) { if (this.still || t === this.drag?.t) return; t.sc = 1.14; this.kick(); }
   renderDetail() {
     const g = this.g, R = this.replace, it = R || g.inv[g.invSel], b = settings.binds, gone = !R && this.at[g.invSel]?.goneUntil;
-    const html = it && it.k && !gone
+    const html = R?.id==="surprise"?`<b>Arme surprise</b><p>Choisis la case à remplacer. Son contenu tombera au sol.</p><button class="btn small ghost" data-inv="cancel">Annuler</button>` : it && it.k && !gone
       ? weaponCard(it.k, it.r, g.myMods(it.k)) + (R ? `<div class="inv-actions"><button class="btn small ghost" data-inv="cancel">ANNULER L'ACHAT</button></div>`
         : `<div class="inv-actions"><button class="btn small" data-inv="hold">${g.sl === g.invSel ? "EN MAIN" : "PRENDRE EN MAIN"}</button><button class="btn small ghost" data-inv="drop">LÂCHER <kbd>${keyLabel(b.drop)}</kbd></button></div>`)
       : `<div class="muted inv-empty">Emplacement libre.<br>Ramasse un objet au sol pour le remplir.</div>`;

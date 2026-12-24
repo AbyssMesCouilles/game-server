@@ -138,7 +138,7 @@ export class HordeView {
     room.onMessage("dch:kill", m => this.killPop(m));
     room.onMessage("dch:down", () => { this.g.dom.deathText.textContent = "À terre ! Tu reviens dès que la vague est terminée — tes coéquipiers doivent tenir."; });
     room.onMessage("dch:no", m => { this.g.notice(m.text, "#ff6a5a"); audio.play("error"); });
-    room.onMessage("dch:full", m => { const it = D.SHOP.find(x => x.id === m.id); if (it) this.g.startReplace(it); });
+    room.onMessage("dch:full", m => { const it = m.id==="surprise"?{id:m.id}:D.SHOP.find(x => x.id === m.id); if (it) this.g.startReplace(it); });
     room.onMessage("dch:given", m => this.g.notice(m.back ? `Personne n'a pris tes ${m.n} 🔩 : ils te reviennent` : `${esc(m.to)} a ramassé tes ${m.n} 🔩`, "#ffc46a"));
     room.onMessage("dch:bought", m => { const Dk = S.def(m.kind); audio.zsfx?.("buy"); this.g.notice(`Acheté : ${Dk ? Dk.name : m.kind}`, "#4fff8a"); this.renderBench(true); });
     room.onMessage("dch:end", m => this.showEnd(m));
@@ -591,10 +591,12 @@ export class HordeView {
     const me = this.me(); if (!me) return; const S2 = this.S, lvl = S2.bench || 1, max = D.benchMax(S2.lvl), scrap = me.scrap;
     const myTur = [...(this.g.deploys?.items.values() || [])].find(t => t.kind === "turret" && t.d.owner === this.g.sid);
     const key = [this.benchTab, scrap, lvl, S2.arena, myTur ? myTur.d.ammo : -1, ...[0, 1, 2].map(i => S2.bars.get(String(i))?.hp || 0)].join("|"); if (!force && key === this.benchKey) return; this.benchKey = key;
-    const tabs = [["weapons", "🔫 Armes"], ["items", "🩹 Soins & objets"], ["def", "🛡️ Défenses"], ["up", "🔧 Améliorations"], ["bars", "🪵 Rambardes"]];
+    const tabs = [["weapons", "🔫 Armes"], ["machine","🎲 Surprise"], ["items", "🩹 Soins & objets"], ["def", "🛡️ Défenses"], ["up", "🔧 Améliorations"], ["bars", "🪵 Rambardes"]];
     const barPrice = base => Math.round(base * (this.barK || 1) * (1 - 0.3 * (this.perks?.bars || 0)));
     let body = "";
-    if (this.benchTab === "def") {
+    if(this.benchTab==="machine"){
+      body=`<div class="bn-up"><button class="bn-item mysteryGun" data-buy="surprise" ${scrap<D.SURPRISE?"disabled":""}><strong>?</strong><b>Machine à surprises</b><span>Une arme aléatoire du niveau de ton établi ou inférieur</span><b>Tirer · ${D.SURPRISE} 🔩</b></button></div>`;
+    }else if (this.benchTab === "def") {
       const T = D.TURRET, it = D.SHOP.find(x => x.kind === "turret"), lock = lvl < T.lvl, all = [...(this.g.deploys?.items.values() || [])].filter(t => t.kind === "turret").length;
       body = `<div class="bn-up bn-def"><div class="bn-defcard"><i>${itemIcon("turret")}</i><div><h4>Tourelle automatique</h4><p>Pose-la où tu veux dans le cercle : elle tire seule sur les zombies à ${T.range} m. ${T.ammo} balles (plus avec le Mécanicien de l'Atelier). Une par joueur, ${T.max} dans le cercle.</p></div></div>
         ${myTur ? `<p>Ta tourelle : <b>${myTur.d.ammo} / ${myTur.d.mammo}</b> balles.</p><button class="btn primary" data-refill="1" ${myTur.d.ammo >= myTur.d.mammo || scrap < T.refill ? "disabled" : ""}>RECHARGER — 🔩 ${fmt(T.refill)}</button>`

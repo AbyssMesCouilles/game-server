@@ -454,7 +454,12 @@ async function connect(name, silent = false) {
     room.onMessage("profile", d => { if (profileView && profileView.id === d.id) { profileView.data = d; renderProfile(); } });
     room.onMessage("friends", data => { friendsData = keepPhotos(data); refreshFriends(); syncLobbyMembers(); });
     room.onMessage("friend:np", ({ id, np }) => { const f = friendsData.friends.find(x => x.id === id); if (f) { f.np = np; refreshFriends(); } });
-    room.onMessage("lobby:emote", m => { const lm = lobbyMembers.get(m.id); if (lm && EMOTES.some(e => e.id === m.emote)) lm.char.playEmote(m.emote); });
+    room.onMessage("lobby:emote", m => {
+      const lm=lobbyMembers.get(m.id), em=EMOTES.find(e=>e.id===m.emote);
+      if(!lm||!em||state!=="lobby"||!tabShown("play"))return;
+      lm.stopDance?.(); lm.char.playEmote(em.id);
+      lm.stopDance=em.music?audio.dance(em.id,{overlay:lm.char.overlay,vol:.55,dur:em.dur}):null;
+    });
     room.onMessage("chat:party", m => addPartyChat(m));
     room.onMessage("party", p => { party = p; if (p.leader === net.me?.id && p.dsel && selectedMode !== "decharge") net.social?.send("party:dsel", { off: true }); if (p.leader !== net.me?.id) { if (p.dsel) { selectedMode = "decharge"; dchSel = p.dsel; } else if (selectedMode === "decharge") selectedMode = "playground"; } refreshParty(); refreshFriends(); syncLobbyMembers(); renderMode(); setLobbyHologram(); });
     room.onMessage("shop", d => { shop = d; shopArrived(); shopReceived = performance.now(); if (net.me) net.me.coins = d.coins; if (tabShown("shop")) renderShop(); });
@@ -566,6 +571,7 @@ window.addEventListener("keydown", e => {
 function stopLobbyPreview() {
   lobbyChar?.cancelEmote();
   lobbyDance?.(); lobbyDance = null;
+  for(const lm of lobbyMembers.values()){lm.stopDance?.();lm.stopDance=null;}
   closeLobbyWheel();
 }
 function enterLobby() {
@@ -1917,7 +1923,7 @@ function syncLobbyMembers() {
   const inParty = (party?.members || []).filter(m => m.id !== net.me?.id).map(m => ({ ...m, online: true, party: true }));
   const friends = (friendsData.friends || []).filter(f => !partyIds.has(f.id)).sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
   const shown = [...inParty, ...friends].slice(0, SPOTS.length);
-  for (const [id, lm] of lobbyMembers) if (!shown.some(m => m.id === id)) { lm.char.dispose(); lm.label.remove(); lobbyMembers.delete(id); }
+  for (const [id, lm] of lobbyMembers) if (!shown.some(m => m.id === id)) { lm.stopDance?.();lm.char.dispose(); lm.label.remove(); lobbyMembers.delete(id); }
   shown.forEach((m, i) => {
     let lm = lobbyMembers.get(m.id);
     if (!lm) {
@@ -2351,6 +2357,11 @@ let relockOnKeyup = false;
 document.addEventListener("keydown", e => {
   if (e.code !== "Escape" || isRebinding() || e.repeat) return;
   e.preventDefault();
+  const dialog=document.querySelector("dialog[open]");
+  if(dialog){dialog.close();return;}
+  if(!$("profileModal").classList.contains("hidden")){closeProfile();return;}
+  if(!$("modesModal").classList.contains("hidden")){$("modesClose").click();return;}
+  if(state==="lobby"&&$("emoteWheel").classList.contains("clickable")){closeLobbyWheel();return;}
   if (range?.active) { range.stop(); audio.play("close"); return; } // stand de tir : Échap = quitter
   if (!$("patchModal").classList.contains("hidden")) { closePatch(); return; }
   if (!$("dchModal").classList.contains("hidden")) { show("dchModal", false); audio.play("close"); return; }
@@ -2359,6 +2370,14 @@ document.addEventListener("keydown", e => {
   if (modsOpen()) { closeMods(); syncInput(); if (!panelOpen()) relockOnKeyup = state === "game"; return; }
   if (game?.invOpen || performance.now() - (game?.replaceEnd || 0) < 80) { game.closeInventory(); relockOnKeyup = !game.invOpen; return; } // achat annulé : l'établi reste ouvert, souris libre
   if (state !== "game" && state !== "lobby") return;
+  if(state==="lobby"&&!panelOpen()){
+    const tab=document.body.dataset.tab;
+    if(tab==="skins"&&lockCat){$("lcBack").click();return;}
+    if(tab==="shop"&&shopSel){shopSel=null;show("shopDetail",false);stopLobbyPreview();return;}
+    if(tab==="skills"&&skillSel){skillSel=null;renderSkillsTab();return;}
+    if(tab==="pass"&&passSel){passSel=null;renderPass();stopLobbyPreview();return;}
+    if(tab&&tab!=="play"){document.querySelector('.tab[data-tab="play"]').click();return;}
+  }
   if (panelOpen()) {
     if (!$("escFriends").classList.contains("hidden")) { openPanel("main"); return; }
     closePanel();
@@ -2581,6 +2600,7 @@ function loop(now) {
     for (const lm of lobbyMembers.values()) {
       lm.char.root.visible=showParty;
       if(showParty || lm.char.emoting)lm.char.update(dt);
+      if(lm.stopDance&&(!lm.char.emoting||!showParty)){lm.stopDance();lm.stopDance=null;}
     }
     if (poseChanged) updateLobbyLabels();
     lobby.ring.material.color.setHSL(0.11, 0.85, 0.5 + 0.08 * Math.sin(t * 2));

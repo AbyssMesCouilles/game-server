@@ -67,8 +67,9 @@ function grant(acc, r) {
   return true;
 }
 /** XP de passe de combat : passe les niveaux et donne leurs récompenses. */
+const repeatXp=new Set(["kill","heal","game","minute","round","barrel","zkill","zwave","ffaWin","contract","damage"]);
 function addXp(acc, n, why, news) {
-  n = Math.round(n); if (!(n > 0)) return;
+  n = Math.round(n*(repeatXp.has(why) ? .55 : 1)); if (!(n > 0)) return;
   if (acc.pass.s !== PASS.SEASON.id) acc.pass = { s: PASS.SEASON.id, xp: 0, got: 0 }; // nouvelle saison
   acc.pass.xp += n;
   const pops = xpPops.get(acc.id) || []; const last = pops[pops.length - 1];

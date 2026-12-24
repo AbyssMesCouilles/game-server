@@ -288,6 +288,6 @@ const extraDone = (acc, lvl) => !!(acc && acc.decharge && Array.isArray(acc.dech
 /** Clé des records : niveau (1-6), Extra (x1-x6), mutation de la semaine (m + semaine), infini. */
 const keyOf = ({ lvl, extra, mut, wk }) => (mut ? "m" + wk : !lvl ? (extra ? "xinf" : "inf") : (extra ? "x" : "") + lvl);
 
-module.exports = { ZT, ZI, ARENA, gatePos, benchPos, LEVELS, NLEVELS, INF_UNLOCK, infWave, waveMul, waveOf, benchMax, WAVES, TIMING, MAX_ALIVE, BENCH, BAR, EXPAND, SHOP, REWARDS, NIGHTMARE_REWARDS, MELEE, OBJ, objScrap, CRATE_LOOT,
+module.exports = { SURPRISE: 300, ZT, ZI, ARENA, gatePos, benchPos, LEVELS, NLEVELS, INF_UNLOCK, infWave, waveMul, waveOf, benchMax, WAVES, TIMING, MAX_ALIVE, BENCH, BAR, EXPAND, SHOP, REWARDS, NIGHTMARE_REWARDS, MELEE, OBJ, objScrap, CRATE_LOOT,
   waveXp, killXpMul, waveScore, waveScrap, levelScore, doneOf, levelOfAcc, infUnlocked, extraUnlocked, mutUnlocked, extraDone, keyOf,
   EXTRA_POOL, EXTRA_XP, extraWave, MUT_LEVEL, MUT_UNLOCK, MUT_XP, MUTATIONS, MUT_BY_ID, mutationOf, PERKS, PERK_BY_ID, META, META_BY_ID, metaRank, shardsOf, TURRET };

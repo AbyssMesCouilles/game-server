@@ -753,6 +753,13 @@ export class PlaygroundGame {
         if (this.invOpen && !this.horde?.benchOpen && !this.horde?.ended && !this.chat?.isOpen && this.dom.inventory && !this.dom.inventory.classList.contains("hidden") && this.invUI?.key(e)) { e.preventDefault(); return; }
         if (this.invOpen && (e.code === settings.binds.inventory || e.code === "Escape")) { e.preventDefault(); this.closeInventory(); return; }
         if (!this.keysEnabled || this.chat?.isOpen) return;
+        if(this.invOpen){
+          if(!this.horde?.benchOpen && !this.horde?.ended && !this.dom.inventory.classList.contains("hidden") && this.movementKey(e.code)){
+            e.preventDefault();this.keys.add(e.code);
+            if(this.bound("sprint",e.code)&&settings.sprintMode==="toggle")this.sprintOn=!this.sprintOn;
+          }
+          return;
+        }
         if ((e.code === "Enter" || e.code === "NumpadEnter") && this.chat && settings.chat !== false) { e.preventDefault(); this.keys.clear(); this.chat.open(e.shiftKey); return; }
         this.press(e.code);
         if (["Space", "Tab", "ControlLeft", "ControlRight", "AltLeft"].includes(e.code)) e.preventDefault();
@@ -766,11 +773,15 @@ export class PlaygroundGame {
         if (!this.lookEnabled || this.wheel.open || this.dead || this.invOpen) return;
         this.cycleSlot(e.deltaY > 0 ? 1 : -1);
       },
-      blur: () => { this.keys.clear(); this.closeWheel(false); },
+      blur: () => { this.keys.clear(); this.sprintOn=false; this.closeWheel(false); },
     };
     for (const [ev, fn] of Object.entries(this.handlers)) window.addEventListener(ev, fn);
   }
   bound(action, c) { return settings.binds[action] === c; }
+  movementKey(code){
+    const b=settings.binds;
+    return code===b.forward||code===b.back||code===b.left||code===b.right||code===b.sprint;
+  }
   /** Inspection de l'arme en main : animation, caméra de trois quarts, fiche de l'arme. */
   inspectWeapon() {
     const now = performance.now(); if (this.dead || this.aiming || this.reload || this.healing || this.invOpen || now < (this.inspectReady || 0)) return;
@@ -852,7 +863,7 @@ export class PlaygroundGame {
   /** keys : clavier actif (fenêtre au premier plan, pas de menu) ; look : souris capturée. */
   setInput(keys, look) {
     this.keysEnabled = keys; this.lookEnabled = look;
-    if (!keys) { this.keys.clear(); this.closeWheel(false); }
+    if (!keys) { this.keys.clear();this.sprintOn=false; this.closeWheel(false); }
   }
 
   // ---------------- Roue d'emotes ----------------

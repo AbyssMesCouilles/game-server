@@ -1211,7 +1211,23 @@ export class Character {
   /** Inspection de l'arme en main (2,6 s). */
   inspect() { this.inspectT = 0; }
   parryPose() { this.parryT = 0; }
-  recoil() { this.recoilT = 0; if (this.held2) { this.recoilL = this.dualSide; this.dualSide = 1 - this.dualSide; } if (WDEF[this.weapon]?.anim === "raise") this.raiseT = 0; }
+  recoil() { this.recoilT = 0; if (this.held2) { this.recoilL = this.dualSide; this.dualSide = 1 - this.dualSide; } if (WDEF[this.weapon]?.anim === "raise") this.raiseT = 0;
+    if(!WDEF[this.weapon]?.auto || !this.held)return;
+    this.heat=Math.min(1,(this.heat||0)+.078);
+    if(this.heat<=.45||this.tips?.length)return;
+    this.tipGeo??=new THREE.CylinderGeometry(.017,.021,.09,8).rotateX(Math.PI/2);
+    this.tipMat??=new THREE.MeshBasicMaterial({color:0xff3708,transparent:true,depthWrite:false});
+    this.tipMat.opacity=.1;this.tips=[];
+    for(const gun of [this.held,this.held2])if(gun?.userData.muzzle){
+      const tip=new THREE.Mesh(this.tipGeo,this.tipMat);
+      tip.position.copy(gun.userData.muzzle);tip.position.z-=.047;
+      gun.add(tip);this.tips.push(tip);
+    }
+  }
+  coolBarrel(){
+    this.heat=0;
+    if(this.tips){for(const tip of this.tips)tip.removeFromParent();this.tips=null;}
+  }
   /** Gilet pare-balles visible quand le bouclier n'est pas vide. */
   setVest(on, confirmed) {
     if (confirmed !== undefined) this.vestConfirmed = !!confirmed;
@@ -1279,6 +1295,7 @@ export class Character {
     const key = this.weapon + "|" + this.weaponMods.join(",") + "|" + (this.coat || "");
     if (key !== this.heldKey) {
       this.heldKey = key;
+      this.coolBarrel();
       if (this.held) this.held.removeFromParent();
       if (this.held2) { this.held2.removeFromParent(); this.held2 = null; }
       const D = WDEF[this.weapon];
@@ -1379,6 +1396,13 @@ export class Character {
 
   // ---------- Mise à jour ----------
   update(dt, speed = 0) {
+    if(this.heat>0){
+      this.heat=Math.max(0,this.heat-.28*dt);
+      if(this.tips){
+        this.tipMat.opacity=Math.max(0,(this.heat-.4)*1.55);
+        if(this.heat<=.4)this.coolBarrel();
+      }
+    }
     if (this.skateFlipT > 0 && this.skateBoard) { this.skateFlipT -= dt; const k = 1 - Math.max(0, this.skateFlipT) / 0.45; this.skateBoard.rotation.z = k * Math.PI * 2; this.skateBoard.position.y = Math.sin(k * Math.PI) * 0.22; if (this.skateFlipT <= 0) { this.skateBoard.rotation.z = 0; this.skateBoard.position.y = 0; } }
     if (this.skating) speed = 0; // sur la planche : les jambes ne courent pas
     this.updateUmbrella(dt);
@@ -2176,6 +2200,7 @@ export class Character {
   }
 
   dispose() { this.fused?.material.dispose(); releaseSkinTextures(this.pattern); this.pattern = null; this.cancelEmote(); this.root.traverse(o => { if (o.isSkinnedMesh) o.skeleton?.dispose(); }); // texture des os (une par personnage : fuite avant)
+    this.coolBarrel();this.tipGeo?.dispose();this.tipMat?.dispose();
     if (this.model) { for (const m of this.model.meshes) if (!m.geometry.userData.shared) m.geometry.dispose(); for (const m of this.model.materials) m.dispose(); } this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); this.itemCache.clear();
     // accessoires, sac, barre de traction : géométries propres à ce personnage (fuite de mémoire avant)
     for (const a of [...(this.accessories || []), this.bag, this.pullBar]) { if (!a) continue; a.removeFromParent(); a.traverse(o => { o.geometry?.dispose(); if (o.material && !o.material.userData?.shared) o.material.dispose?.(); }); }
