@@ -1,5 +1,6 @@
 // Éléments d'interface : toasts, paramètres, liste d'amis.
-import { settings, saveSettings, ACTIONS, DEFAULT_BINDS, QUALITY, FPS_CAPS, keyLabel, GFX, LEVELS, gfxLevel, levelFor as lvlOf, AA, aaOf, aaAdvice, compactOn } from "./settings.js";
+import { DYN } from "./dynres.js";
+import { settings, saveSettings, ACTIONS, DEFAULT_BINDS, QUALITY, FPS_CAPS, keyLabel, GFX, LEVELS, gfxLevel, levelFor as lvlOf, AA, aaOf, aaAdvice, compactOn, aaRatios, renderRatio, RESOLUTIONS } from "./settings.js";
 import S from "../../shared/stats.js";
 import { isDesktop, gpu, GPU_APIS } from "./platform.js";
 import { audio } from "./audio.js";
@@ -53,6 +54,7 @@ function gfxClick(t) {
     if (!draft) return true;
     const keys = Object.keys(draft); Object.assign(settings, draft); draft = null;
     for (const k of keys) saveSettings(k); // tout est déjà en place : chaque notification applique l'état final
+    setTimeout(renderGfxSide, 250); // les réglages prennent effet à l'image suivante
     renderSettings(); audio.play("click"); toast("Paramètres graphiques appliqués.", "info", { timeout: 2500 }); return true;
   }
   if (t.id === "gfxCancel") { draft = null; renderSettings(); audio.play("back"); return true; }
@@ -63,7 +65,7 @@ function gfxClick(t) {
   else if (p?.dataset.aa === "mode") stage(G.perfMode ? "aaPerf" : "aaMode", t.dataset.v);
   else if (p?.dataset.aa) stage("aaLevel", { ...(G.aaLevel || {}), [p.dataset.aa]: t.dataset.v });
   else if (p?.dataset.key === "quality") { stage("quality", t.dataset.v); stage("gfx", null); }
-  else if (p?.classList.contains("seg")) { const k = p.dataset.key; stage(k, ["fpsCap", "lobbyFps"].includes(k) ? Number(t.dataset.v) : t.dataset.v); }
+  else if (p?.classList.contains("seg")) { const k = p.dataset.key; stage(k, ["fpsCap", "lobbyFps", "resolution"].includes(k) ? Number(t.dataset.v) : t.dataset.v); }
   else if (t.classList.contains("toggle")) { const k = t.dataset.key;
     if (k === "ultraPerf" && !G.ultraPerf) stage("perfMode", true);
     if (k === "perfMode" && G.perfMode) stage("ultraPerf", false);
@@ -92,13 +94,20 @@ function renderSettings() {
   const sec = t => `<h4 class="set-title">${t}</h4>`;
   const fxSeg = (key, label, note, opts, def = "high") => `<div class="set-row"><label>${label} <span class="note">${note}</span></label><div class="seg small" data-key="${key}">${opts.map(([v, l]) => `<button data-v="${v}" class="${(G[key] || def) === v ? "on" : ""}">${l}</button>`).join("")}</div></div>`;
   const custom = G.gfx && Object.keys(GFX).some(k => G.gfx[k] && G.gfx[k] !== G.quality);
-  $("stab-graphics").innerHTML = `<div class="gfx-layout"><div id="gfxList" class="gfx-list">` + sec("Préréglage") +
+  // résolution réellement calculée avec ces réglages (la fenêtre ne change jamais de taille)
+  const RR = aaRatios(G, innerWidth, innerHeight, devicePixelRatio), k3 = RR.out * RR.scene, native = Math.round(innerHeight * devicePixelRatio), lines = Math.round(innerHeight * renderRatio({ ...G, renderScale: 100 }, innerWidth, innerHeight, devicePixelRatio));
+  const wanted = G.resolution || lines, resNote = `image calculée en ${Math.floor(innerWidth * k3)} × ${Math.floor(innerHeight * k3)}${G.perfMode ? " (limitée par le mode performance)" : G.resolution > native ? ", plus que ton écran : très lourd" : ""}. La fenêtre garde sa taille`;
+  const resList = RESOLUTIONS.some(r => r[0] === native) ? RESOLUTIONS : [...RESOLUTIONS, [native, "Écran"]];
+  $("stab-graphics").innerHTML = `<div class="gfx-layout"><div id="gfxList" class="gfx-list">` + sec("Résolution") +
+    `<div class="set-row"><label>Résolution du jeu <span class="note">${resNote}</span></label><div class="seg" data-key="resolution">${resList.map(([v, l]) => `<button data-v="${v}" class="${wanted === v ? "on" : ""}">${l}</button>`).join("")}</div></div>` +
+    tog("dynRes", "Résolution dynamique", "baisse un peu la résolution quand les FPS chutent", G.dynRes !== false) +
+    (G.dynRes !== false ? fxSeg("dynLevel", "Agressivité de la résolution dynamique", (d => `sous ${d.fps} FPS pendant ${String(d.wait / 1000).replace(".", ",")} s, jusqu'à ${Math.round(d.min * 100)} % de la résolution`)(DYN[G.dynLevel] || DYN.medium), Object.entries(DYN).map(([k, d]) => [k, d.label]), "medium") : "") +
+    sec("Préréglage") +
     `<div class="set-row"><label>Qualité générale <span class="note">${G.perfMode ? "le mode performance passe tout au minimum" : custom ? "personnalisée : un réglage ci-dessous diffère" : "règle tout d'un coup"}</span></label><div class="seg" data-key="quality">${Object.entries(QUALITY).map(([k, q]) => `<button data-v="${k}" class="${G.quality === k && !custom ? "on" : ""}">${q.label}</button>`).join("")}${custom ? `<button class="on" disabled>Perso</button>` : ""}</div></div>` +
     tog("perfMode", "Mode performance", "petits PC : moins d'effets, même visibilité") +
     tog("ultraPerf", "Ultra performance", "3D limitée à 960 × 540, couleurs unies, explosions minimales, ni débris ni papiers, animations moins fluides", G.perfMode && G.ultraPerf) +
     sec("Affichage") +
-    tog("dynRes", "Résolution dynamique", "baisse un peu la résolution quand les FPS chutent", G.dynRes !== false) +
-    slider("renderScale", "Résolution de rendu", 50, 100, "%", G) +
+    slider("renderScale", "Échelle de rendu (% de la résolution)", 50, 100, "%", G) +
     `<div class="set-row"><label>FPS dans le lobby <span class="note">menus : moins d'images = moins de chauffe</span></label><div class="seg" data-key="lobbyFps">${[[30, "30"], [60, "60"], [0, "Illimité"]].map(([v, l]) => `<button data-v="${v}" class="${(G.lobbyFps ?? 60) === v ? "on" : ""}">${l}</button>`).join("")}</div></div>` +
     `<div class="set-row"><label>Limite de FPS <span class="note">en partie</span></label><div class="seg" data-key="fpsCap">${FPS_CAPS.map(v => `<button data-v="${v}" class="${G.fpsCap === v ? "on" : ""}">${v || "∞"}</button>`).join("")}</div></div>` +
     `<div class="set-row"><label>Synchro verticale (VSync)${isDesktop ? "" : '<span class="note">version PC uniquement</span>'}</label>${isDesktop
@@ -112,7 +121,7 @@ function renderSettings() {
     tog("lowLat", "Faible latence", "quand la carte graphique est à fond : elle ne prend jamais d'avance, la souris répond plus vite (quelques FPS en moins)", !!G.lowLat) +
     tog("sunFlare", "Reflet du soleil", G.perfMode ? "coupé en mode performance" : "éclat et taches de bokeh quand tu regardes le soleil", G.sunFlare !== false && !G.perfMode) +
     sec("Qualité détaillée") +
-    Object.entries(GFX).map(([k, g]) => `<div class="set-row"><label>${g.label}${g.note ? ` <span class="note">${g.note}</span>` : ""}</label><div class="seg small" data-gfx="${k}">${(g.off ? [["off", g.off === true ? "Désactivé" : g.off], ...LEVELS] : LEVELS).map(([v, l]) => `<button data-v="${v}" class="${lvlOf(G, k) === v ? "on" : ""}" ${G.perfMode && !(k === "effects" && (v === "off" || v === "low")) ? "disabled" : ""}>${l}</button>`).join("")}</div></div>`).join("") +
+    Object.entries(GFX).filter(([k]) => k !== "res" || !G.resolution).map(([k, g]) => `<div class="set-row"><label>${g.label}${g.note ? ` <span class="note">${g.note}</span>` : ""}</label><div class="seg small" data-gfx="${k}">${(g.off ? [["off", g.off === true ? "Désactivé" : g.off], ...LEVELS] : LEVELS).map(([v, l]) => `<button data-v="${v}" class="${lvlOf(G, k) === v ? "on" : ""}" ${G.perfMode && !(k === "effects" && (v === "off" || v === "low")) ? "disabled" : ""}>${l}</button>`).join("")}</div></div>`).join("") +
     // effets avancés (PC puissant) : l'interrupteur débloque leurs réglages
     sec("Effets avancés") + (G.perfMode ? '<div class="set-row"><label>En pause en mode performance. Tes réglages sont conservés.</label></div>' : tog("fxOn", "Effets avancés", "PC puissant : relief et lumières plus réalistes, plus lourd")) +
     (G.fxOn && !G.perfMode ? fxSeg("fxAo", "Occlusion ambiante", "ombre de contact : coins, dessous des objets, entre les personnages", [["off", "Désactivée"], ["low", "Basse"], ["medium", "Moyenne"], ["high", "Haute"], ["ultra", "Ultra"]], "medium") +

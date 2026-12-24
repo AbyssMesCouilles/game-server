@@ -37,6 +37,7 @@ import { LOADINGS, loadingArt, hasScene } from "./loadscreens.js";
 import { compileOffscreen, warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
 import { aa } from "./aa.js";
+import { DynRes } from "./dynres.js";
 import { startWebGPU, hideWebGPU, setWebGPUSmooth } from "./renderPath.js";
 import { setPlainShading, setTextureLevel } from "./plain.js";
 import { setGfxProvider, gpuClock } from "./gfxpanel.js";
@@ -69,7 +70,7 @@ const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeigh
 const viewport = new THREE.Vector2();
 setGfxProvider({ renderer, scene: () => state === "game" ? game?.scene : lobby?.scene }); // paramètres : mémoire vidéo, temps GPU
 let skinsAt = ""; // définition et rendu des tenues en place
-let dynScale = 1, dynSlow = 0, dynFast = 0; // résolution dynamique : baisse un peu quand les images ralentissent, remonte ensuite
+const dynRes = new DynRes(); // résolution dynamique : baisse un peu quand les images ralentissent, remonte ensuite
 function applyUiAnim() { document.body.classList.toggle("no-anim", settings.uiAnim === false); }
 applyUiAnim(); onSettingsChange(k => { if (k === "uiAnim") applyUiAnim(); });
 // Changer la taille du canevas l'efface. Fait hors d'une image, l'écran restait noir jusqu'au dessin suivant : les
@@ -92,7 +93,7 @@ function applyGraphics() {
   setWorldDetail(detailOn); game?.world.setDetail?.(detailOn);
   game?.setGraphics();
   // FSR : l'écran garde sa définition, seule la 3D est réduite (la résolution dynamique aussi)
-  const mode = aaOf(settings), R = aaRatios(settings, innerWidth, innerHeight, devicePixelRatio), dyn = settings.dynRes === false ? 1 : dynScale, fsr = mode.mode === "fsr";
+  const mode = aaOf(settings), R = aaRatios(settings, innerWidth, innerHeight, devicePixelRatio), dyn = settings.dynRes === false ? 1 : dynRes.scale, fsr = mode.mode === "fsr";
   const ratio = R.out * (fsr ? 1 : dyn);
   renderer.getSize(viewport);
   if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
@@ -135,7 +136,7 @@ function applyGraphics() {
 }
 addEventListener("resize", requestGraphics);
 onSettingsChange(k => {
-  if (k === "dynRes" || k === "fpsCap" || k === "lobbyFps") { dynScale = 1; dynSlow = dynFast = 0; } // nouveau plafond : on repart de la pleine résolution, sans oscillation
+  if (["dynRes", "dynLevel", "resolution", "quality", "fpsCap", "lobbyFps"].includes(k)) dynRes.reset(); // nouveau plafond : on repart de la pleine résolution, sans oscillation
   if (k === "fullscreenSync") return;
   if (["showFps", "showLow", "fpsRefresh", "showPing", "showFrameTime"].includes(k)) {
     show("perf", settings.showFps || settings.showLow || settings.showPing || settings.showFrameTime);
@@ -152,7 +153,7 @@ onSettingsChange(k => {
     chooseGpu(settings.gfxApi).then(() => toast(`Moteur graphique : ${label} au prochain lancement.`, "info", { timeout: 10000, actions: [{ label: "Redémarrer", cls: "accent", onClick: () => window.__TAURI__?.core?.invoke?.("restart_app") }] })).catch(e => toast("Moteur graphique : " + e, "error"));
   }
   if (k === "fullscreen") setFullscreen(settings.fullscreen);
-  if (!k || ["gfx","quality","dynRes","renderScale","perfMode","ultraPerf","aa","aaMode","aaPerf","aaLevel","sunFlare","lowLat","fpsCap","lobbyFps"].includes(k) || k.startsWith("fx")) requestGraphics();
+  if (!k || ["gfx","quality","dynRes","dynLevel","resolution","renderScale","perfMode","ultraPerf","aa","aaMode","aaPerf","aaLevel","sunFlare","lowLat","fpsCap","lobbyFps"].includes(k) || k.startsWith("fx")) requestGraphics();
   if (k === "binds") game?.renderHints();
   if (k === "slotPrefs") try { game?.room.send("inv:prefs", settings.slotPrefs || {}); } catch {} // emplacements préférés pris en compte tout de suite
 });
@@ -2608,15 +2609,8 @@ function loop(now) {
   }
   gpuPace.end();
   const capNow = currentCap();
-  // résolution dynamique (en partie seulement) : vise ~60 images/s minimum sans toucher au reste des réglages
-  if (state === "game" && settings.dynRes !== false) {
-    // repère = le plafond choisi (ou 60 images/s) : une image de 33 ms avec un plafond à 30 est normale, pas un ralentissement
-    // (avant : seuils fixes 19 / 11 ms → avec un plafond la résolution montait/descendait sans arrêt = saccades pendant ~20 s)
-    const tgt = 1000 / (capNow ? Math.min(capNow, 240) : 60);
-    if (frameMs > Math.max(19, tgt * 1.35)) { dynSlow += frameMs; dynFast = 0; } else if (frameMs < tgt * 1.08 && frameMs < 15) { dynFast += frameMs; dynSlow = Math.max(0, dynSlow - frameMs); }
-    if (dynSlow > 1500 && dynScale > 0.6) { dynScale = Math.max(0.6, dynScale - 0.1); dynSlow = 0; requestGraphics(); }
-    else if (dynFast > 4000 && dynScale < 1) { dynScale = Math.min(1, dynScale + 0.1); dynFast = 0; requestGraphics(); }
-  }
+  // résolution dynamique (en partie seulement), voir dynres.js
+  if (state === "game" && settings.dynRes !== false && !game?.compiling && dynRes.step(frameMs, capNow, settings.dynLevel)) requestGraphics();
   // Statistiques : FPS, ping, frame time (moyen et pire image)
   if (statScene !== game || statCap !== capNow || document.hidden || !winFocused) {
     statScene = game; statCap = capNow; lowWin.clear(); statN = statT = ftSum = ftMax = cpuSum = 0;

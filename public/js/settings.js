@@ -79,7 +79,16 @@ export function valueFor(v, k) {
   return level === "off" ? 0 : GFX[k].v[level] ?? GFX[k].v.high;
 }
 export const gfx = k => valueFor(settings, k);
+/** Résolutions du jeu (lignes) : la fenêtre ne change pas, l'image calculée est étirée dessus en gardant ses proportions. */
+export const RESOLUTIONS = [[720, "720p"], [900, "900p"], [1080, "1080p"], [1260, "1260p"], [1440, "2K"]];
 export function renderRatio(v, width, height, dpr) {
+  // Résolution choisie : exactement celle-là, quelle que soit la qualité. Les modes performance ne la dépassent pas non plus.
+  if (v.resolution) {
+    const ratio = v.resolution / height * (v.renderScale ?? 100) / 100 * (1 + 1e-9);
+    if (!v.perfMode) return ratio;
+    const perf = Math.min(ratio, Math.min(dpr, .6) * (v.renderScale ?? 100) / 100);
+    return v.ultraPerf ? Math.min(perf, 960 / width, 540 / height) : perf;
+  }
   const res = v.perfMode ? .6 : valueFor(v, "res");
   const ratio = (res > 1 ? res : Math.min(dpr, res)) * (v.renderScale ?? 100) / 100;
   return v.perfMode && v.ultraPerf ? Math.min(ratio, 960 / width, 540 / height) : ratio;
@@ -103,7 +112,7 @@ const DEFAULTS = {
   fullscreen: isDesktop, quality: "high", renderScale: 100, fov: 75, sensitivity: 50, aimSensitivity: 60, scopeSensitivity: 45, sprintMode: "hold", crouchMode: "hold", showFps: false, fpsRefresh: 500, showLow: false, showPing: false, showFrameTime: false, cameraShake: 100, fpsCap: 0, vsync: true,
   gfx: null, // niveaux détaillés (null = suivent le préréglage)
   aaMode: null, aaPerf: "off", aaLevel: {}, // anticrénelage : voir AA
-  perfMode: false, ultraPerf: false, muteUnfocused: true, heartbeat: true, dynRes: true, soundViz: false, hrtf: false, acoustics: true, announcer: true, jingles: true, carAlarms: true, mapEvents: true, chat: true,
+  perfMode: false, ultraPerf: false, muteUnfocused: true, heartbeat: true, resolution: null, dynRes: true, dynLevel: "medium", soundViz: false, hrtf: false, acoustics: true, announcer: true, jingles: true, carAlarms: true, mapEvents: true, chat: true,
   volMaster: 80, volSfx: 80, volMusic: 50,
   binds: { ...DEFAULT_BINDS },
   slotPrefs: {}, // catégorie d'arme -> emplacement réservé (0..4)

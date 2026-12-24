@@ -8,6 +8,8 @@
       "icon": "🎛️",
       "intro": "Presque tous les réglages graphiques s'appliquent maintenant tout de suite, même en pleine partie.",
       "items": [
+        "Résolution du jeu au choix, tout en haut des paramètres graphiques : 720p, 900p, 1080p, 1260p ou 2K. La fenêtre garde sa taille, et la mémoire vidéo baisse vraiment.",
+        "Résolution dynamique réglable : Douce, Moyenne, Forte ou Extrême. Plus elle est agressive, plus la résolution baisse tôt. Si la baisser n'aide pas, le jeu rend la netteté.",
         "Anticrénelage au choix : FXAA, SMAA, MSAA, FSR 1 ou SSAA, avec une intensité pour chacun. Une étoile montre celui conseillé pour tes réglages.",
         "Nouveau réglage Textures pour le décor et les personnages, de Couleurs unies à Ultra.",
         "Effets et particules peuvent être complètement désactivés. Les fumigènes, le feu, l'acide et les tirs restent visibles.",

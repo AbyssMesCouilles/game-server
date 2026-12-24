@@ -48,7 +48,7 @@ export function vramParts(v) {
   return {
     screen: out * 12 + (fx ? 0 : px * aa * 8) + (A.mode === "smaa" ? px * 20 : A.mode === "fxaa" ? px * 8 : A.mode === "fsr" ? px * 4 + out * 4 : 0),
     fx: fx ? px * ((compactOn(v) ? 8 : 12) * (aa ? aa + 1 : 1) + (on("fxAo") || on("fxShadows") ? 16 * scale : 0) + (on("fxRefl") ? 16 * scale : 0) + (on("fxBloom") || v.fxFlare !== false ? 4/3 : 0) + (v.fxFlare !== false ? .25 : 0) + (v.fxRays !== false ? .25 : 0)) : 0,
-    shadows: sh * sh * 16, // cartes de profondeur et couleur, décor fixe et personnages
+    shadows: sh * sh * 6, // deux cartes (décor fixe, personnages) : profondeur 16 bits et couleur 8 bits
     skins: 28 * tex * tex * 4 * 4 / 3,
     detail: advanced(v) && v.fxDetail ? 9 * MB : 0, // ~40 000 feuilles (matrices, couleurs) + jantes
   };
