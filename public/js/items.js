@@ -394,6 +394,22 @@ const BUILDERS = {
     part(g, "nm.gem", () => new THREE.OctahedronGeometry(0.012), m.glowRed, 0, 0.05, 0.11);
     return { muzzle: [0, 0.07, 0.41], top: [0, 0.09, 0.12] };
   },
+  dualuzi(g, m) { // au sol et dans les fiches : deux Uzi croisés (en main, le personnage en tient un dans chaque main)
+    for (const s of [-1, 1]) { const h = new THREE.Group(); BUILDERS.uzi(h, m); for (const o of [...h.children]) o.name = ""; h.position.set(s * 0.07, 0, 0); h.rotation.set(0, s * 0.34, 0); g.add(h); }
+    return { muzzle: [0.1, 0.055, 0.22], top: [0, 0.09, 0.05] };
+  },
+  pulse(g, m) {
+    part(g, "pu.grip", () => B(0.034, 0.1, 0.045), m.poly, 0, -0.015, 0, -0.2);
+    part(g, "pu.body", () => B(0.085, 0.11, 0.3), m.white, 0, 0.075, 0.06);
+    part(g, "pu.stock", () => B(0.05, 0.085, 0.2), m.poly, 0, 0.05, -0.18);
+    part(g, "pu.core", () => CY(0.04, 0.16, 18), m.shockBlue, 0, 0.08, 0.27);
+    part(g, "pu.horn", () => CY(0.115, 0.17, 26, 0.045), m.metal, 0, 0.08, 0.46);
+    part(g, "pu.lens", () => CY(0.085, 0.012, 24), m.shockBlue, 0, 0.08, 0.525);
+    for (const [k, z] of [[0, 0.215], [1, 0.27], [2, 0.325]]) part(g, "pu.ring" + k, () => new THREE.TorusGeometry(0.054, 0.009, 8, 24), m.steel, 0, 0.08, z);
+    part(g, "pu.mag", () => CY(0.03, 0.13, 14).rotateX(Math.PI / 2), m.shockBlue, 0, -0.03, 0.13, 0, "mag");
+    part(g, "pu.under", () => B(0.045, 0.04, 0.17), m.poly, 0, 0.005, 0.27);
+    return { muzzle: [0, 0.08, 0.56], fore: 0.27 };
+  },
   uzi(g, m) {
     part(g, "uz.grip", () => B(0.032, 0.12, 0.045), m.poly, 0, -0.02, 0.0, -0.1);
     part(g, "uz.body", () => B(0.045, 0.06, 0.22), m.metal, 0, 0.055, 0.06);
@@ -463,6 +479,14 @@ const BUILDERS = {
   steroids(g, m) { part(g, "st.body", () => CY(0.017, 0.13, 10).rotateX(Math.PI / 2), m.glass, 0, 0, 0); part(g, "st.liq", () => CY(0.014, 0.1, 10).rotateX(Math.PI / 2), m.roidLiquid, 0, -0.01, 0);
     part(g, "st.plunger", () => CY(0.005, 0.06, 6).rotateX(Math.PI / 2), m.steel, 0, -0.09, 0); part(g, "st.thumb", () => CY(0.02, 0.006, 10).rotateX(Math.PI / 2), m.poly, 0, -0.12, 0); part(g, "st.needle", () => CY(0.0015, 0.04, 4).rotateX(Math.PI / 2), m.steel, 0, 0.085, 0); return {}; },
   // C4 : pain d'explosif avec détonateur
+  // tas de boulons (ferraille lâchée pour un coéquipier)
+  scrap(g, m) {
+    for (const [i, [x, y, z, r, a]] of [[-0.05, 0, 0.02, 0.4, 0.3], [0.05, 0.005, -0.02, 1.1, -0.4], [0, 0.045, 0.01, 0.2, 1.2], [-0.02, 0, -0.07, 0.9, 0.8], [0.04, 0, 0.07, 0.1, -1]].entries()) {
+      const b = new THREE.Group(); part(b, "bo.head", () => new THREE.CylinderGeometry(0.03, 0.03, 0.02, 6), i % 2 ? m.steel : m.gold, 0, 0.03, 0); part(b, "bo.rod", () => new THREE.CylinderGeometry(0.013, 0.013, 0.07, 8), m.steel, 0, -0.01, 0);
+      b.position.set(x, y, z); b.rotation.set(1.3 + a * 0.3, r * 3, a); g.add(b);
+    }
+    return {};
+  },
   c4(g, m) { part(g, "c4.block", () => B(0.07, 0.04, 0.12), m.c4, 0, 0, 0.02); part(g, "c4.tape", () => B(0.075, 0.042, 0.02), m.poly, 0, 0, 0.02); part(g, "c4.box", () => B(0.03, 0.02, 0.04), m.poly, 0, 0.03, 0.0); part(g, "c4.led", () => new THREE.SphereGeometry(0.006, 6, 4), m.glowRed, 0.01, 0.043, 0.0); return { muzzle: [0, 0, 0.08] }; },
   // arc de l'archer pourri : bois noirci, os aux extrémités, corde en tendon
   zbow(g, m) {
@@ -687,7 +711,7 @@ export function itemIcon(kind) {
   const map = { pistol: SVG.pistol, pistol_sil: SVG.pistol, revolver: SVG.pistol, charge: SVG.pistol, smg: SVG.smg, smg_sil: SVG.smg, ar: SVG.rifle, ak: SVG.rifle,
     lmg: SVG.rifle, ricochet: SVG.rifle, shotgun: SVG.shotgun, tacshotgun: SVG.shotgun, sniper_tac: SVG.sniper, sniper_heavy: SVG.sniper, rpg: SVG.rpg,
     flamethrower: "🔥", dmr: SVG.sniper, burst: SVG.rifle, doublebarrel: SVG.shotgun, crossbow: "🏹", axe: "🪓", machete: "🗡️", grenadelauncher: SVG.rpg, chicken: "🐔", sausage: "🌭", pillow: "🛏️", knife: "🔪", bat: "🏏", baton: "⚡", pan: "🍳", grenade: "💣", bandage: "🩹", kit: "➕", fists: "✊",
-    nanmidas: '<svg viewBox="0 0 40 24"><path d="M2 6h36v5H16l-2 10H8l2-10H2z" fill="#e0b040"/></svg>', uzi: SVG.smg, minigun: SVG.rifle,
+    nanmidas: '<svg viewBox="0 0 40 24"><path d="M2 6h36v5H16l-2 10H8l2-10H2z" fill="#e0b040"/></svg>', uzi: SVG.smg, dualuzi: '<svg viewBox="0 0 48 34"><path d="M8 2h30v7h6v3h-6v8h-5v-8H20l-2 6h-6l2-6H8z" fill="currentColor" opacity=".55"/><path d="M2 14h30v7h6v3h-6v9h-5v-9H14l-2 6H6l2-6H2z" fill="currentColor"/></svg>', pulse: '<svg viewBox="0 0 64 28"><path d="M2 10h10l2-3h18v3h6l8-6v20l-8-6h-6v2h-8l-2 7h-6l2-7h-6l-3 3H2z" fill="currentColor"/><path d="M51 7q5 7 0 14M57 4q8 10 0 20" fill="none" stroke="#6fc4ff" stroke-width="2.6" stroke-linecap="round"/></svg>', minigun: SVG.rifle,
     deagle: SVG.pistol, autopistol: SVG.pistol, derringer: SVG.pistol, flaregun: "🧨", pdw: SVG.smg, vector: SVG.smg, bullpup: SVG.rifle, battlerifle: SVG.rifle, carbine: SVG.sniper,
     lever: SVG.sniper, autoshotgun: SVG.shotgun, sawedoff: SVG.shotgun, semisniper: SVG.sniper, antimat: SVG.sniper, hmg: SVG.rifle, musket: SVG.sniper, railgun: SVG.rifle,
     snowball: "❄️", slingshot: "🪃", katana: "⚔️", sledge: "🔨", guitar: "🎸", shovel: "⛏️", molotov: "🍶",

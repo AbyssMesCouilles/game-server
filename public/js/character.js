@@ -30,7 +30,7 @@ export async function loadCharacterAssets(onProgress) {
 }
 
 // ---------- Skins : motif, matière et accessoires (skins.js) ----------
-import { SKINS, SKIN_BY_ID, skinTextures, releaseSkinTextures, setSkinBudget, skinSwatch, buildAccessory, buildModel, buildBackpack, baseSkinId, skinStyleOf } from "./skins.js";
+import { SKINS, SKIN_BY_ID, skinTextures, releaseSkinTextures, setSkinBudget, skinSwatch, buildAccessory, buildModel, buildEvo, buildBackpack, baseSkinId, skinStyleOf, SKIN_STYLES } from "./skins.js";
 export { SKINS, skinSwatch };
 let skinSize = 512;
 export function setSkinSize(size) { skinSize = size; setSkinBudget(size); }
@@ -1083,9 +1083,13 @@ export class Character {
       m.color.copy(r.color); m.emissive.copy(r.emissive);
     }
     this.styleFx = style === "holo" || style === "glitch" ? style : null;
+    // style évolutif : armure ajoutée par-dessus la tenue (formes et matières partagées : rien à libérer)
+    for (const m of this.evoMeshes || []) m.removeFromParent();
+    const evo = SKIN_STYLES.find(x => x.id === style)?.evo;
+    this.evoMeshes = evo && this.bones?.Hips ? buildEvo(evo, s, this.bones) : null;
     // accessoires : chapeaux, casques, sac… (purement visuels : la hitbox ne change pas)
     for (const a of this.accessories || []) a.removeFromParent();
-    this.accessories = (s.acc || []).map(n => { const g = buildAccessory(n, s); this.root.add(g); return g; });
+    this.accessories = (s.acc || []).map(n => { const g = buildAccessory(n, s); if (s.accUp) for (const c of g.children) c.position.y += s.accUp; this.root.add(g); return g; });
   }
   /** Visage (skins qui en ont un) : expression de l'emote en cours ou du soin, clignements. Hors emote en partie, rien
    *  n'est calculé (visage neutre, aucun coût) ; au salon (perso.blinks), les yeux clignent naturellement. */
@@ -1180,7 +1184,7 @@ export class Character {
   /** Inspection de l'arme en main (2,6 s). */
   inspect() { this.inspectT = 0; }
   parryPose() { this.parryT = 0; }
-  recoil() { this.recoilT = 0; if (WDEF[this.weapon]?.anim === "raise") this.raiseT = 0; }
+  recoil() { this.recoilT = 0; if (this.held2) { this.recoilL = this.dualSide; this.dualSide = 1 - this.dualSide; } if (WDEF[this.weapon]?.anim === "raise") this.raiseT = 0; }
   /** Gilet pare-balles visible quand le bouclier n'est pas vide. */
   setVest(on, confirmed) {
     if (confirmed !== undefined) this.vestConfirmed = !!confirmed;
@@ -1249,12 +1253,17 @@ export class Character {
     if (key !== this.heldKey) {
       this.heldKey = key;
       if (this.held) this.held.removeFromParent();
+      if (this.held2) { this.held2.removeFromParent(); this.held2 = null; }
       const D = WDEF[this.weapon];
       let it = null;
       if (D && D.hold && D.hold !== "none" && D.hold !== "heal") {
         it = this.itemCache.get(key);
-        if (!it) { it = makeItem(this.weapon, this.weaponMods, D.cat === "heal" || D.arch === "throw" ? null : this.coat); this.itemCache.set(key, it); }
+        if (!it) { it = makeItem(D.dual || this.weapon, this.weaponMods, D.cat === "heal" || D.arch === "throw" ? null : this.coat); this.itemCache.set(key, it); }
         this.root.add(it);
+        if (D.dual) { // une arme dans chaque main (elles tirent chacune leur tour)
+          let l = this.itemCache.get(key + "|G"); if (!l) { l = makeItem(D.dual, this.weaponMods, this.coat); this.itemCache.set(key + "|G", l); }
+          this.held2 = l; this.dualSide = 0; this.root.add(l);
+        }
       }
       this.held = it;
       if (this.handMag) { this.handMag.removeFromParent(); this.handMag = null; }
@@ -1285,6 +1294,7 @@ export class Character {
   refreshHeld() {
     const hide = !!(this.ragdoll || this.overlay || this.healing || this.state === "climb" || this.state === "ladder" || this.isDown);
     if (this.held) this.held.visible = !hide && !this.hideHeld && !(this.throwT >= 0 && this.throwT > 0.26);
+    if (this.held2) this.held2.visible = !!this.held?.visible && !this.hostage;
     for (const k in this.healItems) this.healItems[k].visible = !this.ragdoll && k === this.healing;
   }
   /** Parapluie : déployé en grand devant soi quand on vise (umOpen, réglé par le jeu) ; il arrête les balles. Trop
@@ -1305,6 +1315,7 @@ export class Character {
   setLean(forward, roll) { this.leanTarget = forward; this.rollTarget = roll; }
   /** Position du bout du canon (monde) : d'où partent les balles. */
   muzzleWorld(out) {
+    if (this.dualSide && this.held2?.visible) { this.held2.updateMatrixWorld(true); return this.held2.localToWorld(out.copy(this.held2.userData.muzzle)); }
     if (this.held) { this.held.updateMatrixWorld(true); return this.held.localToWorld(out.copy(this.held.userData.muzzle)); }
     return this.bones?.RightHand ? this.bones.RightHand.getWorldPosition(out) : out.copy(this.root.position).setY(this.root.position.y + 1.4);
   }
@@ -1740,7 +1751,7 @@ export class Character {
     const it = this.held; if (!it || !it.visible) return;
     const D = WDEF[this.weapon] || {}, ud = it.userData, hold = D.hold || "1h";
     const melee = D.arch === "melee" || D.arch === "throw";
-    const sprint = this.state === "sprint" && !this.aiming;
+    const sprint = this.state === "sprint" && !this.aiming, dual = hold === "dual" && this.held2?.visible ? this.held2 : null;
     // repère du buste (entre les épaules)
     b.RightArm.getWorldPosition(hShR); b.LeftArm.getWorldPosition(hShL);
     hChest.addVectors(hShR, hShL).multiplyScalar(0.5);
@@ -1756,6 +1767,11 @@ export class Character {
       else if (sprint) { ox = 0.07; oy = -0.26; oz = 0.08; pitch = -0.6; yaw = 0.72; }
       else { ox = 0.07; oy = -0.19; oz = 0.15; pitch = -0.22 + ap * 0.35; yaw = 0.36; }
     } else if (hold === "bat") { ox = 0.15; oy = -0.12; oz = 0.12; pitch = 2.15; yaw = -0.25; }
+    else if (hold === "dual") {
+      if (this.aiming) { ox = 0.15; oy = -0.1; oz = 0.42; pitch = ap; aimFrame = true; }
+      else if (sprint) { ox = 0.24; oy = -0.42; oz = 0.16; pitch = -0.95; }
+      else { ox = 0.21; oy = -0.32; oz = 0.3; pitch = -0.2 + ap * 0.4; }
+    }
     else if (this.aiming && !melee) { ox = 0.035; oy = -0.08; oz = 0.41; pitch = ap; aimFrame = true; }
     else if (sprint) { ox = 0.2; oy = -0.46; oz = 0.13; pitch = -1.1; }
     else { ox = 0.21; oy = -0.4; oz = 0.24; pitch = melee ? (this.weapon === "pan" ? 0.45 : -0.05) : -0.45 + ap * 0.35; }
@@ -1791,7 +1807,7 @@ export class Character {
       ox = 0.24; oy = lerp(lerp(-0.4, -0.02, w), -0.25, rl2); oz = lerp(lerp(0.24, -0.16, w), 0.5, rl2); pitch = lerp(lerp(0, 1.2, w), -0.4, rl2); yaw = 0; aimFrame = false;
     }
     // recul
-    const rec = this.recoilT >= 0 ? Math.sin(Math.min(1, this.recoilT / 0.18) * Math.PI) : 0;
+    const rec0 = this.recoilT >= 0 ? Math.sin(Math.min(1, this.recoilT / 0.18) * Math.PI) : 0, recL = dual && this.recoilL ? rec0 : 0, rec = recL ? 0 : rec0; // deux armes : seule celle qui a tiré recule
     const heavy = D.cat === "shotgun" || D.cat === "sniper" || D.cat === "launcher";
     oz -= rec * (heavy ? 0.07 : 0.04); pitch += rec * (heavy ? 0.3 : 0.16);
     // Nan Midas : pose de duel, bras tendu ; au tir, le bras part vers le ciel puis redescend lentement
@@ -1811,7 +1827,8 @@ export class Character {
     }
     // rechargement : l'arme pivote sur le côté pendant que la main gauche travaille
     const rl = melee ? null : this.currentReload();
-    if (rl) {
+    if (rl && dual) { const sn = Math.sin(Math.min(1, rl.k) * Math.PI); roll = -0.45 * sn; pitch += 0.35 * sn; oy += 0.05 * sn; oz -= 0.05 * sn; }
+    else if (rl) {
       const sn = rl.mode === "pump" ? 0.4 : Math.sin(Math.min(1, rl.k) * Math.PI);
       roll = (rl.mode === "cylinder" ? -1.2 : rl.mode === "shell" || rl.mode === "pump" ? -0.75 : rl.mode === "single" ? -0.35 : 0.7) * (rl.mode === "shell" ? 1 : sn);
       const slap = Math.exp(-(((rl.k - 0.68) / 0.035) ** 2)); // chargeur claqué : l'arme sursaute
@@ -1835,6 +1852,12 @@ export class Character {
     it.updateMatrixWorld(true);
     hM2.extractRotation(it.matrixWorld); hGX.setFromMatrixColumn(hM2, 0); hGU.setFromMatrixColumn(hM2, 1); hGF.setFromMatrixColumn(hM2, 2);
     this.animateParts(it, rl);
+    if (dual) { // arme gauche : reflet de la droite par rapport au buste
+      hTmp.copy(hGrip).addScaledVector(hRight, -2 * ox).addScaledVector(hGF, -0.05 * recL); dual.position.copy(this.root.worldToLocal(hTmp));
+      dual.quaternion.copy(it.quaternion); if (roll) dual.quaternion.multiply(hQ2.setFromAxisAngle(hTmp.set(0, 0, 1), -2 * roll));
+      if (yaw) dual.quaternion.multiply(hQ2.setFromAxisAngle(hTmp.set(0, 1, 0), -2 * yaw)); if (recL) dual.quaternion.multiply(hQ2.setFromAxisAngle(hTmp.set(1, 0, 0), -0.16 * recL));
+      dual.updateMatrixWorld(true); this.animateParts(dual, rl);
+    }
     // main droite : sur la poignée (ou sur la culasse pendant le réarmement d'un sniper)
     const boltPhase = !!(rl && rl.mode === "single" && ud.bolt && (rl.k < 0.3 || rl.k > 0.7));
     if (boltPhase) ud.bolt.getWorldPosition(hPalm); else hPalm.copy(hGrip);
@@ -1843,6 +1866,11 @@ export class Character {
     this.gripHand("Right", hPalm, hF, hS, melee || hold === "bat" ? CURL.handle : boltPhase ? CURL.hold : CURL.grip, true);
     // main gauche : garde-main (deux mains), manche (batte), en coupe sous le pistolet en visée
     let lPalm = null, curlL = CURL.fore;
+    if (dual) { // main gauche sur la poignée de la seconde arme (elle ne lâche pas pendant le rechargement)
+      hM2.extractRotation(dual.matrixWorld); hGX.setFromMatrixColumn(hM2, 0); hGU.setFromMatrixColumn(hM2, 1); hGF.setFromMatrixColumn(hM2, 2);
+      hF.copy(hGX).multiplyScalar(-0.85).addScaledVector(hGF, 0.35).addScaledVector(hGU, -0.25).normalize(); hS.copy(hGU).multiplyScalar(-0.95).addScaledVector(hGF, -0.3).normalize();
+      this.gripHand("Left", dual.getWorldPosition(gP), hF, hS, CURL.grip, false); if (this.handMag) this.handMag.visible = false; return;
+    }
     if (hold === "2h" && ud.fore != null) { lPalm = it.localToWorld(gP.set(0, -0.04, ud.fore)); hF.copy(hGX).multiplyScalar(-0.75).addScaledVector(hGU, 0.6).normalize(); hS.copy(hGF).negate(); }
     else if (hold === "bat") { lPalm = it.localToWorld(gP.set(0, 0, -0.1)); hF.copy(hGX).multiplyScalar(-0.9).addScaledVector(hGU, -0.3).normalize(); hS.copy(hGF).negate(); curlL = CURL.handle; }
     else if (hold === "1h" && this.aiming && !melee) {

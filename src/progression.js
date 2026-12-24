@@ -42,7 +42,7 @@ function ensure(acc) {
   acc.coat ||= "none";
   for (const b of BAGS) if (b.free && !acc.unlocked.bags.includes(b.id)) acc.unlocked.bags.push(b.id); // sacs gratuits
   acc.bag ||= "none";
-  for (const free of ["default", "mannequin", "louis", "louis_chantier", "louis_pixlow", "louis_burger"]) if (!acc.unlocked.skins.includes(free)) acc.unlocked.skins.push(free); // deux skins gratuits
+  for (const free of ["default", "mannequin", "louis", "louis_chantier", "louis_pixlow", "louis_burger", "louis_noel"]) if (!acc.unlocked.skins.includes(free)) acc.unlocked.skins.push(free); // deux skins gratuits
   for (const e of BASE_EMOTES) if (!acc.unlocked.emotes.includes(e)) acc.unlocked.emotes.push(e);
   if (Array.isArray(acc.skins)) { for (const s of acc.skins) if (!acc.unlocked.skins.includes(s)) acc.unlocked.skins.push(s); delete acc.skins; }
   acc.mods ||= {};
@@ -52,6 +52,7 @@ function ensure(acc) {
   return acc;
 }
 
+const KILL_STYLES = require("../shared/styles.js").STYLES.filter(s => s.kills);
 const inc = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
 /** Donne une récompense (quête, passe de combat…) ; renvoie true si c'était nouveau. */
 function grant(acc, r) {
@@ -182,9 +183,9 @@ function refresh(acc, checks) {
       }
     }
   }
-  // variantes de style des skins possédés : 10 / 25 / 50 éliminations avec ce skin
-  if (!checks) for (const base of acc.unlocked.skins.filter(x => !x.includes("~"))) for (const [style, n] of [["ombre", 10], ["neon", 25], ["or", 50]]) {
-    const id = base + "~" + style; if (!acc.unlocked.skins.includes(id) && ((acc.stats.skinKills || {})[base] || 0) >= n) { acc.unlocked.skins.push(id); news.push({ type: "quest", id: "style_" + id, name: `Variante ${style === "or" ? "Or" : style === "neon" ? "Néon" : "Ombre"} débloquée`, reward: { type: "skin", id, name: "variante " + style } }); }
+  // styles des skins possédés, débloqués par les éliminations faites avec ce skin (seuils : shared/styles.js)
+  if (!checks) for (const base of acc.unlocked.skins.filter(x => !x.includes("~"))) for (const { id: style, name: label, kills: n } of KILL_STYLES) {
+    const id = base + "~" + style; if (!acc.unlocked.skins.includes(id) && ((acc.stats.skinKills || {})[base] || 0) >= n) { acc.unlocked.skins.push(id); news.push({ type: "quest", id: "style_" + id, name: `Style ${label} débloqué`, reward: { type: "skin", id, name: "style " + label } }); }
   }
   // quêtes
   for (const q of checks?.quests || PROG.quests || []) {

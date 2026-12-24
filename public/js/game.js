@@ -295,7 +295,8 @@ export class PlaygroundGame {
     });
     room.onMessage("pickup", m => {
       const at = this.v1.set(m.x, m.y + 0.5, m.z), D = S.def(m.kind);
-      if (m.sid === this.sid) { audio.play(D?.mag || D?.melee ? "equip" : "pickup"); audio.play("pickup"); if (D) this.notice(`${D.name} ${D.mag || D.melee ? `(${rarName(m.rar)}) ` : ""}ramassé`, rarColor(m.rar)); }
+      if (m.kind === "scrap") { if (m.sid === this.sid) { audio.play("pickup"); this.notice(`+${m.n} 🔩 ramassés`, "#ffc46a"); } else audio.play("pickup", this.spatial(at)); }
+      else if (m.sid === this.sid) { audio.play(D?.mag || D?.melee ? "equip" : "pickup"); audio.play("pickup"); if (D) this.notice(`${D.name} ${D.mag || D.melee ? `(${rarName(m.rar)}) ` : ""}ramassé`, rarColor(m.rar)); }
       else audio.play("pickup", this.spatial(at));
     });
     room.state.pickups.onAdd((pk, id) => {
@@ -646,7 +647,8 @@ export class PlaygroundGame {
     if (m.sid !== this.sid) {
       const r = this.remotes.get(m.sid), from = r && r.char.held ? r.char.muzzleWorld(new THREE.Vector3()) : o;
       r?.char.recoil();
-      if (!ricochet) for (let i = 0; i < m.ends.length; i++) {
+      if (D.arch === "pulse") { const e = m.ends[0]; if (e) { const dir = this.v3.set(e.x, e.y, e.z).clone().sub(from), l = dir.length() || 1; this.fx.pulse(from, dir.divideScalar(l), l); } }
+      else if (!ricochet) for (let i = 0; i < m.ends.length; i++) {
         const e = m.ends[i];
         this.fx.shot(from, this.v3.set(e.x, e.y, e.z), { pellet: m.ends.length > 1, follow: i > 0, silent: !!m.s, color: D.arch === "charge" ? 0x9fe8ff : null });
       }
@@ -747,7 +749,8 @@ export class PlaygroundGame {
     this.handlers = {
       keydown: e => {
         if (e.repeat) return;
-        // l'inventaire se ferme aussi quand la souris n'est pas capturée
+        // l'inventaire se ferme aussi quand la souris n'est pas capturée ; ses raccourcis passent avant le reste
+        if (this.invOpen && !this.horde?.benchOpen && !this.horde?.ended && !this.chat?.isOpen && this.dom.inventory && !this.dom.inventory.classList.contains("hidden") && this.invUI?.key(e)) { e.preventDefault(); return; }
         if (this.invOpen && (e.code === settings.binds.inventory || e.code === "Escape")) { e.preventDefault(); this.closeInventory(); return; }
         if (!this.keysEnabled || this.chat?.isOpen) return;
         if ((e.code === "Enter" || e.code === "NumpadEnter") && this.chat && settings.chat !== false) { e.preventDefault(); this.keys.clear(); this.chat.open(e.shiftKey); return; }

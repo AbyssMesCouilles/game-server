@@ -163,13 +163,13 @@
         <div id="lcList" class="lc-list"></div>
         <div id="lcDetail" class="lc-detail"></div>
       </div>
+      <div id="styleLocker" class="style-locker hidden"></div>
       <!-- fiche du skin : rangée ici, affichée dans le détail du casier (catégorie Skins) -->
       <div id="skinHold" class="hidden">
         <div id="skinDetail" class="skin-detail">
           <div><div id="skinDetailName" class="skin-name">Défaut</div><div id="skinDetailState" class="muted">Équipé</div></div>
-          <div class="sd-btns"><button id="skinVarBtn" class="btn small ghost">MODIFIER ▾</button><button id="skinVarHelp" class="btn small ghost" title="Comment débloquer les variantes">?</button><button id="skinSelectBtn" class="btn primary small">SÉLECTIONNER</button></div>
+          <div class="sd-btns"><button id="skinVarBtn" class="btn small ghost">STYLES</button><button id="skinSelectBtn" class="btn primary small">SÉLECTIONNER</button></div>
         </div>
-        <div id="skinVariants" class="skin-variants hidden"></div>
       </div>
     </section>
   </div>
@@ -221,8 +221,8 @@
 
   <!-- Inventaire détaillé (Tab) -->
   <div id="inventory" class="inventory hidden">
-    <div class="inv-head"><div class="inv-title">INVENTAIRE</div><div class="muted">Glisse un objet pour le déplacer · double-clic pour le prendre en main · Tab pour fermer</div></div>
-    <div class="inv-body"><div id="invSlots" class="inv-slots"></div><div id="invDetail" class="inv-detail"></div></div>
+    <div class="inv-head"><div class="inv-title">INVENTAIRE</div></div>
+    <div class="inv-body"><div class="inv-left"><div class="inv-new"><div id="invNew" class="inv-newcell"></div><div class="inv-newtxt"><b>INVENTAIRE PLEIN</b><span>Clique l'objet à remplacer, ou lance ton achat dessus.<br>L'ancien tombe au sol. Tu ne paies qu'à ce moment-là.</span></div></div><div id="invSlots" class="inv-slots"></div><div id="invScrap" class="inv-scrap hidden"></div><div class="inv-help"><span><b>Lance</b> un objet vers une case</span><span><b>Coup sec ↑ ou ↓</b> pour le jeter</span><span><b>Double-clic</b> pour le prendre en main</span></div></div><div id="invDetail" class="inv-detail"></div></div>
   </div>
 
   <!-- Tableau des scores (M) -->

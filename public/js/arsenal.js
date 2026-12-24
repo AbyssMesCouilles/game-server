@@ -12,6 +12,7 @@ import { settings, keyLabel } from "./settings.js";
 import { audio } from "./audio.js";
 import { net } from "./net.js";
 import { makeItem, itemIcon } from "./items.js";
+import { InventoryUI } from "./inventory.js";
 import { weaponCard, rarColor, rarName, shortName } from "./weaponui.js";
 // armes semi-automatiques qui tirent en continu quand on maintient le clic (pas les armes à pompe, à verrou, à levier ni les lanceurs)
 const HOLD_SEMI = new Set(["pistol", "pistol_sil", "deagle", "dmr", "semisniper", "carbine", "derringer", "sawedoff", "doublebarrel", "charge"].filter(k => k !== "charge"));
@@ -55,7 +56,7 @@ export const Arsenal = {
       if (now > this.ammoLock[i] && this.ammo[i] !== c.a && this.reload?.slot !== i) { this.ammo[i] = c.a; changed = true; }
     }
     if (now > this.selLock && p.sl !== this.sl) { this.sl = p.sl; changed = true; }
-    if (changed) { this.refreshWeapon(); this.renderHotbar(); if (this.invOpen) this.renderInventory(); }
+    if (changed) { this.refreshWeapon(); this.renderHotbar(); this.renderInventory(); }
   },
   refreshWeapon() {
     const it = this.sl >= 0 ? this.inv[this.sl] : null, kind = it && it.k ? it.k : "fists", rar = it && it.k ? it.r : 0;
@@ -161,64 +162,27 @@ export const Arsenal = {
     this.keys.clear(); this.sprintOn = false; // sinon une touche de déplacement restait "enfoncée" (le relâchement n'arrive pas pendant l'inventaire)
     if (this.invSel < 0) this.invSel = 0;
     this.dom.inventory.classList.remove("hidden"); audio.play("open", { vol: 0.5 });
-    this.renderInventory();
+    (this.invUI ||= new InventoryUI(this)).mount();
     if (document.pointerLockElement) document.exitPointerLock();
     this.onInventory?.(true);
   },
   closeInventory() {
     if (this.horde?.ended) return; // écran de fin de Décharge : il reste affiché
+    if (performance.now() - (this.replaceEnd || 0) < 80 && !this.dead) return; // Échap est reçu deux fois (partie et menu) : une seule fermeture
+    if (this.invUI?.replace) { this.invUI.endReplace(); this.replaceEnd = performance.now(); if (!this.dead) return; } // choix de l'objet à remplacer : on revient à l'établi
     if (this.horde?.benchOpen) { this.horde.closeBench(); this.keys.clear(); this.sprintOn = false; return; }
     if (!this.invOpen) return;
     this.invOpen = false; this.dom.inventory.classList.add("hidden"); audio.play("close", { vol: 0.5 });
-    this.dragSlot = -1; document.body.classList.remove("inv-dragging", "inv-drop-out"); document.body.ondragover = document.body.ondrop = null;
-    this.keys.clear(); this.sprintOn = false;
+    this.invUI?.unmount(); this.keys.clear(); this.sprintOn = false;
     this.onInventory?.(false);
   },
-  renderInventory() {
-    const b = settings.binds, slots = this.dom.invSlots;
-    slots.innerHTML = this.inv.map((it, i) => {
-      const D = it.k ? S.def(it.k) : null, col = D ? rarColor(it.r) : "transparent";
-      const extra = !D ? "" : (D.stack || 1) > 1 ? `×${it.n}` : D.mag ? `${this.ammo[i]} / ${S.stats(it.k, it.r, this.myMods(it.k), this.skx).mag}` : "";
-      return `<div class="inv-slot ${D ? "" : "empty"} ${i === this.invSel ? "sel" : ""} ${i === this.sl ? "held" : ""}" data-i="${i}" draggable="${D ? "true" : "false"}" style="--rar:${col}">
-        <kbd>${keyLabel(b["slot" + (i + 1)])}</kbd><div class="inv-ico">${D ? itemIcon(it.k) : ""}</div>
-        <div class="inv-name">${D ? D.name : "Emplacement libre"}</div><div class="inv-rar">${D ? rarName(it.r) : ""}</div><div class="inv-extra">${extra}</div></div>`;
-    }).join("");
-    const it = this.inv[this.invSel];
-    this.dom.invDetail.innerHTML = it && it.k
-      ? weaponCard(it.k, it.r, this.myMods(it.k)) + `<div class="inv-actions"><button class="btn small" data-inv="hold">${this.sl === this.invSel ? "EN MAIN" : "PRENDRE EN MAIN"}</button><button class="btn small ghost" data-inv="drop">LÂCHER <kbd>${keyLabel(b.drop)}</kbd></button></div>`
-      : `<div class="muted inv-empty">Emplacement libre.<br>Ramasse un objet au sol pour le remplir.</div>`;
-    // gestionnaires réassignés à chaque affichage : toujours liés à la partie en cours (sinon une ancienne partie répondait)
-    {
-      slots.onclick = (e => { const el = e.target.closest(".inv-slot"); if (!el) return; this.invSel = +el.dataset.i; audio.play("click"); this.renderInventory(); });
-      slots.ondblclick = (e => { const el = e.target.closest(".inv-slot"); if (el && this.inv[+el.dataset.i].k) { this.invSel = +el.dataset.i; if (this.sl !== this.invSel) this.selectSlot(this.invSel); this.renderInventory(); } });
-      slots.ondragstart = (e => { const el = e.target.closest(".inv-slot"); if (!el) return; e.dataTransfer.setData("text/plain", el.dataset.i); e.dataTransfer.effectAllowed = "move"; this.dragSlot = +el.dataset.i; document.body.classList.add("inv-dragging"); });
-      slots.ondragend = (() => { this.dragSlot = -1; document.body.classList.remove("inv-dragging", "inv-drop-out"); });
-      // glisser un objet HORS de l'inventaire = le jeter au sol
-      const outside = e => { // jeter seulement si on lâche NETTEMENT hors du panneau (60 px de marge) : trier ne jette jamais rien
-        if (!this.invOpen || this.dragSlot < 0) return false;
-        const r = this.dom.inventory.getBoundingClientRect(), M = 60;
-        return e.clientX < r.left - M || e.clientX > r.right + M || e.clientY < r.top - M || e.clientY > r.bottom + M;
-      };
-      document.body.ondragover = (e => { const out = outside(e); document.body.classList.toggle("inv-drop-out", out); if (out) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } });
-      document.body.ondrop = (e => {
-        if (!outside(e)) return; e.preventDefault();
-        const i = this.dragSlot; this.dragSlot = -1; document.body.classList.remove("inv-dragging", "inv-drop-out");
-        if (i >= 0 && this.inv[i].k) { this.room.send("inv:drop", i); if (this.reload?.slot === i) this.cancelReload(); audio.play("drop"); this.notice(`${S.def(this.inv[i].k)?.name || "Objet"} jeté`); }
-      });
-      slots.ondragover = (e => { if (e.target.closest(".inv-slot")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } });
-      slots.ondrop = (e => {
-        const el = e.target.closest(".inv-slot"); if (!el) return; e.preventDefault(); e.stopPropagation();
-        const a = +e.dataTransfer.getData("text/plain"), c = +el.dataset.i; if (!(a >= 0 && a < 5) || a === c) return;
-        this.swapLocal(a, c); this.room.send("inv:move", [a, c]); this.invSel = c; audio.play("equip"); this.renderInventory(); this.renderHotbar();
-      });
-      this.dom.invDetail.onclick = (e => {
-        const act = e.target.closest("[data-inv]")?.dataset.inv; if (!act) return;
-        if (act === "hold" && this.sl !== this.invSel) this.selectSlot(this.invSel);
-        if (act === "drop" && this.inv[this.invSel].k) { this.room.send("inv:drop", this.invSel); audio.play("drop"); }
-        this.renderInventory();
-      });
-    }
+  renderInventory() { this.invUI?.render(); },
+  /** Établi, inventaire plein : l'inventaire s'ouvre par-dessus pour choisir l'objet remplacé. */
+  startReplace(it) {
+    if (this.dead || !this.horde?.benchOpen) return; const ui = this.invUI ||= new InventoryUI(this); if (ui.replace) return;
+    this.dom.inventory.classList.remove("hidden"); audio.play("open", { vol: 0.5 }); ui.mount(); ui.startReplace(it);
   },
+  endReplace() { this.invUI?.unmount(); this.dom.inventory.classList.add("hidden"); },
   /** Échange local immédiat (le serveur confirme), munitions comprises. */
   swapLocal(a, c) {
     const A = this.inv[a], B = this.inv[c];
@@ -353,7 +317,7 @@ export const Arsenal = {
     this.ammo[i]--; this.ammoLock[i] = now + this.rttLock(); this.nextShot = now + st.cd;
     this.faceAim();
     const { base, u, v, start } = this.aimBasis(), spread = this.currentSpread(), muzzle = this.muzzle();
-    const proj = st.arch === "projectile", n = proj ? 1 : st.pellets || 1, range = st.range || 150, dirs = [];
+    const pulse = st.arch === "pulse", proj = pulse || st.arch === "projectile", n = proj ? 1 : st.pellets || 1, range = st.range || 150, dirs = [];
     // Les balles partent de la ligne de visée, même si le canon animé a
     // déjà dépassé la cible. Ne pas déporter l'origine à travers une cloison.
     const origin = proj ? muzzle : start;
@@ -373,7 +337,8 @@ export const Arsenal = {
       dirs.push({ x: +d.x.toFixed(4), y: +d.y.toFixed(4), z: +d.z.toFixed(4) });
       if (st.arch === "hitscan" || st.arch === "charge") this.fx.shot(muzzle, target, { pellet: n > 1, follow: k > 0, silent: st.silent, color: st.arch === "charge" ? 0x9fe8ff : null, width: st.arch === "charge" ? chargeK : 0 });
     }
-    if (proj || st.arch === "ricochet") this.fx.shot(muzzle, muzzle.clone().addScaledVector(base, 0.3), { silent: st.silent, noTrail: true });
+    if (pulse) this.pulseKick(base, muzzle, dirs[0], st.pulse, start);
+    else if (proj || st.arch === "ricochet") this.fx.shot(muzzle, muzzle.clone().addScaledVector(base, 0.3), { silent: st.silent, noTrail: true });
     const vt = this.horde ? null : this.viewTimes();
     this.room.send("fire", this.room.state.wire === 1 ? wire.fire(origin, dirs, chargeK, vt, this.horde?.viewStamp || 0) : { o: { x: origin.x, y: origin.y, z: origin.z }, d: dirs, c: chargeK, vt });
     audio.play("gunshot", { w: st.snd, s: st.silent, k: chargeK });
@@ -391,6 +356,18 @@ export const Arsenal = {
     if (st.burst) { if (!this.inBurst) { this.inBurst = true; this.burstLeft = st.burst - 1; } else this.burstLeft--; if (this.burstLeft <= 0 || this.ammo[i] === 0) { this.inBurst = false; this.nextShot = now + st.burstCd; } }
     if (this.ammo[i] === 0) setTimeout(() => { if (this.sl === i && !this.dead && this.ammo[i] === 0) this.startReload(); }, 280);
     this.renderHotbar();
+  },
+
+  /** Canon à impulsion : l'onde, et sa réaction sur le tireur. Tiré vers le sol tout proche, il fait décoller ; sinon il fait reculer. */
+  pulseKick(base, muzzle, d, P, start) {
+    const dir = new THREE.Vector3(d.x, d.y, d.z), hit = this.world.raycast(muzzle, dir, P.range), ground = dir.y < 0 ? (muzzle.y - this.groundAt({ x: this.pos.x, y: this.pos.y + 0.3, z: this.pos.z }, this.pos.y + 0.3).y) / -dir.y : Infinity;
+    const dist = Math.max(0.4, Math.min(P.range, hit ?? P.range, ground)); this.fx.pulse(muzzle, dir, dist);
+    const down = -base.y;
+    if (down > 0.3 && dist < 4.5) {
+      this.vel.y = Math.max(this.vel.y, 0) + P.self * Math.min(1, 0.35 + down * 0.75); this.vel.x -= base.x * P.self * 0.75; this.vel.z -= base.z * P.self * 0.75;
+      this.onGround = false; this.airTime = 0.2; this.stun = Math.max(this.stun || 0, 0.3); this.climb = this.mantle = null;
+    } else { this.vel.x -= base.x * 3.2; this.vel.z -= base.z * 3.2; }
+    this.addTrauma(0.25);
   },
 
   // Pistolet à charge : maintenir pour charger, relâcher pour tirer
@@ -669,7 +646,7 @@ export const Arsenal = {
       if (!this.pickups.get(id)) continue;
       let el = this.pickLabels.get(id);
       if (!el) {
-        const D = S.def(pk.kind); el = this.tagLayer.add(); el.text(itemLines(D ? D.name : pk.kind, pk.n, rarColor(pk.rar), rarName(pk.rar)));
+        const D = S.def(pk.kind); el = this.tagLayer.add(); el.text(pk.kind === "scrap" ? itemLines(`${pk.ammo} boulons`, 1, "#ffc46a", "Ferraille") : itemLines(D ? D.name : pk.kind, pk.n, rarColor(pk.rar), rarName(pk.rar)));
         this.pickLabels.set(id, el);
       }
       const L = keep.find(L => L.id === id) || { id, el, op: 1 }; L.op = Math.max(0.35, 1 - d / 9); list.push(L);
@@ -681,7 +658,8 @@ export const Arsenal = {
     const best = !this.dead && near.find(n => n.d < 1.9 && n.dy < 1.0);
     this.pickTarget = best ? best.id : null;
     let html = "";
-    if (best) {
+    if (best && best.pk.kind === "scrap") html = `<div class="pc-act"><kbd>${keyLabel(settings.binds.interact)}</kbd> Ramasser <b style="color:#ffc46a">${best.pk.ammo} 🔩</b></div>`;
+    else if (best) {
       const pk = best.pk, D = S.def(pk.kind), pl = this.placeFor(pk.kind), b = settings.binds;
       const same = !D.heal && D.cat !== "throw" && this.inv.some(it => it.k === pk.kind);
       let act;
@@ -788,7 +766,6 @@ export const Arsenal = {
 
   disposeArsenal() {
     this.stopFlame(); this.cancelCharge();
-    document.body.ondragover = document.body.ondrop = null; document.body.classList.remove("inv-dragging", "inv-drop-out"); // quitter avec l'inventaire ouvert
     for (const o of this.projMeshes.values()) { o.mesh.removeFromParent(); o.ropeLine?.removeFromParent(); } this.projMeshes.clear();
     for (const L of this.lasers?.values() || []) { L.line.removeFromParent(); L.dot.removeFromParent(); L.line.geometry.dispose(); } this.lasers?.clear();
     for (const el of this.pickLabels.values()) el.remove(); this.pickLabels.clear(); this.pickShown = [];

@@ -799,6 +799,7 @@ class Horde {
     if (!lethal) {
       // réactions : stupeur des gros coups, recul des explosions / coups puissants
       if (weapon === "shock") Z.stunUntil = now + 1800;
+      else if (weapon === "pulse" && !Z.T.boss && !Z.T.heavy) Z.stunUntil = now + 1100;
       const ML = S.def(weapon)?.melee; if (ML && ctx !== "thrown" && (ML.stun || ML.down)) Z.stunUntil = now + (ML.stun || ML.down);
       if (total >= Z.mhp * 0.25 && !Z.T.boss) Z.slowUntil = now + 320;
       if (impulse && !Z.T.boss && !Z.T.heavy && Z.k !== "bullie" && !Z.fly && !Z.held && (ctx === "boom" || Math.hypot(impulse.x, impulse.z) > 5)) { Z.kb = { vx: impulse.x * 0.45, vz: impulse.z * 0.45, until: now + 700 }; Z.atk = null; Z.charge = null; Z.draw = null; }
@@ -830,6 +831,7 @@ class Horde {
     if (ctx === "boom" || weapon === "explosion") { const B = this.room.blast; const d = B ? Math.hypot(Z.x - B.x, Z.z - B.z) : 99; return B && d < B.r * 0.55 ? "blast" : "launch"; }
     if (Z.T.fire || weapon === "flamethrower" || weapon === "molotov" || info.burn) return "burn";
     if (weapon === "shock") return "zap";
+    if (weapon === "pulse") return "launch";
     if (Z.k === "pig" || Z.T.quad) return zone === "hd" && dmg >= 28 ? "headpop" : cat === "shotgun" && (info.dist ?? 99) < 7 ? "launch" : "collapse";
     if (D0 && D0.arch === "melee" && ctx !== "thrown") {
       if (BLADES.has(weapon)) return zone === "hd" ? "behead" : (weapon === "katana" || weapon === "axe") && zone === "tr" ? "halve" : zone === "ll" || zone === "lr" ? "legoff" : "cut";
@@ -1063,15 +1065,42 @@ class Horde {
     return p;
   }
   pay(client, p, cost) { if (p.scrap < cost) { this.refuse(client, `Pas assez de ferraille (${cost} 🔩 nécessaires).`); return false; } p.scrap -= cost; return true; }
-  buy(client, id) {
+  /** Lâche une partie de sa ferraille au sol, pour un coéquipier. */
+  dropScrap(client, m) {
+    const R = this.room, sid = client.sessionId, p = R.state.players.get(sid); if (!p || p.dead || p.spec || this.ended) return;
+    const n = Number(Array.isArray(m) ? m[0] : m), far = Array.isArray(m) ? Number(m[1]) : 0, now = Date.now();
+    if (!Number.isInteger(n) || n < 1 || n > 65000) return;
+    if (n > p.scrap) return this.refuse(client, "Tu n'as pas autant de ferraille.");
+    if (now - (this.giveAt?.get(sid) || 0) < 250) return;
+    let piles = 0; for (const [id, di] of R.dropInfo) if (di.by === sid && R.state.pickups.get(id)?.kind === "scrap") piles++;
+    if (piles >= 6) return this.refuse(client, "Tu as déjà 6 tas de ferraille au sol.");
+    (this.giveAt ||= new Map()).set(sid, now); p.scrap -= n;
+    const at = R.dropSpot(p, far); R.drop("scrap", at[0], at[1], at[2], sid, 0, n, 1);
+  }
+  takeScrap(sid, p, id, pk) {
+    const R = this.room, by = R.dropInfo.get(id)?.by; if (p.spec || this.ended) return;
+    R.state.pickups.delete(id); R.dropInfo.delete(id); p.scrap += pk.ammo;
+    R.broadcast("pickup", { sid, kind: "scrap", rar: 0, n: pk.ammo, x: pk.x, y: pk.y, z: pk.z });
+    if (by && by !== sid) R.clientOf(by)?.send("dch:given", { n: pk.ammo, to: p.name });
+  }
+  /** Personne n'a ramassé le tas : il revient à celui qui l'a posé. */
+  refundScrap(id, by) {
+    const pk = this.room.state.pickups.get(id), p = this.room.state.players.get(by); if (!pk || !p) return;
+    p.scrap += pk.ammo; this.room.clientOf(by)?.send("dch:given", { n: pk.ammo, back: 1 });
+  }
+  buy(client, id, slot) {
     const p = this.canShop(client); if (!p) return;
     const it = D.SHOP.find(x => x.id === id); if (!it) return;
     const max = this.benchMax();
     if (it.lvl > max) return this.refuse(client, max >= 4 ? "Disponible seulement en mode Infini." : "Disponible en Cauchemar et en Infini.");
     if (it.lvl > this.S.bench) return this.refuse(client, `Établi niveau ${it.lvl} requis.`);
-    if (!this.fits(client.sessionId, p, it.kind, it.n || 1)) return this.refuse(client, "Inventaire plein : lâche (G) ou utilise un objet avant d'en acheter un autre.");
+    const sid = client.sessionId, full = !this.fits(sid, p, it.kind, it.n || 1), swap = full && Number.isInteger(slot) && slot >= 0 && slot < 5;
+    if (full && !swap) { // plein : le joueur choisit l'objet qu'il remplace (rien n'est payé avant)
+      if (p.scrap < it.price) return void this.pay(client, p, it.price);
+      return client.send("dch:full", { id });
+    }
     if (!this.pay(client, p, it.price)) return;
-    this.giveItem(client.sessionId, p, it.kind, it.rar || 0, it.n || 1);
+    if (swap) this.swapItem(sid, p, slot, it.kind, it.rar || 0, it.n || 1); else this.giveItem(sid, p, it.kind, it.rar || 0, it.n || 1);
     client.send("dch:bought", { id, kind: it.kind });
   }
   /** Y a-t-il de la place (pile existante ou emplacement libre) ? */
@@ -1079,6 +1108,16 @@ class Horde {
     const st = S.def(kind).stack || 1; let room = 0;
     for (let i = 0; i < 5; i++) { const it = p.inv[i]; if (!it.k) room += st; else if (st > 1 && it.k === kind) room += st - it.n; }
     return room >= Math.min(n, st);
+  }
+  /** Achat avec l'inventaire plein : l'objet choisi tombe au sol, le nouveau prend exactement sa place. */
+  swapItem(sid, p, slot, kind, rar, n) {
+    const R = this.room, st = S.def(kind).stack || 1, old = p.inv[slot];
+    if (p.sl === slot) R.stopHeal(sid); R.reloads.delete(sid);
+    if (old.k) R.drop(old.k, p.x, p.y, p.z, sid, old.r, old.a, old.n);
+    R.clearSlot(p, slot);
+    if (st > 1) for (let i = 0; i < 5 && n > 0; i++) { const it = p.inv[i]; if (it.k !== kind || it.n >= st) continue; const add = Math.min(st - it.n, n); it.n += add; n -= add; }
+    if (n > 0) R.setSlot(p, slot, kind, rar, null, Math.min(st, n), sid);
+    R.refreshWeapon(sid);
   }
   giveItem(sid, p, kind, rar, n) {
     const Dk = S.def(kind), stack = Dk.stack || 1, R = this.room;

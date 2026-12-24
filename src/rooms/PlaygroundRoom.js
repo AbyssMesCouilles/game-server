@@ -249,7 +249,7 @@ class PlaygroundRoom extends Room {
     // ---- inventaire ----
     this.onMessage("inv:sel", (client, slot) => this.select(client.sessionId, Number(slot)));
     this.onMessage("inv:move", (client, m = []) => this.moveItem(client.sessionId, Number(m[0]), Number(m[1])));
-    this.onMessage("inv:drop", (client, slot) => this.dropSlot(client.sessionId, Number(slot)));
+    this.onMessage("inv:drop", (client, m) => (Array.isArray(m) ? this.dropSlot(client.sessionId, Number(m[0]), Number(m[1])) : this.dropSlot(client.sessionId, Number(m))));
     this.onMessage("inv:prefs", (client, prefs) => { if (prefs && typeof prefs === "object") this.prefs.set(client.sessionId, prefs); });
     this.onMessage("pickup", (client, id) => this.manualPickup(client, String(id)));
     // ---- tests en local uniquement (jamais sur le serveur en ligne) ----
@@ -262,7 +262,8 @@ class PlaygroundRoom extends Room {
     if (!process.env.RENDER && process.env.NODE_ENV !== "production") this.onMessage("debug:event", (client, m = {}) => { if (Object.values(MAP_EVENTS).flat().includes(m.k)) this.mapEvent(m.k, Number.isFinite(m.s) ? m.s >>> 0 : undefined); }); // tests en local
     // ---- Décharge : établi, rambardes, C4 ----
     this.onMessage("dch:trap", client => this.horde?.placeTrap(client));
-    this.onMessage("dch:buy", (client, id) => this.horde?.buy(client, String(id)));
+    this.onMessage("dch:buy", (client, m) => (m && typeof m === "object" ? this.horde?.buy(client, String(m.id), Number(m.slot)) : this.horde?.buy(client, String(m))));
+    this.onMessage("dch:give", (client, m) => this.horde?.dropScrap(client, m));
     this.onMessage("dch:up", client => this.horde?.upgrade(client));
     this.onMessage("dch:bar", (client, g) => this.horde?.barricade(client, g));
     this.onMessage("dch:exp", client => this.horde?.expand(client));
@@ -488,11 +489,18 @@ class PlaygroundRoom extends Room {
     if (p.sl === a) p.sl = b; else if (p.sl === b) p.sl = a;
     this.reloads.delete(sid); this.refreshWeapon(sid);
   }
-  dropSlot(sid, slot) {
+  /** Point de chute devant le joueur : d mètres (0,9 à 3,4), ramené à ses pieds si un mur ou un vide l'empêche. */
+  dropSpot(p, d) {
+    const near = [p.x + Math.sin(p.ry) * 0.9, p.y, p.z + Math.cos(p.ry) * 0.9]; if (!(d > 0.9)) return near;
+    const r = Math.min(3.4, d), x = p.x + Math.sin(p.ry) * r, z = p.z + Math.cos(p.ry) * r, y = this.groundBelow(x, p.y + 0.6, z);
+    if (!Number.isFinite(y) || Math.abs(y - p.y) > 1.3 || this.M.inHole(x, z) || C.blocked([p.x, p.y + 1, p.z], [x, p.y + 1, z], this.boxes, this.alive)) return near;
+    return [x, y, z];
+  }
+  dropSlot(sid, slot, far) {
     if (this.knives || this.noPickups) return;
     const p = this.state.players.get(sid); if (!p || p.dead || !(slot >= 0 && slot < 5) || !p.inv[slot].k) return;
-    const it = p.inv[slot], fx = Math.sin(p.ry), fz = Math.cos(p.ry);
-    this.drop(it.k, p.x + fx * 0.9, p.y, p.z + fz * 0.9, sid, it.r, it.a, it.n);
+    const it = p.inv[slot], at = this.dropSpot(p, far);
+    this.drop(it.k, at[0], at[1], at[2], sid, it.r, it.a, it.n);
     this.clearSlot(p, slot); if (p.sl === slot) this.reloads.delete(sid);
     this.refreshWeapon(sid);
   }
@@ -540,6 +548,7 @@ class PlaygroundRoom extends Room {
       const dx = pk.x - p.x, dz = pk.z - p.z;
       if (dx * dx + dz * dz > radius2 || Math.abs(pk.y - p.y) > 1.0) continue;
       const di = this.dropInfo.get(id); if (di && di.by === sid && now - di.t < 2500) continue;
+      if (pk.kind === "scrap") { if (di?.by === sid) continue; this.horde?.takeScrap(sid, p, id, pk); break; } // son propre tas : seulement avec la touche
       const D = S.def(pk.kind); if (!D) continue;
       const pl = this.placeFor(p, sid, pk.kind); if (!pl) continue;
       if (!pl.stack && !D.heal && D.cat !== "throw" && [...p.inv].some(it => it.k === pk.kind)) continue;
@@ -553,6 +562,7 @@ class PlaygroundRoom extends Room {
     const sid = client.sessionId, p = this.state.players.get(sid), pk = this.state.pickups.get(id);
     if (!p || p.dead || !pk) return;
     if (Math.hypot(pk.x - p.x, pk.z - p.z) > 1.9 * (this.fxOf(sid)?.pickup || 1) || Math.abs(pk.y - p.y) > 1.0) return;
+    if (pk.kind === "scrap") return this.horde?.takeScrap(sid, p, id, pk);
     const pl = this.placeFor(p, sid, pk.kind);
     if (pl) return this.takePickup(sid, id, pk, pl.i, pl.stack);
     const prefs = this.prefs.get(sid) || {}, pref = prefs[S.def(pk.kind).cat];
@@ -864,7 +874,7 @@ class PlaygroundRoom extends Room {
   onFire(client, m) {
     const sid = client.sessionId, a = this.activeItem(sid); if (!a) return;
     const { p, it, st } = a;
-    if (!["hitscan", "ricochet", "projectile", "charge"].includes(st.arch)) return;
+    if (!["hitscan", "ricochet", "projectile", "charge", "pulse"].includes(st.arch)) return;
     const rl = this.reloads.get(sid);
     if (rl && rl.mode !== "shell" && Date.now() >= rl.end - 220) { it.a = rl.mag; this.reloads.delete(sid); }
     if (it.a <= 0 || !this.ready(sid, "fire", st.cd)) return;
@@ -881,6 +891,7 @@ class PlaygroundRoom extends Room {
       this.shotFx({ sid, w: it.k, s: st.silent ? 1 : 0, o: { x: o[0], y: o[1], z: o[2] }, ends: [] });
       return;
     }
+    if (st.arch === "pulse") return this.pulseShot(sid, o, this.norm(this.vec(Array.isArray(m.d) ? m.d[0] : m.d)), it, st);
     let dmgMul = 1;
     if (st.arch === "charge") { const t0 = this.charges.get(sid) || Date.now(); const k = Math.min(Math.max(0, Number(m.c) || 0), (Date.now() - t0) / (st.chargeTime * 1000) + 0.1, 1); dmgMul = (st.dmg + (st.dmgMax - st.dmg) * k) / st.dmg; this.charges.delete(sid); }
     const dirs = (Array.isArray(m.d) ? m.d : [m.d]).slice(0, st.pellets || 1).map(v => this.norm(this.vec(v))).filter(d => d.every(Number.isFinite));
@@ -901,6 +912,42 @@ class PlaygroundRoom extends Room {
     this.shotFx({ sid, w: it.k, s: st.silent ? 1 : 0, o: { x: +o[0].toFixed(2), y: +o[1].toFixed(2), z: +o[2].toFixed(2) }, ends });
     this.flushDamage(sid, dmg, st);
     if (air?.v) this.heli?.hurt(sid, air.v, air.at, air.crit);
+  }
+  /** Canon à impulsion : onde de choc en cône. Elle repousse tout le monde, renvoie les projectiles en vol à l'ennemi
+   *  (ils changent de propriétaire) et fait sauter les bidons proches. Murs, boucliers posés et parapluies l'arrêtent. */
+  pulseShot(sid, o, d, it, st) {
+    if (!d.every(Number.isFinite)) return;
+    const P = st.pulse, p = this.state.players.get(sid);
+    const inCone = (x, y, z, wide) => { // distance si le point est dans le cône (élargi de près par la taille de la cible), sinon -1
+      const v = [x - o[0], y - o[1], z - o[2]], l = Math.hypot(...v); if (l > P.range) return -1; if (l < 0.6) return l;
+      return Math.acos(Math.max(-1, Math.min(1, (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / l))) <= P.cone + Math.atan(wide / l) ? l : -1;
+    };
+    const hits = [];
+    this.forTargets((t, tsid) => {
+      if (tsid === sid || t.dead) return;
+      const cy = t.y + 1, l = inCone(t.x, cy, t.z, 0.6); if (l < 0) return;
+      const v = [t.x - o[0], cy - o[1], t.z - o[2]], n = Math.hypot(...v) || 1, u = v.map(c => c / n);
+      if (l > 0.6 && (C.blocked(o, [t.x, cy, t.z], this.boxes, this.alive) || this.deployRay(o, u, l)?.kind === "shield")) return;
+      const um = this.umbrellaRay(o, u, l, sid); if (um) { this.hitUmbrella(um.sid, st.dmg); return; }
+      hits.push({ t, tsid, k: 1 - 0.6 * l / P.range });
+    });
+    for (const { t, tsid, k } of hits) { // la poussée suit le tir, un peu écartée vers la cible
+      const dx = t.x - p.x, dz = t.z - p.z, l = Math.hypot(dx, dz) || 1; let x = d[0] + dx / l * 0.6, z = d[2] + dz / l * 0.6; const h = Math.hypot(x, z) || 1; x /= h; z /= h;
+      const f = P.push * k; if (!tsid.startsWith("npc:")) p.hits++;
+      this.damage(sid, tsid, Math.max(1, Math.round(st.dmg * k)), "pulse", { x: x * f, y: 3.5 + 5 * k, z: z * f }, false);
+    }
+    let back = 0;
+    for (const pr of this.projs.values()) {
+      if (pr.stuck || pr.owner === sid || ["c4", "meat", "boomerang", "harpoon"].includes(pr.kind) || inCone(pr.x, pr.y, pr.z, 0.8) < 0) continue;
+      const v = Math.max(16, Math.hypot(pr.vx, pr.vy, pr.vz) * 1.15);
+      pr.vx = d[0] * v; pr.vy = d[1] * v; pr.vz = d[2] * v; pr.owner = sid; pr.age = Math.min(pr.age, 0.2); back++;
+      if (pr.kind === "rarrow") pr.kind = "zarrow"; // flèche d'un archer pourri : elle touche maintenant les zombies
+      const s = this.state.projs.get(pr.id); if (s) { s.vx = +pr.vx.toFixed(2); s.vy = +pr.vy.toFixed(2); s.vz = +pr.vz.toFixed(2); }
+    }
+    for (const [id, pr] of this.props) if (pr.type === "barrel" && pr.alive) { const l = inCone(pr.x, pr.y + 0.5, pr.z, 0.4); if (l >= 0 && l < 5 && !C.blocked(o, [pr.x, pr.y + 1.15, pr.z], this.boxes, this.alive)) this.explodeBarrel(id, sid); }
+    const wall = C.trace(o, d, P.range, this.boxes, this.alive, [], this.M.inHole).t;
+    this.shotFx({ sid, w: it.k, s: 0, o: { x: +o[0].toFixed(2), y: +o[1].toFixed(2), z: +o[2].toFixed(2) }, ends: [this.endOf(o, d, { t: Math.min(P.range, wall), kind: "none" })] });
+    if (back) this.broadcast("projfx", { k: "deflect", x: +(o[0] + d[0] * 2).toFixed(2), y: +(o[1] + d[1] * 2).toFixed(2), z: +(o[2] + d[2] * 2).toFixed(2) });
   }
   /** Ajoute une balle (ou un plomb) reçue par l'hélicoptère au total du tir. */
   airHit(air, h, st, mul) {
@@ -1508,7 +1555,7 @@ class PlaygroundRoom extends Room {
     if (this.state.mode === "lava") this.stepLava(now, dt);
     if (this.killY != null && this.sensorTick % 3 === 0) for (const [sid, p] of this.state.players) if (!p.dead && !p.spec && !p.loading && p.y < this.killY && !p.god) this.damage("void", sid, 9999, "void", null, false, true);
     // armes lâchées : disparaissent après 60 s
-    for (const [id, di] of this.dropInfo) if (now - di.t > 60000) { this.state.pickups.delete(id); this.dropInfo.delete(id); }
+    for (const [id, di] of this.dropInfo) if (now - di.t > 60000) { if (this.state.pickups.get(id)?.kind === "scrap") this.horde?.refundScrap(id, di.by); this.state.pickups.delete(id); this.dropInfo.delete(id); }
   }
 
   stepProj(pr, dt) {

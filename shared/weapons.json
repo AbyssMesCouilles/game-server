@@ -1256,6 +1256,80 @@
    "spawn": 1,
    "reloadAnim": "cylinder"
   },
+  "dualuzi": {
+   "name": "Double Uzi",
+   "cat": "smg",
+   "arch": "hitscan",
+   "hold": "dual",
+   "dual": "uzi",
+   "dmg": 8,
+   "head": 1.4,
+   "pellets": 1,
+   "cd": 36,
+   "auto": true,
+   "mag": 64,
+   "reload": 2.5,
+   "reloadMode": "mag",
+   "range": 50,
+   "far": [
+    15,
+    0.6
+   ],
+   "spread": {
+    "hip": 0.055,
+    "aim": 0.034,
+    "move": 0.014,
+    "sprint": 0.035,
+    "air": 0.045
+   },
+   "kick": 0.012,
+   "kickSide": 0.02,
+   "bloom": 0.0035,
+   "zoom": 0.85,
+   "loud": 1,
+   "snd": "smg",
+   "rarities": [
+    "rare",
+    "epic",
+    "legendary"
+   ],
+   "spawn": 3
+  },
+  "pulse": {
+   "name": "Canon à impulsion",
+   "cat": "special",
+   "arch": "pulse",
+   "hold": "2h",
+   "dmg": 24,
+   "cd": 950,
+   "mag": 4,
+   "reload": 2.4,
+   "reloadMode": "mag",
+   "pulse": {
+    "range": 11,
+    "cone": 0.5,
+    "push": 22,
+    "self": 11.5
+   },
+   "spread": {
+    "hip": 0,
+    "aim": 0,
+    "move": 0,
+    "sprint": 0,
+    "air": 0
+   },
+   "kick": 0.06,
+   "bloom": 0,
+   "zoom": 0.75,
+   "loud": 1.1,
+   "snd": "pulse",
+   "rarities": [
+    "rare",
+    "epic",
+    "legendary"
+   ],
+   "spawn": 3
+  },
   "uzi": {
    "name": "Uzi",
    "cat": "smg",

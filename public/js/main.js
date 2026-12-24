@@ -5,7 +5,8 @@ import { FrameWindow } from "./frameTiming.js";
 import { audio } from "./audio.js";
 import { net } from "./net.js";
 import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setSkinSize } from "./character.js";
-import { BAGS, bagIcon, SKIN_STYLES, baseSkinId, skinStyleOf } from "./skins.js";
+import { BAGS, bagIcon, SKIN_STYLES, baseSkinId, skinStyleOf, skinFullName } from "./skins.js";
+import { StyleLocker, ownsStyle, allStyles } from "./styles.js";
 import COATS from "../../shared/coats.json";
 import { Bench } from "./bench.js";
 import { preview as bakedImage } from "./previews.js";
@@ -577,6 +578,7 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   if (t.dataset.tab !== "shop" && t.dataset.tab !== "skins" && t.dataset.tab !== "pass") { lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; } // l'emote d'essai s'arrête quand on quitte la boutique / le casier / le passe
   if (t.dataset.tab === "shop") { renderShop(); if (!shop || shop.next <= Date.now() || performance.now()-shopReceived>15000) net.social?.send("shop:get"); } else if (shopSel) { shopSel = null; show("shopDetail", false); lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); }
   if (t.dataset.tab === "quests") { renderQuests(); try { localStorage.setItem("proto.questsSeen", String((net.me?.quests || []).length)); } catch {} show("questsBadge", false); }
+  if (t.dataset.tab !== "skins") styleLocker.close(true);
   if (t.dataset.tab !== "skins" && previewSkin) { previewSkin = null; lobbyChar?.setSkin(net.me?.skin || "default"); renderSkinDetail(); }
 });
 $("playerChip").onclick = () => { audio.play("click"); openMyProfile(); };
@@ -1032,40 +1034,26 @@ function refreshParty() {
 
 // ---------- Skins : fiche du skin essayé (casier), "Sélectionner" seulement si débloqué ----------
 let previewSkin = null;
-/** Fiche et variantes du skin affiché (la liste des skins est celle du casier). */
+/** Fiche du skin affiché (la liste des skins est celle du casier, celle des styles s'ouvre par-dessus : styles.js). */
 function renderSkinDetail() {
-  const owned = net.me?.unlocked?.skins || net.me?.skins || ["default"], equipped = net.me?.skin || "default", shown = previewSkin || equipped;
-  // styles exclusifs du passe (Holographique, Glitch) : valables sur tous les skins possédés
-  const ownV = id => owned.includes(id) || (!!skinStyleOf(id) && !!SKIN_STYLES.find(s => s.id === skinStyleOf(id))?.pass && (net.me?.unlocked?.styles || []).includes(skinStyleOf(id)) && owned.includes(baseSkinId(id)));
-  const selBase = SKINS.find(s => s.id === baseSkinId(shown)) || SKINS[0], style = skinStyleOf(shown), sel = { id: shown, name: selBase.name + (style ? " — " + SKIN_STYLES.find(x => x.id === style)?.name : "") }, locked = !ownV(shown);
-  $("skinDetailName").textContent = sel.name;
-  // variantes : tenues dédiées (même famille) + styles Ombre / Néon / Or
-  const famId = selBase.variantOf || selBase.id, outfits = SKINS.filter(x => x.id === famId || x.variantOf === famId), kills = (net.me?.stats?.skinKills || {});
-  const vars = [];
-  for (const o of outfits) { vars.push({ id: o.id, name: o.name }); for (const st of SKIN_STYLES) vars.push({ id: o.id + "~" + st.id, name: `${o.name} · ${st.name}`, need: st.kills, pass: st.pass, have: kills[o.id] || 0 }); }
-  $("skinVariants").innerHTML = vars.map(v => { const ok = ownV(v.id); return `<button class="sv ${v.id === shown ? "on" : ""} ${ok ? "" : "locked"} ${v.pass ? "pass" : ""}" data-v="${v.id}" title="${ok ? "Débloqué" : v.pass ? `Exclusif : passe de combat, niveau ${v.pass}` : v.need ? `${v.need} éliminations avec ce skin (${Math.min(v.need, v.have)} / ${v.need})` : "Verrouillé"}"><span class="sv-dot sv-${skinStyleOf(v.id) || "base"}"></span>${v.name}${ok ? "" : `<span class="muted"> 🔒 ${v.pass ? "passe niv. " + v.pass : v.need ? Math.min(v.need, v.have) + "/" + v.need : ""}</span>`}</button>`; }).join("");
-  $("skinVarBtn").textContent = `MODIFIER (${vars.filter(v => ownV(v.id)).length}/${vars.length}) ▾`;
-  const q = questForReward("skin", sel.id);
-  $("skinDetailState").innerHTML = sel.id === equipped ? "Équipé" : locked ? `Verrouillé — aperçu seulement${q ? `<div class="skin-quest">🏆 Quête « ${q.name} » : ${q.desc} (${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n})</div>` : ""}` : "Débloqué";
+  const equipped = net.me?.skin || "default", shown = previewSkin || equipped, locked = !ownsStyle(net.me, shown), all = allStyles(shown);
+  $("skinDetailName").textContent = skinFullName(shown);
+  $("skinVarBtn").textContent = `STYLES (${all.filter(id => ownsStyle(net.me, id)).length}/${all.length})`;
+  const q = questForReward("skin", shown), need = locked && skinStyleOf(shown) ? styleLocker.need(shown).text : "";
+  $("skinDetailState").innerHTML = shown === equipped ? "Équipé" : locked ? `Verrouillé — aperçu seulement${q ? `<div class="skin-quest">🏆 Quête « ${q.name} » : ${q.desc} (${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n})</div>` : need ? `<div class="skin-quest">${need}</div>` : ""}` : "Débloqué";
   const btn = $("skinSelectBtn");
-  btn.disabled = locked || sel.id === equipped;
-  btn.textContent = sel.id === equipped ? "ÉQUIPÉ" : locked ? "🔒 VERROUILLÉ" : "SÉLECTIONNER";
+  btn.disabled = locked || shown === equipped;
+  btn.textContent = shown === equipped ? "ÉQUIPÉ" : locked ? "🔒 VERROUILLÉ" : "SÉLECTIONNER";
+  styleLocker.render();
 }
-// « ? » : comment débloquer chaque variante du skin affiché
-$("skinVarHelp").onclick = () => {
-  audio.play("click"); let box = document.getElementById("svHelp");
-  if (box) { box.remove(); return; }
-  const shown = previewSkin || net.me?.skin || "default", base = SKINS.find(s => s.id === baseSkinId(shown)) || SKINS[0], famId = base.variantOf || base.id, kills = net.me?.stats?.skinKills || {};
-  const outfits = SKINS.filter(x => x.id === famId || x.variantOf === famId), q = id => questForReward("skin", id);
-  box = document.createElement("div"); box.id = "svHelp"; box.className = "sv-help";
-  box.innerHTML = `<div><b>Tenues</b></div>` + outfits.map(o => { const qq = q(o.id); return `• ${o.name} : ${(net.me?.unlocked?.skins || []).includes(o.id) || o.free ? "débloquée" : qq ? `quête « ${qq.name} » — ${qq.desc}` : "boutique ou quête"}`; }).join("<br>") +
-    `<div style="margin-top:6px"><b>Styles</b> (pour chaque tenue, en jouant avec)</div>` + SKIN_STYLES.map(st => `• ${st.name} : ${st.kills} éliminations avec cette tenue`).join("<br>") +
-    `<div class="muted" style="margin-top:6px">Tes éliminations avec ${base.name} : ${kills[base.id] || 0}</div>`;
-  $("skinVariants").after(box);
-};
+const styleLocker = new StyleLocker({
+  box: $("styleLocker"), me: () => net.me, shown: () => previewSkin || net.me?.skin || "default", sound: n => audio.play(n),
+  head: id => skinFace(id), headNow: id => faces.get(id),
+  quest: id => { const q = questForReward("skin", id); return q && { name: q.name, desc: q.desc, k: Math.min(1, statValue(q.stat) / q.n) }; },
+  preview: id => { previewSkin = id; lobbyChar?.setSkin(id); renderSkinDetail(); }, equip: id => net.social?.send("skin:select", id),
+});
 $("pinQuest").onclick = () => { if (state !== "lobby") return; document.querySelector('.tab[data-tab="quests"]')?.click(); }; // clic sur la quête épinglée : menu des quêtes
-$("skinVarBtn").onclick = () => { $("skinVariants").classList.toggle("hidden"); audio.play("click"); };
-$("skinVariants").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (!b) return; audio.play("click"); previewSkin = b.dataset.v; lobbyChar?.setSkin(previewSkin); renderSkinDetail(); });
+$("skinVarBtn").onclick = () => styleLocker.show();
 $("skinSelectBtn").onclick = () => { if (previewSkin) { net.social?.send("skin:select", previewSkin); audio.play("click"); } };
 
 // ---------- Quêtes : progression, récompenses (skins et emotes) ----------
@@ -1164,6 +1152,35 @@ async function skinHead(id) {
     for (let y = 0; y < Z; y++) for (let x = 0, a = (Z - 1 - y) * Z * 4, b = y * Z * 4; x < Z; x++, a += 4, b += 4) { im.data[b] = lut[px[a]]; im.data[b + 1] = lut[px[a + 1]]; im.data[b + 2] = lut[px[a + 2]]; im.data[b + 3] = px[a + 3]; }
     g.putImageData(im, 0, 0); return cv;
   } finally { c.dispose(); rt.dispose(); }
+}
+/** Têtes du casier des styles : visage et épaules, un seul personnage qui change de tenue, gardées en mémoire et sur le disque. */
+const faces = new Map(), faceWait = new Map(); let faceStage = null, faceIdle = 0;
+function skinFace(id) {
+  if (faces.has(id)) return Promise.resolve(faces.get(id));
+  if (faceWait.has(id)) return faceWait.get(id);
+  const job = portraitQ = portraitQ.then(async () => {
+    const key = "face2:" + __PORTRAITS__ + ":" + id, disk = await cacheGet("img", key);
+    if (disk instanceof Blob) { const url = URL.createObjectURL(disk); faces.set(id, url); return url; }
+    await new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 200 }));
+    const Z = 192, F = faceStage ||= (() => {
+      const sc = new THREE.Scene(), c = new Character(id), rt = new THREE.WebGLRenderTarget(Z, Z, { samples: 4 });
+      sc.add(new THREE.HemisphereLight(0xffffff, 0x6a7080, 1.5)); const k = new THREE.DirectionalLight(0xffffff, 2.2); k.position.set(1.8, 1.6, 4); sc.add(k); const rim = new THREE.DirectionalLight(0x9fc4ff, 1.6); rim.position.set(-3, 2, -3); sc.add(rim);
+      c.root.rotation.y = 0.3; sc.add(c.root); return { sc, c, rt, cam: new THREE.PerspectiveCamera(22, 1, 0.1, 30) };
+    })();
+    F.c.setSkin(id); for (let i = 0; i < 6; i++) F.c.update(0.05); F.c.root.updateMatrixWorld(true);
+    const at = F.c.bones?.Head ? F.c.bones.Head.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, 1.6, 0); F.cam.position.set(at.x, at.y + 0.06, at.z + 1.95); F.cam.lookAt(at.x, at.y + 0.05, at.z);
+    await compileOffscreen(renderer, F.sc, F.cam, F.rt);
+    const old = renderer.getRenderTarget(), oc = renderer.getClearColor(new THREE.Color()), oa = renderer.getClearAlpha(), px = new Uint8Array(Z * Z * 4);
+    renderer.setRenderTarget(F.rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(F.sc, F.cam); renderer.setRenderTarget(old); renderer.setClearColor(oc, oa);
+    if (renderer.readRenderTargetPixelsAsync) await renderer.readRenderTargetPixelsAsync(F.rt, 0, 0, Z, Z, px); else renderer.readRenderTargetPixels(F.rt, 0, 0, Z, Z, px);
+    const cv = document.createElement("canvas"); cv.width = cv.height = Z; const g = cv.getContext("2d"), im = g.createImageData(Z, Z);
+    const lut = Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * Math.pow(i / 255, 1 / 2.2))); // la cible est en lumière linéaire
+    for (let y = 0; y < Z; y++) for (let x = 0, a = (Z - 1 - y) * Z * 4, b = y * Z * 4; x < Z; x++, a += 4, b += 4) { im.data[b] = lut[px[a]]; im.data[b + 1] = lut[px[a + 1]]; im.data[b + 2] = lut[px[a + 2]]; im.data[b + 3] = px[a + 3]; }
+    g.putImageData(im, 0, 0); clearTimeout(faceIdle); faceIdle = setTimeout(() => { portraitQ = portraitQ.then(() => { faceStage?.c.dispose(); faceStage?.rt.dispose(); faceStage = null; }); }, 8000);
+    const blob = await new Promise(r => cv.toBlob(r, "image/png")); if (blob) cachePut("img", key, blob);
+    const url = blob ? URL.createObjectURL(blob) : cv.toDataURL(); faces.set(id, url); return url;
+  }).catch(e => { console.warn("tête non dessinée", id, e); return null; }).finally(() => faceWait.delete(id));
+  faceWait.set(id, job); return job;
 }
 function drawPortrait(id) {
   const job = portraitQ = portraitQ.then(() => new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 600 }))).then(async () => { // après la transition, quand le jeu est libre
@@ -1423,7 +1440,7 @@ const TYPE_DESC = {
   bag: "Sac à dos porté par ton personnage.",
   loading: "Écran de chargement affiché au lancement de chaque partie.",
   mod: "Mod d'arme exclusif, à monter depuis l'écran des mods d'armes.",
-  style: "Variante exclusive : s'applique à tous les skins que tu possèdes (bouton « MODIFIER » du casier).",
+  style: "Variante exclusive : s'applique à tous les skins que tu possèdes (bouton « STYLES » du casier).",
   coins: "Pièces à dépenser dans la boutique.",
   emotepick: "La récompense ultime : choisis UNE emote super légendaire (musique et mise en scène) parmi toutes celles du jeu. Watcha Watcha, Pink Diamond, Coconus, 92i… celle que tu veux.",
 };
@@ -1763,7 +1780,7 @@ function renderLocker() {
   if (focused) $("lcList").querySelector(`[data-favorite="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   fillLoadThumbs($("lcList"));
   const sel = all.find(x => x.id === lockSel); // la sélection reste affichée même si la recherche la masque
-  if ($("skinDetail").parentElement === $("lcDetail")) $("skinHold").append($("skinDetail"), $("skinVariants")); // on récupère la fiche du skin avant de réécrire le détail
+  if ($("skinDetail").parentElement === $("lcDetail")) $("skinHold").append($("skinDetail")); // on récupère la fiche du skin avant de réécrire le détail
   let det = sel ? `<div><b>${sel.name}</b><div class="muted">${sel.owned ? "Débloqué" : sel.how || "Verrouillé"}</div></div>` : `<div class="muted">Clique un objet pour l'essayer sur ton perso.</div>`;
   if (sel && lockCat === "loadings") det += `<img class="lc-ldbig" data-ld="${sel.id}" alt="">`;
   if (sel && lockCat === "emotes") det += `<div class="lc-btns"><button class="btn small ghost" data-act="try">▶ ESSAYER</button>${sel.owned && set.includes(sel.id) ? `<button class="btn small ghost" data-act="unwheel">RETIRER DE LA ROUE</button>` : ""}</div>`;
@@ -1773,7 +1790,7 @@ function renderLocker() {
   else if (sel && sel.owned && lockCat === "profile") det += `<div class="lc-btns"><button class="btn small primary" data-act="equip">ÉQUIPER SUR MON PROFIL</button></div>`;
   else if (sel && sel.owned && lockCat !== "skins") det += `<div class="lc-btns"><button class="btn small primary" data-act="equip" ${sel.id === eq ? "disabled" : ""}>${sel.id === eq ? "ÉQUIPÉ" : lockCat === "coats" ? `ÉQUIPER · ${WCATS.find(w => w[0] === lockWcat)[1]}` : "ÉQUIPER"}</button></div>`;
   $("lcDetail").innerHTML = det; fillLoadThumbs($("lcDetail"));
-  if (lockCat === "skins") { $("lcDetail").appendChild($("skinDetail")); $("lcDetail").appendChild($("skinVariants")); }
+  if (lockCat === "skins") $("lcDetail").appendChild($("skinDetail"));
 }
 // recherche du casier : filtre en direct, ✕ / Échap pour effacer (la liste complète revient, la sélection est gardée)
 $("lcSearch").addEventListener("input", () => { if (!lockCat) return; lockQuery[lockCat] = $("lcSearch").value; renderLocker(); });
@@ -1793,7 +1810,7 @@ function lockerPreview(x) {
 }
 $("lockerHome").addEventListener("click", e => { const b = e.target.closest("[data-lc]"); if (!b) return; lockCat = b.dataset.lc; lockSel = null; audio.play("open"); renderLocker(); });
 $("lcList").addEventListener("click", e => { if (e.target.closest("[data-clear]")) { lockQuery[lockCat] = ""; $("lcSearch").value = ""; audio.play("click"); renderLocker(); } });
-$("lcBack").onclick = () => { if (lockCat) lockQuery[lockCat] = ""; lockCat = null; clearShowcase(); audio.play("back"); lobbyChar?.setWeapon("fists"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setSkin(net.me?.skin || "default"); $("skinHold").append($("skinDetail"), $("skinVariants")); renderLocker(); };
+$("lcBack").onclick = () => { if (lockCat) lockQuery[lockCat] = ""; lockCat = null; clearShowcase(); audio.play("back"); lobbyChar?.setWeapon("fists"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setSkin(net.me?.skin || "default"); $("skinHold").append($("skinDetail")); renderLocker(); };
 $("lcWeapons").addEventListener("click", e => { const b = e.target.closest("[data-wc]"); if (!b) return; lockWcat = b.dataset.wc; audio.play("click"); if (lockSel) lockerPreview(lockSel); else lobbyChar?.setWeapon(WPREVIEW[lockWcat], [], net.me?.coat); renderLocker(); });
 $("lcList").addEventListener("click", e => {
   const star = e.target.closest("[data-favorite]");
@@ -2260,6 +2277,7 @@ addEventListener("blur", () => {
   syncInput(); focusMute();
 });
 document.addEventListener("mousedown", e => {
+  if (state === "game" && game?.invUI?.replace) { if (!$("inventory").contains(e.target)) { e.preventDefault(); game.invUI.endReplace(); } return; }
   if (state === "game" && game?.invOpen) { if (!$("inventory").contains(e.target) && !$("dchBench").contains(e.target) && !$("dchEnd").contains(e.target)) { e.preventDefault(); game.closeInventory(); } return; }
   if (state !== "game" || locked() || settingsOpen() || modsOpen()) return;
   // clic n'importe où à côté du menu = reprendre
@@ -2312,8 +2330,9 @@ document.addEventListener("keydown", e => {
   if (!$("patchModal").classList.contains("hidden")) { closePatch(); return; }
   if (!$("dchModal").classList.contains("hidden")) { show("dchModal", false); audio.play("close"); return; }
   if (settingsOpen()) { closeSettings(); syncInput(); return; }
+  if (styleLocker.open && !panelOpen()) { styleLocker.close(); return; }
   if (modsOpen()) { closeMods(); syncInput(); if (!panelOpen()) relockOnKeyup = state === "game"; return; }
-  if (game?.invOpen) { game.closeInventory(); relockOnKeyup = true; return; }
+  if (game?.invOpen || performance.now() - (game?.replaceEnd || 0) < 80) { game.closeInventory(); relockOnKeyup = !game.invOpen; return; } // achat annulé : l'établi reste ouvert, souris libre
   if (state !== "game" && state !== "lobby") return;
   if (panelOpen()) {
     if (!$("escFriends").classList.contains("hidden")) { openPanel("main"); return; }

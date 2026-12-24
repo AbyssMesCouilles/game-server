@@ -4,6 +4,20 @@
   "date": "23 décembre 2026",
   "sections": [
     {
+      "title": "Styles, inventaire et nouvelles armes",
+      "icon": "🎒",
+      "intro": "Le casier des styles, un inventaire qui se joue au coup de souris, et de quoi aider tes potes en Décharge.",
+      "items": [
+        "Casier : la touche STYLES ouvre un second casier avec la tête de chaque version et son nom, par exemple « Louis - Père Noël ».",
+        "Styles évolutifs Renfort, Blindage et Légende : chacun reprend le précédent avec des pièces en plus. Débloqués à 15, 40 et 80 éliminations, et tu peux revenir en arrière quand tu veux.",
+        "Inventaire refait : attrape un objet et lance-le. La vitesse et la direction du geste choisissent la case, un coup sec vers le haut ou le bas le jette au sol.",
+        "Canon à impulsion : repousse et étourdit tout ce qui est devant toi, renvoie roquettes et grenades, et te fait décoller si tu tires au sol.",
+        "Double Uzi : une dans chaque main, 64 balles, tirs alternés.",
+        "Décharge : lâche la quantité de ferraille que tu veux pour un pote depuis l'inventaire (Tab). Si personne ne la prend en une minute, elle te revient.",
+        "Établi : inventaire plein, tu choisis l'objet à remplacer. L'ancien tombe au sol et tu ne paies qu'à ce moment-là."
+      ]
+    },
+    {
       "title": "Entre les toits",
       "icon": "🎲",
       "intro": "Le chef du salon peut choisir un mutateur ou tourner la roue. En Playground, la roue peut aussi tirer la carte.",

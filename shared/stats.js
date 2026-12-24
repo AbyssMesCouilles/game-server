@@ -47,7 +47,7 @@ function scaleDamage(s, k) {
 
 /** Compétences (arbre) appliquées aux statistiques de l'arme : mêmes calculs chez le serveur et chez le joueur. */
 function applySkills(s, fx) {
-  const shoots = ["hitscan", "ricochet", "charge", "projectile", "flame"].includes(s.arch), boom = !!(s.proj && s.proj.explode);
+  const shoots = ["hitscan", "ricochet", "charge", "projectile", "flame", "pulse"].includes(s.arch), boom = !!(s.proj && s.proj.explode);
   if (shoots && !boom) { s.dmg *= fx.gunDmg; if (s.dmgMax) s.dmgMax *= fx.gunDmg; }
   if (boom) { s.proj.explode.dmg *= fx.boomDmg; if (s.dmg) s.dmg *= fx.boomDmg; }
   if (s.cat === "sniper") { s.dmg *= fx.sniperDmg; if (s.dmgMax) s.dmgMax *= fx.sniperDmg; }

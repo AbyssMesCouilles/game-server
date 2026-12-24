@@ -341,6 +341,21 @@ export class Effects {
     tip.scale.setScalar(silent ? 0.045 : pellet ? 0.18 : 0.12);
     tip.position.copy(from);
   }
+  /** Onde du canon à impulsion : anneaux bleus qui filent le long du tir en s'élargissant. */
+  pulse(from, dir, dist = 11) {
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir), geo = this.pulseGeo ||= new THREE.RingGeometry(0.82, 1, 44);
+    this.flash(from, 0x60b0ff, 45, 0.16);
+    for (let i = 0; i < (this.lite ? 2 : 4); i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: i % 2 ? 0x5a9cff : 0xbfe4ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const ring = new THREE.Mesh(geo, mat); ring.quaternion.copy(q); ring.position.copy(from); ring.frustumCulled = false; this.scene.add(ring);
+      this.add({ t: -i * 0.045, life: 0.34, obj: ring, done: () => mat.dispose(), upd: (it, k) => {
+        if (it.t < 0) { mat.opacity = 0; return; }
+        const e = 1 - (1 - k) * (1 - k), d = dist * e; ring.position.copy(from).addScaledVector(dir, d); ring.scale.setScalar(0.14 + d * 0.4); mat.opacity = (1 - k) * 0.75;
+      } });
+    }
+    const g = this.sprite(this.tex.glow, 0x7fc0ff, THREE.AdditiveBlending, 1); g.position.copy(from); this.add({ t: 0, life: 0.18, obj: g, upd: (it, k) => { g.scale.setScalar(0.5 + k * 2.2); g.material.opacity = 1 - k; } });
+    if (dist < 10.5) this.dust(from.clone().addScaledVector(dir, Math.max(0, dist - 0.3)), this.lite ? 3 : 7, 0xc8dcff, 1);
+  }
   updateTrails(dt) {
     if (!this.trailCount) return;
     const geo = this.streaks.geometry, { position, color } = geo.attributes;

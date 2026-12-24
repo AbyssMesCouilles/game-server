@@ -209,6 +209,8 @@ const SHOP = [
   { id: "ak", kind: "ak", rar: 2, price: 520, lvl: 2 },
   { id: "tacshotgun", kind: "tacshotgun", rar: 2, price: 560, lvl: 2 },
   { id: "sniper_tac", kind: "sniper_tac", rar: 2, price: 540, lvl: 2 },
+  { id: "dualuzi", kind: "dualuzi", rar: 2, price: 600, lvl: 2 },
+  { id: "pulse", kind: "pulse", rar: 2, price: 580, lvl: 2 },
   { id: "turret", kind: "turret", n: 1, price: 450, lvl: 2 },
   { id: "healnade2", kind: "healnade", n: 2, price: 240, lvl: 2 },
   { id: "dshield", kind: "deploy_shield", n: 1, price: 280, lvl: 2 },

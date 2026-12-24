@@ -138,6 +138,8 @@ export class HordeView {
     room.onMessage("dch:kill", m => this.killPop(m));
     room.onMessage("dch:down", () => { this.g.dom.deathText.textContent = "À terre ! Tu reviens dès que la vague est terminée — tes coéquipiers doivent tenir."; });
     room.onMessage("dch:no", m => { this.g.notice(m.text, "#ff6a5a"); audio.play("error"); });
+    room.onMessage("dch:full", m => { const it = D.SHOP.find(x => x.id === m.id); if (it) this.g.startReplace(it); });
+    room.onMessage("dch:given", m => this.g.notice(m.back ? `Personne n'a pris tes ${m.n} 🔩 : ils te reviennent` : `${esc(m.to)} a ramassé tes ${m.n} 🔩`, "#ffc46a"));
     room.onMessage("dch:bought", m => { const Dk = S.def(m.kind); audio.zsfx?.("buy"); this.g.notice(`Acheté : ${Dk ? Dk.name : m.kind}`, "#4fff8a"); this.renderBench(true); });
     room.onMessage("dch:end", m => this.showEnd(m));
     room.onMessage("dch:sweep", m => this.sweepFx(m));
@@ -567,7 +569,7 @@ export class HordeView {
     this.renderBench(true); audio.zsfx?.("benchOpen"); this.arena.setBenchOpen?.(true); this.g.onInventory?.(true);
   }
   closeBench(quiet) {
-    if (!this.benchOpen) return; this.benchOpen = false; this.g.invOpen = false;
+    if (!this.benchOpen) return; this.g.invUI?.endReplace(); this.benchOpen = false; this.g.invOpen = false;
     const b = this.dom.bench; clearTimeout(this.benchT); b.classList.remove("opening"); void b.offsetWidth; b.classList.add("closing");
     this.benchT = setTimeout(() => { b.classList.add("hidden"); b.classList.remove("closing"); }, 460);
     if (!quiet) audio.zsfx?.("benchClose"); this.arena.setBenchOpen?.(false); this.g.onInventory?.(false);

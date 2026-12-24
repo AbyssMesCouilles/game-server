@@ -41,11 +41,13 @@ export function statRows(kind, rar = 0, mods = []) {
   if (P && P.explode) rows.push(["Dégâts", `${Math.round(P.explode.dmg)} (rayon ${num(P.explode.r)} m)`]);
   else if (D.arch === "flame") rows.push(["Dégâts", `${Math.round(s.dmg)} / souffle + brûlure ${s.flame.burnDps}/s`]);
   else rows.push(["Dégâts", sm.damage + (s.head && s.head !== 1 ? ` · tête ×${num(s.head)}` : "")]);
+  if (s.pulse) rows.push(["Portée", `${num(s.pulse.range)} m (cône)`], ["Effet", "Repousse et étourdit"], ["Effet", "Renvoie roquettes et grenades"], ["Astuce", "Tire au sol pour décoller"]);
+  if (D.dual) rows.push(["Effet", "Une arme dans chaque main"]);
   if (s.pellets > 1 && !P) rows.push(["Dégâts max", `${Math.round(s.pellets * s.dmg)} (tous les plombs)${s.head > 1 ? ` · ${Math.round(s.pellets * s.dmg * s.head)} à la tête` : ""}`]);
   rows.push(["Cadence", `${sm.rpm} coups/min`]);
   rows.push(["Chargeur", `${s.mag}`]);
   rows.push(["Rechargement", s.reloadMode === "shell" ? `${num(s.shellTime, 2)} s par cartouche` : `${num(s.reload, 2)} s`]);
-  if (s.spread && D.arch !== "flame") rows.push(["Dispersion", `${deg(s.spread.hip)} hanche · ${deg(s.spread.aim)} visée`]);
+  if (s.spread && D.arch !== "flame" && D.arch !== "pulse") rows.push(["Dispersion", `${deg(s.spread.hip)} hanche · ${deg(s.spread.aim)} visée`]);
   if (s.range) rows.push(["Portée", `${Math.round(s.range)} m`]);
   if (s.kickUp) rows.push(["Recul", `${Math.round(s.kickUp * 1000)}${s.kickSide ? ` · latéral ${Math.round(s.kickSide * 1000)}` : ""}`]);
   if (s.sway) rows.push(["Stabilité", s.sway <= 0.004 ? "Très stable" : s.sway <= 0.007 ? "Stable" : "Difficile à tenir"]);
@@ -78,9 +80,9 @@ export function shortName(kind) {
   const D = S.def(kind); if (!D) return "";
   const map = { pistol_sil: "Pistolet sil.", smg: "PM", smg_sil: "PM silencieux", ar: "Fusil d'assaut", lmg: "Mitrailleuse", shotgun: "Pompe Chasseur", tacshotgun: "Pompe tactique",
     sniper_tac: "Sniper tactique", sniper_heavy: "Sniper lourd", rpg: "Lance-roquettes", flamethrower: "Lance-flammes", ricochet: "Ricochets", chicken: "Lance-poulets",
-    sausage: "Saucisses", pillow: "Coussins", knife: "Couteau", bat: "Batte", baton: "Matraque", charge: "Pistolet à charge",
+    sausage: "Saucisses", pillow: "Coussins", knife: "Couteau", bat: "Batte", baton: "Matraque", charge: "Pistolet à charge", pulse: "Impulsion", dualuzi: "Double Uzi",
     dmr: "Précision", burst: "Rafale", doublebarrel: "Double canon", grenadelauncher: "Lance-grenades",
-    shield_small: "Petite boisson", shield_big: "Grande boisson", alcohol: "Gnôle", vest: "Gilet", smoke: "Fumigène", shock: "Impulsion", autopistol: "Pistolet auto", carbine: "Carabine préc.", battlerifle: "Fusil combat", lever: "Levier", autoshotgun: "Pompe auto", semisniper: "Sniper semi", antimat: "Anti-matériel",
+    shield_small: "Petite boisson", shield_big: "Grande boisson", alcohol: "Gnôle", vest: "Gilet", smoke: "Fumigène", shock: "Gren. impulsion", autopistol: "Pistolet auto", carbine: "Carabine préc.", battlerifle: "Fusil combat", lever: "Levier", autoshotgun: "Pompe auto", semisniper: "Sniper semi", antimat: "Anti-matériel",
     hmg: "Mitr. lourde", flaregun: "Détresse", snowball: "Boules de neige", guitar: "Guitare", molotov: "Molotov" };
   return map[kind] || D.name;
 }

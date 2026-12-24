@@ -183,7 +183,7 @@ class AudioEngine {
     const dest = this.out(vol, opts.pan || 0, opts.rel), r = (a, b) => a + Math.random() * (b - a);
     const mat = opts.mat || "asphalt", k = Math.max(0, Math.min(1, opts.k ?? 0.5));
     // couches communes : douilles qui tintent au sol après un tir, écho de la détonation sur le décor
-    if (name === "gunshot" && !opts.s && opts.w !== "silenced" && !["rpg", "flame", "chicken", "sausage", "pillow", "charge", "crossbow"].includes(opts.w)) {
+    if (name === "gunshot" && !opts.s && opts.w !== "silenced" && !["rpg", "flame", "chicken", "sausage", "pillow", "charge", "crossbow", "pulse"].includes(opts.w)) {
       const rv = this.sfxReverb(), near = !opts.far;
       this.noise({ dur: 0.35, vol: (near ? 0.12 : 0.18), type: "lowpass", f0: 1100, f1: 200, dest: rv, delay: 0.09 }); // écho
       // claquement supersonique très bref + "corps" médium de la détonation (ce qui manquait pour que ça claque), léger écart de hauteur à chaque tir
@@ -535,6 +535,14 @@ class AudioEngine {
         if (w === "chicken") { this.noise({ dur: 0.08, vol: 0.4, type: "lowpass", f0: 1500, dest }); this.tone({ f0: 160, f1: 70, dur: 0.1, vol: 0.4, dest }); return this.play("cluck", opts); }
         if (w === "sausage") { this.tone({ f0: 320, f1: 110, dur: 0.12, vol: 0.4, dest }); this.noise({ dur: 0.08, vol: 0.35, type: "lowpass", f0: 1200, f1: 300, dest }); break; }
         if (w === "pillow") { this.noise({ dur: 0.25, vol: 0.55, type: "lowpass", f0: 700, f1: 120, a: 0.004, dest }); this.tone({ f0: 90, f1: 45, dur: 0.2, vol: 0.5, dest }); break; }
+        if (w === "pulse") { // canon à impulsion : aspiration très brève, coup grave qui descend, souffle qui file
+          this.tone({ type: "triangle", f0: 260, f1: 900, dur: 0.05, vol: 0.18, dest });
+          this.tone({ f0: 210, f1: 32, dur: 0.42, vol: 1.0, dest, a: 0.002, delay: 0.03 });
+          this.tone({ type: "sawtooth", f0: 520, f1: 60, dur: 0.24, vol: 0.12, dest, delay: 0.03 });
+          this.noise({ dur: 0.5, vol: 0.7 * far, type: "lowpass", f0: 2600, f1: 140, a: 0.004, dest, delay: 0.03 });
+          this.noise({ dur: 1.1, vol: 0.2, type: "lowpass", f0: 900, f1: 90, dest: rv, delay: 0.05 });
+          break;
+        }
         if (w === "charge") { // pistolet à charge : décharge électrique, plus forte une fois chargé
           const c = 0.5 + (opts.k || 0) * 0.7;
           this.tone({ type: "sawtooth", f0: 1900, f1: 160, dur: 0.22, vol: 0.18 * c, dest });
