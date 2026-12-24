@@ -1826,3 +1826,5 @@ body.inspecting #crosshair { opacity: 0; transition: opacity .2s; }
 .is-quick button { padding: 6px 9px; border-radius: 6px; border: 1px solid var(--line); background: rgba(255,255,255,.05); color: #fff; font: inherit; font-size: 12.5px; cursor: pointer; }
 .is-quick button:hover { border-color: #ffc46a; }
 .is-row .btn { white-space: nowrap; min-width: 128px; }
+
+.seg button { white-space: nowrap; }

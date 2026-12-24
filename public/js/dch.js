@@ -342,7 +342,8 @@ export class HordeView {
       sph.center.set(root.position.x, root.position.y + 1, root.position.z); sph.radius = o.T.id === "boss" ? 3 : 1.6;
       const vis = fr.intersectsSphere(sph); root.visible = vis; o.acc += dt;
       const d2 = root.position.distanceToSquared(cam), rate = d2 > 1600 ? 30 : d2 > 500 ? 45 : d2 > 100 ? 75 : 144;
-      if (vis && o.acc >= 1 / rate) {
+      const pace = g.slowAnims ? Math.min(30, rate / 2) : rate; // Ultra performance : moitié moins d'images par seconde
+      if (vis && o.acc + (g.slowAnims ? dt / 2 : 0) >= 1 / pace) {
         const step = Math.min(o.acc, 0.1);
         m.kit.pose(m, A, step);
         o.acc = 0;

@@ -303,11 +303,11 @@ async function verify(r) {
   }
 }
 
-export async function createEngine(gl, bounds, fail) {
+export async function createEngine(gl, bounds, fail, smooth) {
   const canvas = document.createElement("canvas");
   canvas.id = "sceneWebGPU";
   canvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none";
-  const r = new WebGPURenderer({ canvas, antialias: gl.getContext().getContextAttributes()?.antialias, powerPreference: "high-performance" });
+  const r = new WebGPURenderer({ canvas, antialias: !!smooth, powerPreference: "high-performance" });
   const camera = new PerspectiveCamera();
   const skies = new WeakMap(), shadows = new WeakMap(), active = [];
   let chain, device, disposed = false, reason;

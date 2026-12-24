@@ -1,7 +1,7 @@
 // Paramètres graphiques, fenêtre de droite : carte graphique, mémoire vidéo du jeu AVANT et APRÈS les modifications en
 // attente (en direct, avant d'appliquer) et temps GPU mesuré par image. Sur PC, la mémoire vidéo est lue par le lanceur
 // (compteurs de Windows, comme le Gestionnaire des tâches) ; dans le navigateur, elle est estimée (réglages + ressources).
-import { QUALITY, renderRatio, valueFor as val, advanced, postActive } from "./settings.js";
+import { aaOf, aaRatios, valueFor as val, advanced, postActive } from "./settings.js";
 import { isDesktop, gpu } from "./platform.js";
 import { gpuPace } from "./gpuPace.js";
 
@@ -41,19 +41,19 @@ const MB = 1048576, GB = 1073741824;
 
 /** Parts qui dépendent des réglages (octets) : image à l'écran, effets avancés, ombres, textures des skins, modèles détaillés. */
 export function vramParts(v) {
-  const pr = renderRatio(v, innerWidth, innerHeight, devicePixelRatio);
-  const px = innerWidth * innerHeight * pr * pr, aa = !v.perfMode && (v.aa ?? !!(QUALITY[v.quality] || QUALITY.high).aa), on = (k, d = "high") => (v[k] ?? d) !== "off";
-  const sh = val(v, "shadows"), tex = val(v, "textures");
+  const R = aaRatios(v, innerWidth, innerHeight, devicePixelRatio), A = aaOf(v), out = innerWidth * innerHeight * R.out * R.out;
+  const px = out * R.scene * R.scene, aa = A.mode === "fsr" ? 4 : A.samples, on = (k, d = "high") => (v[k] ?? d) !== "off";
+  const sh = val(v, "shadows"), tex = val(v, "textures") || 128;
   const fx = postActive(v), scale = val(v, "fxScale") ** 2;
   return {
-    screen: px * (aa && !fx ? 4 * 8 + 8 : 12),
-    fx: fx ? px * ((v.fxCompact ? 8 : 12) * (aa ? 5 : 1) + (on("fxAo") || on("fxShadows") ? 16 * scale : 0) + (on("fxRefl") ? 16 * scale : 0) + (on("fxBloom") || v.fxFlare !== false ? 4/3 : 0) + (v.fxFlare !== false ? .25 : 0) + (v.fxRays !== false ? .25 : 0)) : 0,
+    screen: out * 12 + (fx ? 0 : px * aa * 8) + (A.mode === "smaa" ? px * 20 : A.mode === "fxaa" ? px * 8 : A.mode === "fsr" ? px * 4 + out * 4 : 0),
+    fx: fx ? px * ((v.fxCompact ? 8 : 12) * (aa ? aa + 1 : 1) + (on("fxAo") || on("fxShadows") ? 16 * scale : 0) + (on("fxRefl") ? 16 * scale : 0) + (on("fxBloom") || v.fxFlare !== false ? 4/3 : 0) + (v.fxFlare !== false ? .25 : 0) + (v.fxRays !== false ? .25 : 0)) : 0,
     shadows: sh * sh * 16, // cartes de profondeur et couleur, décor fixe et personnages
     skins: 28 * tex * tex * 4 * 4 / 3,
     detail: advanced(v) && v.fxDetail ? 9 * MB : 0, // ~40 000 feuilles (matrices, couleurs) + jantes
   };
 }
-const PART_LABEL = { screen: "Image et anticrénelage", fx: "Effets avancés", shadows: "Ombres", skins: "Textures des skins", detail: "Modèles détaillés", assets: "Décor, personnages, sons visuels" };
+const PART_LABEL = { screen: "Image et anticrénelage", fx: "Effets avancés", shadows: "Ombres", skins: "Textures des tenues", detail: "Modèles détaillés", assets: "Décor, personnages, sons visuels" };
 const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
 
 // ressources de la scène affichée (textures et géométries déjà sur la carte graphique), mesurées toutes les 5 s au plus

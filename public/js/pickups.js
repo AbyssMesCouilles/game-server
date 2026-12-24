@@ -16,9 +16,13 @@ function proto(kind) {
   g.traverse(o => {
     if (!o.isMesh) return;
     let geo = o.geometry.clone().applyMatrix4(o.matrixWorld); if (geo.index) geo = geo.toNonIndexed();
+    // les pièces fusionnées portent déjà leurs couleurs dans les sommets, sur une matière blanche : on les garde
+    // (elles étaient jetées ici : toutes les armes au sol étaient blanches)
+    const own = o.material.vertexColors ? geo.attributes.color : null;
     for (const n of Object.keys(geo.attributes)) if (n !== "position" && n !== "normal") geo.deleteAttribute(n);
-    const c = o.material.color.clone(); if (o.material.emissive) c.add(o.material.emissive.clone().multiplyScalar(o.material.emissiveIntensity || 1));
-    const n = geo.attributes.position.count, col = new Float32Array(n * 3); for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+    const c = o.material.color, glow = o.material.emissive ? o.material.emissive.clone().multiplyScalar(o.material.emissiveIntensity || 1) : new THREE.Color(0);
+    const n = geo.attributes.position.count, col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { col[i * 3] = c.r * (own ? own.getX(i) : 1) + glow.r; col[i * 3 + 1] = c.g * (own ? own.getY(i) : 1) + glow.g; col[i * 3 + 2] = c.b * (own ? own.getZ(i) : 1) + glow.b; }
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3)); geos.push(geo);
   });
   const geo = mergeGeometries(geos, false); protoCache.set(kind, geo); return geo;
@@ -31,7 +35,7 @@ class Batch { // un InstancedMesh qui grandit si besoin ; suppression par échan
     m.count = this.n; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false;
     if (this.color) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
     if (old) { m.instanceMatrix.array.set(old.instanceMatrix.array.subarray(0, this.n * 16)); if (this.color) m.instanceColor.array.set(old.instanceColor.array.subarray(0, this.n * 3)); old.removeFromParent(); old.dispose(); }
-    this.mesh = m; this.scene.add(m);
+    this.mesh = m; if (this.bare) m.layers.set(31); this.scene.add(m);
   }
   add(owner, color) {
     if (this.n >= this.mesh.instanceMatrix.count) this.make(this.mesh.instanceMatrix.count * 2);
@@ -62,6 +66,8 @@ export class PickupField {
     this.ring = new Batch(scene, this.ringGeo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }), 32, true);
     this.beam = new Batch(scene, this.beamGeo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), 16, true);
   }
+  /** Ultra performance : l'anneau de couleur suffit à montrer la rareté, le faisceau disparaît (un dessin de moins). */
+  setBare(on) { this.beam.mesh.layers.set(on ? 31 : 0); this.beam.bare = on; }
   geoId(kind) {
     if (!this.geoIds.has(kind)) {
       // la place grandit avec les objets réellement vus (avant : 120 000 sommets réservés à chaque partie, 4 Mo)

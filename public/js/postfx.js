@@ -8,6 +8,7 @@
 // (pics de 12 à 23 ms sous la pluie) ; ici le coût ne dépend plus que du nombre de pixels.
 import * as THREE from "three";
 import { drawWebGPU } from "./renderPath.js";
+import { aa } from "./aa.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { generateMagicSquareNoise } from "three/addons/shaders/GTAOShader.js";
 
@@ -327,14 +328,25 @@ const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _size = new THREE.Vec
 export const postfx = {
   draw(renderer, scene, camera) {
     if (drawWebGPU(renderer, scene, camera, this)) return;
+    if (aa.on && !renderer.getRenderTarget()) { // anticrénelage par passe : scène à part, puis copie à l'écran
+      const info = renderer.info, reset = info.autoReset; info.reset(); info.autoReset = false;
+      renderer.getDrawingBufferSize(_size); const out = aa.target(_size.x, _size.y);
+      renderer.pointScale = aa.scale;
+      try {
+        if (this.active) this.render(scene, camera, renderer, out);
+        else { renderer.setRenderTarget(out); renderer.render(scene, camera); }
+        renderer.pointScale = 1; aa.finish();
+      } finally { renderer.pointScale = 1; renderer.setRenderTarget(null); info.autoReset = reset; }
+      return;
+    }
     if (this.active) this.render(scene, camera);
     else renderer.render(scene, camera);
   },
   active: false, saturation: 1, key: "", cfg: null, t: null, m: null, quad: null, comps: new Map(), noise: null, w: 0, h: 0, clock: 0,
   /** Réglages (settings.fx…), taille et antialiasing : les cibles et shaders ne sont recréés que si besoin. */
-  configure(renderer, s, w, h, aa) {
+  configure(renderer, s, mode, scale = 1) {
     const pick = (v, T, d) => (T[v ?? d] ? v ?? d : "off");
-    let c = s.fxOn && !s.perfMode ? { ao: pick(s.fxAo, AO, "medium"), cs: pick(s.fxShadows, CS, "high"), ssr: pick(s.fxRefl, SSR, "high"), bloom: pick(s.fxBloom, BLOOM, "high"), flare: s.fxFlare !== false, rays: s.fxRays !== false, aa: aa ? 4 : 0, scale: s.fxScale ?? .5, compact: !!s.fxCompact } : null;
+    let c = s.fxOn && !s.perfMode ? { ao: pick(s.fxAo, AO, "medium"), cs: pick(s.fxShadows, CS, "high"), ssr: pick(s.fxRefl, SSR, "high"), bloom: pick(s.fxBloom, BLOOM, "high"), flare: s.fxFlare !== false, rays: s.fxRays !== false, aa: mode.mode === "fsr" ? 4 : mode.samples, scale: s.fxScale ?? .5, compact: !!s.fxCompact } : null;
     // rien d'activé : pas de chaîne du tout (la scène va droit à l'écran, comme sans les effets avancés)
     if (c && c.ao === "off" && c.cs === "off" && c.ssr === "off" && c.bloom === "off" && !c.flare && !c.rays) c = null;
     const key = c ? JSON.stringify(c) : "";
@@ -344,9 +356,11 @@ export const postfx = {
     this.ao = c && AO[c.ao];
     this.bloom = c && BLOOM[c.bloom];
     this.active = !!c;
-    if (c) { renderer.getDrawingBufferSize(_size); this.resize(_size.x, _size.y); }
+    aa.configure(renderer, mode, scale, !!c);
+    if (c) { renderer.getDrawingBufferSize(_size); this.resize(Math.max(1, Math.round(_size.x * scale)), Math.max(1, Math.round(_size.y * scale))); }
   },
   build(c) {
+    c.aa = Math.min(c.aa, this.renderer.capabilities.maxSamples);
     this.noise = generateMagicSquareNoise();
     this.quad = new FullScreenQuad();
     // Seuls les effets lumineux ont trois composantes positives sans alpha.
@@ -423,10 +437,10 @@ export const postfx = {
   pass(renderer, material, target) { this.quad.material = material; renderer.setRenderTarget(target); this.quad.render(renderer); },
   /** Dessine la scène avec les effets (à la place de renderer.render). La scène peut décrire son soleil et sa pluie
    *  (scene.userData.fx = { sun, wet, roof, roofHalf, roofSize, rays }). */
-  render(scene, camera, renderer = this.renderer) {
-    const t = this.t, m = this.m, c = this.cfg, fx = scene.userData.fx || {}, info = renderer.info, autoClear = renderer.autoClear, old = renderer.getRenderTarget();
-    const reset = info.autoReset; info.reset(); info.autoReset = false;
-    renderer.getDrawingBufferSize(_size); this.resize(_size.x, _size.y); // résolution dynamique : suit la taille réelle
+  render(scene, camera, renderer = this.renderer, out = null) {
+    const t = this.t, m = this.m, c = this.cfg, fx = scene.userData.fx || {}, info = renderer.info, autoClear = renderer.autoClear, old = out || renderer.getRenderTarget();
+    const reset = info.autoReset; if (!out) info.reset(); info.autoReset = false;
+    if (out) _size.set(out.width, out.height); else renderer.getDrawingBufferSize(_size); this.resize(_size.x, _size.y); // résolution dynamique : suit la taille réelle
     camera.updateMatrixWorld();
     cam.proj.value.copy(camera.projectionMatrix); cam.projInv.value.copy(camera.projectionMatrixInverse); cam.near.value = camera.near; cam.far.value = camera.far;
     renderer.setRenderTarget(t.scene); renderer.render(scene, camera);

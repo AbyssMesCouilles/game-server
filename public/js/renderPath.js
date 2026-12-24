@@ -4,8 +4,8 @@ import { gpu } from "./platform.js";
 import { gpuPace } from "./gpuPace.js";
 import { darkBounds } from "./power.js";
 
-let engine, base, report, blocked, trial, notice;
-const seen = new WeakSet();
+let engine, base, report, blocked, trial, notice, smooth = false, turning = false;
+let seen = new WeakSet();
 
 export function hideWebGPU() {
   if (!engine || engine.canvas.hidden) return;
@@ -31,7 +31,7 @@ function stop(error) {
 }
 
 export async function startWebGPU(renderer, message) {
-  base = gpu.api;
+  if (gpu.api !== "WebGPU") base = gpu.api;
   report = message;
   try {
     if (!navigator.gpu) throw Error("WebGPU absent");
@@ -40,13 +40,23 @@ export async function startWebGPU(renderer, message) {
     if (gpu.launcher?.api !== "webgpu") return;
     localStorage.setItem("proto.webgpu", "essai");
     trial = true;
-    const next = await mod.createEngine(renderer, darkBounds, stop);
+    const next = await mod.createEngine(renderer, darkBounds, stop, smooth);
+    next.smooth = smooth;
     if (blocked) { next.dispose(); return; }
     next.gl = renderer;
     next.canvas.hidden = true;
     renderer.domElement.after(next.canvas);
     engine = next;
   } catch (e) { stop(e); }
+}
+
+/** Anticrénelage du moteur WebGPU (×4 ou rien) : fixé à sa création, donc un nouveau moteur prend le relais en direct. */
+export function setWebGPUSmooth(on, renderer) {
+  smooth = on;
+  if (!engine || blocked || turning || engine.smooth === on) return;
+  turning = true; hideWebGPU();
+  const old = engine; engine = null; seen = new WeakSet();
+  startWebGPU(renderer, report).finally(() => { old.canvas.remove(); old.dispose(); turning = false; if (engine && engine.smooth !== smooth) setWebGPUSmooth(smooth, renderer); });
 }
 
 export function drawWebGPU(renderer, scene, camera, fx) {

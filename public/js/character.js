@@ -30,9 +30,10 @@ export async function loadCharacterAssets(onProgress) {
 }
 
 // ---------- Skins : motif, matière et accessoires (skins.js) ----------
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { SKINS, SKIN_BY_ID, skinTextures, releaseSkinTextures, setSkinBudget, skinSwatch, buildAccessory, buildModel, buildEvo, buildBackpack, baseSkinId, skinStyleOf, SKIN_STYLES } from "./skins.js";
 export { SKINS, skinSwatch };
-let skinSize = 512;
+let skinSize = 512; const FUSED = new WeakMap(); // modèles en un seul dessin (couleurs unies)
 export function setSkinSize(size) { skinSize = size; setSkinBudget(size); }
 
 export const EMOTES = [
@@ -1090,6 +1091,32 @@ export class Character {
     // accessoires : chapeaux, casques, sac… (purement visuels : la hitbox ne change pas)
     for (const a of this.accessories || []) a.removeFromParent();
     this.accessories = (s.acc || []).map(n => { const g = buildAccessory(n, s); if (s.accUp) for (const c of g.children) c.position.y += s.accUp; this.root.add(g); return g; });
+    this.fuseModel();
+  }
+  /** Couleurs unies : tout le modèle (une dizaine de matières) en un seul dessin, couleurs dans les sommets. */
+  fuseModel() {
+    this.fused?.removeFromParent(); this.fused?.material.dispose(); this.fused = null;
+    const M = this.model; if (!globalThis.PLAIN3D || !M || this.styleFx) return;
+    const list = M.meshes.filter(m => m.isSkinnedMesh && !m.material.map && !m.material.emissiveMap && !m.material.transparent && m.material.side === THREE.FrontSide && !m.material.emissive.getHex() && m.skeleton === M.meshes.find(x => x.isSkinnedMesh).skeleton);
+    if (list.length < 2) return;
+    // un même modèle aux mêmes couleurs partage sa géométrie entre tous les personnages
+    const key = list.map(m => m.material.color.getHexString()).join(), all = FUSED.get(list[0].geometry) || new Map(); FUSED.set(list[0].geometry, all);
+    let geo = all.get(key);
+    if (!geo) {
+      geo = mergeGeometries(list.map(m => {
+        const A = m.geometry.attributes, g = new THREE.BufferGeometry(), n = A.position.count, c = m.material.color, col = new Float32Array(n * 3);
+        for (let i = 0; i < n * 3; i += 3) { col[i] = c.r; col[i + 1] = c.g; col[i + 2] = c.b; }
+        for (const k of ["position", "normal", "skinIndex", "skinWeight"]) g.setAttribute(k, A[k]); // (certaines pièces n'ont pas d'index : on leur en donne un)
+        g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setIndex(m.geometry.index || [...Array(n).keys()]);
+        return g;
+      }), false);
+      if (!geo) return; geo.userData.shared = true; all.set(key, geo);
+    }
+    const f = this.fused = new THREE.SkinnedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true })), a = list[0];
+    f.material.userData.rest = { color: new THREE.Color(1, 1, 1), emissive: new THREE.Color(0) };
+    f.castShadow = a.castShadow; f.receiveShadow = a.receiveShadow; f.frustumCulled = a.frustumCulled; f.bind(a.skeleton, a.bindMatrix); f.bindMode = a.bindMode; a.parent.add(f);
+    for (const m of list) m.visible = false;
+    this.flashMats = [...M.materials, f.material]; // l'éclair rouge quand on est touché
   }
   /** Visage (skins qui en ont un) : expression de l'emote en cours ou du soin, clignements. Hors emote en partie, rien
    *  n'est calculé (visage neutre, aucun coût) ; au salon (perso.blinks), les yeux clignent naturellement. */
@@ -2148,7 +2175,7 @@ export class Character {
     this.root.getWorldQuaternion(oQ0).invert(); item.quaternion.copy(oQ0).multiply(oQ1);
   }
 
-  dispose() { releaseSkinTextures(this.pattern); this.pattern = null; this.cancelEmote(); this.root.traverse(o => { if (o.isSkinnedMesh) o.skeleton?.dispose(); }); // texture des os (une par personnage : fuite avant)
+  dispose() { this.fused?.material.dispose(); releaseSkinTextures(this.pattern); this.pattern = null; this.cancelEmote(); this.root.traverse(o => { if (o.isSkinnedMesh) o.skeleton?.dispose(); }); // texture des os (une par personnage : fuite avant)
     if (this.model) { for (const m of this.model.meshes) if (!m.geometry.userData.shared) m.geometry.dispose(); for (const m of this.model.materials) m.dispose(); } this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); this.itemCache.clear();
     // accessoires, sac, barre de traction : géométries propres à ce personnage (fuite de mémoire avant)
     for (const a of [...(this.accessories || []), this.bag, this.pullBar]) { if (!a) continue; a.removeFromParent(); a.traverse(o => { o.geometry?.dispose(); if (o.material && !o.material.userData?.shared) o.material.dispose?.(); }); }

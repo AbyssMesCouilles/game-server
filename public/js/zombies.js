@@ -703,6 +703,7 @@ export class Gore {
   }
   /** Détache un membre d'un zombie (même apparence) et le projette. */
   limb(model, key, dir, force = 4) {
+    if (this.fx.bare) return; // le membre disparaît du zombie, sans morceau qui vole
     const G = model.kit.gibs[key]; if (!G) return;
     const mesh = new THREE.Mesh(G.geo, model.kit.mat); const b = model.bones[G.bone]; if (!b) return;
     model.boneMatrix(b).decompose(mesh.position, mesh.quaternion, mesh.scale); mesh.scale.set(1, 1, 1); // même si l'os est déjà réduit à zéro
@@ -716,11 +717,13 @@ export class Gore {
   ichor(pos, dir, n = 12, spread = 3) {
     // gouttes du tampon commun des effets : un seul appel de dessin pour toutes les gerbes (avant : un objet par impact)
     if (this.lite) n = Math.ceil(n / 2);
+    if (this.fx.tiny) n = Math.min(3, n);
     const dx = dir?.x || 0, dz = dir?.z || 0;
     for (let i = 0, m = Math.min(30, n); i < m; i++) this.fx.drops.emit(pos.x, pos.y, pos.z, dx * spread * Math.random() + (Math.random() - 0.5) * spread, Math.random() * spread * 0.9, dz * spread * Math.random() + (Math.random() - 0.5) * spread, ICHOR_DROP, 1, 0.6, 14, 0.02, 0);
   }
   /** Explosion d'une tête / d'un torse : morceaux, éclats d'os, brume sombre. */
   burst(pos, dir, n = 10, power = 5, color = 0x2a3418) {
+    if (this.fx.bare) return this.ichor(pos, dir, 4, power * 0.8);
     if (this.lite) n = Math.ceil(n / 2);
     for (let i = 0; i < n; i++) {
       const m = new THREE.Mesh(chunkGeo(), i % 4 === 0 ? boneMat() : i % 3 === 0 ? chunkMat2() : chunkMat()); m.position.copy(pos); const sc = 0.6 + Math.random() * 1.4; m.scale.setScalar(sc);

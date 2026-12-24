@@ -129,6 +129,7 @@ export class ParticleBuffer {
   }
   /** Ajoute une particule (couleur THREE.Color). mode 0 : retombe et reste au sol ; 1 : rebondit ; 2 : traverse le sol. */
   emit(x, y, z, vx, vy, vz, color, alpha = 1, life = 0.6, gravity = 14, floor = 0.02, mode = 0) {
+    if (this.off) return; // réglage « Effets et particules : Désactivés »
     const i = this.head; this.head = (this.head + 1) % this.cap; if (i >= this.top) this.top = i + 1;
     if (i < this.first) this.first = i;
     const a = i * 3, b = i * 4;

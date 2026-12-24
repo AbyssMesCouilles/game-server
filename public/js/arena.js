@@ -134,6 +134,13 @@ export class Arena {
     // tas de ferraille à côté
     for (let i = 0; i < 9; i++) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.2 + Math.random() * 0.3, 0.08 + Math.random() * 0.15, 0.2 + Math.random() * 0.3), Math.random() < 0.5 ? M.sheetRust : M.steel); p.position.set(1.55 + Math.random() * 0.6, 0.06 + Math.random() * 0.25, (Math.random() - 0.5) * 0.8); p.rotation.set(Math.random(), Math.random() * 3, Math.random()); g.add(p); }
     g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    // pièces fixes de l'établi : une par matière au lieu d'une vingtaine (même image)
+    const sets = new Map();
+    for (const o of [...g.children]) if (o.isMesh && !o.children.length && o !== this.shutter && o !== this.shutterBar && !this.lights.includes(o)) { const k = o.material.uuid + o.castShadow + o.receiveShadow; if (!sets.has(k)) sets.set(k, []); sets.get(k).push(o); }
+    for (const l of sets.values()) if (l.length > 1) {
+      const m = new THREE.Mesh(mergeGeometries(l.map(o => { o.updateMatrix(); return o.geometry.applyMatrix4(o.matrix); }), false), l[0].material); m.castShadow = l[0].castShadow; m.receiveShadow = l[0].receiveShadow;
+      for (const o of l) { o.removeFromParent(); o.geometry.dispose(); } g.add(m);
+    }
     this.extras = new THREE.Group(); g.add(this.extras); this.group.add(g); this.benchHalo = halo;
     return g;
   }

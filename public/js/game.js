@@ -11,7 +11,7 @@ import { buildAmbient, makeFire } from "./ambient.js";
 import { addMotion, resetMotion, sampleMotion } from "./motion.js";
 import { getWorld } from "./world.js";
 import { Effects } from "./effects.js";
-import { settings, keyLabel, gfx } from "./settings.js";
+import { settings, keyLabel, gfx, gfxLevel, ultraOn } from "./settings.js";
 import { audio } from "./audio.js";
 import { Arsenal } from "./arsenal.js";
 import { PickupField } from "./pickups.js";
@@ -79,7 +79,7 @@ export class PlaygroundGame {
     // alarmes de voitures (une balle dans la carrosserie, une explosion proche) : voir caralarms.js
     this.alarms = buildCarAlarms(this.scene, world.map, at => this.soundAt("carAlarm", at, { ref: 13, len: 8 }));
     this.secret = buildSecret(this.scene, world.map); // statuette dorée cachée (secret de la carte)
-    this.flying = world.lite ? null : buildFlying(this.scene, world, world.map); // papiers, canettes, feuilles (pas en mode performance)
+    this.flying = null; // papiers, canettes, feuilles (voir setGraphics)
     // chariot élévateur (Port, Conteneur) : voir forklift.js
     this.forks = (world.map.vehicles || []).length ? new Forklifts({ scene: this.scene, world, map: world.map, room, sid: this.sid, sound: (n, at, o = {}) => audio.play(n, { ...this.spatial(at), ...o }) }) : null;
     // événements de carte (avion, tunnel, météores…) : voir mapevents.js
@@ -93,7 +93,6 @@ export class PlaygroundGame {
         const el = document.createElement("div"); el.className = "kf"; el.innerHTML = "<b></b><i>🚁</i><span>Hélicoptère</span>"; el.querySelector("b").textContent = name; this.dom.feed.prepend(el); setTimeout(() => el.remove(), 5000); } });
     this.journal = new Journal(this); // ce qui arrive à chacun, pour la une de fin de partie
     this.field = new PickupField(this.scene);
-    this.fx.lite = !gfx("effects"); this.perf = !gfx("anims");
     this.keysEnabled = false; this.lookEnabled = false; this.warmSteps = 8; // tour de préparation (voir la caméra)
     this.keys = new Set(); this.mouse = { dx: 0, dy: 0 };
     this.remotes = new Map(); this.ragdolls = new Map();
@@ -116,7 +115,7 @@ export class PlaygroundGame {
     this.faceT = 0; this.heal = null; this.slide = null; this.slideCd = 0; this.pickups = new Map();
     this.sprintOn = false; this.crouchOn = false; this.frustum = new THREE.Frustum(); this.projM = new THREE.Matrix4(); this.frame = 0;
     this.initArsenal();
-    this.ambient = buildAmbient(room.state.map, this.scene, room.state.bounds || 58, audio); // animaux, gyrophares, front lointain
+    this.ambient = null; this.setGraphics();
     this.v1 = new THREE.Vector3(); this.v2 = new THREE.Vector3(); this.v3 = new THREE.Vector3();
 
     const $ = id => document.getElementById(id);
@@ -1404,6 +1403,21 @@ export class PlaygroundGame {
     } else if (i <= 2 || speed > 6) audio.play("body", { ...s, mat, k: clamp(speed / 12, 0, 1) });
   }
 
+  /** Réglages graphiques, au début et à chaque changement : tout s'applique dans la partie en cours. */
+  setGraphics() {
+    const tiny = ultraOn(settings), off = gfxLevel("effects") === "off";
+    this.shadowRate = gfx("shadowRate"); this.perf = !gfx("anims"); this.slowAnims = tiny; // animations moins fluides : Ultra performance seulement
+    this.fx.setLevel({ lite: !gfx("effects"), tiny, off }); if (this.horde) this.horde.gore.lite = this.fx.lite;
+    this.field.setBare(tiny);
+    // papiers, canettes, feuilles qui s'envolent
+    const fly = !this.world.lite && !tiny && !off;
+    if (fly && !this.flying) this.flying = buildFlying(this.scene, this.world, this.world.map); else if (!fly && this.flying) { this.flying.dispose(); this.flying = null; }
+    // animaux, gyrophares, front lointain
+    if (!tiny && !this.ambient) this.ambient = buildAmbient(this.room.state.map, this.scene, this.room.state.bounds || 58, audio); else if (tiny && this.ambient) { this.ambient.dispose(); this.ambient = null; }
+  }
+  /** Textures des tenues à la nouvelle définition. */
+  refreshSkins() { for (const c of [this.me, ...[...this.remotes.values()].map(r => r.char), ...[...this.npcs?.values() || []].map(o => o.char)]) if (c.skin) c.setSkin(c.skin); }
+
   // ---------------- Boucle ----------------
   update(dt) {
     dt = Math.min(dt, 0.05);
@@ -1443,7 +1457,9 @@ export class PlaygroundGame {
     if (!this.ragdolls.has(this.me)) this.me.root.position.copy(this.pos);
     if (this.driving) { const V = this.forks?.v.get(this.forks.mine()); if (V) this.me.root.rotation.y = V.pose.ry; } // assis face à l'avant du chariot
     if (this.room.state.mutator === "heads") this.me.bones?.Head?.scale.setScalar(1.75);
-    this.me.update(dt, Math.hypot(this.vel.x, this.vel.z));
+    // Ultra performance : squelette à 30 images/s (le temps est cumulé, rien ne ralentit ; le déplacement reste fluide)
+    this.meAcc = (this.meAcc || 0) + dt;
+    if (!this.slowAnims || this.meAcc + dt / 2 >= 1 / 30 || this.ragdolls.has(this.me)) { this.me.update(this.meAcc, Math.hypot(this.vel.x, this.vel.z)); this.meAcc = 0; }
     this.updateRemotes(dt);
     this.updateNpcs(dt);
     this.horde?.update(dt);
@@ -1779,7 +1795,9 @@ export class PlaygroundGame {
       const every = ragging ? 1 : d2 > 2025 ? 3 : d2 > 625 ? 2 : 1, far = every > 1;
       r.char.lod = d2 > 400; // à plus de 20 m : doigts figés (invisibles à cette distance)
       const scheduled = (this.frame + (r.idx ??= Math.floor(Math.random() * 15))) % every === 0;
-      if (visible ? !far || (scheduled && r.accDt >= 1 / 72) : r.accDt >= 0.25) {
+      // Ultra performance : 30 images/s, 15 puis 10 au loin ; emotes : 12 dès qu'on s'écarte (8 m), 8 plus loin (20 m)
+      const slow = this.slowAnims && !ragging ? 1 / (r.char.emoting ? d2 > 400 ? 8 : d2 > 64 ? 12 : 30 : 30 / every) : 0;
+      if (visible ? slow ? r.accDt + dt / 2 >= slow : !far || (scheduled && r.accDt >= 1 / 72) : r.accDt >= 0.25) {
         if (this.room.state.mutator === "heads") r.char.bones?.Head?.scale.setScalar(1.75);
         r.char.hostage = !!r.state.hostage;
         r.char.update(r.accDt, r.accMove / Math.max(r.accDt, 1e-3)); r.accDt = 0; r.accMove = 0;
@@ -1834,7 +1852,7 @@ export class PlaygroundGame {
       const every = rag ? 1 : d2 > 1600 ? 3 : d2 > 400 ? 2 : 1;
       if (o.act && !held && !o.char.overlay && !o.state.dead) o.char.playEmote(o.act, o.walkAct); // les actions durent : on relance l'animation
       if (o.prop && vis) o.prop.update(dt);
-      if (vis && (rag || (o.acc >= 1 / (every === 1 ? 120 : 60) && (this.frame + (o.idx ??= Math.floor(Math.random() * 3))) % every === 0))) { o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; }
+      if (vis && (rag || (this.slowAnims ? o.acc + dt / 2 >= every / 30 : o.acc >= 1 / (every === 1 ? 120 : 60) && (this.frame + (o.idx ??= Math.floor(Math.random() * 3))) % every === 0))) { o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; }
       if (held && vis) this.street.grip(o);
     }
   }

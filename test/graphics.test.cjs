@@ -34,7 +34,7 @@ test("WebGPU reste un choix du jeu et ne demande jamais un pilote ANGLE inconnu 
 test("Les profils Performance préservent les préférences et plafonnent la 3D seulement", async t => {
   global.window = {};
   t.after(() => { delete global.window; });
-  const { valueFor, renderRatio, advanced, postActive } = await import("../public/js/settings.js");
+  const { valueFor, renderRatio, advanced, postActive, levelFor, aaOf, aaRatios, aaAdvice, AA } = await import("../public/js/settings.js");
   const v = { quality: "high", fxOn: true, gfx: { shadows: "ultra" } };
   assert.equal(valueFor(v, "textures"), 512);
   assert.equal(valueFor(v, "sky"), 256);
@@ -47,13 +47,25 @@ test("Les profils Performance préservent les préférences et plafonnent la 3D 
   assert.equal(valueFor(v, "shadows"), 0);
   assert.equal(valueFor(v, "textures"), 256);
   assert.equal(renderRatio(v, 2560, 1440, 1), .6);
+  assert.equal(levelFor(v, "effects"), "low");
+  assert.equal(aaOf(v).mode, "off");
+  assert.equal(aaRatios(v, 2560, 1440, 1).out, .6);
   v.ultraPerf = true;
-  assert.equal(valueFor(v, "textures"), 128);
+  assert.equal(levelFor(v, "textures"), "off");
+  assert.equal(aaRatios({ ...v, aaPerf: "fsr" }, 1920, 1080, 1).out, 1);
+  assert.ok(aaRatios({ ...v, aaPerf: "fsr" }, 1920, 1080, 1).scene * 1920 <= 960);
+  assert.equal(levelFor({ ...v, gfx: { effects: "off" } }, "effects"), "off");
   for (const [w, h] of [[2560,1440],[3440,1440],[1080,1920],[1280,720]]) {
     const r = renderRatio(v, w, h, 2);
     assert.ok(r * w <= 960 && r * h <= 540);
   }
   v.perfMode = false;
+  // anticrénelage : l'ancien interrupteur garde la même image, chaque méthode a une intensité valable et un conseil
+  assert.deepEqual(aaOf(v), { mode: "msaa", level: "x4", samples: 4 });
+  assert.equal(aaOf({ ...v, aa: false }).mode, "off");
+  assert.equal(aaOf({ ...v, aaMode: "msaa", aaLevel: { msaa: "x9" } }).samples, 4);
+  for (const m in AA) assert.ok(!AA[m].lv || AA[m].lv[aaOf({ ...v, aaMode: m }).level]);
+  for (const q of ["low", "medium", "high", "ultra"]) assert.ok(AA[aaAdvice({ quality: q })[0]]);
   assert.equal(valueFor(v, "shadows"), 4096);
   assert.ok(postActive(v));
 });

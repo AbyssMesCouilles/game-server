@@ -1,5 +1,6 @@
 // Construction des décors : la map Playground (conteneurs) et la scène du lobby.
 import * as THREE from "three";
+import { trackTexture, plainWorld } from "./plain.js";
 import { buildDetail, disposeDetail } from "./detail.js";
 import { batchFor } from "./spriteBatch.js";
 import { Sky } from "three/addons/objects/Sky.js";
@@ -41,11 +42,11 @@ function canvasTex(w, h, draw, repeatX = 1, repeatY = 1, srgb = true) {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeatX, repeatY); t.anisotropy = 8;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  return trackTexture(t);
 }
 /** Texture procédurale gardée d'une partie à l'autre (avant : redessinée à chaque entrée en jeu, ~50 ms pour le sol de 1024²). */
 const TEXMEMO = new Map();
-function memoTex(key, make) { let t = TEXMEMO.get(key); if (!t) { TEXKEY = "memo:" + key; t = make(); TEXKEY = null; TEXMEMO.set(key, t); } return t.clone(); } // copie : même image (dessinée une fois), réglages propres (répétition des murs…)
+function memoTex(key, make) { let t = TEXMEMO.get(key); if (!t) { TEXKEY = "memo:" + key; t = make(); TEXKEY = null; TEXMEMO.set(key, t); } return trackTexture(t.clone()); } // copie : même image (dessinée une fois), réglages propres (répétition des murs…)
 /** Grain : n petits rectangles (1 à 3 px) noirs ou blancs semi-transparents. Écrits directement dans les pixels, avec
  *  la même couverture des bords que le canvas (avant : un fillRect par grain, jusqu'à 80 000 par texture, ~170 ms). */
 function speckle(g, w, h, n, alpha, light = false) {
@@ -174,9 +175,11 @@ export async function loadMapData(id = "conteneur", variant = null) {
   return MAP;
 }
 // un seul décor construit à la fois (libéré quand on change de carte : moins de mémoire)
-let built = null, liteWorld = false, skySize = 256;
-export function setLiteWorld(on, size = 256) { liteWorld = !!on; skySize = size; }
-const reusable = M => built && built.id === M.id && built.lite === liteWorld && built.skySize === skySize;
+let built = null, liteWorld = false, skySize = 256, bareWorld = false, plainOn = false;
+/** Réglages du décor, appliqués en direct à la carte affichée : décor hors carte, ciel, effets d'ambiance, couleurs unies. */
+export function setLiteWorld(on, size = 256, bare = false, plain = false) { liteWorld = !!on; skySize = size; bareWorld = bare; plainOn = plain; if (built) styleWorld(built); }
+function styleWorld(w) { w.setLite(liteWorld); w.setSky(skySize); w.setBare(bareWorld); w.setPlain(plainOn); }
+const reusable = M => built && built.id === M.id;
 /** Modèles détaillés (effets avancés) : feuilles, jantes, vitres réfléchissantes, appliqués à la carte suivante et en direct. */
 let detailWorld = false;
 export function setWorldDetail(on) { detailWorld = !!on; }
@@ -186,7 +189,7 @@ export function setWorldDetail(on) { detailWorld = !!on; }
 const worldMem = new Map(), mapHash = new WeakMap(), codeHash = __WORLD_ART__;
 function worldKey(M) {
   let h = mapHash.get(M); if (!h) { h = hash(JSON.stringify(M)); mapHash.set(M, h); }
-  return "w3:" + M.id + "|" + (liteWorld ? 1 : 0) + "|" + h + "|" + codeHash;
+  return "w4:" + M.id + "|" + (liteWorld ? 1 : 0) + "|" + h + "|" + codeHash;
 }
 /** Lit le décor construit de cette carte depuis le disque (s'il existe), avant getWorld. */
 export async function loadWorldCache(M = MAP) {
@@ -198,13 +201,13 @@ export async function loadWorldCache(M = MAP) {
 /** Libère le décor construit (après le test de performance : la Ville ne reste pas en mémoire au menu). */
 export function releaseWorld() { if (built) { disposeWorld(built); built = null; } worldMem.clear(); }
 export function getWorld(renderer, M = MAP) {
-  if (reusable(M)) return built;
+  if (reusable(M)) { styleWorld(built); return built; }
   if (built) disposeWorld(built);
   const key = worldKey(M), cached = worldMem.get(key) || null;
   built = buildPlayground(renderer, M, { lite: liteWorld, cached, cacheKey: key,
     onRecord: data => (window.requestIdleCallback || setTimeout)(() => { cachePut("world", key, data); }, { timeout: 4000 }), // enregistré sans bloquer
     onBadCache: () => { worldMem.delete(key); import("./diskcache.js").then(d => d.cacheDel("world", key)); } });
-  built.skySize = skySize; built.id = M.id; built.lite = liteWorld; built.fromCache = !!cached;
+  built.id = M.id; built.fromCache = !!cached; styleWorld(built);
   return built;
 }
 export function releaseShadows(light) {
@@ -215,10 +218,11 @@ export function releaseShadows(light) {
   s.staticDirty = s.needsUpdate = true;
 }
 function disposeWorld(w) {
+  w.plain.set(false); // objets et matières d'origine remis en place avant d'être libérés
   clearDarkZones(); w.cycle?.dispose();
   w.scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map && !m.userData.shared) m.map.dispose(); m.dispose(); }); });
   releaseShadows(w.sun);
-  w.scene.environment?.dispose(); // libère également les reflets créés par WebGPU
+  w.environment()?.dispose(); // libère également les reflets créés par WebGPU
   for (const target of w.skyTargets) target.dispose();
 }
 
@@ -319,7 +323,7 @@ function themedGround(kind, lite, tint) {
     })) }); m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.map.repeat.set(0.12, 0.12); return m;
   }
   for (const k of ["grass", "dirt", "tile", "mud", "snow"]) if (kind === k) {
-    const b = baseMat(k), m = b.clone(); m.vertexColors = false; m.color.setHex(tint ? parseInt(tint, 16) : b.userData.defTint); m.map = b.map.clone(); m.map.needsUpdate = true; m.map.repeat.set(0.25, 0.25); m.userData = {}; return m;
+    const b = baseMat(k), m = b.clone(); m.vertexColors = false; m.color.setHex(tint ? parseInt(tint, 16) : b.userData.defTint); m.map = trackTexture(b.map.clone()); m.map.needsUpdate = true; m.map.repeat.set(0.25, 0.25); m.userData = {}; return m;
   }
   const m = groundMaterial(lite ? 512 : 1024); m.map.repeat.set(0.1, 0.1); if (tint) m.color.setHex(parseInt(tint, 16)); return m;
 }
@@ -397,9 +401,14 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const solids = [];      // meshes pour la collision caméra
   const props = new Map(); // id -> { type, collider, mat }
   const HALF = MAP.half;
+  // extra : ce qui n'existe pas en décor allégé (hors carte, cendres, ciel de fumée), construit à la première demande.
+  // bare : ambiance sans utilité pour jouer (pluie, neige, étoiles, flammes, animaux), cachée en Ultra performance.
+  const extras = [], ambience = [], moving = new Set(); let bare = false, liteNow = true;
+  const extra = make => extras.push({ make, objs: null, update: null }), deco = (...objs) => ambience.push(...objs);
   const buckets = new Map(); // matériau -> géométries statiques à fusionner (1 appel de dessin par matériau)
+  let into = buckets;
   const addStatic = (geo, mat, small = false) => {
-    if (cached) { geo.dispose(); return; } // décor relu du disque : rien à fusionner
+    if (cached && into === buckets) { geo.dispose(); return; } // décor relu du disque : rien à fusionner
     let tint = null;
     if (mat && mat.isTint) { tint = mat.tint; mat = mat.base; } else if (mat && mat.vertexColors) tint = new THREE.Color(mat.userData.defTint ?? 0xffffff);
     if (mat.vertexColors) { // couleur de la variante, dans chaque sommet
@@ -408,7 +417,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       geo.setAttribute("color", new THREE.BufferAttribute(a, 3));
     }
     const key = small ? (smallKeys.get(mat) || (smallKeys.set(mat, { small: mat }), smallKeys.get(mat))) : mat;
-    if (!buckets.has(key)) buckets.set(key, []); buckets.get(key).push(geo);
+    if (!into.has(key)) into.set(key, []); into.get(key).push(geo);
   };
   const smallKeys = new Map();
   const real = m => (m && m.isTint ? m.base : m);
@@ -419,23 +428,25 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const u = sky.material.uniforms;
   if (TH.sunElev != null) sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(TH.sunElev), THREE.MathUtils.degToRad(TH.sunAz ?? 135));
   u.turbidity.value = TH.turbidity ?? 6; u.rayleigh.value = TH.rayleigh ?? 1.6; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8; u.sunPosition.value.copy(sunDir);
-  const skyTargets = [];
-  let cubeCam = null;
-  if (skySize && !TH.skyColor) {
-    const cube = new THREE.WebGLCubeRenderTarget(skySize, { type: THREE.HalfFloatType });
-    skyTargets.push(cube);
-    cubeCam = new THREE.CubeCamera(0.1, 100, cube);
-    if (!TH.cycle) cubeCam.update(renderer, skyScene);
-    scene.background = cube.texture;
-  } else scene.background = new THREE.Color(TH.fog ? parseInt(TH.fog, 16) : 0xb9c4cc);
-  if (skySize) {
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const env = pmrem.fromScene(skyScene, 0.04);
-    skyTargets.push(env);
-    scene.environment = env.texture; scene.environmentIntensity = 0.55;
-    pmrem.dispose();
-  }
-  if (!TH.cycle) { sky.geometry.dispose(); sky.material.dispose(); }
+  // Ciel et reflets : refaits en direct quand le réglage change. Taille 0 (Ultra performance) : ciel uni, sans reflets.
+  const skyTargets = [], plainSky = new THREE.Color(); let cubeCam = null, cubeSize = 0, env = null, fixedSky = null;
+  const setSky = size => {
+    if (size && !env) {
+      const pmrem = new THREE.PMREMGenerator(renderer), target = pmrem.fromScene(skyScene, 0.04);
+      skyTargets.push(target); env = target.texture; pmrem.dispose();
+    }
+    scene.environment = size ? env : null;
+    if (fixedSky || TH.skyColor) return;
+    if (size && size !== cubeSize && !(TH.cycle && cubeCam)) {
+      if (cubeCam) { const old = cubeCam.renderTarget; skyTargets.splice(skyTargets.indexOf(old), 1); old.dispose(); }
+      const cube = new THREE.WebGLCubeRenderTarget(cubeSize = size, { type: THREE.HalfFloatType }); skyTargets.push(cube);
+      cubeCam = new THREE.CubeCamera(0.1, 100, cube);
+      if (!TH.cycle) cubeCam.update(renderer, skyScene);
+    }
+    // brouillard du cycle jour et nuit : le ciel uni garde la même couleur que lui
+    scene.background = size && cubeCam ? cubeCam.renderTarget.texture : scene.fog && TH.cycle ? scene.fog.color : plainSky.set(TH.fog ? parseInt(TH.fog, 16) : 0xb9c4cc);
+  };
+  setSky(skySize); scene.environmentIntensity = 0.55;
   performance.mark("w:sky");
   scene.fog = new THREE.Fog(TH.fog ? parseInt(TH.fog, 16) : 0xb9c4cc, TH.fogNear ?? 60, TH.fogFar ?? 260);
   if (TH.skyColor) scene.background = new THREE.Color(parseInt(TH.skyColor, 16)); // nuit, brouillard épais : ciel uni (moins cher)
@@ -658,9 +669,11 @@ export function buildPlayground(renderer, MAP, opts = {}) {
 
   // Décor hors-carte (sans collision, fusionné) : toujours AU-DELÀ des murs, jamais à l'intérieur
   const shed = new THREE.MeshStandardMaterial({ color: 0x6d7278, roughness: 0.85, metalness: 0.15 }); shed.userData.desc = "shed";
-  const rnd = seeded(MAP.id ? [...MAP.id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) : 7), outside = lite ? "none" : TH.outside || "warehouses"; // mode performance : rien hors carte
+  const rnd = seeded(MAP.id ? [...MAP.id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) : 7), outside = TH.outside || "warehouses"; // mode performance : rien hors carte
   const ring = (n, fn) => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + rnd() * 0.2; fn(a, Math.cos(a), Math.sin(a)); } };
   const edge = (cx, cz) => Math.max(Math.abs(cx), Math.abs(cz)); // distance au bord (carte carrée)
+  extra(() => {
+  const far = into = new Map();
   if (outside === "warehouses" || outside === "city") {
     ring(outside === "city" ? 22 : 14, (a, ca, sa) => {
       const w = 18 + rnd() * 24, dpt = 14 + rnd() * 16, h = outside === "city" ? 14 + rnd() * 40 : 8 + rnd() * 12;
@@ -700,6 +713,12 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     }
     ring(16, (a, ca, sa) => { const d = HALF + 20 + rnd() * 30, w = 16 + rnd() * 18, h = 8 + rnd() * 10; const geo = new THREE.BoxGeometry(w, h, w * 0.7); geo.rotateY(-a); geo.translate(ca * (d + w * 0.5), h / 2, sa * (d + w * 0.5)); addStatic(geo, shed); });
   }
+  into = buckets;
+  return { objs: [...far].map(([m, geos]) => {
+    const g = mergeStatic(geos), o = new THREE.Mesh(g, m); for (const x of geos) if (x !== g) x.dispose();
+    o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.staticShadow = true; scene.add(o); return o;
+  }) };
+  });
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a3d40, metalness: 0.7, roughness: 0.4 }); poleMat.userData.desc = "pole";
   if (!TH.noPoles) for (const [x, z] of [[-28, -28], [28, -28], [-28, 28], [28, 28]]) { const g = new THREE.CylinderGeometry(0.1, 0.14, 9, 8); g.translate(x, 4.5, z); addStatic(g.toNonIndexed(), poleMat); g.dispose(); }
 
@@ -739,7 +758,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     g.setAttribute("position", pos); g.setAttribute("normal", new THREE.BufferAttribute(B.n.array.slice(), 3)); g.setAttribute("uv", new THREE.BufferAttribute(B.u.array.slice(), 2));
     if (B.c) g.setAttribute("color", new THREE.BufferAttribute(B.c.array.slice(), 3));
     g.computeBoundingSphere();
-    const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; scene.add(mesh); solids.push(mesh);
+    const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.dynamicGeometry = true; scene.add(mesh); solids.push(mesh);
     const orig = pos.array.slice(); for (const it of B.items) { it.pos = pos; it.orig = orig; }
   }
   performance.mark("w:merge");
@@ -831,7 +850,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     const pool = new THREE.InstancedMesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffc98a, map: baseMat("glowPool").map, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), heads.length);
     const m4 = new THREE.Matrix4();
     heads.forEach((d, i) => pool.setMatrixAt(i, m4.makeTranslation((d.min[0] + d.max[0]) / 2, 0.04, (d.min[2] + d.max[2]) / 2)));
-    pool.renderOrder = 1; pool.frustumCulled = false; scene.add(pool);
+    pool.renderOrder = 1; pool.frustumCulled = false; scene.add(pool); deco(pool);
   }
   if (TH.rain || TH.snow) {
     const HF = Math.ceil(MAP.half || 60) + 4, W = HF * 2, top = new Float32Array(W * W).fill(-Infinity);
@@ -850,6 +869,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const weather = fn => {
     let elapsed = 0;
     return (dt, cam) => {
+      if (bare) return;
       elapsed += dt;
       if (elapsed < 1 / 120) return;
       fn(elapsed, cam); elapsed = 0;
@@ -860,7 +880,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     for (let i = 0; i < N; i++) { seeds[i * 3] = (Math.random() * 2 - 1) * R; seeds[i * 3 + 1] = Math.random() * H; seeds[i * 3 + 2] = (Math.random() * 2 - 1) * R; }
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     const rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xaab4c0, transparent: true, opacity: 0.35, depthWrite: false }));
-    rain.frustumCulled = false; scene.add(rain);
+    rain.frustumCulled = false; scene.add(rain); deco(rain);
     const sp = TH.rain === "heavy" ? 26 : 18, len = 0.55, wind = 2.5; let t = 0;
     update = (dt, cam) => {
       t += dt; const cx = cam.x, cy = cam.y, cz = cam.z;
@@ -878,7 +898,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     for (let i = 0; i < N; i++) { seeds[i * 4] = (Math.random() * 2 - 1) * R; seeds[i * 4 + 1] = Math.random() * H; seeds[i * 4 + 2] = (Math.random() * 2 - 1) * R; seeds[i * 4 + 3] = Math.random() * 6; }
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.07, transparent: true, opacity: 0.9, depthWrite: false }));
-    pts.frustumCulled = false; scene.add(pts); let t = 0;
+    pts.frustumCulled = false; scene.add(pts); deco(pts); let t = 0;
     updaters.push(weather((dt, cam) => { t += dt; for (let i = 0; i < N; i++) { const ph = seeds[i * 4 + 3], y = ((seeds[i * 4 + 1] - t * 1.3) % H + H) % H;
       const fx = cam.x + seeds[i * 4] + Math.sin(t * 0.8 + ph) * 0.6, fz = cam.z + seeds[i * 4 + 2] + Math.cos(t * 0.6 + ph) * 0.6, fy = cam.y - 4 + y;
       pos[i * 3] = fx; pos[i * 3 + 1] = fy < roofAt(fx, fz) ? -9999 : fy; pos[i * 3 + 2] = fz; }
@@ -893,7 +913,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
         else hooks.strike?.(null); } // éclair caché dans les nuages : tonnerre lointain
       for (let i = bolts.length - 1; i >= 0; i--) if (!bolts[i].update(dt)) bolts.splice(i, 1); if (fl > 0) { fl -= dt; const on = fl > 0.25 || (fl > 0.1 && fl < 0.17); if (hemiL) { hemiL.intensity = base * (on ? (red ? 3 : 4) : 1); if (red) hemiL.color.setHex(on ? 0xff7a5a : baseCol.getHex()); } } else if (hemiL) { hemiL.intensity = base; if (red) hemiL.color.copy(baseCol); } });
   }
-  if (TH.ash && !lite) {
+  if (TH.ash) extra(() => {
     // Décharge. Les 1 540 particules conservent leur position de départ en
     // mémoire vidéo. Seuls le temps et la position de la caméra changent.
     const time = { value: 0 };
@@ -926,18 +946,18 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     }
     const ash = cloud(1400, 0x8a8480, 0.06, 0.75, false, -0.7, -4, 0.5, 0.4, 0.9);
     const emb = cloud(140, 0xff7a2a, 0.09, 0.9, true, 1.1, -3, 1.3, 1.1, 0.5);
-    updaters.push((dt, cam) => {
+    return { objs: [ash, emb], update: (dt, cam) => {
       time.value += dt;
       ash.position.copy(cam); emb.position.copy(cam);
       emb.material.opacity = 0.6 + 0.3 * Math.sin(time.value * 7);
-    });
-  }
+    } };
+  });
   if (TH.apoc) { // ciel de fin du monde : dégradé sang et braise (remplace le ciel physique, trop clair)
     const c = document.createElement("canvas"); c.width = 16; c.height = 256; const g = c.getContext("2d"), gr = g.createLinearGradient(0, 0, 0, 256);
     for (const [k, col] of [[0, "#050202"], [0.22, "#14060a"], [0.36, "#2e0c08"], [0.44, "#6a1a0c"], [0.485, "#b8401a"], [0.5, "#7a2a12"], [0.56, "#2a1410"], [1, "#0a0605"]]) gr.addColorStop(k, col);
-    g.fillStyle = gr; g.fillRect(0, 0, 16, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; scene.background = t;
+    g.fillStyle = gr; g.fillRect(0, 0, 16, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; scene.background = fixedSky = t;
   }
-  if (TH.apoc && !lite) { // ciel apocalyptique : soleil rouge voilé, nuages de fumée qui dérivent, lueurs d'incendies à l'horizon
+  if (TH.apoc) extra(() => { // ciel apocalyptique : soleil rouge voilé, nuages de fumée qui dérivent, lueurs d'incendies à l'horizon
     const tex = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"); for (let i = 0; i < 22; i++) { const x = 30 + Math.random() * 68, y = 30 + Math.random() * 68, r = 16 + Math.random() * 30, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, "rgba(255,255,255,0.5)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
     const glowT = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.35, "rgba(255,255,255,0.45)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
     // sprites groupés : un appel de dessin par lot (avant : 32 pour ce ciel), dessinés avant les effets proches
@@ -945,8 +965,8 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     const sunS = spr(glowT, 0xff4a1a, 0.85, THREE.AdditiveBlending); sunS.position.copy(sunDir).multiplyScalar(240); sunS.scale.setScalar(70);
     const clouds = []; for (let i = 0; i < 22; i++) { const s = spr(tex, new THREE.Color().setHSL(0.03, 0.45, 0.08 + Math.random() * 0.1), 0.55 + Math.random() * 0.3); const a = Math.random() * Math.PI * 2, r = 150 + Math.random() * 90; s.position.set(Math.cos(a) * r, 30 + Math.random() * 45, Math.sin(a) * r); s.scale.set(90 + Math.random() * 70, 40 + Math.random() * 30, 1); s.userData = { a, r, sp: (Math.random() - 0.5) * 0.004 }; clouds.push(s); }
     const fires = []; for (let i = 0; i < 9; i++) { const s = spr(glowT, new THREE.Color().setHSL(0.04 + Math.random() * 0.04, 1, 0.5), 0.5, THREE.AdditiveBlending); const a = Math.random() * Math.PI * 2, r = 190 + Math.random() * 40; s.position.set(Math.cos(a) * r, 4 + Math.random() * 6, Math.sin(a) * r); s.scale.set(70 + Math.random() * 50, 26 + Math.random() * 16, 1); fires.push(s); }
-    let t = 0; updaters.push(dt => { t += dt; for (const s of clouds) { s.userData.a += s.userData.sp * dt; s.position.x = Math.cos(s.userData.a) * s.userData.r; s.position.z = Math.sin(s.userData.a) * s.userData.r; } for (let i = 0; i < fires.length; i++) fires[i].material.opacity = 0.4 + 0.15 * Math.sin(t * 1.7 + i * 2.3); });
-  }
+    let t = 0; return { objs: [sunS, ...clouds, ...fires], update: dt => { t += dt; for (const s of clouds) { s.userData.a += s.userData.sp * dt; s.position.x = Math.cos(s.userData.a) * s.userData.r; s.position.z = Math.sin(s.userData.a) * s.userData.r; } for (let i = 0; i < fires.length; i++) fires[i].material.opacity = 0.4 + 0.15 * Math.sin(t * 1.7 + i * 2.3); } };
+  });
   // Mer : vagues qui dérivent, et l'eau continue jusqu'à l'horizon
   if (TH.ground === "sea") {
     const far = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), ground.material); far.position.y = -0.06; far.matrixAutoUpdate = false; far.updateMatrix(); scene.add(far);
@@ -958,7 +978,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     for (let i = 0; i < n; i++) { const u = Math.random() * 0.98, a = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), r = 440; pos[i * 3] = Math.cos(a) * s * r; pos[i * 3 + 1] = u * r - 15; pos[i * 3 + 2] = Math.sin(a) * s * r; }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.9, depthWrite: false }));
-    stars.frustumCulled = false; stars.renderOrder = -2; scene.add(stars);
+    stars.frustumCulled = false; stars.renderOrder = -2; scene.add(stars); deco(stars);
     let earth = null;
     if (TH.earth) {
       const tex = canvasTex(512, 256, (gg, w, h) => { gg.fillStyle = "#1e4f9a"; gg.fillRect(0, 0, w, h);
@@ -967,7 +987,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
         gg.fillStyle = "#f2f6ff"; gg.fillRect(0, 0, w, h * 0.06); gg.fillRect(0, h * 0.94, w, h * 0.06); });
       earth = new THREE.Mesh(new THREE.SphereGeometry(26, 32, 20), new THREE.MeshLambertMaterial({ map: tex, fog: false, emissive: 0x0a1428 }));
       const halo = new THREE.Mesh(new THREE.SphereGeometry(28, 32, 20), new THREE.MeshBasicMaterial({ color: 0x5a9aff, transparent: true, opacity: 0.12, fog: false, depthWrite: false, side: THREE.BackSide }));
-      earth.add(halo); earth.rotation.z = 0.4; scene.add(earth);
+      earth.add(halo); earth.rotation.z = 0.4; scene.add(earth); deco(earth);
     }
     updaters.push((dt, cam) => { if (!cam) return; stars.position.copy(cam); if (earth) { earth.position.set(cam.x - 230, cam.y + 190, cam.z - 300); earth.rotation.y += dt * 0.01; } });
   }
@@ -991,8 +1011,8 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     const flames = [];
     TH.flares.forEach(([x, y, z, s], i) => {
       const parts = [];
-      for (let k = 0; k < (i === 0 && !lite ? 5 : 2); k++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: fire, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: i !== 0 })); sp.position.set(x + (Math.random() - 0.5) * s * 0.3, y + s * 0.8, z); sp.scale.set(s * 1.4, s * 3.2, 1); scene.add(sp); parts.push({ sp, ph: Math.random() * 6 }); }
-      const puffs = []; if (i === 0 && !lite) for (let k = 0; k < 8; k++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: smoke, transparent: true, depthWrite: false })); sp.position.set(x, y + s * 2, z); scene.add(sp); puffs.push({ sp, t: k / 8 }); }
+      for (let k = 0; k < (i === 0 && !lite ? 5 : 2); k++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: fire, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: i !== 0 })); sp.position.set(x + (Math.random() - 0.5) * s * 0.3, y + s * 0.8, z); sp.scale.set(s * 1.4, s * 3.2, 1); scene.add(sp); deco(sp); parts.push({ sp, ph: Math.random() * 6 }); }
+      const puffs = []; if (i === 0 && !lite) for (let k = 0; k < 8; k++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: smoke, transparent: true, depthWrite: false })); sp.position.set(x, y + s * 2, z); scene.add(sp); deco(sp); puffs.push({ sp, t: k / 8 }); }
       let light = null; if (i === 0) { light = new THREE.PointLight(0xff8a3a, 60, 90, 1.4); light.position.set(x, y + s * 1.5, z); scene.add(light); }
       flames.push({ x, y, z, s, parts, puffs, light });
     });
@@ -1010,7 +1030,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   if (TH.scroll) {
     const v = TH.scroll.speed || 25, gm = ground.material, rep = gm.map ? gm.map.repeat.x : 0.25;
     const track = new THREE.Mesh(new THREE.PlaneGeometry(400, 5.2).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: (() => { const tx = canvasTex(128, 128, (g, w, h) => { g.fillStyle = "#6e665c"; g.fillRect(0, 0, w, h); speckle(g, w, h, 5000, 0.35); g.fillStyle = "#4a3a2a"; for (let x = 4; x < w; x += 32) g.fillRect(x, h * 0.2, 14, h * 0.6); }); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(400 / 2.4, 1); return tx; })() }));
-    track.position.y = 0.025; track.receiveShadow = true; scene.add(track);
+    track.position.y = 0.025; track.receiveShadow = true; scene.add(track); moving.add(track);
     const L = (HALF + 90) * 2, rand = seeded(91), trees = [], poles = [];
     const coneG = new THREE.ConeGeometry(2.2, 7, 7).translate(0, 5.5, 0), trunkG = new THREE.CylinderGeometry(0.22, 0.3, 2.4, 6).translate(0, 1.2, 0), poleG = new THREE.CylinderGeometry(0.12, 0.16, 7.5, 6).translate(0, 3.75, 0), barG = new THREE.BoxGeometry(0.12, 0.12, 2.2).translate(0, 7, 0);
     const leafM = new THREE.MeshLambertMaterial({ color: 0x2f5a2c }), barkM = new THREE.MeshLambertMaterial({ color: 0x5a4030 }), poleM = new THREE.MeshLambertMaterial({ color: 0x5a4632 });
@@ -1035,7 +1055,30 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       place();
     });
   }
-  update = updaters.length ? (dt, cam) => { for (const f of updaters) f(dt, cam); } : null;
+  updaters.push((dt, cam) => { if (!liteNow) for (const x of extras) x.update?.(dt, cam); });
+  update = (dt, cam) => { for (const f of updaters) f(dt, cam); };
+  const setLite = on => {
+    if (on === liteNow) return; liteNow = on;
+    if (on && !extras.some(x => x.objs)) return;
+    for (const x of extras) { if (!on && !x.objs) { const r = x.make(); x.objs = r.objs; x.update = r.update; } for (const o of x.objs || []) o.visible = !on; }
+    sun.shadow.staticDirty = true;
+  };
+  const setBare = on => { if (on === bare) return; bare = on; for (const o of ambience) o.visible = !on; };
+  // sol et voie qui défilent (train, mer) : leur motif donne la vitesse, ils sont gardés même en couleurs unies
+  const plain = plainWorld(scene, () => [...own, ...extras.flatMap(x => (x.objs || []).filter(o => o.isMesh))], new Set(TH.scroll || TH.ground === "sea" ? scene.children.filter(o => o.material === ground.material || moving.has(o)) : []));
+  // Sans reflets, le ciel n'éclaire plus rien : une lumière ambiante de sa couleur moyenne le remplace (aucun coût, aucun
+  // shader en plus). Moyenne mesurée une seule fois, sur un ciel de 8 × 8 pixels par face.
+  let skyMean = null;
+  const measureSky = () => {
+    const rt = new THREE.WebGLCubeRenderTarget(8, { type: THREE.FloatType }), cam = new THREE.CubeCamera(0.1, 100, rt), px = new Float32Array(256); let r = 0, g = 0, b = 0;
+    try { cam.update(renderer, skyScene); for (let f = 0; f < 6; f++) { renderer.readRenderTargetPixels(rt, 0, 0, 8, 8, px, f); for (let i = 0; i < 256; i += 4) { r += px[i]; g += px[i + 1]; b += px[i + 2]; } } } finally { rt.dispose(); }
+    skyMean = Number.isFinite(r + g + b) && r + g + b > 0 ? new THREE.Color(r / 384, g / 384, b / 384) : scene.fog.color.clone();
+  };
+  const skyLight = new THREE.AmbientLight(0xffffff, 0); skyLight.visible = false; scene.add(skyLight);
+  const setPlain = on => { if (on && !skyMean) measureSky(); plain.set(on, !bare); skyLight.visible = on; };
+  updaters.push(() => { if (skyLight.visible) { const f = skyMean, l = 0.21 * f.r + 0.72 * f.g + 0.07 * f.b, k = 0.6; // un peu moins teintée, jamais trop sombre : les couleurs restent justes la nuit et au couchant
+    skyLight.color.setRGB(l + (f.r - l) * k, l + (f.g - l) * k, l + (f.b - l) * k); skyLight.intensity = Math.PI * scene.environmentIntensity * 0.75 * Math.max(1, 0.16 / (l + 1e-4)); } });
+  const setExtras = on => { const p = plain.on; if (on !== liteNow && p) plain.set(false); setLite(on); }; // le décor fusionné est refait avec ou sans le hors carte
   // ombres du décor fixe en cache (voir tools/three-patches.js) : tout ce qui ne bouge jamais est marqué
   scene.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && o.matrixAutoUpdate === false) o.staticShadow = true; });
   sun.shadow.cacheStatic = true; sun.shadow.staticDirty = true;
@@ -1052,7 +1095,8 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   // Variante « Jour et nuit » : soleil, lune, ciel et étoiles qui tournent (phase donnée par le serveur)
   const cycle = TH.cycle ? buildDayCycle({ renderer, scene, sun, sunOffset: sunOffsetV, sky, skyScene, cubeCam, TH }) : null;
   if (cycle) updaters.push((dt, cam) => cycle.update(dt, cam));
-  return { skyTargets, cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power, dynamic };
+  const own = [...scene.children];
+  return { setLite: setExtras, setSky, setBare, plain, setPlain, environment: () => env, get lite() { return liteNow; }, skyTargets, cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power, dynamic };
 }
 
 // ---------- Scène du lobby ----------

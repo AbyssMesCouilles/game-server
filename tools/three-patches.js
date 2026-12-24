@@ -16,6 +16,23 @@ function patch(src) {
   //    « modifié » deux fois par image → réévaluation du programme à chaque image. Une seule passe par défaut
   //    (forceSinglePass), comme la plupart des jeux : rendu identique pour les effets (anneaux, halos, rayons).
   rep("this.forceSinglePass = false;", "this.forceSinglePass = true;");
+  // « Couleurs unies » (réglage Textures, Ultra performance) : quand globalThis.PLAIN3D est vrai, les matières réalistes
+  // (métal, rugosité, relief) passent par le shader Lambert, bien plus court : même couleur, sans reflets. Les matières
+  // elles-mêmes ne changent pas ; public/js/plain.js les fait réévaluer quand le réglage change.
+  rep("const shaderID = shaderIDs[ material.type ];\n\n\t\t// heuristics", "const shaderID = globalThis.PLAIN3D && material.isMeshStandardMaterial && ! ( material.transmission > 0 ) ? 'lambert' : shaderIDs[ material.type ];\n\n\t\t// heuristics");
+  rep("const shaderID = shaderIDs[ material.type ];\n\t\tlet uniforms;", "const shaderID = globalThis.PLAIN3D && material.isMeshStandardMaterial && ! ( material.transmission > 0 ) ? 'lambert' : shaderIDs[ material.type ];\n\t\tlet uniforms;");
+  rep("const envMap = ( material.isMeshStandardMaterial ? cubeuvmaps : cubemaps ).get( material.envMap || environment );\n\t\tconst envMapCubeUVHeight", "const envMap = globalThis.PLAIN3D && material.isMeshStandardMaterial ? null : ( material.isMeshStandardMaterial ? cubeuvmaps : cubemaps ).get( material.envMap || environment );\n\t\tconst envMapCubeUVHeight");
+  // changement du réglage : le programme et ses valeurs sont repris au prochain dessin, sans parcourir les scènes
+  rep("let programs = materialProperties.programs;", "if ( material.isMeshStandardMaterial && materialProperties.plain3d !== !! globalThis.PLAIN3D ) { materialProperties.plain3d = !! globalThis.PLAIN3D; materialProperties.programs = undefined; }\n\t\t\tlet programs = materialProperties.programs;");
+  rep("let needsProgramChange = false;", "let needsProgramChange = material.isMeshStandardMaterial === true && materialProperties.plain3d !== !! globalThis.PLAIN3D;");
+  rep("const HAS_BUMPMAP = !! material.bumpMap;", "const HAS_BUMPMAP = !! material.bumpMap && ! globalThis.PLAIN3D;");
+  rep("const HAS_NORMALMAP = !! material.normalMap;", "const HAS_NORMALMAP = !! material.normalMap && ! globalThis.PLAIN3D;");
+  rep("const HAS_METALNESSMAP = !! material.metalnessMap;", "const HAS_METALNESSMAP = !! material.metalnessMap && ! globalThis.PLAIN3D;");
+  rep("const HAS_ROUGHNESSMAP = !! material.roughnessMap;", "const HAS_ROUGHNESSMAP = !! material.roughnessMap && ! globalThis.PLAIN3D;");
+  rep("refreshUniformsCommon( uniforms, material );\n\t\t\trefreshUniformsStandard( uniforms, material );", "refreshUniformsCommon( uniforms, material );\n\t\t\tif ( uniforms.metalness === undefined ) return;\n\t\t\trefreshUniformsStandard( uniforms, material );");
+  rep("if ( material.isMeshStandardMaterial && material.envMap === null && scene.environment !== null ) {", "if ( material.isMeshStandardMaterial && material.envMap === null && scene.environment !== null && m_uniforms.envMapIntensity !== undefined ) {");
+  // FSR : la scène est dessinée dans une image plus petite que l'écran ; les particules (taille en pixels) suivent.
+  rep("materials.refreshMaterialUniforms( m_uniforms, material, _pixelRatio, _height,", "materials.refreshMaterialUniforms( m_uniforms, material, _pixelRatio * ( _this.pointScale || 1 ), _height,");
   // 2) Ombres : un seul matériau de profondeur pour tous les objets → il bascule instancié ↔ normal ↔ animé
   //    plusieurs fois par passe d'ombre, et chaque bascule réévalue son programme. Un matériau par type d'objet.
   rep("_depthMaterial = new MeshDepthMaterial( { depthPacking: RGBADepthPacking } ),",

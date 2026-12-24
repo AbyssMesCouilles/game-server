@@ -1,8 +1,22 @@
 {
   "version": "S0.6",
   "title": "Trois nouvelles cartes, Décharge Extra et Cauchemar, nouveaux modes et cosmétiques",
-  "date": "23 décembre 2026",
+  "date": "24 décembre 2026",
   "sections": [
+    {
+      "title": "Graphismes à la carte",
+      "icon": "🎛️",
+      "intro": "Presque tous les réglages graphiques s'appliquent maintenant tout de suite, même en pleine partie.",
+      "items": [
+        "Anticrénelage au choix : FXAA, SMAA, MSAA, FSR 1 ou SSAA, avec une intensité pour chacun. Une étoile montre celui conseillé pour tes réglages.",
+        "Nouveau réglage Textures pour le décor et les personnages, de Couleurs unies à Ultra.",
+        "Effets et particules peuvent être complètement désactivés. Les fumigènes, le feu, l'acide et les tirs restent visibles.",
+        "Ultra performance : couleurs unies, explosions de roquettes et de barils réduites à un éclair, plus de débris, de feuilles ni de papiers, et beaucoup moins de travail pour le PC.",
+        "Ultra performance : animations à 30 images par seconde. Les emotes des autres passent à 12 dès qu'on s'éloigne, puis à 8.",
+        "Les armes au sol retrouvent leurs vraies couleurs : elles étaient toutes blanches.",
+        "Seuls la VSync et le moteur graphique demandent encore de redémarrer le jeu."
+      ]
+    },
     {
       "title": "Styles, inventaire et nouvelles armes",
       "icon": "🎒",

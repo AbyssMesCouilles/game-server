@@ -1,5 +1,5 @@
 // Éléments d'interface : toasts, paramètres, liste d'amis.
-import { settings, saveSettings, ACTIONS, DEFAULT_BINDS, QUALITY, FPS_CAPS, keyLabel, GFX, LEVELS, gfxLevel, levelFor as lvlOf } from "./settings.js";
+import { settings, saveSettings, ACTIONS, DEFAULT_BINDS, QUALITY, FPS_CAPS, keyLabel, GFX, LEVELS, gfxLevel, levelFor as lvlOf, AA, aaOf, aaAdvice } from "./settings.js";
 import S from "../../shared/stats.js";
 import { isDesktop, gpu, GPU_APIS } from "./platform.js";
 import { audio } from "./audio.js";
@@ -56,13 +56,18 @@ function gfxClick(t) {
     renderSettings(); audio.play("click"); toast("Paramètres graphiques appliqués.", "info", { timeout: 2500 }); return true;
   }
   if (t.id === "gfxCancel") { draft = null; renderSettings(); audio.play("back"); return true; }
-  if (p?.dataset.gfx) stage("gfx", { ...(G.gfx || {}), [p.dataset.gfx]: t.dataset.v });
+  if (p?.dataset.gfx) {
+    const g = { ...(G.gfx || {}), [p.dataset.gfx]: t.dataset.v }; if (G.perfMode && t.dataset.v !== "off") delete g[p.dataset.gfx]; // mode performance : retour à son niveau normal
+    stage("gfx", Object.keys(g).length ? g : null);
+  }
+  else if (p?.dataset.aa === "mode") stage(G.perfMode ? "aaPerf" : "aaMode", t.dataset.v);
+  else if (p?.dataset.aa) stage("aaLevel", { ...(G.aaLevel || {}), [p.dataset.aa]: t.dataset.v });
   else if (p?.dataset.key === "quality") { stage("quality", t.dataset.v); stage("gfx", null); }
   else if (p?.classList.contains("seg")) { const k = p.dataset.key; stage(k, ["fpsCap", "lobbyFps"].includes(k) ? Number(t.dataset.v) : t.dataset.v); }
   else if (t.classList.contains("toggle")) { const k = t.dataset.key;
     if (k === "ultraPerf" && !G.ultraPerf) stage("perfMode", true);
     if (k === "perfMode" && G.perfMode) stage("ultraPerf", false);
-    stage(k, k === "aa" ? !(G.aa ?? !!(QUALITY[G.quality] || QUALITY.high).aa) : ["dynRes", "fxFlare", "fxRays", "fxDetail"].includes(k) ? (k === "fxDetail" ? !G[k] : G[k] === false) : !G[k]); }
+    stage(k, ["dynRes", "fxFlare", "fxRays", "fxDetail"].includes(k) ? (k === "fxDetail" ? !G[k] : G[k] === false) : !G[k]); }
   else return false;
   renderSettings(); audio.play("click"); return true;
 }
@@ -72,6 +77,13 @@ let cpuInfo = null;
 const cpuText = () => !cpuInfo ? "détection…" : cpuInfo.mode === "x3d" ? `Ryzen X3D : ${cpuInfo.chosen} cœurs du CCD avec le cache 3D (sur ${cpuInfo.logical})` : cpuInfo.mode === "hybrid" ? `Intel hybride : ${cpuInfo.chosen} cœurs performance (sur ${cpuInfo.logical})` : cpuInfo.logical ? `Tous les cœurs (${cpuInfo.logical}) : déjà tous identiques` : "—";
 function slider(key, label, min, max, unit = "", v = settings) {
   return `<div class="set-row"><label>${label}</label><div class="ctrl"><input type="range" min="${min}" max="${max}" value="${v[key]}" data-key="${key}"><span class="val">${v[key]}${unit}</span></div></div>`;
+}
+/** Anticrénelage : méthode, intensité de cette méthode, et celle conseillée (★) pour les réglages affichés. */
+function aaRows(G) {
+  if (gpu.api === "WebGPU" || gpu.launcher?.api === "webgpu") return `<div class="set-row"><label>Anticrénelage <span class="note">moteur WebGPU : MSAA ×4 seulement ; les autres méthodes demandent le moteur WebGL</span></label><div class="seg small" data-aa="mode">${["off", "msaa"].map(m => `<button data-v="${m}" class="${(aaOf(G).mode === "msaa") === (m === "msaa") ? "on" : ""}">${AA[m].label}</button>`).join("")}</div></div>`;
+  const { mode, level } = aaOf(G), [best, why] = aaAdvice(G), A = AA[mode];
+  return `<div class="set-row"><label>Anticrénelage (bords lisses) <span class="note">${A.label} : ${A.note}<br>★ Conseillé : ${AA[best].label}, ${why}</span></label><div class="seg small" data-aa="mode">${Object.entries(AA).map(([m, a]) => `<button data-v="${m}" class="${mode === m ? "on" : ""}">${a.label}${m === best ? " ★" : ""}</button>`).join("")}</div></div>` +
+    (A.lv ? `<div class="set-row"><label>Intensité (${A.label})</label><div class="seg small" data-aa="${mode}">${Object.entries(A.lv).map(([l, n]) => `<button data-v="${l}" class="${level === l ? "on" : ""}">${n}</button>`).join("")}</div></div>` : "");
 }
 function renderSettings() {
   const keepScroll = [...document.querySelectorAll("#settings .stab-view")].map(v => [v.id, v.scrollTop]);
@@ -83,7 +95,7 @@ function renderSettings() {
   $("stab-graphics").innerHTML = `<div class="gfx-layout"><div id="gfxList" class="gfx-list">` + sec("Préréglage") +
     `<div class="set-row"><label>Qualité générale <span class="note">${G.perfMode ? "le mode performance passe tout au minimum" : custom ? "personnalisée : un réglage ci-dessous diffère" : "règle tout d'un coup"}</span></label><div class="seg" data-key="quality">${Object.entries(QUALITY).map(([k, q]) => `<button data-v="${k}" class="${G.quality === k && !custom ? "on" : ""}">${q.label}</button>`).join("")}${custom ? `<button class="on" disabled>Perso</button>` : ""}</div></div>` +
     tog("perfMode", "Mode performance", "petits PC : moins d'effets, même visibilité") +
-    tog("ultraPerf", "Ultra performance", "3D limitée à 960 × 540, ciel uni, skins 128 px. Décor à la prochaine partie.", G.perfMode && G.ultraPerf) +
+    tog("ultraPerf", "Ultra performance", "3D limitée à 960 × 540, couleurs unies, explosions minimales, ni débris ni papiers, animations moins fluides", G.perfMode && G.ultraPerf) +
     sec("Affichage") +
     tog("dynRes", "Résolution dynamique", "baisse un peu la résolution quand les FPS chutent", G.dynRes !== false) +
     slider("renderScale", "Résolution de rendu", 50, 100, "%", G) +
@@ -95,12 +107,12 @@ function renderSettings() {
     `<div class="set-row"><label>Moteur graphique <span class="note">${gpu.launcher ? `au prochain lancement · actuel : ${gpu.api || "?"}${gpu.launcher.api === "webgpu" ? " · WebGL si un effet est incompatible" : ""}` : isDesktop ? "nouveau lanceur requis" : "version PC uniquement"}</span></label>${gpu.launcher
       ? `<div class="seg small" data-key="gfxApi">${GPU_APIS.map(([v, l]) => `<button data-v="${v}" class="${(gpu.launcher.api || "auto") === v ? "on" : ""}">${l}</button>`).join("")}</div>`
       : `<span class="muted">${gpu.api || "WebGL 2"}</span>`}</div>` +
-    (G.perfMode ? '<div class="set-row"><label>Anticrénelage désactivé au redémarrage en mode performance</label></div>' : tog("aa", "Anticrénelage (bords lisses)", "au prochain lancement", G.aa ?? !!(QUALITY[G.quality] || QUALITY.high).aa)) +
+    aaRows(G) +
     `<div class="set-row"><label>Test de performance <span class="note">parcours automatique de 30 s qui note ton PC et propose le meilleur réglage</span></label><button class="btn small" id="benchStart">Lancer le test</button></div>` +
     sec("Qualité détaillée") +
-    Object.entries(GFX).map(([k, g]) => `<div class="set-row"><label>${g.label}${g.note ? ` <span class="note">${g.note}</span>` : ""}</label><div class="seg small" data-gfx="${k}">${(g.off ? [["off", "Désactivé"], ...LEVELS] : LEVELS).map(([v, l]) => `<button data-v="${v}" class="${lvlOf(G, k) === v ? "on" : ""}" ${G.perfMode ? "disabled" : ""}>${l}</button>`).join("")}</div></div>`).join("") +
+    Object.entries(GFX).map(([k, g]) => `<div class="set-row"><label>${g.label}${g.note ? ` <span class="note">${g.note}</span>` : ""}</label><div class="seg small" data-gfx="${k}">${(g.off ? [["off", g.off === true ? "Désactivé" : g.off], ...LEVELS] : LEVELS).map(([v, l]) => `<button data-v="${v}" class="${lvlOf(G, k) === v ? "on" : ""}" ${G.perfMode && !(k === "effects" && (v === "off" || v === "low")) ? "disabled" : ""}>${l}</button>`).join("")}</div></div>`).join("") +
     // effets avancés (PC puissant) : l'interrupteur débloque leurs réglages
-    sec("Effets avancés") + (G.perfMode ? '<div class="set-row"><label>En pause en mode performance. Tes réglages sont conservés.</label></div>' : tog("fxOn", "Effets avancés", "PC puissant : relief et lumières plus réalistes, plus lourd (anticrénelage au redémarrage)")) +
+    sec("Effets avancés") + (G.perfMode ? '<div class="set-row"><label>En pause en mode performance. Tes réglages sont conservés.</label></div>' : tog("fxOn", "Effets avancés", "PC puissant : relief et lumières plus réalistes, plus lourd")) +
     (G.fxOn && !G.perfMode ? fxSeg("fxAo", "Occlusion ambiante", "ombre de contact : coins, dessous des objets, entre les personnages", [["off", "Désactivée"], ["low", "Basse"], ["medium", "Moyenne"], ["high", "Haute"], ["ultra", "Ultra"]], "medium") +
       tog("fxCompact", "HDR compact", "WebGL sur GPU compatible. Réduit la mémoire des couleurs avec des dégradés moins précis.") +
       fxSeg("fxShadows", "Ombres de contact", "rayons lancés vers le soleil : petits détails, pieds, objets posés", [["off", "Désactivées"], ["low", "Bas"], ["medium", "Moyen"], ["high", "Hautes"], ["ultra", "Ultra"]]) +

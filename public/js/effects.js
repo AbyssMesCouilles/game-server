@@ -42,6 +42,8 @@ export class Effects {
       scorch: radialTexture("rgba(10,8,6,0.85)", "rgba(10,8,6,0)"), fire: radialTexture("rgba(255,236,170,1)", "rgba(255,90,10,0)"),
       star: starTexture() };
     this.lite = false; // mode performance : moins de particules (rien d'utile au jeu n'est retiré)
+    this.tiny = false; // Ultra performance : presque aucune particule décorative
+    this.off = false; // particules désactivées : il ne reste que ce qui sert à jouer (tirs, fumigènes, feu, soin, éclair d'explosion)
     this.boxGeo = new THREE.BoxGeometry(1, 1, 1);
     this.spritePools = new Map();
     // Toutes les traînées de la scène partagent un seul tampon et un seul dessin.
@@ -83,6 +85,9 @@ export class Effects {
     this.scene.add(s); return s;
   }
   add(item) { this.items.push(item); }
+  /** Niveau des effets, changeable en pleine partie. */
+  setLevel({ lite, tiny, off }) { this.lite = lite; this.tiny = tiny; this.off = this.drops.off = this.sparkBuf.off = off; }
+  get bare() { return this.tiny || this.off; }
 
   /** Fumigène : gros nuage opaque qui dure t secondes (peu de sprites, très larges : léger). */
   smoke(pos, t = 14) {
@@ -141,6 +146,7 @@ export class Effects {
   }
   /** Liquide renversé (alcool) : gouttes qui tombent. */
   spill(pos, color = 0xc8862a) {
+    if (this.bare) return;
     const s = this.sprite(this.tex.dot, color, THREE.NormalBlending, 0.9);
     const v = new THREE.Vector3((Math.random() - 0.5) * 1.6, 0.6 + Math.random() * 1.2, (Math.random() - 0.5) * 1.6);
     s.position.copy(pos); const sz = 0.05 + Math.random() * 0.05;
@@ -149,7 +155,7 @@ export class Effects {
   /** Flamme du jetpack (dans le dos) ; trail = traînée cosmétique (voir shared/cosmetics.js). */
   jetFlame(pos, trail = "none") {
     const T = JET_TRAILS[trail], now = performance.now() / 1000;
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < (this.bare ? 1 : 2); i++) {
       const col = !T ? _c.setHSL(0.07 + Math.random() * 0.05, 1, 0.6) : T.hue === "rainbow" ? _c.setHSL((now * 1.6 + i * 0.12 + Math.random() * 0.1) % 1, 1, 0.6) : _c.setHSL(T.hue + (Math.random() - 0.5) * 0.03, T.sat ?? 1, T.light ?? 0.6);
       const s = this.sprite(T?.tex === "glow" ? this.tex.glow : this.tex.fire, col.clone(), THREE.AdditiveBlending);
       const v = new THREE.Vector3((Math.random() - 0.5) * 0.8, -5 - Math.random() * 3, (Math.random() - 0.5) * 0.8), life = T?.life || 0.25;
@@ -158,6 +164,7 @@ export class Effects {
       this.add({ t: 0, life, obj: s, upd: (it, k, dt) => { s.position.addScaledVector(v, dt); s.scale.setScalar(s0 + k * s1); s.material.opacity = op * (1 - k); } });
     }
     if (T?.sparks && !this.lite) { _c.set(T.sparks); for (let i = 0; i < 2; i++) this.sparkBuf.emit(pos.x, pos.y, pos.z, (Math.random() - 0.5) * 2, -2 - Math.random() * 2, (Math.random() - 0.5) * 2, _c, 1, 0.6, 6, 0, 2); }
+    if (this.bare) return;
     if (T?.smoke && Math.random() < 0.6) { // panache de fumée colorée (lot de fumées commun)
       const s = this.sprite(this.tex.smoke, new THREE.Color(T.smoke), THREE.NormalBlending, 0), ph = Math.random() * 6, p0 = pos.clone();
       this.add({ t: 0, life: 1.1, obj: s, upd: (it, k) => { s.position.set(p0.x + Math.sin(ph + k * 3) * 0.2, p0.y - 0.4 - k * 0.6, p0.z); s.scale.setScalar(0.5 + k * 1.2); s.material.opacity = 0.5 * (1 - k); } });
@@ -165,6 +172,7 @@ export class Effects {
   }
   /** Effet d'élimination (cosmétique du tueur) là où l'adversaire tombe. */
   killEffect(kind, pos) {
+    if (this.bare) return;
     const P = pos.clone(), n = m => this.lite ? Math.ceil(m / 2) : m;
     if (kind === "confettis" || kind === "petales" || kind === "neige") {
       const cols = kind === "confettis" ? [0xff4a5a, 0xffd23a, 0x4ad0ff, 0x6aff7a, 0xc86aff, 0xff8a2a] : kind === "petales" ? [0xffb8d8, 0xff7aa8, 0xffe0ee, 0xe85a8a] : [0xffffff, 0xe8f4ff, 0xcfe6ff];
@@ -227,6 +235,15 @@ export class Effects {
       this.add({ t: 0, life: 0.5, obj: ring, upd: (it, k) => { ring.scale.setScalar(1 + k * 6.5); ring.material.opacity = 1 - k; } });
       return;
     }
+    if (this.bare) { // un éclair bref et deux lueurs (une sans particules) : on voit où ça explose, rien de plus
+      const demon = kind === "zrocket" || kind === "gas", c = demon ? 0x7aff3a : 0xff9030, big = kind === "grenade" || kind === "gas" || kind === "chicken" ? 0.8 : 1;
+      this.flash(pos.clone().setY(pos.y + 1), c, 70 * big, 0.25);
+      for (let i = 0; i < (this.off ? 1 : 2); i++) {
+        const s = this.sprite(this.tex.glow, i ? 0xffe0a0 : c, THREE.AdditiveBlending), size = (i ? 1.6 : 3.2) * big; s.position.copy(pos).setY(pos.y + 0.6);
+        this.add({ t: 0, life: 0.26, obj: s, upd: (it, k) => { s.scale.setScalar(size * (0.6 + k * 0.5)); s.material.opacity = (1 - k) ** 1.5; } });
+      }
+      return;
+    }
     if (kind === "chicken") { this.feathers(pos, 30); this.sparks(pos, 20, 0xffc070, 7); this.flash(pos.clone().setY(pos.y + 1), 0xffa040, 60, 0.3); this.dust(pos, 6, 0x8f8a80, 0.8); return; }
     if (kind === "rocket" || kind === "zrocket" || kind === "c4") this.mushroom(pos, groundY);
     const demon = kind === "zrocket" || kind === "gas", gas = kind === "gas", big = kind === "rocket" || kind === "c4" ? 1.35 : kind === "zrocket" ? 1.55 : kind === "grenade" || gas ? 0.85 : 1;
@@ -266,6 +283,7 @@ export class Effects {
   }
 
   sparks(pos, n, color, speed) {
+    if (this.off) return; if (this.tiny) n = Math.min(3, n);
     // particules du tampon commun (avant : un objet, une géométrie et un matériau neufs par gerbe)
     _c.set(color);
     for (let i = 0; i < n; i++) {
@@ -276,6 +294,7 @@ export class Effects {
 
   /** Débris d'un objet détruit (caisse, barrière, bidon). */
   debris(center, size, material, from, power = 10, n = 10, floorY = 0) {
+    if (this.bare) return;
     for (let i = 0; i < n; i++) {
       const m = new THREE.Mesh(this.boxGeo, material);
       const s = new THREE.Vector3(size.x * (0.15 + Math.random() * 0.3), size.y * (0.1 + Math.random() * 0.3), size.z * (0.15 + Math.random() * 0.3));
@@ -297,6 +316,7 @@ export class Effects {
 
   /** Nuage de poussière (impact violent). */
   dust(pos, n = 10, color = 0x9c8f7a, size = 1) {
+    if (this.bare) return;
     for (let i = 0; i < n; i++) {
       const s = this.sprite(this.tex.smoke, color, THREE.NormalBlending, 0);
       const v = new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 1.5, (Math.random() - 0.5) * 4);
@@ -426,7 +446,7 @@ export class Effects {
   trail(pos) {
     const s = this.sprite(this.tex.smoke, new THREE.Color(0.75, 0.74, 0.72), THREE.NormalBlending, 0);
     s.position.copy(pos); const rot = Math.random() * 6; s.material.rotation = rot;
-    this.add({ t: 0, life: this.lite ? 0.6 : 1.2, obj: s, upd: (it, k, dt) => { s.position.y += dt * 0.4; s.scale.setScalar(0.3 + k * 1.4); s.material.opacity = Math.min(1, k * 12) * (1 - k) * 0.55; } });
+    if (this.bare) s.removeFromParent(); else this.add({ t: 0, life: this.lite ? 0.6 : 1.2, obj: s, upd: (it, k, dt) => { s.position.y += dt * 0.4; s.scale.setScalar(0.3 + k * 1.4); s.material.opacity = Math.min(1, k * 12) * (1 - k) * 0.55; } });
     const f = this.sprite(this.tex.fire, 0xffc060, THREE.AdditiveBlending, 1); f.position.copy(pos); f.scale.setScalar(0.45);
     this.add({ t: 0, life: 0.08, obj: f, upd: (it, k) => { f.material.opacity = 1 - k; } });
   }
@@ -457,6 +477,7 @@ export class Effects {
   }
   /** Plumes (lance-poulets). */
   feathers(pos, n = 24, color = 0xf8f6ef) {
+    if (this.bare) return;
     for (let i = 0; i < (this.lite ? n / 2 : n); i++) {
       const s = this.sprite(this.tex.dot, color, THREE.NormalBlending, 1);
       const v = new THREE.Vector3((Math.random() - 0.5) * 6, 2 + Math.random() * 4, (Math.random() - 0.5) * 6), ph = Math.random() * 6;
@@ -512,7 +533,7 @@ export class Effects {
   /** Impact sur un joueur : gerbe rouge foncé. */
   blood(pos, n = 12) {
     // gouttes du tampon commun : un seul appel de dessin pour tout le sang et l'ichor
-    for (let i = 0, m = Math.min(n, 12); i < m; i++) this.drops.emit(pos.x, pos.y, pos.z, (Math.random() - 0.5) * 4, Math.random() * 3.2, (Math.random() - 0.5) * 4, BLOOD, 1, 0.5, 12, 0, 2);
+    for (let i = 0, m = Math.min(n, this.tiny ? 3 : 12); i < m; i++) this.drops.emit(pos.x, pos.y, pos.z, (Math.random() - 0.5) * 4, Math.random() * 3.2, (Math.random() - 0.5) * 4, BLOOD, 1, 0.5, 12, 0, 2);
   }
 
   /** Fait trembler un objet (ex. conteneur percuté). */

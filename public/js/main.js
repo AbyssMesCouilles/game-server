@@ -1,6 +1,6 @@
 // Point d'entrée : rendu, enchaînement des écrans (splash → pseudo → lobby → partie), salons, menu Échap, stats.
 import * as THREE from "three";
-import { settings, onSettingsChange, saveSettings, QUALITY, gfx, gfxLevel, renderRatio, advanced, postActive, keyLabel } from "./settings.js";
+import { settings, onSettingsChange, saveSettings, QUALITY, gfx, gfxLevel, ultraOn, aaOf, aaRatios, advanced, postActive, keyLabel } from "./settings.js";
 import { FrameWindow } from "./frameTiming.js";
 import { audio } from "./audio.js";
 import { net } from "./net.js";
@@ -36,7 +36,8 @@ import { itemIcon, coatSwatchCss, makeItem } from "./items.js";
 import { LOADINGS, loadingArt, hasScene } from "./loadscreens.js";
 import { compileOffscreen, warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
-import { startWebGPU, hideWebGPU } from "./renderPath.js";
+import { startWebGPU, hideWebGPU, setWebGPUSmooth } from "./renderPath.js";
+import { setPlainShading, setTextureLevel } from "./plain.js";
 import { setGfxProvider, gpuClock } from "./gfxpanel.js";
 import { gpuPace } from "./gpuPace.js";
 import { animPace } from "./animPace.js";
@@ -50,8 +51,8 @@ const tabShown = k => !$("tab-" + k).classList.contains("hidden"); // onglet du 
 
 // ---------- Rendu ----------
 const canvas = $("scene");
-// L'antialiasing se choisit à la création du contexte (changer la qualité Basse/Moyenne ↔ Haute s'applique au redémarrage)
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !postActive(settings) && !settings.perfMode && (settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa), powerPreference: "high-performance", stencil: false });
+// MSAA ×4 du canevas s'il est choisi au lancement (le plus rapide). Tout autre choix, ou un changement, passe par aa.js, sans redémarrer.
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !postActive(settings) && aaOf(settings).mode === "msaa", powerPreference: "high-performance", stencil: false });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -65,17 +66,26 @@ const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeigh
 // setPixelRatio redimensionne déjà le canevas. Ne pas le réallouer à chaque réglage.
 const viewport = new THREE.Vector2();
 setGfxProvider({ renderer, scene: () => state === "game" ? game?.scene : lobby?.scene }); // paramètres : mémoire vidéo, temps GPU
+let skinsAt = ""; // définition et rendu des tenues en place
 let dynScale = 1, dynSlow = 0, dynFast = 0; // résolution dynamique : baisse un peu quand les images ralentissent, remonte ensuite
 function applyUiAnim() { document.body.classList.toggle("no-anim", settings.uiAnim === false); }
 applyUiAnim(); onSettingsChange(k => { if (k === "uiAnim") applyUiAnim(); });
 function applyGraphics() {
-  const shadows = gfx("shadows"), tiny = settings.perfMode && settings.ultraPerf;
+  const shadows = gfx("shadows"), tiny = ultraOn(settings), plain = gfxLevel("textures") === "off", skins = gfx("textures") || 128;
   document.body.classList.toggle("tiny-gpu", tiny);
-  setSkinSize(gfx("textures")); setLiteWorld(!gfx("detail"), tiny ? 0 : gfx("sky"));
+  // textures, décor, ciel : appliqués tout de suite à la carte affichée
+  setPlainShading(plain); setTextureLevel(gfxLevel("textures")); setLiteWorld(!gfx("detail"), tiny ? 0 : gfx("sky"), tiny, plain);
+  const look = skins + "/" + plain;
+  if (look !== skinsAt) {
+    setSkinSize(skins); if (skinsAt) { game?.refreshSkins(); for (const c of [lobbyChar, ...[...lobbyMembers.values()].map(l => l.char)]) if (c?.skin) c.setSkin(c.skin); }
+    skinsAt = look;
+  }
   const detailOn = advanced(settings) && !!settings.fxDetail;
   setWorldDetail(detailOn); game?.world.setDetail?.(detailOn);
-  if (game) { game.shadowRate = gfx("shadowRate"); game.fx.lite = !gfx("effects"); if (game.horde) game.horde.gore.lite = game.fx.lite; game.perf = !gfx("anims"); }
-  const ratio = renderRatio(settings, innerWidth, innerHeight, devicePixelRatio) * (settings.dynRes === false ? 1 : dynScale);
+  game?.setGraphics();
+  // FSR : l'écran garde sa définition, seule la 3D est réduite (la résolution dynamique aussi)
+  const mode = aaOf(settings), R = aaRatios(settings, innerWidth, innerHeight, devicePixelRatio), dyn = settings.dynRes === false ? 1 : dynScale, fsr = mode.mode === "fsr";
+  const ratio = R.out * (fsr ? 1 : dyn);
   renderer.getSize(viewport);
   if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
   if (viewport.x !== innerWidth || viewport.y !== innerHeight) renderer.setSize(innerWidth, innerHeight, false);
@@ -105,7 +115,8 @@ function applyGraphics() {
   const fog = game?.scene?.fog || benchW?.scene?.fog; if (fog) { fog.userData ??= {}; fog.userData.far0 ??= fog.far; fog.userData.near0 ??= fog.near; const k = gfx("view"); fog.far = fog.userData.far0 * k; fog.near = Math.min(fog.userData.near0 * k, fog.far * 0.6); camera.far = Math.max(120, fog.far + 30); camera.updateProjectionMatrix(); }
   show("perf", settings.showFps || settings.showLow || settings.showPing || settings.showFrameTime);
   // effets avancés (occlusion ambiante, halo) : chaîne créée seulement s'ils sont activés, à la taille de l'écran
-  postfx.configure(renderer, { ...settings, fxScale: gfx("fxScale") }, innerWidth, innerHeight, !settings.perfMode && (settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa));
+  postfx.configure(renderer, { ...settings, fxScale: gfx("fxScale") }, mode, fsr ? R.scene * dyn : 1);
+  setWebGPUSmooth(mode.mode === "msaa", renderer);
   gpuPace.direct = !postfx.active && !benchW && gpu.launcher?.api !== "webgpu";
 }
 addEventListener("resize", applyGraphics);
@@ -117,7 +128,6 @@ onSettingsChange(k => {
     statScene = undefined;
     return;
   }
-  if (k === "perfMode") toast(settings.perfMode ? "Mode performance activé. Le décor hors carte s'allège à la prochaine partie ; l'anticrénelage au prochain lancement." : "Mode performance désactivé (effet complet au prochain lancement).", "info", { timeout: 6000 });
   if (k === "vsync" && isDesktop) {
     const inv = window.__TAURI__?.core?.invoke;
     inv?.("set_vsync", { on: settings.vsync }).then(() => toast("VSync modifiée : redémarre le jeu pour l'appliquer.", "info", {
@@ -128,7 +138,7 @@ onSettingsChange(k => {
     chooseGpu(settings.gfxApi).then(() => toast(`Moteur graphique : ${label} au prochain lancement.`, "info", { timeout: 10000, actions: [{ label: "Redémarrer", cls: "accent", onClick: () => window.__TAURI__?.core?.invoke?.("restart_app") }] })).catch(e => toast("Moteur graphique : " + e, "error"));
   }
   if (k === "fullscreen") setFullscreen(settings.fullscreen);
-  if (!k || ["gfx","quality","dynRes","renderScale","perfMode","ultraPerf","aa","fpsCap","lobbyFps"].includes(k) || k.startsWith("fx")) applyGraphics();
+  if (!k || ["gfx","quality","dynRes","renderScale","perfMode","ultraPerf","aa","aaMode","aaPerf","aaLevel","fpsCap","lobbyFps"].includes(k) || k.startsWith("fx")) applyGraphics();
   if (k === "binds") game?.renderHints();
   if (k === "slotPrefs") try { game?.room.send("inv:prefs", settings.slotPrefs || {}); } catch {} // emplacements préférés pris en compte tout de suite
 });
