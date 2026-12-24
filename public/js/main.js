@@ -1776,8 +1776,22 @@ function lockerItems(cat) {
 function equippedId(cat) { if (cat === "profile") return null; if (cat === "killfx") return net.me?.killfx || "none"; if (cat === "trails") return net.me?.trail || "none"; if (cat === "skins") return baseSkinId(net.me?.skin); if (cat === "bags") return net.me?.bag || "none"; if (cat === "loadings") return net.me?.loading || "default"; if (cat === "coats") return coatMap()[lockWcat] || (lockWcat === "all" ? "none" : null); return null; }
 const LOCK_CATS = [["skins", "SKINS", "🧍"], ["bags", "SACS À DOS", "🎒"], ["emotes", "EMOTES", "💃"], ["coats", "REVÊTEMENTS", "🎨"], ["profile", "PROFIL", "🪪"], ["loadings", "ÉCRANS DE CHARGEMENT", "🖼️"], ["killfx", "EFFETS D'ÉLIMINATION", "💥"], ["trails", "TRAÎNÉES DE JETPACK", "🚀"]];
 function renderLockerHome() {
-  const cats = LOCK_CATS;
-  refreshMarkup("lockerHome", cats.map(([k, n, ic]) => { const l = lockerItems(k), o = l.filter(x => x.owned).length; return `<button class="lh-card" data-lc="${k}"><span class="lh-ico">${ic}</span><b>${n}</b><span class="muted">${o} / ${l.length} débloqués</span><div class="lh-bar"><div style="width:${Math.round(o / l.length * 100)}%"></div></div></button>`; }).join(""));
+  // L'accueil ne demande ni portraits, ni quêtes, ni rang de rareté.
+  const cats = LOCK_CATS, u = net.me?.unlocked || {};
+  const catalogs = { skins: SKINS, bags: BAGS, emotes: EMOTES, loadings: LOADINGS,
+    coats: COATS, banners: BANNERS, tags: TAGS, killfx: CO.KILLFX, trails: CO.TRAILS };
+  refreshMarkup("lockerHome", cats.map(([k, n, ic]) => {
+    let o = 0, total = 0;
+    for (const key of k === "profile" ? ["banners", "tags"] : [k]) {
+      const owned = u[key];
+      for (const item of catalogs[key]) {
+        if (key === "skins" && item.variantOf) continue;
+        total++;
+        if (owned?.includes(item.id) || (key === "emotes" && !item.quest) ||
+            ((key === "killfx" || key === "trails") && item.free)) o++;
+      }
+    }
+    return `<button class="lh-card" data-lc="${k}"><span class="lh-ico">${ic}</span><b>${n}</b><span class="muted">${o} / ${total} débloqués</span><div class="lh-bar"><div style="width:${Math.round(o / total * 100)}%"></div></div></button>`; }).join(""));
 }
 function renderLocker() {
   if (!lockCat) { show("lockerHome"); show("lockerCat", false); renderLockerHome(); return; }
@@ -1810,6 +1824,9 @@ function renderLocker() {
     ${lock.length ? `<div class="lc-sep"><span>À DÉBLOQUER · ${lock.length}</span>${seg("locked", sortLocked, [["near", "Proche d'obtenir"], ["far", "Loin d'obtenir"], ["rar", "Rareté"], ["fav", "★ Favoris"]])}</div><div class="lc-grid">${lock.map(card).join("")}</div>` : ""}`;
   if (focused) $("lcList").querySelector(`[data-favorite="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   fillLoadThumbs($("lcList"));
+  renderLockerDetail(all,set,eq);
+}
+function renderLockerDetail(all,set,eq) {
   const sel = all.find(x => x.id === lockSel); // la sélection reste affichée même si la recherche la masque
   if ($("skinDetail").parentElement === $("lcDetail")) $("skinHold").append($("skinDetail")); // on récupère la fiche du skin avant de réécrire le détail
   let det = sel ? `<div><b>${sel.name}</b><div class="muted">${sel.owned ? "Débloqué" : sel.how || "Verrouillé"}</div></div>` : `<div class="muted">Clique un objet pour l'essayer sur ton perso.</div>`;
@@ -1852,7 +1869,10 @@ $("lcList").addEventListener("click", e => {
     return;
   }
   const so = e.target.closest("[data-sort] [data-v]"); if (so) { const k = so.parentElement.dataset.sort; if (k === "owned") sortOwned = so.dataset.v; else sortLocked = so.dataset.v; audio.play("click"); renderLocker(); return; }
-  const b = e.target.closest("[data-li]"); if (!b) return; lockSel = b.dataset.li; audio.play("click"); lockerPreview(lockSel); renderLocker();
+  const b = e.target.closest("[data-li]"); if (!b) return; lockSel = b.dataset.li; audio.play("click"); lockerPreview(lockSel);
+  $("lcList").querySelector(".lc-card.sel")?.classList.remove("sel");
+  b.classList.add("sel");
+  renderLockerDetail(lockerItems(lockCat),wheelSet(),equippedId(lockCat));
 });
 $("lcDetail").addEventListener("click", e => {
   const ws = e.target.closest("[data-ws]");
@@ -2218,6 +2238,7 @@ async function leaveGame() {
 // ---------- Lobby : tourner son personnage en le faisant glisser ----------
 const lobbyDrag = { on: false, rot: -0.35, v: 0, x: 0, t: 0 };
 let idleElapsed = 0;
+let lastPoseTab, lastPoseSkin;
 const lobbyGrabbable = el => el === canvas || (el && !el.closest("button, input, select, a, .panel, .card, .skin, .quest, .seg, #escPanel, #settings, #modsScreen, [data-tab], .tab-body > *"));
 canvas.parentElement.addEventListener("mousedown", e => {
   if (state !== "lobby" || range?.active || e.button !== 0 || !lobbyGrabbable(e.target)) return;
@@ -2588,10 +2609,10 @@ function loop(now) {
     // Seuls le squelette immobile et son ombre peuvent partager une pose.
     const tab = document.body.dataset.tab;
     const idle = state === "lobby" && !lobbyMembers.size && !lobbyDrag.on && Math.abs(lobbyDrag.v) < .001 &&
-      !lobbyChar.emoting && !lobbyDance && !cosPrev && !showcase && tab === "play" && gpu.api !== "WebGPU";
+      !lobbyChar.emoting && !lobbyDance && !cosPrev && !showcase && gpu.api !== "WebGPU";
     idleElapsed += dt;
-    const poseChanged = !idle || idleElapsed >= 1 / 480;
-    if (poseChanged) { lobbyChar.update(idleElapsed); idleElapsed = 0; }
+    const poseChanged = !idle || idleElapsed >= 1 / 480 || tab !== lastPoseTab || lobbyChar.skin !== lastPoseSkin;
+    if (poseChanged) { lobbyChar.update(idleElapsed); idleElapsed = 0; lastPoseTab = tab; lastPoseSkin = lobbyChar.skin; }
     lobby.key.shadow.autoUpdate = !idle;
     if (poseChanged) lobby.key.shadow.needsUpdate = true;
     updateShowcase(dt); updateCosPreview(dt);

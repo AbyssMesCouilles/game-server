@@ -139,6 +139,13 @@ test("Des blocages répétés du pilote sont évités, un pic isolé est ignoré
   p.stall(1200, 5); p.stall(1300, 5); assert.ok(p.pressure > .7 && p.pressure <= 3);
 });
 
+test("Pas de pause de relance à 4 000 images/s", async () => {
+  const p = await direct({ cpu: .02 });
+  p.kick = false;
+  for (let t = 1000; t < 21000; t += 5) { p.avg = .25; p.rhythm(t, 5); }
+  assert.equal(p.kick, false);
+});
+
 test("Le rythme lent du navigateur est relancé une fois, puis de moins en moins souvent", async () => {
   const p = await direct({ cpu: .02 }); let kicks = 0, at = [];
   for (let t = 1000; t < 21000; t += 5) { p.avg = .27; p.rhythm(t, 5); if (p.kick) { p.kick = false; kicks++; at.push(t); } }

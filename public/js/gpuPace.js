@@ -85,7 +85,8 @@ export const gpuPace = {
   /** Rythme lent alors que le jeu et la carte ont fini depuis longtemps : relancer, de moins en moins souvent si c'est sans effet. */
   rhythm(now, frameMs) {
     if (this.kick || this.pressure || this.cpu > 0.12 || this.avg > 0.6) { this.slow = 0; return; }
-    if (this.avg < FLOOR * 1.12) { this.slow = 0; if (now - this.kickAt > 20000) this.kickGap = 2500; return; }
+    // Une relance de 18 ms coûte plus qu’elle ne rapporte près de 4 000 i/s.
+    if (this.avg < 0.26) { this.slow = 0; if (now - this.kickAt > 20000) this.kickGap = 2500; return; }
     this.slow += frameMs;
     if (this.slow < 250 || now - this.kickAt < this.kickGap) return;
     this.kick = true; this.kickAt = now; this.kickGap = Math.min(60000, Math.max(2500, this.kickGap * 2)); this.slow = 0;
