@@ -7,6 +7,7 @@ import aim from "../../shared/aim.js";
 import { HordeClock, sampleZombie, recordZombie, readZombie } from "./hordeMotion.js";
 import S from "../../shared/stats.js";
 import { HordeBatch } from "./hordeBatch.js";
+import { gpu } from "./platform.js";
 import { ZombieModel, CrowModel, poseHuman, posePig, Gore, Corpse, ST, LB, ZONES, hash, prewarmKits } from "./zombies.js";
 import { Arena } from "./arena.js";
 import { audio } from "./audio.js";
@@ -37,7 +38,7 @@ export class HordeView {
     this.g = game; this.room = game.room; this.scene = game.scene; this.fx = game.fx; this.S = this.room.state.dch;
     this.zs = new Map(); this.corpses = []; this.meats = new Map(); this.labels = new Map();
     this.gore = new Gore(this.scene, this.fx); this.gore.lite = !!game.fx.lite;
-    this.arena = new Arena(this.scene); this.arena.build(this.R(), this.S.bench || 1);
+    this.arena = new Arena(this.scene, gpu.api !== "WebGPU"); this.arena.build(this.R(), this.S.bench || 1);
     if (game.world?.sun) game.world.sun.shadow.staticDirty = true; // ombres du décor fixe à refaire
     prewarmKits(!!this.S.xt || this.S.mut === "invasion");
     // Les squelettes et les matériaux de la horde doivent passer sur le GPU

@@ -35,13 +35,48 @@ function signTex(text, bg = "#1a1410", fg = "#ff6a2a") { return canvasTex(256, 6
 function put(lists, mat, geo, x, y, z, ry = 0, rx = 0, rz = 0) { geo.rotateX(rx); geo.rotateZ(rz); geo.rotateY(ry); geo.translate(x, y, z); (lists.get(mat) || lists.set(mat, []).get(mat)).push(geo.index ? geo.toNonIndexed() : geo); }
 function flush(lists, group) {
   for (const [mat, geos] of lists) {
-    const clean = geos.map(g => { for (const k of Object.keys(g.attributes)) if (!["position", "normal", "uv", "color"].includes(k)) g.deleteAttribute(k); if (!g.attributes.uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); if (mat.vertexColors && !g.attributes.color) { const n = g.attributes.position.count, c = new Float32Array(n * 3).fill(0.6); g.setAttribute("color", new THREE.BufferAttribute(c, 3)); } else if (!mat.vertexColors && g.attributes.color) g.deleteAttribute("color"); return g; });
+    const clean = geos.map(g => { for (const k of Object.keys(g.attributes)) if (!["position", "normal", "uv", "color", "surfaceRM"].includes(k)) g.deleteAttribute(k); if (!g.attributes.uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); if (mat.vertexColors && !g.attributes.color) { const n = g.attributes.position.count, c = new Float32Array(n * 3).fill(0.6); g.setAttribute("color", new THREE.BufferAttribute(c, 3)); } else if (!mat.vertexColors && g.attributes.color) g.deleteAttribute("color"); return g; });
     const m = new THREE.Mesh(mergeGeometries(clean, false), mat); m.castShadow = m.receiveShadow = true; group.add(m); clean.forEach(g => g.dispose());
   }
 }
 
+// Les surfaces opaques sans texture partagent une passe. Le métal et la
+// rugosité restent constants par triangle, y compris sur la peinture colorée.
+function packSurfaces(lists, M) {
+  if (!M.surfaces) {
+    const mat = M.surfaces = new THREE.MeshStandardMaterial({ vertexColors: true });
+    mat.customProgramCacheKey = () => "arena-surfaces-v1";
+    mat.onBeforeCompile = shader => {
+      shader.vertexShader = "attribute vec2 surfaceRM; flat varying vec2 vRM;\n" +
+        shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vRM = surfaceRM;");
+      shader.fragmentShader = "flat varying vec2 vRM;\n" + shader.fragmentShader
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vRM.x;")
+        .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vRM.y;");
+    };
+  }
+  const parts = [];
+  for (const mat of [M.post,M.rubber,M.wire,M.paint,M.glass,M.steel,M.dark]) {
+    const geos = lists.get(mat);
+    if (!geos) continue;
+    lists.delete(mat);
+    for (const geo of geos) {
+      const n = geo.attributes.position.count, rm = new Float32Array(n * 2);
+      const colors = mat.vertexColors ? null : new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        rm[i*2] = mat.roughness; rm[i*2+1] = mat.metalness;
+        if (colors) mat.color.toArray(colors,i*3);
+      }
+      if (colors) geo.setAttribute("color", new THREE.BufferAttribute(colors,3));
+      geo.setAttribute("surfaceRM", new THREE.BufferAttribute(rm,2));
+      parts.push(geo);
+    }
+  }
+  if (parts.length) lists.set(M.surfaces,parts);
+}
+
 export class Arena {
-  constructor(scene) {
+  constructor(scene, pack = false) {
+    this.pack = pack;
     this.scene = scene; this.group = new THREE.Group(); scene.add(this.group); this.R = 0; this.t = 0;
     this.gates = []; this.bars = [null, null, null]; this.barHp = [0, 0, 0]; this.benchLvl = 1;
   }
@@ -88,14 +123,20 @@ export class Arena {
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), M.red); lamp.position.set(ax * R, 2.85, az * R); const halo = glowSprite(0xff2a1a, 1.6, 0.6); halo.position.copy(lamp.position); this.group.add(lamp, halo);
       this.gates.push({ a, halo, x: ax * R, z: az * R });
     }
+    if (this.pack) packSurfaces(lists,M);
     flush(lists, this.group);
-    this.group.traverse(o => { if (o.isMesh) o.staticShadow = true; }); // décor fixe : ombres gardées en cache (rambardes et établi bougent)
+    this.group.traverse(o => {
+      if (!o.isMesh) return;
+      o.staticShadow = true;
+      o.updateMatrix(); o.matrixAutoUpdate = false;
+    });
     // rambardes et établi (à la nouvelle position)
     for (let g = 0; g < 3; g++) { this.bars[g] = null; this.barHp[g] = -1; }
     this.bench = this.buildBench(); this.benchLvl = 0; this.setBench(benchLvl);
   }
   /** Rambarde = bordure de jardin en rondins de bois, plus ou moins abîmée selon ses PV (k = 0..1). */
   setBar(g, k) {
+    if (this.barHp[g] === k) return;
     if (Math.abs((this.barHp[g] ?? -1) - k) < 0.04 && this.bars[g]) return;
     const prev = this.barHp[g]; this.barHp[g] = k;
     if (this.bars[g]) { this.bars[g].removeFromParent(); this.bars[g].traverse(o => { if (o.isMesh) o.geometry.dispose(); }); this.bars[g] = null; }
@@ -130,16 +171,27 @@ export class Arena {
     this.shutterBar = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.05, 0.06), M.steel); g.add(this.shutterBar);
     this.shutterK = 1; this.shutterWant = 1; this.placeShutter();
     // voyants de niveau (1 à 5), sur le coffre du rideau
-    this.lights = []; for (let i = 0; i < 5; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), M.lampOff); l.position.set(-0.4 + i * 0.2, 2.2, -0.31); g.add(l); this.lights.push(l); }
+    // Les cinq voyants se répartissent en deux plages contiguës.
+    const bulbs = Array.from({length:5}, (_,i) => new THREE.SphereGeometry(.04,8,6).translate(-.4+i*.2,2.2,-.31));
+    this.bulbIndices = bulbs[0].index.count;
+    this.lights = new THREE.Mesh(mergeGeometries(bulbs,false), [M.lampOn,M.lampOff]);
+    bulbs.forEach(b => b.dispose());
+    g.add(this.lights);
     // tas de ferraille à côté
     for (let i = 0; i < 9; i++) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.2 + Math.random() * 0.3, 0.08 + Math.random() * 0.15, 0.2 + Math.random() * 0.3), Math.random() < 0.5 ? M.sheetRust : M.steel); p.position.set(1.55 + Math.random() * 0.6, 0.06 + Math.random() * 0.25, (Math.random() - 0.5) * 0.8); p.rotation.set(Math.random(), Math.random() * 3, Math.random()); g.add(p); }
     g.traverse(o => { if (o.isMesh) o.castShadow = true; });
     // pièces fixes de l'établi : une par matière au lieu d'une vingtaine (même image)
     const sets = new Map();
-    for (const o of [...g.children]) if (o.isMesh && !o.children.length && o !== this.shutter && o !== this.shutterBar && !this.lights.includes(o)) { const k = o.material.uuid + o.castShadow + o.receiveShadow; if (!sets.has(k)) sets.set(k, []); sets.get(k).push(o); }
+    for (const o of [...g.children]) if (o.isMesh && !o.children.length && o !== this.shutter && o !== this.shutterBar && o !== this.lights) { const k = o.material.uuid + o.castShadow + o.receiveShadow; if (!sets.has(k)) sets.set(k, []); sets.get(k).push(o); }
     for (const l of sets.values()) if (l.length > 1) {
       const m = new THREE.Mesh(mergeGeometries(l.map(o => { o.updateMatrix(); return o.geometry.applyMatrix4(o.matrix); }), false), l[0].material); m.castShadow = l[0].castShadow; m.receiveShadow = l[0].receiveShadow;
       for (const o of l) { o.removeFromParent(); o.geometry.dispose(); } g.add(m);
+    }
+    // Le châssis ne bouge qu'à la reconstruction de l'arène, qui invalide les ombres.
+    for (const part of g.children) {
+      if (!part.isMesh || part === this.shutter || part === this.shutterBar) continue;
+      part.staticShadow = true;
+      part.updateMatrix(); part.matrixAutoUpdate = false;
     }
     this.extras = new THREE.Group(); g.add(this.extras); this.group.add(g); this.benchHalo = halo;
     return g;
@@ -150,7 +202,11 @@ export class Arena {
   /** L'établi s'équipe à chaque niveau (boîte à outils, enclume et chalumeau, groupe électrogène, néon). */
   setBench(lvl) {
     if (lvl === this.benchLvl) return; this.benchLvl = lvl; const M = mats(), X = this.extras;
-    this.lights.forEach((l, i) => { l.material = i < lvl ? M.lampOn : M.lampOff; });
+    this.fan = null;
+    const geo = this.lights.geometry, split = Math.max(0,Math.min(5,lvl))*this.bulbIndices;
+    geo.clearGroups();
+    if (split) geo.addGroup(0, split, 0);
+    if (split < geo.index.count) geo.addGroup(split, geo.index.count-split, 1);
     for (const c of [...X.children]) { c.removeFromParent(); c.traverse(o => o.geometry?.dispose()); }
     const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; X.add(m); return m; };
     if (lvl >= 2) { add(new THREE.BoxGeometry(0.5, 0.25, 0.28), new THREE.MeshStandardMaterial({ color: 0xc8302a, metalness: 0.5, roughness: 0.4 }), -0.6, 1.1, 0.15); add(new THREE.CylinderGeometry(0.16, 0.16, 0.02, 16), M.steel, 0.3, 0.98, 0.1, Math.PI / 2, 0, 0); }

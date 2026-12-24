@@ -9,7 +9,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { cacheAll, cachePut, cacheGet, cacheDel, cacheKeys, hash } from "./diskcache.js";
 import { buildLifts } from "./lifts.js";
 import { buildDayCycle } from "./daycycle.js";
-import { strike } from "./storm.js";
+import { storm } from "./storm.js";
 import { installDarkZones, buildPower, clearDarkZones } from "./power.js";
 installDarkZones(); // zones sans courant (interrupteurs) : ajoutées aux shaders avant toute compilation
 
@@ -913,13 +913,13 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       geo.attributes.position.needsUpdate = true; }));
   }
   if (TH.lightning) { // orage : éclairs (trait visible au loin, la lumière ambiante s'emballe un instant) ; « red » = ciel en feu de la Décharge
-    const hemiL = scene.children.find(o => o.isHemisphereLight), base = hemiL?.intensity || 1, red = TH.lightning === "red", baseCol = hemiL?.color.clone(); let next = 4 + Math.random() * 6, fl = 0; const bolts = [];
+    const hemiL = scene.children.find(o => o.isHemisphereLight), base = hemiL?.intensity || 1, red = TH.lightning === "red", baseCol = hemiL?.color.clone(); let next = 4 + Math.random() * 6, fl = 0; const bolts = storm(scene, red ? 0xff9a6a : 0xdfe8ff);
     // point d'impact : à 50-90 m du joueur (au-delà, le brouillard de l'orage coupe la vue), de préférence hors de la carte
     const spot = cam => { let best = null; for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, d = 50 + Math.random() * 40, p = new THREE.Vector3(cam.x + Math.cos(a) * d, 0, cam.z + Math.sin(a) * d); best = p; if (Math.max(Math.abs(p.x), Math.abs(p.z)) > HALF + 4) break; } return best; };
     updaters.push((dt, cam) => { next -= dt; if (next <= 0) { fl = 0.35; next = (red ? 8 : 5) + Math.random() * 9;
-        if (cam && Math.random() < 0.65) { const at = spot(cam); bolts.push(strike(scene, at, red ? 0xff9a6a : 0xdfe8ff)); hooks.strike?.(at); }
+        if (cam && Math.random() < 0.65) { const at = spot(cam); bolts.strike(at); hooks.strike?.(at); }
         else hooks.strike?.(null); } // éclair caché dans les nuages : tonnerre lointain
-      for (let i = bolts.length - 1; i >= 0; i--) if (!bolts[i].update(dt)) bolts.splice(i, 1); if (fl > 0) { fl -= dt; const on = fl > 0.25 || (fl > 0.1 && fl < 0.17); if (hemiL) { hemiL.intensity = base * (on ? (red ? 3 : 4) : 1); if (red) hemiL.color.setHex(on ? 0xff7a5a : baseCol.getHex()); } } else if (hemiL) { hemiL.intensity = base; if (red) hemiL.color.copy(baseCol); } });
+      bolts.update(dt); if (fl > 0) { fl -= dt; const on = fl > 0.25 || (fl > 0.1 && fl < 0.17); if (hemiL) { hemiL.intensity = base * (on ? (red ? 3 : 4) : 1); if (red) hemiL.color.setHex(on ? 0xff7a5a : baseCol.getHex()); } } else if (hemiL) { hemiL.intensity = base; if (red) hemiL.color.copy(baseCol); } });
   }
   if (TH.ash) extra(() => {
     // Décharge. Les 1 540 particules conservent leur position de départ en

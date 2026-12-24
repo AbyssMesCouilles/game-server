@@ -406,6 +406,15 @@ class PoseSkeleton extends THREE.Skeleton {
   }
 }
 
+// Les deux surfaces des zombies à squelette détaché restent à l'origine
+// de leur racine. bind() a déjà calculé l'inverse, qui ne change jamais.
+function followZombieRoot(force) {
+  if (!this.visible && !force) return;
+  this.matrixWorld.copy(this.parent.matrixWorld);
+  this.matrixWorldNeedsUpdate = false;
+  for (const child of this.children) child.updateMatrixWorld(true);
+}
+
 export class ZombieModel {
   constructor(type, variant = 0) {
     const kit = this.kit = getKit(type, variant);
@@ -419,7 +428,13 @@ export class ZombieModel {
     this.mat = kit.mat.clone(); this.mat.emissive = new THREE.Color(0); this.mat.userData.zombie = true;
     this.mesh = new THREE.SkinnedMesh(kit.geo, this.mat); this.mesh.bind(this.skeleton); this.mesh.frustumCulled = false; this.mesh.castShadow = true; this.mesh.receiveShadow = false;
     this.eyes = new THREE.SkinnedMesh(kit.eyes, kit.eyeMat); this.eyes.bind(this.skeleton); this.eyes.frustumCulled = false;
-    if (this.skeleton.rig) this.mesh.bindMode = this.eyes.bindMode = THREE.DetachedBindMode;
+    if (this.skeleton.rig) {
+      for (const part of [this.mesh,this.eyes]) {
+        part.bindMode = THREE.DetachedBindMode;
+        part.matrixAutoUpdate = false;
+        part.updateMatrixWorld = followZombieRoot;
+      }
+    }
     // Le tri du rendu peut utiliser la sphère du kit partagé, sans calculer
     // la position de chaque sommet au premier affichage de chaque zombie.
     this.mesh.boundingSphere = kit.geo.boundingSphere.clone();

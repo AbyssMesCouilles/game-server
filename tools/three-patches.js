@@ -147,6 +147,70 @@ function patch(src) {
   // 13) Ciel dessiné après les objets opaques, seulement là où il se voit (avant : tout l'écran, puis recouvert).
   rep("renderList.unshift( boxMesh, boxMesh.geometry, boxMesh.material, 0, 0, null );",
     "boxMesh.material.depthTest = true; renderList.push( boxMesh, boxMesh.geometry, boxMesh.material, 0, 0, null );");
+  // Un seul parcours des composantes modifiées au lieu de deux copies.
+  // Le cache reste en double précision, seul le tampon WebGL est arrondi.
+  for (const dim of [3, 4]) {
+    const tmp = "mat" + dim + "array", upload = "gl.uniformMatrix" + dim + "fv( this.addr, false, " + tmp + " );";
+    rep(tmp + ".set( elements );\n\n\t\t" + upload + "\n\n\t\tcopyArray( cache, elements );",
+        "for (let i=0; i<" + dim*dim + "; i++) " + tmp + "[i] = cache[i] = elements[i];\n\t\t" + upload);
+  }
+  // Matrices de peau : écrire directement dans la texture des os. Les
+  // matrices non affines conservent le produit 4x4 d'origine.
+  const boneProduct = "_offsetMatrix.multiplyMatrices( matrix, boneInverses[ i ] );\n\t\t\t_offsetMatrix.toArray( boneMatrices, i * 16 );";
+  rep(boneProduct, `
+    const a = matrix.elements, b = boneInverses[i].elements;
+    if (a[3] || a[7] || a[11] || a[15] !== 1 || b[3] || b[7] || b[11] || b[15] !== 1) {
+      ${boneProduct}
+      continue;
+    }
+    const dst = i * 16;
+    for (let j=0; j<16; j+=4) {
+      const x=b[j], y=b[j+1], z=b[j+2], k=dst+j, t=j===12;
+      boneMatrices[k]   = a[0]*x+a[4]*y+a[8]*z+(t?a[12]:0);
+      boneMatrices[k+1] = a[1]*x+a[5]*y+a[9]*z+(t?a[13]:0);
+      boneMatrices[k+2] = a[2]*x+a[6]*y+a[10]*z+(t?a[14]:0);
+      boneMatrices[k+3] = t?1:0;
+    }`);
+  // Les tableaux de Matrix4 / Vector3 ne sont pas des nombres : le test de
+  // Three les convertissait deux fois en chaîne pour chaque appel de dessin.
+  rep("if ( firstElem <= 0 || firstElem > 0 ) return array;",
+      "if ( typeof firstElem === 'number' ) return array;");
+  // Les matériaux natifs remplacent la valeur des uniforms, jamais leur
+  // enveloppe. Résoudre les noms une fois, au choix du programme. Garder le
+  // parcours original pour les shaders personnalisés et leurs objets mutables.
+  rep("materialProperties.needsLights = materialNeedsLights( material );",
+      "materialProperties.needsLights = materialNeedsLights( material );\n" +
+      "materialProperties.fixedUniforms = !material.isShaderMaterial && material.onBeforeCompile === Material.prototype.onBeforeCompile;");
+  const list = "materialProperties.uniformsList = WebGLUniforms.seqWithValue( progUniforms.seq, materialProperties.uniforms );";
+  rep(list, list + `
+    if (materialProperties.fixedUniforms) {
+      const seq = materialProperties.uniformsList;
+      seq.bindings = seq.map(u => materialProperties.uniforms[u.id]);
+    }`);
+  const uploadList = "static upload( gl, seq, values, textures ) {";
+  rep(uploadList, uploadList + `
+    const refs = seq.bindings;
+    if (refs) {
+      for (let i=0; i<seq.length; i++) {
+        const v=refs[i];
+        if (v.needsUpdate !== false) seq[i].setValue(gl,v.value,textures);
+      }
+      return;
+    }`);
+  // Le soleil, les lampes et la caméra sont communs au rendu en cours.
+  // Leurs textures restent liées à chaque changement de matériau.
+  rep("markUniformsLightsNeedsUpdate( m_uniforms, refreshLights );", `
+    if (materialProperties.fixedUniforms) {
+      const frame = info.render.frame;
+      const changed = program.lightFrame !== frame || program.lightCamera !== camera.id;
+      markUniformsLightsNeedsUpdate(m_uniforms, changed);
+      m_uniforms.directionalShadowMatrix.needsUpdate = changed;
+      program.lightFrame = frame;
+      program.lightCamera = camera.id;
+    } else {
+      program.lightFrame = -1;
+      markUniformsLightsNeedsUpdate(m_uniforms, refreshLights);
+    }`);
   return src;
 }
 

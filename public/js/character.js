@@ -945,13 +945,16 @@ const worldQuat = (o, q) => { o.matrixWorld.decompose(wdP, q, wdS); return q; };
 /** Met à jour la matrice monde d'un os : seule si son parent `p` vient de l'être, sinon toute sa chaîne. */
 const fresh = (o, p) => { o.updateWorldMatrix(o.parent !== p, false); return o; };
 /** Tourne un os pour que la direction os→enfant pointe vers "want" (monde). */
-function rawAim(bone, child, want) {
+function rawAim(bone, child, want, ready = false) {
   if (!bone || !child) return;
-  bone.updateWorldMatrix(true, false); worldPos(bone, rawA); worldPos(fresh(child, bone), rawB);
+  if (!ready) bone.updateWorldMatrix(true, false);
+  worldPos(bone, rawA); worldPos(fresh(child, bone), rawB);
   rq1.setFromUnitVectors(rawB.sub(rawA).normalize(), want);
   worldQuat(bone, rq2).premultiply(rq1);
   worldQuat(bone.parent, rq1).invert();
-  bone.quaternion.copy(rq1.multiply(rq2)); bone.updateMatrixWorld(true);
+  bone.quaternion.copy(rq1.multiply(rq2));
+  if (ready) bone.updateWorldMatrix(false, false);
+  else bone.updateMatrixWorld(true);
 }
 
 // Three parcourt aussi les descendants des groupes masqués. Hors champ,
@@ -1555,7 +1558,9 @@ export class Character {
 
   applyBones(pose, w) {
     const b = this.bones;
-    this.root.updateMatrixWorld(true);
+    // En combat les chaînes utilisées par l'IK sont actualisées à la demande.
+    // Les poses spéciales peuvent lire directement les matrices des accessoires.
+    if (pose || this.overlay || this.ragdoll) this.root.updateMatrixWorld(true);
     this.pivot.getWorldQuaternion(qC);
     const aimWorld = (bone, child, want, weight) => {
       if (!bone || !child || weight <= 0) return;
@@ -1595,9 +1600,9 @@ export class Character {
     if (!this.overlay && b.Hips && b.Spine && Math.abs(this.twist || 0) > 0.02 && !this.ragdoll) {
       vRight.set(0, 1, 0);
       qA.setFromAxisAngle(vRight, this.twist); b.Hips.updateWorldMatrix(true, false); worldQuat(b.Hips, qB).premultiply(qA);
-      worldQuat(b.Hips.parent, qA).invert(); b.Hips.quaternion.copy(qA.multiply(qB)); b.Hips.updateMatrixWorld(true);
+      worldQuat(b.Hips.parent, qA).invert(); b.Hips.quaternion.copy(qA.multiply(qB)); b.Hips.updateWorldMatrix(false, false);
       qA.setFromAxisAngle(vRight, -this.twist * 0.9); b.Spine.updateWorldMatrix(true, false); worldQuat(b.Spine, qB).premultiply(qA);
-      worldQuat(b.Spine.parent, qA).invert(); b.Spine.quaternion.copy(qA.multiply(qB)); b.Spine.updateMatrixWorld(true);
+      worldQuat(b.Spine.parent, qA).invert(); b.Spine.quaternion.copy(qA.multiply(qB)); b.Spine.updateWorldMatrix(false, false);
       this.pivot.getWorldQuaternion(qC);
     }
     // Buste qui suit la visée (haut / bas)
@@ -1606,7 +1611,7 @@ export class Character {
       qA.setFromAxisAngle(vRight, -this.aimPitch * (this.aiming ? 0.6 : 0.35));
       b.Spine1.updateWorldMatrix(true, false); worldQuat(b.Spine1, qB).premultiply(qA);
       worldQuat(b.Spine1.parent, qA).invert();
-      b.Spine1.quaternion.copy(qA.multiply(qB)); b.Spine1.updateMatrixWorld(true);
+      b.Spine1.quaternion.copy(qA.multiply(qB)); b.Spine1.updateWorldMatrix(false, false);
       this.pivot.getWorldQuaternion(qC);
     }
     // buste (penché / tourné) puis bras, puis tête : animations à étapes
@@ -1614,7 +1619,8 @@ export class Character {
       if (!bone || (!bend && !yaw)) return;
       hv1.set(1, 0, 0).applyQuaternion(qC); hq1.setFromAxisAngle(hv1, bend * k);
       if (yaw) { hv2.set(0, 1, 0).applyQuaternion(qC); hq1.multiply(hq2.setFromAxisAngle(hv2, yaw * k)); }
-      bone.updateWorldMatrix(true, false); worldQuat(bone, hq2).premultiply(hq1); worldQuat(bone.parent, hq3).invert(); bone.quaternion.copy(hq3.multiply(hq2)); bone.updateMatrixWorld(true);
+      bone.updateWorldMatrix(true, false); worldQuat(bone, hq2).premultiply(hq1); worldQuat(bone.parent, hq3).invert(); bone.quaternion.copy(hq3.multiply(hq2));
+      if (pose) bone.updateMatrixWorld(true); else bone.updateWorldMatrix(false, false);
     };
     // Marche / course : les épaules tournent à l'inverse des hanches (calé sur la position réelle des pieds), le buste respire
     const locomote = !this.overlay && !this.ragdoll && this.state !== "climb" && this.state !== "ladder" && this.airW < 0.5 && this.crouchW < 0.5 && this.slideW < 0.5 && !this.healing;
@@ -1979,12 +1985,12 @@ export class Character {
     const hand = this.bones[side + "Hand"]; if (!hand) return;
     const N = hN.crossVectors(isRight ? S : F, isRight ? F : S).normalize(); // normale de la paume (vers l'objet)
     hWrist.copy(palm).addScaledVector(F, -this.palmDist).addScaledVector(N, -0.028);
-    this.armIK(side, hWrist, isRight);
+    this.armIK(side, hWrist, isRight, true);
     this.orientHand(side, F, S);
     this.curlFingers(side, curl, isRight, true); // (main et doigts déjà à jour : orientHand vient de les recalculer)
   }
   /** IK à deux os pour le bras : le poignet va sur "target", coude vers le bas et l'extérieur. */
-  armIK(side, target, isRight) {
+  armIK(side, target, isRight, grip = false) {
     const b = this.bones, up = b[side + "Arm"], el = b[side + "ForeArm"], hand = b[side + "Hand"];
     if (!up || !el || !hand) return;
     const [L1, L2] = this.armLen;
@@ -1994,8 +2000,8 @@ export class Character {
     aH.copy(hRight).multiplyScalar(isRight ? 0.55 : -0.55).addScaledVector(hUp, -0.85);
     aH.addScaledVector(aD, -aH.dot(aD)).normalize();
     aE.copy(aS).addScaledVector(aD, a).addScaledVector(aH, h);
-    rawAim(up, el, aT.subVectors(aE, aS).normalize());
-    worldPos(fresh(el, up), aS); rawAim(el, hand, aT.subVectors(target, aS).normalize()); // (bras tout juste mis à jour)
+    rawAim(up, el, aT.subVectors(aE, aS).normalize(), grip);
+    worldPos(fresh(el, up), aS); rawAim(el, hand, aT.subVectors(target, aS).normalize(), grip); // (bras tout juste mis à jour)
   }
   // ---------- Appuis des emotes (mains, pieds, bassin posés par IK ; w : 0 = pose libre, 1 = appui exact) ----------
   /** Main posée : la paume va au point P, doigts vers F, creux de la main tourné vers N (monde). */
