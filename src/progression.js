@@ -42,7 +42,7 @@ function ensure(acc) {
   acc.coat ||= "none";
   for (const b of BAGS) if (b.free && !acc.unlocked.bags.includes(b.id)) acc.unlocked.bags.push(b.id); // sacs gratuits
   acc.bag ||= "none";
-  for (const free of ["default", "mannequin", "louis", "louis_chantier", "louis_pixlow", "louis_burger", "louis_noel"]) if (!acc.unlocked.skins.includes(free)) acc.unlocked.skins.push(free); // deux skins gratuits
+  for (const free of ["default", "mannequin", "louis", "louis_chantier", "louis_pixlow", "louis_burger", "louis_noel", "louis_pull"]) if (!acc.unlocked.skins.includes(free)) acc.unlocked.skins.push(free); // deux skins gratuits
   for (const e of BASE_EMOTES) if (!acc.unlocked.emotes.includes(e)) acc.unlocked.emotes.push(e);
   if (Array.isArray(acc.skins)) { for (const s of acc.skins) if (!acc.unlocked.skins.includes(s)) acc.unlocked.skins.push(s); delete acc.skins; }
   acc.mods ||= {};
@@ -69,7 +69,7 @@ function grant(acc, r) {
 /** XP de passe de combat : passe les niveaux et donne leurs récompenses. */
 const repeatXp=new Set(["kill","heal","game","minute","round","barrel","zkill","zwave","ffaWin","contract","damage"]);
 function addXp(acc, n, why, news) {
-  n = Math.round(n*(repeatXp.has(why) ? .55 : 1)); if (!(n > 0)) return;
+  n = Math.round(n*(repeatXp.has(why) ? .3 : 1)); if (!(n > 0)) return;
   if (acc.pass.s !== PASS.SEASON.id) acc.pass = { s: PASS.SEASON.id, xp: 0, got: 0 }; // nouvelle saison
   acc.pass.xp += n;
   const pops = xpPops.get(acc.id) || []; const last = pops[pops.length - 1];
@@ -277,15 +277,16 @@ function rerollDaily(acc, idx) {
 }
 /** Fin d'une partie de Décharge : record, niveau suivant débloqué (un seul à la fois), XP de la première victoire,
  *  récompenses du niveau 5. Un joueur emmené plus loin par son groupe ne débloque que le niveau qu'il devait faire. */
-function dchFinish(acc, { lvl, won, score, waves, extra, mut, wk }) {
+function dchFinish(acc, { ultimate, lvl, won, score, waves, extra, mut, wk }) {
   const news = [], res = { news, newBest: false, prev: 0, first: false, again: false, xp: 0, rewards: [], next: 0, unlockedInf: false, waveBest: false, shards: 0, extraUnlocked: false };
   if (!acc) return res;
   ensure(acc);
   const d = acc.decharge ||= { done: 0, best: {}, infWave: 0, clears: {} }; d.best ||= {}; d.clears ||= {}; d.xdone ||= []; d.meta ||= {};
-  const key = DCH.keyOf({ lvl, extra, mut: !!mut, wk });
+  const key = ultimate ? "ultimate" : DCH.keyOf({ lvl, extra, mut: !!mut, wk });
   res.prev = d.best[key] || 0;
   if (score > res.prev) { d.best[key] = score; res.newBest = true; }
-  if (!lvl && extra) { if (waves > (d.xinfWave || 0)) { d.xinfWave = waves; res.waveBest = true; } }
+  if (ultimate) { d.ultimateWave=Math.max(d.ultimateWave||0,waves); }
+  else if (!lvl && extra) { if (waves > (d.xinfWave || 0)) { d.xinfWave = waves; res.waveBest = true; } }
   else if (!lvl) { if (waves > (d.infWave || 0)) { d.infWave = waves; res.waveBest = true; } acc.stats.zinfBest = Math.max(acc.stats.zinfBest || 0, waves); }
   // éclats 💠 (améliorations permanentes de l'Atelier) : à chaque partie
   res.shards = DCH.shardsOf({ lvl, won, waves, extra, mut }); d.shards = (d.shards || 0) + res.shards;

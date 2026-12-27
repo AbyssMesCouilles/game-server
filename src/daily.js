@@ -3,7 +3,7 @@
 // passe de combat seulement, plus un petit bonus de pièces quand les trois sont terminées.
 // Chaque joueur peut changer une quête par jour (tirée dans la même difficulté).
 const TIERS = { easy: { name: "Facile", xp: 150 }, medium: { name: "Moyenne", xp: 250 }, hard: { name: "Difficile", xp: 400 } };
-const BONUS = 100; // pièces quand les 3 quêtes du jour sont terminées
+const BONUS = 30; // pièces quand les 3 quêtes du jour sont terminées
 const fmt = n => n >= 1000 ? n.toLocaleString("fr-FR") : String(n);
 const pl = (n, w, ws = w + "s") => `${fmt(n)} ${n > 1 ? ws : w}`;
 const pool = { easy: [], medium: [], hard: [] };

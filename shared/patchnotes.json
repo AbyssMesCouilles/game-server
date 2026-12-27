@@ -1,162 +1,201 @@
 {
-  "version": "S0.6",
-  "title": "Trois nouvelles cartes, Décharge Extra et Cauchemar, nouveaux modes et cosmétiques",
-  "date": "24 décembre 2026",
+  "version": "S0.7",
+  "title": "Le Lagon, Ultimate Décharge Run et 45 paliers d’Escalade",
+  "date": "27 décembre 2026",
   "sections": [
     {
-      "title": "Graphismes à la carte",
-      "icon": "🎛️",
-      "intro": "Presque tous les réglages graphiques s'appliquent maintenant tout de suite, même en pleine partie.",
+      "title": "Décharge",
+      "icon": "🐗",
+      "intro": "Le Chevaucheur de cochon crie avant l’impact. Esquive aussi le deuxième coup !",
       "items": [
-        "Résolution du jeu au choix, tout en haut des paramètres graphiques : 720p, 900p, 1080p, 1260p ou 2K. La fenêtre garde sa taille, et la mémoire vidéo baisse vraiment.",
-        "Résolution dynamique réglable : Douce, Moyenne, Forte ou Extrême. Plus elle est agressive, plus la résolution baisse tôt. Si la baisser n'aide pas, le jeu rend la netteté.",
-        "Anticrénelage au choix : FXAA, SMAA, MSAA, FSR 1 ou SSAA, avec une intensité pour chacun. Une étoile montre celui conseillé pour tes réglages.",
-        "Nouveau réglage Textures pour le décor et les personnages, de Couleurs unies à Ultra.",
-        "Effets et particules peuvent être complètement désactivés. Les fumigènes, le feu, l'acide et les tirs restent visibles.",
-        "Ultra performance : couleurs unies, explosions de roquettes et de barils réduites à un éclair, plus de débris, de feuilles ni de papiers, et beaucoup moins de travail pour le PC.",
-        "Ultra performance : animations à 30 images par seconde. Les emotes des autres passent à 12 dès qu'on s'éloigne, puis à 8.",
-        "Les armes au sol retrouvent leurs vraies couleurs : elles étaient toutes blanches.",
-        "Baisser les graphismes libère vraiment la mémoire vidéo et le processeur, tout de suite et sans redémarrer.",
-        "Plus d'écran noir quand tu changes un réglage en pleine partie.",
-        "Effets avancés : plus de gel quand tu les actives, et les FPS remontent bien quand tu les coupes. Ils prennent aussi moins de mémoire.",
-        "Soleil adouci : un petit éclat et des taches de bokeh remplacent le grand voile blanc. Le reflet peut être coupé.",
-        "Nouveau réglage Faible latence : quand la carte graphique est à fond, la souris répond plus vite.",
-        "Seuls la VSync et le moteur graphique demandent encore de redémarrer le jeu."
+        "Termine Cauchemar et le niveau 5 en Extra pour débloquer Ultimate Décharge Run. Choisis les zombies et règle leur puissance de 1 à 20.",
+        "À l’établi, utilise 1 à 6 pour les onglets et les lettres affichées pour les actions. Échap ferme le panneau.",
+        "Temps mort ajoute 3 secondes par rang entre les vagues, jusqu’à 9 secondes par joueur. Découvre aussi Rations et Fonds de secours.",
+        "Les steaks attirent aussi les Bullies, les sprinters et les archers. Le Zombifier suit les zombies dans ta ligne de mire."
       ]
     },
     {
-      "title": "Styles, inventaire et nouvelles armes",
-      "icon": "🎒",
-      "intro": "Le casier des styles, un inventaire qui se joue au coup de souris, et de quoi aider tes potes en Décharge.",
+      "title": "Cartes et modes",
+      "icon": "🏝️",
+      "intro": "Commande une boisson au comptoir de la nouvelle carte Plage.",
       "items": [
-        "Casier : la touche STYLES ouvre un second casier avec la tête de chaque version et son nom, par exemple « Louis - Père Noël ».",
-        "Styles évolutifs Renfort, Blindage et Légende : chacun reprend le précédent avec des pièces en plus. Débloqués à 15, 40 et 80 éliminations, et tu peux revenir en arrière quand tu veux.",
-        "Inventaire refait : attrape un objet et lance-le. La vitesse et la direction du geste choisissent la case, un coup sec vers le haut ou le bas le jette au sol.",
-        "Canon à impulsion : repousse et étourdit tout ce qui est devant toi, renvoie roquettes et grenades, et te fait décoller si tu tires au sol.",
-        "Double Uzi : une dans chaque main, 64 balles, tirs alternés.",
-        "Décharge : lâche la quantité de ferraille que tu veux pour un pote depuis l'inventaire (Tab). Si personne ne la prend en une minute, elle te revient.",
-        "Établi : inventaire plein, tu choisis l'objet à remplacer. L'ancien tombe au sol et tu ne paies qu'à ce moment-là."
+        "Escalade passe à 45 paliers avec plusieurs raretés. Valse tire une arme toutes les 30 secondes et affiche le décompte.",
+        "La lave monte plus lentement. Les objets engloutis réapparaissent en hauteur.",
+        "Le chef peut masquer les pseudos de proximité dans les options Playground."
       ]
     },
     {
-      "title": "Entre les toits",
-      "icon": "🎲",
-      "intro": "Le chef du salon peut choisir un mutateur ou tourner la roue. En Playground, la roue peut aussi tirer la carte.",
+      "title": "Équilibrage",
+      "icon": "⚖️",
+      "intro": "À la première connexion, tu conserves un quart de ton ancien solde de pièces, arrondi à l’entier inférieur. Le montant retiré est enregistré sur ton compte.",
       "items": [
-        "Valse des armes change l’arme de tout le monde toutes les 30 secondes. En Escalade inversée, passe du lance-roquettes à la poêle. En Escalade, le dernier reçoit 20 de bouclier en réapparaissant s’il a au moins deux paliers de retard sur le premier.",
-        "Gravité lunaire ou lourde, super vitesse, grosses têtes, un seul coup ou couteau seulement. Décharge et Morne Story gardent leurs propres règles.",
-        "Ville : Y près d’un câble pour prendre la tyrolienne, saut pour lâcher. En Playground, rejoins le cercle turquoise au nord-ouest (−45, −45). J lance la course ou l’annule. Sors le skate avant le départ ou utilise ton jetpack pour franchir la première porte en hauteur. Les fantômes des amis restent sur le serveur jusqu’au redémarrage, dans la limite des 512 records conservés.",
-        "L près d’un passant pour le saisir ou le relâcher. Tu ralentis et il encaisse les tirs de face. Vise avec ton parapluie pour déployer sa toile. La touche d’interaction permet de s’accrocher à une échelle.",
-        "Décharge : termine le niveau 3 en Extra pour débloquer Infini Extra et son classement distinct. P pose un piège à ours pour 25 ferrailles, trois actifs par joueur.",
-        "Le statut Spotify apparaît sous l’activité des amis qui partagent leur écoute. Les fiches des amis hors ligne sont conservées.",
-        "Les pièces fixes des armes et accessoires partagent leur rendu. Moins de calculs pour les viseurs, les particules, les animations et les menus."
-      ]
-    },
-    {
-      "title": "Trois nouvelles cartes",
-      "icon": "🌕",
-      "intro": "Retrouve ces trois terrains dans tous les modes.",
-      "items": [
-        "Sur la Base lunaire, la gravité tombe à 42 % de sa valeur habituelle. Profite des longs sauts pour surprendre tes adversaires.",
-        "Sur le Train en marche, le paysage défile sous les wagons. Une chute sur les voies est fatale.",
-        "Sur la Plateforme pétrolière, surveille les bords des passerelles. Tomber à la mer te coûte la vie."
-      ]
-    },
-    {
-      "title": "Nouveaux passages et abris mobiles",
-      "icon": "🏗️",
-      "intro": "Ouvre une brèche, coupe le courant ou change d’étage pour prendre l’avantage.",
-      "items": [
-        "Les roquettes, le C4 et les bidons explosifs détruisent certaines cloisons du Centre commercial, les cabanes de la Forêt et les parois des granges de la Ferme et du Village. Les morceaux sans appui tombent. Les murs reviennent après 45 secondes si la voie est libre.",
-        "Emprunte les deux ascenseurs vitrés du Centre commercial ou le monte-charge à six arrêts du Chantier. Leur plancher arrête les balles.",
-        "Actionne les tableaux électriques pour plonger une zone dans le noir sur la Base lunaire, dans les boutiques du Centre commercial, dans le souterrain du Conteneur ou au terminal de l’Aéroport.",
-        "Au Port et au Conteneur, soulève un conteneur avec le chariot élévateur pour déplacer ton abri.",
-        "Sur le plat, sors ton skate avec K. Réussis une figure pour gagner un peu de vitesse."
-      ]
-    },
-    {
-      "title": "Cartes vivantes et secrets",
-      "icon": "⛈️",
-      "intro": "Chaque carte cache une statuette dorée. Retrouve les statuettes pour gagner de l’XP et débloquer un succès.",
-      "items": [
-        "Avec la variante « Jour et nuit », la lumière évolue en pleine partie. Pendant les orages, des éclairs traversent le ciel.",
-        "Selon la carte, un avion ou un hélicoptère passe, le train entre dans un tunnel, des météores tombent ou des oiseaux prennent leur envol. Surveille aussi la torchère et tends l’oreille pour la sirène de la centrale, la corne du cargo et les annonces au micro.",
-        "Deux alarmes de voiture au maximum peuvent sonner en même temps. Tu peux les désactiver dans les paramètres.",
-        "Le vent et les explosions emportent les feuilles, les papiers et les canettes."
-      ]
-    },
-    {
-      "title": "Performances et correctifs",
-      "icon": "⚙️",
-      "intro": "Lance le test de performance dans Paramètres › Graphismes › Préréglage.",
-      "items": [
-        "Les groupes de zombies éloignés de Décharge demandent moins d’appels de dessin. Les impacts et les animations restent individuels.",
-        "Sur PC, tu peux essayer WebGPU dans Paramètres › Graphismes › Moteur graphique. Redémarre le jeu après ton choix. Les scènes et effets incompatibles repassent automatiquement sur WebGL.",
-        "Les explosions ouvrent désormais les portes pour tous les joueurs.",
-        "Correction d’une erreur d’envoi de message en quittant une partie."
-      ]
-    },
-    {
-      "title": "Décharge : Extra, Cauchemar et mutations",
-      "icon": "🧟",
-      "intro": "La Décharge grandit : 11 nouveaux zombies, un niveau Cauchemar, des variantes Extra et une mutation chaque semaine.",
-      "items": [
-        "Nouveaux zombies : chiens, Géant (il lance des zombies), Zombie en feu, Cracheur, Kamikaze, Blindé, Hurleur, Fouisseur, Mère, nuée de corbeaux.",
-        "Niveau 6 « Cauchemar ». Chaque niveau terminé débloque sa variante Extra (le plus dur : Extra Cauchemar).",
-        "Mutation de la semaine : de l'XP à chaque nouvelle rotation. Atouts entre les vagues, tourelle à poser, améliorations permanentes à l'Atelier."
-      ]
-    },
-    {
-      "title": "Armes, objets et combat",
-      "icon": "🔫",
-      "intro": "De quoi varier les parties.",
-      "items": [
-        "Tronçonneuse, boomerang, lance-harpon, grenade collante, grenade de soin (nuage vert), parapluie, bouclier déployable, détecteur de mouvement, soda pétillant, laser de visée.",
-        "Coup de pied (Y), parade avec invite réflexe, indicateurs de direction des dégâts et des sons, largages annoncés.",
-        "Inspection d'arme (I) : l'arme est levée et tournée, avec sa fiche complète."
-      ]
-    },
-    {
-      "title": "Nouveaux modes",
-      "icon": "🏁",
-      "intro": "Deux modes chacun pour soi.",
-      "items": [
-        "Escalade d'armes : 16 armes, une élimination = l'arme suivante, la dernière à la Poêle à frire.",
-        "Le sol est de la lave (jusqu'au 5 janvier) : la lave monte, il faut grimper. Le dernier debout gagne.",
-        "Écran de fin enrichi : distinctions, tableau complet, XP gagnée pendant la partie."
-      ]
-    },
-    {
-      "title": "Progression",
-      "icon": "🏅",
-      "intro": "Plus d'objectifs, plus de récompenses.",
-      "items": [
-        "Quêtes du jour (3 par jour, une à changer), 77 succès avec paliers de récompenses, défis de carte (bronze, argent, or : la bannière de la carte).",
-        "Boutique : lots à prix réduit (tu ne paies que ce qui te manque) et « Offrir à un ami » sur chaque objet."
-      ]
-    },
-    {
-      "title": "Salon, tchat et spectateurs",
-      "icon": "💬",
-      "intro": "Mieux ensemble.",
-      "items": [
-        "Tchat écrit en partie (Entrée, Maj+Entrée pour l'équipe) et tchat du groupe au salon.",
-        "Stand de tir au salon : 30 secondes, record et classement des amis.",
-        "Spectateurs : caméra libre (V) et mode commentateur (H). Recherche dans les paramètres."
-      ]
-    },
-    {
-      "title": "Son et cosmétiques",
-      "icon": "🎧",
-      "intro": "Ambiance et style.",
-      "items": [
-        "Son 3D au casque (option), acoustique des lieux, annonceur désactivable, jingles de victoire et de défaite.",
-        "Effets d'élimination, traînées de jetpack et bannières animées, en boutique et au casier (aperçu en 3D).",
-        "Cartes : 83 portes de bâtiments à ouvrir, fermer… ou enfoncer d'un coup de pied."
+        "Moins d’XP pour les actions répétables. Les contrats rapportent moins et ciblent le combat entre joueurs.",
+        "Les primes et les largages contiennent une seule arme avec des soins et des protections.",
+        "Dégâts et bonus de certains mods réduits. Les vitres bloquent les tirs et se pencher sans appui expose davantage.",
+        "Louis enfile son pull moche de Noël. Sélectionne une de ses tenues pour entendre sa voix."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S0.6",
+      "title": "Trois nouvelles cartes, Décharge Extra et Cauchemar, nouveaux modes et cosmétiques",
+      "date": "24 décembre 2026",
+      "sections": [
+        {
+          "title": "Graphismes à la carte",
+          "icon": "🎛️",
+          "intro": "Presque tous les réglages graphiques s'appliquent maintenant tout de suite, même en pleine partie.",
+          "items": [
+            "Résolution du jeu au choix, tout en haut des paramètres graphiques : 720p, 900p, 1080p, 1260p ou 2K. La fenêtre garde sa taille, et la mémoire vidéo baisse vraiment.",
+            "Résolution dynamique réglable : Douce, Moyenne, Forte ou Extrême. Plus elle est agressive, plus la résolution baisse tôt. Si la baisser n'aide pas, le jeu rend la netteté.",
+            "Anticrénelage au choix : FXAA, SMAA, MSAA, FSR 1 ou SSAA, avec une intensité pour chacun. Une étoile montre celui conseillé pour tes réglages.",
+            "Nouveau réglage Textures pour le décor et les personnages, de Couleurs unies à Ultra.",
+            "Effets et particules peuvent être complètement désactivés. Les fumigènes, le feu, l'acide et les tirs restent visibles.",
+            "Ultra performance : couleurs unies, explosions de roquettes et de barils réduites à un éclair, plus de débris, de feuilles ni de papiers, et beaucoup moins de travail pour le PC.",
+            "Ultra performance : animations à 30 images par seconde. Les emotes des autres passent à 12 dès qu'on s'éloigne, puis à 8.",
+            "Les armes au sol retrouvent leurs vraies couleurs : elles étaient toutes blanches.",
+            "Baisser les graphismes libère vraiment la mémoire vidéo et le processeur, tout de suite et sans redémarrer.",
+            "Plus d'écran noir quand tu changes un réglage en pleine partie.",
+            "Effets avancés : plus de gel quand tu les actives, et les FPS remontent bien quand tu les coupes. Ils prennent aussi moins de mémoire.",
+            "Soleil adouci : un petit éclat et des taches de bokeh remplacent le grand voile blanc. Le reflet peut être coupé.",
+            "Nouveau réglage Faible latence : quand la carte graphique est à fond, la souris répond plus vite.",
+            "Seuls la VSync et le moteur graphique demandent encore de redémarrer le jeu."
+          ]
+        },
+        {
+          "title": "Styles, inventaire et nouvelles armes",
+          "icon": "🎒",
+          "intro": "Le casier des styles, un inventaire qui se joue au coup de souris, et de quoi aider tes potes en Décharge.",
+          "items": [
+            "Casier : la touche STYLES ouvre un second casier avec la tête de chaque version et son nom, par exemple « Louis - Père Noël ».",
+            "Styles évolutifs Renfort, Blindage et Légende : chacun reprend le précédent avec des pièces en plus. Débloqués à 15, 40 et 80 éliminations, et tu peux revenir en arrière quand tu veux.",
+            "Inventaire refait : attrape un objet et lance-le. La vitesse et la direction du geste choisissent la case, un coup sec vers le haut ou le bas le jette au sol.",
+            "Canon à impulsion : repousse et étourdit tout ce qui est devant toi, renvoie roquettes et grenades, et te fait décoller si tu tires au sol.",
+            "Double Uzi : une dans chaque main, 64 balles, tirs alternés.",
+            "Décharge : lâche la quantité de ferraille que tu veux pour un pote depuis l'inventaire (Tab). Si personne ne la prend en une minute, elle te revient.",
+            "Établi : inventaire plein, tu choisis l'objet à remplacer. L'ancien tombe au sol et tu ne paies qu'à ce moment-là."
+          ]
+        },
+        {
+          "title": "Entre les toits",
+          "icon": "🎲",
+          "intro": "Le chef du salon peut choisir un mutateur ou tourner la roue. En Playground, la roue peut aussi tirer la carte.",
+          "items": [
+            "Valse des armes change l’arme de tout le monde toutes les 30 secondes. En Escalade inversée, passe du lance-roquettes à la poêle. En Escalade, le dernier reçoit 20 de bouclier en réapparaissant s’il a au moins deux paliers de retard sur le premier.",
+            "Gravité lunaire ou lourde, super vitesse, grosses têtes, un seul coup ou couteau seulement. Décharge et Morne Story gardent leurs propres règles.",
+            "Ville : Y près d’un câble pour prendre la tyrolienne, saut pour lâcher. En Playground, rejoins le cercle turquoise au nord-ouest (−45, −45). J lance la course ou l’annule. Sors le skate avant le départ ou utilise ton jetpack pour franchir la première porte en hauteur. Les fantômes des amis restent sur le serveur jusqu’au redémarrage, dans la limite des 512 records conservés.",
+            "L près d’un passant pour le saisir ou le relâcher. Tu ralentis et il encaisse les tirs de face. Vise avec ton parapluie pour déployer sa toile. La touche d’interaction permet de s’accrocher à une échelle.",
+            "Décharge : termine le niveau 3 en Extra pour débloquer Infini Extra et son classement distinct. P pose un piège à ours pour 25 ferrailles, trois actifs par joueur.",
+            "Le statut Spotify apparaît sous l’activité des amis qui partagent leur écoute. Les fiches des amis hors ligne sont conservées.",
+            "Les pièces fixes des armes et accessoires partagent leur rendu. Moins de calculs pour les viseurs, les particules, les animations et les menus."
+          ]
+        },
+        {
+          "title": "Trois nouvelles cartes",
+          "icon": "🌕",
+          "intro": "Retrouve ces trois terrains dans tous les modes.",
+          "items": [
+            "Sur la Base lunaire, la gravité tombe à 42 % de sa valeur habituelle. Profite des longs sauts pour surprendre tes adversaires.",
+            "Sur le Train en marche, le paysage défile sous les wagons. Une chute sur les voies est fatale.",
+            "Sur la Plateforme pétrolière, surveille les bords des passerelles. Tomber à la mer te coûte la vie."
+          ]
+        },
+        {
+          "title": "Nouveaux passages et abris mobiles",
+          "icon": "🏗️",
+          "intro": "Ouvre une brèche, coupe le courant ou change d’étage pour prendre l’avantage.",
+          "items": [
+            "Les roquettes, le C4 et les bidons explosifs détruisent certaines cloisons du Centre commercial, les cabanes de la Forêt et les parois des granges de la Ferme et du Village. Les morceaux sans appui tombent. Les murs reviennent après 45 secondes si la voie est libre.",
+            "Emprunte les deux ascenseurs vitrés du Centre commercial ou le monte-charge à six arrêts du Chantier. Leur plancher arrête les balles.",
+            "Actionne les tableaux électriques pour plonger une zone dans le noir sur la Base lunaire, dans les boutiques du Centre commercial, dans le souterrain du Conteneur ou au terminal de l’Aéroport.",
+            "Au Port et au Conteneur, soulève un conteneur avec le chariot élévateur pour déplacer ton abri.",
+            "Sur le plat, sors ton skate avec K. Réussis une figure pour gagner un peu de vitesse."
+          ]
+        },
+        {
+          "title": "Cartes vivantes et secrets",
+          "icon": "⛈️",
+          "intro": "Chaque carte cache une statuette dorée. Retrouve les statuettes pour gagner de l’XP et débloquer un succès.",
+          "items": [
+            "Avec la variante « Jour et nuit », la lumière évolue en pleine partie. Pendant les orages, des éclairs traversent le ciel.",
+            "Selon la carte, un avion ou un hélicoptère passe, le train entre dans un tunnel, des météores tombent ou des oiseaux prennent leur envol. Surveille aussi la torchère et tends l’oreille pour la sirène de la centrale, la corne du cargo et les annonces au micro.",
+            "Deux alarmes de voiture au maximum peuvent sonner en même temps. Tu peux les désactiver dans les paramètres.",
+            "Le vent et les explosions emportent les feuilles, les papiers et les canettes."
+          ]
+        },
+        {
+          "title": "Performances et correctifs",
+          "icon": "⚙️",
+          "intro": "Lance le test de performance dans Paramètres › Graphismes › Préréglage.",
+          "items": [
+            "Les groupes de zombies éloignés de Décharge demandent moins d’appels de dessin. Les impacts et les animations restent individuels.",
+            "Sur PC, tu peux essayer WebGPU dans Paramètres › Graphismes › Moteur graphique. Redémarre le jeu après ton choix. Les scènes et effets incompatibles repassent automatiquement sur WebGL.",
+            "Les explosions ouvrent désormais les portes pour tous les joueurs.",
+            "Correction d’une erreur d’envoi de message en quittant une partie."
+          ]
+        },
+        {
+          "title": "Décharge : Extra, Cauchemar et mutations",
+          "icon": "🧟",
+          "intro": "La Décharge grandit : 11 nouveaux zombies, un niveau Cauchemar, des variantes Extra et une mutation chaque semaine.",
+          "items": [
+            "Nouveaux zombies : chiens, Géant (il lance des zombies), Zombie en feu, Cracheur, Kamikaze, Blindé, Hurleur, Fouisseur, Mère, nuée de corbeaux.",
+            "Niveau 6 « Cauchemar ». Chaque niveau terminé débloque sa variante Extra (le plus dur : Extra Cauchemar).",
+            "Mutation de la semaine : de l'XP à chaque nouvelle rotation. Atouts entre les vagues, tourelle à poser, améliorations permanentes à l'Atelier."
+          ]
+        },
+        {
+          "title": "Armes, objets et combat",
+          "icon": "🔫",
+          "intro": "De quoi varier les parties.",
+          "items": [
+            "Tronçonneuse, boomerang, lance-harpon, grenade collante, grenade de soin (nuage vert), parapluie, bouclier déployable, détecteur de mouvement, soda pétillant, laser de visée.",
+            "Coup de pied (Y), parade avec invite réflexe, indicateurs de direction des dégâts et des sons, largages annoncés.",
+            "Inspection d'arme (I) : l'arme est levée et tournée, avec sa fiche complète."
+          ]
+        },
+        {
+          "title": "Nouveaux modes",
+          "icon": "🏁",
+          "intro": "Deux modes chacun pour soi.",
+          "items": [
+            "Escalade d'armes : 16 armes, une élimination = l'arme suivante, la dernière à la Poêle à frire.",
+            "Le sol est de la lave (jusqu'au 5 janvier) : la lave monte, il faut grimper. Le dernier debout gagne.",
+            "Écran de fin enrichi : distinctions, tableau complet, XP gagnée pendant la partie."
+          ]
+        },
+        {
+          "title": "Progression",
+          "icon": "🏅",
+          "intro": "Plus d'objectifs, plus de récompenses.",
+          "items": [
+            "Quêtes du jour (3 par jour, une à changer), 77 succès avec paliers de récompenses, défis de carte (bronze, argent, or : la bannière de la carte).",
+            "Boutique : lots à prix réduit (tu ne paies que ce qui te manque) et « Offrir à un ami » sur chaque objet."
+          ]
+        },
+        {
+          "title": "Salon, tchat et spectateurs",
+          "icon": "💬",
+          "intro": "Mieux ensemble.",
+          "items": [
+            "Tchat écrit en partie (Entrée, Maj+Entrée pour l'équipe) et tchat du groupe au salon.",
+            "Stand de tir au salon : 30 secondes, record et classement des amis.",
+            "Spectateurs : caméra libre (V) et mode commentateur (H). Recherche dans les paramètres."
+          ]
+        },
+        {
+          "title": "Son et cosmétiques",
+          "icon": "🎧",
+          "intro": "Ambiance et style.",
+          "items": [
+            "Son 3D au casque (option), acoustique des lieux, annonceur désactivable, jingles de victoire et de défaite.",
+            "Effets d'élimination, traînées de jetpack et bannières animées, en boutique et au casier (aperçu en 3D).",
+            "Cartes : 83 portes de bâtiments à ouvrir, fermer… ou enfoncer d'un coup de pied."
+          ]
+        }
+      ]
+    },
     {
       "version": "S0.5",
       "title": "Passe jusqu'au niveau 50, musique de lancement, visages vivants",

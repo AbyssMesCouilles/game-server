@@ -346,6 +346,10 @@ export const MODELS = {
     shoulder: J("sphere", 0.075, 0, "#141414"), upperArm: J("cyl", 0.06, 0.055, "#141414"), foreArm: J("cyl", 0.055, 0.05, "#141414"), thigh: J("cyl", 0.085, 0.07, "#2a3346"), shin: J("cyl", 0.07, 0.06, "#2a3346"), foot: J("box", 0.11, 0.08, "#e8e8e8"),
     head: J("sphere", 0.125, 0, "#e8c2a4", { oy: 0.1, sy: 1.06 }), hand: J("sphere", 0.05, 0, "#e8c2a4"), glasses: "#2a2a2a", fringe: "#5a3a22", zip: "#e8e8e8", fanny: ["#141414", "#e8d020"], stubble: "#5a3a22",
     face: { skin: "#e8c2a4", eyes: "#4a6a8a", brow: "#4a2e1a", mouth: "#9a5a4a", hair: "#5a3a22" } },
+  louis_pull: { pelvis: J("box", 0.33, 0.21, "#335675"), belly: J("box", 0.32, 0.21, "#c82032"), chest: J("box", 0.42, 0.25, "#c82032"), neck: J("cyl", 0.055, 0.055, "#e8c2a4"),
+    shoulder: J("sphere", 0.075, 0, "#c82032"), upperArm: J("cyl", 0.06, 0.055, "#c82032"), foreArm: J("cyl", 0.055, 0.05, "#c82032"), thigh: J("cyl", 0.085, 0.07, "#335675"), shin: J("cyl", 0.07, 0.06, "#335675"), foot: J("box", 0.11, 0.08, "#e8e8e8"),
+    head: J("sphere", 0.125, 0, "#e8c2a4", { oy: 0.1, sy: 1.06 }), hand: J("sphere", 0.05, 0, "#e8c2a4"), glasses: "#2a2a2a", fringe: "#5a3a22", xmasKnit: true, stubble: "#5a3a22",
+    face: { skin: "#e8c2a4", eyes: "#4a6a8a", brow: "#4a2e1a", mouth: "#9a5a4a", hair: "#5a3a22" } },
   louis_chantier: { pelvis: J("box", 0.34, 0.22, "#2a3040"), belly: J("box", 0.33, 0.22, "#ffd21a"), chest: J("box", 0.43, 0.26, "#ffd21a"), neck: J("cyl", 0.055, 0.055, "#e8c2a4"),
     shoulder: J("sphere", 0.075, 0, "#3a3e46"), upperArm: J("cyl", 0.06, 0.055, "#3a3e46"), foreArm: J("cyl", 0.055, 0.05, "#3a3e46"), thigh: J("cyl", 0.095, 0.08, "#2a3040"), shin: J("cyl", 0.08, 0.07, "#2a3040"), foot: J("box", 0.13, 0.1, "#6a4a2a"),
     head: J("sphere", 0.125, 0, "#e8c2a4", { oy: 0.1, sy: 1.06 }), hand: J("sphere", 0.055, 0, "#d8a040"), glasses: "#2a2a2a", helmet: "#f4f4f0", hivis: "#c8ccd0", toolbelt: "#5a3a1a", kneepads: "#1a1a1a", stubble: "#5a3a22",
@@ -397,6 +401,7 @@ SKINS.push(
   { id: "louis_chantier", name: "Louis - Chantier", rar: C.epic, model: "louis_chantier", variantOf: "louis", free: true },
   { id: "louis_pixlow", name: "Louis - Pixlow", rar: C.epic, model: "louis_pixlow", variantOf: "louis", free: true },
   { id: "louis_burger", name: "Louis - Burger", rar: C.epic, model: "louis_burger", variantOf: "louis", free: true },
+  { id: "louis_pull", name: "Louis - Pull moche de Noël", rar: C.epic, model: "louis_pull", variantOf: "louis", free: true },
   { id: "louis_noel", name: "Louis - Père Noël", rar: C.epic, model: "louis_noel", variantOf: "louis", free: true, acc: ["santa"], accCol: "#c8202a", accUp: 0.055 },
 );
 // Saison 0 : skins de quêtes, de boutique et du passe de combat
@@ -576,6 +581,30 @@ export function buildModel(name, bones) {
   if (M.chain && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Spine2, () => new THREE.TorusGeometry(0.09 / s, 0.006 / s, 6, 28), M.chain, { pos: new THREE.Vector3(0, 0.17 / s, 0.06 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(1.25, 0, 0)), material: new THREE.MeshStandardMaterial({ color: M.chain, metalness: 0.9, roughness: 0.25 }) }); }
   if (M.straps && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; for (const x of [-0.09, 0.09]) addTo(bones.Spine2, () => new THREE.BoxGeometry(0.045 / s, 0.3 / s, 0.27 / s), M.straps, { pos: new THREE.Vector3(x / s, -0.02 / s, 0) }); for (const x of [-0.08, 0.08]) addTo(bones.Spine2, () => new THREE.SphereGeometry(0.018 / s, 10, 8), "#e8c83a", { pos: new THREE.Vector3(x / s, 0.06 / s, 0.14 / s), material: new THREE.MeshStandardMaterial({ color: "#e8c83a", metalness: 0.7, roughness: 0.3 }) }); }
   const onBone = (bone, geo, col, x, y, z, rx = 0, ry = 0, rz = 0, material) => { if (!bone) return null; bone.getWorldScale(sc); const s = sc.x || 1; return addTo(bone, () => geo(s), col, { pos: new THREE.Vector3(x / s, y / s, z / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), material }); };
+  if (M.xmasKnit) {
+    // Motifs en relief, fusionnés avec la tenue sur les mêmes os.
+    const white="#fff2db", pine="#133431", red="#eb3646", chest=bones.Spine2;
+    const stitch=(x,y,w,h,c,angle=0,z=.135)=>onBone(chest,s=>new THREE.BoxGeometry(w/s,h/s,.006/s),c,x,y,z,0,0,angle);
+    for (const x of [-.14,0,.14]) {
+      for(const [y,r] of [[.025,.035],[.072,.025]]) onBone(chest,s=>new THREE.SphereGeometry(r/s,8,6),white,x,y,.13);
+      stitch(x,.053,.058,.009,pine,0,.16);
+      stitch(x,.095,.05,.012,pine,0,.146);
+      for(const dx of [-.009,.009])stitch(x+dx,.077,.006,.006,pine,0,.155);
+    }
+    stitch(0,-.054,.39,.066,pine);
+    for(let i=-3;i<=3;i++) for(let j=0;j<3;j++)stitch(i*.055,-.054,.005,.045,white,j*Math.PI/3,.14);
+    for(let i=-4;i<=4;i++)stitch(i*.042,.12,.049,.009,white,i%2 ? .43:-.43);
+    const waist=bones.Spine1 || chest;
+    onBone(waist,s=>new THREE.BoxGeometry(.33/s,.067/s,.225/s),pine,0,-.06,0);
+    for(let i=-2;i<=2;i++){
+      onBone(waist,s=>new THREE.BoxGeometry(.014/s,.076/s,.01/s),white,.066*i,.025,.116,0,0,-.4);
+      onBone(waist,s=>new THREE.TorusGeometry(.013/s,.007/s,5,8,Math.PI),white,.066*i+.002,.058,.116,0,0,-.4);
+      onBone(waist,s=>new THREE.BoxGeometry(.03/s,.03/s,.01/s),red,.066*i,-.06,.118,0,0,.785);
+    }
+    for(const side of [-1,1])onBone(bones.Head,s=>new THREE.CylinderGeometry(.064/s,.064/s,.04/s,12),pine,.127*side,.09,0,0,0,Math.PI/2);
+    onBone(bones.Head,s=>new THREE.TorusGeometry(.141/s,.014/s,6,20,Math.PI),pine,0,.1,0);
+    onBone(bones.LeftHand,s=>new THREE.CapsuleGeometry(.019/s,.09/s,4,8),"#e8c2a4",-.026,.102,.012,0,0,.2);
+  }
   if (M.zip) onBone(bones.Spine2, s => new THREE.BoxGeometry(0.012 / s, 0.42 / s, 0.01 / s), M.zip, 0, -0.08, 0.145);
   if (M.zip) for (const x of [-0.05, 0.05]) onBone(bones.Spine2, s => new THREE.CylinderGeometry(0.004 / s, 0.004 / s, 0.14 / s, 5), "#e8e8e8", x, 0.04, 0.15); // cordons de capuche
   if (M.zip) onBone(bones.Spine2, s => new THREE.TorusGeometry(0.14 / s, 0.04 / s, 8, 18, Math.PI * 1.2), "#141414", 0, 0.2, -0.05, -0.6, 0, -Math.PI * 0.1); // capuche dans le dos

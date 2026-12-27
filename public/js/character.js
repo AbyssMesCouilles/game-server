@@ -972,6 +972,7 @@ export class Character {
   // Uniquement sur le mannequin du salon. Réutiliser les matrices des os
   // évite aussi de retransmettre leur texture quand la pose n'a pas changé.
   cacheLobbyPose() {
+    this.isLobbyModel = true;
     const seen = new Set(), root = this.root;
     root.traverse(o => {
       const sk = o.skeleton;
@@ -1539,6 +1540,14 @@ export class Character {
     if (!this.mixer) return;
     let p = null, w = 0;
     if (this.overlay) { p = pose; w = this.overlayW; }
+    else if (this.isLobbyModel && this.skin?.split("~")[0]==="louis_pull" && !this.emoting) {
+      p={arms:{L:[V(.42,-.84,.35),V(-.15,.82,.58)],R:[V(-.32,-.96,.08),V(.48,-.78,.32)]},head:[.06,-.12],spine:[-.04,.13]}; w=1;
+    }
+    else if (this.proneW > .05 && this.healing) {
+      const cycle=Math.sin(this.healT*8);
+      p={...healPose(this.healT,this.healing), arms:{L:[V(.45,-.45,.85),V(-.25,.7,.65)],R:[V(-.45,-.38,.8),V(.6,.55+.13*cycle,.55)]},head:[1.03+.07*cycle,.18],spine:[-.23,.1*cycle]};
+      w=this.proneW;
+    }
     else if (this.proneW > 0.05) { // ramper : coudes et genoux qui avancent en alternance, tête relevée
       const c = this.state === "pronemove" ? Math.sin(this.stepPhase * 0.8) : 0;
       p = { arms: this.held?.visible ? null : { R: [V(-0.3, -0.25, 0.9 + 0.1 * c), V(-0.05, 0.2, 1)], L: [V(0.3, -0.25, 0.9 - 0.1 * c), V(0.05, 0.2, 1)] },

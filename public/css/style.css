@@ -1840,3 +1840,10 @@ body.inspecting #crosshair { opacity: 0; transition: opacity .2s; }
 .is-row .btn { white-space: nowrap; min-width: 128px; }
 
 .seg button { white-space: nowrap; }
+
+.ud-row{display:grid;grid-template-columns:1fr 45% 2em;gap:12px;align-items:center;padding:9px 14px;background:#131c2c;border-radius:8px;color:white}
+.ud-row input{accent-color:#ffb843;width:100%}
+#dchKind{flex-wrap:wrap}
+.de-shards{color:#72ebff;font-weight:900}
+
+#dchBench kbd{display:inline-block;padding:.08em .36em;border:1px solid currentColor;border-radius:4px;font:bold .85em monospace;margin-right:.4em}

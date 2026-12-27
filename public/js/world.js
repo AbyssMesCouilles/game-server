@@ -432,7 +432,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const drawSky = () => { glow.value = 1; try { cubeCam.update(renderer, skyScene); } finally { glow.value = 0; } };
   const u = sky.material.uniforms;
   if (TH.sunElev != null) sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(TH.sunElev), THREE.MathUtils.degToRad(TH.sunAz ?? 135));
-  u.turbidity.value = TH.turbidity ?? 6; u.rayleigh.value = TH.rayleigh ?? 1.6; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8; u.sunPosition.value.copy(sunDir);
+  u.turbidity.value = TH.turbidity ?? (TH.snow ? 3.4 : 4.8); u.rayleigh.value = TH.rayleigh ?? (TH.outside==="lagoon" ? 2.45 : 2.05); u.mieCoefficient.value = 0.0038; u.mieDirectionalG.value = 0.76; u.sunPosition.value.copy(sunDir);
   // Ciel et reflets : refaits en direct quand le réglage change. Taille 0 (Ultra performance) : ciel uni, sans reflets.
   const skyTargets = [], plainSky = new THREE.Color(); let cubeCam = null, cubeSize = 0, env = null, fixedSky = null;
   const setSky = size => {
@@ -473,6 +473,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const shape = new THREE.Shape([new THREE.Vector2(-200, -200), new THREE.Vector2(200, -200), new THREE.Vector2(200, 200), new THREE.Vector2(-200, 200)]);
   for (const [x0, z0, x1, z1] of MAP.holes || []) shape.holes.push(new THREE.Path([new THREE.Vector2(x0, -z0), new THREE.Vector2(x0, -z1), new THREE.Vector2(x1, -z1), new THREE.Vector2(x1, -z0)]));
   const ground = new THREE.Mesh(new THREE.ShapeGeometry(shape), themedGround(TH.ground, lite, TH.groundTint));
+  if(TH.outside==="lagoon")ground.material.color.multiplyScalar(1.65);
   // La racine du décor reste à l'origine. Évite de forcer le parcours
   // des matrices statiques et des personnages cachés à chaque rendu.
   scene.matrixAutoUpdate = false;
@@ -576,14 +577,18 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     if (b.hidden) { collider(cx, b.min[1], cz, sx, sy, sz, b.mat, b.climbable); continue; } // collision seule (le visuel est dans le décor)
     const m = lookOf(b.look, b.color);
     if (b.look === "glass" || b.look === "fence") noShadow.add(real(m));
-    if (b.pass) passMats.add(real(m)); // vitres, grillages : les balles et la caméra passent au travers
-    staticBox(cx, b.min[1], cz, sx, sy, sz, m, b.mat, b.climbable, b.par).pass = !!b.pass;
+    if (b.pass && b.look!=="glass") passMats.add(real(m));
+    staticBox(cx, b.min[1], cz, sx, sy, sz, m, b.mat, b.climbable, b.par).pass = b.look!=="glass" && !!b.pass;
   }
   performance.mark("w:boxes");
   // décor sans collision : néons, feuillages, roues, troncs, cheminées…
   const neon = new THREE.MeshBasicMaterial({ color: 0xfff4d6 }); neon.userData.desc = "neon";
   const horseList = [];
   for (const d of MAP.decor || []) {
+    if (d.look==="glass" && d.min && d.max) {
+      const [x,y,z]=d.min,[u,v,w]=d.max;
+      collider((x+u)/2,y,(z+w)/2,u-x,v-y,w-z,"metal",false);
+    }
     if (d.type === "horse") { horseList.push(d); continue; }
     if (d.type === "carousel") { (scene.userData.carousels ||= []).push(d); continue; } // tapis à bagages : construit et animé plus bas
     if (cached) continue; // géométrie déjà dans le cache disque
@@ -684,7 +689,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const far = into = new Map();
   if (outside === "warehouses" || outside === "city") {
     ring(outside === "city" ? 22 : 14, (a, ca, sa) => {
-      const w = 18 + rnd() * 24, dpt = 14 + rnd() * 16, h = outside === "city" ? 14 + rnd() * 40 : 8 + rnd() * 12;
+      const w = 18 + rnd() * 24, dpt = 14 + rnd() * 16, h = outside === "city" ? 12 + rnd() * (38 + 23*Math.cos(3*a)) : 8 + rnd() * 15;
       const r = Math.hypot(w, dpt) / 2, d = HALF + 8 + r + rnd() * 40;
       const geo = new THREE.BoxGeometry(w, h, dpt); geo.rotateY(-a); geo.translate(ca * d, h / 2, sa * d); addStatic(geo, shed);
     });
@@ -697,7 +702,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       const h = 7 + rnd() * 9, cone = new THREE.ConeGeometry(1.8 + rnd() * 1.6, h * 0.8, 7); cone.translate(x, h * 0.6, z); addStatic(cone.toNonIndexed(), leaves);
       const tr = new THREE.CylinderGeometry(0.2, 0.3, h * 0.3, 6); tr.translate(x, h * 0.15, z); addStatic(tr.toNonIndexed(), bark);
     }
-    if (outside === "hills") ring(9, (a, ca, sa) => { const r = 30 + rnd() * 25, d = HALF + r * 0.6 + 25; const g = new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.32, 1); g.translate(ca * d, -2, sa * d); addStatic(g.toNonIndexed(), TH.snow ? lookMat("snow") : lookMat("grass")); });
+    if (outside === "hills") ring(9, (a, ca, sa) => { const r = 30 + rnd() * 25, d = HALF + r * 0.6 + 25; const g = new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.26+.17*Math.abs(sa), 1); g.translate(ca * d, -2, sa * d); addStatic(g.toNonIndexed(), TH.snow ? lookMat("snow") : lookMat("grass")); });
   }
   if (outside === "junk") { // casse : montagnes de ferraille au loin, puis les ruines d'une ville qui brûle
     const rustA = lookMat("metalSheet", "6a3a22"), rustB = lookMat("metalSheet", "4a3a30"), ruin = new THREE.MeshStandardMaterial({ color: 0x1a1412, roughness: 0.95 }); ruin.userData.desc = "ruin";
@@ -708,6 +713,11 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     const rk = lookMat("rock", "e6e6ee"), rk2 = lookMat("rock", "c8c8d2");
     ring(12, (a, ca, sa) => { const r = 28 + rnd() * 30, d = HALF + r * 0.55 + 20; const g = new THREE.SphereGeometry(r, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.22 + rnd() * 0.18, 1); g.translate(ca * d, -1.5, sa * d); addStatic(g.toNonIndexed(), rnd() < 0.5 ? rk : rk2); });
     ring(8, (a, ca, sa) => { const r = 14 + rnd() * 10, d = HALF + 70 + rnd() * 40, g = new THREE.TorusGeometry(r, 3 + rnd() * 2, 6, 24); g.rotateX(Math.PI / 2); g.scale(1, 0.35, 1); g.translate(ca * d, 0, sa * d); addStatic(g.toNonIndexed(), rk2); });
+  }
+  if(outside==="lagoon"){
+    const water=lookMat("water","29b5c7");
+    const sheet=new THREE.BoxGeometry(540,.12,540); sheet.translate(0,-.18,0); addStatic(sheet,water);
+    ring(10,(a,x,z)=>{const r=8+12*rnd(),d=100+55*rnd(),g=new THREE.IcosahedronGeometry(r,1);g.scale(1,.45,1);g.translate(x*d,-1,z*d);addStatic(g,lookMat("grass"));});
   }
   if (outside === "sea") { // plateforme : la mer jusqu'à l'horizon, d'autres plateformes au loin (leurs torchères : theme.flares)
     ring(7, (a, ca, sa) => { const d = HALF + 90 + rnd() * 110, x = ca * d, z = sa * d, w = 16 + rnd() * 14, h = 18 + rnd() * 14;

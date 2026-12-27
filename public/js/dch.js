@@ -25,7 +25,7 @@ export { KILL_ICON };
 const ATK_DUR = { claw: 0.75, punch: 0.95, bite: 0.6, smash: 1.1, stomp: 1.25, peck: 0.5 };
 /** Plaque au-dessus de chaque zombie : icône et couleur du type. */
 const byLabel = (a, b) => a.lPri - b.lPri || a.lDist - b.lDist;
-const ZINFO = { walker: ["🧟", "#b8d48a"], starved: ["🍖", "#ffa14a"], sprinter: ["⚡", "#ff6a5a"], bullie: ["💪", "#ffc44a"], archer: ["🏹", "#7af0ff"], pig: ["🐗", "#ff9ac0"], boss: ["💀", "#ff4a2a"],
+const ZINFO = { walker: ["🧟", "#b8d48a"], starved: ["🍖", "#ffa14a"], sprinter: ["⚡", "#ff6a5a"], bullie: ["💪", "#ffc44a"], archer: ["🏹", "#7af0ff"], rider:["🐗","#fa6732"], pig: ["🐗", "#ff9ac0"], boss: ["💀", "#ff4a2a"],
   dog: ["🐕", "#d8a070"], giant: ["🗿", "#ffd23a"], burner: ["🔥", "#ff8a2a"], spitter: ["🤮", "#b8ff3a"], bloater: ["💣", "#d8ff4a"], armored: ["🛡️", "#9fe8ff"], screamer: ["📢", "#e8f4ff"], burrower: ["⛏️", "#ffb84a"], mother: ["👹", "#d07aff"], brood: ["🐛", "#fff04a"], crows: ["🐦", "#ff6a5a"] };
 const BIG = new Set(["boss", "giant", "mother"]);
 export { ZINFO };
@@ -36,11 +36,16 @@ const RAR_PERK = ["commun", "rare", "épique"];
 export class HordeView {
   constructor(game) {
     this.g = game; this.room = game.room; this.scene = game.scene; this.fx = game.fx; this.S = this.room.state.dch;
+    if(this.S.lvl>=6){
+      const sun=game.world.sun;
+      if(sun){this.savedSun=[sun.color.clone(),sun.intensity];sun.color.set(0xff5946);sun.intensity*=.65;}
+      if(this.scene.fog){this.savedFog=this.scene.fog.color.clone();this.scene.fog.color.set(0x401924);}
+    }
     this.zs = new Map(); this.corpses = []; this.meats = new Map(); this.labels = new Map();
     this.gore = new Gore(this.scene, this.fx); this.gore.lite = !!game.fx.lite;
     this.arena = new Arena(this.scene, gpu.api !== "WebGPU"); this.arena.build(this.R(), this.S.bench || 1);
     if (game.world?.sun) game.world.sun.shadow.staticDirty = true; // ombres du décor fixe à refaire
-    prewarmKits(!!this.S.xt || this.S.mut === "invasion");
+    prewarmKits(this.S.mut==="ultimate" || !!this.S.xt || this.S.mut === "invasion");
     // Les squelettes et les matériaux de la horde doivent passer sur le GPU
     // pendant le chargement, avant la première vague. Conserver le programme.
     this.preview = new ZombieModel("walker", 0);
@@ -105,7 +110,7 @@ export class HordeView {
     room.onMessage("dch:me", setBest);
     room.onMessage("dch:wave", m => {
       this.g.notice("P · Piège à ours pour 25 ferrailles", "#ffc15c");
-      const last = m.last ? "DERNIÈRE VAGUE" : this.S.lvl ? `Vague ${m.n} sur ${D.WAVES}` : this.S.xt ? "Infini Extra" : "Mode Infini";
+      const last = m.last ? "DERNIÈRE VAGUE" : this.S.lvl ? `Vague ${m.n} sur ${D.WAVES}` : this.S.mut==="ultimate" ? "Ultimate Décharge Run" : this.S.xt ? "Infini Extra" : "Mode Infini";
       this.countdown = 0;
       this.g.banner(`DÉBUT DE LA VAGUE ${m.n}`, `${last} · ${m.total} zombies${m.boss ? " · le Démonteur arrive…" : ""}`, 2700, "start");
       audio.zsfx?.("waveStart"); audio.zMusic?.hit(); this.g.addTrauma(0.25);
@@ -142,7 +147,7 @@ export class HordeView {
     room.onMessage("dch:full", m => { const it = m.id==="surprise"?{id:m.id}:D.SHOP.find(x => x.id === m.id); if (it) this.g.startReplace(it); });
     room.onMessage("dch:given", m => this.g.notice(m.back ? `Personne n'a pris tes ${m.n} 🔩 : ils te reviennent` : `${esc(m.to)} a ramassé tes ${m.n} 🔩`, "#ffc46a"));
     room.onMessage("dch:bought", m => { const Dk = S.def(m.kind); audio.zsfx?.("buy"); this.g.notice(`Acheté : ${Dk ? Dk.name : m.kind}`, "#4fff8a"); this.renderBench(true); });
-    room.onMessage("dch:end", m => this.showEnd(m));
+    room.onMessage("dch:end", m => {this.showEnd(m); const gain=document.querySelector(".de-shards"); if(gain){audio.zsfx?.("perk"); gain.animate([{transform:"scale(.8)",opacity:0},{transform:"scale(1.08)"},{transform:"scale(1)",opacity:1}],550);} });
     room.onMessage("dch:sweep", m => this.sweepFx(m));
     room.onMessage("dch:obj", m => {
       this.objInfo = m; const O = D.OBJ[m.t]; if (!O) return;
@@ -315,7 +320,7 @@ export class HordeView {
       sampleZombie(o, view, rdt);
       const sp = Math.hypot(root.position.x - before.x, root.position.z - before.z) / Math.max(rdt, 1e-3); A.speed += (sp - A.speed) * Math.min(1, dt * 8);
       if (s.lb & ~o.lb) { const newly = s.lb & ~o.lb; o.lb |= s.lb; m.setLost(newly); }
-      if (s.st !== o.lastSt) { o.lastSt = s.st; o.stT = 0; if (s.st === ST.RUN && o.T.id === "sprinter") audio.zsfx?.("shriek", g.spatial(root.position)); if (s.st === ST.WINDUP && o.T.id === "pig") audio.zsfx?.("pigSnort", g.spatial(root.position)); if (s.st === ST.CHARGE) audio.zsfx?.("pigCharge", g.spatial(root.position)); }
+      if (s.st !== o.lastSt) { o.lastSt = s.st; o.stT = 0; if (s.st === ST.RUN && o.T.id === "sprinter") audio.zsfx?.("shriek", g.spatial(root.position)); if (s.st === ST.WINDUP && o.T.id === "pig") audio.zsfx?.("pigSnort", g.spatial(root.position)); if (s.st === ST.CHARGE && o.T.id==="rider") audio.zsfx?.("shriek",g.spatial(root.position)); if (s.st === ST.CHARGE) audio.zsfx?.("pigCharge", g.spatial(root.position)); }
       if (s.st === ST.BURROW) { // Fouisseur sous terre : le modèle est caché, une traînée de terre avance
         root.visible = false; o.digT = (o.digT || 0) - dt;
         if (o.digT <= 0) { o.digT = 0.11; this.fx.dust(this.v3.set(root.position.x, 0.08, root.position.z).clone(), 2, 0x5a4830, 0.7); o.digS = (o.digS || 0) - 1; if (o.digS <= 0) { o.digS = 5; audio.zsfx?.("dig", g.spatial(root.position)); } }
@@ -533,7 +538,7 @@ export class HordeView {
       this.countdown = secs;
       this.g.banner(`VAGUE ${S2.wave + 1} DANS ${secs} S`, "Préparez vos armes", 1000, "count");
     }
-    const L0 = D.LEVELS[S2.lvl - 1], lvlName = this.mut ? `MUTATION DE LA SEMAINE — ${this.mut.icon} ${this.mut.name.toUpperCase()}` : S2.lvl ? `${S2.lvl >= 6 ? "😱 CAUCHEMAR" : `NIVEAU ${S2.lvl} — ${L0.name.toUpperCase()}`}${S2.xt ? " · ☣️ EXTRA" : ""}` : "MODE INFINI";
+    const L0 = D.LEVELS[S2.lvl - 1], lvlName = this.mut ? `MUTATION DE LA SEMAINE — ${this.mut.icon} ${this.mut.name.toUpperCase()}` : S2.lvl ? `${S2.lvl >= 6 ? "😱 CAUCHEMAR" : `NIVEAU ${S2.lvl} — ${L0.name.toUpperCase()}`}${S2.xt ? " · ☣️ EXTRA" : ""}` : S2.mut==="ultimate" ? "ULTIMATE DÉCHARGE RUN" : "MODE INFINI";
     let line = "", bar = 0;
     if (S2.phase === "prep") line = `Première vague dans ${secs} s`;
     else if (S2.phase === "pause") line = `Vague ${S2.wave + 1} dans ${secs} s · Établi sécurisé (${keyLabel(settings.binds.interact)})`;
@@ -573,9 +578,23 @@ export class HordeView {
   closeBench(quiet) {
     if (!this.benchOpen) return; this.g.invUI?.endReplace(); this.benchOpen = false; this.g.invOpen = false;
     const b = this.dom.bench; clearTimeout(this.benchT); b.classList.remove("opening"); void b.offsetWidth; b.classList.add("closing");
-    this.benchT = setTimeout(() => { b.classList.add("hidden"); b.classList.remove("closing"); }, 460);
+    b.classList.add("hidden"); b.classList.remove("closing");
     if (!quiet) audio.zsfx?.("benchClose"); this.arena.setBenchOpen?.(false); this.g.onInventory?.(false);
     if (this.perkWait && this.offer) setTimeout(() => { if (this.offer && !this.benchOpen) this.showPerks(this.offer); }, 480);
+  }
+  benchKeyDown(e) {
+    if (!this.benchOpen || this.g.invUI?.replace || e.altKey || e.ctrlKey || e.metaKey) return false;
+    const n = /^(?:Digit|Numpad)([1-6])$/.exec(e.code), b=this.dom.bench;
+    if (n) b.querySelectorAll(".bn-tabs button")[+n[1]-1]?.click();
+    else if (e.code==="KeyT" && this.benchTab==="def" && this.g.inv.some(s=>s?.k==="turret")) {
+      const slot=this.g.inv.findIndex(s=>s?.k==="turret");
+      this.closeBench(); if(this.g.sl!==slot)this.g.selectSlot(slot); if(this.g.deployTarget().ok)this.g.deployItem();
+    } else {
+      const action=b.querySelector('[data-hot="'+e.key.toUpperCase().replace(/[^A-Z]/g,"")+'"]');
+      if (!action||e.key.length!==1) return false;
+      action.click();
+    }
+    return true;
   }
   benchClick(e) {
     const t = e.target.closest("[data-tab],[data-buy],[data-up],[data-bar],[data-exp],[data-refill]"); if (!t) return;
@@ -591,7 +610,12 @@ export class HordeView {
   renderBench(force) {
     const me = this.me(); if (!me) return; const S2 = this.S, lvl = S2.bench || 1, max = D.benchMax(S2.lvl), scrap = me.scrap;
     const myTur = [...(this.g.deploys?.items.values() || [])].find(t => t.kind === "turret" && t.d.owner === this.g.sid);
-    const key = [this.benchTab, scrap, lvl, S2.arena, myTur ? myTur.d.ammo : -1, ...[0, 1, 2].map(i => S2.bars.get(String(i))?.hp || 0)].join("|"); if (!force && key === this.benchKey) return; this.benchKey = key;
+    if (!this.benchOpen) return;
+    const turrets = [...(this.g.deploys?.items.values() || [])].filter(t=>t.kind==="turret").length;
+    const key = [this.benchTab,scrap,lvl,S2.arena,myTur?.d.ammo,myTur?.d.mammo,turrets,this.perks?.bars,this.barK,
+      this.g.inv.some(s=>s?.k==="turret"), ...(this.benchTab==="bars"?[0,1,2]:[]).map(i=>{const b=S2.bars.get(String(i));return [b?.hp,b?.mhp,b?.fire].join("/")})].join("|");
+    if (!force && key===this.benchKey) return;
+    this.benchKey=key;
     const tabs = [["weapons", "🔫 Armes"], ["machine","🎲 Surprise"], ["items", "🩹 Soins & objets"], ["def", "🛡️ Défenses"], ["up", "🔧 Améliorations"], ["bars", "🪵 Rambardes"]];
     const barPrice = base => Math.round(base * (this.barK || 1) * (1 - 0.3 * (this.perks?.bars || 0)));
     let body = "";
@@ -623,8 +647,20 @@ export class HordeView {
           return `<div class="bn-gate"><b>${D.ARENA.gateNames[i]}${burning ? " 🔥" : ""}</b><span>${on ? `PV ${fmt(hp)} / ${fmt(b.mhp)}` : "Ouverte"}</span>${on ? `<button class="btn small" data-bar="${i}" ${(full && !burning) || scrap < rp ? "disabled" : ""}>${full && !burning ? "Intacte" : `${burning ? "Éteindre et réparer" : "Réparer"} — 🔩 ${rp}`}</button>` : `<button class="btn small" data-bar="${i}" ${blocked || scrap < bp ? "disabled" : ""}>${blocked ? "Laisse-la ouverte" : `Construire — 🔩 ${bp}`}</button>`}</div>`; }).join("")}
         <p class="muted">Bordure en rondins : les zombies doivent la casser avant de passer. 2 brèches au maximum, il en faut toujours une ouverte. Les archers tirent par-dessus, le Démonteur la pulvérise.</p></div></div>`;
     }
-    this.dom.bench.querySelector(".bn-body").innerHTML = `<div class="bn-head"><div><div class="bn-title">ÉTABLI <span>niveau ${lvl}${lvl >= max ? " (max)" : ""}</span></div><div class="muted">Les achats et améliorations ne valent que pour cette partie.</div></div><div class="bn-scrap">🔩 ${fmt(scrap)}</div></div>
-      <div class="seg small bn-tabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${this.benchTab === k ? "on" : ""}">${n}</button>`).join("")}</div>${body}`;
+    const html = `<div class="bn-head"><div><div class="bn-title">ÉTABLI <span>niveau ${lvl}${lvl >= max ? " (max)" : ""}</span></div><div class="muted">Les achats et améliorations ne valent que pour cette partie.</div></div><div class="bn-scrap">🔩 ${fmt(scrap)}</div></div>
+      <div class="seg small bn-tabs">${tabs.map(([k, n],i) => `<button data-tab="${k}" class="${this.benchTab === k ? "on" : ""}"><kbd>${i+1}</kbd> ${n}</button>`).join("")}</div>${body}`;
+    const panel=this.dom.bench.querySelector(".bn-body");
+    const tpl=document.createElement("template"); tpl.innerHTML=html;
+    tpl.content.querySelectorAll("button:not([data-tab])").forEach((btn,i)=>{
+      const letter="AZERUIOPQSDFGHJKLMWXCVBNY"[i]; if(!letter)return;
+      btn.dataset.hot=letter;
+      const key=document.createElement("kbd"); key.textContent=letter; btn.prepend(key);
+    });
+    if(this.benchTab==="def"&&this.g.inv.some(s=>s?.k==="turret"))
+      tpl.content.querySelector(".bn-def").insertAdjacentHTML("beforeend","<p><kbd>T</kbd> Poser la tourelle · si emplacement invalide, viser puis cliquer</p>");
+    if(this.drawnTab!==this.benchTab || this.drawnLevel!==lvl || this.drawnTur!==!!myTur){
+      panel.replaceChildren(tpl.content);this.drawnTab=this.benchTab;this.drawnLevel=lvl;this.drawnTur=!!myTur;
+    } else syncBench(panel,tpl.content);
   }
 
   // ---------------- fin de partie ----------------
@@ -634,7 +670,7 @@ export class HordeView {
     const title = m.won ? (MU ? `${what} VAINCUE !` : `${what} TERMINÉ !`) : m.lvl ? "LA HORDE VOUS A EUS" : `VAGUE ${m.waves} TERMINÉE${m.waves > 1 ? "S" : ""}`;
     const sub = m.won ? (MU ? "Reviens lundi : une nouvelle mutation, et de l'XP à regagner." : nm ? (m.extra ? "Extra Cauchemar. Personne n'aurait dû survivre à ça." : "Le Cauchemar est terminé. Tu es une légende de la décharge.") : m.lvl === 5 && !m.extra ? "Le roi de la ferraille est tombé. Les récompenses zombies sont à toi !" : m.extra ? "Même avec les zombies Extra, vous avez tenu." : "La décharge est (presque) calme.") : m.lvl ? `Vous êtes tombés à la vague ${m.wave} sur ${D.WAVES}.` : `Mode Infini${m.extra?" Extra":""} · ${m.waves} vague${m.waves > 1 ? "s" : ""} survécue${m.waves > 1 ? "s" : ""}`;
     const rew = mine?.rewards?.length ? `<div class="de-rew"><b>🎁 Récompenses débloquées</b>${mine.rewards.map(r => `<span>${{ skin: "🧟 Skin", banner: "🏳️ Bannière", tag: "🏷️ Tag", emote: "💃 Emote", loading: "🖼️ Écran de chargement" }[r.type] || ""} ${esc(r.name)}</span>`).join("")}</div>` : "";
-    d.innerHTML = `<div class="de-card ${m.won ? "won" : "lost"}${m.extra || MU ? " special" : ""}"><div class="de-kicker">DÉCHARGE · ${m.lvl ? what : "INFINI"}</div><h2>${title}</h2><p class="muted">${sub}</p>
+    d.innerHTML = `<div class="de-card ${m.won ? "won" : "lost"}${m.extra || MU ? " special" : ""}"><div class="de-kicker">DÉCHARGE · ${m.lvl ? what : m.ultimate ? "ULTIMATE DÉCHARGE RUN" : "INFINI"}</div><h2>${title}</h2><p class="muted">${sub}</p>
       ${mine ? `<div class="de-me"><div><span>Ton score</span><b>${fmt(mine.score)}</b>${mine.newBest ? `<em class="de-best">MEILLEUR SCORE !</em>` : `<small>Record : ${fmt(mine.prev)}</small>`}</div><div><span>Zombies</span><b>${fmt(mine.zk)}</b></div>${!m.lvl ? `<div><span>Vagues</span><b>${m.waves}</b>${mine.waveBest ? `<em class="de-best">RECORD !</em>` : ""}</div>` : ""}</div>` : ""}
       ${mine?.first ? `<div class="de-first">⭐ ${MU ? "Mutation de la semaine gagnée" : m.extra ? "Première victoire en Extra" : "Première victoire"} : +${fmt(mine.xp)} XP${mine.next && mine.next > m.lvl ? ` · niveau ${mine.next} débloqué !` : ""}${mine.extraUnlocked && !m.extra ? ` · ☣️ niveau ${m.lvl} EXTRA débloqué !` : ""}${mine.unlockedInf ? " · MODE INFINI débloqué !" : ""}</div>` : m.won && mine ? `<div class="de-first muted">${MU ? "Déjà gagnée cette semaine : l'XP revient lundi avec la prochaine mutation." : m.extra ? "Extra déjà terminé : pas de nouveau bonus d'XP." : `Niveau déjà terminé : pas de bonus de première victoire${mine.next ? ` · ton niveau suivant : ${mine.next}` : ""}`}</div>` : ""}
       ${mine?.shards ? `<div class="de-shards">💠 +${fmt(mine.shards)} éclats pour l'Atelier (améliorations permanentes)</div>` : ""}
@@ -679,6 +715,8 @@ export class HordeView {
 
   dispose() {
     this.hidePerks(true); this.dom.perks?.remove();
+    if(this.savedSun){const sun=this.g.world.sun;sun.color.copy(this.savedSun[0]);sun.intensity=this.savedSun[1];}
+    if(this.savedFog && this.scene.fog)this.scene.fog.color.copy(this.savedFog);
     if (this.fog0 && this.g.scene.fog) { this.g.scene.fog.near = this.fog0.near; this.g.scene.fog.far = this.fog0.far; this.g.scene.fog.color.setHex(this.fog0.color); }
     this.g.dchSpeed = 1;
     this.room.onStateChange.remove(this.snapshot);
@@ -725,3 +763,20 @@ function makeMeat() {
   return meatProto.clone();
 }
 export { makeMeat };
+
+// Conserver les boutons entre l'appui et le relâchement, même sous les coups.
+function syncBench(dst,src) {
+  if(dst.nodeType===3){if(dst.nodeValue!==src.nodeValue)dst.nodeValue=src.nodeValue;return;}
+  if(src.nodeType===1){
+    if(dst.isEqualNode(src))return;
+    for(const a of [...dst.attributes]) if(!src.hasAttribute(a.name))dst.removeAttribute(a.name);
+    for(const a of src.attributes)if(dst.getAttribute(a.name)!==a.value)dst.setAttribute(a.name,a.value);
+  }
+  for(let i=0;i<src.childNodes.length;i++){
+    const a=dst.childNodes[i],b=src.childNodes[i];
+    if(!a)dst.append(b.cloneNode(true));
+    else if(a.nodeName!==b.nodeName)a.replaceWith(b.cloneNode(true));
+    else syncBench(a,b);
+  }
+  while(dst.childNodes.length>src.childNodes.length)dst.lastChild.remove();
+}

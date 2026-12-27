@@ -8,13 +8,17 @@ function salle(extra = {}) {
   return Object.assign(Object.create(null), { state: { mode: "playground", players: new Map([["a", {}]]) }, M: { spots: [[5, 0, 5]] }, groundBelow: () => 0, enabled: ["ar", "ak", "sniper_heavy", "rpg", "deagle", "minigun"], dropAt: Date.now() + 9e5,
     broadcast: (k, m) => sent.push(m), drop: (...a) => drops.push(a), sent, drops, heliDown: PlaygroundRoom.prototype.heliDown, step: PlaygroundRoom.prototype.stepAirdrop }, extra);
 }
-test("Prime : la caisse arrive après la chute, avec trois armes au sommet, un bouclier et un soin", () => {
+test("Prime : la caisse arrive après la chute, avec une seule arme, un soin et deux protections", () => {
   const r = salle(); r.heliDown("Léo", 5); const t = Date.now();
   r.step(t + 5000); assert.equal(r.sent.length, 0); // l'épave n'est pas encore au sol
   r.step(t + 7600); assert.deepEqual([r.sent[0].phase, r.sent[0].by, r.sent[0].ms], ["soon", "Léo", 14000]);
   r.step(t + 7600 + 8100); assert.equal(r.sent[1].phase, "fall");
   r.step(t + 7600 + 14100); assert.equal(r.sent[2].phase, "land");
-  assert.equal(r.drops.length, 5); assert.ok(r.drops.slice(0, 3).every(d => d[5] >= 3)); assert.deepEqual(r.drops.slice(3).map(d => d[0]), ["shield_big", "kit"]);
+  assert.equal(r.drops.length,4);
+  assert.ok(r.drops[0][5]>=2 && r.drops[0][5]<=4);
+  assert.ok(["kit","bandage"].includes(r.drops[1][0]));
+  assert.ok(["shield_big","vest"].includes(r.drops[2][0]));
+  assert.equal(r.drops[3][0],"shield_small");
   assert.equal(r.bounty, null); assert.equal(r.airdrop, null);
 });
 test("Prime : elle attend la fin d'un largage en cours, et n'existe qu'en Playground", () => {

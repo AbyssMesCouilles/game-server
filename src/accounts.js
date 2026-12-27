@@ -95,6 +95,8 @@ async function verifyBackup(backup, data) {
 async function syncNewer(acc, backup) {
   const b = decodeBackup(backup), a = b?.a; if (!a || a.token !== acc.token || a.id !== acc.id || !(a.savedAt > (acc.mtime || 0) + 2000)) return null;
   try { if (!(await verifyBackup(backup, b.data))) return null; } catch { return null; } // invérifiable pour l'instant : on garde le compte d'ici
+  // Une sauvegarde antérieure au rééquilibrage ne doit pas écraser le solde migré.
+  if (acc.goldRebalance && !a.goldRebalance) return null;
   const keep = { name: acc.name, token: acc.token, id: acc.id, friends: acc.friends, incoming: acc.incoming, outgoing: acc.outgoing, cards: { ...(a.cards || {}), ...(acc.cards || {}) }, unfriended: { ...(a.unfriended || {}), ...(acc.unfriended || {}) } };
   for (const k of Object.keys(acc)) if (!(k in keep)) delete acc[k];
   Object.assign(acc, a, keep); delete acc.savedAt;
@@ -209,6 +211,11 @@ function findByName(name) {
 
 /** Retrouve ou crée le compte lié au token du navigateur. Lève une erreur si le pseudo est pris. */
 async function login(token, rawName, backup) {
+  const account = await loadAccount(token, rawName, backup);
+  if (require("./economy").migrateGold(account)) save(account);
+  return account;
+}
+async function loadAccount(token, rawName, backup) {
   let acc = typeof token === "string" && token.length >= 16 ? byToken.get(token) : null;
   if (acc) return (backup && await syncNewer(acc, backup)) || acc;
   if (typeof token === "string" && token.length >= 16 && backup) {

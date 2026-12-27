@@ -116,7 +116,7 @@ const DEFAULTS = {
   volMaster: 80, volSfx: 80, volMusic: 50,
   binds: { ...DEFAULT_BINDS },
   slotPrefs: {}, // catégorie d'arme -> emplacement réservé (0..4)
-  pg: { map: "conteneur", startPistol: true, loseInv: true, weapons: null }, // options du Playground (weapons null = toutes)
+  pg: { map: "conteneur", nearNames: true, startPistol: true, loseInv: true, weapons: null }, // options du Playground (weapons null = toutes)
   v: 2,
 };
 

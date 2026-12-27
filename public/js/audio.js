@@ -233,8 +233,8 @@ class AudioEngine {
         this.shapedNoise({ dur: d, curve: cur, fcurve: fc, q: 0.7, dest }); this.shapedTone({ dur: d, curve: w, type: "sawtooth", fcurve: wf, dest }); break; }
       case "heliFly": { // hélicoptère : « wop-wop » du rotor, turbine (le volume suit la distance réelle, voir placer)
         const d = opts.dur || 16, n = Math.ceil(d * 30), cur = new Float32Array(n), w = new Float32Array(n);
-        for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d; cur[i] = 0.55 * Math.min(1, tt / 1.5, (d - tt) / 1.5); w[i] = cur[i] * 0.03; }
-        this.shapedNoise({ dur: d, curve: cur, f0: 420, q: 0.8, dest, am: 9.2 }); this.shapedTone({ dur: d, curve: w, type: "sawtooth", f0: 690, f1: 640, dest }); break; }
+        for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d; cur[i] = .26 * Math.min(1,tt/2,(d-tt)/2) * (.85+.15*Math.cos(tt*3)); w[i]=cur[i]*.055; }
+        this.shapedNoise({ dur: d, curve: cur, f0: 255, q: 0.62, dest, am: 6.7 }); this.shapedTone({ dur: d, curve: w, type: "triangle", f0: 135, f1: 88, dest }); break; }
       case "heliFall": { // rotor de queue arraché : battements qui déraillent, turbine qui s'étrangle, alarme du cockpit
         const d = opts.dur || 5, n = Math.ceil(d * 30), w = new Float32Array(n), wf = new Float32Array(n);
         for (let i = 0; i < n; i++) { const tt = i / (n - 1) * d, k = tt / d; w[i] = 0.05 * Math.min(1, tt / 0.1) * (1 - 0.3 * k); wf[i] = 720 - 430 * k + 130 * Math.sin(tt * (9 + 7 * k)); }
@@ -280,10 +280,8 @@ class AudioEngine {
       case "skateRoll": this.noise({ dur: 0.32, vol: 0.09, type: "lowpass", f0: mat === "asphalt" ? 520 : 900, a: 0.06, dest }); if (Math.random() < 0.18) this.noise({ dur: 0.03, vol: 0.06, type: "bandpass", f0: 2200, q: 2, dest, delay: Math.random() * 0.2 }); break; // roues (joints du sol)
       case "secretFound": [1047, 1319, 1568, 2093].forEach((f, i) => this.tone({ type: "triangle", f0: f, dur: 0.5, vol: 0.08, dest, delay: i * 0.09 })); this.noise({ dur: 0.9, vol: 0.05, type: "highpass", f0: 6000, a: 0.05, dest, delay: 0.3 }); break; // trouvaille
       case "chime": [[659, 0], [523, 0.42], [392, 0.84]].forEach(([f, d0]) => { this.tone({ f0: f, dur: 1.6, vol: 0.09, a: 0.005, dest, delay: d0 }); this.tone({ f0: f * 2, dur: 0.9, vol: 0.025, dest, delay: d0 }); }); break;
-      case "carAlarm": { // alarme de voiture (7 s) : sirène qui monte, bips rapides, deux tons
-        for (let i = 0; i < 5; i++) this.tone({ type: "square", f0: 620, f1: 1450, dur: 0.48, vol: 0.035, a: 0.01, dest, delay: i * 0.5 });
-        for (let i = 0; i < 16; i++) this.tone({ type: "square", f0: 1760, dur: 0.08, vol: 0.03, dest, delay: 2.5 + i * 0.155 });
-        for (let i = 0; i < 10; i++) this.tone({ type: "square", f0: i % 2 ? 1180 : 880, dur: 0.19, vol: 0.03, dest, delay: 5 + i * 0.2 });
+      case "carAlarm": {
+        for(let i=0;i<6;i++) this.tone({type:"triangle",f0:i%2?460:575,f1:i%2?390:510,dur:.24,vol:.042-i*.004,a:.025,dest,delay:Math.floor(i/2)*1.15+(i%2)*.32});
         break; }
       case "switch": this.noise({ dur: 0.04, vol: 0.25, type: "bandpass", f0: 1800, q: 2, dest }); this.tone({ f0: 160, f1: 90, dur: 0.09, vol: 0.2, dest }); break; // levier qui claque
       case "powerOff": // le courant tombe : bourdonnement qui meurt, petit claquement

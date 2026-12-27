@@ -122,7 +122,9 @@ class PlaygroundRoom extends Room {
     this.state.mutator = options.mode !== "decharge" && Object.hasOwn(MX.mutators, options.mutator) ? options.mutator : "";
     this.order = this.state.format === "reverse" ? MX.reverse : MX.GG;
     this.dance = this.state.format === "dance";
-    this.danceSlot = 0;
+    this.nearNames = options.nearNames !== false;
+    this.danceSlot = Math.floor(Math.random()*MX.dance.length);
+    this.danceRar = Math.floor(Math.random()*5);
     if (this.dance && this.state.mutator === "knife") this.state.mutator = "";
     street.bind(this);
     this.knives = this.state.mutator === "knife";
@@ -350,13 +352,26 @@ class PlaygroundRoom extends Room {
       if (now < (client.inspNext || 0)) return; client.inspNext = now + 1000;
       this.broadcast("inspectfx", { sid: client.sessionId }, { except: client });
     });
+    if(this.M.id==="plage") this.onMessage("bar",client=>{
+      const sid=client.sessionId,p=this.state.players.get(sid);
+      if(!p || p.loading || p.dead || p.spec || this.state.mode!=="playground" || this.noPickups || Math.abs(p.x)>3.5 || p.z<0 || p.z>3.2 || p.y>1.6 || !this.ready(sid,"bar",20000)) return;
+      const kind=["soda","coffee","shield_small"][Math.floor(Math.random()*3)];
+      this.broadcast("serveDrink",{x:p.x,kind});
+      this.clock.setTimeout(()=>this.drop(kind,0,1.2,.15,null,0,0,1),1150);
+    });
+    const syncMap = client => {
+      if(this.lifts.length) client.send("lifts",this.lifts.map(l=>this.liftMsg(l)));
+      client.send("matchRules",{names:this.nearNames,swap:this.swapAt ? this.swapAt-Date.now() : 0,power:this.state.power});
+    };
+    this.onMessage("syncMap",client=>{if(this.ready(client.sessionId,"syncMap",1000))syncMap(client);});
     this.onMessage("loaded", (client, m) => {
       client.compact = m?.wire === 1; const p = this.state.players.get(client.sessionId); if (p) p.loading = false;
       if (this.horde) for (const trap of this.horde.traps.values()) client.send("trap",trap);
       if (this.state.mutator) client.send("notice", { text: MX.mutators[this.state.mutator], color: "#ffd460" });
       if (this.dance && !this.swapAt && !p?.spec) this.swapAt = Date.now() + 30000;
+      syncMap(client);
       if (this.state.mode === "lava" && this.lavaStart > Date.now()) client.send("lava", { in: this.lavaStart - Date.now() }); // arrivé pendant le compte à rebours
-      if (this.lifts.length) client.send("lifts", this.lifts.map(l => this.liftMsg(l))); // ascenseurs : position et portes actuelles
+
       if (this.heli && !this.heli.over()) client.send("mapevent", this.heli.sync()); // arrivé pendant son passage ou sa chute
       if (this.secretP) client.send("secret", { init: 1, found: !!this.accs.get(client.sessionId)?.stats?.secrets?.[this.M.id] }); // statuette déjà trouvée ?
     });
@@ -455,9 +470,9 @@ class PlaygroundRoom extends Room {
     for (let i = 0; i < 5; i++) this.clearSlot(p, i);
     p.sl = -1;
     if (this.knives && !p.spec) { this.setSlot(p, 0, "knife", 0, null, 1, sid); p.sl = 0; }
-    else if (this.dance && !p.spec) { this.setSlot(p, 0, MX.dance[this.danceSlot], 0, null, 1, sid); p.sl = 0; }
+    else if (this.dance && !p.spec) { this.setSlot(p, 0, MX.dance[this.danceSlot], this.danceRar, null, 1, sid); p.sl = 0; }
     else if (this.horde) { this.setSlot(p, 0, "pistol", 0, null, 1, sid); this.setSlot(p, 1, "bandage", 0, null, 2 + this.horde.metaOf(sid, "kit"), sid); p.sl = 0; }
-    else if (this.state.mode === "escalade") { if (!p.spec) { this.setSlot(p, 0, this.order[Math.min(p.gg, this.order.length - 1)], 0, null, 1, sid); p.sl = 0; } }
+    else if (this.state.mode === "escalade") { if (!p.spec) { this.setSlot(p, 0, this.order[Math.min(p.gg, this.order.length - 1)], this.ggRarity(p), null, 1, sid); p.sl = 0; } }
     else if (this.state.mode === "lava") { if (this.state.startPistol) { this.setSlot(p, 0, "pistol", 0, null, 1, sid); p.sl = 0; } }
     else if (this.state.mode !== "playground") { if (!p.spec) { this.setSlot(p, 0, "deagle", 0, null, 1, sid); p.sl = 0; } }
     else if (this.state.startPistol) { this.setSlot(p, 0, "pistol", 0, null, 1, sid); p.sl = 0; }
@@ -508,12 +523,25 @@ class PlaygroundRoom extends Room {
   // =====================================================================
   //  Objets au sol
   // =====================================================================
+  lavaSpots() {
+    const floor=this.state.lava+.06;
+    if(!this.lavaPlatforms) {
+      const platforms=this.lavaPlatforms=[];
+      for (const {min:a,max:b,id} of this.M.boxes) {
+        const x=(a[0]+b[0])/2,z=(a[2]+b[2])/2,y=b[1];
+        if(id || b[0]-a[0]<1.8 || b[2]-a[2]<1.8 || Math.max(Math.abs(x),Math.abs(z))>=this.M.half) continue;
+        if(!this.M.boxes.near(x-.5,z-.5,x+.5,z+.5).some(c=>c.max[1]>y+.01 && c.min[1]<y+2 && c.min[0]<x+.5 && c.max[0]>x-.5 && c.min[2]<z+.5 && c.max[2]>z-.5)) platforms.push([x,y+.04,z]);
+      }
+    }
+    return this.M.spots.concat(this.lavaPlatforms).filter(s=>s[1]>floor && s[1]<floor+4.5);
+  }
   spawnPickup() {
     const pool = this.enabled.map(k => ({ k, w: S.W[k].spawn })).filter(x => x.w > 0);
     let t = Math.random() * pool.reduce((a, x) => a + x.w, 0), kind = pool[0].k;
     for (const x of pool) { if ((t -= x.w) < 0) { kind = x.k; break; } }
     const used = new Set([...this.state.pickups.values()].map(p => `${p.x},${p.z}`));
-    const free = this.M.spots.filter(s => !used.has(`${s[0]},${s[2]}`));
+    const points = this.state.mode==="lava" ? this.lavaSpots() : this.M.spots;
+    const free = points.filter(s => !used.has(`${s[0]},${s[2]}`));
     const s = free[Math.floor(Math.random() * free.length)]; if (!s) return;
     const D = S.def(kind), rar = S.rollRarity(kind);
     const n = (D.stack || 1) > 1 ? Math.min(D.stack, 1 + Math.floor(Math.random() * (D.cat === "heal" ? 3 : 2))) : 1;
@@ -879,6 +907,8 @@ class PlaygroundRoom extends Room {
     if (rl && rl.mode !== "shell" && Date.now() >= rl.end - 220) { it.a = rl.mag; this.reloads.delete(sid); }
     if (it.a <= 0 || !this.ready(sid, "fire", st.cd)) return;
     const o = this.vec(m.o); if (!this.validOrigin(p, o)) return;
+    const eye=[p.x,p.y+(p.anim?.startsWith("prone") ? .45 : (p.anim?.includes("crouch") || p.anim==="slide") ? 1.1 : 1.55),p.z], delta=o.map((v,i)=>v-eye[i]), len=Math.hypot(...delta);
+    if(len>.001 && C.trace(eye,this.norm(delta),len,this.boxes,this.alive,[],this.M.inHole).t<len-.001) return;
     const r = this.reloads.get(sid); if (r) this.reloads.delete(sid); // tirer interrompt le rechargement (les cartouches déjà mises restent)
     this.stopHeal(sid);
     it.a--; p.shots++;
@@ -973,7 +1003,7 @@ class PlaygroundRoom extends Room {
   flushDamage(sid, dmg, st) {
     const p = this.state.players.get(sid);
     for (const [tsid, { v, head, d }] of dmg) {
-      p.hits++; if (head && !tsid.startsWith("npc:")) { p.headshots++; this.notifyNews(this.clientOf(sid), progression.record(this.accs.get(sid), "headshot")); }
+      p.hits++; if (head && this.state.players.has(tsid) && tsid !== sid) { p.headshots++; this.notifyNews(this.clientOf(sid), progression.record(this.accs.get(sid), "headshot")); }
       const t = this.state.players.get(tsid), lethal = t && t.hp <= Math.round(v);
       const push = st.cat === "shotgun" ? (lethal ? 24 : 2) : lethal ? 6 : 0;
       if (tsid.startsWith("z:")) { this.zinfo = { zones: dmg.get(tsid).zones, dist: dmg.get(tsid).dist }; const sp = st.cat === "shotgun" ? 3 : 0; this.damage(sid, tsid, Math.round(v), st.kind, sp ? { x: d[0] * sp, y: 0.5, z: d[2] * sp } : null, head); this.zinfo = null; continue; }
@@ -1145,7 +1175,7 @@ class PlaygroundRoom extends Room {
     if (a.gg >= MX.GG.length - 1) return this.ggWin(aSid);
     a.gg++;
     if (this.dance || this.knives) return;
-    this.clearSlot(a, 0); this.setSlot(a, 0, this.order[a.gg], 0, null, 1, aSid); a.sl = 0; this.reloads.delete(aSid); this.charges.delete(aSid); this.refreshWeapon(aSid);
+    this.clearSlot(a, 0); this.setSlot(a, 0, this.order[a.gg], this.ggRarity(a), null, 1, aSid); a.sl = 0; this.reloads.delete(aSid); this.charges.delete(aSid); this.refreshWeapon(aSid);
     this.broadcast("gg", { sid: aSid, tier: a.gg, kind: this.order[a.gg] });
   }
   ggWin(sid, forfeit = false) {
@@ -1178,6 +1208,12 @@ class PlaygroundRoom extends Room {
     if (t >= t2 && !this.lavaSurge) { this.lavaSurge = true; this.broadcast("lava", { surge: 1 }); }
     const base = L.base?.[this.state.map] || 0;
     this.state.lava = base + (t < t1 ? L.start + t * L.rise : t < t2 ? L.max : Math.min(L.top, L.max + (t - t2) * L.surge));
+    if(!this.nextLavaLoot || now>=this.nextLavaLoot){
+      this.nextLavaLoot=now+2500;
+      for(const [id,item] of this.state.pickups) if(id.startsWith("p") && item.y<=this.state.lava) this.state.pickups.delete(id);
+      const count=Math.min(4,this.M.pickupCount-this.state.pickups.size);
+      for(let i=0;i<count;i++) this.spawnPickup();
+    }
     const acc = this.lavaAcc ||= new Map();
     for (const [sid, p] of this.state.players) {
       if (p.dead || p.spec || p.loading) continue;
@@ -1296,9 +1332,11 @@ class PlaygroundRoom extends Room {
       const R = S.R.map(r => r.id), top = k => { const al = S.W[k].rarities || R.slice(0, 5); return Math.max(...al.map(id => R.indexOf(id))); };
       const REAL = new Set(["pistol", "smg", "ar", "lmg", "shotgun", "sniper", "launcher"]); // de vraies armes (pas de lance-boules de neige)
       const guns = SPAWNABLE.filter(k => S.def(k).mag && REAL.has(S.def(k).cat) && this.enabled.includes(k) && top(k) >= 3);
-      const count = A.by ? 3 : 2;
-      for (let i = 0; i < count && guns.length; i++) { const k = guns[Math.floor(Math.random() * guns.length)], a = i * Math.PI * 2 / count + Math.random() * 0.8; this.drop(k, A.x + Math.cos(a) * 0.9, 0, A.z + Math.sin(a) * 0.9, null, Math.min(top(k), A.by || Math.random() < 0.4 ? 4 : 3), 65535, 1); }
-      for (const k of A.by ? ["shield_big", "kit"] : [Math.random() < 0.5 ? "shield_big" : "kit"]) this.drop(k, A.x + (A.by && k === "kit" ? 0.7 : 0), 0, A.z + 1.1, null, 0, 0, 1);
+      const count = 1;
+      for (let i = 0; i < count && guns.length; i++) { const k = guns[Math.floor(Math.random() * guns.length)], a = i * Math.PI * 2 / count + Math.random() * 0.8; this.drop(k, A.x + Math.cos(a) * 0.9, 0, A.z + Math.sin(a) * 0.9, null, Math.min(top(k), Math.random() < (A.by ? .18 : .08) ? 4 : Math.random()<.65 ? 3 : 2), 65535, 1); }
+      const supplies = [Math.random()<.6 ? "kit":"bandage",Math.random()<.65 ? "vest":"shield_big"];
+      if(A.by) supplies.push("shield_small");
+      supplies.forEach((k,i)=>this.drop(k,A.x-.8+i*.8,0,A.z+1.1,null,0,0,1));
       this.broadcast("airdrop", { phase: "land", x: A.x, z: A.z, by: A.by });
       this.airdrop = null; this.dropAt = A.by ? Math.max(this.dropAt, now + 60000) : now + 150000 + Math.random() * 90000;
     }
@@ -1533,7 +1571,9 @@ class PlaygroundRoom extends Room {
     this.horde?.step(dt, now);
     if (this.swapAt && now >= this.swapAt && this.state.phase === "live") {
       this.swapAt = now + 30000;
-      this.danceSlot = (this.danceSlot + 1) % MX.dance.length;
+      this.danceSlot = (this.danceSlot + 1 + Math.floor(Math.random()*(MX.dance.length-1))) % MX.dance.length;
+      this.danceRar = Math.floor(Math.random()*5);
+      this.broadcast("matchRules", { names:this.nearNames, swap:30000 });
       for (const [sid, p] of this.state.players) if (!p.dead && !p.spec) {
         this.reloads.delete(sid); this.charges.delete(sid);
         this.giveStartKit(p, sid);
@@ -1570,11 +1610,19 @@ class PlaygroundRoom extends Room {
       return;
     }
     if (pr.kind === "zrocket" && pr.age > 0.12 && this.horde) { // le Zombifier traque les zombies devant lui
-      let best = null, bd = 26; const cur = this.norm([pr.vx, pr.vy, pr.vz]);
-      this.horde.forTargets(t => { const v = [t.x - pr.x, t.y + 1 - pr.y, t.z - pr.z], d = Math.hypot(...v); if (d < bd && (v[0] * cur[0] + v[1] * cur[1] + v[2] * cur[2]) / d > 0.55) { bd = d; best = t; } });
+      let best = null, bd = Infinity; const cur = this.norm([pr.vx, pr.vy, pr.vz]);
+      this.horde.forTargets((t,id) => {
+        const v=[t.x-pr.x,t.y+1-pr.y,t.z-pr.z], d=Math.hypot(...v);
+        if(d<.01 || d>26) return;
+        const dot=(v[0]*cur[0]+v[1]*cur[1]+v[2]*cur[2])/d, locked=id===pr.lock;
+        const score=(1-dot)*80+d*.04-(locked?4:0);
+        if(dot<(locked ? .90:.97) || score>=bd || C.trace([pr.x,pr.y,pr.z],this.norm(v),d,this.boxes,this.alive,[],this.M.inHole).t<d-.01) return;
+        bd=score; best=t; pr.nextLock=id;
+      });
+      pr.lock=best ? pr.nextLock : null;
       if (best) { const want = this.norm([best.x - pr.x, best.y + 1 - pr.y, best.z - pr.z]), k = Math.min(1, 1.6 * dt); const nd = this.norm([cur[0] + (want[0] - cur[0]) * k, cur[1] + (want[1] - cur[1]) * k, cur[2] + (want[2] - cur[2]) * k]); pr.vx = nd[0] * pr.speed; pr.vy = nd[1] * pr.speed; pr.vz = nd[2] * pr.speed; }
     }
-    if (pr.homing) { // poulets : poursuivent l'ennemi le plus proche
+    if (pr.homing && pr.kind !== "zrocket") { // poulets : poursuivent l'ennemi le plus proche
       let best = null, bd = 30;
       this.state.players.forEach((t, sid) => { if (sid === pr.owner || t.dead) return; const d = Math.hypot(t.x - pr.x, t.y + 0.9 - pr.y, t.z - pr.z); if (d < bd) { bd = d; best = t; } });
       if (best) {
@@ -1964,9 +2012,19 @@ class PlaygroundRoom extends Room {
   }
 
   /** Réapparition : parmi les points libres, on choisit l'un des plus éloignés des autres joueurs. */
+  ggRarity(p) {
+    const tier = Math.min(4,Math.floor(p.gg*5/this.order.length));
+    return this.order === MX.reverse ? 4-tier : tier;
+  }
   chooseSpawn(sid) {
     const others = [...this.state.players.entries()].filter(([s, p]) => s !== sid && !p.dead);
-    const scored = this.M.spawns.map(s => ({ s, d: others.length ? Math.min(...others.map(([, p]) => Math.hypot(p.x - s[0], p.z - s[2]))) : Math.random() * 100 }));
+    let points = this.M.spawns;
+    if (this.state.mode === "lava") {
+      const safe = points.filter(s => s[1] > this.state.lava + .1);
+      if(safe.length<4) safe.push(...this.lavaSpots());
+      if(safe.length) points=safe;
+    }
+    const scored = points.map(s => ({ s, d: others.length ? Math.min(...others.map(([, p]) => Math.hypot(p.x - s[0], p.z - s[2]))) : Math.random() * 100 }));
     scored.sort((a, b) => b.d - a.d);
     const top = scored.slice(0, Math.min(4, scored.length));
     return top[Math.floor(Math.random() * top.length)].s;

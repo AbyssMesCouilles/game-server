@@ -27,7 +27,7 @@ function distToBody(px, py, pz, p) {
 function trace(o, d, range, boxes, alive, targets, inHole, skip = null) {
   let best = { t: range, kind: "none" };
   for (const b of boxes.alongRay ? boxes.alongRay(o, d, range) : boxes) {
-    if (b.pass || (b.id && !alive(b.id))) continue; // vitres et grillages : les balles passent
+    if (b.pass || (b.id && !alive(b.id))) continue; // grillages perméables aux balles
     const h = rayBox(o, d, b);
     if (h && h.t < best.t && h.t > 1e-4) best = { t: h.t, kind: b.id && b.id[0] === "g" ? "barrel" : "world", mat: b.mat, id: b.id, normal: normalOf(h) };
   }

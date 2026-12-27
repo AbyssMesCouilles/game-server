@@ -477,7 +477,7 @@ async function connect(name, silent = false) {
     room.onMessage("dch:go", async r => { // le serveur a validé le niveau : le chef crée la partie, les autres suivent (party:goto)
       if (party?.leader !== net.me?.id) return;
       showGameLoading("decharge", "");
-      try { const room2 = await net.createPlayground({ privacy: party.privacy, map: "decharge", mode: "decharge", dlvl: r.inf ? 0 : r.lvl || 1, dinf: !!r.inf, dextra: !!r.extra, dmut: !!r.mut });
+      try { const room2 = await net.createPlayground({ privacy: party.privacy, map: "decharge", mode: "decharge", dlvl: r.inf ? 0 : r.lvl || 1, dinf: !!r.inf, ultimate:r.ultimate, dextra: !!r.extra, dmut: !!r.mut });
         enterGame(room2); net.social?.send("party:start", { roomId: room2.roomId });
       } catch (e) { loading(false); $("gameLoading").classList.add("hidden"); toast("Impossible de créer la partie : " + (e?.message || e), "error"); }
     });
@@ -821,15 +821,16 @@ document.querySelectorAll(".mode-big").forEach(b => b.onclick = () => {
 $("roundsSeg").onclick = e => { const b = e.target.closest("[data-r]"); if (!b) return; compRounds = +b.dataset.r; audio.play("click"); renderMode(); };
 $("compVariant").onclick = e => { const b = e.target.closest("[data-cv]"); if (!b) return; compVariant = b.dataset.cv; audio.play("click"); renderMode(); };
 // ---------- Décharge : menu (niveaux, Extra, mutation de la semaine, infini, Atelier, classement des amis) ----------
+const ultimateDraft={walker:5};
 let dchSel = null, dchKind = "lvl", dchPick = null, dchLbTab = "inf";
 const dchMe = () => net.me?.decharge || { done: 0, best: {}, infWave: 0 };
 const dchMut = () => net.me?.dchMut || null;
 const fxn = n => (n || 0).toLocaleString("fr-FR");
 const ZICON = { dog: "🐕", giant: "🗿", burner: "🔥", spitter: "🤮", bloater: "💣", armored: "🛡️", screamer: "📢", burrower: "⛏️", mother: "👹", crows: "🐦" };
-const dchKey = () => dchKind === "xinf" ? "xinf" : dchKind === "inf" ? "inf" : dchKind === "mut" ? "m" + (dchMut()?.wk ?? 0) : dchKind === "extra" ? "x" + (dchPick || 1) : String(dchPick || 1);
+const dchKey = () => dchKind==="ultimate" ? "ultimate" : dchKind === "xinf" ? "xinf" : dchKind === "inf" ? "inf" : dchKind === "mut" ? "m" + (dchMut()?.wk ?? 0) : dchKind === "extra" ? "x" + (dchPick || 1) : String(dchPick || 1);
 function openDch() {
   const me = dchMe(), done = me.done | 0, my = Math.min(DCH.NLEVELS, done + 1);
-  dchKind = dchSel?.inf ? (dchSel.extra ? "xinf" : "inf") : dchSel?.mut ? "mut" : dchSel?.extra ? "extra" : "lvl";
+  dchKind = dchSel?.ultimate ? "ultimate" : dchSel?.inf ? (dchSel.extra ? "xinf" : "inf") : dchSel?.mut ? "mut" : dchSel?.extra ? "extra" : "lvl";
   dchPick = dchSel?.lvl || (dchKind === "extra" ? Math.max(1, done) : my);
   dchLbTab = dchKey(); renderDch(); show("dchModal"); audio.play("open");
 }
@@ -848,7 +849,13 @@ function renderDch() {
   btn("mut").innerHTML = `🧬 MUTATION${done >= DCH.MUT_UNLOCK ? (M && !M.won ? ' <i class="dk-new">XP</i>' : "") : " 🔒"}`;
   btn("meta").innerHTML = `🔧 ATELIER <i class="dk-sh">💠 ${fxn(me.shards)}</i>`;
   const skulls = n => n >= 6 ? `<span class="dl-nm">😱 CAUCHEMAR</span>` : "☠".repeat(n) + `<i>${"☠".repeat(5 - n)}</i>`;
-  if (dchKind === "lvl") {
+  const unlocked=done>=6 && xdone.includes(5);
+  btn("ultimate").textContent=unlocked?"ULTIMATE":"🔒 ULTIMATE";
+  if (dchKind==="ultimate") {
+    const list=$("dchList");
+    list.innerHTML=unlocked ? '<b>ULTIMATE DÉCHARGE RUN</b><small>Puissance de 1 à 20 · 0 désactive le zombie</small>'+DCH.ZT.map(t=>'<label class="ud-row">'+t.name+'<input type="range" min="0" max="20" data-z="'+t.id+'" value="'+(ultimateDraft[t.id]||0)+'"><output>'+(ultimateDraft[t.id]||0)+'</output></label>').join("") : "<b>🔒 Termine Cauchemar et le niveau 5 en Extra.</b>";
+    list.oninput=e=>{if(!e.target.dataset.z)return;ultimateDraft[e.target.dataset.z]=+e.target.value;e.target.nextElementSibling.value=e.target.value;$("dchChoose").disabled=!lead||!DCH.roster(ultimateDraft);};
+  } else if (dchKind === "lvl") {
     $("dchList").innerHTML = DCH.LEVELS.map(L => {
       const ok = L.n <= done + 1, fin = L.n <= done, best = me.best?.[L.n] || 0, sel = dchPick === L.n, rews = L.n === 5 ? DCH.REWARDS : L.n === 6 ? DCH.NIGHTMARE_REWARDS : null;
       const rew = rews ? `<div class="dl-rew"><span class="muted">${fin ? "Débloqué :" : "À débloquer :"}</span>${rews.map(dchRewardChip).join("")}</div>` : "";
@@ -883,7 +890,7 @@ function renderDch() {
       <p>Les vagues ne s'arrêtent jamais (avec une pause entre chacune) : survis le plus longtemps possible. L'établi monte jusqu'au niveau 5, tu peux agrandir le cercle deux fois, et le Démonteur revient toutes les 5 vagues — à plusieurs, plus tard.</p>
       ${infOk ? `<div class="di-best"><div><span>Ton record</span><b>${fxn(me.best?.[xi ? "xinf" : "inf"])}</b></div><div><span>Vagues terminées</span><b>${(xi ? me.xinfWave : me.infWave) || 0}</b></div></div>` : `<div class="di-lock">🔒 Termine le niveau ${DCH.INF_UNLOCK} ${xi ? "en Extra " : ""}pour débloquer le mode Infini</div>`}</div>`;
   }
-  const tabs = xi ? [["xinf","Infini Extra"]] : dchKind === "inf" ? [["inf", "Infini"]] : dchKind === "mut" ? [["m" + (M?.wk ?? 0), "Cette semaine"]] : dchKind === "extra" ? DCH.LEVELS.map(L => ["x" + L.n, L.n >= 6 ? "X-Cauch." : "Extra " + L.n]) : dchKind === "meta" ? [] : DCH.LEVELS.map(L => [String(L.n), L.n >= 6 ? "Cauch." : "Niv. " + L.n]);
+  const tabs = dchKind==="ultimate" ? [["ultimate","Ultimate"]] : xi ? [["xinf","Infini Extra"]] : dchKind === "inf" ? [["inf", "Infini"]] : dchKind === "mut" ? [["m" + (M?.wk ?? 0), "Cette semaine"]] : dchKind === "extra" ? DCH.LEVELS.map(L => ["x" + L.n, L.n >= 6 ? "X-Cauch." : "Extra " + L.n]) : dchKind === "meta" ? [] : DCH.LEVELS.map(L => [String(L.n), L.n >= 6 ? "Cauch." : "Niv. " + L.n]);
   if (tabs.length && !tabs.some(([k]) => k === dchLbTab)) dchLbTab = tabs[0][0];
   $("dchLbTabs").innerHTML = tabs.map(([k, n]) => `<button data-lb="${k}" class="${dchLbTab === k ? "on" : ""}">${n}</button>`).join("");
   const rows = dchKind === "meta" ? [] : [{ ...net.me, dch: me, me: true }, ...(friendsData.friends || [])].map(p => ({ p, s: p.dch?.best?.[dchLbTab] || 0, w: (xi ? p.dch?.xinfWave : p.dch?.infWave) || 0 })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 12);
@@ -896,14 +903,14 @@ function renderDch() {
     if (dchKind === "inf" && !m.dinf) warn.push(`${pesc(m.name)} n'a pas terminé le niveau ${DCH.INF_UNLOCK} : le mode Infini est impossible.`);
     if (dchKind === "lvl" && m.dlvl < lvl) warn.push(`${pesc(m.name)} est niveau ${m.dlvl} et va lancer le niveau ${lvl} (une victoire ne lui débloquera que son niveau suivant).`);
   }
-  const canPick = xi || dchKind === "inf" ? infOk && !warn.length : dchKind === "mut" ? done >= DCH.MUT_UNLOCK && !!MU : dchKind === "extra" ? !!dchPick && dchPick <= done : dchKind === "lvl" ? !!dchPick && dchPick <= done + 1 : false;
+  const canPick = dchKind==="ultimate" ? unlocked && !!DCH.roster(ultimateDraft) : xi || dchKind === "inf" ? infOk && !warn.length : dchKind === "mut" ? done >= DCH.MUT_UNLOCK && !!MU : dchKind === "extra" ? !!dchPick && dchPick <= done : dchKind === "lvl" ? !!dchPick && dchPick <= done + 1 : false;
   $("dchWarn").innerHTML = (lead ? "" : `<div>Seul le chef du salon peut choisir le niveau.</div>`) + warn.map(w => `<div>⚠️ ${w}</div>`).join("");
   $("dchChoose").disabled = !lead || !canPick; $("dchChoose").classList.toggle("hidden", dchKind === "meta");
 }
 function renderDchOptions() {
   const me = dchMe(), my = Math.min(DCH.NLEVELS, (me.done | 0) + 1), sel = dchSel || { lvl: my }, lead = !party || party.leader === net.me?.id, M = dchMut(), MU = M && DCH.MUT_BY_ID[M.id];
-  const L = sel.inf || sel.mut ? null : DCH.LEVELS[Math.min(DCH.NLEVELS, sel.lvl || 1) - 1], key = sel.inf ? (sel.extra ? "xinf" : "inf") : sel.mut ? "m" + (M?.wk ?? 0) : (sel.extra ? "x" : "") + L.n, best = me.best?.[key] || 0;
-  const title = sel.inf ? (sel.extra ? "☣ INFINI EXTRA" : "♾️ INFINI") : sel.mut ? `🧬 MUTATION · ${(MU?.name || "").toUpperCase()}` : `${sel.extra ? "☣️ EXTRA · " : ""}${L.n >= 6 ? "😱 CAUCHEMAR" : `NIVEAU ${L.n} · ${L.name.toUpperCase()}`}`;
+  const L = sel.inf || sel.mut ? null : DCH.LEVELS[Math.min(DCH.NLEVELS, sel.lvl || 1) - 1], key = sel.ultimate ? "ultimate" : sel.inf ? (sel.extra ? "xinf" : "inf") : sel.mut ? "m" + (M?.wk ?? 0) : (sel.extra ? "x" : "") + L.n, best = me.best?.[key] || 0;
+  const title = sel.ultimate ? "ULTIMATE DÉCHARGE RUN" : sel.inf ? (sel.extra ? "☣ INFINI EXTRA" : "♾️ INFINI") : sel.mut ? `🧬 MUTATION · ${(MU?.name || "").toUpperCase()}` : `${sel.extra ? "☣️ EXTRA · " : ""}${L.n >= 6 ? "😱 CAUCHEMAR" : `NIVEAU ${L.n} · ${L.name.toUpperCase()}`}`;
   $("modeDesc").textContent = sel.inf ? "Mode Infini — jusqu'à ce que la horde gagne." : sel.mut ? `Mutation de la semaine — ${MU?.name || ""} · 5 vagues` : `${sel.extra ? "Extra · " : ""}${L.n >= 6 ? "Cauchemar" : `Niveau ${L.n} — ${L.name}`} · 5 vagues`;
   const info = sel.inf ? `Record : ${fxn(me.best?.[key])} · ${(sel.extra ? me.xinfWave : me.infWave) || 0} vague${((sel.extra ? me.xinfWave : me.infWave) || 0) > 1 ? "s" : ""}`
     : sel.mut ? `${best ? `Record ${fxn(best)}` : "Pas encore de record cette semaine"} · ${M?.won ? "XP déjà gagnée cette semaine" : `+${fxn(DCH.MUT_XP)} XP à la 1re victoire`}`
@@ -934,7 +941,7 @@ $("dchList").onclick = e => {
 };
 $("dchLbTabs").onclick = e => { const b = e.target.closest("[data-lb]"); if (!b) return; dchLbTab = b.dataset.lb; audio.play("click"); renderDch(); };
 $("dchChoose").onclick = () => {
-  dchSel = dchKind === "xinf" ? { inf:true, extra:true } : dchKind === "inf" ? { inf: true } : dchKind === "mut" ? { mut: true } : dchKind === "extra" ? { lvl: dchPick, extra: true } : { lvl: dchPick };
+  dchSel = dchKind==="ultimate" ? {inf:true,ultimate:DCH.roster(ultimateDraft)} : dchKind === "xinf" ? { inf:true, extra:true } : dchKind === "inf" ? { inf: true } : dchKind === "mut" ? { mut: true } : dchKind === "extra" ? { lvl: dchPick, extra: true } : { lvl: dchPick };
   selectedMode = "decharge"; audio.play("equip"); show("dchModal", false);
   if (party && party.leader === net.me?.id) net.social?.send("party:dsel", dchSel);
   renderMode();
@@ -973,7 +980,7 @@ async function launchParty() {
   if (!party) return;
   if (selectedMode === "decharge") { // Décharge : le serveur vérifie les niveaux débloqués, puis le chef crée la partie
     if (party.leader !== net.me?.id) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else { audio.play("error"); toast("Le chef du salon lance la partie.", "info"); } return; }
-    audio.play("play"); net.social?.send("dch:start", dchSel?.inf ? { inf: true, extra: !!dchSel.extra } : dchSel?.mut ? { mut: true } : { lvl: dchSel?.lvl || DCH.levelOfAcc(net.me), extra: !!dchSel?.extra }); return;
+    audio.play("play"); net.social?.send("dch:start", dchSel?.inf ? { inf: true, extra: !!dchSel.extra, ultimate:dchSel.ultimate } : dchSel?.mut ? { mut: true } : { lvl: dchSel?.lvl || DCH.levelOfAcc(net.me), extra: !!dchSel?.extra }); return;
   }
   if (selectedMode !== "playground") { // modes : le chef lance le vote
     if (party.leader !== net.me?.id) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else { audio.play("error"); toast("Le chef du salon lance la partie.", "info"); } return; }
@@ -1081,11 +1088,21 @@ const styleLocker = new StyleLocker({
   box: $("styleLocker"), me: () => net.me, shown: () => previewSkin || net.me?.skin || "default", sound: n => audio.play(n),
   head: id => skinFace(id), headNow: id => faces.get(id),
   quest: id => { const q = questForReward("skin", id); return q && { name: q.name, desc: q.desc, k: Math.min(1, statValue(q.stat) / q.n) }; },
-  preview: id => { previewSkin = id; lobbyChar?.setSkin(id); renderSkinDetail(); }, equip: id => net.social?.send("skin:select", id),
+  preview: id => { previewSkin = id; lobbyChar?.setSkin(id); renderSkinDetail(); }, equip: id => selectCharacter(id),
 });
 $("pinQuest").onclick = () => { if (state !== "lobby") return; document.querySelector('.tab[data-tab="quests"]')?.click(); }; // clic sur la quête épinglée : menu des quêtes
 $("skinVarBtn").onclick = () => styleLocker.show();
-$("skinSelectBtn").onclick = () => { if (previewSkin) { net.social?.send("skin:select", previewSkin); audio.play("click"); } };
+let louisVoice;
+function selectCharacter(id) {
+  net.social?.send("skin:select",id);
+  if (/^louis(?:_|~|$)/.test(id)) {
+    louisVoice ||= new Audio("audio/louis-go.ogg");
+    louisVoice.volume=Math.min(1,settings.volMaster*settings.volSfx/10000);
+    louisVoice.currentTime=0;
+    louisVoice.play().catch(()=>{});
+  }
+}
+$("skinSelectBtn").onclick = () => { if (previewSkin) { selectCharacter(previewSkin); audio.play("click"); } };
 
 // ---------- Quêtes : progression, récompenses (skins et emotes) ----------
 const TIER_ORDER = ["easy", "medium", "hard", "epic"];
@@ -1475,9 +1492,9 @@ const TYPE_DESC = {
   coins: "Pièces à dépenser dans la boutique.",
   emotepick: "La récompense ultime : choisis UNE emote super légendaire (musique et mise en scène) parmi toutes celles du jeu. Watcha Watcha, Pink Diamond, Coconus, 92i… celle que tu veux.",
 };
-const PASS_EQUIP = { skin: id => net.social?.send("skin:select", id), bag: id => net.social?.send("bag:select", id), coat: id => net.social?.send("coat:select", { cat: "all", coat: id }),
+const PASS_EQUIP = { skin: id => selectCharacter(id), bag: id => net.social?.send("bag:select", id), coat: id => net.social?.send("coat:select", { cat: "all", coat: id }),
   banner: id => net.social?.send("profile:set", { banner: id }), tag: id => net.social?.send("profile:set", { tag: id }), loading: id => net.social?.send("loading:select", id),
-  style: id => net.social?.send("skin:select", baseSkinId(net.me?.skin || "default") + "~" + id) };
+  style: id => selectCharacter(baseSkinId(net.me?.skin || "default") + "~" + id) };
 const fmtN = n => Math.round(n || 0).toLocaleString("fr-FR");
 /** XP totale pour atteindre un niveau depuis 0, et XP encore à gagner pour y arriver. */
 const passXpTotal = lvl => { let s = 0; for (let l = 0; l < lvl; l++) s += PASS.xpNeed(l); return s; };
@@ -2147,7 +2164,7 @@ async function joinGame(roomId) { leaveFilm(); closeJournalChip(); document.quer
 }
 
 /** Options du Playground choisies dans le lobby (carte, armes, règles). */
-function playgroundOptions() { const o = settings.pg; return { map: o.map, variant: o.variant || "", startPistol: o.startPistol !== false, loseInv: o.loseInv !== false, weapons: o.weapons || undefined }; }
+function playgroundOptions() { const o = settings.pg; return { map: o.map, variant: o.variant || "", nearNames: o.nearNames !== false, startPistol: o.startPistol !== false, loseInv: o.loseInv !== false, weapons: o.weapons || undefined }; }
 // vignette de chaque carte : icône + dégradé aux couleurs de l'ambiance
 const MAP_ART = { conteneur: ["📦", "#2f5f8a", "#1a2a3a"], forest: ["🌲", "#2e6b45", "#152a1c"], mall: ["🛍️", "#a05a8a", "#2a1a26"], city: ["🏙️", "#5a6a80", "#1c222b"],
   village: ["🏡", "#8a6a3a", "#2a2016"], nuclear: ["☢️", "#8a8a3a", "#26261a"], airport: ["✈️", "#3d7ec9", "#16263a"], nightparking: ["🌙", "#2a3a6a", "#0a0f1c"],
@@ -2155,7 +2172,7 @@ const MAP_ART = { conteneur: ["📦", "#2f5f8a", "#1a2a3a"], forest: ["🌲", "#
   farm: ["🐴", "#6a8a3a", "#1e2a14"], harbor: ["⚓", "#2a6a8a", "#0e1e2a"], construction: ["🏗️", "#c8a03a", "#2a2010"],
   lune: ["🌕", "#5a5f72", "#0e1018"], train: ["🚂", "#8a5a2a", "#22160c"], plateforme: ["🛢️", "#9a4a1a", "#1c120c"] };
 let mapList = [{ id: "conteneur", name: "Conteneur", desc: "" }];
-fetch("maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) { const order = ["conteneur", "forest", "mall", "city", "village", "nuclear", "airport", "nightparking", "war", "postapo", "cemetery", "farm", "harbor", "construction", "lune", "train", "plateforme"]; mapList = l.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); renderPgOptions(); } }).catch(() => {});
+fetch("maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) { const order = ["conteneur", "forest", "mall", "city", "village", "nuclear", "airport", "nightparking", "war", "postapo", "cemetery", "farm", "plage", "harbor", "construction", "lune", "train", "plateforme"]; mapList = l.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); renderPgOptions(); } }).catch(() => {});
 const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);
 // Aperçu de la carte choisie (dessin vu du dessus, teinté selon l'ambiance)
 let previewKey = "";
@@ -2295,9 +2312,9 @@ if (DEBUG) window.__dbg = { TH: THREE, animPace, settings, saveSettings, get lob
 const panelOpen = () => !$("escPanel").classList.contains("hidden");
 const locked = () => document.pointerLockElement === canvas || (DEBUG && state === "game" && !panelOpen() && !game?.invOpen);
 function lockPointer(retry = 0) {
-  if (state !== "game" || locked() || panelOpen() || settingsOpen()) return;
+  if (state !== "game" || locked() || panelOpen() || settingsOpen() || modsOpen() || game?.invOpen || game?.chat?.isOpen || !document.hasFocus()) return;
   // le navigateur refuse la capture pendant ~1 s après Échap : on réessaie très souvent (dans la fenêtre d'activation du clic/touche)
-  const fail = () => { if (retry > 0) setTimeout(() => lockPointer(retry - 1), 120); };
+  const fail = () => { if (retry > 0) setTimeout(() => lockPointer(retry - 1), 55); };
   try {
     const p = canvas.requestPointerLock({ unadjustedMovement: true });
     p?.catch?.(() => { try { const q = canvas.requestPointerLock(); q?.catch?.(fail); } catch { fail(); } });
@@ -2318,7 +2335,10 @@ document.addEventListener("pointerlockchange", () => {
   }
   syncInput();
 });
-addEventListener("focus", () => { syncInput(); focusMute(); });
+addEventListener("focus", () => {
+  syncInput(); focusMute();
+  if(state==="game" && game?.room && (game.world.lifts?.size || game.world.power?.zones.size || game.room.state.format==="dance")) game.room.send("syncMap");
+});
 // Son coupé quand la fenêtre n'est pas au premier plan (option, activée par défaut)
 function focusMute() { if (state !== "quit") audio.mute(settings.muteUnfocused && (!document.hasFocus() || document.hidden)); }
 document.addEventListener("visibilitychange", focusMute);
@@ -2331,24 +2351,24 @@ addEventListener("blur", () => {
 document.addEventListener("mousedown", e => {
   if (state === "game" && game?.invUI?.replace) { if (!$("inventory").contains(e.target)) { e.preventDefault(); game.invUI.endReplace(); } return; }
   if (state === "game" && game?.invOpen) { if (!$("inventory").contains(e.target) && !$("dchBench").contains(e.target) && !$("dchEnd").contains(e.target)) { e.preventDefault(); game.closeInventory(); } return; }
-  if (state !== "game" || locked() || settingsOpen() || modsOpen()) return;
+  if (state !== "game" || settingsOpen() || modsOpen() || document.querySelector("dialog[open]")) return;
   // clic n'importe où à côté du menu = reprendre
-  if (panelOpen()) { if (!$("escPanel").contains(e.target) && !$("toasts").contains(e.target)) { e.preventDefault(); resume(); } return; }
-  if (e.target === canvas || $("hud").contains(e.target)) lockPointer(20);
-});
+  if (panelOpen()) { if (!$("escPanel").contains(e.target) && !$("toasts").contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); resume(); } return; }
+  if (!locked() && (e.target === canvas || $("hud").contains(e.target))) lockPointer(20);
+},true);
 
 // ---------- Menu Échap (panneau de droite) ----------
 function openPanel(view = "main") {
   const inGame = state === "game";
   if (state !== "game" && state !== "lobby") return;
+  if (document.pointerLockElement) document.exitPointerLock();
   const wasOpen = panelOpen();
   show("escPanel");
   document.querySelectorAll("#escPanel [data-only=game]").forEach(b => b.classList.toggle("hidden", !inGame));
-  $("escContext").textContent = inGame ? "En partie · Playground" : "Lobby"; renderEscPass();
+  $("escContext").textContent = inGame ? "En partie · " + (game?.world?.map?.name || "Playground") : "Lobby"; renderEscPass();
   show("escMain", view === "main"); show("escFriends", view === "friends");
   if (view === "friends") { refreshFriends(); refreshParty(); }
   if (!wasOpen) audio.play("open");
-  if (document.pointerLockElement) document.exitPointerLock();
   syncInput();
 }
 function closePanel(silent) {
@@ -2375,6 +2395,14 @@ $("escPanel").addEventListener("click", e => {
 });
 
 let relockOnKeyup = false;
+window.addEventListener("keydown",e=>{
+  if(e.code!=="Escape" || e.repeat)return;
+  if(state==="game"&&game?.horde?.benchOpen){
+    e.preventDefault(); e.stopImmediatePropagation();
+    if(game.invUI?.replace)game.invUI.endReplace(); else {game.horde.closeBench();relockOnKeyup=true;}
+    return;
+  }
+},true);
 document.addEventListener("keydown", e => {
   if (e.code !== "Escape" || isRebinding() || e.repeat) return;
   e.preventDefault();
@@ -2403,7 +2431,7 @@ document.addEventListener("keydown", e => {
     if (!$("escFriends").classList.contains("hidden")) { openPanel("main"); return; }
     closePanel();
     relockOnKeyup = state === "game"; // on recapture la souris au relâchement d'Échap, sinon le navigateur l'annule
-  } else openPanel();
+  } else if(performance.now()-autoOpenedAt>120) openPanel();
 });
 document.addEventListener("keyup", e => {
   if (e.code === "Escape" && relockOnKeyup) { relockOnKeyup = false; lockPointer(20); }

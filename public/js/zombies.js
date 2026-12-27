@@ -367,12 +367,23 @@ function materials() {
   eyeMat ||= new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   return { baseMat, eyeMat };
 }
-const VARIANTS = { walker: 4, starved: 2, sprinter: 2, bullie: 2, archer: 2, boss: 1, pig: 1, dog: 2, giant: 1, burner: 2, spitter: 2, bloater: 2, armored: 2, screamer: 1, burrower: 2, mother: 1, brood: 2 };
+const VARIANTS = { walker: 4, starved: 2, sprinter: 2, bullie: 2, archer: 2, boss: 1, pig: 1, rider: 1, dog: 2, giant: 1, burner: 2, spitter: 2, bloater: 2, armored: 2, screamer: 1, burrower: 2, mother: 1, brood: 2 };
 export function getKit(type, v = 0) {
   v = v % (VARIANTS[type] || 1); const key = type + v;
   if (kits.has(key)) return kits.get(key);
-  const human = type !== "pig" && type !== "dog", rig = human ? humanRig(PROPS[type]) : type === "dog" ? DOG_RIG : PIG_RIG, b = new Builder(rig, hash(key) + 3);
+  const human = type !== "pig" && type !== "rider" && type !== "dog", rig = human ? humanRig(PROPS[type]) : type === "dog" ? DOG_RIG : PIG_RIG, b = new Builder(rig, hash(key) + 3);
   if (human) dressHuman(b, type, v); else if (type === "dog") dressDog(b, v); else dressPig(b);
+  if(type==="rider"){
+    b.add("box",[.44,.14,.42],"body","#492837",[0,.29,-.08]);
+    b.add("box",[.36,.43,.23],"body","#793037",[0,.58,-.08],[.18,0,0]);
+    b.add("sph",[.18,10,8],"body","#83945a",[0,.93,.01]);
+    b.add("box",[.17,.055,.03],"body","#2a1814",[0,.87,.175]);
+    for(const side of [-1,1]){
+      b.add("box",[.065,.04,.04],"body","#ffb03b",[side*.075,.96,.17],null,null,{glow:true});
+      b.add("box",[.12,.11,.54],"body","#83945a",[side*.22,.64,.16],[.25,0,0]);
+      b.add("box",[.13,.46,.19],"body","#28384a",[side*.32,.2,-.03],[0,0,side*.35]);
+    }
+  }
   const { baseMat: mat, eyeMat: em } = materials();
   const gibRoots = human ? { head: "head", armL: "armL", armR: "armR", legL: "thighL", legR: "thighR", upper: "spine", foreL: "foreL", foreR: "foreR" } : { head: "head", legFL: "legFL", legBR: "legBR", body: "body" };
   const gibs = {};

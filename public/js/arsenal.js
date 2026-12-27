@@ -322,10 +322,10 @@ export const Arsenal = {
     const pulse = st.arch === "pulse", proj = pulse || st.arch === "projectile", n = proj ? 1 : st.pellets || 1, range = st.range || 150, dirs = [];
     // Les balles partent de la ligne de visée, même si le canon animé a
     // déjà dépassé la cible. Ne pas déporter l'origine à travers une cloison.
-    const origin = proj ? muzzle : start;
-    if (!proj) {
+    const origin = proj ? muzzle.clone() : start;
+    {
       const head = new THREE.Vector3(this.pos.x, this.pos.y + (this.prone ? 0.45 : this.crouching ? 1.1 : 1.55), this.pos.z);
-      const offset = start.clone().sub(head), len = offset.length();
+      const offset = origin.clone().sub(head), len = offset.length();
       if (len > 1.4 || (len > 0.001 && this.world.raycast(head, offset.normalize(), len) != null)) origin.copy(head);
     }
     this.patternRot += 1.3;
@@ -335,7 +335,7 @@ export const Arsenal = {
       else { a = Math.random() * Math.PI * 2; rr = spread * Math.sqrt(Math.random()); }
       const dir = base.clone().addScaledVector(u, Math.cos(a) * rr).addScaledVector(v, Math.sin(a) * rr).normalize();
       const dist = this.traceAim(start, dir, proj ? 300 : range), target = start.clone().addScaledVector(dir, dist);
-      const d = proj ? target.clone().sub(muzzle).normalize() : dir;
+      const d = proj ? target.clone().sub(origin).normalize() : dir;
       dirs.push({ x: +d.x.toFixed(4), y: +d.y.toFixed(4), z: +d.z.toFixed(4) });
       if (st.arch === "hitscan" || st.arch === "charge") this.fx.shot(muzzle, target, { pellet: n > 1, follow: k > 0, silent: st.silent, color: st.arch === "charge" ? 0x9fe8ff : null, width: st.arch === "charge" ? chargeK : 0 });
     }
@@ -678,6 +678,7 @@ export const Arsenal = {
     if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; el.classList.toggle("hidden", !html); }
   },
   interact() {
+    if(this.nearBar && !this.dead){this.room.send("bar");return;}
     if (this.horde?.interact()) return; // établi (mode Décharge)
     if (this.pickTarget && !this.dead) { this.room.send("pickup", this.pickTarget); audio.play("equip"); return; }
     if (!this.dead && !this.driving) { const fk = this.forks?.near(this.pos); if (fk) { this.room.send("fkEnter", fk); return; } } // chariot élévateur

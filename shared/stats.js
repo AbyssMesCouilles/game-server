@@ -55,7 +55,7 @@ function applySkills(s, fx) {
   if (s.throwable) s.throwable.dmg *= fx.throwDmg;
   if (s.reload) s.reload *= fx.reload;
   if (s.shellTime) s.shellTime *= fx.reload;
-  if (s.spread) for (const k in s.spread) s.spread[k] *= fx.spread;
+  if (s.spread) for (const k in s.spread) s.spread[k] *= 1 + (fx.spread-1)*.75;
   s.kickUp *= fx.kick; s.kickSide *= fx.kick;
   if (fx.mag && s.mag > 1 && shoots) s.mag = Math.ceil(s.mag * (1 + fx.mag));
   if (fx.far && s.far) s.far = [s.far[0], Math.min(1, s.far[1] + fx.far)];
@@ -69,7 +69,7 @@ function stats(kind, rar = 0, mods = [], fx = null) {
   const s = JSON.parse(JSON.stringify(w));
   s.kind = kind; s.rar = rar | 0; s.rarity = r; s.mods = mods.slice();
   s.spread = s.spread || { hip: 0, aim: 0, move: 0, sprint: 0, air: 0 };
-  scaleDamage(s, r.dmg);
+  scaleDamage(s, r.dmg * .94);
   if (s.reload) s.reload *= r.reload;
   if (s.shellTime) s.shellTime *= r.reload;
   s.silent = !!(w.builtin && w.builtin.muzzle === "silencer");
@@ -78,15 +78,15 @@ function stats(kind, rar = 0, mods = [], fx = null) {
   for (const id of mods) {
     const fx = (MODS[id] && MODS[id].fx) || {};
     if (fx.silent) s.silent = true;
-    if (fx.kickUp) s.kickUp *= fx.kickUp;
-    if (fx.kickSide) s.kickSide *= fx.kickSide;
-    if (fx.bloom) s.bloom *= fx.bloom;
+    if (fx.kickUp) s.kickUp *= 1 + (fx.kickUp-1)*.75;
+    if (fx.kickSide) s.kickSide *= 1 + (fx.kickSide-1)*.75;
+    if (fx.bloom) s.bloom *= 1 + (fx.bloom-1)*.75;
     if (fx.spread) for (const k in s.spread) s.spread[k] *= fx.spread;
     if (fx.reddot) { // rapproche la précision "à la hanche" de celle "en visée", sans jamais la dépasser
       const sp = s.spread;
       sp.hip = sp.aim + (sp.hip - sp.aim) * fx.reddot; sp.move *= fx.reddot; sp.sprint *= fx.reddot;
     }
-    if (fx.dmg) scaleDamage(s, fx.dmg);
+    if (fx.dmg) scaleDamage(s, 1+(fx.dmg-1)*.65);
     if (fx.range && s.range) s.range *= fx.range;
     if (fx.magAdd) s.mag += fx.magAdd[w.cat] || 0;
     if (fx.reload) { s.reload *= fx.reload; if (s.shellTime) s.shellTime *= fx.reload; }

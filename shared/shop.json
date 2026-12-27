@@ -857,60 +857,60 @@
  ],
  "contracts": [
   {
-   "id": "c_kills15",
-   "name": "Faire 15 éliminations",
-   "stat": "kills",
-   "n": 15,
-   "coins": 75
-  },
-  {
-   "id": "c_games5",
-   "name": "Jouer 5 parties",
-   "stat": "games",
-   "n": 5,
-   "coins": 50
-  },
-  {
-   "id": "c_head20",
-   "name": "Faire 20 tirs à la tête",
-   "stat": "headshots",
-   "n": 20,
-   "coins": 100
-  },
-  {
-   "id": "c_dmg3000",
-   "name": "Infliger 3 000 dégâts",
-   "stat": "damage",
-   "n": 3000,
-   "coins": 100
-  },
-  {
-   "id": "c_heals15",
-   "name": "Utiliser 15 soins",
-   "stat": "heals",
-   "n": 15,
-   "coins": 60
-  },
-  {
-   "id": "c_melee10",
-   "name": "10 éliminations au corps-à-corps",
-   "stat": "killsCat.melee",
-   "n": 10,
-   "coins": 125
-  },
-  {
-   "id": "c_kills50",
-   "name": "Faire 50 éliminations",
+   "id": "pvp_kills",
+   "name": "Éliminer 50 joueurs",
    "stat": "kills",
    "n": 50,
-   "coins": 250
+   "coins": 40
   },
   {
-   "id": "c_boom10",
-   "name": "10 éliminations aux explosifs",
+   "id": "pvp_killsW_revolver",
+   "name": "12 joueurs éliminés au revolver",
+   "stat": "killsW.revolver",
+   "n": 12,
+   "coins": 25
+  },
+  {
+   "id": "pvp_headshots",
+   "name": "60 tirs à la tête sur des joueurs",
+   "stat": "headshots",
+   "n": 60,
+   "coins": 35
+  },
+  {
+   "id": "pvp_killsW_ar",
+   "name": "30 joueurs éliminés au fusil d’assaut AR",
+   "stat": "killsW.ar",
+   "n": 30,
+   "coins": 25
+  },
+  {
+   "id": "pvp_killsW_shotgun",
+   "name": "20 joueurs éliminés au fusil à pompe",
+   "stat": "killsW.shotgun",
+   "n": 20,
+   "coins": 25
+  },
+  {
+   "id": "pvp_killsCat_melee",
+   "name": "Éliminer 20 joueurs au corps-à-corps",
+   "stat": "killsCat.melee",
+   "n": 20,
+   "coins": 40
+  },
+  {
+   "id": "pvp_killsW_crossbow",
+   "name": "Éliminer 12 joueurs à l’arbalète",
+   "stat": "killsW.crossbow",
+   "n": 12,
+   "coins": 35
+  },
+  {
+   "id": "pvp_boomKills",
+   "name": "Éliminer 25 joueurs aux explosifs",
    "stat": "boomKills",
-   "n": 10,
-   "coins": 150
+   "n": 25,
+   "coins": 35
   }
  ],
  "weekly": [

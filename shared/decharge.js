@@ -27,6 +27,7 @@ const ZT = [
   { id: "mother", name: "Mère", hp: 720, speed: 0.95, dmg: 24, cd: 1800, wind: 620, reach: 1.6, score: 420, scrap: 120, xp: 80, r: 0.85, h: 2.3, brood: 5, barDps: 32, heavy: 1 },
   { id: "brood", name: "Rejeton", hp: 22, speed: 4.4, dmg: 4, cd: 620, wind: 180, reach: 0.95, score: 20, scrap: 6, xp: 4, r: 0.26, h: 0.92 },
   { id: "crows", name: "Nuée de corbeaux", hp: 70, speed: 4.2, dmg: 4, cd: 720, wind: 160, reach: 1.35, score: 120, scrap: 30, xp: 20, r: 0.6, h: 1.8, fly: 1 },
+  { id:"rider", name:"Chevaucheur de cochon", hp:265, speed:2.35, charge:12, dmg:21, cd:3000, wind:600, reach:1.55, score:190, scrap:65, xp:32, r:.58, h:1.72, barDps:34 },
 ];
 const ZI = Object.fromEntries(ZT.map((t, i) => [t.id, i]));
 
@@ -109,6 +110,9 @@ const mutationOf = wk => MUTATIONS[((wk % MUTATIONS.length) + MUTATIONS.length) 
 
 /** Atouts entre les vagues : à chaque pause, 3 cartes au hasard, on en garde une (cumulables jusqu'à la fin de la partie). */
 const PERKS = [
+  {id:"breakTime",name:"Temps mort",icon:"⏳",desc:"+3 s entre les vagues pour toute l’équipe. Cumulable.",max:3,rar:1},
+  {id:"ration",name:"Rations",icon:"🥫",desc:"+12 PV au début de chaque vague.",max:3,rar:0},
+  {id:"reserve",name:"Fonds de secours",icon:"🧰",desc:"+40 boulons au début de chaque vague.",max:3,rar:1},
   { id: "vamp", name: "Vol de vie", icon: "🩸", desc: "+3 PV à chaque élimination.", max: 3, rar: 1 },
   { id: "crit", name: "Coup critique", icon: "🎲", desc: "15 % de chances de doubler les dégâts d'un coup.", max: 3, rar: 2 },
   { id: "head", name: "Tête chercheuse", icon: "🎯", desc: "+25 % de dégâts dans la tête.", max: 3, rar: 1 },
@@ -288,6 +292,21 @@ const extraDone = (acc, lvl) => !!(acc && acc.decharge && Array.isArray(acc.dech
 /** Clé des records : niveau (1-6), Extra (x1-x6), mutation de la semaine (m + semaine), infini. */
 const keyOf = ({ lvl, extra, mut, wk }) => (mut ? "m" + wk : !lvl ? (extra ? "xinf" : "inf") : (extra ? "x" : "") + lvl);
 
-module.exports = { SURPRISE: 300, ZT, ZI, ARENA, gatePos, benchPos, LEVELS, NLEVELS, INF_UNLOCK, infWave, waveMul, waveOf, benchMax, WAVES, TIMING, MAX_ALIVE, BENCH, BAR, EXPAND, SHOP, REWARDS, NIGHTMARE_REWARDS, MELEE, OBJ, objScrap, CRATE_LOOT,
+const ultimateUnlocked = acc => doneOf(acc)>=6 && extraDone(acc,5);
+function roster(input) {
+  if (!input || typeof input!=="object") return null;
+  const out={};
+  for(const {id} of ZT) if(Number.isInteger(input[id]) && input[id]>0) out[id]=Math.min(20,input[id]);
+  return Object.keys(out).length ? out : null;
+}
+function customWave(roster,n) {
+  const ids=Object.keys(roster), counts={};
+  for(let i=0;i<Math.max(ids.length,Math.min(48,6+n*2));i++){
+    const id=ids[(i+n-1)%ids.length];
+    counts[id]=(counts[id]||0)+1;
+  }
+  return counts;
+}
+module.exports = { roster, ultimateUnlocked, customWave, SURPRISE: 300, ZT, ZI, ARENA, gatePos, benchPos, LEVELS, NLEVELS, INF_UNLOCK, infWave, waveMul, waveOf, benchMax, WAVES, TIMING, MAX_ALIVE, BENCH, BAR, EXPAND, SHOP, REWARDS, NIGHTMARE_REWARDS, MELEE, OBJ, objScrap, CRATE_LOOT,
   waveXp, killXpMul, waveScore, waveScrap, levelScore, doneOf, levelOfAcc, infUnlocked, extraUnlocked, mutUnlocked, extraDone, keyOf,
   EXTRA_POOL, EXTRA_XP, extraWave, MUT_LEVEL, MUT_UNLOCK, MUT_XP, MUTATIONS, MUT_BY_ID, mutationOf, PERKS, PERK_BY_ID, META, META_BY_ID, metaRank, shardsOf, TURRET };

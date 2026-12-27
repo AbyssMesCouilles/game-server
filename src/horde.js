@@ -40,12 +40,12 @@ class Horde {
     this.room = room; this.S = room.state.dch;
     this.inf = o.dinf === true || o.dlvl === 0 || o.dlvl === "inf";
     this.lvl = this.inf ? 0 : clamp(Math.round(Number(o.dlvl) || 1), 1, D.NLEVELS);
-    this.extra = !!o.dextra; this.mutation = null; this.wk = 0;
+    this.ultimate=this.inf ? D.roster(o.ultimate) : null; this.extra = !this.ultimate && !!o.dextra; this.mutation = null; this.wk = 0;
     this.traps = new Map(); this.trapId = 0;
     // mutation de la semaine : choisie par le serveur (jamais par le jeu), sur les vagues du niveau MUT_LEVEL
     if (o.dmut && !this.inf) { this.wk = progression.weekNow().wk; this.mutation = D.mutationOf(this.wk); this.lvl = D.MUT_LEVEL; this.extra = false; }
     this.S.lvl = this.lvl; this.S.phase = "prep"; this.S.until = 0; this.S.bench = this.mutation?.bench || 1; this.S.arena = 0;
-    this.S.xt = this.extra; this.S.mut = this.mutation?.id || ""; this.S.wk = this.wk;
+    this.S.xt = this.extra; this.S.mut = this.ultimate ? "ultimate" : this.mutation?.id || ""; this.S.wk = this.wk;
     for (let g = 0; g < 3; g++) this.S.bars.set(String(g), new Bar());
     this.zs = new Map(); this.seq = 0; this.queue = []; this.nextSpawn = 0; this.mul = D.waveMul(this.lvl, 1);
     this.lures = new Map(); this.lureSeq = 0; this.c4 = new Map(); this.roids = new Map(); this.burns = new Map();
@@ -54,7 +54,7 @@ class Horde {
     this.acids = []; this.turretSeq = 0; this.regenAt = 0;
   }
   get R() { return D.ARENA.radii[this.S.arena] || D.ARENA.radii[0]; }
-  key() { return D.keyOf({ lvl: this.lvl, extra: this.extra, mut: !!this.mutation, wk: this.wk }); }
+  key() { return this.ultimate ? "ultimate" : D.keyOf({ lvl: this.lvl, extra: this.extra, mut: !!this.mutation, wk: this.wk }); }
   benchMax() { return D.benchMax(this.lvl); }
   maxAlive() { return this.lvl ? (this.lvl >= 6 || this.extra ? 26 : D.MAX_ALIVE.levels) : D.MAX_ALIVE.inf; }
   perk(sid, id) { return (this.perks.get(sid) || {})[id] || 0; }
@@ -91,11 +91,12 @@ class Horde {
     const meta = {}; for (const m of D.META) meta[m.id] = D.metaRank(acc, m.id); this.meta.set(sid, meta);
     p.scrap = 60 * meta.scrap;
     this.perks.set(sid, this.perks.get(sid) || {});
+    if (this.ultimate && !D.ultimateUnlocked(acc)) { p.spec=true; p.dead=true; client.send("notice",{text:"Termine Cauchemar et Extra 5.",color:"#ff8a3d"}); }
     if (this.inf && this.extra && !D.extraDone(acc,3)) { p.spec=true; p.dead=true; client.send("notice",{text:"Termine le niveau 3 en Extra.",color:"#ff8a3d"}); }
     if (this.inf && !D.infUnlocked(acc)) { p.spec = true; p.dead = true; client.send("notice", { text: "🔒 Termine le niveau 3 de Décharge pour jouer en Infini", color: "#ff8a3d" }); }
     if (this.S.phase === "won" || this.S.phase === "lost") { p.spec = true; p.dead = true; }
     const best = acc?.decharge?.best?.[this.key()] || 0; this.bests.set(sid, best);
-    client.send("dch:me", { best, wave: acc?.decharge?.[this.extra ? "xinfWave" : "infWave"] || 0, lvl: this.lvl, perks: this.perks.get(sid), barK: 1 - 0.15 * meta.bar });
+    client.send("dch:me", { best, wave: acc?.decharge?.[this.ultimate ? "ultimateWave" : this.extra ? "xinfWave" : "infWave"] || 0, lvl: this.lvl, perks: this.perks.get(sid), barK: 1 - 0.15 * meta.bar });
     const s = this.spawnPoint(); p.x = s[0]; p.y = 0; p.z = s[2];
     const offer = this.offers.get(sid); if (offer) client.send("dch:perks", offer); // reconnexion pendant une pause
   }
@@ -154,7 +155,8 @@ class Horde {
     // inexistante et la boucle de la partie plantait à chaque tick)
     if (this.lvl && n > D.WAVES) return this.finish(true);
     const S = this.S, M = this.mutation; S.wave = n; S.phase = "wave"; this.mul = D.waveMul(this.lvl, n);
-    const comp = { ...D.waveOf(this.lvl, n, this.extra || !!(M && M.extra)) }, np = Math.max(1, this.players().length), more = 1 + 0.35 * (np - 1), list = [];
+    const comp = this.ultimate ? D.customWave(this.ultimate,n) : { ...D.waveOf(this.lvl, n, this.extra || !!(M && M.extra)) }, np = Math.max(1, this.players().length), more = 1 + 0.35 * (np - 1), list = [];
+    if (!this.ultimate && n>=3 && (this.lvl>=3 || this.inf) && comp.pig) { comp.pig--; comp.rider=1; }
     if (M && M.count) for (const k of Object.keys(comp)) if (k !== "boss") comp[k] = Math.max(k === "walker" ? 1 : 0, Math.round(comp[k] * M.count));
     if (M && M.swap) for (const [from, [to, f]] of Object.entries(M.swap)) { const k2 = Math.round((comp[from] || 0) * f); comp[from] = (comp[from] || 0) - k2; comp[to] = (comp[to] || 0) + k2; }
     for (const [k, c] of Object.entries(comp)) if (k !== "boss" && D.ZI[k] != null) for (let i = 0; i < Math.round(c * more); i++) list.push(k);
@@ -168,7 +170,7 @@ class Horde {
     this.queue = list; S.total = list.length; S.left = list.length; this.nextSpawn = now + 400;
     this.reviveAll();
     for (const [sid] of this.offers) this.pickPerk(sid, null); // atout pas choisi pendant la pause : tiré au hasard
-    for (const [sid, p] of this.alivePlayers()) { const r = this.perk(sid, "shield"); if (r) p.sh = Math.min(100, p.sh + 30 * r); } // atout Bouclier de vague
+    for (const [sid, p] of this.alivePlayers()) { p.hp=Math.min(p.mhp,p.hp+12*this.perk(sid,"ration")); p.scrap+=40*this.perk(sid,"reserve"); const r = this.perk(sid, "shield"); if (r) p.sh = Math.min(100, p.sh + 30 * r); } // atout Bouclier de vague
     this.room.broadcast("dch:wave", { n, boss: (comp.boss || 0) > 0, total: list.length, last: !!this.lvl && n === D.WAVES });
   }
   spawnTick(now) {
@@ -180,6 +182,9 @@ class Horde {
     const w = this.S.wave, gap = this.lvl ? Math.max(320, 1150 - 70 * w - 90 * Math.min(5, this.lvl)) : Math.max(230, 1050 - 32 * w);
     this.nextSpawn = now + gap * (0.6 + Math.random() * 0.8);
   }
+  extraBreakMs() {
+    return this.players().reduce((ms,[sid])=>ms+3000*Math.min(3,this.perk(sid,"breakTime")),0);
+  }
   waveCleared(now) {
     const S = this.S, n = S.wave;
     for (const [sid, p] of this.players()) {
@@ -189,7 +194,7 @@ class Horde {
       this.checkBest(sid, p);
     }
     if (this.lvl && n >= D.WAVES) return this.finish(true);
-    S.phase = "pause"; S.until = now + (this.lvl ? D.TIMING.pause : D.TIMING.pauseInf); this.objAt = now + 3200; // objectif bonus juste après la bannière
+    S.phase = "pause"; S.until = now + (this.lvl ? D.TIMING.pause : D.TIMING.pauseInf) + this.extraBreakMs(); this.objAt = now + 3200; // objectif bonus juste après la bannière
     this.reviveAll(); // les joueurs à terre reviennent pour la pause (ils peuvent passer à l'établi)
     this.room.broadcast("dch:clear", { n, scrap: D.waveScrap(this.lvl, n), score: D.waveScore(this.lvl, n) });
     this.offerPerks();
@@ -204,11 +209,11 @@ class Horde {
     for (const [sid, p] of this.players()) {
       if (won) p.score += D.levelScore(Math.min(5, this.lvl)) * (this.lvl >= 6 ? 1.6 : 1) * (this.extra ? 1.25 : 1);
       p.score = Math.round(p.score);
-      const acc = this.room.accs.get(sid), res = progression.dchFinish(acc, { lvl: this.lvl, won, score: p.score, waves, kills: p.zk, extra: this.extra, mut: mut ? mut.id : "", wk: this.wk });
+      const acc = this.room.accs.get(sid), res = progression.dchFinish(acc, { ultimate:!!this.ultimate, lvl: this.lvl, won, score: p.score, waves, kills: p.zk, extra: this.extra, mut: mut ? mut.id : "", wk: this.wk });
       this.room.notifyNews(this.room.clientOf(sid), res.news);
       out.push({ sid, name: p.name, score: p.score, zk: p.zk, newBest: res.newBest, prev: res.prev, first: res.first, again: res.again, xp: res.xp, rewards: res.rewards, next: res.next, unlockedInf: res.unlockedInf, waveBest: res.waveBest, shards: res.shards, extraUnlocked: res.extraUnlocked });
     }
-    this.room.broadcast("dch:end", { won, lvl: this.lvl, wave: S.wave, waves, players: out, extra: this.extra, mut: mut ? mut.id : "" });
+    this.room.broadcast("dch:end", { won, ultimate:!!this.ultimate, lvl: this.lvl, wave: S.wave, waves, players: out, extra: this.extra, mut: mut ? mut.id : "" });
   }
   /** « Meilleur score ! » dès que le joueur dépasse son record pendant la partie. */
   checkBest(sid, p) {
@@ -220,7 +225,8 @@ class Horde {
   //  Zombies : apparition et déplacement
   // =====================================================================
   spawn(kind, now, o = {}) {
-    const T = D.ZT[D.ZI[kind]], id = String(++this.seq), s = new Zombie(), R = this.R, M = this.mutation;
+    const base=D.ZT[D.ZI[kind]], power=this.ultimate?.[kind];
+    const T = power ? {...base, hp:base.hp*(.8+power*.12), dmg:Math.round(base.dmg*(.7+power*.08)), speed:base.speed*(.9+power*.025)} : base, id = String(++this.seq), s = new Zombie(), R = this.R, M = this.mutation;
     const g = o.gate ?? Math.floor(Math.random() * 3), a = D.ARENA.gates[g], dist = R + (T.boss || T.heavy ? 12 : o.near ? 4 : 7) + Math.random() * (o.near ? 5 : 13), lat = (Math.random() - 0.5) * 6;
     let x = Math.cos(a) * dist - Math.sin(a) * lat, z = Math.sin(a) * dist + Math.cos(a) * lat;
     if (o.at) { x = o.at[0]; z = o.at[1]; } // rejeton : sort du ventre de la Mère
@@ -278,7 +284,7 @@ class Horde {
     return (p.x - x) ** 2 + (p.z - z) ** 2 <= 3.5 ** 2;
   }
   pickTarget(Z, now) {
-    if (Z.T.meat) { // seuls les zombies de base (et l'Affamé) vont sur la viande
+    if (Z.T.meat || Z.k==="bullie" || Z.k==="sprinter" || Z.k==="archer") {
       let best = null, bd = 22;
       for (const L of this.lures.values()) {
         if (L.hp <= 0) continue;
@@ -556,6 +562,12 @@ class Horde {
   }
   stepCharge(Z, dt, now) {
     const C = Z.charge, P = this.room.state.players;
+    if (C.phase === "rider") {
+      if(now<C.until) return;
+      const p=P.get(C.sid);
+      if(p && !p.dead && Math.abs(p.y-Z.y)<1.6 && Math.hypot(p.x-Z.x,p.z-Z.z)<2.35) this.hurt(Z,C.sid,Math.round(Z.T.dmg*this.mul.dmg*.7),"zcharge",{x:C.dx*6,y:2,z:C.dz*6});
+      Z.charge=null; Z.slowUntil=now+800; this.setSt(Z,ST.IDLE); return;
+    }
     if (C.phase === "windup") {
       const p = P.get(C.sid); if (p && now < C.until - 150) { const d = Math.hypot(p.x - Z.x, p.z - Z.z) || 1; C.dx = (p.x - Z.x) / d; C.dz = (p.z - Z.z) / d; }
       this.face(Z, Z.x + C.dx, Z.z + C.dz, dt, 12);
@@ -567,6 +579,11 @@ class Horde {
     let end = now >= C.until;
     for (const [sid, p] of this.alivePlayers()) {
       if (Math.hypot(p.x - Z.x, p.z - Z.z) > 1.1 || Math.abs(p.y - Z.y) > 1.4) continue;
+      if(Z.k==="rider") {
+        C.sid=sid; C.phase="rider"; C.until=now+380;
+        this.hurt(Z,sid,Math.round(Z.T.dmg*this.mul.dmg),"zcharge",{x:C.dx*2,y:1,z:C.dz*2});
+        this.setSt(Z,ST.WINDUP); return;
+      }
       this.hurt(Z, sid, Math.round(Z.T.dmg * this.mul.dmg), "zcharge", { x: C.dx * 10, y: 4, z: C.dz * 10 }); end = true; break;
     }
     if (Math.hypot(Z.x, Z.z) > this.R - 0.8 && Z.side === "in") end = true; // le mur arrête la charge
@@ -871,7 +888,7 @@ class Horde {
     (this.deadNames ||= new Map()).set(Z.id, T.name); if (this.deadNames.size > 60) this.deadNames.delete(this.deadNames.keys().next().value);
     if (T.boom && !info.selfBoom) this.room.clock.setTimeout(() => this.explodeBloater(Z, killer || null), 90); // abattu : il éclate quand même
     if (this.mutation?.deathBlast && !T.boom) { const x = Z.x, z = Z.z; this.room.clock.setTimeout(() => this.miniBlast(x, z, killer || null, "z:" + Z.id), 140); }
-    if (T.brood) { // la Mère : une portée de rejetons sort de son ventre
+    if (T.brood && (!this.ultimate || this.ultimate.brood)) { // la Mère : une portée de rejetons sort de son ventre
       const n = T.brood, side = Z.side, x = Z.x, z = Z.z; this.pending = (this.pending || 0) + 1;
       this.room.clock.setTimeout(() => {
         this.pending--; if (this.ended) return;
@@ -994,15 +1011,15 @@ class Horde {
   // =====================================================================
   startObjective(now, force) {
     const St = this.S, np = this.alivePlayers().length; if (this.ended || !np || St.phase !== "pause" || this.obj) return;
-    const kinds = Object.keys(D.OBJ); let t = D.OBJ[force] ? force : null;
+    const kinds = Object.keys(D.OBJ).filter(k=>k!=="gold" || !this.ultimate || this.ultimate.sprinter); let t = D.OBJ[force] ? force : null;
     while (!t) { const k = kinds[Math.floor(Math.random() * kinds.length)]; if (k !== this.lastObj || Math.random() < 0.15) t = k; }
     this.lastObj = t;
     const O = D.OBJ[t], g = Math.floor(Math.random() * 3), R = this.R, a = D.ARENA.gates[g] + (Math.random() - 0.5) * 0.35, dist = t === "gold" ? R + 4 : R * (0.5 + Math.random() * 0.14);
     const until = Math.max(now + 9000, St.until - 1200), ob = { t, g, x: Math.cos(a) * dist, z: Math.sin(a) * dist, r: O.r, need: O.need, prog: 0, until, scrap: D.objScrap(t, St.wave) };
     this.obj = ob; Object.assign(St, { ot: t, ox: +ob.x.toFixed(2), oz: +ob.z.toFixed(2), or: O.r, op: 0, ou: until });
     // l'escorte : des zombies arrivent par la brèche la plus proche (plus nombreux à plusieurs et au fil des vagues)
-    const n = Math.min(10, 2 + Math.floor(St.wave * 0.7) + (np - 1) * 2), mix = St.wave >= 3 && this.lvl !== 1 ? ["walker", "sprinter", "walker", "starved"] : ["walker", "walker", "starved"];
-    for (let i = 0; i < n; i++) this.room.clock.setTimeout(() => { if (this.obj === ob && !this.ended) this.spawn(mix[i % mix.length], Date.now(), { gate: g, obj: true, near: true }); }, 500 + i * 700);
+    const n = Math.min(10, 2 + Math.floor(St.wave * 0.7) + (np - 1) * 2), mix = this.ultimate ? Object.keys(this.ultimate).filter(k=>!D.ZT[D.ZI[k]].boss) : St.wave >= 3 && this.lvl !== 1 ? ["walker", "sprinter", "walker", "starved"] : ["walker", "walker", "starved"];
+    for (let i = 0; mix.length && i < n; i++) this.room.clock.setTimeout(() => { if (this.obj === ob && !this.ended) this.spawn(mix[i % mix.length], Date.now(), { gate: g, obj: true, near: true }); }, 500 + i * 700);
     if (t === "gold") { const Z = this.spawn("sprinter", now, { gate: g, gold: true, escapeAt: until, near: true }), hp = Math.round(240 * this.mul.hp); Z.hp = Z.mhp = hp; Z.s.hp = Z.s.mhp = hp; ob.zid = Z.id; }
     this.room.broadcast("dch:obj", { t, x: +ob.x.toFixed(2), z: +ob.z.toFixed(2), r: O.r, ms: until - now, scrap: ob.scrap, g });
   }

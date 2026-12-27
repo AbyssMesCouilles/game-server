@@ -353,7 +353,7 @@ class SocialRoom extends Room {
     this.onMessage("party:dsel", (client, o = {}) => {
       const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);
       if (!party || party.leader !== me.id) return;
-      party.dsel = o && o.off ? null : o && o.inf ? { inf: true, extra: !!o.extra } : o && o.mut ? { mut: true } : { lvl: Math.max(1, Math.min(DCH.NLEVELS, Number(o.lvl) || 1)), extra: !!(o && o.extra) };
+      party.dsel = o && o.off ? null : o && o.inf ? { inf: true, extra: !!o.extra, ultimate:DCH.roster(o.ultimate) } : o && o.mut ? { mut: true } : { lvl: Math.max(1, Math.min(DCH.NLEVELS, Number(o.lvl) || 1)), extra: !!(o && o.extra) };
       this.pushParty(party);
     });
     this.onMessage("dch:start", (client, o = {}) => {
@@ -363,6 +363,11 @@ class SocialRoom extends Room {
       const present = [...party.members].filter(id => this.online.has(id) && !(party.spec || new Set()).has(id)).map(id => accounts.byId.get(id)).filter(Boolean);
       if (present.length > 4) return client.send("toast", { type: "error", text: "Décharge : 4 joueurs au maximum." });
       if (o.inf) {
+        if(o.ultimate) {
+          const ultimate=DCH.roster(o.ultimate);
+          if(!ultimate || !DCH.ultimateUnlocked(me) || present.some(a=>!DCH.ultimateUnlocked(a))) return client.send("toast",{type:"error",text:"Chaque joueur doit finir Cauchemar et Extra 5. Sélectionne au moins un zombie."});
+          return client.send("dch:go",{inf:true,ultimate});
+        }
         if (o.extra && present.some(a => !DCH.extraDone(a, 3))) return client.send("toast", {type:"error",text:"Chaque joueur doit terminer le niveau 3 en Extra."});
         const locked = present.filter(a => !DCH.infUnlocked(a));
         if (locked.length) return client.send("toast", { type: "error", text: `Mode Infini impossible : ${locked.map(a => a.name).join(", ")} n'${locked.length > 1 ? "ont" : "a"} pas terminé le niveau ${DCH.INF_UNLOCK}.` });
