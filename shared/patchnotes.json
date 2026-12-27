@@ -1,42 +1,104 @@
 {
-  "version": "S0.7",
-  "title": "Le Lagon, Ultimate Décharge Run et 45 paliers d’Escalade",
+  "version": "S0.8",
+  "title": "Apocalypse · Quartier Zéro",
   "date": "27 décembre 2026",
   "sections": [
     {
-      "title": "Décharge",
-      "icon": "🐗",
-      "intro": "Le Chevaucheur de cochon crie avant l’impact. Esquive aussi le deuxième coup !",
+      "title": "Décharge · Apocalypse",
+      "icon": "🌫️",
+      "intro": "La sirène retentit. Surveille les lampadaires, les toits et les fourgons qui déboulent dans les avenues.",
       "items": [
-        "Termine Cauchemar et le niveau 5 en Extra pour débloquer Ultimate Décharge Run. Choisis les zombies et règle leur puissance de 1 à 20.",
-        "À l’établi, utilise 1 à 6 pour les onglets et les lettres affichées pour les actions. Échap ferme le panneau.",
-        "Temps mort ajoute 3 secondes par rang entre les vagues, jusqu’à 9 secondes par joueur. Découvre aussi Rations et Fonds de secours.",
-        "Les steaks attirent aussi les Bullies, les sprinters et les archers. Le Zombifier suit les zombies dans ta ligne de mire."
+        "Choisis Apocalypse dans Décharge, seul ou jusqu’à quatre. Tu as 75 secondes pour préparer la première vague, puis 55 secondes de répit entre les assauts.",
+        "Fouille les dépôts, escalade les immeubles et descends dans l’ossuaire par l’un des quatre escaliers. Les caches se remplissent après chaque vague.",
+        "Appuie deux fois sur Saut pour bondir en l’air. J déclenche une ruée, U lance le grappin et O déclenche une frappe au sol en plein saut.",
+        "Active la tourelle médicale, la radio de ravitaillement et le générateur. Renforce-les à l’établi dans Réseau [7]. Les installations conservent leur rang après une destruction.",
+        "Fouille une cache dans la crypte et une sur un toit. En combat, [6] libère la surcharge de toute l’équipe sur 25 m. Choisis bien ton moment."
       ]
     },
     {
-      "title": "Cartes et modes",
-      "icon": "🏝️",
-      "intro": "Commande une boisson au comptoir de la nouvelle carte Plage.",
+      "title": "La ville contre vous",
+      "icon": "🚨",
+      "intro": "Seize nouveaux adversaires partagent les rues avec quelques rescapés du cercle.",
       "items": [
-        "Escalade passe à 45 paliers avec plusieurs raretés. Valse tire une arme toutes les 30 secondes et affiche le décompte.",
-        "La lave monte plus lentement. Les objets engloutis réapparaissent en hauteur.",
-        "Le chef peut masquer les pseudos de proximité dans les options Playground."
+        "Le Mime reproduit tes mouvements, le Voleur détale avec tes boulons, le Boucher t’attire à lui. Débarrasse-toi du Parasite en glissant.",
+        "Surveille le Bouclier, le Lanceur, le Mécanicien, le Batteur et les Frères siamois. Le Gastronomique dévore les siens et le Faux mort se relève.",
+        "Le Stratège jette les appâts au loin avant de fuir. Éloigne le Suicideur des installations avant qu’il explose.",
+        "Toutes les trois vagues, affronte un chef parmi le Compacteur, Madame la Directrice et le Colosse ambulant.",
+        "Dans Ultimate Décharge Run, bascule entre cercle et ville. La ville ouvre les nouveaux profils de zombies. Chaque terrain a ses records."
       ]
     },
     {
-      "title": "Équilibrage",
-      "icon": "⚖️",
-      "intro": "À la première connexion, tu conserves un quart de ton ancien solde de pièces, arrondi à l’entier inférieur. Le montant retiré est enregistré sur ton compte.",
+      "title": "Décharge · Tous les parcours",
+      "icon": "🛠️",
+      "intro": "Onze nouveaux atouts rejoignent les choix entre les vagues.",
       "items": [
-        "Moins d’XP pour les actions répétables. Les contrats rapportent moins et ciblent le combat entre joueurs.",
-        "Les primes et les largages contiennent une seule arme avec des soins et des protections.",
-        "Dégâts et bonus de certains mods réduits. Les vitres bloquent les tirs et se pencher sans appui expose davantage.",
-        "Louis enfile son pull moche de Noël. Sélectionne une de ses tenues pour entendre sa voix."
+        "Bourreau, Balles électriques, Carnage, Peau de porc, Adrénaline naturelle, Épines, Dernier rempart, Bon client, Architecte, Partage vital et Infatigable.",
+        "La viande ordinaire attire les zombies normaux et affamés. La viande Deluxe attire aussi les Bullies, les sprinters et les archers. La viande explosive piège les gourmands.",
+        "Ajoute des barbelés sur chaque rambarde de ton choix pour 180 boulons. Les chefs résistent mieux aux pointes.",
+        "Échap rend la main après l’établi. Les barres de vie de la horde et les pseudos sont dessinés ensemble pour éviter les saccades sous les tirs."
+      ]
+    },
+    {
+      "title": "Arsenal et mobilier",
+      "icon": "🦆",
+      "intro": "Le fusil à pompe Dragon, le pompe automatique à tambour, le fusil de chasse à éléphant et le lance-canards explosifs rejoignent l’arsenal.",
+      "items": [
+        "Récupère directement dans le décor une baguette cassable, une chaise de jardin pliable, une télévision à lancer ou un extincteur qui te propulse.",
+        "Personnalise les armes compatibles avec le chargeur à tambour, les munitions perforantes, le canon raccourci et la crosse pliable. Les statistiques indiquent les gains en vert et les pertes en rouge.",
+        "Les chargeurs tombent et les douilles rebondissent selon la surface. Les impacts varient avec le matériau. Le verre se fissure avant de céder au tir suivant."
+      ]
+    },
+    {
+      "title": "Cinq nouveaux terrains",
+      "icon": "🎡",
+      "intro": "Explore le Casino, le Parc d’attractions, le Supermarché, les Toits de Tokyo et IKEA · Labyrinthe.",
+      "items": [
+        "La Plage dispose de son aperçu. Les joueurs voient la pose de Louis en pull moche de Noël dans le salon.",
+        "Le personnage abaisse son arme contre un mur, recharge en courant, réagit aux blessures et se protège les yeux des explosions proches. Les passants discutent et crient quand ils sont touchés.",
+        "Un aperçu animé illustre les réglages graphiques. En fin de match, vote pour rejouer avec [V] ou le bouton de revanche."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S0.7",
+      "title": "Le Lagon, Ultimate Décharge Run et 45 paliers d’Escalade",
+      "date": "27 décembre 2026",
+      "sections": [
+        {
+          "title": "Décharge",
+          "icon": "🐗",
+          "intro": "Le Chevaucheur de cochon crie avant l’impact. Esquive aussi le deuxième coup !",
+          "items": [
+            "Termine Cauchemar et le niveau 5 en Extra pour débloquer Ultimate Décharge Run. Choisis les zombies et règle leur puissance de 1 à 20.",
+            "À l’établi, utilise 1 à 6 pour les onglets et les lettres affichées pour les actions. Échap ferme le panneau.",
+            "Temps mort ajoute 3 secondes par rang entre les vagues, jusqu’à 9 secondes par joueur. Découvre aussi Rations et Fonds de secours.",
+            "Les steaks attirent aussi les Bullies, les sprinters et les archers. Le Zombifier suit les zombies dans ta ligne de mire."
+          ]
+        },
+        {
+          "title": "Cartes et modes",
+          "icon": "🏝️",
+          "intro": "Commande une boisson au comptoir de la nouvelle carte Plage.",
+          "items": [
+            "Escalade passe à 45 paliers avec plusieurs raretés. Valse tire une arme toutes les 30 secondes et affiche le décompte.",
+            "La lave monte plus lentement. Les objets engloutis réapparaissent en hauteur.",
+            "Le chef peut masquer les pseudos de proximité dans les options Playground."
+          ]
+        },
+        {
+          "title": "Équilibrage",
+          "icon": "⚖️",
+          "intro": "À la première connexion, tu conserves un quart de ton ancien solde de pièces, arrondi à l’entier inférieur. Le montant retiré est enregistré sur ton compte.",
+          "items": [
+            "Moins d’XP pour les actions répétables. Les contrats rapportent moins et ciblent le combat entre joueurs.",
+            "Les primes et les largages contiennent une seule arme avec des soins et des protections.",
+            "Dégâts et bonus de certains mods réduits. Les vitres bloquent les tirs et se pencher sans appui expose davantage.",
+            "Louis enfile son pull moche de Noël. Sélectionne une de ses tenues pour entendre sa voix."
+          ]
+        }
+      ]
+    },
     {
       "version": "S0.6",
       "title": "Trois nouvelles cartes, Décharge Extra et Cauchemar, nouveaux modes et cosmétiques",

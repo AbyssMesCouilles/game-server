@@ -1328,13 +1328,6 @@ body:not([data-tab="pass"]) .pass-detail, body:not([data-tab="pass"]) #passDetai
 .skd-up:disabled { opacity: 0.5; filter: grayscale(0.7); cursor: not-allowed; box-shadow: none; }
 .skb.wk .skb-t b { white-space: normal; font-size: 14px; line-height: 1.1; }
 /* ---------- Décharge : plaques des zombies, PV des rambardes, objectif bonus, balayage, établi animé ---------- */
-.dch-bar3d.zp { flex-direction: column; gap: 2px; font-size: 12px; will-change: transform; }
-.zp-n { font-weight: 800; letter-spacing: 0.3px; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,0.9); }
-.zp-b { width: 58px; height: 5px; border-radius: 3px; background: rgba(0,0,0,0.65); border: 1px solid rgba(255,255,255,0.22); overflow: hidden; }
-.zp-b > div { height: 100%; background: linear-gradient(90deg, #6fd04a, #c8f06a); transition: width .15s; } .zp-b.low > div { background: linear-gradient(90deg, #ff3a2a, #ff8a4a); }
-.zp.elite .zp-b { width: 92px; height: 7px; } .zp.elite .zp-n { font-size: 13.5px; } .zp-hp { font-size: 10.5px; color: #e8d6cc; font-weight: 700; }
-.zp.gold .zp-n { font-size: 14px; animation: goldTxt 0.8s ease-in-out infinite alternate; } .zp.gold .zp-b > div { background: linear-gradient(90deg, #ffb31a, #fff2a8); }
-@keyframes goldTxt { to { text-shadow: 0 0 12px #ffd84a, 0 1px 2px #000; } }
 .dch-bar3d.bar { flex-direction: column; gap: 3px; padding: 6px 10px 5px; border-radius: 10px; background: rgba(20,12,6,0.72); border: 1px solid rgba(232,180,106,0.45); box-shadow: 0 4px 14px rgba(0,0,0,0.45); }
 .dch-bar3d.bar .bl-n { font-size: 12.5px; color: #f3d8a8; letter-spacing: 0.5px; } .dch-bar3d.bar .b3 { width: 120px; height: 9px; border-radius: 5px; }
 .dch-bar3d.bar.ok .b3 > div { background: linear-gradient(90deg, #4fd18b, #a8f0a0); } .dch-bar3d.bar.warn .b3 > div { background: linear-gradient(90deg, #e8a01a, #ffd060); } .dch-bar3d.bar.crit .b3 > div { background: linear-gradient(90deg, #d0201a, #ff7a4a); }
@@ -1847,3 +1840,39 @@ body.inspecting #crosshair { opacity: 0; transition: opacity .2s; }
 .de-shards{color:#72ebff;font-weight:900}
 
 #dchBench kbd{display:inline-block;padding:.08em .36em;border:1px solid currentColor;border-radius:4px;font:bold .85em monospace;margin-right:.4em}
+
+.city-card{padding:40% 24px 20px;background:linear-gradient(transparent 18%,#131521 64%),url(../img/maps/apocalypse.jpg) center top/100% auto no-repeat,#131521;border:1px solid #955744;border-radius:13px;color:#ffe7dc}
+.city-card h2{letter-spacing:.08em;color:#ff995e;font-size:30px;margin:0 0 6px}
+.city-card p{line-height:1.5}
+.district-ui{position:fixed;inset:0;pointer-events:none;z-index:6;overflow:hidden;color:white;font:bold 12px system-ui}
+.district-tag,.district-controls,.district-msg{position:absolute;background:#110f1bcd;padding:5px 9px;border-radius:5px;transform:translateX(-50%);white-space:nowrap}
+.district-tag{top:50%;left:50%;font-size:clamp(10px,.74vw,16px);color:#ffecbc;border-bottom:2px solid #ff983e}
+.district-tag.active{background:#ffbf57;color:#1d1424}
+.district-controls{bottom:17%;left:50%;color:#eee3d7;word-spacing:.16em}
+.district-msg{top:15%;left:50%;font-size:clamp(16px,1.6vw,34px);letter-spacing:.1em;color:#ffaa61;opacity:0}
+
+body.reclaim,body.reclaim *{cursor:none!important}
+
+.wc-stats td.gain{color:#70eda4!important}.wc-stats td.loss{color:#ff837c!important}
+.btn.rematch{margin:6px 12px;pointer-events:auto}
+.gfx-demo{overflow:hidden;position:relative;border-radius:9px;height:128px;margin:0 0 12px;background:#151a26}
+.gfx-demo>div,.gs-back{position:absolute;inset:0}
+.gs-back{background:linear-gradient(0deg,#151c29 0%,#293244 21%,transparent 22%),url("../img/maps/apocalypse.jpg") center 57% / cover}
+.gfx-demo small{position:absolute;bottom:4px;left:8px;font-weight:700;color:white;font-size:11px}
+.gs-van{background:linear-gradient(#303542 10%,#b8763c 11% 19%,#252a33 20% 52%,#925633 53%);position:absolute;left:0;bottom:26%;border-radius:5px 9px 2px 2px;width:58px;height:29px;animation:demoDrive 6s linear infinite;box-shadow:var(--shadow);-webkit-box-reflect:below 6px linear-gradient(transparent,rgba(0,0,0,var(--mirror)))}
+.gs-van:after,.gs-van:before{content:"";position:absolute}
+.gs-van:before{bottom:-4px;left:6px;border-radius:50%;background:#10161f;height:11px;width:11px;box-shadow:34px 0 #10161f}
+.gs-van:after{right:-2px;bottom:6px;width:5px;height:4px;background:#fffaba;box-shadow:var(--shine)}
+@keyframes demoDrive{from{left:-60px}to{left:105%}}
+@media(prefers-reduced-motion:reduce){.gs-van{left:45%;animation:none}}
+
+.district-mission:not(:empty){position:absolute;bottom:calc(17% + 32px);left:50%;transform:translateX(-50%);padding:5px 12px;color:#94eef9;background:#122027db;border:1px solid #48757c;border-radius:5px;word-spacing:.35em}
+.bn-network{max-width:870px;margin:auto;padding:0 16px;line-height:1.45}
+.bn-network>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.bn-network article{display:flex;flex-direction:column;background:#132537;border:1px solid #40637d;border-radius:10px;padding:12px}
+.bn-network article h4{margin:0 0 8px;color:#ffcb75}
+.bn-network article p{flex:1;color:#c5deeb}
+.bn-network article .btn{font-size:13px}
+.bn-tabs:has([data-tab=network]){display:grid;grid-template-columns:repeat(7,auto)}
+@media(max-width:920px){.bn-tabs:has([data-tab=network]){grid-template-columns:repeat(4,auto)}}
+.bn-tabs:has([data-tab=network]) button{font-size:clamp(11px, .79vw,13px);white-space:nowrap;padding-inline:6px}

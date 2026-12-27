@@ -477,7 +477,7 @@ async function connect(name, silent = false) {
     room.onMessage("dch:go", async r => { // le serveur a validé le niveau : le chef crée la partie, les autres suivent (party:goto)
       if (party?.leader !== net.me?.id) return;
       showGameLoading("decharge", "");
-      try { const room2 = await net.createPlayground({ privacy: party.privacy, map: "decharge", mode: "decharge", dlvl: r.inf ? 0 : r.lvl || 1, dinf: !!r.inf, ultimate:r.ultimate, dextra: !!r.extra, dmut: !!r.mut });
+      try { const room2 = await net.createPlayground({ privacy: party.privacy, map: r.city?"apocalypse":"decharge", city:!!r.city, mode: "decharge", dlvl: r.inf ? 0 : r.lvl || 1, dinf: !!r.inf, ultimate:r.ultimate, dextra: !!r.extra, dmut: !!r.mut });
         enterGame(room2); net.social?.send("party:start", { roomId: room2.roomId });
       } catch (e) { loading(false); $("gameLoading").classList.add("hidden"); toast("Impossible de créer la partie : " + (e?.message || e), "error"); }
     });
@@ -821,16 +821,21 @@ document.querySelectorAll(".mode-big").forEach(b => b.onclick = () => {
 $("roundsSeg").onclick = e => { const b = e.target.closest("[data-r]"); if (!b) return; compRounds = +b.dataset.r; audio.play("click"); renderMode(); };
 $("compVariant").onclick = e => { const b = e.target.closest("[data-cv]"); if (!b) return; compVariant = b.dataset.cv; audio.play("click"); renderMode(); };
 // ---------- Décharge : menu (niveaux, Extra, mutation de la semaine, infini, Atelier, classement des amis) ----------
+let ultimateCity=false;
 const ultimateDraft={walker:5};
 let dchSel = null, dchKind = "lvl", dchPick = null, dchLbTab = "inf";
 const dchMe = () => net.me?.decharge || { done: 0, best: {}, infWave: 0 };
 const dchMut = () => net.me?.dchMut || null;
 const fxn = n => (n || 0).toLocaleString("fr-FR");
 const ZICON = { dog: "🐕", giant: "🗿", burner: "🔥", spitter: "🤮", bloater: "💣", armored: "🛡️", screamer: "📢", burrower: "⛏️", mother: "👹", crows: "🐦" };
-const dchKey = () => dchKind==="ultimate" ? "ultimate" : dchKind === "xinf" ? "xinf" : dchKind === "inf" ? "inf" : dchKind === "mut" ? "m" + (dchMut()?.wk ?? 0) : dchKind === "extra" ? "x" + (dchPick || 1) : String(dchPick || 1);
+const dchKey = () => dchKind==="city"?"city":dchKind==="ultimate" ? (ultimateCity?"ultimateCity":"ultimate") : dchKind === "xinf" ? "xinf" : dchKind === "inf" ? "inf" : dchKind === "mut" ? "m" + (dchMut()?.wk ?? 0) : dchKind === "extra" ? "x" + (dchPick || 1) : String(dchPick || 1);
 function openDch() {
   const me = dchMe(), done = me.done | 0, my = Math.min(DCH.NLEVELS, done + 1);
-  dchKind = dchSel?.ultimate ? "ultimate" : dchSel?.inf ? (dchSel.extra ? "xinf" : "inf") : dchSel?.mut ? "mut" : dchSel?.extra ? "extra" : "lvl";
+  dchKind = dchSel?.ultimate ? "ultimate" : dchSel?.city ? "city" : dchSel?.inf ? (dchSel.extra ? "xinf" : "inf") : dchSel?.mut ? "mut" : dchSel?.extra ? "extra" : "lvl";
+  if(dchSel?.ultimate){
+    ultimateCity=!!dchSel.city;
+    for(const t of DCH.ZT)ultimateDraft[t.id]=dchSel.ultimate[t.id]||0;
+  }
   dchPick = dchSel?.lvl || (dchKind === "extra" ? Math.max(1, done) : my);
   dchLbTab = dchKey(); renderDch(); show("dchModal"); audio.play("open");
 }
@@ -851,10 +856,12 @@ function renderDch() {
   const skulls = n => n >= 6 ? `<span class="dl-nm">😱 CAUCHEMAR</span>` : "☠".repeat(n) + `<i>${"☠".repeat(5 - n)}</i>`;
   const unlocked=done>=6 && xdone.includes(5);
   btn("ultimate").textContent=unlocked?"ULTIMATE":"🔒 ULTIMATE";
-  if (dchKind==="ultimate") {
+  if(dchKind==="city"){
+    $("dchList").innerHTML='<section class="city-card"><h2>APOCALYPSE</h2><b>QUARTIER ZÉRO · SURVIE INFINIE</b><p>Tu as 75 s avant la première vague, puis 55 s entre les assauts. Fouille la crypte et les toits pour charger la surcharge collective. Active les défenses puis renforce-les à l’établi.</p><p>Un chef arrive toutes les trois vagues.</p><small>Double saut · J Ruée · U Grappin · O Frappe au sol · 6 Surcharge</small></section>';
+  } else if (dchKind==="ultimate") {
     const list=$("dchList");
-    list.innerHTML=unlocked ? '<b>ULTIMATE DÉCHARGE RUN</b><small>Puissance de 1 à 20 · 0 désactive le zombie</small>'+DCH.ZT.map(t=>'<label class="ud-row">'+t.name+'<input type="range" min="0" max="20" data-z="'+t.id+'" value="'+(ultimateDraft[t.id]||0)+'"><output>'+(ultimateDraft[t.id]||0)+'</output></label>').join("") : "<b>🔒 Termine Cauchemar et le niveau 5 en Extra.</b>";
-    list.oninput=e=>{if(!e.target.dataset.z)return;ultimateDraft[e.target.dataset.z]=+e.target.value;e.target.nextElementSibling.value=e.target.value;$("dchChoose").disabled=!lead||!DCH.roster(ultimateDraft);};
+    list.innerHTML=unlocked ? '<b>ULTIMATE DÉCHARGE RUN</b><button class="ud-row" data-terrain="1">Terrain · '+(ultimateCity?'Ville — Apocalypse':'Cercle')+' ↔</button><small>Puissance de 1 à 20 · 0 désactive le zombie</small>'+DCH.ZT.filter(t=>ultimateCity||!t.city).map(t=>'<label class="ud-row">'+t.name+'<input type="range" min="0" max="20" data-z="'+t.id+'" value="'+(ultimateDraft[t.id]||0)+'"><output>'+(ultimateDraft[t.id]||0)+'</output></label>').join("") : "<b>🔒 Termine Cauchemar et le niveau 5 en Extra.</b>";
+    list.oninput=e=>{if(!e.target.dataset.z)return;ultimateDraft[e.target.dataset.z]=+e.target.value;e.target.nextElementSibling.value=e.target.value;$("dchChoose").disabled=!lead||!DCH.roster(ultimateDraft,ultimateCity);};
   } else if (dchKind === "lvl") {
     $("dchList").innerHTML = DCH.LEVELS.map(L => {
       const ok = L.n <= done + 1, fin = L.n <= done, best = me.best?.[L.n] || 0, sel = dchPick === L.n, rews = L.n === 5 ? DCH.REWARDS : L.n === 6 ? DCH.NIGHTMARE_REWARDS : null;
@@ -890,11 +897,11 @@ function renderDch() {
       <p>Les vagues ne s'arrêtent jamais (avec une pause entre chacune) : survis le plus longtemps possible. L'établi monte jusqu'au niveau 5, tu peux agrandir le cercle deux fois, et le Démonteur revient toutes les 5 vagues — à plusieurs, plus tard.</p>
       ${infOk ? `<div class="di-best"><div><span>Ton record</span><b>${fxn(me.best?.[xi ? "xinf" : "inf"])}</b></div><div><span>Vagues terminées</span><b>${(xi ? me.xinfWave : me.infWave) || 0}</b></div></div>` : `<div class="di-lock">🔒 Termine le niveau ${DCH.INF_UNLOCK} ${xi ? "en Extra " : ""}pour débloquer le mode Infini</div>`}</div>`;
   }
-  const tabs = dchKind==="ultimate" ? [["ultimate","Ultimate"]] : xi ? [["xinf","Infini Extra"]] : dchKind === "inf" ? [["inf", "Infini"]] : dchKind === "mut" ? [["m" + (M?.wk ?? 0), "Cette semaine"]] : dchKind === "extra" ? DCH.LEVELS.map(L => ["x" + L.n, L.n >= 6 ? "X-Cauch." : "Extra " + L.n]) : dchKind === "meta" ? [] : DCH.LEVELS.map(L => [String(L.n), L.n >= 6 ? "Cauch." : "Niv. " + L.n]);
+  const tabs = dchKind==="city" ? [["city","Apocalypse"]] : dchKind==="ultimate" ? [[dchKey(),"Ultimate"]] : xi ? [["xinf","Infini Extra"]] : dchKind === "inf" ? [["inf", "Infini"]] : dchKind === "mut" ? [["m" + (M?.wk ?? 0), "Cette semaine"]] : dchKind === "extra" ? DCH.LEVELS.map(L => ["x" + L.n, L.n >= 6 ? "X-Cauch." : "Extra " + L.n]) : dchKind === "meta" ? [] : DCH.LEVELS.map(L => [String(L.n), L.n >= 6 ? "Cauch." : "Niv. " + L.n]);
   if (tabs.length && !tabs.some(([k]) => k === dchLbTab)) dchLbTab = tabs[0][0];
   $("dchLbTabs").innerHTML = tabs.map(([k, n]) => `<button data-lb="${k}" class="${dchLbTab === k ? "on" : ""}">${n}</button>`).join("");
-  const rows = dchKind === "meta" ? [] : [{ ...net.me, dch: me, me: true }, ...(friendsData.friends || [])].map(p => ({ p, s: p.dch?.best?.[dchLbTab] || 0, w: (xi ? p.dch?.xinfWave : p.dch?.infWave) || 0 })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 12);
-  $("dchLb").innerHTML = dchKind === "meta" ? `<div class="muted lb-empty">Les améliorations de l'Atelier valent pour toutes tes parties de Décharge (niveaux, Extra, mutation, Infini).</div>` : rows.length ? rows.map((x, i) => `<div class="lb-row ${x.p.me ? "me" : ""}"><span class="lb-rank">${i + 1}</span>${pfpHtml(x.p, 34)}<div class="lb-name"><b>${pesc(x.p.name)}</b>${tagHtml(x.p.tag, true)}</div><div class="lb-score"><b>${fxn(x.s)}</b>${xi || dchLbTab === "inf" ? `<small>vague ${x.w}</small>` : ""}</div></div>`).join("")
+  const rows = dchKind === "meta" ? [] : [{ ...net.me, dch: me, me: true }, ...(friendsData.friends || [])].map(p => ({ p, s: p.dch?.best?.[dchLbTab] || 0, w: p.dch?.[dchLbTab+"Wave"] || 0 })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 12);
+  $("dchLb").innerHTML = dchKind === "meta" ? `<div class="muted lb-empty">Les améliorations de l'Atelier valent pour toutes tes parties de Décharge (niveaux, Extra, mutation, Infini).</div>` : rows.length ? rows.map((x, i) => `<div class="lb-row ${x.p.me ? "me" : ""}"><span class="lb-rank">${i + 1}</span>${pfpHtml(x.p, 34)}<div class="lb-name"><b>${pesc(x.p.name)}</b>${tagHtml(x.p.tag, true)}</div><div class="lb-score"><b>${fxn(x.s)}</b>${["inf","xinf","city","ultimate","ultimateCity"].includes(dchLbTab) ? `<small>vague ${x.w}</small>` : ""}</div></div>`).join("")
     : `<div class="muted lb-empty">Personne n'a encore de score ${dchLbTab === "inf" ? "en Infini" : dchKind === "mut" ? "sur la mutation de cette semaine" : "sur ce niveau"} parmi tes amis. Sois le premier !</div>`;
   const warn = [], lvl = dchPick;
   for (const m of party?.members || []) {
@@ -903,21 +910,22 @@ function renderDch() {
     if (dchKind === "inf" && !m.dinf) warn.push(`${pesc(m.name)} n'a pas terminé le niveau ${DCH.INF_UNLOCK} : le mode Infini est impossible.`);
     if (dchKind === "lvl" && m.dlvl < lvl) warn.push(`${pesc(m.name)} est niveau ${m.dlvl} et va lancer le niveau ${lvl} (une victoire ne lui débloquera que son niveau suivant).`);
   }
-  const canPick = dchKind==="ultimate" ? unlocked && !!DCH.roster(ultimateDraft) : xi || dchKind === "inf" ? infOk && !warn.length : dchKind === "mut" ? done >= DCH.MUT_UNLOCK && !!MU : dchKind === "extra" ? !!dchPick && dchPick <= done : dchKind === "lvl" ? !!dchPick && dchPick <= done + 1 : false;
+  const canPick = dchKind==="city" || (dchKind==="ultimate" ? unlocked && !!DCH.roster(ultimateDraft,ultimateCity) : xi || dchKind === "inf" ? infOk && !warn.length : dchKind === "mut" ? done >= DCH.MUT_UNLOCK && !!MU : dchKind === "extra" ? !!dchPick && dchPick <= done : dchKind === "lvl" ? !!dchPick && dchPick <= done + 1 : false);
   $("dchWarn").innerHTML = (lead ? "" : `<div>Seul le chef du salon peut choisir le niveau.</div>`) + warn.map(w => `<div>⚠️ ${w}</div>`).join("");
   $("dchChoose").disabled = !lead || !canPick; $("dchChoose").classList.toggle("hidden", dchKind === "meta");
 }
 function renderDchOptions() {
   const me = dchMe(), my = Math.min(DCH.NLEVELS, (me.done | 0) + 1), sel = dchSel || { lvl: my }, lead = !party || party.leader === net.me?.id, M = dchMut(), MU = M && DCH.MUT_BY_ID[M.id];
-  const L = sel.inf || sel.mut ? null : DCH.LEVELS[Math.min(DCH.NLEVELS, sel.lvl || 1) - 1], key = sel.ultimate ? "ultimate" : sel.inf ? (sel.extra ? "xinf" : "inf") : sel.mut ? "m" + (M?.wk ?? 0) : (sel.extra ? "x" : "") + L.n, best = me.best?.[key] || 0;
-  const title = sel.ultimate ? "ULTIMATE DÉCHARGE RUN" : sel.inf ? (sel.extra ? "☣ INFINI EXTRA" : "♾️ INFINI") : sel.mut ? `🧬 MUTATION · ${(MU?.name || "").toUpperCase()}` : `${sel.extra ? "☣️ EXTRA · " : ""}${L.n >= 6 ? "😱 CAUCHEMAR" : `NIVEAU ${L.n} · ${L.name.toUpperCase()}`}`;
-  $("modeDesc").textContent = sel.inf ? "Mode Infini — jusqu'à ce que la horde gagne." : sel.mut ? `Mutation de la semaine — ${MU?.name || ""} · 5 vagues` : `${sel.extra ? "Extra · " : ""}${L.n >= 6 ? "Cauchemar" : `Niveau ${L.n} — ${L.name}`} · 5 vagues`;
-  const info = sel.inf ? `Record : ${fxn(me.best?.[key])} · ${(sel.extra ? me.xinfWave : me.infWave) || 0} vague${((sel.extra ? me.xinfWave : me.infWave) || 0) > 1 ? "s" : ""}`
+  const L = sel.inf || sel.mut ? null : DCH.LEVELS[Math.min(DCH.NLEVELS, sel.lvl || 1) - 1], key = sel.city ? (sel.ultimate?"ultimateCity":"city") : sel.ultimate ? "ultimate" : sel.inf ? (sel.extra ? "xinf" : "inf") : sel.mut ? "m" + (M?.wk ?? 0) : (sel.extra ? "x" : "") + L.n, best = me.best?.[key] || 0;
+  const title = sel.city ? (sel.ultimate?"ULTIMATE · VILLE":"APOCALYPSE") : sel.ultimate ? "ULTIMATE DÉCHARGE RUN" : sel.inf ? (sel.extra ? "☣ INFINI EXTRA" : "♾️ INFINI") : sel.mut ? `🧬 MUTATION · ${(MU?.name || "").toUpperCase()}` : `${sel.extra ? "☣️ EXTRA · " : ""}${L.n >= 6 ? "😱 CAUCHEMAR" : `NIVEAU ${L.n} · ${L.name.toUpperCase()}`}`;
+  const waves=me[key+"Wave"]||0;
+  $("modeDesc").textContent = sel.city ? "Survie urbaine · Fouille, répare et défends le quartier." : sel.inf ? "Mode Infini — jusqu'à ce que la horde gagne." : sel.mut ? `Mutation de la semaine — ${MU?.name || ""} · 5 vagues` : `${sel.extra ? "Extra · " : ""}${L.n >= 6 ? "Cauchemar" : `Niveau ${L.n} — ${L.name}`} · 5 vagues`;
+  const info = sel.inf ? `Record · ${fxn(me.best?.[key])} · ${waves} vague${waves>1?"s":""}`
     : sel.mut ? `${best ? `Record ${fxn(best)}` : "Pas encore de record cette semaine"} · ${M?.won ? "XP déjà gagnée cette semaine" : `+${fxn(DCH.MUT_XP)} XP à la 1re victoire`}`
     : sel.extra ? `${best ? `Record ${fxn(best)}` : "Pas encore de record"} · ${(me.xdone || []).includes(L.n) ? "terminé" : `+${fxn(Math.round(L.xp * DCH.EXTRA_XP))} XP à la 1re victoire`}`
     : `${best ? `Record ${fxn(best)}` : "Pas encore de record"}${L.n > (me.done | 0) ? ` · +${fxn(L.xp)} XP à la 1re victoire` : " · terminé"}`;
   const warn = !sel.inf && !sel.mut && !sel.extra && sel.lvl > my ? `<div class="dch-optwarn">⚠️ Tu es niveau ${my} et tu vas lancer le niveau ${sel.lvl}. Une victoire ne débloquera que ton niveau ${Math.min(DCH.NLEVELS, my + 1)}.</div>`
-    : sel.inf && (me.done | 0) < DCH.INF_UNLOCK ? `<div class="dch-optwarn">⚠️ Tu n'as pas terminé le niveau ${DCH.INF_UNLOCK} : impossible de jouer en Infini.</div>`
+    : sel.inf && !sel.city && (me.done | 0) < DCH.INF_UNLOCK ? `<div class="dch-optwarn">⚠️ Tu n'as pas terminé le niveau ${DCH.INF_UNLOCK} : impossible de jouer en Infini.</div>`
     : sel.mut && (me.done | 0) < DCH.MUT_UNLOCK ? `<div class="dch-optwarn">⚠️ Termine le niveau ${DCH.MUT_UNLOCK} pour jouer la mutation.</div>`
     : sel.extra && L.n > (me.done | 0) ? `<div class="dch-optwarn">⚠️ Le niveau ${L.n} n'est pas terminé : sa version Extra est verrouillée.</div>` : "";
   $("dchOptions").innerHTML = `<div class="section-label">DÉCHARGE</div><div class="dch-opt"><b>${title}</b><span>${info}</span></div>${warn}${lead ? `<button class="btn small ghost dch-change" id="dchChange">CHANGER DE NIVEAU ▸</button>` : `<div class="muted pg-note">Le chef du salon choisit le niveau.</div>`}`;
@@ -934,6 +942,7 @@ $("dchKind").onclick = e => {
   dchLbTab = dchKey(); audio.play("click"); renderDch();
 };
 $("dchList").onclick = e => {
+  if(e.target.closest("[data-terrain]")){ultimateCity=!ultimateCity;dchLbTab=dchKey();renderDch();return;}
   const mt = e.target.closest("[data-meta]"); if (mt) { if (mt.disabled) { audio.play("error"); return; } audio.play("click"); net.social?.send("dch:meta", mt.dataset.meta); return; }
   const b = e.target.closest("[data-dl]"); if (!b) return; const n = +b.dataset.dl, done = dchMe().done | 0;
   if (dchKind === "extra" ? n > done : n > done + 1) { audio.play("error"); toast(dchKind === "extra" ? `Termine le niveau ${n} pour débloquer sa version Extra.` : `Termine le niveau ${n - 1} pour débloquer celui-ci.`, "info"); return; }
@@ -941,7 +950,7 @@ $("dchList").onclick = e => {
 };
 $("dchLbTabs").onclick = e => { const b = e.target.closest("[data-lb]"); if (!b) return; dchLbTab = b.dataset.lb; audio.play("click"); renderDch(); };
 $("dchChoose").onclick = () => {
-  dchSel = dchKind==="ultimate" ? {inf:true,ultimate:DCH.roster(ultimateDraft)} : dchKind === "xinf" ? { inf:true, extra:true } : dchKind === "inf" ? { inf: true } : dchKind === "mut" ? { mut: true } : dchKind === "extra" ? { lvl: dchPick, extra: true } : { lvl: dchPick };
+  dchSel = dchKind==="city" ? {inf:true,city:true} : dchKind==="ultimate" ? {inf:true,city:ultimateCity,ultimate:DCH.roster(ultimateDraft,ultimateCity)} : dchKind === "xinf" ? { inf:true, extra:true } : dchKind === "inf" ? { inf: true } : dchKind === "mut" ? { mut: true } : dchKind === "extra" ? { lvl: dchPick, extra: true } : { lvl: dchPick };
   selectedMode = "decharge"; audio.play("equip"); show("dchModal", false);
   if (party && party.leader === net.me?.id) net.social?.send("party:dsel", dchSel);
   renderMode();
@@ -980,7 +989,7 @@ async function launchParty() {
   if (!party) return;
   if (selectedMode === "decharge") { // Décharge : le serveur vérifie les niveaux débloqués, puis le chef crée la partie
     if (party.leader !== net.me?.id) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else { audio.play("error"); toast("Le chef du salon lance la partie.", "info"); } return; }
-    audio.play("play"); net.social?.send("dch:start", dchSel?.inf ? { inf: true, extra: !!dchSel.extra, ultimate:dchSel.ultimate } : dchSel?.mut ? { mut: true } : { lvl: dchSel?.lvl || DCH.levelOfAcc(net.me), extra: !!dchSel?.extra }); return;
+    audio.play("play"); net.social?.send("dch:start", dchSel?.inf ? { inf: true, extra: !!dchSel.extra, city:!!dchSel.city, ultimate:dchSel.ultimate } : dchSel?.mut ? { mut: true } : { lvl: dchSel?.lvl || DCH.levelOfAcc(net.me), extra: !!dchSel?.extra }); return;
   }
   if (selectedMode !== "playground") { // modes : le chef lance le vote
     if (party.leader !== net.me?.id) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else { audio.play("error"); toast("Le chef du salon lance la partie.", "info"); } return; }
@@ -1964,7 +1973,7 @@ function syncLobbyMembers() {
   shown.forEach((m, i) => {
     let lm = lobbyMembers.get(m.id);
     if (!lm) {
-      lm = { char: new Character(m.skin || "default"), label: document.createElement("div"), offline: null }; lm.char.blinks = true;
+      lm = { char: new Character(m.skin || "default"), label: document.createElement("div"), offline: null }; lm.char.blinks = true; lm.char.isLobbyModel=true;
       lm.label.className = "lobby-name"; $("lobbyNames").appendChild(lm.label); lobby.scene.add(lm.char.root); lobbyMembers.set(m.id, lm);
       if (m.online) lm.char.playEmote("wave");
     }
@@ -2105,9 +2114,10 @@ async function enterGame(room) {
   document.querySelector(".hud-mode").firstChild.textContent = { decharge: "DÉCHARGE ", escalade: "ESCALADE D'ARMES ", lava: "SOL DE LAVE ", "1v1": "1 VS 1 ", "2v2": "2 VS 2 ", "1v2": "1 VS 2 " }[room.state.mode] || "PLAYGROUND ";
   game.rtt = ping || 120; applyGraphics(); // niveaux détaillés (ombres, distance d'affichage…) appliqués à la carte
   { const mine = game; game.onMatchEnd = () => { if (game && game === mine) leaveGame(); }; } // fin de partie en mode : retour au salon (jamais la partie suivante)
+  game.onEncore=id=>joinGame(id);
   game.onChat = (open) => { if (open) { if (locked()) document.exitPointerLock?.(); } else if (state === "game" && !panelOpen()) lockPointer(20); syncInput(); };
   game.portraitOf = skinPortrait; // portraits des coéquipiers (HUD)
-  game.onInventory = open => { if (!open) lockPointer(20); syncInput(); };
+  game.onInventory = open => { if (!open) reclaim(); else {reclaimUntil=0;syncInput();} };
   game.onProg = p => { if (!net.me) return; Object.assign(net.me, p); renderPin(); if (panelOpen()) renderEscPass(); }; // quêtes à jour pendant la partie
   game.onUnlock = ({ news = [], prog } = {}) => {
     if (prog && net.me) {
@@ -2172,7 +2182,7 @@ const MAP_ART = { conteneur: ["📦", "#2f5f8a", "#1a2a3a"], forest: ["🌲", "#
   farm: ["🐴", "#6a8a3a", "#1e2a14"], harbor: ["⚓", "#2a6a8a", "#0e1e2a"], construction: ["🏗️", "#c8a03a", "#2a2010"],
   lune: ["🌕", "#5a5f72", "#0e1018"], train: ["🚂", "#8a5a2a", "#22160c"], plateforme: ["🛢️", "#9a4a1a", "#1c120c"] };
 let mapList = [{ id: "conteneur", name: "Conteneur", desc: "" }];
-fetch("maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) { const order = ["conteneur", "forest", "mall", "city", "village", "nuclear", "airport", "nightparking", "war", "postapo", "cemetery", "farm", "plage", "harbor", "construction", "lune", "train", "plateforme"]; mapList = l.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); renderPgOptions(); } }).catch(() => {});
+fetch("maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) { const order = ["conteneur", "forest", "mall", "city", "village", "nuclear", "airport", "nightparking", "war", "postapo", "cemetery", "farm", "plage", "casino", "funfair", "market", "tokyo", "nordik", "harbor", "construction", "lune", "train", "plateforme"]; mapList = l.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); renderPgOptions(); } }).catch(() => {});
 const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);
 // Aperçu de la carte choisie (dessin vu du dessus, teinté selon l'ambiance)
 let previewKey = "";
@@ -2276,7 +2286,9 @@ if (DEBUG) window.__dbg = { TH: THREE, animPace, settings, saveSettings, get lob
   async drone(id, variant = null) {
     const M = await loadMapData(id, variant), w = getWorld(renderer, M), sc = w.scene, half = M.half || 40;
     const cam = new THREE.PerspectiveCamera(38, 2, 0.5, 2000); cam.position.set(half * 0.95, half * 0.85, half * 0.95); cam.lookAt(0, 0, 0);
-    const fog = sc.fog; sc.fog = null; if (w.sun) { w.sun.shadow.camera.left = w.sun.shadow.camera.bottom = -half; w.sun.shadow.camera.right = w.sun.shadow.camera.top = half; w.sun.shadow.camera.far = 400; w.sun.shadow.camera.updateProjectionMatrix(); w.sun.shadow.mapSize.set(4096, 4096); w.sun.shadow.map?.dispose(); w.sun.shadow.map = null; w.sun.position.set(half * 0.6, half * 1.6, half * 0.3); w.sun.target.position.set(0, 0, 0); w.sun.target.updateMatrixWorld(); }
+    const fog = sc.fog; sc.fog = null;
+    if(id==="apocalypse"){cam.position.set(12,19,40);cam.lookAt(-6,5,-4);sc.fog=new THREE.Fog(0xa5adb0,24,104)}
+    if (w.sun) { w.sun.shadow.camera.left = w.sun.shadow.camera.bottom = -half; w.sun.shadow.camera.right = w.sun.shadow.camera.top = half; w.sun.shadow.camera.far = 400; w.sun.shadow.camera.updateProjectionMatrix(); w.sun.shadow.mapSize.set(4096, 4096); w.sun.shadow.map?.dispose(); w.sun.shadow.map = null; w.sun.position.set(half * 0.6, half * 1.6, half * 0.3); w.sun.target.position.set(0, 0, 0); w.sun.target.updateMatrixWorld(); }
     const rt = new THREE.WebGLRenderTarget(1280, 640, { samples: 4, colorSpace: THREE.SRGBColorSpace }); const old = renderer.getRenderTarget(), pr = renderer.getPixelRatio();
     renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(rt); renderer.render(sc, cam); renderer.render(sc, cam);
     const px = new Uint8Array(1280 * 640 * 4); renderer.readRenderTargetPixels(rt, 0, 0, 1280, 640, px); renderer.setRenderTarget(old); rt.dispose(); sc.fog = fog;
@@ -2311,10 +2323,16 @@ if (DEBUG) window.__dbg = { TH: THREE, animPace, settings, saveSettings, get lob
   } };
 const panelOpen = () => !$("escPanel").classList.contains("hidden");
 const locked = () => document.pointerLockElement === canvas || (DEBUG && state === "game" && !panelOpen() && !game?.invOpen);
+let reclaimUntil=0, reclaimTimer=0;
+function reclaim(){
+  reclaimUntil=performance.now()+1300;
+  lockPointer(25);syncInput();
+}
 function lockPointer(retry = 0) {
+  clearTimeout(reclaimTimer);
   if (state !== "game" || locked() || panelOpen() || settingsOpen() || modsOpen() || game?.invOpen || game?.chat?.isOpen || !document.hasFocus()) return;
   // le navigateur refuse la capture pendant ~1 s après Échap : on réessaie très souvent (dans la fenêtre d'activation du clic/touche)
-  const fail = () => { if (retry > 0) setTimeout(() => lockPointer(retry - 1), 55); };
+  const fail = () => { if (retry > 0) reclaimTimer=setTimeout(() => lockPointer(retry - 1), 50); else {reclaimUntil=0;syncInput();} };
   try {
     const p = canvas.requestPointerLock({ unadjustedMovement: true });
     p?.catch?.(() => { try { const q = canvas.requestPointerLock(); q?.catch?.(fail); } catch { fail(); } });
@@ -2322,14 +2340,23 @@ function lockPointer(retry = 0) {
 }
 function syncInput() {
   const keys = state === "game" && !panelOpen() && !settingsOpen() && !modsOpen() && !game?.chat?.isOpen && (DEBUG || document.hasFocus());
-  game?.setInput(keys, keys && locked() && !game?.invOpen);
+  const pending=keys && !game?.invOpen && performance.now()<reclaimUntil && !locked();
+  document.body.classList.toggle("reclaim",!!pending);
+  game?.setInput(keys, keys && (locked() || pending) && !game?.invOpen);
   // Le clavier marche même sans capture : un simple clic n'importe où recapture la caméra
-  show("lockHint", keys && !locked() && !game?.invOpen && !game?.chat?.isOpen);
+  show("lockHint", keys && !pending && !locked() && !game?.invOpen && !game?.chat?.isOpen);
   document.body.classList.toggle("menu-open", state === "game" && panelOpen());
 }
 let autoOpenedAt = 0;
 document.addEventListener("pointerlockchange", () => {
-  if (game?.invOpen || game?.chat?.isOpen) { syncInput(); return; } // l'inventaire et le tchat libèrent la souris volontairement
+  if(document.pointerLockElement===canvas) {
+    reclaimUntil=0;
+    if(game?.invOpen || game?.chat?.isOpen || panelOpen() || settingsOpen())document.exitPointerLock();
+  }
+  if (game?.invOpen || game?.chat?.isOpen) { syncInput(); return; }
+  if(state==="game" && !locked() && (performance.now()- (game?.benchClosedAt??-5000)<350 || performance.now()<reclaimUntil)){
+    if(!panelOpen())lockPointer(25);syncInput();return;
+  } // l'inventaire et le tchat libèrent la souris volontairement
   if (state === "game" && !locked() && !leavingGame && !panelOpen() && !settingsOpen() && !modsOpen() && document.hasFocus()) {
     openPanel(); autoOpenedAt = performance.now(); // Échap : le menu s'ouvre tout de suite
   }
@@ -2376,7 +2403,7 @@ function closePanel(silent) {
   show("escPanel", false); if (!silent) audio.play("close");
   syncInput();
 }
-function resume() { closePanel(); lockPointer(20); }
+function resume() { closePanel(); reclaim(); }
 
 $("escPanel").addEventListener("click", e => {
   const act = e.target.closest("[data-act]")?.dataset.act; if (!act) return;
@@ -2395,14 +2422,21 @@ $("escPanel").addEventListener("click", e => {
 });
 
 let relockOnKeyup = false;
-window.addEventListener("keydown",e=>{
-  if(e.code!=="Escape" || e.repeat)return;
-  if(state==="game"&&game?.horde?.benchOpen){
-    e.preventDefault(); e.stopImmediatePropagation();
-    if(game.invUI?.replace)game.invUI.endReplace(); else {game.horde.closeBench();relockOnKeyup=true;}
-    return;
+let benchEscape=false;
+function benchKey(e){
+  if(e.code!=="Escape" && e.key!=="Escape")return;
+  if(state!=="game" || !(benchEscape || game?.horde?.benchOpen))return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if(!benchEscape && game?.horde?.benchOpen){
+    if(panelOpen())closePanel(true);
+    if(game.invUI?.replace)game.invUI.endReplace();else game.horde.closeBench();
   }
-},true);
+  benchEscape=e.type==="keydown";
+  if(!benchEscape && !game?.invOpen)reclaim();
+}
+window.addEventListener("keydown",benchKey,true);
+window.addEventListener("keyup",benchKey,true);
+window.addEventListener("blur",()=>{benchEscape=false;reclaimUntil=0;});
 document.addEventListener("keydown", e => {
   if (e.code !== "Escape" || isRebinding() || e.repeat) return;
   e.preventDefault();
@@ -2434,7 +2468,7 @@ document.addEventListener("keydown", e => {
   } else if(performance.now()-autoOpenedAt>120) openPanel();
 });
 document.addEventListener("keyup", e => {
-  if (e.code === "Escape" && relockOnKeyup) { relockOnKeyup = false; lockPointer(20); }
+  if (e.code === "Escape" && relockOnKeyup) { relockOnKeyup = false; reclaim(); }
 });
 new MutationObserver(syncInput).observe($("settings"), { attributes: true, attributeFilter: ["class"] });
 new MutationObserver(syncInput).observe($("modsScreen"), { attributes: true, attributeFilter: ["class"] });

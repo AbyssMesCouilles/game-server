@@ -65,9 +65,9 @@ test("Le coup du cavalier est différé et esquivable",()=>{
     assert.equal(hits,dodge?1:2);
   }
 });
-test("Les cinq types attirés choisissent le steak",()=>{
+test("Les cinq types attirés choisissent le steak Deluxe",()=>{
   const h=run();
-  h.lures.set("a",{hp:20,x:1,z:1});
+  h.lures.set("a",{hp:20,x:1,z:1,kind:"meatDeluxe"});
   for(const k of ["walker","starved","archer","sprinter","bullie"]){
     const z=h.spawn(k,0,{at:[0,0],side:"in"});
     h.pickTarget(z,1);

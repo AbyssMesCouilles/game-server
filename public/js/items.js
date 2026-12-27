@@ -12,6 +12,8 @@ function mats() {
   if (M) return M;
   const std = (color, rough = 0.6, metal = 0.2, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
   M = {
+    crust: std(0xbb6522, .91, 0), crumb: std(0xf3d595, .95, 0), flour: std(0xeaa958, .88, 0),
+    canvas: std(0x19645c, .88, 0), screen: std(0x355459, .18, .38),
     metal: std(0x2a2d31, 0.38, 0.75), steel: std(0x6b7078, 0.3, 0.85), poly: std(0x17191c, 0.85, 0.05), wood: std(0x6b4426, 0.7, 0.05),
     olive: std(0x4a5236, 0.8, 0.1), tan: std(0xa08a64, 0.8, 0.05), white: std(0xeeeae0, 0.9, 0), red: std(0xc62828, 0.6, 0.1),
     orange: std(0xff7a1a, 0.5, 0.1, { emissive: 0xff5a00, emissiveIntensity: 0.9 }), cyan: std(0x7ff0ff, 0.4, 0.1, { emissive: 0x00c8ff, emissiveIntensity: 1.2 }),
@@ -82,7 +84,119 @@ function ribsGeo() {
 const stickyGoo = () => DOUBLE.goo ||= new THREE.MeshStandardMaterial({ color: 0x5aff6a, roughness: 0.25, metalness: 0, emissive: 0x1a8a2a, emissiveIntensity: 0.9 });
 const sodaCan = () => DOUBLE.soda ||= new THREE.MeshStandardMaterial({ color: 0xd8282c, roughness: 0.3, metalness: 0.75 });
 const shieldGlow = () => DOUBLE.sg ||= new THREE.MeshStandardMaterial({ color: 0x3aa0ff, roughness: 0.2, metalness: 0.1, emissive: 0x1a70ff, emissiveIntensity: 1.2 });
+// Une chaise ouverte sur ses croisillons dans le décor. La même toile et
+// les mêmes pivots se replient contre le cadre une fois dans les mains.
+function gardenChair(g, m, open) {
+  const tube = (x, y, z, endY, endZ) => {
+    const dy = endY-y, dz = endZ-z;
+    const leg = part(g, "chair.tube", () => CY(.016, 1, 8), m.steel, x, y+dy/2, z+dz/2, -Math.atan2(dy, dz));
+    leg.scale.z = Math.hypot(dy,dz);
+  };
+  const depth = open ? .25 : .044, knee = open ? .45 : .615;
+  for (const s of [-1, 1]) {
+    const x = s*.242;
+    tube(x,.02,depth,knee,-depth);
+    tube(x,.02,-depth,knee,depth);
+    tube(x,knee,-depth,1,-depth-(open ? .113 : .02));
+    part(g,"chair.axle",()=>CY(.025,.055,8).rotateY(Math.PI/2),m.rubber,x,knee*.5,0);
+    for(const j of [-1,1])part(g,"chair.foot",()=>B(.046,.04,.055),m.rubber,x,.02,depth*j);
+  }
+  for (const z of [-depth,depth]) part(g,"chair.bar",()=>CY(.016,.514,8).rotateY(Math.PI/2),m.steel,0,knee,z);
+  const panel = (y,z,rx) => {
+    part(g,"chair.panel",()=>B(.461,.026,.46),m.canvas,0,y,z,rx);
+    for (const x of [-.192,-.166,.166,.192]) part(g,"chair.stripe",()=>B(.014,.028,.459),m.bone,x,y,z,rx);
+  };
+  panel(open?knee:.383,0,open?0:Math.PI/2);
+  panel(open ? .762 : .792,open ? -.315 : -.055, open ? 1.77 : 1.62);
+  if (!open) {
+    // La barre inférieure sert de poignée. L'axe de frappe local est +Z.
+    for (const o of g.children) {
+      o.position.applyAxisAngle(_chairAxis, Math.PI/2);
+      o.rotation.x += Math.PI/2;
+      o.position.z -= .14;
+    }
+    part(g,"chair.bar",()=>CY(.016,.514,8).rotateY(Math.PI/2),m.steel,0,0,0);
+  }
+  return {muzzle:[0,0,.86]};
+}
+const _chairAxis = new THREE.Vector3(1,0,0);
+
+// Un seul maillage par stade, partagé entre tous les joueurs. Quand la
+// baguette casse, les entailles restantes gardent leur taille et leur place.
+function baguette(g,m,uses) {
+  const length = .17*uses, whole = uses===5;
+  part(g,"bread.base",()=>new THREE.SphereGeometry(.056,10,7).scale(1,.89,1.62),m.crust,0,0,-.077);
+  const loaf=part(g,"bread.loaf",()=>CY(.056,1,12),m.crust,0,0,(length-.08)/2);
+  loaf.scale.set(1,.89,length+.08);
+  for (let i=0;i<uses;i++) {
+    const cut = part(g,"bread.score",()=>new THREE.SphereGeometry(1,8,5).scale(.046,.012,.024).rotateY(.64),m.flour,0,.043,.073+i*.17);
+    part(g,"bread.slit",()=>new THREE.SphereGeometry(1,8,5).scale(.039,.008,.008).rotateY(.64),m.crumb,0,.05,cut.position.z);
+  }
+  if(whole)part(g,"bread.end",()=>new THREE.SphereGeometry(.056,10,7).scale(1,.89,1.46),m.crust,0,0,length);
+  else {
+    part(g,"bread.break",()=>CY(.05,.018,9).scale(1,.87,1),m.crumb,0,0,length);
+    for(const s of [-1,1]) part(g,"bread.chip",()=>new THREE.IcosahedronGeometry(.018),m.crumb,s*.022,-s*.014,length+.01);
+  }
+  return {muzzle:[0,0,length]};
+}
 const BUILDERS = {
+  dragon(g,m){
+    const d=BUILDERS.shotgun(g,m);
+    for(let i=0;i<6;i++)part(g,"dragon.fin",()=>CY(.025,.018,8),i%2?m.red:m.gold,0,.075,.47+i*.033);
+    return d;
+  },
+  drumshot(g,m){
+    const d=BUILDERS.autoshotgun(g,m);
+    g.getObjectByName("mag").scale.setScalar(1.36);
+    part(g,"dr.feed",()=>B(.076,.044,.27),m.olive,0,.08,.17);
+    return d;
+  },
+  elephant(g,m){
+    const d=BUILDERS.shotgun(g,m);
+    for(const side of [-1,1])part(g,"ele.tube",()=>CY(.026,.62,12),m.steel,side*.026,.075,.46);
+    part(g,"ele.band",()=>B(.108,.054,.035),m.gold,0,.075,.27);
+    d.muzzle[2]=.78;return d;
+  },
+  ducks(g,m){
+    part(g,"duck.grip",()=>B(.04,.12,.048),m.poly,0,-.025,0,-.22);
+    part(g,"duck.tube",()=>CY(.09,.5,12),m.beak,0,.09,.21);
+    part(g,"duck.head",()=>new THREE.SphereGeometry(.076,12,8),m.gold,0,.11,.49);
+    part(g,"duck.bill",()=>B(.09,.016,.08),m.red,0,.1,.565);
+    for(const side of [-1,1])part(g,"duck.eye",()=>new THREE.SphereGeometry(.012,6,4),m.poly,side*.05,.125,.54);
+    return {muzzle:[0,.11,.6],fore:.25};
+  },
+  breadstick(g,m){
+    return baguette(g,m,5);
+  },
+  chair(g,m){
+    return gardenChair(g,m,false);
+  },
+  crt(g,m){
+    part(g,"crt.case",()=>B(.52,.38,.37),m.poly,0,.03,.2);
+    part(g,"crt.frame",()=>B(.425,.336,.032),m.metal,-.024,.03,.387);
+    part(g,"crt.screen",()=>new THREE.SphereGeometry(.219,14,12).scale(1,.76,.31),m.screen,-.024,.03,.38);
+    for(let i=0;i<2;i++)part(g,"crt.btn",()=>CY(.02,.03),m.metal,.218,i*.06,.4);
+    for(let i=0;i<8;i++)part(g,"crt.vent",()=>B(.048,.005,.018),m.steel,.218,-.126+i*.01,.384);
+    part(g,"crt.antenna",()=>B(.095,.036,.073),m.metal,0,.234,.2);
+    for(const s of [-1,1]){
+      part(g,"crt.antennaRod",()=>CY(.004,.225,6),m.steel,s*.073,.326,.2,-Math.PI/2).rotateY(s*.62);
+      part(g,"crt.foot",()=>B(.064,.03,.22),m.rubber,s*.17,-.174,.2);
+    }
+    return {muzzle:[0,.03,.42]};
+  },
+  extinguisher(g,m){
+    part(g,"ext.bottle",()=>CY(.098,.43,12),m.red,0,-.14,.19);
+    part(g,"ext.tag",()=>CY(.099,.14,12),m.bone,0,-.14,.18);
+    part(g,"ext.tube",()=>CY(.028,.48,8),m.poly,0,0,.2);
+    part(g,"ext.jet",()=>CY(.04,.16,10,.084),m.rubber,0,0,.51);
+    part(g,"ext.neck",()=>CY(.04,.082,10),m.gold,0,-.14,.423);
+    part(g,"ext.bridge",()=>B(.047,.16,.042),m.steel,0,-.074,.436);
+    part(g,"ext.pressure",()=>CY(.029,.022,10).rotateY(Math.PI/2),m.bone,.031,-.07,.432);
+    part(g,"ext.grip",()=>B(.035,.09,.03),m.rubber,0,-.04,0);
+    return {muzzle:[0,0,.59],fore:.26};
+  },
+  meatDeluxe(g,m){const d=BUILDERS.meat(g,m);part(g,"meat.ring",()=>CY(.06,.05),m.gold,0,0,.05);return d},
+  meatBomb(g,m){const d=BUILDERS.meat(g,m);part(g,"meat.cap",()=>B(.08,.058,.07),m.poly,0,.058,.03);part(g,"meat.led",()=>B(.02,.016,.023),m.red,0,.093,.03);return d},
   chainsaw(g, m) { // corps orange, guide et chaîne
     part(g, "cs.body", () => B(0.13, 0.15, 0.3), m.orange, 0, 0, -0.02); part(g, "cs.cover", () => B(0.135, 0.05, 0.22), m.poly, 0, 0.09, -0.04);
     part(g, "cs.handle", () => B(0.03, 0.03, 0.2), m.rubber, 0, 0.15, 0.0); part(g, "cs.hpost", () => B(0.03, 0.09, 0.03), m.rubber, 0, 0.11, 0.09);
@@ -539,6 +653,19 @@ function gen(g, m, id, o) {
 function addMods(g, data, mods, m) {
   const mz = data.muzzle ? new THREE.Vector3(...data.muzzle) : null;
   const top = data.top ? new THREE.Vector3(...data.top) : null, under = data.under ? new THREE.Vector3(...data.under) : null;
+  // Raccourcir l'avant avant de poser les accessoires de bouche. Le point
+  // de départ des tirs et l’appui de la main suivent le nouveau canon.
+  if (mz && mods?.includes("shortbarrel")) {
+    const pivot=mz.z*.42, shorten=z=>z>pivot ? pivot+(z-pivot)*.72 : z;
+    for(const o of g.children){
+      if(o.position.z<=pivot || o.name==="mag")continue;
+      o.position.z=shorten(o.position.z);o.scale.z*=.72;
+    }
+    mz.z=shorten(mz.z);
+    if(under)under.z=shorten(under.z);
+    if(data.fore!=null)data.fore=shorten(data.fore);
+    part(g,"mod.sb",()=>CY(.022,.028,10),m.gold,mz.x,mz.y,mz.z-.014);
+  }
   for (const id of mods || []) {
     if (id === "silencer" && mz) { part(g, "mod.sil", () => CY(0.019, 0.16, 12), m.metal, mz.x, mz.y, mz.z + 0.08); mz.z += 0.16; }
     if (id === "compensator" && mz) { part(g, "mod.comp", () => CY(0.017, 0.05, 8), m.steel, mz.x, mz.y, mz.z + 0.025); mz.z += 0.05; }
@@ -546,7 +673,6 @@ function addMods(g, data, mods, m) {
     if (id === "flashhider" && mz) { part(g, "mod.fh", () => CY(0.016, 0.06, 6, 0.022), m.metal, mz.x, mz.y, mz.z + 0.03); mz.z += 0.06; }
     if (id === "heavybarrel" && mz) part(g, "mod.hb", () => CY(0.02, 0.2, 10), m.metal, mz.x, mz.y, mz.z - 0.12);
     if (id === "floating" && mz) part(g, "mod.fl", () => CY(0.017, 0.14, 6), m.steel, mz.x, mz.y, mz.z - 0.1);
-    if (id === "shortbarrel" && mz) part(g, "mod.sb", () => CY(0.02, 0.03, 10), m.gold, mz.x, mz.y, mz.z - 0.02);
     if (id === "reddot" && top) { part(g, "mod.rd", () => B(0.03, 0.03, 0.045), m.poly, top.x, top.y + 0.015, top.z); part(g, "mod.rdd", () => B(0.006, 0.006, 0.002), m.glowRed, top.x, top.y + 0.02, top.z - 0.023); }
     if (id === "holo" && top) part(g, "mod.holo", () => B(0.035, 0.035, 0.06), m.poly, top.x, top.y + 0.01, top.z);
     if (id === "scope4" && top) part(g, "mod.s4", () => CY(0.026, 0.3, 14), m.poly, top.x, top.y + 0.01, top.z);
@@ -554,6 +680,28 @@ function addMods(g, data, mods, m) {
     if (id === "zoom15" && top) part(g, "mod.z15", () => CY(0.016, 0.07, 10), m.steel, top.x, top.y + 0.01, top.z - 0.2);
     if (id === "vgrip" && under) part(g, "mod.vg", () => B(0.025, 0.08, 0.03), m.poly, under.x, under.y - 0.045, under.z);
     if (id === "bipod" && under) { part(g, "mod.bpL", () => B(0.01, 0.01, 0.2), m.steel, 0.025, under.y - 0.01, under.z + 0.08); part(g, "mod.bpR", () => B(0.01, 0.01, 0.2), m.steel, -0.025, under.y - 0.01, under.z + 0.08); }
+    if(id==="drum"){
+      const previous=g.getObjectByName("mag");
+      const z=previous?.position.z ?? .095;
+      if(previous)g.remove(previous);
+      part(g,"mod.feed",()=>B(.047,.059,.036),m.steel,0,-.016,z);
+      const mag=part(g,"mod.drum",()=>CY(.081,.1,16).rotateY(Math.PI/2),m.metal,0,-.082,z,0,"mag");
+      if(previous?.scale.x>1)mag.scale.setScalar(1.35);
+    }
+    if(id==="apRounds")part(g,"mod.ap",()=>B(.058,.025,.052),m.gold,0,-.042,.08);
+    if(id==="folding"){
+      const stock=g.getObjectByName("stock");
+      let z=-.113;
+      if(stock){
+        if(!stock.geometry.boundingBox)stock.geometry.computeBoundingBox();
+        const half=stock.geometry.boundingBox.max.z;
+        z=stock.position.z+half;
+        stock.rotation.y=1.1;
+        stock.position.x=-Math.sin(stock.rotation.y)*half;
+        stock.position.z=z-Math.cos(stock.rotation.y)*half;
+      }
+      part(g,"mod.hinge",()=>B(.066,.06,.046),m.steel,0,.02,z);
+    }
     if (id === "extmag") { const mg = g.getObjectByName("mag"); if (mg) { mg.scale.y = 1.5; mg.position.y -= 0.025; } }
     if (id === "fastmag") { const mg = g.getObjectByName("mag"); if (mg) { const c = mg.clone(); c.name = ""; c.position.x += 0.04; g.add(c); } }
     if (id === "lighttrigger") part(g, "mod.lt", () => B(0.006, 0.02, 0.012), m.gold, 0, 0.02, 0.035);
@@ -573,7 +721,7 @@ const bakeCache = new Map();
 /** Fusionne les pièces fixes d'une arme par matière : ~10 meshes → 2 à 4 (beaucoup moins d'appels de dessin). */
 function bake(g, key) {
   let baked = bakeCache.get(key);
-  const fixed = g.children.filter(o => o.isMesh && !ANIMATED.has(o.name));
+  const fixed = g.children.filter(o => o.isMesh && o.visible && !ANIMATED.has(o.name));
   if (!baked) {
     const byMat = new Map();
     for (const o of fixed) {
@@ -695,6 +843,30 @@ export function makeItem(kind, mods = [], coat = null) {
     mag: g.getObjectByName("mag") || null, pump: g.getObjectByName("pump") || null, bolt: g.getObjectByName("bolt") || null, payload: g.getObjectByName("payload") || null, liquid: g.getObjectByName("liquid") || null,
   };
   for (const k of ["mag", "pump", "bolt", "payload"]) { const o = g.userData[k]; if (o) o.userData.home = o.position.clone(); }
+  if (kind === "breadstick") {
+    let last = 5;
+    const mesh = g.children[0];
+    const whole = mesh.geometry;
+    g.userData.wear = n => {
+      if(!Number.isInteger(n) || n===last || n<1 || n>5)return;
+      last=n;
+      const key="breadstick.cut."+n;
+      if(n<5 && !bakeCache.has(key)){
+        const slice=new THREE.Group();
+        baguette(slice,m,n);bake(slice,key);
+      }
+      mesh.geometry=n===5 ? whole : bakeCache.get(key)[0].geo;
+      g.userData.muzzle.z=.17*n;
+    };
+  }
+  return g;
+}
+
+/** Les modèles déployés sont distincts de la version tenue en main. */
+export function makeFixtureItem(kind){
+  if (kind !== "chair") return makeItem(kind);
+  const g = new THREE.Group();
+  gardenChair(g,mats(),true); bake(g,"chair.open");
   return g;
 }
 
@@ -718,6 +890,6 @@ export function itemIcon(kind) {
     smoke: "💨", shock: "🌀", shield_small: "🧪", shield_big: "🫙", vest: "🦺", alcohol: "🍾", apple: "🍎", coffee: "☕",
     energybar: "🍫", medspray: "🧴", regenpatch: "💚", adrenaline: "💉", superadrenaline: "⚡",
     chainsaw: "🪚", umbrella: "☂️", boomerang: "🪃", harpoon: "🔱", sticky: "🟢", healnade: "💚", deploy_shield: "🛡️", sensor: "📡", soda: "🥤",
-    meat: "🍖", steroids: "💪", c4: "🧨", zbow: "🏹", turret: '<svg viewBox="0 0 40 28"><path d="M9 5h19v7H9zM28 7h10v3H28zM16 12h4v6h-4zM17 17l-10 10h4l7-7 7 7h4l-10-10z" fill="currentColor"/></svg>', zombifier: '<svg viewBox="0 0 64 24"><path d="M2 8h44l6-4h8v16h-8l-6-4H30v6h-5v-6H16v6h-5v-6H2z" fill="#7aff3a"/><circle cx="54" cy="12" r="3" fill="#1a1a1a"/></svg>' };
+    dragon:"🐉",drumshot:SVG.shotgun,elephant:SVG.sniper,ducks:"🦆",breadstick:"🥖",chair:"🪑",crt:"📺",extinguisher:"🧯",meatDeluxe:"🥩",meatBomb:"💣",meat: "🍖", steroids: "💪", c4: "🧨", zbow: "🏹", turret: '<svg viewBox="0 0 40 28"><path d="M9 5h19v7H9zM28 7h10v3H28zM16 12h4v6h-4zM17 17l-10 10h4l7-7 7 7h4l-10-10z" fill="currentColor"/></svg>', zombifier: '<svg viewBox="0 0 64 24"><path d="M2 8h44l6-4h8v16h-8l-6-4H30v6h-5v-6H16v6h-5v-6H2z" fill="#7aff3a"/><circle cx="54" cy="12" r="3" fill="#1a1a1a"/></svg>' };
   return map[kind] || "·";
 }

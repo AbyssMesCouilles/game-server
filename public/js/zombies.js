@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import D from "../../shared/decharge.js";
 
-export const ST = { RISE: 0, WALK: 1, RUN: 2, ATTACK: 3, EAT: 4, BREAK: 5, DRAW: 6, WINDUP: 7, CHARGE: 8, STUN: 9, KNOCK: 10, ROAR: 11, STOMP: 12, IDLE: 13, DEAD: 14 };
+export const ST = { RISE: 0, WALK: 1, RUN: 2, ATTACK: 3, EAT: 4, BREAK: 5, DRAW: 6, WINDUP: 7, CHARGE: 8, STUN: 9, KNOCK: 10, ROAR: 11, STOMP: 12, IDLE: 13, DEAD: 14, THROW:15, BURROW:16, FLY:17, PERCH:18, POUNCE:19, LAND:20 };
 export const LB = { ll: 1, lr: 2, al: 4, ar: 8 };
 export const ZONES = ["hd", "tr", "al", "ar", "ll", "lr"];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
@@ -53,8 +53,8 @@ class Builder {
       else for (let i = 0; i < P.count; i++) indices.push(base + i);
       for (let i = 0; i < P.count; i++) {
         pos.push(P.getX(i) - o[0], P.getY(i) - o[1], P.getZ(i) - o[2]); nor.push(N.getX(i), N.getY(i), N.getZ(i));
-        const k = glow ? 1 : 1 - r() * p.jit; col.push(p.color.r * k, p.color.g * k, p.color.b * k);
-        if (skinned) { si.push(bi, 0, 0, 0); sw.push(1, 0, 0, 0); }
+        const k = glow ? 1 : (p.tones?.[i]??1) - r() * p.jit; col.push(p.color.r * k, p.color.g * k, p.color.b * k);
+        if (skinned) { const mix=p.blend?p.weights[i]:0;si.push(bi,mix?this.idx[p.blend]:0,0,0);sw.push(1-mix,mix,0,0); }
       }
     }
     const geo = new THREE.BufferGeometry();
@@ -67,7 +67,11 @@ class Builder {
 
 // ---------- squelettes ----------
 /** Humanoïde : P = proportions. Les moignons (st*) sont des os cachés qui apparaissent quand un membre est arraché. */
-function humanRig(P) {
+import CITY from "../../shared/apocalypse.js";
+import {anatomy} from "./infected.js";
+import {dressCity} from "./cityCast.js";
+import {lockToPole, playDrum, raiseHorn} from "./poleGrip.js";
+function humanRig(P,urban) {
   const s = P.s;
   return [
     ["root", null, 0, 0, 0], ["hips", "root", 0, P.hip * s, 0], ["spine", "hips", 0, 0.13 * s, 0], ["chest", "spine", 0, 0.25 * s, 0],
@@ -76,6 +80,11 @@ function humanRig(P) {
     ["armR", "chest", -P.sh * s, 0.2 * s, 0], ["foreR", "armR", 0, -P.up * s, 0], ["handR", "foreR", 0, -P.fore * s, 0],
     ["thighL", "hips", P.hx * s, -0.05 * s, 0], ["shinL", "thighL", 0, -P.th * s, 0], ["footL", "shinL", 0, -P.sn * s, 0],
     ["thighR", "hips", -P.hx * s, -0.05 * s, 0], ["shinR", "thighR", 0, -P.th * s, 0], ["footR", "shinR", 0, -P.sn * s, 0],
+    ...(urban?[["gaze","head",0,.132*s,.126*s], ...["L","R"].flatMap((a,i)=>{
+      const x=i?-s:s;
+      return [["brow"+a,"head",.054*x,.161*s,.122*s],
+        ["knuckles"+a,"hand"+a,0,-.066*s,.004*s]];
+    })]:[]),
     ["stAL", "chest", P.sh * s, 0.2 * s, 0], ["stAR", "chest", -P.sh * s, 0.2 * s, 0], ["stLL", "hips", P.hx * s, -0.05 * s, 0], ["stLR", "hips", -P.hx * s, -0.05 * s, 0], ["stNeck", "chest", 0, P.neckY * s, P.neckZ * s],
   ];
 }
@@ -371,8 +380,12 @@ const VARIANTS = { walker: 4, starved: 2, sprinter: 2, bullie: 2, archer: 2, bos
 export function getKit(type, v = 0) {
   v = v % (VARIANTS[type] || 1); const key = type + v;
   if (kits.has(key)) return kits.get(key);
-  const human = type !== "pig" && type !== "rider" && type !== "dog", rig = human ? humanRig(PROPS[type]) : type === "dog" ? DOG_RIG : PIG_RIG, b = new Builder(rig, hash(key) + 3);
-  if (human) dressHuman(b, type, v); else if (type === "dog") dressDog(b, v); else dressPig(b);
+  const urban=CITY.byId[type], base=urban?.model||type;
+  const human = type !== "pig" && type !== "rider" && type !== "dog", rig = human ? humanRig(PROPS[base],urban) : type === "dog" ? DOG_RIG : PIG_RIG, b = new Builder(rig, hash(key) + 3);
+  if (human) {
+    if(urban){anatomy(b,type,PROPS[base]);dressCity(b,type,PROPS[base].s)}
+    else dressHuman(b,base,v);
+  } else if (type === "dog") dressDog(b, v); else dressPig(b);
   if(type==="rider"){
     b.add("box",[.44,.14,.42],"body","#492837",[0,.29,-.08]);
     b.add("box",[.36,.43,.23],"body","#793037",[0,.58,-.08],[.18,0,0]);
@@ -388,12 +401,18 @@ export function getKit(type, v = 0) {
   const gibRoots = human ? { head: "head", armL: "armL", armR: "armR", legL: "thighL", legR: "thighR", upper: "spine", foreL: "foreL", foreR: "foreR" } : { head: "head", legFL: "legFL", legBR: "legBR", body: "body" };
   const gibs = {};
   for (const [k, bone] of Object.entries(gibRoots)) gibs[k] = { geo: b.geometry({ bones: b.subtree(bone), origin: bone, skinned: false }), bone };
-  const kit = { type, rig, geo: b.geometry(), eyes: b.geometry({ glow: true }), gibs, mat, eyeMat: em, human, P: PROPS[type] || { s: 1, hip: 0.6 }, pose: human ? poseHuman : type === "dog" ? poseDog : posePig };
+  const kit = { type, rig, geo: b.geometry(), eyes: b.geometry({ glow: true }), gibs, mat, eyeMat: em, human, P: PROPS[base] || { s: 1, hip: 0.6 }, pose: human ? poseHuman : type === "dog" ? poseDog : posePig };
   for (const p of b.parts) p.g.dispose();
   kits.set(key, kit); return kit;
 }
 /** Préparation (pendant le chargement) : toutes les géométries sont construites d'avance → pas de saccade à la 1re vague. */
-export function prewarmKits(extra) { for (const [t, n] of Object.entries(VARIANTS)) { if (!extra && (EXTRA_HUMAN.has(t) || t === "dog")) continue; for (let v = 0; v < n; v++) getKit(t, v); } } // les zombies Extra seulement s'ils peuvent venir
+export function prewarmKits(extra, city = false) {
+  for (const [type, count] of Object.entries(VARIANTS)) {
+    if (!extra && (EXTRA_HUMAN.has(type) || type === "dog")) continue;
+    for (let v = 0; v < count; v++) getKit(type, v);
+  }
+  if (city) return CITY.types.map(({id}) => getKit(id));
+}
 
 // =====================================================================
 //  Un zombie
@@ -498,12 +517,15 @@ function set(B, name, x = 0, y = 0, z = 0) { const b = B[name]; if (b) b.rotatio
 /** Pose d'un humanoïde. t = temps, A = { phase, speed, st, k (avancée d'une action), seed, lost, crawl, flinch… } */
 export function poseHuman(m, A, dt) {
   m.skeleton.dirty = true;
-  const B = m.bones, P = m.kit.P, s = P.s, type = m.type, st = A.st, w = A.seed, lost = m.lost;
+  const B = m.bones, P = m.kit.P, s = P.s, type = CITY.byId[m.type]?.model||m.type, st = A.st, w = A.seed, lost = m.lost;
   const crawl = (lost & (LB.ll | LB.lr)) === (LB.ll | LB.lr), limp = !crawl && (lost & (LB.ll | LB.lr)), armlessL = lost & LB.al, armlessR = lost & LB.ar;
   const t = A.t, sin = Math.sin, cos = Math.cos;
   let hipY = P.hip * s, hipX = 0, hipZ = 0, spineX = 0.18, spineZ = 0, chestY = 0, hipYaw = 0, headX = 0.1, headZ = 0, jaw = 0.12 + 0.1 * Math.max(0, sin(t * 1.7 + w * 5));
   let aL = [-0.2, 0, 0.1], aR = [-0.2, 0, -0.1], fL = [-0.2, 0, 0], fR = [-0.2, 0, 0], tL = [0, 0, 0], tR = [0, 0, 0], sL = [0, 0, 0], sR = [0, 0, 0], ftL = [0, 0, 0], ftR = [0, 0, 0], hips = [0, 0, 0];
   const spd = A.speed;
+  const hit = A.atkT >= 0 && A.atkT < A.atkDur;
+  const normal = B.browL && !hit && !crawl && !limp &&
+    (st === ST.IDLE || st === ST.WALK || st === ST.RUN || st === ST.CHARGE);
   if (st === ST.RISE) { // sort de terre : bras tendus vers le ciel qui griffent
     const k = A.k; spineX = 0.5 - k * 0.3; headX = -0.4 + k * 0.4; jaw = 0.4;
     aL = [-2.7 + sin(t * 7) * 0.4, 0, 0.2]; aR = [-2.5 + sin(t * 7 + 2) * 0.4, 0, -0.2]; fL = [-0.6 + sin(t * 9) * 0.3, 0, 0]; fR = [-0.5, 0, 0]; hips = [0.15, 0, sin(t * 3) * 0.1];
@@ -538,7 +560,7 @@ export function poseHuman(m, A, dt) {
     const k = clamp(A.k * 1.3, 0, 1); spineX = 0.05; chestY = -0.55 * k; headX = 0; headZ = 0.1;
     aL = [-1.55, 0.0, 0.05 + 0.1 * k]; fL = [-0.05, 0, 0]; aR = [-1.45 * k - 0.2, 0, -0.1]; fR = [-0.4 - 1.9 * k, 0, 0];
     if (m.bowStr) m.bowStr.position.x = -0.12 * k;
-  } else {
+  } else if (!normal && st !== ST.PERCH && st !== ST.POUNCE && st !== ST.LAND) {
     // ---- locomotion ----
     const ph = A.phase, run = st === ST.RUN || st === ST.CHARGE, mv = clamp(spd / (run ? 4 : 1.2), 0, 1);
     if (run && (type === "sprinter" || type === "brood")) { // course effrénée, penché en avant, bras qui battent
@@ -582,7 +604,7 @@ export function poseHuman(m, A, dt) {
     if (type === "screamer") { headX -= 0.15; headZ += Math.sin(t * 3 + w * 9) * 0.1; }
   }
   // ---- coup (surimpression) : k va de 0 à 1 ----
-  if (A.atkT >= 0 && A.atkT < A.atkDur && !crawl) {
+  if (hit && !crawl) {
     const k = A.atkT / A.atkDur, up = smooth(clamp(k / 0.55, 0, 1)), down = smooth(clamp((k - 0.55) / 0.2, 0, 1)), back = smooth(clamp((k - 0.8) / 0.2, 0, 1));
     hipZ += (A.atkKind === "smash" || A.atkKind === "stomp" ? -0.04 * up : 0.13 * down * (1 - back)) * s; // fente vers la cible
     if (A.atkKind === "punch") { chestY += (-0.6 * up + 1.0 * down) * (1 - back); aR = [lerp(aR[0], 0.7, up) * (1 - down) + -1.6 * down * (1 - back), 0, -0.2]; fR = [-1.6 * up * (1 - down), 0, 0]; spineX += 0.3 * down * (1 - back); }
@@ -590,17 +612,214 @@ export function poseHuman(m, A, dt) {
     else if (A.atkKind === "stomp" || A.atkKind === "smash") { const h = -2.9 * up * (1 - down) - 1.0 * down; aL = [h, 0, 0.25]; aR = [h, 0, -0.25]; fL = [-0.5 * up, 0, 0]; fR = [-0.5 * up, 0, 0]; spineX += -0.3 * up + 0.9 * down * (1 - back); hipY -= 0.25 * s * down * (1 - back); jaw = 0.6 * up; }
     else { const h = lerp(-2.5, -0.5, down); aL = [lerp(aL[0], h, up), 0, 0.2]; aR = [lerp(aR[0], h - 0.25, up), 0, -0.2]; fL = [-0.7 * up * (1 - down), 0, 0]; fR = [-0.9 * up * (1 - down), 0, 0]; spineX += 0.4 * down * (1 - back); jaw = 0.5 * up; }
   }
+  // spasmes : de temps en temps la tête sursaute, la mâchoire claque, un bras tressaille
+  if (!normal && type !== "boss" && type !== "giant" && type !== "mother" && st !== ST.RISE && st !== ST.KNOCK && st !== ST.WINDUP) { const sp = Math.max(0, sin(t * 0.83 + w * 40) - 0.965) * 28; if (sp > 0) { headZ += sp * (w > 0.5 ? 0.55 : -0.55); headX -= sp * 0.25; jaw += sp * 0.35; aR = [aR[0] - sp * 0.35, aR[1], aR[2]]; } }
+  // Mouvements propres à la ville. Les gestes de combat et les blessures
+  // restent prioritaires sur les attitudes de déplacement.
+  let look = 0, peek = 0, coil = 0, handL, handR, drumming = false;
+  const age = A.stateTime || 0;
+  if (B.browL) {
+    const id = m.type, time = t + w*11, ph = A.phase;
+    const idle = st === ST.IDLE;
+    const asleep = m.feign && m.feign > performance.now();
+    m.roofLeap = st===ST.KNOCK && !asleep && (m.roofLeap || m.root.position.y>1.9);
+    const breath = sin(time * (2.3 + w*.63)), twitch = sin(time*1.55), scan = Math.tanh(4*twitch);
+    const shrug = Math.max(0,cos(time*1.02))**10, blink = Math.max(0,cos(time*1.9))**48;
+    const rage = hit || st===ST.ROAR || st===ST.WINDUP || st===ST.POUNCE;
+    let anger = rage ? 1 : .24 + .17*breath, curl = .36 + .17*sin(time*4.1);
+    let glance = scan, down = 0;
+    handL = [.18 + .2*sin(time*4.72+1),0,.21+.12*sin(time*3.8+1)];
+    handR = [.18 + .2*sin(time*4.72-1),0,-.21-.12*sin(time*3.8-1)];
+    if (normal) {
+      const mv = idle ? 0 : smooth(clamp(spd/1.55,0,1));
+      const sprint = clamp((spd-1.8)/2.5,0,1)*mv, heavy = P.sh >= .25;
+      const cycle = ph*(heavy ? .81 : id==="parasite" ? 1.68 : 1) + w*1.9;
+      const drag = sin(time*1.34), step = sin(cycle), shift = step*mv, heel = cos(cycle)*mv;
+      const stomp = Math.max(0,cos(cycle*2-.7))**2*mv;
+      const load = .97*sin(time*1.16)*(.9-.6*mv), lift = sin(cycle+.92);
+      const stride = (heavy ? .44 : .57) + .27*sprint, creep = (1-mv)*drag;
+      const sway = creep*.095 + shift*(heavy ? .16 : .087);
+      const side = w>.5 ? 1 : -1;
+      // Transfert d'appui, contre-rotation des épaules, retard des talons.
+      hipX = s*(.037*creep + (heavy ? .059 : .031)*shift);
+      hipY = s*(P.hip - .024 - .016*breath - (heavy ? .059 : .035)*stomp + .027*sprint);
+      hipYaw = .14*shift + .11*creep;
+      spineX = .24 + .047*breath + .19*shrug + .27*sprint;
+      spineZ = -sway + .047*heel;
+      chestY = -.31*shift + .16*scan*(1-mv) - .11*creep;
+      headX = -.18 + .09*breath - .21*shrug - .2*sprint + .084*stomp;
+      headZ = .11*load + .22*shrug*side + .11*shift + (w-.5)*.22;
+      jaw = .2 + .12*breath + .24*shrug + .16*sprint;
+      look = scan*(.46-.34*mv) - hipYaw*.5 - chestY*.61;
+      tL = [-.145-.085*creep - stride*shift,.09,.06];
+      tR = [-.155+.095*creep + stride*shift,-.1,-.082];
+      sL = [.22+.14*creep+(.57+.47*sprint)*Math.max(0,lift)*mv,0,0];
+      sR = [.25-.12*creep+(.57+.47*sprint)*Math.max(0,-lift)*mv,0,0];
+      ftL = [.19*heel-.14,.095,.02]; ftR = [-.19*heel-.17,-.07,.01];
+      aL = [-.37+.16*breath+.72*shift,.2*drag,.25+.076*drag];
+      aR = [-.31-.21*drag-.69*shift,-.12,-.26-.07*breath];
+      fL = [-.5-.67*shrug-.47*sprint,.09,.13]; fR = [-.39-.15*breath-.62*sprint,0,-.15];
+      switch(id) {
+        case "mime": { // palpe une vitre, se fige avant de changer de côté
+          const press = Math.tanh(sin(time*2.4)*3);
+          spineX -= .19; headX += .14; headZ += .26*press; jaw *= .28;
+          aL = [-1.12+.26*press,.06,.29]; aR = [-1.12-.26*press,-.08,-.29];
+          fL = [-.87-.43*press,0,-.18]; fR = [-.87+.43*press,0,.18];
+          handL = [-1.07,-.09,.06]; handR = [-1.07,.09,-.06]; curl = .03;
+          break;
+        }
+        case "thief":
+          // Protège sa besace, jette régulièrement un œil par-dessus l'épaule.
+          spineX += .18; headX -= .14; chestY += .31*shrug; look += .59*shrug;
+          aL = [-.53+.11*shift,.33,.29]; fL = [-1.84,0,-.73]; aR[0] -= .37; break;
+        case "butcher":
+          aR = [-.32-.29*shift,-.31,-.55]; fR = [-.71-.73*shrug-.16*breath,0,.16];
+          handR = [.22+.12*shift,0,-.09]; headZ -= .17; spineZ -= .083; curl = 1; break;
+        case "shield":
+          // Le panneau suit l'avant-bras vertical et l'épaule avancée.
+          chestY = -.19-.12*shift; spineX = .16+.05*stomp; look += .18; curl = .89;
+          aL = [-1.08-.09*heel,-.11,-.13]; fL = [.9+.08*heel,.26,.06]; break;
+        case "suicide":
+          aL = [-1.45+.52*load+.42*shift,0,.85+.35*sprint];
+          aR = [-1.62-.29*load-.52*shift,0,-.76-.33*sprint];
+          fL[0] = -.88+.38*breath; fR[0] = -.78-.31*breath;
+          headZ += .09*sin(time*13); jaw += .34+.13*sin(time*9); anger += .45; break;
+        case "pitcher":
+          chestY -= .32; look += .36; aR = [.23-.24*shift,-.38,-.78];
+          fR = [-1.55-.33*breath,0,-.21]; aL[0] -= .59; curl = .84; break;
+        case "saboteur":
+          aR = [-.36-.19*shift,-.15,-.38]; fR = [-.8-.71*shrug,0,-.14];
+          handR = [.06+.31*load,-.1,-.17]; spineZ += .13; headZ -= .21; curl = .89; break;
+        case "parasite":
+          hipY *= .54; spineX = .92+.17*heel; headX = -.86+.12*sin(time*7);
+          tL[0] = -1.21-.41*shift; tR[0] = -1.24+.41*shift;
+          sL[0] += 1.31; sR[0] += 1.34; aL = [-1.31+.62*shift,0,.59]; aR = [-1.31-.62*shift,0,-.59];
+          fL[0] = -.38-.33*heel; fR[0] = -.38+.33*heel; jaw += .24; break;
+        case "twin":
+          spineZ += .19; headZ -= .34; tR[0] *= .42; sR[0] *= .38;
+          aL = [-1.23+.22*shift,.13,.21]; fL = [-.56,0,-.29]; break;
+        case "gourmet":
+          spineX *= .43; headX += .28+.13*sin(time*5.7); jaw += .22*Math.abs(sin(time*3.7));
+          aL = [-.92,.38,.46]; fL = [-1.39,0,-.9]; aR[2] = -.62; curl = .78; break;
+        case "drummer": {
+          drumming = true;
+          const beat = sin(time*9.3), accent = Math.max(0,sin(time*4.65))**4;
+          chestY *= .36; headX += .17*accent; jaw += .21*accent;
+          aL = [-.6+.11*beat,0,.55]; aR = [-.6-.11*beat,0,-.55];
+          fL = [-.76+.47*beat,0,-.55]; fR = [-.76-.47*beat,0,.55];
+          handL = [.74+.36*beat,-.13,-.23]; handR = [.74-.36*beat,.13,.23]; curl = .92;
+          break;
+        }
+        case "faker":
+          headZ += .51; headX += .29; spineZ -= .15; aR = [-.04-.18*shift,0,-.1];
+          fR = [-.09+.07*breath,0,0]; handR[0] = .79; jaw = .51+.058*breath; break;
+        case "clever":
+          spineX += .2; headX -= .18; look += .23*scan; jaw *= .47;
+          aR = [-.81-.38*shift,-.21,-.41]; fR = [-1.41-.61*shrug,0,.21]; break;
+        case "crusher":
+          spineX += .12; hipY -= .039*s*stomp; spineZ -= .11*shift;
+          aL = [-.43+.24*shift,.2,.44]; aR = [-.58-.24*shift,-.2,-.48];
+          fL[0] = -.97-.41*load; fR[0] = -1+.34*load; curl = 1; break;
+        case "director":
+          spineX = .042+.04*breath; chestY -= .18; headX += .11; headZ += .13;
+          aR = [-.94-.16*shift,.17,-.36]; fR = [-1.32-.23*breath,0,.57];
+          handR = [1.93,-.19,-.24]; aL = [-1.25-.34*scan,.19,.46]; fL = [-.42,0,.31]; break;
+        case "colossus":
+          spineX = .12+.09*stomp; hipY -= .074*s*stomp; headX += .17;
+          aL = [-.36+.49*shift,0,.53]; aR = [-.45-.43*shift,0,-.52]; jaw += .19*stomp; break;
+      }
+    }
+
+    if (hit && !crawl) {
+      const phase = A.atkT/A.atkDur, wind = smooth(clamp(phase/.52,0,1));
+      const swing = smooth(clamp((phase-.52)/.19,0,1)), recoil = smooth(clamp((phase-.76)/.24,0,1));
+      const ready = wind*(1-swing), strike = swing*(1-recoil);
+      curl = .33 + ready*.73; jaw += .34*ready; headX -= .39*ready; headZ += .24*ready;
+      if (id==="butcher" || id==="saboteur" || id==="gourmet") {
+        chestY -= .52*ready-.65*strike;
+        aR = [-.56-2.15*ready-.46*strike,-.28,-.31-.35*ready];
+        fR = [-.12-1.02*ready,0,0];
+      } else if (id==="shield") {
+        aL = [-.88+.26*ready-.64*strike,-.11,-.13]; fL = [.64-.27*ready+.63*strike,.12,.06];
+      }
+    }
+    if (id==="drummer" && st===ST.ROAR) {
+      drumming = true; jaw = .68; spineX = .09; headX = -.36; curl = 1;
+    }
+    if (id==="director" && st===ST.ROAR) {
+      spineX *= .18; headX *= .28; aL = [-2.2,0,.4];
+    }
+    if (st===ST.PERCH) {
+      // D'abord de dos, puis il pivote, libère une griffe et fixe le joueur.
+      peek = smooth(clamp((age-1.42)/.48,0,1));
+      coil = smooth(clamp((age-2.51)/.45,0,1));
+      const pull = sin(age*12.4)*(1-peek), sight = smooth(clamp((age-1.32)/.38,0,1));
+      const snarl = smooth(clamp((age-1.76)/.21,0,1))*(1-coil);
+      hipY = s*(P.hip*.84-.19*coil); hipZ = s*(.025+.055*coil);
+      hipX = s*(.049*pull+.13*peek); hipYaw = 2.91-1.12*peek;
+      spineX = .11+.079*pull+.13*coil; spineZ = .09*pull-.18*peek;
+      chestY = -.12-.55*peek; headX = -.32+1.38*sight+.12*coil;
+      headZ = .14*peek-.13*coil; look = -.24-.49*sight+.13*coil;
+      aL = [-2.5,.2,.51]; fL = [-.4,-.22,.31];
+      aR = [-1.79+.95*peek-.81*snarl,-.19,-.5-.71*peek]; fR = [-.66-.65*coil,0,-.41];
+      tL = [-1.43,.19,.39]; sL = [1.86,0,0]; tR = [-1.32,-.18,-.42]; sR = [1.67,0,0];
+      ftL = ftR = [-.91,0,0]; jaw = .2+.15*sight+.53*snarl-.13*coil;
+      glance = -1+sight; down = .004*sight; anger = .48+.46*sight; curl = .25+.59*coil;
+    } else if (st===ST.POUNCE || m.roofLeap) {
+      // Le toit utilise KNOCK sur le réseau. Distinguer l'élan de la chute.
+      const tuck = Math.sin(Math.PI*clamp(age/1.21,0,1));
+      const reach = smooth(clamp((age-.24)/.45,0,1));
+      const brace = 1-smooth(clamp((m.root.position.y-.34)/2.9,0,1));
+      hips = [.06,0,0]; hipY = P.hip*s*(1-.22*brace); hipYaw = .16*tuck; hipX=0;
+      spineX = .42+.41*tuck; spineZ = .13*tuck; chestY = -.26*tuck;
+      headX = -.21-.31*tuck-.24*brace; headZ = .14*tuck;
+      aL = [-1.67-.85*reach,0,1.31-.93*reach]; aR = [-1.82-.64*reach,0,-1.12+.78*reach];
+      fL = [-.25-.45*brace,0,.04]; fR = [-.53+.24*reach,0,-.16];
+      tL = [-.21-1.33*tuck-.54*brace,.11,.21]; sL = [.36+1.15*tuck,0,0];
+      tR = [.36-.94*brace,0,-.23]; sR = [.8+.63*tuck,0,0];
+      jaw = .88; glance=0; curl = .12+.56*brace;
+    } else if (st===ST.LAND) {
+      const recover = smooth(clamp((age-.09)/.24,0,1)), squash = Math.sin(Math.PI*clamp(age/.2,0,1));
+      hipY = P.hip*s*(.55-.14*squash+.32*recover); hipYaw = -.22;
+      tL = [-1.47+.93*recover,0,.24]; sL = [1.68-.94*recover,0,0];
+      tR = [-.47,0,-.24]; sR = [2.08-1.41*recover,0,0];
+      spineX = 1.04+.14*squash-.64*recover; headX = -.7+.34*squash+.31*recover;
+      aL = [-1.29+.53*recover,0,.46]; aR = [.14-.75*recover,0,-1.16+.78*recover];
+      fL = [-.14,0,0]; jaw=.47-.24*squash; look=.22; glance=0;
+    }
+    if (asleep) {
+      hipY=.17*s; spineX=0; hips[0]=-1.53; aL=[-.35,.3,.87]; aR=[-.55,.1,-.26]; jaw=.05;
+    }
+    // Le décalage des pupilles précède la tête. Le souffle n'entraîne
+    // aucun changement d'échelle des bras (nécessaire aux prises).
+    // Les deux yeux pivotent ensemble. Un seul os permet de grouper leurs
+    // lueurs avec HordeBatch à distance, sans modifier le rendu de près.
+    B.gaze.scale.y = asleep ? .025 : .84+.09*breath+.14*anger-.69*blink;
+    B.gaze.position.set(.007*glance*s,(.132-down)*s,.126*s);
+    for (let i=-1;i<=1;i+=2) {
+      const left = i>0, brow = left?B.browL:B.browR;
+      (left?B.knucklesL:B.knucklesR).rotation.x = -curl-.12*sin(time*4+i);
+      (left?B.armL:B.armR).position.y = (.2+.012*breath+.009*i*cos(time*2.86))*s;
+      brow.rotation.z = i*(.08+anger*.42)+.08*sin(time*2);
+      brow.position.y = (.166+.008*shrug-.009*anger+.006*sin(time*3+i))*s;
+    }
+    B.chest.position.y = (.25+.01*breath)*s;
+    jaw = clamp(jaw,0,1.03);
+  }
   // sursaut quand il est touché
   if (A.flinch > 0) { const f = A.flinch; spineX -= 0.35 * f * A.fx; spineZ += 0.3 * f * A.fz; headX -= (A.fHead ? 0.9 : 0.3) * f; hipZ += 0.08 * f * A.fx * s; hipX += 0.06 * f * A.fz * s; } // il recule sous l'impact
-  // spasmes : de temps en temps la tête sursaute, la mâchoire claque, un bras tressaille
-  if (type !== "boss" && type !== "giant" && type !== "mother" && st !== ST.RISE && st !== ST.KNOCK && st !== ST.WINDUP) { const sp = Math.max(0, sin(t * 0.83 + w * 40) - 0.965) * 28; if (sp > 0) { headZ += sp * (w > 0.5 ? 0.55 : -0.55); headX -= sp * 0.25; jaw += sp * 0.35; aR = [aR[0] - sp * 0.35, aR[1], aR[2]]; } }
   // ---- écriture (lissage : transitions douces entre états) ----
   // un seul recalcul du quaternion par os (avant : trois, un par angle, pour le même résultat)
-  const k = Math.min(1, dt * (A.snap ? 30 : 12)), L = (name, a) => { const b = B[name]; if (!b) return; b.rotation.set(lerp(b.rotation.x, a[0], k), lerp(b.rotation.y, a[1], k), lerp(b.rotation.z, a[2], k)); };
+  const k = B.browL ? (A.snap ? 1 : 1-Math.exp(-dt*(st===ST.LAND ? 31 : 17))) : Math.min(1, dt * (A.snap ? 30 : 12)), L = (name, a) => { const b = B[name]; if (!b) return; b.rotation.set(lerp(b.rotation.x, a[0], k), lerp(b.rotation.y, a[1], k), lerp(b.rotation.z, a[2], k)); };
   B.hips.position.y = lerp(B.hips.position.y, hipY, k); B.hips.position.x = lerp(B.hips.position.x, hipX, k); B.hips.position.z = lerp(B.hips.position.z, hipZ, k);
-  L("hips", [hips[0], hips[1] + hipYaw, hips[2]]); L("spine", [spineX * 0.55, 0, spineZ * 0.5]); L("chest", [spineX * 0.45, chestY, spineZ * 0.5]); L("neck", [headX * 0.5, 0, headZ * 0.4]); L("head", [headX * 0.5, 0, headZ * 0.6]); L("jaw", [jaw, 0, 0]);
+  L("hips", [hips[0], hips[1] + hipYaw, hips[2]]); L("spine", [spineX * 0.55, 0, spineZ * 0.5]); L("chest", [spineX * 0.45, chestY, spineZ * 0.5]); L("neck", [headX * 0.5, look*.42, headZ * 0.4]); L("head", [headX * 0.5, look*.58, headZ * 0.6]); L("jaw", [jaw, 0, 0]);
   L("armL", aL); L("armR", aR); L("foreL", fL); L("foreR", fR); L("thighL", tL); L("thighR", tR); L("shinL", sL); L("shinR", sR); L("footL", ftL); L("footR", ftR);
-  L("handL", [0.2, 0, 0.1]); L("handR", [0.2, 0, -0.1]);
+  L("handL", handL || [0.2, 0, 0.1]); L("handR", handR || [0.2, 0, -0.1]);
+  if (B.browL && !m.upperGone) {
+    if (st===ST.PERCH) lockToPole(m,age,peek,coil);
+    else if (drumming) playDrum(m,t+w*11+(st===ST.ROAR?age:0));
+    else if (st===ST.ROAR && m.type==="director") raiseHorn(m, smooth(clamp(age/.17,0,1)));
+  }
 }
 export function posePig(m, A, dt) {
   m.skeleton.dirty = true;

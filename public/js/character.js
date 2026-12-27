@@ -1902,6 +1902,16 @@ export class Character {
       if (this.aiming && rl.mode !== "single") { aimFrame = false; ox = 0.11; oy = -0.27; oz = 0.25; pitch = 0.1; yaw = 0.15; }
       else if (!this.aiming) pitch = lerp(pitch, 0.12, rl.mode === "shell" ? 1 : sn);
     }
+    if(sprint && rl){
+      const sn=Math.sin(Math.min(1,rl.k)*Math.PI),bob=Math.sin(performance.now()*.018);
+      ox-=.13*sn;oy+=(.26+.034*bob)*sn;oz+=.12*sn;roll-=.44*sn;yaw-=.62*sn;pitch+=.27*sn;
+    }
+    const t=performance.now(),guard=Math.min(1,Math.max(0,((this.coverEyes||0)-t)/180));
+    const wall=this.wallK=(this.wallK||0)+((this.wallTarget||0)-(this.wallK||0))*(1-Math.exp(-.018*Math.min(60,t-(this.wallAt||t))));
+    this.wallAt=t;
+    if(!melee && !rl && (wall>.01 || guard)){
+      const lower=Math.max(wall,guard*.62);aimFrame=false;pitch-=lower*1.04;oz-=lower*.22;oy-=lower*.14;
+    }
     // repère de l'arme (avant / haut / gauche)
     hGR.copy(hRight).applyAxisAngle(hUp, yaw); hGF.copy(hFwd).applyAxisAngle(hUp, yaw).applyAxisAngle(hGR, pitch).normalize();
     hGU.crossVectors(hGR, hGF).normalize(); hGR.crossVectors(hGF, hGU).normalize();
@@ -1967,6 +1977,11 @@ export class Character {
     if (this.hostage && !rl && !melee) {
       lPalm=hv1.copy(hChest).addScaledVector(hFwd,.47).addScaledVector(hRight,-.18).addScaledVector(hUp,-.08);
       hF.copy(hRight); hS.copy(hUp); curlL=CURL.hold;
+    }
+    if(guard && !dual && !rl && b.Head && !this.hostage){
+      const face=b.Head.getWorldPosition(hv1).addScaledVector(hFwd,.195).addScaledVector(hUp,.095);
+      if(lPalm && lPalm!==face)lPalm.lerp(face,guard);else lPalm=face;
+      hF.copy(hRight);hS.copy(hFwd);curlL=CURL.hold;
     }
     if (lPalm) this.gripHand("Left", lPalm, hF, hS, curlL, false);
   }

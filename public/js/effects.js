@@ -282,7 +282,7 @@ export class Effects {
     this.add({ t: 0, life: 30, obj: sc, upd: (it, k) => { sc.material.opacity = 0.9 * Math.min(1, (1 - k) * 5); } });
   }
 
-  sparks(pos, n, color, speed) {
+  sparks(pos, n, color, speed = 3) {
     if (this.off) return; if (this.tiny) n = Math.min(3, n);
     // particules du tampon commun (avant : un objet, une géométrie et un matériau neufs par gerbe)
     _c.set(color);

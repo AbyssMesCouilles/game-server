@@ -86,6 +86,15 @@ const fmtD = b => (b >= 0 ? "+" : "−") + fmt(Math.abs(b));
 const pct = (x, tot) => Math.max(0, Math.min(100, x / tot * 100)).toFixed(2) + "%";
 
 /** Contenu de la fenêtre de droite. cur = réglages appliqués, next = réglages avec les modifications en attente. */
+function animatedSample(v){
+  const shadows=val(v,"shadows"), tex=val(v,"textures"), fx=postActive(v), bloom=fx&&v.fxBloom!=="off", refl=fx&&v.fxRefl!=="off";
+  const scale=aaRatios(v,innerWidth,innerHeight,devicePixelRatio).scene;
+  return `<div class="gfx-demo" aria-label="Aperçu animé indicatif des réglages">
+    <div style="filter:blur(${Math.max(0,(1-scale)*2.6)}px)">
+    <i class="gs-back" style="filter:${tex?"none":"grayscale(.55) blur(3px)"}"></i>
+    <i class="gs-van" style="--shadow:${shadows?"7px 6px "+(2+2048/shadows)+"px #000a":"none"};--shine:${bloom?"0 0 18px 5px #fff9ad":"none"};--mirror:${refl?.34:0}"></i></div>
+    <small>Aperçu indicatif · ${Math.round(scale*100)} % · ${shadows?"Ombres "+shadows:"Sans ombres"}</small></div>`;
+}
 export function gfxSideHtml(cur, next) {
   const r = rendererString(), ad = adapter(r), name = ad?.name || gpuName(r), total = ad?.vram || 0;
   const a = vramParts(cur), b = vramParts(next), base = measureAssets() + 48 * MB, delta = sum(b) - sum(a);
@@ -97,7 +106,7 @@ export function gfxSideHtml(cur, next) {
     return `<li class="${Math.abs(d) > 0.5 * MB ? (d > 0 ? "up" : "down") : ""}"><span>${PART_LABEL[k]}</span><b>${Math.abs(d) > 0.5 * MB ? `${fmt(x)} → ${fmt(y)}` : fmt(y)}</b></li>`;
   }).join("");
   const pr = P.renderer?.getPixelRatio?.() || 1, w = Math.round(innerWidth * pr), h = Math.round(innerHeight * pr);
-  return `<div class="gs-gpu"><div class="gs-chip" aria-hidden="true"><i></i></div><div><b>${name}</b><span>${total ? fmt(total) + " de mémoire vidéo · " : ""}${gpu.api || "WebGL 2"}</span></div></div>
+  return `${animatedSample(next)}<div class="gs-gpu"><div class="gs-chip" aria-hidden="true"><i></i></div><div><b>${name}</b><span>${total ? fmt(total) + " de mémoire vidéo · " : ""}${gpu.api || "WebGL 2"}</span></div></div>
   <div class="gs-sec">Mémoire vidéo du jeu</div>
   <div class="gs-big"><span>${fmt(before)}</span>${changed ? `<em class="${delta > 0 ? "up" : "down"}">→ ${fmt(after)} <small>${fmtD(delta)}</small></em>` : ""}</div>
   <div class="gs-bar" role="img" aria-label="Mémoire vidéo du jeu : avant ${fmt(before)}, après ${fmt(after)}">

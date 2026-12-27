@@ -8,8 +8,8 @@ const deg = v => (v * 180 / Math.PI).toFixed(1).replace(".", ",") + "°";
 const num = (v, d = 1) => (+v).toFixed(d).replace(".", ",").replace(/,0$/, "");
 
 /** Lignes de statistiques réelles (rareté et mods compris). */
-export function statRows(kind, rar = 0, mods = []) {
-  const s = S.stats(kind, rar, mods), D = S.def(kind); if (!s) return [];
+export function statRows(kind, rar = 0, mods = [], s = S.stats(kind, rar, mods)) {
+  const D = S.def(kind); if (!s) return [];
   const rows = [], sm = S.summary(s);
   if (D.heal) {
     const H = D.heal;
@@ -26,6 +26,9 @@ export function statRows(kind, rar = 0, mods = []) {
     if (s.melee.down) rows.push(["Effet", `Met à terre ${num(s.melee.down / 1000)} s`]);
     if (s.melee.push >= 4) rows.push(["Effet", "Repousse fort"]);
     if (s.throwable) rows.push(["Lancer", `${Math.round(s.throwable.dmg)} dégâts`]);
+    if (kind === "crt") rows.push(["Effet","Se brise à l’impact"]);
+    if (kind === "breadstick") rows.push(["Solidité",s.uses+" coups avant de casser"]);
+    if (kind === "extinguisher") rows.push(["Réserve",s.uses+" impulsions"],["Astuce","Vise le sol et maintiens le tir pour décoller"]);
     return rows;
   }
   if (D.arch === "throw") { // (avant : seule l'explosion était prévue → fumigène, Molotov ou viande en main = inventaire cassé)
@@ -33,7 +36,7 @@ export function statRows(kind, rar = 0, mods = []) {
     if (E) rows.push(["Dégâts", `${Math.round(E.dmg)} (rayon ${num(E.r)} m)`], ["Explose", `après ${num(P.fuse)} s`]);
     if (F) rows.push(["Feu", `${F.dps} dégâts/s pendant ${num(F.time)} s (rayon ${num(F.r)} m)`]);
     if (P.smoke) rows.push(["Fumée", `${num(P.smoke)} s, cache la vue`]);
-    if (P.kind === "meat") rows.push(["Effet", "Attire les zombies"]);
+    if (P.kind === "meat") rows.push(["Effet",kind==="meatBomb"?"Explose après la première bouchée":kind==="meatDeluxe"?"Attire aussi les Bullies, les sprinters et les archers":"Attire les zombies ordinaires et les Affamés"]);
     rows.push(["Maximum", `${D.stack} par emplacement`]);
     return rows;
   }
@@ -52,6 +55,10 @@ export function statRows(kind, rar = 0, mods = []) {
   if (s.kickUp) rows.push(["Recul", `${Math.round(s.kickUp * 1000)}${s.kickSide ? ` · latéral ${Math.round(s.kickSide * 1000)}` : ""}`]);
   if (s.sway) rows.push(["Stabilité", s.sway <= 0.004 ? "Très stable" : s.sway <= 0.007 ? "Stable" : "Difficile à tenir"]);
   if (s.zoom) rows.push(["Zoom", `×${num(1 / s.zoom)}${s.extraZoom ? ` (+ ×${num(s.extraZoom)})` : ""}`]);
+  if(kind==="dragon")rows.push(["Effet","Plombs incendiaires"]);
+  if(kind==="elephant")rows.push(["Effet","Repousse à l’impact"]);
+  if(s.ap)rows.push(["Perforation",Math.round(s.ap*100)+" %"]);
+  if(s.move!==D.move || D.move)rows.push(["Mobilité",Math.round((s.move||1)*100)+" %"]);
   if (s.silent) rows.push(["Son", "Silencieux"]);
   if (P && P.homing) rows.push(["Effet", "Poursuit les ennemis"]);
   if (P && P.stun) rows.push(["Effet", `Étourdit ${num(P.stun / 1000)} s`]);
@@ -61,17 +68,39 @@ export function statRows(kind, rar = 0, mods = []) {
   return rows;
 }
 
+/** Comparer les données avant arrondi. Les valeurs négatives rendent
+ * favorables une baisse du temps de rechargement, du recul, etc. */
+function metrics(s){
+  return {
+    "Dégâts":s.proj?.explode?.dmg ?? s.dmg, "Dégâts max":s.dmg*s.pellets,
+    "Portée":s.range, "Chargeur":s.mag, "Rechargement":-(s.shellTime || s.reload),
+    "Cadence":-s.cd, "Stabilité":-s.sway, "Recul":-Math.hypot(s.kickUp,s.kickSide),
+    "Dispersion":-(s.spread.hip+s.spread.aim), "Zoom": (s.extraZoom||1)/(s.zoom||1),
+    "Perforation":s.ap||0, "Mobilité":s.move||1, "Son":Number(s.silent)
+  };
+}
+export function comparison(kind,rar,mods=[]){
+  const s=S.stats(kind,rar,mods);
+  if(!s)return "";
+  const rows=statRows(kind,rar,mods,s);
+  const base=mods.length ? S.stats(kind,rar) : null;
+  const before=base && metrics(base), after=base && metrics(s);
+  return rows.map(([label,value])=>{
+    const gain=base && after[label]-before[label];
+    return `<tr><td>${label}</td><td class="${gain>0?"gain":gain<0?"loss":""}">${gain>0?"▲ ":gain<0?"▼ ":""}${value}</td></tr>`;
+  }).join("");
+}
 /** Carte complète d'une arme. opts : { ammo, n, compact } */
 export function weaponCard(kind, rar = 0, mods = [], opts = {}) {
   const D = S.def(kind); if (!D) return "";
   const col = rarColor(rar), cat = S.DATA.categories[D.cat] || "";
-  const modsHtml = D.heal || D.arch === "throw" || kind === "fists" ? ""
+  const modsHtml = !D.modClass ? ""
     : `<div class="wc-mods ${mods.length ? "on" : ""}">${mods.length ? "Votre mod est actif sur cette arme ! · " + mods.map(m => S.MODS[m]?.name).join(", ") : "Pas de mods"}</div>`;
-  const rows = opts.compact ? [] : statRows(kind, rar, mods);
+  const rows = opts.compact ? "" : comparison(kind, rar, mods);
   return `<div class="wcard" style="--rar:${col}">
     <div class="wc-head"><div class="wc-ico">${itemIcon(kind)}</div><div><div class="wc-name">${D.name}</div><div class="wc-rar">${rarName(rar)} · <span class="muted">${cat}</span></div></div></div>
     ${modsHtml}
-    ${rows.length ? `<table class="wc-stats">${rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("")}</table>` : ""}
+    ${rows ? `<table class="wc-stats">${rows}</table>` : ""}
   </div>`;
 }
 

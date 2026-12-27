@@ -29,6 +29,8 @@ const ZT = [
   { id: "crows", name: "Nuée de corbeaux", hp: 70, speed: 4.2, dmg: 4, cd: 720, wind: 160, reach: 1.35, score: 120, scrap: 30, xp: 20, r: 0.6, h: 1.8, fly: 1 },
   { id:"rider", name:"Chevaucheur de cochon", hp:265, speed:2.35, charge:12, dmg:21, cd:3000, wind:600, reach:1.55, score:190, scrap:65, xp:32, r:.58, h:1.72, barDps:34 },
 ];
+const CITY=require("./apocalypse");
+ZT.push(...CITY.types);
 const ZI = Object.fromEntries(ZT.map((t, i) => [t.id, i]));
 
 /** Arène : cercle de ferraille centré en (0, 0). 3 brèches (portes) par où arrivent les zombies, l'établi contre le mur au sud. */
@@ -110,6 +112,17 @@ const mutationOf = wk => MUTATIONS[((wk % MUTATIONS.length) + MUTATIONS.length) 
 
 /** Atouts entre les vagues : à chaque pause, 3 cartes au hasard, on en garde une (cumulables jusqu'à la fin de la partie). */
 const PERKS = [
+  {"id": "execution", "name": "Bourreau", "icon": "🪓", "desc": "+40 % de dégâts sous 30 % de vie de la cible.", "max": 2, "rar": 1},
+  {"id": "arc", "name": "Balles électriques", "icon": "⚡", "desc": "Un tir propage une décharge de 30 dégâts par niveau toutes les 0,6 s.", "max": 3, "rar": 2},
+  {"id": "carnage", "name": "Carnage", "icon": "🩸", "desc": "Chaque élimination donne +4 % de dégâts pendant 4 s, jusqu’à cinq cumuls.", "max": 2, "rar": 2},
+  {"id": "hide", "name": "Peau de porc", "icon": "🐗", "desc": "−25 % de dégâts des charges et des explosions de zombies.", "max": 2, "rar": 1},
+  {"id": "adrenal", "name": "Adrénaline naturelle", "icon": "💓", "desc": "+15 % de vitesse sous 40 % de vie.", "max": 2, "rar": 1},
+  {"id": "thorns", "name": "Épines", "icon": "🌵", "desc": "Renvoie 24 dégâts au contact.", "max": 3, "rar": 0},
+  {"id": "last", "name": "Dernier rempart", "icon": "🛡️", "desc": "Une fois par vague, un coup fatal de zombie te laisse à 1 PV.", "max": 1, "rar": 2},
+  {"id": "shop", "name": "Bon client", "icon": "🏷️", "desc": "−10 % sur les objets, armes et surprises de l’établi.", "max": 3, "rar": 0},
+  {"id": "architect", "name": "Architecte", "icon": "🧱", "desc": "+40 % de solidité pour tes nouvelles rambardes.", "max": 3, "rar": 0},
+  {"id": "share", "name": "Partage vital", "icon": "💞", "desc": "Les alliés dans un rayon de 9 m gagnent 35 % de tes soins.", "max": 2, "rar": 1},
+  {"id": "endure", "name": "Infatigable", "icon": "👟", "desc": "−20 % d’endurance dépensée.", "max": 3, "rar": 0},
   {id:"breakTime",name:"Temps mort",icon:"⏳",desc:"+3 s entre les vagues pour toute l’équipe. Cumulable.",max:3,rar:1},
   {id:"ration",name:"Rations",icon:"🥫",desc:"+12 PV au début de chaque vague.",max:3,rar:0},
   {id:"reserve",name:"Fonds de secours",icon:"🧰",desc:"+40 boulons au début de chaque vague.",max:3,rar:1},
@@ -184,7 +197,14 @@ const BAR = { lvl: 2, cost: 200, repair: 80, hp: 700, max: 2 };
 const EXPAND = [{ lvl: 4, cost: 1000 }, { lvl: 5, cost: 1800 }];
 
 /** Catalogue de l'établi. lvl = niveau d'établi requis ; plus c'est « cheaté », plus c'est cher. */
+function shopPrice(price, rank=0) { return Math.round(price * (1 - .1 * rank)); }
 const SHOP = [
+  {id:"deluxe",kind:"meatDeluxe",n:1,price:145,lvl:1},
+  {id:"steakbomb",kind:"meatBomb",n:1,price:210,lvl:2},
+  {id:"dragon",kind:"dragon",rar:2,price:740,lvl:2},
+  {id:"drumshot",kind:"drumshot",rar:2,price:900,lvl:3},
+  {id:"elephant",kind:"elephant",rar:3,price:1100,lvl:3},
+  {id:"ducks",kind:"ducks",rar:3,price:1250,lvl:3},
   // niveau 1
   { id: "bandage3", kind: "bandage", n: 3, price: 60, lvl: 1 },
   { id: "meat1", kind: "meat", n: 1, price: 80, lvl: 1 },
@@ -293,10 +313,10 @@ const extraDone = (acc, lvl) => !!(acc && acc.decharge && Array.isArray(acc.dech
 const keyOf = ({ lvl, extra, mut, wk }) => (mut ? "m" + wk : !lvl ? (extra ? "xinf" : "inf") : (extra ? "x" : "") + lvl);
 
 const ultimateUnlocked = acc => doneOf(acc)>=6 && extraDone(acc,5);
-function roster(input) {
+function roster(input,city=false) {
   if (!input || typeof input!=="object") return null;
   const out={};
-  for(const {id} of ZT) if(Number.isInteger(input[id]) && input[id]>0) out[id]=Math.min(20,input[id]);
+  for(const {id,city:urban} of ZT) if((city||!urban) && Number.isInteger(input[id]) && input[id]>0) out[id]=Math.min(20,input[id]);
   return Object.keys(out).length ? out : null;
 }
 function customWave(roster,n) {
@@ -307,6 +327,6 @@ function customWave(roster,n) {
   }
   return counts;
 }
-module.exports = { roster, ultimateUnlocked, customWave, SURPRISE: 300, ZT, ZI, ARENA, gatePos, benchPos, LEVELS, NLEVELS, INF_UNLOCK, infWave, waveMul, waveOf, benchMax, WAVES, TIMING, MAX_ALIVE, BENCH, BAR, EXPAND, SHOP, REWARDS, NIGHTMARE_REWARDS, MELEE, OBJ, objScrap, CRATE_LOOT,
+module.exports = { shopPrice, roster, ultimateUnlocked, customWave, SURPRISE: 300, ZT, ZI, ARENA, gatePos, benchPos, LEVELS, NLEVELS, INF_UNLOCK, infWave, waveMul, waveOf, benchMax, WAVES, TIMING, MAX_ALIVE, BENCH, BAR, EXPAND, SHOP, REWARDS, NIGHTMARE_REWARDS, MELEE, OBJ, objScrap, CRATE_LOOT,
   waveXp, killXpMul, waveScore, waveScrap, levelScore, doneOf, levelOfAcc, infUnlocked, extraUnlocked, mutUnlocked, extraDone, keyOf,
   EXTRA_POOL, EXTRA_XP, extraWave, MUT_LEVEL, MUT_UNLOCK, MUT_XP, MUTATIONS, MUT_BY_ID, mutationOf, PERKS, PERK_BY_ID, META, META_BY_ID, metaRank, shardsOf, TURRET };

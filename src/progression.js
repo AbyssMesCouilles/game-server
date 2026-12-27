@@ -277,15 +277,18 @@ function rerollDaily(acc, idx) {
 }
 /** Fin d'une partie de Décharge : record, niveau suivant débloqué (un seul à la fois), XP de la première victoire,
  *  récompenses du niveau 5. Un joueur emmené plus loin par son groupe ne débloque que le niveau qu'il devait faire. */
-function dchFinish(acc, { ultimate, lvl, won, score, waves, extra, mut, wk }) {
+function dchFinish(acc, { city, ultimate, lvl, won, score, waves, extra, mut, wk }) {
   const news = [], res = { news, newBest: false, prev: 0, first: false, again: false, xp: 0, rewards: [], next: 0, unlockedInf: false, waveBest: false, shards: 0, extraUnlocked: false };
   if (!acc) return res;
   ensure(acc);
   const d = acc.decharge ||= { done: 0, best: {}, infWave: 0, clears: {} }; d.best ||= {}; d.clears ||= {}; d.xdone ||= []; d.meta ||= {};
-  const key = ultimate ? "ultimate" : DCH.keyOf({ lvl, extra, mut: !!mut, wk });
+  const key = city ? (ultimate?"ultimateCity":"city") : ultimate ? "ultimate" : DCH.keyOf({ lvl, extra, mut: !!mut, wk });
   res.prev = d.best[key] || 0;
   if (score > res.prev) { d.best[key] = score; res.newBest = true; }
-  if (ultimate) { d.ultimateWave=Math.max(d.ultimateWave||0,waves); }
+  if(city || ultimate){
+    const field=key+"Wave";
+    if(waves>(d[field]||0)){ d[field]=waves;res.waveBest=true; }
+  }
   else if (!lvl && extra) { if (waves > (d.xinfWave || 0)) { d.xinfWave = waves; res.waveBest = true; } }
   else if (!lvl) { if (waves > (d.infWave || 0)) { d.infWave = waves; res.waveBest = true; } acc.stats.zinfBest = Math.max(acc.stats.zinfBest || 0, waves); }
   // éclats 💠 (améliorations permanentes de l'Atelier) : à chaque partie

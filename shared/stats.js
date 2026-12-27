@@ -77,6 +77,8 @@ function stats(kind, rar = 0, mods = [], fx = null) {
   let stability = 1;
   for (const id of mods) {
     const fx = (MODS[id] && MODS[id].fx) || {};
+    if(fx.move)s.move=(s.move||1)*fx.move;
+    if(fx.ap)s.ap=fx.ap;
     if (fx.silent) s.silent = true;
     if (fx.kickUp) s.kickUp *= 1 + (fx.kickUp-1)*.75;
     if (fx.kickSide) s.kickSide *= 1 + (fx.kickSide-1)*.75;

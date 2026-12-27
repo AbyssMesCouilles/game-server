@@ -8,7 +8,7 @@ const S = require("../shared/stats");
 const progression = require("./progression");
 
 // états affichés (st) — même table dans le jeu (public/js/zombies.js)
-const ST = { RISE: 0, WALK: 1, RUN: 2, ATTACK: 3, EAT: 4, BREAK: 5, DRAW: 6, WINDUP: 7, CHARGE: 8, STUN: 9, KNOCK: 10, ROAR: 11, STOMP: 12, IDLE: 13, DEAD: 14, THROW: 15, BURROW: 16, FLY: 17 };
+const ST = { RISE: 0, WALK: 1, RUN: 2, ATTACK: 3, EAT: 4, BREAK: 5, DRAW: 6, WINDUP: 7, CHARGE: 8, STUN: 9, KNOCK: 10, ROAR: 11, STOMP: 12, IDLE: 13, DEAD: 14, THROW: 15, BURROW: 16, FLY: 17, PERCH:18, POUNCE:19, LAND:20 };
 // effets affichés (fx, bits) : 1 brûle · 2 doré · 4 en feu en permanence (Zombie en feu) · 8 enragé (cri du Hurleur)
 const FX = { BURN: 1, GOLD: 2, AURA: 4, HASTE: 8 };
 // petits zombies que le Géant peut attraper et lancer par-dessus les rambardes
@@ -25,10 +25,10 @@ class Zombie extends Schema {
   constructor() { super(); this.x = 0; this.z = 0; this.y = 0; this.ry = 0; this.t = 0; this.hp = 0; this.mhp = 0; this.lb = 0; this.st = 0; this.as = 0; this.fx = 0; this.xy = 0; this.face = 0; }
 }
 defineTypes(Zombie, { x: "float32", z: "float32", y: "float32", ry: "float32", t: "uint8", hp: "uint16", mhp: "uint16", lb: "uint8", st: "uint8", as: "uint8", fx: "uint8", xy: "uint32", face: "int8" });
-class Bar extends Schema { constructor() { super(); this.hp = 0; this.mhp = 0; this.fire = false; } }
-defineTypes(Bar, { hp: "uint16", mhp: "uint16", fire: "boolean" });
-class Meat extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.hp = 100; this.pk = ""; } }
-defineTypes(Meat, { x: "float32", y: "float32", z: "float32", hp: "uint8", pk: "string" });
+class Bar extends Schema { constructor() { super(); this.hp = 0; this.mhp = 0; this.fire = false; this.wire=false; } }
+defineTypes(Bar, { hp: "uint16", mhp: "uint16", fire: "boolean", wire:"boolean" });
+class Meat extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.hp = 100; this.pk = ""; this.kind="meat"; } }
+defineTypes(Meat, { x: "float32", y: "float32", z: "float32", hp: "uint8", pk: "string", kind: "string" });
 class DchState extends Schema {
   constructor() { super(); this.lvl = 0; this.wave = 0; this.phase = ""; this.until = 0; this.left = 0; this.total = 0; this.bench = 1; this.arena = 0; this.bars = new MapSchema(); this.meats = new MapSchema(); this.boss = ""; this.ot = ""; this.ox = 0; this.oz = 0; this.or = 0; this.op = 0; this.ou = 0; this.stamp = 0; this.xt = false; this.mut = ""; this.wk = 0; }
 }
@@ -38,25 +38,31 @@ defineTypes(DchState, { lvl: "uint8", wave: "uint16", phase: "string", until: "f
 class Horde {
   constructor(room, o = {}) {
     this.room = room; this.S = room.state.dch;
-    this.inf = o.dinf === true || o.dlvl === 0 || o.dlvl === "inf";
+    this.district=o.city ? new (require("./apocalypse").District)(this,ST) : null;
+    this.inf = !!this.district || o.dinf === true || o.dlvl === 0 || o.dlvl === "inf";
     this.lvl = this.inf ? 0 : clamp(Math.round(Number(o.dlvl) || 1), 1, D.NLEVELS);
-    this.ultimate=this.inf ? D.roster(o.ultimate) : null; this.extra = !this.ultimate && !!o.dextra; this.mutation = null; this.wk = 0;
+    this.ultimate=this.inf ? D.roster(o.ultimate,!!this.district) : null; this.extra = !this.ultimate && !!o.dextra; this.mutation = null; this.wk = 0;
     this.traps = new Map(); this.trapId = 0;
     // mutation de la semaine : choisie par le serveur (jamais par le jeu), sur les vagues du niveau MUT_LEVEL
     if (o.dmut && !this.inf) { this.wk = progression.weekNow().wk; this.mutation = D.mutationOf(this.wk); this.lvl = D.MUT_LEVEL; this.extra = false; }
-    this.S.lvl = this.lvl; this.S.phase = "prep"; this.S.until = 0; this.S.bench = this.mutation?.bench || 1; this.S.arena = 0;
-    this.S.xt = this.extra; this.S.mut = this.ultimate ? "ultimate" : this.mutation?.id || ""; this.S.wk = this.wk;
+    this.S.lvl = this.lvl; this.S.phase = "prep"; this.S.until = 0; this.S.bench = this.district ? 2 : this.mutation?.bench || 1; this.S.arena = 0;
+    this.S.xt = this.extra; this.S.mut = this.ultimate ? "ultimate" : this.district ? "city" : this.mutation?.id || ""; this.S.wk = this.wk;
     for (let g = 0; g < 3; g++) this.S.bars.set(String(g), new Bar());
     this.zs = new Map(); this.seq = 0; this.queue = []; this.nextSpawn = 0; this.mul = D.waveMul(this.lvl, 1);
-    this.lures = new Map(); this.lureSeq = 0; this.c4 = new Map(); this.roids = new Map(); this.burns = new Map();
+    this.combat = new Map(); this.lures = new Map(); this.lureSeq = 0; this.c4 = new Map(); this.roids = new Map(); this.burns = new Map();
     this.bests = new Map(); this.bested = new Set(); this.rewind = new Map(); this.started = false; this.ended = false;
     this.perks = new Map(); this.offers = new Map(); this.rerolled = new Set(); this.meta = new Map(); // atouts, améliorations permanentes
     this.acids = []; this.turretSeq = 0; this.regenAt = 0;
   }
   get R() { return D.ARENA.radii[this.S.arena] || D.ARENA.radii[0]; }
-  key() { return this.ultimate ? "ultimate" : D.keyOf({ lvl: this.lvl, extra: this.extra, mut: !!this.mutation, wk: this.wk }); }
+  key() { return this.district ? (this.ultimate?"ultimateCity":"city") : this.ultimate ? "ultimate" : D.keyOf({ lvl: this.lvl, extra: this.extra, mut: !!this.mutation, wk: this.wk }); }
   benchMax() { return D.benchMax(this.lvl); }
-  maxAlive() { return this.lvl ? (this.lvl >= 6 || this.extra ? 26 : D.MAX_ALIVE.levels) : D.MAX_ALIVE.inf; }
+  maxAlive() { return this.district ? 42 : this.lvl ? (this.lvl >= 6 || this.extra ? 26 : D.MAX_ALIVE.levels) : D.MAX_ALIVE.inf; }
+  buffs(sid) {
+    let b=this.combat.get(sid);
+    if(!b){b={chain:0,until:0,nextArc:0,saved:-1};this.combat.set(sid,b)}
+    return b;
+  }
   perk(sid, id) { return (this.perks.get(sid) || {})[id] || 0; }
   metaOf(sid, id) { return (this.meta.get(sid) || {})[id] || 0; }
   /** PV max en plus : améliorations permanentes (Peau épaisse) + atout Vigueur. */
@@ -80,23 +86,23 @@ class Horde {
     p.team = 0; p.scrap = 0; p.score = 0; p.zk = 0;
     // le premier joueur (le chef) : le niveau demandé doit être débloqué sur son compte (sinon on lance le sien)
     if (!this.started) {
-      this.started = true; this.S.until = Date.now() + D.TIMING.prep;
+      this.started = true; this.S.until = Date.now() + (this.district?75000:D.TIMING.prep);
       if (this.mutation && !D.mutUnlocked(acc)) { this.mutation = null; this.S.mut = ""; this.wk = 0; this.S.wk = 0; this.S.bench = 1; this.lvl = D.levelOfAcc(acc); this.S.lvl = this.lvl; }
-      else if (this.inf && !D.infUnlocked(acc)) { this.inf = false; this.lvl = D.levelOfAcc(acc); this.S.lvl = this.lvl; }
+      else if (this.inf && !this.district && !D.infUnlocked(acc)) { this.inf = false; this.lvl = D.levelOfAcc(acc); this.S.lvl = this.lvl; }
       else if (!this.inf && !this.mutation && this.lvl > D.levelOfAcc(acc)) { this.lvl = D.levelOfAcc(acc); this.S.lvl = this.lvl; }
       if (this.extra && !(this.inf ? D.extraDone(acc,3) : D.extraUnlocked(acc, this.lvl))) { this.extra = false; this.S.xt = false; }
       this.mul = D.waveMul(this.lvl, 1);
     }
     // améliorations permanentes (Atelier) de ce joueur
     const meta = {}; for (const m of D.META) meta[m.id] = D.metaRank(acc, m.id); this.meta.set(sid, meta);
-    p.scrap = 60 * meta.scrap;
+    p.scrap = 60 * meta.scrap + (this.district?160:0);
     this.perks.set(sid, this.perks.get(sid) || {});
     if (this.ultimate && !D.ultimateUnlocked(acc)) { p.spec=true; p.dead=true; client.send("notice",{text:"Termine Cauchemar et Extra 5.",color:"#ff8a3d"}); }
     if (this.inf && this.extra && !D.extraDone(acc,3)) { p.spec=true; p.dead=true; client.send("notice",{text:"Termine le niveau 3 en Extra.",color:"#ff8a3d"}); }
-    if (this.inf && !D.infUnlocked(acc)) { p.spec = true; p.dead = true; client.send("notice", { text: "🔒 Termine le niveau 3 de Décharge pour jouer en Infini", color: "#ff8a3d" }); }
+    if (this.inf && !this.district && !D.infUnlocked(acc)) { p.spec = true; p.dead = true; client.send("notice", { text: "🔒 Termine le niveau 3 de Décharge pour jouer en Infini", color: "#ff8a3d" }); }
     if (this.S.phase === "won" || this.S.phase === "lost") { p.spec = true; p.dead = true; }
     const best = acc?.decharge?.best?.[this.key()] || 0; this.bests.set(sid, best);
-    client.send("dch:me", { best, wave: acc?.decharge?.[this.ultimate ? "ultimateWave" : this.extra ? "xinfWave" : "infWave"] || 0, lvl: this.lvl, perks: this.perks.get(sid), barK: 1 - 0.15 * meta.bar });
+    client.send("dch:me", { best, wave: acc?.decharge?.[this.district ? this.key()+"Wave" : this.ultimate ? "ultimateWave" : this.extra ? "xinfWave" : "infWave"] || 0, lvl: this.lvl, perks: this.perks.get(sid), barK: 1 - 0.15 * meta.bar });
     const s = this.spawnPoint(); p.x = s[0]; p.y = 0; p.z = s[2];
     const offer = this.offers.get(sid); if (offer) client.send("dch:perks", offer); // reconnexion pendant une pause
   }
@@ -134,9 +140,10 @@ class Horde {
     dt = this.lastStep ? Math.min(0.1, Math.max(0.001, (now - this.lastStep) / 1000)) : dt; this.lastStep = now; // temps réel écoulé (les ticks ne tombent pas toujours pile)
     if (!this.started) return;
     if (!this.room.state.players.size) return; // plus personne : tout s'arrête
+    this.district?.step(now);
     if ((S.phase === "prep" || S.phase === "pause") && now >= S.until) this.startWave(S.wave + 1, now);
-    else if (S.phase === "wave") { this.spawnTick(now); if (!this.queue.length && !this.aliveCount() && !this.pending) this.waveCleared(now); }
-    if (S.phase === "pause") { if (this.objAt && now >= this.objAt) { this.objAt = 0; this.startObjective(now); } if (this.obj) this.stepObjective(dt, now); }
+    else if (S.phase === "wave") { this.spawnTick(now); if (!this.queue.length && !this.district?.jobs.length && !this.aliveCount() && !this.pending) this.waveCleared(now); }
+    if (!this.district && S.phase === "pause") { if (this.objAt && now >= this.objAt) { this.objAt = 0; this.startObjective(now); } if (this.obj) this.stepObjective(dt, now); }
     this.stepZombies(dt, now);
     this.stepLures(dt, now);
     this.stepBurns(dt, now);
@@ -155,11 +162,15 @@ class Horde {
     // inexistante et la boucle de la partie plantait à chaque tick)
     if (this.lvl && n > D.WAVES) return this.finish(true);
     const S = this.S, M = this.mutation; S.wave = n; S.phase = "wave"; this.mul = D.waveMul(this.lvl, n);
-    const comp = this.ultimate ? D.customWave(this.ultimate,n) : { ...D.waveOf(this.lvl, n, this.extra || !!(M && M.extra)) }, np = Math.max(1, this.players().length), more = 1 + 0.35 * (np - 1), list = [];
+    const comp = this.ultimate ? D.customWave(this.ultimate,n) : this.district ? require("../shared/apocalypse").wave(n) : { ...D.waveOf(this.lvl, n, this.extra || !!(M && M.extra)) }, np = Math.max(1, this.players().length), more = 1 + 0.35 * (np - 1), list = [];
     if (!this.ultimate && n>=3 && (this.lvl>=3 || this.inf) && comp.pig) { comp.pig--; comp.rider=1; }
     if (M && M.count) for (const k of Object.keys(comp)) if (k !== "boss") comp[k] = Math.max(k === "walker" ? 1 : 0, Math.round(comp[k] * M.count));
     if (M && M.swap) for (const [from, [to, f]] of Object.entries(M.swap)) { const k2 = Math.round((comp[from] || 0) * f); comp[from] = (comp[from] || 0) - k2; comp[to] = (comp[to] || 0) + k2; }
-    for (const [k, c] of Object.entries(comp)) if (k !== "boss" && D.ZI[k] != null) for (let i = 0; i < Math.round(c * more); i++) list.push(k);
+    for (const [k, c] of Object.entries(comp)) if (k !== "boss" && D.ZI[k] != null) {
+      // Les PV du chef augmentent déjà avec la taille du groupe.
+      const count=this.district && D.ZT[D.ZI[k]].boss ? c : Math.round(c*more);
+      for (let i=0;i<count;i++)list.push(k);
+    }
     // les zombies de base d'abord, les spéciaux mélangés ensuite (petit hasard)
     const order = { walker: 0, starved: 1, brood: 1, dog: 1.5, pig: 2, sprinter: 2, crows: 2, burrower: 2, burner: 2, bloater: 2.5, archer: 3, spitter: 3, armored: 3, screamer: 3, bullie: 4, giant: 4.5, mother: 4.5 };
     list.sort((a, b) => (order[a] ?? 2) + Math.random() * 2.6 - (order[b] ?? 2) - Math.random() * 2.6);
@@ -167,19 +178,19 @@ class Horde {
     const dogs = list.filter(k => k === "dog"); if (dogs.length) { const rest = list.filter(k => k !== "dog"); for (let i = 0; i < dogs.length; i += 3) rest.splice(Math.floor(Math.random() * (rest.length + 1)), 0, ...dogs.slice(i, i + 3)); list.length = 0; list.push(...rest); }
     for (let b = 0; b < (comp.boss || 0); b++) list.splice(Math.floor(list.length * (0.72 + 0.1 * b)), 0, "boss"); // le Démonteur arrive vers la fin
     if (this.obj) this.endObjective(false, null, now);
-    this.queue = list; S.total = list.length; S.left = list.length; this.nextSpawn = now + 400;
+    this.queue = list; this.district?.begin(n,now); S.total = list.length; S.left = list.length; this.nextSpawn = now + 400;
     this.reviveAll();
     for (const [sid] of this.offers) this.pickPerk(sid, null); // atout pas choisi pendant la pause : tiré au hasard
     for (const [sid, p] of this.alivePlayers()) { p.hp=Math.min(p.mhp,p.hp+12*this.perk(sid,"ration")); p.scrap+=40*this.perk(sid,"reserve"); const r = this.perk(sid, "shield"); if (r) p.sh = Math.min(100, p.sh + 30 * r); } // atout Bouclier de vague
-    this.room.broadcast("dch:wave", { n, boss: (comp.boss || 0) > 0, total: list.length, last: !!this.lvl && n === D.WAVES });
+    this.room.broadcast("dch:wave", { n, boss: (comp.boss || 0) > 0 || (!!this.district && list.some(k=>D.ZT[D.ZI[k]].boss)), total: list.length, last: !!this.lvl && n === D.WAVES });
   }
   spawnTick(now) {
     if (!this.queue.length || now < this.nextSpawn) return;
-    if (this.aliveCount() >= this.maxAlive()) return;
+    if (this.aliveCount()+(this.district?.reserved()||0) >= this.maxAlive()) return;
     const kind = this.queue.shift(), gate = Math.floor(Math.random() * 3);
     this.spawn(kind, now, { gate });
     if (kind === "dog") for (let i = 0; i < 2 && this.queue[0] === "dog"; i++) this.spawn(this.queue.shift(), now, { gate }); // la meute sort ensemble
-    const w = this.S.wave, gap = this.lvl ? Math.max(320, 1150 - 70 * w - 90 * Math.min(5, this.lvl)) : Math.max(230, 1050 - 32 * w);
+    const w = this.S.wave, gap = this.district ? Math.max(240,670-18*w) : this.lvl ? Math.max(320, 1150 - 70 * w - 90 * Math.min(5, this.lvl)) : Math.max(230, 1050 - 32 * w);
     this.nextSpawn = now + gap * (0.6 + Math.random() * 0.8);
   }
   extraBreakMs() {
@@ -194,7 +205,7 @@ class Horde {
       this.checkBest(sid, p);
     }
     if (this.lvl && n >= D.WAVES) return this.finish(true);
-    S.phase = "pause"; S.until = now + (this.lvl ? D.TIMING.pause : D.TIMING.pauseInf) + this.extraBreakMs(); this.objAt = now + 3200; // objectif bonus juste après la bannière
+    this.district?.reset(); S.phase = "pause"; S.until = now + (this.district ? 55000 : this.lvl ? D.TIMING.pause : D.TIMING.pauseInf) + this.extraBreakMs(); this.objAt = now + 3200; // objectif bonus juste après la bannière
     this.reviveAll(); // les joueurs à terre reviennent pour la pause (ils peuvent passer à l'établi)
     this.room.broadcast("dch:clear", { n, scrap: D.waveScrap(this.lvl, n), score: D.waveScore(this.lvl, n) });
     this.offerPerks();
@@ -209,11 +220,11 @@ class Horde {
     for (const [sid, p] of this.players()) {
       if (won) p.score += D.levelScore(Math.min(5, this.lvl)) * (this.lvl >= 6 ? 1.6 : 1) * (this.extra ? 1.25 : 1);
       p.score = Math.round(p.score);
-      const acc = this.room.accs.get(sid), res = progression.dchFinish(acc, { ultimate:!!this.ultimate, lvl: this.lvl, won, score: p.score, waves, kills: p.zk, extra: this.extra, mut: mut ? mut.id : "", wk: this.wk });
+      const acc = this.room.accs.get(sid), res = progression.dchFinish(acc, { city:!!this.district, ultimate:!!this.ultimate, lvl: this.lvl, won, score: p.score, waves, kills: p.zk, extra: this.extra, mut: mut ? mut.id : "", wk: this.wk });
       this.room.notifyNews(this.room.clientOf(sid), res.news);
       out.push({ sid, name: p.name, score: p.score, zk: p.zk, newBest: res.newBest, prev: res.prev, first: res.first, again: res.again, xp: res.xp, rewards: res.rewards, next: res.next, unlockedInf: res.unlockedInf, waveBest: res.waveBest, shards: res.shards, extraUnlocked: res.extraUnlocked });
     }
-    this.room.broadcast("dch:end", { won, ultimate:!!this.ultimate, lvl: this.lvl, wave: S.wave, waves, players: out, extra: this.extra, mut: mut ? mut.id : "" });
+    this.room.broadcast("dch:end", { won, city:!!this.district, ultimate:!!this.ultimate, lvl: this.lvl, wave: S.wave, waves, players: out, extra: this.extra, mut: mut ? mut.id : "" });
   }
   /** « Meilleur score ! » dès que le joueur dépasse son record pendant la partie. */
   checkBest(sid, p) {
@@ -229,6 +240,14 @@ class Horde {
     const T = power ? {...base, hp:base.hp*(.8+power*.12), dmg:Math.round(base.dmg*(.7+power*.08)), speed:base.speed*(.9+power*.025)} : base, id = String(++this.seq), s = new Zombie(), R = this.R, M = this.mutation;
     const g = o.gate ?? Math.floor(Math.random() * 3), a = D.ARENA.gates[g], dist = R + (T.boss || T.heavy ? 12 : o.near ? 4 : 7) + Math.random() * (o.near ? 5 : 13), lat = (Math.random() - 0.5) * 6;
     let x = Math.cos(a) * dist - Math.sin(a) * lat, z = Math.sin(a) * dist + Math.cos(a) * lat;
+    if(this.district && !o.at){
+      const lane=Math.floor(Math.random()*4),d=27+Math.random()*24;
+      [x,z]=require("../shared/apocalypse").vanRoute(lane,1,d,1);
+      if(kind==="twin"){
+        const sibling=[...this.zs.values()].find(q=>q.k==="twin"&&!q.dead&&!q.brother);
+        if(sibling){x=sibling.x+.8;z=sibling.z}
+      }
+    }
     if (o.at) { x = o.at[0]; z = o.at[1]; } // rejeton : sort du ventre de la Mère
     const np = Math.max(1, this.players().length);
     const hp = clamp(Math.round(T.hp * this.mul.hp * (M?.hp || 1) * (T.boss || T.heavy ? 1 + 0.5 * (np - 1) : 1)), 1, 65000);
@@ -237,11 +256,12 @@ class Horde {
     Object.assign(s, { x: +x.toFixed(2), z: +z.toFixed(2), y: y0, ry: +Math.atan2(-x, -z).toFixed(2), t: D.ZI[kind], hp, mhp: hp, st: st0 });
     this.room.state.zombies.set(id, s);
     const rise = T.boss || T.heavy ? 2400 : 1300 + Math.random() * 600;
-    const Z = { id, s, T, k: kind, x, z, y: y0, ry: s.ry, hp, mhp: hp, gate: g, side: o.side || "out", st: st0, riseAt: now, riseUntil: st0 === ST.RISE ? now + rise : now, lost: 0, crawl: false,
+    const Z = { id, s, T, k: kind, x, z, y: y0, ry: s.ry, hp, mhp: hp, gate: g, side: this.district?"in":o.side || "out", st: st0, riseAt: now, riseUntil: st0 === ST.RISE ? now + rise : now, lost: 0, crawl: false,
       spd: T.speed * this.mul.speed * (M?.speed || 1) * (0.9 + Math.random() * 0.2), dmgMul: 1, nextAtk: now + 600, tgt: { x, y: y0, z, dead: false, hb: null }, hist: [], wob: Math.random() * 6,
       nextSpecial: now + 2500 + Math.random() * 3500 };
     if (T.burrow) { Z.under = true; Z.underUntil = now + 16000; }
     if (T.limbs) { const k = T.limbs === 2 ? 2 : 1; Z.limbMax = { al: hp * 0.3 * k, ar: hp * 0.3 * k, ll: hp * 0.36 * k, lr: hp * 0.36 * k }; Z.limb = { ...Z.limbMax }; }
+    if (this.district && !T.boss) Z.spd*=1.24;
     if (T.fire) s.fx = FX.AURA;
     if (T.boss) { this.S.boss = id; this.room.broadcast("dch:boss", { id, name: T.name }); }
     else if (T.heavy && !o.at) this.room.broadcast("dch:big", { id, t: kind });
@@ -260,6 +280,7 @@ class Horde {
   }
   /** Point à atteindre pour aller vers (tx, tz) : par la brèche du zombie si la cible est dans le cercle et lui dehors. */
   navigate(Z, tx, tz) {
+    if (this.district) return [tx,tz];
     const R = this.R, tIn = Math.hypot(tx, tz) < R - 0.2;
     if (Z.side === "in") return tIn ? [tx, tz] : null; // dedans : la viande dehors est ignorée
     if (!tIn) { // dehors → dehors : on contourne le mur
@@ -284,11 +305,12 @@ class Horde {
     return (p.x - x) ** 2 + (p.z - z) ** 2 <= 3.5 ** 2;
   }
   pickTarget(Z, now) {
-    if (Z.T.meat || Z.k==="bullie" || Z.k==="sprinter" || Z.k==="archer") {
+    if (Z.T.meat || Z.k==="clever" || Z.k==="bullie" || Z.k==="sprinter" || Z.k==="archer") {
       let best = null, bd = 22;
       for (const L of this.lures.values()) {
-        if (L.hp <= 0) continue;
-        const lIn = Math.hypot(L.x, L.z) < this.R; if (!lIn && Z.side === "in") continue;
+        if (L.hp <= 0 || (!Z.T.meat && Z.k!=="clever" && L.kind!=="meatDeluxe" && L.kind!=="meatBomb")) continue;
+        const lIn = Math.hypot(L.x, L.z) < this.R; if (!this.district && !lIn && Z.side === "in") continue;
+        if (this.district && !this.district.sameFloor(Z,L,1.15)) continue;
         const d = Math.hypot(L.x - Z.x, L.z - Z.z); if (d < bd) { bd = d; best = L; }
       }
       if (best) { Z.tg = { kind: "meat", L: best }; return; }
@@ -298,7 +320,7 @@ class Horde {
     for (const [sid, p] of this.room.state.players) {
       if (p.dead || p.spec || p.loading || (Z.obj && this.atSafeBench(p))) continue;
       if (ob && Math.hypot(p.x - ob.x, p.z - ob.z) > ob.r + 7) continue;
-      const d = Math.hypot(p.x - Z.x, p.z - Z.z) - (Z.tg && Z.tg.sid === sid ? 1.5 : 0); if (d < bd) { bd = d; best = sid; } }
+      const d = Math.hypot(p.x - Z.x, p.z - Z.z) + (this.district ? this.district.floorCost(Z,p) : 0) - (Z.tg && Z.tg.sid === sid ? 1.5 : 0); if (d < bd) { bd = d; best = sid; } }
     Z.tg = best ? { kind: "p", sid: best } : null;
   }
   setSt(Z, st) { Z.st = st; if (Z.s.st !== st) Z.s.st = st; }
@@ -310,6 +332,7 @@ class Horde {
     for (const Z of this.zs.values()) {
       if (Z.dead) continue;
       const T = Z.T;
+      if(this.district?.before(Z,dt,now))continue;
       if (Z.st === ST.RISE) {
         Z.y = -1.7 + clamp((now - Z.riseAt) / (Z.riseUntil - Z.riseAt), 0, 1) * 1.7;
         if (now >= Z.riseUntil) { Z.y = 0; if (T.boss) { this.setSt(Z, ST.ROAR); Z.roarUntil = now + 1900; this.room.broadcast("dch:roar", { id: Z.id }); } else this.setSt(Z, ST.WALK); }
@@ -318,8 +341,8 @@ class Horde {
       if (Z.st === ST.ROAR) { if (now < Z.roarUntil) { continue; } this.setSt(Z, ST.WALK); }
       if (Z.held) { // dans la main d'un Géant
         const G = this.zs.get(Z.held);
-        if (!G || G.dead || !G.throwing) { Z.held = null; Z.y = 0; }
-        else { Z.x = G.x + Math.sin(G.ry) * 0.7; Z.z = G.z + Math.cos(G.ry) * 0.7; Z.y = 1.9; Z.ry = G.ry + Math.PI; this.setSt(Z, ST.KNOCK); continue; }
+        if (!G || G.dead || !G.throwing) { Z.held = null; if(this.district)this.district.settle(Z,G||Z);else Z.y=0; }
+        else { Z.x = G.x + Math.sin(G.ry) * 0.7; Z.z = G.z + Math.cos(G.ry) * 0.7; Z.y = G.y + (G.tunnel ? 1.15 : 1.9); Z.ry = G.ry + Math.PI; this.setSt(Z, ST.KNOCK); continue; }
       }
       if (Z.fly) { this.stepFly(Z, now); continue; }            // lancé par un Géant : en l'air
       if (Z.under) { this.stepUnder(Z, dt, now); continue; }    // Fouisseur : creuse sous le mur
@@ -330,7 +353,7 @@ class Horde {
         if (now >= Z.kb.until) { Z.kb = null; this.setSt(Z, ST.WALK); } else this.setSt(Z, ST.KNOCK);
         this.constrain(Z); continue;
       }
-      if (this.traps.size && !Z.T.fly && Z.y < 0.6 && this.triggerTrap(Z, now)) continue;
+      if (this.traps.size && !Z.T.fly && (this.district || Z.y < 0.6) && this.triggerTrap(Z, now)) continue;
       if (Z.stunUntil > now) { this.setSt(Z, ST.STUN); continue; }
       if (Z.atk) { // coup en cours : on finit le geste
         const p = Z.atk.sid ? P.get(Z.atk.sid) : null; if (p) this.face(Z, p.x, p.z, dt, 10);
@@ -356,20 +379,21 @@ class Horde {
       }
       const tg = Z.tg; let tx, tz, p = null;
       if (tg && tg.kind === "meat") { if (tg.L.hp <= 0 || !this.lures.has(tg.L.id)) { Z.tg = null; continue; } tx = tg.L.x; tz = tg.L.z; }
-      else if (tg && tg.kind === "p") { p = P.get(tg.sid); if (!p || p.dead || (Z.obj && this.atSafeBench(p))) { Z.tg = null; Z.retarget = 0; this.setSt(Z, ST.IDLE); continue; } tx = p.x; tz = p.z; }
+      else if (tg && tg.kind === "p") { p = P.get(tg.sid); if (!p || p.dead || p.spec || p.loading || (Z.obj && this.atSafeBench(p))) { Z.tg = null; Z.retarget = 0; this.setSt(Z, ST.IDLE); continue; } tx = p.x; tz = p.z; }
       else { this.setSt(Z, ST.IDLE); continue; }
       const dist = Math.hypot(tx - Z.x, tz - Z.z), armless = (Z.lost & (LB.al | LB.ar)) === (LB.al | LB.ar), haste = Z.hasteUntil > now;
+      if(this.district?.think(Z,p,tg,tx,tz,dist,dt,now))continue;
       // ---- viande : on mange ----
-      if (tg.kind === "meat" && dist < 0.95) { this.face(Z, tx, tz, dt, 6); this.setSt(Z, ST.EAT); tg.L.hp -= (T.eat || 7) * (Z.crawl ? 0.7 : 1) * dt; continue; }
+      if (tg.kind === "meat" && dist < 0.95 && (!this.district || this.district.sameFloor(Z,tg.L,1.15))) { this.face(Z, tx, tz, dt, 6); this.setSt(Z, ST.EAT); if(tg.L.kind==="meatBomb" && !tg.L.fuse)tg.L.fuse=now+1450; tg.L.hp -= (T.eat || 7) * (Z.crawl ? 0.7 : 1) * dt; continue; }
       // ---- corbeaux : volent droit sur leur proie, par-dessus le mur et les rambardes ----
       if (T.fly) {
-        if (p && dist < T.reach + 0.25) { this.face(Z, tx, tz, dt, 8); if (now >= Z.nextAtk) this.startAttack(Z, tg.sid, now, false); else this.setSt(Z, ST.FLY); continue; }
+        if (p && dist < T.reach + 0.25 && (!this.district || this.district.sameFloor(Z,p,2.6))) { this.face(Z, tx, tz, dt, 8); if (now >= Z.nextAtk) this.startAttack(Z, tg.sid, now, false); else this.setSt(Z, ST.FLY); continue; }
         const w = Math.sin(now / 420 + Z.wob) * 0.9;
         this.move(Z, tx + w, tz - w * 0.6, Z.spd * (haste ? 1.3 : 1), dt); this.setSt(Z, ST.FLY);
-        Z.x = clamp(Z.x, -44, 44); Z.z = clamp(Z.z, -44, 44); continue;
+        if(this.district)this.constrain(Z);else{Z.x = clamp(Z.x, -44, 44); Z.z = clamp(Z.z, -44, 44)} continue;
       }
       // ---- Kamikaze : allume la mèche au contact ----
-      if (T.boom && p && dist < 1.85 && Math.abs(p.y - Z.y) < 1.8) { this.lightFuse(Z, now); continue; }
+      if (T.boom && p && dist < 1.85 && Math.abs(p.y - Z.y) < 1.8 && (!this.district || this.district.sameFloor(Z,p))) { this.lightFuse(Z, now); continue; }
       // ---- Hurleur : garde ses distances et hurle (la horde autour de lui s'enrage) ----
       if (T.scream && p && !armless) {
         if (now >= Z.nextSpecial && dist < 17) { this.setSt(Z, ST.ROAR); Z.roarUntil = now + 1500; Z.nextSpecial = now + 8500 + Math.random() * 3500; this.screamAt(Z, now); continue; }
@@ -395,7 +419,7 @@ class Horde {
       }
       // ---- attaque au corps-à-corps ----
       const reach = (Z.crawl ? 0.95 : T.reach) + 0.35;
-      if (p && dist < reach && Math.abs(p.y - Z.y) < 1.7) {
+      if (p && dist < reach && Math.abs(p.y - Z.y) < 1.7 && (!this.district || this.district.sameFloor(Z,p))) {
         this.face(Z, tx, tz, dt, 10);
         if (now >= Z.nextAtk) this.startAttack(Z, tg.sid, now, armless);
         else this.setSt(Z, ST.IDLE);
@@ -441,6 +465,7 @@ class Horde {
   }
   /** Le mur du cercle : on ne le traverse que par une brèche ouverte. */
   constrain(Z) {
+    if(this.district)return this.district.constrain(Z);
     const R = this.R, r = Math.hypot(Z.x, Z.z), rr = Z.T.r * 0.6 + 0.2, C = this.corridor(Z.x, Z.z), open = C && !this.barAlive(C.g);
     if (Z.side === "out") {
       if (open && r < R - 0.4) Z.side = "in";
@@ -454,15 +479,19 @@ class Horde {
   }
   /** Les zombies ne se superposent pas ; le Démonteur écrase ceux qui sont sur son passage. */
   separate(dt) {
-    const list = []; for (const Z of this.zs.values()) if (!Z.dead && Z.st !== ST.RISE && !Z.T.fly && !Z.under && !Z.fly && !Z.held) list.push(Z);
+    const list = []; for (const Z of this.zs.values()) if (!Z.dead && Z.st !== ST.RISE && !Z.T.fly && !Z.under && !Z.fly && !Z.held && !Z.attach && !Z.entry && !Z.jump) list.push(Z);
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
       const a = list[i], b = list[j], dx = b.x - a.x, dz = b.z - a.z, min = a.T.r + b.T.r - 0.15, d2 = dx * dx + dz * dz;
-      if (a.dead || b.dead || d2 >= min * min || d2 < 1e-6) continue;
+      if (a.dead || b.dead || Math.abs(a.y-b.y)>1.65 || d2 >= min * min || d2 < 1e-6) continue;
       if (a.T.boss !== b.T.boss) { const victim = a.T.boss ? b : a, boss = a.T.boss ? a : b; if (boss.st === ST.RUN || boss.st === ST.WALK) { this.kill(victim, "z:" + boss.id, "zcrush", "tr", { x: (victim.x - boss.x) * 3, y: 1, z: (victim.z - boss.z) * 3 }, { crush: true }, victim.hp); continue; } }
       const d = Math.sqrt(d2), push = (min - d) * 0.5, nx = dx / d, nz = dz / d;
       const wa = a.T.boss ? 0 : b.T.boss ? 1 : 0.5, wb = 1 - wa;
+      if(this.district){a.pushed=!!wa||a.pushed;b.pushed=!!wb||b.pushed}
       a.x -= nx * push * 2 * wa; a.z -= nz * push * 2 * wa; b.x += nx * push * 2 * wb; b.z += nz * push * 2 * wb;
     }
+    // Une poussée de la horde ne doit pas laisser un acteur dans une façade,
+    // hors du toit ou dans la mauvaise galerie avant le prochain calcul.
+    if (this.district) for (const Z of list) if (Z.pushed && !Z.dead) { Z.pushed=false; this.district.constrain(Z); }
   }
   sync(Z, now, compact) {
     const s = Z.s, x = Math.round(Z.x * 100), z = Math.round(Z.z * 100);
@@ -527,6 +556,16 @@ class Horde {
   /** Dégâts infligés par la horde à un joueur (atout Peau dure). by : un autre attaquant que le zombie (flaque d'acide…). */
   hurt(Z, sid, amount, weapon, impulse, by, quiet) {
     const r = this.perk(sid, "tough"); if (r) amount = Math.max(1, Math.round(amount * (1 - 0.12 * r)));
+    const p=this.room.state.players.get(sid), pk=this.perks.get(sid);
+    if(pk && p && !p.dead) {
+      if(pk.hide && ["zcharge","zboom","zstomp"].includes(weapon)) amount=Math.max(1,Math.round(amount*(1-.25*pk.hide)));
+      if(pk.last && amount>=p.hp+(p.sh||0) && this.buffs(sid).saved!==this.S.wave){
+        this.buffs(sid).saved=this.S.wave;
+        p.hp=Math.max(p.hp,2);amount=p.hp-1+(p.sh||0);
+      }
+      if(pk.thorns && Z && !Z.dead && Math.hypot(p.x-Z.x,p.y-Z.y,p.z-Z.z)<2.5)
+        this.damage(sid,Z.id,24*pk.thorns,"thorns",null,false,{zone:"tr"});
+    }
     this.room.damage(by || (Z ? "z:" + Z.id : "z:0"), sid, amount, weapon, impulse, false, quiet);
   }
   resolveAttack(Z, now) {
@@ -535,7 +574,7 @@ class Horde {
     if (A.kind === "stomp") {
       this.room.broadcast("dch:stomp", { id: Z.id, x: +Z.x.toFixed(2), z: +Z.z.toFixed(2) });
       for (const [sid, p] of this.alivePlayers()) {
-        const dx = p.x - Z.x, dz = p.z - Z.z, d = Math.hypot(dx, dz); if (d > 4.8 || p.y > Z.y + 1.4) continue;
+        const dx = p.x - Z.x, dz = p.z - Z.z, d = Math.hypot(dx, dz); if (d > 4.8 || Math.abs(p.y - Z.y)>1.4) continue;
         const k = 1 - d / 4.8; this.hurt(Z, sid, Math.round(38 * mul * (0.5 + 0.5 * k)), "zstomp", { x: dx / (d || 1) * 9, y: 5, z: dz / (d || 1) * 9 });
         this.room.stun(sid, 800, true);
       }
@@ -543,7 +582,7 @@ class Horde {
     }
     const p = this.room.state.players.get(A.sid); if (!p || p.dead || (Z.obj && this.atSafeBench(p))) return;
     const d = Math.hypot(p.x - Z.x, p.z - Z.z), reach = (Z.crawl ? 0.95 : T.reach) + 0.75;
-    if (d > reach || Math.abs(p.y - Z.y) > (T.fly ? 2.6 : 1.8)) return; // esquivé
+    if (d > reach || Math.abs(p.y - Z.y) > (T.fly ? 2.6 : 1.8) || (this.district && !this.district.sameFloor(Z,p,T.fly ? 2.6 : 1.8))) return; // esquivé
     if ((this.room.parries?.get(A.sid) || 0) > now && A.kind !== "peck") { // paré au bon moment : bloqué, le zombie est sonné
       const fx = Math.sin(p.ry), fz = Math.cos(p.ry), dx = Z.x - p.x, dz = Z.z - p.z, l = Math.hypot(dx, dz) || 1;
       if ((dx * fx + dz * fz) / l > 0.1) {
@@ -565,7 +604,7 @@ class Horde {
     if (C.phase === "rider") {
       if(now<C.until) return;
       const p=P.get(C.sid);
-      if(p && !p.dead && Math.abs(p.y-Z.y)<1.6 && Math.hypot(p.x-Z.x,p.z-Z.z)<2.35) this.hurt(Z,C.sid,Math.round(Z.T.dmg*this.mul.dmg*.7),"zcharge",{x:C.dx*6,y:2,z:C.dz*6});
+      if(p && !p.dead && Math.abs(p.y-Z.y)<1.6 && (!this.district||this.district.sameFloor(Z,p)) && Math.hypot(p.x-Z.x,p.z-Z.z)<2.35) this.hurt(Z,C.sid,Math.round(Z.T.dmg*this.mul.dmg*.7),"zcharge",{x:C.dx*6,y:2,z:C.dz*6});
       Z.charge=null; Z.slowUntil=now+800; this.setSt(Z,ST.IDLE); return;
     }
     if (C.phase === "windup") {
@@ -578,7 +617,7 @@ class Horde {
     Z.x += C.dx * v * dt; Z.z += C.dz * v * dt; this.face(Z, Z.x + C.dx, Z.z + C.dz, dt, 12);
     let end = now >= C.until;
     for (const [sid, p] of this.alivePlayers()) {
-      if (Math.hypot(p.x - Z.x, p.z - Z.z) > 1.1 || Math.abs(p.y - Z.y) > 1.4) continue;
+      if (Math.hypot(p.x - Z.x, p.z - Z.z) > 1.1 || Math.abs(p.y - Z.y) > 1.4 || (this.district && !this.district.sameFloor(Z,p))) continue;
       if(Z.k==="rider") {
         C.sid=sid; C.phase="rider"; C.until=now+380;
         this.hurt(Z,sid,Math.round(Z.T.dmg*this.mul.dmg),"zcharge",{x:C.dx*2,y:1,z:C.dz*2});
@@ -586,7 +625,7 @@ class Horde {
       }
       this.hurt(Z, sid, Math.round(Z.T.dmg * this.mul.dmg), "zcharge", { x: C.dx * 10, y: 4, z: C.dz * 10 }); end = true; break;
     }
-    if (Math.hypot(Z.x, Z.z) > this.R - 0.8 && Z.side === "in") end = true; // le mur arrête la charge
+    if (!this.district && Math.hypot(Z.x, Z.z) > this.R - 0.8 && Z.side === "in") end = true; // le mur arrête la charge
     if (end) { Z.charge = null; this.setSt(Z, ST.IDLE); Z.slowUntil = now + 800; }
   }
   startDraw(Z, sid, now) { Z.draw = { sid, until: now + (Z.T.spit ? 950 : 1000) }; Z.nextAtk = now + Z.T.cd * (0.85 + Math.random() * 0.3); Z.s.as = (Z.s.as + 1) % 256; this.setSt(Z, ST.DRAW); }
@@ -601,13 +640,13 @@ class Horde {
       for (let k = 0.05; k < 1; k += 0.05) { const x = ox + dx * k, z = oz + dz * k; if (Math.hypot(x, z) <= R + 0.3) { const s = d * k, y = oy + Math.tan(th) * s - g * s * s / (2 * v2 * Math.cos(th) ** 2); return y > D.ARENA.wallH + 0.5; } }
       return true;
     };
-    const th = !high && clears(lo) ? lo : hi, c = Math.cos(th);
+    const th = Z.tunnel || (!high && clears(lo)) ? lo : hi, c = Math.cos(th);
     return [dx / d * c, Math.sin(th), dz / d * c];
   }
   /** Flèche en cloche : passe par-dessus le mur (vitesse fixe, tir tendu si possible, sinon en cloche). */
   shootArrow(Z, sid, now) {
     const p = this.room.state.players.get(sid);
-    if (!p || p.dead || Z.dead || (Z.lost & (LB.al | LB.ar))) return;
+    if (!p || p.dead || Z.dead || (Z.lost & (LB.al | LB.ar)) || (this.district && !this.district.sameFloor(Z,p))) return;
     const ox = Z.x + Math.sin(Z.ry) * 0.4, oz = Z.z + Math.cos(Z.ry) * 0.4, oy = Z.y + 1.5;
     const h = this.room.history.get(sid);
     let vx = 0, vz = 0; if (h && h.length > 4) { const a = h[h.length - 5], b = h[h.length - 1], dtt = Math.max(0.05, (b.t - a.t) / 1000); vx = (b.x - a.x) / dtt; vz = (b.z - a.z) / dtt; }
@@ -623,7 +662,7 @@ class Horde {
   /** Cracheur : une boule d'acide en cloche, visée aux pieds (elle laisse une flaque qui ronge). */
   spitAcid(Z, sid, now) {
     const p = this.room.state.players.get(sid);
-    if (!p || p.dead || Z.dead || (Z.lost & (LB.al | LB.ar))) return;
+    if (!p || p.dead || Z.dead || (Z.lost & (LB.al | LB.ar)) || (this.district && !this.district.sameFloor(Z,p))) return;
     const ox = Z.x + Math.sin(Z.ry) * 0.35, oz = Z.z + Math.cos(Z.ry) * 0.35, oy = Z.y + 1.55, e = 0.6 + Math.hypot(p.x - ox, p.z - oz) * 0.05;
     const tx = p.x + (Math.random() - 0.5) * 2 * e, tz = p.z + (Math.random() - 0.5) * 2 * e;
     const dir = this.lob(Z, ox, oy, oz, tx, p.y + 0.2, tz, 15.5, 9.8, Math.random() < 0.45); if (!dir) return;
@@ -631,16 +670,16 @@ class Horde {
     this.room.broadcast("dch:spit", { id: Z.id });
   }
   /** Flaque d'acide : ronge ceux qui marchent dedans pendant 6 s. */
-  acidPool(x, z, by) {
+  acidPool(x, z, by, y = 0) {
     if (this.ended) return;
-    const r = 1.7, ms = 6000; this.acids.push({ x, z, r, until: Date.now() + ms, by, acc: new Map() }); if (this.acids.length > 14) this.acids.shift();
-    this.room.broadcast("dch:acid", { x: +x.toFixed(2), z: +z.toFixed(2), r, ms });
+    const r = 1.7, ms = 6000; this.acids.push({ x, y, z, r, until: Date.now() + ms, by, acc: new Map() }); if (this.acids.length > 14) this.acids.shift();
+    this.room.broadcast("dch:acid", { x: +x.toFixed(2), y, z: +z.toFixed(2), r, ms });
   }
   stepAcids(dt, now) {
     for (let i = this.acids.length - 1; i >= 0; i--) {
       const A = this.acids[i]; if (now > A.until) { this.acids.splice(i, 1); continue; }
       for (const [sid, p] of this.alivePlayers()) {
-        if (p.y > 0.7 || Math.hypot(p.x - A.x, p.z - A.z) > A.r) continue;
+        if (Math.abs(p.y-A.y) > 0.7 || (this.district && !this.district.sameFloor(p,A)) || Math.hypot(p.x - A.x, p.z - A.z) > A.r) continue;
         const a = (A.acc.get(sid) || 0) + 7 * dt * this.mul.dmg; if (a < 2) { A.acc.set(sid, a); continue; }
         const n = Math.floor(a); A.acc.set(sid, a - n); this.hurt(null, sid, n, "zacid", null, A.by, true);
       }
@@ -651,17 +690,21 @@ class Horde {
   /** Explosion du kamikaze (mèche, ou abattu) : joueurs, rambardes et autres zombies alentour. by = celui qui l'a abattu. */
   explodeBloater(Z, by) {
     if (Z.exploded) return; Z.exploded = true; Z.fuse = 0;
-    const x = Z.x, z = Z.z, r = 3.3, shot = !!by && !String(by).startsWith("z:");
-    this.room.broadcast("dch:zboom", { x: +x.toFixed(2), z: +z.toFixed(2), r, k: "gas" });
+    const x = Z.x, z = Z.z, r = Z.k==="suicide"?6.8:3.3, shot = !!by && !String(by).startsWith("z:");
+    this.room.broadcast("dch:zboom", { x: +x.toFixed(2), z: +z.toFixed(2), y:Z.y+.6, r, k: "gas" });
     for (const [sid, p] of this.alivePlayers()) {
-      const d = Math.hypot(p.x - x, p.z - z); if (d > r || Math.abs(p.y - Z.y) > 2.2) continue;
+      const d = Math.hypot(p.x - x, p.z - z); if (d > r || Math.abs(p.y - Z.y) > 2.2 || (this.district && !this.district.sameFloor(Z,p,2.2))) continue;
       const k = 1 - d / r, l = d || 1;
       this.hurt(Z, sid, Math.max(4, Math.round(Z.T.dmg * this.mul.dmg * (shot ? 0.6 : 1) * (0.35 + 0.65 * k))), "zboom", { x: (p.x - x) / l * 9 * k, y: 4 + 4 * k, z: (p.z - z) / l * 9 * k });
     }
-    for (let g = 0; g < 3; g++) { const gp = D.gatePos(g, this.R); if (this.barAlive(g) && Math.hypot(gp[0] - x, gp[1] - z) < r + 0.8) this.hitBar(g, 380, Z); }
-    this.room.blast = { x, y: 0.8, z, r };
+    if(Math.abs(Z.y)<2)for (let g = 0; g < 3; g++) { const gp = D.gatePos(g, this.R); if (this.barAlive(g) && Math.hypot(gp[0] - x, gp[1] - z) < r + 0.8) this.hitBar(g, 380, Z); }
+    if(Z.k==="suicide" && this.district){
+      this.district.send("crash",{x,z,y:Z.y+.6});
+      require("../shared/apocalypse").sites.slice(0,3).forEach((a,i)=>{if(Math.abs(Z.y)<2 && Math.hypot(a.x-x,a.z-z)<r)this.district.wreck(i,170)});
+    }
+    this.room.blast = { x, y: Z.y+.8, z, r };
     for (const O of [...this.zs.values()]) {
-      if (O === Z || O.dead || O.under) continue;
+      if (O === Z || O.dead || O.under || Math.abs(O.y-Z.y)>2.6 || (this.district && !this.district.sameFloor(Z,O,2.6))) continue;
       const d = Math.hypot(O.x - x, O.z - z); if (d > r) continue; const k = 1 - d / r, l = d || 1;
       this.room.ctx = "boom"; this.damage(shot ? by : null, O.id, Math.round(130 * (0.4 + 0.6 * k)), "zboom", { x: (O.x - x) / l * 8, y: 4, z: (O.z - z) / l * 8 }, false, { zone: "tr" }); this.room.ctx = null;
     }
@@ -680,16 +723,17 @@ class Horde {
   // ---- Hurleur ----
   screamAt(Z, now) {
     let n = 0;
-    for (const O of this.zs.values()) { if (O.dead || O === Z || O.under) continue; if (Math.hypot(O.x - Z.x, O.z - Z.z) < 13) { O.hasteUntil = now + 6500; n++; } }
+    for (const O of this.zs.values()) { if (O.dead || O === Z || O.under) continue; if (Math.hypot(O.x - Z.x, O.z - Z.z) < 13 && (!this.district || this.district.sameFloor(Z,O))) { O.hasteUntil = now + 6500; n++; } }
     this.room.broadcast("dch:scream", { id: Z.id, n });
   }
   // ---- Géant : attrape un petit zombie, puis le lance vers un joueur ----
   tryThrow(G, p, sid, now) {
     G.nextSpecial = now + 1200;
-    const dP = Math.hypot(p.x - G.x, p.z - G.z); if (dP < 4.5 || dP > 24) return false;
+    const dP = Math.hypot(p.x - G.x, p.z - G.z); if (dP < 4.5 || dP > 24 || (this.district && !this.district.sameFloor(G,p))) return false;
     let best = null, bd = 3.4;
     for (const Z of this.zs.values()) {
-      if (Z === G || Z.dead || Z.fly || Z.under || Z.held || Z.fuse || !THROWABLE.has(Z.k) || Z.st === ST.RISE || Z.atk || Z.obj) continue;
+      if (Z === G || Z.dead || Z.fly || Z.under || Z.held || Z.fuse || (!THROWABLE.has(Z.k)&&!(this.district&&Z.T.city&&!Z.T.heavy)) || Z.st === ST.RISE || Z.atk || Z.obj) continue;
+      if(this.district && (Z.entry || Z.jump || Z.attach || Z.escape || Z.sleepUntil>now || !this.district.sameFloor(G,Z)))continue;
       const d = Math.hypot(Z.x - G.x, Z.z - G.z); if (d < bd) { bd = d; best = Z; }
     }
     if (!best) return false;
@@ -704,19 +748,30 @@ class Horde {
     const T = G.throwing; G.throwing = null; this.setSt(G, ST.IDLE);
     const Z = this.zs.get(T.zid); if (!Z || Z.dead) return;
     Z.held = null;
-    const p = this.room.state.players.get(T.sid), tx = (p && !p.dead ? p.x : T.tx) + (Math.random() - 0.5) * 3, tz = (p && !p.dead ? p.z : T.tz) + (Math.random() - 0.5) * 3;
+    const p = this.room.state.players.get(T.sid);
+    const follow=p && !p.dead && (!this.district || this.district.sameFloor(G,p));
+    const tx = (follow ? p.x : T.tx) + (Math.random() - 0.5) * 3, tz = (follow ? p.z : T.tz) + (Math.random() - 0.5) * 3;
     const d = Math.hypot(tx - Z.x, tz - Z.z), dur = clamp(d / 11, 0.55, 1.7) * 1000;
-    Z.fly = { x0: Z.x, z0: Z.z, y0: 1.9, x1: clamp(tx, -43, 43), z1: clamp(tz, -43, 43), t0: now, dur, peak: 2.4 + d * 0.16 };
+    const land={x:clamp(tx,-43,43),y:0,z:clamp(tz,-43,43)};
+    if(this.district){
+      Object.assign(land,{x:tx,z:tz,y:G.y,roof:G.roof,tunnel:G.tunnel,T:Z.T});
+      this.district.constrain(land);
+    }
+    Z.fly = { x0: Z.x, z0: Z.z, y0: G.y+(G.tunnel?1.15:1.9), x1:land.x, z1:land.z, y1:land.y,
+      t0: now, dur, peak: G.tunnel ? .58 : 2.4 + d * 0.16 };
     this.room.broadcast("dch:throw", { g: G.id, z: Z.id });
   }
   stepFly(Z, now) {
     const F = Z.fly, k = clamp((now - F.t0) / F.dur, 0, 1);
-    Z.x = F.x0 + (F.x1 - F.x0) * k; Z.z = F.z0 + (F.z1 - F.z0) * k; Z.y = F.y0 * (1 - k) + 4 * F.peak * k * (1 - k);
+    Z.x = F.x0 + (F.x1 - F.x0) * k; Z.z = F.z0 + (F.z1 - F.z0) * k; Z.y = F.y0 * (1 - k) + (F.y1||0)*k + 4 * F.peak * k * (1 - k);
     Z.ry += 0.25; this.setSt(Z, ST.KNOCK);
     if (k < 1) return;
-    Z.fly = null; Z.y = 0; Z.side = Math.hypot(Z.x, Z.z) < this.R - 0.3 ? "in" : "out"; Z.stunUntil = now + 650;
-    for (const [sid, p] of this.alivePlayers()) { const d = Math.hypot(p.x - Z.x, p.z - Z.z); if (d < 1.4 && p.y < 1.5) { const l = d || 1; this.hurt(Z, sid, Math.round(14 * this.mul.dmg), "zthrown", { x: (p.x - Z.x) / l * 6, y: 3, z: (p.z - Z.z) / l * 6 }); } }
-    this.room.broadcast("dch:land", { id: Z.id, x: +Z.x.toFixed(2), z: +Z.z.toFixed(2) });
+    Z.fly = null;
+    if(this.district){this.district.settle(Z,Z);Z.side="in"}
+    else {Z.y=0;Z.side = Math.hypot(Z.x, Z.z) < this.R - 0.3 ? "in" : "out"}
+    Z.stunUntil = now + 650;
+    for (const [sid, p] of this.alivePlayers()) { const d = Math.hypot(p.x - Z.x, p.z - Z.z); if (d < 1.4 && (this.district ? this.district.sameFloor(Z,p,1.5) : p.y < 1.5)) { const l = d || 1; this.hurt(Z, sid, Math.round(14 * this.mul.dmg), "zthrown", { x: (p.x - Z.x) / l * 6, y: 3, z: (p.z - Z.z) / l * 6 }); } }
+    this.room.broadcast("dch:land", { id: Z.id, y:Z.y, x: +Z.x.toFixed(2), z: +Z.z.toFixed(2) });
     this.constrain(Z);
     if (Z.T.boom) this.explodeBloater(Z, null); // un kamikaze lancé explose en retombant
   }
@@ -741,12 +796,15 @@ class Horde {
   // =====================================================================
   hitBar(g, n, Z) {
     const b = this.S.bars.get(String(g)); if (!b || b.hp <= 0) return;
+    if(b.wire && Z && !Z.dead && n<100 && !(Z.nextWire>Date.now())){
+      Z.nextWire=Date.now()+600;
+      this.damage(b.builder,Z.id,Z.T.boss?75:Z.mhp+20,"wire",null,false,{zone:"tr"});
+    }
     b.acc = (b.acc || 0) + n; if (b.acc < 1) return; const k = Math.floor(b.acc); b.acc -= k;
-    b.hp = Math.max(0, b.hp - k);
-    if (b.hp <= 0) this.breakBar(g, 0, Z);
+    if (b.hp <= k) this.breakBar(g, 0, Z); else b.hp-=k;
   }
   breakBar(g, _n, Z) {
-    const b = this.S.bars.get(String(g)); if (!b) return; const had = b.hp > 0; b.hp = 0; b.acc = 0; b.fire = false;
+    const b = this.S.bars.get(String(g)); if (!b) return; const had = b.hp > 0; b.hp = 0; b.acc = 0; b.fire = false; b.wire=false; b.builder=null;
     if (had) this.room.broadcast("dch:barbreak", { g, boss: !!(Z && Z.T.boss) });
   }
   /** Le Zombie en feu met le feu à la rambarde : elle brûle 6 s (même s'il meurt), une réparation l'éteint. */
@@ -765,13 +823,15 @@ class Horde {
     if (!p || p.dead || p.spec || p.down || p.loading || !["prep","pause","wave"].includes(this.S.phase) || !this.room.ready(sid,"trap",500)) return;
     if (p.scrap < 25 || [...this.traps.values()].filter(t => t.sid === sid).length >= 3)
       return client.send("notice", { text: "Piège · 25 ferrailles · 3 actifs maximum", color: "#ffbf54" });
-    if (Math.hypot(p.x,p.z) > this.R || [...this.traps.values()].some(t => Math.hypot(t.x-p.x,t.z-p.z)<1)) return;
-    const t = { id: ++this.trapId, x:p.x, z:p.z, sid };
+    const y=this.district ? this.room.groundBelow(p.x,p.y+.2,p.z) : 0;
+    if (this.district ? Math.abs(p.y-y)>.6 : Math.hypot(p.x,p.z)>this.R) return;
+    if ([...this.traps.values()].some(t => Math.abs(t.y-y)<.6 && Math.hypot(t.x-p.x,t.z-p.z)<1)) return;
+    const t = { id: ++this.trapId, x:p.x, y, z:p.z, sid };
     p.scrap -= 25; this.traps.set(t.id,t); this.room.broadcast("trap",t);
   }
   triggerTrap(Z, now) {
     for (const [id,t] of this.traps) {
-      if ((Z.x-t.x)**2 + (Z.z-t.z)**2 > 0.58) continue;
+      if (Math.abs(Z.y-(t.y||0))>.6 || (Z.x-t.x)**2 + (Z.z-t.z)**2 > 0.58) continue;
       this.traps.delete(id); this.room.broadcast("trap",{id, snap:true});
       Z.atk = null; Z.stunUntil = now + (Z.T.boss ? 900 : 3100);
       this.setSt(Z, ST.STUN);
@@ -795,7 +855,7 @@ class Horde {
     for (const [zn, d0] of Object.entries(zones)) {
       const zone = Z.T.limbs ? zn : zn === "hd" ? "hd" : "tr";
       let d = d0 * k * (ZMUL[zone] || 1);
-      if (front && (zone === "tr" || zone === "hd")) { d *= zone === "hd" ? 0.45 : Z.T.armor * (melee ? 2.2 : 1); deflect = true; }
+      if (front && (zone === "tr" || zone === "hd")) { d *= 1-(1-(zone === "hd" ? 0.45 : Z.T.armor * (melee ? 2.2 : 1)))*(1-(info.ap||0)); deflect = true; }
       if (M && M.head && zone === "hd") d *= M.head; else if (M && M.body && zone !== "hd") d *= M.body;
       if (pk) { if (zone === "hd" && pk.head) d *= 1 + 0.25 * pk.head; if (melee && pk.brute) d *= 1 + 0.35 * pk.brute; if (ctx === "boom" && pk.boom) d *= 1 + 0.3 * pk.boom; if (pk.pierce) d *= 1 + 0.12 * pk.pierce; }
       total += d; if (d > mainD) { mainD = d; main = zone; }
@@ -807,10 +867,16 @@ class Horde {
     }
     if (ctx === "boom" && Z.limb && total >= Z.mhp * 0.3) for (const zn of ["al", "ar", "ll", "lr"]) if (!(Z.lost & LB[zn]) && Math.random() < 0.3) severed |= LB[zn]; // le souffle arrache des membres
     const crit = !!(pk && pk.crit && Math.random() < 0.15 * pk.crit); if (crit) total *= 2; // atout Coup critique
+    if(pk?.execution && Z.hp<.3*Z.mhp) total*=1+.4*pk.execution;
+    if(pk?.carnage && this.buffs(by).until>now) total*=1+.04*pk.carnage*this.buffs(by).chain;
     total = Math.max(1, Math.round(total));
     Z.hp = Math.max(0, Z.hp - total); Z.s.hp = Math.min(65535, Z.hp);
     if (by && !String(by).startsWith("z:")) Z.lastBy = by;
     const dir = this.dirOf(Z, by, impulse);
+    if(Z.k==="faker" && !Z.faked && Z.hp<=Z.mhp*.45 && !head){
+      Z.hp=Z.s.hp=Math.max(1,Z.hp); Z.faked=true; Z.sleepUntil=now+3000;Z.atk=null;
+      this.district?.send("fake",{id:Z.id});
+    }
     const lethal = Z.hp <= 0;
     if (severed && !lethal) this.sever(Z, severed, by);
     if (!lethal) {
@@ -823,6 +889,19 @@ class Horde {
     }
     this.room.broadcast("zh", [Z.id, ZONE[main] ?? 1, lethal ? 0 : severed, Math.round(dir[0] * 100), Math.round(dir[1] * 100), total, by || "", head ? 1 : 0, (deflect ? 1 : 0) | (crit ? 2 : 0)]);
     if (lethal) this.kill(Z, by, weapon, main, impulse, { ...info, dir }, total, severed);
+    if(pk?.arc && D0?.mag && !info.burn && now>=this.buffs(by).nextArc){
+      let near, best=36;
+      for(const z of this.zs.values()){
+        if(z===Z || z.dead || z.under || (this.district && !this.district.sameFloor(Z,z,2.5)))continue;
+        const d=(z.x-Z.x)**2+(z.y-Z.y)**2+(z.z-Z.z)**2;
+        if(d<best){best=d;near=z}
+      }
+      if(near){
+        this.buffs(by).nextArc=now+600;
+        this.room.broadcast("dch:arc",[Z.x,Z.y+1,Z.z,near.x,near.y+1,near.z]);
+        this.damage(by,near.id,30*pk.arc,"electric",null,false,{zone:"tr"});
+      }
+    }
   }
   dirOf(Z, by, impulse) {
     if (impulse && Math.hypot(impulse.x, impulse.z) > 0.2) { const l = Math.hypot(impulse.x, impulse.z); return [impulse.x / l, impulse.z / l]; }
@@ -865,6 +944,9 @@ class Horde {
   }
   kill(Z, by, weapon, zone, impulse, info = {}, dmg = 0, severed = 0) {
     if (Z.dead) return; Z.dead = true; Z.hp = 0; Z.s.hp = 0; Z.atk = null; Z.charge = null; Z.draw = null;
+    if(this.perk(by,"carnage")){
+      const b=this.buffs(by), t=Date.now(); b.chain=t<b.until?Math.min(5,b.chain+1):1;b.until=t+4000;
+    }
     const S2 = this.S, T = Z.T, how = this.deathType(Z, weapon, zone, info, dmg), dir = info.dir || this.dirOf(Z, by, impulse);
     const force = how === "blast" ? 13 : how === "punch" ? 17 : how === "headflip" ? 9 : how === "launch" ? 8 : how === "burst" ? 7 : how === "knock" ? 7 : how === "crush" ? 4 : 3;
     this.setSt(Z, ST.DEAD); Z.s.lb = Z.lost | severed;
@@ -875,6 +957,7 @@ class Horde {
     // récompenses du tueur (le dernier joueur à l'avoir touché si c'est le feu ou un écrasement)
     const killer = by && !String(by).startsWith("z:") ? by : Z.lastBy;
     const p = killer && this.room.state.players.get(killer);
+    if(Z.loot && p && weapon!=="escape")p.scrap+=Z.loot;
     if (p) {
       const head = zone === "hd", scrap = Math.round(T.scrap * this.scrapMul(killer));
       p.score += Math.round(T.score * (head ? 1.5 : 1)); p.scrap += scrap; p.zk++;
@@ -892,15 +975,17 @@ class Horde {
       const n = T.brood, side = Z.side, x = Z.x, z = Z.z; this.pending = (this.pending || 0) + 1;
       this.room.clock.setTimeout(() => {
         this.pending--; if (this.ended) return;
-        for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + Math.random() * 0.5, r = 0.5 + Math.random() * 0.7; const B = this.spawn("brood", Date.now(), { at: [x + Math.cos(a) * r, z + Math.sin(a) * r], side }); B.stunUntil = Date.now() + 450 + i * 90; }
+        for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + Math.random() * 0.5, r = 0.5 + Math.random() * 0.7; const B = this.spawn("brood", Date.now(), { at: [x + Math.cos(a) * r, z + Math.sin(a) * r], side }); if(this.district)this.district.settle(B,Z); B.stunUntil = Date.now() + 450 + i * 90; }
         this.S.left += n; this.S.total += n;
         this.room.broadcast("dch:brood", { x: +x.toFixed(2), z: +z.toFixed(2), n });
       }, 700);
     }
     // butin : viande du cochon (attire les zombies là où il est mort), arc de l'archer
-    if (Z.k === "pig") { const pk = this.room.drop("meat", Z.x, 0, Z.z, null, 0, 0, 1); this.room.dropInfo.delete(pk); this.addLure(Z.x, 0.1, Z.z, 70, pk); }
-    if (T.ranged && !(Z.lost & (LB.al | LB.ar))) { const pk = this.room.drop("zbow", Z.x + 0.4, 0, Z.z, null, 2, 1, 1); this.room.dropInfo.get(pk).t = Date.now() + 30000; }
-    for (const [pid, c] of this.c4) if (c.zid === Z.id) { c.zid = null; const pr = this.room.projs.get(pid); if (pr) { pr.y = 0.12; pr.synced = false; } } // le C4 retombe au sol
+    const floor=this.district && (Z.k==="pig" || T.ranged || this.c4.size)
+      ? this.room.groundBelow?.(Z.x,Z.y+.2,Z.z) ?? Z.y : 0;
+    if (Z.k === "pig") { const pk = this.room.drop("meat", Z.x, floor, Z.z, null, 0, 0, 1); this.room.dropInfo.delete(pk); this.addLure(Z.x, floor+.1, Z.z, 70, pk); }
+    if (T.ranged && !(Z.lost & (LB.al | LB.ar))) { const pk = this.room.drop("zbow", Z.x + 0.4, floor, Z.z, null, 2, 1, 1); this.room.dropInfo.get(pk).t = Date.now() + 30000; }
+    for (const [pid, c] of this.c4) if (c.zid === Z.id) { c.zid = null; const pr = this.room.projs.get(pid); if (pr) { pr.y = floor+.12; pr.synced = false; } } // le C4 retombe au sol
     this.burns.delete(Z.id);
     this.room.clock.setTimeout(() => { this.room.state.zombies.delete(Z.id); this.zs.delete(Z.id); this.rewind.delete("z:" + Z.id); }, 300);
   }
@@ -920,16 +1005,24 @@ class Horde {
   // =====================================================================
   //  Viande (appât)
   // =====================================================================
-  addLure(x, y, z, hp = 100, pk = "") {
-    const id = "m" + (++this.lureSeq), m = new Meat(); Object.assign(m, { x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), hp: 100, pk });
-    this.S.meats.set(id, m); this.lures.set(id, { id, x, z, y, hp, max: hp, pk, s: m });
+  addLure(x, y, z, hp = 100, pk = "", kind="meat", owner="") {
+    const id = "m" + (++this.lureSeq), m = new Meat(); Object.assign(m, { x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), hp: 100, pk, kind });
+    this.S.meats.set(id, m); this.lures.set(id, { id, x, z, y, hp, max: hp, pk, s: m, kind, owner });
     this.room.broadcast("dch:meat", { x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2) });
   }
-  stepLures() {
+  stepLures(dt, now=Date.now()) {
     for (const [id, L] of this.lures) {
       if (L.pk && !this.room.state.pickups.has(L.pk)) L.hp = 0; // ramassée par un joueur
       const pct = clamp(Math.ceil(L.hp / L.max * 100), 0, 100); if (L.s.hp !== pct) L.s.hp = pct;
+      if(L.fuse && now>=L.fuse)L.hp=0;
       if (L.hp > 0) continue;
+      if(L.kind==="meatBomb"){
+        this.room.broadcast("dch:zboom",{x:L.x,y:L.y,z:L.z,r:6,k:"volatile"});
+        for(const z of this.zs.values()){
+          const r=Math.hypot(z.x-L.x,z.y-L.y,z.z-L.z);
+          if(!z.dead && r<6 && (!this.district || this.district.sameFloor(L,z,2.5)))this.damage(L.owner,z.id,Math.round(360*(1-r/7)),"meatBomb",null,false,{zone:"tr"});
+        }
+      }
       if (L.pk && this.room.state.pickups.has(L.pk)) { this.room.state.pickups.delete(L.pk); this.room.dropInfo.delete(L.pk); }
       this.lures.delete(id); this.S.meats.delete(id);
       this.room.broadcast("dch:eaten", { x: +L.x.toFixed(2), z: +L.z.toFixed(2) });
@@ -1073,7 +1166,7 @@ class Horde {
   // =====================================================================
   //  Établi : achats, amélioration, rambardes, agrandissement
   // =====================================================================
-  nearBench(p) { const b = D.benchPos(this.R); return !p.dead && Math.hypot(p.x - b[0], p.z - b[1]) < 3.2; }
+  nearBench(p) { const b = D.benchPos(this.R); return !p.dead && Math.abs(p.y||0)<2 && Math.hypot(p.x - b[0], p.z - b[1]) < 3.2; }
   refuse(client, text) { client.send("dch:no", { text }); }
   canShop(client) {
     const p = this.room.state.players.get(client.sessionId);
@@ -1109,6 +1202,7 @@ class Horde {
     const p = this.canShop(client); if (!p) return;
     const surprise=id==="surprise";
     let it=surprise?{lvl:1,price:D.SURPRISE,kind:"smg"}:D.SHOP.find(x=>x.id===id);if(!it)return;
+    if(surprise || it.kind!=="turret") it={...it,price:D.shopPrice(it.price,this.perk(client.sessionId,"shop"))};
     const max = this.benchMax();
     if (it.lvl > max) return this.refuse(client, max >= 4 ? "Disponible seulement en mode Infini." : "Disponible en Cauchemar et en Infini.");
     if (it.lvl > this.S.bench) return this.refuse(client, `Établi niveau ${it.lvl} requis.`);
@@ -1161,6 +1255,11 @@ class Horde {
     if (!this.pay(client, p, D.BENCH.cost[next])) return;
     this.S.bench = next; this.room.broadcast("dch:bench", { lvl: next, by: p.name });
   }
+  wire(client,g){
+    const p=this.canShop(client), b=this.S.bars.get(String(g));
+    if(!p || !b || !b.hp || b.wire || !this.pay(client,p,180))return;
+    b.wire=true; b.builder=client.sessionId;
+  }
   barricade(client, g) {
     const p = this.canShop(client); if (!p) return; g = Number(g); if (!(g >= 0 && g < 3)) return;
     if (this.S.bench < D.BAR.lvl) return this.refuse(client, `Rambardes : établi niveau ${D.BAR.lvl} requis.`);
@@ -1170,13 +1269,14 @@ class Horde {
     if (built >= D.BAR.max) return this.refuse(client, "2 rambardes au maximum : il faut toujours laisser une brèche ouverte.");
     const R = this.R; for (const Z of this.zs.values()) { if (Z.dead) continue; const C = this.corridor(Z.x, Z.z); if (C && C.g === g && Math.abs(C.along - R) < 1.6) return this.refuse(client, "Des zombies bloquent la brèche !"); }
     if (!this.pay(client, p, this.barPrice(client.sessionId, D.BAR.cost))) return;
-    b.mhp = Math.round((D.BAR.hp + 150 * (this.S.bench - D.BAR.lvl)) * (1 + 0.25 * this.perk(client.sessionId, "bars"))); b.hp = b.mhp; b.fire = false;
+    b.mhp = Math.round((D.BAR.hp + 150 * (this.S.bench - D.BAR.lvl)) * (1 + .4*this.perk(client.sessionId,"architect") + 0.25 * this.perk(client.sessionId, "bars"))); b.hp = b.mhp; b.fire = false;
     this.room.broadcast("dch:bar", { g, by: p.name });
     this.room.notifyNews(client, progression.record(this.room.accs.get(client.sessionId), "zbar", {}));
   }
   expand(client) {
     const p = this.canShop(client); if (!p) return;
     if (this.lvl) return this.refuse(client, "Agrandir le cercle : mode Infini seulement.");
+    if(this.district)return;
     const E = D.EXPAND[this.S.arena]; if (!E) return this.refuse(client, "Le cercle est déjà au maximum.");
     if (this.S.bench < E.lvl) return this.refuse(client, `Établi niveau ${E.lvl} requis.`);
     if (!this.pay(client, p, E.cost)) return;
@@ -1220,15 +1320,16 @@ class Horde {
   // =====================================================================
   turretAmmo(sid) { return Math.round(D.TURRET.ammo * (1 + 0.25 * this.metaOf(sid, "turret"))); }
   /** Pose d'une tourelle : renvoie un message d'erreur, ou null. */
-  placeTurret(sid, x, z, ry) {
+  placeTurret(sid, x, z, ry, y = 0) {
+    if (!this.district) y = 0;
     const R = this.R, list = [...this.room.state.deploys.values()].filter(d => d.kind === "turret");
     if (list.filter(d => d.owner === sid).length >= D.TURRET.perPlayer) return "Une tourelle par joueur : la tienne est déjà posée.";
     if (list.length >= D.TURRET.max) return `${D.TURRET.max} tourelles au maximum dans le cercle.`;
-    if (Math.hypot(x, z) > R - 0.9) return "Pose la tourelle dans le cercle, loin du mur.";
-    const [bx, bz] = D.benchPos(R); if (Math.hypot(x - bx, z - bz) < 2) return "Trop près de l'établi.";
-    if (list.some(d => Math.hypot(d.x - x, d.z - z) < 1.4)) return "Trop près d'une autre tourelle.";
+    if (!this.district && Math.hypot(x, z) > R - 0.9) return "Pose la tourelle dans le cercle, loin du mur.";
+    const [bx, bz] = D.benchPos(R); if (Math.abs(y)<2 && Math.hypot(x - bx, z - bz) < 2) return "Trop près de l'établi.";
+    if (list.some(d => Math.hypot(d.x - x, (d.y||0)-y, d.z - z) < 1.4)) return "Trop près d'une autre tourelle.";
     const ammo = this.turretAmmo(sid);
-    return this.room.addDeploy("turret", sid, x, 0, z, ry, { hp: 1, ammo, mammo: ammo });
+    return this.room.addDeploy("turret", sid, x, y, z, ry, { hp: 1, ammo, mammo: ammo });
   }
   stepTurrets(now) {
     if (this.S.phase === "won" || this.S.phase === "lost") return;
@@ -1239,9 +1340,9 @@ class Horde {
       if (d.ammo <= 0 || now < st.next) continue;
       // cible : la même tant qu'elle est à portée, sinon le zombie visible le plus proche
       let Z = st.tgt && this.zs.get(st.tgt);
-      if (!Z || Z.dead || Z.under || Z.st === ST.RISE || (Z.x - d.x) ** 2 + (Z.z - d.z) ** 2 > R2) {
+      if (!Z || Z.dead || Z.under || Z.st === ST.RISE || (this.district && !this.district.sameFloor(d,Z)) || (Z.x - d.x) ** 2 + (Z.z - d.z) ** 2 > R2) {
         Z = null; let bd = R2;
-        for (const O of this.zs.values()) { if (O.dead || O.under || O.st === ST.RISE || O.held) continue; const dd = (O.x - d.x) ** 2 + (O.z - d.z) ** 2; if (dd < bd) { bd = dd; Z = O; } }
+        for (const O of this.zs.values()) { if (O.dead || O.under || O.st === ST.RISE || O.held || (this.district && !this.district.sameFloor(d,O))) continue; const dd = (O.x - d.x) ** 2 + (O.z - d.z) ** 2; if (dd < bd) { bd = dd; Z = O; } }
         st.tgt = Z ? Z.id : null;
       }
       if (!Z) { st.next = now + 250; continue; }

@@ -1,3 +1,4 @@
+import {ashfall,paintAsphalt,paintSigns,paintMasonry,bakeDistrict,SIGN_ROWS} from "./ashfall.js";
 // Construction des décors : la map Playground (conteneurs) et la scène du lobby.
 import * as THREE from "three";
 import { trackTexture, plainWorld } from "./plain.js";
@@ -189,7 +190,7 @@ export function setWorldDetail(on) { detailWorld = !!on; }
 const worldMem = new Map(), mapHash = new WeakMap(), codeHash = __WORLD_ART__;
 function worldKey(M) {
   let h = mapHash.get(M); if (!h) { h = hash(JSON.stringify(M)); mapHash.set(M, h); }
-  return "w4:" + M.id + "|" + (liteWorld ? 1 : 0) + "|" + h + "|" + codeHash;
+  return "w5:" + M.id + "|" + (liteWorld ? 1 : 0) + "|" + h + "|" + codeHash;
 }
 /** Lit le décor construit de cette carte depuis le disque (s'il existe), avant getWorld. */
 export async function loadWorldCache(M = MAP) {
@@ -247,6 +248,28 @@ function baseMat(name) {
   const c = null;
   let m;
   switch (name) {
+    case "ruinSigns": m = new THREE.MeshBasicMaterial({ map:canvasTex(512,SIGN_ROWS*72,(g,w,h)=>paintSigns(g,w,seeded(8003))) });break;
+    case "vaultStone":
+      m = new THREE.MeshLambertMaterial({emissive:0x211f1b,map:canvasTex(512,512,(g,w,h)=>{
+        paintMasonry(g,w,seeded(5041));speckle(g,w,h,40800,.13);
+      })});m.userData.metres=.25;break;
+    case "ruin": m = new THREE.MeshLambertMaterial({map:canvasTex(512,512,(g,w,h)=>{
+      const r=seeded(812);g.fillStyle="#faf9f6";g.fillRect(0,0,w,h);
+      for(let i=0;i<130;i++){
+        const x=r()*w,y=r()*h,d=r()*85+6,gr=g.createRadialGradient(x,y,0,x,y,d);
+        gr.addColorStop(0,"rgba(19,22,23,.19)");gr.addColorStop(1,"rgba(19,22,23,0)");
+        g.fillStyle=gr;g.fillRect(x-d,y-d,d*2,d*2);
+      }
+      for(let i=0;i<200;i++){
+        g.fillStyle="rgba(16,15,15,.078)";g.fillRect(r()*512,r()*512,1+r()*8,12+r()*170);
+      }
+      for(let i=0;i<13;i++){
+        let x=r()*w,y=r()*h;g.beginPath();g.moveTo(x,y);g.strokeStyle="rgba(14,19,19,.55)";
+        for(let j=0;j<8;j++)g.lineTo(x+=r()*29-14,y+=r()*21-4);
+        g.stroke();
+      }
+      speckle(g,w,h,49500,.15);
+    })});break;
     case "brick": m = new THREE.MeshLambertMaterial({ map: canvasTex(256, 256, (g, w, h) => {
       g.fillStyle = "#6b3326"; g.fillRect(0, 0, w, h);
       for (let y = 0; y < h; y += 16) for (let x = (y / 16) % 2 ? -16 : 0; x < w; x += 32) { g.fillStyle = `hsl(${10 + Math.random() * 8},${40 + Math.random() * 15}%,${30 + Math.random() * 10}%)`; g.fillRect(x + 1, y + 1, 30, 14); }
@@ -308,6 +331,13 @@ function signMat(text, color) {
 }
 // Sol de la carte selon le thème
 function themedGround(kind, lite, tint) {
+  if(kind==="asphaltRuin"){
+    const map=memoTex("ashStreet",()=>canvasTex(768,768,(g,w,h)=>{
+      paintAsphalt(g,w,seeded(1931));speckle(g,w,h,78000,.135);speckle(g,w,h,27000,.083,true);
+    }));
+    map.repeat.set(1/17,1/17);
+    return new THREE.MeshLambertMaterial({map,color:tint?parseInt(tint,16):0xffffff});
+  }
   if (kind === "regolith") { // Lune : poussière grise, petits cratères, cailloux
     const m = new THREE.MeshLambertMaterial({ color: tint ? parseInt(tint, 16) : 0xa2a2aa, map: memoTex("regolith", () => canvasTex(512, 512, (g, w, h) => {
       g.fillStyle = "#9c9c9c"; g.fillRect(0, 0, w, h); speckle(g, w, h, 30000, 0.22);
@@ -396,6 +426,7 @@ function mergeStatic(geos) {
 }
 
 export function buildPlayground(renderer, MAP, opts = {}) {
+  MAP=require("../../shared/fixtures")(require("../../shared/panes")(MAP));
   const scene = new THREE.Scene(), TH = MAP.theme || {}, lite = !!opts.lite, cached = opts.cached || null; // cached : décor déjà construit, relu du disque performance.mark("w:start");
   const colliders = [];   // boîtes alignées { min, max, mat, climbable, disabled, mesh }
   const solids = [];      // meshes pour la collision caméra
@@ -407,11 +438,11 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const extra = make => extras.push({ make, objs: null, update: null }), deco = (...objs) => ambience.push(...objs);
   const buckets = new Map(); // matériau -> géométries statiques à fusionner (1 appel de dessin par matériau)
   let into = buckets;
-  const addStatic = (geo, mat, small = false) => {
+  const addStatic = (geo, mat, small = false, baked = false) => {
     if (cached && into === buckets) { geo.dispose(); return; } // décor relu du disque : rien à fusionner
     let tint = null;
     if (mat && mat.isTint) { tint = mat.tint; mat = mat.base; } else if (mat && mat.vertexColors) tint = new THREE.Color(mat.userData.defTint ?? 0xffffff);
-    if (mat.vertexColors) { // couleur de la variante, dans chaque sommet
+    if (mat.vertexColors && !baked) { // couleur de la variante, dans chaque sommet
       const n = geo.attributes.position.count, a = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { a[i * 3] = tint.r; a[i * 3 + 1] = tint.g; a[i * 3 + 2] = tint.b; }
       geo.setAttribute("color", new THREE.BufferAttribute(a, 3));
@@ -584,27 +615,34 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   // décor sans collision : néons, feuillages, roues, troncs, cheminées…
   const neon = new THREE.MeshBasicMaterial({ color: 0xfff4d6 }); neon.userData.desc = "neon";
   const horseList = [];
+  if(!cached&&MAP.id==="apocalypse")bakeDistrict(MAP.decor,unitFaces(),lookOf,addStatic);
   for (const d of MAP.decor || []) {
-    if (d.look==="glass" && d.min && d.max) {
-      const [x,y,z]=d.min,[u,v,w]=d.max;
-      collider((x+u)/2,y,(z+w)/2,u-x,v-y,w-z,"metal",false);
-    }
     if (d.type === "horse") { horseList.push(d); continue; }
     if (d.type === "carousel") { (scene.userData.carousels ||= []).push(d); continue; } // tapis à bagages : construit et animé plus bas
     if (cached) continue; // géométrie déjà dans le cache disque
+    if (MAP.id==="apocalypse"&&d.min&&d.look==="ruin") continue; // panneaux assemblés directement
     const m = d.look === "sign" ? signMat(d.text, d.color) : d.look === "light" && !d.color ? neon : d.look === "light" ? lookMat("neonSign", d.color) : !d.look ? neon : lookOf(d.look, d.color);
     let g;
-    if (d.type === "cyl") {
+    if(d.look==="ruinSigns"){
+      const [x,y,z]=d.min,[a,b,c]=d.max;
+      g=new THREE.PlaneGeometry(a-x,b-y);
+      g.translate((a+x)/2,(b+y)/2,(c+z)/2);
+      const uv=g.attributes.uv;
+      for(let i=0;i<uv.count;i++)uv.setY(i,1-(d.plate+.95-uv.getY(i)*.9)/SIGN_ROWS);
+    }
+    else if (d.type === "cyl") {
       if (d.axis) { g = new THREE.CylinderGeometry(d.r, d.r, d.len || 1, d.seg || 10); if (d.axis === "x") g.rotateZ(Math.PI / 2); else g.rotateX(Math.PI / 2); g.translate(d.x, d.y ?? d.r, d.z); } // couché
       else { g = new THREE.CylinderGeometry(d.r2 ?? d.r, d.r, d.y1 - d.y0, d.seg || 10); g.translate(d.x, (d.y0 + d.y1) / 2, d.z); }
     }
     else if (d.type === "cone" && d.axis) { g = new THREE.ConeGeometry(d.r, d.len || 1, d.seg || 8); g.rotateZ(d.axis === "-x" ? Math.PI / 2 : -Math.PI / 2); g.translate(d.x + (d.axis === "-x" ? -1 : 1) * (d.len || 1) / 2 * 0, d.y ?? d.y0, d.z); } // couché (pointe vers ±x)
     else if (d.type === "cone") { g = new THREE.ConeGeometry(d.r, d.y1 - d.y0, d.seg || 8); g.translate(d.x, (d.y0 + d.y1) / 2, d.z); }
-    else if (d.type === "sphere") { g = new THREE.IcosahedronGeometry(d.r, 1); if (d.sy || d.sx || d.sz) g.scale(d.sx || 1, d.sy || 1, d.sz || 1); g.translate(d.x, d.y, d.z); }
+    else if (d.type === "sphere") { g = d.detail===1&&MAP.id==="apocalypse"?new THREE.SphereGeometry(d.r,8,6):new THREE.IcosahedronGeometry(d.r,d.detail??1); if (d.sy || d.sx || d.sz) g.scale(d.sx || 1, d.sy || 1, d.sz || 1); g.translate(d.x, d.y, d.z); }
     else { g = new THREE.BoxGeometry(d.max[0] - d.min[0], d.max[1] - d.min[1], d.max[2] - d.min[2]); g.translate((d.min[0] + d.max[0]) / 2, (d.min[1] + d.max[1]) / 2, (d.min[2] + d.max[2]) / 2); }
+    if(d.rotX){const c=new THREE.Vector3();g.computeBoundingBox();g.boundingBox.getCenter(c);g.translate(0,-c.y,-c.z);g.rotateX(d.rotX);g.translate(0,c.y,c.z);}
+    if(d.rotZ){const c=new THREE.Vector3();g.computeBoundingBox();g.boundingBox.getCenter(c);g.translate(-c.x,-c.y,0);g.rotateZ(d.rotZ);g.translate(c.x,c.y,0);}
     if (d.rotY) { const c = new THREE.Vector3(); g.computeBoundingBox(); g.boundingBox.getCenter(c); g.translate(-c.x, 0, -c.z); g.rotateY(d.rotY); g.translate(c.x, 0, c.z); }
     g.computeBoundingBox(); const bs = g.boundingBox.getSize(new THREE.Vector3());
-    addStatic(g.index ? g.toNonIndexed() : g, m, bs.x * bs.y * bs.z < 0.15 && Math.max(bs.x, bs.y, bs.z) < 1.2); // petit objet : pas d'ombre
+    addStatic(g.index && MAP.id!=="apocalypse" ? g.toNonIndexed() : g, m, bs.x * bs.y * bs.z < 0.15 && Math.max(bs.x, bs.y, bs.z) < 1.2); // petit objet : pas d'ombre
     if (real(m) === neon || real(m).isMeshBasicMaterial) noShadow.add(real(m));
   }
   performance.mark("w:decor");
@@ -848,7 +886,11 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   }
   if (ladderGeos.length) { const m = new THREE.Mesh(mergeGeometries(ladderGeos, false), ladderMat); m.castShadow = true; m.matrixAutoUpdate = false; scene.add(m); } // un seul appel de dessin
   function addLadder(g) { const ng = g.toNonIndexed(); g.dispose(); const n = ng.attributes.position.count; ng.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3).fill(0.55), 3)); ladderGeos.push(ng); }
-  const updaters = [], hooks = {}; // hooks.strike(point|null) : un éclair est tombé (le jeu joue le tonnerre)
+  const updaters = [], hooks = {};
+  if(MAP.smog?.length){
+    const weather=ashfall(scene,MAP);
+    updaters.push(dt=>weather(dt,liteNow,bare));
+  }
   if (doorTick) updaters.push(doorTick);
   // Chevaux : silhouette réaliste (formes lissées) en 3 morceaux animés : corps qui respire, cou + tête qui broutent, queue qui fouette
   for (const d of horseList) { const h = buildHorse(d, lite); scene.add(h.root); updaters.push(h.update); }

@@ -183,7 +183,7 @@ class AudioEngine {
     const dest = this.out(vol, opts.pan || 0, opts.rel), r = (a, b) => a + Math.random() * (b - a);
     const mat = opts.mat || "asphalt", k = Math.max(0, Math.min(1, opts.k ?? 0.5));
     // couches communes : douilles qui tintent au sol après un tir, écho de la détonation sur le décor
-    if (name === "gunshot" && !opts.s && opts.w !== "silenced" && !["rpg", "flame", "chicken", "sausage", "pillow", "charge", "crossbow", "pulse"].includes(opts.w)) {
+    if (name === "gunshot" && !opts.s && opts.w !== "silenced" && !["rpg", "flame", "quack", "chicken", "sausage", "pillow", "charge", "crossbow", "pulse"].includes(opts.w)) {
       const rv = this.sfxReverb(), near = !opts.far;
       this.noise({ dur: 0.35, vol: (near ? 0.12 : 0.18), type: "lowpass", f0: 1100, f1: 200, dest: rv, delay: 0.09 }); // écho
       // claquement supersonique très bref + "corps" médium de la détonation (ce qui manquait pour que ça claque), léger écart de hauteur à chaque tir
@@ -280,6 +280,34 @@ class AudioEngine {
       case "skateRoll": this.noise({ dur: 0.32, vol: 0.09, type: "lowpass", f0: mat === "asphalt" ? 520 : 900, a: 0.06, dest }); if (Math.random() < 0.18) this.noise({ dur: 0.03, vol: 0.06, type: "bandpass", f0: 2200, q: 2, dest, delay: Math.random() * 0.2 }); break; // roues (joints du sol)
       case "secretFound": [1047, 1319, 1568, 2093].forEach((f, i) => this.tone({ type: "triangle", f0: f, dur: 0.5, vol: 0.08, dest, delay: i * 0.09 })); this.noise({ dur: 0.9, vol: 0.05, type: "highpass", f0: 6000, a: 0.05, dest, delay: 0.3 }); break; // trouvaille
       case "chime": [[659, 0], [523, 0.42], [392, 0.84]].forEach(([f, d0]) => { this.tone({ f0: f, dur: 1.6, vol: 0.09, a: 0.005, dest, delay: d0 }); this.tone({ f0: f * 2, dur: 0.9, vol: 0.025, dest, delay: d0 }); }); break;
+      case "nuclearRaid": {
+        for(let j=0;j<3;j++)for(const f of [263,352])this.tone({type:"sawtooth",f0:f*.64,f1:f,dur:1.13,a:.28,vol:.028,delay:j*1.18,dest});
+        this.noise({type:"lowpass",f0:130,dur:3.4,a:.42,vol:.17,dest});break;
+      }
+      case "drumRoll": for(let i=0;i<4;i++)this.tone({type:"sine",f0:124,f1:42,dur:.28,vol:.42,delay:i*.21,dest});break;
+      case "claw":
+        for(let i=0;i<4;i++){this.noise({type:"bandpass",f0:2460,f1:780,dur:.19,vol:.17,delay:i*.34,dest});this.tone({type:"triangle",f0:813,f1:362,dur:.14,vol:.108,delay:i*.34,dest})}
+        break;
+      case "pane":{
+        this.noise({type:"highpass",f0:3600,dur:opts.broken?.29:.08,vol:.22,dest});
+        for(let i=0;i<(opts.broken?7:2);i++)this.tone({f0:2400+Math.random()*3500,dur:.08,delay:i*.024,vol:.054,dest});
+        break;
+      }
+      case "panicVoice":case "mumble":{
+        const scream=name==="panicVoice", pitch=(scream?298:107)*(1+Math.random()*.44);
+        for(let j=0;j<(scream?2:6);j++){
+          const f=pitch*(scream?j?1.52:1:.9+Math.random()*.45), delay=j*(scream?.165:.155);
+          for(let k=1;k<=5;k++)this.tone({type:"sine",f0:k*f,f1:k*(scream?(j?.81:1.52)*pitch:f*.86),
+            dur:scream?(j?.51:.2):.105+Math.random()*.09,delay,a:.024,vol:(scream?.105:.042)/Math.sqrt(k),dest});
+          this.noise({type:"bandpass",f0:scream?960:520,f1:820,dur:scream?.28:.115,delay,vol:scream?.066:.022,dest});
+        }
+        break;
+      }
+      case "convoy": {
+        this.tone({type:"triangle",f0:43,f1:146,vol:.2,dur:3.5,a:1.7,dest});
+        this.noise({type:"lowpass",f0:170,f1:610,dur:3.5,a:1.8,vol:.22,dest});
+        for(let j=0;j<2;j++)this.tone({type:"sawtooth",f0:214,f1:165,dur:.61,vol:.035,delay:1.6+j*.65,dest});break;
+      }
       case "carAlarm": {
         for(let i=0;i<6;i++) this.tone({type:"triangle",f0:i%2?460:575,f1:i%2?390:510,dur:.24,vol:.042-i*.004,a:.025,dest,delay:Math.floor(i/2)*1.15+(i%2)*.32});
         break; }
@@ -530,6 +558,7 @@ class AudioEngine {
           break;
         }
         if (w === "rpg") return this.play("rocketLaunch", opts);
+        if(w==="quack"){this.noise({dur:.105,vol:.32,type:"lowpass",f0:960,dest});return this.tone({type:"sawtooth",f0:570,f1:245,dur:.155,vol:.145,dest});}
         if (w === "chicken") { this.noise({ dur: 0.08, vol: 0.4, type: "lowpass", f0: 1500, dest }); this.tone({ f0: 160, f1: 70, dur: 0.1, vol: 0.4, dest }); return this.play("cluck", opts); }
         if (w === "sausage") { this.tone({ f0: 320, f1: 110, dur: 0.12, vol: 0.4, dest }); this.noise({ dur: 0.08, vol: 0.35, type: "lowpass", f0: 1200, f1: 300, dest }); break; }
         if (w === "pillow") { this.noise({ dur: 0.25, vol: 0.55, type: "lowpass", f0: 700, f1: 120, a: 0.004, dest }); this.tone({ f0: 90, f1: 45, dur: 0.2, vol: 0.5, dest }); break; }

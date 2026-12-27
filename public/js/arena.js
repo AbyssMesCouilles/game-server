@@ -86,6 +86,7 @@ export class Arena {
     for (const c of [...this.group.children]) { c.removeFromParent(); c.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); }
     const M = mats(), lists = new Map(), rnd = (() => { let a = 1234; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
     const halfGate = (D.ARENA.gateW / 2 + 0.25) / R, segLen = 2.1;
+    if(!this.city){
     const inGate = a => D.ARENA.gates.some(g => Math.abs(Math.atan2(Math.sin(a - g), Math.cos(a - g))) < halfGate);
     const n = Math.round(Math.PI * 2 * R / segLen), H = D.ARENA.wallH;
     for (let i = 0; i < n; i++) {
@@ -112,6 +113,7 @@ export class Arena {
       for (let i = 0; i <= steps; i++) { const a = a0 + (a1 - a0) * i / steps, k = i * 1.1; pts.push(new THREE.Vector3(Math.cos(a) * (R + Math.cos(k) * 0.16), H + 0.22 + Math.sin(k) * 0.16, Math.sin(a) * (R + Math.cos(k) * 0.16))); }
       put(lists, M.wire, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), steps * 2, 0.012, 3, false), 0, 0, 0);
     }
+    }
     // brèches : grands poteaux, éboulis, panneau
     this.gates = [];
     for (let g = 0; g < 3; g++) {
@@ -135,7 +137,8 @@ export class Arena {
     this.bench = this.buildBench(); this.benchLvl = 0; this.setBench(benchLvl);
   }
   /** Rambarde = bordure de jardin en rondins de bois, plus ou moins abîmée selon ses PV (k = 0..1). */
-  setBar(g, k) {
+  setBar(g, k, wire=false) {
+    if(this.bars[g] && this.bars[g].userData.wire!==wire)this.barHp[g]=-1;
     if (this.barHp[g] === k) return;
     if (Math.abs((this.barHp[g] ?? -1) - k) < 0.04 && this.bars[g]) return;
     const prev = this.barHp[g]; this.barHp[g] = k;
@@ -152,6 +155,11 @@ export class Arena {
       put(lists, M.logEnd, new THREE.CircleGeometry(0.11, 8), x, h + 0.001, z, 0, -Math.PI / 2, 0);
     }
     put(lists, M.wire, new THREE.TorusGeometry(w / 2, 0.01, 3, 24, Math.PI), ax * (R + 0.15), 0.32, az * (R + 0.15), -a + Math.PI / 2, Math.PI / 2, 0); // fil de fer qui tient les rondins
+    grp.userData.wire=wire;
+    if(wire)for(let i=0;i<13;i++){
+      const l=w*(i/12-.5);
+      put(lists,M.wire,new THREE.TorusGeometry(.19,.019,4,10),ax*(R+.22)+px*l,.67,az*(R+.22)+pz*l,-a+.5,0,0);
+    }
     flush(lists, grp); this.group.add(grp); this.bars[g] = grp;
     return prev <= 0 ? "built" : null;
   }

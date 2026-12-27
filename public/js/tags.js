@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { gpu } from "./platform.js";
 import { settings } from "./settings.js";
 
-const COLS = 2, ROWS = 12, MAX = COLS * ROWS; // 16 joueurs et 6 objets au plus
+const COLS = 2, ROWS = 16, MAX = COLS * ROWS; // joueurs, objets proches et jusqu’à 16 infectés
 const W = 256, H = 72, FOOT = 8;              // case en pixels de page ; FOOT : marge sous le bas de l'étiquette (ombre du texte)
 const SHADOWS = [["#000", 3, 1], ["rgba(0,0,0,0.8)", 6, 0]];
 
@@ -39,7 +39,7 @@ class Tag {
 
 function paint(g, tag, k) {
   g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H); g.textBaseline = "alphabetic"; g.textAlign = "left";
-  let bottom = H - FOOT - (tag.bars ? (tag.bars.sh > 0 ? 12 : 6) : 0);
+  let bottom = H - FOOT - (tag.bars ? (tag.bars.sh > 0 ? 12 : 6 + 2*(tag.infected||0)) : 0);
   for (let i = tag.lines.length - 1; i >= 0; i--) {
     const parts = tag.lines[i]; let total = 0, asc = 0, desc = 0;
     for (const p of parts) {
@@ -56,7 +56,7 @@ function paint(g, tag, k) {
   }
   if (tag.el && tag.bars) { // (en WebGL, les barres sont dessinées par le shader : aucune repeinte quand la vie change)
     const bar = (y, v, c) => { g.save(); g.beginPath(); g.roundRect(W / 2 - 30, y, 60, 3, 1.5); g.clip(); g.fillStyle = "rgba(0,0,0,0.5)"; g.fillRect(W / 2 - 30, y, 60, 3); g.fillStyle = c; g.fillRect(W / 2 - 30, y, 60 * v, 3); g.restore(); };
-    bar(H - FOOT - 3, tag.bars.hp, tag.bars.adren ? "#ffe14a" : "#e8504a"); if (tag.bars.sh > 0) bar(H - FOOT - 9, tag.bars.sh, "#4fb6ff");
+    bar(H - FOOT - 3, tag.bars.hp, tag.bars.adren ? "#ffe14a" : tag.infected && tag.bars.hp>=.35 ? "#9fdf56" : "#e8504a"); if (tag.bars.sh > 0) bar(H - FOOT - 9, tag.bars.sh, "#4fb6ff");
   }
 }
 
@@ -74,15 +74,24 @@ void main() {
 const FS = `uniform sampler2D map; uniform float uPx;
 varying vec2 vUv; varying vec2 vPx; flat varying vec4 vBars; varying float vOp;
 vec4 bar(vec4 under, float y, float v, vec3 color) {
-  vec2 p = vPx - vec2(${W / 2}.0, y + 1.5); vec2 q = vec2(max(abs(p.x) - 28.5, 0.0), p.y);
-  float m = clamp((1.5 - length(q)) / uPx + 0.5, 0.0, 1.0), f = clamp((v * 60.0 - 30.0 - p.x) / uPx + 0.5, 0.0, 1.0);
+  float halfWidth = vBars.w > 1.5 ? 46.0 : 30.0;
+  float radius = 1.5 + vBars.w;
+  vec2 p = vPx - vec2(${W / 2}.0, y + 1.5 - vBars.w);
+  vec2 q = vec2(max(abs(p.x) - halfWidth + radius, 0.0), p.y);
+  float m = clamp((radius - length(q)) / uPx + 0.5, 0.0, 1.0), f = clamp(((v * 2.0 - 1.0) * halfWidth - p.x) / uPx + 0.5, 0.0, 1.0);
   vec4 top = mix(vec4(0.0, 0.0, 0.0, 0.5), vec4(color, 1.0), f) * m;
   return top + under * (1.0 - top.a);
 }
 void main() {
   vec4 c = texture2D(map, vUv);
   if (vBars.x >= 0.0) {
-    c = bar(c, ${H - FOOT - 3}.0, vBars.x, vBars.z > 0.5 ? vec3(1.0, 0.882, 0.29) : vec3(0.91, 0.314, 0.29));
+    vec3 color = vBars.z > 0.5 ? vec3(1.0, 0.882, 0.29) : vec3(0.91, 0.314, 0.29);
+    if (vBars.w > 0.5 && vBars.z < 0.5) {
+      float t = clamp(vPx.x / 64.0 - 1.5, 0.0, 1.0);
+      color = vBars.x < 0.35 ? mix(vec3(1.0,0.23,0.16),vec3(1.0,0.54,0.29),t)
+        : mix(vec3(0.435,0.816,0.29),vec3(0.784,0.941,0.416),t);
+    }
+    c = bar(c, ${H - FOOT - 3}.0, vBars.x, color);
     if (vBars.y > 0.0) c = bar(c, ${H - FOOT - 9}.0, vBars.y, vec3(0.31, 0.714, 1.0));
   }
   gl_FragColor = c * vOp;
@@ -127,9 +136,10 @@ export class TagLayer {
         let s = this.used.indexOf(null); if (s < 0) { s = this.used.findIndex(o => !o.shown); if (s < 0) continue; this.used[s].slot = -1; this.used[s].dirty = true; }
         this.used[s] = t; t.slot = s; t.dirty = true;
       }
+      if (t.slot < 0) continue;
       if (t.dirty) { t.dirty = false; paint(this.g, t, this.k); this.at.set((t.slot % COLS) * this.cw, Math.floor(t.slot / COLS) * this.ch); R.copyTextureToTexture(this.cell, this.atlas, null, this.at); }
       U.uA.value[n].set(Math.round(t.x * this.ratio - this.cw / 2), Math.round(t.y * this.ratio + FOOT * this.k - this.ch), t.slot, t.opacity);
-      const b = t.bars; U.uB.value[n].set(b ? b.hp : -1, b ? b.sh : 0, b?.adren ? 1 : 0, 0); n++;
+      const b = t.bars; U.uB.value[n].set(b ? b.hp : -1, b ? b.sh : 0, b?.adren ? 1 : 0, t.infected||0); n++;
     }
     this.mesh.visible = n > 0; if (!this.numbers.update(k, zoom, this.size) && !n) return;
     this.geo.instanceCount = n; U.uView.value.copy(this.size);
