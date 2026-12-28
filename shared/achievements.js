@@ -7,7 +7,7 @@ const TIERS = {
   or: { name: "Or", pts: 50, xp: 600, col: "#ffc94a" },
   platine: { name: "Platine", pts: 100, xp: 1200, col: "#8fe6ff" },
 };
-const CATS = { combat: ["Combat", "🎯"], armes: ["Armes", "🔫"], dch: ["Décharge", "🧟"], modes: ["Modes", "🏁"], explo: ["Exploration", "🧭"], style: ["Collection", "👕"], social: ["Social", "🤝"] };
+const CATS = { combat: ["Combat", "🎯"], armes: ["Armes", "🔫"], dch: ["Décharge", "🧟"], modes: ["Modes", "🏁"], minuit: ["Minuit Bis", "🕛"], explo: ["Exploration", "🧭"], style: ["Collection", "👕"], social: ["Social", "🤝"] };
 const A = (id, cat, tier, icon, name, desc, stat, n, extra = {}) => ({ id, cat, tier, icon, name, desc, stat, n, ...extra });
 const LIST = [
   // ---- Combat ----
@@ -71,10 +71,19 @@ const LIST = [
   A("a_range1", "modes", "bronze", "🎯", "Tireur forain", "Fais 2 000 points au stand de tir du salon.", "rangeBest", 2000),
   A("a_range2", "modes", "argent", "🎪", "Roi de la fête foraine", "Fais 5 000 points au stand de tir du salon.", "rangeBest", 5000),
   A("a_range3", "modes", "or", "🏹", "Main sûre", "Fais 8 000 points au stand de tir du salon.", "rangeBest", 8000),
+  // ---- Minuit Bis ----
+  A("a_bis1", "minuit", "bronze", "💎", "Main légère", "Réussis ton premier casse dans Minuit Bis.", "bisWins", 1),
+  A("a_bis2", "minuit", "argent", "🕛", "Oiseau de nuit", "Réussis 25 casses.", "bisWins", 25),
+  A("a_bis3", "minuit", "or", "🖼️", "Conservateur en chef", "Réussis 100 casses.", "bisWins", 100),
+  A("a_bis_loot", "minuit", "argent", "🔹", "Collection privée", "Ramasse 60 éclats dans Minuit Bis.", "bisShards", 60),
+  A("a_bis_clean", "minuit", "or", "🤫", "Passé inaperçu", "Réussis 20 casses sans déclencher d'alarme.", "bisSilent", 20),
+  A("a_bis_day", "minuit", "argent", "🗝️", "Habitué du musée", "Réussis le casse du jour 10 jours différents.", "bisDaily", 10),
   // ---- Exploration ----
   A("a_maps", "explo", "argent", "🗺️", "Globe-trotteur", "Joue sur 12 cartes différentes.", "mapsCount", 12),
   A("a_mapch1", "explo", "argent", "🥇", "Cartographe", "Termine 3 défis de carte en or.", "mapGold", 3),
   A("a_mapch2", "explo", "platine", "🌍", "Maître des cartes", "Termine tous les défis de carte en or.", "mapGold", require("./mapch").MAPS.length),
+  A("a_sky1", "explo", "bronze", "🎈", "Baptême de l'air", "Joue sur les trois cartes du ciel : Aéropostale, Roseraie de cristal et Cascades célestes.", "skyMaps", 3),
+  A("a_sky2", "explo", "or", "☁️", "Maître du ciel", "Fais 150 éliminations sur les trois cartes du ciel.", "skyKills", 150),
   A("a_climb", "explo", "bronze", "🧗", "Alpiniste", "Escalade 500 fois un obstacle ou une échelle.", "climbs", 500),
   A("a_slide", "explo", "bronze", "🛝", "Glisse urbaine", "Fais 500 glissades.", "slides", 500),
   A("a_jet", "explo", "argent", "🚀", "Astronaute", "Utilise le jetpack 200 fois.", "jetpacks", 200),
@@ -93,6 +102,7 @@ const LIST = [
   A("a_daily2", "style", "argent", "🗓️", "Discipline de fer", "Termine 150 quêtes du jour.", "dailyDone", 150),
   A("a_week", "style", "argent", "⭐", "Semaine parfaite", "Termine toutes les quêtes d'une semaine.", "weekPerfect", 1),
   A("a_pass", "style", "or", "🎖️", "Fin de saison", "Atteins le niveau 30 du passe de combat.", "passLvl", 30),
+  A("a_sucre", "style", "argent", "🍭", "Dent sucrée", "Possède 12 objets de la Saison 1.", "ownS1", 12),
   A("a_buy", "style", "bronze", "🛍️", "Client fidèle", "Achète 10 objets en boutique.", "shopBuys", 10),
   // ---- Social ----
   A("a_days1", "social", "bronze", "📅", "Fidèle", "Joue 7 jours différents.", "daysPlayed", 7),
@@ -109,6 +119,7 @@ const MILESTONES = [
   { pts: 300, reward: { type: "tag", id: "succes", name: "tag Chasseur de succès" } },
   { pts: 1000, reward: { type: "banner", id: "trophees", name: "bannière Salle des trophées" } },
 ];
+const SKY = ["aeropostale", "roseraie", "cascades"]; // cartes de la Saison 1
 /** Valeurs calculées (pas des compteurs) : objets possédés, quêtes faites, défis de carte… */
 function derived(a) {
   const st = a.stats || {}, u = a.unlocked || {};
@@ -118,9 +129,12 @@ function derived(a) {
     passLvl: a.passLvl || 0,
     mapGold: Object.values(a.mapch || {}).filter(t => t >= 3).length,
     catsUsed: Object.values(st.killsCat || {}).filter(v => v >= 10).length,
+    skyMaps: SKY.filter(m => st.mapGames?.[m] > 0).length,
+    skyKills: SKY.reduce((n, m) => n + (st.mapKills?.[m] || 0), 0),
+    ownS1: Object.values(u).reduce((n, l) => n + (Array.isArray(l) ? l.filter(id => /^s1(_\w+)?$/.test(id)).length : 0), 0),
   };
 }
-const DERIVED = new Set(["ownSkins", "questsDone", "passLvl", "mapGold", "catsUsed"]);
+const DERIVED = new Set(["ownSkins", "questsDone", "passLvl", "mapGold", "catsUsed", "skyMaps", "skyKills", "ownS1"]);
 const statPath = (st, p) => p.split(".").reduce((o, k) => (o == null ? 0 : o[k]), st || {}) || 0;
 /** Valeur actuelle d'un succès pour ce joueur (D = derived(a), calculé une fois). */
 const valueOf = (a, ach, D) => (DERIVED.has(ach.stat) ? (D || derived(a))[ach.stat] : statPath(a.stats, ach.stat));

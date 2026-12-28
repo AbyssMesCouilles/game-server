@@ -82,6 +82,8 @@ export class HordeView {
     if(gib)this.preview.root.add(new THREE.Mesh(gib.geo,this.preview.kit.mat));
     this.best = 0; this.c4 = 0; this.roidUntil = 0; this.bested = false; this.t = 0; this.screamT = 12; this.ended = false;
     this.perks = {}; this.offer = null; this.acids = []; this.turrets = new Map(); this.mut = D.MUT_BY_ID[this.S.mut] || null; this.zScale = this.mut?.scale || 1;
+    // les distances d'origine sont notées avant : main.js s'en sert pour la distance d'affichage de toutes les parties sur ce décor
+    if (this.mut?.fog && game.scene.fog) { const F = game.scene.fog; F.userData ??= {}; F.userData.far0 ??= F.far; F.userData.near0 ??= F.near; }
     if (this.mut?.fog && game.scene.fog) { this.fog0 = { near: game.scene.fog.near, far: game.scene.fog.far, color: game.scene.fog.color.getHex() }; game.scene.fog.near = 4; game.scene.fog.far = 30; game.scene.fog.color.setHex(0x8a9488); } // mutation « Brume »
     this.objMesh = null; this.objT = ""; this.objInfo = null; this.barPrev = [0, 0, 0]; this.barHitT = [0, 0, 0]; this.fxs = []; this.v3 = new THREE.Vector3();
     this.v = new THREE.Vector3(); this.v2 = new THREE.Vector3();
@@ -352,6 +354,7 @@ export class HordeView {
 
   // ---------------- image par image ----------------
   update(dt) {
+    if (this.fog0 && this.scene.fog) { this.scene.fog.near = 4; this.scene.fog.far = 30; } // « Brume » : la distance d'affichage ne l'efface pas
     if (this.preview.root.parent && this.g.frame > 2) this.preview.root.removeFromParent();
     this.t += dt; const g = this.g, cam = g.camera.position, S2 = this.S;
     if (this.arena.R !== this.R()) { this.arena.build(this.R(), S2.bench); if (this.g.world?.sun) this.g.world.sun.shadow.staticDirty = true; }
@@ -632,7 +635,7 @@ export class HordeView {
 
   // ---------------- établi ----------------
   openBench() {
-    this.benchOpen = true; this.g.invOpen = true; this.benchTab ||= "weapons"; this.g.keys.clear(); if (document.pointerLockElement) document.exitPointerLock();
+    this.benchOpen = true; this.g.invOpen = true; this.benchTab ||= "weapons"; this.g.dropInput(); if (document.pointerLockElement) document.exitPointerLock();
     const b = this.dom.bench; clearTimeout(this.benchT); b.classList.remove("hidden", "closing"); void b.offsetWidth; b.classList.add("opening"); this.benchT = setTimeout(() => b.classList.remove("opening"), 600);
     this.renderBench(true); audio.zsfx?.("benchOpen"); this.arena.setBenchOpen?.(true); this.g.onInventory?.(true);
   }
@@ -763,14 +766,14 @@ export class HordeView {
     el.classList.remove("hidden"); el.onclick = e => { const b = e.target.closest("[data-perk]"); if (b) return this.pickPerk(b.dataset.perk); if (e.target.closest("[data-reroll]")) { audio.play("click"); this.room.send("dch:reroll"); } };
     this.perkKeys ||= e => { if (!this.offer || this.dom.perks?.classList.contains("hidden")) return; const i = +e.key - 1; if (i >= 0 && i < this.offer.ids.length) { e.preventDefault(); e.stopPropagation(); this.pickPerk(this.offer.ids[i]); } };
     window.addEventListener("keydown", this.perkKeys, true);
-    this.g.invOpen = true; this.g.keys?.clear(); if (document.pointerLockElement) document.exitPointerLock(); this.g.onInventory?.(true);
+    this.g.invOpen = true; this.g.dropInput?.(); if (document.pointerLockElement) document.exitPointerLock(); this.g.onInventory?.(true);
     audio.zsfx?.("perk", { vol: 0.6 });
   }
   pickPerk(id) { if (!this.offer) return; this.room.send("dch:perk", id); audio.play("equip"); this.hidePerks(); }
   hidePerks(quiet) {
     this.offer = null; this.perkWait = false; window.removeEventListener("keydown", this.perkKeys, true);
     const el = this.dom.perks; if (!el || el.classList.contains("hidden")) return; el.classList.add("hidden");
-    if (!this.benchOpen && !this.ended) { this.g.invOpen = false; this.g.onInventory?.(false); if (!quiet) this.g.lockPointer?.(); }
+    if (!this.benchOpen && !this.ended) { this.g.invOpen = true; this.g.closeInventory(); } // cache aussi l'inventaire s'il était ouvert dessous
   }
   /** Tir d'une tourelle : traînée jusqu'au zombie visé. */
   turretShot(m) { const z = this.zs.get(m.z), at = z ? z.m.bonePos(z.m.kit.human ? (m.h ? "head" : "chest") : z.T.fly ? "c" : "body", new THREE.Vector3()) : null; this.g.deploys?.turretShot(m.i, at); }

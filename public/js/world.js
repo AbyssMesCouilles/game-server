@@ -1,5 +1,5 @@
 import {roundVolume,compactSurface,signage,highrise,crateFace,containerFace,meadow} from "./streetscape.js";
-import { dressSky, porcelain, stream } from "./skyDistrict.js";
+import { dressSky, softCube, porcelain, stream } from "./skyDistrict.js";
 import {ashfall,paintAsphalt,paintSigns,paintMasonry,bakeDistrict,trimDistrict,SIGN_ROWS} from "./ashfall.js";
 // Construction des décors : la map Playground (conteneurs) et la scène du lobby.
 import * as THREE from "three";
@@ -423,6 +423,7 @@ function mergeStatic(geos) {
 export function buildPlayground(renderer, MAP, opts = {}) {
   MAP=require("../../shared/fixtures")(require("../../shared/panes")(MAP));
   const scene = new THREE.Scene(), TH = MAP.theme || {}, lite = !!opts.lite, cached = opts.cached || null; // cached : décor déjà construit, relu du disque performance.mark("w:start");
+  const borders = [];     // limites invisibles de la carte (voir plus bas)
   const colliders = [];   // boîtes alignées { min, max, mat, climbable, disabled, mesh }
   const solids = [];      // meshes pour la collision caméra
   const props = new Map(); // id -> { type, collider, mat }
@@ -456,7 +457,9 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   dressSky(skyScene,sky,TH,seeded(TH.sugar?65011:513));
   const glow = sky.material.uniforms.uGlow = { value: 0 };
   sky.material.fragmentShader = "uniform float uGlow;\n" + sky.material.fragmentShader.replace("gl_FragColor = vec4( retColor, 1.0 );", "float lum = max( retColor.r, max( retColor.g, retColor.b ) ); if ( uGlow > 0.5 && lum > SKY_KNEE ) retColor *= ( SKY_KNEE + SKY_ROOM * ( 1.0 - exp( ( SKY_KNEE - lum ) / SKY_ROOM ) ) ) / lum;\n gl_FragColor = vec4( retColor, 1.0 );").replaceAll("SKY_KNEE", "0.7").replaceAll("SKY_ROOM", "0.4");
-  const drawSky = () => { glow.value = 1; try { cubeCam.update(renderer, skyScene); } finally { glow.value = 0; } };
+  // nuages : chaque face est dessinée avec anticrénelage (une seule fois) ; le ciel du cycle, sans nuage, garde le trajet direct
+  const clouds = !TH.cycle && !TH.skyColor;
+  const drawSky = () => { glow.value = 1; try { if (clouds) softCube(renderer, skyScene, cubeCam); else cubeCam.update(renderer, skyScene); } finally { glow.value = 0; } };
   const u = sky.material.uniforms;
   if (TH.sunElev != null) sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(TH.sunElev), THREE.MathUtils.degToRad(TH.sunAz ?? 135));
   u.turbidity.value = TH.turbidity ?? (TH.snow ? 3.4 : 4.8); u.rayleigh.value = TH.rayleigh ?? (TH.outside==="lagoon" ? 2.45 : 2.05); u.mieCoefficient.value = 0.0038; u.mieDirectionalG.value = 0.76; u.sunPosition.value.copy(sunDir);
@@ -472,15 +475,20 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     }
     scene.environment = size ? env : null;
     if (fixedSky || TH.skyColor) return;
+    // Ciel de sucre : de grands nuages aux bords francs, donc deux fois plus fin, en 32 bits par point au lieu de 64.
+    if (TH.sugar && clouds) size = Math.min(1024, size * 2);
     if (size && size !== cubeSize) {
       if (cubeCam) { const old = cubeCam.renderTarget; skyTargets.splice(skyTargets.indexOf(old), 1); old.dispose(); }
-      const cube = new THREE.WebGLCubeRenderTarget(cubeSize = size, { type: THREE.HalfFloatType }); skyTargets.push(cube);
+      const cube = new THREE.WebGLCubeRenderTarget(cubeSize = size, TH.sugar && clouds ? { colorSpace: THREE.SRGBColorSpace } : { type: THREE.HalfFloatType }); skyTargets.push(cube);
       cubeCam = new THREE.CubeCamera(0.1, 100, cube);
       drawSky();
     }
     // brouillard du cycle jour et nuit : le ciel uni garde la même couleur que lui
     scene.background = size && cubeCam ? cubeCam.renderTarget.texture : scene.fog && TH.cycle ? scene.fog.color : plainSky.set(TH.fog ? parseInt(TH.fog, 16) : 0xb9c4cc);
   };
+  // Le ciel de sucre garde ses couleurs telles quelles à l'écran. Avec les effets avancés, l'image entière passe ensuite par
+  // la courbe du film, qui le grisait : il y entre donc un peu plus lumineux.
+  if (TH.sugar && clouds) scene.onBeforeRender = (r, sc, cam, target) => { scene.backgroundIntensity = target?.texture.type === THREE.HalfFloatType ? 1.55 : 1; };
   setSky(skySize); scene.environmentIntensity = 0.55;
   performance.mark("w:sky");
   scene.fog = new THREE.Fog(TH.fog ? parseInt(TH.fog, 16) : 0xb9c4cc, TH.fogNear ?? 60, TH.fogFar ?? 260);
@@ -520,7 +528,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
       let m = arr ? materials[f] : materials, tint = null;
       if (m && m.isTint) { tint = m.tint; m = m.base; } else if (m && m.vertexColors) tint = new THREE.Color(m.userData.defTint ?? 0xffffff);
       let B = fastBuckets.get(m); if (!B) fastBuckets.set(m, B = { p: new Grow(), n: new Grow(), u: new Grow(), c: m.vertexColors ? new Grow() : null });
-      const T = F[f], k = m.userData.metres;
+      const T = F[f], k = m.userData.metres || (TH.sugar && m === baseCache.get("tile") ? .25 : 0); // grandes dalles du ciel : même carreau que le sol
       for (let i = 0; i < T.count; i++) {
         if (i === 3 || i === 5) continue; // indexQuads partage b et d
         const x = T.p[i * 3] * sx + cx, y = T.p[i * 3 + 1] * sy + oy, z = T.p[i * 3 + 2] * sz + cz;
@@ -607,6 +615,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   for (const b of MAP.boxes || []) {
     const cx = (b.min[0] + b.max[0]) / 2, cz = (b.min[2] + b.max[2]) / 2, sx = b.max[0] - b.min[0], sy = b.max[1] - b.min[1], sz = b.max[2] - b.min[2];
     if (b.brk) { breakBox(b); continue; } // mur cassable
+    if (b.hidden && b.pass) { borders.push({ min: new THREE.Vector3(...b.min), max: new THREE.Vector3(...b.max), mat: b.mat, climbable: false, disabled: false, mesh: null, pass: true }); continue; } // limite de la carte : retient les joueurs, ni dessinée, ni visible sur le plan
     if (b.hidden) { collider(cx, b.min[1], cz, sx, sy, sz, b.mat, b.climbable); continue; } // collision seule (le visuel est dans le décor)
     const m = lookOf(b.look, b.color);
     if (b.look === "glass" || b.look === "fence") noShadow.add(real(m));
@@ -847,7 +856,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   // Grille spatiale (cases de 8 m) : on ne teste que les boîtes proches
   const CELL = 8, grid = new Map(); let stamp = 0;
   const cellKey = (i, j) => i * 100003 + j;
-  for (const c of colliders) {
+  for (const c of borders.length ? colliders.concat(borders) : colliders) {
     for (let i = Math.floor(c.min.x / CELL); i <= Math.floor(c.max.x / CELL); i++) for (let j = Math.floor(c.min.z / CELL); j <= Math.floor(c.max.z / CELL); j++) {
       const k = cellKey(i, j); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c);
     }

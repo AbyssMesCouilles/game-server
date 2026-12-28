@@ -9,7 +9,7 @@ export const DYN = {
 const round = x => Math.round(x * 100) / 100;
 export class DynRes {
   constructor() { this.reset(); }
-  reset() { this.scale = 1; this.slow = this.fast = this.sum = this.n = 0; this.before = 0; this.from = 1; this.hold = 0; this.useless = 20000; this.climb = 4000; this.sinceUp = 1e9; }
+  reset() { this.scale = 1; this.slow = this.fast = this.sum = this.n = 0; this.before = this.up = 0; this.from = 1; this.hold = 0; this.useless = 20000; this.climb = 4000; this.sinceUp = 1e9; }
   /** Une image de plus. cap : plafond d'images (0 = illimité). Renvoie true si la définition change. */
   step(ms, cap, level) {
     const o = DYN[level] || DYN.medium, dt = Math.min(ms, 100), tgt = cap ? 1000 / Math.min(cap, 240) : 0;
@@ -20,15 +20,20 @@ export class DynRes {
     if (dt > limit) { this.slow += dt; this.fast = 0; } else if (dt < Math.max(limit * 0.92, tgt * 1.08)) { this.fast += dt; this.slow = Math.max(0, this.slow - dt); }
     if (this.slow > o.wait) {
       const mean = this.sum / this.n; this.slow = this.sum = this.n = 0;
-      if (this.before && mean > this.before * 0.96) { // moins de pixels n'a rien changé (processeur ou écran en cause) : on rend la netteté
-        const back = this.scale !== this.from; this.scale = this.from; this.before = 0; this.hold = this.useless; this.useless = Math.min(120000, this.useless * 2); return back;
+      if (this.up) { // essai vers le haut : gardé s'il ne ralentit rien, on continue jusqu'à la pleine définition
+        const cost = mean > this.up * 1.06;
+        if (!cost && this.scale < 1) { this.up = mean; this.from = this.scale; this.scale = round(Math.min(1, this.scale + o.step)); return true; }
+        const back = cost && this.scale !== this.from; if (cost) this.scale = this.from;
+        this.up = this.before = 0; this.hold = this.useless; this.useless = Math.min(120000, this.useless * 2); return back;
       }
-      if (this.scale <= o.min) { this.before = 0; return false; }
+      if ((this.before && mean > this.before * 0.96) || this.scale <= o.min) { // moins de pixels n'a rien changé (processeur, écran), ou plancher atteint : on essaie de rendre la netteté
+        this.up = mean; this.before = 0; this.from = this.scale; this.scale = round(Math.min(1, this.scale + o.step)); return this.scale !== this.from;
+      }
       if (this.sinceUp < 6000) this.climb = Math.min(60000, this.climb * 2); // remontée trop tôt : la prochaine attendra plus longtemps
       this.before = mean; this.from = this.scale; this.scale = round(Math.max(o.min, this.scale - o.step)); return true;
     }
     if (this.fast > this.climb) {
-      this.fast = this.slow = this.sum = this.n = 0; this.before = 0;
+      this.fast = this.slow = this.sum = this.n = 0; this.before = this.up = 0;
       if (this.scale < 1) { this.scale = round(Math.min(1, this.scale + o.step)); this.sinceUp = 0; return true; }
       this.climb = 4000;
     }

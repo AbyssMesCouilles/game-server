@@ -2,7 +2,7 @@
 // ressources publiques répertoriées par le build sont servies sans réseau.
 importScripts("build/assets.js");
 const C = "proto-assets-v1", pending = new Map();
-const code = /^\/(?:build\/app\.js|css\/style\.css|index\.html)?$/;
+const code = /^\/(?:build\/app\.js|css\/(?:style|minuit)\.css|index\.html)?$/;
 const keyOf = path => location.origin + path + "?asset=" + self.ASSETS[path];
 
 self.addEventListener("install", () => self.skipWaiting());

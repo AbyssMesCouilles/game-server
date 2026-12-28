@@ -205,6 +205,8 @@ const SHOP = [
   {id:"drumshot",kind:"drumshot",rar:2,price:900,lvl:3},
   {id:"elephant",kind:"elephant",rar:3,price:1100,lvl:3},
   {id:"ducks",kind:"ducks",rar:3,price:1250,lvl:3},
+  {id:"s1_bulles",kind:"s1_bulles",rar:2,price:620,lvl:2},
+  {id:"s1_dragees",kind:"s1_dragees",rar:3,price:1050,lvl:3},
   // niveau 1
   { id: "bandage3", kind: "bandage", n: 3, price: 60, lvl: 1 },
   { id: "meat1", kind: "meat", n: 1, price: 80, lvl: 1 },

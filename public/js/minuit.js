@@ -1,8 +1,9 @@
 import M from "../../shared/minuit.js";
-import {Theatre} from "./minuitScene.js";
+import {Theatre,colors} from "./minuitScene.js";
+import {minuitSound} from "./minuitSound.js";
 import {net} from "./net.js";
 import {audio} from "./audio.js";
-import {settings} from "./settings.js";
+import {settings,keyLabel} from "./settings.js";
 const $=id=>document.getElementById("mb"+id);
 const clean=s=>String(s||"").replace(/[<>&"']/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;","'":"&#39;"}[c]));
 const pad=n=>String(n).padStart(2,"0");
@@ -13,28 +14,36 @@ const set=(node,text)=>{if(node&&node.textContent!==text)node.textContent=text};
 const theme=(x,r)=>`<div class="mb-medallion"><div><b>${x}</b><span>${r}</span></div></div>`;
 const roomKeys=/^[A-Za-z0-9_-]{4,32}$/;
 const escapeCode=s=>roomKeys.test(s)?s:"";
-const labels={seal:"Écho scellé",rewind:"Retour à minuit",open:"Coffre ouvert",take:"Diamant en main",shard:"Éclat récupéré",alarm:"Repéré !",shield:"Bouclier consommé",portal:"Passage secret"};
-const sound={seal:"equip",rewind:"close",open:"quest",take:"pickup",shard:"coin",alarm:"error",tool:"slide",portal:"open",shield:"hit"};
+const labels={seal:"Écho scellé",rewind:"Retour à minuit",open:"La grille est ouverte !",take:"Diamant en main",drop:"Le diamant est retourné au coffre",shard:"Éclat récupéré",alarm:"Repéré !",shield:"Bouclier consommé",portal:"Passage secret"};
+const ring={seal:0x33f6ed,shard:0x9bfffc,alarm:0xff354e,shield:0xffedbe,portal:0xd989ff,take:0xffcf64};
 const controls=["left","right","forward","back"];
-const keyHints=["←","→","↑","↓"];
+const arrows=["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"];
+const css=n=>"#"+n.toString(16).padStart(6,"0");
+const cap=action=>`<kbd>${clean(keyLabel(settings.binds[action]))}</kbd>`;
+const walkKeys=()=>["forward","left","back","right"].map(k=>keyLabel(settings.binds[k])).join(" ");
 
 export class Minuit {
-  constructor(exit){
-    this.exit=exit;this.data=net.me.minuit||{};this.mode="album";
+  /** exit : retour au salon. code : salle à rejoindre tout de suite (invitation). */
+  constructor(exit,code=""){
+    this.exit=exit;this.sound=minuitSound(audio);this.lag=60;this.data=net.me.minuit||{};this.mode="album";
     this.floor=M.openFloor(this.data);this.tool="dash";this.held=new Set();
     this.life=new AbortController();const signal=this.life.signal;
     this.root=document.createElement("section");this.root.id="minuit";document.body.append(this.root);
     this.root.addEventListener("click",e=>{
-      const b=e.target.closest("[data-op]");if(!b||b.disabled||this.waiting)return;
+      const b=e.target.closest("[data-op]");if(!b||b.disabled||this.waiting&&b.dataset.op!=="exit")return;
       audio.play("click");this.op(b.dataset.op);
     },{signal});
     for(const type of ["keydown","keyup"])addEventListener(type,e=>this.key(e),{capture:true,signal});
+    for(const type of ["mousedown","mouseup"])addEventListener(type,e=>{
+      if(!e.target.closest?.("#minuit button,#minuit input,.mb-paper"))this.press("Mouse"+e.button,type==="mousedown",e);
+    },{signal});
     addEventListener("blur",()=>this.release(),{signal});
     document.addEventListener("visibilitychange",()=>{if(document.hidden)this.release()},{signal});
     this.menu();
+    if(code)this.join(code);
   }
   menu(error=""){
-    this.stage="menu";this.release();
+    this.stage="menu";this.release();this.sound.mood("menu");
     const data=this.data,total=M.stars(data),unlocked=M.openFloor(data);
     const campaign=M.campaign(this.mode);
     const v=M.VARIANTS.find(v=>v.id===this.mode),f=M.clock(this.mode,this.floor);
@@ -55,10 +64,10 @@ export class Minuit {
       <h2>${campaign?f.name:v.name}</h2>
       <p>${v.desc} ${campaign?f.hint:""}</p>
       ${campaign?`<div class="mb-floors">${levels}</div>`:`<div class="mb-poster">${theme(this.mode==="daily"?"24":"∞",this.mode==="daily"?"HEURES":"ÉTAGES")}<p>${this.mode==="daily"?"Tout le monde joue le même plan avec Pas de côté. Le plan et ton record du jour changent à minuit UTC.":"Trois vies pour aller le plus haut possible. Un nouvel étage après chaque réussite et une amélioration à choisir en équipe."}</p></div>`}
-      <div class="mb-stats"><span>${this.mode==="endless"?"3 vies":f.pads.length+" dalle"+(f.pads.length>1?"s":"")+" · "+f.seconds+" s par boucle"}</span><span>${score?score.score+" pts · "+time(score.time):"Aucun record"}</span></div>
+      <div class="mb-stats"><span>${this.mode==="endless"?"3 vies":f.pads.length+" dalle"+(f.pads.length>1?"s":"")+" · "+f.seconds+" s par boucle"}</span><span>${score?score.score+" pts · "+(this.mode==="endless"?"étage "+score.stage:time(score.time)):"Aucun record"}</span></div>
       </section>
       <section>
-       <span class="mb-over">TON OUTIL &nbsp; / &nbsp; ESPACE</span>
+       <span class="mb-over">TON OUTIL &nbsp; / &nbsp; ${clean(keyLabel(settings.binds.jump))}</span>
        <div class="mb-tools">${M.TOOLS.map((t,i)=>{
           const ok=t.stars<=total&&(this.mode!=="daily"||!i);
           return btn("tool-"+t.id,`<b>${t.name}</b><small>${ok?t.desc:this.mode==="daily"?"Indisponible aujourd’hui":t.stars+" ★ pour débloquer"}</small>`,this.tool===t.id?"chosen":"",ok?"":"disabled");
@@ -73,12 +82,12 @@ export class Minuit {
     this.root.insertAdjacentHTML("beforeend",`<div class="mb-curtain" id="mbGuide"><div class="mb-paper"><span class="mb-over">LE PLAN DU CASSE</span>
       <h2>Se voler du temps</h2>
       <ol>
-        <li>Marche sur une dalle dorée et appuie sur <kbd>E</kbd>. Ton écho rejouera ta course et restera sur la dalle à chaque boucle.</li>
-        <li>Allume toutes les dalles au même moment. Tes coéquipiers peuvent en tenir une chacun. La grille reste ouverte jusqu’au prochain retour à minuit.</li>
-        <li>Prends le diamant au nord et rapporte-le sur le cercle vert. Le rouge te renvoie au départ. Traverse avec <kbd>Espace</kbd>.</li>
+        <li>Marche sur une dalle dorée et appuie sur ${cap("interact")}. Ton écho rejouera ta course et restera sur la dalle à chaque boucle.</li>
+        <li>Quand chaque dalle a son écho, la grille s’ouvre jusqu’au prochain retour à minuit. Chaque équipier ajoute une dalle au plan.</li>
+        <li>Prends le diamant au nord et rapporte-le sur le cercle vert. Le rouge te renvoie au départ. Traverse avec ${cap("jump")}.</li>
       </ol>
       <p>Une étoile pour le diamant, une pour les trois éclats turquoise, une pour un casse sans alarme. Les éclats restent acquis entre les boucles.</p>
-      <p>Déplace-toi avec tes touches habituelles ou les flèches. <kbd>R</kbd> termine ton tour. <kbd>1</kbd> à <kbd>4</kbd> signalent une dalle à l’équipe.</p>
+      <p>Déplace-toi avec tes touches habituelles ou les flèches. ${cap("reload")} termine ton tour. ${cap("slot1")} à ${cap("slot4")} signalent une dalle à l’équipe.</p>
       ${btn("close","Compris","primary")}</div></div>`);
   }
   async op(op){
@@ -101,7 +110,7 @@ export class Minuit {
     }
     if(act==="go")this.room?.send("go",id);
     if(act==="mark")this.room?.send("mark",Number(id));
-    if(act==="action")this.room?.send("act",id);
+    if(act==="action")this.act(id);
   }
   async join(id){
     if(this.waiting||this.room||this.life.signal.aborted)return;
@@ -119,48 +128,87 @@ export class Minuit {
         this.plan=m;this.mode=m.level.mode;
         if(M.campaign(this.mode))this.floor=m.level.idx;
         this.lastSend=0;this.lastBits=0;
-        this.stage="";this.result=null;this.paused=false;
+        this.stage="";this.result=null;this.paused=false;this.cool=0;
+        this.speed=5.75*(1+.08*Math.min(3,m.bonuses?.tempo||0));
         this.roster(m);
       });
       on("crew",m=>{if(this.board)this.roster(m)});
       on("echo",list=>this.board?.echoes(list));
       on("frame",f=>{if(this.board)this.frame(f)});
+      on("pong",sent=>{
+        // aller-retour, plus l'attente moyenne du prochain pas du serveur
+        const trip=performance.now()-sent+17;this.lag+=(Math.min(400,trip)-this.lag)*(this.pings++?.2:1);
+      });
       on("mark",([key,i])=>{
         const p=this.board?.pads[i];if(!p)return;
         p.until=performance.now()+2600;
-        this.speak((this.members.find(m=>m.key===key)?.name||"Équipe")+" → Dalle "+"ABCD"[i]);audio.play("notify");
+        this.speak((this.members.find(m=>m.key===key)?.name||"Équipe")+" → Dalle "+"ABCD"[i]);this.sound.fx("mark");
       });
       on("events",a=>{
-        for(const [ev,p,id] of a){
-          if(ev==="seal"||ev==="alarm")this.board?.crew.get(p)?.char.setMood(ev==="alarm"?"hurt":"happy",.65);
-          if(labels[ev])this.speak(labels[ev]+(ev==="seal"?" · "+"ABCD"[id]:""));
-          if(sound[ev])audio.play(sound[ev],{vol:.52});
-        }
+        for(const [ev,p,id] of a)this.event(ev,p,id);
       });
       on("backup",b=>{net.backup=b});
       on("result",result=>{
         if(result.data){this.data=result.data;net.me.minuit=result.data}
-        this.result=result;this.results();audio.play(result.win?"equip":"error");
+        const fresh=!this.result&&this.stage!=="";
+        this.result=result;this.results();
+        if(fresh)this.sound.fx(result.win?"win":"lose");
+        if(result.news?.length)this.onUnlock?.(result.news);
       });
       room.onLeave(()=>{if(this.room===room)this.leave("L’équipe s’est déconnectée.")});
-      room.send("hello");
+      room.send("hello");this.pings=0;this.pingAt=0;
     }catch(e){if(!this.life.signal.aborted)this.menu(id?"Code inconnu, équipe complète ou casse déjà lancé. Vérifie le serveur.":"Échec de la préparation. Vérifie le niveau et la connexion.")}
     finally{this.waiting=false}
   }
+  /** Ce qui vient de se passer dans la salle : un mot, un son, un anneau au sol. */
+  event(ev,p,id){
+    const board=this.board;if(!board)return;
+    const self=p===this.room.sessionId,at=board.spot(p),L=this.plan.level;
+    if(ev==="seal"||ev==="alarm")board.crew.get(p)?.char.setMood(ev==="alarm"?"hurt":"happy",.65);
+    if(ev==="tool"){if(!self||id!=="dash"&&id!=="ward")this.sound.fx(id);return}
+    if(ev==="reset")return;
+    if(labels[ev]){
+      const who=!self&&p&&this.members.length>1?this.members.find(m=>m.key===p)?.name:"";
+      this.speak((who?who+" · ":"")+labels[ev]+(ev==="seal"?" · "+"ABCD"[id]:""),ev);
+    }
+    this.sound.fx(ev);
+    if(ev==="open")board.wave(L.gate[0],L.gate[1],0xffd458,3.4);
+    else if(ev==="seal")board.wave(...L.pads[id],ring.seal,2.6);
+    else if(ev==="shard")board.wave(...L.shards[id],ring.shard,1.8);
+    else if(ev==="portal"){for(const o of L.portals)board.wave(...o,ring.portal,1.7)}
+    else if(ring[ev]&&at)board.wave(at.x,at.z,ring[ev],ev==="alarm"?4:2.4);
+    if(ev==="alarm")this.flash(self?"alarm":"warn");
+    if(ev==="open"||ev==="take")this.flash("gold");
+  }
+  flash(kind){
+    const o=$("Flash");if(!o)return;
+    o.className="";void o.offsetWidth;o.className=kind;
+  }
+  act(id){
+    if(!this.room||this.stage!=="play"||this.paused)return;
+    if(id==="tool"){
+      const now=performance.now(),tool=this.members.find(m=>m.key===this.room.sessionId)?.tool;
+      if((tool==="dash"||tool==="ward")&&!this.cool&&!(now<this.lunged)&&!this.done){
+        this.lunged=now+900;this.board.dash(tool==="dash"?8*M.STEP:5*M.STEP);this.sound.fx("dash");
+      }
+    }
+    this.room.send("act",id);
+  }
   roster({owner,members}){
     this.members=members;this.lead=owner===this.room.sessionId;
-    this.board.roster(members,this.room.sessionId);
+    this.board.roster(members,this.room.sessionId);this.team();
     if(this.stage==="ready")this.staging();
     if(this.result)this.results();
   }
   staging(){
-    this.root.className="mb-stage";
+    this.root.className="mb-stage";this.sound.mood("menu");
     const L=this.plan.level;
     this.root.innerHTML=`<div class="mb-dossier"><span class="mb-over">${M.VARIANTS.find(v=>v.id===L.mode).name} &nbsp; / &nbsp; ${pad(L.idx)}</span>
     <h2>${L.name}</h2><p>${L.hint}</p>
+    <p class="mb-plan">${L.pads.length} dalle${L.pads.length>1?"s":""} · ${L.seconds} s par boucle · ${L.loops} boucles${this.members.length>1?" · une dalle de plus par équipier":""}</p>
     <div class="mb-band">${this.members.map(m=>`<div><b>${clean(m.name)}</b><span>${M.TOOLS.find(t=>t.id===m.tool)?.name}</span></div>`).join("")}</div>
     <small>CODE D’ÉQUIPE &nbsp; • &nbsp; ${this.members.length}/4</small><div class="mb-code"><code>${clean(this.modeRoom)}</code>${btn("copy","Copier")}</div>
-    <p id="mbMsg" role="status">Même serveur requis pour rejoindre.</p>
+    <p id="mbMsg" role="status">${this.members.length>3?"Équipe au complet.":"Même serveur requis pour rejoindre."}</p>
     ${this.lead?btn("go-start",this.members.length>1?"Lancer en équipe":"Lancer le casse","primary")+btn("invite","Inviter mon salon"):"<p>Le chef lance la partie.</p>"}
     ${btn("back","Retour")}${btn("guide","Règles")}</div>`;
   }
@@ -170,11 +218,38 @@ export class Minuit {
     this.root.innerHTML=`<div class="mb-infos"><div class="mb-time"><span id="mbLoop"></span><b id="mbTime"></b><i id="mbClock"></i></div>
       <div class="mb-task"><b id="mbGoal"></b><span id="mbSub"></span></div>
       <div class="mb-steals"><b id="mbLoot"></b>${btn("pause","Ⅱ")}</div></div>
-      <div id="mbSay" role="status"></div><div id="mbCountdown"></div>
-      <div class="mb-strip"><span>${L.pads.map((a,i)=>btn("mark-"+i,"ABCD"[i],"",`id="mbPad${i}" title="Signaler avec ${i+1}"`)).join("")}</span>
-      ${btn("action-seal","<kbd>E</kbd> Écho","","id=mbSeal")}
-      ${btn("action-tool","<kbd>Espace</kbd> <span id=mbTool></span>")}
-      ${btn("action-rewind","<kbd>R</kbd> Boucle")}</div>`;
+      <div id="mbFlash"></div><div id="mbTeam"></div>
+      <div id="mbSay" role="status"></div><div id="mbTurn"><i></i><i></i></div><div id="mbCountdown"></div>
+      <div class="mb-strip"><span>${L.pads.map((a,i)=>btn("mark-"+i,"ABCD"[i],"",`id="mbPad${i}" title="Signaler à l’équipe avec ${clean(keyLabel(settings.binds["slot"+(i+1)]))}"`)).join("")}</span>
+      ${btn("action-seal",cap("interact")+" Écho","","id=mbSeal")}
+      ${btn("action-tool",cap("jump")+" <span id=mbTool></span>","","id=mbToolBtn")}
+      ${btn("action-rewind",cap("reload")+" Boucle")}</div>`;
+    this.goalText="";this.team();
+  }
+  /** Rappel des équipiers, avec leur couleur. */
+  team(){
+    const box=$("Team");if(!box)return;
+    box.innerHTML=this.members.length<2?"":this.members.map(m=>`<span data-key="${clean(m.key)}"><i style="background:${css(this.board.crew.get(m.key)?.color||colors[0])}"></i>${clean(m.name)}<em></em></span>`).join("");
+  }
+  /** Quoi faire maintenant : titre, précision, endroit à montrer. */
+  objective(f,me){
+    const L=this.plan.level,b=this.board,[id,x,z,,sealed]=me,age=f.t*M.STEP,here=[x/100,z/100];
+    const first=L.mode==="album"&&L.idx===1&&!this.data.cleared,k=a=>keyLabel(settings.binds[a]);
+    if(f.phase==="rewind")return ["Retour à minuit",first?"Tout recommence, sauf tes échos et tes éclats.":"",null];
+    if(f.carrier===id)return ["Rapporte le diamant sur le cercle vert",first?"Dernière ligne droite : c’est la sortie.":"",L.spawn];
+    if(f.carrier)return ["Escorte le diamant jusqu’à la sortie","",L.spawn];
+    if(f.gate)return ["Grille ouverte : prends le diamant",first?"Il est au nord, derrière la grille. Elle se referme au prochain retour à minuit.":"",L.vault];
+    if(sealed)return [sealed===1?"Écho prêt · Attends ton équipe":"Tour terminé · Attends ton équipe","",null];
+    const free=L.pads.map((v,i)=>i).filter(i=>!(f.pads&(1<<i))&&!b.ghosts.some(g=>g.pad===i));
+    const under=L.pads.findIndex((v,i)=>M.near(...here,v,.98)&&!b.ghosts.some(g=>g.pad===i));
+    if(under>=0)
+      return ["Appuie sur "+k("interact")+" pour laisser un écho",first?"Le temps repart à zéro. Ton écho refera ce trajet et tiendra la dalle à ta place.":"",null];
+    if(free.length){
+      const near=free.reduce((a,i)=>Math.hypot(L.pads[i][0]-here[0],L.pads[i][1]-here[1])<Math.hypot(L.pads[a][0]-here[0],L.pads[a][1]-here[1])?i:a);
+      return ["Rejoins la dalle "+"ABCD"[near],first?"Déplace-toi avec "+walkKeys()+" ou les flèches, jusqu’au cercle doré.":"",L.pads[near]];
+    }
+    const eta=Math.ceil(Math.max(0,...b.ghosts.map(g=>g.arrival))-age);
+    return ["Attends devant la grille",first?"Ton écho court vers la dalle et ouvrira la grille. Les éclats turquoise valent une étoile de plus.":eta>0?"Tes échos arrivent dans "+eta+" s":"",[L.gate[0],L.gate[1]+.9]];
   }
   frame(f){
     this.board.frame(f);
@@ -184,35 +259,50 @@ export class Minuit {
       if(f.phase==="ready"){this.staging();return}
       if(f.phase==="result")return;
       if(!["play","rewind","count"].includes(from))this.hud();
-      if(f.phase==="play"){this.lastSend=0;this.keys(true);audio.play("play",{vol:.45})}
-      if(f.phase==="rewind")this.release();
+      this.sound.mood(f.phase==="rewind"?"hush":"play");this.counted=0;
+      this.root.classList.toggle("mb-back",f.phase==="rewind");
+      if(f.phase==="play"){this.lunged=0;this.keys(true);this.sound.fx("go")}
     }
+    if(f.phase==="count"&&this.counted!==(this.counted=Math.ceil(f.left/100))&&this.counted)this.sound.fx("count");
     if(!this.room||!$("Goal")||f.phase==="result")return;
     const L=this.plan.level,me=f.team.find(a=>a[0]===this.room.sessionId);if(!me)return;
     const [id,x,z,,sealed,cool,,guard]=me;
+    this.cool=cool;this.done=!!sealed;
     const tool=this.members.find(m=>m.key===id)?.tool;
-    const padId=L.pads.findIndex((v,i)=>M.near(x/100,z/100,v,.98)&&!(this.board.ghosts.some(g=>g.pad===i)));
-    const label=f.carrier?(f.carrier===id?"Retourne sur le cercle vert":"Escorte le diamant jusqu’à la sortie"):f.gate?"Prends le diamant au nord":sealed?"Écho prêt · Attends ton équipe":padId>=0?"Appuie sur E pour laisser un écho":"Rejoins une dalle dorée";
-    set($("Goal"),label);
-    set($("Sub"),f.alarms?f.alarms+" alarme"+(f.alarms>1?"s":""):L.mode==="endless"?"Étage "+L.idx+" · "+this.plan.lives+" vies":L.name+" · Aucun signal");
-    set($("Loop"),"BOUCLE "+f.n+" / "+L.loops);
+    const onPad=L.pads.some((v,i)=>M.near(x/100,z/100,v,.98)&&!this.board.ghosts.some(g=>g.pad===i));
+    const [goal,detail,target]=this.objective(f,me);
+    this.board.goal=target;
+    if(goal!==this.goalText){
+      this.goalText=goal;set($("Goal"),goal);
+      const box=$("Goal").parentNode;box.classList.remove("new");void box.offsetWidth;box.classList.add("new");
+    }
+    const status=(L.mode==="endless"?"Étage "+L.idx+" · "+this.plan.lives+" vie"+(this.plan.lives>1?"s":""):L.name)+" · "+(f.alarms?f.alarms+" alarme"+(f.alarms>1?"s":""):"Aucune alarme");
+    set($("Sub"),detail||status);
+    $("Goal").parentNode.classList.toggle("coach",L.mode==="album"&&L.idx===1&&!this.data.cleared&&!!detail);
+    for(const o of $("Team").children){
+      const p=f.team.find(a=>a[0]===o.dataset.key);
+      set(o.lastChild,!p?"":f.carrier===p[0]?"♦":p[4]===1?"écho":p[4]?"attend":"");
+    }
+    set($("Loop"),"BOUCLE "+f.n+" / "+f.loops);$("Loop").classList.toggle("urgent",f.n>=f.loops);
     set($("Countdown"),f.phase==="count"?String(Math.ceil(f.left/100)):f.phase==="rewind"?"MINUIT BIS":"");
     const age=f.t*M.STEP;
+    if(f.phase==="play")this.sound.clock(L.seconds-age,L.seconds);
     set($("Time"),"00:"+pad(Math.ceil(Math.max(0,L.seconds-age))));
     $("Time").classList.toggle("urgent",L.seconds-age<5);
     $("Clock").style.transform="scaleX("+Math.max(0,1-age/L.seconds)+")";
     set($("Loot"),"♦ "+((f.shards&1)+(f.shards>>1&1)+(f.shards>>2&1))+" / 3");
     set($("Tool"),cool?(cool/100).toFixed(1)+" s":guard?"Bouclier prêt":tool==="ward"?"Esquive":M.TOOLS.find(t=>t.id===tool)?.name);
-    $("Seal").classList.toggle("hot",padId>=0&&!sealed);
+    $("Seal").classList.toggle("hot",onPad&&!sealed&&f.carrier!==id);
+    $("ToolBtn").classList.toggle("cold",cool>0);
     for(let i=0;i<L.pads.length;i++)$("Pad"+i).classList.toggle("active",!!(f.pads&(1<<i)));
   }
-  speak(text){
+  speak(text,kind=""){
     const msg=$("Say");if(!msg)return;
-    msg.textContent=text;msg.classList.remove("rise");void msg.offsetWidth;msg.classList.add("rise");
+    msg.textContent=text;msg.className="";void msg.offsetWidth;msg.className="rise "+kind;
   }
   results(){
     const r=this.result,L=this.plan.level;
-    this.stage="result";this.release();this.paused=false;
+    this.stage="result";this.release();this.paused=false;this.root.className="mb-stage";this.sound.mood("end");
     const run=L.mode==="endless";
     const next=run&&r.win?r.offers.map(k=>{
       const v=M.BONUSES.find(o=>o.id===k);
@@ -224,7 +314,7 @@ export class Minuit {
        <strong class="mb-stars">${stars(r.stars)}</strong>
        <p>${time(r.seconds)} &nbsp; · &nbsp; ${r.loot}/3 éclats &nbsp; · &nbsp; ${r.alarms} alarme(s)</p>
        <h3>${run?r.combo:r.score} points ${r.pb?"· Record !":""}</h3>
-       <p>${!r.played?"Participe au casse pour enregistrer ton score.":run&&r.win?"Choisissez un avantage pour poursuivre l’ascension.":r.win&&r.stars===3?"Aucune alarme, tous les éclats. Un sans-faute.":r.win?"Tous les éclats et aucune alarme pour les trois étoiles.":"Laisse un écho avec E, puis traverse les rayons avec ton outil."}</p>
+       <p>${!r.played?"Participe au casse pour enregistrer ton score.":run&&r.win?"Choisissez un avantage pour poursuivre l’ascension.":r.win&&r.stars===3?"Aucune alarme, tous les éclats. Un sans-faute.":r.win?"Tous les éclats et aucune alarme pour les trois étoiles.":"Laisse un écho avec "+clean(keyLabel(settings.binds.interact))+", puis traverse les rayons avec ton outil."}</p>
        <div class="mb-decide">${this.lead?next:"<p>Le chef choisit la suite.</p>"}</div>
        ${btn("back","Choisir un autre casse")}${btn("exit","Retour au salon")}
     </section></div>`;
@@ -233,29 +323,35 @@ export class Minuit {
     if(this.life.signal.aborted||e.isComposing)return;
     if(e.code==="Escape"){
       e.stopImmediatePropagation();e.preventDefault();
-      if(e.type!=="keydown"||e.repeat||this.waiting)return;
+      if(e.type!=="keydown"||e.repeat)return;
       if($("Guide"))return $("Guide").remove();
       if(this.stage==="menu")return this.exit();
       if(this.stage==="ready"||this.stage==="result")return this.leave();
       return this.paused?this.resume():this.pause();
     }
     if(!this.room||e.target?.matches?.("input")||e.ctrlKey||e.altKey||e.metaKey)return;
-    if(!["play","count"].includes(this.stage)||this.paused)return;
-    const k=e.code,down=e.type==="keydown";
-    e.stopImmediatePropagation();
-    if(k==="Space"||k.startsWith("Arrow"))e.preventDefault();
-    if(down&&e.repeat)return;
-    if(down&&(k==="Space"||k==="KeyE"||k==="KeyR")){
-      this.room.send("act",k==="Space"?"tool":k==="KeyE"?"seal":"rewind");return;
-    }
-    if(down&&/^Digit[1-4]$/.test(k)){this.room.send("mark",Number(k[5])-1);return}
-    if(down)this.held.add(k);else this.held.delete(k);this.keys();
+    this.press(e.code,e.type==="keydown",e);
+  }
+  /** Touche ou bouton de souris, selon les réglages du joueur. */
+  press(k,down,e){
+    if(!this.room||!["play","count","rewind"].includes(this.stage))return;
+    if(!down){this.held.delete(k);this.keys();return}
+    if(this.paused||$("Guide"))return;
+    const b=settings.binds,act=k===b.jump?"tool":k===b.interact?"seal":k===b.reload?"rewind":"";
+    const mark=[b.slot1,b.slot2,b.slot3,b.slot4].indexOf(k),walk=controls.some(c=>b[c]===k)||arrows.includes(k);
+    e.stopImmediatePropagation?.();
+    if(act||walk||mark>=0||k==="Tab")e.preventDefault();
+    if(e.repeat)return;
+    if(act)return this.act(act);
+    if(mark>=0)return this.room.send("mark",mark);
+    // la touche reste retenue pendant le rembobinage : on repart sans la relâcher
+    if(walk){this.held.add(k);this.keys()}
   }
   keys(force=false){
     if(!this.room)return;
     const h=this.held;
     let bits=0;
-    for(let i=0;i<4;i++)if(h.has(settings.binds[controls[i]])||h.has(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"][i]))bits|=1<<i;
+    for(let i=0;i<4;i++)if(h.has(settings.binds[controls[i]])||h.has(arrows[i]))bits|=1<<i;
     if(bits===this.lastBits&&!force)return;
     this.lastBits=bits;this.lastSend=performance.now();this.room.send("keys",bits);
   }
@@ -268,7 +364,11 @@ export class Minuit {
   resume(){this.paused=false;$("Pause")?.remove()}
   render(dt,now,r,fx){
     if(this.lastBits&&this.stage==="play"&&now-this.lastSend>180)this.keys(true);
-    this.board?.render(dt,now,r,fx);
+    if(this.room&&now>this.pingAt){this.pingAt=now+(this.pings<4?250:1500);this.room.send("ping",performance.now())}
+    if(!this.board)return;
+    const d=this.board.drive||={bits:0,speed:0,lag:0};
+    d.bits=this.lastBits||0;d.speed=this.speed;d.lag=this.lag;
+    this.board.render(dt,now,r,fx);
   }
   leave(reason=""){
     const room=this.room;this.room=null;this.paused=false;this.held.clear();
@@ -278,7 +378,7 @@ export class Minuit {
     if(!this.life.signal.aborted){net.setStatus("lobby");net.social?.send("me:get");this.menu(reason)}
   }
   dispose(){
-    this.life.abort();this.leave();this.root.remove();
+    this.life.abort();this.leave();this.sound.dispose();this.root.remove();
   }
 }
 

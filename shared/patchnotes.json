@@ -1,27 +1,87 @@
 {
-  "version": "S0.8.1",
-  "title": "Apocalypse · Repères et impacts",
-  "date": "28 décembre 2026",
+  "version": "S1.0",
+  "title": "Saison 1 · Ciel de sucre",
+  "date": "29 décembre 2026",
   "sections": [
     {
-      "title": "Quartier Zéro",
-      "icon": "📍",
+      "title": "Minuit Bis",
+      "icon": "🕛",
+      "intro": "Un casse de musée de 1 à 4 joueurs, avec les échos de tes passages précédents.",
       "items": [
-        "En préparation, trois icônes au maximum te guident vers les installations et les caches. Pendant les vagues, seul un repère proche reste visible.",
-        "Approche-toi pour voir le contenu d’une cache, l’état d’une installation et le coût des réparations. La touche d’interaction s’affiche à portée.",
-        "Les repères suivent désormais la caméra à chaque image, même lorsque tu cours ou que tu utilises le grappin."
+        "Pose un écho sur une dalle avec E : à la boucle suivante, il refait ton trajet et tient la dalle à ta place. Quand toutes les dalles sont prises, la grille s'ouvre : prends le diamant et ramène-le à la sortie.",
+        "Quatre façons de jouer : les 12 salles des Douze coups, le Casse du jour, L'ascenseur sans fin et Silence absolu, où une seule alarme suffit à perdre.",
+        "Trois étoiles par salle : le diamant, les trois éclats, aucune alarme. Les étoiles débloquent trois outils.",
+        "À plusieurs, chaque équipier ajoute une dalle. Invite ton salon depuis la salle d'attente ou donne le code d'équipe."
       ]
     },
     {
-      "title": "Combats en Décharge",
-      "icon": "💥",
+      "title": "Passe de la Saison 1",
+      "icon": "🍭",
       "items": [
-        "Les réceptions en embuscade, les chocs des fourgons et les grosses attaques provoquent une courte secousse selon ta distance. L’effet diminue en visant et respecte le réglage de la caméra.",
-        "Le jeu adapte plus vite la cadence aux effets avancés lorsque la charge retombe. Les regards et les éclats des zombies sont regroupés, et la ville évite de dessiner une partie des rues hors champ."
+        "30 niveaux et des bonus jusqu'au niveau 50 : Sorbet Polaire, Alizée, Impératrice Cirrus, deux sacs, deux emotes, douze revêtements, des bannières, des tags et trois écrans de chargement.",
+        "Tout ce que tu as gagné en Saison 0 est gardé, avec les récompenses des niveaux que tu avais atteints.",
+        "Nouveau : les poses de salon. Équipe-les dans le casier, tes amis les voient.",
+        "Boutique : Moka, Azur 96, Praline et d'autres objets de saison chaque jour, plus le lot Ciel de sucre à −30 %.",
+        "Nouvelles quêtes et nouveaux succès de saison."
+      ]
+    },
+    {
+      "title": "Trois cartes dans le ciel",
+      "icon": "🎈",
+      "items": [
+        "Aéropostale : deux terminaux de dirigeables, des ponts d'embarquement et une tour de fret.",
+        "Roseraie de cristal : une grande verrière, des kiosques et des galeries suspendues.",
+        "Cascades célestes : des thermes suspendus, un aqueduc et des galeries sous les chutes.",
+        "Chacune a ses défis de carte et sa bannière. Le salon s'installe lui aussi dans les nuages."
+      ]
+    },
+    {
+      "title": "Deux armes de saison",
+      "icon": "🫧",
+      "items": [
+        "Lance-dragées : les dragées rebondissent trois fois puis éclatent, plus fort à chaque rebond.",
+        "Canon à bulles : enferme un adversaire ou un zombie qui se met à flotter. Un tir crève la bulle. Pris dedans ? Tire ou saute.",
+        "Elles sont au sol, à l'établi de la Décharge et en Escalade, qui passe à 47 armes."
+      ]
+    },
+    {
+      "title": "Corrections",
+      "icon": "🔧",
+      "items": [
+        "Un coup de pied ou une matraque ne fige plus un coéquipier, ni un joueur qui vient de parer.",
+        "Après une reconnexion, les murs détruits le restent et tes atouts de Décharge reviennent.",
+        "Le boomerang lâché en plein vol n'est plus vide, et la poêle ne se perd plus en Escalade.",
+        "Le salon n'est plus flou ni terne après une partie, et les affichages d'une partie ne restent plus dans la suivante.",
+        "Alt+Tab, tchat, établi et inventaire : la caméra revient plus vite, sans tir involontaire ni touche bloquée.",
+        "Un vote s'annule si un votant quitte le salon. Un spectateur de Décharge reste bien spectateur."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S0.8.1",
+      "title": "Apocalypse · Repères et impacts",
+      "date": "28 décembre 2026",
+      "sections": [
+        {
+          "title": "Quartier Zéro",
+          "icon": "📍",
+          "items": [
+            "En préparation, trois icônes au maximum te guident vers les installations et les caches. Pendant les vagues, seul un repère proche reste visible.",
+            "Approche-toi pour voir le contenu d’une cache, l’état d’une installation et le coût des réparations. La touche d’interaction s’affiche à portée.",
+            "Les repères suivent désormais la caméra à chaque image, même lorsque tu cours ou que tu utilises le grappin."
+          ]
+        },
+        {
+          "title": "Combats en Décharge",
+          "icon": "💥",
+          "items": [
+            "Les réceptions en embuscade, les chocs des fourgons et les grosses attaques provoquent une courte secousse selon ta distance. L’effet diminue en visant et respecte le réglage de la caméra.",
+            "Le jeu adapte plus vite la cadence aux effets avancés lorsque la charge retombe. Les regards et les éclats des zombies sont regroupés, et la ville évite de dessiner une partie des rues hors champ."
+          ]
+        }
+      ]
+    },
     {
       "version": "S0.8",
       "title": "Apocalypse · Quartier Zéro",

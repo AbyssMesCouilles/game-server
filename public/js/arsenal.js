@@ -12,6 +12,7 @@ import { settings, keyLabel } from "./settings.js";
 import { audio } from "./audio.js";
 import { net } from "./net.js";
 import { makeItem, itemIcon } from "./items.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { fuse } from "./surface.js";
 import { InventoryUI } from "./inventory.js";
 import { weaponCard, rarColor, rarName, shortName } from "./weaponui.js";
@@ -19,7 +20,7 @@ import { weaponCard, rarColor, rarName, shortName } from "./weaponui.js";
 const HOLD_SEMI = new Set(["pistol", "pistol_sil", "deagle", "dmr", "semisniper", "carbine", "derringer", "sawedoff", "doublebarrel", "charge"].filter(k => k !== "charge"));
 
 const MELEE_DUR = { knife: 0.3, bat: 0.66, baton: 0.42, pan: 0.55, axe: 0.7, machete: 0.45, katana: 0.38, sledge: 0.95, guitar: 0.62, shovel: 0.55 };
-const GRAV = {duck:2,acid: 9.8, sticky: 15.3, healnade: 15.3, harpoon: 3, boomerang: 0, rocket:  0,  chicken:  0,  sausage:  14,  pillow:  5,  thrown_knife:  7.6,  thrown_pan:  8.5,  grenade:  15.3,  arrow:  4,  thrown_axe:  8.5,  thrown_machete:  7.6,  smoke:  15.3,  shock:  15.3,  flare:  6,  snowball:  12,  pebble:  9,  thrown_shovel:  8.5,  molotov:  15.3, meat: 15.3, c4: 12, zarrow: 5, rarrow: 9.8, zrocket: 0}; // = gravité des projectiles du serveur (weapons.json)
+const GRAV = {duck:2, dragee: 12, bulle: 0,acid: 9.8, sticky: 15.3, healnade: 15.3, harpoon: 3, boomerang: 0, rocket:  0,  chicken:  0,  sausage:  14,  pillow:  5,  thrown_knife:  7.6,  thrown_pan:  8.5,  grenade:  15.3,  arrow:  4,  thrown_axe:  8.5,  thrown_machete:  7.6,  smoke:  15.3,  shock:  15.3,  flare:  6,  snowball:  12,  pebble:  9,  thrown_shovel:  8.5,  molotov:  15.3, meat: 15.3, c4: 12, zarrow: 5, rarrow: 9.8, zrocket: 0}; // = gravité des projectiles du serveur (weapons.json)
 const esc = t => String(t).replace(/[<>&"]/g, "");
 const tmpV = new THREE.Vector3(), tmpU = new THREE.Vector3(), tmpW = new THREE.Vector3();
 
@@ -34,6 +35,8 @@ export const Arsenal = {
     this.downT = 0; this.stunT = 0; this.flaming = false; this.flameFx = 0;
     this.projMeshes = new Map(); this.pickLabels = new Map(); this.pickShown = []; this.pickTarget = null; this.glints = new Map();
     this.invOpen = false; this.invSel = 0;
+    this.bub = null; this.bubbles = new Map(); this.bubblePool = [makeBubble()]; // Canon à bulles : la première est compilée au chargement
+    this.bubblePool[0].position.y = -60; this.scene.add(this.bubblePool[0]);
   },
 
   // ---------------- Inventaire (le serveur fait autorité, munitions prédites localement) ----------------
@@ -170,7 +173,7 @@ export const Arsenal = {
     this.invOpen = true; this.invSel = this.sl >= 0 ? this.sl : this.inv.findIndex(i => i.k);
     // Conserver les touches physiques, jamais une copie à restaurer après le relâchement.
     for(const code of this.keys)if(!this.movementKey(code))this.keys.delete(code);
-    this.extraZoom=false;this.cancelCharge();this.stopFlame();
+    this.extraZoom=false;this.cancelCharge();this.stopFlame();this.dom.score.classList.add("hidden");
     if (this.invSel < 0) this.invSel = 0;
     this.dom.inventory.classList.remove("hidden"); audio.play("open", { vol: 0.5 });
     (this.invUI ||= new InventoryUI(this)).mount();
@@ -208,6 +211,7 @@ export const Arsenal = {
   attackPress() {
     if (this.isSpectating?.()) { if (this.freeCam) this.freeCam = null; else this.specIdx = (this.specIdx || 0) + 1; audio.play("click"); return; } // spectateur : clic = joueur suivant (ou quitter la caméra libre)
     if (this.dead || this.wheel.open || this.invOpen) return;
+    if (this.bub) return this.popMyBubble();
     if (this.slide) { this.cancelSlide(); return; } // clic pendant une glissade = l'annuler (il faut recliquer pour tirer)
     switch (this.st.arch) {
       case "melee": return this.aiming && this.canThrow() ? this.throwItem() : this.melee(); // viser puis tirer = lancer
@@ -314,7 +318,7 @@ export const Arsenal = {
     return s;
   },
   faceAim(t = 0.6) { this.facing = this.yaw; this.me.root.rotation.y = this.yaw; this.faceT = Math.max(this.faceT, t); this.me.cancelEmote(); },
-  canAct() { return !this.dead && !this.climb && !this.mantle && !this.heal && this.stunT <= 0; },
+  canAct() { return !this.dead && !this.bub && !this.climb && !this.mantle && !this.heal && this.stunT <= 0; },
 
   // ---------------- Armes à feu ----------------
   fireGun(auto, chargeK = 0) {
@@ -349,7 +353,7 @@ export const Arsenal = {
       if (st.arch === "hitscan" || st.arch === "charge") this.fx.shot(muzzle, target, { pellet: n > 1, follow: k > 0, silent: st.silent, color: st.kind==="dragon"?0xff5c10:st.arch === "charge" ? 0x9fe8ff : null, width: st.arch === "charge" ? chargeK : 0 });
     }
     if (pulse) this.pulseKick(base, muzzle, dirs[0], st.pulse, start);
-    else if (proj || st.arch === "ricochet") this.fx.shot(muzzle, muzzle.clone().addScaledVector(base, 0.3), { silent: st.silent, noTrail: true });
+    else if (proj || st.arch === "ricochet") this.fx.shot(muzzle, muzzle.clone().addScaledVector(base, 0.3), { silent: st.silent, noTrail: true, color: SWEET[st.kind] });
     const vt = this.horde ? null : this.viewTimes();
     this.room.send("fire", this.room.state.wire === 1 ? wire.fire(origin, dirs, chargeK, vt, this.horde?.viewStamp || 0) : { o: { x: origin.x, y: origin.y, z: origin.z }, d: dirs, c: chargeK, vt });
     audio.play("gunshot", { w: st.snd, s: st.silent, k: chargeK });
@@ -359,7 +363,7 @@ export const Arsenal = {
     this.kick.yaw += (Math.random() - 0.5) * 2 * st.kickSide * ka;
     this.kick.roll += (Math.random() - 0.5) * st.kickUp * 0.4;
     this.me.recoil();
-    this.addTrauma(st.cat === "shotgun" ? 0.3 : st.cat === "sniper" ? (st.kind === "sniper_heavy" ? 0.55 : 0.3) : proj ? 0.25 : 0.08 * ka);
+    this.addTrauma(st.cat === "shotgun" ? 0.3 : st.cat === "sniper" ? (st.kind === "sniper_heavy" ? 0.55 : 0.3) : SWEET[st.kind] ? 0.1 : proj ? 0.25 : 0.08 * ka);
     this.bloom = Math.min(0.06, this.bloom + (st.bloom || 0));
     this.pulse(this.dom.cross.querySelector(".ch-ring"), [{ opacity: 1, transform: "scale(1.8)" }, { transform: "scale(1)" }], 150);
     if (st.kind === "shotgun" || st.kind==="dragon") this.pumpT = 0;      // pompe : on réarme après chaque tir
@@ -545,7 +549,8 @@ export const Arsenal = {
   },
 
   // ---------------- Lancers : grenade, couteau, poêle ----------------
-  canThrow() { const D = S.def(this.kind); return !!D && (D.arch === "throw" || !!D.throwable); },
+  canThrow() { const D = S.def(this.kind), st = this.room.state; if ((st.mode === "escalade" || st.mutator === "knife") && D?.arch !== "throw") return false; // l'arme lancée serait perdue
+    return !!D && (D.arch === "throw" || !!D.throwable); },
   /** Vitesse de départ d'un objet lancé. Grenade : lob (+3 m/s vers le haut). Couteau / poêle : la gravité est
    *  compensée pour arriver pile au viseur (jusqu'à 25 m). Le serveur refait le même calcul de trajectoire. */
   throwVelocity() {
@@ -623,9 +628,52 @@ export const Arsenal = {
     this.cancelReload(); this.cancelCharge(); this.stopFlame(); this.slide = null; this.climb = null; this.mantle = null; this.me.cancelEmote();
   },
 
+  // ---------------- Canon à bulles : cible enfermée, elle flotte sur place ----------------
+  onBubble(m) {
+    const mine = m.t === this.sid, now = performance.now(), at = this.bubbleAt(m.t, tmpV);
+    if (mine) {
+      this.bub = { y: this.pos.y, free: now + m.free, until: now + m.ms + 400 };
+      this.cancelReload(); this.cancelCharge(); this.stopFlame(); this.cancelHeal(true); if (this.skating) this.setSkating(false);
+      this.slide = this.climb = this.mantle = this.dash = this.onLadder = this.cover = this.coverCand = null; this.prone = this.crouching = this.crouchOn = false; this.me.cancelEmote();
+      this.notice(`🫧 Dans une bulle ! ${keyLabel(settings.binds.attack)} ou ${keyLabel(settings.binds.jump)} pour la crever`, "#ff9ed8"); this.addTrauma(0.2);
+    }
+    if (!at) return;
+    this.dropBubble(m.t);
+    const mesh = this.bubblePool.pop() || makeBubble(); mesh.visible = true; mesh.position.copy(at); this.scene.add(mesh);
+    this.bubbles.set(m.t, { mesh, t: 0, until: now + m.ms + 600 });
+    audio.play("bubbleWrap", mine ? {} : this.spatial(at));
+  },
+  onBubblePop(m) {
+    if (m.t === this.sid) this.bub = null;
+    const b = this.bubbles.get(m.t), at = b ? b.mesh.position : this.bubbleAt(m.t, tmpV); if (!at) return;
+    this.fx.bubblePop(at, 1); audio.play("bubblePop", m.t === this.sid ? {} : this.spatial(at)); this.dropBubble(m.t);
+  },
+  /** Centre d'une cible (soi, joueur ou zombie), ou null si elle n'est plus là. */
+  bubbleAt(t, out) {
+    if (t === this.sid) return this.dead ? null : out.copy(this.pos).setY(this.pos.y + 0.95);
+    if (t.startsWith("z:")) { const o = this.horde?.zs.get(t.slice(2)); return o && o.s.hp > 0 ? out.copy(o.m.root.position).setY(o.m.root.position.y + o.T.h * 0.5) : null; }
+    const r = this.remotes.get(t); return r && !r.state.dead ? out.copy(r.char.root.position).setY(r.char.root.position.y + 0.95) : null;
+  },
+  dropBubble(t) { const b = this.bubbles.get(t); if (!b) return; this.bubbles.delete(t); b.mesh.visible = false; this.bubblePool.push(b.mesh); },
+  /** Tirer ou sauter crève sa propre bulle (le serveur impose un court délai). */
+  popMyBubble() {
+    if (performance.now() >= this.bub.free) this.room.send("bubble:pop"); else audio.play("bubbleWrap", { vol: 0.35 });
+  },
+  updateBubbles(dt) {
+    if (this.bub && (this.dead || performance.now() > this.bub.until)) this.bub = null;
+    if (this.bubblePool[0]?.visible) this.bubblePool[0].visible = false; // celle du préchauffage
+    for (const [t, b] of this.bubbles) {
+      const at = performance.now() < b.until ? this.bubbleAt(t, tmpV) : null; if (!at) { this.dropBubble(t); continue; }
+      b.t += dt; b.mesh.position.copy(at);
+      const k = Math.min(1, b.t / 0.22), pop = k * (1 + 0.25 * Math.sin(k * Math.PI)), w = Math.sin(b.t * 7) * 0.035;
+      b.mesh.scale.set(1.12 * pop * (1 + w), 1.18 * pop * (1 - w), 1.12 * pop * (1 + w)); b.mesh.rotation.y = b.t * 0.7;
+    }
+  },
+
   // ---------------- Boucle ----------------
   updateArsenal(dt) {
     this.syncInventory();
+    this.updateBubbles(dt);
     const now = performance.now();
     this.bloom = Math.max(0, this.bloom - dt * 0.12);
     this.stunT = Math.max(0, this.stunT - dt); this.downT = Math.max(0, this.downT - dt);
@@ -750,7 +798,7 @@ export const Arsenal = {
   bindProjectiles() {
     const projs = this.room.state.projs;
     projs.onAdd((pr, id) => {
-      const mesh = makeProjMesh(pr.kind); mesh.position.set(pr.x, pr.y, pr.z); this.scene.add(mesh);
+      const mesh = makeProjMesh(pr.kind, id); mesh.position.set(pr.x, pr.y, pr.z); this.scene.add(mesh);
       const gravity = pr.kind.startsWith("thrown_") ? S.def(pr.kind.slice(7))?.throwable?.grav : GRAV[pr.kind];
       const o = { mesh, kind: pr.kind, grav:gravity ?? 9, srv: new THREE.Vector3(pr.x, pr.y, pr.z), v: new THREE.Vector3(pr.vx, pr.vy, pr.vz), t: 0, trail: 0, snd: pr.kind==="duck" ? .55 : 0, own: pr.own || "" };
       pr.onChange(() => { o.srv.set(pr.x, pr.y, pr.z); o.v.set(pr.vx, pr.vy, pr.vz); if (pr.kind === "c4" && Math.abs(pr.vx) + Math.abs(pr.vy) + Math.abs(pr.vz) < 1e-3) o.stuck = true; });
@@ -785,6 +833,8 @@ export const Arsenal = {
       else if (o.kind === "meat") { m.rotation.x += dt * 7; m.rotation.z += dt * 4; }
       else if (o.kind === "c4") { if (!o.stuck) { m.rotation.x += dt * 6; } if (m.userData.led) { const on = (performance.now() / 400 | 0) % 2 === 0; m.userData.led.visible = on; } }
       else if (o.kind === "grenade") { m.rotation.x += dt * 9; m.rotation.z += dt * 5; }
+      else if (o.kind === "dragee") { m.rotation.x += dt * 13; m.rotation.z += dt * 7; o.trail -= dt; if (o.trail <= 0) { o.trail = 0.06; this.fx.sugar(m.position, m.userData.tint); } }
+      else if (o.kind === "bulle") { const w = Math.sin(o.t * 11) * 0.07, s = 0.42 * Math.min(1, 0.35 + o.t * 5); m.scale.set(s * (1 + w), s * (1 - w), s * (1 + w)); m.rotation.y += dt * 1.5; }
       else if (o.kind.startsWith("thrown_")) { if (o.v.lengthSq() > 0.01) m.lookAt(tmpU.copy(m.position).add(o.v)); m.rotateX(o.t * (o.kind==="thrown_crt"?8:22)); }
       else if (o.kind === "pillow") { m.rotation.y += dt * 2; m.rotation.z = Math.sin(o.t * 6) * 0.2; }
       if ((o.kind === "chicken" || o.kind==="duck") && m.userData.wings) {
@@ -843,6 +893,7 @@ export const Arsenal = {
     for (const el of this.pickLabels.values()) el.remove(); this.pickLabels.clear(); this.pickShown = [];
     for (const g of this.glints.values()) g.removeFromParent(); this.glints.clear();
     for (const r of this.remotes.values()) { r.flameSnd?.stop(); r.flameSnd = null; }
+    for (const b of this.bubbles.values()) b.mesh.removeFromParent(); this.bubbles.clear(); for (const m of this.bubblePool) m.removeFromParent(); this.bubblePool.length = 0; this.bub = null;
     this.arc?.removeFromParent(); this.arcDot?.removeFromParent(); this.arc = this.arcDot = null;
     this.dom.pickCard.classList.add("hidden"); this.dom.pickCard.dataset.html = "";
     this.dom.reload.classList.add("hidden"); this.dom.scope.classList.add("hidden");
@@ -853,8 +904,34 @@ export const Arsenal = {
 // ---------------- Modèles des projectiles ----------------
 const PM = {};
 function pm(color, opts = {}) { const k = color + JSON.stringify(opts); return PM[k] ??= new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...opts }); }
+// Saison 1 : couleur de l'éclair de bouche, dragées et bulles (géométries et matières communes à toutes)
+const SWEET = { s1_dragees: 0xff8ccb, s1_bulles: 0x9ff0ff };
+const CANDY = [0xff86c2, 0x55d6d9, 0xa9efc4, 0xffd27a, 0xfff2f7];
+let candyGeo, bubbleGeo, bubbleMat;
+/** Bulle de rayon 1 : film rose et turquoise presque transparent, deux reflets blancs, un seul appel de dessin. */
+function makeBubble() {
+  if (!bubbleGeo) {
+    bubbleMat = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.08, metalness: 0.1, emissive: 0x2a3c46, emissiveIntensity: 0.4 }); bubbleMat.userData.shared = true;
+    // film presque invisible de face, irisé et plus dense sur le bord (les reflets blancs gardent leur force)
+    bubbleMat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace("#include <opaque_fragment>", `if (diffuseColor.a < 0.6) { float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0); diffuseColor.a = 0.09 + 0.62 * rim; outgoingLight += vColor.rgb * (0.12 + 0.55 * rim); }
+#include <opaque_fragment>`); };
+    const paint = (g, fn) => { const P = g.attributes.position, c = new Float32Array(P.count * 4), v = new THREE.Vector3(); for (let i = 0; i < P.count; i++) c.set(fn(v.fromBufferAttribute(P, i)), i * 4); return g.setAttribute("color", new THREE.BufferAttribute(c, 4)); };
+    const A = new THREE.Color(0xff74c6), B = new THREE.Color(0x4fdcec), T = new THREE.Color();
+    const film = paint(new THREE.SphereGeometry(1, 36, 22), v => { const k = 0.5 + 0.5 * Math.sin(v.y * 3.4 + v.x * 2.1 + v.z * 1.3); T.lerpColors(A, B, k); return [T.r, T.g, T.b, 0.24 + 0.08 * k]; });
+    const shine = (w, h, yaw, pitch) => paint(new THREE.SphereGeometry(1, 10, 6).scale(w, h, 0.03).translate(0, 0, 0.985).rotateX(pitch).rotateY(yaw), () => [1, 1, 1, 0.8]);
+    const parts = [film]; for (let i = 0; i < 3; i++) parts.push(shine(0.2, 0.09, i * 2.1, -0.75), shine(0.07, 0.05, i * 2.1 + 0.36, -0.5));
+    bubbleGeo = mergeGeometries(parts); parts.forEach(g => g.dispose());
+  }
+  const m = new THREE.Mesh(bubbleGeo, bubbleMat); m.renderOrder = 4; return m;
+}
 let duckTemplate;
-function makeProjMesh(kind) {
+function makeProjMesh(kind, id = "") {
+  if (kind === "bulle") { const m = makeBubble(); m.scale.setScalar(0.15); return m; }
+  if (kind === "dragee") {
+    candyGeo ||= new THREE.SphereGeometry(0.17, 14, 10).scale(0.8, 0.68, 1.12);
+    const tint = CANDY[(parseInt(id.slice(1), 10) || 0) % CANDY.length], m = new THREE.Mesh(candyGeo, pm(tint, { roughness: 0.16, emissive: tint, emissiveIntensity: 0.18 }));
+    m.castShadow = true; m.userData.tint = tint; return m;
+  }
   const g = new THREE.Group(), add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.userData.own = true; g.add(m); return m; };
   switch (kind) {
     case "rocket": {

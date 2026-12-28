@@ -60,6 +60,8 @@ export function statRows(kind, rar = 0, mods = [], s = S.stats(kind, rar, mods))
   if(s.ap)rows.push(["Perforation",Math.round(s.ap*100)+" %"]);
   if(s.move!==D.move || D.move)rows.push(["Mobilité",Math.round((s.move||1)*100)+" %"]);
   if (s.silent) rows.push(["Son", "Silencieux"]);
+  if (kind === "s1_dragees") rows.push(["Effet", `Rebondit ${P.bounces} fois, puis éclate`], ["Astuce", "Chaque rebond ajoute 12 % de dégâts"]);
+  if (P && P.bubble) rows.push(["Effet", `Enferme la cible ${num(P.bubble.time)} s dans une bulle`], ["Contre", "Tirer ou sauter la crève"]);
   if (P && P.homing) rows.push(["Effet", "Poursuit les ennemis"]);
   if (P && P.stun) rows.push(["Effet", `Étourdit ${num(P.stun / 1000)} s`]);
   if (P && P.down) rows.push(["Effet", `Écrase au sol ${num(P.down / 1000)} s`]);

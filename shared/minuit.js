@@ -1,18 +1,19 @@
 // Minuit Bis. Les plans, le déplacement et les faisceaux ont la même horloge sur le client et le serveur.
+// nom, dalles, gardiens rouges, balayage des gardiens, aiguille centrale, secondes par boucle, conseil
 const FLOORS = [
-  ["La réception",1,0,24,"Pose un écho sur la dalle, puis laisse-le ouvrir la grille au tour suivant."],
-  ["Billetterie",1,1,22,"La lumière rouge te ramène au départ. Traverse-la en pleine esquive."],
-  ["Les jumeaux",2,0,23,"Deux dalles. Fais-les tenir par deux échos ou répartis les rôles."],
-  ["Galerie des miroirs",2,2,23,"Une paire de portes violettes relie les ailes du musée."],
-  ["Le grand salon",2,2,20,"Les faisceaux suivent le rythme de l’horloge. Lis leur trajectoire."],
-  ["Les réserves",3,1,23,"Un troisième verrou protège les réserves. Cherche les trois lettres."],
-  ["Service de nuit",3,2,20,"Tes échos doivent d’abord refaire le trajet enregistré."],
-  ["Les archives",3,3,22,"Une esquive bien placée te permet de traverser une barrière rouge."],
-  ["Gare fantôme",3,3,19,"Coupe par les portails pour gagner du temps sur les longues traversées."],
-  ["La salle des cartes",4,2,21,"Chaque aile cache sa propre dalle. Rassemble les trois éclats en chemin."],
-  ["La tour de verre",4,3,20,"Repère la fenêtre entre les deux balayages avant de sortir le diamant."],
-  ["Le douzième coup",4,4,18,"Quatre échos, quatre gardiens. Le dernier trajet est le tien."]
-].map(([name,pads,beams,seconds,hint],idx)=>({id:idx+1,name,pads,beams,seconds,hint}));
+  ["La réception",1,0,0,0,24,"Pose un écho sur la dalle, puis laisse-le ouvrir la grille au tour suivant."],
+  ["Billetterie",1,1,1.8,0,22,"La lumière rouge te ramène au départ. Traverse-la en pleine esquive."],
+  ["Les jumeaux",2,1,2,0,21,"Deux dalles, deux échos. En équipe, répartissez-vous les ailes."],
+  ["Galerie des miroirs",2,2,2.1,0,20,"Une paire de portes violettes relie les ailes du musée."],
+  ["Le grand salon",2,2,2.2,1,19,"Une aiguille rouge balaie l’allée centrale. Contourne-la ou plonge à travers."],
+  ["Les réserves",3,2,2.4,0,19,"Un troisième verrou protège les réserves. Cherche les trois lettres."],
+  ["Service de nuit",3,2,2.5,1,18,"Tes échos doivent d’abord refaire le trajet enregistré."],
+  ["Les archives",3,3,2.7,0,17,"Les gardiens passent maintenant sur les dalles. Scelle ton écho avant leur retour."],
+  ["Gare fantôme",3,3,2.8,1,17,"Coupe par les portails pour gagner du temps sur les longues traversées."],
+  ["La salle des cartes",4,3,3,1,16,"Chaque aile cache sa propre dalle. Rassemble les trois éclats en chemin."],
+  ["La tour de verre",4,4,3.1,1,15,"Repère la fenêtre entre les deux balayages avant de sortir le diamant."],
+  ["Le douzième coup",4,4,3.3,1,14,"Quatre échos, quatre gardiens. Le dernier trajet est le tien."]
+].map(([name,pads,beams,reach,hand,seconds,hint],idx)=>({id:idx+1,name,pads,beams,reach,hand,seconds,hint}));
 const VARIANTS = [
   ["album","Les douze coups","12 casses à découvrir, trois étoiles par salle."],
   ["daily","Casse du jour","Un plan commun renouvelé à minuit UTC. Un seul outil pour tous."],
@@ -35,13 +36,14 @@ const today=()=>Math.floor(Date.now()/86400000);
 const stars=data=>FLOORS.reduce((s,f)=>s+(data?.best?.[f.id]?.stars||0),0);
 const openFloor=data=>Math.min(FLOORS.length,1+(data?.cleared||0));
 const campaign=mode=>mode==="album"||mode==="silent";
-const clock=(mode,idx=1,day=today(),run=0)=>{
+/** Plan d'une salle. crew : taille de l'équipe, chaque équipier ajoute une dalle (quatre au plus) au même plan. */
+const clock=(mode,idx=1,day=today(),run=0,crew=1)=>{
   const level=mode==="daily"?4+((day*37)%8):mode==="endless"?Math.min(12,idx+1):idx;
   const floor=FLOORS[level-1]||FLOORS[0];
   const seed=mode==="daily"?day:mode==="endless"?run+idx*73:level*431;
   const random=(()=>{let a=(seed^0x55ef1023)>>>0;return ()=>((a=(Math.imul(1664525,a)+1013904223)>>>0)/4294967296)})();
   const shuffle=list=>{for(let i=list.length-1;i>0;--i){const j=Math.floor(random()*(i+1));[list[i],list[j]]=[list[j],list[i]]}return list};
-  const pads=shuffle([[-9.7,-4.8],[9.7,4.8],[-9.7,4.8],[9.7,-4.8]]).slice(0,floor.pads);
+  const pads=shuffle([[-9.7,-4.8],[9.7,4.8],[-9.7,4.8],[9.7,-4.8]]).slice(0,Math.min(4,floor.pads+Math.max(0,crew-1)));
   const walls=[[-2.48,-5.75,.46,3.5],[2.48,-5.75,.46,3.5],[-1.98,-4,1.44,.48],[1.98,-4,1.44,.48]];
   const blocks=[],add=(x,z,w,h)=>{walls.push([x,z,w,h]);blocks.push([x,z,w,h])};
   // L'allée centrale et le passage horizontal sont toujours libres. Chaque alcôve
@@ -55,17 +57,26 @@ const clock=(mode,idx=1,day=today(),run=0)=>{
   }
   const stations=shuffle([[-1,-1],[1,1],[-1,1],[1,-1]]);
   if(level===2)stations[0]=pads[0].map(Math.sign);
-  const beams=stations.slice(0,floor.beams).map(([s,t],i)=>[s,t,random()*6.28,.92+level*.046+random()*.28+(mode==="endless"?Math.min(.65,idx*.015):0)]);
+  // Plus un gardien balaie large, plus sa pulsation ralentit : la lumière reste lisible.
+  const rush=mode==="endless"?Math.min(.5,idx*.012):0,wide=floor.reach;
+  const beams=stations.slice(0,floor.beams).map(([s,t])=>[s*(4.85+wide),t*3.6,wide,0,0,2.75,random()*6.28,(.92+level*.046+random()*.28)*Math.sqrt(1.7/wide)+rush]);
+  if(floor.hand)beams.push([0,.6,0,3,3.6,0,random()*6.28,.62+level*.03+rush*.6]);
   const portals=level>=4?[[stations[0][0]*10.75,0],[-stations[0][0]*10.75,0]]:[];
   const shards=shuffle([[-10.4,1.7],[10.4,-1.7],[3.46,-6.48],[-3.46,6.48],[-4.4,0],[4.4,0],[-3.46,-6.48],[3.46,6.48]]).slice(0,3);
-  return {mode,idx,day,seed,level,name:floor.name,hint:floor.hint,seconds:floor.seconds+(mode==="silent"?-3:0),
-    loops:pads.length+(mode==="silent"?1:mode==="endless"?2:3),pads,beams,portals,shards,walls,blocks,
+  return {mode,idx,day,seed,level,name:floor.name,hint:floor.hint,seconds:floor.seconds-(mode==="silent"?2:mode==="endless"?Math.min(3,Math.floor(Math.max(0,idx-11)/6)):0),
+    loops:floor.pads+(mode==="silent"?1:mode==="endless"?2:3),pads,beams,portals,shards,walls,blocks,
     spawn:[0,5.95],vault:[0,-5.85],gate:[0,-4,2.65,.5],theme:(seed+level)%3};
 };
 const STEP=1/30, R=.32;
 const between=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
 const near=(x,z,point,d=1)=> (x-point[0])**2+(z-point[1])**2<=d*d;
-const beamAt=([s,t,phase,speed],time)=>[s*(6.55+Math.sin(phase+speed*time)*1.7),t*3.6,2.75];
+/** Faisceau : centre, course en x et z, demi-longueur en x et z, phase, pulsation. Rend sa position. */
+const beamAt=([x,z,ax,az,,,phase,speed],time)=>{const k=Math.sin(phase+speed*time);return [x+k*ax,z+k*az]};
+/** Ce point est-il dans la lumière ? margin élargit le faisceau. */
+const lit=(beam,time,x,z,margin=0)=>{
+  const [bx,bz]=beamAt(beam,time);
+  return Math.abs(x-bx)<(beam[4]?beam[4]+.12:.31)+margin&&Math.abs(z-bz)<(beam[5]?beam[5]+.12:.31)+margin;
+};
 function move(p,dx,dz,L,opened){
   let x=between(p.x+dx,-11.55,11.55),z=p.z;
   const count=L.walls.length+(opened?0:1);
@@ -80,11 +91,13 @@ function move(p,dx,dz,L,opened){
   }
   p.x=x;p.z=z;
 }
+/** Instant où un écho atteint sa dalle : son trajet d'origine, accéléré s'il dépasse six secondes. */
+const arrival=path=>Math.min(6,(path.length/2-1)/10);
 function point(path,time){
   const i=Math.min(path.length/2-1,Math.max(0,time*Math.max(10,(path.length/2-1)/6))),a=Math.floor(i)*2,b=Math.min(a+2,path.length-2),f=i%1;
   return [(path[a]+(path[b]-path[a])*f)*.01,(path[a+1]+(path[b+1]-path[a+1])*f)*.01];
 }
-// Préversion : aucune salle ni invitation tant que le mode n’est pas publié.
-const OPEN=false;
-module.exports={OPEN,FLOORS,VARIANTS,TOOLS,BONUSES,clock,stars,openFloor,campaign,today,near,STEP,R,beamAt,move,point};
+// Interrupteur du mode : à false, aucune salle ni invitation n’est créée.
+const OPEN=true;
+module.exports={OPEN,FLOORS,VARIANTS,TOOLS,BONUSES,clock,stars,openFloor,campaign,today,near,STEP,R,beamAt,lit,move,arrival,point};
 

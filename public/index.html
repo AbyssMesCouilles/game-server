@@ -6,10 +6,11 @@
   <meta name="color-scheme" content="dark">
   <style>html, body { background: #07090c; } /* fond sombre dès la première image (avant le style : plus d'écran blanc) */</style>
   <title>PROTOTYPE</title>
-  <link rel="preload" as="image" href="img/season0.jpg" fetchpriority="high">
+  <link rel="preload" as="image" href="img/season1.jpg" fetchpriority="high">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/minuit.css">
   <script>if (!window.__TAURI__) { const l = document.createElement("link"); l.rel = "modulepreload"; l.href = "build/app.js"; document.head.append(l); }</script>
 </head>
 <body>
@@ -20,7 +21,7 @@
   <div id="splash" class="screen">
     <div class="season-title">
       <h1>PROTOTYPE</h1>
-      <strong>SAISON 0</strong>
+      <strong id="splashSeason">SAISON 1</strong>
       <button id="splashBtn" class="hidden" type="button">Cliquer pour jouer</button>
     </div>
     <div id="splashProgress" role="status">
@@ -61,7 +62,7 @@
           <svg viewBox="0 0 24 24"><path d="M16 11a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-8 1a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm8 1c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4zm-8 .5c-.4 0-.8 0-1.3.1C4.3 13.9 0 15 0 17.5V20h6v-3c0-1.3.7-2.4 2-3.5z" fill="currentColor"/></svg>
           <span id="friendsBadge" class="badge hidden">0</span>
         </button>
-        <button id="patchBtn" class="icon-btn" title="Notes de mise à jour">📜<span id="patchDot" class="badge dot hidden"></span></button>
+        <button id="patchBtn" class="icon-btn" title="Notes de mise à jour"><i data-ico="scroll"></i><span id="patchDot" class="badge dot hidden"></span></button>
         <button id="settingsBtn" class="icon-btn" title="Paramètres">
           <svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.3 7.3 0 0 0 1.7 1L11 21h4l.4-2.9a7.3 7.3 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 16.5 12 3.5 3.5 0 0 1 13 15.5z" fill="currentColor"/></svg>
         </button>
@@ -76,9 +77,9 @@
         <button id="modeBtn" class="mode-card selected">
           <div class="mode-title" id="modeTitle">PLAYGROUND</div>
           <div class="mode-desc" id="modeDesc">Map libre avec tes amis invités. Pas d'objectif.</div>
-          <div class="mode-tag ok">CHANGER DE MODE ▸</div>
+          <div class="mode-tag ok">CHANGER ▸</div>
         </button>
-        <div id="mixRules" style="display:flex;gap:6px;align-items:center"><select id="rulesSelect" aria-label="Mutateur" style="flex:1;min-width:0;background:#182234;color:white;padding:8px;border:1px solid #42526c;border-radius:7px"></select><button id="roulette" class="btn small">🎲 Roue</button></div>
+        <div id="mixRules" style="display:flex;gap:6px;align-items:center"><select id="rulesSelect" aria-label="Mutateur" style="flex:1;min-width:0;background:#182234;color:white;padding:8px;border:1px solid #42526c;border-radius:7px"></select><button id="roulette" class="btn small"><i data-ico="dice"></i> Roue</button></div>
         <div id="compOptions" class="pg-options hidden">
           <div class="section-label">MANCHES (meilleur de)</div>
           <div id="roundsSeg" class="seg small"><button data-r="3">3</button><button data-r="5" class="on">5</button><button data-r="7">7</button><button data-r="9">9</button></div>
@@ -99,8 +100,8 @@
           <div id="pgWeapons" class="pg-weapons hidden"></div>
         </div>
         <div id="pgNotLeader" class="muted pg-note hidden">Le chef du salon choisit la carte et les règles de la partie.</div>
-        <div class="lobby-acts"><button id="lobbyEmoteBtn" class="btn small emote-btn">😀 EMOTES <kbd id="lobbyEmoteKey">B</kbd></button>
-        <button id="rangeBtn" class="btn small emote-btn range-btn" title="30 secondes pour toucher un maximum de cibles">🎯 STAND DE TIR</button></div>
+        <div class="lobby-acts"><button id="lobbyEmoteBtn" class="btn small emote-btn"><i data-ico="smile"></i> EMOTES <kbd id="lobbyEmoteKey">B</kbd></button>
+        <button id="rangeBtn" class="btn small emote-btn range-btn" title="30 secondes pour toucher un maximum de cibles"><i data-ico="target"></i> STAND DE TIR</button></div>
       </div>
       <div class="play-dock"><button id="lobbyEmoteBtn2" class="btn small emote-btn hidden"></button><button id="playBtn" class="btn primary play-btn">JOUER</button></div>
     </section>
@@ -144,7 +145,7 @@
     </section>
     <section id="tab-quests" class="tab-view hidden">
       <div class="quests-col">
-        <div id="questNav" class="quest-nav"><button data-qv="daily" class="on">📆 Du jour</button><button data-qv="quests">📜 Quêtes</button><button data-qv="ach">🏅 Succès</button><button data-qv="maps">🗺️ Défis de carte</button></div>
+        <div id="questNav" class="quest-nav"><button data-qv="daily" class="on"><i data-ico="calendar"></i> Du jour</button><button data-qv="quests"><i data-ico="scroll"></i> Quêtes</button><button data-qv="ach"><i data-ico="medal"></i> Succès</button><button data-qv="maps"><i data-ico="map"></i> Défis de carte</button></div>
         <div class="section-label" id="questLabel">QUÊTES <span class="muted">— termine-les en jouant pour débloquer des skins et des emotes (sauvegardé)</span></div>
         <div id="questView" class="quest-view hidden"></div>
         <div id="questSummary" class="quest-summary"></div>
@@ -245,12 +246,12 @@
         <button class="mode-big" data-mode="1v1"><b>1 VS 1</b><span>Duel en manches sur une version réduite de la carte.</span><i>2 joueurs</i></button>
         <button class="mode-big" data-mode="2v2"><b>2 VS 2</b><span>Deux équipes, manches à élimination, carte complète.</span><i>4 joueurs</i></button>
         <button class="mode-big" data-mode="1v2"><b>1 VS 2</b><span>Un contre deux : on vote qui joue seul.</span><i>3 joueurs</i></button>
-        <button class="mode-big gg" data-mode="escalade"><b>ESCALADE D'ARMES</b><span>Chaque élimination te donne l'arme suivante : 45 armes, la dernière se joue à la Poêle à frire.</span><i>2 à 8 joueurs · NOUVEAU</i></button>
+        <button class="mode-big gg" data-mode="escalade"><b>ESCALADE D'ARMES</b><span>Chaque élimination te donne l'arme suivante : 47 armes, la dernière se joue à la Poêle à frire.</span><i>2 à 8 joueurs · NOUVEAU</i></button>
         <button class="mode-big gg" data-mode="reverse"><b>ESCALADE INVERSÉE</b><span>Du lance-roquettes à la poêle. Chaque élimination change ton arme.</span><i>2 à 8 joueurs</i></button>
-        <button class="mode-big gg" data-mode="dance"><b>VALSE DES ARMES</b><span>Tous avec la même arme, nouvelle arme toutes les 30 s. Premier à 45 éliminations.</span><i>2 à 8 joueurs</i></button>
+        <button class="mode-big gg" data-mode="dance"><b>VALSE DES ARMES</b><span>Tous avec la même arme, nouvelle arme toutes les 30 s. Premier à 47 éliminations.</span><i>2 à 8 joueurs</i></button>
         <button class="mode-big lava" data-mode="lava"><b>LE SOL EST DE LA LAVE</b><span>La lave monte : grimpe toujours plus haut, le dernier debout gagne.</span><i>ÉVÉNEMENT · 1 à 8 joueurs · jusqu'au 5 janvier</i></button>
         <button class="mode-big dch" data-mode="decharge"><b>DÉCHARGE</b><span>Survis aux vagues dans le cercle de ferraille ou explore les ruines de Quartier Zéro en Apocalypse.</span><i>1 à 4 joueurs · NOUVEAU</i></button>
-        <button class="mode-big bis" data-mode="minuit" disabled aria-disabled="true" title="Mode en préparation"><b>MINUIT BIS</b><span>Un casse en équipe avec les échos de tes tentatives précédentes.</span><i>🔒 VERROUILLÉ · BIENTÔT</i></button>
+        <button class="mode-big bis" data-mode="minuit"><b>MINUIT BIS</b><span>Un casse de musée en équipe avec les échos de tes passages précédents. Quatre façons de jouer.</span><i>1 à 4 joueurs · NOUVEAU · SAISON 1</i></button>
         <button class="mode-big soon morne" data-mode="morne" aria-disabled="true" title="Bientôt : 2027"><b>MORNE STORY</b><span>Un nouveau mode se prépare dans l'ombre… Rendez-vous en 2027.</span><i>🔒 BIENTÔT : 2027</i></button>
       </div>
     </div>

@@ -26,7 +26,7 @@ export function renderDaily(el, me) {
 
 /** Succès : score, palier suivant, filtres par catégorie et par état, cartes avec médaille. */
 export function renderAch(el, me, view) {
-  const got = me?.ach || {}, D = ACH.derived({ stats: me?.stats, unlocked: me?.unlocked, quests: me?.quests, passLvl: me?.pass?.lvl || 0, mapch: me?.mapch });
+  const got = me?.ach || {}, D = ACH.derived({ stats: me?.stats, unlocked: me?.unlocked, quests: me?.quests, passLvl: Math.max(me?.pass?.lvl || 0, me?.pass?.best || 0), mapch: me?.mapch });
   const pts = ACH.pointsOf(got), nGot = ACH.LIST.filter(a => got[a.id]).length, next = ACH.MILESTONES.find(m => pts < m.pts), prev = [...ACH.MILESTONES].reverse().find(m => pts >= m.pts);
   const pct = next ? Math.round(((pts - (prev?.pts || 0)) / (next.pts - (prev?.pts || 0))) * 100) : 100;
   const list = ACH.LIST.filter(a => (view.cat === "all" || a.cat === view.cat) && (view.st === "all" || (view.st === "done") === !!got[a.id]));

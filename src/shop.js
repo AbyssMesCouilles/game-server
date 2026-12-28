@@ -1,5 +1,6 @@
 // Boutique : rotation quotidienne (minuit, heure de Paris), achats en pièces, contrats répétables qui rapportent des pièces.
 const SHOP = require("../shared/shop.json");
+const PASS = require("../shared/pass");
 const ITEMS = SHOP.items, WEEKLY = SHOP.weekly || [], BY_ID = new Map([...ITEMS, ...WEEKLY].map(i => [i.id, i]));
 const DAY = 86400000;
 // Les changements d'heure à Paris se font à l'heure UTC pleine.
@@ -19,10 +20,21 @@ const WEEK_ANCHOR = parisDay(Date.UTC(2026, 11, 16, 23, 30)).day;
 const hash = (a, b) => { let h = 2166136261 ^ a; h = Math.imul(h ^ b, 16777619); h ^= h >>> 13; h = Math.imul(h, 2246822507); return (h ^ (h >>> 16)) >>> 0; };
 // emplacements : [type, durée en jours] — les skins restent 2 à 3 jours, le reste change chaque jour
 const SLOTS = [["skin", 3], ["skin", 2], ["skin", 1], ["bag", 1], ["bag", 2], ["emote", 1], ["emote", 2], ["coat", 2], ["coat", 1], ["banner", 2], ["banner", 1], ["tag", 1], ["tag", 1], ["loading", 2], ["killfx", 2], ["trail", 2]];
+// objets de saison (champ « season » dans shop.json) : en boutique seulement pendant leur saison, dans des emplacements à eux.
+// Ils défilent à tour de rôle (jamais au hasard) : un skin pendant 2 jours, plus 3 autres objets chaque jour.
+const NEW_DAYS = 14; // étiquette « Nouveau » au début de la saison
+function seasonItems(now, day, off) {
+  const S = PASS.seasonAt(now); if (!PASS.isLive(S.id, now)) return [];
+  const list = ITEMS.filter(x => x.season === S.id), skins = list.filter(x => x.type === "skin"), rest = list.filter(x => x.type !== "skin"), out = [];
+  const fresh = now < S.start + NEW_DAYS * DAY, add = (it, end) => out.push({ ...it, debut: fresh, ends: Math.min(S.end, end * DAY - off) });
+  const block = Math.floor(day / 2); if (skins.length) add(skins[block % skins.length], (block + 1) * 2);
+  for (let k = 0; k < Math.min(3, rest.length); k++) add(rest[(day * 3 + k) % rest.length], day + 1);
+  return out;
+}
 function rotation(now = Date.now()) {
-  const { day, off } = parisDay(now), used = new Set(), out = [];
+  const { day, off } = parisDay(now), used = new Set(), out = seasonItems(now, day, off);
   SLOTS.forEach(([type, dur], i) => {
-    const pool = ITEMS.filter(x => x.type === type && !used.has(x.id)); if (!pool.length) return;
+    const pool = ITEMS.filter(x => x.type === type && x.season == null && !used.has(x.id)); if (!pool.length) return;
     const block = Math.floor((day + i) / dur), it = pool[hash(block, i * 97 + dur) % pool.length]; used.add(it.id);
     out.push({ ...it, ends: ((block + 1) * dur - i) * DAY - off });
   });
@@ -35,7 +47,7 @@ function rotation(now = Date.now()) {
   return out;
 }
 const statOf = (acc, path) => path.split(".").reduce((o, k) => (o == null ? 0 : o[k]), acc.stats || {}) || 0;
-const LIST_OF = { skin: "skins", bag: "bags", emote: "emotes", coat: "coats", banner: "banners", tag: "tags", loading: "loadings", killfx: "killfx", trail: "trails" };
+const LIST_OF = { skin: "skins", bag: "bags", emote: "emotes", coat: "coats", banner: "banners", tag: "tags", loading: "loadings", killfx: "killfx", trail: "trails", pose: "poses" };
 /** Contrats répétables : progression depuis le dernier palier ; terminé → pièces et on recommence. */
 function contracts(acc) {
   acc.contracts ||= {}; const news = [];
@@ -49,10 +61,11 @@ function contractView(acc) { acc.contracts ||= {}; return SHOP.contracts.map(c =
 // ---------- Lots : plusieurs objets à prix réduit (on ne paie que ceux qu'on n'a pas) ----------
 const BUNDLES = SHOP.bundles || [];
 const ownsItem = (acc, it) => !!acc.unlocked?.[LIST_OF[it.type]]?.includes(it.id);
-/** Lots du moment : l'édition limitée tant qu'elle dure, plus deux lots qui changent chaque semaine. */
+/** Lots du moment : celui de la saison, l'édition limitée tant qu'elle dure, plus deux lots qui changent chaque semaine. */
 function bundles(now = Date.now()) {
   const { day, off } = parisDay(now), W0 = WEEK_ANCHOR, wk = Math.floor((day - W0) / 7), wEnds = (W0 + (wk + 1) * 7) * DAY - off;
-  const lim = BUNDLES.filter(b => b.until && now < b.until), reg = BUNDLES.filter(b => !b.until), out = lim.map(b => ({ ...b, ends: b.until, limited: true }));
+  const lim = BUNDLES.filter(b => b.season != null ? PASS.isLive(b.season, now) : b.until && now < b.until).sort((x, y) => (y.season != null) - (x.season != null)), reg = BUNDLES.filter(b => !b.until && b.season == null);
+  const out = lim.map(b => ({ ...b, ends: b.until || PASS.byId(b.season).end, limited: true }));
   for (let k = 0; k < Math.min(2, reg.length); k++) out.push({ ...reg[(wk * 2 + k) % reg.length], ends: wEnds });
   return out.map(b => ({ ...b, items: b.items.map(k => { const [type, id] = k.split(":"); return ITEMS.find(x => x.type === type && x.id === id); }).filter(Boolean).map(it => ({ id: it.id, type: it.type, name: it.name, price: it.price, rar: it.rar })) }));
 }

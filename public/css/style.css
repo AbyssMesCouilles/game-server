@@ -814,12 +814,13 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; }
 .wm-box canvas { width: min(76vh, 76vw); height: min(76vh, 76vw); border-radius: 10px; display: block; } .wm-title { font-family: var(--display); letter-spacing: 3px; font-size: 20px; margin-bottom: 8px; } .wm-hint { font-size: 12px; margin-top: 6px; }
 
 /* Menu Jouer : le bouton reste toujours visible en bas, aperçu de la carte */
-.play-col { max-height: calc(100vh - 190px); overflow-y: auto; }
-.play-dock { position: absolute; left: 40px; bottom: 26px; width: 400px; z-index: 5; }
+.play-col { max-height: calc(100vh - 262px); overflow-y: auto; }
+.play-dock { position: absolute; left: 0; bottom: 0; width: 400px; z-index: 5; }
 .play-dock .play-btn { width: 100%; box-shadow: 0 8px 26px rgba(0,0,0,0.5); }
 .map-preview { width: 100%; height: 150px; object-fit: cover; transition: opacity .2s; } .map-preview.loading { opacity: .4; } .map-preview { border-radius: 10px; border: 1px solid var(--line); background: #11151b; display: block; }
 .map-grid { max-height: 190px; overflow-y: auto; }
-.play-col { padding-bottom: 76px; }
+.play-col { padding-bottom: 8px; }
+.mode-card .mode-title { padding-right: 86px; } .map-variant { flex-wrap: wrap; }
 .shop-sec { grid-column: 1 / -1; font-family: var(--font-title, inherit); letter-spacing: .12em; font-size: 13px; font-weight: 800; margin: 6px 0 -2px; color: #e8edf2; }
 .shop-sec.weekly { color: #ffcf4a; }
 .shop-card .sc-debut { position: absolute; top: 7px; left: 7px; padding: 3px 7px; background: #ffe342; color: #151126; border-radius: 3px; font-size: 11px; font-weight: 900; letter-spacing: .06em; transform: skew(-7deg); }
@@ -1908,5 +1909,41 @@ body.reclaim,body.reclaim *{cursor:none!important}
 .pc-content form button{color:white;background:#ffffff15}
 .pc-content [data-return]{width:100%;margin-top:10px}
 .pc-content button:enabled:hover{filter:brightness(1.1)}
-.mode-big.bis:disabled{background:linear-gradient(130deg,#112a36,#20203a);border-color:#c5a46688;cursor:not-allowed;transform:none}
-.mode-big.bis:disabled b,.mode-big.bis:disabled i{color:#ffdc93}
+
+/* ---------- Icônes dessinées (icons.js) ---------- */
+.ic { width: 1.15em; height: 1.15em; vertical-align: -.2em; flex: none; }
+.icon-btn .ic { width: 22px; height: 22px; }
+.lh-ico .ic { width: 44px; height: 44px; color: var(--accent); }
+.sa-ico .ic { width: 1em; height: 1em; }
+.map-new { position: absolute; top: 6px; right: 6px; padding: 1px 7px; border-radius: 9px; font: 700 10px/1.5 var(--display); letter-spacing: .5px; color: #40203f; background: linear-gradient(90deg, #ffd7ea, #ffe88f); }
+.map-card.on:has(.map-new)::after { top: auto; bottom: 5px; }
+
+/* ---------- Saison 1 « Ciel de sucre » : menus prune translucides, bords rosés, or doux ---------- */
+body.s1 {
+  --bg: #1b1838; --panel: rgba(35, 28, 66, .84); --panel-solid: #241e45; --line: rgba(255, 214, 236, .17);
+  --muted: #bdb4d6; --accent: #ffd15c; --accent-2: #ffe08f; --radius: 9px;
+}
+body.s1 #splash { background-image: url(../img/season1.jpg); --gold: #ffe15f; }
+body.s1 #splash::before { background: linear-gradient(0deg, #2a1748eb, #46256973 24%, transparent 50%), linear-gradient(92deg, #ff8fc230, transparent 41%, transparent 65%, #5fe0e52e); }
+body.s1 .topbar { background: linear-gradient(to bottom, rgba(33, 24, 64, .93), rgba(33, 24, 64, .74) 72%, rgba(33, 24, 64, 0)); }
+body.s1 .tab { color: #d3cbea; }
+body.s1 .tab.active { color: #fff; border-bottom-color: #ff9cc8; }
+body.s1 .tab.active, body.s1 .tab:hover { text-shadow: 0 0 14px rgba(255, 156, 200, .55); }
+body.s1 #tab-play .play-col > .section-label, body.s1 #tab-shop .section-label, body.s1 #tab-quests .section-label { color: #fff; text-shadow: 0 1px 5px #2a1748, 0 0 2px #2a1748; }
+body.s1 .btn { border-color: rgba(255, 214, 236, .25); }
+body.s1 .lobby-acts .btn, body.s1 #mixRules .btn, body.s1 .icon-btn, body.s1 .player-chip, body.s1 .server-chip { background: rgba(48, 38, 88, .88); }
+body.s1 .lobby-acts .btn:hover, body.s1 #mixRules .btn:hover, body.s1 .icon-btn:hover, body.s1 .player-chip:hover { background: rgba(78, 58, 128, .94); }
+body.s1 .btn.primary { background: linear-gradient(180deg, #ffe793, #ffc84d); color: #3a2147; }
+body.s1 .btn.primary:hover { background: linear-gradient(180deg, #fff0b4, #ffd76f); }
+body.s1 .play-btn { border-radius: 14px; box-shadow: inset 0 -5px 0 #e79c3f, 0 10px 28px rgba(82, 36, 96, .38); }
+body.s1 .mode-card.selected { box-shadow: inset 4px 0 0 #ff9cc8; border-color: #ff9cc8; }
+body.s1 .lh-card { background: linear-gradient(150deg, rgba(108, 70, 146, .9), rgba(39, 32, 74, .92)); }
+body.s1 .lh-card:hover { border-color: #ff9cc8; }
+body.s1 .lh-ico .ic { color: #ffb3d6; }
+body.s1 .mode-big:not(.dch, .gg, .lava, .bis, .morne) { background: linear-gradient(150deg, rgba(97, 66, 138, .82), rgba(43, 36, 80, .8)); }
+body.s1 .modal-bg { background: rgba(27, 18, 52, .74); }
+body.s1 :is(.quest, .shop-card, .bundle-card) { border-color: rgba(255, 214, 236, .2); }
+body.s1 .lobby-name { text-shadow: 0 1px 4px #2a1748, 0 0 2px #2a1748; }
+body.s1 #tab-shop .shop-col, body.s1 #tab-quests .quests-col { background: rgba(33, 25, 66, .84); border-radius: 14px; padding: 14px; }
+.sc-debut.s1 { background: linear-gradient(90deg, #ffb3d6, #ffe88f); color: #40203f; }
+.map-new { white-space: nowrap; }

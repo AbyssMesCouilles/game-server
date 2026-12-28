@@ -5,7 +5,7 @@ import M from "../../shared/minuit.js";
 import {Character} from "./character.js";
 
 const GOLD=0xf3bc58, IVORY=0xffedbe, CYAN=0x33f6ed, COAL=0x112136,RED=0xff354e;
-const colors=[0xffd458,0x51e2ff,0xf691ff,0x8affb8];
+export const colors=[0xffd458,0x51e2ff,0xf691ff,0x8affb8];
 const FADE=1/60;
 function inlay(L){
   const el=document.createElement("canvas");el.width=1536;el.height=960;
@@ -45,10 +45,13 @@ function inlay(L){
   circle(0,5.95,1.2,"#78ffb4",.085);circle(0,5.95,1.32,"#8affda",.03);
   text("SORTIE",0,6.11,.4,"#b5ffe5");
   for(const [x,z] of L.portals){circle(x,z,.92,"#d989ff",.06);circle(x,z,.76,"#ffcaff",.04)}
-  for(const [s,t] of L.beams){
-    g.fillStyle="#ff324620";g.fillRect(s*6.55-1.72,t*3.6-2.75,3.44,5.5);
-    for(const k of [-1,1])for(let i=0;i<15;i++){
-      g.fillStyle="#ef716390";g.fillRect(s*6.55-1.69+i*.23,t*3.6+k*2.75,.12,.05);
+  // zone balayée par chaque gardien, bordée de crans le long de sa course
+  for(const [x,z,ax,az,hw,hh] of L.beams){
+    const w=ax+hw,h=az+hh;
+    g.fillStyle="#ff32461c";g.fillRect(x-w,z-h,w*2,h*2);
+    g.fillStyle="#ef716390";
+    for(const k of [-1,1])for(let i=-(ax||az);i<=(ax||az);i+=.23){
+      if(ax)g.fillRect(x+i,z+k*h,.12,.05);else g.fillRect(x+k*w,z+i,.05,.12);
     }
   }
   const tex=new T.CanvasTexture(el);tex.colorSpace=T.SRGBColorSpace;return tex;
@@ -131,12 +134,15 @@ export class Theatre {
         block(0x705042,x+a,.979*scale,z+b,long?w*.91:w*.23,.13,long?h*.23:h*.91);
         if(k!==0)continue;
         cyl(GOLD,x,1.13*scale,z,.48,.23,.48);
-        this.fix("gem",0xc3fdff,x,1.46*scale,z,.48,.8,.48);
+        this.fix("orb",0xb97a44,x,1.36*scale,z,.42,.42,.42);
       }
     }
     const [gx,gz]=L.vault;
     cyl(0x663e39,gx,.14,gz,2.05,.3,2.05);cyl(GOLD,gx,.3,gz,1.86,.09,1.86);cyl(COAL,gx,.4,gz,1.66,.15,1.66);
-    this.prize=this.obj(sc,"gem",0xffcf64,gx,1.4,gz,1.3,1.8,1.3,true);
+    // pierres taillées : facettes éclairées, assez lumineuses pour se repérer de loin
+    const cut=(color,glow)=>this.res(new T.MeshLambertMaterial({color,emissive:glow,flatShading:true}));
+    const gold=cut(0xffd873,0x8a5200),ice=cut(0x5cfff0,0x12a5ad);
+    this.prize=this.obj(sc,"gem",GOLD,gx,1.4,gz,1.3,1.8,1.3);this.prize.material=gold;
     this.gate=new T.Group();sc.add(this.gate);
     for(let k=-4;k<=4;k++)this.obj(this.gate,"cube",GOLD,k*.29,.72,-4,.1,1.42,.11);
     this.obj(this.gate,"cube",0xef9058,0,1.38,-4,2.64,.14,.2);
@@ -149,16 +155,28 @@ export class Theatre {
       const a=i*Math.PI/4;
       this.fix("gem",0xcd7aff,x+.8*Math.sin(a),.25,z+.8*Math.cos(a),.2,.46,.2);
     }
-    this.shards=L.shards.map(([x,z])=>this.obj(sc,"gem",0x9bfffc,x,.5,z,.5,1,.5,true));
-    this.lasers=L.beams.map(()=>{
-      const g=new T.Group();sc.add(g);
-      const bar=this.obj(g,"cube",RED,0,.46,0,.088,.08,5.5,true);
-      this.obj(g,"cube",0xc63c33,0,.04,0,.19,.05,5.5);
+    this.shards=L.shards.map(([x,z])=>{const o=this.obj(sc,"gem",CYAN,x,.5,z,.62,1.15,.62);o.material=ice;return o});
+    this.beds=L.shards.map(([x,z])=>this.ring(sc,CYAN,x,.05,z,1.15));
+    this.lasers=L.beams.map(([,,,,hw,hh])=>{
+      const g=new T.Group(),half=hw||hh;if(hw)g.rotation.y=Math.PI/2;sc.add(g);
+      const bar=this.obj(g,"cube",RED,0,.46,0,.088,.08,half*2,true);
+      const rail=this.obj(g,"cube",0xc63c33,0,.04,0,.19,.05,half*2);
       for(const s of [-1,1]){
-        this.obj(g,"round",0x341f31,0,.34,s*2.74,.48,.68,.48);
-        this.obj(g,"orb",RED,0,.8,s*2.74,.28,.38,.28,true);
+        this.obj(g,"round",0x341f31,0,.34,s*half,.48,.68,.48);
+        this.obj(g,"orb",RED,0,.8,s*half,.28,.38,.28,true);
       }
-      return {g,bar};
+      return {g,bar,rail,red:rail.material};
+    });
+    this.hot=this.mats.get(RED*2+1);
+    this.ice=this.res(new T.MeshBasicMaterial({color:0x9fe9ff,toneMapped:false}));
+    // repère d'objectif, sortie allumée quand le diamant est en route, anneaux d'événements réutilisés
+    this.mark=new T.Group();this.mark.visible=false;sc.add(this.mark);
+    this.arrow=this.obj(this.mark,"post",0xffffff,0,2.3,0,.62,-.8,.62,true);
+    this.halo=this.ring(this.mark,0xffffff,0,.08,0,2.3);
+    this.exit=this.ring(sc,0x78ffb4,0,.075,L.spawn[1],2.5);this.exit.visible=false;
+    this.waves=Array.from({length:8},()=>{
+      const m=new T.Mesh(this.geometry.arc,this.res(new T.MeshBasicMaterial({transparent:true,depthWrite:false,toneMapped:false})));
+      m.rotation.x=-Math.PI/2;m.visible=false;sc.add(m);return {m,age:1,size:3};
     });
     for(const [kind,list] of this.fixed){
       const mesh=this.res(new T.InstancedMesh(this.geometry[kind],this.mat,list.length));
@@ -179,13 +197,14 @@ export class Theatre {
     for(const [i,p] of members.entries()){
       if(this.crew.has(p.key))continue;
       const root=new T.Group();this.scene.add(root);
-      const char=new Character(p.skin);char.root.scale.setScalar(.86);root.add(char.root);
+      const char=new Character(p.skin);char.root.scale.setScalar(1.12);root.add(char.root);
       const own=p.key===self;
-      this.obj(root,"round",0x102031,0,.013,0,1.02,.012,1.02);
-      this.ring(root,colors[i],0,.036,0,1.11);
-      if(own){const arrow=this.obj(root,"post",0xffffff,0,2.21,0,.26,-.3,.26,true);arrow.rotation.x=.09}
+      this.obj(root,"round",0x5f8292,0,.013,0,1.12,.012,1.12);
+      this.ring(root,colors[i],0,.036,0,1.24);
+      if(own){const arrow=this.obj(root,"post",0xffffff,0,2.62,0,.26,-.3,.26,true);arrow.rotation.x=.09}
       root.position.set(0,0,5.95);
-      this.crew.set(p.key,{char,root,own,tx:0,tz:5.95,dx:0,dz:0,face:0,hidden:false,last:0});
+      this.crew.set(p.key,{char,root,own,color:colors[i],tx:0,tz:5.95,dx:0,dz:0,face:0,last:0});
+      if(own)this.me=this.crew.get(p.key);
     }
   }
   echoes(list){
@@ -196,16 +215,61 @@ export class Theatre {
     this.ghostMat||=this.res(new T.LineBasicMaterial({color:0x6aeade,transparent:true,opacity:.42,depthWrite:false}));
     this.ghosts=list.map(e=>{
       const root=new T.Group();this.scene.add(root);
-      const points=[];
-      for(let i=0;i<e.path.length;i+=2)points.push(new T.Vector3(e.path[i]/100,.068,e.path[i+1]/100));
-      const trail=new T.Line(this.res(new T.BufferGeometry().setFromPoints(points)),this.ghostMat);this.scene.add(trail);
+      const points=[],at=i=>new T.Vector3(e.path[i]/100,.068,e.path[i+1]/100);
+      // un saut de portail ou un retour au départ coupe le tracé au lieu de barrer la salle
+      for(let i=2;i<e.path.length;i+=2){
+        const a=at(i-2),b=at(i);if(a.distanceToSquared(b)<4)points.push(a,b);
+      }
+      const trail=new T.LineSegments(this.res(new T.BufferGeometry().setFromPoints(points)),this.ghostMat);this.scene.add(trail);
       this.obj(root,"post",0x24979d,0,.56,0,.8,.85,.8);
       this.obj(root,"orb",CYAN,0,1.18,0,.64,.68,.64,true);
       this.obj(root,"cube",0x133754,0,1.22,.28,.46,.16,.12);
       for(const s of [-1,1])this.obj(root,"orb",CYAN,.34*s,.69,0,.22,.32,.22);
-      this.ring(root,CYAN,0,.055,0,.95);
-      return {root,trail,path:e.path};
+      this.ring(root,this.crew.get(e.owner)?.color||CYAN,0,.055,0,.95);
+      return {root,trail,path:e.path,pad:e.pad,arrival:M.arrival(e.path)};
     });
+  }
+  /** Anneau qui s'ouvre au sol : écho scellé, grille, éclat, alarme, portail. */
+  wave(x,z,color,size=3){
+    const o=this.waves.reduce((a,b)=>b.age>a.age?b:a);
+    o.age=0;o.size=size;o.m.material.color.setHex(color);o.m.position.set(x,.1,z);o.m.visible=true;
+  }
+  /** Où est cet équipier (position affichée). */
+  spot(id){return this.crew.get(id)?.root.position}
+  /** Déplacement local, sans attendre le serveur : mêmes murs et même vitesse que lui. */
+  steer(dt){
+    const a=this.me,f=this.snap,d=this.drive;
+    if(!a||!d||f.phase!=="play"||a.sealed||!a.synced)return false;
+    const b=d.bits,x=(b&2?1:0)-(b&1?1:0),z=(b&8?1:0)-(b&4?1:0),k=x&&z?Math.SQRT1_2:1;
+    if(x||z)a.head=Math.atan2(x,z);
+    for(let left=Math.min(dt,.1);left>1e-5;){
+      const step=Math.min(left,M.STEP,a.rush>0?a.rush:1);left-=step;
+      if(a.rush>0){M.move(a.pos,13.5*step*Math.sin(a.lunge),13.5*step*Math.cos(a.lunge),this.L,f.gate);a.rush-=step;if(a.rush<1e-5)a.rush=0}
+      else M.move(a.pos,x*k*step*d.speed,z*k*step*d.speed,this.L,f.gate);
+    }
+    const h=a.log[a.write=(a.write+1)%a.log.length];h.t=performance.now();h.x=a.pos.x;h.z=a.pos.z;
+    a.pace=x||z||a.rush>0?6:0;
+    return true;
+  }
+  dash(seconds){
+    const a=this.me;if(!a?.synced)return;
+    a.rush=seconds;a.lunge=a.head;
+  }
+  /** Compare la position du serveur à celle que l'on avait au même instant, et rattrape l'écart en douceur. */
+  settle(a,now){
+    const reset=()=>{
+      a.pos={x:a.tx,z:a.tz};a.off={x:0,z:0};a.rush=0;a.write=0;a.synced=true;a.pace=0;
+      a.log||=Array.from({length:180},()=>({}));for(const h of a.log){h.t=now;h.x=a.tx;h.z=a.tz}
+    };
+    if(!a.synced||this.snap?.phase!=="play")return reset();
+    const when=now-(this.drive?.lag||0),n=a.log.length;
+    let h=a.log[a.write];
+    for(let i=0;i<n-1&&h.t>when;i++)h=a.log[(a.write-i-1+n)%n];
+    const ex=a.tx-h.x,ez=a.tz-h.z,gap=Math.hypot(ex,ez);
+    if(gap>1.7)return reset();
+    const k=gap<.03?0:a.pace?.16:.4,mx=ex*k,mz=ez*k;
+    a.pos.x+=mx;a.pos.z+=mz;a.off.x-=mx;a.off.z-=mz;
+    for(const o of a.log){o.x+=mx;o.z+=mz}
   }
   resize(w,h){
     if(this.width===w&&this.height===h)return;
@@ -217,7 +281,7 @@ export class Theatre {
   frame(f){
     const now=performance.now();
     this.pads.forEach((p,i)=>{p.on.visible=!!(f.pads&(1<<i));p.off.visible=!p.on.visible});
-    this.shards.forEach((o,i)=>o.visible=!(f.shards&(1<<i)));
+    this.shards.forEach((o,i)=>o.visible=this.beds[i].visible=!(f.shards&(1<<i)));
     for(const [id,x,z,face,seal,cool,safe,guard,dash] of f.team){
       const a=this.crew.get(id);if(!a)continue;
       const dt=(now-a.last)*.001;a.last=now;
@@ -226,43 +290,66 @@ export class Theatre {
       if(!a.root.visible||Math.abs(a.tx-a.root.position.x)+Math.abs(a.tz-a.root.position.z)>2.9){
         a.root.position.set(a.tx,0,a.tz);a.dz=a.dx=0;
       }
-      a.root.visible=seal!==2;a.dash=dash;a.safe=safe;
+      a.root.visible=seal!==2;a.dash=dash;a.safe=safe;a.sealed=seal;
+      if(a.own){a.head??=face*.01;if(f.phase!=="play")a.head=face*.01;this.settle(a,now)}
     }
     this.last=now;this.snap=f;
   }
   render(dt,now,renderer,postfx){
     const f=this.snap,t=now*.001;if(!f)return;
     this.resize(innerWidth,innerHeight);
-    const delta=f.phase==="play"?Math.min(.09,(now-this.last)*.001):0;
+    const since=Math.max(0,(now-this.last)*.001),delta=f.phase==="play"?Math.min(.09,since):0;
+    const back=f.phase==="rewind"?Math.max(0,f.left*.01-since)/1.25:0;
+    const ahead=this.steer(dt);
     const ease=1-Math.exp(-dt*24);
     const aim=f.gate?-1.75:0;this.gate.position.y+=(aim-this.gate.position.y)*ease;
-    this.lasers.forEach(({g,bar},i)=>{
-      const [x,z]=M.beamAt(this.L.beams[i],f.lights*.01+(f.freeze?0:delta));
-      g.position.set(x,0,z);bar.scale.x=.1+Math.sin(14*t)*.025;
+    this.lasers.forEach(({g,bar,rail,red},i)=>{
+      // la lumière est montrée à l'instant où ton prochain pas comptera : ce que tu vois est ce qui te touche
+      const [x,z]=M.beamAt(this.L.beams[i],f.lights*.01+(f.freeze||f.phase!=="play"?0:delta+(ahead?this.drive.lag*.001:0)));
+      g.position.set(x,0,z);bar.scale.x=f.freeze?.05:.1+Math.sin(14*t)*.025;bar.material=f.freeze?this.ice:this.hot;rail.material=f.freeze?this.ice:red;
     });
     this.shards.forEach((o,i)=>{o.position.y=.51+Math.sin(3.5*t+i)*.125;o.rotation.y=t*2});
     this.pads.forEach((p,i)=>{
       p.spot.visible=now<p.until;
       if(p.spot.visible)p.spot.scale.setScalar(2.85+.24*Math.cos(t*15));
     });
+    for(const o of this.waves){
+      if(!o.m.visible)continue;
+      o.age+=dt*1.7;const k=1-(1-Math.min(1,o.age))**3;
+      o.m.scale.set(.6+o.size*k*2,.6+o.size*k*2,1+2*(1-k));o.m.material.opacity=1-o.age;
+      if(o.age>=1)o.m.visible=false;
+    }
+    this.mark.visible=!!this.goal&&f.phase==="play";
+    if(this.mark.visible){
+      this.mark.position.set(this.goal[0],0,this.goal[1]);
+      this.arrow.position.y=2.35+Math.sin(t*5)*.22;this.halo.scale.setScalar(2.25+Math.sin(t*5)*.22);
+    }
+    this.exit.visible=!!f.carrier;if(f.carrier)this.exit.scale.setScalar(2.6+.2*Math.sin(t*7));
     const time=f.t*M.STEP+delta;
     for(const g of this.ghosts){
-      const [x,z]=M.point(g.path,time);const pos=g.root.position;
+      const [x,z]=M.point(g.path,f.phase==="rewind"?back*g.arrival:time);const pos=g.root.position;
       if(Math.abs(x-pos.x)+Math.abs(z-pos.z)>.0001)g.root.rotation.y=Math.atan2(x-pos.x,z-pos.z);
       pos.set(x,Math.sin(t*4)*.07,z);
     }
     for(const [key,a] of this.crew){
       if(!a.root.visible)continue;
       const pos=a.root.position,old=a.char.root.rotation;
-      const d=Math.min(delta,.046),k=a.own?1-Math.exp(-dt*50):ease;
-      pos.x+=(a.tx+d*a.dx-pos.x)*k;pos.z+=(a.tz+d*a.dz-pos.z)*k;
-      pos.y=a.dash?.22:0;
-      old.y+=Math.atan2(Math.sin(a.face-old.y),Math.cos(a.face-old.y))*ease;
+      const mine=ahead&&a.own,d=Math.min(delta,.046);
+      if(mine){
+        const fade=Math.exp(-dt*13);a.off.x*=fade;a.off.z*=fade;
+        pos.x=a.pos.x+a.off.x;pos.z=a.pos.z+a.off.z;
+      }else if(f.phase==="rewind"){
+        // tout le monde glisse à reculons jusqu'au cercle de départ
+        const k=1-Math.exp(-dt*5);pos.x+=(this.L.spawn[0]-pos.x)*k;pos.z+=(this.L.spawn[1]-pos.z)*k;
+      }else{pos.x+=(a.tx+d*a.dx-pos.x)*ease;pos.z+=(a.tz+d*a.dz-pos.z)*ease}
+      pos.y=(mine?a.rush>0:a.dash)?.22:0;
+      const face=mine?a.head:a.face;
+      old.y+=Math.atan2(Math.sin(face-old.y),Math.cos(face-old.y))*ease;
       a.elapsed=(a.elapsed||0)+dt;
-      if(a.elapsed>=FADE){a.char.update(a.elapsed,Math.min(7,Math.hypot(a.dx,a.dz)));a.elapsed=0}
+      if(a.elapsed>=FADE){a.char.update(a.elapsed,mine?a.pace:f.phase==="play"?Math.min(7,Math.hypot(a.dx,a.dz)):0);a.elapsed=0}
     }
     const carrier=this.crew.get(f.carrier);
-    if(carrier){this.prize.position.copy(carrier.root.position);this.prize.position.y=2.68}
+    if(carrier){this.prize.position.copy(carrier.root.position);this.prize.position.y=2.75}
     else this.prize.position.set(0,1.42+.12*Math.sin(3*t),-5.85);
     this.prize.scale.setScalar(carrier?.75:1.25);this.prize.rotation.y=t*2.12;
     postfx.draw(renderer,this.scene,this.camera);
@@ -270,7 +357,8 @@ export class Theatre {
   dispose(){
     for(const a of this.crew.values())a.char.dispose();
     for(const o of this.assets)o.dispose();
-    this.assets.clear();this.crew.clear();this.scene.clear();
+    this.assets.clear();this.mats.clear();this.crew.clear();this.scene.clear();
+    this.ghosts=[];this.me=this.snap=null;
   }
 }
 

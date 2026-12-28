@@ -853,6 +853,110 @@
    "name": "Bannière Cosmos",
    "price": 1600,
    "rar": "epic"
+  },
+  {
+   "id": "s1_moka",
+   "type": "skin",
+   "name": "Moka",
+   "price": 900,
+   "rar": "medium",
+   "season": 1
+  },
+  {
+   "id": "s1_azur",
+   "type": "skin",
+   "name": "Azur 96",
+   "price": 1200,
+   "rar": "hard",
+   "season": 1
+  },
+  {
+   "id": "s1_praline",
+   "type": "skin",
+   "name": "Praline",
+   "price": 1400,
+   "rar": "epic",
+   "season": 1
+  },
+  {
+   "id": "s1_gaufre",
+   "type": "bag",
+   "name": "Gaufrier volant",
+   "price": 450,
+   "rar": "medium",
+   "season": 1
+  },
+  {
+   "id": "s1_breeze",
+   "type": "pose",
+   "name": "Dans la brise",
+   "price": 400,
+   "rar": "medium",
+   "season": 1
+  },
+  {
+   "id": "s1_gaufrette",
+   "type": "coat",
+   "name": "Gaufrette",
+   "price": 400,
+   "rar": "medium",
+   "season": 1
+  },
+  {
+   "id": "s1_confiserie",
+   "type": "banner",
+   "name": "Bannière Confiserie",
+   "price": 600,
+   "rar": "hard",
+   "season": 1
+  },
+  {
+   "id": "s1_becsucre",
+   "type": "tag",
+   "name": "Tag Bec sucré",
+   "price": 250,
+   "rar": "medium",
+   "season": 1
+  },
+  {
+   "id": "s1_bocal",
+   "type": "bag",
+   "name": "Lagon de poche",
+   "price": 600,
+   "rar": "hard",
+   "season": 1
+  },
+  {
+   "id": "s1_daydream",
+   "type": "pose",
+   "name": "Tête dans les nuages",
+   "price": 500,
+   "rar": "hard",
+   "season": 1
+  },
+  {
+   "id": "s1_lagon",
+   "type": "coat",
+   "name": "Lagon glacé",
+   "price": 600,
+   "rar": "hard",
+   "season": 1
+  },
+  {
+   "id": "s1_meeting",
+   "type": "banner",
+   "name": "Bannière Meeting aérien",
+   "price": 900,
+   "rar": "epic",
+   "season": 1
+  },
+  {
+   "id": "s1_petitnuage",
+   "type": "tag",
+   "name": "Tag Petit nuage",
+   "price": 500,
+   "rar": "hard",
+   "season": 1
   }
  ],
  "contracts": [
@@ -1012,6 +1116,21 @@
    "off": 0.35,
    "until": 1799190000000,
    "desc": "Édition limitée jusqu'au 5 janvier."
+  },
+  {
+   "id": "b_s1",
+   "name": "Ciel de sucre",
+   "icon": "🍭",
+   "items": [
+    "skin:s1_praline",
+    "bag:s1_gaufre",
+    "pose:s1_daydream",
+    "coat:s1_gaufrette",
+    "banner:s1_confiserie"
+   ],
+   "off": 0.3,
+   "season": 1,
+   "desc": "Seulement pendant la Saison 1."
   },
   {
    "id": "b_viking",

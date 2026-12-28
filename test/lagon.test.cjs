@@ -21,8 +21,8 @@ test("Or conservé au quart, journal persistant et reconnexion après dépenses"
   }
 });
 test("Escalade, inverse et Valse utilisent des armes jouables",()=>{
-  assert.equal(modes.GG.length,45);
-  assert.equal(modes.reverse.length,45);
+  assert.equal(modes.GG.length,47);
+  assert.equal(modes.reverse.length,47);
   assert.ok(modes.dance.length>50);
   for(const k of [...modes.GG,...modes.dance]) assert.ok(stats.def(k), k);
   assert.equal(modes.reverse.at(-1),"pan");

@@ -183,7 +183,7 @@ class AudioEngine {
     const dest = this.out(vol, opts.pan || 0, opts.rel), r = (a, b) => a + Math.random() * (b - a);
     const mat = opts.mat || "asphalt", k = Math.max(0, Math.min(1, opts.k ?? 0.5));
     // couches communes : douilles qui tintent au sol après un tir, écho de la détonation sur le décor
-    if (name === "gunshot" && !opts.s && opts.w !== "silenced" && !["rpg", "flame", "quack", "chicken", "sausage", "pillow", "charge", "crossbow", "pulse"].includes(opts.w)) {
+    if (name === "gunshot" && !opts.s && opts.w !== "silenced" && !["rpg", "flame", "quack", "chicken", "sausage", "pillow", "charge", "crossbow", "pulse", "dragee", "bulle"].includes(opts.w)) {
       const rv = this.sfxReverb(), near = !opts.far;
       this.noise({ dur: 0.35, vol: (near ? 0.12 : 0.18), type: "lowpass", f0: 1100, f1: 200, dest: rv, delay: 0.09 }); // écho
       // claquement supersonique très bref + "corps" médium de la détonation (ce qui manquait pour que ça claque), léger écart de hauteur à chaque tir
@@ -439,6 +439,12 @@ class AudioEngine {
       case "boing":
         this.tone({ f0: 190, f1: 560, dur: 0.16, vol: 0.28, dest }); this.tone({ f0: 560, f1: 260, dur: 0.22, vol: 0.18, dest, delay: 0.12 });
         this.tone({ type: "triangle", f0: 380, f1: 900, dur: 0.1, vol: 0.05, dest }); break;
+      case "candy": { const n = 1319 * (1 + 0.19 * Math.round(k * 3)); this.tone({ type: "triangle", f0: n, f1: n * 0.98, dur: 0.12, vol: 0.13, dest }); this.tone({ f0: 300, f1: 170, dur: 0.05, vol: 0.2, dest }); break; } // dragée qui rebondit, de plus en plus aigu
+      case "candyBurst": // éclat de sucre : coup sourd, croquant, trois notes
+        this.tone({ f0: 210, f1: 55, dur: 0.2, vol: 0.6, dest, a: 0.001 }); this.noise({ dur: 0.16, vol: 0.45, type: "lowpass", f0: 3200, f1: 300, a: 0.001, dest }); this.noise({ dur: 0.09, vol: 0.2, type: "highpass", f0: 4200, dest, delay: 0.01 });
+        [1568, 2093, 2637].forEach((f, i) => this.tone({ type: "triangle", f0: f * r(0.98, 1.02), dur: 0.14, vol: 0.05, dest, delay: 0.02 + i * 0.035 })); break;
+      case "bubbleWrap": this.tone({ f0: 240, f1: 620, dur: 0.24, vol: 0.3, dest, a: 0.02 }); this.tone({ f0: 470, f1: 1150, dur: 0.18, vol: 0.1, dest, delay: 0.08 }); this.noise({ dur: 0.22, vol: 0.09, type: "bandpass", f0: 900, f1: 2200, q: 2, a: 0.04, dest }); break;
+      case "bubblePop": this.tone({ f0: 1250, f1: 260, dur: 0.055, vol: 0.4, dest, a: 0.001 }); this.noise({ dur: 0.045, vol: 0.35, type: "highpass", f0: 2600, a: 0.001, dest }); this.noise({ dur: 0.16, vol: 0.07, type: "bandpass", f0: 3400, q: 2, dest, delay: 0.03 }); break;
       case "poof": this.noise({ dur: 0.35, vol: 0.5, type: "lowpass", f0: 900, f1: 150, a: 0.01, dest }); this.tone({ f0: 80, f1: 40, dur: 0.22, vol: 0.4, dest }); break;
       case "cluck":
         this.tone({ type: "triangle", f0: r(560, 640), f1: 430, dur: 0.07, vol: 0.14, dest }); this.tone({ type: "triangle", f0: r(650, 720), f1: 380, dur: 0.1, vol: 0.14, dest, delay: 0.1 });
@@ -560,6 +566,13 @@ class AudioEngine {
         if (w === "rpg") return this.play("rocketLaunch", opts);
         if(w==="quack"){this.noise({dur:.105,vol:.32,type:"lowpass",f0:960,dest});return this.tone({type:"sawtooth",f0:570,f1:245,dur:.155,vol:.145,dest});}
         if (w === "chicken") { this.noise({ dur: 0.08, vol: 0.4, type: "lowpass", f0: 1500, dest }); this.tone({ f0: 160, f1: 70, dur: 0.1, vol: 0.4, dest }); return this.play("cluck", opts); }
+        if (w === "dragee") { // Lance-dragées : « poc » de bouchon et petite clochette de sucre
+          this.tone({ f0: r(380, 430), f1: 150, dur: 0.09, vol: 0.5, dest, a: 0.001 }); this.noise({ dur: 0.05, vol: 0.28 * far, type: "bandpass", f0: 1500, q: 1.4, dest });
+          const n = [1047, 1175, 1319, 1568][Math.floor(Math.random() * 4)]; this.tone({ type: "triangle", f0: n, dur: 0.16, vol: 0.07, dest, delay: 0.02 }); break;
+        }
+        if (w === "bulle") { // Canon à bulles : souffle mouillé, « bloup » qui monte
+          this.noise({ dur: 0.2, vol: 0.22, type: "bandpass", f0: 700, f1: 1500, q: 1.2, a: 0.02, dest }); this.tone({ f0: 170, f1: 520, dur: 0.17, vol: 0.42, dest, a: 0.01 }); this.tone({ f0: 330, f1: 900, dur: 0.1, vol: 0.13, dest, delay: 0.13 }); break;
+        }
         if (w === "sausage") { this.tone({ f0: 320, f1: 110, dur: 0.12, vol: 0.4, dest }); this.noise({ dur: 0.08, vol: 0.35, type: "lowpass", f0: 1200, f1: 300, dest }); break; }
         if (w === "pillow") { this.noise({ dur: 0.25, vol: 0.55, type: "lowpass", f0: 700, f1: 120, a: 0.004, dest }); this.tone({ f0: 90, f1: 45, dur: 0.2, vol: 0.5, dest }); break; }
         if (w === "pulse") { // canon à impulsion : aspiration très brève, coup grave qui descend, souffle qui file
@@ -792,7 +805,8 @@ class AudioEngine {
         const ws = ctx.createWaveShaper(); ws.curve = sh.curve; pre.connect(ws).connect(cab).connect(cab2).connect(g); g.connect(bus); g.connect(rvSend); },
     };
     dly.delayTime.value = 0.3;
-    return { K, bus, stop: () => { try { bus.gain.setTargetAtTime(0, ctx.currentTime, 0.12); setTimeout(() => nodes.forEach(n => { try { n.stop(); } catch {} }), 600); } catch {} } };
+    // couper aussi dest : les voix et les scratchs déjà programmés y sont branchés directement
+    return { K, bus, stop: () => { try { bus.gain.setTargetAtTime(0, ctx.currentTime, 0.12); dest.gain.setTargetAtTime(0, ctx.currentTime, 0.08); setTimeout(() => { try { dest.disconnect(); } catch {} }, 700); setTimeout(() => nodes.forEach(n => { try { n.stop(); } catch {} }), 600); } catch {} } };
   }
   /** Voix synthétique (formants) : rire, « youhou »… f0 = hauteur, formants = timbre de la voyelle. */
   voice(d, f0, f1, len, vowel = "a", v = 1, dest) {

@@ -59,6 +59,7 @@ export class Forklifts {
   /** État du serveur (chaque image) : conducteur, position des autres, conteneur porté ou posé. */
   sync(state) {
     state.vehicles?.forEach((s, id) => { const V = this.v.get(id); if (!V) return; V.driver = s.driver; V.carry = s.carry;
+      if (s.driver !== this.ctx.sid) V.speed = 0; // descendu en roulant : il ne repart pas tout seul au retour
       if (s.driver !== this.ctx.sid) V.target = { x: s.x, z: s.z, ry: s.ry, fork: s.fork }; });
     state.cargos?.forEach((s, id) => { const C = this.c.get(id); if (!C) return; C.held = s.held; if (!s.held) C.target = { x: s.x, z: s.z, ry: s.ry, y: s.y }; });
   }

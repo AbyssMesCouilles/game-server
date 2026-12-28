@@ -276,6 +276,18 @@
    "pass": true
   },
   {
+   "id": "s1_filsucre",
+   "name": "Barbe à papa",
+   "quest": true,
+   "pass": true
+  },
+  {
+   "id": "s1_avion",
+   "name": "Petit avion",
+   "quest": true,
+   "pass": true
+  },
+  {
    "id": "dch_rise",
    "name": "Réveil des morts",
    "quest": true,
@@ -2498,6 +2510,188 @@
     "n": 3,
     "name": "3 points de compétence"
    }
+  },
+  {
+   "id": "q_s1_aeropostale",
+   "tier": "easy",
+   "name": "Courrier express",
+   "desc": "Joue 3 parties sur la carte Aéropostale.",
+   "stat": "mapGames.aeropostale",
+   "n": 3,
+   "reward": {
+    "type": "coins",
+    "n": 200,
+    "name": "200 pièces"
+   },
+   "season": 1
+  },
+  {
+   "id": "q_s1_roseraie",
+   "tier": "easy",
+   "name": "Entre les pétales",
+   "desc": "Joue 3 parties sur la carte Roseraie de cristal.",
+   "stat": "mapGames.roseraie",
+   "n": 3,
+   "reward": {
+    "type": "coins",
+    "n": 200,
+    "name": "200 pièces"
+   },
+   "season": 1
+  },
+  {
+   "id": "q_s1_cascades",
+   "tier": "easy",
+   "name": "Au fil de l'eau",
+   "desc": "Joue 3 parties sur la carte Cascades célestes.",
+   "stat": "mapGames.cascades",
+   "n": 3,
+   "reward": {
+    "type": "coins",
+    "n": 200,
+    "name": "200 pièces"
+   },
+   "season": 1
+  },
+  {
+   "id": "q_s1_aeropostale_k",
+   "tier": "medium",
+   "name": "Pli urgent",
+   "desc": "Fais 20 éliminations sur la carte Aéropostale.",
+   "stat": "mapKills.aeropostale",
+   "n": 20,
+   "reward": {
+    "type": "coins",
+    "n": 400,
+    "name": "400 pièces"
+   },
+   "season": 1
+  },
+  {
+   "id": "q_s1_roseraie_k",
+   "tier": "medium",
+   "name": "Rose et épines",
+   "desc": "Fais 20 éliminations sur la carte Roseraie de cristal.",
+   "stat": "mapKills.roseraie",
+   "n": 20,
+   "reward": {
+    "type": "coins",
+    "n": 400,
+    "name": "400 pièces"
+   },
+   "season": 1
+  },
+  {
+   "id": "q_s1_cascades_k",
+   "tier": "medium",
+   "name": "Grandes eaux",
+   "desc": "Fais 20 éliminations sur la carte Cascades célestes.",
+   "stat": "mapKills.cascades",
+   "n": 20,
+   "reward": {
+    "type": "coins",
+    "n": 400,
+    "name": "400 pièces"
+   },
+   "season": 1
+  },
+  {
+   "id": "q_s1_jet",
+   "tier": "hard",
+   "name": "Au-dessus des nuages",
+   "desc": "Utilise le jetpack 150 fois.",
+   "stat": "jetpacks",
+   "n": 150,
+   "reward": {
+    "type": "pts",
+    "n": 1,
+    "name": "1 point de compétence"
+   },
+   "season": 1
+  },
+  {
+   "id": "q_s1_vagues",
+   "tier": "hard",
+   "name": "Sucre et ferraille",
+   "desc": "Survis à 75 vagues de zombies dans la Décharge.",
+   "stat": "zwaves",
+   "n": 75,
+   "reward": {
+    "type": "coins",
+    "n": 900,
+    "name": "900 pièces"
+   },
+   "season": 1
+  },
+  {
+   "id": "q_s1_casse",
+   "tier": "easy",
+   "name": "Premier casse",
+   "desc": "Réussis 3 casses dans Minuit Bis.",
+   "stat": "bisWins",
+   "n": 3,
+   "reward": {
+    "type": "coins",
+    "n": 200,
+    "name": "200 pièces"
+   },
+   "season": 1
+  },
+  {
+   "id": "q_s1_eclats",
+   "tier": "medium",
+   "name": "Éclats de minuit",
+   "desc": "Ramasse 20 éclats dans Minuit Bis.",
+   "stat": "bisShards",
+   "n": 20,
+   "reward": {
+    "type": "coins",
+    "n": 500,
+    "name": "500 pièces"
+   },
+   "season": 1
+  },
+  {
+   "id": "q_s1_silence",
+   "tier": "hard",
+   "name": "Pas un bruit",
+   "desc": "Réussis 8 casses sans déclencher d'alarme.",
+   "stat": "bisSilent",
+   "n": 8,
+   "reward": {
+    "type": "pts",
+    "n": 2,
+    "name": "2 points de compétence"
+   },
+   "season": 1
+  },
+  {
+   "id": "q_s1_jour",
+   "tier": "hard",
+   "name": "Rendez-vous de minuit",
+   "desc": "Réussis le casse du jour 5 jours différents.",
+   "stat": "bisDaily",
+   "n": 5,
+   "reward": {
+    "type": "pts",
+    "n": 1,
+    "name": "1 point de compétence"
+   },
+   "season": 1
+  },
+  {
+   "id": "q_s1_douze",
+   "tier": "epic",
+   "name": "Le treizième coup",
+   "desc": "Réussis 40 casses dans Minuit Bis.",
+   "stat": "bisWins",
+   "n": 40,
+   "reward": {
+    "type": "pts",
+    "n": 3,
+    "name": "3 points de compétence"
+   },
+   "season": 1
   }
  ]
 }

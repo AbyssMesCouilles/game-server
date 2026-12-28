@@ -73,6 +73,8 @@ export const EMOTES = [
   { id: "yoga", label: "Yoga", icon: "🧘", dur: 7, quest: true },
   { id: "s0_parade", label: "Parade", icon: "🎖️", dur: 5, music: true, quest: true, pass: true },
   { id: "s0_trophee", label: "Trophée", icon: "🏆", dur: 5, music: true, quest: true, pass: true },
+  { id: "s1_filsucre", label: "Barbe à papa", icon: "🍭", dur: 6.4, music: true, quest: true, pass: true },
+  { id: "s1_avion", label: "Petit avion", icon: "🛩️", dur: 5, music: true, quest: true, pass: true },
   { id: "dch_rise", label: "Réveil des morts", icon: "🧟", dur: 4.6, music: true, quest: true, dch: true },
   { id: "salute", label: "Salut", icon: "🫡", dur: 2.2 },
   { id: "clap", label: "Bravo", icon: "👏", dur: 2.4 },
@@ -356,6 +358,46 @@ const EMOTE_FX = {
       dispose() { disposeTree(g); },
     };
   },
+  s1_filsucre(c) { // un bâton tourne dans les fils de sucre : la barbe à papa gonfle, puis se fait croquer
+    const g = new THREE.Group(), stick = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.005, 0.36, 8), fxMat(0xfff4e4)); stick.position.y = 0.1; g.add(stick);
+    const N = 26, ball = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), fxMat(0xffffff, { roughness: 1, emissive: 0xffb8d4, emissiveIntensity: 0.16 }), N), col = new THREE.Color(), puffs = [];
+    for (let i = 0; i < N; i++) { const y = 1 - 2 * (i + 0.5) / N, a = i * 2.4, r = Math.sqrt(1 - y * y); puffs.push([r * Math.cos(a) * 0.082, y * 0.105, r * Math.sin(a) * 0.082, 0.05 + 0.012 * Math.sin(i * 5)]); ball.setColorAt(i, col.set([0xff9cc4, 0xffc4dc, 0x9fe6de, 0xffb0d0][i % 4])); }
+    ball.position.y = 0.33; ball.castShadow = true; ball.frustumCulled = false; g.add(ball); c.root.add(g);
+    const K = 30, sugar = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), K); sugar.frustumCulled = false; c.root.add(sugar);
+    for (let i = 0; i < K; i++) sugar.setColorAt(i, col.set([0xffffff, 0xffa8cc, 0x8fe8e0, 0xffe08a][i % 4]));
+    const D = EMOTE_DUR.s1_filsucre, P = new THREE.Vector3(), Sc = new THREE.Vector3(), Q0 = new THREE.Quaternion();
+    return {
+      update(t) {
+        const show = Math.min(1, t / 0.2, Math.max(0, D - t) / 0.2), grow = smooth(seg(t, 0.3, 3.2)), b1 = smooth(seg(t, 4.5, 4.6)), b2 = smooth(seg(t, 5.0, 5.1));
+        g.visible = holdInHand(c, g, "Right", 0.03, 1.1 + 0.7 * smooth(seg(t, 3.3, 3.8)) + 4 * smooth(seg(t, 3.95, 4.3)) * (1 - smooth(seg(t, 5.25, 5.5)))) && show > 0.02; g.scale.setScalar(Math.max(0.01, show)); ball.rotation.y = t < 3.3 ? t * 9 : 29.7 + (t - 3.3) * 0.6;
+        // deux bouchées : les flocons tournés vers la bouche disparaissent
+        for (let i = 0; i < N; i++) { const p = puffs[i], bite = i % 5 === 0 ? b1 : i % 5 === 2 ? b2 : 0, k = Math.max(0.02, smooth(seg(grow, i / N * 0.55, i / N * 0.55 + 0.45)) * (1 - 0.92 * bite)), w = 0.35 + 0.65 * grow; P.set(p[0] * w, p[1] * w, p[2] * w); fxM.compose(P, Q0, Sc.setScalar(p[3] * k * 1.15)); ball.setMatrixAt(i, fxM); }
+        ball.instanceMatrix.needsUpdate = true;
+        // fils de sucre qui s'enroulent, puis miettes à chaque bouchée
+        for (let i = 0; i < K; i++) {
+          const f = (t * 0.9 + i / K) % 1, a = f * 9 + i * 2.1, bite = t > 5 ? t - 5 : t - 4.5; let k = 0;
+          if (t < 3.3) { const r = 0.42 * (1 - f) + 0.08; P.set(Math.cos(a) * r, 0.33 + 0.16 * Math.sin(i * 4 + f * 4), Math.sin(a) * r).applyQuaternion(g.quaternion).add(g.position); k = 0.011 * Math.sin(f * Math.PI); }
+          else if (bite > 0 && bite < 0.5) { P.set(Math.cos(i * 2.4) * bite * 0.6, 0.3 + bite * (0.35 * Math.sin(i * 7)) - bite * bite * 1.6, Math.sin(i * 2.4) * bite * 0.6 + 0.05).add(g.position); k = 0.012 * (1 - bite * 2); }
+          fxM.compose(P, Q0, Sc.setScalar(Math.max(0.0001, k * show))); sugar.setMatrixAt(i, fxM);
+        }
+        sugar.instanceMatrix.needsUpdate = true;
+      },
+      dispose() { disposeTree(g); disposeTree(sugar); },
+    };
+  },
+  s1_avion(c) { // petits nuages lâchés par les mains
+    const N = 24, puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), fxMat(0xffffff, { roughness: 1, transparent: true, opacity: 0.8, emissive: 0xffd6e6, emissiveIntensity: 0.25 }), N), col = new THREE.Color(), L = [], Sc = new THREE.Vector3(), Q0 = new THREE.Quaternion();
+    for (let i = 0; i < N; i++) { puffs.setColorAt(i, col.set([0xffffff, 0xffc4dc, 0xb8ece6][i % 3])); L.push({ p: new THREE.Vector3(), t: 9 }); } puffs.frustumCulled = false; c.root.add(puffs);
+    let next = 0, wait = 0;
+    return {
+      update(t, dt) {
+        wait -= dt; if (wait < 0 && t > 0.35 && t < EMOTE_DUR.s1_avion - 0.4) { wait = 0.09; for (const side of ["LeftHand", "RightHand"]) { const q = L[next++ % N]; if (boneLocal(c, side, q.p)) q.t = 0; } }
+        for (let i = 0; i < N; i++) { const q = L[i]; q.t += dt; q.p.z -= dt * 1.5; q.p.y += dt * 0.06; const k = q.t < 0.95 ? 0.075 * Math.sin(Math.min(1, q.t / 0.95 + 0.12) * Math.PI) : 0.0001; fxM.compose(q.p, Q0, Sc.setScalar(Math.max(0.0001, k))); puffs.setMatrixAt(i, fxM); }
+        puffs.instanceMatrix.needsUpdate = true;
+      },
+      dispose() { disposeTree(puffs); },
+    };
+  },
   s0_parade(c) { // confettis
     const g = new THREE.Group(); c.root.add(g); const geo = new THREE.PlaneGeometry(0.05, 0.03), bits = [];
     const cols = [0x7af0ff, 0xff6ad5, 0xffe14a, 0x4fd18b, 0xffffff];
@@ -597,6 +639,17 @@ function emotePose(id, t, bass = 0, hit = 0) {
     case "s0_trophee": { const lift = smooth(Math.min(1, t / 0.6)) * out, pump = 0.5 + 0.5 * s(t * 5);
       return { arms: { R: [mix(RR, V(-0.3, 0.85 + 0.1 * pump, 0.3), lift), mix(RF, V(0.35, 0.92, 0.15), lift)], L: [mix(LR, V(0.3, 0.85 + 0.1 * pump, 0.3), lift), mix(LF, V(-0.35, 0.92, 0.15), lift)] },
         head: [0.45 * lift, 0.1 * s(t * 2)], spine: [-0.18 * lift, 0], bob: 0.05 * pump * lift }; }
+    case "s1_filsucre": { // la main droite tourne le bâton, le montre au ciel, puis deux bouchées et un dernier salut
+      const spin = smooth(Math.min(1, t / 0.3)) * (1 - smooth(seg(t, 3.2, 3.6))), up = smooth(seg(t, 3.2, 3.7)) * (1 - smooth(seg(t, 3.95, 4.3))) + smooth(seg(t, 5.3, 5.6)) * out, eat = smooth(seg(t, 3.95, 4.3)) * (1 - smooth(seg(t, 5.25, 5.5))), a = t * 8.5, bite = Math.max(0, 1 - Math.abs(t - 4.5) / 0.16) + Math.max(0, 1 - Math.abs(t - 5) / 0.16), swing = s(t * 4.25);
+      const RU = mix(mix(RR, V(-0.32 + 0.08 * c(a), -0.62, 0.6 + 0.08 * s(a)), spin), V(-0.5, 0.75, 0.35), up), RL = mix(mix(RF, V(0.12 + 0.26 * c(a), 0.12, 0.9 + 0.26 * s(a)), spin), V(-0.12, 0.97, 0.25), up);
+      return { arms: { R: [mix(RU, V(-0.35, -0.5, 0.65), eat), mix(RL, V(0.35, 0.55, 0.6), eat)], L: [mix(mix(LR, V(0.62, -0.72, -0.12), Math.max(spin, eat)), V(0.75, 0.35, 0.3), up), mix(mix(LF, V(-0.62, -0.25, 0.42), Math.max(spin, eat)), V(0.35, 0.85, 0.35), up)] },
+        hands: { R: { at: "head", p: [-0.04, -0.29 + 0.02 * bite, 0.31 - 0.06 * bite], f: [0.35, 0.75, 0.2], n: [0.2, 0.1, -1], k: eat, curl: "hold" } }, fingers: { R: "hold" }, fingersK: env,
+        feet: { R: [-0.14, 0.125, -0.03], L: [0.14, 0.125, 0.04] }, feetW: env, flat: 0.4, head: [-0.16 * spin + 0.3 * up - 0.16 * bite, 0.12 * swing * spin], spine: [0.05 * spin - 0.14 * up + 0.06 * bite, 0.12 * swing * spin], sway: 0.12 * swing * (spin + 0.5 * up), bob: 0.025 * Math.abs(swing) * env }; }
+    case "s1_avion": { // bras en ailes : petites foulées, virages à gauche et à droite, un looping de buste à la fin
+      const step = s(t * 11), bank = s(t * 1.9) * env, dive = smooth(seg(t, 3.5, 3.9)) * (1 - smooth(seg(t, 4.2, 4.6)));
+      return { arms: { R: [mix(RR, V(-1, 0.06 - 0.42 * bank, -0.12), env), mix(RF, V(-1, 0.06 - 0.5 * bank, -0.1), env)], L: [mix(LR, V(1, 0.06 + 0.42 * bank, -0.12), env), mix(LF, V(1, 0.06 + 0.5 * bank, -0.1), env)] }, fingers: { R: "flat", L: "flat" }, fingersK: env,
+        legs: { R: [V(-0.12, -0.75, 0.55 * Math.max(0, step)), V(0, -1, -0.15 - 0.75 * Math.max(0, -step))], L: [V(0.12, -0.75, 0.55 * Math.max(0, -step)), V(0, -1, -0.15 - 0.75 * Math.max(0, step))] },
+        head: [0.12 + 0.15 * dive, 0.3 * bank], spine: [0.16 * env + 0.35 * dive, 0.28 * bank], roll: 0.17 * bank, sway: 0.4 * bank, bob: 0.05 * Math.abs(step) * env, drop: 0.12 * dive }; }
     // ---- personnages des cartes ----
     case "pitchfork": { const c = (t * 0.9) % 1, dn = c < 0.35 ? smooth(c / 0.35) : c < 0.55 ? 1 : 1 - smooth((c - 0.55) / 0.45), up = c > 0.55 && c < 0.8 ? s((c - 0.55) / 0.25 * Math.PI) : 0;
       return { arms: { R: [V(-0.3, -0.5 + 0.3 * up, 0.8), V(0.15, -0.3 - 0.4 * dn + 0.6 * up, 0.9)], L: [V(0.35, -0.65 + 0.4 * up, 0.65), V(-0.1, -0.5 - 0.3 * dn + 0.7 * up, 0.85)] },
@@ -1106,7 +1159,7 @@ export class Character {
     const evo = SKIN_STYLES.find(x => x.id === style)?.evo;
     this.evoMeshes = evo && this.bones?.Hips ? buildEvo(evo, s, this.bones) : null;
     // accessoires : chapeaux, casques, sac… (purement visuels : la hitbox ne change pas)
-    for (const a of this.accessories || []) a.removeFromParent();
+    for (const a of this.accessories || []) { a.removeFromParent(); a.traverse(o => { if (!o.geometry?.userData.shared) o.geometry?.dispose(); }); }
     this.accessories = (s.acc || []).map(n => { const g = buildAccessory(n, s); if (s.accUp) for (const c of g.children) c.position.y += s.accUp; this.root.add(g); return g; });
   }
   /** Visage (skins qui en ont un) : expression de l'emote en cours ou du soin, clignements. Hors emote en partie, rien
@@ -1155,7 +1208,7 @@ export class Character {
     this.state = state;
   }
   playEmote(id, keepState = false) {
-    if (!EMOTE_DUR[id]) return; this.overlay = { id, t: 0, keep: keepState }; if (!keepState) this.state = "emote";
+    if (!EMOTE_DUR[id]) return; this.overlay = { id, t: 0, keep: keepState }; if (!keepState) this.state = "emote"; if (this.pullBar) this.pullBar.visible = id === "pullups";
     if (id === "pullups") { // barre de traction qui apparaît au-dessus de la tête
       if (!this.pullBar) { const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0x9aa1a8, metalness: 0.8, roughness: 0.3 });
         const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.1, 10), m); bar.rotation.z = Math.PI / 2; bar.position.y = 2.25; g.add(bar);
@@ -1363,7 +1416,7 @@ export class Character {
     this.root.updateMatrixWorld(true);
     return Character.RAG_BONES.map(n => this.bones?.[n] ? this.bones[n].getWorldPosition(new THREE.Vector3()) : this.root.position.clone().add(new THREE.Vector3(0, 1, 0)));
   }
-  startRagdoll() { this.ragdoll = { t: 0 }; this.overlay = null; if (this.emoteFx) { this.emoteFx.dispose(); this.emoteFx = null; } this.refreshHeld(); } // tué en pleine emote : moto, téléphone… disparaissent avec elle
+  startRagdoll() { this.ragdoll = { t: 0 }; this.overlay = null; if (this.pullBar) this.pullBar.visible = false; if (this.emoteFx) { this.emoteFx.dispose(); this.emoteFx = null; } this.refreshHeld(); } // tué en pleine emote : moto, téléphone… disparaissent avec elle
   stopRagdoll() { this.ragdoll = null; this.root.rotation.set(0, this.root.rotation.y, 0); this.pivot.quaternion.identity(); this.pivot.position.set(0, HIP, 0); this.refreshHeld(); }
   /** Applique la simulation au squelette : bassin + buste orientés, puis chaque os pointé vers l'articulation suivante. */
   applyRagdoll(P) {
@@ -2221,7 +2274,7 @@ export class Character {
     this.coolBarrel();this.tipGeo?.dispose();this.tipMat?.dispose();
     if (this.model) { for (const m of this.model.meshes) if (!m.geometry.userData.shared) m.geometry.dispose(); for (const m of this.model.materials) m.dispose(); } this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); this.itemCache.clear();
     // Les formes du casier sont partagées ; seule la barre est individuelle.
-    for (const a of [...(this.accessories || []), this.bag, this.pullBar]) { if (!a) continue; a.removeFromParent(); a.traverse(o => { if(!o.geometry?.userData.shared)o.geometry?.dispose(); if (o.material && !o.material.userData?.shared) o.material.dispose?.(); }); }
+    for (const a of [...(this.accessories || []), this.bag, this.pullBar, this.vest, this.jetpack]) { if (!a) continue; a.removeFromParent(); a.traverse(o => { if(!o.geometry?.userData.shared)o.geometry?.dispose(); if (o.material && !o.material.userData?.shared) o.material.dispose?.(); }); }
     if (this.starFx) { const F = this.starFx; for (const e of F.eyes) e.removeFromParent(); F.sky.removeFromParent(); F.geo.dispose(); F.mat.dispose(); F.tailG.dispose(); F.tailM.dispose(); this.starFx = null; }
     this.accessories = []; this.bag = null; this.pullBar = null; this.danceProps?.forEach?.(o => o.removeFromParent?.()); }
 }

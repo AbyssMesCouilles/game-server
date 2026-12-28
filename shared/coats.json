@@ -188,5 +188,89 @@
   "id": "s0_prisme",
   "name": "Prisme",
   "pass": true
+ },
+ {
+  "id": "s1_guimauve",
+  "name": "Guimauve",
+  "season": 1,
+  "pass": true
+ },
+ {
+  "id": "s1_menthe",
+  "name": "Menthe glacée",
+  "season": 1,
+  "pass": true
+ },
+ {
+  "id": "s1_dragee",
+  "name": "Dragées",
+  "season": 1,
+  "pass": true
+ },
+ {
+  "id": "s1_nuage",
+  "name": "Nuage",
+  "season": 1,
+  "pass": true
+ },
+ {
+  "id": "s1_framboise",
+  "name": "Sorbet framboise",
+  "season": 1,
+  "pass": true
+ },
+ {
+  "id": "s1_caramel",
+  "name": "Caramel coulant",
+  "season": 1,
+  "pass": true
+ },
+ {
+  "id": "s1_nacre",
+  "name": "Nacre",
+  "season": 1,
+  "pass": true
+ },
+ {
+  "id": "s1_vitrail",
+  "name": "Vitrail de sucre",
+  "season": 1,
+  "pass": true
+ },
+ {
+  "id": "s1_aurore",
+  "name": "Aurore sucrée",
+  "season": 1,
+  "pass": true
+ },
+ {
+  "id": "s1_zephyr",
+  "name": "Zéphyr",
+  "season": 1,
+  "pass": true
+ },
+ {
+  "id": "s1_rosedore",
+  "name": "Rose et or",
+  "season": 1,
+  "pass": true
+ },
+ {
+  "id": "s1_celeste",
+  "name": "Carte du ciel",
+  "season": 1,
+  "pass": true
+ },
+ {
+  "id": "s1_gaufrette",
+  "name": "Gaufrette",
+  "season": 1,
+  "shop": true
+ },
+ {
+  "id": "s1_lagon",
+  "name": "Lagon glacé",
+  "season": 1,
+  "shop": true
  }
 ]

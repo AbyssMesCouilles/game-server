@@ -16,13 +16,15 @@ function record(acc,L,r,combo){
   const old=data.best||={};
   const metric=L.mode==="album"?String(L.idx):L.mode==="silent"?"s"+L.idx:L.mode;
   const daily=L.mode==="daily",endless=L.mode==="endless";
+  // Un casse commencé avant minuit et fini après ne remplace jamais le record du nouveau jour.
+  const late=daily&&old[metric]?.day>L.day;
   const last=daily&&old[metric]?.day!==L.day?null:old[metric];
   const score=endless?combo:r.score;
   if(L.mode==="album"&&L.idx===M.openFloor(data))data.cleared=Math.max(data.cleared||0,L.idx);
-  const pb=score>(last?.score||0);
-  old[metric]={stars:Math.max(r.stars,last?.stars||0),score:Math.max(score,last?.score||0),
+  const pb=!late&&score>(last?.score||0);
+  if(!late)old[metric]={stars:Math.max(r.stars,last?.stars||0),score:Math.max(score,last?.score||0),
     time:Math.min(r.seconds,last?.time||Infinity),stage:Math.max(L.idx,last?.stage||0),day:L.day};
-  const first=!last||(endless&&L.idx>last.stage);
+  const first=!late&&(!last||(endless&&L.idx>last.stage));
   const news=progression.record(acc,"minuit",{first,clean:r.clean,loot:r.loot,mode:L.mode,level:L.idx});
   return {pb,news,data};
 }
@@ -32,10 +34,11 @@ class MinuitRoom extends Room{
     this.setPrivate(true);
     this.setPatchRate(null);
     this.opts=setup(options);
-    this.sim=new Casse(this.opts);
-    this.lives=3;this.combo=0;this.attempts=0;this.crew=new Map();this.since=Date.now();
+    this.lives=3;this.combo=0;this.crew=new Map();this.since=Date.now();
+    this.prepare();
     sessions.set(this.roomId,this);
     this.onMessage("hello",c=>this.welcome(c));
+    this.onMessage("ping",(c,t)=>{if(Number.isFinite(t))c.send("pong",t)});
     this.onMessage("keys",(c,keys)=>this.sim.input(c.sessionId,keys));
     this.onMessage("act",(c,cmd)=>this.sim.action(c.sessionId,cmd));
     this.onMessage("mark",(c,i)=>{
@@ -67,13 +70,15 @@ class MinuitRoom extends Room{
         if(this.opts.level>=M.openFloor(a.minuit))return;
         this.opts.level++;
       }else if(cmd!=="retry")return;
-      this.reset();this.sim.start();this.since=Date.now();
+      if(this.opts.mode==="daily")this.opts.day=M.today();
+      this.prepare();this.sim.start();this.since=Date.now();
+      for(const o of this.clients)this.welcome(o);
     });
     let acc=0;
     this.setSimulationInterval(dt=>{
       const sim=this.sim;
       if(sim.result||sim.phase==="ready"){
-        if(Date.now()-this.since>300000)this.disconnect();
+        if(Date.now()-this.since>300000){this.since=Infinity;this.disconnect()}
         acc=0;return;
       }
       acc=Math.min(acc+dt,200);
@@ -96,19 +101,35 @@ class MinuitRoom extends Room{
   onAuth(c,options){
     if(!M.OPEN)return false;
     const acc=accounts.byToken.get(options.token);
-    if(!acc||this.sim.phase!=="ready"||[...this.crew.values()].some(o=>o.acc.id===acc.id))return false;
+    if(!acc||!this.joinable||[...this.crew.values()].some(o=>o.acc.id===acc.id))return false;
     if(!this.crew.size&&M.campaign(this.opts.mode)&&this.opts.level>M.openFloor(acc.minuit))return false;
     return acc;
   }
   onJoin(c,options,acc){
-    if(this.sim.phase!=="ready"||[...this.crew.values()].some(o=>o.acc.id===acc.id))throw Error("Équipe déjà en jeu");
+    if(!this.joinable||[...this.crew.values()].some(o=>o.acc.id===acc.id))throw Error("Équipe déjà en jeu");
     progression.ensure(acc);
     const t=tools.get(options.tool);
     const tool=t&&M.stars(acc.minuit)>=t.stars&&this.opts.mode!=="daily"?t.id:"dash";
     c.userData={acc,tool,lastMark:0};
     this.crew.set(c.sessionId,c.userData);
     this.owner||=c.sessionId;
-    this.sim.add(c.sessionId,acc.skin,tool);
+    this.since=Date.now();
+    this.assemble(c);
+  }
+  /** On rejoint une équipe avant le départ ou entre deux casses. */
+  get joinable(){return this.crew.size<4&&(this.sim.phase==="ready"||!!this.sim.result)}
+  /** Nouveau casse, avec le plan prévu pour la taille actuelle de l'équipe. */
+  prepare(){
+    this.sim=new Casse({...this.opts,crew:Math.max(1,this.crew.size)});
+    for(const [id,{acc,tool}] of this.crew)this.sim.add(id,acc.skin,tool);
+    this.half=false;
+  }
+  /** L'équipe a changé. Avant le départ, le plan suit sa taille ; « except » demandera le sien lui-même. */
+  assemble(except){
+    if(this.sim.phase==="ready"){
+      this.prepare();
+      for(const c of this.clients)if(c!==except&&this.crew.has(c.sessionId))this.welcome(c);
+    }
     this.broadcast("crew",this.roster());
   }
   roster(){
@@ -124,12 +145,13 @@ class MinuitRoom extends Room{
     c.send("plan",{level:this.sim.level,lives:this.lives,combo:this.combo,bonuses:this.opts.bonuses,...this.roster()});
     c.send("echo",[...this.sim.echoes.values()]);
     c.send("frame",this.sim.packet());
+    if(this.sim.result)this.report(c);
   }
-  reset(){
-    this.sim=new Casse(this.opts);
-    for(const [id,{acc,tool}] of this.crew)this.sim.add(id,acc.skin,tool);
-    this.attempts++;this.half=false;
-    for(const c of this.clients)this.welcome(c);
+  report(c,personal={}){
+    const {result:r,level:L}=this.sim;
+    c.send("result",{...r,...personal,combo:this.combo,lives:this.lives,
+      next:r.win&&M.campaign(L.mode)&&L.idx<M.FLOORS.length&&L.idx<M.openFloor(this.crew.get(c.sessionId)?.acc.minuit),
+      offers:L.mode==="endless"&&r.win?this.offers():[]});
   }
   finish(){
     this.since=Date.now();
@@ -138,18 +160,15 @@ class MinuitRoom extends Room{
     for(const c of this.clients){
       const member=this.crew.get(c.sessionId);if(!member)continue;
       const acc=member.acc,played=s.players.get(c.sessionId)?.contributed;
-      const personal=r.win&&played?record(acc,L,r,this.combo):{};
-      c.send("result",{...r,...personal,played,combo:this.combo,lives:this.lives,
-        next:r.win&&M.campaign(L.mode)&&L.idx<M.FLOORS.length&&L.idx<M.openFloor(acc.minuit),
-        offers:endless&&r.win?this.offers():[]});
+      this.report(c,{played,...(r.win&&played?record(acc,L,r,this.combo):{})});
       if(r.win&&played)c.send("backup",accounts.backupOf(acc));
     }
   }
   onLeave(c){
-    this.crew.delete(c.sessionId);
+    if(!this.crew.delete(c.sessionId))return;
     this.sim.remove(c.sessionId);
     if(this.owner===c.sessionId)this.owner=this.crew.keys().next().value;
-    if(this.crew.size)this.broadcast("crew",this.roster());
+    if(this.crew.size)this.assemble();
   }
   onDispose(){sessions.delete(this.roomId)}
 }

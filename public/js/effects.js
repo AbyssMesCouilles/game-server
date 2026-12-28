@@ -64,6 +64,8 @@ function stepShards(it, k, dt) {
   uploadSpan(mesh.instanceMatrix, 0, n);
 }
 
+const SUGAR = [0xff9ad6, 0x7fe9ee, 0xbdf5d0, 0xffe09a];
+
 export class Effects {
   constructor(scene, flashLight) {
     this.scene = scene; this.items = []; this.light = flashLight; this.lightT = 0; this.lightPeak = 0;
@@ -266,6 +268,7 @@ export class Effects {
       this.add({ t: 0, life: 0.5, obj: ring, upd: (it, k) => { ring.scale.setScalar(1 + k * 6.5); ring.material.opacity = 1 - k; } });
       return;
     }
+    if (kind === "dragee") return this.candyBurst(pos);
     if (this.bare) { // un éclair bref et deux lueurs (une sans particules) : on voit où ça explose, rien de plus
       const demon = kind === "zrocket" || kind === "gas", c = demon ? 0x7aff3a : 0xff9030, big = kind === "grenade" || kind === "gas" || kind === "chicken" ? 0.8 : 1;
       this.flash(pos.clone().setY(pos.y + 1), c, 70 * big, 0.25);
@@ -311,6 +314,31 @@ export class Effects {
     const sc = new THREE.Mesh(this.scorchGeo ||= new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({ map: this.tex.scorch, transparent: true, depthWrite: false, opacity: 0.9 }));
     sc.rotation.x = -Math.PI / 2; sc.rotation.z = Math.random() * 6; sc.position.set(pos.x, groundY + 0.02 + Math.random() * 0.01, pos.z); this.scene.add(sc);
     this.add({ t: 0, life: 30, obj: sc, upd: (it, k) => { sc.material.opacity = 0.9 * Math.min(1, (1 - k) * 5); } });
+  }
+
+  /** Dragée qui éclate : éclats de sucre pastel et bouffée rose, sans feu ni trace au sol. */
+  candyBurst(pos) {
+    const n = this.off ? 1 : this.lite ? 2 : 3;
+    this.flash(pos.clone().setY(pos.y + 0.8), 0xff9ad6, 45, 0.18);
+    for (let i = 0; i < n; i++) {
+      const s = this.sprite(this.tex.glow, [0xffa6dc, 0x86eef0, 0xffe2a0][i], THREE.AdditiveBlending), size = 2.9 - i * 0.7; s.position.copy(pos).setY(pos.y + 0.5);
+      this.add({ t: 0, life: 0.24 + i * 0.05, obj: s, upd: (it, k) => { s.scale.setScalar(size * (0.45 + k * 0.65)); s.material.opacity = 0.75 * (1 - k) ** 1.5; } });
+    }
+    for (const c of SUGAR) this.sparks(pos, this.lite ? 4 : 9, c, 6.5);
+    this.dust(pos.clone().setY(pos.y + 0.4), this.lite ? 2 : 4, 0xffc4e4, 0.6);
+  }
+  /** Quelques grains de sucre (traînée et rebond d'une dragée). */
+  sugar(pos, color, n = 1) { if (this.bare) return; _c.set(color); for (let i = 0; i < n; i++) this.sparkBuf.emit(pos.x, pos.y, pos.z, (Math.random() - 0.5) * 1.6, Math.random() * 1.4, (Math.random() - 0.5) * 1.6, _c, 0.8, 0.45, 5, 0.02, 1); }
+  /** Bulle qui crève : couronne de gouttelettes, sur la sphère de rayon r. */
+  bubblePop(pos, r = 1) {
+    const s = this.sprite(this.tex.glow, 0xd8f8ff, THREE.AdditiveBlending), at = pos.clone(); s.position.copy(at);
+    this.add({ t: 0, life: 0.16, obj: s, upd: (it, k) => { s.scale.setScalar(r * (1.8 + k)); s.material.opacity = 0.5 * (1 - k); } });
+    if (this.off) return;
+    const n = this.tiny ? 4 : this.lite ? 10 : 22;
+    for (let i = 0; i < n; i++) {
+      _d.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(); _c.set(i % 3 ? i % 3 === 1 ? 0xffa6dc : 0x8ceef4 : 0xffffff);
+      this.sparkBuf.emit(at.x + _d.x * r, at.y + _d.y * r, at.z + _d.z * r, _d.x * 2.2, _d.y * 2.2 + 0.6, _d.z * 2.2, _c, 0.9, 0.5, 7, 0.02, 1);
+    }
   }
 
   sparks(pos, n, color, speed = 3) {

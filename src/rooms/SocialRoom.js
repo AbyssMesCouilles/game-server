@@ -241,6 +241,11 @@ class SocialRoom extends Room {
       if (id !== "none" && !me.unlocked[list].includes(id)) return client.send("toast", { type: "error", text: "Cet objet n'est pas débloqué." });
       if (type === "killfx") me.killfx = id; else me.trail = id; accounts.save(me); this.sendMe(client, me);
     });
+    this.onMessage("pose:select", (client, id) => {
+      const me = client.userData.acc; progression.ensure(me);
+      if (typeof id !== "string" || (id !== "none" && !me.unlocked.poses?.includes(id))) return client.send("toast", { type: "error", text: "Cette pose n'est pas débloquée." });
+      me.pose = id; accounts.save(me); this.sendMe(client, me); this.pushParty(this.parties.get(this.online.get(me.id)?.partyId));
+    });
     this.onMessage("loading:select", (client, id) => {
       const me = client.userData.acc; progression.ensure(me);
       if (typeof id !== "string" || !me.unlocked.loadings.includes(id)) return client.send("toast", { type: "error", text: "Cet écran de chargement n'est pas débloqué." });
@@ -362,30 +367,31 @@ class SocialRoom extends Room {
       progression.ensure(me);
       const present = [...party.members].filter(id => this.online.has(id) && !(party.spec || new Set()).has(id)).map(id => accounts.byId.get(id)).filter(Boolean);
       if (present.length > 4) return client.send("toast", { type: "error", text: "Décharge : 4 joueurs au maximum." });
+      const spectators = [...(party.spec || [])].filter(id => party.members.has(id));
       if (o.inf) {
         if(o.ultimate) {
           const ultimate=DCH.roster(o.ultimate,!!o.city);
           if(!ultimate || !DCH.ultimateUnlocked(me) || present.some(a=>!DCH.ultimateUnlocked(a))) return client.send("toast",{type:"error",text:"Chaque joueur doit finir Cauchemar et Extra 5. Sélectionne au moins un zombie."});
-          return client.send("dch:go",{inf:true,ultimate,city:!!o.city});
+          return client.send("dch:go",{inf:true,ultimate,city:!!o.city,spectators});
         }
-        if(o.city)return client.send("dch:go",{inf:true,city:true});
+        if(o.city)return client.send("dch:go",{inf:true,city:true,spectators});
         if (o.extra && present.some(a => !DCH.extraDone(a, 3))) return client.send("toast", {type:"error",text:"Chaque joueur doit terminer le niveau 3 en Extra."});
         const locked = present.filter(a => !DCH.infUnlocked(a));
         if (locked.length) return client.send("toast", { type: "error", text: `Mode Infini impossible : ${locked.map(a => a.name).join(", ")} n'${locked.length > 1 ? "ont" : "a"} pas terminé le niveau ${DCH.INF_UNLOCK}.` });
-        return client.send("dch:go", { inf: true, extra: !!o.extra });
+        return client.send("dch:go", { inf: true, extra: !!o.extra, spectators });
       }
       if (o.mut) { // mutation de la semaine : le chef doit avoir terminé le niveau MUT_UNLOCK
         if (!DCH.mutUnlocked(me)) return client.send("toast", { type: "error", text: `Termine le niveau ${DCH.MUT_UNLOCK} de Décharge pour jouer la mutation de la semaine.` });
-        return client.send("dch:go", { mut: true });
+        return client.send("dch:go", { mut: true, spectators });
       }
       const lvl = Math.max(1, Math.min(DCH.NLEVELS, Number(o.lvl) || 1));
       if (o.extra) { // niveau Extra : le niveau doit être terminé
         if (!DCH.extraUnlocked(me, lvl)) return client.send("toast", { type: "error", text: `Termine le niveau ${lvl} pour débloquer sa version Extra.` });
-        return client.send("dch:go", { lvl, extra: true });
+        return client.send("dch:go", { lvl, extra: true, spectators });
       }
       if (lvl > DCH.levelOfAcc(me)) return client.send("toast", { type: "error", text: `Tu n'as pas encore débloqué le niveau ${lvl}.` });
       for (const a of present) if (a.id !== me.id && DCH.levelOfAcc(a) < lvl) this.notify(a.id, { type: "info", text: `⚠️ Tu es niveau ${DCH.levelOfAcc(a)} et tu vas lancer le niveau ${lvl} de Décharge (une victoire ne débloque que ton niveau suivant).` });
-      client.send("dch:go", { lvl });
+      client.send("dch:go", { lvl, spectators });
     });
     // vote avant une partie en mode (1v1, 2v2, 1v2) : carte (ou « aléatoire ») et, en 1v2, qui joue seul
     this.onMessage("vote:start", (client, o = {}) => {
@@ -419,7 +425,7 @@ class SocialRoom extends Room {
     if (require("../../shared/minuit").OPEN) this.onMessage("bis:invite",(client,roomId)=>{
       const me=client.userData.acc,party=this.parties.get(this.online.get(me.id)?.partyId);
       const r=require("./MinuitRoom").sessions.get(roomId);
-      if(!party||!r||r.sim.phase!=="ready"||r.crew.get(r.owner)?.acc!==me||Date.now()-(client.userData.bisInvitation||0)<5000)return;
+      if(!party||!r||!r.joinable||r.crew.get(r.owner)?.acc!==me||Date.now()-(client.userData.bisInvitation||0)<5000)return;
       client.userData.bisInvitation=Date.now();
       for(const id of party.members){
         const o=this.online.get(id);
@@ -510,6 +516,10 @@ class SocialRoom extends Room {
   leaveParty(accId) {
     const o = this.online.get(accId), party = this.parties.get(o?.partyId);
     if (!party) return;
+    if (party.vote) { // on vote à plusieurs : si un votant s'en va, la partie n'aurait plus tous ses joueurs
+      o?.client.send("vote", null);
+      if (party.vote.players.includes(accId)) { party.vote.timer?.clear(); party.vote = null; this.pushVote(party); for (const id of party.members) if (id !== accId) this.notify(id, { type: "info", text: "Vote annulé : un joueur a quitté le salon." }); }
+    }
     party.members.delete(accId); if (o) o.partyId = null;
     if (!party.members.size) { this.parties.delete(party.id); return; }
     if (party.leader === accId) {
@@ -547,7 +557,7 @@ class SocialRoom extends Room {
     if (!party) return;
     const members = [...party.members].map(id => {
       const a = accounts.byId.get(id), o = this.online.get(id);
-      return { id, name: a?.name, skin: a?.skin || "default", bag: a?.bag || "none", status: o?.status || "offline", leader: id === party.leader, spec: !!party.spec?.has(id), ready: !!party.ready?.has(id), dlvl: DCH.levelOfAcc(a), xinf: DCH.extraDone(a,3), dinf: DCH.infUnlocked(a) };
+      return { id, name: a?.name, skin: a?.skin || "default", bag: a?.bag || "none", pose: a?.pose || "none", status: o?.status || "offline", leader: id === party.leader, spec: !!party.spec?.has(id), ready: !!party.ready?.has(id), dlvl: DCH.levelOfAcc(a), xinf: DCH.extraDone(a,3), dinf: DCH.infUnlocked(a) };
     });
     if (party.ready) for (const id of party.ready) if (!party.members.has(id)) party.ready.delete(id); // membre parti : plus « prêt »
     const msg = { id: party.id, leader: party.leader, privacy: party.privacy, roomId: party.roomId, members, dsel: party.dsel || null };

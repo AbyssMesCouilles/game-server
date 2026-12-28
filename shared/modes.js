@@ -2,7 +2,7 @@
 // Fichier partagé : le serveur applique les règles, le jeu affiche les mêmes chiffres.
 
 /** Escalade d'armes : chaque élimination donne l'arme suivante ; la dernière se joue à la Poêle à frire. */
-const GG = ["pistol", "pistol_sil", "revolver", "derringer", "charge", "autopistol", "deagle", "smg", "smg_sil", "uzi", "pdw", "vector", "dualuzi", "shotgun", "doublebarrel", "sawedoff", "tacshotgun", "autoshotgun", "ar", "carbine", "ak", "burst", "bullpup", "battlerifle", "dmr", "lever", "lmg", "hmg", "minigun", "sniper_tac", "sniper_heavy", "semisniper", "musket", "antimat", "crossbow", "flamethrower", "pulse", "railgun", "grenadelauncher", "rpg", "chicken", "ricochet", "knife", "katana", "pan"];
+const GG = ["pistol", "pistol_sil", "revolver", "derringer", "charge", "autopistol", "deagle", "smg", "smg_sil", "uzi", "pdw", "vector", "dualuzi", "shotgun", "doublebarrel", "sawedoff", "tacshotgun", "autoshotgun", "ar", "carbine", "ak", "burst", "bullpup", "battlerifle", "dmr", "lever", "lmg", "hmg", "minigun", "sniper_tac", "sniper_heavy", "semisniper", "musket", "antimat", "crossbow", "flamethrower", "pulse", "s1_bulles", "railgun", "grenadelauncher", "s1_dragees", "rpg", "chicken", "ricochet", "knife", "katana", "pan"];
 /** Une élimination au corps à corps fait redescendre la victime d'une arme. */
 const GG_HUMILIATE = new Set(["pan", "kick", "fists", "knife", "katana", "machete", "bat", "axe"]);
 

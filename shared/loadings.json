@@ -78,5 +78,26 @@
   "name": "Décharge : la horde",
   "rar": "epic",
   "dch": true
+ },
+ {
+  "id": "s1_ecran1",
+  "name": "Ciel de sucre : l'envol",
+  "rar": "medium",
+  "season": 1,
+  "pass": true
+ },
+ {
+  "id": "s1_ecran2",
+  "name": "Ciel de sucre : bataille gourmande",
+  "rar": "hard",
+  "season": 1,
+  "pass": true
+ },
+ {
+  "id": "s1_ecran3",
+  "name": "Ciel de sucre : l'impératrice",
+  "rar": "epic",
+  "season": 1,
+  "pass": true
  }
 ]

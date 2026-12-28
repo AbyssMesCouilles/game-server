@@ -13,25 +13,26 @@ const DCH = require("../shared/decharge");
 const DAILY = require("./daily");
 const ACH = require("../shared/achievements");
 const MAPCH = require("../shared/mapch");
-const LISTS = { skin: "skins", emote: "emotes", mod: "mods", bag: "bags", coat: "coats", banner: "banners", tag: "tags", loading: "loadings", style: "styles", killfx: "killfx", trail: "trails" };
+const LISTS = { skin: "skins", emote: "emotes", mod: "mods", bag: "bags", coat: "coats", banner: "banners", tag: "tags", loading: "loadings", style: "styles", killfx: "killfx", trail: "trails", pose: "poses" };
 const xpPops = new Map(); // gains d'XP à afficher (par compte), envoyés par la partie toutes les 0,5 s
 let PROG = { skins: [], emotes: [], quests: [] };
 try { PROG = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "shared", "progression.json"), "utf8")); } catch { /* fichier ajouté plus tard */ }
 const BASE_EMOTES = (PROG.emotes || []).filter(e => !e.quest).map(e => e.id);
 const QUEST_EMOTES = new Set((PROG.emotes || []).filter(e => e.quest).map(e => e.id));
-const BOOM = new Set(["rpg", "grenade", "chicken", "explosion", "flamethrower"]);
+const BOOM = new Set(["rpg", "grenade", "chicken", "ducks", "s1_dragees", "explosion", "flamethrower"]);
 
 const initialized = new WeakSet();
 /** Complète un compte avec les champs de progression (comptes créés avant cette mise à jour). */
 function ensure(acc) {
   acc.stats ||= {};
   acc.unlocked ||= { skins: [], emotes: [], mods: [], bags: [], coats: [] };
-  for (const k of ["skins", "emotes", "mods", "bags", "coats", "banners", "tags", "loadings", "styles", "killfx", "trails"]) acc.unlocked[k] ||= [];
+  for (const k of ["skins", "emotes", "mods", "bags", "coats", "banners", "tags", "loadings", "styles", "killfx", "trails", "poses"]) acc.unlocked[k] ||= [];
   acc.killfx ||= "none"; acc.trail ||= "none"; // effet d'élimination et traînée de jetpack équipés
+  acc.pose ||= "none"; // pose de salon équipée
   for (const l of LOADINGS) if (l.free && !acc.unlocked.loadings.includes(l.id)) acc.unlocked.loadings.push(l.id);
   acc.loading ||= "default";
   acc.skills ||= { pts: 0, levels: {}, earned: 0 };
-  acc.pass ||= { s: PASS.SEASON.id, xp: 0, got: 0 }; // got = dernier niveau dont la récompense a été donnée
+  passState(acc);
   acc.weekly ||= { wk: -1, base: {}, done: [] };
   acc.daily ||= { day: -1, ids: [], base: {}, done: [], rr: 0, bonus: false };
   acc.ach ||= {}; acc.achMs ||= []; acc.mapch ||= {}; // succès obtenus (id → date), paliers de points donnés, défis de carte (carte → palier)
@@ -66,22 +67,43 @@ function grant(acc, r) {
   acc.unlocked[list].push(r.id); (acc.unlockedAt ||= {})[list + ":" + r.id] = Date.now();
   return true;
 }
+/** Donne les récompenses des niveaux atteints mais pas encore donnés (saison S, avancement pass). */
+function passRewards(acc, S, pass, news) {
+  const { lvl } = PASS.levelOf(pass.xp), now = S === PASS.SEASON;
+  while (pass.got < lvl) {
+    pass.got++;
+    for (const r of S.rewards) {
+      if (r.lvl !== pass.got) continue;
+      grant(acc, r); if (r.pts) grant(acc, { type: "pts", n: r.pts });
+      news?.push({ type: "pass", lvl: r.lvl, name: now ? `Passe de combat : niveau ${r.lvl} !` : `${S.name} : niveau ${r.lvl} !`, reward: { type: r.type, id: r.id, name: r.name + (r.pts ? ` + ${r.pts} point de compétence` : "") } });
+    }
+  }
+}
+/** Range l'avancement en cours dans acc.passHist (saison → { xp, got, lvl, at }). Une copie moins avancée n'écrase jamais l'archive. */
+function keepPass(acc) {
+  const p = acc.pass, h = acc.passHist[p.s], got = Math.max(p.got | 0, h?.got | 0);
+  if (!h || p.xp >= h.xp) acc.passHist[p.s] = { xp: p.xp, got, lvl: PASS.levelOf(p.xp).lvl, at: Date.now() };
+}
+/** Avancement de la saison en cours. Au changement de saison : les niveaux dus sont donnés, l'ancien passe est archivé et
+ *  le nouveau démarre (ou reprend là où il en était : compte passé par un serveur resté sur l'autre saison). */
+function passState(acc, news) {
+  const S = PASS.SEASON; acc.passHist ||= {};
+  if (acc.pass?.s === S.id) return acc.pass;
+  if (acc.pass) { const old = PASS.byId(acc.pass.s), h = acc.passHist[acc.pass.s]; if (h?.got > acc.pass.got) acc.pass.got = h.got; if (old) passRewards(acc, old, acc.pass, news); keepPass(acc); }
+  const h = acc.passHist[S.id]; // got = dernier niveau dont la récompense a été donnée
+  return acc.pass = { s: S.id, xp: h?.xp || 0, got: h?.got || 0 };
+}
+/** Meilleur niveau atteint, toutes saisons confondues (succès « Fin de saison »). */
+const bestPassLvl = acc => Math.max(PASS.levelOf(passState(acc).xp).lvl, ...Object.values(acc.passHist).map(h => h.lvl | 0));
 /** XP de passe de combat : passe les niveaux et donne leurs récompenses. */
 const repeatXp=new Set(["kill","heal","game","minute","round","barrel","zkill","zwave","ffaWin","contract","damage"]);
 function addXp(acc, n, why, news) {
   n = Math.round(n*(repeatXp.has(why) ? .3 : 1)); if (!(n > 0)) return;
-  if (acc.pass.s !== PASS.SEASON.id) acc.pass = { s: PASS.SEASON.id, xp: 0, got: 0 }; // nouvelle saison
-  acc.pass.xp += n;
+  passState(acc, news).xp += n;
   const pops = xpPops.get(acc.id) || []; const last = pops[pops.length - 1];
   if (last && last.why === why) last.n += n; else pops.push({ n, why }); if (pops.length > 8) pops.shift(); xpPops.set(acc.id, pops);
-  const { lvl } = PASS.levelOf(acc.pass.xp);
-  while (acc.pass.got < lvl) {
-    acc.pass.got++;
-    for (const r of PASS.REWARDS.filter(x => x.lvl === acc.pass.got)) {
-      grant(acc, r); if (r.pts) grant(acc, { type: "pts", n: r.pts });
-      news.push({ type: "pass", lvl: acc.pass.got, name: `Passe de combat : niveau ${acc.pass.got} !`, reward: { type: r.type, id: r.id, name: r.name + (r.pts ? ` + ${r.pts} point de compétence` : "") } });
-    }
-  }
+  passRewards(acc, PASS.SEASON, acc.pass, news);
+  keepPass(acc); // copie à jour : un serveur pas encore passé à cette saison ne peut pas l'effacer
 }
 const takeXpPops = acc => { const l = xpPops.get(acc.id); if (!l || !l.length) return null; xpPops.delete(acc.id); return l; };
 
@@ -246,7 +268,7 @@ function checkAch(acc, list, news) {
   for (const a of list) {
     if (acc.ach[a.id]) continue;
     let v; // valeurs calculées (objets possédés, niveau du passe…) seulement si ce succès en a besoin
-    if (ACH.DERIVED.has(a.stat)) { D ||= ACH.derived({ stats: acc.stats, unlocked: acc.unlocked, quests: acc.quests, passLvl: PASS.levelOf(acc.pass.s === PASS.SEASON.id ? acc.pass.xp : 0).lvl, mapch: acc.mapch }); v = D[a.stat]; } else v = statOf(acc, a.stat);
+    if (ACH.DERIVED.has(a.stat)) { D ||= ACH.derived({ stats: acc.stats, unlocked: acc.unlocked, quests: acc.quests, passLvl: bestPassLvl(acc), mapch: acc.mapch }); v = D[a.stat]; } else v = statOf(acc, a.stat);
     if (v < a.n) continue;
     const T = ACH.TIERS[a.tier]; acc.ach[a.id] = Date.now(); got = true;
     news.push({ type: "ach", id: a.id, name: a.name, tier: a.tier, icon: a.icon, pts: T.pts, reward: { type: "xp", n: T.xp, name: `${T.xp} XP` } });
@@ -259,10 +281,12 @@ function checkAch(acc, list, news) {
     news.push({ type: "quest", id: "ach_ms_" + m.pts, name: `${m.pts} points de succès`, reward: m.reward });
   }
 }
+/** Saison ouverte en ce moment (null entre deux saisons) : ses quêtes et ses objets sont disponibles. */
+const liveSeason = () => { const { id } = PASS.SEASON; return PASS.isLive(id) ? id : null; };
 /** Jour en cours (minuit, heure de Paris) : les 3 quêtes et le point de départ de chaque compteur. */
 function dailyState(acc) {
   const { day, nextMidnight } = require("./shop").parisDay();
-  if (acc.daily.day !== day) acc.daily = { day, ids: DAILY.questsOf(day).map(q => q.id), base: {}, done: [], rr: 0, bonus: false };
+  if (acc.daily.day !== day) acc.daily = { day, ids: DAILY.questsOf(day, liveSeason()).map(q => q.id), base: {}, done: [], rr: 0, bonus: false };
   const quests = acc.daily.ids.map(id => DAILY.BY_ID.get(id)).filter(Boolean);
   for (const q of quests) if (acc.daily.base[q.id] == null) acc.daily.base[q.id] = statOf(acc, q.stat);
   return { day, ends: nextMidnight, quests };
@@ -329,7 +353,7 @@ function weekNow() { const { day, off } = require("./shop").parisDay(); const wk
 let currentWeek;
 function weekState(acc) {
   const { wk, ends } = weekNow();
-  if (currentWeek?.wk !== wk) currentWeek = { wk, quests: WEEKLY.questsOf(wk) };
+  const season = liveSeason(); if (currentWeek?.wk !== wk || currentWeek.season !== season) currentWeek = { wk, season, quests: WEEKLY.questsOf(wk, season) };
   const quests = currentWeek.quests;
   if (acc.weekly.wk !== wk) acc.weekly = { wk, base: {}, done: [] };
   for (const q of quests) if (acc.weekly.base[q.id] == null) acc.weekly.base[q.id] = statOf(acc, q.stat);
@@ -339,7 +363,12 @@ function weeklyView(acc) {
   ensure(acc); const W = weekState(acc);
   return { wk: W.wk, ends: W.ends, quests: W.quests.map(q => ({ id: q.id, tier: q.tier, name: q.name, desc: q.desc, n: q.n, pts: q.pts, xp: PASS.XP.weekly[q.tier], have: Math.max(0, Math.min(q.n, statOf(acc, q.stat) - acc.weekly.base[q.id])), done: acc.weekly.done.includes(q.id) })) };
 }
-function passView(acc) { ensure(acc); const L = PASS.levelOf(acc.pass.s === PASS.SEASON.id ? acc.pass.xp : 0); return { season: PASS.SEASON.id, xp: acc.pass.xp, ...L }; }
+/** best : meilleur niveau toutes saisons ; hist : saisons passées, de la plus récente à la plus ancienne. */
+function passView(acc) {
+  ensure(acc); const L = PASS.levelOf(acc.pass.xp), hist = [];
+  for (const S of PASS.SEASONS) { const h = acc.passHist[S.id]; if (h && S.id < acc.pass.s) hist.unshift({ s: S.id, name: S.name, title: S.title, xp: h.xp, lvl: h.lvl }); }
+  return { season: acc.pass.s, xp: acc.pass.xp, ...L, best: bestPassLvl(acc), hist };
+}
 function skillsView(acc) { ensure(acc); return { pts: acc.skills.pts, levels: acc.skills.levels, earned: acc.skills.earned }; }
 /** Arbre de compétences : ajoute un rang (null si ok, sinon le message d'erreur). */
 function raiseSkill(acc, id) {
@@ -354,7 +383,7 @@ function publicData(acc) {
   ensure(acc);
   return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", coins: acc.coins || 0, contracts: require("./shop").contractView(acc), unlockedAt: acc.unlockedAt || {}, emoteSet: acc.emoteSet || null, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "",
     loading: acc.loading || "default", emotePicks: acc.emotePicks || 0, pass: passView(acc), weekly: weeklyView(acc), skills: skillsView(acc), decharge: acc.decharge || { done: 0, best: {}, infWave: 0 }, dchMut: mutView(acc),
-    minuit: acc.minuit || {}, daily: dailyView(acc), ach: acc.ach, achMs: acc.achMs, mapch: acc.mapch, killfx: acc.killfx || "none", trail: acc.trail || "none" };
+    minuit: acc.minuit || {}, daily: dailyView(acc), ach: acc.ach, achMs: acc.achMs, mapch: acc.mapch, killfx: acc.killfx || "none", trail: acc.trail || "none", pose: acc.pose || "none" };
 }
 
 /** Mutation de la semaine : laquelle, jusqu'à quand, déjà gagnée dans cette rotation ? */

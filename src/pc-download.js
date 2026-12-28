@@ -10,7 +10,7 @@ function generate(){
   const files = {},seen=new Set();
   for(const [pack,chunks] of Object.entries(layout))
     files[pack]=chunks.map(f=>["build/"+f,"build/pc/"+f]);
-  for(const file of ["index.html","css/style.css","build/webgpu.js","favicon.ico"])files.base.push([file,file]);
+  for(const file of ["index.html","css/style.css","css/minuit.css","build/webgpu.js","favicon.ico"])files.base.push([file,file]);
   for(const url of Object.keys(require("../public/build/manifest.json").assets).sort()){
     if(url.startsWith("/audio/morne/"))continue;
     const id=/^\/(?:data|img)\/maps\/(?:apocalypse|decharge)[.@]/.test(url)?"decharge":"base";

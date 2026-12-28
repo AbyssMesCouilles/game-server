@@ -58,6 +58,29 @@ export function dressSky(skyScene, sky, theme, rand){
   skyScene.add(mesh);geo.dispose();
 }
 
+// Dessine un ciel dans sa cubemap avec anticrénelage : chaque face passe par une image à plat (4 échantillons, deux fois
+// plus fine jusqu'à 1024) puis est réduite. Sans cela, le bord des nuages montait en escalier. Tout est rendu ensuite.
+export function softCube(renderer,scene,cubeCam){
+  const cube=cubeCam.renderTarget,size=Math.max(cube.width,Math.min(1024,cube.width*2));
+  const flat=new T.WebGLRenderTarget(size,size,{samples:4,type:T.HalfFloatType});
+  const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{face:{value:flat.texture}},
+    vertexShader:"varying vec2 at;void main(){at=uv;gl_Position=vec4(position.xy,0.,1.);}",
+    fragmentShader:"uniform sampler2D face;varying vec2 at;void main(){gl_FragColor=vec4(texture2D(face,at).rgb,1.);}"}));
+  quad.frustumCulled=false;
+  const view=new T.Camera(),old=renderer.getRenderTarget(),side=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel();
+  if(cubeCam.coordinateSystem!==renderer.coordinateSystem){cubeCam.coordinateSystem=renderer.coordinateSystem;cubeCam.updateCoordinateSystem()}
+  cubeCam.updateMatrixWorld();
+  try{
+    for(let i=0;i<6;i++){
+      renderer.setRenderTarget(flat);renderer.render(scene,cubeCam.children[i]);
+      renderer.setRenderTarget(cube,i);renderer.render(quad,view);
+    }
+  }finally{
+    renderer.setRenderTarget(old,side,level);
+    flat.dispose();quad.geometry.dispose();quad.material.dispose();
+  }
+}
+
 // Émail des terminaux et des thermes. Les bords sont peints une fois dans
 // la texture partagée. Les reflets chauds viennent des couleurs des sommets.
 export function porcelain(g,w,h){

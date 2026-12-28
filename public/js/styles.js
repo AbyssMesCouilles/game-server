@@ -35,7 +35,7 @@ export class StyleLocker {
     const base = baseSkinId(id), st = SKIN_STYLES.find(s => s.id === skinStyleOf(id)), me = this.h.me(), name = skinFullName(base);
     if (!st) { const q = this.h.quest(base); return q ? { text: `Quête « ${q.name} » : ${q.desc}`, k: q.k } : { text: "Boutique, passe de combat ou quête", k: 0 }; }
     if (!(me?.unlocked?.skins || []).includes(base)) return { text: `Débloque d'abord ${name}`, k: 0 };
-    if (st.pass) return { text: `Passe de combat, niveau ${st.pass}`, k: 0 };
+    if (st.pass) return { text: `Passe de la Saison 0 (terminée), niveau ${st.pass}`, k: 0 };
     const have = Math.min(st.kills, me?.stats?.skinKills?.[base] || 0);
     return { text: `${have} / ${st.kills} éliminations avec ${name}`, short: `${have} / ${st.kills} éliminations`, k: have / st.kills };
   }

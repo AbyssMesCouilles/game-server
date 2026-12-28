@@ -56,7 +56,7 @@ function district(id,name,desc,H,tint){
    const count=Math.ceil(rise/.25),step=len/count;
    for(let k=0;k<count;k++){
      const a=(k+.5)*step,height=(k+1)*rise/count;
-     solid(x+dx*a,y,z+dz*a,dx?step:width,height,dz?step:width,color,"stairs","concrete",false);
+     solid(x+dx*a,y,z+dz*a,dx?step:width,height,dz?step:width,color,"porcelain","concrete",false);
      if(!k||!(k%4)||k===count-1)art(x+dx*(a-step*.36),y+height,z+dz*(a-step*.36),dx?.063:width,.012,dz?.063:width,honey);
    }
    for(const s of both)beam([x+dz*s*(width*.5-.06),y+.12,z+dx*s*(width*.5-.06)],
@@ -74,14 +74,18 @@ function district(id,name,desc,H,tint){
    art(x,y+h-.066,z,yaw?.17:w,.08,yaw?w:.17,honey);
  }
  function tree(x,z,y,size=1,pink=false){
-   solid(x,y,z,size*.51,3.3*size,size*.51,"967451","bark","wood",false);
-   cyl(x,y,z,size*.54,.38*size,bronze,size*.4,8);
+   // La couronne commence à trois mètres : ni le joueur ni sa caméra, qui le suit de dos, ne passent dans le feuillage.
+   const low=Math.max(4.35*size,3.05+1.23*size);
+   solid(x,y,z,size*.42,low,size*.42,"a67c5b","paint","wood",false);
+   cyl(x,y,z,size*.46,.26*size,"c99a72",size*.3,10);
    for(let i=0;i<5;i++){
-     const a=i*tau/5+x*.5,b=3.47+.73*C(a*2+z),t=x+C(a)*1.06*size,v=z+S(a)*1.06*size;
-     beam([x,y+1.52*size,z],[t,y+b*size,v],.168*size,oak);
-     orb(t,y+b*size,v,1.49*size,1.23*size,1.34*size,pink?[blush,"ff93bc","ffe2ed"][i%3]:[moss,leaf,"84c994"][i%3],"leaves",a);
+     const a=i*tau/5+x*.5,b=low+.31*size*(1+C(a*2+z)),t=x+C(a)*1.06*size,v=z+S(a)*1.06*size;
+     beam([x,y+low-1.6*size,z],[t,y+b,v],.168*size,oak);
+     orb(t,y+b,v,1.49*size,1.23*size,1.34*size,pink?[blush,"ff93bc","ffe2ed"][i%3]:["5fa889",leaf,"84c994"][i%3],"leaves",a);
+     m.decor.at(-1).detail=2;
    }
-   orb(x,y+4.59*size,z,1.79*size,1.55*size,1.72*size,pink?"ffcadf":"98d687","leaves");
+   orb(x,y+low+1.12*size,z,1.79*size,1.55*size,1.72*size,pink?"ffcadf":"98d687","leaves");
+   m.decor.at(-1).detail=2;
  }
  function planter(x,z,y,w,d,rose=false,h=1.12){
    solid(x,y,z,w,h,d,rose?"f2c3b9":"e5dac2","porcelain");
@@ -99,6 +103,8 @@ function district(id,name,desc,H,tint){
  function edge(c){
    for(let j=0;j<4;j++){
      const a=j*PI/2,p=H+.22;
+     // Limite invisible au-dessus de l'enceinte : personne ne sort par un toit ou une terrasse haute. Les balles passent.
+     m.boxes.push(raw(S(a)*(H+.32),0,C(a)*(H+.32),Math.abs(C(a))*2*H+.64,40,Math.abs(S(a))*2*H+.64,pearl,"porcelain",{mat:"concrete",climbable:false,pass:true,hidden:true}));
      for(let y of [.33,1.96,2.38])art(S(a)*p,y,C(a)*p,H*2,.13,.66,y===1.96?honey:c,"paint",a);
      for(let k=-H+4;k<H;k+=8){
        const x=C(a)*k+S(a)*H,z=C(a)*H-S(a)*k;
@@ -106,16 +112,79 @@ function district(id,name,desc,H,tint){
      }
    }
  }
+ // ---- Mobilier de couvert, commun aux trois quartiers ----
+ // Chariot à bagages : caisse pleine à hauteur de poitrine, ridelles et roues.
+ function cart(x,z,along,color,y=0){
+   const at=(a,b)=>along?[x+b,z+a]:[x+a,z+b],box=(f,a,h,b,w,t,d,...o)=>{const [X,Z]=at(a,b);f(X,y+h,Z,along?d:w,t,along?w:d,...o)};
+   box(solid,0,0,0,3.3,1.32,1.75,color,"paint","metal");
+   box(art,0,1.32,0,3.42,.09,1.87,honey);box(art,0,.28,0,3.36,.1,1.81,pearl);
+   for(const [a,c,h] of [[-1.02,blush,.52],[.02,foam,.7],[1.03,milk,.44]])box(art,a,1.4,.05*a,.92,h,1.24,c);
+   for(const a of both)for(const b of both){const [X,Z]=at(a*1.1,b*.86);m.decor.push({type:"cyl",x:X,y:y+.24,z:Z,r:.24,len:.17,axis:along?"x":"z",seg:12,look:"rubber",color:"27323d"})}
+   box(art,1.95,.2,0,.7,.09,.13,navy);
+ }
+ // Nacelle amarrée : on se cache derrière le panier, le ballon reste haut.
+ function balloon(x,z,y,c,c2,k=1){
+   solid(x,y,z,2.1,1.16,2.1,"d9a878","paint","wood");
+   art(x,y+1.14,z,2.24,.13,2.24,c);
+   for(const s of both)for(const t of both){
+     beam([x+s*.95,y+1.2,z+t*.95],[x+s*1.28*k,y+4.9*k,z+t*1.28*k],.055,navy);
+     cyl(x+s*1.12,y+.38,z+t*1.12,.2,.52,c2,.2,8);
+   }
+   cyl(x,y+4.72*k,z,1.18*k,1.72*k,c,2.42*k,16);
+   orb(x,y+8.1*k,z,3.05*k,3.15*k,3.05*k,milk);m.decor.at(-1).detail=3;
+   ring(x,y+7.86*k,z,3.03*k,.12,.52*k,c,24);
+   ring(x,y+6.44*k,z,2.46*k,.12,.16*k,honey,20);
+   for(let i=0;i<8;i++){const a=tau*i/8;let p=null;for(let j=0;j<=6;j++){const b=-.28+j*.3,q=[x+3.08*k*C(b)*C(a),y+(8.1+3.18*S(b))*k,z+3.08*k*C(b)*S(a)];if(p)beam(p,q,.2*k,i%2?c:c2);p=q}}
+   cyl(x,y+11.15*k,z,.5*k,.22*k,honey,.3*k,10);
+ }
+ // Avion de voltige posé sur la piste, hélice au repos. Fuselage et ailes servent d'abri.
+ function plane(x,z,t,c){
+   solid(x,.42,z,1.5,1.3,6.2,c,"paint","metal");
+   art(x,1.72,z+t*.3,1.18,.4,1.9,"b9edf5");art(x,1.72,z-t*1.5,1.02,.24,1.7,c);
+   for(const [y,w] of [[.62,8.6],[2.34,8.2]]){art(x,y,z+t*1.1,w,.13,1.5,y<1?honey:milk);art(x,y+.13,z+t*1.1,w-.5,.02,.5,c)}
+   for(const s of both){beam([x+s*3.2,.7,z+t*.7],[x+s*3.2,2.4,z+t*.7],.08,navy);beam([x+s*3.2,.7,z+t*1.6],[x+s*3.2,2.4,z+t*1.6],.08,navy);beam([x+s*.6,1.6,z+t*1.1],[x+s*.9,2.4,z+t*1.1],.08,navy);
+     m.decor.push({type:"cyl",x:x+s*.92,y:.36,z:z+t*1.7,r:.36,len:.2,axis:"x",seg:14,look:"rubber",color:"27323d"})}
+   m.boxes.push(raw(x,.42,z+t*1.1,8.4,.52,1.4,c,"paint",{mat:"metal",climbable:true,hidden:true}));
+   orb(x,1.08,z+t*3.2,.68,.66,.62,pearl);orb(x,1.08,z+t*3.8,.2,.2,.24,honey);
+   art(x,.98,z+t*3.62,2.7,.2,.06,navy,"paint",0,.5);
+   art(x,1.3,z-t*2.9,2.9,.1,.9,honey);art(x,1.36,z-t*2.95,.12,1.24,.96,c);
+ }
+ // Comptoir à auvent : trois côtés pleins, un quatrième pour entrer.
+ function kiosk(x,z,y,face,c,text){
+   const [u,v]=[Math.round(S(face)),Math.round(C(face))],at=(a,b)=>[x+a*v+b*u,z-a*u+b*v],box=(f,a,h,b,w,t,d,...o)=>{const [X,Z]=at(a,b);f(X,y+h,Z,u?d:w,t,u?w:d,...o)};
+   box(solid,0,0,1.7,4.6,1.14,.6,c);box(art,0,1.14,1.72,4.8,.1,.84,pearl);
+   for(const s of both){box(solid,s*2.15,0,.2,.34,2.95,2.5,pearl);box(art,s*2.15,2.7,.2,.42,.13,2.6,honey)}
+   box(solid,0,2.95,.35,5.2,.24,3.9,c);box(art,0,3.19,.35,4.9,.12,3.6,pearl);
+   for(let i=-2;i<=2;i++)box(art,i*1.02,2.6,2.36,.98,.38,.09,i%2?milk:c);
+   if(text){const [X,Z]=at(0,2.42);mark(text,X,y+3.02,Z,3.6,.68,c,face)}
+ }
+ // Lanterneau de toiture, ou banc de lumière : abri bas en verre dépoli peint.
+ function skylight(x,z,y,w,d,c){
+   solid(x,y,z,w,1.18,d,pearl);
+   art(x,y+1.18,z,w+.18,.12,d+.18,c);art(x,y+1.3,z,w-.5,.16,d-.5,"c9f3fb");
+   for(const s of both)art(x+(w>d?s*w*.25:0),y+1.46,z+(w>d?0:s*d*.25),w>d?.1:w-.4,.05,w>d?d-.4:.1,honey);
+ }
+ // Banc double dossier.
+ function bench(x,z,y,along,c,w=3.4){
+   const b=(f,o,h,a,t,e,...q)=>f(x+(along?o:0),y+h,z+(along?0:o),along?e:a,t,along?a:e,...q);
+   b(solid,0,0,w,.5,1.5,"e0b98c","paint","wood");b(solid,0,.5,w,.72,.2,c,"paint","wood");
+   for(const s of both)b(art,s*.42,.5,w-.1,.07,.58,pearl);
+ }
+ // Parasol sur pied, à deux mètres et demi du sol.
+ function parasol(x,z,y,c){
+   solid(x,y,z,.26,2.72,.26,"c08a58","paint","wood",false);cyl(x,y,z,.62,.22,pearl,.5,12);
+   cyl(x,y+2.66,z,2.5,.86,c,.18,16);cyl(x,y+2.6,z,2.56,.1,pearl,2.52,16);orb(x,y+3.6,z,.17,.17,.17,honey);
+ }
  function done(){
    m.pickupCount=Math.min(52,Math.ceil(m.spots.length*.62));
    return JSON.parse(JSON.stringify(m,(_,v)=>typeof v==="number"?round(v):v));
  }
- return {m,solid,art,orb,cyl,mark,spawn,loot,ladder,prop,crate,drum,road,beam,ring,arc,stairs,pillar,pane,tree,planter,edge,done};
+ return {m,solid,art,orb,cyl,mark,spawn,loot,ladder,prop,crate,drum,road,beam,ring,arc,stairs,pillar,pane,tree,planter,edge,cart,balloon,kiosk,skylight,bench,parasol,plane,done};
 }
 
 function aeropostale(){
  const d=district("aeropostale","Aéropostale","Deux terminaux de dirigeables, ponts d’embarquement et tour de fret",68,"e3e8e4");
- const {m,solid,art,orb,cyl,mark,spawn,loot,ladder,prop,crate,drum,road,beam,ring,arc,stairs,pillar,pane,tree,planter,edge}=d;
+ const {m,solid,art,orb,cyl,mark,spawn,loot,ladder,prop,crate,drum,road,beam,ring,arc,stairs,pillar,pane,tree,planter,edge,cart,balloon,kiosk,skylight,bench,parasol,plane}=d;
  edge(teal);
  // La coque ovale est nervurée à sa surface, la nacelle suspendue aux
  // deux ceintures. Câbles d'amarrage sur les bittes du toit des terminaux.
@@ -228,7 +297,8 @@ function aeropostale(){
      // Arches logistiques et fret à côté de chaque piste.
      for(let k=0;k<3;k++){
        const x=u*(12+k*9),z=s*(39+k%2*7);
-       solid(x,0,z,6.8,2.29,3.15,k===1?c:"f0b270","metalSheet","metal");
+       solid(x,0,z,6.8,2.29,3.15,k===1?c:"ffd98a","paint","metal");
+       for(let n=-7;n<=7;n++)if(Math.abs(n)!==5)art(x+n*.45,.12,z,.13,2.05,3.24,k===1?(c===candy?"d4527f":"1f7f92"):"f3c266");
        for(const n of both){
          art(x+n*2.21,0,z,.17,2.42,3.34,navy);
          art(x+n*2.21,2.29,z,.19,.14,3.42,navy);
@@ -237,11 +307,28 @@ function aeropostale(){
      }
      for(let i=0;i<3;i++)tree(u*61,s*(12+i*19),0,1.07,i%2===0);
      spawn(u*43,s*51);spawn(u*19,s*55);spawn(u*8,s*28);
-     spawn(u*26,s*22);spawn(u*36,s*13,5);loot(u*18,s*30);
+     spawn(u*26,s*22);spawn(u*36,s*13,5);loot(u*24.6,s*30);
      drum(u*11,s*8);drum(u*20,s*47);
      prop("chair",u*37,s*19);
    }
    for(let k=-2;k<=2;k++)planter(k*11,s*59,0,6.2,2.3,k%2===0);
+   // Aires de décollage : une montgolfière, un convoi à bagages et un comptoir par angle.
+   for(const t of both){
+     balloon(s*49,t*39,0,t<0?c:honey,t<0?honey:blush);
+     art(s*49,.005,t*39,8.6,.012,8.6,t<0?"f7c9d9":"c9efe9");art(s*49,.011,t*39,7.6,.012,7.6,"f3efe4");
+     for(let k=0;k<3;k++)cart(s*(36.5+k*4.3),t*57.6,false,[candy,teal,honey][k]);
+     kiosk(s*53,t*50,0,t>0?PI:0,t<0?candy:teal,t<0?"BILLETS":"BAGAGES");
+     bench(s*36,t*47.5,0,false,t<0?teal:candy);bench(s*36.8,t*36,0,true,honey);
+     planter(s*54.2,t*33,0,2,5,true);planter(s*58.4,t*60,0,4.6,1.7,true);planter(s*43,t*33,0,5.6,1.7,false,1.3);
+     plane(s*19,t*26.5,t,t<0?c:honey);if(s>0)cart(0,t*47.5,false,t<0?teal:candy);
+     cart(s*27.5,t*23.5,true,t<0?teal:candy);cart(s*28.2,t*2.4,true,honey);
+     bench(s*50,t*10,0,true,c);bench(s*37.5,t*2.6,0,true,c);
+     // Mezzanine et toiture : bancs d'attente, lanterneaux et coffres techniques.
+     planter(X+1.6,t*13.4,5,3.4,1.2,true,1);bench(X+s*7,t*14,5,true,c,3);
+     skylight(X-6.4,t*18.5,10,5.6,2.6,c);skylight(X+6.4,t*18.5,10,5.6,2.6,c);
+     skylight(X-6.4,t*7,10,2.6,5.6,honey);skylight(X+6.4,t*7,10,2.6,5.6,honey);
+     skylight(X,t*12.6,10,4.6,2.6,c);
+   }
    m.npcRoutes.push([[s*58,-42],[s*58,42],[s*56.8,42],[s*56.8,-42]]);
  }
  // Tour de tri. À l'intérieur, accès au toit depuis le sol par les deux
@@ -261,18 +348,19 @@ function aeropostale(){
    ladder(s*6.56,0,10.6,s,0,5);
    spawn(s*12,0);loot(0,s*8,5);
  }
- solid(0,0,0,4,2.38,4,"8ccfcd","metalSheet","metal");
- cyl(0,10.6,0,2.39,.45,navy);
- cyl(0,11.05,0,1.03,2.81,pearl,.56);
+ solid(0,0,0,4,2.38,4,"8ccfcd","porcelain","metal");
+ solid(0,10.6,0,3,1.1,3,navy,"paint","metal");art(0,11.7,0,3.16,.12,3.16,honey);
+ cyl(0,11.8,0,1.03,2.06,pearl,.56);
+ for(const s of both){skylight(s*3.9,s*3.7,10.6,3.2,1.5,candy);bench(s*2.7,0,5,true,s<0?candy:teal,3)}
  orb(0,14.5,0,1.42,1.42,1.42,honey);
- ring(0,10.605,0,4.22,.23,.017,honey);
- loot(-3,0,10.6);loot(2,0,5);prop("breadstick",2,3,5);
+ ring(0,10.605,0,2.9,.2,.017,honey);
+ loot(-3.6,0,10.6);loot(0,1.4,5);prop("breadstick",2,4,5);
  return d.done();
 }
 
 function roseraie(){
  const d=district("roseraie","Roseraie de cristal","Verrière botanique, kiosques, promenades fleuries et galeries suspendues",60,"e8e3ce");
- const {m,solid,art,orb,cyl,mark,spawn,loot,ladder,prop,crate,drum,road,beam,ring,arc,stairs,pillar,pane,tree,planter,edge}=d;
+ const {m,solid,art,orb,cyl,mark,spawn,loot,ladder,prop,crate,drum,road,beam,ring,arc,stairs,pillar,pane,tree,planter,edge,cart,balloon,kiosk,skylight,bench,parasol,plane}=d;
  edge(moss);
  // Les douves fleuries entourent un jardin d'hiver. Axes cardinaux
  // traversants au sol, coursives en hauteur et bosquets denses dans les angles.
@@ -281,7 +369,7 @@ function roseraie(){
    const A=(a,b,y,w,h,e,col,look)=>art(u*a-v*b,y,v*a+u*b,j%2?e:w,h,j%2?w:e,col,look);
    const B=(a,b,y,w,h,e,col,look)=>solid(u*a-v*b,y,v*a+u*b,j%2?e:w,h,j%2?w:e,col,look);
    const P=(a,b,w,e,h=1.11)=>planter(...at(a,b),0,j%2?e:w,j%2?w:e,true,h);
-   const c=j%2?teal:berry;
+   const c=j%2?teal:"d9507f";
    A(39.5,0,.014,38,8e-3,6.5,"e8bfa1");
    for(const side of both){
      // Verrières entre les portes, avec baies cassables.
@@ -308,7 +396,7 @@ function roseraie(){
          orb(X+.33*u,1.35+l*.82,Z+.33*v,.39,.36,.38,l%2?blush:candy);
        }
      }
-     B(14.7,side*9,0,2.31,.67,6.8,"dbb485","wood");
+     B(14.7,side*9,0,2.31,.67,6.8,"d8a97a","paint","wood");
      A(15.65,side*9,.66,.28,.51,6.8,oak);
      A(38,side*3.08,.028,40,.016,.18,pearl);
      P(28.5,side*5.8,11,1.8,1.4);
@@ -367,7 +455,7 @@ function roseraie(){
    }
    P(48,42,2.7,11);
    spawn(...at(44,45));loot(...at(48,22));
-   m.npcRoutes.push([[...at(9,1)],[...at(49,1)],[...at(49,2)],[...at(9,2)]]);
+   m.npcRoutes.push([[...at(9.6,-1.3)],[...at(49,-1.3)],[...at(49,1.3)],[...at(9.6,1.3)]]);
  }
  // Verrière facettée, dais de roses et bassin central aux trois vasques.
  for(let a=-15;a<=15;a+=5)arc(0,9.07,a,18,6.51,.17,teal,0,12);
@@ -402,7 +490,7 @@ function roseraie(){
 
 function cascades(){
  const d=district("cascades","Cascades célestes","Thermes suspendus, aqueduc, terrasses de baignade et galeries sous les chutes",64,"dce9e1");
- const {m,solid,art,orb,cyl,mark,spawn,loot,ladder,prop,crate,drum,road,beam,ring,arc,stairs,pillar,pane,tree,planter,edge}=d;
+ const {m,solid,art,orb,cyl,mark,spawn,loot,ladder,prop,crate,drum,road,beam,ring,arc,stairs,pillar,pane,tree,planter,edge,cart,balloon,kiosk,skylight,bench,parasol,plane}=d;
  edge(teal);
  // Quatre plateaux espacés de trois mètres. La galerie sous la ville
  // relie la plage basse au fond de la station, sans marche ni cul-de-sac.
@@ -443,6 +531,23 @@ function cascades(){
      spawn(s*10,Z,h+3);
      if(k%2)prop(s===1?"breadstick":"extinguisher",s*39,Z+3,h+3);
    }
+   for(const s of both){
+     // Garde-corps en bout de terrasse et solarium entre les deux escaliers.
+     solid(s*63.6,h+3,z-len/2,.8,1.24,len,"d4e0da");art(s*63.6,h+4.24,z-len/2,.94,.13,len,honey);
+     bench(s*(k%2?45:44.7),z-3.6,h+3,false,k%2?candy:teal);
+     parasol(s*(k%2?48.4:42.2),z-3.8,h+3,k%2?sea:candy);
+     planter(s*33.2,z-8.5,h+3,4.6,1.4,k%2===0,1.2);
+     planter(s*58,z-7.8,h+3,2.6,4.4,true,1.1);
+     if(k%2)planter(s*(k===3?18.6:10.4),z-(k===3?3.4:11.6),h+3,k===3?3.6:1.5,k===3?1.4:4.2,true,1.24);
+     else planter(s*17.4,z-12.4,h+3,3,1.4,true,1.24);
+   }
+   // Allée rose bordée d'or le long de chaque terrasse.
+   for(const s of both){
+     const from=k?2.45:0,X=s*(from+63)/2,w=63-from;
+     road(X,z-9.2,w,1.5,"f3c7cf",h+3);
+     for(const t of both)road(X,z-9.2+t*.86,w,.12,honey,h+3);
+   }
+   if(k)bench(0,z-2,h+3,false,k%2?candy:teal);else planter(0,z-7.6,3,5.2,1.5,true,1.2);
    if(k===0){
      // Voile d'eau traversable, avec passage sec aux deux extrémités.
      art(0,.11,z+.04,7.09,2.87,.09,"99faff","silkFall");
@@ -457,7 +562,7 @@ function cascades(){
    const Z=z-len*.5;
    for(const s of both){
      solid(s*(k%2?3.89:4.5),0,Z,3.69,1.72,2.51,teal);
-     loot(s*2,Z);
+     loot(s*1.1,Z);
    }
  }
  // Puits de remontée de la galerie à la terrasse supérieure.
@@ -490,6 +595,8 @@ function cascades(){
      ladder(X+t*10.24,-50,17.5,t,0,12);
    }
    solid(X,17.03,-50,21,.47,17,pearl,"tile");
+   for(const t of both){skylight(X+t*6,-50+t*3.6,17.5,5,2.4,s<0?sea:candy);bench(X-t*5.6,-50+t*4,17.5,false,honey,3)}
+   planter(s*51,-46,12,2.2,7.4,true,1.34);bench(s*56,-54,12,true,teal);parasol(s*56,-50.6,12,candy);
    solid(X,12,-50,7,1.15,3,sea);
    art(X,13.15,-50,7.3,.09,3.31,pearl);
    mark(s===1?"SOURCE":"LAGON",X,16.12,-41.7,6,.91,teal);
@@ -509,24 +616,39 @@ function cascades(){
    for(const t of both){
      for(let u=0;u<4;u++){
        const X=x+t*13.5,Z=34+u*5.13;
-       solid(X,0,Z,3.5,.46,1.41,"d7b988","wood");
+       solid(X,0,Z,3.5,.46,1.41,"dcb98f","paint","wood");
        art(X,.46,Z,3.62,.18,1.46,u%2?candy:teal);
        art(X+t*1.42,.62,Z,.66,.28,1.34,pearl);
      }
      planter(x+t*9.6,27,0,7.25,2.42,true,1.52);
      planter(x+t*9.6,57,0,7.25,2.42,false);
    }
+   planter(s*36.4,42,0,1.5,5.6,true,1.2);
    for(let u=0;u<3;u++){
      const Z=33+u*9;
-     solid(x,0,Z,.42,3.04,.42,bronze,"wood","wood",false);
+     solid(x,0,Z,.42,3.04,.42,"c08a58","paint","wood",false);
      cyl(x,2.85,Z,3.2,1.14,u%2?candy:sea,.24,12);
      for(let k=0;k<12;k++){
        const a=k*tau/12;
        beam([x,4,Z],[x+3.18*C(a),2.9,Z+3.18*S(a)],.112,pearl,.31);
      }
-     loot(x+s*3,Z);crate(s*54,Z);spawn(s*6,Z);
+     loot(x+s*3,Z);crate(s*54,Z);spawn(s*11.3,Z);
    }
    m.npcRoutes.push([[s*9,23],[s*9,56],[s*10,56],[s*10,23]]);
+ }
+ solid(0,12,-63.6,128,1.24,.8,"d4e0da");art(0,13.24,-63.6,128,.13,.94,honey);
+ // Place basse : fontaine aux conques entre deux comptoirs, abris bas de part et d'autre de l'allée.
+ solid(0,0,42,7.4,.92,7.4,pearl);art(0,.92,42,7.7,.12,7.7,honey);
+ cyl(0,1,42,3.36,.07,"70e5df",3.36,20,"water");
+ solid(0,.92,42,2,3.3,2,teal);
+ for(const [y,q,c] of [[1.75,2.5,pearl],[3,1.75,blush],[4.05,1.05,milk]]){cyl(0,y,42,q*.42,.52,c,q,18);cyl(0,y+.52,42,q,.11,honey,q,18);cyl(0,y+.6,42,q*.9,.05,"8cecea",q*.9,18,"water")}
+ for(let i=0;i<8;i++){const a=i*tau/8;beam([.9*C(a),4.5,42+.9*S(a)],[2.2*C(a),2.4,42+2.2*S(a)],.1,"c6f6f4")}
+ orb(0,5.05,42,.5,.62,.5,honey);
+ for(const s of both){
+   planter(0,42+s*12.2,0,6.4,1.7,true,1.2);
+   bench(s*5.6,42+s*7.4,0,false,s<0?candy:teal);bench(s*-5.6,42+s*7.4,0,false,s<0?teal:candy);
+   kiosk(s*13.4,26.4,0,0,s<0?candy:teal,s<0?"GLACES":"PLONGÉE");
+   cart(s*11.6,58.6,false,s<0?honey:sea);
  }
  // Réservoirs et ornement de la ligne d'horizon.
  for(let n=-3;n<=3;n++){

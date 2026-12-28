@@ -3,7 +3,7 @@
 // +Z = vers l'avant (canon), +Y = vers le haut, +X = côté gauche de l'arme.
 // userData : muzzle (bout du canon), fore (z de la main gauche, armes à deux mains), mag / pump / bolt / payload (pièces animées).
 import * as THREE from "three";
-import { packSurface } from "./surface.js";
+import { packSurface, surfaceMat } from "./surface.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { liquidMaterial, animateLiquid } from "./liquid.js";
 
@@ -20,6 +20,8 @@ function mats() {
     gold: std(0xd9a93a, 0.3, 0.9), rubber: std(0x111111, 0.95, 0), chicken: std(0xf4f0e6, 0.9, 0), comb: std(0xd8282c, 0.7, 0), beak: std(0xf2b33d, 0.6, 0),
     sausage: std(0xb35a3c, 0.55, 0.05), pillow: std(0xf6f2ff, 0.95, 0), lens: std(0x101a2a, 0.1, 0.9), glowRed: std(0xff2020, 0.4, 0, { emissive: 0xff0000, emissiveIntensity: 2 }),
     green: std(0x3c5a3a, 0.8, 0.1),
+    s1Pink: std(0xff9ccd, 0.34, 0.05), s1Turq: std(0x3cc4cb, 0.36, 0.1), s1Mint: std(0xb4efcf, 0.4, 0), s1Cream: std(0xfff3ea, 0.5, 0),
+    s1Soap: std(0xff9fdc, 0.1, 0, { transparent: true, opacity: 0.55, emissive: 0xff7ac8, emissiveIntensity: 0.25 }), s1Film: std(0xa9f1f7, 0.05, 0.1, { transparent: true, opacity: 0.38, depthWrite: false, emissive: 0x7be9f2, emissiveIntensity: 0.35 }),
     blueGlow: std(0x3aa0ff, 0.2, 0.1, { emissive: 0x1a70ff, emissiveIntensity: 0.9, transparent: true, opacity: 0.9 }), glass: std(0xcfe6ff, 0.1, 0.2, { transparent: true, opacity: 0.45 }), glassClear: std(0xeef6ff, 0.04, 0, { transparent: true, opacity: 0.2, depthWrite: false, envMapIntensity: 1.8 }),
     amberGlass: std(0xc8843a, 0.05, 0.05, { transparent: true, opacity: 0.32, depthWrite: false, envMapIntensity: 1.5 }),
     amber: std(0xb8742a, 0.2, 0.1, { transparent: true, opacity: 0.85 }), cork: std(0x9a7a52, 0.9, 0), apple: std(0xc8282c, 0.45, 0.05), leaf: std(0x3a8a3a, 0.7, 0),
@@ -164,6 +166,41 @@ const BUILDERS = {
     part(g,"duck.bill",()=>B(.09,.016,.08),m.red,0,.1,.565);
     for(const side of [-1,1])part(g,"duck.eye",()=>new THREE.SphereGeometry(.012,6,4),m.poly,side*.05,.125,.54);
     return {muzzle:[0,.11,.6],fore:.25};
+  },
+  // Saison 1 : Lance-dragées (bocal de confiserie sur un lanceur rose) et Canon à bulles (anneau à savon doré)
+  s1_dragees(g, m) {
+    part(g, "drg.grip", () => B(0.034, 0.1, 0.046), m.s1Turq, 0, -0.012, 0, -0.22);
+    part(g, "drg.body", () => CY(0.052, 0.34, 14), m.s1Pink, 0, 0.055, 0.08);
+    for (const z of [-0.04, 0.03, 0.1]) part(g, "drg.stripe", () => CY(0.0535, 0.022, 14), m.s1Cream, 0, 0.055, z);
+    part(g, "drg.tube", () => CY(0.04, 0.3, 14), m.s1Turq, 0, 0.055, 0.38);
+    part(g, "drg.bell", () => CY(0.044, 0.07, 16, 0.064), m.s1Pink, 0, 0.055, 0.55);
+    part(g, "drg.ring", () => new THREE.TorusGeometry(0.062, 0.009, 6, 20), m.gold, 0, 0.055, 0.585);
+    part(g, "drg.collar", () => new THREE.CylinderGeometry(0.036, 0.046, 0.035, 14), m.gold, 0, 0.118, 0.1);
+    part(g, "drg.stock", () => B(0.034, 0.075, 0.18), m.s1Cream, 0, 0.025, -0.17);
+    part(g, "drg.pad", () => B(0.04, 0.09, 0.025), m.s1Pink, 0, 0.02, -0.27);
+    part(g, "drg.jar", () => new THREE.SphereGeometry(0.076, 16, 12), m.glassClear, 0, 0.19, 0.1);
+    part(g, "drg.cap", () => new THREE.CylinderGeometry(0.034, 0.04, 0.02, 14), m.gold, 0, 0.265, 0.1);
+    const jar = new THREE.Group(); jar.name = "mag"; jar.position.set(0, 0.19, 0.1); g.add(jar);
+    part(jar, "drg.candies", () => mergeGeometries(Array.from({ length: 16 }, (_, i) => { // toutes les dragées du bocal en un seul dessin
+      const a = i * 2.4, r = 0.046 * (1 - i / 36), geo = new THREE.SphereGeometry(0.019, 7, 5).scale(1, 0.72, 1.25).rotateY(a).translate(Math.cos(a) * r, -0.046 + i * 0.0052, Math.sin(a) * r);
+      packSurface(geo, [m.s1Pink, m.s1Turq, m.s1Mint, m.s1Cream][i % 4]); return geo;
+    }), false), surfaceMat, 0, 0, 0);
+    return { muzzle: [0, 0.055, 0.6], fore: 0.28 };
+  },
+  s1_bulles(g, m) {
+    part(g, "bub.grip", () => B(0.034, 0.1, 0.046), m.s1Pink, 0, -0.012, 0, -0.22);
+    part(g, "bub.body", () => B(0.075, 0.09, 0.28), m.s1Turq, 0, 0.055, 0.06);
+    part(g, "bub.deck", () => B(0.05, 0.02, 0.24), m.s1Cream, 0, 0.108, 0.06);
+    part(g, "bub.neck", () => CY(0.024, 0.2, 12), m.s1Cream, 0, 0.06, 0.29);
+    part(g, "bub.fan", () => CY(0.036, 0.04, 14), m.s1Pink, 0, 0.06, 0.22);
+    part(g, "bub.hoop", () => new THREE.TorusGeometry(0.098, 0.012, 8, 28), m.gold, 0, 0.06, 0.44);
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; part(g, "bub.bead", () => new THREE.SphereGeometry(0.0115, 6, 5), m.s1Pink, Math.cos(a) * 0.112, 0.06 + Math.sin(a) * 0.112, 0.44); }
+    part(g, "bub.arm", () => B(0.012, 0.012, 0.115), m.gold, 0, 0.12, 0.4, -0.78);
+    part(g, "bub.arm", () => B(0.012, 0.012, 0.115), m.gold, 0, 0, 0.4, 0.78);
+    part(g, "bub.film", () => new THREE.SphereGeometry(0.092, 16, 10).scale(1, 1, 0.45), m.s1Film, 0, 0.06, 0.455, 0, "payload");
+    part(g, "bub.tank", () => new THREE.CylinderGeometry(0.044, 0.044, 0.13, 14), m.s1Soap, 0, -0.055, 0.14, 0, "mag");
+    part(g, "bub.stock", () => B(0.034, 0.075, 0.18), m.s1Mint, 0, 0.03, -0.16);
+    return { muzzle: [0, 0.06, 0.5], fore: 0.27 };
   },
   breadstick(g,m){
     return baguette(g,m,5);
@@ -482,7 +519,7 @@ const BUILDERS = {
   vector(g, m) { return gen(g, m, "vc", { body: [0.045, 0.1, 0.3], bodyMat: m.white, barrel: 0.08, mag: [0.028, 0.14, 0.04], stock: 0.2, stockMat: m.poly, twoHand: 0.18 }); },
   bullpup(g, m) { return gen(g, m, "bp", { body: [0.05, 0.09, 0.62], bodyMat: m.olive, bodyZ: 0.05, barrel: 0.14, mag: [0.028, 0.12, 0.05], magZ: -0.14, twoHand: 0.3, scope: true }); },
   battlerifle(g, m) { return gen(g, m, "br", { body: [0.05, 0.07, 0.45], bodyMat: m.tan, barrel: 0.3, mag: [0.03, 0.13, 0.06], stock: 0.28, twoHand: 0.3 }); },
-  carbine(g, m) { return gen(g, m, "cb", { body: [0.042, 0.06, 0.34], bodyMat: m.metal, barrel: 0.55, barrelR: 0.011, mag: [0.026, 0.05, 0.06], stock: 0.34, stockMat: m.wood, foreMat: m.wood, twoHand: 0.34, scope: true, scopeL: 0.3 }); }, // fusil de précision (bois, lunette, canon long)
+  carbine(g, m) { return gen(g, m, "crb", { body: [0.042, 0.06, 0.34], bodyMat: m.metal, barrel: 0.55, barrelR: 0.011, mag: [0.026, 0.05, 0.06], stock: 0.34, stockMat: m.wood, foreMat: m.wood, twoHand: 0.34, scope: true, scopeL: 0.3 }); }, // fusil de précision (bois, lunette, canon long)
   lever(g, m) { return gen(g, m, "lv", { body: [0.04, 0.06, 0.3], bodyMat: m.steel, barrel: 0.55, barrelR: 0.012, stock: 0.32, stockMat: m.wood, foreMat: m.wood, twoHand: 0.32, noMag: true }); },
   autoshotgun(g, m) { const d = gen(g, m, "as", { body: [0.06, 0.09, 0.5], bodyMat: m.poly, barrel: 0.3, barrelR: 0.022, noMag: true, stock: 0.26, twoHand: 0.32 }); part(g, "as.drum", () => CY(0.075, 0.07, 16).rotateY(Math.PI / 2), m.metal, 0, -0.04, 0.1, 0, "mag"); return d; }, // chargeur tambour
   sawedoff(g, m) { part(g, "so.grip", () => B(0.035, 0.1, 0.05), m.wood, 0, -0.02, -0.01, -0.5); part(g, "so.b1", () => CY(0.018, 0.3, 10), m.steel, 0.018, 0.05, 0.17); part(g, "so.b2", () => CY(0.018, 0.3, 10), m.steel, -0.018, 0.05, 0.17); return { muzzle: [0, 0.05, 0.33], top: [0, 0.075, 0.1] }; },
@@ -541,7 +578,7 @@ const BUILDERS = {
     return { muzzle: [0, 0.05, 0.73], fore: 0.3, top: [0, 0.12, 0.1], under: [0, -0.02, 0.3] };
   },
   smoke(g, m) { part(g, "sm.can", () => CY(0.035, 0.12, 10).rotateX(Math.PI / 2), m.smokeCan, 0, 0, 0); part(g, "sm.top", () => CY(0.037, 0.02, 10).rotateX(Math.PI / 2), m.green, 0, 0.06, 0); return { muzzle: [0, 0, 0.04] }; },
-  shock(g, m) { part(g, "sk.ball", () => new THREE.SphereGeometry(0.04, 12, 10), m.shockBlue, 0, 0, 0); part(g, "sk.lever", () => B(0.01, 0.05, 0.012), m.steel, 0, 0.035, -0.02); return { muzzle: [0, 0, 0.04] }; },
+  shock(g, m) { part(g, "shk.ball", () => new THREE.SphereGeometry(0.04, 12, 10), m.shockBlue, 0, 0, 0); part(g, "sk.lever", () => B(0.01, 0.05, 0.012), m.steel, 0, 0.035, -0.02); return { muzzle: [0, 0, 0.04] }; },
   shield_small(g, m) {
     part(g, "ss.flask", () => new THREE.SphereGeometry(0.047, 18, 14), m.glassClear, 0, 0, 0);
     liquid(g, "ss.liq", () => new THREE.SphereGeometry(0.043, 22, 16), SHIELD_LIQ, -0.03, 0.022);
@@ -768,6 +805,121 @@ const PAINT = {
   tiger: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.fillStyle = c[1]; for (let i = 0; i < 14; i++) { const y = R() * S, x = R() * S, w = S * (0.3 + R() * 0.4); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + w / 2, y + (R() - 0.5) * 14, x + w, y + 2); g.quadraticCurveTo(x + w / 2, y + 5 + R() * 5, x, y + 3); g.fill(); } },
   kintsugi: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); for (let i = 0; i < 12; i++) { let x = R() * S, y = R() * S; g.strokeStyle = c[1]; g.lineWidth = 1 + R() * 1.6; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (R() - 0.5) * 30; y += (R() - 0.5) * 30; g.lineTo(x, y); } g.stroke(); } },
 };
+// ---------- Revêtements de la Saison 1 « Ciel de sucre » : motifs sans raccord visible ----------
+const TAU = Math.PI * 2, rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+/** Dessine f(x, y) sur les neuf copies voisines : un motif qui dépasse d'un bord revient de l'autre côté. */
+const tiled = (S, x, y, f) => { for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) f(x + dx, y + dy); };
+/** Couleur calculée point par point : f(u, v) renvoie une position 0…1 dans la palette c (en boucle). */
+function shade(g, S, c, f) {
+  const im = g.createImageData(S, S), P = c.map(rgb), n = P.length;
+  for (let y = 0, i = 0; y < S; y++) for (let x = 0; x < S; x++, i += 4) {
+    const k = (f(x / S, y / S) % 1 + 1) % 1 * n, a = Math.floor(k) % n, b = (a + 1) % n, m = k - Math.floor(k), t = m * m * (3 - 2 * m);
+    for (let j = 0; j < 3; j++) im.data[i + j] = P[a][j] + (P[b][j] - P[a][j]) * t;
+    im.data[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+}
+/** Cellules (vitrail, reflets d'eau) : f(d1, d2, cellule) renvoie la couleur [r, v, b] d'un point. */
+function cells(g, S, R, n, f) {
+  const pts = Array.from({ length: n }, () => [R() * S, R() * S]), im = g.createImageData(S, S);
+  for (let y = 0, i = 0; y < S; y++) for (let x = 0; x < S; x++, i += 4) {
+    let a = 1e9, b = 1e9, w = 0;
+    for (let k = 0; k < n; k++) { let dx = Math.abs(x - pts[k][0]), dy = Math.abs(y - pts[k][1]); if (dx > S / 2) dx = S - dx; if (dy > S / 2) dy = S - dy; const d = Math.hypot(dx, dy); if (d < a) { b = a; a = d; w = k; } else if (d < b) b = d; }
+    const c = f(a, b, w); im.data[i] = c[0]; im.data[i + 1] = c[1]; im.data[i + 2] = c[2]; im.data[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+}
+Object.assign(PAINT, {
+  // rubans torsadés aux bords fondus
+  guimauve: (g, S, c) => shade(g, S, c, (u, v) => u + v + 0.045 * Math.sin((u - v) * TAU * 2) + 1),
+  // berlingots ronds à pales tournantes
+  berlingot: (g, S, c, R) => {
+    g.fillStyle = c[0]; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 9; i++) {
+      const x = (i % 3 + 0.5 + (Math.floor(i / 3) % 2 ? 0.25 : -0.25)) * S / 3, y = (Math.floor(i / 3) + 0.5) * S / 3, r = S * 0.135, a0 = R() * TAU;
+      tiled(S, x, y, (X, Y) => {
+        g.fillStyle = c[3]; g.beginPath(); g.arc(X, Y + 2, r + 2, 0, TAU); g.fill();
+        g.fillStyle = c[1]; g.beginPath(); g.arc(X, Y, r, 0, TAU); g.fill(); g.fillStyle = c[2];
+        for (let k = 0; k < 6; k++) { const a = a0 + k / 6 * TAU; g.beginPath(); g.moveTo(X, Y); g.quadraticCurveTo(X + Math.cos(a) * r * 0.6, Y + Math.sin(a) * r * 0.6, X + Math.cos(a + 0.45) * r, Y + Math.sin(a + 0.45) * r); g.arc(X, Y, r, a + 0.45, a + 0.95); g.quadraticCurveTo(X + Math.cos(a + 0.5) * r * 0.6, Y + Math.sin(a + 0.5) * r * 0.6, X, Y); g.fill(); }
+        g.fillStyle = "rgba(255,255,255,0.6)"; g.beginPath(); g.ellipse(X - r * 0.32, Y - r * 0.42, r * 0.34, r * 0.15, -0.6, 0, TAU); g.fill();
+      });
+    }
+  },
+  // dragées serrées, ombre et reflet
+  dragees: (g, S, c, R) => {
+    g.fillStyle = c[0]; g.fillRect(0, 0, S, S); const n = 6, p = S / n;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = (i + 0.5 + (j % 2) * 0.5 + (R() - 0.5) * 0.22) * p, y = (j + 0.5 + (R() - 0.5) * 0.2) * p, a = R() * 3, col = c[1 + Math.floor(R() * (c.length - 1))];
+      tiled(S, x, y, (X, Y) => {
+        g.fillStyle = "rgba(80,30,70,0.35)"; g.beginPath(); g.ellipse(X + 1, Y + 2.4, p * 0.56, p * 0.4, a, 0, TAU); g.fill();
+        const gr = g.createRadialGradient(X - 3, Y - 4, 1, X, Y, p * 0.6); gr.addColorStop(0, "#ffffff"); gr.addColorStop(0.3, col); gr.addColorStop(1, col); g.fillStyle = gr; g.beginPath(); g.ellipse(X, Y, p * 0.55, p * 0.39, a, 0, TAU); g.fill();
+      });
+    }
+  },
+  // nuages pommelés sur un ciel dégradé
+  nuages: (g, S, c, R) => {
+    shade(g, S, [c[0], c[1]], (u, v) => v + 0.03 * Math.sin(u * TAU));
+    for (let i = 0; i < 7; i++) {
+      const x = R() * S, y = (i + 0.5) * S / 7, w = 13 + R() * 9;
+      for (const [col, dy, k] of [[c[3], 3.2, 1], [c[2], 0, 1], ["#ffffff", -2.6, 0.72]]) for (let j = 0; j < 6; j++) {
+        const X0 = x + (j - 2.5) * w * 0.42, r = w * k * (0.5 - 0.075 * Math.abs(j - 2.5) + 0.07 * ((j * 7 + i) % 3)); g.fillStyle = col;
+        tiled(S, X0, y + dy - r * 0.35, (X, Y) => { g.beginPath(); g.arc(X, Y, r, 0, TAU); g.fill(); });
+      }
+    }
+  },
+  // boules de sorbet : bandes onduleuses, grains de fruit et givre
+  sorbet: (g, S, c, R) => {
+    shade(g, S, [c[0], c[1], c[2], c[1]], (u, v) => v + 0.06 * Math.sin(u * TAU) + 0.03 * Math.sin(u * TAU * 3) + 1);
+    for (let i = 0; i < 260; i++) { g.fillStyle = i % 5 ? "rgba(255,255,255,0.5)" : c[3]; const r = i % 5 ? 0.7 : 1.5; tiled(S, R() * S, R() * S, (X, Y) => { g.beginPath(); g.ellipse(X, Y, r, r * 1.5, 0.5, 0, TAU); g.fill(); }); }
+  },
+  // caramel qui coule sur une crème
+  coulure: (g, S, c, R) => {
+    g.fillStyle = c[0]; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 40; i++) { g.fillStyle = c[3]; g.globalAlpha = 0.35; const r = 1 + R() * 2; g.beginPath(); g.arc(R() * S, S * 0.5 + R() * S * 0.5, r, 0, TAU); g.fill(); } g.globalAlpha = 1;
+    const n = 8, p = S / n, L = Array.from({ length: n }, () => 0.42 + R() * 0.42);
+    for (const [col, d, w] of [["rgba(70,25,10,0.35)", 4, 0.42], [c[1], 0, 0.42]]) {
+      g.fillStyle = col; g.fillRect(0, 0, S, S * 0.36 + d);
+      for (let i = 0; i < n; i++) { const x = (i + 0.5) * p; g.beginPath(); g.moveTo(x - p * 0.72, S * 0.34 + d); g.quadraticCurveTo(x - p * w, S * 0.38 + d, x - p * w, S * L[i] - p * 0.4 + d); g.arc(x, S * L[i] - p * 0.4 + d, p * w, Math.PI, 0, true); g.quadraticCurveTo(x + p * w, S * 0.38 + d, x + p * 0.72, S * 0.34 + d); g.fill(); }
+    }
+    g.strokeStyle = c[2]; g.lineWidth = 2; g.lineCap = "round"; for (let i = 0; i < n; i++) { const x = (i + 0.32) * p; g.beginPath(); g.moveTo(x, S * 0.3); g.lineTo(x, S * L[i] - p * 0.45); g.stroke(); }
+    const gr = g.createLinearGradient(0, 0, 0, S * 0.2); gr.addColorStop(0, c[0]); gr.addColorStop(1, c[1]); g.fillStyle = gr; g.fillRect(0, 0, S, S * 0.2);
+  },
+  // nacre : reflets qui glissent d'une teinte à l'autre, stries de coquillage
+  nacre: (g, S, c) => {
+    shade(g, S, c, (u, v) => u + 0.13 * Math.sin(v * TAU) + 0.07 * Math.sin((u * 2 + v) * TAU) + 0.04 * Math.sin((v * 3 - u) * TAU) + 1);
+    g.lineWidth = 0.8; for (let k = -2; k < 22; k++) { g.strokeStyle = k % 2 ? "rgba(255,255,255,0.5)" : "rgba(150,110,170,0.16)"; g.beginPath(); for (let x = 0; x <= S; x += 4) g.lineTo(x, k * S / 16 + 7 * Math.sin(x / S * TAU) + 3 * Math.sin(x / S * TAU * 2)); g.stroke(); }
+  },
+  // éclats de sucre coloré sertis d'un filet doré
+  vitrail: (g, S, c, R) => { const P = c.slice(1).map(rgb), lead = rgb(c[0]); cells(g, S, R, 22, (a, b, w) => { const e = b - a; if (e < 3) return lead; const k = 0.8 + 0.3 * Math.min(1, e / 16), q = P[w % P.length]; return [q[0] * k, q[1] * k, q[2] * k]; }); },
+  // reflets du soleil au fond d'un lagon
+  lagon: (g, S, c, R) => { const A = rgb(c[0]), B = rgb(c[1]), C = rgb(c[2]); cells(g, S, R, 20, (a, b) => { const e = Math.max(0, 1 - (b - a) / 9), d = Math.min(1, a / 22), k = e * e; return [0, 1, 2].map(j => A[j] + (B[j] - A[j]) * d + (C[j] - A[j]) * k * 0.85); }); },
+  // rideaux d'aurore
+  aurore1: (g, S, c) => shade(g, S, c, (u, v) => v * 1 + 0.16 * Math.sin(u * TAU + Math.sin(v * TAU)) + 0.05 * Math.sin(u * TAU * 5) + 1),
+  // rubans de vent, filets dorés
+  rubans: (g, S, c) => {
+    const wind = u => 0.13 * Math.sin(u * TAU) + 0.05 * Math.sin(u * TAU * 2 + 1);
+    shade(g, S, [c[0], c[1], c[2], c[1], c[0], c[0]], (u, v) => v * 2 + 2 * wind(u) + 0.05 * Math.sin((u * 3 + v) * TAU) + 1); g.lineCap = "round";
+    for (let i = 0; i < 5; i++) tiled(S, 0, (i % 2 * 0.5 + 0.02 + i * 0.045) * S, (X, Y) => { g.strokeStyle = i % 2 ? c[2] : c[3]; g.lineWidth = i % 2 ? 1.4 : 3; g.beginPath(); for (let x = 0; x <= S; x += 4) g.lineTo(X + x, Y - wind(x / S) * S); g.stroke(); });
+  },
+  // émail matelassé, coutures et perles dorées
+  matelasse: (g, S, c) => {
+    const n = 2, p = S / n; shade(g, S, [c[0], c[1]], (u, v) => 0.5 * Math.max(Math.abs((u * n + v * n + 100) % 1 - 0.5), Math.abs((u * n - v * n + 100) % 1 - 0.5)) * 2);
+    g.strokeStyle = c[2]; g.lineWidth = 4.5; for (let i = -n; i <= n * 2; i++) { g.beginPath(); g.moveTo(i * p, 0); g.lineTo(i * p + S, S); g.moveTo(i * p, 0); g.lineTo(i * p - S, S); g.stroke(); }
+    for (let j = 0; j <= n * 2; j++) for (let i = 0; i <= n; i++) { const x = (i + (j % 2) * 0.5) * p, y = j * p / 2; g.fillStyle = c[2]; g.beginPath(); g.arc(x, y, 7, 0, TAU); g.fill(); g.fillStyle = c[3]; g.beginPath(); g.arc(x - 1.5, y - 1.5, 3, 0, TAU); g.fill(); }
+  },
+  // carte des constellations
+  constellations: (g, S, c, R) => {
+    shade(g, S, [c[0], c[1]], (u, v) => 0.5 + 0.28 * Math.sin(u * TAU) + 0.2 * Math.sin((v + u) * TAU));
+    for (let i = 0; i < 110; i++) { g.fillStyle = `rgba(255,240,250,${0.25 + R() * 0.6})`; g.fillRect(R() * S, R() * S, 1.1, 1.1); }
+    for (let i = 0; i < 6; i++) { let x = (i % 3 + 0.2 + R() * 0.3) * S / 3, y = (Math.floor(i / 3) + 0.25 + R() * 0.3) * S / 2; const L = [[x, y]]; for (let k = 0; k < 4; k++) { x += 8 + R() * 12; y += (R() - 0.5) * 34; L.push([x, y]); }
+      tiled(S, 0, 0, (X, Y) => { g.strokeStyle = c[2]; g.lineWidth = 1.5; g.beginPath(); for (const [a, b] of L) g.lineTo(X + a, Y + b); g.stroke(); L.forEach(([a, b], k) => { const r = k % 2 ? 2.8 : 5.4; g.fillStyle = k % 2 ? c[2] : c[3]; g.beginPath(); for (let q = 0; q < 8; q++) { const w = q * TAU / 8, l = q % 2 ? r * 0.4 : r * 1.35; g.lineTo(X + a + Math.sin(w) * l, Y + b - Math.cos(w) * l); } g.fill(); }); }); }
+  },
+  // gaufrette croustillante
+  gaufre: (g, S, c, R) => {
+    const n = 6, p = S / n; g.fillStyle = c[0]; g.fillRect(0, 0, S, S);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = i * p + 3, y = j * p + 3, w = p - 6; g.fillStyle = c[1]; g.fillRect(x, y, w, w); g.fillStyle = c[2]; g.fillRect(x, y, w, 3); g.fillRect(x, y, 3, w); g.fillStyle = c[3]; g.fillRect(x + 3, y + w - 1.5, w - 3, 1.5); g.fillRect(x + w - 1.5, y + 3, 1.5, w - 3); if (R() < 0.28) { g.fillStyle = c[4]; g.beginPath(); g.arc(x + w / 2, y + w / 2, w * 0.36, 0, TAU); g.fill(); g.fillStyle = "rgba(255,255,255,0.55)"; g.beginPath(); g.arc(x + w * 0.4, y + w * 0.38, w * 0.1, 0, TAU); g.fill(); } }
+  },
+});
 // id : [motif, couleurs, rugosité, métal, lueur (couleur ou null), intensité de la lueur]
 const COAT_DEF = {
   camodesert: ["camo", ["#c8a878", "#a8865a", "#e0cca0", "#8a6a40"], 0.8, 0.1], rouille: ["noise", ["#8a4a20", "#5a2a10", "#b86a30", "#3a1a08"], 0.95, 0.3],
@@ -783,6 +935,13 @@ const COAT_DEF = {
   s0_nebuleuse: ["nebula", ["#06061a", "#ff3ab8", "#3a8aff", "#8a3aff"], 0.3, 0.3, "#ffffff", 0.5], s0_tigre: ["tiger", ["#e8892a", "#161616"], 0.5, 0.15],
   s0_camoneige: ["digicamo", ["#e8eef4", "#9aa8b8", "#5a6a7a", "#ffffff"], 0.7, 0.1], s0_dorenoir: ["kintsugi", ["#0c0c0e", "#ffc840"], 0.25, 0.85, "#ffb020", 0.4],
   s0_prisme: ["gradient", ["#ff3a3a", "#ffe03a", "#3aff6a", "#3ab4ff", "#a23aff", "#ff3ab8"], 0.12, 0.8, "#ffffff", 0.25],
+  s1_guimauve: ["guimauve", ["#ff9fc2", "#fff4f4", "#8fdcc8", "#fff4f4"], 0.62, 0.02], s1_menthe: ["berlingot", ["#7fd8c2", "#ffffff", "#2fa98f", "#4fb8a2"], 0.24, 0.08],
+  s1_dragee: ["dragees", ["#b76a9a", "#ff9ec0", "#8fe0d0", "#ffe09a", "#c3a6f2", "#fff3ee"], 0.2, 0.08], s1_nuage: ["nuages", ["#52b4e0", "#a5e0ee", "#ffe2ee", "#e79cc0"], 0.5, 0.04],
+  s1_framboise: ["sorbet", ["#d42a68", "#f4709c", "#ffe0d8", "#7c1238"], 0.42, 0.04], s1_caramel: ["coulure", ["#f9e2b8", "#a8501a", "#f2a550", "#d8a868"], 0.16, 0.12],
+  s1_nacre: ["nacre", ["#f7eef4", "#ffc4dc", "#cfe9ff", "#c2f1dd", "#e0ccff"], 0.13, 0.42, "#ffffff", 0.08], s1_vitrail: ["vitrail", ["#f3c65a", "#ff6d9e", "#45c6c0", "#ffb35a", "#8f7be8", "#ffd9e6"], 0.12, 0.3, "#ffffff", 0.22],
+  s1_aurore: ["aurore1", ["#ff7fb0", "#ffd37e", "#59d6c6", "#7f7fe8"], 0.22, 0.35, "#ffffff", 0.3], s1_zephyr: ["rubans", ["#2ba6b8", "#8ae2dc", "#ffffff", "#ffd36e"], 0.25, 0.25],
+  s1_rosedore: ["matelasse", ["#ffc6d8", "#e0608e", "#f0b848", "#fff2c4"], 0.18, 0.25], s1_celeste: ["constellations", ["#2b2a7a", "#8a4bb4", "#ffd98a", "#ffffff"], 0.24, 0.3, "#ffffff", 0.55],
+  s1_gaufrette: ["gaufre", ["#e8ad58", "#c47a30", "#94521c", "#f7cf86", "#e05c8c"], 0.66, 0.03], s1_lagon: ["lagon", ["#1fb4c4", "#0f7fa8", "#e8fff4"], 0.1, 0.25, "#ffffff", 0.16],
 };
 const coatCanvas = new Map();
 /** Image du motif d'un revêtement (pour la texture et pour l'aperçu dans les menus). */
@@ -835,7 +994,7 @@ export function makeItem(kind, mods = [], coat = null) {
   const data = build ? build(g, m) || {} : {};
   addMods(g, data, mods, m);
   const cm = coatMaterial(coat);
-  if (cm) { const coatable = new Set([m.metal, m.steel, m.poly, m.wood, m.olive, m.tan, m.green, m.white, m.red, m.gold, m.darkGold]); g.traverse(o => { if (o.isMesh && coatable.has(o.material)) o.material = cm; }); }
+  if (cm) { const coatable = new Set([m.metal, m.steel, m.poly, m.wood, m.olive, m.tan, m.green, m.white, m.red, m.gold, m.darkGold, m.s1Pink, m.s1Turq, m.s1Mint, m.s1Cream]); g.traverse(o => { if (o.isMesh && coatable.has(o.material)) o.material = cm; }); }
   bake(g, kind + "|" + mods.join(",") + "|" + (cm ? coat : ""));
   g.userData = {
     kind, muzzle: new THREE.Vector3(...(data.muzzle || [0, 0, 0.2])), fore: data.fore ?? null,
@@ -879,6 +1038,10 @@ const SVG = {
   smg: '<svg viewBox="0 0 48 24"><path d="M2 7h34v3h8v3H30v8h-5v-8H16l-2 6H9l2-6H2z" fill="currentColor"/></svg>',
   rpg: '<svg viewBox="0 0 64 24"><path d="M2 8h48l10-3v14l-10-3H30v6h-5v-6H16v6h-5v-6H2z" fill="currentColor"/></svg>',
 };
+const SWEET_ICONS = {
+  s1_dragees: '<svg viewBox="0 0 60 30"><circle cx="24" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="22" cy="10" r="2" fill="#ff9ccd"/><circle cx="26.500" cy="9" r="2" fill="#55d6d9"/><circle cx="24" cy="5.500" r="1.700" fill="#ffd27a"/><path d="M3 16h38v-1l8-3v11l-8-3v-1H26l-2 8h-6l2-8h-7l-3 5H3z" fill="currentColor"/><ellipse cx="55" cy="17" rx="3.500" ry="2.500" fill="#ff9ccd"/></svg>',
+  s1_bulles: '<svg viewBox="0 0 60 30"><path d="M3 11h26v3h6v4h-6v2h-9l-2 8h-6l2-8H9l-2 4H3z" fill="currentColor"/><circle cx="41" cy="16" r="7" fill="none" stroke="#ffd27a" stroke-width="2"/><circle cx="53" cy="9" r="4.500" fill="#7be9f2" fill-opacity=".35" stroke="#ff9ad6" stroke-width="1.300"/><circle cx="54" cy="21" r="2.500" fill="none" stroke="#7be9f2" stroke-width="1.200"/></svg>',
+};
 export function itemIcon(kind) {
   const map = { pistol: SVG.pistol, pistol_sil: SVG.pistol, revolver: SVG.pistol, charge: SVG.pistol, smg: SVG.smg, smg_sil: SVG.smg, ar: SVG.rifle, ak: SVG.rifle,
     lmg: SVG.rifle, ricochet: SVG.rifle, shotgun: SVG.shotgun, tacshotgun: SVG.shotgun, sniper_tac: SVG.sniper, sniper_heavy: SVG.sniper, rpg: SVG.rpg,
@@ -891,5 +1054,6 @@ export function itemIcon(kind) {
     energybar: "🍫", medspray: "🧴", regenpatch: "💚", adrenaline: "💉", superadrenaline: "⚡",
     chainsaw: "🪚", umbrella: "☂️", boomerang: "🪃", harpoon: "🔱", sticky: "🟢", healnade: "💚", deploy_shield: "🛡️", sensor: "📡", soda: "🥤",
     dragon:"🐉",drumshot:SVG.shotgun,elephant:SVG.sniper,ducks:"🦆",breadstick:"🥖",chair:"🪑",crt:"📺",extinguisher:"🧯",meatDeluxe:"🥩",meatBomb:"💣",meat: "🍖", steroids: "💪", c4: "🧨", zbow: "🏹", turret: '<svg viewBox="0 0 40 28"><path d="M9 5h19v7H9zM28 7h10v3H28zM16 12h4v6h-4zM17 17l-10 10h4l7-7 7 7h4l-10-10z" fill="currentColor"/></svg>', zombifier: '<svg viewBox="0 0 64 24"><path d="M2 8h44l6-4h8v16h-8l-6-4H30v6h-5v-6H16v6h-5v-6H2z" fill="#7aff3a"/><circle cx="54" cy="12" r="3" fill="#1a1a1a"/></svg>' };
+  Object.assign(map, SWEET_ICONS);
   return map[kind] || "·";
 }

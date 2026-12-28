@@ -61,6 +61,82 @@ function zombie(type, x, z, ry, st = 1, t = 0.6, lost = 0) {
 function junk(x, z, s = 1) { const g = new THREE.Group(), cols = [0x6a3a22, 0x4a3a30, 0x7a5a3a, 0x3a3a38]; for (let i = 0; i < 9; i++) g.add(mesh(new THREE.BoxGeometry((0.6 + Math.random()) * s, (0.3 + Math.random() * 0.6) * s, (0.5 + Math.random()) * s), mat(cols[i % 4], { roughness: 0.7, metalness: 0.4 }), x + (Math.random() - 0.5) * 2.4 * s, (0.2 + Math.random() * 1.4) * s, z + (Math.random() - 0.5) * 2 * s, Math.random(), Math.random() * 3, Math.random())); return g; }
 function fireBarrel(x, z) { const g = new THREE.Group(); g.add(mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 14), mat(0x4a2a1a, { metalness: 0.5 }), x, 0.45, z)); g.add(glowSprite(0xff7a20, 1.6, 0.9).translateX(x).translateY(1.15).translateZ(z), glowSprite(0xff3a10, 4, 0.35).translateX(x).translateY(1.3).translateZ(z)); return g; }
 
+// ---------- décors de la Saison 1 « Ciel de sucre » ----------
+const PINK = 0xff9cc4, ROSE = 0xffc9de, MINT = 0x8fe0d0, CREAM = 0xfff6ee, GOLD = 0xf2c25a, SKY = 0x5cc2e2;
+/** Bancs de nuages : boules écrasées, une instance par boule. L : [x, y, z, largeur, hauteur, profondeur] ; cols : du bas vers le haut. */
+function clouds(L, cols = [0xffa9c9, 0xffd3e2, 0xfffaf6], glow = 0.12) {
+  const per = 17, m = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 22, 16), mat(0xffffff, { roughness: 1, emissive: 0xffc4dc, emissiveIntensity: glow }), L.length * per), M = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color(), d = new THREE.Color();
+  let n = 0;
+  L.forEach(([x, y, z, w, h, dp], j) => { for (let i = 0; i < per; i++) {
+    const a = i * 2.4 + j, r = Math.sqrt((i + 0.3) / per), k = 1 - r, up = 0.15 + 0.85 * k * (0.7 + 0.3 * Math.sin(i * 5.1 + j)), R = h * (0.42 + 0.34 * k);
+    p.set(x + Math.cos(a) * r * w * 0.5, y + h * 0.55 * up, z + Math.sin(a) * r * dp * 0.5); M.compose(p, q, s.set(R * 1.18, R, R * 1.05)); m.setMatrixAt(n, M);
+    m.setColorAt(n++, c.set(cols[0]).lerp(d.set(cols[1]), Math.min(1, up * 1.8)).lerp(d.set(cols[2]), Math.max(0, up * 1.7 - 0.7)));
+  } });
+  m.castShadow = m.receiveShadow = true; return m;
+}
+/** Montgolfière à fuseaux de couleur. */
+function balloon(x, y, z, r, cols, ry = 0) {
+  const g = new THREE.Group(), n = 14; g.position.set(x, y, z); g.rotation.y = ry;
+  const prof = [[0.02, 1], [0.34, 0.95], [0.66, 0.76], [0.9, 0.42], [1, 0.05], [0.95, -0.3], [0.76, -0.66], [0.5, -1], [0.27, -1.25]].map(([a, b]) => new THREE.Vector2(a * r, b * r));
+  for (let i = 0; i < n; i++) g.add(mesh(new THREE.LatheGeometry(prof, 5, i / n * Math.PI * 2, Math.PI * 2 / n), mat(cols[i % cols.length], { roughness: 0.42, side: THREE.DoubleSide })));
+  g.add(mesh(new THREE.TorusGeometry(r * 0.99, r * 0.025, 8, 60), mat(GOLD, { metalness: 0.6, roughness: 0.3 }), 0, r * 0.03, 0, Math.PI / 2));
+  g.add(mesh(new THREE.TorusGeometry(r * 0.28, r * 0.03, 8, 30), mat(GOLD, { metalness: 0.6, roughness: 0.3 }), 0, -r * 1.25, 0, Math.PI / 2));
+  for (const a of [0.8, 2.36, 3.93, 5.5]) g.add(mesh(new THREE.CylinderGeometry(r * 0.012, r * 0.012, r * 0.45, 5), mat(0x7a4a3a), Math.cos(a) * r * 0.21, -r * 1.46, Math.sin(a) * r * 0.21));
+  g.add(mesh(new THREE.CylinderGeometry(r * 0.24, r * 0.19, r * 0.28, 14), mat(0xb87848, { roughness: 0.9 }), 0, -r * 1.8, 0), mesh(new THREE.TorusGeometry(r * 0.24, r * 0.03, 8, 24), mat(CREAM), 0, -r * 1.66, 0, Math.PI / 2));
+  return g;
+}
+/** Biplan rose et crème, vu de trois quarts. */
+function biplane(x, y, z, s, ry, rz) {
+  const g = new THREE.Group(), body = mat(0xff7faa, { roughness: 0.3 }), wing = mat(CREAM, { roughness: 0.4 }), au = mat(GOLD, { metalness: 0.7, roughness: 0.25 });
+  g.position.set(x, y, z); g.rotation.set(0.1, ry, rz); g.scale.setScalar(s);
+  const fus = mesh(new THREE.SphereGeometry(1, 28, 18), body); fus.scale.set(0.36, 0.38, 1.7); g.add(fus);
+  g.add(mesh(new THREE.CylinderGeometry(0.33, 0.37, 0.4, 20), au, 0, 0, 1.38, Math.PI / 2), mesh(new THREE.SphereGeometry(0.12, 14, 10), body, 0, 0, 1.65));
+  for (const h of [-0.24, 0.72]) { const w = mesh(new THREE.CapsuleGeometry(0.42, 3.9, 6, 18), wing, 0, h, 0.45, 0, 0, Math.PI / 2); w.scale.z = 1; w.scale.x = 0.12; g.add(w); for (const k of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.42, 0.105, 0.86), mat(0x4fc6bd), k * 1.55, h, 0.45)); }
+  for (const k of [-1, 1]) for (const d of [0.15, 0.75]) g.add(mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.96, 6), au, k * 1.25, 0.24, d));
+  const tail = mesh(new THREE.CapsuleGeometry(0.25, 0.95, 4, 12), wing, 0, 0.1, -1.5, 0, 0, Math.PI / 2); tail.scale.x = 0.12; g.add(tail);
+  const fin = mesh(new THREE.SphereGeometry(0.36, 16, 12), mat(0x4fc6bd), 0, 0.42, -1.5); fin.scale.set(0.12, 1, 0.8); g.add(fin);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.85, 36), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })); disc.position.z = 1.68; g.add(disc);
+  return g;
+}
+/** Sucette géante : disque en spirale sur un bâton. */
+function lolly(x, y, z, r, a, b, rz = 0) {
+  const g = new THREE.Group(), c = document.createElement("canvas"); c.width = c.height = 256; const k = c.getContext("2d"); g.position.set(x, y, z); g.rotation.z = rz;
+  k.fillStyle = a; k.fillRect(0, 0, 256, 256); k.strokeStyle = b; k.lineWidth = 15; k.lineCap = "round"; k.beginPath(); for (let i = 0; i < 150; i++) { const t = i / 150 * Math.PI * 2 * 4, q = i / 150 * 122; k.lineTo(128 + Math.cos(t) * q, 128 + Math.sin(t) * q); } k.stroke();
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; const face = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.18 });
+  g.add(mesh(new THREE.CylinderGeometry(r, r, r * 0.3, 48).rotateX(Math.PI / 2), [mat(b, { roughness: 0.2 }), face, face], 0, 0, 0), mesh(new THREE.CylinderGeometry(r * 0.07, r * 0.07, r * 3, 10), mat(CREAM), 0, -r * 2.2, 0)); return g;
+}
+/** Éclats de bonbon et grains de sucre en suspension, une instance par éclat. */
+function sweets(n, box, size, cols, seed = 1) {
+  const g = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), mat(0xffffff, { roughness: 0.18 }), n), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(), rnd = i => { const v = Math.sin(i * 127.1 + seed * 311.7) * 43758.5453; return v - Math.floor(v); };
+  for (let i = 0; i < n; i++) { const s = size * (0.35 + rnd(i + 0.7)); e.set(rnd(i) * 6, rnd(i + 0.2) * 6, 0); M.compose(new THREE.Vector3(box[0] + (rnd(i + 0.1) - 0.5) * box[3], box[1] + rnd(i + 0.3) * box[4], box[2] + (rnd(i + 0.5) - 0.5) * box[5]), q.setFromEuler(e), new THREE.Vector3(s, s * 0.66, s * 0.66)); g.setMatrixAt(i, M); g.setColorAt(i, c.set(cols[i % cols.length])); }
+  g.castShadow = true; return g;
+}
+/** Pièce montée à quatre étages : crème, glaçage qui coule, dragées et cerise. */
+function cake(z) {
+  const L = [], cols = [0xffb3cf, 0xfff1e2, 0x9fe4d8, 0xffc98a], ice = [0xfff6ee, 0xff8fb8, 0xfff6ee, 0xff8fb8], beads = [];
+  let y = 0.12; L.push(mesh(new THREE.CylinderGeometry(1.5, 1.62, 0.12, 60), mat(GOLD, { metalness: 0.7, roughness: 0.25 }), 0, 0.06, z));
+  for (let i = 0; i < 4; i++) {
+    const r = 1.22 - i * 0.29, h = 0.62; L.push(mesh(new THREE.CylinderGeometry(r, r, h, 60), mat(cols[i], { roughness: 0.55 }), 0, y + h / 2, z));
+    const top = mesh(new THREE.TorusGeometry(r - 0.02, 0.085, 12, 70), mat(ice[i], { roughness: 0.25 }), 0, y + h, z, Math.PI / 2); L.push(top, mesh(new THREE.CylinderGeometry(r, r, 0.07, 60), top.material, 0, y + h + 0.03, z));
+    const n = 18 - i * 3; for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2, d = 0.13 + 0.1 * Math.abs(Math.sin(k * 2.7 + i)); L.push(mesh(new THREE.CapsuleGeometry(0.062, d, 6, 10), top.material, Math.sin(a) * r, y + h - d * 0.6, z + Math.cos(a) * r)); beads.push([Math.sin(a + 0.1) * (r + 0.03), y + 0.06, z + Math.cos(a + 0.1) * (r + 0.03)]); }
+    y += h;
+  }
+  const pearls = new THREE.InstancedMesh(new THREE.SphereGeometry(0.065, 14, 10), mat(CREAM, { roughness: 0.2 }), beads.length), M = new THREE.Matrix4(); beads.forEach((b, i) => pearls.setMatrixAt(i, M.makeTranslation(...b))); pearls.castShadow = true;
+  L.push(pearls, mesh(new THREE.SphereGeometry(0.19, 26, 18), mat(0xe0314f, { roughness: 0.12 }), 0, y + 0.22, z), mesh(new THREE.TorusGeometry(0.2, 0.014, 6, 16, 1.5), mat(0x4f8a4a), -0.2, y + 0.4, z)); return L;
+}
+/** Trône de nacre et d'or, posé sur un nuage : dossier en éventail et trois marches rondes. */
+function skyThrone() {
+  const L = [], au = mat(GOLD, { metalness: 0.75, roughness: 0.24 }), pearl = mat(0xffe6ef, { roughness: 0.2, metalness: 0.15 });
+  for (let i = 0; i < 3; i++) { L.push(mesh(new THREE.CylinderGeometry(2.7 - i * 0.62, 2.8 - i * 0.62, 0.3, 64), pearl, 0, 0.15 + i * 0.3, -1.2), mesh(new THREE.TorusGeometry(2.71 - i * 0.62, 0.035, 8, 90), au, 0, 0.29 + i * 0.3, -1.2, Math.PI / 2)); }
+  for (let i = 0; i < 13; i++) {
+    const a = (i - 6) * 0.225, len = 2.5 - Math.abs(i - 6) * 0.11, x = Math.sin(a), y = Math.cos(a), p = mesh(new THREE.SphereGeometry(1, 18, 14), mat([PINK, 0xffd9e6, 0xd9b8f0][i % 3], { roughness: 0.3 }), x * len * 0.66, 1.75 + y * len * 0.66, -2.35 - Math.abs(i - 6) * 0.015, 0, 0, -a);
+    p.scale.set(0.27, len * 0.52, 0.07); L.push(p, mesh(new THREE.SphereGeometry(0.075, 14, 10), au, x * len * 1.2, 1.75 + y * len * 1.2, -2.33));
+  }
+  for (const [r, w] of [[1.02, 0.05], [3.3, 0.03]]) L.push(mesh(new THREE.TorusGeometry(r, w, 10, 100), au, 0, 1.75, -2.5));
+  return L;
+}
+const RAMP = ["#4db4de", "#a5e4ea", "#ffe3ea", "#ffc0d6"];
+
 // ---------- scènes ----------
 // chaque scène : ciel (dégradé), sol, lumières, décor, personnages { skin, emote, at, x, z, ry, weapon, bag, walk }, caméra, retouches
 // Couverture exportée en JPEG avec ?debug. Aucun rendu de cette scène
@@ -157,6 +233,26 @@ const SCENES = {
     pedestal: true, props: () => [glowSprite(0x7af0ff, 12, 0.35).translateY(3).translateZ(-3), stars(500)], title: "SAISON 0 · ORIGINES", sub: "La légende",
     chars: [{ skin: "sentinelle", emote: "s0_trophee", at: 1.6, x: 0, y: 0.9, z: -0.3, ry: 0.1 }],
     cam: [[0, 1.7, 6.0], [0, 1.9, -0.5]], fov: 36, bloom: true },
+  // Saison 1 : ciel clair, nuages de sucre (srgb : couleurs vives, vig : bords à peine assombris)
+  s1_ecran1: { sky: [[0, "#3aa6da"], [0.38, "#a5e4ea"], [0.6, "#ffe3ea"], [1, "#ffc0d6"]], ground: 0xffd9e6, fog: [0xffdce8, 16, 70], hemi: [0xf2fbff, 0xffa8c8, 1.75], key: [0xfff0cf, 2.7, [6, 9, 7]], rim: [0xff9fc6, 2.2, [-7, 4, -5]],
+    srgb: true, vig: 0.2, sun: [0xfff0bf, [15, 15, -42], 24], title: "SAISON 1 · CIEL DE SUCRE", sub: "L'envol", titleCols: ["#fffbe6", "#ffe08a"], titleGlow: "rgba(150,40,105,0.95)",
+    props: () => [balloon(-5.6, 6.2, -11, 2.5, [PINK, CREAM, MINT, 0xffd98a], 0.4), balloon(0.9, 7.4, -23, 2.6, [0xb9a4f2, CREAM, SKY], 1), balloon(8.4, 4.6, -15, 1.9, [0xffb066, CREAM, PINK], 0.2), balloon(-12, 8.6, -30, 2.3, [MINT, CREAM], 0.6), biplane(4.6, 4.15, -6.2, 0.82, -0.85, 0.2),
+      clouds([[-6.5, -0.7, -5, 6, 2.5, 4], [6.4, -0.8, -5.6, 7, 2.7, 4], [0, -1, -9, 10, 2.6, 5], [-13, -0.5, -14, 11, 4.4, 6], [12.5, -0.4, -16, 12, 4.8, 6], [-3.9, -0.5, 1.5, 2.5, 1.05, 2], [4.1, -0.5, 1.2, 2.6, 1.1, 2], [0.2, -1.1, -4.4, 7, 1.7, 3], [1, 2, -30, 20, 5, 6], [-18, 6, -36, 12, 4, 5]]), sweets(46, [0, 0.3, -2, 12, 5, 7], 0.05, [PINK, MINT, 0xffe08a, CREAM])],
+    chars: [{ skin: "s1_alizee", emote: "salute", at: 0.9, x: 0, z: 0.75, ry: 0.12, bag: "s1_ballon" }, { skin: "s1_moka", weapon: "smg", coat: "s1_caramel", x: -1.75, z: -0.35, ry: 0.28, walk: true }, { skin: "s1_azur", weapon: "ar", coat: "s1_lagon", x: 1.85, z: -0.3, ry: -0.3, walk: true }],
+    cam: [[-0.25, 0.92, 5.7], [0.1, 1.62, -1]], fov: 41, bloom: true },
+  s1_ecran2: { sky: [[0, "#5fb8e6"], [0.42, "#bfe9ea"], [0.66, "#ffe9c9"], [1, "#ffb9d0"]], ground: 0xffb9d2, groundM: { roughness: 0.55 }, fog: [0xffdfe6, 13, 55], hemi: [0xf4fbff, 0xff8fb8, 1.35], key: [0xfff2d6, 2.5, [3, 9, 7]], rim: [0x7ff0e4, 2.4, [6, 4, -5]],
+    srgb: true, vig: 0.22, title: "SAISON 1 · CIEL DE SUCRE", sub: "Bataille gourmande", titleCols: ["#fffbe6", "#ffe08a"], titleGlow: "rgba(150,40,105,0.95)",
+    props: () => [lolly(-5.3, 3.5, -4.6, 1.25, "#ff7fae", "#fff4f0", 0.16), lolly(-7.6, 2.4, -7, 1, "#5fcfc2", "#fff4f0", -0.12), lolly(5.7, 3, -5, 1.15, "#ffc85e", "#fff4f0", -0.18), lolly(8.3, 4, -8.5, 1.4, "#b39af0", "#fff4f0", 0.1), ...cake(-1.7), glowSprite(0xffe2a8, 9, 0.42).translateY(1.9).translateZ(-3.4),
+      clouds([[-5.4, -0.7, -5.6, 7, 2.2, 4], [5.6, -0.7, -6.2, 8, 2.3, 4], [0, -0.8, -9, 12, 3, 5], [-4.9, -0.42, 2, 2.4, 0.95, 1.6], [5, -0.42, 1.9, 2.4, 0.95, 1.6], [-12, 0, -15, 12, 4.4, 6], [12, 0, -15, 12, 4.6, 6]]),
+      sweets(130, [0, 0.35, -0.9, 8, 3.8, 2.8], 0.07, [PINK, MINT, 0xffd36a, CREAM, 0xb39af0, 0xff6d9e], 3)],
+    chars: [{ skin: "s1_praline", weapon: "shotgun", coat: "s1_gaufrette", x: -2.05, z: 0.55, ry: Math.PI / 2 - 0.42, aim: true }, { skin: "s1_moka", weapon: "smg", coat: "s1_dragee", x: -3.25, z: -0.75, ry: Math.PI / 2 - 0.5, aim: true }, { skin: "s1_sorbet", weapon: "ar", coat: "s1_framboise", x: 2.05, z: 0.5, ry: -Math.PI / 2 + 0.42, aim: true }, { skin: "s1_azur", weapon: "sniper_tac", coat: "s1_menthe", x: 3.3, z: -0.85, ry: -Math.PI / 2 + 0.5, aim: true }],
+    cam: [[0, 1.3, 6.3], [0, 1.45, -0.6]], fov: 41, bloom: true },
+  s1_ecran3: { sky: [[0, "#6a6bc8"], [0.4, "#cf8fcb"], [0.64, "#ffb4b8"], [0.82, "#ffdca0"], [1, "#ffc0d4"]], ground: 0xffc2d8, fog: [0xffc6cf, 15, 70], hemi: [0xffeef6, 0xe08abf, 1.5], key: [0xffe6b8, 2.7, [4, 8, 7]], rim: [0xff9ad2, 3, [-5, 5, -6]],
+    srgb: true, vig: 0.28, sun: [0xffe3a0, [0, 9, -42], 34], title: "SAISON 1 · CIEL DE SUCRE", sub: "L'impératrice", titleCols: ["#fffbe6", "#ffe08a"], titleGlow: "rgba(110,30,110,0.95)",
+    props: () => [...skyThrone(), glowSprite(0xffe0a0, 9, 0.55).translateY(2.6).translateZ(-3.4), balloon(-8.6, 6.4, -18, 1.9, [PINK, CREAM, 0xffd98a], 0.3), balloon(9.2, 7.2, -20, 2.1, [0xb9a4f2, CREAM, PINK], 0.8),
+      clouds([[-4.6, -0.6, -2.6, 5, 2, 3.6], [4.6, -0.6, -2.6, 5, 2, 3.6], [-3.2, -0.5, 1.6, 2.4, 0.95, 1.6], [3.3, -0.5, 1.5, 2.4, 0.95, 1.6], [-9.5, -0.4, -9, 10, 4, 6], [9.5, -0.4, -9, 10, 4.2, 6], [0, -0.6, -13, 16, 3.4, 6]], [0xf08fbe, 0xffcadb, 0xfff2e6]), sweets(60, [0, 0.6, -0.6, 8.5, 4.4, 4], 0.035, [0xffe08a, CREAM, PINK], 5)],
+    chars: [{ skin: "s1_cirrus", idle: "s1_cirrus", x: 0, y: 0.9, z: -0.75, ry: 0.06, bag: "s1_aureole" }, { skin: "s1_alizee", emote: "salute", at: 0.9, x: -2.15, z: 0.75, ry: 0.42 }, { skin: "s1_sorbet", emote: "bow", at: 1.1, x: 2.15, z: 0.75, ry: -0.75 }],
+    cam: [[0, 1.25, 5.9], [0, 1.95, -1]], fov: 41, bloom: true },
   // Décharge : la horde déborde du cercle de ferraille (récompense du niveau 5)
   dch_ecran: { sky: [[0, "#160404"], [0.45, "#5a120a"], [0.75, "#c84a1c"], [1, "#ff9a4a"]], ground: 0x3a2a1e, fog: [0x5a1c10, 12, 55], hemi: [0xffa070, 0x2a140c, 1.35], key: [0xff7a3a, 4.2, [-5, 6, 6]], rim: [0x7aff3a, 2.2, [6, 3, 4]],
     sun: [0xff3a10, [-8, 6, -40], 30], title: "DÉCHARGE", sub: "La horde", titleCols: ["#ff5a2a", "#9aff5a"],
@@ -182,10 +278,11 @@ function build(def) {
   for (const o of def.props ? def.props() : []) sc.add(o);
   for (const c of def.chars) {
     const ch = new Character(c.skin); ch.root.position.set(c.x, c.y || 0, c.z); ch.root.rotation.y = c.ry || 0;
-    if (c.weapon) ch.setWeapon(c.weapon); if (c.bag) ch.setBag(c.bag);
+    if (c.weapon) ch.setWeapon(c.weapon, [], c.coat); if (c.bag) ch.setBag(c.bag);
     sc.add(ch.root); if (!c.y) sc.add(shadowBlob(c.x, c.z));
     ch.update(0.016);
     if (c.emote) { ch.playEmote(c.emote); for (let t = 0; t < (c.at || 1); t += 0.05) ch.update(0.05); }
+    else if (c.idle) { ch.setLobbyIdle(c.idle); for (let i = 0; i < 26; i++) ch.update(0.05); }
     else if (c.run) { ch.setState("sprint"); for (let i = 0; i < c.run; i++) ch.update(0.05, 7); }
     else if (c.walk) { ch.setState("walk"); for (let i = 0; i < 18; i++) ch.update(0.05, 1.5); }
     else if (c.aim) { ch.setAiming(true); ch.setState("aim"); for (let i = 0; i < 12; i++) ch.update(0.05); }
@@ -201,13 +298,13 @@ function build(def) {
 function grade(cv, def) {
   const g = cv.getContext("2d");
   if (def.bloom) { g.globalCompositeOperation = "screen"; g.filter = "blur(18px) brightness(0.9)"; g.globalAlpha = 0.45; g.drawImage(cv, 0, 0); g.filter = "none"; g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; }
-  const v = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.95); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,0.55)"); g.fillStyle = v; g.fillRect(0, 0, W, H);
+  const v = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.95); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, `rgba(0,0,0,${def.vig ?? 0.55})`); g.fillStyle = v; g.fillRect(0, 0, W, H);
   const img = g.getImageData(0, 0, W, H), d = img.data; for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - 0.5) * 10; d[i] += n; d[i + 1] += n; d[i + 2] += n; } g.putImageData(img, 0, 0);
   if (def.letterbox) { g.fillStyle = "#000"; g.fillRect(0, 0, W, 90); g.fillRect(0, H - 90, W, 90); }
   if (def.title) {
-    g.textAlign = "right"; g.shadowColor = "rgba(122,240,255,0.8)"; g.shadowBlur = 24;
+    g.textAlign = "right"; g.shadowColor = def.titleGlow || "rgba(122,240,255,0.8)"; g.shadowBlur = 24;
     g.font = "700 64px Rajdhani, sans-serif"; const grd = g.createLinearGradient(W - 900, 0, W - 80, 0); grd.addColorStop(0, def.titleCols?.[0] || "#7af0ff"); grd.addColorStop(1, def.titleCols?.[1] || "#ff6ad5"); g.fillStyle = grd; g.fillText(def.title, W - 80, 150);
-    g.shadowBlur = 0; g.font = "600 34px Rajdhani, sans-serif"; g.fillStyle = "rgba(255,255,255,0.85)"; g.fillText(def.sub.toUpperCase(), W - 82, 196);
+    if (!def.srgb) g.shadowBlur = 0; g.font = "600 34px Rajdhani, sans-serif"; g.fillStyle = "rgba(255,255,255,0.85)"; g.fillText(def.sub.toUpperCase(), W - 82, 196);
   }
 }
 
@@ -230,7 +327,7 @@ function renderArt(id,renderer,def) {
     if (disk instanceof Blob) { const u = URL.createObjectURL(disk); cache.set(id, u); return u; }
     try { await document.fonts?.load("700 64px Rajdhani"); } catch {}
     const { sc, cam, chars } = build(def), rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 });
-    if (id === "season0") rt.texture.colorSpace = THREE.SRGBColorSpace;
+    if (id === "season0" || def.srgb) rt.texture.colorSpace = THREE.SRGBColorSpace;
     const shadows = () => { const sm = renderer.shadowMap.enabled; renderer.shadowMap.enabled = true; return () => { renderer.shadowMap.enabled = sm; }; };
     await compileOffscreen(renderer, sc, cam, rt, shadows);
     const old = renderer.getRenderTarget(), undo = shadows(); renderer.shadowMap.needsUpdate = true;

@@ -225,6 +225,7 @@ P.danceInner = function (style, opts = {}) {
   for (let i = 0; i < 3; i++) growl(dest, { f0: 110 - i * 10, f1: 90 - i * 8, len: 1.2, vowel: "o", vol: 0.18, rough: 0.3, delay: 0.2 + i * 1.3 }); // chœur
   thump(dest, t0 + 3.0, 40, 0.8, 1.4); growl(dest, { f0: 80, f1: 40, len: 1.4, vowel: "a", vol: 0.55, rough: 1, delay: 3.0 }); // rugissement final
   this.noise({ dur: 1.2, vol: 0.12, type: "lowpass", f0: 300, dest, delay: 0.05 }); // terre qui s'effrite
-  return () => { for (const o of nodes) try { o.stop(); } catch {} };
+  // couper dest : le chœur et le rugissement déjà programmés y sont branchés directement
+  return () => { try { dest.gain.setTargetAtTime(0, ctx.currentTime, 0.08); setTimeout(() => { for (const o of nodes) try { o.stop(); } catch {} try { dest.disconnect(); } catch {} }, 600); } catch {} };
 };
 export { music, ambience };

@@ -4,6 +4,7 @@
 // et de l'XP de passe de combat. Changement le lundi à minuit (heure de Paris).
 const S = require("../shared/stats");
 const maps = require("./maps");
+const MINUIT = require("../shared/minuit");
 
 const TIERS = { easy: { pts: 1, name: "Facile" }, medium: { pts: 2, name: "Moyenne" }, hard: { pts: 3, name: "Difficile" } };
 const fmt = n => n >= 1000 ? n.toLocaleString("fr-FR") : String(n);
@@ -37,6 +38,7 @@ for (const [cat, label] of [["ar", "au fusil d'assaut"], ["smg", "au pistolet-mi
   add("cat_" + cat, "killsCat." + cat, "Spécialiste", n => `Fais ${pl(n, "élimination")} ${label}.`, [3, 6, 12]);
 // armes précises
 for (const [k, w] of Object.entries(S.W)) {
+  if (/^s[1-9]\d*_/.test(k)) continue; // armes ajoutées par une saison : elles rebattraient tout le catalogue
   if (!w.spawn || w.mode || w.cat === "heal" || k === "nanmidas" || k === "smoke" || k === "shock") continue;
   const rare = w.spawn <= 2 || (w.rarities && w.rarities.every(r => r === "epic" || r === "legendary"));
   add("w_" + k, "killsW." + k, w.name, n => `Fais ${pl(n, "élimination")} avec : ${w.name}.`, rare ? [1, 2, 4] : [2, 4, 8]);
@@ -58,16 +60,42 @@ for (const m of maps.list().filter(x => WEEKLY_MAPS.has(x.id))) {
 // mélange fixe (même ordre sur tous les serveurs)
 function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 for (const [t, list] of Object.entries(pool)) { const r = mulberry({ easy: 11, medium: 22, hard: 33 }[t]); for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } }
+// ---- Quêtes de saison ----
+// Deux quêtes en plus des 8 habituelles (une facile, une moyenne), prises dans un catalogue à part : le tirage des
+// semaines n'est pas rebattu et les quêtes déjà commencées ne bougent pas.
+const seasonPool = { 1: { easy: [], medium: [] } };
+const addS1 = (key, stat, name, desc, ns, mode) => ["easy", "medium"].forEach((t, i) => { if (ns[i]) seasonPool[1][t].push({ id: `w_s1_${key}_${t}`, tier: t, stat, name, desc: desc(ns[i]), n: ns[i], mode }); });
+const SKY = { aeropostale: "Aéropostale", roseraie: "Roseraie de cristal", cascades: "Cascades célestes" };
+addS1("mg_aeropostale", "mapGames.aeropostale", "Plan de vol", n => `Joue ${pl(n, "partie")} sur la carte ${SKY.aeropostale}.`, [3, 0]);
+addS1("casse", "bisWins", "Double des clés", n => `Réussis ${pl(n, "casse")} dans Minuit Bis.`, [3, 8], "minuit");
+addS1("mk_roseraie", "mapKills.roseraie", "Rose et épines", n => `Fais ${pl(n, "élimination")} sur la carte ${SKY.roseraie}.`, [0, 12]);
+addS1("mg_roseraie", "mapGames.roseraie", "Thé au jardin", n => `Joue ${pl(n, "partie")} sur la carte ${SKY.roseraie}.`, [3, 0]);
+addS1("eclats", "bisShards", "Vitrine vide", n => `Ramasse ${pl(n, "éclat")} dans Minuit Bis.`, [5, 14], "minuit");
+addS1("mk_cascades", "mapKills.cascades", "Grandes eaux", n => `Fais ${pl(n, "élimination")} sur la carte ${SKY.cascades}.`, [0, 12]);
+addS1("mg_cascades", "mapGames.cascades", "Au fil de l'eau", n => `Joue ${pl(n, "partie")} sur la carte ${SKY.cascades}.`, [3, 0]);
+addS1("silence", "bisSilent", "Semelles de feutre", n => `Réussis ${pl(n, "casse")} sans déclencher d'alarme.`, [1, 4], "minuit");
+addS1("dragees", "killsW.s1_dragees", "Pluie de dragées", n => `Fais ${pl(n, "élimination")} avec le Lance-dragées.`, [2, 4]);
+addS1("bulles", "killsW.s1_bulles", "Tout en bulles", n => `Fais ${pl(n, "élimination")} avec le Canon à bulles.`, [1, 3]);
+addS1("mk_aeropostale", "mapKills.aeropostale", "Pli urgent", n => `Fais ${pl(n, "élimination")} sur la carte ${SKY.aeropostale}.`, [0, 12]);
+/** Quêtes de saison de la semaine wk (jamais deux fois la même statistique, jamais un mode fermé). */
+function seasonQuests(wk, season) {
+  const P = seasonPool[season], out = []; if (!P) return out;
+  for (const t of ["easy", "medium"]) {
+    const list = P[t].filter(q => (q.mode !== "minuit" || MINUIT.OPEN) && !out.some(o => o.stat === q.stat));
+    if (list.length) out.push({ ...list[wk % list.length], pts: TIERS[t].pts });
+  }
+  return out;
+}
 const PER_WEEK = { easy: 3, medium: 3, hard: 2 };
 
-/** Les quêtes de la semaine wk (sans deux fois la même statistique). */
-function questsOf(wk) {
+/** Les quêtes de la semaine wk (sans deux fois la même statistique). season : saison en cours, ou null. */
+function questsOf(wk, season = null) {
   const out = [], stats = new Set();
   for (const t of ["easy", "medium", "hard"]) {
     const list = pool[t], n = PER_WEEK[t]; let i = (wk * n) % list.length, taken = 0, guard = 0;
     while (taken < n && guard++ < list.length) { const q = list[i % list.length]; i++; if (stats.has(q.stat)) continue; stats.add(q.stat); out.push({ ...q, pts: TIERS[t].pts }); taken++; }
   }
-  return out;
+  return out.concat(seasonQuests(wk, season));
 }
 const SIZE = pool.easy.length + pool.medium.length + pool.hard.length;
-module.exports = { questsOf, TIERS, SIZE, pool };
+module.exports = { questsOf, TIERS, SIZE, pool, seasonPool };

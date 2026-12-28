@@ -2878,6 +2878,91 @@
    "snd": "bat",
    "spawn": 0,
    "uses": 24
+  },
+  "s1_dragees": {
+   "name": "Lance-dragées",
+   "cat": "special",
+   "arch": "projectile",
+   "hold": "2h",
+   "dmg": 46,
+   "cd": 300,
+   "auto": true,
+   "mag": 8,
+   "reload": 2.3,
+   "reloadMode": "mag",
+   "proj": {
+    "kind": "dragee",
+    "speed": 25,
+    "grav": 12,
+    "bounce": 0.72,
+    "bounces": 3,
+    "radius": 0.17,
+    "life": 3,
+    "explode": {
+     "r": 2.6,
+     "dmg": 46
+    }
+   },
+   "spread": {
+    "hip": 0.035,
+    "aim": 0.012,
+    "move": 0.02,
+    "sprint": 0.03,
+    "air": 0.035
+   },
+   "kick": 0.022,
+   "bloom": 0.003,
+   "zoom": 0.72,
+   "loud": 0.8,
+   "snd": "dragee",
+   "spawn": 3,
+   "rarities": [
+    "rare",
+    "epic",
+    "legendary"
+   ]
+  },
+  "s1_bulles": {
+   "name": "Canon à bulles",
+   "cat": "special",
+   "arch": "projectile",
+   "hold": "2h",
+   "dmg": 26,
+   "cd": 900,
+   "mag": 4,
+   "reload": 2.5,
+   "reloadMode": "mag",
+   "proj": {
+    "kind": "bulle",
+    "speed": 17,
+    "grav": 0,
+    "radius": 0.42,
+    "life": 1.9,
+    "bubble": {
+     "time": 1.9,
+     "self": 0.7,
+     "immune": 6,
+     "zombie": 2.8
+    }
+   },
+   "spread": {
+    "hip": 0.025,
+    "aim": 0.008,
+    "move": 0.015,
+    "sprint": 0.025,
+    "air": 0.03
+   },
+   "kick": 0.02,
+   "bloom": 0,
+   "zoom": 0.72,
+   "loud": 0.6,
+   "snd": "bulle",
+   "spawn": 3,
+   "rarities": [
+    "rare",
+    "epic",
+    "legendary"
+   ]
   }
  },
  "modSlots": {

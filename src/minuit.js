@@ -4,8 +4,8 @@ const {near,STEP}=M;
 const q=n=>Math.round(n*100);
 const sample=p=>{p.trace.push(q(p.x),q(p.z))};
 class Casse {
-  constructor({mode="album",level=1,day=M.today(),run=0,bonuses={}}={}){
-    this.level=M.clock(mode,level,day,run);
+  constructor({mode="album",level=1,day=M.today(),run=0,bonuses={},crew=1}={}){
+    this.level=M.clock(mode,level,day,run,crew);
     const L=this.level;
     L.seconds+=Math.min(6,(bonuses.time||0)*2);
     this.speed=5.75*(1+.08*Math.min(3,bonuses.tempo||0));
@@ -21,7 +21,14 @@ class Casse {
     this.players.set(id,p);this.spawn(p);return p;
   }
   remove(id){
-    this.players.delete(id);if(this.carrier===id)this.carrier=null;
+    this.players.delete(id);this.drop(id);
+    // Un équipier en moins : ceux qui restent gardent de quoi sceller toutes les dalles, même seuls.
+    if(this.players.size&&this.phase!=="ready"&&!this.result)
+      this.level.loops=Math.max(this.level.loops,this.round+this.level.pads.length-this.echoes.size);
+  }
+  drop(id){
+    if(this.carrier!==id)return;
+    this.carrier=null;this.events.push(["drop",id]);
   }
   spawn(p){
     const [x,z]=this.level.spawn;
@@ -69,7 +76,7 @@ class Casse {
     if(p.shield){p.shield=false;p.safe=1.5;this.events.push(["shield",p.id]);return}
     this.alarms++;p.alarms++;this.events.push(["alarm",p.id]);
     if(this.level.mode==="silent"){this.finish(false,"L’alarme a sonné");return}
-    if(this.carrier===p.id)this.carrier=null;
+    this.drop(p.id);
     [p.x,p.z]=this.level.spawn;p.safe=1.4;p.dash=0;
   }
   step(){
@@ -88,10 +95,11 @@ class Casse {
     this.tick++;this.time=this.tick*STEP;this.elapsed+=STEP;
     if(this.frozen>0)this.frozen=Math.max(0,this.frozen-STEP);
     else this.lightTime+=STEP;
-    const L=this.level,beams=L.beams.map(b=>M.beamAt(b,this.lightTime));
+    const L=this.level;
+    // Seul un écho tient une dalle : celui d'un tour passé, ou celui qu'un équipier vient de sceller.
     let mask=0,all=true;
     for(const echo of this.echoes.values()){
-      if(echo.round===this.round || this.time>=Math.min(6,(echo.path.length/2-1)/10))mask|=1<<echo.pad;
+      if(echo.round===this.round || this.time>=M.arrival(echo.path))mask|=1<<echo.pad;
     }
     for(const p of this.players.values()){
       if(p.sealed)continue;
@@ -110,9 +118,8 @@ class Casse {
           this.events.push(["portal",p.id]);
         }
       }
-      for(const [x,z,half] of beams)if(Math.abs(p.x-x)<.31&&Math.abs(p.z-z)<half+.12){this.hit(p);if(this.result)return;break}
+      for(const b of L.beams)if(M.lit(b,this.lightTime,p.x,p.z)){this.hit(p);if(this.result)return;break}
       if(this.tick%3===0)sample(p);
-      for(let i=0;i<L.pads.length;i++)if(near(p.x,p.z,L.pads[i],.98))mask|=1<<i;
       for(let i=0;i<L.shards.length;i++)if(!(this.shards&(1<<i))&&near(p.x,p.z,L.shards[i],.76)){
         this.shards|=1<<i;this.events.push(["shard",p.id,i]);
       }
@@ -122,7 +129,7 @@ class Casse {
       if(this.carrier===p.id&&near(p.x,p.z,L.spawn,1.18)){this.finish(true);return}
     }
     this.pressed=mask;
-    if(!this.open&&mask===(1<<L.pads.length)-1){
+    if(!all&&!this.open&&mask===(1<<L.pads.length)-1){
       this.open=true;this.events.push(["open"]);
     }
     if(all||this.time>=L.seconds){
@@ -140,7 +147,7 @@ class Casse {
     this.phase="result";this.result={win,reason,stars,loot,clean,score,seconds:+this.elapsed.toFixed(2),round:this.round,alarms:this.alarms};
   }
   packet(){
-    return {t:this.tick,phase:this.phase,n:this.round,left:q(this.delay),lights:q(this.lightTime),freeze:q(this.frozen),
+    return {t:this.tick,phase:this.phase,n:this.round,loops:this.level.loops,left:q(this.delay),lights:q(this.lightTime),freeze:q(this.frozen),
       pads:this.pressed,gate:this.open,carrier:this.carrier,shards:this.shards,alarms:this.alarms,
       team:Array.from(this.players.values(),p=>[p.id,q(p.x),q(p.z),q(p.face),p.sealed,q(p.cool),q(p.safe),p.shield?1:0,p.dash>0?1:0])};
   }

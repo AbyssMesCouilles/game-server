@@ -140,7 +140,7 @@ export class Arena {
   setBar(g, k, wire=false) {
     if(this.bars[g] && this.bars[g].userData.wire!==wire)this.barHp[g]=-1;
     if (this.barHp[g] === k) return;
-    if (Math.abs((this.barHp[g] ?? -1) - k) < 0.04 && this.bars[g]) return;
+    if (k > 0 && Math.abs((this.barHp[g] ?? -1) - k) < 0.04 && this.bars[g]) return;
     const prev = this.barHp[g]; this.barHp[g] = k;
     if (this.bars[g]) { this.bars[g].removeFromParent(); this.bars[g].traverse(o => { if (o.isMesh) o.geometry.dispose(); }); this.bars[g] = null; }
     if (k <= 0) return prev > 0 ? "broken" : null;

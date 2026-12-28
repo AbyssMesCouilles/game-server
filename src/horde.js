@@ -101,10 +101,15 @@ class Horde {
     if (this.inf && this.extra && !D.extraDone(acc,3)) { p.spec=true; p.dead=true; client.send("notice",{text:"Termine le niveau 3 en Extra.",color:"#ff8a3d"}); }
     if (this.inf && !this.district && !D.infUnlocked(acc)) { p.spec = true; p.dead = true; client.send("notice", { text: "🔒 Termine le niveau 3 de Décharge pour jouer en Infini", color: "#ff8a3d" }); }
     if (this.S.phase === "won" || this.S.phase === "lost") { p.spec = true; p.dead = true; }
-    const best = acc?.decharge?.best?.[this.key()] || 0; this.bests.set(sid, best);
-    client.send("dch:me", { best, wave: acc?.decharge?.[this.district ? this.key()+"Wave" : this.ultimate ? "ultimateWave" : this.extra ? "xinfWave" : "infWave"] || 0, lvl: this.lvl, perks: this.perks.get(sid), barK: 1 - 0.15 * meta.bar });
+    this.bests.set(sid, acc?.decharge?.best?.[this.key()] || 0);
     const s = this.spawnPoint(); p.x = s[0]; p.y = 0; p.z = s[2];
-    const offer = this.offers.get(sid); if (offer) client.send("dch:perks", offer); // reconnexion pendant une pause
+    this.syncPlayer(client, acc);
+  }
+  /** Record, atouts, prix et offre en cours d'un joueur : à l'arrivée et après une reconnexion. */
+  syncPlayer(client, acc) {
+    const sid = client.sessionId;
+    client.send("dch:me", { best: this.bests.get(sid) || 0, wave: acc?.decharge?.[this.district ? this.key()+"Wave" : this.ultimate ? "ultimateWave" : this.extra ? "xinfWave" : "infWave"] || 0, lvl: this.lvl, perks: this.perks.get(sid) || {}, barK: 1 - 0.15 * this.metaOf(sid, "bar") });
+    const offer = this.offers.get(sid); if (offer) client.send("dch:perks", offer);
   }
   onLeave(sid) {
     this.roids.delete(sid); this.bests.delete(sid); this.offers.delete(sid);
@@ -346,6 +351,16 @@ class Horde {
       }
       if (Z.fly) { this.stepFly(Z, now); continue; }            // lancé par un Géant : en l'air
       if (Z.under) { this.stepUnder(Z, dt, now); continue; }    // Fouisseur : creuse sous le mur
+      if (Z.bub) { // pris dans une bulle : il flotte et gigote, sans avancer ni frapper
+        if (now >= Z.bub.until) this.popBubble(Z);
+        else { const k = Math.min(1, (now - Z.bub.at) / 350); Z.y = Z.bub.y + 1.05 * k * (2 - k) + Math.sin(now / 260 + Z.wob) * 0.05 * k; this.setSt(Z, ST.STUN); }
+        continue;
+      }
+      if (Z.drop != null) { // la bulle a crevé : il retombe
+        Z.y = Math.max(Z.drop, Z.y - 7 * dt); this.setSt(Z, ST.STUN);
+        if (Z.y <= Z.drop) { Z.drop = null; Z.stunUntil = Math.max(Z.stunUntil || 0, now + 250); }
+        continue;
+      }
       if (Z.fuse) { if (now >= Z.fuse) this.explodeBloater(Z, Z.lastBy || null); continue; } // Kamikaze : la mèche est allumée
       if (Z.throwing) { const p = P.get(Z.throwing.sid); if (p) this.face(Z, p.x, p.z, dt, 6); if (now >= Z.throwing.at) this.releaseThrow(Z, now); continue; }
       if (Z.kb) { // projeté (coup de poing aux stéroïdes, explosion) : glisse, puis se relève
@@ -479,7 +494,7 @@ class Horde {
   }
   /** Les zombies ne se superposent pas ; le Démonteur écrase ceux qui sont sur son passage. */
   separate(dt) {
-    const list = []; for (const Z of this.zs.values()) if (!Z.dead && Z.st !== ST.RISE && !Z.T.fly && !Z.under && !Z.fly && !Z.held && !Z.attach && !Z.entry && !Z.jump) list.push(Z);
+    const list = []; for (const Z of this.zs.values()) if (!Z.dead && Z.st !== ST.RISE && !Z.T.fly && !Z.under && !Z.fly && !Z.held && !Z.attach && !Z.entry && !Z.jump && !Z.bub && Z.drop == null) list.push(Z);
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
       const a = list[i], b = list[j], dx = b.x - a.x, dz = b.z - a.z, min = a.T.r + b.T.r - 0.15, d2 = dx * dx + dz * dz;
       if (a.dead || b.dead || Math.abs(a.y-b.y)>1.65 || d2 >= min * min || d2 < 1e-6) continue;
@@ -732,7 +747,7 @@ class Horde {
     const dP = Math.hypot(p.x - G.x, p.z - G.z); if (dP < 4.5 || dP > 24 || (this.district && !this.district.sameFloor(G,p))) return false;
     let best = null, bd = 3.4;
     for (const Z of this.zs.values()) {
-      if (Z === G || Z.dead || Z.fly || Z.under || Z.held || Z.fuse || (!THROWABLE.has(Z.k)&&!(this.district&&Z.T.city&&!Z.T.heavy)) || Z.st === ST.RISE || Z.atk || Z.obj) continue;
+      if (Z === G || Z.dead || Z.fly || Z.under || Z.held || Z.fuse || Z.bub || Z.drop != null || (!THROWABLE.has(Z.k)&&!(this.district&&Z.T.city&&!Z.T.heavy)) || Z.st === ST.RISE || Z.atk || Z.obj) continue;
       if(this.district && (Z.entry || Z.jump || Z.attach || Z.escape || Z.sleepUntil>now || !this.district.sameFloor(G,Z)))continue;
       const d = Math.hypot(Z.x - G.x, Z.z - G.z); if (d < bd) { bd = d; best = Z; }
     }
@@ -840,9 +855,24 @@ class Horde {
     }
     return false;
   }
+  /** Canon à bulles : le zombie flotte sur place. Chefs et colosses sont seulement ralentis ; pas de nouvelle bulle avant B.immune s. */
+  trapInBubble(id, B) {
+    const Z = this.zs.get(id), now = Date.now(); if (!Z || Z.dead) return false;
+    if (Z.T.boss || Z.T.heavy) { if (now >= (Z.bubSafe || 0)) { Z.slowUntil = now + 1000; Z.bubSafe = now + B.immune * 1000; } return false; }
+    if (Z.bub || Z.drop != null || now < (Z.bubSafe || 0) || Z.T.fly || Z.under || Z.held || Z.fly || Z.fuse || Z.kb || Z.throwing || Z.entry || Z.jump || Z.attach || Z.sleepUntil > now || Z.st === ST.RISE) return false;
+    Z.atk = Z.charge = Z.draw = null; Z.bub = { at: now, until: now + B.zombie * 1000, y: Z.y, safe: B.immune * 1000 };
+    this.setSt(Z, ST.STUN); this.room.broadcast("bubble", { t: "z:" + Z.id, ms: B.zombie * 1000 });
+    return true;
+  }
+  popBubble(Z, by = "") {
+    const b = Z.bub; if (!b) return; const now = Date.now();
+    Z.bub = null; Z.drop = b.y; Z.bubSafe = now + b.safe; Z.slowUntil = now + 1500; // sucre collant : il repart au ralenti
+    this.room.broadcast("bubblepop", { t: "z:" + Z.id, by: by || "" });
+  }
   damage(by, id, amount, weapon, impulse, head, info) {
     const Z = this.zs.get(id); if (!Z || Z.dead || Z.under || !(amount > 0) || Z.st === ST.RISE && Z.y < -1.2) return;
     info = info || {};
+    if (Z.bub && !info.burn) this.popBubble(Z, by);
     const now = Date.now(), ctx = this.room.ctx, A1 = this.room.adren.get(by), k = A1 ? A1.deal : 1;
     if (Z.T.fire && (weapon === "flamethrower" || weapon === "molotov" || info.burn)) return; // le Zombie en feu ne craint pas les flammes
     const M = this.mutation, pk = by && !String(by).startsWith("z:") ? this.perks.get(by) : null, D0 = S.def(weapon), melee = !!D0 && D0.arch === "melee" && ctx !== "thrown";
@@ -875,6 +905,7 @@ class Horde {
     const dir = this.dirOf(Z, by, impulse);
     if(Z.k==="faker" && !Z.faked && Z.hp<=Z.mhp*.45 && !head){
       Z.hp=Z.s.hp=Math.max(1,Z.hp); Z.faked=true; Z.sleepUntil=now+3000;Z.atk=null;
+      if(Z.drop!=null){Z.y=Z.drop;Z.drop=null} // sa bulle vient de crever : il fait le mort au sol
       this.district?.send("fake",{id:Z.id});
     }
     const lethal = Z.hp <= 0;
