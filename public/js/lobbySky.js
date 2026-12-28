@@ -69,6 +69,12 @@ export function buildLobbySky() {
   const candies = [];
   for (const [x, z, h, c] of [[-5.5, -5.1, 1.9, "ef6f9f"], [5.5, -5.1, 1.9, "35b8be"], [-3.4, -6.4, 1.45, "ffc653"], [3.4, -6.4, 1.45, "ffc653"]])
     candies.push([new T.CylinderGeometry(.045, .06, h, 10), "fff6ea", x, h / 2, z], [new T.CylinderGeometry(.36, .36, .13, 28).rotateX(Math.PI / 2), c, x, h + .3, z], [new T.TorusGeometry(.215, .035, 6, 26), "fffaf2", x, h + .3, z + .07], [new T.CylinderGeometry(.09, .09, .16, 14).rotateX(Math.PI / 2), "fffaf2", x, h + .3, z], [new T.CylinderGeometry(.2, .26, .1, 16), c, x, .05, z]);
+  // Repères de piste en sucre sur le pourtour, intégrés au maillage de la terrasse.
+  for(let i=0;i<48;i++){
+    const a=i*tau/48, major=i%4===0, radius=major?2.21:2.16;
+    candies.push([new T.BoxGeometry(major?.072:.026,.008,major?.25:.12).rotateY(a),
+      major?"f6b64e":"fff9eb",Math.sin(a)*radius,.006,DECK_Z+Math.cos(a)*radius]);
+  }
   still(new T.Mesh(parts([
     disc(0, 1.9, "f0bfd0", 0), disc(1.9, 2.02, "e8b04a", 0), disc(2.02, 4.7, "ecd3da", 0), disc(4.7, 4.95, "42b9bd", 0), disc(4.95, 6.3, "f0b3ca", 0), disc(6.3, 6.9, "ef8fb4", 0),
     [new T.CylinderGeometry(6.9, 6.2, .7, 72, 1, true), "d2769f", 0, -.35, DECK_Z],

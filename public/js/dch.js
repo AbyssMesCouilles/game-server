@@ -402,9 +402,14 @@ export class HordeView {
       const vis = fr.intersectsSphere(sph); root.visible = vis; o.acc += dt;
       const d2 = root.position.distanceToSquared(cam), rate = d2 > 1600 ? 30 : d2 > 500 ? 45 : d2 > 100 ? 75 : 144;
       const pace = g.slowAnims ? Math.min(30, rate / 2) : rate; // Ultra performance : moitié moins d'images par seconde
-      if (vis && o.acc + (g.slowAnims ? dt / 2 : 0) >= 1 / pace) {
+      // Conserver le déphasage entre les zombies après une image longue.
+      // o.acc garde le temps réellement écoulé depuis la dernière pose.
+      const period = 1 / pace;
+      if (vis && o.acc + (o.poseCarry || 0) + (g.slowAnims ? dt / 2 : 0) >= period) {
         const step = Math.min(o.acc, 0.1);
         m.kit.pose(m, A, step);
+        const late = o.acc + (o.poseCarry || 0) - period;
+        o.poseCarry = late >= period ? (o.idx / 3) * period : Math.max(0, late);
         o.acc = 0;
       }
       const gold = (s.fx & 2) !== 0; if (gold && !o.gold) { o.gold = true; m.mat.color.setRGB(1.55, 1.18, 0.34); m.mat.metalness = 0.75; m.mat.roughness = 0.28; }

@@ -2593,6 +2593,7 @@ const lowWin = new FrameWindow();
 let statScene, statCap;
 /** Plafond d'images voulu à cet instant (0 = illimité). */
 function currentCap() {
+  if (bis && !bis.board) return 30; // dossier opaque, seul le DOM est affiché
   if (bench?.active) return 0; // test de performance : mesure sans plafond
   let cap = settings.fpsCap || 0; // ∞ = illimité, y compris en mode performance
   if (state !== "game" && !bis?.board) { const lc = settings.lobbyFps ?? 60; cap = lc ? (cap ? Math.min(cap, lc) : lc) : cap; } // menus : réglage « FPS dans le lobby »
@@ -2711,6 +2712,7 @@ async function startBench() {
 addEventListener("proto:bench", startBench);
 function loop(now) {
   const frameMs = now - last, dt = Math.min(0.1, frameMs / 1000); last = now;
+  if (bis && !bis.board) return;
   if (film) { hideWebGPU(); if (state !== "lobby") leaveFilm(); return; }
   if (gfxDirty && !(game && game.compiling)) applyGraphics();
   gpuPace.tick(now, frameMs, currentCap()); gpuPace.begin(now); if (!busy && !(game && (game.compiling || game.warmSteps))) animPace.tick(now); // la carte graphique suit-elle ? (sinon l'intervalle s'allonge)

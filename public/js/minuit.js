@@ -35,7 +35,7 @@ export class Minuit {
     },{signal});
     for(const type of ["keydown","keyup"])addEventListener(type,e=>this.key(e),{capture:true,signal});
     for(const type of ["mousedown","mouseup"])addEventListener(type,e=>{
-      if(!e.target.closest?.("#minuit button,#minuit input,.mb-paper"))this.press("Mouse"+e.button,type==="mousedown",e);
+      if(type==="mouseup"||!e.target.closest?.("#minuit button,#minuit input,.mb-paper"))this.press("Mouse"+e.button,type==="mousedown",e);
     },{signal});
     addEventListener("blur",()=>this.release(),{signal});
     document.addEventListener("visibilitychange",()=>{if(document.hidden)this.release()},{signal});
@@ -127,7 +127,7 @@ export class Minuit {
         this.board?.dispose();this.board=new Theatre(m.level);
         this.plan=m;this.mode=m.level.mode;
         if(M.campaign(this.mode))this.floor=m.level.idx;
-        this.lastSend=0;this.lastBits=0;
+        this.held.clear();this.lastSend=0;this.lastBits=0;
         this.stage="";this.result=null;this.paused=false;this.cool=0;
         this.speed=5.75*(1+.08*Math.min(3,m.bonuses?.tempo||0));
         this.roster(m);
@@ -206,7 +206,7 @@ export class Minuit {
     this.root.innerHTML=`<div class="mb-dossier"><span class="mb-over">${M.VARIANTS.find(v=>v.id===L.mode).name} &nbsp; / &nbsp; ${pad(L.idx)}</span>
     <h2>${L.name}</h2><p>${L.hint}</p>
     <p class="mb-plan">${L.pads.length} dalle${L.pads.length>1?"s":""} · ${L.seconds} s par boucle · ${L.loops} boucles${this.members.length>1?" · une dalle de plus par équipier":""}</p>
-    <div class="mb-band">${this.members.map(m=>`<div><b>${clean(m.name)}</b><span>${M.TOOLS.find(t=>t.id===m.tool)?.name}</span></div>`).join("")}</div>
+    <div class="mb-band">${this.members.map(m=>`<div><b style="color:${css(this.board.crew.get(m.key)?.color||colors[0])}">● ${clean(m.name)}${m.key===this.room.sessionId?" · toi":""}</b><span>${M.TOOLS.find(t=>t.id===m.tool)?.name}</span></div>`).join("")}</div>
     <small>CODE D’ÉQUIPE &nbsp; • &nbsp; ${this.members.length}/4</small><div class="mb-code"><code>${clean(this.modeRoom)}</code>${btn("copy","Copier")}</div>
     <p id="mbMsg" role="status">${this.members.length>3?"Équipe au complet.":"Même serveur requis pour rejoindre."}</p>
     ${this.lead?btn("go-start",this.members.length>1?"Lancer en équipe":"Lancer le casse","primary")+btn("invite","Inviter mon salon"):"<p>Le chef lance la partie.</p>"}
@@ -271,6 +271,11 @@ export class Minuit {
     const tool=this.members.find(m=>m.key===id)?.tool;
     const onPad=L.pads.some((v,i)=>M.near(x/100,z/100,v,.98)&&!this.board.ghosts.some(g=>g.pad===i));
     const [goal,detail,target]=this.objective(f,me);
+    for(const ghost of this.board.ghosts){
+      const button=$("Pad"+ghost.pad),left=ghost.arrival-f.t*M.STEP;
+      const eta=left>0&&f.phase==="play"&&!(f.pads&(1<<ghost.pad))?Math.ceil(left):0;
+      set(button,"ABCD"[ghost.pad]+(eta?" · "+eta+"s":""));
+    }
     this.board.goal=target;
     if(goal!==this.goalText){
       this.goalText=goal;set($("Goal"),goal);
@@ -329,6 +334,7 @@ export class Minuit {
       if(this.stage==="ready"||this.stage==="result")return this.leave();
       return this.paused?this.resume():this.pause();
     }
+    if(e.type==="keyup"&&this.held.delete(e.code)){this.keys();return}
     if(!this.room||e.target?.matches?.("input")||e.ctrlKey||e.altKey||e.metaKey)return;
     this.press(e.code,e.type==="keydown",e);
   }

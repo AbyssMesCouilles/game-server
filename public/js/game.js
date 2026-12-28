@@ -1888,7 +1888,12 @@ export class PlaygroundGame {
       const scheduled = (this.frame + (r.idx ??= Math.floor(Math.random() * 15))) % every === 0;
       // Ultra performance : 30 images/s, 15 puis 10 au loin ; emotes : 12 dès qu'on s'écarte (8 m), 8 plus loin (20 m)
       const slow = this.slowAnims && !ragging ? 1 / (r.char.emoting ? d2 > 400 ? 8 : d2 > 64 ? 12 : 30 : 30 / every) : 0;
-      if (visible ? slow ? r.accDt + dt / 2 >= slow : !far || (scheduled && r.accDt >= 1 / 72) : r.accDt >= 0.25) {
+      // Les coordonnées réseau restent interpolées à chaque image. Mutualiser uniquement
+      // les poses de repos au-delà de 480 Hz, jamais une action ni une transition.
+      const idle = !ragging && !far && !moved && !r.char.emoting && !r.state.hostage &&
+        r.state.anim === "idle" && !r.state.dead && r.wasIdle;
+      r.wasIdle = !moved && r.state.anim === "idle" && !r.char.emoting;
+      if (visible ? slow ? r.accDt + dt / 2 >= slow : far ? scheduled && r.accDt >= 1 / 72 : !idle || r.accDt >= 1 / 480 : r.accDt >= 0.25) {
         if (this.room.state.mutator === "heads") r.char.bones?.Head?.scale.setScalar(1.75);
         r.char.hostage = !!r.state.hostage;
         r.char.update(r.accDt, r.accMove / Math.max(r.accDt, 1e-3)); r.accDt = 0; r.accMove = 0;

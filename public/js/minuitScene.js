@@ -143,9 +143,16 @@ export class Theatre {
     const cut=(color,glow)=>this.res(new T.MeshLambertMaterial({color,emissive:glow,flatShading:true}));
     const gold=cut(0xffd873,0x8a5200),ice=cut(0x5cfff0,0x12a5ad);
     this.prize=this.obj(sc,"gem",GOLD,gx,1.4,gz,1.3,1.8,1.3);this.prize.material=gold;
-    this.gate=new T.Group();sc.add(this.gate);
-    for(let k=-4;k<=4;k++)this.obj(this.gate,"cube",GOLD,k*.29,.72,-4,.1,1.42,.11);
-    this.obj(this.gate,"cube",0xef9058,0,1.38,-4,2.64,.14,.2);
+    // Les dix pièces de la grille montent ensemble. Une seule soumission GPU.
+    this.gate=this.res(new T.InstancedMesh(this.geometry.cube,this.mat,10));sc.add(this.gate);
+    const tint=new T.Color();
+    for(let i=0;i<10;i++){
+      const bar=i<9,part=this.temp;
+      part.position.set(bar?(i-4)*.29:0,bar?.72:1.38,-4);
+      part.scale.set(bar?.1:2.64,bar?1.42:.14,bar?.11:.2);
+      part.updateMatrix();this.gate.setMatrixAt(i,part.matrix);
+      this.gate.setColorAt(i,tint.setHex(bar?GOLD:0xef9058));
+    }
     this.pads=L.pads.map(([x,z])=>{
       const off=this.ring(sc,GOLD,x,.045,z,1.97),on=this.ring(sc,CYAN,x,.055,z,1.97);
       const spot=this.ring(sc,IVORY,x,.07,z,2.65);on.visible=spot.visible=false;
@@ -208,26 +215,36 @@ export class Theatre {
     }
   }
   echoes(list){
-    for(const g of this.ghosts){
-      g.root.removeFromParent();g.trail.removeFromParent();
-      g.trail.geometry.dispose();this.assets.delete(g.trail.geometry);
-    }
+    const old=new Map(this.ghosts.map(g=>[g.pad,g]));
     this.ghostMat||=this.res(new T.LineBasicMaterial({color:0x6aeade,transparent:true,opacity:.42,depthWrite:false}));
     this.ghosts=list.map(e=>{
-      const root=new T.Group();this.scene.add(root);
-      const points=[],at=i=>new T.Vector3(e.path[i]/100,.068,e.path[i+1]/100);
-      // un saut de portail ou un retour au départ coupe le tracé au lieu de barrer la salle
-      for(let i=2;i<e.path.length;i+=2){
-        const a=at(i-2),b=at(i);if(a.distanceToSquared(b)<4)points.push(a,b);
+      const cached=old.get(e.pad);
+      if(cached&&cached.owner===e.owner&&cached.path.length===e.path.length&&cached.path.every((v,i)=>v===e.path[i])){
+        old.delete(e.pad);return cached;
       }
-      const trail=new T.LineSegments(this.res(new T.BufferGeometry().setFromPoints(points)),this.ghostMat);this.scene.add(trail);
+      const root=new T.Group();this.scene.add(root);
+      const coords=new Float32Array(Math.max(0,e.path.length-2)*3);
+      let n=0;
+      for(let i=2;i<e.path.length;i+=2){
+        const ax=e.path[i-2],az=e.path[i-1],bx=e.path[i],bz=e.path[i+1];
+        if((ax-bx)**2+(az-bz)**2>=40000||ax===bx&&az===bz)continue;
+        coords[n++]=ax/100;coords[n++]=.068;coords[n++]=az/100;
+        coords[n++]=bx/100;coords[n++]=.068;coords[n++]=bz/100;
+      }
+      const geo=this.res(new T.BufferGeometry());
+      geo.setAttribute("position",new T.BufferAttribute(coords.subarray(0,n),3));
+      const trail=new T.LineSegments(geo,this.ghostMat);this.scene.add(trail);
       this.obj(root,"post",0x24979d,0,.56,0,.8,.85,.8);
       this.obj(root,"orb",CYAN,0,1.18,0,.64,.68,.64,true);
       this.obj(root,"cube",0x133754,0,1.22,.28,.46,.16,.12);
       for(const s of [-1,1])this.obj(root,"orb",CYAN,.34*s,.69,0,.22,.32,.22);
       this.ring(root,this.crew.get(e.owner)?.color||CYAN,0,.055,0,.95);
-      return {root,trail,path:e.path,pad:e.pad,arrival:M.arrival(e.path)};
+      return {root,trail,owner:e.owner,path:e.path,pad:e.pad,arrival:M.arrival(e.path)};
     });
+    for(const g of old.values()){
+      g.root.removeFromParent();g.trail.removeFromParent();
+      g.trail.geometry.dispose();this.assets.delete(g.trail.geometry);
+    }
   }
   /** Anneau qui s'ouvre au sol : écho scellé, grille, éclat, alarme, portail. */
   wave(x,z,color,size=3){
@@ -237,7 +254,7 @@ export class Theatre {
   /** Où est cet équipier (position affichée). */
   spot(id){return this.crew.get(id)?.root.position}
   /** Déplacement local, sans attendre le serveur : mêmes murs et même vitesse que lui. */
-  steer(dt){
+  steer(dt,now){
     const a=this.me,f=this.snap,d=this.drive;
     if(!a||!d||f.phase!=="play"||a.sealed||!a.synced)return false;
     const b=d.bits,x=(b&2?1:0)-(b&1?1:0),z=(b&8?1:0)-(b&4?1:0),k=x&&z?Math.SQRT1_2:1;
@@ -245,9 +262,12 @@ export class Theatre {
     for(let left=Math.min(dt,.1);left>1e-5;){
       const step=Math.min(left,M.STEP,a.rush>0?a.rush:1);left-=step;
       if(a.rush>0){M.move(a.pos,13.5*step*Math.sin(a.lunge),13.5*step*Math.cos(a.lunge),this.L,f.gate);a.rush-=step;if(a.rush<1e-5)a.rush=0}
-      else M.move(a.pos,x*k*step*d.speed,z*k*step*d.speed,this.L,f.gate);
+      else if(x||z)M.move(a.pos,x*k*step*d.speed,z*k*step*d.speed,this.L,f.gate);
     }
-    const h=a.log[a.write=(a.write+1)%a.log.length];h.t=performance.now();h.x=a.pos.x;h.z=a.pos.z;
+    // Le tampon couvre toujours au moins 512 ms, même à plusieurs milliers d’images/s.
+    if(now-a.log[a.write].t>=4){
+      const h=a.log[a.write=(a.write+1)%a.log.length];h.t=now;h.x=a.pos.x;h.z=a.pos.z;
+    }
     a.pace=x||z||a.rush>0?6:0;
     return true;
   }
@@ -258,8 +278,8 @@ export class Theatre {
   /** Compare la position du serveur à celle que l'on avait au même instant, et rattrape l'écart en douceur. */
   settle(a,now){
     const reset=()=>{
-      a.pos={x:a.tx,z:a.tz};a.off={x:0,z:0};a.rush=0;a.write=0;a.synced=true;a.pace=0;
-      a.log||=Array.from({length:180},()=>({}));for(const h of a.log){h.t=now;h.x=a.tx;h.z=a.tz}
+      a.pos||={};a.off||={};a.pos.x=a.tx;a.pos.z=a.tz;a.off.x=a.off.z=0;a.rush=0;a.write=0;a.synced=true;a.pace=0;
+      a.log||=Array.from({length:129},()=>({}));for(const h of a.log){h.t=now;h.x=a.tx;h.z=a.tz}
     };
     if(!a.synced||this.snap?.phase!=="play")return reset();
     const when=now-(this.drive?.lag||0),n=a.log.length;
@@ -267,15 +287,19 @@ export class Theatre {
     for(let i=0;i<n-1&&h.t>when;i++)h=a.log[(a.write-i-1+n)%n];
     const ex=a.tx-h.x,ez=a.tz-h.z,gap=Math.hypot(ex,ez);
     if(gap>1.7)return reset();
-    const k=gap<.03?0:a.pace?.16:.4,mx=ex*k,mz=ez*k;
+    if(gap<.03)return;
+    const k=a.pace?.16:.4,mx=ex*k,mz=ez*k;
     a.pos.x+=mx;a.pos.z+=mz;a.off.x-=mx;a.off.z-=mz;
     for(const o of a.log){o.x+=mx;o.z+=mz}
   }
   resize(w,h){
     if(this.width===w&&this.height===h)return;
     this.width=w;this.height=h;
-    const c=this.camera,span=Math.max(8.89,13.38*h/w);
+    // Laisser les quatre coins visibles à côté du dossier de préparation.
+    const panel=this.snap?.phase==="ready"&&w>860?Math.min(500,Math.max(342,w*.29))+w*.045:0;
+    const c=this.camera,span=Math.max(8.89,13.38*h/(w-panel));
     c.left=-span*w/h;c.right=-c.left;c.top=span;c.bottom=-span;
+    c.left+=span*panel/h;c.right+=span*panel/h;
     c.position.set(0,33,15.5);c.lookAt(0,0,0);c.updateProjectionMatrix();
   }
   frame(f){
@@ -293,6 +317,7 @@ export class Theatre {
       a.root.visible=seal!==2;a.dash=dash;a.safe=safe;a.sealed=seal;
       if(a.own){a.head??=face*.01;if(f.phase!=="play")a.head=face*.01;this.settle(a,now)}
     }
+    if((this.snap?.phase==="ready")!==(f.phase==="ready"))this.width=0;
     this.last=now;this.snap=f;
   }
   render(dt,now,renderer,postfx){
@@ -300,7 +325,7 @@ export class Theatre {
     this.resize(innerWidth,innerHeight);
     const since=Math.max(0,(now-this.last)*.001),delta=f.phase==="play"?Math.min(.09,since):0;
     const back=f.phase==="rewind"?Math.max(0,f.left*.01-since)/1.25:0;
-    const ahead=this.steer(dt);
+    const ahead=this.steer(dt,now);
     const ease=1-Math.exp(-dt*24);
     const aim=f.gate?-1.75:0;this.gate.position.y+=(aim-this.gate.position.y)*ease;
     this.lasers.forEach(({g,bar,rail,red},i)=>{
