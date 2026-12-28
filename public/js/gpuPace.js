@@ -158,13 +158,26 @@ export const gpuPace = {
       return;
     }
     const base = this.ms * 1.02 + 0.05, own = cap ? 1000 / cap : Math.max(this.own, this.cpu + 0.1);
-    // en retard : une image attend depuis plus de deux images de travail (délai de lecture des mesures compris)
-    const late = base > own * 0.5 && this.age(now) > Math.max(6, this.ms * 2 + 3), missed = this.missed; this.missed = false;
+    // La durée GPU vient d'une requête asynchrone. Si elle arrive en retard
+    // après une grosse image, ne pas confondre cette latence avec une file
+    // pleine. Inclure l'attente déjà imposée par le régulateur dans le seuil.
+    const timed = this.ext && !this.wg, age = this.age(now);
+    const queued = !timed || this.busy.length >= 2;
+    const late = queued && base > own * .5 && age > Math.max(6, this.ms * 2 + 3, timed ? this.iv * 2.25 : 0);
+    const missed = this.missed; this.missed = false;
     if (late || missed) {
       this.calm = 0;
       // une hausse à la fois : la suivante seulement si une image partie APRÈS la précédente hausse est encore en retard
-      if (late ? now - this.age(now) > this.up : this.k < 1.08) { this.k = Math.min(3, this.k * (late ? 1.05 : 1.01) + 0.002); this.up = now; }
-    } else { this.calm += frameMs; if (this.k > 1) this.k = Math.max(1, this.k - (this.k - 0.99) * Math.min(1, frameMs / (this.calm > 1500 ? 800 : 8000))); }
+      if (late ? now - age > this.up : this.k < 1.08) {
+        // Avec les mesures matérielles, ready() limite déjà le nombre d'images en vol.
+        this.k = Math.min(timed ? 1.4 : 3, this.k * (late ? 1.05 : 1.01) + .002);
+        this.up = now;
+      }
+    } else {
+      this.calm += frameMs;
+      const decay = timed ? (queued ? 1100 : 260) : (this.calm > 1500 ? 800 : 8000);
+      if (this.k > 1) this.k = Math.max(1, this.k - (this.k - .99) * Math.min(1, frameMs / decay));
+    }
     if (!this.iv && !cap && !late && !missed) this.own += (Math.min(frameMs, this.own * 1.5 + 0.1) - this.own) * 0.04;
     // retour à la cadence normale seulement quand la marge est nette : pas d'aller-retour permanent
     const need = base * this.k;

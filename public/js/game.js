@@ -2046,7 +2046,11 @@ export class PlaygroundGame {
     this.camDist += (want - this.camDist) * Math.min(1, dt * (want < this.camDist ? 30 : 8));
     cam.position.copy(origin).addScaledVector(dir, -this.camDist);
     if (this.pos.y > -0.5 && cam.position.y < 0.2 && !this.world.inHole(cam.position.x, cam.position.z)) cam.position.y = 0.2;
-    cam.rotation.set(pitch, yaw + Math.PI, this.kick.roll + shRoll + (scoped ? 0 : bobRoll) + (this.downT > 0 ? 0.35 : 0), "YXZ");
+    // En YXZ, la rotation locale Z laisse l'axe de visée intact. Elle est
+    // appliquée après le calcul de la trajectoire et de la collision caméra.
+    const pulse = this.horde?.cameraImpulse;
+    const roll = pulse?.active ? pulse.sample(this.dead || rag || this.horde.benchOpen ? 0 : settings.cameraShake, this.aiming, scoped) : 0;
+    cam.rotation.set(pitch, yaw + Math.PI, this.kick.roll + shRoll + roll + (scoped ? 0 : bobRoll) + (this.downT > 0 ? 0.35 : 0), "YXZ");
 
     // ombres qui suivent le joueur
     // la zone d'ombre avance par pas de 2 m (pas de scintillement) ; à haut FPS, l'ombre est recalculée une image sur deux
@@ -2212,7 +2216,10 @@ export class PlaygroundGame {
     m.same = !!same; this.lastSent = m; this.room.send("state", this.room.state.wire === 1 ? wire.state(m) : [m.ts, m.x, m.y, m.z, m.ry, m.pitch, m.anim, m.lean]); // tableau : ~2× plus léger que l'objet
   }
 
-  render() { this.sunFlare?.update(this.dtAvg || 0.016, this.camera); this.horde?.prepareRender(); syncBatches(this.scene); postfx.draw(this.renderer, this.scene, this.camera); if(this.warmSteps===4 && this.tagLayer.numbers){
+  render() { this.sunFlare?.update(this.dtAvg || 0.016, this.camera); this.horde?.prepareRender(); syncBatches(this.scene); postfx.draw(this.renderer, this.scene, this.camera);
+    // Même matrice que la scène rendue, y compris après le recul et les secousses.
+    this.horde?.projectHud();
+    if(this.warmSteps===4 && this.tagLayer.numbers){
       const n=this.tagLayer.numbers, sample=n.add(0,0,-4096,-4096);
       try{this.tagLayer.draw()}finally{n.items.delete(sample)}
     }else this.tagLayer.draw(); }

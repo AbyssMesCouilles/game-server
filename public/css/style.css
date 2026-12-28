@@ -1845,10 +1845,28 @@ body.inspecting #crosshair { opacity: 0; transition: opacity .2s; }
 .city-card h2{letter-spacing:.08em;color:#ff995e;font-size:30px;margin:0 0 6px}
 .city-card p{line-height:1.5}
 .district-ui{position:fixed;inset:0;pointer-events:none;z-index:6;overflow:hidden;color:white;font:bold 12px system-ui}
-.district-tag,.district-controls,.district-msg{position:absolute;background:#110f1bcd;padding:5px 9px;border-radius:5px;transform:translateX(-50%);white-space:nowrap}
-.district-tag{top:50%;left:50%;font-size:clamp(10px,.74vw,16px);color:#ffecbc;border-bottom:2px solid #ff983e}
-.district-tag.active{background:#ffbf57;color:#1d1424}
-.district-controls{bottom:17%;left:50%;color:#eee3d7;word-spacing:.16em}
+.district-controls,.district-msg{position:absolute;background:#110f1bcd;padding:5px 9px;border-radius:5px;transform:translateX(-50%);white-space:nowrap}
+.district-pin{position:absolute;top:0;left:0;width:42px;height:42px;will-change:transform}
+.district-controls{bottom:16%;left:50%;color:#e2e4e5;word-spacing:.16em;font:600 clamp(10px,1.15vh,15px) var(--ui)}
+.district-info{position:absolute;bottom:calc(16% + clamp(29px,3.3vh,46px));left:50%;transform:translateX(-50%);font:600 clamp(12px,1.33vh,18px) var(--ui)}
+.district-mission{margin:auto;width:fit-content;color:#94eef9;background:#122027db;border:1px solid #48757c;border-radius:5px;padding:.36em .92em;word-spacing:.25em;transition:opacity .12s;white-space:nowrap}
+.district-mission:empty{display:none}
+.district-card{--tint:#ffbc6c;position:absolute;left:50%;bottom:0;width:min(33em,88vw);display:flex;align-items:center;gap:.75em;padding:.76em .94em;border-radius:.65em;background:linear-gradient(110deg,#172128f7,#10151cf5);border:1px solid #ffffff28;border-left:3px solid var(--tint);box-shadow:0 .4em 1.2em #0004;opacity:0;transform:translate(-50%,10px) scale(.96);transition:opacity .15s,transform .19s cubic-bezier(.2,.8,.25,1);transform-origin:50% 100%}
+.district-ui.near .district-card{transform:translate(-50%,0) scale(1);opacity:1}
+.district-ui.near .district-mission{opacity:0}
+.district-ui.still .district-card,.district-ui.still .district-mission{transition:none}
+.district-symbol canvas{display:block;width:2.9em;height:2.9em}
+.district-copy,.district-use{display:grid;gap:.18em}
+.district-copy{flex:1}
+.district-copy small{font-size:.75em;text-transform:uppercase;letter-spacing:.095em;color:var(--tint);font-weight:800}
+.district-copy strong{font:700 1.53em/1.02 var(--display)}
+.district-copy span{color:#c8d2d7;font-size:.86em}
+.district-use{min-width:7.55em;border-left:1px solid #ffffff28;padding-left:.8em;justify-items:center;align-content:center}
+.district-use kbd{font:800 .95em var(--ui);color:#111b26;background:var(--tint);border:none;border-radius:.29em;padding:.16em .56em;margin-bottom:.08em;box-shadow:0 2px 0 #000a}
+.district-use kbd[hidden]{display:none}
+.district-use span{color:var(--tint);font-size:.83em}
+.district-card.short .district-use b{color:#ff927d}
+@media(max-height:700px),(max-width:675px){.district-controls{bottom:14%;font-size:9px}.district-info{bottom:calc(14% + 26px);font-size:11px}.district-symbol{display:none}}
 .district-msg{top:15%;left:50%;font-size:clamp(16px,1.6vw,34px);letter-spacing:.1em;color:#ffaa61;opacity:0}
 
 body.reclaim,body.reclaim *{cursor:none!important}
@@ -1866,7 +1884,6 @@ body.reclaim,body.reclaim *{cursor:none!important}
 @keyframes demoDrive{from{left:-60px}to{left:105%}}
 @media(prefers-reduced-motion:reduce){.gs-van{left:45%;animation:none}}
 
-.district-mission:not(:empty){position:absolute;bottom:calc(17% + 32px);left:50%;transform:translateX(-50%);padding:5px 12px;color:#94eef9;background:#122027db;border:1px solid #48757c;border-radius:5px;word-spacing:.35em}
 .bn-network{max-width:870px;margin:auto;padding:0 16px;line-height:1.45}
 .bn-network>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
 .bn-network article{display:flex;flex-direction:column;background:#132537;border:1px solid #40637d;border-radius:10px;padding:12px}

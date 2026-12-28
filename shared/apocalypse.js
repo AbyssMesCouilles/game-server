@@ -70,6 +70,7 @@ function vanRoute(lane,side,depth,t){
  return [c*along-s*cross,s*along+c*cross];
 }
 // Les coûts et portées affichés sont ceux employés par la simulation.
+const cacheReward=s=>s.y?250:120, repairCost=40;
 const stationStats=[
   [ {radius:12,power:7}, {radius:15,power:10}, {radius:18,power:14} ],
   [ {wear:65,rarity:2}, {wear:45,rarity:2}, {wear:30,rarity:3} ],
@@ -77,4 +78,4 @@ const stationStats=[
 ];
 const upgradeCost=[180,320];
 const maxHealth=(tier,skill)=>300+150*tier+90*skill;
-module.exports={stationStats,upgradeCost,maxHealth,poles,vault,mouths,passage,blocks,sites,types,byId,wave,vanRoute};
+module.exports={cacheReward,repairCost,stationStats,upgradeCost,maxHealth,poles,vault,mouths,passage,blocks,sites,types,byId,wave,vanRoute};

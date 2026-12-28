@@ -2,7 +2,8 @@ import * as T from "three";
 import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
 import A from "../../shared/apocalypse.js";
 import {audio} from "./audio.js";
-import {settings,keyLabel} from "./settings.js";
+import {settings} from "./settings.js";
+import {DistrictHud, closestSite} from "./districtHud.js";
 
 const V=(x,y,z)=>new T.Vector3(x,y,z);
 const red=0xfd4825,yellow=0xf7ba55,black=0x1d2734,steel=0x556877;
@@ -107,10 +108,8 @@ export class DistrictView{
       }));
       obj.add(status);status.position.set(.78,.8,0);status.visible=false;return status;
     });
-    this.hp=[];this.tier=[0,0,0];this.max=[300,300,300];this.cells=0;this.revision=0;this.next=0;this.cd={};this.ui=document.createElement("div");this.ui.className="district-ui";document.body.appendChild(this.ui);
-    this.tags=A.sites.map(()=>{const e=document.createElement("span");e.className="district-tag";this.ui.append(e);return e});
-    this.controls=document.createElement("div");this.controls.className="district-controls";this.ui.append(this.controls);
-    this.mission=document.createElement("div");this.mission.className="district-mission";this.ui.append(this.mission);
+    this.hp=[];this.tier=[0,0,0];this.max=[300,300,300];this.cells=0;this.revision=0;this.cd={};this.ui=document.createElement("div");this.ui.className="district-ui";document.body.appendChild(this.ui);
+    this.hud=new DistrictHud(this);
     this.msg=document.createElement("div");this.msg.className="district-msg";this.ui.append(this.msg);
     h.room.onMessage("city",m=>this.event(m));
   }
@@ -133,7 +132,7 @@ export class DistrictView{
       case "pulse":h.fx.sparks(at,7,0x69ffb9,1.9);break;
       case "raid":audio.play("nuclearRaid");break;
       case "crash":
-        this.explode(at);
+        this.explode(at,m.van?"van":"blast");
         if(m.van){
           h.fx.sparks(at,settings.perfMode?10:24,yellow,7);
           for(const a of this.actions)if(a.m.op==="van" && a.m.lane===m.lane)a.t=a.life;
@@ -145,27 +144,28 @@ export class DistrictView{
         break;
       case "perch":audio.play("claw",g.spatial(at));h.fx.sparks(at,8,0xe6bc83,2);break;
       case "roof":audio.zsfx?.("shriek",g.spatial(at));break;
-      case "land":h.fx.dust(at,9,0xa48a75,1.5);break;
+      case "land":if(m.ambush)h.impulse("pounce",at);h.fx.dust(at,9,0xa48a75,1.5);break;
       case "fake":if(o)o.m.feign=performance.now()+2900;break;
       case "grow":if(o)o.m.root.scale.setScalar(1+.14*m.n);break;
       case "order":
-        if(m.k==="director")this.flash("DIRECTRICE   /   "+(m.sid===g.sid?"TU ES LA CIBLE":"TRAQUE EN COURS"));
+        if(m.k==="director"){h.impulse("order",at);this.flash("DIRECTRICE   /   "+(m.sid===g.sid?"TU ES LA CIBLE":"TRAQUE EN COURS"))}
         audio.play(m.k==="director"?"nuclearRaid":"drumRoll",g.spatial(at));h.fx.sparks(at,14,yellow,4.5);break;
       case "van": case "car":case "toss":{
         const obj=this.mesh(m.op==="toss"?this.assets.meat:this.assets.van);
         this.actions.push({m,obj,t:0,life:(m.ms||1400)/1000});
         if(m.op==="van")audio.play("convoy");break;
       }
-      case "hook":case "chain":this.line(m);break;
+      case "hook":if(m.sid===g.sid)h.impulse("hook",at);this.line(m);break;
+      case "chain":this.line(m);break;
     }
   }
   line(m){
     this.cable ||=build(b=>b(0xffc764,0,0,0,.047,.047,1));
     this.actions.push({m,obj:this.mesh(this.cable),t:0,life:m.op==="chain" ? .87:.38});
   }
-  explode(p){
-    const d=p.distanceTo(this.g.pos);
-    this.g.detail.blast(p);this.h.fx.explosion(p,"grenade",p.y-.5);audio.zsfx?.("zboom",this.g.spatial(p));this.g.addTrauma(Math.max(0,.52-d/49))
+  explode(p,kind="blast"){
+    this.h.impulse(kind,p);
+    this.g.detail.blast(p);this.h.fx.explosion(p,"grenade",p.y-.5);audio.zsfx?.("zboom",this.g.spatial(p))
   }
   key(code){
     const g=this.g,now=performance.now();
@@ -220,10 +220,7 @@ export class DistrictView{
       <h4>Surcharge collective · ${this.spent?"Utilisée":this.cells===3?"Prête":this.cells?"1 / 2":"0 / 2"}</h4>
       <p>Récupère un condensateur dans la crypte et un autre sur les toits. En pleine vague, appuie sur <kbd>6</kbd> pour électrocuter et étourdir la horde à moins de 25 m de toi. Une charge partagée par toute l’équipe.</p></div>`;
   }
-  near(){
-    const p=this.g.pos;
-    return A.sites.findIndex((s,i)=>(i<3||!this.hp[i])&&Math.hypot(s.x-p.x,s.y-p.y,s.z-p.z)<2.95);
-  }
+  near(){return closestSite(this.g.pos,this.hp)}
   interact(){const i=this.near();if(i<0)return false;this.h.room.send("city:use",i);return true}
   update(dt){
     const h=this.h,g=this.g,now=performance.now();
@@ -258,31 +255,9 @@ export class DistrictView{
         obj.scale.z=p.distanceTo(q);obj.quaternion.setFromUnitVectors(forward,cableDir.subVectors(q,p).normalize());
       }
     }
-    this.ui.hidden=h.ended||h.benchOpen||g.invOpen||g.dead;
-    if(this.ui.hidden||now<this.next)return;this.next=now+65;
-    const near=this.near(),prep=h.S.phase!=="wave";
-    A.sites.forEach((s,i)=>{
-      const d=g.pos.distanceTo(this.sites[i].position),e=this.tags[i],v=V(s.x,s.y+2.7,s.z).project(g.camera);
-      e.hidden=(g.pos.y< -2.5?s.y>=0:s.y<0&&d>10)||(!prep&&d>7)||!this.sites[i].visible||v.z>1||v.z< -1||Math.abs(v.x)>1||Math.abs(v.y)>1;
-      if(e.hidden)return;
-      const x=Math.round(v.x*innerWidth*.5),y=Math.round(v.y*innerHeight*.5);
-      if(e._x!==x||e._y!==y){
-        e._x=x;e._y=y;
-        e.style.transform="translate(calc(-50% + "+x+"px), "+(-y)+"px)";
-      }
-      const value=i>=3?(s.y<0?"✢ CRYPTE":s.y?"◆ TOIT":"◆ FOUILLE"):this.hp[i]?this.hp[i]+" PV":"⚡ HS";
-      const task=i>=3?"Ouvrir":this.hp[i]>=this.max[i]?"En ligne · niv. "+(this.tier[i]+1):this.hp[i]?"Réparer · 40 🔩":"Activer · "+s.cost+" 🔩";
-      const txt=near===i?(i<3&&this.hp[i]>=this.max[i]?"":"["+keyLabel(settings.binds.interact)+"] ")+task:value+" · "+s.name+"   "+Math.round(d)+" m";
-      if(e.textContent!==txt)e.textContent=txt;
-      e.classList.toggle("active",i===near);
-    });
-    const read=k=>this.cd[k]>now?Math.ceil((this.cd[k]-now)/1000)+"s":k.slice(3);
-    const note=this.spent?"":this.cells===3?(prep?"Surcharge prête pour la prochaine vague":"[6] SURCHARGE · 25 m"):prep?"SURCHARGE    "+(this.cells&1?"✓":"◇")+" Crypte    "+(this.cells&2?"✓":"◇")+" Toit":"";
-    if(this.mission.textContent!==note)this.mission.textContent=note;
-    const text="×2 Saut   ["+read("KeyJ")+"] Ruée   ["+read("KeyU")+"] Grappin   ["+read("KeyO")+"] Frappe ↓   •   Établi "+Math.round(Math.hypot(g.pos.x,g.pos.z-13.6))+" m";
-    if(this.controls.textContent!==text)this.controls.textContent=text;
+    this.hud.update(now);
   }
   dispose(){
-    this.g.scene.userData.underground=false;this.ui.remove();this.root.removeFromParent();this.mat.dispose();this.cable?.dispose();for(const g of Object.values(this.assets))g.dispose()
+    this.g.scene.userData.underground=false;this.hud.dispose();this.ui.remove();this.root.removeFromParent();this.mat.dispose();this.cable?.dispose();for(const g of Object.values(this.assets))g.dispose()
   }
 }

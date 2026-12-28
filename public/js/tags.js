@@ -25,7 +25,8 @@ class Tag {
   setBars(hp, sh, adren) {
     const b = this.bars; if (b && b.hp === hp && b.sh === sh && b.adren === adren) return;
     if (!b || this.el || (b.sh > 0) !== (sh > 0)) this.dirty = true; // la barre de bouclier décale le nom
-    this.bars = { hp, sh, adren };
+    if (b) { b.hp = hp; b.sh = sh; b.adren = adren; }
+    else this.bars = { hp, sh, adren };
   }
   show(on) { if (this.shown !== on) { this.shown = on; if (this.el) this.el.hidden = !on; } }
   /** Bas de l'étiquette, en pixels de page. */
@@ -39,6 +40,7 @@ class Tag {
 
 function paint(g, tag, k) {
   g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H); g.textBaseline = "alphabetic"; g.textAlign = "left";
+  if (tag.icons) { tag.icons.paint(g); return; }
   let bottom = H - FOOT - (tag.bars ? (tag.bars.sh > 0 ? 12 : 6 + 2*(tag.infected||0)) : 0);
   for (let i = tag.lines.length - 1; i >= 0; i--) {
     const parts = tag.lines[i]; let total = 0, asc = 0, desc = 0;
@@ -68,7 +70,14 @@ void main() {
   float c = mod(a.z, ${COLS}.0), r = floor(a.z / ${COLS}.0);
   vUv = (vec2(c, r) + position.xy) / vec2(${COLS}.0, ${ROWS}.0);
   vPx = position.xy * vec2(${W}.0, ${H}.0);
+  // Une bande de pictogrammes partage une case et le lot des pseudos.
+  // Échantillonnage subpixel seulement pour les repères en mouvement.
   vec2 p = (a.xy + position.xy * uCell) / uView;
+  if (vBars.w < 0.0) {
+    vec2 tile = (vec2(vBars.y, 0.0) + position.xy) * (-vBars.w);
+    vUv = (vec2(c,r) + tile / vec2(${W}.0, ${H}.0)) / vec2(${COLS}.0, ${ROWS}.0);
+    p = (a.xy + (position.xy - 0.5) * vBars.z) / uView;
+  }
   gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
 }`;
 const FS = `uniform sampler2D map; uniform float uPx;
@@ -117,7 +126,7 @@ export class TagLayer {
     if (cw === this.cw && ch === this.ch) return;
     this.cw = this.canvas.width = cw; this.ch = this.canvas.height = ch; this.k = k * zoom;
     this.atlas?.dispose(); const w = cw * COLS, h = ch * ROWS, t = this.atlas = new THREE.DataTexture(new Uint8Array(w * h * 4), w, h);
-    t.premultiplyAlpha = true; t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; this.mat.uniforms.map.value = t; this.mat.uniforms.uCell.value.set(cw, ch); this.mat.uniforms.uPx.value = 1 / this.k;
+    t.premultiplyAlpha = true; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; this.mat.uniforms.map.value = t; this.mat.uniforms.uCell.value.set(cw, ch); this.mat.uniforms.uPx.value = 1 / this.k;
     for (const x of this.tags) x.dirty = true;
   }
   /** Après la scène (et les effets avancés) : un appel de dessin par-dessus l'image. */
@@ -138,6 +147,15 @@ export class TagLayer {
       }
       if (t.slot < 0) continue;
       if (t.dirty) { t.dirty = false; paint(this.g, t, this.k); this.at.set((t.slot % COLS) * this.cw, Math.floor(t.slot / COLS) * this.ch); R.copyTextureToTexture(this.cell, this.atlas, null, this.at); }
+      if (t.icons) {
+        const { visible, tile } = t.icons;
+        for (let i = 0; i < visible.length && n < MAX; i++, n++) {
+          const p = visible[i];
+          U.uA.value[n].set(p.x * k, p.y * k, t.slot, p.opacity);
+          U.uB.value[n].set(-1, p.icon, p.size * k, -tile);
+        }
+        continue;
+      }
       U.uA.value[n].set(Math.round(t.x * this.ratio - this.cw / 2), Math.round(t.y * this.ratio + FOOT * this.k - this.ch), t.slot, t.opacity);
       const b = t.bars; U.uB.value[n].set(b ? b.hp : -1, b ? b.sh : 0, b?.adren ? 1 : 0, t.infected||0); n++;
     }

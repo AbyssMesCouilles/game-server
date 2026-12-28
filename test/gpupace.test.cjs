@@ -16,3 +16,24 @@ test("Cadence : carte réellement lente → l'attente suit son travail, puis red
   assert.ok(p.pressure >= 12 && p.pressure <= 12 * 1.36, "attente de " + p.pressure + " ms");
   p.ms = 0.4; p.tick(now += 12, 12, 0); assert.ok(p.pressure <= 3);
 });
+
+test("Effets avancés : une mesure isolée tardive ne freine pas les images suivantes", async () => {
+  const p = await load();
+  p.gl = p.ext = {}; p.ms = 2; p.busy = [1];
+  for (let i = 1; i <= 100; i++) {
+    p.at[0] = i*20 - 12;
+    p.tick(i*20, 2, 0);
+  }
+  assert.equal(p.k, 1);
+  // Une vraie file provoque encore un ralentissement. Il doit disparaître
+  // après sa vidange, même quand l'effet de particules dure plusieurs secondes.
+  p.busy.push(2);
+  for (let i = 101; i <= 200; i++) {
+    p.at[0] = i*20 - 12;
+    p.tick(i*20, 2, 0);
+  }
+  assert.ok(p.k > 1.2 && p.k <= 1.4);
+  p.busy.length = 0;
+  for (let i = 1; i <= 480; i++) p.tick(4000+i*2, 2, 0);
+  assert.ok(p.iv < 2.12);
+});

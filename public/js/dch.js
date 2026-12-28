@@ -8,6 +8,7 @@ import aim from "../../shared/aim.js";
 import { HordeClock, sampleZombie, recordZombie, readZombie } from "./hordeMotion.js";
 import S from "../../shared/stats.js";
 import { HordeBatch } from "./hordeBatch.js";
+import { HordeImpulse } from "./hordeImpulse.js";
 import { gpu } from "./platform.js";
 import { ZombieModel, CrowModel, poseHuman, posePig, Gore, Corpse, ST, LB, ZONES, hash, prewarmKits } from "./zombies.js";
 import { Arena } from "./arena.js";
@@ -49,7 +50,7 @@ export class HordeView {
       if(this.scene.fog){this.savedFog=this.scene.fog.color.clone();this.scene.fog.color.set(0x401924);}
     }
     this.zs = new Map(); this.corpses = []; this.meats = new Map(); this.labels = new Map();
-    this.gore = new Gore(this.scene, this.fx); this.gore.lite = !!game.fx.lite;
+    this.gore = new Gore(this.scene, this.fx);
     this.arena = new Arena(this.scene, gpu.api !== "WebGPU"); this.arena.city=game.world.map.id==="apocalypse"; this.arena.build(this.R(), this.S.bench || 1);
     if(this.arena.city)this.city=new DistrictView(this);
     if (game.world?.sun) game.world.sun.shadow.staticDirty = true; // ombres du décor fixe à refaire
@@ -84,7 +85,13 @@ export class HordeView {
   me() { return this.room.state.players.get(this.g.sid); }
 
   // ---------------- réseau ----------------
+  impulse(kind, at) {
+    const g=this.g;
+    if(g.dead || g.freeCam || this.benchOpen) return;
+    this.cameraImpulse.start(kind,at,g.pos,g.yaw,settings.cameraShake);
+  }
   bind() {
+    this.cameraImpulse = new HordeImpulse();
     const room = this.room, zs = room.state.zombies;
     this.timeline = new HordeClock();
     this.snapshot = () => {
@@ -131,8 +138,19 @@ export class HordeView {
     room.onMessage("dch:clear", m => { this.g.banner(`VAGUE ${m.n} TERMINÉE`, `+${fmt(m.scrap)} 🔩 · +${fmt(m.score)} points · Établi sécurisé`, 3100, "clear"); audio.zsfx?.("waveClear"); });
     room.onMessage("dch:boss", m => { this.g.banner((m.name||"Le Démonteur").toUpperCase(), this.city?"Chef de horde dans le quartier":"Il écrase tout sur son passage…", 3600); audio.zsfx?.("bossWarn"); });
     room.onMessage("dch:bossdown", m => { this.g.banner(this.city?"CHEF DE HORDE ABATTU":"DÉMONTEUR ABATTU", m.by ? `par ${m.by}` : "", 3200); audio.zsfx?.("bossDown"); });
-    room.onMessage("dch:roar", m => { const o = this.zs.get(m.id); const at = o ? o.m.root.position : this.g.pos; audio.zsfx?.("roar", this.g.spatial(at)); this.g.addTrauma(0.5); });
-    room.onMessage("dch:stomp", m => { const at = this.v.set(m.x, 0, m.z); this.fx.explosion(at.clone(), "shock", 0); this.fx.dust(at.clone().setY(0.3), 14, 0x6a5a48, 2.2); audio.zsfx?.("stomp", this.g.spatial(at)); const d = at.distanceTo(this.g.pos); this.g.addTrauma(clamp(1.2 - d / 12, 0, 1)); });
+    room.onMessage("dch:roar", m => {
+      const at=this.zs.get(m.id)?.m.root.position;
+      audio.zsfx?.("roar",this.g.spatial(at||this.g.pos));
+      if(at)this.impulse("roar",at);
+    });
+    room.onMessage("dch:stomp", m => {
+      const y=m.y??this.zs.get(m.id)?.m.root.position.y??0;
+      const at=this.v.set(m.x,y,m.z);
+      this.fx.explosion(at.clone(),"shock",y);
+      this.fx.dust(at.clone().setY(y+.3),14,0x6a5a48,2.2);
+      audio.zsfx?.("stomp",this.g.spatial(at));
+      this.impulse("stomp",at);
+    });
     room.onMessage("dch:shoot", m => { const o = this.zs.get(m.id); if (o) audio.zsfx?.("bow", this.g.spatial(o.m.root.position)); });
     room.onMessage("dch:punch", m => { const at = new THREE.Vector3(m.x, m.y, m.z); if (m.n) { this.fx.explosion(at.clone().setY(at.y - 1), "shock", 0); this.fx.dust(at, 8, 0x8a7a68, 1.2); } audio.zsfx?.(m.n ? "megaPunch" : "punchWhiff", this.g.spatial(at)); if (m.sid === this.g.sid && m.n) this.g.addTrauma(0.35); });
     room.onMessage("dch:roidfx", m => { const r = m.sid === this.g.sid ? null : this.g.remotes.get(m.sid); audio.zsfx?.("roid", r ? this.g.spatial(r.char.root.position) : {}); });
@@ -151,6 +169,7 @@ export class HordeView {
     room.onMessage("dch:barbreak", m => {
       const gp = D.gatePos(m.g, this.R()), at = new THREE.Vector3(gp[0], 0.4, gp[1]);
       this.fx.debris(at, new THREE.Vector3(3, 0.6, 0.5), new THREE.MeshStandardMaterial({ color: 0x6a4a2a }), at.clone().add(new THREE.Vector3(gp[0], 0, gp[1]).normalize()), 8);
+      this.impulse("breach",at);
       audio.zsfx?.("barBreak", this.g.spatial(at)); this.g.notice(m.boss ? `💥 Le Démonteur a pulvérisé la rambarde ${D.ARENA.gateNames[m.g]} !` : `🪵 La rambarde ${D.ARENA.gateNames[m.g]} a cédé !`, "#ff8a3d");
     });
     room.onMessage("dch:bench", m => { this.g.notice(`🔧 ${esc(m.by)} a amélioré l'établi : niveau ${m.lvl} !`, "#4fff8a"); audio.zsfx?.("upgrade"); });
@@ -183,18 +202,18 @@ export class HordeView {
     room.onMessage("dch:zboom", m => {
       const at = new THREE.Vector3(m.x, m.y??0.6, m.z); this.g.detail.blast(at);this.fx.explosion(at.clone(), m.k === "volatile" ? "grenade" : "gas", at.y-.6);
       if (m.k === "gas") this.fx.acidPatch?.(at.clone().setY((m.y??.6)-.57), m.r * 0.55, 2.5);
-      audio.zsfx?.("zboom", this.g.spatial(at)); this.g.addTrauma(clamp(0.7 - at.distanceTo(this.g.pos) / (m.r * 5), 0, 0.6));
+      audio.zsfx?.("zboom", this.g.spatial(at)); this.impulse("blast",at);
     });
     room.onMessage("dch:fuse", m => { const o = this.zs.get(m.id); if (o) { o.fuseT = performance.now(); audio.zsfx?.("fuse", this.g.spatial(o.m.root.position)); } });
     room.onMessage("dch:scream", m => {
       const o = this.zs.get(m.id); if (!o) return; const at = o.m.root.position;
-      audio.zsfx?.("zscream", this.g.spatial(at)); this.fx.explosion(at.clone().setY(1.5), "shock", 0); this.g.addTrauma(clamp(0.45 - at.distanceTo(this.g.pos) / 40, 0, 0.35));
+      audio.zsfx?.("zscream", this.g.spatial(at)); this.fx.explosion(at.clone().setY(at.y+1.5), "shock", at.y); this.impulse("scream",at);
       if (m.n) this.g.notice(`📢 Le Hurleur enrage ${m.n} zombie${m.n > 1 ? "s" : ""} !`, "#ff6a5a");
     });
     room.onMessage("dch:grab", m => { const o = this.zs.get(m.g); if (o) audio.zsfx?.("grab", this.g.spatial(o.m.root.position)); });
     room.onMessage("dch:throw", m => { const o = this.zs.get(m.g); if (o) audio.zsfx?.("throw", this.g.spatial(o.m.root.position)); });
-    room.onMessage("dch:land", m => { const at = new THREE.Vector3(m.x, 0.2, m.z); this.fx.dust(at, 10, 0x6a5a48, 1.4); audio.zsfx?.("land", this.g.spatial(at)); this.g.addTrauma(clamp(0.35 - at.distanceTo(this.g.pos) / 30, 0, 0.3)); });
-    room.onMessage("dch:emerge", m => { const at = new THREE.Vector3(m.x, 0.15, m.z); this.fx.dust(at, 16, 0x5a4830, 1.8); this.fx.debris(at, new THREE.Vector3(0.6, 0.2, 0.6), TMPM.dirt ||= new THREE.MeshStandardMaterial({ color: 0x4a3a28, roughness: 1 }), at.clone().setY(-0.5), 6); audio.zsfx?.("emerge", this.g.spatial(at)); });
+    room.onMessage("dch:land", m => { const at = new THREE.Vector3(m.x, (m.y??0)+0.2, m.z); this.fx.dust(at, 10, 0x6a5a48, 1.4); audio.zsfx?.("land", this.g.spatial(at)); this.impulse("land",at); });
+    room.onMessage("dch:emerge", m => { const at = new THREE.Vector3(m.x, 0.15, m.z); this.fx.dust(at, 16, 0x5a4830, 1.8); this.fx.debris(at, new THREE.Vector3(0.6, 0.2, 0.6), TMPM.dirt ||= new THREE.MeshStandardMaterial({ color: 0x4a3a28, roughness: 1 }), at.clone().setY(-0.5), 6); audio.zsfx?.("emerge", this.g.spatial(at)); this.impulse("emerge",at); });
     room.onMessage("dch:spit", m => { const o = this.zs.get(m.id); if (o) audio.zsfx?.("spit", this.g.spatial(o.m.root.position)); });
     room.onMessage("dch:acid", m => { this.fx.acidPatch?.(new THREE.Vector3(m.x, (m.y||0)+0.03, m.z), m.r, m.ms / 1000); this.acids.push({ x: m.x, z: m.z, r: m.r, until: performance.now() + m.ms }); });
     room.onMessage("dch:brood", m => { const at = new THREE.Vector3(m.x, 0.6, m.z); this.gore.burst(at, null, 10, 4, 0x5a2a4a); audio.zsfx?.("brood", this.g.spatial(at)); });
@@ -262,8 +281,7 @@ export class HordeView {
     this.corpses.push(c); if (this.corpses.length > 16) { const old = this.corpses.shift(); old.m.dispose(); }
     const sp = this.g.spatial(m.root.position);
     audio.zsfx?.({ blast: "gibBlast", bossblast: "gibBlast", headpop: "headPop", headflip: "headPop", headsmash: "headPop", behead: "slice", halve: "slice", cut: "slice", burst: "gibBlast", burn: "burnScream", crush: "crush", punch: "megaHit", zap: "zapDie" }[d.h] || "zdie", sp);
-    if (o.T.boss) { this.g.addTrauma(0.7); }
-    if (d.by === this.g.sid && ["headflip", "blast", "burst", "halve", "punch", "headpop"].includes(d.h)) { this.g.addTrauma(0.12); this.styleText(d.h); }
+    if (d.by === this.g.sid && ["headflip", "blast", "burst", "halve", "punch", "headpop"].includes(d.h)) this.styleText(d.h);
   }
   critPop() { const el = document.createElement("div"); el.className = "dch-style crit"; el.textContent = "CRITIQUE !"; this.dom.pops.appendChild(el); setTimeout(() => el.remove(), 900); }
   styleText(how) { const t = { headflip: "SALTO !", blast: "EN PIÈCES !", burst: "PULVÉRISÉ !", halve: "COUPÉ EN DEUX !", punch: "K.O. !", headpop: "BOUM, LA TÊTE !" }[how]; if (!t || Math.random() < 0.55) return; const el = document.createElement("div"); el.className = "dch-style"; el.textContent = t; this.dom.pops.appendChild(el); setTimeout(() => el.remove(), 1100); }
@@ -280,7 +298,7 @@ export class HordeView {
   }
   // effets demandés par les corps (Corpse)
   thud(at, how) { audio.zsfx?.("bodyFall", this.g.spatial(at)); this.fx.dust(at.clone().setY(0.15), 3, 0x6a5a48, 0.8); }
-  bossThud(at) { audio.zsfx?.("bossFall", this.g.spatial(at)); this.fx.dust(at.clone().setY(0.2), 16, 0x6a5a48, 2.6); this.fx.explosion(at.clone(), "shock", 0); this.g.addTrauma(clamp(1.3 - at.distanceTo(this.g.pos) / 20, 0, 1)); }
+  bossThud(at) { audio.zsfx?.("bossFall", this.g.spatial(at)); this.fx.dust(at.clone().setY(0.2), 16, 0x6a5a48, 2.6); this.fx.explosion(at.clone(), "shock", 0); this.impulse("fall",at); }
   fireOn(at, h) { if (Math.random() < 0.4) this.fx.fireOn(at, h); }
   sparks(at) { this.fx.sparks(at.clone().setY(at.y + 0.6), 6, 0x9fdcff, 4); }
   ash(at) { this.fx.dust(at.clone().setY(at.y + 0.6 + Math.random()), 1, 0x2a2622, 0.6); }
@@ -342,7 +360,7 @@ export class HordeView {
       if (s.st === ST.BURROW) { // Fouisseur sous terre : le modèle est caché, une traînée de terre avance
         root.visible = false; o.digT = (o.digT || 0) - dt;
         if (o.digT <= 0) { o.digT = 0.11; this.fx.dust(this.v3.set(root.position.x, 0.08, root.position.z).clone(), 2, 0x5a4830, 0.7); o.digS = (o.digS || 0) - 1; if (o.digS <= 0) { o.digS = 5; audio.zsfx?.("dig", g.spatial(root.position)); } }
-        sampleZombie(o, view, rdt); continue;
+        continue;
       }
       o.stT += dt;
       if (s.as !== o.lastAs) { // nouveau coup
@@ -358,7 +376,7 @@ export class HordeView {
       const id0 = o.T.id, cyc = id0 === "sprinter" ? 1.35 : id0 === "brood" ? 1.5 : id0 === "dog" ? 1.25 : id0 === "pig" ? (s.st === ST.CHARGE ? 1.6 : 2.2) : id0 === "boss" || id0 === "giant" ? 0.62 : id0 === "mother" ? 0.72 : id0 === "bullie" ? 0.9 : 2.1;
       const prevPh = A.phase; A.phase += Math.max(A.speed, s.st === ST.CHARGE ? 8 : 0.25) * dt * cyc * ((o.lb & 3) === 3 ? 2.2 : 1);
       // pas lourds du Démonteur / du Bullie
-      if ((BIG.has(id0) || id0 === "bullie") && Math.floor(prevPh / Math.PI) !== Math.floor(A.phase / Math.PI) && A.speed > 0.5) { const spt = g.spatial(root.position); audio.zsfx?.(id0 === "boss" ? "bossStep" : BIG.has(id0) ? "giantStep" : "heavyStep", spt); if (id0 === "boss" || id0 === "giant") g.addTrauma(clamp(0.18 - root.position.distanceTo(g.pos) / 90, 0, 0.16)); }
+      if ((BIG.has(id0) || id0 === "bullie") && Math.floor(prevPh / Math.PI) !== Math.floor(A.phase / Math.PI) && A.speed > 0.5) { const spt = g.spatial(root.position); audio.zsfx?.(id0 === "boss" ? "bossStep" : BIG.has(id0) ? "giantStep" : "heavyStep", spt); }
       // grognements
       o.groanT -= dt; if (o.groanT <= 0) { o.groanT = (BIG.has(id0) ? 3 : 4) + Math.random() * 7; const sp2 = g.spatial(root.position); if (sp2.vol > 0.04) audio.zsfx?.(o.T.fly ? "crowCaw" : id0 === "dog" ? "bark" : s.st === ST.EAT ? "chomp" : "groan", { ...sp2, type: id0 }); }
       if (s.fx & 5) { o.burnFx = (o.burnFx || 0) - dt; if (o.burnFx <= 0) { o.burnFx = s.fx & 1 ? 0.09 : 0.16; if (root.visible) this.fx.fireOn(root.position, (o.lb & 3) === 3 ? 0.4 : o.T.h / 1.8); } } // en feu (brûlé, ou le Zombie en feu)
@@ -386,12 +404,15 @@ export class HordeView {
     this.updateObjective(dt);
     this.updateFx(dt);
     if (this.t >= (this.nextHud || 0)) { this.nextHud = this.t + 1 / 15; this.updateHud(dt); }
-    if (this.t >= (this.nextLabels || 0)) { this.nextLabels = this.t + 1 / 120; this.updateLabels(); }
-    this.updateDmg();
     // musique : plus intense pendant les vagues, au maximum avec le Démonteur
     const live = S2.phase === "wave", boss = !!S2.boss, alive = this.zs.size;
     audio.zMusic?.setIntensity(S2.phase === "lost" ? 0 : boss ? 1 : live ? 0.45 + Math.min(0.45, alive / 40) : 0.15, boss);
     this.screamT -= dt; if (this.screamT <= 0) { this.screamT = 14 + Math.random() * 26; audio.zsfx?.(Math.random() < 0.55 ? "farScream" : Math.random() < 0.5 ? "crow" : "creak", { vol: 0.35, pan: Math.random() * 2 - 1 }); }
+  }
+  projectHud() {
+    this.city?.hud.project();
+    if (this.t >= (this.nextLabels || 0)) { this.nextLabels = this.t + 1 / 120; this.updateLabels(); }
+    this.updateDmg();
   }
   updateMeats(dt) {
     if (!this.S.meats.size && !this.meats.size) return;
@@ -468,7 +489,7 @@ export class HordeView {
       const O = D.OBJ[ot], secs = Math.max(0, Math.ceil((this.S.ou - Date.now()) / 1000)), at = this.v3.set(this.S.ox, ot === "crate" ? 1.7 : 2.4, this.S.oz);
       const vis = label("obj", at, `<div class="ob-n">${O.icon} ${O.name.toUpperCase()}</div><div class="b3"><div style="width:${this.S.op}%"></div></div><span>${this.S.op} % · ${secs} s</span>`, "obj");
       this.edgeMark(vis ? null : at, O.icon);
-    } else if (ot === "gold") { const z = this.goldZ(); this.edgeMark(z && !show.has("z" + z.id) ? z.m.root.position : null, "✨"); }
+    } else if (ot === "gold") { const z = this.goldZ(); this.edgeMark(z && !z.tag?.shown ? z.m.root.position : null, "✨"); }
     else this.edgeMark(null);
     for (const [k, el] of this.labels) if (!show.has(k) && el.dataset.off !== "1") { el.dataset.off = "1"; el.style.transform = "translate(-9999px,0)"; } else if (show.has(k) && el.dataset.off === "1") el.dataset.off = "";
     // Les étiquettes des morts sont retirées dès la réception de zk.

@@ -46,6 +46,71 @@ export function bakeDistrict(decor,faces,look,add) {
   }
 }
 
+// Les rues rayonnent autour de l'établi. Le tampon d'indices est organisé en
+// secteurs puis en couronnes, sans dupliquer les sommets ni les triangles.
+// Les triangles à cheval sur plusieurs rues agrandissent les bornes du secteur.
+const slices=24,rings=5;
+function districtIndex(geometry){
+  const index=geometry.index.array,xyz=geometry.attributes.position.array;
+  const keys=new Uint8Array(index.length/3),cells=new Array(slices*rings);
+  for(let i=0;i<index.length;i+=3){
+    const a=3*index[i],b=3*index[i+1],c=3*index[i+2];
+    const x=(xyz[a]+xyz[b]+xyz[c])/3,z=(xyz[a+2]+xyz[b+2]+xyz[c+2])/3;
+    const angle=Math.min(slices-1,Math.floor((Math.atan2(z,x)+Math.PI)*(slices/(2*Math.PI))));
+    const loX=Math.min(xyz[a],xyz[b],xyz[c]),hiX=Math.max(xyz[a],xyz[b],xyz[c]);
+    const loZ=Math.min(xyz[a+2],xyz[b+2],xyz[c+2]),hiZ=Math.max(xyz[a+2],xyz[b+2],xyz[c+2]);
+    // Les longues façades et le sol de 400 m (mode uni) traversent plusieurs
+    // quartiers. Au milieu du tampon ils ne bloquent pas le retrait des extrémités.
+    const key=hiX-loX>16||hiZ-loZ>16 ? (slices/2)*rings : angle*rings+Math.min(rings-1,Math.floor(Math.sqrt(x*x+z*z)/19));
+    keys[i/3]=key;
+    const cell=cells[key] ||= {loX:Infinity,loY:Infinity,loZ:Infinity,hiX:-Infinity,hiY:-Infinity,hiZ:-Infinity,end:0};
+    cell.loX=Math.min(cell.loX,loX);cell.hiX=Math.max(cell.hiX,hiX);
+    cell.loY=Math.min(cell.loY,xyz[a+1],xyz[b+1],xyz[c+1]);cell.hiY=Math.max(cell.hiY,xyz[a+1],xyz[b+1],xyz[c+1]);
+    cell.loZ=Math.min(cell.loZ,loZ);cell.hiZ=Math.max(cell.hiZ,hiZ);
+    cell.end+=3;
+  }
+  const active=cells.filter(Boolean);
+  let n=0;
+  for(const cell of active){const count=cell.end;cell.end=n;n+=count}
+  const sorted=new index.constructor(index.length);
+  for(let i=0;i<index.length;i+=3){
+    const cell=cells[keys[i/3]],p=cell.end;
+    sorted[p]=index[i];sorted[p+1]=index[i+1];sorted[p+2]=index[i+2];cell.end+=3;
+  }
+  index.set(sorted);
+  return active;
+}
+const frustum=new T.Frustum(),clip=new T.Matrix4();
+function outside(cell){
+  const planes=frustum.planes;
+  for(let k=0;k<6;k++){
+    const p=planes[k],v=p.normal;
+    if(v.x*(v.x<0?cell.loX:cell.hiX)+v.y*(v.y<0?cell.loY:cell.hiY)+v.z*(v.z<0?cell.loZ:cell.hiZ)+p.constant<-.04)return true;
+  }
+  return false;
+}
+export function trimDistrict(mesh,cached){
+  const geometry=mesh.geometry;
+  if(Object.hasOwn(mesh,"onBeforeRender"))return;
+  if(!geometry.index||geometry.index.count<30000||mesh.material.transparent||mesh.dynamicGeometry)return;
+  const cells=cached||districtIndex(geometry);
+  // Ne couper qu'un préfixe et un suffixe entiers, à distance du champ.
+  // Les cases du milieu, même invisibles, restent dans le même appel de dessin.
+  // Les maillages statiques de la carte sont déjà en coordonnées du monde.
+  mesh.onBeforeRender=(_renderer,_scene,camera)=>{
+    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(clip,camera.coordinateSystem);
+    let lo=0,hi=cells.length-1;
+    while(lo<=hi&&outside(cells[lo]))lo++;
+    while(hi>lo&&outside(cells[hi]))hi--;
+    const start=lo?cells[lo-1].end:0;
+    geometry.setDrawRange(start,cells[hi].end-start);
+  };
+  // Le lancer de rayon et les ombres doivent toujours disposer de la scène entière.
+  mesh.onAfterRender=()=>geometry.setDrawRange(0,Infinity);
+  return cells;
+}
+
 // Tous les noms, marquages d'urgence et affiches sur une seule texture.
 // L'éclairage est éteint, le lettrage reste lisible en couleurs unies.
 export const SIGN_ROWS=20;
@@ -157,7 +222,9 @@ export function ashfall(scene,{smog,embers=[],scars=[]}) {
    varying vec2 p;
    varying float opacity;
    varying float phase;
-   varying float depth;
+   uniform vec3 haze;
+   uniform float density;
+   varying vec3 tint;
    void main(){
      float seed=float(gl_InstanceID)*.618034;
      float ratio=fract(seed+clock*.075/origin.w);
@@ -167,24 +234,24 @@ export function ashfall(scene,{smog,embers=[],scars=[]}) {
      source.x+=ratio*(sin(seed*37.+clock*.42)*1.65+ratio*9.)*origin.w;
      source.z+=sin(seed*55.)*ratio*2.;
      vec4 v=modelViewMatrix*vec4(source,1.);
-     depth=-v.z;
+     float depth=-v.z;
+     tint=mix(vec3(.018,.022,.025),haze,smoothstep(19.,91.,depth));
      phase=seed*33.+clock*.23;
      opacity=(.86-ratio*.8)*smoothstep(0.,.095,ratio)*smoothstep(2.,8.,depth)*(1.-smoothstep(22.,85.,depth));
      v.xy+=position.xy*radius;
      gl_Position=opacity>.001?projectionMatrix*v:vec4(2.,2.,2.,1.);
+     opacity*=density;
      p=uv-.5;
    }`,
    fragmentShader:`
    varying vec2 p;
    varying float opacity;
    varying float phase;
-   varying float depth;
-   uniform vec3 haze;
-   uniform float density;
+   varying vec3 tint;
    void main(){
      vec2 d=p+.042*sin(p.yx*15.+phase)+.024*cos(p.yx*22.-phase);
-     float a=opacity*(1.-smoothstep(.03,.5,length(d)))*density;
-     gl_FragColor=vec4(mix(vec3(.018,.022,.025),haze,smoothstep(19.,91.,depth)),a);
+     float a=opacity*(1.-smoothstep(.03,.5,length(d)));
+     gl_FragColor=vec4(tint,a);
      #include <colorspace_fragment>
    }`
  }),2);

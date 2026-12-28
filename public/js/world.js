@@ -1,4 +1,4 @@
-import {ashfall,paintAsphalt,paintSigns,paintMasonry,bakeDistrict,SIGN_ROWS} from "./ashfall.js";
+import {ashfall,paintAsphalt,paintSigns,paintMasonry,bakeDistrict,trimDistrict,SIGN_ROWS} from "./ashfall.js";
 // Construction des décors : la map Playground (conteneurs) et la scène du lobby.
 import * as THREE from "three";
 import { trackTexture, plainWorld } from "./plain.js";
@@ -788,7 +788,9 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     const mat = resolveMat(e.desc); if (!mat) { cacheOk = false; continue; }
     const g = new THREE.BufferGeometry(); for (const [name, [size, arr]] of Object.entries(e.attrs)) g.setAttribute(name, new THREE.BufferAttribute(arr, size));
     if (e.index) g.setIndex(new THREE.BufferAttribute(e.index, 1));
-    const m = new THREE.Mesh(g, mat); m.castShadow = e.cast; m.receiveShadow = e.recv; m.matrixAutoUpdate = false; scene.add(m); if (e.solid) solids.push(m);
+    const m = new THREE.Mesh(g, mat);
+    if(MAP.id==="apocalypse")trimDistrict(m,e.sectors);
+    m.castShadow = e.cast; m.receiveShadow = e.recv; m.matrixAutoUpdate = false; scene.add(m); if (e.solid) solids.push(m);
   }
   if (cached && !cacheOk) opts.onBadCache?.();
   const record = !cached && opts.cacheKey ? [] : null;
@@ -806,6 +808,10 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     const solid = mat !== shed && mat !== poleMat && mat !== neon && !passMats.has(mat) && !(mat.transparent && mat.opacity < 0.5); if (solid) solids.push(m);
     if (noShadow.has(mat)) m.castShadow = m.receiveShadow = false;
     if (record) { if (!mat.userData.desc) record.bad = true; record.push({ desc: mat.userData.desc, cast: m.castShadow, recv: m.receiveShadow, solid, index: merged.index?.array, attrs: Object.fromEntries(Object.entries(merged.attributes).map(([n, a]) => [n, [a.itemSize, a.array]])) }); }
+    if(MAP.id==="apocalypse"){
+      const sectors=trimDistrict(m);
+      if(sectors&&record)record[record.length-1].sectors=sectors;
+    }
     geos.forEach(g => g !== merged && g.dispose());
   }
 
@@ -1135,7 +1141,11 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     skyMean = Number.isFinite(r + g + b) && r + g + b > 0 ? new THREE.Color(r / 384, g / 384, b / 384) : scene.fog.color.clone();
   };
   const skyLight = new THREE.AmbientLight(0xffffff, 0); skyLight.visible = false; scene.add(skyLight);
-  const setPlain = on => { if (on && !skyMean) measureSky(); plain.set(on, !bare); skyLight.visible = on; };
+  const setPlain = on => {
+    if (on && !skyMean) measureSky();
+    plain.set(on, !bare); skyLight.visible = on;
+    if(on&&MAP.id==="apocalypse")for(const mesh of scene.children)if(mesh.name==="décor uni")trimDistrict(mesh);
+  };
   updaters.push(() => { if (skyLight.visible) { const f = skyMean, l = 0.21 * f.r + 0.72 * f.g + 0.07 * f.b, k = 0.6; // un peu moins teintée, jamais trop sombre : les couleurs restent justes la nuit et au couchant
     skyLight.color.setRGB(l + (f.r - l) * k, l + (f.g - l) * k, l + (f.b - l) * k); skyLight.intensity = Math.PI * scene.environmentIntensity * 0.75 * Math.max(1, 0.16 / (l + 1e-4)); } });
   const setExtras = on => { const p = plain.on; if (on !== liteNow && p) plain.set(false); setLite(on); }; // le décor fusionné est refait avec ou sans le hors carte

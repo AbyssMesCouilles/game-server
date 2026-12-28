@@ -4,14 +4,55 @@ import * as T from "three";
 
 const CAP = 64, MIN = 3, FAR_SQ = 8 * 8;
 const view = new T.Matrix4();
+// À désactiver pour revenir aux lots par type sur toute la ville.
+const SHARE_CITY_EYES = true;
+const CITY_ROWS = 16;
+
+// Les pupilles de la ville utilisent la même triangulation. Conserver les
+// coordonnées originales en float32 (pas de remise à l'échelle à l'écran).
+// Une ligne par variante : 96 positions et une couleur, soit 24,25 Kio au total.
+function cityTable(group, source) {
+  const geo=group.eyes.geometry, width=geo.attributes.position.count+1;
+  const data=new Float32Array(CITY_ROWS*width*4);
+  const texture=new T.DataTexture(data,width,CITY_ROWS,T.RGBAFormat,T.FloatType);
+  const material=source.clone();
+  material.customProgramCacheKey=()=>"lueurs-ville-1";
+  material.onBeforeCompile=shader=>{
+    source.onBeforeCompile(shader);
+    shader.uniforms.zEyeRows={value:texture};
+    shader.vertexShader="uniform highp sampler2D zEyeRows;\nattribute float zRow;\n"+shader.vertexShader
+      .replace("#include <begin_vertex>", "vec3 transformed = texelFetch(zEyeRows, ivec2(gl_VertexID, int(zRow)), 0).xyz;")
+      .replace("#include <color_vertex>", "vColor.xyz = texelFetch(zEyeRows, ivec2(textureSize(zEyeRows, 0).x - 1, int(zRow)), 0).rgb;");
+  };
+  geo.setAttribute("zRow",new T.InstancedBufferAttribute(new Float32Array(CAP),1).setUsage(T.DynamicDrawUsage));
+  group.eyes.material=material;
+  group.rows=new Map();
+  group.texture=texture;
+  return group;
+}
+function addRow(group, kit) {
+  const row=group.rows.size, {position,color}=kit.eyes.attributes;
+  const data=group.texture.image.data;
+  let j=row*(position.count+1)*4;
+  for(let i=0;i<position.count;i++,j+=4){
+    data[j]=position.getX(i);data[j+1]=position.getY(i);data[j+2]=position.getZ(i);
+  }
+  data[j]=color.getX(0);data[j+1]=color.getY(0);data[j+2]=color.getZ(0);
+  group.rows.set(kit,row);
+  group.texture.needsUpdate=true;
+}
 
 export class HordeBatch {
   constructor(game, preview) {
     this.scene = game.scene;
     this.camera = game.camera;
     this.groups = new Map();
+    this.batches = [];
     this.enabled = !!game.renderer.isWebGLRenderer;
     if (!this.enabled) return;
+    const caps=game.renderer.capabilities;
+    this.shareEyes = SHARE_CITY_EYES && game.world?.map?.id==="apocalypse" &&
+      caps?.isWebGL2 && caps.vertexTextures && caps.maxAttributes>=11;
     this.material = preview.kit.eyeMat.clone();
     this.body = preview.kit.mat.clone();
     this.material.customProgramCacheKey = () => "lueurs-horde-1";
@@ -38,6 +79,20 @@ export class HordeBatch {
         return null;
       }
     }
+    // En cas de variante différente (couleurs par sommet, accessoires, etc.)
+    // conserver un lot indépendant. Les autres cartes gardent leur chemin.
+    const {position,color}=src.attributes, table=this.city;
+    const shared=this.shareEyes && kit.rig[bone][0]==="gaze" &&
+      color.array.every((v,i)=>v===color.array[i%3]) &&
+      (!table || (table.rows.size<CITY_ROWS && table.bone===bone &&
+        table.eyes.geometry.attributes.position.count===position.count &&
+        table.eyes.geometry.index.count===src.index.count &&
+        src.index.array.every((v,i)=>v===table.eyes.geometry.index.array[i])));
+    if(shared && table){
+      addRow(table,kit);
+      this.groups.set(kit,table);
+      return table;
+    }
     const geo = new T.InstancedBufferGeometry();
     geo.setIndex(src.index.clone());
     for (const key of ["position", "color"]) geo.setAttribute(key, src.attributes[key].clone());
@@ -48,13 +103,17 @@ export class HordeBatch {
     eyes.frustumCulled = false;
     this.scene.add(eyes);
     const group = { eyes, bone, list: [] };
+    if(shared){
+      this.city=cityTable(group,this.material);
+      addRow(group,kit);
+    }
+    this.batches.push(group);
     this.groups.set(kit, group);
     return group;
   }
 
   reset() {
-    for (const group of this.groups.values()) {
-      if (!group) continue;
+    for (const group of this.batches) {
       for (const m of group.list) {
         m.eyes.visible = true;
         m.mesh.material = m.mat;
@@ -73,12 +132,13 @@ export class HordeBatch {
       if (group && group.list.length < CAP) group.list.push(m);
     }
     this.camera.updateMatrixWorld();
-    for (const group of this.groups.values()) {
-      if (!group || group.list.length < MIN) continue;
+    for (const group of this.batches) {
+      if (group.list.length < MIN) continue;
       const {eyes, bone, list} = group;
-      const {zBone, zView} = eyes.geometry.attributes;
+      const {zBone, zView, zRow} = eyes.geometry.attributes;
       for (let i = 0; i < list.length; i++) {
         const m = list[i], data = m.skeleton;
+        if(zRow)zRow.array[i]=group.rows.get(m.kit);
         data.update();
         m.root.updateMatrix();
         view.multiplyMatrices(this.camera.matrixWorldInverse, m.root.matrix).toArray(zView.array, i * 16);
@@ -88,6 +148,7 @@ export class HordeBatch {
         m.eyes.visible = false;
       }
       zBone.needsUpdate = zView.needsUpdate = true;
+      if(zRow)zRow.needsUpdate=true;
       eyes.geometry.instanceCount = list.length;
       eyes.visible = true;
     }
@@ -95,11 +156,13 @@ export class HordeBatch {
 
   dispose() {
     this.reset();
-    for (const group of this.groups.values()) {
-      if (!group) continue;
+    for (const group of this.batches) {
       group.eyes.removeFromParent();
       group.eyes.geometry.dispose();
+      if(group.texture){group.texture.dispose();group.eyes.material.dispose();}
     }
+    this.batches.length=0;
+    this.city=null;
     this.groups.clear();
     this.material?.dispose(); this.body?.dispose();
   }

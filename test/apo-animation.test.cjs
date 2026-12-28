@@ -68,3 +68,84 @@ test("Apocalypse • deux prises puis regard plongeant, griffe libre, bond et am
     m.dispose();
   }
 });
+
+test("Apocalypse • palette de la ville identique à celle du squelette Three.js",async()=>{
+  const T=await import("three");
+  const {ZombieModel,poseHuman,ST,LB}=await animation;
+  for(const {id} of types){
+    const m=new ZombieModel(id),s=m.skeleton;
+    const reference=new T.Skeleton(s.bones,s.boneInverses);
+    s.computeBoneTexture();
+    const n=reference.boneMatrices.length;
+    const check=()=>{
+      const version=s.boneTexture.version;
+      s.update();
+      assert.equal(s.boneTexture.version,version,"pose inchangée");
+      s.rig.updateMatrixWorld(true);
+      reference.update();
+      assert.deepEqual(s.boneMatrices.subarray(0,n),reference.boneMatrices,id);
+    };
+    for(const st of Object.values(ST)){
+      frame(poseHuman,m,st,.42);check();
+    }
+    m.setLost(LB.al|LB.lr);m.hideHead();
+    frame(poseHuman,m,ST.WALK,.54);check();
+    m.hideUpper();
+    frame(poseHuman,m,ST.KNOCK,.88);check();
+    reference.dispose();m.dispose();
+  }
+});
+
+test("Apocalypse • lot des regards, couleurs et positions exactes, retour au rendu par famille",async()=>{
+  const T=await import("three");
+  const {HordeBatch}=await import("../public/js/hordeBatch.js");
+  const {ZombieModel,poseHuman,ST}=await animation;
+  const scene=new T.Scene(), camera=new T.PerspectiveCamera(), preview=new ZombieModel("walker");
+  const game={scene,camera,world:{map:{id:"apocalypse"}},renderer:{isWebGLRenderer:true,
+    capabilities:{isWebGL2:true,vertexTextures:true,maxAttributes:16}}};
+  const zs=new Map();
+  for(const {id} of types){
+    const m=new ZombieModel(id);
+    m.root.position.set(0,0,-16);
+    frame(poseHuman,m,ST.RUN,.17);
+    zs.set(id,{m});
+  }
+  const batch=new HordeBatch(game,preview);
+  batch.update(zs,camera.position);
+  const group=batch.city;
+  assert.equal(group.rows.size,14);
+  assert.equal(group.eyes.geometry.instanceCount,14);
+  assert.equal(group.texture.image.data.byteLength,24832);
+  const shader={vertexShader:T.ShaderLib.basic.vertexShader,uniforms:{}};
+  group.eyes.material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.zEyeRows.value,group.texture);
+  assert.match(shader.vertexShader,/texelFetch\(zEyeRows/);
+  assert.match(shader.vertexShader,/zBone \* vec4/);
+  const {data,width}=group.texture.image;
+  for(const [i,m] of group.list.entries()){
+    const geo=m.kit.eyes, row=group.eyes.geometry.attributes.zRow.getX(i);
+    assert.equal(row,group.rows.get(m.kit));
+    assert.deepEqual(geo.index.array,group.eyes.geometry.index.array);
+    const end=(row+1)*width-1;
+    const {position,color}=geo.attributes;
+    for(let j=0;j<position.array.length;j++){
+      assert.equal(position.array[j],data[4*(row*width+Math.floor(j/3))+j%3]);
+      assert.equal(color.array[j],data[end*4+j%3]);
+    }
+    assert.equal(m.eyes.visible,false);
+  }
+  assert.ok(zs.get("colossus").m.eyes.visible && zs.get("suicide").m.eyes.visible);
+  camera.position.z=-14;
+  batch.update(zs,camera.position);
+  assert.ok([...zs.values()].every(({m})=>m.eyes.visible));
+  batch.dispose();
+  assert.equal(scene.children.length,0);
+  game.renderer.capabilities.vertexTextures=false;
+  const fallback=new HordeBatch(game,preview);
+  camera.position.z=0;
+  fallback.update(zs,camera.position);
+  assert.ok(!fallback.city);
+  assert.ok([...zs.values()].every(({m})=>m.eyes.visible));
+  fallback.dispose();preview.dispose();
+  for(const {m} of zs.values())m.dispose();
+});

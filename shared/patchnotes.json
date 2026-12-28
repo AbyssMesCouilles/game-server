@@ -1,65 +1,89 @@
 {
-  "version": "S0.8",
-  "title": "Apocalypse · Quartier Zéro",
-  "date": "27 décembre 2026",
+  "version": "S0.8.1",
+  "title": "Apocalypse · Repères et impacts",
+  "date": "28 décembre 2026",
   "sections": [
     {
-      "title": "Décharge · Apocalypse",
-      "icon": "🌫️",
-      "intro": "La sirène retentit. Surveille les lampadaires, les toits et les fourgons qui déboulent dans les avenues.",
+      "title": "Quartier Zéro",
+      "icon": "📍",
       "items": [
-        "Choisis Apocalypse dans Décharge, seul ou jusqu’à quatre. Tu as 75 secondes pour préparer la première vague, puis 55 secondes de répit entre les assauts.",
-        "Fouille les dépôts, escalade les immeubles et descends dans l’ossuaire par l’un des quatre escaliers. Les caches se remplissent après chaque vague.",
-        "Appuie deux fois sur Saut pour bondir en l’air. J déclenche une ruée, U lance le grappin et O déclenche une frappe au sol en plein saut.",
-        "Active la tourelle médicale, la radio de ravitaillement et le générateur. Renforce-les à l’établi dans Réseau [7]. Les installations conservent leur rang après une destruction.",
-        "Fouille une cache dans la crypte et une sur un toit. En combat, [6] libère la surcharge de toute l’équipe sur 25 m. Choisis bien ton moment."
+        "En préparation, trois icônes au maximum te guident vers les installations et les caches. Pendant les vagues, seul un repère proche reste visible.",
+        "Approche-toi pour voir le contenu d’une cache, l’état d’une installation et le coût des réparations. La touche d’interaction s’affiche à portée.",
+        "Les repères suivent désormais la caméra à chaque image, même lorsque tu cours ou que tu utilises le grappin."
       ]
     },
     {
-      "title": "La ville contre vous",
-      "icon": "🚨",
-      "intro": "Seize nouveaux adversaires partagent les rues avec quelques rescapés du cercle.",
+      "title": "Combats en Décharge",
+      "icon": "💥",
       "items": [
-        "Le Mime reproduit tes mouvements, le Voleur détale avec tes boulons, le Boucher t’attire à lui. Débarrasse-toi du Parasite en glissant.",
-        "Surveille le Bouclier, le Lanceur, le Mécanicien, le Batteur et les Frères siamois. Le Gastronomique dévore les siens et le Faux mort se relève.",
-        "Le Stratège jette les appâts au loin avant de fuir. Éloigne le Suicideur des installations avant qu’il explose.",
-        "Toutes les trois vagues, affronte un chef parmi le Compacteur, Madame la Directrice et le Colosse ambulant.",
-        "Dans Ultimate Décharge Run, bascule entre cercle et ville. La ville ouvre les nouveaux profils de zombies. Chaque terrain a ses records."
-      ]
-    },
-    {
-      "title": "Décharge · Tous les parcours",
-      "icon": "🛠️",
-      "intro": "Onze nouveaux atouts rejoignent les choix entre les vagues.",
-      "items": [
-        "Bourreau, Balles électriques, Carnage, Peau de porc, Adrénaline naturelle, Épines, Dernier rempart, Bon client, Architecte, Partage vital et Infatigable.",
-        "La viande ordinaire attire les zombies normaux et affamés. La viande Deluxe attire aussi les Bullies, les sprinters et les archers. La viande explosive piège les gourmands.",
-        "Ajoute des barbelés sur chaque rambarde de ton choix pour 180 boulons. Les chefs résistent mieux aux pointes.",
-        "Échap rend la main après l’établi. Les barres de vie de la horde et les pseudos sont dessinés ensemble pour éviter les saccades sous les tirs."
-      ]
-    },
-    {
-      "title": "Arsenal et mobilier",
-      "icon": "🦆",
-      "intro": "Le fusil à pompe Dragon, le pompe automatique à tambour, le fusil de chasse à éléphant et le lance-canards explosifs rejoignent l’arsenal.",
-      "items": [
-        "Récupère directement dans le décor une baguette cassable, une chaise de jardin pliable, une télévision à lancer ou un extincteur qui te propulse.",
-        "Personnalise les armes compatibles avec le chargeur à tambour, les munitions perforantes, le canon raccourci et la crosse pliable. Les statistiques indiquent les gains en vert et les pertes en rouge.",
-        "Les chargeurs tombent et les douilles rebondissent selon la surface. Les impacts varient avec le matériau. Le verre se fissure avant de céder au tir suivant."
-      ]
-    },
-    {
-      "title": "Cinq nouveaux terrains",
-      "icon": "🎡",
-      "intro": "Explore le Casino, le Parc d’attractions, le Supermarché, les Toits de Tokyo et IKEA · Labyrinthe.",
-      "items": [
-        "La Plage dispose de son aperçu. Les joueurs voient la pose de Louis en pull moche de Noël dans le salon.",
-        "Le personnage abaisse son arme contre un mur, recharge en courant, réagit aux blessures et se protège les yeux des explosions proches. Les passants discutent et crient quand ils sont touchés.",
-        "Un aperçu animé illustre les réglages graphiques. En fin de match, vote pour rejouer avec [V] ou le bouton de revanche."
+        "Les réceptions en embuscade, les chocs des fourgons et les grosses attaques provoquent une courte secousse selon ta distance. L’effet diminue en visant et respecte le réglage de la caméra.",
+        "Le jeu adapte plus vite la cadence aux effets avancés lorsque la charge retombe. Les regards et les éclats des zombies sont regroupés, et la ville évite de dessiner une partie des rues hors champ."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S0.8",
+      "title": "Apocalypse · Quartier Zéro",
+      "date": "27 décembre 2026",
+      "sections": [
+        {
+          "title": "Décharge · Apocalypse",
+          "icon": "🌫️",
+          "intro": "La sirène retentit. Surveille les lampadaires, les toits et les fourgons qui déboulent dans les avenues.",
+          "items": [
+            "Choisis Apocalypse dans Décharge, seul ou jusqu’à quatre. Tu as 75 secondes pour préparer la première vague, puis 55 secondes de répit entre les assauts.",
+            "Fouille les dépôts, escalade les immeubles et descends dans l’ossuaire par l’un des quatre escaliers. Les caches se remplissent après chaque vague.",
+            "Appuie deux fois sur Saut pour bondir en l’air. J déclenche une ruée, U lance le grappin et O déclenche une frappe au sol en plein saut.",
+            "Active la tourelle médicale, la radio de ravitaillement et le générateur. Renforce-les à l’établi dans Réseau [7]. Les installations conservent leur rang après une destruction.",
+            "Fouille une cache dans la crypte et une sur un toit. En combat, [6] libère la surcharge de toute l’équipe sur 25 m. Choisis bien ton moment."
+          ]
+        },
+        {
+          "title": "La ville contre vous",
+          "icon": "🚨",
+          "intro": "Seize nouveaux adversaires partagent les rues avec quelques rescapés du cercle.",
+          "items": [
+            "Le Mime reproduit tes mouvements, le Voleur détale avec tes boulons, le Boucher t’attire à lui. Débarrasse-toi du Parasite en glissant.",
+            "Surveille le Bouclier, le Lanceur, le Mécanicien, le Batteur et les Frères siamois. Le Gastronomique dévore les siens et le Faux mort se relève.",
+            "Le Stratège jette les appâts au loin avant de fuir. Éloigne le Suicideur des installations avant qu’il explose.",
+            "Toutes les trois vagues, affronte un chef parmi le Compacteur, Madame la Directrice et le Colosse ambulant.",
+            "Dans Ultimate Décharge Run, bascule entre cercle et ville. La ville ouvre les nouveaux profils de zombies. Chaque terrain a ses records."
+          ]
+        },
+        {
+          "title": "Décharge · Tous les parcours",
+          "icon": "🛠️",
+          "intro": "Onze nouveaux atouts rejoignent les choix entre les vagues.",
+          "items": [
+            "Bourreau, Balles électriques, Carnage, Peau de porc, Adrénaline naturelle, Épines, Dernier rempart, Bon client, Architecte, Partage vital et Infatigable.",
+            "La viande ordinaire attire les zombies normaux et affamés. La viande Deluxe attire aussi les Bullies, les sprinters et les archers. La viande explosive piège les gourmands.",
+            "Ajoute des barbelés sur chaque rambarde de ton choix pour 180 boulons. Les chefs résistent mieux aux pointes.",
+            "Échap rend la main après l’établi. Les barres de vie de la horde et les pseudos sont dessinés ensemble pour éviter les saccades sous les tirs."
+          ]
+        },
+        {
+          "title": "Arsenal et mobilier",
+          "icon": "🦆",
+          "intro": "Le fusil à pompe Dragon, le pompe automatique à tambour, le fusil de chasse à éléphant et le lance-canards explosifs rejoignent l’arsenal.",
+          "items": [
+            "Récupère directement dans le décor une baguette cassable, une chaise de jardin pliable, une télévision à lancer ou un extincteur qui te propulse.",
+            "Personnalise les armes compatibles avec le chargeur à tambour, les munitions perforantes, le canon raccourci et la crosse pliable. Les statistiques indiquent les gains en vert et les pertes en rouge.",
+            "Les chargeurs tombent et les douilles rebondissent selon la surface. Les impacts varient avec le matériau. Le verre se fissure avant de céder au tir suivant."
+          ]
+        },
+        {
+          "title": "Cinq nouveaux terrains",
+          "icon": "🎡",
+          "intro": "Explore le Casino, le Parc d’attractions, le Supermarché, les Toits de Tokyo et IKEA · Labyrinthe.",
+          "items": [
+            "La Plage dispose de son aperçu. Les joueurs voient la pose de Louis en pull moche de Noël dans le salon.",
+            "Le personnage abaisse son arme contre un mur, recharge en courant, réagit aux blessures et se protège les yeux des explosions proches. Les passants discutent et crient quand ils sont touchés.",
+            "Un aperçu animé illustre les réglages graphiques. En fin de match, vote pour rejouer avec [V] ou le bouton de revanche."
+          ]
+        }
+      ]
+    },
     {
       "version": "S0.7",
       "title": "Le Lagon, Ultimate Décharge Run et 45 paliers d’Escalade",

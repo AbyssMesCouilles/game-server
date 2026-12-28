@@ -59,7 +59,13 @@ class Builder {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    if (skinned) { geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4)); }
+    if (skinned) {
+      // 29 os dans un acteur de la ville. L'index reste entier, sans
+      // quantification des poids ou des positions.
+      const Index = this.idx.gaze != null && this.rig.length <= 256 ? THREE.Uint8BufferAttribute : THREE.Uint16BufferAttribute;
+      geo.setAttribute("skinIndex",new Index(si,4));
+      geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
+    }
     geo.setIndex(indices); geo.computeBoundingSphere(); return geo;
   }
   subtree(root) { const set = new Set([root]); let grew = true; while (grew) { grew = false; for (const [n, p] of this.rig) if (p && set.has(p) && !set.has(n)) { set.add(n); grew = true; } } return set; }
@@ -436,6 +442,32 @@ class PoseSkeleton extends THREE.Skeleton {
   }
 }
 
+// Le squelette propre aux infectés de la ville est détaché et rangé du
+// parent vers les enfants. Ses poses de repos sont de simples translations.
+// Produire la palette dans le même parcours que les matrices du squelette,
+// sans les multiplications par les zéros de la matrice inverse de repos.
+class CitySkeleton extends PoseSkeleton {
+  update() {
+    if (!this.dirty) return;
+    const bones=this.bones, inverses=this.boneInverses, out=this.boneMatrices;
+    for(let i=0, j=0;i<bones.length;i++,j+=16){
+      const b=bones[i];
+      b.matrix.compose(b.position,b.quaternion,b.scale);
+      const v=b.matrixWorld.multiplyMatrices(b.parent.matrixWorld,b.matrix).elements;
+      const bind=inverses[i].elements, x=bind[12],y=bind[13],z=bind[14];
+      out[j]=v[0];out[j+1]=v[1];out[j+2]=v[2];out[j+3]=0;
+      out[j+4]=v[4];out[j+5]=v[5];out[j+6]=v[6];out[j+7]=0;
+      out[j+8]=v[8];out[j+9]=v[9];out[j+10]=v[10];out[j+11]=0;
+      out[j+12]=v[0]*x+v[4]*y+v[8]*z+v[12];
+      out[j+13]=v[1]*x+v[5]*y+v[9]*z+v[13];
+      out[j+14]=v[2]*x+v[6]*y+v[10]*z+v[14];
+      out[j+15]=1;
+    }
+    if(this.boneTexture)this.boneTexture.needsUpdate=true;
+    this.dirty=false;
+  }
+}
+
 // Les deux surfaces des zombies à squelette détaché restent à l'origine
 // de leur racine. bind() a déjà calculé l'inverse, qui ne change jamais.
 function followZombieRoot(force) {
@@ -453,7 +485,7 @@ export class ZombieModel {
     const rig = type === "archer" ? this.root : new THREE.Group();
     for (const [name, parent, x, y, z] of kit.rig) { const bn = new THREE.Bone(); bn.name = name; bn.position.set(x, y, z); (parent ? this.bones[parent] : rig).add(bn); this.bones[name] = bn; list.push(bn); }
     rig.updateMatrixWorld(true);
-    this.skeleton = new PoseSkeleton(list);
+    this.skeleton = this.bones.gaze ? new CitySkeleton(list) : new PoseSkeleton(list);
     if (rig !== this.root) { this.skeleton.rig = rig; this.skeleton.dirty = true; }
     this.mat = kit.mat.clone(); this.mat.emissive = new THREE.Color(0); this.mat.userData.zombie = true;
     this.mesh = new THREE.SkinnedMesh(kit.geo, this.mat); this.mesh.bind(this.skeleton); this.mesh.frustumCulled = false; this.mesh.castShadow = true; this.mesh.receiveShadow = false;
@@ -514,6 +546,11 @@ export class ZombieModel {
 // =====================================================================
 const TMP = {};
 function set(B, name, x = 0, y = 0, z = 0) { const b = B[name]; if (b) b.rotation.set(x, y, z); }
+// La marche en ville recalcule les douze cibles à chaque pose. Les os
+// reçoivent les angles avant de passer à l'acteur suivant. Aucun tableau
+// temporaire n'est conservé par un acteur ou partagé entre ses deux bras.
+const gait = {aL:[], aR:[], fL:[], fR:[], tL:[], tR:[], sL:[], sR:[], ftL:[], ftR:[], handL:[], handR:[]};
+function angles(a,x,y,z) { a[0]=x; a[1]=y; a[2]=z; return a; }
 /** Pose d'un humanoïde. t = temps, A = { phase, speed, st, k (avancée d'une action), seed, lost, crawl, flinch… } */
 export function poseHuman(m, A, dt) {
   m.skeleton.dirty = true;
@@ -521,11 +558,15 @@ export function poseHuman(m, A, dt) {
   const crawl = (lost & (LB.ll | LB.lr)) === (LB.ll | LB.lr), limp = !crawl && (lost & (LB.ll | LB.lr)), armlessL = lost & LB.al, armlessR = lost & LB.ar;
   const t = A.t, sin = Math.sin, cos = Math.cos;
   let hipY = P.hip * s, hipX = 0, hipZ = 0, spineX = 0.18, spineZ = 0, chestY = 0, hipYaw = 0, headX = 0.1, headZ = 0, jaw = 0.12 + 0.1 * Math.max(0, sin(t * 1.7 + w * 5));
-  let aL = [-0.2, 0, 0.1], aR = [-0.2, 0, -0.1], fL = [-0.2, 0, 0], fR = [-0.2, 0, 0], tL = [0, 0, 0], tR = [0, 0, 0], sL = [0, 0, 0], sR = [0, 0, 0], ftL = [0, 0, 0], ftR = [0, 0, 0], hips = [0, 0, 0];
+  let aL, aR, fL, fR, tL, tR, sL, sR, ftL, ftR, hips = [0, 0, 0];
   const spd = A.speed;
   const hit = A.atkT >= 0 && A.atkT < A.atkDur;
   const normal = B.browL && !hit && !crawl && !limp &&
     (st === ST.IDLE || st === ST.WALK || st === ST.RUN || st === ST.CHARGE);
+  if (!normal) {
+    aL = [-.2,0,.1]; aR = [-.2,0,-.1]; fL = [-.2,0,0]; fR = [-.2,0,0];
+    tL = [0,0,0]; tR = [0,0,0]; sL = [0,0,0]; sR = [0,0,0]; ftL = [0,0,0]; ftR = [0,0,0];
+  }
   if (st === ST.RISE) { // sort de terre : bras tendus vers le ciel qui griffent
     const k = A.k; spineX = 0.5 - k * 0.3; headX = -0.4 + k * 0.4; jaw = 0.4;
     aL = [-2.7 + sin(t * 7) * 0.4, 0, 0.2]; aR = [-2.5 + sin(t * 7 + 2) * 0.4, 0, -0.2]; fL = [-0.6 + sin(t * 9) * 0.3, 0, 0]; fR = [-0.5, 0, 0]; hips = [0.15, 0, sin(t * 3) * 0.1];
@@ -628,8 +669,8 @@ export function poseHuman(m, A, dt) {
     const rage = hit || st===ST.ROAR || st===ST.WINDUP || st===ST.POUNCE;
     let anger = rage ? 1 : .24 + .17*breath, curl = .36 + .17*sin(time*4.1);
     let glance = scan, down = 0;
-    handL = [.18 + .2*sin(time*4.72+1),0,.21+.12*sin(time*3.8+1)];
-    handR = [.18 + .2*sin(time*4.72-1),0,-.21-.12*sin(time*3.8-1)];
+    handL = angles(gait.handL,.18 + .2*sin(time*4.72+1),0,.21+.12*sin(time*3.8+1));
+    handR = angles(gait.handR,.18 + .2*sin(time*4.72-1),0,-.21-.12*sin(time*3.8-1));
     if (normal) {
       const mv = idle ? 0 : smooth(clamp(spd/1.55,0,1));
       const sprint = clamp((spd-1.8)/2.5,0,1)*mv, heavy = P.sh >= .25;
@@ -651,82 +692,82 @@ export function poseHuman(m, A, dt) {
       headZ = .11*load + .22*shrug*side + .11*shift + (w-.5)*.22;
       jaw = .2 + .12*breath + .24*shrug + .16*sprint;
       look = scan*(.46-.34*mv) - hipYaw*.5 - chestY*.61;
-      tL = [-.145-.085*creep - stride*shift,.09,.06];
-      tR = [-.155+.095*creep + stride*shift,-.1,-.082];
-      sL = [.22+.14*creep+(.57+.47*sprint)*Math.max(0,lift)*mv,0,0];
-      sR = [.25-.12*creep+(.57+.47*sprint)*Math.max(0,-lift)*mv,0,0];
-      ftL = [.19*heel-.14,.095,.02]; ftR = [-.19*heel-.17,-.07,.01];
-      aL = [-.37+.16*breath+.72*shift,.2*drag,.25+.076*drag];
-      aR = [-.31-.21*drag-.69*shift,-.12,-.26-.07*breath];
-      fL = [-.5-.67*shrug-.47*sprint,.09,.13]; fR = [-.39-.15*breath-.62*sprint,0,-.15];
+      tL = angles(gait.tL,-.145-.085*creep - stride*shift,.09,.06);
+      tR = angles(gait.tR,-.155+.095*creep + stride*shift,-.1,-.082);
+      sL = angles(gait.sL,.22+.14*creep+(.57+.47*sprint)*Math.max(0,lift)*mv,0,0);
+      sR = angles(gait.sR,.25-.12*creep+(.57+.47*sprint)*Math.max(0,-lift)*mv,0,0);
+      ftL = angles(gait.ftL,.19*heel-.14,.095,.02); ftR = angles(gait.ftR,-.19*heel-.17,-.07,.01);
+      aL = angles(gait.aL,-.37+.16*breath+.72*shift,.2*drag,.25+.076*drag);
+      aR = angles(gait.aR,-.31-.21*drag-.69*shift,-.12,-.26-.07*breath);
+      fL = angles(gait.fL,-.5-.67*shrug-.47*sprint,.09,.13); fR = angles(gait.fR,-.39-.15*breath-.62*sprint,0,-.15);
       switch(id) {
         case "mime": { // palpe une vitre, se fige avant de changer de côté
           const press = Math.tanh(sin(time*2.4)*3);
           spineX -= .19; headX += .14; headZ += .26*press; jaw *= .28;
-          aL = [-1.12+.26*press,.06,.29]; aR = [-1.12-.26*press,-.08,-.29];
-          fL = [-.87-.43*press,0,-.18]; fR = [-.87+.43*press,0,.18];
-          handL = [-1.07,-.09,.06]; handR = [-1.07,.09,-.06]; curl = .03;
+          aL = angles(gait.aL,-1.12+.26*press,.06,.29); aR = angles(gait.aR,-1.12-.26*press,-.08,-.29);
+          fL = angles(gait.fL,-.87-.43*press,0,-.18); fR = angles(gait.fR,-.87+.43*press,0,.18);
+          handL = angles(gait.handL,-1.07,-.09,.06); handR = angles(gait.handR,-1.07,.09,-.06); curl = .03;
           break;
         }
         case "thief":
           // Protège sa besace, jette régulièrement un œil par-dessus l'épaule.
           spineX += .18; headX -= .14; chestY += .31*shrug; look += .59*shrug;
-          aL = [-.53+.11*shift,.33,.29]; fL = [-1.84,0,-.73]; aR[0] -= .37; break;
+          aL = angles(gait.aL,-.53+.11*shift,.33,.29); fL = angles(gait.fL,-1.84,0,-.73); aR[0] -= .37; break;
         case "butcher":
-          aR = [-.32-.29*shift,-.31,-.55]; fR = [-.71-.73*shrug-.16*breath,0,.16];
-          handR = [.22+.12*shift,0,-.09]; headZ -= .17; spineZ -= .083; curl = 1; break;
+          aR = angles(gait.aR,-.32-.29*shift,-.31,-.55); fR = angles(gait.fR,-.71-.73*shrug-.16*breath,0,.16);
+          handR = angles(gait.handR,.22+.12*shift,0,-.09); headZ -= .17; spineZ -= .083; curl = 1; break;
         case "shield":
           // Le panneau suit l'avant-bras vertical et l'épaule avancée.
           chestY = -.19-.12*shift; spineX = .16+.05*stomp; look += .18; curl = .89;
-          aL = [-1.08-.09*heel,-.11,-.13]; fL = [.9+.08*heel,.26,.06]; break;
+          aL = angles(gait.aL,-1.08-.09*heel,-.11,-.13); fL = angles(gait.fL,.9+.08*heel,.26,.06); break;
         case "suicide":
-          aL = [-1.45+.52*load+.42*shift,0,.85+.35*sprint];
-          aR = [-1.62-.29*load-.52*shift,0,-.76-.33*sprint];
+          aL = angles(gait.aL,-1.45+.52*load+.42*shift,0,.85+.35*sprint);
+          aR = angles(gait.aR,-1.62-.29*load-.52*shift,0,-.76-.33*sprint);
           fL[0] = -.88+.38*breath; fR[0] = -.78-.31*breath;
           headZ += .09*sin(time*13); jaw += .34+.13*sin(time*9); anger += .45; break;
         case "pitcher":
-          chestY -= .32; look += .36; aR = [.23-.24*shift,-.38,-.78];
-          fR = [-1.55-.33*breath,0,-.21]; aL[0] -= .59; curl = .84; break;
+          chestY -= .32; look += .36; aR = angles(gait.aR,.23-.24*shift,-.38,-.78);
+          fR = angles(gait.fR,-1.55-.33*breath,0,-.21); aL[0] -= .59; curl = .84; break;
         case "saboteur":
-          aR = [-.36-.19*shift,-.15,-.38]; fR = [-.8-.71*shrug,0,-.14];
-          handR = [.06+.31*load,-.1,-.17]; spineZ += .13; headZ -= .21; curl = .89; break;
+          aR = angles(gait.aR,-.36-.19*shift,-.15,-.38); fR = angles(gait.fR,-.8-.71*shrug,0,-.14);
+          handR = angles(gait.handR,.06+.31*load,-.1,-.17); spineZ += .13; headZ -= .21; curl = .89; break;
         case "parasite":
           hipY *= .54; spineX = .92+.17*heel; headX = -.86+.12*sin(time*7);
           tL[0] = -1.21-.41*shift; tR[0] = -1.24+.41*shift;
-          sL[0] += 1.31; sR[0] += 1.34; aL = [-1.31+.62*shift,0,.59]; aR = [-1.31-.62*shift,0,-.59];
+          sL[0] += 1.31; sR[0] += 1.34; aL = angles(gait.aL,-1.31+.62*shift,0,.59); aR = angles(gait.aR,-1.31-.62*shift,0,-.59);
           fL[0] = -.38-.33*heel; fR[0] = -.38+.33*heel; jaw += .24; break;
         case "twin":
           spineZ += .19; headZ -= .34; tR[0] *= .42; sR[0] *= .38;
-          aL = [-1.23+.22*shift,.13,.21]; fL = [-.56,0,-.29]; break;
+          aL = angles(gait.aL,-1.23+.22*shift,.13,.21); fL = angles(gait.fL,-.56,0,-.29); break;
         case "gourmet":
           spineX *= .43; headX += .28+.13*sin(time*5.7); jaw += .22*Math.abs(sin(time*3.7));
-          aL = [-.92,.38,.46]; fL = [-1.39,0,-.9]; aR[2] = -.62; curl = .78; break;
+          aL = angles(gait.aL,-.92,.38,.46); fL = angles(gait.fL,-1.39,0,-.9); aR[2] = -.62; curl = .78; break;
         case "drummer": {
           drumming = true;
           const beat = sin(time*9.3), accent = Math.max(0,sin(time*4.65))**4;
           chestY *= .36; headX += .17*accent; jaw += .21*accent;
-          aL = [-.6+.11*beat,0,.55]; aR = [-.6-.11*beat,0,-.55];
-          fL = [-.76+.47*beat,0,-.55]; fR = [-.76-.47*beat,0,.55];
-          handL = [.74+.36*beat,-.13,-.23]; handR = [.74-.36*beat,.13,.23]; curl = .92;
+          aL = angles(gait.aL,-.6+.11*beat,0,.55); aR = angles(gait.aR,-.6-.11*beat,0,-.55);
+          fL = angles(gait.fL,-.76+.47*beat,0,-.55); fR = angles(gait.fR,-.76-.47*beat,0,.55);
+          handL = angles(gait.handL,.74+.36*beat,-.13,-.23); handR = angles(gait.handR,.74-.36*beat,.13,.23); curl = .92;
           break;
         }
         case "faker":
-          headZ += .51; headX += .29; spineZ -= .15; aR = [-.04-.18*shift,0,-.1];
-          fR = [-.09+.07*breath,0,0]; handR[0] = .79; jaw = .51+.058*breath; break;
+          headZ += .51; headX += .29; spineZ -= .15; aR = angles(gait.aR,-.04-.18*shift,0,-.1);
+          fR = angles(gait.fR,-.09+.07*breath,0,0); handR[0] = .79; jaw = .51+.058*breath; break;
         case "clever":
           spineX += .2; headX -= .18; look += .23*scan; jaw *= .47;
-          aR = [-.81-.38*shift,-.21,-.41]; fR = [-1.41-.61*shrug,0,.21]; break;
+          aR = angles(gait.aR,-.81-.38*shift,-.21,-.41); fR = angles(gait.fR,-1.41-.61*shrug,0,.21); break;
         case "crusher":
           spineX += .12; hipY -= .039*s*stomp; spineZ -= .11*shift;
-          aL = [-.43+.24*shift,.2,.44]; aR = [-.58-.24*shift,-.2,-.48];
+          aL = angles(gait.aL,-.43+.24*shift,.2,.44); aR = angles(gait.aR,-.58-.24*shift,-.2,-.48);
           fL[0] = -.97-.41*load; fR[0] = -1+.34*load; curl = 1; break;
         case "director":
           spineX = .042+.04*breath; chestY -= .18; headX += .11; headZ += .13;
-          aR = [-.94-.16*shift,.17,-.36]; fR = [-1.32-.23*breath,0,.57];
-          handR = [1.93,-.19,-.24]; aL = [-1.25-.34*scan,.19,.46]; fL = [-.42,0,.31]; break;
+          aR = angles(gait.aR,-.94-.16*shift,.17,-.36); fR = angles(gait.fR,-1.32-.23*breath,0,.57);
+          handR = angles(gait.handR,1.93,-.19,-.24); aL = angles(gait.aL,-1.25-.34*scan,.19,.46); fL = angles(gait.fL,-.42,0,.31); break;
         case "colossus":
           spineX = .12+.09*stomp; hipY -= .074*s*stomp; headX += .17;
-          aL = [-.36+.49*shift,0,.53]; aR = [-.45-.43*shift,0,-.52]; jaw += .19*stomp; break;
+          aL = angles(gait.aL,-.36+.49*shift,0,.53); aR = angles(gait.aR,-.45-.43*shift,0,-.52); jaw += .19*stomp; break;
       }
     }
 
@@ -939,12 +980,33 @@ let mistTex = null;
 function mist() { return mistTex ||= (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,0.9)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })(); }
 
 export class Gore {
-  constructor(scene, fx) { this.scene = scene; this.fx = fx; this.gibs = []; this.lite = false; }
+  constructor(scene, fx) {
+    this.scene = scene; this.fx = fx; this.gibs = []; this.lite = !!fx.lite;
+    // Les fragments ont la même géométrie et trois matériaux fixes.
+    // Préparer leurs programmes avec la scène, avant la première gerbe.
+    this.free = [];
+    this.fragments = [];
+    if (!fx.bare) this.prepareFragments();
+  }
+  prepareFragments() {
+    this.fragments = [chunkMat(), chunkMat2(), boneMat()].map(mat => {
+      const mesh = new THREE.InstancedMesh(chunkGeo(), mat, GIB_MAX);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = !this.lite;
+      mesh.matrixAutoUpdate = false;
+      this.scene.add(mesh);
+      return mesh;
+    });
+  }
+  release(g) {
+    if (g.batch) this.free.push(g);
+    else g.m.removeFromParent();
+  }
   /** Morceau physique : maillage (géométrie partagée), vitesse, rotation, rebonds au sol, puis il s'enfonce. */
   gib(mesh, v, w, life = 7, r = 0.12) {
     mesh.castShadow = !this.lite; this.scene.add(mesh);
     this.gibs.push({ m: mesh, v, w, life, t: 0, r, rest: false });
-    while (this.gibs.length > GIB_MAX) { const g = this.gibs.shift(); g.m.removeFromParent(); }
+    if (this.gibs.length > GIB_MAX) this.release(this.gibs.shift());
   }
   /** Détache un membre d'un zombie (même apparence) et le projette. */
   limb(model, key, dir, force = 4) {
@@ -969,11 +1031,18 @@ export class Gore {
   /** Explosion d'une tête / d'un torse : morceaux, éclats d'os, brume sombre. */
   burst(pos, dir, n = 10, power = 5, color = 0x2a3418) {
     if (this.fx.bare) return this.ichor(pos, dir, 4, power * 0.8);
+    if (!this.fragments.length) this.prepareFragments(); // effets réactivés en partie
     if (this.lite) n = Math.ceil(n / 2);
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(chunkGeo(), i % 4 === 0 ? boneMat() : i % 3 === 0 ? chunkMat2() : chunkMat()); m.position.copy(pos); const sc = 0.6 + Math.random() * 1.4; m.scale.setScalar(sc);
-      const v = new THREE.Vector3((dir?.x || 0) * power * Math.random() + (Math.random() - 0.5) * power, 1 + Math.random() * power, (dir?.z || 0) * power * Math.random() + (Math.random() - 0.5) * power);
-      this.gib(m, v, new THREE.Vector3(Math.random() * 20, Math.random() * 20, Math.random() * 20), 4 + Math.random() * 2, 0.05 * sc);
+      if (this.gibs.length === GIB_MAX) this.release(this.gibs.shift());
+      const g = this.free.pop() || { m: new THREE.Object3D(), v: new THREE.Vector3(), w: new THREE.Vector3() };
+      g.batch = this.fragments[i % 4 === 0 ? 2 : i % 3 === 0 ? 1 : 0];
+      const sc = .6 + Math.random() * 1.4;
+      g.m.position.copy(pos); g.m.rotation.set(0,0,0); g.m.scale.setScalar(sc);
+      g.v.set((dir?.x || 0) * power * Math.random() + (Math.random() - .5) * power, 1 + Math.random() * power, (dir?.z || 0) * power * Math.random() + (Math.random() - .5) * power);
+      g.w.set(Math.random() * 20, Math.random() * 20, Math.random() * 20);
+      g.life = 4 + Math.random() * 2; g.t = 0; g.r = .05 * sc; g.rest = false; g.uploaded = false;
+      this.gibs.push(g);
     }
     this.ichor(pos, dir, 22, power * 0.8);
     for (let i = 0; i < (this.lite ? 2 : 5); i++) { // brume (sprites groupés des effets)
@@ -983,19 +1052,38 @@ export class Gore {
     }
   }
   update(dt) {
+    for (const batch of this.fragments) batch.count = 0;
     for (let i = this.gibs.length - 1; i >= 0; i--) {
       const g = this.gibs[i], m = g.m; g.t += dt;
-      if (g.t > g.life) { m.position.y -= dt * 0.35; if (g.t > g.life + 1.2) { m.removeFromParent(); this.gibs.splice(i, 1); } continue; }
+      if (g.t > g.life) { m.position.y -= dt * 0.35; if (g.t > g.life + 1.2) { this.release(g); this.gibs.splice(i, 1); } continue; }
       if (g.rest) continue;
       g.v.y -= 20 * dt; m.position.addScaledVector(g.v, dt);
       m.rotation.x += g.w.x * dt; m.rotation.y += g.w.y * dt; m.rotation.z += g.w.z * dt;
       if (m.position.y < g.r) { m.position.y = g.r; g.v.y *= -0.32; g.v.x *= 0.55; g.v.z *= 0.55; g.w.multiplyScalar(0.5); if (Math.abs(g.v.y) < 0.6 && g.v.lengthSq() < 0.4) g.rest = true; }
     }
+    for (const g of this.gibs) {
+      if (!g.batch) continue;
+      const mesh = g.batch, i = mesh.count++;
+      if (g.rest && g.uploaded && g.slot === i && g.t <= g.life) continue;
+      g.m.updateMatrix(); mesh.setMatrixAt(i,g.m.matrix);
+      mesh.userData.changed = true;
+      g.slot = i; g.uploaded = g.rest;
+    }
+    for (const batch of this.fragments) {
+      batch.visible = batch.count > 0;
+      if (batch.userData.changed) {
+        batch.userData.changed = false;
+        batch.instanceMatrix.clearUpdateRanges();
+        batch.instanceMatrix.addUpdateRange(0, batch.count * 16);
+        batch.instanceMatrix.needsUpdate = true;
+      }
+    }
   }
   clear() {
     this.disposed = true;
-    for (const g of this.gibs) g.m.removeFromParent();
-    this.gibs.length = 0;
+    for (const g of this.gibs) if (!g.batch) g.m.removeFromParent();
+    for (const batch of this.fragments) { batch.removeFromParent(); batch.dispose(); }
+    this.gibs.length = this.free.length = this.fragments.length = 0;
   }
 }
 

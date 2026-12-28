@@ -88,7 +88,7 @@ class District {
     if(!s||!Number.isInteger(i)||!p||p.dead||p.loading||p.spec||h.ended||Math.hypot(p.x-s.x,p.y-s.y,p.z-s.z)>3.5||!this.room.ready(sid,"district",500))return;
     if(s.kind==="depot"){
       if(this.sites[i])return;
-      const reward=s.y?250:120;
+      const reward=A.cacheReward(s);
       this.sites[i]=1;p.scrap+=reward;
       // Un condensateur dans les catacombes, un autre sur les toits.
       if(s.y && !this.used)this.cells|=s.y<0?1:2;
@@ -99,7 +99,7 @@ class District {
       const skill=Math.max(this.builtBy[i],h.perk(sid,"architect"));
       const max=A.maxHealth(this.tiers[i],skill);
       if(this.sites[i]>=max)return;
-      if(!h.pay(client,p,this.sites[i]?40:s.cost))return;
+      if(!h.pay(client,p,this.sites[i]?A.repairCost:s.cost))return;
       this.builtBy[i]=skill;this.sites[i]=max;
       this.send("repair",{i,by:p.name});
     }
@@ -307,7 +307,7 @@ class District {
           for(const [sid,p] of h.alivePlayers())if(dist(q,p)<1.65&&this.sameFloor(q,p,1.4))
             h.hurt(q,sid,8,"zcharge",{x:Math.sin(q.ry)*3,y:2.5,z:Math.cos(q.ry)*3});
         }
-        q.routeAt=0;this.send("land",{x:q.x,y:q.y,z:q.z})}
+        q.routeAt=0;this.send("land",{x:q.x,y:q.y,z:q.z,ambush:!!j.ambush})}
       return true;
     }
     if(q.sleepUntil>now){h.setSt(q,st.KNOCK);return true}
