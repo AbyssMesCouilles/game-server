@@ -4,6 +4,23 @@
 // temps processeur à three.js (~4 µs) : c'était une bonne part de l'image.
 import * as THREE from "three";
 
+// Une seule plage contiguë, en unités de sommets ou d'instances. Conserver
+// l'objet de plage entre deux images : Three vide le tableau après l'envoi.
+// En mise à jour partielle, le dessin précédent a pu être sauté (hors champ).
+export function uploadSpan(attr, first, end, partial = false) {
+  if (end <= first) return;
+  let start = first * attr.itemSize, stop = end * attr.itemSize;
+  const ranges = attr.updateRanges;
+  if (partial && ranges.length) {
+    start = Math.min(start, ranges[0].start);
+    stop = Math.max(stop, ranges[0].start + ranges[0].count);
+  }
+  const range = attr._span || (attr._span = {start: 0, count: 0});
+  range.start = start; range.count = stop - start;
+  ranges[0] = range;
+  attr.needsUpdate = true;
+}
+
 const VS = `
 attribute vec3 iPos; attribute vec3 iSR; attribute vec4 iCol;
 varying vec2 vUv; varying vec4 vCol;
@@ -108,7 +125,7 @@ export class SpriteBatch {
       n++;
     }
     this.geo.instanceCount = n; this.mesh.visible = n > 0; // lot vide : three.js ne le traite même pas
-    if (n) { for (const at of [this.pos, this.sr, this.col]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; } }
+    if (n) { uploadSpan(this.pos, 0, n); uploadSpan(this.sr, 0, n); uploadSpan(this.col, 0, n); }
   }
   clear() { for (const s of this.live) s.slot = -1; this.live.length = 0; this.geo.instanceCount = 0; }
   dispose() { this.clear(); this.group.delete(this); this.mesh.removeFromParent(); this.geo.dispose(); this.mat.dispose(); }
@@ -162,8 +179,8 @@ export class ParticleBuffer {
     this.geo.setDrawRange(this.first,count);
     this.pts.visible = count > 0;
     if (!count) { this.head = 0; return; }
-    this.posAttr.clearUpdateRanges(); this.posAttr.addUpdateRange(first*3,count*3); this.posAttr.needsUpdate = true;
-    this.colAttr.clearUpdateRanges(); this.colAttr.addUpdateRange(first*4,count*4); this.colAttr.needsUpdate = true;
+    uploadSpan(this.posAttr, first, this.top);
+    uploadSpan(this.colAttr, first, this.top);
   }
   clear() {
     this.age.fill(0); this.life.fill(0);

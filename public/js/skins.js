@@ -1,8 +1,9 @@
 // Skins : motif peint sur la tenue (texture générée à partir de l'originale, détails conservés), matière,
 // visière et accessoires (chapeaux, casques, sac…). La silhouette de collision ne change jamais.
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import {tailor,sleeve} from "./tailor.js";
+import {SUGAR_SKINS,SUGAR_MODELS,SKY_BAGS,dressSugar,makeSugarPack} from "./candySky.js";
+import { SoftBox as RoundedBoxGeometry, cachedAccessory, cacheAccessory, compileOutfit, makeOutfit } from "./outfitBatch.js";
 import STYLE_DATA from "../../shared/styles.js";
 
 // rar : couleur de rareté (selon la difficulté de la quête qui le débloque)
@@ -167,6 +168,12 @@ export function skinSwatch(sk) {
   if (swatchCache.has(sk.id)) return swatchCache.get(sk.id);
   let url = "";
   if (sk.pat) { const cv = document.createElement("canvas"); cv.width = cv.height = 96; drawPattern(cv.getContext("2d"), 96, sk, null); url = cv.toDataURL(); }
+  if (sk.season===1 && sk.cols?.length) {
+    const canvas=document.createElement("canvas");canvas.width=canvas.height=96;
+    const ctx=canvas.getContext("2d"),gradient=ctx.createLinearGradient(0,0,96,96);
+    sk.cols.forEach((c,i)=>gradient.addColorStop(i/(sk.cols.length-1),c));
+    ctx.fillStyle=gradient;ctx.fillRect(0,0,96,96);url=canvas.toDataURL();
+  }
   swatchCache.set(sk.id, url); return url;
 }
 
@@ -175,6 +182,8 @@ const accMats = new Map();
 function am(color, opts = {}) { const k = color + JSON.stringify(opts); if (!accMats.has(k)) accMats.set(k, new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...opts })); return accMats.get(k); }
 function mesh(geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; return m; }
 export function buildAccessory(name, sk) {
+  const key=[name,sk.accCol,sk.accMetal,sk.glow].join("|"), hit=cachedAccessory(key);
+  if (hit) return hit;
   const col = sk.accCol || "#444", M = am(col, { metalness: sk.accMetal || 0, roughness: sk.accMetal ? 0.3 : 0.7 }), g = new THREE.Group();
   const glowM = am(sk.glow || col, { emissive: sk.glow || col, emissiveIntensity: 1.4 });
   let at = "head";
@@ -241,7 +250,7 @@ export function buildAccessory(name, sk) {
     case "pauldrons": at = "chest"; for (const s of [-1, 1]) g.add(mesh(new THREE.SphereGeometry(0.11, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), M, s * 0.2, 0.08, 0, 0, 0, -s * 0.4)); break;
   }
   g.userData.at = at;
-  return g;
+  return cacheAccessory(key,g);
 }
 
 // ---------- Modèles de personnage entièrement différents (formes fixées sur le squelette : mêmes animations, même hitbox) ----------
@@ -287,7 +296,7 @@ export const MODELS = {
     head: J("sphere", 0.16, 0, "#6ad06a", { oy: 0.14, sy: 1.35 }), hand: J("sphere", 0.045, 0, "#5ab85a"), bigEyes: true },
   ninja: { pelvis: J("box", 0.32, 0.2, "#22283a"), belly: J("box", 0.3, 0.2, "#22283a"), chest: J("box", 0.4, 0.23, "#2a3248"), neck: J("cyl", 0.05, 0.05, "#22283a"),
     shoulder: J("sphere", 0.065, 0, "#2a3248"), upperArm: J("cyl", 0.055, 0.05, "#2a3248"), foreArm: J("cyl", 0.05, 0.045, "#22283a"), thigh: J("cyl", 0.08, 0.065, "#2a3248"), shin: J("cyl", 0.06, 0.055, "#22283a"), foot: J("box", 0.1, 0.08, "#1a1e2a"),
-    head: J("sphere", 0.12, 0, "#2a3248", { oy: 0.1, sy: 1.1 }), hand: J("sphere", 0.05, 0, "#1a1e2a"), band: "#c82a2a" },
+    head: J("sphere", 0.12, 0, "#2a3248", { oy: 0.1, sy: 1.1 }), hand: J("sphere", 0.05, 0, "#1a1e2a"), face:{eyes:"#464359",brow:"#0c111e",ears:false}, band: "#c82a2a" },
   tele: { pelvis: J("box", 0.32, 0.2, "#2a2d31"), belly: J("box", 0.28, 0.2, "#3a3d42"), chest: J("box", 0.4, 0.24, "#c8c4b8"), neck: J("cyl", 0.04, 0.04, "#2a2d31"),
     shoulder: J("box", 0.09, 0.09, "#2a2d31"), upperArm: J("cyl", 0.045, 0.04, "#c8c4b8"), foreArm: J("cyl", 0.04, 0.035, "#c8c4b8"), thigh: J("cyl", 0.07, 0.06, "#2a2d31"), shin: J("cyl", 0.055, 0.05, "#2a2d31"), foot: J("box", 0.1, 0.08, "#111111"),
     head: J("box", 0.34, 0.26, "#8a6a48", { oy: 0.12, h: 0.26 }), hand: J("box", 0.07, 0.05, "#2a2d31"), screen: "#5ae0ff", antenna: true },
@@ -402,7 +411,7 @@ SKINS.push(
   { id: "louis_pixlow", name: "Louis - Pixlow", rar: C.epic, model: "louis_pixlow", variantOf: "louis", free: true },
   { id: "louis_burger", name: "Louis - Burger", rar: C.epic, model: "louis_burger", variantOf: "louis", free: true },
   { id: "louis_pull", name: "Louis - Pull moche de Noël", rar: C.epic, model: "louis_pull", variantOf: "louis", free: true },
-  { id: "louis_noel", name: "Louis - Père Noël", rar: C.epic, model: "louis_noel", variantOf: "louis", free: true, acc: ["santa"], accCol: "#c8202a", accUp: 0.055 },
+  { id: "louis_noel", name: "Louis - Père Noël", rar: C.epic, model: "louis_noel", variantOf: "louis", free: true, acc: ["santa"], accCol: "#c8202a", accUp: 0.111 },
 );
 // Saison 0 : skins de quêtes, de boutique et du passe de combat
 SKINS.push(
@@ -436,6 +445,8 @@ SKINS.push(
   { id: "reveur", name: "Rêveur", rar: C.easy, pat: "waves", cols: ["#c8e0ff", "#a0c8f8", "#ffffff"], acc: ["halo"], accCol: "#fff4c0", glow: "#fff4c0", shop: true },
   { id: "sentinelle", name: "Sentinelle", rar: C.super, pat: "holo", cols: ["#0a0f2a", "#1a2a6a", "#7af0ff", "#ff6ad5"], metal: 0.55, rough: 0.25, acc: ["visorBand", "pauldrons", "crest"], accCol: "#7af0ff", accMetal: 0.6, glow: "#7af0ff", pass: true },
 );
+Object.assign(MODELS,SUGAR_MODELS);
+SKINS.push(...SUGAR_SKINS);
 for (const s of SKINS) SKIN_BY_ID[s.id] = s;
 /** Styles disponibles pour chaque skin (id "skin~style"), débloqués en faisant des éliminations avec ce skin. */
 export const SKIN_STYLES = STYLE_DATA.STYLES;
@@ -464,10 +475,10 @@ export function buildModel(name, bones) {
   const sig = [name];
   for (const k of SIG_SCALE) { const bn = bones[k]; if (bn) { bn.getWorldScale(sc); sig.push(Math.round(sc.x * 1e4)); } else sig.push("-"); }
   for (const k of SIG_LEN) { const bn = bones[k]; sig.push(bn ? Math.round(bn.position.length() * 1e4) : "-"); }
-  const key = sig.join("|"); let cache = MODEL_GEOS.get(key), seq = 0; if (!cache) MODEL_GEOS.set(key, cache = []);
+  const key=sig.join("|"), saved=MODEL_GEOS.get(key);
+  if(saved)return makeOutfit(saved,bones);
   const addTo = (bone, geo, col, opts = {}) => {
-    const k = seq++; let g = cache[k];
-    if (!g) { g = typeof geo === "function" ? geo() : geo; g.userData.shared = true; cache[k] = g; } else if (typeof geo !== "function") geo.dispose();
+    const g=typeof geo==="function" ? geo() : geo;
     const m = new THREE.Mesh(g, opts.material || mat(col)); m.castShadow = true;
     if (opts.pos) m.position.copy(opts.pos); if (opts.quat) m.quaternion.copy(opts.quat);
     bone.add(m); meshes.push(m); return m;
@@ -482,14 +493,15 @@ export function buildModel(name, bones) {
       default: return new THREE.IcosahedronGeometry(a, 1);
     }
   };
+  const fitted=M.chest?.shape==="box" && M.upperArm?.shape==="cyl" && M.belly.a>.05 && M.belly.shape!=="sphere";
   for (const [A, B, part] of SEGS) {
     const a = bones[A], b = bones[B], j = M[part]; if (!a || !b || !j) continue;
     a.getWorldScale(sc); const s = sc.x || 1, v = b.position.clone(), len = v.length(); if (len < 1e-6) continue;
     const torso = part === "pelvis" || part === "belly" || part === "chest";
-    const geo = () => shapeGeo(j, len * (torso ? 1.7 : 1.2), s, !torso && part !== "neck"); // segments qui se chevauchent : silhouette continue
+    if(fitted&&(torso||part==="foot"||part==="shoulder"))continue;
+    const geo = () => fitted && j.shape==="cyl" && part!=="neck" ? sleeve(part,j,len,s) : shapeGeo(j, len * (torso ? 1.7 : 1.2), s, !torso && part !== "neck"); // segments qui se chevauchent : silhouette continue
     q.setFromUnitVectors(up, v.clone().normalize());
-    const round = j.shape === "sphere" || j.shape === "ico";
-    addTo(a, geo, j.col, { pos: round ? v.clone().multiplyScalar(0.5) : v.clone().multiplyScalar(0.5), quat: q });
+    addTo(a, geo, j.col, { pos: v.clone().multiplyScalar(0.5), quat: q });
     // articulations (coudes, genoux) : plus de trous entre les segments
     if (part === "upperArm" || part === "thigh") { const jr = j.shape === "box" ? Math.min(j.a, j.b || j.a) * 0.5 : Math.min(j.a, j.b || j.a); addTo(b, () => new THREE.SphereGeometry(Math.min(0.08, jr) / s * 1.02, 14, 10), M.joint || j.col); }
   }
@@ -507,13 +519,16 @@ export function buildModel(name, bones) {
     // bouche en trois morceaux (milieu + deux coins sur leurs os) : sourire, moue, bouche ouverte, en O, dents
     const mouthOn = (pos, col, material, w = 0.045, h = 0.01) => {
       const p = bone(head, pos), r = Math.min(0.004, h * 0.4) / s;
-      flat(addTo(p, () => new RoundedBoxGeometry(w * 0.52 / s, h / s, 0.012 / s, 2, r), col, { material }));
+      const mid=bone(p,v(0,0,0));
+      flat(addTo(mid, () => new RoundedBoxGeometry(w * 0.52 / s, h / s, 0.012 / s, 2, r), col, { material }));
       const corners = [-1, 1].map(side => { const c = bone(p, v(side * w * 0.24, 0, 0)); flat(addTo(c, () => new RoundedBoxGeometry(w * 0.28 / s, h * 0.9 / s, 0.012 / s, 2, r), col, { pos: v(side * w * 0.12, 0, 0), material })); return c; });
-      const teeth = flat(addTo(p, () => new RoundedBoxGeometry(w * 0.5 / s, h * 0.55 / s, 0.004 / s, 1, 0.001 / s), "#f2efe6", { pos: v(0, 0, 0.0065) })); teeth.visible = false;
-      rig.mouth = { p, mid: p.children[0], corners, teeth, y0: p.position.y, h };
+      const teeth=bone(p,v(0,0,.0065));
+      flat(addTo(teeth, () => new RoundedBoxGeometry(w*.5/s,h*.55/s,.004/s,1,.001/s),"#f2efe6"));
+      rig.mouth = { p, mid, corners, teeth, y0: p.position.y, h };
     };
-    if (M.eyes) for (const x of [-0.05, 0.05]) flat(addTo(eyeBone(at(x, 0.02, j.a * 0.95)), () => new THREE.BoxGeometry(0.05 / s, 0.025 / s, 0.02 / s), M.eyes, { material: glow(M.eyes) }));
-    if (M.eyes && !M.face) mouthOn(at(0, -0.055, j.a * 0.95), M.eyes, glow(M.eyes), 0.07, 0.012); // robots, golem : bouche lumineuse
+    const azur=M.sugar==="s1_azur",front=azur?.168:j.shape==="box"?(j.b||j.a)*.5:j.a*.95;
+    if (M.eyes && !M.face) for (const x of [-0.05, 0.05]) flat(addTo(eyeBone(at(x, azur?-.003:.02, front)), () => new RoundedBoxGeometry((azur?.026:.05)/s,(azur?.044:.025)/s,.015/s,2,.007/s),M.eyes,{material:glow(M.eyes)}));
+    if (M.eyes && !M.face) mouthOn(at(0,-.054,azur?.167:front),M.eyes,glow(M.eyes),azur?.057:.07,azur?.008:.012); // robots, golem : bouche lumineuse
     if (M.visor) addTo(head, () => new THREE.SphereGeometry(j.a * 1.01 / s, 16, 10, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.3, Math.PI * 0.35), M.visor, { pos: at(0, 0, 0.012), material: new THREE.MeshStandardMaterial({ color: M.visor, metalness: 0.9, roughness: 0.15 }) });
     if (M.pumpkin) { addTo(head, () => new THREE.CylinderGeometry(0.02 / s, 0.025 / s, 0.06 / s, 6), "#3a6a2a", { pos: at(0, j.a * 0.85, 0) }); for (const x of [-0.05, 0.05]) flat(addTo(eyeBone(at(x, 0.03, j.a * 0.92)), () => new THREE.ConeGeometry(0.025 / s, 0.03 / s, 3), "#201008", { quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) }));
       mouthOn(at(0, -0.035, j.a * 0.94), "#201008", null, 0.09, 0.016); }
@@ -535,21 +550,41 @@ export function buildModel(name, bones) {
     if (M.helmet) { addTo(head, () => new THREE.SphereGeometry(j.a * 1.15 / s, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.helmet, { pos: at(0, 0.03, -0.01) }); addTo(head, () => new THREE.CylinderGeometry(j.a * 1.45 / s, j.a * 1.45 / s, 0.015 / s, 16), M.helmet, { pos: at(0, 0.03, -0.03) }); }
     if (M.beak) { addTo(head, () => new THREE.ConeGeometry(0.035 / s, 0.1 / s, 8), M.beak, { pos: at(0, -0.01, j.a + 0.03), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) }); for (const x of [-0.05, 0.05]) flat(addTo(eyeBone(at(x, 0.04, j.a * 0.85)), () => new THREE.SphereGeometry(0.03 / s, 8, 6), M.face)); }
     if (M.horns) for (const x of [-0.07, 0.07]) addTo(head, () => new THREE.ConeGeometry(0.025 / s, 0.1 / s, 8), M.horns, { pos: at(x, 0.13, 0.02), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -x * 4)) });
-    if (M.face) { // visage : yeux (blanc + pupille), sourcils, nez, bouche, oreilles
-      const F = M.face, white = new THREE.MeshStandardMaterial({ color: "#f4f2ee", roughness: 0.3 }), pupil = new THREE.MeshStandardMaterial({ color: F.eyes || "#2a1a10", roughness: 0.2 });
-      // profondeur de la surface de la tête à cette hauteur (avant : 0,9 x le rayon partout = bouche cachée DANS la tête ronde)
-      const sz = (x, y) => j.shape === "box" ? (j.b || j.a) / 2 : Math.sqrt(Math.max(1e-6, j.a * j.a - x * x - (y / (j.sy || 1)) ** 2));
-      for (const x of [-0.042, 0.042]) {
-        const eye = eyeBone(at(x, 0.025, sz(x, 0.025) - 0.004));
-        flat(addTo(eye, () => new THREE.SphereGeometry(0.022 / s, 12, 10), "#fff", { pos: v(0, 0, -0.006), material: white })).scale.set(1, 0.8, 0.6);
-        const pup = flat(addTo(eye, () => new THREE.SphereGeometry(0.011 / s, 10, 8), "#000", { pos: v(0, 0, 0.006), material: pupil })); pup.userData.base = pup.position.clone(); rig.pupils.push(pup);
-        const brow = bone(head, at(x, 0.058, sz(x, 0.058) + 0.001)); brow.userData.y0 = brow.position.y; rig.brows.push(brow);
-        flat(addTo(brow, () => new RoundedBoxGeometry(0.04 / s, 0.008 / s, 0.012 / s, 2, 0.003 / s), F.brow || "#3a2a1a", { quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, x > 0 ? -(F.angry || 0.1) : (F.angry || 0.1))) }));
-        if (F.ears !== false) addTo(head, () => new THREE.SphereGeometry(0.028 / s, 10, 8), F.skin || j.col, { pos: at(x * 2.75, 0.0, 0) }).scale.set(0.45, 1, 0.8);
+    if (M.face && typeof M.face==="object") {
+      const F=M.face;
+      const sz=(x,y)=>j.shape==="box" ? (j.b||j.a)/2 : Math.sqrt(Math.max(1e-6,j.a*j.a-x*x-(y/(j.sy||1))**2));
+      const oval=(bone,x,y,z,rx,ry,rz,color,sides=10)=>{
+        const m=flat(addTo(bone,()=>new THREE.SphereGeometry(1/s,sides,Math.max(4,Math.ceil(sides*.6))),color,{pos:v(x,y,z)}));
+        m.scale.set(rx,ry,rz);return m;
+      };
+      const iris=F.eyes||"#3a2d22", browTint=F.brow||"#3a2a1a";
+      for (const side of [-1,1]) {
+        const x=side*.044, y=.019;
+        const eye=eyeBone(at(x,y,sz(x,y)+.002));
+        const sx=M.glasses?.023:.026,sy=M.glasses?.018:.022;
+        // Le blanc et l'iris suivent la courbure de la tempe. Le point
+        // de lumière reste attaché au regard, même pendant le clignement.
+        oval(eye,0,0,-.002,sx,sy,.012,"#fffaf0",14).rotation.y=side*.27;
+        const pup=bone(eye,v(-side*.002,0,.0095));pup.userData.base=pup.position.clone();rig.pupils.push(pup);
+        oval(pup,0,0,0,.014,.016,.0055,iris,12).rotation.y=side*.18;
+        oval(pup,0,.001,.004,.0096,.011,.003,"#181322",10);
+        oval(pup,-.005,.007,.0065,.0046,.0045,.002,"#ffffff",8);
+        oval(pup,.004,-.006,.006,.0023,.0023,.0016,"#c0f6ff",6);
+        const brow=bone(head,at(x,.053,sz(x,.053)+.003));
+        brow.userData.y0=brow.position.y;rig.brows.push(brow);
+        const stroke=oval(brow,0,0,0,.026,.006,.0055,browTint,10);
+        stroke.rotation.set(0,.39*side,-side*(F.angry||.12));
+        oval(brow,.021*side,-.004,-.008,.011,.004,.004,browTint,7).rotation.z=-side*.47;
+        if(F.ears!==false) {
+          addTo(head,()=>new THREE.SphereGeometry(.028/s,9,6),F.skin||j.col,{pos:at(side*j.a,0,0)}).scale.set(.55,1,.75);
+          oval(head,side*(j.a+.005),j.oy,.014,.006,.014,.005,new THREE.Color(F.skin||j.col).multiplyScalar(.67),7);
+        }
       }
-      addTo(head, () => new THREE.ConeGeometry(0.017 / s, 0.04 / s, 10), F.skin || j.col, { pos: at(0, -0.005, sz(0, -0.005) + 0.01), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) });
-      // bouche bien visible : posée sur la peau (dépasse de 3 mm, même sous une barbe de trois jours), plus grande, teinte de lèvres foncée
-      if (!rig.mouth) mouthOn(at(0, -0.054, sz(0, -0.054) - 0.003), "#" + new THREE.Color(F.mouth || "#2a0a08").multiplyScalar(0.6).getHexString(), null, 0.056, 0.013);
+      if(!M.band&&M.sugar!=="s1_sorbet"){
+        oval(head,0,j.oy-.008,sz(0,-.008)+.002,.014,.013,.014,F.skin||j.col);
+        oval(head,-.003,j.oy-.004,sz(0,-.008)+.015,.005,.002,.002,new THREE.Color(F.skin||j.col).lerp(new THREE.Color("#fff2dc"),.2),6);
+      }
+      if (!M.band && !rig.mouth) mouthOn(at(0,-.052,sz(0,-.052)+.002),"#"+new THREE.Color(F.mouth||"#3a0d11").multiplyScalar(.46).getHexString(),null,.059,.0095);
       if (F.hair) addTo(head, () => new THREE.SphereGeometry(j.a * 1.04 / s, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), F.hair, { pos: at(0, 0.012, -0.012) });
     }
     const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
@@ -557,12 +592,12 @@ export function buildModel(name, bones) {
     if (M.tophat) { addTo(head, () => new THREE.CylinderGeometry(0.17 / s, 0.17 / s, 0.012 / s, 22), M.tophat, { pos: at(0, j.a * 0.85, 0) }); addTo(head, () => new THREE.CylinderGeometry(0.1 / s, 0.105 / s, 0.2 / s, 22), M.tophat, { pos: at(0, j.a * 0.85 + 0.1, 0) }); addTo(head, () => new THREE.CylinderGeometry(0.106 / s, 0.106 / s, 0.025 / s, 22), "#8a1a1a", { pos: at(0, j.a * 0.85 + 0.03, 0) }); }
     if (M.monocle) { addTo(head, () => new THREE.TorusGeometry(0.03 / s, 0.004 / s, 6, 18), M.monocle, { pos: at(0.043, 0.025, j.a * 0.98), material: new THREE.MeshStandardMaterial({ color: M.monocle, metalness: 0.9, roughness: 0.2 }) }); addTo(head, () => new THREE.CylinderGeometry(0.002 / s, 0.002 / s, 0.16 / s, 4), M.monocle, { pos: at(0.07, -0.05, j.a * 0.9) }); }
     if (M.cyberEye) { addTo(head, () => new THREE.CircleGeometry(0.03 / s, 14), M.cyberEye, { pos: at(-0.043, 0.025, j.a * 0.99), material: new THREE.MeshStandardMaterial({ color: M.cyberEye, emissive: M.cyberEye, emissiveIntensity: 2 }) }); addTo(head, () => new THREE.SphereGeometry(j.a * 1.01 / s, 12, 8, Math.PI * 0.05, Math.PI * 0.42, Math.PI * 0.22, Math.PI * 0.45), "#b8c0c8", { pos: at(0, 0, 0), material: new THREE.MeshStandardMaterial({ color: "#b8c0c8", metalness: 0.55, roughness: 0.35 }) }); }
-    if (M.nemes) { for (let k = 0; k < 6; k++) addTo(head, () => new THREE.CylinderGeometry(j.a * (1.06 + k * 0.07) / s, j.a * (1.1 + k * 0.07) / s, 0.03 / s, 20, 1, true, Math.PI * 0.72, Math.PI * 1.56), M.nemes[k % 2], { pos: at(0, 0.09 - k * 0.028, -0.005), material: new THREE.MeshStandardMaterial({ color: M.nemes[k % 2], metalness: 0.4, roughness: 0.4, side: THREE.DoubleSide }) });
+    if (M.nemes) { for (let k = 0; k < 6; k++) addTo(head, () => new THREE.CylinderGeometry(j.a * (1.06 + k * 0.07) / s, j.a * (1.1 + k * 0.07) / s, 0.03 / s, 20, 1, true, Math.PI * 0.29, Math.PI * 1.42), M.nemes[k % 2], { pos: at(0, 0.09 - k * 0.028, -0.005), material: new THREE.MeshStandardMaterial({ color: M.nemes[k % 2], metalness: 0.4, roughness: 0.4, side: THREE.DoubleSide }) });
       for (const x of [-1, 1]) addTo(head, () => new THREE.BoxGeometry(0.06 / s, 0.24 / s, 0.03 / s), M.nemes[0], { pos: at(x * 0.11, -0.13, 0.02) }); addTo(head, () => new THREE.ConeGeometry(0.025 / s, 0.06 / s, 6), M.nemes[0], { pos: at(0, 0.1, j.a * 0.95), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, 0, 0)) }); }
     if (M.glasses) { const gm = new THREE.MeshStandardMaterial({ color: M.glasses, metalness: 0.6, roughness: 0.3 }), lens = new THREE.MeshStandardMaterial({ color: "#cfe6ff", transparent: true, opacity: 0.25, roughness: 0.05 });
-      for (const x of [-0.043, 0.043]) { addTo(head, () => new THREE.TorusGeometry(0.028 / s, 0.0035 / s, 6, 20), M.glasses, { pos: at(x, 0.025, j.a * 0.97), material: gm }).scale.set(1.15, 0.85, 1); addTo(head, () => new THREE.CircleGeometry(0.027 / s, 16), "#fff", { pos: at(x, 0.025, j.a * 0.965), material: lens }); }
-      addTo(head, () => new THREE.BoxGeometry(0.03 / s, 0.004 / s, 0.004 / s), M.glasses, { pos: at(0, 0.03, j.a * 0.99), material: gm });
-      for (const x of [-1, 1]) addTo(head, () => new THREE.BoxGeometry(0.004 / s, 0.004 / s, 0.1 / s), M.glasses, { pos: at(x * 0.072, 0.028, j.a * 0.55), material: gm }); }
+      for (const x of [-0.043, 0.043]) { addTo(head, () => new THREE.TorusGeometry(0.028 / s, 0.0035 / s, 6, 20), M.glasses, { pos: at(x,.019,j.a+.014), material: gm }).scale.set(1.15, 0.85, 1); addTo(head, () => new THREE.CircleGeometry(0.027 / s, 16), "#fff", { pos: at(x,.019,j.a+.013), material: lens }); }
+      addTo(head, () => new THREE.BoxGeometry(0.03 / s, 0.004 / s, 0.004 / s), M.glasses, { pos: at(0,.024,j.a+.016), material: gm });
+      for (const x of [-1, 1]) addTo(head, () => new THREE.BoxGeometry(0.004 / s, 0.004 / s, 0.1 / s), M.glasses, { pos: at(x*.073,.022,j.a*.68), material: gm }); }
     if (M.fringe) addTo(head, () => new THREE.SphereGeometry(j.a * 1.075 / s, 20, 8, Math.PI * 0.18, Math.PI * 0.64, Math.PI * 0.26, Math.PI * 0.2), M.fringe, { pos: at(0, 0.012, -0.012), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.18, -0.06)) }); // mèche : bande devant sur le front (épouse le crâne)
     if (M.headsetAccent) for (const x of [-1, 1]) addTo(head, () => new THREE.TorusGeometry(0.046 / s, 0.006 / s, 6, 18), M.headsetAccent, { pos: at(x * (j.a + 0.03), 0.0, 0), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)) });
     if (M.tubeEars) for (const x of [-1, 1]) addTo(head, () => new THREE.CylinderGeometry(0.018 / s, 0.032 / s, 0.09 / s, 10), M.tubeEars, { pos: at(x * (j.a + 0.03), 0.04, 0), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -x * 1.3)) }); // oreilles en trompette
@@ -572,7 +607,11 @@ export function buildModel(name, bones) {
     if (M.headset) { addTo(head, () => new THREE.TorusGeometry(j.a * 1.05 / s, 0.012 / s, 6, 24, Math.PI), M.headset, { pos: at(0, 0.0, -0.005) }); for (const x of [-1, 1]) addTo(head, () => new THREE.CylinderGeometry(0.045 / s, 0.045 / s, 0.035 / s, 18), M.headset, { pos: at(x * (j.a + 0.01), 0.0, 0), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)) }); addTo(head, () => new THREE.CylinderGeometry(0.006 / s, 0.006 / s, 0.13 / s, 6), M.headset, { pos: at(-(j.a - 0.01), -0.05, 0.06), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(1.2, 0, 0.3)) }); addTo(head, () => new THREE.SphereGeometry(0.014 / s, 8, 6), "#333", { pos: at(-0.06, -0.075, j.a * 0.85) }); }
     if (M.stubble) addTo(head, () => new THREE.SphereGeometry(j.a * 0.99 / s, 18, 10, Math.PI * 0.18, Math.PI * 0.64, Math.PI * 0.58, Math.PI * 0.26), M.stubble, { pos: at(0, 0, 0.004), material: new THREE.MeshStandardMaterial({ color: M.stubble, transparent: true, opacity: 0.45, roughness: 1 }) });
     if (rig.eyes.length || rig.mouth) face = rig;
-    if (M.band) addTo(head, () => new THREE.CylinderGeometry(j.a * 1.02 / s, j.a * 1.02 / s, 0.035 / s, 16, 1, true), M.band, { pos: at(0, 0.05, 0), material: new THREE.MeshStandardMaterial({ color: M.band, side: THREE.DoubleSide }) });
+    if(M.band) {
+      addTo(head,()=>new THREE.SphereGeometry(j.a*1.028/s,16,8,0,Math.PI*2,Math.PI*.517,Math.PI*.47),j.col,{pos:at(0,0,.002)}).scale.y=j.sy;
+      for(const x of [-1,1])addTo(head,()=>new RoundedBoxGeometry(.041/s,.23/s,.014/s,1,.005/s),M.band,{pos:at(.126+x*.02,.038*x,-.19),quat:new THREE.Quaternion().setFromEuler(new THREE.Euler(.63,.26,.43))});
+    }
+    if (M.band) addTo(head, () => new THREE.CylinderGeometry(j.a * 1.02 / s, j.a * 1.02 / s, 0.035 / s, 16, 1, true), M.band, { pos: at(0, 0.072, 0), material: new THREE.MeshStandardMaterial({ color: M.band, side: THREE.DoubleSide }) });
   }
   for (const side of ["Left", "Right"]) { const hb = bones[side + "Hand"]; if (hb && M.hand) { hb.getWorldScale(sc); const s = sc.x || 1;
     addTo(hb, () => shapeGeo(M.hand, M.hand.a * 2, s), M.hand.col, { pos: new THREE.Vector3(0, 0.05 / s, 0) });
@@ -581,6 +620,8 @@ export function buildModel(name, bones) {
   if (M.chain && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Spine2, () => new THREE.TorusGeometry(0.09 / s, 0.006 / s, 6, 28), M.chain, { pos: new THREE.Vector3(0, 0.17 / s, 0.06 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(1.25, 0, 0)), material: new THREE.MeshStandardMaterial({ color: M.chain, metalness: 0.9, roughness: 0.25 }) }); }
   if (M.straps && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; for (const x of [-0.09, 0.09]) addTo(bones.Spine2, () => new THREE.BoxGeometry(0.045 / s, 0.3 / s, 0.27 / s), M.straps, { pos: new THREE.Vector3(x / s, -0.02 / s, 0) }); for (const x of [-0.08, 0.08]) addTo(bones.Spine2, () => new THREE.SphereGeometry(0.018 / s, 10, 8), "#e8c83a", { pos: new THREE.Vector3(x / s, 0.06 / s, 0.14 / s), material: new THREE.MeshStandardMaterial({ color: "#e8c83a", metalness: 0.7, roughness: 0.3 }) }); }
   const onBone = (bone, geo, col, x, y, z, rx = 0, ry = 0, rz = 0, material) => { if (!bone) return null; bone.getWorldScale(sc); const s = sc.x || 1; return addTo(bone, () => geo(s), col, { pos: new THREE.Vector3(x / s, y / s, z / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), material }); };
+  if(fitted)tailor(M,bones,onBone);
+  if (M.sugar) dressSugar(M,bones,onBone);
   if (M.xmasKnit) {
     // Motifs en relief, fusionnés avec la tenue sur les mêmes os.
     const white="#fff2db", pine="#133431", red="#eb3646", chest=bones.Spine2;
@@ -633,57 +674,9 @@ export function buildModel(name, bones) {
     onBone(bones.Spine2, s => new THREE.TorusGeometry(0.1 / s, 0.012 / s, 4, 16, Math.PI * 4), M.mustard, 0, 0.12, 0.2, 0, 0, 0); }
   if (M.tail && bones.Hips) { bones.Hips.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Hips, () => new THREE.CylinderGeometry(0.012 / s, 0.02 / s, 0.45 / s, 6), "#8a1a1a", { pos: new THREE.Vector3(0, -0.05 / s, -0.2 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.0, 0, 0)) }); addTo(bones.Hips, () => new THREE.ConeGeometry(0.04 / s, 0.07 / s, 3), "#1a0a0a", { pos: new THREE.Vector3(0, -0.22 / s, -0.38 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.0, 0, 0)) }); }
   if (M.pack && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Spine2, () => new THREE.BoxGeometry(0.34 / s, 0.42 / s, 0.18 / s), M.pack, { pos: new THREE.Vector3(0, 0.02 / s, -0.2 / s) }); }
-  return { meshes: mergeModel(meshes, face, bones, cache), nodes, materials: [...mats.values()], face };
-}
-
-/** Regroupe les morceaux d'un modèle : une forme animée par matière (et par ombre portée oui / non), tous sur un même
- *  squelette fait des os qui portaient les morceaux (chaque sommet suit son os, poids 1 : rendu identique).
- *  Restent à part : pupilles, milieu de la bouche et dents (déplacés directement par les expressions). Les formes
- *  regroupées sont gardées par signature de modèle : deux personnages identiques les partagent. */
-function mergeModel(meshes, face, bones, cache) {
-  const keep = new Set([...(face?.pupils || []), face?.mouth?.mid, face?.mouth?.teeth].filter(Boolean));
-  const root = bones.Hips?.parent; if (!root) return meshes;
-  const groups = new Map(), nodes = [], index = new Map(), out = [];
-  for (const m of meshes) {
-    if (keep.has(m) || !m.parent || !m.visible) { out.push(m); continue; }
-    const k = m.material.uuid + (m.castShadow ? "|o" : "|-");
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(m);
-    if (!index.has(m.parent)) { index.set(m.parent, nodes.length); nodes.push(m.parent); }
-  }
-  if (!groups.size) return meshes;
-  const skeleton = new THREE.Skeleton(nodes, nodes.map(() => new THREE.Matrix4()));
-  // sphère englobante autour des hanches (1,6 m : toutes les poses) : le personnage hors champ ou hors des ombres est ignoré
-  const ws = new THREE.Vector3(); root.updateWorldMatrix(true, false); root.getWorldScale(ws);
-  const sphere = new THREE.Sphere(bones.Hips ? root.worldToLocal(bones.Hips.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3(), 1.6 / (ws.x || 1));
-  const merged = cache.merged ||= [];
-  let gi = 0;
-  for (const list of groups.values()) {
-    let geo = merged[gi];
-    if (!geo) {
-      const parts = list.map(m => {
-        m.updateMatrix();
-        let g = m.geometry.clone().applyMatrix4(m.matrix);
-        for (const n of Object.keys(g.attributes)) if (n !== "position" && n !== "normal" && n !== "uv") g.deleteAttribute(n);
-        if (!g.attributes.uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-        const c = g.attributes.position.count, si = new Uint16Array(c * 4), sw = new Float32Array(c * 4), b = index.get(m.parent);
-        for (let i = 0; i < c; i++) { si[i * 4] = b; sw[i * 4] = 1; }
-        g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
-        return g;
-      });
-      const indexed = parts.every(g => g.index);
-      geo = merged[gi] = mergeGeometries(indexed ? parts : parts.map(g => (g.index ? g.toNonIndexed() : g)));
-      for (const g of parts) g.dispose();
-      geo.userData.shared = true;
-    }
-    gi++;
-    const sm = new THREE.SkinnedMesh(geo, list[0].material);
-    sm.castShadow = list[0].castShadow; sm.boundingSphere = sphere;
-    sm.bind(skeleton, new THREE.Matrix4());
-    root.add(sm); out.push(sm);
-    for (const m of list) m.removeFromParent();
-  }
-  return out;
+  const pattern=compileOutfit(meshes,nodes,face,bones);
+  MODEL_GEOS.set(key,pattern);
+  return makeOutfit(pattern,bones);
 }
 
 // ---------- Styles évolutifs : armure en trois paliers, posée sur n'importe quel skin ----------
@@ -750,10 +743,12 @@ export function buildEvo(level, sk, bones) {
 import BAGS_DATA from "../../shared/backpacks.json";
 export const BAGS = BAGS_DATA;
 const BAG_ICONS = { violon: "🎻", lanterne: "🏮", bouee: "🦆", skate: "🛹", fourreau: "⚔️", carquois: "🏹", valise: "🧳", drone: "🛸", cible: "🎯", coeur: "❤️", oeuf: "🥚", champignon: "🍄", glace: "🍦", aileron: "🦈", cadeau: "🎁", s0_reacteur: "🔷", none: "∅", militaire: "🎒", ecolier: "🎒", rando: "🏕️", carapace: "🐢", ourson: "🧸", fusee: "🚀", ailes: "🪽", guitare: "🎸", frigo: "🧊", crane: "💀", cristal: "💎", pyramide: "🔺", chaton: "🐱", tonneau: "🛢️", pizza: "🍕", aquarium: "🐠", bouclier: "🛡️", pique: "🧺", coquillage: "🐚", radio: "📻", sapin: "🎄", parachute: "🪂", poubelle: "🗑️", panda: "🐼", ruche: "🐝", cactus: "🌵", glaciere: "🧊" };
-export const bagIcon = id => BAG_ICONS[id] || "🎒";
+export const bagIcon = id => SKY_BAGS[id] || BAG_ICONS[id] || "🎒";
 /** Modèle 3D d'un sac (repère : dos du buste, +z = vers l'arrière… ici -z = derrière le perso). */
 export function buildBackpack(id) {
   if (!id || id === "none") return null;
+  const key="bag|"+id,hit=cachedAccessory(key);
+  if (hit) return hit;
   const g = new THREE.Group(); g.userData.at = "back";
   const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, metalness: 0, ...o });
   const add = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; g.add(m); return m; };
@@ -761,6 +756,7 @@ export function buildBackpack(id) {
   const round = (w, h, d, mat, x, y, z) => { const m = add(new THREE.SphereGeometry(0.5, 16, 12), mat, x, y, z); m.scale.set(w, h, d); return m; };
   const strap = M("#1c1d1f");
   const straps = () => { for (const x of [-0.1, 0.1]) box(0.04, 0.4, 0.02, strap, x, 0.0, 0.09); };
+  if(SKY_BAGS[id]){makeSugarPack(id,g);return cacheAccessory(key,g)}
   switch (id) {
     case "militaire": { const c = M("#4a5236"); box(0.32, 0.42, 0.16, c, 0, -0.08, -0.08); box(0.26, 0.14, 0.08, M("#3e4530"), 0, -0.2, -0.19); box(0.08, 0.2, 0.06, M("#3e4530"), 0.19, -0.1, -0.08); box(0.08, 0.2, 0.06, M("#3e4530"), -0.19, -0.1, -0.08); round(0.3, 0.1, 0.1, M("#2f3326"), 0, 0.17, -0.1); straps(); break; }
     case "ecolier": { const c = M("#2a6ad8"); box(0.3, 0.36, 0.12, c, 0, -0.08, -0.07); box(0.24, 0.16, 0.05, M("#e8c83a"), 0, -0.16, -0.15); box(0.26, 0.03, 0.13, M("#e8e8e8"), 0, 0.1, -0.07); straps(); break; }
@@ -822,5 +818,5 @@ export function buildBackpack(id) {
     case "glaciere": { box(0.38, 0.28, 0.2, M("#2a6ad8"), 0, -0.08, -0.11); box(0.4, 0.06, 0.22, M("#f4f4f0"), 0, 0.09, -0.11); box(0.2, 0.03, 0.04, M("#f4f4f0"), 0, 0.14, -0.11); straps(); break; }
     default: return null;
   }
-  return g;
+  return cacheAccessory(key,g);
 }

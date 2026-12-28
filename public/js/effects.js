@@ -1,6 +1,6 @@
 // Effets visuels : explosions, fumée, étincelles, débris, poussière, traces au sol, conteneurs qui tremblent.
 import * as THREE from "three";
-import { SpriteBatch, ParticleBuffer } from "./spriteBatch.js";
+import { SpriteBatch, ParticleBuffer, uploadSpan } from "./spriteBatch.js";
 const BLOOD = new THREE.Color(0x8a0d0d), _c = new THREE.Color(), _d = new THREE.Vector3();
 /** Traînées de jetpack (cosmétiques) : teinte de la flamme, durée, étincelles, fumée colorée. */
 const JET_TRAILS = {
@@ -35,6 +35,35 @@ function starTexture() {
 
 function fadeFlash(it, k) { it.obj.material.opacity = (1 - k) * 1.8; }
 
+// Un lot de débris opaques par impact. Les objets transparents gardent leur
+// propre tri en profondeur. Même trajectoire, rotation et disparition pour
+// chaque fragment et une sphère englobante actualisée pour les ombres.
+const shardMatrix = new THREE.Matrix4(), shardRotation = new THREE.Quaternion();
+const shardScale = new THREE.Vector3();
+function stepShards(it, k, dt) {
+  const mesh = it.obj, sphere = mesh.boundingSphere;
+  let n = 0, radiusSq = 0;
+  for (let j = 0; j < it.shards.length; j++) {
+    const q = it.shards[j], age = it.t / q.life;
+    if (age >= 1) continue;
+    const { pos, v, w, rot, size } = q;
+    if (dt) {
+      v.y -= 20 * dt; pos.addScaledVector(v, dt);
+      if (pos.y < q.floor) {
+        pos.y = q.floor; v.y *= -.3; v.x *= .6; v.z *= .6; w.multiplyScalar(.6);
+      }
+      rot.x += w.x * dt; rot.y += w.y * dt; rot.z += w.z * dt;
+    }
+    const scale = age > .85 ? shardScale.copy(size).multiplyScalar((1 - age) / .15) : size;
+    shardMatrix.compose(pos, shardRotation.setFromEuler(rot), scale);
+    mesh.setMatrixAt(n++, shardMatrix);
+    radiusSq = Math.max(radiusSq, pos.distanceToSquared(sphere.center));
+  }
+  sphere.radius = Math.sqrt(radiusSq) + it.margin;
+  mesh.count = n;
+  uploadSpan(mesh.instanceMatrix, 0, n);
+}
+
 export class Effects {
   constructor(scene, flashLight) {
     this.scene = scene; this.items = []; this.light = flashLight; this.lightT = 0; this.lightPeak = 0;
@@ -46,6 +75,7 @@ export class Effects {
     this.off = false; // particules désactivées : il ne reste que ce qui sert à jouer (tirs, fumigènes, feu, soin, éclair d'explosion)
     this.boxGeo = new THREE.BoxGeometry(1, 1, 1);
     this.spritePools = new Map();
+    this.realSprites = new Set();
     // Toutes les traînées de la scène partagent un seul tampon et un seul dessin.
     this.trails = []; this.trailCount = 0;
     const lines = new THREE.BufferGeometry();
@@ -78,6 +108,7 @@ export class Effects {
     if (!s) {
       s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color, transparent: true, depthWrite: false, blending, opacity }));
       s.userData.pooledFx = key;
+      this.realSprites.add(s);
     } else {
       s.visible = true; s.renderOrder = 0; s.scale.setScalar(1);
       s.material.rotation = 0; s.material.opacity = opacity; s.material.color.set(color);
@@ -230,7 +261,7 @@ export class Effects {
   explosion(pos, kind = "barrel", groundY = 0) {
     if (kind === "shock") { // grenade à impulsion : onde bleue, pas de feu
       this.flash(pos.clone().setY(pos.y + 1), 0x60b0ff, 90, 0.35); this.sparks(pos, this.lite ? 20 : 40, 0x8fd0ff, 12); this.dust(pos, 8, 0xc8dcff, 1.2);
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x8fd0ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      const ring = new THREE.Mesh(this.shockGeo ||= new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x8fd0ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
       ring.position.copy(pos).setY(groundY + 0.1); this.scene.add(ring);
       this.add({ t: 0, life: 0.5, obj: ring, upd: (it, k) => { ring.scale.setScalar(1 + k * 6.5); ring.material.opacity = 1 - k; } });
       return;
@@ -273,11 +304,11 @@ export class Effects {
     }
     this.sparks(pos, this.lite ? 30 : 70, gas ? 0xc8ff6a : 0xffb060, 14);
     // onde de choc au sol
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 48), new THREE.MeshBasicMaterial({ color: 0xffe0b0, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+    const ring = new THREE.Mesh(this.blastGeo ||= new THREE.RingGeometry(0.8, 1, 48), new THREE.MeshBasicMaterial({ color: 0xffe0b0, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(pos.x, groundY + 0.05, pos.z); this.scene.add(ring);
     this.add({ t: 0, life: 0.45, obj: ring, upd: (it, k) => { ring.scale.setScalar(1 + k * 9); ring.material.opacity = 0.6 * (1 - k); } });
     // trace noire au sol
-    const sc = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({ map: this.tex.scorch, transparent: true, depthWrite: false, opacity: 0.9 }));
+    const sc = new THREE.Mesh(this.scorchGeo ||= new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({ map: this.tex.scorch, transparent: true, depthWrite: false, opacity: 0.9 }));
     sc.rotation.x = -Math.PI / 2; sc.rotation.z = Math.random() * 6; sc.position.set(pos.x, groundY + 0.02 + Math.random() * 0.01, pos.z); this.scene.add(sc);
     this.add({ t: 0, life: 30, obj: sc, upd: (it, k) => { sc.material.opacity = 0.9 * Math.min(1, (1 - k) * 5); } });
   }
@@ -295,22 +326,43 @@ export class Effects {
   /** Débris d'un objet détruit (caisse, barrière, bidon). */
   debris(center, size, material, from, power = 10, n = 10, floorY = 0) {
     if (this.bare) return;
+    let group;
+    if (n > 1 && Number.isInteger(n) && (material?.isMeshStandardMaterial || material?.isMeshBasicMaterial) &&
+        !material.transparent && material.onBeforeCompile === THREE.Material.prototype.onBeforeCompile) {
+      const mesh = new THREE.InstancedMesh(this.boxGeo, material, n);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.castShadow = true;
+      mesh.boundingSphere = new THREE.Sphere(center.clone(), 0);
+      group = { t: 0, life: 0, obj: mesh, shards: [], margin: 0, upd: stepShards };
+    }
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(this.boxGeo, material);
       const s = new THREE.Vector3(size.x * (0.15 + Math.random() * 0.3), size.y * (0.1 + Math.random() * 0.3), size.z * (0.15 + Math.random() * 0.3));
-      m.scale.copy(s); m.castShadow = true;
-      m.position.copy(center).add(new THREE.Vector3((Math.random() - 0.5) * size.x, (Math.random() - 0.5) * size.y, (Math.random() - 0.5) * size.z));
-      const dir = m.position.clone().sub(from); dir.y = Math.abs(dir.y) + 0.6; dir.normalize();
+      const pos = new THREE.Vector3((Math.random() - 0.5) * size.x, (Math.random() - 0.5) * size.y, (Math.random() - 0.5) * size.z).add(center);
+      const dir = pos.clone().sub(from); dir.y = Math.abs(dir.y) + 0.6; dir.normalize();
       const v = dir.multiplyScalar(power * (0.4 + Math.random() * 0.8));
       const w = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14);
+      const life = 5 + Math.random() * 2;
+      if (group) {
+        group.shards.push({ pos, size:s, v, w, rot:new THREE.Euler(), floor:floorY + s.y / 2, life });
+        group.life = Math.max(group.life, life);
+        group.margin = Math.max(group.margin, .5 * s.length());
+        continue;
+      }
+      const m = new THREE.Mesh(this.boxGeo, material);
+      m.position.copy(pos); m.scale.copy(s); m.castShadow = true;
       this.scene.add(m);
-      this.add({ t: 0, life: 5 + Math.random() * 2, obj: m, upd: (it, k, dt) => {
+      this.add({ t: 0, life, obj: m, upd: (it, k, dt) => {
         v.y -= 20 * dt; m.position.addScaledVector(v, dt);
         const floor = floorY + s.y / 2;
         if (m.position.y < floor) { m.position.y = floor; v.y *= -0.3; v.x *= 0.6; v.z *= 0.6; w.multiplyScalar(0.6); }
         m.rotation.x += w.x * dt; m.rotation.y += w.y * dt; m.rotation.z += w.z * dt;
         if (k > 0.85) m.scale.copy(s).multiplyScalar((1 - k) / 0.15);
       } });
+    }
+    if (group) {
+      stepShards(group, 0, 0);
+      this.scene.add(group.obj);
+      this.add(group);
     }
   }
 
@@ -368,7 +420,7 @@ export class Effects {
     for (let i = 0; i < (this.lite ? 2 : 4); i++) {
       const mat = new THREE.MeshBasicMaterial({ color: i % 2 ? 0x5a9cff : 0xbfe4ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
       const ring = new THREE.Mesh(geo, mat); ring.quaternion.copy(q); ring.position.copy(from); ring.frustumCulled = false; this.scene.add(ring);
-      this.add({ t: -i * 0.045, life: 0.34, obj: ring, done: () => mat.dispose(), upd: (it, k) => {
+      this.add({ t: -i * 0.045, life: 0.34, obj: ring, upd: (it, k) => {
         if (it.t < 0) { mat.opacity = 0; return; }
         const e = 1 - (1 - k) * (1 - k), d = dist * e; ring.position.copy(from).addScaledVector(dir, d); ring.scale.setScalar(0.14 + d * 0.4); mat.opacity = (1 - k) * 0.75;
       } });
@@ -398,7 +450,8 @@ export class Effects {
     }
     this.streaks.visible = this.trailCount > 0;
     geo.setDrawRange(0, this.trailCount * 2);
-    position.needsUpdate = color.needsUpdate = true;
+    uploadSpan(position, 0, this.trailCount * 2);
+    uploadSpan(color, 0, this.trailCount * 2);
   }
   /** Ruée du katana : un ruban lumineux le long du trajet, qui s'efface, et quelques étincelles. */
   slash(from, dir, len) {
@@ -549,13 +602,21 @@ export class Effects {
   update(dt) {
     this.updateTrails(dt);
     if (this.light && this.light.intensity > 0) { this.lightT += dt; this.light.intensity = this.lightPeak * Math.max(0, 1 - this.lightT / this.lightLife) ** 2; }
+    let firstDead = -1;
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i]; it.t += dt;
       if (it.t < 0) { if (it.obj) it.obj.visible = false; continue; }
       if (it.obj) it.obj.visible = true;
       const k = Math.min(1, it.t / it.life);
       it.upd(it, k, dt);
-      if (k >= 1) { this.dispose(it); this.items.splice(i, 1); }
+      if (k >= 1) { this.dispose(it); this.items[i] = null; firstDead = i; }
+    }
+    // Retrait groupé, sans réordonner les transparences ni avancer deux fois
+    // les effets que les callbacks viennent d'ajouter.
+    if (firstDead >= 0) {
+      let write = firstDead;
+      for (let i = firstDead + 1; i < this.items.length; i++) if (this.items[i]) this.items[write++] = this.items[i];
+      this.items.length = write;
     }
     this.drops.update(dt); this.sparkBuf.update(dt);
   }
@@ -571,9 +632,13 @@ export class Effects {
     if (it.obj.isSprite) {
       const pool = this.spritePools.get(it.obj.userData.pooledFx);
       if (pool && pool.length < 64) { pool.push(it.obj); return; }
+      this.realSprites.delete(it.obj);
     }
-    if (it.obj.isPoints || it.obj.isLine || (it.obj.isMesh && it.obj.geometry !== this.boxGeo)) it.obj.geometry.dispose();
-    if (it.obj.material && !(it.obj.isMesh && it.obj.geometry === this.boxGeo)) it.obj.material.dispose?.();
+    const geo = it.obj.geometry;
+    if (geo === this.boxGeo) { if (it.obj.isInstancedMesh) it.obj.dispose(); return; } // matériau emprunté au décor
+    if (it.obj.isPoints || it.obj.isLine || (it.obj.isMesh && geo !== this.pulseGeo && geo !== this.shockGeo &&
+        geo !== this.blastGeo && geo !== this.scorchGeo)) geo.dispose();
+    it.obj.material?.dispose?.();
   }
   clear(keepPools = false) {
     for (const it of this.items) this.dispose(it);
@@ -584,8 +649,11 @@ export class Effects {
     if (keepPools) return;
     for (const b of this.batches.values()) b.dispose(); this.batches.clear();
     this.drops.dispose(); this.sparkBuf.dispose();
-    for (const pool of this.spritePools.values()) for (const s of pool) s.material.dispose();
+    for (const s of this.realSprites) { s.removeFromParent(); s.material.dispose(); }
+    this.realSprites.clear();
     this.spritePools.clear();
+    for (const tex of Object.values(this.tex)) tex.dispose();
+    for (const geo of [this.boxGeo, this.shockGeo, this.blastGeo, this.scorchGeo, this.pulseGeo]) geo?.dispose();
     this.streaks.removeFromParent(); this.streaks.geometry.dispose(); this.streaks.material.dispose();
     this.trails.length = 0;
   }

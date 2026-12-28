@@ -40,7 +40,7 @@ esbuild.build({
     __PREVIEWS__: JSON.stringify(Object.fromEntries(Object.entries(versions).filter(([key]) => key.startsWith("/img/preview/")))),
     __PORTRAITS__: JSON.stringify(digest(portrait)),
     __LOADING_ART__: JSON.stringify(digest(art)),
-    __WORLD_ART__: JSON.stringify(digest(["public/js/world.js"])),
+    __WORLD_ART__: JSON.stringify(digest(["world","detail","skyDistrict","streetscape"].map(k=>"public/js/"+k+".js").filter(k=>fs.existsSync(path.join(ROOT,k))))),
   };
   await require("./build-pc")(define);
   return esbuild.build({define,

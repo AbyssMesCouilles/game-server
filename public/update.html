@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROTOTYPE · Mise à jour requise</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;display:grid;place-items:center;min-height:100vh;background:linear-gradient(105deg,#0c1633f5,#13264ed4 46%,#0b152c21),url('/img/season0.jpg') center/cover #203d69;color:white;font:17px/1.55 "Segoe UI",sans-serif}
+main{width:min(90vw,1050px)}
+b{display:block;font-size:17px;letter-spacing:3px;color:#a8eafa}
+h1{font:italic 900 clamp(38px,6.5vw,95px)/.98 "Arial Black",sans-serif;letter-spacing:-.055em;margin:25px 0 14px;max-width:9em}
+h2{font-size:clamp(23px,3vw,36px);margin:0 0 14px;color:#ffcae8}
+p{max-width:455px;margin:0 0 30px}
+nav{display:flex;gap:12px;flex-wrap:wrap}
+a,button{appearance:none;background:#2a3b60;border:1px solid #a7c6ef6e;border-radius:10px;padding:14px 22px;font:700 16px "Segoe UI",sans-serif;text-decoration:none;color:white;cursor:pointer}
+a{background:#ffda39;color:#121728}a:hover,button:hover{filter:brightness(1.12)}#copy{border:none;background:none;font-weight:500;padding-left:0;color:#c2e8ff;text-align:left}#url{user-select:all;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+  <b>PROTOTYPE &nbsp; / &nbsp; PC</b>
+  <h1>Serveur indisponible</h1>
+  <h2>Mettez à jour le jeu.</h2>
+  <p>Cette version ne permet plus de rejoindre une partie. Fermez le jeu, puis ouvrez Prototype Launcher pour installer la mise à jour. Votre progression est conservée.</p>
+  <nav><a id="download" href="/download/PrototypeLauncher.exe" download="PrototypeLauncher.exe">Télécharger le launcher</a><button id="close">Fermer le jeu</button></nav>
+  <button id="copy">Copier le lien de téléchargement</button>
+  <div id="url" role="status"></div>
+</main>
+<script>
+ const closeButton=document.getElementById("close");
+ const closeGame=()=>window.__TAURI__?.core.invoke("quit_app");
+ if(!window.__TAURI__)closeButton.hidden=true;
+ closeButton.onclick=closeGame;
+ document.addEventListener("keydown",e=>{if(e.key==="Escape")closeGame()});
+ document.getElementById("copy").onclick=async()=>{
+   const link=document.getElementById("download").href;
+   const msg=document.getElementById("url");
+   try{await navigator.clipboard.writeText(link);msg.textContent="Lien copié."}
+   catch{msg.textContent=link}
+ };
+</script>
+</body>
+</html>

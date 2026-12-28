@@ -10,6 +10,11 @@ const PORT = Number(process.env.PORT) || 2567;
 const ROOT = path.join(__dirname, "..");
 const app = express();
 require("./pc-download").mount(app);
+// Les anciens .exe chargent la racine distante. Les paquets du lanceur sont montés en local.
+app.get(["/", "/index.html"], (req,res,next)=>{
+  if(req.query.app!=="desktop")return next();
+  res.set("Cache-Control","no-store").sendFile(path.join(ROOT,"public/update.html"));
+});
 
 app.get("/health", (_req, res) => { res.set({ "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }); res.send("ok"); }); // aussi le « ping » du choix de serveur
 // ---------- Serveurs de jeu (Paramètres > Serveur) ----------
@@ -147,6 +152,7 @@ const transport = new WebSocketTransport({ server: httpServer, pingInterval: 500
 }
 const gameServer = new Server({ transport });
 gameServer.define("social", SocialRoom);
+if (require("../shared/minuit").OPEN) gameServer.define("minuit", require("./rooms/MinuitRoom").MinuitRoom);
 gameServer.define("playground", PlaygroundRoom);
 
 // HOST=127.0.0.1 : n'écoute que sur ce PC (hébergement via tunnel : rien d'ouvert sur le réseau local)

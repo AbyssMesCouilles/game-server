@@ -1,0 +1,90 @@
+/* Les grands hôtels de Minuit Bis ont leur propre signalétique. */
+.mode-big.bis{background:radial-gradient(circle at 92% 0,#b8904440,transparent 70%),linear-gradient(130deg,#112a36,#20203a);border-color:#c5a46688}
+.mode-big.bis b,.mode-big.bis i{color:#ffdc93}
+#minuit{--mb-gold:#ffd68d;--mb-faint:#9ebbc5;--mb-line:#c6a36b51;--mb-ink:#0c1b28;position:fixed;inset:0;z-index:58;color:#fff5df;font:500 clamp(13px,1.04vw,18px)/1.45 var(--ui);user-select:none}
+#minuit *{box-sizing:border-box}
+#minuit button,#minuit input{font:700 1em/1.2 var(--ui);color:inherit;background:#143345;border:1px solid #7897aa55;border-radius:6px;padding:.8em 1em;cursor:pointer;transition:color .15s,background .15s,border-color .15s;letter-spacing:0;min-width:0}
+#minuit :focus-visible{outline:2px solid #fff1ac;outline-offset:2px}
+#minuit button:enabled:hover,#minuit button.chosen{background:#2a4c55;border-color:#f9cf82;color:#ffe1a7}
+#minuit button:disabled{color:#b2b2ab85;background:#111e2a;cursor:default}
+#minuit button.primary,#minuit button.hot{background:#ffda87;color:#322513;border:1px solid #ffe3ab}
+#minuit button.primary:hover,#minuit button.hot:hover{background:#ffefba;color:#1f1d22}
+#minuit .gold,#minuit .mb-over,#minuit .mb-stars{color:var(--mb-gold)}
+#minuit .mb-over{font-size:.8em;letter-spacing:.17em;font-weight:800;text-transform:uppercase}
+#minuit h1,#minuit h2,#minuit h3{margin:0;color:#ffedc9;text-transform:none;letter-spacing:-.03em;font:700 2.05em/1 Georgia,serif}
+#minuit h1{font-size:clamp(56px,min(6.5vw,9vh),122px);letter-spacing:-.06em}
+#minuit h1 i{color:var(--mb-gold);font-weight:400}
+#minuit h2{margin:.28em 0 .36em}
+#minuit h3{font-size:1.45em;margin:.55em 0}
+#minuit p{color:#c1d3da;margin:.48em 0;line-height:1.48}
+#minuit .mb-atlas{max-width:1260px;width:91%;margin:0 auto;padding:2.3vh 0}
+#minuit.mb-menu{overflow:auto;background:radial-gradient(ellipse at 64% 0,#3551506b,transparent 55%),linear-gradient(90deg,#061520ee,#0e2030da),repeating-linear-gradient(120deg,#75531e 0 2px,#2a3140 2px 15px)}
+#minuit header,#minuit .mb-hero,#minuit .mb-nav,#minuit .mb-stats,#minuit .mb-poster,#mbJoin,#minuit .mb-code,#minuit .mb-decide,#minuit .mb-band div{display:flex;align-items:center;gap:.68em}
+#minuit header{font-size:.9em;letter-spacing:.09em;color:#f5e4c8}
+#minuit header span:first-of-type{margin-left:auto}
+#minuit header .gold{margin:0 1.25em}
+#minuit .mb-hero{position:relative;justify-content:space-between;padding:2.8vh 1vw}
+.mb-hero .mb-medallion{position:absolute;right:6%;top:-8%;width:min(27vh,28vw);opacity:.84;pointer-events:none;z-index:-1}
+.mb-medallion{border-radius:50%;aspect-ratio:1;flex-shrink:0;border:3px double #efc57b;padding:5px;background:#1b2d39;box-shadow:0 0 0 6px #1e323c,0 0 0 7px #eecc8d80}
+.mb-medallion>div{width:100%;height:100%;border-radius:inherit;display:grid;position:relative;place-content:center;text-align:center;isolation:isolate;background:repeating-conic-gradient(#f9cc83 0 1.2deg,transparent 1.2deg 6deg)}
+.mb-medallion>div:before{content:"";position:absolute;inset:7%;border-radius:50%;border:1px solid #ffaa4e9e;background:radial-gradient(#22283a 47%,#835b34);z-index:-1}
+.mb-medallion b{font:400 clamp(30px,5vh,80px) Georgia;color:#f3c47b}.mb-medallion span{font-size:.72em;letter-spacing:.13em}
+#minuit .mb-nav{background:#112433;position:relative;border:1px solid var(--mb-line);padding:6px;border-radius:8px;gap:.45em}
+#minuit .mb-nav button{flex:1;border:1px solid transparent;background:none}
+#minuit .mb-nav button.chosen{color:#1b2432;background:#ffda87}
+.mb-columns{display:grid;grid-template-columns:1.26fr 1fr;gap:1.2em;margin-top:1.2em}
+.mb-columns>section,.mb-paper,.mb-dossier{background:linear-gradient(138deg,#122d3f,#0c1c2b);border:1px solid var(--mb-line);padding:clamp(16px,1.85vw,32px);border-radius:10px;box-shadow:0 16px 54px #010b1730}
+.mb-columns>section{display:flex;flex-direction:column;gap:.15em}
+.mb-floors,.mb-tools{display:grid;grid-template-columns:repeat(6,1fr);gap:.55em;margin:.8em 0}
+#minuit .mb-floors button{padding:1.15em .1em;display:grid;gap:.35em;text-align:center}
+#minuit .mb-floors b{font:700 1.5em/1.1 Georgia,serif}
+#minuit .mb-floors small{font-size:.74em}
+#minuit .mb-floors button:enabled small{color:#ffd575}
+#minuit .mb-stats{justify-content:space-between;font-size:.92em;color:#cba975;margin-top:auto;padding-top:1em;border-top:1px solid var(--mb-line)}
+#minuit .mb-tools{grid-template-columns:1fr 1fr}
+#minuit .mb-tools button{text-align:left;font-size:.92em;padding:.85em}
+#minuit .mb-tools small,#minuit .perk small{display:block;margin-top:.38em;font-weight:500;color:var(--mb-faint);line-height:1.4}
+#minuit input{cursor:text;flex:1;background:#0b1b2a}
+#mbJoin{margin-top:.55em}
+#minuit .mb-error{font-size:.82em;color:#ffc995;margin:0}
+#minuit .mb-poster{padding:1.6em .7em;gap:2em}
+.mb-poster .mb-medallion{width:29%}
+#minuit.mb-stage{pointer-events:none}
+#minuit.mb-stage button,.mb-curtain,.mb-dossier{pointer-events:auto}
+.mb-dossier{position:absolute;right:3%;top:50%;transform:translateY(-50%);width:clamp(342px,29vw,500px);max-height:94%;overflow:auto}
+#minuit .mb-dossier button:not(.primary){font-size:.92em;margin:.35em .36em .3em 0}
+#minuit .mb-dossier .primary{margin:.6em 0;width:100%}
+#minuit .mb-code{justify-content:space-between}
+#minuit code{user-select:text;color:var(--mb-gold);font:700 1.28em monospace}
+.mb-band{padding:.9em 0;border-block:1px solid var(--mb-line);margin:1.05em 0}
+.mb-band div{justify-content:space-between;padding:.2em 0}
+.mb-band div span,#mbMsg{font-size:.85em;color:var(--mb-faint)}
+.mb-curtain{position:fixed;inset:0;display:grid;place-items:center;background:#040d1ec4;z-index:2}
+.mb-paper{width:min(570px,94vw);max-height:94%;overflow:auto;text-align:center;padding:2em}
+#minuit .mb-paper li{text-align:left;margin:.9em 0}
+#minuit .mb-paper ol{margin:1.2em 0 1.2em 1.25em}
+#minuit .mb-paper>button{margin:1em .25em 0}
+#minuit .mb-stars{font-size:3.2em;letter-spacing:.1em}
+.mb-decide button{flex:1}
+#minuit kbd{padding:.12em .35em;border:1px solid #b9c7ce88;border-radius:4px;background:#0003;font-family:inherit;font-weight:800}
+#minuit .mb-infos{position:absolute;top:1.5%;left:2%;width:96%;display:grid;grid-template-columns:1fr auto 1fr;align-items:start;gap:1em}
+#minuit .mb-infos>div,.mb-strip,#mbSay{border:1px solid var(--mb-line);background:#081526ef;box-shadow:0 3px 20px #04142b77;border-radius:9px}
+.mb-infos>div{padding:.55em 1.15em;text-align:center}
+.mb-time{justify-self:start;display:flex;align-items:center;gap:1em;position:relative;overflow:hidden}
+.mb-time b{font:700 1.55em var(--ui);font-variant-numeric:tabular-nums;color:#ffdb93}
+.mb-time b.urgent{color:#ff7466}
+.mb-time i{position:absolute;bottom:0;left:0;width:100%;height:4px;background:#5bf8de;transform-origin:left}
+#mbLoop,.mb-task span{display:block;color:#94bac8;font-size:.8em}
+.mb-task b{font-size:1.14em}
+.mb-steals{justify-self:end;color:#7affea}
+#minuit .mb-steals button{padding:.35em .8em;margin-left:1em}
+#minuit .mb-strip{position:absolute;bottom:1.8%;left:50%;transform:translateX(-50%);white-space:nowrap;padding:.35em;display:flex;align-items:center;gap:.4em}
+#minuit .mb-strip button{padding:.58em .9em}
+#minuit .mb-strip span button{border-radius:50%;padding:.56em .77em;margin-right:.3em;color:var(--mb-gold)}
+#minuit .mb-strip span button.active{color:#081526;background:#54ebd5}
+#mbSay{position:absolute;top:14%;left:50%;opacity:0;transform:translateX(-50%);padding:.55em 1.2em;color:#ffda87}
+#mbSay.rise{animation:mb-rise 1.35s forwards}
+@keyframes mb-rise{0%,75%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-22px)}}
+#mbCountdown{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-shadow:0 4px 30px #000;white-space:nowrap;color:#ffe291;font:italic 900 7vw/1 Georgia,serif}
+@media(max-height:760px){#minuit{font-size:13px}#minuit .mb-hero{padding:1.5vh 1vw}.mb-columns{margin-top:.7em;gap:.7em}#minuit .mb-floors button{padding:.62em 0}#minuit .mb-dossier h2{font-size:1.75em}.mb-columns>section{padding:1.12em}}
+@media(max-width:860px){.mb-columns{grid-template-columns:1fr}#minuit header span:first-of-type{display:none}#minuit header .gold{margin-left:auto}#minuit .mb-nav{flex-wrap:wrap}.mb-dossier{width:min(94vw,410px)}#minuit .mb-strip button{padding:.44em}#minuit .mb-infos{grid-template-columns:auto 1fr auto;font-size:12px;gap:3px}.mb-infos>div{padding:5px}.mb-time{flex-direction:column;gap:0}#minuit .mb-strip{font-size:11px}.mb-strip kbd{display:none}}

@@ -30,7 +30,7 @@ export const gpuPace = {
   avg: 1, due: 0, kick: false, stalls: 0, stallAt: 0, lag: 8, // lag : délai normal de retour d'une mesure (ms), selon le moteur graphique
   kickAt: 0, kickGap: 0, slow: 0,
   resetSampling(now) {
-    this.pressure = this.lateSamples = this.skip = this.iv = this.slow = 0; this.kick = false;
+    this.pressure = this.lateSamples = this.skip = this.iv = this.slow = this.stalls = 0; this.kick = false;
     this.k = 1; this.nextAdjust = this.due = this.kickAt = now; this.kickGap = 700;
   },
   /** Attente maximale : un tiers de plus que le travail réel de la carte ou du jeu (0,4 ms de marge pour le navigateur). */
@@ -48,11 +48,20 @@ export const gpuPace = {
       this.nextAdjust = now;
     } else {
       this.lateSamples = 0;
-      if (this.pressure && age < limit * 0.7 && now - this.stallAt > 1500) {
-        this.pressure *= 0.985;
-        if (this.pressure < Math.max(this.own * 0.97, FLOOR)) this.pressure = 0;
-        this.nextAdjust = now;
-      }
+      if (!this.pressure || age >= limit * .7) return;
+      const calm = now - this.stallAt;
+      // Après une grosse transition l'attente suffit parfois à elle seule à
+      // quadrupler la durée de chaque image. Une mesure achevée sans retard
+      // permet de rendre rapidement cet excédent. Conserver une marge au-dessus
+      // du travail récent, puis la détente lente habituelle près de la limite.
+      const safe = Math.max(this.ms, this.cpu) * 1.12 + .08;
+      if (calm > 100 && this.pressure > safe && sent > this.stallAt) {
+        this.pressure = Math.max(safe, this.pressure * .85);
+      } else if (calm > 1500) {
+        this.pressure *= .985;
+        if (this.pressure < Math.max(this.own * .97, FLOOR)) this.pressure = 0;
+      } else return;
+      this.nextAdjust = now;
     }
   },
   /** File du pilote pleine : il retient le jeu au milieu d'un dessin (3 à 7 ms). Répété, on espace les images avant qu'il ne bloque. */
@@ -151,7 +160,10 @@ export const gpuPace = {
     if (sample) {
       if (!this.pressure) this.own += (Math.min(frameMs, this.own * 1.5 + .1) - this.own) * .04;
       this.avg += (Math.min(frameMs, this.avg * 2 + .2) - this.avg) * .02;
-      if (this.pressure > 3 && this.pressure > this.top()) this.pressure = Math.max(3, this.top()); // le travail a baissé (carte repassée à pleine vitesse) : on suit
+      // En sortie de chargement, stall() peut avoir fixé exactement 3 ms à cause de trois
+      // gros dessins. Ne pas entretenir cette attente dans hold() une fois le travail
+      // retombé. Garder la marge du navigateur même si own vient du salon, plus léger.
+      if (this.pressure) this.pressure = Math.min(this.pressure, Math.max(this.ms, this.cpu + .4) * 1.35);
       this.iv = this.pressure > 3 ? this.pressure : 0; // au-delà de 3 ms, une vraie minuterie (pace) coûte moins cher
       this.rhythm(now, frameMs);
       this.missed = false;

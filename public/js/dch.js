@@ -1,4 +1,5 @@
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { fuse } from "./surface.js";
 // Mode Décharge (jeu) : affichage de la horde (zombies, morts, morceaux), de l'arène, de la viande et des rambardes,
 // HUD de la vague (score, ferraille, record, Démonteur), établi (achats, améliorations, rambardes), C4, écran de fin.
 import * as THREE from "three";
@@ -39,7 +40,20 @@ Object.assign(ZINFO,{
 export { ZINFO };
 
 const HIT_BONES = { hd: "head", tr: "chest", al: "foreL", ar: "foreR", ll: "shinL", lr: "shinR" };
-const TMPM = {};
+// La progression change la longueur de l'arc, jamais la topologie ni les
+// normales. Conserver les mêmes buffers et le même nombre de segments.
+function progressArc(geo, progress) {
+  const { innerRadius, outerRadius, thetaSegments } = geo.parameters;
+  const { position } = geo.attributes;
+  const length = -Math.PI * 2 * Math.max(.002, progress / 100);
+  for (let i = 0; i <= thetaSegments; i++) {
+    const a = Math.PI / 2 + i / thetaSegments * length, x = Math.cos(a), y = Math.sin(a);
+    position.setXY(i, innerRadius * x, innerRadius * y);
+    position.setXY(i + thetaSegments + 1, outerRadius * x, outerRadius * y);
+  }
+  position.needsUpdate = true;
+  geo.computeBoundingSphere();
+}
 const RAR_PERK = ["commun", "rare", "épique"];
 export class HordeView {
   constructor(game) {
@@ -168,7 +182,7 @@ export class HordeView {
     room.onMessage("dch:bar", m => { this.g.notice(`🪵 ${esc(m.by)} a ${m.repair ? "réparé" : "posé"} une rambarde (${D.ARENA.gateNames[m.g]})`, "#c8a060"); const gp = D.gatePos(m.g, this.R()); audio.zsfx?.("build", this.g.spatial(this.v.set(gp[0], 0.5, gp[1]))); });
     room.onMessage("dch:barbreak", m => {
       const gp = D.gatePos(m.g, this.R()), at = new THREE.Vector3(gp[0], 0.4, gp[1]);
-      this.fx.debris(at, new THREE.Vector3(3, 0.6, 0.5), new THREE.MeshStandardMaterial({ color: 0x6a4a2a }), at.clone().add(new THREE.Vector3(gp[0], 0, gp[1]).normalize()), 8);
+      this.fx.debris(at, new THREE.Vector3(3, 0.6, 0.5), this.railMat ||= new THREE.MeshStandardMaterial({ color: 0x6a4a2a }), at.clone().add(new THREE.Vector3(gp[0], 0, gp[1]).normalize()), 8);
       this.impulse("breach",at);
       audio.zsfx?.("barBreak", this.g.spatial(at)); this.g.notice(m.boss ? `💥 Le Démonteur a pulvérisé la rambarde ${D.ARENA.gateNames[m.g]} !` : `🪵 La rambarde ${D.ARENA.gateNames[m.g]} a cédé !`, "#ff8a3d");
     });
@@ -195,7 +209,7 @@ export class HordeView {
       if (m.ok) {
         this.g.banner(`${O.icon} OBJECTIF RÉUSSI`, m.t === "gold" ? `${m.by ? esc(m.by) + " a abattu le zombie doré" : "Zombie doré abattu"} · 🔩 +${fmt(m.scrap)}` : `${O.name} · 🔩 +${fmt(m.scrap)} chacun${m.items?.length ? " · du butin est tombé de la caisse !" : ""}`, 3600);
         audio.zsfx?.("objWin");
-        if (m.t === "crate" && info) { const at = new THREE.Vector3(info.x, 0.7, info.z); audio.zsfx?.("crateOpen", this.g.spatial(at)); this.fx.debris(at, new THREE.Vector3(1.1, 0.12, 0.8), new THREE.MeshStandardMaterial({ color: 0x7a5a32 }), at.clone().setY(0), 7); this.fx.dust(at, 8, 0x8a7a5a, 1); }
+        if (m.t === "crate" && info) { const at = new THREE.Vector3(info.x, 0.7, info.z); audio.zsfx?.("crateOpen", this.g.spatial(at)); this.fx.debris(at, new THREE.Vector3(1.1, 0.12, 0.8), this.crateMat ||= new THREE.MeshStandardMaterial({ color: 0x7a5a32 }), at.clone().setY(0), 7); this.fx.dust(at, 8, 0x8a7a5a, 1); }
       } else { this.g.notice(`${O.icon} Objectif raté : ${O.name}`, "#ff8a5a"); audio.zsfx?.("objFail"); }
     });
     room.onMessage("dch:big", m => { const T = D.ZT[D.ZI[m.t]]; if (T) { this.g.notice(`${ZINFO[m.t]?.[0] || "⚠️"} ${T.name} en approche !`, "#ffb84a"); audio.zsfx?.("bossWarn", { vol: 0.5 }); } });
@@ -213,7 +227,7 @@ export class HordeView {
     room.onMessage("dch:grab", m => { const o = this.zs.get(m.g); if (o) audio.zsfx?.("grab", this.g.spatial(o.m.root.position)); });
     room.onMessage("dch:throw", m => { const o = this.zs.get(m.g); if (o) audio.zsfx?.("throw", this.g.spatial(o.m.root.position)); });
     room.onMessage("dch:land", m => { const at = new THREE.Vector3(m.x, (m.y??0)+0.2, m.z); this.fx.dust(at, 10, 0x6a5a48, 1.4); audio.zsfx?.("land", this.g.spatial(at)); this.impulse("land",at); });
-    room.onMessage("dch:emerge", m => { const at = new THREE.Vector3(m.x, 0.15, m.z); this.fx.dust(at, 16, 0x5a4830, 1.8); this.fx.debris(at, new THREE.Vector3(0.6, 0.2, 0.6), TMPM.dirt ||= new THREE.MeshStandardMaterial({ color: 0x4a3a28, roughness: 1 }), at.clone().setY(-0.5), 6); audio.zsfx?.("emerge", this.g.spatial(at)); this.impulse("emerge",at); });
+    room.onMessage("dch:emerge", m => { const at = new THREE.Vector3(m.x, 0.15, m.z); this.fx.dust(at, 16, 0x5a4830, 1.8); this.fx.debris(at, new THREE.Vector3(0.6, 0.2, 0.6), this.dirtMat ||= new THREE.MeshStandardMaterial({ color: 0x4a3a28, roughness: 1 }), at.clone().setY(-0.5), 6); audio.zsfx?.("emerge", this.g.spatial(at)); this.impulse("emerge",at); });
     room.onMessage("dch:spit", m => { const o = this.zs.get(m.id); if (o) audio.zsfx?.("spit", this.g.spatial(o.m.root.position)); });
     room.onMessage("dch:acid", m => { this.fx.acidPatch?.(new THREE.Vector3(m.x, (m.y||0)+0.03, m.z), m.r, m.ms / 1000); this.acids.push({ x: m.x, z: m.z, r: m.r, until: performance.now() + m.ms }); });
     room.onMessage("dch:brood", m => { const at = new THREE.Vector3(m.x, 0.6, m.z); this.gore.burst(at, null, 10, 4, 0x5a2a4a); audio.zsfx?.("brood", this.g.spatial(at)); });
@@ -416,13 +430,13 @@ export class HordeView {
   }
   updateMeats(dt) {
     if (!this.S.meats.size && !this.meats.size) return;
-    const seen = new Set();
-    this.S.meats.forEach((mt, id) => {
-      seen.add(id); let o = this.meats.get(id);
-      if (!o) { o = { mesh: makeMeat(), lab: null }; o.mesh.position.set(mt.x, mt.y, mt.z); this.scene.add(o.mesh); this.meats.set(id, o); }
+    for (const [id, mt] of this.S.meats) {
+      let o = this.meats.get(id);
+      if (!o) { o = { mesh: makeMeat(), lab: null }; this.scene.add(o.mesh); this.meats.set(id, o); }
       o.mesh.position.set(mt.x,mt.y,mt.z); o.kind=mt.kind; const k = 0.45 + 0.55 * (mt.hp / 100); o.mesh.scale.setScalar(k); o.mesh.rotation.y += dt * 0.3; o.hp = mt.hp;
-    });
-    for (const [id, o] of this.meats) if (!seen.has(id)) { o.mesh.removeFromParent(); this.meats.delete(id); const l = this.labels.get("m" + id); if (l) { l.remove(); this.labels.delete("m" + id); } }
+    }
+    if (this.meats.size === this.S.meats.size) return;
+    for (const [id, o] of this.meats) if (!this.S.meats.has(id)) { o.mesh.removeFromParent(); this.meats.delete(id); const l = this.labels.get("m" + id); if (l) { l.remove(); this.labels.delete("m" + id); } }
   }
   /** Étiquettes 3D : nom et PV de chaque zombie, viande, PV des rambardes, objectif bonus (+ flèche au bord de l'écran s'il est hors champ). */
   updateLabels() {
@@ -551,7 +565,7 @@ export class HordeView {
     const S2 = this.S, t = S2.ot && S2.ot !== "gold" ? S2.ot : "";
     if (t !== this.objT) { this.objT = t; this.clearObj(); if (t) this.buildObj(t, S2.ox, S2.oz, S2.or || 2); }
     const O = this.objMesh; if (!O) return; const U = O.userData; U.t += dt;
-    if (U.k !== S2.op) { U.k = S2.op; U.fill.geometry.dispose(); U.fill.geometry = new THREE.RingGeometry(U.r - 0.34, U.r - 0.1, 48, 1, Math.PI / 2, -Math.PI * 2 * Math.max(0.002, S2.op / 100)); if (S2.op > 0 && S2.op < 100 && S2.op % 20 === 0) audio.zsfx?.("objTick", { vol: 0.6 }); }
+    if (U.k !== S2.op) { U.k = S2.op; progressArc(U.fill.geometry, U.k); if (S2.op > 0 && S2.op < 100 && S2.op % 20 === 0) audio.zsfx?.("objTick", { vol: 0.6 }); }
     U.beam.material.opacity = 0.14 + 0.06 * Math.sin(U.t * 4); U.ring.material.opacity = 0.65 + 0.3 * Math.sin(U.t * 6);
     if (U.light) U.light.material.opacity = Math.sin(U.t * 10) > 0 ? 1 : 0.2;
   }
@@ -777,6 +791,7 @@ export class HordeView {
     $("dchBenchClose").onclick = null;
     for (const t of this.traps.values()) t.removeFromParent();
     this.trapGeo.dispose(); this.trapMat.dispose();
+    this.railMat?.dispose(); this.crateMat?.dispose(); this.dirtMat?.dispose();
     this.batch.dispose(); this.preview.dispose();
     clearInterval(this.endTimer);
     for (const o of this.zs.values()) {o.tag?.remove();o.m.dispose()} this.zs.clear();
@@ -811,7 +826,7 @@ function makeMeat() {
     const f = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), fat); f.scale.set(1.2, 0.5, 0.9); f.position.set(0.04, 0.15, 0); g.add(f);
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.36, 6), bone); b.rotation.z = Math.PI / 2; b.position.y = 0.1; g.add(b);
     for (const sx of [-1, 1]) { const k = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 5), bone); k.position.set(sx * 0.19, 0.1, 0); g.add(k); }
-    g.traverse(o => { if (o.isMesh) o.castShadow = true; }); meatProto = g;
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; }); fuse(g); meatProto = g;
   }
   return meatProto.clone();
 }

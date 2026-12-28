@@ -1,6 +1,7 @@
 // Lueurs éloignées uniquement. Le corps conserve ses ombres,
 // son squelette et ses réactions. Les lueurs liées à plusieurs os restent seules.
 import * as T from "three";
+import {uploadSpan} from "./spriteBatch.js";
 
 const CAP = 64, MIN = 3, FAR_SQ = 8 * 8;
 const view = new T.Matrix4();
@@ -55,6 +56,7 @@ export class HordeBatch {
       caps?.isWebGL2 && caps.vertexTextures && caps.maxAttributes>=11;
     this.material = preview.kit.eyeMat.clone();
     this.body = preview.kit.mat.clone();
+    this.body.defines.PROTO_TWO_BONES = 1;
     this.material.customProgramCacheKey = () => "lueurs-horde-1";
     this.material.onBeforeCompile = shader => {
       // Même ordre des produits que sur le modèle individuel. Prémultiplier
@@ -147,8 +149,9 @@ export class HordeBatch {
         if (!(e.r || e.g || e.b)) m.mesh.material = this.body;
         m.eyes.visible = false;
       }
-      zBone.needsUpdate = zView.needsUpdate = true;
-      if(zRow)zRow.needsUpdate=true;
+      uploadSpan(zBone, 0, list.length);
+      uploadSpan(zView, 0, list.length);
+      if (zRow) uploadSpan(zRow, 0, list.length);
       eyes.geometry.instanceCount = list.length;
       eyes.visible = true;
     }

@@ -82,6 +82,22 @@ function patch(src) {
     "\t\tconst list = geometry._attrList || ( geometry._attrList = Object.values( geometryAttributes ) );\n\n\t\tfor ( let i = 0, n = list.length; i < n; i ++ ) attributes.update( list[ i ], gl.ARRAY_BUFFER );");
   rep("\tsetAttribute( name, attribute ) {\n\n\t\tthis.attributes[ name ] = attribute;\n", "\tsetAttribute( name, attribute ) {\n\n\t\tthis.attributes[ name ] = attribute; this._attrList = null;\n");
   rep("\tdeleteAttribute( name ) {\n\n\t\tdelete this.attributes[ name ];\n", "\tdeleteAttribute( name ) {\n\n\t\tdelete this.attributes[ name ]; this._attrList = null;\n");
+  // Le VAO est déjà propre au programme et à la géométrie. Tant que la liste
+  // ci-dessus, l'index et les attributs par instance sont identiques, inutile
+  // de reparcourir les entrées du programme. Conserver le contrôle d'origine
+  // pour les données entrelacées et l'envoi des nouvelles valeurs des buffers.
+  const checkLayout = "updateBuffers = needsUpdate( object, geometry, program, index );\n\n\t\tif ( updateBuffers ) saveCache( object, geometry, program, index );";
+  rep(checkLayout,
+    "const layout = geometry._attrList;\n" +
+    "\t\tif ( ! layout || layout !== state._layout || index !== state.index || object.instanceMatrix !== state._im || object.instanceColor !== state._ic ) {\n" +
+    "\t\t\t" + checkLayout + "\n" +
+    "\t\t\tstate._layout = layout && ! layout.some( a => a.isInterleavedBufferAttribute ) && ! object.instanceMatrix?.data && ! object.instanceColor?.data ? layout : null;\n" +
+    "\t\t\tstate._im = object.instanceMatrix; state._ic = object.instanceColor;\n" +
+    "\t\t}");
+  // Les lots mobiles transmettent en général une seule plage par image.
+  // Pas besoin de trier et fusionner celle-ci avec elle-même.
+  const subRange = "// Not using update ranges\n\t\t\tgl.bufferSubData( bufferType, 0, array );";
+  rep(subRange, subRange + "\n\n\t\t} else if ( updateRanges.length === 1 ) {\n\n\t\t\tconst range = updateRanges[ 0 ];\n\t\t\tgl.bufferSubData( bufferType, range.start * array.BYTES_PER_ELEMENT, array, range.start, range.count );\n\t\t\tattribute.clearUpdateRanges();");
   // 10) Ombres du décor fixe gardées en cache (shadow.cacheStatic) : le décor (objets marqués staticShadow) est dessiné
   //     dans une carte à part seulement quand la zone d'ombre bouge (shadow.staticDirty) ; à chaque mise à jour, cette
   //     carte est recopiée (blit couleur + profondeur, quasi gratuit) puis seuls les objets mobiles sont dessinés.
@@ -114,6 +130,14 @@ function patch(src) {
     edit(r, () => g, v => { g = v; });
     src = src.replace(m[0], () => `var ${name} = ${JSON.stringify(g)};`);
   };
+  // Le constructeur des corps de zombies garantit au plus deux poids par sommet.
+  // Éviter les huit lectures de texels inutiles, en gardant le même ordre de
+  // multiplication et les quatre poids sur tous les autres personnages.
+  for (const [name, z, w] of [
+    ["skinbase_vertex", "mat4 boneMatZ = getBoneMatrix( skinIndex.z );", "mat4 boneMatW = getBoneMatrix( skinIndex.w );"],
+    ["skinning_vertex", "skinned += boneMatZ * skinVertex * skinWeight.z;", "skinned += boneMatW * skinVertex * skinWeight.w;"],
+    ["skinnormal_vertex", "skinMatrix += skinWeight.z * boneMatZ;", "skinMatrix += skinWeight.w * boneMatW;"]
+  ]) chunk(name, r => { r(z, "#ifndef PROTO_TWO_BONES\n\t" + z); r(w, w + "\n\t#endif"); });
   chunk("shadowmap_pars_fragment", (r, get, set) => {
     r("uniform sampler2D directionalShadowMap[", "uniform sampler2DShadow directionalShadowMap[");
     r("uniform sampler2D spotShadowMap[", "uniform sampler2DShadow spotShadowMap[");

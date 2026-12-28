@@ -100,5 +100,5 @@ export function applyFace(rig, p, t, blink, extra) {
   M.mid.scale.y = 1 + open * 2.6; for (const c of M.corners) c.scale.y = 1 + open * 1.4;
   M.p.position.y = M.y0 - open * M.h * 1.1 / s; M.p.scale.x = p.wide;
   M.corners[0].rotation.z = -p.smile * 0.55; M.corners[1].rotation.z = p.smile * 0.55; // coin droit (côté -X) puis gauche
-  M.teeth.visible = open > 0.28 && p.smile > -0.2; if (M.teeth.visible) M.teeth.position.y = (M.h * (1 + open * 2.6) / 2 - M.h * 0.45) / s;
+  const teeth = open > .28 && p.smile > -.2; M.teeth.scale.setScalar(teeth?1:.0001); if (teeth) M.teeth.position.y = (M.h * (1 + open * 2.6) / 2 - M.h * 0.45) / s;
 }

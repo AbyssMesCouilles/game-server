@@ -1,6 +1,7 @@
 // Retours de combat : direction des dégâts subis, indicateurs de sons (accessibilité), invite de parade (réflexe),
 // largages (annonce, marqueur, caisse qui tombe en parachute), coup de pied.
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import S from "../../shared/stats.js";
 import { audio } from "./audio.js";
 import { settings, keyLabel } from "./settings.js";
@@ -72,12 +73,13 @@ export class CombatFx {
       if (m.by) { g.banner?.("🚁 PRIME À L'HÉLICO", `Caisse dorée dans ${Math.round(m.ms / 1000)} s : trois armes au sommet. ${m.by === g.room.state.players.get(g.sid)?.name ? "Tu l'as méritée, va la chercher !" : "Prends-la avant tout le monde !"}`, 4200); audio.announce("Prime à l'hélicoptère !"); }
       else g.banner?.("📦 LARGAGE EN APPROCHE", `Une caisse d'armes rares tombe dans ${Math.round(m.ms / 1000)} s — suis le marqueur`, 3600);
       audio.play("notify"); g.soundAt("jetpack", at.clone().setY(45), { vol: 0.5, ref: 90, len: 3 }); // l'avion, au-dessus du point de chute
+      if (this.beam) releaseDrop(this.beam);
       this.beam = makeBeam(!!m.by); this.beam.position.copy(at); g.scene.add(this.beam);
     } else if (m.phase === "fall") {
       const c = makeCrate(!!m.by); c.position.set(m.x, 55, m.z); g.scene.add(c); this.crates.push({ o: c, t: 0, fall: m.ms / 1000, x: m.x, z: m.z, landed: false });
       g.soundAt("whoosh", c.position, { ref: 50, len: 3 });
     } else if (m.phase === "land") {
-      this.drop = null; if (this.beam) { this.beam.removeFromParent(); this.beam.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); this.beam = null; }
+      this.drop = null; if (this.beam) { releaseDrop(this.beam); this.beam = null; }
       g.fx.dust(at.clone().setY(0.2), 16, 0x9c8f7a, 2); g.soundAt("bigImpact", at, { ref: 40, len: 3 }); g.addTrauma(Math.max(0, 0.4 - at.distanceTo(g.pos) / 60));
       g.notice?.(m.by ? "🚁 La caisse dorée est au sol : premier arrivé, premier servi !" : "📦 Le largage a touché le sol !", "#ffd27a");
     }
@@ -120,13 +122,19 @@ export class CombatFx {
     for (let i = this.crates.length - 1; i >= 0; i--) {
       const C = this.crates[i]; C.t += dt; const o = C.o;
       if (!C.landed) { const k = Math.min(1, C.t / C.fall); o.position.y = 55 * (1 - k) + 0.45; o.rotation.y += dt * 0.4; o.userData.chute.rotation.z = Math.sin(C.t * 1.7) * 0.08; if (k >= 1) { C.landed = true; C.t = 0; o.userData.chute.visible = false; } }
-      else if (C.t > 30) { o.removeFromParent(); o.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); this.crates.splice(i, 1); }
+      else if (C.t > 30) { releaseDrop(o); this.crates.splice(i, 1); }
     }
   }
   dispose() {
-    this.root.remove(); if (this.beam) { this.beam.removeFromParent(); this.beam = null; }
-    for (const C of this.crates) { C.o.removeFromParent(); C.o.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); } this.crates.length = 0;
+    this.root.remove(); if (this.beam) { releaseDrop(this.beam); this.beam = null; }
+    for (const C of this.crates) releaseDrop(C.o);
+    this.crates.length = 0;
   }
+}
+
+function releaseDrop(o) {
+  o.removeFromParent();
+  o.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); });
 }
 
 /** Colonne de fumée rouge qui marque la zone du largage. */
@@ -142,16 +150,21 @@ function makeBeam(gold) {
 function makeCrate(gold) {
   const g = new THREE.Group(), olive = new THREE.MeshStandardMaterial(gold ? { color: 0xe0a52a, roughness: 0.35, metalness: 0.6 } : { color: 0x46522e, roughness: 0.8 }), metal = new THREE.MeshStandardMaterial({ color: 0x4a5058, metalness: 0.75, roughness: 0.35 });
   const box = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.9, 1.2), olive); box.castShadow = true; g.add(box);
-  for (const y of [-0.3, 0.3]) { const band = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.08, 1.24), metal); band.position.y = y; g.add(band); }
+  const bands = [-.3, .3].map(y => new THREE.BoxGeometry(1.24, .08, 1.24).translate(0, y, 0));
+  g.add(new THREE.Mesh(mergeGeometries(bands), metal));
   const light = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3a2a })); light.position.set(0.45, 0.5, 0.45); g.add(light);
   const chute = new THREE.Group(); chute.position.y = 3.4; g.add(chute);
   const canopy = new THREE.Mesh(new THREE.SphereGeometry(2.6, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), new THREE.MeshStandardMaterial({ color: gold ? 0xffcf4a : 0xe8e2d0, roughness: 0.9, side: THREE.DoubleSide }));
   canopy.scale.y = 0.55; chute.add(canopy);
   const lineMat = new THREE.MeshBasicMaterial({ color: 0x5a5448 }), up = new THREE.Vector3(0, 1, 0);
+  const ropes = [], q = new THREE.Quaternion();
   for (let i = 0; i < 8; i++) { // suspentes : du bord de la voile au dessus de la caisse
     const a = i / 8 * Math.PI * 2, top = new THREE.Vector3(Math.cos(a) * 2.2, 0.3, Math.sin(a) * 2.2), bot = new THREE.Vector3(Math.cos(a) * 0.5, -2.95, Math.sin(a) * 0.5), dir = bot.clone().sub(top), len = dir.length();
-    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, len, 3), lineMat); line.position.copy(top).addScaledVector(dir, 0.5); line.quaternion.setFromUnitVectors(up, dir.normalize()); chute.add(line);
+    const pos = top.addScaledVector(dir, .5);
+    ropes.push(new THREE.CylinderGeometry(.012, .012, len, 3)
+      .applyQuaternion(q.setFromUnitVectors(up, dir.normalize())).translate(pos.x, pos.y, pos.z));
   }
+  chute.add(new THREE.Mesh(mergeGeometries(ropes), lineMat));
   g.userData.chute = chute;
   return g;
 }

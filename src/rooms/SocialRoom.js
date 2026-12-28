@@ -256,7 +256,7 @@ class SocialRoom extends Room {
     this.onMessage("status", (client, { status, roomId } = {}) => {
       const me = client.userData.acc, o = this.online.get(me.id);
       if (!o) return;
-      o.status = status === "playground" ? "playground" : "lobby";
+      o.status = status === "playground" ? "playground" : status==="minuit" && require("../../shared/minuit").OPEN ? "minuit" : "lobby";
       o.roomId = o.status === "playground" ? String(roomId || "") : null;
       const party = this.parties.get(o.partyId);
       if (party && party.leader === me.id) { party.roomId = o.roomId; this.syncRoomAccess(party); }
@@ -415,6 +415,16 @@ class SocialRoom extends Room {
       const present = [...party.members].filter(id => this.online.has(id));
       if (present.length && present.every(id => party.ready.has(id))) { party.ready.clear(); this.online.get(party.leader)?.client.send("party:launch"); }
       this.pushParty(party);
+    });
+    if (require("../../shared/minuit").OPEN) this.onMessage("bis:invite",(client,roomId)=>{
+      const me=client.userData.acc,party=this.parties.get(this.online.get(me.id)?.partyId);
+      const r=require("./MinuitRoom").sessions.get(roomId);
+      if(!party||!r||r.sim.phase!=="ready"||r.crew.get(r.owner)?.acc!==me||Date.now()-(client.userData.bisInvitation||0)<5000)return;
+      client.userData.bisInvitation=Date.now();
+      for(const id of party.members){
+        const o=this.online.get(id);
+        if(id!==me.id&&o?.status==="lobby")o.client.send("bis:invite",{roomId,by:me.name});
+      }
     });
     this.onMessage("party:start", (client, { roomId } = {}) => {
       const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);

@@ -1,3 +1,4 @@
+import {compactSurface} from "./streetscape.js";
 // Textures en direct (réglage « Textures ») : couleurs unies, demi-définition, normales ou plus nettes de biais.
 // « Couleurs unies » (toujours en Ultra performance) : ni motif, ni relief, ni métal. Chaque matière prend la couleur
 // moyenne de sa texture, et tout le décor fixe opaque est fusionné en un seul objet : beaucoup moins d'appels de dessin.
@@ -42,7 +43,7 @@ export function setTextureLevel(next) {
 }
 
 // ---------- Décor fixe en couleurs unies ----------
-const flat = new Map(); // matière d'origine -> matière unie
+const flat = new WeakMap(); // matière d'origine -> matière unie
 function plainOf(m) {
   if (Array.isArray(m)) return plainOf(m[0]); // bidon : le corps et le couvercle ne font plus qu'un
   if (!m.map || m.transparent || m.isMeshBasicMaterial) return m;
@@ -58,15 +59,23 @@ function merge(list, material) {
   for (const o of list) {
     const A = o.geometry.attributes, m = o.material, n = A.position.count, ident = o.matrixWorld.equals(ID), id = o.geometry.index;
     c.copy(m.color); if (m.map) c.multiply(averageColor(m.map));
-    if (ident) { P.set(A.position.array.subarray(0, n * 3), v * 3); N.set(A.normal.array.subarray(0, n * 3), v * 3); }
-    else { const g = new THREE.BufferGeometry(); g.setAttribute("position", A.position.clone()); g.setAttribute("normal", A.normal.clone()); g.applyMatrix4(o.matrixWorld); P.set(g.attributes.position.array, v * 3); N.set(g.attributes.normal.array, v * 3); }
-    const col = m.vertexColors && A.color?.array;
-    for (let i = 0; i < n * 3; i += 3) { C[v * 3 + i] = c.r * (col ? col[i] : 1); C[v * 3 + i + 1] = c.g * (col ? col[i + 1] : 1); C[v * 3 + i + 2] = c.b * (col ? col[i + 2] : 1); }
+    let pos=A.position,norm=A.normal;
+    if(!ident){
+      pos=pos.clone().applyMatrix4(o.matrixWorld);
+      norm=norm.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(o.matrixWorld));
+    }
+    P.set(pos.array.subarray(0,n*3),v*3);
+    const col=m.vertexColors?A.color:null;
+    for(let i=0;i<n;i++){
+      const j=(v+i)*3;
+      N[j]=norm.getX(i);N[j+1]=norm.getY(i);N[j+2]=norm.getZ(i);
+      C[j]=c.r*(col?col.getX(i):1);C[j+1]=c.g*(col?col.getY(i):1);C[j+2]=c.b*(col?col.getZ(i):1);
+    }
     if (id) for (let i = 0; i < id.count; i++) I[k++] = id.array[i] + v; else for (let i = 0; i < n; i++) I[k++] = i + v;
     v += n;
   }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("color", new THREE.BufferAttribute(C, 3)); g.setIndex(new THREE.BufferAttribute(I, 1));
-  g.computeBoundingSphere();
+  compactSurface(g);g.computeBoundingSphere();
   const o = new THREE.Mesh(g, material), s = list[0]; o.castShadow = s.castShadow; o.receiveShadow = s.receiveShadow; o.matrixAutoUpdate = false; o.staticShadow = true; o.name = "décor uni"; return o;
 }
 const ID = new THREE.Matrix4();

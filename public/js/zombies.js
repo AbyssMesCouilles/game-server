@@ -488,6 +488,7 @@ export class ZombieModel {
     this.skeleton = this.bones.gaze ? new CitySkeleton(list) : new PoseSkeleton(list);
     if (rig !== this.root) { this.skeleton.rig = rig; this.skeleton.dirty = true; }
     this.mat = kit.mat.clone(); this.mat.emissive = new THREE.Color(0); this.mat.userData.zombie = true;
+    this.mat.defines.PROTO_TWO_BONES = 1; // Builder.geometry() ne renseigne que les poids X et Y
     this.mesh = new THREE.SkinnedMesh(kit.geo, this.mat); this.mesh.bind(this.skeleton); this.mesh.frustumCulled = false; this.mesh.castShadow = true; this.mesh.receiveShadow = false;
     this.eyes = new THREE.SkinnedMesh(kit.eyes, kit.eyeMat); this.eyes.bind(this.skeleton); this.eyes.frustumCulled = false;
     if (this.skeleton.rig) {

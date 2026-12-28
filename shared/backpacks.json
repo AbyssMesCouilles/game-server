@@ -192,5 +192,33 @@
   "id": "s0_reacteur",
   "name": "Réacteur Origines",
   "pass": true
+ },
+ {
+  "id": "s1_ballon",
+  "name": "Montgolfière dragée",
+  "season": 1,
+  "rar": "#46b6ff",
+  "pass": true
+ },
+ {
+  "id": "s1_aureole",
+  "name": "Ailes d’aurore",
+  "season": 1,
+  "rar": "#ffa040",
+  "pass": true
+ },
+ {
+  "id": "s1_bocal",
+  "name": "Lagon de poche",
+  "season": 1,
+  "rar": "#a26bff",
+  "shop": true
+ },
+ {
+  "id": "s1_gaufre",
+  "name": "Gaufrier volant",
+  "season": 1,
+  "rar": "#46b6ff",
+  "shop": true
  }
 ]

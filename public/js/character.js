@@ -2,6 +2,8 @@
 // Par-dessus les animations du modèle, des poses procédurales ajoutent : emotes, escalade, coups, accroupi
 // (IK des jambes : les pieds restent au sol), glissade, soin, pistolet en main, inclinaisons, ragdoll.
 import * as THREE from "three";
+import { idleId, lobbyPose } from "./lobbyPose.js";
+export { LOBBY_IDLES } from "./lobbyPose.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { makeItem, umbrellaClear } from "./items.js";
@@ -30,10 +32,9 @@ export async function loadCharacterAssets(onProgress) {
 }
 
 // ---------- Skins : motif, matière et accessoires (skins.js) ----------
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { SKINS, SKIN_BY_ID, skinTextures, releaseSkinTextures, setSkinBudget, skinSwatch, buildAccessory, buildModel, buildEvo, buildBackpack, baseSkinId, skinStyleOf, SKIN_STYLES } from "./skins.js";
 export { SKINS, skinSwatch };
-let skinSize = 512; const FUSED = new WeakMap(); // modèles en un seul dessin (couleurs unies)
+let skinSize = 512;
 export function setSkinSize(size) { skinSize = size; setSkinBudget(size); }
 
 export const EMOTES = [
@@ -983,6 +984,13 @@ export class Character {
     });
   }
 
+  setLobbyIdle(id) {
+    const selected=idleId(id);
+    this.isLobbyModel=true;
+    if(this.lobbyIdle===selected)return;
+    this.lobbyIdle=selected;this.lobbyT=0;this.root.reusePose=false;
+  }
+
   constructor(skin = "default") {
     this.root = new CharacterRoot();   // aux pieds, orienté par le jeu (rotation.y)
     this.pivot = new THREE.Group();    // centre du corps : inclinaisons, emotes, ragdoll
@@ -1041,6 +1049,8 @@ export class Character {
 
   setSkin(id) {
     const s = SKIN_BY_ID[baseSkinId(id)] || SKIN_BY_ID.default; this.skin = skinStyleOf(id) ? s.id + "~" + skinStyleOf(id) : s.id; const style = skinStyleOf(id);
+    this.lobbyBase=s.id;
+    this.lobbyVariant=(s.id.charCodeAt(0)+s.id.length)%2;
     const previous = this.pattern;
     this.pattern = null;
     for (const m of this.materials || []) {
@@ -1063,7 +1073,7 @@ export class Character {
     }
     releaseSkinTextures(previous);
     // modèle entièrement différent : formes fixées sur les os, la tenue d'origine est masquée
-    if (this.model) { for (const n of this.model.nodes || []) n.removeFromParent(); for (const m of this.model.meshes) { m.removeFromParent(); if (!m.geometry.userData.shared) m.geometry.dispose(); } for (const m of this.model.materials) m.dispose(); this.model = null; } // géométries du modèle partagées entre personnages : gardées
+    if (this.model) { this.model.skeleton?.dispose(); for (const n of this.model.nodes || []) n.removeFromParent(); for (const m of this.model.meshes) { m.removeFromParent(); if (!m.geometry.userData.shared) m.geometry.dispose(); } for (const m of this.model.materials) m.dispose(); this.model = null; } // géométries du modèle partagées entre personnages : gardées
     const body = this.bodyMeshes ||= (() => { const l = []; this.pivot.traverse(o => { if (o.isSkinnedMesh) l.push(o); }); return l; })();
     if (s.model && this.bones?.Hips) { this.model = buildModel(s.model, this.bones); for (const b of body) b.visible = !this.model; }
     else for (const b of body) b.visible = true;
@@ -1075,6 +1085,9 @@ export class Character {
       const r = m.userData.rest, base = m.userData.styleBase ??= { color: r.color.clone(), emissive: r.emissive.clone(), metal: m.metalness, rough: m.roughness, ei: m.emissiveIntensity, emap: m.emissiveMap };
       r.color.copy(base.color); r.emissive.copy(base.emissive); m.metalness = base.metal; m.roughness = base.rough; m.emissiveIntensity = base.ei;
       const emap = style === "neon" ? neonLines(!!this.model) : style === "glitch" ? glitchBands() : base.emap; if (m.emissiveMap !== emap) { m.emissiveMap = emap; m.needsUpdate = true; }
+      // Les styles métalliques remplacent la teinte de la tenue, les
+      // styles d'ombre conservent les couleurs des sommets sous le voile.
+      if(this.model && ["neon","glitch","or","gold","holo"].includes(style)) m.vertexColors=false;
       if (style === "ombre") { r.color.multiplyScalar(0.3); m.roughness = 0.95; }
       else if (style === "neon") { // couleur vive propre au skin (avant : les skins texturés devenaient tout blancs)
         const hsl = base.color.getHSL({}), hue = hsl.s > 0.25 ? hsl.h : ([...s.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 360) / 360;
@@ -1095,32 +1108,6 @@ export class Character {
     // accessoires : chapeaux, casques, sac… (purement visuels : la hitbox ne change pas)
     for (const a of this.accessories || []) a.removeFromParent();
     this.accessories = (s.acc || []).map(n => { const g = buildAccessory(n, s); if (s.accUp) for (const c of g.children) c.position.y += s.accUp; this.root.add(g); return g; });
-    this.fuseModel();
-  }
-  /** Couleurs unies : tout le modèle (une dizaine de matières) en un seul dessin, couleurs dans les sommets. */
-  fuseModel() {
-    this.fused?.removeFromParent(); this.fused?.material.dispose(); this.fused = null;
-    const M = this.model; if (!globalThis.PLAIN3D || !M || this.styleFx) return;
-    const list = M.meshes.filter(m => m.isSkinnedMesh && !m.material.map && !m.material.emissiveMap && !m.material.transparent && m.material.side === THREE.FrontSide && !m.material.emissive.getHex() && m.skeleton === M.meshes.find(x => x.isSkinnedMesh).skeleton);
-    if (list.length < 2) return;
-    // un même modèle aux mêmes couleurs partage sa géométrie entre tous les personnages
-    const key = list.map(m => m.material.color.getHexString()).join(), all = FUSED.get(list[0].geometry) || new Map(); FUSED.set(list[0].geometry, all);
-    let geo = all.get(key);
-    if (!geo) {
-      geo = mergeGeometries(list.map(m => {
-        const A = m.geometry.attributes, g = new THREE.BufferGeometry(), n = A.position.count, c = m.material.color, col = new Float32Array(n * 3);
-        for (let i = 0; i < n * 3; i += 3) { col[i] = c.r; col[i + 1] = c.g; col[i + 2] = c.b; }
-        for (const k of ["position", "normal", "skinIndex", "skinWeight"]) g.setAttribute(k, A[k]); // (certaines pièces n'ont pas d'index : on leur en donne un)
-        g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setIndex(m.geometry.index || [...Array(n).keys()]);
-        return g;
-      }), false);
-      if (!geo) return; geo.userData.shared = true; all.set(key, geo);
-    }
-    const f = this.fused = new THREE.SkinnedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true })), a = list[0];
-    f.material.userData.rest = { color: new THREE.Color(1, 1, 1), emissive: new THREE.Color(0) };
-    f.castShadow = a.castShadow; f.receiveShadow = a.receiveShadow; f.frustumCulled = a.frustumCulled; f.bind(a.skeleton, a.bindMatrix); f.bindMode = a.bindMode; a.parent.add(f);
-    for (const m of list) m.visible = false;
-    this.flashMats = [...M.materials, f.material]; // l'éclair rouge quand on est touché
   }
   /** Visage (skins qui en ont un) : expression de l'emote en cours ou du soin, clignements. Hors emote en partie, rien
    *  n'est calculé (visage neutre, aucun coût) ; au salon (perso.blinks), les yeux clignent naturellement. */
@@ -1242,7 +1229,7 @@ export class Character {
   /** Sac à dos cosmétique (caché le temps du jetpack). */
   setBag(id) {
     id = id || "none"; if (id === this.bagId) return; this.bagId = id;
-    if (this.bag) { this.bag.removeFromParent(); this.bag.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); this.extras = (this.extras || []).filter(e => e !== this.bag); this.bag = null; }
+    if (this.bag) { this.bag.removeFromParent(); this.extras = (this.extras || []).filter(e => e !== this.bag); this.bag = null; }
     const b = buildBackpack(id); if (!b) return;
     this.bag = b; this.root.add(b); (this.extras ||= []).push(b);
   }
@@ -1540,8 +1527,8 @@ export class Character {
     if (!this.mixer) return;
     let p = null, w = 0;
     if (this.overlay) { p = pose; w = this.overlayW; }
-    else if (this.isLobbyModel && this.skin?.split("~")[0]==="louis_pull" && !this.emoting) {
-      p={arms:{L:[V(.42,-.84,.35),V(-.15,.82,.58)],R:[V(-.32,-.96,.08),V(.48,-.78,.32)]},head:[.06,-.12],spine:[-.04,.13]}; w=1;
+    else if (this.isLobbyModel && this.state==="idle" && !this.healing && !this.emoting && !this.ragdoll && !this.held?.visible) {
+      p=lobbyPose(this,dt);w=1;
     }
     else if (this.proneW > .05 && this.healing) {
       const cycle=Math.sin(this.healT*8);
@@ -1641,6 +1628,7 @@ export class Character {
       else if (Math.abs(this.strideK) > 0.003) twistBone(b.Spine2, 0, this.strideK * 0.4, 1); // arme en main : buste plus stable
       if (!moving) { const br = Math.sin((this.idleT || 0) * 1.7); twistBone(b.Spine2, -0.025 * br, 0, 1); } // respiration à l'arrêt
     }
+    if (pose && pose===this.lobbyPose && !this.ragdoll) twistBone(b.Hips,0,.48,w);
     if (pose?.spine && !this.ragdoll) { twistBone(b.Spine1, pose.spine[0] * 0.6, pose.spine[1] * 0.5, w); twistBone(b.Spine2, pose.spine[0] * 0.4, pose.spine[1] * 0.5, w); }
     if (pose) {
       limb("Right", "Arm", "ForeArm", "Hand", pose.arms?.R, w);
@@ -2229,11 +2217,11 @@ export class Character {
     this.root.getWorldQuaternion(oQ0).invert(); item.quaternion.copy(oQ0).multiply(oQ1);
   }
 
-  dispose() { this.fused?.material.dispose(); releaseSkinTextures(this.pattern); this.pattern = null; this.cancelEmote(); this.root.traverse(o => { if (o.isSkinnedMesh) o.skeleton?.dispose(); }); // texture des os (une par personnage : fuite avant)
+  dispose() { releaseSkinTextures(this.pattern); this.pattern = null; this.cancelEmote(); this.root.traverse(o => { if (o.isSkinnedMesh) o.skeleton?.dispose(); }); // texture des os (une par personnage : fuite avant)
     this.coolBarrel();this.tipGeo?.dispose();this.tipMat?.dispose();
     if (this.model) { for (const m of this.model.meshes) if (!m.geometry.userData.shared) m.geometry.dispose(); for (const m of this.model.materials) m.dispose(); } this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); this.itemCache.clear();
-    // accessoires, sac, barre de traction : géométries propres à ce personnage (fuite de mémoire avant)
-    for (const a of [...(this.accessories || []), this.bag, this.pullBar]) { if (!a) continue; a.removeFromParent(); a.traverse(o => { o.geometry?.dispose(); if (o.material && !o.material.userData?.shared) o.material.dispose?.(); }); }
+    // Les formes du casier sont partagées ; seule la barre est individuelle.
+    for (const a of [...(this.accessories || []), this.bag, this.pullBar]) { if (!a) continue; a.removeFromParent(); a.traverse(o => { if(!o.geometry?.userData.shared)o.geometry?.dispose(); if (o.material && !o.material.userData?.shared) o.material.dispose?.(); }); }
     if (this.starFx) { const F = this.starFx; for (const e of F.eyes) e.removeFromParent(); F.sky.removeFromParent(); F.geo.dispose(); F.mat.dispose(); F.tailG.dispose(); F.tailM.dispose(); this.starFx = null; }
     this.accessories = []; this.bag = null; this.pullBar = null; this.danceProps?.forEach?.(o => o.removeFromParent?.()); }
 }

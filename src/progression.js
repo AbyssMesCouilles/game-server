@@ -124,6 +124,12 @@ function record(acc, ev, d = {}) {
       if (d.skin) { st.skinKills ||= {}; inc(st.skinKills, String(d.skin).split("~")[0]); } // variantes de skin
       break;
     }
+    case "minuit":
+      inc(st,"bisWins"); inc(st,"bisShards",d.loot);
+      if(d.clean)inc(st,"bisSilent");
+      if(d.mode==="daily"&&d.first)inc(st,"bisDaily");
+      if(d.first)addXp(acc,d.mode==="daily"?200:125,"minuit",news);
+      break;
     case "death": inc(st, "deaths"); break;
     case "headshot": inc(st, "headshots"); break;
     case "damage": { const a = Math.round(d.amount || 0); inc(st, "damage", a); acc._dmgXp = (acc._dmgXp || 0) + a; if (acc._dmgXp >= X.damagePer * 10) { const n = Math.floor(acc._dmgXp / X.damagePer); acc._dmgXp -= n * X.damagePer; addXp(acc, n, "damage", news); } break; }
@@ -348,7 +354,7 @@ function publicData(acc) {
   ensure(acc);
   return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", coins: acc.coins || 0, contracts: require("./shop").contractView(acc), unlockedAt: acc.unlockedAt || {}, emoteSet: acc.emoteSet || null, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "",
     loading: acc.loading || "default", emotePicks: acc.emotePicks || 0, pass: passView(acc), weekly: weeklyView(acc), skills: skillsView(acc), decharge: acc.decharge || { done: 0, best: {}, infWave: 0 }, dchMut: mutView(acc),
-    daily: dailyView(acc), ach: acc.ach, achMs: acc.achMs, mapch: acc.mapch, killfx: acc.killfx || "none", trail: acc.trail || "none" };
+    minuit: acc.minuit || {}, daily: dailyView(acc), ach: acc.ach, achMs: acc.achMs, mapch: acc.mapch, killfx: acc.killfx || "none", trail: acc.trail || "none" };
 }
 
 /** Mutation de la semaine : laquelle, jusqu'à quand, déjà gagnée dans cette rotation ? */

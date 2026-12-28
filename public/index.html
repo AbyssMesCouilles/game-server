@@ -13,7 +13,7 @@
   <script>if (!window.__TAURI__) { const l = document.createElement("link"); l.rel = "modulepreload"; l.href = "build/app.js"; document.head.append(l); }</script>
 </head>
 <body>
-  <canvas id="scene"></canvas>
+  <canvas id="scene" tabindex="-1"></canvas>
   <div id="vignette"></div>
 
   <!-- Écran de démarrage -->
@@ -250,6 +250,7 @@
         <button class="mode-big gg" data-mode="dance"><b>VALSE DES ARMES</b><span>Tous avec la même arme, nouvelle arme toutes les 30 s. Premier à 45 éliminations.</span><i>2 à 8 joueurs</i></button>
         <button class="mode-big lava" data-mode="lava"><b>LE SOL EST DE LA LAVE</b><span>La lave monte : grimpe toujours plus haut, le dernier debout gagne.</span><i>ÉVÉNEMENT · 1 à 8 joueurs · jusqu'au 5 janvier</i></button>
         <button class="mode-big dch" data-mode="decharge"><b>DÉCHARGE</b><span>Survis aux vagues dans le cercle de ferraille ou explore les ruines de Quartier Zéro en Apocalypse.</span><i>1 à 4 joueurs · NOUVEAU</i></button>
+        <button class="mode-big bis" data-mode="minuit" disabled aria-disabled="true" title="Mode en préparation"><b>MINUIT BIS</b><span>Un casse en équipe avec les échos de tes tentatives précédentes.</span><i>🔒 VERROUILLÉ · BIENTÔT</i></button>
         <button class="mode-big soon morne" data-mode="morne" aria-disabled="true" title="Bientôt : 2027"><b>MORNE STORY</b><span>Un nouveau mode se prépare dans l'ombre… Rendez-vous en 2027.</span><i>🔒 BIENTÔT : 2027</i></button>
       </div>
     </div>
@@ -399,38 +400,13 @@
   <div id="toasts"></div>
 
   <script>
-  // PC : recherche et téléchargement des mises à jour (code du jeu et fichiers modifiés depuis le dernier lancement) sur
-  // l'écran de démarrage, avec la progression (Mo, Mo/s). Tout reste ensuite sur le disque : le jeu se charge plus vite.
-  (async () => {
-    const start = () => { const s = document.createElement("script"); s.type = "module"; s.src = "build/app.js"; document.body.append(s); };
-    if (!window.__TAURI__ || !window.caches || /[?&]nosw\b/.test(location.search)) return start();
-    const $ = id => document.getElementById(id), title = document.querySelector(".connect-title").firstChild, [done, rate] = $("splashDetail").children;
-    const mo = b => (b / 1048576).toFixed(1).replace(".", ",") + " Mo", step = (t, p) => { $("splashStatus").textContent = t; $("splashBar").style.width = p + "%"; };
-    try {
-      title.textContent = "Mise à jour"; step("Recherche de mise à jour", 2);
-      const m = await (await fetch("build/manifest.json", { cache: "no-store" })).json(), cache = await caches.open("proto-assets-v1");
-      const have = new Set((await cache.keys()).map(r => r.url)), key = (p, h) => location.origin + p + "?asset=" + h;
-      const todo = Object.entries(m.assets).filter(([p, [h]]) => !have.has(key(p, h))).map(([p, [h, size]]) => ({ p, size, key: key(p, h) }));
-      let built = null; try { built = localStorage.getItem("proto.appBuild"); } catch {}
-      const app = { p: "/build/app.js", size: m.app[1] }; if (built !== m.app[0]) todo.unshift(app);
-      if (todo.length) {
-        const total = todo.reduce((n, f) => n + f.size, 0), t0 = performance.now(), queue = todo.slice(); let got = 0, shown = 0;
-        const show = () => { const s = (performance.now() - t0) / 1000; done.textContent = mo(Math.min(got, total)) + " / " + mo(total); rate.textContent = s > .25 ? mo(got / s) + "/s" : ""; $("splashBar").style.width = 2 + Math.min(1, got / total) * 98 + "%"; };
-        step("Téléchargement de la mise à jour", 2);
-        const one = async f => {
-          const r = await fetch(f.p, { cache: "no-cache" }); if (!r.ok || !r.body) return;
-          const rd = r.body.getReader(), parts = [];
-          for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; if (performance.now() - shown > 100) { shown = performance.now(); show(); } }
-          const type = r.headers.get("Content-Type") || "";
-          if (f.key) await cache.put(f.key, new Response(new Blob(parts, { type }), { headers: { "Content-Type": type } })); else f.ok = true;
-        };
-        await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await one(queue.shift()).catch(() => {}); }));
-        got = total; show(); step("Mise à jour installée", 100);
-      } else app.ok = true;
-      if (app.ok) try { localStorage.setItem("proto.appBuild", m.app[0]); } catch {}
-    } catch {}
-    title.textContent = "Connexion"; done.textContent = rate.textContent = ""; start();
-  })();
+  if (window.__TAURI__ && !location.pathname.startsWith("/__play/")) {
+    location.replace("/update.html");
+  } else {
+    const script = document.createElement("script");
+    script.type = "module"; script.src = "build/app.js";
+    document.body.append(script);
+  }
   </script>
 </body>
 </html>

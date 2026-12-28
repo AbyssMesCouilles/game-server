@@ -1908,3 +1908,5 @@ body.reclaim,body.reclaim *{cursor:none!important}
 .pc-content form button{color:white;background:#ffffff15}
 .pc-content [data-return]{width:100%;margin-top:10px}
 .pc-content button:enabled:hover{filter:brightness(1.1)}
+.mode-big.bis:disabled{background:linear-gradient(130deg,#112a36,#20203a);border-color:#c5a46688;cursor:not-allowed;transform:none}
+.mode-big.bis:disabled b,.mode-big.bis:disabled i{color:#ffdc93}

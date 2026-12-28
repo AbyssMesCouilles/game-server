@@ -1,3 +1,5 @@
+import {roundVolume,compactSurface,signage,highrise,crateFace,containerFace,meadow} from "./streetscape.js";
+import { dressSky, porcelain, stream } from "./skyDistrict.js";
 import {ashfall,paintAsphalt,paintSigns,paintMasonry,bakeDistrict,trimDistrict,SIGN_ROWS} from "./ashfall.js";
 // Construction des décors : la map Playground (conteneurs) et la scène du lobby.
 import * as THREE from "three";
@@ -71,41 +73,34 @@ function speckle(g, w, h, n, alpha, light = false) {
 }
 
 const texCache = new Map();
-let contBump = null, contRoof = null; // relief et toit : communs à toutes les couleurs (la teinte du toit est dans ses sommets)
-function containerMaterials(hex) {
-  if (texCache.has(hex)) return texCache.get(hex);
-  const base = new THREE.Color(hex);
-  const ribs = (g, w, h, grey) => {
-    for (let x = 0; x < w; x++) {
-      const p = (x % 32) / 32, ridge = p < 0.15 || (p > 0.5 && p < 0.65) ? 1 : p < 0.5 ? 0.55 : 0.75;
-      if (grey) { const v = Math.floor(ridge * 255); g.fillStyle = `rgb(${v},${v},${v})`; }
-      else { const c = base.clone().multiplyScalar(0.62 + 0.45 * ridge); g.fillStyle = `#${c.getHexString()}`; }
-      g.fillRect(x, 0, 1, h);
+let contSide=null,contRoof=null;
+function containerMaterials(hex){
+  if(texCache.has(hex))return texCache.get(hex);
+  // Toute la flotte partage le relief et la patine. La teinte des conteneurs
+  // est cuite dans les sommets, comme celle de leur toit.
+  if(!contSide){
+    TEXKEY="cargo:patine";
+    const map=canvasTex(512,256,(g,w,h)=>{containerFace(g,w,h,seeded(707));speckle(g,w,h,4500,.14)});
+    TEXKEY="cargo:relief";
+    const bumpMap=canvasTex(512,128,(g,w,h)=>{
+      for(let x=0;x<w;x++){const v=Math.round(155+76*Math.sin((x%32)*Math.PI/16));g.fillStyle="rgb("+v+","+v+","+v+")";g.fillRect(x,0,1,h)}
+    },1,1,false);
+    TEXKEY="cargo:toit";
+    const roofMap=canvasTex(256,256,(g,w,h)=>{
+      g.fillStyle="#bfc5bf";g.fillRect(0,0,w,h);
+      for(let x=4;x<w;x+=16){g.fillStyle="#9da3a8";g.fillRect(x,9,3,h-18);g.fillStyle="#d5d9dc";g.fillRect(x+3,9,2,h-18)}
+      speckle(g,w,h,4500,.24);
+    });
+    contSide=new THREE.MeshStandardMaterial({map,bumpMap,bumpScale:2.1,roughness:.72,metalness:.35,vertexColors:true});
+    contRoof=new THREE.MeshStandardMaterial({map:roofMap,vertexColors:true,roughness:.85,metalness:.3});
+    for(const [m,part] of [[contSide,"side"],[contRoof,"roof"]]){
+      m.userData.desc="cont:0:"+part;m.userData.defTint=0xffffff;
     }
-  };
-  TEXKEY = "cont:" + hex + ":map";
-  const map = canvasTex(512, 256, (g, w, h) => {
-    ribs(g, w, h, false);
-    speckle(g, w, h, 5000, 0.18);
-    for (let i = 0; i < 26; i++) { // rouille
-      const x = Math.random() * w, y = Math.random() * h, r = 4 + Math.random() * 26;
-      const grd = g.createRadialGradient(x, y, 0, x, y, r); grd.addColorStop(0, "rgba(110,55,25,0.55)"); grd.addColorStop(1, "rgba(110,55,25,0)");
-      g.fillStyle = grd; g.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-    const dirt = g.createLinearGradient(0, h, 0, h * 0.55); dirt.addColorStop(0, "rgba(40,30,20,0.55)"); dirt.addColorStop(1, "rgba(40,30,20,0)");
-    g.fillStyle = dirt; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(30,20,10,${Math.random() * 0.25})`; g.fillRect(Math.random() * w, Math.random() * h * 0.3, 1, 30 + Math.random() * 120); }
-  });
-  TEXKEY = "cont:bump";
-  const bump = contBump ||= canvasTex(512, 256, (g, w, h) => { ribs(g, w, h, true); speckle(g, w, h, 3000, 0.3); }, 1, 1, false);
-  const side = new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 3, roughness: 0.72, metalness: 0.35 });
-  TEXKEY = "cont:roof";
-  contRoof ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.3, map: canvasTex(256, 256, (g, w, h) => { g.fillStyle = "#bbb"; g.fillRect(0, 0, w, h); speckle(g, w, h, 4000, 0.35); }) });
-  TEXKEY = null;
-  side.userData.desc = "cont:" + hex + ":side"; contRoof.userData.desc = "cont:" + hex + ":roof"; contRoof.userData.defTint = 0xffffff;
-  const roof = { isTint: true, base: contRoof, tint: base.clone().multiplyScalar(0.7) };
-  const mats = { side, roof };
-  texCache.set(hex, mats); return mats;
+  }
+  const tint=new THREE.Color(hex);
+  const mats={side:{isTint:true,base:contSide,tint},roof:{isTint:true,base:contRoof,tint:tint.clone().multiplyScalar(.7)}};
+  texCache.set(hex,mats);
+  return mats;
 }
 
 function groundMaterial(size = 1024) {
@@ -205,6 +200,7 @@ export function getWorld(renderer, M = MAP) {
   if (reusable(M)) { styleWorld(built); return built; }
   if (built) disposeWorld(built);
   const key = worldKey(M), cached = worldMem.get(key) || null;
+  worldMem.clear(); // les attributs utilisés restent vivants avec leur scène
   built = buildPlayground(renderer, M, { lite: liteWorld, cached, cacheKey: key,
     onRecord: data => (window.requestIdleCallback || setTimeout)(() => { cachePut("world", key, data); }, { timeout: 4000 }), // enregistré sans bloquer
     onBadCache: () => { worldMem.delete(key); import("./diskcache.js").then(d => d.cacheDel("world", key)); } });
@@ -221,7 +217,8 @@ export function releaseShadows(light) {
 function disposeWorld(w) {
   w.plain.set(false); // objets et matières d'origine remis en place avant d'être libérés
   clearDarkZones(); w.cycle?.dispose();
-  w.scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map && !m.userData.shared) m.map.dispose(); m.dispose(); }); });
+  w.scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { for(const t of [m.map,m.bumpMap,m.alphaMap])t?.dispose();m.dispose(); }); });
+  w.skyScene?.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});
   releaseShadows(w.sun);
   w.environment()?.dispose(); // libère également les reflets créés par WebGPU
   for (const target of w.skyTargets) target.dispose();
@@ -248,6 +245,12 @@ function baseMat(name) {
   const c = null;
   let m;
   switch (name) {
+    case "porcelain":
+      m=new THREE.MeshLambertMaterial({map:canvasTex(256,256,porcelain)});m.userData.metres=.25;break;
+    case "frost":
+      m=new THREE.MeshLambertMaterial({transparent:true,opacity:.32,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true});break;
+    case "silkFall":
+      m=new THREE.MeshLambertMaterial({map:canvasTex(256,256,(g,w,h)=>stream(g,w,h,seeded(691))),transparent:true,opacity:.62,depthWrite:false});break;
     case "ruinSigns": m = new THREE.MeshBasicMaterial({ map:canvasTex(512,SIGN_ROWS*72,(g,w,h)=>paintSigns(g,w,seeded(8003))) });break;
     case "vaultStone":
       m = new THREE.MeshLambertMaterial({emissive:0x211f1b,map:canvasTex(512,512,(g,w,h)=>{
@@ -317,20 +320,12 @@ function baseMat(name) {
   TEXKEY = null; // (matière sans texture : la clé ne doit pas déborder sur une autre texture)
   m.userData.desc = "base:" + name; baseCache.set(name, m); return m;
 }
-/** Enseigne lumineuse avec texte (boutiques). */
-function signMat(text, color) {
-  const key = "sign|" + text + color; if (lookCache.has(key)) return lookCache.get(key);
-  TEXKEY = "sign:" + text + "|" + color;
-  const tex = canvasTex(512, 96, (g, w, h) => {
-    g.fillStyle = "#14171c"; g.fillRect(0, 0, w, h);
-    g.fillStyle = "#" + (color || "f2b33d"); g.fillRect(0, h - 8, w, 8);
-    g.font = "bold 58px Segoe UI, Arial"; g.textAlign = "center"; g.textBaseline = "middle";
-    g.shadowColor = "#" + (color || "f2b33d"); g.shadowBlur = 18; g.fillStyle = "#ffffff"; g.fillText(text, w / 2, h / 2 - 2);
-  });
-  const m = new THREE.MeshBasicMaterial({ map: tex }); m.userData.shared = true; m.userData.desc = "sign:" + JSON.stringify([text, color]); lookCache.set(key, m); return m;
-}
-// Sol de la carte selon le thème
 function themedGround(kind, lite, tint) {
+  if(kind==="meadow"){
+    const map=memoTex("meadow",()=>canvasTex(512,512,(g,w,h)=>meadow(g,w,h,seeded(705))));
+    map.repeat.set(.095,.095);
+    return new THREE.MeshLambertMaterial({map});
+  }
   if(kind==="asphaltRuin"){
     const map=memoTex("ashStreet",()=>canvasTex(768,768,(g,w,h)=>{
       paintAsphalt(g,w,seeded(1931));speckle(g,w,h,78000,.135);speckle(g,w,h,27000,.083,true);
@@ -458,6 +453,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const skyScene = new THREE.Scene(), sky = new Sky(); sky.scale.setScalar(50); skyScene.add(sky);
   // ciel affiché : l'éclat autour du soleil est adouci (il blanchissait la moitié de l'écran). Les reflets et la lumière
   // de la carte gardent le ciel d'origine : uGlow vaut 1 seulement pendant le dessin du ciel affiché.
+  dressSky(skyScene,sky,TH,seeded(TH.sugar?65011:513));
   const glow = sky.material.uniforms.uGlow = { value: 0 };
   sky.material.fragmentShader = "uniform float uGlow;\n" + sky.material.fragmentShader.replace("gl_FragColor = vec4( retColor, 1.0 );", "float lum = max( retColor.r, max( retColor.g, retColor.b ) ); if ( uGlow > 0.5 && lum > SKY_KNEE ) retColor *= ( SKY_KNEE + SKY_ROOM * ( 1.0 - exp( ( SKY_KNEE - lum ) / SKY_ROOM ) ) ) / lum;\n gl_FragColor = vec4( retColor, 1.0 );").replaceAll("SKY_KNEE", "0.7").replaceAll("SKY_ROOM", "0.4");
   const drawSky = () => { glow.value = 1; try { cubeCam.update(renderer, skyScene); } finally { glow.value = 0; } };
@@ -501,7 +497,8 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const flashLight = new THREE.PointLight(0xffa040, 0, 30, 1.6); scene.add(flashLight);
 
   // Sol avec des ouvertures (escaliers et trappe vers le souterrain)
-  const shape = new THREE.Shape([new THREE.Vector2(-200, -200), new THREE.Vector2(200, -200), new THREE.Vector2(200, 200), new THREE.Vector2(-200, 200)]);
+  const extent=TH.sugar?MAP.half+MAP.wall.thick:200;
+  const shape = new THREE.Shape([new THREE.Vector2(-extent,-extent),new THREE.Vector2(extent,-extent),new THREE.Vector2(extent,extent),new THREE.Vector2(-extent,extent)]);
   for (const [x0, z0, x1, z1] of MAP.holes || []) shape.holes.push(new THREE.Path([new THREE.Vector2(x0, -z0), new THREE.Vector2(x0, -z1), new THREE.Vector2(x1, -z1), new THREE.Vector2(x1, -z0)]));
   const ground = new THREE.Mesh(new THREE.ShapeGeometry(shape), themedGround(TH.ground, lite, TH.groundTint));
   if(TH.outside==="lagoon")ground.material.color.multiplyScalar(1.65);
@@ -574,6 +571,8 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     tunnelWall: new THREE.MeshLambertMaterial({ color: 0x5d5a55, emissive: 0x2a2722 }), tunnelFloor: new THREE.MeshLambertMaterial({ color: 0x45433f, emissive: 0x1c1a17 }),
     tunnelCeil: new THREE.MeshLambertMaterial({ color: 0x3a3936, emissive: 0x161513 }),
   };
+  const signs=signage(MAP,canvasTex);
+  if(signs)looks.sign=signs.material;
   for (const [k, m] of Object.entries(looks)) m.userData.desc = "looks:" + k;
   const SNOWY = { grass: ["snow", null], leaves: ["leaves", "dfe8e4"], leavesDark: ["leavesDark", "c8d8d4"], hay: ["hay", "e8e4d8"], roof: ["roof", "e8eef4"] };
   const lookOf = (look, color) => {
@@ -582,6 +581,9 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     return looks[look] || lookMat(look, color) || looks.concrete;
   };
   const noShadow = new Set(), passMats = new Set();
+  if(TH.sugar)for(const name of ["frost","silkFall"])if(MAP.decor.some(d=>d.look===name)){
+    const mat=baseMat(name);noShadow.add(mat);passMats.add(mat);
+  }
   if (TH.wall === "fence") noShadow.add(wallMat.isTint ? wallMat.base : wallMat);
   // Murs cassables (planches, cloisons) : fusionnés par matériau comme le décor, mais jamais mis en cache disque.
   // Casser un panneau = ramener ses sommets en un point (aucun appel de dessin en plus, aucune géométrie recréée).
@@ -621,7 +623,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     if (d.type === "carousel") { (scene.userData.carousels ||= []).push(d); continue; } // tapis à bagages : construit et animé plus bas
     if (cached) continue; // géométrie déjà dans le cache disque
     if (MAP.id==="apocalypse"&&d.min&&d.look==="ruin") continue; // panneaux assemblés directement
-    const m = d.look === "sign" ? signMat(d.text, d.color) : d.look === "light" && !d.color ? neon : d.look === "light" ? lookMat("neonSign", d.color) : !d.look ? neon : lookOf(d.look, d.color);
+    const m = d.look === "sign" ? signs.material : d.look === "light" && !d.color ? neon : d.look === "light" ? lookMat("neonSign", d.color) : !d.look ? neon : lookOf(d.look, d.color);
     let g;
     if(d.look==="ruinSigns"){
       const [x,y,z]=d.min,[a,b,c]=d.max;
@@ -636,13 +638,14 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     }
     else if (d.type === "cone" && d.axis) { g = new THREE.ConeGeometry(d.r, d.len || 1, d.seg || 8); g.rotateZ(d.axis === "-x" ? Math.PI / 2 : -Math.PI / 2); g.translate(d.x + (d.axis === "-x" ? -1 : 1) * (d.len || 1) / 2 * 0, d.y ?? d.y0, d.z); } // couché (pointe vers ±x)
     else if (d.type === "cone") { g = new THREE.ConeGeometry(d.r, d.y1 - d.y0, d.seg || 8); g.translate(d.x, (d.y0 + d.y1) / 2, d.z); }
-    else if (d.type === "sphere") { g = d.detail===1&&MAP.id==="apocalypse"?new THREE.SphereGeometry(d.r,8,6):new THREE.IcosahedronGeometry(d.r,d.detail??1); if (d.sy || d.sx || d.sz) g.scale(d.sx || 1, d.sy || 1, d.sz || 1); g.translate(d.x, d.y, d.z); }
+    else if (d.type === "sphere") { g = d.detail===1&&MAP.id==="apocalypse"?new THREE.SphereGeometry(d.r,8,6):roundVolume(d.r,d.detail??1); if (d.sy || d.sx || d.sz) g.scale(d.sx || 1, d.sy || 1, d.sz || 1); g.translate(d.x, d.y, d.z); }
     else { g = new THREE.BoxGeometry(d.max[0] - d.min[0], d.max[1] - d.min[1], d.max[2] - d.min[2]); g.translate((d.min[0] + d.max[0]) / 2, (d.min[1] + d.max[1]) / 2, (d.min[2] + d.max[2]) / 2); }
+    if(d.look==="sign")signs.fit(g,d);
     if(d.rotX){const c=new THREE.Vector3();g.computeBoundingBox();g.boundingBox.getCenter(c);g.translate(0,-c.y,-c.z);g.rotateX(d.rotX);g.translate(0,c.y,c.z);}
     if(d.rotZ){const c=new THREE.Vector3();g.computeBoundingBox();g.boundingBox.getCenter(c);g.translate(-c.x,-c.y,0);g.rotateZ(d.rotZ);g.translate(c.x,c.y,0);}
     if (d.rotY) { const c = new THREE.Vector3(); g.computeBoundingBox(); g.boundingBox.getCenter(c); g.translate(-c.x, 0, -c.z); g.rotateY(d.rotY); g.translate(c.x, 0, c.z); }
     g.computeBoundingBox(); const bs = g.boundingBox.getSize(new THREE.Vector3());
-    addStatic(g.index && MAP.id!=="apocalypse" ? g.toNonIndexed() : g, m, bs.x * bs.y * bs.z < 0.15 && Math.max(bs.x, bs.y, bs.z) < 1.2); // petit objet : pas d'ombre
+    addStatic(g, m, bs.x * bs.y * bs.z < 0.15 && Math.max(bs.x, bs.y, bs.z) < 1.2); // petit objet : pas d'ombre
     if (real(m) === neon || real(m).isMeshBasicMaterial) noShadow.add(real(m));
   }
   performance.mark("w:decor");
@@ -652,21 +655,18 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   for (const L of lamps.slice(0, 4)) { const pl = new THREE.PointLight(parseInt(L.c || "ffe2b0", 16), L.i, L.d, 1.0); pl.position.set(L.x, L.y, L.z); scene.add(pl); lampLights.push({ light: pl, base: L.i }); }
 
   // Caisses en bois (destructibles)
-  const wood = new THREE.MeshStandardMaterial({ roughness: 0.85, map: memoTex("crate", () => canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = "#8a6a43"; g.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 32) { g.fillStyle = `rgba(0,0,0,${0.1 + Math.random() * 0.15})`; g.fillRect(0, y, w, 2); }
-    speckle(g, w, h, 6000, 0.2);
-    g.strokeStyle = "#5b4429"; g.lineWidth = 18; g.strokeRect(9, 9, w - 18, h - 18);
-    g.beginPath(); g.moveTo(9, 9); g.lineTo(w - 9, h - 9); g.stroke();
-  })) });
+  const wood = MAP.crates?.length ? new THREE.MeshStandardMaterial({ roughness:.83, map:memoTex("crate",()=>canvasTex(256,256,(g,w,h)=>{
+    crateFace(g,w,h,seeded(708));speckle(g,w,h,4200,.17);
+  })) }) : null;
   for (const c of MAP.crates || []) props.set(c.id, { type: "crate", collider: propBox(c.x, c.lvl * 1.1, c.z, 1.1, 1.1, 1.1, wood, "wood"), mat: wood });
 
   // Barrières béton (destructibles)
-  const jersey = concreteMaterial();
+  const jersey = MAP.barriers?.length ? concreteMaterial() : null;
   for (const b of MAP.barriers || [])
     props.set(b.id, { type: "barrier", collider: propBox(b.x, b.y || 0, b.z, b.alongX ? 3.6 : 0.7, 0.9, b.alongX ? 0.7 : 3.6, jersey, "concrete"), mat: jersey });
 
   // Bidons d'essence : explosent quand on les frappe ou qu'on leur tire dessus
+  if(MAP.barrels?.length){
   const bm = barrelMaterials(), barrelGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.92, 20);
   // Les deux fonds sont contigus et partagent la même matière.
   const bottom = barrelGeo.groups.pop();
@@ -675,6 +675,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   for (const g of MAP.barrels || []) {
     const col = propBox(g.x, g.y || 0, g.z, 0.6, 0.92, 0.6, barrelMats, "metal", barrelGeo, Math.random() * Math.PI);
     props.set(g.id, { type: "barrel", collider: col, mat: bm.side });
+  }
   }
   // Portes des bâtiments : panneau en bois sur une charnière (bord de l'ouverture), qui pivote vers l'intérieur.
   // Ouverte, sa collision est désactivée (passage libre pour les joueurs, les balles et les explosions).
@@ -726,10 +727,15 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   extra(() => {
   const far = into = new Map();
   if (outside === "warehouses" || outside === "city") {
+    const city=outside==="city";
+    const skyline=new THREE.MeshLambertMaterial({map:memoTex(city?"tours":"hangars",()=>canvasTex(256,256,
+      (g,w,h)=>highrise(g,w,h,seeded(1066),!city)))});
     ring(outside === "city" ? 22 : 14, (a, ca, sa) => {
       const w = 18 + rnd() * 24, dpt = 14 + rnd() * 16, h = outside === "city" ? 12 + rnd() * (38 + 23*Math.cos(3*a)) : 8 + rnd() * 15;
       const r = Math.hypot(w, dpt) / 2, d = HALF + 8 + r + rnd() * 40;
-      const geo = new THREE.BoxGeometry(w, h, dpt); geo.rotateY(-a); geo.translate(ca * d, h / 2, sa * d); addStatic(geo, shed);
+      const geo = new THREE.BoxGeometry(w, h, dpt); geo.rotateY(-a); geo.translate(ca * d, h / 2, sa * d); addStatic(geo, skyline);
+      const top=new THREE.BoxGeometry(w*.57,1.67,dpt*.58);
+      top.rotateY(-a).translate(ca*d,h+.81,sa*d);addStatic(top,skyline);
     });
   }
   if (outside === "trees" || outside === "hills") {
@@ -737,20 +743,20 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     for (let i = 0; i < 160; i++) {
       const a = rnd() * Math.PI * 2, d = HALF + 4 + rnd() * 60, x = Math.cos(a) * d, z = Math.sin(a) * d;
       if (edge(x, z) < HALF + 3) continue;
-      const h = 7 + rnd() * 9, cone = new THREE.ConeGeometry(1.8 + rnd() * 1.6, h * 0.8, 7); cone.translate(x, h * 0.6, z); addStatic(cone.toNonIndexed(), leaves);
-      const tr = new THREE.CylinderGeometry(0.2, 0.3, h * 0.3, 6); tr.translate(x, h * 0.15, z); addStatic(tr.toNonIndexed(), bark);
+      const h = 7 + rnd() * 9, cone = new THREE.ConeGeometry(1.8 + rnd() * 1.6, h * 0.8, 7); cone.translate(x, h * 0.6, z); addStatic(cone, leaves);
+      const tr = new THREE.CylinderGeometry(0.2, 0.3, h * 0.3, 6); tr.translate(x, h * 0.15, z); addStatic(tr, bark);
     }
-    if (outside === "hills") ring(9, (a, ca, sa) => { const r = 30 + rnd() * 25, d = HALF + r * 0.6 + 25; const g = new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.26+.17*Math.abs(sa), 1); g.translate(ca * d, -2, sa * d); addStatic(g.toNonIndexed(), TH.snow ? lookMat("snow") : lookMat("grass")); });
+    if (outside === "hills") ring(9, (a, ca, sa) => { const r = 30 + rnd() * 25, d = HALF + r * 0.6 + 25; const g = new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.26+.17*Math.abs(sa), 1); g.translate(ca * d, -2, sa * d); addStatic(g, TH.snow ? lookMat("snow") : lookMat("grass")); });
   }
   if (outside === "junk") { // casse : montagnes de ferraille au loin, puis les ruines d'une ville qui brûle
     const rustA = lookMat("metalSheet", "6a3a22"), rustB = lookMat("metalSheet", "4a3a30"), ruin = new THREE.MeshStandardMaterial({ color: 0x1a1412, roughness: 0.95 }); ruin.userData.desc = "ruin";
-    ring(14, (a, ca, sa) => { const r = 14 + rnd() * 16, d = HALF + r * 0.55 + 6; const g = new THREE.SphereGeometry(r, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.45 + rnd() * 0.35, 1); g.translate(ca * d, -1, sa * d); addStatic(g.toNonIndexed(), rnd() < 0.5 ? rustA : rustB); });
+    ring(14, (a, ca, sa) => { const r = 14 + rnd() * 16, d = HALF + r * 0.55 + 6; const g = new THREE.SphereGeometry(r, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.45 + rnd() * 0.35, 1); g.translate(ca * d, -1, sa * d); addStatic(g, rnd() < 0.5 ? rustA : rustB); });
     ring(26, (a, ca, sa) => { const w = 10 + rnd() * 18, h = 12 + rnd() * 34, d = HALF + 70 + rnd() * 50; const geo = new THREE.BoxGeometry(w, h, w * 0.8); geo.rotateY(-a); geo.translate(ca * d, h / 2 - 2, sa * d); addStatic(geo, ruin); });
   }
   if (outside === "moon") { // Lune : collines grises et grands cratères au loin
     const rk = lookMat("rock", "e6e6ee"), rk2 = lookMat("rock", "c8c8d2");
-    ring(12, (a, ca, sa) => { const r = 28 + rnd() * 30, d = HALF + r * 0.55 + 20; const g = new THREE.SphereGeometry(r, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.22 + rnd() * 0.18, 1); g.translate(ca * d, -1.5, sa * d); addStatic(g.toNonIndexed(), rnd() < 0.5 ? rk : rk2); });
-    ring(8, (a, ca, sa) => { const r = 14 + rnd() * 10, d = HALF + 70 + rnd() * 40, g = new THREE.TorusGeometry(r, 3 + rnd() * 2, 6, 24); g.rotateX(Math.PI / 2); g.scale(1, 0.35, 1); g.translate(ca * d, 0, sa * d); addStatic(g.toNonIndexed(), rk2); });
+    ring(12, (a, ca, sa) => { const r = 28 + rnd() * 30, d = HALF + r * 0.55 + 20; const g = new THREE.SphereGeometry(r, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.22 + rnd() * 0.18, 1); g.translate(ca * d, -1.5, sa * d); addStatic(g, rnd() < 0.5 ? rk : rk2); });
+    ring(8, (a, ca, sa) => { const r = 14 + rnd() * 10, d = HALF + 70 + rnd() * 40, g = new THREE.TorusGeometry(r, 3 + rnd() * 2, 6, 24); g.rotateX(Math.PI / 2); g.scale(1, 0.35, 1); g.translate(ca * d, 0, sa * d); addStatic(g, rk2); });
   }
   if(outside==="lagoon"){
     const water=lookMat("water","29b5c7");
@@ -759,37 +765,37 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   }
   if (outside === "sea") { // plateforme : la mer jusqu'à l'horizon, d'autres plateformes au loin (leurs torchères : theme.flares)
     ring(7, (a, ca, sa) => { const d = HALF + 90 + rnd() * 110, x = ca * d, z = sa * d, w = 16 + rnd() * 14, h = 18 + rnd() * 14;
-      for (const [dx, dz] of [[-w / 3, -w / 3], [w / 3, -w / 3], [-w / 3, w / 3], [w / 3, w / 3]]) { const g = new THREE.CylinderGeometry(1.2, 1.4, h * 0.45, 8); g.translate(x + dx, h * 0.22 - 2, z + dz); addStatic(g.toNonIndexed(), shed); }
+      for (const [dx, dz] of [[-w / 3, -w / 3], [w / 3, -w / 3], [-w / 3, w / 3], [w / 3, w / 3]]) { const g = new THREE.CylinderGeometry(1.2, 1.4, h * 0.45, 8); g.translate(x + dx, h * 0.22 - 2, z + dz); addStatic(g, shed); }
       const deck = new THREE.BoxGeometry(w, h * 0.35, w * 0.8); deck.rotateY(-a); deck.translate(x, h * 0.62, z); addStatic(deck, shed);
       const tower = new THREE.BoxGeometry(3, h * 0.9, 3); tower.translate(x + w / 4, h * 0.8 + h * 0.45, z); addStatic(tower, shed); });
   }
   if (outside === "plant") { // centrale : tours de refroidissement et pylônes au loin
     for (const [x, z, r] of [[-HALF - 45, -20, 16], [-HALF - 50, 25, 14], [HALF + 50, -35, 17]]) {
-      const g = new THREE.CylinderGeometry(r * 0.72, r, 42, 24, 1, true); g.translate(x, 21, z); addStatic(g.toNonIndexed(), lookMat("paint", "c9c6bf"));
+      const g = new THREE.CylinderGeometry(r * 0.72, r, 42, 24, 1, true); g.translate(x, 21, z); addStatic(g, lookMat("paint", "c9c6bf"));
     }
     ring(16, (a, ca, sa) => { const d = HALF + 20 + rnd() * 30, w = 16 + rnd() * 18, h = 8 + rnd() * 10; const geo = new THREE.BoxGeometry(w, h, w * 0.7); geo.rotateY(-a); geo.translate(ca * (d + w * 0.5), h / 2, sa * (d + w * 0.5)); addStatic(geo, shed); });
   }
   into = buckets;
   return { objs: [...far].map(([m, geos]) => {
-    const g = mergeStatic(geos), o = new THREE.Mesh(g, m); for (const x of geos) if (x !== g) x.dispose();
+    const g = compactSurface(mergeStatic(geos)), o = new THREE.Mesh(g, m); for (const x of geos) if (x !== g) x.dispose();
     o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.staticShadow = true; scene.add(o); return o;
   }) };
   });
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a3d40, metalness: 0.7, roughness: 0.4 }); poleMat.userData.desc = "pole";
-  if (!TH.noPoles) for (const [x, z] of [[-28, -28], [28, -28], [-28, 28], [28, 28]]) { const g = new THREE.CylinderGeometry(0.1, 0.14, 9, 8); g.translate(x, 4.5, z); addStatic(g.toNonIndexed(), poleMat); g.dispose(); }
+  if (!TH.noPoles) for (const [x, z] of [[-28, -28], [28, -28], [-28, 28], [28, 28]]) { const g = new THREE.CylinderGeometry(0.1, 0.14, 9, 8); g.translate(x, 4.5, z); addStatic(g, poleMat); g.dispose(); }
 
   performance.mark("w:props");
   // Décor relu du disque : on recrée les meshes fusionnés tels quels (matières retrouvées par leur nom)
   const resolveMat = d => { if (!d) return null; const [k, ...r] = d.split(":"), v = r.join(":");
     if (k === "base") return baseMat(v); if (k === "looks") return looks[v]; if (k === "wall") return wallMat; if (k === "neon") return neon; if (k === "shed") return shed; if (k === "pole") return poleMat;
-    if (k === "cont") { const [hex, part] = v.split(":"); return real(containerMaterials(Number(hex))[part]); } if (k === "sign") { const [t, c] = JSON.parse(v); return signMat(t, c); } return null; };
+    if (k === "cont") { const [hex, part] = v.split(":"); return real(containerMaterials(Number(hex))[part]); }  return null; };
   let cacheOk = !!cached;
   if (cached) for (const e of cached.meshes) {
     const mat = resolveMat(e.desc); if (!mat) { cacheOk = false; continue; }
-    const g = new THREE.BufferGeometry(); for (const [name, [size, arr]] of Object.entries(e.attrs)) g.setAttribute(name, new THREE.BufferAttribute(arr, size));
+    const g = new THREE.BufferGeometry(); for (const [name, [size, arr, normalized]] of Object.entries(e.attrs)) g.setAttribute(name, new THREE.BufferAttribute(arr, size, normalized));
     if (e.index) g.setIndex(new THREE.BufferAttribute(e.index, 1));
     const m = new THREE.Mesh(g, mat);
-    if(MAP.id==="apocalypse")trimDistrict(m,e.sectors);
+    if(e.sectors)trimDistrict(m,e.sectors);
     m.castShadow = e.cast; m.receiveShadow = e.recv; m.matrixAutoUpdate = false; scene.add(m); if (e.solid) solids.push(m);
   }
   if (cached && !cacheOk) opts.onBadCache?.();
@@ -803,12 +809,12 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   }
   for (const [key, geos] of buckets) {
     const small = !!key.small, mat = small ? key.small : key;
-    const merged = mergeStatic(geos);
+    const merged = compactSurface(mergeStatic(geos));
     const m = new THREE.Mesh(merged, mat); m.castShadow = !small; m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
     const solid = mat !== shed && mat !== poleMat && mat !== neon && !passMats.has(mat) && !(mat.transparent && mat.opacity < 0.5); if (solid) solids.push(m);
     if (noShadow.has(mat)) m.castShadow = m.receiveShadow = false;
-    if (record) { if (!mat.userData.desc) record.bad = true; record.push({ desc: mat.userData.desc, cast: m.castShadow, recv: m.receiveShadow, solid, index: merged.index?.array, attrs: Object.fromEntries(Object.entries(merged.attributes).map(([n, a]) => [n, [a.itemSize, a.array]])) }); }
-    if(MAP.id==="apocalypse"){
+    if (record) { if (!mat.userData.desc) record.bad = true; record.push({ desc: mat.userData.desc, cast: m.castShadow, recv: m.receiveShadow, solid, index: merged.index?.array, attrs: Object.fromEntries(Object.entries(merged.attributes).map(([n, a]) => [n,[a.itemSize,a.array,a.normalized]])) }); }
+    if(merged.index?.count>=30000){
       const sectors=trimDistrict(m);
       if(sectors&&record)record[record.length-1].sectors=sectors;
     }
@@ -893,6 +899,10 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   if (ladderGeos.length) { const m = new THREE.Mesh(mergeGeometries(ladderGeos, false), ladderMat); m.castShadow = true; m.matrixAutoUpdate = false; scene.add(m); } // un seul appel de dessin
   function addLadder(g) { const ng = g.toNonIndexed(); g.dispose(); const n = ng.attributes.position.count; ng.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3).fill(0.55), 3)); ladderGeos.push(ng); }
   const updaters = [], hooks = {};
+  if((MAP.baseId||MAP.id)==="cascades"){
+    const flow=baseMat("silkFall").map;
+    updaters.push(dt=>{if(!bare)flow.offset.y=(flow.offset.y+dt*.78)%1;});
+  }
   if(MAP.smog?.length){
     const weather=ashfall(scene,MAP);
     updaters.push(dt=>weather(dt,liteNow,bare));
@@ -1144,7 +1154,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const setPlain = on => {
     if (on && !skyMean) measureSky();
     plain.set(on, !bare); skyLight.visible = on;
-    if(on&&MAP.id==="apocalypse")for(const mesh of scene.children)if(mesh.name==="décor uni")trimDistrict(mesh);
+    if(on)for(const mesh of scene.children)if(mesh.name==="décor uni")trimDistrict(mesh);
   };
   updaters.push(() => { if (skyLight.visible) { const f = skyMean, l = 0.21 * f.r + 0.72 * f.g + 0.07 * f.b, k = 0.6; // un peu moins teintée, jamais trop sombre : les couleurs restent justes la nuit et au couchant
     skyLight.color.setRGB(l + (f.r - l) * k, l + (f.g - l) * k, l + (f.b - l) * k); skyLight.intensity = Math.PI * scene.environmentIntensity * 0.75 * Math.max(1, 0.16 / (l + 1e-4)); } });
@@ -1166,7 +1176,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   const cycle = TH.cycle ? buildDayCycle({ renderer, scene, sun, sunOffset: sunOffsetV, sky, skyScene, drawSky: () => { if (!cubeCam) return false; drawSky(); return true; }, TH }) : null;
   if (cycle) updaters.push((dt, cam) => cycle.update(dt, cam));
   const own = [...scene.children];
-  return { setLite: setExtras, setSky, setBare, plain, setPlain, environment: () => env, get lite() { return liteNow; }, skyTargets, cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power, dynamic };
+  return { skyScene, setLite: setExtras, setSky, setBare, plain, setPlain, environment: () => env, get lite() { return liteNow; }, skyTargets, cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power, dynamic };
 }
 
 // ---------- Scène du lobby ----------
