@@ -1,0 +1,1 @@
+import{g as n}from"./chunk-DJA7N5GA.js";n();function t(a){let e=Math.max(0,Math.ceil(((a||0)-performance.now())/1e3));return e<=3?"VALSE \xB7 CHANGEMENT DANS "+e+" s":"VALSE \xB7 "+e+" s"}export{t as danceLabel};

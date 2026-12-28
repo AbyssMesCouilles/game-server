@@ -1,102 +1,87 @@
 <!doctype html>
 <html lang="fr">
 <head>
-<meta charset="utf-8">
-<meta name="color-scheme" content="dark">
-<title>PROTOTYPE</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap">
-<style>
-  html, body { margin: 0; height: 100%; background: #07090c; color: #f3f2ff; overflow: hidden; user-select: none; }
-  /* même écran que le démarrage du jeu (artwork de la saison) : le passage lanceur → jeu ne se voit pas */
-  #splash { position: fixed; inset: 0; isolation: isolate; display: flex; justify-content: center;
-            background: #1a1541 url(art.jpg) center 38% / cover no-repeat; font-family: Rajdhani, "Segoe UI", sans-serif; --gold: #ffda27; }
-  #splash::before { content: ""; position: absolute; inset: 0; z-index: -1;
-    background: linear-gradient(0deg, #05091cf5, #090b2991 23%, transparent 51%), linear-gradient(92deg, #0b258538, transparent 41%, transparent 65%, #ff600e24); }
-  .season-title { position: absolute; bottom: 6.8%; height: 34%; display: flex; align-items: center; flex-direction: column; text-align: center; }
-  .season-title h1 { margin: 0; font: 1000 min(13.4vh, 13.6vw)/.95 "Arial Black", "Segoe UI", sans-serif; transform: skewX(-10deg) scaleX(.94);
-    letter-spacing: -.055em; padding-inline: .08em; color: white; text-shadow: 0 .055em 0 #151331, 0 .06em .26em #090c26a1; }
-  .season-title strong { display: flex; gap: .7em; align-items: center; margin: 1.1vh auto 0; color: var(--gold); font-size: min(4.2vh, 4.8vw);
-    font-weight: 700; letter-spacing: .27em; line-height: 1; text-indent: .27em; text-shadow: 0 2px 5px #171026; }
-  .season-title strong::before, .season-title strong::after { content: ""; width: 2.8em; height: .1em; background: currentColor; transform: skewX(-32deg); }
-  #progress, #ver { position: absolute; bottom: 4.2%; text-shadow: 0 2px 5px #111426; }
-  #ver { right: 3%; color: #e2e3f4; font-size: clamp(13px, 2vh, 22px); letter-spacing: .12em; font-weight: 600; }
-  #progress { left: 3%; width: min(32vw, 420px); }
-  #title { font-weight: 700; font-size: min(4.5vw, 5vh); text-transform: uppercase; line-height: 1; }
-  .step { display: flex; align-items: center; gap: .65em; font-size: clamp(12px, 2.1vh, 22px); font-weight: 600; margin: .45em 0 .65em; }
-  .step i { width: 1em; height: 1em; flex: none; border: 2px solid #ffffff40; border-top-color: var(--gold); border-right-color: var(--gold); border-radius: 50%; animation: spin .75s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  .bar { width: 100%; height: 3px; background: #ffffff29; border-radius: 2px; overflow: hidden; }
-  .bar > div { height: 100%; width: 0; background: var(--gold); transition: width .16s; }
-  .bar.busy > div { width: 30%; animation: busy 1.1s ease-in-out infinite; }
-  @keyframes busy { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
-  #detail { display: flex; justify-content: space-between; margin-top: .5em; min-height: 1.2em; font-size: clamp(11px, 1.8vh, 19px); color: #d7d9ee; font-weight: 600; font-variant-numeric: tabular-nums; }
-  #retry { display: none; margin-top: .8em; font: 700 16px Rajdhani, "Segoe UI", sans-serif; letter-spacing: 2px; padding: 8px 20px; border: 0; border-radius: 4px; background: var(--gold); color: #111125; cursor: pointer; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PROTOTYPE Launcher</title>
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="launcher.css">
+  <script src="launcher.js" defer></script>
 </head>
 <body>
-<div id="splash">
-  <div class="season-title"><h1>PROTOTYPE</h1><strong>SAISON 0</strong></div>
-  <div id="progress" role="status">
-    <div id="title">Mise à jour</div>
-    <div class="step"><i aria-hidden="true"></i><span id="status">Recherche de mise à jour</span></div>
-    <div id="bar" class="bar busy"><div id="fill"></div></div>
-    <div id="detail"><span id="done"></span><span id="rate"></span></div>
-    <button id="retry" type="button">RÉESSAYER</button>
-  </div>
-  <div id="ver">Lanceur __VERSION__</div>
-</div>
-<script>
-// Lanceur : recherche de mise à jour (version du lanceur sur le serveur), téléchargement avec progression (Mo, Mo/s) et
-// installation du nouveau lanceur, puis lancement du jeu en ligne (sa page télécharge à son tour les fichiers modifiés).
-const SERVER = "https://game-server-jxzl.onrender.com", VERSION = "__VERSION__";
-const $ = id => document.getElementById(id);
-const step = (t, p) => { $("status").textContent = t; $("bar").classList.toggle("busy", p == null); if (p != null) $("fill").style.width = p + "%"; };
-const mo = b => (b / 1048576).toFixed(1).replace(".", ",") + " Mo";
-const newer = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
-let tries = 0;
-
-/** Télécharge le nouveau lanceur (progression réelle) et le fait installer par le .exe, qui relance le jeu. */
-async function updateLauncher(L) {
-  step(`Téléchargement de la mise à jour ${L.version}`, 0);
-  const r = await fetch(SERVER + L.url + "?v=" + encodeURIComponent(L.version), { cache: "no-store" });
-  if (!r.ok || !r.body) throw new Error("téléchargement refusé");
-  const total = +r.headers.get("Content-Length") || L.size || 1, rd = r.body.getReader(), parts = [], t0 = performance.now();
-  let got = 0, shown = 0;
-  for (;;) {
-    const { done, value } = await rd.read(); if (done) break;
-    parts.push(value); got += value.length;
-    const now = performance.now();
-    if (now - shown > 80) { shown = now; const s = (now - t0) / 1000; $("fill").style.width = Math.min(100, got / total * 100) + "%"; $("done").textContent = `${mo(got)} / ${mo(total)}`; $("rate").textContent = s > .2 ? mo(got / s) + "/s" : ""; }
-  }
-  const exe = new Uint8Array(got); let o = 0; for (const p of parts) { exe.set(p, o); o += p.length; }
-  $("done").textContent = `${mo(got)} / ${mo(got)}`; step("Installation de la mise à jour", 100);
-  await window.__TAURI__.core.invoke("install_update", exe); // le lanceur se remplace puis relance le jeu
-  await new Promise(() => {});
-}
-
-async function check() {
-  $("retry").style.display = "none"; $("title").textContent = "Mise à jour"; step("Recherche de mise à jour", null);
-  let v;
-  try {
-    const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 8000);
-    v = await (await fetch(SERVER + "/version?t=" + Date.now(), { signal: ctrl.signal, cache: "no-store" })).json(); clearTimeout(to);
-  } catch {
-    tries++;
-    $("title").textContent = "Connexion";
-    if (tries < 30) { step(tries < 3 ? "Connexion au serveur" : "Réveil du serveur (jusqu'à 1 minute)", null); setTimeout(check, 3000); }
-    else { step("Serveur injoignable : vérifie ta connexion internet", 0); $("retry").style.display = "block"; tries = 0; }
-    return;
-  }
-  $("ver").textContent = `Lanceur ${VERSION} · jeu ${v.version}`;
-  if (v.launcher && newer(v.launcher.version, VERSION) && window.__TAURI__) {
-    try { return await updateLauncher(v.launcher); }
-    catch (e) { step("Mise à jour du lanceur impossible : " + (e?.message || e), 100); $("done").textContent = $("rate").textContent = ""; await new Promise(r => setTimeout(r, 2500)); }
-  }
-  step("Lancement du jeu", 100);
-  location.replace(SERVER + "/?app=desktop");
-}
-$("retry").onclick = check;
-check();
-</script>
+  <header>
+    <button class="brand" data-tab="home" aria-label="Accueil"><img src="icon.png" alt=""><span>PROTOTYPE<small>LAUNCHER</small></span></button>
+    <nav aria-label="Navigation">
+      <button data-tab="home" aria-current="page"><i data-icon="play"></i>Jeu</button>
+      <button data-tab="install"><i data-icon="boxes"></i>Installation</button>
+      <button data-tab="disks"><i data-icon="disk"></i>Disques</button>
+    </nav>
+    <button class="check" id="check"><i data-icon="refresh"></i><span>Vérifier les mises à jour</span></button>
+  </header>
+  <main>
+    <section id="home" class="pane">
+      <div class="hero">
+        <div class="caption">
+          <div class="season">SAISON 0</div>
+          <h1>PROTOTYPE</h1>
+          <div class="actions">
+            <button id="primary" class="primary" disabled>Chargement…</button>
+            <button data-tab="install" class="secondary"><i data-icon="sliders"></i>Personnaliser</button>
+          </div>
+        </div>
+      </div>
+      <div class="summary">
+        <div><i data-icon="box"></i><div><small>Version du jeu</small><b id="gameVersion">—</b></div></div>
+        <div><i data-icon="disk"></i><div><small id="sizeTitle">Sur le disque</small><b id="gameSize">—</b></div></div>
+        <div><i data-icon="boxes"></i><div><small>Contenus installés</small><b id="gameCount">—</b></div></div>
+        <button id="updates" hidden><i data-icon="down"></i>Mettre le lanceur à jour</button>
+      </div>
+    </section>
+    <section id="install" class="pane inner" hidden>
+      <div class="heading"><h2>Installation</h2><button id="uninstall" class="danger" hidden><i data-icon="trash"></i>Désinstaller le jeu</button></div>
+      <div class="layout">
+        <div id="packs"></div>
+        <aside>
+          <h3>Ton installation</h3>
+          <div class="amount" id="amount">—</div>
+          <div id="bar"><span></span></div>
+          <div id="estimate"></div>
+          <div class="folder">
+            <small>Emplacement</small>
+            <button data-tab="disks"><i data-icon="folder"></i><span id="directory"></span><i data-icon="right"></i></button>
+          </div>
+          <div class="hint"><i data-icon="shield"></i>Ta progression et tes paramètres sont conservés si tu retires un contenu.</div>
+          <button id="apply" class="primary" disabled>Installer</button>
+        </aside>
+      </div>
+    </section>
+    <section id="disks" class="pane inner" hidden>
+      <div class="heading"><h2>Disques</h2>
+        <button id="measure" class="secondary"><i data-icon="speed"></i><span>Tester les débits</span></button></div>
+      <div class="layout">
+        <div>
+          <div id="drives"></div>
+          <p id="explain">Le test de lecture utilise un fichier temporaire de 16 Mo par disque accessible.</p>
+        </div>
+        <aside>
+          <h3>Dossier du jeu</h3>
+          <label for="path">Installer PROTOTYPE dans</label>
+          <input id="path" type="text" spellcheck="false" autocomplete="off" placeholder="D:\Jeux">
+          <button id="browse" class="secondary"><i data-icon="folder"></i>Parcourir…</button>
+          <div class="folder"><small>Chemin final</small><div id="destination"></div></div>
+          <div class="hint" id="moveHint"></div>
+          <button id="usePath" class="primary">Valider le dossier<i data-icon="right"></i></button>
+        </aside>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div id="status" role="status" aria-live="polite">Ouverture du lanceur…</div>
+    <div id="progress" hidden><span></span></div>
+    <span>Launcher v<span id="version">__VERSION__</span></span>
+  </footer>
+  <dialog id="confirm"><h3 id="question"></h3><p id="detail"></p><form method="dialog">
+    <button class="secondary" value="cancel" autofocus>Annuler</button><button class="primary" id="confirmAction" value="yes">Retirer</button>
+  </form></dialog>
 </body>
 </html>

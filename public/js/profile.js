@@ -41,7 +41,7 @@ let spClient = "", spTimer = null, spState = "off", spErr = "";
 /** État lisible de la connexion Spotify (affiché dans le profil). */
 export const spotifyStatus = () => ({ state: spState, err: spErr });
 export async function initSpotify(onNowPlaying) {
-  try { spClient = (await (await fetch("config")).json()).spotify || ""; } catch { spClient = ""; }
+  try { spClient = (await (await fetch("/config")).json()).spotify || ""; } catch { spClient = ""; }
   if (!spClient) return false;
   const q = new URLSearchParams(location.search), code = q.get("code");
   if (code && sessionStorage.getItem("sp_verifier")) { // retour de la page de connexion Spotify

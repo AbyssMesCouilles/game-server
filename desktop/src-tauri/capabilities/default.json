@@ -18,7 +18,9 @@
     "allow-restart-app",
     "allow-quit-app",
     "allow-cpu-info",
-    "allow-gpu-info"
+    "allow-gpu-info",
+    "allow-stage-content",
+    "allow-return-launcher"
   ],
   "remote": {
     "urls": [

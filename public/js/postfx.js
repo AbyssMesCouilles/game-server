@@ -7,7 +7,7 @@
 // Avant : GTAO de three.js redessinait toute la scène pour ses normales et parcourait chaque objet à chaque image
 // (pics de 12 à 23 ms sous la pluie) ; ici le coût ne dépend plus que du nombre de pixels.
 import * as THREE from "three";
-import { drawWebGPU } from "./renderPath.js";
+import { basicRender } from "./basicRender.js";
 import { aa } from "./aa.js";
 import { compactOn } from "./settings.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
@@ -329,22 +329,7 @@ const cam = { proj: { value: new THREE.Matrix4() }, projInv: { value: new THREE.
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _size = new THREE.Vector2();
 
 export const postfx = {
-  draw(renderer, scene, camera) {
-    if (drawWebGPU(renderer, scene, camera, this)) return;
-    if (aa.on && !renderer.getRenderTarget()) { // anticrénelage par passe : scène à part, puis copie à l'écran
-      const info = renderer.info, reset = info.autoReset; info.reset(); info.autoReset = false;
-      renderer.getDrawingBufferSize(_size); const out = aa.target(_size.x, _size.y);
-      renderer.pointScale = aa.scale;
-      try {
-        if (this.active) this.render(scene, camera, renderer, out);
-        else { renderer.setRenderTarget(out); renderer.render(scene, camera); }
-        renderer.pointScale = 1; aa.finish();
-      } finally { renderer.pointScale = 1; renderer.setRenderTarget(null); info.autoReset = reset; }
-      return;
-    }
-    if (this.active) this.render(scene, camera);
-    else renderer.render(scene, camera);
-  },
+  ...basicRender,
   active: false, saturation: 1, key: "", cfg: null, t: null, m: null, quad: null, comps: new Map(), noise: null, w: 0, h: 0, clock: 0,
   /** Réglages (settings.fx…), taille et antialiasing : les cibles et shaders ne sont recréés que si besoin. */
   options(s, mode) {
@@ -465,12 +450,6 @@ export const postfx = {
   /** Cible où la scène est dessinée (les shaders de la scène se compilent pour elle) : l'image HDR des effets, ou l'écran. */
   target() { return this.active && this.t ? this.t.scene : null; },
   /** Compile en parallèle les shaders de la scène pour la bonne cible (sans attendre). */
-  compileAsync(renderer, scene, camera, targetScene) {
-    if (!renderer.compileAsync) { renderer.compile(scene, camera, targetScene); return Promise.resolve(); }
-    const old = renderer.getRenderTarget(); let job;
-    try { renderer.setRenderTarget(this.target()); job = renderer.compileAsync(scene, camera, targetScene); } finally { renderer.setRenderTarget(old); }
-    return job.catch(() => {});
-  },
   pass(renderer, material, target) { this.quad.material = material; renderer.setRenderTarget(target); this.quad.render(renderer); },
   /** Dessine la scène avec les effets (à la place de renderer.render). La scène peut décrire son soleil et sa pluie
    *  (scene.userData.fx = { sun, wet, roof, roofHalf, roofSize, rays }). */

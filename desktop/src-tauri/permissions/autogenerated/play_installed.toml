@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-play-installed"
+description = "Enables the play_installed command without any pre-configured scope."
+commands.allow = ["play_installed"]
+
+[[permission]]
+identifier = "deny-play-installed"
+description = "Denies the play_installed command without any pre-configured scope."
+commands.deny = ["play_installed"]

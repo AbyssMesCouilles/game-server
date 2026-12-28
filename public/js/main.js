@@ -554,7 +554,7 @@ window.addEventListener("keydown", e => {
   lastLetter = now;
   const k = e.key.toLowerCase();
   sequence = "debug".startsWith(sequence + k) ? sequence + k : k === "d" ? k : "";
-  if (sequence !== "debug") return;
+  if (sequence !== "debug" || globalThis.prototypeContent) return;
   sequence = ""; e.preventDefault(); e.stopImmediatePropagation();
   const controller = film = new AbortController();
   stopLobbyPreview(); audio.init(); audio.stopMusic();
@@ -811,6 +811,7 @@ $("modeBtn").onclick = () => { audio.play("open"); document.querySelectorAll(".m
 $("modesClose").onclick = () => { audio.play("close"); show("modesModal", false); };
 document.querySelectorAll(".mode-big").forEach(b => b.onclick = () => {
   if (b.disabled) return;
+  if (globalThis.prototypeContent?.missing(b.dataset.mode)) return;
   if (b.dataset.mode === "morne") { audio.play("error"); b.classList.remove("nope"); void b.offsetWidth; b.classList.add("nope"); toast("Morne Story arrive en 2027. Encore un peu de patience…", "info", { timeout: 2600 }); return; }
   audio.play("click"); show("modesModal", false);
   if (b.dataset.mode === "decharge") { openDch(); return; } // le menu Décharge : niveaux, infini, classement
@@ -830,6 +831,7 @@ const fxn = n => (n || 0).toLocaleString("fr-FR");
 const ZICON = { dog: "🐕", giant: "🗿", burner: "🔥", spitter: "🤮", bloater: "💣", armored: "🛡️", screamer: "📢", burrower: "⛏️", mother: "👹", crows: "🐦" };
 const dchKey = () => dchKind==="city"?"city":dchKind==="ultimate" ? (ultimateCity?"ultimateCity":"ultimate") : dchKind === "xinf" ? "xinf" : dchKind === "inf" ? "inf" : dchKind === "mut" ? "m" + (dchMut()?.wk ?? 0) : dchKind === "extra" ? "x" + (dchPick || 1) : String(dchPick || 1);
 function openDch() {
+  if (globalThis.prototypeContent?.missing("decharge")) return;
   const me = dchMe(), done = me.done | 0, my = Math.min(DCH.NLEVELS, done + 1);
   dchKind = dchSel?.ultimate ? "ultimate" : dchSel?.city ? "city" : dchSel?.inf ? (dchSel.extra ? "xinf" : "inf") : dchSel?.mut ? "mut" : dchSel?.extra ? "extra" : "lvl";
   if(dchSel?.ultimate){
@@ -980,12 +982,14 @@ window.__specToggle = on => net.social?.send("party:spectate", on);
 $("voteCancel").onclick = () => { audio.play("back"); net.social?.send("vote:cancel"); };
 // JOUER : on se déclare « prêt » ; quand tout le salon l'est, le serveur demande au chef de lancer (launchParty)
 $("playBtn").onclick = () => {
+  if (globalThis.prototypeContent?.missing(selectedMode)) return;
   if (!party) return;
   if (party.roomId) { audio.play("play"); joinGame(party.roomId); return; } // partie déjà en cours : on la rejoint
   const meReady = party.members.find(m => m.id === net.me?.id)?.ready;
   audio.play(meReady ? "back" : "play"); net.social?.send("party:ready", !meReady);
 };
 async function launchParty() {
+  if (globalThis.prototypeContent?.missing(selectedMode)) return;
   if (!party) return;
   if (selectedMode === "decharge") { // Décharge : le serveur vérifie les niveaux débloqués, puis le chef crée la partie
     if (party.leader !== net.me?.id) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else { audio.play("error"); toast("Le chef du salon lance la partie.", "info"); } return; }
@@ -2090,6 +2094,12 @@ function hideGameLoading() {
 async function enterGame(room) {
   // la carte est connue dès le premier état reçu du serveur
   if (!room.state?.map) await new Promise(res => { let done = false; const ok = () => { if (!done) { done = true; res(); } }; room.onStateChange.once?.(ok); room.onStateChange(ok); setTimeout(ok, 4000); });
+  if (globalThis.prototypeContent?.missing(room.state?.mode, room.state?.format)) {
+    if (net.game === room) await net.leaveGame();
+    loading(false); show("gameLoading", false);
+    if (state !== "lobby") enterLobby();
+    return;
+  }
   showGameLoading(room.state?.map || "conteneur", room.state?.variant || ""); glProgress(0.25);
   clearTimeout(worldTimer); performance.mark("g:state"); try { await waitTex(); const M = await loadMapData(room.state?.map || "conteneur", room.state?.variant || null); await loadWorldCache(M); } catch (e) { console.error(e); } performance.mark("g:mapdata");
   if (net.game !== room) return; // quitté entre-temps
@@ -2182,7 +2192,7 @@ const MAP_ART = { conteneur: ["📦", "#2f5f8a", "#1a2a3a"], forest: ["🌲", "#
   farm: ["🐴", "#6a8a3a", "#1e2a14"], harbor: ["⚓", "#2a6a8a", "#0e1e2a"], construction: ["🏗️", "#c8a03a", "#2a2010"],
   lune: ["🌕", "#5a5f72", "#0e1018"], train: ["🚂", "#8a5a2a", "#22160c"], plateforme: ["🛢️", "#9a4a1a", "#1c120c"] };
 let mapList = [{ id: "conteneur", name: "Conteneur", desc: "" }];
-fetch("maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) { const order = ["conteneur", "forest", "mall", "city", "village", "nuclear", "airport", "nightparking", "war", "postapo", "cemetery", "farm", "plage", "casino", "funfair", "market", "tokyo", "nordik", "harbor", "construction", "lune", "train", "plateforme"]; mapList = l.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); renderPgOptions(); } }).catch(() => {});
+fetch("/maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) { const order = ["conteneur", "forest", "mall", "city", "village", "nuclear", "airport", "nightparking", "war", "postapo", "cemetery", "farm", "plage", "casino", "funfair", "market", "tokyo", "nordik", "harbor", "construction", "lune", "train", "plateforme"]; mapList = l.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); renderPgOptions(); } }).catch(() => {});
 const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);
 // Aperçu de la carte choisie (dessin vu du dessus, teinté selon l'ambiance)
 let previewKey = "";

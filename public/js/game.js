@@ -1,3 +1,6 @@
+import { updateLava } from "./pc/temporary.js";
+import { danceLabel } from "./pc/dance.js";
+import { escalationLabel } from "./pc/escalade.js";
 import { buildSunFlare } from "./sunflare.js";
 import { Street } from "./street.js";
 // Partie Playground : joueur local (déplacements, sprint, endurance, accroupi, escalade, visée),
@@ -1328,30 +1331,12 @@ export class PlaygroundGame {
     clearInterval(this.endTick); let left = secs; this.endTick = setInterval(() => { left--; const b = el.querySelector(".ec-left"); if (b) b.textContent = Math.max(0, left); if (left <= 0) clearInterval(this.endTick); }, 1000);
     clearTimeout(this.endT); this.endT = setTimeout(() => { el.classList.add("hidden"); this.onMatchEnd?.(); }, secs * 1000);
   }
-  /** Lave : surface qui monte, lueur, braises. */
-  updateLava(dt) {
-    const st = this.room.state; if (st.mode !== "lava") return;
-    if (!this.lavaMesh) {
-      const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");
-      g.fillStyle = "#c81e0a"; g.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 140; i++) { const x = Math.random() * 256, y = Math.random() * 256, r = 6 + Math.random() * 26, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, Math.random() < 0.5 ? "rgba(255,220,90,0.95)" : "rgba(255,140,30,0.9)"); gr.addColorStop(1, "rgba(200,30,10,0)"); g.fillStyle = gr; for (const [dx, dy] of [[0, 0], [256, 0], [-256, 0], [0, 256], [0, -256]]) { g.save(); g.translate(dx, dy); g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); } }
-      for (let i = 0; i < 40; i++) { g.strokeStyle = "rgba(60,8,4,0.55)"; g.lineWidth = 2 + Math.random() * 3; g.beginPath(); let x = Math.random() * 256, y = Math.random() * 256; g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (Math.random() - 0.5) * 40; y += (Math.random() - 0.5) * 40; g.lineTo(x, y); } g.stroke(); } // croûtes sombres
-      const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; const half = (this.world?.map?.half || 60) + 30; tex.repeat.set(half / 6, half / 6);
-      this.lavaMesh = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, half * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, color: 0xffffff }));
-      this.lavaMesh.renderOrder = -1; this.scene.add(this.lavaMesh); this.lavaY = st.lava;
-    }
-    this.lavaY += (st.lava - this.lavaY) * Math.min(1, dt * 2); const m = this.lavaMesh, t = performance.now() / 1000;
-    const lb = MX.LAVA.base?.[st.map] || 0; m.position.y = this.lavaY; m.visible = this.lavaY > lb - 0.29; m.material.map.offset.set(t * 0.012, t * 0.008); m.material.color.setScalar(0.85 + 0.15 * Math.sin(t * 1.3));
-    this.emberT = (this.emberT || 0) - dt;
-    if (m.visible && this.emberT <= 0) { this.emberT = 0.08; const a = Math.random() * Math.PI * 2, r = 3 + Math.random() * 14; this.fx.sparks(new THREE.Vector3(this.pos.x + Math.cos(a) * r, this.lavaY + 0.1, this.pos.z + Math.sin(a) * r), 2, 0xffa040, 2.5); }
-    if (!this.dead && this.pos.y < this.lavaY + 0.4 && m.visible) { this.lavaSnd = (this.lavaSnd || 0) - dt; if (this.lavaSnd <= 0) { this.lavaSnd = 0.6; audio.play("burn", { vol: 0.35 }); } }
-  }
   updateModeHud(dt = 1 / 60) {
     const st = this.room.state, comp = st.mode !== "playground", d = this.dom, dch = st.mode === "decharge";
     d.modeHud.classList.toggle("hidden", !comp || dch); if (!comp) return;
     if (MX.FFA.has(st.mode)) { // chacun pour soi
       const me = st.players.get(this.sid); let txt;
-      if (st.mode === "escalade") { let lead = null, n = 0; st.players.forEach(p => { if (p.spec) return; n++; if (!lead || p.gg > lead.gg) lead = p; }); const tie = lead && me && lead !== me && lead.gg === me.gg; txt = `${me ? me.gg + 1 : 1}|/${MX.GG.length}|${st.format === "dance" ? "VALSE · "+Math.max(0,Math.ceil(((this.swapDue||0)-performance.now())/1000))+" s" : st.format === "reverse" ? "INVERSÉE" : "ESCALADE"} · ${S.def(me?.weapon || "fists")?.name || ""}${n < 2 ? " · en attente d'adversaires" : lead === me || tie ? " · TU MÈNES" : lead ? ` · meneur : ${lead.name} (${lead.gg + 1})` : ""}`; }
+      if (st.mode === "escalade") { let lead = null, n = 0; st.players.forEach(p => { if (p.spec) return; n++; if (!lead || p.gg > lead.gg) lead = p; }); const tie = lead && me && lead !== me && lead.gg === me.gg; txt = `${me ? me.gg + 1 : 1}|/${MX.GG.length}|${st.format === "dance" ? danceLabel(this.swapDue) : escalationLabel(st.format,me?.gg)} · ${S.def(me?.weapon || "fists")?.name || ""}${n < 2 ? " · en attente d'adversaires" : lead === me || tie ? " · TU MÈNES" : lead ? ` · meneur : ${lead.name} (${lead.gg + 1})` : ""}`; }
       else { let alive = 0; st.players.forEach(p => { if (!p.spec && !p.dead) alive++; }); txt = `🌋||${st.lava > (MX.LAVA.base?.[st.map] || 0) - 0.29 ? `LAVE ${Math.max(0, st.lava).toFixed(1).replace(".", ",")} m` : "LA LAVE VA MONTER"} · ${alive} survivant${alive > 1 ? "s" : ""}`; }
       if (d.modeHud._t !== txt) { d.modeHud._t = txt; d.modeHud.classList.add("ffa"); const [a, b, mid] = txt.split("|"); d.mhA.textContent = a; d.mhB.textContent = b; d.mhMid.textContent = mid; }
       this.deadT = this.dead ? (this.deadT || 0) + dt : 0;
@@ -1561,7 +1546,7 @@ export class PlaygroundGame {
     for (const r of this.remotes.values()) if (r.jetT > 0) { r.jetT -= dt; if (r.char.root.visible && emitParticles) this.fx.jetFlame(r.char.backWorld?.() || r.char.root.position.clone().setY(r.char.root.position.y + 1.2), r.state?.trail); }
     if (!this.mantle && this.me.mantleInfo) this.me.mantleInfo = null;
     const B = this.room.state.bounds; if (B) { this.pos.x = clamp(this.pos.x, -B + 0.4, B - 0.4); this.pos.z = clamp(this.pos.z, -B + 0.4, B - 0.4); this.ensureBarrier(B); }
-    this.updateModeHud(dt); this.updateLava(dt); this.updateAcoustics(dt); this.updateCaster(dt);
+    this.updateModeHud(dt); if (this.room.state.mode === "lava") updateLava.call(this,dt); this.updateAcoustics(dt); this.updateCaster(dt);
     this.updateJetHud();
     if(this.bartender){
       const b=this.bartender;

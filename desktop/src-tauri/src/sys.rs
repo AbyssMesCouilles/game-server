@@ -131,3 +131,20 @@ pub fn vram_used() -> Option<(u64, u64)> {
 }
 #[cfg(not(windows))]
 pub fn vram_used() -> Option<(u64, u64)> { None }
+
+/// Le précédent exécutable ne prend pas le verrou de bibliothèque.
+pub fn other_game()->bool{
+    use windows_sys::Win32::{Foundation::{CloseHandle,INVALID_HANDLE_VALUE},System::Diagnostics::ToolHelp::*};
+    unsafe{
+        let snap=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
+        if snap==INVALID_HANDLE_VALUE{return true}
+        let mut e:PROCESSENTRY32W=std::mem::zeroed();e.dwSize=std::mem::size_of_val(&e) as u32;
+        let mut ok=Process32FirstW(snap,&mut e);
+        while ok!=0{
+            let name=String::from_utf16_lossy(&e.szExeFile[..e.szExeFile.iter().position(|n|*n==0).unwrap_or(e.szExeFile.len())]);
+            if e.th32ProcessID!=std::process::id() && name.eq_ignore_ascii_case("PROTOTYPE.exe"){CloseHandle(snap);return true}
+            ok=Process32NextW(snap,&mut e);
+        }
+        CloseHandle(snap);false
+    }
+}

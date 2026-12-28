@@ -2127,11 +2127,15 @@ dependencies = [
 
 [[package]]
 name = "prototype"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
+ "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
+ "webview2-com",
+ "windows",
  "windows-sys 0.59.0",
 ]
 

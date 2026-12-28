@@ -9,6 +9,7 @@ const { PlaygroundRoom } = require("./rooms/PlaygroundRoom");
 const PORT = Number(process.env.PORT) || 2567;
 const ROOT = path.join(__dirname, "..");
 const app = express();
+require("./pc-download").mount(app);
 
 app.get("/health", (_req, res) => { res.set({ "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }); res.send("ok"); }); // aussi le « ping » du choix de serveur
 // ---------- Serveurs de jeu (Paramètres > Serveur) ----------
@@ -71,7 +72,7 @@ process.on("message", m => {
 // Version du jeu (le lanceur PC l'affiche ; les serveurs maison suivent le même commit que le serveur principal)
 const fsys = require("fs");
 const VERSION = (process.env.RENDER_GIT_COMMIT || "").slice(0, 7) || (() => { try { return fsys.statSync(path.join(ROOT, "public/build/app.js")).mtime.toISOString().slice(0, 16); } catch { return "dev"; } })();
-// dernier lanceur PC (public/download, écrit par tools/build-desktop.js --build) : les anciens se mettent à jour seuls
+// Canal du lanceur historique. Le lanceur modulaire a son propre catalogue dans /pc.
 const LAUNCHER = (() => { try { return JSON.parse(fsys.readFileSync(path.join(ROOT, "public/download/launcher.json"), "utf8")); } catch { return null; } })();
 app.get("/version", (_req, res) => { res.set({ "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }); res.json({ version: VERSION, commit: process.env.RENDER_GIT_COMMIT || "", launcher: LAUNCHER }); });
 app.use("/download", (_req, res, next) => { res.set({ "Access-Control-Allow-Origin": "*", "Cache-Control": "no-cache" }); next(); });

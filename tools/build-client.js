@@ -34,19 +34,21 @@ esbuild.build({
   plugins: [gpuPatches],
   entryPoints: [path.join(ROOT, "public/js/webgpu.js")], outfile: path.join(ROOT, gpuBundle),
   bundle: true, minify: true, format: "esm", platform: "browser", target: "es2020", legalComments: "none",
-}).then(() => esbuild.build({
-  define: {
+}).then(async () => {
+  const define = {
     __WEBGPU_URL__: JSON.stringify("/build/webgpu.js?v=" + digest([gpuBundle])),
     __PREVIEWS__: JSON.stringify(Object.fromEntries(Object.entries(versions).filter(([key]) => key.startsWith("/img/preview/")))),
     __PORTRAITS__: JSON.stringify(digest(portrait)),
     __LOADING_ART__: JSON.stringify(digest(art)),
     __WORLD_ART__: JSON.stringify(digest(["public/js/world.js"])),
-  },
+  };
+  await require("./build-pc")(define);
+  return esbuild.build({define,
   entryPoints: [path.join(ROOT, "public/js/main.js")],
   outfile: path.join(ROOT, "public/build/app.js"),
   bundle: true, minify: true, format: "esm", platform: "browser", target: "es2020",
   legalComments: "none", logLevel: "warning", plugins: [threePatches],
-})).then(() => {
+}); }).then(() => {
   // liste des fichiers du jeu (empreinte, taille) : la version PC télécharge les fichiers modifiés au démarrage (progression)
   const app = fs.readFileSync(path.join(ROOT, "public/build/app.js")), assets = {};
   for (const [p, h] of Object.entries(versions)) assets[p] = [h, fs.statSync(path.join(ROOT, "public", p)).size];

@@ -101,7 +101,7 @@ export function aaRatios(v, width, height, dpr) {
   if (!v.perfMode) return { out: base, scene: FSR_SCALE[level] };
   const out = Math.min(dpr, 1); return { out, scene: Math.min(base, out * FSR_SCALE[level]) / out }; // jamais plus lourd que sans FSR côté 3D
 }
-export const advanced = v => !v.perfMode && !!v.fxOn;
+export const advanced = v => !v.perfMode && !!v.fxOn && !globalThis.prototypeContent?.absent("effects");
 /** HDR compact (deux fois moins de mémoire) : choix du joueur, sinon automatique sauf en qualité Ultra. */
 export const compactOn = v => v.fxCompact ?? v.quality !== "ultra";
 export const postActive = v => advanced(v) && (v.fxFlare !== false || v.fxRays !== false ||

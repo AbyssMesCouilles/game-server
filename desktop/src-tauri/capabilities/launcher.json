@@ -1,11 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "launcher",
-  "description": "Mise à jour du lanceur : seulement depuis la page intégrée au .exe (jamais depuis une page en ligne)",
+  "description": "Gestion de l’installation accessible depuis le lanceur intégré",
   "windows": [
     "main"
   ],
   "permissions": [
-    "allow-install-update"
+    "allow-library",
+    "allow-play-installed",
+    "allow-drive-list",
+    "allow-choose-folder"
   ]
 }

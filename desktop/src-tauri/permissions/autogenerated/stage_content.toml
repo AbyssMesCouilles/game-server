@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-stage-content"
+description = "Enables the stage_content command without any pre-configured scope."
+commands.allow = ["stage_content"]
+
+[[permission]]
+identifier = "deny-stage-content"
+description = "Denies the stage_content command without any pre-configured scope."
+commands.deny = ["stage_content"]

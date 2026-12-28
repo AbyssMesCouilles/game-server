@@ -13,7 +13,7 @@ export function preview(id, ext) {
     let blob = await cacheGet("img", key).catch(() => null);
     const cached = blob instanceof Blob;
     if (!cached) {
-      const res = await fetch(path + "?asset=" + files[path]);
+      const res = await fetch(path.slice(1) + "?asset=" + files[path]);
       if (!res.ok) throw Error(path);
       blob = await res.blob();
     }
