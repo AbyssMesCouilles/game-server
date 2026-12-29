@@ -116,12 +116,12 @@ test("boutique : une nouveauté chaque jour de la saison, jamais en dehors, sans
   assert(!shop.rotation(S1.start - 1).some(i => i.season)); assert(!shop.rotation(S1.end).some(i => i.season)); assert(!shop.bundles(S1.end).some(b => b.season));
   assert(!shop.bundles(S1.start - 1).some(b => b.season));
   for (let now = S1.start; now < S1.end; now += DAY) {
-    const L = shop.rotation(now), mine = L.filter(i => i.season); assert.equal(mine.length, 4); assert.equal(mine.filter(i => i.type === "skin").length, 1);
+    const L = shop.rotation(now), mine = L.filter(i => i.season && !i.wave); assert.equal(mine.length, 4); assert.equal(mine.filter(i => i.type === "skin").length, 1);
     assert.equal(base(now).length, 19); assert.equal(new Set(mine.map(i => i.id)).size, 4);
     for (const i of mine) { vus.add(i.id); assert(i.ends > now && i.ends <= S1.end); assert.equal(i.debut, now < S1.start + 14 * DAY); }
     const lot = shop.bundles(now).find(b => b.id === "b_s1"); assert.equal(lot.items.length, 5); assert.equal(lot.ends, S1.end);
   }
-  assert.equal(vus.size, SHOP.items.filter(i => i.season === 1).length);
+  assert.equal(vus.size, SHOP.items.filter(i => i.season === 1 && !i.wave).length);
   const now = S1.start + DAY, a = compte({ coins: 5000 }), ami = compte(); prog.ensure(a); prog.ensure(ami); a.friends.add(ami.id);
   assert.equal(shop.buyBundle(a, "b_s1", now).n, 5); assert(a.unlocked.poses.includes("s1_daydream")); assert(a.coins < 5000);
   let jour = now; while (!shop.rotation(jour).some(i => i.id === "s1_breeze")) jour += DAY;
@@ -131,7 +131,7 @@ test("boutique : une nouveauté chaque jour de la saison, jamais en dehors, sans
 
 test("quêtes de saison : ajoutées sans rebattre les tirages, jamais sur un mode fermé", t => {
   const ouvert = require("../shared/minuit").OPEN;
-  for (let wk = 0; wk < 30; wk++) { const base = weekly.questsOf(wk), S = weekly.questsOf(wk, 1); assert.deepEqual(S.slice(0, 8), base); assert.equal(S.length, 10); assert.equal(new Set(S.map(q => q.stat)).size, 10); }
+  for (let wk = 0; wk < 30; wk++) { const base = weekly.questsOf(wk), S = weekly.questsOf(wk, 1); assert.deepEqual(S.slice(0, 8), base); assert.equal(S.length, 11); assert.equal(new Set(S.map(q => q.stat)).size, 11); }
   for (let d = 20800; d < 20900; d++) {
     const q = daily.questsOf(d, 1); assert.deepEqual(q.map(x => x.tier), ["easy", "medium", "hard"]); assert.equal(q.filter(x => x.id.startsWith("d_s1_")).length, 1); assert.equal(new Set(q.map(x => x.stat)).size, 3);
     assert(!daily.questsOf(d).some(x => x.id.startsWith("d_s1_"))); if (!ouvert) assert(!q.some(x => x.mode === "minuit"));
@@ -146,7 +146,7 @@ test("quêtes de saison : ajoutées sans rebattre les tirages, jamais sur un mod
   a.weekly = { wk, base: Object.fromEntries(w.map(q => [q.id, 0])), done: [w[0].id], perfect: false };
   const dv = prog.dailyView(a), wv = prog.weeklyView(a);
   assert.deepEqual(dv.quests.map(q => q.id), ids); assert.equal(dv.rr, 1); assert(dv.quests[0].done);
-  assert.deepEqual(wv.quests.slice(0, 8).map(q => q.id), w.map(q => q.id)); assert(wv.quests[0].done); assert.equal(wv.quests.length, 10);
+  assert.deepEqual(wv.quests.slice(0, 8).map(q => q.id), w.map(q => q.id)); assert(wv.quests[0].done); assert.equal(wv.quests.length, 11);
 });
 
 test("Minuit Bis et cartes du ciel : statistiques, quêtes et succès", t => {

@@ -50,6 +50,9 @@ addS1("roseraie_k", "mapKills.roseraie", "Taille des rosiers", n => `Fais ${pl(n
 addS1("cascades", "mapGames.cascades", "Bain de nuages", n => `Joue ${pl(n, "partie")} sur la carte Cascades célestes.`, [1, 2, 0]);
 addS1("silence", "bisSilent", "Sans un bruit", n => `Réussis ${pl(n, "casse")} sans déclencher d'alarme.`, [0, 1, 3], "minuit");
 addS1("cascades_k", "mapKills.cascades", "Grandes eaux", n => `Fais ${pl(n, "élimination")} sur la carte Cascades célestes.`, [2, 5, 10]);
+addS1("braquage", "heistWins", "Coup du jour", n => `Réussis ${pl(n, "braquage")}.`, [1, 2, 3]);
+addS1("crosse", "heistKo", "Marchand de sable", n => `Assomme ${pl(n, "garde")} d'un coup de crosse en Braquage.`, [2, 5, 10]);
+addS1("fantome", "heistGhost", "Personne n'a rien vu", n => `Réussis ${pl(n, "braquage")} sans éveiller de soupçon.`, [0, 0, 1]);
 
 // mélange fixe (même ordre sur tous les serveurs)
 function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }

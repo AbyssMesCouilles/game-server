@@ -76,3 +76,15 @@ test("Atouts : brouilleur une seule fois, poches (trois objets et un réveil), r
 test("Arrivée après la fin et spectateur : l'écran de fin est envoyé", () => {
   const S = salle("banque").go(), h = S.h; h.stats.valeur = 1000; h.end(true); const recus = []; h.sync({ sessionId: "visiteur", send: (k, m) => recus.push([k, m]) }); const f = recus.find(m => m[0] === "h:fini"); assert.ok(f && f[1].spec && f[1].win); S.fin();
 });
+test("Corps aperçu de loin : le garde vient voir d'abord ; tué ou corps rangé à temps, rien ne se passe", () => {
+  for (const cas of ["rien", "tue", "range"]) {
+    const S = salle("banque").go(), h = vide(S.h), [a, b, c] = h.guards; h.libre = () => true; for (const g of h.guards) if (g !== a && g !== b && g !== c) g.out = "x"; const p = S.M.data.heist.entrees[0].p;
+    Object.assign(a, { x: p[0], y: p[1], z: p[2] }); h.down(a, "crosse", "j0", S.t); Object.assign(b, { x: p[0], y: p[1], z: p[2] - 9, ry: 0, anim: "garde" }); S.joueur.p.x += 400;
+    S.avance(1.6); assert.ok(b.trouve, "il l'a remarqué"); assert.equal(b.st === "alerte", false, "pas encore sûr"); assert.equal(h.stats.corps, 0);
+    if (cas === "tue") { h.down(b, "tete", "j0", S.t); assert.equal(a.body.vu, false); } if (cas === "range") { a.body.hidden = a.hidden = true; }
+    S.avance(14); assert.equal(h.phase, cas === "rien" ? "perdu" : "live", cas); if (cas === "range") assert.equal(b.trouve, null); S.fin();
+  }
+});
+test("Taille de l'équipe : seul, les gardes laissent un peu plus de temps qu'à quatre", () => {
+  const T = [1, 2, 3, 4].map(n => H.equipe(H.params(1), n)); for (let k = 1; k < 4; k++) assert.ok(T[k].degaine < T[k - 1].degaine && T[k].temoin < T[k - 1].temoin); assert.ok(T[0].reserve > T[3].reserve);
+});

@@ -7,7 +7,7 @@ const TIERS = {
   or: { name: "Or", pts: 50, xp: 600, col: "#ffc94a" },
   platine: { name: "Platine", pts: 100, xp: 1200, col: "#8fe6ff" },
 };
-const CATS = { combat: ["Combat", "🎯"], armes: ["Armes", "🔫"], dch: ["Décharge", "🧟"], modes: ["Modes", "🏁"], minuit: ["Minuit Bis", "🕛"], explo: ["Exploration", "🧭"], style: ["Collection", "👕"], social: ["Social", "🤝"] };
+const CATS = { combat: ["Combat", "🎯"], armes: ["Armes", "🔫"], dch: ["Décharge", "🧟"], modes: ["Modes", "🏁"], minuit: ["Minuit Bis", "🕛"], braquage: ["Braquage", "💼"], explo: ["Exploration", "🧭"], style: ["Collection", "👕"], social: ["Social", "🤝"] };
 const A = (id, cat, tier, icon, name, desc, stat, n, extra = {}) => ({ id, cat, tier, icon, name, desc, stat, n, ...extra });
 const LIST = [
   // ---- Combat ----
@@ -78,6 +78,19 @@ const LIST = [
   A("a_bis_loot", "minuit", "argent", "🔹", "Collection privée", "Ramasse 60 éclats dans Minuit Bis.", "bisShards", 60),
   A("a_bis_clean", "minuit", "or", "🤫", "Passé inaperçu", "Réussis 20 casses sans déclencher d'alarme.", "bisSilent", 20),
   A("a_bis_day", "minuit", "argent", "🗝️", "Habitué du musée", "Réussis le casse du jour 10 jours différents.", "bisDaily", 10),
+  // ---- Braquage ----
+  A("a_br1", "braquage", "bronze", "💼", "Premier gros coup", "Réussis ton premier braquage.", "heistWins", 1),
+  A("a_br2", "braquage", "argent", "🚐", "Équipe rodée", "Réussis 15 braquages.", "heistWins", 15),
+  A("a_br3", "braquage", "or", "🎩", "Cerveau de la bande", "Réussis 60 braquages.", "heistWins", 60),
+  A("a_br_ko", "braquage", "bronze", "🔨", "Bonne nuit", "Assomme 50 gardes d'un coup de crosse.", "heistKo", 50),
+  A("a_br_ghost", "braquage", "argent", "👻", "Courant d'air", "Réussis un braquage sans éveiller un seul soupçon.", "heistGhost", 1),
+  A("a_br_clean", "braquage", "or", "🧤", "Mains propres", "Réussis 3 braquages sans toucher un seul garde.", "heistClean", 3),
+  A("a_br_perf", "braquage", "or", "🌟", "Travail d'orfèvre", "Réussis 10 contrats avec 3 étoiles.", "heistPerfect", 10),
+  A("a_br_loot", "braquage", "or", "💰", "Retraite dorée", "Rapporte 50 millions d'euros de primes.", "heistLoot", 50000000),
+  A("a_br_lieux", "braquage", "or", "🗺️", "Tournée des grands-ducs", "Réussis un contrat dans chaque lieu.", "heistLieux", require("./heist-lieux.json").length),
+  A("a_br_stars", "braquage", "platine", "✨", "Ciel étoilé", "Gagne 60 étoiles de contrat.", "heistStars", 60),
+  A("a_br_inf1", "braquage", "argent", "♾️", "Sur la lancée", "Réussis l'étage 5 de la tournée infinie.", "heistBest", 5),
+  A("a_br_inf2", "braquage", "platine", "🏙️", "Insaisissables", "Réussis l'étage 12 de la tournée infinie.", "heistBest", 12),
   // ---- Exploration ----
   A("a_maps", "explo", "argent", "🗺️", "Globe-trotteur", "Joue sur 12 cartes différentes.", "mapsCount", 12),
   A("a_mapch1", "explo", "argent", "🥇", "Cartographe", "Termine 3 défis de carte en or.", "mapGold", 3),

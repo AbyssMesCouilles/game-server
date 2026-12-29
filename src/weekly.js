@@ -77,6 +77,14 @@ addS1("silence", "bisSilent", "Semelles de feutre", n => `Réussis ${pl(n, "cass
 addS1("dragees", "killsW.s1_dragees", "Pluie de dragées", n => `Fais ${pl(n, "élimination")} avec le Lance-dragées.`, [2, 4]);
 addS1("bulles", "killsW.s1_bulles", "Tout en bulles", n => `Fais ${pl(n, "élimination")} avec le Canon à bulles.`, [1, 3]);
 addS1("mk_aeropostale", "mapKills.aeropostale", "Pli urgent", n => `Fais ${pl(n, "élimination")} sur la carte ${SKY.aeropostale}.`, [0, 12]);
+// Contrat de la semaine du Braquage : une quête de plus, dans un catalogue à part pour ne rien décaler au reste.
+const braquage = [
+  { key: "coups", stat: "heistWins", name: "Agenda chargé", desc: "Réussis 5 braquages.", n: 5 },
+  { key: "crosse", stat: "heistKo", name: "Berceuse", desc: "Assomme 20 gardes d'un coup de crosse en Braquage.", n: 20 },
+  { key: "prime", stat: "heistLoot", name: "Gros client", desc: "Rapporte 8 millions d'euros de primes en Braquage.", n: 8000000 },
+  { key: "fantome", stat: "heistGhost", name: "Fantômes de la semaine", desc: "Réussis un braquage sans éveiller un seul soupçon.", n: 1 },
+  { key: "etoiles", stat: "heistPerfect", name: "Travail soigné", desc: "Réussis 2 contrats de Braquage avec 3 étoiles.", n: 2 },
+].map(({ key, ...q }) => ({ id: `w_br_${key}`, tier: "medium", mode: "heist", ...q }));
 /** Quêtes de saison de la semaine wk (jamais deux fois la même statistique, jamais un mode fermé). */
 function seasonQuests(wk, season) {
   const P = seasonPool[season], out = []; if (!P) return out;
@@ -84,6 +92,7 @@ function seasonQuests(wk, season) {
     const list = P[t].filter(q => (q.mode !== "minuit" || MINUIT.OPEN) && !out.some(o => o.stat === q.stat));
     if (list.length) out.push({ ...list[wk % list.length], pts: TIERS[t].pts });
   }
+  out.push({ ...braquage[wk % braquage.length], pts: TIERS.medium.pts });
   return out;
 }
 const PER_WEEK = { easy: 3, medium: 3, hard: 2 };
@@ -98,4 +107,4 @@ function questsOf(wk, season = null) {
   return out.concat(seasonQuests(wk, season));
 }
 const SIZE = pool.easy.length + pool.medium.length + pool.hard.length;
-module.exports = { questsOf, TIERS, SIZE, pool, seasonPool };
+module.exports = { questsOf, TIERS, SIZE, pool, seasonPool, braquage };

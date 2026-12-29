@@ -36,7 +36,7 @@ class Heist {
     const rnd = this.rnd = H.mulberry(this.seed), D = this.D, P = this.P = H.params(this.diff);
     if (this.infini && !this.run) this.run = { seed: this.seed & 0xffffff, level: 1, vies: H.TOURNEE.vies, score: 0, essai: 0, atouts: {}, faits: 0 };
     this.guards = []; this.bodies = []; this.caches = [];
-    const plan = D.gardes.filter((g, i) => (g.d || 1) + (g.d > 1 && i % 2 ? 0.9 : 0) <= this.diff + 0.001); // la moitié du renfort de chaque difficulté n'arrive qu'à la suivante
+    const plan = D.gardes.filter((g, i) => (g.d || 1) + (g.d > 1 && i % 2 ? 0.9 : g.d > 2 ? 0.5 : 0) <= this.diff + 0.001); // le personnel arrive petit à petit : la moitié de chaque vague attend la difficulté suivante
     for (const def of plan) this.addGuard(def);
     for (const g of this.guards) if (g.def.duo) g.duo = this.guards.find(o => o.def.id === g.def.duo) || null;
     for (let i = 0; i < P.renforts; i++) { // rondes supplémentaires, au hasard dans tout le lieu
@@ -44,7 +44,7 @@ class Heist {
       if (safe) this.addGuard({ id: "r" + i, look: near.look, hasard: 26, poste: [...p, rnd() * 6.28] });
     }
     for (const g of this.guards) if (!g.def.sansCasque && g.arme !== "none" && rnd() < P.casques) g.casque = true;
-    this.loot = D.butin.map((b, i) => ({ i, def: b, k: b.k, t: b.t || H.BUTIN[b.k].t, v: b.v || H.BUTIN[b.k].v, on: (b.d || 1) <= this.diff + 0.001, by: "" }));
+    this.loot = D.butin.map((b, i) => ({ i, def: b, k: b.k, t: b.t || H.BUTIN[b.k].t, v: b.v || H.BUTIN[b.k].v, on: (b.d || 1) + (b.d > 1 && i % 2 ? 0.9 : 0) <= this.diff + 0.001, by: "" }));
     this.objs = D.objets.map((b, i) => ({ id: i, k: b.k, p: b.p.slice(), on: true })); this.objSeq = this.objs.length;
     this.cams = (D.cameras || []).filter(c => (c.d || 2) <= this.diff + 0.001).map((c, i) => ({ i, c, g: new Map(), see: 0, on: true, tir: 0, off: 0 }));
     this.lasers = (D.lasers || []).filter(l => (l.d || 3) <= this.diff + 0.001).map((l, i) => ({ i, l, off: 0, last: 0 }));

@@ -20,11 +20,17 @@ const RETARD = 170; // les gardes sont affichés avec ce retard (ms) ; le serveu
 const MOUV = new Set(["idle", "walk", "run"]);
 const ARME = { pistol: "pistol", rifle: "ar", baton: "baton", none: "" };
 const DIT = {
-  vu: ["Hein ? Qui va là ?", "C'était quoi, ça ?", "J'ai vu quelque chose bouger…", "Il y a quelqu'un ?", "Je rêve ou… ?", "Oh ? Montre-toi !", "C'est encore toi, Marcel ?"],
-  bruit: ["T'as entendu ?", "Des pas ?", "C'est quoi ce bruit ?", "Quelqu'un marche là…", "Chut. J'écoute."],
-  objet: ["Ça venait de là-bas.", "Je vais voir.", "Qui a encore cassé un truc ?", "Pas encore ce chat…", "Bougez pas, je vérifie."],
-  rien: ["Rien. Sûrement un rat.", "Faut que je dorme plus.", "Je me fais des films.", "Bon… on reprend.", "Foutue tuyauterie.", "Personne. Dommage, j'avais préparé une phrase."],
+  vu: ["Hein ? Qui va là ?", "C'était quoi, ça ?", "J'ai vu quelque chose bouger…", "Il y a quelqu'un ?", "Je rêve ou… ?", "Oh ? Montre-toi !", "C'est encore toi, Marcel ?", "Les visites, c'est fini !", "Y a une ombre, là…"],
+  bruit: ["T'as entendu ?", "Des pas ?", "C'est quoi ce bruit ?", "Quelqu'un marche là…", "Chut. J'écoute.", "Ça grince, ici ?", "Allô ? Y a quelqu'un ?"],
+  objet: ["Ça venait de là-bas.", "Je vais voir.", "Qui a encore cassé un truc ?", "Pas encore ce chat…", "Bougez pas, je vérifie.", "Si c'est une blague…", "Encore pour ma pomme."],
+  rien: ["Rien. Sûrement un rat.", "Faut que je dorme plus.", "Je me fais des films.", "Bon… on reprend.", "Foutue tuyauterie.", "Personne. Dommage, j'avais préparé une phrase.", "Je n'écrirai pas ça dans le rapport.", "Les vieux murs, ça travaille."],
+  corps: ["Hé… ça va, toi ?", "Il dort ou quoi ?", "C'est qui, par terre ?", "Oh ! Relève-toi !", "Attends… qu'est-ce qu'il a ?"],
 };
+const CRI = {
+  vu: ["Halte !", "Plus un geste !", "Intrus !", "Les mains en l'air !", "Toi, là ! Stop !"], corps: ["Il ne respire plus !", "On a un homme à terre !", "Alerte ! Un corps !"],
+  temoin: ["Non ! Ils l'ont eu !", "Attaque ! Attaque !", "Lâche-le !"], touche: ["Aïe ! On me tire dessus !", "Je suis touché !"],
+};
+CRI.saisie = CRI.temoin;
 export const CAUSES = { vu: "Un garde t'a repéré", corps: "Un corps a été découvert", temoin: "Un collègue a tout vu", saisie: "Un collègue a tout vu", touche: "Un garde blessé a donné l'alarme", degage: "Le garde s'est dégagé", camera: "Une caméra vous a filmés", laser: "Deux lasers franchis" };
 const POSE_ACTION = { butin: "sac", serrure: "crochet", poste: "clavier", corps: "porter", badge: "sac", cacher: "porter" };
 initCast(useCast);
@@ -99,7 +105,8 @@ export class HeistView {
   // ---------- messages du serveur ----------
   bind() {
     const on = (k, f) => this.room.onMessage(k, m => { if (this.mort) return; try { f(m); } catch (e) { console.error("braquage", k, e); } });
-    on("h:init", m => this.init(m)); on("h:crew", c => { this.crew = c; const f = () => { if (this.mort) return; this.plan.equipe(); this.equipe(); }; f(); clearTimeout(this.eqT); this.eqT = setTimeout(f, 600); }); // les noms des nouveaux arrivent juste après on("h:ammo", n => { this.reserve = n; }); on("h:objs", l => { this.mes = l; this.poches(); });
+    // h:crew : relu un peu plus tard, les noms des nouveaux arrivent juste après
+    on("h:init", m => this.init(m)); on("h:crew", c => { this.crew = c; const f = () => { if (this.mort) return; this.plan.equipe(); this.equipe(); }; f(); clearTimeout(this.eqT); this.eqT = setTimeout(f, 600); }); on("h:ammo", n => { this.reserve = n; }); on("h:objs", l => { this.mes = l; this.poches(); });
     on("h:s", s => this.etat(s)); on("h:see", l => { this.see.clear(); for (let i = 0; i < l.length; i += 2) this.see.set(l[i], l[i + 1] / 100); });
     on("h:go", m => this.go(m)); on("h:e", e => this.ev(e)); on("h:alarme", m => this.alarme(m)); on("h:no", t => { this.dire(esc(t), 2200, "non"); audio.play("error", { vol: 0.5 }); });
     on("h:obj", o => { if (o.length === 1) this.objs.delete(o[0]); else this.objs.set(o[0], { id: o[0], k: o[1], p: o.slice(2, 5) }); this.poserObjets(); }); on("h:pris", m => this.son.pris(m.k, this.lieuDe(m.s)));
@@ -129,7 +136,7 @@ export class HeistView {
   ev(e) {
     const G = e.i != null ? this.guards[e.i] : null, at = G && !["cam", "camok", "camcasse", "laser", "butin", "ouvert"].includes(e.k) ? V.set(G.x, G.y + 1.5, G.z).clone() : null, moi = e.s === this.sid;
     switch (e.k) {
-      case "alerte": G.tir = this.now + e.ms; G.tirMs = e.ms; G.see = 1; this.son.alerte(at); this.g.addTrauma?.(0.12); this.dire(e.c === "vu" ? (moi ? "REPÉRÉ ! Fais-le taire !" : `${esc(this.nomDe(e.s))} est repéré !`) : e.c === "corps" ? "Il a trouvé un corps ! Fais-le taire !" : e.c === "touche" ? (moi ? "Il est touché, pas mort : achève-le !" : "Un garde blessé va tirer ! Vite !") : "Un garde a tout vu ! Vite !", Math.min(1600, e.ms), "danger"); break;
+      case "alerte": { const l = CRI[e.c] || CRI.vu; G.dit = { t: this.now, s: l[(G.seed + e.i) % l.length] }; } G.tir = this.now + e.ms; G.tirMs = e.ms; G.see = 1; this.son.alerte(at); this.g.addTrauma?.(0.12); this.dire(e.c === "vu" ? (moi ? "REPÉRÉ ! Fais-le taire !" : `${esc(this.nomDe(e.s))} est repéré !`) : e.c === "corps" ? "Il a trouvé un corps ! Fais-le taire !" : e.c === "touche" ? (moi ? "Il est touché, pas mort : achève-le !" : "Un garde blessé va tirer ! Vite !") : "Un garde a tout vu ! Vite !", Math.min(1600, e.ms), "danger"); break;
       case "tir": this.coup(G, e); break;
       case "cam": { const c = this.cams[this.camIdx[e.i]]; c.tir = this.now + e.ms; this.son.camera(new THREE.Vector3(...c.c.p)); this.dire(moi ? "Une caméra te filme ! Sors du champ !" : "Une caméra a repéré l'équipe !", e.ms, "danger"); break; }
       case "camok": this.cams[this.camIdx[e.i]].tir = 0; this.dire("Fausse alerte…", 1100, "petit"); break;
@@ -148,7 +155,7 @@ export class HeistView {
       case "porte": this.porte.set(e.s, e.i); G.par = e.s; this.g.stopRagdoll(G.char); this.creer(G); this.pose(G.char, "porte"); break;
       case "pose": this.porte.delete(e.s); G.par = ""; this.charDe(e.s)?.cancelEmote(); this.pose(G.char, "ko"); G.x = e.x; G.y = e.y; G.z = e.z; G.ry = e.r; if (G.char) this.placer(G); if (!e.muet) this.son.corps(at); break;
       case "cache": this.porte.delete(e.s); G.par = ""; this.pleins[e.c] = (this.pleins[e.c] || 0) + 1; this.charDe(e.s)?.cancelEmote(); G.cache = true; this.oter(G); this.son.placard(this.lieuDe(e.s)); if (moi) this.dire("Corps caché", 1300, "petit"); break;
-      case "dit": G.dit = { t: this.now, s: DIT[e.d][e.n % DIT[e.d].length] }; this.son.marmonne(at, G.seed, e.d); break;
+      case "dit": G.dit = { t: this.now, s: (DIT[e.d] || DIT.vu)[e.n % (DIT[e.d] || DIT.vu).length] }; this.son.marmonne(at, G.seed, e.d); if (e.d === "corps") this.dire("Un garde a vu un corps : fais-le taire ou cache le corps !", 2600, "danger"); break;
     }
   }
   /** Un garde tombe : balle ou crosse, son corps suit les lois de la physique ; étranglé, il glisse au sol. */

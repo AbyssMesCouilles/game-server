@@ -1,5 +1,5 @@
 {
-  "version": "S1.1",
+  "version": "S1.1.1",
   "title": "Saison 1 · Le grand coup",
   "date": "29 décembre 2026",
   "sections": [
@@ -15,7 +15,9 @@
         "Si un garde a le temps de tirer, l'alarme sonne et c'est perdu. Fais-le taire avant.",
         "Ramasse une bouteille ou un réveil et lance-le : l'arc montre où il tombera et qui l'entendra.",
         "Traîne les corps dans une armoire, crochète les serrures, vole un badge, casse les caméras, passe sous les lasers.",
-        "Tournée infinie : un lieu différent à chaque étage, toujours plus dur, trois vies et un atout à choisir après chaque réussite."
+        "Tournée infinie : un lieu différent à chaque étage, toujours plus dur, trois vies et un atout à choisir après chaque réussite.",
+        "Douze succès, des quêtes du jour et un contrat chaque semaine rien que pour ce mode.",
+        "Un garde qui aperçoit un corps de loin vient d’abord vérifier : fais-le taire ou cache le corps avant."
       ]
     },
     {
@@ -54,6 +56,7 @@
       "icon": "🔧",
       "intro": "Plus de cinquante bugs corrigés.",
       "items": [
+        "Braquage : ramasser et lancer un objet, et la réserve de balles, marchent de nouveau.",
         "Les coups ne passent plus à travers les murs, les alliés ne prennent plus feu et un bouclier posé arrête vraiment les explosions.",
         "Ranger, lâcher ou échanger un objet n'annule plus un rechargement ou un soin pour rien.",
         "La carte du monde ne se ferme plus au moindre dégât.",

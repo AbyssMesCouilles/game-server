@@ -5,7 +5,7 @@ const BY_LIEU = new Map(LIEUX.map(l => [l.id, l]));
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Part de a (difficulté 1) et s'approche de b sans jamais l'atteindre : l'infini reste jouable, mais toujours plus dur. */
-const vers = (d, a, b, k = 0.3) => b + (a - b) * Math.exp(-(d - 1) * k);
+const vers = (d, a, b, k = 0.22) => b + (a - b) * Math.exp(-(d - 1) * k);
 
 // ---------- Difficultés d'un contrat ----------
 const DIFFS = [
@@ -26,16 +26,16 @@ function params(d) {
     angle: vers(d, 50, 63) * Math.PI / 180, // demi-angle du cône
     jauge: vers(d, 1, 2.15), // vitesse de remplissage de la jauge
     degaine: vers(d, 1.5, 0.74), // secondes entre « repéré » et son coup de feu
-    temoin: vers(d, 1.85, 0.88), // il voit un collègue tomber
-    corps: vers(d, 2.4, 1.2), // il est devant le corps d'un collègue
-    approche: vers(d, 5, 1.2), // secondes au plus pour aller voir ce qui traîne là-bas avant d'être sûr
+    temoin: vers(d, 1.85, 0.88, 0.16), // il voit un collègue tomber
+    corps: vers(d, 2.4, 1.2, 0.16), // il est devant le corps d'un collègue
+    approche: vers(d, 5, 1.2, 0.16), // secondes au plus pour aller voir ce qui traîne là-bas avant d'être sûr
     ouie: vers(d, 1, 1.45),
     force: vers(d, 0.28, 0.6), // étranglement : poussée vers la droite (par seconde)
     reserve: Math.round(vers(d, 20, 8)), // balles en plus du chargeur
     fouille: vers(d, 4.2, 8.5), // secondes passées à chercher sur place
     curieux: d < 2.6 ? 1 : d < 5 ? 2 : 3, // gardes qui se déplacent pour un même bruit
     casques: clamp((d - 2.4) * 0.12, 0, 0.45), // part de gardes casqués
-    renforts: Math.min(10, Math.floor(Math.max(0, d - 2) * 1.1)), // rondes supplémentaires au hasard
+    renforts: Math.min(10, Math.floor(Math.max(0, d - 3) * 1.2)), // rondes supplémentaires au hasard
     camera: vers(d, 1.9, 1.05), // secondes pour qu'une caméra soit sûre d'elle
     hasard: clamp(0.1 + d * 0.06, 0, 0.5), // rondes qui changent d'avis
   };
