@@ -1,55 +1,100 @@
 {
-  "version": "S1.2",
-  "title": "Saison 1 · La ville s'éveille",
+  "version": "S1.3",
+  "title": "Saison 1 · Lumière, moteur, action",
   "date": "29 décembre 2026",
   "sections": [
     {
-      "title": "Quinze cartes vivantes",
-      "icon": "🏙️",
-      "intro": "Presque toutes les cartes ont été remplies et habitées. La Ville, les Toits de Tokyo et le Village sont même plus grands.",
+      "title": "La bande-annonce",
+      "icon": "🎬",
+      "intro": "La Saison 1 a son film : une minute trente de combats, de braquages, de ciel rose et de canards.",
       "items": [
-        "Entre partout : tous les immeubles de la Ville sont ouverts et meublés, avec cinquante commerces.",
-        "À Tokyo, les bâtiments du bas s'ouvrent enfin : métro, ramens, konbini, arcade, karaoké, bains chauds, hôtel capsule… et un escalier intérieur jusqu'aux toits.",
-        "Au Village, chaque maison a retrouvé ses meubles : boulangerie, café, mairie, école, docteur, auberge, bibliothèque.",
-        "Des centaines d'habitants vaquent à leurs occupations : ils lisent le journal, mangent, tapent au clavier, et se recroquevillent quand ça tire.",
-        "Aéroport, Port, Centre commercial, Marché, Casino, Ferme, Plage, Fête foraine, Nordik et les trois cartes du ciel ont aussi reçu des lieux où entrer, des habitants et des commerces."
+        "Regarde-la en haut de cette page. La musique du salon se tait pendant la lecture."
       ]
     },
     {
-      "title": "Commerces",
-      "icon": "🛒",
-      "intro": "En partie libre, tu as un porte-monnaie : 150 $ au départ et 100 $ par élimination.",
+      "title": "Huit nouveaux braquages",
+      "icon": "🕶️",
+      "intro": "Le mode Braquage compte maintenant dix-sept lieux.",
       "items": [
-        "Paie tes soins à la pharmacie, un café pour courir plus vite, une arme à l'armurerie, un taxi pour traverser la carte.",
-        "Petits boulots, quiz, arcade, colis et placements rapportent de l'argent.",
-        "Tu peux aussi braquer la caisse : six secondes sans bouger, et tout le monde est prévenu.",
-        "Approche-toi du comptoir, ouvre avec la touche d'interaction et choisis avec 1 à 5."
+        "Opéra du Ciel, Transalpin de minuit, Terminal 9, Fret de nuit, Pénitencier de la Dent noire, Villa Moretti, Tour Zénith et Base lunaire Séléné.",
+        "Au casino, à la banque et au musée, les meubles de l'extérieur sont redescendus sur terre."
       ]
     },
     {
-      "title": "Garde-robe de saison",
-      "icon": "🎀",
-      "intro": "119 nouveautés dans la boutique, les quêtes et les succès.",
+      "title": "Plus fluide",
+      "icon": "⚡",
+      "intro": "Le jeu fabrique deux fois moins de déchets en mémoire à chaque image.",
       "items": [
-        "Douze skins, dont Baron Zéphyr, Guimaudrak le dragon de guimauve, Médusine, Umbra, Rônin Nougat et Rainette.",
-        "Vingt sacs à dos, dix-huit revêtements d'armes dont sept animés, quatorze bannières et seize tags.",
-        "Dix emotes, dont trois avec leur musique et deux à faire à plusieurs, et huit poses de salon.",
-        "Huit effets d'élimination, huit traînées de jetpack et cinq écrans de chargement."
+        "Dans la Ville, la mémoire est nettoyée deux fois moins souvent : moins de petites saccades et environ 10 % d'images en plus sur notre PC de test.",
+        "Le code a été nettoyé de fond en comble."
       ]
     },
     {
-      "title": "Launcher PC 0.4",
-      "icon": "🚀",
-      "intro": "Le launcher a été entièrement refait. Il se met à jour tout seul.",
+      "title": "Corrections",
+      "icon": "🔧",
+      "intro": "Le salon, les revanches et la boutique.",
       "items": [
-        "Il s’habille aux couleurs de la saison en cours, avec son affiche animée, son icône et son compte à rebours.",
-        "Un gros bouton qui dit toujours où tu en es : installer, reprendre, mettre à jour, jouer, réparer.",
-        "Les téléchargements se mettent en pause et reprennent où ils s’étaient arrêtés, et seuls les fichiers modifiés sont repris.",
-        "Nouveautés, modes de jeu, état du serveur, joueurs en ligne, réglages, raccourcis et diagnostic à copier en un clic."
+        "Revanche : si quelqu'un part sans voter, les autres ne restent plus bloqués.",
+        "Salon : quand le dernier joueur « pas prêt » s'en va, la partie se lance. « Prêt » se décoche bien après une partie.",
+        "Boutique et quêtes : l'heure de fin est juste, même autour d'un changement d'heure.",
+        "Tchat : un émoji en fin de message n'est plus coupé en deux.",
+        "Une erreur dans une partie ne peut plus couper celles des autres."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.2",
+      "title": "Saison 1 · La ville s'éveille",
+      "date": "29 décembre 2026",
+      "sections": [
+        {
+          "title": "Quinze cartes vivantes",
+          "icon": "🏙️",
+          "intro": "Presque toutes les cartes ont été remplies et habitées. La Ville, les Toits de Tokyo et le Village sont même plus grands.",
+          "items": [
+            "Entre partout : tous les immeubles de la Ville sont ouverts et meublés, avec cinquante commerces.",
+            "À Tokyo, les bâtiments du bas s'ouvrent enfin : métro, ramens, konbini, arcade, karaoké, bains chauds, hôtel capsule… et un escalier intérieur jusqu'aux toits.",
+            "Au Village, chaque maison a retrouvé ses meubles : boulangerie, café, mairie, école, docteur, auberge, bibliothèque.",
+            "Des centaines d'habitants vaquent à leurs occupations : ils lisent le journal, mangent, tapent au clavier, et se recroquevillent quand ça tire.",
+            "Aéroport, Port, Centre commercial, Marché, Casino, Ferme, Plage, Fête foraine, Nordik et les trois cartes du ciel ont aussi reçu des lieux où entrer, des habitants et des commerces."
+          ]
+        },
+        {
+          "title": "Commerces",
+          "icon": "🛒",
+          "intro": "En partie libre, tu as un porte-monnaie : 150 $ au départ et 100 $ par élimination.",
+          "items": [
+            "Paie tes soins à la pharmacie, un café pour courir plus vite, une arme à l'armurerie, un taxi pour traverser la carte.",
+            "Petits boulots, quiz, arcade, colis et placements rapportent de l'argent.",
+            "Tu peux aussi braquer la caisse : six secondes sans bouger, et tout le monde est prévenu.",
+            "Approche-toi du comptoir, ouvre avec la touche d'interaction et choisis avec 1 à 5."
+          ]
+        },
+        {
+          "title": "Garde-robe de saison",
+          "icon": "🎀",
+          "intro": "119 nouveautés dans la boutique, les quêtes et les succès.",
+          "items": [
+            "Douze skins, dont Baron Zéphyr, Guimaudrak le dragon de guimauve, Médusine, Umbra, Rônin Nougat et Rainette.",
+            "Vingt sacs à dos, dix-huit revêtements d'armes dont sept animés, quatorze bannières et seize tags.",
+            "Dix emotes, dont trois avec leur musique et deux à faire à plusieurs, et huit poses de salon.",
+            "Huit effets d'élimination, huit traînées de jetpack et cinq écrans de chargement."
+          ]
+        },
+        {
+          "title": "Launcher PC 0.4",
+          "icon": "🚀",
+          "intro": "Le launcher a été entièrement refait. Il se met à jour tout seul.",
+          "items": [
+            "Il s’habille aux couleurs de la saison en cours, avec son affiche animée, son icône et son compte à rebours.",
+            "Un gros bouton qui dit toujours où tu en es : installer, reprendre, mettre à jour, jouer, réparer.",
+            "Les téléchargements se mettent en pause et reprennent où ils s’étaient arrêtés, et seuls les fichiers modifiés sont repris.",
+            "Nouveautés, modes de jeu, état du serveur, joueurs en ligne, réglages, raccourcis et diagnostic à copier en un clic."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.1.1",
       "title": "Saison 1 · Le grand coup",

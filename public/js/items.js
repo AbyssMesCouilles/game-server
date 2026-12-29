@@ -2,6 +2,7 @@
 // Convention : l'origine = le centre de la poignée (là où se referme la main droite),
 // +Z = vers l'avant (canon), +Y = vers le haut, +X = côté gauche de l'arme.
 // userData : muzzle (bout du canon), fore (z de la main gauche, armes à deux mains), mag / pump / bolt / payload (pièces animées).
+import { graine as seeded } from "../../shared/hasard.js";
 import { atelierMotif, atelierLife, atelierWrap } from "./sugarAtelierMotifs.js";
 import * as THREE from "three";
 import { packSurface, surfaceMat } from "./surface.js";
@@ -785,7 +786,6 @@ const coatCache = new Map();
 function coatTex(draw, size = 128) { const c = document.createElement("canvas"); c.width = c.height = size; draw(c.getContext("2d"), size); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
 const blobs = (g, n, S, cols, r0, r1) => { for (let i = 0; i < n; i++) { g.fillStyle = cols[i % cols.length]; g.beginPath(); const x = Math.random() * S, y = Math.random() * S, r = r0 + Math.random() * (r1 - r0); g.ellipse(x, y, r, r * (0.5 + Math.random() * 0.6), Math.random() * 3, 0, Math.PI * 2); g.fill(); } };
 // ---------- Revêtements de la Saison 0 : textures générées (motif, couleurs, matière, lueur) ----------
-function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 // Petites impressions de la collection. Une seule texture de 128 px par
 // motif, partagée par les vignettes du passe et les armes équipées.
 function printedCoat(g, size, colors, draw) {

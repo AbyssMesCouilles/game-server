@@ -1,10 +1,10 @@
 // Profil joueur : bannière, tag (à côté du pseudo), description, photo, musique en cours (Spotify).
+import { esc } from "./html.js";
 import PROFILE from "../../shared/profile.json";
 export { PROFILE };
 export const BANNERS = PROFILE.banners, TAGS = PROFILE.tags;
 export const PRAR_COL = { easy: "#4fd18b", medium: "#46b6ff", hard: "#a26bff", epic: "#ffa040", super: "#ffe600" };
 export const PRAR_NAME = { easy: "Commun", medium: "Rare", hard: "Épique", epic: "Légendaire", super: "Super légendaire" };
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export { esc };
 /** Style CSS d'une bannière (dégradé ou image). */
 export function bannerStyle(id) {

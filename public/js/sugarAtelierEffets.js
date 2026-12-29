@@ -83,7 +83,7 @@ const c1 = new THREE.Color(), PASTEL = [0xff8cc0, 0x6fded6, 0xffd36a, 0xb79cff, 
 const dust = (fx, P, n, col, speed, up, g = 6, life = 1) => { c1.set(col); for (let i = 0; i < n; i++) fx.sparkBuf.emit(P.x, P.y, P.z, rnd(-speed, speed), rnd(up * .3, up), rnd(-speed, speed), c1, 1, life, g, P.y - 1.08, 1); };
 
 /** Effets d'élimination. P : milieu du corps ; n : nombre de particules selon le réglage du joueur. */
-export const SUGAR_KFX = {
+const SUGAR_KFX = {
   s1_ballons(fx, P, n) {
     for (let i = 0; i < n(11); i++) { const life = rnd(1.9, 2.8), a = i * 2.4, col = PASTEL[i % 6], v = V(cos(a) * .75, rnd(1.5, 2.5), sin(a) * .75);
       const s = bit(fx, "ballon", P, { col, v, size: rnd(.5, .68), life, late: .97, wait: i * .035, drag: .35, sway: .5, grow: .35, y: -.4 });

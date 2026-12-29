@@ -2,6 +2,7 @@
 // un seul appel de dessin, quel que soit le nombre d'objets. Anneau et colonne de lumière : un appel chacun.
 import * as THREE from "three";
 import { makeItem } from "./items.js";
+import { lotMat } from "./surface.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import S from "../../shared/stats.js";
 
@@ -31,7 +32,7 @@ function proto(kind) {
 class Batch { // un InstancedMesh qui grandit si besoin ; suppression par échange avec le dernier
   constructor(scene, geo, mat, cap = 16, color = false) { Object.assign(this, { scene, geo, mat, n: 0, owners: [], color }); this.make(cap); }
   make(cap) {
-    const old = this.mesh, m = new THREE.InstancedMesh(this.geo, this.mat, cap);
+    const old = this.mesh, m = new THREE.InstancedMesh(this.geo, lotMat(this.mat), cap);
     m.count = this.n; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false;
     if (this.color) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
     if (old) { m.instanceMatrix.array.set(old.instanceMatrix.array.subarray(0, this.n * 16)); if (this.color) m.instanceColor.array.set(old.instanceColor.array.subarray(0, this.n * 3)); old.removeFromParent(); old.dispose(); }

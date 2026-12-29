@@ -4,8 +4,9 @@
 // Les formes sont dessinées dans ce repère, bras ouverts à 50° sous l'horizontale : chaque articulation n'a jamais
 // plus d'un demi-tour à faire, les plis restent pleins. Les os, eux, comptent en centimètres.
 import * as T from "three";
+import "../../shared/maths.js";
 
-export const ARM_DROP = 50 * Math.PI / 180;
+const ARM_DROP = 50 * Math.PI / 180;
 const v1 = new T.Vector3(), q1 = new T.Quaternion(), q2 = new T.Quaternion(), one = new T.Vector3(1, 1, 1), Z = new T.Vector3(0, 0, 1);
 // racine du modèle (Z en haut, avant +Y, gauche -X, centimètres) → repère de coupe
 const ROOT = new T.Matrix4().set(-.01, 0, 0, 0, 0, 0, .01, 0, 0, .01, 0, 0, 0, 0, 0, 1);
@@ -49,13 +50,14 @@ export function restPose(bones, drop = ARM_DROP) {
 // « Os~ »  : demi-pli entre un os et son parent (coude, genou, phalange) : le pli se fait en deux fois, sans s'écraser.
 // « Os^f » : l'os avec une part f de la torsion de son enfant (avant-bras qui suit la main).
 // Elles n'existent que dans la table des matrices : aucun objet en plus dans la scène.
-const mA = new T.Matrix4(), qa = new T.Quaternion(), qb = new T.Quaternion(), qh = new T.Quaternion(), pw = new T.Vector3();
-const quatOf = (e, o, q) => { // rotation d'une matrice de la table (échelle uniforme)
-  const s = 1 / Math.hypot(e[o], e[o + 1], e[o + 2]), a = e[o] * s, b = e[o + 1] * s, c = e[o + 2] * s, d = e[o + 4] * s, f = e[o + 5] * s, g = e[o + 6] * s, h = e[o + 8] * s, i = e[o + 9] * s, j = e[o + 10] * s, t = a + f + j;
-  if (t > 0) { const k = .5 / Math.sqrt(t + 1); return q.set((g - i) * k, (h - c) * k, (b - d) * k, .25 / k); }
-  if (a > f && a > j) { const k = 2 * Math.sqrt(1 + a - f - j); return q.set(.25 * k, (d + b) / k, (h + c) / k, (g - i) / k); }
-  if (f > j) { const k = 2 * Math.sqrt(1 + f - a - j); return q.set((d + b) / k, .25 * k, (i + g) / k, (h - c) / k); }
-  const k = 2 * Math.sqrt(1 + j - a - f); return q.set((h + c) / k, (i + g) / k, .25 * k, (b - d) / k);
+// Calcul fait à chaque image pour chaque personnage visible : tout reste dans des tableaux de nombres (aucune allocation).
+const mA = new T.Matrix4(), Q = new Float64Array(8);
+const quatOf = (e, o, n) => { // rotation d'une matrice de la table (échelle uniforme)
+  const s = 1 / Math.sqrt(e[o] * e[o] + e[o + 1] * e[o + 1] + e[o + 2] * e[o + 2]), a = e[o] * s, b = e[o + 1] * s, c = e[o + 2] * s, d = e[o + 4] * s, f = e[o + 5] * s, g = e[o + 6] * s, h = e[o + 8] * s, i = e[o + 9] * s, j = e[o + 10] * s, t = a + f + j;
+  if (t > 0) { const k = .5 / Math.sqrt(t + 1); Q[n] = (g - i) * k; Q[n + 1] = (h - c) * k; Q[n + 2] = (b - d) * k; Q[n + 3] = .25 / k; return; }
+  if (a > f && a > j) { const k = 2 * Math.sqrt(1 + a - f - j); Q[n] = .25 * k; Q[n + 1] = (d + b) / k; Q[n + 2] = (h + c) / k; Q[n + 3] = (g - i) / k; return; }
+  if (f > j) { const k = 2 * Math.sqrt(1 + f - a - j); Q[n] = (d + b) / k; Q[n + 1] = .25 * k; Q[n + 2] = (i + g) / k; Q[n + 3] = (h - c) / k; return; }
+  const k = 2 * Math.sqrt(1 + j - a - f); Q[n] = (h + c) / k; Q[n + 1] = (i + g) / k; Q[n + 2] = .25 * k; Q[n + 3] = (b - d) / k;
 };
 export class SoftSkeleton extends T.Skeleton {
   /** bones, inverses : comme T.Skeleton (inverses : repère de coupe → os). joints : [{ a, b, p, k, axis }] indices dans bones. */
@@ -68,22 +70,24 @@ export class SoftSkeleton extends T.Skeleton {
     for (let i = 0; i < first; i++) mA.multiplyMatrices(bones[i].matrixWorld, inv[i]).toArray(M, i * 16);
     for (let i = 0; i < joints.length; i++) {
       const j = joints[i], A = j.a * 16, B = j.b * 16, O = (first + i) * 16, p = j.p;
-      quatOf(M, A, qa); quatOf(M, B, qb);
+      quatOf(M, A, 0); quatOf(M, B, 4);
+      const ax = Q[0], ay = Q[1], az = Q[2], aw = Q[3], bx = Q[4], by = Q[5], bz = Q[6], bw = Q[7]; let x, y, z, w;
       if (j.axis) { // torsion : part de la rotation de l'enfant autour de l'axe du membre
-        qh.copy(qa).invert().multiply(qb); const d = qh.x * j.axis.x + qh.y * j.axis.y + qh.z * j.axis.z, n = Math.hypot(d, qh.w) || 1;
-        const half = Math.atan2(d, qh.w) * (qh.w < 0 && d < 0 ? 1 : 1), a = Math.atan2(Math.sin(half * 2), Math.cos(half * 2)) * .5 * j.k, s = Math.sin(a);
-        qh.set(j.axis.x * s, j.axis.y * s, j.axis.z * s, Math.cos(a)).premultiply(qa); if (n === 0) qh.copy(qa);
+        const V = j.axis, d = (aw * bx - ax * bw - ay * bz + az * by) * V.x + (aw * by - ay * bw - az * bx + ax * bz) * V.y + (aw * bz - az * bw - ax * by + ay * bx) * V.z, r = aw * bw + ax * bx + ay * by + az * bz;
+        const half = Math.atan2(d, r), a = Math.atan2(Math.sin(half * 2), Math.cos(half * 2)) * .5 * j.k, s = Math.sin(a), tx = V.x * s, ty = V.y * s, tz = V.z * s, tw = Math.cos(a);
+        x = ax * tw + aw * tx + ay * tz - az * ty; y = ay * tw + aw * ty + az * tx - ax * tz; z = az * tw + aw * tz + ax * ty - ay * tx; w = aw * tw - ax * tx - ay * ty - az * tz;
       } else {
-        const k = j.k, f = qa.dot(qb) < 0 ? -k : k, g = 1 - k;
-        qh.set(qa.x * g + qb.x * f, qa.y * g + qb.y * f, qa.z * g + qb.z * f, qa.w * g + qb.w * f).normalize();
+        const k = j.k, f = ax * bx + ay * by + az * bz + aw * bw < 0 ? -k : k, g = 1 - k;
+        x = ax * g + bx * f; y = ay * g + by * f; z = az * g + bz * f; w = aw * g + bw * f;
+        const l = Math.sqrt(x * x + y * y + z * z + w * w); if (l) { x /= l; y /= l; z /= l; w /= l; } else { x = y = z = 0; w = 1; }
       }
-      const s = Math.hypot(M[A], M[A + 1], M[A + 2]); // l'articulation reste à sa place, l'os tourne autour
-      pw.set(M[A] * p.x + M[A + 4] * p.y + M[A + 8] * p.z + M[A + 12], M[A + 1] * p.x + M[A + 5] * p.y + M[A + 9] * p.z + M[A + 13], M[A + 2] * p.x + M[A + 6] * p.y + M[A + 10] * p.z + M[A + 14]);
-      const { x, y, z, w } = qh, x2 = x + x, y2 = y + y, z2 = z + z, xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2;
+      const s = Math.sqrt(M[A] * M[A] + M[A + 1] * M[A + 1] + M[A + 2] * M[A + 2]); // l'articulation reste à sa place, l'os tourne autour
+      const px = p.x, py = p.y, pz = p.z, X = M[A] * px + M[A + 4] * py + M[A + 8] * pz + M[A + 12], Y = M[A + 1] * px + M[A + 5] * py + M[A + 9] * pz + M[A + 13], Z = M[A + 2] * px + M[A + 6] * py + M[A + 10] * pz + M[A + 14];
+      const x2 = x + x, y2 = y + y, z2 = z + z, xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2;
       M[O] = (1 - yy - zz) * s; M[O + 1] = (xy + wz) * s; M[O + 2] = (xz - wy) * s; M[O + 3] = 0;
       M[O + 4] = (xy - wz) * s; M[O + 5] = (1 - xx - zz) * s; M[O + 6] = (yz + wx) * s; M[O + 7] = 0;
       M[O + 8] = (xz + wy) * s; M[O + 9] = (yz - wx) * s; M[O + 10] = (1 - xx - yy) * s; M[O + 11] = 0;
-      M[O + 12] = pw.x - (M[O] * p.x + M[O + 4] * p.y + M[O + 8] * p.z); M[O + 13] = pw.y - (M[O + 1] * p.x + M[O + 5] * p.y + M[O + 9] * p.z); M[O + 14] = pw.z - (M[O + 2] * p.x + M[O + 6] * p.y + M[O + 10] * p.z); M[O + 15] = 1;
+      M[O + 12] = X - (M[O] * px + M[O + 4] * py + M[O + 8] * pz); M[O + 13] = Y - (M[O + 1] * px + M[O + 5] * py + M[O + 9] * pz); M[O + 14] = Z - (M[O + 2] * px + M[O + 6] * py + M[O + 10] * pz); M[O + 15] = 1;
     }
     if (this.boneTexture !== null) this.boneTexture.needsUpdate = true;
   }

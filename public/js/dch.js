@@ -1,3 +1,4 @@
+import { esc } from "./html.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { fuse } from "./surface.js";
 // Mode Décharge (jeu) : affichage de la horde (zombies, morts, morceaux), de l'arène, de la viande et des rambardes,
@@ -20,7 +21,6 @@ import { itemIcon } from "./items.js";
 import { rarColor, rarName } from "./weaponui.js";
 
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? "").replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
 const fmt = n => Math.round(n || 0).toLocaleString("fr-FR");
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const KILL_ICON = { void: "🕳️", lava: "🌋", kick: "🦶", turret: "🔧", zclaw: "🧟", zbite: "🦷", zpunch: "👊", zsmash: "💢", zstomp: "💥", zcharge: "🐗", zarrow: "🏹", zcrush: "🦶", zpeck: "🐦", zboom: "💥", zthrown: "🗿", zacid: "🧪", zfire: "🔥" };
@@ -37,7 +37,6 @@ Object.assign(ZINFO,{
   twin:["⛓️","#c7b0ff"],gourmet:["🍽️","#edbf89"],drummer:["🥁","#ff9774"],faker:["⚰️","#c4b8ce"],
   clever:["🧠","#9ae8ce"],crusher:["🚧","#ff952d"],director:["📣","#ff759d"],colossus:["💀","#ff5d4a"]
 });
-export { ZINFO };
 
 const HIT_BONES = { hd: "head", tr: "chest", al: "foreL", ar: "foreR", ll: "shinL", lr: "shinR" };
 // La progression change la longueur de l'arc, jamais la topologie ni les
@@ -843,7 +842,6 @@ function makeMeat() {
   }
   return meatProto.clone();
 }
-export { makeMeat };
 
 // Conserver les boutons entre l'appui et le relâchement, même sous les coups.
 function syncBench(dst,src) {

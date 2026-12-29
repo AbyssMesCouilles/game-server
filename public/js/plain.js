@@ -8,7 +8,7 @@ import * as THREE from "three";
 const averages = new WeakMap();
 const lin = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 /** Couleur moyenne (linéaire) d'une texture dessinée sur un canevas. */
-export function averageColor(tex) {
+function averageColor(tex) {
   const img = full.get(tex.source) || tex.image; if (!img?.width) return new THREE.Color(1, 1, 1);
   let c = averages.get(img); if (c) return c;
   const cv = img.getContext ? img : Object.assign(document.createElement("canvas"), { width: img.width, height: img.height });

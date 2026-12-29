@@ -3,8 +3,8 @@
 // membres arrachés (l'os est réduit à zéro, le membre part en morceau physique, un moignon apparaît) et morts spectaculaires
 // selon la façon dont le zombie a été tué (tête qui explose, salto arrière au fusil à pompe, corps soufflé par une roquette…).
 // Pas de sang réaliste : de l'ichor sombre verdâtre et de la poussière.
+import { graine as rng } from "../../shared/hasard.js";
 import * as THREE from "three";
-import D from "../../shared/decharge.js";
 
 export const ST = { RISE: 0, WALK: 1, RUN: 2, ATTACK: 3, EAT: 4, BREAK: 5, DRAW: 6, WINDUP: 7, CHARGE: 8, STUN: 9, KNOCK: 10, ROAR: 11, STOMP: 12, IDLE: 13, DEAD: 14, THROW:15, BURROW:16, FLY:17, PERCH:18, POUNCE:19, LAND:20 };
 export const LB = { ll: 1, lr: 2, al: 4, ar: 8 };
@@ -12,7 +12,6 @@ export const ZONES = ["hd", "tr", "al", "ar", "ll", "lr"];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
 const smooth = k => k * k * (3 - 2 * k);
 const hash = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
-function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // =====================================================================
 //  Construction : pièces rigides attachées à un os, fusionnées en un seul maillage
@@ -383,7 +382,7 @@ function materials() {
   return { baseMat, eyeMat };
 }
 const VARIANTS = { walker: 4, starved: 2, sprinter: 2, bullie: 2, archer: 2, boss: 1, pig: 1, rider: 1, dog: 2, giant: 1, burner: 2, spitter: 2, bloater: 2, armored: 2, screamer: 1, burrower: 2, mother: 1, brood: 2 };
-export function getKit(type, v = 0) {
+function getKit(type, v = 0) {
   v = v % (VARIANTS[type] || 1); const key = type + v;
   if (kits.has(key)) return kits.get(key);
   const urban=CITY.byId[type], base=urban?.model||type;
@@ -546,7 +545,6 @@ export class ZombieModel {
 //  Animations (procédurales). A = état d'animation du zombie (phases, poids), pose écrite dans les os.
 // =====================================================================
 const TMP = {};
-function set(B, name, x = 0, y = 0, z = 0) { const b = B[name]; if (b) b.rotation.set(x, y, z); }
 // La marche en ville recalcule les douze cibles à chaque pose. Les os
 // reçoivent les angles avant de passer à l'acteur suivant. Aucun tableau
 // temporaire n'est conservé par un acteur ou partagé entre ses deux bras.
@@ -881,7 +879,7 @@ export function posePig(m, A, dt) {
 }
 
 /** Chien zombie : trot, galop (le dos ondule), morsure en bondissant, reniflements à l'arrêt. */
-export function poseDog(m, A, dt) {
+function poseDog(m, A, dt) {
   m.skeleton.dirty = true;
   const B = m.bones, t = A.t, st = A.st, sin = Math.sin, ph = A.phase;
   let body = [0, 0, 0], head = [0.05, 0, 0], jaw = 0.12, legs = [0, 0, 0, 0], lows = [0, 0, 0, 0], bodyY = 0.55, tail = sin(t * 6) * 0.4, ears = 0;
@@ -1114,7 +1112,7 @@ export class Corpse {
       case "headpop": case "headsmash": m.hideHead(); g.burst(headPos, dir, 9, how === "headsmash" ? 4 : 6); this.fall = "knees"; break;
       case "headshot": this.fall = "back"; this.view.flinchHead = 1; break;
       case "headflip": m.hideHead(); g.burst(headPos, dir, 12, 8); this.launch(6.5, 6.5, 13); this.flip = true; break;
-      case "behead": { const hm = human ? g.limb(m, "head", dir, 4.5) : null; m.hideHead(); g.ichor(headPos, dir, 14, 3); this.fall = "knees"; this.delay = 0.45; break; }
+      case "behead": { human ? g.limb(m, "head", dir, 4.5) : null; m.hideHead(); g.ichor(headPos, dir, 14, 3); this.fall = "knees"; this.delay = 0.45; break; }
       case "halve": if (human) { const up = g.limb(m, "upper", dir, 3.5); if (up) up.userData.big = 1; m.hideUpper(); g.ichor(chest, dir, 18, 3); this.fall = "legs"; } else this.fall = "side"; break;
       case "burst": if (human) { g.limb(m, "head", dir, 7); g.limb(m, "armL", dir, 7); g.limb(m, "armR", dir, 7); m.hideUpper(); g.burst(chest, dir, 14, 7); this.fall = "legs"; this.delay = 0.5; } else { g.burst(chest, dir, 14, 7); this.launch(4, 6, 6); } break;
       case "blast": case "bossblast": {

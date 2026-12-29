@@ -1956,6 +1956,14 @@ function renderPatch() {
 $("patchNav").addEventListener("click", e => { const b = e.target.closest("[data-pt]"); if (!b) return; patchTab = +b.dataset.pt; audio.play("click"); renderPatch(); $("patchBody").scrollTop = 0; });
 $("patchClose").onclick = closePatch; $("patchBtn").onclick = () => openPatch();
 $("patchModal").addEventListener("mousedown", e => { if (e.target.id === "patchModal") closePatch(); });
+// Bande-annonce : chargée seulement quand on la lance (jeu installé : lue sur le serveur). La musique du salon se tait pendant ce temps.
+const SITE = isDesktop ? String(serverEndpoint()).replace(/^ws/, "http").replace(/\/+$/, "") + "/" : "";
+{ const i = $("trailerBtn").querySelector("img"), v = $("trailerVideo"); if (SITE) { i.src = SITE + "video/saison1.jpg"; v.poster = i.src; } i.onerror = () => { i.style.display = "none"; };
+  v.onerror = () => { if (v.src) { closeTrailer(); toast("La bande-annonce n'a pas pu se charger. Réessaie dans un instant.", "error"); } }; }
+function openTrailer() { const v = $("trailerVideo"); if (!v.src) v.src = SITE + "video/saison1.mp4"; show("trailerModal"); audio.stopMusic(); v.volume = Math.min(1, (settings.master ?? 80) / 100); v.currentTime = 0; v.play().catch(() => {}); }
+function closeTrailer() { const v = $("trailerVideo"); if ($("trailerModal").classList.contains("hidden")) return; v.pause(); show("trailerModal", false); if (state === "lobby") audio.startMusic(); }
+$("trailerBtn").onclick = openTrailer; $("trailerClose").onclick = () => { audio.play("close"); closeTrailer(); }; $("trailerVideo").onended = closeTrailer;
+$("trailerModal").addEventListener("mousedown", e => { if (e.target.id === "trailerModal") closeTrailer(); });
 show("patchDot", settings.seenPatch !== PATCH.version);
 // ---------- Casier (refonte) : catégories → liste triée (possédé d'abord, ligne de séparation, filtres) ----------
 const RANK = { [SKINS[0]?.rar]: 0, "#8b95a3": 0, "#4fd18b": 1, "#46b6ff": 2, "#a26bff": 3, "#ffa040": 4, "#ffe600": 5, base: 0, easy: 1, medium: 2, hard: 3, epic: 4, super: 5 };
@@ -2711,6 +2719,7 @@ document.addEventListener("keydown", e => {
   if(!$("modesModal").classList.contains("hidden")){$("modesClose").click();return;}
   if(state==="lobby"&&$("emoteWheel").classList.contains("clickable")){closeLobbyWheel();return;}
   if (range?.active) { range.stop(); audio.play("close"); return; } // stand de tir : Échap = quitter
+  if (!$("trailerModal").classList.contains("hidden")) { closeTrailer(); return; }
   if (!$("patchModal").classList.contains("hidden")) { closePatch(); return; }
   if (!$("dchModal").classList.contains("hidden")) { show("dchModal", false); audio.play("close"); return; }
   if (settingsOpen()) { closeSettings(); syncInput(); return; }

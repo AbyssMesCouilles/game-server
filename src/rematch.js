@@ -10,14 +10,22 @@ module.exports=function rematch(room,options){
     if(Object.hasOwn(options,k))rules[k]=options[k];
   const votes=new Set();
   let starting=false;
-  room.onMessage("rematch",async client=>{
-    if(starting || !(room.state.phase==="end" || room.horde?.ended))return;
-    const ids=room.clients.filter(c=>room.state.players.get(c.sessionId)?.spec===false).map(c=>c.sessionId);
-    if(!ids.includes(client.sessionId) || !room.ready(client.sessionId,"rematch",400))return;
+  const open=()=>!starting && (room.state.phase==="end" || !!room.horde?.ended);
+  const voters=()=>room.clients.filter(c=>room.state.players.get(c.sessionId)?.spec===false).map(c=>c.sessionId);
+  room.onMessage("rematch",client=>{
+    if(!open() || !voters().includes(client.sessionId) || !room.ready(client.sessionId,"rematch",400))return;
     votes.add(client.sessionId);
+    return count();
+  });
+  // Un joueur part sans voter : on recompte, sinon les autres attendraient sa voix pour rien.
+  room.recountRematch=()=>{if(open() && votes.size)return count(true)};
+  async function count(departure=false){
+    const ids=voters();
     const n=ids.filter(id=>votes.has(id)).length;
     room.broadcast("ballot",{n,total:ids.length});
-    if(n!==ids.length || (room.expected && ids.length<room.expected))return;
+    // Resté seul après un départ : on ne le jette pas dans une arène vide, il peut encore le demander.
+    if(departure && ids.length<2 && !room.horde && !room.heist)return;
+    if(!n || n!==ids.length || (room.expected && ids.length<room.expected))return;
     starting=true;
     try{
       const next=await matchMaker.createRoom("playground",rules);
@@ -31,5 +39,5 @@ module.exports=function rematch(room,options){
       room.broadcast("ballot",{n:0,total:ids.length,retry:true});
       console.warn("Revanche indisponible",err.message);
     }
-  });
+  }
 };

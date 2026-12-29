@@ -1,13 +1,13 @@
 // Éléments d'interface : toasts, paramètres, liste d'amis.
+import { esc } from "./html.js";
 import { DYN } from "./dynres.js";
-import { settings, saveSettings, ACTIONS, DEFAULT_BINDS, QUALITY, FPS_CAPS, keyLabel, GFX, LEVELS, gfxLevel, levelFor as lvlOf, AA, aaOf, aaAdvice, compactOn, aaRatios, renderRatio, RESOLUTIONS } from "./settings.js";
+import { settings, saveSettings, ACTIONS, DEFAULT_BINDS, QUALITY, FPS_CAPS, keyLabel, GFX, LEVELS, levelFor as lvlOf, AA, aaOf, aaAdvice, compactOn, aaRatios, renderRatio, RESOLUTIONS } from "./settings.js";
 import S from "../../shared/stats.js";
 import { isDesktop, gpu, GPU_APIS } from "./platform.js";
 import { audio } from "./audio.js";
 import { gfxSideHtml, refreshGpuInfo, gpuClock } from "./gfxpanel.js";
 
 const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 // ---------- Toasts ----------
 export function toast(text, type = "info", { actions = [], timeout = 4000, sound } = {}) {

@@ -725,19 +725,6 @@ export const Arsenal = {
   },
 
   // ---------------- Objets au sol ----------------
-  makePickup(kind, rar) {
-    const g = new THREE.Group(), it = makeItem(kind), D = S.def(kind) || {};
-    it.scale.setScalar(D.hold === "2h" ? 1.5 : D.hold === "bat" ? 1.3 : 2.0); it.visible = true; it.rotation.z = D.hold === "2h" ? 0.25 : 0; g.add(it);
-    const col = new THREE.Color(rarColor(rar));
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.5, 32), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
-    ring.rotation.x = -Math.PI / 2; ring.position.y = -0.42; g.add(ring);
-    if (rar >= 2) { // colonne de lumière pour les objets rares et plus
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.18, 2.4, 10, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-      beam.position.y = 0.75; g.add(beam);
-    }
-    g.traverse(o => { o.castShadow = false; });
-    return g;
-  },
   /** Étiquettes des objets proches (nom + rareté) et invite de ramassage pour le plus proche. */
   /** À chaque image : les étiquettes déjà choisies suivent leur objet (écriture seulement si elles bougent à l'écran).
    *  La liste des objets proches et la carte de ramassage, elles, sont recalculées ~15 fois par seconde : avant, toutes

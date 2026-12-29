@@ -370,7 +370,7 @@ function dchFinish(acc, { city, ultimate, lvl, won, score, waves, extra, mut, wk
 
 /** Semaine en cours (lundi minuit, heure de Paris) : quêtes et point de départ de chaque compteur. */
 const WEEK0 = require("./shop").parisDay(Date.UTC(2026, 11, 21, 12)).day; // lundi 21 décembre 2026
-function weekNow() { const { day, off } = require("./shop").parisDay(); const wk = Math.floor((day - WEEK0) / 7); return { wk, ends: (WEEK0 + (wk + 1) * 7) * 86400000 - off }; }
+function weekNow() { const shop = require("./shop"), { day } = shop.parisDay(); const wk = Math.floor((day - WEEK0) / 7); return { wk, ends: shop.midnight(WEEK0 + (wk + 1) * 7) }; }
 let currentWeek;
 function weekState(acc) {
   const { wk, ends } = weekNow();

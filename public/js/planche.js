@@ -1,9 +1,9 @@
 // Planche d'images des intérieurs et des rues : rayons garnis, affiches, écrans, tapis, façades d'appareils.
 // Tout est dessiné ici, une seule fois, puis gardé sur le disque. Une image = un rectangle à deux triangles dans le décor.
+import { graine as seeded } from "../../shared/hasard.js";
 import P from "../../shared/planche.js";
 
 const F = "Segoe UI, Arial, sans-serif", TAU = Math.PI * 2;
-const seeded = a => () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const B = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 const A = (g, x, y, w, h, r, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
 const O = (g, x, y, r, c, ry = r, rot = 0) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, r, ry, rot, 0, TAU); g.fill(); };
@@ -341,10 +341,6 @@ const FACADES = {
 };
 const DESSINS = { ...RAYONS, ...PAPIERS, ...ECRANS, ...FACADES };
 
-/** Empreinte du dessin : change dès qu'une image est retouchée (textures et décors gardés sur le disque refaits). */
-export const PLANCHE_V = (() => { let h = 2166136261; const s = [JSON.stringify(P.TUILES), ...Object.values(DESSINS), livres, conserve, bouteille, cagette, bonhomme, cadre, ecran, devanture, croisee, distributeur].map(String).join("|"); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); })();
-export const TUILES = P.TUILES;
-export const manquantes = Object.keys(P.TUILES).filter(k => !DESSINS[k]);
 /** Dessine toute la planche. Le bord de chaque image est étiré de deux pixels : pas de liseré quand on la voit de loin. */
 export function dessinePlanche(g, w, h) {
   g.clearRect(0, 0, w, h); const kx = w / P.L, ky = h / P.H; let n = 0;

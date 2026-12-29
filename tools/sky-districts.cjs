@@ -5,8 +5,7 @@
 const fs=require("node:fs"),path=require("node:path");
 const S=Math.sin,C=Math.cos,PI=Math.PI,tau=2*PI,both=[-1,1];
 const pearl="fff3dd",snow="ffffff",candy="eb6d99",berry="bc416f",blush="ffc3d7",
-      teal="248da1",sea="42cfc8",navy="244560",foam="b9f5ee",honey="ffc653",bronze="b27742",
-      oak="c28653",moss="447e67",leaf="6bbd7b",lime="bbdc72",lilac="ad98dc",milk="fffbee";
+      teal="248da1",sea="42cfc8",navy="244560",foam="b9f5ee",honey="ffc653",oak="c28653",moss="447e67",leaf="6bbd7b",lilac="ad98dc",milk="fffbee";
 const round=n=>Math.round(n*1000)/1000;
 
 function district(id,name,desc,H,tint){
@@ -184,7 +183,7 @@ function district(id,name,desc,H,tint){
 
 function aeropostale(){
  const d=district("aeropostale","Aéropostale","Deux terminaux de dirigeables, ponts d’embarquement et tour de fret",68,"e3e8e4");
- const {m,solid,art,orb,cyl,mark,spawn,loot,ladder,prop,crate,drum,road,beam,ring,arc,stairs,pillar,pane,tree,planter,edge,cart,balloon,kiosk,skylight,bench,parasol,plane}=d;
+ const {m,solid,art,orb,cyl,mark,spawn,loot,ladder,prop,crate,drum,road,beam,ring,arc,stairs,pillar,pane,tree,planter,edge,cart,balloon,kiosk,skylight,bench,plane}=d;
  edge(teal);
  // La coque ovale est nervurée à sa surface, la nacelle suspendue aux
  // deux ceintures. Câbles d'amarrage sur les bittes du toit des terminaux.
@@ -360,7 +359,7 @@ function aeropostale(){
 
 function roseraie(){
  const d=district("roseraie","Roseraie de cristal","Verrière botanique, kiosques, promenades fleuries et galeries suspendues",60,"e8e3ce");
- const {m,solid,art,orb,cyl,mark,spawn,loot,ladder,prop,crate,drum,road,beam,ring,arc,stairs,pillar,pane,tree,planter,edge,cart,balloon,kiosk,skylight,bench,parasol,plane}=d;
+ const {m,solid,art,orb,cyl,mark,spawn,loot,ladder,prop,crate,drum,beam,ring,arc,stairs,pillar,pane,tree,planter,edge}=d;
  edge(moss);
  // Les douves fleuries entourent un jardin d'hiver. Axes cardinaux
  // traversants au sol, coursives en hauteur et bosquets denses dans les angles.
@@ -490,7 +489,7 @@ function roseraie(){
 
 function cascades(){
  const d=district("cascades","Cascades célestes","Thermes suspendus, aqueduc, terrasses de baignade et galeries sous les chutes",64,"dce9e1");
- const {m,solid,art,orb,cyl,mark,spawn,loot,ladder,prop,crate,drum,road,beam,ring,arc,stairs,pillar,pane,tree,planter,edge,cart,balloon,kiosk,skylight,bench,parasol,plane}=d;
+ const {m,solid,art,orb,cyl,mark,spawn,loot,ladder,prop,crate,drum,road,beam,arc,stairs,pillar,pane,tree,planter,edge,cart,kiosk,skylight,bench,parasol}=d;
  edge(teal);
  // Quatre plateaux espacés de trois mètres. La galerie sous la ville
  // relie la plage basse au fond de la station, sans marche ni cul-de-sac.

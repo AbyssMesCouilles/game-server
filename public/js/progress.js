@@ -1,10 +1,10 @@
 // Onglet Quêtes : quêtes du jour, succès et défis de carte (rendu seulement ; les clics sont gérés par main.js).
 // + notifications de succès (une à la fois, résumé quand il y en a beaucoup d'un coup).
+import { esc } from "./html.js";
 import ACH from "../../shared/achievements.js";
 import MAPCH from "../../shared/mapch.js";
 import { audio } from "./audio.js";
 
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmt = n => Math.floor(n).toLocaleString("fr-FR");
 const left = ms => { const h = Math.max(0, Math.floor(ms / 3600000)), m = Math.max(0, Math.floor(ms / 60000) % 60); return h ? `${h} h ${String(m).padStart(2, "0")} min` : `${m} min`; };
 const TN = { easy: "FACILE", medium: "MOYENNE", hard: "DIFFICILE" };

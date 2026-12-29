@@ -40,7 +40,7 @@ function adapter(r) {
 const MB = 1048576, GB = 1073741824;
 
 /** Parts qui dépendent des réglages (octets) : image à l'écran, effets avancés, ombres, textures des skins, modèles détaillés. */
-export function vramParts(v) {
+function vramParts(v) {
   const R = aaRatios(v, innerWidth, innerHeight, devicePixelRatio), A = aaOf(v), out = innerWidth * innerHeight * R.out * R.out;
   const px = out * R.scene * R.scene, aa = A.mode === "fsr" ? 4 : A.samples, on = (k, d = "high") => (v[k] ?? d) !== "off";
   const sh = val(v, "shadows"), tex = val(v, "textures") || 128;

@@ -1,7 +1,7 @@
 // Cartes complétées d'un seul outil : aéroport, port, casino, ferme, plage, fête foraine, centre commercial, supermarché, NORDIK et ciel de la Saison 1.
 // Relançable : node tools/vie/autres.cjs [carte…]. Chaque carte a sa fiche : commerces, pièces à meubler, extérieurs, habitants.
 const { Carte, Piece, K, tablee, r2, P, coupe } = require("./carte.cjs"), C = require("./commun.cjs"), B = require("./betes.cjs"), TYPES = require("../../shared/shops").TYPES;
-const { E, pl, sieges, T, eau, froid, rangs, lit, hopital, canape, bureau, cuisine, armoire, bain, livres, barbier, LAVE, ARC, JARD, repere, arto, masso, paroi, eclaire, velo, stand, terrasse, linge, F, combler } = C;
+const { E, pl, sieges, T, eau, froid, rangs, lit, hopital, canape, bureau, cuisine, armoire, livres, barbier, LAVE, ARC, JARD, repere, arto, masso, paroi, eclaire, velo, stand, terrasse, linge, F, combler } = C;
 const pris = (l, i) => l[((i % l.length) + l.length) % l.length];
 // ---------- objets propres à ces cartes ----------
 const SG = (n, color = "3f6a8a") => (L, x, z, ry) => K.sieges(L, x, z, ry, n, { color });
@@ -28,8 +28,8 @@ const ETIQ = (L, x, z, ry) => { const D = repere(x, z, ry), p = D(0, 0.03); L.cy
 const G = (g, o = {}) => (L, x, z) => tablee(L, x, z, { gens: g, ...o });
 const CAISSE = (L, x, z) => K.caisse(L, x, z, 0.85);
 // Entrées de liste : [meuble, largeur, profondeur, options, gestes [[décalage, geste, accessoire]…]]
-const S3 = [SG(3), 1.9, 0.7, 0, [[-0.6, "read", "journal"], [0.6, "seat"]]], S4 = [SG(4), 2.5, 0.7, 0, [[-0.9, "seat"], [0.3, "read", "journal"]]], S2 = [SG(2), 1.3, 0.7, 0, [[0.3, "seat"]]];
-const PLA = [F("plante", { h: 1.3 }), 0.6, 0.6], POU = [F("poubelle"), 0.45, 0.45], DI = i => ["distributeur", 0.95, 0.85, { img: "distrib" + i }], BANC = ["banc", 1.7, 0.6, { w: 1.6 }, [[0.35, "seat"]]], BANC0 = ["banc", 1.7, 0.6, { w: 1.6 }];
+const S3 = [SG(3), 1.9, 0.7, 0, [[-0.6, "read", "journal"], [0.6, "seat"]]], S4 = [SG(4), 2.5, 0.7, 0, [[-0.9, "seat"], [0.3, "read", "journal"]]];
+const PLA = [F("plante", { h: 1.3 }), 0.6, 0.6], POU = [F("poubelle"), 0.45, 0.45], DI = i => ["distributeur", 0.95, 0.85, { img: "distrib" + i }], BANC = ["banc", 1.7, 0.6, { w: 1.6 }, [[0.35, "seat"]]];
 const ET = (img, w = 1.6) => ["etagere", w, 0.45, { w, h: 2, d: 0.4, img }], D2 = [DUO, 1.6, 0.9], LIV = ["bibliotheque", 1.6, 0.42, { w: 1.6, h: 2 }], FR = ["frigo", 0.8, 0.78], CAI = [F("cartons"), 0.9, 0.9], JF = c => [JARD, 1.5, 0.55, { w: 1.4, fleur: c }];
 const CAN = (color, a) => ["canape", 1.9, 0.95, { w: 1.8, color }, a && [[-0.4, ...a]]], LI = (color, w = 1.5) => ["lit", w + 0.1, 2.15, { w, color }], BUR = a => ["bureau", 1.5, 1.6, { pc: "pc1", chaise: 1 }, a && [[0, a]]], TAB = (g, o) => [G(g, o), 0.95, 2.1];
 // ---------- commerces : nom, type, image du rayon, vendeur, meubles, affiches ----------

@@ -107,7 +107,6 @@ class District {
   }
   begin(n,now){
     this.send("raid",{n});this.cycle=n;
-    const h=this.h;
     // Débarquements en petits groupes. Les sièges sont réservés dans le plafond de horde.
     this.perches=now+120;this.openers=2+Math.min(2,Math.floor(n/3));
     this.nextVan=now+700;this.remaining=Math.min(6,2+Math.floor(n/2));this.roofs=now+900;

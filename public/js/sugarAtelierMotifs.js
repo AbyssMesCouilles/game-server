@@ -1,6 +1,6 @@
 // Revêtements d'armes de l'atelier (Saison 1, deuxième vague) : dix-huit motifs peints à la main sur un canevas de 256 points.
 // Chaque motif se raccorde sur ses quatre bords. Les motifs vivants font défiler leur image ou battre leur lumière, sans rien redessiner.
-const S = 256, { sin, cos, PI, abs, min, max, hypot, floor, sqrt, atan2 } = Math, TAU = PI * 2;
+const S = 256, { sin, cos, PI, abs, min, hypot, floor, sqrt } = Math, TAU = PI * 2;
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
 const step = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const rgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -214,4 +214,3 @@ export function atelierLife(mat, id) {
   };
   return mat;
 }
-export const ATELIER_COATS = Object.keys(PAINT);

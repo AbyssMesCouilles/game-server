@@ -13,7 +13,7 @@ const SLOT_ORDER = ["muzzle", "barrel", "optic", "under", "mag", "trigger", "sto
 const MODDABLE = Object.keys(S.W).filter(k => S.W[k].modClass);
 
 /** Libellé lisible d'une condition de déblocage. */
-export function condLabel(c) {
+function condLabel(c) {
   if (!c) return "";
   const [root, sub] = c.stat.split(".");
   const what = {

@@ -1042,7 +1042,7 @@ class AudioEngine {
     // arpèges : doubles croches qui montent sur l'accord (deux octaves), avec écho
     { const seq = [0, 1, 2, 3, 4, 5, 4, 3], tones = [ch[0], ch[1], ch[2], ch[0] + 12, ch[1] + 12, ch[2] + 12], n = tones[seq[s % 8]] + 12;
       osc("square", mtof(n), t, spb * 0.9, 0.028, 2600, 0.004, bus); const g = ctx.createGain(); g.gain.value = 0.5; }
-    if (s % 4 === 0) { const o = osc("square", mtof(ch[[0, 1, 2, 1][(s / 4) | 0]] + 24), t, spb * 0.8, 0.012, 3200, 0.004, this.lDly); }
+    if (s % 4 === 0) { osc("square", mtof(ch[[0, 1, 2, 1][(s / 4) | 0]] + 24), t, spb * 0.8, 0.012, 3200, 0.004, this.lDly); }
     // batterie : grosse caisse sur les temps, caisse claire sur 2 et 4 (à partir de la 3e mesure), charleston
     if (s % 4 === 0) kick(t, 0.75);
     if ((s === 4 || s === 12) && bar >= 6) { noise(t, 0.2, 0.16, "bandpass", 1900, 0.8); osc("triangle", 190, t, 0.12, 0.08, 1200); }

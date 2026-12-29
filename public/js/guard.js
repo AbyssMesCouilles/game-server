@@ -12,7 +12,7 @@ import { restPose, fingerNodes, boneName } from "./rig.js";
 
 const NT = 32, DY = .03, TOL = .003, TURN = Math.PI * 2;
 const TORSO = new Set(["Hips", "Spine", "Spine1", "Spine2", "Neck", "LeftShoulder", "RightShoulder"]);
-const v0 = new T.Vector3(), v1 = new T.Vector3(), v2 = new T.Vector3(), v3 = new T.Vector3(), m0 = new T.Matrix4();
+const v0 = new T.Vector3(), v1 = new T.Vector3(), v2 = new T.Vector3(), v3 = new T.Vector3();
 const cache = new WeakMap();
 
 // ---------- Mesure ----------
@@ -179,11 +179,11 @@ export function guardHands(ch, which = "both", follow = false, dt = 1 / 60) {
     const up = b[side + "Arm"], el = b[side + "ForeArm"], hand = b[side + "Hand"], Z = V.size[side], keep = worldQ(hand, q3);
     S.setFromMatrixPosition(up.matrixWorld); E.setFromMatrixPosition(el.matrixWorld); W.setFromMatrixPosition(hand.matrixWorld); const L1 = S.distanceTo(E), L2 = E.distanceTo(W), M = mem[side]; W0.copy(W); E0.copy(E);
     for (let it = M.on ? -1 : 0; it < 12; it++) {
-      let dh = 0, da = 0, ta = 0;
+      let dh = 0, da = 0;
       if (it < 0) { K.copy(M.w).multiplyScalar(fade).applyQuaternion(qR).add(W); H.copy(M.e).multiplyScalar(fade).applyQuaternion(qR).add(E).sub(S); }
       else {
       for (let i = 0; i < POINTS.length; i++) { if (!spot(X, side, POINTS[i], P)) continue; const d = deepest(V, P, i < 5 ? Z.palm : Z.fing); if (d > dh) { dh = d; nH.copy(nB); } }
-      for (const t of FORE) { const d = deepest(V, P.lerpVectors(E, W, t), Z.arm * (1 - .25 * t)); if (d > da) { da = d; ta = t; nA.copy(nB); } }
+      for (const t of FORE) { const d = deepest(V, P.lerpVectors(E, W, t), Z.arm * (1 - .25 * t)); if (d > da) { da = d; nA.copy(nB); } }
       if (dh <= TOL && da <= TOL) break;
       K.copy(W); H.subVectors(E, S); if (dh > TOL) K.addScaledVector(nH, dh);
       if (da > TOL) { const g = 1 + it * .2; H.addScaledVector(nA, da * 2.4 * g); K.addScaledVector(nA, da * (dh > TOL ? .35 : .7) * g); }

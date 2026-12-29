@@ -8,6 +8,10 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 const data = new Uint8Array(256 * 4), slots = new Map(), tex = new THREE.DataTexture(data, 256, 1);
 export const surfaceMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 1, metalnessMap: tex, roughnessMap: tex });
 surfaceMat.userData.shared = true;
+// La même pour les objets dessinés en lot (InstancedMesh) : une matière qui passe d'un objet seul à un lot dans la même
+// image fait réévaluer son programme par three.js à chaque passage.
+const surfaceLot = surfaceMat.clone();
+export const lotMat = m => m === surfaceMat ? surfaceLot : m;
 /** Range la matière m dans la palette et l'écrit dans les sommets de geo ; rend la matière à utiliser (m elle-même si c'est impossible). */
 export function packSurface(geo, m) {
   if (!m.isMeshStandardMaterial || m.transparent || m.side !== THREE.FrontSide || m.map || m.emissiveMap || m.vertexColors || m.normalMap || m.bumpMap || m.flatShading

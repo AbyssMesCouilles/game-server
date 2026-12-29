@@ -63,7 +63,7 @@ function junk(x, z, s = 1) { const g = new THREE.Group(), cols = [0x6a3a22, 0x4a
 function fireBarrel(x, z) { const g = new THREE.Group(); g.add(mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 14), mat(0x4a2a1a, { metalness: 0.5 }), x, 0.45, z)); g.add(glowSprite(0xff7a20, 1.6, 0.9).translateX(x).translateY(1.15).translateZ(z), glowSprite(0xff3a10, 4, 0.35).translateX(x).translateY(1.3).translateZ(z)); return g; }
 
 // ---------- décors de la Saison 1 « Ciel de sucre » ----------
-const PINK = 0xff9cc4, ROSE = 0xffc9de, MINT = 0x8fe0d0, CREAM = 0xfff6ee, GOLD = 0xf2c25a, SKY = 0x5cc2e2;
+const PINK = 0xff9cc4, MINT = 0x8fe0d0, CREAM = 0xfff6ee, GOLD = 0xf2c25a, SKY = 0x5cc2e2;
 /** Bancs de nuages : boules écrasées, une instance par boule. L : [x, y, z, largeur, hauteur, profondeur] ; cols : du bas vers le haut. */
 /** Objet de l'atelier agrandi en décor (de face), posé au sol si y est absent. */
 function giant(id, x, y, z, s, ry = 0, rz = 0) {
@@ -142,7 +142,6 @@ function skyThrone() {
   for (const [r, w] of [[1.02, 0.05], [3.3, 0.03]]) L.push(mesh(new THREE.TorusGeometry(r, w, 10, 100), au, 0, 1.75, -2.5));
   return L;
 }
-const RAMP = ["#4db4de", "#a5e4ea", "#ffe3ea", "#ffc0d6"];
 
 // ---------- scènes ----------
 // chaque scène : ciel (dégradé), sol, lumières, décor, personnages { skin, emote, at, x, z, ry, weapon, bag, walk }, caméra, retouches

@@ -122,7 +122,7 @@ function pages(ed, i, head) {
 }
 
 // ---------------------------------------------------------------- animation
-export const DURATION = 10.5;
+const DURATION = 10.5;
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), span = (t, a, b) => cl((t - a) / (b - a)), io = k => k * k * (3 - 2 * k), out = k => 1 - (1 - k) ** 3;
 // caméra : [instant, x, y, zoom] dans le repère du journal (pli central en 0, 0)
 const CAM = [[0, 450, 0, 0.62], [2.2, 450, 0, 0.62], [3.3, 0, 0, 0.62], [3.9, 0, 0, 0.62], [4.7, 450, 32, 1.42], [6.3, 450, 40, 1.5], [7.0, 450, -345, 1.36], [8.3, 450, -330, 1.4], [9.1, 0, 0, 0.62], [DURATION, 0, 10, 0.64]];
@@ -172,7 +172,7 @@ function score(dest) {
   T({ f0: 523, f1: 523, dur: 0.6, vol: 0.06, type: "triangle", delay: 9.6 }); T({ f0: 659, dur: 0.6, vol: 0.05, type: "triangle", delay: 9.6 });
 }
 const TYPES = ["video/mp4;codecs=avc1.4D0028,mp4a.40.2", "video/mp4;codecs=avc1.42E01F,mp4a.40.2", "video/mp4;codecs=avc1.42E01F,opus", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
-export const videoType = () => typeof MediaRecorder === "undefined" ? "" : TYPES.find(t => MediaRecorder.isTypeSupported(t)) || "";
+const videoType = () => typeof MediaRecorder === "undefined" ? "" : TYPES.find(t => MediaRecorder.isTypeSupported(t)) || "";
 
 /** Fenêtre du journal. headOf(skin) → Promise<canvas>. */
 export function openJournal(ed, headOf) {

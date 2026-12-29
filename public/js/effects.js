@@ -487,7 +487,7 @@ export class Effects {
   }
   /** Ruée du katana : un ruban lumineux le long du trajet, qui s'efface, et quelques étincelles. */
   slash(from, dir, len) {
-    const g = new THREE.PlaneGeometry(len, 0.7, 8, 1), pos = g.attributes.position, uv = g.attributes.uv;
+    const g = new THREE.PlaneGeometry(len, 0.7, 8, 1), pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i); pos.setXYZ(i, x, y * (0.35 + 0.65 * (x / len + 0.5)), 0); }
     const c = document.createElement("canvas"); c.width = 128; c.height = 16; const cx = c.getContext("2d"), gr = cx.createLinearGradient(0, 0, 128, 0);
     gr.addColorStop(0, "rgba(160,220,255,0)"); gr.addColorStop(0.7, "rgba(200,240,255,0.7)"); gr.addColorStop(1, "rgba(255,255,255,1)"); cx.fillStyle = gr; cx.fillRect(0, 0, 128, 16);

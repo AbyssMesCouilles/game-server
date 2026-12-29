@@ -4,7 +4,7 @@
 // les lumières à chaque image (quelques mélanges de couleurs). Les ombres suivent le soleil.
 import * as THREE from "three";
 
-export const CYCLE_S = 480; // durée d'un jour complet (s) : 4 min de jour, 4 min de nuit
+const CYCLE_S = 480; // durée d'un jour complet (s) : 4 min de jour, 4 min de nuit
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export function buildDayCycle({ renderer, scene, sun, sunOffset, sky, skyScene, drawSky, TH }) {
@@ -18,7 +18,7 @@ export function buildDayCycle({ renderer, scene, sun, sunOffset, sky, skyScene, 
   const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.5, sizeAttenuation: false, fog: false, transparent: true, opacity: 0, depthWrite: false }));
   stars.frustumCulled = false; stars.renderOrder = -2; stars.visible = false; scene.add(stars);
-  const dir = new THREE.Vector3(), skyDir = new THREE.Vector3(), c = new THREE.Color();
+  const dir = new THREE.Vector3(), skyDir = new THREE.Vector3();
   let phi = 0.1, srv = null, skyT = 0, lastDir = new THREE.Vector3(9, 9, 9);
   const sky0 = { ray: u.rayleigh.value, turb: u.turbidity.value, mie: u.mieCoefficient.value }; // ciel du jour (rougit au crépuscule)
   /** Direction d'un astre : arc de 180° centré sur l'azimut de midi, hauteur max e (degrés). k : 0 → 1 sur sa course. */

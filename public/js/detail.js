@@ -1,10 +1,10 @@
 // Modèles détaillés (effets avancés, PC puissant) : le feuillage devient de vraies feuilles (cartes découpées qui
 // bougent au vent, ombres tachetées au sol), les roues reçoivent des jantes chromées à 5 branches. Ajouté par-dessus le
 // décor existant en 2 appels de dessin (instances) : ~40 000 feuilles au maximum sur la carte la plus boisée.
+import { graine as seeded } from "../../shared/hasard.js";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-const seeded = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const LEAF = { leaves: 0x3f6b2a, leavesDark: 0x2c4f22 }, SNOW = { leaves: 0xdfe8e4, leavesDark: 0xc8d8d4 };
 const MAX_LEAVES = 42000, CELL = 24;
 /** Range des objets par zone de 24 m : un InstancedMesh par zone, que la caméra et les ombres peuvent ignorer. */

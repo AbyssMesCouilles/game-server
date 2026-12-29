@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { audio } from "./audio.js";
 
-export const RANGE_DUR = 30;
+const RANGE_DUR = 30;
 const R = 0.4; // rayon des cibles (m)
 function ringTex(gold) {
   const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d");

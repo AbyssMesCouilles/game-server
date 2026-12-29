@@ -57,7 +57,7 @@ export function idleFace(F, t) {
 
 // Emote → expression (une fonction quand le visage change pendant l'emote)
 const at = (t, a, b) => t >= a && t < b;
-export const EMOTE_FACE = {
+const EMOTE_FACE = {
   wave: "happy", dance: "joy", mdr: "laugh", takel: "cheeky", pullups: "effort", sit: "calm", moonwalk: "cool",
   dj: "cool", chicken: "joy", zombie: "zombie", boxe: "fierce", selfie: t => (Math.floor(t * 0.8) % 2 ? "cheeky" : "joy"),
   // Watcha Watcha : regard sûr de lui avant le drop, puis les yeux fermés et la bouche ouverte (le drop est incroyable)

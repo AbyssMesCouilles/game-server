@@ -265,6 +265,7 @@ class SocialRoom extends Room {
       o.status = status === "playground" ? "playground" : status==="minuit" && require("../../shared/minuit").OPEN ? "minuit" : "lobby";
       o.roomId = o.status === "playground" ? String(roomId || "") : null;
       const party = this.parties.get(o.partyId);
+      if (o.status !== "lobby") party?.ready?.delete(me.id);
       if (party && party.leader === me.id) { party.roomId = o.roomId; this.syncRoomAccess(party); }
       this.pushParty(party); this.pushToFriendsOf(me);
     });
@@ -430,9 +431,7 @@ class SocialRoom extends Room {
     this.onMessage("party:ready", (client, on) => {
       const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId); if (!party || party.roomId || party.vote) return;
       party.ready ||= new Set(); if (on) party.ready.add(me.id); else party.ready.delete(me.id);
-      const present = [...party.members].filter(id => this.online.has(id));
-      if (present.length && present.every(id => party.ready.has(id))) { party.ready.clear(); this.online.get(party.leader)?.client.send("party:launch"); }
-      this.pushParty(party);
+      this.launchIfReady(party); this.pushParty(party);
     });
     if (require("../../shared/minuit").OPEN) this.onMessage("bis:invite",(client,roomId)=>{
       const me=client.userData.acc,party=this.parties.get(this.online.get(me.id)?.partyId);
@@ -525,6 +524,12 @@ class SocialRoom extends Room {
     this.pushParty(party); this.pushToFriendsOf(acc);
   }
 
+  /** Tout le salon est prêt : le chef lance la partie. */
+  launchIfReady(party) {
+    if (!party.ready?.size || party.roomId || party.vote) return;
+    const present = [...party.members].filter(id => this.online.has(id));
+    if (present.length && present.every(id => party.ready.has(id))) { party.ready.clear(); this.online.get(party.leader)?.client.send("party:launch"); }
+  }
   leaveParty(accId) {
     const o = this.online.get(accId), party = this.parties.get(o?.partyId);
     if (!party) return;
@@ -532,13 +537,13 @@ class SocialRoom extends Room {
       o?.client.send("vote", null);
       if (party.vote.players.includes(accId)) { party.vote.timer?.clear(); party.vote = null; this.pushVote(party); for (const id of party.members) if (id !== accId) this.notify(id, { type: "info", text: "Vote annulé : un joueur a quitté le salon." }); }
     }
-    party.members.delete(accId); if (o) o.partyId = null;
+    party.members.delete(accId); party.ready?.delete(accId); party.spec?.delete(accId); if (o) o.partyId = null;
     if (!party.members.size) { this.parties.delete(party.id); return; }
     if (party.leader === accId) {
       party.leader = [...party.members][0];
       const lo = this.online.get(party.leader); party.roomId = lo?.roomId || null;
     }
-    this.pushParty(party);
+    this.launchIfReady(party); this.pushParty(party);
   }
 
   syncRoomAccess(party) {
@@ -617,3 +622,4 @@ class SocialRoom extends Room {
 }
 
 module.exports = { SocialRoom };
+module.exports.SocialRoom.prototype.onUncaughtException = require("../garde-fou");

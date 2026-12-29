@@ -1,4 +1,4 @@
-# Génère public/data/map.json : carte 100 x 100 m, conteneurs (fermés et ouverts), décor destructible,
+# Régénère la carte Conteneur dans public/data/maps/conteneur_regen.json (la carte publiée, conteneur.json, est figée) : 100 x 100 m, conteneurs (fermés et ouverts), décor destructible,
 # souterrain (couloir + salle) accessible par 2 escaliers et une trappe, points d'apparition et d'objets.
 # Lancer : python tools/gen_map.py
 import json, random, os

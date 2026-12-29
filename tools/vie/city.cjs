@@ -95,7 +95,7 @@ for (const [bi, B] of IMM.entries()) {
       const N = B.D.ax === "x" ? (B.D.z > cz ? ["n", "o", "e"] : ["s", "o", "e"]) : B.D.x > cx ? ["o", "s", "n"] : ["e", "s", "n"];
       vend(B, S, p.comptoir(S[1], { img: S[2], skin: S[3], cotes: N }) || console.log("pas de comptoir", B.id)); p.meuble(S[4]); remplit(p, S[1], bi); p.murs(S[5], S[5].length); enseigne(B, S); M.shelters.push([r2(B.D.x + Math.sign(cx - B.D.x) * (B.D.ax === "z" ? 1.4 : 0)), r2(B.D.z + Math.sign(cz - B.D.z) * (B.D.ax === "x" ? 1.4 : 0)), y]);
     } else {
-      etages++; const Lx = SUITE[B.id] ? SUITE[B.id](e) : LOGIS[(bi + e) % 2](bi + e), avant = L.m.boxes.length; K.tapis(L, cx + 1, cz, 2.6, 1.8, { img: ti }); p.meuble(Lx); remplit(p, SUITE[B.id] ? S[1] : "logis", bi + e); p.murs(["tableau" + (1 + (bi + e) % 8), "affiche" + (1 + (bi * 3 + e) % 8), "horloge", "calendrier"], 4, 1.5);
+      etages++; const Lx = SUITE[B.id] ? SUITE[B.id](e) : LOGIS[(bi + e) % 2](bi + e); K.tapis(L, cx + 1, cz, 2.6, 1.8, { img: ti }); p.meuble(Lx); remplit(p, SUITE[B.id] ? S[1] : "logis", bi + e); p.murs(["tableau" + (1 + (bi + e) % 8), "affiche" + (1 + (bi * 3 + e) % 8), "horloge", "calendrier"], 4, 1.5);
     }
     const lx = cx, lz = cz; L.art(cx, y + 0.012, cz, B.x1 - B.x0 - 0.6, 0.01, B.z1 - B.z0 - 0.6, "a08c68", "glowPool"); L.art(lx, y + 2.86, lz, 1.4, 0.06, 0.3, "fff3d6", "light"); if (B.x1 - B.x0 > 10) { L.art(lx - 3.4, y + 2.86, lz, 1.2, 0.06, 0.3, "fff3d6", "light"); L.art(lx + 3.4, y + 2.86, lz, 1.2, 0.06, 0.3, "fff3d6", "light"); }
   }

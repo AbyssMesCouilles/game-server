@@ -1,3 +1,4 @@
+import { graine as seeded } from "../../shared/hasard.js";
 import PL from "../../shared/planche.js";
 import { dessinePlanche } from "./planche.js";
 import {roundVolume,compactSurface,signage,highrise,crateFace,containerFace,meadow} from "./streetscape.js";
@@ -228,7 +229,6 @@ function disposeWorld(w) {
 }
 
 // Générateur pseudo-aléatoire fixe : le décor hors carte est toujours le même
-function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // ---------- Matières des décors (créées à la demande, partagées) ----------
 const lookCache = new Map();
@@ -426,7 +426,7 @@ function mergeStatic(geos) {
   return mergeGeometries(geos, false);
 }
 
-export function buildPlayground(renderer, MAP, opts = {}) {
+function buildPlayground(renderer, MAP, opts = {}) {
   MAP = VIE.deplie(MAP); // décor compacté des cartes enrichies
   MAP=require("../../shared/fixtures")(require("../../shared/panes")(MAP));
   const scene = new THREE.Scene(), TH = MAP.theme || {}, lite = !!opts.lite, cached = opts.cached || null; // cached : décor déjà construit, relu du disque performance.mark("w:start");
@@ -886,19 +886,20 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   // Rayon contre les boîtes de collision (bien plus rapide que de tester chaque triangle des décors fusionnés)
   const raycast = (o, d, far, out = null) => {
     let best = far;
+    const ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z, fx = Math.abs(dx) < 1e-9, fy = Math.abs(dy) < 1e-9, fz = Math.abs(dz) < 1e-9;
     const list = far < 400 ? query(o.x, o.z, o.x + d.x * far, o.z + d.z * far) : colliders;
     for (const c of list) {
       if (c.disabled || c.pass) continue;
       let t0 = 0, t1 = best;
       const mn = c.min, mx = c.max;
-      let ok = true;
-      for (const ax of ["x", "y", "z"]) {
-        const dd = d[ax], oo = o[ax];
-        if (Math.abs(dd) < 1e-9) { if (oo < mn[ax] || oo > mx[ax]) { ok = false; break; } continue; }
-        let a = (mn[ax] - oo) / dd, b = (mx[ax] - oo) / dd; if (a > b) { const t = a; a = b; b = t; }
-        if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) { ok = false; break; }
-      }
-      if (ok && t0 > 1e-4 && t0 < best) { best = t0; if (out) { out.c = c; } }
+      // les trois axes à la suite, sans tableau ni clé : ce rayon part plusieurs fois par image
+      if (fx) { if (ox < mn.x || ox > mx.x) continue; }
+      else { let a = (mn.x - ox) / dx, b = (mx.x - ox) / dx; if (a > b) { const t = a; a = b; b = t; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) continue; }
+      if (fy) { if (oy < mn.y || oy > mx.y) continue; }
+      else { let a = (mn.y - oy) / dy, b = (mx.y - oy) / dy; if (a > b) { const t = a; a = b; b = t; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) continue; }
+      if (fz) { if (oz < mn.z || oz > mx.z) continue; }
+      else { let a = (mn.z - oz) / dz, b = (mx.z - oz) / dz; if (a > b) { const t = a; a = b; b = t; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) continue; }
+      if (t0 > 1e-4 && t0 < best) { best = t0; if (out) { out.c = c; } }
     }
     if (out && best < far) { // normale de la face touchée
       const p = { x: o.x + d.x * best, y: o.y + d.y * best, z: o.z + d.z * best }, c = out.c;

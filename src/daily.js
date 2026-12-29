@@ -2,6 +2,7 @@
 // renouvelées à minuit (heure de Paris). Elles rapportent moins que les quêtes de la semaine : de l'XP de
 // passe de combat seulement, plus un petit bonus de pièces quand les trois sont terminées.
 // Chaque joueur peut changer une quête par jour (tirée dans la même difficulté).
+const { graine } = require("../shared/hasard");
 const MINUIT = require("../shared/minuit");
 const TIERS = { easy: { name: "Facile", xp: 150 }, medium: { name: "Moyenne", xp: 250 }, hard: { name: "Difficile", xp: 400 } };
 const BONUS = 30; // pièces quand les 3 quêtes du jour sont terminées
@@ -55,8 +56,7 @@ addS1("crosse", "heistKo", "Marchand de sable", n => `Assomme ${pl(n, "garde")} 
 addS1("fantome", "heistGhost", "Personne n'a rien vu", n => `Réussis ${pl(n, "braquage")} sans éveiller de soupçon.`, [0, 0, 1]);
 
 // mélange fixe (même ordre sur tous les serveurs)
-function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-for (const [t, list] of Object.entries(pool)) { const r = mulberry({ easy: 101, medium: 202, hard: 303 }[t]); for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } }
+for (const [t, list] of Object.entries(pool)) { const r = graine({ easy: 101, medium: 202, hard: 303 }[t]); for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } }
 const BY_ID = new Map([pool, ...Object.values(seasonPool)].flatMap(p => Object.values(p).flat()).map(q => [q.id, q]));
 
 /** Quête de saison du jour, ou null. Les quêtes d'un mode fermé ne sortent jamais. */

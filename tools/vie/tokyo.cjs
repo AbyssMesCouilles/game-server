@@ -1,7 +1,7 @@
 // Toits de Tokyo, vus d'en bas : neuf immeubles creusés (rez-de-chaussée, premier étage, cage d'escalier jusqu'au toit), ruelles et ceinture garnies.
 // Relançable : node tools/vie/tokyo.cjs (les anciens ajouts sont retirés avant d'écrire). Le jeu sur les toits ne change pas.
-const { Carte, Piece, K, tablee, r2, P } = require("./carte.cjs"), C = require("./commun.cjs");
-const { E, pl, sieges, T, eau, jette, froid, rangs, boisson, lit, hopital, canape, bureau, cuisine, armoire, bain, livres, barbier, LAVE, ARC, JARD, repere, arto, masso, paroi, eclaire, velo, stand, F } = C;
+const { Carte, Piece, K, r2, P } = require("./carte.cjs"), C = require("./commun.cjs");
+const { E, pl, sieges, T, eau, froid, rangs, boisson, lit, hopital, canape, bureau, cuisine, armoire, bain, livres, barbier, LAVE, ARC, JARD, repere, arto, masso, paroi, eclaire, velo, stand, F } = C;
 const L = new Carte("tokyo"), M = L.M, NEUF = 58, CX = [-32, 0, 32], R0 = 11.5, NAP = "f2e4c8";
 const nb = b => [b.min[0], b.min[2], b.max[0], b.max[2]], dansB = (b, m) => CX.some(x => CX.some(z => b.min[0] > x - R0 - m && b.max[0] < x + R0 + m && b.min[2] > z - R0 - m && b.max[2] < z + R0 + m));
 // ---------- on retire les blocs pleins, les édicules et les façades basses ----------
@@ -56,7 +56,7 @@ const SOL = { metro: "carrelage", ramen: "damier", resto: "planches", onsen: "pa
 const Y0 = 0.07, Y1 = 4.02, points = [];
 /** Porte sur rue : rideau de tissu, enseigne, idéogramme lumineux en drapeau, lanternes. */
 function facade(cx, cz, x, z, ry, S, neon) {
-  const q = Math.abs(Math.sin(ry)) > 0.7, D = repere(x, z, ry), at = (a, b) => D(a, b), w = Math.min(5.4, S[0].length * 0.3 + 0.9); L.niveau = 0; let p = at(0, 0.32); L.panneau(S[0], p[0], 2.95, p[1], w, 0.6, "191627", ry); const A = arto(L, x, z, ry); A(0, 2.84, 0.3, w + 0.2, 0.06, 0.1, neon, "light"); A(0, 3.6, 0.3, w + 0.2, 0.06, 0.1, neon, "light");
+  const D = repere(x, z, ry), at = (a, b) => D(a, b), w = Math.min(5.4, S[0].length * 0.3 + 0.9); L.niveau = 0; let p = at(0, 0.32); L.panneau(S[0], p[0], 2.95, p[1], w, 0.6, "191627", ry); const A = arto(L, x, z, ry); A(0, 2.84, 0.3, w + 0.2, 0.06, 0.1, neon, "light"); A(0, 3.6, 0.3, w + 0.2, 0.06, 0.1, neon, "light");
   for (const s of [-1, 1]) { p = at(s * 0.45, 0.3); L.image(s * x > 0 ? "noren1" : "noren2", p[0], 1.98, p[1], 0.86, ry, { h: 0.55 }); p = at(s * 1.35, 0.5); LANT(L, p[0], 2.2, p[1]); A(s * 1.35, 2.6, 0.4, 0.04, 0.04, 0.5, "2a2433"); }
   if (S[7]) { p = at(-w / 2 - 0.4, 0.75); L.panneau(S[7], p[0], 4.3, p[1], 1, 1.1, "7a1540", ry + P / 2); A(-w / 2 - 0.4, 4.2, 0.75, 0.16, 0.06, 1.1, neon, "light"); A(-w / 2 - 0.4, 5.42, 0.4, 0.06, 0.06, 0.8, "2a2433"); }
 }

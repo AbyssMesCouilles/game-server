@@ -64,6 +64,22 @@ function patch(src) {
     "object.isBatchedMesh && materialProperties.batchingColor === true && object._colorsTexture === null");
   rep("object.isBatchedMesh && materialProperties.batchingColor === false && object.colorTexture !== null",
     "object.isBatchedMesh && materialProperties.batchingColor === false && object._colorsTexture !== null");
+  // 9) Couleurs de sommets à quatre composantes (la 4e ne sert qu'à l'alignement) : une matière opaque partagée avec des
+  //    formes à trois composantes changeait de programme deux fois par image. Sans transparence, la 4e n'a aucun effet.
+  const ALPHA = "geometry.attributes.color && geometry.attributes.color.itemSize === 4", SEEN = " && ( material.transparent === true || material.alphaTest > 0 || material.alphaHash === true || material.blending !== NormalBlending || material.isShaderMaterial === true || Object.hasOwn( material, 'onBeforeCompile' ) )";
+  rep("vertexAlphas: material.vertexColors === true && !! " + ALPHA, "vertexAlphas: material.vertexColors === true && !! " + ALPHA + SEEN);
+  rep("const vertexAlphas = material.vertexColors === true && !! " + ALPHA, "const vertexAlphas = material.vertexColors === true && !! " + ALPHA + SEEN);
+  // 10) Clé d'une texture (14 valeurs jointes en texte) : refaite à chaque envoi, donc à chaque image pour la table des os
+  //     de chaque personnage. La dernière clé est gardée tant qu'aucune des valeurs n'a changé.
+  const KEYS = ["wrapS", "wrapT", "wrapR", "magFilter", "minFilter", "anisotropy", "internalFormat", "format", "type", "generateMipmaps", "premultiplyAlpha", "flipY", "unpackAlignment", "colorSpace"];
+  rep("\t\tconst array = [];\n\n\t\tarray.push( texture.wrapS );", `\t\tconst old = _texKeys.get( texture );\n\t\tif ( old !== undefined && ${KEYS.map(k => `old.${k} === texture.${k}`).join(" && ")} ) return old.key;\n\n\t\tconst array = [];\n\n\t\tarray.push( texture.wrapS );`);
+  rep("\t\tarray.push( texture.colorSpace );\n\n\t\treturn array.join();", `\t\tarray.push( texture.colorSpace );\n\n\t\tconst key = array.join();\n\t\t_texKeys.set( texture, { key, ${KEYS.map(k => `${k}: texture.${k}`).join(", ")} } );\n\t\treturn key;`);
+  rep("\tfunction getTextureCacheKey( texture ) {", "\tconst _texKeys = new WeakMap();\n\tfunction getTextureCacheKey( texture ) {");
+  // 11) Envoi d'un vecteur ou d'une couleur : trois nombres passés un par un à la carte sont trois objets alloués.
+  //     Par un tableau réutilisé, rien n'est alloué.
+  rep("function setValueV3f( gl, v ) {", "const _send3 = new Float32Array( 3 );\nfunction setValueV3f( gl, v ) {");
+  rep("gl.uniform3f( this.addr, v.x, v.y, v.z );", "_send3[ 0 ] = v.x; _send3[ 1 ] = v.y; _send3[ 2 ] = v.z; gl.uniform3fv( this.addr, _send3 );");
+  rep("gl.uniform3f( this.addr, v.r, v.g, v.b );", "_send3[ 0 ] = v.r; _send3[ 1 ] = v.g; _send3[ 2 ] = v.b; gl.uniform3fv( this.addr, _send3 );");
   // 8) compileAsync : un matériau compilé sans programme (objet ignoré par le rendu) faisait planter la vérification
   //    « prêt ? » dans un minuteur → la promesse ne se terminait JAMAIS (préchargement des cartes et des skins bloqué en
   //    silence). Un matériau sans programme n'a rien à attendre.

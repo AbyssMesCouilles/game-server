@@ -14,7 +14,15 @@ function parisDay(now = Date.now()) {
     cachedHour = hour;
   }
   const off = cachedOffset;
-  const day = Math.floor((now + off) / DAY); return { day, nextMidnight: (day + 1) * DAY - off, off };
+  const day = Math.floor((now + off) / DAY); return { day, nextMidnight: midnight(day + 1), off };
+}
+const midnights = new Map();
+/** Instant du minuit de Paris qui ouvre le jour `day`, juste aussi après un changement d'heure. */
+function midnight(day) {
+  let t = midnights.get(day); if (t) return t;
+  t = day * DAY - 3600000; if (parisClock.format(t).includes("GMT+2")) t -= 3600000;
+  if (midnights.size > 500) midnights.clear();
+  midnights.set(day, t); return t;
 }
 const WEEK_ANCHOR = parisDay(Date.UTC(2026, 11, 16, 23, 30)).day;
 const hash = (a, b) => { let h = 2166136261 ^ a; h = Math.imul(h ^ b, 16777619); h ^= h >>> 13; h = Math.imul(h, 2246822507); return (h ^ (h >>> 16)) >>> 0; };
@@ -25,10 +33,10 @@ const SLOTS = [["skin", 3], ["skin", 2], ["skin", 1], ["bag", 1], ["bag", 2], ["
 const NEW_DAYS = 14; // étiquette « Nouveau » au début de la saison
 // deuxième vague : [type, nombre à la fois, durée en jours]
 const WAVE_SLOTS = [["skin", 1, 2], ["bag", 2, 1], ["coat", 2, 1], ["banner", 1, 1], ["tag", 1, 1], ["loading", 1, 2], ["emote", 1, 1], ["pose", 1, 1], ["killfx", 1, 1], ["trail", 1, 1]];
-function seasonItems(now, day, off) {
+function seasonItems(now, day) {
   const S = PASS.seasonAt(now); if (!PASS.isLive(S.id, now)) return [];
   const list = ITEMS.filter(x => x.season === S.id && !x.wave), skins = list.filter(x => x.type === "skin"), rest = list.filter(x => x.type !== "skin"), out = [];
-  const fresh = now < S.start + NEW_DAYS * DAY, add = (it, end) => out.push({ ...it, debut: fresh, ends: Math.min(S.end, end * DAY - off) });
+  const fresh = now < S.start + NEW_DAYS * DAY, add = (it, end) => out.push({ ...it, debut: fresh, ends: Math.min(S.end, midnight(end)) });
   const block = Math.floor(day / 2); if (skins.length) add(skins[block % skins.length], (block + 1) * 2);
   for (let k = 0; k < Math.min(3, rest.length); k++) add(rest[(day * 3 + k) % rest.length], day + 1);
   // deuxième vague (champ « wave ») : ses propres emplacements, chaque type défile à son tour, sans toucher aux autres tirages
@@ -39,14 +47,14 @@ function seasonItems(now, day, off) {
   return out;
 }
 function rotation(now = Date.now()) {
-  const { day, off } = parisDay(now), used = new Set(), out = seasonItems(now, day, off);
+  const { day } = parisDay(now), used = new Set(), out = seasonItems(now, day);
   SLOTS.forEach(([type, dur], i) => {
     const pool = ITEMS.filter(x => x.type === type && x.season == null && !used.has(x.id)); if (!pool.length) return;
     const block = Math.floor((day + i) / dur), it = pool[hash(block, i * 97 + dur) % pool.length]; used.add(it.id);
-    out.push({ ...it, ends: ((block + 1) * dur - i) * DAY - off });
+    out.push({ ...it, ends: midnight((block + 1) * dur - i) });
   });
   // spéciales de la semaine : chères, elles restent 7 jours (semaines comptées à partir du 17 décembre 2026)
-  const W0 = WEEK_ANCHOR, wk = Math.floor((day - W0) / 7), wEnds = (W0 + (wk + 1) * 7) * DAY - off;
+  const W0 = WEEK_ANCHOR, wk = Math.floor((day - W0) / 7), wEnds = midnight(W0 + (wk + 1) * 7);
   for (let k = 0; k < Math.min(3, WEEKLY.length); k++) {
     const slot = wk * 3 + k, it = WEEKLY[slot % WEEKLY.length];
     out.push({ ...it, weekly: true, debut: !!it.debut && slot < WEEKLY.length, ends: wEnds });
@@ -70,12 +78,12 @@ const BUNDLES = SHOP.bundles || [];
 const ownsItem = (acc, it) => !!acc.unlocked?.[LIST_OF[it.type]]?.includes(it.id);
 /** Lots du moment : celui de la saison, l'édition limitée tant qu'elle dure, plus deux lots qui changent chaque semaine. */
 function bundles(now = Date.now()) {
-  const { day, off } = parisDay(now), W0 = WEEK_ANCHOR, wk = Math.floor((day - W0) / 7), wEnds = (W0 + (wk + 1) * 7) * DAY - off;
+  const { day } = parisDay(now), W0 = WEEK_ANCHOR, wk = Math.floor((day - W0) / 7), wEnds = midnight(W0 + (wk + 1) * 7);
   const lim = BUNDLES.filter(b => !b.wave).filter(b => b.season != null ? PASS.isLive(b.season, now) : b.until && now < b.until).sort((x, y) => (y.season != null) - (x.season != null)), reg = BUNDLES.filter(b => !b.until && b.season == null);
   const out = lim.map(b => ({ ...b, ends: b.until || PASS.byId(b.season).end, limited: true }));
   // lots de la deuxième vague : un à la fois, trois jours chacun
   const waves = BUNDLES.filter(b => b.wave && PASS.isLive(b.season, now)), turn = Math.floor(day / 3);
-  if (waves.length) { const b = waves[turn % waves.length]; out.push({ ...b, ends: Math.min(PASS.byId(b.season).end, (turn + 1) * 3 * DAY - off), limited: true }); }
+  if (waves.length) { const b = waves[turn % waves.length]; out.push({ ...b, ends: Math.min(PASS.byId(b.season).end, midnight((turn + 1) * 3)), limited: true }); }
   for (let k = 0; k < Math.min(2, reg.length); k++) out.push({ ...reg[(wk * 2 + k) % reg.length], ends: wEnds });
   return out.map(b => ({ ...b, items: b.items.map(k => { const [type, id] = k.split(":"); return ITEMS.find(x => x.type === type && x.id === id); }).filter(Boolean).map(it => ({ id: it.id, type: it.type, name: it.name, price: it.price, rar: it.rar })) }));
 }
@@ -126,4 +134,4 @@ function buy(acc, id, now = Date.now()) {
   if ((acc.coins || 0) < it.price) return "Pas assez de pièces.";
   acc.coins -= it.price; acc.unlocked[list].push(id); (acc.unlockedAt ||= {})[list + ":" + id] = Date.now(); return null;
 }
-module.exports = { rotation, contracts, contractView, buy, parisDay, BY_ID, bundles, bundlePrice, buyBundle, gift, giftsLeft, ownsItem, GIFTS_PER_DAY };
+module.exports = { rotation, contracts, contractView, buy, parisDay, midnight, BY_ID, bundles, bundlePrice, buyBundle, gift, giftsLeft, ownsItem, GIFTS_PER_DAY };

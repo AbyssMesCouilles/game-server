@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { settings } from "./settings.js";
 
-export const BENCH_LEVELS = [["low", "Basse"], ["medium", "Moyenne"], ["high", "Haute"], ["ultra", "Ultra"]];
+const BENCH_LEVELS = [["low", "Basse"], ["medium", "Moyenne"], ["high", "Haute"], ["ultra", "Ultra"]];
 const SEG = 6.5, WARM = 1.4, SPEED = 6.5; // durée par niveau (s), chauffe ignorée (shaders, ombres), vitesse (m/s)
 
 /** Points d'un trajet bouclé (le plus long trottoir de la carte), et sa longueur. */

@@ -1,9 +1,9 @@
 // Tchat écrit en partie : Entrée pour écrire (Maj+Entrée : à ton équipe), Tab pour changer de canal, Échap pour annuler.
 // Les messages restent 10 s à l'écran, tous visibles pendant la saisie. Désactivable dans les paramètres (Jeu › Interface).
+import { esc } from "./html.js";
 import { settings } from "./settings.js";
 import { audio } from "./audio.js";
 
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const TEAM_COL = ["#4fb6ff", "#ff6a5a"];
 
 export class GameChat {

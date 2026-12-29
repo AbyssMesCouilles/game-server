@@ -1,12 +1,12 @@
+import { esc } from "./html.js";
 import Collections from "../../shared/collections.js";
 import PASS from "../../shared/pass.js";
 // Casier des styles : un second casier qui s'ouvre par-dessus le premier, avec la tête du skin dans chaque tenue et
 // chaque style, son nom (« Louis - Père Noël ») et la façon de le débloquer. Un clic essaie, un double-clic équipe.
 import { SKINS, SKIN_STYLES, baseSkinId, skinStyleOf, skinFullName } from "./skins.js";
 
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 /** Tenues de la même famille que ce skin (Louis, Louis - Chantier, …). */
-export function outfitsOf(id) {
+function outfitsOf(id) {
   const base = SKINS.find(s => s.id === baseSkinId(id)) || SKINS[0], fam = base.variantOf || base.id;
   return SKINS.filter(s => s.id === fam || s.variantOf === fam);
 }

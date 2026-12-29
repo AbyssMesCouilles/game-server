@@ -1,5 +1,6 @@
 import * as T from "three";
 import {makeFixtureItem} from "./items.js";
+import {lotMat} from "./surface.js";
 
 // Un seul lot instancié par matériau. Les meubles restent en place quand on
 // en retire un accessoire, même lors d'une reconnexion.
@@ -27,7 +28,7 @@ export function installFixtures(g){
     });
   }
   for(const {source,list} of groups.values()){
-    const mesh=new T.InstancedMesh(source.geometry,source.material,list.length);mesh.castShadow=true;
+    const mesh=new T.InstancedMesh(source.geometry,lotMat(source.material),list.length);mesh.castShadow=true;
     list.forEach(({obj,matrix},i)=>{mesh.setMatrixAt(i,matrix);obj.parts.push({mesh,i,list})});
     g.scene.add(mesh);meshes.push(mesh);
   }

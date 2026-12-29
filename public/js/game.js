@@ -1,3 +1,4 @@
+import { esc } from "./html.js";
 import { updateLava } from "./pc/temporary.js";
 import { danceLabel } from "./pc/dance.js";
 import { escalationLabel } from "./pc/escalade.js";
@@ -1310,11 +1311,9 @@ export class PlaygroundGame {
   }
   /** Fin d'une partie chacun pour soi (Escalade, lave) : vainqueur, classement, retour au salon. */
   onFfaEnd(m) {
-    const me = m.sid === this.sid, el = this.dom.ffaEnd ||= document.body.appendChild(Object.assign(document.createElement("div"), { className: "ffa-end hidden" }));
+    const me = m.sid === this.sid;
     const esc = s => String(s).replace(/[<>&"]/g, ""), dur = s => s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s` : `${s} s`, board = m.board || [], solo = m.mode === "lava" && board.length === 1;
-    const rows = board.map((r, i) => `<tr class="${r.name === this.room.state.players.get(this.sid)?.name ? "me" : ""}"><td>${i + 1}</td><td>${esc(r.name)}</td><td>${m.mode === "escalade" ? `arme ${r.gg + 1} / ${MX.GG.length} · ${r.kills} élim.` : r.alive ? "survivant" : `tenu ${dur(r.secs)}`}</td></tr>`).join("");
     const title = solo ? `TU AS TENU ${dur(board[0].secs)}` : me ? (m.forfeit ? "VICTOIRE PAR FORFAIT" : "VICTOIRE !") : m.winner ? `${esc(m.winner)} GAGNE` : "TOUT LE MONDE A FONDU";
-    void rows; // tableau complet dessiné par showEndCard (classement du serveur conservé)
     audio.play(me || (solo && board[0]?.secs >= 120) ? "jingleWin" : "jingleLose"); if (me) { this.addTrauma(0.3); audio.announce("Victoire !"); }
     this.showEndCard({ kicker: m.mode === "escalade" ? (this.room.state.format === "dance" ? "VALSE DES ARMES" : this.room.state.format === "reverse" ? "ESCALADE INVERSÉE" : "ESCALADE D'ARMES") : "LE SOL EST DE LA LAVE", title, won: !!me && !m.forfeit, sub: m.forfeit ? "Les autres joueurs sont partis : pas de récompense." : "", order: board.map(r => r.name),
       extra: m.mode === "escalade" ? ["Arme", n => { const r = board.find(x => x.name === n); return r ? `${r.gg + 1} / ${MX.GG.length}` : "—"; }] : ["Tenu", n => { const r = board.find(x => x.name === n); return r ? (r.alive ? "survivant" : dur(r.secs)) : "—"; }], secs: 9 });
@@ -1338,7 +1337,6 @@ export class PlaygroundGame {
   }
   showEndCard({ kicker = "", title, won, sub = "", order = null, extra = null, secs = 9 }) {
     const st = this.room.state, el = this.dom.ffaEnd ||= document.body.appendChild(Object.assign(document.createElement("div"), { className: "ffa-end hidden" }));
-    const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     const teams = ["1v1", "2v2", "1v2"].includes(st.mode), meName = st.players.get(this.sid)?.name;
     const build = () => {
     let list = [...st.players.values()].filter(p => !p.spec);
@@ -1994,7 +1992,7 @@ export class PlaygroundGame {
   updateCaster(dt) {
     if (!this.caster) return; if (!this.isSpectating()) { this.toggleCaster(false); return; }
     this.casterT -= dt; if (this.casterT > 0) return; this.casterT = 0.25;
-    const st = this.room.state, teams = ["1v1", "2v2", "1v2"].includes(st.mode), esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const st = this.room.state, teams = ["1v1", "2v2", "1v2"].includes(st.mode);
     const ps = [...st.players.values()].filter(p => !p.spec);
     const card = p => { const D = S.def(p.weapon), hp = Math.max(0, Math.round(p.hp / (p.mhp || 100) * 100));
       return `<div class="ch-p ${p.dead ? "dead" : ""}"><div class="ch-top"><b>${esc(p.name)}</b><span>${p.dead ? "💀" : `${p.kills} / ${p.deaths}`}</span></div><div class="ch-hp"><div style="width:${p.dead ? 0 : hp}%"></div>${p.sh > 0 ? `<i style="width:${Math.min(100, p.sh)}%"></i>` : ""}</div><small>${p.dead ? "éliminé" : esc(D?.name || "Poings")}${st.mode === "escalade" ? ` · arme ${p.gg + 1}/${MX.GG.length}` : ""}</small></div>`; };

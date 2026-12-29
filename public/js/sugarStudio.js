@@ -1,12 +1,11 @@
 // Collection du deuxième volet de Ciel de sucre. Ces motifs sont assemblés
 // une fois par le même compilateur de tenues que les six premiers personnages.
-import * as T from "three";
 
 const cream="#fff7ed", snow="#fffaff", rose="#ff689e", gold="#ffc867", ink="#2c1d39", mint="#75e7d1";
 const pi=Math.PI, tau=2*pi;
 
 export function dressStudio(model,b,put,h){
-  const {ellipse:E,bead:B,cone:C,strap:P,ring:R,line:L,star,both,bow,badge,bangs,halo,cuff}=h;
+  const {ellipse:E,bead:B,cone:C,strap:P,ring:R,line:L,star,both,bow,bangs,halo,cuff}=h;
   const id=model.sugar, head=b.Head,neck=b.Neck,ch=b.Spine2,hip=b.Hips;
   const coat=model.chest.col,trim=model.trim,hair=model.face.hair;
   // Pans évasés, avec ourlet contrastant et plis radiaux en relief.

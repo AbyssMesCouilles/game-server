@@ -6,7 +6,6 @@ import { idleId, lobbyPose } from "./lobbyPose.js";
 import { markRest, resetFit } from "./rig.js";
 import { poseHand } from "./hands.js";
 import { guardHands } from "./guard.js";
-export { LOBBY_IDLES } from "./lobbyPose.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { makeItem, umbrellaClear } from "./items.js";
@@ -983,8 +982,7 @@ const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.V
 // tenue des armes (IK des bras + orientation de la main + doigts)
 const hShR = new THREE.Vector3(), hShL = new THREE.Vector3(), hChest = new THREE.Vector3(), hRight = new THREE.Vector3(), hUp = new THREE.Vector3(), hFwd = new THREE.Vector3(),
   hGR = new THREE.Vector3(), hGF = new THREE.Vector3(), hGU = new THREE.Vector3(), hGX = new THREE.Vector3(), hGrip = new THREE.Vector3(), hTmp = new THREE.Vector3(), hTmp2 = new THREE.Vector3(),
-  hPalm = new THREE.Vector3(), hWrist = new THREE.Vector3(), hF = new THREE.Vector3(), hS = new THREE.Vector3(), hN = new THREE.Vector3(), hElbow = new THREE.Vector3(),
-  hQ = new THREE.Quaternion(), hQ2 = new THREE.Quaternion(), hQg = new THREE.Quaternion(), hM = new THREE.Matrix4(), hM2 = new THREE.Matrix4(), hAimU = new THREE.Vector3(), hAimF = new THREE.Vector3();
+  hPalm = new THREE.Vector3(), hWrist = new THREE.Vector3(), hF = new THREE.Vector3(), hS = new THREE.Vector3(), hN = new THREE.Vector3(), hQ = new THREE.Quaternion(), hQ2 = new THREE.Quaternion(), hQg = new THREE.Quaternion(), hM = new THREE.Matrix4(), hM2 = new THREE.Matrix4(), hAimU = new THREE.Vector3(), hAimF = new THREE.Vector3();
 const FINGERS = ["Index", "Middle", "Ring", "Pinky"], FINGERS_T = [...FINGERS, "Thumb"];
 const acP = new THREE.Vector3(), acN = new THREE.Vector3(), acU = new THREE.Vector3(), acF = new THREE.Vector3(), acL = new THREE.Vector3(), acS = new THREE.Vector3(), acT = new THREE.Vector3(), acU2 = new THREE.Vector3(),
   acQ = new THREE.Quaternion(), acQh = new THREE.Quaternion(), acQr = new THREE.Quaternion(), acM = new THREE.Matrix4(), flashRed = new THREE.Color(1, 0.08, 0.05);
@@ -1046,6 +1044,8 @@ class CharacterRoot extends THREE.Group {
   }
 }
 
+/** Distance entre deux os, 45 cm si l'un des deux manque. */
+const boneLen = (a, c) => a && c ? a.getWorldPosition(tmpA).distanceTo(c.getWorldPosition(tmpB)) : 0.45;
 export class Character {
   // Uniquement sur le mannequin du salon. Réutiliser les matrices des os
   // évite aussi de retransmettre leur texture quand la pose n'a pas changé.
@@ -1109,16 +1109,16 @@ export class Character {
     this.weights = { Idle: 1, Walk: 0, Run: 0 };
     // longueurs des os des jambes (pour l'IK)
     this.root.updateMatrixWorld(true);
-    const b = this.bones, len = (a, c) => a && c ? a.getWorldPosition(tmpA).distanceTo(c.getWorldPosition(tmpB)) : 0.45;
-    this.legLen = [len(b.RightUpLeg, b.RightLeg), len(b.RightLeg, b.RightFoot)];
+    const b = this.bones;
+    this.legLen = [boneLen(b.RightUpLeg, b.RightLeg), boneLen(b.RightLeg, b.RightFoot)];
     this.measureArms();
   }
   /** Longueur des bras et de la paume (pour l'IK) : elle dépend de la tenue. */
   measureArms() {
     this.root.updateMatrixWorld(true);
-    const b = this.bones, len = (a, c) => a && c ? a.getWorldPosition(tmpA).distanceTo(c.getWorldPosition(tmpB)) : 0.45;
-    this.armLen = [len(b.RightArm, b.RightForeArm), len(b.RightForeArm, b.RightHand)];
-    this.palmDist = b.RightHandMiddle1 ? len(b.RightHand, b.RightHandMiddle1) * 0.55 : 0.05;
+    const b = this.bones;
+    this.armLen = [boneLen(b.RightArm, b.RightForeArm), boneLen(b.RightForeArm, b.RightHand)];
+    this.palmDist = b.RightHandMiddle1 ? boneLen(b.RightHand, b.RightHandMiddle1) * 0.55 : 0.05;
   }
 
   buildFallback() {
@@ -1339,7 +1339,6 @@ export class Character {
   }
   /** Point dans le dos (sortie des flammes du jetpack). */
   backWorld() { if (!this.jetpack?.visible) return null; return this.jetpack.localToWorld(new THREE.Vector3(0, -0.32, 0)); }
-  handWorld(side = "Right") { return this.bones?.[side + "Hand"] ? this.bones[side + "Hand"].getWorldPosition(new THREE.Vector3()) : null; }
   land(k) { this.landT = 0; this.landK = Math.min(1, k); }
   flinch(side = 0) { this.flinchT = 0; this.flinchDir = side; }
   flash() { this.flashT = 0; }
@@ -1406,12 +1405,10 @@ export class Character {
     this.refreshHeld();
   }
   /** Compatibilité : progression simple du rechargement (0..1) ou -1. */
-  setReload(k) { if (k < 0) this.reloadState = null; else this.reloadState = { mode: this.reloadState?.mode || "mag", k, phase: 0 }; }
   /** Rechargement du joueur local, piloté image par image : { mode: mag|shell|single|cylinder|rocket|pump, k, phase }. */
   setReloadState(st) { this.reloadState = st; }
   /** Rechargement d'un joueur distant (joué localement à partir de sa durée). */
   playReload(mode, dur, shells = 0, shellTime = 0) { this.remoteReload = { mode, start: performance.now(), dur, shells, shellTime }; }
-  stopReload() { this.remoteReload = null; this.reloadState = null; }
   /** Attaque au corps-à-corps : stab | swing | slam. */
   attack(anim, dur) { this.attackT = 0; this.attackAnim = anim || "stab"; this.attackDur = dur || 0.35; }
   throwAnim() { this.throwT = 0; }
@@ -2193,7 +2190,7 @@ export class Character {
   }
   /** Plante du pied posée au point P (milieu de la semelle), pointe vers F, semelle selon U, genou vers H. */
   footTo(side, P, F, U, H, w = 1) {
-    const b = this.bones, up = b?.[side + "UpLeg"], knee = b?.[side + "Leg"], foot = b?.[side + "Foot"], toe = b?.[side + "ToeBase"]; if (!up || !knee || !foot || w <= 0) return;
+    const b = this.bones, up = b?.[side + "UpLeg"], knee = b?.[side + "Leg"], foot = b?.[side + "Foot"]; if (!up || !knee || !foot || w <= 0) return;
     const [L1, L2] = this.legLen; ikT.copy(P).addScaledVector(F, -0.075).addScaledVector(U, SOLE); if (w < 1) ikT.lerp(foot.getWorldPosition(oA), 1 - w); // cheville
     up.getWorldPosition(ikHip); aD.subVectors(ikT, ikHip); const d = Math.min(aD.length(), (L1 + L2) * 0.999), a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - a * a)); aD.normalize();
     aH.copy(H).addScaledVector(aD, -H.dot(aD)).normalize(); aE.copy(ikHip).addScaledVector(aD, a).addScaledVector(aH, h); aT.copy(ikT);

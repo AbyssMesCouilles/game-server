@@ -2,7 +2,7 @@
 const MAX = 140;
 /** Texte affichable : sans caractères de contrôle, espaces resserrés, 140 caractères au plus ("" si vide). */
 function clean(t) {
-  return String(t ?? "").replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩]/g, "").replace(/\s+/g, " ").trim().slice(0, MAX);
+  return String(t ?? "").replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩]/g, "").replace(/\s+/g, " ").trim().slice(0, MAX).replace(/[\ud800-\udbff]$/, ""); // jamais un émoji coupé en deux
 }
 /** Limite : au plus 5 messages par 10 s, et 0,5 s entre deux. Renvoie une fonction ok(clé) → booléen. */
 function limiter(n = 5, win = 10000, gap = 500) {

@@ -18,7 +18,7 @@ function mats() {
 const SHARED = () => new Set([M.olive, M.dark, M.metal, M.rubber, M.flash, M.ghostOk, M.ghostNo, M.panel]);
 
 /** Tourelle : trépied, tête qui pivote (canon, caisse de munitions, capteur, voyant de munitions). ghost : matériau du fantôme. */
-export function makeTurret(ghost) {
+function makeTurret(ghost) {
   const m = mats(), g = new THREE.Group(), head = new THREE.Group();
   const add = (parent, geo, mt, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, ghost || mt); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = !ghost; parent.add(o); return o; };
   for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + 0.5; add(g, new THREE.CylinderGeometry(0.022, 0.03, 1.16, 6), m.dark, Math.cos(a) * 0.27, 0.52, Math.sin(a) * 0.27, Math.sin(a) * 0.46, -Math.cos(a) * 0.46); }
@@ -35,7 +35,7 @@ export function makeTurret(ghost) {
   return g;
 }
 /** Bouclier déployable : deux montants, panneau d'énergie (traverse les corps, arrête les balles). */
-export function makeShield(ghost) {
+function makeShield(ghost) {
   const m = mats(), g = new THREE.Group();
   const add = (geo, mt, x, y, z) => { const o = new THREE.Mesh(geo, ghost || mt); o.position.set(x, y, z); o.castShadow = !ghost && mt !== M.panel; g.add(o); return o; };
   M.panel ||= new THREE.MeshBasicMaterial({ color: 0x4fb8ff, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
@@ -46,7 +46,7 @@ export function makeShield(ghost) {
   g.userData = { panel, edge }; return g;
 }
 /** Détecteur de mouvement : petit trépied, boîtier, antenne parabolique qui tourne, voyant. */
-export function makeSensor(ghost) {
+function makeSensor(ghost) {
   const m = mats(), g = new THREE.Group(), head = new THREE.Group();
   const add = (p, geo, mt, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, ghost || mt); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = !ghost; p.add(o); return o; };
   for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2; add(g, new THREE.CylinderGeometry(0.012, 0.015, 0.36, 5), m.dark, Math.cos(a) * 0.09, 0.16, Math.sin(a) * 0.09, Math.sin(a) * 0.4, -Math.cos(a) * 0.4); }

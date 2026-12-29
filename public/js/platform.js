@@ -1,5 +1,5 @@
 // Différences entre la version web (navigateur) et la version PC (.exe Tauri).
-export const SERVER_URL = "wss://game-server-jxzl.onrender.com";
+const SERVER_URL = "wss://game-server-jxzl.onrender.com";
 
 const tauri = window.__TAURI__;
 export const isDesktop = !!tauri;

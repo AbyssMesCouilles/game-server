@@ -172,5 +172,6 @@ class MinuitRoom extends Room{
   }
   onDispose(){sessions.delete(this.roomId)}
 }
+MinuitRoom.prototype.onUncaughtException=require("../garde-fou");
 module.exports={MinuitRoom,sessions,setup,record};
 

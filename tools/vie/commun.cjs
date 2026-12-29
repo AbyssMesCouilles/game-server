@@ -1,5 +1,5 @@
 // Recettes partagées par les cartes habitées : raccourcis de meubles, murs percés d'ouvertures, petits décors de rue.
-const { Piece, K, tablee, r2, P } = require("./carte.cjs");
+const { K, tablee, r2, P } = require("./carte.cjs");
 const E = (img, o = {}) => ["etagere", 1.2, 0.42, { w: 1.2, h: 2, d: 0.4, img, ...o }, o.n || 2, { h: 1 }], pl = (n = 2) => ["plante", 0.55, 0.55, { h: 1.2 }, n];
 const sieges = (n, nb, p) => ["sieges", n * 0.6, 0.65, { n, color: "3f6a8a" }, nb, { p }], T = (gens, o = {}) => ["tablee", 0.95, 2.05, { gens, ...o }, 1, { c: 1, m: 0.45 }];
 const eau = ["fontaine_eau", 0.45, 0.45, {}, 1, {}], jette = ["poubelle", 0.4, 0.4, {}, 1], froid = (n = 1) => ["frigo", 0.8, 0.75, {}, n, { h: 1 }];

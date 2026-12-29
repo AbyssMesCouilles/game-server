@@ -28,7 +28,7 @@ const PLAN = {
 };
 const THUMB = [[.62, .66, -.42, 4.25], [.44, .82, -.36, 3.35], [.34, .89, -.30, 2.75]];
 /** len, wid : longueur et largeur ; r : rayon des doigts ; knob : relief des jointures ; pad : rondeur des pulpes ; tip : finesse du bout ; thick : épaisseur de la paume. */
-export const BUILDS = {
+const BUILDS = {
   fine: { len: .93, wid: .83, r: .705, knob: .35, pad: .9, tip: .84, thick: .8, nail: 1.18 },
   normal: { len: 1, wid: .96, r: .86, knob: .8, pad: 1, tip: .95, thick: .97, nail: 1 },
   strong: { len: 1.03, wid: 1.1, r: 1.04, knob: 1.35, pad: 1.05, tip: 1, thick: 1.16, nail: .95 },
@@ -95,7 +95,7 @@ function sculptHand(J, B, scale, glove) {
     const wide = h * mix(1, B.tip, ss(2.6, 3.6, x)), up = d * knob, dn = q * mix(1, B.pad, bell(x - 3.5, .35));
     return [p[0] - arc(sn, .94) * wide * r * out, v, p[2] + (cs > 0 ? up : dn) * arc(cs, .92) * r * out - tip * r * .13];
   };
-  const X0 = 1.43, root = col.map(([t, i, a]) => {
+  const root = col.map(([t, i, a]) => {
     const f = NAMES[Math.min(3, i)], g = NAMES[Math.max(0, i - 1)];
     if (t === "t") { const p = ringAt(f, 1.72, a); p[1] = web(f) + (a > 90 ? .12 : -.25) * R; return p; }
     const deg = t === "T" ? 60 : t === "W" ? 90 : 120, P = ringAt(f, 1.72, -deg), Q = ringAt(g, 1.72, deg), one = i === 0 ? P : i === 4 ? Q : null;
@@ -168,7 +168,7 @@ function sculptHand(J, B, scale, glove) {
     if (B.nail && !glove) nails.push({ f, at: (x, deg) => ringAt(f, x, deg, 1.035), o: "Hand" + f + 3 });
   });
   // --- pouce : ses trois segments, dans leur propre repère
-  const th = J.Thumb, P0 = new T.Vector3(...th.p), D = th.d.map(d => new T.Vector3(...d)), P1 = P0.clone().add(D[0]), P2 = P1.clone().add(D[1]), P3 = P2.clone().add(D[2]);
+  const th = J.Thumb, P0 = new T.Vector3(...th.p), D = th.d.map(d => new T.Vector3(...d)), P1 = P0.clone().add(D[0]), P2 = P1.clone().add(D[1]);
   const len = D.map(d => d.length()), dir = D.map(d => d.clone().normalize()), back = new T.Vector3(.72, -.2, .66), rt = R * 1.16, tmp = new T.Vector3();
   const THUMBS = [[1.66, 1.2, 1.16, 1.2], [1.84, 1.1, 1.08, 1.08], [2, 1.09, 1.1, 1.0], [2.2, 1.0, .98, .98], [2.55, .95, .9, 1.0], [2.86, .99, .95, .92], [3, 1.03, .97, .87], [3.16, 1.04, .92, .95], [3.5, 1.05, .8, 1.04], [3.8, .88, .6, .88], [3.96, .52, .33, .5]];
   const thumbAt = (x, deg, out = 1) => {
@@ -265,7 +265,7 @@ export const HAND_POSES = {
 };
 HAND_POSES.neutral = HAND_POSES.rest;
 
-const qA = new T.Quaternion(), qB = new T.Quaternion(), qC = new T.Quaternion(), mR = new T.Matrix4(), mW = new T.Matrix4(), a1 = new T.Vector3(), a2 = new T.Vector3(), a3 = new T.Vector3(), AX = new T.Vector3(1, 0, 0), AZ = new T.Vector3(0, 0, 1);
+const qA = new T.Quaternion(), qB = new T.Quaternion(), mR = new T.Matrix4(), mW = new T.Matrix4(), a1 = new T.Vector3(), a2 = new T.Vector3(), a3 = new T.Vector3(), AX = new T.Vector3(1, 0, 0), AZ = new T.Vector3(0, 0, 1);
 const frame = (d, b, Z, m) => { // base (axe du segment, côté de l'ongle), dans le repère de l'os du poignet
   a1.set(d[2], d[1], d[0] * Z).normalize(); a2.set(b[2], b[1], b[0] * Z); a2.addScaledVector(a1, -a2.dot(a1)).normalize(); a3.crossVectors(a1, a2); return m.makeBasis(a1, a2, a3);
 };

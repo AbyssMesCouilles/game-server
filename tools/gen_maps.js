@@ -440,7 +440,6 @@ function mall() {
   // atrium central (ciel ouvert) ; galerie de 5 m tout autour à l'étage ; boutiques de 9 m de profondeur sur les côtés longs
   const AX0 = -20, AX1 = 20, AZ0 = -9, AZ1 = 9, SD = 9;
   // étage : plancher partout sauf l'atrium et les trémies d'escaliers
-  const stairs = [[-16, AZ0 + 0.3, 1], [12, AZ1 - 1.6, -1]]; // escaliers dans l'atrium, montant vers la galerie
   const slabY = FH;
   // plancher découpé : bandes nord et sud (boutiques + galerie), bandes est/ouest
   m.box(X0 + t, slabY - 0.25, Z0 + t, X1 - t, slabY, AZ0 - 5, "tile", "concrete", true, { color: "d9d3c7" });

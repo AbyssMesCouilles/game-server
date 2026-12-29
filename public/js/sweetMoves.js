@@ -45,7 +45,7 @@ const TOSS = Object.assign([[0, ...R0, ...L0, 0, 0, 0, 0, 0], [0.25, ...R0, ...L
 /** Porte-bonheur : levé bien haut, on l'embrasse, on le croque. */
 const LUCK = Object.assign([[0, ...R0, ...L0, 0, 0, 0, 0, 0], [0.3, ...UP, ...L0, -0.3, 0, -0.08, 0, 0.5], [0.45, ...UP, ...L0, -0.32, 0.1, -0.08, 0, 0.6], [0.64, ...RM, ...L0, -0.05, 0, 0.05, 0, 0.9], [0.72, ...RM, ...L0, 0, 0, 0.08, 0, 0], [1, ...R0, ...L0, 0, 0, 0, 0, 0.3]], { at: [0.68] });
 /** Ce qu'on fait de chaque soin. sound : bouchée ; crumbs : couleur des miettes ; eaten : part mangée à la fin. */
-export const SWEET_HEAL = {
+const SWEET_HEAL = {
   s1_gaufre: { K: bites(4), sound: "s1_crunch", crumbs: 0xe0a45a, eaten: 0.62 }, s1_sorbet: { K: bites(4, LC), sound: "s1_lick", crumbs: 0xff9ccd, eaten: 0.25 }, s1_guimauve: { K: bites(3), sound: "s1_munch", crumbs: 0xffffff, eaten: 0.55 },
   s1_granite: { K: sips(4), sound: "s1_slurp", crumbs: 0x76cfff, eaten: 0 }, s1_bubbletea: { K: sips(4, 0.6), sound: "s1_slurp", crumbs: 0xd9a273, eaten: 0 },
   s1_acidule: { K: TOSS, sound: "s1_candy", crumbs: 0xffdd45, eaten: 1, toss: true }, s1_chance: { K: LUCK, sound: "s1_candy", crumbs: 0xffc85d, eaten: 1 },

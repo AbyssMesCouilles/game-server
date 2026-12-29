@@ -1,5 +1,6 @@
 // Playground : carte libre, sans objectif. Accès public ou privé (géré par le salon).
 const street = require("../street");
+require("../../shared/maths.js"); // Math.hypot sans allocation
 // Inventaire de 5 emplacements, armes avec rareté et mods personnels, projectiles, étourdissements.
 // Le serveur fait autorité sur les dégâts, avec compensation de latence (on rembobine les cibles).
 const { Room } = require("colyseus");
@@ -2359,7 +2360,7 @@ class PlaygroundRoom extends Room {
     this.umb.delete(sid); this.bubbles.delete(sid); this.bubbleSafe.delete(sid);
     this.state.players.delete(sid);
     for (const [id, d] of this.state.deploys) if (d.owner === sid) this.removeDeploy(id);
-    this.sweetForget(sid);
+    this.sweetForget(sid); this.recountRematch?.();
     if (this.horde) { this.horde.onLeave(sid); this.horde.checkDefeat(); }
     else if (this.state.mode === "lava") this.lavaCheck();
     else if (this.state.mode === "escalade") this.ggForfeit();
@@ -2372,5 +2373,5 @@ class PlaygroundRoom extends Room {
 }
 
 const { SWEET_KINDS, ...sweet } = SWEET;
-Object.assign(PlaygroundRoom.prototype, sweet);
+Object.assign(PlaygroundRoom.prototype, sweet, { onUncaughtException: require("../garde-fou") });
 module.exports = { PlaygroundRoom };

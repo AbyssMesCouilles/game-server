@@ -2,10 +2,10 @@
 // Tout est décrit ici : fiche de vente, couleurs du modèle, coupe du corps et sculpture de la tête.
 // Repères : ceux de sugarBodies.js. Tête : (0, 0, 0) = os Head, le centre du crâne est à la hauteur `oy` de la fiche.
 import * as T from "three";
-import { SIDES, RAD, TAU, MATS, ss, mix, bell, starGeo, shade, blendColor } from "./body.js";
+import { RAD, TAU, MATS, ss, mix, bell, starGeo, shade, blendColor } from "./body.js";
 import { shell, line, feet } from "./oldBodies.js";
 
-const PI = Math.PI, CREAM = "#fff3dc", SNOW = "#fffaff", GOLD = "#f5b93f", ROSE = "#ff6fa6", MINT = "#74e3cf", INK = "#2b1f45", COCOA = "#6a3d2c", CARAMEL = "#c9803e";
+const PI = Math.PI, CREAM = "#fff3dc", SNOW = "#fffaff", GOLD = "#f5b93f", INK = "#2b1f45";
 // Matières lumineuses : un appel de dessin de plus, seulement pour les tenues qui s'en servent.
 Object.assign(MATS, { braise: { roughness: .4, metalness: .1, emissive: "#ff9d2e", emissiveIntensity: .85 }, lagon: { roughness: .3, metalness: 0, emissive: "#37c8ff", emissiveIntensity: .45 } });
 
@@ -279,7 +279,7 @@ Object.assign(TENUES, {
 
   // Vieux commandant de ligne : moustache de morse, blouson fourré, casquette.
   s1_turbulence: { morph: "rond", spec: { belly: .07 }, glove: true, make(A, c, M) {
-    const { coat, pants, trim, skin, shoe } = c, fur = "#fff0d8", wool = "#5a3322", white = "#f7f4ee", oy = M.head.oy;
+    const { coat, pants, trim, shoe } = c, fur = "#fff0d8", wool = "#5a3322", white = "#f7f4ee", oy = M.head.oy;
     legs(A, [[-.1, .012, pants], [.25, .04], [.6, .036], [.95, .012], [1.12, .01], [1.12, .022, shoe], [1.5, .015], [2.02, .014]], { fold: .005 }); body(A, { pants, top: coat, skin: white, waist: 1.045, neck: 1.475, loose: .024 }, { fold: .004 }); arms(A, [[-.2, .014, coat], [.1, .032], [.8, .03], [1.0, .034], [1.2, .026], [1.7, .024], [1.74, .014, wool], [1.88, .015], [1.88, .003], [2, .002]], { fold: .005 });
     A.band(A.torso, 1.048, wool, { w: .062, h: .012, out: .024, waves: 40 }); A.collar(fur, { y: 1.47, rx: .125, rz: .108, r: .037, tilt: .26, bumps: 15, open: .28 });
     pt(A, 1.415, 0, .11, .12, white, { out: .014, th: .012, e: .5, n: 28 }); pt(A, 1.38, 0, .034, .1, "#a5283c", { out: .028, th: .008, e: .4, n: 20 }); A.strap(A.torso, [[1.34, 0], [1.2, 0], [1.07, 0]], .017, trim, { out: .027, th: .006, mat: "metal" });
@@ -296,7 +296,7 @@ Object.assign(TENUES, {
 
   // Grenouille des flaques : ciré jaune, bottes de pluie, nénuphar sur la tête.
   s1_rainette: { morph: "ado", nails: "#c9f08a", spec: { waist: 1.14, handSize: 1.08 }, make(A, c, M) {
-    const { coat, pants, trim, shoe, skin } = c, oy = M.head.oy, navy = "#2f4a86", light = "#c6ec8c", dark = "#5fa53a";
+    const { coat, pants, shoe, skin } = c, oy = M.head.oy, navy = "#2f4a86", light = "#c6ec8c", dark = "#5fa53a";
     legs(A, [[-.1, .008, pants], [.5, .012], [1.1, .01], [1.22, .01], [1.22, .026, shoe], [1.3, .024], [1.7, .018], [2.02, .016]], { fold: .003 }); body(A, { pants, top: coat, skin, waist: 1.06, neck: 1.474, loose: .02 }, { fold: .002 }); arms(A, [[-.2, .012, coat], [.1, .024], [1, .026], [1.6, .036], [1.6, .036, "#ffffff"], [1.7, .037], [1.7, .02], [1.6, .012]], { fold: .003, hang: true }); arms(A, [[1.25, .001, skin], [2, 0]]);
     A.skirt({ top: 1.1, len: .3, flare: .1, pleats: 6, depth: .006, c: coat, edge: "#ffffff", edgeW: .026, out: .024 }); A.strap(A.torso, [[1.45, 0], [1.3, 0], [1.1, 0]], .034, "#f5bd1f", { out: .021, th: .005 }); for (let j = 0; j < 4; j++) { A.place(A.torso, 1.41 - j * .085, 0, .03, disc(.014, .008, 20), navy, { mat: "shiny" }); }
     both((s, i) => { A.band(A.leg[s], 1.225, "#ffffff", { w: .024, h: .008, out: .025 }); for (let j = 0; j < 5; j++) A.patch(A.leg[s], 1.4 + (j % 3) * .13, d(j * 80 + 30), .032, .032, "#ffffff", { out: .0245, th: .004, e: 1, n: 16 }); pt(A, 1.32, d(38 * i), .075, .014, "#f5bd1f", { out: .021, th: .006 }); });
@@ -334,7 +334,7 @@ Object.assign(TENUES, {
 
   // Trois boules et leur cornet : gaufrette sur le torse, nappage, cerise.
   s1_triboule: { morph: "rond", spec: { belly: .01, waist: .98, chest: 1.14, hips: 1 }, glove: true, make(A, c, M) {
-    const { coat, pants, trim, shoe, skin } = c, SP = ["#ff4f7f", "#4fc3f7", "#ffd23f", "#7ddc6b", "#b388ff"], mint = "#8fe6cd", van = "#fff0bd", choco = "#5a2f20", oy = M.head.oy, grid = (u, t) => { const k = t / TAU * 22, m = u / .043, f = x => Math.abs(((x % 1) + 1) % 1 - .5) * 2; return Math.max(f(k + m), f(k - m)) > .8 ? .66 : 1.06; };
+    const { coat, pants, shoe, skin } = c, SP = ["#ff4f7f", "#4fc3f7", "#ffd23f", "#7ddc6b", "#b388ff"], mint = "#8fe6cd", van = "#fff0bd", choco = "#5a2f20", oy = M.head.oy, grid = (u, t) => { const k = t / TAU * 22, m = u / .043, f = x => Math.abs(((x % 1) + 1) % 1 - .5) * 2; return Math.max(f(k + m), f(k - m)) > .8 ? .66 : 1.06; };
     legs(A, [[-.1, .01, pants], [.3, .03], [.62, .034], [.62, .003, skin], [1.3, .003], [1.3, .012, "#ffffff"], [1.36, .011], [1.36, .011, mint], [1.44, .01], [1.44, .01, "#ffffff"], [2.02, .009]], { fold: .003 });
     A.wrap(A.torso, [[.868, .006, pants], [1.02, .012], [1.02, .014, coat], [1.2, .018], [1.36, .034], [1.425, .04], [1.425, .014, skin], [1.5, .01], [1.62, .004]], { cap0: true, n: 110, step: .0072, fold: 0, shade: (u, t) => u > 1.021 && u < 1.424 ? grid(u, t) : 1 }); arms(A, [[-.2, .012, "#ffffff"], [.1, .034], [.5, .038], [.62, .03], [.62, .003, skin], [1.76, .003], [1.76, .018, "#ffffff"], [1.95, .02], [1.95, .003], [2, .002]], { fold: .003 });
     both((s, i) => { A.band(A.arm[s], .62, mint, { w: .026, h: .008, out: .03 }); A.band(A.arm[s], 1.76, mint, { w: .016, h: .006, out: .018 }); A.band(A.leg[s], .62, choco, { w: .026, h: .008, out: .032 }); sprinkles(A, A.arm[s], .02, .54, 14, .037, SP); sprinkles(A, A.leg[s], .06, .56, 16, .034, SP); });

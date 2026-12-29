@@ -1,9 +1,9 @@
 // Sacs de la Saison 1, deuxième vague : vingt objets sculptés (repère : origine au milieu du dos, +z vers le joueur, -z vers l'extérieur).
 import * as T from "three";
-import { TAU, PI, sin, cos, abs, min, max, hypot, atan2, floor, mix, clamp, smooth, rnd, V, fade, sway, ball, dome, rbox, box, cyl, ring, gem, lathe, panels, loft, limb, tube, band, rail, sculpt, sheet, plate, outline, starShape, heartShape, roundRect, clay, model } from "./sugarAtelier.js";
+import { TAU, PI, sin, cos, abs, min, max, hypot, atan2, floor, mix, clamp, smooth, rnd, V, fade, sway, ball, rbox, box, cyl, ring, gem, lathe, panels, loft, limb, tube, band, rail, sculpt, sheet, plate, outline, starShape, heartShape, roundRect, clay, model } from "./sugarAtelier.js";
 
-const ROSE = "#ff7fae", PALE = "#ffd0e0", BERRY = "#d8437c", CREAM = "#fff1de", WHITE = "#fffaf4", MINT = "#8fe3cf", TEAL = "#2fb3b8", DEEP = "#14707e", SKY = "#7fd0ee", NAVY = "#2b3f70",
-  LEMON = "#ffe08a", LILAC = "#b9a4f2", PLUM = "#5b3a72", COCOA = "#6b3f35", CARAMEL = "#d98a3d", CHERRY = "#e0314f", INK = "#2b2140", LEAF = "#4f9a63";
+const ROSE = "#ff7fae", CREAM = "#fff1de", WHITE = "#fffaf4", MINT = "#8fe3cf", TEAL = "#2fb3b8", DEEP = "#14707e", SKY = "#7fd0ee", NAVY = "#2b3f70",
+  LEMON = "#ffe08a", LILAC = "#b9a4f2", COCOA = "#6b3f35", CARAMEL = "#d98a3d", CHERRY = "#e0314f", INK = "#2b2140", LEAF = "#4f9a63";
 const GOLD = { c: "#f3b94c", m: 0.55, r: 0.26 }, BRASS = { c: "#c98f3e", m: 0.6, r: 0.34 }, STEEL = { c: "#c9d2dd", m: 0.6, r: 0.28 };
 const gloss = (c, r = 0.2) => ({ c, r }), cloth = c => ({ c, r: 0.88 }), lit = (c, k = 1) => ({ c, e: c, k, r: 0.4 });
 const both = fn => { fn(1); fn(-1); };

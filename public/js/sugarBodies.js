@@ -4,7 +4,7 @@
 // Repères : buste en mètres (taille vers 1,12, épaules 1,42, cou 1,50) ; membres de 0 à 1 (haut) puis 1 à 2 (bas).
 // Angle 0 = devant, 90° = côté extérieur (buste : gauche du personnage), 180° = derrière.
 import * as T from "three";
-import { Atelier, SIDES, RAD, TAU, fitBody, starGeo, shade } from "./body.js";
+import { Atelier, RAD, TAU, fitBody, starGeo, shade } from "./body.js";
 import { OLD } from "./oldBodies.js";
 import { TENUES } from "./sugarAtelierTenues.js";
 
@@ -17,7 +17,6 @@ const disc = (r, h) => new T.CylinderGeometry(r, r * 1.04, h, 22).rotateX(Math.P
 const legs = (A, keys, o) => both(s => A.wrap(A.leg[s], keys, o)), arms = (A, keys, o) => both(s => A.wrap(A.arm[s], keys, o));
 /** Bas du corps + haut, d'un seul tenant : pantalon jusqu'à la taille, puis le haut qui le recouvre, puis la peau du cou. */
 const body = (A, { pants, top, skin, waist = 1.075, hem = waist - .02, neck = 1.492, tight = .007, loose = .013, belly = loose }) => A.wrap(A.torso, [[.868, .004, pants], [.93, tight], [hem, tight], [hem, loose + .006, top], [hem + .035, loose + .004], [1.12, belly], [1.25, loose], [1.44, .009], [neck, .008], [neck, 0, skin], [1.62, 0]], { cap0: true });
-const sneaker = (c, sole, o) => ({ c, sole, ...o });
 const flower = (A, S, u, a, r, c, heart, out = .012) => { const P = A.pin(S, u, a, out); for (let j = 0; j < 5; j++) { const t = j * TAU / 5, x = Math.sin(t) * r * .58, y = Math.cos(t) * r * .58, M = new T.Matrix4().makeBasis(P.x, P.up, P.n).multiply(new T.Matrix4().makeRotationZ(-t)), e = new T.Euler().setFromRotationMatrix(M); A.solid(P.p, ball(1, 10), c, P.x.x * x + P.up.x * y, P.x.y * x + P.up.y * y, P.x.z * x + P.up.z * y, e.x, e.y, e.z, { scale: [r * .4, r * .56, r * .2], weight: P.w }); } A.place(S, u, a, out + r * .12, ball(r * .27, 9), heart); };
 const spark = (A, S, u, a, r, c, out = .008, o = {}) => A.place(S, u, a, out, starGeo(r, 4, .38, .26), c, { mat: "shiny", ...o });
 const star = (A, S, u, a, r, c, out = .008, o = {}) => A.place(S, u, a, out, starGeo(r, 5, .5, .3), c, { mat: "shiny", ...o });
@@ -30,7 +29,7 @@ const pouch = (A, S, u, a, w, h, c, flap, btn, out = .014) => { A.patch(S, u, a,
 // ---------- Tenues ----------
 const DRESS = {
   s1_yumi: { morph: "ado", nails: "#ff5c98", make(A, M) {
-    const { coat, trim, skin, hair } = M, berry = "#d72772", peach = "#ffb3d6", tights = "#ffecf3";
+    const { coat, skin, hair } = M, berry = "#d72772", peach = "#ffb3d6", tights = "#ffecf3";
     legs(A, [[-.1, .002, tights], [1.08, .002], [1.3, .002], [1.3, .009, SNOW], [1.42, .008], [1.7, .006], [2.02, .008]]);
     body(A, { pants: tights, top: coat, skin, waist: 1.07, neck: 1.478, loose: .009 });
     arms(A, [[-.2, .008, coat], [.0, .012], [.18, .021], [.36, .02], [.44, .009], [.47, .008, peach], [.53, .008], [.53, 0, skin], [1.4, 0], [2, 0]], { fold: .003 });
@@ -109,7 +108,7 @@ const DRESS = {
     both((s, i) => { for (const [c, z, k, h] of [[M.hair, 0, 1, 0], ["#61b5ec", -.022, .82, Math.PI]]) A.lock(Array.from({ length: 11 }, (_, j) => { const t = j / 10, q = t * 9.2 + h; return [i * (.165 + .012 * Math.sin(q) - .012 * t), .16 - .4 * t, -.055 - .1 * t + z * .5 + .014 * Math.cos(q)]; }), [.026, .036, .034, .03, .024, .004].map(x => x * k), c, { rel: "Head", n: 10, m: 40 }); });
   } },
   s1_alizee: { morph: "femme", glove: true, spec: { bust: .02, arm: .88, fore: .9, thigh: .95 }, make(A, M) {
-    const { coat, pants, trim, shoe, skin, glove } = M, leather = "#673b33", fur = "#ffdda9";
+    const { coat, pants, trim, shoe, skin } = M, leather = "#673b33", fur = "#ffdda9";
     legs(A, [[-.1, .008, pants], [.3, .017], [.85, .015], [1.24, .008], [1.24, .013, shoe], [1.5, .011], [2.02, .012]]);
     body(A, { pants, top: coat, skin, waist: 1.05, neck: 1.49, loose: .017 }); arms(A, [[-.2, .012, coat], [.15, .018], [.5, .018], [.52, .016, "#17304e"], [.72, .016], [.74, .018, coat], [1.2, .019], [1.6, .015], [1.6, .016, leather], [1.8, .013], [1.98, .008], [2, .004]], { fold: .003 });
     A.band(A.torso, 1.05, shade(coat, .8), { w: .046, h: .007, out: .017 }); belt(A, 1.012, leather, { out: .008, buckle: GOLD });
@@ -156,7 +155,7 @@ const DRESS = {
     both((s, i) => { A.patch(A.torso, 1.37, d(48 * i), .05, .014, trim, { out: .02, th: .004 }); A.patch(A.torso, 1.33, d(180 - 32 * i), .09, .14, "#dfe6f2", { out: .02, th: .008 }); }); A.shoes({ c: shoe, sole: coat, trim, toe: coat, wide: 1.08, high: .03 });
   } },
   s1_praline: { morph: "femme", nails: "#c22f55", spec: { bust: .026, waist: 1.1, arm: .9, hips: 1.04, thigh: 1 }, make(A, M) {
-    const { coat, pants, trim, shoe, skin } = M, cherry = "#c62b4e";
+    const { coat, pants, shoe, skin } = M, cherry = "#c62b4e";
     legs(A, [[-.1, .008, pants], [.4, .013], [1.0, .012], [1.22, .009], [1.22, .013, shoe], [1.5, .011], [2.02, .012]]);
     body(A, { pants, top: coat, skin, waist: 1.06, neck: 1.47, loose: .012 }); arms(A, [[-.2, .011, "#ff9dbb"], [.04, .034], [.28, .038], [.5, .02], [.55, .008, coat], [1.02, .008], ...[0, 1, 2, 3].flatMap(j => [[1.05 + j * .18, .008, SNOW], [1.13 + j * .18, .008], [1.14 + j * .18, .008, coat], [1.22 + j * .18, .008]]), [1.78, .008], [1.78, 0, skin], [2, 0]], { fold: .002 });
     both((s, i) => { A.band(A.arm[s], .54, SNOW, { w: .018, h: .006, out: .008, waves: 10 }); A.band(A.arm[s], 1.78, SNOW, { w: .024, h: .007, out: .007, waves: 10 }); A.band(A.leg[s], 1.22, SNOW, { w: .03, h: .007, out: .012, waves: 13 }); A.strap(A.torso, [[1.33, d(33 * i)], [1.42, d(36 * i)], [1.462, d(70 * i)], [1.455, d(125 * i)], [1.36, d(150 * i)], [1.12, d(178 * i)]], .034, SNOW, { out: .013 }); });

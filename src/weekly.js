@@ -2,6 +2,7 @@
 // catalogue généré (armes, catégories, soins, cartes, actions). Le catalogue est mélangé une fois pour toutes (graine fixe),
 // puis chaque semaine prend les suivantes : aucune répétition avant plus d'un an. Elles rapportent des points de compétence
 // et de l'XP de passe de combat. Changement le lundi à minuit (heure de Paris).
+const { graine } = require("../shared/hasard");
 const S = require("../shared/stats");
 const maps = require("./maps");
 const MINUIT = require("../shared/minuit");
@@ -58,8 +59,7 @@ for (const m of maps.list().filter(x => WEEKLY_MAPS.has(x.id))) {
 }
 
 // mélange fixe (même ordre sur tous les serveurs)
-function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-for (const [t, list] of Object.entries(pool)) { const r = mulberry({ easy: 11, medium: 22, hard: 33 }[t]); for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } }
+for (const [t, list] of Object.entries(pool)) { const r = graine({ easy: 11, medium: 22, hard: 33 }[t]); for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } }
 // ---- Quêtes de saison ----
 // Deux quêtes en plus des 8 habituelles (une facile, une moyenne), prises dans un catalogue à part : le tirage des
 // semaines n'est pas rebattu et les quêtes déjà commencées ne bougent pas.
