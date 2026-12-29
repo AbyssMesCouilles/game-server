@@ -24,25 +24,32 @@ pub fn game_tree(root: u32) -> Vec<u32> {
 
 /// Relance : le nouveau lanceur attend la fin de celui-ci ET de son moteur WebView2. Sans cette attente, il se rattache au
 /// moteur encore ouvert et ignore les nouveaux réglages de démarrage (moteur graphique, VSync).
-pub fn relaunch(app: &tauri::AppHandle) -> Result<(), String> {
+pub fn relaunch(app: &tauri::AppHandle, more: &[&str]) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    std::process::Command::new(exe).arg("--after").arg(std::process::id().to_string()).spawn().map_err(|e| e.to_string())?;
+    std::process::Command::new(exe).arg("--after").arg(std::process::id().to_string()).args(more).spawn().map_err(|e| e.to_string())?;
     app.exit(0);
     Ok(())
 }
 
-/// Au démarrage après une relance (--after <pid>) : attend que l'ancien lanceur et tout son WebView2 soient fermés (10 s max).
-#[cfg(windows)]
-pub fn wait_previous() {
+/// Le processus tourne-t-il encore ?
+pub fn alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_TIMEOUT};
+    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+    unsafe {
+        let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        if h.is_null() { return false; }
+        let running = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
+        CloseHandle(h);
+        running
+    }
+}
+/// Attend la fin d'un processus et de tous ses descendants, sauf celui-ci.
+pub fn wait_tree(root: u32, patience: std::time::Duration) {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
-    let args: Vec<String> = std::env::args().collect();
-    let Some(pid) = args.iter().position(|a| a == "--after").and_then(|i| args.get(i + 1)).and_then(|p| p.parse::<u32>().ok()) else { return };
-    // l'ancien lanceur et son WebView2 (5 s au plus) ; PAS ce lanceur-ci : il a été lancé par l'ancien, donc il fait
-    // partie de son arbre (avant : il attendait sa propre fin, soit 10 s de relance)
+    let end = std::time::Instant::now() + patience;
     let me = std::process::id();
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    for p in game_tree(pid).into_iter().filter(|&p| p != me) {
+    for p in game_tree(root).into_iter().filter(|&p| p != me) {
         unsafe {
             let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, p);
             if h.is_null() { continue; }
@@ -50,6 +57,16 @@ pub fn wait_previous() {
             CloseHandle(h);
         }
     }
+}
+
+/// Au démarrage après une relance (--after <pid>) : attend que l'ancien lanceur et tout son WebView2 soient fermés (10 s max).
+#[cfg(windows)]
+pub fn wait_previous() {
+    let args: Vec<String> = std::env::args().collect();
+    let Some(pid) = args.iter().position(|a| a == "--after").and_then(|i| args.get(i + 1)).and_then(|p| p.parse::<u32>().ok()) else { return };
+    // l'ancien lanceur et son WebView2 (5 s au plus) ; PAS ce lanceur-ci : il a été lancé par l'ancien, donc il fait
+    // partie de son arbre (avant : il attendait sa propre fin, soit 10 s de relance)
+    wait_tree(pid, std::time::Duration::from_secs(5));
     std::thread::sleep(std::time::Duration::from_millis(150)); // fichiers du profil WebView2 libérés
 }
 #[cfg(not(windows))]

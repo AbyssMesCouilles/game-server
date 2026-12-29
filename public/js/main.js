@@ -1550,7 +1550,7 @@ function newsToast(n) {
   toast(`🏆 Quête terminée : ${n.name}${n.reward?.name ? ` — récompense : ${n.reward.name}` : ""}`, "ok", { timeout: 7000, sound: "unlock" });
 }
 const passSeenKey = () => "proto.passSeen" + (PASS.SEASON.id ? "." + PASS.SEASON.id : "");
-const XP_ICON = { minuit: "🕛", secret: "🗿", daily: "📆", ach: "🏅", mapch: "🗺️", ffaWin: "🏆", zextra: "➕", zmut: "🧬", zkill: "🧟", zwave: "🌊", zclear: "🏆", kill: "🎯", headKill: "💥", streak5: "🔥", damage: "⚔️", game: "🎮", minute: "⏱️", heal: "🩹", barrel: "🛢️", quest: "🏆", contract: "🪙", weekly: "⭐", round: "🏁" };
+const XP_ICON = { minuit: "🕛", heist: "💼", secret: "🗿", daily: "📆", ach: "🏅", mapch: "🗺️", ffaWin: "🏆", zextra: "➕", zmut: "🧬", zkill: "🧟", zwave: "🌊", zclear: "🏆", kill: "🎯", headKill: "💥", streak5: "🔥", damage: "⚔️", game: "🎮", minute: "⏱️", heal: "🩹", barrel: "🛢️", quest: "🏆", contract: "🪙", weekly: "⭐", round: "🏁" };
 /** Petits gains d'XP en partie (« +100 XP Élimination »), qui montent et disparaissent. */
 function showXpPops(pops) {
   const box = $("xpPops"); if (state !== "game") return;
@@ -1986,10 +1986,10 @@ function lockerItems(cat) {
     for (const t of TAGS) { const q = prog("tag", t.id), ps = passHow("tag", t.id); list.push({ id: "t:" + t.id, name: "Tag " + t.name, owned: (u.tags || []).includes(t.id), rank: RANK[t.rar] ?? (t.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: ps?.how || q?.how || (t.free ? "" : "Disponible en boutique"), at: at["tags:" + t.id] || 0, art: () => `<span class="sa-tag">${tagHtml(t.id)}</span>` }); }
   }
   if (cat === "killfx" || cat === "trails") for (const c of cat === "killfx" ? CO.KILLFX : CO.TRAILS) {
-    const owned = !!c.free || (u[cat] || []).includes(c.id); list.push({ id: c.id, name: c.name, owned, rank: RANK[c.rar] ?? 1, p: 0, how: c.free ? "De base" : "Disponible en boutique", at: at[cat + ":" + c.id] || 0, art: () => cosArt(cat === "killfx" ? "killfx" : "trail", c.id) });
+    const owned = !!c.free || (u[cat] || []).includes(c.id), q = prog(cat === "killfx" ? "killfx" : "trail", c.id); list.push({ id: c.id, name: c.name, owned, rank: RANK[c.rar] ?? 1, p: q?.p ?? 0, how: c.free ? "De base" : q?.how || "Disponible en boutique", at: at[cat + ":" + c.id] || 0, art: () => cosArt(cat === "killfx" ? "killfx" : "trail", c.id) });
   }
   if (cat === "poses") for (const c of IDLES) { const ps = passHow("pose", c.id), q = prog("pose", c.id); list.push({ id: c.id, name: c.name, owned: !!c.free || (u.poses || []).includes(c.id), rank: c.free ? 0 : ps?.rank ?? q?.rank ?? shopRank("pose", c.id) ?? 2, p: q?.p ?? 0, how: c.free ? "De base" : ps?.how || q?.how || "Disponible en boutique", at: at["poses:" + c.id] || 0, art: () => accessoryArt("pose",c.id) }); }
-  if (cat === "coats") for (const c of COATS) { const q = prog("coat", c.id), ps = passHow("coat", c.id); list.push({ id: c.id, name: c.name, owned: (u.coats || []).includes(c.id), rank: ps?.rank ?? q?.rank ?? shopRank("coat", c.id) ?? (c.shop ? 3 : 0), p: q?.p ?? 0, how: ps?.how || (c.shop ? "Disponible en boutique" : q?.how || ""), at: at["coats:" + c.id] || 0, art: () => `<span class="coat-sw big" style="background:${coatSw(c.id)}"></span>` }); }
+  if (cat === "coats") for (const c of COATS) { const q = prog("coat", c.id), ps = passHow("coat", c.id); list.push({ id: c.id, name: c.name, owned: (u.coats || []).includes(c.id), rank: ps?.rank ?? q?.rank ?? shopRank("coat", c.id) ?? RANK[c.rar] ?? (c.shop ? 3 : 0), p: q?.p ?? 0, how: ps?.how || (c.shop ? "Disponible en boutique" : q?.how || ""), at: at["coats:" + c.id] || 0, art: () => `<span class="coat-sw big" style="background:${coatSw(c.id)}"></span>` }); }
   return list;
 }
 function accessoryArt(type,id) {

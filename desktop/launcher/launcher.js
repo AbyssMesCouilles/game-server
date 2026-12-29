@@ -1,247 +1,404 @@
 "use strict";
-const $ = id => document.getElementById(id);
-const {core:{invoke},event} = window.__TAURI__;
-const icons = {
-  play:"M6 4 20 12 6 20Z",
-  box:"M3 7 12 2 21 7V17L12 22 3 17ZM3 7 12 12 21 7M12 12V22M7.5 4.5 16.5 9.5",
-  boxes:"M12 2 22 7 12 12 2 7ZM2 12 12 17 22 12M2 17 12 22 22 17",
-  disk:"M2 14 5 4H19L22 14V20H2ZM2 14H22M6 17H7M11 17H12",
-  refresh:"M20 5V10H15M20 10A8 8 0 1 0 19 16",
-  down:"M12 3V16M6 10 12 16 18 10M3 16V21H21V16",
-  sliders:"M3 7H7M11 7H21M7 5H11V9H7ZM3 17H13M17 17H21M13 15H17V19H13Z",
-  trash:"M3 6H21M9 6V3H15V6M6 6 7 21H17L18 6M10 10V17M14 10V17",
-  folder:"M2 5H9L12 8H22V20H2ZM3 12H21",
-  right:"M9 5 16 12 9 19",
-  shield:"M12 2 21 6V11Q21 18 12 22 3 18 3 11V6ZM8 12 11 15 16 9",
-  speed:"M3 18A10 10 0 1 1 21 18ZM12 14 17 8M4 12 6 13M12 5V7",
-  escalade:"M3 20H9V15H15V10H21V4M4 11 11 4M5 4H11V10",
-  dance:"M3 6H6C12 6 12 18 18 18H21M17 14 21 18 17 22M3 18H6Q8 18 10 15M14 9Q16 6 18 6H21M17 2 21 6 17 10",
-  temporary:"M12 3A9 9 0 1 1 11.9 3ZM12 7V12L16 14",
-  decharge:"M6 17Q2 16 2 11A10 9 0 0 1 22 11Q22 16 18 17V21H6ZM10 21V18M14 21V18M7 10 9 12H7ZM17 10 15 12H17Z",
-  effects:"M10 4 12.4 11 19 13 12.4 15 10 22 7.6 15 1 13 7.6 11ZM19 1V7M16 4H22",
-  lock:"M5 10H19V21H5ZM8 10V7A4 4 0 1 1 16 7V10M12 14V17",
-};
-const icon = id => `<i data-icon="${id}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[id]}"/></svg></i>`;
-document.querySelectorAll("[data-icon]").forEach(i=>i.outerHTML=icon(i.dataset.icon));
-const modules = {
-  base:["Jeu de base","Playground · 1 vs 1 · 2 vs 2 · 1 vs 2","box"],
-  escalade:["Escalade d’armes","Inclut l’Escalade inversée","escalade"],
-  dance:["Valse des armes","Une nouvelle arme toutes les 30 secondes","dance"],
-  temporary:["Modes temporaires","Le sol est de la lave","temporary"],
-  decharge:["Décharge","Survie, Apocalypse et défis personnalisés","decharge"],
-  effects:["Effets avancés","Effets graphiques activables dans les paramètres","effects"],
-  morne:["Morne Story","Verrouillé · Bientôt disponible","lock"]
-};
-const optional=Object.keys(modules).filter(k=>k!=="morne"&&k!=="base");
-const bytes=n=>{
-  if(n==null)return "—";
-  const u=Math.max(0,Math.min(4,Math.floor(Math.log2(n||1)/10)));
-  return (n/1024**u).toLocaleString("fr-FR",{maximumFractionDigits:u?2:0})+" "+["o","Ko","Mo","Go","To"][u];
-};
-const esc=s=>String(s??"").replace(/[<>&"']/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;","'":"&#39;"}[c]));
-const sum=ns=>ns.reduce((n,b)=>n+b,0);
-const root=p=>p.slice(0,3).toUpperCase();
-const normalize=p=>p.trim().replaceAll("/","\\").replace(/\\+$/,"").replace(/^([A-Za-z]):$/,"$1:\\");
-const join=(parent,name)=>parent.replace(/\\+$/,"")+"\\"+name;
-const newer=(v,old)=>v&&v.localeCompare(old,"en",{numeric:true})>0;
-let state,catalog,selected=new Set(["base",...optional]),parent="",drives=[],scanning=false,tested=false,busy=false,current="home",online=false;
-function status(message,type=""){
-  $("status").textContent=message;
-  $("status").className=type;
-}
-function show(name){
-  current=name;
-  for(const pane of document.querySelectorAll(".pane"))pane.hidden=pane.id!==name;
-  for(const b of document.querySelectorAll("nav button")) {
-    if(b.dataset.tab===name)b.setAttribute("aria-current","page");
-    else b.removeAttribute("aria-current");
+// Interface du launcher. Tout ce qui agit sur le PC passe par les commandes Rust (window.__TAURI__) ; la page ne fait
+// que montrer l'état et envoyer les choix. L'habillage vient du flux de saison, jamais d'ici.
+const T = window.__TAURI__, call = (name, args) => T.core.invoke(name, args), win = T.window.getCurrentWindow();
+const $ = id => document.getElementById(id), root = document.documentElement, body = document.body;
+/** Élément : h("p", { class: "x", onclick }, "texte", enfant…). Le texte reste du texte, jamais du HTML. */
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) e[k] = v; else if (k in e && typeof v === "boolean") e[k] = v; else e.setAttribute(k, v === true ? "" : v);
   }
-  if(name==="disks"){
-    $("path").value=parent;
-    renderDrives();
+  e.append(...kids.flat().filter(k => k != null && k !== false));
+  return e;
+}
+const TRACES = {
+  reduire: "M5 12h14", agrandir: "M6 6h12v12H6z", restaurer: "M5 9h10v10H5zM9 9V5h10v10h-4", fermer: "M6 6l12 12M18 6L6 18",
+  pause: "M8 5v14M16 5v14", dossier: "M3 6h6l2 3h10v10H3z", outil: "M14 7a4 4 0 0 0 5 5l-8 8-4-4 8-8zM5 5l5 5", corbeille: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
+  copie: "M8 8h12v12H8zM4 16V4h12", cadenas: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3", journal: "M6 3h9l4 4v14H6zM9 12h7M9 16h7", coche: "M5 12l5 5 9-10",
+};
+function dessin(nom) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", TRACES[nom]); s.append(p);
+  return s;
+}
+const bouton = (texte, onclick, { icone, genre = "", ...plus } = {}) => h("button", { class: "btn " + genre, onclick, ...plus }, icone && dessin(icone), texte);
+
+const nb = (v, d = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: d });
+const poids = o => o >= 1099511627776 ? nb(o / 1099511627776, 1) + " To" : o >= 1073741824 ? nb(o / 1073741824, 1) + " Go" : o >= 1048576 ? nb(o / 1048576, o < 10485760 ? 1 : 0) + " Mo" : nb(Math.ceil(o / 1024)) + " Ko";
+const duree = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}` : s >= 60 ? `${Math.floor(s / 60)} min` : `${Math.max(1, Math.round(s))} s`;
+const pluriel = (n, un, des = un + "s") => `${nb(n)} ${n > 1 ? des : un}`;
+
+// ---------- Erreurs : une phrase claire et quoi faire ----------
+const RESEAU = new Set(["offline", "timeout", "cut", "secure", "server"]);
+const ERREURS = {
+  offline: "Le serveur ne répond pas. Vérifie ta connexion Internet.", timeout: "Le serveur met trop de temps à répondre. Réessaie dans un instant.",
+  cut: "La connexion a été coupée. Ce qui est déjà téléchargé est gardé.", secure: "Connexion sécurisée refusée. Vérifie la date et l’heure de Windows, puis ton antivirus.",
+  server: "Le serveur a envoyé une réponse inattendue. Réessaie dans quelques minutes.", missing: "Ce fichier n’est plus sur le serveur. Recherche les mises à jour.",
+  range: "La reprise a échoué. Relance le téléchargement.", corrupt: "Un fichier est arrivé abîmé. Relance : seul ce fichier sera repris.",
+  source: "Un ancien fichier du jeu est illisible. Lance une réparation.", space: "Il n’y a plus assez de place sur ce disque. Libère de l’espace ou choisis-en un autre.",
+  denied: "Windows refuse l’accès à ce dossier. Choisis-en un autre.", locked: "Un fichier est utilisé par un autre programme. Ferme le jeu, puis réessaie.",
+  drive: "Le disque du jeu n’est pas branché.", disk: "Le disque a renvoyé une erreur. Vérifie-le ou choisis-en un autre.",
+  open: "PROTOTYPE est déjà ouvert.", running: "Ferme d’abord PROTOTYPE.", busy: "Une opération est déjà en cours.",
+  index: "La liste des fichiers installés est illisible. Lance une réparation.", "missing-game": "Le jeu n’est pas installé.",
+  update: "Une mise à jour du jeu vient de sortir.", damaged: "Des fichiers du jeu sont abîmés.", replace: "Le launcher n’a pas pu se remplacer. Ferme-le, puis rouvre-le.",
+  shortcut: "Windows a refusé de créer le raccourci.", webview: "Le moteur d’affichage n’a pas démarré. Remets le moteur graphique sur Automatique, dans les réglages.",
+  crash: "Le jeu s’est fermé de façon inattendue.",
+};
+const faute = e => e && typeof e === "object" && e.code ? e : { code: "unknown", text: String(e?.message || e || "") };
+const dire = e => ERREURS[e.code] || "Quelque chose n’a pas marché." + (e.text ? ` (${e.text})` : "");
+function bulle(texte) { const b = h("p", { class: "bulle" }, texte); $("bulles").append(b); setTimeout(() => b.remove(), 4200); }
+const essaie = async (job, ok) => { try { const r = await job(); if (ok) bulle(typeof ok === "function" ? ok(r) : ok); return r; } catch (e) { bulle(dire(faute(e))); } };
+/** Question dans une boîte : rend la valeur du bouton choisi, null avec Échap. */
+function demande(titre, texte, choix) {
+  const d = $("boite"); if (d.open) d.close();
+  return new Promise(ok => {
+    d.returnValue = "";
+    d.replaceChildren(h("h2", { id: "boiteTitre" }, titre), h("p", null, texte), h("div", { class: "boutons" }, choix.map(([v, t, genre]) => bouton(t, () => d.close(v), { genre }))));
+    d.setAttribute("aria-labelledby", "boiteTitre"); d.onclose = () => ok(d.returnValue || null); d.showModal();
+  });
+}
+
+// ---------- État ----------
+const E = { version: "", prefs: {}, links: {}, engine: {}, game: { phase: "idle", seconds: 0, last: null }, lib: null, serveur: null, op: null, faute: null, coupe: 0, pause: false, pret: false };
+let flux = null, page = "accueil", choix = null, dossier = "", disques = [], partieDepuis = 0;
+const paquets = () => E.lib?.catalog?.packs || E.lib?.known?.packs || {};
+const poses = () => E.lib?.installed.packs || {};
+const installe = () => !!poses().base;
+const dispo = id => paquets()[id] || poses()[id] || E.lib?.installed.pending[id];
+const nom = id => id === "launcher" ? "Launcher" : flux?.packs?.[id]?.name || id;
+const vieux = () => Object.keys(poses()).filter(id => paquets()[id] && paquets()[id].sha !== poses()[id].sha);
+const attente = () => Object.keys(E.lib?.installed.pending || {});
+const plusRecent = (a, b) => { const x = String(a).split("."), y = String(b).split("."); for (let i = 0; i < 3; i++) if (+x[i] !== +y[i]) return +x[i] > +y[i]; return false; };
+const majLauncher = () => { const l = E.lib?.catalog?.launcher; return l?.version && plusRecent(l.version, E.version) ? l : null; };
+const horsLigne = () => E.coupe > 0;
+const total = ids => ids.reduce((n, id) => n + (dispo(id)?.size || 0), 0);
+
+// ---------- Saison ----------
+const image = a => a ? (a.local || `http://saison.localhost/${a.sha}.${a.url.split(".").pop()}`) : "";
+let habit = "", bouge = [];
+function habille(f) {
+  if (!f) return;
+  flux = f;
+  const s = f.season, art = s.art || {}, t = s.theme || {}, cle = JSON.stringify([s.id, art, t]);
+  if (cle !== habit) {
+    habit = cle; root.dataset.mode = t.mode || "sombre";
+    for (const k of ["ink", "soft", "panel", "panel2", "line", "accent", "accentDark", "accentInk", "accent2", "title", "stroke", "glow", "sky"]) t[k] ? root.style.setProperty("--" + k, t[k]) : root.style.removeProperty("--" + k);
+    root.style.setProperty("--fx", (art.focus?.[0] ?? .5) * 100 + "%"); root.style.setProperty("--fy", (art.focus?.[1] ?? .4) * 100 + "%");
+    if (art.poster) $("affiche").src = image(art.poster);
+    if (s.icon) { const i = new Image(); i.onload = () => { $("marque").src = i.src; }; i.src = image(s.icon); }
+    calques(art.layers || []); poussiere(art.particles);
+  }
+  $("saison").textContent = s.name; $("titre").textContent = s.title; $("phrase").textContent = s.tagline || ""; $("phrase").hidden = !s.tagline;
+  $("annonce").textContent = f.notice || ""; $("annonce").hidden = !f.notice;
+  compte(); carrousel(); notes(); modes(); if (page === "jeu") pageJeu();
+  $("nouveau").hidden = !f.notes?.length || E.prefs.seen === f.notes[0].version;
+}
+async function calques(list) {
+  const box = $("calques"); box.classList.remove("pret"); box.replaceChildren(); bouge = [];
+  if (!list.length || calme()) return;
+  const mine = list.map(l => {
+    const im = new Image(); im.src = image(l.image); im.alt = "";
+    const genre = l.float ? "flotte" : l.drift ? "derive" : ""; im.className = genre; im.style.setProperty("--a", l.float || l.drift || 0); im.style.setProperty("--t", (l.time || 12) + "s");
+    return { im, depth: l.depth || 0, e: h("div", null, im) };
+  });
+  try { await Promise.all(mine.map(m => m.im.decode())); } catch { return; }
+  if (JSON.stringify(flux.season.art.layers) !== JSON.stringify(list)) return;
+  box.replaceChildren(...mine.map(m => m.e)); bouge = mine; box.classList.add("pret");
+}
+// Parallaxe : suit la souris en douceur et s'arrête dès que plus rien ne bouge.
+let visee = [0, 0], ici = [0, 0], suit = 0;
+function glisse() {
+  suit = 0; ici = ici.map((v, i) => v + (visee[i] - v) * .07);
+  for (const m of bouge) m.e.style.transform = `translate3d(${(-ici[0] * m.depth).toFixed(2)}px,${(-ici[1] * m.depth * .45).toFixed(2)}px,0)`;
+  if (Math.abs(visee[0] - ici[0]) + Math.abs(visee[1] - ici[1]) > .002) suit = requestAnimationFrame(glisse);
+}
+addEventListener("pointermove", e => { if (!bouge.length || endormi()) return; visee = [e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1]; suit ||= requestAnimationFrame(glisse); });
+const calme = () => E.prefs.motion === "reduced" || E.prefs.motion !== "full" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const endormi = () => document.hidden || E.game.phase !== "idle";
+// Particules de saison : dragées qui descendent, braises qui montent. Trente images par seconde, rien quand le jeu tourne.
+let grains = null, tic = 0, avant = 0;
+function poussiere(p) {
+  cancelAnimationFrame(tic); tic = 0; grains = null; const c = $("particules"); c.width = 1;
+  if (!p || calme()) return;
+  const monte = p.kind === "braises", r = Math.random;
+  grains = { monte, list: Array.from({ length: Math.min(60, p.count || 24) }, () => ({ x: r(), y: r(), t: monte ? 1 + r() * 1.8 : 3 + r() * 5, v: (monte ? -.035 : .018) * (.6 + r()), a: r() * 7, w: r() * 1.4 - .7, c: p.colors[r() * p.colors.length | 0] })) };
+  tic = requestAnimationFrame(vole);
+}
+function vole(now) {
+  tic = 0; if (!grains || endormi() || page !== "accueil") return;
+  tic = requestAnimationFrame(vole); if (now - avant < 32) return;
+  const dt = Math.min(.1, (now - avant) / 1000), c = $("particules"), k = Math.min(1.5, devicePixelRatio), W = Math.round(innerWidth * k), H = Math.round(innerHeight * k), g = c.getContext("2d"); avant = now;
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  g.clearRect(0, 0, W, H);
+  for (const p of grains.list) {
+    p.y += p.v * dt; p.a += p.w * dt; p.x += Math.sin(p.a) * .006 * dt; if (p.y > 1.03) p.y = -.03; if (p.y < -.03) p.y = 1.03;
+    g.fillStyle = p.c; g.globalAlpha = grains.monte ? .35 + .5 * Math.abs(Math.sin(p.a * 2)) : .9; g.beginPath(); g.ellipse(p.x * W, p.y * H, p.t * k, p.t * k * (grains.monte ? 1 : .62), p.a, 0, 7); g.fill();
   }
 }
-document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>show(b.dataset.tab));
-const installed=()=>!!state?.installed.packs.base;
-const available=id=>catalog?.packs[id]||state?.installed.packs[id]||state?.installed.pending[id];
-const size=()=>sum([...selected].map(id=>available(id)?.size||0));
-function removingOnly(){
-  if(!installed() || parent.toLowerCase()!==state.installed.parent.toLowerCase())return false;
-  const ids=Object.keys({...state.installed.packs,...state.installed.pending});
-  return selected.size<ids.length && [...selected].every(k=>ids.includes(k));
+const reveille = () => { body.classList.toggle("pause", endormi()); if (grains && !tic && !endormi()) tic = requestAnimationFrame(vole); };
+document.addEventListener("visibilitychange", reveille);
+function mouvement() { root.classList.toggle("calme", calme()); root.classList.toggle("anime", E.prefs.motion === "full"); if (flux) { calques(flux.season.art.layers || []); poussiere(flux.season.art.particles); } }
+
+function compte() {
+  const s = flux?.season, c = $("compte"); if (!s?.end) return void (c.hidden = true);
+  const reste = s.end - Date.now(); c.hidden = false;
+  if (reste <= 0) return void c.replaceChildren("La saison est terminée. La suite arrive.");
+  const j = Math.floor(reste / 864e5), hh = Math.floor(reste % 864e5 / 36e5), m = Math.floor(reste % 36e5 / 6e4), bloc = (v, t) => h("span", { class: "jour" }, h("b", null, v), t);
+  c.replaceChildren(h("span", null, "Fin de saison dans"), ...(j ? [bloc(j, j > 1 ? "jours" : "jour"), bloc(hh, "h")] : [bloc(hh, "h"), bloc(m, "min")]));
 }
-const changed=id=>!!catalog&&(catalog.packs[id].sha!==state.installed.packs[id]?.sha);
-const names=ids=>ids.map(k=>modules[k][0]).join(", ");
-function describe(){
-  if(state.running)return "Ferme PROTOTYPE puis vérifie les mises à jour pour continuer.";
-  if(state.damaged.length)return "Fichiers à réparer · "+names(state.damaged);
-  if(!installed())return "Jeu prêt à installer";
-  if(Object.keys(state.installed.pending).length)return "Téléchargement prêt à installer";
-  if(Object.keys(state.installed.packs).some(changed))return "Mise à jour du jeu disponible";
-  if(newer(catalog?.launcher?.version,$("version").textContent))return "Nouvelle version du lanceur disponible";
-  return "Le jeu est à jour";
+
+// ---------- À la une ----------
+let diapo = 0, tour = 0;
+function carrousel() {
+  const list = flux.slides || [], u = $("une"); u.hidden = !list.length; if (!list.length) return;
+  diapo %= list.length; const s = list[diapo];
+  const carte = h("button", { class: "carte", onclick: () => ouvreNote(s.section) },
+    h("span", { class: "vue" }, s.image && h("img", { src: image(s.image), alt: "" })), h("span", { class: "mots" }, h("small", null, s.kicker || ""), h("h2", null, s.title), h("p", null, s.text || "")));
+  const puces = h("div", { class: "puces" }, list.length > 1 ? list.map((d, i) => h("button", { "aria-label": `${i + 1} sur ${list.length} : ${d.title}`, "aria-current": i === diapo && "true", onclick: () => { diapo = i; carrousel(); $("une").querySelectorAll(".puces button")[i].focus(); } }, h("i"))) : []);
+  u.replaceChildren(carte, puces); clearTimeout(tour);
+  if (list.length > 1 && !calme()) tour = setTimeout(suivante, 8000);
 }
-function render(){
-  $("check").disabled=busy;
-  if(!state){$("usePath").disabled=true;$("browse").disabled=true;return}
-  const game=state.installed,blocked=busy||state.running,has=installed(),total=size();
-  const update=Object.keys(game.packs).some(changed), pending=Object.keys(game.pending).length;
-  const moving=has&&parent.toLowerCase()!==game.parent.toLowerCase();
-  const changedSelection=Object.keys(game.packs).length!==selected.size||[...selected].some(k=>!game.packs[k]);
-  const repair=state.damaged.length>0;
-  const action=!online?"Vérifier":!has?"Installer":repair?"Réparer":update?"Mettre à jour":changedSelection||moving||pending?"Appliquer":"Jouer";
-  $("primary").innerHTML=icon(action==="Jouer"?"play":!online?"refresh":"down")+action;
-  $("primary").disabled=blocked;
-  $("browse").disabled=blocked;
-  $("path").disabled=blocked;
-  $("primary").dataset.action=action;
-  $("gameVersion").textContent=(game.version||catalog?.version||"—")+(update?" · Mise à jour":"");
-  $("gameSize").textContent=has?bytes(state.used)+" · "+game.parent.slice(0,2):catalog?bytes(total):"—";
-  $("sizeTitle").textContent=has?"Sur le disque":"Sélection";
-  $("gameCount").textContent=Object.keys(game.packs).length+" / "+(optional.length+1);
-  $("updates").hidden=!newer(catalog?.launcher?.version,$("version").textContent);
-  $("updates").disabled=blocked||!online;
-  $("uninstall").hidden=!has;
-  $("uninstall").disabled=blocked;
-  $("packs").innerHTML=Object.entries(modules).map(([id,[title,desc,symbol]])=>{
-    const locked=id==="morne",active=game.packs[id],staged=game.pending[id];
-    const label=locked?"":id==="base"?"Obligatoire":state.damaged.includes(id)?"À réparer":staged?"Téléchargé":active?(selected.has(id)?"Installé":"À retirer"):"";
-    return `<label class="row ${locked?"locked":""}">${icon(symbol)}
-      <div><b>${title}</b>${label?`<em class="${active&&selected.has(id)&&!state.damaged.includes(id)?"":"warn"}">${label}</em>`:""}<small>${desc}</small></div>
-      <span class="size">${locked?"+1 Go":bytes(available(id)?.size)}</span>
-      <input type="checkbox" value="${id}" aria-label="${title}" ${selected.has(id)?"checked":""} ${blocked||id==="base"||locked?"disabled":""}></label>`;
-  }).join("");
-  $("amount").textContent=total?bytes(total):"—";
-  const full=sum(Object.values(catalog?.packs||game.packs).map(p=>p.size));
-  $("bar").firstElementChild.style.width=(full?100*total/full:0)+"%";
-  const need=removingOnly()?0:sum([...selected].map(k=>changed(k)&&game.pending[k]?.sha!==available(k)?.sha||state.damaged.includes(k)?available(k)?.size||0:0));
-  $("estimate").textContent=selected.size+" / 6 contenus"+(online?" · "+bytes(need)+" à télécharger":"");
-  $("directory").textContent=join(parent,"PROTOTYPE");
-  $("apply").textContent=!has?"Installer":moving?"Déplacer et appliquer":repair?"Réparer":changedSelection||pending?"Appliquer les changements":update?"Mettre à jour":"À jour";
-  if(removingOnly())$("apply").textContent="Retirer les contenus décochés";
-  $("apply").disabled=blocked||(!online&&!removingOnly())||!(changedSelection||pending||repair||update||moving);
-  $("moveHint").textContent=has?"Le déplacement s’effectue quand tu appliques les changements. Les fichiers valides sont réutilisés.":"Le dossier du jeu sera créé lors de l’installation.";
-  $("usePath").disabled=blocked;
-  if(current==="disks")renderDrives();
+function suivante() { const u = $("une"); if (endormi() || page !== "accueil" || u.matches(":hover, :focus-within")) return void (tour = setTimeout(suivante, 3000)); diapo++; carrousel(); }
+
+// ---------- Nouveautés ----------
+let lue = 0;
+function notes() {
+  const list = flux.notes || []; lue = Math.min(lue, Math.max(0, list.length - 1));
+  $("versions").replaceChildren(...list.map((n, i) => h("button", { role: "tab", "aria-selected": String(i === lue), tabindex: i === lue ? "0" : "-1", onclick: () => { lue = i; notes(); $("note").scrollTop = 0; } }, h("b", null, n.version), h("span", null, n.date || ""))));
+  const n = list[lue]; if (!n) return void $("note").replaceChildren(h("p", null, "Les notes de version s’afficheront à la prochaine connexion."));
+  $("note").replaceChildren(h("h2", null, n.title), h("p", { class: "date" }, `Version ${n.version} · ${n.date || ""}`), ...(n.sections || []).flatMap(s => [
+    h("h3", { "data-section": s.title }, s.icon && h("span", { "aria-hidden": "true" }, s.icon), s.title), s.intro && h("p", { class: "intro" }, s.intro), s.items?.length && h("ul", null, s.items.map(t => h("li", null, t)))]).filter(Boolean));
 }
-$("packs").onchange=e=>{
-  const input=e.target;
-  if(!optional.includes(input.value))return;
-  if(input.checked)selected.add(input.value);else selected.delete(input.value);
-  render();
-  $("packs").querySelector(`input[value="${input.value}"]`).focus({preventScroll:true});
+function ouvreNote(section) {
+  const i = (flux.notes || []).findIndex(n => n.sections?.some(s => s.title === section)); lue = Math.max(0, i); notes(); va("notes");
+  const t = [...$("note").querySelectorAll("h3")].find(e => e.dataset.section === section); t ? t.scrollIntoView() : ($("note").scrollTop = 0);
+}
+$("versions").onkeydown = e => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); lue = Math.max(0, Math.min(flux.notes.length - 1, lue + d)); notes(); $("versions").children[lue].focus(); };
+
+// ---------- Modes ----------
+function modes() {
+  $("modes").replaceChildren(...(flux.modes || []).map(m => {
+    const manque = m.pack && installe() && !poses()[m.pack], vue = h("div", { class: "vue" }, m.tag && h("em", null, m.tag), m.locked && dessin("cadenas"));
+    if (m.image) vue.style.backgroundImage = `url("${image(m.image)}")`;
+    return h("article", { class: "feuille mode" + (m.locked ? " ferme" : "") }, vue, h("div", { class: "corps" }, h("h3", null, m.name), m.text && h("p", null, m.text),
+      h("div", { class: "pied" }, h("span", null, m.players), manque && bouton("Installer", () => { choix = new Set([...Object.keys(poses()), m.pack]); va("jeu"); }))));
+  }));
+}
+
+// ---------- Installation ----------
+const souhait = () => {
+  if (!E.lib || !choix) return null;
+  const a = Object.keys({ ...poses(), ...E.lib.installed.pending }), ids = [...choix], bouge = installe() && dossier.toLowerCase() !== E.lib.parent.toLowerCase(), plus = ids.filter(id => !a.includes(id)), moins = a.filter(id => !choix.has(id));
+  return { ids, bouge, plus, moins, change: installe() && !!(bouge || plus.length || moins.length) };
 };
-function rank(d){
-  if(d.speed)return 1e6+d.speed;
-  if(d.removable)return 1;
-  if(d.device?.bus==="NVMe")return 5;
-  if(d.device?.media==="SSD")return 4;
-  if(d.device?.media==="HDD")return 2;
-  return 3;
+function recale() { if (!E.lib) return; const a = Object.keys({ ...poses(), ...E.lib.installed.pending }); choix = new Set(a.length ? a : E.prefs.picks?.length ? E.prefs.picks : Object.keys(paquets()).filter(id => id !== "effects")); choix.add("base"); dossier = E.lib.parent; }
+const disqueDe = p => p.slice(0, 3).toUpperCase();
+function pageJeu() {
+  const p = $("p-jeu"), haut = p.scrollTop; if (!E.lib) return void p.replaceChildren(h("p", { class: "feuille bloc" }, "Lecture de l’installation…"));
+  const pris = !!E.op || E.game.phase !== "idle" || E.lib.running, w = souhait(), ids = [...new Set(["base", ...Object.keys(flux?.packs || {}), ...Object.keys(paquets()), ...Object.keys(poses())])].filter(dispo), besoin = total(w.ids.filter(id => w.bouge || !poses()[id])), ou = disques.find(d => d.root === disqueDe(dossier));
+  const module = id => { const la = poses()[id], casse = E.lib.damaged.includes(id); return h("label", { class: "rang" }, h("div", null, h("b", null, nom(id)), h("small", { class: casse && "alerte" }, casse ? "Fichier abîmé, à réparer" : flux?.packs?.[id]?.text || "")), h("span", { class: "poids" }, poids(dispo(id).size)),
+    h("input", { type: "checkbox", role: "switch", class: "inter", checked: choix.has(id), disabled: id === "base" || pris, "aria-label": nom(id) + (la ? ", installé" : ""), onchange: e => { e.target.checked ? choix.add(id) : choix.delete(id); pageJeu(); rend(); p.querySelector(`[data-id="${id}"]`)?.focus(); }, "data-id": id })); };
+  const place = d => h("button", { class: "disque", role: "radio", "aria-checked": String(d.root === disqueDe(dossier)), disabled: pris, onclick: () => { dossier = d.root === disqueDe(E.lib.parent) ? E.lib.parent : d.root === disqueDe(E.lib.default) ? E.lib.default : d.root + "Jeux"; pageJeu(); rend(); } },
+    h("b", null, `${d.label || "Disque"} (${d.root.slice(0, 2)})`), h("span", null, `${poids(d.free)} libres`), h("span", { class: "place" }, (() => { const i = h("i"); i.style.width = Math.round((1 - d.free / d.total) * 100) + "%"; return i; })()));
+  p.replaceChildren(h("div", { class: "colonnes" },
+    h("div", null, h("div", { class: "feuille bloc" }, h("h2", null, "Contenu du jeu"), ...ids.map(module)),
+      installe() && h("div", { class: "feuille bloc" }, h("h2", null, "Entretien"), h("p", { class: "aide" }, `Le jeu occupe ${poids(E.lib.used)}. Ton compte et ta progression sont en ligne : rien ne se perd ici.`), h("div", { class: "boutons" },
+        bouton("Vérifier les fichiers", verifie, { icone: "coche", disabled: pris }), bouton("Ouvrir le dossier", () => essaie(() => call("open_place", { place: "game" })), { icone: "dossier" }), bouton("Désinstaller", desinstalle, { icone: "corbeille", genre: "danger", disabled: pris })))),
+    h("div", { class: "feuille bloc" }, h("h2", null, "Emplacement"), h("p", { class: "aide" }, installe() ? "Choisis un autre disque pour déplacer le jeu." : "Choisis où installer le jeu."),
+      h("div", { role: "radiogroup", "aria-label": "Disque" }, disques.filter(d => !d.removable || d.root === disqueDe(dossier)).map(place)), h("span", { class: "chemin" }, dossier),
+      ou && besoin > ou.free && h("p", { class: "aide alerte" }, `Il manque ${poids(besoin - ou.free)} sur ce disque.`),
+      h("div", { class: "boutons" }, bouton("Autre dossier…", async () => { const d = await essaie(() => call("choose_folder")); if (d) { dossier = d; pageJeu(); rend(); } }, { icone: "dossier", disabled: pris })))));
+  p.scrollTop = haut;
 }
-function renderDrives(){
-  const p=normalize($("path").value);
-  $("destination").textContent=p?join(p,"PROTOTYPE"):"Choisis un dossier";
-  $("measure").disabled=scanning||busy;
-  $("measure").querySelector("span").textContent=scanning?"Analyse en cours…":"Tester les débits";
-  const best=drives.filter(d=>d.free>=size()).sort((a,b)=>rank(b)-rank(a)||b.free-a.free)[0];
-  $("drives").innerHTML=drives.map((d,i)=>{
-    const m=d.device||{},media=m.media==="Unspecified"?"":m.media;
-    const type=[media,m.bus].filter(Boolean).join(" · ")||(d.removable?"Amovible":"Disque local");
-    const here=d.root===root(p),used=d.total-d.free;
-    return `<button class="drive ${here?"selected":""}" data-drive="${i}" aria-pressed="${here}">
-      <div class="drive-head">${icon("disk")}<b>${esc(d.label||"Disque")} (${esc(d.root.slice(0,2))})</b>${best===d?"<em>Recommandé</em>":""}<span>${esc(type)}</span></div>
-      <small>${esc(m.model||"Disque local")}${d.speed?" · "+d.speed.toLocaleString("fr-FR")+" Mo/s en lecture":tested?" · Débit indisponible":""}</small>
-      <div class="meter"><span style="width:${100*used/d.total}%"></span></div>
-      <div class="drive-meta"><span>${bytes(used)} utilisés sur ${bytes(d.total)}</span><span>${bytes(d.free)} libres</span></div></button>`;
-  }).join("")||(scanning?"Recherche des disques…":"Aucun disque détecté. Choisis un dossier manuellement.");
-  $("explain").textContent=(best?.speed?"Recommandation selon les débits mesurés et l’espace libre.":"Estimation selon le type de disque et l’espace libre.")+" Le test de lecture utilise un fichier temporaire de 16 Mo par disque accessible.";
+const ouvreJeu = async () => { pageJeu(); const d = await essaie(() => call("drive_list", { measure: false })); if (d) { disques = d; if (page === "jeu") pageJeu(); } };
+async function verifie() { if (await opere("verify")) { if (E.lib.damaged.length) bulle(`${pluriel(E.lib.damaged.length, "module")} à réparer.`); else bulle("Tous les fichiers sont en bon état."); } }
+async function desinstalle() {
+  if (await demande("Désinstaller PROTOTYPE ?", `${poids(E.lib.used)} seront libérés. Ton compte et ta progression restent en ligne.`, [["", "Annuler"], ["oui", "Désinstaller", "fort"]]) !== "oui") return;
+  if (await opere("remove")) { recale(); pageJeu(); rend(); bulle("Le jeu est désinstallé."); }
 }
-async function scan(measure=false){
-  if(scanning)return;
-  scanning=true;renderDrives();
-  try{
-    const list=await invoke("drive_list",{measure});
-    if(!measure&&tested)for(const d of list)d.speed=drives.find(x=>x.root===d.root&&x.label===d.label)?.speed;
-    drives=list;tested||=measure;
-  }catch(e){status(String(e),"error")}
-  finally{scanning=false;renderDrives()}
+
+// ---------- Réglages ----------
+const pref = async change => { const p = await essaie(() => call("set_prefs", { change })); if (p) E.prefs = p; };
+let cache = null;
+function pageReglages() {
+  const P = E.prefs, cle = [];
+  const rang = (t, s, e) => { const id = "r" + cle.push(t); e.setAttribute("aria-labelledby", id); return h(e.tagName === "BUTTON" ? "div" : "label", { class: "rang" }, h("div", null, h("b", { id }, t), s && h("small", null, s)), e); };
+  const inter = (on, fait) => h("input", { type: "checkbox", role: "switch", class: "inter", checked: !!on, onchange: async e => { e.target.disabled = true; await fait(e.target.checked); pageReglages(); } });
+  const liste = (v, opts, fait) => { const s = h("select", { onchange: e => fait(e.target.value) }, opts.map(([k, t]) => h("option", { value: String(k) }, t))); s.value = String(v); return s; };
+  const lien = place => inter(E.links[place], async on => { const l = await essaie(() => call("set_link", { place, on })); if (l) E.links = l; });
+  const moteur = (nomCmd, args, ok) => essaie(async () => { try { await call(nomCmd, args); ok(); } catch (e) { throw { code: "moteur", text: String(e?.text || e) }; } }, "Pris en compte au prochain lancement du jeu.");
+  const debits = [[0, "Aucune limite"], [1024, "1 Mo/s"], [2048, "2 Mo/s"], [5120, "5 Mo/s"], [10240, "10 Mo/s"], [25600, "25 Mo/s"]]; if (!debits.some(d => d[0] === P.limit)) debits.push([P.limit, nb(P.limit / 1024, 1) + " Mo/s"]);
+  const p = $("p-reglages"), haut = p.scrollTop, actif = p.contains(document.activeElement) && document.activeElement.getAttribute("aria-labelledby");
+  p.replaceChildren(h("div", { class: "colonnes" },
+    h("div", null,
+      h("div", { class: "feuille bloc" }, h("h2", null, "Launcher"),
+        rang("Pendant une partie", "Ce que fait le launcher quand le jeu s’ouvre.", liste(P.onPlay, [["hide", "Se cacher puis revenir"], ["keep", "Rester ouvert"], ["quit", "Se fermer avec le jeu"]], onPlay => pref({ onPlay }))),
+        rang("Mises à jour automatiques", "Le jeu et le launcher se mettent à jour sans rien demander.", inter(P.autoUpdate, autoUpdate => pref({ autoUpdate }))),
+        rang("Garder près de l’horloge", "La croix range le launcher au lieu de le fermer.", inter(P.closeToTray, closeToTray => pref({ closeToTray }))),
+        rang("Ouvrir avec Windows", "Il démarre discrètement, près de l’horloge.", lien("startup")),
+        rang("Animations", null, liste(P.motion, [["auto", "Comme Windows"], ["full", "Toujours"], ["reduced", "Réduites"]], async motion => { await pref({ motion }); mouvement(); })),
+        rang("Limite de téléchargement", null, liste(P.limit, debits, v => pref({ limit: +v })))),
+      h("div", { class: "feuille bloc" }, h("h2", null, "Affichage du jeu"),
+        rang("Synchronisation verticale", "Évite les images coupées, mais limite les images par seconde.", inter(E.engine.vsync, on => moteur("set_vsync", { on }, () => { E.engine.vsync = on; }))),
+        rang("Moteur graphique", "Laisse Automatique si tout va bien.", liste(E.engine.api, [["auto", "Automatique"], ["d3d11", "Direct3D 11"], ["d3d11on12", "Direct3D 12"], ["vulkan", "Vulkan"], ["gl", "OpenGL"]], api => moteur("set_graphics", { api }, () => { E.engine.api = api; }))))),
+    h("div", null,
+      h("div", { class: "feuille bloc" }, h("h2", null, "Raccourcis"), rang("Sur le bureau", null, lien("desktop")), rang("Dans le menu Démarrer", null, lien("menu"))),
+      h("div", { class: "feuille bloc" }, h("h2", null, "Aide"), h("p", { class: "aide" }, "Un problème ? Copie le diagnostic et colle-le dans ton message."), h("div", { class: "boutons" },
+        bouton("Copier le diagnostic", () => essaie(async () => navigator.clipboard.writeText(await call("diagnostic")), "Diagnostic copié."), { icone: "copie", genre: "fort" }), bouton("Ouvrir les journaux", () => essaie(() => call("open_place", { place: "logs" })), { icone: "journal" }),
+        bouton(cache ? `Vider le cache (${poids(cache)})` : "Vider le cache", async () => { const n = await essaie(() => call("clear_cache"), v => `${poids(v)} libérés.`); if (n != null) { await saison(); cache = await call("cache_size").catch(() => null); pageReglages(); } }, { icone: "corbeille", disabled: !!E.op }))),
+      h("div", { class: "feuille bloc" }, h("h2", null, "À propos"), h("p", { class: "aide" }, `Launcher ${E.version}`), h("p", { class: "aide" }, installe() ? `Jeu ${E.lib.installed.version}` : "Jeu non installé"), P.played >= 60 && h("p", { class: "aide" }, `Temps de jeu sur ce PC : ${duree(P.played)}`),
+        h("div", { class: "boutons" }, bouton("Rechercher les mises à jour", async () => { await controle(); if (!E.faute && !vieux().length && !majLauncher()) bulle("Tout est à jour."); }, { disabled: !!E.op }))))));
+  p.scrollTop = haut; if (actif) p.querySelector(`[aria-labelledby="${actif}"]`)?.focus();
 }
-$("drives").onclick=e=>{
-  const btn=e.target.closest("[data-drive]");
-  if(!btn||busy)return;
-  const d=drives[btn.dataset.drive],def=state?.default||"";
-  $("path").value=d.root===root(parent)?parent:d.root===root(def)?def:d.root+"Jeux";
-  renderDrives();
-};
-$("measure").onclick=()=>scan(true);
-$("path").oninput=renderDrives;
-$("browse").onclick=async()=>{
-  try{const path=await invoke("choose_folder");if(path)$("path").value=path;renderDrives()}catch(e){status(String(e),"error")}
-};
-$("usePath").onclick=()=>{
-  const path=normalize($("path").value);
-  if(!/^[a-z]:\\/i.test(path))return status("Choisis un dossier sur un disque local.","error");
-  parent=path;show("install");render();
-};
-function confirmChange(title,detail,action){
-  const dlg=$("confirm");
-  $("question").textContent=title;$("detail").textContent=detail;$("confirmAction").textContent=action;
-  dlg.returnValue="";dlg.showModal();
-  return new Promise(resolve=>dlg.onclose=()=>resolve(dlg.returnValue==="yes"));
+const ouvreReglages = async () => { pageReglages(); cache = await call("cache_size").catch(() => null); if (page === "reglages") pageReglages(); };
+
+// ---------- Navigation ----------
+function va(id) {
+  page = id; body.dataset.page = id;
+  for (const s of document.querySelectorAll(".page")) s.hidden = s.id !== "p-" + id;
+  for (const b of document.querySelectorAll("nav button")) b.dataset.page === id ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+  if (id === "jeu") ouvreJeu(); else if (id === "reglages") ouvreReglages();
+  if (id === "notes" && flux?.notes?.length) { $("nouveau").hidden = true; if (E.prefs.seen !== flux.notes[0].version) pref({ seen: flux.notes[0].version }); }
+  reveille(); rend();
 }
-async function run(action,reset=false){
-  if(busy)return;
-  busy=true;render();
-  const label={prune:"Retrait des contenus…",check:"Vérification des mises à jour…",install:"Préparation des fichiers…",remove:"Désinstallation…",play:"Lancement du jeu…",update_launcher:"Mise à jour du lanceur…"};
-  status(label[action]||"Lecture de l’installation…","wait");
-  try{
-    if(action==="play"){await invoke("play_installed");return}
-    const result=await invoke("library",{action,ids:[...selected],parent});
-    state=result;
-    if(result.catalog){catalog=result.catalog;online=true}
-    if(reset||action==="install"||action==="prune"||action==="remove"){
-      parent=state.installed.parent||state.default;
-      selected=new Set(installed()?[...Object.keys(state.installed.packs),...Object.keys(state.installed.pending)]:["base",...optional]);
-    }
-    if(action==="install"||action==="prune"||action==="remove"){
-      show("home");scan();
-      status(action==="prune"?"Contenus retirés · Progression conservée":action==="remove"?"Jeu désinstallé · Progression conservée":"Installation à jour · Prêt à jouer","ok");
-    }else if(action!=="local")status(describe(),state.running||state.damaged.length?"error":"ok");
-    return true;
-  }catch(e){
-    if(action==="check"||action==="play")online=false;
-    status(String(e),"error");
-  }finally{busy=false;$("progress").hidden=true;render()}
+for (const b of document.querySelectorAll("nav button")) b.onclick = () => va(b.dataset.page);
+
+// ---------- Opérations ----------
+const VERBE = { install: "Installation", update: "Mise à jour", repair: "Réparation", move: "Déplacement", verify: "Vérification", remove: "Désinstallation", prune: "Nettoyage", launcher: "Mise à jour du launcher" };
+async function opere(action, { ids = [], parent = "", sens = action } = {}) {
+  if (E.op) return false;
+  E.op = { action, sens, p: null, vu: null, debit: 0, stop: false }; E.faute = null; if (action === "install") E.pause = false; rend(); if (page === "jeu") pageJeu();
+  let ok = false;
+  try { E.lib = await call("library", { action, ids, parent }); ok = true; E.coupe = ["install", "update_launcher"].includes(action) ? 0 : E.coupe; }
+  catch (e) {
+    const f = faute(e); if (f.code !== "cancelled") E.faute = f; else E.pause = action === "install"; if (RESEAU.has(f.code) && f.code !== "cut") E.coupe ||= 1;
+    try { const l = await call("library", { action: "local", ids: [], parent: "" }); l.known ||= E.lib?.known; l.catalog = E.lib?.catalog; E.lib = l; } catch {}
+  }
+  E.op = null; if (ok && ["install", "prune"].includes(action)) recale();
+  $("aFaire").hidden = !E.lib?.damaged.length; if (page === "jeu") pageJeu(); if (page === "modes" || ok) modes(); rend();
+  return ok;
 }
-async function apply(){
-  if(!state||busy)return;
-  const removed=[...Object.keys(state.installed.packs),...Object.keys(state.installed.pending)].filter(k=>!selected.has(k));
-  if(removed.length&&!await confirmChange("Retirer ces contenus ?",names(removed)+". Ta progression reste disponible si tu les réinstalles.","Appliquer"))return;
-  await run(removingOnly()?"prune":"install");
+const pose = (sens, ids, parent = E.lib.parent) => opere("install", { ids, parent, sens }).then(ok => { if (ok) bulle(sens === "install" ? "PROTOTYPE est prêt." : sens === "move" ? "Le jeu a changé de place." : "C’est terminé, tout est prêt."); return ok; });
+/** Demande au serveur ce qui a changé, puis met à jour tout seul si c'est permis. */
+let controleEnCours = false;
+async function controle(auto) {
+  if (E.op || controleEnCours || E.game.phase !== "idle") return;
+  controleEnCours = true; let reussi = false;
+  try { E.lib = await call("library", { action: "check", ids: [], parent: "" }); E.coupe = 0; reussi = true; if (RESEAU.has(E.faute?.code)) E.faute = null; }
+  catch (e) { const f = faute(e); if (RESEAU.has(f.code)) { E.coupe++; prochain = Date.now() + Math.min(60, 8 * 2 ** Math.min(3, E.coupe - 1)) * 1000; } else if (f.code !== "busy") E.faute = f; }
+  controleEnCours = false; if (!installe() && !choix?.size || !E.op && page !== "jeu") recale(); if (page === "jeu") pageJeu(); $("aFaire").hidden = !E.lib?.damaged.length; modes(); rend();
+  if (!reussi || !auto || !E.prefs.autoUpdate || E.pause || E.lib.running) return;
+  const l = majLauncher(); if (l && E.prefs.tried !== l.sha) { await pref({ tried: l.sha }); if (await opere("update_launcher", { sens: "launcher" })) return; }
+  if (installe() && (vieux().length || attente().length)) await pose("update", Object.keys({ ...poses(), ...E.lib.installed.pending }));
 }
-$("primary").onclick=()=>{
-  const action=$("primary").dataset.action;
-  if(action==="Installer")return show("install");
-  if(action==="Vérifier")return run("check");
-  if(action==="Jouer")return run("play");
-  return apply();
-};
-$("apply").onclick=apply;
-$("check").onclick=()=>run("check",!state);
-$("updates").onclick=()=>run("update_launcher");
-$("uninstall").onclick=async()=>{
-  if(await confirmChange("Désinstaller PROTOTYPE ?",bytes(state.used+state.pendingSize)+" de contenus seront retirés. Ta progression, tes réglages et le lanceur seront conservés.","Désinstaller"))await run("remove");
-};
-event.listen("pc-progress",({payload:{id,bytes:n,total}})=>{
-  if(!busy||!total)return;
-  $("progress").hidden=false;
-  const pct=Math.round(n/total*100);
-  $("progress").firstElementChild.style.width=pct+"%";
-  status((modules[id]?.[0]||"Launcher")+" · "+bytes(n)+" / "+bytes(total)+" · "+pct+" %","wait");
+let prochain = 0;
+async function lance() {
+  E.faute = null; E.game = { ...E.game, phase: "loading" }; reveille(); rend();
+  try { await call("play_installed"); }
+  catch (e) {
+    const f = faute(e); if (E.game.phase === "loading") E.game = { ...E.game, phase: "idle" }; reveille(); E.faute = f; rend();
+    if (f.code === "update") { E.faute = null; await controle(false); if (vieux().length && await pose("update", Object.keys(poses()))) lance(); }
+    else if (RESEAU.has(f.code)) { E.faute = null; E.coupe = 1; prochain = Date.now() + 8000; rend(); }
+    else if (["damaged", "index"].includes(f.code)) { await opere("verify"); E.faute = E.lib.damaged.length ? null : f; rend(); }
+  }
+}
+
+// ---------- Le gros bouton ----------
+/** Ce que le launcher propose maintenant : { etat, mot, ligne, detail, clic, actions }. Une seule source pour tout le quai. */
+function situation() {
+  const L = E.lib, g = E.game, ferme = [["Réessayer", () => { E.faute = null; controle(false); }]];
+  if (g.phase === "loading") return { etat: "occupe", mot: "Ouverture…", ligne: "Le jeu se prépare.", detail: "La fenêtre s’ouvre dans un instant." };
+  if (g.phase === "running") return { etat: "enjeu", mot: "En jeu", ligne: "Bonne partie !", detail: `Depuis ${duree((Date.now() - partieDepuis) / 1000)}` };
+  if (E.op) {
+    const o = E.op, p = o.p, pct = p?.total ? Math.min(99, Math.floor(p.bytes / p.total * 100)) : 0, reste = p && o.debit > 2048 ? (p.netTotal - p.net) / o.debit : 0, arret = ["install", "verify", "update_launcher"].includes(o.action);
+    const phase = !p || p.phase === "prepare" ? "Préparation…" : p.phase === "retry" ? "Connexion perdue, nouvel essai…" : p.phase === "verify" ? `Contrôle des fichiers · ${poids(p.bytes)} sur ${poids(p.total)}` : [`${poids(p.net)} sur ${poids(p.netTotal)}`, o.debit > 2048 && `${nb(o.debit / 1048576, 1)} Mo/s`, reste > 1 && `encore ${duree(reste)}`].filter(Boolean).join(" · ");
+    return { etat: "occupe", mot: p?.total ? `${pct} %` : "Un instant…", ligne: VERBE[o.sens] + (p?.id && p.id !== "launcher" && flux?.packs?.[p.id] ? ` · ${nom(p.id)}` : ""), detail: phase, suivi: p?.total && p.phase !== "prepare" ? p.bytes / p.total : -1,
+      actions: arret ? [[o.stop ? "Arrêt…" : o.action === "verify" ? "Arrêter" : "Pause", () => { o.stop = true; rend(); call("library_stop"); }, "pause", o.stop]] : [] };
+  }
+  if (!L || !E.pret) return { etat: "attente", mot: "Un instant…", ligne: "Recherche des mises à jour…", detail: "" };
+  const f = E.faute, w = souhait(), mal = f && { mal: true, ligne: dire(f), detail: f.text && !["unknown", "crash"].includes(f.code) ? f.text : "" };
+  if (L.running) return { etat: "coupe", mot: "Déjà ouvert", long: true, ligne: "PROTOTYPE est ouvert dans une autre fenêtre.", detail: "Ferme-le, puis réessaie.", clic: () => controle(false) };
+  if (page === "jeu" && w?.change) {
+    const retire = !w.plus.length && !w.bouge, ids = w.ids;
+    return { etat: "pret", mot: w.bouge ? "Déplacer" : "Appliquer", ligne: [w.plus.length && `Ajouter : ${w.plus.map(nom).join(", ")}`, w.moins.length && `Retirer : ${w.moins.map(nom).join(", ")}`, w.bouge && `Nouveau dossier : ${dossier}`].filter(Boolean).join(" · "), detail: w.plus.length ? `${poids(total(w.plus))} à télécharger` : w.moins.length ? `${poids(total(w.moins))} libérés` : "Les fichiers seront copiés, puis l’ancien dossier vidé.", ...mal,
+      clic: () => retire ? opere("prune", { ids }).then(ok => ok && bulle("Contenu retiré.")) : pose(w.bouge ? "move" : "update", ids, dossier), actions: [["Annuler", () => { recale(); pageJeu(); rend(); }]] };
+  }
+  if (!installe()) {
+    if (!L.catalog && horsLigne()) return coupe("Il faut une connexion pour installer le jeu.");
+    const ids = [...(choix || ["base"])], reprise = L.partial > 0, tout = total(ids);
+    const va2 = () => page === "jeu" || reprise ? pose("install", ids, dossier) : va("jeu");
+    return { etat: "pret", mot: reprise ? "Reprendre" : "Installer", ligne: reprise ? "Installation en pause" : page === "jeu" ? "Prêt à installer" : "PROTOTYPE n’est pas encore installé", detail: reprise ? `${poids(L.partial)} déjà téléchargés sur ${poids(tout)}` : `${poids(tout)} à télécharger`, ...mal, clic: va2 };
+  }
+  if (L.damaged.length) return { etat: "pret", mot: "Réparer", ligne: `À réparer : ${L.damaged.map(nom).join(", ")}`, detail: "Seuls les fichiers abîmés seront repris.", ...mal, clic: () => pose("repair", Object.keys(poses())) };
+  if (!L.catalog && horsLigne() || horsLigne()) return coupe("Le jeu se joue en ligne : il faut attendre le retour du serveur.");
+  const v = vieux(), a = attente(), l = majLauncher();
+  if (v.length || a.length) return { etat: "pret", mot: L.partial ? "Reprendre" : "Mettre à jour", long: true, ligne: L.partial ? "Mise à jour en pause" : `La version ${L.catalog?.version || flux?.game.version || ""} est disponible`, detail: L.partial ? `${poids(L.partial)} déjà téléchargés` : `Au plus ${poids(total([...v, ...a]))}, seuls les fichiers modifiés sont pris.`, ...mal, clic: () => pose("update", Object.keys({ ...poses(), ...L.installed.pending })) };
+  const maj = l && [["Mettre à jour le launcher", () => opere("update_launcher", { sens: "launcher" })]];
+  return { etat: "pret", mot: "JOUER", ligne: g.last?.fellBack ? "Le moteur graphique choisi n’a pas marché. Retour à Automatique." : "PROTOTYPE est à jour", detail: `Version ${L.installed.version}${E.serveur?.online > 0 ? ` · ${pluriel(E.serveur.online, "joueur")} en ligne` : ""}`, ...mal, clic: lance, actions: f ? [["Copier le diagnostic", () => essaie(async () => navigator.clipboard.writeText(await call("diagnostic")), "Diagnostic copié."), "copie"], ...(maj || [])] : maj || [] };
+  function coupe(detail) { return { etat: "coupe", mot: "Hors ligne", ligne: "Le serveur ne répond pas", detail: controleEnCours ? "Nouvel essai…" : `${detail} Nouvel essai dans ${Math.max(1, Math.ceil((prochain - Date.now()) / 1000))} s.`, clic: ferme[0][1], actions: ferme }; }
+}
+let cleActions = "";
+const texte = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+function rend() {
+  const s = situation(), j = $("jouer"), b = $("suivi"), v = s.suivi;
+  $("quai").dataset.etat = s.etat; texte(j.querySelector("b"), s.mot); j.classList.toggle("long", !!s.long || s.mot.length > 11); j.disabled = !s.clic; j.onclick = s.clic || null;
+  texte($("ligne"), s.ligne); $("ligne").classList.toggle("mal", !!s.mal); texte($("detail"), s.detail || "");
+  b.hidden = v === undefined; b.classList.toggle("vague", v < 0); if (v >= 0) { b.firstChild.style.transform = `scaleX(${v})`; b.setAttribute("aria-valuenow", Math.floor(v * 100)); } else { b.firstChild.style.transform = ""; b.removeAttribute("aria-valuenow"); }
+  const a = s.actions || [], cle = JSON.stringify(a.map(x => [x[0], x[2], !!x[3]]));
+  if (cle !== cleActions) { cleActions = cle; $("actions").replaceChildren(...a.map(([t, , icone, disabled], i) => bouton(t, () => situation().actions?.[i]?.[1](), { icone, disabled: !!disabled }))); }
+}
+
+// ---------- Serveur ----------
+async function serveur() {
+  let s; try { s = await call("server_status"); } catch (e) { s = { ok: false, ...faute(e) }; }
+  const revient = E.serveur && !E.serveur.ok && s.ok; E.serveur = s; const b = $("serveur");
+  b.dataset.etat = !s.ok ? "coupe" : s.ping > 180 ? "lent" : "bon";
+  b.lastElementChild.textContent = !s.ok ? "Serveur injoignable" : `${s.online > 0 ? pluriel(s.online, "joueur") + " en ligne · " : "En ligne · "}${nb(s.ping)} ms`;
+  b.title = s.ok ? `Délai jusqu’au serveur : ${nb(s.ping)} ms${s.playing > 0 ? ` · ${nb(s.playing)} en partie` : ""}. Clique pour actualiser.` : dire(s) + " Clique pour réessayer.";
+  if (revient && horsLigne()) controle(true); rend();
+}
+$("serveur").onclick = () => { $("serveur").dataset.etat = "attente"; serveur(); if (horsLigne()) controle(false); };
+const saison = async () => { try { const f = await call("season_refresh"); habille(f); return true; } catch { return false; } };
+
+// ---------- Fenêtre et clavier ----------
+$("reduire").append(dessin("reduire")); $("agrandir").append(dessin("agrandir")); $("fermer").append(dessin("fermer"));
+$("reduire").onclick = () => win.minimize(); $("agrandir").onclick = () => win.toggleMaximize(); $("fermer").onclick = () => win.close();
+const forme = async () => { const m = await win.isMaximized().catch(() => false); $("agrandir").replaceChildren(dessin(m ? "restaurer" : "agrandir")); $("agrandir").setAttribute("aria-label", m ? "Restaurer" : "Agrandir"); };
+let formeTard = 0; addEventListener("resize", () => { clearTimeout(formeTard); formeTard = setTimeout(forme, 150); });
+addEventListener("contextmenu", e => e.preventDefault());
+addEventListener("keydown", e => { if (e.key === "F5" || (e.ctrlKey && ["r", "p", "f", "g", "j", "u"].includes(e.key.toLowerCase()))) e.preventDefault(); const n = e.altKey && ["accueil", "notes", "modes", "jeu", "reglages"][+e.key - 1]; if (n) { e.preventDefault(); va(n); } });
+
+// ---------- Événements du launcher ----------
+T.event.listen("pc-progress", ({ payload: p }) => {
+  const o = E.op; if (!o) return; const now = performance.now();
+  if (o.vu && p.net >= o.vu.net) { const dt = (now - o.vu.at) / 1000; if (dt >= .5) { const d = (p.net - o.vu.net) / dt; o.debit = o.debit ? o.debit * .7 + d * .3 : d; o.vu = { at: now, net: p.net }; } } else { o.vu = { at: now, net: p.net }; }
+  if (p.phase === "retry") o.debit = 0; o.p = p; rend();
 });
-(async()=>{
-  scan();
-  if(!await run("local",true))return;
-  if(await run("check")&&!state.running&&Object.keys(state.installed.pending).length)await apply();
+T.event.listen("game", ({ payload: g }) => {
+  const avantPhase = E.game.phase; E.game = g; if (g.phase === "running") partieDepuis = Date.now() - g.seconds * 1000;
+  if (g.phase === "idle" && avantPhase !== "idle") { E.faute = g.last?.error || null; call("set_prefs", { change: {} }).then(p => { E.prefs = p; }, () => {}); controle(true); serveur(); }
+  reveille(); if (page === "jeu") pageJeu(); rend();
+});
+T.event.listen("play", () => { if (E.game.phase === "idle" && !E.op && installe() && !vieux().length && !horsLigne()) lance(); });
+T.event.listen("close-blocked", async () => {
+  if (await demande("Une installation est en cours", "Si tu fermes maintenant, elle se met en pause. Elle reprendra au même endroit.", [["", "Continuer"], ["oui", "Mettre en pause et fermer", "fort"]]) !== "oui") return;
+  if (E.op) E.op.stop = true; await call("library_stop"); for (let i = 0; E.op && i < 100; i++) await new Promise(r => setTimeout(r, 100)); call("quit_app");
+});
+
+// ---------- Démarrage ----------
+(async () => {
+  va("accueil"); forme();
+  const secours = await fetch("saison/flux.json").then(r => r.json()).catch(() => null);
+  let b; try { b = await call("boot"); } catch (e) { E.faute = faute(e); }
+  if (b) { Object.assign(E, { version: b.version, prefs: b.prefs, links: b.links, game: b.game, engine: b.engine }); if (b.game.phase === "running") partieDepuis = Date.now() - b.game.seconds * 1000; if (b.game.last?.error) E.faute = b.game.last.error; }
+  root.classList.toggle("calme", calme()); root.classList.toggle("anime", E.prefs.motion === "full"); habille(b?.feed || secours); reveille();
+  try { E.lib = await call("library", { action: "local", ids: [], parent: "" }); recale(); } catch (e) { const f = faute(e); if (f.code !== "busy") E.faute = f; }
+  rend(); serveur(); saison();
+  if (!E.lib || E.game.phase === "idle") { const c = controle(!b?.play); c.finally?.(() => {}); await Promise.race([c, new Promise(r => setTimeout(r, 9000))]); }
+  E.pret = true; rend(); if (b?.play && installe() && !vieux().length && !horsLigne() && !E.op) lance();
+  setInterval(() => { if (document.hidden) return; compte(); if (E.game.phase !== "idle" || horsLigne()) rend(); if (horsLigne() && !E.op && Date.now() > prochain) controle(true); }, 1000);
+  setInterval(() => { if (!document.hidden || E.serveur && !E.serveur.ok) serveur(); }, 30000);
+  setInterval(() => { if (E.game.phase === "idle") { saison(); controle(true); } }, 15 * 60000);
 })();

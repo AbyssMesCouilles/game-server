@@ -15,6 +15,7 @@ import { cacheAll, cachePut, cacheGet, cacheDel, cacheKeys, hash } from "./diskc
 import { buildLifts } from "./lifts.js";
 import { buildDayCycle } from "./daycycle.js";
 import { storm } from "./storm.js";
+import VIE from "../../shared/vie.js";
 import { installDarkZones, buildPower, clearDarkZones } from "./power.js";
 installDarkZones(); // zones sans courant (interrupteurs) : ajoutées aux shaders avant toute compilation
 
@@ -426,6 +427,7 @@ function mergeStatic(geos) {
 }
 
 export function buildPlayground(renderer, MAP, opts = {}) {
+  MAP = VIE.deplie(MAP); // décor compacté des cartes enrichies
   MAP=require("../../shared/fixtures")(require("../../shared/panes")(MAP));
   const scene = new THREE.Scene(), TH = MAP.theme || {}, lite = !!opts.lite, cached = opts.cached || null; // cached : décor déjà construit, relu du disque performance.mark("w:start");
   const borders = [];     // limites invisibles de la carte (voir plus bas)

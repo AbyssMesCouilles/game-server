@@ -305,3 +305,4 @@ function nemes(A, M, g, b) {
 
 // Carrure : épaules un peu plus basses et resserrées que le gabarit brut, pour une ligne de cou naturelle sans manches bouffantes.
 for (const k in OLD) { const D = OLD[k], S = D.spec ||= {}, B = MORPHS[D.morph]; S.slope ??= B.slope + 1.7; S.shoulder = (S.shoulder ?? B.shoulder) * .955; S.arm = (S.arm ?? B.arm ?? 1) * .92; }
+export { shell, line, feet };

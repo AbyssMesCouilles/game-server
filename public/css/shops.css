@@ -1,0 +1,30 @@
+/* Commerces : porte-monnaie de la partie, comptoir, repère. Reprend les couleurs des menus (style.css). */
+.shops { position: fixed; inset: 0; pointer-events: none; z-index: 14; color: var(--text); font-family: inherit; }
+.shops .hidden { display: none; }
+.sh-bourse { position: absolute; right: 22px; top: 42%; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-shadow: 0 1px 3px #000a; transition: opacity .3s; }
+.sh-bourse b { font-size: 19px; color: var(--accent-2); font-variant-numeric: tabular-nums; }
+.sh-bourse span { font-size: 13px; opacity: 0; animation: shDelta 2.8s both; }
+.sh-bourse .plus { color: #8be0a4; } .sh-bourse .moins { color: #ffb09c; }
+.shops.loin .sh-bourse b { opacity: .55; }
+@keyframes shDelta { 0% { opacity: 0; transform: translateY(6px); } 10%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.sh-guide { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 7px 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); font-size: 14px; font-variant-numeric: tabular-nums; }
+.sh-guide i { font-style: normal; color: var(--accent); display: inline-block; }
+.sh-jauge { position: absolute; left: 50%; bottom: 27%; width: 260px; transform: translateX(-50%); text-align: center; font-size: 14px; text-shadow: 0 1px 3px #000c; }
+.sh-jauge i { display: block; height: 6px; margin-top: 7px; border-radius: 3px; background: var(--accent); transform: scaleX(0); transform-origin: left; }
+.sh-info { position: absolute; left: 50%; bottom: 33%; transform: translateX(-50%); padding: 7px 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); font-size: 14px; }
+.sh-info.ok { color: #a5ebba; } .sh-info.non { color: #ffb9a8; }
+.sh-pan { position: absolute; left: calc(50% + 90px); top: 50%; transform: translateY(-50%); width: 320px; padding: 14px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 14px 40px #0007; animation: shPan .16s ease-out; }
+@keyframes shPan { from { opacity: 0; transform: translate(12px, -50%); } }
+.sh-tete { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+.sh-tete i { font-style: normal; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: var(--c); color: #14181f; font-size: 17px; }
+.sh-tete b { flex: 1; font-size: 16px; } .sh-tete span { font-size: 12px; color: var(--muted); }
+.sh-art { display: flex; align-items: center; gap: 10px; padding: 8px 9px; border-radius: 9px; background: #ffffff0a; margin-top: 6px; }
+.sh-art div { flex: 1; min-width: 0; } .sh-art b { display: block; font-size: 14px; } .sh-art small { display: block; font-size: 12px; color: var(--muted); line-height: 1.3; }
+.sh-art em { font-style: normal; font-weight: 700; font-size: 14px; color: var(--accent-2); white-space: nowrap; }
+.sh-art kbd { min-width: 22px; text-align: center; }
+.sh-art.cher { opacity: .5; } .sh-art.mal { background: #ff5a4a1c; } .sh-art.mal b { color: #ffb3a6; }
+.sh-pan p { margin: 10px 2px 0; font-size: 12px; color: var(--muted); } .sh-pan p.q { font-size: 15px; color: var(--text); }
+.sh-barre { position: relative; height: 26px; border-radius: 8px; background: #ffffff12; overflow: hidden; }
+.sh-barre i { position: absolute; top: 0; bottom: 0; } .sh-barre .zone, .sh-barre .centre { left: 50%; transform: translateX(-50%); background: #4ed39a88; } .sh-barre .centre { background: #ffe066; }
+.sh-barre .cur { width: 4px; margin-left: -2px; background: #fff; }
+@media (max-width: 1100px) { .sh-bourse { right: auto; left: 22px; align-items: flex-start; } .sh-pan { left: auto; right: 18px; width: 280px; } }

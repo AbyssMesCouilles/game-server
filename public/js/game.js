@@ -19,6 +19,8 @@ import { settings, keyLabel, gfx, gfxLevel, ultraOn } from "./settings.js";
 import {installFixtures} from "./fixtures.js";
 import { CombatDetail } from "./combatDetail.js";
 import { audio } from "./audio.js";
+import { ShopsUi } from "./shops.js";
+import SH from "../../shared/shops.js";
 import { Arsenal, MELEE_DUR } from "./arsenal.js";
 import { sweetShotColor } from "./sweetFx.js";
 import "./sweetMoves.js"; // gestes de la Saison 1 : complète Character
@@ -383,12 +385,13 @@ export class PlaygroundGame {
       b.root.position.set(0,0,-.9);this.scene.add(b.root); b.blinks=true;
       room.onMessage("serveDrink",m=>{ b.root.rotation.y=Math.atan2(m.x,2); b.setHealing(m.kind); this.serveUntil=performance.now()+1100; audio.play("equip",this.spatial(b.root.position)); });
     }
+    this.shops?.dispose(); this.shops = this.world.map.shops?.length && SH.actif(room.state) ? new ShopsUi(this) : null;
     this.street = new Street(this);
     room.state.npcs.onAdd((n, id) => {
       const o = { state: n, char: new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry }; o.char.root.updateMatrixWorld = skipHidden;
       o.char.root.position.copy(o.target); o.char.root.rotation.y = n.ry; this.scene.add(o.char.root);
       if (n.w) o.char.setWeapon(n.w);
-      if (n.prop) { o.prop = makeFire(n.prop, this.scene); o.prop.root.position.set(n.x + Math.sin(n.ry) * 0.95, n.y, n.z + Math.cos(n.ry) * 0.95); this.scene.add(o.prop.root); } // feu devant les survivants / campeurs
+      if (n.prop) { o.prop = makeFire(n.prop, this.scene); o.prop.root.position.set(n.x + Math.sin(n.ry) * 0.95, n.y, n.z + Math.cos(n.ry) * 0.95); this.scene.add(o.prop.root); o.prop.root.rotation.y = n.ry; } // feu devant les survivants / campeurs
       // passants à l'abri (grelottent), au lit (dorment), personnages des cartes (fermier, file d'attente…) : pose en boucle
       const LOOP = new Set([...ACTS, "shiver", "sleep", "sit", "guitar"]);
       const pose = () => {
@@ -877,6 +880,7 @@ export class PlaygroundGame {
     if (this.bound("inventory", c)) { this.toggleInventory(); return; }
     if (this.horde?.benchOpen && this.bound("interact", c)) { this.horde.closeBench(); return; }
     if (this.invOpen) return;
+    if (this.shops?.key(c)) return;
     if(this.horde?.city?.key(c))return;
     if (this.street.key(c)) return;
     if (this.bound("detonate", c)) this.horde?.detonate();
@@ -1552,6 +1556,7 @@ export class PlaygroundGame {
     this.horde?.update(dt); this.heist?.update(dt);
     this.deploys?.update(dt);
     this.cfx?.update(dt);
+    this.shops?.update(dt);
     if (this.ambient) { const pl = this.ambPl ||= []; pl.length = 0; pl.push(this.pos); for (const r of this.remotes.values()) pl.push(r.char.root.position); this.ambient.update(dt, this.camera.position, pl); }
     this.updateRemoteWeapons(dt);
     if (this.healGlowT > 0) { this.healGlowT -= dt; const el = this.dom.healGlow ||= document.getElementById("hud")?.appendChild(Object.assign(document.createElement("div"), { className: "heal-glow" })); if (el) el.style.opacity = Math.max(0, this.healGlowT / 0.4).toFixed(2); }
@@ -1955,7 +1960,7 @@ export class PlaygroundGame {
       o.acc = (o.acc || 0) + dt;
       const every = rag ? 1 : d2 > 1600 ? 3 : d2 > 400 ? 2 : 1;
       if (o.act && !held && !o.char.overlay && !o.state.dead) o.char.playEmote(o.act, o.walkAct); // les actions durent : on relance l'animation
-      if (o.prop && vis) o.prop.update(dt);
+      if (o.prop && vis) o.prop.update(dt, o.act);
       if (vis && (rag || (this.slowAnims ? o.acc + dt / 2 >= every / 30 : o.acc >= 1 / (every === 1 ? 120 : 60) && (this.frame + (o.idx ??= Math.floor(Math.random() * 3))) % every === 0))) { o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; }
       if (held && vis) this.street.grip(o);
     }
@@ -2167,6 +2172,7 @@ export class PlaygroundGame {
       else if (this.forks.near(this.pos)) liftHtml = `<kbd>${keyLabel(settings.binds.interact)}</kbd> Conduire le chariot élévateur`;
     }
     if (!liftHtml && !this.pickTarget && !this.nearDoor && !this.nearPanel && this.ladderCandidate()) liftHtml = `<kbd>${keyLabel(settings.binds.interact)}</kbd> S’accrocher à l’échelle`;
+    if (!liftHtml && !this.pickTarget && !this.nearDoor) liftHtml = this.shops?.invite() || liftHtml;
     this.nearBar = this.bartender && !this.dead && !this.pickTarget && Math.abs(this.pos.x)<3.5 && this.pos.z>=0 && this.pos.z<=3.2 && this.pos.y<1.6 && this.room.state.mode==="playground";
     if(this.nearBar) liftHtml="<kbd>"+keyLabel(settings.binds.interact)+"</kbd> Commander une boisson · 20 s";
     const L = this.ledge, p = this.dom.prompt;
@@ -2263,7 +2269,7 @@ export class PlaygroundGame {
     clearTimeout(this.bannerT); clearTimeout(this.endT); clearTimeout(this.annT); clearTimeout(this.inspHide); document.getElementById("inspectCard")?.classList.add("hidden"); document.body.classList.remove("inspecting"); clearInterval(this.endTick); clearTimeout(this.endRef); document.body.classList.remove("caster"); document.getElementById("casterHud")?.classList.add("hidden"); audio.setSpace(0); document.getElementById("announce")?.classList.remove("show"); this.dom.banner.classList.add("hidden");
     this.street.dispose();
     this.heist?.dispose(); this.heist = null; this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null; this.forks?.dispose(); this.forks = null;
-    this.bartender?.dispose();
+    this.bartender?.dispose(); this.shops?.dispose(); this.shops = null;
     this.world.power?.reset(); // plus de zone sombre au salon
     this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; this.chat?.dispose(); this.chat = null;
     if (this.lavaMesh) { this.lavaMesh.removeFromParent(); this.lavaMesh.geometry.dispose(); this.lavaMesh.material.map.dispose(); this.lavaMesh.material.dispose(); this.lavaMesh = null; } this.dom.ffaEnd?.remove(); this.dom.ffaEnd = null; if (this.ghost) { this.ghost.removeFromParent(); this.ghost = null; }

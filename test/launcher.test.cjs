@@ -73,8 +73,53 @@ test("L’interface de jeu peut préparer des fichiers sans gérer ni désinstal
   const local=require("../desktop/src-tauri/capabilities/launcher.json");
   assert.equal(local.remote,undefined);
   assert.ok(remote.includes("allow-stage-content")&&remote.includes("allow-return-launcher"));
-  for(const p of ["allow-library","allow-choose-folder","allow-drive-list","allow-play-installed"]){
+  assert.deepEqual(local.windows,["launcher"]);assert.deepEqual(require("../desktop/src-tauri/capabilities/default.json").windows,["game"]);
+  for(const p of ["allow-library","allow-library-stop","allow-choose-folder","allow-drive-list","allow-play-installed","allow-set-prefs","allow-set-link","allow-open-place","allow-clear-cache","allow-diagnostic"]){
     assert.ok(local.permissions.includes(p)&&!remote.includes(p));
   }
   assert.ok(!remote.includes("allow-install-update"));
+});
+test("Téléchargement coupé · la suite se reprend à l’octet près et chaque fichier a son empreinte",async()=>{
+  const p=index.packs.decharge,url=base+"/pc/decharge.ptp?v="+p.sha,cut=Math.floor(p.size/3);
+  const all=Buffer.from(await(await fetch(url)).arrayBuffer());
+  const res=await fetch(url,{headers:{Range:"bytes="+cut+"-"}});
+  assert.equal(res.status,206);
+  assert.equal(res.headers.get("content-range"),`bytes ${cut}-${p.size-1}/${p.size}`);
+  assert.equal(digest(Buffer.concat([all.subarray(0,cut),Buffer.from(await res.arrayBuffer())])),p.sha);
+  assert.equal((await fetch(url,{headers:{Range:"bytes="+p.size+"-"}})).status,416);
+  const table=await(await fetch(base+"/pc/decharge.json?v="+p.sha)).json();
+  let at=table.prefix;
+  for(const [name,size,sum] of table.files){assert.equal(digest(all.subarray(at,at+size)),sum,name);at+=size}
+  assert.equal(at,p.size);
+  assert.equal((await fetch(base+"/pc/decharge.json?v=ancienne")).status,409);
+});
+test("Launcher publié · une seule version partout et aucun réglage d’essai dans le .exe",()=>{
+  const {version}=require("../desktop/src-tauri/tauri.conf.json");
+  const cargo=fs.readFileSync(path.join(__dirname,"../desktop/src-tauri/Cargo.toml"),"utf8");
+  assert.equal(/^version = "(.+)"/m.exec(cargo)[1],version);
+  assert.equal(require("../public/download/pc-launcher.json").version,version);
+  const file=path.join(__dirname,"../public/download/PrototypeLauncher.exe");
+  if(!fs.existsSync(file))return;
+  const exe=fs.readFileSync(file);
+  // La 0.3.0 refuse un fichier trop petit ou qui n’est pas un programme.
+  assert.ok(exe.length>500_000&&exe.subarray(0,2).toString()==="MZ");
+  for(const word of ["PROTOTYPE_TEST_PORT","PROTOTYPE_TEST_","testconfig"])assert.ok(!exe.includes(word),word);
+  assert.ok(exe.includes("/launcher/feed.json"));
+});
+test("Icônes de saison · plusieurs tailles, de la barre des tâches au bureau",()=>{
+  const dir=path.join(__dirname,"../public/img/launcher");
+  const icons=[path.join(dir,"icone.ico"),...fs.readdirSync(dir).filter(n=>/^s\d+$/.test(n)).map(n=>path.join(dir,n,"icone.ico"))];
+  assert.ok(icons.length>=3);
+  for(const file of icons){
+    const ico=fs.readFileSync(file);
+    assert.equal(ico.readUInt32LE(0),0x10000,file);
+    const sizes=Array.from({length:ico.readUInt16LE(4)},(_,i)=>ico[6+16*i]||256);
+    for(const n of [16,32,48,256])assert.ok(sizes.includes(n),file+" "+n);
+  }
+});
+test("Mise à jour requise · la page mène au nouveau launcher",()=>{
+  const page=fs.readFileSync(path.join(__dirname,"../public/update.html"),"utf8");
+  assert.match(page,/href="\/download\/PrototypeLauncher\.exe"/);
+  assert.match(page,/quit_app/);
+  for(const [,file] of page.matchAll(/url\('(\/img\/[^']+)'\)/g))assert.ok(fs.existsSync(path.join(__dirname,"../public",file)),file);
 });

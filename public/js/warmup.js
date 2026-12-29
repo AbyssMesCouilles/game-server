@@ -32,7 +32,7 @@ let group = null, steps = null, next = 0, waiting = [];
 function buildSteps() {
   group = new THREE.Group(); group.name = "préchauffage"; group.position.set(0, -80, 0);
   steps = [...SKIN_SAMPLES.map(id => () => { const ch = new Character(); ch.setSkin(id); ch.update(0.016); group.add(ch.root); }),
-    () => { const box = new THREE.BoxGeometry(0.1, 0.1, 0.1); for (const c of COATS) { const m = coatMaterial(c.id); if (!m) continue; const mesh = new THREE.Mesh(box, m); mesh.castShadow = true; group.add(mesh); } }];
+    () => { const box = new THREE.BoxGeometry(0.1, 0.1, 0.1); for (const c of COATS) { if (c.wave) continue; const m = coatMaterial(c.id); if (!m) continue; const mesh = new THREE.Mesh(box, m); mesh.castShadow = true; group.add(mesh); } }];
 }
 function finish() { group.updateMatrixWorld(true); keeper = group; for (const f of waiting.splice(0)) f(keeper); return keeper; }
 function buildNow() { if (keeper) return keeper; if (!steps) buildSteps(); while (next < steps.length) steps[next++](); return finish(); }

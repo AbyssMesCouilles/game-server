@@ -12,6 +12,14 @@ export const LOBBY_IDLES=[
   {id:"s1_breeze",name:"Dans la brise",season:1,shop:true},
   {id:"s1_daydream",name:"Tête dans les nuages",season:1,shop:true},
   {id:"s1_crown",name:"Altesse",season:1,pass:true},
+  {id:"s1_coeur",name:"Avec le cœur",season:1,wave:1,shop:true},
+  {id:"s1_commandant",name:"Commandant de bord",season:1,wave:1,shop:true},
+  {id:"s1_decroche",name:"Décrocher la lune",season:1,wave:1,quest:true},
+  {id:"s1_cadrage",name:"Cadrage parfait",season:1,wave:1,shop:true},
+  {id:"s1_heros",name:"Héros du ciel",season:1,wave:1,quest:true},
+  {id:"s1_chut",name:"Surprise en cuisine",season:1,wave:1,shop:true},
+  {id:"s1_funambule",name:"Sur le fil",season:1,wave:1,shop:true},
+  {id:"s1_etire",name:"Grand réveil",season:1,wave:1,quest:true},
 ];
 const known=new Set(LOBBY_IDLES.map(p=>p.id));
 export const idleId=id=>known.has(id)?id:"none";
@@ -40,6 +48,24 @@ const dreamHands={
 };
 const crownHands={ R:hipR };
 const hipHands={ L:hipL };
+// Deuxième vague : mains posées des nouvelles poses.
+const heartHands={
+  R:{at:"chest",p:[-.034,.012,.245],f:[.5,.8,.12],n:[.45,-.1,-.6],k:1,curl:"heart"},
+  L:{at:"chest",p:[.034,.012,.245],f:[-.5,.8,.12],n:[-.45,-.1,-.6],k:1,curl:"heart"}
+};
+const crossHands={
+  R:{at:"chest",p:[.145,-.075,.175],f:[1,.22,-.12],n:[.05,-.1,-1],k:1,curl:"rest"},
+  L:{at:"chest",p:[-.15,-.125,.165],f:[-1,.12,-.2],n:[-.05,.05,-1],k:1,curl:"rest"}
+};
+const lookHands={
+  R:{at:"head",p:[-.115,.035,.285],f:[.04,1,.05],n:[.05,0,1],k:1,curl:"ell"},
+  L:{at:"head",p:[.115,.035,.285],f:[-.04,1,.05],n:[-.05,0,1],k:1,curl:"ell"}
+};
+const heroHands={L:hipL,R:hipR};
+const hushHands={R:{at:"head",p:[-.012,-.052,.185],f:[.12,1,-.04],n:[.95,0,-.35],k:1,curl:"point"},L:hipL};
+const wakeHands={R:{at:"head",p:[-.03,-.02,.17],f:[.8,.45,-.1],n:[.1,-.05,-1],k:1,curl:"flat"}};
+// Tenues de la deuxième vague : chacune reprend au repos l’attitude qui lui va le mieux.
+const WAVE_BASE={s1_zephyr:"s1_commandant",s1_guimaudrak:"s1_papatte",s1_umbra:"s1_heros",s1_medusine:"s1_breeze",s1_globille:"s1_praline",s1_nougat:"s1_azur",s1_nuagine:"s1_cirrus",s1_fizz:"s1_peace",s1_turbulence:"s1_salute",s1_rainette:"s1_coeur",s1_arlequin:"s1_reverence",s1_triboule:"s1_yumi"};
 const newPose=()=>({
   arms:{L:[new Vector3(),new Vector3()],R:[new Vector3(),new Vector3()]},
   feet:{L:[.179,.127,.069],R:[-.169,.127,-.085]},flat:.16,
@@ -58,7 +84,7 @@ export function lobbyPose(ch,dt) {
   let stance=.177,lean=.065;
   l[0].set(.24,-1,-.03);l[1].set(.05,-1,.22+.05*air);
   r[0].set(-.21,-1,-.04);r[1].set(-.08,-1,.28-.051*air);
-  const key=ch.lobbyIdle==="none"||!ch.lobbyIdle ? ch.lobbyBase : ch.lobbyIdle;
+  const base=ch.lobbyIdle==="none"||!ch.lobbyIdle ? ch.lobbyBase : ch.lobbyIdle, key=WAVE_BASE[base]||base;
   p.hands=p.fingers=p.expression=null; p.kick=false;
   f.R[1]=f.L[1]=.127;
   switch(key){
@@ -161,6 +187,51 @@ export function lobbyPose(ch,dt) {
       r[0].set(-.32-.48*k,-.85+.68*k,.32+.09*k);
       r[1].set(-.18+.34*Math.sin(t*9)*k,-.9+1.82*k,.46-.35*k);
       pitch+=k*.075;yaw+=k*.19;tilt+=.12*k;break;
+    }
+    case "s1_coeur":{
+      // Le cœur bat deux fois, puis se tend vers celui qui regarde.
+      const b=t%1.15,beat=Math.max(0,1-Math.abs(b-.12)/.12)+.7*Math.max(0,1-Math.abs(b-.38)/.12);
+      p.expression="kawaii";p.hands=heartHands;heartHands.R.p[2]=heartHands.L.p[2]=.245+.022*beat;
+      l[0].set(.72,-.6,.35);l[1].set(-.7,.3,.65);r[0].set(-.72,-.6,.35);r[1].set(.7,.3,.65);
+      turn=.05*sway;tilt=-.07-.03*beat;pitch=.06;yaw=.1*sway;stance=.13;break;
+    }
+    case "s1_commandant":{
+      const nod=gesture(t,6.2,2.4,.5,.3);
+      p.hands=crossHands;l[0].set(.45,-.8,.4);l[1].set(-.9,.15,.4);r[0].set(-.45,-.8,.4);r[1].set(.9,.2,.4);
+      tilt=-.12+.018*air;turn=.1+.04*sway;pitch=.02+.15*nod;yaw=-.1+.12*sway;stance=.2;break;
+    }
+    case "s1_decroche":{
+      // Sur la pointe des pieds, le bras tendu vers la lune.
+      const k=gesture(t,4.8,.6,1.6,.7);
+      p.expression="awe";p.fingers={R:"loose",L:"flat"};
+      r[0].set(-.3,.9+.1*k,.32);r[1].set(-.12+.08*sway,1,.24);l[0].set(.78,-.62,-.2);l[1].set(.6,-.6,-.12);
+      f.R[1]=.127+.05*k;f.L[1]=.13+.17*k;tilt=-.16-.07*k;pitch=-.3-.08*k;yaw=-.18;turn=-.22;stance=.12;lean=-.07;break;
+    }
+    case "s1_cadrage":{
+      const scan=Math.sin(t*.7);
+      p.hands=lookHands;l[0].set(.8,-.3,.6);l[1].set(-.6,.75,.3);r[0].set(-.8,-.3,.6);r[1].set(.6,.75,.3);
+      tilt=.05+.02*air;turn=.3*scan;yaw=.25*scan;pitch=-.03+.04*glint;stance=.17;break;
+    }
+    case "s1_heros":{
+      p.expression="proud";p.hands=heroHands;l[0].set(.95,-.61,-.02);l[1].set(-.74,-.65,.29);r[0].set(-.95,-.61,-.02);r[1].set(.74,-.65,.29);
+      tilt=-.2+.02*air;turn=.05*sway;pitch=-.08+.03*air;yaw=-.22+.16*sway;stance=.23;lean=.02;break;
+    }
+    case "s1_chut":{
+      const look=Math.sin(t*1.1);
+      p.expression="smirk";p.hands=hushHands;r[0].set(-.5,-.75,.45);r[1].set(.45,.85,.3);l[0].set(.95,-.61,.06);l[1].set(-.74,-.65,.29);
+      tilt=.1+.02*air;turn=.16*look;pitch=.05;yaw=.3*look;stance=.12;break;
+    }
+    case "s1_funambule":{
+      const w=Math.sin(t*2.3)+.5*Math.sin(t*3.7);
+      p.fingers={L:"flat",R:"flat"};l[0].set(1,.05+.15*w,.05);l[1].set(1,.16+.22*w,.12);r[0].set(-1,.05-.15*w,.05);r[1].set(-1,.16-.22*w,.12);
+      tilt=-.04;turn=.05*w;pitch=.12;yaw=.05*w;stance=.035;lean=.17;break;
+    }
+    case "s1_etire":{
+      // Un bâillement derrière la main, puis le grand étirement : les bras montent en s’écartant.
+      const up=gesture(t+1,6.5,2.4,1.3,1), side=4*up*(1-up);
+      p.expression=up>.3?"joy":"calm";if(up<.02)p.hands=wakeHands;
+      r[0].set(-.5-.05*up-.3*side,-.62+1.5*up,.45-.4*up);r[1].set(.5-.3*up,.8+.2*up,.35-.35*up);l[0].set(.35+.2*up+.45*side,-.95+1.85*up,.1);l[1].set(.1-.3*up+.8*side,-.9+1.9*up,.3-.3*up);
+      f.L[1]=.127+.04*up;f.R[1]=.127+.04*up;tilt=-.02-.2*up;pitch=.12-.36*up;yaw=.12*sway;turn=.04*sway;stance=.15;break;
     }
     case "louis_pull":
       l[0].set(.42,-.84,.35);l[1].set(-.15,.82,.58);

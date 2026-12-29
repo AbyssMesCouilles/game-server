@@ -1,0 +1,24 @@
+{
+  "tagline": "Le ciel a un goût de sucre. Prends de la hauteur, garde ton sang-froid.",
+  "focus": [0.7, 0.42],
+  "theme": {
+    "mode": "clair",
+    "ink": "#3a1440", "soft": "#7a5277", "panel": "#fff8f3", "panel2": "#ffe9ef", "line": "#f0cddb",
+    "accent": "#d8296b", "accentDark": "#9c1549", "accentInk": "#ffffff", "accent2": "#0c7f8c",
+    "title": "#ffffff", "stroke": "#5a1a56", "glow": "#ec4a86", "sky": "#74cbe8"
+  },
+  "layers": [
+    { "src": "fond.webp", "depth": 0 },
+    { "src": "decor.webp", "depth": 9, "float": 1.4, "time": 9 },
+    { "src": "nuages.webp", "depth": 14, "drift": 0.9, "time": 26 },
+    { "src": "persos.webp", "depth": 24 },
+    { "src": "avant.webp", "depth": 40, "drift": 2.2, "time": 19 }
+  ],
+  "particles": { "kind": "dragees", "count": 26, "colors": ["#ff8fb8", "#ffffff", "#8fe3d2", "#ffd36e", "#c9b6ff"] },
+  "slides": [
+    { "kicker": "Nouveau mode", "title": "Braquage", "text": "Neuf lieux à cambrioler sans bruit, seul ou jusqu’à quatre.", "section": "Braquage", "image": "/img/maps/heist-casino.jpg" },
+    { "kicker": "Passe de saison", "title": "100 paliers, 20 bonus", "text": "Yumi au palier 38, Glutmother au palier 100 et son style Éclipse au niveau 120.", "section": "Ciel de sucre · La suite du passe", "image": "affiche.webp" },
+    { "kicker": "Cartes", "title": "Trois cartes dans le ciel", "text": "Dirigeables, ponts d’embarquement et tour de fret : le combat prend l’air.", "section": "Trois cartes dans le ciel", "image": "/img/maps/aeropostale.jpg" },
+    { "kicker": "Coopération", "title": "Minuit Bis", "text": "Un casse de musée où tes passages précédents t’aident.", "section": "Minuit Bis", "image": "/img/maps/casino.jpg" }
+  ]
+}

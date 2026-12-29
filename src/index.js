@@ -10,6 +10,7 @@ const PORT = Number(process.env.PORT) || 2567;
 const ROOT = path.join(__dirname, "..");
 const app = express();
 require("./pc-download").mount(app);
+require("./launcher-feed").mount(app, { rooms: () => matchMaker.query({}) }); // saison, notes et état des serveurs pour le launcher PC
 // Les anciens .exe chargent la racine distante. Les paquets du lanceur sont montés en local.
 app.get(["/", "/index.html"], (req,res,next)=>{
   if(req.query.app!=="desktop")return next();

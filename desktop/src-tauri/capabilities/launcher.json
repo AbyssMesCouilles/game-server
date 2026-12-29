@@ -1,14 +1,36 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "launcher",
-  "description": "Gestion de l’installation accessible depuis le lanceur intégré",
+  "description": "Commandes de la fenêtre du launcher",
   "windows": [
-    "main"
+    "launcher"
   ],
   "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-start-resize-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "allow-boot",
     "allow-library",
+    "allow-library-stop",
     "allow-play-installed",
+    "allow-season-refresh",
+    "allow-server-status",
+    "allow-diagnostic",
+    "allow-set-link",
+    "allow-open-place",
+    "allow-cache-size",
+    "allow-clear-cache",
+    "allow-set-prefs",
     "allow-drive-list",
-    "allow-choose-folder"
+    "allow-choose-folder",
+    "allow-set-vsync",
+    "allow-set-graphics",
+    "allow-graphics-info",
+    "allow-cpu-info",
+    "allow-gpu-info",
+    "allow-quit-app"
   ]
 }

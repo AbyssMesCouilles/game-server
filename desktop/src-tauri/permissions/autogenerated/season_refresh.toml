@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-season-refresh"
+description = "Enables the season_refresh command without any pre-configured scope."
+commands.allow = ["season_refresh"]
+
+[[permission]]
+identifier = "deny-season-refresh"
+description = "Denies the season_refresh command without any pre-configured scope."
+commands.deny = ["season_refresh"]

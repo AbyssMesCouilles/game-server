@@ -1,87 +1,61 @@
 <!doctype html>
 <html lang="fr">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>PROTOTYPE Launcher</title>
-  <link rel="icon" href="icon.png">
-  <link rel="stylesheet" href="launcher.css">
-  <script src="launcher.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>PROTOTYPE</title>
+<link rel="stylesheet" href="launcher.css">
 </head>
-<body>
-  <header>
-    <button class="brand" data-tab="home" aria-label="Accueil"><img src="icon.png" alt=""><span>PROTOTYPE<small>LAUNCHER</small></span></button>
-    <nav aria-label="Navigation">
-      <button data-tab="home" aria-current="page"><i data-icon="play"></i>Jeu</button>
-      <button data-tab="install"><i data-icon="boxes"></i>Installation</button>
-      <button data-tab="disks"><i data-icon="disk"></i>Disques</button>
-    </nav>
-    <button class="check" id="check"><i data-icon="refresh"></i><span>Vérifier les mises à jour</span></button>
-  </header>
-  <main>
-    <section id="home" class="pane">
-      <div class="hero">
-        <div class="caption">
-          <div class="season">SAISON 0</div>
-          <h1>PROTOTYPE</h1>
-          <div class="actions">
-            <button id="primary" class="primary" disabled>Chargement…</button>
-            <button data-tab="install" class="secondary"><i data-icon="sliders"></i>Personnaliser</button>
-          </div>
-        </div>
-      </div>
-      <div class="summary">
-        <div><i data-icon="box"></i><div><small>Version du jeu</small><b id="gameVersion">—</b></div></div>
-        <div><i data-icon="disk"></i><div><small id="sizeTitle">Sur le disque</small><b id="gameSize">—</b></div></div>
-        <div><i data-icon="boxes"></i><div><small>Contenus installés</small><b id="gameCount">—</b></div></div>
-        <button id="updates" hidden><i data-icon="down"></i>Mettre le lanceur à jour</button>
-      </div>
-    </section>
-    <section id="install" class="pane inner" hidden>
-      <div class="heading"><h2>Installation</h2><button id="uninstall" class="danger" hidden><i data-icon="trash"></i>Désinstaller le jeu</button></div>
-      <div class="layout">
-        <div id="packs"></div>
-        <aside>
-          <h3>Ton installation</h3>
-          <div class="amount" id="amount">—</div>
-          <div id="bar"><span></span></div>
-          <div id="estimate"></div>
-          <div class="folder">
-            <small>Emplacement</small>
-            <button data-tab="disks"><i data-icon="folder"></i><span id="directory"></span><i data-icon="right"></i></button>
-          </div>
-          <div class="hint"><i data-icon="shield"></i>Ta progression et tes paramètres sont conservés si tu retires un contenu.</div>
-          <button id="apply" class="primary" disabled>Installer</button>
-        </aside>
-      </div>
-    </section>
-    <section id="disks" class="pane inner" hidden>
-      <div class="heading"><h2>Disques</h2>
-        <button id="measure" class="secondary"><i data-icon="speed"></i><span>Tester les débits</span></button></div>
-      <div class="layout">
-        <div>
-          <div id="drives"></div>
-          <p id="explain">Le test de lecture utilise un fichier temporaire de 16 Mo par disque accessible.</p>
-        </div>
-        <aside>
-          <h3>Dossier du jeu</h3>
-          <label for="path">Installer PROTOTYPE dans</label>
-          <input id="path" type="text" spellcheck="false" autocomplete="off" placeholder="D:\Jeux">
-          <button id="browse" class="secondary"><i data-icon="folder"></i>Parcourir…</button>
-          <div class="folder"><small>Chemin final</small><div id="destination"></div></div>
-          <div class="hint" id="moveHint"></div>
-          <button id="usePath" class="primary">Valider le dossier<i data-icon="right"></i></button>
-        </aside>
-      </div>
-    </section>
-  </main>
-  <footer>
-    <div id="status" role="status" aria-live="polite">Ouverture du lanceur…</div>
-    <div id="progress" hidden><span></span></div>
-    <span>Launcher v<span id="version">__VERSION__</span></span>
-  </footer>
-  <dialog id="confirm"><h3 id="question"></h3><p id="detail"></p><form method="dialog">
-    <button class="secondary" value="cancel" autofocus>Annuler</button><button class="primary" id="confirmAction" value="yes">Retirer</button>
-  </form></dialog>
+<body data-page="accueil">
+<div id="fond" aria-hidden="true"><img id="affiche" alt=""><div id="calques"></div><canvas id="particules"></canvas><div class="voile"></div></div>
+
+<header class="barre" data-tauri-drag-region>
+  <div class="marque" data-tauri-drag-region><img id="marque" src="icon.png" alt="" width="28" height="28"><b>PROTOTYPE</b></div>
+  <nav aria-label="Pages">
+    <button data-page="accueil">Accueil</button>
+    <button data-page="notes">Nouveautés<i class="point" id="nouveau" hidden></i></button>
+    <button data-page="modes">Modes</button>
+    <button data-page="jeu">Installation<i class="point" id="aFaire" hidden></i></button>
+    <button data-page="reglages">Réglages</button>
+  </nav>
+  <button id="serveur" class="serveur" data-etat="attente"><i></i><span>Connexion…</span></button>
+  <div class="fenetre">
+    <button id="reduire" aria-label="Réduire"></button>
+    <button id="agrandir" aria-label="Agrandir"></button>
+    <button id="fermer" aria-label="Fermer"></button>
+  </div>
+</header>
+
+<p id="annonce" class="annonce" role="status" hidden></p>
+
+<main>
+  <section class="page" id="p-accueil" aria-label="Accueil">
+    <div class="titre">
+      <p class="saison" id="saison"></p>
+      <h1 id="titre"></h1>
+      <p class="phrase" id="phrase"></p>
+      <div class="compte" id="compte" hidden></div>
+    </div>
+    <div class="une" id="une" role="group" aria-roledescription="carrousel" aria-label="À la une" hidden></div>
+  </section>
+  <section class="page" id="p-notes" aria-label="Nouveautés" hidden><div class="versions" id="versions" role="tablist" aria-label="Versions" aria-orientation="vertical"></div><article class="feuille note" id="note" tabindex="0"></article></section>
+  <section class="page" id="p-modes" aria-label="Modes de jeu" hidden><div class="grille" id="modes"></div></section>
+  <section class="page" id="p-jeu" aria-label="Installation" hidden></section>
+  <section class="page" id="p-reglages" aria-label="Réglages" hidden></section>
+</main>
+
+<footer class="quai" id="quai" data-etat="attente">
+  <button id="jouer" disabled><span class="jauge"></span><b>Un instant…</b></button>
+  <div class="etat">
+    <p class="ligne" id="ligne" role="status"></p>
+    <div class="suivi" id="suivi" role="progressbar" aria-label="Progression" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
+    <p class="detail" id="detail"></p>
+  </div>
+  <div class="actions" id="actions"></div>
+</footer>
+
+<div id="bulles" role="status" aria-live="polite"></div>
+<dialog id="boite"></dialog>
+<script src="launcher.js"></script>
 </body>
 </html>

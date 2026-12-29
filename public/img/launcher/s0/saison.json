@@ -1,0 +1,16 @@
+{
+  "tagline": "Là où tout a commencé.",
+  "focus": [0.7, 0.42],
+  "theme": {
+    "mode": "sombre",
+    "ink": "#f3ecff", "soft": "#b7a8d6", "panel": "#170d2b", "panel2": "#25173f", "line": "#43306a",
+    "accent": "#38e6f0", "accentDark": "#1390a0", "accentInk": "#0b1024", "accent2": "#ff7ad9",
+    "title": "#ffeeb8", "stroke": "#190b30", "glow": "#ff4fd0", "sky": "#162176"
+  },
+  "layers": [
+    { "src": "fond.webp", "depth": 6 },
+    { "src": "persos.webp", "depth": 24 }
+  ],
+  "particles": { "kind": "braises", "count": 34, "colors": ["#ffb45a", "#ff7a3c", "#ffe3a0"] },
+  "slides": []
+}

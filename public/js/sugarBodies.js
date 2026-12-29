@@ -6,6 +6,7 @@
 import * as T from "three";
 import { Atelier, SIDES, RAD, TAU, fitBody, starGeo, shade } from "./body.js";
 import { OLD } from "./oldBodies.js";
+import { TENUES } from "./sugarAtelierTenues.js";
 
 const CREAM = "#fff7ed", SNOW = "#fffaff", ROSE = "#ff689e", GOLD = "#ffc867", INK = "#2c1d39", MINT = "#75e7d1";
 const d = x => x * RAD, both = f => { f("Left", 1); f("Right", -1); };
@@ -185,7 +186,7 @@ function cargo(A, M, dark) {
   if (dark) spark(A, A.torso, 1.33, d(34), .024, glow, .008); A.shoes({ c: shoe, sole: dark ? GOLD : trim, trim: dark ? "#25dbeb" : "#d9c3c8", toe: shade(shoe, dark ? 1.6 : .93), laces: metal, wide: 1.05, high: .034 });
 }
 
-Object.assign(DRESS, OLD);
+Object.assign(DRESS, OLD, TENUES);
 export const isAtelier = id => id in DRESS;
 const spec = id => { const D = DRESS[id]; return { morph: D.morph, ...(D.spec || {}) }; };
 /** Proportions du skin, à poser sur les os de CHAQUE personnage qui le porte. */

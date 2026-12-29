@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE</title>
+<style>
+  html, body { height: 100%; margin: 0; background: #07090c; color: #e9eef5; font: 600 14px/1.4 "Segoe UI", system-ui, sans-serif; overflow: hidden; cursor: default; user-select: none; }
+  main { position: absolute; left: 6vw; right: 6vw; bottom: 8vh; }
+  p { margin: 0 0 12px; opacity: .8; }
+  .bar { height: 3px; border-radius: 2px; background: #ffffff1c; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #e9eef5; transform: scaleX(0); transform-origin: 0 50%; transition: transform .18s linear; }
+  @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <p id="text">Vérification du jeu…</p>
+  <div class="bar" role="progressbar" aria-labelledby="text" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+</main>
+<script>
+  const bar = document.querySelector(".bar"), fill = bar.firstElementChild;
+  window.__TAURI__?.event.listen("boot-progress", ({ payload: { done, total } }) => {
+    const part = total ? Math.min(1, done / total) : 0;
+    fill.style.transform = `scaleX(${part})`;
+    bar.setAttribute("aria-valuenow", Math.round(part * 100));
+    if (part === 1) document.getElementById("text").textContent = "Ouverture…";
+  });
+</script>
+</body>
+</html>

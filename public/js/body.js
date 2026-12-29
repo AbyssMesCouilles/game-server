@@ -248,14 +248,15 @@ export class Atelier {
     const p = rows[1].p, q = rows[0].p, l = rows[6].p; a1.set(q[1][0] - q[0][0], q[1][1] - q[0][1], q[1][2] - q[0][2]); a2.set(l[0][0] - q[0][0], l[0][1] - q[0][1], l[0][2] - q[0][2]); a3.crossVectors(a1, a2); const d = S.radial(v, 0); void p;
     this.loft(rows, { mat, flip: a3.x * d[0] + a3.y * d[1] + a3.z * d[2] < 0, weight: (x, i) => S.weight(x, us[i]) }); return this;
   }
-  /** Plaque qui épouse la surface. w, h en mètres, a : angle du centre, e : 1 = ovale, .3 = rectangle arrondi, th : épaisseur, rot : inclinaison. */
-  patch(S, u, a, w, h, c, { out = 0, th = .006, e = .35, rot = 0, mat, n = 28, form = null, rim = null, k = 1 } = {}) {
+  /** Plaque qui épouse la surface. w, h en mètres, a : angle du centre, e : 1 = ovale, .3 = rectangle arrondi, th : épaisseur, rot : inclinaison,
+   *  stiff : plaque rigide du buste, que les épaules ne tordent pas. Membres droits : faces retournées (surface en miroir). */
+  patch(S, u, a, w, h, c, { out = 0, th = .006, e = .35, rot = 0, mat, n = 28, form = null, rim = null, k = 1, stiff = false } = {}) {
     if (S.thick) out = Math.max(out, S.thick(this.v(S, u)) + .001); // jamais noyée dans le tissu
     const v0 = this.v(S, u), A = S.point(v0, a), B = S.point(v0, a + .05), R = Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]) / .05, up = S.name === "torso" ? 1 : -1, co = Math.cos(rot), si = Math.sin(rot);
     const at = (x, y, o) => { const X = x * co - y * si, Y = x * si + y * co; return S.at(v0 + Y * up, a + X / R, o); };
     const edge = j => { const t = j / n * TAU, s = Math.sin(t), q = Math.cos(t); if (form) return form(t); return [pw(s, e) * w / 2, pw(q, e) * h / 2]; };
     const rows = [[1, -.003], [1, th * .55], [.965, th * .9], [.9, th], [.6, th], [.25, th]].map(([z, o], i) => ({ p: Array.from({ length: n }, (_, j) => { const [x, y] = edge(j); return at(x * z, y * z, out + o); }), c: rim && i < 3 ? rim : c, k: i ? k : k * .8, ...(rim && i === 3 ? { cut: true, from: rim } : {}) }));
-    this.loft(rows, { mat, cap1: true, flip: true, weight: x => S.weight(x, v0) }); return this;
+    this.loft(rows, { mat, cap1: true, flip: !S.flip, weight: x => S.weight(stiff ? [0, x[1], x[2]] : x, v0) }); return this;
   }
   /** Sangle ou liseré posé sur la surface, le long d'un chemin [[u, angle], …]. */
   strap(S, path, w, c, { th = .005, out = 0, mat, m = 0, closed = false, hug = 0 } = {}) {

@@ -13,6 +13,7 @@ import { makeItem, umbrellaClear } from "./items.js";
 import { specialTracks, DROP } from "./specialTracks.js";
 import { faceTarget, easeFace, applyFace, newFace, EXPR, idleFace } from "./faces.js";
 import { stageEffects, stagePose } from "./stageEmotes.js";
+import { ATELIER_EMOTES, atelierEffects, atelierPose } from "./sugarAtelierEmotes.js";
 import { acquireBike, RIDE, TAILPIPES } from "./motorbike.js";
 import { fuse } from "./surface.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -85,6 +86,7 @@ export const EMOTES = [
   { id: "s0_trophee", label: "Trophée", icon: "🏆", dur: 5, music: true, quest: true, pass: true },
   { id: "s1_filsucre", label: "Barbe à papa", icon: "🍭", dur: 6.4, music: true, quest: true, pass: true },
   { id: "s1_avion", label: "Petit avion", icon: "🛩️", dur: 5, music: true, quest: true, pass: true },
+  ...ATELIER_EMOTES,
   { id: "dch_rise", label: "Réveil des morts", icon: "🧟", dur: 4.6, music: true, quest: true, dch: true },
   { id: "salute", label: "Salut", icon: "🫡", dur: 2.2 },
   { id: "clap", label: "Bravo", icon: "👏", dur: 2.4 },
@@ -106,7 +108,7 @@ const EMOTE_DUR = Object.fromEntries(EMOTES.map(e => [e.id, e.dur]));
 EMOTE_DUR.seasonPose = 2; // pose statique du visuel de saison, hors casier
 EMOTE_DUR.shiver = EMOTE_DUR.sleep = 1e6; // poses des passants (pas dans la roue)
 // actions des personnages des cartes (pas dans la roue) : en boucle tant que le serveur les garde
-export const ACTS = ["pitchfork", "feed", "fix", "carry", "search", "searched", "queue", "desk", "phone", "wait", "shop", "talk", "sweep", "warm", "mourn", "dig", "hammer", "weld", "guard", "flashlight", "marshal", "cower"];
+export const ACTS = ["pitchfork", "feed", "fix", "carry", "search", "searched", "queue", "desk", "phone", "wait", "shop", "talk", "sweep", "warm", "mourn", "dig", "hammer", "weld", "guard", "flashlight", "marshal", "cower", "seat", "read", "eat", "chat", "type"];
 for (const a of ACTS) EMOTE_DUR[a] = 1e6;
 EMOTE_DUR.sit ??= 7; EMOTE_DUR.guitar ??= 8;
 /** Actions faites en marchant : les jambes gardent la marche, seuls les bras et la tête prennent la pose. */
@@ -177,7 +179,7 @@ const ACT_FX = {
     return { obj: g, place: () => holdInHand(c, g.children[0], "Right", 0.0) && holdInHand(c, g.children[1], "Left", 0.0) }; },
 };
 const EMOTE_FX = {
-  ...stageEffects({ boneLocal, holdInHand, onHead, sunglasses, fxGlowTex }),
+  ...stageEffects({ boneLocal, holdInHand, onHead, sunglasses, fxGlowTex }), ...atelierEffects,
   ifyouknow(c) { // une rose dans la main tendue, quelques pétales qui tombent
     const g = new THREE.Group(), stemM = fxMat(0x2e6a2a), petalM = fxMat(0xb0101e, { roughness: 0.45, side: THREE.DoubleSide });
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.006, 0.34, 6), stemM); stem.position.y = 0.12; g.add(stem); g.scale.setScalar(1.25);
@@ -439,7 +441,7 @@ function emotePose(id, t, bass = 0, hit = 0) {
   poseIndex=0;
   const V=poseVector;
   const s = Math.sin, c = Math.cos, D = EMOTE_DUR[id] || 2, inn = smooth(Math.min(1, t / 0.3)), out = smooth(Math.min(1, Math.max(0, D - t) / 0.35)), env = inn * out;
-  const special = stagePose[id];
+  const special = stagePose[id] || atelierPose[id];
   if (special) return special(t, V, env, bass, hit);
   const mix = (a, b, k) => (poseVectors[poseIndex++] ||= new THREE.Vector3()).copy(a).lerp(b, k).normalize(); // passe d'une position à l'autre (élan, puis retour au repos)
   const RR = V(-0.22, -0.95, 0.15), RF = V(-0.05, -0.85, 0.5), LR = V(0.22, -0.95, 0.15), LF = V(0.05, -0.85, 0.5);
@@ -675,6 +677,14 @@ function emotePose(id, t, bass = 0, hit = 0) {
     case "queue": { const look = (t * 0.25) % 2 < 0.35 ? 1 : 0; // attend, regarde sa montre de temps en temps
       return { arms: { R: [V(-0.22, -0.97, 0.05), V(-0.08, -0.98, 0.1)], L: [mix(LR, V(0.25, -0.5, 0.8), look), mix(LF, V(-0.65, 0.35, 0.65), look)] }, head: [-0.1 - 0.3 * look, 0.15 * s(t * 0.4)], sway: 0.04 * s(t * 0.5), bob: 0.005 * s(t * 1.4) }; }
     case "desk": { const k = s(t * 11), j = s(t * 13 + 1); return { arms: { R: [V(-0.2, -0.45, 0.86), V(0.15, -0.12 + 0.04 * k, 0.98)], L: [V(0.2, -0.45, 0.86), V(-0.15, -0.12 + 0.04 * j, 0.98)] }, head: [-0.2, 0.25 * s(t * 0.3)], spine: [0.12, 0] }; }
+    case "seat": case "read": case "eat": case "chat": case "type": { // assis sur une chaise ou un banc : attend, lit, mange, discute, tape au clavier
+      const legs = { R: [V(-0.16, -0.06, 0.98), V(-0.05, -0.99, 0.08)], L: [V(0.16, -0.06, 0.98), V(0.05, -0.99, 0.08)] }, base = { drop: 0.36, legs, spine: [0.04, 0] }, g = s(t * 2.1), l = s(t * 0.35);
+      if (id === "read") return { ...base, arms: { R: [V(-0.3, -0.72, 0.62), V(0.05, 0.3 + 0.02 * g, 0.95)], L: [V(0.3, -0.72, 0.62), V(-0.05, 0.3, 0.95)] }, head: [-0.28, 0.12 * l] };
+      if (id === "eat") { const k = Math.max(0, s(t * 1.5)); return { ...base, spine: [0.1, 0], arms: { R: [V(-0.3, -0.6 + 0.2 * k, 0.72), V(0.25 * k, -0.15 + 0.85 * k, 0.9)], L: [V(0.25, -0.6, 0.76), V(-0.15, -0.1, 0.98)] }, head: [-0.2 + 0.1 * k, 0.18 * l] }; }
+      if (id === "chat") return { ...base, arms: { R: [V(-0.35, -0.7, 0.6), V(-0.05 + 0.3 * g, 0.15 + 0.2 * l, 0.95)], L: [V(0.2, -0.88, 0.4), V(-0.05, -0.35, 0.93)] }, head: [0.05 + 0.07 * Math.abs(g), 0.2 * l] };
+      if (id === "type") return { ...base, arms: { R: [V(-0.2, -0.6, 0.76), V(0.08, 0.02 + 0.04 * s(t * 11), 0.99)], L: [V(0.2, -0.6, 0.76), V(-0.08, 0.02 + 0.04 * s(t * 13 + 1), 0.99)] }, head: [-0.12, 0.1 * l] };
+      return { ...base, arms: { R: [V(-0.2, -0.86, 0.44), V(0.08, -0.4, 0.92)], L: [V(0.2, -0.86, 0.44), V(-0.08, -0.4, 0.92)] }, head: [0.02, 0.4 * l] };
+    }
     case "phone": { const g = s(t * 1.7); return { arms: { R: [V(-0.4, -0.15, 0.55), V(0.55, 0.8, 0.1)], L: [V(0.3, -0.6, 0.6), V(-0.2 + 0.25 * g, 0.2 + 0.2 * g, 0.9)] }, head: [0.05, 0.3 * s(t * 0.5)], sway: 0.12 * s(t * 0.45), bob: 0.01 * Math.abs(g) }; }
     case "wait": return { arms: { R: [V(-0.25, -0.55, 0.75), V(0.85, 0.15, 0.45)], L: [V(0.25, -0.55, 0.75), V(-0.85, 0.2, 0.45)] }, head: [0.1, 0.35 * s(t * 0.35)], legs: { R: [V(-0.12, -1, 0.05 + 0.08 * Math.max(0, s(t * 6))), V(0, -1, -0.05)], L: [V(0.14, -1, 0), V(0, -1, 0)] }, sway: 0.05 * s(t * 0.4) };
     case "shop": return { arms: { R: [V(-0.3, -0.9, 0.2), V(-0.15, -0.95, 0.25)], L: [V(0.3, -0.9, 0.2), V(0.15, -0.95, 0.25)] }, head: [0.05 + 0.08 * s(t * 0.5), 0.35 * s(t * 0.3)], spine: [0.08, 0.15 * s(t * 0.3)], sway: 0.05 * s(t * 0.6) };
@@ -994,11 +1004,12 @@ const CURL = {
   flat:   { Index: [0, 0, 0], Middle: [0, 0, 0], Ring: [0, 0, 0], Pinky: [0, 0], Thumb: [0, 0, 0] },
   hold:   { Index: [0.7, 0.8, 0.5], Middle: [0.8, 0.9, 0.5], Ring: [0.85, 0.9, 0.5], Pinky: [0.85, 0.9], Thumb: [0.4, 0.3, 0.2] },
 };
+CURL.heart = { ...CURL.cup }; CURL.rest = { ...CURL.hold };
 CURL.loose = { ...CURL.hold }; // doigts à demi fermés (forme propre aux mains sculptées)
 const CURL_NAME = new Map(Object.entries(CURL).map(([n, c]) => [c, n])); // même nom dans hands.js (HAND_POSES)
 // pied du modèle : hauteur de la cheville et longueur cheville → pointe ; poses au sol (emotes)
 const SOLE = 0.118, FOOT_L = 0.198, gA = new THREE.Vector3(), gB = new THREE.Vector3(), gC = new THREE.Vector3(), gF = new THREE.Vector3(), gH = new THREE.Vector3(), groundU = new THREE.Vector3(), gQ = new THREE.Quaternion();
-const UNGROUNDED = new Set(["dch_rise", "sleep", "pushups", "pullups", "longwayhome", "x2x4x8", "watchawatcha", "salto", "sit", "meditate"]);
+const UNGROUNDED = new Set(["dch_rise", "sleep", "pushups", "pullups", "longwayhome", "x2x4x8", "watchawatcha", "salto", "sit", "meditate", "seat", "read", "eat", "chat", "type"]);
 const lerp = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t), seg = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
 const oA = new THREE.Vector3(), oB = new THREE.Vector3(), oF0 = new THREE.Vector3(), oS0 = new THREE.Vector3(), oS1 = new THREE.Vector3(), oN = new THREE.Vector3(),
   oT = new THREE.Vector3(), oT2 = new THREE.Vector3(), oM0 = new THREE.Matrix4(), oM1 = new THREE.Matrix4(), oQ0 = new THREE.Quaternion(), oQ1 = new THREE.Quaternion(), oQ2 = new THREE.Quaternion(),

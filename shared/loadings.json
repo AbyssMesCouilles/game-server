@@ -99,5 +99,10 @@
   "rar": "epic",
   "season": 1,
   "pass": true
- }
+ },
+ {"id":"s1_ecran_escale","name":"Ciel de sucre : escale en plein ciel","season":1,"wave":1,"rar":"medium","shop":true},
+ {"id":"s1_ecran_the","name":"Ciel de sucre : l’heure du thé","season":1,"wave":1,"rar":"hard","shop":true},
+ {"id":"s1_ecran_foire","name":"Ciel de sucre : la foire des nuages","season":1,"wave":1,"rar":"epic","shop":true},
+ {"id":"s1_ecran_dragon","name":"Ciel de sucre : il a faim","season":1,"wave":1,"rar":"hard"},
+ {"id":"s1_ecran_casse","name":"Ciel de sucre : le grand casse de l’éclipse","season":1,"wave":1,"rar":"epic"}
 ]

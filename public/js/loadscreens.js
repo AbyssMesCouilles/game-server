@@ -1,6 +1,7 @@
 // Écrans de chargement personnalisables : chaque écran est une petite scène 3D (vrais personnages du jeu, poses d'emotes,
 // décor, lumières) rendue une seule fois en 1920×1080 avec anticrénelage, retouchée (vignette, grain, lueur, titre),
 // puis gardée en mémoire et sur le disque. « default » = la photo de la carte (comportement d'origine).
+import { atelierProp } from "./sugarAtelierSacs.js";
 import * as THREE from "three";
 import { Character } from "./character.js";
 import { preview } from "./previews.js";
@@ -64,6 +65,12 @@ function fireBarrel(x, z) { const g = new THREE.Group(); g.add(mesh(new THREE.Cy
 // ---------- décors de la Saison 1 « Ciel de sucre » ----------
 const PINK = 0xff9cc4, ROSE = 0xffc9de, MINT = 0x8fe0d0, CREAM = 0xfff6ee, GOLD = 0xf2c25a, SKY = 0x5cc2e2;
 /** Bancs de nuages : boules écrasées, une instance par boule. L : [x, y, z, largeur, hauteur, profondeur] ; cols : du bas vers le haut. */
+/** Objet de l'atelier agrandi en décor (de face), posé au sol si y est absent. */
+function giant(id, x, y, z, s, ry = 0, rz = 0) {
+  const g = atelierProp(id); g.scale.setScalar(s); g.rotation.set(0, Math.PI + ry, rz);
+  if (y == null) y = -new THREE.Box3().setFromObject(g).min.y;
+  g.position.set(x, y, z); return g;
+}
 function clouds(L, cols = [0xffa9c9, 0xffd3e2, 0xfffaf6], glow = 0.12) {
   const per = 17, m = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 22, 16), mat(0xffffff, { roughness: 1, emissive: 0xffc4dc, emissiveIntensity: glow }), L.length * per), M = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color(), d = new THREE.Color();
   let n = 0;
@@ -253,6 +260,39 @@ const SCENES = {
       clouds([[-4.6, -0.6, -2.6, 5, 2, 3.6], [4.6, -0.6, -2.6, 5, 2, 3.6], [-3.2, -0.5, 1.6, 2.4, 0.95, 1.6], [3.3, -0.5, 1.5, 2.4, 0.95, 1.6], [-9.5, -0.4, -9, 10, 4, 6], [9.5, -0.4, -9, 10, 4.2, 6], [0, -0.6, -13, 16, 3.4, 6]], [0xf08fbe, 0xffcadb, 0xfff2e6]), sweets(60, [0, 0.6, -0.6, 8.5, 4.4, 4], 0.035, [0xffe08a, CREAM, PINK], 5)],
     chars: [{ skin: "s1_cirrus", idle: "s1_cirrus", x: 0, y: 0.9, z: -0.75, ry: 0.06, bag: "s1_aureole" }, { skin: "s1_alizee", emote: "salute", at: 0.9, x: -2.15, z: 0.75, ry: 0.42 }, { skin: "s1_sorbet", emote: "bow", at: 1.1, x: 2.15, z: 0.75, ry: -0.75 }],
     cam: [[0, 1.25, 5.9], [0, 1.95, -1]], fov: 41, bloom: true },
+  // Saison 1, deuxième vague : grands décors faits avec les objets de l'atelier
+  s1_ecran_escale: { sky: [[0, "#2f8fd0"], [0.36, "#8fdcec"], [0.6, "#fff0e2"], [1, "#ffc4d8"]], ground: 0xffe0ea, fog: [0xffe4ea, 18, 78], hemi: [0xf4fbff, 0xffa8c8, 1.7], key: [0xfff0cf, 2.8, [6, 9, 7]], rim: [0xff9fc6, 2.2, [-7, 4, -5]],
+    soft: true, srgb: true, vig: 0.22, sun: [0xfff0bf, [18, 14, -42], 26], title: "SAISON 1 · CIEL DE SUCRE", sub: "Escale en plein ciel", titleCols: ["#fffbe6", "#ffe08a"], titleGlow: "rgba(20,70,130,0.95)",
+    props: () => [giant("s1_zeppelin", -3.4, 4.3, -10, 15, 0.42, 0.04), giant("s1_biplan", 4.6, 3.3, -5.4, 5.2, -0.62, 0.24), giant("s1_ilot", 8.8, 3.6, -15, 15, -0.3), giant("s1_ilot", -14, 2.6, -24, 17, 0.7), balloon(1.2, 6.2, -24, 1.9, [PINK, CREAM, MINT], 0.5), balloon(13.5, 7.8, -30, 2.3, [0xffd98a, CREAM, 0xb9a4f2], 0.2),
+      clouds([[-6.4, -0.7, -5, 6, 2.2, 4], [6.6, -0.8, -5.4, 7, 2.2, 4], [0, -1, -8, 10, 2.2, 5], [-13, -0.5, -15, 11, 4.2, 6], [13, -0.4, -17, 12, 4.4, 6], [-4.3, -0.5, 1.4, 2.6, 1.0, 2], [4.4, -0.5, 1.2, 2.6, 1.0, 2], [2, 0.6, -28, 26, 5, 6]]), sweets(30, [0, 0.4, -2, 12, 5, 6], 0.045, [PINK, MINT, 0xffe08a, CREAM], 9)],
+    chars: [{ skin: "s1_alizee", emote: "salute", at: 0.9, x: -0.7, z: 0.9, ry: 0.2, bag: "s1_facteur" }, { skin: "s1_nobi", weapon: "ar", coat: "s1_fuselage", x: 1.25, z: 0.35, ry: -0.35, walk: true }, { skin: "s1_yumi", weapon: "smg", coat: "s1_courrier", x: -2.4, z: -0.1, ry: 0.42, walk: true, bag: "s1_carpes" }],
+    cam: [[0.1, 0.95, 6], [0.1, 1.75, -1]], fov: 42, bloom: true },
+  s1_ecran_the: { sky: [[0, "#f7b7c9"], [0.45, "#ffe0d2"], [0.72, "#fff4df"], [1, "#ffd9c8"]], ground: 0xfff2e6, groundM: { roughness: 0.6 }, fog: [0xffe6d8, 15, 60], hemi: [0xfff8f0, 0xe890a4, 1.25], key: [0xfff0d0, 2.5, [-5, 9, 6]], rim: [0xffb0cc, 2.2, [6, 4, -5]],
+    soft: true, srgb: true, vig: 0.24, sun: [0xfff2cc, [-14, 12, -40], 26], title: "SAISON 1 · CIEL DE SUCRE", sub: "L'heure du thé", titleCols: ["#fffbe6", "#ffd27a"], titleGlow: "rgba(150,40,70,0.95)",
+    props: () => [giant("s1_theiere", -4.5, null, -4.6, 9, 0.5), giant("s1_macarons", 4.7, null, -4.2, 7.6, -0.3), giant("s1_cupcake", 0.9, null, -8.6, 9.5, 0.1), giant("s1_billes", 9.4, null, -10.5, 11, -0.4), giant("s1_musique", -10.4, null, -11, 11, 0.55),
+      sweets(70, [0, 0.12, -0.6, 9, 0.25, 4.5], 0.11, [PINK, MINT, 0xffd36a, 0xb39af0, 0xff6d9e], 12), sweets(36, [0, 1.4, -2, 11, 5, 4], 0.04, [0xffe08a, CREAM, PINK], 6), clouds([[-15, 1, -24, 14, 5, 6], [14, 1, -26, 16, 5.4, 6], [0, 2.4, -32, 18, 4.6, 6]])],
+    chars: [{ skin: "s1_moka", weapon: "shotgun", coat: "s1_vermicelles", x: -1.75, z: 0.75, ry: 0.75, aim: true }, { skin: "s1_perline", weapon: "smg", coat: "s1_billesgomme", x: 0.25, z: 1.05, ry: 0.1, walk: true, bag: "s1_theiere" }, { skin: "s1_praline", weapon: "ar", coat: "s1_dentelle", x: 2.2, z: 0.6, ry: -0.7, aim: true }],
+    cam: [[0, 1.0, 6.2], [0, 1.75, -1]], fov: 42, bloom: true },
+  s1_ecran_foire: { sky: [[0, "#171046"], [0.4, "#4a2c94"], [0.7, "#c257ae"], [1, "#ff9cb4"]], ground: 0x8a5aa8, groundM: { roughness: 0.42 }, fog: [0x8a4aa6, 15, 64], hemi: [0xd8c4ff, 0xc85a98, 1.35], key: [0xffe0c0, 2.3, [4, 8, 7]], rim: [0x6af0f0, 3, [-6, 4, -4]],
+    soft: true, srgb: true, vig: 0.34, title: "SAISON 1 · CIEL DE SUCRE", sub: "La foire des nuages", titleCols: ["#fffbe6", "#ff9ed0"], titleGlow: "rgba(60,10,110,0.95)",
+    props: () => { const lamps = [[-3, 3.4, -2, 0xff8ac0], [3, 3.4, -2, 0x7af0ff], [0, 6.6, -3.2, 0xffd98a]].map(([x, y, z, c]) => { const l = new THREE.PointLight(c, 15, 12, 1.5); l.position.set(x, y, z); return l; });
+      return [...lamps, stars(420), giant("s1_carrousel", 0.2, null, -7.6, 12.5, 0.2), glowSprite(0xffb0d0, 13, 0.5).translateY(4.2).translateZ(-10.5), giant("s1_borne", -4.1, null, -3.1, 5.4, 0.62), giant("s1_borne", -6.3, null, -5.4, 5.4, 0.8), giant("s1_billes", 4.4, null, -3.2, 5.8, -0.4), giant("s1_nuagetto", 7.6, 5.2, -9, 7, -0.35), giant("s1_lanterne", -8.2, 5.8, -10, 8, 0.3), giant("s1_lanterne", 11.5, 6.6, -16, 9, 0),
+        clouds([[-10, -0.6, -11, 12, 3.4, 6], [10.5, -0.6, -11, 12, 3.2, 6], [-4.9, -0.45, 1.6, 2.6, 0.95, 1.8], [5, -0.45, 1.6, 2.6, 0.95, 1.8]], [0x9a62c4, 0xe59ad0, 0xffe0ee], 0.2), sweets(80, [0, 0.8, -1.6, 11, 5.5, 5], 0.035, [0xffe08a, 0x7af0ff, 0xff9ed0], 8)]; },
+    chars: [{ skin: "s1_neko", weapon: "smg", coat: "s1_partie", x: -1.85, z: 0.6, ry: 0.45, aim: true }, { skin: "s1_yumi", emote: "salute", at: 0.9, x: 0.1, z: 0.95, ry: 0.05, bag: "s1_musique" }, { skin: "s1_sorbet", weapon: "shotgun", coat: "s1_sirop", x: 2.1, z: 0.45, ry: -0.5, walk: true }],
+    cam: [[0, 1.0, 6.1], [0, 1.85, -1]], fov: 42, bloom: true },
+  s1_ecran_dragon: { sky: [[0, "#3f6fc4"], [0.38, "#8fc4e6"], [0.62, "#ffd8c2"], [1, "#ff9fb4"]], ground: 0xffc6d6, fog: [0xffcdd2, 15, 62], hemi: [0xf4fbff, 0xff90b0, 1.5], key: [0xffe8c4, 2.8, [5, 9, 7]], rim: [0xffc070, 2.8, [-6, 5, -4]],
+    soft: true, srgb: true, vig: 0.28, sun: [0xffe2a0, [0, 7, -40], 40], title: "SAISON 1 · CIEL DE SUCRE", sub: "Il a faim", titleCols: ["#fffbe6", "#a8ffe0"], titleGlow: "rgba(20,60,110,0.95)",
+    props: () => [giant("s1_dragonnet", 0.3, 3.4, -7.2, 14.5, 0.1), giant("s1_cupcake", -5.4, null, -3.4, 4.6, 0.3, 0.16), giant("s1_macarons", 5.6, null, -3.8, 4.4, -0.4, -0.12), giant("s1_ilot", -11.5, 5, -18, 13, 0.5), giant("s1_ilot", 12, 6, -20, 13, -0.5),
+      clouds([[-3.8, -0.7, -4.6, 6, 2.0, 3], [4, -0.7, -4.8, 6, 2.1, 3], [0.2, -0.8, -4.1, 6, 1.35, 3], [-11, -0.4, -11, 11, 4, 6], [11, -0.4, -11, 11, 4, 6], [-5.2, -0.45, 1.6, 2.5, 0.95, 1.6], [5.2, -0.45, 1.6, 2.5, 0.95, 1.6]]), sweets(110, [0, 0.6, -2.4, 9, 6, 3], 0.06, [PINK, MINT, 0xffd36a, CREAM, 0xb39af0], 4)],
+    chars: [{ skin: "s1_azur", weapon: "ar", coat: "s1_carpe", x: -1.9, z: 1.5, ry: Math.PI - 0.32, aim: true, bag: "s1_soda" }, { skin: "s1_sakura", weapon: "sniper_tac", coat: "s1_papillon", x: 0.1, z: 1.9, ry: Math.PI, aim: true, bag: "s1_biplan" }, { skin: "s1_nobi", weapon: "shotgun", coat: "s1_marbreglace", x: 2.1, z: 1.4, ry: Math.PI + 0.34, aim: true, bag: "s1_zeppelin" }],
+    cam: [[0.2, 1.15, 6.9], [0.2, 2.35, -3]], fov: 43, bloom: true },
+  s1_ecran_casse: { sky: [[0, "#0c0828"], [0.42, "#2c1a66"], [0.74, "#8a3f9c"], [1, "#f08a8a"]], ground: 0x4c3470, groundM: { roughness: 0.38, metalness: 0.15 }, fog: [0x4a2a7c, 14, 62], hemi: [0xc8b8ff, 0x8a4a90, 1.2], key: [0xffe0b0, 2.6, [5, 8, 7]], rim: [0xffc24a, 4, [-3, 6, -6]],
+    soft: true, srgb: true, vig: 0.4, sun: [0xffc860, [0, 8.5, -38], 34], title: "SAISON 1 · CIEL DE SUCRE", sub: "Le grand casse de l'éclipse", titleCols: ["#fffbe6", "#ffc84a"], titleGlow: "rgba(40,10,90,0.95)",
+    props: () => { const l = new THREE.PointLight(0xffc860, 34, 18, 1.4); l.position.set(0, 4.6, -5.2);
+      return [l, stars(520), giant("s1_astrolabe", 0, 5.1, -11, 17, 0.1), giant("s1_butin", -4, null, -2.5, 5.4, 0.35), giant("s1_butin", 4.3, null, -3, 6.2, -0.3), giant("s1_butin", -6.8, null, -5, 7, 0.1), giant("s1_sablier", 7.6, null, -6, 8, -0.3), giant("s1_raie", -10, 7, -16, 8, 0.5, 0.2), giant("s1_raie", 10.5, 8, -18, 8, -0.5, -0.2),
+        clouds([[-9, -0.6, -11, 12, 3, 6], [9.5, -0.6, -12, 12, 3, 6], [0, -0.9, -9, 9, 2, 4]], [0x4a2c86, 0x9a5cb8, 0xf0b0d8], 0.12), sweets(90, [0, 0.8, -1.4, 9, 5, 4], 0.045, [0xffc84a, 0xffe49a], 7)]; },
+    chars: [{ skin: "s1_moka", weapon: "shotgun", coat: "s1_coffre", x: -2, z: 0.55, ry: 0.55, aim: true }, { skin: "s1_sakura", weapon: "smg", coat: "s1_laque", x: 0.1, z: 1, ry: 0.05, walk: true, bag: "s1_butin" }, { skin: "s1_azur", weapon: "ar", coat: "s1_voielactee", x: 2.1, z: 0.5, ry: -0.55, aim: true }],
+    cam: [[0, 0.95, 6.1], [0, 1.85, -1]], fov: 42, bloom: true },
   // Décharge : la horde déborde du cercle de ferraille (récompense du niveau 5)
   dch_ecran: { sky: [[0, "#160404"], [0.45, "#5a120a"], [0.75, "#c84a1c"], [1, "#ff9a4a"]], ground: 0x3a2a1e, fog: [0x5a1c10, 12, 55], hemi: [0xffa070, 0x2a140c, 1.35], key: [0xff7a3a, 4.2, [-5, 6, 6]], rim: [0x7aff3a, 2.2, [6, 3, 4]],
     sun: [0xff3a10, [-8, 6, -40], 30], title: "DÉCHARGE", sub: "La horde", titleCols: ["#ff5a2a", "#9aff5a"],
@@ -298,8 +338,8 @@ function build(def) {
 function grade(cv, def) {
   const g = cv.getContext("2d");
   if (def.bloom) { g.globalCompositeOperation = "screen"; g.filter = "blur(18px) brightness(0.9)"; g.globalAlpha = 0.45; g.drawImage(cv, 0, 0); g.filter = "none"; g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; }
-  const v = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.95); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, `rgba(0,0,0,${def.vig ?? 0.55})`); g.fillStyle = v; g.fillRect(0, 0, W, H);
-  const img = g.getImageData(0, 0, W, H), d = img.data; for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - 0.5) * 10; d[i] += n; d[i + 1] += n; d[i + 2] += n; } g.putImageData(img, 0, 0);
+  const v = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.95); v.addColorStop(0, "rgba(0,0,0,0)"); if (def.soft) v.addColorStop(0.55, `rgba(0,0,0,${def.vig * 0.24})`); v.addColorStop(1, `rgba(0,0,0,${def.vig ?? 0.55})`); g.fillStyle = v; g.fillRect(0, 0, W, H);
+  const img = g.getImageData(0, 0, W, H), d = img.data; for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - 0.5) * (def.soft ? 4 : 10); d[i] += n; d[i + 1] += n; d[i + 2] += n; } g.putImageData(img, 0, 0);
   if (def.letterbox) { g.fillStyle = "#000"; g.fillRect(0, 0, W, 90); g.fillRect(0, H - 90, W, 90); }
   if (def.title) {
     g.textAlign = "right"; g.shadowColor = def.titleGlow || "rgba(122,240,255,0.8)"; g.shadowBlur = 24;

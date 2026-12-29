@@ -8,8 +8,10 @@ const GOLD = { c: "#f3b94c", m: 0.55, r: 0.26 }, BRASS = { c: "#c98f3e", m: 0.6,
 const gloss = (c, r = 0.2) => ({ c, r }), cloth = c => ({ c, r: 0.88 }), lit = (c, k = 1) => ({ c, e: c, k, r: 0.4 });
 const both = fn => { fn(1); fn(-1); };
 
+let bare = false;
 /** Coussin de dos, bretelles passées sur les épaules et boucles. */
 function harness(k, c = NAVY, trim = GOLD, { w = 0.2, h = 0.28, y = -0.05 } = {}) {
+  if (bare) return;
   const top = y + h / 2, soft = cloth(c), edge = [];
   k.add(rbox(w, h, 0.036, 0.016), { c: (p, o) => o.set(c).multiplyScalar(0.72 + 0.28 * smooth(y - h / 2, y + h / 2, p.y)), r: 0.88 }, 0, y, -0.008);
   both(s => k.add(sculpt(rbox(w * 0.4, h * 0.86, 0.02, 0.009), p => { p.z -= 0.006 * (1 - (p.x / (w * 0.2)) ** 2) * (0.6 + 0.4 * abs(cos(p.y * 34))); }), soft, s * w * 0.225, y, -0.024));
@@ -421,8 +423,8 @@ const PACKS = {
       // visage : grands yeux brillants, joues, narines, sourire et petite dent
       q.at(0, 0.062, -0.1, 0, PI, 0, 1, f => {
         both(s => { f.add(ball(1, 24, 18), gloss("#2b1f45", 0.06), s * 0.05, 0.012, -0.0035, 0, s * 0.42, 0, [0.0215, 0.0275, 0.0125]); f.add(ball(1, 18, 12), { c: "#7a4fc4", r: 0.1 }, s * 0.0505, 0.0025, 0.0045, 0, s * 0.42, 0, [0.0135, 0.0125, 0.0058]); f.add(ball(0.0066, 12, 10), "#ffffff", s * 0.045, 0.0225, 0.0085); f.add(ball(0.0033, 10, 8), "#ffffff", s * 0.0585, 0.004, 0.0075);
-          f.add(ball(1, 16, 10), "#ff9dbd", s * 0.082, -0.021, -0.0175, 0, s * 0.8, 0, [0.0165, 0.0105, 0.005]); f.add(ball(1, 10, 8), M1, s * 0.013, -0.014, 0.0335, 0, 0, 0, [0.0045, 0.0032, 0.002]); f.add(tube([[s * 0.034, 0.047, 0.0], [s * 0.05, 0.053, -0.004], [s * 0.066, 0.049, -0.012]], 0.0028, { seg: 8, rad: 5 }), "#4fae98"); });
-        f.add(tube([[-0.026, -0.036, 0.021], [-0.012, -0.0435, 0.0275], [0, -0.039, 0.03], [0.012, -0.0435, 0.0275], [0.026, -0.036, 0.021]], 0.0025, { seg: 18, rad: 6 }), "#3a6f66"); f.add(new T.ConeGeometry(0.0042, 0.0095, 8), WHITE, 0.0165, -0.046, 0.0258, PI);
+          f.add(ball(1, 16, 10), "#ff9dbd", s * 0.082, -0.021, -0.0175, 0, s * 0.8, 0, [0.0165, 0.0105, 0.005]); f.add(ball(1, 10, 8), M1, s * 0.013, -0.014, 0.0335, 0, 0, 0, [0.0045, 0.0032, 0.002]); f.add(tube([[s * 0.034, 0.055, 0.0], [s * 0.05, 0.058, -0.004], [s * 0.066, 0.05, -0.012]], 0.0028, { seg: 8, rad: 5 }), "#4fae98"); });
+        f.add(tube([[-0.029, -0.029, 0.021], [-0.013, -0.0435, 0.0275], [0, -0.0375, 0.03], [0.013, -0.0435, 0.0275], [0.029, -0.029, 0.021]], 0.0025, { seg: 18, rad: 6 }), "#3a6f66"); f.add(new T.ConeGeometry(0.0042, 0.0095, 8), WHITE, 0.0165, -0.046, 0.0258, PI);
       });
       // cornes en sucre d'orge, crête et ailes
       both(s => q.add(tube([[s * 0.052, 0.143, 0.0], [s * 0.068, 0.186, 0.012], [s * 0.061, 0.228, 0.03]], t => mix(0.0165, 0.0045, t), { seg: 26, rad: 12 }), { c: (p, o) => o.set(floor01((p.y * 60 + p.x * s * 26)) ? "#ff5c86" : "#fff6f0"), r: 0.22 }));
@@ -580,9 +582,13 @@ function arcadeScreen(g, w, h) {
   }
 }
 
-export const ATELIER_BAG_ICONS = { s1_zeppelin: "🛩️", s1_macarons: "🍪", s1_theiere: "🫖", s1_biplan: "✈️", s1_billes: "🍬" };
+export const ATELIER_BAG_ICONS = { s1_zeppelin: "🛩️", s1_macarons: "🍪", s1_theiere: "🫖", s1_biplan: "✈️", s1_billes: "🍬", s1_borne: "🕹️", s1_nuagetto: "☁️", s1_carrousel: "🎠", s1_cupcake: "🧁", s1_musique: "🎶", s1_raie: "🌌", s1_lanterne: "🪼", s1_astrolabe: "🌘", s1_soda: "🥤", s1_facteur: "📮", s1_dragonnet: "🐲", s1_carpes: "🎏", s1_ilot: "🏝️", s1_sablier: "⏳", s1_butin: "💰" };
 /** Sac de l'atelier : un groupe neuf dont les formes et les matières sont partagées. */
 export function atelierPack(id) {
   const g = model("sac|" + id, PACKS[id]); g.userData.at = "back"; return g;
+}
+/** Le même objet sans coussin ni bretelles : élément de décor des écrans et des bannières. */
+export function atelierProp(id) {
+  bare = true; try { return model("prop|" + id, PACKS[id]); } finally { bare = false; }
 }
 export const isAtelierPack = id => Object.hasOwn(PACKS, id);

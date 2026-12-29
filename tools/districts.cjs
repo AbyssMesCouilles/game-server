@@ -85,7 +85,7 @@ box(0,0,14,3,6,3,"ffd168");cyl(0,5,14,9,4,"cf284a",.3);
 for(let i=0;i<12;i++){const x=6*Math.cos(i*Math.PI/6),z=14+6*Math.sin(i*Math.PI/6);box(x,0,z,.16,5,.16,"f6cb7b");art(x,.85,z,1.7,.75,.7,colors[i%6]);art(x+.62,1.42,z,.7,.65,.6,colors[i%6]);spot(x+1,z)}
 propSet(-3,2);finish();
 function retail(maze){
- start(maze?"nordik":"market",maze?"IKEA · Labyrinthe":"Supermarché",maze?"Mobilier, cuisines et parcours fléché dans un entrepôt géant":"Rayons frais, caisses et réserve",maze?64:42,{wall:"tile",outside:"interior",ground:"tile",groundTint:maze?"d3c6ae":"c2cdcf",hemi:2.1,skyColor:"dce9f3",fog:"dce9f3"});
+ start(maze?"nordik":"market",maze?"NORDIK · Labyrinthe":"Supermarché",maze?"Mobilier, cuisines et parcours fléché dans un entrepôt géant":"Rayons frais, caisses et réserve",maze?64:42,{wall:"tile",outside:"interior",ground:"tile",groundTint:maze?"d3c6ae":"c2cdcf",hemi:2.1,skyColor:"dce9f3",fog:"dce9f3"});
  const n=maze?5:3;
  for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++){
    const x=i*11,z=j*10,k=(i+n)*11+j+n,c=colors[k%6];
@@ -110,7 +110,7 @@ function retail(maze){
    if((i+j)%3===0)spawn(x-3,z+2);else spot(x-3,z+2);
    if(!(k%4))art(x,6,z,7,.12,.42,"faf9ef","light");
  }
- sign(maze?"IKEA":"MARKET",0,5,-m.half+1,18,4,maze?"1957ac":"127350");
+ sign(maze?"NORDIK":"MARKET",0,5,-m.half+1,18,4,maze?"1957ac":"127350");
  propSet(-3,m.half-2);finish()
 }
 retail(false);retail(true);

@@ -15,6 +15,7 @@ const S = require("../../shared/stats");
 const C = require("../combat");
 const SK = require("../../shared/skills");
 const AMB = require("../ambient");
+const COMMERCES = require("../shops");
 const { Horde, Zombie, DchState } = require("../horde");
 const MX = require("../../shared/modes");
 const CHAT = require("../chat");
@@ -217,8 +218,9 @@ class PlaygroundRoom extends Room {
       this.furniture.set("fixed-"+i,{kind:k,x,y,z,rar:0,n:1,ammo:S.def(k).uses||0});
     if (!this.horde && !this.noPickups) for (let i = 0; i < this.M.pickupCount; i++) this.spawnPickup();
     this.npcs = new Map(); this.npcSeq = 0;
-    if ((this.M.data.npcRoutes || []).length && !this.horde) for (let i = 0; i < 12; i++) this.spawnNpc();
+    if ((this.M.data.npcRoutes || []).length && !this.horde) for (let i = 0, n = this.M.data.habitants?.length ? 7 : 12; i < n; i++) this.spawnNpc();
     this.lines = []; if (!this.horde) for (const a of AMB.ACTORS[this.M.id] || []) this.spawnActor(a); // vie de la carte (fermier, file d'attente, clients…)
+    COMMERCES.installe(this); // habitants des bâtiments et commerces (porte-monnaie de la partie)
 
     // mesure de charge : durée des ticks et retard de la boucle (visible dans /stats)
     this.perf = { n: 0, sum: 0, max: 0, lagMax: 0, last: Date.now() };
@@ -766,7 +768,7 @@ class PlaygroundRoom extends Room {
     }
     Object.assign(s, { skin: def.skin || "default", w: def.w || "", prop: def.prop || "" });
     if (def.at) {
-      const [x, z] = AMB.freeSpot(this.M, def.at[0], def.at[1], def.at[2] || 0);
+      const [x, z] = def.fixe ? def.at : AMB.freeSpot(this.M, def.at[0], def.at[1], def.at[2] || 0);
       Object.assign(s, { x, z, y: def.at[2] || 0, ry: def.ry || 0, anim: def.act || "idle" });
       this.state.npcs.set(id, s); this.npcs.set(id, { s, kind: "act", act: def.act, def, panic: 0, vx: 0, vz: 0 });
     } else {
@@ -1678,7 +1680,7 @@ class PlaygroundRoom extends Room {
     // projectiles
     for (const pr of [...this.projs.values()]) this.stepProj(pr, dt);
     if (!this.heist) this.sweetTick(now, dt);
-    this.stepNpcs(dt, now);
+    this.stepNpcs(dt, now); this.vie?.step(now); this.shops?.step(now);
     if (this.runs.size) street.tick(this,now);
     this.rememberNpcs(now);
     this.horde?.step(dt, now);
@@ -2133,7 +2135,7 @@ class PlaygroundRoom extends Room {
     this.stuns.delete(targetSid); this.burns.delete(targetSid); this.reloads.delete(targetSid); this.charges?.delete(targetSid); this.stopHeal(targetSid); this.sweetForget(targetSid);
     progression.record(this.accs.get(targetSid), "death");
     if (a && attackerSid !== targetSid) {
-      a.kills++; a.streak++; a.bestStreak = Math.max(a.bestStreak, a.streak);
+      a.kills++; a.streak++; a.bestStreak = Math.max(a.bestStreak, a.streak); this.shops?.elimination(attackerSid);
       this.notifyNews(this.clientOf(attackerSid), progression.record(this.accs.get(attackerSid), "kill", { weapon, head, streak: a.streak, rar: a.wr, skin: a.skin, map: this.M.id }));
       if (fa && !a.dead) { // bonus d'élimination des compétences
         if (fa.meleeLifesteal && D && D.arch === "melee" && ctx !== "thrown") a.hp = Math.min(a.mhp, a.hp + fa.meleeLifesteal);

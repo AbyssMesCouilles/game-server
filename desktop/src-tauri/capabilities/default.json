@@ -3,7 +3,7 @@
   "identifier": "default",
   "description": "Autorisations de la fenêtre du jeu",
   "windows": [
-    "main"
+    "game"
   ],
   "permissions": [
     "core:default",

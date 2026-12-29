@@ -1,6 +1,7 @@
 // Effets visuels : explosions, fumée, étincelles, débris, poussière, traces au sol, conteneurs qui tremblent.
 import * as THREE from "three";
 import { SpriteBatch, ParticleBuffer, uploadSpan } from "./spriteBatch.js";
+import { sugarKill, sugarJet } from "./sugarAtelierEffets.js";
 const BLOOD = new THREE.Color(0x8a0d0d), _c = new THREE.Color(), _d = new THREE.Vector3();
 /** Traînées de jetpack (cosmétiques) : teinte de la flamme, durée, étincelles, fumée colorée. */
 const JET_TRAILS = {
@@ -187,6 +188,7 @@ export class Effects {
   }
   /** Flamme du jetpack (dans le dos) ; trail = traînée cosmétique (voir shared/cosmetics.js). */
   jetFlame(pos, trail = "none") {
+    if (sugarJet(this, trail, pos)) return; // traînées Ciel de sucre
     const T = JET_TRAILS[trail], now = performance.now() / 1000;
     for (let i = 0; i < (this.bare ? 1 : 2); i++) {
       const col = !T ? _c.setHSL(0.07 + Math.random() * 0.05, 1, 0.6) : T.hue === "rainbow" ? _c.setHSL((now * 1.6 + i * 0.12 + Math.random() * 0.1) % 1, 1, 0.6) : _c.setHSL(T.hue + (Math.random() - 0.5) * 0.03, T.sat ?? 1, T.light ?? 0.6);
@@ -207,6 +209,7 @@ export class Effects {
   killEffect(kind, pos) {
     if (this.bare) return;
     const P = pos.clone(), n = m => this.lite ? Math.ceil(m / 2) : m;
+    if (sugarKill(this, kind, P)) return; // effets Ciel de sucre
     if (kind === "confettis" || kind === "petales" || kind === "neige") {
       const cols = kind === "confettis" ? [0xff4a5a, 0xffd23a, 0x4ad0ff, 0x6aff7a, 0xc86aff, 0xff8a2a] : kind === "petales" ? [0xffb8d8, 0xff7aa8, 0xffe0ee, 0xe85a8a] : [0xffffff, 0xe8f4ff, 0xcfe6ff];
       for (let i = 0; i < n(kind === "neige" ? 46 : 40); i++) {

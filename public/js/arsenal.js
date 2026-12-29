@@ -810,6 +810,7 @@ export const Arsenal = {
   interact() {
     if(this.nearBar && !this.dead){this.room.send("bar");return;}
     if (this.horde?.interact()) return; // établi (mode Décharge)
+    if (!this.dead && (this.shops?.ouvert || !this.pickTarget && !this.nearDoor) && this.shops?.interact()) return; // comptoir d'un commerce
     if (this.pickTarget && !this.dead) { this.room.send("pickup", this.pickTarget); audio.play("equip"); return; }
     if (!this.dead && !this.driving) { const fk = this.forks?.near(this.pos); if (fk) { this.room.send("fkEnter", fk); return; } } // chariot élévateur
     if (this.nearLift && !this.dead && this.nearLift.ph === "open") { this.room.send("lift", this.nearLift.L.id); return; } // appeler / envoyer l'ascenseur

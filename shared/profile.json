@@ -84,7 +84,21 @@
   {"id":"s1_maree","name":"Haute marée","season":1,"rar":"hard","pass":true,"css":"repeating-linear-gradient(120deg,transparent 0 18px,#bdf9fa30 19px 22px),radial-gradient(ellipse at 37% 125%,#36c9cb 0 38%,transparent 39%),radial-gradient(ellipse at 90% 135%,#ec90d6 0 50%,transparent 51%),radial-gradient(circle at 25% 36%,#bdf9fa 0 4%,transparent 5%),linear-gradient(150deg,#36c9cb,#095c84)"},
   {"id":"s1_lune_rouge","name":"Lune de grenat","season":1,"rar":"hard","pass":true,"css":"radial-gradient(circle at 76% 51%,#3b152c 0 3%,#ac2441 4% 8%,#fff1e3 8.5% 9%,transparent 10%),repeating-linear-gradient(143deg,#0000 0 19px,#3b152c88 20px 22px),linear-gradient(155deg,#3b152c,#ac2441)"},
   {"id":"s1_eclat","name":"Éclat écarlate","season":1,"rar":"hard","pass":true,"css":"repeating-linear-gradient(120deg,transparent 0 18px,#fff1e330 19px 22px),radial-gradient(ellipse at 37% 125%,#ac2441 0 38%,transparent 39%),radial-gradient(ellipse at 90% 135%,#e299a5 0 50%,transparent 51%),radial-gradient(circle at 25% 36%,#fff1e3 0 4%,transparent 5%),linear-gradient(150deg,#ac2441,#3b152c)"},
-  {"id":"s1_occultation","name":"Occultation","season":1,"rar":"super","pass":true,"css":"radial-gradient(circle at 70% 51%,#140f35 0 10%,#ffc85d 10.5% 11%,#ffa34666 12%,transparent 22%),linear-gradient(10deg,#472d7a88 36%,transparent 37%),linear-gradient(155deg,#140f35,#472d7a)"}
+  {"id":"s1_occultation","name":"Occultation","season":1,"rar":"super","pass":true,"css":"radial-gradient(circle at 70% 51%,#140f35 0 10%,#ffc85d 10.5% 11%,#ffa34666 12%,transparent 22%),linear-gradient(10deg,#472d7a88 36%,transparent 37%),linear-gradient(155deg,#140f35,#472d7a)"},
+  {"id":"s1_gouter","name":"L’heure du goûter","season":1,"wave":1,"rar":"medium","shop":true,"img":"img/banners/s1_gouter.webp","pos":"62% 50%"},
+  {"id":"s1_distributeur","name":"Pluie de gommes","season":1,"wave":1,"rar":"medium","shop":true,"img":"img/banners/s1_distributeur.webp","pos":"62% 50%"},
+  {"id":"s1_sieste","name":"Sieste nuageuse","season":1,"wave":1,"rar":"medium","shop":true,"img":"img/banners/s1_sieste.webp","pos":"62% 50%"},
+  {"id":"s1_carpes_ciel","name":"Jour de grand vent","season":1,"wave":1,"rar":"hard","shop":true,"img":"img/banners/s1_carpes_ciel.webp","pos":"62% 50%"},
+  {"id":"s1_voltige","name":"Voltige à trois","season":1,"wave":1,"rar":"hard","shop":true,"img":"img/banners/s1_voltige.webp","pos":"62% 50%"},
+  {"id":"s1_manege","name":"Manège de minuit","season":1,"wave":1,"rar":"hard","shop":true,"img":"img/banners/s1_manege.webp","pos":"62% 50%"},
+  {"id":"s1_couvee","name":"Couvée de guimauve","season":1,"wave":1,"rar":"epic","shop":true,"img":"img/banners/s1_couvee.webp","pos":"62% 50%"},
+  {"id":"s1_salle_arcade","name":"Salle d’arcade","season":1,"wave":1,"rar":"epic","shop":true,"img":"img/banners/s1_salle_arcade.webp","pos":"62% 50%"},
+  {"id":"s1_dirigeables","name":"Ballet de dirigeables","season":1,"wave":1,"rar":"medium","img":"img/banners/s1_dirigeables.webp","pos":"62% 50%"},
+  {"id":"s1_archipel","name":"Archipel suspendu","season":1,"wave":1,"rar":"hard","img":"img/banners/s1_archipel.webp","pos":"62% 50%"},
+  {"id":"s1_raies_etoiles","name":"Marée d’étoiles","season":1,"wave":1,"rar":"hard","img":"img/banners/s1_raies_etoiles.webp","pos":"62% 50%"},
+  {"id":"s1_bal_meduses","name":"Bal des méduses","season":1,"wave":1,"rar":"hard","img":"img/banners/s1_bal_meduses.webp","pos":"62% 50%"},
+  {"id":"s1_couronne","name":"Couronne d’éclipse","season":1,"wave":1,"rar":"super","img":"img/banners/s1_couronne.webp","pos":"62% 50%"},
+  {"id":"s1_salle_tresor","name":"Salle du trésor","season":1,"wave":1,"rar":"epic","img":"img/banners/s1_salle_tresor.webp","pos":"62% 50%"}
  ],
  "tags": [
   {"id":"noob","name":"Noob","icon":"🐣","bg":"#5a6472","rar":"easy","free":true},
@@ -151,6 +165,22 @@
   {"id":"s1_sirene","name":"Sirène des airs","season":1,"rar":"hard","pass":true,"icon":"🐚","bg":"linear-gradient(105deg,#095c84,#36c9cb)","fg":"#fff"},
   {"id":"s1_plongeon","name":"Plongeon céleste","season":1,"rar":"hard","pass":true,"icon":"🫧","bg":"linear-gradient(105deg,#095c84,#ec90d6)","fg":"#fff"},
   {"id":"s1_vermeil","name":"Regard de braise","season":1,"rar":"hard","pass":true,"icon":"🔥","bg":"linear-gradient(105deg,#3b152c,#ac2441)","fg":"#fff"},
-  {"id":"s1_ame","name":"Âme rebelle","season":1,"rar":"hard","pass":true,"icon":"🖤","bg":"linear-gradient(105deg,#3b152c,#e299a5)","fg":"#fff"}
+  {"id":"s1_ame","name":"Âme rebelle","season":1,"rar":"hard","pass":true,"icon":"🖤","bg":"linear-gradient(105deg,#3b152c,#e299a5)","fg":"#fff"},
+  {"id":"s1_croquant","name":"Croquant","season":1,"wave":1,"rar":"easy","shop":true,"icon":"🍬","bg":"linear-gradient(105deg,#d8437c,#ff9fbe)","fg":"#fff"},
+  {"id":"s1_macaronne","name":"Macaronné","season":1,"wave":1,"rar":"medium","shop":true,"icon":"🍪","bg":"linear-gradient(105deg,#8a5a9c,#e7a5c4)","fg":"#fff"},
+  {"id":"s1_cerisegateau","name":"Cerise sur le gâteau","season":1,"wave":1,"rar":"medium","shop":true,"icon":"🍒","bg":"linear-gradient(105deg,#a81f3f,#ef6f8d)","fg":"#fff"},
+  {"id":"s1_fragile","name":"Fragile","season":1,"wave":1,"rar":"medium","shop":true,"icon":"🫖","bg":"linear-gradient(105deg,#2553a8,#8fb4ea)","fg":"#fff"},
+  {"id":"s1_tetelair","name":"Tête en l’air","season":1,"wave":1,"rar":"medium","shop":true,"icon":"🎈","bg":"linear-gradient(105deg,#1f7fae,#6cc6dc)","fg":"#fff"},
+  {"id":"s1_highscore","name":"Meilleur score","season":1,"wave":1,"rar":"hard","shop":true,"icon":"🕹️","bg":"repeating-linear-gradient(0deg,#ffffff14 0 2px,transparent 2px 5px),linear-gradient(105deg,#1a0d3a,#7a3fd8)","fg":"#fff"},
+  {"id":"s1_feerique","name":"Féerique","season":1,"wave":1,"rar":"hard","shop":true,"icon":"🦋","bg":"linear-gradient(105deg,#5a2ca0,#e0569c)","fg":"#fff"},
+  {"id":"s1_totale","name":"Éclipse totale","season":1,"wave":1,"rar":"super","shop":true,"icon":"🌘","bg":"radial-gradient(circle at 12% 50%,#ffc85d88,transparent 34%),linear-gradient(105deg,#0d0a1c,#6a3a14)","fg":"#fff"},
+  {"id":"s1_commandant","name":"Commandant de bord","season":1,"wave":1,"rar":"medium","icon":"🧑‍✈️","bg":"linear-gradient(105deg,#14506e,#2fb3b8)","fg":"#fff"},
+  {"id":"s1_mainverte","name":"Main verte","season":1,"wave":1,"rar":"easy","icon":"🌷","bg":"linear-gradient(105deg,#1f6b48,#5aa878)","fg":"#fff"},
+  {"id":"s1_poidsplume","name":"Poids plume","season":1,"wave":1,"rar":"hard","icon":"🪶","bg":"linear-gradient(105deg,#3d6f9c,#8a7fd8)","fg":"#fff"},
+  {"id":"s1_monteenlair","name":"Monte-en-l’air","season":1,"wave":1,"rar":"medium","icon":"🧗","bg":"linear-gradient(105deg,#33284e,#8a4be0)","fg":"#fff"},
+  {"id":"s1_sanstrace","name":"Sans une trace","season":1,"wave":1,"rar":"hard","icon":"🧤","bg":"linear-gradient(105deg,#16182c,#4a5470)","fg":"#fff"},
+  {"id":"s1_couchetard","name":"Couche-tard","season":1,"wave":1,"rar":"medium","icon":"🌙","bg":"linear-gradient(105deg,#1d2270,#7a4ab0)","fg":"#fff"},
+  {"id":"s1_gourmand","name":"Gros gourmand","season":1,"wave":1,"rar":"hard","icon":"🍩","bg":"linear-gradient(105deg,#7a3a2c,#e0628f)","fg":"#fff"},
+  {"id":"s1_sucrerapide","name":"Sucre rapide","season":1,"wave":1,"rar":"hard","icon":"⚡","bg":"linear-gradient(105deg,#b8570f,#f0a020)","fg":"#fff"}
  ]
 }

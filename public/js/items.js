@@ -2,6 +2,7 @@
 // Convention : l'origine = le centre de la poignée (là où se referme la main droite),
 // +Z = vers l'avant (canon), +Y = vers le haut, +X = côté gauche de l'arme.
 // userData : muzzle (bout du canon), fore (z de la main gauche, armes à deux mains), mag / pump / bolt / payload (pièces animées).
+import { atelierMotif, atelierLife, atelierWrap } from "./sugarAtelierMotifs.js";
 import * as THREE from "three";
 import { packSurface, surfaceMat } from "./surface.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -767,6 +768,7 @@ function bake(g, key) {
       o.updateMatrix();
       let geo = o.geometry.clone().applyMatrix4(o.matrix); if (geo.index) geo = geo.toNonIndexed();
       for (const n of Object.keys(geo.attributes)) if (!["position", "normal", "uv"].includes(n)) geo.deleteAttribute(n);
+      if (o.material.userData.atelier) atelierWrap(geo);
       const mat=packSurface(geo,o.material);
       if (!byMat.has(mat)) byMat.set(mat, []); byMat.get(mat).push(geo);
     }
@@ -959,6 +961,13 @@ Object.assign(PAINT, {
 });
 // id : [motif, couleurs, rugosité, métal, lueur (couleur ou null), intensité de la lueur]
 const COAT_DEF = {
+  // deuxième vague : motifs peints dans sugarAtelierMotifs.js
+  s1_tweed: ["atelier", ["#ffffff"], 0.92, 0.02], s1_courrier: ["atelier", ["#ffffff"], 0.7, 0.02], s1_vermicelles: ["atelier", ["#ffffff"], 0.24, 0.05],
+  s1_marbreglace: ["atelier", ["#ffffff"], 0.42, 0.03], s1_billesgomme: ["atelier", ["#ffffff"], 0.18, 0.06], s1_fuselage: ["atelier", ["#ffffff"], 0.32, 0.3],
+  s1_porcelaine: ["atelier", ["#ffffff"], 0.12, 0.06], s1_dentelle: ["atelier", ["#ffffff"], 0.55, 0.04], s1_carpe: ["atelier", ["#ffffff"], 0.26, 0.2],
+  s1_papillon: ["atelier", ["#ffffff"], 0.34, 0.12], s1_sirop: ["atelier", ["#ffffff"], 0.14, 0.1, "#ffffff", 0.3], s1_partie: ["atelier", ["#ffffff"], 0.4, 0.15, "#ffffff", 0.3],
+  s1_coffre: ["atelier", ["#ffffff"], 0.34, 0.55], s1_miel: ["atelier", ["#ffffff"], 0.16, 0.12, "#ffffff", 0.3], s1_orage: ["atelier", ["#ffffff"], 0.4, 0.15, "#ffffff", 0.3],
+  s1_voielactee: ["atelier", ["#ffffff"], 0.28, 0.2, "#ffffff", 0.3], s1_laque: ["atelier", ["#ffffff"], 0.14, 0.45, "#ffffff", 0.3], s1_mirage: ["atelier", ["#ffffff"], 0.1, 0.5, "#ffffff", 0.3],
   s1_rubanfraise: ["hearts", ["#eb5187","#ffb8de","#fef9ed","#8a4495","#fef9ed","#ffb8de"], 0.26, 0.17],
   s1_sucette: ["guimauve", ["#8a4495","#fef9ed","#ffb8de","#eb5187","#fef9ed","#ffb8de"], 0.26, 0.17],
   s1_matcha: ["boba", ["#217961","#a1e8b0","#fff6c2","#693948","#fff6c2","#a1e8b0"], 0.26, 0.17],
@@ -1001,6 +1010,7 @@ const coatCanvas = new Map();
 function coatCanvasOf(id) {
   if (coatCanvas.has(id)) return coatCanvas.get(id);
   const D = COAT_DEF[id]; if (!D || !D[0]) return null;
+  if (D[0] === "atelier") { const c = atelierMotif(id); coatCanvas.set(id, c); return c; }
   const c = document.createElement("canvas"); c.width = c.height = 128; const R = seeded([...id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7));
   PAINT[D[0]](c.getContext("2d"), 128, D[1], R); coatCanvas.set(id, c); return c;
 }
@@ -1021,6 +1031,7 @@ export function coatMaterial(id) {
     const [pat, cols, rough, metal, glow, gi] = COAT_DEF[id], cv = coatCanvasOf(id);
     let map = null; if (cv) { map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; }
     mat = std({ color: pat ? 0xffffff : cols[0], map, roughness: rough, metalness: metal, ...(glow ? { emissive: glow, emissiveIntensity: gi, emissiveMap: map } : {}) });
+    if (pat === "atelier") atelierLife(mat, id);
   }
   switch (id) {
     case "camo_foret": mat = std({ roughness: 0.8, metalness: 0.1, map: coatTex((g, S) => { g.fillStyle = "#4a5a32"; g.fillRect(0, 0, S, S); blobs(g, 40, S, ["#2e3a1e", "#6a6a3a", "#3a2a1a"], 8, 22); }) }); break;
@@ -1047,7 +1058,7 @@ export function makeItem(kind, mods = [], coat = null) {
   const data = build ? build(g, m) || {} : {};
   addMods(g, data, mods, m);
   const cm = coatMaterial(coat);
-  if (cm) { const coatable = new Set([m.metal, m.steel, m.poly, m.wood, m.olive, m.tan, m.green, m.white, m.red, m.gold, m.darkGold, m.s1Pink, m.s1Turq, m.s1Mint, m.s1Cream]); g.traverse(o => { if (o.isMesh && coatable.has(o.material)) o.material = cm; }); }
+  if (cm) { const coatable = new Set([m.metal, m.steel, m.poly, m.wood, m.olive, m.tan, m.green, m.white, m.red, m.gold, m.darkGold, m.s1Pink, m.s1Turq, m.s1Mint, m.s1Cream]); g.traverse(o => { if (o.isMesh && coatable.has(o.material)) { o.material = cm; if (cm.userData.atelier && ANIMATED.has(o.name)) o.geometry = atelierWrap(o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()); } }); }
   bake(g, kind + "|" + mods.join(",") + "|" + (cm ? coat : ""));
   g.userData = {
     kind, muzzle: new THREE.Vector3(...(data.muzzle || [0, 0, 0.2])), fore: data.fore ?? null,

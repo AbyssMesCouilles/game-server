@@ -1,4 +1,7 @@
-use crate::transport::wide;
+use crate::{
+    fault::{fault, Fault, Result},
+    transport::wide,
+};
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -10,16 +13,17 @@ use std::{
 use windows::core::PCWSTR;
 use windows::Win32::{System::Com::*, UI::Shell::*};
 use windows_sys::Win32::Storage::FileSystem::*;
-pub fn space(root: &Path) -> Result<(u64, u64), String> {
+/// Octets libres et octets en tout du disque qui contient ce dossier.
+pub fn space(root: &Path) -> Result<(u64, u64)> {
     let (mut free, mut total) = (0, 0);
     let s = wide(&root.to_string_lossy());
     if unsafe { GetDiskFreeSpaceExW(s.as_ptr(), &mut free, &mut total, std::ptr::null_mut()) } == 0
     {
-        return Err("Disque indisponible ou inaccessible".into());
+        return Err(fault("drive", "Disque indisponible ou inaccessible"));
     }
     Ok((free, total))
 }
-pub fn install_dir(parent: &Path) -> Result<PathBuf, String> {
+pub fn install_dir(parent: &Path) -> Result<PathBuf> {
     let raw = parent.to_string_lossy();
     let b = raw.as_bytes();
     if b.len() < 3
@@ -32,11 +36,14 @@ pub fn install_dir(parent: &Path) -> Result<PathBuf, String> {
             .components()
             .any(|c| matches!(c, std::path::Component::ParentDir))
     {
-        return Err("Choisis un chemin local absolu, par exemple D:\\Jeux".into());
+        return Err(fault(
+            "folder",
+            "Choisis un dossier sur un disque de ce PC, par exemple D:\\Jeux.",
+        ));
     }
     let ty = unsafe { GetDriveTypeW(wide(&raw[..3]).as_ptr()) };
     if ty != 3 && ty != 2 {
-        return Err("Choisis un disque local disponible".into());
+        return Err(fault("drive", "Ce disque n’est pas disponible."));
     }
     Ok(parent.join("PROTOTYPE").join("Content"))
 }
@@ -70,14 +77,13 @@ fn devices() -> Value {
 }
 // Mesure explicite de lecture séquentielle. Un fichier créé exclusivement pour
 // ce test et supprimé par Windows à la fermeture, même en cas d'interruption.
-fn benchmark(dir: &Path) -> Result<u64, String> {
+fn benchmark(dir: &Path) -> std::io::Result<u64> {
     let mut f = fs::OpenOptions::new()
         .read(true)
         .write(true)
         .create_new(true)
         .custom_flags(FILE_FLAG_NO_BUFFERING | FILE_FLAG_DELETE_ON_CLOSE)
-        .open(dir.join(format!(".prototype-speed-{}.tmp", std::process::id())))
-        .map_err(|e| e.to_string())?;
+        .open(dir.join(format!(".prototype-speed-{}.tmp", std::process::id())))?;
     const SIZE: usize = 1024 * 1024;
     let mut buf = vec![0u8; SIZE + 4096];
     let start = buf.as_ptr().align_offset(4096);
@@ -88,19 +94,19 @@ fn benchmark(dir: &Path) -> Result<u64, String> {
         ch.copy_from_slice(&v.to_le_bytes())
     }
     for _ in 0..16 {
-        f.write_all(block).map_err(|e| e.to_string())?
+        f.write_all(block)?
     }
     let t = std::time::Instant::now();
     for _ in 0..2 {
-        f.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+        f.seek(SeekFrom::Start(0))?;
         for _ in 0..16 {
-            f.read_exact(block).map_err(|e| e.to_string())?
+            f.read_exact(block)?
         }
     }
     Ok((32. / t.elapsed().as_secs_f64().max(0.0001)) as u64)
 }
 #[tauri::command]
-pub async fn drive_list(measure: bool) -> Result<Value, String> {
+pub async fn drive_list(measure: bool) -> Result<Value> {
     tauri::async_runtime::spawn_blocking(move||{
         let data=devices();
         let mut all=Vec::new();
@@ -126,26 +132,28 @@ pub async fn drive_list(measure: bool) -> Result<Value, String> {
             all.push(json!({"root":root,"label":label,"total":total,"free":free,"device":data[&letter],"speed":speed,"removable":kind==2}));
         }
         Value::Array(all)
-    }).await.map_err(|e|e.to_string())
+    }).await.map_err(|e|fault("unknown",e.to_string()))
 }
+fn dialog(e: windows::core::Error) -> Fault {
+    fault("unknown", e.message())
+}
+/// Fenêtre Windows de choix d'un dossier, posée devant le launcher.
 #[tauri::command]
-pub fn choose_folder() -> Result<Option<String>, String> {
+pub fn choose_folder(window: tauri::WebviewWindow) -> Result<Option<String>> {
     unsafe {
-        let dlg: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)
-            .map_err(|e| e.to_string())?;
+        let dlg: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).map_err(dialog)?;
         dlg.SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST)
-            .map_err(|e| e.to_string())?;
+            .map_err(dialog)?;
         dlg.SetTitle(PCWSTR(wide("Dossier d’installation de PROTOTYPE").as_ptr()))
-            .map_err(|e| e.to_string())?;
-        if dlg.Show(None).is_err() {
+            .map_err(dialog)?;
+        if dlg.Show(window.hwnd().ok()).is_err() {
             return Ok(None);
         }
-        let result = dlg.GetResult().map_err(|e| e.to_string())?;
-        let p = result
-            .GetDisplayName(SIGDN_FILESYSPATH)
-            .map_err(|e| e.to_string())?;
-        let path = p.to_string().map_err(|e| e.to_string());
+        let result = dlg.GetResult().map_err(dialog)?;
+        let p = result.GetDisplayName(SIGDN_FILESYSPATH).map_err(dialog)?;
+        let path = p.to_string().ok();
         CoTaskMemFree(Some(p.0.cast()));
-        path.map(Some)
+        Ok(path)
     }
 }

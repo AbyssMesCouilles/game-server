@@ -1,72 +1,124 @@
 {
-  "version": "S1.1.1",
-  "title": "Saison 1 · Le grand coup",
+  "version": "S1.2",
+  "title": "Saison 1 · La ville s'éveille",
   "date": "29 décembre 2026",
   "sections": [
     {
-      "title": "Braquage",
-      "icon": "🕶️",
-      "intro": "Un nouveau mode d'infiltration, seul ou jusqu'à quatre. Un pistolet silencieux, un grand lieu rempli de gardes, et un sac à remplir.",
+      "title": "Quinze cartes vivantes",
+      "icon": "🏙️",
+      "intro": "Presque toutes les cartes ont été remplies et habitées. La Ville, les Toits de Tokyo et le Village sont même plus grands.",
       "items": [
-        "Neuf lieux à cambrioler : banque, bijouterie, manoir, château viticole, studios de cinéma, monastère, musée, casino et laboratoire. Cinq difficultés chacun, jusqu'à trois étoiles par contrat.",
-        "Avant d'entrer, un drone survole le lieu et ouvre le toit étage par étage : regarde les rondes, le butin et les caméras, puis choisis ton entrée et ton atout.",
-        "Les gardes ne te repèrent jamais d'un coup : une jauge se remplit au-dessus de leur tête, plus vite de près. S'accroupir et rester dans l'ombre aide beaucoup.",
-        "Une balle dans la tête ou trois dans le corps, un coup de crosse, ou un étranglement par derrière en martelant la touche. Rate-le, et il tire.",
-        "Si un garde a le temps de tirer, l'alarme sonne et c'est perdu. Fais-le taire avant.",
-        "Ramasse une bouteille ou un réveil et lance-le : l'arc montre où il tombera et qui l'entendra.",
-        "Traîne les corps dans une armoire, crochète les serrures, vole un badge, casse les caméras, passe sous les lasers.",
-        "Tournée infinie : un lieu différent à chaque étage, toujours plus dur, trois vies et un atout à choisir après chaque réussite.",
-        "Douze succès, des quêtes du jour et un contrat chaque semaine rien que pour ce mode.",
-        "Un garde qui aperçoit un corps de loin vient d’abord vérifier : fais-le taire ou cache le corps avant."
+        "Entre partout : tous les immeubles de la Ville sont ouverts et meublés, avec cinquante commerces.",
+        "À Tokyo, les bâtiments du bas s'ouvrent enfin : métro, ramens, konbini, arcade, karaoké, bains chauds, hôtel capsule… et un escalier intérieur jusqu'aux toits.",
+        "Au Village, chaque maison a retrouvé ses meubles : boulangerie, café, mairie, école, docteur, auberge, bibliothèque.",
+        "Des centaines d'habitants vaquent à leurs occupations : ils lisent le journal, mangent, tapent au clavier, et se recroquevillent quand ça tire.",
+        "Aéroport, Port, Centre commercial, Marché, Casino, Ferme, Plage, Fête foraine, Nordik et les trois cartes du ciel ont aussi reçu des lieux où entrer, des habitants et des commerces."
       ]
     },
     {
-      "title": "Personnages refaits",
-      "icon": "🧍",
-      "intro": "Les 48 personnages modélisés ont un nouveau corps d'un seul tenant et de vraies mains.",
+      "title": "Commerces",
+      "icon": "🛒",
+      "intro": "En partie libre, tu as un porte-monnaie : 150 $ au départ et 100 $ par élimination.",
       "items": [
-        "Yumi, Glutmother, Éclipse et Neko Néon : doigts, bassin, genoux et coudes entièrement resculptés, beaux sous tous les angles.",
-        "Les mains ne traversent plus la tête ni le corps quand tu fais tourner ton personnage.",
-        "Tous les anciens skins ont aussi été repris, avec de vraies coupes de cheveux et des vêtements posés sur le corps.",
-        "Les styles évolutifs qui plantaient en les portant marchent de nouveau."
+        "Paie tes soins à la pharmacie, un café pour courir plus vite, une arme à l'armurerie, un taxi pour traverser la carte.",
+        "Petits boulots, quiz, arcade, colis et placements rapportent de l'argent.",
+        "Tu peux aussi braquer la caisse : six secondes sans bouger, et tout le monde est prévenu.",
+        "Approche-toi du comptoir, ouvre avec la touche d'interaction et choisis avec 1 à 5."
       ]
     },
     {
-      "title": "Arsenal sucré",
-      "icon": "🍭",
-      "intro": "27 nouveautés dans le thème de la Saison 1, au sol, à l'établi, en Escalade et en Valse.",
+      "title": "Garde-robe de saison",
+      "icon": "🎀",
+      "intro": "119 nouveautés dans la boutique, les quêtes et les succès.",
       "items": [
-        "Neuf armes : pistolet à sirop, double perles, fusil berlingot, pompe macaron, rotative à réglisse, sniper fil de sucre, lanceur montgolfière, arc arc-en-ciel et jet de chocolat. Plus un drone barbe à papa.",
-        "Quatre armes de mêlée : sucre d'orge géant, rouleau à pâtisserie, sucette-massue et hélice.",
-        "Six objets à lancer : mur de meringue, caramel collant, soda-geyser, nuée rose, pétards et ballon-leurre.",
-        "Sept soins : gaufre, sorbet, granité, guimauve, bonbon acidulé, thé aux perles à partager et dragée porte-bonheur."
+        "Douze skins, dont Baron Zéphyr, Guimaudrak le dragon de guimauve, Médusine, Umbra, Rônin Nougat et Rainette.",
+        "Vingt sacs à dos, dix-huit revêtements d'armes dont sept animés, quatorze bannières et seize tags.",
+        "Dix emotes, dont trois avec leur musique et deux à faire à plusieurs, et huit poses de salon.",
+        "Huit effets d'élimination, huit traînées de jetpack et cinq écrans de chargement."
       ]
     },
     {
-      "title": "Équilibrage",
-      "icon": "⚖️",
-      "intro": "Deux armes calmées.",
+      "title": "Launcher PC 0.4",
+      "icon": "🚀",
+      "intro": "Le launcher a été entièrement refait. Il se met à jour tout seul.",
       "items": [
-        "Lance-canards : explosion plus faible et plus petite, deux fois moins de dégâts par seconde. Et les canards font enfin de vrais coin-coin.",
-        "Lance-poulets : gros nerf. L'explosion passe de 70 à 10 dégâts, le poulet se pose, court et picore."
-      ]
-    },
-    {
-      "title": "Corrections",
-      "icon": "🔧",
-      "intro": "Plus de cinquante bugs corrigés.",
-      "items": [
-        "Braquage : ramasser et lancer un objet, et la réserve de balles, marchent de nouveau.",
-        "Les coups ne passent plus à travers les murs, les alliés ne prennent plus feu et un bouclier posé arrête vraiment les explosions.",
-        "Ranger, lâcher ou échanger un objet n'annule plus un rechargement ou un soin pour rien.",
-        "La carte du monde ne se ferme plus au moindre dégât.",
-        "Les atouts de la Décharge se choisissent bien avec 1, 2 et 3 sur un clavier AZERTY, et plus en écrivant dans la discussion.",
-        "Un joueur qui revient pendant un match ne reste plus spectateur pour toujours.",
-        "Casier : les filtres et la recherche restent lisibles sur le ciel clair."
+        "Il s’habille aux couleurs de la saison en cours, avec son affiche animée, son icône et son compte à rebours.",
+        "Un gros bouton qui dit toujours où tu en es : installer, reprendre, mettre à jour, jouer, réparer.",
+        "Les téléchargements se mettent en pause et reprennent où ils s’étaient arrêtés, et seuls les fichiers modifiés sont repris.",
+        "Nouveautés, modes de jeu, état du serveur, joueurs en ligne, réglages, raccourcis et diagnostic à copier en un clic."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.1.1",
+      "title": "Saison 1 · Le grand coup",
+      "date": "29 décembre 2026",
+      "sections": [
+        {
+          "title": "Braquage",
+          "icon": "🕶️",
+          "intro": "Un nouveau mode d'infiltration, seul ou jusqu'à quatre. Un pistolet silencieux, un grand lieu rempli de gardes, et un sac à remplir.",
+          "items": [
+            "Neuf lieux à cambrioler : banque, bijouterie, manoir, château viticole, studios de cinéma, monastère, musée, casino et laboratoire. Cinq difficultés chacun, jusqu'à trois étoiles par contrat.",
+            "Avant d'entrer, un drone survole le lieu et ouvre le toit étage par étage : regarde les rondes, le butin et les caméras, puis choisis ton entrée et ton atout.",
+            "Les gardes ne te repèrent jamais d'un coup : une jauge se remplit au-dessus de leur tête, plus vite de près. S'accroupir et rester dans l'ombre aide beaucoup.",
+            "Une balle dans la tête ou trois dans le corps, un coup de crosse, ou un étranglement par derrière en martelant la touche. Rate-le, et il tire.",
+            "Si un garde a le temps de tirer, l'alarme sonne et c'est perdu. Fais-le taire avant.",
+            "Ramasse une bouteille ou un réveil et lance-le : l'arc montre où il tombera et qui l'entendra.",
+            "Traîne les corps dans une armoire, crochète les serrures, vole un badge, casse les caméras, passe sous les lasers.",
+            "Tournée infinie : un lieu différent à chaque étage, toujours plus dur, trois vies et un atout à choisir après chaque réussite.",
+            "Douze succès, des quêtes du jour et un contrat chaque semaine rien que pour ce mode.",
+            "Un garde qui aperçoit un corps de loin vient d’abord vérifier : fais-le taire ou cache le corps avant."
+          ]
+        },
+        {
+          "title": "Personnages refaits",
+          "icon": "🧍",
+          "intro": "Les 48 personnages modélisés ont un nouveau corps d'un seul tenant et de vraies mains.",
+          "items": [
+            "Yumi, Glutmother, Éclipse et Neko Néon : doigts, bassin, genoux et coudes entièrement resculptés, beaux sous tous les angles.",
+            "Les mains ne traversent plus la tête ni le corps quand tu fais tourner ton personnage.",
+            "Tous les anciens skins ont aussi été repris, avec de vraies coupes de cheveux et des vêtements posés sur le corps.",
+            "Les styles évolutifs qui plantaient en les portant marchent de nouveau."
+          ]
+        },
+        {
+          "title": "Arsenal sucré",
+          "icon": "🍭",
+          "intro": "27 nouveautés dans le thème de la Saison 1, au sol, à l'établi, en Escalade et en Valse.",
+          "items": [
+            "Neuf armes : pistolet à sirop, double perles, fusil berlingot, pompe macaron, rotative à réglisse, sniper fil de sucre, lanceur montgolfière, arc arc-en-ciel et jet de chocolat. Plus un drone barbe à papa.",
+            "Quatre armes de mêlée : sucre d'orge géant, rouleau à pâtisserie, sucette-massue et hélice.",
+            "Six objets à lancer : mur de meringue, caramel collant, soda-geyser, nuée rose, pétards et ballon-leurre.",
+            "Sept soins : gaufre, sorbet, granité, guimauve, bonbon acidulé, thé aux perles à partager et dragée porte-bonheur."
+          ]
+        },
+        {
+          "title": "Équilibrage",
+          "icon": "⚖️",
+          "intro": "Deux armes calmées.",
+          "items": [
+            "Lance-canards : explosion plus faible et plus petite, deux fois moins de dégâts par seconde. Et les canards font enfin de vrais coin-coin.",
+            "Lance-poulets : gros nerf. L'explosion passe de 70 à 10 dégâts, le poulet se pose, court et picore."
+          ]
+        },
+        {
+          "title": "Corrections",
+          "icon": "🔧",
+          "intro": "Plus de cinquante bugs corrigés.",
+          "items": [
+            "Braquage : ramasser et lancer un objet, et la réserve de balles, marchent de nouveau.",
+            "Les coups ne passent plus à travers les murs, les alliés ne prennent plus feu et un bouclier posé arrête vraiment les explosions.",
+            "Ranger, lâcher ou échanger un objet n'annule plus un rechargement ou un soin pour rien.",
+            "La carte du monde ne se ferme plus au moindre dégât.",
+            "Les atouts de la Décharge se choisissent bien avec 1, 2 et 3 sur un clavier AZERTY, et plus en écrivant dans la discussion.",
+            "Un joueur qui revient pendant un match ne reste plus spectateur pour toujours.",
+            "Casier : les filtres et la recherche restent lisibles sur le ciel clair."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.0.4",
       "title": "Saison 1 · Ciel de sucre",
@@ -217,7 +269,7 @@
         {
           "title": "Cinq nouveaux terrains",
           "icon": "🎡",
-          "intro": "Explore le Casino, le Parc d’attractions, le Supermarché, les Toits de Tokyo et IKEA · Labyrinthe.",
+          "intro": "Explore le Casino, le Parc d’attractions, le Supermarché, les Toits de Tokyo et NORDIK · Labyrinthe.",
           "items": [
             "La Plage dispose de son aperçu. Les joueurs voient la pose de Louis en pull moche de Noël dans le salon.",
             "Le personnage abaisse son arme contre un mur, recharge en courant, réagit aux blessures et se protège les yeux des explosions proches. Les passants discutent et crient quand ils sont touchés.",

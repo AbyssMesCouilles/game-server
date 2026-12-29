@@ -1,3 +1,4 @@
+import { ATELIER_EMOTES, atelierMusic } from "./sugarAtelierEmotes.js";
 import { sweetSound, chocoLoop } from "./sweetSounds.js";
 import { specialTracks, DROP } from "./specialTracks.js";
 import { settings, onSettingsChange } from "./settings.js";
@@ -843,7 +844,7 @@ class AudioEngine {
     const st = FILE_EMOTES[style] ? this.danceFile(style, opts) : this.danceInner(style, opts);
     let done = false; const end = () => { if (done) return; done = true; clearTimeout(timer); st(); restore(); };
     const file = FILE_EMOTES[style];
-    const timer = setTimeout(end, ((file?.loop ? 600 : file?.dur || opts.dur || 9) + (file?.sync && opts.overlay ? 4 : 0)) * 1000);
+    const timer = setTimeout(end, ((file?.loop ? 600 : file?.dur || opts.dur || ATELIER_EMOTES.find(e => e.id === style)?.dur || 9) + (file?.sync && opts.overlay ? 4 : 0)) * 1000);
     return end;
   }
   /** Emotes avec un vrai fichier audio (boucle possible). */
@@ -879,6 +880,7 @@ class AudioEngine {
   }
   danceInner(style, opts = {}) {
     const dest = this.out(opts.vol ?? 0.9, opts.pan || 0), { K, stop } = this.musicKit(dest), LEN = 7.9;
+    if (atelierMusic[style]) { atelierMusic[style](K); return stop; } // Ciel de sucre, deuxième vague
     if (style === "victory") { // « Youhouuu ! » + petite fanfare
       this.voice(0.05, 320, 520, 0.28, "u", 0.9, dest); this.voice(0.36, 560, 380, 0.55, "u", 0.9, dest);
       const b = 0.16; [[67, 0], [72, 1], [76, 2], [79, 3], [76, 5], [79, 6]].forEach(([m, i]) => K.lead(0.2 + i * b, m, i === 6 ? 0.6 : b * 0.9, 0.9)); K.kick(0.2); K.clap(0.2 + 4 * b); K.kick(0.2 + 6 * b);

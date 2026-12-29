@@ -33,14 +33,15 @@ test("les saisons s'enchaînent sans trou, au jour près à Paris", t => {
 test("chaque récompense du passe et chaque objet de boutique existe vraiment", async () => {
   const src = f => readFileSync(join(__dirname, "../public/js", f), "utf8");
   const poses = [...src("lobbyPose.js").matchAll(/\{id:"(\w+)",name:"([^"]+)"/g)].map(m => m[1]);
-  const char = src("character.js"), faces = src("faces.js"), items = src("items.js"), load = src("loadscreens.js"), skins = src("skins.js") + src("candySky.js");
+  const char = src("character.js"), faces = src("faces.js"), items = src("items.js"), load = src("loadscreens.js"), skins = src("skins.js") + src("candySky.js") + src("sugarAtelierTenues.js");
   const P = require("../shared/profile.json"), W = require("../shared/weapons.json");
   const has = {
     skin: id => skins.includes(`"${id}"`), bag: id => require("../shared/backpacks.json").some(b => b.id === id),
     coat: id => require("../shared/coats.json").some(c => c.id === id) && new RegExp(`\\b${id}: \\[|case "${id}"`).test(items),
     banner: id => P.banners.some(b => b.id === id && (b.css || b.img)), tag: id => P.tags.some(b => b.id === id),
     loading: id => require("../shared/loadings.json").some(l => l.id === id) && new RegExp(`\\b${id}: \\{`).test(load),
-    emote: id => prog.PROG.emotes.some(e => e.id === id && (e.pass || e.shop || !e.quest)) && char.includes(`{ id: "${id}"`) && char.includes(`case "${id}"`) && faces.includes(id + ":"),
+    emote: id => prog.PROG.emotes.some(e => e.id === id && (e.pass || e.shop || !e.quest)) && (e => e.includes(`{ id: "${id}"`) && e.includes(`  ${id}(t, V, w) {`) && e.includes(id + ":") || char.includes(`{ id: "${id}"`) && char.includes(`case "${id}"`) && faces.includes(id + ":"))(src("sugarAtelierEmotes.js")),
+    killfx: id => require("../shared/cosmetics").BY_KFX.has(id), trail: id => require("../shared/cosmetics").BY_TRAIL.has(id),
     pose: id => poses.includes(id) && src("lobbyPose.js").includes(`case "${id}"`), mod: id => !!W.mods[id], style: id => ["holo", "glitch"].includes(id), coins: () => true, emotepick: () => true,
   };
   for (const S of PASS.SEASONS) {
@@ -55,7 +56,7 @@ test("chaque récompense du passe et chaque objet de boutique existe vraiment", 
   for (const i of mine) { assert(has[i.type](i.id), i.type + " " + i.id); assert(i.price > 0); assert.equal([...SHOP.items, ...SHOP.weekly].filter(x => x.id === i.id).length, 1, "identifiant unique : l'achat se fait par id"); }
   for (const r of [...S1.rewards, ...prog.PROG.quests.map(q => q.reward)]) assert(!paid.has(r.type + ":" + r.id), "payant et gratuit : " + r.id);
   const neuf = compte(); prog.ensure(neuf); for (const l of Object.values(neuf.unlocked)) assert(!l.some(id => /^s1/.test(id)));
-  assert.deepEqual(new Set(poses), new Set([...S1.rewards, ...mine].filter(r => r.type === "pose").map(r => r.id)));
+  assert.deepEqual(new Set(poses), new Set([...S1.rewards, ...mine, ...prog.PROG.quests.map(q => q.reward)].filter(r => r.type === "pose").map(r => r.id)));
 });
 
 test("compte avancé en Saison 0 : tout est gardé, archivé, et la Saison 1 repart de zéro", t => {

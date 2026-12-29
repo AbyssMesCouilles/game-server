@@ -7,8 +7,14 @@ fs.mkdirSync(OUT, { recursive: true });
 // page du lanceur : sa version (comparée à celle du serveur pour la mise à jour automatique) et l'artwork de la saison
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, "desktop", "src-tauri", "tauri.conf.json"), "utf8")).version;
 fs.writeFileSync(path.join(OUT, "index.html"), fs.readFileSync(path.join(ROOT, "desktop", "launcher", "index.html"), "utf8").replaceAll("__VERSION__", VERSION));
-fs.copyFileSync(path.join(ROOT, "public", "img", "season0.jpg"), path.join(OUT, "art.jpg"));
-for(const file of ["launcher.js","launcher.css"])fs.copyFileSync(path.join(ROOT,"desktop","launcher",file),path.join(OUT,file));
+// Habillage embarqué : celui de la saison en cours à la compilation, pour une première ouverture sans connexion.
+const feed = require("../src/launcher-feed").build(), ART = path.join(OUT, "saison");
+fs.mkdirSync(ART, { recursive: true });
+const keep = a => { if (!a) return null; const name = a.sha.slice(0, 16) + path.extname(a.url); fs.copyFileSync(path.join(ROOT, "public", a.url), path.join(ART, name)); return { local: "saison/" + name }; };
+const art = feed.season.art;
+fs.writeFileSync(path.join(ART, "flux.json"), JSON.stringify({ ...feed, notice: "", slides: [], notes: feed.notes.slice(0, 1), modes: feed.modes.map(m => ({ ...m, image: null })),
+  season: { ...feed.season, icon: keep(feed.season.icon), art: { ...art, poster: keep(art.poster), layers: art.layers.map(l => ({ ...l, image: keep(l.image) })) } } }));
+for(const file of ["launcher.js","launcher.css","game.html"])fs.copyFileSync(path.join(ROOT,"desktop","launcher",file),path.join(OUT,file));
 fs.copyFileSync(path.join(ROOT,"desktop","src-tauri","icons","128x128.png"),path.join(OUT,"icon.png"));
 console.log("desktop/dist prêt");
 
@@ -17,9 +23,11 @@ console.log("desktop/dist prêt");
 if (process.argv.includes("--build")) {
   const { spawnSync } = require("node:child_process");
   const dir = path.join(ROOT, "desktop", "src-tauri");
+  // Le Rust annonce la version de Cargo.toml, la page et le serveur celle de tauri.conf.json : elles doivent être égales.
+  if (/^version = "(.+)"/m.exec(fs.readFileSync(path.join(dir, "Cargo.toml"), "utf8"))?.[1] !== VERSION) { console.error("Cargo.toml et tauri.conf.json n'ont pas la même version."); process.exit(1); }
   const r = spawnSync("cargo", ["build","--locked","--release","--features","tauri/custom-protocol"], { cwd: dir, stdio: "inherit" });
   if (r.status !== 0) process.exit(r.status || 1);
-  const exe = path.join(dir, "target", "release", "prototype.exe");
+  const exe = path.join(process.env.CARGO_TARGET_DIR || path.join(dir, "target"), "release", "prototype.exe");
   const dl = path.join(ROOT, "public", "download");
   for (const d of [path.join(ROOT, "release"), dl]) {
     fs.mkdirSync(d, { recursive: true });

@@ -1,0 +1,13 @@
+  season1: { sky: [[0, "#2b86cf"], [0.3, "#74cbe8"], [0.52, "#ffe6e4"], [0.74, "#ffb3cf"], [1, "#f58bb6"]], ground: 0xffc4d9, groundM: { roughness: 0.7 }, fog: [0xffd3e2, 12, 60], hemi: [0xf4fbff, 0xffb0cb, 1.7], key: [0xfff0cf, 3.1, [4, 7, 5]], rim: [0xffd07a, 3.4, [-3, 4, -6]], srgb: true, vig: 0.2,
+    sun: [0xfff2c8, [0, 6.5, -34], 26],
+    props: () => [clouds([[-6.2, -0.6, -5.2, 7, 2.5, 3.6], [6.4, -0.6, -5.4, 7, 2.7, 3.6], [0, -1.1, -7.5, 9, 2.4, 4], [-12, -0.8, -13, 11, 5, 5], [12.5, -0.8, -14, 12, 5.4, 5], [-2.8, -1.4, -15, 10, 4, 5], [4, -1.4, -17, 10, 4.4, 5]]),
+      clouds([[-9, 6.2, -20, 7, 1.7, 3], [9.5, 7.4, -22, 8, 1.9, 3], [1.5, 8.6, -28, 9, 1.8, 3]], [0xd9d4f4, 0xffe6f0, 0xffffff]),
+      balloon(-4.7, 5.2, -9, 1.75, [PINK, CREAM, SKY, CREAM], 0.4), sweets(60, [0, 0.4, -1.5, 9, 5, 4], 0.045, [PINK, MINT, 0xffe08a, CREAM], 4), balloon(5.4, 6.1, -12, 1.8, [GOLD, CREAM, MINT, CREAM], 1), biplane(2.7, 4.1, -5.5, 0.62, -0.95, 0.24)],
+    chars: [
+      { skin: "s1_cirrus", emote: "seasonPose", at: 1, bag: "s1_aureole", x: 0, z: 0.62, ry: 0.06 },
+      { skin: "s1_alizee", weapon: "ar", run: 13, x: -1.06, z: -0.55, ry: -0.34 },
+      { skin: "s1_sorbet", weapon: "shotgun", run: 8, x: 1.08, z: -0.55, ry: 0.32 },
+      { skin: "s1_praline", weapon: "sniper_tac", run: 6, x: -2.02, z: -0.5, ry: -0.5 },
+      { skin: "s1_azur", weapon: "ar", run: 16, x: 2.04, z: -0.5, ry: 0.46 },
+    ],
+    cam: [[0, 0.72, 3.35], [0, 1.31, 0.25]], fov: 41 },

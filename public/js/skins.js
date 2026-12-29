@@ -3,6 +3,8 @@
 import * as THREE from "three";
 import {tailor,sleeve} from "./tailor.js";
 import { isAtelier, fitSugar, sewSugar } from "./sugarBodies.js";
+import { ATELIER_MODELS, ATELIER_SKINS } from "./sugarAtelierTenues.js";
+import { ATELIER_BAG_ICONS, atelierPack, isAtelierPack } from "./sugarAtelierSacs.js";
 import {SUGAR_SKINS,SUGAR_MODELS,SKY_BAGS,dressSugar,makeSugarPack} from "./candySky.js";
 import { SoftBox as RoundedBoxGeometry, cachedAccessory, cacheAccessory, compileOutfit, makeOutfit } from "./outfitBatch.js";
 import STYLE_DATA from "../../shared/styles.js";
@@ -446,8 +448,8 @@ SKINS.push(
   { id: "reveur", name: "Rêveur", rar: C.easy, pat: "waves", cols: ["#c8e0ff", "#a0c8f8", "#ffffff"], acc: ["halo"], accCol: "#fff4c0", glow: "#fff4c0", shop: true },
   { id: "sentinelle", name: "Sentinelle", rar: C.super, pat: "holo", cols: ["#0a0f2a", "#1a2a6a", "#7af0ff", "#ff6ad5"], metal: 0.55, rough: 0.25, acc: ["visorBand", "pauldrons", "crest"], accCol: "#7af0ff", accMetal: 0.6, glow: "#7af0ff", pass: true },
 );
-Object.assign(MODELS,SUGAR_MODELS);
-SKINS.push(...SUGAR_SKINS);
+Object.assign(MODELS,SUGAR_MODELS,ATELIER_MODELS);
+SKINS.push(...SUGAR_SKINS,...ATELIER_SKINS);
 for (const s of SKINS) SKIN_BY_ID[s.id] = s;
 /** Styles disponibles pour chaque skin (id "skin~style"), débloqués en faisant des éliminations avec ce skin. */
 export const SKIN_STYLES = STYLE_DATA.STYLES;
@@ -531,7 +533,7 @@ export function buildModel(name, bones) {
     };
     const azur=M.sugar==="s1_azur",front=azur?.168:j.shape==="box"?(j.b||j.a)*.5:j.a*.95;
     if (M.eyes && !M.face) for (const x of [-0.05, 0.05]) flat(addTo(eyeBone(at(x, azur?-.003:.02, front)), () => new RoundedBoxGeometry((azur?.026:.05)/s,(azur?.044:.025)/s,.015/s,2,.007/s),M.eyes,{material:glow(M.eyes)}));
-    if (M.eyes && !M.face) mouthOn(at(0,-.054,azur?.167:front),M.eyes,glow(M.eyes),azur?.057:.07,azur?.008:.012); // robots, golem : bouche lumineuse
+    if (M.eyes && !M.face && !M.mute) mouthOn(at(0,-.054,azur?.167:front),M.eyes,glow(M.eyes),azur?.057:.07,azur?.008:.012); // robots, golem : bouche lumineuse
     if (M.visor) addTo(head, () => new THREE.SphereGeometry(j.a * 1.01 / s, 16, 10, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.3, Math.PI * 0.35), M.visor, { pos: at(0, 0, 0.012), material: new THREE.MeshStandardMaterial({ color: M.visor, metalness: 0.9, roughness: 0.15 }) });
     if (M.pumpkin) { addTo(head, () => new THREE.CylinderGeometry(0.02 / s, 0.025 / s, 0.06 / s, 6), "#3a6a2a", { pos: at(0, j.a * 0.85, 0) }); for (const x of [-0.05, 0.05]) flat(addTo(eyeBone(at(x, 0.03, j.a * 0.92)), () => new THREE.ConeGeometry(0.025 / s, 0.03 / s, 3), "#201008", { quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) }));
       mouthOn(at(0, -0.035, j.a * 0.94), "#201008", null, 0.09, 0.016); }
@@ -553,17 +555,19 @@ export function buildModel(name, bones) {
     if (M.helmet) { addTo(head, () => new THREE.SphereGeometry(j.a * 1.15 / s, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.helmet, { pos: at(0, 0.03, -0.01) }); addTo(head, () => new THREE.CylinderGeometry(j.a * 1.45 / s, j.a * 1.45 / s, 0.015 / s, 16), M.helmet, { pos: at(0, 0.03, -0.03) }); }
     if (M.beak) { addTo(head, () => new THREE.ConeGeometry(0.035 / s, 0.1 / s, 8), M.beak, { pos: at(0, -0.01, j.a + 0.03), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) }); for (const x of [-0.05, 0.05]) flat(addTo(eyeBone(at(x, 0.04, j.a * 0.85)), () => new THREE.SphereGeometry(0.03 / s, 8, 6), M.face)); }
     if (M.horns && !old) for (const x of [-0.07, 0.07]) addTo(head, () => new THREE.ConeGeometry(0.025 / s, 0.1 / s, 8), M.horns, { pos: at(x, 0.13, 0.02), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -x * 4)) });
+    // F.k : visage agrandi (grosses têtes) ; F.ex, F.ey, F.ez : yeux déplacés (grenouille).
+    const j0=j,v0=v;
     if (M.face && typeof M.face==="object") {
-      const F=M.face;
+      const F=M.face,K=F.k||1,j=K===1?j0:{...j0,a:j0.a/K,oy:j0.oy/K},v=(x,y,z)=>v0(x*K,y*K,z*K),at=(x,y,z)=>v(x,j.oy+y,z);
       const sz=(x,y)=>j.shape==="box" ? (j.b||j.a)/2 : Math.sqrt(Math.max(1e-6,j.a*j.a-x*x-(y/(j.sy||1))**2));
       const oval=(bone,x,y,z,rx,ry,rz,color,sides=10)=>{
         const m=flat(addTo(bone,()=>new THREE.SphereGeometry(1/s,sides,Math.max(4,Math.ceil(sides*.6))),color,{pos:v(x,y,z)}));
-        m.scale.set(rx,ry,rz);return m;
+        m.scale.set(rx*K,ry*K,rz*K);return m;
       };
       const iris=F.eyes||"#3a2d22", browTint=F.brow||"#3a2a1a";
       for (const side of [-1,1]) {
-        const x=side*.044, y=.019;
-        const eye=eyeBone(at(x,y,sz(x,y)+.002));
+        const x=side*(F.ex||.044), y=F.ey??.019;
+        const eye=eyeBone(at(x,y,(F.ez??sz(x,y))+.002));
         const sx=M.studio?.031:M.glasses?.023:.026,sy=M.studio?.029:M.glasses?.018:.022;
         if(M.studio){
           oval(eye,0,.003,-.002,sx+.003,sy+.004,.011,"#3e1933",14).rotation.y=side*.27;
@@ -578,7 +582,7 @@ export function buildModel(name, bones) {
         oval(pup,-.005,.007,.0065,M.studio?.0064:.0046,M.studio?.006:.0045,.002,"#ffffff",8);
         if(M.studio)oval(pup,.005,-.012,.005,.006,.004,.002,M.street?"#faaba0":"#ffb1eb",8);
         oval(pup,.004,-.006,.006,.0023,.0023,.0016,"#c0f6ff",6);
-        const brow=bone(head,at(x,.053,sz(x,.053)+.003));
+        const brow=bone(head,at(x,y+.034,(F.ez??sz(x,.053))+.003));
         brow.userData.y0=brow.position.y;rig.brows.push(brow);
         const stroke=oval(brow,0,0,0,.026,.006,.0055,browTint,10);
         stroke.rotation.set(0,.39*side,-side*(F.angry||.12));
@@ -588,11 +592,11 @@ export function buildModel(name, bones) {
           oval(head,side*(j.a+.005),j.oy,.014,.006,.014,.005,new THREE.Color(F.skin||j.col).multiplyScalar(.67),7);
         }
       }
-      if(!M.band&&M.sugar!=="s1_sorbet"){
+      if(!M.band&&M.sugar!=="s1_sorbet"&&F.nose!==false){
         oval(head,0,j.oy-.008,sz(0,-.008)+.002,.014,.013,.014,F.skin||j.col);
         oval(head,-.003,j.oy-.004,sz(0,-.008)+.015,.005,.002,.002,new THREE.Color(F.skin||j.col).lerp(new THREE.Color("#fff2dc"),.2),6);
       }
-      if (!M.band && !rig.mouth) mouthOn(at(0,-.052,sz(0,-.052)+.002),"#"+new THREE.Color(F.mouth||"#3a0d11").multiplyScalar(.46).getHexString(),null,.059,.0095);
+      if (!M.band && !rig.mouth) mouthOn(at(0,-.052,sz(0,-.052)+.002),"#"+new THREE.Color(F.mouth||"#3a0d11").multiplyScalar(.46).getHexString(),null,.059*K,.0095*K);
       if (F.hair && !old) addTo(head, () => new THREE.SphereGeometry(j.a * 1.04 / s, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), F.hair, { pos: at(0, 0.012, -0.012) });
     }
     const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
@@ -630,7 +634,7 @@ export function buildModel(name, bones) {
   const onBone = (bone, geo, col, x, y, z, rx = 0, ry = 0, rz = 0, material) => { if (!bone || old && bone !== head) return null; bone.getWorldScale(sc); const s = sc.x || 1; return addTo(bone, () => geo(s), col, { pos: new THREE.Vector3(x / s, y / s, z / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), material }); };
   if(fitted&&!soft)tailor(M,bones,onBone);
   // corps continu : seules les pièces de la tête viennent d'ici, le reste est cousu par sugarBodies.js
-  if (M.sugar) dressSugar(M,bones,soft ? (bone,...a)=>bone===head ? onBone(bone,...a) : null : onBone);
+  if (M.sugar && !M.own) dressSugar(M,bones,soft ? (bone,...a)=>bone===head ? onBone(bone,...a) : null : onBone);
   if (M.xmasKnit) {
     // Motifs en relief, fusionnés avec la tenue sur les mêmes os.
     const white="#fff2db", pine="#133431", red="#eb3646", chest=bones.Spine2;
@@ -757,10 +761,11 @@ export function buildEvo(level, sk, bones) {
 import BAGS_DATA from "../../shared/backpacks.json";
 export const BAGS = BAGS_DATA;
 const BAG_ICONS = { violon: "🎻", lanterne: "🏮", bouee: "🦆", skate: "🛹", fourreau: "⚔️", carquois: "🏹", valise: "🧳", drone: "🛸", cible: "🎯", coeur: "❤️", oeuf: "🥚", champignon: "🍄", glace: "🍦", aileron: "🦈", cadeau: "🎁", s0_reacteur: "🔷", none: "∅", militaire: "🎒", ecolier: "🎒", rando: "🏕️", carapace: "🐢", ourson: "🧸", fusee: "🚀", ailes: "🪽", guitare: "🎸", frigo: "🧊", crane: "💀", cristal: "💎", pyramide: "🔺", chaton: "🐱", tonneau: "🛢️", pizza: "🍕", aquarium: "🐠", bouclier: "🛡️", pique: "🧺", coquillage: "🐚", radio: "📻", sapin: "🎄", parachute: "🪂", poubelle: "🗑️", panda: "🐼", ruche: "🐝", cactus: "🌵", glaciere: "🧊" };
-export const bagIcon = id => SKY_BAGS[id] || BAG_ICONS[id] || "🎒";
+export const bagIcon = id => SKY_BAGS[id] || ATELIER_BAG_ICONS[id] || BAG_ICONS[id] || "🎒";
 /** Modèle 3D d'un sac (repère : dos du buste, +z = vers l'arrière… ici -z = derrière le perso). */
 export function buildBackpack(id) {
   if (!id || id === "none") return null;
+  if (isAtelierPack(id)) return atelierPack(id);
   const key="bag|"+id,hit=cachedAccessory(key);
   if (hit) return hit;
   const g = new THREE.Group(); g.userData.at = "back";
