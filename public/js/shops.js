@@ -16,7 +16,7 @@ export class ShopsUi {
     const on = (t, f) => game.room.onMessage(t, m => { if (this.root) f(m); });
     on("wallet", m => { this.n = m.n; this.montant.textContent = m.n + " $"; if (m.d) { this.delta.textContent = (m.d > 0 ? "+" : "−") + Math.abs(m.d) + " $ · " + (m.why || ""); this.delta.className = m.d > 0 ? "plus" : "moins"; this.delta.getAnimations?.().forEach(a => { a.cancel(); a.play(); }); if (m.d > 0) audio.play("equip"); } this.peint(); });
     on("shopWait", m => { this.att = { t: performance.now(), ms: m.ms }; this.jaugeTxt.textContent = m.nom + " · ne bouge pas"; this.jauge.classList.remove("hidden"); this.ferme(); });
-    on("shopEnd", m => { this.att = this.jeu = this.quiz = null; this.jauge.classList.add("hidden"); this.dit(m.txt, m.ok); audio.play(m.ok ? "equip" : "click"); this.peint(); });
+    on("shopEnd", m => { if (!m.k) { this.att = this.jeu = this.quiz = null; this.jauge.classList.add("hidden"); } this.dit(m.txt, m.ok); audio.play(m.ok ? "equip" : "click"); this.peint(); });
     on("shopGame", m => { this.jeu = { t: performance.now(), v: m.v }; this.peint(); });
     on("shopQuiz", m => { this.quiz = m; this.peint(); });
     on("shopGuide", m => { this.guide = m && { ...m, fin: performance.now() + m.ms }; this.repere.classList.toggle("hidden", !m); });
@@ -27,7 +27,7 @@ export class ShopsUi {
   /** Texte de l'invite au-dessus du viseur, ou vide. */
   invite() { return this.pres && !this.ouvert ? "<kbd>" + keyLabel(settings.binds.interact) + "</kbd> " + this.pres.nom : ""; }
   interact() { if (!this.pres) return false; if (this.ouvert) this.ferme(); else { this.ouvert = this.pres; audio.play("click"); this.peint(); } return true; }
-  ferme() { if (this.jeu) { this.g.room.send("shop", { stop: -1 }); this.jeu = null; } this.ouvert = null; this.quiz = null; this.pan.classList.add("hidden"); }
+  ferme() { if (this.jeu) { this.g.room.send("shop", { stop: -1 }); this.jeu = null; } if (this.quiz) this.g.room.send("shop", { rep: -1 }); this.ouvert = null; this.quiz = null; this.pan.classList.add("hidden"); }
   /** Touche pendant que le panneau est ouvert : vrai si elle est consommée. */
   key(code) {
     if (!this.ouvert) return false;

@@ -1,48 +1,98 @@
 {
-  "version": "S1.3",
-  "title": "Saison 1 · Lumière, moteur, action",
+  "version": "S1.4",
+  "title": "Saison 1 · Grand ménage",
   "date": "29 décembre 2026",
   "sections": [
     {
-      "title": "La bande-annonce",
-      "icon": "🎬",
-      "intro": "La Saison 1 a son film : une minute trente de combats, de braquages, de ciel rose et de canards.",
-      "items": [
-        "Regarde-la en haut de cette page. La musique du salon se tait pendant la lecture."
-      ]
-    },
-    {
-      "title": "Huit nouveaux braquages",
+      "title": "Vingt lieux à braquer",
       "icon": "🕶️",
-      "intro": "Le mode Braquage compte maintenant dix-sept lieux.",
+      "intro": "Trois nouveaux lieux rejoignent le mode Braquage.",
       "items": [
-        "Opéra du Ciel, Transalpin de minuit, Terminal 9, Fret de nuit, Pénitencier de la Dent noire, Villa Moretti, Tour Zénith et Base lunaire Séléné.",
-        "Au casino, à la banque et au musée, les meubles de l'extérieur sont redescendus sur terre."
+        "Le Ministère des Affaires floues, ses couloirs interminables et sa salle de crise.",
+        "L’Étoile du Sud, un paquebot de croisière sur quatre ponts, entouré par la mer.",
+        "L’Ambassade du Valdoria, son salon de réception et sa salle du chiffre."
       ]
     },
     {
-      "title": "Plus fluide",
-      "icon": "⚡",
-      "intro": "Le jeu fabrique deux fois moins de déchets en mémoire à chaque image.",
+      "title": "Coupures et retours",
+      "icon": "🔌",
+      "intro": "Perdre la connexion ne te fait plus perdre ta partie.",
       "items": [
-        "Dans la Ville, la mémoire est nettoyée deux fois moins souvent : moins de petites saccades et environ 10 % d'images en plus sur notre PC de test.",
-        "Le code a été nettoyé de fond en comble."
+        "Décharge : si tu recharges la page, tu retrouves ta ferraille, ton sac et tes atouts. Escalade : tu gardes l’arme atteinte.",
+        "Une micro-coupure au salon ne te sort plus de ton groupe et le chef reste chef.",
+        "Une partie ouverte dans un deuxième onglet reprend ta place et tes scores tout de suite.",
+        "Tes comptes sont mieux protégés : copie de secours à chaque démarrage et nouvelle tentative si l’enregistrement échoue."
       ]
     },
     {
-      "title": "Corrections",
+      "title": "Casier et boutique",
+      "icon": "🎒",
+      "intro": "Essayer un objet ne laisse plus de traces.",
+      "items": [
+        "Un skin, un sac ou une emote essayé ne reste plus sur ton personnage quand tu changes d’onglet.",
+        "Les favoris marchent aussi pour les effets d’élimination, les traînées et les poses.",
+        "Une offre terminée ferme sa fiche au lieu de laisser le bouton « Acheter »."
+      ]
+    },
+    {
+      "title": "Réglages et commerces",
       "icon": "🔧",
-      "intro": "Le salon, les revanches et la boutique.",
+      "intro": "Et une vingtaine d’autres corrections.",
       "items": [
-        "Revanche : si quelqu'un part sans voter, les autres ne restent plus bloqués.",
-        "Salon : quand le dernier joueur « pas prêt » s'en va, la partie se lance. « Prêt » se décoche bien après une partie.",
-        "Boutique et quêtes : l'heure de fin est juste, même autour d'un changement d'heure.",
-        "Tchat : un émoji en fin de message n'est plus coupé en deux.",
-        "Une erreur dans une partie ne peut plus couper celles des autres."
+        "Changer une touche puis cliquer ailleurs ne met plus « Tirer » sur Espace.",
+        "Sur une petite fenêtre, les boutons du salon ne sortent plus de l’écran.",
+        "Commerces : un braquage raté ne vide plus la caisse, l’arcade coupée par la connexion est remboursée, le quiz se ferme tout seul.",
+        "Un joueur étourdi ne termine plus son achat.",
+        "Le tchat du groupe se vide quand tu changes de groupe."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.3",
+      "title": "Saison 1 · Lumière, moteur, action",
+      "date": "29 décembre 2026",
+      "sections": [
+        {
+          "title": "La bande-annonce",
+          "icon": "🎬",
+          "intro": "La Saison 1 a son film : une minute trente de combats, de braquages, de ciel rose et de canards.",
+          "items": [
+            "Regarde-la en haut de cette page. La musique du salon se tait pendant la lecture."
+          ]
+        },
+        {
+          "title": "Huit nouveaux braquages",
+          "icon": "🕶️",
+          "intro": "Le mode Braquage compte maintenant dix-sept lieux.",
+          "items": [
+            "Opéra du Ciel, Transalpin de minuit, Terminal 9, Fret de nuit, Pénitencier de la Dent noire, Villa Moretti, Tour Zénith et Base lunaire Séléné.",
+            "Au casino, à la banque et au musée, les meubles de l'extérieur sont redescendus sur terre."
+          ]
+        },
+        {
+          "title": "Plus fluide",
+          "icon": "⚡",
+          "intro": "Le jeu fabrique deux fois moins de déchets en mémoire à chaque image.",
+          "items": [
+            "Dans la Ville, la mémoire est nettoyée deux fois moins souvent : moins de petites saccades et environ 10 % d'images en plus sur notre PC de test.",
+            "Le code a été nettoyé de fond en comble."
+          ]
+        },
+        {
+          "title": "Corrections",
+          "icon": "🔧",
+          "intro": "Le salon, les revanches et la boutique.",
+          "items": [
+            "Revanche : si quelqu'un part sans voter, les autres ne restent plus bloqués.",
+            "Salon : quand le dernier joueur « pas prêt » s'en va, la partie se lance. « Prêt » se décoche bien après une partie.",
+            "Boutique et quêtes : l'heure de fin est juste, même autour d'un changement d'heure.",
+            "Tchat : un émoji en fin de message n'est plus coupé en deux.",
+            "Une erreur dans une partie ne peut plus couper celles des autres."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.2",
       "title": "Saison 1 · La ville s'éveille",

@@ -559,7 +559,7 @@ async function connect(name, silent = false) {
       connectTries++;
       // Un serveur « maison » (PC d'un joueur) peut s'arrêter : après 2 échecs, retour sur le serveur principal du jeu
       const main = serverEndpoint();
-      if (connectTries >= 2 && ![serverEndpoint(), ...SERVERS.list.map(s => s.url)].some(u => sameUrl(u, net.endpoint))) {
+      if (connectTries >= 2 && state !== "game" && ![serverEndpoint(), ...SERVERS.list.map(s => s.url)].some(u => sameUrl(u, net.endpoint))) {
         toast(`${serverOf(net.endpoint).name} ne répond plus : retour sur ${serverOf(main).flag} ${serverOf(main).name}.`, "error", { timeout: 4000 });
         net.setEndpoint(main); connectTries = 0;
       }
@@ -569,7 +569,8 @@ async function connect(name, silent = false) {
     }
   }
 }
-async function reconnect() { try { await connect(net.me?.name || net.savedName); } catch {} }
+/** Salon coupé : en pleine partie, on retente sans écran de chargement par-dessus le jeu. */
+async function reconnect() { try { await connect(net.me?.name || net.savedName, state === "game"); } catch {} }
 
 let busy = false; // écran d'attente affiché : le navigateur anime lui-même (le jeu peut calculer longtemps)
 function loading(text) { busy = !!text; show("loading", busy); if (text) $("loadingText").textContent = text; }
@@ -663,7 +664,17 @@ function refreshMarkup(id, html) {
   markup.set(root,html);
   return true;
 }
+/** Fin d'un essai (casier, boutique) : le perso du salon reprend ce qui est vraiment équipé. */
+function endPreview() {
+  previewSkin = null; orientPreview(false); clearShowcase();
+  lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null;
+  lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists");
+  tryPose();
+}
+/** Ferme la fiche de la boutique. */
+function closeShopItem() { shopSel = null; giftInfo = null; giftArm = null; show("shopDetail", false); endPreview(); if (tabShown("shop")) renderShop(); }
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  if (document.body.dataset.tab === "skins" && lockCat) { endPreview(); renderSkinDetail(); } // sinon le sac, le revêtement ou l'emote essayés restaient dans la boutique et le passe
   if (document.body.dataset.tab === "pass") clearPassPreview();
   if (document.body.dataset.tab !== t.dataset.tab) orientPreview(false);
   document.body.dataset.tab = t.dataset.tab;
@@ -778,8 +789,7 @@ function renderProfile() {
   if (V.edit) {
     const ta = $("peBio"); ta.addEventListener("input", () => { V.draft.bio = ta.value; $("peCount").textContent = `${ta.value.length}/280`; });
     const ni = $("peName"); ni.addEventListener("input", () => { V.draft.name = ni.value; });
-    for (const el of [ta, ni]) el.addEventListener("keydown", e => e.stopPropagation());
-    const pc = $("peCover"); if (pc) pc.onchange = async e => { const f = e.target.files[0]; if (!f || !myNp) return; try { const d = await setLocalCover(myNp, f); setNp({ ...myNp, art: d }); toast("Pochette enregistrée pour ce morceau.", "ok"); } catch { toast("Image illisible.", "error"); } };
+    for (const el of [ta, ni]) el.addEventListener("keydown", e => { e.stopPropagation(); if (e.code === "Escape") el.blur(); }); // Échap : on sort du champ, puis du profil
     $("peFile").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { V.draft.pfp = await shrinkImage(f); audio.play("equip"); renderProfile(); } catch { toast("Image illisible.", "error"); } };
   }
 }
@@ -793,6 +803,8 @@ function renderProfileEdit() {
     ${spotifyAvailable() ? `<div class="pe-row"><b>Spotify</b>${spotifyLinked() ? `<span class="muted">${sp.state === "ok" ? "✅ connecté, ta musique est visible" : sp.state === "idle" ? "✅ connecté — aucune musique en cours de lecture" : sp.state === "error" ? "⚠️ " + pesc(sp.err) : "connexion…"}</span><button class="btn small ghost" data-pe="spoff">Déconnecter</button>${myNp?.local ? `<label class="btn small ghost">🖼️ ${myNp.art ? "Changer" : "Ajouter"} la pochette de « ${pesc(myNp.title)} »<input id="peCover" type="file" accept="image/*" hidden></label>` : ""}` : `<button class="btn small ghost" data-pe="spon">🎧 Connecter Spotify</button>`}</div>` : ""}
     <div class="pe-actions"><button class="btn ghost" data-pe="cancel">Annuler</button><button class="btn primary" data-pe="ok">✔ CONFIRMER</button></div>`;
 }
+// la pochette se choisit aussi après un changement de musique (le bouton est alors redessiné)
+$("pcEdit").addEventListener("change", async e => { if (e.target.id !== "peCover") return; const f = e.target.files[0]; if (!f || !myNp) return; try { const d = await setLocalCover(myNp, f); setNp({ ...myNp, art: d }); toast("Pochette enregistrée pour ce morceau.", "ok"); } catch { toast("Image illisible.", "error"); } });
 $("pcEdit").addEventListener("click", e => {
   const b = e.target.closest("[data-ban],[data-tag],[data-pe]"); if (!b || !profileView?.edit) return; const d = profileView.draft;
   if (b.dataset.ban) { d.banner = b.dataset.ban; audio.play("click"); renderProfile(); }
@@ -806,7 +818,7 @@ $("pcEdit").addEventListener("click", e => {
     if (name !== me.name) { if (!/^[\p{L}\p{N}_-]{3,16}$/u.test(name)) { toast("Pseudo : 3 à 16 caractères (lettres, chiffres, _ et -)", "error"); return; } net.social?.send("rename", name); }
     const ch = {}; for (const k of ["banner", "tag", "bio", "pfp"]) if ((d[k] ?? "") !== (me[k] ?? "")) ch[k] = d[k];
     if (Object.keys(ch).length) net.social?.send("profile:set", ch);
-    Object.assign(me, ch); profileView.edit = false; profileView.draft = null; audio.play("equip"); toast("Profil mis à jour.", "ok"); renderProfile();
+    Object.assign(me, ch); profileView.edit = false; profileView.draft = null; audio.play("equip"); if (Object.keys(ch).length) toast("Profil mis à jour.", "ok"); renderProfile(); // pseudo : c'est le serveur qui répond (il peut être déjà pris)
   }
 });
 let npSent = false;
@@ -1143,6 +1155,8 @@ function showRangeEnd(r) {
 }
 /** Tchat du groupe (salon) : visible quand on est au moins deux. */
 const partyLog = [];
+let partyLogOf = null;
+onSettingsChange(k => { if (k === "chat") refreshParty(); });
 function addPartyChat(m) {
   if (settings.chat === false) return;
   partyLog.push(m); if (partyLog.length > 50) partyLog.shift();
@@ -1158,6 +1172,7 @@ $("partyChatInput").addEventListener("keydown", e => {
 });
 function refreshParty() {
   if (!party) return;
+  if (partyLogOf !== party.id) { if (partyLogOf) { partyLog.length = 0; $("partyChatLog").replaceChildren(); } partyLogOf = party.id; } // nouveau groupe : pas la conversation de l'ancien
   show("partyChat", party.members.length > 1 && settings.chat !== false);
   const me = net.me?.id, leader = party.leader === me;
   const kick = m => net.social?.send("party:kick", m.id);
@@ -1403,14 +1418,15 @@ function renderShop() {
     el.classList.toggle("on", !!shopSel && key === shopSel.id);
   }
   if (shopSel?.bundle) { const b = B.find(x => x.id === shopSel.id);
-    if (!b) { shopSel = null; show("shopDetail", false); return; }
+    if (!b) return closeShopItem();
     const P = bundleCost(b);
     $("shopDetail").innerHTML = `<div class="sd-type" style="color:#ffc94a">LOT · −${Math.round(b.off * 100)} %${b.limited ? " · ÉDITION LIMITÉE" : ""}</div><div class="sd-name">${b.icon} ${pesc(b.name)}</div><div class="muted">${b.desc ? pesc(b.desc) + " " : ""}Encore en boutique : ${left(b.ends - Date.now())}</div>
       <div class="sd-bundle">${b.items.map(it => `<div class="sdb-row ${owns(it) ? "own" : ""}"><span class="sdb-art">${miniArt(it)}</span><div><b>${pesc(it.name)}</b><small>${TYPE_NAME[it.type]} · ${originOf(it.type,it.id).label}</small></div><span>${owns(it) ? "✔ possédé" : `🪙 ${it.price}`}</span></div>`).join("")}</div>
       ${P.missing.length ? `<div class="sd-sum"><span>Prix normal</span><s>🪙 ${P.full}</s></div><div class="sd-sum big"><span>Prix du lot</span><b>🪙 ${P.price}</b></div>` : ""}
       <button class="btn primary" id="shopBuyBundle" ${!P.missing.length || (net.me?.coins || 0) < P.price ? "disabled" : ""}>${P.missing.length ? `ACHETER · 🪙 ${P.price}` : "DÉJÀ COMPLET"}</button>${giftHtml()}`;
     fillPortraits($("shopDetail")); return; }
-  if (shopSel) { const it = shopSel;
+  if (shopSel) { const it = shop.items.find(x => x.id === shopSel.id && x.type === shopSel.type);
+    if (!it) return closeShopItem(); // la boutique a changé : l'objet n'est plus en vente
     $("shopDetail").innerHTML = `<div class="sd-type" style="color:${RAR_COL[it.rar]}">${TYPE_NAME[it.type]}</div><div class="sd-name">${it.name}</div>${originLabel(it.type,it.id)}<div class="muted">Encore en boutique : ${left(it.ends - Date.now())}</div>
       ${it.type === "banner" ? `<div class="sd-banner" style="${bannerStyle(it.id)}"><div class="sd-bp">${pfpHtml(net.me, 46)}<b>${pesc(net.me?.name)}</b>${tagHtml(net.me?.tag, true)}</div></div>` : it.type === "tag" ? `<div class="sd-tagprev">${pfpHtml(net.me, 40)}<b>${pesc(net.me?.name)}</b>${tagHtml(it.id)}</div>` : it.type === "loading" ? `<img class="pd-loading" data-ld="${it.id}" alt="">` : ""}${it.rar === "super" ? `<div class="sd-super">✦ SUPER LÉGENDAIRE</div>` : ""}
       ${it.type === "killfx" || it.type === "trail" ? `<div class="muted sd-hint">${pesc((it.type === "killfx" ? CO.BY_KFX : CO.BY_TRAIL).get(it.id)?.desc || "")} ${it.type === "killfx" ? "Visible par tous quand tu élimines quelqu'un." : "Visible par tous quand tu utilises le jetpack."}</div><button class="btn small ghost" id="shopTry">▶ REVOIR L'APERÇU</button>`
@@ -1447,7 +1463,7 @@ function orientPreview(back) {
 }
 function previewShop(it) {
   orientPreview(it.type === "bag");
-  lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); lobbyChar?.cancelEmote(); tryPose(it.type === "pose" ? it.id : null);
+  lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; tryPose(it.type === "pose" ? it.id : null);
   if (it.type === "skin") lobbyChar?.setSkin(it.id); if (it.type === "bag") lobbyChar?.setBag(it.id);
   if (it.type === "coat") lobbyChar?.setWeapon("ar", [], it.id);
   if (it.type === "banner" || it.type === "tag") { lobbyChar?.playEmote("victory"); showShowcase(it.type, it.id); } else clearShowcase();
@@ -1724,6 +1740,7 @@ function previewReward(r) {
   if (r.type === "emote") { lobbyChar?.playEmote(r.id); const em = EMOTES.find(e => e.id === r.id); lobbyDance = em?.music ? audio.dance(r.id, { overlay: lobbyChar?.overlay }) : null; }
   if (r.type === "emotepick") previewReward({ type: "emote", id: "watchawatcha" });
 }
+function closeEmotePick() { $("emotePick").classList.add("hidden"); passSel ? previewReward(passSel) : endPreview(); }
 /** Niveau 50 : fenêtre de choix de l'emote super légendaire (survol = aperçu sur ton perso). */
 function openEmotePick() {
   const owned = new Set(net.me?.unlocked?.emotes || []);
@@ -1731,9 +1748,9 @@ function openEmotePick() {
   if (!el) {
     el = document.createElement("div"); el.id = "emotePick"; el.className = "screen ep-screen"; document.body.appendChild(el);
     el.addEventListener("click", e => {
-      if (e.target === el || e.target.closest("[data-close]")) { el.classList.add("hidden"); audio.play("back"); return; }
+      if (e.target === el || e.target.closest("[data-close]")) { closeEmotePick(); audio.play("back"); return; }
       const b = e.target.closest("[data-pick]"); if (!b || b.disabled) return;
-      if (b.classList.contains("armed")) { net.social?.send("pass:pick", b.dataset.pick); el.classList.add("hidden"); audio.play("equip"); return; }
+      if (b.classList.contains("armed")) { net.social?.send("pass:pick", b.dataset.pick); closeEmotePick(); audio.play("equip"); return; }
       el.querySelectorAll(".armed").forEach(x => { x.classList.remove("armed"); x.querySelector("em").textContent = "Aperçu"; }); b.classList.add("armed"); b.querySelector("em").textContent = "Clique encore pour la prendre"; audio.play("click");
       previewReward({ type: "emote", id: b.dataset.pick });
     });
@@ -2005,7 +2022,7 @@ function accessoryArt(type,id) {
   if (!src) return `<span class="sa-ico">${type==="pose" ? icon("pose") : bagIcon(id)}</span>`;
   return `<img loading="lazy" decoding="async" class="accessory-art ${type}" src="${src}" alt="">`;
 }
-function equippedId(cat) { if (cat === "profile") return null; if (cat === "poses") return net.me?.pose || "none"; if (cat === "killfx") return net.me?.killfx || "none"; if (cat === "trails") return net.me?.trail || "none"; if (cat === "skins") return baseSkinId(net.me?.skin); if (cat === "bags") return net.me?.bag || "none"; if (cat === "loadings") return net.me?.loading || "default"; if (cat === "coats") return coatMap()[lockWcat] || (lockWcat === "all" ? "none" : null); return null; }
+function equippedId(cat) { if (cat === "profile") return lockSel?.startsWith("t:") ? "t:" + (net.me?.tag || "") : "b:" + (net.me?.banner || ""); if (cat === "poses") return net.me?.pose || "none"; if (cat === "killfx") return net.me?.killfx || "none"; if (cat === "trails") return net.me?.trail || "none"; if (cat === "skins") return baseSkinId(net.me?.skin); if (cat === "bags") return net.me?.bag || "none"; if (cat === "loadings") return net.me?.loading || "default"; if (cat === "coats") return coatMap()[lockWcat] || (lockWcat === "all" ? "none" : null); return null; }
 const LOCK_CATS = [["skins", "SKINS", "shirt"], ["bags", "SACS À DOS", "bag"], ["emotes", "EMOTES", "dance"], ["coats", "REVÊTEMENTS", "brush"], ["profile", "PROFIL", "card"], ["loadings", "ÉCRANS DE CHARGEMENT", "image"], ["killfx", "EFFETS D'ÉLIMINATION", "burst"], ["trails", "TRAÎNÉES DE JETPACK", "rocket"], ["poses", "POSES DE SALON", "pose"]];
 const IDLES = [{ id: "none", name: "Naturelle", free: true }, ...LOBBY_IDLES];
 function renderLockerHome() {
@@ -2068,7 +2085,7 @@ function renderLocker() {
     const active = isFavorite(x);
     const label = pesc((active ? "Retirer des favoris — " : "Ajouter aux favoris — ") + x.name);
     return `<div class="lc-tile">
-      <button class="lc-card ${x.id === lockSel ? "sel" : ""} ${x.owned ? "" : "locked"} ${(lockCat === "emotes" ? set.includes(x.id) : x.id === eq) ? "eq" : ""}" data-li="${x.id}" style="--rc:${RCOL[x.rank] || RCOL[1]}"><div class="lc-art">${x.art()}</div><div class="lc-name">${x.name}</div>${originLabel(lockCat,x.id,true)}${x.owned ? "" : `<div class="lc-prog"><div style="width:${Math.round(x.p * 100)}%"></div></div>`}</button>
+      <button class="lc-card ${x.id === lockSel ? "sel" : ""} ${x.owned ? "" : "locked"} ${(lockCat === "emotes" ? set.includes(x.id) : lockCat === "profile" ? x.id === "b:" + net.me?.banner || x.id === "t:" + net.me?.tag : x.id === eq) ? "eq" : ""}" data-li="${x.id}" style="--rc:${RCOL[x.rank] || RCOL[1]}"><div class="lc-art">${x.art()}</div><div class="lc-name">${x.name}</div>${originLabel(lockCat,x.id,true)}${x.owned ? "" : `<div class="lc-prog"><div style="width:${Math.round(x.p * 100)}%"></div></div>`}</button>
       <button class="lc-star" data-favorite="${x.id}" aria-pressed="${active}" title="${label}" aria-label="${label}">${active ? "★" : "☆"}</button>
     </div>`;
   };
@@ -2100,7 +2117,7 @@ function renderLockerDetail(all,set,eq) {
   if (lockCat === "emotes") { // mini roue : clique une case pour y placer l'emote sélectionnée (remplace / échange)
     det += `<div class="lc-wheel-t">TA ROUE <span class="muted">${sel?.owned ? "— clique une case pour y mettre « " + sel.name + " »" : "— choisis une emote débloquée puis une case"}</span></div><div class="lc-wheel">${set.map((id, i) => { const e = EMOTES.find(x => x.id === id), a = i / 8 * Math.PI * 2 - Math.PI / 2;
       return `<button class="lw-slot ${id && id === sel?.id ? "cur" : ""} ${e ? "" : "empty"}" data-ws="${i}" style="left:${50 + Math.cos(a) * 38}%;top:${50 + Math.sin(a) * 38}%" title="${e ? e.label : "Case vide"}">${e ? e.icon : "+"}</button>`; }).join("")}<div class="lw-mid">${sel?.owned ? EMOTES.find(x => x.id === sel.id)?.icon || "" : "💃"}</div></div>`; }
-  else if (sel && sel.owned && lockCat === "profile") det += `<div class="lc-btns"><button class="btn small primary" data-act="equip">ÉQUIPER SUR MON PROFIL</button></div>`;
+  else if (sel && sel.owned && lockCat === "profile") det += `<div class="lc-btns"><button class="btn small primary" data-act="equip" ${sel.id === eq ? "disabled" : ""}>${sel.id === eq ? "ÉQUIPÉ" : "ÉQUIPER SUR MON PROFIL"}</button></div>`;
   else if (sel && sel.owned && lockCat !== "skins") det += `<div class="lc-btns"><button class="btn small primary" data-act="equip" ${sel.id === eq ? "disabled" : ""}>${sel.id === eq ? "ÉQUIPÉ" : lockCat === "coats" ? `ÉQUIPER · ${WCATS.find(w => w[0] === lockWcat)[1]}` : "ÉQUIPER"}</button></div>`;
   $("lcDetail").innerHTML = det; fillLoadThumbs($("lcDetail"));
   if (lockCat === "skins") $("lcDetail").appendChild($("skinDetail"));
@@ -2173,6 +2190,8 @@ const COAT_SW = { none: "#2a2d31", camo_foret: "repeating-radial-gradient(circle
 
 // ---------- Roue d'emotes dans le lobby (clic sur une emote) ----------
 let lobbyDance = null;
+/** Une fenêtre du salon est ouverte par-dessus : les raccourcis du salon attendent. */
+const windowOpen = () => previewing || !!document.querySelector("dialog[open]") || ["profileModal", "patchModal", "modesModal", "dchModal", "trailerModal", "emotePick"].some(id => $(id) && !$(id).classList.contains("hidden"));
 function openLobbyWheel() {
   if (state !== "lobby") return;
   const wrap = $("emoteWheel"), wheel = wrap.querySelector(".wheel");
@@ -2194,7 +2213,7 @@ function closeLobbyWheel() { const w = $("emoteWheel"); w.classList.add("hidden"
 $("lobbyEmoteBtn").onclick = e => { e.stopPropagation(); openLobbyWheel(); };
 $("emoteWheel").addEventListener("click", () => { if ($("emoteWheel").classList.contains("clickable")) closeLobbyWheel(); });
 addEventListener("keydown", e => {
-  if (state === "lobby" && e.code === settings.binds.emote && !e.repeat && !settingsOpen() && !panelOpen() && document.activeElement?.tagName !== "INPUT") {
+  if (state === "lobby" && e.code === settings.binds.emote && !e.repeat && !settingsOpen() && !panelOpen() && !windowOpen() && document.activeElement?.tagName !== "INPUT") {
     $("emoteWheel").classList.contains("hidden") ? openLobbyWheel() : closeLobbyWheel();
   }
 });
@@ -2716,6 +2735,7 @@ document.addEventListener("keydown", e => {
   const dialog=document.querySelector("dialog[open]");
   if(dialog){dialog.close();return;}
   if(!$("profileModal").classList.contains("hidden")){closeProfile();return;}
+  if($("emotePick")&&!$("emotePick").classList.contains("hidden")){closeEmotePick();audio.play("back");return;}
   if(!$("modesModal").classList.contains("hidden")){$("modesClose").click();return;}
   if(state==="lobby"&&$("emoteWheel").classList.contains("clickable")){closeLobbyWheel();return;}
   if (range?.active) { range.stop(); audio.play("close"); return; } // stand de tir : Échap = quitter
@@ -2730,7 +2750,7 @@ document.addEventListener("keydown", e => {
   if(state==="lobby"&&!panelOpen()){
     const tab=document.body.dataset.tab;
     if(tab==="skins"&&lockCat){$("lcBack").click();return;}
-    if(tab==="shop"&&shopSel){shopSel=null;show("shopDetail",false);stopLobbyPreview();return;}
+    if(tab==="shop"&&shopSel){closeShopItem();return;}
     if(tab==="skills"&&skillSel){skillSel=null;renderSkillsTab();return;}
     if(tab==="pass"&&passSel){clearPassPreview();renderPass();return;}
     if(tab&&tab!=="play"){document.querySelector('.tab[data-tab="play"]').click();return;}

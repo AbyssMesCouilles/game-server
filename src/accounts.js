@@ -58,7 +58,15 @@ async function load() {
       return;
     } catch (e) { console.error("Base de données injoignable, repli sur le fichier :", e.message); db = null; }
   }
-  try { addRaw(JSON.parse(fs.readFileSync(FILE, "utf8"))); console.log(`${byId.size} comptes chargés (fichier)`); } catch { /* premier démarrage */ }
+  try { addRaw(JSON.parse(fs.readFileSync(FILE, "utf8"))); console.log(`${byId.size} comptes chargés (fichier)`); } catch (e) {
+    if (e.code === "ENOENT") return; // premier démarrage
+    // fichier illisible : jamais écrasé par une liste vide, on le met de côté et on reprend la dernière bonne copie
+    console.error("Fichier des comptes illisible, mis de côté :", e.message);
+    try { fs.copyFileSync(FILE, FILE + ".abime-" + Date.now()); } catch {}
+    try { addRaw(JSON.parse(fs.readFileSync(FILE + ".bak", "utf8"))); console.log(`${byId.size} comptes repris de la copie de secours`); } catch {}
+    return;
+  }
+  if (byId.size) try { fs.copyFileSync(FILE, FILE + ".bak"); } catch {}
 }
 
 let saveTimer = null;
@@ -174,6 +182,9 @@ function relink(acc) {
  *  seulement ; la date du compte ne bouge pas, sinon sa progression faite ensuite sur un autre serveur serait ignorée. */
 function save(acc, sameDate = false) {
   if (acc) { dirty.add(acc.id); if (!sameDate) acc.mtime = Date.now(); } else for (const id of byId.keys()) dirty.add(id);
+  planifie(500);
+}
+function planifie(ms) {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     const ids = [...dirty]; dirty.clear();
@@ -183,18 +194,24 @@ function save(acc, sameDate = false) {
         try { await db.query("INSERT INTO accounts (id, data) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data", [id, plain(a)]); }
         catch (e) { console.error("Sauvegarde échouée :", e.message); dirty.add(id); }
       }
+      if (dirty.size) planifie(5000); // base injoignable un instant : on réessaie, sans attendre une autre sauvegarde
     } else writeAll(false);
-  }, 500);
+  }, ms);
 }
 // Fichier : écriture dans un fichier temporaire puis renommage (un arrêt pendant l'écriture ne peut pas abîmer les comptes),
 // et dernière écriture à l'arrêt du serveur (mise à jour, redémarrage) pour ne pas perdre les toutes dernières modifications.
-let touched = false;
+let touched = false, writing = false;
 function writeAll(sync) {
   touched = true;
-  const data = JSON.stringify([...byId.values()].map(plain)), tmp = FILE + ".tmp";
+  if (!sync && writing) return planifie(500); // deux écritures en même temps mélangeraient le fichier temporaire
+  const data = JSON.stringify([...byId.values()].map(plain)), tmp = FILE + (sync ? ".fin.tmp" : ".tmp");
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
   if (sync) { fs.writeFileSync(tmp, data); fs.renameSync(tmp, FILE); }
-  else fs.writeFile(tmp, data, e => { if (!e) fs.rename(tmp, FILE, () => {}); });
+  else {
+    writing = true;
+    const fini = e => { writing = false; if (e) { console.error("Sauvegarde échouée :", e.message); planifie(5000); } };
+    fs.writeFile(tmp, data, e => e ? fini(e) : fs.rename(tmp, FILE, fini));
+  }
 }
 process.on("exit", () => { if (!db && (touched || dirty.size)) try { writeAll(true); } catch {} });
 

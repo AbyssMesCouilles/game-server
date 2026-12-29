@@ -1,7 +1,7 @@
 // Éléments d'interface : toasts, paramètres, liste d'amis.
 import { esc } from "./html.js";
 import { DYN } from "./dynres.js";
-import { settings, saveSettings, ACTIONS, DEFAULT_BINDS, QUALITY, FPS_CAPS, keyLabel, GFX, LEVELS, levelFor as lvlOf, AA, aaOf, aaAdvice, compactOn, aaRatios, renderRatio, RESOLUTIONS } from "./settings.js";
+import { settings, saveSettings, ACTIONS, defaultBinds, onSettingsChange, QUALITY, FPS_CAPS, keyLabel, GFX, LEVELS, levelFor as lvlOf, AA, aaOf, aaAdvice, compactOn, aaRatios, renderRatio, RESOLUTIONS } from "./settings.js";
 import S from "../../shared/stats.js";
 import { isDesktop, gpu, GPU_APIS } from "./platform.js";
 import { audio } from "./audio.js";
@@ -223,13 +223,16 @@ function listen(btn) {
   listening = {
     btn,
     key: e => { e.preventDefault(); e.stopPropagation(); if (e.code === "Escape") return stopListening(); set(e.code); },
-    mouse: e => { if (e.target === btn && e.button === 0) return; e.preventDefault(); e.stopPropagation(); set("Mouse" + e.button); },
+    // clic gauche sur la touche elle-même : on la choisit ; ailleurs : on annule (sinon fermer la fenêtre volait le clic de tir)
+    mouse: e => { if (e.button === 0 && e.target !== btn) return stopListening(); e.preventDefault(); e.stopPropagation(); set("Mouse" + e.button); },
   };
   setTimeout(() => { if (!listening) return; window.addEventListener("keydown", listening.key, true); window.addEventListener("mousedown", listening.mouse, true); }, 0);
 }
 
 export function initSettingsUI() {
   const root = $("settings");
+  // F11 pendant que la fenêtre est ouverte : l'interrupteur « Plein écran » suit
+  onSettingsChange(k => { if (k?.startsWith("fullscreen")) root.querySelector('[data-key="fullscreen"]')?.classList.toggle("on", !!settings.fullscreen); });
   root.addEventListener("input", e => {
     const k = e.target.dataset.key; if (!k) return;
     if (e.target.closest("#stab-graphics")) { stage(k, Number(e.target.value)); e.target.nextElementSibling.textContent = e.target.value + "%"; renderGfxSide(); const bar = root.querySelector(".gfx-apply"); if (bar) { bar.querySelector("span").textContent = draft ? "Modifications en attente" : "Aucune modification en attente"; for (const b of bar.querySelectorAll("button")) b.disabled = !draft; } return; }
@@ -259,7 +262,7 @@ export function initSettingsUI() {
     if (t.parentElement?.classList.contains("seg")) { const k = t.parentElement.dataset.key; settings[k] = k === "fpsCap" || k === "fpsRefresh" || k === "lobbyFps" ? Number(t.dataset.v) : t.dataset.v; saveSettings(t.parentElement.dataset.key); renderSettings(); audio.play("click"); return; }
     if (t.classList.contains("toggle")) { settings[t.dataset.key] = t.dataset.key === "uiAnim" ? settings.uiAnim === false : t.dataset.key === "aa" ? !(settings.aa ?? !!(QUALITY[settings.quality] || QUALITY.high).aa) : ["dynRes", "fxFlare", "fxRays"].includes(t.dataset.key) ? settings[t.dataset.key] === false : !settings[t.dataset.key]; saveSettings(t.dataset.key); renderSettings(); audio.play("click"); return; }
     if (t.classList.contains("keybind")) { listen(t); audio.play("click"); return; }
-    if (t.id === "resetBinds") { settings.binds = { ...DEFAULT_BINDS }; saveSettings("binds"); renderSettings(); audio.play("back"); return; }
+    if (t.id === "resetBinds") { settings.binds = defaultBinds(); saveSettings("binds"); renderSettings(); audio.play("back"); return; }
     if (t.id === "benchStart") { closeSettings(); dispatchEvent(new CustomEvent("proto:bench")); return; } // test de performance
     if (t.id === "settingsClose") closeSettings();
   });

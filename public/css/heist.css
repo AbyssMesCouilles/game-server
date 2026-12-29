@@ -107,3 +107,4 @@ body.heist:has(.h-fin) #toasts,body.heist:has(.h-planui) #toasts{top:18px;left:1
 body.heist:has(.h-planui) #toasts{top:auto;bottom:128px;left:50%;transform:translateX(-50%);align-items:center}
 /* grands écrans : tout le mode grandit */
 @media (min-height:1250px) and (min-width:2000px){.h-top,.h-equipe,.h-discret,.h-sac,.h-msg,.h-prise,.h-alarme,.h-planui section,.h-planui nav,.h-planui .hp-bas,.h-planui .hp-rec,.hf-carte{zoom:1.35}.h-invite>*{zoom:1.25}}
+body.heist .hud-mode{visibility:hidden}

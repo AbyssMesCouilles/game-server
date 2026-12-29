@@ -38,6 +38,8 @@ export async function loadCharacterAssets(onProgress) {
 }
 
 // ---------- Skins : motif, matière et accessoires (skins.js) ----------
+import { mergeBody } from "./crowd.js";
+import { cachedAccessory, cacheAccessory } from "./outfitBatch.js";
 import { SKINS, SKIN_BY_ID, skinTextures, releaseSkinTextures, setSkinBudget, skinSwatch, buildAccessory, buildModel, buildEvo, buildBackpack, baseSkinId, skinStyleOf, SKIN_STYLES } from "./skins.js";
 export { SKINS, skinSwatch };
 let skinSize = 512;
@@ -1186,6 +1188,9 @@ export class Character {
       m.color.copy(r.color); m.emissive.copy(r.emissive);
     }
     this.styleFx = style === "holo" || style === "glitch" ? style : null;
+    // corps et visière en un seul dessin (sauf styles qui éclairent la visière à part)
+    if (!this.model && template) this.one ??= mergeBody(body, template) || false;
+    if (this.one) { const on = !this.model && this.one.sync(); this.one.mesh.visible = on; if (on) for (const b of body) b.visible = false; }
     // style évolutif : armure ajoutée par-dessus la tenue (formes et matières partagées : rien à libérer)
     for (const m of this.evoMeshes || []) { m.removeFromParent(); m.skeleton?.dispose(); m.material.dispose(); }
     const evo = SKIN_STYLES.find(x => x.id === style)?.evo;
@@ -2360,9 +2365,9 @@ export class Character {
 
   dispose() { releaseSkinTextures(this.pattern); this.pattern = null; this.cancelEmote(); this.root.traverse(o => { if (o.isSkinnedMesh) o.skeleton?.dispose(); }); // texture des os (une par personnage : fuite avant)
     this.coolBarrel();this.tipGeo?.dispose();this.tipMat?.dispose();
-    if (this.model) { for (const m of this.model.meshes) if (!m.geometry.userData.shared) m.geometry.dispose(); for (const m of this.model.materials) m.dispose(); } this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); this.itemCache.clear();
+    if (this.model) { for (const m of this.model.meshes) if (!m.geometry.userData.shared) m.geometry.dispose(); for (const m of this.model.materials) m.dispose(); } this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); if (this.one) this.one.mat.dispose(); this.itemCache.clear();
     // Les formes du casier sont partagées ; seule la barre est individuelle.
-    for (const a of [...(this.accessories || []), this.bag, this.pullBar, this.vest, this.jetpack]) { if (!a) continue; a.removeFromParent(); a.traverse(o => { if(!o.geometry?.userData.shared)o.geometry?.dispose(); if (o.material && !o.material.userData?.shared) o.material.dispose?.(); }); }
+    for (const a of [...(this.accessories || []), this.bag, this.pullBar, this.vest, this.jetpack, this.skateBoard]) { if (!a) continue; a.removeFromParent(); a.traverse(o => { if(!o.geometry?.userData.shared)o.geometry?.dispose(); if (o.material && !o.material.userData?.shared) o.material.dispose?.(); }); }
     if (this.starFx) { const F = this.starFx; for (const e of F.eyes) e.removeFromParent(); F.sky.removeFromParent(); F.geo.dispose(); F.mat.dispose(); F.tailG.dispose(); F.tailM.dispose(); this.starFx = null; }
     this.accessories = []; this.bag = null; this.pullBar = null; this.danceProps?.forEach?.(o => o.removeFromParent?.()); }
 }
@@ -2381,7 +2386,9 @@ export function skinArt(id) {
 }
 
 // ---------- Gilet pare-balles et jetpack (fixés au buste par updateAccessories) ----------
-function buildVest() {
+/** Pièces fusionnées par matière et partagées entre tous les personnages (rendues cachées). */
+const packed = (key, build) => { const g = cachedAccessory(key) || cacheAccessory(key, build()); g.visible = false; return g; };
+function buildVest() { return packed("gilet", () => {
   const g = new THREE.Group(); g.userData.at = "chest";
   const cloth = new THREE.MeshStandardMaterial({ color: 0x3a4630, roughness: 0.85 }), plate = new THREE.MeshStandardMaterial({ color: 0x2a3224, roughness: 0.7, metalness: 0.2 });
   const strap = new THREE.MeshStandardMaterial({ color: 0x1c1f1a, roughness: 0.9 });
@@ -2392,9 +2399,9 @@ function buildVest() {
   add(new THREE.BoxGeometry(0.3, 0.26, 0.03), plate, 0, -0.08, 0.17);
   for (const x of [-0.12, 0, 0.12]) add(new THREE.BoxGeometry(0.09, 0.1, 0.05), plate, x, -0.3, 0.18); // poches
   add(new THREE.BoxGeometry(0.08, 0.04, 0.3), strap, 0.13, 0.1, -0.01); add(new THREE.BoxGeometry(0.08, 0.04, 0.3), strap, -0.13, 0.1, -0.01);
-  g.visible = false; return g;
-}
-function buildJetpack() {
+  return g;
+}); }
+function buildJetpack() { return packed("jetpack", () => {
   const g = new THREE.Group(); g.userData.at = "back";
   const body = new THREE.MeshStandardMaterial({ color: 0xc8ccd2, roughness: 0.35, metalness: 0.8 }), red = new THREE.MeshStandardMaterial({ color: 0xd8282c, roughness: 0.5 });
   const noz = new THREE.MeshStandardMaterial({ color: 0x2a2d31, roughness: 0.4, metalness: 0.8, emissive: 0xff6a00, emissiveIntensity: 0.6 });
@@ -2405,20 +2412,20 @@ function buildJetpack() {
   }
   const plate = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.03), red); plate.position.set(0, -0.06, 0.04); g.add(plate);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  g.visible = false; return g;
-}
+  return g;
+}); }
 
 // Stéroïdes : les os gonflés sont réappliqués après chaque mise à jour de l'animation (qui les remettrait à zéro)
 { const up = Character.prototype.update; Character.prototype.update = function (dt, speed) { const r = up.call(this, dt, speed); if (this.roidOn) this.applyRoid(); return r; }; }
 
 /** Planche de skate (plateau à relevés, grip noir, dessous coloré, trucks, roues) : axe long vers l'avant (z). */
 const SKATE_MATS = {};
-function buildSkate() {
+function buildSkate() { return packed("skate", () => {
   const M = SKATE_MATS; M.grip ||= new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.95 }); M.deck ||= new THREE.MeshStandardMaterial({ color: 0xd8562a, roughness: 0.6 });
   M.truck ||= new THREE.MeshStandardMaterial({ color: 0xb8bcc2, metalness: 0.85, roughness: 0.3 }); M.wheel ||= new THREE.MeshStandardMaterial({ color: 0xf2ecd8, roughness: 0.5 });
   const g = new THREE.Group(), add = (geo, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.x = rx; o.castShadow = true; g.add(o); return o; };
   add(new THREE.BoxGeometry(0.21, 0.012, 0.56), M.grip, 0, 0.121, 0); add(new THREE.BoxGeometry(0.21, 0.02, 0.56), M.deck, 0, 0.105, 0);
   for (const s of [-1, 1]) { add(new THREE.BoxGeometry(0.21, 0.02, 0.15), M.deck, 0, 0.125, s * 0.34, -s * 0.38); add(new THREE.BoxGeometry(0.21, 0.01, 0.15), M.grip, 0, 0.138, s * 0.34, -s * 0.38); } // relevés
   for (const z of [-0.2, 0.2]) { add(new THREE.BoxGeometry(0.16, 0.04, 0.05), M.truck, 0, 0.07, z); for (const x of [-0.085, 0.085]) { const w = add(new THREE.CylinderGeometry(0.03, 0.03, 0.035, 12), M.wheel, x, 0.032, z); w.rotation.z = Math.PI / 2; } }
-  g.visible = false; return g;
-}
+  return g;
+}); }

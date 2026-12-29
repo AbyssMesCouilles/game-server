@@ -10,6 +10,7 @@ import * as THREE from "three";
 import wire from "../../shared/wire.js";
 import { Character, EMOTES, ACTS, WALK_ACTS } from "./character.js";
 import { syncBatches } from "./spriteBatch.js";
+import { CrowdParts } from "./crowd.js";
 import { warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
 import { buildAmbient, makeFire } from "./ambient.js";
@@ -380,6 +381,7 @@ export class PlaygroundGame {
     room.onMessage("unlock", list => this.onUnlock?.(list));
     room.onMessage("prog", p => this.onProg?.(p));
     // ---- passants (ville) ----
+    this.crowd = new CrowdParts(this); // chapeaux, sacs… de tous les personnages en un seul dessin
     this.npcs = new Map();
     if(this.world.map.bar && room.state.mode==="playground"){
       const b=this.bartender=new Character("louis");
@@ -2245,7 +2247,13 @@ export class PlaygroundGame {
     m.same = !!same; this.lastSent = m; this.room.send("state", this.room.state.wire === 1 ? wire.state(m) : [m.ts, m.x, m.y, m.z, m.ry, m.pitch, m.anim, m.lean]); // tableau : ~2× plus léger que l'objet
   }
 
-  render() { this.sunFlare?.update(this.dtAvg || 0.016, this.camera); this.horde?.prepareRender(); this.heist?.prepareRender(); syncBatches(this.scene); if (this.heist?.plan.actif) this.renderer.render(this.scene, this.camera); else postfx.draw(this.renderer, this.scene, this.camera);
+  batchCrowd() {
+    const c = this.crowd; if (!c?.enabled) return; c.begin();
+    for (const o of this.npcs.values()) c.add(o.char);
+    for (const r of this.remotes.values()) c.add(r.char);
+    c.end();
+  }
+  render() { this.sunFlare?.update(this.dtAvg || 0.016, this.camera); this.batchCrowd(); this.horde?.prepareRender(); this.heist?.prepareRender(); syncBatches(this.scene); if (this.heist?.plan.actif) this.renderer.render(this.scene, this.camera); else postfx.draw(this.renderer, this.scene, this.camera);
     // Même matrice que la scène rendue, y compris après le recul et les secousses.
     this.horde?.projectHud(); this.heist?.projectHud();
     if(this.warmSteps===4 && this.tagLayer.numbers){
@@ -2266,7 +2274,7 @@ export class PlaygroundGame {
     audio.cutScene(); this.follow?.clear(); // plus aucun son de la partie au salon (hélicoptère, sirène, alarmes, échos… et ceux qui étaient programmés)
     clearTimeout(this.bannerT); clearTimeout(this.endT); clearTimeout(this.annT); clearTimeout(this.inspHide); document.getElementById("inspectCard")?.classList.add("hidden"); document.body.classList.remove("inspecting"); clearInterval(this.endTick); clearTimeout(this.endRef); document.body.classList.remove("caster"); document.getElementById("casterHud")?.classList.add("hidden"); audio.setSpace(0); document.getElementById("announce")?.classList.remove("show"); this.dom.banner.classList.add("hidden");
     this.street.dispose();
-    this.heist?.dispose(); this.heist = null; this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null; this.forks?.dispose(); this.forks = null;
+    this.crowd?.dispose(); this.heist?.dispose(); this.heist = null; this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null; this.forks?.dispose(); this.forks = null;
     this.bartender?.dispose(); this.shops?.dispose(); this.shops = null;
     this.world.power?.reset(); // plus de zone sombre au salon
     this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; this.chat?.dispose(); this.chat = null;

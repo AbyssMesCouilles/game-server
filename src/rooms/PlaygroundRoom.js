@@ -30,6 +30,7 @@ class Item extends Schema {
 }
 defineTypes(Item, { k: "string", r: "uint8", a: "uint16", n: "uint8" });
 
+const GARDES = ["kills", "deaths", "dmgDealt", "dmgTaken", "bestStreak", "headshots", "shots", "hits", "healsUsed", "gg", "scrap", "score", "zk"]; // scores rendus au joueur qui revient dans la même partie
 class PlayerState extends Schema {
   constructor() {
     super();
@@ -342,7 +343,7 @@ class PlaygroundRoom extends Room {
     // chariot élévateur : monter (place libre, à portée), conduire (positions validées), descendre
     this.onMessage("fkEnter", (client, id) => {
       const p = this.state.players.get(client.sessionId), V = this.state.vehicles.get(String(id));
-      if (!p || p.dead || p.spec || !V || V.driver || [...this.state.vehicles.values()].some(o => o.driver === client.sessionId)) return;
+      if (!p || p.dead || p.spec || p.down || p.stunned || !V || V.driver || [...this.state.vehicles.values()].some(o => o.driver === client.sessionId)) return;
       const s = FK.seat(V); if (Math.hypot(p.x - s.x, p.z - s.z) > 3 || Math.abs(p.y) > 2) return;
       V.driver = client.sessionId; V.t = Date.now(); p.skate = false;
     });
@@ -2320,7 +2321,7 @@ class PlaygroundRoom extends Room {
 
   onJoin(client, options, acc) {
     for (const [sid, p] of this.state.players) {
-      if (p.id === acc.id) { this.clientOf(sid)?.leave(4001); this.state.players.delete(sid); }
+      if (p.id === acc.id) { this.garder(sid); this.clientOf(sid)?.leave(4001); this.state.players.delete(sid); this.retours?.get(sid)?.reject(false); }
     }
     progression.ensure(acc);
     this.accs.set(client.sessionId, acc);
@@ -2338,24 +2339,49 @@ class PlaygroundRoom extends Room {
       if (live && t !== undefined && !this.specIds.has(acc.id)) { p.bench = true; client.send("notice", { text: "Manche en cours : tu entres à la suivante", color: "#9fd0ff" }); } // revenu en cours de match
     }
     const s = this.chooseSpawn(client.sessionId); p.x = s[0]; p.y = s[1]; p.z = s[2];
+    const garde = p.spec ? null : this.partis?.get(acc.id); this.partis?.delete(acc.id);
+    if (this.horde && garde?.perks) this.horde.perks.set(client.sessionId, garde.perks);
     if (this.horde) { this.horde.onJoin(client, acc, p); if (this.specIds?.has(acc.id)) { p.spec = true; p.dead = true; } }
     if (this.heist && !p.spec) this.heist.onJoin(client, acc, p);
     this.applyMaxHp(client.sessionId, true);
+    if (garde && !p.spec) this.rendre(client.sessionId, p, garde);
     this.giveStartKit(p, client.sessionId);
+    if (garde && !p.spec) this.rendreSac(client.sessionId, p, garde);
     if (this.state.mode !== "playground" && !this.horde && !this.ffa && !this.heist) this.maybeStartMatch();
     client.send("spawn", { x: p.x, y: p.y, z: p.z });
     client.send("props", { destroyed: [...this.props].filter(([, pr]) => !pr.alive).map(([id]) => id) });
     this.notifyNews(client, progression.record(acc, "game", { map: this.M.id }));
   }
 
+  /** Ce qu'un joueur retrouve s'il revient dans la même partie : page rechargée, coupure trop longue, autre onglet. */
+  garder(sid) {
+    const p = this.state.players.get(sid); if (!p || p.spec || this.heist) return;
+    const g = { dead: p.dead, hp: p.hp, sh: p.sh, sl: p.sl, inv: [...p.inv].map(i => ({ k: i.k, r: i.r, a: i.a, n: i.n })), perks: this.horde?.perks.get(sid), billets: this.shops?.j.get(sid) };
+    for (const k of GARDES) g[k] = p[k];
+    (this.partis ||= new Map()).set(p.id, g);
+  }
+  rendre(sid, p, g) {
+    for (const k of GARDES) p[k] = g[k];
+    if (this.shops && g.billets) this.shops.j.set(sid, Object.assign(g.billets, { att: null, jeu: null, quiz: null }));
+  }
+  /** En Décharge, le sac et l'état reviennent aussi : recharger la page ne ranime pas et ne vide pas les poches. */
+  rendreSac(sid, p, g) {
+    if (!this.horde) return;
+    g.inv.forEach((i, n) => { if (i.k) this.setSlot(p, n, i.k, i.r, i.a, i.n || 1, sid); else if (p.inv[n].k) this.clearSlot(p, n); });
+    p.sl = g.sl; this.refreshWeapon(sid);
+    if (g.dead) { p.dead = true; p.hp = 0; } else { p.hp = Math.max(1, Math.min(p.mhp, g.hp)); p.sh = g.sh; }
+  }
+
   async onLeave(client, consented) {
-    street.drop(this, client.sessionId);
+    street.drop(this, client.sessionId); this.releaseVehicle(client.sessionId);
     this.bursts.delete(client.sessionId);
-    if (!consented) {
-      this.heist?.onDrop(client.sessionId);
-      try { await this.allowReconnection(client, 20); return; } catch {}
-    }
     const sid = client.sessionId;
+    // remplacé par un autre onglet : sa place est déjà prise, on ne la réserve pas
+    if (!consented && this.state.players.has(sid)) {
+      this.heist?.onDrop(sid);
+      try { const attente = this.allowReconnection(client, 20); (this.retours ||= new Map()).set(sid, attente); await attente; this.retours.delete(sid); return; } catch { this.retours?.delete(sid); }
+    }
+    this.garder(sid);
     this.heist?.onLeave(sid);
     this.umb.delete(sid); this.bubbles.delete(sid); this.bubbleSafe.delete(sid);
     this.state.players.delete(sid);

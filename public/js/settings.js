@@ -143,11 +143,16 @@ export function onSettingsChange(fn) { listeners.add(fn); }
 
 // ---- Libellé lisible d'une touche (respecte la disposition du clavier si possible) ----
 let layoutMap = null;
+/** Touches de départ pour ce clavier : en AZERTY, la touche « M » n'est pas au même endroit qu'en QWERTY. */
+export function defaultBinds(map = layoutMap) {
+  const binds = { ...DEFAULT_BINDS };
+  if (map && map.get("KeyM") !== "m") for (const [code, ch] of map) if (ch === "m") { binds.scoreboard = code; break; }
+  return binds;
+}
 navigator.keyboard?.getLayoutMap?.().then(m => {
   layoutMap = m;
-  // clavier AZERTY : la touche "M" n'est pas au même endroit qu'en QWERTY
   if ((settings.layoutFix || !localStorage.getItem(KEY)) && settings.binds.scoreboard === "KeyM" && m.get("KeyM") !== "m") {
-    for (const [code, ch] of m) if (ch === "m") { settings.binds.scoreboard = code; break; }
+    settings.binds.scoreboard = defaultBinds(m).scoreboard;
     settings.layoutFix = false; saveSettings("binds");
   }
 }).catch(() => {});

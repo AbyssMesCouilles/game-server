@@ -30,6 +30,7 @@ class SocialRoom extends Room {
       if (target.id === me.id) return client.send("toast", { type: "error", text: "Tu ne peux pas t'ajouter toi-même." });
       if (me.friends.has(target.id)) return client.send("toast", { type: "info", text: `${target.name} est déjà ton ami.` });
       if (me.incoming.has(target.id)) return this.acceptFriend(me, target);
+      if (me.outgoing.has(target.id) && target.incoming.has(me.id)) return client.send("toast", { type: "info", text: `Demande déjà envoyée à ${target.name}.` }); // sans le prévenir à chaque clic
       me.outgoing.add(target.id); target.incoming.add(me.id); if (me.unfriended) delete me.unfriended[target.id]; if (target.unfriended) delete target.unfriended[me.id]; accounts.save(me, true); accounts.save(target, true);
       client.send("toast", { type: "ok", text: `Demande envoyée à ${target.name}` });
       this.notify(target.id, { type: "info", text: `${me.name} veut t'ajouter en ami.` });
@@ -98,7 +99,7 @@ class SocialRoom extends Room {
     });
     // Préférence privée, indépendante des déblocages et de l'équipement.
     this.onMessage("locker:favorite", (client, key) => {
-      if (typeof key !== "string" || !/^(?:skins|bags|coats|emotes|loadings|profile:[bt]):[\w-]{1,64}$/.test(key)) return;
+      if (typeof key !== "string" || !/^(?:skins|bags|coats|emotes|loadings|killfx|trails|poses|profile:[bt]):[\w-]{1,64}$/.test(key)) return;
       const me = client.userData.acc;
       const favorites = new Set(me.favorites || []);
       if (!favorites.delete(key)) {
@@ -221,7 +222,7 @@ class SocialRoom extends Room {
     this.onMessage("bag:select", (client, bag) => {
       const me = client.userData.acc; progression.ensure(me);
       if (typeof bag !== "string" || !me.unlocked.bags.includes(bag)) return client.send("toast", { type: "error", text: "Ce sac n'est pas débloqué." });
-      me.bag = bag; accounts.save(me); this.sendMe(client, me); this.pushParty(this.parties.get(this.online.get(me.id)?.partyId));
+      me.bag = bag; accounts.save(me); this.sendMe(client, me); this.pushParty(this.parties.get(this.online.get(me.id)?.partyId)); this.pushToFriendsOf(me);
     });
     // ---- Arbre de compétences ----
     this.onMessage("skill:up", (client, id) => {
@@ -245,7 +246,7 @@ class SocialRoom extends Room {
     this.onMessage("pose:select", (client, id) => {
       const me = client.userData.acc; progression.ensure(me);
       if (typeof id !== "string" || (id !== "none" && !me.unlocked.poses?.includes(id))) return client.send("toast", { type: "error", text: "Cette pose n'est pas débloquée." });
-      me.pose = id; accounts.save(me); this.sendMe(client, me); this.pushParty(this.parties.get(this.online.get(me.id)?.partyId));
+      me.pose = id; accounts.save(me); this.sendMe(client, me); this.pushParty(this.parties.get(this.online.get(me.id)?.partyId)); this.pushToFriendsOf(me);
     });
     this.onMessage("loading:select", (client, id) => {
       const me = client.userData.acc; progression.ensure(me);
@@ -255,7 +256,7 @@ class SocialRoom extends Room {
     this.onMessage("skin:select", (client, skin) => {
       const me = client.userData.acc;
       if (!accounts.selectSkin(me, skin)) return client.send("toast", { type: "error", text: "Ce skin n'est pas débloqué." });
-      this.sendMe(client, me); this.pushParty(this.parties.get(this.online.get(me.id)?.partyId));
+      this.sendMe(client, me); this.pushParty(this.parties.get(this.online.get(me.id)?.partyId)); this.pushToFriendsOf(me); // les amis hors du groupe voient aussi ton perso au salon
     });
 
     // ---------- Présence ----------
@@ -484,21 +485,29 @@ class SocialRoom extends Room {
 
   onJoin(client, _options, acc) {
     const prev = this.online.get(acc.id);
-    if (prev) { prev.client.leave(4001); this.leaveParty(acc.id); }
+    if (prev) { this.retiens(acc.id); prev.client.leave(4001); this.leaveParty(acc.id); }
+    const c = this.coupures?.get(acc.id), salon = c && Date.now() - c.t < 60000 && this.parties.get(c.id); this.coupures?.delete(acc.id);
     client.userData = { acc };
     this.online.set(acc.id, { client, status: "lobby", roomId: null, partyId: null });
     const linked = accounts.relink(acc);
     this.sendMe(client, acc);
     this.clock.setTimeout(() => { if (this.online.get(acc.id)?.client === client) this.deliverGifts(client, acc); }, 2500); // après l'écran d'accueil
-    this.createParty(acc.id);
+    if (salon) { if (c.chef && !salon.vote) salon.leader = acc.id; this.joinParty(acc, salon, true); } else this.createParty(acc.id);
     this.pushFriends(acc.id);
     this.pushToFriendsOf(acc); for (const a of linked) if (a !== acc && !acc.friends.has(a.id)) this.pushFriends(a.id);
   }
 
-  onLeave(client) {
+  /** Coupure ou page rechargée : son salon (et son rôle de chef) l'attend une minute. */
+  retiens(accId) {
+    const party = this.parties.get(this.online.get(accId)?.partyId); if (!party || party.members.size < 2) return;
+    (this.coupures ||= new Map()).set(accId, { id: party.id, chef: party.leader === accId, t: Date.now() });
+  }
+
+  onLeave(client, consented) {
     const acc = client.userData?.acc;
     if (acc && this.online.get(acc.id)?.client === client) {
       acc.seen = Date.now(); accounts.save(acc, true);
+      if (!consented) this.retiens(acc.id);
       this.leaveParty(acc.id);
       this.online.delete(acc.id);
       this.pushToFriendsOf(acc);
@@ -514,13 +523,13 @@ class SocialRoom extends Room {
     return party;
   }
 
-  joinParty(acc, party) {
+  joinParty(acc, party, retour = false) {
     const o = this.online.get(acc.id); if (!o || o.partyId === party.id) return;
     this.leaveParty(acc.id);
     party.members.add(acc.id); party.invited.delete(acc.id); o.partyId = party.id;
     const room = party.roomId && registry.rooms.get(party.roomId);
-    if (room) { room.allow(acc.id); if (o.roomId !== party.roomId) o.client.send("party:goto", { roomId: party.roomId, by: accounts.byId.get(party.leader)?.name }); }
-    for (const m of party.members) if (m !== acc.id) this.notify(m, { type: "ok", text: `${acc.name} a rejoint le salon.` });
+    if (room) { room.allow(acc.id); if (!retour && o.roomId !== party.roomId) o.client.send("party:goto", { roomId: party.roomId, by: accounts.byId.get(party.leader)?.name }); }
+    for (const m of party.members) if (m !== acc.id) this.notify(m, { type: "ok", text: `${acc.name} ${retour ? "est revenu dans" : "a rejoint"} le salon.` });
     this.pushParty(party); this.pushToFriendsOf(acc);
   }
 
