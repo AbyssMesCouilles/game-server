@@ -1,5 +1,5 @@
 {
-  "version": "S1.0.2",
+  "version": "S1.0.3",
   "title": "Saison 1 · Ciel de sucre",
   "date": "29 décembre 2026",
   "sections": [
@@ -9,6 +9,7 @@
       "intro": "Yumi prend la pose au palier 38. Glutmother t’attend au palier 100 et son style Éclipse au niveau 120.",
       "items": [
         "Parcours le passe par groupes de dix ou utilise les flèches du clavier. Après un sac, ton personnage se retourne quand tu changes de récompense.",
+        "Dans le casier, clique sur Saison pour afficher les nouveautés en premier. Clique à nouveau pour commencer par les saisons plus anciennes.",
         "Les fiches du casier, de la boutique et du passe indiquent la saison et l’ensemble d’origine des objets.",
         "Candy Crash! ouvre le bal au salon. Clique sur le disque pour couper la musique ou change de titre pour retrouver Original.",
         "Les anciennes cartes ont retrouvé leurs icônes dans le salon."

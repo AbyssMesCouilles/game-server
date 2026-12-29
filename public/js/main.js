@@ -2021,9 +2021,18 @@ function renderLocker() {
   const favorites = new Set(net.me?.favorites || []);
   const isFavorite = x => favorites.has(lockCat + ":" + x.id);
   const own = items.filter(x => x.owned), lock = items.filter(x => !x.owned);
-  const byFavorite = (a, b) => Number(isFavorite(b)) - Number(isFavorite(a));
-  own.sort((a, b) => sortOwned === "fav" ? byFavorite(a, b) || b.at - a.at : sortOwned === "recent" ? b.at - a.at : sortOwned === "old" ? a.at - b.at : b.rank - a.rank);
-  lock.sort((a, b) => sortLocked === "fav" ? byFavorite(a, b) || b.p - a.p : sortLocked === "near" ? b.p - a.p : sortLocked === "far" ? a.p - b.p : b.rank - a.rank);
+  const sortGroup = (list, order, priority) => {
+    if (order === "season" || order === "seasonAsc") {
+      const direction = order === "season" ? -1 : 1;
+      for (const item of list) item.season = originOf(lockCat, item.id).season;
+      list.sort((a,b) => direction * (a.season - b.season) || priority(a,b));
+    } else if (order === "fav") list.sort((a,b) => Number(isFavorite(b)) - Number(isFavorite(a)) || priority(a,b));
+    else if (order === "rar") list.sort((a,b) => b.rank - a.rank);
+    else if (order === "old" || order === "far") list.sort((a,b) => priority(b,a));
+    else list.sort(priority);
+  };
+  sortGroup(own, sortOwned, (a,b) => b.at - a.at);
+  sortGroup(lock, sortLocked, (a,b) => b.p - a.p);
   $("lcTitle").textContent = Object.fromEntries(LOCK_CATS.map(c => [c[0], c[1]]))[lockCat]; $("lcCount").textContent = q ? `${items.length} résultat${items.length > 1 ? "s" : ""} sur ${all.length}` : `${own.length} / ${all.length} débloqués`;
   show("lcWeapons", lockCat === "coats"); if (lockCat === "coats") $("lcWeapons").innerHTML = WCATS.map(([k, n]) => `<button data-wc="${k}" class="${lockWcat === k ? "on" : ""}">${n}${coatMap()[k] && coatMap()[k] !== "none" ? " •" : ""}</button>`).join("");
   const card = x => {
@@ -2034,7 +2043,12 @@ function renderLocker() {
       <button class="lc-star" data-favorite="${x.id}" aria-pressed="${active}" title="${label}" aria-label="${label}">${active ? "★" : "☆"}</button>
     </div>`;
   };
-  const seg = (name, cur, opts) => `<div class="seg small lc-sort" data-sort="${name}">${opts.map(([k, n]) => `<button data-v="${k}" class="${cur === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
+  const seg = (name, cur, opts) => {
+    const asc = cur === "seasonAsc", season = asc || cur === "season";
+    const hint = season ? (asc ? "Saisons anciennes en premier" : "Saisons récentes en premier") + " · Cliquer pour inverser" : "Trier par saison d’origine";
+    return `<div class="seg small lc-sort" data-sort="${name}">${opts.map(([k,n]) => `<button data-v="${k}" class="${cur === k ? "on" : ""}">${n}</button>`).join("")}
+      <button data-v="season" class="${season ? "on" : ""}" aria-pressed="${season}" title="${hint}" aria-label="${hint}">Saison${season ? (asc ? " ↑" : " ↓") : ""}</button></div>`;
+  };
   const focused = $("lcList").querySelector("[data-favorite]:focus")?.dataset.favorite;
   $("lcList").innerHTML = !items.length ? `<div class="lc-empty"><div>🔎</div>Aucun résultat pour « ${pesc(lockQuery[lockCat])} »<button class="btn small ghost" data-clear="1">Effacer la recherche</button></div>`
     : `<div class="lc-sec">OBTENUS · ${own.length} ${seg("owned", sortOwned, [["recent", "Récent"], ["old", "Ancien"], ["rar", "Rareté"], ["fav", "★ Favoris"]])}</div><div class="lc-grid">${own.length ? own.map(card).join("") : `<div class="muted lc-none">${q ? "Rien d'obtenu qui corresponde." : "Rien pour l'instant."}</div>`}</div>
@@ -2092,7 +2106,16 @@ $("lcList").addEventListener("click", e => {
     audio.play("click");
     return;
   }
-  const so = e.target.closest("[data-sort] [data-v]"); if (so) { const k = so.parentElement.dataset.sort; if (k === "owned") sortOwned = so.dataset.v; else sortLocked = so.dataset.v; audio.play("click"); renderLocker(); return; }
+  const so = e.target.closest("[data-sort] [data-v]");
+  if (so) {
+    const group = so.parentElement.dataset.sort, key = so.dataset.v;
+    const current = group === "owned" ? sortOwned : sortLocked;
+    const next = key === "season" && current === "season" ? "seasonAsc" : key;
+    if (group === "owned") sortOwned = next; else sortLocked = next;
+    audio.play("click"); renderLocker();
+    $("lcList").querySelector(`[data-sort="${group}"] [data-v="${key}"]`)?.focus({ preventScroll: true });
+    return;
+  }
   const b = e.target.closest("[data-li]"); if (!b) return; lockSel = b.dataset.li; audio.play("click"); lockerPreview(lockSel);
   $("lcList").querySelector(".lc-card.sel")?.classList.remove("sel");
   b.classList.add("sel");
