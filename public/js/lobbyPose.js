@@ -1,6 +1,13 @@
 import {Vector3} from "three";
 
 export const LOBBY_IDLES=[
+  {id:"s1_peace",name:"Double V",season:1,pass:true},
+  {id:"s1_papatte",name:"Petite patte",season:1,pass:true},
+  {id:"s1_casque",name:"À mon rythme",season:1,pass:true},
+  {id:"s1_reverence",name:"Révérence",season:1,pass:true},
+  {id:"s1_nuit",name:"Cinq minutes de plus",season:1,pass:true},
+  {id:"s1_nage",name:"En apesanteur",season:1,pass:true},
+  {id:"s1_clin",name:"Œil pour œil",season:1,pass:true},
   {id:"s1_salute",name:"Salut du pilote",season:1,pass:true},
   {id:"s1_breeze",name:"Dans la brise",season:1,shop:true},
   {id:"s1_daydream",name:"Tête dans les nuages",season:1,shop:true},
@@ -9,6 +16,16 @@ export const LOBBY_IDLES=[
 const known=new Set(LOBBY_IDLES.map(p=>p.id));
 export const idleId=id=>known.has(id)?id:"none";
 
+// Les coordonnées des paumes suivent la tête, donc le V et le doigt sous
+// l’œil restent en place pendant la respiration et les regards de côté.
+const peaceHands={
+  R:{at:"head",p:[-.216,.059,.188],f:[-.24,1,.06],n:[.07,0,1],k:1,curl:"vee"},
+  L:{at:"head",p:[.216,.059,.188],f:[.24,1,.06],n:[-.07,0,1],k:1,curl:"vee"}
+};
+const winkHands={
+  R:{at:"head",p:[-.05,-.039,.172],f:[.24,1,-.18],n:[.13,.02,-1],k:1,curl:"point"},
+  L:{p:[.184,1.15,.088],f:[-.33,-.79,.39],n:[-1,.05,.04],k:1,curl:"hold"}
+};
 const newPose=()=>({
   arms:{L:[new Vector3(),new Vector3()],R:[new Vector3(),new Vector3()]},
   feet:{L:[.179,.127,.069],R:[-.169,.127,-.085]},flat:.16,
@@ -28,7 +45,50 @@ export function lobbyPose(ch,dt) {
   l[0].set(.24,-1,-.03);l[1].set(.05,-1,.22+.05*air);
   r[0].set(-.21,-1,-.04);r[1].set(-.08,-1,.28-.051*air);
   const key=ch.lobbyIdle==="none"||!ch.lobbyIdle ? ch.lobbyBase : ch.lobbyIdle;
+  p.hands=p.expression=null; p.kick=false;
+  f.R[1]=f.L[1]=.127;
   switch(key){
+    case "s1_yumi":
+    case "s1_peace":{
+      const bounce=.5+.5*Math.sin(t*2.65);
+      p.expression="kawaii";p.hands=peaceHands;p.kick=true;
+      stance=.124;lean=.056;tilt=-.045+.025*air;turn=-.19+.07*sway;
+      pitch=.084+.07*bounce;yaw=-.19+.046*air;
+      f.L[1]=.49+.055*bounce;
+      l[0].set(.85,-.57,.36);r[0].set(-.85,-.57,.36);
+      l[1].set(-.5,.99,.36);r[1].set(.5,.99,.36);
+      break;
+    }
+    case "s1_glutmother":case "s1_glutmother_eclipse":
+    case "s1_clin":
+      p.expression="glut";p.hands=winkHands;
+      pitch=-.032+.025*air;yaw=-.119+.031*sway;turn=-.125;tilt=-.088+.016*air;
+      stance=.183;lean=.04;
+      r[0].set(-.39,-.85,.5);r[1].set(.24,.95,-.06);
+      l[0].set(.95,-.61,.14);l[1].set(-.74,-.65,.29);break;
+    case "s1_tapioca":case "s1_papatte":
+      p.expression="happy";pitch+=.084*air;yaw+=.19*sway;
+      l[0].set(.34,-.84,.32);l[1].set(-.56,.55+.22*glint,.81);
+      r[0].set(-.36,-.82,.34);r[1].set(.49,.52-.22*glint,.81);stance=.134;break;
+    case "s1_neko":case "s1_casque":
+      p.expression="cool";pitch+=.11*Math.sin(6*t);turn+=.14*glint;
+      r[0].set(-.92,-.18,.46);r[1].set(.85,.87,-.42);
+      l[0].set(.39,-.8,-.1);l[1].set(-.65,-.54,.16);break;
+    case "s1_sakura":case "s1_reverence":{
+      const bow=gesture(t,6.4,.35,.62,.86);p.expression=bow>.63?"calm":"happy";
+      l[0].set(.23,-.97,.34);l[1].set(-.85,.03-.4*bow,.3);
+      r[0].set(-.23,-.97,.34);r[1].set(.85,.07-.31*bow,.33);
+      tilt-=.45*bow;pitch-=.29*bow;stance=.091;lean=.023;break;
+    }
+    case "s1_nobi":case "s1_nuit":
+      p.expression="calm";yaw+=.13*air;pitch+=.06*sway;
+      l[0].set(.31,-.71,.63);l[1].set(-.51,.95,-.24);
+      r[0].set(.13,-.7,.51);r[1].set(.88,.45,-.03);stance=.126;break;
+    case "s1_perline":case "s1_nage":
+      p.expression="joy";turn+=.27*sway;pitch+=.092*glint;
+      l[0].set(.96,.24+.22*air,.18);l[1].set(.63,.58+.34*sway,.28);
+      r[0].set(-.95,-.31-.21*air,.22);r[1].set(-.93,.16+.21*glint,.39);
+      f.R[1]=.21+.047*sway;break;
     case "s1_salute":{
       const k=.74+.26*gesture(t+.8,5.9,.5,2,.32);
       r[0].set(-.89,.05+.19*k,.57);r[1].set(.69,.38+.35*k,-.11);
@@ -97,6 +157,7 @@ export function lobbyPose(ch,dt) {
   }
   l[0].normalize();l[1].normalize();r[0].normalize();r[1].normalize();
   f.L[0]=stance;f.R[0]=-stance;f.L[2]=lean;f.R[2]=-lean;
+  if(p.kick){f.L[2]=-.421;f.L[0]=.224;f.R[0]=-.08;}
   p.spine[0]=tilt;p.spine[1]=turn;p.head[0]=pitch;p.head[1]=yaw;
   return p;
 }

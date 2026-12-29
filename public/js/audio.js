@@ -1049,21 +1049,44 @@ class AudioEngine {
     }
   }
 
-  // ---------- Musique du lobby (synthwave calme, générée) ----------
+  // Un lecteur de salon en streaming, même après de nombreux changements de piste.
   startMusic() {
-    this.stopLaunch(); // la musique de lancement s'efface, celle du salon prend le relais
+    this.stopLaunch();
     if (!this.ctx || this.musicOn) return;
     this.musicOn = true;
-    const t = this.ctx.currentTime;
-    this.musicBus.gain.cancelScheduledValues(t); this.musicBus.gain.setTargetAtTime(settings.lobbyMusic === false ? 0 : 1, t, 0.8);
-    // musique du lobby : le morceau "Prototype Ost1" (fichier), en boucle
+    this.setLobbyMusic(settings.lobbyMusic !== false);
+  }
+  playLobbyTrack(choice = settings.lobbyTrack) {
+    if (!this.ctx || !this.musicOn || settings.lobbyMusic === false) return;
+    const track = choice === "original" ? "original" : "candy";
     if (!this.lobbyEl) {
-      this.lobbyEl = new Audio("audio/lobby.ogg"); this.lobbyEl.loop = true; this.lobbyEl.crossOrigin = "anonymous";
-      try { this.ctx.createMediaElementSource(this.lobbyEl).connect(this.musicBus); } catch { this.lobbyEl = null; }
-      if (this.lobbyEl) { this.lobbyEl.addEventListener("error", () => { this.lobbyFailed = true; this.startProcedural(); }, { once: true }); }
+      const el = new Audio();
+      el.loop = true;
+      el.crossOrigin = "anonymous";
+      try { this.ctx.createMediaElementSource(el).connect(this.musicBus); }
+      catch { this.startProcedural(); return; }
+      this.lobbyEl = el;
+      el.addEventListener("error", () => {
+        if (!el.error || !this.musicOn || settings.lobbyMusic === false) return;
+        if (this.lobbyTrack !== "original") this.playLobbyTrack("original");
+        else this.startProcedural();
+      });
+      for (const event of ["playing", "pause", "waiting", "error"]) el.addEventListener(event, () => {
+        this.onLobbyPlayback?.(this.lobbyTrack, !el.paused && el.readyState >= 3);
+      });
     }
-    if (this.lobbyEl && !this.lobbyFailed) { if (this.lobbyEl.paused) this.lobbyEl.play().catch(() => {}); return; }
-    this.startProcedural();
+    const el = this.lobbyEl;
+    if (this.lobbyTrack !== track || el.error) {
+      this.stopProcedural();
+      this.lobbyTrack = track;
+      el.src = track === "original" ? "audio/lobby.ogg" : "audio/candy-crash.ogg";
+    }
+    if (el.paused) el.play().catch(() => {});
+  }
+  stopProcedural() {
+    if (!this.timer) return;
+    clearInterval(this.timer); this.timer = null;
+    this.musicDry?.disconnect(); this.delay?.disconnect();
   }
   /** Musique générée (secours si le fichier ne se charge pas). */
   startProcedural() {
@@ -1080,12 +1103,15 @@ class AudioEngine {
     this.musicOn = false;
     const t = this.ctx.currentTime;
     this.musicBus.gain.cancelScheduledValues(t); this.musicBus.gain.setTargetAtTime(0, t, 0.6);
-    setTimeout(() => { if (!this.musicOn) { clearInterval(this.timer); this.timer = null; this.lobbyEl?.pause(); } }, 4000);
+    setTimeout(() => { if (!this.musicOn) { this.stopProcedural(); this.lobbyEl?.pause(); } }, 4000);
   }
   /** Bouton du lobby : couper / remettre la musique. */
   setLobbyMusic(on) {
     if (!this.ctx) return;
-    this.musicBus.gain.cancelScheduledValues(this.ctx.currentTime); this.musicBus.gain.setTargetAtTime(on && this.musicOn ? 1 : 0, this.ctx.currentTime, 0.3);
+    this.musicBus.gain.cancelScheduledValues(this.ctx.currentTime);
+    this.musicBus.gain.setTargetAtTime(on && this.musicOn ? 1 : 0, this.ctx.currentTime, .07);
+    if (on) this.playLobbyTrack();
+    else { this.lobbyEl?.pause(); this.stopProcedural(); }
   }
   schedule() {
     const spb = 60 / this.bpm / 4; // double-croche

@@ -970,6 +970,7 @@ const acP = new THREE.Vector3(), acN = new THREE.Vector3(), acU = new THREE.Vect
   acQ = new THREE.Quaternion(), acQh = new THREE.Quaternion(), acQr = new THREE.Quaternion(), acM = new THREE.Matrix4(), flashRed = new THREE.Color(1, 0.08, 0.05);
 // courbure des doigts (radians par phalange) : prise de poignée, garde-main, manche, main en coupe
 const CURL = {
+  point:  { Index: [0, 0, 0], Middle: [1.28, 1.44, .84], Ring: [1.3, 1.48, .85], Pinky: [1.29, 1.44], Thumb: [.45, .76, .42] },
   grip:   { Index: [0.35, 0.5, 0.3], Middle: [1.25, 1.3, 0.7], Ring: [1.3, 1.3, 0.7], Pinky: [1.3, 1.2], Thumb: [0.45, 0.45, 0.25] },
   fore:   { Index: [0.95, 1.0, 0.5], Middle: [1.05, 1.1, 0.6], Ring: [1.05, 1.1, 0.6], Pinky: [1.0, 1.0], Thumb: [0.35, 0.3, 0.2] },
   handle: { Index: [1.3, 1.3, 0.8], Middle: [1.35, 1.35, 0.8], Ring: [1.35, 1.35, 0.8], Pinky: [1.35, 1.3], Thumb: [0.6, 0.45, 0.3] },
@@ -1164,15 +1165,15 @@ export class Character {
   }
   /** Visage (skins qui en ont un) : expression de l'emote en cours ou du soin, clignements. Hors emote en partie, rien
    *  n'est calculé (visage neutre, aucun coût) ; au salon (perso.blinks), les yeux clignent naturellement. */
-  updateFace(dt) {
+  updateFace(dt, expression) {
     const F = this.model.face, o = this.overlay, heal = this.healPoseCur?.mouth || 0, t0 = F.t || 0;
     // réaction en cours (douleur, sourire en coin…), sinon l'état du corps (mort, sprint, escalade, visée)
     const mood = F.mood && t0 < F.moodUntil ? F.mood : null;
     const body = this.ragdoll ? "dead" : this.hostage ? "smirk" : mood || (this.state === "sprint" || this.state === "climb" || this.state === "ladder" ? "effort" : this.aiming ? "focus" : null);
-    const live = !!o || heal > 0 || !!body || ((this.blinks || this.faceNear) && !this.lod);
+    const live = !!o || heal > 0 || !!body || !!expression || ((this.blinks || this.faceNear) && !this.lod);
     if (!live && !F.busy) return;
     const cur = F.cur ||= newFace(), t = (F.t = t0 + dt);
-    const tgt = o ? faceTarget(o.id, o.t, o.hit || 0, DROP) : body ? EXPR[body] : live ? idleFace(F, t) : EXPR.neutral;
+    const tgt = o ? faceTarget(o.id, o.t, o.hit || 0, DROP) : body ? EXPR[body] : expression ? EXPR[expression] : live ? idleFace(F, t) : EXPR.neutral;
     const rest = easeFace(cur, tgt, Math.min(1, dt * (body === "pain" ? 24 : 12)));
     // clignement toutes les 2 à 6 s (0,14 s)
     if (live && (F.blinkAt == null || t > F.blinkAt + 0.14)) F.blinkAt = t + (F.blinkAt == null ? 1 : 2) + Math.random() * 4;
@@ -1599,7 +1600,7 @@ export class Character {
     else if (this.airW > 0.01) { p = this.state === "fall" && this.airT > 0.8 ? fallPose(this.airT) : jumpPose(this.airT); w = this.airW * 0.85; }
     else if (this.healW > 0.01) { p = this.healing ? healPose(this.healT, this.healing) : null; w = this.healW; }
     this.healPoseCur = this.healing && p && this.healW > 0.01 ? p : null;
-    if (this.model?.face) this.updateFace(dt); // expressions (skins avec visage)
+    if (this.model?.face) this.updateFace(dt, p?.expression); // expressions (skins avec visage)
     this.applyBones(p, w);
     this.updateAccessories();
     if (this.emoteFx) { if (this.overlay?.id === this.emoteFx.id) this.emoteFx.update(this.overlay.t, dt); else { this.emoteFx.dispose(); this.emoteFx = null; } } // accessoires d'emote (après la pose : collés aux mains)
@@ -1692,16 +1693,29 @@ export class Character {
         const fw = w * (pose.feetW ?? 1);
         legIK("Right", footAt(...pose.feet.R), fw);
         legIK("Left", footAt(...pose.feet.L), fw);
-        if (pose.flat) for (const [side, x] of [["Right", -pose.flat], ["Left", pose.flat]]) this.levelFoot(side, gF.set(x, 0, 1).normalize().applyQuaternion(this.root.quaternion), groundU.set(0, 1, 0), fw); // semelles à plat, pointes ouvertes
+        if (pose.flat) {
+          this.lobbyFoot("Right",gF.set(-pose.flat,0,1).normalize().applyQuaternion(this.root.quaternion),groundU.set(0,1,0),fw);
+          if (pose.kick) {
+            // La jambe est repliée vers l'arrière. Construire la base de la
+            // chaussure depuis le tibia, avec la pointe légèrement tendue.
+            b.LeftLeg.getWorldPosition(ikK); b.LeftFoot.getWorldPosition(ikT);
+            groundU.subVectors(ikK,ikT).normalize();
+            gH.set(1,0,0).applyQuaternion(this.root.quaternion);
+            gF.crossVectors(gH,groundU).normalize();
+            gH.crossVectors(groundU,gF).normalize();
+            gF.applyAxisAngle(gH,.26); groundU.applyAxisAngle(gH,.26);
+            this.lobbyFoot("Left",gF,groundU,fw);
+          } else this.lobbyFoot("Left",gF.set(pose.flat,0,1).normalize().applyQuaternion(this.root.quaternion),groundU.set(0,1,0),fw);
+        }
       }
       if (pose.head && !this.ragdoll) { twistBone(b.Neck, -pose.head[0] * 0.45, pose.head[1] * 0.5, w); twistBone(b.Head, -pose.head[0] * 0.55, pose.head[1] * 0.5, w); } // tête renversée en arrière = valeur positive
     }
-    if (pose && this.overlay && !this.ragdoll && b.RightFoot) {
+    if (pose && (this.overlay || pose === this.lobbyPose && pose.hands) && !this.ragdoll && b.RightFoot) {
       if (pose.hands) this.placeHands(pose.hands);
       if (pose.fingers) for (const s in pose.fingers) this.shapeHand(s === "R" ? "Right" : "Left", CURL[pose.fingers[s]], pose.fingersK ?? 1);
       if (pose.point) for (const s in pose.point) { const side = s === "R" ? "Right" : "Left"; rawAim(b[side + "Foot"], b[side + "ToeBase"], gF.set(...pose.point[s]).normalize().applyQuaternion(this.root.getWorldQuaternion(gQ))); } // pointe de pied allongée
-      if (!UNGROUNDED.has(this.overlay.id)) this.groundFeet();
-      if (this.emoteFx?.id === this.overlay.id) this.emoteFx.rig?.(this.overlay.t);
+      if (this.overlay && !UNGROUNDED.has(this.overlay.id)) this.groundFeet();
+      if (this.overlay && this.emoteFx?.id === this.overlay.id) this.emoteFx.rig?.(this.overlay.t);
     }
     if (this.overlay?.id === "coconus" && this.emoteFx?.brim && !this.ragdoll) {
       hRight.set(-1, 0, 0).applyQuaternion(qC); hUp.set(0, 1, 0).applyQuaternion(qC);
@@ -2085,6 +2099,13 @@ export class Character {
     list[side] ||= FINGERS_T.flatMap(n => [1, 2, 3].map(j => [n, j - 1, b[side + "Hand" + n + j], b[side + "Hand" + n + (j + 1)] || b[side + "Hand" + n + j]?.children.find(c => c.isBone)]).filter(x => x[2]));
     hF.copy(oF0); hN.copy(oN); hS.crossVectors(hF, hN).normalize(); // axe de fermeture fixe : un poing se ferme au-delà de 90°
     for (const [n, j, bone, child] of list[side]) {
+      if (curl === CURL.vee && j === 0 && (n === "Index" || n === "Middle")) {
+        const spread = (side === "Right" ? 1 : -1) * (n === "Index" ? -.29 : .24);
+        oQ1.setFromAxisAngle(hN, spread * k);
+        worldQuat(bone, oQ2).premultiply(oQ1);
+        worldQuat(bone.parent, oQ0).invert();
+        bone.quaternion.copy(oQ0.multiply(oQ2)); bone.updateMatrixWorld(true);
+      }
       const a = (curl[n][j] || 0) * k; if (!a) continue;
       if (n === "Thumb") { if (!child) continue; worldPos(bone, oA); worldPos(child, oB); oB.sub(oA).normalize(); if (curl.wrap && j) aT.copy(hS).negate(); else aT.crossVectors(oB, hN).normalize(); } else aT.copy(hS);
       oQ1.setFromAxisAngle(aT, a); worldQuat(bone, oQ2).premultiply(oQ1); worldQuat(bone.parent, oQ0).invert(); bone.quaternion.copy(oQ0.multiply(oQ2)); bone.updateMatrixWorld(true);
@@ -2122,6 +2143,18 @@ export class Character {
     if (w < 1) aE.lerp(knee.getWorldPosition(oA), (1 - w) * 0.5);
     rawAim(up, knee, oB.subVectors(aE, ikHip).normalize()); knee.getWorldPosition(ikHip); rawAim(knee, foot, oB.subVectors(aT, ikHip).normalize());
     this.levelFoot(side, F, U, w);
+  }
+  // Les chaussures de tailor.js sont montées sur +Y (pointe) et +Z
+  // (semelle). Orienter ces deux axes neutralise aussi le roulis du genou.
+  lobbyFoot(side, forward, up, weight) {
+    const foot = this.bones[side + "Foot"];
+    if (!this.model?.tailoredFeet || !foot) return this.levelFoot(side, forward, up, weight);
+    gA.crossVectors(up, forward).normalize();
+    gB.copy(up).negate();
+    gQ.setFromRotationMatrix(oM0.makeBasis(gA, forward, gB));
+    foot.parent.getWorldQuaternion(hQ2).invert();
+    foot.quaternion.slerp(gQ.premultiply(hQ2), weight);
+    foot.updateMatrixWorld(true);
   }
   /** Pied à plat : cheville → pointe selon F, sans vriller la jambe. */
   levelFoot(side, F, U, w = 1) {

@@ -1,3 +1,4 @@
+import Collections from "../../shared/collections.js";
 // Point d'entrée : rendu, enchaînement des écrans (splash → pseudo → lobby → partie), salons, menu Échap, stats.
 import * as THREE from "three";
 import { settings, onSettingsChange, saveSettings, QUALITY, gfx, gfxLevel, ultraOn, aaOf, aaRatios, advanced, postActive, keyLabel } from "./settings.js";
@@ -13,7 +14,7 @@ import { BAGS, bagIcon, SKIN_STYLES, baseSkinId, skinStyleOf, skinFullName } fro
 import { StyleLocker, ownsStyle, allStyles } from "./styles.js";
 import COATS from "../../shared/coats.json";
 import { Bench } from "./bench.js";
-import { preview as bakedImage } from "./previews.js";
+import { preview as bakedImage, previewSource } from "./previews.js";
 import { buildLobbyStage, loadMapData, prefetchMap, setLiteWorld, VARIANTS, getWorld, releaseWorld, releaseShadows, loadTextureCache, loadWorldCache, setWorldDetail } from "./world.js"; // getWorld : aussi pour précharger la carte
 // cache des images, sons, modèle et polices (service worker) : les menus se chargent depuis le disque
 if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !/[?&]nosw\b/.test(location.search)) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
@@ -462,7 +463,12 @@ async function connect(name, silent = false) {
       $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
       // quêtes et boutique : dessinées seulement si leur onglet est affiché (sinon à son ouverture) — avant, à chaque
       // mise à jour du compte, ~90 ms au démarrage (images des récompenses) pour des listes cachées
-      lobbyChar?.setSkin(previewSkin || me.skin); lobbyChar?.setBag(me.bag); if (!posePreview) lobbyChar?.setLobbyIdle(me.pose || "none"); renderSkinDetail(); if (tabShown("quests")) renderQuests(); if (tabShown("shop")) renderShop(); renderPin(); if (myNp && !npSent) setNp(myNp); if (profileView?.mine && !profileView.edit) renderProfile(); if (!$("tab-skins").classList.contains("hidden")) renderLocker(); game?.buildWheel();
+      if (!passSel && !shopSel && !(tabShown("skins") && lockCat)) {
+        if (lobbyChar?.skin !== (previewSkin || me.skin)) lobbyChar?.setSkin(previewSkin || me.skin);
+        if (lobbyChar?.bagId !== (me.bag || "none")) lobbyChar?.setBag(me.bag);
+        if (!posePreview) lobbyChar?.setLobbyIdle(me.pose || "none");
+      }
+      renderSkinDetail(); if (tabShown("quests")) renderQuests(); if (tabShown("shop")) renderShop(); renderPin(); if (myNp && !npSent) setNp(myNp); if (profileView?.mine && !profileView.edit) renderProfile(); if (!$("tab-skins").classList.contains("hidden")) renderLocker(); game?.buildWheel();
       if (me.loading && hasScene(me.loading)) loadingArt(me.loading, renderer); // prêt avant la prochaine partie
       refreshSkx(); renderEscPass(); paintBadges(); if (!$("tab-pass").classList.contains("hidden")) renderPass(); if (!$("tab-skills").classList.contains("hidden")) renderSkillsTab();
       const seen = Number(localStorage.getItem("proto.questsSeen") || 0), nq = (me.quests || []).length;
@@ -562,12 +568,38 @@ let busy = false; // écran d'attente affiché : le navigateur anime lui-même (
 function loading(text) { busy = !!text; show("loading", busy); if (text) $("loadingText").textContent = text; }
 
 // ---------- Lobby ----------
-const paintMusicBtn = () => { const on = settings.lobbyMusic !== false; $("musicBtn").classList.toggle("off", !on); $("musicBtn").title = on ? "Couper la musique du lobby" : "Remettre la musique du lobby"; };
-// curseur de volume de la musique, à côté du bouton ♫ (même réglage que Paramètres > Audio > Musique)
-$("musicVol").value = settings.volMusic;
-$("musicVol").addEventListener("input", e => { settings.volMusic = Number(e.target.value); saveSettings("volMusic"); if (settings.volMusic > 0 && settings.lobbyMusic === false) { settings.lobbyMusic = true; saveSettings("lobbyMusic"); audio.setLobbyMusic(true); paintMusicBtn(); } });
-onSettingsChange(k => { if (k === "volMusic") $("musicVol").value = settings.volMusic; });
-$("musicBtn").onclick = () => { settings.lobbyMusic = settings.lobbyMusic === false; saveSettings("lobbyMusic"); audio.setLobbyMusic(settings.lobbyMusic); paintMusicBtn(); };
+function paintMusicBtn() {
+  const on = settings.lobbyMusic !== false, audible = on && settings.volMusic > 0;
+  const track = settings.lobbyTrack === "original" ? "original" : "candy";
+  const playing = audible && audio.musicOn && audio.lobbyEl && !audio.lobbyEl.paused && audio.lobbyEl.readyState >= 3;
+  $("musicBtn").classList.toggle("off", !audible);
+  $("musicBtn").classList.toggle("playing", !!playing);
+  $("musicTrack").value = playing ? audio.lobbyTrack : track;
+  $("musicState").textContent = !audible ? "SON COUPÉ" : playing ? "EN ÉCOUTE" : "SUR LA PLATINE";
+  const toggle = $("musicToggle");
+  toggle.title = audible ? "Couper la musique du salon" : "Remettre la musique du salon";
+  toggle.setAttribute("aria-label", toggle.title);
+  toggle.setAttribute("aria-pressed", String(audible));
+  $("musicVol").value = settings.volMusic;
+}
+audio.onLobbyPlayback = paintMusicBtn;
+function enableLobbyMusic(on) {
+  settings.lobbyMusic = on;
+  if (on && !settings.volMusic) { settings.volMusic = 50; saveSettings("volMusic"); }
+  saveSettings("lobbyMusic");
+  audio.setLobbyMusic(on);
+  paintMusicBtn();
+}
+$("musicVol").addEventListener("input", e => {
+  settings.volMusic = Number(e.target.value); saveSettings("volMusic");
+  if (settings.volMusic && settings.lobbyMusic === false) enableLobbyMusic(true);
+});
+onSettingsChange(k => { if (k === "volMusic") paintMusicBtn(); });
+$("musicToggle").onclick = () => enableLobbyMusic(settings.lobbyMusic === false || !settings.volMusic);
+$("musicTrack").onchange = e => {
+  settings.lobbyTrack = e.target.value; saveSettings("lobbyTrack");
+  enableLobbyMusic(true);
+};
 let film = null, sequence = "", lastLetter = 0;
 function leaveFilm() { film?.abort(); }
 window.addEventListener("keydown", e => {
@@ -625,11 +657,13 @@ function refreshMarkup(id, html) {
   return true;
 }
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  if (document.body.dataset.tab === "pass") clearPassPreview();
+  if (document.body.dataset.tab !== t.dataset.tab) orientPreview(false);
   document.body.dataset.tab = t.dataset.tab;
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b === t));
   for (const k of ["play", "skins", "quests", "shop", "pass", "skills"]) show("tab-" + k, t.dataset.tab === k); show("partyPanel", t.dataset.tab === "play"); audio.play("click");
   if (t.dataset.tab === "skins") { lockCat = null; renderLocker(); }
-  if (t.dataset.tab === "pass") { passSel = null; renderPass(); }
+  if (t.dataset.tab === "pass") { passSel = null; renderPass.scrolled = false; renderPass(); }
   if (t.dataset.tab === "skills") { skillSel = null; renderSkillsTab(); }
   if (t.dataset.tab !== "pass" && t.dataset.tab !== "skins" && t.dataset.tab !== "shop") { lobbyChar?.setWeapon("fists"); lobbyChar?.setBag(net.me?.bag); }
   clearShowcase(); tryPose();
@@ -746,8 +780,8 @@ function renderProfileEdit() {
   const me = net.me || {}, d = profileView.draft, ub = me.unlocked?.banners || [], ut = me.unlocked?.tags || [];
   const sp = spotifyStatus();
   $("pcEdit").innerHTML = `${d.pfp ? `<div class="pe-row"><button class="btn small ghost" data-pe="nopfp">Retirer la photo</button></div>` : ""}
-    <div class="pe-row col"><b>Bannière</b><div class="pe-banners">${BANNERS.filter(b => ub.includes(b.id)).map(b => `<button class="pe-ban ${d.banner === b.id ? "on" : ""}" data-ban="${b.id}" style="${bannerStyle(b.id)};--rc:${PRAR_COL[b.rar]}"><span>${b.name}</span><i>${PRAR_NAME[b.rar]}</i></button>`).join("")}</div></div>
-    <div class="pe-row col"><b>Tag</b><div class="pe-tags"><button class="pe-tag ${!d.tag ? "on" : ""}" data-tag="">Aucun</button>${TAGS.filter(t => ut.includes(t.id)).map(t => `<button class="pe-tag ${d.tag === t.id ? "on" : ""}" data-tag="${t.id}">${tagHtml(t.id, true)}</button>`).join("")}</div>
+    <div class="pe-row col"><b>Bannière</b><div class="pe-banners">${BANNERS.filter(b => ub.includes(b.id)).map(b => `<button class="pe-ban ${d.banner === b.id ? "on" : ""}" data-ban="${b.id}" style="${bannerStyle(b.id)};--rc:${PRAR_COL[b.rar]}"><span>${b.name}</span><i>${PRAR_NAME[b.rar]} · ${originOf("banner",b.id).label}</i></button>`).join("")}</div></div>
+    <div class="pe-row col"><b>Tag</b><div class="pe-tags"><button class="pe-tag ${!d.tag ? "on" : ""}" data-tag="">Aucun</button>${TAGS.filter(t => ut.includes(t.id)).map(t => `<button class="pe-tag ${d.tag === t.id ? "on" : ""}" data-tag="${t.id}">${tagHtml(t.id, true)}${originLabel("tag",t.id,true)}</button>`).join("")}</div>
       <div class="muted small-note">Débloque d'autres bannières et tags avec les quêtes et la boutique (casier → Profil).</div></div>
     ${spotifyAvailable() ? `<div class="pe-row"><b>Spotify</b>${spotifyLinked() ? `<span class="muted">${sp.state === "ok" ? "✅ connecté, ta musique est visible" : sp.state === "idle" ? "✅ connecté — aucune musique en cours de lecture" : sp.state === "error" ? "⚠️ " + pesc(sp.err) : "connexion…"}</span><button class="btn small ghost" data-pe="spoff">Déconnecter</button>${myNp?.local ? `<label class="btn small ghost">🖼️ ${myNp.art ? "Changer" : "Ajouter"} la pochette de « ${pesc(myNp.title)} »<input id="peCover" type="file" accept="image/*" hidden></label>` : ""}` : `<button class="btn small ghost" data-pe="spon">🎧 Connecter Spotify</button>`}</div>` : ""}
     <div class="pe-actions"><button class="btn ghost" data-pe="cancel">Annuler</button><button class="btn primary" data-pe="ok">✔ CONFIRMER</button></div>`;
@@ -876,7 +910,7 @@ function dchRewardChip(r) {
   const art = r.type === "skin" ? skinArt(r.id) : r.type === "banner" ? `<span class="sa-ban mini" style="${bannerStyle(r.id)}"></span>` : r.type === "tag" ? (TAGS.find(t => t.id === r.id)?.icon || "🏷️") : r.type === "emote" ? (EMOTES.find(e => e.id === r.id)?.icon || "💃") : "🖼️";
   const kind = { skin: "Skin", banner: "Bannière", tag: "Tag", emote: "Emote", loading: "Écran de chargement" }[r.type];
   const got = (net.me?.unlocked?.[{ skin: "skins", banner: "banners", tag: "tags", emote: "emotes", loading: "loadings" }[r.type]] || []).includes(r.id);
-  return `<span class="dl-chip ${got ? "got" : ""}" title="${kind} ${pesc(r.name)}"><span class="dc-art">${art}</span><span>${kind}<b>${pesc(r.name)}</b></span></span>`;
+  return `<span class="dl-chip ${got ? "got" : ""}" title="${kind} ${pesc(r.name)}"><span class="dc-art">${art}</span><span>${kind} · ${originOf(r.type,r.id).label}<b>${pesc(r.name)}</b></span></span>`;
 }
 function renderDch() {
   const xi = dchKind === "xinf", me = dchMe(), done = me.done | 0, infOk = xi ? me.xdone?.includes(3) : done >= DCH.INF_UNLOCK, lead = !party || party.leader === net.me?.id, xdone = me.xdone || [], M = dchMut(), MU = M && DCH.MUT_BY_ID[M.id];
@@ -1117,11 +1151,24 @@ function refreshParty() {
 // ---------- Skins : fiche du skin essayé (casier), "Sélectionner" seulement si débloqué ----------
 let previewSkin = null;
 /** Fiche du skin affiché (la liste des skins est celle du casier, celle des styles s'ouvre par-dessus : styles.js). */
+// Le passe, les fiches et la recherche du casier partagent les mêmes ensembles.
+const originOf = Collections.collection;
+function originLabel(type,id,compact=false) {
+  if(!id || type==="coins" || type==="pts" || type==="emotepick")return "";
+  const item=originOf(type,id);
+  return `<span class="origin-label season-${item.season}${compact?" tiny":""}" title="${item.label} · ${item.name}">${item.label}${compact?"":`<span>${item.name}</span>`}</span>`;
+}
+function searchCosmetic(cat,item,q) {
+  if(fold(item.name).includes(q)||fold(item.how).includes(q))return true;
+  const origin=originOf(cat,item.id);
+  return fold(origin.label+" "+origin.name).includes(q);
+}
 function renderSkinDetail() {
   const equipped = net.me?.skin || "default", shown = previewSkin || equipped, locked = !ownsStyle(net.me, shown), all = allStyles(shown);
   $("skinDetailName").textContent = skinFullName(shown);
+  $("skinOrigin").innerHTML = originLabel("skin",shown);
   $("skinVarBtn").textContent = `STYLES (${all.filter(id => ownsStyle(net.me, id)).length}/${all.length})`;
-  const q = questForReward("skin", shown), need = locked && skinStyleOf(shown) ? styleLocker.need(shown).text : "";
+  const q = questForReward("skin", shown), need = locked && (skinStyleOf(shown) || PASS.sourceOf("skin",shown)) ? styleLocker.need(shown).text : "";
   $("skinDetailState").innerHTML = shown === equipped ? "Équipé" : locked ? `Verrouillé — aperçu seulement${q ? `<div class="skin-quest">🏆 Quête « ${q.name} » : ${q.desc} (${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n})</div>` : need ? `<div class="skin-quest">${need}</div>` : ""}` : "Débloqué";
   const btn = $("skinSelectBtn");
   btn.disabled = locked || shown === equipped;
@@ -1132,7 +1179,7 @@ const styleLocker = new StyleLocker({
   box: $("styleLocker"), me: () => net.me, shown: () => previewSkin || net.me?.skin || "default", sound: n => audio.play(n),
   head: id => skinFace(id), headNow: id => faces.get(id),
   quest: id => { const q = questForReward("skin", id); return q && { name: q.name, desc: q.desc, k: Math.min(1, statValue(q.stat) / q.n) }; },
-  preview: id => { previewSkin = id; lobbyChar?.setSkin(id); renderSkinDetail(); }, equip: id => selectCharacter(id),
+  preview: id => { previewSkin = id; lobbyChar?.setSkin(id); tryPose("none"); renderSkinDetail(); }, equip: id => selectCharacter(id),
 });
 $("pinQuest").onclick = () => { if (state !== "lobby") return; document.querySelector('.tab[data-tab="quests"]')?.click(); }; // clic sur la quête épinglée : menu des quêtes
 $("skinVarBtn").onclick = () => styleLocker.show();
@@ -1208,7 +1255,7 @@ async function prepareMenu() {
 }
 const RAR_COL = { easy: "#4fd18b", medium: "#46b6ff", hard: "#a26bff", epic: "#ffa040", super: "#ffe600" }, TYPE_NAME = { skin: "Skin", bag: "Sac à dos", emote: "Emote", coat: "Revêtement", banner: "Bannière", tag: "Tag", loading: "Écran de chargement", killfx: "Effet d'élimination", trail: "Traînée de jetpack", pose: "Pose de salon" };
 const left = ms => { const h = Math.max(0, Math.floor(ms / 3600000)), m = Math.max(0, Math.floor(ms / 60000) % 60), d = Math.floor(h / 24); return d >= 1 ? `${d} j ${h % 24} h` : `${h} h ${String(m).padStart(2, "0")} min`; };
-const owns = it => ((net.me?.unlocked || {})[{ skin: "skins", bag: "bags", emote: "emotes", coat: "coats", banner: "banners", tag: "tags", loading: "loadings", killfx: "killfx", trail: "trails" }[it.type]] || []).includes(it.id);
+const owns = it => ((net.me?.unlocked || {})[{ pose: "poses", skin: "skins", bag: "bags", emote: "emotes", coat: "coats", banner: "banners", tag: "tags", loading: "loadings", killfx: "killfx", trail: "trails" }[it.type]] || []).includes(it.id);
 // ---------- Portraits 3D des skins (boutique) : le skin dans une pose stylée, rendu une fois puis gardé (mémoire + disque) ----------
 const portraits = new Map(), portraitWait = new Map(); let portraitQ = Promise.resolve();
 const POSES = [["flex", 1.1], ["victory", 0.9], ["salute", 0.8], ["guitar", 1.3], ["dj", 1.0], ["disco", 1.4], ["selfie", 1.0], ["boxe", 0.9]];
@@ -1301,8 +1348,8 @@ function fillPortraits(root) { for (const im of root.querySelectorAll("img[data-
 /** Vignette d'un effet d'élimination ou d'une traînée : grosse icône sur un fond coloré. */
 const cosArt = (type, id) => { const C = (type === "killfx" ? CO.BY_KFX : CO.BY_TRAIL).get(id); return `<span class="sa-cos ${type}">${C?.icon || "✨"}</span>`; };
 function shopArt(it) {
-  if (it.type === "killfx" || it.type === "trail") return cosArt(it.type, it.id); if (it.type === "pose") return poseArt();
-  if (it.type === "skin") return `<img class="sc-portrait" data-portrait="${it.id}" alt="">`; if (it.type === "banner") return `<span class="sa-ban" style="${bannerStyle(it.id)}"></span>`; if (it.type === "tag") return `<span class="sa-tag">${tagHtml(it.id)}</span>`; if (it.type === "skin") return skinArt(it.id); if (it.type === "bag") return `<span class="sa-ico">${bagIcon(it.id)}</span>`; if (it.type === "emote") return `<span class="sa-ico">${EMOTES.find(e => e.id === it.id)?.icon || "💃"}</span>`; if (it.type === "loading") return `<img class="ld-thumb" data-ld="${it.id}" alt="">`; return `<span class="coat-sw big" style="background:${coatSw(it.id)}"></span>`; }
+  if (it.type === "killfx" || it.type === "trail") return cosArt(it.type, it.id); if (it.type === "pose" || it.type === "bag") return accessoryArt(it.type,it.id);
+  if (it.type === "skin") return `<img class="sc-portrait" data-portrait="${it.id}" alt="">`; if (it.type === "banner") return `<span class="sa-ban" style="${bannerStyle(it.id)}"></span>`; if (it.type === "tag") return `<span class="sa-tag">${tagHtml(it.id)}</span>`; if (it.type === "emote") return `<span class="sa-ico">${EMOTES.find(e => e.id === it.id)?.icon || "💃"}</span>`; if (it.type === "loading") return `<img class="ld-thumb" data-ld="${it.id}" alt="">`; return `<span class="coat-sw big" style="background:${coatSw(it.id)}"></span>`; }
 // la fiche d'achat vit directement dans la page (pas dans l'onglet animé) : toujours collée au bord droit de l'écran
 document.body.appendChild(document.getElementById("shopDetail"));
 // pareil pour le menu des pièces (contrats) : affiché seulement sur l'onglet Quêtes, directement au bord droit
@@ -1319,7 +1366,7 @@ function renderShop() {
     B.map(b=>[left(b.ends-Date.now()),b.items.map(owns)]),wk.length && left(wk[0].ends-Date.now())]);
   const root = $("shopGrid");
   if (gridKey !== shopLayoutKey || !root.hasChildNodes()) {
-    const card = it => `<button class="shop-card ${owns(it) ? "owned" : ""}" data-shop="${it.id}" style="--rc:${RAR_COL[it.rar] || "#888"}">${it.season === 1 ? '<span class="sc-debut s1">SAISON 1</span>' : it.debut ? '<span class="sc-debut">NOUVEAU</span>' : ""}<div class="sc-art">${shopArt(it)}</div><div class="sc-name">${it.name}</div><div class="sc-type">${TYPE_NAME[it.type]}</div><div class="sc-price">${owns(it) ? "✔ POSSÉDÉ" : `🪙 ${it.price}`}</div></button>`;
+    const card = it => `<button class="shop-card ${owns(it) ? "owned" : ""}" data-shop="${it.id}" style="--rc:${RAR_COL[it.rar] || "#888"}">${it.debut ? '<span class="sc-debut">NOUVEAU</span>' : ""}<div class="sc-art">${shopArt(it)}</div><div class="sc-name">${it.name}</div><div class="sc-type">${TYPE_NAME[it.type]} · ${originOf(it.type,it.id).label}</div><div class="sc-price">${owns(it) ? "✔ POSSÉDÉ" : `🪙 ${it.price}`}</div></button>`;
     const bundleCard = b => { const P = bundleCost(b), nOwn = b.items.length - P.missing.length;
       return `<button class="bundle-card ${P.missing.length ? "" : "owned"}" data-bundle="${b.id}">${b.limited ? '<span class="sc-debut">ÉDITION LIMITÉE</span>' : ""}<div class="bc-icon">${b.icon}</div>
         <div class="bc-main"><b>${pesc(b.name)}</b><small>${b.items.length} objets${nOwn ? ` · ${nOwn} déjà possédé${nOwn > 1 ? "s" : ""}` : ""} · encore ${left(b.ends - Date.now())}</small><div class="bc-items">${b.items.map(it => `<span class="bc-it ${owns(it) ? "own" : ""}" title="${pesc(it.name)}">${miniArt(it)}</span>`).join("")}</div></div>
@@ -1338,12 +1385,12 @@ function renderShop() {
     if (!b) { shopSel = null; show("shopDetail", false); return; }
     const P = bundleCost(b);
     $("shopDetail").innerHTML = `<div class="sd-type" style="color:#ffc94a">LOT · −${Math.round(b.off * 100)} %${b.limited ? " · ÉDITION LIMITÉE" : ""}</div><div class="sd-name">${b.icon} ${pesc(b.name)}</div><div class="muted">${b.desc ? pesc(b.desc) + " " : ""}Encore en boutique : ${left(b.ends - Date.now())}</div>
-      <div class="sd-bundle">${b.items.map(it => `<div class="sdb-row ${owns(it) ? "own" : ""}"><span class="sdb-art">${miniArt(it)}</span><div><b>${pesc(it.name)}</b><small>${TYPE_NAME[it.type]}</small></div><span>${owns(it) ? "✔ possédé" : `🪙 ${it.price}`}</span></div>`).join("")}</div>
+      <div class="sd-bundle">${b.items.map(it => `<div class="sdb-row ${owns(it) ? "own" : ""}"><span class="sdb-art">${miniArt(it)}</span><div><b>${pesc(it.name)}</b><small>${TYPE_NAME[it.type]} · ${originOf(it.type,it.id).label}</small></div><span>${owns(it) ? "✔ possédé" : `🪙 ${it.price}`}</span></div>`).join("")}</div>
       ${P.missing.length ? `<div class="sd-sum"><span>Prix normal</span><s>🪙 ${P.full}</s></div><div class="sd-sum big"><span>Prix du lot</span><b>🪙 ${P.price}</b></div>` : ""}
       <button class="btn primary" id="shopBuyBundle" ${!P.missing.length || (net.me?.coins || 0) < P.price ? "disabled" : ""}>${P.missing.length ? `ACHETER · 🪙 ${P.price}` : "DÉJÀ COMPLET"}</button>${giftHtml()}`;
     fillPortraits($("shopDetail")); return; }
   if (shopSel) { const it = shopSel;
-    $("shopDetail").innerHTML = `<div class="sd-type" style="color:${RAR_COL[it.rar]}">${TYPE_NAME[it.type]}</div><div class="sd-name">${it.name}</div><div class="muted">Encore en boutique : ${left(it.ends - Date.now())}</div>
+    $("shopDetail").innerHTML = `<div class="sd-type" style="color:${RAR_COL[it.rar]}">${TYPE_NAME[it.type]}</div><div class="sd-name">${it.name}</div>${originLabel(it.type,it.id)}<div class="muted">Encore en boutique : ${left(it.ends - Date.now())}</div>
       ${it.type === "banner" ? `<div class="sd-banner" style="${bannerStyle(it.id)}"><div class="sd-bp">${pfpHtml(net.me, 46)}<b>${pesc(net.me?.name)}</b>${tagHtml(net.me?.tag, true)}</div></div>` : it.type === "tag" ? `<div class="sd-tagprev">${pfpHtml(net.me, 40)}<b>${pesc(net.me?.name)}</b>${tagHtml(it.id)}</div>` : it.type === "loading" ? `<img class="pd-loading" data-ld="${it.id}" alt="">` : ""}${it.rar === "super" ? `<div class="sd-super">✦ SUPER LÉGENDAIRE</div>` : ""}
       ${it.type === "killfx" || it.type === "trail" ? `<div class="muted sd-hint">${pesc((it.type === "killfx" ? CO.BY_KFX : CO.BY_TRAIL).get(it.id)?.desc || "")} ${it.type === "killfx" ? "Visible par tous quand tu élimines quelqu'un." : "Visible par tous quand tu utilises le jetpack."}</div><button class="btn small ghost" id="shopTry">▶ REVOIR L'APERÇU</button>`
         : it.type === "loading" ? '<button id="shopPreview" class="btn ghost"><kbd>F</kbd> Voir en grand</button>' : '<div class="muted sd-hint">Fais glisser ton perso pour le tourner.</div>'}
@@ -1354,7 +1401,7 @@ function renderShop() {
 function bundleCost(b) { const missing = b.items.filter(it => !owns(it)), full = missing.reduce((s, it) => s + it.price, 0); return { missing, full, price: Math.round(full * (1 - b.off) / 10) * 10 }; }
 /** Petite image d'un objet (lots, cadeaux). */
 function miniArt(it) {
-  return it.type === "skin" ? skinArt(it.id) : it.type === "bag" ? bagIcon(it.id) : it.type === "emote" ? (EMOTES.find(e => e.id === it.id)?.icon || "💃") : it.type === "coat" ? `<span class="coat-sw" style="background:${coatSw(it.id)}"></span>`
+  return it.type === "skin" ? skinArt(it.id) : (it.type === "bag" || it.type === "pose") ? accessoryArt(it.type,it.id) : it.type === "emote" ? (EMOTES.find(e => e.id === it.id)?.icon || "💃") : it.type === "coat" ? `<span class="coat-sw" style="background:${coatSw(it.id)}"></span>`
     : it.type === "banner" ? `<span class="sa-ban mini" style="${bannerStyle(it.id)}"></span>` : it.type === "tag" ? (TAGS.find(t => t.id === it.id)?.icon || "🏷️") : it.type === "killfx" ? (CO.BY_KFX.get(it.id)?.icon || "💥") : it.type === "trail" ? (CO.BY_TRAIL.get(it.id)?.icon || "🚀") : it.type === "pose" ? icon("pose") : "🖼️";
 }
 /** « Offrir à un ami » : bouton, puis la liste des amis (qui possède déjà, prix pour chacun, confirmation en deux clics). */
@@ -1366,14 +1413,21 @@ function giftBoxHtml() {
 }
 function renderGiftBox() { const el = $("giftBox"); if (!el) return; el.innerHTML = giftBoxHtml(); el.classList.toggle("hidden", !(giftInfo && giftInfo.id === shopSel?.id)); const b = $("shopGift"); if (b) b.textContent = `🎁 ${giftInfo && giftInfo.id === shopSel?.id ? "FERMER" : "OFFRIR À UN AMI"}`; }
 function previewBundle(b) {
+  orientPreview(false); tryPose();
   lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); lobbyChar?.cancelEmote(); clearShowcase(); lobbyDance?.(); lobbyDance = null;
   const sk = b.items.find(it => it.type === "skin"), bag = b.items.find(it => it.type === "bag"), coat = b.items.find(it => it.type === "coat");
   if (sk) lobbyChar?.setSkin(sk.id); if (bag) lobbyChar?.setBag(bag.id); if (coat) lobbyChar?.setWeapon("ar", [], coat.id);
 }
+function orientPreview(back) {
+  if (lobbyDrag.on) document.body.classList.remove("grabbing");
+  lobbyDrag.on = false;
+  lobbyDrag.v = 0;
+  lobbyDrag.rot = back ? Math.PI - .3 : -.35;
+}
 function previewShop(it) {
+  orientPreview(it.type === "bag");
   lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); lobbyChar?.cancelEmote(); tryPose(it.type === "pose" ? it.id : null);
-  if (it.type === "pose") lobbyDrag.rot = -0.35;
-  if (it.type === "skin") lobbyChar?.setSkin(it.id); if (it.type === "bag") { lobbyChar?.setBag(it.id); lobbyDrag.rot = Math.PI - 0.3; }
+  if (it.type === "skin") lobbyChar?.setSkin(it.id); if (it.type === "bag") lobbyChar?.setBag(it.id);
   if (it.type === "coat") lobbyChar?.setWeapon("ar", [], it.id);
   if (it.type === "banner" || it.type === "tag") { lobbyChar?.playEmote("victory"); showShowcase(it.type, it.id); } else clearShowcase();
   if (it.type === "emote") { lobbyChar?.playEmote(it.id); lobbyDance?.(); const em = EMOTES.find(e => e.id === it.id); lobbyDance = em?.music ? audio.dance(it.id, { overlay: lobbyChar?.overlay }) : null; }
@@ -1439,9 +1493,9 @@ function renderQuests() {
     return `<div class="q-tier">${(P.tiers || {})[t] || t}</div>` + list.map(q => {
       const have = Math.min(q.n, Math.floor(statValue(q.stat))), ok = q.done ?? done.has(q.id), pct = ok ? 100 : Math.round(have / q.n * 100);
       const r = q.reward || {}, em = r.type === "emote" ? EMOTES.find(e => e.id === r.id) : null;
-      const art = r.type === "skin" ? questSkinArt(q.id,r.id) : em ? em.icon : r.type === "mod" ? "🔧" : r.type === "bag" ? bagIcon(r.id) : r.type === "coat" ? `<span class="coat-sw" style="background:${coatSw(r.id)}"></span>` : r.type === "banner" ? `<span class="sa-ban mini" style="${bannerStyle(r.id)}"></span>` : r.type === "tag" ? (TAGS.find(t => t.id === r.id)?.icon || "🏷️") : r.type === "loading" ? "🖼️" : r.type === "coins" ? "🪙" : r.type === "pts" ? "⭐" : "🎁";
+      const art = r.type === "skin" ? questSkinArt(q.id,r.id) : em ? em.icon : r.type === "mod" ? "🔧" : r.type === "bag" ? accessoryArt(r.type,r.id) : r.type === "coat" ? `<span class="coat-sw" style="background:${coatSw(r.id)}"></span>` : r.type === "banner" ? `<span class="sa-ban mini" style="${bannerStyle(r.id)}"></span>` : r.type === "tag" ? (TAGS.find(t => t.id === r.id)?.icon || "🏷️") : r.type === "loading" ? "🖼️" : r.type === "coins" ? "🪙" : r.type === "pts" ? "⭐" : "🎁";
       return `<div class="quest ${ok ? "done" : ""}"><div><div class="q-name">${ok ? "✔ " : ""}${q.name}</div><div class="q-desc">${q.desc}</div><div class="q-bar"><div style="width:${pct}%"></div></div><div class="q-prog">${ok ? "Terminée" : `${have} / ${q.n}`}</div></div>
-        <div class="q-reward">${ok ? "" : `<button class="mini pin ${settings.pinnedQuest === q.id ? "on" : ""}" onclick="__pin('${q.id}')" title="Épingler en haut à droite">📌</button>`}<div class="q-art">${art}</div><div>${r.type === "skin" ? (SKINS.find(s => s.id === r.id)?.name || r.id) : em ? em.label : r.type === "mod" ? "Mod d'arme" : r.type === "bag" ? (BAGS.find(b => b.id === r.id)?.name || r.id) : r.type === "coat" ? (COATS.find(c => c.id === r.id)?.name || r.id) : r.type === "banner" ? (BANNERS.find(b => b.id === r.id)?.name || r.id) : r.type === "tag" ? (TAGS.find(t => t.id === r.id)?.name || r.id) : r.type === "loading" ? (LOADINGS.find(l => l.id === r.id)?.name || r.id) : r.type === "coins" ? `${r.n} pièces` : r.type === "pts" ? `${r.n} point${r.n > 1 ? "s" : ""}` : ""}<span class="muted">${r.type === "skin" ? "Skin" : r.type === "mod" ? "Mod" : r.type === "bag" ? "Sac à dos" : r.type === "coat" ? "Revêtement" : r.type === "banner" ? "Bannière" : r.type === "tag" ? "Tag" : r.type === "loading" ? "Écran de chargement" : r.type === "coins" ? "Pièces" : r.type === "pts" ? "Compétence" : "Emote"}${ok ? " · débloqué" : ""}</span></div></div></div>`;
+        <div class="q-reward">${ok ? "" : `<button class="mini pin ${settings.pinnedQuest === q.id ? "on" : ""}" onclick="__pin('${q.id}')" title="Épingler en haut à droite">📌</button>`}<div class="q-art">${art}</div><div>${r.type === "skin" ? (SKINS.find(s => s.id === r.id)?.name || r.id) : em ? em.label : r.type === "mod" ? "Mod d'arme" : r.type === "bag" ? (BAGS.find(b => b.id === r.id)?.name || r.id) : r.type === "coat" ? (COATS.find(c => c.id === r.id)?.name || r.id) : r.type === "banner" ? (BANNERS.find(b => b.id === r.id)?.name || r.id) : r.type === "tag" ? (TAGS.find(t => t.id === r.id)?.name || r.id) : r.type === "loading" ? (LOADINGS.find(l => l.id === r.id)?.name || r.id) : r.type === "coins" ? `${r.n} pièces` : r.type === "pts" ? `${r.n} point${r.n > 1 ? "s" : ""}` : ""}<span class="muted">${r.type === "skin" ? "Skin" : r.type === "mod" ? "Mod" : r.type === "bag" ? "Sac à dos" : r.type === "coat" ? "Revêtement" : r.type === "banner" ? "Bannière" : r.type === "tag" ? "Tag" : r.type === "loading" ? "Écran de chargement" : r.type === "coins" ? "Pièces" : r.type === "pts" ? "Compétence" : "Emote"}${r.id ? " · "+originOf(r.type,r.id).label : ""}${ok ? " · débloqué" : ""}</span></div></div></div>`;
     }).join("");
   }).join(""));
 }
@@ -1491,7 +1545,7 @@ function refreshSkx() { if (!game) return; game.skx = SK.skillFx(net.me?.skills?
 /** Bas du menu Échap : niveau du passe, XP et ce qu'il manque pour le niveau suivant. */
 function renderEscPass() {
   const p = net.me?.pass, el = $("escPass"); if (!el) return; if (!p) { el.innerHTML = ""; return; }
-  const max = p.lvl >= PASS.MAX, next = PASS.REWARDS.find(r => r.lvl === p.lvl + 1);
+  const max = p.lvl >= PASS.MAX, next = PASS.REWARDS.find(r => r.lvl > p.lvl);
   const html = `<div class="ep-top"><span class="ep-lvl">${max ? "★" : p.lvl}</span><div><b>PASSE DE COMBAT · ${PASS.SEASON.name.toUpperCase()}</b><div class="muted">${max ? "Niveau maximum atteint, bravo !" : `Niveau ${p.lvl} → ${p.lvl + 1}`}</div></div></div>
     ${max ? "" : `<div class="ep-bar"><div style="width:${Math.round(p.into / p.need * 100)}%"></div></div><div class="ep-row"><span>${p.into.toLocaleString("fr-FR")} / ${p.need.toLocaleString("fr-FR")} XP</span><b>encore ${(p.need - p.into).toLocaleString("fr-FR")} XP</b></div>
     ${next ? `<div class="ep-next muted">Prochaine récompense : <span style="color:${RAR_COL[next.rar] || "#ccc"}">${next.name}</span></div>` : ""}`}`;
@@ -1513,8 +1567,7 @@ function rewardArt(r, big) {
     case "banner": return `<span class="sa-ban" style="${bannerStyle(r.id)}"></span>`;
     case "tag": return `<span class="sa-tag">${tagHtml(r.id)}</span>`;
     case "emote": return `<span class="sa-ico">${EMOTES.find(e => e.id === r.id)?.icon || "💃"}</span>`;
-    case "bag": return `<span class="sa-ico">${bagIcon(r.id)}</span>`;
-    case "pose": return poseArt();
+    case "bag": case "pose": return accessoryArt(r.type,r.id);
     case "loading": return `<img class="ld-thumb" data-ld="${r.id}" alt="">`;
     case "mod": return `<span class="sa-ico">🔧</span>`;
     case "style": return `<span class="sa-ico sty-${r.id}">✨</span>`;
@@ -1547,6 +1600,20 @@ const fmtN = n => Math.round(n || 0).toLocaleString("fr-FR");
 /** XP totale pour atteindre un niveau depuis 0, et XP encore à gagner pour y arriver. */
 const passXpTotal = lvl => { let s = 0; for (let l = 0; l < lvl; l++) s += PASS.xpNeed(l); return s; };
 const PASS_W = 132, PASS_G = 10;
+function updateChapter(level) {
+  const page = Math.min(Math.floor((Math.max(level,1)-1)/10),PASS.LEVELS/10);
+  const nav=$("passChapters");
+  if(nav.dataset.limit !== String(PASS.MAX)) {
+    nav.dataset.limit=String(PASS.MAX);
+    const pages=[];
+    for(let i=1;i<=PASS.LEVELS;i+=10){
+      const set=originOf(PASS.REWARDS[i-1].type,PASS.REWARDS[i-1].id);
+      pages.push(`<button data-jump="${i}" title="${set.name} · Paliers ${i} à ${i+9}">${i}–${i+9}</button>`);
+    }
+    nav.innerHTML=pages.join("")+`<button data-jump="${PASS.LEVELS+5}" title="Paliers bonus">★ ${PASS.LEVELS+5}–${PASS.MAX}</button>`;
+  }
+  for(let i=0;i<nav.children.length;i++)nav.children[i].classList.toggle("selected",i===page);
+}
 function renderPass() {
   const p = net.me?.pass || { lvl: 0, into: 0, need: PASS.xpNeed(0), xp: 0 }, S0 = PASS.SEASON, days = Math.max(0, Math.ceil((S0.end - Date.now()) / 86400000));
   try { localStorage.setItem(passSeenKey(), String(p.lvl)); } catch {} paintBadges();
@@ -1556,45 +1623,82 @@ function renderPass() {
       <div class="bh-prog"><div class="bh-row"><b>${max ? "Niveau maximum atteint, bravo !" : `Niveau ${p.lvl} → ${p.lvl + 1}`}</b><span>${max ? "" : `${fmtN(p.into)} / ${fmtN(p.need)} XP`}</span></div>
         <div class="bh-bar"><div style="width:${pct}%"></div></div>
         <div class="bh-row bh-sub"><span>🎁 ${got} / ${PASS.REWARDS.length} récompenses obtenues</span><span>${max ? "" : `encore <b>${fmtN(p.need - p.into)} XP</b>`}</span></div></div></div>`;
-  const X = PASS.XP, rows = (title, list) => `<div class="bx-group"><div class="bx-title">${title}</div>${list.map(([ic, l, v]) => `<div class="bx-it"><span class="bx-ic">${ic}</span><span>${l}</span><b>${v}</b></div>`).join("")}</div>`;
-  $("passXp").innerHTML = `<div class="bx-head">⚡ GAGNER DE L'XP</div>` +
-    rows("EN PARTIE", [["🎯", "Élimination", "+" + X.kill], ["💥", "Tir à la tête", "+" + X.headKill], ["🔥", "Série de 5", "+" + X.streak5], ["⚔️", "Dégâts infligés", `1 / ${X.damagePer}`], ["🎮", "Partie jouée", "+" + X.game], ["⏱️", "Minute de jeu", "+" + X.minute], ["🏁", "Manche gagnée", "+" + X.round], ["🩹", "Soin", "+" + X.heal]]) +
-    rows("DÉCHARGE", [["🧟", "Zombie éliminé", "12 à 400"], ["🌊", "Vague survécue", "70 à 350"], ["🏆", "1re victoire d'un niveau", "1 500 à 10 000"]]) +
-    rows("QUÊTES", [["🏆", "Quête terminée", "250 à 900"], ["⭐", "Quête de la semaine", "500 à 1 200"], ["🪙", "Contrat", "+" + X.contract]]);
+  if (!$("passXp").hasChildNodes()) {
+    const X = PASS.XP, earned = (key,n=X[key]) => "+" + fmtN(PASS.earnedXp(key,n));
+    const rows = (title, list) => `<div class="bx-group"><div class="bx-title">${title}</div>${list.map(([ic, l, v]) => `<div class="bx-it"><span class="bx-ic">${ic}</span><span>${l}</span><b>${v}</b></div>`).join("")}</div>`;
+    const standard = DCH.ZT.find(z => z.id === "walker");
+    $("passXp").innerHTML = `<div class="bx-head">⚡ GAGNER DE L'XP</div>` +
+      rows("EN PARTIE", [
+        ["🎯", "Élimination", earned("kill")],
+        ["💥", "Bonus tête", earned("kill",X.headKill)],
+        ["🔥", "Série de 5", earned("streak5")],
+        ["⚔️", "Dégâts infligés", `${earned("damage",10)} / ${X.damagePer*10}`],
+        ["🎮", "Partie jouée", earned("game")], ["⏱️", "Minute de jeu", earned("minute")],
+        ["🏁", "Manche gagnée", earned("round")], ["🩹", "Soin", earned("heal")]
+      ]) +
+      rows("DÉCHARGE · NIVEAU 1", [
+        ["🧟", "Zombie ordinaire", earned("zkill",standard.xp)],
+        ["🌊", "Première vague", earned("zwave",DCH.waveXp(1,1))],
+        ["🏆", "Première victoire", earned("zclear",DCH.LEVELS[0].xp)]
+      ]) +
+      rows("QUÊTES", [["🏆", "Quête terminée", "250 à 900"], ["⭐", "Quête de la semaine", "500 à 1 200"], ["🪙", "Contrat", earned("contract")]]);
+  }
   const posOf = l => l <= PASS.LEVELS ? l - 1 : PASS.LEVELS - 1 + (l - PASS.LEVELS) / 5; // bonus : une carte tous les 5 niveaux
   const track = $("passTrack"), frac = max ? posOf(PASS.MAX) : Math.max(0, posOf(p.lvl + p.into / p.need)), fill = p.lvl === 0 && !max ? (p.into / p.need) * (PASS_W / 2) : frac * (PASS_W + PASS_G) + PASS_W / 2;
-  track.innerHTML = `<div class="bt-rail" style="width:${PASS.REWARDS.length * (PASS_W + PASS_G) - PASS_G}px"><div style="width:${Math.round(fill)}px"></div></div>` + PASS.REWARDS.map(r => { const g = p.lvl >= r.lvl, cur = r.lvl === p.lvl + 1;
-    return `<button class="bt-card ${g ? "got" : ""} ${cur ? "cur" : ""} ${passSel?.lvl === r.lvl ? "sel" : ""} ${r.lvl === PASS.MAX ? "final" : r.lvl === PASS.LEVELS ? "final mid" : ""} ${r.bonus ? "bonus" : ""}" data-pl="${r.lvl}" style="--rc:${RAR_COL[r.rar] || "#888"}">
+  const nextLevel=PASS.REWARDS.find(r=>r.lvl>p.lvl)?.lvl || PASS.MAX;
+  updateChapter(passSel?.lvl || nextLevel);
+  const renderKey=[S0.id, p.lvl, PASS.MAX].join("-");
+  if(track.dataset.renderKey!==renderKey) {
+  track.dataset.renderKey=renderKey;
+  track.innerHTML = `<div class="bt-rail" style="width:${PASS.REWARDS.length * (PASS_W + PASS_G) - PASS_G}px"><div style="width:${Math.round(fill)}px"></div></div>` + PASS.REWARDS.map(r => { const g = p.lvl >= r.lvl, cur = !max && r.lvl === nextLevel;
+    return `<button class="bt-card ${g ? "got" : ""} ${cur ? "cur" : ""} ${passSel?.lvl === r.lvl ? "sel" : ""} ${r.lvl === PASS.MAX ? "final" : r.lvl === PASS.LEVELS ? "final mid" : ""} ${r.bonus ? "bonus" : ""}" data-pl="${r.lvl}" title="${S0.name} · ${r.name}" style="--rc:${RAR_COL[r.rar] || "#888"}">
       <div class="bt-lvl">${r.lvl}</div><div class="bt-art">${rewardArt(r)}</div><div class="bt-name">${r.name}</div><div class="bt-type">${TYPE_LABEL[r.type] || ""}${r.pts ? " · ⭐+" + r.pts : ""}</div><div class="bt-state">${g ? "✓" : "🔒"}</div></button>`; }).join("");
   fillPortraits(track); fillLoadThumbs(track);
+  } else {
+    track.querySelector(".bt-rail > div").style.width = Math.round(fill)+"px";
+    track.querySelector(".bt-card.sel")?.classList.remove("sel");
+    if(passSel) track.querySelector('[data-pl="'+passSel.lvl+'"]')?.classList.add("sel");
+  }
   if (!renderPass.scrolled) { renderPass.scrolled = true; const c = track.querySelector(".bt-card.cur") || track.querySelector(".bt-card:last-child"); if (c) track.scrollLeft = c.offsetLeft - track.clientWidth / 2 + PASS_W / 2; }
   renderPassDetail();
 }
 function renderPassDetail() {
   const p = net.me?.pass || { lvl: 0, into: 0, need: PASS.xpNeed(0), xp: 0 }, el = $("passDetail");
-  const next = PASS.REWARDS.find(x => x.lvl === p.lvl + 1), r = passSel || next || PASS.REWARDS[PASS.REWARDS.length - 1];
+  const next = PASS.REWARDS.find(x => x.lvl > p.lvl), r = passSel || next || PASS.REWARDS[PASS.REWARDS.length - 1];
   const got = p.lvl >= r.lvl, owned = passOwned(r), mod = r.type === "mod" ? S.MODS[r.id] : null, total = passXpTotal(r.lvl), have = Math.min(total, p.xp || 0), need = Math.max(0, total - have);
   const col = RAR_COL[r.rar] || "#ccc";
   el.innerHTML = `<div class="pd-top" style="--rc:${col}"><span class="pd-rar">${PRAR_NAME[r.rar] || ""}</span><span>${TYPE_LABEL[r.type] || ""}</span><span class="pd-lv">NIVEAU ${r.lvl}</span></div>
     <div class="pd-art big pd-${r.type}" style="--rc:${col}">${rewardArt(r, true)}</div>
-    <div class="pd-name">${r.name}</div>
+    <div class="pd-name">${r.name}</div>${originLabel(r.type,r.id)}
     <div class="pd-desc">${TYPE_DESC[r.type] || ""}${mod ? `<div class="pd-mod"><b>${mod.desc}</b><span>Emplacement : ${S.DATA.modSlots[mod.slot]}</span></div>` : ""}</div>
     ${r.pts ? `<div class="pd-bonus">⭐ Bonus : + ${r.pts} point de compétence</div>` : ""}
     <div class="pd-state ${got ? "ok" : ""}">${got ? "✓ Débloqué" : `🔒 Niveau ${r.lvl} — encore <b>${fmtN(need)} XP</b>`}</div>
     ${got ? "" : `<div class="pd-mini"><div style="width:${total ? Math.round(have / total * 100) : 0}%"></div></div>`}
-    <div class="pd-actions"><button class="btn ghost" id="passTry">👁 ESSAYER</button>${owned && PASS_EQUIP[r.type] ? `<button class="btn primary" id="passEquip">ÉQUIPER</button>` : ""}${r.type === "emotepick" && (net.me?.emotePicks || 0) > 0 ? `<button class="btn primary" id="passPick">🎵 CHOISIR</button>` : ""}</div>
+    <div class="pd-actions">${r.type === "coins" || r.type === "pts" ? "" : '<button class="btn ghost" id="passTry">👁 ESSAYER</button>'}${owned && PASS_EQUIP[r.type] ? `<button class="btn primary" id="passEquip">ÉQUIPER</button>` : ""}${r.type === "emotepick" && (net.me?.emotePicks || 0) > 0 ? `<button class="btn primary" id="passPick">🎵 CHOISIR</button>` : ""}</div>
     ${!passSel ? `<div class="pd-hint">Prochaine récompense. Clique une carte en bas pour la voir sur ton perso.</div>` : ""}`;
   fillPortraits(el); fillLoadThumbs(el);
 }
+function clearPassPreview() {
+  if(!passSel)return;
+  passSel=null;
+  orientPreview(false);
+  clearShowcase();
+  lobbyChar?.cancelEmote();lobbyDance?.();lobbyDance=null;
+  lobbyChar?.setSkin(net.me?.skin || "default");
+  lobbyChar?.setWeapon("fists");
+  lobbyChar?.setBag(net.me?.bag);
+  tryPose();
+}
 function previewReward(r) {
+  orientPreview(r.type==="bag");
   lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; clearShowcase();
-  lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists");
-  tryPose(r.type === "pose" ? r.id : null); if (r.type === "pose") lobbyDrag.rot = -0.35;
-  if (r.type === "skin") lobbyChar?.setSkin(r.id);
-  if (r.type === "style") lobbyChar?.setSkin(baseSkinId(net.me?.skin || "default") + "~" + r.id);
+  const base = net.me?.skin || "default";
+  const target = r.type === "skin" ? r.id : r.type === "style" ? baseSkinId(base)+"~"+r.id : base;
+  if (lobbyChar?.skin !== target) lobbyChar?.setSkin(target);
+  lobbyChar?.setBag(r.type === "bag" ? r.id : net.me?.bag); lobbyChar?.setWeapon("fists");
+  tryPose(r.type === "pose" ? r.id : r.type === "skin" ? "none" : null);
   if (r.type === "coat") lobbyChar?.setWeapon("ar", [], `all:${r.id}`);
-  if (r.type === "mod") { const k = r.id === "s0_drum" ? "ar" : "ar"; lobbyChar?.setWeapon(k, [r.id], net.me?.coat); }
-  if (r.type === "bag") { lobbyChar?.setBag(r.id); lobbyDrag.rot = Math.PI - 0.3; }
+  if (r.type === "mod") lobbyChar?.setWeapon("ar", [r.id], net.me?.coat);
   if (r.type === "banner" || r.type === "tag") { lobbyChar?.playEmote("victory"); showShowcase(r.type, r.id); }
   if (r.type === "emote") { lobbyChar?.playEmote(r.id); const em = EMOTES.find(e => e.id === r.id); lobbyDance = em?.music ? audio.dance(r.id, { overlay: lobbyChar?.overlay }) : null; }
   if (r.type === "emotepick") previewReward({ type: "emote", id: "watchawatcha" });
@@ -1614,18 +1718,45 @@ function openEmotePick() {
     });
     el.addEventListener("mouseover", e => { const b = e.target.closest("[data-pick]"); if (!b || b.disabled || b === el._hov) return; el._hov = b; previewReward({ type: "emote", id: b.dataset.pick }); });
   }
-  el.innerHTML = `<div class="ep-card"><div class="ep-kick">PASSE DE COMBAT · NIVEAU 50</div><h3>Choisis ton emote super légendaire</h3><p>Survole une emote pour la voir sur ton perso, clique deux fois pour la prendre. Un seul choix !</p>
-    <div class="ep-grid">${PASS.PICK_EMOTES.map(id => { const e = EMOTES.find(x => x.id === id), have = owned.has(id); return `<button class="ep-it ${have ? "have" : ""}" data-pick="${id}" ${have ? "disabled" : ""}><span>${e?.icon || "🎵"}</span><b>${e?.label || id}</b><em>${have ? "Déjà à toi" : "Aperçu"}</em></button>`; }).join("")}</div>
+  el.innerHTML = `<div class="ep-card"><div class="ep-kick">PASSE DE COMBAT · EMOTE AU CHOIX</div><h3>Choisis ton emote super légendaire</h3><p>Survole une emote pour la voir sur ton perso, clique deux fois pour la prendre. Un seul choix !</p>
+    <div class="ep-grid">${PASS.PICK_EMOTES.map(id => { const e = EMOTES.find(x => x.id === id), have = owned.has(id); return `<button class="ep-it ${have ? "have" : ""}" data-pick="${id}" ${have ? "disabled" : ""}><span>${e?.icon || "🎵"}</span><b>${e?.label || id}</b>${originLabel("emote",id,true)}<em>${have ? "Déjà à toi" : "Aperçu"}</em></button>`; }).join("")}</div>
     <button class="btn" data-close>Plus tard</button></div>`;
   el.classList.remove("hidden"); audio.play("open");
 }
-$("passTrack").addEventListener("click", e => { const b = e.target.closest("[data-pl]"); if (!b) return; passSel = PASS.REWARDS.find(r => r.lvl === +b.dataset.pl); audio.play("click"); previewReward(passSel); renderPass(); });
+function selectTier(level, jump=false) {
+  const item=PASS.REWARDS.find(r=>r.lvl===level), track=$("passTrack");
+  const button=track.querySelector('[data-pl="'+level+'"]');
+  if(!item||!button)return;
+  passSel=item;
+  track.querySelector(".bt-card.sel")?.classList.remove("sel");
+  button.classList.add("sel");
+  updateChapter(level);
+  if(jump)track.scrollTo({left:Math.max(0,button.offsetLeft-6),behavior:"instant"});
+  else button.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
+  audio.play("click");previewReward(item);renderPassDetail();
+}
+$("passChapters").onclick=e=>{
+  const jump=e.target.closest("[data-jump]");
+  if(jump)selectTier(Number(jump.dataset.jump),true);
+};
+$("passTrack").addEventListener("click",e=>{
+  const button=e.target.closest("[data-pl]");
+  if(button)selectTier(Number(button.dataset.pl));
+});
+$("passTrack").addEventListener("keydown", e=>{
+  if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight")return;
+  const button=e.target.closest("[data-pl]");
+  if(!button)return;
+  e.preventDefault();
+  const other=e.key==="ArrowLeft"?button.previousElementSibling:button.nextElementSibling;
+  if(other?.dataset.pl){selectTier(Number(other.dataset.pl));other.focus({preventScroll:true});}
+});
 $("passTrack").addEventListener("wheel", e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { $("passTrack").scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false }); // molette = défilement horizontal
 $("passLeft").onclick = () => { $("passTrack").scrollBy({ left: -(PASS_W + PASS_G) * 4, behavior: "smooth" }); audio.play("click"); };
 $("passRight").onclick = () => { $("passTrack").scrollBy({ left: (PASS_W + PASS_G) * 4, behavior: "smooth" }); audio.play("click"); };
 $("passDetail").addEventListener("click", e => {
-  const p = net.me?.pass || { lvl: 0 }, r = passSel || PASS.REWARDS.find(x => x.lvl === p.lvl + 1) || PASS.REWARDS[PASS.REWARDS.length - 1];
-  if (e.target.id === "passTry") { audio.play("click"); previewReward(r); }
+  const p = net.me?.pass || { lvl: 0 }, r = passSel || PASS.REWARDS.find(x => x.lvl > p.lvl) || PASS.REWARDS[PASS.REWARDS.length - 1];
+  if (e.target.id === "passTry") selectTier(r.lvl);
   if (e.target.id === "passPick") { audio.play("click"); openEmotePick(); }
   if (e.target.id === "passEquip" && PASS_EQUIP[r.type]) { audio.play("equip"); PASS_EQUIP[r.type](r.id); toast(`${r.name} équipé`, "ok", { timeout: 1800 }); }
 });
@@ -1825,8 +1956,8 @@ function coatMap() { return Object.fromEntries(String(net.me?.coat || "").split(
 function lockerItems(cat) {
   const u = net.me?.unlocked || {}, at = net.me?.unlockedAt || {}, list = [];
   const prog = (type, id) => { const q = questForReward(type, id); return q ? { p: Math.min(1, statValue(q.stat) / q.n), how: `${q.name} : ${q.desc} (${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n})`, rank: RANK[q.tier] ?? 2 } : null; };
-  if (cat === "skins") for (const sk of SKINS) { if (sk.variantOf) continue; const q = prog("skin", sk.id), ps = passHow("skin", sk.id); list.push({ id: sk.id, name: sk.name, owned: (u.skins || []).includes(sk.id), rank: RANK[sk.rar] ?? 1, p: q?.p ?? 0, how: ps?.how || (sk.shop ? "Disponible en boutique" : q?.how || ""), at: at["skins:" + sk.id] || 0, art: () => skinArt(sk.id) }); }
-  if (cat === "bags") for (const b of BAGS) { const q = prog("bag", b.id), ps = passHow("bag", b.id); list.push({ id: b.id, name: b.name, owned: (u.bags || []).includes(b.id), rank: ps?.rank ?? q?.rank ?? shopRank("bag", b.id) ?? (b.shop ? 3 : b.free ? 0 : 1), p: q?.p ?? 0, how: ps?.how || (b.shop ? "Disponible en boutique" : q?.how || ""), at: at["bags:" + b.id] || 0, art: () => `<span class="sa-ico">${bagIcon(b.id)}</span>` }); }
+  if (cat === "skins") for (const sk of SKINS) { if (sk.variantOf) continue; const q = prog("skin", sk.id), ps = passHow("skin", sk.id); list.push({ id: sk.id, name: sk.name, owned: (u.skins || []).includes(sk.id), rank: RANK[sk.rar] ?? 1, p: q?.p ?? 0, how: ps?.how || (sk.shop ? "Disponible en boutique" : q?.how || ""), at: at["skins:" + sk.id] || 0, art: () => lockerPortrait(sk.id) }); }
+  if (cat === "bags") for (const b of BAGS) { const q = prog("bag", b.id), ps = passHow("bag", b.id); list.push({ id: b.id, name: b.name, owned: (u.bags || []).includes(b.id), rank: ps?.rank ?? q?.rank ?? shopRank("bag", b.id) ?? (b.shop ? 3 : b.free ? 0 : 1), p: q?.p ?? 0, how: ps?.how || (b.shop ? "Disponible en boutique" : q?.how || ""), at: at["bags:" + b.id] || 0, art: () => accessoryArt("bag",b.id) }); }
   if (cat === "emotes") for (const e of EMOTES) { const q = prog("emote", e.id), ps = passHow("emote", e.id); list.push({ id: e.id, name: e.label, owned: !e.quest || (u.emotes || []).includes(e.id), rank: e.rar === "super" ? 5 : ps?.rank ?? q?.rank ?? (e.shop ? 3 : 0), p: q?.p ?? 0, how: ps?.how || (e.weekly ? "Spéciale de la semaine (boutique)" : e.shop ? "Disponible en boutique" : q?.how || ""), at: at["emotes:" + e.id] || 0, art: () => `<span class="sa-ico">${e.icon}</span>` }); }
   if (cat === "loadings") for (const l of LOADINGS) { const q = prog("loading", l.id), ps = passHow("loading", l.id); list.push({ id: l.id, name: l.name, owned: (u.loadings || []).includes(l.id), rank: RANK[l.rar] ?? 1, p: q?.p ?? 0, how: ps?.how || (l.shop ? "Disponible en boutique" : q?.how || ""), at: at["loadings:" + l.id] || 0, art: () => `<img class="ld-thumb" data-ld="${l.id}" alt="">` }); }
   if (cat === "profile") { // bannières puis tags
@@ -1836,11 +1967,15 @@ function lockerItems(cat) {
   if (cat === "killfx" || cat === "trails") for (const c of cat === "killfx" ? CO.KILLFX : CO.TRAILS) {
     const owned = !!c.free || (u[cat] || []).includes(c.id); list.push({ id: c.id, name: c.name, owned, rank: RANK[c.rar] ?? 1, p: 0, how: c.free ? "De base" : "Disponible en boutique", at: at[cat + ":" + c.id] || 0, art: () => cosArt(cat === "killfx" ? "killfx" : "trail", c.id) });
   }
-  if (cat === "poses") for (const c of IDLES) { const ps = passHow("pose", c.id), q = prog("pose", c.id); list.push({ id: c.id, name: c.name, owned: !!c.free || (u.poses || []).includes(c.id), rank: c.free ? 0 : ps?.rank ?? q?.rank ?? shopRank("pose", c.id) ?? 2, p: q?.p ?? 0, how: c.free ? "De base" : ps?.how || q?.how || "Disponible en boutique", at: at["poses:" + c.id] || 0, art: () => poseArt() }); }
+  if (cat === "poses") for (const c of IDLES) { const ps = passHow("pose", c.id), q = prog("pose", c.id); list.push({ id: c.id, name: c.name, owned: !!c.free || (u.poses || []).includes(c.id), rank: c.free ? 0 : ps?.rank ?? q?.rank ?? shopRank("pose", c.id) ?? 2, p: q?.p ?? 0, how: c.free ? "De base" : ps?.how || q?.how || "Disponible en boutique", at: at["poses:" + c.id] || 0, art: () => accessoryArt("pose",c.id) }); }
   if (cat === "coats") for (const c of COATS) { const q = prog("coat", c.id), ps = passHow("coat", c.id); list.push({ id: c.id, name: c.name, owned: (u.coats || []).includes(c.id), rank: ps?.rank ?? q?.rank ?? shopRank("coat", c.id) ?? (c.shop ? 3 : 0), p: q?.p ?? 0, how: ps?.how || (c.shop ? "Disponible en boutique" : q?.how || ""), at: at["coats:" + c.id] || 0, art: () => `<span class="coat-sw big" style="background:${coatSw(c.id)}"></span>` }); }
   return list;
 }
-const poseArt = () => `<span class="sa-ico">${icon("pose")}</span>`;
+function accessoryArt(type,id) {
+  const src=previewSource(type+"-"+id, "webp");
+  if (!src) return `<span class="sa-ico">${type==="pose" ? icon("pose") : bagIcon(id)}</span>`;
+  return `<img loading="lazy" decoding="async" class="accessory-art ${type}" src="${src}" alt="">`;
+}
 function equippedId(cat) { if (cat === "profile") return null; if (cat === "poses") return net.me?.pose || "none"; if (cat === "killfx") return net.me?.killfx || "none"; if (cat === "trails") return net.me?.trail || "none"; if (cat === "skins") return baseSkinId(net.me?.skin); if (cat === "bags") return net.me?.bag || "none"; if (cat === "loadings") return net.me?.loading || "default"; if (cat === "coats") return coatMap()[lockWcat] || (lockWcat === "all" ? "none" : null); return null; }
 const LOCK_CATS = [["skins", "SKINS", "shirt"], ["bags", "SACS À DOS", "bag"], ["emotes", "EMOTES", "dance"], ["coats", "REVÊTEMENTS", "brush"], ["profile", "PROFIL", "card"], ["loadings", "ÉCRANS DE CHARGEMENT", "image"], ["killfx", "EFFETS D'ÉLIMINATION", "burst"], ["trails", "TRAÎNÉES DE JETPACK", "rocket"], ["poses", "POSES DE SALON", "pose"]];
 const IDLES = [{ id: "none", name: "Naturelle", free: true }, ...LOBBY_IDLES];
@@ -1862,12 +1997,25 @@ function renderLockerHome() {
     }
     return `<button class="lh-card" data-lc="${k}"><span class="lh-ico">${icon(ic)}</span><b>${n}</b><span class="muted">${o} / ${total} débloqués</span><div class="lh-bar"><div style="width:${Math.round(o / total * 100)}%"></div></div></button>`; }).join(""));
 }
+// Les vignettes 3D du casier partagent le cache du passe. Une image
+// hors champ ne lance ni requête ni rendu du mannequin.
+const lockerImages = new IntersectionObserver(entries => {
+  for (const {target: img,isIntersecting} of entries) {
+    if (!isIntersecting || !img.isConnected) continue;
+    lockerImages.unobserve(img);
+    fillPortraits(img.parentElement);
+  }
+}, {root:$("lcList"),rootMargin:"160px 0px"});
+function lockerPortrait(id) {
+  return `<img class="sc-portrait" data-portrait="${id}" alt="">`;
+}
 function renderLocker() {
+  lockerImages.disconnect();
   if (!lockCat) { show("lockerHome"); show("lockerCat", false); renderLockerHome(); return; }
   show("lockerHome", false); show("lockerCat");
   const all = lockerItems(lockCat), eq = equippedId(lockCat), set = wheelSet(), q = fold(lockQuery[lockCat]);
   // recherche : on ne garde que ce qui correspond (nom, ou moyen de l'obtenir) ; vide = tout
-  const items = q ? all.filter(x => fold(x.name).includes(q) || fold(x.how).includes(q)) : all;
+  const items = q ? all.filter(x => searchCosmetic(lockCat,x,q)) : all;
   if ($("lcSearch").value !== (lockQuery[lockCat] || "")) $("lcSearch").value = lockQuery[lockCat] || "";
   show("lcSearchClear", !!q);
   const favorites = new Set(net.me?.favorites || []);
@@ -1882,7 +2030,7 @@ function renderLocker() {
     const active = isFavorite(x);
     const label = pesc((active ? "Retirer des favoris — " : "Ajouter aux favoris — ") + x.name);
     return `<div class="lc-tile">
-      <button class="lc-card ${x.id === lockSel ? "sel" : ""} ${x.owned ? "" : "locked"} ${(lockCat === "emotes" ? set.includes(x.id) : x.id === eq) ? "eq" : ""}" data-li="${x.id}" style="--rc:${RCOL[x.rank] || RCOL[1]}"><div class="lc-art">${x.art()}</div><div class="lc-name">${x.name}</div>${x.owned ? "" : `<div class="lc-prog"><div style="width:${Math.round(x.p * 100)}%"></div></div>`}</button>
+      <button class="lc-card ${x.id === lockSel ? "sel" : ""} ${x.owned ? "" : "locked"} ${(lockCat === "emotes" ? set.includes(x.id) : x.id === eq) ? "eq" : ""}" data-li="${x.id}" style="--rc:${RCOL[x.rank] || RCOL[1]}"><div class="lc-art">${x.art()}</div><div class="lc-name">${x.name}</div>${originLabel(lockCat,x.id,true)}${x.owned ? "" : `<div class="lc-prog"><div style="width:${Math.round(x.p * 100)}%"></div></div>`}</button>
       <button class="lc-star" data-favorite="${x.id}" aria-pressed="${active}" title="${label}" aria-label="${label}">${active ? "★" : "☆"}</button>
     </div>`;
   };
@@ -1892,13 +2040,18 @@ function renderLocker() {
     : `<div class="lc-sec">OBTENUS · ${own.length} ${seg("owned", sortOwned, [["recent", "Récent"], ["old", "Ancien"], ["rar", "Rareté"], ["fav", "★ Favoris"]])}</div><div class="lc-grid">${own.length ? own.map(card).join("") : `<div class="muted lc-none">${q ? "Rien d'obtenu qui corresponde." : "Rien pour l'instant."}</div>`}</div>
     ${lock.length ? `<div class="lc-sep"><span>À DÉBLOQUER · ${lock.length}</span>${seg("locked", sortLocked, [["near", "Proche d'obtenir"], ["far", "Loin d'obtenir"], ["rar", "Rareté"], ["fav", "★ Favoris"]])}</div><div class="lc-grid">${lock.map(card).join("")}</div>` : ""}`;
   if (focused) $("lcList").querySelector(`[data-favorite="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+  for(const img of $("lcList").querySelectorAll("img[data-portrait]")) {
+    const url=portraits.get(img.dataset.portrait);
+    if(url) { img.src=url; img.classList.add("ready"); }
+    else lockerImages.observe(img);
+  }
   fillLoadThumbs($("lcList"));
   renderLockerDetail(all,set,eq);
 }
 function renderLockerDetail(all,set,eq) {
   const sel = all.find(x => x.id === lockSel); // la sélection reste affichée même si la recherche la masque
   if ($("skinDetail").parentElement === $("lcDetail")) $("skinHold").append($("skinDetail")); // on récupère la fiche du skin avant de réécrire le détail
-  let det = sel ? `<div><b>${sel.name}</b><div class="muted">${sel.owned ? "Débloqué" : sel.how || "Verrouillé"}</div></div>` : `<div class="muted">Clique un objet pour l'essayer sur ton perso.</div>`;
+  let det = sel ? `<div><b>${sel.name}</b>${lockCat==="skins"?"":originLabel(lockCat,sel.id)}<div class="muted">${sel.owned ? "Débloqué" : sel.how || "Verrouillé"}</div></div>` : `<div class="muted">Clique un objet pour l'essayer sur ton perso.</div>`;
   if (sel && lockCat === "loadings") det += `<img class="lc-ldbig" data-ld="${sel.id}" alt="">`;
   if (sel && lockCat === "emotes") det += `<div class="lc-btns"><button class="btn small ghost" data-act="try">▶ ESSAYER</button>${sel.owned && set.includes(sel.id) ? `<button class="btn small ghost" data-act="unwheel">RETIRER DE LA ROUE</button>` : ""}</div>`;
   if (lockCat === "emotes") { // mini roue : clique une case pour y placer l'emote sélectionnée (remplace / échange)
@@ -1917,18 +2070,19 @@ $("lcSearch").addEventListener("keydown", e => {
 });
 $("lcSearchClear").onclick = () => { if (!lockCat) return; lockQuery[lockCat] = ""; $("lcSearch").value = ""; audio.play("click"); renderLocker(); $("lcSearch").focus(); };
 function lockerPreview(x) {
+  orientPreview(lockCat === "bags");
   if (lockCat === "killfx" || lockCat === "trails") { previewCosmetic(lockCat, x); return; }
-  if (lockCat === "poses") { lobbyChar?.cancelEmote(); lobbyChar?.setWeapon("fists"); lobbyDrag.rot = -0.35; tryPose(x); return; }
+  if (lockCat === "poses") { lobbyChar?.cancelEmote(); lobbyChar?.setWeapon("fists"); tryPose(x); return; }
   lobbyChar?.cancelEmote(); lobbyChar?.setWeapon("fists"); if (lockCat === "profile") { const [k, id] = x.split(":"); showShowcase(k === "b" ? "banner" : "tag", id); return; } clearShowcase();
-  if (lockCat === "skins") { previewSkin = x; lobbyChar?.setSkin(x); renderSkinDetail(); }
-  if (lockCat === "bags") { lobbyChar?.setBag(x); lobbyDrag.rot = Math.PI - 0.3; }
+  if (lockCat === "skins") { previewSkin = x; lobbyChar?.setSkin(x); tryPose("none"); renderSkinDetail(); }
+  if (lockCat === "bags") lobbyChar?.setBag(x);
   if (lockCat === "coats") lobbyChar?.setWeapon(WPREVIEW[lockWcat] || "ar", [], `all:${x}`);
   if (lockCat === "emotes") { lobbyChar?.playEmote(x); lobbyDance?.(); lobbyDance = EMOTES.find(e => e.id === x)?.music ? audio.dance(x, { overlay: lobbyChar?.overlay }) : null; } // essai privé : rien n'est envoyé aux amis
   if (lockCat === "loadings") lobbyChar?.playEmote("victory");
 }
 $("lockerHome").addEventListener("click", e => { const b = e.target.closest("[data-lc]"); if (!b) return; lockCat = b.dataset.lc; lockSel = null; audio.play("open"); renderLocker(); });
 $("lcList").addEventListener("click", e => { if (e.target.closest("[data-clear]")) { lockQuery[lockCat] = ""; $("lcSearch").value = ""; audio.play("click"); renderLocker(); } });
-$("lcBack").onclick = () => { if (lockCat) lockQuery[lockCat] = ""; lockCat = null; clearShowcase(); audio.play("back"); lobbyChar?.setWeapon("fists"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setSkin(net.me?.skin || "default"); $("skinHold").append($("skinDetail")); renderLocker(); };
+$("lcBack").onclick = () => { previewSkin=null; orientPreview(false);tryPose(); lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance=null; if (lockCat) lockQuery[lockCat] = ""; lockCat = null; clearShowcase(); audio.play("back"); lobbyChar?.setWeapon("fists"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setSkin(net.me?.skin || "default"); $("skinHold").append($("skinDetail")); renderLocker(); };
 $("lcWeapons").addEventListener("click", e => { const b = e.target.closest("[data-wc]"); if (!b) return; lockWcat = b.dataset.wc; audio.play("click"); if (lockSel) lockerPreview(lockSel); else lobbyChar?.setWeapon(WPREVIEW[lockWcat], [], net.me?.coat); renderLocker(); });
 $("lcList").addEventListener("click", e => {
   const star = e.target.closest("[data-favorite]");
@@ -2118,7 +2272,8 @@ function showGameLoading(mapId, variant, previewId = null) {
   const seq = ++loadSeq, el = $("gameLoading"), img = $("glImg"), base = `img/maps/${mapId}.jpg`, ld = previewId ?? net.me?.loading;
   previewing = previewId != null;
   el.classList.toggle("preview", previewing); show("glClose", previewing); $("lobby").inert = previewing;
-  img.onerror = () => { if (!img.src.endsWith(base)) img.src = base; }; img.src = variant && variant !== "cycle" ? `img/maps/${mapId}@${variant}.jpg` : base; // jour et nuit : l'aperçu normal
+  img.onerror = () => { if (!img.src.endsWith(base)) img.src = base; }; const baseOnly = S1_MAPS.includes(id) || ["plage","casino","funfair","market","tokyo","nordik","decharge","apocalypse"].includes(id);
+  img.src = !baseOnly && variant && variant !== "cycle" && !(id === "lune" && variant !== "night") ? `img/maps/${mapId}@${variant}.jpg` : base; // jour et nuit : l'aperçu normal
   el.classList.toggle("custom", !!(ld && hasScene(ld)));
   if (ld && hasScene(ld)) loadingArt(ld, renderer).then(u => { if (u && seq === loadSeq && !el.classList.contains("hidden")) img.src = u; }); // écran de chargement choisi dans le casier
   $("glMap").textContent = (mapId === "decharge" ? "La Décharge" : mapList.find(m => m.id === mapId)?.name || mapId) + (variant && VARIANTS[variant] ? " · " + VARIANTS[variant] : "");
@@ -2239,6 +2394,8 @@ function playgroundOptions() { const o = settings.pg; return { map: o.map, varia
 const MAP_ART = { conteneur: ["📦", "#2f5f8a", "#1a2a3a"], forest: ["🌲", "#2e6b45", "#152a1c"], mall: ["🛍️", "#a05a8a", "#2a1a26"], city: ["🏙️", "#5a6a80", "#1c222b"],
   village: ["🏡", "#8a6a3a", "#2a2016"], nuclear: ["☢️", "#8a8a3a", "#26261a"], airport: ["✈️", "#3d7ec9", "#16263a"], nightparking: ["🌙", "#2a3a6a", "#0a0f1c"],
   war: ["🪖", "#5a5a4a", "#1e1e18"], postapo: ["☣️", "#b0763a", "#2a1a10"], cemetery: ["🪦", "#6a4a8a", "#1a1424"],
+  plage: ["🏖️", "#28b8c9", "#185477"], casino: ["🎰", "#952e64", "#371735"], funfair: ["🎡", "#a352cc", "#38225c"],
+  market: ["🛒", "#47a497", "#164b48"], tokyo: ["🗼", "#d73772", "#26205a"], nordik: ["🛋️", "#356ec4", "#182b55"],
   farm: ["🐴", "#6a8a3a", "#1e2a14"], harbor: ["⚓", "#2a6a8a", "#0e1e2a"], construction: ["🏗️", "#c8a03a", "#2a2010"],
   lune: ["🌕", "#5a5f72", "#0e1018"], train: ["🚂", "#8a5a2a", "#22160c"], plateforme: ["🛢️", "#9a4a1a", "#1c120c"],
   aeropostale: ["🎈", "#2c9db4", "#56304f"], roseraie: ["🌸", "#d45f93", "#244a4c"], cascades: ["⛲", "#3f9fd0", "#4a3868"] };
@@ -2254,7 +2411,8 @@ function drawMapPreview(id, variant) {
   const img = $("mapPreview"), base = `img/maps/${id}.jpg`;
   img.onerror = () => { if (img.src.indexOf(base) < 0) img.src = base; else img.onerror = null; };
   img.classList.add("loading"); img.onload = () => img.classList.remove("loading");
-  img.src = variant && variant !== "cycle" ? `img/maps/${id}@${variant}.jpg` : base;
+  const baseOnly = S1_MAPS.includes(id) || ["plage","casino","funfair","market","tokyo","nordik","decharge","apocalypse"].includes(id);
+  img.src = !baseOnly && variant && variant !== "cycle" && !(id === "lune" && variant !== "night") ? `img/maps/${id}@${variant}.jpg` : base;
 }
 // Anticiper le transfert sans construire de scène ni compiler de shaders
 // pendant une image interactive. Le chargement de partie prépare déjà le GPU.
@@ -2521,7 +2679,7 @@ document.addEventListener("keydown", e => {
     if(tab==="skins"&&lockCat){$("lcBack").click();return;}
     if(tab==="shop"&&shopSel){shopSel=null;show("shopDetail",false);stopLobbyPreview();return;}
     if(tab==="skills"&&skillSel){skillSel=null;renderSkillsTab();return;}
-    if(tab==="pass"&&passSel){passSel=null;renderPass();stopLobbyPreview();return;}
+    if(tab==="pass"&&passSel){clearPassPreview();renderPass();return;}
     if(tab&&tab!=="play"){document.querySelector('.tab[data-tab="play"]').click();return;}
   }
   if (panelOpen()) {
@@ -2763,9 +2921,14 @@ function loop(now) {
     const shift = lockerEmote ? Math.min(660, viewport.x * .54) / 2 + 21
       : shopEmote ? (Math.min(560, viewport.x * .44) - 270) / 2 : 0;
     const room = viewport.x - (lockerEmote ? 2 * shift : 2 * shift + 610);
-    const distance = preview ? Math.max(4.6, 3.6 * viewport.y / Math.max(320, room)) : 4.6;
+    // Dans le passe, garder la silhouette entre le bandeau et les chapitres.
+    const passView = tab === "pass";
+    const rail = viewport.y <= 760 ? 258 : 288;
+    const distance = passView ? Math.max(4.6, 3.04 * viewport.y / Math.max(230, viewport.y - 192 - rail))
+      : preview ? Math.max(4.6, 3.6 * viewport.y / Math.max(320, room)) : 4.6;
     camera.position.set((narrow ? 0 : -0.6) + Math.sin(t * 0.25) * 0.08, 1.35 + Math.sin(t * 0.4) * 0.03, distance);
-    camera.lookAt(preview || narrow ? 0 : -0.2, preview ? 1.19 : 1.0, 0);
+    if (passView) camera.lookAt(.09, 1.01 - (rail - 192) * .364 * distance / viewport.y, 0);
+    else camera.lookAt(preview || narrow ? 0 : -0.2, preview ? 1.19 : 1.0, 0);
     lobby.fill.intensity = preview ? 1.75 : .6;
     camera.rotation.z = 0;
     if (camera.fov !== 40) { camera.fov = 40; camera.updateProjectionMatrix(); }

@@ -635,9 +635,6 @@ body.menu-open .hud-bl { display: none; }
 .mods-stats { font-size: 14px; }
 .ml-name { font-size: 15px; }
 
-.music-btn { position: fixed; right: 16px; bottom: 14px; z-index: 12; width: 34px; height: 34px; border-radius: 50%; font-size: 16px; color: var(--muted); background: rgba(9,12,17,0.55); border: 1px solid var(--line); opacity: 0.6; transition: opacity .15s; }
-.music-btn:hover { opacity: 1; color: var(--text); }
-.music-btn.off { text-decoration: line-through; opacity: 0.4; }
 
 /* ---------- HUD plus soigné ---------- */
 .hb-slot { width: 96px; border-radius: 10px; background: linear-gradient(180deg, rgba(22,27,35,0.82), rgba(9,12,17,0.82)); border: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(6px); }
@@ -841,9 +838,6 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; }
 .contracts-col .quest { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
 .contracts-col .q-reward { display: flex; align-items: center; gap: 8px; }
 .contracts-col .q-reward .pin { margin-left: auto; }
-.music-vol { position: fixed; right: 58px; bottom: 24px; z-index: 12; width: 110px; accent-color: var(--accent); opacity: 0.6; transition: opacity .15s; cursor: pointer; }
-.music-vol:hover { opacity: 1; }
-.music-btn.hidden + .music-vol { display: none; }
 /* ---------- Profil ---------- */
 .pfp { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; object-fit: cover; color: #fff; font-weight: 800; flex: none; box-shadow: 0 0 0 2px rgba(255,255,255,.15); }
 .ptag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: .04em; vertical-align: middle; text-shadow: 0 1px 2px rgba(0,0,0,.35); white-space: nowrap; }
@@ -973,7 +967,7 @@ body.no-anim *, body.no-anim *::before, body.no-anim *::after { animation: none 
 @media (max-width: 1100px) { .gfx-layout { grid-template-columns: 1fr; } .gfx-side { position: static; } }
 /* Passe de combat : niveaux bonus et choix de l'emote super légendaire (niveau 50) */
 .bt-card.bonus { background: linear-gradient(180deg, rgba(122,58,200,0.32), rgba(20,12,40,0.85)); border-color: rgba(255,106,213,0.55); }
-.bt-card.final.mid { width: 132px; } /* skin du niveau 30 : même largeur (les cartes bonus suivent sur le rail) */
+.bt-card.final.mid { width: 132px; } /* Dernier palier normal, avant la piste bonus. */
 .bt-card.bonus::after { content: "BONUS"; position: absolute; top: 6px; left: 50%; transform: translateX(-50%); font: 700 10px/1 var(--display); letter-spacing: 2px; color: #ffda27; text-shadow: 0 0 8px rgba(255,106,213,0.8); }
 .sa-pick { position: relative; } .sa-pick i { position: absolute; right: -10px; top: -8px; font: 800 20px/1 var(--display); color: #ffda27; font-style: normal; text-shadow: 0 0 10px #ff6ad5; }
 .ep-screen { z-index: 120; background: rgba(5,4,14,0.62); backdrop-filter: blur(3px); align-items: flex-end; justify-content: flex-end; padding: 3vh 3vw; }
@@ -1947,3 +1941,74 @@ body.s1 .lobby-name { text-shadow: 0 1px 4px #2a1748, 0 0 2px #2a1748; }
 body.s1 #tab-shop .shop-col, body.s1 #tab-quests .quests-col { background: rgba(33, 25, 66, .84); border-radius: 14px; padding: 14px; }
 .sc-debut.s1 { background: linear-gradient(90deg, #ffb3d6, #ffe88f); color: #40203f; }
 .map-new { white-space: nowrap; }
+
+/* Platine du salon. La rotation et les barres suivent le lecteur, sans boucle JS. */
+.music-deck{position:fixed;right:18px;bottom:16px;z-index:12;display:flex;align-items:center;gap:11px;padding:7px 15px 7px 8px;color:#fff7ff;border-radius:30px 14px 14px 30px;border:1px solid #ffedf65c;background:linear-gradient(112deg,#271e4bf7,#25234bea 66%,#343264e8);box-shadow:0 6px 22px #23133f33;animation:deck-in .48s ease-out}
+#musicToggle{width:43px;height:43px;position:relative;border:0;border-radius:50%;background:none;padding:0;display:grid;place-items:center;color:#fff}
+.md-vinyl{position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 1px #d4d0ff6e,0 2px 5px #1007247a;background:radial-gradient(circle,#2a1944 0 5%,#fff8eb 5.5% 8%,transparent 8.5%),radial-gradient(circle at 54% 46%,#ffb9cd 0 20%,transparent 21%),radial-gradient(circle, #ff85b9 0 32%,#fff3c1 33% 36%,transparent 37%),repeating-radial-gradient(circle,#ffffff10 0 1px,transparent 1px 3px),conic-gradient(#171632,#9ddcee 12%,#332647 18%,#17132b 45%,#714e9a 60%,#211630 71%,#161734);animation:deck-spin 5.2s linear infinite paused}
+.md-glyph{position:relative;display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:#140e2eaa;font-size:16px;opacity:0;transition:opacity .16s}
+.md-glyph:after{content:"Ⅱ"}.music-deck.off .md-glyph:after{content:"▶"}.music-deck.off .md-glyph,#musicToggle:is(:hover,:focus-visible) .md-glyph{opacity:1}
+.md-info label{display:flex;align-items:center;gap:6px;color:#ffc7e1;font:800 9px/1.15 var(--ui);letter-spacing:1.35px}
+#musicTrack{display:block;border:0;background:transparent;color:inherit;padding:1px 0;width:133px;font:800 15px/1.25 var(--ui);cursor:pointer;text-transform:none;letter-spacing:0;box-shadow:none}
+#musicTrack option{color:#fff;background:#242344}
+.md-meter{display:flex;align-items:center;gap:2px;height:10px}.md-meter i{width:2px;height:9px;border-radius:2px;background:#83f6db;animation:deck-level .68s ease-in-out infinite alternate paused;transform:scaleY(.33)}
+.md-meter i:nth-child(2){animation-delay:-.4s}.md-meter i:nth-child(3){animation-delay:-.8s}.md-meter i:nth-child(4){animation-delay:-.25s}
+.music-deck.playing :is(.md-meter i,.md-vinyl){animation-play-state:running}
+.music-vol{width:84px;accent-color:#ff99c3;cursor:pointer}
+body:is([data-tab="pass"],[data-tab="skills"],[data-tab="shop"],[data-tab="skins"],[data-tab="quests"]) .music-deck{display:none}
+@keyframes deck-spin{to{transform:rotate(1turn)}}
+@keyframes deck-in{from{opacity:0;transform:translateY(12px)}}
+@keyframes deck-level{from{transform:scaleY(.25)}to{transform:scaleY(1)}}
+@media(max-width:900px){.music-deck{right:10px;bottom:10px;gap:7px}.music-vol{width:52px}#musicTrack{width:110px;font-size:13px}}
+@media(prefers-reduced-motion:reduce){.music-deck,.md-vinyl,.md-meter i{animation:none}}
+
+/* Casier et fiches de la saison d'origine */
+.origin-label { --tone: #96e3ff; display: inline-flex; align-items: center; align-self: flex-start; gap: 7px; max-width: 100%; width: max-content; padding: 4px 9px; border: 1px solid color-mix(in srgb,var(--tone) 28%,transparent); color: var(--tone); background: #101b32e0; border-radius: 9px; font-size: 11px; line-height: 1.25; font-weight: 800; letter-spacing: .45px; white-space: nowrap; }
+.origin-label.season-1 { --tone: #ffcbe8; background: linear-gradient(110deg,#462a54,#222343); }
+.origin-label > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #fff; padding-left: 7px; border-left: 1px solid #ffffff42; letter-spacing: .06px; font-weight: 600; }
+.origin-label.tiny { align-self: center; font-size: 10px; line-height: 1.15; padding: 2px 6px; border-radius: 7px; }
+.lc-card .origin-label { margin-top:auto; }
+.lc-art .sc-portrait { display:block; height:72px; width:100%; filter:none; }
+.lc-card.locked:where(:hover,:focus-visible,.sel) { opacity:1; filter:none; }
+.lc-card.locked .origin-label { color: white; }
+.lc-card .lc-name { overflow-wrap: anywhere; }
+#skinOrigin:empty { display:none }
+#skinOrigin { margin: 3px 0; }
+.bp-chapters { position: absolute; left: 0; right: 0; bottom: 226px; display: flex; gap: 5px; height: 34px; padding: 2px; overflow-x: auto; scrollbar-width: none; }
+.bp-chapters button { flex: 1; min-width: 55px; border: 1px solid #ecf4ff42; border-radius: 10px; cursor: pointer; white-space: nowrap; padding: 0 5px; font: inherit; font-size: 13px; font-weight: 750; color:#dfebff; background: #131931da; transition: color .12s,background-color .12s; }
+.bp-chapters button:last-child { flex-grow: 1.25; color: #ffe189; min-width: 98px; border-color: #ffdd8070; }
+.bp-chapters button:hover { color: white; background: #494572; }
+.bp-chapters button.selected { background: linear-gradient(110deg,#ffc1e3,#c3ebff); border-color: #ffecfd; color: #252542; }
+.bp-chapters button:last-child.selected { background: linear-gradient(110deg,#ffd3a7,#ffe78b); color:#36213b; }
+.bp-chapters button:focus-visible { outline: 2px solid white; }
+.bp-xp { bottom: 268px; }
+.pass-detail { bottom: 296px; }
+@media(max-height: 760px){
+  .bp-chapters { bottom: 199px; height: 30px; }
+  .bp-xp { bottom: 234px; }
+  .pass-detail { bottom: 262px; padding: 10px 14px; gap: 5px; }
+  .pd-art.big { min-height: 80px; }
+  .pd-art.big .sc-portrait { max-height: 100px; }
+}
+.accessory-art { width: 100%; height: 100%; max-width: 100%; object-fit: contain; display: block; }
+.lc-art .accessory-art { height: 72px; }
+.sc-art .accessory-art { height: 96px; }
+.bt-art .accessory-art { height: 80px; }
+.bt-art .sc-portrait, .bt-card.final .bt-art .sc-portrait { height: 84px; margin: 0; }
+.pd-art .accessory-art { max-height: 210px; }
+.sdb-art .accessory-art { width: 36px; height: 36px; }
+.q-reward .accessory-art { width: 26px; height: 26px; }
+@media(max-height:760px){.bt-art .accessory-art,.bt-art .sc-portrait,.bt-card.final .bt-art .sc-portrait{height:68px}}
+@media(max-width:1430px){
+  .topbar{padding:0 18px;gap:18px}
+  .topbar-right{gap:7px}
+  .topbar .tab{font-size:15px;letter-spacing:1px;padding:8px}
+  #meName{max-width:118px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+}
+@media(max-height:760px){
+  .pass-detail .pd-desc,.pass-detail .pd-hint{display:none}
+  .pass-detail .pd-name{font-size:19px}
+  .pass-detail .pd-art.big{min-height:58px}
+  .pass-detail .pd-art.big :is(.sc-portrait,.accessory-art){max-height:70px}
+  .pd-actions .btn{padding:7px 10px}
+}

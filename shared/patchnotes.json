@@ -1,8 +1,19 @@
 {
-  "version": "S1.0.1",
+  "version": "S1.0.2",
   "title": "Saison 1 · Ciel de sucre",
   "date": "29 décembre 2026",
   "sections": [
+    {
+      "title": "Ciel de sucre · La suite du passe",
+      "icon": "🍬",
+      "intro": "Yumi prend la pose au palier 38. Glutmother t’attend au palier 100 et son style Éclipse au niveau 120.",
+      "items": [
+        "Parcours le passe par groupes de dix ou utilise les flèches du clavier. Après un sac, ton personnage se retourne quand tu changes de récompense.",
+        "Les fiches du casier, de la boutique et du passe indiquent la saison et l’ensemble d’origine des objets.",
+        "Candy Crash! ouvre le bal au salon. Clique sur le disque pour couper la musique ou change de titre pour retrouver Original.",
+        "Les anciennes cartes ont retrouvé leurs icônes dans le salon."
+      ]
+    },
     {
       "title": "Minuit Bis",
       "icon": "🕛",
@@ -18,7 +29,7 @@
       "title": "Passe de la Saison 1",
       "icon": "🍭",
       "items": [
-        "30 niveaux et des bonus jusqu'au niveau 50 : Sorbet Polaire, Alizée, Impératrice Cirrus, deux sacs, deux emotes, douze revêtements, des bannières, des tags et trois écrans de chargement.",
+        "100 paliers et quatre récompenses bonus aux niveaux 105, 110, 115 et 120. Ta progression et tes anciens gains sont conservés.",
         "Tout ce que tu as gagné en Saison 0 est gardé, avec les récompenses des niveaux que tu avais atteints.",
         "Nouveau : les poses de salon. Équipe-les dans le casier, tes amis les voient.",
         "Boutique : Moka, Azur 96, Praline et d'autres objets de saison chaque jour, plus le lot Ciel de sucre à −30 %.",

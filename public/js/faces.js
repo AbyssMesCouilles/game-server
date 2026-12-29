@@ -9,6 +9,8 @@
 const E = (o) => ({ eye: [1, 1], up: [0, 0], knit: 0, open: 0, smile: 0, wide: 1, gx: 0, gy: 0, talk: 0, ...o });
 export const EXPR = {
   neutral: E({}),
+  kawaii: E({ eye:[1.04,1.04], up:[.31,.39], smile:1, wide:1.28, open:.46 }),
+  glut: E({ eye:[.95,.035], up:[-.55,-.72], knit:.97, open:.11, smile:-.18, wide:.69, gx:.14 }),
   happy: E({ eye: [0.9, 0.9], up: [0.2, 0.2], smile: 0.75, open: 0.12, wide: 1.1 }),
   joy: E({ eye: [1.1, 1.1], up: [0.6, 0.6], smile: 0.9, open: 0.6, wide: 1.15 }),
   laugh: E({ eye: [0.18, 0.18], up: [0.35, 0.35], smile: 1, open: 0.7, wide: 1.25, talk: 15 }),

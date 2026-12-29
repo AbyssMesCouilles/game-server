@@ -25,7 +25,7 @@ function scan(dir) {
 for (const dir of ["public/audio", "public/img", "public/data/maps"]) scan(dir);
 fs.mkdirSync(path.join(ROOT, "public/build"), { recursive: true });
 fs.writeFileSync(path.join(ROOT, "public/build/assets.js"), "// Généré par tools/build-client.js\nself.ASSETS = " + JSON.stringify(versions, null, 2) + ";\n");
-const portrait = ["public/js/character.js", "public/js/skins.js", "public/js/candySky.js", "public/js/outfitBatch.js", "public/js/lobbyPose.js", "public/js/items.js", "shared/weapons.json", "shared/backpacks.json"];
+const portrait = ["public/js/character.js", "public/js/skins.js", "public/js/candySky.js", "public/js/sugarStudio.js", "public/js/faces.js", "public/js/tailor.js", "public/js/outfitBatch.js", "public/js/lobbyPose.js", "public/js/items.js", "shared/weapons.json", "shared/backpacks.json"];
 const art = [...portrait, "public/js/loadscreens.js", "public/js/zombies.js", "shared/loadings.json", "shared/decharge.js"];
 // Le moteur expérimental reste indépendant. Seuls les joueurs qui l'activent
 // téléchargent le second moteur et ses nœuds de rendu.

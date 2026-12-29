@@ -561,14 +561,19 @@ export function buildModel(name, bones) {
       for (const side of [-1,1]) {
         const x=side*.044, y=.019;
         const eye=eyeBone(at(x,y,sz(x,y)+.002));
-        const sx=M.glasses?.023:.026,sy=M.glasses?.018:.022;
+        const sx=M.studio?.031:M.glasses?.023:.026,sy=M.studio?.029:M.glasses?.018:.022;
+        if(M.studio){
+          oval(eye,0,.003,-.002,sx+.003,sy+.004,.011,"#3e1933",14).rotation.y=side*.27;
+          oval(eye,.029*side,.021,-.004,.015,.003,.004,"#421d36",8).rotation.z=side*.47;
+        }
         // Le blanc et l'iris suivent la courbure de la tempe. Le point
         // de lumière reste attaché au regard, même pendant le clignement.
         oval(eye,0,0,-.002,sx,sy,.012,"#fffaf0",14).rotation.y=side*.27;
         const pup=bone(eye,v(-side*.002,0,.0095));pup.userData.base=pup.position.clone();rig.pupils.push(pup);
-        oval(pup,0,0,0,.014,.016,.0055,iris,12).rotation.y=side*.18;
+        oval(pup,0,0,0,M.studio?.020:.014,M.studio?.023:.016,.0055,iris,12).rotation.y=side*.18;
         oval(pup,0,.001,.004,.0096,.011,.003,"#181322",10);
-        oval(pup,-.005,.007,.0065,.0046,.0045,.002,"#ffffff",8);
+        oval(pup,-.005,.007,.0065,M.studio?.0064:.0046,M.studio?.006:.0045,.002,"#ffffff",8);
+        if(M.studio)oval(pup,.005,-.012,.005,.006,.004,.002,M.street?"#faaba0":"#ffb1eb",8);
         oval(pup,.004,-.006,.006,.0023,.0023,.0016,"#c0f6ff",6);
         const brow=bone(head,at(x,.053,sz(x,.053)+.003));
         brow.userData.y0=brow.position.y;rig.brows.push(brow);
@@ -615,7 +620,7 @@ export function buildModel(name, bones) {
   }
   for (const side of ["Left", "Right"]) { const hb = bones[side + "Hand"]; if (hb && M.hand) { hb.getWorldScale(sc); const s = sc.x || 1;
     addTo(hb, () => shapeGeo(M.hand, M.hand.a * 2, s), M.hand.col, { pos: new THREE.Vector3(0, 0.05 / s, 0) });
-    addTo(hb, () => new THREE.CapsuleGeometry(M.hand.a * 0.32 / s, M.hand.a * 0.7 / s, 4, 8), M.hand.col, { pos: new THREE.Vector3((side === "Left" ? 1 : -1) * M.hand.a * 0.8 / s, 0.045 / s, M.hand.a * 0.35 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.5, 0, (side === "Left" ? -1 : 1) * 0.6)) }); } }
+    if(!M.articulated)addTo(hb, () => new THREE.CapsuleGeometry(M.hand.a * 0.32 / s, M.hand.a * 0.7 / s, 4, 8), M.hand.col, { pos: new THREE.Vector3((side === "Left" ? 1 : -1) * M.hand.a * 0.8 / s, 0.045 / s, M.hand.a * 0.35 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.5, 0, (side === "Left" ? -1 : 1) * 0.6)) }); } }
   if (M.ribs && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; for (let k = 0; k < 4; k++) addTo(bones.Spine2, () => new THREE.TorusGeometry(0.13 / s, 0.012 / s, 4, 14, Math.PI * 1.6), "#ece6d6", { pos: new THREE.Vector3(0, (-0.06 + k * 0.05) / s, 0.01 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, Math.PI * 1.3)) }); }
   if (M.chain && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Spine2, () => new THREE.TorusGeometry(0.09 / s, 0.006 / s, 6, 28), M.chain, { pos: new THREE.Vector3(0, 0.17 / s, 0.06 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(1.25, 0, 0)), material: new THREE.MeshStandardMaterial({ color: M.chain, metalness: 0.9, roughness: 0.25 }) }); }
   if (M.straps && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; for (const x of [-0.09, 0.09]) addTo(bones.Spine2, () => new THREE.BoxGeometry(0.045 / s, 0.3 / s, 0.27 / s), M.straps, { pos: new THREE.Vector3(x / s, -0.02 / s, 0) }); for (const x of [-0.08, 0.08]) addTo(bones.Spine2, () => new THREE.SphereGeometry(0.018 / s, 10, 8), "#e8c83a", { pos: new THREE.Vector3(x / s, 0.06 / s, 0.14 / s), material: new THREE.MeshStandardMaterial({ color: "#e8c83a", metalness: 0.7, roughness: 0.3 }) }); }
@@ -675,6 +680,7 @@ export function buildModel(name, bones) {
   if (M.tail && bones.Hips) { bones.Hips.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Hips, () => new THREE.CylinderGeometry(0.012 / s, 0.02 / s, 0.45 / s, 6), "#8a1a1a", { pos: new THREE.Vector3(0, -0.05 / s, -0.2 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.0, 0, 0)) }); addTo(bones.Hips, () => new THREE.ConeGeometry(0.04 / s, 0.07 / s, 3), "#1a0a0a", { pos: new THREE.Vector3(0, -0.22 / s, -0.38 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.0, 0, 0)) }); }
   if (M.pack && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Spine2, () => new THREE.BoxGeometry(0.34 / s, 0.42 / s, 0.18 / s), M.pack, { pos: new THREE.Vector3(0, 0.02 / s, -0.2 / s) }); }
   const pattern=compileOutfit(meshes,nodes,face,bones);
+  pattern.tailoredFeet = fitted && !!M.foot;
   MODEL_GEOS.set(key,pattern);
   return makeOutfit(pattern,bones);
 }

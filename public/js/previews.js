@@ -4,16 +4,21 @@ import { cacheGet, cachePut, cacheDel } from "./diskcache.js";
 // Un correctif de gameplay ne change pas la clé d'une image inchangée.
 const files = typeof __PREVIEWS__ === "undefined" ? {} : __PREVIEWS__;
 const pending = new Map();
+export function previewSource(id, ext) {
+  const path = "/img/preview/" + id + "." + ext;
+  return Object.hasOwn(files,path) ? path.slice(1) + "?asset=" + files[path] : "";
+}
 export function preview(id, ext) {
   const path = "/img/preview/" + id + "." + ext;
-  if (!Object.hasOwn(files, path)) return null;
+  const src = previewSource(id,ext);
+  if (!src) return null;
   if (pending.has(path)) return pending.get(path);
   const key = "preview:" + files[path];
   const job = (async () => {
     let blob = await cacheGet("img", key).catch(() => null);
     const cached = blob instanceof Blob;
     if (!cached) {
-      const res = await fetch(path.slice(1) + "?asset=" + files[path]);
+      const res = await fetch(src);
       if (!res.ok) throw Error(path);
       blob = await res.blob();
     }

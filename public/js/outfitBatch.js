@@ -177,5 +177,5 @@ export function makeOutfit(pattern,bones){
     mesh.bind(skeleton,new T.Matrix4());
     root.add(mesh);meshes.push(mesh);materials.push(local);
   }
-  return {meshes,materials,nodes,face,skeleton};
+  return {meshes,materials,nodes,face,skeleton,tailoredFeet:pattern.tailoredFeet};
 }

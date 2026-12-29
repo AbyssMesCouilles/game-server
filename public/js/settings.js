@@ -113,7 +113,7 @@ const DEFAULTS = {
   gfx: null, // niveaux détaillés (null = suivent le préréglage)
   aaMode: null, aaPerf: "off", aaLevel: {}, // anticrénelage : voir AA
   perfMode: false, ultraPerf: false, muteUnfocused: true, heartbeat: true, resolution: null, dynRes: true, dynLevel: "medium", soundViz: false, hrtf: false, acoustics: true, announcer: true, jingles: true, carAlarms: true, mapEvents: true, chat: true,
-  volMaster: 80, volSfx: 80, volMusic: 50,
+  volMaster: 80, volSfx: 80, volMusic: 50, lobbyMusic: true, lobbyTrack: "candy",
   binds: { ...DEFAULT_BINDS },
   slotPrefs: {}, // catégorie d'arme -> emplacement réservé (0..4)
   pg: { map: "conteneur", nearNames: true, startPistol: true, loseInv: true, weapons: null }, // options du Playground (weapons null = toutes)

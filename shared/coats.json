@@ -272,5 +272,21 @@
   "name": "Lagon glacé",
   "season": 1,
   "shop": true
- }
+ },
+ {"id":"s1_rubanfraise","name":"Ruban fraise","season":1,"rar":"hard","pass":true},
+ {"id":"s1_sucette","name":"Double cœur","season":1,"rar":"hard","pass":true},
+ {"id":"s1_matcha","name":"Matcha latte","season":1,"rar":"hard","pass":true},
+ {"id":"s1_perles","name":"Perles de miel","season":1,"rar":"hard","pass":true},
+ {"id":"s1_pixelchat","name":"Chat 8 bits","season":1,"rar":"hard","pass":true},
+ {"id":"s1_vinyle","name":"Vinyle violet","season":1,"rar":"hard","pass":true},
+ {"id":"s1_neons","name":"Néon liquide","season":1,"rar":"hard","pass":true},
+ {"id":"s1_sakuralac","name":"Laque de cerisier","season":1,"rar":"epic","pass":true},
+ {"id":"s1_petale","name":"Pétales au vent","season":1,"rar":"epic","pass":true},
+ {"id":"s1_coton","name":"Coton lunaire","season":1,"rar":"epic","pass":true},
+ {"id":"s1_constell","name":"Lait d’étoiles","season":1,"rar":"epic","pass":true},
+ {"id":"s1_meduse","name":"Méduse de verre","season":1,"rar":"epic","pass":true},
+ {"id":"s1_corail","name":"Corail givré","season":1,"rar":"epic","pass":true},
+ {"id":"s1_rubanrouge","name":"Fil carmin","season":1,"rar":"epic","pass":true},
+ {"id":"s1_cendre","name":"Encre et cendre","season":1,"rar":"epic","pass":true},
+ {"id":"s1_ornoir","name":"Poussière d’éclipse","season":1,"rar":"super","pass":true}
 ]

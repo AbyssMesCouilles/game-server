@@ -1,14 +1,15 @@
-// Passe de combat : 30 niveaux par saison, XP gagnée en jouant, récompenses exclusives.
+// Passe de combat : XP gagnée en jouant, récompenses exclusives.
 // Fichier partagé (serveur et jeu). La saison en cours est choisie par date : rien à relancer le jour du changement.
 
 /** Début de la Saison 1 (minuit, heure de Paris). C'est la SEULE date à changer pour l'avancer ou la retarder. */
 const S1_START = Date.UTC(2026, 11, 27, 23); // 28 décembre 2026
 const S1_END = Date.UTC(2027, 1, 28, 23); // 1er mars 2027
-const LEVELS = 30, MAX = 50; // niveaux 31 à 50 : bonus, une récompense tous les 5 niveaux
+const XP_RAMP = 30; // Les seuils historiques restent inchangés, même après extension du passe.
 /** XP pour passer du niveau lvl au niveau lvl + 1 (de plus en plus long ; niveaux bonus : 4 200 chacun). */
-const xpNeed = lvl => lvl < LEVELS ? 900 + 100 * lvl : 4200;
+const xpNeed = lvl => lvl < XP_RAMP ? 900 + 100 * lvl : 4200;
 /** Niveau atteint avec cette XP totale, et avancement dans le niveau en cours. */
-function levelOf(xp) {
+function levelOf(xp, season = current()) {
+  const MAX = season.max;
   let l = 0, x = Math.max(0, xp | 0);
   while (l < MAX && x >= xpNeed(l)) { x -= xpNeed(l); l++; }
   return { lvl: l, into: l < MAX ? x : 0, need: l < MAX ? xpNeed(l) : 0 };
@@ -18,6 +19,9 @@ const XP = {
   kill: 100, headKill: 40, streak5: 150, damagePer: 10, game: 60, minute: 25, heal: 4, barrel: 10, round: 120,
   quest: { easy: 250, medium: 400, hard: 600, epic: 900 }, contract: 150, weekly: { easy: 500, medium: 800, hard: 1200 },
 };
+// Les gains affichés dans le passe suivent le même arrondi que le serveur.
+const repeatXp=new Set(["kill","heal","game","minute","round","barrel","zkill","zwave","ffaWin","contract","damage"]);
+const earnedXp = (why, n) => Math.round(n * (repeatXp.has(why) ? .3 : 1));
 const XP_LABEL = { secret: "Statuette dorée", kill: "Élimination", headKill: "Tir à la tête", streak5: "Série de 5", damage: "Dégâts", game: "Partie", minute: "Temps de jeu", heal: "Soin", barrel: "Bidon", quest: "Quête", contract: "Contrat", weekly: "Quête hebdo", round: "Manche", minuit: "Minuit Bis", zkill: "Zombie", zwave: "Vague survécue", zclear: "Niveau Décharge", zextra: "Niveau Extra", zmut: "Mutation de la semaine", daily: "Quête du jour", ach: "Succès", mapch: "Défi de carte", ffaWin: "Victoire" };
 // ---------- Saison 0 « Origines » ----------
 // récompenses : surtout des revêtements et des petits objets, le skin tout au bout. pts = points de compétence en bonus.
@@ -91,11 +95,89 @@ const REWARDS_S1 = [
   R(28, "coat", "s1_celeste", "Carte du ciel", "epic"),
   R(29, "loading", "s1_ecran3", "Ciel de sucre : l'impératrice", "epic"),
   R(30, "skin", "s1_cirrus", "Impératrice Cirrus", "super", { pts: 1 }),
-  // ---- niveaux bonus ----
-  R(35, "banner", "s1_stratosphere", "Stratosphère", "epic", { bonus: true, pts: 1 }),
-  R(40, "tag", "s1_stratosphere", "Stratosphérique", "epic", { bonus: true, pts: 1 }),
-  R(45, "coins", "s1_pieces", "2 000 pièces", "epic", { bonus: true, n: 2000, pts: 1 }),
-  R(50, "emotepick", "super", "Emote super légendaire au choix", "super", { bonus: true, pts: 2 }),
+  // Les anciens jalons 35, 40, 45 et 50 restent acquis.
+  // Cœur de fraise
+  R(31, "coat", "s1_rubanfraise", "Ruban fraise", "hard"),
+  R(32, "tag", "s1_sweetie", "Chouchou", "medium"),
+  R(33, "banner", "s1_photomaton", "Photomaton rose", "medium"),
+  R(34, "bag", "s1_lapinou", "Sac Lapinou", "hard"),
+  R(35, "banner", "s1_stratosphere", "Stratosphère", "epic", { pts: 1 }),
+  R(36, "coat", "s1_sucette", "Double cœur", "hard"),
+  R(37, "pose", "s1_peace", "Double V", "hard"),
+  R(38, "skin", "s1_yumi", "Yumi", "epic"),
+  R(39, "tag", "s1_kirakira", "Kira Kira", "medium"),
+  R(40, "tag", "s1_stratosphere", "Stratosphérique", "epic", { pts: 1 }),
+  // Thé aux perles
+  R(41, "tag", "s1_tapiokid", "Perle rare", "medium"),
+  R(42, "coat", "s1_matcha", "Matcha latte", "hard"),
+  R(43, "banner", "s1_salon_the", "Salon de thé", "medium"),
+  R(44, "bag", "s1_boba", "Boba à emporter", "hard"),
+  R(45, "coins", "s1_pieces", "2 000 pièces", "epic", { n: 2000, pts: 1 }),
+  R(46, "coat", "s1_perles", "Perles de miel", "hard"),
+  R(47, "pose", "s1_papatte", "Petite patte", "hard"),
+  R(48, "skin", "s1_tapioca", "Tapioca", "epic"),
+  R(49, "banner", "s1_bambou", "Bambou glacé", "medium"),
+  R(50, "emotepick", "super", "Emote super légendaire au choix", "super", { pts: 2 }),
+  // Arcade féline
+  R(51, "tag", "s1_ronron", "Ronron", "hard"),
+  R(52, "banner", "s1_kawaiicade", "Arcade sous la pluie", "hard"),
+  R(53, "coat", "s1_pixelchat", "Chat 8 bits", "hard"),
+  R(54, "bag", "s1_chatconsole", "Console Miaou", "hard"),
+  R(55, "coins", "s1_jackpot", "150 pièces", "hard", { n: 150 }),
+  R(56, "coat", "s1_vinyle", "Vinyle violet", "hard"),
+  R(57, "pose", "s1_casque", "À mon rythme", "hard"),
+  R(58, "banner", "s1_ondes", "Ondes de minuit", "hard"),
+  R(59, "coat", "s1_neons", "Néon liquide", "hard"),
+  R(60, "skin", "s1_neko", "Néko Néon", "epic"),
+  // Jardin suspendu
+  R(61, "coat", "s1_sakuralac", "Laque de cerisier", "epic"),
+  R(62, "tag", "s1_hanami", "Hanami", "hard"),
+  R(63, "banner", "s1_torii", "Au-delà des pétales", "hard"),
+  R(64, "bag", "s1_eventail", "Éventail en fleurs", "epic"),
+  R(65, "coins", "s1_piecefleur", "200 pièces", "hard", { n: 200 }),
+  R(66, "coat", "s1_petale", "Pétales au vent", "epic"),
+  R(67, "pose", "s1_reverence", "Révérence", "epic"),
+  R(68, "banner", "s1_lanternes", "Lanternes du ciel", "hard"),
+  R(69, "tag", "s1_printaniere", "Fleur de printemps", "hard"),
+  R(70, "skin", "s1_sakura", "Sakura", "epic"),
+  // Doux songes
+  R(71, "tag", "s1_somnambule", "Somnambule", "hard"),
+  R(72, "banner", "s1_dodo", "Le marchand de sable", "hard"),
+  R(73, "coat", "s1_coton", "Coton lunaire", "epic"),
+  R(74, "bag", "s1_lune", "Croissant câlin", "epic"),
+  R(75, "coins", "s1_piecelune", "250 pièces", "hard", { n: 250 }),
+  R(76, "pose", "s1_nuit", "Cinq minutes de plus", "epic"),
+  R(77, "banner", "s1_nuitbleue", "Nuit sous la couette", "hard"),
+  R(78, "coat", "s1_constell", "Lait d’étoiles", "epic"),
+  R(79, "tag", "s1_doudou", "Gardien des rêves", "hard"),
+  R(80, "skin", "s1_nobi", "Nobi", "super"),
+  // Récif céleste
+  R(81, "banner", "s1_ecume", "Écume irisée", "hard"),
+  R(82, "coat", "s1_meduse", "Méduse de verre", "epic"),
+  R(83, "tag", "s1_sirene", "Sirène des airs", "hard"),
+  R(84, "bag", "s1_coquille", "Coquillage nacré", "epic"),
+  R(85, "coins", "s1_pieceocean", "300 pièces", "hard", { n: 300 }),
+  R(86, "pose", "s1_nage", "En apesanteur", "epic"),
+  R(87, "coat", "s1_corail", "Corail givré", "epic"),
+  R(88, "tag", "s1_plongeon", "Plongeon céleste", "hard"),
+  R(89, "banner", "s1_maree", "Haute marée", "hard"),
+  R(90, "skin", "s1_perline", "Perline", "super"),
+  // Grenat
+  R(91, "coat", "s1_rubanrouge", "Fil carmin", "epic"),
+  R(92, "banner", "s1_lune_rouge", "Lune de grenat", "hard"),
+  R(93, "tag", "s1_vermeil", "Regard de braise", "hard"),
+  R(94, "bag", "s1_cadenas", "Cadenas vermeil", "epic"),
+  R(95, "coins", "s1_piecegrenat", "350 pièces", "hard", { n: 350 }),
+  R(96, "coat", "s1_cendre", "Encre et cendre", "epic"),
+  R(97, "banner", "s1_eclat", "Éclat écarlate", "hard"),
+  R(98, "tag", "s1_ame", "Âme rebelle", "hard"),
+  R(99, "pose", "s1_clin", "Œil pour œil", "epic"),
+  R(100, "skin", "s1_glutmother", "Glutmother", "super"),
+  // Éclipse
+  R(105, "banner", "s1_occultation", "Occultation", "super", { bonus: true }),
+  R(110, "bag", "s1_ailesclipse", "Ailes d’éclipse", "super", { bonus: true }),
+  R(115, "coat", "s1_ornoir", "Poussière d’éclipse", "super", { bonus: true }),
+  R(120, "skin", "s1_glutmother_eclipse", "Glutmother - Éclipse", "super", { bonus: true }),
 ];
 /** Emotes super légendaires (musique et mise en scène) parmi lesquelles choisir au niveau 50. */
 const PICK_EMOTES = ["watchawatcha", "pinkdiamond", "coconus", "92i", "ohreally", "shootingstars", "fukjerk", "ifyouknow", "x2x4x8", "longwayhome", "check"];
@@ -103,8 +185,8 @@ const PICK_EMOTES = ["watchawatcha", "pinkdiamond", "coconus", "92i", "ohreally"
 // ---------- Saisons datées ----------
 /** Dans l'ordre. Une saison se termine quand la suivante commence ; la dernière reste affichée après sa fin. */
 const SEASONS = [
-  { id: 0, name: "Saison 0", title: "Origines", start: Date.UTC(2026, 11, 21), end: S1_START, rewards: REWARDS_S0 },
-  { id: 1, name: "Saison 1", title: "Ciel de sucre", start: S1_START, end: S1_END, rewards: REWARDS_S1 },
+  { id: 0, levels: 30, max: 50, name: "Saison 0", title: "Origines", start: Date.UTC(2026, 11, 21), end: S1_START, rewards: REWARDS_S0 },
+  { id: 1, levels: 100, max: 120, name: "Saison 1", title: "Ciel de sucre", start: S1_START, end: S1_END, rewards: REWARDS_S1 },
 ];
 const byId = id => SEASONS.find(s => s.id === id) || null;
 /** Saison en cours à cette date. */
@@ -130,5 +212,7 @@ module.exports = {
   get SEASON() { return current(); },
   get REWARDS() { return current().rewards; },
   SEASONS, S1_START, S1_END, byId, seasonAt, isLive, follow, sourceOf,
-  LEVELS, MAX, xpNeed, levelOf, XP, XP_LABEL, PICK_EMOTES,
+  get LEVELS() { return current().levels; },
+  get MAX() { return current().max; },
+  xpNeed, levelOf, XP, earnedXp, XP_LABEL, PICK_EMOTES,
 };

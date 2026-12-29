@@ -32,7 +32,21 @@ function ensure(acc) {
   for (const l of LOADINGS) if (l.free && !acc.unlocked.loadings.includes(l.id)) acc.unlocked.loadings.push(l.id);
   acc.loading ||= "default";
   acc.skills ||= { pts: 0, levels: {}, earned: 0 };
-  passState(acc);
+  const active = passState(acc);
+  // L’ancien passe S1 sautait quatre niveaux sur cinq après le 30.
+  // Seuls les cosmétiques manquants sont rattrapés : les pièces, choix et points
+  // des anciens jalons ne doivent jamais être versés une deuxième fois.
+  if (active.s === 1 && active.got >= 30 && !initialized.has(acc)) {
+    for (const r of PASS.SEASON.rewards) {
+      if (r.lvl > active.got || r.lvl > 50) break;
+      if (r.lvl > 30 && r.lvl % 5 && LISTS[r.type]) grant(acc, r);
+    }
+    // L’XP continuait de monter au-delà de l’ancien plafond.
+    if (active.got < PASS.levelOf(active.xp).lvl) {
+      passRewards(acc, PASS.SEASON, active);
+      keepPass(acc);
+    }
+  }
   acc.weekly ||= { wk: -1, base: {}, done: [] };
   acc.daily ||= { day: -1, ids: [], base: {}, done: [], rr: 0, bonus: false };
   acc.ach ||= {}; acc.achMs ||= []; acc.mapch ||= {}; // succès obtenus (id → date), paliers de points donnés, défis de carte (carte → palier)
@@ -69,7 +83,7 @@ function grant(acc, r) {
 }
 /** Donne les récompenses des niveaux atteints mais pas encore donnés (saison S, avancement pass). */
 function passRewards(acc, S, pass, news) {
-  const { lvl } = PASS.levelOf(pass.xp), now = S === PASS.SEASON;
+  const { lvl } = PASS.levelOf(pass.xp, S), now = S === PASS.SEASON;
   while (pass.got < lvl) {
     pass.got++;
     for (const r of S.rewards) {
@@ -82,7 +96,7 @@ function passRewards(acc, S, pass, news) {
 /** Range l'avancement en cours dans acc.passHist (saison → { xp, got, lvl, at }). Une copie moins avancée n'écrase jamais l'archive. */
 function keepPass(acc) {
   const p = acc.pass, h = acc.passHist[p.s], got = Math.max(p.got | 0, h?.got | 0);
-  if (!h || p.xp >= h.xp) acc.passHist[p.s] = { xp: p.xp, got, lvl: PASS.levelOf(p.xp).lvl, at: Date.now() };
+  if (!h || p.xp >= h.xp) acc.passHist[p.s] = { xp: p.xp, got, lvl: PASS.levelOf(p.xp, PASS.byId(p.s) || PASS.SEASON).lvl, at: Date.now() };
 }
 /** Avancement de la saison en cours. Au changement de saison : les niveaux dus sont donnés, l'ancien passe est archivé et
  *  le nouveau démarre (ou reprend là où il en était : compte passé par un serveur resté sur l'autre saison). */
@@ -96,9 +110,8 @@ function passState(acc, news) {
 /** Meilleur niveau atteint, toutes saisons confondues (succès « Fin de saison »). */
 const bestPassLvl = acc => Math.max(PASS.levelOf(passState(acc).xp).lvl, ...Object.values(acc.passHist).map(h => h.lvl | 0));
 /** XP de passe de combat : passe les niveaux et donne leurs récompenses. */
-const repeatXp=new Set(["kill","heal","game","minute","round","barrel","zkill","zwave","ffaWin","contract","damage"]);
 function addXp(acc, n, why, news) {
-  n = Math.round(n*(repeatXp.has(why) ? .3 : 1)); if (!(n > 0)) return;
+  n = PASS.earnedXp(why, n); if (!(n > 0)) return;
   passState(acc, news).xp += n;
   const pops = xpPops.get(acc.id) || []; const last = pops[pops.length - 1];
   if (last && last.why === why) last.n += n; else pops.push({ n, why }); if (pops.length > 8) pops.shift(); xpPops.set(acc.id, pops);

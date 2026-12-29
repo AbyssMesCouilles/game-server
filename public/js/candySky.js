@@ -1,6 +1,7 @@
 // Ciel de sucre. Construction au premier équipement, sur le squelette du
 // personnage : aucun accessoire de tenue ne devient un objet animé séparé.
 import * as T from "three";
+import { dressStudio, studioPack } from "./sugarStudio.js";
 import { SoftBox } from "./outfitBatch.js";
 const snow="#fff7e9", icing="#fff8fa", pink="#f478a8", coral="#f25a56", gold="#eca33a", lemon="#ffe883";
 const tide="#23b7bd", mint="#81e7d3", navy="#17304e", sky="#69d8ff", ink="#2b2445", cocoa="#46293a";
@@ -12,22 +13,32 @@ const details=[
   ["s1_moka","Moka","#46b6ff","shop","#8a4a35","#30242b","#341d25","#cd8044","#3f5357","#472e29","#56352c","#bcde8e"],
   ["s1_azur","Azur 96","#a26bff","shop","#1b4772",null,sky,icing,"#214373",navy,"#457fc9",sky],
   ["s1_praline","Praline","#ffa040","shop","#f2b492","#af325b","#753c54","#e75a75","#633352","#ffcfaa","#b52855",snow],
+  ["s1_yumi","Yumi","#ffa040","pass","#ffcfb0","#ed75af","#784384","#fff5fa","#a74b9a","#ffcfb0","#fff2f5","#f43f85"],
+  ["s1_tapioca","Tapioca","#ffa040","pass","#fff0d1","#653949","#49233b","#8ae1bc","#603447","#7d5343","#764032","#f9cb68"],
+  ["s1_neko","Néko Néon","#ffa040","pass","#e0a27f","#3d2858","#12b5da","#242045","#403265","#e06fa5","#2e2354","#53f1e1"],
+  ["s1_sakura","Sakura","#ffa040","pass","#fcd6be","#53203c","#b63c6f","#cb395e","#6a2545","#fcd6be","#f0c1ca","#ffe39f"],
+  ["s1_nobi","Nobi","#ffe600","pass","#ffe4d5","#b3a6f9","#6257c0","#b1a6ed","#8474c7","#fff6e8","#ffefdb","#ffda6e"],
+  ["s1_perline","Perline","#ffe600","pass","#ad604a","#72e3df","#2866a3","#088baa","#6058b3","#91f5e3","#1b7fab","#f4a5da"],
+  ["s1_glutmother","Glutmother","#ffe600","pass","#f4c8a7","#fffaf2","#af2430","#29212a","#fff9f5","#f4c8a7","#f4ebe9","#84233a"],
+  ["s1_glutmother_eclipse","Glutmother - Éclipse","#ffe600","pass","#d99376","#30234a","#25dbeb","#11112c","#292548","#d99376","#141628","#efb858"],
 ];
 export const SUGAR_SKINS=details.map(([id,name,rar,source,skin,hair,eyes,cloth,pants,glove,shoe,trim])=>({
-  id,name,rar,[source]:true,model:id,season:1,cols:[cloth,trim,pants]
+  id,name,rar,[source]:true,model:id,season:1,cols:[cloth,trim,pants],
+  ...(id==="s1_glutmother_eclipse"?{variantOf:"s1_glutmother"}:{})
 }));
 const part=(shape,a,b,col,params)=>({shape,a,b,col,...params});
 export const SUGAR_MODELS=Object.fromEntries(details.map(([id,,rar,source,skin,hair,eyes,cloth,pants,glove,shoe,trim])=>{
   const mech=id==="s1_azur",fox=id==="s1_sorbet",queen=id==="s1_cirrus";
+  const street=id.startsWith("s1_glutmother"),studio=street||["s1_yumi","s1_sakura","s1_tapioca","s1_nobi","s1_perline","s1_neko"].includes(id);
   return [id,{
-    sugar:id,trim,rough:mech ? .34:.63,metal:mech ? .32:.035,
-    pelvis:part("box",.33,.23,pants),belly:part("box",queen ? .285:.325,.225,cloth),
-    chest:part("box",mech ? .427:.402,.259,cloth),neck:part("cyl",.056,.054,skin),
-    shoulder:part("sphere",mech ? .085:.073,0,cloth),upperArm:part("cyl",.068,.058,cloth),
-    foreArm:part("cyl",.055,.047,queen?skin:cloth),hand:part("sphere",.047,0,glove),
-    thigh:part("cyl",.088,.073,pants),shin:part("cyl",.072,.057,shoe),
-    foot:part("box",.12,.085,shoe),head:part("sphere",mech ? .154:fox ? .142:.134,0,skin,{oy:.118,sy:fox ? .97:1.045}),
-    face:mech ? null : {skin,eyes,hair,brow:hair||"#734458",mouth:"#702a44",ears:!fox},
+    studio,street,articulated:studio, sugar:id,trim,rough:mech ? .34:.63,metal:mech ? .32:.035,
+    pelvis:part("box",.33,.23,pants),belly:part("box",street?.258:queen||studio?.285:.325,street?.186:.225,street?skin:cloth),
+    chest:part("box",mech ? .427:street?.345:studio?.368:.402,street?.213:.259,cloth),neck:part("cyl",.056,.054,skin),
+    shoulder:part("sphere",mech ? .085:.073,0,street?skin:cloth),upperArm:part("cyl",street?.051:.068,street?.043:.058,street?skin:cloth),
+    foreArm:part("cyl",street?.045:.055,street?.033:.047,queen||street||id==="s1_yumi"?skin:cloth),hand:part("sphere",studio?.037:.047,0,glove),
+    thigh:part("cyl",.088,.073,id==="s1_yumi"?"#ffecf3":pants),shin:part("cyl",.072,.057,street?pants:shoe),
+    foot:part("box",.12,.085,shoe),head:part("sphere",mech ? .154:studio?.148:fox ? .142:.134,0,skin,{oy:.118,sy:fox ? .97:1.045}),
+    face:mech ? null : {skin,eyes,hair,brow:street?"#502439":hair||"#734458",mouth:"#702a44",ears:!fox},
     eyes:mech ? "#60faff":null
   }];
 }));
@@ -98,6 +109,10 @@ export function dressSugar(model,b,put){
       E(neck,c,.113*Math.cos(a),level+.021*Math.cos(a*2),.109*Math.sin(a),.069,.051,.066);
     }
   };
+  if(model.studio){
+    dressStudio(model,b,put,{ellipse:E,bead:B,cone:C,strap:P,ring:R,line:L,star,both,bow,badge,bangs,halo,cuff});
+    return;
+  }
   switch(id){
     case "s1_alizee": {
       const leather="#673b33",fur="#ffdda9";
@@ -259,7 +274,7 @@ export function dressSugar(model,b,put){
   }
 }
 
-export const SKY_BAGS={s1_ballon:"🎈",s1_aureole:"🪽",s1_bocal:"🐠",s1_gaufre:"🧇"};
+export const SKY_BAGS={s1_lapinou:"🐰",s1_boba:"🧋",s1_chatconsole:"🎮",s1_eventail:"🪭",s1_lune:"🌙",s1_coquille:"🐚",s1_cadenas:"🔒",s1_ailesclipse:"🪽",s1_ballon:"🎈",s1_aureole:"🪽",s1_bocal:"🐠",s1_gaufre:"🧇"};
 export function makeSugarPack(id,group) {
   const mats=new Map();
   const put=(_,geo,c,x,y,z,rx,ry,rz)=>{
@@ -271,6 +286,7 @@ export function makeSugarPack(id,group) {
   const o=null, both=fn=>{for(const i of [-1,1])fn(i)};
   P(o,navy,0,-.05,-.03,.209,.28,.065);
   both(i=>P(o,navy,i*.096,0,.021,.028,.36,.04,-i*.1));
+  if(studioPack(id,tools(put)))return;
   if(id==="s1_ballon"){
     for(let j=0;j<12;j++){
       const a=TAU*j/12;

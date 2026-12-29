@@ -63,16 +63,22 @@ export function tailor(model,b,put) {
     [.079,w*1.025,d*1.01,-.011],[.119,w,d*.933,-.019],
     [.144,w*.82,d*.79,-.022,.93],[.159,w*.5,d*.63,-.024,.8],
     [.168,w*.29,d*.46,-.024,.72]
-  ],chest.col,20,.73);
+  ],model.street ? belly.col : chest.col,20,.73);
   if(chest.col!==belly.col)suit(b.Spine2,[
     [-.268,e*.98,j*.97,.05,.6],[-.25,e*1.102,j*1.13,.049,.94],
     [-.214,e*1.103,j*1.116,.044,.84],[-.20,e*1.12,j*1.131,.04,1],
     [-.11,e*1.104,j*1.105,.023,.97],[-.101,e*1.05,j*1.08,.021,.82]
   ],belly.col);
-  suit(b.Spine2,[[.103,.115,.091,-.014,.55],[.138,.132,.103,-.021,1],[.17,.106,.081,-.022,.96],[.176,.074,.064,-.023,.73]],chest.col);
+  if(model.street) suit(b.Spine2,[
+    [-.078,w*.95,d*.997,.018,.62],[-.073,w*.98,d*1.048,.018,.98],
+    [-.064,w*.99,d*1.062,.015],[-.008,w*1.054,d*1.095,.002],
+    [.077,w*1.078,d*1.076,-.01],[.098,w*1.058,d*1.027,-.014],
+    [.106,w*1.04,d*1.01,-.015,.71]
+  ],chest.col,24,.73);
+  if(!model.street)suit(b.Spine2,[[.103,.115,.091,-.014,.55],[.138,.132,.103,-.021,1],[.17,.106,.081,-.022,.96],[.176,.074,.064,-.023,.73]],chest.col);
   for(const side of ["Left","Right"]){
     const wrist=b[side+"Hand"], dir=side==="Left" ? 1:-1;
-    if(hand && wrist){
+    if(hand && wrist && !model.articulated){
       // Doigts repliés et phalanges, sans masquer le pouce levé de Louis.
       const r=hand.a;
       for(let i=0;i<4;i++){

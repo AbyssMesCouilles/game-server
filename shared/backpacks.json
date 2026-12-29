@@ -220,5 +220,13 @@
   "season": 1,
   "rar": "#46b6ff",
   "shop": true
- }
+ },
+ {"id":"s1_lapinou","name":"Sac Lapinou","season":1,"rar":"#a26bff","pass":true},
+ {"id":"s1_boba","name":"Boba à emporter","season":1,"rar":"#a26bff","pass":true},
+ {"id":"s1_chatconsole","name":"Console Miaou","season":1,"rar":"#a26bff","pass":true},
+ {"id":"s1_eventail","name":"Éventail en fleurs","season":1,"rar":"#ffa040","pass":true},
+ {"id":"s1_lune","name":"Croissant câlin","season":1,"rar":"#ffa040","pass":true},
+ {"id":"s1_coquille","name":"Coquillage nacré","season":1,"rar":"#ffa040","pass":true},
+ {"id":"s1_cadenas","name":"Cadenas vermeil","season":1,"rar":"#ffa040","pass":true},
+ {"id":"s1_ailesclipse","name":"Ailes d’éclipse","season":1,"rar":"#ffe600","pass":true}
 ]

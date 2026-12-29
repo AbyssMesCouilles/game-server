@@ -782,7 +782,42 @@ function coatTex(draw, size = 128) { const c = document.createElement("canvas");
 const blobs = (g, n, S, cols, r0, r1) => { for (let i = 0; i < n; i++) { g.fillStyle = cols[i % cols.length]; g.beginPath(); const x = Math.random() * S, y = Math.random() * S, r = r0 + Math.random() * (r1 - r0); g.ellipse(x, y, r, r * (0.5 + Math.random() * 0.6), Math.random() * 3, 0, Math.PI * 2); g.fill(); } };
 // ---------- Revêtements de la Saison 0 : textures générées (motif, couleurs, matière, lueur) ----------
 function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+// Petites impressions de la collection. Une seule texture de 128 px par
+// motif, partagée par les vignettes du passe et les armes équipées.
+function printedCoat(g, size, colors, draw) {
+  const [a,b,c,d]=colors, grad=g.createLinearGradient(0,0,size,size);
+  grad.addColorStop(0,a);grad.addColorStop(.5,b);grad.addColorStop(1,a);
+  g.fillStyle=grad;g.fillRect(0,0,size,size);
+  for(let y=0;y<4;y++)for(let x=-1;x<5;x++){
+    g.save();g.translate((x+.5+(y%2)*.5)*size/4,(y+.5)*size/4);
+    g.scale(size/128,size/128);g.fillStyle=(x+y)%2?c:d;
+    draw(g,c,d,x,y);g.restore();
+  }
+}
 const PAINT = {
+  hearts:(g,S,c)=>printedCoat(g,S,c,(p,a,d,x,y)=>{
+    p.rotate((x+y)%2?.22:-.22);p.beginPath();p.moveTo(0,9);
+    p.bezierCurveTo(-22,-5,-7,-15,0,-6);p.bezierCurveTo(7,-15,22,-5,0,9);
+    p.fill();p.fillStyle="#ffffffa0";p.fillRect(-7,-6,3,2);
+  }),
+  boba:(g,S,c)=>printedCoat(g,S,c,(p,a,d,x,y)=>{
+    p.beginPath();p.arc(0,0,7+(x+y+3)%4,0,2*Math.PI);p.fill();
+    p.fillStyle="#fff9";p.beginPath();p.arc(-3,-4,2.5,0,2*Math.PI);p.fill();
+    p.fillRect(13,10,3,3);
+  }),
+  kitty:(g,S,c)=>printedCoat(g,S,c,(p)=>{
+    p.fillRect(-10,-5,20,13);p.fillRect(-10,-10,5,6);p.fillRect(5,-10,5,6);
+    p.fillStyle=c[0];p.fillRect(-6,-1,3,4);p.fillRect(3,-1,3,4);p.fillRect(-1,4,2,2);
+  }),
+  petals:(g,S,c)=>printedCoat(g,S,c,(p,a,d,x,y)=>{
+    p.rotate(.7*x+.4*y);
+    for(let j=0;j<5;j++){p.rotate(2*Math.PI/5);p.beginPath();p.ellipse(0,6,3.6,6,0,0,2*Math.PI);p.fill()}
+    p.fillStyle="#ffda76";p.beginPath();p.arc(0,0,2.7,0,2*Math.PI);p.fill();
+  }),
+  laced:(g,S,c)=>printedCoat(g,S,c,(p,a,d,x,y)=>{
+    p.rotate(Math.PI/4);p.lineWidth=2;p.strokeStyle=p.fillStyle;p.strokeRect(-11,-11,22,22);
+    p.fillRect(-3,-3,6,6);p.fillStyle="#ffefdb";p.fillRect(-1,-1,2,2);
+  }),
   camo: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); for (let i = 0; i < 46; i++) { g.fillStyle = c[1 + (i % (c.length - 1))]; g.beginPath(); const x = R() * S, y = R() * S, r = 6 + R() * 16; for (let k = 0; k <= 8; k++) { const a = k / 8 * 6.283, rr = r * (0.6 + R() * 0.5); k ? g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.fill(); } },
   digicamo: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); const p = S / 32; for (let i = 0; i < 500; i++) { g.fillStyle = c[1 + Math.floor(R() * (c.length - 1))]; g.fillRect(Math.floor(R() * 32) * p, Math.floor(R() * 32) * p, p * (1 + Math.floor(R() * 3)), p * (1 + Math.floor(R() * 2))); } },
   noise: (g, S, c, R) => { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); for (let i = 0; i < 1600; i++) { g.fillStyle = c[1 + Math.floor(R() * (c.length - 1))]; g.globalAlpha = 0.25 + R() * 0.5; g.fillRect(R() * S, R() * S, 1 + R() * 4, 1 + R() * 4); } g.globalAlpha = 1; },
@@ -922,6 +957,22 @@ Object.assign(PAINT, {
 });
 // id : [motif, couleurs, rugosité, métal, lueur (couleur ou null), intensité de la lueur]
 const COAT_DEF = {
+  s1_rubanfraise: ["hearts", ["#eb5187","#ffb8de","#fef9ed","#8a4495","#fef9ed","#ffb8de"], 0.26, 0.17],
+  s1_sucette: ["guimauve", ["#8a4495","#fef9ed","#ffb8de","#eb5187","#fef9ed","#ffb8de"], 0.26, 0.17],
+  s1_matcha: ["boba", ["#217961","#a1e8b0","#fff6c2","#693948","#fff6c2","#a1e8b0"], 0.26, 0.17],
+  s1_perles: ["sorbet", ["#693948","#a1e8b0","#fff6c2","#217961"], 0.26, 0.17],
+  s1_pixelchat: ["kitty", ["#361864","#7449ed","#fb70c6","#52eeff","#fb70c6","#7449ed"], 0.26, 0.17, "#ffffff", 0.22],
+  s1_vinyle: ["rubans", ["#361864","#7449ed","#fb70c6","#52eeff"], 0.26, 0.17],
+  s1_neons: ["aurore1", ["#361864","#7449ed","#fb70c6","#52eeff"], 0.26, 0.17, "#ffffff", 0.22],
+  s1_sakuralac: ["matelasse", ["#a02148","#f987a9","#fff1de","#632461"], 0.26, 0.17],
+  s1_petale: ["petals", ["#632461","#fff1de","#f987a9","#a02148","#fff1de","#f987a9"], 0.26, 0.17],
+  s1_coton: ["nuages", ["#353066","#9586e8","#eadbff","#fff3ae"], 0.26, 0.17],
+  s1_constell: ["constellations", ["#353066","#9586e8","#fff3ae","#eadbff"], 0.26, 0.17, "#ffffff", 0.22],
+  s1_meduse: ["nacre", ["#095c84","#36c9cb","#bdf9fa","#ec90d6","#bdf9fa","#36c9cb"], 0.26, 0.17],
+  s1_corail: ["lagon", ["#36c9cb","#095c84","#bdf9fa"], 0.26, 0.17, "#ffffff", 0.22],
+  s1_rubanrouge: ["laced", ["#3b152c","#ac2441","#fff1e3","#e299a5","#fff1e3","#ac2441"], 0.26, 0.17, "#ffffff", 0.22],
+  s1_cendre: ["matelasse", ["#3b152c","#ac2441","#fff1e3","#e299a5"], 0.26, 0.17],
+  s1_ornoir: ["constellations", ["#140f35","#472d7a","#ffc85d","#72e7ff"], 0.26, 0.17, "#ffffff", 0.22],
   camodesert: ["camo", ["#c8a878", "#a8865a", "#e0cca0", "#8a6a40"], 0.8, 0.1], rouille: ["noise", ["#8a4a20", "#5a2a10", "#b86a30", "#3a1a08"], 0.95, 0.3],
   bois: ["wood", ["#8a5a30", "#6a4020", "#a8703a"], 0.45, 0.05], marbre: ["marble", ["#ece8e0", "#9a968e", "#c8c4bc"], 0.22, 0.05],
   chromenoir: [null, ["#15171a"], 0.12, 1], dragon: ["scales", ["#3a0a0a", "#5a0e0e", "#ff5a1a"], 0.4, 0.3, "#ff4a10", 0.7], toxique: ["noise", ["#2a3a1a", "#7cff3a", "#3a5a1a"], 0.6, 0.1, "#7cff3a", 0.5],

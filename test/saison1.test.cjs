@@ -45,7 +45,9 @@ test("chaque récompense du passe et chaque objet de boutique existe vraiment", 
   };
   for (const S of PASS.SEASONS) {
     for (const r of S.rewards) assert(has[r.type](r.id), `${S.name}, niveau ${r.lvl} : ${r.type} ${r.id}`);
-    assert.deepEqual(S.rewards.map(r => r.lvl), [...Array.from({ length: 30 }, (_, i) => i + 1), 35, 40, 45, 50]);
+    const count = S.id === 1 ? 100 : 30;
+    assert.deepEqual(S.rewards.map(r => r.lvl), [...Array.from({ length: count }, (_, i) => i + 1), count+5, count+10, count+15, count+20]);
+    assert.deepEqual(S.rewards.filter(r => r.bonus).map(r => r.lvl), [5,10,15,20].map(d => count + d));
     assert.equal(new Set(S.rewards.map(r => r.type + r.id)).size, S.rewards.length);
   }
   assert.equal(S1.rewards.reduce((n, r) => n + (r.pts || 0), 0), S0.rewards.reduce((n, r) => n + (r.pts || 0), 0));
@@ -159,4 +161,30 @@ test("Minuit Bis et cartes du ciel : statistiques, quêtes et succès", t => {
   assert(a.ach.a_sky1); for (const m of ["aeropostale", "roseraie", "cascades"]) assert(a.quests.includes("q_s1_" + m));
   const cartes = new Set(require("../src/maps").list().map(m => m.id));
   for (const q of [...prog.PROG.quests, ...Object.values(daily.seasonPool[1]).flat(), ...Object.values(weekly.seasonPool[1]).flat()]) { const m = /^map(?:Games|Kills)\.(\w+)$/.exec(q.stat); if (m) assert(cartes.has(m[1]), q.id); }
+});
+
+test("passe étendu : rattrapage des trous S1, des XP au-delà de 50 et aucune double attribution", t => {
+  horloge(t, S1.start + DAY);
+  assert.deepEqual([PASS.LEVELS, PASS.MAX], [100,120]);
+  assert.equal(PASS.levelOf(xpAt(120), S0).lvl, 50);
+  const acc = compte({ pass: {s:1, xp:xpAt(60), got:50}, emotePicks:1, coins:2000 });
+  prog.ensure(acc);
+  assert(acc.unlocked.skins.includes("s1_yumi"));
+  assert(acc.unlocked.skins.includes("s1_neko"));
+  assert.equal(acc.pass.got,60);
+  assert.equal(acc.passHist[1].lvl,60);
+  assert.equal(acc.coins,2150);
+  assert.equal(acc.skills.pts,0);
+  assert.equal(acc.emotePicks,1);
+  const saved=structuredClone(acc);
+  prog.ensure(saved);
+  assert.deepEqual(saved.unlocked,acc.unlocked);
+  assert.equal(saved.coins,acc.coins);
+  assert.equal(saved.emotePicks,acc.emotePicks);
+  saved.pass.xp=xpAt(120)-1;
+  const news=prog.record(saved,"game").filter(x=>x.type==="pass");
+  assert.deepEqual(news.slice(-5).map(x=>x.lvl),[100,105,110,115,120]);
+  assert.equal(saved.unlocked.skins.filter(x=>x==="s1_glutmother_eclipse").length,1);
+  assert.equal(prog.passView(saved).need,0);
+  assert(!prog.record(saved,"game").some(x=>x.type==="pass"));
 });

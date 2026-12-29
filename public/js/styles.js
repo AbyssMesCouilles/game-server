@@ -1,3 +1,5 @@
+import Collections from "../../shared/collections.js";
+import PASS from "../../shared/pass.js";
 // Casier des styles : un second casier qui s'ouvre par-dessus le premier, avec la tête du skin dans chaque tenue et
 // chaque style, son nom (« Louis - Père Noël ») et la façon de le débloquer. Un clic essaie, un double-clic équipe.
 import { SKINS, SKIN_STYLES, baseSkinId, skinStyleOf, skinFullName } from "./skins.js";
@@ -33,7 +35,7 @@ export class StyleLocker {
   /** Condition de déblocage : { text, k } (k = avancement 0..1). */
   need(id) {
     const base = baseSkinId(id), st = SKIN_STYLES.find(s => s.id === skinStyleOf(id)), me = this.h.me(), name = skinFullName(base);
-    if (!st) { const q = this.h.quest(base); return q ? { text: `Quête « ${q.name} » : ${q.desc}`, k: q.k } : { text: "Boutique, passe de combat ou quête", k: 0 }; }
+    if (!st) { const r=PASS.sourceOf("skin",base); if(r)return {text:"Passe · Niveau "+r.reward.lvl,k:0}; const q = this.h.quest(base); return q ? { text: `Quête « ${q.name} » : ${q.desc}`, k: q.k } : { text: "Boutique, passe de combat ou quête", k: 0 }; }
     if (!(me?.unlocked?.skins || []).includes(base)) return { text: `Débloque d'abord ${name}`, k: 0 };
     if (st.pass) return { text: `Passe de la Saison 0 (terminée), niveau ${st.pass}`, k: 0 };
     const have = Math.min(st.kills, me?.stats?.skinKills?.[base] || 0);
@@ -41,7 +43,7 @@ export class StyleLocker {
   }
   card(id, label, sub = "") {
     const me = this.h.me(), ok = ownsStyle(me, id), n = ok ? null : this.need(id), src = this.h.headNow(id), st = skinStyleOf(id);
-    return `<button class="sty-card ${st ? "st-" + st : ""} ${ok ? "" : "locked"}" data-v="${id}" title="${esc(ok ? skinFullName(id) : n.text)}"><span class="sty-head"><img data-head="${id}" alt="" ${src ? `src="${src}" class="ready"` : ""}></span><b>${esc(label)}</b>${sub ? `<em>${esc(sub)}</em>` : ""}<small>${esc(ok ? "Débloqué" : n.short || n.text)}</small>${ok ? "" : `<i class="sty-bar"><i style="width:${Math.round(n.k * 100)}%"></i></i>`}</button>`;
+    return `<button class="sty-card ${st ? "st-" + st : ""} ${ok ? "" : "locked"}" data-v="${id}" title="${esc(ok ? skinFullName(id) : n.text)}"><span class="sty-head"><img data-head="${id}" alt="" ${src ? `src="${src}" class="ready"` : ""}></span><b>${esc(label)}</b><em>${Collections.collection("skin",id).label}</em>${sub ? `<em>${esc(sub)}</em>` : ""}<small>${esc(ok ? "Débloqué" : n.short || n.text)}</small>${ok ? "" : `<i class="sty-bar"><i style="width:${Math.round(n.k * 100)}%"></i></i>`}</button>`;
   }
   render() {
     if (!this.open) return;

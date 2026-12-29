@@ -132,6 +132,7 @@
     <section id="tab-pass" class="tab-view hidden">
       <div id="passHead" class="bp-head"></div>
       <div id="passXp" class="bp-xp"></div>
+      <nav id="passChapters" class="bp-chapters" aria-label="Paliers du passe"></nav>
       <div class="bp-trackwrap"><button class="bp-arrow l" id="passLeft" title="Précédent">‹</button><div id="passTrack" class="bp-track"></div><button class="bp-arrow r" id="passRight" title="Suivant">›</button></div>
       <aside id="passDetail" class="pass-detail"></aside>
     </section>
@@ -160,7 +161,7 @@
       <div id="lockerHome" class="locker-home"></div>
       <div id="lockerCat" class="locker-cat hidden">
         <div class="lc-head"><button class="back-btn" id="lcBack">‹ Casier</button><b id="lcTitle"></b><span id="lcCount" class="muted"></span>
-          <label class="lc-search"><span class="lcs-ico">🔎</span><input id="lcSearch" type="search" placeholder="Rechercher…" autocomplete="off" spellcheck="false"><button id="lcSearchClear" class="lcs-clear hidden" type="button" title="Effacer la recherche">✕</button></label></div>
+          <label class="lc-search"><span class="lcs-ico">🔎</span><input id="lcSearch" type="search" placeholder="Nom, saison, ensemble…" autocomplete="off" spellcheck="false"><button id="lcSearchClear" class="lcs-clear hidden" type="button" title="Effacer la recherche">✕</button></label></div>
         <div id="lcWeapons" class="seg small lc-weapons hidden"></div>
         <div id="lcList" class="lc-list"></div>
         <div id="lcDetail" class="lc-detail"></div>
@@ -169,7 +170,7 @@
       <!-- fiche du skin : rangée ici, affichée dans le détail du casier (catégorie Skins) -->
       <div id="skinHold" class="hidden">
         <div id="skinDetail" class="skin-detail">
-          <div><div id="skinDetailName" class="skin-name">Défaut</div><div id="skinDetailState" class="muted">Équipé</div></div>
+          <div><div id="skinDetailName" class="skin-name">Défaut</div><div id="skinOrigin"></div><div id="skinDetailState" class="muted">Équipé</div></div>
           <div class="sd-btns"><button id="skinVarBtn" class="btn small ghost">STYLES</button><button id="skinSelectBtn" class="btn primary small">SÉLECTIONNER</button></div>
         </div>
       </div>
@@ -177,8 +178,16 @@
   </div>
 
   <div id="lobbyNames" class="lobby-names"></div>
-  <button id="musicBtn" class="music-btn hidden" title="Musique du lobby">♫</button>
-  <input id="musicVol" class="music-vol" type="range" min="0" max="100" title="Volume de la musique">
+  <div id="musicBtn" class="music-deck hidden" role="group" aria-label="Musique du salon">
+    <button id="musicToggle" type="button" aria-label="Couper la musique" aria-pressed="true">
+      <span class="md-vinyl" aria-hidden="true"></span><span class="md-glyph" aria-hidden="true"></span>
+    </button>
+    <div class="md-info">
+      <label for="musicTrack"><span class="md-meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="musicState">SUR LA PLATINE</span></label>
+      <select id="musicTrack" aria-label="Choisir la musique du salon"><option value="candy">Candy Crash!</option><option value="original">Original</option></select>
+    </div>
+    <input id="musicVol" class="music-vol" type="range" min="0" max="100" title="Volume de la musique" aria-label="Volume de la musique">
+  </div>
   <!-- HUD en jeu -->
   <div id="hud" class="hidden">
     <div id="nametags"></div>
