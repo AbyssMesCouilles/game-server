@@ -6,4 +6,5 @@ desktop/src-tauri/target/
 desktop/src-tauri/gen/
 release/
 .tmp/
+.br/
 test/nonexistent/

@@ -96,14 +96,14 @@ app.get("/stats", async (_req, res) => {
 // froid, l'arrivée de joueurs ne doit pas bloquer la simulation des parties.
 const zlib = require("zlib"), PUB = path.join(ROOT, "public"), cache = new Map();
 const { promisify } = require("util");
-const gzip = promisify(zlib.gzip), brotli = promisify(zlib.brotliCompress);
+const gzip = promisify(zlib.gzip), brotli = promisify(zlib.brotliCompress), { pret } = require("./compresse");
 const TYPES = { ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml" };
 function compressed(file, st, enc) {
   const key = file + "|" + enc;
   const entry = cache.get(key);
   if (entry?.mtime === st.mtimeMs) return entry.bytes;
-  const bytes = fsys.promises.readFile(file).then(raw => enc === "br"
-    ? brotli(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } })
+  const bytes = fsys.promises.readFile(file).then(async raw => enc === "br"
+    ? await pret(raw) || brotli(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } })
     : gzip(raw, { level: 5 }));
   cache.set(key, { mtime: st.mtimeMs, bytes });
   bytes.catch(() => { if (cache.get(key)?.bytes === bytes) cache.delete(key); });
@@ -111,7 +111,8 @@ function compressed(file, st, enc) {
 }
 app.use(async (req, res, next) => {
   if (req.method !== "GET") return next();
-  const enc = req.acceptsEncodings("br", "gzip");
+  // Les navigateurs annoncent « gzip, deflate, br » : demander les deux ensemble donnait toujours gzip, 20 % plus lourd.
+  const enc = req.acceptsEncodings("br") || req.acceptsEncodings("gzip");
   if (!enc) return next();
   try {
     let rel = decodeURIComponent(req.path); if (rel.endsWith("/")) rel += "index.html";

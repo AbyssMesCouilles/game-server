@@ -259,6 +259,7 @@ function launchStep(label, percent) {
   // sinon le moteur est confirmé une fois qu'une vraie image de test est lue correctement (le pilote dessine bien).
   loadGpuChoice().then(L => {
     if (!L) return;
+    if (L.api === "webgpu") lobbyChar?.setSkin(lobbyChar.skin); // maillages séparés, exigés par WebGPU
     if (L.api === "webgpu") startWebGPU(renderer, text => toast(text, "info", { timeout: 8000 }));
     if (L.fellBack) toast(`${GPU_APIS.find(a => a[0] === L.fellBack)?.[1] || L.fellBack} n'a pas pu afficher le jeu sur ce PC : retour au moteur automatique (DirectX 11).`, "error", { timeout: 12000 });
     // moteur demandé mais pas démarré (pas pris en charge par ce PC ou ce pilote) : retour à l'automatique, dit clairement
@@ -2358,7 +2359,7 @@ function hideGameLoading() {
   const seq = loadSeq, wait = Math.max(0, 1000 - (performance.now() - loadT0));
   setTimeout(() => {
     if (seq !== loadSeq || previewing) return;
-    try { net.game?.send("loaded", { wire: 1 }); } catch {}
+    try { net.game?.send("loaded", { wire: 1, photo: 1 }); } catch {}
     $("gameLoading").classList.add("out");
     setTimeout(() => { if (seq === loadSeq) show("gameLoading", false); }, 220);
   }, wait);

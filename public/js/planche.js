@@ -348,6 +348,8 @@ export function dessinePlanche(g, w, h) {
     const f = DESSINS[nom]; if (!f) continue; const r = seeded(7000 + 131 * ++n);
     g.save(); g.scale(kx, ky); g.translate(t.x, t.y); g.beginPath(); g.rect(0, 0, t.w, t.h); g.clip(); f(g, t.w, t.h, r); g.restore();
   }
-  const c = g.canvas;
+  // Bords pris sur une copie : un canevas qui se recopie sur lui-même est dupliqué en entier à chaque appel (1,3 s de chargement).
+  const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d", { willReadFrequently: true }).drawImage(g.canvas, 0, 0);
   for (const t of Object.values(P.TUILES)) { const x = t.x * kx, y = t.y * ky, a = t.w * kx, b = t.h * ky; g.drawImage(c, x, y, 1, b, x - 2, y, 2, b); g.drawImage(c, x + a - 1, y, 1, b, x + a, y, 2, b); g.drawImage(c, x, y, a, 1, x, y - 2, a, 2); g.drawImage(c, x, y + b - 1, a, 1, x, y + b, a, 2); }
+  c.width = c.height = 0;
 }

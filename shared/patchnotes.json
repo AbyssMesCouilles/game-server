@@ -1,53 +1,80 @@
 {
-  "version": "S1.4",
-  "title": "Saison 1 · Grand ménage",
+  "version": "S1.5",
+  "title": "Saison 1 · Vingt-deux coups",
   "date": "29 décembre 2026",
   "sections": [
     {
-      "title": "Vingt lieux à braquer",
+      "title": "Braquage au complet",
       "icon": "🕶️",
-      "intro": "Trois nouveaux lieux rejoignent le mode Braquage.",
+      "intro": "Les deux derniers lieux ouvrent leurs portes : il y en a maintenant vingt-deux.",
       "items": [
-        "Le Ministère des Affaires floues, ses couloirs interminables et sa salle de crise.",
-        "L’Étoile du Sud, un paquebot de croisière sur quatre ponts, entouré par la mer.",
-        "L’Ambassade du Valdoria, son salon de réception et sa salle du chiffre."
+        "Centre de données Cumulus : des allées de serveurs froides et sombres, une salle des batteries et un nœud de fibre bien gardé.",
+        "Dépôt 51 : un hangar secret, un bunker, une piste d’hélicoptère… et quelque chose sous une bâche."
       ]
     },
     {
-      "title": "Coupures et retours",
-      "icon": "🔌",
-      "intro": "Perdre la connexion ne te fait plus perdre ta partie.",
+      "title": "Plus rapide",
+      "icon": "⚡",
+      "intro": "Des foules plus légères et des chargements plus courts.",
       "items": [
-        "Décharge : si tu recharges la page, tu retrouves ta ferraille, ton sac et tes atouts. Escalade : tu gardes l’arme atteinte.",
-        "Une micro-coupure au salon ne te sort plus de ton groupe et le chef reste chef.",
-        "Une partie ouverte dans un deuxième onglet reprend ta place et tes scores tout de suite.",
-        "Tes comptes sont mieux protégés : copie de secours à chaque démarrage et nouvelle tentative si l’enregistrement échoue."
-      ]
-    },
-    {
-      "title": "Casier et boutique",
-      "icon": "🎒",
-      "intro": "Essayer un objet ne laisse plus de traces.",
-      "items": [
-        "Un skin, un sac ou une emote essayé ne reste plus sur ton personnage quand tu changes d’onglet.",
-        "Les favoris marchent aussi pour les effets d’élimination, les traînées et les poses.",
-        "Une offre terminée ferme sa fiche au lieu de laisser le bouton « Acheter »."
-      ]
-    },
-    {
-      "title": "Réglages et commerces",
-      "icon": "🔧",
-      "intro": "Et une vingtaine d’autres corrections.",
-      "items": [
-        "Changer une touche puis cliquer ailleurs ne met plus « Tirer » sur Espace.",
-        "Sur une petite fenêtre, les boutons du salon ne sortent plus de l’écran.",
-        "Commerces : un braquage raté ne vide plus la caisse, l’arcade coupée par la connexion est remboursée, le quiz se ferme tout seul.",
-        "Un joueur étourdi ne termine plus son achat.",
-        "Le tchat du groupe se vide quand tu changes de groupe."
+        "Ville, Tokyo et Centre commercial : un tiers de dessins en moins quand il y a du monde.",
+        "Première entrée en Ville : environ une seconde de moins à attendre.",
+        "Le jeu se télécharge presque 20 % plus léger dans le navigateur.",
+        "Moins de données envoyées aux joueurs qui ont une photo de profil, et un serveur qui utilise moins de mémoire."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.4",
+      "title": "Saison 1 · Grand ménage",
+      "date": "29 décembre 2026",
+      "sections": [
+        {
+          "title": "Vingt lieux à braquer",
+          "icon": "🕶️",
+          "intro": "Trois nouveaux lieux rejoignent le mode Braquage.",
+          "items": [
+            "Le Ministère des Affaires floues, ses couloirs interminables et sa salle de crise.",
+            "L’Étoile du Sud, un paquebot de croisière sur quatre ponts, entouré par la mer.",
+            "L’Ambassade du Valdoria, son salon de réception et sa salle du chiffre."
+          ]
+        },
+        {
+          "title": "Coupures et retours",
+          "icon": "🔌",
+          "intro": "Perdre la connexion ne te fait plus perdre ta partie.",
+          "items": [
+            "Décharge : si tu recharges la page, tu retrouves ta ferraille, ton sac et tes atouts. Escalade : tu gardes l’arme atteinte.",
+            "Une micro-coupure au salon ne te sort plus de ton groupe et le chef reste chef.",
+            "Une partie ouverte dans un deuxième onglet reprend ta place et tes scores tout de suite.",
+            "Tes comptes sont mieux protégés : copie de secours à chaque démarrage et nouvelle tentative si l’enregistrement échoue."
+          ]
+        },
+        {
+          "title": "Casier et boutique",
+          "icon": "🎒",
+          "intro": "Essayer un objet ne laisse plus de traces.",
+          "items": [
+            "Un skin, un sac ou une emote essayé ne reste plus sur ton personnage quand tu changes d’onglet.",
+            "Les favoris marchent aussi pour les effets d’élimination, les traînées et les poses.",
+            "Une offre terminée ferme sa fiche au lieu de laisser le bouton « Acheter »."
+          ]
+        },
+        {
+          "title": "Réglages et commerces",
+          "icon": "🔧",
+          "intro": "Et une vingtaine d’autres corrections.",
+          "items": [
+            "Changer une touche puis cliquer ailleurs ne met plus « Tirer » sur Espace.",
+            "Sur une petite fenêtre, les boutons du salon ne sortent plus de l’écran.",
+            "Commerces : un braquage raté ne vide plus la caisse, l’arcade coupée par la connexion est remboursée, le quiz se ferme tout seul.",
+            "Un joueur étourdi ne termine plus son achat.",
+            "Le tchat du groupe se vide quand tu changes de groupe."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.3",
       "title": "Saison 1 · Lumière, moteur, action",

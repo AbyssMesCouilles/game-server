@@ -2,6 +2,10 @@
 //  - mergeBody : le soldat de base et sa visière en un seul maillage (un appel de dessin et un squelette au lieu de deux) ;
 //  - CrowdParts : chapeaux, sacs, gilets et autres pièces rigides de tous les habitants et joueurs dessinés en un seul lot.
 import * as T from "three";
+import { gpu } from "./platform.js";
+
+// Le moteur WebGPU n'accepte pas les matières retouchées : il garde les maillages séparés.
+const webgpu = () => gpu.launcher?.api === "webgpu";
 
 // ---------- Corps + visière ----------
 const read = (a, i, k) => a.getComponent(i, k);
@@ -40,7 +44,7 @@ const visorKey = () => "corps-visiere-1";
  *  éclats rouges et les styles qui les modifient se voient tout de suite). sync() après un changement de tenue. */
 export function mergeBody(meshes, cache) {
   const visor = meshes.find(m => /visor/i.test(m.material.name)), body = meshes.find(m => m !== visor);
-  if (meshes.length !== 2 || !visor?.material.map || !body.material.map || !visor.material.isMeshStandardMaterial) return null;
+  if (webgpu() || meshes.length !== 2 || !visor?.material.map || !body.material.map || !visor.material.isMeshStandardMaterial) return null;
   if (cache.geometry === undefined) cache.geometry = joinGeometry(body, visor);
   if (!cache.geometry) return null;
   const b = body.material, v = visor.material, keep = b.userData; b.userData = {}; const mat = b.clone(); b.userData = keep; // (les données de la matière contiennent des textures : ne pas les recopier)
@@ -66,7 +70,7 @@ export function mergeBody(meshes, cache) {
     mesh, mat,
     /** Reprend les réglages des deux matières ; rend false si la visière a une texture lumineuse à elle (style néon ou glitch). */
     sync() {
-      if (v.emissiveMap || v.map !== U.visMap.value || !b.map) return false;
+      mat.visible = !webgpu() && !v.emissiveMap && v.map === U.visMap.value && !!b.map; if (!mat.visible) return false;
       if (!!mat.emissiveMap !== !!b.emissiveMap) mat.needsUpdate = true;
       mat.map = b.map; mat.emissiveMap = b.emissiveMap; mat.emissiveIntensity = b.emissiveIntensity; mat.roughness = b.roughness; mat.metalness = b.metalness; mat.envMapIntensity = b.envMapIntensity;
       U.visP.value.set(v.roughness, v.metalness, v.emissiveIntensity);
@@ -83,7 +87,7 @@ const plainMat = m => m.isMeshStandardMaterial && !m.transparent && m.vertexColo
 
 export class CrowdParts {
   constructor(game) {
-    this.enabled = !!game.renderer.isWebGLRenderer && !!game.renderer.getContext().getExtension("WEBGL_multi_draw");
+    this.enabled = !webgpu() && !!game.renderer.isWebGLRenderer && !!game.renderer.getContext().getExtension("WEBGL_multi_draw");
     this.known = new Map(); this.finishes = new Map(); this.count = 0; this.shown = 0; this.verts = 0; this.tris = 0;
     if (!this.enabled) return;
     // palette des finitions (rugosité, métal), en nombres exacts : une seule matière pour toutes les pièces

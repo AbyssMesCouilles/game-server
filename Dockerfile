@@ -6,7 +6,7 @@ COPY src ./src
 COPY shared ./shared
 COPY public ./public
 COPY tools ./tools
-RUN npm run build && npm prune --omit=dev
+RUN npm run build && node tools/precompresse.js && npm prune --omit=dev
 ENV NODE_ENV=production
 EXPOSE 2567
 CMD ["node", "src/index.js"]

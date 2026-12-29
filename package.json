@@ -5,6 +5,7 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
+    "postinstall": "node tools/precompresse.js || exit 0",
     "build": "node tools/build-client.js",
     "desktop:dev": "node tools/build-client.js && node tools/build-desktop.js && cd desktop && tauri dev",
     "desktop:build": "node tools/build-client.js && node tools/build-desktop.js --build"

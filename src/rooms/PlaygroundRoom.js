@@ -245,7 +245,8 @@ class PlaygroundRoom extends Room {
     // chaque minute passée en partie rapporte de l'XP de passe de combat
     this.clock.setInterval(() => { for (const c of this.clients) { const p = this.state.players.get(c.sessionId), acc = this.accs.get(c.sessionId); if (acc && p && !p.loading && !p.spec) this.notifyNews(c, progression.record(acc, "minute")); } }, 60000);
     // copie de sauvegarde régulière chez chaque joueur (statistiques, quêtes, déblocages)
-    this.clock.setInterval(() => { for (const c of this.clients) { const acc = this.accs.get(c.sessionId); if (acc) c.send("backup", accounts.backupOf(acc)); } }, 30000);
+    this.clock.setInterval(() => { for (const c of this.clients) { const acc = this.accs.get(c.sessionId), b = acc && accounts.backupSuite(acc, (c.userData ||= {}).copie ||= {}, c.sansPhoto); if (b) c.send("backup", b); } }, 30000);
+    this.onMessage("backup:full", client => { const acc = this.accs.get(client.sessionId), now = Date.now(); if (!acc || now - (client.copieT || 0) < 5000) return; client.copieT = now; client.send("backup", accounts.backupOf(acc)); }); // le joueur n'a pas la bonne photo
 
     this.onMessage("ping", (client, t) => client.send("pong", t));
     this.onMessage("rtt", (client, m) => {
@@ -394,7 +395,7 @@ class PlaygroundRoom extends Room {
     };
     this.onMessage("syncMap",client=>{if(this.ready(client.sessionId,"syncMap",1000))syncMap(client);});
     this.onMessage("loaded", (client, m) => {
-      client.compact = m?.wire === 1; const p = this.state.players.get(client.sessionId); if (p) p.loading = false;
+      client.compact = m?.wire === 1; client.sansPhoto = m?.photo === 1; const p = this.state.players.get(client.sessionId); if (p) p.loading = false;
       // Après une reconnexion, le jeu a tout reconstruit : lui redonner les objets détruits, ses atouts et son offre en cours.
       client.send("props", { destroyed: [...this.props].filter(([, pr]) => !pr.alive).map(([id]) => id) });
       this.horde?.syncPlayer(client, this.accs.get(client.sessionId));

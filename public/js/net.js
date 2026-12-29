@@ -1,6 +1,7 @@
 // Connexion au serveur (Colyseus). Le jeu est servi par le serveur lui-même.
 import { Client } from "colyseus.js";
 import { serverEndpoint } from "./platform.js";
+import COPIE from "../../shared/copie.js";
 const TOKEN_KEY = "proto.token", NAME_KEY = "proto.name", BACKUP_KEY = "proto.backup";
 const endpoint = serverEndpoint();
 
@@ -32,9 +33,9 @@ export const net = {
   bindGameRoom(room) {
     // connexion en train de se fermer (on quitte la partie) : l'envoi est ignoré (avant : erreur « WebSocket is already in CLOSING or CLOSED state »)
     for (const k of ["send", "sendBytes"]) if (typeof room[k] === "function") { const f = room[k].bind(room); room[k] = (...a) => { if (room.connection?.isOpen !== false) f(...a); }; }
+    room.onMessage("backup", b => { const c = COPIE.recolle(b, () => this.backup); if (c) this.backup = c; else room.send("backup:full"); }); // copie sans la photo : on la recolle
     room.onMessage("dch:me", m => { room.dchMe = m; });
     room.onMessage("props", m => { room.initialProps = m; });
-    room.onMessage("backup", b => { this.backup = b; });
     // Messages reçus pendant le chargement de la carte, avant que la partie ait ses gestionnaires : gardés puis rejoués
     // par flushEarly (avant : perdus — progression, avis du serveur…). Les effets de combat déjà passés sont ignorés.
     room.early = [];

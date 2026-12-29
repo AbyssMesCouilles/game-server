@@ -1,6 +1,7 @@
 // Chargement des cartes (public/data/maps/*.json) et précalcul de leur géométrie pour le serveur.
 const fs = require("fs");
 const path = require("path");
+const { secretSpot } = require("../shared/secrets");
 
 const DIR = path.join(__dirname, "..", "public", "data", "maps");
 const CH = 2.59;
@@ -63,8 +64,10 @@ function index(boxes, half) {
   };
 }
 
+/** Le décor ne sert qu'au joueur (15 Mo de mémoire pour rien ici). La statuette se cache d'après lui : son endroit est calculé avant. */
+function allege(m) { secretSpot(m.data); m.data.decor = []; m.data.paquet = null; return m; }
 for (const f of fs.readdirSync(DIR).filter(f => f.endsWith(".json") && !f.includes("_regen") && !f.startsWith("heist-"))) {
-  try { const M = JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")); maps.set(M.id || f.replace(".json", ""), build(M.id || f.replace(".json", ""), M)); }
+  try { const M = JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")); maps.set(M.id || f.replace(".json", ""), allege(build(M.id || f.replace(".json", ""), M))); }
   catch (e) { console.error("Carte illisible :", f, e.message); }
 }
 console.log("Cartes chargées :", [...maps.keys()].join(", "));
@@ -74,7 +77,7 @@ const lieux = new Map();
 function lieu(id) {
   let m = lieux.get(id); if (m) { lieux.delete(id); lieux.set(id, m); return m; }
   try { m = build(id, JSON.parse(fs.readFileSync(path.join(DIR, id + ".json"), "utf8"))); } catch (e) { console.error("Lieu illisible :", id, e.message); return null; }
-  m.data.decor = []; lieux.set(id, m); if (lieux.size > 4) lieux.delete(lieux.keys().next().value); return m; // le décor ne sert qu'au joueur
+  allege(m); lieux.set(id, m); if (lieux.size > 4) lieux.delete(lieux.keys().next().value); return m;
 }
 
 module.exports = {

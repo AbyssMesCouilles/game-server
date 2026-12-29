@@ -77,6 +77,12 @@ function backupOf(acc) {
   const data = JSON.stringify({ ...plain(acc), savedAt: Date.now() });
   return HOST ? { d: Buffer.from(data).toString("base64"), s: sign(data, HOST.key), h: HOST.id } : { d: Buffer.from(data).toString("base64"), s: sign(data) };
 }
+/** Copie régulière pendant une partie : rien si le compte n'a pas changé depuis `suivi.sig`, et sans la photo si `leger`. */
+function backupSuite(acc, suivi, leger) {
+  const sig = JSON.stringify({ ...plain(acc), savedAt: 0 }); if (suivi.sig === sig) return null; suivi.sig = sig;
+  const data = JSON.stringify({ ...plain(acc), savedAt: Date.now() }), c = leger && require("../shared/copie").coupe(data, acc.pfp);
+  return c ? { ...c, s: HOST ? sign(data, HOST.key) : sign(data), ...(HOST ? { h: HOST.id } : {}) } : backupOf(acc);
+}
 /** Décode une copie (sans la vérifier) : { a, data } ou null. */
 function decodeBackup(backup) {
   try {
@@ -269,4 +275,4 @@ function selectSkin(acc, skin) {
 }
 
 const ready = load();
-module.exports = { ready, login, cardOf, refreshCards, unfriend, befriend, relink, rename, selectSkin, byId, byToken, findByName, save, cleanName, backupOf, signedFrom, hostKeyOf, HOST, isMaster: SECRETS.length > 0, REVOKED };
+module.exports = { ready, login, cardOf, refreshCards, unfriend, befriend, relink, rename, selectSkin, byId, byToken, findByName, save, cleanName, backupOf, backupSuite, signedFrom, hostKeyOf, HOST, isMaster: SECRETS.length > 0, REVOKED };

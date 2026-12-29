@@ -191,6 +191,7 @@ if [ "${busy:-0}" -gt 0 ] && [ $(( $(date +%s) - $(cat "$since") )) -lt 2700 ]; 
 as_app "git reset -q --hard origin/main"
 lock=$(sha256sum "$APP/package-lock.json" | cut -d" " -f1)   # dépendances réinstallées seulement si elles ont changé
 if [ "$lock" != "$(cat "$DATA/npm-lock" 2>/dev/null || true)" ]; then as_app "npm ci --omit=dev --no-audit --no-fund --loglevel=error"; echo "$lock" > "$DATA/npm-lock"; fi
+as_app "node tools/precompresse.js" || true   # fichiers du jeu déjà compressés (sinon le serveur le fait au premier joueur)
 echo "$new" > "$DATA/deployed"; rm -f "$since"
 systemctl restart prototype
 echo "Jeu mis à jour : $new"
