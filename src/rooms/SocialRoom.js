@@ -5,6 +5,7 @@ const { Room } = require("colyseus");
 const accounts = require("../accounts");
 const registry = require("../registry");
 const DCH = require("../../shared/decharge");
+const HEIST = require("../../shared/heist");
 const MX = require("../../shared/modes");
 const CHAT = require("../chat");
 const partyChatOk = CHAT.limiter();
@@ -361,6 +362,17 @@ class SocialRoom extends Room {
       party.dsel = o && o.off ? null : o && o.inf ? { inf: true, extra: !!o.extra, city:!!o.city, ultimate:DCH.roster(o.ultimate,!!o.city) } : o && o.mut ? { mut: true } : { lvl: Math.max(1, Math.min(DCH.NLEVELS, Number(o.lvl) || 1)), extra: !!(o && o.extra) };
       this.pushParty(party);
     });
+    // ---- Braquage : contrat (lieu × difficulté) ou tournée infinie ----
+    const contrat = o => o?.inf ? { inf: true } : { lieu: HEIST.BY_LIEU.has(String(o?.lieu)) ? String(o.lieu) : HEIST.LIEUX[0].id, diff: Math.max(1, Math.min(5, Math.round(Number(o?.diff)) || 1)) };
+    this.onMessage("party:hsel", (client, o = {}) => {
+      const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId); if (!party || party.leader !== me.id) return;
+      party.hsel = o?.off ? null : contrat(o); if (party.hsel) party.dsel = null; this.pushParty(party);
+    });
+    this.onMessage("heist:start", (client, o = {}) => {
+      const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId); if (!party || party.leader !== me.id) return;
+      const spec = party.spec || new Set(), n = [...party.members].filter(id => this.online.has(id) && !spec.has(id)).length; if (n > 4) return client.send("toast", { type: "error", text: "Braquage : 4 joueurs au maximum." });
+      const c = contrat(o); client.send("heist:go", { ...c, lieu: c.lieu || HEIST.lieuOf(Math.floor(Math.random() * 0xffffff), 1), diff: c.diff || 1, spectators: [...spec].filter(id => party.members.has(id)) });
+    });
     this.onMessage("dch:start", (client, o = {}) => {
       const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);
       if (!party || party.leader !== me.id) return;
@@ -560,7 +572,7 @@ class SocialRoom extends Room {
       return { id, name: a?.name, skin: a?.skin || "default", bag: a?.bag || "none", pose: a?.pose || "none", status: o?.status || "offline", leader: id === party.leader, spec: !!party.spec?.has(id), ready: !!party.ready?.has(id), dlvl: DCH.levelOfAcc(a), xinf: DCH.extraDone(a,3), dinf: DCH.infUnlocked(a) };
     });
     if (party.ready) for (const id of party.ready) if (!party.members.has(id)) party.ready.delete(id); // membre parti : plus « prêt »
-    const msg = { id: party.id, leader: party.leader, privacy: party.privacy, roomId: party.roomId, members, dsel: party.dsel || null };
+    const msg = { id: party.id, leader: party.leader, privacy: party.privacy, roomId: party.roomId, members, dsel: party.dsel || null, hsel: party.hsel || null };
     for (const m of party.members) this.online.get(m)?.client.send("party", msg);
   }
 

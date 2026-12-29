@@ -5,42 +5,10 @@ import * as T from "three";
 const cream="#fff7ed", snow="#fffaff", rose="#ff689e", gold="#ffc867", ink="#2c1d39", mint="#75e7d1";
 const pi=Math.PI, tau=2*pi;
 
-function hands(b,model,put) {
-  const tint=model.hand.col, up=new T.Vector3(0,1,0);
-  for(const side of ["Left","Right"]) {
-    // Paume et métacarpiens raccordés aux phalanges de ce squelette.
-    const wrist=b[side+"Hand"];
-    if(!wrist)continue;
-    put(wrist,s=>new T.CapsuleGeometry(.03/s,.039/s,3,9),tint,0,.021,0);
-    const palm=put(wrist,s=>new T.SphereGeometry(1/s,10,7),tint,0,.083,-.008);
-    palm.scale.set(.033,.065,.05);
-    for(const finger of ["Index","Middle","Ring","Pinky","Thumb"]){
-      const first=b[side+"Hand"+finger+"1"];
-      if(first&&finger!=="Thumb"){
-        const p=first.position;
-        const base=put(wrist,s=>new T.CapsuleGeometry(.015/s,p.length()*.36,2,7).translate(0,p.length()*.81,0),tint,0,0,0);
-        base.quaternion.setFromUnitVectors(up,p.clone().normalize());
-      }
-      for(let j=1;j<=3;j++){
-        const bone=b[side+"Hand"+finger+j];
-        if(!bone)continue;
-        const tip=b[side+"Hand"+finger+(j+1)]||bone.children.find(n=>n.isBone);
-        const len=tip?.position.length()||bone.position.length()*.83;
-        if(!len)continue;
-        const dir=tip?tip.position.clone().normalize():up;
-        const r=finger==="Thumb"?.012:finger==="Pinky"?.008:.0096;
-        const mesh=put(bone,s=>new T.CapsuleGeometry(r/s,Math.max(.001,len-r*.45/s),2,6).translate(0,len*.48,0),tint,0,0,0);
-        mesh.quaternion.setFromUnitVectors(up,dir);
-      }
-    }
-  }
-}
-
 export function dressStudio(model,b,put,h){
   const {ellipse:E,bead:B,cone:C,strap:P,ring:R,line:L,star,both,bow,badge,bangs,halo,cuff}=h;
   const id=model.sugar, head=b.Head,neck=b.Neck,ch=b.Spine2,hip=b.Hips;
   const coat=model.chest.col,trim=model.trim,hair=model.face.hair;
-  hands(b,model,put);
   // Pans évasés, avec ourlet contrastant et plis radiaux en relief.
   const skirt=(base,edge,len,width)=>{
     const top=.145;
@@ -137,9 +105,6 @@ export function dressStudio(model,b,put,h){
       skirt("#ec559d",snow,.31,.279);
       both((i,k)=>{
         // Deux couettes en spirale, des rubans bicolores et des chaussettes de dentelle.
-        for(let j=0;j<5;j++){
-          E(head,j%2?peach:hair,i*(.183+.032*Math.cos(j*1.49)),.224-j*.063,-.059-j*.015,.073-j*.005,.086-j*.007,.079-j*.005,.42*i*Math.cos(j));
-        }
         bow(head,i*.146,.241,.018,peach,.052);
         star(head,gold,i*.15,.246,.052,.029);
         E(b[k+"Arm"],peach,0,.054,0,.083,.107,.083);
@@ -248,10 +213,6 @@ export function dressStudio(model,b,put,h){
         B(head,j%2?mint:cream,.188*Math.sin(a),.208,.184*Math.cos(a),.022);
       }
       both((i,k)=>{
-        for(let j=0;j<7;j++){
-          const t=.67*j;
-          E(head,j%2?hair:"#61b5ec",i*(.164+.032*Math.sin(t)),.156-j*.054,-.048-.026*j,.036,.072,.047,.33*i*Math.cos(t));
-        }
         for(let j=0;j<5;j++)B(ch,cream,i*(.026*j+.017),.042+.012*j,.138-.0019*j*j,.015);
         E(b[k+"Arm"],"#9970da",0,.06,0,.091,.102,.093);
         lace(b[k+"ForeArm"],.187,snow,.059);

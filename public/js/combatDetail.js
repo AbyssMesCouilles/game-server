@@ -118,7 +118,7 @@ export class CombatDetail {
       this.next=this.time+.052;
       const g=this.g;
       if(g.me.held && g.st?.mag){
-        aim.set(0,0,1).applyQuaternion(g.me.root.quaternion);v.copy(g.pos);v.y+=g.prone?.48:g.crouch?1:1.34;
+        aim.set(0,0,1).applyQuaternion(g.me.root.quaternion);v.copy(g.pos);v.y+=g.prone?.48:g.crouching?1:1.34;
         const hit=g.world.raycast(v,aim,1.15);
         g.me.wallTarget=hit==null?0:Math.max(0,Math.min(1,(1.14-hit)*1.9));
       }else g.me.wallTarget=0;

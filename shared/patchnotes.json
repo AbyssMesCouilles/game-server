@@ -1,76 +1,142 @@
 {
-  "version": "S1.0.4",
-  "title": "Saison 1 · Ciel de sucre",
+  "version": "S1.1",
+  "title": "Saison 1 · Le grand coup",
   "date": "29 décembre 2026",
   "sections": [
     {
-      "title": "Ciel de sucre · La suite du passe",
-      "icon": "🍬",
-      "intro": "Yumi prend la pose au palier 38. Glutmother t’attend au palier 100 et son style Éclipse au niveau 120.",
+      "title": "Braquage",
+      "icon": "🕶️",
+      "intro": "Un nouveau mode d'infiltration, seul ou jusqu'à quatre. Un pistolet silencieux, un grand lieu rempli de gardes, et un sac à remplir.",
       "items": [
-        "Les parties se lancent de nouveau : l'écran de chargement restait bloqué depuis la version précédente.",
-        "Parcours le passe par groupes de dix ou utilise les flèches du clavier. Après un sac, ton personnage se retourne quand tu changes de récompense.",
-        "Dans le casier, clique sur Saison pour afficher les nouveautés en premier. Clique à nouveau pour commencer par les saisons plus anciennes.",
-        "Les fiches du casier, de la boutique et du passe indiquent la saison et l’ensemble d’origine des objets.",
-        "Candy Crash! ouvre le bal au salon. Clique sur le disque pour couper la musique ou change de titre pour retrouver Original.",
-        "Les anciennes cartes ont retrouvé leurs icônes dans le salon."
+        "Neuf lieux à cambrioler : banque, bijouterie, manoir, château viticole, studios de cinéma, monastère, musée, casino et laboratoire. Cinq difficultés chacun, jusqu'à trois étoiles par contrat.",
+        "Avant d'entrer, un drone survole le lieu et ouvre le toit étage par étage : regarde les rondes, le butin et les caméras, puis choisis ton entrée et ton atout.",
+        "Les gardes ne te repèrent jamais d'un coup : une jauge se remplit au-dessus de leur tête, plus vite de près. S'accroupir et rester dans l'ombre aide beaucoup.",
+        "Une balle dans la tête ou trois dans le corps, un coup de crosse, ou un étranglement par derrière en martelant la touche. Rate-le, et il tire.",
+        "Si un garde a le temps de tirer, l'alarme sonne et c'est perdu. Fais-le taire avant.",
+        "Ramasse une bouteille ou un réveil et lance-le : l'arc montre où il tombera et qui l'entendra.",
+        "Traîne les corps dans une armoire, crochète les serrures, vole un badge, casse les caméras, passe sous les lasers.",
+        "Tournée infinie : un lieu différent à chaque étage, toujours plus dur, trois vies et un atout à choisir après chaque réussite."
       ]
     },
     {
-      "title": "Minuit Bis",
-      "icon": "🕛",
-      "intro": "Un casse de musée de 1 à 4 joueurs, avec les échos de tes passages précédents.",
+      "title": "Personnages refaits",
+      "icon": "🧍",
+      "intro": "Les 48 personnages modélisés ont un nouveau corps d'un seul tenant et de vraies mains.",
       "items": [
-        "Pose un écho sur une dalle avec E : à la boucle suivante, il refait ton trajet et tient la dalle à ta place. Quand toutes les dalles sont prises, la grille s'ouvre : prends le diamant et ramène-le à la sortie.",
-        "Quatre façons de jouer : les 12 salles des Douze coups, le Casse du jour, L'ascenseur sans fin et Silence absolu, où une seule alarme suffit à perdre.",
-        "Trois étoiles par salle : le diamant, les trois éclats, aucune alarme. Les étoiles débloquent trois outils.",
-        "À plusieurs, chaque équipier ajoute une dalle. Invite ton salon depuis la salle d'attente ou donne le code d'équipe."
+        "Yumi, Glutmother, Éclipse et Neko Néon : doigts, bassin, genoux et coudes entièrement resculptés, beaux sous tous les angles.",
+        "Les mains ne traversent plus la tête ni le corps quand tu fais tourner ton personnage.",
+        "Tous les anciens skins ont aussi été repris, avec de vraies coupes de cheveux et des vêtements posés sur le corps.",
+        "Les styles évolutifs qui plantaient en les portant marchent de nouveau."
       ]
     },
     {
-      "title": "Passe de la Saison 1",
+      "title": "Arsenal sucré",
       "icon": "🍭",
+      "intro": "27 nouveautés dans le thème de la Saison 1, au sol, à l'établi, en Escalade et en Valse.",
       "items": [
-        "100 paliers et quatre récompenses bonus aux niveaux 105, 110, 115 et 120. Ta progression et tes anciens gains sont conservés.",
-        "Tout ce que tu as gagné en Saison 0 est gardé, avec les récompenses des niveaux que tu avais atteints.",
-        "Nouveau : les poses de salon. Équipe-les dans le casier, tes amis les voient.",
-        "Boutique : Moka, Azur 96, Praline et d'autres objets de saison chaque jour, plus le lot Ciel de sucre à −30 %.",
-        "Nouvelles quêtes et nouveaux succès de saison."
+        "Neuf armes : pistolet à sirop, double perles, fusil berlingot, pompe macaron, rotative à réglisse, sniper fil de sucre, lanceur montgolfière, arc arc-en-ciel et jet de chocolat. Plus un drone barbe à papa.",
+        "Quatre armes de mêlée : sucre d'orge géant, rouleau à pâtisserie, sucette-massue et hélice.",
+        "Six objets à lancer : mur de meringue, caramel collant, soda-geyser, nuée rose, pétards et ballon-leurre.",
+        "Sept soins : gaufre, sorbet, granité, guimauve, bonbon acidulé, thé aux perles à partager et dragée porte-bonheur."
       ]
     },
     {
-      "title": "Trois cartes dans le ciel",
-      "icon": "🎈",
+      "title": "Équilibrage",
+      "icon": "⚖️",
+      "intro": "Deux armes calmées.",
       "items": [
-        "Aéropostale : deux terminaux de dirigeables, des ponts d'embarquement et une tour de fret.",
-        "Roseraie de cristal : une grande verrière, des kiosques et des galeries suspendues.",
-        "Cascades célestes : des thermes suspendus, un aqueduc et des galeries sous les chutes.",
-        "Chacune a ses défis de carte et sa bannière. Le salon s'installe lui aussi dans les nuages."
-      ]
-    },
-    {
-      "title": "Deux armes de saison",
-      "icon": "🫧",
-      "items": [
-        "Lance-dragées : les dragées rebondissent trois fois puis éclatent, plus fort à chaque rebond.",
-        "Canon à bulles : enferme un adversaire ou un zombie qui se met à flotter. Un tir crève la bulle. Pris dedans ? Tire ou saute.",
-        "Elles sont au sol, à l'établi de la Décharge et en Escalade, qui passe à 47 armes."
+        "Lance-canards : explosion plus faible et plus petite, deux fois moins de dégâts par seconde. Et les canards font enfin de vrais coin-coin.",
+        "Lance-poulets : gros nerf. L'explosion passe de 70 à 10 dégâts, le poulet se pose, court et picore."
       ]
     },
     {
       "title": "Corrections",
       "icon": "🔧",
+      "intro": "Plus de cinquante bugs corrigés.",
       "items": [
-        "Un coup de pied ou une matraque ne fige plus un coéquipier, ni un joueur qui vient de parer.",
-        "Après une reconnexion, les murs détruits le restent et tes atouts de Décharge reviennent.",
-        "Le boomerang lâché en plein vol n'est plus vide, et la poêle ne se perd plus en Escalade.",
-        "Le salon n'est plus flou ni terne après une partie, et les affichages d'une partie ne restent plus dans la suivante.",
-        "Alt+Tab, tchat, établi et inventaire : la caméra revient plus vite, sans tir involontaire ni touche bloquée.",
-        "Un vote s'annule si un votant quitte le salon. Un spectateur de Décharge reste bien spectateur."
+        "Les coups ne passent plus à travers les murs, les alliés ne prennent plus feu et un bouclier posé arrête vraiment les explosions.",
+        "Ranger, lâcher ou échanger un objet n'annule plus un rechargement ou un soin pour rien.",
+        "La carte du monde ne se ferme plus au moindre dégât.",
+        "Les atouts de la Décharge se choisissent bien avec 1, 2 et 3 sur un clavier AZERTY, et plus en écrivant dans la discussion.",
+        "Un joueur qui revient pendant un match ne reste plus spectateur pour toujours.",
+        "Casier : les filtres et la recherche restent lisibles sur le ciel clair."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.0.4",
+      "title": "Saison 1 · Ciel de sucre",
+      "date": "29 décembre 2026",
+      "sections": [
+        {
+          "title": "Ciel de sucre · La suite du passe",
+          "icon": "🍬",
+          "intro": "Yumi prend la pose au palier 38. Glutmother t’attend au palier 100 et son style Éclipse au niveau 120.",
+          "items": [
+            "Les parties se lancent de nouveau : l'écran de chargement restait bloqué depuis la version précédente.",
+            "Parcours le passe par groupes de dix ou utilise les flèches du clavier. Après un sac, ton personnage se retourne quand tu changes de récompense.",
+            "Dans le casier, clique sur Saison pour afficher les nouveautés en premier. Clique à nouveau pour commencer par les saisons plus anciennes.",
+            "Les fiches du casier, de la boutique et du passe indiquent la saison et l’ensemble d’origine des objets.",
+            "Candy Crash! ouvre le bal au salon. Clique sur le disque pour couper la musique ou change de titre pour retrouver Original.",
+            "Les anciennes cartes ont retrouvé leurs icônes dans le salon."
+          ]
+        },
+        {
+          "title": "Minuit Bis",
+          "icon": "🕛",
+          "intro": "Un casse de musée de 1 à 4 joueurs, avec les échos de tes passages précédents.",
+          "items": [
+            "Pose un écho sur une dalle avec E : à la boucle suivante, il refait ton trajet et tient la dalle à ta place. Quand toutes les dalles sont prises, la grille s'ouvre : prends le diamant et ramène-le à la sortie.",
+            "Quatre façons de jouer : les 12 salles des Douze coups, le Casse du jour, L'ascenseur sans fin et Silence absolu, où une seule alarme suffit à perdre.",
+            "Trois étoiles par salle : le diamant, les trois éclats, aucune alarme. Les étoiles débloquent trois outils.",
+            "À plusieurs, chaque équipier ajoute une dalle. Invite ton salon depuis la salle d'attente ou donne le code d'équipe."
+          ]
+        },
+        {
+          "title": "Passe de la Saison 1",
+          "icon": "🍭",
+          "items": [
+            "100 paliers et quatre récompenses bonus aux niveaux 105, 110, 115 et 120. Ta progression et tes anciens gains sont conservés.",
+            "Tout ce que tu as gagné en Saison 0 est gardé, avec les récompenses des niveaux que tu avais atteints.",
+            "Nouveau : les poses de salon. Équipe-les dans le casier, tes amis les voient.",
+            "Boutique : Moka, Azur 96, Praline et d'autres objets de saison chaque jour, plus le lot Ciel de sucre à −30 %.",
+            "Nouvelles quêtes et nouveaux succès de saison."
+          ]
+        },
+        {
+          "title": "Trois cartes dans le ciel",
+          "icon": "🎈",
+          "items": [
+            "Aéropostale : deux terminaux de dirigeables, des ponts d'embarquement et une tour de fret.",
+            "Roseraie de cristal : une grande verrière, des kiosques et des galeries suspendues.",
+            "Cascades célestes : des thermes suspendus, un aqueduc et des galeries sous les chutes.",
+            "Chacune a ses défis de carte et sa bannière. Le salon s'installe lui aussi dans les nuages."
+          ]
+        },
+        {
+          "title": "Deux armes de saison",
+          "icon": "🫧",
+          "items": [
+            "Lance-dragées : les dragées rebondissent trois fois puis éclatent, plus fort à chaque rebond.",
+            "Canon à bulles : enferme un adversaire ou un zombie qui se met à flotter. Un tir crève la bulle. Pris dedans ? Tire ou saute.",
+            "Elles sont au sol, à l'établi de la Décharge et en Escalade, qui passe à 47 armes."
+          ]
+        },
+        {
+          "title": "Corrections",
+          "icon": "🔧",
+          "items": [
+            "Un coup de pied ou une matraque ne fige plus un coéquipier, ni un joueur qui vient de parer.",
+            "Après une reconnexion, les murs détruits le restent et tes atouts de Décharge reviennent.",
+            "Le boomerang lâché en plein vol n'est plus vide, et la poêle ne se perd plus en Escalade.",
+            "Le salon n'est plus flou ni terne après une partie, et les affichages d'une partie ne restent plus dans la suivante.",
+            "Alt+Tab, tchat, établi et inventaire : la caméra revient plus vite, sans tir involontaire ni touche bloquée.",
+            "Un vote s'annule si un votant quitte le salon. Un spectateur de Décharge reste bien spectateur."
+          ]
+        }
+      ]
+    },
     {
       "version": "S0.8.1",
       "title": "Apocalypse · Repères et impacts",

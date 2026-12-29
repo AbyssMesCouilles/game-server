@@ -1,3 +1,5 @@
+import PL from "../../shared/planche.js";
+import { dessinePlanche } from "./planche.js";
 import {roundVolume,compactSurface,signage,highrise,crateFace,containerFace,meadow} from "./streetscape.js";
 import { dressSky, softCube, porcelain, stream } from "./skyDistrict.js";
 import {ashfall,paintAsphalt,paintSigns,paintMasonry,bakeDistrict,trimDistrict,SIGN_ROWS} from "./ashfall.js";
@@ -313,6 +315,9 @@ function baseMat(name) {
     case "glowPool": m = new THREE.MeshBasicMaterial({ color: c || 0xffd9a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, map: canvasTex(128, 128, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); r.addColorStop(0, "rgba(255,255,255,0.55)"); r.addColorStop(0.5, "rgba(255,255,255,0.2)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, w, h); }, 1, 1) }); break;
     case "snow": m = new THREE.MeshLambertMaterial({ color: c || 0xf4f8ff, map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = "#f2f6fc"; g.fillRect(0, 0, w, h); speckle(g, w, h, 5000, 0.06); speckle(g, w, h, 1500, 0.08, true); }) }); break;
     case "mud": m = new THREE.MeshLambertMaterial({ color: c || 0x4a3c2c, map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = "#5a4a38"; g.fillRect(0, 0, w, h); speckle(g, w, h, 6000, 0.3); speckle(g, w, h, 2000, 0.2, true); }) }); break;
+    // images d'intérieur (rayons garnis, écrans, affiches, tapis) : une seule grande planche, voir shared/planche.js
+    case "img": case "imgLum": { TEXKEY = null; const map = memoTex("planche", () => canvasTex(PL.L, PL.H, dessinePlanche)); map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+      m = name === "img" ? new THREE.MeshLambertMaterial({ map, alphaTest: 0.5, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.12 }) : new THREE.MeshBasicMaterial({ map, alphaTest: 0.5 }); break; }
     default: TEXKEY = null; return null;
   }
   m.userData.shared = true;
@@ -647,6 +652,11 @@ export function buildPlayground(renderer, MAP, opts = {}) {
     }
     else if (d.type === "cone" && d.axis) { g = new THREE.ConeGeometry(d.r, d.len || 1, d.seg || 8); g.rotateZ(d.axis === "-x" ? Math.PI / 2 : -Math.PI / 2); g.translate(d.x + (d.axis === "-x" ? -1 : 1) * (d.len || 1) / 2 * 0, d.y ?? d.y0, d.z); } // couché (pointe vers ±x)
     else if (d.type === "cone") { g = new THREE.ConeGeometry(d.r, d.y1 - d.y0, d.seg || 8); g.translate(d.x, (d.y0 + d.y1) / 2, d.z); }
+    else if (d.type === "img") { // image plate : w × h mètres, posée au mur (ry) ou au sol (flat)
+      const t = PL.TUILES[d.img] || PL.TUILES.uni; g = new THREE.PlaneGeometry(d.w, d.h); const uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (t.x + (d.miroir ? 1 - uv.getX(i) : uv.getX(i)) * t.w) / PL.L, 1 - (t.y + (1 - uv.getY(i)) * t.h) / PL.H);
+      if (d.flat) g.rotateX(-Math.PI / 2); if (d.ry) g.rotateY(d.ry); g.translate(d.x, d.y, d.z); noShadow.add(real(m));
+    }
     else if (d.type === "sphere") { g = d.detail===1&&MAP.id==="apocalypse"?new THREE.SphereGeometry(d.r,8,6):roundVolume(d.r,d.detail??1); if (d.sy || d.sx || d.sz) g.scale(d.sx || 1, d.sy || 1, d.sz || 1); g.translate(d.x, d.y, d.z); }
     else { g = new THREE.BoxGeometry(d.max[0] - d.min[0], d.max[1] - d.min[1], d.max[2] - d.min[2]); g.translate((d.min[0] + d.max[0]) / 2, (d.min[1] + d.max[1]) / 2, (d.min[2] + d.max[2]) / 2); }
     if(d.look==="sign")signs.fit(g,d);
@@ -930,7 +940,7 @@ export function buildPlayground(renderer, MAP, opts = {}) {
   // de lumière au sol sous chacun (dégradé additif, pas de vraie lumière : gratuit, un seul appel de dessin)
   const fc = scene.fog.color, dark = 0.2126 * fc.r + 0.7152 * fc.g + 0.0722 * fc.b < 0.2;
   baseMat("light").color.setScalar(dark ? 3.2 : 1);
-  const heads = dark ? (MAP.decor || []).filter(d => d.look === "light" && d.max?.[1] > 2.5 && d.min) : [];
+  const heads = dark && MAP.mode !== "heist" ? (MAP.decor || []).filter(d => d.look === "light" && d.max?.[1] > 2.5 && d.min) : [];
   if (heads.length) {
     const pool = new THREE.InstancedMesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffc98a, map: baseMat("glowPool").map, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), heads.length);
     const m4 = new THREE.Matrix4();

@@ -58,7 +58,7 @@ export class PickupField {
   constructor(scene) {
     this.scene = scene; this.items = new Map(); this.geoIds = new Map();
     // toutes les armes au sol en UN seul appel de dessin (BatchedMesh : plusieurs formes, une matière)
-    this.bm = new THREE.BatchedMesh(96, 24000, 0, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }));
+    this.bm = new THREE.BatchedMesh(384, 24000, 0, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }));
     // pas de tri des objets à chaque image (matière opaque : aucun intérêt, et ce tri allouait à chaque image)
     this.bm.frustumCulled = false; this.bm.perObjectFrustumCulled = true; this.bm.sortObjects = false; scene.add(this.bm);
     this.ringGeo = new THREE.RingGeometry(0.38, 0.5, 32).rotateX(-Math.PI / 2);

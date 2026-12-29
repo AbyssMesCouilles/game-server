@@ -2,6 +2,7 @@
 // Affichage de chaque objet (state.deploys), fantôme de placement devant le joueur, tirs de la tourelle.
 import * as THREE from "three";
 import { audio } from "./audio.js";
+import { SWEET_DEPLOYS, sweetDeploy, addSweetDeploy, updateSweetDeploy, hitSweetDeploy, breakSweetDeploy } from "./sweetFx.js";
 
 const M = {};
 function std(c, r, m, o = {}) { return new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...o }); }
@@ -63,7 +64,7 @@ export function makeGhost(kind) {
   return g;
 }
 export function setGhostOk(g, ok) { if (g.userData.ok === ok) return; g.userData.ok = ok; const mt = ok ? mats().ghostOk : mats().ghostNo; g.traverse(o => { if (o.isMesh) o.material = mt; }); }
-export function disposeObject(root) { const keep = SHARED(); root.removeFromParent(); root.traverse(o => { if (!o.isMesh) return; o.geometry.dispose(); if (!keep.has(o.material)) o.material.dispose?.(); }); }
+export function disposeObject(root) { if (root.userData.sweet) { root.removeFromParent(); return; } const keep = SHARED(); root.removeFromParent(); root.traverse(o => { if (!o.isMesh) return; o.geometry.dispose(); if (!keep.has(o.material)) o.material.dispose?.(); }); }
 
 export class DeployView {
   constructor(game) {
@@ -73,13 +74,14 @@ export class DeployView {
     deps.onRemove((_d, id) => this.remove(id));
   }
   add(d, id) {
-    const mesh = d.kind === "turret" ? makeTurret() : d.kind === "shield" ? makeShield() : d.kind === "sensor" ? makeSensor() : new THREE.Group();
+    const mesh = d.kind === "turret" ? makeTurret() : d.kind === "shield" ? makeShield() : d.kind === "sensor" ? makeSensor() : SWEET_DEPLOYS.has(d.kind) ? sweetDeploy(d.kind) : new THREE.Group();
     mesh.position.set(d.x, d.y, d.z); if (d.kind === "turret") mesh.userData.head.rotation.y = d.ry; else mesh.rotation.y = d.ry;
     this.g.scene.add(mesh);
     this.items.set(id, { d, id, kind: d.kind, mesh, shotT: 0, scan: Math.random() * 6, lastK: -1 });
     if (d.kind === "turret") { audio.zsfx?.("tdeploy", this.g.spatial(mesh.position)); this.g.fx.dust(mesh.position.clone().setY(0.1), 6, 0x8a7a68, 0.8); }
     if (d.kind === "shield") { audio.play("shieldUp", this.g.spatial(mesh.position)); mesh.userData.grow = 0; }
     if (d.kind === "sensor") audio.play("sensorPing", this.g.spatial(mesh.position));
+    if (SWEET_DEPLOYS.has(d.kind)) addSweetDeploy(this, this.items.get(id));
   }
   remove(id) { const o = this.items.get(id); if (!o) return; this.items.delete(id); disposeObject(o.mesh); }
   update(dt) {
@@ -92,6 +94,7 @@ export class DeployView {
         continue;
       }
       if (o.kind === "sensor") { const U = o.mesh.userData; U.head.rotation.y += dt * 2.4; o.pingT = Math.max(0, (o.pingT || 0) - dt); U.led.visible = o.pingT > 0 ? Math.sin(t * 30) > 0 : Math.sin(t * 4) > 0.6; continue; }
+      if (SWEET_DEPLOYS.has(o.kind)) { updateSweetDeploy(this, o, dt); continue; }
       if (o.kind !== "turret") continue;
       const d = o.d, U = o.mesh.userData; o.shotT -= dt;
       // vise sa cible ; sans cible, la tête balaye lentement le terrain
@@ -114,7 +117,7 @@ export class DeployView {
   ray(o, d, maxT) {
     let best = null;
     for (const it of this.items.values()) {
-      const B = it.kind === "shield" ? [0.95, 1.75, 0.07] : it.kind === "sensor" ? [0.18, 0.5, 0.18] : null; if (!B) continue;
+      const B = it.kind === "shield" ? [0.95, 1.75, 0.07] : it.kind === "sensor" ? [0.18, 0.5, 0.18] : it.kind === "meringue" ? [1.35, 1.9, 0.3] : it.kind === "decoy" ? [0.38, 1.65, 0.34] : null; if (!B) continue;
       const dp = it.d, c = Math.cos(-dp.ry), s = Math.sin(-dp.ry), ox = o[0] - dp.x, oz = o[2] - dp.z, lx = ox * c + oz * s, lz = -ox * s + oz * c, dx = d[0] * c + d[2] * s, dz = -d[0] * s + d[2] * c, ly = o[1] - dp.y;
       let t0 = 0, t1 = maxT, ok = true;
       for (const [p, v, lo, hi] of [[lx, dx, -B[0], B[0]], [ly, d[1], 0, B[1]], [lz, dz, -B[2], B[2]]]) {
@@ -126,8 +129,8 @@ export class DeployView {
     return best;
   }
   /** Un bouclier ou un détecteur encaisse un tir. */
-  hit(id) { const o = this.items.get(id); if (!o) return; o.flash = 1; if (o.kind === "shield") audio.play("shieldHit", { ...this.g.spatial(o.mesh.position), vol: 0.5 }); }
-  broken(m) { const at = new THREE.Vector3(m.x, m.y + (m.kind === "shield" ? 0.9 : 0.3), m.z); this.g.fx.sparks(at, m.kind === "shield" ? 40 : 14, m.kind === "shield" ? 0x9fe0ff : 0xff6a3a, 6); audio.play(m.kind === "shield" ? "shieldBreak" : "hitMetal", this.g.spatial(at)); }
+  hit(id) { const o = this.items.get(id); if (!o) return; if (SWEET_DEPLOYS.has(o.kind)) return hitSweetDeploy(this, o); o.flash = 1; if (o.kind === "shield") audio.play("shieldHit", { ...this.g.spatial(o.mesh.position), vol: 0.5 }); }
+  broken(m) { if (SWEET_DEPLOYS.has(m.kind)) return breakSweetDeploy(this, m); const at = new THREE.Vector3(m.x, m.y + (m.kind === "shield" ? 0.9 : 0.3), m.z); this.g.fx.sparks(at, m.kind === "shield" ? 40 : 14, m.kind === "shield" ? 0x9fe0ff : 0xff6a3a, 6); audio.play(m.kind === "shield" ? "shieldBreak" : "hitMetal", this.g.spatial(at)); }
   /** Le détecteur a repéré quelqu'un : onde au sol, voyant qui clignote. */
   ping(id) {
     const o = this.items.get(id); if (!o) return; o.pingT = 1;

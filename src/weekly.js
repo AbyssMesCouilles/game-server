@@ -45,7 +45,7 @@ for (const [k, w] of Object.entries(S.W)) {
 }
 // soins précis
 for (const [k, w] of Object.entries(S.W)) {
-  if (w.cat !== "heal" || w.mode) continue; // objets du mode Décharge : pas dans les quêtes hebdo (catalogue de la semaine inchangé)
+  if (/^s[1-9]\d*_/.test(k) || w.cat !== "heal" || w.mode) continue; // soins de saison et objets du mode Décharge : pas dans les quêtes hebdo (catalogue de la semaine inchangé)
   const rare = w.spawn < 3;
   add("h_" + k, "healsW." + k, w.name, n => `Utilise ${n} fois : ${w.name}.`, rare ? [1, 2, 3] : w.stack > 4 ? [6, 12, 25] : [3, 6, 12]);
 }

@@ -63,13 +63,22 @@ function index(boxes, half) {
   };
 }
 
-for (const f of fs.readdirSync(DIR).filter(f => f.endsWith(".json") && !f.includes("_regen"))) {
+for (const f of fs.readdirSync(DIR).filter(f => f.endsWith(".json") && !f.includes("_regen") && !f.startsWith("heist-"))) {
   try { const M = JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")); maps.set(M.id || f.replace(".json", ""), build(M.id || f.replace(".json", ""), M)); }
   catch (e) { console.error("Carte illisible :", f, e.message); }
 }
 console.log("Cartes chargées :", [...maps.keys()].join(", "));
 
+// Lieux du Braquage : chargés seulement quand une équipe y va (gros fichiers), les 4 derniers restent en mémoire.
+const lieux = new Map();
+function lieu(id) {
+  let m = lieux.get(id); if (m) { lieux.delete(id); lieux.set(id, m); return m; }
+  try { m = build(id, JSON.parse(fs.readFileSync(path.join(DIR, id + ".json"), "utf8"))); } catch (e) { console.error("Lieu illisible :", id, e.message); return null; }
+  m.data.decor = []; lieux.set(id, m); if (lieux.size > 4) lieux.delete(lieux.keys().next().value); return m; // le décor ne sert qu'au joueur
+}
+
 module.exports = {
+  build,
   /** Boîtes de la carte + boîtes propres à une salle (cabines d'ascenseur qui montent et descendent), avec leur grille. */
   withBoxes: (m, extra, dyn = null) => {
     const b = m.boxes.concat(extra); index(b, m.half + m.data.wall.thick + 1);
@@ -79,4 +88,4 @@ module.exports = {
     }
     return b;
   },
-  get: id => maps.get(id) || maps.get("conteneur"), list: () => [...maps.values()].filter(m => !m.data.mode).map(m => ({ id: m.id, name: m.name, desc: m.data.desc || "", ...(m.data.theme?.noVariants || m.data.theme?.skyColor ? { noVariants: [...(m.data.theme.noVariants || []), ...(m.data.theme.skyColor ? ["cycle"] : [])] } : {}) })) }; // cartes réservées à un mode (Décharge) : pas dans les votes ni le Playground
+  get: id => maps.get(id) || (/^heist-[a-z0-9]+$/.test(id) && lieu(id)) || maps.get("conteneur"), list: () => [...maps.values()].filter(m => !m.data.mode).map(m => ({ id: m.id, name: m.name, desc: m.data.desc || "", ...(m.data.theme?.noVariants || m.data.theme?.skyColor ? { noVariants: [...(m.data.theme.noVariants || []), ...(m.data.theme.skyColor ? ["cycle"] : [])] } : {}) })) }; // cartes réservées à un mode (Décharge) : pas dans les votes ni le Playground

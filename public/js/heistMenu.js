@@ -1,0 +1,26 @@
+// Braquage : choix du contrat (lieu × difficulté) ou de la tournée infinie, avec les records du joueur et de ses amis.
+import H from "../../shared/heist.js";
+import { audio } from "./audio.js";
+
+const esc = s => String(s ?? "").replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
+const mmss = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+const etoiles = n => "★".repeat(n) + `<s>${"★".repeat(3 - n)}</s>`;
+export const imageDe = id => `img/maps/heist-${id}.jpg`;
+let ouvert = null;
+/** me : mon compte ; amis : liste d'amis ; sel : choix actuel ; chef : peut choisir ; choisir(sel) : validation. */
+export function openHeistMenu({ me, amis = [], sel = null, chef = true, choisir }) {
+  ouvert?.(); const R = document.createElement("div"); R.className = "hm"; let onglet = sel?.inf ? "inf" : "lieux", lieu = sel?.lieu || H.LIEUX[0]?.id, diff = sel?.diff || 1; const h = me?.heist || { stars: 0, lieux: {}, inf: { level: 0, score: 0 } };
+  const fermer = () => { R.remove(); removeEventListener("keydown", esc_, true); ouvert = null; }, esc_ = e => { if (e.key === "Escape") { e.stopPropagation(); audio.play("close"); fermer(); } }; ouvert = fermer; addEventListener("keydown", esc_, true);
+  const dessine = () => {
+    const L = H.BY_LIEU.get(lieu), tot = id => Object.values(h.lieux?.[id] || {}).reduce((a, v) => a + v.s, 0);
+    R.innerHTML = `<div class="hm-c" role="dialog" aria-label="Braquage"><div class="hm-h"><h1>BRAQUAGE</h1><nav><button data-o="lieux" class="${onglet === "lieux" ? "on" : ""}">Contrats</button><button data-o="inf" class="${onglet === "inf" ? "on" : ""}">Tournée infinie</button></nav><span class="hm-et">★ ${h.stars | 0} / ${H.LIEUX.length * 15}</span><button class="hm-x" aria-label="Fermer">✕</button></div><div class="hm-b">${onglet === "inf" ? tournee() : contrats(L, tot)}</div></div>`;
+    R.querySelector(".hm-x").onclick = () => { audio.play("close"); fermer(); }; R.querySelectorAll("[data-o]").forEach(b => b.onclick = () => { onglet = b.dataset.o; audio.play("click"); dessine(); }); R.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { lieu = b.dataset.l; audio.play("click"); const y = R.querySelector(".hm-l").scrollTop; dessine(); R.querySelector(".hm-l").scrollTop = y; }); R.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { diff = +b.dataset.d; audio.play("click"); const y = R.querySelector(".hm-l").scrollTop; dessine(); R.querySelector(".hm-l").scrollTop = y; });
+    const ok = R.querySelector(".hm-ok"); if (ok) ok.onclick = () => { audio.play("equip"); choisir(onglet === "inf" ? { inf: true } : { lieu, diff }); fermer(); }; R.querySelectorAll("img").forEach(i => { i.onerror = () => { i.style.visibility = "hidden"; }; });
+  };
+  const contrats = (L, tot) => `<div class="hm-l">${H.LIEUX.map(l => `<button class="hm-k ${l.id === lieu ? "on" : ""}" data-l="${l.id}"><img src="${imageDe(l.id)}" alt="" loading="lazy"><em>${"●".repeat(l.rang)}</em><small>★ ${tot(l.id)}/15</small><span>${esc(l.nom)}</span></button>`).join("")}</div>
+    <div class="hm-r"><img class="im" src="${imageDe(L.id)}" alt=""><h2>${esc(L.nom)}</h2><p>${esc(L.desc)}</p><div class="hm-i"><span>${L.gardes[diff - 1]} personnes</span><span>${L.butin[diff - 1]} butins</span><span>${H.argent(L.valeur[diff - 1])}</span><span>${L.entrees} entrées</span><span>${L.etages} niveau${L.etages > 1 ? "x" : ""}</span></div>
+      <div class="hm-di">${H.DIFFS.map(d => { const q = h.lieux?.[L.id]?.[d.id]; return `<button data-d="${d.id}" class="${d.id === diff ? "on" : ""}"><b>${esc(d.nom)}</b><small>${esc(d.desc)}</small><i>${q ? etoiles(q.s) + " " + mmss(q.t) : etoiles(0)}</i></button>`; }).join("")}</div><button class="hm-ok" ${chef ? "" : "disabled"}>${chef ? "CHOISIR CE CONTRAT" : "LE CHEF DU SALON CHOISIT"}</button></div>`;
+  const tournee = () => { const rows = [{ n: me?.name || "Toi", l: h.inf?.level | 0, s: h.inf?.score | 0, moi: 1 }, ...amis.map(a => ({ n: a.name, l: a.heist?.inf?.level | 0, s: a.heist?.inf?.score | 0 }))].filter(r => r.l || r.moi).sort((a, b) => b.l - a.l || b.s - a.s).slice(0, 9);
+    return `<div class="hm-t"><div><h2>Un lieu après l'autre, sans fin</h2><ul><li>Un lieu différent à chaque étage, de plus en plus surveillé : plus de rondes, des yeux plus vifs, des casques, des lasers.</li><li>Trois vies pour toute l'équipe. Une vie rendue tous les quatre étages réussis.</li><li>Après chaque étage, chacun choisit un atout qui reste jusqu'au bout.</li><li>Un garde qui tire, une caméra qui te garde trop longtemps, et l'étage est perdu.</li></ul><div class="hm-rec"><div><b>${h.inf?.level | 0}</b>meilleur étage</div><div><b>${H.argent(h.inf?.score | 0)}</b>plus gros butin</div></div><button class="hm-ok" ${chef ? "" : "disabled"} style="width:100%">${chef ? "CHOISIR LA TOURNÉE" : "LE CHEF DU SALON CHOISIT"}</button></div><div class="hm-am"><h2>Tes amis</h2>${rows.map((r, i) => `<div class="${r.moi ? "me" : ""}"><span>${i + 1}. ${esc(r.n)}</span><b>Étage ${r.l} · ${H.argent(r.s)}</b></div>`).join("")}</div></div>`; };
+  R.onclick = e => { if (e.target === R) { audio.play("close"); fermer(); } }; document.body.appendChild(R); audio.play("open"); dessine();
+}

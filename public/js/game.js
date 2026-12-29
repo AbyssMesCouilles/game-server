@@ -19,7 +19,9 @@ import { settings, keyLabel, gfx, gfxLevel, ultraOn } from "./settings.js";
 import {installFixtures} from "./fixtures.js";
 import { CombatDetail } from "./combatDetail.js";
 import { audio } from "./audio.js";
-import { Arsenal } from "./arsenal.js";
+import { Arsenal, MELEE_DUR } from "./arsenal.js";
+import { sweetShotColor } from "./sweetFx.js";
+import "./sweetMoves.js"; // gestes de la Saison 1 : complète Character
 import { PickupField } from "./pickups.js";
 import { itemIcon } from "./items.js";
 import { rarColor, rarName } from "./weaponui.js";
@@ -27,6 +29,7 @@ import S from "../../shared/stats.js";
 import SK from "../../shared/skills.js";
 import { net } from "./net.js";
 import { HordeView, KILL_ICON } from "./dch.js";
+import { HeistView } from "./heist.js";
 import { DeployView } from "./deploys.js";
 import { CombatFx } from "./combatfx.js";
 import { GameChat } from "./chat.js";
@@ -145,6 +148,7 @@ export class PlaygroundGame {
     this.bindRoom();
     this.bindProjectiles();
     if (room.state.mode === "decharge") this.horde = new HordeView(this); // mode zombies
+    if (room.state.mode === "heist") this.heist = new HeistView(this); // braquage
     this.deploys = new DeployView(this); // objets posés au sol (tourelles…)
     this.cfx = new CombatFx(this); // direction des dégâts, indicateurs de son, parade, largages
     this.chat = new GameChat(this, { onOpen: () => { this.dropInput(); this.onChat?.(true); }, onClose: sent => this.onChat?.(false, sent) });
@@ -202,7 +206,7 @@ export class PlaygroundGame {
     room.onMessage("props", applyProps);
     room.onMessage("respawn", m => {
       if (m.sid === this.sid) {
-        this.teleport(m); this.dead = false; this.hp = this.mhp; this.stopRagdoll(this.me); this.boostT = 0; this.dash = null;
+        this.teleport(m); this.dead = false; this.hp = this.mhp; this.stopRagdoll(this.me); this.boostT = 0; this.dash = null; this.regenUntil = this.jumpUntil = 0;
         this.cover = this.coverCand = null; this.bub = null; // plus adossé à l'ancien mur
         // on réapparaît toujours debout (avant : accroupi si on était mort accroupi)
         this.crouching = false; this.crouchOn = false; this.prone = false; this.slide = null; this.onLadder = null; this.anim = "idle"; this.me.setState?.("idle");
@@ -215,7 +219,7 @@ export class PlaygroundGame {
       }
     });
     room.onMessage("correct", p => this.teleport(p));
-    room.onMessage("boost", b => { this.boostT = b.time; this.boostK = b.speed; if (!b.quiet) this.notice(`☕ Vitesse +${Math.round((b.speed - 1) * 100)} % pendant ${b.time} s`, "#ffd45a"); });
+    room.onMessage("boost", b => { if (b.quiet && this.boostT > b.time && this.boostK >= b.speed) return; this.boostT = b.time; this.boostK = b.speed; if (!b.quiet) this.notice(`☕ Vitesse +${Math.round((b.speed - 1) * 100)} % pendant ${b.time} s`, "#ffd45a"); });
     room.onMessage("adren", m => this.onAdren(m));
     room.onMessage("jumpboost", m => { this.jumpK = m.k; this.jumpUntil = performance.now() + m.ms; this.notice(`🥤 Sauts plus hauts pendant ${Math.round(m.ms / 1000)} s`, "#7ad8ff"); audio.play("fizz"); });
     room.onMessage("healcloud", m => { const at = new THREE.Vector3(m.x, m.y, m.z); this.fx.healCloud(at, m.r, m.t); audio.play("healCloud", this.spatial(at)); });
@@ -231,12 +235,12 @@ export class PlaygroundGame {
     });
     room.onMessage("deployhit", m => this.deploys?.hit(m.id));
     room.onMessage("deploybreak", m => this.deploys?.broken(m));
-    room.onMessage("regen", m => { this.regenUntil = performance.now() + m.ms; this.notice("💚 Régénération : +5 PV/s", "#4fd18b"); });
+    room.onMessage("regen", m => { this.regenUntil = performance.now() + m.ms; this.notice(`💚 Régénération : +${m.n ?? 5} PV/s`, "#4fd18b"); });
     room.onMessage("notice", m => { this.notice(m.text, m.color); audio.play("unlock", { vol: 0.5 }); });
     room.onMessage("xp", m => this.onXp?.(m));
     room.onMessage("dash", m => this.onDash(m));
     room.onMessage("smoke", m => { this.fx.smoke(new THREE.Vector3(m.x, m.y, m.z), m.t); audio.play("smoke", this.spatial(new THREE.Vector3(m.x, m.y, m.z))); });
-    room.onMessage("round", m => { this.banner(`MANCHE ${m.round}`, `${m.scoreA} – ${m.scoreB} · prêt…`, 3200); audio.play("notify"); this.killerSid = null; this.specIdx = 0;
+    room.onMessage("round", m => { this.banner(`MANCHE ${m.round}`, `${m.scoreA} – ${m.scoreB} · prêt…`, 3200); audio.play("notify"); this.killerSid = null; this.specIdx = 0; this.fx.clear(true); /* le serveur a éteint feux, fumées et nuages de soin */
       const tw = this.room.state.toWin, last = m.scoreA === tw - 1 && m.scoreB === tw - 1; audio.announce(last ? "Manche décisive !" : `Manche ${m.round}.`); });
     room.onMessage("roundWon", m => { const mine = this.myTeam() === m.winner; this.banner(mine ? "MANCHE GAGNÉE" : "MANCHE PERDUE", `${m.scoreA} – ${m.scoreB}`, 3500); audio.play(mine ? "unlock" : "back"); });
     room.onMessage("match", m => { const mine = this.myTeam() === m.winner, spec = this.room.state.players.get(this.sid)?.spec;
@@ -346,12 +350,13 @@ export class PlaygroundGame {
       if (m.w === "extinguisher") return this.extinguisherFx(r.char, this.spatial(r.char.root.position));
       if (m.w === "breadstick") this.breadCrumbs(r.char);
       const ML = S.def(m.w)?.melee;
-      if (m.w === "fists" || !ML) r.char.punch(); else r.char.attack(ML.anim, { knife: 0.3, bat: 0.66, baton: 0.42, pan: 0.55, axe: 0.7, machete: 0.45 }[m.w] || 0.4);
+      if (m.w === "fists" || !ML) r.char.punch(); else r.char.attack(ML.anim, ML.dur || MELEE_DUR[m.w] || 0.4);
       audio.play("swing", { ...this.spatial(r.char.root.position), w: m.w });
     });
     room.onMessage("throwfx", m => { const r = this.remotes.get(m.sid); if (r) { r.char.throwAnim(); audio.play(m.w === "grenade" ? "pin" : "throw", this.spatial(r.char.root.position)); } });
     room.onMessage("projfx", m => {
       const at = new THREE.Vector3(m.x, m.y, m.z), sp = this.spatial(at);
+      if (this.sweetProjFx(m, at, sp)) return;
       if (m.k === "candy") { audio.play("candy", { ...sp, k: m.n / 3 }); this.fx.sugar(at, 0xffffff, 3); }
       else if (m.k === "bubble") { audio.play("bubblePop", { ...sp, vol: sp.vol * 0.7 }); this.fx.bubblePop(at, 0.42); }
       else if (m.k === "boing") { audio.play("boing", sp); this.fx.dust(at, 2, 0xc9a27a, 0.3); }
@@ -602,6 +607,7 @@ export class PlaygroundGame {
     if (!m.self && m.killer) { if (me && m.killer === me.name) this.me.setMood?.("smirk", 1.6); else for (const r of this.remotes.values()) if (r.state?.name === m.killer) { r.char.setMood?.("smirk", 1.6); break; } }
     if (m.victimSid === this.sid) {
       this.dead = true; this.climb = this.mantle = null; this.crouching = false; this.closeWheel(false); this.cancelHeal(true);
+      this.regenUntil = this.jumpUntil = 0; clearInterval(this.mapTimer); document.getElementById("worldMap")?.classList.add("hidden");
       audio.play("death");
       this.killerSid = [...this.room.state.players.entries()].find(([, p]) => p.name === m.killer)?.[0] || null;
       const md = this.room.state.mode;
@@ -636,6 +642,7 @@ export class PlaygroundGame {
     this.fx.explosion(at, m.kind, gy > -1e8 ? gy : at.y);
     const d = at.distanceTo(this.camera.position);
     const s = this.spatial(at); s.vol = Math.max(0.35, 1 - d / (m.kind === "rocket" ? 90 : 60));
+    if (m.kind === "montgolfiere") audio.play("s1_confetti", s);
     if (m.kind === "dragee") { audio.play("candyBurst", s); this.addTrauma(clamp(0.4 - d / 14, 0, 0.3)); }
     else if (m.kind === "chicken") { audio.play("explosion", { ...s, small: true }); audio.play("cluck", s); }
     else { audio.play("explosion", { ...s, big: m.kind === "rocket" || m.kind === "c4", small: m.kind === "grenade", demon: m.kind === "zrocket" }); audio.later(() => audio.play("debris", { ...s, vol: s.vol * 0.6 }), 350); }
@@ -697,14 +704,14 @@ export class PlaygroundGame {
       if (D.arch === "pulse") { const e = m.ends[0]; if (e) { const dir = this.v3.set(e.x, e.y, e.z).clone().sub(from), l = dir.length() || 1; this.fx.pulse(from, dir.divideScalar(l), l); } }
       else if (!ricochet) for (let i = 0; i < m.ends.length; i++) {
         const e = m.ends[i];
-        this.fx.shot(from, this.v3.set(e.x, e.y, e.z), { pellet: m.ends.length > 1, follow: i > 0, silent: !!m.s, color: m.w === "dragon" ? 0xff5c10 : D.arch === "charge" ? 0x9fe8ff : null });
+        this.fx.shot(from, this.v3.set(e.x, e.y, e.z), { pellet: m.ends.length > 1, follow: i > 0, silent: !!m.s, color: m.w === "dragon" ? 0xff5c10 : D.arch === "charge" ? 0x9fe8ff : sweetShotColor(m.w) || null });
       }
       else this.fx.shot(from, null, { silent: !!m.s, noTrail: true });
       // un silencieux porte beaucoup moins loin ; le sniper lourd s'entend de très loin
       const d = o.distanceTo(this.camera.position), reach = (m.s ? 35 : 90) * Math.max(0.6, D.loud || 1), s = this.spatial(o);
       s.vol = Math.max(m.s ? 0.05 : 0.2, 1 - d / reach) * Math.min(1.3, 0.7 + (D.loud || 1) * 0.3);
       audio.play("gunshot", { ...s, far: d > 30, w: D.snd || m.w, s: !!m.s });
-      if ((m.w === "shotgun" || m.w === "dragon") && r) audio.later(() => {
+      if ((m.w === "shotgun" || m.w === "s1_macaron" || m.w === "dragon") && r) audio.later(() => {
         if (r.char.weapon !== m.w) return;
         r.char.playReload("pump", 0.45); audio.play("pump", this.spatial(r.char.root.position));
       }, 120);
@@ -718,7 +725,7 @@ export class PlaygroundGame {
     for (const e of m.ends) {
       const at = new THREE.Vector3(e.x, e.y, e.z);
       if (e.h === "w" || e.h === "b") { this.fx.impact(at, e.m); if(e.m!=="glass" && impacts<3)this.detail.mark(at,e.m); if (impacts++ < 3) audio.play("impact", { ...this.spatial(at), mat: e.m }); if (e.h === "w" && settings.carAlarms !== false) this.alarms?.hit(at); if (e.h === "w") this.flying?.hit(at); }
-      else if (e.h === "p" && !this.horde) this.fx.blood(at, (D.pellets || 1) > 1 ? 6 : 12);
+      else if (e.h === "p" && !this.horde && !this.heist) this.fx.blood(at, (D.pellets || 1) > 1 ? 6 : 12);
     }
   }
 
@@ -803,7 +810,7 @@ export class PlaygroundGame {
         if(this.horde?.benchKeyDown(e)){e.preventDefault();return;}
         // l'inventaire se ferme aussi quand la souris n'est pas capturée ; ses raccourcis passent avant le reste
         if (this.invOpen && !this.horde?.benchOpen && !this.horde?.ended && !this.chat?.isOpen && this.dom.inventory && !this.dom.inventory.classList.contains("hidden") && this.invUI?.key(e)) { e.preventDefault(); return; }
-        if (this.invOpen && (e.code === settings.binds.inventory || e.code === "Escape")) { e.preventDefault(); this.closeInventory(); return; }
+        if (this.invOpen && !this.heist?.ecran && (e.code === settings.binds.inventory || e.code === "Escape")) { e.preventDefault(); this.closeInventory(); return; }
         if (!this.keysEnabled || this.chat?.isOpen) return;
         if(this.invOpen){
           if(!this.horde?.benchOpen && !this.horde?.ended && !this.dom.inventory.classList.contains("hidden") && this.movementKey(e.code)){
@@ -824,7 +831,7 @@ export class PlaygroundGame {
       mousemove: e => { if (!this.lookEnabled || (performance.now() - (this.lookAt || 0) < 150 && Math.abs(e.movementX) + Math.abs(e.movementY) > 400)) return; this.mouse.dx += e.movementX; this.mouse.dy += e.movementY; },
       contextmenu: e => e.preventDefault(),
       wheel: e => {
-        if (!this.lookEnabled || this.wheel.open || this.dead || this.invOpen) return;
+        if (!this.lookEnabled || this.wheel.open || this.dead || this.invOpen || this.heist) return;
         this.cycleSlot(e.deltaY > 0 ? 1 : -1);
       },
       blur: () => this.dropInput(),
@@ -838,7 +845,7 @@ export class PlaygroundGame {
   }
   /** Inspection de l'arme en main : animation, caméra de trois quarts, fiche de l'arme. */
   inspectWeapon() {
-    const now = performance.now(); if (this.dead || this.aiming || this.reload || this.healing || this.invOpen || now < (this.inspectReady || 0)) return;
+    const now = performance.now(); if (this.dead || this.aiming || this.reload || this.heal || this.invOpen || now < (this.inspectReady || 0)) return;
     const it = this.room.state.players.get(this.sid)?.inv?.[this.sl], kind = this.me.weapon;
     if (!kind || kind === "fists") return this.notice("Prends une arme en main pour l'inspecter.", "#9fb0c8");
     this.inspectReady = now + 900; this.inspecting = true; this.inspectT = 0; document.body.classList.add("inspecting"); this.me.inspect?.(); audio.play("cloth"); audio.play("equip", { vol: 0.5 });
@@ -862,6 +869,7 @@ export class PlaygroundGame {
       if (this.bound("caster", c)) { this.toggleCaster(); return; }
       if (this.bound("attack", c)) { this.attackPress(); return; } // clic : joueur suivant (ou quitter la caméra libre)
     }
+    if (this.heist?.key(c)) return;
     if (this.dead) return;
     if (this.bub && !this.invOpen && ["attack", "jump", "interact", "heal", "jetpack", "skate", "prone", "crouch", "cover", "parry", "kick", "throw", "emote", "inspect"].some(a => this.bound(a, c))) { // dans une bulle : tirer ou sauter la crève, le reste attend
       if (this.bound("attack", c) || this.bound("jump", c)) this.popMyBubble(); return;
@@ -912,7 +920,7 @@ export class PlaygroundGame {
     }
   }
   release(c) {
-    this.keys.delete(c);
+    this.keys.delete(c); this.heist?.up(c);
     if (this.bound("attack", c)) this.attackRelease();
     if (this.bound("aim", c)) this.extraZoom = false;
     if (this.bound("scoreboard", c)) this.dom.score.classList.add("hidden");
@@ -1010,10 +1018,10 @@ export class PlaygroundGame {
     if (!S.healUseful(H, this.hp, this.sh || 0, this.ar || 0, this.mhp)) { audio.play("back"); this.notice(H.armor ? "Gilet déjà neuf" : H.shield && !H.amount && !H.mixed ? "Bouclier déjà plein" : "Vie déjà pleine"); return; }
     if (!H.mobile && Math.hypot(this.vel.x, this.vel.z) > 0.6) return;
     this.heal = { kind, start: performance.now(), mobile: !!H.mobile, quick: !!H.quick, T: H.time * (H.quick ? 1 : this.skx.healSpeed) }; this.room.send("heal:start", kind);
-    audio.play(H.quick ? "inject" : H.amount || H.mixed && kind !== "alcohol" && kind !== "medspray" ? "bandage" : kind === "medspray" ? "spray" : "drink");
+    audio.play(kind.startsWith("s1_") ? "throw" : H.quick ? "inject" : H.amount || H.mixed && kind !== "alcohol" && kind !== "medspray" ? "bandage" : kind === "medspray" ? "spray" : "drink");
     this.me.cancelEmote(); this.me.setHealing(kind); if (!H.quick) this.cancelReload();
     if (H.quick) return; // adrénaline : un coup de seringue, sans barre de progression
-    this.dom.healLabel.textContent = HEALS[kind]?.label || S.def(kind).name; this.dom.healBar.classList.remove("hidden"); this.dom.healFill.style.width = "0%";
+    this.dom.healLabel.textContent = HEALS[kind]?.label || H.label || S.def(kind).name; this.dom.healBar.classList.remove("hidden"); this.dom.healFill.style.width = "0%";
   }
   cancelHeal(fromServer) {
     if (!this.heal) return;
@@ -1157,7 +1165,7 @@ export class PlaygroundGame {
     else {
       this.pulseBar(d.hp.parentElement, 400);
       this.pulse(d.hpText, [{ color: "#fff", transform: "scale(1.5)" }, { transform: "none" }], 500);
-      clearTimeout(this.lagTimer); clearInterval(this.mapTimer); document.getElementById("worldMap")?.classList.add("hidden");
+      clearTimeout(this.lagTimer);
       this.lagTimer = setTimeout(() => { d.hpLag.style.transition = "width .6s ease-in"; d.hpLag.style.width = Math.min(100, this.hp / (this.mhp || 100) * 100) + "%"; }, 450);
     }
     d.hpRow.classList.toggle("low", hp > 0 && hp <= 35);
@@ -1195,7 +1203,7 @@ export class PlaygroundGame {
   }
   updateCover(dt, moving, wish) {
     this.coverT = (this.coverT || 0) - dt;
-    if (!this.cover && this.coverT <= 0) { this.coverT = 0.1; this.coverCand = this.findCover(); }
+    if (!this.cover && this.coverT <= 0) { this.coverT = 0.1; this.coverCand = this.heist ? null : this.findCover(); }
     if (!this.cover) return;
     const C = this.cover;
     if (!this.onGround || this.prone || this.dead || this.slide || this.onLadder) { this.endCover(); return; }
@@ -1352,7 +1360,7 @@ export class PlaygroundGame {
   }
   updateModeHud(dt = 1 / 60) {
     const st = this.room.state, comp = st.mode !== "playground", d = this.dom, dch = st.mode === "decharge";
-    d.modeHud.classList.toggle("hidden", !comp || dch); if (!comp) return;
+    d.modeHud.classList.toggle("hidden", !comp || dch || st.mode === "heist"); if (!comp || st.mode === "heist") return;
     if (MX.FFA.has(st.mode)) { // chacun pour soi
       const me = st.players.get(this.sid); let txt;
       if (st.mode === "escalade") { let lead = null, n = 0; st.players.forEach(p => { if (p.spec) return; n++; if (!lead || p.gg > lead.gg) lead = p; }); const tie = lead && me && lead !== me && lead.gg === me.gg; txt = `${me ? me.gg + 1 : 1}|/${MX.GG.length}|${st.format === "dance" ? danceLabel(this.swapDue) : escalationLabel(st.format,me?.gg)} · ${S.def(me?.weapon || "fists")?.name || ""}${n < 2 ? " · en attente d'adversaires" : lead === me || tie ? " · TU MÈNES" : lead ? ` · meneur : ${lead.name} (${lead.gg + 1})` : ""}`; }
@@ -1541,7 +1549,7 @@ export class PlaygroundGame {
     if (!this.slowAnims || this.meAcc + dt / 2 >= 1 / 30 || this.ragdolls.has(this.me)) { this.me.update(this.meAcc, Math.hypot(this.vel.x, this.vel.z)); this.meAcc = 0; }
     this.updateRemotes(dt);
     this.updateNpcs(dt);
-    this.horde?.update(dt);
+    this.horde?.update(dt); this.heist?.update(dt);
     this.deploys?.update(dt);
     this.cfx?.update(dt);
     if (this.ambient) { const pl = this.ambPl ||= []; pl.length = 0; pl.push(this.pos); for (const r of this.remotes.values()) pl.push(r.char.root.position); this.ambient.update(dt, this.camera.position, pl); }
@@ -1584,10 +1592,10 @@ export class PlaygroundGame {
     const ix = (this.isDown("right") ? 1 : 0) - (this.isDown("left") ? 1 : 0), iz = (this.isDown("forward") ? 1 : 0) - (this.isDown("back") ? 1 : 0);
     const wish = (this.mvWish ??= new THREE.Vector3()).copy(f).multiplyScalar(iz).add(r.multiplyScalar(ix)); if (wish.lengthSq() > 0) wish.normalize();
     this.moveDirFlat = wish.lengthSq() > 0 ? (this.mvFlat ??= new THREE.Vector3()).copy(wish) : null;
-    const moving = wish.lengthSq() > 0 && !this.wheel.open;
+    const fige = !!this.heist?.still(), moving = wish.lengthSq() > 0 && !this.wheel.open && !fige;
     this.stun = Math.max(0, this.stun - dt);
     this.aiming = this.isDown("aim") && !this.climb && !this.mantle && !this.bub && this.stunT <= 0 && !this.invOpen;
-    const held = this.stunT > 0 || this.downT > 0 || this.room.state.phase === "countdown"; // étourdi / à terre / compte à rebours : immobile
+    const held = this.stunT > 0 || this.downT > 0 || this.room.state.phase === "countdown" || fige; // étourdi / à terre / compte à rebours : immobile
     if (this.me.emoting && (moving || !this.onGround)) this.me.cancelEmote();
     // à couvert (adossé à un mur près d'un angle) : en visée, on se penche automatiquement vers l'angle
     this.updateCover(dt, moving, wish);
@@ -1691,7 +1699,7 @@ export class PlaygroundGame {
     const target = skating ? (this.aiming ? 6.5 : sprintKey && iz > 0 ? 12.2 : 8.8) * wk * skMove // skate : rapide sur le plat (maj : pousser)
       : (this.cover ? 2.6 : this.prone ? SPEED.prone : this.crouching ? SPEED.crouch : this.aiming ? SPEED.aim : canSprint || exitBoost ? SPEED.sprint : SPEED.jog) * wk * skMove * (1 - Math.abs(this.leanK || 0) * 0.4);
     const accel = this.stun > 0 || held ? ACCEL.stunned : this.onGround ? ACCEL.ground : ACCEL.air;
-    const healSlow = this.heal?.quick ? 1 : this.heal?.mobile ? Math.min(1, 0.55 * X.healMove) : 1, boost = (this.hp<.4*this.mhp?1+.15*(this.horde?.perks.adrenal||0):1) * (this.boostT > 0 ? this.boostK : 1) * (this.dchSpeed || 1);
+    const healSlow = this.heal?.quick ? 1 : this.heal?.mobile ? Math.min(1, 0.55 * X.healMove) : 1, boost = (this.hp<.4*this.mhp?1+.15*(this.horde?.perks.adrenal||0):1) * (this.boostT > 0 ? this.boostK : 1) * (this.heist?.vitesse() ?? 1) * (this.dchSpeed || 1) * (this.slowK ?? 1);
     if (this.cover && moving) { if (this.cover.out > 0.3) wish.set(0, 0, 0); else { const tg = this.cover.t, k = wish.dot(tg); wish.copy(tg).multiplyScalar(k); } } // à couvert : on longe le mur
     const go = moving && (!this.heal || this.heal.mobile) && !held, tx = go ? wish.x * target * healSlow * boost : 0, tz = go ? wish.z * target * healSlow * boost : 0;
     if (this.dash) { // ruée du katana : on fonce droit devant, les murs arrêtent (collisions normales)
@@ -1992,6 +2000,7 @@ export class PlaygroundGame {
   }
   updateCamera(dt) {
     this.dtAvg = (this.dtAvg ?? dt) + (dt - (this.dtAvg ?? dt)) * 0.1;
+    if (this.heist?.camera(dt)) return; // drone, garde qui donne l'alarme
     if (this.freeCam) { if (this.isSpectating()) return this.updateFreeCam(dt); this.freeCam = null; }
     const cam = this.camera, rag = this.ragdolls.get(this.me), st = this.st;
     const sprinting = this.anim === "sprint", hs = Math.hypot(this.vel.x, this.vel.z);
@@ -2172,7 +2181,7 @@ export class PlaygroundGame {
       promptClass(p, "climb-prompt");
       const html = this.onLadder ? `<kbd>${keyLabel(settings.binds.forward)}</kbd> Monter · <kbd>${keyLabel(settings.binds.back)}</kbd> Descendre · <kbd>${keyLabel(settings.binds.jump)}</kbd> Lâcher` : `<kbd>${keyLabel(settings.binds.forward)}</kbd> Monter à l'échelle`;
       if (p._html !== html) { p._html = html; p.innerHTML = html; }
-    } else if (this.nearDoor && !this.pickTarget && !this.mantle && !this.climb) {
+    } else if (this.nearDoor && !this.heist && !this.pickTarget && !this.mantle && !this.climb) {
       promptClass(p, "climb-prompt");
       const html = `<kbd>${keyLabel(settings.binds.interact)}</kbd> ${this.nearDoor.col.disabled ? "Fermer la porte" : "Ouvrir la porte"} · <kbd>${keyLabel(settings.binds.kick)}</kbd> L'enfoncer`;
       if (p._html !== html) { p._html = html; p.innerHTML = html; }
@@ -2232,9 +2241,9 @@ export class PlaygroundGame {
     m.same = !!same; this.lastSent = m; this.room.send("state", this.room.state.wire === 1 ? wire.state(m) : [m.ts, m.x, m.y, m.z, m.ry, m.pitch, m.anim, m.lean]); // tableau : ~2× plus léger que l'objet
   }
 
-  render() { this.sunFlare?.update(this.dtAvg || 0.016, this.camera); this.horde?.prepareRender(); syncBatches(this.scene); postfx.draw(this.renderer, this.scene, this.camera);
+  render() { this.sunFlare?.update(this.dtAvg || 0.016, this.camera); this.horde?.prepareRender(); this.heist?.prepareRender(); syncBatches(this.scene); if (this.heist?.plan.actif) this.renderer.render(this.scene, this.camera); else postfx.draw(this.renderer, this.scene, this.camera);
     // Même matrice que la scène rendue, y compris après le recul et les secousses.
-    this.horde?.projectHud();
+    this.horde?.projectHud(); this.heist?.projectHud();
     if(this.warmSteps===4 && this.tagLayer.numbers){
       const n=this.tagLayer.numbers, sample=n.add(0,0,-4096,-4096);
       try{this.tagLayer.draw()}finally{n.items.delete(sample)}
@@ -2253,7 +2262,7 @@ export class PlaygroundGame {
     audio.cutScene(); this.follow?.clear(); // plus aucun son de la partie au salon (hélicoptère, sirène, alarmes, échos… et ceux qui étaient programmés)
     clearTimeout(this.bannerT); clearTimeout(this.endT); clearTimeout(this.annT); clearTimeout(this.inspHide); document.getElementById("inspectCard")?.classList.add("hidden"); document.body.classList.remove("inspecting"); clearInterval(this.endTick); clearTimeout(this.endRef); document.body.classList.remove("caster"); document.getElementById("casterHud")?.classList.add("hidden"); audio.setSpace(0); document.getElementById("announce")?.classList.remove("show"); this.dom.banner.classList.add("hidden");
     this.street.dispose();
-    this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null; this.forks?.dispose(); this.forks = null;
+    this.heist?.dispose(); this.heist = null; this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null; this.forks?.dispose(); this.forks = null;
     this.bartender?.dispose();
     this.world.power?.reset(); // plus de zone sombre au salon
     this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; this.chat?.dispose(); this.chat = null;

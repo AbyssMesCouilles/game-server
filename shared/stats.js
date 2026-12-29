@@ -43,15 +43,22 @@ function scaleDamage(s, k) {
   if (s.melee) s.melee.dmg *= k;
   if (s.throwable) s.throwable.dmg *= k;
   if (s.proj && s.proj.explode) s.proj.explode.dmg *= k;
+  for (const o of blasts(s)) o.dmg *= k;
 }
+/** Petites explosions annexes (berlingot, bonbons de la montgolfière, pétards, geyser, onde de la sucette) : mêmes multiplicateurs que l'arme. */
+const blasts = s => [s.pop, s.proj?.bombs, s.proj?.pops, s.proj?.geyser, s.melee?.quake].filter(Boolean);
+/** Rotative : délai entre deux tirs selon l'élan du rouleau (0 : il démarre, 1 : lancé à fond). Un tir ajoute spinGain à l'élan. */
+const spinCd = (s, k) => (s.spin ? s.cd + (s.spin.from - s.cd) * (1 - Math.max(0, Math.min(1, k))) ** 1.6 : s.cd);
+const spinGain = (s, cd) => cd / (s.spin.time * 1000);
 
 /** Compétences (arbre) appliquées aux statistiques de l'arme : mêmes calculs chez le serveur et chez le joueur. */
 function applySkills(s, fx) {
-  const shoots = ["hitscan", "ricochet", "charge", "projectile", "flame", "pulse"].includes(s.arch), boom = !!(s.proj && s.proj.explode);
+  const shoots = ["hitscan", "ricochet", "charge", "projectile", "flame", "pulse", "bow"].includes(s.arch), boom = !!(s.proj && s.proj.explode);
+  for (const o of blasts(s)) if (o !== s.melee?.quake) o.dmg *= fx.boomDmg;
   if (shoots && !boom) { s.dmg *= fx.gunDmg; if (s.dmgMax) s.dmgMax *= fx.gunDmg; }
   if (boom) { s.proj.explode.dmg *= fx.boomDmg; if (s.dmg) s.dmg *= fx.boomDmg; }
   if (s.cat === "sniper") { s.dmg *= fx.sniperDmg; if (s.dmgMax) s.dmgMax *= fx.sniperDmg; }
-  if (s.melee) { s.melee.dmg *= fx.meleeDmg; s.melee.cd *= fx.meleeSpeed; s.melee.range *= fx.meleeRange; if (s.melee.dash) s.melee.dash *= fx.dash; }
+  if (s.melee) { s.melee.dmg *= fx.meleeDmg; s.melee.cd *= fx.meleeSpeed; s.melee.range *= fx.meleeRange; if (s.melee.dash) s.melee.dash *= fx.dash; if (s.melee.quake) s.melee.quake.dmg *= fx.meleeDmg; }
   if (s.throwable) s.throwable.dmg *= fx.throwDmg;
   if (s.reload) s.reload *= fx.reload;
   if (s.shellTime) s.shellTime *= fx.reload;
@@ -137,15 +144,15 @@ function healGain(H, hp, sh, ar = 0, mhp = 100, fx = null) {
   if (H.mixed) { const a = Math.max(0, Math.min(Math.round(H.mixed * kh), mhp - hp)); return { hp: a, sh: Math.max(0, Math.min(Math.round(H.mixed * kh) - a, 100 - sh)) }; }
   return { hp: H.amount ? Math.max(0, Math.min(Math.round(H.amount * kh), capH - hp)) : 0, sh: H.shield ? Math.max(0, Math.min(Math.round(H.shield * ks), capS - sh)) : 0 };
 }
-/** Soin utile maintenant ? (adrénaline et café : toujours ; patch : seulement s'il manque de la vie) */
-const healUseful = (H, hp, sh, ar = 0, mhp = 100) => { if (H.boost || H.adren || H.roid) return true; if (H.regen) return hp < mhp; const g = healGain(H, hp, sh, ar, mhp); return g.hp > 0 || g.sh > 0 || g.ar > 0; };
+/** Soin utile maintenant ? (adrénaline, café, soda et porte-bonheur : toujours ; patch : seulement s'il manque de la vie) */
+const healUseful = (H, hp, sh, ar = 0, mhp = 100) => { if (H.boost || H.adren || H.roid || H.jump || H.lucky || H.zest || H.cool) return true; if (H.regen) return hp < mhp; const g = healGain(H, hp, sh, ar, mhp); return g.hp > 0 || g.sh > 0 || g.ar > 0; };
 /** Gilet pare-balles : il encaisse ARMOR_CUT des dégâts (après le bouclier) et s'use d'autant de points que les dégâts reçus. */
 const ARMOR_CUT = 0.45;
 
 /** Dégâts affichés (par tir, plombs compris) et cadence, pour les fiches d'arme. */
 function summary(s) {
   if (!s) return null;
-  const per = s.melee ? s.melee.dmg : s.arch === "charge" ? `${Math.round(s.dmg)}–${Math.round(s.dmgMax)}`
+  const per = s.melee ? s.melee.dmg : s.arch === "bow" ? `${Math.round(s.dmg * s.weak)}–${Math.round(s.dmg)}` : s.arch === "charge" ? `${Math.round(s.dmg)}–${Math.round(s.dmgMax)}`
     : s.proj && s.proj.explode ? Math.round(s.proj.explode.dmg) : s.pellets > 1 ? `${s.pellets} × ${Math.round(s.dmg)} = ${Math.round(s.pellets * s.dmg)} max` : Math.round(s.dmg);
   const cd = s.melee ? s.melee.cd : s.cd;
   return {
@@ -159,4 +166,4 @@ function summary(s) {
   };
 }
 
-module.exports = { DATA, W, R, MODS, def, rarityIdx, compatible, slotsFor, getStat, unlockCond, unlockKey, isUnlocked, activeMods, stats, spreadFor, rollRarity, summary, healGain, healUseful, ARMOR_CUT };
+module.exports = { DATA, W, R, MODS, def, rarityIdx, compatible, slotsFor, getStat, unlockCond, unlockKey, isUnlocked, activeMods, stats, spreadFor, rollRarity, summary, healGain, healUseful, ARMOR_CUT, spinCd, spinGain };

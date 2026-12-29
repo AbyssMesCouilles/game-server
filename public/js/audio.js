@@ -1,3 +1,4 @@
+import { sweetSound, chocoLoop } from "./sweetSounds.js";
 import { specialTracks, DROP } from "./specialTracks.js";
 import { settings, onSettingsChange } from "./settings.js";
 // emotes avec un vrai morceau (dans public/audio/emotes)
@@ -180,7 +181,9 @@ class AudioEngine {
   play(name, opts = {}) {
     if (!this.ctx || this.ctx.state !== "running") return;
     const vol = opts.vol ?? 1; if (vol < 0.01) return;
-    const dest = this.out(vol, opts.pan || 0, opts.rel), r = (a, b) => a + Math.random() * (b - a);
+    const r = (a, b) => a + Math.random() * (b - a);
+    if (sweetSound(this, name, opts, r)) return; // Saison 1 : armes sucrées et coin-coin
+    const dest = this.out(vol, opts.pan || 0, opts.rel);
     const mat = opts.mat || "asphalt", k = Math.max(0, Math.min(1, opts.k ?? 0.5));
     // couches communes : douilles qui tintent au sol après un tir, écho de la détonation sur le décor
     if (name === "gunshot" && !opts.s && opts.w !== "silenced" && !["rpg", "flame", "quack", "chicken", "sausage", "pillow", "charge", "crossbow", "pulse", "dragee", "bulle"].includes(opts.w)) {
@@ -564,7 +567,6 @@ class AudioEngine {
           break;
         }
         if (w === "rpg") return this.play("rocketLaunch", opts);
-        if(w==="quack"){this.noise({dur:.105,vol:.32,type:"lowpass",f0:960,dest});return this.tone({type:"sawtooth",f0:570,f1:245,dur:.155,vol:.145,dest});}
         if (w === "chicken") { this.noise({ dur: 0.08, vol: 0.4, type: "lowpass", f0: 1500, dest }); this.tone({ f0: 160, f1: 70, dur: 0.1, vol: 0.4, dest }); return this.play("cluck", opts); }
         if (w === "dragee") { // Lance-dragées : « poc » de bouchon et petite clochette de sucre
           this.tone({ f0: r(380, 430), f1: 150, dur: 0.09, vol: 0.5, dest, a: 0.001 }); this.noise({ dur: 0.05, vol: 0.28 * far, type: "bandpass", f0: 1500, q: 1.4, dest });
@@ -731,6 +733,7 @@ class AudioEngine {
       const t0 = performance.now(), dur = (opts.dur || 1.2) * 1000, tick = setInterval(() => setK(Math.min(1, (performance.now() - t0) / dur)), 50);
       srcs.push({ stop: () => clearInterval(tick) });
     }
+    if (name === "choco") srcs.push(...chocoLoop(this, env));
     for (const s of srcs) this.keep(s, Infinity);
     let stopped = false;
     return {

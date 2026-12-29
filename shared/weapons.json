@@ -626,21 +626,28 @@
    "cat": "special",
    "arch": "projectile",
    "hold": "2h",
-   "dmg": 140,
-   "cd": 700,
+   "dmg": 14,
+   "cd": 800,
    "mag": 3,
-   "reload": 2.5,
+   "reload": 2.8,
    "reloadMode": "mag",
    "proj": {
     "kind": "chicken",
-    "speed": 10.8,
-    "grav": 0,
-    "homing": 3.2,
-    "radius": 0.35,
-    "life": 5,
+    "speed": 9,
+    "grav": 1.5,
+    "homing": 0.7,
+    "bounce": 0.35,
+    "radius": 0.3,
+    "life": 6,
+    "run": {
+     "time": 3.6,
+     "speed": 4.6,
+     "peck": 3,
+     "every": 650
+    },
     "explode": {
-     "r": 3,
-     "dmg": 70
+     "r": 1.8,
+     "dmg": 10
     }
    },
    "spread": {
@@ -659,7 +666,8 @@
    "rarities": [
     "epic",
     "legendary"
-   ]
+   ],
+   "desc": "Un poulet vivant par tir. Il plane, il se pose, il court partout et donne des coups de bec. C'est tout."
   },
   "sausage": {
    "name": "Canon à saucisses",
@@ -2722,21 +2730,23 @@
    "cat": "special",
    "arch": "projectile",
    "hold": "2h",
-   "dmg": 85,
-   "cd": 535,
+   "dmg": 44,
+   "cd": 640,
    "mag": 5,
-   "reload": 2.5,
+   "reload": 2.9,
    "reloadMode": "mag",
    "proj": {
     "kind": "duck",
-    "speed": 21,
-    "grav": 2,
-    "homing": 1.3,
+    "speed": 20,
+    "grav": 3,
+    "homing": 0.7,
+    "bounce": 0.75,
+    "bounces": 1,
     "radius": 0.35,
-    "life": 3,
+    "life": 2.6,
     "explode": {
-     "r": 3.9,
-     "dmg": 72
+     "r": 3,
+     "dmg": 44
     }
    },
    "spread": {
@@ -2755,7 +2765,8 @@
    "rarities": [
     "epic",
     "legendary"
-   ]
+   ],
+   "desc": "Des canards en colère qui rebondissent une fois, puis explosent. Coin, coin."
   },
   "meatDeluxe": {
    "name": "Viande Deluxe",
@@ -2963,6 +2974,824 @@
     "epic",
     "legendary"
    ]
+  },
+  "s1_sirop": {
+   "name": "Pistolet à sirop",
+   "cat": "pistol",
+   "arch": "projectile",
+   "hold": "1h",
+   "dmg": 26,
+   "head": 1.5,
+   "cd": 190,
+   "mag": 14,
+   "reload": 1.5,
+   "reloadMode": "mag",
+   "proj": {
+    "kind": "sirop",
+    "speed": 62,
+    "grav": 6,
+    "radius": 0.12,
+    "life": 2,
+    "slow": {
+     "k": 0.72,
+     "min": 0.5,
+     "ms": 1500
+    }
+   },
+   "spread": {
+    "hip": 0.026,
+    "aim": 0.005,
+    "move": 0.018,
+    "sprint": 0.035,
+    "air": 0.045
+   },
+   "kick": 0.03,
+   "kickSide": 0.01,
+   "bloom": 0.004,
+   "zoom": 0.7,
+   "loud": 0.6,
+   "snd": "s1_sirop",
+   "spawn": 5,
+   "rarities": [
+    "uncommon",
+    "rare",
+    "epic",
+    "legendary"
+   ],
+   "desc": "Des giclées de fraise bien collantes : chaque goutte ralentit un peu plus."
+  },
+  "s1_perles": {
+   "name": "Double boba",
+   "cat": "pistol",
+   "arch": "hitscan",
+   "hold": "dual",
+   "dual": "s1_perle",
+   "dmg": 12,
+   "head": 1.5,
+   "pellets": 1,
+   "cd": 88,
+   "auto": true,
+   "mag": 36,
+   "reload": 2,
+   "reloadMode": "mag",
+   "range": 70,
+   "far": [
+    22,
+    0.65
+   ],
+   "combo": {
+    "step": 0.06,
+    "max": 0.48,
+    "ms": 1400
+   },
+   "spread": {
+    "hip": 0.042,
+    "aim": 0.022,
+    "move": 0.014,
+    "sprint": 0.03,
+    "air": 0.04
+   },
+   "kick": 0.013,
+   "kickSide": 0.014,
+   "bloom": 0.003,
+   "zoom": 0.8,
+   "loud": 0.8,
+   "snd": "s1_perles",
+   "spawn": 4,
+   "rarities": [
+    "rare",
+    "epic",
+    "legendary"
+   ],
+   "desc": "Deux gobelets, deux pailles. Plus tu touches la même cible, plus les perles font mal."
+  },
+  "s1_berlingot": {
+   "name": "Fusil Berlingot",
+   "cat": "ar",
+   "arch": "hitscan",
+   "hold": "2h",
+   "modClass": "gun",
+   "dmg": 15,
+   "head": 1.6,
+   "pellets": 1,
+   "cd": 98,
+   "auto": true,
+   "mag": 30,
+   "reload": 2,
+   "reloadMode": "mag",
+   "range": 150,
+   "far": [
+    50,
+    0.76
+   ],
+   "pop": {
+    "n": 6,
+    "r": 2.1,
+    "dmg": 17
+   },
+   "spread": {
+    "hip": 0.035,
+    "aim": 0.0075,
+    "move": 0.03,
+    "sprint": 0.05,
+    "air": 0.06
+   },
+   "kick": 0.027,
+   "kickSide": 0.008,
+   "bloom": 0.0048,
+   "zoom": 0.55,
+   "loud": 1,
+   "snd": "s1_berlingot",
+   "spawn": 7,
+   "desc": "Un vrai fusil d'assaut. Une balle sur six est un berlingot qui éclate à l'impact."
+  },
+  "s1_macaron": {
+   "name": "Pompe à macarons",
+   "cat": "shotgun",
+   "arch": "hitscan",
+   "hold": "2h",
+   "modClass": "gun",
+   "dmg": 8,
+   "head": 1.4,
+   "pellets": 9,
+   "cd": 640,
+   "mag": 6,
+   "reload": 2.6,
+   "reloadMode": "shell",
+   "shellTime": 0.42,
+   "range": 40,
+   "near": 6.5,
+   "leech": {
+    "k": 0.24,
+    "max": 14
+   },
+   "spread": {
+    "hip": 0.09,
+    "aim": 0.062,
+    "move": 0.02,
+    "sprint": 0.03,
+    "air": 0.04
+   },
+   "kick": 0.075,
+   "kickSide": 0.02,
+   "bloom": 0,
+   "zoom": 0.76,
+   "loud": 1.2,
+   "snd": "s1_macaron",
+   "spawn": 5,
+   "rarities": [
+    "rare",
+    "epic",
+    "legendary"
+   ],
+   "desc": "Neuf éclats de macaron par tir. Une partie des dégâts te revient en vie : bon appétit."
+  },
+  "s1_reglisse": {
+   "name": "Rotative à réglisse",
+   "cat": "lmg",
+   "arch": "hitscan",
+   "hold": "2h",
+   "modClass": "gun",
+   "dmg": 12,
+   "head": 1.4,
+   "pellets": 1,
+   "cd": 62,
+   "spin": {
+    "from": 190,
+    "time": 1.3
+   },
+   "auto": true,
+   "mag": 120,
+   "reload": 4.4,
+   "reloadMode": "mag",
+   "range": 120,
+   "far": [
+    40,
+    0.75
+   ],
+   "spread": {
+    "hip": 0.056,
+    "aim": 0.022,
+    "move": 0.045,
+    "sprint": 0.07,
+    "air": 0.08
+   },
+   "kick": 0.011,
+   "kickSide": 0.011,
+   "bloom": 0.0018,
+   "zoom": 0.66,
+   "move": 0.82,
+   "loud": 1.2,
+   "snd": "s1_reglisse",
+   "spawn": 3,
+   "rarities": [
+    "rare",
+    "epic",
+    "legendary"
+   ],
+   "desc": "Le rouleau démarre doucement, puis s'emballe. Garde le doigt sur la détente."
+  },
+  "s1_filsucre": {
+   "name": "Fil de sucre",
+   "cat": "sniper",
+   "arch": "hitscan",
+   "hold": "2h",
+   "modClass": "sniper",
+   "dmg": 78,
+   "head": 1.9,
+   "pellets": 1,
+   "cd": 850,
+   "mag": 4,
+   "reload": 2.9,
+   "reloadMode": "mag",
+   "range": 340,
+   "pierce": 3,
+   "mark": 4500,
+   "spread": {
+    "hip": 0.09,
+    "aim": 0,
+    "move": 0.07,
+    "sprint": 0.09,
+    "air": 0.11
+   },
+   "kick": 0.13,
+   "kickSide": 0.025,
+   "bloom": 0,
+   "sway": 0.0014,
+   "zoom": 0.28,
+   "loud": 1.3,
+   "snd": "s1_filsucre",
+   "spawn": 3,
+   "rarities": [
+    "rare",
+    "epic",
+    "legendary"
+   ],
+   "desc": "Traverse trois cibles d'affilée. Celles qui survivent restent visibles à travers les murs."
+  },
+  "s1_montgolfiere": {
+   "name": "Lance-montgolfières",
+   "cat": "launcher",
+   "arch": "projectile",
+   "hold": "2h",
+   "dmg": 52,
+   "cd": 900,
+   "mag": 2,
+   "reload": 3.2,
+   "reloadMode": "mag",
+   "proj": {
+    "kind": "montgolfiere",
+    "speed": 19,
+    "grav": 3.2,
+    "radius": 0.34,
+    "life": 1.9,
+    "explode": {
+     "r": 3.4,
+     "dmg": 52
+    },
+    "bombs": {
+     "n": 5,
+     "r": 2.3,
+     "dmg": 34
+    }
+   },
+   "spread": {
+    "hip": 0.03,
+    "aim": 0.01,
+    "move": 0.02,
+    "sprint": 0.03,
+    "air": 0.04
+   },
+   "kick": 0.1,
+   "kickSide": 0.02,
+   "bloom": 0,
+   "zoom": 0.68,
+   "move": 0.92,
+   "loud": 1.2,
+   "snd": "s1_montgolfiere",
+   "spawn": 2,
+   "rarities": [
+    "epic",
+    "legendary"
+   ],
+   "desc": "Une petite montgolfière qui éclate et lâche cinq bonbons explosifs sous elle."
+  },
+  "s1_arcenciel": {
+   "name": "Arc arc-en-ciel",
+   "cat": "special",
+   "arch": "bow",
+   "hold": "2h",
+   "dmg": 78,
+   "head": 1.7,
+   "chargeTime": 0.75,
+   "weak": 0.4,
+   "cd": 350,
+   "mag": 1,
+   "reload": 0.55,
+   "reloadMode": "single",
+   "proj": {
+    "kind": "irisarrow",
+    "speed": 64,
+    "slow0": 26,
+    "grav": 6,
+    "radius": 0.09,
+    "life": 4,
+    "chain": {
+     "n": 2,
+     "r": 7,
+     "k": 0.55
+    }
+   },
+   "spread": {
+    "hip": 0.02,
+    "aim": 0.002,
+    "move": 0.02,
+    "sprint": 0.04,
+    "air": 0.05
+   },
+   "kick": 0.03,
+   "bloom": 0,
+   "zoom": 0.5,
+   "loud": 0.2,
+   "snd": "s1_arcenciel",
+   "builtin": {
+    "muzzle": "silencer"
+   },
+   "spawn": 4,
+   "rarities": [
+    "rare",
+    "epic",
+    "legendary"
+   ],
+   "desc": "Bande l'arc, relâche. La couleur saute sur les deux adversaires les plus proches de ta cible."
+  },
+  "s1_chocolat": {
+   "name": "Fontaine à chocolat",
+   "cat": "special",
+   "arch": "flame",
+   "hold": "2h",
+   "dmg": 4,
+   "cd": 80,
+   "auto": true,
+   "mag": 90,
+   "reload": 2.8,
+   "reloadMode": "mag",
+   "flame": {
+    "range": 9.5,
+    "cone": 0.26,
+    "look": "choco",
+    "coat": {
+     "per": 0.085,
+     "hold": 1100,
+     "immune": 5000,
+     "crack": 1.5
+    }
+   },
+   "spread": {
+    "hip": 0.04,
+    "aim": 0.04,
+    "move": 0,
+    "sprint": 0,
+    "air": 0
+   },
+   "kick": 0,
+   "bloom": 0,
+   "zoom": 0.8,
+   "loud": 0.6,
+   "snd": "s1_chocolat",
+   "spawn": 3,
+   "rarities": [
+    "rare",
+    "epic",
+    "legendary"
+   ],
+   "desc": "Arrose une seconde la même cible : elle fige dans sa coque. Le coup qui la casse fait moitié plus mal."
+  },
+  "s1_drone": {
+   "name": "Drone barbe à papa",
+   "cat": "gadget",
+   "arch": "deploy",
+   "hold": "1h",
+   "stack": 1,
+   "deploy": {
+    "kind": "drone",
+    "hp": 90,
+    "max": 1,
+    "life": 30,
+    "range": 13,
+    "dmg": 7,
+    "cd": 420
+   },
+   "rarities": [
+    "rare"
+   ],
+   "spawn": 3,
+   "desc": "Il te suit et bombarde de sucre l'ennemi le plus proche. On peut l'abattre."
+  },
+  "s1_sucredorge": {
+   "name": "Sucre d'orge géant",
+   "cat": "melee",
+   "arch": "melee",
+   "hold": "bat",
+   "melee": {
+    "dmg": 50,
+    "range": 2.9,
+    "cone": 0.55,
+    "cd": 820,
+    "pull": 9,
+    "anim": "hook",
+    "dur": 0.62
+   },
+   "snd": "s1_canne",
+   "spawn": 4,
+   "desc": "Longue portée. Le crochet ramène l'adversaire vers toi."
+  },
+  "s1_rouleau": {
+   "name": "Rouleau à pâtisserie",
+   "cat": "melee",
+   "arch": "melee",
+   "hold": "1h",
+   "melee": {
+    "dmg": 42,
+    "range": 2,
+    "cone": 0.55,
+    "cd": 600,
+    "push": 2,
+    "flour": 1700,
+    "anim": "roll",
+    "dur": 0.46
+   },
+   "snd": "s1_rouleau",
+   "spawn": 4,
+   "desc": "Un bon coup, un nuage de farine : la cible n'y voit plus rien."
+  },
+  "s1_sucette": {
+   "name": "Sucette-massue",
+   "cat": "melee",
+   "arch": "melee",
+   "hold": "bat",
+   "melee": {
+    "dmg": 66,
+    "range": 2.5,
+    "cone": 0.5,
+    "cd": 1350,
+    "push": 3,
+    "quake": {
+     "r": 3.3,
+     "dmg": 30,
+     "up": 7.5,
+     "air": 1.35
+    },
+    "anim": "smash",
+    "dur": 0.86
+   },
+   "move": 0.92,
+   "snd": "s1_sucette",
+   "rarities": [
+    "rare",
+    "epic",
+    "legendary"
+   ],
+   "spawn": 3,
+   "desc": "Tape le sol et fait sauter tout le monde autour. En plein saut, elle frappe un tiers plus fort."
+  },
+  "s1_helice": {
+   "name": "Hélice d'avion",
+   "cat": "melee",
+   "arch": "melee",
+   "hold": "bat",
+   "melee": {
+    "dmg": 40,
+    "range": 2.35,
+    "cone": 0.5,
+    "cd": 640,
+    "push": 6,
+    "whirl": true,
+    "lift": 5.4,
+    "anim": "spin",
+    "dur": 0.5
+   },
+   "snd": "s1_helice",
+   "rarities": [
+    "uncommon",
+    "rare",
+    "epic",
+    "legendary"
+   ],
+   "spawn": 3,
+   "desc": "Frappe tout autour de toi, renvoie les grenades et te soulève une fois par saut."
+  },
+  "s1_meringue": {
+   "name": "Meringue murale",
+   "cat": "throw",
+   "arch": "throw",
+   "hold": "1h",
+   "stack": 3,
+   "cd": 700,
+   "dmg": 0,
+   "proj": {
+    "kind": "meringue",
+    "speed": 20,
+    "grav": 15.3,
+    "bounce": 0.2,
+    "bounces": 20,
+    "radius": 0.1,
+    "fuse": 0.9,
+    "wall": {
+     "hp": 360,
+     "life": 16
+    }
+   },
+   "rarities": [
+    "uncommon"
+   ],
+   "snd": "grenade",
+   "spawn": 5,
+   "desc": "Gonfle en un mur qui arrête les tirs. On peut passer à travers, en ralentissant."
+  },
+  "s1_caramel": {
+   "name": "Caramel collant",
+   "cat": "throw",
+   "arch": "throw",
+   "hold": "1h",
+   "stack": 3,
+   "cd": 700,
+   "dmg": 0,
+   "proj": {
+    "kind": "caramel",
+    "speed": 21,
+    "grav": 15.3,
+    "radius": 0.1,
+    "life": 4,
+    "puddle": {
+     "r": 3.2,
+     "time": 9,
+     "slow": 0.45
+    }
+   },
+   "rarities": [
+    "common"
+   ],
+   "snd": "grenade",
+   "spawn": 6,
+   "desc": "Une flaque qui colle aux semelles. Toi et tes coéquipiers y passez sans problème."
+  },
+  "s1_soda": {
+   "name": "Soda secoué",
+   "cat": "throw",
+   "arch": "throw",
+   "hold": "1h",
+   "stack": 3,
+   "cd": 700,
+   "dmg": 18,
+   "proj": {
+    "kind": "geyser",
+    "speed": 20,
+    "grav": 15.3,
+    "bounce": 0.3,
+    "bounces": 20,
+    "radius": 0.1,
+    "fuse": 1,
+    "geyser": {
+     "r": 3,
+     "up": 15.5,
+     "dmg": 18
+    }
+   },
+   "rarities": [
+    "common"
+   ],
+   "snd": "grenade",
+   "spawn": 6,
+   "desc": "Un geyser qui envoie tout le monde en l'air. À tes pieds, c'est un ascenseur (sans dégâts pour toi)."
+  },
+  "s1_nuee": {
+   "name": "Fumigène barbe à papa",
+   "cat": "throw",
+   "arch": "throw",
+   "hold": "1h",
+   "stack": 3,
+   "cd": 700,
+   "dmg": 0,
+   "proj": {
+    "kind": "nuee",
+    "speed": 20,
+    "grav": 15.3,
+    "bounce": 0.3,
+    "bounces": 20,
+    "radius": 0.1,
+    "fuse": 1.2,
+    "cloud": {
+     "r": 6.4,
+     "time": 17,
+     "speed": 1.22
+    }
+   },
+   "rarities": [
+    "uncommon"
+   ],
+   "snd": "grenade",
+   "spawn": 5,
+   "desc": "Plus grand et plus long qu'un fumigène. Dedans, toi et tes coéquipiers courez plus vite."
+  },
+  "s1_petards": {
+   "name": "Pétards pétillants",
+   "cat": "throw",
+   "arch": "throw",
+   "hold": "1h",
+   "stack": 3,
+   "cd": 700,
+   "dmg": 17,
+   "proj": {
+    "kind": "petards",
+    "speed": 21,
+    "grav": 16,
+    "bounce": 0.45,
+    "bounces": 20,
+    "radius": 0.1,
+    "life": 3.6,
+    "pops": {
+     "n": 9,
+     "every": 260,
+     "r": 2,
+     "dmg": 17
+    }
+   },
+   "rarities": [
+    "common"
+   ],
+   "snd": "grenade",
+   "spawn": 6,
+   "desc": "Neuf petites explosions qui sautillent au sol. Parfait pour déloger quelqu'un."
+  },
+  "s1_leurre": {
+   "name": "Ballon-leurre",
+   "cat": "throw",
+   "arch": "throw",
+   "hold": "1h",
+   "stack": 3,
+   "cd": 700,
+   "dmg": 0,
+   "proj": {
+    "kind": "leurre",
+    "speed": 17,
+    "grav": 13,
+    "radius": 0.16,
+    "life": 5,
+    "decoy": {
+     "hp": 70,
+     "life": 20
+    }
+   },
+   "rarities": [
+    "uncommon"
+   ],
+   "snd": "grenade",
+   "spawn": 4,
+   "desc": "Un ourson gonflable bruyant. Les zombies, les canards et les poulets lui sautent dessus."
+  },
+  "s1_gaufre": {
+   "name": "Gaufre chantilly",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 3,
+   "heal": {
+    "time": 2.2,
+    "amount": 40,
+    "shield": 10,
+    "mobile": true,
+    "label": "🧇 Gaufre chantilly… (tu peux bouger)"
+   },
+   "rarities": [
+    "common"
+   ],
+   "spawn": 12,
+   "desc": "Un vrai repas à manger en marchant."
+  },
+  "s1_sorbet": {
+   "name": "Sorbet givré",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 4,
+   "heal": {
+    "time": 1.4,
+    "amount": 25,
+    "mobile": true,
+    "cool": 15,
+    "label": "🍨 Sorbet givré… (tu peux bouger)"
+   },
+   "rarities": [
+    "common"
+   ],
+   "spawn": 8,
+   "desc": "Éteint les flammes et protège du feu pendant 15 s."
+  },
+  "s1_granite": {
+   "name": "Granité",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 3,
+   "heal": {
+    "time": 2.4,
+    "shield": 40,
+    "mobile": true,
+    "label": "🍧 Granité… (tu peux bouger)"
+   },
+   "rarities": [
+    "common"
+   ],
+   "spawn": 9,
+   "desc": "Du bouclier à la paille, sans s'arrêter de marcher."
+  },
+  "s1_guimauve": {
+   "name": "Guimauve grillée",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 4,
+   "heal": {
+    "time": 0.9,
+    "mobile": true,
+    "regen": {
+     "amount": 80,
+     "time": 20
+    },
+    "label": "🍡 Guimauve… (tu peux bouger)"
+   },
+   "rarities": [
+    "common"
+   ],
+   "spawn": 7,
+   "desc": "Vite avalée, longtemps utile : 80 PV rendus petit à petit en 20 s."
+  },
+  "s1_acidule": {
+   "name": "Bonbon acidulé",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 3,
+   "heal": {
+    "time": 0.6,
+    "mobile": true,
+    "boost": {
+     "speed": 1.22,
+     "time": 12,
+     "icon": "🍋"
+    },
+    "zest": {
+     "time": 12,
+     "reload": 0.7
+    },
+    "label": "🍬 Bonbon acidulé… (tu peux bouger)"
+   },
+   "rarities": [
+    "uncommon"
+   ],
+   "spawn": 6,
+   "desc": "12 s de vitesse et de rechargements éclair, et le souffle entièrement rendu."
+  },
+  "s1_bubbletea": {
+   "name": "Thé aux perles",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 2,
+   "heal": {
+    "time": 2.6,
+    "amount": 30,
+    "shield": 20,
+    "share": 8,
+    "label": "🧋 Thé aux perles… reste immobile"
+   },
+   "rarities": [
+    "uncommon"
+   ],
+   "spawn": 6,
+   "desc": "Deux pailles : le coéquipier le plus proche (8 m) reçoit la même chose."
+  },
+  "s1_chance": {
+   "name": "Dragée porte-bonheur",
+   "cat": "heal",
+   "arch": "heal",
+   "hold": "heal",
+   "stack": 1,
+   "heal": {
+    "time": 1,
+    "mobile": true,
+    "lucky": {
+     "time": 60,
+     "hp": 30
+    },
+    "label": "🍀 Dragée porte-bonheur… (tu peux bouger)"
+   },
+   "rarities": [
+    "legendary"
+   ],
+   "spawn": 2,
+   "desc": "Pendant une minute, un coup mortel te laisse debout avec 30 PV. Une seule fois."
   }
  },
  "modSlots": {

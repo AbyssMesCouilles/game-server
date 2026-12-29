@@ -269,6 +269,7 @@ export class Effects {
       return;
     }
     if (kind === "dragee") return this.candyBurst(pos);
+    if (kind === "montgolfiere") { this.candyBurst(pos); this.sparks(pos, 26, 0xffc85d, 9); this.sparks(pos, 20, 0x55d6d9, 7); this.dust(pos, 7, 0xffd0e6, 1.3); this.flash(pos.clone().setY(pos.y + 0.8), 0xffb0d8, 90, 0.35); return; }
     if (this.bare) { // un éclair bref et deux lueurs (une sans particules) : on voit où ça explose, rien de plus
       const demon = kind === "zrocket" || kind === "gas", c = demon ? 0x7aff3a : 0xff9030, big = kind === "grenade" || kind === "gas" || kind === "chicken" ? 0.8 : 1;
       this.flash(pos.clone().setY(pos.y + 1), c, 70 * big, 0.25);
@@ -670,7 +671,7 @@ export class Effects {
   }
   clear(keepPools = false) {
     for (const it of this.items) this.dispose(it);
-    this.items.length = 0;
+    this.items.length = 0; if (this.smokes) this.smokes.length = 0;
     this.streaks.visible = false; this.trailCount = 0;
     for (const b of this.batches.values()) b.clear();
     this.drops.clear(); this.sparkBuf.clear();

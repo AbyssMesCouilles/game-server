@@ -118,7 +118,8 @@ class Horde {
   }
   /** Mort d'un joueur : pas de réapparition avant la fin de la vague. Tout le monde à terre = partie perdue. */
   onPlayerDeath(sid) {
-    this.roids.delete(sid); const p = this.room.state.players.get(sid); if (p) p.roid = 0;
+    // l’écran doit l’apprendre aussi : sinon le joueur revenu à la vague suivante ne pouvait sortir aucune arme
+    if (this.roids.delete(sid)) this.room.clientOf(sid)?.send("dch:roid", { ms: 0 }); const p = this.room.state.players.get(sid); if (p) p.roid = 0;
     this.room.clientOf(sid)?.send("dch:down", {});
     this.checkDefeat();
   }
@@ -310,10 +311,10 @@ class Horde {
     return (p.x - x) ** 2 + (p.z - z) ** 2 <= 3.5 ** 2;
   }
   pickTarget(Z, now) {
-    if (Z.T.meat || Z.k==="clever" || Z.k==="bullie" || Z.k==="sprinter" || Z.k==="archer") {
+    if (this.balloon || Z.T.meat || Z.k==="clever" || Z.k==="bullie" || Z.k==="sprinter" || Z.k==="archer") {
       let best = null, bd = 22;
       for (const L of this.lures.values()) {
-        if (L.hp <= 0 || (!Z.T.meat && Z.k!=="clever" && L.kind!=="meatDeluxe" && L.kind!=="meatBomb")) continue;
+        if (L.hp <= 0 || (L.kind==="balloon" ? Z.T.boss || Z.T.heavy : !Z.T.meat && Z.k!=="clever" && Z.k!=="bullie" && Z.k!=="sprinter" && Z.k!=="archer" ? true : !Z.T.meat && Z.k!=="clever" && L.kind!=="meatDeluxe" && L.kind!=="meatBomb")) continue; // le ballon-leurre attire tout le monde, sauf les colosses
         const lIn = Math.hypot(L.x, L.z) < this.R; if (!this.district && !lIn && Z.side === "in") continue;
         if (this.district && !this.district.sameFloor(Z,L,1.15)) continue;
         const d = Math.hypot(L.x - Z.x, L.z - Z.z); if (d < bd) { bd = d; best = L; }
@@ -784,7 +785,7 @@ class Horde {
     Z.fly = null;
     if(this.district){this.district.settle(Z,Z);Z.side="in"}
     else {Z.y=0;Z.side = Math.hypot(Z.x, Z.z) < this.R - 0.3 ? "in" : "out"}
-    Z.stunUntil = now + 650;
+    Z.stunUntil = now + 650; if (F.soft) { this.constrain(Z); return; } // envolé par un geyser : il retombe sur le dos, sans blesser personne
     for (const [sid, p] of this.alivePlayers()) { const d = Math.hypot(p.x - Z.x, p.z - Z.z); if (d < 1.4 && (this.district ? this.district.sameFloor(Z,p,1.5) : p.y < 1.5)) { const l = d || 1; this.hurt(Z, sid, Math.round(14 * this.mul.dmg), "zthrown", { x: (p.x - Z.x) / l * 6, y: 3, z: (p.z - Z.z) / l * 6 }); } }
     this.room.broadcast("dch:land", { id: Z.id, y:Z.y, x: +Z.x.toFixed(2), z: +Z.z.toFixed(2) });
     this.constrain(Z);
@@ -996,7 +997,7 @@ class Horde {
       this.room.clientOf(killer)?.send("dch:kill", { s: Math.round(T.score * (head ? 1.5 : 1)), c: scrap, t: T.id, head });
       const heal = 3 * this.perk(killer, "vamp") + (this.mutation?.lifesteal || 0); // Vol de vie, Vampires
       if (heal && !p.dead && p.hp < p.mhp) p.hp = Math.min(p.mhp, p.hp + heal);
-      const loot = this.perk(killer, "loot"); if (loot && !Z.obj && Math.random() < 0.06 * loot) this.room.drop(Math.random() < 0.6 ? "bandage" : "grenade", Z.x, 0, Z.z, null, 0, 0, 1); // Pilleur
+      const loot = this.perk(killer, "loot"); if (loot && !Z.obj && Math.random() < 0.06 * loot) this.room.drop(Math.random() < 0.6 ? "bandage" : "grenade", Z.x, this.district ? this.room.groundBelow?.(Z.x, Z.y + .2, Z.z) ?? Z.y : 0, Z.z, null, 0, 0, 1); // Pilleur : là où il est mort, toit et catacombes compris
       this.checkBest(killer, p);
     }
     (this.deadNames ||= new Map()).set(Z.id, T.name); if (this.deadNames.size > 60) this.deadNames.delete(this.deadNames.keys().next().value);
@@ -1038,8 +1039,10 @@ class Horde {
   // =====================================================================
   addLure(x, y, z, hp = 100, pk = "", kind="meat", owner="") {
     const id = "m" + (++this.lureSeq), m = new Meat(); Object.assign(m, { x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), hp: 100, pk, kind });
-    this.S.meats.set(id, m); this.lures.set(id, { id, x, z, y, hp, max: hp, pk, s: m, kind, owner });
-    this.room.broadcast("dch:meat", { x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2) });
+    this.lures.set(id, { id, x, z, y, hp, max: hp, pk, s: m, kind, owner });
+    if (kind === "balloon") { this.balloon = (this.balloon || 0) + 1; for (const Z of this.zs.values()) if (Z.tg?.kind === "p" && Math.hypot(Z.x - x, Z.z - z) < 14) Z.retarget = 0; return id; } // l'ourson est déjà affiché par l'objet posé
+    this.S.meats.set(id, m);
+    this.room.broadcast("dch:meat", { x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2) }); return id;
   }
   stepLures(dt, now=Date.now()) {
     for (const [id, L] of this.lures) {
@@ -1055,7 +1058,7 @@ class Horde {
         }
       }
       if (L.pk && this.room.state.pickups.has(L.pk)) { this.room.state.pickups.delete(L.pk); this.room.dropInfo.delete(L.pk); }
-      this.lures.delete(id); this.S.meats.delete(id);
+      this.lures.delete(id); if (L.kind === "balloon") { this.balloon = Math.max(0, (this.balloon || 1) - 1); continue; } this.S.meats.delete(id);
       this.room.broadcast("dch:eaten", { x: +L.x.toFixed(2), z: +L.z.toFixed(2) });
     }
   }
@@ -1114,6 +1117,7 @@ class Horde {
       const dx = Z.x - p.x, dz = Z.z - p.z, d = Math.hypot(dx, dz), reach = ML.range + (Z.T.boss ? 0.9 : Z.T.r * 0.6) + 0.25;
       if (d > reach || Math.abs(Z.y - p.y) > 1.7) continue;
       if (d > 0.35 && (dx * fx + dz * fz) / d < cosA) continue;
+      if (this.district && this.room.canReach && !this.room.canReach(p, Z)) continue; // une façade entre les deux
       hits.push({ Z, d, dx, dz });
     }
     if (!hits.length) return false;
@@ -1124,7 +1128,9 @@ class Horde {
       if (Z.dead) return;
       const top = i === 0, k = M.k * (top ? 1 : M.side) * (Z.T.boss ? 0.55 : 1) * (head && top ? 1.35 : 1), l = d || 1, push = (ML.push || 2) * (top ? 1 : 0.8) + M.push;
       const zone = head && top ? "hd" : p.pitch < -0.32 ? (Math.random() < 0.5 ? "ll" : "lr") : Math.random() < 0.25 ? (Math.random() < 0.5 ? "al" : "ar") : "tr";
-      this.damage(sid, Z.id, Math.round(ML.dmg * k), kind, { x: dx / l * push, y: 1.6, z: dz / l * push }, zone === "hd", { zone });
+      const f = ML.pull ? (d > 1.4 ? -ML.pull : 0) : push; // sucre d'orge : il ramène au lieu de repousser
+      this.damage(sid, Z.id, Math.round(ML.dmg * k), kind, { x: dx / l * f, y: 1.6, z: dz / l * f }, zone === "hd", { zone });
+      if (ML.flour) this.room.flour("z:" + Z.id, ML.flour);
     });
     if (list.length >= 3) { p.score += 10 * (list.length - 2); this.checkBest(sid, p); } // petit bonus de balayage
     return true;
@@ -1260,7 +1266,7 @@ class Horde {
   /** Achat avec l'inventaire plein : l'objet choisi tombe au sol, le nouveau prend exactement sa place. */
   swapItem(sid, p, slot, kind, rar, n) {
     const R = this.room, st = S.def(kind).stack || 1, old = p.inv[slot];
-    if (p.sl === slot) R.stopHeal(sid); R.reloads.delete(sid);
+    if (p.sl === slot) R.stopHeal(sid); if (R.reloads.get(sid)?.slot === slot) R.reloads.delete(sid); // l’arme rechargée dans une autre case continue
     if (old.k) R.drop(old.k, p.x, p.y, p.z, sid, old.r, old.a, old.n);
     R.clearSlot(p, slot);
     if (st > 1) for (let i = 0; i < 5 && n > 0; i++) { const it = p.inv[i]; if (it.k !== kind || it.n >= st) continue; const add = Math.min(st - it.n, n); it.n += add; n -= add; }

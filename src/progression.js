@@ -19,7 +19,7 @@ let PROG = { skins: [], emotes: [], quests: [] };
 try { PROG = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "shared", "progression.json"), "utf8")); } catch { /* fichier ajouté plus tard */ }
 const BASE_EMOTES = (PROG.emotes || []).filter(e => !e.quest).map(e => e.id);
 const QUEST_EMOTES = new Set((PROG.emotes || []).filter(e => e.quest).map(e => e.id));
-const BOOM = new Set(["rpg", "grenade", "chicken", "ducks", "s1_dragees", "explosion", "flamethrower"]);
+const BOOM = new Set(["rpg", "grenade", "chicken", "ducks", "s1_dragees", "s1_montgolfiere", "s1_petards", "s1_soda", "explosion", "flamethrower"]);
 
 const initialized = new WeakSet();
 /** Complète un compte avec les champs de progression (comptes créés avant cette mise à jour). */
@@ -165,6 +165,14 @@ function record(acc, ev, d = {}) {
       if(d.mode==="daily"&&d.first)inc(st,"bisDaily");
       if(d.first)addXp(acc,d.mode==="daily"?200:125,"minuit",news);
       break;
+    // ---- Braquage ---- d : win, stars, diff, level (tournée), loot (butin ramassé par ce joueur), prime, ghost, clean, ko, n, lieu, best
+    case "heist": {
+      inc(st, "heistRuns"); if (d.ko) inc(st, "heistKo", d.ko); if (d.n) inc(st, "heistOut", d.n);
+      if (!d.win) { addXp(acc, 25, "heist", news); break; }
+      inc(st, "heistWins"); inc(st, "heistLoot", d.prime || 0); if (d.ghost) inc(st, "heistGhost"); if (d.clean) inc(st, "heistClean"); if (d.stars === 3) inc(st, "heistPerfect");
+      st.heistBest = Math.max(st.heistBest || 0, d.best || 0); st.heistStars = acc.heist?.stars || 0; st.heistLieux = Object.keys(acc.heist?.lieux || {}).length;
+      addXp(acc, Math.round((80 + 30 * (d.stars || 1)) * Math.min(3, 1 + ((d.diff || 1) - 1) * 0.35)), "heist", news); break;
+    }
     case "death": inc(st, "deaths"); break;
     case "headshot": inc(st, "headshots"); break;
     case "damage": { const a = Math.round(d.amount || 0); inc(st, "damage", a); acc._dmgXp = (acc._dmgXp || 0) + a; if (acc._dmgXp >= X.damagePer * 10) { const n = Math.floor(acc._dmgXp / X.damagePer); acc._dmgXp -= n * X.damagePer; addXp(acc, n, "damage", news); } break; }
@@ -395,7 +403,7 @@ function resetSkills(acc) { ensure(acc); acc.skills.pts += SK.spent(acc.skills.l
 function publicData(acc) {
   ensure(acc);
   return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", coins: acc.coins || 0, contracts: require("./shop").contractView(acc), unlockedAt: acc.unlockedAt || {}, emoteSet: acc.emoteSet || null, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "",
-    loading: acc.loading || "default", emotePicks: acc.emotePicks || 0, pass: passView(acc), weekly: weeklyView(acc), skills: skillsView(acc), decharge: acc.decharge || { done: 0, best: {}, infWave: 0 }, dchMut: mutView(acc),
+    loading: acc.loading || "default", emotePicks: acc.emotePicks || 0, pass: passView(acc), weekly: weeklyView(acc), skills: skillsView(acc), heist: acc.heist || { stars: 0, lieux: {}, inf: { level: 0, score: 0 } }, decharge: acc.decharge || { done: 0, best: {}, infWave: 0 }, dchMut: mutView(acc),
     minuit: acc.minuit || {}, daily: dailyView(acc), ach: acc.ach, achMs: acc.achMs, mapch: acc.mapch, killfx: acc.killfx || "none", trail: acc.trail || "none", pose: acc.pose || "none" };
 }
 

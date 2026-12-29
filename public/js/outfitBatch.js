@@ -1,4 +1,5 @@
 import * as T from "three";
+import { SoftSkeleton, fingerNodes } from "./rig.js";
 
 // Un patron contient uniquement la géométrie, les paramètres des matières et
 // les repères locaux. Il ne retient ni l'avatar, ni ses os, ni sa scène.
@@ -166,7 +167,9 @@ export function makeOutfit(pattern,bones){
     mouth:m && {p:resolve(m.p),mid:resolve(m.mid),teeth:resolve(m.teeth),corners:m.corners.map(resolve),y0:m.y0,h:m.h}
   };
   if(m)face.mouth.teeth.scale.setScalar(.0001);
-  const skeleton=new T.Skeleton(pattern.links.map(resolve),pattern.links.map(()=>new T.Matrix4()));
+  const soft=pattern.soft; // corps continu : articulations souples, matrices de repos du repère de coupe
+  const skeleton=soft ? new SoftSkeleton([...soft.plain.map(n=>fingerNodes(bones)[n]),...nodes],soft.inverses,soft.joints)
+    : new T.Skeleton(pattern.links.map(resolve),pattern.links.map(()=>new T.Matrix4()));
   const radius=1.74/(root.getWorldScale(new T.Vector3()).x||1);
   const sphere=new T.Sphere(bones.Hips.position.clone(),radius);
   const materials=[],meshes=[];
@@ -177,5 +180,5 @@ export function makeOutfit(pattern,bones){
     mesh.bind(skeleton,new T.Matrix4());
     root.add(mesh);meshes.push(mesh);materials.push(local);
   }
-  return {meshes,materials,nodes,face,skeleton,tailoredFeet:pattern.tailoredFeet};
+  return {meshes,materials,nodes,face,skeleton,tailoredFeet:pattern.tailoredFeet,hands:soft ? fingerNodes(bones) : null};
 }

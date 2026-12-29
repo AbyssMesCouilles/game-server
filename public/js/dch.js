@@ -97,6 +97,8 @@ export class HordeView {
     audio.zMusic?.start(); audio.stopAmbience?.(); audio.zAmbience?.start();
     if (window.__dbg) window.__dbg.zk = { ZombieModel, Corpse, poseHuman, posePig, view: this }; // outils de test (?debug)
   }
+  /** Heure du serveur : les comptes à rebours restent justes même si l’horloge du PC est décalée. */
+  now() { return Date.now() - (this.skew || 0); }
   R() { return D.ARENA.radii[this.S.arena || 0] || 15; }
   me() { return this.room.state.players.get(this.g.sid); }
 
@@ -112,6 +114,7 @@ export class HordeView {
     this.timeline = new HordeClock();
     this.snapshot = () => {
       if (!this.timeline.receive(this.S.stamp, performance.now())) return;
+      const skew = ((Date.now() >>> 0) - this.S.stamp) | 0; if (this.skew === undefined || skew < this.skew) this.skew = skew; // écart entre l’horloge du PC et celle du serveur
       for (const o of this.zs.values()) recordZombie(o, this.timeline.tick);
     };
     zs.onAdd((z, id) => this.add(z, id));
@@ -508,7 +511,7 @@ export class HordeView {
     // objectif bonus
     const ot = this.S.ot;
     if (ot && ot !== "gold" && D.OBJ[ot]) {
-      const O = D.OBJ[ot], secs = Math.max(0, Math.ceil((this.S.ou - Date.now()) / 1000)), at = this.v3.set(this.S.ox, ot === "crate" ? 1.7 : 2.4, this.S.oz);
+      const O = D.OBJ[ot], secs = Math.max(0, Math.ceil((this.S.ou - this.now()) / 1000)), at = this.v3.set(this.S.ox, ot === "crate" ? 1.7 : 2.4, this.S.oz);
       const vis = label("obj", at, `<div class="ob-n">${O.icon} ${O.name.toUpperCase()}</div><div class="b3"><div style="width:${this.S.op}%"></div></div><span>${this.S.op} % · ${secs} s</span>`, "obj");
       this.edgeMark(vis ? null : at, O.icon);
     } else if (ot === "gold") { const z = this.goldZ(); this.edgeMark(z && !z.tag?.shown ? z.m.root.position : null, "✨"); }
@@ -600,7 +603,7 @@ export class HordeView {
   }
   updateFx(dt) { for (let i = this.fxs.length - 1; i >= 0; i--) { const f = this.fxs[i]; f.t += dt; const k = f.t / f.life; if (k >= 1) { f.o.removeFromParent(); f.o.traverse(o => o.geometry?.dispose()); f.mat.dispose(); this.fxs.splice(i, 1); continue; } f.mat.opacity = 0.55 * (1 - k); f.o.scale.setScalar(0.85 + 0.3 * k); } }
   updateHud() {
-    const S2 = this.S, me = this.me(), now = Date.now(), d = this.dom;
+    const S2 = this.S, me = this.me(), now = this.now(), d = this.dom;
     const paused = S2.phase === "pause" || S2.phase === "prep";
     const secs = paused ? Math.max(0, Math.ceil((S2.until - now) / 1000)) : 0;
     if (secs > 0 && secs <= 3 && secs !== this.countdown) {
@@ -631,7 +634,7 @@ export class HordeView {
     // invites : établi, C4
     let pr = "";
     if (this.c4 > 0) pr = `<kbd>${keyLabel(settings.binds.detonate || "KeyT")}</kbd> Faire exploser ${this.c4 > 1 ? `tes ${this.c4} C4` : "ton C4"}`;
-    else if (this.nearBench() && !this.benchOpen && !this.ended) pr = `<kbd>${keyLabel(settings.binds.interact)}</kbd> Ouvrir l'établi`;
+    if (this.nearBench() && !this.benchOpen && !this.ended) pr += `${pr && " · "}<kbd>${keyLabel(settings.binds.interact)}</kbd> Ouvrir l'établi`;
     if (d.prompt.dataset.h !== pr) { d.prompt.dataset.h = pr; d.prompt.innerHTML = pr; d.prompt.classList.toggle("hidden", !pr); d.prompt.classList.toggle("c4", this.c4 > 0); }
     const rl = this.roidUntil - performance.now();
     d.roid.classList.toggle("hidden", rl <= 0); if (rl > 0) d.roid.textContent = `💪 STÉROÏDES ${(rl / 1000).toFixed(1)} s`;
@@ -769,7 +772,9 @@ export class HordeView {
       return `<button class="dp-card r${P.rar}" data-perk="${id}"><kbd>${i + 1}</kbd><i>${P.icon}</i><b>${esc(P.name)}${P.max > 1 ? ` <em>${n}/${P.max}</em>` : ""}</b><span>${esc(P.desc)}</span><small>${RAR_PERK[P.rar] || ""}</small></button>`; }).join("")}</div>
       <div class="dp-foot">${m.reroll ? `<button class="btn small ghost" data-reroll="1">🔄 RELANCER</button>` : ""}<span class="muted">Sans choix, un atout est tiré au hasard au début de la vague.</span></div></div>`;
     el.classList.remove("hidden"); el.onclick = e => { const b = e.target.closest("[data-perk]"); if (b) return this.pickPerk(b.dataset.perk); if (e.target.closest("[data-reroll]")) { audio.play("click"); this.room.send("dch:reroll"); } };
-    this.perkKeys ||= e => { if (!this.offer || this.dom.perks?.classList.contains("hidden")) return; const i = +e.key - 1; if (i >= 0 && i < this.offer.ids.length) { e.preventDefault(); e.stopPropagation(); this.pickPerk(this.offer.ids[i]); } };
+    this.perkKeys ||= e => { if (!this.offer || this.dom.perks?.classList.contains("hidden")) return; if (e.target?.tagName === "INPUT" || e.target?.tagName === "TEXTAREA") return; // on écrit dans la discussion
+      const touche = /^(?:Digit|Numpad)([1-9])$/.exec(e.code), i = (touche ? +touche[1] : +e.key) - 1; // la rangée du haut d’un clavier AZERTY donne « & é " »
+      if (i >= 0 && i < this.offer.ids.length) { e.preventDefault(); e.stopPropagation(); this.pickPerk(this.offer.ids[i]); } };
     window.addEventListener("keydown", this.perkKeys, true);
     this.g.invOpen = true; this.g.dropInput?.(); if (document.pointerLockElement) document.exitPointerLock(); this.g.onInventory?.(true);
     audio.zsfx?.("perk", { vol: 0.6 });

@@ -3,6 +3,9 @@
 // (IK des jambes : les pieds restent au sol), glissade, soin, pistolet en main, inclinaisons, ragdoll.
 import * as THREE from "three";
 import { idleId, lobbyPose } from "./lobbyPose.js";
+import { markRest, resetFit } from "./rig.js";
+import { poseHand } from "./hands.js";
+import { guardHands } from "./guard.js";
 export { LOBBY_IDLES } from "./lobbyPose.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
@@ -24,6 +27,9 @@ export async function loadCharacterAssets(onProgress) {
   try {
     const gltf = await new GLTFLoader().loadAsync(MODEL_URL, e => e.total && onProgress?.(e.loaded / e.total));
     gltf.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; } });
+    markRest(gltf.scene); // place d'origine des os : les tenues ajustent les proportions (bras, épaules, mains)
+    // Seules les hanches se déplacent dans les animations : les 150 autres pistes de position et d'échelle répétaient la même valeur.
+    for (const c of gltf.animations) c.tracks = c.tracks.filter(t => t.name.endsWith(".quaternion") || /Hips\.position$/.test(t.name));
     template = { scene: gltf.scene, clips: gltf.animations };
   } catch (e) {
     console.warn("Modèle non chargé, personnage de secours utilisé.", e);
@@ -35,6 +41,10 @@ export async function loadCharacterAssets(onProgress) {
 import { SKINS, SKIN_BY_ID, skinTextures, releaseSkinTextures, setSkinBudget, skinSwatch, buildAccessory, buildModel, buildEvo, buildBackpack, baseSkinId, skinStyleOf, SKIN_STYLES } from "./skins.js";
 export { SKINS, skinSwatch };
 let skinSize = 512;
+// Tenues hors casier (gardes du mode Braquage) : un module peut fournir la fiche d'un identifiant « g:… » et son corps.
+// La fiche ressemble à un skin ; build(bones) renvoie la même chose que buildModel (skins.js).
+let castSkin = null;
+export function useCast(fn) { castSkin = fn; }
 export function setSkinSize(size) { skinSize = size; setSkinBudget(size); }
 
 export const EMOTES = [
@@ -596,7 +606,7 @@ function emotePose(id, t, bass = 0, hit = 0) {
       return { arms: { R: [mix(RR, V(-0.35, 0.1, 0.92), env), mix(RF, V(0.15, 0.55, 0.82), env)], L: [mix(LR, V(0.35, 0.1, 0.92), env), mix(LF, V(-0.15, 0.55, 0.82), env)] },
         hands: { R: { p: [-0.2 + x(a), y(a), Z - 0.09 * la], f: [0.08, 1, 0.12 * la], n: [0, 0, 1], k: env, curl: "flat" }, L: { p: [0.2 + x(b + 2), y(b + 2), Z - 0.09 * lb], f: [-0.08, 1, 0.12 * lb], n: [0, 0, 1], k: env, curl: "flat" } },
         feet: { R: [-0.15, 0.125, -0.06], L: [0.15, 0.125, 0.06] }, feetW: env, flat: 0.35, drop: 0.05 * env, head: [0.05, -0.3 * m], spine: [0.06, 0.1 * m], roll: 0.05 * m * env }; }
-    case "sprintplace": { const b = t * 13, k = s(b); return { arms: { R: [V(-0.25, -0.5, 0.7 * k), V(-0.1, 0.5, 0.85)], L: [V(0.25, -0.5, -0.7 * k), V(0.1, 0.5, 0.85)] },
+    case "sprintplace": { const b = t * 13, k = s(b); return { arms: { R: [V(-0.36, -0.5, 0.7 * k), V(-0.06, 0.5, 0.85)], L: [V(0.36, -0.5, -0.7 * k), V(0.06, 0.5, 0.85)] },
       legs: { R: [V(-0.12, -0.6 + 0.4 * Math.max(0, k), 0.8 * Math.max(0, k)), V(0, -1, -0.4)], L: [V(0.12, -0.6 + 0.4 * Math.max(0, -k), 0.8 * Math.max(0, -k)), V(0, -1, -0.4)] },
       bob: 0.06 * Math.abs(k), head: [0.05, 0], spine: [0.12, 0.12 * k], pitch: 0.08 }; }
     case "hula": { const a = t * 9; return { arms: { R: [mix(RR, V(-0.45, 0.85, 0.15), env), mix(RF, V(0.1, 1, 0.1), env)], L: [mix(LR, V(0.45, 0.85, 0.15), env), mix(LF, V(-0.1, 1, 0.1), env)] },
@@ -637,7 +647,7 @@ function emotePose(id, t, bass = 0, hit = 0) {
         legs: { R: [V(-0.12, -0.55 + 0.45 * Math.max(0, -step), 0.75 * Math.max(0, step)), V(0, -1, -0.2)], L: [V(0.12, -0.55 + 0.45 * Math.max(0, step), 0.75 * Math.max(0, -step)), V(0, -1, -0.2)] },
         head: [0.12, 0], spine: [-0.12, 0], bob: 0.04 * Math.abs(step) }; }
     case "s0_trophee": { const lift = smooth(Math.min(1, t / 0.6)) * out, pump = 0.5 + 0.5 * s(t * 5);
-      return { arms: { R: [mix(RR, V(-0.3, 0.85 + 0.1 * pump, 0.3), lift), mix(RF, V(0.35, 0.92, 0.15), lift)], L: [mix(LR, V(0.3, 0.85 + 0.1 * pump, 0.3), lift), mix(LF, V(-0.35, 0.92, 0.15), lift)] },
+      return { arms: { R: [mix(RR, V(-0.5, 0.78 + 0.1 * pump, 0.38), lift), mix(RF, V(0.48, 0.9, 0.1), lift)], L: [mix(LR, V(0.5, 0.78 + 0.1 * pump, 0.38), lift), mix(LF, V(-0.48, 0.9, 0.1), lift)] },
         head: [0.45 * lift, 0.1 * s(t * 2)], spine: [-0.18 * lift, 0], bob: 0.05 * pump * lift }; }
     case "s1_filsucre": { // la main droite tourne le bâton, le montre au ciel, puis deux bouchées et un dernier salut
       const spin = smooth(Math.min(1, t / 0.3)) * (1 - smooth(seg(t, 3.2, 3.6))), up = smooth(seg(t, 3.2, 3.7)) * (1 - smooth(seg(t, 3.95, 4.3))) + smooth(seg(t, 5.3, 5.6)) * out, eat = smooth(seg(t, 3.95, 4.3)) * (1 - smooth(seg(t, 5.25, 5.5))), a = t * 8.5, bite = Math.max(0, 1 - Math.abs(t - 4.5) / 0.16) + Math.max(0, 1 - Math.abs(t - 5) / 0.16), swing = s(t * 4.25);
@@ -984,6 +994,8 @@ const CURL = {
   flat:   { Index: [0, 0, 0], Middle: [0, 0, 0], Ring: [0, 0, 0], Pinky: [0, 0], Thumb: [0, 0, 0] },
   hold:   { Index: [0.7, 0.8, 0.5], Middle: [0.8, 0.9, 0.5], Ring: [0.85, 0.9, 0.5], Pinky: [0.85, 0.9], Thumb: [0.4, 0.3, 0.2] },
 };
+CURL.loose = { ...CURL.hold }; // doigts à demi fermés (forme propre aux mains sculptées)
+const CURL_NAME = new Map(Object.entries(CURL).map(([n, c]) => [c, n])); // même nom dans hands.js (HAND_POSES)
 // pied du modèle : hauteur de la cheville et longueur cheville → pointe ; poses au sol (emotes)
 const SOLE = 0.118, FOOT_L = 0.198, gA = new THREE.Vector3(), gB = new THREE.Vector3(), gC = new THREE.Vector3(), gF = new THREE.Vector3(), gH = new THREE.Vector3(), groundU = new THREE.Vector3(), gQ = new THREE.Quaternion();
 const UNGROUNDED = new Set(["dch_rise", "sleep", "pushups", "pullups", "longwayhome", "x2x4x8", "watchawatcha", "salto", "sit", "meditate"]);
@@ -1088,6 +1100,12 @@ export class Character {
     this.root.updateMatrixWorld(true);
     const b = this.bones, len = (a, c) => a && c ? a.getWorldPosition(tmpA).distanceTo(c.getWorldPosition(tmpB)) : 0.45;
     this.legLen = [len(b.RightUpLeg, b.RightLeg), len(b.RightLeg, b.RightFoot)];
+    this.measureArms();
+  }
+  /** Longueur des bras et de la paume (pour l'IK) : elle dépend de la tenue. */
+  measureArms() {
+    this.root.updateMatrixWorld(true);
+    const b = this.bones, len = (a, c) => a && c ? a.getWorldPosition(tmpA).distanceTo(c.getWorldPosition(tmpB)) : 0.45;
     this.armLen = [len(b.RightArm, b.RightForeArm), len(b.RightForeArm, b.RightHand)];
     this.palmDist = b.RightHandMiddle1 ? len(b.RightHand, b.RightHandMiddle1) * 0.55 : 0.05;
   }
@@ -1102,7 +1120,7 @@ export class Character {
   }
 
   setSkin(id) {
-    const s = SKIN_BY_ID[baseSkinId(id)] || SKIN_BY_ID.default; this.skin = skinStyleOf(id) ? s.id + "~" + skinStyleOf(id) : s.id; const style = skinStyleOf(id);
+    const s = (castSkin && String(id).startsWith("g:") && castSkin(id)) || SKIN_BY_ID[baseSkinId(id)] || SKIN_BY_ID.default; this.skin = skinStyleOf(id) ? s.id + "~" + skinStyleOf(id) : s.id; const style = skinStyleOf(id);
     this.lobbyBase=s.id;
     this.lobbyVariant=(s.id.charCodeAt(0)+s.id.length)%2;
     const previous = this.pattern;
@@ -1129,8 +1147,10 @@ export class Character {
     // modèle entièrement différent : formes fixées sur les os, la tenue d'origine est masquée
     if (this.model) { this.model.skeleton?.dispose(); for (const n of this.model.nodes || []) n.removeFromParent(); for (const m of this.model.meshes) { m.removeFromParent(); if (!m.geometry.userData.shared) m.geometry.dispose(); } for (const m of this.model.materials) m.dispose(); this.model = null; } // géométries du modèle partagées entre personnages : gardées
     const body = this.bodyMeshes ||= (() => { const l = []; this.pivot.traverse(o => { if (o.isSkinnedMesh) l.push(o); }); return l; })();
-    if (s.model && this.bones?.Hips) { this.model = buildModel(s.model, this.bones); for (const b of body) b.visible = !this.model; }
+    if (this.bones?.Hips) resetFit(this.bones); // proportions du soldat ; chaque tenue remet ensuite les siennes
+    if ((s.model || s.build) && this.bones?.Hips) { this.model = s.build ? s.build(this.bones) : buildModel(s.model, this.bones); for (const b of body) b.visible = !this.model; }
     else for (const b of body) b.visible = true;
+    if (this.armLen) this.measureArms();
     this.flashMats = this.model ? this.model.materials : this.materials;
     for (const m of this.flashMats || []) m.userData.rest ??= { color: m.color.clone(), emissive: m.emissive.clone() };
     // style de la variante : Ombre (sombre), Néon (les couleurs brillent), Or (métal doré)
@@ -1156,7 +1176,7 @@ export class Character {
     }
     this.styleFx = style === "holo" || style === "glitch" ? style : null;
     // style évolutif : armure ajoutée par-dessus la tenue (formes et matières partagées : rien à libérer)
-    for (const m of this.evoMeshes || []) m.removeFromParent();
+    for (const m of this.evoMeshes || []) { m.removeFromParent(); m.skeleton?.dispose(); m.material.dispose(); }
     const evo = SKIN_STYLES.find(x => x.id === style)?.evo;
     this.evoMeshes = evo && this.bones?.Hips ? buildEvo(evo, s, this.bones) : null;
     // accessoires : chapeaux, casques, sac… (purement visuels : la hitbox ne change pas)
@@ -1204,9 +1224,15 @@ export class Character {
   /** idle | walk | run | sprint | aim | jump | fall | climb | emote | crouch | crouchwalk | slide | heal */
   setState(state) {
     if (state === this.state) return;
-    if (MOVING.has(state)) this.overlay = null;   // bouger annule l'emote ; "idle" ne l'annule pas
+    if (MOVING.has(state) && !this.overlay?.walk) this.overlay = null;   // bouger annule l'emote ; "idle" ne l'annule pas
     if ((state === "jump" || state === "fall") && this.state !== "jump" && this.state !== "fall") this.airT = 0;
     this.state = state;
+  }
+  /** Pose fournie par un autre module : fn(t, perso) renvoie le même genre d'objet que les emotes. dur : fin automatique (Infinity : jusqu'à
+   *  cancelEmote) ; held : l'arme reste en main ; end : appelé à la fin. */
+  playPose(name, fn, { dur = Infinity, held = false, end = null, blend = 0.15 } = {}) {
+    this.overlay = { id: "pose:" + name, t: 0, keep: false, fn, dur, held, end, blend }; this.state = "emote";
+    if (this.pullBar) this.pullBar.visible = false; if (this.emoteFx) { this.emoteFx.dispose(); this.emoteFx = null; } this.refreshHeld();
   }
   playEmote(id, keepState = false) {
     if (!EMOTE_DUR[id]) return; this.overlay = { id, t: 0, keep: keepState }; if (!keepState) this.state = "emote"; if (this.pullBar) this.pullBar.visible = id === "pullups";
@@ -1381,7 +1407,7 @@ export class Character {
   setDown(on) { this.isDown = !!on; this.refreshHeld(); }
   setStunned(on) { this.stunned = !!on; }
   refreshHeld() {
-    const hide = !!(this.ragdoll || this.overlay || this.healing || this.state === "climb" || this.state === "ladder" || this.isDown);
+    const hide = !!(this.ragdoll || (this.overlay && !this.overlay.held) || this.healing || this.state === "climb" || this.state === "ladder" || this.isDown);
     if (this.held) this.held.visible = !hide && !this.hideHeld && !(this.throwT >= 0 && this.throwT > 0.26);
     if (this.held2) this.held2.visible = !!this.held?.visible && !this.hostage;
     for (const k in this.healItems) this.healItems[k].visible = !this.ragdoll && k === this.healing;
@@ -1441,6 +1467,7 @@ export class Character {
 
   // ---------- Mise à jour ----------
   update(dt, speed = 0) {
+    this.frameDt = dt;
     if(this.heat>0){
       this.heat=Math.max(0,this.heat-.28*dt);
       if(this.tips){
@@ -1456,11 +1483,11 @@ export class Character {
       o.t = o.clock?.() ?? o.t + dt;
       if (o.bass) o.level = (o.level || 0) + ((o.bass[Math.floor(o.t * 50)] || 0) - (o.level || 0)) * Math.min(1, dt * 32);
       if (o.hits) { const f = o.t * 50, i = Math.floor(f), a = o.hits[i] || 0; o.hit = a + ((o.hits[i + 1] || 0) - a) * (f - i); } // coups de basse (headbang)
-      if (o.t > EMOTE_DUR[o.id]) this.cancelEmote();
+      if (o.t > (o.dur ?? EMOTE_DUR[o.id])) { this.cancelEmote(); o.end?.(); }
     }
     if (this.starFx) this.updateStarFx(dt);
     const ease = (w, on, k) => w + ((on ? 1 : 0) - w) * Math.min(1, dt * k);
-    this.overlayW = ease(this.overlayW, this.overlay, 10);
+    this.overlayW = ease(this.overlayW, this.overlay, this.overlay?.blend ? 1 / this.overlay.blend : 10);
     const inAir = this.state === "jump" || this.state === "fall";
     this.airW = ease(this.airW, inAir, 8); this.airT += dt;
     this.crouchW = ease(this.crouchW, this.state === "crouch" || this.state === "crouchwalk", 12);
@@ -1526,10 +1553,11 @@ export class Character {
       this.twist = (this.twist || 0) + ((speed > 0.4 && !back ? Math.max(-1.0, Math.min(1.0, this.moveDir || 0)) : back ? Math.max(-0.6, Math.min(0.6, Math.PI - Math.abs(this.moveDir)) * Math.sign(this.moveDir || 1) * -1) : 0) - (this.twist || 0)) * Math.min(1, dt * 8);
       this.idleT = (this.idleT || 0) + dt;
       this.mixer.update(dt);
+      if (this.model?.hands && !this.lod) { poseHand(this.model.hands, "Left", "rest"); poseHand(this.model.hands, "Right", "rest"); } // doigts détendus, puis chaque geste les reprend
     }
 
     // Corps entier : emote, accroupi, glissade, réception, inclinaison, réaction aux coups
-    const pose = this.overlay ? emotePose(this.overlay.id, this.overlay.t, this.overlay.level, this.overlay.hit) : null;
+    const pose = this.overlay ? this.overlay.fn ? this.overlay.fn(this.overlay.t, this) : emotePose(this.overlay.id, this.overlay.t, this.overlay.level, this.overlay.hit) : null;
     const landDip = this.landT >= 0 ? Math.sin(Math.min(1, this.landT / 0.35) * Math.PI) * (0.08 + 0.17 * this.landK) : 0;
     this.lean += ((this.leanTarget || 0) - this.lean) * Math.min(1, dt * 6);
     this.roll += ((this.rollTarget || 0) - this.roll) * Math.min(1, dt * 6);
@@ -1554,7 +1582,7 @@ export class Character {
     if (this.proneW > 0.01) { // couché sur le ventre : corps à plat, appui sur les coudes
       this.pivot.position.y = lerp(this.pivot.position.y, 0.3, this.proneW); this.pivot.rotation.x = lerp(this.pivot.rotation.x, 1.42, this.proneW);
       this.pivot.position.z = -0.35 * this.proneW;
-    } else this.pivot.position.z = 0;
+    } else this.pivot.position.z = (pose?.shift || 0) * this.overlayW; // shift : chute en avant ou en arrière (heistPose.js)
     if (this.downW > 0.01) { // à terre (coup de poêle, coussin) : allongé sur le dos, plus difficile à viser
       this.pivot.position.y = lerp(this.pivot.position.y, 0.3, this.downW);
       this.pivot.rotation.x = lerp(this.pivot.rotation.x, -1.42, this.downW);
@@ -1583,6 +1611,8 @@ export class Character {
     if (this.overlay) { p = pose; w = this.overlayW; }
     else if (this.isLobbyModel && this.state==="idle" && !this.healing && !this.emoting && !this.ragdoll && !this.held?.visible) {
       p=lobbyPose(this,dt);w=1;
+      // Jambes presque tendues : avant, le perso restait à demi accroupi.
+      this.pivot.position.y+=.045;
     }
     else if (this.proneW > .05 && this.healing) {
       const cycle=Math.sin(this.healT*8);
@@ -1846,7 +1876,17 @@ export class Character {
         this.armIK(side, target, side === "Right");
       }
     }
+    this.keepHandsOut(pose);
     this.applyHold(b);
+  }
+  /** Garde-fou (guard.js) : mains et avant-bras hors de la tête, du buste, du bassin et des jambes, quel que soit le
+   *  gabarit de la tenue. Rien pour les bras tenus par une arme, une échelle ou un mur, ni de loin ; les figurants du
+   *  Braquage (« g: ») n'en ont besoin que pendant leurs gestes. */
+  keepHandsOut(pose) {
+    if (this.ragdoll || this.lod || this.state === "climb" || this.state === "ladder") return;
+    if (!pose && this.skin?.startsWith("g:")) return;
+    const armed = this.held?.visible && !this.healing; if (armed && ((WDEF[this.weapon]?.hold || "1h") !== "1h" || this.currentReload())) return;
+    this.handsMoved = guardHands(this, armed ? "Left" : "both", !pose, this.frameDt);
   }
 
   /** État du rechargement en cours (joueur local : fourni par le jeu ; joueur distant : rejoué à partir de sa durée). */
@@ -1970,6 +2010,8 @@ export class Character {
     // repère de l'arme (avant / haut / gauche)
     hGR.copy(hRight).applyAxisAngle(hUp, yaw); hGF.copy(hFwd).applyAxisAngle(hUp, yaw).applyAxisAngle(hGR, pitch).normalize();
     hGU.crossVectors(hGR, hGF).normalize(); hGR.crossVectors(hGF, hGU).normalize();
+    const hg = this.overlay?.fn && this.gesture?.v.gun; // geste du mode Braquage (heistPose.js) : il place lui-même l'arme
+    if (hg) { ox = hg[0]; oy = hg[1]; oz = hg[2]; pitch = hg[3]; yaw = hg[4]; roll = hg[5]; aimFrame = false; }
     if (aimFrame) {
       hAimU.copy(hUp).applyAxisAngle(hRight, ap); hAimF.copy(hFwd).applyAxisAngle(hRight, ap);
       hGrip.copy(hChest).addScaledVector(hRight, ox).addScaledVector(hAimU, oy).addScaledVector(hAimF, oz);
@@ -2004,9 +2046,9 @@ export class Character {
     }
     if (hold === "2h" && ud.fore != null) { lPalm = it.localToWorld(gP.set(0, -0.04, ud.fore)); hF.copy(hGX).multiplyScalar(-0.75).addScaledVector(hGU, 0.6).normalize(); hS.copy(hGF).negate(); }
     else if (hold === "bat") { lPalm = it.localToWorld(gP.set(0, 0, -0.1)); hF.copy(hGX).multiplyScalar(-0.9).addScaledVector(hGU, -0.3).normalize(); hS.copy(hGF).negate(); curlL = CURL.handle; }
-    else if (hold === "1h" && this.aiming && !melee) {
+    else if (hold === "1h" && !melee && (hg ? hg[6] > 0 : this.aiming)) {
       lPalm = gP.copy(hGrip).addScaledVector(hGX, 0.035).addScaledVector(hGU, -0.045).addScaledVector(hGF, -0.005);
-      hF.copy(hGX).multiplyScalar(-0.6).addScaledVector(hGU, 0.3).addScaledVector(hGF, 0.5).normalize(); hS.copy(hGU).multiplyScalar(-0.8).addScaledVector(hGF, -0.2).normalize(); curlL = CURL.cup;
+      hF.copy(hGX).multiplyScalar(-0.6).addScaledVector(hGU, 0.3).addScaledVector(hGF, 0.5).normalize(); hS.copy(hGU).multiplyScalar(-0.8).addScaledVector(hGF, -0.2).normalize(); curlL = CURL.cup; if (hg && hg[6] < 1) lPalm.lerp(b.LeftHand.getWorldPosition(hTmp), 1 - hg[6]);
     }
     // rechargement : trajet de la main gauche (chargeur, cartouches, roquette…)
     if (rl) {
@@ -2094,7 +2136,11 @@ export class Character {
   }
   /** Doigts en forme (poing, V, prise…), plus ou moins fermés selon k. */
   shapeHand(side, curl, k = 1) {
-    const b = this.bones; if (!b[side + "HandMiddle1"]) return; b[side + "Hand"].updateWorldMatrix(true, true); this.handAxes(side);
+    const b = this.bones; if (!b[side + "HandMiddle1"]) return;
+    if (this.model?.hands) { // mains sculptées : formes exactes, jamais emmêlées
+      poseHand(this.model.hands, side, CURL_NAME.get(curl) || "rest", k); b[side + "Hand"].updateMatrixWorld(true); (this.fingersSet ||= {})[side] = ""; return;
+    }
+    b[side + "Hand"].updateWorldMatrix(true, true); this.handAxes(side);
     const list = this.emoteFingers?.b === b ? this.emoteFingers : (this.emoteFingers = { b });
     list[side] ||= FINGERS_T.flatMap(n => [1, 2, 3].map(j => [n, j - 1, b[side + "Hand" + n + j], b[side + "Hand" + n + (j + 1)] || b[side + "Hand" + n + j]?.children.find(c => c.isBone)]).filter(x => x[2]));
     hF.copy(oF0); hN.copy(oN); hS.crossVectors(hF, hN).normalize(); // axe de fermeture fixe : un poing se ferme au-delà de 90°
@@ -2180,7 +2226,7 @@ export class Character {
   /** Mains posées par une emote : pose.hands = { R: { p, f, n, k, curl, at } } (at : "head" = repère de la tête, sinon personnage). */
   placeHands(hands) {
     for (const s in hands) {
-      const h = hands[s], at = h.at === "head" ? this.bones.Head : this.root; if (!(h.k > 0)) continue; at.updateWorldMatrix(true, false);
+      const h = hands[s], at = h.at === "head" ? this.bones.Head : h.at === "chest" ? this.bones.Spine2 : this.root; if (!(h.k > 0)) continue; at.updateWorldMatrix(true, false);
       const e = at === this.root ? 1 : 1 / (at.getWorldScale(gB).x || 1); at.localToWorld(gA.set(h.p[0] * e, h.p[1] * e, h.p[2] * e)); at.getWorldQuaternion(gQ);
       gF.set(...h.f).normalize().applyQuaternion(gQ); gH.set(...h.n).applyQuaternion(gQ); gH.addScaledVector(gF, -gH.dot(gF)).normalize();
       this.handTo(s === "R" ? "Right" : "Left", gA, gF, gH, h.curl ? CURL[h.curl] : null, h.k);
@@ -2204,6 +2250,7 @@ export class Character {
     const fs = this.fingersSet ||= {};
     if (this.lod && fs[side] === this.weapon) return; // de loin : doigts posés une fois, pas recalculés
     fs[side] = this.lod ? this.weapon : "";
+    if (this.model?.hands) { const n = CURL_NAME.get(curl); if (n) { poseHand(this.model.hands, side, n); this.bones[side + "Hand"].updateMatrixWorld(true); } return; }
     const b = this.bones, hand = b[side + "Hand"], mid = b[side + "HandMiddle1"], idx = b[side + "HandIndex1"], pin = b[side + "HandPinky1"];
     if (!mid || !idx || !pin) return;
     // main et doigts à jour une fois ; ensuite chaque phalange tournée remet sa branche à jour (updateMatrixWorld) :

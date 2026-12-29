@@ -2,6 +2,7 @@
 // visière et accessoires (chapeaux, casques, sac…). La silhouette de collision ne change jamais.
 import * as THREE from "three";
 import {tailor,sleeve} from "./tailor.js";
+import { isAtelier, fitSugar, sewSugar } from "./sugarBodies.js";
 import {SUGAR_SKINS,SUGAR_MODELS,SKY_BAGS,dressSugar,makeSugarPack} from "./candySky.js";
 import { SoftBox as RoundedBoxGeometry, cachedAccessory, cacheAccessory, compileOutfit, makeOutfit } from "./outfitBatch.js";
 import STYLE_DATA from "../../shared/styles.js";
@@ -411,7 +412,7 @@ SKINS.push(
   { id: "louis_pixlow", name: "Louis - Pixlow", rar: C.epic, model: "louis_pixlow", variantOf: "louis", free: true },
   { id: "louis_burger", name: "Louis - Burger", rar: C.epic, model: "louis_burger", variantOf: "louis", free: true },
   { id: "louis_pull", name: "Louis - Pull moche de Noël", rar: C.epic, model: "louis_pull", variantOf: "louis", free: true },
-  { id: "louis_noel", name: "Louis - Père Noël", rar: C.epic, model: "louis_noel", variantOf: "louis", free: true, acc: ["santa"], accCol: "#c8202a", accUp: 0.111 },
+  { id: "louis_noel", name: "Louis - Père Noël", rar: C.epic, model: "louis_noel", variantOf: "louis", free: true, accUp: 0.111 },
 );
 // Saison 0 : skins de quêtes, de boutique et du passe de combat
 SKINS.push(
@@ -465,8 +466,10 @@ const SIG_SCALE = [...new Set([...SEGS.map(x => x[0]), "Head", "LeftHand", "Righ
 const SIG_LEN = SEGS.map(x => x[1]);
 export function buildModel(name, bones) {
   const M = MODELS[name]; if (!M) return null;
+  const soft = isAtelier(name); if (soft) { fitSugar(name, bones); bones.Hips.updateMatrixWorld(true); }
+  const old = soft && !M.sugar; // cheveux, cornes, bandages et tenue refaits dans oldBodies.js
   const mats = new Map(), meshes = [], nodes = []; let face = null;
-  const mat = col => { if (!mats.has(col)) mats.set(col, new THREE.MeshStandardMaterial({ color: col, roughness: M.rough ?? 0.6, metalness: M.metal || 0.05 })); return mats.get(col); };
+  const mat = col => { if (!mats.has(col)) mats.set(col, new THREE.MeshStandardMaterial({ color: col, roughness: M.rough ?? 0.6, metalness: old && M.face ? 0.05 : M.metal || 0.05 })); return mats.get(col); };
   const sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
   // Géométries partagées par tous les personnages qui portent ce modèle (avant : chacun refaisait et renvoyait à la
   // carte graphique 90 à 165 tampons à son apparition, 2 à 18 ms). La clé reprend tout ce qui sert à les construire
@@ -494,7 +497,7 @@ export function buildModel(name, bones) {
     }
   };
   const fitted=M.chest?.shape==="box" && M.upperArm?.shape==="cyl" && M.belly.a>.05 && M.belly.shape!=="sphere";
-  for (const [A, B, part] of SEGS) {
+  for (const [A, B, part] of soft ? [] : SEGS) {
     const a = bones[A], b = bones[B], j = M[part]; if (!a || !b || !j) continue;
     a.getWorldScale(sc); const s = sc.x || 1, v = b.position.clone(), len = v.length(); if (len < 1e-6) continue;
     const torso = part === "pelvis" || part === "belly" || part === "chest";
@@ -532,7 +535,7 @@ export function buildModel(name, bones) {
     if (M.visor) addTo(head, () => new THREE.SphereGeometry(j.a * 1.01 / s, 16, 10, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.3, Math.PI * 0.35), M.visor, { pos: at(0, 0, 0.012), material: new THREE.MeshStandardMaterial({ color: M.visor, metalness: 0.9, roughness: 0.15 }) });
     if (M.pumpkin) { addTo(head, () => new THREE.CylinderGeometry(0.02 / s, 0.025 / s, 0.06 / s, 6), "#3a6a2a", { pos: at(0, j.a * 0.85, 0) }); for (const x of [-0.05, 0.05]) flat(addTo(eyeBone(at(x, 0.03, j.a * 0.92)), () => new THREE.ConeGeometry(0.025 / s, 0.03 / s, 3), "#201008", { quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) }));
       mouthOn(at(0, -0.035, j.a * 0.94), "#201008", null, 0.09, 0.016); }
-    if (M.hair) { // tête carrée : bloc de cheveux ; tête ronde : calotte qui épouse le crâne (avant : un gros cube posé dessus)
+    if (M.hair && !old) { // tête carrée : bloc de cheveux ; tête ronde : calotte qui épouse le crâne (avant : un gros cube posé dessus)
       if (j.shape === "box") addTo(head, () => new THREE.BoxGeometry((j.a + 0.02) / s, 0.06 / s, ((j.b || j.a) + 0.02) / s), M.hair, { pos: at(0, (j.h || j.a) / 2, -0.005) });
       else if (!M.face?.hair) addTo(head, () => new THREE.SphereGeometry(j.a * 1.05 / s, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.4), M.hair, { pos: at(0, 0.01, -0.012) }); }
     if (M.portholes) for (const [x, z, ry] of [[0, j.a * 0.92, 0], [j.a * 0.92, 0, Math.PI / 2], [-j.a * 0.92, 0, -Math.PI / 2]]) addTo(head, () => new THREE.CylinderGeometry(0.06 / s, 0.06 / s, 0.03 / s, 14), "#1a2a3a", { pos: at(x, 0, z), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, ry, 0, "YXZ")), material: new THREE.MeshStandardMaterial({ color: "#1a2a3a", metalness: 0.8, roughness: 0.1 }) });
@@ -543,13 +546,13 @@ export function buildModel(name, bones) {
     if (M.screen) { addTo(head, () => new THREE.BoxGeometry(0.24 / s, 0.17 / s, 0.02 / s), M.screen, { pos: at(-0.02, 0.0, j.b * 0.5 + 0.005), material: glow(M.screen) }); }
     if (M.antenna) for (const x of [-0.05, 0.05]) addTo(head, () => new THREE.CylinderGeometry(0.006 / s, 0.006 / s, 0.18 / s, 4), "#222222", { pos: at(x, 0.2, 0), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, x * 8)) });
     if (M.slit) addTo(head, () => new THREE.BoxGeometry(0.2 / s, 0.025 / s, 0.02 / s), "#050505", { pos: at(0, 0.03, j.a * 0.98), material: new THREE.MeshBasicMaterial({ color: "#050505" }) });
-    if (M.plume) addTo(head, () => new THREE.BoxGeometry(0.03 / s, 0.16 / s, 0.22 / s), M.plume, { pos: at(0, 0.24, -0.03) });
-    if (M.wraps) for (let k = 0; k < 5; k++) { const y = -0.075 + k * 0.038, rr = Math.sqrt(Math.max(0.0004, j.a * j.a - (y / (j.sy || 1)) ** 2)) * 1.03; // bandes qui épousent la tête (avant : anneaux qui flottaient au-dessus)
+    if (M.plume && !old) addTo(head, () => new THREE.BoxGeometry(0.03 / s, 0.16 / s, 0.22 / s), M.plume, { pos: at(0, 0.24, -0.03) });
+    if (M.wraps && !old) for (let k = 0; k < 5; k++) { const y = -0.075 + k * 0.038, rr = Math.sqrt(Math.max(0.0004, j.a * j.a - (y / (j.sy || 1)) ** 2)) * 1.03; // bandes qui épousent la tête (avant : anneaux qui flottaient au-dessus)
       addTo(head, () => new THREE.TorusGeometry(rr / s, 0.011 / s, 4, 20), M.wraps, { pos: at(0, y, 0), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2 + (k % 2 ? 0.12 : -0.1), 0, 0)) }); }
     if (M.sockets) { const dark = new THREE.MeshBasicMaterial({ color: "#0a0a0a" }); for (const x of [-0.045, 0.045]) flat(addTo(eyeBone(at(x, 0.02, j.a * 0.85)), () => new THREE.SphereGeometry(0.03 / s, 8, 6), "#0a0a0a", { material: dark })); mouthOn(at(0, -0.07, j.a * 0.85), "#0a0a0a", dark, 0.08, 0.03); }
     if (M.helmet) { addTo(head, () => new THREE.SphereGeometry(j.a * 1.15 / s, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.helmet, { pos: at(0, 0.03, -0.01) }); addTo(head, () => new THREE.CylinderGeometry(j.a * 1.45 / s, j.a * 1.45 / s, 0.015 / s, 16), M.helmet, { pos: at(0, 0.03, -0.03) }); }
     if (M.beak) { addTo(head, () => new THREE.ConeGeometry(0.035 / s, 0.1 / s, 8), M.beak, { pos: at(0, -0.01, j.a + 0.03), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)) }); for (const x of [-0.05, 0.05]) flat(addTo(eyeBone(at(x, 0.04, j.a * 0.85)), () => new THREE.SphereGeometry(0.03 / s, 8, 6), M.face)); }
-    if (M.horns) for (const x of [-0.07, 0.07]) addTo(head, () => new THREE.ConeGeometry(0.025 / s, 0.1 / s, 8), M.horns, { pos: at(x, 0.13, 0.02), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -x * 4)) });
+    if (M.horns && !old) for (const x of [-0.07, 0.07]) addTo(head, () => new THREE.ConeGeometry(0.025 / s, 0.1 / s, 8), M.horns, { pos: at(x, 0.13, 0.02), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -x * 4)) });
     if (M.face && typeof M.face==="object") {
       const F=M.face;
       const sz=(x,y)=>j.shape==="box" ? (j.b||j.a)/2 : Math.sqrt(Math.max(1e-6,j.a*j.a-x*x-(y/(j.sy||1))**2));
@@ -590,27 +593,27 @@ export function buildModel(name, bones) {
         oval(head,-.003,j.oy-.004,sz(0,-.008)+.015,.005,.002,.002,new THREE.Color(F.skin||j.col).lerp(new THREE.Color("#fff2dc"),.2),6);
       }
       if (!M.band && !rig.mouth) mouthOn(at(0,-.052,sz(0,-.052)+.002),"#"+new THREE.Color(F.mouth||"#3a0d11").multiplyScalar(.46).getHexString(),null,.059,.0095);
-      if (F.hair) addTo(head, () => new THREE.SphereGeometry(j.a * 1.04 / s, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), F.hair, { pos: at(0, 0.012, -0.012) });
+      if (F.hair && !old) addTo(head, () => new THREE.SphereGeometry(j.a * 1.04 / s, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), F.hair, { pos: at(0, 0.012, -0.012) });
     }
     const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
-    if (M.beard) { addTo(head, () => new THREE.SphereGeometry(j.a * 0.85 / s, 14, 10, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55), M.beard, { pos: at(0, -0.04, 0.03) }); for (const x of [-0.04, 0.04]) addTo(head, () => new THREE.ConeGeometry(0.025 / s, 0.12 / s, 6), M.beard, { pos: at(x, -0.15, j.a * 0.6), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0)) }); }
+    if (M.beard && !old) { addTo(head, () => new THREE.SphereGeometry(j.a * 0.85 / s, 14, 10, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55), M.beard, { pos: at(0, -0.04, 0.03) }); for (const x of [-0.04, 0.04]) addTo(head, () => new THREE.ConeGeometry(0.025 / s, 0.12 / s, 6), M.beard, { pos: at(x, -0.15, j.a * 0.6), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0)) }); }
     if (M.tophat) { addTo(head, () => new THREE.CylinderGeometry(0.17 / s, 0.17 / s, 0.012 / s, 22), M.tophat, { pos: at(0, j.a * 0.85, 0) }); addTo(head, () => new THREE.CylinderGeometry(0.1 / s, 0.105 / s, 0.2 / s, 22), M.tophat, { pos: at(0, j.a * 0.85 + 0.1, 0) }); addTo(head, () => new THREE.CylinderGeometry(0.106 / s, 0.106 / s, 0.025 / s, 22), "#8a1a1a", { pos: at(0, j.a * 0.85 + 0.03, 0) }); }
     if (M.monocle) { addTo(head, () => new THREE.TorusGeometry(0.03 / s, 0.004 / s, 6, 18), M.monocle, { pos: at(0.043, 0.025, j.a * 0.98), material: new THREE.MeshStandardMaterial({ color: M.monocle, metalness: 0.9, roughness: 0.2 }) }); addTo(head, () => new THREE.CylinderGeometry(0.002 / s, 0.002 / s, 0.16 / s, 4), M.monocle, { pos: at(0.07, -0.05, j.a * 0.9) }); }
     if (M.cyberEye) { addTo(head, () => new THREE.CircleGeometry(0.03 / s, 14), M.cyberEye, { pos: at(-0.043, 0.025, j.a * 0.99), material: new THREE.MeshStandardMaterial({ color: M.cyberEye, emissive: M.cyberEye, emissiveIntensity: 2 }) }); addTo(head, () => new THREE.SphereGeometry(j.a * 1.01 / s, 12, 8, Math.PI * 0.05, Math.PI * 0.42, Math.PI * 0.22, Math.PI * 0.45), "#b8c0c8", { pos: at(0, 0, 0), material: new THREE.MeshStandardMaterial({ color: "#b8c0c8", metalness: 0.55, roughness: 0.35 }) }); }
-    if (M.nemes) { for (let k = 0; k < 6; k++) addTo(head, () => new THREE.CylinderGeometry(j.a * (1.06 + k * 0.07) / s, j.a * (1.1 + k * 0.07) / s, 0.03 / s, 20, 1, true, Math.PI * 0.29, Math.PI * 1.42), M.nemes[k % 2], { pos: at(0, 0.09 - k * 0.028, -0.005), material: new THREE.MeshStandardMaterial({ color: M.nemes[k % 2], metalness: 0.4, roughness: 0.4, side: THREE.DoubleSide }) });
+    if (M.nemes && !old) { for (let k = 0; k < 6; k++) addTo(head, () => new THREE.CylinderGeometry(j.a * (1.06 + k * 0.07) / s, j.a * (1.1 + k * 0.07) / s, 0.03 / s, 20, 1, true, Math.PI * 0.29, Math.PI * 1.42), M.nemes[k % 2], { pos: at(0, 0.09 - k * 0.028, -0.005), material: new THREE.MeshStandardMaterial({ color: M.nemes[k % 2], metalness: 0.4, roughness: 0.4, side: THREE.DoubleSide }) });
       for (const x of [-1, 1]) addTo(head, () => new THREE.BoxGeometry(0.06 / s, 0.24 / s, 0.03 / s), M.nemes[0], { pos: at(x * 0.11, -0.13, 0.02) }); addTo(head, () => new THREE.ConeGeometry(0.025 / s, 0.06 / s, 6), M.nemes[0], { pos: at(0, 0.1, j.a * 0.95), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, 0, 0)) }); }
     if (M.glasses) { const gm = new THREE.MeshStandardMaterial({ color: M.glasses, metalness: 0.6, roughness: 0.3 }), lens = new THREE.MeshStandardMaterial({ color: "#cfe6ff", transparent: true, opacity: 0.25, roughness: 0.05 });
       for (const x of [-0.043, 0.043]) { addTo(head, () => new THREE.TorusGeometry(0.028 / s, 0.0035 / s, 6, 20), M.glasses, { pos: at(x,.019,j.a+.014), material: gm }).scale.set(1.15, 0.85, 1); addTo(head, () => new THREE.CircleGeometry(0.027 / s, 16), "#fff", { pos: at(x,.019,j.a+.013), material: lens }); }
       addTo(head, () => new THREE.BoxGeometry(0.03 / s, 0.004 / s, 0.004 / s), M.glasses, { pos: at(0,.024,j.a+.016), material: gm });
       for (const x of [-1, 1]) addTo(head, () => new THREE.BoxGeometry(0.004 / s, 0.004 / s, 0.1 / s), M.glasses, { pos: at(x*.073,.022,j.a*.68), material: gm }); }
-    if (M.fringe) addTo(head, () => new THREE.SphereGeometry(j.a * 1.075 / s, 20, 8, Math.PI * 0.18, Math.PI * 0.64, Math.PI * 0.26, Math.PI * 0.2), M.fringe, { pos: at(0, 0.012, -0.012), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.18, -0.06)) }); // mèche : bande devant sur le front (épouse le crâne)
+    if (M.fringe && !old) addTo(head, () => new THREE.SphereGeometry(j.a * 1.075 / s, 20, 8, Math.PI * 0.18, Math.PI * 0.64, Math.PI * 0.26, Math.PI * 0.2), M.fringe, { pos: at(0, 0.012, -0.012), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.18, -0.06)) }); // mèche : bande devant sur le front (épouse le crâne)
     if (M.headsetAccent) for (const x of [-1, 1]) addTo(head, () => new THREE.TorusGeometry(0.046 / s, 0.006 / s, 6, 18), M.headsetAccent, { pos: at(x * (j.a + 0.03), 0.0, 0), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)) });
     if (M.tubeEars) for (const x of [-1, 1]) addTo(head, () => new THREE.CylinderGeometry(0.018 / s, 0.032 / s, 0.09 / s, 10), M.tubeEars, { pos: at(x * (j.a + 0.03), 0.04, 0), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -x * 1.3)) }); // oreilles en trompette
     if (M.cap) { addTo(head, () => new THREE.SphereGeometry(j.a * 1.06 / s, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), M.cap, { pos: at(0, 0.03, -0.005) }); addTo(head, () => new THREE.CylinderGeometry(0.075 / s, 0.075 / s, 0.012 / s, 18, 1, false, -Math.PI / 2, Math.PI), M.cap, { pos: at(0, 0.035, j.a * 0.75) }); if (!M.capPlain) addTo(head, () => new THREE.CircleGeometry(0.035 / s, 16), "#f4f4f4", { pos: at(0, 0.09, j.a * 0.97), material: mat("#f4f4f4") }); }
     if (M.tusks) for (const x of [-0.045, 0.045]) addTo(head, () => new THREE.ConeGeometry(0.014 / s, 0.06 / s, 8), M.tusks, { pos: at(x, -0.06, j.a * 0.85), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.2, 0, -x * 4)) }); // défenses
-    if (M.mustache) addTo(head, () => new THREE.CapsuleGeometry(0.014 / s, 0.06 / s, 4, 8), M.mustache, { pos: at(0, -0.03, j.a * 0.92), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)) });
+    if (M.mustache && !old) addTo(head, () => new THREE.CapsuleGeometry(0.014 / s, 0.06 / s, 4, 8), M.mustache, { pos: at(0, -0.03, j.a * 0.92), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)) });
     if (M.headset) { addTo(head, () => new THREE.TorusGeometry(j.a * 1.05 / s, 0.012 / s, 6, 24, Math.PI), M.headset, { pos: at(0, 0.0, -0.005) }); for (const x of [-1, 1]) addTo(head, () => new THREE.CylinderGeometry(0.045 / s, 0.045 / s, 0.035 / s, 18), M.headset, { pos: at(x * (j.a + 0.01), 0.0, 0), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)) }); addTo(head, () => new THREE.CylinderGeometry(0.006 / s, 0.006 / s, 0.13 / s, 6), M.headset, { pos: at(-(j.a - 0.01), -0.05, 0.06), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(1.2, 0, 0.3)) }); addTo(head, () => new THREE.SphereGeometry(0.014 / s, 8, 6), "#333", { pos: at(-0.06, -0.075, j.a * 0.85) }); }
-    if (M.stubble) addTo(head, () => new THREE.SphereGeometry(j.a * 0.99 / s, 18, 10, Math.PI * 0.18, Math.PI * 0.64, Math.PI * 0.58, Math.PI * 0.26), M.stubble, { pos: at(0, 0, 0.004), material: new THREE.MeshStandardMaterial({ color: M.stubble, transparent: true, opacity: 0.45, roughness: 1 }) });
+    if (M.stubble && !old) addTo(head, () => new THREE.SphereGeometry(j.a * 0.99 / s, 18, 10, Math.PI * 0.18, Math.PI * 0.64, Math.PI * 0.58, Math.PI * 0.26), M.stubble, { pos: at(0, 0, 0.004), material: new THREE.MeshStandardMaterial({ color: M.stubble, transparent: true, opacity: 0.45, roughness: 1 }) });
     if (rig.eyes.length || rig.mouth) face = rig;
     if(M.band) {
       addTo(head,()=>new THREE.SphereGeometry(j.a*1.028/s,16,8,0,Math.PI*2,Math.PI*.517,Math.PI*.47),j.col,{pos:at(0,0,.002)}).scale.y=j.sy;
@@ -618,15 +621,16 @@ export function buildModel(name, bones) {
     }
     if (M.band) addTo(head, () => new THREE.CylinderGeometry(j.a * 1.02 / s, j.a * 1.02 / s, 0.035 / s, 16, 1, true), M.band, { pos: at(0, 0.072, 0), material: new THREE.MeshStandardMaterial({ color: M.band, side: THREE.DoubleSide }) });
   }
-  for (const side of ["Left", "Right"]) { const hb = bones[side + "Hand"]; if (hb && M.hand) { hb.getWorldScale(sc); const s = sc.x || 1;
+  for (const side of ["Left", "Right"]) { const hb = bones[side + "Hand"]; if (hb && M.hand && !soft) { hb.getWorldScale(sc); const s = sc.x || 1;
     addTo(hb, () => shapeGeo(M.hand, M.hand.a * 2, s), M.hand.col, { pos: new THREE.Vector3(0, 0.05 / s, 0) });
     if(!M.articulated)addTo(hb, () => new THREE.CapsuleGeometry(M.hand.a * 0.32 / s, M.hand.a * 0.7 / s, 4, 8), M.hand.col, { pos: new THREE.Vector3((side === "Left" ? 1 : -1) * M.hand.a * 0.8 / s, 0.045 / s, M.hand.a * 0.35 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.5, 0, (side === "Left" ? -1 : 1) * 0.6)) }); } }
-  if (M.ribs && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; for (let k = 0; k < 4; k++) addTo(bones.Spine2, () => new THREE.TorusGeometry(0.13 / s, 0.012 / s, 4, 14, Math.PI * 1.6), "#ece6d6", { pos: new THREE.Vector3(0, (-0.06 + k * 0.05) / s, 0.01 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, Math.PI * 1.3)) }); }
-  if (M.chain && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Spine2, () => new THREE.TorusGeometry(0.09 / s, 0.006 / s, 6, 28), M.chain, { pos: new THREE.Vector3(0, 0.17 / s, 0.06 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(1.25, 0, 0)), material: new THREE.MeshStandardMaterial({ color: M.chain, metalness: 0.9, roughness: 0.25 }) }); }
-  if (M.straps && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; for (const x of [-0.09, 0.09]) addTo(bones.Spine2, () => new THREE.BoxGeometry(0.045 / s, 0.3 / s, 0.27 / s), M.straps, { pos: new THREE.Vector3(x / s, -0.02 / s, 0) }); for (const x of [-0.08, 0.08]) addTo(bones.Spine2, () => new THREE.SphereGeometry(0.018 / s, 10, 8), "#e8c83a", { pos: new THREE.Vector3(x / s, 0.06 / s, 0.14 / s), material: new THREE.MeshStandardMaterial({ color: "#e8c83a", metalness: 0.7, roughness: 0.3 }) }); }
-  const onBone = (bone, geo, col, x, y, z, rx = 0, ry = 0, rz = 0, material) => { if (!bone) return null; bone.getWorldScale(sc); const s = sc.x || 1; return addTo(bone, () => geo(s), col, { pos: new THREE.Vector3(x / s, y / s, z / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), material }); };
-  if(fitted)tailor(M,bones,onBone);
-  if (M.sugar) dressSugar(M,bones,onBone);
+  if (M.ribs && !old && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; for (let k = 0; k < 4; k++) addTo(bones.Spine2, () => new THREE.TorusGeometry(0.13 / s, 0.012 / s, 4, 14, Math.PI * 1.6), "#ece6d6", { pos: new THREE.Vector3(0, (-0.06 + k * 0.05) / s, 0.01 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, Math.PI * 1.3)) }); }
+  if (M.chain && !old && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Spine2, () => new THREE.TorusGeometry(0.09 / s, 0.006 / s, 6, 28), M.chain, { pos: new THREE.Vector3(0, 0.17 / s, 0.06 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(1.25, 0, 0)), material: new THREE.MeshStandardMaterial({ color: M.chain, metalness: 0.9, roughness: 0.25 }) }); }
+  if (M.straps && !old && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; for (const x of [-0.09, 0.09]) addTo(bones.Spine2, () => new THREE.BoxGeometry(0.045 / s, 0.3 / s, 0.27 / s), M.straps, { pos: new THREE.Vector3(x / s, -0.02 / s, 0) }); for (const x of [-0.08, 0.08]) addTo(bones.Spine2, () => new THREE.SphereGeometry(0.018 / s, 10, 8), "#e8c83a", { pos: new THREE.Vector3(x / s, 0.06 / s, 0.14 / s), material: new THREE.MeshStandardMaterial({ color: "#e8c83a", metalness: 0.7, roughness: 0.3 }) }); }
+  const onBone = (bone, geo, col, x, y, z, rx = 0, ry = 0, rz = 0, material) => { if (!bone || old && bone !== head) return null; bone.getWorldScale(sc); const s = sc.x || 1; return addTo(bone, () => geo(s), col, { pos: new THREE.Vector3(x / s, y / s, z / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), material }); };
+  if(fitted&&!soft)tailor(M,bones,onBone);
+  // corps continu : seules les pièces de la tête viennent d'ici, le reste est cousu par sugarBodies.js
+  if (M.sugar) dressSugar(M,bones,soft ? (bone,...a)=>bone===head ? onBone(bone,...a) : null : onBone);
   if (M.xmasKnit) {
     // Motifs en relief, fusionnés avec la tenue sur les mêmes os.
     const white="#fff2db", pine="#133431", red="#eb3646", chest=bones.Spine2;
@@ -675,12 +679,14 @@ export function buildModel(name, bones) {
     onBone(bones.Spine, s => new RoundedBoxGeometry(0.365 / s, 0.06 / s, 0.255 / s, 2, 0.012 / s), "#17171a", 0, 0.03, 0);
     onBone(bones.Spine, s => new RoundedBoxGeometry(0.085 / s, 0.075 / s, 0.02 / s, 2, 0.008 / s), "#e8b83a", 0, 0.03, 0.13, 0, 0, 0, new THREE.MeshStandardMaterial({ color: "#e8b83a", metalness: 0.85, roughness: 0.3 }));
     for (const side of ["Left", "Right"]) { onBone(bones[side + "Hand"], s => new THREE.TorusGeometry(0.052 / s, 0.022 / s, 8, 18), M.noel, 0, -0.01, 0, Math.PI / 2); onBone(bones[side + "Leg"], s => new THREE.TorusGeometry(0.078 / s, 0.026 / s, 8, 20), M.noel, 0, 0.07, 0, Math.PI / 2); } }
-  if (M.bun) { onBone(bones.Spine1 || bones.Spine2, s => new THREE.CapsuleGeometry(0.15 / s, 0.5 / s, 6, 14), M.bun, 0.19, 0.05, 0); onBone(bones.Spine1 || bones.Spine2, s => new THREE.CapsuleGeometry(0.15 / s, 0.5 / s, 6, 14), M.bun, -0.19, 0.05, 0);
+  if (M.bun && !old) { onBone(bones.Spine1 || bones.Spine2, s => new THREE.CapsuleGeometry(0.15 / s, 0.5 / s, 6, 14), M.bun, 0.19, 0.05, 0); onBone(bones.Spine1 || bones.Spine2, s => new THREE.CapsuleGeometry(0.15 / s, 0.5 / s, 6, 14), M.bun, -0.19, 0.05, 0);
     onBone(bones.Spine2, s => new THREE.TorusGeometry(0.1 / s, 0.012 / s, 4, 16, Math.PI * 4), M.mustard, 0, 0.12, 0.2, 0, 0, 0); }
-  if (M.tail && bones.Hips) { bones.Hips.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Hips, () => new THREE.CylinderGeometry(0.012 / s, 0.02 / s, 0.45 / s, 6), "#8a1a1a", { pos: new THREE.Vector3(0, -0.05 / s, -0.2 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.0, 0, 0)) }); addTo(bones.Hips, () => new THREE.ConeGeometry(0.04 / s, 0.07 / s, 3), "#1a0a0a", { pos: new THREE.Vector3(0, -0.22 / s, -0.38 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.0, 0, 0)) }); }
-  if (M.pack && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Spine2, () => new THREE.BoxGeometry(0.34 / s, 0.42 / s, 0.18 / s), M.pack, { pos: new THREE.Vector3(0, 0.02 / s, -0.2 / s) }); }
-  const pattern=compileOutfit(meshes,nodes,face,bones);
-  pattern.tailoredFeet = fitted && !!M.foot;
+  if (M.tail && !old && bones.Hips) { bones.Hips.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Hips, () => new THREE.CylinderGeometry(0.012 / s, 0.02 / s, 0.45 / s, 6), "#8a1a1a", { pos: new THREE.Vector3(0, -0.05 / s, -0.2 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.0, 0, 0)) }); addTo(bones.Hips, () => new THREE.ConeGeometry(0.04 / s, 0.07 / s, 3), "#1a0a0a", { pos: new THREE.Vector3(0, -0.22 / s, -0.38 / s), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.0, 0, 0)) }); }
+  if (M.pack && !old && bones.Spine2) { bones.Spine2.getWorldScale(sc); const s = sc.x || 1; addTo(bones.Spine2, () => new THREE.BoxGeometry(0.34 / s, 0.42 / s, 0.18 / s), M.pack, { pos: new THREE.Vector3(0, 0.02 / s, -0.2 / s) }); }
+  const sewn = soft ? sewSugar(name,M,bones).sew(meshes,nodes) : null;
+  const pattern=compileOutfit(sewn ? [] : meshes,nodes,face,bones);
+  if (sewn) Object.assign(pattern, sewn);
+  pattern.tailoredFeet = (fitted || soft) && !!M.foot;
   MODEL_GEOS.set(key,pattern);
   return makeOutfit(pattern,bones);
 }
@@ -701,15 +707,16 @@ export function buildEvo(level, sk, bones) {
   const sig = ["evo", level, sk.model || "corps"];
   for (const k of SIG_SCALE) { const bn = bones[k]; if (bn) { bn.getWorldScale(sc); sig.push(Math.round(sc.x * 1e4)); } else sig.push("-"); }
   for (const k of SIG_LEN) { const bn = bones[k]; sig.push(bn ? Math.round(bn.position.length() * 1e4) : "-"); }
-  const key = sig.join("|"); let cache = EVO_GEOS.get(key); if (!cache) EVO_GEOS.set(key, cache = []);
+  const key = sig.join("|"); const cache = EVO_GEOS.get(key); if (cache) return makeOutfit(cache, bones).meshes;
   const accent = evoAccent(sk), metal = am(EVO_METAL[level], { metalness: 0.45, roughness: 0.4 }), trim = level > 2 ? am(accent, { emissive: accent, emissiveIntensity: 0.9 }) : am(accent, { metalness: 0.45, roughness: 0.4 });
   const put = (bone, mat, geo, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
     const b = bones[bone]; if (!b) return; b.getWorldScale(sc); const s = 1 / (sc.x || 1);
     const m = new THREE.Mesh(geo, mat); m.position.set(x * s, y * s, z * s); m.rotation.set(rx, ry, rz); m.scale.set(sx * s, sy * s, sz * s); m.castShadow = mat === metal; b.add(m); meshes.push(m);
   };
   const box = (w, h, d, r = 0.02) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1)), cup = (r, k = 0.5) => new THREE.SphereGeometry(r, 18, 9, 0, Math.PI * 2, 0, Math.PI * k);
-  const w = Math.min(0.62, model?.chest?.a ? (model.chest.shape === "box" ? model.chest.a : model.chest.a * 1.8) : 0.4), d = Math.min(0.5, model?.chest?.b ? (model.chest.shape === "box" ? model.chest.b : model.chest.a * 1.8) : model?.chest ? model.chest.a * 1.9 : 0.27);
-  const arm = Math.max(0.06, model?.upperArm ? (model.upperArm.shape === "box" ? model.upperArm.a * 0.62 : model.upperArm.a) : 0.062), leg = Math.max(0.065, model?.shin ? (model.shin.shape === "box" ? model.shin.a * 0.6 : model.shin.a) : 0.066);
+  const slim = isAtelier(sk.model); // corps continus : plus fins que les anciennes boîtes
+  const w = slim ? 0.31 : Math.min(0.62, model?.chest?.a ? (model.chest.shape === "box" ? model.chest.a : model.chest.a * 1.8) : 0.4), d = slim ? 0.225 : Math.min(0.5, model?.chest?.b ? (model.chest.shape === "box" ? model.chest.b : model.chest.a * 1.8) : model?.chest ? model.chest.a * 1.9 : 0.27);
+  const arm = slim ? 0.05 : Math.max(0.06, model?.upperArm ? (model.upperArm.shape === "box" ? model.upperArm.a * 0.62 : model.upperArm.a) : 0.062), leg = slim ? 0.064 : Math.max(0.065, model?.shin ? (model.shin.shape === "box" ? model.shin.a * 0.6 : model.shin.a) : 0.066);
   for (const [side, o] of [["Left", 1], ["Right", -1]]) {
     // palier 1 : épaulières et genouillères
     const R = arm + 0.052;
@@ -742,7 +749,8 @@ export function buildEvo(level, sk, bones) {
     put("Spine2", metal, new THREE.LatheGeometry([[0.12, 0], [0.18, 0.13], [0.166, 0.134], [0.106, 0.004], [0.12, 0]].map(p => new THREE.Vector2(...p)), 24, Math.PI - 1.2, 2.4), 0, 0.17, -0.01);
     put("Spine2", trim, new THREE.TorusGeometry(0.173, 0.008, 6, 26, 2.4), 0, 0.303, -0.01, Math.PI / 2, 0, Math.PI * 1.5 - 1.2);
   }
-  return mergeModel(meshes, null, bones, cache);
+  const pattern = compileOutfit(meshes, [], null, bones); EVO_GEOS.set(key, pattern);
+  return makeOutfit(pattern, bones).meshes;
 }
 
 // ---------- Sacs à dos (cosmétiques, portés dans le dos) ----------

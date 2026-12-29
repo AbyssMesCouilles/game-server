@@ -17,6 +17,16 @@ export function statRows(kind, rar = 0, mods = [], s = S.stats(kind, rar, mods))
     if (H.amount) rows.push(["Soin", `+${H.amount} PV${H.cap && H.cap < 100 ? ` (jusqu'à ${H.cap})` : ""}`]);
     if (H.armor) rows.push(["Gilet", `Réduit les dégâts de 45 % jusqu'à avoir encaissé ${H.armor} dégâts, puis casse`], ["Bouclier", "Aucun (séparé)"]);
     if (H.shield) rows.push(["Bouclier", `+${H.shield}${H.shieldCap && H.shieldCap < 100 ? ` (jusqu'à ${H.shieldCap})` : ""}`]);
+    if (H.regen) rows.push(["Récupération", `+${H.regen.amount} PV en ${H.regen.time} s`]);
+    if (H.boost) rows.push(["Vitesse", `+${Math.round(H.boost.speed * 100 - 100)} % pendant ${H.boost.time} s`]);
+    if (H.adren) rows.push(["Dégâts subis", `−${Math.round(100 - H.adren.take * 100)} % pendant ${H.adren.time} s`], ["Dégâts infligés", `+${Math.round(H.adren.deal * 100 - 100)} % pendant ${H.adren.time} s`]);
+    if (H.adren?.floor) rows.push(["Effet", `Impossible de tomber sous ${H.adren.floor} PV`]);
+    if (H.roid) rows.push(["Effet", `Poings dévastateurs pendant ${H.roid} s`], ["Vitesse", `+15 % pendant ${H.roid} s`], ["Contrepartie", "Aucune autre arme pendant ce temps"]);
+    if (H.jump) rows.push(["Saut", `×${num(H.jump.k, 2)} en vitesse d’envol pendant ${H.jump.time} s`]);
+    if (H.cool) rows.push(["Effet", `Éteint le feu et en protège ${H.cool} s`]);
+    if (H.zest) rows.push(["Effet", `Recharge ${Math.round(100 - H.zest.reload * 100)} % plus vite pendant ${H.zest.time} s`]);
+    if (H.share) rows.push(["Partage", `Un coéquipier à moins de ${H.share} m reçoit la même chose`]);
+    if (H.lucky) rows.push(["Effet", `Survit à un coup mortel avec ${H.lucky.hp} PV (${H.lucky.time} s)`]);
     rows.push(["Durée", `${num(H.time)} s${H.mobile ? " (on peut bouger)" : " (immobile)"}`], ["Maximum", `${D.stack} par emplacement`]);
     return rows;
   }
@@ -33,23 +43,40 @@ export function statRows(kind, rar = 0, mods = [], s = S.stats(kind, rar, mods))
   }
   if (D.arch === "throw") { // (avant : seule l'explosion était prévue → fumigène, Molotov ou viande en main = inventaire cassé)
     const P = s.proj || {}, E = P.explode, F = P.fire;
-    if (E) rows.push(["Dégâts", `${Math.round(E.dmg)} (rayon ${num(E.r)} m)`], ["Explose", `après ${num(P.fuse)} s`]);
+    if (E) rows.push(["Dégâts", `${Math.round(E.dmg)} (rayon ${num(E.r)} m)`], ["Explose", P.fuse ? `après ${num(P.fuse)} s` : P.kind === "c4" ? "quand tu le déclenches" : "à l'impact"]);
+    if (P.heal) rows.push(["Soin", `+${P.heal.hps} PV/s pendant ${num(P.heal.time)} s (rayon ${num(P.heal.r)} m)`]);
     if (F) rows.push(["Feu", `${F.dps} dégâts/s pendant ${num(F.time)} s (rayon ${num(F.r)} m)`]);
+    if (P.wall) rows.push(["Mur", `${P.wall.hp} PV pendant ${P.wall.life} s`]);
+    if (P.puddle) rows.push(["Ralentit", `à ${Math.round(P.puddle.slow * 100)} % de la vitesse`], ["Flaque", `${num(P.puddle.time)} s (rayon ${num(P.puddle.r)} m)`]);
+    if (P.geyser) rows.push(["Dégâts", Math.round(P.geyser.dmg)], ["Geyser", `propulse dans un rayon de ${num(P.geyser.r)} m`]);
+    if (P.cloud) rows.push(["Nuage", `${num(P.cloud.time)} s (rayon ${num(P.cloud.r)} m)`], ["Vitesse", `+${Math.round(P.cloud.speed * 100 - 100)} % pour ton équipe`]);
+    if (P.pops) rows.push(["Dégâts", `${P.pops.n} × ${Math.round(P.pops.dmg)}`]);
+    if (P.decoy) rows.push(["Leurre", `${P.decoy.hp} PV pendant ${P.decoy.life} s`]);
     if (P.smoke) rows.push(["Fumée", `${num(P.smoke)} s, cache la vue`]);
     if (P.kind === "meat") rows.push(["Effet",kind==="meatBomb"?"Explose après la première bouchée":kind==="meatDeluxe"?"Attire aussi les Bullies, les sprinters et les archers":"Attire les zombies ordinaires et les Affamés"]);
     rows.push(["Maximum", `${D.stack} par emplacement`]);
     return rows;
   }
+  if (D.arch === "deploy") { // tourelle, bouclier, détecteur, drone : rien d'une arme à feu
+    const O = D.deploy || {};
+    if (O.dmg) rows.push(["Dégâts", `${O.dmg} par tir`]);
+    if (O.hp) rows.push(["Solidité", `${O.hp} PV`]);
+    if (O.life) rows.push(["Durée", `${O.life} s`]);
+    if (O.range) rows.push(["Portée", `${O.range} m`]);
+    if (O.kind === "turret") rows.push(["Effet", "Tire toute seule sur les zombies"]);
+    rows.push(["Maximum", `${O.max || D.stack || 1} posé${(O.max || D.stack || 1) > 1 ? "s" : ""}`]);
+    return rows;
+  }
   const P = s.proj;
   if (P && P.explode) rows.push(["Dégâts", `${Math.round(P.explode.dmg)} (rayon ${num(P.explode.r)} m)`]);
-  else if (D.arch === "flame") rows.push(["Dégâts", `${Math.round(s.dmg)} / souffle + brûlure ${s.flame.burnDps}/s`]);
+  else if (D.arch === "flame") rows.push(["Dégâts", `${Math.round(s.dmg)} / souffle${s.flame.burnDps ? ` + brûlure ${s.flame.burnDps}/s` : ""}`]);
   else rows.push(["Dégâts", sm.damage + (s.head && s.head !== 1 ? ` · tête ×${num(s.head)}` : "")]);
   if (s.pulse) rows.push(["Portée", `${num(s.pulse.range)} m (cône)`], ["Effet", "Repousse et étourdit"], ["Effet", "Renvoie roquettes et grenades"], ["Astuce", "Tire au sol pour décoller"]);
   if (D.dual) rows.push(["Effet", "Une arme dans chaque main"]);
   if (s.pellets > 1 && !P) rows.push(["Dégâts max", `${Math.round(s.pellets * s.dmg)} (tous les plombs)${s.head > 1 ? ` · ${Math.round(s.pellets * s.dmg * s.head)} à la tête` : ""}`]);
   rows.push(["Cadence", `${sm.rpm} coups/min`]);
   rows.push(["Chargeur", `${s.mag}`]);
-  rows.push(["Rechargement", s.reloadMode === "shell" ? `${num(s.shellTime, 2)} s par cartouche` : `${num(s.reload, 2)} s`]);
+  if (s.reloadMode) rows.push(["Rechargement", s.reloadMode === "shell" ? `${num(s.shellTime, 2)} s par cartouche` : `${num(s.reload, 2)} s`]);
   if (s.spread && D.arch !== "flame" && D.arch !== "pulse") rows.push(["Dispersion", `${deg(s.spread.hip)} hanche · ${deg(s.spread.aim)} visée`]);
   if (s.range) rows.push(["Portée", `${Math.round(s.range)} m`]);
   if (s.kickUp) rows.push(["Recul", `${Math.round(s.kickUp * 1000)}${s.kickSide ? ` · latéral ${Math.round(s.kickSide * 1000)}` : ""}`]);
@@ -101,6 +128,7 @@ export function weaponCard(kind, rar = 0, mods = [], opts = {}) {
   const rows = opts.compact ? "" : comparison(kind, rar, mods);
   return `<div class="wcard" style="--rar:${col}">
     <div class="wc-head"><div class="wc-ico">${itemIcon(kind)}</div><div><div class="wc-name">${D.name}</div><div class="wc-rar">${rarName(rar)} · <span class="muted">${cat}</span></div></div></div>
+    ${D.desc ? `<div class="wc-desc" style="margin:6px 0 2px;font-size:12px;line-height:1.35;opacity:.85">${D.desc}</div>` : ""}
     ${modsHtml}
     ${rows ? `<table class="wc-stats">${rows}</table>` : ""}
   </div>`;

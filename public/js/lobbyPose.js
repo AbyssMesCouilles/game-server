@@ -26,6 +26,20 @@ const winkHands={
   R:{at:"head",p:[-.05,-.039,.172],f:[.24,1,-.18],n:[.13,.02,-1],k:1,curl:"point"},
   L:{p:[.184,1.15,.088],f:[-.33,-.79,.39],n:[-1,.05,.04],k:1,curl:"hold"}
 };
+// Mains posées : p part de la tête, du haut du buste (« chest ») ou du sol ; f = direction des doigts, n = côté de la
+// paume. Le garde-fou (guard.js) les ramène ensuite à la surface de chaque tenue, mince ou large.
+const hipL={p:[.205,1.12,.075],f:[-.3,-.72,.5],n:[-1,.02,-.1],k:1,curl:"loose"}, hipR={p:[-.205,1.12,.075],f:[.3,-.72,.5],n:[1,.02,-.1],k:1,curl:"loose"};
+const casqueHands={ L:hipL, R:{at:"head",p:[-.165,.07,-.015],f:[.1,.96,-.25],n:[1,0,-.08],k:1,curl:"cup"} };
+const bowHands={ R:{at:"chest",p:[.045,-.03,.165],f:[.93,.3,-.12],n:[0,.05,-1],k:1,curl:"flat"} };
+const nuitHands={ R:{at:"head",p:[-.02,.012,.15],f:[.86,.5,-.02],n:[.1,-.04,-1],k:1,curl:"flat"} };
+const nuitFingers={L:"fist"};
+const saluteHands={ R:{at:"head",p:[-.152,.128,.095],f:[.66,.72,.02],n:[.28,-.5,-.75],k:1,curl:"flat"} };
+const dreamHands={
+  R:{at:"head",p:[-.055,-.055,.125],f:[.42,.86,-.12],n:[.38,.3,-.85],k:1,curl:"fist"},
+  L:{at:"chest",p:[.0,-.2,.225],f:[-.95,.12,.28],n:[0,.1,-1],k:1,curl:"loose"}
+};
+const crownHands={ R:hipR };
+const hipHands={ L:hipL };
 const newPose=()=>({
   arms:{L:[new Vector3(),new Vector3()],R:[new Vector3(),new Vector3()]},
   feet:{L:[.179,.127,.069],R:[-.169,.127,-.085]},flat:.16,
@@ -45,7 +59,7 @@ export function lobbyPose(ch,dt) {
   l[0].set(.24,-1,-.03);l[1].set(.05,-1,.22+.05*air);
   r[0].set(-.21,-1,-.04);r[1].set(-.08,-1,.28-.051*air);
   const key=ch.lobbyIdle==="none"||!ch.lobbyIdle ? ch.lobbyBase : ch.lobbyIdle;
-  p.hands=p.expression=null; p.kick=false;
+  p.hands=p.fingers=p.expression=null; p.kick=false;
   f.R[1]=f.L[1]=.127;
   switch(key){
     case "s1_yumi":
@@ -68,22 +82,25 @@ export function lobbyPose(ch,dt) {
       l[0].set(.95,-.61,.14);l[1].set(-.74,-.65,.29);break;
     case "s1_tapioca":case "s1_papatte":
       p.expression="happy";pitch+=.084*air;yaw+=.19*sway;
-      l[0].set(.34,-.84,.32);l[1].set(-.56,.55+.22*glint,.81);
-      r[0].set(-.36,-.82,.34);r[1].set(.49,.52-.22*glint,.81);stance=.134;break;
+      l[0].set(.4,-.8,.34);l[1].set(-.34,.55+.22*glint,.81);
+      r[0].set(-.4,-.8,.34);r[1].set(.34,.52-.22*glint,.81);stance=.134;break;
     case "s1_neko":case "s1_casque":
       p.expression="cool";pitch+=.11*Math.sin(6*t);turn+=.14*glint;
-      r[0].set(-.92,-.18,.46);r[1].set(.85,.87,-.42);
-      l[0].set(.39,-.8,-.1);l[1].set(-.65,-.54,.16);break;
+      r[0].set(-.92,-.18,.46);r[1].set(.55,.87,-.3);
+      p.hands=casqueHands;l[0].set(.95,-.61,.06);l[1].set(-.74,-.65,.29);break;
     case "s1_sakura":case "s1_reverence":{
       const bow=gesture(t,6.4,.35,.62,.86);p.expression=bow>.63?"calm":"happy";
-      l[0].set(.23,-.97,.34);l[1].set(-.85,.03-.4*bow,.3);
-      r[0].set(-.23,-.97,.34);r[1].set(.85,.07-.31*bow,.33);
-      tilt-=.45*bow;pitch-=.29*bow;stance=.091;lean=.023;break;
+      // Une main sur le cœur, l'autre ouverte sur le côté : elle balaie l'air pendant le salut.
+      p.hands=bowHands;r[0].set(-.45,-.8,.4);r[1].set(.8,.3,.5);
+      l[0].set(.5+.3*bow,-.82+.3*bow,-.06-.3*bow);l[1].set(.42+.35*bow,-.72+.3*bow,.42-.45*bow);
+      tilt-=.45*bow;pitch-=.29*bow;stance=.1;lean=.03;break;
     }
     case "s1_nobi":case "s1_nuit":
       p.expression="calm";yaw+=.13*air;pitch+=.06*sway;
-      l[0].set(.31,-.71,.63);l[1].set(-.51,.95,-.24);
-      r[0].set(.13,-.7,.51);r[1].set(.88,.45,-.03);stance=.126;break;
+      // Il bâille dans sa main et s'étire de l'autre bras.
+      p.hands=nuitHands;p.fingers=nuitFingers;pitch+=.1;tilt-=.05;
+      l[0].set(.92,.42+.1*air,.02);l[1].set(-.12,1,-.16+.06*sway);
+      r[0].set(-.4,-.75,.5);r[1].set(.5,.8,.2);stance=.126;break;
     case "s1_perline":case "s1_nage":
       p.expression="joy";turn+=.27*sway;pitch+=.092*glint;
       l[0].set(.96,.24+.22*air,.18);l[1].set(.63,.58+.34*sway,.28);
@@ -91,8 +108,8 @@ export function lobbyPose(ch,dt) {
       f.R[1]=.21+.047*sway;break;
     case "s1_salute":{
       const k=.74+.26*gesture(t+.8,5.9,.5,2,.32);
-      r[0].set(-.89,.05+.19*k,.57);r[1].set(.69,.38+.35*k,-.11);
-      l[0].set(.52,-.97,-.23);l[1].set(-.56,-.51,.43);
+      p.hands=saluteHands;r[0].set(-.89,.05+.19*k,.57);r[1].set(.69,.38+.35*k,-.11);
+      l[0].set(.3,-.97,-.1);l[1].set(.06,-.97,.2);
       yaw+=.19*sway;pitch+=.08*k;tilt+=.022*air;stance=.148;break;
     }
     case "s1_breeze":{
@@ -102,25 +119,26 @@ export function lobbyPose(ch,dt) {
       pitch+=.14+.14*flare;yaw+=.37*sway;tilt-=.08;turn+=.11*air;stance=.195;break;
     }
     case "s1_daydream":{
-      r[0].set(.22,-.84,.77);r[1].set(.35,.79,-.12+.08*sway);
-      l[0].set(.21,-.91,.42);l[1].set(-.86,.35,.34);
-      yaw+=.27+.16*sway;pitch+=.092+.11*air;tilt+=.068;turn-=.19;stance=.143;break;
+      // Menton posé sur la main, l'autre bras croisé sous le coude.
+      p.hands=dreamHands;r[0].set(-.3,-.8,.5);r[1].set(.3,.9,.2);
+      l[0].set(.4,-.85,.35);l[1].set(-.86,.1,.45);
+      yaw+=.27+.16*sway;pitch+=.06+.05*air;tilt+=.068;turn-=.19;stance=.143;break;
     }
     case "s1_crown":{
       const wave=gesture(t,6.4,2.3,1.2,.5);
-      l[0].set(.78,-.61,.16);l[1].set(-.33+.25*Math.sin(7.8*t)*wave,.95,.19);
-      r[0].set(-.38,-.87,-.09);r[1].set(.67,-.53,.41);
+      p.hands=crownHands;l[0].set(.82,-.55,.2);l[1].set(.1+.25*Math.sin(7.8*t)*wave,.95,.24);
+      r[0].set(-.95,-.61,.06);r[1].set(.74,-.65,.29);
       turn+=.22;pitch+=.14;yaw-=.156;lean=.093;break;
     }
     case "s1_alizee":{
       const k=gesture(t,8.8,2.2,1.6,.49);
-      l[0].set(.54,-.92,-.3);l[1].set(-.69,-.56,.45);
+      p.hands=hipHands;l[0].set(.95,-.61,.06);l[1].set(-.74,-.65,.29);
       r[0].set(-.31-.58*k,-1+1.18*k,.25+.2*k);r[1].set(.22+.42*k,-.65+1.51*k,.6-.74*k);
       yaw-=.24*k;pitch+=.15*k;turn-=.079;break;
     }
     case "s1_sorbet":
-      l[0].set(.47,-.82,.3);l[1].set(-.55,.74+.11*air,.52);
-      r[0].set(-.47,-.82,.3);r[1].set(.55,.74-.11*air,.52);
+      l[0].set(.47,-.82,.3);l[1].set(-.4,.74+.11*air,.52);
+      r[0].set(-.47,-.82,.3);r[1].set(.4,.74-.11*air,.52);
       pitch+=.074*glint;yaw+=.2*Math.tanh(4*sway);stance=.136;break;
     case "s1_cirrus":
       l[0].set(.96,-.28+.26*air,.28);l[1].set(.62,.78-.31*air,.44);
@@ -134,12 +152,12 @@ export function lobbyPose(ch,dt) {
       pitch-=.12*k;turn-=.13;break;
     }
     case "s1_azur":
-      l[0].set(.34,-.77,.39);l[1].set(-.76,.65,.19);
-      r[0].set(-.27,-.63,.52);r[1].set(.83,.32,.08);
+      p.hands=crownHands;l[0].set(.5,-.75,.4);l[1].set(-.5,.8,.3);
+      r[0].set(-.95,-.61,.06);r[1].set(.74,-.65,.29);
       yaw+=.28*Math.tanh(5*sway);pitch+=.035*glint;stance=.204;break;
     case "s1_praline":{
       const k=gesture(t+.5,6.7,.1,1.53,.36);
-      l[0].set(.54,-.92,-.3);l[1].set(-.69,-.56,.45);
+      p.hands=hipHands;l[0].set(.95,-.61,.06);l[1].set(-.74,-.65,.29);
       r[0].set(-.32-.48*k,-.85+.68*k,.32+.09*k);
       r[1].set(-.18+.34*Math.sin(t*9)*k,-.9+1.82*k,.46-.35*k);
       pitch+=k*.075;yaw+=k*.19;tilt+=.12*k;break;
@@ -150,7 +168,7 @@ export function lobbyPose(ch,dt) {
     default:{
       // Deux attitudes calmes pour les tenues précédentes.
       const look=gesture(t,11.8,3.7,1.3,.7);
-      if(ch.lobbyVariant){l[0].set(.51,-.95,-.29);l[1].set(-.58,-.62,.45)}
+      if(ch.lobbyVariant){p.hands=hipHands;l[0].set(.95,-.61,.06);l[1].set(-.74,-.65,.29)}
       r[0].x-=.048*air;yaw-=look*.33;pitch+=.07*look;
       break;
     }

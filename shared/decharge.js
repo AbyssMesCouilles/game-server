@@ -204,9 +204,17 @@ const SHOP = [
   {id:"dragon",kind:"dragon",rar:2,price:740,lvl:2},
   {id:"drumshot",kind:"drumshot",rar:2,price:900,lvl:3},
   {id:"elephant",kind:"elephant",rar:3,price:1100,lvl:3},
-  {id:"ducks",kind:"ducks",rar:3,price:1250,lvl:3},
+  {id:"ducks",kind:"ducks",rar:3,price:700,lvl:3},
   {id:"s1_bulles",kind:"s1_bulles",rar:2,price:620,lvl:2},
   {id:"s1_dragees",kind:"s1_dragees",rar:3,price:1050,lvl:3},
+  // Saison 1 « Ciel de sucre » : onglet à part dans l'établi
+  { id: "s1_petards", kind: "s1_petards", n: 2, price: 150, lvl: 1 }, { id: "s1_gaufre", kind: "s1_gaufre", n: 2, price: 100, lvl: 1 }, { id: "s1_sorbet", kind: "s1_sorbet", n: 2, price: 70, lvl: 1 }, { id: "s1_guimauve", kind: "s1_guimauve", n: 2, price: 90, lvl: 1 },
+  { id: "s1_leurre", kind: "s1_leurre", n: 2, price: 150, lvl: 1 }, { id: "s1_nuee", kind: "s1_nuee", n: 2, price: 110, lvl: 1 }, { id: "s1_rouleau", kind: "s1_rouleau", rar: 1, price: 150, lvl: 1 }, { id: "s1_sucredorge", kind: "s1_sucredorge", rar: 1, price: 210, lvl: 1 }, { id: "s1_sirop", kind: "s1_sirop", rar: 1, price: 220, lvl: 1 },
+  { id: "s1_caramel", kind: "s1_caramel", n: 2, price: 170, lvl: 2 }, { id: "s1_meringue", kind: "s1_meringue", n: 2, price: 190, lvl: 2 }, { id: "s1_soda", kind: "s1_soda", n: 2, price: 140, lvl: 2 }, { id: "s1_granite", kind: "s1_granite", n: 2, price: 150, lvl: 2 },
+  { id: "s1_acidule", kind: "s1_acidule", n: 2, price: 160, lvl: 2 }, { id: "s1_bubbletea", kind: "s1_bubbletea", n: 1, price: 140, lvl: 2 }, { id: "s1_helice", kind: "s1_helice", rar: 2, price: 380, lvl: 2 }, { id: "s1_perles", kind: "s1_perles", rar: 2, price: 540, lvl: 2 },
+  { id: "s1_berlingot", kind: "s1_berlingot", rar: 2, price: 560, lvl: 2 }, { id: "s1_macaron", kind: "s1_macaron", rar: 2, price: 620, lvl: 2 }, { id: "s1_arcenciel", kind: "s1_arcenciel", rar: 2, price: 600, lvl: 2 }, { id: "s1_chocolat", kind: "s1_chocolat", rar: 2, price: 640, lvl: 2 },
+  { id: "s1_drone", kind: "s1_drone", n: 1, price: 380, lvl: 2 }, { id: "s1_sucette", kind: "s1_sucette", rar: 3, price: 520, lvl: 3 }, { id: "s1_filsucre", kind: "s1_filsucre", rar: 3, price: 900, lvl: 3 }, { id: "s1_reglisse", kind: "s1_reglisse", rar: 3, price: 960, lvl: 3 },
+  { id: "s1_montgolfiere", kind: "s1_montgolfiere", rar: 3, price: 1300, lvl: 3 }, { id: "s1_chance", kind: "s1_chance", n: 1, price: 750, lvl: 3 },
   // niveau 1
   { id: "bandage3", kind: "bandage", n: 3, price: 60, lvl: 1 },
   { id: "meat1", kind: "meat", n: 1, price: 80, lvl: 1 },
@@ -272,6 +280,7 @@ const MELEE = {
   knife: { k: 1.6, arc: 0.5, n: 1, side: 1, push: 0 }, fists: { k: 1.5, arc: 0.5, n: 1, side: 1, push: 0 },
   katana: { k: 2.0 }, // ruée : dégâts × sur tout le trajet
   chainsaw: { k: 2.6, arc: 0.75, n: 3, side: 0.8, push: 0 }, umbrella: { k: 1.7, arc: 0.9, n: 3, side: 0.7, push: 1.5 },
+  s1_sucredorge: { k: 2.1, arc: 1.1, n: 6, side: 0.8, push: 0 }, s1_rouleau: { k: 1.8, arc: 0.9, n: 4, side: 0.75, push: 1 }, s1_sucette: { k: 2.3, arc: 0.9, n: 4, side: 0.75, push: 2 }, s1_helice: { k: 1.9, arc: Math.PI, n: 9, side: 0.9, push: 2 }, // l'hélice fauche tout autour
 };
 /** Objectifs bonus entre les vagues (risqués : des zombies arrivent par la brèche la plus proche). */
 const OBJ = {
@@ -280,7 +289,7 @@ const OBJ = {
   gold: { name: "Zombie doré", icon: "✨", r: 0, need: 0, desc: "Abats-le avant qu'il s'enfuie (il court autour du cercle)" },
 };
 const objScrap = (t, wave) => t === "hold" ? 150 + 25 * wave : t === "crate" ? 60 + 10 * wave : 300 + 30 * wave;
-const CRATE_LOOT = [["grenade", 0, 2], ["c4", 0, 2], ["shield_big", 0, 1], ["adrenaline", 0, 1], ["kit", 0, 1], ["ar", 2, 1], ["tacshotgun", 2, 1], ["steroids", 0, 1], ["molotov", 0, 2], ["lmg", 3, 1], ["sledge", 2, 1], ["meat", 0, 2]];
+const CRATE_LOOT = [["grenade", 0, 2], ["c4", 0, 2], ["shield_big", 0, 1], ["adrenaline", 0, 1], ["kit", 0, 1], ["ar", 2, 1], ["tacshotgun", 2, 1], ["steroids", 0, 1], ["molotov", 0, 2], ["lmg", 3, 1], ["sledge", 2, 1], ["meat", 0, 2], ["s1_macaron", 2, 1], ["s1_berlingot", 2, 1], ["s1_petards", 0, 2], ["s1_caramel", 0, 2], ["s1_gaufre", 0, 2]];
 
 /** Récompenses du niveau 5 (toutes sur le thème des zombies). */
 const REWARDS = [

@@ -145,7 +145,7 @@ export class InventoryUI {
   }
   flyOut(t, vx, vy) { t.goneId = `${this.g.inv[t.slot].k}|${this.g.inv[t.slot].r}`; t.goneUntil = performance.now() + 1100; if (this.still) { this.render(); return; } t.out = 0.0001; t.vx = vx; t.vy = vy; t.n.classList.add("out"); setTimeout(() => this.ab && this.render(), 1150); }
   key(e) {
-    if (e.target?.tagName === "INPUT" || this.replace) return false; const b = settings.binds, t = this.hover && !this.hover.goneUntil ? this.hover : null;
+    if (e.target?.type === "number" || this.replace) return false; // la glissière de ferraille ne se tape pas : les raccourcis y marchent const b = settings.binds, t = this.hover && !this.hover.goneUntil ? this.hover : null;
     if (e.code === b.drop) { this.toss(t || this.at[this.g.invSel], 0, 900, 0); return true; }
     for (let i = 0; i < 5; i++) if (e.code === b["slot" + (i + 1)]) { if (t && t.slot !== i) this.swap(t.slot, i); else { this.g.selectSlot(i); this.g.invSel = i; this.render(); } return true; }
     return false;

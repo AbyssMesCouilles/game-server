@@ -7,6 +7,8 @@ import { audio } from "./audio.js";
 import { net } from "./net.js";
 import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setSkinSize } from "./character.js";
 import { Minuit } from "./minuit.js";
+import HEIST from "../../shared/heist.js";
+import { openHeistMenu, imageDe as heistImage } from "./heistMenu.js";
 import { buildLobbySky } from "./lobbySky.js";
 import { icon, paintIcons } from "./icons.js";
 import { LOBBY_IDLES } from "./lobbyPose.js";
@@ -490,7 +492,7 @@ async function connect(name, silent = false) {
       lm.stopDance=em.music?audio.dance(em.id,{overlay:lm.char.overlay,vol:.55,dur:em.dur}):null;
     });
     room.onMessage("chat:party", m => addPartyChat(m));
-    room.onMessage("party", p => { party = p; if (p.leader === net.me?.id && p.dsel && selectedMode !== "decharge") net.social?.send("party:dsel", { off: true }); if (p.leader !== net.me?.id) { if (p.dsel) { selectedMode = "decharge"; dchSel = p.dsel; } else if (selectedMode === "decharge") selectedMode = "playground"; } refreshParty(); refreshFriends(); syncLobbyMembers(); renderMode(); setLobbyHologram(); });
+    room.onMessage("party", p => { party = p; if (p.leader === net.me?.id && p.dsel && selectedMode !== "decharge") net.social?.send("party:dsel", { off: true }); if (p.leader !== net.me?.id) { if (p.dsel) { selectedMode = "decharge"; dchSel = p.dsel; } else if (selectedMode === "decharge") selectedMode = "playground"; if (p.hsel) { selectedMode = "heist"; heistSel = p.hsel; } else if (selectedMode === "heist") selectedMode = "playground"; } else if (p.hsel && selectedMode !== "heist") net.social?.send("party:hsel", { off: true }); refreshParty(); refreshFriends(); syncLobbyMembers(); renderMode(); setLobbyHologram(); });
     room.onMessage("shop", d => { shop = d; shopArrived(); shopReceived = performance.now(); if (net.me) net.me.coins = d.coins; if (tabShown("shop")) renderShop(); });
     room.onMessage("shop:bought", () => { giftInfo = null; if (tabShown("shop")) renderShop(); renderSkinDetail(); });
     room.onMessage("vote", v => { vote = v; renderVote(); if (v) audio.play("notify"); });
@@ -509,6 +511,11 @@ async function connect(name, silent = false) {
       try { const room2 = await net.createPlayground({ privacy: party.privacy, map: r.city?"apocalypse":"decharge", city:!!r.city, mode: "decharge", dlvl: r.inf ? 0 : r.lvl || 1, dinf: !!r.inf, ultimate:r.ultimate, dextra: !!r.extra, dmut: !!r.mut, spectators: r.spectators });
         enterGame(room2); net.social?.send("party:start", { roomId: room2.roomId });
       } catch (e) { loading(false); $("gameLoading").classList.add("hidden"); toast("Impossible de créer la partie : " + (e?.message || e), "error"); }
+    });
+    room.onMessage("heist:go", async r => {
+      if (party?.leader !== net.me?.id) return; showGameLoading("heist-" + r.lieu, "");
+      try { const room2 = await net.createPlayground({ privacy: party.privacy, map: "heist-" + r.lieu, mode: "heist", lieu: r.lieu, diff: r.diff, infini: !!r.inf, spectators: r.spectators }); enterGame(room2); net.social?.send("party:start", { roomId: room2.roomId });
+      } catch (e) { loading(false); $("gameLoading").classList.add("hidden"); toast("Impossible d'ouvrir le lieu : " + (e?.message || e), "error"); }
     });
     room.onMessage("dch:metaok", () => { audio.play("levelup"); toast("🔧 Amélioration de l'Atelier achetée !", "ok"); if (!$("dchModal").classList.contains("hidden")) renderDch(); });
     room.onMessage("parties", list => { publicParties = list; renderPublicParties(list, p => net.social?.send("party:join", p.id)); });
@@ -814,7 +821,7 @@ $("renameForm").onsubmit = e => {
 };
 $("renameInput").addEventListener("keydown", e => { if (e.code !== "Escape") e.stopPropagation(); });
 // ---------- Modes de jeu (menu à part) ----------
-const MODE_INFO = { playground: ["PLAYGROUND", "Map libre avec tes amis invités. Pas d'objectif."], "1v1": ["1 VS 1", "Duel en manches sur une version réduite de la carte."], decharge: ["DÉCHARGE", "Survie aux zombies, seul ou jusqu'à 4."],
+const MODE_INFO = { heist: ["Braquage", "Infiltration en équipe : du silence, du butin, aucune alarme"], playground: ["PLAYGROUND", "Map libre avec tes amis invités. Pas d'objectif."], "1v1": ["1 VS 1", "Duel en manches sur une version réduite de la carte."], decharge: ["DÉCHARGE", "Survie aux zombies, seul ou jusqu'à 4."],
   "2v2": ["2 VS 2", "Deux équipes, manches à élimination."], "1v2": ["1 VS 2", "Un contre deux : on vote qui joue seul."],
   reverse: ["ESCALADE INVERSÉE","Du lance-roquettes à la poêle."], dance: ["VALSE DES ARMES","Nouvelle arme toutes les 30 secondes."],
   escalade: ["ESCALADE D'ARMES", "Chacun pour soi : une élimination, une arme de plus. La dernière se joue à la Poêle à frire."], lava: ["LE SOL EST DE LA LAVE", "Événement des fêtes : la lave monte, grimpe toujours plus haut. Le dernier debout gagne."] };
@@ -860,16 +867,22 @@ $("roulette").onclick = () => {
 };
 function renderMode() {
   const [t, d] = MODE_INFO[selectedMode] || MODE_INFO.playground; $("modeTitle").textContent = t; $("modeDesc").textContent = d;
-  const comp = selectedMode !== "playground", dch = selectedMode === "decharge", ffa = ["reverse","dance"].includes(selectedMode) || MX.FFA.has(selectedMode); show("pgOptions", !comp && (!party || party.leader === net.me?.id)); show("compOptions", comp && !dch); show("dchOptions", dch);
-  show("mixRules", !dch && (!party || party.leader === net.me?.id));
+  const comp = selectedMode !== "playground", dch = selectedMode === "decharge", casse = selectedMode === "heist", ffa = ["reverse","dance"].includes(selectedMode) || MX.FFA.has(selectedMode); show("pgOptions", !comp && (!party || party.leader === net.me?.id)); show("compOptions", comp && !dch && !casse); show("dchOptions", dch || casse);
+  show("mixRules", !dch && !casse && (!party || party.leader === net.me?.id));
   const knife = rules.querySelector('[value="knife"]'); knife.disabled = selectedMode === "dance";
   if (knife.disabled && rules.value === "knife") rules.value = "";
   $("roundsSeg").classList.toggle("hidden", ffa); $("roundsSeg").previousElementSibling?.classList.toggle("hidden", ffa); // pas de manches en chacun pour soi
   if (dch) { renderDchOptions(); preloadSelectedMap(); }
+  if (casse) renderHeistOptions();
   $("roundsSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.r === compRounds));
   drawMapPreview(settings.pg.map || "conteneur", compVariant);
   $("compVariant").innerHTML = [["", "Normale"], ...Object.entries(VARIANTS)].map(([k, n]) => `<button data-cv="${k}" class="${compVariant === k ? "on" : ""}">${n}</button>`).join("");
-  if (party) refreshParty(); else $("playBtn").textContent = comp ? "LANCER LE VOTE" : "JOUER";
+  if (party) refreshParty(); else $("playBtn").textContent = casse ? "INFILTRER" : comp ? "LANCER LE VOTE" : "JOUER";
+}
+function renderHeistOptions() {
+  const L = HEIST.BY_LIEU.get(heistSel?.lieu), lead = !party || party.leader === net.me?.id, inf = heistSel?.inf;
+  $("dchOptions").innerHTML = `<div class="hm-sel">${L ? `<img src="${heistImage(L.id)}" alt="" onerror="this.remove()">` : ""}<div><b>${inf ? "Tournée infinie" : pesc(L?.nom || "")}</b><span>${inf ? "Un lieu différent à chaque étage, trois vies" : pesc(HEIST.DIFFS[(heistSel?.diff || 1) - 1].nom) + " · " + (L?.gardes[(heistSel?.diff || 1) - 1] || 0) + " personnes à éviter"}</span></div>${lead ? `<button id="heistChange" class="btn">Changer</button>` : ""}</div>`;
+  if (lead) $("heistChange").onclick = () => { audio.play("click"); openHeist(); };
 }
 $("modeBtn").onclick = () => { audio.play("open"); document.querySelectorAll(".mode-big").forEach(b => b.classList.toggle("on", b.dataset.mode === selectedMode)); show("modesModal"); };
 $("modesClose").onclick = () => { audio.play("close"); show("modesModal", false); };
@@ -879,9 +892,11 @@ document.querySelectorAll(".mode-big").forEach(b => b.onclick = () => {
   if (b.dataset.mode === "morne") { audio.play("error"); b.classList.remove("nope"); void b.offsetWidth; b.classList.add("nope"); toast("Morne Story arrive en 2027. Encore un peu de patience…", "info", { timeout: 2600 }); return; }
   audio.play("click"); show("modesModal", false);
   if (b.dataset.mode === "minuit") { openBis(); return; }
+  if (b.dataset.mode === "heist") { openHeist(); return; } // contrats et tournée infinie
   if (b.dataset.mode === "decharge") { openDch(); return; } // le menu Décharge : niveaux, infini, classement
   if (b.dataset.mode === "lava" && !MX.lavaOpen()) { audio.play("error"); toast("L'événement « Le sol est de la lave » est terminé.", "info"); return; }
   if (selectedMode === "decharge" && party?.leader === net.me?.id) net.social?.send("party:dsel", { off: true });
+  if (selectedMode === "heist" && party?.leader === net.me?.id) net.social?.send("party:hsel", { off: true });
   selectedMode = b.dataset.mode; renderMode();
 });
 $("roundsSeg").onclick = e => { const b = e.target.closest("[data-r]"); if (!b) return; compRounds = +b.dataset.r; audio.play("click"); renderMode(); };
@@ -895,6 +910,8 @@ const dchMut = () => net.me?.dchMut || null;
 const fxn = n => (n || 0).toLocaleString("fr-FR");
 const ZICON = { dog: "🐕", giant: "🗿", burner: "🔥", spitter: "🤮", bloater: "💣", armored: "🛡️", screamer: "📢", burrower: "⛏️", mother: "👹", crows: "🐦" };
 const dchKey = () => dchKind==="city"?"city":dchKind==="ultimate" ? (ultimateCity?"ultimateCity":"ultimate") : dchKind === "xinf" ? "xinf" : dchKind === "inf" ? "inf" : dchKind === "mut" ? "m" + (dchMut()?.wk ?? 0) : dchKind === "extra" ? "x" + (dchPick || 1) : String(dchPick || 1);
+let heistSel = null;
+function openHeist() { openHeistMenu({ me: net.me, amis: friendsData.friends || [], sel: heistSel, chef: !party || party.leader === net.me?.id, choisir: s => { heistSel = s; if (selectedMode === "decharge") net.social?.send("party:dsel", { off: true }); selectedMode = "heist"; if (party?.leader === net.me?.id) net.social?.send("party:hsel", s); renderMode(); } }); }
 function openDch() {
   if (globalThis.prototypeContent?.missing("decharge")) return;
   const me = dchMe(), done = me.done | 0, my = Math.min(DCH.NLEVELS, done + 1);
@@ -1060,6 +1077,10 @@ async function launchParty() {
     if (party.leader !== net.me?.id) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else { audio.play("error"); toast("Le chef du salon lance la partie.", "info"); } return; }
     audio.play("play"); net.social?.send("dch:start", dchSel?.inf ? { inf: true, extra: !!dchSel.extra, city:!!dchSel.city, ultimate:dchSel.ultimate } : dchSel?.mut ? { mut: true } : { lvl: dchSel?.lvl || DCH.levelOfAcc(net.me), extra: !!dchSel?.extra }); return;
   }
+  if (selectedMode === "heist") { // braquage : le serveur vérifie le contrat, puis le chef ouvre le lieu
+    if (party.leader !== net.me?.id) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else { audio.play("error"); toast("Le chef du salon lance la partie.", "info"); } return; }
+    audio.play("play"); net.social?.send("heist:start", heistSel || { lieu: HEIST.LIEUX[0].id, diff: 1 }); return;
+  }
   if (selectedMode !== "playground") { // modes : le chef lance le vote
     if (party.leader !== net.me?.id) { if (party.roomId) { audio.play("play"); joinGame(party.roomId); } else { audio.play("error"); toast("Le chef du salon lance la partie.", "info"); } return; }
     audio.play("play"); net.social?.send("vote:start", { mode: ["reverse","dance"].includes(selectedMode) ? "escalade" : selectedMode, rounds: compRounds, variant: compVariant }); return;
@@ -1145,7 +1166,7 @@ function refreshParty() {
   show("partyLeaveBtn", party.members.length > 1); renderPgOptions();
   const btn = $("playBtn"), mine = party.members.find(m => m.id === me), nReady = party.members.filter(m => m.ready).length, many = party.members.length > 1;
   btn.classList.toggle("waiting", !!mine?.ready && !party.roomId); btn.classList.toggle("ready", !!mine?.ready);
-  btn.textContent = party.roomId ? "REJOINDRE LA PARTIE" : mine?.ready ? (many ? `PRÊT ✓  ${nReady}/${party.members.length} — ANNULER` : "PRÊT ✓") : many ? `PRÊT (${nReady}/${party.members.length})` : (selectedMode !== "playground" && selectedMode !== "decharge" ? "LANCER LE VOTE" : "JOUER");
+  btn.textContent = party.roomId ? "REJOINDRE LA PARTIE" : mine?.ready ? (many ? `PRÊT ✓  ${nReady}/${party.members.length} — ANNULER` : "PRÊT ✓") : many ? `PRÊT (${nReady}/${party.members.length})` : (selectedMode === "heist" ? "INFILTRER" : selectedMode !== "playground" && selectedMode !== "decharge" ? "LANCER LE VOTE" : "JOUER");
 }
 
 // ---------- Skins : fiche du skin essayé (casier), "Sélectionner" seulement si débloqué ----------
@@ -2295,11 +2316,11 @@ function showGameLoading(mapId, variant, previewId = null) {
   const seq = ++loadSeq, el = $("gameLoading"), img = $("glImg"), base = `img/maps/${mapId}.jpg`, ld = previewId ?? net.me?.loading;
   previewing = previewId != null;
   el.classList.toggle("preview", previewing); show("glClose", previewing); $("lobby").inert = previewing;
-  img.onerror = () => { if (!img.src.endsWith(base)) img.src = base; }; const baseOnly = S1_MAPS.includes(mapId) || ["plage","casino","funfair","market","tokyo","nordik","decharge","apocalypse"].includes(mapId);
+  img.onerror = () => { if (!img.src.endsWith(base)) img.src = base; }; const baseOnly = S1_MAPS.includes(mapId) || ["plage","casino","funfair","market","tokyo","nordik","decharge","apocalypse"].includes(mapId) || mapId.startsWith("heist-");
   img.src = !baseOnly && variant && variant !== "cycle" && !(mapId === "lune" && variant !== "night") ? `img/maps/${mapId}@${variant}.jpg` : base; // jour et nuit : l'aperçu normal
   el.classList.toggle("custom", !!(ld && hasScene(ld)));
   if (ld && hasScene(ld)) loadingArt(ld, renderer).then(u => { if (u && seq === loadSeq && !el.classList.contains("hidden")) img.src = u; }); // écran de chargement choisi dans le casier
-  $("glMap").textContent = (mapId === "decharge" ? "La Décharge" : mapList.find(m => m.id === mapId)?.name || mapId) + (variant && VARIANTS[variant] ? " · " + VARIANTS[variant] : "");
+  $("glMap").textContent = (mapId === "decharge" ? "La Décharge" : mapId.startsWith("heist-") ? HEIST.BY_LIEU.get(mapId.slice(6))?.nom || "Braquage" : mapList.find(m => m.id === mapId)?.name || mapId) + (variant && VARIANTS[variant] ? " · " + VARIANTS[variant] : "");
   $("glTip").innerHTML = "💡 " + TIPS[Math.floor(Math.random() * TIPS.length)]();
   el.classList.remove("hidden", "out"); loadT0 = performance.now(); $("glBar").style.width = "15%";
 }
@@ -2348,11 +2369,11 @@ async function enterGame(room) {
       const done = fence && gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED;
       if (done || performance.now() - t0 > 5000) { if (fence) gl.deleteSync(fence); game.warmSteps = 0; hideGameLoading(); if (gpuPace.sampling) gpuPace.kick = 60; } else setTimeout(wait, 16);
     }; setTimeout(wait, 16); }
-  $("hudMap").textContent = "· " + (room.state.map === "decharge" ? "La Décharge" : mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
-  document.querySelector(".hud-mode").firstChild.textContent = { decharge: "DÉCHARGE ", escalade: "ESCALADE D'ARMES ", lava: "SOL DE LAVE ", "1v1": "1 VS 1 ", "2v2": "2 VS 2 ", "1v2": "1 VS 2 " }[room.state.mode] || "PLAYGROUND ";
+  $("hudMap").textContent = "· " + (room.state.map === "decharge" ? "La Décharge" : HEIST.BY_LIEU.get(String(room.state.map).replace(/^heist-/, ""))?.nom || mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
+  document.querySelector(".hud-mode").firstChild.textContent = { heist: "BRAQUAGE ", decharge: "DÉCHARGE ", escalade: "ESCALADE D'ARMES ", lava: "SOL DE LAVE ", "1v1": "1 VS 1 ", "2v2": "2 VS 2 ", "1v2": "1 VS 2 " }[room.state.mode] || "PLAYGROUND ";
   game.rtt = ping || 120; applyGraphics(); // niveaux détaillés (ombres, distance d'affichage…) appliqués à la carte
   { const mine = game; game.onMatchEnd = () => { if (game && game === mine) leaveGame(); }; } // fin de partie en mode : retour au salon (jamais la partie suivante)
-  game.onEncore=id=>joinGame(id);
+  game.onEncore=id=>joinGame(id); game.heistStars = net.me?.heist?.stars || 0;
   game.onChat = (open) => { if (open) { if (locked()) document.exitPointerLock?.(); } else if (state === "game" && !panelOpen()) reclaim(); syncInput(); };
   game.portraitOf = skinPortrait; // portraits des coéquipiers (HUD)
   game.onInventory = open => { if (!open) reclaim(); else {reclaimUntil=0;syncInput();} };
@@ -2452,7 +2473,7 @@ function renderPgOptions() {
   preloadSelectedMap();
   drawMapPreview(settings.pg.map || "conteneur", settings.pg.variant || "");
   const o = settings.pg, leader = !party || party.leader === net.me?.id;
-  show("mixRules", leader && selectedMode !== "decharge");
+  show("mixRules", leader && selectedMode !== "decharge" && selectedMode !== "heist");
   show("pgOptions", leader && selectedMode === "playground"); show("pgNotLeader", !leader && selectedMode === "playground"); // Décharge : carte imposée
   if (!mapList.some(m => m.id === o.map)) o.map = "conteneur";
   $("mapGrid").innerHTML = mapList.map(m => { const a = MAP_ART[m.id] || ["🗺️", "#2a3340", "#151a20"];
@@ -2621,7 +2642,7 @@ addEventListener("blur", () => {
 });
 document.addEventListener("mousedown", e => {
   if (state === "game" && game?.invUI?.replace) { if (!$("inventory").contains(e.target)) { e.preventDefault(); game.invUI.endReplace(); } return; }
-  if (state === "game" && game?.invOpen) { if (!$("inventory").contains(e.target) && !$("dchBench").contains(e.target) && !$("dchEnd").contains(e.target)) { e.preventDefault(); game.closeInventory(); } return; }
+  if (state === "game" && game?.invOpen && !game.heist?.ecran) { if (!$("inventory").contains(e.target) && !$("dchBench").contains(e.target) && !$("dchEnd").contains(e.target)) { e.preventDefault(); game.closeInventory(); } return; }
   if (state !== "game" || settingsOpen() || modsOpen() || document.querySelector("dialog[open]")) return;
   // clic n'importe où à côté du menu = reprendre
   if (panelOpen()) { if (!$("escPanel").contains(e.target) && !$("toasts").contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); resume(); } return; }
@@ -2695,7 +2716,7 @@ document.addEventListener("keydown", e => {
   if (settingsOpen()) { closeSettings(); syncInput(); return; }
   if (styleLocker.open && !panelOpen()) { styleLocker.close(); return; }
   if (modsOpen()) { closeMods(); syncInput(); if (!panelOpen()) relockOnKeyup = state === "game"; return; }
-  if (game?.invOpen || performance.now() - (game?.replaceEnd || 0) < 80) { game.closeInventory(); relockOnKeyup = !game.invOpen; return; } // achat annulé : l'établi reste ouvert, souris libre
+  if ((game?.invOpen && !game.heist?.ecran) || performance.now() - (game?.replaceEnd || 0) < 80) { game.closeInventory(); relockOnKeyup = !game.invOpen; return; } // achat annulé : l'établi reste ouvert, souris libre
   if (state !== "game" && state !== "lobby") return;
   if(state==="lobby"&&!panelOpen()){
     const tab=document.body.dataset.tab;

@@ -128,7 +128,7 @@ const links = a => [...a.friends, ...a.incoming, ...a.outgoing];
 function cardOf(a) {
   const dc = a.decharge || {};
   return { name: a.name, skin: a.skin || "default", bag: a.bag || "none", tag: a.tag || "", banner: a.banner || "nuit", range: a.stats?.rangeBest | 0,
-    dch: { done: dc.done | 0, best: dc.best || {}, infWave: dc.infWave | 0, xinfWave: dc.xinfWave | 0, cityWave: dc.cityWave | 0, ultimateWave: dc.ultimateWave | 0, ultimateCityWave: dc.ultimateCityWave | 0 }, seen: a.seen || 0 };
+    dch: { done: dc.done | 0, best: dc.best || {}, infWave: dc.infWave | 0, xinfWave: dc.xinfWave | 0, cityWave: dc.cityWave | 0, ultimateWave: dc.ultimateWave | 0, ultimateCityWave: dc.ultimateCityWave | 0 }, heist: { stars: a.heist?.stars | 0, inf: a.heist?.inf || { level: 0, score: 0 } }, seen: a.seen || 0 };
 }
 /** Met à jour les fiches des amis présents sur ce serveur. true si quelque chose a changé. */
 function refreshCards(acc) {

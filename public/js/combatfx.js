@@ -70,7 +70,7 @@ export class CombatFx {
     const g = this.g, at = new THREE.Vector3(m.x, 0, m.z);
     if (m.phase === "soon") {
       this.drop = { x: m.x, z: m.z, land: performance.now() + m.ms };
-      if (m.by) { g.banner?.("🚁 PRIME À L'HÉLICO", `Caisse dorée dans ${Math.round(m.ms / 1000)} s : trois armes au sommet. ${m.by === g.room.state.players.get(g.sid)?.name ? "Tu l'as méritée, va la chercher !" : "Prends-la avant tout le monde !"}`, 4200); audio.announce("Prime à l'hélicoptère !"); }
+      if (m.by) { g.banner?.("🚁 PRIME À L'HÉLICO", `Caisse dorée dans ${Math.round(m.ms / 1000)} s : une belle arme et des soins. ${m.by === g.room.state.players.get(g.sid)?.name ? "Tu l'as méritée, va la chercher !" : "Prends-la avant tout le monde !"}`, 4200); audio.announce("Prime à l'hélicoptère !"); }
       else g.banner?.("📦 LARGAGE EN APPROCHE", `Une caisse d'armes rares tombe dans ${Math.round(m.ms / 1000)} s — suis le marqueur`, 3600);
       audio.play("notify"); g.soundAt("jetpack", at.clone().setY(45), { vol: 0.5, ref: 90, len: 3 }); // l'avion, au-dessus du point de chute
       if (this.beam) releaseDrop(this.beam);
@@ -102,7 +102,7 @@ export class CombatFx {
     // menace au corps à corps (joueurs) : un ennemi armé d'une arme de mêlée tout près, tourné vers toi
     let th = false;
     if (!g.horde && !g.dead) for (const r of g.remotes.values()) {
-      const p = r.state; if (!p || p.dead || r.isSpec || (p.team >= 0 && p.team === g.room.state.players.get(g.sid)?.team && g.room.state.mode !== "playground")) continue;
+      const p = r.state; if (!p || p.dead || p.loading || r.isSpec || (p.team >= 0 && p.team === g.room.state.players.get(g.sid)?.team && g.room.state.mode !== "playground")) continue;
       const D = S.def(p.weapon); if (!D || D.arch !== "melee") continue;
       const dx = g.pos.x - p.x, dz = g.pos.z - p.z, d = Math.hypot(dx, dz); if (d > 2.7) continue;
       if ((dx * Math.sin(p.ry) + dz * Math.cos(p.ry)) / (d || 1) > 0.6) { th = true; break; }
