@@ -2295,8 +2295,8 @@ function showGameLoading(mapId, variant, previewId = null) {
   const seq = ++loadSeq, el = $("gameLoading"), img = $("glImg"), base = `img/maps/${mapId}.jpg`, ld = previewId ?? net.me?.loading;
   previewing = previewId != null;
   el.classList.toggle("preview", previewing); show("glClose", previewing); $("lobby").inert = previewing;
-  img.onerror = () => { if (!img.src.endsWith(base)) img.src = base; }; const baseOnly = S1_MAPS.includes(id) || ["plage","casino","funfair","market","tokyo","nordik","decharge","apocalypse"].includes(id);
-  img.src = !baseOnly && variant && variant !== "cycle" && !(id === "lune" && variant !== "night") ? `img/maps/${mapId}@${variant}.jpg` : base; // jour et nuit : l'aperçu normal
+  img.onerror = () => { if (!img.src.endsWith(base)) img.src = base; }; const baseOnly = S1_MAPS.includes(mapId) || ["plage","casino","funfair","market","tokyo","nordik","decharge","apocalypse"].includes(mapId);
+  img.src = !baseOnly && variant && variant !== "cycle" && !(mapId === "lune" && variant !== "night") ? `img/maps/${mapId}@${variant}.jpg` : base; // jour et nuit : l'aperçu normal
   el.classList.toggle("custom", !!(ld && hasScene(ld)));
   if (ld && hasScene(ld)) loadingArt(ld, renderer).then(u => { if (u && seq === loadSeq && !el.classList.contains("hidden")) img.src = u; }); // écran de chargement choisi dans le casier
   $("glMap").textContent = (mapId === "decharge" ? "La Décharge" : mapList.find(m => m.id === mapId)?.name || mapId) + (variant && VARIANTS[variant] ? " · " + VARIANTS[variant] : "");
