@@ -192,8 +192,7 @@ export const Arsenal = {
   },
   closeInventory() {
     if (this.horde?.ended) return; // écran de fin de Décharge : il reste affiché
-    if (performance.now() - (this.replaceEnd || 0) < 80 && !this.dead) return; // Échap est reçu deux fois (partie et menu) : une seule fermeture
-    if (this.invUI?.replace) { this.invUI.endReplace(); this.replaceEnd = performance.now(); if (!this.dead) return; } // choix de l'objet à remplacer : on revient à l'établi
+    if (this.invUI?.replace) { this.invUI.endReplace(); if (!this.dead) return; } // choix de l'objet à remplacer : on revient à l'établi
     if (this.horde?.benchOpen) { this.horde.closeBench(); this.keys.clear(); this.sprintOn = false; return; }
     if (!this.invOpen) return;
     this.invOpen = false; this.dom.inventory.classList.add("hidden"); audio.play("close", { vol: 0.5 });

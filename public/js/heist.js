@@ -1,3 +1,4 @@
+import { RoomSight } from "./sight.js";
 // Mode BRAQUAGE (côté joueur) : gardes, jauges de vision, invites, butin et sac, crosse, étranglement, objets lancés, caméras, lasers, alarme.
 // Le serveur (src/heist.js) décide de tout ; ici on affiche, on devine un peu pour que ce soit immédiat, et on envoie les gestes du joueur.
 import * as THREE from "three";
@@ -52,6 +53,9 @@ export const formeDe = k => forme(...(ALIAS[k] || [k]), k);
 export class HeistView {
   constructor(game) {
     Object.assign(this, { g: game, room: game.room, sid: game.sid, map: game.world.map, D: game.world.map.heist, scene: game.scene, phase: "attente", off: null, guards: [], see: new Map(), prises: new Map(), holds: new Map(), porte: new Map(), objs: new Map(), mes: [], locks: new Map(), badge: false, reserve: 0, vols: [], ondes: [], total: 0, crew: {}, tension: 0, camOff: 0, noise: 0, hudAt: 0, cible: null, tmpT: 0 });
+    this.sight = new RoomSight(this.map, game.world.doors);
+    this.frustum = new THREE.Frustum();
+    this.bounds = new THREE.Sphere();
     this.root = new THREE.Group(); this.scene.add(this.root); this.son = new HeistSound(game);
     document.body.classList.add("heist"); this.ui(); this.poserDecor(); this.bind();
     this.plan = new HeistPlan(this); this.fin = null;
@@ -120,7 +124,7 @@ export class HeistView {
   lieuDe(s) { return s === this.sid ? this.g.pos : this.g.remotes.get(s)?.char.root.position; }
   init(m) {
     this.m = m; this.dom.classList.toggle("spec", this.spec()); this.off = this.now - m.t; this.crew = m.crew; this.badge = !!m.badge; this.reserve = m.reserve; this.mes = m.objsMe || []; this.debut = this.now - m.since; this.d = m.d; this.P = H.params(m.d); this.fini = false;
-    for (const G of this.guards) this.oter(G); this.guards = m.guards.map((q, i) => ({ i, look: q.l, seed: q.s, arme: q.w, casque: !!q.c, badge: !!q.k, lampe: !!q.f, rt: q.rt, out: q.out, cache: !!q.h, sam: [], mark: 0, cur: "", see: 0, tete: 0, tt: 0, vit: 0, x: q.p[0] / 100, y: q.p[1] / 50, z: q.p[2] / 100, ry: q.p[3] / 100, anim: H.ANIMS[q.p[4]] || "idle", st: q.p[5], acc: 0 }));
+    for (const G of this.guards) this.oter(G); this.guards = m.guards.map((q, i) => ({ i, look: q.l, seed: q.s, arme: q.w, casque: !!q.c, badge: !!q.k, lampe: !!q.f, rt: q.rt, out: q.out, cache: !!q.h, sam: [], mark: 0, cur: "", see: 0, tt: 0, vit: 0, x: q.p[0] / 100, y: q.p[1] / 50, z: q.p[2] / 100, ry: q.p[3] / 100, anim: H.ANIMS[q.p[4]] || "idle", st: q.p[5], acc: 0 }));
     m.loot.forEach((s, i) => { const l = this.loot[i]; l.on = s; l.s = 1; this.poserButin(l); }); this.objs.clear(); for (const o of m.objs) this.objs.set(o[0], { id: o[0], k: o[1], p: o.slice(2, 5) }); this.poserObjets();
     for (const c of this.cams) c.on = false; for (const [i, on] of m.cams) { this.cams[i].on = !!on; this.cams[i].actif = true; } this.camIdx = m.cams.map(q => q[0]); for (const l of this.lasers) l.on = false; for (const i of m.lasers) this.lasers[i].on = true; this.lasIdx = m.lasers;
     this.locks.clear(); for (const [id, type, open] of m.locks) this.locks.set(id, { id, type, open: !!open, d: this.map.doors.find(d => d.id === id) });
@@ -172,34 +176,86 @@ export class HeistView {
   finir(m) { this.phase = m.win ? "gagne" : "perdu"; this.fini = true; this.cine = null; this.son.stop(m.win); this.E.al.classList.add("hidden"); this.E.vig.classList.remove("rouge"); this.fin = new HeistEnd(this, m); }
 
   // ---------- gardes ----------
-  creer(G) { if (G.char || G.cache) return; const c = G.char = new Character(`g:${G.look}:${G.seed}`); this.scene.add(c.root); c.root.position.set(G.x, G.y, G.z); c.root.rotation.y = G.ry; if (G.arme === "rifle") c.setWeapon(ARME.rifle); G.cur = ""; if (G.out) { this.pose(c, "ko", 1); } }
-  oter(G) { const c = G.char; if (!c) return; G.char = null; this.g.ragdolls.delete(c); c.root.removeFromParent(); c.dispose(); }
+  creer(G) {
+    if (G.char) { G.char.root.reusePose = false; return; }
+    if (G.cache) return;
+    const c = G.char = new Character(`g:${G.look}:${G.seed}`);
+    c.cacheRig(); this.scene.add(c.root); c.root.position.set(G.x, G.y, G.z); c.root.rotation.y = G.ry; if (G.arme === "rifle") this.arme(G, true);
+    G.cur = ""; if (G.out) this.pose(c, "ko", 1);
+  }
+  oter(G) { const c = G.char; if (!c) return; G.char = null; G.obj = null; G.tenu = ""; this.g.ragdolls.delete(c); c.root.removeFromParent(); c.dispose(); }
   placer(G) { G.char.root.position.set(G.x, G.y, G.z); G.char.root.rotation.y = G.ry; }
   arme(G, on) { const k = on || G.arme === "rifle" ? ARME[G.arme] ?? "" : ""; if (G.tenu !== k) { G.tenu = k; G.char.setWeapon(k); } }
   pose(c, nom, k = 1, o = {}) { return !!c && !!POSES[nom] && play(c, nom, { k, ...o }); }
   animer(G) {
     if (G.cur === G.anim) return; const c = G.char, a = G.cur = G.anim; const arme = a === "degaine" || a === "tire" || a === "aim"; this.arme(G, arme);
+    if (G.obj) { G.obj.removeFromParent(); G.obj = null; }
     if (MOUV.has(a)) { c.cancelEmote(); c.setState(a); return; }
     const D = this.D.gardes[G.i], role = a === "discute" && D?.duo && D.id > D.duo ? 1 : 0; if (!this.pose(c, a, 1, { role }) && !this.pose(c, a === "crie" ? "surpris" : "garde", 1)) { c.cancelEmote(); c.setState("idle"); }
-    const q = POSE_PROPS[a]; if (G.obj) { G.obj.removeFromParent(); G.obj = null; } if (q && PROPS[q[0]]) { G.obj = new THREE.Mesh(forme(q[0]).geometry, PROP_MAT); c.root.add(G.obj); G.objNom = a; }
+    const q = POSE_PROPS[a]; if (q && PROPS[q[0]]) { G.obj = new THREE.Mesh(forme(q[0]).geometry, PROP_MAT); c.root.add(G.obj); G.objNom = a; }
   }
   majGardes(dt) {
-    const rt = this.temps() - RETARD, cam = this.g.camera.position, fwd = this.g.camera.getWorldDirection(V3), plan = this.plan.actif; let faits = 0, casques = 0;
+    const rt = this.temps() - RETARD;
+    // Même hors champ, les positions réseau et les interactions restent à jour.
+    let faits = 0;
     for (const G of this.guards) {
       if (G.cache) continue; if (!G.char) { if (faits++ < 2) this.creer(G); else continue; }
-      const c = G.char, rag = this.g.ragdolls.has(c), par = G.par && this.lieuDe(G.par);
+      const c = G.char, par = G.par && this.lieuDe(G.par);
       if (par) { const q = this.charDe(G.par); if (q) { placeDuo("porte", q, c); const p = c.root.position; G.x = p.x; G.y = p.y; G.z = p.z; if (!q.overlay && !this.g.ragdolls.has(q)) this.pose(q, "porter"); } }
       else if (!G.out && !G.pris) {
         const l = G.sam; while (l.length > 2 && l[1].t <= rt) l.shift(); const a = l[0], b = l[1], x0 = G.x, z0 = G.z;
         if (a) { if (b && rt > a.t) { const k = clamp((rt - a.t) / (b.t - a.t), 0, 1); G.x = lerp(a.x, b.x, k); G.y = lerp(a.y, b.y, k); G.z = lerp(a.z, b.z, k); G.ry = a.r + ang(b.r, a.r) * k; } else { G.x = a.x; G.y = a.y; G.z = a.z; G.ry = a.r; } }
-        G.vit = lerp(G.vit, Math.hypot(G.x - x0, G.z - z0) / Math.max(dt, 1e-3), Math.min(1, dt * 8)); this.placer(G); this.animer(G);
+        G.vit = lerp(G.vit, Math.hypot(G.x - x0, G.z - z0) / Math.max(dt, 1e-3), Math.min(1, dt * 8)); this.placer(G);
       }
-      const dx = G.x - cam.x, dy = G.y + 1 - cam.y, dz = G.z - cam.z, d = G.dist = Math.hypot(dx, dy, dz), vu = d < 5 || (dx * fwd.x + dy * fwd.y + dz * fwd.z) / d > 0.35; c.root.visible = plan || d < 85;
-      G.acc += dt; const pas = rag ? 0 : !vu ? 0.2 : d > 45 ? 0.1 : d > 26 ? 0.05 : d > 14 ? 1 / 45 : 0;
-      if (G.acc >= pas) { c.update(G.acc, G.out || G.pris ? 0 : G.vit); G.acc = 0; if (!G.out && !G.pris) { G.tete = lerp(G.tete, G.tt, 0.2); const n = c.bones?.Neck, h = c.bones?.Head; if (n) n.rotation.y += G.tete * 0.4; if (h) h.rotation.y += G.tete * 0.6; } if (G.obj) holdProp(c, G.objNom, G.obj); }
-      if (G.casque && !G.out && casques < 64) { const h = c.bones?.Head; if (h) { h.updateWorldMatrix(true, false); h.matrixWorld.decompose(V, Q, V2); this.casM.setMatrixAt(casques++, M4.compose(V.addScaledVector(V2.set(0, 1, 0).applyQuaternion(Q), 0.1), Q, UN)); } }
+      G.acc = Math.min(.25, G.acc + dt);
     }
-    this.casM.count = casques; if (casques) this.casM.instanceMatrix.needsUpdate = true;
+  }
+  // La caméra de cette image est définitive, y compris en spectateur et pendant l’alarme.
+  dessinerGardes() {
+    const camera = this.g.camera, cam = camera.position, plan = this.plan.actif;
+    camera.updateMatrixWorld();
+    this.frustum.setFromProjectionMatrix(M4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
+    if (!plan) this.sight.update(cam);
+    let casques = 0, dirty = false;
+    for (const G of this.guards) {
+      const c = G.char; if (!c || G.cache) continue;
+      const root = c.root, rag = this.g.ragdolls.has(c);
+      const x = G.x, y = G.y + 1, z = G.z;
+      const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z, d2 = dx*dx + dy*dy + dz*dz;
+      const libre = !G.out && !G.pris && !rag;
+      const was = G.shown;
+      this.bounds.center.set(x, y, z);
+      // Marge pour les membres, les armes et les ombres en bord de champ.
+      this.bounds.radius = libre ? 3.2 : 4;
+      const show = rag || G.pris || G.par || this.cine?.G === G || d2 < 12 ||
+        ((plan || d2 < 85*85) && this.frustum.intersectsSphere(this.bounds) &&
+         (plan || !this.sight.hidden(x, y, z, libre ? 1.14 : 2, 1.28, libre ? 1.14 : 2)));
+      root.visible = G.shown = !!show;
+      if (!show) { root.reusePose = true; continue; }
+      root.reusePose = false;
+      const change = libre && G.anim !== G.cur;
+      if (change) this.animer(G);
+      const pas = !libre || change || !was ? 0 : d2 > 2025 ? .1 : d2 > 676 ? .05 : d2 > 196 ? 1/45 : 0;
+      const pose = G.acc >= pas;
+      if (pose) {
+        c.guardLook = libre ? lerp(c.guardLook || 0, clamp(G.tt, -.85, .85), 1 - Math.exp(-13 * G.acc)) : 0;
+        c.update(G.acc, libre ? G.vit : 0); G.acc = 0;
+        if (G.obj) holdProp(c, G.objNom, G.obj);
+      } else if (G.lastX === x && G.lastY === y && G.lastZ === z && G.lastRy === G.ry) {
+        root.reusePose = true;
+      }
+      G.lastX = x; G.lastY = y; G.lastZ = z; G.lastRy = G.ry;
+      if (G.casque && !G.out && casques < 64 && c.bones?.Head) {
+        if (!root.reusePose || G.helmetIndex !== casques) {
+          const h = c.bones.Head; h.updateWorldMatrix(true, false); h.matrixWorld.decompose(V, Q, V2);
+          this.casM.setMatrixAt(casques, M4.compose(V.addScaledVector(V2.set(0, 1, 0).applyQuaternion(Q), .1), Q, UN));
+          G.helmetIndex = casques; dirty = true;
+        }
+        casques++;
+      }
+    }
+    this.casM.count = casques; this.casM.visible = casques > 0;
+    if (dirty) this.casM.instanceMatrix.needsUpdate = true;
   }
   majCameras() {
     const t = this.temps(), now = this.now, off = now < this.camOff; if (this.lots.length && this.g.frame % 2) return;
@@ -364,7 +420,7 @@ export class HeistView {
     E.cer.style.strokeDashoffset = (119.4 * (1 - k)).toFixed(1); const p = this.proj(f.at[0], f.at[1] + 0.12, f.at[2]), q = this.kx, x = p.s ? clamp(p.x / q, 150, innerWidth - 230) : innerWidth / 2, y = p.s ? clamp(p.y / q, 110, innerHeight - 170) : innerHeight * 0.6; E.inv.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px)`;
   }
   /** Juste avant le dessin de la scène : coupe du bâtiment pendant la vue drone. */
-  prepareRender() { this.plan.prepareRender(); }
+  prepareRender() { this.plan.prepareRender(); this.dessinerGardes(); }
   dispose() {
     this.mort = true; removeEventListener("resize", this.taille); clearTimeout(this.msgT); document.body.classList.remove("heist", "h-plan"); this.son.dispose(); this.plan.dispose(); this.fin?.dispose(); for (const G of this.guards) this.oter(G); this.dom.remove();
     setTimeout(releaseCast, 0); this.root.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.material && o.material !== PROP_MAT) o.material.dispose?.(); }); this.root.removeFromParent(); const am = document.getElementById("ammo"); if (am) delete am.dataset.reserve;

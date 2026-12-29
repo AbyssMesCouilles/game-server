@@ -31,6 +31,11 @@ export const SweetFx = {
     const at = m.x != null ? new THREE.Vector3(m.x, m.y, m.z) : null, fx = this.fx, now = performance.now(), T = this.sweetT;
     switch (m.k) {
       // ----- pour tout le monde -----
+      case "tea": {
+        const p = this.sweetTarget(m.t);
+        if (p) this.sweetPlay("s1_slurp", m.t === this.sid ? null : tmp.set(p.x, p.y + 1.45, p.z));
+        return;
+      }
       case "splat": this.sweetPlay("s1_splat", at); fx.sparks(at, 9, 0xd9771f, 2.6); fx.sugar(at, 0xffb04a, 3); if (!m.t) this.sweetStain(at, 0xb9580f, 0.22, 3); return;
       case "bonbon": this.sweetPlay("s1_bonbon", at); this.sweetBurst(at, 14, 4.5, 0.55); return;
       case "coat": { const p = this.sweetTarget(m.t); if (p) { fx.sparks(tmp.copy(p).setY(p.y + 0.5 + Math.random() * 0.9), 2 + Math.round(m.v * 5), CHOCO, 1.2); if (m.t === this.sid) this.sweetScreen("choco", Math.min(0.75, m.v * 0.8), 900); } return; }
@@ -154,17 +159,34 @@ export const SweetFx = {
     if (this.onGround) this.lifted = false;
     // rotative : l'élan retombe dès qu'on lâche ; le rouleau tourne chez tout le monde
     if (this.spinK > 0 && now - this.spinAt > 260) this.spinK = Math.max(0, this.spinK - dt / 0.9);
-    this.sweetSpin(this.me, this.kind === "s1_reglisse" ? this.spinK : 0, dt); for (const r of this.remotes.values()) this.sweetSpin(r.char, r.char.weapon === "s1_reglisse" && r.char.recoilT >= 0 ? 1 : 0, dt);
-    // bouchées : bruit et miettes au bon moment
-    this.sweetBites(this.me, null); for (const r of this.remotes.values()) if (r.char.healing) this.sweetBites(r.char, r.char.root.position); else r.char.sweetBite = -1;
+    this.sweetSpin(this.me, this.kind === "s1_reglisse" ? this.spinK : 0, dt);
+    if (this.me.healing) this.sweetBites(this.me, null, now);
+    for (const r of this.remotes.values()) {
+      const ch = r.char;
+      if (ch.held?.userData.spin) this.sweetSpin(ch, ch.weapon === "s1_reglisse" && ch.recoilT >= 0 ? 1 : 0, dt);
+      if (ch.healing && !r.state.dead) this.sweetBites(ch, ch.root.position, now);
+    }
     for (const [t, s] of this.sweetShells) { const p = this.sweetTarget(t); if (!p || now > s.until) this.sweetUnshell(t, !!p); else { s.m.position.copy(p); const g = Math.min(1, (now - s.t0) / 140); s.m.scale.set(1, 0.2 + 0.8 * g, 1); } }
     for (let i = this.sweetZones.length - 1; i >= 0; i--) { const z = this.sweetZones[i]; if (z.over || (z.its && z.its[z.its.length - 1].t >= z.its[z.its.length - 1].life)) this.sweetZones.splice(i, 1); }
     this.updateMarks(now); if (now > (this.chipAt || 0)) { this.chipAt = now + 200; this.sweetChips(now); }
   },
   sweetSpin(ch, k, dt) { const sp = ch.held?.userData.spin; if (!sp) return; const u = sp.userData; u.v = (u.v || 0) + (k * 26 - (u.v || 0)) * Math.min(1, dt * (k ? 7 : 2.2)); if (ch.attackT >= 0 && ch.weapon === "s1_helice") u.v = 34; if (u.v > 0.05) { if (ch.weapon === "s1_drone") return; sp.rotation.z += u.v * dt; } },
-  sweetBites(ch, at) {
-    const H = ch.sweetHeal?.[ch.healing]; if (!H) { ch.sweetBite = -1; return; } const k = ch.healK(); let n = 0; for (const a of H.K.at) if (k > a) n++; if (n <= (ch.sweetBite ?? -1) || !n) { if (!n) ch.sweetBite = 0; return; } ch.sweetBite = n;
-    this.sweetPlay(H.sound, at, { vol: at ? 0.8 : 0.7 }); if (H.eaten && ch.bones?.Head) { ch.bones.Head.getWorldPosition(tmp); tmp.x += Math.sin(ch.root.rotation.y) * 0.16; tmp.z += Math.cos(ch.root.rotation.y) * 0.16; this.fx.sugar(tmp, H.crumbs, 4); }
+  sweetBites(ch, at, now) {
+    const H = ch.sweetHeal?.[ch.healing]; if (!H) return;
+    // Le squelette d'un joueur hors champ n'avance que quatre fois par seconde.
+    // Suivre le temps du soin et consommer chaque marque une seule fois, même après une pause.
+    const k = ch.healK((now - ch.healStartedAt) * .001), cues = H.K.at;
+    let n = ch.sweetBite || 0;
+    if (n === cues.length || k < cues[n]) return;
+    do n++; while (n < cues.length && k >= cues[n]);
+    ch.sweetBite = n;
+    if (k > cues[n - 1] + .24) return;
+    const src = at ? tmp.set(at.x, at.y + 1.45, at.z) : null;
+    this.sweetPlay(H.sound, src, { vol: at ? 1.05 : .7 });
+    if (H.eaten && ch.root.visible && ch.bones?.Head) {
+      ch.bones.Head.getWorldPosition(tmp); tmp.x += Math.sin(ch.root.rotation.y) * .16; tmp.z += Math.cos(ch.root.rotation.y) * .16;
+      this.fx.sugar(tmp, H.crumbs, 4);
+    }
   },
   /** Cibles marquées par le Fil de sucre : losange rose visible à travers les murs. */
   updateMarks(now) {

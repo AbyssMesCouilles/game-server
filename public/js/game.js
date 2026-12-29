@@ -54,6 +54,15 @@ const SPEED = { jog: 5.9, sprint: 9.4, aim: 3.6, crouch: 2.8, prone: 1.7 };
 const ACCEL = { ground: 28, air: 9, stunned: 1.5 }; // départs et arrêts plus vifs ; en l'air l'élan est conservé (voir simulate)
 const VAULT_MAX = 1.3, CLIMB_MAX = 2.75, CLIMB_SPEED = 4.4, MANTLE_TIME = 0.68, LEDGE_REACH = 0.6;
 const STAMINA = { max: 100, sprint: 17, climb: 14, vault: 5, regen: 24, delay: 0.8, recover: 25 };
+// Le départ du soin utilise le même son chez son auteur et chez les joueurs proches.
+function healSound(kind) {
+  const H = S.def(kind)?.heal;
+  if (!H) return;
+  if (kind.startsWith("s1_")) return "throw";
+  if (H.quick) return "inject";
+  if (kind === "medspray") return "spray";
+  return H.amount || H.mixed && kind !== "alcohol" ? "bandage" : "drink";
+}
 const HEALS = { bandage: { label: "🩹 Bandage… reste immobile" }, kit: { label: "➕ Kit de soin… reste immobile" },
   shield_small: { label: "🧪 Petite boisson bouclier… reste immobile" }, shield_big: { label: "🧪 Grande boisson bouclier… reste immobile" },
   vest: { label: "🦺 Tu enfiles le gilet… reste immobile" }, alcohol: { label: "🍾 Tu bois la gnôle… (tu peux bouger)" },
@@ -73,7 +82,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // sa racine (qui bouge à chaque image) force la mise à jour de tous ses os. (Pas pour le joueur local : son arme sert
 // encore quand il est masqué en visée.)
 const UMW = THREE.Object3D.prototype.updateMatrixWorld;
-function skipHidden(force) { if (this.visible) UMW.call(this, force); }
+function skipHidden(force) { if (this.visible && (!this.reusePose || force)) UMW.call(this, force); }
 
 
 // Les impacts successifs utilisent exactement les mêmes images clés.
@@ -391,7 +400,7 @@ export class PlaygroundGame {
     this.shops?.dispose(); this.shops = this.world.map.shops?.length && SH.actif(room.state) ? new ShopsUi(this) : null;
     this.street = new Street(this);
     room.state.npcs.onAdd((n, id) => {
-      const o = { state: n, char: new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry }; o.char.root.updateMatrixWorld = skipHidden;
+      const o = { state: n, char: new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry }; o.char.root.updateMatrixWorld = skipHidden; o.char.cacheRig();
       o.char.root.position.copy(o.target); o.char.root.rotation.y = n.ry; this.scene.add(o.char.root);
       if (n.w) o.char.setWeapon(n.w);
       if (n.prop) { o.prop = makeFire(n.prop, this.scene); o.prop.root.position.set(n.x + Math.sin(n.ry) * 0.95, n.y, n.z + Math.cos(n.ry) * 0.95); this.scene.add(o.prop.root); o.prop.root.rotation.y = n.ry; } // feu devant les survivants / campeurs
@@ -453,7 +462,7 @@ export class PlaygroundGame {
       }
       const r = { state: p, char: new Character(p.skin), target: new THREE.Vector3(p.x, p.y, p.z), ry: p.ry, emoteSeq: p.emoteSeq, punchSeq: p.punchSeq,
         stepDist: 0, last: new THREE.Vector3(p.x, p.y, p.z), prevAnim: p.anim };
-      r.char.root.position.copy(r.target); r.char.root.updateMatrixWorld = skipHidden; this.scene.add(r.char.root); r.char.setVest(p.ar > 0, p.ar > 0); r.char.setBag(p.bag); r.jetSeq = p.jet;
+      r.char.root.position.copy(r.target); r.char.root.updateMatrixWorld = skipHidden; r.char.cacheRig(); this.scene.add(r.char.root); r.char.setVest(p.ar > 0, p.ar > 0); r.char.setBag(p.bag); r.jetSeq = p.jet;
       r.tag = this.tagLayer.add(); r.tagSpot = false;
       const paintTag = r.paintTag = () => {
         const mine = this.myTeam();
@@ -462,10 +471,15 @@ export class PlaygroundGame {
       };
       paintTag();
       resetMotion(r, p, performance.now());
+      if (p.healing) r.char.setHealing(p.healing);
       p.onChange(() => {
         addMotion(r, p, performance.now());
         r.target.set(p.x, p.y, p.z); r.ry = p.ry;
-        if (r.char.healing !== p.healing) r.char.setHealing(p.healing);
+        if (r.char.healing !== p.healing) {
+          r.char.setHealing(p.healing);
+          const cue = p.healing && !p.dead && healSound(p.healing);
+          if (cue) audio.play(cue, this.spatial(this.v1.set(p.x, p.y + 1.3, p.z)));
+        }
         if ((p.ar > 0) !== !!r.char.vestConfirmed) r.char.setVest(p.ar > 0, p.ar > 0);
         if (p.bag !== r.char.bagId) r.char.setBag(p.bag);
         r.isSpec = !!p.spec;
@@ -1025,8 +1039,8 @@ export class PlaygroundGame {
     if (!S.healUseful(H, this.hp, this.sh || 0, this.ar || 0, this.mhp)) { audio.play("back"); this.notice(H.armor ? "Gilet déjà neuf" : H.shield && !H.amount && !H.mixed ? "Bouclier déjà plein" : "Vie déjà pleine"); return; }
     if (!H.mobile && Math.hypot(this.vel.x, this.vel.z) > 0.6) return;
     this.heal = { kind, start: performance.now(), mobile: !!H.mobile, quick: !!H.quick, T: H.time * (H.quick ? 1 : this.skx.healSpeed) }; this.room.send("heal:start", kind);
-    audio.play(kind.startsWith("s1_") ? "throw" : H.quick ? "inject" : H.amount || H.mixed && kind !== "alcohol" && kind !== "medspray" ? "bandage" : kind === "medspray" ? "spray" : "drink");
-    this.me.cancelEmote(); this.me.setHealing(kind); if (!H.quick) this.cancelReload();
+    audio.play(healSound(kind));
+    this.me.cancelEmote(); this.me.setHealing(kind, this.heal.T); if (!H.quick) this.cancelReload();
     if (H.quick) return; // adrénaline : un coup de seringue, sans barre de progression
     this.dom.healLabel.textContent = HEALS[kind]?.label || H.label || S.def(kind).name; this.dom.healBar.classList.remove("hidden"); this.dom.healFill.style.width = "0%";
   }
@@ -1736,7 +1750,7 @@ export class PlaygroundGame {
       else {
         const t = (performance.now() - this.heal.start) / 1000, T = this.heal.T || S.def(this.heal.kind).heal.time;
         if (!this.heal.quick) this.dom.healFill.style.width = Math.min(100, t / T * 100) + "%";
-        if (!this.heal.quick && Math.floor(t / 1.9) !== Math.floor((t - dt) / 1.9) && t < T - 0.5) audio.play(this.heal.kind === "bandage" || this.heal.kind === "kit" ? "bandage" : "drink", { vol: 0.5 });
+        if (!this.heal.quick && !this.me.sweetHeal?.[this.heal.kind] && t >= 1.9 && Math.floor(t / 1.9) !== Math.floor((t - dt) / 1.9) && t < T - 0.5) audio.play(this.heal.kind === "bandage" || this.heal.kind === "kit" ? "bandage" : "drink", { vol: 0.5 });
         if (t >= T) { this.room.send("heal:finish"); this.heal = null; this.me.setHealing(""); this.dom.healBar.classList.add("hidden"); }
       }
     }
@@ -1869,6 +1883,7 @@ export class PlaygroundGame {
   viewDelay() { return INTERP_MS; }
 
   updateRemotes(dt) {
+    if (!this.remotes.size && !this.npcs.size) return;
     const now = performance.now();
     this.projM.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.projM);
     const sphere = this.sphere ??= new THREE.Sphere(new THREE.Vector3(), 1.4);
@@ -1892,6 +1907,10 @@ export class PlaygroundGame {
       sphere.center.set(root.position.x, root.position.y + 1, root.position.z);
       const visible = ragging || this.frustum.intersectsSphere(sphere);
       const d2 = root.position.distanceToSquared(this.camera.position);
+      const still = root.visible && visible && !ragging && !moved && !r.char.emoting && !r.char.healing &&
+        r.sameY === root.position.y && r.sameYaw === root.rotation.y && r.state.anim === "idle";
+      r.sameY = root.position.y; r.sameYaw = root.rotation.y;
+      root.reusePose = false;
       root.visible = visible; r.char.faceNear = visible && d2 < 196;
       // mode performance : les joueurs lointains sont animés une image sur deux (le temps est cumulé, rien ne ralentit)
       r.accDt = (r.accDt || 0) + dt; r.accMove = (r.accMove || 0) + moved;
@@ -1910,7 +1929,7 @@ export class PlaygroundGame {
         if (this.room.state.mutator === "heads") r.char.bones?.Head?.scale.setScalar(1.75);
         r.char.hostage = !!r.state.hostage;
         r.char.update(r.accDt, r.accMove / Math.max(r.accDt, 1e-3)); r.accDt = 0; r.accMove = 0;
-      }
+      } else if (still) root.reusePose = true;
       const a = r.state.anim;
       if (!r.state.dead && ["walk", "run", "sprint", "aim", "crouchwalk"].includes(a)) {
         r.stepDist += moved;
@@ -1950,18 +1969,23 @@ export class PlaygroundGame {
       const root = o.char.root, rag = this.ragdolls.has(o.char), held = !rag && !o.state.dead && this.street.hold(id, o, dt); // tenu par un joueur : collé à lui, sans retard
       if (!rag && !o.state.dead && !held) {
         const before = this.v1.copy(root.position);
-        root.position.lerp(o.target, Math.min(1, dt * 10));
-        let d = o.ry - root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); root.rotation.y += d * Math.min(1, dt * 8);
+        if (root.position.distanceToSquared(o.target) < 1e-9) root.position.copy(o.target);
+        else root.position.lerp(o.target, Math.min(1, dt * 10));
+        let d = o.ry - root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); root.rotation.y += Math.abs(d) < .00001 ? d : d * Math.min(1, dt * 8);
         o.speed = before.distanceTo(root.position) / Math.max(dt, 1e-3);
       }
       sphere.center.set(root.position.x, root.position.y + 1, root.position.z);
       const d2 = root.position.distanceToSquared(this.camera.position);
+      const still = root.visible && !rag && !held && !o.speed && !o.act && o.lastYaw === root.rotation.y;
+      o.lastYaw = root.rotation.y;
+      root.reusePose = false;
       const vis = rag || this.frustum.intersectsSphere(sphere); root.visible = vis; o.char.faceNear = vis && d2 < 196;
       o.acc = (o.acc || 0) + dt;
       const every = rag ? 1 : d2 > 1600 ? 3 : d2 > 400 ? 2 : 1;
       if (o.act && !held && !o.char.overlay && !o.state.dead) o.char.playEmote(o.act, o.walkAct); // les actions durent : on relance l'animation
       if (o.prop && vis) o.prop.update(dt, o.act);
       if (vis && (rag || (this.slowAnims ? o.acc + dt / 2 >= every / 30 : o.acc >= 1 / (every === 1 ? 120 : 60) && (this.frame + (o.idx ??= Math.floor(Math.random() * 3))) % every === 0))) { o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; }
+      else if (vis && still) root.reusePose = true;
       if (held && vis) this.street.grip(o);
     }
   }

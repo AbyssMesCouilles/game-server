@@ -2560,7 +2560,7 @@ let idleElapsed = 0;
 let lastPoseTab, lastPoseSkin;
 const lobbyGrabbable = el => el === canvas || (el && !el.closest("button, input, select, a, .panel, .card, .skin, .quest, .seg, #escPanel, #settings, #modsScreen, [data-tab], .tab-body > *"));
 canvas.parentElement.addEventListener("mousedown", e => {
-  if (state !== "lobby" || range?.active || e.button !== 0 || !lobbyGrabbable(e.target)) return;
+  if (state !== "lobby" || range?.active || panelOpen() || e.button !== 0 || !lobbyGrabbable(e.target)) return;
   lobbyDrag.on = true; lobbyDrag.x = e.clientX; lobbyDrag.t = performance.now(); lobbyDrag.v = 0; document.body.classList.add("grabbing");
 }, true);
 addEventListener("mousemove", e => {
@@ -2683,6 +2683,7 @@ function openPanel(view = "main") {
   if (state !== "game" && state !== "lobby") return;
   if (document.pointerLockElement) document.exitPointerLock();
   const wasOpen = panelOpen();
+  show("lobbyDismiss", !inGame);
   show("escPanel");
   document.querySelectorAll("#escPanel [data-only=game]").forEach(b => b.classList.toggle("hidden", !inGame));
   $("escContext").textContent = inGame ? "En partie · " + (game?.world?.map?.name || "Playground") : "Lobby"; renderEscPass();
@@ -2693,10 +2694,11 @@ function openPanel(view = "main") {
 }
 function closePanel(silent) {
   if (!panelOpen()) return;
-  show("escPanel", false); if (!silent) audio.play("close");
+  show("lobbyDismiss", false); show("escPanel", false); if (!silent) audio.play("close");
   syncInput();
 }
-function resume() { closePanel(); reclaim(); }
+$("lobbyDismiss").onclick = () => closePanel();
+function resume() { closePanel(); if (state === "game") reclaim(); }
 
 $("escPanel").addEventListener("click", e => {
   const act = e.target.closest("[data-act]")?.dataset.act; if (!act) return;
@@ -2715,21 +2717,32 @@ $("escPanel").addEventListener("click", e => {
 });
 
 let relockOnKeyup = false;
-let benchEscape=false;
-function benchKey(e){
-  if(e.code!=="Escape" && e.key!=="Escape")return;
-  if(state!=="game" || !(benchEscape || game?.horde?.benchOpen))return;
-  e.preventDefault(); e.stopImmediatePropagation();
-  if(!benchEscape && game?.horde?.benchOpen){
-    if(panelOpen())closePanel(true);
-    if(game.invUI?.replace)game.invUI.endReplace();else game.horde.closeBench();
+// L’inventaire et l’établi libèrent tous deux la souris. Consommer la
+// pression entière avant le menu global, y compris si un champ a le focus.
+let closingKey = "";
+function closeItemPanel(e) {
+  if (closingKey && e.code === closingKey) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.type === "keyup") {
+      closingKey = "";
+      if (state === "game" && !game?.invOpen && !locked()) reclaim();
+    }
+    return;
   }
-  benchEscape=e.type==="keydown";
-  if(!benchEscape && !game?.invOpen)reclaim();
+  if (e.type !== "keydown" || e.repeat || e.altKey || e.ctrlKey || e.metaKey || state !== "game" ||
+      !game?.invOpen || game.chat?.isOpen || game.heist?.ecran || game.horde?.ended || isRebinding()) return;
+  const esc = e.code === "Escape" || e.key === "Escape";
+  if (!esc && e.code !== "Tab" && e.code !== settings.binds.inventory) return;
+  const inventory = !game.dom.inventory.classList.contains("hidden");
+  if (!(inventory || (esc && game.horde?.benchOpen)) || settingsOpen() || modsOpen() || windowOpen()) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  closingKey = e.code;
+  if (panelOpen()) closePanel(true);
+  game.closeInventory();
 }
-window.addEventListener("keydown",benchKey,true);
-window.addEventListener("keyup",benchKey,true);
-window.addEventListener("blur",()=>{benchEscape=false;reclaimUntil=0;});
+window.addEventListener("keydown", closeItemPanel, true);
+window.addEventListener("keyup", closeItemPanel, true);
+window.addEventListener("blur", () => { closingKey = ""; relockOnKeyup = false; reclaimUntil = 0; });
 document.addEventListener("keydown", e => {
   if (e.code !== "Escape" || isRebinding() || e.repeat) return;
   e.preventDefault();
@@ -2746,7 +2759,7 @@ document.addEventListener("keydown", e => {
   if (settingsOpen()) { closeSettings(); syncInput(); return; }
   if (styleLocker.open && !panelOpen()) { styleLocker.close(); return; }
   if (modsOpen()) { closeMods(); syncInput(); if (!panelOpen()) relockOnKeyup = state === "game"; return; }
-  if ((game?.invOpen && !game.heist?.ecran) || performance.now() - (game?.replaceEnd || 0) < 80) { game.closeInventory(); relockOnKeyup = !game.invOpen; return; } // achat annulé : l'établi reste ouvert, souris libre
+  if (game?.invOpen && !game.heist?.ecran) { game.closeInventory(); relockOnKeyup = !game.invOpen; return; } // achat annulé : l'établi reste ouvert, souris libre
   if (state !== "game" && state !== "lobby") return;
   if(state==="lobby"&&!panelOpen()){
     const tab=document.body.dataset.tab;

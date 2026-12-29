@@ -44,7 +44,7 @@ const nuitFingers={L:"fist"};
 const saluteHands={ R:{at:"head",p:[-.152,.128,.095],f:[.66,.72,.02],n:[.28,-.5,-.75],k:1,curl:"flat"} };
 const dreamHands={
   R:{at:"head",p:[-.055,-.055,.125],f:[.42,.86,-.12],n:[.38,.3,-.85],k:1,curl:"fist"},
-  L:{at:"chest",p:[.0,-.2,.225],f:[-.95,.12,.28],n:[0,.1,-1],k:1,curl:"loose"}
+  L:{at:"chest",p:[.0,-.2,.265],f:[-.95,.12,.28],n:[0,.1,-1],k:1,curl:"loose"}
 };
 const crownHands={ R:hipR };
 const hipHands={ L:hipL };
@@ -54,8 +54,8 @@ const heartHands={
   L:{at:"chest",p:[.034,.012,.245],f:[-.5,.8,.12],n:[-.45,-.1,-.6],k:1,curl:"heart"}
 };
 const crossHands={
-  R:{at:"chest",p:[.145,-.075,.175],f:[1,.22,-.12],n:[.05,-.1,-1],k:1,curl:"rest"},
-  L:{at:"chest",p:[-.15,-.125,.165],f:[-1,.12,-.2],n:[-.05,.05,-1],k:1,curl:"rest"}
+  R:{at:"chest",p:[.145,-.075,.232],f:[1,.22,-.12],n:[.05,-.1,-1],k:1,curl:"rest"},
+  L:{at:"chest",p:[-.15,-.125,.228],f:[-1,.12,-.2],n:[-.05,.05,-1],k:1,curl:"rest"}
 };
 const lookHands={
   R:{at:"head",p:[-.115,.035,.285],f:[.04,1,.05],n:[.05,0,1],k:1,curl:"ell"},
@@ -69,7 +69,7 @@ const WAVE_BASE={s1_zephyr:"s1_commandant",s1_guimaudrak:"s1_papatte",s1_umbra:"
 const newPose=()=>({
   arms:{L:[new Vector3(),new Vector3()],R:[new Vector3(),new Vector3()]},
   feet:{L:[.179,.127,.069],R:[-.169,.127,-.085]},flat:.16,
-  spine:[0,0],head:[0,0]
+  spine:[0,0],head:[0,0],wake:{R:{...wakeHands.R,p:[...wakeHands.R.p],f:[...wakeHands.R.f]}}
 });
 const ease=x=>(x=Math.max(0,Math.min(1,x)),x*x*(3-2*x));
 const gesture=(t,period,start,hold,lead)=>ease(((t%period)-start)/lead)*(1-ease(((t%period)-start-lead-hold)/lead));
@@ -174,7 +174,7 @@ export function lobbyPose(ch,dt) {
       const k=gesture(t,7.4,1.3,1.65,.51);
       l[0].set(.26,-.87,.44);l[1].set(-.66,.71,.14);
       r[0].set(-.29-.31*k,-1+.81*k,.05+.78*k);
-      r[1].set(.11+.33*k,-.83+1.6*k,.37-.59*k);
+      r[1].set(.11+.33*k,-.83+1.6*k,.37-.59*k+1.8*k*(1-k));
       pitch-=.12*k;turn-=.13;break;
     }
     case "s1_azur":
@@ -229,7 +229,12 @@ export function lobbyPose(ch,dt) {
     case "s1_etire":{
       // Un bâillement derrière la main, puis le grand étirement : les bras montent en s’écartant.
       const up=gesture(t+1,6.5,2.4,1.3,1), side=4*up*(1-up);
-      p.expression=up>.3?"joy":"calm";if(up<.02)p.hands=wakeHands;
+      p.expression=up>.3?"joy":"calm";
+      // Une même cible du bâillement à l’étirement. Un arc éloigne le poignet
+      // du front sans changer brutalement de solveur en plein mouvement.
+      p.hands=p.wake;const h=p.wake.R;
+      h.p[0]=-.03-.44*up-.26*side;h.p[1]=-.02+.405*up;h.p[2]=.17-.08*up+.14*side;
+      h.f[0]=.8-up;h.f[1]=.45+.55*up;
       r[0].set(-.5-.05*up-.3*side,-.62+1.5*up,.45-.4*up);r[1].set(.5-.3*up,.8+.2*up,.35-.35*up);l[0].set(.35+.2*up+.45*side,-.95+1.85*up,.1);l[1].set(.1-.3*up+.8*side,-.9+1.9*up,.3-.3*up);
       f.L[1]=.127+.04*up;f.R[1]=.127+.04*up;tilt=-.02-.2*up;pitch=.12-.36*up;yaw=.12*sway;turn=.04*sway;stance=.15;break;
     }

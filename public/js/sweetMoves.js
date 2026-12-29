@@ -51,7 +51,7 @@ const SWEET_HEAL = {
   s1_acidule: { K: TOSS, sound: "s1_candy", crumbs: 0xffdd45, eaten: 1, toss: true }, s1_chance: { K: LUCK, sound: "s1_candy", crumbs: 0xffc85d, eaten: 1 },
 };
 const buf = [], pose = { arms: { R: [new THREE.Vector3(), new THREE.Vector3()], L: [new THREE.Vector3(), new THREE.Vector3()] }, head: [0, 0], spine: [0, 0], mouth: 0, tilt: 0, pour: 0, twistL: 0, cap: 0, syr: 0, worn: 0 };
-export const healK = ch => clamp(ch.healT / (S.def(ch.healing)?.heal?.time || 1.5));
+export const healK = (ch, elapsed = ch.healT) => clamp(elapsed / (ch.healDuration || S.def(ch.healing)?.heal?.time || 1.5));
 function healPose(ch) {
   const v = keys(SWEET_HEAL[ch.healing].K, healK(ch), buf), A = pose.arms;
   A.R[0].set(v[0], v[1], v[2]).normalize(); A.R[1].set(v[3], v[4], v[5]).normalize(); A.L[0].set(v[6], v[7], v[8]).normalize(); A.L[1].set(v[9], v[10], v[11]).normalize();
@@ -59,7 +59,7 @@ function healPose(ch) {
 }
 
 const P = Character.prototype, base = { applyBones: P.applyBones, applyHold: P.applyHold, holdHealItem: P.holdHealItem, updateFace: P.updateFace };
-P.sweetHeal = SWEET_HEAL; P.healK = function () { return healK(this); }; // lus par sweetFx.js (bruits et miettes)
+P.sweetHeal = SWEET_HEAL; P.healK = function (t) { return healK(this, t); }; // lus par sweetFx.js (bruits et miettes)
 const eating = ch => ch.healing && SWEET_HEAL[ch.healing] && ch.healW > 0.01 && !ch.ragdoll;
 const swinging = ch => (ch.attackT >= 0 && ch.held?.visible && !ch.healing && !ch.ragdoll ? SWING[ch.attackAnim] : null);
 const b4 = [], h6 = [];

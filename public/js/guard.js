@@ -173,7 +173,9 @@ export function guardHands(ch, which = "both", follow = false, dt = 1 / 60) {
   const b = ch.bones; if (!b?.LeftHandMiddle1 || !b.Head) return 0;
   if (!b.Neck) return 0; b.Hips.updateWorldMatrix(true, false); b.Hips.updateMatrixWorld(false);
   const V = prepare(ch); if (!V) return 0; const X = fingerNodes(b); let moved = 0;
-  const mem = ch.handGuard ||= { Left: { w: new T.Vector3(), e: new T.Vector3(), on: false }, Right: { w: new T.Vector3(), e: new T.Vector3(), on: false } }, fade = Math.exp(-dt * 9); worldQ(ch.root, qR);
+  const salon = ch.isLobbyModel && !ch.overlay && !ch.healing && ch.state === "idle", tol = salon ? .0006 : TOL;
+  const blend = salon ? 1 - Math.exp(-26 * dt) : 1;
+  const mem = ch.handGuard ||= { Left: { w: new T.Vector3(), e: new T.Vector3(), on: false }, Right: { w: new T.Vector3(), e: new T.Vector3(), on: false } }, fade = Math.exp(-dt * (salon ? 3 : 9)); worldQ(ch.root, qR);
   for (const side of ["Left", "Right"]) {
     if (which !== "both" && which !== side) continue;
     const up = b[side + "Arm"], el = b[side + "ForeArm"], hand = b[side + "Hand"], Z = V.size[side], keep = worldQ(hand, q3);
@@ -184,9 +186,9 @@ export function guardHands(ch, which = "both", follow = false, dt = 1 / 60) {
       else {
       for (let i = 0; i < POINTS.length; i++) { if (!spot(X, side, POINTS[i], P)) continue; const d = deepest(V, P, i < 5 ? Z.palm : Z.fing); if (d > dh) { dh = d; nH.copy(nB); } }
       for (const t of FORE) { const d = deepest(V, P.lerpVectors(E, W, t), Z.arm * (1 - .25 * t)); if (d > da) { da = d; nA.copy(nB); } }
-      if (dh <= TOL && da <= TOL) break;
-      K.copy(W); H.subVectors(E, S); if (dh > TOL) K.addScaledVector(nH, dh);
-      if (da > TOL) { const g = 1 + it * .2; H.addScaledVector(nA, da * 2.4 * g); K.addScaledVector(nA, da * (dh > TOL ? .35 : .7) * g); }
+      if (dh <= tol && da <= tol) break;
+      K.copy(W); H.subVectors(E, S); if (dh > tol) K.addScaledVector(nH, dh);
+      if (da > tol) { const g = 1 + it * .2; H.addScaledVector(nA, da * 2.4 * g); K.addScaledVector(nA, da * (dh > tol ? .35 : .7) * g); }
       moved = Math.max(moved, dh, da);
       }
       D.subVectors(K, S); const d = Math.max(Math.abs(L1 - L2) + .03, Math.min(D.length(), (L1 + L2) * .998)); D.normalize();
@@ -195,7 +197,19 @@ export function guardHands(ch, which = "both", follow = false, dt = 1 / 60) {
       swing(up, S, E, LQ); E.setFromMatrixPosition(el.matrixWorld); W.setFromMatrixPosition(hand.matrixWorld); swing(el, E, W, LW); W.setFromMatrixPosition(hand.matrixWorld);
       if (!follow) { hand.quaternion.copy(worldQ(el, q2).invert().multiply(keep)); hand.updateMatrixWorld(true); }
     }
-    qI.copy(qR).invert(); M.w.subVectors(W, W0).applyQuaternion(qI); E.setFromMatrixPosition(el.matrixWorld); M.e.subVectors(E, E0).applyQuaternion(qI); M.on = M.w.lengthSq() + M.e.lengthSq() > 4e-6;
+    qI.copy(qR).invert(); M.w.subVectors(W, W0).applyQuaternion(qI); E.setFromMatrixPosition(el.matrixWorld); M.e.subVectors(E, E0).applyQuaternion(qI); M.on = M.w.lengthSq() + M.e.lengthSq() > (salon ? 1e-7 : 4e-6);
+    // Deux passes amortissent les changements de normale au contact d'une couture.
+    // On conserve les corrections physiques ci-dessus, sans les réalimenter avec le lissage.
+    if (salon) {
+      const s = M.smooth;
+      if (!s) M.smooth = [up.quaternion.clone(), el.quaternion.clone(), hand.quaternion.clone(), up.quaternion.clone(), el.quaternion.clone(), hand.quaternion.clone()];
+      else {
+        up.quaternion.copy(s[3].slerp(s[0].slerp(up.quaternion, blend), blend));
+        el.quaternion.copy(s[4].slerp(s[1].slerp(el.quaternion, blend), blend));
+        hand.quaternion.copy(s[5].slerp(s[2].slerp(hand.quaternion, blend), blend));
+        up.updateMatrixWorld(true);
+      }
+    } else M.smooth = null;
   }
   return moved;
 }

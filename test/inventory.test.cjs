@@ -19,6 +19,20 @@ test("inventaire : la vitesse et la direction du geste choisissent la case", () 
   assert.deepEqual(go(4, cx(4) - 60, 100, -3600, 0), { slot: 0 });
   assert.deepEqual(go(1, cx(1) + 8, 100, 1100, 0), { slot: 2 }, "un coup sec sort toujours de la case de départ");
 });
+test("inventaire : une case atteinte prime sur la projection dans les deux sens", () => {
+  for (const v of [900, 1600, 2300, 3600, 6500]) {
+    for (const from of [0, 1, 2, 3, 4]) for (const dir of [-1, 1]) {
+      const to = from + dir;
+      if (to < 0 || to > 4) continue;
+      for (const offset of [-52, 0, 52]) assert.deepEqual(go(from, cx(to) + offset, 100, v * dir, 50), { slot: to });
+    }
+  }
+  assert.deepEqual(go(0, cx(1) + 54, 90, 4000, 0), { slot: 1 });
+  assert.deepEqual(go(4, cx(3) - 54, 90, -4000, 0), { slot: 3 });
+  assert.deepEqual(go(4, cx(2), 90, -4000, 0), { slot: 2 });
+  assert.deepEqual(go(-1, cx(2), 90, 4000, 0, false), { slot: 2 });
+  assert.deepEqual(go(2, cx(2) - 12, 110, -1480, 0), { slot: 1 });
+});
 test("inventaire : posé lentement, l'objet va sous la souris ou revient", () => {
   assert.deepEqual(go(0, cx(3), 100, 60, 0), { slot: 3 });
   assert.deepEqual(go(2, cx(2) + 20, 120, 0, 0), { home: true });

@@ -28,17 +28,32 @@ function aim(p, from, cells, panel, canDrop = true) {
   const outside = (a, b, m) => a < panel.l - m || a > panel.r + m || b < panel.t - m || b > panel.b + m;
   const power = Math.max(0, Math.min(1, (speed - 600) / 2600)), side = speed > FLICK && Math.abs(vx) > 1.2 * Math.abs(vy); // coup vif sur le côté : on range, et déborder un peu du panneau ne jette rien
   const out = side ? x < panel.l - 150 || x > panel.r + 150 || outside(panel.l, y, MARGIN) : outside(x, y, MARGIN);
+  // Dès que le pointeur atteint une autre case, elle prime sur la vitesse.
+  // Un lancer peut encore partir de la case de départ ou de son bord.
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i], prev = cells[i - 1];
+    // Une fois une case franchie, un relâchement dans la gouttière ne relance pas le geste.
+    if (prev && from !== i - 1 && from !== i && x > prev.x + prev.w && x < c.x &&
+        y >= Math.max(prev.y, c.y) && y <= Math.min(prev.y + prev.h, c.y + c.h)) {
+      return { slot: x - prev.x - prev.w < c.x - x ? i - 1 : i };
+    }
+    if (i !== from && x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) return { slot: i };
+  }
   if (canDrop) {
     if (out && (speed < FLICK || (side ? out : outside(px, py, MARGIN)))) return { drop: true, power };
     if (speed > TOSS && Math.abs(vy) > 1.2 * Math.abs(vx) && outside(px, py, 0)) return { drop: true, power }; // coup sec vers le haut ou le bas
   }
-  if (from < 0) { const i = cells.findIndex(c => rectDist(c, x, y) === 0); if (i >= 0) return { slot: i }; } // achat : la case sous la souris, jamais sa voisine
   if (speed < FLICK) { // posé : la case sous la souris, sinon la plus proche
     let best = -1, bd = 48; cells.forEach((c, i) => { const d = rectDist(c, x, y); if (d < bd) { bd = d; best = i; } });
     return best < 0 || best === from ? { home: true } : { slot: best };
   }
   // lancé : la case la plus proche du trajet ET de son point d'arrivée, dans la direction du geste seulement
-  const x0 = Math.min(...cells.map(c => c.x)), x1 = Math.max(...cells.map(c => c.x + c.w)), ex = Math.max(x0, Math.min(x1, px));
+  // Pour un petit coup de souris, viser la voisine. Réserver les sauts
+  // de plusieurs cases aux lancers franchement rapides depuis le départ.
+  const first = cells[0], last = cells[cells.length - 1];
+  if (!first) return { home: true };
+  const reach = from < 0 || !side ? 1 : Math.min(1, Math.max(0, (Math.abs(vx) - 1500) / 1800));
+  const ex = Math.max(first.x, Math.min(last.x + last.w, x + vx * REACH * reach));
   const ux = vx / speed, uy = vy / speed; let best = -1, bs = Infinity;
   cells.forEach((c, i) => {
     if (i === from) return;

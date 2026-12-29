@@ -33,7 +33,7 @@ export class InventoryUI {
     on(this.scrapBox, "wheel", e => { e.preventDefault(); this.setScrap(this.scrapN - Math.sign(e.deltaY) * (e.shiftKey ? 50 : 10)); }, { passive: false });
     this.measure(); for (const t of this.at) this.snap(t); this.render();
   }
-  unmount() { this.ab?.abort(); this.ab = null; cancelAnimationFrame(this.raf); this.raf = 0; this.drag = null; this.hover = null; this.endReplace(true); this.root?.classList.remove("dragging", "drop-out"); }
+  unmount() { if (this.drag) this.clearDrag(); this.ab?.abort(); this.ab = null; cancelAnimationFrame(this.raf); this.raf = 0; this.drag = null; this.hover = null; this.endReplace(true); this.root?.classList.remove("dragging", "drop-out"); }
   tile(slot) {
     const n = el("inv-item"), card = el("inv-slot"); n.appendChild(card); this.slots.appendChild(n);
     const t = { n, card, slot, x: 0, y: 0, vx: 0, vy: 0, rot: 0, sc: 1, key: null, goneUntil: 0, out: 0 }; n._t = t; return t;
@@ -108,6 +108,8 @@ export class InventoryUI {
   /** Cible du geste en cours, surlignée en direct. */
   target(v) {
     const d = this.drag, a = fling.aim({ x: d.x, y: d.y, vx: v.x, vy: v.y }, d.t.slot, this.homes, this.panel, d.t.slot >= 0);
+    if (d.targetSlot === a.slot && d.drop === !!a.drop) return a;
+    d.targetSlot = a.slot; d.drop = !!a.drop;
     this.cells.forEach((c, i) => c.classList.toggle("aim", a.slot === i)); this.at.forEach((t, i) => t.card.classList.toggle("aim", a.slot === i && t !== d.t)); this.root.classList.toggle("drop-out", !!a.drop);
     return a;
   }
@@ -119,6 +121,8 @@ export class InventoryUI {
   up(e) {
     const d = this.drag; if (!d || e.pointerId !== d.id) return; const t = d.t, g = this.g;
     if (!d.moved) { this.clearDrag(); return this.click(t); }
+    // Le dernier mouvement peut être regroupé avec le relâchement.
+    d.x = e.clientX - this.ox; d.y = e.clientY - this.oy;
     const v = d.tr.velocity(e.timeStamp), a = this.target(v); this.clearDrag(); t.vx = clamp(v.x, -3500, 3500); t.vy = clamp(v.y, -3500, 3500);
     if (t.slot < 0) { if (a.slot >= 0) this.choose(a.slot); else this.kick(); return; }
     if (a.drop) return this.toss(t, t.vx, t.vy, a.power);
@@ -145,7 +149,8 @@ export class InventoryUI {
   }
   flyOut(t, vx, vy) { t.goneId = `${this.g.inv[t.slot].k}|${this.g.inv[t.slot].r}`; t.goneUntil = performance.now() + 1100; if (this.still) { this.render(); return; } t.out = 0.0001; t.vx = vx; t.vy = vy; t.n.classList.add("out"); setTimeout(() => this.ab && this.render(), 1150); }
   key(e) {
-    if (e.target?.type === "number" || this.replace) return false; // la glissière de ferraille ne se tape pas : les raccourcis y marchent const b = settings.binds, t = this.hover && !this.hover.goneUntil ? this.hover : null;
+    if (e.target?.type === "number" || this.replace) return false; // La glissière conserve ses raccourcis.
+    const b = settings.binds, t = this.hover && !this.hover.goneUntil ? this.hover : null;
     if (e.code === b.drop) { this.toss(t || this.at[this.g.invSel], 0, 900, 0); return true; }
     for (let i = 0; i < 5; i++) if (e.code === b["slot" + (i + 1)]) { if (t && t.slot !== i) this.swap(t.slot, i); else { this.g.selectSlot(i); this.g.invSel = i; this.render(); } return true; }
     return false;

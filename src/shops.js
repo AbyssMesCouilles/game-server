@@ -74,6 +74,8 @@ class Shops {
     if (loin && !loin.length) return this.fin(sid, false, "Aucune livraison pour l'instant.");
     if (A.prix) this.argent(sid, -A.prix, A.nom);
     if (A.cd && !A.braquage) w.cd.set(s.type + A.id, now + A.cd * 1000);
+    // Le thé du karaoké est bu directement à la caisse, sans passer par l’inventaire.
+    if (A.id === "the" && s.type === "karaoke") R.broadcast("sweet", { k: "tea", t: sid });
     if (A.hp) p.hp = Math.min(p.mhp || 100, p.hp + A.hp); if (A.sh) p.sh = Math.min(100, p.sh + A.sh);
     if (A.regen) { const [rate, sec] = A.regen; R.regens.set(sid, { until: now + sec * 1000, left: rate * sec, rate, acc: 0 }); this.dit(sid, "regen", { ms: sec * 1000, n: rate }); }
     if (A.boost) this.dit(sid, "boost", A.boost); if (A.jump) this.dit(sid, "jumpboost", { k: A.jump.k, ms: A.jump.time * 1000 });

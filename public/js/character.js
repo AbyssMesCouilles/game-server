@@ -977,7 +977,7 @@ function neonLines(model) {
 }
 const tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion();
 const footTgt = new THREE.Vector3(); // cible d'un pied (échelle, escalade) : vecteur à part, jamais réutilisé pendant le calcul de la jambe
-const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3(), tmpD = new THREE.Vector3(),
+const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3(), tmpD = new THREE.Vector3(), footTarget = new THREE.Vector3(),
   qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), qC = new THREE.Quaternion(), qD = new THREE.Quaternion(), qI = new THREE.Quaternion(),
   vRight = new THREE.Vector3(), ikHip = new THREE.Vector3(), ikT = new THREE.Vector3(), ikK = new THREE.Vector3(), ikHint = new THREE.Vector3(),
   ragM = new THREE.Matrix4(), rawA = new THREE.Vector3(), rawB = new THREE.Vector3(), rq1 = new THREE.Quaternion(), rq2 = new THREE.Quaternion();
@@ -1053,10 +1053,15 @@ export class Character {
   // évite aussi de retransmettre leur texture quand la pose n'a pas changé.
   cacheLobbyPose() {
     this.isLobbyModel = true;
+    this.cacheRig();
+  }
+
+  cacheRig() {
     const seen = new Set(), root = this.root;
     root.traverse(o => {
       const sk = o.skeleton;
-      if (!sk || seen.has(sk)) return;
+      if (!sk || seen.has(sk) || sk.poseOwner === root) return;
+      sk.poseOwner = root;
       seen.add(sk);
       const update = sk.update;
       sk.update = function () { if (!root.reusePose) update.call(this); };
@@ -1067,7 +1072,7 @@ export class Character {
     const selected=idleId(id);
     this.isLobbyModel=true;
     if(this.lobbyIdle===selected)return;
-    this.lobbyIdle=selected;this.lobbyT=0;this.root.reusePose=false;
+    this.lobbyIdle=selected;this.lobbyT=0;this.handGuard=null;this.root.reusePose=false;
   }
 
   constructor(skin = "default") {
@@ -1133,6 +1138,7 @@ export class Character {
   }
 
   setSkin(id) {
+    this.handGuard = null;
     const s = (castSkin && String(id).startsWith("g:") && castSkin(id)) || SKIN_BY_ID[baseSkinId(id)] || SKIN_BY_ID.default; this.skin = skinStyleOf(id) ? s.id + "~" + skinStyleOf(id) : s.id; const style = skinStyleOf(id);
     this.lobbyBase=s.id;
     this.lobbyVariant=(s.id.charCodeAt(0)+s.id.length)%2;
@@ -1402,8 +1408,11 @@ export class Character {
     this.refreshHeld();
   }
   /** Soin en cours : "bandage", "kit" ou "" (l'animation s'adapte si on est accroupi). */
-  setHealing(kind) {
-    if (kind && !this.healing) this.healT = 0;
+  setHealing(kind, duration = 0) {
+    if (kind !== this.healing) {
+      this.healT = 0; this.sweetBite = 0;
+      this.healStartedAt = kind ? performance.now() : 0; this.healDuration = duration;
+    }
     if (!kind) { this.pour = null; if (this.capMesh) this.capMesh.visible = false; if (this.syringe) this.syringe.visible = false; if (this.vestFromAnim) { this.vestFromAnim = false; setTimeout(() => { if (!this.vestConfirmed) this.setVest(false); }, 600); } }
     this.healing = kind || "";
     if (this.healing && !this.healItems[this.healing]) { const it = makeItem(this.healing); this.root.add(it); this.healItems[this.healing] = it; }
@@ -1506,7 +1515,7 @@ export class Character {
     this.crouchW = ease(this.crouchW, this.state === "crouch" || this.state === "crouchwalk", 12);
     this.proneW = ease(this.proneW || 0, this.state === "prone" || this.state === "pronemove", 7);
     this.slideW = ease(this.slideW, this.state === "slide", 14);
-    this.healW = ease(this.healW, !!this.healing, 10); if (this.healing) this.healT += dt;
+    this.healW = ease(this.healW, !!this.healing, 10); if (this.healing) this.healT = (performance.now() - this.healStartedAt) * .001;
     if (this.state === "climb") this.climbT += dt;
     if (this.punchT >= 0) { this.punchT += dt; if (this.punchT > 0.36) this.punchT = -1; }
     if (this.kickT >= 0) { this.kickT += dt; if (this.kickT > 0.5) this.kickT = -1; }
@@ -1565,7 +1574,15 @@ export class Character {
       }
       this.twist = (this.twist || 0) + ((speed > 0.4 && !back ? Math.max(-1.0, Math.min(1.0, this.moveDir || 0)) : back ? Math.max(-0.6, Math.min(0.6, Math.PI - Math.abs(this.moveDir)) * Math.sign(this.moveDir || 1) * -1) : 0) - (this.twist || 0)) * Math.min(1, dt * 8);
       this.idleT = (this.idleT || 0) + dt;
+      // Le mixeur ne réécrit pas une clé identique à la précédente. Repartir
+      // des rotations du clip avant d'ajouter le regard, même sur un arrêt.
+      const look = this.lookBase;
+      if (look) { this.bones.Neck.quaternion.copy(look.neck); this.bones.Head.quaternion.copy(look.head); }
       this.mixer.update(dt);
+      if (this.guardLook !== undefined && this.bones.Neck && this.bones.Head) {
+        const base = this.lookBase ||= { neck: new THREE.Quaternion(), head: new THREE.Quaternion() };
+        base.neck.copy(this.bones.Neck.quaternion); base.head.copy(this.bones.Head.quaternion);
+      }
       if (this.model?.hands && !this.lod) { poseHand(this.model.hands, "Left", "rest"); poseHand(this.model.hands, "Right", "rest"); } // doigts détendus, puis chaque geste les reprend
     }
 
@@ -1687,7 +1704,7 @@ export class Character {
       worldPos(fresh(knee, up), ikHip); // (cuisse tout juste mise à jour)
       aimWorld(knee, foot, tmpD.subVectors(target, ikHip).normalize(), weight);
     };
-    const footAt = (x, y, z) => this.root.localToWorld(tmpD.set(x, y, z)).clone();
+    const footAt = (x, y, z) => this.root.localToWorld(footTarget.set(x, y, z));
 
     // Marche de côté : bassin et jambes tournés vers le déplacement, buste qui reste face au regard
     if (!this.overlay && b.Hips && b.Spine && Math.abs(this.twist || 0) > 0.02 && !this.ragdoll) {
@@ -1752,6 +1769,11 @@ export class Character {
         }
       }
       if (pose.head && !this.ragdoll) { twistBone(b.Neck, -pose.head[0] * 0.45, pose.head[1] * 0.5, w); twistBone(b.Head, -pose.head[0] * 0.55, pose.head[1] * 0.5, w); } // tête renversée en arrière = valeur positive
+    }
+    // Regard relatif à la pose du garde. Les rotations Euler des os ne sont pas synchronisées.
+    if (this.guardLook && !this.ragdoll) {
+      twistBone(b.Neck, 0, this.guardLook, .4);
+      twistBone(b.Head, 0, this.guardLook, .6);
     }
     if (pose && (this.overlay || pose === this.lobbyPose && pose.hands) && !this.ragdoll && b.RightFoot) {
       if (pose.hands) this.placeHands(pose.hands);
