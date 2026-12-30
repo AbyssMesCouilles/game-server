@@ -6,7 +6,7 @@ test.before(async () => {
   const ctx = new Proxy({}, { get: (o, k) => k in o ? o[k] : (k === "getImageData" || k === "createImageData") ? (a, b, w, h) => ({ data: new Uint8ClampedArray(4 * (w || a) * (h || b)) }) : /Gradient/.test(String(k)) ? () => ({ addColorStop() {} }) : () => ({ width: 1 }), set: (o, k, v) => (o[k] = v, true) });
   globalThis.document ??= { createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => ctx, addEventListener() {} }), createElementNS: () => ({ style: {}, addEventListener() {} }) };
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "corps-")), "m.mjs");
-  await require("esbuild").build({ stdin: { contents: `export * as THREE from "three"; export { guardHands, handHits } from ${js("guard.js")}; export { SKINS, buildModel } from ${js("skins.js")}; export { LOBBY_IDLES, lobbyPose } from ${js("lobbyPose.js")};`, resolveDir: root }, bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, logLevel: "error", define: { __PREVIEWS__: "{}" } });
+  await require("esbuild").build({ stdin: { contents: `export * as THREE from "three"; export { guardHands, handHits } from ${js("guard.js")}; export { SKINS, buildModel } from ${js("skins.js")}; export { LOBBY_IDLES, lobbyPose } from ${js("lobbyPose.js")}; export * as AT from ${js("lobbyAttitudes.js")};`, resolveDir: root }, bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, logLevel: "error", define: { __PREVIEWS__: "{}" } });
   M = await import(pathToFileURL(out).href); T = M.THREE;
 });
 /** Squelette au repos, comme dans le jeu, face à +Z. */
@@ -46,4 +46,10 @@ test("une main bien placée ne bouge pas, une main qui balaie le corps ne saute 
 });
 test("les poses du salon restent des nombres finis et changent sans saut", () => {
   for (const { id } of M.LOBBY_IDLES) { const ch = { lobbyIdle: id }; let q = null; for (let i = 0; i < 600; i++) { const p = M.lobbyPose(ch, 1 / 60), a = [...p.arms.L, ...p.arms.R].flatMap(v => [v.x, v.y, v.z]).concat(p.spine, p.head); for (const x of a) assert.ok(Number.isFinite(x), id); if (q) a.forEach((x, j) => assert.ok(Math.abs(x - q[j]) < .12, `${id} image ${i}`)); q = a; } }
+});
+test("salon : chaque tenue a son attitude à elle, et les images clés sont complètes", () => {
+  const ids = [...new Set(M.SKINS.map(s => s.id))], own = new Set(M.AT.ATTITUDES ? Object.keys(M.AT.SKIN_ATTITUDES) : []), seen = new Map();
+  assert.ok(Object.keys(M.AT.ATTITUDES).filter(k => !k.startsWith("s1_")).length >= 36);
+  for (const id of own) { assert.ok(ids.includes(id), "tenue inconnue : " + id); const [name, touch] = M.AT.SKIN_ATTITUDES[id], key = name + JSON.stringify(touch || {}); assert.ok(M.AT.ATTITUDES[name], id); assert.ok(!seen.has(key), `${id} et ${seen.get(key)} ont la même attitude`); seen.set(key, id); }
+  for (const id of ids) for (const s of [id, "tenue_inconnue"]) { const ch = { lobbyBase: s }; for (let i = 0; i < 300; i++) { const p = M.lobbyPose(ch, 1 / 30); for (const x of [...p.spine, ...p.head, ...p.feet.L, ...p.feet.R, p.lift, p.yaw, p.hip, p.roll, p.dx]) assert.ok(Number.isFinite(x), s); } }
 });

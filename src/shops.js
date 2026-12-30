@@ -5,18 +5,50 @@ const SH = require("../shared/shops"), S = require("../shared/stats");
 const ARMES = ["pistol", "revolver", "smg", "shotgun", "ar", "ak", "dmr", "sniper"].filter(k => { try { return !!S.def(k)?.mag; } catch { return false; } });
 const hasard = (a, b) => Math.round(a + Math.random() * (b - a));
 
-/** Habitants : seuls les plus proches des joueurs existent, les autres attendent (peu de réseau, peu de dessin). */
+/** Habitants : n'existent que ceux qu'un joueur voit ou va voir dans la demi-seconde (vitres et portes traversées), puis les plus proches.
+ *  Chaque case de 4 m retient une fois pour toutes, pour toutes les salles, qui s'y voit : plus aucun calcul ensuite.
+ *  Quatre arrivées au plus par quart de seconde : jamais de foule qui surgit d'un coup, ni d'image longue. */
+const CASE = 4, VUE = 60, PRES = 34, COINS = [[0.1, 0.1], [0.9, 0.9], [0.1, 0.9], [0.9, 0.1]], vues = new WeakMap();
 class Habitants {
-  constructor(room, defs, max = 18) { this.room = room; this.max = max; this.next = 0; this.l = defs.map(def => ({ def, id: null, retour: 0, d: 1e9 })); }
+  constructor(room, defs, max = 40) {
+    this.room = room; this.max = max; this.next = 0; this.debut = true; this.l = defs.map((def, i) => ({ def, i, id: null, retour: 0, d: 1e9 }));
+    this.avant = new Map(); this.cases = vues.get(defs) || new Map(); vues.set(defs, this.cases);
+  }
+  /** Rien d'opaque entre l'œil (x, y, z) et le visage de l'habitant. */
+  voit(x, y, z, at) {
+    const d = [at[0] - x, at[2] + 1.35 - y, at[1] - z], L = Math.hypot(d[0], d[1], d[2]), o = [x, y, z]; if (L < 1.5) return true;
+    d[0] /= L; d[1] /= L; d[2] /= L;
+    for (const b of this.room.M.boxes.alongRay(o, d, L)) {
+      if (b.pass || b.clair || b.door) continue; let t0 = 0, t1 = L - 0.5;
+      for (let i = 0; i < 3 && t0 <= t1; i++) {
+        if (Math.abs(d[i]) < 1e-9) { if (o[i] < b.min[i] || o[i] > b.max[i]) t1 = -1; continue; }
+        const p = (b.min[i] - o[i]) / d[i], q = (b.max[i] - o[i]) / d[i]; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q));
+      }
+      if (t0 <= t1) return false;
+    }
+    return true;
+  }
+  /** Numéros des habitants visibles depuis la case de ce point. */
+  vue(x, y, z) {
+    const a = Math.floor(x / CASE), c = Math.floor(z / CASE), k = a + "," + Math.floor(y / 1.5) + "," + c; let s = this.cases.get(k); if (s) return s;
+    s = new Set(); for (const h of this.l) { const at = h.def.at; if (Math.hypot(at[0] - (a + 0.5) * CASE, at[1] - (c + 0.5) * CASE) < VUE && COINS.some(p => this.voit((a + p[0]) * CASE, y, (c + p[1]) * CASE, at))) s.add(h.i); }
+    this.cases.set(k, s); return s;
+  }
   step(now) {
-    if (now < this.next) return; this.next = now + 500; const R = this.room, J = [];
-    R.state.players.forEach(p => { if (!p.spec) J.push(p); });
-    for (const h of this.l) { h.d = 1e9; for (const p of J) h.d = Math.min(h.d, Math.hypot(p.x - h.def.at[0], p.z - h.def.at[1]) + Math.abs(p.y - h.def.at[2]) * 2.5); }
-    this.l.sort((a, b) => a.d - b.d); let n = 0;
+    if (now < this.next) return; this.next = now + 250; const R = this.room, J = [], vus = new Set();
+    R.state.players.forEach((p, sid) => {
+      if (p.spec) return; J.push(p); const o = this.avant.get(sid), y = p.y + 1.62; let dx = o ? (p.x - o[0]) * 2.4 : 0, dz = o ? (p.z - o[1]) * 2.4 : 0; const L = Math.hypot(dx, dz); if (L > 7) { dx *= 7 / L; dz *= 7 / L; }
+      this.avant.set(sid, [p.x, p.z]); for (const i of this.vue(p.x, y, p.z)) vus.add(i); for (const i of this.vue(p.x + dx, y, p.z + dz)) vus.add(i);
+    });
+    for (const h of this.l) {
+      h.d = 1e9; for (const p of J) h.d = Math.min(h.d, Math.hypot(p.x - h.def.at[0], p.z - h.def.at[1]) + Math.abs(p.y - h.def.at[2]) * 2.5);
+      h.k = (vus.has(h.i) ? h.d / VUE * 0.45 : h.d / PRES) * (h.id ? 0.78 : 1);
+    }
+    this.l.sort((a, b) => a.k - b.k); let n = 0, neufs = this.debut && J.length ? 99 : 4; if (J.length) this.debut = false; const max = this.max + 8 * Math.max(0, J.length - 1);
     for (const h of this.l) {
       const o = h.id && R.npcs.get(h.id); if (h.id && (!o || o.s.dead)) { h.id = null; h.retour = now + 40000; continue; }
-      const veut = h.d < (h.id ? 40 : 32) && n < this.max; if (veut) n++;
-      if (veut && !h.id && now >= h.retour) { R.spawnActor(h.def); h.id = "a" + R.npcSeq; }
+      const veut = h.k < (h.id ? 0.92 : 1) && n < max; if (veut) n++;
+      if (veut && !h.id && now >= h.retour && neufs-- > 0) { R.spawnActor(h.def); h.id = "a" + R.npcSeq; }
       else if (!veut && h.id && now >= o.panic) { R.npcs.delete(h.id); R.state.npcs.delete(h.id); h.id = null; }
     }
   }

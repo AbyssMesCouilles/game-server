@@ -33,14 +33,14 @@ test("les saisons s'enchaînent sans trou, au jour près à Paris", t => {
 test("chaque récompense du passe et chaque objet de boutique existe vraiment", async () => {
   const src = f => readFileSync(join(__dirname, "../public/js", f), "utf8");
   const poses = [...src("lobbyPose.js").matchAll(/\{id:"(\w+)",name:"([^"]+)"/g)].map(m => m[1]);
-  const char = src("character.js"), faces = src("faces.js"), items = src("items.js"), load = src("loadscreens.js"), skins = src("skins.js") + src("candySky.js") + src("sugarAtelierTenues.js");
+  const char = src("character.js"), faces = src("faces.js"), items = src("items.js"), load = src("loadscreens.js"), skins = src("skins.js") + src("candySky.js") + src("sugarAtelierTenues.js") + src("sugarCouture.js") + src("sugarDefile.js") + src("sugarParade.js");
   const P = require("../shared/profile.json"), W = require("../shared/weapons.json");
   const has = {
     skin: id => skins.includes(`"${id}"`), bag: id => require("../shared/backpacks.json").some(b => b.id === id),
     coat: id => require("../shared/coats.json").some(c => c.id === id) && new RegExp(`\\b${id}: \\[|case "${id}"`).test(items),
     banner: id => P.banners.some(b => b.id === id && (b.css || b.img)), tag: id => P.tags.some(b => b.id === id),
     loading: id => require("../shared/loadings.json").some(l => l.id === id) && new RegExp(`\\b${id}: \\{`).test(load),
-    emote: id => prog.PROG.emotes.some(e => e.id === id && (e.pass || e.shop || !e.quest)) && (e => e.includes(`{ id: "${id}"`) && e.includes(`  ${id}(t, V, w) {`) && e.includes(id + ":") || char.includes(`{ id: "${id}"`) && char.includes(`case "${id}"`) && faces.includes(id + ":"))(src("sugarAtelierEmotes.js")),
+    emote: id => prog.PROG.emotes.some(e => e.id === id && (e.pass || e.shop || !e.quest)) && ([src("sugarAtelierEmotes.js"), src("sugarSpectacle.js")].some(e => e.includes(`{ id: "${id}"`) && e.includes(`  ${id}(t, V, w`) && e.includes(id + ":")) || char.includes(`{ id: "${id}"`) && char.includes(`case "${id}"`) && faces.includes(id + ":")),
     killfx: id => require("../shared/cosmetics").BY_KFX.has(id), trail: id => require("../shared/cosmetics").BY_TRAIL.has(id),
     pose: id => poses.includes(id) && src("lobbyPose.js").includes(`case "${id}"`), mod: id => !!W.mods[id], style: id => ["holo", "glitch"].includes(id), coins: () => true, emotepick: () => true,
   };

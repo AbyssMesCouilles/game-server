@@ -1,29 +1,98 @@
 {
-  "version": "S1.5.1",
-  "title": "Saison 1 · Braquage et confort",
-  "date": "29 décembre 2026",
+  "version": "S1.6",
+  "title": "Saison 1 · Le défilé de minuit",
+  "date": "30 décembre 2026",
   "sections": [
     {
-      "title": "Braquage et fluidité",
-      "icon": "⚡",
-      "intro": "Les gardes continuent leurs rondes même quand tu ne les vois pas.",
+      "title": "Douze nouvelles emotes",
+      "icon": "💔",
+      "intro": "Les quatre premières sont offertes à tout le monde. Ajoute-les à ta roue depuis le casier.",
       "items": [
-        "Les murs et les étages opaques évitent des calculs sur les gardes entièrement cachés. Les ouvertures et les vitres restent prises en compte.",
-        "Le regard des gardes ne tourne plus en boucle. Les personnages immobiles réutilisent leur pose entre deux animations."
+        "Heartbreaker : signes de main, tête qui bouge, mains sur les genoux.",
+        "Gambling!!! : deux 7 tombent, le troisième rouleau ne s’arrête jamais. Ton personnage non plus.",
+        "MOSH : tee-shirt à la main, lumières de partout et bouteilles qui volent.",
+        "SS : course sur place, pieds qui glissent, aucune hésitation.",
+        "Huit emotes de saison en boutique et dans les quêtes, dont deux à faire à deux : Jeu de mains et Tir au réglisse."
       ]
     },
     {
-      "title": "Inventaire, salon et soins",
-      "icon": "🎒",
-      "intro": "Le tri donne la priorité à la case sous la souris.",
+      "title": "Vingt-quatre tenues et des poses partout",
+      "icon": "👗",
+      "intro": "De la haute couture, du velours, des plumes et une comtesse en réglisse.",
       "items": [
-        "Tab ou Échap ferme l’inventaire. Au salon, clique en dehors du menu de droite pour le refermer.",
-        "Les poses du salon sont plus stables, notamment les bras croisés et le grand étirement.",
-        "Les soins proches s’entendent dès le début. Les bouchées et les gorgées restent synchronisées même hors champ."
+        "Trois collections : Maison Nimbus, Défilé des nuages et Grande parade.",
+        "Chaque tenue a maintenant sa propre attitude au salon : assise, appuyée, avec un livre, une ombrelle ou un téléphone.",
+        "Douze nouvelles poses à débloquer dans la boutique et les quêtes."
+      ]
+    },
+    {
+      "title": "Le passe refait",
+      "icon": "🎟️",
+      "intro": "Ton personnage en grand, les récompenses en bas, tout le reste à portée de clic.",
+      "items": [
+        "Ruban des 120 paliers : molette, glisser, flèches, ou un clic sur la barre pour sauter directement au bon endroit.",
+        "Filtres par type, bouton « Mon palier », prochain gros lot et essai des tenues sur place.",
+        "Les quêtes qui rapportent de l’XP sont listées à gauche : un clic t’y emmène."
+      ]
+    },
+    {
+      "title": "Launcher 0.5 et son mode nuit",
+      "icon": "🌙",
+      "intro": "Une lune en sucre, un lac de sirop, et tout le launcher se rhabille.",
+      "items": [
+        "Couverture de nuit, icônes redessinées et une image de nuit pour chaque mode de jeu. La bascule est en haut à droite.",
+        "Il utilise environ six fois moins le processeur, et presque rien quand il est derrière une autre fenêtre."
+      ]
+    },
+    {
+      "title": "Plus rapide et plus léger",
+      "icon": "⚡",
+      "intro": "",
+      "items": [
+        "Le jeu installé prend plus de deux fois moins de place.",
+        "L’écran d’accueil ne fait plus travailler le processeur et la carte graphique pour rien.",
+        "Phase de plan du Braquage bien plus fluide.",
+        "Les habitants cachés derrière un mur ne sont plus dessinés."
+      ]
+    },
+    {
+      "title": "Corrections",
+      "icon": "🔧",
+      "intro": "",
+      "items": [
+        "Les habitants des villes sont là avant que tu arrives : ils n’apparaissent plus sous tes yeux au bout de la rue.",
+        "À la fin d’une emote, le personnage revient en douceur à sa position au lieu de sauter.",
+        "Serveur maison : une panne de Cloudflare ne le bloque plus, il revient tout seul."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.5.1",
+      "title": "Saison 1 · Braquage et confort",
+      "date": "29 décembre 2026",
+      "sections": [
+        {
+          "title": "Braquage et fluidité",
+          "icon": "⚡",
+          "intro": "Les gardes continuent leurs rondes même quand tu ne les vois pas.",
+          "items": [
+            "Les murs et les étages opaques évitent des calculs sur les gardes entièrement cachés. Les ouvertures et les vitres restent prises en compte.",
+            "Le regard des gardes ne tourne plus en boucle. Les personnages immobiles réutilisent leur pose entre deux animations."
+          ]
+        },
+        {
+          "title": "Inventaire, salon et soins",
+          "icon": "🎒",
+          "intro": "Le tri donne la priorité à la case sous la souris.",
+          "items": [
+            "Tab ou Échap ferme l’inventaire. Au salon, clique en dehors du menu de droite pour le refermer.",
+            "Les poses du salon sont plus stables, notamment les bras croisés et le grand étirement.",
+            "Les soins proches s’entendent dès le début. Les bouchées et les gorgées restent synchronisées même hors champ."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.5",
       "title": "Saison 1 · Vingt-deux coups",

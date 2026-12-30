@@ -38,6 +38,11 @@ module.exports=async function buildPC(define){
     if(/^[a-zA-Z0-9_-]+-[A-Z0-9]{8}\.js$/.test(file) && !groups["public/build/pc/"+file])
       fs.unlinkSync(path.join(dest,file));
   }
+  // cartes compressées pour le paquet PC : 27 Mo -> 3,5 Mo
+  const cartes=path.join(root,"public/data/maps"),gz=path.join(dest,"cartes"),zlib=require("node:zlib");
+  fs.rmSync(gz,{recursive:true,force:true});fs.mkdirSync(gz,{recursive:true});
+  for(const f of fs.readdirSync(cartes))if(f.endsWith(".json"))
+    fs.writeFileSync(path.join(gz,f+".gz"),zlib.gzipSync(JSON.stringify(JSON.parse(fs.readFileSync(path.join(cartes,f)))),{level:9}));
   for(const files of Object.values(packs))files.sort();
   fs.writeFileSync(path.join(dest,"layout.json"),JSON.stringify(packs));
 };

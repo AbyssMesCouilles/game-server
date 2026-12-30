@@ -259,8 +259,8 @@ Object.assign(TENUES, {
   // Patineuse d'arcade : crête turquoise, veste trop grande, patins à roulettes.
   s1_fizz: { morph: "ado", nails: "#c8f135", make(A, c, M) {
     const { coat, pants, trim, skin, shoe } = c, oy = M.head.oy, teal = "#18c4bd", violet = "#5a3fc0", SP = ["#ff4f8b", "#c8f135", "#18c4bd", "#ffffff"];
-    legs(A, [[-.1, .01, pants], [.3, .018], [.42, .02], [.42, 0, skin], [1.14, 0], [1.14, .009, "#ffffff"], [1.2, .008], [1.2, .008, trim], [1.25, .007], [1.25, .007, "#ffffff"], [1.3, .007], [1.3, .007, "#ff4f8b"], [1.35, .007], [1.35, .007, "#ffffff"], [1.5, .008], [1.5, .018, shoe], [2.02, .015]], { fold: .002 });
-    A.wrap(A.torso, [[.868, .008, pants], [1.05, .012], [1.05, 0, skin], [1.13, 0], [1.13, .034, coat], [1.17, .04], [1.3, .036], [1.42, .022], [1.47, .013], [1.47, 0, skin], [1.62, 0]], { cap0: true, fold: .004 }); arms(A, [[-.2, .018, coat], [.1, .034], [.55, .034], [.55, .034, violet], [.72, .034], [.72, .034, coat], [1.4, .032], [1.68, .03], [1.72, .014, violet], [1.86, .014], [1.86, 0, skin], [2, 0]], { fold: .005 });
+    legs(A, [[-.1, .01, pants], [.3, .018], [.42, .02], [.42, .004, "#2c2360"], [1.14, .004], [1.14, .009, "#ffffff"], [1.2, .008], [1.2, .008, trim], [1.25, .007], [1.25, .007, "#ffffff"], [1.3, .007], [1.3, .007, "#ff4f8b"], [1.35, .007], [1.35, .007, "#ffffff"], [1.5, .008], [1.5, .018, shoe], [2.02, .015]], { fold: .002 });
+    A.wrap(A.torso, [[.868, .008, pants], [1.05, .012], [1.05, .008, "#ffffff"], [1.13, .008], [1.13, .034, coat], [1.17, .04], [1.3, .036], [1.42, .022], [1.47, .013], [1.47, 0, skin], [1.62, 0]], { cap0: true, fold: .004 }); arms(A, [[-.2, .018, coat], [.1, .034], [.55, .034], [.55, .034, violet], [.72, .034], [.72, .034, coat], [1.4, .032], [1.68, .03], [1.72, .014, violet], [1.86, .014], [1.86, 0, skin], [2, 0]], { fold: .005 });
     A.band(A.torso, 1.143, violet, { w: .042, h: .01, out: .034 }); pt(A, 1.32, 0, .085, .26, "#ffffff", { out: .024, th: .012, e: .3, n: 32 }); A.place(A.torso, 1.34, 0, .052, starGeo(.03, 4, .38, .3), "#ff4f8b", { mat: "shiny" });
     both((s, i) => { A.strap(A.torso, [[1.45, d(15 * i)], [1.36, d(17 * i)], [1.25, d(17 * i)], [1.16, d(18 * i)]], .016, trim, { out: .038, th: .006 }); A.band(A.arm[s], .55, "#ffffff", { w: .012, h: .005, out: .034 }); A.band(A.arm[s], .72, "#ffffff", { w: .012, h: .005, out: .034 }); pt(A, 1.21, d(52 * i), .075, .065, violet, { out: .04, th: .009, e: .3 }); A.band(A.leg[s], .43, "#ffffff", { w: .014, h: .005, out: .02 });
       A.patch(A.leg[s], .985, 0, .098, .125, violet, { out: .004, th: .022, e: .55, n: 32, rim: trim }); A.patch(A.leg[s], .985, 0, .06, .074, trim, { out: .026, th: .01, e: .55, n: 26 }); for (const u of [.91, 1.06]) A.band(A.leg[s], u, INK, { w: .013, h: .004, out: .002 }); A.band(A.arm[s], 1.8, SP[i > 0 ? 0 : 1], { w: .012, h: .006, out: .015 });
@@ -352,6 +352,9 @@ Object.assign(TENUES, {
     A.shoes({ c: shoe, sole: choco, trim: "#ff86b0", toe: "#ff86b0", laces: mint, size: 1.04, high: .034, wide: 1.06 });
   } },
 });
+
+// Outils partagés avec la collection couture (sugarCouture.js).
+export { d, both, legs, arms, body, ball, ring, lat, H, hl, star, belt, sheet, pt, fiche, O };
 
 // ---------- Fiches du casier ----------
 const C = { medium: "#46b6ff", hard: "#a26bff", epic: "#ffa040", super: "#ffe600" };

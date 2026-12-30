@@ -144,6 +144,8 @@ function mate(me, reach) { let best = null, d = reach; for (const o of together)
 /** Le nouveau venu se cale sur la mesure de celui qui dansait déjà. */
 const join = (me, reach, period) => { const o = mate(me, reach); if (o && me.c.overlay && o.c.overlay) me.c.overlay.t = o.c.overlay.t % period; };
 
+/** Petite trousse commune, reprise par demandeEmotes.js. */
+export const atelierKit = { add, lathe, free, inst, put, palm, ease, seg, hump, lerp, fract, pop, seed, mix3, rest };
 export const atelierEffects = {
   s1_the(c) {
     const g = new THREE.Group(); c.root.add(g); const steel = std(0xffd6e8, { metalness: .75, roughness: .22 }), gold = std(0xffcf6a, { metalness: .8, roughness: .25 });
@@ -262,3 +264,5 @@ export const atelierMusic = {
     for (let i = 0; i < 12; i++) K.pluck(9.6 + i * .11, 60 + [0, 4, 7, 12, 16, 19, 24, 19, 24, 28, 31, 36][i], .2, .7, "triangle"); K.chord(9.7, [48, 60, 64, 67, 72, 76], 1.35, 1.3, 3000); K.snare(11.15, .7); K.kick(11.15, 1); K.chord(11.15, [48, 60, 64, 67, 72], .25, 1.5, 3500);
   },
 };
+// Petits outils partagés avec la troisième vague (sugarSpectacle.js).
+export { ease, seg, hump, lerp, fract, pop, seed, mix3, std, add, lathe, free, inst, put, card, palm, cloud, cloudMat, burst, together, mate, join };

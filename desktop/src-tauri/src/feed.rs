@@ -90,9 +90,15 @@ pub fn cached() -> Option<Value> {
     list.iter().all(|i| has(&dir, i)).then_some(feed)
 }
 /// Icône de la saison en cache (copie au nom unique : Windows relit une icône quand son chemin change).
-pub fn icon() -> Option<PathBuf> {
+/// Les raccourcis gardent celle de jour ; la fenêtre et l'horloge suivent l'ambiance.
+pub fn icon(night: bool) -> Option<PathBuf> {
     let feed = cached()?;
-    let i = &feed["season"]["icon"];
+    let lamp = &feed["season"]["night"]["icon"];
+    let i = if night && lamp.is_object() {
+        lamp
+    } else {
+        &feed["season"]["icon"]
+    };
     let name = image_name(i["url"].as_str()?, i["sha"].as_str()?, i["size"].as_u64()?)?;
     let dir = dirs::get().own.join("icones");
     let to = dir.join(format!("saison-{}-{}.ico", feed["season"]["id"], &name[..8]));
@@ -101,6 +107,23 @@ pub fn icon() -> Option<PathBuf> {
         fs::copy(folder().join(&name), &to).ok()?;
     }
     Some(to)
+}
+
+/// Couleur peinte avant la première image : le ciel de la saison, pour ne jamais ouvrir sur un éclair noir.
+pub fn sky(night: bool) -> (u8, u8, u8) {
+    let feed = fs::read(file()).ok().and_then(|b| parse(&b));
+    let season = feed.as_ref().map(|f| &f["season"]);
+    let color = season.and_then(|s| {
+        s["night"]["theme"]["sky"]
+            .as_str()
+            .filter(|_| night)
+            .or(s["theme"]["sky"].as_str())
+    });
+    color
+        .and_then(|c| u32::from_str_radix(c.strip_prefix('#')?, 16).ok())
+        .map_or(if night { (26, 17, 72) } else { (116, 203, 232) }, |c| {
+            ((c >> 16) as u8, (c >> 8) as u8, c as u8)
+        })
 }
 
 static REFRESH: Mutex<()> = Mutex::new(());

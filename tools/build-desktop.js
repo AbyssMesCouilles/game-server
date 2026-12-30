@@ -11,10 +11,14 @@ fs.writeFileSync(path.join(OUT, "index.html"), fs.readFileSync(path.join(ROOT, "
 const feed = require("../src/launcher-feed").build(), ART = path.join(OUT, "saison");
 fs.mkdirSync(ART, { recursive: true });
 const keep = a => { if (!a) return null; const name = a.sha.slice(0, 16) + path.extname(a.url); fs.copyFileSync(path.join(ROOT, "public", a.url), path.join(ART, name)); return { local: "saison/" + name }; };
-const art = feed.season.art;
-fs.writeFileSync(path.join(ART, "flux.json"), JSON.stringify({ ...feed, notice: "", slides: [], notes: feed.notes.slice(0, 1), modes: feed.modes.map(m => ({ ...m, image: null })),
-  season: { ...feed.season, icon: keep(feed.season.icon), art: { ...art, poster: keep(art.poster), layers: art.layers.map(l => ({ ...l, image: keep(l.image) })) } } }));
-for(const file of ["launcher.js","launcher.css","game.html"])fs.copyFileSync(path.join(ROOT,"desktop","launcher",file),path.join(OUT,file));
+// Seulement les affiches et une petite icône : les calques et les vignettes arrivent avec la première connexion, puis restent en cache.
+const petite = a => { if (!a) return null; const b = fs.readFileSync(path.join(ROOT, "public", a.url));
+  const t = Array.from({ length: b.readUInt16LE(4) }, (_, i) => ({ w: b[6 + i * 16] || 256, n: b.readUInt32LE(14 + i * 16), o: b.readUInt32LE(18 + i * 16) })).filter(e => b.readUInt32BE(e.o) === 0x89504e47 && e.w >= 48).sort((x, y) => x.w - y.w)[0];
+  if (!t) return keep(a); const name = a.sha.slice(0, 16) + ".png"; fs.writeFileSync(path.join(ART, name), b.subarray(t.o, t.o + t.n)); return { local: "saison/" + name }; };
+const habit = s => s && { ...s, icon: petite(s.icon), art: { ...s.art, poster: keep(s.art.poster), layers: [] } };
+fs.writeFileSync(path.join(ART, "flux.json"), JSON.stringify({ ...feed, notice: "", slides: [], notes: feed.notes.slice(0, 1), modes: feed.modes.map(m => ({ ...m, image: null, night: null })),
+  season: { ...habit(feed.season), night: habit(feed.season.night) } }));
+for(const file of ["launcher.js","launcher.css","nuit.js","nuit.css","game.html"])fs.copyFileSync(path.join(ROOT,"desktop","launcher",file),path.join(OUT,file));
 fs.copyFileSync(path.join(ROOT,"desktop","src-tauri","icons","128x128.png"),path.join(OUT,"icon.png"));
 console.log("desktop/dist prêt");
 

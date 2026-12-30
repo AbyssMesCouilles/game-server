@@ -16,6 +16,8 @@ pub struct Prefs {
     pub limit: u32,
     /// Animations : « auto » (réglage de Windows), « full », « reduced ».
     pub motion: String,
+    /// Ambiance : « auto » (mode sombre de Windows), « jour », « nuit ».
+    pub theme: String,
     /// Dernière version dont les notes ont été ouvertes.
     pub seen: String,
     /// Empreinte de la dernière mise à jour du launcher essayée toute seule (jamais deux fois la même).
@@ -37,6 +39,7 @@ impl Default for Prefs {
             auto_update: true,
             limit: 0,
             motion: "auto".into(),
+            theme: "auto".into(),
             seen: String::new(),
             tried: String::new(),
             width: 1280.0,
@@ -57,6 +60,9 @@ impl Prefs {
         }
         if !["auto", "full", "reduced"].contains(&self.motion.as_str()) {
             self.motion = d.motion;
+        }
+        if !["auto", "jour", "nuit"].contains(&self.theme.as_str()) {
+            self.theme = d.theme;
         }
         self.limit = self.limit.min(1_000_000);
         if !(960.0..=8000.0).contains(&self.width) {
@@ -83,6 +89,14 @@ pub fn get() -> Prefs {
             .tidy()
     })
     .clone()
+}
+/// Ambiance à montrer maintenant : le choix du joueur, sinon le mode des applications de Windows.
+pub fn night() -> bool {
+    match get().theme.as_str() {
+        "nuit" => true,
+        "jour" => false,
+        _ => crate::shell::windows_dark(),
+    }
 }
 /// Change quelques réglages : les clés inconnues ou du mauvais type sont ignorées.
 pub fn patch(change: &Value) -> Prefs {

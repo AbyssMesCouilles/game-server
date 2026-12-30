@@ -198,8 +198,8 @@ function selfRtt(wss) {
 }
 /** Attend que l'adresse du tunnel existe dans le DNS public (vérifié par DNS-over-HTTPS) : si ce PC la demandait trop tôt,
  *  Windows garderait « introuvable » en cache plusieurs minutes, et ton propre jeu n'arriverait pas à s'y connecter. */
-async function waitDns(host) {
-  for (let i = 0; i < 45; i++) {
+async function waitDns(host, secondes = 90) {
+  for (const fin = Date.now() + secondes * 1000; Date.now() < fin && !stopping;) {
     try {
       const j = await (await fetch(`https://cloudflare-dns.com/dns-query?name=${host}&type=A`, { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(4000) })).json();
       if (j.Status === 0 && (j.Answer || []).some(a => a.type === 1)) return true;
@@ -223,7 +223,9 @@ async function openBestTunnel(exe) {
       warn(e.message); if (best) return best; await sleep(8000); continue;
     }
     refus = 0; t.edge = await edgeOf(metrics(i));
-    if (!(await waitDns(new URL(t.url).hostname))) { warn("Adresse du tunnel introuvable dans le DNS."); t.proc.kill(); continue; }
+    // Panne vue le 29/12 pendant neuf heures : le tunnel s'ouvre, mais Cloudflare ne crée jamais son adresse. On garde ce tunnel huit
+    // minutes au lieu d'en redemander un autre sans arrêt (trop de demandes, et Cloudflare finit par tout refuser).
+    if (!(await waitDns(new URL(t.url).hostname, best ? 60 : 480))) { t.proc.kill(); if (best) return best; throw Object.assign(new Error("Cloudflare n'a pas créé l'adresse du tunnel."), { panne: true }); }
     await waitHealth(t.url, 20, 1500);
     t.rtt = await selfRtt(t.url.replace(/^https/, "wss"));
     log(`   entrée Cloudflare : ${t.edge || "?"} · ${t.rtt != null ? `${t.rtt} ms aller-retour` : "latence non mesurée"}`);
@@ -236,8 +238,8 @@ let tunnelInfo = "";
 /** Tunnel ouvert et surveillé : s'il se ferme, il est rouvert (nouvelle adresse, annoncée tout de suite). */
 async function useTunnel(exe) {
   for (;;) {
-    let bloque = false;
-    const best = await openBestTunnel(exe).catch(e => { bloque = trop(e); if (!bloque) warn(e.message); return null; });
+    let bloque = false, panne = false;
+    const best = await openBestTunnel(exe).catch(e => { bloque = trop(e); panne = !!e?.panne; if (!bloque && !panne) warn(e.message); return null; });
     if (best) {
       const me = tunnelProc = best.proc; wsUrl = best.url.replace(/^https/, "wss");
       tunnelInfo = [best.edge && `entrée ${best.edge}`, best.rtt != null && `${best.rtt} ms`].filter(Boolean).join(" · ");
@@ -250,7 +252,7 @@ async function useTunnel(exe) {
     }
     if (!DAEMON) fail("Impossible d'ouvrir le tunnel Cloudflare. Réessaie dans quelques minutes.");
     const min = bloque ? ATTENTES[Math.min(refus, ATTENTES.length) - 1] || 6 : 2, reprise = Date.now() + min * 60e3;
-    warn(bloque ? `Cloudflare limite les nouvelles adresses en ce moment : nouvel essai à ${new Date(reprise).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}. Ton serveur reviendra tout seul.` : `Tunnel impossible pour l'instant (connexion internet ?) : nouvel essai dans ${min} minutes.`);
+    warn(bloque ? `Cloudflare limite les nouvelles adresses en ce moment : nouvel essai à ${new Date(reprise).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}. Ton serveur reviendra tout seul.` : panne ? `Panne chez Cloudflare : ils ouvrent le tunnel sans créer son adresse. Nouvel essai à ${new Date(reprise).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}. Ton serveur reviendra tout seul.` : `Tunnel impossible pour l'instant (connexion internet ?) : nouvel essai dans ${min} minutes.`);
     writeStatus({ state: "starting", retry: reprise, limited: bloque });
     while (Date.now() < reprise && !stopping) await sleep(5000);
     await checkUpdate(); // une correction du lanceur doit arriver même sans tunnel

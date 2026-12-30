@@ -7,6 +7,8 @@ import { col, finishIndex, paletteMap, PALETTE, shade } from "./heistBody.js";
 const map = paletteMap(), TAU = Math.PI * 2;
 /** Matière commune à tous les objets. */
 export const PROP_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, roughnessMap: map, metalnessMap: map }); PROP_MAT.userData.keep = PROP_MAT.userData.shared = true;
+// même matière pour les objets seuls (hors lots) : sans elle, three.js recalcule son programme à chaque passage de l'un à l'autre
+export const PROP_SEUL = PROP_MAT.clone(); PROP_SEUL.userData.keep = PROP_SEUL.userData.shared = true;
 
 class Kit {
   constructor() { this.p = []; this.n = []; this.c = []; this.u = []; }

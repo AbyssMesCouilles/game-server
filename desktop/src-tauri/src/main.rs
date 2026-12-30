@@ -216,13 +216,14 @@ pub fn open_window(app: &tauri::AppHandle, play: bool) {
 }
 fn build_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     let p = prefs::get();
+    let (r, g, b) = feed::sky(prefs::night());
     let args = format!(
         "--disable-features=msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required{}",
         test_args("LAUNCHER")
     );
     let mut win = WebviewWindowBuilder::new(app, "launcher", WebviewUrl::App("index.html".into()))
         .title("PROTOTYPE Launcher")
-        .background_color(tauri::window::Color(7, 9, 12, 255))
+        .background_color(tauri::window::Color(r, g, b, 255))
         .decorations(false)
         .shadow(true)
         .inner_size(p.width, p.height)

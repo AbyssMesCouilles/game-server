@@ -1,6 +1,22 @@
 {
  "emotes": [
   {
+   "id": "heartbreaker",
+   "name": "Heartbreaker"
+  },
+  {
+   "id": "gambling",
+   "name": "Gambling!!!"
+  },
+  {
+   "id": "mosh",
+   "name": "MOSH"
+  },
+  {
+   "id": "ss",
+   "name": "SS"
+  },
+  {
    "id": "wave",
    "name": "Coucou"
   },
@@ -302,7 +318,15 @@
   {"id":"s1_claquettes","name":"Claquettes en sucre","quest":true,"season":1,"wave":1},
   {"id":"s1_ronde","name":"La grande ronde","quest":true,"season":1,"wave":1},
   {"id":"s1_bulle","name":"Bulle de gomme","quest":true,"season":1,"wave":1},
-  {"id":"s1_cerfvolant","name":"Cerf-volant","quest":true,"season":1,"wave":1}
+  {"id":"s1_cerfvolant","name":"Cerf-volant","quest":true,"season":1,"wave":1},
+  {"id":"s1_coulis","name":"Coule le sirop","quest":true,"season":1,"wave":2},
+  {"id":"s1_piste","name":"Piste dégagée","quest":true,"shop":true,"season":1,"wave":2},
+  {"id":"s1_patin","name":"Sucre glace","quest":true,"season":1,"wave":2},
+  {"id":"s1_tapemain","name":"Jeu de mains","quest":true,"shop":true,"season":1,"wave":2},
+  {"id":"s1_corde","name":"Tir au réglisse","quest":true,"season":1,"wave":2},
+  {"id":"s1_pinata","name":"Coup de piñata","quest":true,"season":1,"wave":2},
+  {"id":"s1_fuseesoda","name":"Fusée à soda","quest":true,"shop":true,"season":1,"wave":2},
+  {"id":"s1_gateau","name":"Pièce montée","quest":true,"shop":true,"season":1,"wave":2}
  ],
  "tiers": {
   "easy": "Facile",
@@ -2736,8 +2760,17 @@
   {"id":"q_s1_em_ronde","tier":"hard","name":"Tous en ronde","desc":"Réussis 5 braquages.","stat":"heistWins","n":5,"reward":{"type":"emote","id":"s1_ronde","name":"emote La grande ronde"},"season":1,"wave":1},
   {"id":"q_s1_em_bulle","tier":"medium","name":"Mâchouille","desc":"Réussis 10 casses dans Minuit Bis.","stat":"bisWins","n":10,"reward":{"type":"emote","id":"s1_bulle","name":"emote Bulle de gomme"},"season":1,"wave":1},
   {"id":"q_s1_em_cerfvolant","tier":"hard","name":"Tête en l’air","desc":"Utilise 150 jetpacks.","stat":"jetpacks","n":150,"reward":{"type":"emote","id":"s1_cerfvolant","name":"emote Cerf-volant"},"season":1,"wave":1},
+  {"id":"q_s1_em_coulis","tier":"medium","name":"Ça colle aux doigts","desc":"Fais 80 emotes.","stat":"emotes","n":80,"reward":{"type":"emote","id":"s1_coulis","name":"emote Coule le sirop"},"season":1,"wave":2},
+  {"id":"q_s1_em_patin","tier":"hard","name":"Ça glisse tout seul","desc":"Fais 150 glissades.","stat":"slides","n":150,"reward":{"type":"emote","id":"s1_patin","name":"emote Sucre glace"},"season":1,"wave":2},
+  {"id":"q_s1_em_corde","tier":"epic","name":"Oh, hisse !","desc":"Réussis 15 braquages.","stat":"heistWins","n":15,"reward":{"type":"emote","id":"s1_corde","name":"emote Tir au réglisse"},"season":1,"wave":2},
+  {"id":"q_s1_em_pinata","tier":"hard","name":"Tape dans le mille","desc":"Élimine 75 joueurs au corps à corps.","stat":"killsCat.melee","n":75,"reward":{"type":"emote","id":"s1_pinata","name":"emote Coup de piñata"},"season":1,"wave":2},
   {"id":"q_s1_po_decroche","tier":"hard","name":"Toujours plus haut","desc":"Utilise 325 jetpacks.","stat":"jetpacks","n":325,"reward":{"type":"pose","id":"s1_decroche","name":"pose de salon Décrocher la lune"},"season":1,"wave":1},
   {"id":"q_s1_po_heros","tier":"hard","name":"L’équipe de choc","desc":"Réussis 8 braquages.","stat":"heistWins","n":8,"reward":{"type":"pose","id":"s1_heros","name":"pose de salon Héros du ciel"},"season":1,"wave":1},
+  {"id":"q_s1_po_escale","tier":"medium","name":"Correspondance manquée","desc":"Joue 6 parties sur la carte Aéropostale.","stat":"mapGames.aeropostale","n":6,"reward":{"type":"pose","id":"s1_escale","name":"pose de salon En escale"},"season":1,"wave":1},
+  {"id":"q_s1_po_ring","tier":"hard","name":"Crochet du droit","desc":"Atteins 45 fois une série de 3 éliminations.","stat":"streaks3","n":45,"reward":{"type":"pose","id":"s1_ring","name":"pose de salon Premier round"},"season":1,"wave":1},
+  {"id":"q_s1_po_lecture","tier":"medium","name":"Marque-page","desc":"Termine 60 vagues de Décharge.","stat":"zwaves","n":60,"reward":{"type":"pose","id":"s1_lecture","name":"pose de salon Encore un chapitre"},"season":1,"wave":1},
+  {"id":"q_s1_po_balle","tier":"medium","name":"Mi-temps","desc":"Fais 60 emotes.","stat":"emotes","n":60,"reward":{"type":"pose","id":"s1_balle","name":"pose de salon Balle au pied"},"season":1,"wave":1},
+  {"id":"q_s1_po_zen","tier":"hard","name":"Plume au vent","desc":"Réussis 4 braquages sans être repéré.","stat":"heistGhost","n":4,"reward":{"type":"pose","id":"s1_zen","name":"pose de salon Équilibre parfait"},"season":1,"wave":1},
   {"id":"q_s1_po_etire","tier":"medium","name":"Lève-tôt","desc":"Réussis 4 casses du jour dans Minuit Bis.","stat":"bisDaily","n":4,"reward":{"type":"pose","id":"s1_etire","name":"pose de salon Grand réveil"},"season":1,"wave":1},
   {"id":"q_s1_fx_perles","tier":"hard","name":"Qui a renversé ça ?","desc":"Termine 80 vagues de Décharge.","stat":"zwaves","n":80,"reward":{"type":"killfx","id":"s1_perles","name":"effet d’élimination Thé renversé"},"season":1,"wave":1},
   {"id":"q_s1_fx_eclipse","tier":"epic","name":"Nuit en plein jour","desc":"Réussis 40 casses dans Minuit Bis.","stat":"bisWins","n":40,"reward":{"type":"killfx","id":"s1_eclipse","name":"effet d’élimination Petite éclipse"},"season":1,"wave":1},
@@ -2748,6 +2781,15 @@
   {"id":"q_s1_sk_umbra","tier":"epic","name":"Quand le soleil s’éteint","desc":"Réussis 80 casses dans Minuit Bis.","stat":"bisWins","n":80,"reward":{"type":"skin","id":"s1_umbra","name":"skin Umbra"},"season":1,"wave":1},
   {"id":"q_s1_sk_nougat","tier":"epic","name":"La voie du nougat","desc":"Termine 240 vagues de Décharge.","stat":"zwaves","n":240,"reward":{"type":"skin","id":"s1_nougat","name":"skin Rônin Nougat"},"season":1,"wave":1},
   {"id":"q_s1_sk_rainette","tier":"hard","name":"Saute-flaques","desc":"Escalade 200 fois.","stat":"climbs","n":200,"reward":{"type":"skin","id":"s1_rainette","name":"skin Rainette"},"season":1,"wave":1},
-  {"id":"q_s1_sk_arlequin","tier":"hard","name":"Le clou du spectacle","desc":"Fais 100 emotes.","stat":"emotes","n":100,"reward":{"type":"skin","id":"s1_arlequin","name":"skin Arlequin Berlingot"},"season":1,"wave":1}
+  {"id":"q_s1_sk_arlequin","tier":"hard","name":"Le clou du spectacle","desc":"Fais 100 emotes.","stat":"emotes","n":100,"reward":{"type":"skin","id":"s1_arlequin","name":"skin Arlequin Berlingot"},"season":1,"wave":1},
+  {"id":"q_s1_cout_ambroise","tier":"epic","name":"Velours et butin","desc":"Gagne 25 braquages.","stat":"heistWins","n":25,"reward":{"type":"skin","id":"s1_ambroise","name":"skin Ambroise Velours"},"season":1,"wave":1},
+  {"id":"q_s1_cout_kumo","tier":"hard","name":"Marcher sur les nuages","desc":"Utilise 200 jetpacks.","stat":"jetpacks","n":200,"reward":{"type":"skin","id":"s1_kumo","name":"skin Kumo"},"season":1,"wave":1},
+  {"id":"q_s1_cout_eglantin","tier":"hard","name":"Main verte","desc":"Soigne-toi 120 fois.","stat":"heals","n":120,"reward":{"type":"skin","id":"s1_eglantin","name":"skin Églantin"},"season":1,"wave":1},
+  {"id":"q_s1_def_albatre","tier":"epic","name":"Statue vivante","desc":"Rapporte 4 000 000 € de butin en braquage.","stat":"heistLoot","n":4000000,"reward":{"type":"skin","id":"s1_albatre","name":"skin Albâtre"},"season":1,"wave":1},
+  {"id":"q_s1_def_paloma","tier":"epic","name":"Lever de soleil","desc":"Fais 400 glissades.","stat":"slides","n":400,"reward":{"type":"skin","id":"s1_paloma","name":"skin Paloma Soleil"},"season":1,"wave":1},
+  {"id":"q_s1_def_jules","tier":"hard","name":"Pilote de salon","desc":"Utilise 120 jetpacks.","stat":"jetpacks","n":120,"reward":{"type":"skin","id":"s1_jules","name":"skin Jules Caramel"},"season":1,"wave":1},
+  {"id":"q_s1_par_seraphin","tier":"epic","name":"Serment du bouclier","desc":"Gagne 25 000 points de bouclier.","stat":"shieldGained","n":25000,"reward":{"type":"skin","id":"s1_seraphin","name":"skin Sire Séraphin"},"season":1,"wave":1},
+  {"id":"q_s1_par_ramure","tier":"epic","name":"Le pas du cerf","desc":"Réussis 12 braquages sans être repéré.","stat":"heistGhost","n":12,"reward":{"type":"skin","id":"s1_ramure","name":"skin Comte Ramure"},"season":1,"wave":1},
+  {"id":"q_s1_par_ozone","tier":"hard","name":"Toujours plus haut","desc":"Escalade 600 fois.","stat":"climbs","n":600,"reward":{"type":"skin","id":"s1_ozone","name":"skin Ozone"},"season":1,"wave":1}
  ]
 }

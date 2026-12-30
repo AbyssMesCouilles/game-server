@@ -28,8 +28,7 @@ const read = file => { try { return JSON.parse(fs.readFileSync(path.join(PUB, fi
 function season(now) {
   const s = PASS.seasonAt(now), dir = ART + "s" + s.id + "/", look = read(dir + "saison.json") || {};
   const poster = asset(dir + "affiche.webp") || asset(`/img/season${s.id}.jpg`);
-  const layers = [];
-  for (const { src, ...how } of look.layers || []) { const image = asset(dir + src); if (image) layers.push({ image, ...how }); }
+  const pile = list => (list || []).map(({ src, ...how }) => ({ image: asset(dir + src), ...how })).filter(l => l.image), layers = pile(look.layers), n = look.night;
   return {
     look,
     dir,
@@ -38,6 +37,9 @@ function season(now) {
       tagline: look.tagline || "", theme: look.theme || null,
       icon: asset(dir + "icone.ico") || asset(ART + "icone.ico"),
       art: { poster, focus: look.focus || [0.5, 0.4], layers, particles: look.particles || null },
+      // Mode nuit : son propre décor, ses couleurs et son icône. null = le launcher garde l'habillage de jour.
+      night: n ? { tagline: n.tagline || look.tagline || "", theme: n.theme || null, icon: asset(dir + "nuit/icone.ico"),
+        art: { poster: asset(dir + "nuit/affiche.webp") || poster, focus: n.focus || look.focus || [0.5, 0.4], layers: pile(n.layers), particles: n.particles || null } } : null,
     },
   };
 }
@@ -60,7 +62,7 @@ const PACK = { decharge: "decharge", escalade: "escalade", reverse: "escalade", 
 const PHOTO = { playground: "city", "1v1": "conteneur", "2v2": "harbor", "1v2": "nuclear", escalade: "tokyo", reverse: "casino", dance: "funfair", lava: "lune", decharge: "apocalypse", minuit: "casino", heist: "heist-casino" };
 const plain = s => s.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/^[^\p{L}\p{N}]+/u, "").trim();
 let pageAt = 0, cards = [];
-function modes(now, poster) {
+function modes(now, poster, dir) {
   const file = path.join(PUB, "index.html"), at = fs.statSync(file).mtimeMs;
   if (at !== pageAt) {
     const html = fs.readFileSync(file, "utf8"), one = /<button class="mode-big[^"]*" data-mode="([\w-]+)"[^>]*><b>(.*?)<\/b><span>(.*?)<\/span><i>(.*?)<\/i>/g;
@@ -74,6 +76,7 @@ function modes(now, poster) {
     return {
       id, name, text, players, tag: parts.filter(p => p !== players).join(" · "), locked: false, pack: PACK[id] || "base",
       image: asset(`${ART}modes/${id}.webp`) || asset(`/img/maps/${PHOTO[id] || ""}.jpg`) || poster,
+      night: asset(`${dir}nuit/${id}.webp`) || asset(`/img/maps/${PHOTO[id] || ""}@night.jpg`),
     };
   });
 }
@@ -81,10 +84,12 @@ function modes(now, poster) {
 // ---------- Nouveautés mises en avant ----------
 /** Les nouveautés choisies pour la saison (saison.json), précédées de la première rubrique des notes si elle est nouvelle. */
 function slides({ look, dir, data }, list) {
-  const chosen = (look.slides || []).map(({ image, ...s }) => ({ ...s, image: asset(image?.startsWith("/") ? image : dir + image) || data.art.poster }));
+  const chosen = (look.slides || []).map(({ image, ...s }) => ({ ...s, image: asset(image?.startsWith("/") ? image : dir + image) || data.art.poster, night: asset(dir + look.night?.slides?.[s.section]) }));
   const first = list[0]?.sections?.[0];
+  // Jamais l'affiche du fond en double : l'image de la rubrique, sinon celle prévue par la saison (« news »).
+  const vue = r => { const own = asset(r.image); return { image: own || asset(look.news) || data.art.poster, night: own ? null : asset(dir + look.night?.news) || data.night?.art.poster || null }; };
   if (first && !chosen.some(s => s.section === first.title))
-    chosen.unshift({ kicker: list[0].version, title: first.title, text: first.intro || first.items?.[0] || "", section: first.title, image: asset(first.image) || data.art.poster });
+    chosen.unshift({ kicker: list[0].version, title: first.title, text: first.intro || first.items?.[0] || "", section: first.title, ...vue(first) });
   return chosen.slice(0, 6);
 }
 
@@ -103,7 +108,7 @@ function build(now = Date.now()) {
   return {
     format: 1,
     game: { version: list[0].version, title: list[0].title, date: list[0].date },
-    season: s.data, slides: slides(s, list), modes: modes(now, s.data.art.poster),
+    season: s.data, slides: slides(s, list), modes: modes(now, s.data.art.poster, s.dir),
     packs: Object.fromEntries(Object.entries(PACKS).map(([id, [name, text]]) => [id, { name, text }])),
     notes: list, notice: String(process.env.LAUNCHER_NOTICE || "").slice(0, 240),
   };

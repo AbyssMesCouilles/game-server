@@ -15,10 +15,31 @@
     { "src": "avant.webp", "depth": 40, "drift": 2.2, "time": 19 }
   ],
   "particles": { "kind": "dragees", "count": 26, "colors": ["#ff8fb8", "#ffffff", "#8fe3d2", "#ffd36e", "#c9b6ff"] },
+  "news": "/img/maps/funfair.jpg",
   "slides": [
-    { "kicker": "Nouveau mode", "title": "Braquage", "text": "Neuf lieux à cambrioler sans bruit, seul ou jusqu’à quatre.", "section": "Braquage", "image": "/img/maps/heist-casino.jpg" },
+    { "kicker": "Nouveau mode", "title": "Braquage", "text": "Vingt-deux lieux à cambrioler sans bruit, seul ou jusqu’à quatre.", "section": "Braquage", "image": "/img/maps/heist-casino.jpg" },
     { "kicker": "Passe de saison", "title": "100 paliers, 20 bonus", "text": "Yumi au palier 38, Glutmother au palier 100 et son style Éclipse au niveau 120.", "section": "Ciel de sucre · La suite du passe", "image": "affiche.webp" },
     { "kicker": "Cartes", "title": "Trois cartes dans le ciel", "text": "Dirigeables, ponts d’embarquement et tour de fret : le combat prend l’air.", "section": "Trois cartes dans le ciel", "image": "/img/maps/aeropostale.jpg" },
     { "kicker": "Coopération", "title": "Minuit Bis", "text": "Un casse de musée où tes passages précédents t’aident.", "section": "Minuit Bis", "image": "/img/maps/casino.jpg" }
-  ]
+  ],
+  "night": {
+    "news": "nuit/dance.webp",
+    "focus": [0.7, 0.42],
+    "tagline": "La lune est en sucre, les lampions sont allumés. Le dernier dirigeable n’attend que toi.",
+    "theme": {
+      "mode": "sombre",
+      "ink": "#fbeefc", "soft": "#c9b0e0", "panel": "#1f1249", "panel2": "#35206a", "line": "#5b3687",
+      "accent": "#ff8fbf", "accentDark": "#b83a7c", "accentInk": "#35103a", "accent2": "#8fe8dc",
+      "title": "#fff6e4", "stroke": "#1a0b38", "glow": "#ff7fb8", "sky": "#1a1148"
+    },
+    "layers": [
+      { "src": "nuit/ciel.webp", "depth": 0 },
+      { "src": "nuit/decor.webp", "depth": 9, "float": 1.4, "time": 11 },
+      { "src": "nuit/nuages.webp", "depth": 14, "drift": 0.8, "time": 30 },
+      { "src": "nuit/persos.webp", "depth": 24 },
+      { "src": "nuit/avant.webp", "depth": 40, "drift": 2, "time": 22 }
+    ],
+    "particles": { "kind": "lucioles", "count": 20, "colors": ["#ffe08a", "#ffb3d4", "#a8fbe6"] },
+    "slides": { "Braquage": "nuit/heist.webp", "Ciel de sucre · La suite du passe": "nuit/affiche.webp", "Trois cartes dans le ciel": "nuit/cartes.webp", "Minuit Bis": "nuit/minuit.webp" }
+  }
 }

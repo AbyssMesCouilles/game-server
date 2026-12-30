@@ -8,14 +8,14 @@ const CO = require("../shared/cosmetics.js"), source = f => require("node:fs").r
 Object.assign(LISTS, { killfx: CO.KILLFX, trail: CO.TRAILS, emote: PROG.emotes,
   pose: [...source("public/js/lobbyPose.js").matchAll(/\{id:"(\w+)",name:"([^"]+)",season:1(,wave:1)?(,shop:true)?/g)].map(m => ({ id: m[1], name: m[2], season: 1, wave: m[3] ? 1 : 0, shop: !!m[4] })) });
 // Tenues de la deuxième vague : la liste est dans sugarAtelierTenues.js.
-LISTS.skin = [...source("public/js/sugarAtelierTenues.js").matchAll(/\["(s1_\w+)", "([^"]+)", "(medium|hard|epic|super)", (true|false)\]/g)].map(m => ({ id: m[1], name: m[2], rar: m[3], season: 1, wave: 1, shop: m[4] === "true" }));
+LISTS.skin = [...(source("public/js/sugarAtelierTenues.js") + source("public/js/sugarCouture.js") + source("public/js/sugarDefile.js") + source("public/js/sugarParade.js")).matchAll(/\["(s1_\w+)", "([^"]+)", "(medium|hard|epic|super)", (true|false)\]/g)].map(m => ({ id: m[1], name: m[2], rar: m[3], season: 1, wave: 1, shop: m[4] === "true" }));
 const S1 = PASS.byId(1), DAY = 86400000, key = x => x.type + ":" + x.id;
 const wave = Object.entries(LISTS).flatMap(([type, l]) => l.filter(x => x.wave).map(x => ({ ...x, type })));
 const sold = SHOP.items.filter(i => i.wave), quests = PROG.quests.filter(q => q.wave);
 
 test("chaque type a sa quantité, des noms et des identifiants uniques", () => {
   const n = t => wave.filter(x => x.type === t).length;
-  assert.deepEqual([n("bag"), n("coat"), n("banner"), n("tag"), n("loading"), n("emote"), n("pose"), n("killfx"), n("trail"), n("skin")], [20, 18, 14, 16, 5, 10, 8, 8, 8, 12]);
+  assert.deepEqual([n("bag"), n("coat"), n("banner"), n("tag"), n("loading"), wave.filter(x => x.type === "emote" && x.wave === 1).length, n("pose"), n("killfx"), n("trail"), n("skin")], [20, 18, 14, 16, 5, 10, 20, 8, 8, 36]);
   for (const [type, l] of Object.entries(LISTS)) { assert.equal(new Set(l.map(x => x.id)).size, l.length, type); for (const x of l.filter(x => x.wave)) assert.equal(l.filter(y => y.name === x.name).length, 1, "nom déjà pris : " + x.name); }
   for (const x of wave) { assert.equal(x.season, 1); assert.match(COL.collection(x.type, x.id).label, /Saison 1/); }
 });
@@ -50,12 +50,13 @@ test("boutique : toute la vague défile pendant la saison, jamais en dehors", ()
 });
 
 test("emotes, poses, effets et traînées : chaque objet vendu ou gagné est vraiment dessiné", () => {
-  const fx = source("public/js/sugarAtelierEffets.js"), em = source("public/js/sugarAtelierEmotes.js"), lobby = source("public/js/lobbyPose.js");
+  const fx = source("public/js/sugarAtelierEffets.js"), em = source("public/js/sugarAtelierEmotes.js"), em3 = source("public/js/sugarSpectacle.js"), lobby = source("public/js/lobbyPose.js");
   const [kills, trails] = fx.split("export const SUGAR_TRAILS"), [poses, props] = em.split("export const atelierEffects");
   for (const x of wave) {
     if (x.type === "killfx") assert(kills.includes(`  ${x.id}(fx, P, n) {`), x.id);
     if (x.type === "trail") { const tex = trails.match(new RegExp(`  ${x.id}: \\{.*?tex: "(\\w+)"`))?.[1]; assert(tex === "smoke" || kills.includes(`  ${tex}(g) {`), x.id); }
-    if (x.type === "emote") { assert(poses.includes(`{ id: "${x.id}", label: "${x.name}"`), x.id); assert(poses.includes(`  ${x.id}(t, V, w) {`), "pose " + x.id); assert(props.includes(`  ${x.id}(c) {`), "accessoires " + x.id); }
+    if (x.type === "emote" && x.wave === 2) { assert(em3.includes(`{ id: "${x.id}", label: "${x.name}"`), x.id); assert(em3.split("export const spectacleEffects")[1].includes(`  ${x.id}(c) {`), "accessoires " + x.id); }
+    if (x.type === "emote" && x.wave === 1) { assert(poses.includes(`{ id: "${x.id}", label: "${x.name}"`), x.id); assert(poses.includes(`  ${x.id}(t, V, w) {`), "pose " + x.id); assert(props.includes(`  ${x.id}(c) {`), "accessoires " + x.id); }
     if (x.type === "pose") assert(lobby.includes(`case "${x.id}":`), x.id);
   }
 });
@@ -69,7 +70,7 @@ test("le serveur donne bien chaque emote, pose, effet et traînée, et chaque po
   }
 });
 test("chaque tenue a sa fiche, sa coupe, son aperçu et le même prix de rareté qu'en boutique", () => {
-  const t = source("public/js/sugarAtelierTenues.js"), body = t.slice(t.indexOf("export const TENUES")), fs = require("node:fs"), path = require("node:path");
+  const t = source("public/js/sugarAtelierTenues.js") + source("public/js/sugarCouture.js") + source("public/js/sugarDefile.js") + source("public/js/sugarParade.js"), body = t.slice(t.indexOf("export const TENUES")), fs = require("node:fs"), path = require("node:path");
   for (const s of LISTS.skin) {
     assert.match(t, new RegExp(s.id + ": fiche\\("), s.id); assert.match(body, new RegExp(s.id + ": \\{ morph"), s.id); assert(fs.existsSync(path.join(__dirname, "../public/img/preview", s.id + ".png")), s.id);
     const i = sold.find(x => x.type === "skin" && x.id === s.id); if (i) { assert.equal(i.rar, s.rar); assert.equal(i.name, s.name); }

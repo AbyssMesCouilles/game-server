@@ -20,6 +20,7 @@ for(const season of PASS.SEASONS) {
   }
 }
 for(const b of require("./shop.json").bundles) register(b.items,make(b.season || 0,b.name.replace(/^Lot (des )?/,"")));
+register(["emote:heartbreaker","emote:gambling","emote:mosh","emote:ss"],make(1,"Bande-son"));
 register(["skin:revenant", "banner:dch_charnier", "tag:dch_survivant", "emote:dch_rise", "loading:dch_ecran"], make(0,"Décharge"));
 register(["skin:s1_alizee","pose:s1_salute","bag:s1_ballon","emote:s1_avion","banner:s1_meeting","tag:s1_navigant"],make(1,"Vol de sucre"));
 register(["skin:s1_cirrus","bag:s1_aureole","pose:s1_crown","coat:s1_rosedore","loading:s1_ecran3"],make(1,"Cour impériale"));
@@ -33,6 +34,9 @@ register(["skin:s1_guimaudrak","skin:s1_nougat","skin:s1_umbra"],make(1,"Contes 
 register(["skin:s1_globille","skin:s1_fizz","skin:s1_arlequin"],make(1,"Foire des nuages"));
 register(["skin:s1_triboule"],make(1,"Goûter de cinq heures"));
 register(["skin:s1_medusine","skin:s1_rainette"],make(1,"Lagon de poche"));
+register(["skin:s1_opaline","skin:s1_kaolin","skin:s1_griotte","skin:s1_rosalie","skin:s1_ambroise","skin:s1_bergamote","skin:s1_kumo","skin:s1_eglantin"],make(1,"Maison Nimbus"));
+register(["skin:s1_comtesse","skin:s1_albatre","skin:s1_vesper","skin:s1_dolores","skin:s1_paloma","skin:s1_isidore","skin:s1_cassis","skin:s1_jules"],make(1,"Défilé des nuages"));
+register(["skin:s1_alveole","skin:s1_seraphin","skin:s1_paon","skin:s1_facette","skin:s1_ramure","skin:s1_koi","skin:s1_sprint","skin:s1_ozone"],make(1,"Grande parade"));
 register(["bag:s1_borne","bag:s1_billes","bag:s1_musique","coat:s1_billesgomme","banner:s1_salle_arcade","banner:s1_distributeur"],make(1,"Foire des nuages"));
 register(["pose:none"],sky);
 const louis=make(0,"Louis");

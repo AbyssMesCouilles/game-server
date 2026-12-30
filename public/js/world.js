@@ -152,9 +152,16 @@ const VARIANT_THEME = {
 };
 // Le salon prépare uniquement les données. Ne jamais changer la carte active
 // depuis une requête lancée avant un changement de salon.
+/** Carte en JSON, ou en JSON compressé (paquet PC) : reconnue à ses deux premiers octets. */
+async function lisCarte(r) {
+  if (!r.ok) return null;
+  const b = await r.arrayBuffer(), u = new Uint8Array(b, 0, 2);
+  if (u[0] !== 31 || u[1] !== 139) return JSON.parse(new TextDecoder().decode(b));
+  return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+}
 export async function prefetchMap(id) {
   if (!mapCache.has(id)) {
-    if (!pendingMaps.has(id)) pendingMaps.set(id, fetch(`data/maps/${id}.json`).then(r => r.ok ? r.json() : null).finally(() => pendingMaps.delete(id)));
+    if (!pendingMaps.has(id)) pendingMaps.set(id, fetch(`data/maps/${id}.json`).then(lisCarte).finally(() => pendingMaps.delete(id)));
     const data = await pendingMaps.get(id);
     if (!data) return null;
     mapCache.set(id, data);
@@ -627,7 +634,8 @@ function buildPlayground(renderer, MAP, opts = {}) {
     const m = lookOf(b.look, b.color);
     if (b.look === "glass" || b.look === "fence") noShadow.add(real(m));
     if (b.pass && b.look!=="glass") passMats.add(real(m));
-    staticBox(cx, b.min[1], cz, sx, sy, sz, m, b.mat, b.climbable, b.par).pass = b.look!=="glass" && !!b.pass;
+    const col = staticBox(cx, b.min[1], cz, sx, sy, sz, m, b.mat, b.climbable, b.par); col.pass = b.look!=="glass" && !!b.pass;
+    col.plein = !b.pass && b.look !== "glass" && b.look !== "fence" && !real(m).transparent && !real(m).alphaTest; // cache vraiment ce qui est derrière (vueDirecte.js)
   }
   performance.mark("w:boxes");
   // décor sans collision : néons, feuillages, roues, troncs, cheminées…

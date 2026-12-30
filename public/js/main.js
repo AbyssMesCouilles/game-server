@@ -31,6 +31,7 @@ import { initModsUI, openMods, closeMods, modsOpen } from "./modsui.js";
 import S from "../../shared/stats.js";
 import SK from "../../shared/skills.js";
 import PASS from "../../shared/pass.js";
+import { creerPasse, mesuresPasse } from "./passe.js";
 import PATCH from "../../shared/patchnotes.json";
 import DCH from "../../shared/decharge.js";
 import MX from "../../shared/modes.js";
@@ -466,14 +467,14 @@ async function connect(name, silent = false) {
       $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
       // quêtes et boutique : dessinées seulement si leur onglet est affiché (sinon à son ouverture) — avant, à chaque
       // mise à jour du compte, ~90 ms au démarrage (images des récompenses) pour des listes cachées
-      if (!passSel && !shopSel && !(tabShown("skins") && lockCat)) {
+      if (!passe.essai && !shopSel && !(tabShown("skins") && lockCat)) {
         if (lobbyChar?.skin !== (previewSkin || me.skin)) lobbyChar?.setSkin(previewSkin || me.skin);
         if (lobbyChar?.bagId !== (me.bag || "none")) lobbyChar?.setBag(me.bag);
         if (!posePreview) lobbyChar?.setLobbyIdle(me.pose || "none");
       }
       renderSkinDetail(); if (tabShown("quests")) renderQuests(); if (tabShown("shop")) renderShop(); renderPin(); if (myNp && !npSent) setNp(myNp); if (profileView?.mine && !profileView.edit) renderProfile(); if (!$("tab-skins").classList.contains("hidden")) renderLocker(); game?.buildWheel();
       if (me.loading && hasScene(me.loading)) loadingArt(me.loading, renderer); // prêt avant la prochaine partie
-      refreshSkx(); renderEscPass(); paintBadges(); if (!$("tab-pass").classList.contains("hidden")) renderPass(); if (!$("tab-skills").classList.contains("hidden")) renderSkillsTab();
+      refreshSkx(); renderEscPass(); paintBadges(); if (tabShown("pass")) passe.rafraichir(); if (!$("tab-skills").classList.contains("hidden")) renderSkillsTab();
       const seen = Number(localStorage.getItem("proto.questsSeen") || 0), nq = (me.quests || []).length;
       $("questsBadge").textContent = nq - seen > 0 ? `+${nq - seen}` : ""; show("questsBadge", nq - seen > 0);
     });
@@ -676,13 +677,13 @@ function endPreview() {
 function closeShopItem() { shopSel = null; giftInfo = null; giftArm = null; show("shopDetail", false); endPreview(); if (tabShown("shop")) renderShop(); }
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   if (document.body.dataset.tab === "skins" && lockCat) { endPreview(); renderSkinDetail(); } // sinon le sac, le revêtement ou l'emote essayés restaient dans la boutique et le passe
-  if (document.body.dataset.tab === "pass") clearPassPreview();
+  if (document.body.dataset.tab === "pass") passe.fermer();
   if (document.body.dataset.tab !== t.dataset.tab) orientPreview(false);
   document.body.dataset.tab = t.dataset.tab;
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b === t));
   for (const k of ["play", "skins", "quests", "shop", "pass", "skills"]) show("tab-" + k, t.dataset.tab === k); show("partyPanel", t.dataset.tab === "play"); audio.play("click");
   if (t.dataset.tab === "skins") { lockCat = null; renderLocker(); }
-  if (t.dataset.tab === "pass") { passSel = null; renderPass.scrolled = false; renderPass(); }
+  if (t.dataset.tab === "pass") passe.ouvrir();
   if (t.dataset.tab === "skills") { skillSel = null; renderSkillsTab(); }
   if (t.dataset.tab !== "pass" && t.dataset.tab !== "skins" && t.dataset.tab !== "shop") { lobbyChar?.setWeapon("fists"); lobbyChar?.setBag(net.me?.bag); }
   clearShowcase(); tryPose();
@@ -1391,8 +1392,6 @@ function shopArt(it) {
 document.body.appendChild(document.getElementById("shopDetail"));
 // pareil pour le menu des pièces (contrats) : affiché seulement sur l'onglet Quêtes, directement au bord droit
 document.body.appendChild(document.querySelector(".contracts-col")); document.body.dataset.tab = "play";
-// idem pour les panneaux de droite du passe de combat et des compétences
-document.body.appendChild(document.getElementById("passDetail"));
 let shopLayoutKey;
 function renderShop() {
   if (!shop) return; $("shopCoins").textContent = `🪙 ${net.me?.coins ?? shop.coins}`; $("shopTimer").textContent = `Nouvelle boutique dans ${left(shop.next - Date.now())}`;
@@ -1595,209 +1594,42 @@ function paintBadges() {
   const lvl = net.me?.pass?.lvl || 0, seen = Number(localStorage.getItem(passSeenKey()) || 0); $("passBadge").textContent = lvl > seen ? `+${lvl - seen}` : ""; show("passBadge", lvl > seen);
 }
 
-// ---------- Passe de combat ----------
-let passSel = null;
-const passOwned = r => { const u = net.me?.unlocked || {}, L = { skin: "skins", emote: "emotes", mod: "mods", bag: "bags", coat: "coats", banner: "banners", tag: "tags", loading: "loadings", style: "styles", pose: "poses" }[r.type]; return !!(u[L] || []).includes(r.id); };
-function rewardArt(r, big) {
-  switch (r.type) {
-    case "skin": return `<img class="sc-portrait ${portraits.has(r.id) ? "ready" : ""}" data-portrait="${r.id}" alt="" ${portraits.has(r.id) ? `src="${portraits.get(r.id)}"` : ""}>`;
-    case "coat": return `<span class="coat-sw ${big ? "big" : ""}" style="background:${coatSw(r.id)}"></span>`;
-    case "banner": return `<span class="sa-ban" style="${bannerStyle(r.id)}"></span>`;
-    case "tag": return `<span class="sa-tag">${tagHtml(r.id)}</span>`;
-    case "emote": return `<span class="sa-ico">${EMOTES.find(e => e.id === r.id)?.icon || "💃"}</span>`;
-    case "bag": case "pose": return accessoryArt(r.type,r.id);
-    case "loading": return `<img class="ld-thumb" data-ld="${r.id}" alt="">`;
-    case "mod": return `<span class="sa-ico">🔧</span>`;
-    case "style": return `<span class="sa-ico sty-${r.id}">✨</span>`;
-    case "coins": return `<span class="sa-ico">🪙</span>`;
-    case "emotepick": return `<span class="sa-ico sa-pick">🔊<i>?</i></span>`;
-  }
-  return `<span class="sa-ico">🎁</span>`;
-}
-const TYPE_LABEL = { skin: "Skin", coat: "Revêtement", banner: "Bannière", tag: "Tag", emote: "Emote", bag: "Sac à dos", loading: "Écran de chargement", mod: "Mod d'arme exclusif", style: "Variante de skin exclusive", coins: "Pièces", emotepick: "Emote au choix", pose: "Pose de salon" };
+// ---------- Passe de combat (écran : passe.js) ----------
 /** Miniatures des écrans de chargement (rendues à la demande, puis gardées). */
 function fillLoadThumbs(root) { for (const im of root.querySelectorAll("img[data-ld]")) { const id = im.dataset.ld; if (!hasScene(id)) { im.src = `img/maps/${settings.pg.map || "conteneur"}.jpg`; im.classList.add("ready"); continue; } loadingArt(id, renderer).then(u => { if (u && im.isConnected) { im.src = u; im.classList.add("ready"); } }); } }
-const TYPE_DESC = {
-  skin: "Un look complet pour ton personnage, visible par tout le monde en partie.",
-  coat: "Revêtement d'arme : s'applique à toutes tes armes (ou à une catégorie) depuis le casier.",
-  banner: "Bannière de profil : le fond de ta carte de profil, vue par tes amis.",
-  tag: "Tag de profil : affiché à côté de ton pseudo dans les listes et le classement.",
-  emote: "Emote à placer dans ta roue (touche de la roue d'emotes).",
-  bag: "Sac à dos porté par ton personnage.",
-  pose: "Attitude de ton personnage dans le salon, visible par tes amis.",
-  loading: "Écran de chargement affiché au lancement de chaque partie.",
-  mod: "Mod d'arme exclusif, à monter depuis l'écran des mods d'armes.",
-  style: "Variante exclusive : s'applique à tous les skins que tu possèdes (bouton « STYLES » du casier).",
-  coins: "Pièces à dépenser dans la boutique.",
-  emotepick: "La récompense ultime : choisis UNE emote super légendaire (musique et mise en scène) parmi toutes celles du jeu. Watcha Watcha, Pink Diamond, Coconus, 92i… celle que tu veux.",
-};
+const PASS_LISTES = { skin: "skins", emote: "emotes", mod: "mods", bag: "bags", coat: "coats", banner: "banners", tag: "tags", loading: "loadings", style: "styles", pose: "poses" };
 const PASS_EQUIP = { skin: id => selectCharacter(id), pose: id => { net.social?.send("pose:select", id); net.me.pose = id; tryPose(); }, bag: id => net.social?.send("bag:select", id), coat: id => net.social?.send("coat:select", { cat: "all", coat: id }),
   banner: id => net.social?.send("profile:set", { banner: id }), tag: id => net.social?.send("profile:set", { tag: id }), loading: id => net.social?.send("loading:select", id),
   style: id => selectCharacter(baseSkinId(net.me?.skin || "default") + "~" + id) };
-const fmtN = n => Math.round(n || 0).toLocaleString("fr-FR");
-/** XP totale pour atteindre un niveau depuis 0, et XP encore à gagner pour y arriver. */
-const passXpTotal = lvl => { let s = 0; for (let l = 0; l < lvl; l++) s += PASS.xpNeed(l); return s; };
-const PASS_W = 132, PASS_G = 10;
-function updateChapter(level) {
-  const page = Math.min(Math.floor((Math.max(level,1)-1)/10),PASS.LEVELS/10);
-  const nav=$("passChapters");
-  if(nav.dataset.limit !== String(PASS.MAX)) {
-    nav.dataset.limit=String(PASS.MAX);
-    const pages=[];
-    for(let i=1;i<=PASS.LEVELS;i+=10){
-      const set=originOf(PASS.REWARDS[i-1].type,PASS.REWARDS[i-1].id);
-      pages.push(`<button data-jump="${i}" title="${set.name} · Paliers ${i} à ${i+9}">${i}–${i+9}</button>`);
-    }
-    nav.innerHTML=pages.join("")+`<button data-jump="${PASS.LEVELS+5}" title="Paliers bonus">★ ${PASS.LEVELS+5}–${PASS.MAX}</button>`;
-  }
-  for(let i=0;i<nav.children.length;i++)nav.children[i].classList.toggle("selected",i===page);
+/** Emote du passe : première case vide de la roue, sinon le casier pour choisir laquelle remplacer. */
+function passEmote(r) {
+  const roue = wheelSet(), i = roue.indexOf("");
+  if (roue.includes(r.id)) return toast(`${r.name} est déjà dans ta roue`, "ok", { timeout: 1800 });
+  if (i >= 0) { roue[i] = r.id; if (saveWheel(roue)) { toast(`${r.name} ajoutée à ta roue`, "ok", { timeout: 1800 }); passe.rafraichir(); } return; }
+  document.querySelector('.tab[data-tab="skins"]').click(); lockCat = "emotes"; renderLocker();
+  toast("Ta roue est pleine : choisis l'emote à remplacer.", "ok", { timeout: 3500 });
 }
-function renderPass() {
-  const p = net.me?.pass || { lvl: 0, into: 0, need: PASS.xpNeed(0), xp: 0 }, S0 = PASS.SEASON, days = Math.max(0, Math.ceil((S0.end - Date.now()) / 86400000));
-  try { localStorage.setItem(passSeenKey(), String(p.lvl)); } catch {} paintBadges();
-  const max = p.lvl >= PASS.MAX, pct = max ? 100 : Math.round(p.into / p.need * 100), got = PASS.REWARDS.filter(r => r.lvl <= p.lvl).length;
-  $("passHead").innerHTML = `<div class="bh-season"><span class="bh-kick">PASSE DE COMBAT · ${S0.name.toUpperCase()}</span><b>${S0.title.toUpperCase()}</b><span class="bh-days">⏳ Fin de saison dans ${days} jour${days > 1 ? "s" : ""}</span>${(p.hist || []).map(h => `<span class="bh-days">${h.name} · ${h.title} : niveau ${h.lvl}, récompenses gardées</span>`).join("")}</div>
-    <div class="bh-level"><div class="bh-ring" style="--p:${pct}"><span>${p.lvl}</span><small>NIVEAU</small></div>
-      <div class="bh-prog"><div class="bh-row"><b>${max ? "Niveau maximum atteint, bravo !" : `Niveau ${p.lvl} → ${p.lvl + 1}`}</b><span>${max ? "" : `${fmtN(p.into)} / ${fmtN(p.need)} XP`}</span></div>
-        <div class="bh-bar"><div style="width:${pct}%"></div></div>
-        <div class="bh-row bh-sub"><span>🎁 ${got} / ${PASS.REWARDS.length} récompenses obtenues</span><span>${max ? "" : `encore <b>${fmtN(p.need - p.into)} XP</b>`}</span></div></div></div>`;
-  if (!$("passXp").hasChildNodes()) {
-    const X = PASS.XP, earned = (key,n=X[key]) => "+" + fmtN(PASS.earnedXp(key,n));
-    const rows = (title, list) => `<div class="bx-group"><div class="bx-title">${title}</div>${list.map(([ic, l, v]) => `<div class="bx-it"><span class="bx-ic">${ic}</span><span>${l}</span><b>${v}</b></div>`).join("")}</div>`;
-    const standard = DCH.ZT.find(z => z.id === "walker");
-    $("passXp").innerHTML = `<div class="bx-head">⚡ GAGNER DE L'XP</div>` +
-      rows("EN PARTIE", [
-        ["🎯", "Élimination", earned("kill")],
-        ["💥", "Bonus tête", earned("kill",X.headKill)],
-        ["🔥", "Série de 5", earned("streak5")],
-        ["⚔️", "Dégâts infligés", `${earned("damage",10)} / ${X.damagePer*10}`],
-        ["🎮", "Partie jouée", earned("game")], ["⏱️", "Minute de jeu", earned("minute")],
-        ["🏁", "Manche gagnée", earned("round")], ["🩹", "Soin", earned("heal")]
-      ]) +
-      rows("DÉCHARGE · NIVEAU 1", [
-        ["🧟", "Zombie ordinaire", earned("zkill",standard.xp)],
-        ["🌊", "Première vague", earned("zwave",DCH.waveXp(1,1))],
-        ["🏆", "Première victoire", earned("zclear",DCH.LEVELS[0].xp)]
-      ]) +
-      rows("QUÊTES", [["🏆", "Quête terminée", "250 à 900"], ["⭐", "Quête de la semaine", "500 à 1 200"], ["🪙", "Contrat", earned("contract")]]);
-  }
-  const posOf = l => l <= PASS.LEVELS ? l - 1 : PASS.LEVELS - 1 + (l - PASS.LEVELS) / 5; // bonus : une carte tous les 5 niveaux
-  const track = $("passTrack"), frac = max ? posOf(PASS.MAX) : Math.max(0, posOf(p.lvl + p.into / p.need)), fill = p.lvl === 0 && !max ? (p.into / p.need) * (PASS_W / 2) : frac * (PASS_W + PASS_G) + PASS_W / 2;
-  const nextLevel=PASS.REWARDS.find(r=>r.lvl>p.lvl)?.lvl || PASS.MAX;
-  updateChapter(passSel?.lvl || nextLevel);
-  const renderKey=[S0.id, p.lvl, PASS.MAX].join("-");
-  if(track.dataset.renderKey!==renderKey) {
-  track.dataset.renderKey=renderKey;
-  track.innerHTML = `<div class="bt-rail" style="width:${PASS.REWARDS.length * (PASS_W + PASS_G) - PASS_G}px"><div style="width:${Math.round(fill)}px"></div></div>` + PASS.REWARDS.map(r => { const g = p.lvl >= r.lvl, cur = !max && r.lvl === nextLevel;
-    return `<button class="bt-card ${g ? "got" : ""} ${cur ? "cur" : ""} ${passSel?.lvl === r.lvl ? "sel" : ""} ${r.lvl === PASS.MAX ? "final" : r.lvl === PASS.LEVELS ? "final mid" : ""} ${r.bonus ? "bonus" : ""}" data-pl="${r.lvl}" title="${S0.name} · ${r.name}" style="--rc:${RAR_COL[r.rar] || "#888"}">
-      <div class="bt-lvl">${r.lvl}</div><div class="bt-art">${rewardArt(r)}</div><div class="bt-name">${r.name}</div><div class="bt-type">${TYPE_LABEL[r.type] || ""}${r.pts ? " · ⭐+" + r.pts : ""}</div><div class="bt-state">${g ? "✓" : "🔒"}</div></button>`; }).join("");
-  fillPortraits(track); fillLoadThumbs(track);
-  } else {
-    track.querySelector(".bt-rail > div").style.width = Math.round(fill)+"px";
-    track.querySelector(".bt-card.sel")?.classList.remove("sel");
-    if(passSel) track.querySelector('[data-pl="'+passSel.lvl+'"]')?.classList.add("sel");
-  }
-  if (!renderPass.scrolled) { renderPass.scrolled = true; const c = track.querySelector(".bt-card.cur") || track.querySelector(".bt-card:last-child"); if (c) track.scrollLeft = c.offsetLeft - track.clientWidth / 2 + PASS_W / 2; }
-  renderPassDetail();
-}
-function renderPassDetail() {
-  const p = net.me?.pass || { lvl: 0, into: 0, need: PASS.xpNeed(0), xp: 0 }, el = $("passDetail");
-  const next = PASS.REWARDS.find(x => x.lvl > p.lvl), r = passSel || next || PASS.REWARDS[PASS.REWARDS.length - 1];
-  const got = p.lvl >= r.lvl, owned = passOwned(r), mod = r.type === "mod" ? S.MODS[r.id] : null, total = passXpTotal(r.lvl), have = Math.min(total, p.xp || 0), need = Math.max(0, total - have);
-  const col = RAR_COL[r.rar] || "#ccc";
-  el.innerHTML = `<div class="pd-top" style="--rc:${col}"><span class="pd-rar">${PRAR_NAME[r.rar] || ""}</span><span>${TYPE_LABEL[r.type] || ""}</span><span class="pd-lv">NIVEAU ${r.lvl}</span></div>
-    <div class="pd-art big pd-${r.type}" style="--rc:${col}">${rewardArt(r, true)}</div>
-    <div class="pd-name">${r.name}</div>${originLabel(r.type,r.id)}
-    <div class="pd-desc">${TYPE_DESC[r.type] || ""}${mod ? `<div class="pd-mod"><b>${mod.desc}</b><span>Emplacement : ${S.DATA.modSlots[mod.slot]}</span></div>` : ""}</div>
-    ${r.pts ? `<div class="pd-bonus">⭐ Bonus : + ${r.pts} point de compétence</div>` : ""}
-    <div class="pd-state ${got ? "ok" : ""}">${got ? "✓ Débloqué" : `🔒 Niveau ${r.lvl} — encore <b>${fmtN(need)} XP</b>`}</div>
-    ${got ? "" : `<div class="pd-mini"><div style="width:${total ? Math.round(have / total * 100) : 0}%"></div></div>`}
-    <div class="pd-actions">${r.type === "coins" || r.type === "pts" ? "" : '<button class="btn ghost" id="passTry">👁 ESSAYER</button>'}${owned && PASS_EQUIP[r.type] ? `<button class="btn primary" id="passEquip">ÉQUIPER</button>` : ""}${r.type === "emotepick" && (net.me?.emotePicks || 0) > 0 ? `<button class="btn primary" id="passPick">🎵 CHOISIR</button>` : ""}</div>
-    ${!passSel ? `<div class="pd-hint">Prochaine récompense. Clique une carte en bas pour la voir sur ton perso.</div>` : ""}`;
-  fillPortraits(el); fillLoadThumbs(el);
-}
-function clearPassPreview() {
-  if(!passSel)return;
-  passSel=null;
-  orientPreview(false);
-  clearShowcase();
-  lobbyChar?.cancelEmote();lobbyDance?.();lobbyDance=null;
-  lobbyChar?.setSkin(net.me?.skin || "default");
-  lobbyChar?.setWeapon("fists");
-  lobbyChar?.setBag(net.me?.bag);
-  tryPose();
-}
-function previewReward(r) {
-  orientPreview(r.type==="bag");
-  lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; clearShowcase();
-  const base = net.me?.skin || "default";
-  const target = r.type === "skin" ? r.id : r.type === "style" ? baseSkinId(base)+"~"+r.id : base;
-  if (lobbyChar?.skin !== target) lobbyChar?.setSkin(target);
-  lobbyChar?.setBag(r.type === "bag" ? r.id : net.me?.bag); lobbyChar?.setWeapon("fists");
-  tryPose(r.type === "pose" ? r.id : r.type === "skin" ? "none" : null);
-  if (r.type === "coat") lobbyChar?.setWeapon("ar", [], `all:${r.id}`);
-  if (r.type === "mod") lobbyChar?.setWeapon("ar", [r.id], net.me?.coat);
-  if (r.type === "banner" || r.type === "tag") { lobbyChar?.playEmote("victory"); showShowcase(r.type, r.id); }
-  if (r.type === "emote") { lobbyChar?.playEmote(r.id); const em = EMOTES.find(e => e.id === r.id); lobbyDance = em?.music ? audio.dance(r.id, { overlay: lobbyChar?.overlay }) : null; }
-  if (r.type === "emotepick") previewReward({ type: "emote", id: "watchawatcha" });
-}
-function closeEmotePick() { $("emotePick").classList.add("hidden"); passSel ? previewReward(passSel) : endPreview(); }
-/** Niveau 50 : fenêtre de choix de l'emote super légendaire (survol = aperçu sur ton perso). */
-function openEmotePick() {
-  const owned = new Set(net.me?.unlocked?.emotes || []);
-  let el = $("emotePick");
-  if (!el) {
-    el = document.createElement("div"); el.id = "emotePick"; el.className = "screen ep-screen"; document.body.appendChild(el);
-    el.addEventListener("click", e => {
-      if (e.target === el || e.target.closest("[data-close]")) { closeEmotePick(); audio.play("back"); return; }
-      const b = e.target.closest("[data-pick]"); if (!b || b.disabled) return;
-      if (b.classList.contains("armed")) { net.social?.send("pass:pick", b.dataset.pick); closeEmotePick(); audio.play("equip"); return; }
-      el.querySelectorAll(".armed").forEach(x => { x.classList.remove("armed"); x.querySelector("em").textContent = "Aperçu"; }); b.classList.add("armed"); b.querySelector("em").textContent = "Clique encore pour la prendre"; audio.play("click");
-      previewReward({ type: "emote", id: b.dataset.pick });
-    });
-    el.addEventListener("mouseover", e => { const b = e.target.closest("[data-pick]"); if (!b || b.disabled || b === el._hov) return; el._hov = b; previewReward({ type: "emote", id: b.dataset.pick }); });
-  }
-  el.innerHTML = `<div class="ep-card"><div class="ep-kick">PASSE DE COMBAT · EMOTE AU CHOIX</div><h3>Choisis ton emote super légendaire</h3><p>Survole une emote pour la voir sur ton perso, clique deux fois pour la prendre. Un seul choix !</p>
-    <div class="ep-grid">${PASS.PICK_EMOTES.map(id => { const e = EMOTES.find(x => x.id === id), have = owned.has(id); return `<button class="ep-it ${have ? "have" : ""}" data-pick="${id}" ${have ? "disabled" : ""}><span>${e?.icon || "🎵"}</span><b>${e?.label || id}</b>${originLabel("emote",id,true)}<em>${have ? "Déjà à toi" : "Aperçu"}</em></button>`; }).join("")}</div>
-    <button class="btn" data-close>Plus tard</button></div>`;
-  el.classList.remove("hidden"); audio.play("open");
-}
-function selectTier(level, jump=false) {
-  const item=PASS.REWARDS.find(r=>r.lvl===level), track=$("passTrack");
-  const button=track.querySelector('[data-pl="'+level+'"]');
-  if(!item||!button)return;
-  passSel=item;
-  track.querySelector(".bt-card.sel")?.classList.remove("sel");
-  button.classList.add("sel");
-  updateChapter(level);
-  if(jump)track.scrollTo({left:Math.max(0,button.offsetLeft-6),behavior:"instant"});
-  else button.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
-  audio.play("click");previewReward(item);renderPassDetail();
-}
-$("passChapters").onclick=e=>{
-  const jump=e.target.closest("[data-jump]");
-  if(jump)selectTier(Number(jump.dataset.jump),true);
-};
-$("passTrack").addEventListener("click",e=>{
-  const button=e.target.closest("[data-pl]");
-  if(button)selectTier(Number(button.dataset.pl));
-});
-$("passTrack").addEventListener("keydown", e=>{
-  if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight")return;
-  const button=e.target.closest("[data-pl]");
-  if(!button)return;
-  e.preventDefault();
-  const other=e.key==="ArrowLeft"?button.previousElementSibling:button.nextElementSibling;
-  if(other?.dataset.pl){selectTier(Number(other.dataset.pl));other.focus({preventScroll:true});}
-});
-$("passTrack").addEventListener("wheel", e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { $("passTrack").scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false }); // molette = défilement horizontal
-$("passLeft").onclick = () => { $("passTrack").scrollBy({ left: -(PASS_W + PASS_G) * 4, behavior: "smooth" }); audio.play("click"); };
-$("passRight").onclick = () => { $("passTrack").scrollBy({ left: (PASS_W + PASS_G) * 4, behavior: "smooth" }); audio.play("click"); };
-$("passDetail").addEventListener("click", e => {
-  const p = net.me?.pass || { lvl: 0 }, r = passSel || PASS.REWARDS.find(x => x.lvl > p.lvl) || PASS.REWARDS[PASS.REWARDS.length - 1];
-  if (e.target.id === "passTry") selectTier(r.lvl);
-  if (e.target.id === "passPick") { audio.play("click"); openEmotePick(); }
-  if (e.target.id === "passEquip" && PASS_EQUIP[r.type]) { audio.play("equip"); PASS_EQUIP[r.type](r.id); toast(`${r.name} équipé`, "ok", { timeout: 1800 }); }
+function stopLobbyDance() { lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; }
+const passe = creerPasse({
+  get me() { return net.me; }, get perso() { return lobbyChar; }, portraits, emotes: EMOTES, couleur: RAR_COL, rarete: PRAR_NAME,
+  coatSw: id => coatSw(id), bannerStyle, tagHtml, accessoryArt, fillPortraits, fillLoadThumbs, skinPortrait, originOf, originLabel, baseSkinId, tryPose, statValue,
+  mod: id => S.MODS[id], cleVu: passSeenKey, pastilles: paintBadges, maintenant: () => Date.now(), son: n => audio.play(n), envoyer: (t, v) => net.social?.send(t, v), vitrine: showShowcase,
+  actif: () => state === "lobby" && !panelOpen() && !settingsOpen() && !modsOpen() && !range?.active && !document.querySelector("#patchModal:not(.hidden), #dchModal:not(.hidden), #trailerModal:not(.hidden)"),
+  possede: r => (net.me?.unlocked?.[PASS_LISTES[r.type]] || []).includes(r.id), equipable: type => type === "emote" || !!PASS_EQUIP[type],
+  porte: r => { const me = net.me; if (!me) return false; return r.type === "skin" ? baseSkinId(me.skin || "default") === r.id : r.type === "pose" ? me.pose === r.id : r.type === "bag" ? me.bag === r.id : r.type === "loading" ? me.loading === r.id : r.type === "emote" ? wheelSet().includes(r.id) : false; },
+  equiper(r) { if (r.type === "emote") return passEmote(r); if (!PASS_EQUIP[r.type]) return; audio.play("equip"); PASS_EQUIP[r.type](r.id); toast(`${r.name} équipé`, "ok", { timeout: 1800 }); },
+  /** Avant chaque essai : perso de face (ou de dos pour un sac), emote et vitrine arrêtées. */
+  reposer(dos) { orientPreview(dos); stopLobbyDance(); clearShowcase(); },
+  danser(id) { lobbyChar?.playEmote(id); lobbyDance = EMOTES.find(e => e.id === id)?.music ? audio.dance(id, { overlay: lobbyChar?.overlay }) : null; },
+  finEssai() { orientPreview(false); clearShowcase(); stopLobbyDance(); lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setWeapon("fists"); lobbyChar?.setBag(net.me?.bag); tryPose(); },
+  /** Ouvre la quête choisie là où elle se trouve et la montre. */
+  versQuete(genre, id, nom) {
+    const onglet = genre === "weekly" ? "skills" : "quests"; if (genre === "weekly") skillBranch = "weekly"; else questView = genre === "quest" ? "quests" : "daily";
+    if (genre === "quest") { questFilter = "all"; questState = "all"; for (const [box, k] of [["questFilter", "qf"], ["questState", "qs"]]) $(box).querySelectorAll("button").forEach(x => x.classList.toggle("on", x.dataset[k] === "all")); }
+    document.querySelector(`.tab[data-tab="${onglet}"]`).click();
+    const el = [...document.querySelectorAll(genre === "weekly" ? "#skillTree .wq" : genre === "contract" ? "#contractList .quest" : genre === "daily" ? "#questView .dq" : "#questList .quest")].find(x => x.textContent.includes(nom));
+    el?.scrollIntoView({ block: "center" }); el?.animate?.([{ outline: "3px solid #ffe08f", outlineOffset: "2px" }, { outline: "3px solid transparent", outlineOffset: "6px" }], { duration: 1600 });
+  },
 });
 
 // ---------- Arbre de compétences (refonte) ----------
@@ -1956,20 +1788,18 @@ $("skillDetail").addEventListener("click", e => {
 // ---------- Notes de mise à jour ----------
 let patchTab = 0;
 const PATCH_VERS = [PATCH, ...(PATCH.history || [])];
-const PATCH_TABS = (() => { const out = [{ title: "Tout", icon: "📜" }]; for (const V of PATCH_VERS) for (const s of V.sections) if (!out.some(t => t.title === s.title)) out.push({ title: s.title, icon: s.icon }); return out; })();
+// un onglet par version, la dernière d'abord (les sections de toutes les versions faisaient une soixantaine de boutons), puis tout l'historique
+const PATCH_TABS = [...PATCH_VERS.map(V => V.version), "Tout l'historique"];
 const patchSection = s => (s.intro ? `<p class="pn-intro">${s.intro}</p>` : "") + (s.items || []).map(it => typeof it === "string" ? `<div class="pn-line">• ${it}</div>`
   : `<div class="pn-item ${it.tag || ""}"><div class="pn-name"><b>${it.name}</b>${it.tag ? `<span class="pn-tag ${it.tag}">${{ nerf: "NERF", buff: "BUFF", ajust: "AJUSTÉ", new: "NOUVEAU" }[it.tag] || ""}</span>` : ""}</div>${(it.changes || []).map(c => `<div class="pn-ch">${c}</div>`).join("")}</div>`).join("");
 function openPatch() { patchTab = 0; renderPatch(); show("patchModal"); show("patchDot", false); settings.seenPatch = PATCH.version; saveSettings("seenPatch"); audio.play("open"); }
 function closePatch() { show("patchModal", false); audio.play("close"); }
 function renderPatch() {
-  $("patchTitle").textContent = PATCH.title; $("patchDate").textContent = `${PATCH.date} · version ${PATCH.version}`;
-  $("patchNav").innerHTML = PATCH_TABS.map((s, i) => `<button data-pt="${i}" class="${i === patchTab ? "on" : ""}">${s.icon || ""} ${s.title}</button>`).join("");
-  const tab = PATCH_TABS[patchTab].title, all = tab === "Tout";
-  // version actuelle en haut ; plus bas, chaque version précédente sous un trait avec son numéro
-  $("patchBody").innerHTML = PATCH_VERS.map((V, vi) => {
-    const secs = all ? V.sections : V.sections.filter(s => s.title === tab); if (!secs.length) return "";
-    return (vi > 0 ? `<div class="pn-sep"><span>Version ${V.version} · ${V.date} — ${V.title}</span></div>` : "") + secs.map(s => (all ? `<h3 class="pn-h">${s.icon || ""} ${s.title}</h3>` : "") + patchSection(s)).join("");
-  }).join("") || `<p class="muted">Rien dans cette catégorie.</p>`;
+  const all = patchTab >= PATCH_VERS.length, cur = all ? PATCH : PATCH_VERS[patchTab];
+  $("patchTitle").textContent = cur.title; $("patchDate").textContent = `${cur.date} · version ${cur.version}`;
+  $("patchNav").innerHTML = PATCH_TABS.map((t, i) => `<button data-pt="${i}" class="${i === patchTab ? "on" : ""}">${t}</button>`).join("");
+  // tout l'historique : chaque version précédente sous un trait avec son numéro
+  $("patchBody").innerHTML = (all ? PATCH_VERS : [cur]).map((V, vi) => (vi > 0 ? `<div class="pn-sep"><span>Version ${V.version} · ${V.date} — ${V.title}</span></div>` : "") + V.sections.map(s => `<h3 class="pn-h">${s.icon || ""} ${s.title}</h3>` + patchSection(s)).join("")).join("");
 }
 $("patchNav").addEventListener("click", e => { const b = e.target.closest("[data-pt]"); if (!b) return; patchTab = +b.dataset.pt; audio.play("click"); renderPatch(); $("patchBody").scrollTop = 0; });
 $("patchClose").onclick = closePatch; $("patchBtn").onclick = () => openPatch();
@@ -2766,7 +2596,7 @@ document.addEventListener("keydown", e => {
     if(tab==="skins"&&lockCat){$("lcBack").click();return;}
     if(tab==="shop"&&shopSel){closeShopItem();return;}
     if(tab==="skills"&&skillSel){skillSel=null;renderSkillsTab();return;}
-    if(tab==="pass"&&passSel){clearPassPreview();renderPass();return;}
+    if(tab==="pass"&&passe.echap())return;
     if(tab&&tab!=="play"){document.querySelector('.tab[data-tab="play"]').click();return;}
   }
   if (panelOpen()) {
@@ -2896,7 +2726,7 @@ function pace() {
   const cap = currentCap(), iv = frameInterval();
   if (!iv || document.hidden) return driveFrames();
   // réglages bas : jamais d'attente active, elle prenait presque deux fois le temps du jeu au processeur
-  const lazy = settings.perfMode || settings.quality === "low", margin = lazy ? 0.5 : Math.min(3, Math.max(0.8, timerLate + 0.25));
+  const lazy = settings.perfMode || settings.quality === "low" || (state !== "game" && !bis?.board), margin = lazy ? 0.5 : Math.min(1.2, Math.max(0.6, timerLate));
   let now = performance.now();
   if (cap !== frameCap || frameDue - now > iv * 1.5) { frameCap = cap; frameDue = now; }
   const wait = frameDue - now;
@@ -2904,7 +2734,7 @@ function pace() {
   if (sleep >= 1) { sleepAt = now + sleep; sleepT = setTimeout(wake, sleep); return; }
   // image précédente pas encore prise : on rend la main au lieu d'attendre activement (attente limitée)
   if (!shown && now > gateOff && now < frameDue + iv * 0.4) { gate = setTimeout(gateEnd, Math.max(1, Math.ceil(frameDue + iv * 0.4 - now))); return; }
-  if (timerLate > 2) timerLate = Math.max(2, timerLate - 0.002); // marge gonflée par un incident (et plus aucun réveil pour la corriger) : elle redescend
+  if (timerLate > 0.8) timerLate = Math.max(0.8, timerLate - 0.01); // marge gonflée par un incident (et plus aucun réveil pour la corriger) : elle redescend
   if (wait > 0 && !lazy) { const end = frameDue - 0.01; while (now < end) now = performance.now(); } // dernière ligne droite : moins de ~2 ms
   if (!gpuPace.ready(now)) { sleepAt = now + 1; sleepT = setTimeout(wake, 1); return; } // file de la carte pleine : on la laisse se vider
   frameDue = Math.max(frameDue + iv, now + iv * 0.85);
@@ -2919,9 +2749,9 @@ function wake() {
   // retard de la minuterie : 99e centile des 256 derniers réveils (un retard isolé ne fait pas attendre activement
   // pendant des secondes ; un retard qui revient, si)
   const late = Math.min(4, performance.now() - sleepAt); // au-delà : le jeu était occupé (chargement), pas la minuterie
-  lateLog[lateN++ & 255] = late;
-  if (late > timerLate) timerLate += (late - timerLate) * 0.25;
-  if ((lateN & 15) === 0 && lateN >= 64) { const n = Math.min(lateN, 256); lateSort.set(lateLog.subarray(0, n)); const s = lateSort.subarray(0, n).sort(); timerLate = s[Math.floor(n * 0.99)]; }
+  if (late < 2.5) lateLog[lateN++ & 255] = late;
+  if (late > timerLate && late < 2.5) timerLate += (late - timerLate) * 0.1;
+  if ((lateN & 15) === 0 && lateN >= 64) { const n = Math.min(lateN, 256); lateSort.set(lateLog.subarray(0, n)); const s = lateSort.subarray(0, n).sort(); timerLate = s[Math.floor(n * 0.9)]; }
   // la suite passe par un message : une minuterie relancée depuis une minuterie est bridée à 4 ms par le navigateur
   yieldThenPace();
 }
@@ -2960,7 +2790,7 @@ function loop(now) {
   if (bis && !bis.board) return;
   if (film) { hideWebGPU(); if (state !== "lobby") leaveFilm(); return; }
   if (gfxDirty && !(game && game.compiling)) applyGraphics();
-  gpuPace.tick(now, frameMs, currentCap()); gpuPace.begin(now); if (!busy && !(game && (game.compiling || game.warmSteps))) animPace.tick(now); // la carte graphique suit-elle ? (sinon l'intervalle s'allonge)
+  gpuPace.tick(now, frameMs, currentCap()); gpuPace.begin(now); if (!busy && !(game && (game.compiling || game.warmSteps))) animPace.tick(now, state !== "game"); // la carte graphique suit-elle ? (sinon l'intervalle s'allonge)
   if (bis?.board) bis.render(dt, now, renderer, postfx);
   else if (state === "game" && game) {
     const t0 = settings.showFrameTime ? performance.now() : 0;
@@ -3010,11 +2840,11 @@ function loop(now) {
     const room = viewport.x - (lockerEmote ? 2 * shift : 2 * shift + 610);
     // Dans le passe, garder la silhouette entre le bandeau et les chapitres.
     const passView = tab === "pass";
-    const rail = viewport.y <= 760 ? 258 : 288;
-    const distance = passView ? Math.max(4.6, 3.04 * viewport.y / Math.max(230, viewport.y - 192 - rail))
+    const mesures = passView ? mesuresPasse(viewport.x, viewport.y) : null, rail = mesures?.rail, haut = mesures?.haut;
+    const distance = passView ? Math.max(4.1, 3.04 * viewport.y / Math.max(230, viewport.y - haut - rail))
       : preview ? Math.max(4.6, 3.6 * viewport.y / Math.max(320, room)) : 4.6;
     camera.position.set((narrow ? 0 : -0.6) + Math.sin(t * 0.25) * 0.08, 1.35 + Math.sin(t * 0.4) * 0.03, distance);
-    if (passView) camera.lookAt(.09, 1.01 - (rail - 192) * .364 * distance / viewport.y, 0);
+    if (passView) camera.lookAt(.09, 1.01 - (rail - haut) * .364 * distance / viewport.y, 0);
     else camera.lookAt(preview || narrow ? 0 : -0.2, preview ? 1.19 : 1.0, 0);
     lobby.fill.intensity = preview ? 1.75 : .6;
     camera.rotation.z = 0;

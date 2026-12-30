@@ -1,9 +1,12 @@
 import { ATELIER_EMOTES, atelierMusic } from "./sugarAtelierEmotes.js";
+import { SPECTACLE_EMOTES, spectacleMusic } from "./sugarSpectacle.js";
+import { DEMANDE_SONS } from "./demandeEmotes.js";
 import { sweetSound, chocoLoop } from "./sweetSounds.js";
 import { specialTracks, DROP } from "./specialTracks.js";
 import { settings, onSettingsChange } from "./settings.js";
 // emotes avec un vrai morceau (dans public/audio/emotes)
 const FILE_EMOTES = {
+  ...DEMANDE_SONS,
   ...Object.fromEntries(specialTracks.map(({ id, dur }) => [id, { url: "audio/emotes/" + id + ".webm", dur, sync: true }])),
   shootingstars: { url: "audio/emotes/shootingstars.mp3", loop: true, dur: 14.3 }, fukjerk: { url: "audio/emotes/fukjerk.mp3", dur: 22.8 },
   ifyouknow: { url: "audio/emotes/ifyouknow.webm", dur: 15.6 }, x2x4x8: { url: "audio/emotes/x2x4x8.webm", dur: 8.9 },
@@ -801,6 +804,10 @@ class AudioEngine {
         const t = T(d), g = envG(t, 0.012, 0.06 * v, len, 0.3), trem = osc("sine", 4.2, t, len + 0.5), tg = ctx.createGain(); tg.gain.value = 0.25; const mod = ctx.createGain(); mod.gain.value = 1; trem.connect(tg).connect(mod.gain);
         const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 1800; f.connect(mod).connect(g); g.connect(bus); g.connect(rvSend);
         for (const m of notes) { osc("sine", mtof(m), t, len + 0.4).connect(f); const h = osc("triangle", mtof(m) * 2, t, len * 0.5); const hg = ctx.createGain(); hg.gain.value = 0.25; h.connect(hg).connect(f); } },
+      /** Note qui glisse d'une hauteur à l'autre (sifflet à coulisse, sirène). */
+      glide(d, m0, m1, len, v = 1, type = "sine") { const t = T(d), o = osc(type, mtof(m0), t, len); o.frequency.exponentialRampToValueAtTime(mtof(m1), t + len); const g = envG(t, 0.015, (type === "sawtooth" ? 0.07 : 0.16) * v, len * 0.92, 0.05); o.connect(g); g.connect(bus); g.connect(rvSend); },
+      /** Souffle filtré : élan, jet de mousse, glace raclée. */
+      souffle(d, len, f0, f1, v = 1) { const t = T(d), n = noiseSrc(t, len), f = ctx.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 0.9; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len); const g = envG(t, Math.min(0.06, len * 0.3), 0.3 * v, len * 0.85, 0.05); n.connect(f).connect(g).connect(bus); },
       vinyl(len) { const t = T(0), n = noiseSrc(t, len), f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 3000; f.Q.value = 0.4; const g = ctx.createGain(); g.gain.value = 0.012; n.connect(f).connect(g).connect(bus);
         for (let i = 0; i < len * 4; i++) { const tt = T(Math.random() * len), c = noiseSrc(tt, 0.01), cg = envG(tt, 0.001, 0.05, 0.004, 0.004); c.connect(cg).connect(bus); } },
       guitar(d, root, len, mute = false, v = 1) { const t = T(d), pre = ctx.createGain(); pre.gain.value = 0.6; const sh = dist, cab = ctx.createBiquadFilter(); cab.type = "lowpass"; cab.frequency.value = mute ? 1400 : 3200; const cab2 = ctx.createBiquadFilter(); cab2.type = "peaking"; cab2.frequency.value = 900; cab2.gain.value = 4;
@@ -844,7 +851,7 @@ class AudioEngine {
     const st = FILE_EMOTES[style] ? this.danceFile(style, opts) : this.danceInner(style, opts);
     let done = false; const end = () => { if (done) return; done = true; clearTimeout(timer); st(); restore(); };
     const file = FILE_EMOTES[style];
-    const timer = setTimeout(end, ((file?.loop ? 600 : file?.dur || opts.dur || ATELIER_EMOTES.find(e => e.id === style)?.dur || 9) + (file?.sync && opts.overlay ? 4 : 0)) * 1000);
+    const timer = setTimeout(end, ((file?.loop ? 600 : file?.dur || opts.dur || (ATELIER_EMOTES.find(e => e.id === style) || SPECTACLE_EMOTES.find(e => e.id === style))?.dur || 9) + (file?.sync && opts.overlay ? 4 : 0)) * 1000);
     return end;
   }
   /** Emotes avec un vrai fichier audio (boucle possible). */
@@ -862,9 +869,11 @@ class AudioEngine {
       if (!buf) { if (pose) pose.clock = null; return; }
       // Conserver la phase du geste même si le premier chargement du morceau a pris du temps.
       const offset = pose?.t || 0, ctx = this.ctx, start = ctx.currentTime;
-      if (offset >= buf.duration) return;
-      src = ctx.createBufferSource(); src.buffer = buf; src.loop = !!F.loop; src.connect(dest);
-      src.start(start, offset);
+      // boucle : a et b sont les bornes exactes dans le morceau (l'intro ne passe qu'une fois)
+      const from = F.b && offset > F.b ? F.a + (offset - F.a) % (F.b - F.a) : offset;
+      if (from >= buf.duration) return;
+      src = ctx.createBufferSource(); src.buffer = buf; src.loop = !!F.loop; if (F.b) { src.loopStart = F.a; src.loopEnd = F.b; } src.connect(dest);
+      src.start(start, from);
       if (pose) {
         const latency = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
         pose.clock = () => ctx.state === "running" ? Math.max(offset, ctx.currentTime - start + offset - latency) : null;
@@ -880,6 +889,7 @@ class AudioEngine {
   }
   danceInner(style, opts = {}) {
     const dest = this.out(opts.vol ?? 0.9, opts.pan || 0), { K, stop } = this.musicKit(dest), LEN = 7.9;
+    if (spectacleMusic[style]) { spectacleMusic[style](K, opts.overlay?.t); return stop; } // Ciel de sucre, troisième vague
     if (atelierMusic[style]) { atelierMusic[style](K); return stop; } // Ciel de sucre, deuxième vague
     if (style === "victory") { // « Youhouuu ! » + petite fanfare
       this.voice(0.05, 320, 520, 0.28, "u", 0.9, dest); this.voice(0.36, 560, 380, 0.55, "u", 0.9, dest);

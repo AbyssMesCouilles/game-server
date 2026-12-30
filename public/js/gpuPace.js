@@ -125,7 +125,7 @@ export const gpuPace = {
       const at = this.at[this.head]; busy.shift(); this.head = (this.head + 1) % RING;
       if (!ext) { gl.deleteSync(q); this.done(at, now); continue; }
       const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; this.free.push(q);
-      if (this.wg || ms > 100 || gl.getParameter(ext.GPU_DISJOINT_EXT)) continue;
+      if (this.wg || ms > 100 || (ms > 2 + this.ms * 4 && gl.getParameter(ext.GPU_DISJOINT_EXT))) continue; // question bloquante (jusqu'à 2 ms) : seulement si la mesure est suspecte
       this.measure(ms); const l = Math.min(200, now - at); this.lat += (l - this.lat) * (this.lat ? 0.08 : 1);
       if (this.sampling) this.feedback(now, at);
     }

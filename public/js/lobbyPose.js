@@ -1,4 +1,5 @@
 import {Vector3} from "three";
+import {attitudeFor,attitudeState,playAttitude} from "./lobbyAttitudes.js";
 
 export const LOBBY_IDLES=[
   {id:"s1_peace",name:"Double V",season:1,pass:true},
@@ -20,6 +21,18 @@ export const LOBBY_IDLES=[
   {id:"s1_chut",name:"Surprise en cuisine",season:1,wave:1,shop:true},
   {id:"s1_funambule",name:"Sur le fil",season:1,wave:1,shop:true},
   {id:"s1_etire",name:"Grand réveil",season:1,wave:1,quest:true},
+  {id:"s1_trone",name:"Mon trône",season:1,wave:1,shop:true},
+  {id:"s1_escale",name:"En escale",season:1,wave:1,quest:true},
+  {id:"s1_parasol",name:"Sous l’ombrelle",season:1,wave:1,shop:true},
+  {id:"s1_selfie",name:"Souriez !",season:1,wave:1,shop:true},
+  {id:"s1_tabouret",name:"Pause goûter",season:1,wave:1,shop:true},
+  {id:"s1_podium",name:"Dernier regard",season:1,wave:1,shop:true},
+  {id:"s1_ring",name:"Premier round",season:1,wave:1,quest:true},
+  {id:"s1_gourmandise",name:"Trop sucré",season:1,wave:1,shop:true},
+  {id:"s1_lecture",name:"Encore un chapitre",season:1,wave:1,quest:true},
+  {id:"s1_lampadaire",name:"Rendez-vous à minuit",season:1,wave:1,shop:true},
+  {id:"s1_balle",name:"Balle au pied",season:1,wave:1,quest:true},
+  {id:"s1_zen",name:"Équilibre parfait",season:1,wave:1,quest:true},
 ];
 const known=new Set(LOBBY_IDLES.map(p=>p.id));
 export const idleId=id=>known.has(id)?id:"none";
@@ -64,12 +77,10 @@ const lookHands={
 const heroHands={L:hipL,R:hipR};
 const hushHands={R:{at:"head",p:[-.012,-.052,.185],f:[.12,1,-.04],n:[.95,0,-.35],k:1,curl:"point"},L:hipL};
 const wakeHands={R:{at:"head",p:[-.03,-.02,.17],f:[.8,.45,-.1],n:[.1,-.05,-1],k:1,curl:"flat"}};
-// Tenues de la deuxième vague : chacune reprend au repos l’attitude qui lui va le mieux.
-const WAVE_BASE={s1_zephyr:"s1_commandant",s1_guimaudrak:"s1_papatte",s1_umbra:"s1_heros",s1_medusine:"s1_breeze",s1_globille:"s1_praline",s1_nougat:"s1_azur",s1_nuagine:"s1_cirrus",s1_fizz:"s1_peace",s1_turbulence:"s1_salute",s1_rainette:"s1_coeur",s1_arlequin:"s1_reverence",s1_triboule:"s1_yumi"};
 const newPose=()=>({
   arms:{L:[new Vector3(),new Vector3()],R:[new Vector3(),new Vector3()]},
   feet:{L:[.179,.127,.069],R:[-.169,.127,-.085]},flat:.16,
-  spine:[0,0],head:[0,0],wake:{R:{...wakeHands.R,p:[...wakeHands.R.p],f:[...wakeHands.R.f]}}
+  spine:[0,0],head:[0,0],lift:0,yaw:0,hip:.48,roll:0,dx:0,props:null,att:attitudeState(),wake:{R:{...wakeHands.R,p:[...wakeHands.R.p],f:[...wakeHands.R.f]}}
 });
 const ease=x=>(x=Math.max(0,Math.min(1,x)),x*x*(3-2*x));
 const gesture=(t,period,start,hold,lead)=>ease(((t%period)-start)/lead)*(1-ease(((t%period)-start-lead-hold)/lead));
@@ -84,10 +95,10 @@ export function lobbyPose(ch,dt) {
   let stance=.177,lean=.065;
   l[0].set(.24,-1,-.03);l[1].set(.05,-1,.22+.05*air);
   r[0].set(-.21,-1,-.04);r[1].set(-.08,-1,.28-.051*air);
-  const base=ch.lobbyIdle==="none"||!ch.lobbyIdle ? ch.lobbyBase : ch.lobbyIdle, key=WAVE_BASE[base]||base;
-  p.hands=p.fingers=p.expression=null; p.kick=false;
+  const base=ch.lobbyIdle==="none"||!ch.lobbyIdle ? ch.lobbyBase : ch.lobbyIdle;
+  p.hands=p.fingers=p.expression=null; p.kick=false;p.props=null;p.lift=p.yaw=p.roll=p.dx=0;p.hip=.48;
   f.R[1]=f.L[1]=.127;
-  switch(key){
+  switch(base){
     case "s1_yumi":
     case "s1_peace":{
       const bounce=.5+.5*Math.sin(t*2.65);
@@ -241,13 +252,13 @@ export function lobbyPose(ch,dt) {
     case "louis_pull":
       l[0].set(.42,-.84,.35);l[1].set(-.15,.82,.58);
       r[0].set(-.32,-.96,.08);r[1].set(.48,-.78,.32);break;
-    default:{
-      // Deux attitudes calmes pour les tenues précédentes.
-      const look=gesture(t,11.8,3.7,1.3,.7);
-      if(ch.lobbyVariant){p.hands=hipHands;l[0].set(.95,-.61,.06);l[1].set(-.74,-.65,.29)}
-      r[0].x-=.048*air;yaw-=look*.33;pitch+=.07*look;
-      break;
-    }
+    case "s1_trone":case "s1_escale":case "s1_parasol":case "s1_selfie":
+    case "s1_tabouret":case "s1_podium":case "s1_ring":case "s1_gourmandise":
+    case "s1_lecture":case "s1_lampadaire":case "s1_balle":case "s1_zen":
+    default:
+      // Toutes les autres tenues, et les poses ci-dessus : voir lobbyAttitudes.js.
+      playAttitude(p,attitudeFor(base||"default"),t);
+      l[0].normalize();l[1].normalize();r[0].normalize();r[1].normalize();return p;
   }
   l[0].normalize();l[1].normalize();r[0].normalize();r[1].normalize();
   f.L[0]=stance;f.R[0]=-stance;f.L[2]=lean;f.R[2]=-lean;

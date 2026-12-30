@@ -14,6 +14,7 @@ import { CrowdParts } from "./crowd.js";
 import { warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
 import { buildAmbient, makeFire } from "./ambient.js";
+import { vueDirecte } from "./vueDirecte.js";
 import { addMotion, resetMotion, sampleMotion } from "./motion.js";
 import { getWorld } from "./world.js";
 import { Effects } from "./effects.js";
@@ -399,8 +400,10 @@ export class PlaygroundGame {
     }
     this.shops?.dispose(); this.shops = this.world.map.shops?.length && SH.actif(room.state) ? new ShopsUi(this) : null;
     this.street = new Street(this);
+    // personnages des habitants : fabriqués pendant le chargement (une tenue neuve coûte jusqu'à 70 ms), puis réutilisés sans rien recréer
+    this.npcPool = new Map(); for (const s of new Set((this.world.map.habitants || []).map(h => h.skin))) this.rangeNpc(new Character(s), s);
     room.state.npcs.onAdd((n, id) => {
-      const o = { state: n, char: new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry }; o.char.root.updateMatrixWorld = skipHidden; o.char.cacheRig();
+      const o = { state: n, skin: n.skin, char: this.npcPool.get(n.skin)?.pop() || new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry }; o.char.root.updateMatrixWorld = skipHidden; o.char.cacheRig();
       o.char.root.position.copy(o.target); o.char.root.rotation.y = n.ry; this.scene.add(o.char.root);
       if (n.w) o.char.setWeapon(n.w);
       if (n.prop) { o.prop = makeFire(n.prop, this.scene); o.prop.root.position.set(n.x + Math.sin(n.ry) * 0.95, n.y, n.z + Math.cos(n.ry) * 0.95); this.scene.add(o.prop.root); o.prop.root.rotation.y = n.ry; } // feu devant les survivants / campeurs
@@ -422,7 +425,8 @@ export class PlaygroundGame {
     });
     room.state.npcs.onRemove((_n, id) => {
       const o = this.npcs.get(id); if (!o) return;
-      this.fx.dust(o.char.root.position, 6, 0x9c8f7a, 0.8); this.ragdolls.delete(o.char); o.char.dispose(); this.npcs.delete(id);
+      const mort = this.ragdolls.delete(o.char) || o.state.dead; this.npcs.delete(id);
+      if (mort) { this.fx.dust(o.char.root.position, 6, 0x9c8f7a, 0.8); o.char.dispose(); } else this.rangeNpc(o.char, o.skin);
       if (o.prop) { o.prop.dispose?.(); o.prop.root.removeFromParent(); o.prop.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); }
     });
     room.onMessage("npcKill", m => {
@@ -1564,7 +1568,7 @@ export class PlaygroundGame {
     if (this.room.state.mutator === "heads") this.me.bones?.Head?.scale.setScalar(1.75);
     // Ultra performance : squelette à 30 images/s (le temps est cumulé, rien ne ralentit ; le déplacement reste fluide)
     this.meAcc = (this.meAcc || 0) + dt;
-    if (!this.slowAnims || this.meAcc + dt / 2 >= 1 / 30 || this.ragdolls.has(this.me)) { this.me.update(this.meAcc, Math.hypot(this.vel.x, this.vel.z)); this.meAcc = 0; }
+    if (this.meAcc + dt / 2 >= (this.slowAnims ? 1 / 30 : 1 / 300) || this.ragdolls.has(this.me)) { this.me.update(this.meAcc, Math.hypot(this.vel.x, this.vel.z)); this.meAcc = 0; }
     this.updateRemotes(dt);
     this.updateNpcs(dt);
     this.horde?.update(dt); this.heist?.update(dt);
@@ -1925,7 +1929,7 @@ export class PlaygroundGame {
       const idle = !ragging && !far && !moved && !r.char.emoting && !r.state.hostage &&
         r.state.anim === "idle" && !r.state.dead && r.wasIdle;
       r.wasIdle = !moved && r.state.anim === "idle" && !r.char.emoting;
-      if (visible ? slow ? r.accDt + dt / 2 >= slow : far ? scheduled && r.accDt >= 1 / 72 : !idle || r.accDt >= 1 / 480 : r.accDt >= 0.25) {
+      if (visible ? slow ? r.accDt + dt / 2 >= slow : far ? scheduled && r.accDt >= 1 / 72 : ragging || r.accDt + dt / 2 >= 1 / 300 : r.accDt >= 0.25) {
         if (this.room.state.mutator === "heads") r.char.bones?.Head?.scale.setScalar(1.75);
         r.char.hostage = !!r.state.hostage;
         r.char.update(r.accDt, r.accMove / Math.max(r.accDt, 1e-3)); r.accDt = 0; r.accMove = 0;
@@ -1963,7 +1967,13 @@ export class PlaygroundGame {
   }
 
   /** Passants : position lissée, animation seulement s'ils sont à l'écran (et une image sur deux au loin). */
+  /** Habitant parti trop loin : son personnage attend le suivant de la même tenue (quatre en réserve par tenue). */
+  rangeNpc(char, skin) {
+    const l = this.npcPool?.get(skin) || []; if (!this.npcPool || l.length >= 4) return char.dispose();
+    char.cancelEmote(); char.setWeapon(""); char.setState("idle"); char.root.removeFromParent(); char.root.visible = true; l.push(char); this.npcPool.set(skin, l);
+  }
   updateNpcs(dt) {
+    const vue = this.vue ??= vueDirecte(this.world.colliders), cam = this.camera.position, zone = this.world.sun?.castShadow ? this.world.sun.shadow.camera.right + 3 : 0, maintenant = performance.now(); vue.oeil(cam, dt);
     const sphere = this.sphere ??= new THREE.Sphere(new THREE.Vector3(), 1.4);
     for (const [id, o] of this.npcs) {
       const root = o.char.root, rag = this.ragdolls.has(o.char), held = !rag && !o.state.dead && this.street.hold(id, o, dt); // tenu par un joueur : collé à lui, sans retard
@@ -1979,7 +1989,14 @@ export class PlaygroundGame {
       const still = root.visible && !rag && !held && !o.speed && !o.act && o.lastYaw === root.rotation.y;
       o.lastYaw = root.rotation.y;
       root.reusePose = false;
-      const vis = rag || this.frustum.intersectsSphere(sphere); root.visible = vis; o.char.faceNear = vis && d2 < 196;
+      let vis = rag || this.frustum.intersectsSphere(sphere);
+      // caché par un mur : ni dessiné ni animé (jamais à moins de 9 m, ni là où son ombre au soleil se verrait)
+      // hors du champ, contrôle trois fois par seconde : la réponse est déjà prête quand on se tourne
+      if (!rag && !held && d2 > 81 && (vis || maintenant > (o.horsT || 0)) && (Math.abs(root.position.x - this.pos.x) > zone || Math.abs(root.position.z - this.pos.z) > zone || !o.speed && (o.couvert ??= vue.couvert(root.position, this.world)))) {
+        if (!vis) o.horsT = maintenant + 300 + Math.random() * 60; if (!vue.voit(o, root.position, maintenant)) vis = false;
+      }
+      if (o.speed > 0.05) o.couvert = undefined;
+      root.visible = vis; o.char.faceNear = vis && d2 < 196;
       o.acc = (o.acc || 0) + dt;
       const every = rag ? 1 : d2 > 1600 ? 3 : d2 > 400 ? 2 : 1;
       if (o.act && !held && !o.char.overlay && !o.state.dead) o.char.playEmote(o.act, o.walkAct); // les actions durent : on relance l'animation
@@ -2298,7 +2315,7 @@ export class PlaygroundGame {
     audio.cutScene(); this.follow?.clear(); // plus aucun son de la partie au salon (hélicoptère, sirène, alarmes, échos… et ceux qui étaient programmés)
     clearTimeout(this.bannerT); clearTimeout(this.endT); clearTimeout(this.annT); clearTimeout(this.inspHide); document.getElementById("inspectCard")?.classList.add("hidden"); document.body.classList.remove("inspecting"); clearInterval(this.endTick); clearTimeout(this.endRef); document.body.classList.remove("caster"); document.getElementById("casterHud")?.classList.add("hidden"); audio.setSpace(0); document.getElementById("announce")?.classList.remove("show"); this.dom.banner.classList.add("hidden");
     this.street.dispose();
-    this.crowd?.dispose(); this.heist?.dispose(); this.heist = null; this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null; this.forks?.dispose(); this.forks = null;
+    this.crowd?.dispose(); this.heist?.dispose(); this.heist = null; for (const l of this.npcPool?.values() || []) for (const c of l) c.dispose(); this.npcPool = null; this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null; this.forks?.dispose(); this.forks = null;
     this.bartender?.dispose(); this.shops?.dispose(); this.shops = null;
     this.world.power?.reset(); // plus de zone sombre au salon
     this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; this.chat?.dispose(); this.chat = null;

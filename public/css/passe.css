@@ -1,0 +1,156 @@
+/* Passe de combat : trois panneaux autour du perso, ruban et barre des paliers (voir public/js/passe.js).
+   Fonds pleins, aucun flou ; seuls transform et opacity sont animés. */
+#tab-pass { --carte: 172px; --rail: 298px; --fond: #2b2253f2; --creme: #ffe9b0; left: 32px; right: 32px; top: 96px; bottom: 0; pointer-events: none; font-size: 14px; color: #fff; }
+#tab-pass > * { pointer-events: auto; }
+#tab-pass button { font-family: inherit; }
+#tab-pass button:focus-visible, #psRuban:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.ps-boite { position: absolute; top: 0; box-sizing: border-box; max-height: calc(100% - var(--rail) - 14px); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: #ffd6ec55 transparent; padding: 16px; border-radius: 18px; background: var(--fond); border: 1px solid #ffd6ec40; box-shadow: 0 10px 26px #1d123a55; }
+#psMoi { left: 0; width: clamp(272px, 23vw, 400px); display: flex; flex-direction: column; gap: 10px; }
+#psFiche { right: 0; width: clamp(264px, 22vw, 390px); display: flex; flex-direction: column; gap: 8px; }
+.ps-boite > * { flex: none; }
+.ps-saison { display: grid; grid-template-columns: 1fr auto; align-items: end; }
+.ps-saison span { grid-column: 1 / -1; font: 700 12px var(--display); letter-spacing: 3px; color: #ffb3d6; }
+.ps-saison b { font: 700 27px/1.05 var(--display); }
+.ps-saison em { font-style: normal; font-size: 12.5px; color: var(--creme); white-space: nowrap; }
+.ps-niveau { display: flex; align-items: center; gap: 13px; }
+.ps-niveau > div { flex: 1; min-width: 0; }
+.ps-niveau strong { flex: none; min-width: 64px; height: 64px; padding: 0 8px; box-sizing: border-box; display: grid; place-items: center; border-radius: 18px; font: 700 36px/1 var(--display); color: #4a2350; background: linear-gradient(160deg, #ffe793, #ffb3d6); box-shadow: inset 0 -4px 0 #e98fb866; }
+.ps-ligne { display: flex; justify-content: space-between; gap: 8px; font-size: 14.5px; }
+.ps-doux { font-size: 12.5px; color: #cfc6e6; }
+.ps-jauge { height: 11px; margin: 5px 0; border-radius: 6px; overflow: hidden; background: #140d2ecc; }
+.ps-jauge i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #ff9cc8, #ffe08f); transform-origin: left; transition: transform .35s ease-out; }
+#tab-pass .btn { width: 100%; margin: 0; padding: 11px 12px; font: 700 15px var(--display); letter-spacing: 1px; border-radius: 12px; }
+.ps-jalons { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 7px; }
+.ps-jalon { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px 8px; border: 1px solid #ffffff24; border-left: 4px solid var(--rc); border-radius: 12px; background: #ffffff12; color: inherit; text-align: left; cursor: pointer; }
+.ps-jalon:hover, .ps-quete:hover { background: #ffffff24; }
+.ps-jalon > span:last-child { min-width: 0; display: flex; flex-direction: column; }
+.ps-jalon small { font: 700 11px var(--display); letter-spacing: .5px; white-space: nowrap; color: #ffb3d6; }
+.ps-jalon b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ps-jalon em { font-style: normal; white-space: nowrap; font-size: 12.5px; color: var(--creme); }
+.ps-vig { flex: none; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 10px; overflow: hidden; background: #140d2e80; }
+.ps-titre { font: 700 13px var(--display); letter-spacing: 2px; color: #9ff0e2; margin-top: 2px; }
+.ps-quetes { display: flex; flex-direction: column; gap: 6px; }
+.ps-quete { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0; border-radius: 11px; background: #ffffff12; color: inherit; text-align: left; cursor: pointer; }
+.ps-quete > span:nth-child(2) { min-width: 0; }
+.ps-quete b { display: block; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ps-quete small { display: block; font-size: 11.5px; color: #cfc6e6; }
+.ps-quete i { display: block; height: 4px; margin-top: 4px; border-radius: 2px; background: #140d2ecc; overflow: hidden; }
+.ps-quete u { display: block; height: 100%; background: #9ff0e2; transform-origin: left; }
+.ps-quete em { font: 700 15px var(--display); color: var(--creme); }
+.ps-vide { margin: 4px 0; color: #cfc6e6; font-size: 13px; }
+.ps-gains { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; font-size: 12px; color: #cfc6e6; }
+.ps-gains span { white-space: nowrap; } .ps-gains b { float: right; color: var(--creme); }
+
+.ps-rang { display: flex; justify-content: space-between; font: 700 12.5px var(--display); letter-spacing: 1px; }
+.ps-rang span { padding: 3px 10px; border-radius: 8px; background: var(--rc); color: #20143a; }
+.ps-rang b { align-self: center; color: #ffb3d6; }
+.ps-grand { height: clamp(84px, 19vh, 230px); display: grid; place-items: center; border-radius: 14px; overflow: hidden; background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--rc) 45%, transparent), #140d2e66 72%); }
+.ps-grand .sc-portrait, .ps-grand .accessory-art { width: auto; height: clamp(80px, 18vh, 220px); max-width: 100%; object-fit: contain; margin: 0; }
+.ps-grand .ld-thumb { width: 100%; height: 100%; object-fit: cover; }
+.ps-grand .ps-peint { width: 78%; height: 62%; border-radius: 14px; }
+.ps-grand .ps-ban { width: 90%; height: 62%; }
+.ps-grand .ps-tag { zoom: 1.4; } .ps-grand .ps-ico { font-size: 74px; }
+#psFiche h3 { margin: 2px 0 0; font: 700 24px/1.1 var(--display); }
+#psFiche p { margin: 0; font-size: 13.5px; line-height: 1.4; color: #ddd5f0; }
+.ps-sorte { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: #ffcfe4; }
+.ps-point { color: var(--creme); font-size: 13px; }
+.ps-etat { font-size: 14px; } .ps-etat.ok { color: #9ff0e2; font-weight: 700; }
+.ps-actes { display: flex; flex-direction: column; gap: 7px; margin-top: 2px; }
+
+#psOutils { position: absolute; left: 0; right: 0; bottom: calc(var(--carte) + 98px); height: 36px; display: flex; align-items: center; gap: 12px; }
+#psFiltres { display: flex; gap: 6px; }
+.ps-puce { height: 32px; padding: 0 13px; border: 1px solid #ffd6ec40; border-radius: 16px; background: var(--fond); color: #efe8ff; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.ps-puce i { font-style: normal; opacity: .65; margin-left: 3px; }
+.ps-puce:hover { background: #4a3a86; } .ps-puce.on { background: linear-gradient(110deg, #ffc1e3, #ffe9b0); color: #3a2147; }
+#psChapitre { margin-left: auto; padding: 0 13px; height: 32px; line-height: 32px; border-radius: 16px; background: var(--fond); font-size: 13px; color: #cfc6e6; white-space: nowrap; }
+#psChapitre b { color: #fff; margin-right: 5px; }
+#psRuban { position: absolute; left: -32px; right: -32px; bottom: 90px; height: calc(var(--carte) + 8px); overflow: auto hidden; scrollbar-width: none; cursor: grab; overscroll-behavior: contain; touch-action: pan-x; }
+#psRuban::-webkit-scrollbar { display: none; }
+#psRuban.tire { cursor: grabbing; } #psRuban.tire .ps-carte { pointer-events: none; }
+#psPiste { position: relative; height: 100%; margin: 0 32px; contain: layout style; }
+.ps-carte { position: absolute; left: 0; top: 6px; height: calc(var(--carte) - 6px); box-sizing: border-box; padding: 7px 8px 8px; display: flex; flex-direction: column; gap: 3px; border: 1.5px solid #ffffff26; border-bottom: 4px solid var(--rc); border-radius: 14px; background: linear-gradient(180deg, #43357a, #2a2052); color: #fff; text-align: center; cursor: inherit; contain: strict; user-select: none; }
+.ps-carte:hover { background: linear-gradient(180deg, #57459a, #362a68); }
+.ps-carte.bonus { background: linear-gradient(180deg, #6b3a63, #3a1d49); }
+.ps-carte.acquis { background: linear-gradient(180deg, #2f5a6b, #263a5a); }
+.ps-carte.verrou .ps-art { opacity: .72; }
+.ps-carte.suivant { border-color: #ffe08f; border-bottom-color: var(--rc); }
+.ps-carte.neuf { border-color: #ffe08f; background: linear-gradient(180deg, #a5527f, #5b3476); }
+.ps-carte.sel { border-color: #fff; box-shadow: inset 0 0 0 2px #fff; }
+.ps-num { display: flex; align-items: center; gap: 6px; font: 700 17px/1 var(--display); } .ps-num i { font: 600 11px/1 var(--display); color: var(--creme); }
+.ps-carte > em { position: absolute; top: 6px; right: 8px; font-style: normal; font-size: 12px; opacity: .85; }
+.ps-carte.acquis > em { color: #9ff0e2; font-size: 16px; font-weight: 800; opacity: 1; }
+.ps-carte.neuf > em { width: 19px; height: 19px; line-height: 19px; border-radius: 50%; background: #ffe08f; color: #4a2350; font-weight: 800; opacity: 1; }
+.ps-carte > b { font-size: 12.5px; line-height: 1.15; max-height: 2.3em; overflow: hidden; }
+.ps-carte > small { font-size: 11px; color: #cfc6e6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ps-carte.suivant > small, .ps-carte.neuf > small { color: var(--creme); font-weight: 700; }
+.ps-art { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+.ps-art .sc-portrait, .ps-art .accessory-art { height: 100%; width: 100%; max-height: calc(var(--carte) - 74px); object-fit: contain; margin: 0; }
+.ps-art .ld-thumb { width: 100%; } .ps-vig .accessory-art { width: 38px; height: 38px; margin: 0; }
+.ps-vig .sc-portrait, .ps-trait img { width: 100%; height: 100%; margin: 0; object-fit: contain; transform: scale(2.5); transform-origin: 50% 6%; }
+.ps-peint { display: block; width: 74%; height: 62%; border-radius: 12px; border: 2px solid #ffffff55; box-sizing: border-box; }
+.ps-ban { display: block; width: 100%; height: 56%; border-radius: 9px; }
+.ps-tag { display: grid; place-items: center; max-width: 100%; } .ps-tag .ptag { font-size: 12px; padding: 5px 9px; }
+.ps-vig .ps-tag { zoom: .5; } .ps-vig .ld-thumb { width: 48px; height: 48px; }
+.ps-ico { font-size: 44px; line-height: 1; } .ps-vig .ps-ico { font-size: 28px; }
+.ps-choix { position: relative; } .ps-choix i { position: absolute; right: -10px; top: -8px; font: 800 20px/1 var(--display); color: #ffe08f; }
+
+#psBarre { position: absolute; left: 0; right: 0; bottom: 16px; height: 66px; box-sizing: border-box; padding: 0 12px; border-radius: 16px; background: var(--fond); border: 1px solid #ffd6ec40; cursor: pointer; touch-action: none; user-select: none; }
+#psTraits { position: absolute; inset: 0 12px; display: flex; align-items: flex-end; padding-bottom: 9px; }
+#psTraits, #psFenetre { pointer-events: none; }
+.ps-trait { position: relative; flex: 1 1 0; height: 13px; min-width: 0; background: linear-gradient(var(--rc), var(--rc)) center / calc(100% - 2px) 100% no-repeat; opacity: .38; }
+.ps-trait.acquis { opacity: 1; } .ps-trait.neuf, .ps-trait.suivant { opacity: 1; background-color: #fff; }
+.ps-trait.hors { opacity: .12; }
+.ps-trait i { position: absolute; bottom: 16px; left: 50%; width: 34px; height: 34px; margin-left: -17px; box-sizing: border-box; display: grid; place-items: center; border-radius: 50%; overflow: hidden; border: 2px solid var(--rc); background: #3d3070; font: 14px/1 var(--display); color: var(--rc); }
+.ps-trait.gros:not(.hors) { opacity: 1; } .ps-trait.verrou.gros:not(.hors) i { background: #2a2052; }
+.ps-trait img:not([src]) { visibility: hidden; }
+#psFenetre { position: absolute; left: 0; bottom: 5px; height: 21px; box-sizing: border-box; border: 2px solid #fff; border-radius: 7px; background: #ffffff1c; }
+#psBarre { --m: 12px; } #psBarre > #psFenetre { margin-left: 0; }
+#psBulle { position: absolute; bottom: 72px; transform: translateX(-50%); padding: 7px 12px; border-radius: 10px; background: #fff; color: #3a2147; font-size: 13px; white-space: nowrap; pointer-events: none; z-index: 3; }
+#psBulle.hidden, #psOuvre.hidden { display: none; }
+
+#psOuvre { position: absolute; inset: 0 -32px; display: grid; place-items: center; background: #1d123ab8; z-index: 5; }
+#psOuvre .ps-boite { position: relative; width: min(760px, 88%); max-height: 88%; text-align: center; background: #35296a; animation: psOuvre .22s ease-out; }
+#psOuvre h3 { margin: 2px 0 10px; font: 700 30px var(--display); } #psOuvre small { color: #ffcfe4; } #psOuvre p { margin: 0 0 10px; color: var(--creme); }
+.ps-lots { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 150px)); justify-content: center; gap: 10px; margin-bottom: 14px; --carte: 160px; }
+.ps-lots button { height: 142px; padding: 8px; display: flex; flex-direction: column; gap: 3px; border: 1px solid #ffffff2e; border-bottom: 4px solid var(--rc); border-radius: 13px; background: #ffffff14; color: #fff; cursor: pointer; content-visibility: auto; }
+.ps-lots button:hover { background: #ffffff2b; } .ps-lots b { font-size: 12.5px; }
+@keyframes psOuvre { from { opacity: 0; transform: translateY(12px); } }
+
+/* Emote super légendaire au choix */
+.ep-screen { z-index: 120; background: rgba(29, 18, 58, .6); align-items: flex-end; justify-content: center; padding-bottom: 28px; }
+.ep-screen.hidden { display: none; }
+.ep-card { width: min(720px, 92vw); padding: 18px 20px; border-radius: 18px; background: #2b2253; border: 1px solid #ffd6ec55; }
+.ep-kick { font: 700 12px var(--display); letter-spacing: 3px; color: #ffb3d6; }
+.ep-card h3 { font: 700 26px var(--display); margin: 4px 0 6px; } .ep-card p { color: #cfc6e6; font-size: 13.5px; margin: 0 0 14px; }
+.ep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; max-height: 44vh; overflow: auto; }
+.ep-it { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; border-radius: 12px; border: 1px solid #ffffff24; background: #ffffff12; color: #fff; cursor: pointer; }
+.ep-it span { font-size: 28px; } .ep-it em { font-style: normal; font-size: 12px; color: #cfc6e6; } .ep-it:hover { background: #ffffff24; }
+.ep-it.armed { border-color: #ffe08f; background: #ffe08f2e; } .ep-it.have { opacity: .45; cursor: default; }
+
+@media (max-width: 1240px) {
+  #tab-pass { left: 16px; right: 16px; } #psRuban { left: -16px; right: -16px; } #psPiste { margin: 0 16px; }
+  .ps-puce { padding: 0 9px; font-size: 12px; } .ps-puce i { display: none; } #psOutils { gap: 8px; } #psFiltres { gap: 4px; }
+  .ps-trait i { width: 26px; height: 26px; margin-left: -13px; } #psOuvre { inset: 0 -16px; }
+  #tab-pass .btn { font-size: 13px; letter-spacing: .3px; }
+}
+@media (max-width: 1440px) {
+  .ps-saison b { font-size: 21px; } .ps-saison em, .ps-ligne { font-size: 12.5px; } .ps-niveau { gap: 9px; }
+  .ps-vig { width: 34px; height: 34px; } .ps-jalon { gap: 6px; padding: 6px; } .ps-jalon small { font-size: 9.5px; letter-spacing: 0; }
+}
+@media (max-width: 1080px) { #psChapitre b { display: none; } }
+@media (min-width: 1900px) and (min-height: 1000px) { .ps-carte > b { font-size: 14px; } .ps-carte > small { font-size: 12px; } .ps-ico { font-size: 54px; } }
+/* Grands écrans (1440p) : tout reste lisible de loin. */
+@media (min-width: 2200px) and (min-height: 1250px) {
+  .ps-boite { zoom: 1.25; } .ps-carte > b { font-size: 16.5px; } .ps-carte > small { font-size: 13.5px; } .ps-num { font-size: 21px; } .ps-ico { font-size: 66px; }
+  .ps-puce, #psChapitre { font-size: 15.5px; } .ps-tag .ptag { font-size: 15px; } #psBulle { font-size: 15.5px; }
+}
+@media (max-height: 1000px) { .ps-gains, .ps-quete:nth-child(n+4), #psMoi:has(#psTout) .ps-quete:nth-child(n+3) { display: none; } }
+@media (max-height: 860px) {
+  .ps-boite { padding: 10px 13px; } #psMoi { gap: 6px; } #psFiche { gap: 5px; } #psFiche p { display: none; }
+  .ps-quete:nth-child(n+3), #psMoi:has(#psTout) .ps-quete:nth-child(n+2) { display: none; }
+  .ps-niveau strong { height: 48px; min-width: 50px; font-size: 27px; border-radius: 14px; } #tab-pass .btn { padding: 8px 10px; }
+  .ps-grand { height: 15vh; } .ps-grand .sc-portrait, .ps-grand .accessory-art { height: 14vh; }
+}
+@media (max-height: 800px) { .ps-carte > small { display: none; } .ps-carte.suivant > small, .ps-carte.neuf > small { display: block; } .ps-ico { font-size: 34px; } .ps-art .sc-portrait, .ps-art .accessory-art { max-height: 72px; } }
+@media (max-height: 740px) { .ps-quete:nth-child(n+2), #psMoi:has(#psTout) .ps-quetes, #psMoi:has(#psTout) .ps-titre { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ps-jauge i { transition: none; } #psOuvre .ps-boite { animation: none; } }

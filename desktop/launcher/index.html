@@ -5,9 +5,17 @@
 <meta name="viewport" content="width=device-width">
 <title>PROTOTYPE</title>
 <link rel="stylesheet" href="launcher.css">
+<link rel="stylesheet" href="nuit.css">
 </head>
 <body data-page="accueil">
 <div id="fond" aria-hidden="true"><img id="affiche" alt=""><div id="calques"></div><canvas id="particules"></canvas><div class="voile"></div></div>
+<script>
+// Première image : l'ambiance de la dernière ouverture, sauf si Windows a changé de mode entre-temps.
+try {
+  const h = JSON.parse(localStorage.habit), r = document.documentElement;
+  if (h.theme !== "auto" || !h.affiche || matchMedia("(prefers-color-scheme: dark)").matches === h.nuit) { r.dataset.mode = h.mode; r.toggleAttribute("data-nuit", h.nuit); r.style.cssText = h.css; if (h.affiche) document.getElementById("affiche").src = h.affiche; }
+} catch {}
+</script>
 
 <header class="barre" data-tauri-drag-region>
   <div class="marque" data-tauri-drag-region><img id="marque" src="icon.png" alt="" width="28" height="28"><b>PROTOTYPE</b></div>
@@ -19,6 +27,7 @@
     <button data-page="reglages">Réglages</button>
   </nav>
   <button id="serveur" class="serveur" data-etat="attente"><i></i><span>Connexion…</span></button>
+  <button id="bascule" class="bascule" role="switch" aria-checked="false" aria-label="Mode nuit" hidden><span class="astre"><i class="soleil"></i><i class="lune"></i></span></button>
   <div class="fenetre">
     <button id="reduire" aria-label="Réduire"></button>
     <button id="agrandir" aria-label="Agrandir"></button>
@@ -56,6 +65,7 @@
 
 <div id="bulles" role="status" aria-live="polite"></div>
 <dialog id="boite"></dialog>
+<script src="nuit.js"></script>
 <script src="launcher.js"></script>
 </body>
 </html>

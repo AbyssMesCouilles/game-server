@@ -6,7 +6,7 @@
 // Pendant un chargement (boucle à l'arrêt), le navigateur les reprend : elles restent fluides même si le jeu calcule.
 const MIN_STEP = 6; // ms : au-delà de ~165 pas par seconde, on n'y gagne rien à l'œil
 const live = new Map(); // animation → { t, end, rate }
-let last = -1e9, on = false, timer = 0;
+let last = -1e9, on = false, timer = 0, scanAt = 0;
 const P = globalThis.Animation?.prototype, play = P?.play, pause = P?.pause, cancel = P?.cancel, animate = globalThis.Element?.prototype.animate;
 
 function adopt(a) {
@@ -14,6 +14,20 @@ function adopt(a) {
   if (a.timeline !== document.timeline) return;
   const s = { t: a.currentTime ?? 0, end: a.effect.getComputedTiming().endTime, rate: a.playbackRate };
   live.set(a, s); pause.call(a); a.currentTime = s.t;
+}
+/** « animation-play-state » lu dans la feuille de style : le navigateur ne prévient pas quand il change. */
+function cssPaused(a) {
+  if (!a.animationName) return false;
+  const st = getComputedStyle(a.effect.target, a.effect.pseudoElement || null), s = st.animationPlayState;
+  if (s === "running") return false;
+  if (!s.includes(",")) return s === "paused";
+  const l = s.split(","), i = st.animationName.split(",").findIndex(n => n.trim() === a.animationName);
+  return l[Math.max(0, i) % l.length].trim() === "paused";
+}
+/** Reprend les animations lancées sans évènement, et arrête celles que la feuille de style met en pause. */
+function scan() {
+  for (const a of document.getAnimations()) adopt(a);
+  for (const [a, s] of live) s.hold = cssPaused(a);
 }
 function release() {
   on = false; clearInterval(timer); timer = 0;
@@ -24,8 +38,9 @@ const dead = [];
 export const animPace = {
   get size() { return live.size; },
   /** À chaque image du jeu, avant de dessiner. */
-  tick(now) {
+  tick(now, menu) {
     if (!animate) return;
+    if (menu && on && now - scanAt > 500) { scanAt = now; scan(); }
     if (!on) { on = true; last = now; timer = setInterval(() => { if (performance.now() - last > 250) release(); }, 120); for (const a of document.getAnimations()) adopt(a); return; }
     const dt = now - last; if (dt < MIN_STEP) return;
     last = now;
@@ -35,6 +50,7 @@ export const animPace = {
     for (const a of dead) live.delete(a);
     dead.length = 0;
     for (const [a, s] of live) {
+      if (s.hold) continue;
       s.t += Math.min(dt, 100) * s.rate;
       if (s.t >= s.end) { live.delete(a); a.finish(); } else a.currentTime = s.t;
     }

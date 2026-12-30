@@ -71,7 +71,7 @@ fn load_icon(path: Option<&Path>, size: i32) -> HICON {
 pub fn dress_window(window: &tauri::WebviewWindow) {
     let Ok(hwnd) = window.hwnd() else { return };
     let hwnd = hwnd.0 as HWND;
-    let path = feed::icon();
+    let path = feed::icon(prefs::night());
     unsafe {
         let dpi = GetDpiForWindow(hwnd).max(96);
         for (kind, metric) in [(ICON_SMALL, SM_CXSMICON), (ICON_BIG, SM_CXICON)] {
@@ -135,7 +135,7 @@ fn pixels(path: Option<&Path>, size: i32) -> Option<Vec<u8>> {
 pub fn sync_tray(app: &tauri::AppHandle, wanted: bool) {
     let a = app.clone();
     let _ = app.run_on_main_thread(move || {
-        let icon = pixels(feed::icon().as_deref(), 32)
+        let icon = pixels(feed::icon(prefs::night()).as_deref(), 32)
             .map(|rgba| tauri::image::Image::new_owned(rgba, 32, 32));
         if let Some(tray) = a.tray_by_id("launcher") {
             if !wanted {
@@ -194,7 +194,7 @@ pub fn dress(app: &tauri::AppHandle) {
     if app.tray_by_id("launcher").is_some() {
         sync_tray(app, true);
     }
-    let Some(icon) = feed::icon() else { return };
+    let Some(icon) = feed::icon(false) else { return };
     let mut touched = 0;
     for lnk in ours() {
         if with_com(|| set_link_icon(&lnk, &icon)).is_ok() {
@@ -336,7 +336,7 @@ fn settle() -> Result<PathBuf> {
 fn make_link(place: &str) -> Result<()> {
     let lnk = link_path(place)?;
     let exe = settle()?;
-    let icon = feed::icon().unwrap_or_else(|| exe.clone());
+    let icon = feed::icon(false).unwrap_or_else(|| exe.clone());
     if let Some(dir) = lnk.parent() {
         fs::create_dir_all(dir)?;
     }
@@ -396,6 +396,14 @@ fn run_value(key: &str, name: &str) -> Option<Vec<u8>> {
         ) == 0)
             .then_some(data)
     }
+}
+/// Vrai si Windows est réglé en sombre pour les applications.
+pub fn windows_dark() -> bool {
+    run_value(
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        "AppsUseLightTheme",
+    )
+    .is_some_and(|v| v.first() == Some(&0))
 }
 fn autostart() -> bool {
     // le Gestionnaire des tâches peut avoir désactivé l'ouverture : premier octet impair
@@ -580,7 +588,13 @@ pub async fn clear_cache(app: tauri::AppHandle) -> Result<u64> {
 /// Réglages du launcher : renvoie les réglages réellement enregistrés.
 #[tauri::command]
 pub fn set_prefs(app: tauri::AppHandle, change: Value) -> prefs::Prefs {
+    let old = prefs::get().theme;
     let new = prefs::patch(&change);
+    if new.theme != old {
+        if let Some(w) = app.get_webview_window("launcher") {
+            dress_window(&w);
+        }
+    }
     sync_tray(&app, new.close_to_tray || crate::discreet_start());
     new
 }

@@ -6,7 +6,7 @@ import H from "../../shared/heist.js";
 import { Character, useCast } from "./character.js";
 import { initCast, releaseCast } from "./heistCast.js";
 import { POSES, play, placeDuo, holdProp, POSE_PROPS } from "./heistPose.js";
-import { PROPS, PROP_MAT } from "./heistProps.js";
+import { PROPS, PROP_MAT, PROP_SEUL } from "./heistProps.js";
 import { HeistSound } from "./heistSound.js";
 import { HeistPlan } from "./heistPlan.js";
 import { HeistEnd } from "./heistEnd.js";
@@ -92,7 +92,7 @@ export class HeistView {
     const L = D.lasers || [], fil = new THREE.CylinderGeometry(0.012, 0.012, 1, 6); fil.rotateX(Math.PI / 2); this.lasM = new THREE.InstancedMesh(fil, new THREE.MeshBasicMaterial({ color: 0xff2a35 }), Math.max(1, L.length)); this.lasM.frustumCulled = false; this.root.add(this.lasM);
     this.lasers = L.map((l, i) => ({ l, i, on: false, off: 0, a: new THREE.Vector3(...l.a), b: new THREE.Vector3(...l.b) })); for (let i = 0; i < Math.max(1, L.length); i++) this.lasM.setMatrixAt(i, ZERO); for (let i = 0; i < Math.max(1, cams.length); i++) { this.camM.setMatrixAt(i, ZERO); this.camC.setMatrixAt(i, ZERO); }
     const cq = new THREE.SphereGeometry(0.152, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.56); cq.scale(1, 0.95, 1.12); this.casM = new THREE.InstancedMesh(cq, new THREE.MeshStandardMaterial({ color: 0x20262e, roughness: 0.45, metalness: 0.3 }), 64); this.casM.count = 0; this.casM.frustumCulled = false; this.root.add(this.casM);
-    this.sac = new THREE.Mesh(forme("sac", "sacvide", "sac_vide").geometry, PROP_MAT); this.sac.visible = false; this.root.add(this.sac);
+    this.sac = new THREE.Mesh(forme("sac", "sacvide", "sac_vide").geometry, PROP_SEUL); this.sac.visible = false; this.root.add(this.sac);
     this.arc = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: 0xffe28a, dashSize: 0.2, gapSize: 0.1, transparent: true, opacity: 0.95, depthWrite: false })); this.arc.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(170 * 3), 3)); this.arc.frustumCulled = false; this.arc.visible = false; this.arc.renderOrder = 4; this.root.add(this.arc);
     this.rond = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 56), new THREE.MeshBasicMaterial({ color: 0xffe28a, transparent: true, opacity: 0.5, depthWrite: false, depthTest: false, side: THREE.DoubleSide })); this.rond.rotation.x = -Math.PI / 2; this.rond.visible = false; this.rond.renderOrder = 4; this.root.add(this.rond);
     this.cible3 = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffe28a, transparent: true, opacity: 0.8, depthWrite: false })); this.cible3.visible = false; this.root.add(this.cible3);
@@ -192,7 +192,7 @@ export class HeistView {
     if (G.obj) { G.obj.removeFromParent(); G.obj = null; }
     if (MOUV.has(a)) { c.cancelEmote(); c.setState(a); return; }
     const D = this.D.gardes[G.i], role = a === "discute" && D?.duo && D.id > D.duo ? 1 : 0; if (!this.pose(c, a, 1, { role }) && !this.pose(c, a === "crie" ? "surpris" : "garde", 1)) { c.cancelEmote(); c.setState("idle"); }
-    const q = POSE_PROPS[a]; if (q && PROPS[q[0]]) { G.obj = new THREE.Mesh(forme(q[0]).geometry, PROP_MAT); c.root.add(G.obj); G.objNom = a; }
+    const q = POSE_PROPS[a]; if (q && PROPS[q[0]]) { G.obj = new THREE.Mesh(forme(q[0]).geometry, PROP_SEUL); c.root.add(G.obj); G.objNom = a; }
   }
   majGardes(dt) {
     const rt = this.temps() - RETARD;
@@ -359,7 +359,7 @@ export class HeistView {
     if (!this.visee || !this.mes.length || this.g.dead || this.prise) { if (this.arc.visible) this.masquerArc(); return; } const { o, d } = this.depart(), T = H.trajectoire(o, d, 1, this.heurt), P = this.arc.geometry.attributes.position, n = Math.min(170, T.pts.length); for (let i = 0; i < n; i++) P.setXYZ(i, ...T.pts[i]); P.needsUpdate = true; this.arc.geometry.setDrawRange(0, n); this.arc.computeLineDistances(); this.arc.visible = this.rond.visible = this.cible3.visible = true;
     const e = T.end, R = H.OBJETS[this.mes[this.mes.length - 1]].r; this.rond.position.set(e[0], e[1] + 0.06, e[2]); this.rond.scale.setScalar(R); this.cible3.position.set(...e); this.arcR = R; this.arcE = e;
   }
-  lancer(m) { const T = H.trajectoire(m.o, m.d, m.p, this.heurt), me = new THREE.Mesh(formeDe(m.k).geometry, PROP_MAT); this.root.add(me); this.vols.push({ m, me, pts: T.pts, t: 0, T: m.t, w: 6 + Math.random() * 6 }); if (m.s !== this.sid) { if (!this.pose(this.charDe(m.s), "lancer")) this.charDe(m.s)?.throwAnim(); } }
+  lancer(m) { const T = H.trajectoire(m.o, m.d, m.p, this.heurt), me = new THREE.Mesh(formeDe(m.k).geometry, PROP_SEUL); this.root.add(me); this.vols.push({ m, me, pts: T.pts, t: 0, T: m.t, w: 6 + Math.random() * 6 }); if (m.s !== this.sid) { if (!this.pose(this.charDe(m.s), "lancer")) this.charDe(m.s)?.throwAnim(); } }
   majVols(dt) {
     for (const q of this.vols.slice()) { q.t += dt; const k = clamp(q.t / q.T, 0, 1), u = k * (q.pts.length - 1), i = Math.floor(u), a = q.pts[i], b = q.pts[Math.min(q.pts.length - 1, i + 1)], f = u - i; q.me.position.set(lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f)); q.me.rotation.set(q.t * q.w, q.t * 3, q.t * q.w * 0.6);
       if (k >= 1) { this.vols.splice(this.vols.indexOf(q), 1); q.me.removeFromParent(); const O = H.OBJETS[q.m.k], p = new THREE.Vector3(...q.m.e); this.son.casse(p, O.son, O.dure); if (O.casse) this.eclats(p, q.m.k); this.onde(p, O.r); if (O.dure) for (let s = 1; s < O.dure; s++) setTimeout(() => !this.mort && this.onde(p, O.r), s * 1000); } }
@@ -423,6 +423,6 @@ export class HeistView {
   prepareRender() { this.plan.prepareRender(); this.dessinerGardes(); }
   dispose() {
     this.mort = true; removeEventListener("resize", this.taille); clearTimeout(this.msgT); document.body.classList.remove("heist", "h-plan"); this.son.dispose(); this.plan.dispose(); this.fin?.dispose(); for (const G of this.guards) this.oter(G); this.dom.remove();
-    setTimeout(releaseCast, 0); this.root.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.material && o.material !== PROP_MAT) o.material.dispose?.(); }); this.root.removeFromParent(); const am = document.getElementById("ammo"); if (am) delete am.dataset.reserve;
+    setTimeout(releaseCast, 0); this.root.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.material && o.material !== PROP_MAT && o.material !== PROP_SEUL) o.material.dispose?.(); }); this.root.removeFromParent(); const am = document.getElementById("ammo"); if (am) delete am.dataset.reserve;
   }
 }

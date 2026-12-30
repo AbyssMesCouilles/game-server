@@ -5,6 +5,14 @@ const {join} = require("node:path");
 const {createHash} = require("node:crypto");
 const THREE = require("three");
 
+/** Largeur et hauteur : PNG, ou WebP rangé sous un nom en .png (deux fois plus léger, les navigateurs lisent le contenu). */
+function taille(d) {
+  if (d.toString("latin1", 0, 4) !== "RIFF") return [d.readUInt32BE(16), d.readUInt32BE(20)];
+  const k = d.toString("latin1", 12, 16);
+  if (k === "VP8X") return [1 + d.readUIntLE(24, 3), 1 + d.readUIntLE(27, 3)];
+  if (k === "VP8L") { const b = d.readUInt32LE(21); return [(b & 0x3fff) + 1, ((b >>> 14) & 0x3fff) + 1]; }
+  return [d.readUInt16LE(26) & 0x3fff, d.readUInt16LE(28) & 0x3fff];
+}
 test("Les aperçus publiés sont référencés par contenu dans le lanceur et le client",()=>{
   const root = join(__dirname,"../public");
   const {assets} = require("../public/build/manifest.json");
@@ -17,7 +25,7 @@ test("Les aperçus publiés sont référencés par contenu dans le lanceur et le
     const hash = createHash("sha256").update("public"+path).update("\0").update(data).digest("hex").slice(0,20);
     assert.deepEqual(assets[path],[hash,data.length]);
     assert.ok(js.includes(path) && js.includes(hash),path);
-    if(file.endsWith(".png"))assert.deepEqual([data.readUInt32BE(16),data.readUInt32BE(20)],[240,320]);
+    if(file.endsWith(".png"))assert.deepEqual(taille(data),[240,320],file);
   }
 });
 

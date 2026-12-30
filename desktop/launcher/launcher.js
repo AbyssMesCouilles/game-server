@@ -19,9 +19,22 @@ const TRACES = {
   copie: "M8 8h12v12H8zM4 16V4h12", cadenas: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3", journal: "M6 3h9l4 4v14H6zM9 12h7M9 16h7", coche: "M5 12l5 5 9-10",
 };
 function dessin(nom) {
+  const lampe = nuit() && NUIT.icone(nom); if (lampe) return lampe;
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path");
   s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", TRACES[nom]); s.append(p);
   return s;
+}
+/** Icônes des pages, de jour : bonbon plein au trait prune. Celles de nuit sont dans nuit.js, dessinées à part. */
+const JOUR = {
+  accueil: '<path class="p" d="M4 11v7.500A1.500 1.500 0 0 0 5.500 20h13a1.500 1.500 0 0 0 1.500-1.500V11"/><path d="M2.500 12 12 3.800l9.500 8.200M9.500 20v-5a2.500 2.500 0 0 1 5 0v5"/>',
+  notes: '<path class="p" d="m12 3 2.600 5.700 6.200.700-4.600 4.200 1.300 6.100L12 16.600l-5.500 3.100 1.300-6.100L3.200 9.400l6.200-.7z"/>',
+  modes: '<circle class="p" cx="12" cy="12" r="5.800"/><path d="M7.300 8.600 3 6.200v5.400l3.300 1M16.700 15.400l4.300 2.400v-5.400l-3.300-1M9.200 14.800q1.300-5 5.600-5.600"/>',
+  jeu: '<path class="p" d="M4 13.500V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4.500"/><path d="M12 3.500v11M7.500 10.300l4.500 4.400 4.500-4.400"/>',
+  reglages: '<path d="M3.500 7.500h6M16.500 7.500h4M3.500 16.500h4M14.500 16.500h6"/><circle class="p" cx="13" cy="7.500" r="3"/><circle class="p" cx="11" cy="16.500" r="3"/>',
+};
+function onglet(page) {
+  if (nuit()) return NUIT.icone(page === "jeu" ? "installation" : page);
+  const m = document.createElement("template"); m.innerHTML = `<svg class="ic-jour" viewBox="0 0 24 24" aria-hidden="true">${JOUR[page]}</svg>`; return m.content.firstChild;
 }
 const bouton = (texte, onclick, { icone, genre = "", ...plus } = {}) => h("button", { class: "btn " + genre, onclick, ...plus }, icone && dessin(icone), texte);
 
@@ -77,59 +90,120 @@ const total = ids => ids.reduce((n, id) => n + (dispo(id)?.size || 0), 0);
 
 // ---------- Saison ----------
 const image = a => a ? (a.local || `http://saison.localhost/${a.sha}.${a.url.split(".").pop()}`) : "";
+// Jour ou nuit : le choix du joueur, sinon celui de Windows. Une saison sans habit de nuit garde le sien.
+const sombre = matchMedia("(prefers-color-scheme: dark)");
+const veutNuit = () => E.prefs.theme === "nuit" || E.prefs.theme !== "jour" && sombre.matches;
+const nuit = () => !!flux?.season.night && veutNuit();
+const saisonVue = () => { const s = flux.season; return nuit() ? { ...s, ...s.night, icon: s.night.icon || s.icon } : s; };
+const TEINTES = ["ink", "soft", "panel", "panel2", "line", "accent", "accentDark", "accentInk", "accent2", "title", "stroke", "glow", "sky"];
 let habit = "", bouge = [];
-function habille(f) {
+/** Habille tout le launcher. prets : calques déjà décodés, pour une bascule sans attente. */
+function habille(f, prets) {
   if (!f) return;
   flux = f;
-  const s = f.season, art = s.art || {}, t = s.theme || {}, cle = JSON.stringify([s.id, art, t]);
+  const n = nuit(), s = saisonVue(), art = s.art || {}, t = s.theme || {}, cle = JSON.stringify([s.id, art, t, n]);
   if (cle !== habit) {
-    habit = cle; root.dataset.mode = t.mode || "sombre";
-    for (const k of ["ink", "soft", "panel", "panel2", "line", "accent", "accentDark", "accentInk", "accent2", "title", "stroke", "glow", "sky"]) t[k] ? root.style.setProperty("--" + k, t[k]) : root.style.removeProperty("--" + k);
+    habit = cle; root.dataset.mode = t.mode || "sombre"; root.toggleAttribute("data-nuit", n);
+    for (const k of TEINTES) t[k] ? root.style.setProperty("--" + k, t[k]) : root.style.removeProperty("--" + k);
     root.style.setProperty("--fx", (art.focus?.[0] ?? .5) * 100 + "%"); root.style.setProperty("--fy", (art.focus?.[1] ?? .4) * 100 + "%");
-    if (art.poster) $("affiche").src = image(art.poster);
+    const a = $("affiche"), src = art.poster ? image(art.poster) : ""; if (src && a.getAttribute("src") !== src) a.src = src; a.hidden = !src;
     if (s.icon) { const i = new Image(); i.onload = () => { $("marque").src = i.src; }; i.src = image(s.icon); }
-    calques(art.layers || []); poussiere(art.particles);
+    // Retenu pour peindre la bonne ambiance dès l'ouverture suivante, avant même la réponse du launcher.
+    try { localStorage.habit = JSON.stringify({ nuit: n, theme: E.prefs.theme || "auto", mode: root.dataset.mode, css: root.style.cssText, affiche: src }); } catch {}
+    decor(); calques(art.layers || [], prets); poussiere(art.particles);
   }
-  $("saison").textContent = s.name; $("titre").textContent = s.title; $("phrase").textContent = s.tagline || ""; $("phrase").hidden = !s.tagline;
+  const titre = $("titre"); $("saison").textContent = s.name; titre.textContent = titre.dataset.t = s.title; $("phrase").textContent = s.tagline || ""; $("phrase").hidden = !s.tagline;
   $("annonce").textContent = f.notice || ""; $("annonce").hidden = !f.notice;
   compte(); carrousel(); notes(); modes(); if (page === "jeu") pageJeu();
   $("nouveau").hidden = !f.notes?.length || E.prefs.seen === f.notes[0].version;
 }
-async function calques(list) {
-  const box = $("calques"); box.classList.remove("pret"); box.replaceChildren(); bouge = [];
-  if (!list.length || calme()) return;
-  const mine = list.map(l => {
-    const im = new Image(); im.src = image(l.image); im.alt = "";
-    const genre = l.float ? "flotte" : l.drift ? "derive" : ""; im.className = genre; im.style.setProperty("--a", l.float || l.drift || 0); im.style.setProperty("--t", (l.time || 12) + "s");
-    return { im, depth: l.depth || 0, e: h("div", null, im) };
-  });
-  try { await Promise.all(mine.map(m => m.im.decode())); } catch { return; }
-  if (JSON.stringify(flux.season.art.layers) !== JSON.stringify(list)) return;
-  box.replaceChildren(...mine.map(m => m.e)); bouge = mine; box.classList.add("pret");
+/** Ce qui est dessiné une fois et change entre le jour et la nuit : onglets, boutons de fenêtre, phare du serveur, bascule. */
+function decor() {
+  for (const b of document.querySelectorAll("nav button")) { b.querySelector("svg")?.remove(); b.prepend(onglet(b.dataset.page)); }
+  for (const id of ["reduire", "fermer"]) $(id).replaceChildren(dessin(id));
+  forme(); phare(); cleActions = "";
+  const b = $("bascule"), n = nuit(); b.hidden = !flux?.season.night; b.setAttribute("aria-checked", String(n)); b.title = n ? "Passer en mode jour" : "Passer en mode nuit";
 }
-// Parallaxe : suit la souris en douceur et s'arrête dès que plus rien ne bouge.
-let visee = [0, 0], ici = [0, 0], suit = 0;
-function glisse() {
-  suit = 0; ici = ici.map((v, i) => v + (visee[i] - v) * .07);
-  for (const m of bouge) m.e.style.transform = `translate3d(${(-ici[0] * m.depth).toFixed(2)}px,${(-ici[1] * m.depth * .45).toFixed(2)}px,0)`;
-  if (Math.abs(visee[0] - ici[0]) + Math.abs(visee[1] - ici[1]) > .002) suit = requestAnimationFrame(glisse);
+function phare() { const b = $("serveur"), e = b.dataset.etat; b.firstElementChild.replaceChildren(...(nuit() ? [NUIT.icone(e === "attente" ? "lent" : e)] : [])); }
+
+/** Un calque à la taille exacte de la fenêtre : le grand dessin est décodé puis oublié, la carte graphique ne garde que l'utile. */
+const mesure = () => Math.min(2560, Math.ceil(Math.max(innerWidth * 1.05, innerHeight * 1.05 * 16 / 9) * Math.min(devicePixelRatio, 2)));
+let largeur = 0;
+const prepare = (list, W = mesure()) => Promise.all(list.map(async l => {
+  const im = new Image(); im.src = image(l.image); await im.decode();
+  const w = Math.min(W, im.naturalWidth), bmp = await createImageBitmap(im, { resizeWidth: w, resizeHeight: Math.round(w * im.naturalHeight / im.naturalWidth), resizeQuality: "high" });
+  const c = h("canvas", { width: bmp.width, height: bmp.height }); c.getContext("bitmaprenderer").transferFromImageBitmap(bmp); im.src = "";
+  return { e: c, depth: l.depth || 0, float: l.float || 0, drift: l.drift || 0, time: l.time || 12 };
+}));
+let vague = 0;
+async function calques(list, prets) {
+  const box = $("calques"), a = $("affiche"), moi = ++vague;
+  if (!list.length || calme()) { box.classList.remove("pret"); box.replaceChildren(); bouge = []; a.classList.remove("couverte"); return; }
+  let mine = prets;
+  // l'affiche reste dessous tant que les calques ne sont pas tous là
+  if (!mine) { try { mine = await prepare(list); } catch { mine = null; } if (moi !== vague) return; }
+  if (!mine) { box.classList.remove("pret"); box.replaceChildren(); bouge = []; a.classList.remove("couverte"); return; }
+  box.replaceChildren(...mine.map(m => m.e)); bouge = mine; largeur = mesure(); place(); box.classList.add("pret"); reveille();
+  setTimeout(() => { if (moi === vague && bouge.length) a.classList.add("couverte"); }, 700);
 }
-addEventListener("pointermove", e => { if (!bouge.length || endormi()) return; visee = [e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1]; suit ||= requestAnimationFrame(glisse); });
+/** Passe du jour à la nuit : tout est décodé d'abord, puis la nouvelle ambiance s'ouvre en cercle depuis le bouton. */
+let bascules = 0;
+async function accorde(anime) {
+  if (!flux) return;
+  const moi = ++bascules, s = saisonVue(), b = $("bascule").getBoundingClientRect(), doux = anime && !calme() && !document.hidden && document.startViewTransition;
+  let prets; if (!calme()) { try { prets = await prepare(s.art?.layers || []); } catch {} }
+  if (doux && s.art?.poster) { const i = new Image(); i.src = image(s.art.poster); await i.decode().catch(() => {}); }
+  if (moi !== bascules) return;
+  const change = () => { root.classList.add("bascule-en-cours"); habille(flux, prets); if (page === "reglages") pageReglages(); rend(); };
+  const fin = () => { if (moi === bascules) root.classList.remove("bascule-en-cours"); };
+  if (!doux) { change(); return void setTimeout(fin, 50); }
+  const vt = document.startViewTransition(change), x = b.x + b.width / 2, y = b.y + b.height / 2, r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  vt.ready.then(() => root.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, { duration: 720, easing: "cubic-bezier(.45,.05,.25,1)", pseudoElement: "::view-transition-new(root)" })).catch(() => {});
+  vt.finished.then(fin, fin);
+}
+const choisis = async theme => { E.prefs = { ...E.prefs, theme }; const p = pref({ theme }); await accorde(true); await p; };
+$("bascule").onclick = () => { const n = !nuit(); $("bascule").setAttribute("aria-checked", String(n)); choisis(n ? "nuit" : "jour"); };
+sombre.addEventListener("change", () => { if (!["jour", "nuit"].includes(E.prefs.theme)) accorde(true); });
+
+// ---------- Mouvement ----------
+// Une seule horloge pour tout ce qui bouge (calques, parallaxe, particules) : 24 images par seconde, 60 quand la souris
+// déplace le décor, et zéro dès que personne ne regarde : autre page, fenêtre cachée ou au second plan, partie en cours, une minute sans geste.
 const calme = () => E.prefs.motion === "reduced" || E.prefs.motion !== "full" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-const endormi = () => document.hidden || E.game.phase !== "idle";
-// Particules de saison : dragées qui descendent, braises qui montent. Trente images par seconde, rien quand le jeu tourne.
-let grains = null, tic = 0, avant = 0;
+let geste = performance.now(), somme = 0;
+const endormi = () => document.hidden || !document.hasFocus() || E.game.phase !== "idle" || performance.now() - geste > 60000;
+let visee = [0, 0], ici = [0, 0], temps = 0, avant = 0, tic = 0, grains = null, ciel = null;
+const vivant = () => page === "accueil" && !endormi() && !!(bouge.length || grains || ciel);
+const suit = () => bouge.length && Math.abs(visee[0] - ici[0]) + Math.abs(visee[1] - ici[1]) > .004;
+function place() {
+  for (const m of bouge) {
+    const o = Math.sin(temps * Math.PI / m.time), x = -ici[0] * m.depth + m.drift * o * innerWidth / 100, y = -ici[1] * m.depth * .45 + m.float * o * innerHeight / 200;
+    if (m.x !== (m.x = x.toFixed(2)) | m.y !== (m.y = y.toFixed(2))) m.e.style.transform = `translate3d(${m.x}px,${m.y}px,0)`;
+  }
+}
+function bat(now) {
+  tic = 0; if (!vivant()) return void body.classList.add("pause");
+  const dt = Math.min(.1, Math.max(0, now - avant) / 1000), k = 1 - Math.exp(-dt * 4.4); avant = now; temps += dt; somme += dt;
+  ici[0] += (visee[0] - ici[0]) * k; ici[1] += (visee[1] - ici[1]) * k; place();
+  if (somme > .038) { ciel ? ciel.dessine(now) : grains && dragees(somme); somme = 0; }
+  prochaine();
+}
+const prochaine = () => { tic = setTimeout(() => { tic = requestAnimationFrame(bat); }, suit() ? 10 : 34); };
+const reveille = () => { body.classList.toggle("pause", endormi()); if (!tic && vivant()) { avant = performance.now(); prochaine(); } if (!tour && flux && !endormi() && page === "accueil") tourne(); compteur(); };
+function bouger(e) { geste = performance.now(); if (e?.type === "pointermove" && bouge.length) visee = [e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1]; if (!tic) reveille(); }
+for (const n of ["pointermove", "pointerdown", "keydown", "wheel"]) addEventListener(n, bouger, { passive: true });
+for (const n of ["focus", "blur"]) addEventListener(n, bouger);
+document.addEventListener("visibilitychange", bouger);
+// Dragées qui descendent, braises qui montent ; la nuit, les lucioles et les étoiles filantes de nuit.js.
 function poussiere(p) {
-  cancelAnimationFrame(tic); tic = 0; grains = null; const c = $("particules"); c.width = 1;
+  grains = ciel = null; const c = $("particules"); c.width = c.height = 1;
   if (!p || calme()) return;
+  if (p.kind === "lucioles") { ciel = NUIT.ciel(c, p); return reveille(); }
   const monte = p.kind === "braises", r = Math.random;
   grains = { monte, list: Array.from({ length: Math.min(60, p.count || 24) }, () => ({ x: r(), y: r(), t: monte ? 1 + r() * 1.8 : 3 + r() * 5, v: (monte ? -.035 : .018) * (.6 + r()), a: r() * 7, w: r() * 1.4 - .7, c: p.colors[r() * p.colors.length | 0] })) };
-  tic = requestAnimationFrame(vole);
+  reveille();
 }
-function vole(now) {
-  tic = 0; if (!grains || endormi() || page !== "accueil") return;
-  tic = requestAnimationFrame(vole); if (now - avant < 32) return;
-  const dt = Math.min(.1, (now - avant) / 1000), c = $("particules"), k = Math.min(1.5, devicePixelRatio), W = Math.round(innerWidth * k), H = Math.round(innerHeight * k), g = c.getContext("2d"); avant = now;
+function dragees(dt) {
+  const c = $("particules"), k = Math.min(1, devicePixelRatio), W = Math.round(innerWidth * k), H = Math.round(innerHeight * k), g = c.getContext("2d");
   if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
   g.clearRect(0, 0, W, H);
   for (const p of grains.list) {
@@ -137,13 +211,11 @@ function vole(now) {
     g.fillStyle = p.c; g.globalAlpha = grains.monte ? .35 + .5 * Math.abs(Math.sin(p.a * 2)) : .9; g.beginPath(); g.ellipse(p.x * W, p.y * H, p.t * k, p.t * k * (grains.monte ? 1 : .62), p.a, 0, 7); g.fill();
   }
 }
-const reveille = () => { body.classList.toggle("pause", endormi()); if (grains && !tic && !endormi()) tic = requestAnimationFrame(vole); };
-document.addEventListener("visibilitychange", reveille);
-function mouvement() { root.classList.toggle("calme", calme()); root.classList.toggle("anime", E.prefs.motion === "full"); if (flux) { calques(flux.season.art.layers || []); poussiere(flux.season.art.particles); } }
+function mouvement() { root.classList.toggle("calme", calme()); root.classList.toggle("anime", E.prefs.motion === "full"); if (flux) { const a = saisonVue().art || {}; calques(a.layers || []); poussiere(a.particles); } }
 
 function compte() {
   const s = flux?.season, c = $("compte"); if (!s?.end) return void (c.hidden = true);
-  const reste = s.end - Date.now(); c.hidden = false;
+  const reste = s.end - Date.now(), m0 = Math.floor(reste / 6e4); c.hidden = false; if (c.dataset.m === String(m0)) return; c.dataset.m = m0;
   if (reste <= 0) return void c.replaceChildren("La saison est terminée. La suite arrive.");
   const j = Math.floor(reste / 864e5), hh = Math.floor(reste % 864e5 / 36e5), m = Math.floor(reste % 36e5 / 6e4), bloc = (v, t) => h("span", { class: "jour" }, h("b", null, v), t);
   c.replaceChildren(h("span", null, "Fin de saison dans"), ...(j ? [bloc(j, j > 1 ? "jours" : "jour"), bloc(hh, "h")] : [bloc(hh, "h"), bloc(m, "min")]));
@@ -155,12 +227,12 @@ function carrousel() {
   const list = flux.slides || [], u = $("une"); u.hidden = !list.length; if (!list.length) return;
   diapo %= list.length; const s = list[diapo];
   const carte = h("button", { class: "carte", onclick: () => ouvreNote(s.section) },
-    h("span", { class: "vue" }, s.image && h("img", { src: image(s.image), alt: "" })), h("span", { class: "mots" }, h("small", null, s.kicker || ""), h("h2", null, s.title), h("p", null, s.text || "")));
+    h("span", { class: "vue" }, (s.night || s.image) && h("img", { src: image(nuit() && s.night || s.image), alt: "", decoding: "async" })), h("span", { class: "mots" }, h("small", null, s.kicker || ""), h("h2", null, s.title), h("p", null, s.text || "")));
   const puces = h("div", { class: "puces" }, list.length > 1 ? list.map((d, i) => h("button", { "aria-label": `${i + 1} sur ${list.length} : ${d.title}`, "aria-current": i === diapo && "true", onclick: () => { diapo = i; carrousel(); $("une").querySelectorAll(".puces button")[i].focus(); } }, h("i"))) : []);
-  u.replaceChildren(carte, puces); clearTimeout(tour);
-  if (list.length > 1 && !calme()) tour = setTimeout(suivante, 8000);
+  u.replaceChildren(carte, puces); tourne();
 }
-function suivante() { const u = $("une"); if (endormi() || page !== "accueil" || u.matches(":hover, :focus-within")) return void (tour = setTimeout(suivante, 3000)); diapo++; carrousel(); }
+function tourne(ms = 8000) { clearTimeout(tour); tour = (flux.slides || []).length > 1 && !calme() && !endormi() && page === "accueil" ? setTimeout(suivante, ms) : 0; }
+function suivante() { tour = 0; if (endormi() || page !== "accueil") return; if ($("une").matches(":hover, :focus-within")) return tourne(3000); diapo++; carrousel(); }
 
 // ---------- Nouveautés ----------
 let lue = 0;
@@ -181,7 +253,7 @@ $("versions").onkeydown = e => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
 function modes() {
   $("modes").replaceChildren(...(flux.modes || []).map(m => {
     const manque = m.pack && installe() && !poses()[m.pack], vue = h("div", { class: "vue" }, m.tag && h("em", null, m.tag), m.locked && dessin("cadenas"));
-    if (m.image) vue.style.backgroundImage = `url("${image(m.image)}")`;
+    const photo = nuit() && m.night || m.image; if (photo) vue.prepend(h("img", { src: image(photo), alt: "", loading: "lazy", decoding: "async" }));
     return h("article", { class: "feuille mode" + (m.locked ? " ferme" : "") }, vue, h("div", { class: "corps" }, h("h3", null, m.name), m.text && h("p", null, m.text),
       h("div", { class: "pied" }, h("span", null, m.players), manque && bouton("Installer", () => { choix = new Set([...Object.keys(poses()), m.pack]); va("jeu"); }))));
   }));
@@ -234,6 +306,7 @@ function pageReglages() {
   p.replaceChildren(h("div", { class: "colonnes" },
     h("div", null,
       h("div", { class: "feuille bloc" }, h("h2", null, "Launcher"),
+        flux?.season.night && rang("Ambiance", "Le jour en sucre ou la nuit aux lampions.", liste(["jour", "nuit"].includes(P.theme) ? P.theme : "auto", [["auto", "Comme Windows"], ["jour", "Jour"], ["nuit", "Nuit"]], choisis)),
         rang("Pendant une partie", "Ce que fait le launcher quand le jeu s’ouvre.", liste(P.onPlay, [["hide", "Se cacher puis revenir"], ["keep", "Rester ouvert"], ["quit", "Se fermer avec le jeu"]], onPlay => pref({ onPlay }))),
         rang("Mises à jour automatiques", "Le jeu et le launcher se mettent à jour sans rien demander.", inter(P.autoUpdate, autoUpdate => pref({ autoUpdate }))),
         rang("Garder près de l’horloge", "La croix range le launcher au lieu de le fermer.", inter(P.closeToTray, closeToTray => pref({ closeToTray }))),
@@ -339,13 +412,20 @@ function situation() {
   return { etat: "pret", mot: "JOUER", ligne: g.last?.fellBack ? "Le moteur graphique choisi n’a pas marché. Retour à Automatique." : "PROTOTYPE est à jour", detail: `Version ${L.installed.version}${E.serveur?.online > 0 ? ` · ${pluriel(E.serveur.online, "joueur")} en ligne` : ""}`, ...mal, clic: lance, actions: f ? [["Copier le diagnostic", () => essaie(async () => navigator.clipboard.writeText(await call("diagnostic")), "Diagnostic copié."), "copie"], ...(maj || [])] : maj || [] };
   function coupe(detail) { return { etat: "coupe", mot: "Hors ligne", ligne: "Le serveur ne répond pas", detail: controleEnCours ? "Nouvel essai…" : `${detail} Nouvel essai dans ${Math.max(1, Math.ceil((prochain - Date.now()) / 1000))} s.`, clic: ferme[0][1], actions: ferme }; }
 }
-let cleActions = "";
+let cleActions = "", seconde = 0;
+/** Le compte à rebours ne tourne que s'il sert : temps de jeu affiché ou nouvel essai en attente. */
+function compteur() {
+  const utile = !document.hidden && (E.game.phase !== "idle" || horsLigne()); if (utile === !!seconde) return;
+  if (!utile) { clearInterval(seconde); seconde = 0; return; }
+  seconde = setInterval(() => { rend(); if (horsLigne() && !E.op && Date.now() > prochain) controle(true); }, 1000);
+}
 const texte = (e, t) => { if (e.textContent !== t) e.textContent = t; };
 function rend() {
   const s = situation(), j = $("jouer"), b = $("suivi"), v = s.suivi;
   $("quai").dataset.etat = s.etat; texte(j.querySelector("b"), s.mot); j.classList.toggle("long", !!s.long || s.mot.length > 11); j.disabled = !s.clic; j.onclick = s.clic || null;
   texte($("ligne"), s.ligne); $("ligne").classList.toggle("mal", !!s.mal); texte($("detail"), s.detail || "");
   b.hidden = v === undefined; b.classList.toggle("vague", v < 0); if (v >= 0) { b.firstChild.style.transform = `scaleX(${v})`; b.setAttribute("aria-valuenow", Math.floor(v * 100)); } else { b.firstChild.style.transform = ""; b.removeAttribute("aria-valuenow"); }
+  compteur();
   const a = s.actions || [], cle = JSON.stringify(a.map(x => [x[0], x[2], !!x[3]]));
   if (cle !== cleActions) { cleActions = cle; $("actions").replaceChildren(...a.map(([t, , icone, disabled], i) => bouton(t, () => situation().actions?.[i]?.[1](), { icone, disabled: !!disabled }))); }
 }
@@ -354,7 +434,7 @@ function rend() {
 async function serveur() {
   let s; try { s = await call("server_status"); } catch (e) { s = { ok: false, ...faute(e) }; }
   const revient = E.serveur && !E.serveur.ok && s.ok; E.serveur = s; const b = $("serveur");
-  b.dataset.etat = !s.ok ? "coupe" : s.ping > 180 ? "lent" : "bon";
+  b.dataset.etat = !s.ok ? "coupe" : s.ping > 180 ? "lent" : "bon"; phare();
   b.lastElementChild.textContent = !s.ok ? "Serveur injoignable" : `${s.online > 0 ? pluriel(s.online, "joueur") + " en ligne · " : "En ligne · "}${nb(s.ping)} ms`;
   b.title = s.ok ? `Délai jusqu’au serveur : ${nb(s.ping)} ms${s.playing > 0 ? ` · ${nb(s.playing)} en partie` : ""}. Clique pour actualiser.` : dire(s) + " Clique pour réessayer.";
   if (revient && horsLigne()) controle(true); rend();
@@ -363,10 +443,9 @@ $("serveur").onclick = () => { $("serveur").dataset.etat = "attente"; serveur();
 const saison = async () => { try { const f = await call("season_refresh"); habille(f); return true; } catch { return false; } };
 
 // ---------- Fenêtre et clavier ----------
-$("reduire").append(dessin("reduire")); $("agrandir").append(dessin("agrandir")); $("fermer").append(dessin("fermer"));
 $("reduire").onclick = () => win.minimize(); $("agrandir").onclick = () => win.toggleMaximize(); $("fermer").onclick = () => win.close();
 const forme = async () => { const m = await win.isMaximized().catch(() => false); $("agrandir").replaceChildren(dessin(m ? "restaurer" : "agrandir")); $("agrandir").setAttribute("aria-label", m ? "Restaurer" : "Agrandir"); };
-let formeTard = 0; addEventListener("resize", () => { clearTimeout(formeTard); formeTard = setTimeout(forme, 150); });
+let formeTard = 0; addEventListener("resize", () => { clearTimeout(formeTard); formeTard = setTimeout(() => { forme(); const l = mesure(); if (bouge.length && (l > largeur * 1.12 || l < largeur * .6)) calques(saisonVue().art?.layers || []); }, 350); });
 addEventListener("contextmenu", e => e.preventDefault());
 addEventListener("keydown", e => { if (e.key === "F5" || (e.ctrlKey && ["r", "p", "f", "g", "j", "u"].includes(e.key.toLowerCase()))) e.preventDefault(); const n = e.altKey && ["accueil", "notes", "modes", "jeu", "reglages"][+e.key - 1]; if (n) { e.preventDefault(); va(n); } });
 
@@ -390,15 +469,15 @@ T.event.listen("close-blocked", async () => {
 // ---------- Démarrage ----------
 (async () => {
   va("accueil"); forme();
-  const secours = await fetch("saison/flux.json").then(r => r.json()).catch(() => null);
   let b; try { b = await call("boot"); } catch (e) { E.faute = faute(e); }
   if (b) { Object.assign(E, { version: b.version, prefs: b.prefs, links: b.links, game: b.game, engine: b.engine }); if (b.game.phase === "running") partieDepuis = Date.now() - b.game.seconds * 1000; if (b.game.last?.error) E.faute = b.game.last.error; }
-  root.classList.toggle("calme", calme()); root.classList.toggle("anime", E.prefs.motion === "full"); habille(b?.feed || secours); reveille();
+  root.classList.toggle("calme", calme()); root.classList.toggle("anime", E.prefs.motion === "full"); habille(b?.feed || await fetch("saison/flux.json").then(r => r.json()).catch(() => null)); if (!flux) decor(); reveille();
   try { E.lib = await call("library", { action: "local", ids: [], parent: "" }); recale(); } catch (e) { const f = faute(e); if (f.code !== "busy") E.faute = f; }
   rend(); serveur(); saison();
   if (!E.lib || E.game.phase === "idle") { const c = controle(!b?.play); c.finally?.(() => {}); await Promise.race([c, new Promise(r => setTimeout(r, 9000))]); }
   E.pret = true; rend(); if (b?.play && installe() && !vieux().length && !horsLigne() && !E.op) lance();
-  setInterval(() => { if (document.hidden) return; compte(); if (E.game.phase !== "idle" || horsLigne()) rend(); if (horsLigne() && !E.op && Date.now() > prochain) controle(true); }, 1000);
-  setInterval(() => { if (!document.hidden || E.serveur && !E.serveur.ok) serveur(); }, 30000);
+  setInterval(() => { if (!document.hidden) compte(); }, 60000);
+  // le serveur est interrogé quatre fois moins souvent quand la fenêtre est au second plan
+  let ronde = 0; setInterval(() => { if (document.hidden ? E.serveur && !E.serveur.ok : document.hasFocus() || ++ronde % 4 === 0) serveur(); }, 30000);
   setInterval(() => { if (E.game.phase === "idle") { saison(); controle(true); } }, 15 * 60000);
 })();
