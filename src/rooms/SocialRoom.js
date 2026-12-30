@@ -100,6 +100,12 @@ class SocialRoom extends Room {
       const o = this.online.get(me.id), party = this.parties.get(o?.partyId), to = new Set([...me.friends, ...(party ? party.members : [])]);
       for (const fid of to) if (fid !== me.id) this.online.get(fid)?.client.send("lobby:emote", { id: me.id, emote: String(id || "") });
     });
+    // « Arrêter l'emote » : coupe les emotes de tout le salon (moi compris), jamais celles d'un ami resté dans un autre salon
+    this.onMessage("lobby:stop", client => {
+      const me = client.userData?.acc, now = Date.now(); if (!me || now - (client.userData.stopAt || 0) < 500) return; client.userData.stopAt = now; client.userData.boucle = false;
+      const salon = new Set(this.parties.get(this.online.get(me.id)?.partyId)?.members || []);
+      for (const fid of new Set([...me.friends, ...salon])) if (fid !== me.id) this.online.get(fid)?.client.send(salon.has(fid) ? "lobby:stop" : "lobby:emote", salon.has(fid) ? { id: me.id, name: me.name } : { id: me.id, emote: "" });
+    });
     // Préférence privée, indépendante des déblocages et de l'équipement.
     this.onMessage("locker:favorite", (client, key) => {
       if (typeof key !== "string" || !/^(?:skins|bags|coats|emotes|loadings|killfx|trails|poses|profile:[bt]):[\w-]{1,64}$/.test(key)) return;

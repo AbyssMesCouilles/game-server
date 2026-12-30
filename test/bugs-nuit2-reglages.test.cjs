@@ -35,6 +35,13 @@ test("Emote en boucle au salon : les amis apprennent qu'elle s'arrête, une seul
   const client = { userData: { acc: moi }, send() {} }, dit = id => h["lobby:emote"].call(salle, client, id);
   dit(""); assert.deepEqual(recu, []); dit("disco"); dit(""); dit(""); assert.deepEqual(recu, ["disco", ""]);
 });
+test("Arrêter les emotes : tout le salon les coupe, un ami d'un autre salon ne perd que la mienne", () => {
+  const h = {}, recu = [], c = n => ({ partyId: "p", client: { send: (t, m) => recu.push([n, t, m.emote ?? m.name]) } }), moi = { id: "a", name: "Ana", friends: new Set(["b", "x"]), unlocked: {} };
+  const salle = { onMessage: (n, f) => { h[n] = f; } }; try { SocialRoom.prototype.onCreate.call(salle, {}); } catch {}
+  salle.online = new Map([["a", c("a")], ["b", c("b")], ["c", c("c")], ["x", c("x")]]); salle.parties = new Map([["p", { members: ["a", "b", "c"] }]]);
+  const client = { userData: { acc: moi } }; h["lobby:stop"].call(salle, client); h["lobby:stop"].call(salle, client);
+  assert.deepEqual(recu, [["b", "lobby:stop", "Ana"], ["x", "lobby:emote", ""], ["c", "lobby:stop", "Ana"]]);
+});
 test("Réglages lus au bon endroit : volume de la bande-annonce, VSync du launcher, F11 jamais répété", () => {
   const src = lit("public/js/main.js");
   assert.doesNotMatch(src, /settings\.master\b/); assert.match(src, /settings\.vsync = L\.vsync/); assert.match(src, /"F11"\) \{ e\.preventDefault\(\); if \(e\.repeat\) return;/);

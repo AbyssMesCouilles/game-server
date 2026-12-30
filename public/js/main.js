@@ -499,6 +499,7 @@ async function connect(name, silent = false) {
       lm.stopDance?.(); lm.char.playEmote(em.id);
       lm.stopDance=em.music?audio.dance(em.id,{overlay:lm.char.overlay,vol:.55,dur:em.dur}):null;
     });
+    room.onMessage("lobby:stop", m => { if (state !== "lobby") return; if (stopAllEmotes()) toast(`⏹ ${m.name} a arrêté les emotes`, "info", { timeout: 1800 }); });
     room.onMessage("chat:party", m => addPartyChat(m));
     room.onMessage("party", p => { party = p; if (p.leader === net.me?.id && p.dsel && selectedMode !== "decharge") net.social?.send("party:dsel", { off: true }); if (p.leader !== net.me?.id) { if (p.dsel) { selectedMode = "decharge"; dchSel = p.dsel; } else if (selectedMode === "decharge") selectedMode = "playground"; if (p.hsel) { selectedMode = "heist"; heistSel = p.hsel; } else if (selectedMode === "heist") selectedMode = "playground"; } else if (p.hsel && selectedMode !== "heist") net.social?.send("party:hsel", { off: true }); refreshParty(); refreshFriends(); syncLobbyMembers(); renderMode(); setLobbyHologram(); });
     room.onMessage("shop", d => { shop = d; shopArrived(); shopReceived = performance.now(); if (net.me) net.me.coins = d.coins; if (tabShown("shop")) renderShop(); });
@@ -696,7 +697,7 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   clearShowcase(); tryPose();
   if (t.dataset.tab !== "shop" && t.dataset.tab !== "skins" && t.dataset.tab !== "pass") { lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; } // l'emote d'essai s'arrête quand on quitte la boutique / le casier / le passe
   if (t.dataset.tab === "shop") { renderShop(); if (!shop || shop.next <= Date.now() || performance.now()-shopReceived>15000) net.social?.send("shop:get"); } else if (shopSel) { shopSel = null; show("shopDetail", false); lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); }
-  checkNewDay();
+  checkNewDay(); if (t.dataset.tab === "pass") paintBadges();
   if (t.dataset.tab === "quests") { renderQuests(); try { localStorage.setItem("proto.questsSeen", String((net.me?.quests || []).length)); } catch {} show("questsBadge", false); }
   if (t.dataset.tab !== "skins") styleLocker.close(true);
   if (t.dataset.tab !== "skins" && previewSkin) { previewSkin = null; lobbyChar?.setSkin(net.me?.skin || "default"); renderSkinDetail(); }
@@ -1605,7 +1606,9 @@ function renderEscPass() {
 /** Pastilles sur les onglets : points de compétence à dépenser, récompenses du passe nouvelles. */
 function paintBadges() {
   const pts = net.me?.skills?.pts || 0; $("skillsBadge").textContent = pts ? String(pts) : ""; show("skillsBadge", pts > 0);
-  const lvl = net.me?.pass?.lvl || 0, seen = Number(localStorage.getItem(passSeenKey()) || 0); $("passBadge").textContent = lvl > seen ? `+${lvl - seen}` : ""; show("passBadge", lvl > seen);
+  // la pastille s'éteint dès qu'on regarde le passe ; « Tout récupérer » garde sa propre mémoire (certains paliers n'ont aucune récompense à récupérer)
+  const lvl = net.me?.pass?.lvl || 0, vu = passSeenKey() + ".onglet"; if (net.me && tabShown("pass")) try { localStorage.setItem(vu, String(lvl)); } catch {}
+  const seen = tabShown("pass") ? lvl : Math.max(Number(localStorage.getItem(passSeenKey()) || 0), Number(localStorage.getItem(vu) || 0)); $("passBadge").textContent = lvl > seen ? `+${lvl - seen}` : ""; show("passBadge", lvl > seen);
 }
 
 // ---------- Passe de combat (écran : passe.js) ----------
@@ -1623,6 +1626,19 @@ function passEmote(r) {
   document.querySelector('.tab[data-tab="skins"]').click(); lockCat = "emotes"; lockSel = r.id; renderLocker();
   toast("Ta roue est pleine : clique la case de l'emote à remplacer.", "ok", { timeout: 3500 });
 }
+/** Au salon : arrête mon emote et celles des amis affichés, musique comprise. Vrai si quelque chose tournait. */
+function stopAllEmotes() {
+  let n = lobbyDance || lobbyChar?.emoting ? 1 : 0; stopLobbyDance();
+  for (const lm of lobbyMembers.values()) if (lm.stopDance || lm.char.emoting) { n++; lm.stopDance?.(); lm.stopDance = null; lm.char.cancelEmote(); }
+  return n > 0;
+}
+/** Bouton « arrêter les emotes », à côté du disque : seulement pendant une emote. */
+let emoteStopShown = false;
+function paintEmoteStop() {
+  let on = !!lobbyDance || !!lobbyChar?.emoting; if (!on) for (const lm of lobbyMembers.values()) if (lm.stopDance || lm.char.emoting) { on = true; break; }
+  if (on !== emoteStopShown) show("emoteStop", emoteStopShown = on);
+}
+$("emoteStop").onclick = () => { audio.play("click"); stopAllEmotes(); try { net.social?.send("lobby:stop"); } catch {} };
 function stopLobbyDance() { lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; }
 const passe = creerPasse({
   get me() { return net.me; }, get perso() { return lobbyChar; }, portraits, emotes: EMOTES, couleur: RAR_COL, rarete: PRAR_NAME,
@@ -2837,7 +2853,7 @@ function loop(now) {
     if (poseChanged) lobby.key.shadow.needsUpdate = true;
     updateShowcase(dt); updateCosPreview(dt);
     if (lobbyDance && !lobbyChar.emoting) { lobbyDance(); lobbyDance = null; }
-    const showParty=tab==="play" || !tab;
+    const showParty=tab==="play" || !tab; paintEmoteStop();
     for (const lm of lobbyMembers.values()) {
       lm.char.root.visible=showParty;
       if(showParty || lm.char.emoting)lm.char.update(dt);

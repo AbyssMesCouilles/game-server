@@ -1,18 +1,34 @@
 {
-  "version": "S1.6.3",
+  "version": "S1.6.4",
   "title": "Saison 1 · Des villes vivantes et rapides",
   "date": "30 décembre 2026",
   "sections": [
     {
-      "title": "Petite correction",
-      "icon": "💛",
+      "title": "Salon et passe",
+      "icon": "⏹️",
       "intro": "",
       "items": [
-        "Heartbreaker, Gambling!!!, MOSH et SS passent en super légendaire, comme les autres emotes musicales. Elles restent offertes."
+        "Nouveau bouton « Arrêter l’emote » à côté du disque : il coupe les emotes de tout ton salon, musique comprise.",
+        "La pastille du passe de combat s’éteint dès que tu ouvres le passe."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.6.3",
+      "title": "Saison 1 · Des villes vivantes et rapides",
+      "date": "30 décembre 2026",
+      "sections": [
+        {
+          "title": "Petite correction",
+          "icon": "💛",
+          "intro": "",
+          "items": [
+            "Heartbreaker, Gambling!!!, MOSH et SS passent en super légendaire, comme les autres emotes musicales. Elles restent offertes."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.6.2",
       "title": "Saison 1 · Des villes vivantes et rapides",
