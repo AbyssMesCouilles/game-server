@@ -1,19 +1,45 @@
 {
-  "version": "S1.6.4",
-  "title": "Saison 1 · Des villes vivantes et rapides",
+  "version": "S1.6.5",
+  "title": "Saison 1 · Des menus fluides du premier coup",
   "date": "30 décembre 2026",
   "sections": [
     {
-      "title": "Salon et passe",
-      "icon": "⏹️",
+      "title": "Menus prêts dès le lancement",
+      "icon": "⚡",
+      "intro": "L’écran de chargement ouvre déjà tous les menus pour toi, en coulisses.",
+      "items": [
+        "Boutique, passe, casier, quêtes, compétences et paramètres s’ouvrent sans saccade dès la première fois.",
+        "La préparation s’adapte à la mémoire de ton PC."
+      ]
+    },
+    {
+      "title": "Salon et parties bien séparés",
+      "icon": "🧹",
       "intro": "",
       "items": [
-        "Nouveau bouton « Arrêter l’emote » à côté du disque : il coupe les emotes de tout ton salon, musique comprise.",
-        "La pastille du passe de combat s’éteint dès que tu ouvres le passe."
+        "Un ami qui se connecte ou change de tenue ne fait plus saccader ta partie.",
+        "De retour au salon, la vue ne garde plus les réglages de la carte quittée.",
+        "Les données des cartes sont libérées après une minute au salon."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.6.4",
+      "title": "Saison 1 · Des villes vivantes et rapides",
+      "date": "30 décembre 2026",
+      "sections": [
+        {
+          "title": "Salon et passe",
+          "icon": "⏹️",
+          "intro": "",
+          "items": [
+            "Nouveau bouton « Arrêter l’emote » à côté du disque : il coupe les emotes de tout ton salon, musique comprise.",
+            "La pastille du passe de combat s’éteint dès que tu ouvres le passe."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.6.3",
       "title": "Saison 1 · Des villes vivantes et rapides",

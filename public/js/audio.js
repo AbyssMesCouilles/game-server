@@ -183,7 +183,7 @@ class AudioEngine {
 
   /** Joue un effet. opts.vol (0-1), opts.pan (-1..1), opts.mat (asphalt|metal|wood|concrete), opts.k (intensité 0-1). */
   play(name, opts = {}) {
-    if (!this.ctx || this.ctx.state !== "running") return;
+    if (this.quiet || !this.ctx || this.ctx.state !== "running") return;
     const vol = opts.vol ?? 1; if (vol < 0.01) return;
     const r = (a, b) => a + Math.random() * (b - a);
     if (sweetSound(this, name, opts, r)) return; // Saison 1 : armes sucrées et coin-coin

@@ -1,9 +1,10 @@
 // Copie du compte pendant une partie : sans la photo, recollée à l'identique chez le joueur, muette si rien n'a changé.
 const os = require("os"), path = require("path"), fs = require("fs");
-const FICHIER = path.join(os.tmpdir(), `copie-${process.pid}.json`); process.env.ACCOUNTS_FILE = FICHIER; delete process.env.DATABASE_URL;
+const DOSSIER = fs.mkdtempSync(path.join(os.tmpdir(), "copie-")), FICHIER = path.join(DOSSIER, "comptes.json"); // dossier neuf : Windows réutilise les numéros de processus
+ process.env.ACCOUNTS_FILE = FICHIER; delete process.env.DATABASE_URL;
 const test = require("node:test"), assert = require("node:assert/strict");
 const accounts = require("../src/accounts"), { coupe, recolle } = require("../shared/copie");
-test.after(() => { for (const f of fs.readdirSync(os.tmpdir())) if (f.startsWith(path.basename(FICHIER))) fs.unlinkSync(path.join(os.tmpdir(), f)); });
+test.after(() => fs.rmSync(DOSSIER, { recursive: true, force: true }));
 const photo = c => "data:image/jpeg;base64," + c.repeat(40000), lis = b => Buffer.from(b.d, "base64").toString("utf8");
 
 test("la copie recollée garde une signature valable et toutes les données", async () => {

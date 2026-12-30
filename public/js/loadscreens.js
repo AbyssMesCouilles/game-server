@@ -5,7 +5,7 @@ import { atelierProp } from "./sugarAtelierSacs.js";
 import * as THREE from "three";
 import { Character } from "./character.js";
 import { preview } from "./previews.js";
-import { cacheGet, cachePut } from "./diskcache.js";
+import { cacheGet, cacheKeys, cachePut } from "./diskcache.js";
 import { compileOffscreen } from "./warmup.js";
 import LOADINGS from "../../shared/loadings.json";
 import { ZombieModel, poseHuman, posePig, ST as ZST } from "./zombies.js";
@@ -359,6 +359,11 @@ export function loadingArt(id, renderer) {
   }) : renderArt(id,renderer,def);
   wait.set(id,job);
   return job;
+}
+/** Les vignettes des écrans de chargement sont-elles déjà sur le disque (ou livrées avec le jeu) ? */
+export async function scenesOnDisk() {
+  const keys = new Set((await cacheKeys("img").catch(() => [])).map(String));
+  return Object.keys(SCENES).every(id => cache.has(id) || preview(id, "jpg") || keys.has(`${VER}:${__LOADING_ART__}:${id}`));
 }
 function renderArt(id,renderer,def) {
   const job = queue = queue.then(() => new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 800 }))).then(async () => {

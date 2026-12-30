@@ -208,6 +208,8 @@ export async function loadWorldCache(M = MAP) {
   else if (!loadWorldCache.cleaned) { loadWorldCache.cleaned = true; cacheKeys("world").then(keys => { for (const k of keys) if (!String(k).endsWith("|" + codeHash)) cacheDel("world", k); }); } // décors d'une ancienne version : supprimés
 }
 /** Libère le décor construit (après le test de performance : la Ville ne reste pas en mémoire au menu). */
+/** Au salon : seules les données de la dernière carte utile restent (les autres se relisent depuis le disque). */
+export function trimMaps() { while (mapCache.size > 1) mapCache.delete(mapCache.keys().next().value); MAP = null; }
 export function releaseWorld() { if (built) { disposeWorld(built); built = null; } worldMem.clear(); }
 export function getWorld(renderer, M = MAP) {
   if (reusable(M)) { styleWorld(built); return built; }

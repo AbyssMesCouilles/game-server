@@ -17,7 +17,7 @@ import { StyleLocker, ownsStyle, allStyles } from "./styles.js";
 import COATS from "../../shared/coats.json";
 import { Bench } from "./bench.js";
 import { preview as bakedImage, previewSource } from "./previews.js";
-import { buildLobbyStage, loadMapData, prefetchMap, setLiteWorld, rebakeWorld, VARIANTS, getWorld, releaseWorld, releaseShadows, loadTextureCache, loadWorldCache, setWorldDetail } from "./world.js"; // getWorld : aussi pour précharger la carte
+import { buildLobbyStage, loadMapData, prefetchMap, setLiteWorld, rebakeWorld, VARIANTS, getWorld, releaseWorld, trimMaps, releaseShadows, loadTextureCache, loadWorldCache, setWorldDetail } from "./world.js"; // getWorld : aussi pour précharger la carte
 // cache des images, sons, modèle et polices (service worker) : les menus se chargent depuis le disque
 if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !/[?&]nosw\b/.test(location.search)) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 // textures déjà enregistrées sur le disque : chargées dès le démarrage (en parallèle du reste)
@@ -41,7 +41,7 @@ import CO from "../../shared/cosmetics.js";
 import { Effects } from "./effects.js";
 import { syncBatches } from "./spriteBatch.js";
 import { itemIcon, coatSwatchCss, makeItem } from "./items.js";
-import { LOADINGS, loadingArt, hasScene } from "./loadscreens.js";
+import { LOADINGS, loadingArt, hasScene, scenesOnDisk } from "./loadscreens.js";
 import { compileOffscreen, warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
 import { aa } from "./aa.js";
@@ -190,6 +190,7 @@ if (isDesktop) {
 /** Saison du serveur (l'horloge du PC peut être fausse) : passe, boutique et habillage des menus. */
 function followSeason(id) { if (id != null) PASS.follow(id); document.body.classList.toggle("s1", PASS.SEASON.id === 1); $("splashSeason").textContent = PASS.SEASON.name.toUpperCase(); }
 followSeason(); paintIcons();
+const CAM_FAR = camera.far;
 let state = "splash", game = null, lobby = null, lobbyChar = null, bench = null;
 let friendsData = { friends: [], incoming: [], outgoing: [] }, party = null, publicParties = [];
 /** Photos des amis gardées ici : un ami pas encore revenu depuis une mise à jour n'a plus la sienne sur le serveur. */
@@ -252,12 +253,12 @@ function launchStep(label, percent) {
   launchStep("Préparation de l’affichage", 94);
   await Promise.race([Promise.all([lobbyShaders, variants]), new Promise(r => setTimeout(r, 3000))]);
   if (net.me && state === "splash") {
-    try { await prepareMenu(); } catch (e) { console.warn("Préparation du salon",e); }
+    try { await rehearseMenus(); await prepareMenu(); } catch (e) { console.warn("Préparation du salon",e); }
   }
   launchStep(net.me ? "Connexion établie" : "Jeu prêt", 100);
   show("splashProgress", false);
   show("splashBtn");
-  driveFrames();
+  if (!framesOn) { framesOn = true; driveFrames(); }
 
   // PC : moteur graphique choisi dans le lanceur. Un essai qui n'avait rien affiché a été abandonné (retour à l'auto) ;
   // sinon le moteur est confirmé une fois qu'une vraie image de test est lue correctement (le pilote dessine bien).
@@ -656,7 +657,8 @@ function enterLobby() {
   if (gpuPace.sampling) { gpuPace.resetSampling(performance.now()); gpuPace.kick = 60; }
   idleElapsed = 1 / 480;
   state = "lobby"; show("lobby"); show("hud", false); document.body.classList.remove("menu-open", "ingame"); show("musicBtn"); paintMusicBtn();
-  audio.stopAmbience(); audio.startMusic();
+  camera.far = CAM_FAR; camera.updateProjectionMatrix(); // la carte raccourcit la portée de la caméra (120 m après la Décharge)
+  audio.stopAmbience(); audio.startMusic(); refreshFriends(); if (tabShown("shop")) renderShop();
   net.setStatus("lobby"); try { net.social?.send("me:get"); } catch {}
   renderSkinDetail(); refreshParty(); requestPublic(); syncLobbyMembers(); preloadSelectedMap();
   if (settings.seenPatch !== PATCH.version) setTimeout(() => { if (state === "lobby" && $("patchModal").classList.contains("hidden")) openPatch(); }, 1500); // notes de la mise à jour, une fois
@@ -1299,8 +1301,43 @@ async function prepareMenu() {
     // Laisser le compositeur terminer le premier rendu avant de masquer les panneaux.
     await Promise.race([new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))),
       new Promise(resolve => setTimeout(resolve,160))]);
+    // tout premier lancement : images et dessins jamais vus par ce navigateur, on leur laisse le temps d'arriver
+    if (!localStorage.getItem("proto.menusPrets")) { await new Promise(resolve => setTimeout(resolve, 900)); try { localStorage.setItem("proto.menusPrets", "1"); } catch {} }
   } finally {
     for (const el of panels) { el.classList.remove("prepare-layout"); el.inert = false; }
+  }
+}
+let framesOn = false;
+/** Pendant l'écran de chargement : chaque menu du salon est ouvert une fois, invisible et muet. Mise en page, images décodées, textes et
+ *  shaders sont prêts : la première vraie ouverture ne saccade plus. L'étendue dépend de la mémoire du PC ; jamais plus de 4,5 s. */
+async function rehearseMenus() {
+  const ram = navigator.deviceMemory || 4; if (state !== "splash" || !net.me || ram < 4 || (settings.perfMode && settings.ultraPerf)) return;
+  const all = ram >= 8, end = performance.now() + (all ? 4500 : 1800), keys = ["proto.questsSeen", passSeenKey() + ".onglet"], old = keys.map(k => localStorage.getItem(k)), tabs = ["skins", "quests", "shop", "pass", "skills"];
+  const frame = () => Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))), new Promise(r => setTimeout(r, 250))]);
+  const seen = async root => { // images de ce menu décodées et gardées, puis dessinées une fois
+    const list = [...root.querySelectorAll("img")].filter(i => i.src && i.offsetParent).slice(0, 80);
+    await Promise.race([Promise.allSettled(list.map(i => i.decode?.())), new Promise(r => setTimeout(r, 220))]); await frame();
+  };
+  const steps = tabs.map(t => ["#tab-" + t, () => document.querySelector(`.tab[data-tab="${t}"]`).click(), { skins: 180, skills: 350 }[t]]); // cartes qui arrivent en animation : attendre qu'elles soient dessinées
+  if (all) {
+    renderLockerHome(); const drawn = await scenesOnDisk(); // écrans de chargement jamais dessinés sur ce PC : une dizaine de scènes 3D, trop long ici, elles se feront à leur première visite
+    const cats = [...$("lockerHome").querySelectorAll("[data-lc]")].map(b => b.dataset.lc).filter(c => c !== "loadings" || drawn);
+    steps.push(["#tab-skins", () => document.querySelector('.tab[data-tab="skins"]').click()], ...cats.map(c => ["#tab-skins", () => { lockCat = c; lockSel = null; renderLocker(); }]),
+      ["#tab-skins", () => $("lcBack").click()], ["#modesModal", () => $("modeBtn").click()], ["#settings", () => { show("modesModal", false); openSettings(); }]);
+  }
+  $("lobby").inert = true; document.body.classList.add("rehearse"); audio.quiet = true; show("lobby");
+  if (!framesOn) { framesOn = true; driveFrames(); }
+  try {
+    for (let i = 0; i < steps.length && performance.now() < end && state === "splash"; i++) {
+      launchStep("Préparation des menus", 94 + Math.round(i / steps.length * 5));
+      try { steps[i][1](); await seen(document.querySelector(steps[i][0])); if (steps[i][2]) { await new Promise(r => setTimeout(r, steps[i][2])); await frame(); } } catch (e) { console.warn("menu non préparé", steps[i][0], e); }
+    }
+  } finally {
+    if (!$("settings").classList.contains("hidden")) closeSettings(); show("modesModal", false); lockCat = null;
+    document.querySelector('.tab[data-tab="play"]').click(); await frame();
+    keys.forEach((k, i) => { try { old[i] == null ? localStorage.removeItem(k) : localStorage.setItem(k, old[i]); } catch {} });
+    paintBadges(); const nq = (net.me.quests || []).length - Number(old[0] || 0); $("questsBadge").textContent = nq > 0 ? `+${nq}` : ""; show("questsBadge", nq > 0);
+    show("lobby", false); document.body.classList.remove("rehearse"); $("lobby").inert = false; audio.quiet = false;
   }
 }
 const RAR_COL = { easy: "#4fd18b", medium: "#46b6ff", hard: "#a26bff", epic: "#ffa040", super: "#ffe600" }, TYPE_NAME = { skin: "Skin", bag: "Sac à dos", emote: "Emote", coat: "Revêtement", banner: "Bannière", tag: "Tag", loading: "Écran de chargement", killfx: "Effet d'élimination", trail: "Traînée de jetpack", pose: "Pose de salon" };
@@ -1501,7 +1538,7 @@ $("shopDetail").addEventListener("click", e => {
     renderGiftBox();
   }
 });
-setInterval(() => { if (!$("tab-shop").classList.contains("hidden")) { if (shop && Date.now() > shop.next) net.social?.send("shop:get"); else renderShop(); } }, 30000);
+setInterval(() => { if (state === "lobby" && !$("tab-shop").classList.contains("hidden")) { if (shop && Date.now() > shop.next) net.social?.send("shop:get"); else renderShop(); } }, 30000);
 // ---------- Quête épinglée (en haut à droite, discrète) ----------
 function renderPin() {
   const id = settings.pinnedQuest, el = $("pinQuest"); if (!id) { el.classList.add("hidden"); return; }
@@ -2102,7 +2139,7 @@ function holo(char, on) {
 }
 function setLobbyHologram() { const me = party?.members?.find(m => m.id === net.me?.id); if (lobbyChar) holo(lobbyChar, !!me?.spec); }
 function syncLobbyMembers() {
-  if (!lobby) return;
+  if (!lobby || state === "game") return; // en partie : fabriquer le personnage d'un ami coûtait jusqu'à 70 ms ; refait au retour (enterLobby)
   const partyIds = new Set((party?.members || []).map(m => m.id));
   const inParty = (party?.members || []).filter(m => m.id !== net.me?.id).map(m => ({ ...m, online: true, party: true }));
   const friends = (friendsData.friends || []).filter(f => !partyIds.has(f.id)).sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
@@ -2407,7 +2444,7 @@ function offerJournal(ed) {
 function closeJournalChip() { document.getElementById("journalChip")?.remove(); }
 // une minute au salon sans relancer : le décor de la dernière carte est libéré (mémoire vive et graphique) ; il revient du disque
 let worldTimer = 0;
-function freeWorldLater() { clearTimeout(worldTimer); worldTimer = setTimeout(() => { if (state === "lobby" && !game && !bench) releaseWorld(); }, 60000); }
+function freeWorldLater() { clearTimeout(worldTimer); worldTimer = setTimeout(() => { if (state === "lobby" && !game && !bench) { releaseWorld(); trimMaps(); } }, 60000); }
 async function leaveGame() {
   if (state !== "game") return;
   leavingGame = true; audio.play("back"); closePanel(true);
@@ -2658,6 +2695,7 @@ function refreshFriends() {
   const n = friendsData.incoming.length, online = friendsData.friends.filter(f => f.online).length;
   $("friendsBadge").textContent = n; show("friendsBadge", n > 0);
   $("escFriendsCount").textContent = `${online}/${friendsData.friends.length}` + (n ? ` · ${n} demande${n > 1 ? "s" : ""}` : "");
+  if (state === "game" && !panelOpen()) return; // liste cachée en partie : redessinée à son ouverture
   renderFriends(friendsData, { party, onAction: friendAction, onProfile: f => { audio.play("click"); openProfileOf(f.id); } });
 }
 function friendAction(act, f) {

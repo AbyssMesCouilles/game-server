@@ -115,12 +115,15 @@ input { font: inherit; }
 /* ---------- Lobby ---------- */
 #lobby { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
 #lobby > * { pointer-events: auto; }
-#lobby.hidden.prepare-layout, #lobby.prepare-layout :is(#tab-quests,#tab-shop,#tab-skins).hidden {
+#lobby.hidden.prepare-layout, #lobby.prepare-layout :is(#tab-quests,#tab-shop,#tab-skins,#tab-pass,#tab-skills).hidden {
   display: block !important;
   pointer-events: none;
   animation: none;
 }
 /* Préparer aussi la rasterisation des cartes et des glyphes, sans interaction. */
+/* Répétition des menus sous l'écran de chargement : dessinés par-dessus pour de vrai, mais invisibles. */
+body.rehearse :is(#lobby, #settings, #modesModal) { z-index: 101 !important; opacity: .001 !important; pointer-events: none !important; }
+body.rehearse :is(#lobby, #settings, #modesModal) * { pointer-events: none !important; }
 #lobby.hidden.prepare-layout {
   z-index: 101;
   opacity: .001;
