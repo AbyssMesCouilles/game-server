@@ -1,19 +1,34 @@
 {
-  "version": "S1.6.8",
+  "version": "S1.6.9",
   "title": "Saison 1 · Plein régime, tout le temps",
   "date": "30 décembre 2026",
   "sections": [
     {
-      "title": "Salon et launcher",
-      "icon": "💾",
+      "title": "Amis hors ligne",
+      "icon": "👥",
       "intro": "",
       "items": [
-        "L’onglet Jouer reste fluide avec tes amis affichés : jusqu’à presque deux fois plus d’images par seconde à cinq.",
-        "Launcher 0.5.2 : le disque recommandé est de retour dans Installation, avec un test de vitesse."
+        "Les amis hors ligne ne s’affichent plus dans le salon : l’onglet Jouer retrouve toute sa vitesse. Pour les revoir : Paramètres, onglet Jeu."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.6.8",
+      "title": "Saison 1 · Plein régime, tout le temps",
+      "date": "30 décembre 2026",
+      "sections": [
+        {
+          "title": "Salon et launcher",
+          "icon": "💾",
+          "intro": "",
+          "items": [
+            "L’onglet Jouer reste fluide avec tes amis affichés : jusqu’à presque deux fois plus d’images par seconde à cinq.",
+            "Launcher 0.5.2 : le disque recommandé est de retour dans Installation, avec un test de vitesse."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.6.7",
       "title": "Saison 1 · Plein régime, tout le temps",

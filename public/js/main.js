@@ -82,7 +82,7 @@ setGfxProvider({ renderer, scene: () => state === "game" ? game?.scene : lobby?.
 let skinsAt = ""; // définition et rendu des tenues en place
 const dynRes = new DynRes(); // résolution dynamique : baisse un peu quand les images ralentissent, remonte ensuite
 function applyUiAnim() { document.body.classList.toggle("no-anim", settings.uiAnim === false); }
-applyUiAnim(); onSettingsChange(k => { if (k === "uiAnim") applyUiAnim(); });
+applyUiAnim(); onSettingsChange(k => { if (k === "uiAnim") applyUiAnim(); if (k === "lobbyOffline") syncLobbyMembers(); });
 // Changer la taille du canevas l'efface. Fait hors d'une image, l'écran restait noir jusqu'au dessin suivant : les
 // réglages sont donc appliqués au début d'une image, juste avant qu'elle soit dessinée.
 let gfxDirty = false;
@@ -2156,7 +2156,7 @@ function syncLobbyMembers() {
   if (!lobby || state === "game") return; // en partie : fabriquer le personnage d'un ami coûtait jusqu'à 70 ms ; refait au retour (enterLobby)
   const partyIds = new Set((party?.members || []).map(m => m.id));
   const inParty = (party?.members || []).filter(m => m.id !== net.me?.id).map(m => ({ ...m, online: true, party: true }));
-  const friends = (friendsData.friends || []).filter(f => !partyIds.has(f.id)).sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
+  const friends = (friendsData.friends || []).filter(f => !partyIds.has(f.id) && (f.online || settings.lobbyOffline)).sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
   const shown = [...inParty, ...friends].slice(0, SPOTS.length);
   for (const [id, lm] of lobbyMembers) if (!shown.some(m => m.id === id)) { lm.stopDance?.();lm.char.dispose(); lm.label.remove(); lobbyMembers.delete(id); }
   shown.forEach((m, i) => {

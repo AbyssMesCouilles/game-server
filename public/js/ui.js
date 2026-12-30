@@ -135,6 +135,7 @@ function renderSettings() {
     `</div><aside id="gfxSide" class="gfx-side"></aside></div>` +
     `<div class="gfx-apply"><span>${draft ? `${Object.keys(draft || {}).length} modification${Object.keys(draft || {}).length > 1 ? "s" : ""} en attente` : "Aucune modification en attente"}</span><button class="btn" id="gfxCancel" ${draft ? "" : "disabled"}>Annuler</button><button class="btn primary" id="gfxApply" ${draft ? "" : "disabled"}>Appliquer</button></div>`;
   $("stab-game").innerHTML = sec("Interface") + tog("uiAnim", "Animations de l'interface", "transitions entre les menus", settings.uiAnim !== false) +
+    tog("lobbyOffline", "Afficher les amis hors ligne dans le salon", "en transparent derrière toi ; coupé : plus de FPS dans l'onglet Jouer, ta liste d'amis ne change pas", !!settings.lobbyOffline) +
     tog("chat", "Tchat écrit", "Entrée pour écrire en partie (Maj+Entrée : à ton équipe), et tchat du groupe au salon", settings.chat !== false) +
     sec("Écran") +
     `<div class="set-row"><label>Plein écran <span class="muted">(F11)</span></label><button class="toggle ${settings.fullscreen ? "on" : ""}" data-key="fullscreen"></button></div>` +
