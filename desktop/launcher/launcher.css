@@ -153,7 +153,7 @@ select option { background: var(--panel); color: var(--ink); }
 .boutons { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .8rem; }
 .disque { display: grid; grid-template-columns: 1fr auto; gap: .1rem 1rem; width: 100%; text-align: left; padding: .7rem .85rem; margin-top: .5rem; border-radius: 11px; border: 2px solid var(--line); transition: border-color .15s; }
 .disque:hover { border-color: var(--soft); } .disque[aria-checked=true] { border-color: var(--accent); background: var(--panel2); }
-.disque b { font-weight: 600; } .disque span { color: var(--soft); font-size: .9rem; }
+.disque b { font-weight: 600; } .disque em { margin-left: .6rem; padding: .12rem .5rem; border-radius: 99px; background: var(--accent); color: #fff; font-style: normal; font-size: .75rem; font-weight: 700; } .disque small { grid-column: 1 / -1; color: var(--soft); font-size: .82rem; } .disque span { color: var(--soft); font-size: .9rem; }
 .place { grid-column: 1 / -1; height: 6px; margin-top: .35rem; border-radius: 3px; background: color-mix(in srgb, var(--soft) 28%, transparent); overflow: hidden; } .place i { display: block; height: 100%; background: var(--accent2); }
 .chemin { display: block; margin-top: .75rem; font-size: .9rem; color: var(--soft); overflow-wrap: anywhere; user-select: text; }
 

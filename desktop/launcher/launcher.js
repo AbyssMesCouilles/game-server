@@ -267,13 +267,19 @@ const souhait = () => {
 };
 function recale() { if (!E.lib) return; const a = Object.keys({ ...poses(), ...E.lib.installed.pending }); choix = new Set(a.length ? a : E.prefs.picks?.length ? E.prefs.picks : Object.keys(paquets()).filter(id => id !== "effects")); choix.add("base"); dossier = E.lib.parent; }
 const disqueDe = p => p.slice(0, 3).toUpperCase();
+// Disque conseillé : le plus rapide qui a la place (débit mesuré si le test a été fait, sinon type de disque).
+let testDisque = false;
+const rapidite = d => d.speed ? 1e6 + d.speed : d.removable ? 1 : d.device?.bus === "NVMe" ? 5 : d.device?.media === "SSD" ? 4 : d.device?.media === "HDD" ? 2 : 3;
+const conseille = place => disques.filter(d => !d.removable && d.free >= place).sort((a, b) => rapidite(b) - rapidite(a) || b.free - a.free)[0];
+const sorte = d => [d.device?.media === "Unspecified" ? "" : d.device?.media, d.device?.bus].filter((x, i, l) => x && l.indexOf(x) === i).join(" · ") || (d.removable ? "Amovible" : "Disque local");
 function pageJeu() {
   const p = $("p-jeu"), haut = p.scrollTop; if (!E.lib) return void p.replaceChildren(h("p", { class: "feuille bloc" }, "Lecture de l’installation…"));
-  const pris = !!E.op || E.game.phase !== "idle" || E.lib.running, w = souhait(), ids = [...new Set(["base", ...Object.keys(flux?.packs || {}), ...Object.keys(paquets()), ...Object.keys(poses())])].filter(dispo), besoin = total(w.ids.filter(id => w.bouge || !poses()[id])), ou = disques.find(d => d.root === disqueDe(dossier));
+  const pris = !!E.op || E.game.phase !== "idle" || E.lib.running, w = souhait(), ids = [...new Set(["base", ...Object.keys(flux?.packs || {}), ...Object.keys(paquets()), ...Object.keys(poses())])].filter(dispo), besoin = total(w.ids.filter(id => w.bouge || !poses()[id])), ou = disques.find(d => d.root === disqueDe(dossier)), mieux = conseille(Math.max(besoin, 2 * total([...choix])));
   const module = id => { const la = poses()[id], casse = E.lib.damaged.includes(id); return h("label", { class: "rang" }, h("div", null, h("b", null, nom(id)), h("small", { class: casse && "alerte" }, casse ? "Fichier abîmé, à réparer" : flux?.packs?.[id]?.text || "")), h("span", { class: "poids" }, poids(dispo(id).size)),
     h("input", { type: "checkbox", role: "switch", class: "inter", checked: choix.has(id), disabled: id === "base" || pris, "aria-label": nom(id) + (la ? ", installé" : ""), onchange: e => { e.target.checked ? choix.add(id) : choix.delete(id); pageJeu(); rend(); p.querySelector(`[data-id="${id}"]`)?.focus(); }, "data-id": id })); };
   const place = d => h("button", { class: "disque", role: "radio", "aria-checked": String(d.root === disqueDe(dossier)), disabled: pris, onclick: () => { dossier = d.root === disqueDe(E.lib.parent) ? E.lib.parent : d.root === disqueDe(E.lib.default) ? E.lib.default : d.root + "Jeux"; pageJeu(); rend(); } },
-    h("b", null, `${d.label || "Disque"} (${d.root.slice(0, 2)})`), h("span", null, `${poids(d.free)} libres`), h("span", { class: "place" }, (() => { const i = h("i"); i.style.width = Math.round((1 - d.free / d.total) * 100) + "%"; return i; })()));
+    h("b", null, `${d.label || "Disque"} (${d.root.slice(0, 2)})`, d === mieux && h("em", null, "Recommandé")), h("span", null, `${poids(d.free)} libres`),
+    h("small", null, sorte(d) + (d.speed ? ` · ${d.speed.toLocaleString("fr-FR")} Mo/s` : "")), h("span", { class: "place" }, (() => { const i = h("i"); i.style.width = Math.round((1 - d.free / d.total) * 100) + "%"; return i; })()));
   p.replaceChildren(h("div", { class: "colonnes" },
     h("div", null, h("div", { class: "feuille bloc" }, h("h2", null, "Contenu du jeu"), ...ids.map(module)),
       installe() && h("div", { class: "feuille bloc" }, h("h2", null, "Entretien"), h("p", { class: "aide" }, `Le jeu occupe ${poids(E.lib.used)}. Ton compte et ta progression sont en ligne : rien ne se perd ici.`), h("div", { class: "boutons" },
@@ -281,10 +287,11 @@ function pageJeu() {
     h("div", { class: "feuille bloc" }, h("h2", null, "Emplacement"), h("p", { class: "aide" }, installe() ? "Choisis un autre disque pour déplacer le jeu." : "Choisis où installer le jeu."),
       h("div", { role: "radiogroup", "aria-label": "Disque" }, disques.filter(d => !d.removable || d.root === disqueDe(dossier)).map(place)), h("span", { class: "chemin" }, dossier),
       ou && besoin > ou.free && h("p", { class: "aide alerte" }, `Il manque ${poids(besoin - ou.free)} sur ce disque.`),
-      h("div", { class: "boutons" }, bouton("Autre dossier…", async () => { const d = await essaie(() => call("choose_folder")); if (d) { dossier = d; pageJeu(); rend(); } }, { icone: "dossier", disabled: pris })))));
+      mieux && h("p", { class: "aide" }, (mieux.speed ? "Recommandé selon la vitesse mesurée et la place libre." : "Recommandé selon le type de disque et la place libre.")),
+      h("div", { class: "boutons" }, bouton(testDisque ? "Test en cours…" : "Tester la vitesse", async () => { testDisque = true; pageJeu(); const d = await essaie(() => call("drive_list", { measure: true })); testDisque = false; if (d) disques = d; if (page === "jeu") pageJeu(); }, { disabled: pris || testDisque }), bouton("Autre dossier…", async () => { const d = await essaie(() => call("choose_folder")); if (d) { dossier = d; pageJeu(); rend(); } }, { icone: "dossier", disabled: pris })))));
   p.scrollTop = haut;
 }
-const ouvreJeu = async () => { pageJeu(); const d = await essaie(() => call("drive_list", { measure: false })); if (d) { disques = d; if (page === "jeu") pageJeu(); } };
+const ouvreJeu = async () => { pageJeu(); const d = await essaie(() => call("drive_list", { measure: false })); if (d) { for (const x of d) x.speed ||= disques.find(y => y.root === x.root)?.speed; disques = d; if (page === "jeu") pageJeu(); } };
 async function verifie() { if (await opere("verify")) { if (E.lib.damaged.length) bulle(`${pluriel(E.lib.damaged.length, "module")} à réparer.`); else bulle("Tous les fichiers sont en bon état."); } }
 async function desinstalle() {
   if (await demande("Désinstaller PROTOTYPE ?", `${poids(E.lib.used)} seront libérés. Ton compte et ta progression restent en ligne.`, [["", "Annuler"], ["oui", "Désinstaller", "fort"]]) !== "oui") return;

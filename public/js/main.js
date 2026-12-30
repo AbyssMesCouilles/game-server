@@ -2171,7 +2171,7 @@ function syncLobbyMembers() {
     lm.char.setLobbyIdle(m.pose || "none");
     if (lm.offline !== !m.online) { lm.offline = !m.online; setDim(lm.char, lm.offline); }
     if (lm.spec !== !!m.spec) { lm.spec = !!m.spec; holo(lm.char, lm.spec); }
-    const [x, z, ry] = SPOTS[i]; lm.char.root.position.set(x, 0, z); lm.char.root.rotation.y = ry;
+    lm.posed = false; lm.char.root.reusePose = false; const [x, z, ry] = SPOTS[i]; lm.char.root.position.set(x, 0, z); lm.char.root.rotation.y = ry;
     const st = m.spec ? `<span class="ln-st spec">spectateur</span>` : m.party ? readyBadge(m) : !m.online ? `<span class="ln-st off">hors ligne</span>` : m.status === "playground" ? `<span class="ln-st">en partie</span>` : m.status === "minuit" ? `<span class="ln-st">en casse</span>` : `<span class="ln-st on">en ligne</span>`;
     lm.label.classList.toggle("offline", !m.online);
     const html = `${m.leader ? '<span class="crown">♛</span> ' : ""}${String(m.name).replace(/[<>&]/g, "")}${st}`; if (lm.label._h !== html) { lm.label._h = html; lm.label.innerHTML = html; }
@@ -2494,7 +2494,7 @@ async function leaveGame() {
 
 // ---------- Lobby : tourner son personnage en le faisant glisser ----------
 const lobbyDrag = { on: false, rot: -0.35, v: 0, x: 0, t: 0 };
-let idleElapsed = 0;
+let idleElapsed = 0, friendTurn = 0;
 let lastPoseTab, lastPoseSkin;
 const lobbyGrabbable = el => el === canvas || (el && !el.closest("button, input, select, a, .panel, .card, .skin, .quest, .seg, #escPanel, #settings, #modsScreen, [data-tab], .tab-body > *"));
 canvas.parentElement.addEventListener("mousedown", e => {
@@ -2922,19 +2922,25 @@ function loop(now) {
     // La caméra, l'éclairage et l'affichage continuent à chaque image.
     // Seuls le squelette immobile et son ombre peuvent partager une pose.
     const tab = document.body.dataset.tab;
-    const idle = state === "lobby" && !lobbyMembers.size && !lobbyDrag.on && Math.abs(lobbyDrag.v) < .001 &&
+    const idle = state === "lobby" && !lobbyDrag.on && Math.abs(lobbyDrag.v) < .001 &&
       !lobbyChar.emoting && !lobbyDance && !cosPrev && !showcase && gpu.api !== "WebGPU";
     idleElapsed += dt;
     const poseChanged = !idle || idleElapsed >= 1 / 480 || tab !== lastPoseTab || lobbyChar.skin !== lastPoseSkin;
+    const posed = idleElapsed;
     if (poseChanged) { lobbyChar.update(idleElapsed); idleElapsed = 0; lastPoseTab = tab; lastPoseSkin = lobbyChar.skin; }
     lobby.key.shadow.autoUpdate = !idle;
     if (poseChanged) lobby.key.shadow.needsUpdate = true;
     updateShowcase(dt); updateCosPreview(dt);
     if (lobbyDance && !lobbyChar.emoting) { lobbyDance(); lobbyDance = null; }
     const showParty=tab==="play" || !tab; paintEmoteStop();
+    if (poseChanged) friendTurn ^= 1; let rank = 0;
     for (const lm of lobbyMembers.values()) {
       lm.char.root.visible=showParty;
-      if(showParty || lm.char.emoting)lm.char.update(dt);
+      // ami immobile : 240 poses par seconde, une moitié des amis à chaque passage ; en pleine emote : 480 comme moi
+      // (avant : une pose par image et par ami, 4 000 FPS tombaient à 1 700)
+      const mine = poseChanged && (lm.char.emoting || (rank & 1) === friendTurn); rank++; lm.wait = (lm.wait || 0) + (poseChanged ? posed : 0);
+      lm.char.root.reusePose = !mine && !!lm.posed && !lm.char.emoting;
+      if(mine && (showParty || lm.char.emoting)){lm.char.update(Math.min(lm.wait,.1));lm.wait=0;lm.posed=true;}
       if(lm.stopDance&&(!lm.char.emoting||!showParty)){lm.stopDance();lm.stopDance=null;}
     }
     if (poseChanged) updateLobbyLabels();
@@ -2962,7 +2968,7 @@ function loop(now) {
     if (preview) camera.setViewOffset(viewport.x, viewport.y, -shift, 0, viewport.x, viewport.y);
     if (poseChanged) postfx.draw(renderer, lobby.scene, camera);
     else {
-      lobbyChar.root.reusePose = true;
+      lobbyChar.root.reusePose = true; for (const lm of lobbyMembers.values()) lm.char.root.reusePose = true;
       try { postfx.draw(renderer, lobby.scene, camera); }
       finally { lobbyChar.root.reusePose = false; }
     }

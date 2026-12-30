@@ -42,3 +42,5 @@ nav button[aria-current] .ic-nuit .v { fill: #ff7fb866; stroke: #ffb3d4; }
 .fenetre .ic-nuit .t { stroke: #e6d6ff; }
 @media (max-height: 680px) { [data-nuit] h1 { font-size: clamp(3rem, 5.3vw, 4.2rem); } }
 @media (forced-colors: active) { .ic-nuit * { stroke: ButtonText; fill: none; } }
+
+:root[data-nuit] .disque em { color: #2a1048; }
