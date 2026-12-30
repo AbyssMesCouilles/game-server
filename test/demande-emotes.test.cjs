@@ -6,7 +6,7 @@ const load = () => import(pathToFileURL(path.join(R, "public/js/demandeEmotes.js
 test("les quatre emotes sont offertes à tout le monde, avec leur nom exact et leur son", async () => {
   const D = await load(), acc = { unlocked: {} }; prog.ensure(acc);
   for (const [id, name] of Object.entries(IDS)) {
-    assert.equal(prog.PROG.emotes.find(e => e.id === id)?.name, name); assert.equal(D.DEMANDE_EMOTES.find(e => e.id === id)?.label, name);
+    assert.equal(prog.PROG.emotes.find(e => e.id === id)?.name, name); assert.equal(D.DEMANDE_EMOTES.find(e => e.id === id)?.label, name); assert.equal(D.DEMANDE_EMOTES.find(e => e.id === id).rar, "super");
     assert(acc.unlocked.emotes.includes(id), id + " donnée d'office"); assert(prog.canEmote(acc, id));
     const f = path.join(R, "public", D.DEMANDE_SONS[id].url); assert(fs.existsSync(f)); assert(fs.statSync(f).size < 600 * 1024, id + " reste léger");
     assert(D.demandePose[id] && D.demandeEffects[id] && D.DEMANDE_FACES[id]);

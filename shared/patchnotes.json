@@ -1,20 +1,35 @@
 {
-  "version": "S1.6.2",
+  "version": "S1.6.3",
   "title": "Saison 1 · Des villes vivantes et rapides",
   "date": "30 décembre 2026",
   "sections": [
     {
-      "title": "Les foules ne coûtent presque plus rien",
-      "icon": "🏙️",
-      "intro": "Tous les habitants sont maintenant dessinés ensemble, au lieu d’un par un.",
+      "title": "Petite correction",
+      "icon": "💛",
+      "intro": "",
       "items": [
-        "Ville, Tokyo, Village et Centre commercial : nettement plus d’images par seconde.",
-        "Du coup, il y a plus de monde dans les rues, et on voit les gens de plus loin.",
-        "Aucun changement d’image : mêmes visages, mêmes gestes, mêmes ombres."
+        "Heartbreaker, Gambling!!!, MOSH et SS passent en super légendaire, comme les autres emotes musicales. Elles restent offertes."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.6.2",
+      "title": "Saison 1 · Des villes vivantes et rapides",
+      "date": "30 décembre 2026",
+      "sections": [
+        {
+          "title": "Les foules ne coûtent presque plus rien",
+          "icon": "🏙️",
+          "intro": "Tous les habitants sont maintenant dessinés ensemble, au lieu d’un par un.",
+          "items": [
+            "Ville, Tokyo, Village et Centre commercial : nettement plus d’images par seconde.",
+            "Du coup, il y a plus de monde dans les rues, et on voit les gens de plus loin.",
+            "Aucun changement d’image : mêmes visages, mêmes gestes, mêmes ombres."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.6.1",
       "title": "Saison 1 · Quarante et un bugs en moins",
