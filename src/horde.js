@@ -1248,6 +1248,7 @@ class Horde {
     const p = this.canShop(client); if (!p) return;
     const surprise=id==="surprise";
     let it=surprise?{lvl:1,price:D.SURPRISE,kind:"smg"}:D.SHOP.find(x=>x.id===id);if(!it)return;
+    if(it.city && !this.district)return this.refuse(client,"Cet outil nécessite les façades de la ville.");
     if(surprise || it.kind!=="turret") it={...it,price:D.shopPrice(it.price,this.perk(client.sessionId,"shop"))};
     const max = this.benchMax();
     if (it.lvl > max) return this.refuse(client, max >= 4 ? "Disponible seulement en mode Infini." : "Disponible en Cauchemar et en Infini.");

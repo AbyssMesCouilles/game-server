@@ -1722,7 +1722,7 @@ const frN = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString("fr
 const W0 = id => S.def(id) || {};
 const SPD0 = { jog: 5.9, sprint: 9.4, aim: 3.6 };
 /** Lignes de statistiques de chaque effet : [icône, libellé, valeur(v cumulé), décimales, unité, plus petit = mieux, préfixe]. */
-const skRows = k => ({
+const skRows = k => SK.DETAILS[k] ? [[SK.DETAILS[k].icon, SK.DETAILS[k].label, v => v * 100, 2, " %", SK.DETAILS[k].lower]] : ({
   gunDmg: [["🔫", "Fusil d'assaut · dégâts par balle", v => W0("ar").dmg * (1 + v), 2], ["🎯", "Sniper tactique · dégâts", v => W0("sniper_tac").dmg * (1 + v), 1]],
   reload: [["🔄", "Rechargement · fusil d'assaut", v => W0("ar").reload * (1 + v), 2, " s", 1], ["🔄", "Rechargement · pistolet", v => W0("pistol").reload * (1 + v), 2, " s", 1]],
   headMul: [["💀", "Tir à la tête · fusil d'assaut", v => W0("ar").dmg * W0("ar").head * (1 + v), 1], ["💀", "Tir à la tête · pistolet", v => W0("pistol").dmg * W0("pistol").head * (1 + v), 1]],
@@ -1741,16 +1741,15 @@ const skRows = k => ({
   meleeRes: [["🛡️", "Coup de batte reçu", v => W0("bat").melee.dmg * (1 + v), 1, " dégâts", 1]],
   throwDmg: [["🪓", "Hache lancée · dégâts", v => W0("axe").throwable.dmg * (1 + v), 1], ["🔪", "Couteau lancé · dégâts", v => W0("knife").throwable.dmg * (1 + v), 1]],
   meleeShield: [["🔨", "Batte contre un ennemi à bouclier", v => W0("bat").melee.dmg * (1 + v), 1]],
-  berserk: [["😤", "Sous 35 PV · dégâts au corps-à-corps", v => v ? 15 : 0, 0, " %", 0, "+"], ["🏃", "Sous 35 PV · vitesse de déplacement", v => v ? 8 : 0, 0, " %", 0, "+"]],
+  berserk: [["😤", "Sous 35 PV · dégâts au corps-à-corps", v => v ? 4 : 0, 0, " %", 0, "+"], ["🏃", "Sous 35 PV · vitesse de déplacement", v => v ? 2 : 0, 0, " %", 0, "+"]],
   maxHp: [["❤️", "PV maximum", v => 100 + v, 0, " PV"]],
   healPower: [["🩹", "Bandage · PV rendus", v => Math.round(W0("bandage").heal.amount * (1 + v)), 0, " PV"], ["🍎", "Pomme · PV rendus", v => Math.round(W0("apple").heal.amount * (1 + v)), 0, " PV"]],
   shieldPower: [["🧪", "Petite boisson · bouclier", v => Math.round(W0("shield_small").heal.shield * (1 + v)), 0], ["🧪", "Grande boisson · bouclier", v => Math.round(W0("shield_big").heal.shield * (1 + v)), 0]],
   healSpeed: [["⏱️", "Bandage · durée du soin", v => W0("bandage").heal.time * (1 + v), 2, " s", 1], ["⏱️", "Grande boisson · durée", v => W0("shield_big").heal.time * (1 + v), 2, " s", 1]],
   armorCut: [["🦺", "Dégâts arrêtés par le gilet", v => (S.ARMOR_CUT + v) * 100, 0, " %"]],
-  regen: [["💚", "Régénération hors combat", v => v, 0, " PV/s"]],
+  regen: [["💚", "Régénération hors combat", v => v, 2, " PV/s"]],
   dmgRes: [["🪨", "Balle de fusil d'assaut reçue", v => W0("ar").dmg * (1 + v), 2, " dégâts", 1], ["💥", "Grenade reçue (au centre)", v => W0("grenade").proj.explode.dmg * (1 + v), 1, " dégâts", 1]],
   boomRes: [["🧯", "Grenade reçue (au centre)", v => W0("grenade").proj.explode.dmg * (1 + v), 1, " dégâts", 1]],
-  secondWind: [["🌬️", "Un coup mortel te laisse à 1 PV (1 fois par vie)", v => v ? "OUI" : "NON"]],
   moveSpeed: [["🏃", "Vitesse de course", v => SPD0.jog * (1 + v), 2, " m/s"], ["💨", "Vitesse de sprint", v => SPD0.sprint * (1 + v), 2, " m/s"]],
   stamina: [["🫁", "Sprint d'une traite", v => 100 / 17 * (1 + v), 1, " s"], ["🔋", "Récupération d'endurance", v => 24 * (1 + v), 1, " /s"]],
   slide: [["🛹", "Vitesse de glissade", v => 13.5 * (1 + v), 1, " m/s"]],
@@ -1759,7 +1758,7 @@ const skRows = k => ({
   aimSpeed: [["🐾", "Déplacement en visant", v => SPD0.aim * (1 + v), 2, " m/s"]],
   healMove: [["🚶", "Vitesse en te soignant (pomme, gnôle…)", v => Math.min(SPD0.jog, SPD0.jog * 0.55 * (1 + v)), 2, " m/s"]],
   jump: [["🦘", "Hauteur de saut", v => (7.4 * (1 + v)) ** 2 / 44, 2, " m"]],
-  killSpeed: [["👻", "Vitesse 3 s après une élimination", v => v ? 20 : 0, 0, " %", 0, "+"]],
+  killSpeed: [["👻", "Vitesse pendant 1,5 s après élimination", v => v ? 5 : 0, 0, " %", 0, "+"]],
   boomDmg: [["💣", "Grenade · dégâts au centre", v => W0("grenade").proj.explode.dmg * (1 + v), 1]],
   adrenTime: [["💉", "Durée de l'adrénaline", v => W0("adrenaline").heal.adren.time * (1 + v), 1, " s"]],
   killShield: [["🦴", "Bouclier gagné par élimination", v => v, 0]],
@@ -1767,8 +1766,7 @@ const skRows = k => ({
   burnRes: [["🔥", "Brûlures subies", v => 100 * (1 + v), 0, " %", 1]],
   stunRes: [["🪖", "Mise à terre (coup de poêle)", v => (W0("pan").melee.down || 1000) / 1000 * (1 + v), 2, " s", 1]],
   streakDmg: [["📈", "Dégâts en série de 3 éliminations", v => v * 300, 0, " %", 0, "+"]],
-  startKit: [["🎒", "À la réapparition (mode libre)", v => v >= 2 ? "2 🩹 + 2 🧪" : v ? "2 🩹" : "RIEN"]],
-  martyr: [["🧨", "À ta mort", v => v ? "GRENADE" : "RIEN"]],
+  startKit: [["🎒", "À la réapparition (mode libre)", v => v >= 2 ? "1 🩹 + 1 🧪" : v ? "1 🩹" : "RIEN"]],
 }[k] || []);
 const skFmt = (row, v) => { const x = row[2](v); return typeof x === "string" ? x : `${row[6] || ""}${frN(x, row[3] ?? 1)}${row[4] || ""}`; };
 /** Une ligne « avant → après » en gros. */
@@ -1797,20 +1795,24 @@ function renderSkillsTab() {
 }
 function renderSkillTree() {
   const { sk, L } = skState(), B = SK.BRANCHES.find(b => b.id === skillBranch), inB = SK.spent(L, B.id), pos = {};
-  for (let t = 1; t <= 5; t++) { const ns = SK.NODES.filter(n => n.branch === B.id && n.tier === t); ns.forEach((n, i) => pos[n.id] = { x: SK_X[ns.length][i], y: (t - 0.5) * 20 }); }
+  const tiers = SK.TIER_PTS.slice(1).map((_,i)=>i+1);
+  for (const t of tiers) { const ns = SK.NODES.filter(n => n.branch === B.id && n.tier === t); ns.forEach((n, i) => pos[n.id] = { x: SK_X[ns.length][i], y: (t - 0.5) * 100 / tiers.length }); }
   const nodes = SK.NODES.filter(n => n.branch === B.id);
   const lines = nodes.filter(n => n.req && pos[n.req[0]]).map(n => { const a = pos[n.req[0]], b = pos[n.id], ok = (L[n.req[0]] | 0) >= n.req[1];
     return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="${ok ? "on" : ""}" vector-effect="non-scaling-stroke"/>`; }).join("");
-  $("skillTree").innerHTML = `<div class="skt-head" style="--bc:${B.color}"><span class="skt-ic">${B.icon}</span><div><b>${B.name}</b><small>${B.desc}</small></div><span class="skt-pts"><b>${inB}</b> pts investis</span></div>
-    <div class="skt-body" style="--bc:${B.color}">
-      ${[1, 2, 3, 4, 5].map(t => { const need = SK.TIER_PTS[t], open = inB >= need; return `<div class="skt-tier ${open ? "open" : ""}"><span class="skt-tl">PALIER ${t}</span><small>${open ? (need ? `✓ ${need} pts` : "ouvert") : `🔒 ${inB} / ${need} pts`}</small></div>`; }).join("")}
+  const pane = $("skillTree"), keepScroll = pane.dataset.branch === B.id ? pane.querySelector(".skt-scroll")?.scrollTop || 0 : 0;
+  pane.dataset.branch = B.id;
+  pane.innerHTML = `<div class="skt-head" style="--bc:${B.color}"><span class="skt-ic">${B.icon}</span><div><b>${B.name}</b><small>${B.desc}</small></div><span class="skt-pts"><b>${inB}</b> pts investis</span></div>
+    <div class="skt-scroll"><div class="skt-body" style="--bc:${B.color}">
+      ${tiers.map(t => { const need = SK.TIER_PTS[t], open = inB >= need; return `<div class="skt-tier ${open ? "open" : ""}"><span class="skt-tl">PALIER ${t}</span><small>${open ? (need ? `✓ ${need} pts` : "ouvert") : `🔒 ${inB} / ${need} pts`}</small></div>`; }).join("")}
       <div class="skt-graph"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>
       ${nodes.map(n => { const r = L[n.id] | 0, err = SK.canRaise(L, n.id, sk.pts), open = inB >= SK.TIER_PTS[n.tier] && (!n.req || (L[n.req[0]] | 0) >= n.req[1]), p = pos[n.id];
         return `<button class="skn ${r ? "has" : ""} ${r >= n.max ? "max" : ""} ${!err ? "can" : ""} ${open || r ? "" : "lock"} ${n.ultimate ? "ult" : ""} ${skillSel === n.id ? "sel" : ""} ${skillJust === n.id ? "just" : ""}" data-sk="${n.id}" style="left:${p.x}%;top:${p.y}%">
           <span class="skn-c"><span class="skn-ico">${n.icon}</span></span>${!err ? `<span class="skn-plus">+</span>` : !open && !r ? `<span class="skn-lock">🔒</span>` : ""}
           <span class="skn-name">${n.name}</span><span class="skn-pips">${Array.from({ length: n.max }, (_, i) => `<i class="${i < r ? "on" : ""}"></i>`).join("")}</span></button>`; }).join("")}
       </div>
-    </div>`;
+    </div></div>`;
+  pane.querySelector(".skt-scroll").scrollTop = keepScroll;
 }
 function renderSkillDetail() {
   const el = $("skillDetail"), n = skillSel && SK.BY_ID[skillSel], { sk, L } = skState();
@@ -1823,7 +1825,7 @@ function renderSkillDetail() {
       <div class="skd-sec">COMMENT ÇA MARCHE</div>
       <div class="skd-how"><div><span>📅</span><p><b>Gagne des points</b> avec les quêtes de la semaine et les ⭐ du passe de combat.</p></div>
         <div><span>🌳</span><p><b>Améliore une compétence</b> : 1 point par rang (3 pour une ultime).</p></div>
-        <div><span>🔓</span><p><b>Paliers</b> : investis ${SK.TIER_PTS.slice(2).join(" · ")} points dans une branche pour ouvrir les paliers 2 à 5.</p></div>
+        <div><span>🔓</span><p><b>Paliers</b> : investis ${SK.TIER_PTS.slice(2).join(" · ")} points dans une branche pour ouvrir les paliers 2 à ${SK.TIER_PTS.length - 1}.</p></div>
         <div><span>♻️</span><p><b>Réinitialisation gratuite</b>, quand tu veux. Les bonus marchent dans toutes les parties.</p></div></div>`;
     return;
   }
@@ -2382,9 +2384,9 @@ const MAP_ART = { conteneur: ["📦", "#2f5f8a", "#1a2a3a"], forest: ["🌲", "#
   plage: ["🏖️", "#28b8c9", "#185477"], casino: ["🎰", "#952e64", "#371735"], funfair: ["🎡", "#a352cc", "#38225c"],
   market: ["🛒", "#47a497", "#164b48"], tokyo: ["🗼", "#d73772", "#26205a"], nordik: ["🛋️", "#356ec4", "#182b55"],
   farm: ["🐴", "#6a8a3a", "#1e2a14"], harbor: ["⚓", "#2a6a8a", "#0e1e2a"], construction: ["🏗️", "#c8a03a", "#2a2010"],
-  lune: ["🌕", "#5a5f72", "#0e1018"], train: ["🚂", "#8a5a2a", "#22160c"], plateforme: ["🛢️", "#9a4a1a", "#1c120c"],
+  lune: ["🌕", "#5a5f72", "#0e1018"], train: ["🚂", "#8a5a2a", "#22160c"], metro: ["🚇","#157f91","#232041"], plateforme: ["🛢️", "#9a4a1a", "#1c120c"],
   aeropostale: ["🎈", "#2c9db4", "#56304f"], roseraie: ["🌸", "#d45f93", "#244a4c"], cascades: ["⛲", "#3f9fd0", "#4a3868"] };
-const S1_MAPS = ["aeropostale", "roseraie", "cascades"];
+const S1_MAPS = ["aeropostale", "roseraie", "cascades", "metro"];
 let mapList = [{ id: "conteneur", name: "Conteneur", desc: "" }];
 fetch("/maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) { const order = ["conteneur", "forest", "mall", "city", "village", "nuclear", "airport", "nightparking", "war", "postapo", "cemetery", "farm", "plage", "casino", "funfair", "market", "tokyo", "nordik", "harbor", "construction", "lune", "train", "plateforme"]; if (PASS.SEASON.id === 1) order.unshift(...S1_MAPS); else order.push(...S1_MAPS); mapList = l.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); renderPgOptions(); } }).catch(() => {});
 const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);

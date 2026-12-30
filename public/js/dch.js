@@ -658,7 +658,7 @@ export class HordeView {
   }
   benchKeyDown(e) {
     if (!this.benchOpen || this.g.invUI?.replace || e.altKey || e.ctrlKey || e.metaKey) return false;
-    const n = /^(?:Digit|Numpad)([1-7])$/.exec(e.code), b=this.dom.bench;
+    const n = /^(?:Digit|Numpad)([1-8])$/.exec(e.code), b=this.dom.bench;
     if (n) b.querySelectorAll(".bn-tabs button")[+n[1]-1]?.click();
     else if (e.code==="KeyT" && this.benchTab==="def" && this.g.inv.some(s=>s?.k==="turret")) {
       const slot=this.g.inv.findIndex(s=>s?.k==="turret");
@@ -694,6 +694,7 @@ export class HordeView {
     this.benchKey=key;
     const tabs = [["weapons", "🔫 Armes"], ["machine","🎲 Surprise"], ["items", "🩹 Soins & objets"], ["def", "🛡️ Défenses"], ["up", "🔧 Améliorations"], ["bars", "🪵 Rambardes"]];
     if(this.city)tabs.push(["network","⚡ Réseau"]);
+    tabs.push(["rotation","🪂 Rotations"]);
     const barPrice = base => Math.round(base * (this.barK || 1) * (1 - 0.3 * (this.perks?.bars || 0)));
     let body = "";
     if(this.benchTab==="network" && this.city){
@@ -705,12 +706,14 @@ export class HordeView {
       body = `<div class="bn-up bn-def"><div class="bn-defcard"><i>${itemIcon("turret")}</i><div><h4>Tourelle automatique</h4><p>Pose-la où tu veux dans le cercle : elle tire seule sur les zombies à ${T.range} m. ${T.ammo} balles (plus avec le Mécanicien de l'Atelier). Une par joueur, ${T.max} dans le cercle.</p></div></div>
         ${myTur ? `<p>Ta tourelle : <b>${myTur.d.ammo} / ${myTur.d.mammo}</b> balles.</p><button class="btn primary" data-refill="1" ${myTur.d.ammo >= myTur.d.mammo || scrap < T.refill ? "disabled" : ""}>RECHARGER — 🔩 ${fmt(T.refill)}</button>`
           : lock ? `<p>🔒 Établi niveau ${T.lvl} requis.</p>` : `<button class="btn primary" data-buy="${it.id}" ${scrap < it.price || all >= T.max ? "disabled" : ""}>${all >= T.max ? "LE CERCLE EN A DÉJÀ ASSEZ" : `ACHETER — 🔩 ${fmt(it.price)}`}</button><p class="muted">Achetée, elle va dans ton inventaire : sélectionne-la, vise le sol et clique pour la poser.</p>`}</div>`;
-    } else if (this.benchTab === "weapons" || this.benchTab === "items") {
-      const list = D.SHOP.filter(it => { const Dk = S.def(it.kind); if (!Dk || Dk.cat === "gadget") return false; const weap = !["heal", "throw"].includes(Dk.cat); return (this.benchTab === "weapons") === weap && it.lvl <= max; }).map(it=>({...it,price:D.shopPrice(it.price,this.perks.shop)}));
+    } else if (this.benchTab === "weapons" || this.benchTab === "items" || this.benchTab === "rotation") {
+      const list = D.SHOP.filter(it => { const Dk = S.def(it.kind); if (!Dk || Dk.cat === "gadget" || (it.city && !this.city)) return false;
+        const category = Dk.rotation ? "rotation" : ["heal", "throw"].includes(Dk.cat) ? "items" : "weapons";
+        return this.benchTab === category && it.lvl <= max; }).map(it=>({...it,price:D.shopPrice(it.price,this.perks.shop)}));
       body = `<div class="bn-grid">${list.map(it => {
-        const Dk = S.def(it.kind), lock = it.lvl > lvl, poor = scrap < it.price, rc = Dk.mag || Dk.melee ? rarColor(it.rar || 0) : "#c8c0b0";
-        return `<button class="bn-item ${lock ? "lock" : ""} ${poor && !lock ? "poor" : ""}" data-buy="${it.id}" ${lock ? "disabled" : ""} style="--rc:${rc}">
-          <i>${itemIcon(it.kind)}</i><b>${esc(Dk.name)}${it.n > 1 ? ` ×${it.n}` : ""}</b><span>${Dk.mag || Dk.melee ? rarName(it.rar || 0) : Dk.cat === "heal" ? "Soin" : "Objet"}</span>
+        const Dk = S.def(it.kind), lock = it.lvl > lvl, poor = scrap < it.price, rc = Dk.mag || Dk.melee || Dk.rotation ? rarColor(it.rar || 0) : "#c8c0b0";
+        return `<button title="${esc(Dk.desc || Dk.name)}" class="bn-item ${lock ? "lock" : ""} ${poor && !lock ? "poor" : ""}" data-buy="${it.id}" ${lock ? "disabled" : ""} style="--rc:${rc}">
+          <i>${itemIcon(it.kind)}</i><b>${esc(Dk.name)}${it.n > 1 ? ` ×${it.n}` : ""}</b><span>${Dk.mag || Dk.melee ? rarName(it.rar || 0) : Dk.rotation ? (Dk.rotation.range ? Dk.rotation.range+" m":"Mobilité") : Dk.cat === "heal" ? "Soin" : "Objet"}</span>
           <em>${lock ? `🔒 Établi niv. ${it.lvl}` : `🔩 ${fmt(it.price)}`}</em></button>`; }).join("")}</div>`;
     } else if (this.benchTab === "up") {
       const next = lvl + 1, cost = D.BENCH.cost[next], can = next <= max;

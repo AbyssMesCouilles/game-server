@@ -1,3 +1,4 @@
+import { fitBreeze, gust, accessoryGust } from "./breeze.js";
 // Personnage humain semi-réaliste (modèle "Soldier" des exemples three.js, animé).
 // Par-dessus les animations du modèle, des poses procédurales ajoutent : emotes, escalade, coups, accroupi
 // (IK des jambes : les pieds restent au sol), glissade, soin, pistolet en main, inclinaisons, ragdoll.
@@ -1217,6 +1218,7 @@ export class Character {
     // corps et visière en un seul dessin (sauf styles qui éclairent la visière à part)
     if (!this.model && template) this.one ??= mergeBody(body, template) || false;
     if (this.one) { const on = !this.model && this.one.sync(); this.one.mesh.visible = on; if (on) for (const b of body) b.visible = false; }
+    fitBreeze(this);
     // style évolutif : armure ajoutée par-dessus la tenue (formes et matières partagées : rien à libérer)
     for (const m of this.evoMeshes || []) { m.removeFromParent(); m.skeleton?.dispose(); m.material.dispose(); }
     const evo = SKIN_STYLES.find(x => x.id === style)?.evo;
@@ -1240,6 +1242,7 @@ export class Character {
     // clignement toutes les 2 à 6 s (0,14 s)
     if (live && (F.blinkAt == null || t > F.blinkAt + 0.14)) F.blinkAt = t + (F.blinkAt == null ? 1 : 2) + Math.random() * 4;
     const blink = live && t > F.blinkAt ? Math.sin(Math.min(1, (t - F.blinkAt) / 0.14) * Math.PI) : 0;
+    if (this.gaze && !o && !body) cur.gx += (this.gaze*.66-cur.gx)*Math.min(1,dt*25);
     const beat = o?.id === "watchawatcha" ? (o.hit || 0) * 0.5 : 0; // coups de basse : la bouche s'ouvre en rythme
     applyFace(F, cur, t, blink, heal * 0.9 + beat);
     F.busy = live || rest > 0.004 || blink > 0; // revient au neutre, puis plus rien
@@ -1259,6 +1262,7 @@ export class Character {
       if (at === "head") { acT.copy(acP); a.quaternion.copy(acQr).multiply(acQh); }
       else { acT.copy(acS).addScaledVector(acF, at === "back" ? -0.17 : 0).addScaledVector(acU2, at === "back" ? -0.02 : 0.06); a.quaternion.copy(acQr).multiply(acQ); }
       a.position.copy(this.root.worldToLocal(acT));
+      accessoryGust(this,a,at);
     }
   }
 
@@ -1322,7 +1326,7 @@ export class Character {
   punch() { this.punchT = 0; this.punchSide = -this.punchSide; }
   kick() { this.kickT = 0; }
   /** Inspection de l'arme en main (2,6 s). */
-  inspect() { this.inspectT = 0; }
+  inspect(mag=false) { this.inspectT = 0; this.magCheck=!!mag; }
   parryPose() { this.parryT = 0; }
   recoil() { this.recoilT = 0; if (this.held2) { this.recoilL = this.dualSide; this.dualSide = 1 - this.dualSide; } if (WDEF[this.weapon]?.anim === "raise") this.raiseT = 0;
     if(!WDEF[this.weapon]?.auto || !this.held)return;
@@ -1370,7 +1374,7 @@ export class Character {
   }
   /** Point dans le dos (sortie des flammes du jetpack). */
   backWorld() { if (!this.jetpack?.visible) return null; return this.jetpack.localToWorld(new THREE.Vector3(0, -0.32, 0)); }
-  land(k) { this.landT = 0; this.landK = Math.min(1, k); }
+  land(k) { this.stagger = k > .69 && !this.skating ? .59 : 0; this.landT = 0; this.landK = Math.min(1, k); }
   flinch(side = 0) { this.flinchT = 0; this.flinchDir = side; }
   flash() { this.flashT = 0; }
   /** Adrénaline : halo jaune (doré pour la super) qui pulse autour du personnage, visible par tous. */
@@ -1509,6 +1513,14 @@ export class Character {
 
   // ---------- Mise à jour ----------
   update(dt, speed = 0) {
+    gust(this,dt,speed);
+    const follow = !this.overlay && !this.aiming && !this.ragdoll && !this.healing && this.attackT<0 && this.inspectT<0 && (this.state==="idle" || this.state==="walk");
+    if (this.gazeTarget || this.gazePitch || this.gaze || this.gazeY) {
+      const rate=1-Math.exp(-dt*(follow?8:18));
+      this.gaze=(this.gaze||0)+((follow?this.gazeTarget||0:0)-(this.gaze||0))*rate;
+      this.gazeY=(this.gazeY||0)+((follow?this.gazePitch||0:0)-(this.gazeY||0))*rate;
+      if (Math.abs(this.gaze)+Math.abs(this.gazeY)<.0002) this.gaze=this.gazeY=0;
+    }
     this.frameDt = dt;
     if(this.heat>0){
       this.heat=Math.max(0,this.heat-.28*dt);
@@ -1540,7 +1552,7 @@ export class Character {
     if (this.state === "climb") this.climbT += dt;
     if (this.punchT >= 0) { this.punchT += dt; if (this.punchT > 0.36) this.punchT = -1; }
     if (this.kickT >= 0) { this.kickT += dt; if (this.kickT > 0.5) this.kickT = -1; }
-    if (this.inspectT >= 0) { this.inspectT += dt; if (this.inspectT > 2.6 || this.aiming || this.ragdoll) this.inspectT = -1; }
+    if (this.inspectT >= 0) { this.inspectT += dt; if (this.inspectT > 2.6 || this.aiming || this.ragdoll || this.magCheck && (this.state!=="idle" || this.overlay || this.healing || this.attackT>=0 || this.currentReload())) { this.inspectT = -1; this.magCheck=false; } }
     if (this.parryT >= 0) { this.parryT += dt; if (this.parryT > 0.4) this.parryT = -1; }
     if (this.recoilT >= 0) { this.recoilT += dt; if (this.recoilT > 0.18) this.recoilT = -1; }
     if (this.landT >= 0) { this.landT += dt; if (this.landT > 0.35) this.landT = -1; }
@@ -1602,7 +1614,7 @@ export class Character {
       if (this.robePas) this.petitsPas(false);
       this.mixer.update(dt);
       if (this.robe && speed > 0.4) this.petitsPas(true);
-      if (this.guardLook !== undefined && this.bones.Neck && this.bones.Head) {
+      if ((this.guardLook !== undefined || this.gaze || this.gazeY || this.magCheck || this.lookBase) && this.bones.Neck && this.bones.Head) {
         const base = this.lookBase ||= { neck: new THREE.Quaternion(), head: new THREE.Quaternion() };
         base.neck.copy(this.bones.Neck.quaternion); base.head.copy(this.bones.Head.quaternion);
       }
@@ -1611,6 +1623,8 @@ export class Character {
 
     // Corps entier : emote, accroupi, glissade, réception, inclinaison, réaction aux coups
     const pose = this.overlay ? this.overlay.fn ? this.overlay.fn(this.overlay.t, this) : emotePose(this.overlay.id, this.overlay.t, this.overlay.level, this.overlay.hit, this) : null;
+    // Déséquilibre de réception purement visuel. Position réseau et vitesse intactes.
+    if (this.stagger) this.stagger=Math.max(0,this.stagger-dt);
     const landDip = this.landT >= 0 ? Math.sin(Math.min(1, this.landT / 0.35) * Math.PI) * (0.08 + 0.17 * this.landK) : 0;
     this.lean += ((this.leanTarget || 0) - this.lean) * Math.min(1, dt * 6);
     this.roll += ((this.rollTarget || 0) - this.roll) * Math.min(1, dt * 6);
@@ -1620,6 +1634,13 @@ export class Character {
     this.pivot.position.z = (pose?.thrust || 0) * this.overlayW; // coups de bassin (emotes)
     this.pivot.rotation.set(this.lean * (1 - this.slideW) + 0.22 * this.crouchW - 0.45 * this.slideW - 0.3 * flinch + landDip * 0.8 + (pose?.pitch || 0) * this.overlayW,
       ((pose?.sway || 0) + (pose?.spin || 0)) * this.overlayW, this.roll + flinch * this.flinchDir * 0.25 + (pose?.roll || 0) * this.overlayW, "YXZ");
+    if(this.stagger && !this.overlay && this.crouchW<.3 && this.slideW<.3) {
+      const t=1-this.stagger/.59, wave=Math.sin(t*Math.PI)*this.landK;
+      this.pivot.rotation.x+=wave*(.14+.095*Math.sin(t*7));
+      this.pivot.rotation.z+=wave*Math.sin(t*8)*.105;
+      this.pivot.position.z+=wave*.075;
+      this.pivot.position.y-=Math.abs(Math.sin(t*Math.PI*2))*wave*.055;
+    }
     { // inertie : le corps se penche quand il accélère / freine, s'incline dans les virages (comme un vrai coureur), plus penché au sprint
       const yaw = this.root.rotation.y; let dy = yaw - (this.prevYaw ?? yaw); dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.prevYaw = yaw;
       const loco = !this.overlay && (this.state === "walk" || this.state === "run" || this.state === "sprint" || this.state === "aim"), id = Math.max(dt, 1e-3);
@@ -1805,6 +1826,11 @@ export class Character {
       if (pose.head && !this.ragdoll) { twistBone(b.Neck, -pose.head[0] * 0.45, pose.head[1] * 0.5, w); twistBone(b.Head, -pose.head[0] * 0.55, pose.head[1] * 0.5, w); } // tête renversée en arrière = valeur positive
     }
     // Regard relatif à la pose du garde. Les rotations Euler des os ne sont pas synchronisées.
+    if ((this.gaze || this.gazeY || this.magCheck) && !this.ragdoll && !this.aiming) {
+      const dip=this.magCheck ? Math.sin(Math.PI*this.inspectT/2.6)*.46 : 0;
+      const yaw=(this.gaze||0)-dip*.24, bend=dip-(this.gazeY||0);
+      twistBone(b.Neck,bend,yaw,.38); twistBone(b.Head,bend,yaw,.62);
+    }
     if (this.guardLook && !this.ragdoll) {
       twistBone(b.Neck, 0, this.guardLook, .4);
       twistBone(b.Head, 0, this.guardLook, .6);
@@ -1846,6 +1872,12 @@ export class Character {
     if (this.throwT >= 0 && !this.ragdoll && (WDEF[this.weapon]?.hold || "1h") !== "2h") {
       const t = Math.min(1, this.throwT / 0.45), k = Math.sin(Math.min(1, t / 0.6) * Math.PI);
       limb("Left", "Arm", "ForeArm", "Hand", [V(0.25, 0.2, 1), V(0.1, 0.25, 1)], k * 0.9);
+    }
+    if (this.stagger && !this.overlay && !this.ragdoll && this.slideW<.3 && this.crouchW<.3) {
+      const t=1-this.stagger/.59, k=Math.sin(Math.PI*t)*this.landK;
+      const catchFoot=t<.52 ? "Right":"Left";
+      limb(catchFoot,"UpLeg","Leg","Foot",[V(catchFoot==="Right"?-.22:.16,-.96,.57),V(0,-1,-.32)],k*Math.abs(Math.sin(t*Math.PI*2))*.65);
+      if (!this.held) limb("Left","Arm","ForeArm","Hand",[V(.96,-.24,.28),V(.8,.16,.44)],k*.78);
     }
     if (this.landT >= 0 && this.landK > 0.4 && !this.held && this.crouchW < 0.5) {
       const k = Math.sin(Math.min(1, this.landT / 0.35) * Math.PI) * this.landK;
@@ -2069,6 +2101,11 @@ export class Character {
       ox = lerp(ox, 0.14, k); oy = lerp(oy, -0.1, k); oz = lerp(oz, hold === "2h" ? 0.34 : 0.42, k); pitch = lerp(pitch, 0.08 + 0.12 * Math.sin(t * Math.PI * 3), k);
       yaw = lerp(yaw, 0.55 + 0.75 * turn, k); roll = lerp(roll, 1.1 * Math.sin(seg(t, 0.2, 0.8) * Math.PI), k); aimFrame = false;
     }
+    if(this.magCheck && this.inspectT>=0) {
+      const u=this.inspectT/2.6, w=ease(seg(u,0,.23))*(1-ease(seg(u,.71,1)));
+      yaw=lerp(yaw,-.36,w); roll=lerp(roll,-.59,w);
+      pitch=lerp(pitch,.24+.05*Math.sin(14*u),w); oy=lerp(oy,-.095,w);
+    }
     // rechargement : l'arme pivote sur le côté pendant que la main gauche travaille
     const rl = melee ? null : this.currentReload();
     if (rl && dual) { const sn = Math.sin(Math.min(1, rl.k) * Math.PI); roll = -0.45 * sn; pitch += 0.35 * sn; oy += 0.05 * sn; oz -= 0.05 * sn; }
@@ -2134,6 +2171,13 @@ export class Character {
       hF.copy(hGX).multiplyScalar(-0.6).addScaledVector(hGU, 0.3).addScaledVector(hGF, 0.5).normalize(); hS.copy(hGU).multiplyScalar(-0.8).addScaledVector(hGF, -0.2).normalize(); curlL = CURL.cup; if (hg && hg[6] < 1) lPalm.lerp(b.LeftHand.getWorldPosition(hTmp), 1 - hg[6]);
     }
     // rechargement : trajet de la main gauche (chargeur, cartouches, roquette…)
+    if (this.magCheck && this.inspectT>=0 && !dual && !rl) {
+      const t=this.inspectT/2.6, k=ease(seg(t,.05,.33))*(1-ease(seg(t,.64,.92)));
+      const to=ud.mag ? ud.mag.getWorldPosition(hTmp2) : it.localToWorld(hTmp2.set(0,-.062,.071));
+      to.addScaledVector(hGU,-.037-.016*Math.sin(Math.PI*seg(t,.32,.57)));
+      lPalm=(lPalm || gP.copy(hGrip).addScaledVector(hGX,.16).addScaledVector(hGU,-.22)).lerp(to,k);
+      hF.copy(hGX).negate(); hS.copy(hGU).negate(); curlL=CURL.hold;
+    }
     if (rl) {
       const pouch = hTmp.copy(hChest).addScaledVector(hRight, -0.06).addScaledVector(hUp, -0.5).addScaledVector(hFwd, 0.1).clone();
       const well = ud.mag ? ud.mag.getWorldPosition(new THREE.Vector3()) : ud.port ? it.localToWorld(ud.port.clone()) : it.localToWorld(new THREE.Vector3(0, -0.06, 0.12));

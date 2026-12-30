@@ -1,3 +1,4 @@
+import { markFabric } from "./breeze.js";
 // Atelier des corps : des silhouettes continues, pesées en douceur sur plusieurs os (plus de boules aux articulations),
 // et des vêtements posés sur la surface elle-même. Un tissu et la peau qu'il recouvre ont exactement les mêmes poids :
 // rien ne perce, quelle que soit la pose.
@@ -340,6 +341,7 @@ export class Atelier {
     rings.push({ p: Array.from({ length: n }, (_, j) => at(1, j)), c: edge || c, k: kf(1) }); rings.push({ p: Array.from({ length: n }, (_, j) => at(1, j, true)), c: edge || c, k: kf(1, true) });
     for (const t of [.7, .35, .08]) rings.push({ p: Array.from({ length: n }, (_, j) => at(t, j, true)), c, k: kf(t, true) });
     const L = this.lot(mat), i0 = L.col.length / 3; this.loft(rings, { mat, flip: true, weight: w });
+    (L.fabric ||= []).push({from:i0,to:L.pos.length/3,pin:top-.025,length:Math.max(.05,len-.025),strength:.73});
     if (alt) { const A = tone(alt), C = tone(c), q = new T.Color(); for (let i = i0; i < L.col.length / 3; i++) { const row = Math.floor((i - i0) / n), j = (i - i0) % n; if (row < M && Math.floor(j / 6) % 2) { q.setRGB(L.col[i * 3] / C.r, L.col[i * 3 + 1] / C.g, L.col[i * 3 + 2] / C.b); L.col[i * 3] = A.r * q.r; L.col[i * 3 + 1] = A.g * q.g; L.col[i * 3 + 2] = A.b * q.b; } } }
     return this;
   }
@@ -357,7 +359,10 @@ export class Atelier {
       const t = Math.min(1, i / m), a = open + (TAU - open * 2) * j / (n - 1), s = strands * (j / (n - 1)), f = Math.abs(Math.sin(s * Math.PI)), e = 1 - Math.sin((j / (n - 1)) * Math.PI) ** .35, L = len * (1 + .12 * Math.sin(Math.floor(s) * 2.4)) * (.8 + .2 * f) * (1 - .25 * e), up = t < .5 ? Math.cos(t * Math.PI) * top : 0, lat = t < .5 ? Math.sin(t * Math.PI) : 1, k = t < .5 ? 0 : (t - .5) * 2;
       const R = (r + depth * (f - .45) * lat + flare * Math.sin(k * 2.6) - .03 * k * k) * lat * (i > m ? .9 : 1); return [o.x + Math.sin(a) * R, o.y + y + up - k * L, o.z + z + Math.cos(a) * R];
     }), c: A.clone().lerp(B, ss(.6, 1, i / m)), k: j => (i > m ? .5 : .78 + .22 * Math.abs(Math.sin(strands * (j / (n - 1)) * Math.PI))) });
-    this.loft(rows, { closed: false, flip: true, weight: [["Head", 1]] }); return this;
+    const L=this.lot(), from=L.pos.length/3;
+    this.loft(rows, { closed: false, flip: true, weight: [["Head", 1]] });
+    (L.fabric ||= []).push({from,to:L.pos.length/3,pin:o.y+y+.05,length:len+.035,strength:.94});
+    return this;
   }
 
   // ---------- Assemblage ----------
@@ -386,6 +391,7 @@ export class Atelier {
       }
       g.setAttribute("position", new T.BufferAttribute(new Float32Array(L.pos), 3)); g.setAttribute("normal", new T.BufferAttribute(nr, 3, true)); g.setAttribute("color", new T.BufferAttribute(co, 3, true)); g.setAttribute("uv", new T.BufferAttribute(uv, 2));
       g.setAttribute("skinIndex", new T.BufferAttribute(si, 4)); g.setAttribute("skinWeight", new T.BufferAttribute(sw, 4, true)); g.setIndex(new T.BufferAttribute(n < 65535 ? new Uint16Array(L.idx) : new Uint32Array(L.idx), 1)); g.userData.shared = true;
+      markFabric(g,L);
       groups.push({ geometry: g, material: special.get(name) || new T.MeshStandardMaterial({ color: "#ffffff", vertexColors: true, ...(MATS[name] || MATS.main), ...(name === "main" ? this.look || {} : {}) }), shadows: name in MATS ? true : !!L.shadow });
     }
     const inverses = [...P.plain.map(n => this.rest.get(n).clone().invert()), ...nodes.map(o => base(o).clone().invert())];

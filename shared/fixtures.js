@@ -50,6 +50,6 @@ function layout(m){
     }
     fixtures.push({k,x,y,z,mount});
   }
-  return {...m,boxes,decor,spots,fixtures};
+  return require("./looseProps")({...m,boxes,decor,spots,fixtures});
 }
 module.exports=layout;

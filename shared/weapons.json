@@ -62,7 +62,8 @@
   "melee": "Corps-à-corps",
   "throw": "Grenades",
   "heal": "Soins",
-  "gadget": "Gadgets"
+  "gadget": "Gadgets",
+  "rotation": "Rotations"
  },
  "weapons": {
   "fists": {
@@ -3792,6 +3793,234 @@
    ],
    "spawn": 2,
    "desc": "Pendant une minute, un coup mortel te laisse debout avec 30 PV. Une seule fois."
+  },
+  "rot_grappin": {
+   "name": "Grappin à treuil",
+   "cat": "rotation",
+   "arch": "rotation",
+   "hold": "2h",
+   "stack": 3,
+   "spawn": 5,
+   "cd": 1050,
+   "dmg": 0,
+   "rarities": [
+    "rare"
+   ],
+   "desc": "Vise une paroi. Le treuil accélère en approchant du point d’ancrage. Saute pour te détacher avec ton élan.",
+   "rotation": {
+    "range": 32,
+    "time": 1.65,
+    "color": "24dcca"
+   }
+  },
+  "rot_liane": {
+   "name": "Liane cinétique",
+   "cat": "rotation",
+   "arch": "rotation",
+   "hold": "1h",
+   "stack": 3,
+   "spawn": 4,
+   "cd": 1200,
+   "dmg": 0,
+   "rarities": [
+    "epic"
+   ],
+   "desc": "Accroche un point haut pour te balancer. Oriente ta course dans l’arc, saute au bon moment pour te propulser.",
+   "rotation": {
+    "range": 38,
+    "time": 5,
+    "color": "9ad747"
+   }
+  },
+  "rot_mur": {
+   "name": "Patins magnétiques",
+   "cat": "rotation",
+   "arch": "rotation",
+   "hold": "1h",
+   "stack": 3,
+   "spawn": 5,
+   "cd": 1150,
+   "dmg": 0,
+   "rarities": [
+    "rare"
+   ],
+   "desc": "Vise un mur proche pour courir le long de sa surface. Saute pour rebondir vers le mur opposé.",
+   "rotation": {
+    "range": 2.1,
+    "time": 2.6,
+    "color": "ffac47"
+   }
+  },
+  "rot_aile": {
+   "name": "Aile de poche",
+   "cat": "rotation",
+   "arch": "rotation",
+   "hold": "1h",
+   "stack": 2,
+   "spawn": 5,
+   "cd": 1700,
+   "dmg": 0,
+   "rarities": [
+    "rare"
+   ],
+   "desc": "Déploie un planeur en vol. Plonge pour accélérer, redresse pour convertir la vitesse en portance. Saute pour le replier.",
+   "rotation": {
+    "range": 0,
+    "time": 8,
+    "color": "ef7cfc"
+   }
+  },
+  "rot_fusee": {
+   "name": "Propulseur latéral",
+   "cat": "rotation",
+   "arch": "rotation",
+   "hold": "1h",
+   "stack": 4,
+   "spawn": 7,
+   "cd": 820,
+   "dmg": 0,
+   "rarities": [
+    "uncommon"
+   ],
+   "desc": "Pars en une impulsion dans la direction du déplacement. En l’air, corrige ta trajectoire pendant la poussée.",
+   "rotation": {
+    "range": 0,
+    "time": 0.31,
+    "color": "fc7149"
+   }
+  },
+  "rot_ressort": {
+   "name": "Bottes à ressorts",
+   "cat": "rotation",
+   "arch": "rotation",
+   "hold": "1h",
+   "stack": 4,
+   "spawn": 6,
+   "cd": 850,
+   "dmg": 0,
+   "rarities": [
+    "uncommon"
+   ],
+   "desc": "Déclenche un grand saut même en plein vol. Garde ta vitesse horizontale pour franchir un vide.",
+   "rotation": {
+    "range": 0,
+    "time": 0,
+    "color": "61e984"
+   }
+  },
+  "rot_pilon": {
+   "name": "Pilon à inertie",
+   "cat": "rotation",
+   "arch": "rotation",
+   "hold": "1h",
+   "stack": 3,
+   "spawn": 4,
+   "cd": 1350,
+   "dmg": 0,
+   "rarities": [
+    "rare"
+   ],
+   "desc": "Pique vers le sol. Plus tu tombes de haut, plus le rebond est puissant. Oriente la sortie avec les touches de déplacement.",
+   "rotation": {
+    "range": 0,
+    "time": 3,
+    "color": "ffca41"
+   }
+  },
+  "rot_surf": {
+   "name": "Planche à réaction",
+   "cat": "rotation",
+   "arch": "rotation",
+   "hold": "1h",
+   "stack": 2,
+   "spawn": 4,
+   "cd": 2100,
+   "dmg": 0,
+   "rarities": [
+    "epic"
+   ],
+   "desc": "Fonce au ras du sol et taille de grands virages. Saute pour quitter la planche et garder la vitesse.",
+   "rotation": {
+    "range": 0,
+    "time": 4.3,
+    "color": "ff669d"
+   }
+  },
+  "rot_mousse": {
+   "name": "Lance-mousse",
+   "cat": "rotation",
+   "arch": "rotation",
+   "hold": "2h",
+   "stack": 6,
+   "spawn": 8,
+   "cd": 470,
+   "dmg": 0,
+   "rarities": [
+    "rare"
+   ],
+   "desc": "Tire sur un mur ou le sol pour former une plateforme de mousse. Tout le monde peut y grimper jusqu’à sa dissolution.",
+   "rotation": {
+    "range": 23,
+    "time": 18,
+    "color": "78e7ff"
+   }
+  },
+  "rot_tremplin": {
+   "name": "Tremplin vectoriel",
+   "cat": "rotation",
+   "arch": "rotation",
+   "hold": "1h",
+   "stack": 3,
+   "spawn": 6,
+   "cd": 880,
+   "dmg": 0,
+   "rarities": [
+    "uncommon"
+   ],
+   "desc": "Pose une rampe orientée dans la direction de ta visée. Elle catapulte tous les joueurs qui passent dessus.",
+   "rotation": {
+    "range": 9,
+    "time": 27,
+    "color": "74a4ff"
+   }
+  },
+  "rot_courant": {
+   "name": "Colonne d’air",
+   "cat": "rotation",
+   "arch": "rotation",
+   "hold": "1h",
+   "stack": 2,
+   "spawn": 5,
+   "cd": 1400,
+   "dmg": 0,
+   "rarities": [
+    "rare"
+   ],
+   "desc": "Pose une turbine qui soulève les joueurs. Entre dans le courant puis décale-toi en hauteur pour en sortir.",
+   "rotation": {
+    "range": 11,
+    "time": 19,
+    "color": "48e3ff"
+   }
+  },
+  "rot_rail": {
+   "name": "Filin express",
+   "cat": "rotation",
+   "arch": "rotation",
+   "hold": "2h",
+   "stack": 2,
+   "spawn": 4,
+   "cd": 1750,
+   "dmg": 0,
+   "rarities": [
+    "epic"
+   ],
+   "desc": "Tends un câble entre toi et une paroi. Approche une extrémité et utilise la touche d’interaction pour le parcourir dans les deux sens.",
+   "rotation": {
+    "range": 34,
+    "time": 32,
+    "color": "ff8746"
+   }
   }
  },
  "modSlots": {

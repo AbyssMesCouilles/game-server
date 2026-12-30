@@ -1,8 +1,13 @@
+import { Metro } from "./metro.js";
+import { LooseDecor } from "./looseProps.js";
+import { socialLife } from "./attention.js";
+import { windClock } from "./breeze.js";
 import { esc } from "./html.js";
 import { updateLava } from "./pc/temporary.js";
 import { danceLabel } from "./pc/dance.js";
 import { escalationLabel } from "./pc/escalade.js";
 import { buildSunFlare } from "./sunflare.js";
+import { Rotations } from "./rotations.js";
 import { Street } from "./street.js";
 // Partie Playground : joueur local (déplacements, sprint, endurance, accroupi, escalade, visée),
 // joueurs distants synchronisés, coups, bidons explosifs, ragdoll, effets caméra et HUD.
@@ -217,6 +222,9 @@ export class PlaygroundGame {
   bindRoom() {
     const room = this.room, players = room.state.players;
     this.netBefore = Object.fromEntries(Object.entries(room.onMessageHandlers?.events || {}).map(([k, l]) => [k, l.slice()]));
+    this.rotations = new Rotations(this);
+    this.looseDecor = new LooseDecor(this);
+    if (this.world.map.id==="metro") this.metro = new Metro(this);
     room.onMessage("spawn", p => this.teleport(p));
     const applyProps = m => m.destroyed.forEach(id => this.world.setProp(id, false));
     if (room.initialProps) applyProps(room.initialProps);
@@ -276,7 +284,7 @@ export class PlaygroundGame {
     room.onMessage("shot", m => { const s = wire.readShot(m); this.onShot(s); if (s && s.sid !== this.sid && s.o && !s.s) this.cfx?.sound(new THREE.Vector3(s.o.x, s.o.y, s.o.z), "shot"); });
     room.onMessage("pcue", m => this.cfx?.parryCue(m));
     room.onMessage("chat", m => this.chat?.add(m));
-    room.onMessage("inspectfx", m => this.remotes.get(m.sid)?.char.inspect?.());
+    room.onMessage("inspectfx", m => this.remotes.get(m.sid)?.char.inspect?.(m.mag));
     // portes : état complet (arrivée, retardataires) puis bruitages à chaque changement
     const applyDoors = (s, instant) => { const list = this.world.map.doors || []; for (let i = 0; i < list.length; i++) this.world.setDoor?.(list[i].id, s?.[i] === "1", instant); };
     applyDoors(room.state.doors, true); room.state.listen?.("doors", v => applyDoors(v, false));
@@ -500,13 +508,15 @@ export class PlaygroundGame {
           r.emoteSeq = p.emoteSeq;
           if (p.emote) { r.char.playEmote(p.emote); r.danceStop?.(); r.danceStop = EMOTES.find(e => e.id === p.emote)?.music ? audio.dance(p.emote, { place: this.dancePlace(r), overlay: r.char.overlay, remote: true }) : null; }
         }
+        if (p.anim === "jump" || p.anim === "fall") r.airPeak = Math.max(r.airPeak ?? p.y,p.y);
         if (p.anim !== "emote") {
           if (r.prevAnim === "emote" && r.char.emoting) r.char.cancelEmote(); // coupée chez lui (tir, soin…) : sans ça, danse, moto et musique continuaient chez les autres
           if ((r.prevAnim === "fall" || r.prevAnim === "jump") && !["fall", "jump", "climb", "ladder"].includes(p.anim)) {
-            r.char.land(0.5); audio.play("land", { ...this.spatial(r.char.root.position), mat: this.groundAt(r.target).mat, k: 0.5 });
+            r.char.land(Math.min(1,.4+Math.max(0,(r.airPeak??p.y)-p.y)*.096)); audio.play("land", { ...this.spatial(r.char.root.position), mat: this.groundAt(r.target).mat, k: 0.5 });
           }
           r.char.setState(p.anim === "healcrouch" ? "crouch" : p.anim === "heal" ? "idle" : p.anim);
         }
+        if (p.anim !== "jump" && p.anim !== "fall") r.airPeak = null;
         r.prevAnim = p.anim;
         r.char.setAimPitch(p.anim === "aim" ? p.pitch : p.pitch * 0.4);
         r.char.setAiming(p.anim === "aim" && !!S.def(p.weapon)?.mag); r.char.umOpen = p.weapon === "umbrella" && (p.anim === "aim" || p.anim === "fall") && !(r.char.umBroken > performance.now());
@@ -782,7 +792,7 @@ export class PlaygroundGame {
     this.dom.players.textContent = `${n} joueur${n > 1 ? "s" : ""}`;
   }
 
-  teleport(p) { this.pos.set(p.x, p.y, p.z); this.vel.set(0, 0, 0); this.mantle = null; this.climb = null; this.camPivot.set(p.x, p.y + 1.55, p.z); }
+  teleport(p) { this.rotations?.release(false); this.pos.set(p.x, p.y, p.z); this.vel.set(0, 0, 0); this.mantle = null; this.climb = null; this.camPivot.set(p.x, p.y + 1.55, p.z); }
 
   spatial(at) {
     const d = at.distanceTo(this.camera.position);
@@ -944,6 +954,7 @@ export class PlaygroundGame {
     }
     if (this.prone && (this.bound("jump", c) || this.bound("crouch", c))) { this.toggleProne(); return; }
     if (this.bound("jump", c) && !this.mantle && !this.climb && !this.wheel.open && this.downT <= 0 && this.stunT <= 0) {
+      if (this.rotations.release(true)) return;
       // au sol : on saute toujours. En l'air, contre un rebord : 2e appui = escalade
       if (this.onLadder) { this.leaveLadder(true); }
       else if (this.onGround && this.ledge?.vault) this.startClimb(this.ledge);
@@ -1079,12 +1090,12 @@ export class PlaygroundGame {
   // ---------------- Glissade ----------------
   /** Annule la glissade : on se relève en gardant un peu d'élan ; le tir reste bloqué 0,35 s (pas d'abus glisser-tirer). */
   cancelSlide() {
-    if (!this.slide) return; this.slide = null; this.slideExit = 0.4; this.slideHold = true; this.crouchOn = false;
+    if (!this.slide) return; this.slide = null; this.slideExit = 0.4 * this.skx.exitTime; this.slideHold = true; this.crouchOn = false;
     this.nextShot = Math.max(this.nextShot || 0, performance.now() + 350); this.meleeReady = Math.max(this.meleeReady || 0, performance.now() + 350); audio.play("crouch", { vol: 0.6 });
   }
   startSlide() {
     const dir = new THREE.Vector3(this.vel.x, 0, this.vel.z); if (dir.lengthSq() < 1) return; dir.normalize();
-    this.slide = { t: 0, dir }; this.slideCd = SLIDE.cooldown; this.crouching = true; this.cancelHeal();
+    this.slide = { t: 0, dir }; this.slideCd = SLIDE.cooldown * this.skx.slideCd; this.crouching = true; this.cancelHeal();
     this.vel.x = dir.x * SLIDE.speed * this.skx.slide; this.vel.z = dir.z * SLIDE.speed * this.skx.slide;
     audio.play("slide", { mat: this.groundMat }); this.addTrauma(0.15); this.dip -= 0.05;
   }
@@ -1094,6 +1105,7 @@ export class PlaygroundGame {
   colliders(x = this.pos.x, z = this.pos.z, r = 6) {
     const pool = this.qPool ||= Array.from({ length: 8 }, () => []), out = pool[this.qi = ((this.qi || 0) + 1) % 8];
     const src = this.world.query(x - r, z - r, x + r, z + r); out.length = src.length; for (let i = 0; i < src.length; i++) out[i] = src[i];
+    this.rotations?.colliders(x, z, r, out);
     return out;
   }
   columnTop(b, x, z) { // sommet de la pile d'objets (ex. conteneurs empilés)
@@ -1156,7 +1168,7 @@ export class PlaygroundGame {
       if (this.blockedAt(to.x, to.y, to.z)) continue;      // pas la place de se tenir debout en haut
       if (!best || dist < best.dist) best = { b, n: { x: nx, z: nz }, contact: { x: cx, z: cz }, top, h, to, vault, dist, mat: b.mat };
     }
-    if (best) { best.cost = best.h <= VAULT_MAX ? STAMINA.vault : STAMINA.climb; best.ok = true; }
+    if (best) { best.cost = best.h <= VAULT_MAX ? STAMINA.vault * this.skx.vaultCost : STAMINA.climb * this.skx.climbCost; best.ok = true; }
     return best;
   }
 
@@ -1196,7 +1208,7 @@ export class PlaygroundGame {
     this.ledge = null;
   }
   startMantle(to, vault = false, peak = 0) {
-    this.mantle = { from: this.pos.clone(), to: to.clone(), t: 0, vault, peak, dur: vault ? 0.42 : MANTLE_TIME };
+    this.mantle = { from: this.pos.clone(), to: to.clone(), t: 0, vault, peak, dur: vault ? 0.42 * this.skx.vaultTime : MANTLE_TIME * this.skx.mantleTime };
     this.climb = null; this.vel.set(0, 0, 0);
     audio.play("mantle", { mat: this.groundAt(to, to.y + 0.05).mat });
   }
@@ -1552,6 +1564,7 @@ export class PlaygroundGame {
 
   // ---------------- Boucle ----------------
   update(dt) {
+    windClock();
     dt = Math.min(dt, 0.05);
     this.punchCd = Math.max(0, this.punchCd - dt);
     if (this.wheel.open) this.updateWheel();
@@ -1564,6 +1577,7 @@ export class PlaygroundGame {
 
     this.frame++;
     if (this.skating && this.dead) this.setSkating(false);
+    this.metro?.step(dt);
     // ascenseurs : la cabine avance d'abord ; debout dessus, on est porté (pas de saccades à la montée ni de chute à la descente)
     if (this.world.lifts?.size) for (const LS of this.world.lifts.values()) {
       const dy = LS.step(dt); if (dy && !this.dead && LS.carries(this.pos)) { this.pos.y += dy; if (dy < 0) { this.onGround = true; this.vel.y = Math.min(this.vel.y, 0); } }
@@ -1586,6 +1600,9 @@ export class PlaygroundGame {
     this.street.update();
     this.forks?.update(dt);
     this.updateArsenal(dt);
+    this.rotations.update(dt);
+    if (this.looseDecor.live.size || this.looseDecor.pending.size) this.looseDecor.update(dt);
+    socialLife(this,dt);
     if (!this.ragdolls.has(this.me)) this.me.root.position.copy(this.pos);
     if (this.driving) { const V = this.forks?.v.get(this.forks.mine()); if (V) this.me.root.rotation.y = V.pose.ry; } // assis face à l'avant du chariot
     if (this.room.state.mutator === "heads") this.me.bones?.Head?.scale.setScalar(1.75);
@@ -1666,9 +1683,9 @@ export class PlaygroundGame {
       const sp = Math.max(SLIDE.min, SLIDE.speed * this.skx.slide * Math.exp(-this.slide.t * SLIDE.decay));
       if (moving) this.slide.dir.lerp(wish, Math.min(1, dt * 3)).normalize(); // on peut orienter sa glissade
       this.vel.x = this.slide.dir.x * sp; this.vel.z = this.slide.dir.z * sp;
-      if (this.slide.t > SLIDE.max || !this.onGround) {
+      if (this.slide.t > SLIDE.max * this.skx.slideTime || !this.onGround) {
         // fin de glissade : on se relève en gardant l'élan (sprint pendant 0,7 s), sans rester accroupi même si la touche est encore enfoncée
-        this.slide = null; this.slideExit = 0.7; this.slideHold = true; if (settings.crouchMode === "toggle") this.crouchOn = false;
+        this.slide = null; this.slideExit = 0.7 * this.skx.exitTime; this.slideHold = true; if (settings.crouchMode === "toggle") this.crouchOn = false;
       }
     }
     if (this.slideHold && !this.isDown("crouch")) this.slideHold = false;
@@ -1708,7 +1725,7 @@ export class PlaygroundGame {
     if (this.onLadder) {
       const L = this.onLadder; this.staminaIdle = 0;
       this.pos.x += ((L.x + L.nx * 0.42) - this.pos.x) * Math.min(1, dt * 12); this.pos.z += ((L.z + L.nz * 0.42) - this.pos.z) * Math.min(1, dt * 12);
-      this.pos.y += iz * 3.2 * this.skx.climb * dt; this.vel.set(0, 0, 0);
+      this.pos.y += iz * 3.2 * this.skx.climb * this.skx.ladder * dt; this.vel.set(0, 0, 0);
       this.facing = Math.atan2(-L.nx, -L.nz); this.me.root.rotation.y = this.facing;
       this.climbSnd -= dt * Math.abs(iz); if (this.climbSnd <= 0) { this.climbSnd = 0.28; audio.play("climb", { mat: "metal" }); }
       this.me.setState("ladder"); this.anim = "ladder"; this.me.ladderInfo = L;
@@ -1742,19 +1759,20 @@ export class PlaygroundGame {
     const sprinting = canSprint && this.onGround && !skating; // en skate : pas d'endurance dépensée
     const wk = (this.st.move || 1) * (this.aiming ? this.st.adsMove || 1 : 1); // armes lourdes : un peu plus lentes
     const exitBoost = this.slideExit > 0 && moving && !this.aiming && !this.crouching;
-    const X = this.skx, skMove = (this.me.hostage ? .53 : 1) * (this.room.state.mutator === "rush" ? 1.55 : 1) * X.moveSpeed * (X.berserk && this.hp <= 35 ? 1.08 : 1) * (this.aiming ? X.aimSpeed : 1);
+    const X = this.skx, skMove = (this.me.hostage ? .53 : 1) * (this.room.state.mutator === "rush" ? 1.55 : 1) * X.moveSpeed * (X.berserk && this.hp <= 35 ? 1.02 : 1) * (this.aiming ? X.aimSpeed : 1);
     const target = skating ? (this.aiming ? 6.5 : sprintKey && iz > 0 ? 12.2 : 8.8) * wk * skMove // skate : rapide sur le plat (maj : pousser)
-      : (this.cover ? 2.6 : this.prone ? SPEED.prone : this.crouching ? SPEED.crouch : this.aiming ? SPEED.aim : canSprint || exitBoost ? SPEED.sprint : SPEED.jog) * wk * skMove * (1 - Math.abs(this.leanK || 0) * 0.4);
-    const accel = this.stun > 0 || held ? ACCEL.stunned : this.onGround ? ACCEL.ground : ACCEL.air;
+      : (this.cover ? 2.6 : this.prone ? SPEED.prone * X.crawl : this.crouching ? SPEED.crouch * X.crouchWalk : this.aiming ? SPEED.aim : canSprint || exitBoost ? SPEED.sprint : SPEED.jog) * wk * skMove * (1 - Math.abs(this.leanK || 0) * 0.4);
+    const accel = this.stun > 0 || held ? ACCEL.stunned : this.onGround ? ACCEL.ground : ACCEL.air * X.airSteer;
     const healSlow = this.heal?.quick ? 1 : this.heal?.mobile ? Math.min(1, 0.55 * X.healMove) : 1, boost = (this.hp<.4*this.mhp?1+.15*(this.horde?.perks.adrenal||0):1) * (this.boostT > 0 ? this.boostK : 1) * (this.heist?.vitesse() ?? 1) * (this.dchSpeed || 1) * (this.slowK ?? 1);
     if (this.cover && moving) { if (this.cover.out > 0.3) wish.set(0, 0, 0); else { const tg = this.cover.t, k = wish.dot(tg); wish.copy(tg).multiplyScalar(k); } } // à couvert : on longe le mur
     const go = moving && (!this.heal || this.heal.mobile) && !held, tx = go ? wish.x * target * healSlow * boost : 0, tz = go ? wish.z * target * healSlow * boost : 0;
-    if (this.dash) { // ruée du katana : on fonce droit devant, les murs arrêtent (collisions normales)
+    if (this.rotations.motion) { /* la rotation gère son propre élan */ }
+    else if (this.dash) { // ruée du katana : on fonce droit devant, les murs arrêtent (collisions normales)
       const D = this.dash; D.t += dt; const k = D.t / D.dur;
       if (k >= 1) { this.dash = null; const v = Math.hypot(this.vel.x, this.vel.z), keep = Math.min(v, SPEED.jog); if (v > 0) { this.vel.x *= keep / v; this.vel.z *= keep / v; } }
       else { const sp = D.dist / D.dur; this.vel.x = D.dir.x * sp; this.vel.z = D.dir.z * sp; this.facing = Math.atan2(D.dir.x, D.dir.z); }
     } else if (!this.slide && (this.onGround || accel === ACCEL.stunned)) {
-      const ga = skating && accel !== ACCEL.stunned ? (go ? 2.4 : 0.45) : accel; // skate : on prend de l'élan, puis on glisse
+      const ga = skating && accel !== ACCEL.stunned ? (go ? 2.4 * X.skateStart : 0.45 * X.skateCoast) : accel; // skate : on prend de l'élan, puis on glisse
       this.vel.x += (tx - this.vel.x) * Math.min(1, ga * dt);
       this.vel.z += (tz - this.vel.z) * Math.min(1, ga * dt);
     } else if (!this.slide) {
@@ -1770,7 +1788,7 @@ export class PlaygroundGame {
     if (this.jetT > 0 && !this.onGround) { // poussée du jetpack (en plus de l'impulsion de départ)
       const f = this.moveDirFlat ?? this.jetDir;
       this.vel.y += JET.thrustUp * dt * Math.min(1, this.jetT / 0.4);
-      if (f) { this.vel.x += f.x * JET.thrustFwd * dt; this.vel.z += f.z * JET.thrustFwd * dt; }
+      if (f) { this.vel.x += f.x * JET.thrustFwd * X.jetTurn * dt; this.vel.z += f.z * JET.thrustFwd * X.jetTurn * dt; }
     }
     // Bandage : il faut rester immobile pendant 2 s
     if (this.heal) {
@@ -1788,11 +1806,12 @@ export class PlaygroundGame {
     const wasGround = this.onGround, fallV = this.vel.y;
     this.vel.y -= GRAVITY * this.gravK * dt;
     if (this.kind === "umbrella" && this.aiming && !this.onGround && this.vel.y < -2.3 && !(this.me.umBroken > performance.now())) this.vel.y = -2.3; // parapluie ouvert : vol plané
+    this.rotations.step(dt, wish);
     this.moveAndCollide(dt);
-    if (!wasGround && this.onGround) {
+    if (!wasGround && this.onGround && !this.rotations.rebound(wish)) {
       if (this.skating && this.skTrick) { // réception de la figure : en roulant, un petit élan
         this.skTrick = false; audio.play("skateLand");
-        if (this.airTime > 0.35 && Math.hypot(this.vel.x, this.vel.z) > 2) { this.boostT = 1.6; this.boostK = 1.15; this.room.send("skatetrick"); this.damageNumber(null, "Kickflip !", false); }
+        if (this.airTime > 0.35 && Math.hypot(this.vel.x, this.vel.z) > 2) { this.boostT = 1.6 * X.skateTrick; this.boostK = 1.15; this.room.send("skatetrick"); this.damageNumber(null, "Kickflip !", false); }
       }
       const k = clamp((-fallV - 3) / 12, 0, 1);
       // atterrissage en maintenant accroupi : glissade directe, d'autant plus rapide que la chute est haute
@@ -1800,7 +1819,7 @@ export class PlaygroundGame {
       if (crouchHeld && fallV < -5 && !(this.downT > 0)) {
         if (Math.hypot(this.vel.x, this.vel.z) < 1) { const f = this.moveDirFlat ?? new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); this.vel.x = f.x * 2; this.vel.z = f.z * 2; }
         this.slideCd = 0; this.startSlide();
-        if (this.slide) { const boost = SLIDE.speed + k * 5; this.vel.x = this.slide.dir.x * boost; this.vel.z = this.slide.dir.z * boost; this.slide.t = -0.15 * k; }
+        if (this.slide) { const boost = SLIDE.speed + k * 5 * X.landSlide; this.vel.x = this.slide.dir.x * boost; this.vel.z = this.slide.dir.z * boost; this.slide.t = -0.15 * k; }
         audio.play("land", { mat: this.groundMat, k: k * 0.5 }); this.dip -= 0.05;
       } else if (fallV < -3) { audio.play("land", { mat: this.groundMat, k }); this.me.land(k); this.dip -= 0.05 + k * 0.25; this.addTrauma(k * 0.35); }
       this.stepDist = 0;
@@ -1867,11 +1886,19 @@ export class PlaygroundGame {
   }
   regenStamina(dt) {
     this.staminaIdle += dt;
-    if (this.staminaIdle > STAMINA.delay) this.stamina = Math.min(STAMINA.max, this.stamina + STAMINA.regen * this.skx.stamina * dt);
-    if (this.exhausted && this.stamina >= STAMINA.recover) this.exhausted = false;
+    if (this.staminaIdle > STAMINA.delay * this.skx.stamDelay) this.stamina = Math.min(STAMINA.max, this.stamina + STAMINA.regen * this.skx.stamina * this.skx.stamRate * dt);
+    if (this.exhausted && this.stamina >= STAMINA.recover * this.skx.recover) this.exhausted = false;
   }
 
-  moveAndCollide(dt) {
+  moveAndCollide(dt, substep = false) {
+    if (!substep) {
+      const stride = Math.max(Math.abs(this.vel.x), Math.abs(this.vel.z)) * dt;
+      if (stride > .49) {
+        const n = Math.min(12, Math.ceil(stride / .34));
+        for (let i = 0; i < n; ++i) this.moveAndCollide(dt / n, true);
+        return;
+      }
+    }
     const p = this.pos, boxes = this.colliders(this.pos.x, this.pos.z, 3 + Math.hypot(this.vel.x, this.vel.z) * dt).slice(), height = this.prone ? 0.7 : this.crouching ? CROUCH_HEIGHT : HEIGHT;
     const prevY = p.y;
     // Horizontal (2 passes pour les coins)
@@ -2347,6 +2374,9 @@ export class PlaygroundGame {
     this.addTrauma(0.06); if (!noNumber) this.damageNumber(at, amount, head, true);
   }
   dispose() {
+    this.rotations?.dispose();
+    this.looseDecor?.dispose();
+    this.metro?.dispose();
     // les messages encore en route après le départ (tirs, explosions) ne doivent plus rien jouer : seuls ceux du salon restent
     if (this.room.onMessageHandlers) this.room.onMessageHandlers.events = { "*": [() => {}], ...this.netBefore };
     this.room.patch = this.room.setState = () => {}; // ni les derniers états : un zombie ajouté après le nettoyage resterait figé dans le décor

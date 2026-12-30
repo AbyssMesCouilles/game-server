@@ -199,6 +199,19 @@ const EXPAND = [{ lvl: 4, cost: 1000 }, { lvl: 5, cost: 1800 }];
 /** Catalogue de l'établi. lvl = niveau d'établi requis ; plus c'est « cheaté », plus c'est cher. */
 function shopPrice(price, rank=0) { return Math.round(price * (1 - .1 * rank)); }
 const SHOP = [
+  // Packs de mobilité. Les outils d’ancrage nécessitent les façades de la ville.
+  {id:"rot_ressort",kind:"rot_ressort",rar:1,n:3,price:130,lvl:1},
+  {id:"rot_fusee",kind:"rot_fusee",rar:1,n:3,price:155,lvl:1},
+  {id:"rot_mousse",kind:"rot_mousse",rar:2,n:5,price:185,lvl:1},
+  {id:"rot_tremplin",kind:"rot_tremplin",rar:1,n:2,price:165,lvl:1},
+  {id:"rot_pilon",kind:"rot_pilon",rar:2,n:2,price:170,lvl:2},
+  {id:"rot_surf",kind:"rot_surf",rar:3,n:2,price:240,lvl:2},
+  {id:"rot_courant",kind:"rot_courant",rar:2,n:2,price:245,lvl:2},
+  {id:"rot_aile",kind:"rot_aile",rar:2,n:2,price:170,lvl:2},
+  {id:"rot_grappin",kind:"rot_grappin",rar:2,n:3,price:220,lvl:1,city:true},
+  {id:"rot_mur",kind:"rot_mur",rar:2,n:3,price:155,lvl:1,city:true},
+  {id:"rot_liane",kind:"rot_liane",rar:3,n:3,price:235,lvl:2,city:true},
+  {id:"rot_rail",kind:"rot_rail",rar:3,n:2,price:280,lvl:2,city:true},
   {id:"deluxe",kind:"meatDeluxe",n:1,price:145,lvl:1},
   {id:"steakbomb",kind:"meatBomb",n:1,price:210,lvl:2},
   {id:"dragon",kind:"dragon",rar:2,price:740,lvl:2},

@@ -1,3 +1,4 @@
+import { foliageWind } from "./breeze.js";
 import { graine as seeded } from "../../shared/hasard.js";
 import PL from "../../shared/planche.js";
 import { dessinePlanche } from "./planche.js";
@@ -306,8 +307,8 @@ function baseMat(name) {
     case "grass": m = new THREE.MeshLambertMaterial({ color: c || 0xffffff, map: canvasTex(256, 256, (g, w, h) => { g.fillStyle = "#4d6b2e"; g.fillRect(0, 0, w, h); for (let i = 0; i < 9000; i++) { g.fillStyle = `hsla(${80 + Math.random() * 30},${35 + Math.random() * 25}%,${22 + Math.random() * 18}%,0.8)`; g.fillRect(Math.random() * w, Math.random() * h, 1, 2 + Math.random() * 3); } }) }); break;
     case "dirt": m = new THREE.MeshLambertMaterial({ color: c || 0xffffff, map: canvasTex(256, 256, (g, w, h) => { g.fillStyle = "#7a6248"; g.fillRect(0, 0, w, h); speckle(g, w, h, 12000, 0.25); speckle(g, w, h, 5000, 0.12, true); }) }); break;
     case "bark": m = new THREE.MeshLambertMaterial({ color: c || 0x5b4330, map: canvasTex(64, 256, (g, w, h) => { g.fillStyle = "#8a7058"; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 4) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.35})`; g.fillRect(x, 0, 2, h); } }) }); break;
-    case "leaves": m = new THREE.MeshLambertMaterial({ color: c || 0x3f6b2a }); break;
-    case "leavesDark": m = new THREE.MeshLambertMaterial({ color: c || 0x2c4f22 }); break;
+    case "leaves": m = new THREE.MeshLambertMaterial({ color: c || 0x3f6b2a }); foliageWind(m); break;
+    case "leavesDark": m = new THREE.MeshLambertMaterial({ color: c || 0x2c4f22 }); foliageWind(m); break;
     case "rock": m = new THREE.MeshLambertMaterial({ color: c || 0x8a8780, map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = "#9a978f"; g.fillRect(0, 0, w, h); speckle(g, w, h, 6000, 0.35); speckle(g, w, h, 2000, 0.2, true); }) }); break;
     case "hay": m = new THREE.MeshLambertMaterial({ color: c || 0xd8b55a, map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = "#c9a648"; g.fillRect(0, 0, w, h); for (let i = 0; i < 1500; i++) { g.strokeStyle = `rgba(${120 + Math.random() * 80},${90 + Math.random() * 60},30,0.6)`; g.beginPath(); const x = Math.random() * w, y = Math.random() * h; g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 14, y + (Math.random() - 0.5) * 6); g.stroke(); } }) }); break;
     case "carPaint": m = new THREE.MeshStandardMaterial({ color: c || 0xb03030, roughness: 0.35, metalness: 0.55 }); break;
@@ -1210,7 +1211,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
   const cycle = TH.cycle ? buildDayCycle({ renderer, scene, sun, sunOffset: sunOffsetV, sky, skyScene, drawSky: () => { if (!cubeCam) return false; drawSky(); return true; }, TH }) : null;
   if (cycle) updaters.push((dt, cam) => cycle.update(dt, cam));
   const own = [...scene.children];
-  return { skyScene, setLite: setExtras, setSky, setBare, plain, setPlain, environment: () => env, get lite() { return liteNow; }, skyTargets, cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power, dynamic };
+  return { skyScene, setLite: setExtras, setSky, setBare, plain, setPlain, environment: () => env, get lite() { return liteNow; }, skyTargets, cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, artSheet:MAP.loose?.some(b=>b.kind==="frame"||b.kind==="pc") ? baseMat("img").map : null, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power, dynamic };
 }
 
 // ---------- Scène du lobby ----------

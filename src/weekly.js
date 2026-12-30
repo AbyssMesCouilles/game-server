@@ -40,7 +40,7 @@ for (const [cat, label] of [["ar", "au fusil d'assaut"], ["smg", "au pistolet-mi
 // armes précises
 for (const [k, w] of Object.entries(S.W)) {
   if (/^s[1-9]\d*_/.test(k)) continue; // armes ajoutées par une saison : elles rebattraient tout le catalogue
-  if (!w.spawn || w.mode || w.cat === "heal" || k === "nanmidas" || k === "smoke" || k === "shock") continue;
+  if (!w.spawn || w.mode || w.rotation || w.cat === "heal" || k === "nanmidas" || k === "smoke" || k === "shock") continue;
   const rare = w.spawn <= 2 || (w.rarities && w.rarities.every(r => r === "epic" || r === "legendary"));
   add("w_" + k, "killsW." + k, w.name, n => `Fais ${pl(n, "élimination")} avec : ${w.name}.`, rare ? [1, 2, 4] : [2, 4, 8]);
 }

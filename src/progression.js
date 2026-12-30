@@ -32,6 +32,14 @@ function ensure(acc) {
   for (const l of LOADINGS) if (l.free && !acc.unlocked.loadings.includes(l.id)) acc.unlocked.loadings.push(l.id);
   acc.loading ||= "default";
   acc.skills ||= { pts: 0, levels: {}, earned: 0 };
+  // Deux ultimes retirés. La suppression du rang sert aussi de marqueur pour
+  // que le remboursement ne soit jamais appliqué deux fois à un même compte.
+  acc.skills.levels ||= {};
+  for (const id of ["sur_cap", "tac_cap"]) {
+    if (!(id in acc.skills.levels)) continue;
+    if (acc.skills.levels[id] > 0) acc.skills.pts += 3;
+    delete acc.skills.levels[id];
+  }
   const active = passState(acc);
   // L’ancien passe S1 sautait quatre niveaux sur cinq après le 30.
   // Seuls les cosmétiques manquants sont rattrapés : les pièces, choix et points

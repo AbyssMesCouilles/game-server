@@ -229,6 +229,7 @@ export const Arsenal = {
       case "heal": return this.startHeal(this.kind);
       case "flame": return;                    // tir continu, géré dans updateArsenal
       case "charge": case "bow": return this.startCharge();
+      case "rotation": return this.rotations.use();
       case "deploy": return this.deployItem();
       default: return this.fireGun(false);
     }
@@ -575,7 +576,7 @@ export const Arsenal = {
    *  compensée pour arriver pile au viseur (jusqu'à 25 m). Le serveur refait le même calcul de trajectoire. */
   throwVelocity() {
     const D = S.def(this.kind), grenade = D.arch === "throw";
-    const speed = grenade ? this.st.proj.speed : D.throwable.speed, grav = (grenade ? this.st.proj.grav : D.throwable.grav) * (this.gravK ?? 1);
+    const speed = grenade ? this.st.proj.speed : this.st.throwable.speed, grav = (grenade ? this.st.proj.grav : D.throwable.grav) * (this.gravK ?? 1);
     const { base, start } = this.aimBasis(), hand = this.muzzle(), dist = this.traceAim(start, base, 60);
     const d0 = start.clone().addScaledVector(base, dist).sub(hand), flat = Math.min(25, d0.length()); d0.normalize();
     // direction envoyée au serveur, et vitesse qu'il appliquera (identique à la prévisualisation)
@@ -794,6 +795,7 @@ export const Arsenal = {
     if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; el.classList.toggle("hidden", !html); }
   },
   interact() {
+    if (this.rotations.tryRide()) return;
     if(this.nearBar && !this.dead){this.room.send("bar");return;}
     if (this.horde?.interact()) return; // établi (mode Décharge)
     if (!this.dead && (this.shops?.ouvert || !this.pickTarget && !this.nearDoor) && this.shops?.interact()) return; // comptoir d'un commerce

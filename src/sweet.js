@@ -127,6 +127,7 @@ module.exports = {
       if (um) { this.hitUmbrella(um.sid, st.dmg * k); return ends.push(at({ t: um.t, kind: "world", mat: "cloth" })); }
       if (dep) { this.hitDeploy(dep.id, st.dmg * k, sid); return ends.push(at({ t: dep.t, kind: "world", mat: dep.kind === "shield" ? "shield" : "cloth" })); }
       const hl = air && this.heli.ray(sid, o, d, hit.t); if (hl) { this.airHit(air, hl, st, k); return ends.push(at({ t: hl.t, kind: "none" })); }
+      this.loose?.hit(o,d,hit.t);
       const e = at(hit); if (hit.mat === "glass" && hit.id) (dmg.panes ||= new Map()).set(hit.id, { id: hit.id, ...e });
       this.applyBulletHit(sid, hit, d, st, dmg, k, o);
       if (hit.kind !== "player") return ends.push(e);

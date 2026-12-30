@@ -59,10 +59,31 @@ function applySkills(s, fx) {
   if (boom) { s.proj.explode.dmg *= fx.boomDmg; if (s.dmg) s.dmg *= fx.boomDmg; }
   if (s.cat === "sniper") { s.dmg *= fx.sniperDmg; if (s.dmgMax) s.dmgMax *= fx.sniperDmg; }
   if (s.melee) { s.melee.dmg *= fx.meleeDmg; s.melee.cd *= fx.meleeSpeed; s.melee.range *= fx.meleeRange; if (s.melee.dash) s.melee.dash *= fx.dash; if (s.melee.quake) s.melee.quake.dmg *= fx.meleeDmg; }
-  if (s.throwable) s.throwable.dmg *= fx.throwDmg;
-  if (s.reload) s.reload *= fx.reload;
-  if (s.shellTime) s.shellTime *= fx.reload;
-  if (s.spread) for (const k in s.spread) s.spread[k] *= 1 + (fx.spread-1)*.75;
+  if (s.melee) {
+    if (s.melee.cone) s.melee.cone *= fx.meleeCone || 1;
+    if (s.kind === "fists") { s.melee.range *= fx.fistRange || 1; s.melee.cd *= fx.fistTempo || 1; }
+  }
+  if (s.throwable) { s.throwable.dmg *= fx.throwDmg; s.throwable.speed *= fx.throwSpeed || 1; }
+  if (s.arch === "throw" && s.proj?.speed) s.proj.speed *= fx.throwReach || 1;
+  const family = s.cat;
+  const reload = fx.reload * (family === "shotgun" ? fx.shotgunShell || 1 : fx[family+"Reload"] || 1);
+  if (s.reload) s.reload *= reload;
+  if (s.shellTime) s.shellTime *= reload * (fx.shellStart || 1);
+  if (s.move && s.move < 1) s.move = 1-(1-s.move)*(fx.heavyCarry || 1);
+  if (s.adsMove && s.adsMove < 1) s.adsMove = 1-(1-s.adsMove)*(fx.steadyAds || 1);
+  if (s.spread) for (const k in s.spread) s.spread[k] *= fx.spread;
+  if (shoots && s.spread) {
+    const sp = s.spread;
+    if (sp.aim) sp.aim *= (fx.aimSpread||1) * (fx[family+"Aim"]||1);
+    if (sp.hip) sp.hip *= (fx.hipSpread||1) * (family==="pistol" ? fx.pistolHip||1 : 1);
+    if (sp.move) sp.move *= (fx.moveSpread||1) * (family==="smg" ? fx.smgMove||1 : 1);
+    if (sp.air) sp.air *= fx.airSpread||1;
+    if (sp.sprint) sp.sprint *= fx.runSpread||1;
+    s.bloom *= fx.bloomSkill||1;
+    s.sway *= fx.swaySkill||1;
+    s.kickUp *= (fx.vertKick||1) * (family==="ar" ? 1 : fx[family+"Kick"]||1) * (s.arch==="charge" ? fx.chargeKick||1 : 1);
+    s.kickSide *= (fx.sideKick||1) * (family==="ar" ? fx.arKick||1 : 1);
+  }
   s.kickUp *= fx.kick; s.kickSide *= fx.kick;
   if (fx.mag && s.mag > 1 && shoots) s.mag = Math.ceil(s.mag * (1 + fx.mag));
   if (fx.far && s.far) s.far = [s.far[0], Math.min(1, s.far[1] + fx.far)];
@@ -140,7 +161,7 @@ function rollRarity(kind, rnd = Math.random) {
  *  Retourne ce qui sera réellement gagné. */
 function healGain(H, hp, sh, ar = 0, mhp = 100, fx = null) {
   if (H.armor) return { hp: 0, sh: 0, ar: Math.max(0, H.armor - ar) }; // gilet : remet la durabilité à neuf
-  const capH = H.cap || mhp, capS = H.shieldCap || 100, kh = (fx && fx.healPower) || 1, ks = (fx && fx.shieldPower) || 1;
+  const capH = H.cap || mhp, capS = H.shieldCap || 100, kh = (fx?.healPower || 1) * (H === W.bandage.heal ? fx?.bandageHeal || 1 : H.mixed ? fx?.mixedHeal || 1 : 1), ks = (fx && fx.shieldPower) || 1;
   if (H.mixed) { const a = Math.max(0, Math.min(Math.round(H.mixed * kh), mhp - hp)); return { hp: a, sh: Math.max(0, Math.min(Math.round(H.mixed * kh) - a, 100 - sh)) }; }
   return { hp: H.amount ? Math.max(0, Math.min(Math.round(H.amount * kh), capH - hp)) : 0, sh: H.shield ? Math.max(0, Math.min(Math.round(H.shield * ks), capS - sh)) : 0 };
 }

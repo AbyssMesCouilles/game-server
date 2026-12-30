@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { packSurface, surfaceMat } from "./surface.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { liquidMaterial, animateLiquid } from "./liquid.js";
+import { ROT_BUILDERS, ROT_ICONS } from "./rotationArt.js";
 import { SWEET_BUILDERS, SWEET_SVG } from "./sweetArsenal.js";
 
 let M = null;
@@ -676,7 +677,7 @@ const BUILDERS = {
 
 /** Gabarit d'arme à feu : o = { body:[l,h,L], bodyMat, bodyZ, barrel (longueur), barrelR, barrelMat, mag:[l,h,L], magY, magZ, magX, magMat, noMag,
  *  stock (longueur), stockMat, foreMat, twoHand (z de la main gauche), scope, scopeL, grip }. Les pièces sont fusionnées ensuite (bake). */
-Object.assign(BUILDERS, SWEET_BUILDERS); // arsenal de la Saison 1 (sweetArsenal.js)
+Object.assign(BUILDERS, SWEET_BUILDERS, ROT_BUILDERS); // arsenal de la Saison 1 (sweetArsenal.js)
 function gen(g, m, id, o) {
   const [bw, bh, bl] = o.body, bz = (o.bodyZ ?? 0) + bl / 2 - 0.06, top = 0.03 + bh;
   part(g, id + ".grip", () => B(0.032, o.grip || 0.11, 0.045), m.poly, 0, -0.015, 0, -0.25);
@@ -1119,5 +1120,6 @@ export function itemIcon(kind) {
     chainsaw: "🪚", umbrella: "☂️", boomerang: "🪃", harpoon: "🔱", sticky: "🟢", healnade: "💚", deploy_shield: "🛡️", sensor: "📡", soda: "🥤",
     dragon:"🐉",drumshot:SVG.shotgun,elephant:SVG.sniper,ducks:"🦆",breadstick:"🥖",chair:"🪑",crt:"📺",extinguisher:"🧯",meatDeluxe:"🥩",meatBomb:"💣",meat: "🍖", steroids: "💪", c4: "🧨", zbow: "🏹", turret: '<svg viewBox="0 0 40 28"><path d="M9 5h19v7H9zM28 7h10v3H28zM16 12h4v6h-4zM17 17l-10 10h4l7-7 7 7h4l-10-10z" fill="currentColor"/></svg>', zombifier: '<svg viewBox="0 0 64 24"><path d="M2 8h44l6-4h8v16h-8l-6-4H30v6h-5v-6H16v6h-5v-6H2z" fill="#7aff3a"/><circle cx="54" cy="12" r="3" fill="#1a1a1a"/></svg>' };
   Object.assign(map, SWEET_ICONS, SWEET_SVG);
+  if (ROT_ICONS[kind]) return ROT_ICONS[kind];
   return map[kind] || "·";
 }

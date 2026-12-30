@@ -1,5 +1,6 @@
 // Playground : carte libre, sans objectif. Accès public ou privé (géré par le salon).
 const street = require("../street");
+const Metro = require("../../shared/metro");
 require("../../shared/maths.js"); // Math.hypot sans allocation
 // Inventaire de 5 emplacements, armes avec rareté et mods personnels, projectiles, étourdissements.
 // Le serveur fait autorité sur les dégâts, avec compensation de latence (on rembobine les cibles).
@@ -180,7 +181,7 @@ class PlaygroundRoom extends Room {
     this.allowed = new Set(); this.owner = null;
     this.setPrivate(true);
     this.accs = new Map(); this.prefs = new Map(); this.last = new Map(); this.reloads = new Map(); this.healStart = new Map();
-    this.adren = new Map(); this.regens = new Map(); this.lastHurt = new Map(); this.fxCache = new Map(); this.umb = new Map(); this.windUsed = new Set();
+    this.adren = new Map(); this.regens = new Map(); this.lastHurt = new Map(); this.fxCache = new Map(); this.umb = new Map();
     this.bubbles = new Map(); this.bubbleSafe = new Map(); // Canon à bulles : joueurs enfermés, et ceux qui sont à l'abri d'une nouvelle bulle
     this.bursts = new Map(); // un seul mouvement en attente par connexion
     this.history = new Map(); this.rtt = new Map(); this.dropInfo = new Map(); this.stuns = new Map(); this.burns = new Map(); this.charges = new Map();
@@ -200,6 +201,15 @@ class PlaygroundRoom extends Room {
     this.state.vehicles = new MapSchema(); this.state.cargos = new MapSchema(); this.dynBoxes = [];
     for (const d of this.M.data.vehicles || []) { const V = new Vehicle(); Object.assign(V, { x: d.x, z: d.z, ry: d.ry }); this.state.vehicles.set(d.id, V); for (let i = 0; i < 2; i++) this.dynBoxes.push({ min: [0, 0, 0], max: [0, 0, 0], mat: "metal" }); }
     for (const d of this.M.data.cargos || []) { const C = new Cargo(); Object.assign(C, { x: d.x, z: d.z, ry: d.ry }); this.state.cargos.set(d.id, C); for (let i = 0; i < 4; i++) this.dynBoxes.push({ min: [0, 0, 0], max: [0, 0, 0], mat: "metal" }); }
+    if (this.M.id==="metro") {
+      this.metro=[Metro.car(1,this.dynBoxes),Metro.car(-1,this.dynBoxes)];
+      this.metroEpoch=Date.now();
+      for(const car of this.metro)Metro.update(car,0);
+      this.onMessage("metroTime",(client,ms)=>{
+        if(Number.isFinite(ms) && this.ready(client.sessionId,"metroTime",5000))
+          client.send("metroTime",{ms,t:Date.now()-this.metroEpoch});
+      });
+    }
     if (this.dynBoxes.length) { this.boxes = maps.withBoxes(this.M, this.lifts.flatMap(l => [l.fl, l.rf]), this.dynBoxes); this.placeDyn(); }
     for (const c of this.M.data.crates || []) this.props.set(c.id, { type: "crate", x: c.x, y: c.lvl * 1.1, z: c.z, h: 1.1, alive: true, lvl: c.lvl });
     for (const b of this.M.data.barriers || []) this.props.set(b.id, { type: "barrier", x: b.x, y: b.y || 0, z: b.z, h: 0.9, alive: true, lvl: 0 });
@@ -375,10 +385,10 @@ class PlaygroundRoom extends Room {
       this.toggleDoor(String(id), client.sessionId, false);
     });
     // inspection d'arme : les autres joueurs voient l'animation (au plus une fois par seconde)
-    this.onMessage("inspect", client => {
+    this.onMessage("inspect", (client,m) => {
       const p = this.state.players.get(client.sessionId), now = Date.now(); if (!p || p.dead || p.spec) return;
       if (now < (client.inspNext || 0)) return; client.inspNext = now + 1000;
-      this.broadcast("inspectfx", { sid: client.sessionId }, { except: client });
+      this.broadcast("inspectfx", { sid: client.sessionId, mag: m?.mag===true }, { except: client });
     });
     if(this.M.id==="plage") this.onMessage("bar",client=>{
       const sid=client.sessionId,p=this.state.players.get(sid);
@@ -397,6 +407,8 @@ class PlaygroundRoom extends Room {
       client.send("matchRules",{names:this.nearNames,swap:this.swapAt ? this.swapAt-Date.now() : 0,power:this.state.power});
     };
     this.onMessage("syncMap",client=>{if(this.ready(client.sessionId,"syncMap",1000))syncMap(client);});
+    this.loose = this.M.data.loose?.length ? new (require("../looseProps"))(this) : null;
+    this.rotations = new (require("../rotations"))(this);
     this.onMessage("loaded", (client, m) => {
       client.compact = m?.wire === 1; client.sansPhoto = m?.photo === 1; const p = this.state.players.get(client.sessionId); if (p) p.loading = false;
       // Après une reconnexion, le jeu a tout reconstruit : lui redonner les objets détruits, ses atouts et son offre en cours.
@@ -410,6 +422,9 @@ class PlaygroundRoom extends Room {
       if (this.dance && !this.swapAt && !p?.spec) this.swapAt = Date.now() + 30000;
       syncMap(client);
       this.heist?.sync(client);
+      this.rotations.sync(client);
+      if (this.metro) client.send("metroTime",{t:Date.now()-this.metroEpoch});
+      this.loose?.sync(client);
       this.sweetSync(client); // flaques et nuages encore actifs
       if (this.state.mode === "lava" && this.lavaStart > Date.now()) client.send("lava", { in: this.lavaStart - Date.now() }); // arrivé pendant le compte à rebours
 
@@ -457,8 +472,8 @@ class PlaygroundRoom extends Room {
       if(g.hp && share)for(const ally of this.state.players.values())
         if(ally!==p && !ally.dead && Math.hypot(ally.x-p.x,ally.y-p.y,ally.z-p.z)<=9)
           ally.hp=Math.min(ally.mhp||100,ally.hp+Math.round(.35*share*g.hp));
-      if (H.boost) client.send("boost", H.boost);
-      if (H.jump) client.send("jumpboost", { k: H.jump.k, ms: H.jump.time * 1000 });
+      if (H.boost) client.send("boost", { ...H.boost, time:H.boost.time*(fx.drinkTime||1) });
+      if (H.jump) client.send("jumpboost", { k: H.jump.k, ms: H.jump.time * (fx.sodaTime || 1) * 1000 });
       if (H.adren) { // adrénaline : dégâts subis ÷ 2, dégâts infligés × 1,2 ; la super empêche de descendre sous 1 PV
         const A = H.adren, now = Date.now(), cur = this.adren.get(sid), on = cur && cur.until > now, k = on ? Math.max(cur.k, A.k) : A.k;
         const until = Math.max(on ? cur.until : 0, now + A.time * (fx.adrenTime || 1) * 1000);
@@ -468,7 +483,7 @@ class PlaygroundRoom extends Room {
       if (H.roid && this.horde) this.horde.roid(sid, H.roid);
       this.sweetHeal(sid, p, H, client); // sorbet, bonbon acidulé, thé à partager, porte-bonheur
       if (H.regen) { // un deuxième soin lent s’ajoute au premier, et le bonus de soin allonge la durée (il était perdu)
-        const R = H.regen, cur = this.regens.get(sid), rate = Math.max(R.amount / R.time, cur?.rate || 0), left = Math.round(R.amount * (fx.healPower || 1)) + (cur && cur.until > Date.now() ? cur.left : 0), ms = Math.ceil(left / rate * 1000) + 100;
+        const R = H.regen, cur = this.regens.get(sid), rate = Math.max(R.amount / R.time * (fx.slowHeal || 1), cur?.rate || 0), left = Math.round(R.amount * (fx.healPower || 1)) + (cur && cur.until > Date.now() ? cur.left : 0), ms = Math.ceil(left / rate * 1000) + 100;
         this.regens.set(sid, { until: Date.now() + ms, left, rate, acc: 0 }); client.send("regen", { ms, n: +rate.toFixed(1) });
       }
       it.n--; if (it.n <= 0) this.clearSlot(p, h.slot);
@@ -531,7 +546,7 @@ class PlaygroundRoom extends Room {
     const fx = this.fxOf(sid); // compétence « Trousse de départ »
     if (!this.knives && fx && fx.startKit && this.state.mode === "playground") {
       const give = (kind, n) => { const pl = this.placeFor(p, sid, kind); if (pl && !pl.stack) this.setSlot(p, pl.i, kind, 0, null, n, sid); };
-      give("bandage", 2); if (fx.startKit >= 2) give("shield_small", 2);
+      give("bandage", 1); if (fx.startKit >= 2) give("shield_small", 1);
     }
     this.refreshWeapon(sid);
   }
@@ -605,7 +620,7 @@ class PlaygroundRoom extends Room {
     const free = points.filter(s => !used.has(`${s[0]},${s[2]}`));
     const s = free[Math.floor(Math.random() * free.length)]; if (!s) return;
     const D = S.def(kind), rar = S.rollRarity(kind);
-    const n = (D.stack || 1) > 1 ? Math.min(D.stack, 1 + Math.floor(Math.random() * (D.cat === "heal" ? 3 : 2))) : 1;
+    const n = D.rotation ? D.stack : (D.stack || 1) > 1 ? Math.min(D.stack, 1 + Math.floor(Math.random() * (D.cat === "heal" ? 3 : 2))) : 1;
     this.state.pickups.set("p" + Math.random().toString(36).slice(2, 9), new Pickup(kind, s[0], s[1], s[2], rar, D.mag ? 65535 : 0, n));
   }
   drop(kind, x, y, z, bySid, rar = 0, ammo = 0, n = 1) {
@@ -835,7 +850,7 @@ class PlaygroundRoom extends Room {
         const p = n.route[n.next], dx = p[0] - s.x, dz = p[1] - s.z, d = Math.hypot(dx, dz), v = run ? 4.2 : n.speed;
         if (d < 0.3) {
           n.next = (n.next + (n.dir || 1) + n.route.length) % n.route.length;
-          if (!run && p[3] > 0) { n.waitUntil = now + p[3] * 1000 * (0.8 + Math.random() * 0.5); s.anim = p[4] || "idle"; if (p[5] != null) s.ry = p[5]; n.vx = n.vz = 0; }
+          if (!run && p[3] > 0) { n.waitUntil = now + p[3] * 1000 * (0.8 + Math.random() * 0.5); s.anim = p[4] || (p[3] >= 2 && !n.act && Math.random() < .27 ? "phone" : "idle"); if (p[5] != null) s.ry = p[5]; n.vx = n.vz = 0; }
           continue;
         }
         const k = Math.min(d, v * dt) / d; n.vx = dx * k / dt; n.vz = dz * k / dt;
@@ -1018,6 +1033,7 @@ class PlaygroundRoom extends Room {
       if (dep) { ends.push(this.endOf(o, d, { t: dep.t, kind: "world", mat: dep.kind === "shield" ? "shield" : dep.kind === "sensor" ? "metal" : "cloth" })); this.hitDeploy(dep.id, st.dmg * dmgMul, sid); continue; }
       const hl = air && this.heli.ray(sid, o, d, hit.t); // hélicoptère de passage
       if (hl) { ends.push(this.endOf(o, d, { t: hl.t, kind: "none" })); this.airHit(air, hl, st, dmgMul); continue; }
+      this.loose?.hit(o,d,hit.t);
       ends.push(this.endOf(o, d, hit));
       if(hit.mat==="glass" && hit.id)(dmg.panes ||= new Map()).set(hit.id,{id:hit.id,...ends[ends.length-1]});
       this.applyBulletHit(sid, hit, d, st, dmg, dmgMul, o);
@@ -1121,6 +1137,7 @@ class PlaygroundRoom extends Room {
       const hit = C.trace(pos, dir, left, this.boxes, this.alive, targets, this.M.inHole, hitSet), um = this.umbrellaRay(pos, dir, hit.t, sid), hl = um ? null : this.heli?.ray(sid, pos, dir, hit.t);
       if (hl) { const air = { v: 0, at: null, crit: false }; this.airHit(air, hl, st, 1); path.push(this.endOf(pos, dir, { t: hl.t, kind: "none" })); this.heli.hurt(sid, air.v, air.at, air.crit); break; }
       if (um) { path.push({ x: +(pos[0] + dir[0] * um.t).toFixed(2), y: +(pos[1] + dir[1] * um.t).toFixed(2), z: +(pos[2] + dir[2] * um.t).toFixed(2), h: "w", m: "cloth", hd: 0 }); this.hitUmbrella(um.sid, st.dmg); break; }
+      this.loose?.hit(pos,dir,hit.t);
       const end = [pos[0] + dir[0] * hit.t, pos[1] + dir[1] * hit.t, pos[2] + dir[2] * hit.t];
       path.push({ x: +end[0].toFixed(2), y: +end[1].toFixed(2), z: +end[2].toFixed(2), h: hit.kind[0], m: hit.mat, hd: hit.head ? 1 : 0 });
       left -= hit.t;
@@ -1207,6 +1224,7 @@ class PlaygroundRoom extends Room {
     }
     const to = best?.sid ? [best.dx / best.d, 0, best.dz / best.d] : [fx, 0, fz], wall = this.deployRay([p.x, p.y + 1.1, p.z], to, best ? best.d : ML.range, sid), mine = wall && this.state.deploys.get(wall.id);
     if (wall && mine.owner !== sid && !this.allied(sid, mine)) return this.hitDeploy(wall.id, ML.dmg, sid); // bouclier, meringue ou leurre devant soi : c'est lui qui prend le coup
+    if (!best) this.loose?.melee(p,ML.range);
     if (best && best.barrel) return this.explodeBarrel(best.barrel, sid);
     if (!best) return;
     const k = 1 / best.d, push = ML.pull ? -ML.pull * Math.min(1, Math.max(0, best.d - 0.9) / 1.4) : ML.push || (kind === "fists" ? 4 : 2);
@@ -1251,7 +1269,7 @@ class PlaygroundRoom extends Room {
     if (!isGrenade && !D.throwable) return;
     if (this.knives || (this.noPickups && !isGrenade)) return; // Escalade : l'arme lancée serait perdue
     const o = this.vec(m.o), d = this.norm(this.vec(m.d)); if (!this.validOrigin(p, o) || !d.every(Number.isFinite) || !this.ready(sid, "throw", 600)) return;
-    const speed = isGrenade ? st.proj.speed * Math.max(0.45, Math.min(1, Number(m.power) || 1)) : D.throwable.speed;
+    const speed = isGrenade ? st.proj.speed * Math.max(0.45, Math.min(1, Number(m.power) || 1)) : st.throwable.speed;
     const kind = isGrenade ? st.proj.kind || "grenade" : D.arch === "melee" ? "thrown_" + it.k : "grenade";
     const pr = this.spawnProj(kind, o, d, speed, sid, { st, rar: it.r, item: it.k, yaw: p.ry });
     if (kind === "c4") this.horde?.c4Thrown(pr);
@@ -1274,6 +1292,7 @@ class PlaygroundRoom extends Room {
       if (l > 0.01 && d < bd && (dx * fx + dz * fz) / l >= cosA && this.canReach(p, tp)) { bd = d; best = { sid: tsid, dx, dz }; }
     });
     this.broadcast("kickfx", { sid, hit: best ? 1 : 0 }, { except: client });
+    if (!best) this.loose?.melee(p,1.9);
     if (this.kickProp?.(sid, p)) return; // porte enfoncée (cartes)
     if (!best) return;
     const z = best.sid.startsWith("z:"), l = Math.hypot(best.dx, best.dz) || 1, push = 9;
@@ -1664,6 +1683,8 @@ class PlaygroundRoom extends Room {
 
   tick() {
     const now = Date.now(), dt = TICK / 1000;
+    if (this.metro) for(const car of this.metro) Metro.update(car,(now-this.metroEpoch)*.001);
+    this.loose?.step(now);
     if (this.lifts.length) this.stepLifts(now, dt);
     for (const V of this.state.vehicles.values()) if (V.driver) { const p = this.state.players.get(V.driver); if (!p || p.dead || p.spec) V.driver = ""; } // conducteur parti ou mort : le chariot s'arrête
     for (let i = 0; i < this.powerZones.length; i++) if (!this.powerZones[i].on && now >= this.powerZones[i].until) this.setPower(i, true); // le courant revient
@@ -1718,8 +1739,8 @@ class PlaygroundRoom extends Room {
       if (n > 0) { p.hp += n; R.left -= n; }
     }
     if ((this.regenTick = (this.regenTick || 0) + 1) % 8 === 0) for (const [sid, p] of this.state.players) { // « Récupération » : hors combat, jusqu'à la moitié de la vie
-      const fx = this.fxOf(sid); if (!fx || !fx.regen || p.dead || p.hp >= p.mhp / 2 || now - (this.lastHurt.get(sid) || 0) < 6000) continue;
-      p.rgAcc = (p.rgAcc || 0) + fx.regen * dt * 8; if (p.rgAcc >= 1) { const n = Math.floor(p.rgAcc); p.rgAcc -= n; p.hp = Math.min(Math.ceil(p.mhp / 2), p.hp + n); }
+      const fx = this.fxOf(sid); if (!fx || !fx.regen || p.dead || p.hp >= p.mhp / 2 * fx.regenLimit || now - (this.lastHurt.get(sid) || 0) < 6000 * fx.regenDelay) continue;
+      p.rgAcc = (p.rgAcc || 0) + fx.regen * dt * 8; if (p.rgAcc >= 1) { const n = Math.floor(p.rgAcc); p.rgAcc -= n; p.hp = Math.min(Math.ceil(p.mhp / 2 * fx.regenLimit), p.hp + n); }
     }
     if ((this.sensorTick = (this.sensorTick || 0) + 1) % 12 === 0 && this.state.deploys.size) this.stepSensors(now);
     if (this.state.mode === "playground" && !this.noPickups && !this.horde && this.sensorTick % 6 === 0) this.stepAirdrop(now);
@@ -1971,6 +1992,7 @@ class PlaygroundRoom extends Room {
     this.explodeAt(b.x, b.y + 0.5, b.z, BLAST_BARREL.r, BLAST_BARREL.dmg * (this.fxOf(bySid)?.boomDmg || 1), bySid, "explosion", "barrel", id);
   }
   explodeAt(cx, cy, cz, radius, maxDmg, bySid, weapon, kind, barrelId, forceMul = 1) {
+    this.loose?.blast(cx,cy,cz,radius);
     const destroyed = [], chain = [], wallR = WALL_BREAK[kind] || 0;
     const propR = Math.min(5, radius * 0.75);
     let walls = 0;
@@ -2102,7 +2124,7 @@ class PlaygroundRoom extends Room {
       const melee = !!D && D.arch === "melee" && ctx !== "thrown", boom = ctx === "boom", burn = quiet && (weapon === "flamethrower" || weapon === "molotov" || weapon === "dragon");
       let k = 1;
       if (fa) {
-        if (melee && fa.berserk && a.hp <= 35) k *= 1.15;
+        if (melee && fa.berserk && a.hp <= 35) k *= 1.04;
         if (melee && t.sh > 0) k *= fa.meleeShield;
         if (!melee && !boom && !burn && ctx !== "thrown" && a.anim === "aim") k *= fa.aimDmg;
         if (fa.streakDmg) k *= 1 + fa.streakDmg * Math.min(3, a.streak);
@@ -2128,9 +2150,8 @@ class PlaygroundRoom extends Room {
       t.ar -= armorHit; broke = t.ar <= 0;
     }
     let hpLoss = Math.min(t.hp, rest), lucky = 0;
-    if (!one && hpLoss >= t.hp && weapon !== "respawn" && weapon !== "void") { // (une chute hors de la carte reste mortelle, sinon on tombe sans fin) super adrénaline : impossible de descendre sous 1 PV ; « Second souffle » : une fois par vie
+    if (!one && hpLoss >= t.hp && weapon !== "respawn" && weapon !== "void") { // (une chute hors de la carte reste mortelle, sinon on tombe sans fin) super adrénaline : impossible de descendre sous 1 PV
       if (this.adren.get(targetSid)?.floor) hpLoss = t.hp - 1;
-      else if (ft && ft.secondWind && !this.windUsed.has(targetSid) && t.hp > 1) { hpLoss = t.hp - 1; this.windUsed.add(targetSid); this.clientOf(targetSid)?.send("notice", { text: "🌬️ Second souffle !", color: "#4fd18b" }); }
       else if ((lucky = this.spendLuck(targetSid))) hpLoss = Math.max(0, t.hp - lucky); // dragée porte-bonheur
     }
     const real = absorbed + hpLoss;
@@ -2144,8 +2165,7 @@ class PlaygroundRoom extends Room {
     if (a && a !== t && real > 0) this.notifyNews(this.clientOf(attackerSid), progression.record(this.accs.get(attackerSid), "damage", { amount: real }));
     if (t.hp > 0) return true;
     t.dead = true; t.deaths++; t.streak = 0; t.down = false; t.stunned = false; t.burning = false;
-    if (this.adren.delete(targetSid)) this.clientOf(targetSid)?.send("adren", { k: 0 }); t.adr = 0; this.regens.delete(targetSid); this.windUsed.delete(targetSid);
-    if (ft && ft.martyr) this.spawnProj("grenade", [t.x, t.y + 1.0, t.z], [0, 1, 0], 2, targetSid, { st: this.statsFor(targetSid, "grenade", 0) }); // « Dernier recours »
+    if (this.adren.delete(targetSid)) this.clientOf(targetSid)?.send("adren", { k: 0 }); t.adr = 0; this.regens.delete(targetSid);
     for (const it of t.inv) if (it.k && S.def(it.k).mag) it.a = this.magOf(targetSid, it.k, it.r); // armes rechargées
     this.stuns.delete(targetSid); this.burns.delete(targetSid); this.reloads.delete(targetSid); this.charges?.delete(targetSid); this.stopHeal(targetSid); this.sweetForget(targetSid);
     progression.record(this.accs.get(targetSid), "death");
@@ -2156,7 +2176,7 @@ class PlaygroundRoom extends Room {
         if (fa.meleeLifesteal && D && D.arch === "melee" && ctx !== "thrown") a.hp = Math.min(a.mhp, a.hp + fa.meleeLifesteal);
         if (fa.killShield) a.sh = Math.min(100, a.sh + fa.killShield);
         if (fa.headRefill && head) { const it = a.sl >= 0 ? a.inv[a.sl] : null; if (it && it.k && S.def(it.k).mag) { const mag = this.magOf(attackerSid, it.k, it.r); it.a = Math.min(mag, it.a + Math.ceil(mag * fa.headRefill)); } }
-        if (fa.killSpeed) this.clientOf(attackerSid)?.send("boost", { speed: 1.2, time: 3, quiet: 1 });
+        if (fa.killSpeed) this.clientOf(attackerSid)?.send("boost", { speed: 1.05, time: 1.5, quiet: 1 });
       }
     }
     // inventaire perdu à la mort (option du Playground) : tout tombe au sol autour du corps
@@ -2207,6 +2227,8 @@ class PlaygroundRoom extends Room {
     this.era = (this.era || 0) + 1; // les zones au sol (feu, soin, caramel) de l'ancienne manche s'arrêtent
   }
   startRound() {
+    this.rotations?.reset();
+    this.loose?.reset();
     for (const p of this.state.players.values()) if (p.bench) { p.bench = false; p.spec = false; } // les joueurs revenus entrent en jeu
     if (!this.fighters().length) return; // tout le monde est parti pendant l'entre-deux
     this.clearField();
@@ -2218,7 +2240,7 @@ class PlaygroundRoom extends Room {
       used.add(near);
       Object.assign(p, { x: near[0], y: near[1], z: near[2], sh: 0, ar: 0, dead: false, down: false, stunned: false, burning: false, anim: "idle" }); this.applyMaxHp(sid, true);
       this.stuns.delete(sid); this.burns.delete(sid); this.reloads.delete(sid); this.stopHeal(sid); this.history.delete(sid); this.bursts.delete(sid); this.popBubble(sid); this.bubbleSafe.delete(sid);
-      if (this.adren.delete(sid)) { p.adr = 0; this.clientOf(sid)?.send("adren", { k: 0 }); } this.charges?.delete(sid); this.sweetForget(sid); this.regens.delete(sid); this.windUsed.delete(sid);
+      if (this.adren.delete(sid)) { p.adr = 0; this.clientOf(sid)?.send("adren", { k: 0 }); } this.charges?.delete(sid); this.sweetForget(sid); this.regens.delete(sid);
       this.giveStartKit(p, sid);
       this.broadcast("respawn", { sid, x: p.x, y: p.y, z: p.z });
     }
@@ -2405,6 +2427,7 @@ class PlaygroundRoom extends Room {
     }
     this.garder(sid);
     this.heist?.onLeave(sid);
+    this.rotations?.clearPlayer(sid);
     this.umb.delete(sid); this.bubbles.delete(sid); this.bubbleSafe.delete(sid);
     this.state.players.delete(sid);
     for (const [id, d] of this.state.deploys) if (d.owner === sid) this.removeDeploy(id);
@@ -2414,7 +2437,7 @@ class PlaygroundRoom extends Room {
     else if (this.state.mode === "escalade") this.ggForfeit();
     else if (this.state.mode !== "playground" && !this.ffa && !this.heist) this.checkRoundEnd();
     for (const k of this.last.keys()) if (k.startsWith(sid)) this.last.delete(k); // délais de tir / mêlée du joueur parti
-    for (const m of [this.accs, this.prefs, this.reloads, this.history, this.rtt, this.stuns, this.burns, this.charges, this.healStart, this.view, this.jets, this.lastSelfRespawn, this.firingUntil, this.adren, this.regens, this.lastHurt, this.fxCache, this.windUsed]) m?.delete(sid);
+    for (const m of [this.accs, this.prefs, this.reloads, this.history, this.rtt, this.stuns, this.burns, this.charges, this.healStart, this.view, this.jets, this.lastSelfRespawn, this.firingUntil, this.adren, this.regens, this.lastHurt, this.fxCache]) m?.delete(sid);
   }
 
   onDispose() { registry.rooms.delete(this.roomId); }

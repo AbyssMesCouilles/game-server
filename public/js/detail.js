@@ -1,3 +1,4 @@
+import { foliageWind } from "./breeze.js";
 // Modèles détaillés (effets avancés, PC puissant) : le feuillage devient de vraies feuilles (cartes découpées qui
 // bougent au vent, ombres tachetées au sol), les roues reçoivent des jantes chromées à 5 branches. Ajouté par-dessus le
 // décor existant en 2 appels de dessin (instances) : ~40 000 feuilles au maximum sur la carte la plus boisée.
@@ -42,16 +43,8 @@ export function buildDetail(MAP, { snow = false } = {}) {
   if (fol.length) {
     const area = fol.reduce((n, d) => n + d.r * d.r, 0), per = Math.min(70, MAX_LEAVES / Math.max(1, area));
     const nOf = d => Math.max(8, Math.round(d.r * d.r * per));
-    const time = { value: 0 }, mat = new THREE.MeshLambertMaterial({ map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide });
-    // vent : chaque carte flotte un peu (déplacement en mètres, quelle que soit sa taille)
-    mat.onBeforeCompile = sh => {
-      sh.uniforms.uTime = time;
-      sh.vertexShader = "uniform float uTime;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
-        vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
-        float sw = sin(uTime * 1.6 + ip.x * 0.7 + ip.z * 0.5) * 0.05 + sin(uTime * 3.3 + ip.y * 2.1) * 0.02;
-        transformed += vec3(sw, sw * 0.4, sw * 0.7) / max(0.3, length(instanceMatrix[0].xyz));`);
-    };
-    mat.customProgramCacheKey = () => "feuilles-v1";
+    const mat = new THREE.MeshLambertMaterial({ map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide });
+    foliageWind(mat);
     const card = new THREE.PlaneGeometry(0.9, 0.9);
     for (const cell of byCell(fol)) {
     const mesh = new THREE.InstancedMesh(card, mat, cell.reduce((n, d) => n + nOf(d), 0));
@@ -68,7 +61,7 @@ export function buildDetail(MAP, { snow = false } = {}) {
       }
     }
     mesh.castShadow = mesh.receiveShadow = true; mesh.staticShadow = true; mesh.computeBoundingSphere();
-    mesh.onBeforeRender = () => { time.value = performance.now() / 1000; };
+
     group.add(mesh);
     }
   }

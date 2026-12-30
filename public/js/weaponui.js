@@ -11,6 +11,13 @@ const num = (v, d = 1) => (+v).toFixed(d).replace(".", ",").replace(/,0$/, "");
 export function statRows(kind, rar = 0, mods = [], s = S.stats(kind, rar, mods)) {
   const D = S.def(kind); if (!s) return [];
   const rows = [], sm = S.summary(s);
+  if (D.rotation) {
+    const {range,time} = D.rotation;
+    if (range) rows.push(["Portée", num(range)+" m"]);
+    if (time) rows.push(["Durée", num(time,2)+" s"]);
+    rows.push(["Recharge",num(D.cd/1000,2)+" s"],["Charges max.", D.stack]);
+    return rows;
+  }
   if (D.heal) {
     const H = D.heal;
     if (H.mixed) rows.push(["Soin", `+${H.mixed} PV, le surplus en bouclier`]);

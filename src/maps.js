@@ -23,6 +23,10 @@ function build(id, M) {
   for (const d of M.doors || []) add(d.x, d.y || 0, d.z, d.ax === "x" ? d.w : 0.12, d.h, d.ax === "x" ? 0.12 : d.w, "wood", { id: d.id, door: true }); // fermée : bloque (ouverte : « morte »)
   const holes = M.holes || [];
   index(boxes, H + T + 1);
+  if (M.loose?.length) {
+    M.loose.forEach((b,i)=>{b.index=i;});
+    index(M.loose,H+T+1);
+  }
   return {
     id, data: M, name: M.name || id, half: H, boxes, holes, spawns: M.spawns, spots: M.spots,
     inHole: (x, z) => holes.some(h => x > h[0] && x < h[2] && z > h[1] && z < h[3]),
