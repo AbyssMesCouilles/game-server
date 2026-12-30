@@ -1,6 +1,5 @@
 // Fiches d'armes (inventaire, objets au sol, écran des mods) : nom, rareté, statistiques réelles, mods.
 import S from "../../shared/stats.js";
-import Rot from "../../shared/rotations.js";
 import { itemIcon } from "./items.js";
 
 export const rarColor = r => (S.R[r] || S.R[0]).color;
@@ -13,7 +12,7 @@ export function statRows(kind, rar = 0, mods = [], s = S.stats(kind, rar, mods),
   const D = S.def(kind); if (!s) return [];
   const rows = [], sm = S.summary(s);
   if (D.rotation) {
-    const {range,ttl,cd}=Rot.spec(kind,fx);
+    const {range,ttl,cd}=S.rotationStats(kind,fx);
     if (range) rows.push(["Portée", num(range,2)+" m",range-D.rotation.range]);
     if (ttl) rows.push(["Durée", num(ttl,2)+" s",ttl-D.rotation.time]);
     rows.push(["Recharge",num(cd/1000,2)+" s",D.cd-cd],["Charges max.", D.stack]);

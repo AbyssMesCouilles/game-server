@@ -187,4 +187,5 @@ function summary(s) {
   };
 }
 
-module.exports = { DATA, W, R, MODS, def, rarityIdx, compatible, slotsFor, getStat, unlockCond, unlockKey, isUnlocked, activeMods, stats, spreadFor, rollRarity, summary, healGain, healUseful, ARMOR_CUT, spinCd, spinGain };
+const { spec: rotationStats } = require("./rotations");
+module.exports = { DATA, W, R, rotationStats, MODS, def, rarityIdx, compatible, slotsFor, getStat, unlockCond, unlockKey, isUnlocked, activeMods, stats, spreadFor, rollRarity, summary, healGain, healUseful, ARMOR_CUT, spinCd, spinGain };
