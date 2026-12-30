@@ -138,3 +138,21 @@ test("Distributeurs • un coup réel peut donner une boisson, sans répétition
   assert.ok(broadcast.at(-1).gift);
   assert.equal(loot.length,1);assert.ok(weapons[loot[0][0]]);
 });
+
+test("Distributeurs • la façade de chaque machine est accessible malgré sa boîte de collision",()=>{
+  const {room}=session();
+  for(const {id} of maps.list()) {
+    room.M=maps.get(id);room.boxes=room.M.boxes;
+    const props=new LooseProps(room);
+    let hit;
+    props.fall=i=>{hit=i;};
+    for(const b of props.list) if(b.kind==="vend") {
+      const dx=Math.sin(b.angle),dz=Math.cos(b.angle);
+      const o=[b.x+dx*1.6,b.y,b.z+dz*1.6],dir=[-dx,0,-dz];
+      const t=C.trace(o,dir,2,room.boxes,room.alive,[],room.M.inHole);
+      hit=null;props.hit(o,dir,t.t);assert.equal(hit,b.index,id+" tir");
+      hit=null;props.melee({x:o[0],y:o[1]-1.23,z:o[2],ry:b.angle+Math.PI},1.88);
+      assert.equal(hit,b.index,id+" contact");
+    }
+  }
+});

@@ -1110,6 +1110,7 @@ export class Character {
     this.aimPitch = 0; this.aiming = false; this.weapon = "fists"; this.ragdoll = null; this.seed = Math.random();
     this.healing = ""; this.reloadK = -1;
     this.itemCache = new Map(); this.held = null; this.heldKey = ""; this.weaponMods = []; this.healItems = {};
+    this.inspectT = -1; this.magCheck = false;
     this.attackT = -1; this.attackAnim = ""; this.attackDur = 0.35; this.throwT = -1;
     this.reloadState = null; this.remoteReload = null; this.downW = 0; this.isDown = false; this.stunned = false; this.handMag = null;
     if (template) this.buildFromTemplate(); else this.buildFallback();
