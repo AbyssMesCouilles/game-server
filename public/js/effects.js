@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { SpriteBatch, ParticleBuffer, uploadSpan } from "./spriteBatch.js";
 import { sugarKill, sugarJet } from "./sugarAtelierEffets.js";
+import "./vague3/particules.js";
 const BLOOD = new THREE.Color(0x8a0d0d), _c = new THREE.Color(), _d = new THREE.Vector3();
 /** Traînées de jetpack (cosmétiques) : teinte de la flamme, durée, étincelles, fumée colorée. */
 const JET_TRAILS = {

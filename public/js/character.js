@@ -18,6 +18,7 @@ import { faceTarget, easeFace, applyFace, newFace, EXPR, idleFace } from "./face
 import { stageEffects, stagePose } from "./stageEmotes.js";
 import { ATELIER_EMOTES, atelierEffects, atelierPose } from "./sugarAtelierEmotes.js";
 import { SPECTACLE_EMOTES, spectacleEffects, spectaclePose } from "./sugarSpectacle.js";
+import { V3_EMOTES, v3Effects, v3Pose } from "./vague3/emotes.js";
 import { DEMANDE_EMOTES, demandeEffects, demandePose } from "./demandeEmotes.js";
 import { acquireBike, RIDE, TAILPIPES } from "./motorbike.js";
 import { fuse } from "./surface.js";
@@ -96,6 +97,7 @@ export const EMOTES = [
   { id: "s1_avion", label: "Petit avion", icon: "🛩️", dur: 5, music: true, quest: true, pass: true },
   ...ATELIER_EMOTES,
   ...SPECTACLE_EMOTES,
+  ...V3_EMOTES,
   { id: "dch_rise", label: "Réveil des morts", icon: "🧟", dur: 4.6, music: true, quest: true, dch: true },
   { id: "salute", label: "Salut", icon: "🫡", dur: 2.2 },
   { id: "clap", label: "Bravo", icon: "👏", dur: 2.4 },
@@ -188,7 +190,7 @@ const ACT_FX = {
     return { obj: g, place: () => holdInHand(c, g.children[0], "Right", 0.0) && holdInHand(c, g.children[1], "Left", 0.0) }; },
 };
 const EMOTE_FX = {
-  ...stageEffects({ boneLocal, holdInHand, onHead, sunglasses, fxGlowTex }), ...atelierEffects, ...spectacleEffects, ...demandeEffects,
+  ...stageEffects({ boneLocal, holdInHand, onHead, sunglasses, fxGlowTex }), ...atelierEffects, ...spectacleEffects, ...v3Effects, ...demandeEffects,
   ifyouknow(c) { // une rose dans la main tendue, quelques pétales qui tombent
     const g = new THREE.Group(), stemM = fxMat(0x2e6a2a), petalM = fxMat(0xb0101e, { roughness: 0.45, side: THREE.DoubleSide });
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.006, 0.34, 6), stemM); stem.position.y = 0.12; g.add(stem); g.scale.setScalar(1.25);
@@ -450,7 +452,7 @@ function emotePose(id, t, bass = 0, hit = 0, ch = null) {
   poseIndex=0;
   const V=poseVector;
   const s = Math.sin, c = Math.cos, D = EMOTE_DUR[id] || 2, inn = smooth(Math.min(1, t / 0.3)), out = smooth(Math.min(1, Math.max(0, D - t) / 0.35)), env = inn * out;
-  const special = stagePose[id] || atelierPose[id] || spectaclePose[id] || demandePose[id];
+  const special = stagePose[id] || atelierPose[id] || spectaclePose[id] || v3Pose[id] || demandePose[id];
   if (special) return special(t, V, env, bass, hit, ch);
   const mix = (a, b, k) => (poseVectors[poseIndex++] ||= new THREE.Vector3()).copy(a).lerp(b, k).normalize(); // passe d'une position à l'autre (élan, puis retour au repos)
   const RR = V(-0.22, -0.95, 0.15), RF = V(-0.05, -0.85, 0.5), LR = V(0.22, -0.95, 0.15), LF = V(0.05, -0.85, 0.5);

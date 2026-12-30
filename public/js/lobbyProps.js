@@ -2,6 +2,7 @@
 // Les objets tenus sont construits dans le repère de la main : x = de l'index vers l'auriculaire, y = les doigts, z = devant la paume.
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { objets as v3Objets } from "./vague3/poses.js";
 
 const paint=(g,c)=>{const n=g.attributes.position.count,a=new Float32Array(n*3),k=new T.Color(c);for(let i=0;i<n;i++)k.toArray(a,i*3);g.setAttribute("color",new T.BufferAttribute(a,3));g.deleteAttribute("uv");return g.index?g.toNonIndexed():g;};
 const at=(g,x,y,z,rx=0,ry=0,rz=0)=>g.applyMatrix4(new T.Matrix4().compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz)),new T.Vector3(1,1,1)));
@@ -35,6 +36,8 @@ const PROPS={
   fleur:{hand:1,make:()=>{const o=[[new T.TubeGeometry(line([.08,0,.02],[-.05,.004,.022],[-.16,0,.03]),14,.004,7),0x4fae7d],[at(ball(.017,14),-.172,0,.034),OR]];for(let i=0;i<7;i++){const a=i/7*Math.PI*2,g=ball(.024,12);g.scale(.45,1.15,.8);o.push([at(g,-.165,Math.cos(a)*.032,.032+Math.sin(a)*.032,a),i%2?ROSE:FRAISE]);}const f=ball(.02,10);f.scale(1.5,.25,.7);o.push([at(f,-.07,.02,.022,0,0,.6),0x62c48f]);return o;}},
   eventail:{hand:1,make:()=>{const o=[];for(let i=0;i<11;i++){const a=(i-5)*.19,g=box(.17,.036,.0025,.006);g.translate(-.125,0,0);o.push([at(g,-.03,0,.02+(i%2)*.003,0,0,a),i%2?ROSE:CREME]);const h=box(.05,.03,.003,.005);h.translate(-.205,0,0);o.push([at(h,-.03,0,.0205+(i%2)*.003,0,0,a),i%2?FRAISE:OR]);}o.push([at(ball(.009,10),-.03,0,.022),OR]);return o;},side:T.DoubleSide},
 };
+// Vague 3 : objets des poses du lot (vague3/poses.js), faits avec les mêmes aides.
+Object.assign(PROPS,v3Objets({T,mergeGeometries,paint,at,cyl,ball,torus,box,candy,line,ROSE,FRAISE,CREME,MENTHE,CIEL,OR,CHOCO,NUIT}));
 const made=new Map(), F=new T.Vector3(), X=new T.Vector3(), Z=new T.Vector3(), W=new T.Vector3();
 function mesh(kind) {
   let m=made.get(kind);

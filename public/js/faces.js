@@ -8,6 +8,7 @@
 
 import { ATELIER_FACES } from "./sugarAtelierEmotes.js";
 import { SPECTACLE_FACES } from "./sugarSpectacle.js";
+import { V3_FACES } from "./vague3/emotes.js";
 import { DEMANDE_FACES } from "./demandeEmotes.js";
 const E = (o) => ({ eye: [1, 1], up: [0, 0], knit: 0, open: 0, smile: 0, wide: 1, gx: 0, gy: 0, talk: 0, ...o });
 export const EXPR = {
@@ -70,7 +71,7 @@ const EMOTE_FACE = {
   twist: "joy", lasso: "happy", mime: "surprised", sprintplace: "effort", hula: "happy", salto: "surprised",
   dab: "cheeky", fingerguns: "cheeky", airpiano: "sing", karate: "fierce", slowclap: "unsure", yoga: "calm",
   s0_parade: "proud", s0_trophee: "joy", dch_rise: "zombie",
-  s1_filsucre: t => (t < 3.3 ? "happy" : t < 4.1 ? "awe" : t < 5.3 ? (Math.floor(t * 5) % 2 ? "calm" : "happy") : "joy"), s1_avion: "joy", ...ATELIER_FACES, ...SPECTACLE_FACES, ...DEMANDE_FACES, salute: "proud", clap: "happy", shrug: "unsure",
+  s1_filsucre: t => (t < 3.3 ? "happy" : t < 4.1 ? "awe" : t < 5.3 ? (Math.floor(t * 5) % 2 ? "calm" : "happy") : "joy"), s1_avion: "joy", ...ATELIER_FACES, ...SPECTACLE_FACES, ...V3_FACES, ...DEMANDE_FACES, salute: "proud", clap: "happy", shrug: "unsure",
   victory: "joy", disco: "joy", robot: "robot", flex: "proud", spin: "dizzy", bow: t => (at(t, 0.3, 1.6) ? "calm" : "happy"),
   facepalm: "sad", guitar: "sing", pushups: "effort", meditate: "calm", windmill: "joy",
   // personnages des cartes

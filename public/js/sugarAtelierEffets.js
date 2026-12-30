@@ -155,3 +155,8 @@ export function sugarJet(fx, trail, P) {
   if (T.mist && random() < .4) bit(fx, "smoke", P, { col: T.mist, y: -.35, v: V(0, -.6, 0), size: .4, swell: 1.4, life: .9, late: .15, op: .5 });
   return true;
 }
+
+// Vague 3 : effets et traînées des lots (vague3/effets.js, vague3/trainees.js), avec les mêmes particules.
+export { rnd, pick, ease, pop, round, ball, shine, starPath, heartPath, bit, V, out, dust, PASTEL, A, N };
+/** Ajoute des dessins { nom(g) { … } }, des effets { id(fx, P, n) { … } } et des traînées { id: { flame, tex, … } }. */
+export function ajouteEffets({ dessins = {}, effets = {}, trainees = {} }) { Object.assign(DRAW, dessins); Object.assign(SUGAR_KFX, effets); Object.assign(SUGAR_TRAILS, trainees); }

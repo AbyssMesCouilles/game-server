@@ -1,5 +1,6 @@
 import { ATELIER_EMOTES, atelierMusic } from "./sugarAtelierEmotes.js";
 import { SPECTACLE_EMOTES, spectacleMusic } from "./sugarSpectacle.js";
+import { V3_EMOTES, v3Music } from "./vague3/emotes.js";
 import { DEMANDE_SONS } from "./demandeEmotes.js";
 import { sweetSound, chocoLoop } from "./sweetSounds.js";
 import { specialTracks, DROP } from "./specialTracks.js";
@@ -855,7 +856,7 @@ class AudioEngine {
     const st = FILE_EMOTES[style] ? this.danceFile(style, opts) : this.danceInner(style, opts);
     let done = false; const end = () => { if (done) return; done = true; clearTimeout(timer); st(); restore(); };
     const file = FILE_EMOTES[style];
-    const timer = setTimeout(end, ((file?.loop ? 600 : file?.dur || opts.dur || (ATELIER_EMOTES.find(e => e.id === style) || SPECTACLE_EMOTES.find(e => e.id === style))?.dur || 9) + (file?.sync && opts.overlay ? 4 : 0)) * 1000);
+    const timer = setTimeout(end, ((file?.loop ? 600 : file?.dur || opts.dur || (ATELIER_EMOTES.find(e => e.id === style) || SPECTACLE_EMOTES.find(e => e.id === style) || V3_EMOTES.find(e => e.id === style))?.dur || 9) + (file?.sync && opts.overlay ? 4 : 0)) * 1000);
     end.place = p => { if (done || !at) return; at.set(p); dest.wet?.gain.setTargetAtTime(Math.min(1, p.k / 0.9), this.ctx.currentTime, 0.05); };
     return end;
   }
@@ -894,6 +895,7 @@ class AudioEngine {
   }
   danceInner(style, opts = {}) {
     const { dest } = opts, { K, stop } = this.musicKit(dest), LEN = 7.9;
+    if (v3Music[style]) { v3Music[style](K, opts.overlay?.t); return stop; } // Ciel de sucre, vague 3 (vague3/emotes.js)
     if (spectacleMusic[style]) { spectacleMusic[style](K, opts.overlay?.t); return stop; } // Ciel de sucre, troisième vague
     if (atelierMusic[style]) { atelierMusic[style](K); return stop; } // Ciel de sucre, deuxième vague
     if (style === "victory") { // « Youhouuu ! » + petite fanfare

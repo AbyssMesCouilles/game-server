@@ -214,3 +214,8 @@ export function atelierLife(mat, id) {
   };
   return mat;
 }
+
+// Vague 3 : les motifs des lots vivent dans vague3/motifs*.js et peignent avec les mêmes outils.
+export { S, clamp, step, rgb, mix, ramp, seeded, field, swirl, at, disc, round, radial, star, flower, sprite };
+/** Ajoute des motifs : peintures { id(g, R) { … } }, vivants { id: { scroll, beat } }. */
+export function ajouteMotifs(peintures, vivants) { Object.assign(PAINT, peintures); Object.assign(LIVE, vivants); }

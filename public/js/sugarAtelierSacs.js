@@ -592,3 +592,8 @@ export function atelierProp(id) {
   bare = true; try { return model("prop|" + id, PACKS[id]); } finally { bare = false; }
 }
 export const isAtelierPack = id => Object.hasOwn(PACKS, id);
+
+// Vague 3 : les sacs des lots vivent dans vague3/sacs*.js. Ils se servent des mêmes bretelles, nœuds, nuages et couleurs.
+export { harness, bow, puff, both, gloss, cloth, lit, GOLD, BRASS, STEEL, ROSE, CREAM, WHITE, MINT, TEAL, DEEP, SKY, NAVY, LEMON, LILAC, COCOA, CARAMEL, CHERRY, INK, LEAF };
+/** Ajoute des sacs à l'atelier : sacs { id(k) { … } }, icones { id: "🎒" }. */
+export function ajouteSacs(sacs, icones) { Object.assign(PACKS, sacs); Object.assign(ATELIER_BAG_ICONS, icones); }

@@ -11,7 +11,7 @@ function methode(f, nom, env = {}) {
 }
 const noeud = () => ({ gain: { value: 1, cible: null, setTargetAtTime(v) { this.cible = v; }, cancelScheduledValues() {} } });
 function moteur() {
-  const dance = methode("public/js/audio.js", "dance", { FILE_EMOTES: {}, ATELIER_EMOTES: [], SPECTACLE_EMOTES: [], settings: { lobbyMusic: true } });
+  const dance = methode("public/js/audio.js", "dance", { FILE_EMOTES: {}, ATELIER_EMOTES: [], SPECTACLE_EMOTES: [], V3_EMOTES: [], v3Music: {}, settings: { lobbyMusic: true } });
   const places = [], bus = noeud();
   return { places, bus, A: { ctx: { state: "running", currentTime: 0 }, musicBus: bus, musicOn: true, dancing: 0, dance, out: noeud, placer: (b, p) => { places.push(p); return { input: noeud(), set: o => places.push(o) }; },
     danceInner(style, o) { o.dest.wet = noeud(); this.echo = o.dest.wet; return () => {}; } } };

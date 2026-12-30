@@ -4,6 +4,7 @@
 // userData : muzzle (bout du canon), fore (z de la main gauche, armes à deux mains), mag / pump / bolt / payload (pièces animées).
 import { graine as seeded } from "../../shared/hasard.js";
 import { atelierMotif, atelierLife, atelierWrap } from "./sugarAtelierMotifs.js";
+import { V3_MATIERES } from "./vague3/motifs.js";
 import * as THREE from "three";
 import { packSurface, surfaceMat } from "./surface.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -1006,6 +1007,7 @@ const COAT_DEF = {
   s1_rosedore: ["matelasse", ["#ffc6d8", "#e0608e", "#f0b848", "#fff2c4"], 0.18, 0.25], s1_celeste: ["constellations", ["#2b2a7a", "#8a4bb4", "#ffd98a", "#ffffff"], 0.24, 0.3, "#ffffff", 0.55],
   s1_gaufrette: ["gaufre", ["#e8ad58", "#c47a30", "#94521c", "#f7cf86", "#e05c8c"], 0.66, 0.03], s1_lagon: ["lagon", ["#1fb4c4", "#0f7fa8", "#e8fff4"], 0.1, 0.25, "#ffffff", 0.16],
 };
+Object.assign(COAT_DEF, V3_MATIERES);
 const coatCanvas = new Map();
 /** Image du motif d'un revêtement (pour la texture et pour l'aperçu dans les menus). */
 function coatCanvasOf(id) {

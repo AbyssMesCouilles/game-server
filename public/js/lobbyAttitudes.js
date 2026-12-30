@@ -8,6 +8,7 @@
 //   g : gestes [période, début, tenue, élan, image clé partielle]    de : attitude dont on part    m : en miroir
 //
 // Tout est préparé une fois par tenue ; ensuite, aucun objet n'est créé d'une image à l'autre.
+import {attitudes as v3Attitudes,variantes as v3Variantes} from "./vague3/poses.js";
 const hipL={p:[.205,1.12,.075],f:[-.3,-.72,.5],n:[-1,.02,-.1],curl:"loose"},hipR={p:[-.205,1.12,.075],f:[.3,-.72,.5],n:[1,.02,-.1],curl:"loose"};
 const pocL={p:[.2,1.0,.07],f:[-.1,-1,.2],n:[-1,0,-.05],curl:"loose"},pocR={p:[-.2,1.0,.07],f:[.1,-1,.2],n:[1,0,-.05],curl:"loose"};
 const backL={p:[.03,1.06,-.2],f:[-1,-.25,-.1],n:[0,0,-1],curl:"loose"},backR={p:[-.03,1.02,-.2],f:[1,-.25,-.1],n:[0,0,-1],curl:"loose"};
@@ -92,6 +93,8 @@ export const ATTITUDES={
   s1_balle:{de:"ballon",H:{R:crossR,L:crossL},l:FOLD_L,r:FOLD_R,m:1,ex:"cool",s:[-.16,.08]},
   s1_zen:{de:"arbre",H:{R:{at:"head",p:[-.012,.42,.02],f:[.12,1,0],n:[1,0,0],curl:"flat"},L:{at:"head",p:[.012,.42,.02],f:[-.12,1,0],n:[-1,0,0],curl:"flat"}},l:[.55,.85,.1,-.45,1,0],r:[-.55,.85,.1,.45,1,0],g:[[9,2.5,2.4,1.2,{roll:.05,h:[.06,.1]}]]},
 };
+// Vague 3 : les poses du lot vivent dans vague3/poses.js, qui reçoit les mains et les bras tout prêts.
+Object.assign(ATTITUDES,v3Attitudes({hipL,hipR,pocL,pocR,backL,backR,crossR,crossL,chinR,elbowL,napeR,napeL,hairR,browR,heartR,heartL,kneeL,kneeR,DOWN_L,DOWN_R,AK_L,AK_R,FOLD_L,FOLD_R,UP_R,BACK_L,BACK_R,HIGH_R,HIGH_L,SIT,phoneR,cupR,stickR}));
 
 /** Tenue → son attitude, avec sa touche à elle (miroir, regard, rythme, visage). Une tenue absente en reçoit une au hasard, toujours la même. */
 export const SKIN_ATTITUDES={
@@ -145,6 +148,8 @@ export function compile(name,touch) {
 const COUPE={s1_comtesse:"longue",s1_dolores:"longue"};
 for(const s of ["koi","opaline","alveole","paloma","facette","bergamote","yumi","sakura","perline","cirrus","praline","medusine","nuagine","rainette"])COUPE["s1_"+s]="courte";
 export const robeLongue=id=>COUPE[id]==="longue";
+/** Attitudes et coupes des tenues d'un lot (vague3/tenues.js) : les deux tables sont lues au moment de l'appel. */
+export function ajouteAttitudes(attitudes,robes) { Object.assign(SKIN_ATTITUDES,attitudes); Object.assign(COUPE,robes); }
 const ASSISE={ft:[.075,.127,.46,-.075,.127,.42],hip:.35,yaw:.35,g:[]}, PIEDS=[.13,.127,.08,-.13,.127,-.05], COTE=[.5,-.12];
 const EQUILIBRE={ft:[-.03,.2,.03,-.06,.127,-.03]}, BALLON={ft:PIEDS,dec:[.3,.12]}, visage={at:"head",p:[.06,-.055,.125],f:[-.42,.86,-.12],n:[-.38,.3,-.85],curl:"fist"};
 /** Attitude de départ → attitude de remplacement et sa touche. */
@@ -158,6 +163,7 @@ const VARIANTES={
     s1_lecture:["livre",{prop:["pouf","livre"],dec:COTE,H:{R:{at:"chest",p:[-.05,-.04,.32],f:[.35,.4,.7],n:[.05,.8,-.55],curl:"rest"},L:visage},l:[.2,-.75,.6,-.15,.95,.1]}],accroupi:["croise",{ex:"cool"}],depart:["videur",{ex:"focus"}]},
 };
 for(const V of Object.values(VARIANTES))Object.assign(V,{ballon:["ballon",BALLON],s1_balle:["s1_balle",{...BALLON,dec:[.56,.12]}],arbre:["arbre",EQUILIBRE],s1_zen:["s1_zen",EQUILIBRE]});
+{const X=v3Variantes({ASSISE,PIEDS,COTE,EQUILIBRE,BALLON,visage,hipL,hipR,pocL,pocR,backL,backR,crossR,crossL,chinR,elbowL,napeR,napeL,hairR,browR,heartR,heartL,kneeL,kneeR,DOWN_L,DOWN_R,AK_L,AK_R,FOLD_L,FOLD_R,UP_R,BACK_L,BACK_R,HIGH_R,HIGH_L,SIT,phoneR,cupR,stickR});for(const k in X)Object.assign(VARIANTES[k]||={},X[k]);}
 const made=new Map();
 /** Attitude d'une tenue, ou d'une pose du casier, adaptée à la coupe de la tenue portée. */
 export function attitudeFor(id,skin=id) {

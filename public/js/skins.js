@@ -8,6 +8,8 @@ import { ATELIER_MODELS, ATELIER_SKINS } from "./sugarAtelierTenues.js";
 import { COUTURE_MODELS, COUTURE_SKINS } from "./sugarCouture.js";
 import { DEFILE_MODELS, DEFILE_SKINS } from "./sugarDefile.js";
 import { PARADE_MODELS, PARADE_SKINS } from "./sugarParade.js";
+import { V3_MODELS, V3_SKINS } from "./vague3/tenues.js";
+import "./vague3/sacs.js";
 import { ATELIER_BAG_ICONS, atelierPack, isAtelierPack } from "./sugarAtelierSacs.js";
 import {SUGAR_SKINS,SUGAR_MODELS,SKY_BAGS,dressSugar,makeSugarPack} from "./candySky.js";
 import { SoftBox as RoundedBoxGeometry, cachedAccessory, cacheAccessory, compileOutfit, makeOutfit } from "./outfitBatch.js";
@@ -451,8 +453,8 @@ SKINS.push(
   { id: "reveur", name: "Rêveur", rar: C.easy, pat: "waves", cols: ["#c8e0ff", "#a0c8f8", "#ffffff"], acc: ["halo"], accCol: "#fff4c0", glow: "#fff4c0", shop: true },
   { id: "sentinelle", name: "Sentinelle", rar: C.super, pat: "holo", cols: ["#0a0f2a", "#1a2a6a", "#7af0ff", "#ff6ad5"], metal: 0.55, rough: 0.25, acc: ["visorBand", "pauldrons", "crest"], accCol: "#7af0ff", accMetal: 0.6, glow: "#7af0ff", pass: true },
 );
-Object.assign(MODELS,SUGAR_MODELS,ATELIER_MODELS,COUTURE_MODELS,DEFILE_MODELS,PARADE_MODELS);
-SKINS.push(...SUGAR_SKINS,...ATELIER_SKINS,...COUTURE_SKINS,...DEFILE_SKINS,...PARADE_SKINS);
+Object.assign(MODELS,SUGAR_MODELS,ATELIER_MODELS,COUTURE_MODELS,DEFILE_MODELS,PARADE_MODELS,V3_MODELS);
+SKINS.push(...SUGAR_SKINS,...ATELIER_SKINS,...COUTURE_SKINS,...DEFILE_SKINS,...PARADE_SKINS,...V3_SKINS);
 for (const s of SKINS) SKIN_BY_ID[s.id] = s;
 /** Styles disponibles pour chaque skin (id "skin~style"), débloqués en faisant des éliminations avec ce skin. */
 export const SKIN_STYLES = STYLE_DATA.STYLES;

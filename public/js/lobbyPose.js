@@ -1,5 +1,6 @@
 import {Vector3} from "three";
 import {attitudeFor,attitudeState,playAttitude} from "./lobbyAttitudes.js";
+import {POSES as V3_POSES} from "./vague3/poses.js";
 
 export const LOBBY_IDLES=[
   {id:"s1_peace",name:"Double V",season:1,pass:true},
@@ -33,6 +34,7 @@ export const LOBBY_IDLES=[
   {id:"s1_lampadaire",name:"Rendez-vous à minuit",season:1,wave:1,shop:true},
   {id:"s1_balle",name:"Balle au pied",season:1,wave:1,quest:true},
   {id:"s1_zen",name:"Équilibre parfait",season:1,wave:1,quest:true},
+  ...V3_POSES,
 ];
 const known=new Set(LOBBY_IDLES.map(p=>p.id));
 export const idleId=id=>known.has(id)?id:"none";

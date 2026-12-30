@@ -335,3 +335,6 @@ const scores = {
 export const spectacleMusic = Object.fromEntries(Object.keys(scores).map(id => [id, (K, from = 0) => { // `from` : instant rejoint quand on entre dans un duo déjà lancé
   if (!(from > .05)) return scores[id](K); const L = {}; for (const f in K) L[f] = (d, ...a) => { if (d >= from) K[f](d - from, ...a); }; scores[id](L);
 }]));
+
+// Aides partagées avec les emotes de la vague 3 (vague3/emotes*.js).
+export { bump, kick, rot, turn, dir, both, faceOf, bone, span, done, tint, stripes, confetti, nimbo, partner, headFit, SWEET };

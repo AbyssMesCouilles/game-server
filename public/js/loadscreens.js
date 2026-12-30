@@ -2,6 +2,7 @@
 // décor, lumières) rendue une seule fois en 1920×1080 avec anticrénelage, retouchée (vignette, grain, lueur, titre),
 // puis gardée en mémoire et sur le disque. « default » = la photo de la carte (comportement d'origine).
 import { atelierProp } from "./sugarAtelierSacs.js";
+import { ecrans as v3Ecrans } from "./vague3/ecrans.js";
 import * as THREE from "three";
 import { Character } from "./character.js";
 import { preview } from "./previews.js";
@@ -299,6 +300,8 @@ const SCENES = {
     chars: [{ skin: "revenant", emote: "dch_rise", at: 3.3, x: -1.6, z: 1.1, ry: 0.25 }, { skin: "commando", weapon: "zombifier", x: 1.5, z: 1.6, ry: Math.PI - 0.35, aim: true }],
     cam: [[0.3, 1.45, 6.6], [0, 1.4, -1.5]], fov: 42, bloom: true },
 };
+// Vague 3 : les scènes du lot vivent dans vague3/ecrans.js, qui reçoit les décors tout prêts.
+Object.assign(SCENES, v3Ecrans({ THREE, mesh, mat, glowM, gradientTex, glowSprite, shadowBlob, giant, clouds, balloon, biplane, lolly, sweets, cake, skyThrone, PINK, MINT, CREAM, GOLD, SKY }));
 
 function build(def) {
   const sc = new THREE.Scene(), chars = [];
