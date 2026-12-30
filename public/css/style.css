@@ -770,7 +770,7 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; }
 .shop-card .sc-name { font-weight: 700; } .shop-card .sc-type { font-size: 11px; color: var(--muted); } .shop-card .sc-price { font-weight: 800; color: #ffd45a; } .shop-card.owned .sc-price { color: #4fd18b; }
 .coat-sw.big { width: 86px; height: 56px; }
 .shop-detail { position: absolute; right: 24px; top: 90px; width: 300px; padding: 18px; border-radius: 12px; background: rgba(9,12,17,0.9); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
-.shop-detail .sd-name { font-family: var(--display); font-size: 30px; letter-spacing: 2px; } .shop-detail .sd-type { font-weight: 800; letter-spacing: 2px; font-size: 12px; } .sd-hint { font-size: 12px; }
+.shop-detail .sd-name { font-family: var(--display); font-size: 30px; letter-spacing: 2px; } .shop-detail .sd-type { font-weight: 800; letter-spacing: 2px; font-size: 12px; } .sd-hint { font-size: 12px; } .shop-detail .sd-desc { font-size: 13px; font-style: italic; line-height: 1.35; }
 
 .soon-badge { background: #555 !important; }
 /* Quête épinglée */
