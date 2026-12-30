@@ -1,0 +1,26 @@
+{
+ "banners": [
+  {"id":"s1_bordnuage","name":"Tous au bord du nuage","season":1,"wave":3,"rar":"super","quest":true,"css":"linear-gradient(120deg,#2f8fd0,#ffc4d8)","provisoire":true},
+  {"id":"s1_heureallumeur","name":"L’heure de l’allumeur","season":1,"wave":3,"rar":"epic","shop":true,"css":"linear-gradient(120deg,#1d2270,#ffd36a)","provisoire":true},
+  {"id":"s1_passec","name":"Le ciel n’est pas sec","season":1,"wave":3,"rar":"epic","quest":true,"css":"linear-gradient(120deg,#1d2270,#ffd36a)","provisoire":true},
+  {"id":"s1_session","name":"Session de nuit","season":1,"wave":3,"rar":"epic","shop":true,"css":"linear-gradient(100deg,#15131f,#3a1f4d 30%,#ff5f9a 48%,#3fd8d0 58%,#3a1f4d 76%,#15131f)","anim":"shift","provisoire":true},
+  {"id":"s1_voiles","name":"Voiles ouvertes","season":1,"wave":3,"rar":"hard","shop":true,"css":"linear-gradient(120deg,#ff8a3c,#fff1de)","provisoire":true},
+  {"id":"s1_fosse","name":"Fosse d’orchestre","season":1,"wave":3,"rar":"hard","quest":true,"css":"linear-gradient(120deg,#7a3a1c,#f0b35a)","provisoire":true},
+  {"id":"s1_souvenirs","name":"Souvenirs de la bande","season":1,"wave":3,"rar":"hard","shop":true,"css":"linear-gradient(120deg,#2f8fd0,#ffc4d8)","provisoire":true},
+  {"id":"s1_coupe","name":"Table de coupe","season":1,"wave":3,"rar":"hard","shop":true,"css":"linear-gradient(120deg,#ff8a3c,#fff1de)","provisoire":true},
+  {"id":"s1_rangs","name":"Rang endroit, rang envers","season":1,"wave":3,"rar":"medium","quest":true,"css":"linear-gradient(120deg,#d8437c,#ffd9a8)","provisoire":true},
+  {"id":"s1_menagerie","name":"Ménagerie de baudruche","season":1,"wave":3,"rar":"medium","shop":true,"css":"linear-gradient(120deg,#ff5f93,#7fe3d8)","provisoire":true}
+ ],
+ "tags": [
+  {"id":"s1_hautecouture","name":"Haute couture","season":1,"wave":3,"rar":"super","quest":true,"icon":"🪡","bg":"repeating-linear-gradient(90deg,#f5b93f33 0 6px,transparent 6px 12px),linear-gradient(105deg,#17131c,#3b2a1c)","fg":"#ffe9b0","provisoire":true},
+  {"id":"s1_oreille","name":"Oreille absolue","season":1,"wave":3,"rar":"epic","shop":true,"icon":"🎻","bg":"radial-gradient(circle at 28% 50%,#f0a23c,#8a3a1c 55%,#3a1710)","fg":"#fff6e6","provisoire":true},
+  {"id":"s1_roifeve","name":"Roi de la fève","season":1,"wave":3,"rar":"epic","quest":true,"icon":"👑","bg":"linear-gradient(105deg,#c98424,#f5b93f 45%,#ffe9a8)","fg":"#5a1420","provisoire":true},
+  {"id":"s1_beatmaker","name":"Beatmaker","season":1,"wave":3,"rar":"hard","shop":true,"icon":"🎛️","bg":"repeating-linear-gradient(90deg,transparent 0 13px,#15131f 13px 16px),linear-gradient(90deg,#ff5f9a,#ff9a3d,#ffe27a,#3fd8d0)","fg":"#1a1424","provisoire":true},
+  {"id":"s1_mamiegang","name":"Mamie gang","season":1,"wave":3,"rar":"hard","shop":true,"icon":"🧶","bg":"repeating-linear-gradient(90deg,#1f1a2a 0 3px,transparent 3px 26px),linear-gradient(90deg,#ff5f8f,#ffd84a,#6fd9b8,#2fb3b8,#b9a4f2)","fg":"#1f1a2a","provisoire":true},
+  {"id":"s1_chutelibre","name":"Chute libre","season":1,"wave":3,"rar":"hard","shop":true,"icon":"🪂","bg":"linear-gradient(90deg,transparent 18%,#17307ae6 46%),repeating-conic-gradient(from 0deg at 8% 50%,#ff6a3d 0 15deg,#fff6ea 15deg 30deg)","fg":"#fff","provisoire":true},
+  {"id":"s1_allume","name":"Allumé","season":1,"wave":3,"rar":"hard","shop":true,"icon":"💡","bg":"radial-gradient(circle at 12% 50%,#ffe08a99,transparent 36%),linear-gradient(105deg,#141a44,#5a3f8f)","fg":"#ffe9a8","provisoire":true},
+  {"id":"s1_gonfleabloc","name":"Gonflé à bloc","season":1,"wave":3,"rar":"medium","shop":true,"icon":"🎈","bg":"linear-gradient(105deg,#ff5d8f,#ffb9cc)","fg":"#fff","provisoire":true},
+  {"id":"s1_pasmoi","name":"C’était pas moi","season":1,"wave":3,"rar":"medium","quest":true,"icon":"😇","bg":"linear-gradient(105deg,#8fd0f0,#fff6ea)","fg":"#2b3f70","provisoire":true},
+  {"id":"s1_promis","name":"Dernière, promis","season":1,"wave":3,"rar":"medium","quest":true,"icon":"🤞","bg":"linear-gradient(105deg,#232a5c,#a98bf0)","fg":"#fff","provisoire":true}
+ ]
+}

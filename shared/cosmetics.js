@@ -18,6 +18,12 @@ const KILLFX = [
   { id: "s1_perles", name: "Thé renversé", icon: "🧋", rar: "hard", season: 1, wave: 1, desc: "Les perles de tapioca roulent partout." },
   { id: "s1_eclipse", name: "Petite éclipse", icon: "🌒", rar: "epic", season: 1, wave: 1, desc: "Une éclipse avale la lumière, puis s’effondre." },
   { id: "s1_geyser", name: "Geyser du lagon", icon: "🌊", rar: "hard", season: 1, wave: 1, desc: "Une colonne d’eau turquoise et ses bulles." },
+  { id: "s1_retour", name: "Retour à l’expéditeur", icon: "✉️", rar: "epic", shop: true, price: 1100, season: 1, wave: 3, desc: "Un coup de tampon, une enveloppe ailée, et le voilà reparti." },
+  { id: "s1_etoiledeplus", name: "Une étoile de plus", icon: "⭐", rar: "epic", season: 1, wave: 3, desc: "Une lueur monte et allume une étoile au-dessus du combat." },
+  { id: "s1_largage", name: "Largage", icon: "🪂", rar: "hard", shop: true, price: 850, season: 1, wave: 3, desc: "Six petits parachutes et leurs colis redescendent doucement." },
+  { id: "s1_badamtss", name: "Ba-dam tss", icon: "🥁", rar: "hard", shop: true, price: 900, season: 1, wave: 3, desc: "Deux coups de caisse, puis une paire de cymbales." },
+  { id: "s1_pfuit", name: "Pfuiiit", icon: "💨", rar: "hard", shop: true, price: 850, season: 1, wave: 3, desc: "Un ballon part en vrille en se dégonflant." },
+  { id: "s1_dixsurdix", name: "Dix sur dix", icon: "🔟", rar: "medium", season: 1, wave: 3, desc: "Trois pancartes surgissent du sol : dix, dix, dix." },
 ];
 const TRAILS = [
   { id: "none", name: "Flamme classique", icon: "🔥", rar: "easy", free: true, desc: "La flamme orange du jetpack." },
@@ -35,6 +41,12 @@ const TRAILS = [
   { id: "s1_bulles", name: "Bain moussant", icon: "🫧", rar: "medium", season: 1, wave: 1, desc: "Des bulles irisées qui remontent." },
   { id: "s1_tapioca", name: "Fond de gobelet", icon: "🟤", rar: "hard", season: 1, wave: 1, desc: "Des perles de tapioca et un nuage de lait." },
   { id: "s1_couronne", name: "Couronne solaire", icon: "🌘", rar: "epic", season: 1, wave: 1, desc: "Des étoiles d’or dans une fumée d’éclipse." },
+  { id: "s1_reverberes", name: "Réverbères du ciel", icon: "🌟", rar: "epic", shop: true, price: 1100, season: 1, wave: 3, desc: "Des étoiles qui restent allumées là où tu es passé." },
+  { id: "s1_laine", name: "Fil de laine", icon: "🧶", rar: "hard", shop: true, price: 850, season: 1, wave: 3, desc: "Deux brins de laine torsadés, un fraise et un turquoise." },
+  { id: "s1_enretard", name: "Courrier en retard", icon: "📨", rar: "hard", season: 1, wave: 3, desc: "Des enveloppes qui tombent en feuille morte." },
+  { id: "s1_chaussettes", name: "Chaussettes orphelines", icon: "🧦", rar: "hard", shop: true, price: 850, season: 1, wave: 3, desc: "Des chaussettes rayées, jamais deux pareilles." },
+  { id: "s1_fausses", name: "Fausses notes", icon: "🎶", rar: "medium", shop: true, price: 700, season: 1, wave: 3, desc: "Des notes de musique qui se dandinent." },
+  { id: "s1_gommettes", name: "Pluie de gommettes", icon: "🎊", rar: "medium", season: 1, wave: 3, desc: "Des gommettes de toutes les couleurs." },
 ];
 const BY_KFX = new Map(KILLFX.map(x => [x.id, x])), BY_TRAIL = new Map(TRAILS.map(x => [x.id, x]));
 module.exports = { KILLFX, TRAILS, BY_KFX, BY_TRAIL };

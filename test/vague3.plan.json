@@ -1,0 +1,140 @@
+{
+ "vague": 3,
+ "saison": 1,
+ "lots": {
+  "tenues-a": {"fichier": "public/js/vague3/tenuesA.js", "objets": [
+   {"type":"skin","id":"s1_ombelle","name":"Ombelle","rar":"super","shop":true,"price":2000,"desc":"Elle n’atterrit jamais : elle fait son entrée.","collection":"Haute Altitude","corps":"femme"},
+   {"type":"skin","id":"s1_cachet","name":"Dame Cachet","rar":"epic","quest":"q_s1_sk_cachet","desc":"Une lettre d’amour jamais envoyée. Elle a fini par se porter elle-même.","collection":"Haute Altitude","corps":"femme"},
+   {"type":"skin","id":"s1_gaspard","name":"Gaspard Hélice","rar":"epic","shop":true,"price":1500,"desc":"Son nœud papillon a fait ses heures de vol.","collection":"Haute Altitude","corps":"homme"},
+   {"type":"skin","id":"s1_mistral","name":"Mistral","rar":"hard","quest":"q_s1_sk_mistral","desc":"Il sait d’où vient le vent : il le porte au bras.","collection":"Haute Altitude","corps":"fin"}
+  ]},
+  "tenues-b": {"fichier": "public/js/vague3/tenuesB.js", "objets": [
+   {"type":"skin","id":"s1_pelote","name":"Mamie Pelote","rar":"super","shop":true,"price":2000,"desc":"Soixante ans de tricot. Zéro maille perdue. Zéro pitié.","collection":"Club Maille","corps":"femme"},
+   {"type":"skin","id":"s1_gus","name":"Gus Jacquard","rar":"hard","shop":true,"price":1200,"desc":"Un pull, douze nuages, trois avions. Il a tout compté.","collection":"Club Maille","corps":"fort"},
+   {"type":"skin","id":"s1_come","name":"Côme Torsade","rar":"hard","quest":"q_s1_sk_come","desc":"On ne voit que ses yeux. Et ses moufles.","collection":"Club Maille","corps":"fin"},
+   {"type":"skin","id":"s1_ninon","name":"Ninon Pompon","rar":"medium","shop":true,"price":900,"desc":"Quatre mètres d’écharpe. Elle a eu froid une fois.","collection":"Club Maille","corps":"femme"}
+  ]},
+  "tenues-c": {"fichier": "public/js/vague3/tenuesC.js", "objets": [
+   {"type":"skin","id":"s1_violoncelle","name":"Dame Violoncelle","rar":"super","shop":true,"price":2000,"desc":"Quatre cordes, une âme. Elle se joue de tout le monde.","collection":"Grand Orchestre","corps":"femme"},
+   {"type":"skin","id":"s1_helicon","name":"Major Hélicon","rar":"epic","quest":"q_s1_sk_helicon","desc":"On l’entend avant de le voir. Ensuite on ne voit plus que lui.","collection":"Grand Orchestre","corps":"fort"},
+   {"type":"skin","id":"s1_musette","name":"Mademoiselle Musette","rar":"hard","shop":true,"price":1200,"desc":"Tirez, poussez. Elle a toujours un air en réserve.","collection":"Grand Orchestre","corps":"femme"},
+   {"type":"skin","id":"s1_potard","name":"Potard","rar":"epic","shop":true,"price":1500,"desc":"Seize pads, quatre pistes, zéro sommeil.","collection":"Grand Orchestre","corps":"homme"}
+  ]},
+  "tenues-d": {"fichier": "public/js/vague3/tenuesD.js", "objets": [
+   {"type":"skin","id":"s1_lumignon","name":"Lumignon","rar":"super","shop":true,"price":2000,"desc":"Il allume les étoiles une par une. Il a commencé il y a neuf mille ans, il en est à la moitié.","collection":"Les Petits Métiers du ciel","corps":"fin"},
+   {"type":"skin","id":"s1_barberose","name":"Barbe-Rose","rar":"epic","shop":true,"price":1500,"desc":"Sa barbe se mange. Il te demande de ne pas insister.","collection":"Les Petits Métiers du ciel","corps":"fort"},
+   {"type":"skin","id":"s1_tess","name":"Tess Tonnerre","rar":"hard","quest":"q_s1_sk_tess","desc":"Elle a dressé un orage. Il fait encore pipi sur le tapis.","collection":"Les Petits Métiers du ciel","corps":"femme"},
+   {"type":"skin","id":"s1_vermillon","name":"Madame Vermillon","rar":"medium","quest":"q_s1_sk_vermillon","desc":"Elle repeint le coucher du soleil tous les soirs. Le lundi, elle bâcle.","collection":"Les Petits Métiers du ciel","corps":"femme"}
+  ]},
+  "tenues-e": {"fichier": "public/js/vague3/tenuesE.js", "objets": [
+   {"type":"skin","id":"s1_altesse","name":"Altesse Hélium","rar":"epic","shop":true,"price":1400,"desc":"Attache-la bien. Elle a déjà failli partir deux fois.","collection":"Fête surprise","corps":"femme"},
+   {"type":"skin","id":"s1_toutou","name":"Toutou Pouic","rar":"hard","quest":"q_s1_sk_toutou","desc":"Trois tours de main et un nœud. Il remue la queue.","collection":"Fête surprise","corps":"fin"},
+   {"type":"skin","id":"s1_carton","name":"Sire Carton","rar":"hard","quest":"q_s1_sk_carton","desc":"Armure : les cartons des cadeaux. Courage : illimité.","collection":"Fête surprise","corps":"fort"},
+   {"type":"skin","id":"s1_languette","name":"Lise Languette","rar":"medium","shop":true,"price":900,"desc":"À découper suivant les pointillés. Ne pas plier.","collection":"Fête surprise","corps":"femme"}
+  ]},
+  "emotes-a": {"fichier": "public/js/vague3/emotesA.js", "objets": [
+   {"type":"emote","id":"s1_fanfare","name":"La fanfare du quartier","rar":"epic","shop":true,"price":800,"desc":"Seul, tu fais boum. À cinq, vous faites un défilé.","collection":"Grand Orchestre","icon":"🥁","dur":9.6},
+   {"type":"emote","id":"s1_pads","name":"Boîte à rythmes","rar":"epic","shop":true,"price":750,"desc":"Tu poses le rythme. Tes potes posent le reste.","collection":"Grand Orchestre","icon":"🎛️","dur":9.6},
+   {"type":"emote","id":"s1_contreut","name":"Contre-ut","rar":"hard","quest":"q_s1_em_contreut","desc":"Éloigne les verres.","collection":"Grand Orchestre","icon":"🥂","dur":7.5},
+   {"type":"emote","id":"s1_tapisrose","name":"Tapis rose","rar":"hard","shop":true,"price":600,"desc":"L’emote faite pour montrer ta tenue. Toute ta tenue.","collection":"Haute Altitude","icon":"👠","dur":8}
+  ]},
+  "emotes-b": {"fichier": "public/js/vague3/emotesB.js", "objets": [
+   {"type":"emote","id":"s1_photobande","name":"Photo de bande","rar":"hard","quest":"q_s1_em_photobande","desc":"Ne bougez plus. Toi non plus. Surtout toi.","collection":"La bande au complet","icon":"📸","dur":9},
+   {"type":"emote","id":"s1_juges","name":"Les juges sont formels","rar":"medium","shop":true,"price":450,"desc":"Pour noter le tir d’un pote. Avec objectivité.","collection":"La bande au complet","icon":"🔟","dur":7},
+   {"type":"emote","id":"s1_soleil123","name":"Un, deux, trois… soleil !","rar":"hard","quest":"q_s1_em_soleil123","desc":"Le premier qui bouge a perdu. Tout le monde bouge.","collection":"La bande au complet","icon":"☀️","dur":9.6},
+   {"type":"emote","id":"s1_feve","name":"J’ai la fève !","rar":"medium","shop":true,"price":400,"desc":"Tu es roi jusqu’à la prochaine manche.","collection":"Fête surprise","icon":"👑","dur":9}
+  ]},
+  "emotes-c": {"fichier": "public/js/vague3/emotesC.js", "objets": [
+   {"type":"emote","id":"s1_atterrissage","name":"Atterrissage couture","rar":"epic","shop":true,"price":750,"desc":"Tout le monde peut tomber. Peu savent arriver.","collection":"Haute Altitude","icon":"🪂","dur":8.5},
+   {"type":"emote","id":"s1_aupied","name":"Au pied, l’orage !","rar":"hard","quest":"q_s1_em_aupied","desc":"Assis. Assis ! Bon. Pas assis.","collection":"Les Petits Métiers du ciel","icon":"🌩️","dur":9},
+   {"type":"emote","id":"s1_allumage","name":"Allumage des étoiles","rar":"epic","shop":true,"price":800,"desc":"Plus que quatre milliards.","collection":"Les Petits Métiers du ciel","icon":"🌟","dur":9},
+   {"type":"emote","id":"s1_sculpteur","name":"Sculpteur de ballons","rar":"hard","shop":true,"price":550,"desc":"Un chien. Enfin, presque un chien.","collection":"Fête surprise","icon":"🐩","dur":9}
+  ]},
+  "sacs-a": {"fichier": "public/js/vague3/sacsA.js", "objets": [
+   {"type":"bag","id":"s1_secours","name":"Voile de secours","rar":"hard","shop":true,"price":600,"desc":"Au cas où. Et pour le style.","collection":"Haute Altitude","icon":"🪂"},
+   {"type":"bag","id":"s1_boitelettres","name":"Boîte aux lettres ailée","rar":"hard","quest":"q_s1_sac_boitelettres","desc":"Elle vole. Le courrier arrive quand même en retard.","collection":"Haute Altitude","icon":"📮"},
+   {"type":"bag","id":"s1_buste","name":"Buste d’atelier","rar":"hard","shop":true,"price":600,"desc":"La robe n’est pas finie. Elle ne le sera jamais.","collection":"Haute Altitude","icon":"🧵"},
+   {"type":"bag","id":"s1_tricot","name":"Tricot en cours","rar":"medium","shop":true,"price":450,"desc":"Rang 412. Plus que 2 000.","collection":"Club Maille","icon":"🧶"},
+   {"type":"bag","id":"s1_laverie","name":"Laverie de poche","rar":"epic","shop":true,"price":800,"desc":"Programme laine, 30 degrés. Il manque toujours une chaussette.","collection":"Club Maille","icon":"🧦"},
+   {"type":"bag","id":"s1_sacasac","name":"Sac à sac à sac","rar":"medium","quest":"q_s1_sac_sacasac","desc":"Un sac à dos, qui porte un sac à dos, qui porte un sac à dos.","collection":"La bande au complet","icon":"🎒"}
+  ]},
+  "sacs-b": {"fichier": "public/js/vague3/sacsB.js", "objets": [
+   {"type":"bag","id":"s1_gramophone","name":"Gramophone liseron","rar":"epic","shop":true,"price":900,"desc":"Le pavillon a fleuri cette nuit.","collection":"Grand Orchestre","icon":"📯"},
+   {"type":"bag","id":"s1_metronome","name":"Métronome","rar":"hard","shop":true,"price":600,"desc":"Soixante battements par minute. Les tiens, c’est ton affaire.","collection":"Grand Orchestre","icon":"⏱️"},
+   {"type":"bag","id":"s1_hotte","name":"Hotte d’étoiles","rar":"super","quest":"q_s1_sac_hotte","desc":"La tournée du soir. Il en reste toujours au fond.","collection":"Les Petits Métiers du ciel","icon":"🌟"},
+   {"type":"bag","id":"s1_turbine","name":"Turbine à sucre filé","rar":"epic","quest":"q_s1_sac_turbine","desc":"Elle tourne toute seule. Ne mets pas tes cheveux dedans.","collection":"Les Petits Métiers du ciel","icon":"🍭"},
+   {"type":"bag","id":"s1_bonbonne","name":"Hélium de poche","rar":"hard","shop":true,"price":600,"desc":"Tient trois ballons en laisse. Le manomètre est optimiste.","collection":"Fête surprise","icon":"🎈"},
+   {"type":"bag","id":"s1_remontoir","name":"Clé de remontoir","rar":"medium","quest":"q_s1_sac_remontoir","desc":"Ne pas remonter à fond.","collection":"Fête surprise","icon":"🗝️"}
+  ]},
+  "motifs-a": {"fichier": "public/js/vague3/motifsA.js", "objets": [
+   {"type":"coat","id":"s1_toile","name":"Toile de voilure","rar":"hard","shop":true,"price":600,"desc":"Pliée, contrôlée, prête à s’ouvrir.","collection":"Haute Altitude"},
+   {"type":"coat","id":"s1_cire","name":"Cire à cacheter","rar":"hard","quest":"q_s1_rev_cire","desc":"Scellé. Ne pas ouvrir avant la fin de la manche.","collection":"Haute Altitude"},
+   {"type":"coat","id":"s1_granny","name":"Carrés de mamie","rar":"hard","shop":true,"price":600,"desc":"Fait main. Fait mal.","collection":"Club Maille"},
+   {"type":"coat","id":"s1_jacquard","name":"Jacquard d’altitude","rar":"medium","quest":"q_s1_rev_jacquard","desc":"Douze nuages au rang, un avion rouge.","collection":"Club Maille"},
+   {"type":"coat","id":"s1_bouquetfinal","name":"Bouquet final","rar":"epic","quest":"q_s1_rev_bouquetfinal","desc":"Le feu d’artifice tient sur ton arme.","collection":"Fête surprise","vivant":true},
+   {"type":"coat","id":"s1_papierbulle","name":"Papier bulle","rar":"hard","shop":true,"price":600,"desc":"Interdit de ne pas appuyer.","collection":"Fête surprise","vivant":true}
+  ]},
+  "motifs-b": {"fichier": "public/js/vague3/motifsB.js", "objets": [
+   {"type":"coat","id":"s1_seizepas","name":"Seize pas","rar":"epic","shop":true,"price":900,"desc":"Le rythme tourne. Même quand tu rates.","collection":"Grand Orchestre","vivant":true},
+   {"type":"coat","id":"s1_lutherie","name":"Vernis de luthier","rar":"hard","shop":true,"price":600,"desc":"Trois cents ans de savoir-faire. Sur un fusil.","collection":"Grand Orchestre"},
+   {"type":"coat","id":"s1_couchant","name":"Couchant à la gouache","rar":"epic","quest":"q_s1_rev_couchant","desc":"Peint ce soir. Signé demain.","collection":"Les Petits Métiers du ciel","vivant":true},
+   {"type":"coat","id":"s1_chapiteau","name":"Toile de chapiteau","rar":"medium","quest":"q_s1_rev_chapiteau","desc":"Entrez, entrez, il reste de la place au fond.","collection":"Les Petits Métiers du ciel","vivant":true},
+   {"type":"coat","id":"s1_baudruche","name":"Baudruche","rar":"medium","shop":true,"price":450,"desc":"Ne pas approcher d’un cactus.","collection":"Fête surprise","vivant":true},
+   {"type":"coat","id":"s1_cartonplein","name":"Carton plein","rar":"medium","quest":"q_s1_rev_cartonplein","desc":"Pour faire un carton.","collection":"Fête surprise"}
+  ]},
+  "poses": {"fichier": "public/js/vague3/poses.js", "objets": [
+   {"type":"pose","id":"s1_critique","name":"Critique de mode","rar":"hard","shop":true,"price":500,"desc":"Au premier rang. Tout vu. Rien ne l’a convaincu.","collection":"Haute Altitude"},
+   {"type":"pose","id":"s1_mesures","name":"Entre deux mesures","rar":"hard","shop":true,"price":500,"desc":"Chut. Ça va reprendre.","collection":"Grand Orchestre"},
+   {"type":"pose","id":"s1_sousvoile","name":"Sous voile","rar":"hard","quest":"q_s1_po_sousvoile","desc":"Encore vingt-cinq centimètres.","collection":"Haute Altitude"},
+   {"type":"pose","id":"s1_mailles","name":"Maille après maille","rar":"medium","shop":true,"price":400,"desc":"Encore un rang et j’arrive.","collection":"Club Maille"},
+   {"type":"pose","id":"s1_bolide","name":"Bolide en carton","rar":"hard","quest":"q_s1_po_bolide","desc":"Zéro à cent en imagination.","collection":"Fête surprise"},
+   {"type":"pose","id":"s1_echelle","name":"La dernière de la rangée","rar":"hard","shop":true,"price":500,"desc":"Celle-là, elle saute tout le temps.","collection":"Les Petits Métiers du ciel"},
+   {"type":"pose","id":"s1_attente","name":"Vous êtes prêts ?","rar":"medium","shop":true,"price":400,"desc":"Pour ceux qui attendent toujours les autres.","collection":"La bande au complet"},
+   {"type":"pose","id":"s1_retourne","name":"Parapluie retourné","rar":"medium","quest":"q_s1_po_retourne","desc":"Il ne pleut même pas.","collection":"Haute Altitude"}
+  ]},
+  "effets": {"fichier": "public/js/vague3/effets.js", "objets": [
+   {"type":"killfx","id":"s1_retour","name":"Retour à l’expéditeur","rar":"epic","shop":true,"price":1100,"desc":"N’habite plus à l’adresse indiquée.","collection":"Haute Altitude","icon":"✉️","effet":"Un coup de tampon, une enveloppe ailée, et le voilà reparti."},
+   {"type":"killfx","id":"s1_etoiledeplus","name":"Une étoile de plus","rar":"epic","quest":"q_s1_fx_etoiledeplus","desc":"Chaque élimination en allume une. Lumignon te remercie.","collection":"Les Petits Métiers du ciel","icon":"⭐","effet":"Une lueur monte et allume une étoile au-dessus du combat."},
+   {"type":"killfx","id":"s1_largage","name":"Largage","rar":"hard","shop":true,"price":850,"desc":"Colis bien arrivé.","collection":"Haute Altitude","icon":"🪂","effet":"Six petits parachutes et leurs colis redescendent doucement."},
+   {"type":"killfx","id":"s1_badamtss","name":"Ba-dam tss","rar":"hard","shop":true,"price":900,"desc":"Parce que c’était drôle. Pour toi.","collection":"Grand Orchestre","icon":"🥁","effet":"Deux coups de caisse, puis une paire de cymbales."},
+   {"type":"killfx","id":"s1_pfuit","name":"Pfuiiit","rar":"hard","shop":true,"price":850,"desc":"Il part dans tous les sens. Puis plus du tout.","collection":"Fête surprise","icon":"💨","effet":"Un ballon part en vrille en se dégonflant."},
+   {"type":"killfx","id":"s1_dixsurdix","name":"Dix sur dix","rar":"medium","quest":"q_s1_fx_dixsurdix","desc":"Le jury est unanime.","collection":"La bande au complet","icon":"🔟","effet":"Trois pancartes surgissent du sol : dix, dix, dix."}
+  ]},
+  "trainees": {"fichier": "public/js/vague3/trainees.js", "objets": [
+   {"type":"trail","id":"s1_reverberes","name":"Réverbères du ciel","rar":"epic","shop":true,"price":1100,"desc":"Tu laisses la lumière allumée derrière toi.","collection":"Les Petits Métiers du ciel","icon":"🌟","effet":"Des étoiles qui restent allumées là où tu es passé."},
+   {"type":"trail","id":"s1_laine","name":"Fil de laine","rar":"hard","shop":true,"price":850,"desc":"Tu te détricotes en plein vol.","collection":"Club Maille","icon":"🧶","effet":"Deux brins de laine torsadés, un fraise et un turquoise."},
+   {"type":"trail","id":"s1_enretard","name":"Courrier en retard","rar":"hard","quest":"q_s1_tr_enretard","desc":"Désolé pour le délai. Il y avait du vent.","collection":"Haute Altitude","icon":"📨","effet":"Des enveloppes qui tombent en feuille morte."},
+   {"type":"trail","id":"s1_chaussettes","name":"Chaussettes orphelines","rar":"hard","shop":true,"price":850,"desc":"C’est donc là qu’elles partent.","collection":"Club Maille","icon":"🧦","effet":"Des chaussettes rayées, jamais deux pareilles."},
+   {"type":"trail","id":"s1_fausses","name":"Fausses notes","rar":"medium","shop":true,"price":700,"desc":"Tu voles juste. Tu joues faux.","collection":"Grand Orchestre","icon":"🎶","effet":"Des notes de musique qui se dandinent."},
+   {"type":"trail","id":"s1_gommettes","name":"Pluie de gommettes","rar":"medium","quest":"q_s1_tr_gommettes","desc":"Une de chaque couleur. Puis encore une.","collection":"Fête surprise","icon":"🎊","effet":"Des gommettes de toutes les couleurs."}
+  ]},
+  "profil": {"fichier": "public/js/vague3/profil.json", "objets": [
+   {"type":"banner","id":"s1_bordnuage","name":"Tous au bord du nuage","rar":"super","quest":"q_s1_ban_bordnuage","desc":"La meilleure place, c’est à côté des autres.","collection":"La bande au complet","genre":"img"},
+   {"type":"banner","id":"s1_heureallumeur","name":"L’heure de l’allumeur","rar":"epic","shop":true,"price":900,"desc":"À gauche, il fait encore sombre. Il arrive.","collection":"Les Petits Métiers du ciel","genre":"img"},
+   {"type":"banner","id":"s1_passec","name":"Le ciel n’est pas sec","rar":"epic","quest":"q_s1_ban_passec","desc":"Encore deux couches et on pourra regarder.","collection":"Les Petits Métiers du ciel","genre":"img"},
+   {"type":"banner","id":"s1_session","name":"Session de nuit","rar":"epic","shop":true,"price":900,"desc":"Il est quatre heures. Encore une prise.","collection":"Grand Orchestre","genre":"css"},
+   {"type":"banner","id":"s1_voiles","name":"Voiles ouvertes","rar":"hard","shop":true,"price":700,"desc":"Vu d’en dessous, le ciel est en fleurs.","collection":"Haute Altitude","genre":"img"},
+   {"type":"banner","id":"s1_fosse","name":"Fosse d’orchestre","rar":"hard","quest":"q_s1_ban_fosse","desc":"Silence. On accorde.","collection":"Grand Orchestre","genre":"img"},
+   {"type":"banner","id":"s1_souvenirs","name":"Souvenirs de la bande","rar":"hard","shop":true,"price":600,"desc":"Cinq photos. Aucune n’est réussie. Toutes sont parfaites.","collection":"La bande au complet","genre":"img"},
+   {"type":"banner","id":"s1_coupe","name":"Table de coupe","rar":"hard","shop":true,"price":600,"desc":"Mesure deux fois, coupe une fois.","collection":"Haute Altitude","genre":"img"},
+   {"type":"banner","id":"s1_rangs","name":"Rang endroit, rang envers","rar":"medium","quest":"q_s1_ban_rangs","desc":"Presque fini.","collection":"Club Maille","genre":"img"},
+   {"type":"banner","id":"s1_menagerie","name":"Ménagerie de baudruche","rar":"medium","shop":true,"price":500,"desc":"Aucun animal n’a été gonflé de force.","collection":"Fête surprise","genre":"img"},
+   {"type":"tag","id":"s1_hautecouture","name":"Haute couture","rar":"super","quest":"q_s1_tag_hautecouture","desc":"Cousu main, point par point.","collection":"Haute Altitude"},
+   {"type":"tag","id":"s1_oreille","name":"Oreille absolue","rar":"epic","shop":true,"price":800,"desc":"Il entend quand tu rates.","collection":"Grand Orchestre"},
+   {"type":"tag","id":"s1_roifeve","name":"Roi de la fève","rar":"epic","quest":"q_s1_tag_roifeve","desc":"Couronné en janvier. Détrôné en janvier.","collection":"Fête surprise"},
+   {"type":"tag","id":"s1_beatmaker","name":"Beatmaker","rar":"hard","shop":true,"price":500,"desc":"Seize pads et pas une heure de sommeil.","collection":"Grand Orchestre"},
+   {"type":"tag","id":"s1_mamiegang","name":"Mamie gang","rar":"hard","shop":true,"price":500,"desc":"On tricote, on cogne, on rentre pour le goûter.","collection":"Club Maille"},
+   {"type":"tag","id":"s1_chutelibre","name":"Chute libre","rar":"hard","shop":true,"price":500,"desc":"La descente, c’est le meilleur moment.","collection":"Haute Altitude"},
+   {"type":"tag","id":"s1_allume","name":"Allumé","rar":"hard","shop":true,"price":500,"desc":"Dans tous les sens du terme.","collection":"Les Petits Métiers du ciel"},
+   {"type":"tag","id":"s1_gonfleabloc","name":"Gonflé à bloc","rar":"medium","shop":true,"price":250,"desc":"Attention aux épingles.","collection":"Fête surprise"},
+   {"type":"tag","id":"s1_pasmoi","name":"C’était pas moi","rar":"medium","quest":"q_s1_tag_pasmoi","desc":"La grenade est partie toute seule.","collection":"La bande au complet"},
+   {"type":"tag","id":"s1_promis","name":"Dernière, promis","rar":"medium","quest":"q_s1_tag_promis","desc":"Tout le monde l’a dit. Personne ne l’a tenue.","collection":"La bande au complet"}
+  ]},
+  "ecrans": {"fichier": "public/js/vague3/ecrans.js", "objets": [
+   {"type":"loading","id":"s1_ecran_defile","name":"Ciel de sucre : le grand défilé","rar":"epic","shop":true,"price":900,"desc":"Ce soir, le podium est à 3 000 mètres.","collection":"Haute Altitude"},
+   {"type":"loading","id":"s1_ecran_orchestre","name":"Ciel de sucre : répétition générale","rar":"hard","quest":"q_s1_ecr_orchestre","desc":"Tout le monde est là. On reprend à la mesure douze.","collection":"Grand Orchestre"},
+   {"type":"loading","id":"s1_ecran_releve","name":"Ciel de sucre : la relève de nuit","rar":"epic","quest":"q_s1_ecr_releve","desc":"Le jour s’en va. Eux, ils commencent.","collection":"Les Petits Métiers du ciel"},
+   {"type":"loading","id":"s1_ecran_bande","name":"Ciel de sucre : la photo de classe","rar":"medium","shop":true,"price":500,"desc":"Le petit oiseau va sortir.","collection":"La bande au complet"}
+  ]}
+ }
+}

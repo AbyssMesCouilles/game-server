@@ -33,15 +33,27 @@ const SLOTS = [["skin", 3], ["skin", 2], ["skin", 1], ["bag", 1], ["bag", 2], ["
 const NEW_DAYS = 14; // étiquette « Nouveau » au début de la saison
 // deuxième vague : [type, nombre à la fois, durée en jours]
 const WAVE_SLOTS = [["skin", 1, 2], ["bag", 2, 1], ["coat", 2, 1], ["banner", 1, 1], ["tag", 1, 1], ["loading", 1, 2], ["emote", 1, 1], ["pose", 1, 1], ["killfx", 1, 1], ["trail", 1, 1]];
+// troisième vague (« wave: 3 ») : sortie le 31 décembre 2026 à minuit, heure de Paris. Elle a ses emplacements à elle, comptés à partir
+// de ce jour-là : la vitrine d'ouverture suit l'ordre de shop.json, et les tirages des deux premières vagues ne bougent pas.
+const WAVE3_DAY = parisDay(Date.UTC(2026, 11, 31, 12)).day, WAVE3_START = midnight(WAVE3_DAY);
+const WAVE3_SLOTS = [["skin", 2, 2], ["emote", 1, 1], ["bag", 1, 1], ["coat", 1, 1], ["pose", 1, 1], ["killfx", 1, 1], ["trail", 1, 1], ["banner", 1, 1], ["tag", 1, 1], ["loading", 1, 2]];
 function seasonItems(now, day) {
   const S = PASS.seasonAt(now); if (!PASS.isLive(S.id, now)) return [];
   const list = ITEMS.filter(x => x.season === S.id && !x.wave), skins = list.filter(x => x.type === "skin"), rest = list.filter(x => x.type !== "skin"), out = [];
   const fresh = now < S.start + NEW_DAYS * DAY, add = (it, end) => out.push({ ...it, debut: fresh, ends: Math.min(S.end, midnight(end)) });
+  // troisième vague : en tête de liste, avec une étiquette « Nouveau » datée de sa sortie
+  if (now >= WAVE3_START) {
+    const d = day - WAVE3_DAY, neuf = now < WAVE3_START + NEW_DAYS * DAY;
+    for (const [type, count, dur] of WAVE3_SLOTS) {
+      const pool = ITEMS.filter(x => x.wave === 3 && x.season === S.id && x.type === type), b = Math.floor(d / dur);
+      for (let k = 0; k < Math.min(count, pool.length); k++) out.push({ ...pool[(b * count + k) % pool.length], debut: neuf, ends: Math.min(S.end, midnight(WAVE3_DAY + (b + 1) * dur)) });
+    }
+  }
   const block = Math.floor(day / 2); if (skins.length) add(skins[block % skins.length], (block + 1) * 2);
   for (let k = 0; k < Math.min(3, rest.length); k++) add(rest[(day * 3 + k) % rest.length], day + 1);
   // deuxième vague (champ « wave ») : ses propres emplacements, chaque type défile à son tour, sans toucher aux autres tirages
   for (const [type, count, dur] of WAVE_SLOTS) {
-    const pool = ITEMS.filter(x => x.wave && x.season === S.id && x.type === type), b = Math.floor(day / dur);
+    const pool = ITEMS.filter(x => x.wave && x.wave !== 3 && x.season === S.id && x.type === type), b = Math.floor(day / dur);
     for (let k = 0; k < Math.min(count, pool.length); k++) add(pool[(b * count + k) % pool.length], (b + 1) * dur);
   }
   return out;
@@ -97,7 +109,10 @@ function bundles(now = Date.now()) {
   const lim = BUNDLES.filter(b => !b.wave).filter(b => b.season != null ? PASS.isLive(b.season, now) : b.until && now < b.until).sort((x, y) => (y.season != null) - (x.season != null)), reg = BUNDLES.filter(b => !b.until && b.season == null);
   const out = lim.map(b => ({ ...b, ends: b.until || PASS.byId(b.season).end, limited: true }));
   // lots de la deuxième vague : un à la fois, trois jours chacun
-  const waves = BUNDLES.filter(b => b.wave && PASS.isLive(b.season, now)), turn = Math.floor(day / 3);
+  // lots de la troisième vague : un à la fois eux aussi, trois jours chacun, à partir de sa sortie
+  const neufs = now >= WAVE3_START ? BUNDLES.filter(b => b.wave === 3 && PASS.isLive(b.season, now)) : [], tour = Math.floor((day - WAVE3_DAY) / 3);
+  if (neufs.length) { const b = neufs[tour % neufs.length]; out.push({ ...b, ends: Math.min(PASS.byId(b.season).end, midnight(WAVE3_DAY + (tour + 1) * 3)), limited: true }); }
+  const waves = BUNDLES.filter(b => b.wave && b.wave !== 3 && PASS.isLive(b.season, now)), turn = Math.floor(day / 3);
   if (waves.length) { const b = waves[turn % waves.length]; out.push({ ...b, ends: Math.min(PASS.byId(b.season).end, midnight((turn + 1) * 3)), limited: true }); }
   for (let k = 0; k < Math.min(2, reg.length); k++) out.push({ ...reg[(wk * 2 + k) % reg.length], ends: wEnds });
   return out.map(b => ({ ...b, items: b.items.map(k => { const [type, id] = k.split(":"); return ITEMS.find(x => x.type === type && x.id === id); }).filter(Boolean).map(it => ({ id: it.id, type: it.type, name: it.name, price: it.price, rar: it.rar })) }));
@@ -149,4 +164,4 @@ function buy(acc, id, now = Date.now()) {
   if ((acc.coins || 0) < it.price) return "Pas assez de pièces.";
   acc.coins -= it.price; acc.unlocked[list].push(id); (acc.unlockedAt ||= {})[list + ":" + id] = Date.now(); return null;
 }
-module.exports = { rotation, contracts, contractView, buy, parisDay, midnight, BY_ID, bundles, bundlePrice, buyBundle, gift, giftsLeft, ownsItem, GIFTS_PER_DAY };
+module.exports = { rotation, contracts, contractView, buy, parisDay, midnight, BY_ID, bundles, bundlePrice, buyBundle, gift, giftsLeft, ownsItem, GIFTS_PER_DAY, WAVE3_START };

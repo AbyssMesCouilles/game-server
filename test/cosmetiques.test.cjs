@@ -1,4 +1,5 @@
-// Deuxième vague de cosmétiques (Saison 1) : chaque récompense et chaque article pointent vers un objet réel, avec son image.
+// Première et deuxième vagues de cosmétiques (Saison 1) : chaque récompense et chaque article pointent vers un objet réel, avec son image.
+// La troisième vague a son propre fichier : test/vague3.test.cjs.
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const R = path.join(__dirname, ".."), read = f => fs.readFileSync(path.join(R, f), "utf8"), there = f => fs.existsSync(path.join(R, "public", f));
 const SHOP = require("../shared/shop.json"), PASS = require("../shared/pass"), PROG = require("../shared/progression.json"), PROFILE = require("../shared/profile.json"), COL = require("../shared/collections"), STATS = read("src/progression.js"), shop = require("../src/shop");
@@ -9,9 +10,9 @@ Object.assign(LISTS, { killfx: CO.KILLFX, trail: CO.TRAILS, emote: PROG.emotes,
   pose: [...source("public/js/lobbyPose.js").matchAll(/\{id:"(\w+)",name:"([^"]+)",season:1(,wave:1)?(,shop:true)?/g)].map(m => ({ id: m[1], name: m[2], season: 1, wave: m[3] ? 1 : 0, shop: !!m[4] })) });
 // Tenues de la deuxième vague : la liste est dans sugarAtelierTenues.js.
 LISTS.skin = [...(source("public/js/sugarAtelierTenues.js") + source("public/js/sugarCouture.js") + source("public/js/sugarDefile.js") + source("public/js/sugarParade.js")).matchAll(/\["(s1_\w+)", "([^"]+)", "(medium|hard|epic|super)", (true|false)\]/g)].map(m => ({ id: m[1], name: m[2], rar: m[3], season: 1, wave: 1, shop: m[4] === "true" }));
-const S1 = PASS.byId(1), DAY = 86400000, key = x => x.type + ":" + x.id;
-const wave = Object.entries(LISTS).flatMap(([type, l]) => l.filter(x => x.wave).map(x => ({ ...x, type })));
-const sold = SHOP.items.filter(i => i.wave), quests = PROG.quests.filter(q => q.wave);
+const S1 = PASS.byId(1), DAY = 86400000, key = x => x.type + ":" + x.id, avant3 = x => x.wave && x.wave < 3;
+const wave = Object.entries(LISTS).flatMap(([type, l]) => l.filter(avant3).map(x => ({ ...x, type })));
+const sold = SHOP.items.filter(avant3), quests = PROG.quests.filter(avant3);
 
 test("chaque type a sa quantité, des noms et des identifiants uniques", () => {
   const n = t => wave.filter(x => x.type === t).length;
@@ -26,7 +27,7 @@ test("chaque objet s'obtient d'une seule façon : boutique ou quête", () => {
   for (const i of sold) { assert(!LISTS[i.type] || known.has(key(i)), key(i)); assert(i.price > 0); assert.equal([...SHOP.items, ...SHOP.weekly].filter(x => x.id === i.id).length, 1, i.id); }
   for (const q of quests) { assert(!LISTS[q.reward.type] || known.has(key(q.reward)), q.id); assert(q.n > 0 && q.name && q.desc); }
   for (const q of quests) { const root = q.stat.split(".")[0]; assert(STATS.includes(root), q.id + " : statistique inconnue " + q.stat); }
-  for (const b of SHOP.bundles.filter(b => b.wave)) for (const k of b.items) assert(S.has(k), b.id + " " + k);
+  for (const b of SHOP.bundles.filter(avant3)) for (const k of b.items) assert(S.has(k), b.id + " " + k);
 });
 test("chaque objet a son modèle et son image", () => {
   const packs = read("public/js/sugarAtelierSacs.js"), motifs = read("public/js/sugarAtelierMotifs.js"), items = read("public/js/items.js"), screens = read("public/js/loadscreens.js");
@@ -43,10 +44,10 @@ test("boutique : toute la vague défile pendant la saison, jamais en dehors", ()
   for (const now of [S1.start - 1, S1.end]) { assert(!shop.rotation(now).some(i => i.wave)); assert(!shop.bundles(now).some(b => b.wave)); }
   for (let now = S1.start; now < S1.end; now += DAY) {
     const L = shop.rotation(now); assert.equal(new Set(L.map(i => i.id)).size, L.length, "doublon");
-    for (const i of L.filter(i => i.wave)) { seen.add(key(i)); assert(i.ends > now && i.ends <= S1.end); }
-    const W = shop.bundles(now).filter(b => b.wave); assert.equal(W.length, 1); lots.add(W[0].id); assert(W[0].items.length >= 4 && W[0].ends > now);
+    for (const i of L.filter(avant3)) { seen.add(key(i)); assert(i.ends > now && i.ends <= S1.end); }
+    const W = shop.bundles(now).filter(avant3); assert.equal(W.length, 1); lots.add(W[0].id); assert(W[0].items.length >= 4 && W[0].ends > now);
   }
-  assert.deepEqual([...seen].sort(), sold.map(key).sort()); assert.equal(lots.size, SHOP.bundles.filter(b => b.wave).length);
+  assert.deepEqual([...seen].sort(), sold.map(key).sort()); assert.equal(lots.size, SHOP.bundles.filter(avant3).length);
 });
 
 test("emotes, poses, effets et traînées : chaque objet vendu ou gagné est vraiment dessiné", () => {

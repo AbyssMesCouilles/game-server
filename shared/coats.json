@@ -306,5 +306,17 @@
  {"id":"s1_coffre","name":"Chambre forte","season":1,"wave":1,"rar":"hard"},
  {"id":"s1_miel","name":"Miel d’altitude","season":1,"wave":1,"rar":"medium"},
  {"id":"s1_orage","name":"Orage sucré","season":1,"wave":1,"rar":"epic"},
- {"id":"s1_laque","name":"Laque d’éclipse","season":1,"wave":1,"rar":"epic"}
+ {"id":"s1_laque","name":"Laque d’éclipse","season":1,"wave":1,"rar":"epic"},
+ {"id":"s1_toile","name":"Toile de voilure","season":1,"wave":3,"rar":"hard","shop":true},
+ {"id":"s1_cire","name":"Cire à cacheter","season":1,"wave":3,"rar":"hard"},
+ {"id":"s1_granny","name":"Carrés de mamie","season":1,"wave":3,"rar":"hard","shop":true},
+ {"id":"s1_jacquard","name":"Jacquard d’altitude","season":1,"wave":3,"rar":"medium"},
+ {"id":"s1_bouquetfinal","name":"Bouquet final","season":1,"wave":3,"rar":"epic"},
+ {"id":"s1_papierbulle","name":"Papier bulle","season":1,"wave":3,"rar":"hard","shop":true},
+ {"id":"s1_seizepas","name":"Seize pas","season":1,"wave":3,"rar":"epic","shop":true},
+ {"id":"s1_lutherie","name":"Vernis de luthier","season":1,"wave":3,"rar":"hard","shop":true},
+ {"id":"s1_couchant","name":"Couchant à la gouache","season":1,"wave":3,"rar":"epic"},
+ {"id":"s1_chapiteau","name":"Toile de chapiteau","season":1,"wave":3,"rar":"medium"},
+ {"id":"s1_baudruche","name":"Baudruche","season":1,"wave":3,"rar":"medium","shop":true},
+ {"id":"s1_cartonplein","name":"Carton plein","season":1,"wave":3,"rar":"medium"}
 ]

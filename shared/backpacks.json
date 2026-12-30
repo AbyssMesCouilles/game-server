@@ -248,5 +248,17 @@
  {"id":"s1_raie","name":"Raie des étoiles","season":1,"wave":1,"rar":"#a26bff"},
  {"id":"s1_astrolabe","name":"Astrolabe d’éclipse","season":1,"wave":1,"rar":"#ffe600"},
  {"id":"s1_sablier","name":"Sablier de sucre","season":1,"wave":1,"rar":"#a26bff"},
- {"id":"s1_butin","name":"Sac à butin","season":1,"wave":1,"rar":"#ffa040"}
+ {"id":"s1_butin","name":"Sac à butin","season":1,"wave":1,"rar":"#ffa040"},
+ {"id":"s1_secours","name":"Voile de secours","season":1,"wave":3,"rar":"#a26bff","shop":true},
+ {"id":"s1_boitelettres","name":"Boîte aux lettres ailée","season":1,"wave":3,"rar":"#a26bff"},
+ {"id":"s1_buste","name":"Buste d’atelier","season":1,"wave":3,"rar":"#a26bff","shop":true},
+ {"id":"s1_tricot","name":"Tricot en cours","season":1,"wave":3,"rar":"#46b6ff","shop":true},
+ {"id":"s1_laverie","name":"Laverie de poche","season":1,"wave":3,"rar":"#ffa040","shop":true},
+ {"id":"s1_sacasac","name":"Sac à sac à sac","season":1,"wave":3,"rar":"#46b6ff"},
+ {"id":"s1_gramophone","name":"Gramophone liseron","season":1,"wave":3,"rar":"#ffa040","shop":true},
+ {"id":"s1_metronome","name":"Métronome","season":1,"wave":3,"rar":"#a26bff","shop":true},
+ {"id":"s1_hotte","name":"Hotte d’étoiles","season":1,"wave":3,"rar":"#ffe600"},
+ {"id":"s1_turbine","name":"Turbine à sucre filé","season":1,"wave":3,"rar":"#ffa040"},
+ {"id":"s1_bonbonne","name":"Hélium de poche","season":1,"wave":3,"rar":"#a26bff","shop":true},
+ {"id":"s1_remontoir","name":"Clé de remontoir","season":1,"wave":3,"rar":"#46b6ff"}
 ]

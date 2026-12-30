@@ -38,6 +38,8 @@ const PROPS={
 };
 // Vague 3 : objets des poses du lot (vague3/poses.js), faits avec les mêmes aides.
 Object.assign(PROPS,v3Objets({T,mergeGeometries,paint,at,cyl,ball,torus,box,candy,line,ROSE,FRAISE,CREME,MENTHE,CIEL,OR,CHOCO,NUIT}));
+/** Vrai si cet objet de pose existe (contrôle des lots). */
+export const propConnu=kind=>!!PROPS[kind];
 const made=new Map(), F=new T.Vector3(), X=new T.Vector3(), Z=new T.Vector3(), W=new T.Vector3();
 function mesh(kind) {
   let m=made.get(kind);

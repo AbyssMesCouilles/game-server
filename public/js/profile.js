@@ -1,7 +1,9 @@
 // Profil joueur : bannière, tag (à côté du pseudo), description, photo, musique en cours (Spotify).
 import { esc } from "./html.js";
-import PROFILE from "../../shared/profile.json";
-export { PROFILE };
+import BASE from "../../shared/profile.json";
+import V3 from "./vague3/profil.json";
+// Vague 3 : les bannières et les tags du lot « profil » vivent dans vague3/profil.json (mêmes lignes que shared/profile.json).
+export const PROFILE = { ...BASE, banners: [...BASE.banners, ...V3.banners], tags: [...BASE.tags, ...V3.tags] };
 export const BANNERS = PROFILE.banners, TAGS = PROFILE.tags;
 export const PRAR_COL = { easy: "#4fd18b", medium: "#46b6ff", hard: "#a26bff", epic: "#ffa040", super: "#ffe600" };
 export const PRAR_NAME = { easy: "Commun", medium: "Rare", hard: "Épique", epic: "Légendaire", super: "Super légendaire" };

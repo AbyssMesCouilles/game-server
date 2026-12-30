@@ -104,5 +104,9 @@
  {"id":"s1_ecran_the","name":"Ciel de sucre : l’heure du thé","season":1,"wave":1,"rar":"hard","shop":true},
  {"id":"s1_ecran_foire","name":"Ciel de sucre : la foire des nuages","season":1,"wave":1,"rar":"epic","shop":true},
  {"id":"s1_ecran_dragon","name":"Ciel de sucre : il a faim","season":1,"wave":1,"rar":"hard"},
- {"id":"s1_ecran_casse","name":"Ciel de sucre : le grand casse de l’éclipse","season":1,"wave":1,"rar":"epic"}
+ {"id":"s1_ecran_casse","name":"Ciel de sucre : le grand casse de l’éclipse","season":1,"wave":1,"rar":"epic"},
+ {"id":"s1_ecran_defile","name":"Ciel de sucre : le grand défilé","season":1,"wave":3,"rar":"epic","shop":true},
+ {"id":"s1_ecran_orchestre","name":"Ciel de sucre : répétition générale","season":1,"wave":3,"rar":"hard"},
+ {"id":"s1_ecran_releve","name":"Ciel de sucre : la relève de nuit","season":1,"wave":3,"rar":"epic"},
+ {"id":"s1_ecran_bande","name":"Ciel de sucre : la photo de classe","season":1,"wave":3,"rar":"medium","shop":true}
 ]

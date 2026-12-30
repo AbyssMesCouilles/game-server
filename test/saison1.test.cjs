@@ -32,17 +32,20 @@ test("les saisons s'enchaînent sans trou, au jour près à Paris", t => {
 
 test("chaque récompense du passe et chaque objet de boutique existe vraiment", async () => {
   const src = f => readFileSync(join(__dirname, "../public/js", f), "utf8");
-  const poses = [...src("lobbyPose.js").matchAll(/\{id:"(\w+)",name:"([^"]+)"/g)].map(m => m[1]);
-  const char = src("character.js"), faces = src("faces.js"), items = src("items.js"), load = src("loadscreens.js"), skins = src("skins.js") + src("candySky.js") + src("sugarAtelierTenues.js") + src("sugarCouture.js") + src("sugarDefile.js") + src("sugarParade.js");
-  const P = require("../shared/profile.json"), W = require("../shared/weapons.json");
+  // vague 3 : chaque lot a son fichier dans public/js/vague3 (lu sans ses commentaires, qui citent des exemples)
+  const v3 = (...l) => l.map(f => src("vague3/" + f).split(/\r?\n/).filter(x => !/^\s*(\/\/|\/\*\*| \*)/.test(x)).join("\n")).join("\n"), cle = (texte, id) => new RegExp(`\\b${id}[:(]`).test(texte);
+  const v3Emotes = v3("emotesA.js", "emotesB.js", "emotesC.js"), v3Motifs = v3("motifsA.js", "motifsB.js"), v3Poses = v3("poses.js"), v3Ecrans = v3("ecrans.js"), V3P = require("../public/js/vague3/profil.json");
+  const poses = [...(src("lobbyPose.js") + v3Poses).matchAll(/\{id:"(\w+)",name:"([^"]+)"/g)].map(m => m[1]);
+  const char = src("character.js"), faces = src("faces.js"), items = src("items.js"), load = src("loadscreens.js"), skins = src("skins.js") + src("candySky.js") + src("sugarAtelierTenues.js") + src("sugarCouture.js") + src("sugarDefile.js") + src("sugarParade.js") + v3("tenuesA.js", "tenuesB.js", "tenuesC.js", "tenuesD.js", "tenuesE.js");
+  const P = require("../shared/profile.json"), W = require("../shared/weapons.json"); P.banners = [...P.banners, ...V3P.banners]; P.tags = [...P.tags, ...V3P.tags];
   const has = {
     skin: id => skins.includes(`"${id}"`), bag: id => require("../shared/backpacks.json").some(b => b.id === id),
-    coat: id => require("../shared/coats.json").some(c => c.id === id) && new RegExp(`\\b${id}: \\[|case "${id}"`).test(items),
+    coat: id => require("../shared/coats.json").some(c => c.id === id) && (new RegExp(`\\b${id}: \\[|case "${id}"`).test(items) || cle(v3Motifs, id)),
     banner: id => P.banners.some(b => b.id === id && (b.css || b.img)), tag: id => P.tags.some(b => b.id === id),
-    loading: id => require("../shared/loadings.json").some(l => l.id === id) && new RegExp(`\\b${id}: \\{`).test(load),
-    emote: id => prog.PROG.emotes.some(e => e.id === id && (e.pass || e.shop || !e.quest)) && ([src("sugarAtelierEmotes.js"), src("sugarSpectacle.js")].some(e => e.includes(`{ id: "${id}"`) && e.includes(`  ${id}(t, V, w`) && e.includes(id + ":")) || char.includes(`{ id: "${id}"`) && char.includes(`case "${id}"`) && faces.includes(id + ":")),
+    loading: id => require("../shared/loadings.json").some(l => l.id === id) && (new RegExp(`\\b${id}: \\{`).test(load) || cle(v3Ecrans, id)),
+    emote: id => prog.PROG.emotes.some(e => e.id === id && (e.pass || e.shop || !e.quest)) && ([src("sugarAtelierEmotes.js"), src("sugarSpectacle.js")].some(e => e.includes(`{ id: "${id}"`) && e.includes(`  ${id}(t, V, w`) && e.includes(id + ":")) || v3Emotes.includes(`{ id: "${id}"`) && cle(v3Emotes, id) || char.includes(`{ id: "${id}"`) && char.includes(`case "${id}"`) && faces.includes(id + ":")),
     killfx: id => require("../shared/cosmetics").BY_KFX.has(id), trail: id => require("../shared/cosmetics").BY_TRAIL.has(id),
-    pose: id => poses.includes(id) && src("lobbyPose.js").includes(`case "${id}"`), mod: id => !!W.mods[id], style: id => ["holo", "glitch"].includes(id), coins: () => true, emotepick: () => true,
+    pose: id => poses.includes(id) && (src("lobbyPose.js").includes(`case "${id}"`) || cle(v3Poses, id)), mod: id => !!W.mods[id], style: id => ["holo", "glitch"].includes(id), coins: () => true, emotepick: () => true,
   };
   for (const S of PASS.SEASONS) {
     for (const r of S.rewards) assert(has[r.type](r.id), `${S.name}, niveau ${r.lvl} : ${r.type} ${r.id}`);
