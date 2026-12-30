@@ -5,6 +5,7 @@ import * as THREE from "three";
 import H from "../../shared/heist.js";
 import { Character, useCast } from "./character.js";
 import { initCast, releaseCast } from "./heistCast.js";
+import { GardesLot } from "./gardesLot.js";
 import { POSES, play, placeDuo, holdProp, POSE_PROPS } from "./heistPose.js";
 import { PROPS, PROP_MAT, PROP_SEUL } from "./heistProps.js";
 import { PropLot } from "./propLot.js";
@@ -256,6 +257,8 @@ export class HeistView {
     }
     this.casM.count = casques; this.casM.visible = casques > 0;
     if (dirty) this.casM.instanceMatrix.needsUpdate = true;
+    if (this.gLot === undefined && this.guards.length && this.guards.every(G => G.cache || G.char)) this.gLot = GardesLot.ok(this.g.renderer) ? new GardesLot(this.scene, this.guards.filter(G => G.char).map(G => G.char)) : null; // null : dessin un par un
+    this.gLot?.range(this.guards, camera);
   }
   majCameras() {
     const t = this.temps(), now = this.now, off = now < this.camOff; if (this.lots.length && this.g.frame % 2) return;
@@ -422,7 +425,7 @@ export class HeistView {
   /** Juste avant le dessin de la scène : coupe du bâtiment pendant la vue drone. */
   prepareRender() { this.plan.prepareRender(); this.dessinerGardes(); }
   dispose() {
-    this.mort = true; removeEventListener("resize", this.taille); clearTimeout(this.msgT); document.body.classList.remove("heist", "h-plan"); this.son.dispose(); this.plan.dispose(); this.fin?.dispose(); for (const G of this.guards) this.oter(G); this.dom.remove();
+    this.mort = true; removeEventListener("resize", this.taille); clearTimeout(this.msgT); document.body.classList.remove("heist", "h-plan"); this.son.dispose(); this.plan.dispose(); this.fin?.dispose(); this.gLot?.dispose(this.guards); this.gLot = null; for (const G of this.guards) this.oter(G); this.dom.remove();
     setTimeout(releaseCast, 0); this.root.traverse(o => { if (o.isInstancedMesh || o instanceof PropLot) o.dispose(); if (o.material && o.material !== PROP_MAT && o.material !== PROP_SEUL) o.material.dispose?.(); }); this.root.removeFromParent(); const am = document.getElementById("ammo"); if (am) delete am.dataset.reserve;
   }
 }

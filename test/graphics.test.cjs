@@ -147,11 +147,11 @@ test("Pas de pause de relance à 4 000 images/s", async () => {
 });
 
 test("Le rythme lent du navigateur est relancé une fois, puis de moins en moins souvent", async () => {
-  const p = await direct({ cpu: .02 }); let kicks = 0, at = [];
+  const p = await direct({ cpu: .02, n: 100, ms: .2, lat: 1 }); let kicks = 0, at = [];
   for (let t = 1000; t < 21000; t += 5) { p.avg = .27; p.rhythm(t, 5); if (p.kick) { p.kick = false; kicks++; at.push(t); } }
-  assert.ok(kicks >= 2 && kicks <= 5); assert.ok(at.at(-1) - at.at(-2) > at[1] - at[0]);
-  p.cpu = .3; p.slow = 0; p.kickAt = 0; for (let t = 90000; t < 95000; t += 5) p.rhythm(t, 5);
-  assert.equal(p.kick, false); // en partie : jamais
+  assert.ok(kicks >= 2 && kicks <= 6, String(kicks)); assert.ok(at.at(-1) - at.at(-2) > at[1] - at[0]);
+  p.lat = 4; p.slow = 0; p.kickAt = 0; for (let t = 90000; t < 95000; t += 5) p.rhythm(t, 5);
+  assert.equal(p.kick, false); // file normale (une dizaine d'images) : rythme rapide, jamais de pause
 });
 
 test("Une image attend seulement si la carte est vraiment bloquée ; un plafond coupe le mode direct", async () => {

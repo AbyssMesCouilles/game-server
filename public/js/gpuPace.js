@@ -28,10 +28,10 @@ export const gpuPace = {
   direct: false, sampling: false, pressure: 0, lateSamples: 0, nextAdjust: 0,
   low: false, lat: 0, // faible latence : une seule image en file ; lat : délai moyen entre le départ d'une image et sa fin sur la carte (ms)
   avg: 1, due: 0, kick: false, stalls: 0, stallAt: 0, lag: 8, // lag : délai normal de retour d'une mesure (ms), selon le moteur graphique
-  kickAt: 0, kickGap: 0, slow: 0,
+  kickAt: 0, kickGap: 0, slow: 0, relances: 0, fx: false, heavy: false, heavyAt: 0, freeAt: 0, freeGap: 3000,
   resetSampling(now) {
     this.pressure = this.lateSamples = this.skip = this.iv = this.slow = this.stalls = 0; this.kick = false;
-    this.k = 1; this.nextAdjust = this.due = this.kickAt = now; this.kickGap = 700;
+    this.k = 1; this.nextAdjust = this.due = this.kickAt = this.freeAt = now; this.kickGap = 700; this.freeGap = 3000;
   },
   /** Attente maximale : un tiers de plus que le travail réel de la carte ou du jeu (0,4 ms de marge pour le navigateur). */
   top() { return Math.max(this.ms, Math.min(this.own, this.cpu + 0.4), FLOOR) * 1.35; },
@@ -93,6 +93,18 @@ export const gpuPace = {
   },
   /** Rythme lent alors que le jeu et la carte ont fini depuis longtemps : relancer, de moins en moins souvent si c'est sans effet. */
   rhythm(now, frameMs) {
+    if (this.lag <= 8) {
+      // Tout à-coup (chargement, évènement, réglage changé) fait tomber le navigateur dans son rythme lent, de 35 à 45 % d'images en
+      // moins, et il y reste. Signature mesurée : une image met 3 à 5 cadences à finir au lieu de 10 à 15 en partie, 5,5 à 6,5 au salon.
+      // attente encore imposée alors que la file est courte : on l'enlève pour voir (de moins en moins souvent si elle revient)
+      if (this.pressure && this.lat < this.avg * 5.4 && this.ms < 2 && now - this.freeAt > this.freeGap && now - this.stallAt > 1500) { this.pressure = 0; this.freeAt = now; this.freeGap = Math.min(60000, this.freeGap * 2); this.kick = true; this.kickAt = now; return; }
+      if (this.kick || this.pressure || this.avg < 0.26 || this.avg > 1.6 || this.n < 60) { this.slow = 0; return; }
+      if (this.lat > this.avg * 5.4) { this.slow = 0; if (now - this.kickAt > 4000) this.kickGap = 1200; return; }
+      this.slow += frameMs;
+      if (this.slow < 350 || now - this.kickAt < this.kickGap) return;
+      this.kick = true; this.kickAt = now; this.kickGap = Math.min(20000, this.kickGap * 2); this.slow = 0; this.relances++;
+      return;
+    }
     if (this.kick || this.pressure || this.cpu > 0.12 || this.avg > 0.6) { this.slow = 0; return; }
     // Une relance de 18 ms coûte plus qu’elle ne rapporte près de 4 000 i/s.
     if (this.avg < 0.26) { this.slow = 0; if (now - this.kickAt > 20000) this.kickGap = 2500; return; }
@@ -100,10 +112,6 @@ export const gpuPace = {
     if (this.slow < 250 || now - this.kickAt < this.kickGap) return;
     this.kick = true; this.kickAt = now; this.kickGap = Math.min(60000, Math.max(2500, this.kickGap * 2)); this.slow = 0;
   },
-  /** Entrée en partie : une partie sur trois restait coincée dans le rythme lent du navigateur (Ville : 1 650 images/s au lieu de 2 450),
-   *  malgré la pause de fin de chargement. Trois relances courtes au plus, dans les neuf premières secondes, et seulement si c'est lent. */
-  essais: [], partieA: 0,
-  partie(now) { this.partieA = now; this.essais = [1500, 4000, 9000]; },
   attach(gl) {
     this.gl = gl; this.ext = gl.getExtension("EXT_disjoint_timer_query_webgl2") || null;
     // DirectX 11 sur 12 rend les mesures par paquets : 10 à 20 ms de délai au salon à 4 700 images/s sans aucun blocage,
@@ -153,7 +161,10 @@ export const gpuPace = {
   /** Au départ d'une image : la carte suit-elle ? frameMs : temps depuis la précédente ; cap : plafond (0 = illimité). */
   tick(now, frameMs, cap) {
     if (this.off || !this.gl) { this.iv = 0; return; }
-    const sample = this.direct && !!this.ext && !this.wg && !cap;
+    // Effets avancés : le rythme direct triple le 1 % low (salon 64 -> 1 100, Aéropostale 390 -> 960) tant que la carte a de la marge ;
+    // très chargée (Ultra en 1440p : 3 ms par image), l'espacement par minuterie reste plus régulier.
+    if (!this.fx) this.heavy = false; else if (this.n > 60 && now - this.heavyAt > 5000 && this.ms > (this.heavy ? 1.8 : 2.4) !== this.heavy) { this.heavy = !this.heavy; this.heavyAt = now; }
+    const sample = this.direct && !this.heavy && !!this.ext && !this.wg && !cap;
     if (sample !== this.sampling) {
       this.sampling = sample;
       this.resetSampling(now);
@@ -170,9 +181,6 @@ export const gpuPace = {
       if (this.pressure) this.pressure = Math.min(this.pressure, Math.max(this.ms, this.cpu + .4) * 1.35);
       this.iv = this.pressure > 3 ? this.pressure : 0; // au-delà de 3 ms, une vraie minuterie (pace) coûte moins cher
       this.rhythm(now, frameMs);
-      if (this.essais.length && now - this.partieA > this.essais[0]) {
-        this.essais.shift(); if (!this.kick && !this.pressure && this.avg > 0.4 && this.avg < 1.6) { this.kick = true; this.kickAt = now; }
-      }
       this.missed = false;
       return;
     }

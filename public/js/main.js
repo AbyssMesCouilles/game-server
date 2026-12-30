@@ -142,7 +142,7 @@ function applyGraphics() {
   } else { warmKey = ""; postfx.configure(renderer, fxs, mode, fsr ? R.scene * dyn : 1); }
   setWebGPUSmooth(mode.mode === "msaa", renderer);
   gpuPace.low = !!settings.lowLat;
-  gpuPace.direct = !postfx.active && !benchW && gpu.launcher?.api !== "webgpu";
+  gpuPace.fx = !!postfx.active; gpuPace.direct = !benchW && gpu.launcher?.api !== "webgpu";
 }
 addEventListener("resize", requestGraphics);
 renderer.domElement.addEventListener("webglcontextrestored", () => { rebakeWorld(); requestGraphics(); });
@@ -253,7 +253,7 @@ function launchStep(label, percent) {
   launchStep("Préparation de l’affichage", 94);
   await Promise.race([Promise.all([lobbyShaders, variants]), new Promise(r => setTimeout(r, 3000))]);
   if (net.me && state === "splash") {
-    try { await rehearseMenus(); await prepareMenu(); } catch (e) { console.warn("Préparation du salon",e); }
+    try { await prepareMenu(); await rehearseMenus(() => state === "splash", (i, n) => launchStep("Préparation des menus", 94 + Math.round(i / n * 5))); if (state === "splash" && !(settings.perfMode && settings.ultraPerf)) await layoutPanels(); } catch (e) { console.warn("Préparation du salon",e); }
   }
   launchStep(net.me ? "Connexion établie" : "Jeu prêt", 100);
   show("splashProgress", false);
@@ -656,7 +656,7 @@ function enterLobby() {
   stopLobbyPreview();
   if (gpuPace.sampling) { gpuPace.resetSampling(performance.now()); gpuPace.kick = 60; }
   idleElapsed = 1 / 480;
-  state = "lobby"; show("lobby"); show("hud", false); document.body.classList.remove("menu-open", "ingame"); show("musicBtn"); paintMusicBtn();
+  state = "lobby"; show("lobby"); document.body.classList.remove("rehearse"); $("lobby").inert = false; show("hud", false); document.body.classList.remove("menu-open", "ingame"); show("musicBtn"); paintMusicBtn();
   camera.far = CAM_FAR; camera.updateProjectionMatrix(); // la carte raccourcit la portée de la caméra (120 m après la Décharge)
   audio.stopAmbience(); audio.startMusic(); refreshFriends(); if (tabShown("shop")) renderShop();
   net.setStatus("lobby"); try { net.social?.send("me:get"); } catch {}
@@ -1294,7 +1294,9 @@ async function prepareMenu() {
   const jobs = Array.from($("shopGrid").querySelectorAll("img[data-portrait],img[data-ld]"),
     img => bakedImage(img.dataset.portrait || img.dataset.ld,img.dataset.portrait ? "png" : "jpg"));
   await Promise.race([Promise.all(jobs), new Promise(resolve=>setTimeout(resolve,120))]);
-  if (state !== "splash" || (settings.perfMode && settings.ultraPerf)) return;
+}
+/** Mise en page et dessin de tous les onglets à la fois, invisibles, juste avant de montrer le salon. */
+async function layoutPanels() {
   const panels = [$("lobby"),document.querySelector(".contracts-col")];
   for (const el of panels) { el.inert = true; el.classList.add("prepare-layout"); }
   try {
@@ -1310,9 +1312,9 @@ async function prepareMenu() {
 let framesOn = false;
 /** Pendant l'écran de chargement : chaque menu du salon est ouvert une fois, invisible et muet. Mise en page, images décodées, textes et
  *  shaders sont prêts : la première vraie ouverture ne saccade plus. L'étendue dépend de la mémoire du PC ; jamais plus de 4,5 s. */
-async function rehearseMenus() {
-  const ram = navigator.deviceMemory || 4; if (state !== "splash" || !net.me || ram < 4 || (settings.perfMode && settings.ultraPerf)) return;
-  const all = ram >= 8, end = performance.now() + (all ? 4500 : 1800), keys = ["proto.questsSeen", passSeenKey() + ".onglet"], old = keys.map(k => localStorage.getItem(k)), tabs = ["skins", "quests", "shop", "pass", "skills"];
+async function rehearseMenus(still, report, budget = 0) { // aussi au retour d'une partie, derrière l'écran de chargement
+  const ram = navigator.deviceMemory || 4; if (!still() || !net.me || ram < 4 || (settings.perfMode && settings.ultraPerf)) return;
+  const all = ram >= 8, end = performance.now() + (budget || (all ? 4500 : 1800)), keys = ["proto.questsSeen", passSeenKey() + ".onglet"], old = keys.map(k => localStorage.getItem(k)), tabs = ["skins", "quests", "shop", "pass", "skills"];
   const frame = () => Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))), new Promise(r => setTimeout(r, 250))]);
   const seen = async root => { // images de ce menu décodées et gardées, puis dessinées une fois
     const list = [...root.querySelectorAll("img")].filter(i => i.src && i.offsetParent).slice(0, 80);
@@ -1328,8 +1330,8 @@ async function rehearseMenus() {
   $("lobby").inert = true; document.body.classList.add("rehearse"); audio.quiet = true; show("lobby");
   if (!framesOn) { framesOn = true; driveFrames(); }
   try {
-    for (let i = 0; i < steps.length && performance.now() < end && state === "splash"; i++) {
-      launchStep("Préparation des menus", 94 + Math.round(i / steps.length * 5));
+    for (let i = 0; i < steps.length && performance.now() < end && still(); i++) {
+      report(i, steps.length);
       try { steps[i][1](); await seen(document.querySelector(steps[i][0])); if (steps[i][2]) { await new Promise(r => setTimeout(r, steps[i][2])); await frame(); } } catch (e) { console.warn("menu non préparé", steps[i][0], e); }
     }
   } finally {
@@ -1337,7 +1339,7 @@ async function rehearseMenus() {
     document.querySelector('.tab[data-tab="play"]').click(); await frame();
     keys.forEach((k, i) => { try { old[i] == null ? localStorage.removeItem(k) : localStorage.setItem(k, old[i]); } catch {} });
     paintBadges(); const nq = (net.me.quests || []).length - Number(old[0] || 0); $("questsBadge").textContent = nq > 0 ? `+${nq}` : ""; show("questsBadge", nq > 0);
-    show("lobby", false); document.body.classList.remove("rehearse"); $("lobby").inert = false; audio.quiet = false;
+    if (state !== "lobby") show("lobby", false); document.body.classList.remove("rehearse"); $("lobby").inert = false; audio.quiet = false;
   }
 }
 const RAR_COL = { easy: "#4fd18b", medium: "#46b6ff", hard: "#a26bff", epic: "#ffa040", super: "#ffe600" }, TYPE_NAME = { skin: "Skin", bag: "Sac à dos", emote: "Emote", coat: "Revêtement", banner: "Bannière", tag: "Tag", loading: "Écran de chargement", killfx: "Effet d'élimination", trail: "Traînée de jetpack", pose: "Pose de salon" };
@@ -2283,6 +2285,7 @@ async function enterGame(room) {
   range?.stop(); state = "game"; show("lobby", false); show("hud"); show("musicBtn", false); closePanel(true); updateLobbyLabels(); stopLobbyPreview(); document.body.classList.add("ingame");
   audio.stopMusic(); audio.startAmbience(); audio.play("spawn");
   glProgress(0.6);
+  releaseLobbyGpu(); // le salon quitte la carte graphique ; il y revient tout seul au retour, sous l'écran de chargement
   game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId }); performance.mark("g:ready"); glProgress(0.9);
   // écran de chargement retiré quand la carte graphique a VRAIMENT fini : tour de préparation dessiné (8 directions,
   // voir game.warmSteps), puis barrière GPU franchie (shaders, textures et tampons envoyés au chargement tous traités).
@@ -2293,7 +2296,7 @@ async function enterGame(room) {
       const drawn = (game.frame || 0) - f0 >= 3 && !(game.warmSteps > 0);
       if (drawn && !fence) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
       const done = fence && gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED;
-      if (done || performance.now() - t0 > 5000) { if (fence) gl.deleteSync(fence); game.warmSteps = 0; hideGameLoading(); if (gpuPace.sampling) gpuPace.kick = 60; gpuPace.partie(performance.now()); } else setTimeout(wait, 16);
+      if (done || performance.now() - t0 > 5000) { if (fence) gl.deleteSync(fence); game.warmSteps = 0; hideGameLoading(); if (gpuPace.sampling) gpuPace.kick = 60; } else setTimeout(wait, 16);
     }; setTimeout(wait, 16); }
   $("hudMap").textContent = "· " + (room.state.map === "decharge" ? "La Décharge" : HEIST.BY_LIEU.get(String(room.state.map).replace(/^heist-/, ""))?.nom || mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
   document.querySelector(".hud-mode").firstChild.textContent = { heist: "BRAQUAGE ", decharge: "DÉCHARGE ", escalade: "ESCALADE D'ARMES ", lava: "SOL DE LAVE ", "1v1": "1 VS 1 ", "2v2": "2 VS 2 ", "1v2": "1 VS 2 " }[room.state.mode] || "PLAYGROUND ";
@@ -2431,9 +2434,16 @@ $("pgOptions").addEventListener("click", e => {
 });
 
 function teardownGame() { dynRes.reset(); requestGraphics(); releaseShadows(game?.world?.sun); game?.dispose(); game = null; $("killNotice").classList.remove("show"); if (document.pointerLockElement) document.exitPointerLock(); }
+function releaseLobbyGpu() {
+  const seen = new Set(), free = t => { if (t?.isTexture && !t.isRenderTargetTexture && !seen.has(t)) { seen.add(t); t.dispose(); } };
+  lobby?.scene.traverse(o => { if (!o.isMesh && !o.isPoints && !o.isSprite) return; o.geometry?.dispose(); for (const m of [].concat(o.material || [])) for (const k in m) free(m[k]); });
+  releaseShadows(lobby?.key);
+}
 function exitGameToLobby() {
   let paper = null; try { paper = game?.journal?.edition(); } catch (e) { console.warn("journal", e); }
-  try { teardownGame(); } catch (e) { console.error(e); game = null; } closePanel(true); enterLobby(); freeWorldLater(); if (paper) offerJournal(paper);
+  showReturnLoading();
+  try { teardownGame(); } catch (e) { console.error(e); game = null; } closePanel(true); enterLobby(); if (paper) offerJournal(paper);
+  prepareReturn().catch(e => console.warn("retour au salon", e));
 }
 /** De retour au salon : le journal de la partie vient de sortir (lecture au clic, rien ne se dessine avant). */
 function offerJournal(ed) {
@@ -2443,8 +2453,26 @@ function offerJournal(ed) {
 }
 function closeJournalChip() { document.getElementById("journalChip")?.remove(); }
 // une minute au salon sans relancer : le décor de la dernière carte est libéré (mémoire vive et graphique) ; il revient du disque
-let worldTimer = 0;
-function freeWorldLater() { clearTimeout(worldTimer); worldTimer = setTimeout(() => { if (state === "lobby" && !game && !bench) { releaseWorld(); trimMaps(); } }, 60000); }
+let worldTimer = 0, returnSeq = 0;
+/** Retour au salon : même écran que pour entrer en partie. Dessous, la carte est vraiment libérée et le salon entièrement redessiné. */
+function showReturnLoading() {
+  const el = $("gameLoading"), img = $("glImg"); returnSeq = ++loadSeq; previewing = false;
+  el.classList.remove("preview", "custom", "out", "hidden"); show("glClose", false); img.onerror = null; img.src = "img/season1.jpg";
+  $("glMap").textContent = "Retour au salon"; $("glTip").innerHTML = "💡 " + TIPS[Math.floor(Math.random() * TIPS.length)](); $("glBar").style.width = "20%"; loadT0 = performance.now();
+}
+async function prepareReturn() {
+  const seq = returnSeq, here = () => state === "lobby" && seq === loadSeq, frames = n => new Promise(r => { const f = () => n-- > 0 ? requestAnimationFrame(f) : r(); f(); setTimeout(r, 600); });
+  clearTimeout(worldTimer); await frames(2); if (!here()) return;
+  releaseWorld(); trimMaps(); glProgress(.35); // carte quittée : décor, textures et données rendus tout de suite
+  const compiled = postfx.compileAsync(renderer, lobby.scene, camera).catch(() => {});
+  try { await rehearseMenus(here, (i, n) => glProgress(.35 + .55 * i / n), 3000); if (here()) await layoutPanels(); } catch (e) { console.warn("menus au retour", e); }
+  await compiled; await frames(4); if (!here()) return;
+  const gl = renderer.getContext(), fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+  for (let i = 0; i < 60 && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED; i++) await new Promise(r => setTimeout(r, 8)); gl.deleteSync(fence);
+  if (!here()) return; glProgress(1); await new Promise(r => setTimeout(r, Math.max(0, 700 - (performance.now() - loadT0)))); if (!here()) return;
+  if (gpuPace.sampling) { gpuPace.resetSampling(performance.now()); gpuPace.kick = 60; }
+  $("gameLoading").classList.add("out"); setTimeout(() => { if (seq === loadSeq) show("gameLoading", false); }, 220);
+}
 async function leaveGame() {
   if (state !== "game") return;
   leavingGame = true; audio.play("back"); closePanel(true);
