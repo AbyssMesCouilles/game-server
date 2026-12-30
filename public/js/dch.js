@@ -101,6 +101,7 @@ export class HordeView {
   }
   /** Heure du serveur : les comptes à rebours restent justes même si l’horloge du PC est décalée. */
   now() { return Date.now() - (this.skew || 0); }
+  rotationBench() { return D.benchPos(this.R()); }
   R() { return D.ARENA.radii[this.S.arena || 0] || 15; }
   me() { return this.room.state.players.get(this.g.sid); }
 

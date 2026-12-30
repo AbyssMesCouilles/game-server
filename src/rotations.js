@@ -1,4 +1,5 @@
 const C = require("./combat");
+const { benchPos } = require("../shared/decharge");
 const Rot = require("../shared/rotations");
 const dist = (a, b) => Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]);
 
@@ -48,27 +49,15 @@ class Rotations {
     if (!R.validOrigin(p,o) || !d.every(Number.isFinite) || Math.hypot(...d)<.99 || C.blocked(chest,o,R.boxes,R.alive)) return;
     const fx = R.fxOf(s) || {}, { ttl, range, cd } = Rot.spec(k, fx);
     const trace = (a,v,l) => C.trace(a,v,l,R.boxes,R.alive,[],R.M.inHole);
-    const warn = text => cl.send("notice", {text, color:"#ffd796"});
+    const warn = text => cl.send("rotation", {op:"reject",text});
     const yaw = Math.atan2(d[0],d[2]), data = { s,k,a:chest,yaw,ttl };
-    if (R.metro && Rot.builds.has(k) && R.metro.some(v=>Math.abs(p.x-v.x)<11.9 && Math.abs(p.z-v.z)<1.8 && p.y<4)) return warn("Sors de la rame pour construire");
-    if (Rot.anchors.has(k)) {
-      const hit = trace(o,d,range), b = Rot.destination(k,o,d,hit);
-      if (!b) return warn(k === "rot_liane" ? "Accroche la liane plus haut" : "Vise une surface solide à portée");
-      if (Math.max(Math.abs(b[0]),Math.abs(b[2])) > (R.state.bounds || R.M.half) || C.blocked(chest,b,R.boxes,R.alive)) return warn("Passage bloqué");
-      data.b = b; data.n = hit.normal;
-      if (k === "rot_rail") for (let i=0;i<3;i++) b[i] += hit.normal[i]*.46;
-      if (k === "rot_mousse" && trace(b,[0,1,0],1.85).kind !== "none") return warn("Il faut de la place au-dessus de la mousse");
-    } else if (Rot.pads.has(k)) {
-      const hit = trace(o,d,range);
-      if (hit.kind === "world" && hit.normal[1] > .9) data.b = o.map((v,i)=>v+d[i]*hit.t);
-      else {
-        const a = [p.x+Math.sin(yaw)*2.3,p.y+1.1,p.z+Math.cos(yaw)*2.3], h = trace(a,[0,-1,0],3);
-        if (h.kind !== "world" || h.normal[1] < .9 || C.blocked(chest,a,R.boxes,R.alive)) return warn("Vise un sol dégagé");
-        data.b = [a[0],a[1]-h.t,a[2]];
-      }
-      if (trace(data.b,[0,1,0],2.3).kind !== "none") return warn("Plafond trop bas");
+    if (range) {
+      const h=R.horde;
+      const area={limit:R.state.bounds || R.M.half, metro:!!R.metro, circle:h && !h.district ? h.R : 0, bench:h && benchPos(h.R)};
+      const plan=Rot.plan(k,o,d,chest,range,trace,(a,b)=>C.blocked(a,b,R.boxes,R.alive),area);
+      if (plan.error) return warn(plan.error);
+      data.b=plan.b; data.n=plan.n;
     }
-    if (R.metro && data.b && Math.abs(data.b[2])<4.95 && data.b[1]<4) return warn("Garde la voie dégagée");
     if (!R.ready(s,"rotation",cd)) return;
     if (--it.n === 0) R.clearSlot(p,p.sl);
     R.refreshWeapon(s);

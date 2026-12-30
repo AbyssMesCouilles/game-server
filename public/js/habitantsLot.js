@@ -10,7 +10,11 @@ const RIEN = [], M = new T.Matrix4();
 // Table d'une ligne : [numéro du motif], puis pour chaque partie (0 : corps, 1 : visière ou métal) [couleur, rugosité] [lueur, métal], puis les os dès la 8e case.
 function peau(s, U, partie, look) {
   Object.assign(s.uniforms, U);
-  s.vertexShader = `attribute vec4 skinIndex; attribute vec4 skinWeight; ${look ? `attribute float ${partie}; varying highp vec2 hQui;` : ""} uniform highp sampler2D hOs;
+  // L’octet libre de la tenue cousue contient le poids du tissu. La rafale
+  // utilise une case libre de la table de pose, sans envoi ni dessin de plus.
+  const cloth=partie==="partie";
+  const attrib=cloth?"vec2 partie":"float "+partie+"; attribute float souplesse";
+  s.vertexShader = `attribute vec4 skinIndex; attribute vec4 skinWeight; ${look ? `attribute ${attrib}; varying highp vec2 hQui;` : ""} uniform highp sampler2D hOs;
     mat4 hOsDe(float b, int r) { int c = ${TETE} + int(b) * 4; return mat4(texelFetch(hOs, ivec2(c, r), 0), texelFetch(hOs, ivec2(c + 1, r), 0), texelFetch(hOs, ivec2(c + 2, r), 0), texelFetch(hOs, ivec2(c + 3, r), 0)); }
   ` + s.vertexShader
     .replace("#include <skinbase_vertex>", "")
@@ -19,8 +23,21 @@ function peau(s, U, partie, look) {
     .replace("#include <batching_vertex>", `#include <batching_vertex>
       int hRang = int(getIndirectIndex(gl_DrawID)); mat4 hPose = hOsDe(skinIndex.x, hRang) * skinWeight.x + hOsDe(skinIndex.y, hRang) * skinWeight.y;
       if (skinWeight.z + skinWeight.w > 0.) hPose += hOsDe(skinIndex.z, hRang) * skinWeight.z + hOsDe(skinIndex.w, hRang) * skinWeight.w;
-      ${look ? `hQui = vec2(float(hRang), ${partie});` : ""}`);
+      ${look ? `hQui = vec2(float(hRang), ${cloth?"partie.x":partie});` : ""}`);
   if (!look) return;
+  s.vertexShader=s.vertexShader.replace("#include <project_vertex>", `
+    float tissu=${cloth?"partie.y/255.":"souplesse"};
+    if (tissu>0.) {
+      vec4 vent=texelFetch(hOs,ivec2(5,hRang),0);
+      if (vent.w>.001) {
+        vec3 pos=(batchingMatrix*vec4(transformed,1.)).xyz;
+        float phase=dot(pos,vec3(8.8,10.7,4.4));
+        float flap=.84+.19*sin(6.1*vent.z-phase)+.093*sin(11.8*vent.z+phase*1.72);
+        vec3 shift=vec3(vent.x*flap,.007*vent.w*sin(7.6*vent.z-phase),vent.y*flap);
+        transformed += (shift*mat3(batchingMatrix))*tissu;
+      }
+    }
+    #include <project_vertex>`);
   s.fragmentShader = "varying highp vec2 hQui; uniform highp sampler2D hOs; uniform sampler2DArray hMotifs; uniform sampler2D hVisiere;\n" + s.fragmentShader
     .replace("#include <map_fragment>", `int hRang = int(hQui.x + .5), hPart = int(hQui.y + .5);
       vec4 hA = texelFetch(hOs, ivec2(1 + hPart * 2, hRang), 0), hB = texelFetch(hOs, ivec2(2 + hPart * 2, hRang), 0); diffuseColor.rgb = hA.rgb;
@@ -50,7 +67,7 @@ export function coudre(meshes) {
   meshes.forEach((m, q) => {
     const a = m.geometry.attributes, c = a.position.count, I = m.geometry.index;
     for (const s of ["position", "color", "skinIndex", "skinWeight"]) g.attributes[s].array.set(a[s].array, v * a[s].itemSize);
-    for (let i = 0; i < c; i++) { for (let j = 0; j < 3; j++) g.attributes.normal.array[(v + i) * 4 + j] = a.normal.array[i * 3 + j]; g.attributes.partie.array[(v + i) * 4] = q; }
+    for (let i = 0; i < c; i++) { for (let j = 0; j < 3; j++) g.attributes.normal.array[(v + i) * 4 + j] = a.normal.array[i * 3 + j]; g.attributes.partie.array[(v + i) * 4] = q; g.attributes.partie.array[(v+i)*4+1] = a.souplesse?.array[i] || 0; }
     for (let i = 0; i < I.count; i++) g.index.array[t++] = I.array[i] + v;
     v += c;
   });
@@ -73,7 +90,7 @@ export class HabitantsLot {
     this.U = { hOs: { value: this.table }, hMotifs: { value: null }, hVisiere: { value: null } };
     this.ombre = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, colorWrite: false });
     this.ombre.onBeforeCompile = s => peau(s, { hOs: this.U.hOs }, "", false); this.ombre.customProgramCacheKey = () => "habitants-ombre-1";
-    this.cousu = this.lot(new T.MeshStandardMaterial({ color: "#ffffff", vertexColors: true }), "habitants-cousus-1", "partie", SOMMETS, INDEX, forme(3, 3)); this.soldat = null;
+    this.cousu = this.lot(new T.MeshStandardMaterial({ color: "#ffffff", vertexColors: true }), "habitants-cousus-2", "partie", SOMMETS, INDEX, forme(3, 3)); this.soldat = null;
     const s = chars.find(c => c.one?.mesh); if (s) this.habille(s);
   }
   lot(mat, clef, partie, v, k, premiere) {
@@ -90,7 +107,7 @@ export class HabitantsLot {
     const src = c.one.mat, mat = src.clone(), corps = c.materials.find(m => !/visor/i.test(m.name)), visiere = c.materials.find(m => /visor/i.test(m.name)), g = c.one.mesh.geometry;
     this.base = corps.userData.base?.map || corps.map; mat.map = this.base; mat.emissiveMap = null; mat.color = new T.Color(1, 1, 1); mat.emissive = new T.Color(0, 0, 0); mat.visible = true;
     this.relief = src.normalMap; this.U.hVisiere.value = visiere.map; this.motifsNeufs(corps.map?.image?.width || 512);
-    this.soldat = this.lot(mat, "habitants-soldats-1", "visiere", g.attributes.position.count, g.index.count, g); this.corps = g;
+    this.soldat = this.lot(mat, "habitants-soldats-2", "visiere", g.attributes.position.count, g.index.count, g); this.corps = g;
   }
 
   // ---------- Motifs des tenues : une couche par motif, copiée telle quelle ----------
@@ -191,6 +208,8 @@ export class HabitantsLot {
     if (neuf || !p.vu) { p.lot.setGeometryIdAt(i, p.id); p.x = NaN; }
     if (neuf || o.neuve) { // la pose vient d'être recalculée : les os sont relus une seule fois
       root.reusePose = false; root.updateMatrixWorld(); p.sk.update(); const B = p.sk.boneMatrices, n = p.nb * 16;
+      if(c.fabric) c.fabric.u.toArray(D,d+20);
+      else D[d+23]=0;
       D.set(B.length > n ? B.subarray(0, n) : B, d + TETE * 4); p.inv.copy(root.matrixWorld).invert(); p.x = NaN; o.neuve = false; this.sales[i] = 1;
     }
     const P = root.position, Q = root.quaternion;

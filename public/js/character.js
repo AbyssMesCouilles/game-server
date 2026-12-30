@@ -1,3 +1,4 @@
+import { resetTravel, saveTravel, travelBody, travelBones } from "./rotationPose.js";
 import { fitBreeze, gust, accessoryGust } from "./breeze.js";
 // Personnage humain semi-réaliste (modèle "Soldier" des exemples three.js, animé).
 // Par-dessus les animations du modèle, des poses procédurales ajoutent : emotes, escalade, coups, accroupi
@@ -1454,7 +1455,7 @@ export class Character {
   setStunned(on) { this.stunned = !!on; }
   refreshHeld() {
     const hide = !!(this.ragdoll || (this.overlay && !this.overlay.held) || this.healing || this.state === "climb" || this.state === "ladder" || this.isDown);
-    if (this.held) this.held.visible = !hide && !this.hideHeld && !(this.throwT >= 0 && this.throwT > 0.26);
+    if (this.held) this.held.visible = !hide && !(this.travelPose && WDEF[this.weapon]?.arch==="rotation") && !this.hideHeld && !(this.throwT >= 0 && this.throwT > 0.26);
     if (this.held2) this.held2.visible = !!this.held?.visible && !this.hostage;
     for (const k in this.healItems) this.healItems[k].visible = !this.ragdoll && k === this.healing;
   }
@@ -1611,9 +1612,11 @@ export class Character {
       // des rotations du clip avant d'ajouter le regard, même sur un arrêt.
       const look = this.lookBase;
       if (look) { this.bones.Neck.quaternion.copy(look.neck); this.bones.Head.quaternion.copy(look.head); }
+      if (this.flightClip?.active) resetTravel(this);
       if (this.robePas) this.petitsPas(false);
       this.mixer.update(dt);
       if (this.robe && speed > 0.4) this.petitsPas(true);
+      if (this.travel || this.travelW) saveTravel(this);
       if ((this.guardLook !== undefined || this.gaze || this.gazeY || this.magCheck || this.lookBase) && this.bones.Neck && this.bones.Head) {
         const base = this.lookBase ||= { neck: new THREE.Quaternion(), head: new THREE.Quaternion() };
         base.neck.copy(this.bones.Neck.quaternion); base.head.copy(this.bones.Head.quaternion);
@@ -1638,7 +1641,6 @@ export class Character {
       const t=1-this.stagger/.59, wave=Math.sin(t*Math.PI)*this.landK;
       this.pivot.rotation.x+=wave*(.14+.095*Math.sin(t*7));
       this.pivot.rotation.z+=wave*Math.sin(t*8)*.105;
-      this.pivot.position.z+=wave*.075;
       this.pivot.position.y-=Math.abs(Math.sin(t*Math.PI*2))*wave*.055;
     }
     { // inertie : le corps se penche quand il accélère / freine, s'incline dans les virages (comme un vrai coureur), plus penché au sprint
@@ -1666,6 +1668,8 @@ export class Character {
     if (Math.abs(this.peek) > 0.01) this.pivot.rotation.z += this.peek * 0.32;
     if (this.state === "idle" && !this.overlay && !this.healing) { const ws = Math.sin((this.idleT || 0) * 0.45); this.pivot.rotation.z += ws * 0.012; this.pivot.position.x = ws * 0.012; } else this.pivot.position.x = 0; // transfert de poids d'une jambe à l'autre
     if (pose?.move) { this.pivot.position.x += pose.move[0] * this.overlayW; this.pivot.position.z += pose.move[1] * this.overlayW; } // emotes qui se déplacent autour du point de départ
+    if (this.stagger && !this.overlay && this.crouchW<.3 && this.slideW<.3) this.pivot.position.z+=.075*this.landK*Math.sin(Math.PI*this.stagger/.59);
+    if (this.travel || this.travelW) travelBody(this,dt);
     // gestes de combat : le buste accompagne (torsion d'armé, élan, fente) au lieu des seuls bras
     if (!this.ragdoll && !this.overlay) {
       let yaw = 0, lean = 0;
@@ -1977,6 +1981,7 @@ export class Character {
         this.armIK(side, target, side === "Right");
       }
     }
+    if (this.travelPose) travelBones(this,limb,legIK,!this.held || WDEF[this.weapon]?.arch==="rotation");
     this.keepHandsOut(pose);
     this.applyHold(b);
     if (this.leave?.t >= 0) this.leaveEmote();

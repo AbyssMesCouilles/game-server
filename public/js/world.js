@@ -897,12 +897,12 @@ function buildPlayground(renderer, MAP, opts = {}) {
     return qOut;
   };
   // Rayon contre les boîtes de collision (bien plus rapide que de tester chaque triangle des décors fusionnés)
-  const raycast = (o, d, far, out = null) => {
+  const raycast = (o, d, far, out = null, sight = false) => {
     let best = far;
     const ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z, fx = Math.abs(dx) < 1e-9, fy = Math.abs(dy) < 1e-9, fz = Math.abs(dz) < 1e-9;
     const list = far < 400 ? query(o.x, o.z, o.x + d.x * far, o.z + d.z * far) : colliders;
     for (const c of list) {
-      if (c.disabled || c.pass) continue;
+      if (c.disabled || c.pass || (sight && c.plein===false)) continue;
       let t0 = 0, t1 = best;
       const mn = c.min, mx = c.max;
       // les trois axes à la suite, sans tableau ni clé : ce rayon part plusieurs fois par image

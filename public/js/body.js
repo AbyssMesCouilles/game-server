@@ -272,14 +272,20 @@ export class Atelier {
 
   // ---------- Formes libres ----------
   /** Tube effilé : mèche, ruban, queue. pts [[x,y,z]…] (repère de coupe, ou relatif à bone si rel), widths : rayons le long, flat : aplatissement. */
-  lock(pts, widths, c, { bone = "Head", rel = null, n = 10, m, flat = 1, face = [0, 0, 1], mat, weight, k0 = .82, tip = null, twist = 0 } = {}) {
+  lock(pts, widths, c, { bone = "Head", rel = null, n = 10, m, flat = 1, face = [0, 0, 1], mat, weight, k0 = .82, tip = null, twist = 0, wind } = {}) {
     const o = rel ? this.at(rel) : new T.Vector3(), C = new T.CatmullRomCurve3(pts.map(p => new T.Vector3(p[0] + o.x, p[1] + o.y, p[2] + o.z)), false, "centripetal"), N = m || Math.max(6, pts.length * 5), rows = [], d = new T.Vector3(), b = new T.Vector3(), f = new T.Vector3(...face), wd = curve(widths.map((x, i) => [i / (widths.length - 1), x]));
     const A = tone(c), B = tip ? tone(tip) : A;
     for (let i = 0; i <= N; i++) {
       const t = i / N, p = C.getPoint(t); C.getTangent(t, d); b.crossVectors(d, f); if (b.lengthSq() < .01) b.set(1, 0, 0); b.normalize(); f.crossVectors(b, d).normalize(); const r = Math.max(.0005, wd(t)[0]);
       rows.push({ p: Array.from({ length: n }, (_, j) => { const q = j / n * TAU + twist * t, x = Math.sin(q) * r, z = Math.cos(q) * r * flat; return [p.x + b.x * x + f.x * z, p.y + b.y * x + f.y * z, p.z + b.z * x + f.z * z]; }), c: tip ? A.clone().lerp(B, ss(.35, .95, t)) : A, k: mix(k0, 1, ss(0, .3, t)) });
     }
-    this.loft(rows, { mat, cap0: true, cap1: true, flip: "auto", weight: weight ? (x, i) => weight(x, Math.min(1, i / N)) : [[bone, 1]] }); return this;
+    const strand=this.lot(mat), from=strand.pos.length/3;
+    this.loft(rows, { mat, cap0: true, cap1: true, flip: "auto", weight: weight ? (x, i) => weight(x, Math.min(1, i / N)) : [[bone, 1]] });
+    // Seules les mèches pendantes flottent, pas les cornes ni les montures.
+    const root=pts[0], end=pts[pts.length-1], drop=root[1]-end[1];
+    const strength=wind??(bone==="Head" && !weight && drop>.125 && (end[2]<-.04 || Math.abs(end[0])>.12) ? Math.min(.92,drop*2.1) : 0);
+    if(strength) (strand.fabric ||= []).push({from,to:strand.pos.length/3,pin:o.y+root[1],length:Math.max(.05,drop),strength});
+    return this;
   }
   /** Pose une géométrie sur une surface : son axe Z sort du corps, Y monte. */
   place(S, u, a, out, geo, c, { mat, rot = 0, tilt = 0, scale, k } = {}) {

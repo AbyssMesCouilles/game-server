@@ -44,12 +44,12 @@ function trace(o, d, range, boxes, alive, targets, inHole, skip = null) {
 function normalOf(h) { const n = [0, 0, 0]; if (h.axis >= 0) n[h.axis] = h.sign; return n; }
 
 /** Le segment a→b traverse-t-il le décor ? (ligne de vue du lance-flammes, explosions) */
-function blocked(a, b, boxes, alive) {
+function blocked(a, b, boxes, alive, sight = false) {
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], len = Math.hypot(...d);
   if (len < 1e-6) return false;
   d[0] /= len; d[1] /= len; d[2] /= len;
   for (const bx of boxes.alongRay ? boxes.alongRay(a, d, len) : boxes) {
-    if (bx.pass || (bx.id && !alive(bx.id))) continue;
+    if (bx.pass || (sight && bx.clair) || (bx.id && !alive(bx.id))) continue;
     const h = rayBox(a, d, bx);
     if (h && h.t > 0.05 && h.t < len - 0.05) return true;
   }

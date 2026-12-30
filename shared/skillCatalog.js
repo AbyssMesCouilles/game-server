@@ -85,7 +85,7 @@ const extensions = {
     ["chargeKick","Condensateur","⚡",-.025,"Recul vertical des armes à charge"],
     ["shellStart","Chambre","🔩",-.025,"Temps d’insertion des cartouches une par une"],
     ["heavyCarry","Harnais","🪝",-.08,"Pénalité de déplacement des armes lourdes"],
-    ["steadyAds","Sangle","🔭",-.05,"Pénalité de déplacement des armes en visée"]
+    ["steadyAds","Sangle","🔭",-.05,"Pénalité de déplacement en visée avec une crosse lourde"]
   ],
   mel: [
     ["throwSpeed","Fronde","🥏",.025,"Vitesse des armes de contact lancées"],

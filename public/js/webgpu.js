@@ -1,10 +1,10 @@
 // Module chargé à la demande. Version liée à three r170 par tools/build-client.js.
 // Les objets du jeu restent utilisables en WebGL après chaque image WebGPU.
 import {
-  getViewPosition, getNormalFromDepth, getScreenPosition, Break, Loop, uv, rtt, Vector2, Vector3, HalfFloatType,
+  BufferGeometry, BufferAttribute, getViewPosition, getNormalFromDepth, getScreenPosition, Break, Loop, uv, rtt, Vector2, Vector3, HalfFloatType,
   PostProcessing, pass, saturation, If, ShadowNode, NodeMaterial, PMREMGenerator, WebGPURenderer, PerspectiveCamera, Scene, Color, RenderTarget,
   SpotLight, PointLight, HemisphereLight, DirectionalLight, AmbientLight,
-  MeshBasicNodeMaterial, Fn, uniform, attribute, positionGeometry, positionWorld,
+  MeshBasicNodeMaterial, Fn, uniform, attribute, positionGeometry, positionWorld, positionLocal, modelWorldMatrix, modelWorldMatrixInverse, cameraPosition,
   cameraWorldMatrix, cameraViewMatrix, reference, materialEmissive, normalView,
   frontFacing, texture, float, vec2, vec3, vec4, sin, cos, mix, step, smoothstep, fract,
 } from "three/webgpu";
@@ -144,6 +144,32 @@ function liquid(n) {
   n.emissiveNode = materialEmissive.add(surf.mul(bubbles.mul(1.6).add(frontFacing.select(0, field("uGlow", "float").add(0.3).mul(0.35)))));
 }
 
+// Même champ de vent qu'en WebGL. positionLocal contient déjà la pose du
+// squelette ou le placement de chaque feuille à ce stade de Three r170.
+function breeze(n,fields) {
+  const tree=!!fields.briseT;
+  const u=tree?reference("material.breezeFields.briseT.value","float"):reference("material.breezeFields.brise.value","vec4");
+  n.positionNode=Fn(()=>{
+    const p=modelWorldMatrix.mul(vec4(positionLocal,1)).xyz.toVar();
+    let shift;
+    if (tree) {
+      const delta=cameraPosition.xz.sub(p.xz);
+      const exposure=smoothstep(625,4225,delta.dot(delta)).oneMinus().mul(smoothstep(.22,4.8,p.y));
+      const phase=p.xz.dot(vec2(.115,.071));
+      const front=sin(u.mul(1.18).sub(phase)).max(0);
+      const air=front.mul(front).mul(.69).add(.31).mul(sin(u.mul(.56).add(phase.mul(.8))).mul(.14).add(.86));
+      const flutter=sin(u.mul(3.55).add(p.dot(vec3(.86,1.2,.54))));
+      shift=vec3(.127,.009,.046).add(vec3(.015,.014,.023).mul(flutter)).mul(air).mul(exposure);
+    } else {
+      const phase=p.dot(vec3(8.8,10.7,4.4));
+      const weight=attribute("souplesse","float");
+      const wave=sin(u.z.mul(6.1).sub(phase)).mul(.19).add(.84).add(sin(u.z.mul(11.8).add(phase.mul(1.72))).mul(.093));
+      shift=vec3(u.x.mul(wave),u.w.mul(.007).mul(sin(u.z.mul(7.6).sub(phase))),u.y.mul(wave)).mul(weight);
+    }
+    return positionLocal.add(modelWorldMatrixInverse.mul(vec4(shift,0)).xyz);
+  })();
+}
+
 function materials(r, bounds) {
   const darkness = darkZones(bounds);
   const from = r.library.fromMaterial.bind(r.library);
@@ -152,6 +178,7 @@ function materials(r, bounds) {
     const n = from(m);
     if (!n || n === m) return n;
     if (m.userData.liq) liquid(n);
+    if (m.breezeFields) breeze(n,m.breezeFields);
     if (!m.transparent) {
       const output = n.setupOutput.bind(n);
       n.setupOutput = (builder, color) => output(builder, vec4(color.rgb.mul(darkness()), color.a));
@@ -303,13 +330,43 @@ async function verify(r) {
   }
 }
 
+// WebGPU exige des attributs alignés sur quatre octets. Conserver les
+// poids d'origine dans le cache WebGL et ne convertir que les tenues vues.
+// L'index est privé car Three élargit les index 16 bits en place.
+const aligned=new WeakMap();
+function gpuForm(source) {
+  if(aligned.has(source)) return aligned.get(source);
+  const g=new BufferGeometry();
+  const a=source.attributes;
+  for (const [key,v] of Object.entries(a)) {
+    if(v.itemSize*v.array.BYTES_PER_ELEMENT%4===0) g.setAttribute(key,v);
+    else if(v.itemSize===3 && v.normalized) {
+      const data=new v.array.constructor(v.count*4), one=v.array instanceof Uint16Array?65535:127;
+      for(let i=0;i<v.count;i++) {
+        data[i*4]=v.array[i*3]; data[i*4+1]=v.array[i*3+1]; data[i*4+2]=v.array[i*3+2]; data[i*4+3]=one;
+      }
+      g.setAttribute(key,new BufferAttribute(data,4,true));
+    } else if(v.itemSize===1) {
+      const data=new Float32Array(v.count);
+      for(let i=0;i<v.count;i++) data[i]=v.getX(i);
+      g.setAttribute(key,new BufferAttribute(data,1));
+    } else g.setAttribute(key,v);
+  }
+  g.index=source.index?.array instanceof Uint16Array ? new BufferAttribute(new Uint32Array(source.index.array),1) : source.index;
+  g.groups=source.groups;g.drawRange=source.drawRange;
+  g.boundingSphere=source.boundingSphere;g.boundingBox=source.boundingBox;
+  source.addEventListener("dispose",()=>{g.dispose();aligned.delete(source);});
+  aligned.set(source,g);
+  return g;
+}
+
 export async function createEngine(gl, bounds, fail, smooth) {
   const canvas = document.createElement("canvas");
   canvas.id = "sceneWebGPU";
   canvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none";
   const r = new WebGPURenderer({ canvas, antialias: !!smooth, powerPreference: "high-performance" });
   const camera = new PerspectiveCamera();
-  const skies = new WeakMap(), shadows = new WeakMap(), active = [];
+  const skies = new WeakMap(), shadows = new WeakMap(), active = [], forms=[], originals=[];
   let chain, device, disposed = false, reason;
   const dispose = () => {
     if (disposed) return;
@@ -331,14 +388,17 @@ export async function createEngine(gl, bounds, fail, smooth) {
 
   function inspectMaterial(m) {
     if (!m || !m.visible || m.userData.spriteBatch || m.userData.liq) return;
-    if (m.isShaderMaterial || Object.hasOwn(m, "onBeforeCompile") || !r.library.getMaterialNodeClass(m.type)) reason = "matériau spécifique";
+    if (m.isShaderMaterial || (!m.breezeFields && Object.hasOwn(m, "onBeforeCompile")) || !r.library.getMaterialNodeClass(m.type)) reason = "matériau spécifique";
   }
 
   function inspect(o) {
     if (reason) return;
     // WebGL arrondit la taille des palettes à la première image. Fixer cette
     // taille avant que WebGPU ne réserve son tampon d'os pour le même avatar.
-    if (o.isSkinnedMesh && !o.skeleton.boneTexture) o.skeleton.computeBoneTexture();
+    if (o.isSkinnedMesh) {
+      if (!o.skeleton.boneTexture) o.skeleton.computeBoneTexture();
+      if (o.geometry.attributes.souplesse || o.geometry.attributes.normal?.array instanceof Int8Array) forms.push(o);
+    }
     if (o.isLight) {
       // Les deux bundles ont des constructeurs distincts pour une même lumière.
       if (!r.library.getLightNodeClass(o.constructor)) {
@@ -358,7 +418,7 @@ export async function createEngine(gl, bounds, fail, smooth) {
     unsupported(scene) {
       if (scene.userData.fx?.decharge) return "effets de Décharge";
       if (scene.userData.fx?.sky?.cycle) return "cycle jour et nuit";
-      active.length = 0;
+      active.length = 0; forms.length=0;
       reason = "";
       scene.traverseVisible(inspect);
       return reason;
@@ -377,6 +437,10 @@ export async function createEngine(gl, bounds, fail, smooth) {
       const { background, environment, overrideMaterial: override } = scene;
       let swapped = 0;
       try {
+        for (const o of forms) {
+          originals.push(o.geometry);
+          o.geometry=gpuForm(o.geometry);
+        }
         if (environment && scene.userData.fx?.sky) {
           if (!skies.has(scene)) skies.set(scene, makeEnvironment(r, scene));
           scene.environment = skies.get(scene);
@@ -434,6 +498,8 @@ export async function createEngine(gl, bounds, fail, smooth) {
           gl.shadowMap.needsUpdate = false;
         }
       } finally {
+        for(let i=0;i<originals.length;i++) forms[i].geometry=originals[i];
+        originals.length=0;
         scene.background = background;
         scene.environment = environment;
         scene.overrideMaterial = override;

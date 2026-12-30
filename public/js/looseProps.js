@@ -6,7 +6,7 @@ import { audio } from "./audio.js";
 // salle, aucune écriture de sommet tant que les objets sont immobiles.
 export class LooseDecor {
   constructor(g) {
-    this.g=g; this.list=g.world.map.loose||[]; this.live=new Map(); this.pending=new Set();
+    this.g=g; this.list=g.world.map.loose||[]; this.live=new Map(); this.pending=new Set(); this.fallen=[];
     this.meshes=[]; this.parts=[]; this.tmp=new T.Object3D(); this.v=new T.Vector3();
     this.sphere=new T.Sphere(new T.Vector3(),1.3);
     g.room.onMessage("loose",m=>this.receive(m));
@@ -59,9 +59,9 @@ export class LooseDecor {
   }
   receive(m) {
     if(this.disposed)return;
-    if(m.past) {for(const e of m.past) if(this.parts[e.id])this.place(e.id,e,1); return;}
+    if(m.past) {for(const e of m.past) if(this.parts[e.id]){this.fallen[e.id]=e;this.place(e.id,e,1);} return;}
     if(m.reset) {
-      this.live.clear(); this.pending.clear();
+      this.live.clear(); this.pending.clear(); this.fallen.length=0;
       this.parts.forEach((_,id)=>this.place(id,null,0));return;
     }
     if(m.restore!=null) {this.pending.add(m.restore);return;}
@@ -71,8 +71,14 @@ export class LooseDecor {
       audio.play(m.gift?"fizz":"equip",{...this.g.spatial(p),vol:m.gift?1.25:.37});
       if(m.gift)this.g.fx.dust(p,5,0x77eefe,.32);return;
     }
-    this.pending.delete(m.id);this.live.set(m.id,{m,t:0});
+    this.pending.delete(m.id);this.fallen[m.id]=m;this.live.set(m.id,{m,t:0});
     audio.play("land",{...this.g.spatial(p),mat:b.kind==="frame"?"wood":"metal",k:.3,vol:.55});
+  }
+  inView(b) {
+    const s=this.sphere,p=this.g.camera.position;
+    s.center.set(b.x,b.y,b.z);
+    const d=p.distanceTo(s.center);
+    return d<15 || (this.g.frustum.intersectsSphere(s) && this.g.world.raycast(p,this.v.subVectors(s.center,p).normalize(),d-.4,null,true)==null);
   }
   update(dt) {
     for(const [id,a] of this.live) {
@@ -80,12 +86,10 @@ export class LooseDecor {
     }
     // Dernier garde-fou pour la caméra libre et le mode spectateur.
     if(this.pending.size && this.g.frame%15===0)for(const id of this.pending){
-      const b=this.list[id], s=this.sphere;
+      const b=this.list[id], drop=this.fallen[id];
       if(!b || !this.parts[id]){this.pending.delete(id);continue;}
-      s.center.set(b.x,b.y,b.z);
-      const p=this.g.camera.position,d=p.distanceTo(s.center);
-      if(d<12) continue;
-      if(this.g.frustum.intersectsSphere(s) && this.g.world.raycast(p,this.v.subVectors(s.center,p).normalize(),d-.4)==null)continue;
+      if(this.inView(b) || (drop && this.inView(drop)))continue;
+      this.fallen[id]=null;
       this.place(id,null,0);this.pending.delete(id);
     }
   }

@@ -891,7 +891,7 @@ export class PlaygroundGame {
     if (!kind || kind === "fists") return this.notice("Prends une arme en main pour l'inspecter.", "#9fb0c8");
     this.inspectReady = now + 900; this.inspecting = true; this.inspectT = 0; document.body.classList.add("inspecting"); this.me.inspect?.(); audio.play("cloth"); audio.play("equip", { vol: 0.5 });
     const el = this.dom.inspect ||= document.getElementById("inspectCard");
-    if (el) { el.innerHTML = weaponCard(kind, it?.r || 0, this.myMods?.(kind) || []) + `<div class="ic-hint">${keyLabel(settings.binds.inspect)} : inspecter · bouger ou viser : arrêter</div>`; el.classList.remove("hidden", "out"); }
+    if (el) { el.innerHTML = weaponCard(kind, it?.r || 0, this.myMods?.(kind) || [], {skills:this.skx}) + `<div class="ic-hint">${keyLabel(settings.binds.inspect)} : inspecter · bouger ou viser : arrêter</div>`; el.classList.remove("hidden", "out"); }
     this.room.send("inspect");
   }
   stopInspect() { if (!this.inspecting) return; this.inspecting = false; document.body.classList.remove("inspecting"); if (this.me.inspectT >= 0) this.me.inspectT = -1; this.dom.inspect?.classList.add("out"); clearTimeout(this.inspHide); this.inspHide = setTimeout(() => this.dom.inspect?.classList.add("hidden"), 250); }
@@ -1126,7 +1126,7 @@ export class PlaygroundGame {
   blockedAt(x, y, z, h = HEIGHT) {
     const r = RADIUS * 0.9;
     return this.colliders(x, z, 2).some(o => {
-      if (o.disabled || o.min.y >= y + h || o.max.y <= y + 0.05) return false;
+      if (o.disabled || o.foam || o.min.y >= y + h || o.max.y <= y + 0.05) return false;
       const cx = clamp(x, o.min.x, o.max.x), cz = clamp(z, o.min.z, o.max.z);
       return (x - cx) ** 2 + (z - cz) ** 2 < r * r;
     });
@@ -1904,7 +1904,8 @@ export class PlaygroundGame {
     // Horizontal (2 passes pour les coins)
     p.x += this.vel.x * dt; p.z += this.vel.z * dt;
     for (let iter = 0; iter < 2; iter++) for (const b of boxes) {
-      if (b.disabled || b.max.y <= p.y + STEP || b.min.y >= p.y + height) continue;
+      // La mousse soutient les pieds, sans éjecter un joueur qui était en dessous à la pose.
+      if (b.disabled || b.foam || b.max.y <= p.y + STEP || b.min.y >= p.y + height) continue;
       const cx = clamp(p.x, b.min.x, b.max.x), cz = clamp(p.z, b.min.z, b.max.z);
       const dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
       if (d2 >= RADIUS * RADIUS) continue;
@@ -1925,7 +1926,7 @@ export class PlaygroundGame {
       const cx = clamp(p.x, b.min.x, b.max.x), cz = clamp(p.z, b.min.z, b.max.z);
       if ((p.x - cx) ** 2 + (p.z - cz) ** 2 >= (RADIUS * 0.9) ** 2) continue;
       if (b.max.y <= prevY + STEP + 0.01 && b.max.y > groundY) { groundY = b.max.y; mat = b.mat; }
-      else if (this.vel.y > 0 && b.min.y >= prevY + height - 0.05 && p.y + height > b.min.y) { p.y = b.min.y - height; this.vel.y = 0; }
+      else if (!b.foam && this.vel.y > 0 && b.min.y >= prevY + height - 0.05 && p.y + height > b.min.y) { p.y = b.min.y - height; this.vel.y = 0; }
     }
     if (p.y <= groundY || (this.onGround && this.vel.y <= 0 && p.y - groundY < STEP + 0.05)) { // descente d'escalier : on reste collé aux marches
       p.y = groundY; if (this.vel.y < 0) this.vel.y = 0; this.onGround = true; this.groundMat = mat;

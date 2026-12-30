@@ -3,6 +3,7 @@ import Rot from "../../shared/rotations.js";
 import S from "../../shared/stats.js";
 import { audio } from "./audio.js";
 import { keyLabel, settings } from "./settings.js";
+import { RotationPreview } from "./rotationPreview.js";
 import { makeRot } from "./rotationArt.js";
 
 const vec = a => new T.Vector3().fromArray(a);
@@ -34,7 +35,7 @@ export class Rotations {
     if (Rot.airOnly(k) && g.onGround) return g.notice("Utilisable en plein vol", "#adf6ff");
     if (k==="rot_surf" && !g.onGround) return g.notice("Pose la planche au sol", "#adf6ff");
     const {base,start} = g.aimBasis(), {cd} = Rot.spec(k,g.skx);
-    this.cool = performance.now()+cd; g.nextShot = performance.now()+125;
+    this.coolMs=cd; this.cool = performance.now()+cd; g.nextShot = performance.now()+125;
     g.room.send("rotation",{k, o:start, d:base});
   }
   tryRide() {
@@ -55,6 +56,8 @@ export class Rotations {
   }
   stop(s) {
     const a = this.actors.get(s); if (!a) return;
+    const c=s===this.g.sid?this.g.me:this.g.remotes.get(s)?.char;
+    if(c?.travel===a) c.travel=null;
     a.mesh?.removeFromParent(); this.actors.delete(s);
     if (this.g.sid===s) this.motion=null;
   }
@@ -73,6 +76,7 @@ export class Rotations {
   handle(m) {
     if (this.disposed) return;
     const g = this.g, {s,k,id,op} = m;
+    if (op==="reject") {this.cool=0; g.notice(m.text,"#ffd796"); return;}
     if (op==="reset") return this.clear();
     if (op==="remove") return this.remove(id);
     if (op==="end") { if (this.actors.get(s)?.id===id) this.stop(s); return; }
@@ -100,14 +104,19 @@ export class Rotations {
     const p=self ? g.pos : g.remotes.get(s)?.char?.root.position;
     if (!p) return;
     audio.play(k==="rot_surf"?"skatePop":k==="rot_aile"?"cloth":"jump",{...g.spatial(p),vol:.8});
-    if (m.ttl) {
-      if(k!=="rot_rail") { obj.mesh=makeRot(k); g.scene.add(obj.mesh); }
+    if (m.ttl || k==="rot_ressort") {
+      if (k==="rot_ressort") obj.until=now+410;
+      else if(k!=="rot_rail") { obj.mesh=makeRot(k); g.scene.add(obj.mesh); }
+      obj.age=0;
+      const c=self ? g.me : g.remotes.get(s).char;
+      c.travel=obj;
       this.actors.set(s,obj);
     }
     if (!self) return;
     if (m.ttl) this.motion=obj;
     g.jetT=0; g.slide=null; const v=g.vel;
-    const d = obj.direction = new T.Vector3(Math.sin(m.yaw),0,Math.cos(m.yaw));
+    const yaw=m.yaw??Math.atan2(b.x-a.x,b.z-a.z);
+    const d = obj.direction = new T.Vector3(Math.sin(yaw),0,Math.cos(yaw));
     obj.startY=p.y;
     switch(k) {
       case "rot_ressort": v.y=12.7; g.onGround=false; break;
@@ -139,6 +148,7 @@ export class Rotations {
     if (!this.motion && !this.pads.length) return;
     const g=this.g, v=g.vel, p=g.pos, now=performance.now();
     if (!this.can()) { this.release(false); return; }
+    if (this.motion?.k==="rot_pilon" && g.onGround) { this.rebound(wish); return; }
     for(const pad of this.pads) {
       const h = p.y-pad.b.y;
       if(h<-.12 || h>(pad.k==="rot_courant"?pad.height:.38) || pad.cool>now || (pad.b.x-p.x)**2+(pad.b.z-p.z)**2>pad.radius*pad.radius) continue;
@@ -211,7 +221,7 @@ export class Rotations {
         continue;
       }
       o.t+=dt;
-      if (o.t<.36 || left<2) {
+      if (o.t<.68 || left<2) {
         const pulse=left<2?.86+.14*Math.sin(14*left):1;
         mesh.scale.setScalar(.25+.75*Math.min(1,o.t*6)*pulse);
       }
@@ -223,45 +233,74 @@ export class Rotations {
           c.position.y=.15+f*7.4; c.scale.setScalar(1.76-1.56*f);
         }
       } else if (k==="rot_mousse" && o.t<.65) {
-        let i=0;
-        for(const c of mesh.children) if(c.name==="bulle") c.scale.y=.37+Math.sin(i++*2+o.t*23)*(.65-o.t)*.26;
+        mesh.scale.y=1+Math.sin(o.t*23)*(.65-o.t)*.57;
       }
     }
     for(const [s,a] of this.actors) {
       const self=s===g.sid, other=g.remotes.get(s), p=self?pos:other?.char?.root.position;
       if(!p || now>=a.until || (self ? g.dead || g.climb || g.mantle || g.onLadder || g.downT>0 || g.stunT>0 : other?.state.dead)) {
-        if(self) this.release(false); else this.stop(s); continue;
+        if(self && this.motion) this.release(false); else this.stop(s); continue;
       }
+      a.age+=dt;
       const mesh=a.mesh; if(!mesh) continue;
       if(a.k==="rot_grappin" || a.k==="rot_liane") {
-        this.tmp.copy(p); this.tmp.y+=1.28; cable(mesh,this.tmp,a.b);
+        const char=self ? g.me:other.char;
+        const hand=char.bones?.LeftHand;
+        if (hand && a.age>.07 && !char.held?.visible) this.tmp.setFromMatrixPosition(hand.matrixWorld);
+        else { this.tmp.copy(p); this.tmp.y+=1.28; }
+        cable(mesh,this.tmp,a.b);
       } else {
         mesh.position.copy(p); mesh.rotation.y=(self && a.direction ? Math.atan2(a.direction.x,a.direction.z) : other?.state.ry) || 0;
-        if(a.k==="rot_aile") { mesh.position.y+=2.01; mesh.rotation.z=Math.sin(now*.004)*.07; mesh.rotation.x=self?-g.vel.y*.035:0; }
+        if(a.k==="rot_aile") { mesh.position.y+=2.01; mesh.rotation.z=Math.sin(now*.004)*.07+clamp((self?g.me:other.char).yawRateS*.048||0,-.27,.27); mesh.rotation.x=self?-g.vel.y*.035:0; }
         else if (a.k!=="rot_surf") mesh.position.y+=a.k==="rot_mur"?.16:.85;
       }
     }
     const k=this.motion?.k, D=S.W[g.kind];
-    let text="";
-    if(!g.dead && !g.invOpen && !g.wheel.open) {
+    let text="", error=false, time=0;
+    const show=!g.dead && !g.invOpen && !g.wheel.open && !g.horde?.benchOpen;
+    const canAim=show && !k && D?.rotation?.range && this.can();
+    if (!canAim) this.preview?.hide();
+    if (show) {
       if (jumpTips[k]) text="["+keyLabel(settings.binds.jump)+"]  "+jumpTips[k];
       else if(this.near) text="["+keyLabel(settings.binds.interact)+"]  Prendre le filin";
-      else if(D?.rotation) text=how[g.kind]+(D.rotation.range?"  ·  "+Math.round(Rot.spec(g.kind,g.skx).range)+" m":"");
+      else if(D?.rotation) {
+        if (this.lastKind!==g.kind || this.skx!==g.skx) {
+          this.lastKind=g.kind; this.skx=g.skx;
+          this.spec=Rot.spec(g.kind,g.skx);
+          this.tip=how[g.kind]+(this.spec.range?"  ·  "+Math.round(this.spec.range)+" m":"");
+        }
+        text=this.tip;
+        if(canAim) {
+          this.preview ||= new RotationPreview(g);
+          this.preview.aim(g.kind,this.spec.range,now);
+          if (this.preview.error) { error=true; text=this.preview.error; }
+        }
+      }
+      if (k && this.motion.ttl>.5) time=clamp((this.motion.until-now)/1000/this.motion.ttl,0,1);
+      else if (D?.rotation && this.cool>now) time=clamp((this.cool-now)/this.coolMs,0,1);
     }
-    if (text!==this.hint) {
-      this.hint=text;
+    if (text!==this.hint || error!==this.error) {
+      this.hint=text; this.error=error;
       if (!this.el && text) {
         this.el=document.createElement("div"); this.el.className="rotation-tip";
-        this.el.style.cssText="position:absolute;left:50%;top:61%;transform:translateX(-50%);background:#0a172acd;color:#e1fcff;font:600 14px system-ui;border-radius:12px;padding:6px 13px;pointer-events:none;white-space:nowrap;border:1px solid #85edff6b";
+        this.label=document.createElement("span"); this.line=document.createElement("i");
+        this.el.append(this.label,this.line);
         (document.getElementById("hud") || document.body).appendChild(this.el);
       }
-      if(this.el) {this.el.textContent=text; this.el.hidden=!text;}
+      if(this.el) {
+        this.label.textContent=text; this.el.hidden=!text;
+        this.el.classList.toggle("invalid",error);
+      }
+    }
+    if (this.line && time!==this.lastTime && (!time || !this.lastTime || now>=this.barNext)) {
+      this.lastTime=time; this.barNext=now+33;
+      this.line.style.transform="scaleX("+time+")";
     }
   }
   clear() {
     for(const id of this.objects.keys()) this.remove(id);
     for(const id of this.actors.keys()) this.stop(id);
-    this.cool=0; this.kick=0; this.near=0; this.hint=""; if(this.el) this.el.hidden=true;
+    this.cool=0; this.kick=0; this.near=0; this.hint=""; this.preview?.hide(); if(this.el) this.el.hidden=true;
   }
-  dispose() { this.disposed=true; this.clear(); this.el?.remove(); }
+  dispose() { this.disposed=true; this.clear(); this.preview?.dispose(); this.el?.remove(); }
 }

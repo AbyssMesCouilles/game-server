@@ -75,7 +75,7 @@ export class InventoryUI {
   renderDetail() {
     const g = this.g, R = this.replace, it = R || g.inv[g.invSel], b = settings.binds, gone = !R && this.at[g.invSel]?.goneUntil;
     const html = R?.id==="surprise"?`<b>Arme surprise</b><p>Choisis la case à remplacer. Son contenu tombera au sol.</p><button class="btn small ghost" data-inv="cancel">Annuler</button>` : it && it.k && !gone
-      ? weaponCard(it.k, it.r, g.myMods(it.k)) + (R ? `<div class="inv-actions"><button class="btn small ghost" data-inv="cancel">ANNULER L'ACHAT</button></div>`
+      ? weaponCard(it.k, it.r, g.myMods(it.k), {skills:g.skx}) + (R ? `<div class="inv-actions"><button class="btn small ghost" data-inv="cancel">ANNULER L'ACHAT</button></div>`
         : `<div class="inv-actions"><button class="btn small" data-inv="hold">${g.sl === g.invSel ? "EN MAIN" : "PRENDRE EN MAIN"}</button><button class="btn small ghost" data-inv="drop">LÂCHER <kbd>${keyLabel(b.drop)}</kbd></button></div>`)
       : `<div class="muted inv-empty">Emplacement libre.<br>Ramasse un objet au sol pour le remplir.</div>`;
     if (html !== this.detKey) { this.detKey = html; g.dom.invDetail.innerHTML = html; }

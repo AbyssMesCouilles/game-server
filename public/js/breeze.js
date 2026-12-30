@@ -1,14 +1,38 @@
 import * as T from "three";
+import Rail from "../../shared/metro.js";
 
 // Un front de vent traverse la scène en diagonale. Le même déphasage spatial
 // est repris dans le shader des arbres et dans la suspension des vêtements.
 const clock = { value:0 };
 export function windClock() { clock.value = performance.now()*.001; }
 const installed = new WeakSet();
+const sky=new T.Vector3(0,1,0), sample=new T.Vector3();
+// Un toit coupe progressivement le vent extérieur. Le souffle d’une rame suit
+// son sens de circulation sur toute sa longueur, pour les passants aussi.
+export function windZone(g,c,now) {
+  const p=c.root.position;
+  if (g.metro) {
+    c.shelter=.18; c.trainGust=0; c.trainV=0;
+    for(const train of g.metro.cars) {
+      const car=train.p;
+      const along=Math.abs(p.x-car.x), side=Math.abs(p.z-car.z);
+      if(!car.velocity || along>19 || side>9 || p.y>5.2) continue;
+      if(along<Rail.HALF && side<1.6 && p.y<Rail.ROOF) { c.shelter=.04; c.trainV=car.velocity; continue; }
+      const d=Math.hypot(Math.max(0,along-Rail.HALF),side,Math.max(0,p.y-3.2));
+      c.trainGust+=car.velocity*.145*Math.max(0,1-d/9);
+    }
+  } else if (!c.windAt || now>=c.windAt) {
+    c.windAt=now+385+Math.random()*185;
+    sample.copy(p); sample.y+=1.65;
+    const roof=g.world.raycast(sample,sky,16);
+    c.shelter=roof==null?1:.16+roof*.022;
+  }
+}
 function hook(m, kind, source, uniforms) {
   if (!m || installed.has(m)) return;
   installed.add(m);
   const prev=m.onBeforeCompile, key=m.customProgramCacheKey();
+  if (!Object.hasOwn(m,"onBeforeCompile")) m.breezeFields=uniforms;
   m.customProgramCacheKey=()=>key+"|brise3:"+kind;
   m.onBeforeCompile=function(shader,renderer) {
     prev.call(this,shader,renderer);
@@ -118,21 +142,25 @@ export function fitBreeze(c) {
 export function gust(c,dt,speed) {
   const f=c.fabric; if (!f || c.ragdoll) return;
   const p=c.root.position, t=performance.now()*.001;
-  if(c.lod) { f.last=0; f.u.set(0,0,t,0); f.bank=f.lift=0; return; }
+  if(c.lod && !c.faceNear) { f.last=0; f.u.set(0,0,t,0); f.bank=f.lift=0; return; }
   f.t+=dt;
   if(f.t<.011 && f.last) return;
-  const h=Math.min(.05,f.t); f.t=0;
+  const h=Math.min(.05,Math.max(.001,f.t)); f.t=0;
   const phase=p.x*.115+p.z*.071;
   const front=Math.max(0,Math.sin(t*1.18-phase));
   const w=(.31+.69*front*front)*(.86+.14*Math.sin(t*.56+.8*phase));
   const angle=c.root.rotation.y;
   const dx=p.x-f.px,dz=p.z-f.pz, airborne=c.state==="jump" || c.state==="fall";
   const k=f.last && dx*dx+dz*dz<1.5 ? 1/Math.max(.008,t-f.last) : 0;
-  const vx=k?dx*k:0, vz=k?dz*k:0, v2=vx*vx+vz*vz;
+  const vx=k?dx*k-(c.trainV||0):0, vz=k?dz*k:0, v2=vx*vx+vz*vz;
   const drag=.005*Math.min(1,13/Math.sqrt(v2+.01));
-  const indoor = c.shelter ?? 1;
-  const air = indoor*w + (c.trainGust||0);
-  const tx=.061*air-drag*vx, tz=(.021+.012*Math.sin(t*.85-phase))*air-drag*vz;
+  f.indoor=(f.indoor??1)+((c.shelter??1)-(f.indoor??1))*Math.min(1,h*4);
+  const slip=c.trainGust||0, air=f.indoor*w+Math.abs(slip);
+  const spin=f.last ? Math.atan2(Math.sin(angle-f.angle),Math.cos(angle-f.angle)) : 0;
+  f.angle=angle;
+  f.turn+=(Math.max(-.046,Math.min(.046,spin*.009/h))-f.turn)*Math.min(1,h*10);
+  const tx=.07*(w*f.indoor+slip)-drag*vx-Math.cos(angle)*f.turn;
+  const tz=(.023+.012*Math.sin(t*.85-phase))*w*f.indoor-drag*vz+Math.sin(angle)*f.turn;
   // Ressort amorti, intégré avec petits pas uniquement à basse fréquence.
   const n=Math.ceil(h/.0167) || 1;
   for(let i=0;i<n;i++) {
@@ -148,7 +176,7 @@ export function gust(c,dt,speed) {
 }
 const q=new T.Quaternion(),turn=new T.Euler();
 export function accessoryGust(c,a,at) {
-  const f=c.fabric; if(!f || c.ragdoll || c.lod)return;
+  const f=c.fabric; if(!f || c.ragdoll || c.lod && !c.faceNear)return;
   const bag=a===c.bag, head=at==="head";
   if(!bag && !head && at!=="back")return;
   const gain=head?.39:bag?1.43:.71;

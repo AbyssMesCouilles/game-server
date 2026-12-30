@@ -34,6 +34,8 @@ function ensure(acc) {
   acc.skills ||= { pts: 0, levels: {}, earned: 0 };
   // Deux ultimes retirés. La suppression du rang sert aussi de marqueur pour
   // que le remboursement ne soit jamais appliqué deux fois à un même compte.
+  acc.skills.pts ??= 0;
+  acc.skills.earned ??= 0;
   acc.skills.levels ||= {};
   for (const id of ["sur_cap", "tac_cap"]) {
     if (!(id in acc.skills.levels)) continue;

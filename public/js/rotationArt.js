@@ -1,5 +1,6 @@
 import * as T from "three";
 import S from "../../shared/stats.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import Rot from "../../shared/rotations.js";
 
 // Les mêmes silhouettes et codes couleur apparaissent en main, dans le sac et au sol.
@@ -83,6 +84,28 @@ for (const [id,path] of Object.entries(paths)) {
   ROT_ICONS[k] = '<svg viewBox="0 0 40 28" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="#152436" stroke-width="4.8" d="'+path+'"/><path stroke="#'+S.W[k].rotation.color+'" stroke-width="2.6" d="'+path+'"/></svg>';
 }
 
+// Les nuances sont précalculées aux sommets. Une passe opaque et une
+// passe lumineuse suffisent pour une plateforme ou un planeur entier.
+const finish = new T.MeshStandardMaterial({vertexColors:true, metalness:.22, roughness:.42});
+const light = new T.MeshBasicMaterial({vertexColors:true});
+function bake(group) {
+  for (const material of [finish,light]) {
+    const batch=[];
+    for(const o of [...group.children]) {
+      if(o.name==="air" || !!o.material.isMeshBasicMaterial!==(material===light)) continue;
+      o.updateMatrix();
+      const geo=o.geometry.clone().applyMatrix4(o.matrix), c=o.material.color;
+      const count=geo.getAttribute("position").count;
+      // L’icosaèdre des bulles est livré sans index, contrairement aux boîtes.
+      if(!geo.index) geo.setIndex(Array.from({length:count},(_,i)=>i));
+      const rgb=new Float32Array(count*3);
+      for(let i=0;i<rgb.length;i+=3) c.toArray(rgb,i);
+      geo.setAttribute("color",new T.BufferAttribute(rgb,3));
+      geo.deleteAttribute("uv"); batch.push(geo); group.remove(o);
+    }
+    if (batch.length) group.add(new T.Mesh(batch.length===1 ? batch[0] : mergeGeometries(batch,false),material));
+  }
+}
 // Chaque modèle est construit une fois. Les copies mobiles partagent la géométrie.
 const templates = new Map();
 export function makeRot(k) {
@@ -92,8 +115,7 @@ export function makeRot(k) {
     const size = Rot.foam.radius*2;
     add("box",paint,0,-.17,0,size-.13,.29,size-.13);
     for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) {
-      const o = add("ball",(i+j)%2 ? trim : led,i*.87,-.17,j*.87,1.15,.37,1.15);
-      o.name = "bulle";
+      add("ball",(i+j)%2 ? trim : led,i*.87,-.17,j*.87,1.15,.37,1.15);
     }
   } else if (Rot.pads.has(k)) {
     add("cyl",ink,0,.035,0,2,.065,2);
@@ -122,5 +144,5 @@ export function makeRot(k) {
   } else {
     for(const s of [-1,1]) add("box",led,.18*s,0,-.27,.05,.046,.62);
   }
-  templates.set(k,g); return g.clone();
+  bake(g); templates.set(k,g); return g.clone();
 }

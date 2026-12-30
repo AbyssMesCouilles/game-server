@@ -1,13 +1,15 @@
 import { Vector3 } from "three";
+import { windZone } from "./breeze.js";
 import S from "../../shared/stats.js";
 
 const az = new Vector3(), eyes = new Vector3();
 function glance(g,c,players,now) {
   c.gazeTarget=0; c.gazePitch=0;
-  if (c.ragdoll || c.aiming || c.overlay || c.healing || c.hostage || c.inspectT>=0 || c.guardLook!==undefined ||
-      c.state!=="idle" && c.state!=="walk" || c.pauseLook>now) return;
   const p=c.root.position;
   if (p.distanceToSquared(g.camera.position)>400) return;
+  windZone(g,c,now);
+  if (c.ragdoll || c.aiming || c.overlay || c.healing || c.hostage || c.inspectT>=0 || c.guardLook!==undefined ||
+      c.state!=="idle" && c.state!=="walk" || c.pauseLook>now) return;
   let nearest=24, yaw=0, target;
   for (const other of players) {
     if(other===c) continue;
@@ -25,7 +27,7 @@ function glance(g,c,players,now) {
   eyes.copy(p); eyes.y+=1.52;
   az.subVectors(target,p);
   const dist=az.length();
-  if(g.world.raycast(eyes,az.normalize(),dist-.18)!=null)return;
+  if(g.world.raycast(eyes,az.normalize(),dist-.18,null,true)!=null)return;
   if(!c.startLook)c.startLook=now;
   c.gazeTarget=Math.max(-.92,Math.min(.92,yaw*.74));
   c.gazePitch=Math.asin(az.y)*.55;
@@ -45,7 +47,8 @@ export function socialLife(g,dt) {
   } else {
     g.calmT=0; g.idleYaw=g.yaw; g.idlePitch=g.pitch;
   }
-  g.sightT=(g.sightT||0)-dt; if(g.sightT>0 || g.heist)return;
+  g.sightT=(g.sightT||0)-dt; if(g.sightT>0)return;
+  if(g.heist) { c.shelter=.09; return; }
   g.sightT=.135;
   const people=g.lookingAt ||= [];people.length=0;
   if(!g.dead && !g.driving) people.push(c);

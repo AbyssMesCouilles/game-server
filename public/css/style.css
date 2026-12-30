@@ -2014,3 +2014,39 @@ body.s1 .lc-star{background:#140d2ecc}
   .topbar{padding:0 8px;gap:4px} .topbar .tab{font-size:11px;letter-spacing:0;padding:6px 3px}
   .topbar-right{gap:3px} .topbar .server-chip>span:not(.sv-flag){display:none} .topbar .server-chip{padding:8px} #meName{max-width:56px}
 }
+
+/* Dix branches et la quête hebdomadaire restent côte à côte avec l’arbre. */
+.sk-left .sk-blist { gap:clamp(3px,calc(1.45vh - 7px),9px); scrollbar-width:thin; }
+.sk-blist .skb { flex:1 0 40px; max-height:72px; grid-template-columns:clamp(30px,4vh,44px) minmax(0,1fr) auto; gap:0 7px; padding:2px 9px 4px; border-radius:11px; }
+.sk-blist .skb-ic { grid-row:1; width:clamp(30px,4vh,44px); height:clamp(30px,4vh,44px); font-size:clamp(18px,2.2vh,23px); }
+.sk-blist .skb-bar { grid-column:auto; position:absolute; left:calc(clamp(30px,4vh,44px) + 17px); right:10px; bottom:2px; height:3px; }
+.sk-blist .skb.wk { margin-top:0; grid-template-columns:clamp(30px,4vh,44px) minmax(0,1fr); }
+.sk-blist .skb-t b { letter-spacing:.6px; line-height:1.2; }
+.sk-blist .skb-t small { display:block; margin:0; font-size:11px; white-space:nowrap; }
+@media(max-height:900px), (max-width:1400px) {
+  .sk-blist .skb-t b,.sk-blist .skb.wk .skb-t b {font-size:13px;letter-spacing:.3px}
+  .sk-blist .skb-can { width:18px; height:18px; font-size:14px; }
+  .sk-blist .skb-reset { padding:6px 3px; font-size:11.5px; }
+  .sk-left .sk-pts { padding:9px; gap:5px; }
+  .sk-left .skp-t b {font-size:13px;letter-spacing:.8px}
+  .sk-left .skp-num {font-size:40px;min-width:45px}
+  .sk-left .skp-t small {font-size:11px}
+}
+@media(max-height:845px) and (min-width:1151px) {
+  .skt-scroll .skt-body { min-height:515px; }
+  .skt-scroll .skn {width:42px;height:42px;margin-top:-12px}
+  .skt-scroll .skn .skn-ico {font-size:20px}
+  .skt-scroll .skn .skn-pips {top:calc(100% + 17px)}
+  .skt-scroll .skn .skn-name {top:calc(100% + 2px);font-size:11px}
+  .skt-scroll .skn .skn-lock {font-size:10px}
+}
+@media(max-width:1150px){
+  .sk-blist .skb,.sk-blist .skb.wk { grid-template-columns:auto;justify-content:center; }
+  .sk-blist .skb-can{ position:absolute; right:1px; top:1px; }
+  .sk-blist .skb-bar{left:10px}
+  .sk-blist .skb-reset{font-size:9.5px}
+}
+.rotation-tip{position:absolute;left:50%;top:61%;transform:translateX(-50%);background:#09192ee8;color:#dcfffa;font:650 clamp(12px,.85vw,16px) system-ui;border-radius:10px;padding:7px 14px 9px;pointer-events:none;white-space:nowrap;border:1px solid #78f8ed5c;box-shadow:0 3px 12px #06172233;overflow:hidden}
+.rotation-tip i{position:absolute;inset:auto 0 0;height:3px;background:#71fbe0;transform-origin:left;transform:scaleX(0)}
+.rotation-tip.invalid{color:#ffd5b1;border-color:#fb9d6966}
+.rotation-tip.invalid i{background:#fb9d69}

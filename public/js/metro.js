@@ -217,7 +217,7 @@ export class Metro {
     if(this.sync && now>this.next){g.room.send("metroTime",now);this.next=now+28000;}
     this.start+=Math.max(-dt*32,Math.min(dt*32,this.target-this.start));
     const t=(now-this.start)*.001,p=g.pos;
-    let text="", gust=0;
+    let text="";
     for(const c of this.cars) {
       const car=c.p, side=car.side, oldX=car.x, prev=car.open, alert=car.warning;
       const dx=Rail.update(car,t),x=car.x,z=car.z,v=Math.abs(car.velocity);
@@ -249,7 +249,6 @@ export class Metro {
         }
         if(car.warning)c.beacon.color.setHex(Math.floor(t*5)%2?0xff4320:0x762113);
         else c.beacon.color.setHex(car.open>.85?0x7cffc6:0xf6bc4b);
-        if(d<9 && !inside)gust+=v*.093*(1-d/9);
         if(!g.dead && !g.invOpen && (inside || d<4 && p.y<3.13)){
           const target=car.dir>0?"AURORE":"OPALINE";
           text=car.station && car.warning?"ÉLOIGNE-TOI DES PORTES":(side>0?"A":"B")+"  ·  "+target+"   /   "+(car.station?"Départ dans ":"Arrivée dans ")+Math.ceil(car.seconds)+" s";
@@ -258,7 +257,6 @@ export class Metro {
       if(now>c.stamp){ c.sound?.speed(v,d);c.stamp=now+100; }
       c.init=true;
     }
-    g.me.shelter=.18;g.me.trainGust=gust;
     if(this.label!==text){this.label=text;this.board.hidden=!text;this.board.textContent=text;}
     this.reset=false;
   }

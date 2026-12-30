@@ -1,5 +1,6 @@
 // Fiches d'armes (inventaire, objets au sol, écran des mods) : nom, rareté, statistiques réelles, mods.
 import S from "../../shared/stats.js";
+import Rot from "../../shared/rotations.js";
 import { itemIcon } from "./items.js";
 
 export const rarColor = r => (S.R[r] || S.R[0]).color;
@@ -8,14 +9,14 @@ const deg = v => (v * 180 / Math.PI).toFixed(1).replace(".", ",") + "°";
 const num = (v, d = 1) => (+v).toFixed(d).replace(".", ",").replace(/,0$/, "");
 
 /** Lignes de statistiques réelles (rareté et mods compris). */
-export function statRows(kind, rar = 0, mods = [], s = S.stats(kind, rar, mods)) {
+export function statRows(kind, rar = 0, mods = [], s = S.stats(kind, rar, mods), fx) {
   const D = S.def(kind); if (!s) return [];
   const rows = [], sm = S.summary(s);
   if (D.rotation) {
-    const {range,time} = D.rotation;
-    if (range) rows.push(["Portée", num(range)+" m"]);
-    if (time) rows.push(["Durée", num(time,2)+" s"]);
-    rows.push(["Recharge",num(D.cd/1000,2)+" s"],["Charges max.", D.stack]);
+    const {range,ttl,cd}=Rot.spec(kind,fx);
+    if (range) rows.push(["Portée", num(range,2)+" m",range-D.rotation.range]);
+    if (ttl) rows.push(["Durée", num(ttl,2)+" s",ttl-D.rotation.time]);
+    rows.push(["Recharge",num(cd/1000,2)+" s",D.cd-cd],["Charges max.", D.stack]);
     return rows;
   }
   if (D.heal) {
@@ -115,24 +116,24 @@ function metrics(s){
     "Perforation":s.ap||0, "Mobilité":s.move||1, "Son":Number(s.silent)
   };
 }
-export function comparison(kind,rar,mods=[]){
+export function comparison(kind,rar,mods=[],fx){
   const s=S.stats(kind,rar,mods);
   if(!s)return "";
-  const rows=statRows(kind,rar,mods,s);
+  const rows=statRows(kind,rar,mods,s,fx);
   const base=mods.length ? S.stats(kind,rar) : null;
   const before=base && metrics(base), after=base && metrics(s);
-  return rows.map(([label,value])=>{
-    const gain=base && after[label]-before[label];
+  return rows.map(([label,value,skill])=>{
+    const gain=skill ?? (base && after[label]-before[label]);
     return `<tr><td>${label}</td><td class="${gain>0?"gain":gain<0?"loss":""}">${gain>0?"▲ ":gain<0?"▼ ":""}${value}</td></tr>`;
   }).join("");
 }
-/** Carte complète d'une arme. opts : { ammo, n, compact } */
+/** Carte complète d'une arme. opts : { compact, skills } */
 export function weaponCard(kind, rar = 0, mods = [], opts = {}) {
   const D = S.def(kind); if (!D) return "";
   const col = rarColor(rar), cat = S.DATA.categories[D.cat] || "";
   const modsHtml = !D.modClass ? ""
     : `<div class="wc-mods ${mods.length ? "on" : ""}">${mods.length ? "Votre mod est actif sur cette arme ! · " + mods.map(m => S.MODS[m]?.name).join(", ") : "Pas de mods"}</div>`;
-  const rows = opts.compact ? "" : comparison(kind, rar, mods);
+  const rows = opts.compact ? "" : comparison(kind, rar, mods, opts.skills);
   return `<div class="wcard" style="--rar:${col}">
     <div class="wc-head"><div class="wc-ico">${itemIcon(kind)}</div><div><div class="wc-name">${D.name}</div><div class="wc-rar">${rarName(rar)} · <span class="muted">${cat}</span></div></div></div>
     ${D.desc ? `<div class="wc-desc" style="margin:6px 0 2px;font-size:12px;line-height:1.35;opacity:.85">${D.desc}</div>` : ""}

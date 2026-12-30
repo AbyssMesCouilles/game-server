@@ -60,6 +60,12 @@ class LooseProps {
     const msg={id,x,z,y:Number.isFinite(y)?Math.min(y,b.y-.04):b.y-2};
     this.tipped.set(id,{msg,after:now+35000}); R.broadcast("loose",msg);
   }
+  visible(p,b) {
+    const x=b.x-p.x,z=b.z-p.z,d2=x*x+z*z;
+    if (d2<225) return true;
+    if(x*Math.sin(p.ry)+z*Math.cos(p.ry)<=-.24*Math.sqrt(d2))return false;
+    return !C.blocked([p.x,p.y+1.52,p.z],[b.x,b.y,b.z],this.R.boxes,this.R.alive,true);
+  }
   step(now) {
     if(!this.tipped.size || now<this.next)return;
     this.next=now+1500;
@@ -68,11 +74,8 @@ class LooseProps {
       const b=this.list[id]; let seen=false;
       for(const p of this.R.state.players.values()) {
         if(p.loading)continue;
-        const x=b.x-p.x,z=b.z-p.z,d2=x*x+z*z;
-        // Les caméras peuvent être déportées. Garder une marge généreuse et
-        // considérer aussi les spectateurs proches.
-        if(d2<225 || x*Math.sin(p.ry)+z*Math.cos(p.ry)>-.24*Math.sqrt(d2) &&
-            !C.blocked([p.x,p.y+1.52,p.z],[b.x,b.y,b.z],this.R.boxes,this.R.alive)) {seen=true;break;}
+        // Le sol et l’emplacement initial doivent tous les deux être hors vue.
+        if(this.visible(p,b) || this.visible(p,item.msg)) { seen=true;break; }
       }
       if(seen) continue;
       this.tipped.delete(id);this.R.broadcast("loose",{restore:id});
