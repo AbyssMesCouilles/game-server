@@ -243,7 +243,9 @@ export function creerPasse(ctx) {
     else for (const c of cartes.values()) if (c.classList.contains("suivant")) c.querySelector("small").textContent = `encore ${nb(VUE.manque(liste[c.dataset.i].lvl, p.xp))} XP`;
     peindreMoi(); peindreFiche(); demander();
   }
-  function ouvrir() { mesurer(); sel = null; filtre = "tout"; pret = ""; fermerLots(); rafraichir(); centrer(montre(), false); }
+  function ouvrir() { // rien n'a changé depuis la dernière fois : les cartes et les têtes déjà dessinées restent en place
+    mesurer(); sel = null; if (filtre !== "tout") { filtre = "tout"; pret = ""; } fermerLots(); const avant = pret; rafraichir(); if (avant === pret) miniatures(); centrer(montre(), false);
+  }
   function fermer() { tour++; clearTimeout(calmeId); fermerLots(); fermerChoix(); glisse = null; lacher(); }
 
   // ---------- Gestes ----------

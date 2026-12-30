@@ -1652,7 +1652,19 @@ function paintBadges() {
 
 // ---------- Passe de combat (écran : passe.js) ----------
 /** Miniatures des écrans de chargement (rendues à la demande, puis gardées). */
-function fillLoadThumbs(root) { for (const im of root.querySelectorAll("img[data-ld]")) { const id = im.dataset.ld; if (!hasScene(id)) { im.src = `img/maps/${settings.pg.map || "conteneur"}.jpg`; im.classList.add("ready"); continue; } loadingArt(id, renderer).then(u => { if (u && im.isConnected) { im.src = u; im.classList.add("ready"); } }); } }
+const smallArt = new Map();
+/** Écran de chargement en vignette de 480 px : l'image d'origine (1920 × 1080) se redécodait en 13 ms à chaque ouverture du passe. */
+function loadThumb(id) {
+  if (!smallArt.has(id)) smallArt.set(id, loadingArt(id, renderer).then(async u => {
+    if (!u) return u;
+    try {
+      const bm = await createImageBitmap(await (await fetch(u)).blob(), { resizeWidth: 480, resizeHeight: 270, resizeQuality: "high" }), c = new OffscreenCanvas(480, 270);
+      c.getContext("2d").drawImage(bm, 0, 0); bm.close(); return URL.createObjectURL(await c.convertToBlob({ type: "image/webp", quality: .9 }));
+    } catch { return u; }
+  }));
+  return smallArt.get(id);
+}
+function fillLoadThumbs(root) { for (const im of root.querySelectorAll("img[data-ld]")) { const id = im.dataset.ld; if (!hasScene(id)) { im.src = `img/maps/${settings.pg.map || "conteneur"}.jpg`; im.classList.add("ready"); continue; } loadThumb(id).then(u => { if (u && im.isConnected) { im.src = u; im.classList.add("ready"); } }); } }
 const PASS_LISTES = { skin: "skins", emote: "emotes", mod: "mods", bag: "bags", coat: "coats", banner: "banners", tag: "tags", loading: "loadings", style: "styles", pose: "poses" };
 const PASS_EQUIP = { skin: id => selectCharacter(id), pose: id => { net.social?.send("pose:select", id); net.me.pose = id; tryPose(); }, bag: id => net.social?.send("bag:select", id), coat: id => net.social?.send("coat:select", { cat: "all", coat: id }),
   banner: id => net.social?.send("profile:set", { banner: id }), tag: id => net.social?.send("profile:set", { tag: id }), loading: id => net.social?.send("loading:select", id),

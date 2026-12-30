@@ -1,36 +1,51 @@
 {
-  "version": "S1.6.6",
+  "version": "S1.6.7",
   "title": "Saison 1 · Plein régime, tout le temps",
   "date": "30 décembre 2026",
   "sections": [
     {
-      "title": "Les images par seconde ne retombent plus",
-      "icon": "⚡",
+      "title": "Passe instantané",
+      "icon": "🎟️",
       "intro": "",
       "items": [
-        "Après un à-coup, un évènement ou un réglage changé, le jeu retrouve tout seul sa pleine vitesse. Avant, il pouvait rester jusqu’à 45 % plus lent.",
-        "Effets avancés : fini les chutes brutales en tournant la caméra, surtout sur Aéropostale.",
-        "Les gardes du Braquage sont dessinés ensemble."
-      ]
-    },
-    {
-      "title": "Un vrai retour au salon",
-      "icon": "🚪",
-      "intro": "",
-      "items": [
-        "Un écran de chargement libère complètement la carte et prépare tous les menus : ils sont aussi fluides qu’au lancement."
-      ]
-    },
-    {
-      "title": "Plus léger",
-      "icon": "📦",
-      "intro": "",
-      "items": [
-        "Encore deux mégaoctets de moins."
+        "Le passe garde ses cartes prêtes et utilise de petites vignettes : il s’ouvre deux fois plus vite."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.6.6",
+      "title": "Saison 1 · Plein régime, tout le temps",
+      "date": "30 décembre 2026",
+      "sections": [
+        {
+          "title": "Les images par seconde ne retombent plus",
+          "icon": "⚡",
+          "intro": "",
+          "items": [
+            "Après un à-coup, un évènement ou un réglage changé, le jeu retrouve tout seul sa pleine vitesse. Avant, il pouvait rester jusqu’à 45 % plus lent.",
+            "Effets avancés : fini les chutes brutales en tournant la caméra, surtout sur Aéropostale.",
+            "Les gardes du Braquage sont dessinés ensemble."
+          ]
+        },
+        {
+          "title": "Un vrai retour au salon",
+          "icon": "🚪",
+          "intro": "",
+          "items": [
+            "Un écran de chargement libère complètement la carte et prépare tous les menus : ils sont aussi fluides qu’au lancement."
+          ]
+        },
+        {
+          "title": "Plus léger",
+          "icon": "📦",
+          "intro": "",
+          "items": [
+            "Encore deux mégaoctets de moins."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.6.5",
       "title": "Saison 1 · Des menus fluides du premier coup",
