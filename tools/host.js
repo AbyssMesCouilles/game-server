@@ -208,21 +208,27 @@ async function waitDns(host) {
   }
   return false;
 }
-/** Ouvre le tunnel et garde la meilleure entrée Cloudflare (jusqu'à 3 essais si la latence dépasse 35 ms). */
+/** Cloudflare refuse (« 429 ») quand on lui demande trop d'adresses : insister prolonge le blocage. On attend de plus en plus longtemps. */
+const trop = e => /\b429\b|too many requests|rate.?limit/i.test(String(e?.message || e));
+const ATTENTES = [6, 12, 25, 45, 60]; let refus = 0;
+/** Ouvre le tunnel. Un seul nouvel essai pour une entrée plus proche, et seulement si la latence est vraiment mauvaise (plus de 90 ms). */
 async function openBestTunnel(exe) {
   const metrics = i => 20300 + (PORT % 1000) * 3 + i;
   let best = null;
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; i <= 2; i++) {
     let t;
     try { log(i === 1 ? "🌐 Ouverture du tunnel…" : "🌐 Nouvel essai pour une entrée plus proche…"); t = await startTunnel(exe, PORT, metrics(i)); }
-    catch (e) { warn(e.message); await sleep(3000); continue; }
-    t.edge = await edgeOf(metrics(i));
+    catch (e) {
+      if (trop(e)) { if (best) return best; refus++; throw e; }
+      warn(e.message); if (best) return best; await sleep(8000); continue;
+    }
+    refus = 0; t.edge = await edgeOf(metrics(i));
     if (!(await waitDns(new URL(t.url).hostname))) { warn("Adresse du tunnel introuvable dans le DNS."); t.proc.kill(); continue; }
     await waitHealth(t.url, 20, 1500);
     t.rtt = await selfRtt(t.url.replace(/^https/, "wss"));
     log(`   entrée Cloudflare : ${t.edge || "?"} · ${t.rtt != null ? `${t.rtt} ms aller-retour` : "latence non mesurée"}`);
     if (!best || (t.rtt ?? 999) < (best.rtt ?? 999)) { best?.proc.kill(); best = t; } else t.proc.kill();
-    if (best.rtt != null && best.rtt <= 35) break;
+    if (best.rtt != null && best.rtt <= 90) break;
   }
   return best;
 }
@@ -230,7 +236,8 @@ let tunnelInfo = "";
 /** Tunnel ouvert et surveillé : s'il se ferme, il est rouvert (nouvelle adresse, annoncée tout de suite). */
 async function useTunnel(exe) {
   for (;;) {
-    const best = await openBestTunnel(exe);
+    let bloque = false;
+    const best = await openBestTunnel(exe).catch(e => { bloque = trop(e); if (!bloque) warn(e.message); return null; });
     if (best) {
       const me = tunnelProc = best.proc; wsUrl = best.url.replace(/^https/, "wss");
       tunnelInfo = [best.edge && `entrée ${best.edge}`, best.rtt != null && `${best.rtt} ms`].filter(Boolean).join(" · ");
@@ -242,7 +249,12 @@ async function useTunnel(exe) {
       return;
     }
     if (!DAEMON) fail("Impossible d'ouvrir le tunnel Cloudflare. Réessaie dans quelques minutes.");
-    warn("Tunnel impossible pour l'instant (connexion internet ?) : nouvel essai dans 1 minute."); await sleep(60e3);
+    const min = bloque ? ATTENTES[Math.min(refus, ATTENTES.length) - 1] || 6 : 2, reprise = Date.now() + min * 60e3;
+    warn(bloque ? `Cloudflare limite les nouvelles adresses en ce moment : nouvel essai à ${new Date(reprise).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}. Ton serveur reviendra tout seul.` : `Tunnel impossible pour l'instant (connexion internet ?) : nouvel essai dans ${min} minutes.`);
+    writeStatus({ state: "starting", retry: reprise, limited: bloque });
+    while (Date.now() < reprise && !stopping) await sleep(5000);
+    await checkUpdate(); // une correction du lanceur doit arriver même sans tunnel
+    writeStatus({ retry: 0, limited: false });
   }
 }
 
