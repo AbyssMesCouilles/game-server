@@ -685,12 +685,28 @@ export class HordeView {
     audio.play("click");
   }
   renderBench(force) {
-    const me = this.me(); if (!me) return; const S2 = this.S, lvl = S2.bench || 1, max = D.benchMax(S2.lvl), scrap = me.scrap;
-    const myTur = [...(this.g.deploys?.items.values() || [])].find(t => t.kind === "turret" && t.d.owner === this.g.sid);
     if (!this.benchOpen) return;
-    const turrets = [...(this.g.deploys?.items.values() || [])].filter(t=>t.kind==="turret").length;
-    const key = [this.benchTab,this.benchTab==="network"?this.city?.revision:0,scrap,lvl,S2.arena,myTur?.d.ammo,myTur?.d.mammo,turrets,this.perks?.bars,this.barK,
-      this.g.inv.some(s=>s?.k==="turret"), ...(this.benchTab==="bars"?[0,1,2]:[]).map(i=>{const b=S2.bars.get(String(i));return [b?.hp,b?.mhp,b?.fire,b?.wire].join("/")})].join("|");
+    const me = this.me(); if (!me) return; const S2 = this.S, lvl = S2.bench || 1, max = D.benchMax(S2.lvl), scrap = me.scrap;
+    const tab = this.benchTab;
+    let myTur, turrets = 0, carrying = false;
+    let key = [tab, scrap, lvl, max, this.perks?.shop].join("|");
+    if (tab === "def") {
+      for (const t of this.g.deploys?.items.values() || []) {
+        if (t.kind !== "turret") continue;
+        turrets++;
+        if (t.d.owner === this.g.sid) myTur = t;
+      }
+      carrying = this.g.inv.some(s => s?.k === "turret");
+      key += "|" + [myTur?.d.ammo, myTur?.d.mammo, turrets, carrying].join("|");
+    } else if (tab === "network") key += "|" + this.city?.revision;
+    else if (tab === "up") key += "|" + S2.arena;
+    else if (tab === "bars") {
+      key += "|" + this.perks?.bars + "|" + this.barK;
+      for (let i = 0; i < 3; i++) {
+        const b = S2.bars.get(String(i));
+        key += "|" + [b?.hp, b?.mhp, b?.fire, b?.wire].join("/");
+      }
+    }
     if (!force && key===this.benchKey) return;
     this.benchKey=key;
     const tabs = [["weapons", "🔫 Armes"], ["machine","🎲 Surprise"], ["items", "🩹 Soins & objets"], ["def", "🛡️ Défenses"], ["up", "🔧 Améliorations"], ["bars", "🪵 Rambardes"]];
@@ -703,7 +719,7 @@ export class HordeView {
     }else if(this.benchTab==="machine"){
       body=`<div class="bn-up"><button class="bn-item mysteryGun" data-buy="surprise" ${scrap<D.shopPrice(D.SURPRISE,this.perks.shop)?"disabled":""}><strong>?</strong><b>Machine à surprises</b><span>Une arme aléatoire du niveau de ton établi ou inférieur</span><b>Tirer · ${D.shopPrice(D.SURPRISE,this.perks.shop)} 🔩</b></button></div>`;
     }else if (this.benchTab === "def") {
-      const T = D.TURRET, it = D.SHOP.find(x => x.kind === "turret"), lock = lvl < T.lvl, all = [...(this.g.deploys?.items.values() || [])].filter(t => t.kind === "turret").length;
+      const T = D.TURRET, it = D.SHOP.find(x => x.kind === "turret"), lock = lvl < T.lvl, all = turrets;
       body = `<div class="bn-up bn-def"><div class="bn-defcard"><i>${itemIcon("turret")}</i><div><h4>Tourelle automatique</h4><p>Pose-la où tu veux dans le cercle : elle tire seule sur les zombies à ${T.range} m. ${T.ammo} balles (plus avec le Mécanicien de l'Atelier). Une par joueur, ${T.max} dans le cercle.</p></div></div>
         ${myTur ? `<p>Ta tourelle : <b>${myTur.d.ammo} / ${myTur.d.mammo}</b> balles.</p><button class="btn primary" data-refill="1" ${myTur.d.ammo >= myTur.d.mammo || scrap < T.refill ? "disabled" : ""}>RECHARGER — 🔩 ${fmt(T.refill)}</button>`
           : lock ? `<p>🔒 Établi niveau ${T.lvl} requis.</p>` : `<button class="btn primary" data-buy="${it.id}" ${scrap < it.price || all >= T.max ? "disabled" : ""}>${all >= T.max ? "LE CERCLE EN A DÉJÀ ASSEZ" : `ACHETER — 🔩 ${fmt(it.price)}`}</button><p class="muted">Achetée, elle va dans ton inventaire : sélectionne-la, vise le sol et clique pour la poser.</p>`}</div>`;
@@ -739,7 +755,7 @@ export class HordeView {
       btn.dataset.hot=letter;
       const key=document.createElement("kbd"); key.textContent=letter; btn.prepend(key);
     });
-    if(this.benchTab==="def"&&this.g.inv.some(s=>s?.k==="turret"))
+    if(carrying)
       tpl.content.querySelector(".bn-def").insertAdjacentHTML("beforeend","<p><kbd>T</kbd> Poser la tourelle · si emplacement invalide, viser puis cliquer</p>");
     if(this.drawnTab!==this.benchTab || this.drawnLevel!==lvl || this.drawnTur!==!!myTur){
       panel.replaceChildren(tpl.content);this.drawnTab=this.benchTab;this.drawnLevel=lvl;this.drawnTur=!!myTur;

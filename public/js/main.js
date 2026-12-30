@@ -1332,7 +1332,15 @@ async function rehearseMenus(still, report, budget = 0) { // aussi au retour d'u
   try {
     for (let i = 0; i < steps.length && performance.now() < end && still(); i++) {
       report(i, steps.length);
-      try { steps[i][1](); await seen(document.querySelector(steps[i][0])); if (steps[i][2]) { await new Promise(r => setTimeout(r, steps[i][2])); await frame(); } } catch (e) { console.warn("menu non préparé", steps[i][0], e); }
+      try { steps[i][1](); await seen(document.querySelector(steps[i][0]));
+        if (all && steps[i][0] === "#tab-skills" && still() && performance.now() + 360 < end) {
+          const { sk, L } = skState();
+          for (const b of SK.BRANCHES) {
+            if (performance.now() + 350 >= end) break;
+            skillTreePage(b.id, sk, L);
+          }
+        }
+        if (steps[i][2]) { await new Promise(r => setTimeout(r, steps[i][2])); await frame(); } } catch (e) { console.warn("menu non préparé", steps[i][0], e); }
     }
   } finally {
     if (!$("settings").classList.contains("hidden")) closeSettings(); show("modesModal", false); lockCat = null;
@@ -1778,41 +1786,98 @@ function skRowHtml(row, va, vb, big = true) {
 }
 const SK_X = { 1: [50], 2: [28, 72], 3: [16, 50, 84] };
 const skState = () => { const sk = net.me?.skills || { pts: 0, levels: {}, earned: 0 }; return { sk, L: sk.levels || {} }; };
-const skBranchMax = bid => SK.NODES.filter(n => n.branch === bid).reduce((s, n) => s + n.max * n.cost, 0);
-
+// L’implantation des 131 talents est fixe. Une sélection ne modifie que le
+// contour et la fiche, sans reconstruire les boutons ni déplacer le défilement.
+const skillTiers = SK.TIER_PTS.slice(1).map((_,i) => i + 1);
+const skillPlans = new Map(SK.BRANCHES.map(b => {
+  const nodes = SK.NODES.filter(n => n.branch === b.id), pos = {};
+  for (const t of skillTiers) {
+    const row = nodes.filter(n => n.tier === t);
+    row.forEach((n,i) => pos[n.id] = { x: SK_X[row.length][i], y: (t - .5) * 100 / skillTiers.length });
+  }
+  return [b.id, { B: b, nodes, pos, max: nodes.reduce((total,n) => total + n.max * n.cost, 0) }];
+}));
+const skillPages = new Map();
+let skillRanks, skillSidebar, skillDetailKey, skillPage, weeklyKey;
 function renderSkillsTab() {
-  const { sk, L } = skState(), spent = SK.spent(L);
-  const W = net.me?.weekly, wDone = W ? W.quests.filter(q => q.done).length : 0, wPts = W ? W.quests.filter(q => !q.done).reduce((s, q) => s + q.pts, 0) : 0;
-  $("skillsHead").innerHTML = `<div class="skp-num ${sk.pts ? "has" : ""}">${sk.pts}</div><div class="skp-t"><b>POINT${sk.pts > 1 ? "S" : ""} À DÉPENSER</b><small>${spent} investi${spent > 1 ? "s" : ""} sur ${SK.TOTAL_POINTS}</small></div>
-    <div class="skp-bar"><div style="width:${Math.round(spent / SK.TOTAL_POINTS * 100)}%"></div></div>`;
-  $("skillBranches").innerHTML = SK.BRANCHES.map(b => {
-    const inB = SK.spent(L, b.id), mx = skBranchMax(b.id), tier = SK.TIER_PTS.reduce((t, need, i) => i && inB >= need ? i : t, 1), can = SK.NODES.some(n => n.branch === b.id && !SK.canRaise(L, n.id, sk.pts));
-    return `<button class="skb ${skillBranch === b.id ? "on" : ""}" data-br="${b.id}" title="${b.name}" aria-label="${b.name} · palier ${tier}" style="--bc:${b.color}"><span class="skb-ic">${b.icon}</span><span class="skb-t"><b>${b.name}</b><small>${inB} / ${mx} pts · palier ${tier}</small></span>${can ? `<span class="skb-can" title="Amélioration possible">+</span>` : ""}<span class="skb-bar"><i style="width:${Math.round(inB / mx * 100)}%"></i></span></button>`;
-  }).join("") + `<button class="skb wk ${skillBranch === "weekly" ? "on" : ""}" data-br="weekly" title="Quêtes de la semaine" aria-label="Quêtes de la semaine" style="--bc:#ffd27a"><span class="skb-ic">📅</span><span class="skb-t"><b>Quêtes de la semaine</b><small>${wDone} / ${W?.quests.length || 0} terminées${wPts ? ` · encore ${wPts} pts` : ""}</small></span></button>
-    <button class="skb-reset ${skillResetArm > Date.now() ? "arm" : ""}" id="skillReset" ${spent ? "" : "disabled"}>${skillResetArm > Date.now() ? "⚠ CONFIRMER : tout rendre" : "♻ Réinitialiser (gratuit)"}</button>`;
-  if (skillBranch === "weekly") renderWeekly(); else renderSkillTree();
-  renderSkillDetail();
+  if (state === "game" || !tabShown("skills")) return;
+  const { sk, L } = skState(), W = net.me?.weekly;
+  const ranks = sk.pts + "|" + JSON.stringify(L), armed = skillResetArm > Date.now();
+  if (ranks !== skillRanks) {
+    skillRanks = ranks; skillPages.clear(); skillSidebar = skillDetailKey = undefined;
+  }
+  const wDone = W ? W.quests.filter(q => q.done).length : 0;
+  const wPts = W ? W.quests.reduce((s,q) => s + (q.done ? 0 : q.pts), 0) : 0;
+  const key = [armed, wDone, wPts, W?.quests.length].join("|");
+  if (key !== skillSidebar) {
+    skillSidebar = key;
+    const spent = SK.spent(L);
+    $("skillsHead").innerHTML = `<div class="skp-num ${sk.pts ? "has" : ""}">${sk.pts}</div><div class="skp-t"><b>POINT${sk.pts > 1 ? "S" : ""} À DÉPENSER</b><small>${spent} investi${spent > 1 ? "s" : ""} sur ${SK.TOTAL_POINTS}</small></div>
+      <div class="skp-bar"><div style="width:${Math.round(spent / SK.TOTAL_POINTS * 100)}%"></div></div>`;
+    $("skillBranches").innerHTML = SK.BRANCHES.map(b => {
+      const inB = SK.spent(L, b.id), mx = skillPlans.get(b.id).max, tier = SK.TIER_PTS.reduce((t, need, i) => i && inB >= need ? i : t, 1), can = skillPlans.get(b.id).nodes.some(n => !SK.canRaise(L, n.id, sk.pts));
+      return `<button class="skb ${skillBranch === b.id ? "on" : ""}" data-br="${b.id}" title="${b.name}" aria-label="${b.name} · palier ${tier}" style="--bc:${b.color}"><span class="skb-ic">${b.icon}</span><span class="skb-t"><b>${b.name}</b><small>${inB} / ${mx} pts · palier ${tier}</small></span>${can ? `<span class="skb-can" title="Amélioration possible">+</span>` : ""}<span class="skb-bar"><i style="width:${Math.round(inB / mx * 100)}%"></i></span></button>`;
+    }).join("") + `<button class="skb wk ${skillBranch === "weekly" ? "on" : ""}" data-br="weekly" title="Quêtes de la semaine" aria-label="Quêtes de la semaine" style="--bc:#ffd27a"><span class="skb-ic">📅</span><span class="skb-t"><b>Quêtes de la semaine</b><small>${wDone} / ${W?.quests.length || 0} terminées${wPts ? ` · encore ${wPts} pts` : ""}</small></span></button>
+      <button class="skb-reset ${armed ? "arm" : ""}" id="skillReset" ${spent ? "" : "disabled"}>${armed ? "⚠ CONFIRMER : tout rendre" : "♻ Réinitialiser (gratuit)"}</button>`;
+  } else {
+    const list = $("skillBranches"), active = list.querySelector(".skb.on");
+    if (active?.dataset.br !== skillBranch) {
+      active?.classList.remove("on");
+      list.querySelector('[data-br="' + skillBranch + '"]')?.classList.add("on");
+    }
+  }
+  const pane = $("skillTree");
+  if (skillPage && skillPage.id !== skillBranch) skillPage.top = skillPage.scroll.scrollTop;
+  if (skillBranch === "weekly") {
+    const wk = Math.floor(Date.now()/3600000) + "|" + JSON.stringify(W);
+    if (skillPage || weeklyKey !== wk) renderWeekly();
+    weeklyKey = wk; skillPage = null;
+  } else {
+    const page = skillTreePage(skillBranch, sk, L);
+    if (skillPage !== page) {
+      const top = skillPage?.id === page.id ? skillPage.scroll.scrollTop : page.top;
+      pane.replaceChildren(page.head, page.scroll);
+      page.scroll.scrollTop = top;
+      skillPage = page;
+    }
+    selectSkill(skillSel);
+    return;
+  }
+  if (skillDetailKey !== skillSel) { skillDetailKey = skillSel; renderSkillDetail(); }
 }
-function renderSkillTree() {
-  const { sk, L } = skState(), B = SK.BRANCHES.find(b => b.id === skillBranch), inB = SK.spent(L, B.id), pos = {};
-  const tiers = SK.TIER_PTS.slice(1).map((_,i)=>i+1);
-  for (const t of tiers) { const ns = SK.NODES.filter(n => n.branch === B.id && n.tier === t); ns.forEach((n, i) => pos[n.id] = { x: SK_X[ns.length][i], y: (t - 0.5) * 100 / tiers.length }); }
-  const nodes = SK.NODES.filter(n => n.branch === B.id);
+function selectSkill(id) {
+  skillSel = id;
+  const root = $("skillTree"), active = root.querySelector(".skn.sel");
+  if (active?.dataset.sk !== id) {
+    active?.classList.remove("sel");
+    if (id) root.querySelector('[data-sk="' + id + '"]')?.classList.add("sel");
+  }
+  if (skillDetailKey !== id) { skillDetailKey = id; renderSkillDetail(); }
+}
+function skillTreePage(id, sk, L) {
+  const cached = skillPages.get(id);
+  if (cached) return cached;
+  const { B, nodes, pos } = skillPlans.get(id), inB = SK.spent(L, id);
   const lines = nodes.filter(n => n.req && pos[n.req[0]]).map(n => { const a = pos[n.req[0]], b = pos[n.id], ok = (L[n.req[0]] | 0) >= n.req[1];
     return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="${ok ? "on" : ""}" vector-effect="non-scaling-stroke"/>`; }).join("");
-  const pane = $("skillTree"), keepScroll = pane.dataset.branch === B.id ? pane.querySelector(".skt-scroll")?.scrollTop || 0 : 0;
-  pane.dataset.branch = B.id;
-  pane.innerHTML = `<div class="skt-head" style="--bc:${B.color}"><span class="skt-ic">${B.icon}</span><div><b>${B.name}</b><small>${B.desc}</small></div><span class="skt-pts"><b>${inB}</b> pts investis</span></div>
+  const page = document.createElement("template");
+  page.innerHTML = `<div class="skt-head" style="--bc:${B.color}"><span class="skt-ic">${B.icon}</span><div><b>${B.name}</b><small>${B.desc}</small></div><span class="skt-pts"><b>${inB}</b> pts investis</span></div>
     <div class="skt-scroll"><div class="skt-body" style="--bc:${B.color}">
-      ${tiers.map(t => { const need = SK.TIER_PTS[t], open = inB >= need; return `<div class="skt-tier ${open ? "open" : ""}"><span class="skt-tl">PALIER ${t}</span><small>${open ? (need ? `✓ ${need} pts` : "ouvert") : `🔒 ${inB} / ${need} pts`}</small></div>`; }).join("")}
+      ${skillTiers.map(t => { const need = SK.TIER_PTS[t], open = inB >= need; return `<div class="skt-tier ${open ? "open" : ""}"><span class="skt-tl">PALIER ${t}</span><small>${open ? (need ? `✓ ${need} pts` : "ouvert") : `🔒 ${inB} / ${need} pts`}</small></div>`; }).join("")}
       <div class="skt-graph"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>
       ${nodes.map(n => { const r = L[n.id] | 0, err = SK.canRaise(L, n.id, sk.pts), open = inB >= SK.TIER_PTS[n.tier] && (!n.req || (L[n.req[0]] | 0) >= n.req[1]), p = pos[n.id];
-        return `<button class="skn ${r ? "has" : ""} ${r >= n.max ? "max" : ""} ${!err ? "can" : ""} ${open || r ? "" : "lock"} ${n.ultimate ? "ult" : ""} ${skillSel === n.id ? "sel" : ""} ${skillJust === n.id ? "just" : ""}" data-sk="${n.id}" style="left:${p.x}%;top:${p.y}%">
+        return `<button class="skn ${r ? "has" : ""} ${r >= n.max ? "max" : ""} ${!err ? "can" : ""} ${open || r ? "" : "lock"} ${n.ultimate ? "ult" : ""}" data-sk="${n.id}" style="left:${p.x}%;top:${p.y}%">
           <span class="skn-c"><span class="skn-ico">${n.icon}</span></span>${!err ? `<span class="skn-plus">+</span>` : !open && !r ? `<span class="skn-lock">🔒</span>` : ""}
           <span class="skn-name">${n.name}</span><span class="skn-pips">${Array.from({ length: n.max }, (_, i) => `<i class="${i < r ? "on" : ""}"></i>`).join("")}</span></button>`; }).join("")}
       </div>
     </div></div>`;
-  pane.querySelector(".skt-scroll").scrollTop = keepScroll;
+  const [head,scroll] = page.content.children;
+  const view = { id, head, scroll, top: 0 };
+  if (skillJust) scroll.querySelector('[data-sk="' + skillJust + '"]')?.classList.add("just");
+  const limit = settings.perfMode && settings.ultraPerf ? 1 : (navigator.deviceMemory || 4) >= 8 ? SK.BRANCHES.length : 2;
+  while (skillPages.size >= limit) skillPages.delete(skillPages.keys().next().value);
+  skillPages.set(id, view);
+  return view;
 }
 function renderSkillDetail() {
   const el = $("skillDetail"), n = skillSel && SK.BY_ID[skillSel], { sk, L } = skState();
@@ -1863,10 +1928,15 @@ $("skillBranches").addEventListener("click", e => {
   const b = e.target.closest("[data-br]"); if (!b) return;
   skillBranch = b.dataset.br; if (skillSel && SK.BY_ID[skillSel]?.branch !== skillBranch) skillSel = null; audio.play("click"); renderSkillsTab();
 });
-$("skillTree").addEventListener("click", e => { const b = e.target.closest("[data-sk]"); if (!b) { if (e.target.closest(".skt-graph") && skillSel) { skillSel = null; renderSkillsTab(); } return; } skillSel = b.dataset.sk; audio.play("click"); renderSkillsTab(); });
+$("skillTree").addEventListener("click", e => { const b = e.target.closest("[data-sk]"); if (!b) { if (e.target.closest(".skt-graph") && skillSel) selectSkill(null); return; } audio.play("click"); selectSkill(b.dataset.sk); });
 $("skillDetail").addEventListener("click", e => {
   if (e.target.id !== "skillUp" || !skillSel) return;
-  audio.play("equip"); net.social?.send("skill:up", skillSel); skillJust = skillSel; setTimeout(() => { if (skillJust) { skillJust = null; } }, 700);
+  audio.play("equip"); net.social?.send("skill:up", skillSel); skillJust = skillSel;
+  const id = skillJust;
+  setTimeout(() => {
+    if (skillJust === id) skillJust = null;
+    skillPages.get(SK.BY_ID[id].branch)?.scroll.querySelector('[data-sk="' + id + '"]')?.classList.remove("just");
+  }, 700);
 });
 
 // ---------- Notes de mise à jour ----------
@@ -2412,24 +2482,53 @@ function preloadSelectedMap() {
     prefetchMap(id).catch(e => console.warn("préchargement",e));
   }, 700);
 }
+// Garder les boutons en place : les mises à jour du groupe ne changent ni les icônes ni le focus.
+let pgMaps, pgMedals, pgVariants, pgButtons, pgFilter, pgCount, pgChoice, pgVariant;
+function markPgChoice(root, attr, value) {
+  for (const b of $(root).children) b.classList.toggle("on", b.dataset[attr] === value);
+}
 function renderPgOptions() {
-  preloadSelectedMap();
-  drawMapPreview(settings.pg.map || "conteneur", settings.pg.variant || "");
+  if (state === "game") return;
   const o = settings.pg, leader = !party || party.leader === net.me?.id;
   show("mixRules", leader && selectedMode !== "decharge" && selectedMode !== "heist");
   show("pgOptions", leader && selectedMode === "playground"); show("pgNotLeader", !leader && selectedMode === "playground"); // Décharge : carte imposée
-  if (!mapList.some(m => m.id === o.map)) o.map = "conteneur";
-  $("mapGrid").innerHTML = mapList.map(m => { const a = MAP_ART[m.id] || ["🗺️", "#2a3340", "#151a20"];
-    const mt = net.me?.mapch?.[m.id] | 0, medal = mt ? `<em class="map-medal" title="Défi de carte : ${MAPCH.TIERS[mt - 1].name}">${MAPCH.TIERS[mt - 1].medal}</em>` : "";
-    return `<button class="map-card ${m.id === o.map ? "on" : ""}" data-map="${m.id}" style="--m1:${a[1]};--m2:${a[2]}">${PASS.SEASON.id === 1 && S1_MAPS.includes(m.id) ? '<em class="map-new">Saison 1</em>' : ""}<i class="map-art">${a[0]}</i>${medal}<b>${m.name}</b><span>${m.desc || ""}</span></button>`; }).join("");
-  const noVar = mapList.find(m => m.id === o.map)?.noVariants || []; if (noVar.includes(o.variant)) o.variant = "";
-  $("mapVariant").innerHTML = [["", "Normale"], ...Object.entries(VARIANTS).filter(([k]) => !noVar.includes(k))].map(([k, n]) => `<button data-variant="${k}" class="${(o.variant || "") === k ? "on" : ""}">${{ "": "☀️", snow: "❄️", night: "🌙", storm: "⛈️", cycle: "🌗" }[k]} ${n}</button>`).join("");
+  const map = mapList.find(m => m.id === o.map);
+  if (!map && mapList.length > 1) o.map = "conteneur";
+  const noVar = map?.noVariants || [];
+  if (noVar.includes(o.variant)) o.variant = "";
+  drawMapPreview(o.map || "conteneur", o.variant || "");
+  if (pgChoice !== o.map) preloadSelectedMap();
+  const medals = JSON.stringify(net.me?.mapch || {});
+  if (pgMaps !== mapList || pgMedals !== medals) {
+    pgMaps = mapList; pgMedals = medals;
+    $("mapGrid").innerHTML = mapList.map(m => { const a = MAP_ART[m.id] || ["🗺️", "#2a3340", "#151a20"];
+      const mt = net.me?.mapch?.[m.id] | 0, medal = mt ? `<em class="map-medal" title="Défi de carte : ${MAPCH.TIERS[mt - 1].name}">${MAPCH.TIERS[mt - 1].medal}</em>` : "";
+      return `<button class="map-card ${m.id === o.map ? "on" : ""}" data-map="${m.id}" style="--m1:${a[1]};--m2:${a[2]}">${PASS.SEASON.id === 1 && S1_MAPS.includes(m.id) ? '<em class="map-new">Saison 1</em>' : ""}<i class="map-art">${a[0]}</i>${medal}<b>${m.name}</b><span>${m.desc || ""}</span></button>`; }).join("");
+  } else if (pgChoice !== o.map) markPgChoice("mapGrid", "map", o.map);
+  pgChoice = o.map;
+  const variants = noVar.join("|");
+  if (pgVariants !== variants) {
+    pgVariants = variants;
+    $("mapVariant").innerHTML = [["", "Normale"], ...Object.entries(VARIANTS).filter(([k]) => !noVar.includes(k))].map(([k, n]) => `<button data-variant="${k}" class="${(o.variant || "") === k ? "on" : ""}">${{ "": "☀️", snow: "❄️", night: "🌙", storm: "⛈️", cycle: "🌗" }[k]} ${n}</button>`).join("");
+  } else if (pgVariant !== o.variant) markPgChoice("mapVariant", "variant", o.variant || "");
+  pgVariant = o.variant;
   document.querySelectorAll("#pgOptions [data-pg]").forEach(b => b.classList.toggle("on", o[b.dataset.pg] !== false));
-  const on = new Set(o.weapons || SPAWNABLE);
-  $("pgWeaponsBtn").textContent = `Objets au sol : ${SPAWNABLE.filter(k => on.has(k)).length} / ${SPAWNABLE.length} activés ${$("pgWeapons").classList.contains("hidden") ? "▸" : "▾"}`;
-  const cats = {}; for (const k of SPAWNABLE) (cats[S.W[k].cat] ||= []).push(k);
-  $("pgWeapons").innerHTML = `<div class="pg-w-actions"><button class="mini" data-wall="1">Tout activer</button><button class="mini" data-wall="0">Tout désactiver</button></div>` +
-    Object.entries(cats).map(([c, list]) => `<div class="pg-cat">${S.DATA.categories[c]}</div><div class="pg-wlist">${list.map(k => `<button class="pg-w ${on.has(k) ? "on" : ""}" data-w="${k}"><span class="ic">${itemIcon(k)}</span>${S.W[k].name}${S.W[k].rarities?.includes("superlegendary") ? " <span style='color:#ffe600'>(super légendaire)</span>" : S.W[k].rarities && S.W[k].rarities.length < 5 && S.W[k].mag ? " <span class='muted'>(épique+)</span>" : ""}</button>`).join("")}</div>`).join("");
+  const filter = o.weapons?.join("|") ?? "*";
+  if (pgFilter !== filter) {
+    const on = new Set(o.weapons || SPAWNABLE);
+    if (!pgButtons) {
+      const cats = {}; for (const k of SPAWNABLE) (cats[S.W[k].cat] ||= []).push(k);
+      $("pgWeapons").innerHTML = `<div class="pg-w-actions"><button class="mini" data-wall="1">Tout activer</button><button class="mini" data-wall="0">Tout désactiver</button></div>` +
+        Object.entries(cats).map(([c, list]) => `<div class="pg-cat">${S.DATA.categories[c]}</div><div class="pg-wlist">${list.map(k => `<button class="pg-w ${on.has(k) ? "on" : ""}" data-w="${k}"><span class="ic">${itemIcon(k)}</span>${S.W[k].name}${S.W[k].rarities?.includes("superlegendary") ? " <span style='color:#ffe600'>(super légendaire)</span>" : S.W[k].rarities && S.W[k].rarities.length < 5 && S.W[k].mag ? " <span class='muted'>(épique+)</span>" : ""}</button>`).join("")}</div>`).join("");
+      pgButtons = $("pgWeapons").querySelectorAll("[data-w]");
+    } else {
+      for (const b of pgButtons) b.classList.toggle("on", on.has(b.dataset.w));
+    }
+    pgCount = SPAWNABLE.filter(k => on.has(k)).length;
+    pgFilter = filter;
+  }
+  const btn = $("pgWeaponsBtn"), label = `Objets au sol : ${pgCount} / ${SPAWNABLE.length} activés ${$("pgWeapons").classList.contains("hidden") ? "▸" : "▾"}`;
+  if (btn.textContent !== label) btn.textContent = label;
 }
 $("pgOptions").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
@@ -2449,6 +2548,8 @@ $("pgOptions").addEventListener("click", e => {
 
 function teardownGame() { dynRes.reset(); requestGraphics(); releaseShadows(game?.world?.sun); game?.dispose(); game = null; $("killNotice").classList.remove("show"); if (document.pointerLockElement) document.exitPointerLock(); }
 function releaseLobbyGpu() {
+  // Les pages détachées seront préparées à nouveau pendant le retour au salon.
+  skillPages.clear(); skillPage = null; weeklyKey = null; $("skillTree").replaceChildren();
   const seen = new Set(), free = t => { if (t?.isTexture && !t.isRenderTargetTexture && !seen.has(t)) { seen.add(t); t.dispose(); } };
   lobby?.scene.traverse(o => { if (!o.isMesh && !o.isPoints && !o.isSprite) return; o.geometry?.dispose(); for (const m of [].concat(o.material || [])) for (const k in m) free(m[k]); });
   releaseShadows(lobby?.key);
@@ -2705,7 +2806,7 @@ document.addEventListener("keydown", e => {
     const tab=document.body.dataset.tab;
     if(tab==="skins"&&lockCat){$("lcBack").click();return;}
     if(tab==="shop"&&shopSel){closeShopItem();return;}
-    if(tab==="skills"&&skillSel){skillSel=null;renderSkillsTab();return;}
+    if(tab==="skills"&&skillSel){selectSkill(null);return;}
     if(tab==="pass"&&passe.echap())return;
     if(tab&&tab!=="play"){document.querySelector('.tab[data-tab="play"]').click();return;}
   }
