@@ -1,66 +1,83 @@
 {
-  "version": "S1.6.1",
-  "title": "Saison 1 · Quarante et un bugs en moins",
+  "version": "S1.6.2",
+  "title": "Saison 1 · Des villes vivantes et rapides",
   "date": "30 décembre 2026",
   "sections": [
     {
-      "title": "À plusieurs, plus rien ne casse",
-      "icon": "🤝",
-      "intro": "Coupures, pages rechargées, départs : vos parties tiennent bon.",
+      "title": "Les foules ne coûtent presque plus rien",
+      "icon": "🏙️",
+      "intro": "Tous les habitants sont maintenant dessinés ensemble, au lieu d’un par un.",
       "items": [
-        "Minuit Bis : une coupure en plein casse ne t’exclut plus. Ta place, ton écho et le diamant t’attendent.",
-        "Braquage : recharger la page ne fait plus perdre ton butin ni ton équipement, et tu n’es plus bloqué si un ami abat le garde que tu tiens.",
-        "Décharge et Apocalypse : pas de défaite tant qu’un équipier vivant est en train de revenir. Seul et coupé, la horde t’attend.",
-        "Ton groupe n’est plus dissous quand tout le monde est coupé en même temps.",
-        "Revenir dans une partie complète ne répond plus « Partie introuvable ou pleine »."
-      ]
-    },
-    {
-      "title": "Emotes retravaillées une par une",
-      "icon": "🎰",
-      "intro": "Tout tient dans l’image au salon, et rien ne passe dans les murs en partie.",
-      "items": [
-        "Gambling!!! : la machine tremble et fait des étincelles, et ton personnage se ronge les ongles face à toi.",
-        "MOSH : un vrai tee-shirt, des projecteurs plus doux et des bouteilles en verre.",
-        "Tir au réglisse : à deux, il y a maintenant un gagnant et un perdant.",
-        "La danse d’un ami s’entend plus fort quand tu t’approches, et s’arrête quand il s’arrête."
-      ]
-    },
-    {
-      "title": "Boutique, casier et passe",
-      "icon": "🛍️",
-      "intro": "",
-      "items": [
-        "Soixante-seize vraies images d’emotes à la place des petits symboles.",
-        "Boutique aux couleurs de la saison, nouveautés en premier.",
-        "Un revêtement du passe se voit sur une arme, et tu peux équiper tes récompenses dès que tu les récupères.",
-        "Notes de version : un onglet par version."
-      ]
-    },
-    {
-      "title": "Plus fluide",
-      "icon": "⚡",
-      "intro": "",
-      "items": [
-        "Les noms au-dessus des têtes ne bloquent plus le jeu quand ils changent.",
-        "Décharge et Apocalypse : toute la horde est dessinée en deux fois, au lieu de zombie par zombie.",
-        "Braquage : butin et objets regroupés, et des sons de zombies préparés d’avance."
-      ]
-    },
-    {
-      "title": "Et aussi",
-      "icon": "🔧",
-      "intro": "",
-      "items": [
-        "1v1 au Casino : la manche démarre enfin.",
-        "Un habitant éliminé ne revient plus en double, et un otage ne disparaît plus de tes bras.",
-        "Le ciel revient après une mise en veille de l’ordinateur.",
-        "Arbre de compétences et quêtes lisibles dans une petite fenêtre.",
-        "Boutique : un objet reste en vente jusqu’à la date annoncée."
+        "Ville, Tokyo, Village et Centre commercial : nettement plus d’images par seconde.",
+        "Du coup, il y a plus de monde dans les rues, et on voit les gens de plus loin.",
+        "Aucun changement d’image : mêmes visages, mêmes gestes, mêmes ombres."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.6.1",
+      "title": "Saison 1 · Quarante et un bugs en moins",
+      "date": "30 décembre 2026",
+      "sections": [
+        {
+          "title": "À plusieurs, plus rien ne casse",
+          "icon": "🤝",
+          "intro": "Coupures, pages rechargées, départs : vos parties tiennent bon.",
+          "items": [
+            "Minuit Bis : une coupure en plein casse ne t’exclut plus. Ta place, ton écho et le diamant t’attendent.",
+            "Braquage : recharger la page ne fait plus perdre ton butin ni ton équipement, et tu n’es plus bloqué si un ami abat le garde que tu tiens.",
+            "Décharge et Apocalypse : pas de défaite tant qu’un équipier vivant est en train de revenir. Seul et coupé, la horde t’attend.",
+            "Ton groupe n’est plus dissous quand tout le monde est coupé en même temps.",
+            "Revenir dans une partie complète ne répond plus « Partie introuvable ou pleine »."
+          ]
+        },
+        {
+          "title": "Emotes retravaillées une par une",
+          "icon": "🎰",
+          "intro": "Tout tient dans l’image au salon, et rien ne passe dans les murs en partie.",
+          "items": [
+            "Gambling!!! : la machine tremble et fait des étincelles, et ton personnage se ronge les ongles face à toi.",
+            "MOSH : un vrai tee-shirt, des projecteurs plus doux et des bouteilles en verre.",
+            "Tir au réglisse : à deux, il y a maintenant un gagnant et un perdant.",
+            "La danse d’un ami s’entend plus fort quand tu t’approches, et s’arrête quand il s’arrête."
+          ]
+        },
+        {
+          "title": "Boutique, casier et passe",
+          "icon": "🛍️",
+          "intro": "",
+          "items": [
+            "Soixante-seize vraies images d’emotes à la place des petits symboles.",
+            "Boutique aux couleurs de la saison, nouveautés en premier.",
+            "Un revêtement du passe se voit sur une arme, et tu peux équiper tes récompenses dès que tu les récupères.",
+            "Notes de version : un onglet par version."
+          ]
+        },
+        {
+          "title": "Plus fluide",
+          "icon": "⚡",
+          "intro": "",
+          "items": [
+            "Les noms au-dessus des têtes ne bloquent plus le jeu quand ils changent.",
+            "Décharge et Apocalypse : toute la horde est dessinée en deux fois, au lieu de zombie par zombie.",
+            "Braquage : butin et objets regroupés, et des sons de zombies préparés d’avance."
+          ]
+        },
+        {
+          "title": "Et aussi",
+          "icon": "🔧",
+          "intro": "",
+          "items": [
+            "1v1 au Casino : la manche démarre enfin.",
+            "Un habitant éliminé ne revient plus en double, et un otage ne disparaît plus de tes bras.",
+            "Le ciel revient après une mise en veille de l’ordinateur.",
+            "Arbre de compétences et quêtes lisibles dans une petite fenêtre.",
+            "Boutique : un objet reste en vente jusqu’à la date annoncée."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.6",
       "title": "Saison 1 · Le défilé de minuit",

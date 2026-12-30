@@ -100,6 +100,10 @@ export const gpuPace = {
     if (this.slow < 250 || now - this.kickAt < this.kickGap) return;
     this.kick = true; this.kickAt = now; this.kickGap = Math.min(60000, Math.max(2500, this.kickGap * 2)); this.slow = 0;
   },
+  /** Entrée en partie : une partie sur trois restait coincée dans le rythme lent du navigateur (Ville : 1 650 images/s au lieu de 2 450),
+   *  malgré la pause de fin de chargement. Trois relances courtes au plus, dans les neuf premières secondes, et seulement si c'est lent. */
+  essais: [], partieA: 0,
+  partie(now) { this.partieA = now; this.essais = [1500, 4000, 9000]; },
   attach(gl) {
     this.gl = gl; this.ext = gl.getExtension("EXT_disjoint_timer_query_webgl2") || null;
     // DirectX 11 sur 12 rend les mesures par paquets : 10 à 20 ms de délai au salon à 4 700 images/s sans aucun blocage,
@@ -166,6 +170,9 @@ export const gpuPace = {
       if (this.pressure) this.pressure = Math.min(this.pressure, Math.max(this.ms, this.cpu + .4) * 1.35);
       this.iv = this.pressure > 3 ? this.pressure : 0; // au-delà de 3 ms, une vraie minuterie (pace) coûte moins cher
       this.rhythm(now, frameMs);
+      if (this.essais.length && now - this.partieA > this.essais[0]) {
+        this.essais.shift(); if (!this.kick && !this.pressure && this.avg > 0.4 && this.avg < 1.6) { this.kick = true; this.kickAt = now; }
+      }
       this.missed = false;
       return;
     }

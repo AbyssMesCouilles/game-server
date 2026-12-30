@@ -15,6 +15,7 @@ import { warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
 import { buildAmbient, makeFire, prepareTenus, rangeTenus } from "./ambient.js";
 import { vueDirecte } from "./vueDirecte.js";
+import { HabitantsLot } from "./habitantsLot.js";
 import { addMotion, resetMotion, sampleMotion } from "./motion.js";
 import { getWorld } from "./world.js";
 import { Effects } from "./effects.js";
@@ -404,6 +405,8 @@ export class PlaygroundGame {
     this.street = new Street(this);
     // personnages des habitants : fabriqués pendant le chargement (une tenue neuve coûte jusqu'à 70 ms), puis réutilisés sans rien recréer
     this.npcPool = new Map(); for (const s of new Set((this.world.map.habitants || []).map(h => h.skin))) this.rangeNpc(new Character(s), s);
+    // tous les habitants en deux dessins (habitantsLot.js) ; mettre null ici rend l'ancien dessin, un par un
+    this.habitants = HabitantsLot.ok(this) ? new HabitantsLot(this, [...this.npcPool.values()].flat()) : null;
     prepareTenus(this.scene, [...new Set((this.world.map.habitants || []).map(h => h.prop))]);
     room.state.npcs.onAdd((n, id) => {
       const o = { state: n, skin: n.skin, char: this.npcPool.get(n.skin)?.pop() || new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry }; o.char.root.updateMatrixWorld = skipHidden; o.char.cacheRig();
@@ -2001,7 +2004,7 @@ export class PlaygroundGame {
     for (const r of this.remotes.values()) if (!r.isSpec && !r.state.loading && entre(r.char.root)) { r.char.root.visible = true; r.char.root.reusePose = false; }
     for (const o of this.npcs.values()) if (o.hors && o.murs?.vu !== false && entre(o.char.root)) {
       o.hors = false; o.char.root.visible = true; o.char.root.reusePose = false;
-      o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; o.prop?.update(0, o.act);
+      o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; o.neuve = true; o.prop?.update(0, o.act);
     }
   }
   updateNpcs(dt) {
@@ -2009,6 +2012,7 @@ export class PlaygroundGame {
     const sphere = this.sphere ??= new THREE.Sphere(new THREE.Vector3(), 1.4);
     for (const [id, o] of this.npcs) {
       const root = o.char.root, rag = this.ragdolls.has(o.char), held = !rag && !o.state.dead && this.street.hold(id, o, dt); // tenu par un joueur : collé à lui, sans retard
+      o.tenu = held;
       if (!rag && !o.state.dead && !held) {
         const before = this.v1.copy(root.position);
         if (root.position.distanceToSquared(o.target) < 1e-9) root.position.copy(o.target);
@@ -2035,7 +2039,7 @@ export class PlaygroundGame {
       const every = rag ? 1 : d2 > 1600 ? 3 : d2 > 400 ? 2 : 1;
       if (o.act && !held && !o.char.overlay && !o.state.dead) o.char.playEmote(o.act, o.walkAct); // les actions durent : on relance l'animation
       if (o.prop) { if (vis) o.prop.update(dt, o.act); else o.prop.cache?.(); }
-      if (vis && (rag || (this.slowAnims ? o.acc + dt / 2 >= every / 30 : o.acc >= 1 / (every === 1 ? 120 : 60) && (this.frame + (o.idx ??= Math.floor(Math.random() * 3))) % every === 0))) { o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; }
+      if (vis && (rag || (this.slowAnims ? o.acc + dt / 2 >= every / 30 : o.acc >= 1 / (every === 1 ? 120 : 60) && (this.frame + (o.idx ??= Math.floor(Math.random() * 3))) % every === 0))) { o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; o.neuve = true; }
       else if (vis && still) root.reusePose = true;
       if (held && vis) this.street.grip(o);
     }
@@ -2328,7 +2332,7 @@ export class PlaygroundGame {
     for (const r of this.remotes.values()) c.add(r.char);
     c.end();
   }
-  render() { this.sunFlare?.update(this.dtAvg || 0.016, this.camera); this.batchCrowd(); this.horde?.prepareRender(); this.heist?.prepareRender(); syncBatches(this.scene); if (this.heist?.plan.actif) this.renderer.render(this.scene, this.camera); else postfx.draw(this.renderer, this.scene, this.camera);
+  render() { this.sunFlare?.update(this.dtAvg || 0.016, this.camera); this.batchCrowd(); this.habitants?.prepareRender(); this.horde?.prepareRender(); this.heist?.prepareRender(); syncBatches(this.scene); if (this.heist?.plan.actif) this.renderer.render(this.scene, this.camera); else postfx.draw(this.renderer, this.scene, this.camera);
     // Même matrice que la scène rendue, y compris après le recul et les secousses.
     this.horde?.projectHud(); this.heist?.projectHud();
     if(this.warmSteps===4 && this.tagLayer.numbers){
@@ -2349,7 +2353,7 @@ export class PlaygroundGame {
     audio.cutScene(); this.follow?.clear(); // plus aucun son de la partie au salon (hélicoptère, sirène, alarmes, échos… et ceux qui étaient programmés)
     clearTimeout(this.bannerT); clearTimeout(this.endT); clearTimeout(this.annT); clearTimeout(this.inspHide); document.getElementById("inspectCard")?.classList.add("hidden"); document.body.classList.remove("inspecting"); clearInterval(this.endTick); clearTimeout(this.endRef); document.body.classList.remove("caster"); document.getElementById("casterHud")?.classList.add("hidden"); audio.setSpace(0); document.getElementById("announce")?.classList.remove("show"); this.dom.banner.classList.add("hidden");
     this.street.dispose();
-    this.crowd?.dispose(); this.heist?.dispose(); this.heist = null; for (const l of this.npcPool?.values() || []) for (const c of l) c.dispose(); this.npcPool = null; this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null; this.forks?.dispose(); this.forks = null;
+    this.crowd?.dispose(); this.habitants?.dispose(); this.habitants = null; this.heist?.dispose(); this.heist = null; for (const l of this.npcPool?.values() || []) for (const c of l) c.dispose(); this.npcPool = null; this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null; this.forks?.dispose(); this.forks = null;
     this.bartender?.dispose(); this.shops?.dispose(); this.shops = null;
     this.world.power?.reset(); // plus de zone sombre au salon
     this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; this.chat?.dispose(); this.chat = null;

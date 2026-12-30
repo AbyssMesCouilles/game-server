@@ -10,9 +10,9 @@ const hasard = (a, b) => Math.round(a + Math.random() * (b - a));
  *  Une case neuve se calcule d'avance et par morceaux (TRANCHE habitants par tour de serveur), sur le chemin du joueur :
  *  le serveur tourne chez l'un des joueurs, jamais de blocage.
  *  Quatre arrivées au plus par quart de seconde : jamais de foule qui surgit d'un coup, ni d'image longue. */
-const CASE = 4, VUE = 46, PRES = 24, TRANCHE = 24, COINS = [[0.1, 0.1], [0.9, 0.9], [0.1, 0.9], [0.9, 0.1]], vues = new WeakMap();
+const CASE = 4, VUE = 56, PRES = 28, TRANCHE = 24, COINS = [[0.1, 0.1], [0.9, 0.9], [0.1, 0.9], [0.9, 0.1]], vues = new WeakMap();
 class Habitants {
-  constructor(room, defs, max = 20) {
+  constructor(room, defs, max = 28) {
     this.room = room; this.max = max; this.next = 0; this.debut = true; this.l = defs.map((def, i) => ({ def, i, id: null, retour: 0, d: 1e9 }));
     this.avant = new Map(); this.defs = defs; this.file = []; this.sues = new Map(); this.cases = vues.get(defs) || new Map(); vues.set(defs, this.cases);
   }
@@ -58,9 +58,9 @@ class Habitants {
     }
     for (const h of this.l) {
       h.d = 1e9; for (const p of J) h.d = Math.min(h.d, Math.hypot(p.x - h.def.at[0], p.z - h.def.at[1]) + Math.abs(p.y - h.def.at[2]) * 2.5);
-      h.k = (vus.has(h.i) ? h.d / VUE * 0.45 : h.d / PRES) * (h.id ? 0.78 : 1);
+      h.k = (vus.has(h.i) ? h.d / VUE * 0.25 : h.d / PRES) * (h.id ? 0.78 : 1);
     }
-    this.l.sort((a, b) => a.k - b.k); let n = 0, neufs = this.debut && J.length ? 99 : 4; if (J.length) this.debut = false; const max = this.max + 3 * Math.max(0, J.length - 1);
+    this.l.sort((a, b) => a.k - b.k); let n = 0, neufs = this.debut && J.length ? 99 : 4; if (J.length) this.debut = false; const max = this.max + 4 * Math.max(0, J.length - 1);
     for (const h of this.l) {
       const o = h.id && R.npcs.get(h.id); if (h.id && (!o || o.s.dead)) { h.id = null; h.retour = now + 40000; continue; }
       const veut = h.k < (h.id ? 0.92 : 1) && n < max; if (veut) n++;
