@@ -257,12 +257,15 @@ export function lobbyPose(ch,dt) {
     case "s1_lecture":case "s1_lampadaire":case "s1_balle":case "s1_zen":
     default:
       // Toutes les autres tenues, et les poses ci-dessus : voir lobbyAttitudes.js.
-      playAttitude(p,attitudeFor(base||"default"),t);
+      if(ch.attBase!==base||ch.attSkin!==ch.skin){ch.attBase=base;ch.attSkin=ch.skin;ch.att=attitudeFor(base||"default",String(ch.skin||base).split("~")[0]);}
+      playAttitude(p,ch.att,t);
       l[0].normalize();l[1].normalize();r[0].normalize();r[1].normalize();return p;
   }
   l[0].normalize();l[1].normalize();r[0].normalize();r[1].normalize();
   f.L[0]=stance;f.R[0]=-stance;f.L[2]=lean;f.R[2]=-lean;
   if(p.kick){f.L[2]=-.421;f.L[0]=.224;f.R[0]=-.08;}
+  // Robe jusqu'au sol : les deux pieds restent dessous, posés.
+  if(ch.robe){p.kick=false;f.L[0]=.12;f.R[0]=-.12;f.L[1]=f.R[1]=.127;f.L[2]=.05;f.R[2]=-.05;}
   p.spine[0]=tilt;p.spine[1]=turn;p.head[0]=pitch;p.head[1]=yaw;
   return p;
 }

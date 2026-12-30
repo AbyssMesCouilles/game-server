@@ -54,11 +54,11 @@ export function creerPasse(ctx) {
     switch (r.type) {
       case "skin": { const u = ctx.portraits.get(r.id); return `<img class="sc-portrait ${u ? "ready" : ""}" data-portrait="${r.id}" alt="" draggable="false" ${u ? `src="${u}"` : ""}>`; }
       case "coat": return `<span class="ps-peint" style="background:${ctx.coatSw(r.id)}"></span>`;
+      case "emote": return ctx.accessoryArt("emote", r.id);
       case "banner": return `<span class="ps-ban" style="${ctx.bannerStyle(r.id)}"></span>`;
       case "tag": return `<span class="ps-tag">${ctx.tagHtml(r.id)}</span>`;
       case "bag": case "pose": return ctx.accessoryArt(r.type, r.id);
       case "loading": return `<img class="ld-thumb" data-ld="${r.id}" alt="" draggable="false">`;
-      case "emote": return `<span class="ps-ico">${ctx.emotes.find(e => e.id === r.id)?.icon || "💃"}</span>`;
       case "emotepick": return `<span class="ps-ico ps-choix">🔊<i>?</i></span>`;
       case "mod": return `<span class="ps-ico">🔧</span>`;
       case "style": return `<span class="ps-ico">✨</span>`;
@@ -71,7 +71,7 @@ export function creerPasse(ctx) {
   function peindreMoi() {
     const p = passe(), S0 = PASS.SEASON, fini = p.lvl >= PASS.MAX, pct = fini ? 100 : Math.round(p.into / p.need * 100);
     const neuves = VUE.nouvelles(p.lvl, vuNiveau()), next = VUE.prochaine(p.lvl), gros = VUE.prochainGros(p.lvl), got = PASS.REWARDS.filter(r => r.lvl <= p.lvl).length;
-    const jalon = (r, titre) => `<button class="ps-jalon" data-voir="${r.lvl}" style="--rc:${ctx.couleur[r.rar] || "#888"}"><span class="ps-vig">${art(r)}</span><span><small>${titre} · ${r.lvl}</small><b>${r.name}</b><em>${nb(VUE.manque(r.lvl, p.xp))} XP</em></span></button>`;
+    const jalon = (r, titre) => `<button class="ps-jalon" data-voir="${r.lvl}" style="--rc:${ctx.couleur[r.rar] || "#888"}"><span class="ps-vig">${art(r)}</span><span><small>${titre}<i> · ${r.lvl}</i></small><b>${r.name}</b><em>${nb(VUE.manque(r.lvl, p.xp))} XP</em></span></button>`;
     const Q = ctx.me ? VUE.quetes(ctx.me, ctx.statValue) : [];
     const gain = (k, n = PASS.XP[k]) => "+" + nb(PASS.earnedXp(k, n));
     const hist = (p.hist || []).map(h => `${h.name} · ${h.title} : palier ${h.lvl}, récompenses gardées`).join("\n");
@@ -80,7 +80,7 @@ export function creerPasse(ctx) {
         <div class="ps-jauge"><i style="transform:scaleX(${pct / 100})"></i></div><div class="ps-ligne ps-doux"><span>${fini ? "" : `${nb(p.into)} / ${nb(p.need)} XP`}</span><span>🎁 ${got} / ${PASS.REWARDS.length}</span></div></div></div>
       ${neuves.length ? `<button id="psTout" class="btn primary">TOUT RÉCUPÉRER · ${neuves.length}</button>` : ""}
       ${next ? `<div class="ps-jalons">${jalon(next, "PROCHAINE")}${gros && gros !== next ? jalon(gros, "GROS LOT") : ""}</div>` : ""}
-      <div class="ps-titre">GAGNER DE L'XP</div>
+      <div class="ps-titre">${fini ? "TES QUÊTES" : "GAGNER DE L'XP"}</div>
       <div class="ps-quetes">${!ctx.me ? `<p class="ps-vide">Connexion au serveur…</p>` : Q.length ? Q.map(q => `<button class="ps-quete" data-genre="${q.genre}" data-q="${q.id}" title="${GENRE[q.genre][1]} — ${q.desc.replace(/"/g, "&quot;")}"><span>${GENRE[q.genre][0]}</span><span><b>${q.nom}</b><small>${GENRE[q.genre][1]} · ${nb(q.have)} / ${nb(q.n)}</small><i><u style="transform:scaleX(${q.pct.toFixed(3)})"></u></i></span><em>+${nb(q.xp)}</em></button>`).join("") : `<p class="ps-vide">Toutes tes quêtes sont faites. Chaque partie rapporte encore de l'XP.</p>`}</div>
       <div class="ps-gains"><span>🎯 Élimination <b>${gain("kill")}</b></span><span>💥 Tête <b>${gain("headKill")}</b></span><span>🏁 Manche <b>${gain("round")}</b></span><span>⏱️ Minute <b>${gain("minute")}</b></span></div>`) && remplir(moi);
   }
@@ -91,7 +91,7 @@ export function creerPasse(ctx) {
     const porte = ok && ctx.porte(r), choix = r.type === "emotepick" && (ctx.me?.emotePicks || 0) > 0;
     const equipable = ok && !porte && ctx.possede(r) && ctx.equipable(r.type), essai = r.type !== "coins";
     ecrire(fiche, `<div class="ps-rang" style="--rc:${ctx.couleur[r.rar] || "#ccc"}"><span>${ctx.rarete[r.rar] || ""}</span><b>PALIER ${r.lvl}${r.bonus ? " · BONUS" : ""}</b></div>
-      <div class="ps-grand ps-${r.type}" style="--rc:${ctx.couleur[r.rar] || "#ccc"}">${art(r)}</div>
+      <div class="ps-grand ps-${r.type}" style="--rc:${ctx.couleur[r.rar] || "#ccc"}">${r.type === "coat" ? `<span class="ps-arme"><i style="background:${ctx.coatSw(r.id)}"></i></span>` : art(r)}</div>
       <h3>${r.name}</h3><div class="ps-sorte">${TYPE[r.type] || ""}${ctx.originLabel(r.type, r.id)}</div>
       <p>${mod ? `${mod.desc}. ` : ""}${DESC[r.type] || ""}</p>
       ${r.pts ? `<div class="ps-point">⭐ +${r.pts} point${r.pts > 1 ? "s" : ""} de compétence</div>` : ""}
@@ -112,8 +112,11 @@ export function creerPasse(ctx) {
     let f = ""; for (const q of VUE.filtres()) f += `<button class="ps-puce ${q.id === filtre ? "on" : ""}" data-f="${q.id}" aria-pressed="${q.id === filtre}">${q.nom} <i>${q.n}</i></button>`;
     ecrire($("psFiltres"), f);
     const dedans = new Set(liste.map(r => r.lvl)), p = passe(), vu = vuNiveau();
+    // Deux médaillons à moins de trois paliers se gêneraient : ils s'écartent chacun de leur côté.
+    const ronds = PASS.REWARDS.filter(r => r.type === "skin" || r.type === "emotepick").map(r => r.lvl), pres = (a, b) => b - a > 0 && b - a < 3;
+    const ecart = r => ronds.includes(r.lvl) ? (ronds.some(l => pres(l, r.lvl)) ? "serre-d" : ronds.some(l => pres(r.lvl, l)) ? "serre-g" : "") : "";
     traits.innerHTML = PASS.REWARDS.map(r => { const g = VUE.gros(r), u = r.type === "skin" && ctx.portraits.get(r.id);
-      return `<span class="ps-trait ${VUE.etat(r, p.lvl, vu)} ${g ? "gros" : ""} ${dedans.has(r.lvl) ? "" : "hors"} ${r.lvl % 10 === 1 ? "debut" : ""}" style="--rc:${ctx.couleur[r.rar] || "#888"}">${r.type === "skin" || r.type === "emotepick" ? `<i>${r.type === "skin" ? `<img ${u ? `src="${u}"` : ""} data-mini="${r.id}" alt="" draggable="false">` : "🔊"}</i>` : ""}</span>`; }).join("");
+      return `<span class="ps-trait ${VUE.etat(r, p.lvl, vu)} ${g ? "gros" : ""} ${dedans.has(r.lvl) ? "" : "hors"} ${r.lvl % 10 === 1 ? "debut" : ""} ${ecart(r)}" style="--rc:${ctx.couleur[r.rar] || "#888"}">${r.lvl === 1 || r.lvl % 10 === 0 ? `<s>${r.lvl}</s>` : ""}${r.type === "skin" || r.type === "emotepick" ? `<i>${r.type === "skin" ? `<img ${u ? `src="${u}"` : ""} data-mini="${r.id}" alt="" draggable="false">` : "🔊"}</i>` : ""}</span>`; }).join("");
   }
   function creerCarte(i) {
     const r = liste[i], p = passe(), e = VUE.etat(r, p.lvl, vuNiveau()), b = document.createElement("button");
@@ -188,13 +191,20 @@ export function creerPasse(ctx) {
   }
 
   // ---------- Tout récupérer ----------
+  /** Bouton d'un lot récupéré : équiper sur place, sans quitter la fenêtre. */
+  function boutonLot(r) {
+    if (r.type === "emotepick") return `<button class="ps-mettre" data-voir="${r.lvl}">CHOISIR</button>`;
+    if (!ctx.equipable(r.type)) return `<span class="ps-mis">Ajouté</span>`;
+    if (ctx.porte(r)) return `<span class="ps-mis">✓ Équipé</span>`;
+    return ctx.possede(r) ? `<button class="ps-mettre" data-mettre="${r.lvl}">ÉQUIPER</button>` : `<button class="ps-mettre" data-voir="${r.lvl}">VOIR</button>`;
+  }
   function toutPrendre() {
     const p = passe(), N = VUE.nouvelles(p.lvl, vuNiveau()); if (!N.length) return;
     try { localStorage.setItem(ctx.cleVu(), String(p.lvl)); } catch {}
     ctx.pastilles(); ctx.son("levelup");
     const pts = N.reduce((s, r) => s + (r.pts || 0), 0);
     ouvre.innerHTML = `<div class="ps-boite"><small>DANS TON CASIER</small><h3>${N.length} récompense${N.length > 1 ? "s" : ""} récupérée${N.length > 1 ? "s" : ""}</h3>${pts ? `<p>⭐ +${pts} point${pts > 1 ? "s" : ""} de compétence</p>` : ""}
-      <div class="ps-lots">${N.slice().reverse().map(r => `<button data-voir="${r.lvl}" style="--rc:${ctx.couleur[r.rar] || "#888"}"><span class="ps-art">${art(r)}</span><b>${r.name}</b><small>${r.type === "emotepick" ? "À choisir" : "Voir"}</small></button>`).join("")}</div>
+      <div class="ps-lots">${N.slice().reverse().map(r => `<div class="ps-lot" style="--rc:${ctx.couleur[r.rar] || "#888"}"><button data-voir="${r.lvl}" title="Voir sur mon perso"><span class="ps-art">${art(r)}</span><b>${r.name}</b></button>${boutonLot(r)}</div>`).join("")}</div>
       <button class="btn primary" data-ferme>SUPER !</button></div>`;
     ouvre.classList.remove("hidden"); remplir(ouvre); pret = ""; rafraichir(); ouvre.querySelector("[data-ferme]").focus({ preventScroll: true });
   }
@@ -216,7 +226,7 @@ export function creerPasse(ctx) {
       el.addEventListener("mouseover", e => { const b = e.target.closest("[data-pick]"); if (!b || b.disabled || b === el._hov) return; el._hov = b; essayer({ type: "emote", id: b.dataset.pick }); });
     }
     el.innerHTML = `<div class="ep-card"><div class="ep-kick">PASSE DE COMBAT · EMOTE AU CHOIX</div><h3>Choisis ton emote super légendaire</h3><p>Survole une emote pour la voir sur ton perso, clique deux fois pour la prendre. Un seul choix !</p>
-      <div class="ep-grid">${PASS.PICK_EMOTES.map(id => { const e = ctx.emotes.find(x => x.id === id), have = owned.has(id); return `<button class="ep-it ${have ? "have" : ""}" data-pick="${id}" ${have ? "disabled" : ""}><span>${e?.icon || "🎵"}</span><b>${e?.label || id}</b>${ctx.originLabel("emote", id, true)}<em>${have ? "Déjà à toi" : "Aperçu"}</em></button>`; }).join("")}</div>
+      <div class="ep-grid">${PASS.PICK_EMOTES.map(id => { const e = ctx.emotes.find(x => x.id === id), have = owned.has(id); return `<button class="ep-it ${have ? "have" : ""}" data-pick="${id}" ${have ? "disabled" : ""}><span>${ctx.accessoryArt("emote", id)}</span><b>${e?.label || id}</b>${ctx.originLabel("emote", id, true)}<em>${have ? "Déjà à toi" : "Aperçu"}</em></button>`; }).join("")}</div>
       <button class="btn" data-close>Plus tard</button></div>`;
     el.classList.remove("hidden"); ctx.son("open");
   }
@@ -243,6 +253,11 @@ export function creerPasse(ctx) {
     if (t.id === "psTout") return toutPrendre();
     if (t.id === "psIci") { ctx.son("click"); return centrer(VUE.prochaine(passe().lvl) || montre(), true); }
     if ("ferme" in t.dataset) { fermerLots(); ctx.son("click"); return; }
+    if (t.dataset.mettre) {
+      ctx.equiper(PASS.REWARDS.find(r => r.lvl === Number(t.dataset.mettre)));
+      const fait = document.createElement("span"); fait.className = "ps-mis"; fait.textContent = "✓ Équipé"; t.replaceWith(fait);
+      ouvre.querySelector("[data-ferme]")?.focus({ preventScroll: true }); return;
+    }
     if (t.dataset.voir) { fermerLots(); return choisir(PASS.REWARDS.find(r => r.lvl === Number(t.dataset.voir))); }
     if (t.dataset.f) { filtre = t.dataset.f; pret = ""; ctx.son("click"); rafraichir(); return centrer(montre(), false); }
     if (t.dataset.genre) { ctx.son("click"); return ctx.versQuete(t.dataset.genre, t.dataset.q, t.querySelector("b").textContent); }

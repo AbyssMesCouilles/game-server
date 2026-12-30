@@ -2,6 +2,7 @@
 // des personnages, explosions lointaines sur le front, gyrophares… Purement décoratif (aucune collision), léger :
 // peu d'objets, animés seulement quand ils sont près de la caméra. Le Conteneur reste sans vie.
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { batchFor } from "./spriteBatch.js";
 
 const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, ...o });
@@ -61,21 +62,42 @@ function pigeon(x, z) {
 
 // ---------- accessoires des personnages ----------
 /** Feu (feu de camp ou bidon enflammé) : flammes, braises, lueur qui vacille. */
+/** Objets tenus par les habitants assis (journal, livre, tasse), devant leurs mains : un lot par sorte et par partie, donc
+ *  trois dessins au plus. Avant : un ou deux par habitant, même derrière un mur. */
+const lots = new WeakMap(), TENUS = ["journal", "livre", "tasse"], FORMES = {};
 let JOURNAL = null;
-/** Objet tenu par un habitant assis (journal, livre, tasse) : placé devant ses mains, caché s'il change de geste. */
-function tenu(kind) {
-  const g = new THREE.Group(), i = new THREE.Group(); g.add(i); i.position.set(0, 0.98, -0.5);
-  if (kind === "tasse") { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.08, 10), mat(0xf4f1ea)); m.position.set(-0.05, -0.04, 0.02); i.add(m); }
-  else {
-    if (kind === "journal" && !JOURNAL) { const c = document.createElement("canvas"); c.width = 128; c.height = 96; const x = c.getContext("2d"); x.fillStyle = "#e9e4d6"; x.fillRect(0, 0, 128, 96); x.fillStyle = "#2b2a28"; x.font = "bold 13px serif"; x.fillText("LE MATIN", 4, 14); x.fillText("CIEL ROSE", 68, 14); x.fillStyle = "#8d8a82"; for (let a = 0; a < 4; a++) for (let b = 0; b < 12; b++) if (a !== 1 || b > 6) x.fillRect(4 + a * 31, 22 + b * 6, 24 + (b * 7 + a) % 4, 2); x.fillStyle = "#b5a48f"; x.fillRect(35, 22, 26, 38); JOURNAL = new THREE.CanvasTexture(c); JOURNAL.colorSpace = THREE.SRGBColorSpace; }
-    const W = kind === "journal" ? 0.29 : 0.13, H = kind === "journal" ? 0.38 : 0.19;
-    for (const s of [-1, 1]) { const q = new THREE.PlaneGeometry(W, H), u = q.attributes.uv; for (let n = 0; n < 4; n++) u.setX(n, (s < 0 ? 0 : 0.5) + u.getX(n) * 0.5); const m = new THREE.Mesh(q, kind === "journal" ? new THREE.MeshStandardMaterial({ map: JOURNAL, roughness: 0.95, side: THREE.DoubleSide }) : mat(0x8a3f3a, { side: THREE.DoubleSide })); m.position.set(s * W * 0.48, 0, 0.03); m.rotation.y = -s * 0.32; i.add(m); }
-    i.rotation.x = -0.35;
+function forme(kind) {
+  if (FORMES[kind]) return FORMES[kind];
+  const poids = new THREE.Matrix4().makeRotationX(kind === "tasse" ? 0 : -0.35).setPosition(0, 0.98, -0.5);
+  if (kind === "tasse") return FORMES.tasse = { g: new THREE.CylinderGeometry(0.035, 0.03, 0.08, 10).translate(-0.05, -0.04, 0.02).applyMatrix4(poids), m: mat(0xf4f1ea) };
+  if (kind === "journal") { const c = document.createElement("canvas"); c.width = 128; c.height = 96; const x = c.getContext("2d"); x.fillStyle = "#e9e4d6"; x.fillRect(0, 0, 128, 96); x.fillStyle = "#2b2a28"; x.font = "bold 13px serif"; x.fillText("LE MATIN", 4, 14); x.fillText("CIEL ROSE", 68, 14); x.fillStyle = "#8d8a82"; for (let a = 0; a < 4; a++) for (let b = 0; b < 12; b++) if (a !== 1 || b > 6) x.fillRect(4 + a * 31, 22 + b * 6, 24 + (b * 7 + a) % 4, 2); x.fillStyle = "#b5a48f"; x.fillRect(35, 22, 26, 38); JOURNAL = new THREE.CanvasTexture(c); JOURNAL.colorSpace = THREE.SRGBColorSpace; }
+  const W = kind === "journal" ? 0.29 : 0.13, H = kind === "journal" ? 0.38 : 0.19, pages = [-1, 1].map(s => {
+    const q = new THREE.PlaneGeometry(W, H), u = q.attributes.uv; for (let n = 0; n < 4; n++) u.setX(n, (s < 0 ? 0 : 0.5) + u.getX(n) * 0.5);
+    return q.rotateY(-s * 0.32).translate(s * W * 0.48, 0, 0.03).applyMatrix4(poids);
+  });
+  return FORMES[kind] = { g: mergeGeometries(pages), m: kind === "journal" ? new THREE.MeshStandardMaterial({ map: JOURNAL, roughness: 0.95, side: THREE.DoubleSide }) : mat(0x8a3f3a, { side: THREE.DoubleSide }) };
+}
+/** Pendant le chargement : les lots existent avant la compilation des matières. */
+export function prepareTenus(scene, sortes = TENUS) {
+  const L = lots.get(scene) || {}; lots.set(scene, L);
+  for (const k of sortes) if (!L[k] && TENUS.includes(k)) {
+    const F = forme(k), m = L[k] = new THREE.InstancedMesh(F.g, F.m, 128); m.count = 0; m.visible = false; m.frustumCulled = false; m.matrixAutoUpdate = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.montres = []; scene.add(m);
   }
-  return { root: g, update(_dt, act) { g.visible = act === "read" || act === "eat" || act === "chat"; }, dispose() {} };
+  return L;
+}
+export function rangeTenus(scene) { for (const m of Object.values(lots.get(scene) || {})) { m.removeFromParent(); m.dispose(); m.geometry.dispose(); } lots.delete(scene); }
+function tenu(kind, scene) {
+  const g = new THREE.Object3D(), lot = prepareTenus(scene, [kind])[kind]; let on = false;
+  const montre = v => {
+    if (v === on || v && lot.montres.length >= 128) return; const l = lot.montres; on = v;
+    if (v) { g.updateMatrixWorld(); lot.setMatrixAt(l.push(g) - 1, g.matrixWorld); }
+    else { const i = l.indexOf(g), d = l.pop(); if (d !== g) { l[i] = d; lot.setMatrixAt(i, d.matrixWorld); } }
+    lot.count = l.length; lot.visible = l.length > 0; lot.instanceMatrix.needsUpdate = true;
+  };
+  return { root: g, update(_dt, act) { montre(act === "read" || act === "eat" || act === "chat"); }, cache() { montre(false); }, dispose() { montre(false); } };
 }
 export function makeFire(kind, scene) {
-  if (kind === "journal" || kind === "livre" || kind === "tasse") return tenu(kind);
+  if (kind === "journal" || kind === "livre" || kind === "tasse") return tenu(kind, scene);
   const g = new THREE.Group();
   if (kind === "barrel") { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 14, 1, true), mat(0x5a3a22, { roughness: 0.95, metalness: 0.4, side: THREE.DoubleSide })); b.position.y = 0.45; b.castShadow = true; g.add(b); }
   else { for (let i = 0; i < 5; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.8, 6), mat(0x4a3020)); l.rotation.set(Math.PI / 2 - 0.25, i / 5 * 6.28, 0); l.position.y = 0.1; g.add(l); } for (let i = 0; i < 8; i++) { const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.09), mat(0x6a6a6e)); s.position.set(Math.cos(i / 8 * 6.28) * 0.45, 0.05, Math.sin(i / 8 * 6.28) * 0.45); g.add(s); } }

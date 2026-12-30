@@ -59,7 +59,7 @@ function patchnotes() {
 
 // ---------- Modes : la même liste que le jeu (public/index.html), jamais recopiée à la main ----------
 const PACK = { decharge: "decharge", escalade: "escalade", reverse: "escalade", dance: "dance", lava: "temporary" };
-const PHOTO = { playground: "city", "1v1": "conteneur", "2v2": "harbor", "1v2": "nuclear", escalade: "tokyo", reverse: "casino", dance: "funfair", lava: "lune", decharge: "apocalypse", minuit: "casino", heist: "heist-casino" };
+const PHOTO = { playground: "city", "1v1": "conteneur", "2v2": "harbor", "1v2": "nuclear", escalade: "tokyo", reverse: "construction", dance: "funfair", lava: "lune", decharge: "decharge", minuit: "heist-musee", heist: "heist-casino" };
 const plain = s => s.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/^[^\p{L}\p{N}]+/u, "").trim();
 let pageAt = 0, cards = [];
 function modes(now, poster, dir) {

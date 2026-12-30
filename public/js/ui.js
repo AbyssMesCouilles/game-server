@@ -222,7 +222,7 @@ function listen(btn) {
   };
   listening = {
     btn,
-    key: e => { e.preventDefault(); e.stopPropagation(); if (e.code === "Escape") return stopListening(); set(e.code); },
+    key: e => { e.preventDefault(); e.stopPropagation(); if (e.code === "Escape") return stopListening(); if (e.code && e.code !== "F11") set(e.code); }, // F11 : plein écran, réservée
     // clic gauche sur la touche elle-même : on la choisit ; ailleurs : on annule (sinon fermer la fenêtre volait le clic de tir)
     mouse: e => { if (e.button === 0 && e.target !== btn) return stopListening(); e.preventDefault(); e.stopPropagation(); set("Mouse" + e.button); },
   };

@@ -27,6 +27,7 @@ export const EXPR = {
   awe: E({ eye: [1.2, 1.2], up: [0.8, 0.8], open: 0.45, wide: 0.7, gy: 1 }),
   cheeky: E({ eye: [0.05, 1], up: [-0.15, 0.55], smile: 0.85, open: 0.08, wide: 1.1 }),               // clin d'œil
   unsure: E({ eye: [0.95, 0.95], up: [0.55, 0.3], knit: -0.35, smile: -0.25, wide: 0.88, gx: 0.6 }),
+  serein: E({ eye: [0.72, 0.72], up: [0.08, 0.08], smile: 0.35 }),
   calm: E({ eye: [0.04, 0.04], up: [0.12, 0.12], smile: 0.28 }),
   effort: E({ eye: [0.35, 0.35], up: [-0.1, -0.1], knit: 0.6, smile: -0.3, open: 0.3, wide: 1.25 }),
   dizzy: E({ eye: [0.75, 0.75], up: [0.5, 0.5], open: 0.5, wide: 0.7 }),

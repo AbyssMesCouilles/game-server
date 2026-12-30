@@ -92,18 +92,27 @@ class Heist {
 
   // ---------- joueurs ----------
   onJoin(client, acc, p) {
-    const at = this.run ? (this.run.atouts[acc.id] || []).slice() : [];
+    const garde = this.garder(acc.id), at = this.run ? (this.run.atouts[acc.id] || []).slice() : garde?.at || [];
     p.team = 0; const n = this.crew.size;
-    this.crew.set(client.sessionId, { acc, at, ready: false, entree: n % this.D.entrees.length, objs: [], porte: null });
+    this.crew.set(client.sessionId, { acc, ready: false, entree: n % this.D.entrees.length, objs: [], ...garde, at, porte: null });
+    if (garde) for (const m of [this.offers, this.fini, this.reserve]) if (m?.has(garde.sid)) { m.set(client.sessionId, m.get(garde.sid)); m.delete(garde.sid); }
+    if (garde && this.picked.delete(garde.sid)) this.picked.add(client.sessionId);
     const e = this.D.entrees[n % this.D.entrees.length].p; Object.assign(p, { x: e[0] + (n % 2) * 0.8 - 0.4, y: e[1], z: e[2] + (n > 1 ? 0.8 : 0), ry: e[3] || 0 });
   }
-  kit(p, sid) { this.room.setSlot(p, 0, "pistol_sil", 0, null, 1, sid); p.sl = 0; this.reserve.set(sid, this.P.reserve + (this.has(sid, "chargeur") ? 10 : 0)); this.to(sid, "h:ammo", this.reserve.get(sid)); }
+  /** Page rechargée ou coupure trop longue : son butin, son atout, ses objets, ses balles et son bilan l'attendent. */
+  garder(id) {
+    for (const [sid, c] of this.crew) if (c.acc.id === id) return { sid, at: c.at, entree: c.entree, objs: c.objs, butin: c.butin, n: c.n, ko: c.ko, jam: c.jam };
+    const g = this.partis?.get(id); this.partis?.delete(id); return g;
+  }
+  kit(p, sid) { this.room.setSlot(p, 0, "pistol_sil", 0, null, 1, sid); p.sl = 0; if (!this.reserve.has(sid)) this.reserve.set(sid, this.P.reserve + (this.has(sid, "chargeur") ? 10 : 0)); this.to(sid, "h:ammo", this.reserve.get(sid)); }
   /** Connexion coupée : son corps est lâché, sa prise est figée, et les gardes ne le voient plus en attendant son retour. */
   onDrop(sid) { const c = this.crew.get(sid); if (!c) return; c.absent = true; this.stopHold(sid); this.dropBody(sid, this.room.state.players.get(sid)); }
   onLeave(sid) {
     const G = this.grabs.get(sid); if (G && this.phase === "live") { this.tell("h:fin", { s: sid, i: G.g.i, ok: 1 }); this.down(G.g, "etrangle", sid, Date.now()); } // parti en pleine prise : l'équipe n'est pas punie
-    this.release(sid, true); this.stopHold(sid); const p = this.room.state.players.get(sid); this.dropBody(sid, p); this.crew.delete(sid); this.votes.delete(sid);
-    this.tell("h:crew", this.crewView()); if (this.phase === "plan") this.checkReady(); if (this.ended) this.checkNext();
+    this.release(sid, true); this.stopHold(sid); const p = this.room.state.players.get(sid); this.dropBody(sid, p);
+    const c = this.crew.get(sid); if (c && ![...this.crew].some(([s, o]) => s !== sid && o.acc.id === c.acc.id)) (this.partis ||= new Map()).set(c.acc.id, this.garder(c.acc.id));
+    this.crew.delete(sid); this.votes.delete(sid);
+    this.tell("h:crew", this.crewView()); if (this.phase === "plan") this.checkReady(); if (this.ended) { this.tell("h:votes", { n: this.votes.size, t: this.crew.size }); this.checkNext(); }
   }
   crewView() { const out = {}; for (const [sid, c] of this.crew) out[sid] = { r: c.ready ? 1 : 0, e: c.entree, at: c.at }; return out; }
   /** Tout ce qu'il faut pour (re)construire l'écran : à l'arrivée et après une reconnexion. */
@@ -116,6 +125,7 @@ class Heist {
       porte: [...this.crew].filter(([, c]) => c.porte).map(([s, c]) => [s, c.porte.g.i]), caches: this.caches, noir: Math.max(0, this.camOff - now) });
     for (const [s, G] of this.grabs) client.send("h:prise", this.prise(s, G)); if (this.phase === "alarme") client.send("h:alarme", this.cause);
     if (this.fini) client.send("h:fini", this.fini.get(sid) || { ...this.fini.get(""), spec: !moi });
+    if (this.suite && registry.rooms.has(this.suite)) client.send("h:suite", { id: this.suite }); // l'équipe est déjà partie au braquage suivant
     this.tell("h:crew", this.crewView());
   }
   onReady(client, m) {
@@ -134,7 +144,7 @@ class Heist {
       const p = this.room.state.players.get(sid), E = this.D.entrees[c.entree], n = taken[c.entree] = (taken[c.entree] || 0) + 1, s = [[0, 0], [0.9, 0], [-0.9, 0], [0, -0.9]][(n - 1) % 4], ry = E.p[3] || 0;
       const x = E.p[0] + Math.cos(ry) * s[0] - Math.sin(ry) * s[1], z = E.p[2] - Math.sin(ry) * s[0] - Math.cos(ry) * s[1];
       Object.assign(p, { x, y: E.p[1], z, ry }); this.room.history.delete(sid); this.room.bursts.delete(sid);
-      this.kit(p, sid); this.room.refreshWeapon(sid); if (c.at.includes("poches")) c.objs.push("reveil");
+      this.reserve.delete(sid); this.kit(p, sid); this.room.refreshWeapon(sid); if (c.at.includes("poches")) c.objs.push("reveil");
       this.to(sid, "h:objs", c.objs); this.to(sid, "spawn", { x, y: E.p[1], z, ry });
     }
     if ([...this.crew.values()].some(c => c.at.includes("repere"))) for (const g of this.guards) g.mark = now + 25000;
@@ -383,7 +393,7 @@ class Heist {
   /** Garde hors d'état de nuire. Ceux qui l'ont vu tomber dégainent. */
   down(g, how, sid, now, imp = null) {
     const c = this.crew.get(sid), p = this.room.state.players.get(sid); if (g.st === "alerte" || g.trouve) { g.trouve = null; for (const b of this.bodies) b.vu = false; } // il n'a prévenu personne : le corps peut être découvert par un autre
-    g.out = how; g.st = "hors"; g.path = null; g.see = 0; g.g.clear(); g.anim = how === "tete" ? "mort_tete" : how === "corps" ? "mort_corps" : "ko"; if (g.holder) { this.grabs.delete(g.holder); g.holder = ""; }
+    g.out = how; g.st = "hors"; g.path = null; g.see = 0; g.g.clear(); g.anim = how === "tete" ? "mort_tete" : how === "corps" ? "mort_corps" : "ko"; if (g.holder) { if (how !== "etrangle") this.tell("h:fin", { s: g.holder, i: g.i, ok: -1 }); this.grabs.delete(g.holder); g.holder = ""; } // abattu par un équipier : les mains de l'autre sont libres
     if (how === "tete" || how === "corps" || how === "etrangle") this.stats.morts++; else this.stats.ko++; if (p) { p.kills++; if (how === "tete") p.headshots++; }
     if (c) { c.n = (c.n || 0) + 1; if (how === "crosse") c.ko = (c.ko || 0) + 1; }
     this.ev("hors", { i: g.i, h: how, s: sid, imp: imp ? [r2(imp.x), r2(imp.y), r2(imp.z)] : undefined, x: r2(g.x), y: r2(g.y), z: r2(g.z), r: r2(g.ry) });
@@ -435,7 +445,7 @@ class Heist {
     if (m.k === "butin") { const l = this.loot[i]; if (!l?.on || l.by || c.porte) return; if ([...this.holds.values()].some(h => h.k === "butin" && h.i === i)) return; q = l.def.p; T = l.t * fast; r = 2.2; }
     else if (m.k === "serrure") { const l = this.locks.get(i); if (!l || l.open || c.porte) return; if (l.type === "carte" && !this.badge) return this.to(sid, "h:no", "Il faut un badge : un garde en porte un."); q = [l.x, l.y, l.z]; T = l.type === "carte" ? 0.6 : SERRURE.crochet * fast; }
     else if (m.k === "poste") { const s = this.D.postes?.[i]; if (!s || now < this.camOff || c.porte || !(this.cams.length + this.lasers.length)) return; q = s.p; T = SERRURE.poste * fast; }
-    else if (m.k === "corps" || m.k === "badge") { const g = this.guards[i]; if (!g?.out || g.hidden || g.body.holder) return; if (m.k === "badge" && (!g.carte || this.badge)) return; if (m.k === "corps" && c.porte) return; q = [g.body.x, g.body.y, g.body.z]; T = m.k === "corps" ? SERRURE.corps : SERRURE.carte; r = 2.1; }
+    else if (m.k === "corps" || m.k === "badge") { const g = this.guards[i]; if (!g?.out || g.hidden || g.body.holder) return; if (m.k === "badge" && (!g.carte || this.badge)) return; if (m.k === "corps" && (c.porte || [...this.holds.values()].some(h => h.k === "corps" && h.i === i))) return; q = [g.body.x, g.body.y, g.body.z]; T = m.k === "corps" ? SERRURE.corps : SERRURE.carte; r = 2.1; }
     else if (m.k === "cacher") { const s = this.D.cachettes?.[i]; if (!s || !c.porte) return; if ((this.caches[i] || 0) >= 3) return this.to(sid, "h:no", "Cachette pleine : trouves-en une autre."); q = s.p; T = SERRURE.cacher; }
     else return;
     if (Math.hypot(q[0] - p.x, q[2] - p.z) > r || Math.abs(q[1] - p.y) > 2.1) return; this.holds.set(sid, { k: m.k, i, t: now, end: now + T * 1000, x: p.x, z: p.z }); this.tell("h:hold", { s: sid, k: m.k, i, ms: Math.round(T * 1000) });
@@ -457,7 +467,8 @@ class Heist {
   }
   dropBody(sid, p) {
     const c = this.crew.get(sid), b = c?.porte; if (!b) return; c.porte = null; b.holder = "";
-    if (p) { const x = p.x + Math.sin(p.ry) * 0.7, z = p.z + Math.cos(p.ry) * 0.7, y = this.room.groundBelow(x, p.y + 0.5, z), ok = Number.isFinite(y) && Math.abs(y - p.y) < 0.7 && this.libre([p.x, p.y + 0.8, p.z], [x, p.y + 0.8, z]); b.x = ok ? x : p.x; b.z = ok ? z : p.z; b.y = ok ? y : p.y; b.g.x = b.x; b.g.y = b.y; b.g.z = b.z; b.g.ry = p.ry; this.noise(b.x, b.y, b.z, 2, "pas", Date.now()); }
+    if (p) { const x = p.x + Math.sin(p.ry) * 0.7, z = p.z + Math.cos(p.ry) * 0.7, y = this.room.groundBelow(x, p.y + 0.5, z), ok = Number.isFinite(y) && Math.abs(y - p.y) < 0.7 && this.libre([p.x, p.y + 0.8, p.z], [x, p.y + 0.8, z]); b.x = ok ? x : p.x; b.z = ok ? z : p.z; b.y = ok ? y : p.y; b.g.ry = p.ry; this.noise(b.x, b.y, b.z, 2, "pas", Date.now()); }
+    b.g.x = b.x; b.g.y = b.y; b.g.z = b.z;
     this.ev("pose", { i: b.g.i, s: sid, x: r2(b.x), y: r2(b.y), z: r2(b.z), r: r2(b.g.ry) });
   }
   door(client, id) { // porte : fermée à clé, il faut la crocheter ou un badge
@@ -518,10 +529,11 @@ class Heist {
   }
   onNext(client, m) { if (!this.ended) return; const sid = client.sessionId; if (m?.stop) { this.votes.delete(sid); } else this.votes.add(sid); this.tell("h:votes", { n: this.votes.size, t: this.crew.size }); this.checkNext(); }
   async checkNext() {
+    if (this.suite && !registry.rooms.has(this.suite)) { this.suite = ""; this.moving = false; } // salle suivante déjà refermée : on peut en rouvrir une
     if (!this.ended || this.moving || !this.crew.size || [...this.crew.keys()].some(sid => !this.votes.has(sid))) return; this.moving = true;
     let run = this.run && !this.over ? { ...this.run, atouts: JSON.parse(JSON.stringify(this.run.atouts)) } : null, lieu = this.lieu;
     if (this.run) { if (this.over) run = null; else if (this.phase === "gagne") { for (const [sid, o] of this.offers) if (!this.picked.has(sid)) { const c = this.crew.get(sid), id = o.find(x => x !== "chance"); if (c && id) (run.atouts[c.acc.id] ||= []).push(id); } run.level++; run.essai = 0; } else run.essai++; lieu = run ? H.lieuOf(run.seed, run.level) : H.lieuOf((Math.random() * 0xffffff) | 0, 1); }
-    try { const id = await Heist.open({ lieu, diff: this.diff, infini: !!this.run, privacy: this.room.isPublic ? "public" : "private", spectators: [...(this.room.specIds || [])] }, run, this.room); this.tell("h:suite", { id }); }
+    try { const id = await Heist.open({ lieu, diff: this.diff, infini: !!this.run, privacy: this.room.isPublic ? "public" : "private", spectators: [...(this.room.specIds || [])] }, run, this.room); this.suite = id; this.tell("h:suite", { id }); }
     catch (e) { this.moving = false; this.votes.clear(); this.tell("h:votes", { n: 0, t: this.crew.size, err: 1 }); console.warn("Braquage suivant indisponible :", e.message); }
   }
   /** Ouvre la salle du braquage suivant pour la même équipe. */

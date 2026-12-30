@@ -779,9 +779,9 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; }
 .shop-col { width: min(560px, 44vw); } .shop-detail { position: fixed; right: 24px; width: 270px; top: auto; bottom: 24px; }
 
 /* Casier (refonte) */
-.locker-home { display: grid; grid-template-columns: repeat(2, minmax(180px, 260px)); gap: 14px; margin-top: 20px; }
-.lh-card { display: flex; flex-direction: column; gap: 6px; padding: 22px; border-radius: 14px; background: linear-gradient(160deg, rgba(242,179,61,0.14), rgba(255,255,255,0.03)); border: 1px solid var(--line); text-align: left; cursor: pointer; transition: transform .12s, border-color .12s; }
-.lh-card:hover { transform: translateY(-3px); border-color: var(--accent); } .lh-card b { font-family: var(--display); font-size: 24px; letter-spacing: 3px; } .lh-ico { font-size: 40px; }
+.locker-home { display: grid; grid-template-columns: repeat(3, minmax(150px, 210px)); gap: 12px; margin-top: 0; padding: 4px; max-height: calc(100vh - 130px); overflow-y: auto; scrollbar-width: thin; }
+.lh-card { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 14px; background: linear-gradient(160deg, rgba(242,179,61,0.14), rgba(255,255,255,0.03)); border: 1px solid var(--line); text-align: left; cursor: pointer; transition: transform .12s, border-color .12s; }
+.lh-card:hover { transform: translateY(-3px); border-color: var(--accent); } .lh-card b { font-family: var(--display); font-size: 18px; letter-spacing: 1.5px; line-height: 1.15; flex: 1; } .lh-ico { font-size: 40px; }
 .lh-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.1); overflow: hidden; } .lh-bar > div { height: 100%; background: var(--accent); }
 .locker-cat { width: min(660px, 54vw); height: calc(100vh - 140px); display: flex; flex-direction: column; gap: 8px; }
 .lc-head { display: flex; align-items: center; gap: 12px; } .lc-head b { font-family: var(--display); font-size: 22px; letter-spacing: 3px; }
@@ -833,6 +833,9 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; }
 /* Contrats (quêtes de pièces) à droite de l'écran */
 .contracts-col { position: fixed; right: 24px; top: 110px; z-index: 5; width: min(340px, 30vw); max-height: calc(100vh - 140px); overflow-y: auto; padding: 12px; border-radius: 12px; background: rgba(9,12,17,0.72); border: 1px solid rgba(255,200,60,0.18); }
 .contracts-col .quest { margin-bottom: 6px; }
+/* petite fenêtre : la liste des quêtes s'arrête avant les contrats au lieu de passer dessous */
+@media (max-width: 1190px) { .quests-col { width: calc(100vw - 94px - min(340px, 30vw)); } .quest-nav { flex-wrap: wrap; } }
+@media (max-width: 900px) { .quests-col { width: calc(100vw - 54px - min(340px, 30vw)); } }
 .pin-quest { pointer-events: auto; cursor: pointer; transition: border-color .15s; } .pin-quest:hover { border-color: var(--accent); }
 .contracts-col .quest { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
 .contracts-col .q-reward { display: flex; align-items: center; gap: 8px; }
@@ -1108,6 +1111,16 @@ body.adren-on #hud::before { content: ""; position: fixed; inset: 0; pointer-eve
 .skd-how p { margin: 0; font-size: 12.5px; color: #aab3c6; line-height: 1.4; } .skd-how b { color: #fff; }
 @media (max-width: 1400px) { .sk-left { width: 220px; } .sk-center { left: 232px; right: 392px; } .sk-detail { width: 380px; } .skt-graph { left: 100px; } .skd-name { font-size: 27px; } .skr-b { font-size: 29px; } }
 @media (max-height: 780px) { .skn { width: 54px; height: 54px; } .skn-ico { font-size: 22px; } .skn-name { font-size: 11px; top: calc(100% + 3px); } .skn-pips { top: calc(100% + 19px); } .skt-head { padding: 9px 16px; } .skt-head b { font-size: 21px; } .skd-icon { width: 72px; height: 72px; font-size: 36px; } .skp-num { font-size: 44px; } .skb { padding: 8px 10px 9px; } }
+/* petite fenêtre : la colonne des branches se réduit à ses icônes, l'arbre garde assez de place pour se lire */
+@media (max-width: 1150px) {
+  #tab-skills { left: 24px; right: 24px; }
+  .sk-left { width: 84px; } .sk-pts { grid-template-columns: 1fr; padding: 8px 6px; text-align: center; } .sk-pts .skp-t { display: none; } .skp-num { font-size: 36px; }
+  .skb { justify-content: center; } .skb .skb-t { display: none; } .skb-reset { padding: 7px 4px; font-size: 9.5px; line-height: 1.25; white-space: normal; }
+  .sk-center { left: 94px; right: 296px; } .sk-detail { width: 286px; padding: 14px; } .skd-name { font-size: 22px; }
+  .skt-head { padding: 9px 12px; gap: 9px; } .skt-head b { font-size: 19px; letter-spacing: 1px; } .skt-head small { display: none; }
+  .skt-tier { padding-left: 9px; } .skt-tl { font-size: 11px; letter-spacing: 1px; } .skt-graph { left: 74px; right: 8px; }
+  .skn { width: 48px; height: 48px; } .skn-ico { font-size: 20px; } .skn-name { width: 84px; font-size: 10px; line-height: 1.1; white-space: normal; }
+}
 
 /* ---------- Menu Échap : passe de combat ---------- */
 .esc-pass { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: linear-gradient(120deg, rgba(122,240,255,0.1), rgba(255,106,213,0.08)); border: 1px solid rgba(122,240,255,0.22); font-size: 13px; }
@@ -1875,7 +1888,30 @@ body.s1 .modal-bg { background: rgba(27, 18, 52, .74); }
 body.s1 :is(.quest, .shop-card, .bundle-card) { border-color: rgba(255, 214, 236, .2); }
 body.s1 .lobby-name { text-shadow: 0 1px 4px #2a1748, 0 0 2px #2a1748; }
 body.s1 #tab-shop .shop-col, body.s1 #tab-quests .quests-col { background: rgba(33, 25, 66, .84); border-radius: 14px; padding: 14px; }
-.sc-debut.s1 { background: linear-gradient(90deg, #ffb3d6, #ffe88f); color: #40203f; }
+.shop-card .sc-debut.s1, .sc-debut.s1 { background: linear-gradient(90deg, #ffb3d6, #ffe88f); color: #40203f; }
+/* Boutique aux couleurs du salon de la saison : prune éclairé, liseré de rareté, tête jamais couverte par l'étiquette. */
+body.s1 .shop-card { padding-top: 28px; background: linear-gradient(180deg, color-mix(in srgb, var(--rc) 34%, #43347f), #2a2058); border-bottom: 4px solid var(--rc); }
+body.s1 .shop-card.weekly { background: linear-gradient(180deg, #8a5a74, #3a2560); border-bottom-color: #ffcf4a; }
+body.s1 .shop-card:hover { background: linear-gradient(180deg, color-mix(in srgb, var(--rc) 40%, #5a479c), #372b6c); }
+body.s1 .shop-card.on { border-color: #fff; border-bottom-color: var(--rc); }
+body.s1 .shop-card .sc-type { color: #d3caec; }
+.shop-card .sc-debut { top: 6px; left: 6px; font-size: 10px; }
+.shop-card .sc-name { text-align: center; line-height: 1.15; } .shop-card .sc-type { text-align: center; } .shop-card .sc-price { margin-top: auto; }
+.shop-card .accessory-art { height: 96px; }
+.shop-sec.neufs { color: #ffb3d6; }
+body.s1 .bundle-card { background: linear-gradient(110deg, #57409a, #2a2058); border-color: rgba(255, 214, 236, .28); }
+body.s1 .bundle-card.on { border-color: #fff; }
+body.s1 .bc-it { background: #ffffff1c; border-color: #ffffff2b; }
+.bc-main small { color: #d3caec; }
+/* Grand écran : quatre cartes par rangée et deux lots de front, deux fois moins de défilement. */
+@media (min-width: 1600px) {
+  .shop-col { width: 720px; }
+  #shopGrid { grid-template-columns: repeat(12, 1fr); }
+  #shopGrid .shop-card { grid-column: span 3; } #shopGrid .shop-sec { grid-column: 1 / -1; }
+  #shopGrid .bundle-card { grid-column: span 6; grid-template-columns: 40px 1fr auto; gap: 8px; padding: 12px 10px; }
+  #shopGrid .bundle-card.seul { grid-column: 1 / -1; }
+  .bundle-card .bc-icon { font-size: 28px; } .bundle-card .bc-main b { font-size: 17px; letter-spacing: .6px; } .bundle-card .bc-it { width: 32px; height: 32px; } .bundle-card .bc-items { gap: 4px; }
+}
 .map-new { white-space: nowrap; }
 
 /* Platine du salon. La rotation et les barres suivent le lecteur, sans boucle JS. */
@@ -1935,9 +1971,21 @@ body:is([data-tab="pass"],[data-tab="skills"],[data-tab="shop"],[data-tab="skins
 .lc-sort button:hover{background:rgba(255,255,255,.17)}
 .lc-sort button.on{background:var(--accent);color:#1b1304;box-shadow:0 0 0 1px rgba(255,255,255,.35) inset}
 /* Cartes non débloquées : fond opaque (avant, elles se perdaient dans le ciel clair). */
-.lc-card.locked{opacity:1;background:linear-gradient(180deg,#30354c,#1b1f31);border-color:rgba(255,255,255,.18)}
-.lc-card.locked .lc-art{opacity:.55;filter:grayscale(.55)}
-.lc-card.locked .lc-name{color:#cfd8ee}
+.lc-card{background:linear-gradient(180deg,color-mix(in srgb,var(--rc) 38%,#3a2d70),#271e4e)}
+.lc-card.locked{opacity:1;filter:none;background:linear-gradient(180deg,color-mix(in srgb,var(--rc) 26%,#2b2253),#1f1840);border-color:color-mix(in srgb,var(--rc) 45%,transparent)}
+.lc-card.locked .lc-art{opacity:.88;filter:none}
+.lc-card.locked .lc-name{color:#dcd6f2}
+/* Petit cadenas : l'état reste lisible sans éteindre l'image. */
+.lc-card.locked::before{content:"";position:absolute;right:6px;top:7px;width:20px;height:20px;border-radius:50%;background:#140d2ecc url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8.500 11V8.500a3.500 3.500 0 0 1 7 0V11' fill='none' stroke='%23ffe9b0' stroke-width='2'/%3E%3Crect x='6.500' y='10.500' width='11' height='8' rx='2' fill='%23ffe9b0'/%3E%3C/svg%3E") center/16px no-repeat;z-index:1}
+/* Écran étroit : l'accueil et les listes laissent le perso visible. */
+@media (max-width:1500px){.locker-home{grid-template-columns:repeat(3,150px)}.lh-card{padding:12px}.lh-card b{font-size:15.5px;letter-spacing:.8px}.lh-card .muted{font-size:12px}.locker-cat{width:46vw}}
+@media (max-width:1150px){.locker-home{grid-template-columns:repeat(3,122px);gap:8px}.lh-card{padding:10px 9px;gap:5px}.lh-card b{font-size:13px;letter-spacing:.2px}.lh-card .muted{font-size:11.5px}.lh-ico{font-size:28px}}
+body.s1 .shop-detail{background:#2b2253f5;border-color:#ffd6ec40}
+body.s1 .locker-cat{box-sizing:border-box;height:calc(100vh - 118px);padding:12px;border-radius:14px;background:rgba(33,25,66,.84)}
+body.s1 :is(.lc-sec,.lc-sep){background:#35296a;border-color:#ffd6ec33}
+body.s1 .lc-search,body.s1 .lc-sort{background:#1c1540}
+body.s1 .lc-star{background:#140d2ecc}
+.lc-head .back-btn,.lc-head #lcCount{white-space:nowrap;flex:none}.lc-head #lcTitle{font-size:20px;letter-spacing:1px;line-height:1.1}
 /* Bande-annonce : carte en tête des notes et lecteur plein écran. */
 .trailer-card{position:relative;display:block;width:100%;height:132px;margin:10px 0 12px;padding:0;border:1px solid rgba(255,190,225,.45);border-radius:13px;overflow:hidden;background:#2a2146;cursor:pointer;text-align:left;flex:none}
 .trailer-card img{width:100%;height:100%;object-fit:cover;object-position:50% 42%;transition:transform .5s}.trailer-card:hover img{transform:scale(1.05)}

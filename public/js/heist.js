@@ -7,6 +7,7 @@ import { Character, useCast } from "./character.js";
 import { initCast, releaseCast } from "./heistCast.js";
 import { POSES, play, placeDuo, holdProp, POSE_PROPS } from "./heistPose.js";
 import { PROPS, PROP_MAT, PROP_SEUL } from "./heistProps.js";
+import { PropLot } from "./propLot.js";
 import { HeistSound } from "./heistSound.js";
 import { HeistPlan } from "./heistPlan.js";
 import { HeistEnd } from "./heistEnd.js";
@@ -84,8 +85,8 @@ export class HeistView {
   poserDecor() {
     const D = this.D, par = new Map(), add = (o, k, p, ry) => { const f = formeDe(k); let G = par.get(k); if (!G) par.set(k, G = { f, l: [] }); G.l.push({ o, p, ry }); };
     this.loot = D.butin.map((b, i) => ({ i, k: b.k, p: b.p, ry: b.ry || 0, v: b.v || H.BUTIN[b.k].v, on: 0, s: 1 })); for (const l of this.loot) add(l, l.k, l.p, l.ry);
-    this.lots = []; for (const [k, G] of par) { const m = new THREE.InstancedMesh(G.f.geometry, PROP_MAT, G.l.length); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; G.l.forEach((q, n) => { q.o.mesh = m; q.o.n = n; }); this.root.add(m); this.lots.push(m); }
-    this.objLots = new Map(); for (const l of this.loot) this.poserButin(l);
+    this.lots = []; if (this.loot.length) { let n = 0; for (const G of par.values()) n += G.f.geometry.attributes.position.count * G.l.length; const m = new PropLot(n, PROP_MAT); m.receiveShadow = true; for (const l of this.loot) l.mesh = m; this.root.add(m); this.lots.push(m); }
+    this.objLot = null; for (const l of this.loot) this.poserButin(l);
     const cams = D.cameras || [], corps = new THREE.BoxGeometry(0.16, 0.15, 0.34); corps.translate(0, 0, 0.12); const boite = new THREE.MeshLambertMaterial({ color: 0xe4e8ea }); this.camM = new THREE.InstancedMesh(corps, boite, Math.max(1, cams.length)); this.camM.frustumCulled = false; this.root.add(this.camM);
     const cone = new THREE.ConeGeometry(Math.tan(H.CAMERA.angle) * 7, 7, 20, 1, true); cone.rotateX(-Math.PI / 2); cone.translate(0, 0, 3.5); this.coneMat = new THREE.MeshBasicMaterial({ color: 0xff5a4a, transparent: true, opacity: 0.075, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }); this.camC = new THREE.InstancedMesh(cone, this.coneMat, Math.max(1, cams.length)); this.camC.frustumCulled = false; this.root.add(this.camC); this.camC.setColorAt(0, new THREE.Color(1, 1, 1));
     this.cams = cams.map((c, i) => ({ c, i, on: false, see: 0, tir: 0 }));
@@ -97,13 +98,12 @@ export class HeistView {
     this.rond = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 56), new THREE.MeshBasicMaterial({ color: 0xffe28a, transparent: true, opacity: 0.5, depthWrite: false, depthTest: false, side: THREE.DoubleSide })); this.rond.rotation.x = -Math.PI / 2; this.rond.visible = false; this.rond.renderOrder = 4; this.root.add(this.rond);
     this.cible3 = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffe28a, transparent: true, opacity: 0.8, depthWrite: false })); this.cible3.visible = false; this.root.add(this.cible3);
   }
-  poserButin(l) { const s = l.on === 1 ? l.s : 0; if (s <= 0) l.mesh.setMatrixAt(l.n, ZERO); else l.mesh.setMatrixAt(l.n, M4.compose(V.set(...l.p), Q.setFromAxisAngle(AXE, l.ry), V2.setScalar(s * (ECHELLE[l.k] || 1)))); l.mesh.instanceMatrix.needsUpdate = true; }
-  /** Objets à lancer posés dans le lieu : un groupe d'instances par sorte. */
+  poserButin(l) { const s = l.on === 1 ? l.s : 0; if (s <= 0) l.mesh.retirer(l.i); else l.mesh.poser(l.i, formeDe(l.k).geometry, M4.compose(V.set(...l.p), Q.setFromAxisAngle(AXE, l.ry), V2.setScalar(s * (ECHELLE[l.k] || 1)))); }
+  /** Objets à lancer posés dans le lieu : seuls ceux qui changent sont réécrits. */
   poserObjets() {
-    const n = new Map(); for (const o of this.objs.values()) n.set(o.k, (n.get(o.k) || 0) + 1);
-    for (const [k, c] of n) { let m = this.objLots.get(k); if (!m || m.max < c) { if (m) { this.root.remove(m); m.dispose(); } m = new THREE.InstancedMesh(formeDe(k).geometry, PROP_MAT, c + 6); m.max = c + 6; m.frustumCulled = false; this.root.add(m); this.objLots.set(k, m); } m.count = 0; }
-    for (const [k, m] of this.objLots) if (!n.has(k)) m.count = 0;
-    for (const o of this.objs.values()) { const m = this.objLots.get(o.k); m.setMatrixAt(m.count++, M4.compose(V.set(...o.p), Q.setFromAxisAngle(AXE, o.id * 1.7), V2.setScalar(ECHELLE[o.k] || 1))); m.instanceMatrix.needsUpdate = true; }
+    if (!this.objLot) { if (!this.objs.size) return; let n = 20000; for (const o of this.objs.values()) n += formeDe(o.k).geometry.attributes.position.count; this.objLot = new PropLot(n, PROP_MAT); this.root.add(this.objLot); }
+    const m = this.objLot; for (const id of [...m.slots.keys()]) if (!this.objs.has(id)) m.retirer(id);
+    for (const o of this.objs.values()) m.poser(o.id, formeDe(o.k).geometry, M4.compose(V.set(...o.p), Q.setFromAxisAngle(AXE, o.id * 1.7), V2.setScalar(ECHELLE[o.k] || 1)));
   }
 
   // ---------- messages du serveur ----------
@@ -423,6 +423,6 @@ export class HeistView {
   prepareRender() { this.plan.prepareRender(); this.dessinerGardes(); }
   dispose() {
     this.mort = true; removeEventListener("resize", this.taille); clearTimeout(this.msgT); document.body.classList.remove("heist", "h-plan"); this.son.dispose(); this.plan.dispose(); this.fin?.dispose(); for (const G of this.guards) this.oter(G); this.dom.remove();
-    setTimeout(releaseCast, 0); this.root.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.material && o.material !== PROP_MAT && o.material !== PROP_SEUL) o.material.dispose?.(); }); this.root.removeFromParent(); const am = document.getElementById("ammo"); if (am) delete am.dataset.reserve;
+    setTimeout(releaseCast, 0); this.root.traverse(o => { if (o.isInstancedMesh || o instanceof PropLot) o.dispose(); if (o.material && o.material !== PROP_MAT && o.material !== PROP_SEUL) o.material.dispose?.(); }); this.root.removeFromParent(); const am = document.getElementById("ammo"); if (am) delete am.dataset.reserve;
   }
 }

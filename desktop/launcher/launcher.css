@@ -115,7 +115,7 @@ h1::before { content: attr(data-t); position: absolute; inset: 0; z-index: -1; p
 .versions button:hover { background: var(--panel2); }
 .versions [aria-selected=true] { background: var(--accent); color: var(--accentInk); } .versions [aria-selected=true] span { color: inherit; }
 .note { overflow: auto; padding: 1.7rem 2.2rem 2.2rem; user-select: text; }
-.note > * { max-width: 46rem; }
+.note > * { max-width: 58rem; }
 .note h2 { font-size: 2rem; line-height: 1.1; text-wrap: balance; } .note .date { color: var(--soft); margin: .25rem 0 1.4rem; }
 .note h3 { font-size: 1.35rem; margin: 1.7rem 0 .3rem; scroll-margin-top: 1rem; } .note h3 span { margin-right: .5rem; }
 .note .intro { font-size: 1.06rem; } .note ul { padding-left: 1.15rem; margin-top: .5rem; } .note li { margin: .38rem 0; text-wrap: pretty; } .note li::marker { color: var(--accent); }
@@ -124,8 +124,8 @@ h1::before { content: attr(data-t); position: absolute; inset: 0; z-index: -1; p
 .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(16.5rem, 1fr)); gap: 1rem; }
 .mode { display: flex; flex-direction: column; overflow: hidden; transition: border-color .18s, transform .18s var(--ease); }
 .mode:not(.ferme):hover { border-color: var(--accent); transform: translateY(-2px); }
-.mode .vue { position: relative; height: 8.4rem; overflow: hidden; background: var(--panel2); }
-.mode .vue img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .5s var(--ease); } .mode:not(.ferme):hover .vue img { transform: scale(1.04); }
+.mode .vue { position: relative; height: 9.2rem; overflow: hidden; background: var(--panel2); }
+.mode .vue img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; transition: transform .5s var(--ease); } .mode:not(.ferme):hover .vue img { transform: scale(1.04); }
 .mode.ferme .vue img { opacity: .35; } .mode.ferme .vue svg { position: relative; }
 .mode .vue em { position: absolute; left: .6rem; top: .6rem; padding: .12rem .55rem; border-radius: 7px; background: var(--accent); color: var(--accentInk); font: 700 .86rem/1.5 var(--display); }
 .mode .corps { padding: .8rem 1rem 1rem; display: flex; flex-direction: column; flex: 1; }

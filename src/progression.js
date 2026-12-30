@@ -141,6 +141,8 @@ const zChecks = { quests: PROG.quests.filter(q => /^z/.test(q.stat)), mods: [], 
 function record(acc, ev, d = {}) {
   if (!acc) return [];
   if (!initialized.has(acc)) ensure(acc);
+  // nouveau jour (ou nouvelle semaine) : le point de départ des quêtes se prend avant de compter cet évènement
+  if (acc.daily.day !== require("./shop").parisDay().day) { dailyState(acc); weekState(acc); }
   const st = acc.stats, news = [], X = PASS.XP;
   if (ev === "mods" && d.mods?.every(m => st.modsUsed?.[m])) return news;
   switch (ev) {

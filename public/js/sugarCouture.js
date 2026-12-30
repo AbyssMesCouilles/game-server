@@ -4,6 +4,7 @@ import * as T from "three";
 import { TAU, MATS, ss, mix, bell, starGeo, shade, blendColor } from "./body.js";
 import { shell, line } from "./oldBodies.js";
 import { d, both, legs, arms, body, ball, ring, lat, H, hl, star, belt, sheet, pt, fiche, O } from "./sugarAtelierTenues.js";
+import { even, bands, grid } from "./sugarDefile.js";
 
 const PI = Math.PI, sin = Math.sin, cos = Math.cos, GOLD = "#f5b93f", PEARL = "#fff6ee", BLACK = "#1d1722";
 // Étoffes : le satin accroche la lumière, le vinyle la renvoie.
@@ -13,17 +14,19 @@ Object.assign(MATS, { satin: { roughness: .36, metalness: .08 }, vinyle: { rough
 /** Couleur d'un dégradé à plusieurs étapes. */
 const fade = (L, t) => { const x = Math.max(0, Math.min(.9999, t)) * (L.length - 1), i = Math.floor(x); return blendColor(L[i], L[i + 1], x - i); };
 /** Poids d'une étoffe longue : bassin, cuisses, puis mollets. Elle suit la jambe entière, donc rien ne la traverse en courant. */
-const trail = A => { const hy = A.at("LeftUpLeg").y, ky = A.at("LeftLeg").y; return p => {
+const trail = (A, calf = .8) => { const hy = A.at("LeftUpLeg").y, ky = A.at("LeftLeg").y; return p => {
   if (p[1] > 1.03) return A.torso.weight(p, p[1]);
-  const h = ss(-.055, .1, hy - p[1]) * .97, w = .06 + .08 * ss(hy, ky, p[1]), l = ss(-w, w, p[0]), q = ss(ky + .1, ky - .14, p[1]) * .8;
+  const h = ss(-.055, .1, hy - p[1]) * .97, w = .06 + .08 * ss(hy, ky, p[1]), l = ss(-w, w, p[0]), q = ss(ky + .1, ky - .14, p[1]) * calf;
   const L = [["Hips", 1 - h], ["LeftUpLeg", h * l * (1 - q)], ["RightUpLeg", h * (1 - l) * (1 - q)], ["LeftLeg", h * l * q], ["RightLeg", h * (1 - l) * q]].filter(x => x[1] > .004).sort((a, b) => b[1] - a[1]).slice(0, 4), s = L.reduce((a, x) => a + x[1], 0);
   return L.map(([b, x]) => [b, x / s]); }; };
 /** Étoffe coupée autour du buste : jupe, traîne, basque, cape de dos. a0 → a1 : angles (0 devant, 180° derrière).
- *  len(a) longueur, flare(v, a) évasement, tint(v, a) couleur, folds plis ronds de hauteur depth. */
-const gown = (A, { top = 1.07, a0 = 0, a1 = TAU, len, flare = v => .1 * v, out = .016, folds = 9, depth = .012, nu = 72, nv = 18, th = .006, tint, narrow = 0, mat = "satin" }) => {
+ *  len(a) longueur, flare(v, a) évasement, tint(v, a) couleur, folds plis ronds de hauteur depth.
+ *  hue : bandes [[v, couleur], …] à la place de tint (même v deux fois = bord net), wave(v, a) : bandes ondulées. calf : part des mollets. */
+const gown = (A, { top = 1.07, a0 = 0, a1 = TAU, len, flare = v => .1 * v, out = .016, folds = 9, depth = .012, nu = 72, nv = 18, th = .006, tint, hue = null, wave = null, calf, narrow = 0, mat = "satin" }) => {
   const S = A.torso, ang = (u, v) => { const m = (a0 + a1) / 2; return m + (mix(a0, a1, u) - m) * (1 - narrow * (1 - ss(0, .5, v))); };
-  const at = (v, a) => { const y = Math.max(.022, top - len(a) * v), p = S.at(Math.max(.955, y), a, out), l = Math.hypot(p[0], p[2]) || 1, r = flare(v, a) + depth * ss(.04, .6, v) * sin(a * folds); return [p[0] * (1 + r / l), y, p[2] * (1 + r / l)]; }, w = trail(A);
-  A.solid(O, sheet((u, v) => at(v, ang(u, v)), nu, nv, { th, tint: (u, v) => { const a = ang(u, v), c = tint(v, a); return depth ? new T.Color(c).multiplyScalar(.9 + .1 * sin(a * folds)) : c; } }), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: w, mat });
+  const at = (v, a) => { const y = Math.max(.022, top - len(a) * v), p = S.at(Math.max(.955, y), a, out), l = Math.hypot(p[0], p[2]) || 1, r = flare(v, a) + depth * ss(.04, .6, v) * sin(a * folds); return [p[0] * (1 + r / l), y, p[2] * (1 + r / l)]; }, w = trail(A, calf);
+  const plis = (c, a) => depth ? new T.Color(c).multiplyScalar(.9 + .1 * sin(a * folds)) : c;
+  A.solid(O, hue ? grid((u, v) => { const a = ang(u, v); return at(wave ? v + wave(v, a) * Math.min(1, v / .2) * Math.min(1, (1 - v) / .06) : v, a); }, even(nu), bands(hue, nv), (i, c, u, v) => plis(c, ang(u, v)), th) : sheet((u, v) => at(v, ang(u, v)), nu, nv, { th, tint: (u, v) => { const a = ang(u, v), c = tint(v, a); return plis(c, a); } }), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: w, mat });
   // broderies : une pièce posée sur l'étoffe, une tige le long d'un chemin [[v, angle], …]
   return { sew(v, a, geo, c, k = .006, o = {}) { k += th; const p = at(v, a), q = at(v + .03, a), s = sin(a), z = cos(a), e = Math.atan2((q[0] - p[0]) * s + (q[2] - p[2]) * z, p[1] - q[1]); A.solid(O, geo.rotateZ(o.rot || 0).rotateX(-e).rotateY(a), c, p[0] + s * k, p[1], p[2] + z * k, 0, 0, 0, { weight: w, mat: o.mat || mat }); },
     stem(path, r, c, k = .003 + th) { A.lock(path.map(([v, a]) => { const p = at(v, a); return [p[0] + sin(a) * k, p[1], p[2] + cos(a) * k]; }), [r * .6, r, r, r * .3], c, { n: 6, m: path.length * 5, k0: 1, mat, weight: w }); } };
@@ -32,8 +35,10 @@ const gown = (A, { top = 1.07, a0 = 0, a1 = TAU, len, flare = v => .1 * v, out =
 const fan = (A, { y = 1.43, r0 = .1, r1 = .3, rise = .2, half = 1.9, pleats = 13, depth = .012, tint, lobes = .05, nu = pleats * 6, nv = 9, mat = "satin" }) => A.solid(O, sheet((u, v) => {
   const a = PI + (u * 2 - 1) * half, e = 1 - Math.abs(u * 2 - 1) ** 3, w = v * (.62 + .38 * e), f = cos(u * pleats * TAU), R = mix(r0, r1, w) * (1 + lobes * f * v * v), q = depth * f * v;
   return [sin(a) * (R + q), y + rise * w * (1 + .1 * w) * (.55 + .45 * e) - .03 * cos(a) * (1 - w) + lobes * .4 * f * v * v, -.045 + cos(a) * (R * .72 + q)]; }, nu, nv, { th: .005, tint: (u, v) => new T.Color(tint(v, u)).multiplyScalar(.9 + .1 * cos(u * pleats * TAU)) }), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: [["Spine2", 1]], mat });
+/** Fleur peinte : pétales ronds, à poser à plat. */
+const fleur = (r, n = 5) => { const N = n * 8, P = [], at = i => { const a = i / N * TAU, l = r * (.5 + .5 * Math.abs(cos(a * n / 2)) ** .45); return [sin(a) * l, cos(a) * l, 0]; }; for (let i = 0; i < N; i++) P.push(...at(i), 0, 0, r * .13, ...at(i + 1)); const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g; };
 /** Rose d'étoffe : un ruban enroulé, axe Z vers l'extérieur. */
-const rose = (r, a, b) => sheet((u, v) => { const t = u * TAU * 2.5, R = r * (.1 + .62 * u) * (1 + .5 * v * (.3 + u)) * (1 + .07 * sin(t * 2.5) * v); return [sin(t) * R, cos(t) * R, r * (.12 + .62 * v * (1.15 - .75 * u) - .1 * u)]; }, 36, 3, { th: .0022, tint: (u, v) => blendColor(b, a, Math.min(1, .25 + .5 * u + .45 * v)) });
+const rose = (r, a, b) => sheet((u, v) => { const t = u * TAU * 3, R = r * (.015 + .7 * u) * (1 + .5 * v * (.3 + u)) * (1 + .07 * sin(t * 2.5) * v); return [sin(t) * R, cos(t) * R, r * (.12 + .62 * v * (1.15 - .75 * u) - .1 * u)]; }, 42, 3, { th: .0022, tint: (u, v) => blendColor(b, a, Math.min(1, .15 + .6 * u + .4 * v)) });
 const leaf = r => sheet((u, v) => { const w = sin(v * PI) ** .8 * r * .36, x = (u * 2 - 1); return [x * w, v * r, r * .16 * sin(v * PI) - Math.abs(x) * r * .07]; }, 6, 8, { th: .002 });
 /** Fine chaîne posée en arc devant le buste, de l'épaule à l'épaule. */
 const chain = (A, y, low, c, w = .006, out = .016, a = 26) => A.strap(A.torso, [[y, d(-a)], [mix(y, low, .62), d(-a * .62)], [low, 0], [mix(y, low, .62), d(a * .62)], [y, d(a)]], w, c, { th: .005, out, mat: "metal" });
@@ -56,14 +61,14 @@ const M8 = {
   s1_kumo: fiche({ skin: "#e6b68c", coat: "#24346f", pants: "#1a2449", shoe: "#ffffff", trim: "#ff6b57", face: { eyes: "#3b4f8f", brow: "#151a2c", hair: "#151a2c", mouth: "#84443c", ears: true, angry: .26 } }),
   s1_eglantin: fiche({ skin: "#f8d3b8", coat: "#8fdcc0", pants: "#fff6e6", shoe: "#b0563c", trim: "#ff7f7a", face: { eyes: "#2f8f6a", brow: "#a94a1c", hair: "#d9662a", mouth: "#a8404a", ears: true } }),
 };
-export const COUTURE_MODELS = Object.fromEntries(Object.entries(M8).map(([id, M]) => [id, { ...M, sugar: id }]));
+export const COUTURE_MODELS = Object.fromEntries(Object.entries(M8).map(([id, M]) => [id, { ...M, face: { ...M.face, calotte: false }, sugar: id }]));
 
 // ---------- Coupes ----------
 export const COUTURE = {
   // Robe d'aube : corset sculpté, col en éventail, jupe courte devant et longue traîne derrière.
   s1_opaline: { morph: "femme", nails: GOLD, spec: { bust: .028 }, make(A, c, M) {
     const { skin, trim, coat } = c, hair = M.face.hair, oy = M.head.oy, DAWN = ["#ffe9c9", "#ffb58f", "#ff8fa8", "#c884dc", "#7f74dc"];
-    legs(A, [[-.1, .003, skin], [2.02, 0]], { fold: 0 }); arms(A, [[-.2, 0, skin], [2, 0]], { fold: 0 });
+    legs(A, [[-.1, .008, coat], [.3, .008], [.3, 0, skin], [2.02, 0]], { fold: 0 }); arms(A, [[-.2, 0, skin], [2, 0]], { fold: 0 });
     A.wrap(A.torso, [[.868, .004, coat], [1.06, .008], [1.1, .008], [1.25, .009], [1.4, .011], [1.4, 0, skin], [1.62, 0]], { cap0: true, fold: 0, mat: "satin" });
     // pétales du corset, baleines d'or
     both((s, i) => { A.patch(A.torso, 1.348, d(33 * i), .092, .092, "#ffd9b8", { out: .011, th: .009, e: .9, rot: -.5 * i, mat: "satin", n: 30, rim: "#fff1dc" }); A.patch(A.torso, 1.31, d(62 * i), .08, .1, "#ffc09c", { out: .009, th: .008, e: .85, rot: -.35 * i, mat: "satin", n: 28, rim: "#ffe2c4" });
@@ -71,7 +76,7 @@ export const COUTURE = {
       A.band(A.arm[s], .62, trim, { w: .018, h: .006, mat: "metal" }); A.band(A.arm[s], .69, trim, { w: .008, h: .005, mat: "metal" }); A.band(A.arm[s], 1.82, trim, { w: .034, h: .006, mat: "metal" });
       A.band(A.leg[s], 1.84, trim, { w: .01, h: .005, mat: "metal" }); A.band(A.leg[s], 1.72, trim, { w: .008, h: .004, mat: "metal" }); A.strap(A.leg[s], [[1.84, d(0)], [1.93, d(0)], [1.99, d(0)]], .01, trim, { th: .004, mat: "metal" }); });
     // jupes : une longue traîne à l'aube, une courte en corolle
-    gown(A, { top: 1.085, len: a => mix(.44, 1.06, ((1 - cos(a)) / 2) ** 1.25), flare: (v, a) => (.1 + .16 * (1 - cos(a)) / 2) * v ** 1.15, folds: 11, depth: .02, nu: 88, nv: 16, tint: (v, a) => v > .975 ? trim : fade(DAWN, v * (.72 + .28 * (1 - cos(a)) / 2)) });
+    gown(A, { top: 1.085, len: a => mix(.44, 1.06, ((1 - cos(a)) / 2) ** 1.25), flare: (v, a) => (.1 + .16 * (1 - cos(a)) / 2) * v ** 1.15, folds: 11, depth: .02, calf: .8, nu: 96, nv: 22, tint: (v, a) => v > .975 ? trim : fade(DAWN, v * (.72 + .28 * (1 - cos(a)) / 2)) });
     gown(A, { top: 1.09, len: a => .25 + .05 * sin(a * 5) + .05 * (1 - cos(a)) / 2, flare: v => .15 * v ** .8, out: .022, folds: 5, depth: .018, nu: 80, nv: 8, tint: v => v > .93 ? "#fff6e4" : fade(["#ffb08c", "#ffd9b4"], v) });
     A.band(A.torso, 1.092, trim, { w: .03, h: .007, out: .022, mat: "metal" }); A.place(A.torso, 1.092, 0, .034, ball(.019, 14), PEARL, { mat: "satin", scale: [1, 1.2, .7] });
     fan(A, { y: 1.415, r0: .112, r1: .37, rise: .25, half: 1.95, pleats: 15, tint: v => v > .9 ? "#fff3dd" : fade(["#8b78e0", "#d28ad6", "#ff96a4", "#ffc09a", "#ffe4c0"], v * 1.08) });
@@ -91,14 +96,14 @@ export const COUTURE = {
     const { coat, pants, trim, shoe } = c, hair = M.face.hair, oy = M.head.oy, blue = "#2b55c9", soft = "#a9c4f2";
     legs(A, [[-.1, .01, pants], [.6, .009], [1.5, .01], [2.02, .013]], { fold: .003 }); body(A, { pants, top: coat, skin: c.skin, waist: 1.06, neck: 1.5, loose: .014 }); arms(A, [[-.2, .012, coat], [.05, .016], [1.55, .012], [1.55, .02, blue], [1.86, .024], [1.86, .008, coat], [2, .008]]);
     // basques : longues à gauche, courtes à droite, motifs peints
-    const Q = gown(A, { top: 1.075, a0: d(18), a1: d(322), len: a => mix(.8, .36, ss(d(120), d(320), a)), flare: (v, a) => .11 * v ** 1.2, folds: 7, depth: .013, nu: 88, nv: 18, tint: (v, a) => { return v > .97 ? trim : v > .9 ? blue : v > .84 ? soft : coat; } });
-    const petal = (r, n = 5) => starGeo(r, n, .7, .1), flower = (v, a, r, n) => { Q.sew(v, a, petal(r * 1.2, n), soft, .003); Q.sew(v, a, petal(r, n), blue, .006, { rot: .3 }); Q.sew(v, a, ball(r * .24, 8), trim, .011, { mat: "metal" }); };
+    const Q = gown(A, { top: 1.075, a0: d(18), a1: d(322), len: a => mix(.8, .36, ss(d(120), d(320), a)), flare: (v, a) => .11 * v ** 1.2, folds: 7, depth: .013, nu: 88, nv: 18, hue: [[0, coat], [.84, coat], [.84, soft], [.895, soft], [.895, blue], [.968, blue], [.968, trim], [1, trim]] });
+    const petal = fleur, flower = (v, a, r, n) => { Q.sew(v, a, petal(r * 1.2, n), soft, .003); Q.sew(v, a, petal(r, n), blue, .006, { rot: .3 }); Q.sew(v, a, ball(r * .24, 8), trim, .011, { mat: "metal" }); };
     [[62, 1], [100, -1], [146, 1], [190, -1], [232, 1]].forEach(([a, k], j) => { const top = .24 + .06 * (j % 2); Q.stem([[.88, d(a)], [.7, d(a + 9 * k)], [.5, d(a - 5 * k)], [top, d(a + 5 * k)]], .0038, blue); flower(top, d(a + 5 * k), .03, 6); flower(.52, d(a - 8 * k), .044, 5); flower(.74, d(a + 12 * k), .036, 6); for (const [v, q, w] of [[.4, 7, -.9], [.62, -7, .9], [.82, -5, 1.1]]) Q.sew(v, d(a + q * k), leaf(.05), blue, .004, { rot: w * k * 1.6 }); });
     // plastron en biais, boutons d'or
     A.strap(A.torso, [[1.47, d(-30)], [1.36, d(-14)], [1.22, d(8)], [1.08, d(26)]], .034, blue, { out: .015, th: .007, mat: "satin" }); A.strap(A.torso, [[1.47, d(-24)], [1.36, d(-8.5)], [1.22, d(13)], [1.08, d(31)]], .005, trim, { out: .017, th: .006, mat: "metal" });
     for (let j = 0; j < 4; j++) A.place(A.torso, 1.41 - j * .095, d(-20 + j * 13.5), .026, ball(.0105, 10), trim, { mat: "metal", scale: [1, 1, .6] });
     // branches fleuries sur la poitrine et le dos
-    const bloom = (u, a, r) => { star(A, A.torso, u, a, r, blue, .016, { n: 6, q: .62, mat: "satin" }); A.place(A.torso, u, a, .024, ball(r * .3, 8), trim, { mat: "metal", scale: [1, 1, .6] }); };
+    const bloom = (u, a, r) => { A.place(A.torso, u, a, .016, fleur(r * 1.05, 6), blue, { mat: "satin" }); A.place(A.torso, u, a, .024, ball(r * .3, 8), trim, { mat: "metal", scale: [1, 1, .6] }); };
     A.strap(A.torso, [[1.17, d(48)], [1.25, d(30)], [1.33, d(36)], [1.42, d(24)]], .005, blue, { out: .015, th: .003 }); bloom(1.4, d(30), .028); bloom(1.31, d(32), .034); bloom(1.21, d(42), .024); A.strap(A.torso, [[1.12, d(150)], [1.22, d(190)], [1.32, d(165)], [1.42, d(195)]], .006, blue, { out: .015, th: .003 }); bloom(1.36, PI, .05); bloom(1.2, d(182), .036);
     // fêlures dorées
     A.strap(A.torso, [[1.44, d(-52)], [1.38, d(-40)], [1.35, d(-50)], [1.28, d(-34)], [1.24, d(-42)], [1.17, d(-28)]], t => .0062 - .003 * t, trim, { out: .015, th: .003, mat: "metal", m: 5 }); A.strap(A.torso, [[1.35, d(-50)], [1.3, d(-62)], [1.26, d(-58)]], .0036, trim, { out: .015, th: .003, mat: "metal", m: 2 });
@@ -109,7 +114,7 @@ export const COUTURE = {
     A.band(A.torso, 1.507, coat, { w: .058, h: .011, out: .006 }); A.band(A.torso, 1.533, trim, { w: .008, h: .005, out: .012, mat: "metal" }); belt(A, 1.072, blue, { w: .03, out: .02, buckle: trim, bw: .044, bh: .044 });
     // cheveux lissés, mèche blanche, longue queue nouée d'or
     skull(A, M, hair, { lim1: line([[0, .24], [.2, .29], [.36, .42], [.45, .56], [.5, .57], [.57, .47], [.72, .63], [1, .72]]), lift: (a, t) => .065 + .05 * bell(a + .5, .7) * bell(t - .7, .35), ripple: .007, waves: 21, twist: 1.2 });
-    hl(A, [[-.045, oy + .135, .075], [-.02, oy + .155, .108], [.05, oy + .13, .125], [.115, oy + .07, .108], [.146, oy + .0, .062]], [.008, .016, .017, .011, .002], "#f7f3ee", { flat: .5, n: 10, m: 24 }); hl(A, [[-.05, oy + .13, .085], [-.09, oy + .12, .118], [-.13, oy + .06, .095], [-.148, oy - .0, .05]], [.02, .03, .018, .003], hair, { flat: .5 });
+    hl(A, [[-.045, .15, .03], [-.03, .14, .075], [.03, .118, .11], [.095, .07, .105], [.142, .0, .062]].map(([x, y, z]) => { const k = .169 / Math.hypot(x, y, z); return [x * k, oy + y * k, z * k]; }), [.003, .010, .011, .007, .001], "#f7f3ee", { flat: .35, n: 10, m: 24 }); hl(A, [[-.05, oy + .13, .085], [-.09, oy + .12, .118], [-.13, oy + .06, .095], [-.148, oy - .0, .05]], [.02, .03, .018, .003], hair, { flat: .5 });
     hl(A, [[0, oy + .02, -.15], [0, oy + .0, -.2], [.008, oy - .12, -.21], [-.008, oy - .27, -.185], [.004, oy - .4, -.19]], [.03, .036, .042, .034, .003], hair, { n: 14, m: 34, tip: blue }); H(A, ring(.034, .011, 24), trim, 0, oy + .012, -.176, { mat: "metal", rx: .3 }); drop(A, .156, oy - .034, .01, .009, blue, .03);
     // fêlure d'or sur la joue
     hl(A, [[.092, oy + .072, .102], [.1, oy + .035, .11], [.088, oy + .008, .121], [.099, oy - .022, .109], [.088, oy - .052, .112]], [.001, .0028, .0024, .0028, .001], trim, { n: 6, m: 14, mat: "metal", k0: 1 });
@@ -126,7 +131,7 @@ export const COUTURE = {
     const P = puff(1.215, 1.465, 3, .03, .066); P[0].push(coat); A.wrap(A.torso, [[1.2, .012, dark], ...P, [1.485, .012]], { ...V, fold: 0, step: .012 });
     both((s, i) => { const Q = puff(-.02, 1.72, 6, .022, .05); Q[0].push(coat); A.wrap(A.arm[s], [[-.2, .022, coat], ...Q, [1.72, .014, dark], [1.86, .014]], { ...V, fold: 0, step: .014 }); A.wrap(A.arm[s], [[1.7, 0, skin], [2, 0]], { fold: 0 });
       A.band(A.leg[s], .72, "#ffffff", { w: .012, h: .005, out: .016 }); A.strap(A.leg[s], [[.78, d(82)], [1.2, d(82)], [1.6, d(82)], [1.94, d(82)]], .01, "#ffffff", { out: .015, th: .003 }); });
-    A.strap(A.torso, [[1.475, 0], [1.34, 0], [1.21, 0]], .026, "#ffffff", { out: .058, th: .01 }); A.strap(A.torso, [[1.475, 0], [1.34, 0], [1.21, 0]], .007, "#d6dbe6", { out: .068, th: .004, mat: "metal" }); H(A, ring(.013, .003, 16), "#d6dbe6", 0, -.32, .13, { mat: "metal" });
+    const zf = y => A.torso.at(y, 0, .092)[2], z0 = zf(1.47), z1 = Math.max(zf(1.36), zf(1.3)), z2 = mix(zf(1.215), z1, .55), glisse = (dz, l, e, c, mat) => A.lock([[0, 1.47, z0 + dz], [0, 1.4, mix(z0, z1, .62) + dz], [0, 1.33, z1 + dz], [0, 1.27, mix(z1, z2, .45) + dz], [0, 1.205, z2 + dz]], [l, l, l, l, l], c, { n: 8, m: 16, flat: e, k0: 1, mat, weight: p => A.torso.weight(p, p[1]) }); glisse(0, .0115, .6, "#ffffff", "satin"); glisse(.006, .0035, .8, "#8f98ad", "metal"); A.place(A.torso, 1.428, 0, .109, new T.BoxGeometry(.011, .034, .005), "#d6dbe6", { mat: "metal" });
     A.band(A.torso, 1.21, dark, { w: .034, h: .012, out: .026, ...V }); belt(A, 1.075, "#ffffff", { w: .024, out: .006, buckle: "#dfe5f0", bw: .044, bh: .032 });
     // col cheminée gonflé
     A.collar(coat, { y: 1.498, rx: .118, rz: .108, r: .042, tilt: .2, open: .34, ...V }); A.collar(coat, { y: 1.55, rx: .122, rz: .114, r: .036, tilt: .24, open: .42, ...V });
@@ -186,19 +191,20 @@ export const COUTURE = {
   // Robe cocon citron, capeline penchée, grand nœud dans le dos.
   s1_bergamote: { morph: "femme", nails: false, glove: true, spec: { bust: .02 }, make(A, c, M) {
     const { coat, skin, shoe } = c, hair = M.face.hair, oy = M.head.oy, S = { mat: "satin" }, warm = "#ffc53a", ivory = "#fffaf0";
-    legs(A, [[-.1, .004, ivory], [2.02, .004]], { fold: 0 }); arms(A, [[-.2, 0, skin], [.55, 0], [.55, .007, BLACK], [.62, .005], [2, .005]], { fold: .003 });
+    legs(A, [[-.1, .01, coat], [.26, .01], [.26, .004, ivory], [2.02, .004]], { fold: 0 }); arms(A, [[-.2, 0, skin], [.55, 0], [.55, .007, BLACK], [.62, .005], [2, .005]], { fold: .003 });
     A.wrap(A.torso, [[.868, .004, ivory], [1.02, .01], [1.02, .02, coat], [1.14, .022], [1.3, .016], [1.45, .012], [1.45, 0, skin], [1.62, 0]], { ...S, cap0: true, fold: 0 });
     gown(A, { top: 1.17, len: () => .43, flare: v => .125 * sin(Math.min(1, v * 1.12) * PI * .8) ** .9, out: .02, folds: 8, depth: .012, nu: 112, nv: 18, tint: v => v > .94 ? ivory : fade(["#fff0a0", coat, warm], v * .95) }); A.band(A.torso, 1.165, BLACK, { w: .022, h: .006, out: .02, ...S });
     // manches ballon, gros boutons, écharpe de cou
     both((s, i) => { A.solid(s + "Arm", ball(.1, 24), coat, ...A.arm[s].at(.052, 0, 0).map((x, j) => (j === 2 ? -.046 : x) - A.at(s + "Arm").getComponent(j)), 0, 0, .7 * -i, { ...S, scale: [1.02, .84, .92] }); A.band(A.arm[s], .4, ivory, { w: .02, h: .007, out: .003, ...S }); A.band(A.arm[s], .555, ivory, { w: .008, h: .004, out: .007 }); A.band(A.arm[s], 1.8, GOLD, { w: .014, h: .006, out: .006, mat: "metal" });
-      for (const y of [1.36, 1.27]) { A.place(A.torso, y, d(17 * i), .02, ball(.017, 14), BLACK, { ...S, scale: [1, 1, .5] }); A.place(A.torso, y, d(17 * i), .028, ball(.006, 8), GOLD, { mat: "metal" }); } A.bow(A.leg[s], 1.93, 0, .024, BLACK, { out: .008, tails: 0, ...S }); });
+      A.bow(A.leg[s], 1.93, 0, .024, BLACK, { out: .008, tails: 0, ...S }); });
+    for (let j = 0; j < 4; j++) A.place(A.torso, 1.392 - j * .062, d(-17 + j * 11.5), .02, ball(.0105, 12), GOLD, { mat: "metal", scale: [1, 1, .6] });
     A.collar(ivory, { y: 1.464, rx: .096, rz: .08, r: .02, tilt: .22, flat: .8, ...S });
     // nœud géant du dos, avec sa traîne
     A.bow(A.torso, 1.13, PI, .17, ivory, { out: .06, tails: 2.6, open: .4, knot: BLACK, ...S });
     // chignon bas, bandeaux, capeline
     skull(A, M, hair, { lim1: line([[0, .3], [.2, .36], [.34, .5], [.43, .6], [.55, .62], [1, .72]]), lift: a => .06 + .02 * bell(a, .6), ripple: .009, waves: 16, twist: 1 }); H(A, ball(.075, 18), hair, 0, oy - .072, -.142, { scale: [1.15, .86, .8] }); for (const q of [0, 1]) H(A, ring(.046 - q * .02, .017, 24), q ? "#e07a3e" : "#b04a20", 0, oy - .072, -.186 - q * .006, {});
     both((s, i) => { hl(A, [[.02 * i, oy + .118, .112], [.082 * i, oy + .09, .122], [.13 * i, oy + .03, .09], [.142 * i, oy - .035, .045]], [.022, .031, .026, .006], hair, { flat: .55, m: 22, tip: "#e07a3e" }); drop(A, .146 * i, oy - .055, .02, .014, coat, .018); });
-    const hat = { rx: -.13, rz: .27 }; H(A, sheet((u, v) => { const t = u * TAU, r = mix(.13, .345, v); return [sin(t) * r, .012 * sin(t * 2 + .9) * v * v - .05 * v ** 2.2, cos(t) * r]; }, 80, 10, { th: .01, tint: (u, v) => v > .94 ? BLACK : fade([coat, coat, "#fff0a0"], v) }), "#ffffff", -.012, oy + .102, -.014, { ...hat, ...S }); H(A, lat([[.155, 0], [.157, .03], [.15, .072], [.12, .096], [.06, .104], [.0, .105]], 44), coat, -.012, oy + .102, -.014, { ...hat, ...S }); H(A, lat([[.157, .002], [.164, .008], [.162, .04], [.155, .044]], 44), BLACK, -.012, oy + .102, -.014, { ...hat, ...S });
+    const hat = { rx: -.27, rz: .27 }; H(A, sheet((u, v) => { const t = u * TAU, r = mix(.13, .345, v); return [sin(t) * r, .012 * sin(t * 2 + .9) * v * v - .05 * v ** 2.2, cos(t) * r]; }, 80, 10, { th: .01, tint: (u, v) => v > .94 ? BLACK : fade([coat, coat, "#fff0a0"], v) }), "#ffffff", -.012, oy + .102, -.014, { ...hat, ...S }); H(A, lat([[.155, 0], [.157, .03], [.15, .072], [.12, .096], [.06, .104], [.0, .105]], 44), coat, -.012, oy + .102, -.014, { ...hat, ...S }); H(A, lat([[.157, .002], [.164, .008], [.162, .04], [.155, .044]], 44), BLACK, -.012, oy + .102, -.014, { ...hat, ...S });
     // citron et feuilles sur le ruban
     H(A, ball(.032, 16), "#ffe24a", .125, oy + .19, .062, { scale: [1, 1.3, 1], rz: -.7, ...S }); for (const [r, x] of [[-.5, 0], [-1.9, .012]]) H(A, leaf(.075), "#4fae4a", .118 + x, oy + .19, .05, { rz: r, rx: .2, ...S }); freckles(A, oy, "#e79a72");
     A.shoes({ c: shoe, sole: BLACK, trim: GOLD, size: .9, high: .034, ...S });
@@ -211,7 +217,7 @@ export const COUTURE = {
     A.wrap(A.torso, [[.868, .01, pants], [1.02, .014], [1.02, .02, coat], [1.2, .02], [1.44, .014], [1.485, .01], [1.485, 0, skin], [1.62, 0]], { cap0: true });
     const G = Array.from({ length: 9 }, (_, j) => fade(SKY, j / 8)); arms(A, [[-.2, .018, coat], [.1, .034], ...G.flatMap((g, j) => [[.2 + j * .15, .036 + j * .005, j ? G[j - 1] : coat], [.2 + j * .15, .036 + j * .005, g]]), [1.52, .084], [1.52, .068, trim], [1.38, .054]], { fold: .006, n: 28, hang: true }); arms(A, [[1.2, .004, BLACK], [1.84, .004], [1.84, 0, skin], [2, 0]], { fold: 0 });
     // pans du manteau : nuages qui montent de l'ourlet
-    const L = a => mix(.86, .4, ss(d(20), d(330), a)); gown(A, { top: 1.1, a0: d(-14), a1: d(318), len: L, flare: v => .12 * v ** 1.15, out: .024, folds: 6, depth: .015, nu: 96, nv: 24, th: .008, mat: "main", tint: (v, a) => { const w = v + .05 * Math.abs(sin(a * 3.5)) + .03 * Math.abs(sin(a * 8 + 1)); return v > .985 ? trim : w > .8 ? "#ffffff" : w > .7 ? "#cfe8fb" : w > .58 ? "#93c4ef" : w > .44 ? "#5c86cc" : coat; } });
+    const L = a => mix(.86, .4, ss(d(20), d(330), a)); gown(A, { top: 1.1, a0: d(-14), a1: d(318), len: L, flare: v => .12 * v ** 1.15, out: .024, folds: 6, depth: .015, nu: 96, nv: 30, th: .008, mat: "main", wave: (v, a) => .032 * sin(a * 2.5 + .6) + .012 * sin(a * 6), hue: [[0, coat], [.32, coat], [.45, "#304a94"], [.45, "#4c74bd"], [.58, "#6f9cd8"], [.58, "#93c4ef"], [.7, "#aed5f6"], [.7, "#cfe8fb"], [.81, "#e4f3fe"], [.81, "#ffffff"], [.982, "#ffffff"], [.982, trim], [1, trim]] });
     // croisé, ceinture large et cordon
     A.strap(A.torso, [[1.47, d(30)], [1.38, d(17)], [1.27, d(-4)], [1.17, d(-26)]], .044, white, { out: .02, th: .009, mat: "satin" }); A.strap(A.torso, [[1.47, d(-30)], [1.41, d(-20)], [1.36, d(-6)]], .044, white, { out: .017, th: .007, mat: "satin" }); A.strap(A.torso, [[1.47, d(21)], [1.38, d(8)], [1.27, d(-13)], [1.17, d(-34)]], .008, trim, { out: .022, th: .007 });
     A.band(A.torso, 1.125, white, { w: .096, h: .01, out: .024, mat: "satin" }); for (const y of [1.147, 1.103]) A.band(A.torso, y, trim, { w: .009, h: .006, out: .033 }); A.solid("Hips", ring(.02, .0055, 22), steel, .055, 1.125 - A.at("Hips").y, .158 - A.at("Hips").z, 0, .3, 0, { mat: "metal" }); for (const x of [0, .018]) A.lock([[.055 + x, 1.115, .158], [.062 + x, 1.03, .176], [.06 + x * 1.6, .93 - x * 2, .19]], [.0065, .0065, .009], trim, { bone: "Hips", n: 7, m: 10 });
@@ -219,9 +225,9 @@ export const COUTURE = {
     // écharpe nuage : volumes ronds autour du cou, un pan dans le dos
     A.collar("#ffffff", { y: 1.492, rx: .102, rz: .094, r: .042, tilt: .2, bumps: 9, flat: .95 }); A.collar("#dcefff", { y: 1.45, rx: .132, rz: .112, r: .03, tilt: .28, bumps: 11, flat: .9 });
     // cheveux longs, chignon haut, barbiche, bijoux d'oreille
-    skull(A, M, hair, { lim1: line([[0, .24], [.2, .28], [.36, .41], [.45, .55], [.5, .56], [.57, .47], [.72, .63], [1, .72]]), lift: .06, ripple: .008, waves: 24, twist: 0 }); H(A, ball(.056, 16), hair, 0, oy + .205, -.058, { scale: [1, .92, 1] }); H(A, ring(.036, .012, 24), trim, 0, oy + .158, -.046, { rx: PI / 2 - .25 }); hl(A, [[.02, oy + .235, -.07], [.05, oy + .275, -.09], [.085, oy + .27, -.12]], [.02, .016, .002], hair); hl(A, [[-.02, oy + .235, -.07], [-.04, oy + .285, -.08], [-.07, oy + .29, -.1]], [.018, .014, .002], hair);
+    skull(A, M, hair, { lim1: line([[0, .24], [.2, .28], [.36, .41], [.45, .55], [.5, .56], [.57, .47], [.72, .63], [1, .72]]), lift: .06, ripple: .008, waves: 24, twist: 0 }); H(A, ball(.056, 16), hair, 0, oy + .205, -.058, { scale: [1, .92, 1] }); H(A, ring(.036, .012, 24), trim, 0, oy + .158, -.046, { rx: PI / 2 - .25 }); hl(A, [[0, oy + .24, -.06], [.012, oy + .268, -.085], [.022, oy + .258, -.122], [.026, oy + .232, -.138]], [.026, .023, .015, .003], hair, { n: 10 });
     A.mane(hair, { r: .15, len: .16, strands: 9, open: 1.95, depth: .008, flare: .01, top: .1, y: .09 }); both((s, i) => hl(A, [[.05 * i, oy + .13, .098], [.098 * i, oy + .1, .122], [.133 * i, oy + .03, .095], [.137 * i, oy - .07, .085], [.128 * i, oy - .13, .09]], [.01, .015, .013, .01, .002], hair, { flat: .55, m: 24 }));
-    hl(A, [[0, oy - .1, .108], [0, oy - .13, .115], [.002, oy - .17, .112]], [.014, .012, .002], hair, { n: 9 }); both((s, i) => { H(A, ring(.012, .0034, 16), steel, .159 * i, oy + .012, .006, { ry: PI / 2, mat: "metal" }); H(A, ring(.01, .003, 16), steel, .16 * i, oy - .012, .008, { ry: PI / 2, mat: "metal" }); }); H(A, new T.BoxGeometry(.007, .062, .003), steel, -.159, oy - .065, .012, { mat: "metal" });
+    hl(A, [[0, oy - .098, .106], [0, oy - .12, .114], [0, oy - .14, .115], [0, oy - .15, .113]], [.011, .0135, .0105, .005], hair, { n: 12, flat: .75 }); both((s, i) => { H(A, ring(.012, .0034, 16), steel, .159 * i, oy + .012, .006, { ry: PI / 2, mat: "metal" }); H(A, ring(.01, .003, 16), steel, .16 * i, oy - .012, .008, { ry: PI / 2, mat: "metal" }); }); H(A, new T.BoxGeometry(.007, .062, .003), steel, -.159, oy - .065, .012, { mat: "metal" });
     A.shoes({ c: shoe, sole: "#ffffff", trim, toe: "#cfe6fa", laces: coat, size: 1.02, high: .046, wide: 1.05 });
   } },
 
@@ -232,15 +238,20 @@ export const COUTURE = {
     A.wrap(A.torso, [[.868, .013, pants], [1.17, .012], [1.17, .008, "#fffdf6"], [1.21, .008], [1.21, .026, coat], [1.25, .022], [1.42, .016], [1.488, .01], [1.488, 0, skin], [1.62, 0]], { ...S, cap0: true, fold: .002 }); arms(A, [[-.2, .014, coat], [.03, .024], [.9, .02], [1.34, .024], [1.34, .03, deep], [1.42, .03], [1.42, .02, "#fffdf6"], [1.66, .044], [1.76, .04], [1.8, .01], [1.8, .012, "#fffdf6"], [1.87, .014], [1.87, 0, skin], [2, 0]], { ...S, fold: .004 });
     pt(A, 1.33, 0, .13, .24, "#fffdf6", { out: .018, th: .007, e: .35, n: 34 }); lapels(A, deep, { y0: 1.462, y1: 1.21, a0: 30, a1: 14, w: .062, out: .024 }); A.collar("#fffdf6", { y: 1.5, rx: .076, rz: .07, r: .018, tilt: .14, flat: 1.2, open: .3 });
     // lavallière, pli du pantalon, ceinture corset
-    A.bow(A.torso, 1.452, 0, .046, "#fff0dc", { out: .032, tails: 2.6, open: .3, ...S }); both((s, i) => { A.strap(A.leg[s], [[.1, 0], [.9, 0], [1.5, 0], [1.9, 0]], .004, "#e2cfa9", { th: .003 }); for (const y of [1.14, 1.09]) A.place(A.torso, y, d(13 * i), .016, ball(.009, 9), GOLD, { mat: "metal", scale: [1, 1, .6] }); A.band(A.arm[s], 1.335, GOLD, { w: .006, h: .004, out: .026, mat: "metal" }); pt(A, 1.02, d(50 * i), .004, .1, "#e2cfa9", { out: .015, th: .003 }); });
+    A.bow(A.torso, 1.452, 0, .046, "#fff0dc", { out: .032, tails: 2.6, open: .3, ...S }); both((s, i) => { A.strap(A.leg[s], [[.1, 0], [.9, 0], [1.5, 0], [1.9, 0]], .0075, "#d3bb8c", { th: .004 }); for (const y of [1.115, 1.065]) A.place(A.torso, y, d(13 * i), .016, ball(.009, 9), GOLD, { mat: "metal", scale: [1, 1, .6] }); A.band(A.arm[s], 1.335, GOLD, { w: .006, h: .004, out: .026, mat: "metal" }); pt(A, 1.02, d(50 * i), .004, .1, "#e2cfa9", { out: .015, th: .003 }); });
+    const pose = (Q, u, a, out, r, k, o) => { A.place(Q, u, a, out, rose(r, ...RO[k]), "#ffffff", o); A.place(Q, u, a, out, ball(r * .56, 8), RO[k][1], { ...S, scale: [1, 1, .62] }); };
+    // ceinture de cuir, tige brodée au bas des jambes
+    belt(A, 1.163, shoe, { w: .034, h: .007, out: .03, buckle: GOLD, bw: .044, bh: .04 });
+    both((s, i) => { A.strap(A.leg[s], [[1.86, d(30 * i)], [1.7, d(50 * i)], [1.52, d(36 * i)], [1.34, d(52 * i)]], .0055, "#3f9c5e", { out: .058, th: .003, ...S }); for (const [u, a, r, k] of [[1.34, 52, .032, 1], [1.56, 38, .025, 0], [1.77, 41, .029, 2]]) pose(A.leg[s], u, d(a * i), .062, r, k, S); for (const [u, a, q] of [[1.45, 45, 1.1], [1.64, 46, -1.2], [1.84, 33, 1.2]]) A.place(A.leg[s], u, d(a * i), .062, leaf(.04), "#3f9c5e", { ...S, rot: q * i }); });
     // cascade : de l'épaule droite à la hanche gauche, puis dans le dos
     const F = [[1.475, -52, .046, 0], [1.432, -38, .056, 3], [1.44, -72, .044, 1], [1.385, -24, .046, 2], [1.375, -50, .05, 1], [1.33, -12, .05, 0], [1.325, -34, .036, 2], [1.268, 2, .044, 1], [1.215, 16, .05, 3], [1.165, 30, .04, 2], [1.115, 42, .048, 0], [1.06, 58, .04, 1], [1.44, -112, .05, 0], [1.4, -140, .044, 2], [1.36, -118, .036, 3]];
-    for (const [u, a, r, k] of F) A.place(A.torso, u, d(a), u > 1.2 ? .026 : .014, rose(r, ...RO[k]), "#ffffff", { ...S, rot: u * 90 + a, tilt: .1 });
+    for (const [u, a, r, k] of F) pose(A.torso, u, d(a), u > 1.2 ? .026 : .014, r, k, { ...S, rot: u * 90 + a, tilt: .1 });
     for (const [u, a, r, q] of [[1.41, -8, .07, -1.2], [1.35, -66, .075, 1.6], [1.285, -22, .06, 1.9], [1.24, 24, .06, -1], [1.13, 14, .06, 1.5], [1.085, 68, .065, -1.3], [1.03, 44, .06, 2.7], [1.33, -138, .07, 2.4], [1.46, -92, .07, .3]]) A.place(A.torso, u, d(a), .026, leaf(r), "#3f9c5e", { ...S, rot: q });
-    [[.02, 80, .046, 3], [.14, 60, .036, 1], [.16, 105, .042, 0], [.29, 82, .032, 2]].forEach(([u, a, r, k]) => A.place(A.arm.Right, u, d(a), .024, rose(r, ...RO[k]), "#ffffff", S));
+    [[.02, 80, .046, 3], [.14, 60, .036, 1], [.16, 105, .042, 0], [.29, 82, .032, 2]].forEach(([u, a, r, k]) => pose(A.arm.Right, u, d(a), .024, r, k, S));
     // boucles rousses, rose à l'oreille, taches de rousseur
     skull(A, M, hair, { lim1: line([[0, .22], [.2, .27], [.36, .4], [.45, .54], [.5, .55], [.57, .47], [.72, .62], [1, .7]]), lift: .07, ripple: .02, waves: 13 });
-    const curl = (x, y, z, r, k) => H(A, ball(r, 10), ["#d9662a", "#ef8440", "#bd4f1d"][k % 3], x, oy + y, z, { scale: [1, .86, .9], rz: k }); for (let j = 0; j < 34; j++) { const q = (j + .5) / 34, th = Math.acos(1 - q * 1.02), t = j * 2.39996, f = cos(t) * sin(th); if (f > .72 && cos(th) < .5) continue; curl(sin(t) * sin(th) * .15, cos(th) * .165 + .012, f * .15 - .008, .038 + .012 * sin(j * 1.7), j); } [[-.07, .115, .112, .032], [-.025, .125, .128, .036], [.03, .118, .13, .034], [.075, .108, .112, .03], [.0, .16, .09, .042]].forEach((x, j) => curl(...x, j));
+    const curl = (x, y, z, r, k) => { const l = Math.hypot(x, y, z) || 1, e = 1 + .22 * sin(k * 2.7); H(A, new T.TorusGeometry(r * .55, r * .56, 6, 11).scale(e, 1.9 - e, .85).rotateZ(k * 1.3).rotateX(-Math.asin(y / l)).rotateY(Math.atan2(x, z)), blendColor("#b04a1b", "#f28d48", Math.max(0, Math.min(1, .42 + y * 2.6 + .1 * sin(k * 3.1)))), x, oy + y, z); };
+    for (let j = 0; j < 58; j++) { const q = (j + .5) / 58, th = Math.acos(1 - q * 1.06), t = j * 2.39996, f = cos(t) * sin(th); if (f > .7 && cos(th) < .56) continue; curl(sin(t) * sin(th) * .158, cos(th) * .168 + .01, f * .156 - .008, .025 + .008 * sin(j * 1.7), j); } [[-.1, .098, .098, .023], [-.066, .118, .118, .026], [-.03, .112, .134, .022], [.004, .126, .13, .027], [.04, .11, .134, .023], [.074, .114, .115, .025], [.104, .094, .096, .022], [-.012, .158, .1, .028], [.045, .15, .1, .025]].forEach((x, j) => curl(...x, j * 2 + 1));
     H(A, rose(.036, ...RO[0]), "#ffffff", -.146, oy + .055, .066, { ry: -1.0, ...S }); H(A, leaf(.05), "#3f9c5e", -.15, oy + .03, .055, { ry: -1, rz: 2.4, ...S }); H(A, ring(.012, .003, 16), GOLD, .156, oy - .038, .012, { ry: PI / 2, mat: "metal" }); freckles(A, oy, "#dd8a5c");
     A.shoes({ c: shoe, sole: "#6b3022", trim: GOLD, size: .98, high: .026, heel: .006, ...S });
   } },

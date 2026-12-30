@@ -17,7 +17,7 @@ import { StyleLocker, ownsStyle, allStyles } from "./styles.js";
 import COATS from "../../shared/coats.json";
 import { Bench } from "./bench.js";
 import { preview as bakedImage, previewSource } from "./previews.js";
-import { buildLobbyStage, loadMapData, prefetchMap, setLiteWorld, VARIANTS, getWorld, releaseWorld, releaseShadows, loadTextureCache, loadWorldCache, setWorldDetail } from "./world.js"; // getWorld : aussi pour précharger la carte
+import { buildLobbyStage, loadMapData, prefetchMap, setLiteWorld, rebakeWorld, VARIANTS, getWorld, releaseWorld, releaseShadows, loadTextureCache, loadWorldCache, setWorldDetail } from "./world.js"; // getWorld : aussi pour précharger la carte
 // cache des images, sons, modèle et polices (service worker) : les menus se chargent depuis le disque
 if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !/[?&]nosw\b/.test(location.search)) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 // textures déjà enregistrées sur le disque : chargées dès le démarrage (en parallèle du reste)
@@ -64,6 +64,8 @@ const canvas = $("scene");
 // Jamais d'anticrénelage dans le canevas : il est fixé à sa création, et ses ~118 Mo en 1440p restaient pris même après
 // avoir baissé les réglages. aa.js fait le même MSAA dans une cible à part, rendue dès qu'on le coupe (même cadence mesurée).
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
+// Relire le compte rendu de chaque shader bloque l'image (environ 0,3 s de chargement en tout) : seulement avec ?shaders.
+renderer.debug.checkShaderErrors = /[?&]shaders\b/.test(location.search);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -143,6 +145,7 @@ function applyGraphics() {
   gpuPace.direct = !postfx.active && !benchW && gpu.launcher?.api !== "webgpu";
 }
 addEventListener("resize", requestGraphics);
+renderer.domElement.addEventListener("webglcontextrestored", () => { rebakeWorld(); requestGraphics(); });
 onSettingsChange(k => {
   if (["dynRes", "dynLevel", "resolution", "quality", "fpsCap", "lobbyFps"].includes(k)) dynRes.reset(); // nouveau plafond : on repart de la pleine résolution, sans oscillation
   if (k === "fullscreenSync") return;
@@ -167,7 +170,7 @@ onSettingsChange(k => {
 });
 // Plein écran : F11 bascule, et on garde le réglage synchronisé si le navigateur quitte le plein écran
 addEventListener("keydown", e => {
-  if (e.code === "F11") { e.preventDefault(); settings.fullscreen = !settings.fullscreen; saveSettings("fullscreen"); }
+  if (e.code === "F11") { e.preventDefault(); if (e.repeat) return; settings.fullscreen = !settings.fullscreen; saveSettings("fullscreen"); }
 }, true);
 document.addEventListener("fullscreenchange", () => {
   if (isDesktop) return;
@@ -260,6 +263,7 @@ function launchStep(label, percent) {
   // sinon le moteur est confirmé une fois qu'une vraie image de test est lue correctement (le pilote dessine bien).
   loadGpuChoice().then(L => {
     if (!L) return;
+    if (typeof L.vsync === "boolean") settings.vsync = L.vsync; // réglable aussi dans le launcher : c'est lui qui dit ce qui est vraiment appliqué
     if (L.api === "webgpu") lobbyChar?.setSkin(lobbyChar.skin); // maillages séparés, exigés par WebGPU
     if (L.api === "webgpu") startWebGPU(renderer, text => toast(text, "info", { timeout: 8000 }));
     if (L.fellBack) toast(`${GPU_APIS.find(a => a[0] === L.fellBack)?.[1] || L.fellBack} n'a pas pu afficher le jeu sur ce PC : retour au moteur automatique (DirectX 11).`, "error", { timeout: 12000 });
@@ -451,6 +455,7 @@ async function connect(name, silent = false) {
   if (!connectTries && !silent) loading("Connexion au serveur…");
   try {
     const room = await net.connectSocial(name);
+    if (vote) { vote = null; renderVote(); } // vote annulé par la coupure : la boîte ne reste pas bloquée à l'écran
     room.onMessage("locker:favorites", favorites => {
       if (room !== net.social || !net.me) return;
       net.me.favorites = favorites;
@@ -489,6 +494,7 @@ async function connect(name, silent = false) {
     room.onMessage("friend:np", ({ id, np }) => { const f = friendsData.friends.find(x => x.id === id); if (f) { f.np = np; refreshFriends(); } });
     room.onMessage("lobby:emote", m => {
       const lm=lobbyMembers.get(m.id), em=EMOTES.find(e=>e.id===m.emote);
+      if (lm && !m.emote) { lm.stopDance?.(); lm.stopDance = null; lm.char.cancelEmote(); return; } // il a arrêté son emote en boucle
       if(!lm||!em||state!=="lobby"||!tabShown("play"))return;
       lm.stopDance?.(); lm.char.playEmote(em.id);
       lm.stopDance=em.music?audio.dance(em.id,{overlay:lm.char.overlay,vol:.55,dur:em.dur}):null;
@@ -551,7 +557,8 @@ async function connect(name, silent = false) {
     if (silent && state === "splash" && !pendingLobby) { await Promise.race([meReady, new Promise(r => setTimeout(r, 5000))]); return; } // connecté pendant le chargement : le salon s'ouvrira au clic
     if (pendingLobby) await Promise.race([meReady, new Promise(r => setTimeout(r, 5000))]);
     pendingLobby = false; loading(false);
-    if (state === "game") net.setStatus("playground", net.game?.roomId); else enterLobby();
+    // un casse de Minuit Bis continue pendant que le salon revient
+    if (state === "game") net.setStatus("playground", net.game?.roomId); else if (state === "minuit") net.setStatus("minuit"); else enterLobby();
   } catch (err) {
     if (!silent || pendingLobby) loading(false);
     const msg = String(err?.message || err);
@@ -572,7 +579,7 @@ async function connect(name, silent = false) {
   }
 }
 /** Salon coupé : en pleine partie, on retente sans écran de chargement par-dessus le jeu. */
-async function reconnect() { try { await connect(net.me?.name || net.savedName, state === "game"); } catch {} }
+async function reconnect() { try { await connect(net.me?.name || net.savedName, state === "game" || state === "minuit"); } catch {} }
 
 let busy = false; // écran d'attente affiché : le navigateur anime lui-même (le jeu peut calculer longtemps)
 function loading(text) { busy = !!text; show("loading", busy); if (text) $("loadingText").textContent = text; }
@@ -689,10 +696,14 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   clearShowcase(); tryPose();
   if (t.dataset.tab !== "shop" && t.dataset.tab !== "skins" && t.dataset.tab !== "pass") { lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; } // l'emote d'essai s'arrête quand on quitte la boutique / le casier / le passe
   if (t.dataset.tab === "shop") { renderShop(); if (!shop || shop.next <= Date.now() || performance.now()-shopReceived>15000) net.social?.send("shop:get"); } else if (shopSel) { shopSel = null; show("shopDetail", false); lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); }
+  checkNewDay();
   if (t.dataset.tab === "quests") { renderQuests(); try { localStorage.setItem("proto.questsSeen", String((net.me?.quests || []).length)); } catch {} show("questsBadge", false); }
   if (t.dataset.tab !== "skins") styleLocker.close(true);
   if (t.dataset.tab !== "skins" && previewSkin) { previewSkin = null; lobbyChar?.setSkin(net.me?.skin || "default"); renderSkinDetail(); }
 });
+/** Minuit est passé au salon : les quêtes du jour et de la semaine affichées sont périmées, on redemande le compte. */
+function checkNewDay() { const me = net.me; if (state === "lobby" && me && (Date.now() > me.daily?.ends || Date.now() > me.weekly?.ends)) try { net.social?.send("me:get"); } catch {} }
+setInterval(checkNewDay, 30000);
 $("playerChip").onclick = () => { audio.play("click"); openMyProfile(); };
 // ---------- Vitrine 3D : bannière ou tag qui flotte à côté du perso (casier, boutique) ----------
 let showcase = null;
@@ -1386,8 +1397,8 @@ function fillPortraits(root) { for (const im of root.querySelectorAll("img[data-
 /** Vignette d'un effet d'élimination ou d'une traînée : grosse icône sur un fond coloré. */
 const cosArt = (type, id) => { const C = (type === "killfx" ? CO.BY_KFX : CO.BY_TRAIL).get(id); return `<span class="sa-cos ${type}">${C?.icon || "✨"}</span>`; };
 function shopArt(it) {
-  if (it.type === "killfx" || it.type === "trail") return cosArt(it.type, it.id); if (it.type === "pose" || it.type === "bag") return accessoryArt(it.type,it.id);
-  if (it.type === "skin") return `<img class="sc-portrait" data-portrait="${it.id}" alt="">`; if (it.type === "banner") return `<span class="sa-ban" style="${bannerStyle(it.id)}"></span>`; if (it.type === "tag") return `<span class="sa-tag">${tagHtml(it.id)}</span>`; if (it.type === "emote") return `<span class="sa-ico">${EMOTES.find(e => e.id === it.id)?.icon || "💃"}</span>`; if (it.type === "loading") return `<img class="ld-thumb" data-ld="${it.id}" alt="">`; return `<span class="coat-sw big" style="background:${coatSw(it.id)}"></span>`; }
+  if (it.type === "killfx" || it.type === "trail") return cosArt(it.type, it.id); if (it.type === "pose" || it.type === "bag" || it.type === "emote") return accessoryArt(it.type,it.id);
+  if (it.type === "skin") return `<img class="sc-portrait" data-portrait="${it.id}" alt="">`; if (it.type === "banner") return `<span class="sa-ban" style="${bannerStyle(it.id)}"></span>`; if (it.type === "tag") return `<span class="sa-tag">${tagHtml(it.id)}</span>`; if (it.type === "loading") return `<img class="ld-thumb" data-ld="${it.id}" alt="">`; return `<span class="coat-sw big" style="background:${coatSw(it.id)}"></span>`; }
 // la fiche d'achat vit directement dans la page (pas dans l'onglet animé) : toujours collée au bord droit de l'écran
 document.body.appendChild(document.getElementById("shopDetail"));
 // pareil pour le menu des pièces (contrats) : affiché seulement sur l'onglet Quêtes, directement au bord droit
@@ -1402,13 +1413,16 @@ function renderShop() {
     B.map(b=>[left(b.ends-Date.now()),b.items.map(owns)]),wk.length && left(wk[0].ends-Date.now())]);
   const root = $("shopGrid");
   if (gridKey !== shopLayoutKey || !root.hasChildNodes()) {
-    const card = it => `<button class="shop-card ${owns(it) ? "owned" : ""}" data-shop="${it.id}" style="--rc:${RAR_COL[it.rar] || "#888"}">${it.debut ? '<span class="sc-debut">NOUVEAU</span>' : ""}<div class="sc-art">${shopArt(it)}</div><div class="sc-name">${it.name}</div><div class="sc-type">${TYPE_NAME[it.type]} · ${originOf(it.type,it.id).label}</div><div class="sc-price">${owns(it) ? "✔ POSSÉDÉ" : `🪙 ${it.price}`}</div></button>`;
+    const card = it => `<button class="shop-card ${owns(it) ? "owned" : ""}" data-shop="${it.id}" style="--rc:${RAR_COL[it.rar] || "#888"}">${it.debut ? `<span class="sc-debut ${originOf(it.type,it.id).season === 1 ? "s1" : ""}">NOUVEAU</span>` : ""}<div class="sc-art">${shopArt(it)}</div><div class="sc-name">${it.name}</div><div class="sc-type">${TYPE_NAME[it.type]} · ${originOf(it.type,it.id).label}</div><div class="sc-price">${owns(it) ? "✔ POSSÉDÉ" : `🪙 ${it.price}`}</div></button>`;
     const bundleCard = b => { const P = bundleCost(b), nOwn = b.items.length - P.missing.length;
       return `<button class="bundle-card ${P.missing.length ? "" : "owned"}" data-bundle="${b.id}">${b.limited ? '<span class="sc-debut">ÉDITION LIMITÉE</span>' : ""}<div class="bc-icon">${b.icon}</div>
         <div class="bc-main"><b>${pesc(b.name)}</b><small>${b.items.length} objets${nOwn ? ` · ${nOwn} déjà possédé${nOwn > 1 ? "s" : ""}` : ""} · encore ${left(b.ends - Date.now())}</small><div class="bc-items">${b.items.map(it => `<span class="bc-it ${owns(it) ? "own" : ""}" title="${pesc(it.name)}">${miniArt(it)}</span>`).join("")}</div></div>
         <div class="bc-price">${P.missing.length ? `<s>🪙 ${P.full}</s><b>🪙 ${P.price}</b>` : "<b>✔ COMPLET</b>"}<span class="bc-off">−${Math.round(b.off * 100)} %</span></div></button>`; };
-    const grid = (B.length ? `<div class="shop-sec bundles">🎁 LOTS <span class="muted">— tu ne paies que ce qui te manque</span></div>` + B.map(bundleCard).join("") : "") + (wk.length ? `<div class="shop-sec weekly">⭐ SPÉCIAL DE LA SEMAINE <span class="muted">— encore ${left(wk[0].ends - Date.now())}</span></div>` + wk.map(it => card(it).replace('class="shop-card', 'class="shop-card weekly')).join("") : "")
-      + `<div class="shop-sec">BOUTIQUE DU JOUR</div>` + day.map(card).join("");
+    // Les nouveautés d'abord : deux rangées en tête, le reste au début de la boutique du jour.
+    day.sort((a, b) => !!b.debut - !!a.debut);
+    const neufs = day.filter(x => x.debut).slice(0, 8), reste = day.slice(neufs.length);
+    const grid = (neufs.length ? `<div class="shop-sec neufs">✨ NOUVEAUTÉS</div>` + neufs.map(card).join("") : "") + (B.length ? `<div class="shop-sec bundles">🎁 LOTS <span class="muted">— tu ne paies que ce qui te manque</span></div>` + B.map((b, i) => i === B.length - 1 && i % 2 === 0 ? bundleCard(b).replace('class="bundle-card', 'class="bundle-card seul') : bundleCard(b)).join("") : "") + (wk.length ? `<div class="shop-sec weekly">⭐ SPÉCIAL DE LA SEMAINE <span class="muted">— encore ${left(wk[0].ends - Date.now())}</span></div>` + wk.map(it => card(it).replace('class="shop-card', 'class="shop-card weekly')).join("") : "")
+      + `<div class="shop-sec">BOUTIQUE DU JOUR</div>` + reste.map(card).join("");
     root.innerHTML = grid;
     fillPortraits(root); fillLoadThumbs(root);
     shopLayoutKey = gridKey;
@@ -1438,7 +1452,7 @@ function renderShop() {
 function bundleCost(b) { const missing = b.items.filter(it => !owns(it)), full = missing.reduce((s, it) => s + it.price, 0); return { missing, full, price: Math.round(full * (1 - b.off) / 10) * 10 }; }
 /** Petite image d'un objet (lots, cadeaux). */
 function miniArt(it) {
-  return it.type === "skin" ? skinArt(it.id) : (it.type === "bag" || it.type === "pose") ? accessoryArt(it.type,it.id) : it.type === "emote" ? (EMOTES.find(e => e.id === it.id)?.icon || "💃") : it.type === "coat" ? `<span class="coat-sw" style="background:${coatSw(it.id)}"></span>`
+  return it.type === "skin" ? skinArt(it.id) : (it.type === "bag" || it.type === "pose" || it.type === "emote") ? accessoryArt(it.type,it.id) : it.type === "coat" ? `<span class="coat-sw" style="background:${coatSw(it.id)}"></span>`
     : it.type === "banner" ? `<span class="sa-ban mini" style="${bannerStyle(it.id)}"></span>` : it.type === "tag" ? (TAGS.find(t => t.id === it.id)?.icon || "🏷️") : it.type === "killfx" ? (CO.BY_KFX.get(it.id)?.icon || "💥") : it.type === "trail" ? (CO.BY_TRAIL.get(it.id)?.icon || "🚀") : it.type === "pose" ? icon("pose") : "🖼️";
 }
 /** « Offrir à un ami » : bouton, puis la liste des amis (qui possède déjà, prix pour chacun, confirmation en deux clics). */
@@ -1606,8 +1620,8 @@ function passEmote(r) {
   const roue = wheelSet(), i = roue.indexOf("");
   if (roue.includes(r.id)) return toast(`${r.name} est déjà dans ta roue`, "ok", { timeout: 1800 });
   if (i >= 0) { roue[i] = r.id; if (saveWheel(roue)) { toast(`${r.name} ajoutée à ta roue`, "ok", { timeout: 1800 }); passe.rafraichir(); } return; }
-  document.querySelector('.tab[data-tab="skins"]').click(); lockCat = "emotes"; renderLocker();
-  toast("Ta roue est pleine : choisis l'emote à remplacer.", "ok", { timeout: 3500 });
+  document.querySelector('.tab[data-tab="skins"]').click(); lockCat = "emotes"; lockSel = r.id; renderLocker();
+  toast("Ta roue est pleine : clique la case de l'emote à remplacer.", "ok", { timeout: 3500 });
 }
 function stopLobbyDance() { lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; }
 const passe = creerPasse({
@@ -1616,7 +1630,8 @@ const passe = creerPasse({
   mod: id => S.MODS[id], cleVu: passSeenKey, pastilles: paintBadges, maintenant: () => Date.now(), son: n => audio.play(n), envoyer: (t, v) => net.social?.send(t, v), vitrine: showShowcase,
   actif: () => state === "lobby" && !panelOpen() && !settingsOpen() && !modsOpen() && !range?.active && !document.querySelector("#patchModal:not(.hidden), #dchModal:not(.hidden), #trailerModal:not(.hidden)"),
   possede: r => (net.me?.unlocked?.[PASS_LISTES[r.type]] || []).includes(r.id), equipable: type => type === "emote" || !!PASS_EQUIP[type],
-  porte: r => { const me = net.me; if (!me) return false; return r.type === "skin" ? baseSkinId(me.skin || "default") === r.id : r.type === "pose" ? me.pose === r.id : r.type === "bag" ? me.bag === r.id : r.type === "loading" ? me.loading === r.id : r.type === "emote" ? wheelSet().includes(r.id) : false; },
+  porte: r => { const me = net.me; if (!me) return false; return r.type === "skin" ? baseSkinId(me.skin || "default") === r.id : r.type === "pose" ? me.pose === r.id : r.type === "bag" ? me.bag === r.id : r.type === "loading" ? me.loading === r.id : r.type === "emote" ? wheelSet().includes(r.id)
+    : r.type === "banner" ? me.banner === r.id : r.type === "tag" ? me.tag === r.id : r.type === "coat" ? coatMap().all === r.id : r.type === "style" ? skinStyleOf(me.skin || "default") === r.id : false; },
   equiper(r) { if (r.type === "emote") return passEmote(r); if (!PASS_EQUIP[r.type]) return; audio.play("equip"); PASS_EQUIP[r.type](r.id); toast(`${r.name} équipé`, "ok", { timeout: 1800 }); },
   /** Avant chaque essai : perso de face (ou de dos pour un sac), emote et vitrine arrêtées. */
   reposer(dos) { orientPreview(dos); stopLobbyDance(); clearShowcase(); },
@@ -1808,7 +1823,7 @@ $("patchModal").addEventListener("mousedown", e => { if (e.target.id === "patchM
 const SITE = isDesktop ? String(serverEndpoint()).replace(/^ws/, "http").replace(/\/+$/, "") + "/" : "";
 { const i = $("trailerBtn").querySelector("img"), v = $("trailerVideo"); if (SITE) { i.src = SITE + "video/saison1.jpg"; v.poster = i.src; } i.onerror = () => { i.style.display = "none"; };
   v.onerror = () => { if (v.src) { closeTrailer(); toast("La bande-annonce n'a pas pu se charger. Réessaie dans un instant.", "error"); } }; }
-function openTrailer() { const v = $("trailerVideo"); if (!v.src) v.src = SITE + "video/saison1.mp4"; show("trailerModal"); audio.stopMusic(); v.volume = Math.min(1, (settings.master ?? 80) / 100); v.currentTime = 0; v.play().catch(() => {}); }
+function openTrailer() { const v = $("trailerVideo"); if (!v.src) v.src = SITE + "video/saison1.mp4"; show("trailerModal"); audio.stopMusic(); v.volume = Math.min(1, (settings.volMaster ?? 80) / 100) ** 1.6; focusMute(); v.currentTime = 0; v.play().catch(() => {}); }
 function closeTrailer() { const v = $("trailerVideo"); if ($("trailerModal").classList.contains("hidden")) return; v.pause(); show("trailerModal", false); if (state === "lobby") audio.startMusic(); }
 $("trailerBtn").onclick = openTrailer; $("trailerClose").onclick = () => { audio.play("close"); closeTrailer(); }; $("trailerVideo").onended = closeTrailer;
 $("trailerModal").addEventListener("mousedown", e => { if (e.target.id === "trailerModal") closeTrailer(); });
@@ -1835,7 +1850,7 @@ function lockerItems(cat) {
   const prog = (type, id) => { const q = questForReward(type, id); return q ? { p: Math.min(1, statValue(q.stat) / q.n), how: `${q.name} : ${q.desc} (${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n})`, rank: RANK[q.tier] ?? 2 } : null; };
   if (cat === "skins") for (const sk of SKINS) { if (sk.variantOf) continue; const q = prog("skin", sk.id), ps = passHow("skin", sk.id); list.push({ id: sk.id, name: sk.name, owned: (u.skins || []).includes(sk.id), rank: RANK[sk.rar] ?? 1, p: q?.p ?? 0, how: ps?.how || (sk.shop ? "Disponible en boutique" : q?.how || ""), at: at["skins:" + sk.id] || 0, art: () => lockerPortrait(sk.id) }); }
   if (cat === "bags") for (const b of BAGS) { const q = prog("bag", b.id), ps = passHow("bag", b.id); list.push({ id: b.id, name: b.name, owned: (u.bags || []).includes(b.id), rank: ps?.rank ?? q?.rank ?? shopRank("bag", b.id) ?? (b.shop ? 3 : b.free ? 0 : 1), p: q?.p ?? 0, how: ps?.how || (b.shop ? "Disponible en boutique" : q?.how || ""), at: at["bags:" + b.id] || 0, art: () => accessoryArt("bag",b.id) }); }
-  if (cat === "emotes") for (const e of EMOTES) { const q = prog("emote", e.id), ps = passHow("emote", e.id); list.push({ id: e.id, name: e.label, owned: !e.quest || (u.emotes || []).includes(e.id), rank: e.rar === "super" ? 5 : ps?.rank ?? q?.rank ?? (e.shop ? 3 : 0), p: q?.p ?? 0, how: ps?.how || (e.weekly ? "Spéciale de la semaine (boutique)" : e.shop ? "Disponible en boutique" : q?.how || ""), at: at["emotes:" + e.id] || 0, art: () => `<span class="sa-ico">${e.icon}</span>` }); }
+  if (cat === "emotes") for (const e of EMOTES) { const q = prog("emote", e.id), ps = passHow("emote", e.id); list.push({ id: e.id, name: e.label, owned: !e.quest || (u.emotes || []).includes(e.id), rank: e.rar === "super" ? 5 : ps?.rank ?? q?.rank ?? (e.shop ? 3 : 0), p: q?.p ?? 0, how: ps?.how || (e.weekly ? "Spéciale de la semaine (boutique)" : e.shop ? "Disponible en boutique" : q?.how || ""), at: at["emotes:" + e.id] || 0, art: () => accessoryArt("emote", e.id) }); }
   if (cat === "loadings") for (const l of LOADINGS) { const q = prog("loading", l.id), ps = passHow("loading", l.id); list.push({ id: l.id, name: l.name, owned: (u.loadings || []).includes(l.id), rank: RANK[l.rar] ?? 1, p: q?.p ?? 0, how: ps?.how || (l.shop ? "Disponible en boutique" : q?.how || ""), at: at["loadings:" + l.id] || 0, art: () => `<img class="ld-thumb" data-ld="${l.id}" alt="">` }); }
   if (cat === "profile") { // bannières puis tags
     for (const b of BANNERS) { const q = prog("banner", b.id), ps = passHow("banner", b.id); list.push({ id: "b:" + b.id, name: "Bannière " + b.name, owned: (u.banners || []).includes(b.id), rank: RANK[b.rar] ?? (b.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: ps?.how || q?.how || (b.free ? "" : "Disponible en boutique"), at: at["banners:" + b.id] || 0, art: () => `<span class="sa-ban" style="${bannerStyle(b.id)}"></span>` }); }
@@ -1850,7 +1865,7 @@ function lockerItems(cat) {
 }
 function accessoryArt(type,id) {
   const src=previewSource(type+"-"+id, "webp");
-  if (!src) return `<span class="sa-ico">${type==="pose" ? icon("pose") : bagIcon(id)}</span>`;
+  if (!src) return `<span class="sa-ico">${type==="pose" ? icon("pose") : type==="emote" ? EMOTES.find(e=>e.id===id)?.icon || "💃" : bagIcon(id)}</span>`;
   return `<img loading="lazy" decoding="async" class="accessory-art ${type}" src="${src}" alt="">`;
 }
 function equippedId(cat) { if (cat === "profile") return lockSel?.startsWith("t:") ? "t:" + (net.me?.tag || "") : "b:" + (net.me?.banner || ""); if (cat === "poses") return net.me?.pose || "none"; if (cat === "killfx") return net.me?.killfx || "none"; if (cat === "trails") return net.me?.trail || "none"; if (cat === "skins") return baseSkinId(net.me?.skin); if (cat === "bags") return net.me?.bag || "none"; if (cat === "loadings") return net.me?.loading || "default"; if (cat === "coats") return coatMap()[lockWcat] || (lockWcat === "all" ? "none" : null); return null; }
@@ -2020,7 +2035,7 @@ $("lcDetail").addEventListener("click", e => {
 const COAT_SW = { none: "#2a2d31", camo_foret: "repeating-radial-gradient(circle at 30% 40%, #4a5a32 0 6px, #2e3a1e 6px 11px, #6a6a3a 11px 15px)", camo_urbain: "repeating-linear-gradient(90deg, #8a8e94 0 8px, #4a4e54 8px 14px, #c8ccd0 14px 19px)", carbone: "repeating-linear-gradient(45deg, #1a1c1e 0 4px, #2c2f33 4px 8px)", or: "linear-gradient(135deg, #ffe48a, #c8901a)", diamant: "linear-gradient(135deg, #e8f8ff, #7fc8ff, #e8f8ff)", neon: "linear-gradient(135deg, #15161a 40%, #3ad8ff 50%, #15161a 60%)", lave: "linear-gradient(135deg, #1c1410 35%, #ff5a10 50%, #1c1410 65%)", damas: "repeating-linear-gradient(170deg, #8a8a92 0 3px, #c8c8d0 3px 6px)", cerise: "radial-gradient(circle, #f08ab0 30%, #f8d8e4 31%)", arcenciel: "linear-gradient(135deg, #ff3a3a, #ffe02a, #3ad85a, #2a8aff, #8a3aff)", zebre: "repeating-linear-gradient(60deg, #141414 0 5px, #f4f4f0 5px 10px)", galaxie: "radial-gradient(circle at 40% 50%, #8a3aff, #2a1a6a 50%, #05051a)" };
 
 // ---------- Roue d'emotes dans le lobby (clic sur une emote) ----------
-let lobbyDance = null;
+let lobbyDance = null, shownEmote = null; // emote en boucle montrée aux amis : on les prévient quand elle s'arrête
 /** Une fenêtre du salon est ouverte par-dessus : les raccourcis du salon attendent. */
 const windowOpen = () => previewing || !!document.querySelector("dialog[open]") || ["profileModal", "patchModal", "modesModal", "dchModal", "trailerModal", "emotePick"].some(id => $(id) && !$(id).classList.contains("hidden"));
 function openLobbyWheel() {
@@ -2035,7 +2050,7 @@ function openLobbyWheel() {
     if (!em) { el.classList.add("empty"); el.disabled = true; wheel.appendChild(el); return; }
     el.innerHTML = `<div class="ico">${em.icon}</div><div class="lbl">${em.label}</div>`;
     el.onmouseenter = () => { $("wheelCenter").textContent = em.label.toUpperCase(); audio.play("wheel"); };
-    el.onclick = e => { e.stopPropagation(); closeLobbyWheel(); lobbyChar?.playEmote(em.id); audio.play("emote"); lobbyDance?.(); lobbyDance = em.music ? audio.dance(em.id, { overlay: lobbyChar?.overlay }) : null; try { net.social?.send("lobby:emote", em.id); } catch {} };
+    el.onclick = e => { e.stopPropagation(); closeLobbyWheel(); lobbyChar?.playEmote(em.id); audio.play("emote"); lobbyDance?.(); lobbyDance = em.music ? audio.dance(em.id, { overlay: lobbyChar?.overlay }) : null; shownEmote = em.loop ? lobbyChar?.overlay : null; try { net.social?.send("lobby:emote", em.id); } catch {} };
     wheel.appendChild(el);
   });
   $("wheelCenter").textContent = "EMOTES"; wrap.classList.remove("hidden"); wrap.classList.add("clickable"); audio.play("open", { vol: 0.5 });
@@ -2051,7 +2066,7 @@ addEventListener("keydown", e => {
 
 // ---------- Lobby : membres du salon devant, puis tes amis (en ligne ou hors ligne) derrière ----------
 const lobbyMembers = new Map(); // id -> { char, label, offline }
-const SPOTS = [[-1.9, -0.5, 0.35], [1.9, -0.5, -0.35], [-3.4, -1.3, 0.5], [3.4, -1.3, -0.5], [-4.6, -2.6, 0.6], [4.6, -2.6, -0.6], [-2.4, -3.2, 0.3], [2.4, -3.2, -0.3]];
+const SPOTS = [[1.15, -2.2, -0.2], [-1.5, -2.2, 0.25], [2.45, -3.3, -0.35], [-0.95, -3.7, 0.15], [-4.6, -2.6, 0.6], [4.6, -2.6, -0.6], [-2.4, -3.2, 0.3], [2.4, -3.2, -0.3]];
 /** Matières partagées par tous les personnages (chapeaux, armures, corps fusionnés) : ce personnage reçoit ses copies avant qu'on y touche. */
 function ownMaterials(char) {
   char.root.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && o.material.userData.shared && !o.material.isShaderMaterial) { const c = o.material.clone(); c.userData = { ...o.material.userData, shared: false }; o.material = c; } });
@@ -2490,7 +2505,7 @@ addEventListener("focus", () => {
   if(state==="game" && game?.room && (game.world.lifts?.size || game.world.power?.zones.size || game.room.state.format==="dance")) game.room.send("syncMap");
 });
 // Son coupé quand la fenêtre n'est pas au premier plan (option, activée par défaut)
-function focusMute() { if (state !== "quit") audio.mute(settings.muteUnfocused && (!document.hasFocus() || document.hidden)); }
+function focusMute() { if (state === "quit") return; const off = !!settings.muteUnfocused && (!document.hasFocus() || document.hidden); audio.mute(off); $("trailerVideo").muted = off; }
 document.addEventListener("visibilitychange", focusMute);
 onSettingsChange(k => { if (k === "muteUnfocused") focusMute(); });
 addEventListener("blur", () => {
@@ -2579,7 +2594,7 @@ document.addEventListener("keydown", e => {
   const dialog=document.querySelector("dialog[open]");
   if(dialog){dialog.close();return;}
   if(!$("profileModal").classList.contains("hidden")){closeProfile();return;}
-  if($("emotePick")&&!$("emotePick").classList.contains("hidden")){closeEmotePick();audio.play("back");return;}
+  if($("emotePick")&&!$("emotePick").classList.contains("hidden")){passe.echap();audio.play("back");return;}
   if(!$("modesModal").classList.contains("hidden")){$("modesClose").click();return;}
   if(state==="lobby"&&$("emoteWheel").classList.contains("clickable")){closeLobbyWheel();return;}
   if (range?.active) { range.stop(); audio.play("close"); return; } // stand de tir : Échap = quitter
@@ -2790,6 +2805,7 @@ function loop(now) {
   if (bis && !bis.board) return;
   if (film) { hideWebGPU(); if (state !== "lobby") leaveFilm(); return; }
   if (gfxDirty && !(game && game.compiling)) applyGraphics();
+  if (shownEmote && (state !== "lobby" || lobbyChar?.overlay !== shownEmote)) { shownEmote = null; try { net.social?.send("lobby:emote", ""); } catch {} }
   gpuPace.tick(now, frameMs, currentCap()); gpuPace.begin(now); if (!busy && !(game && (game.compiling || game.warmSteps))) animPace.tick(now, state !== "game"); // la carte graphique suit-elle ? (sinon l'intervalle s'allonge)
   if (bis?.board) bis.render(dt, now, renderer, postfx);
   else if (state === "game" && game) {
@@ -2836,7 +2852,7 @@ function loop(now) {
     const preview = lockerEmote || shopEmote;
     // Décentrer le rendu dans l'espace libre entre les panneaux sans tourner le personnage.
     const shift = lockerEmote ? Math.min(660, viewport.x * .54) / 2 + 21
-      : shopEmote ? (Math.min(560, viewport.x * .44) - 270) / 2 : 0;
+      : shopEmote ? ((viewport.x >= 1600 ? 720 : Math.min(560, viewport.x * .44)) - 270) / 2 : 0;
     const room = viewport.x - (lockerEmote ? 2 * shift : 2 * shift + 610);
     // Dans le passe, garder la silhouette entre le bandeau et les chapitres.
     const passView = tab === "pass";

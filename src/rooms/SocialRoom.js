@@ -15,6 +15,8 @@ const audioOk = client => client.send("daily:ok");
 
 class SocialRoom extends Room {
   maxClients = 2000;
+  // tout le monde coupé en même temps : le salon reste ouvert, les groupes attendent leur retour (un champ de classe ne suffirait pas)
+  constructor(...args) { super(...args); this.autoDispose = false; }
 
   onCreate() {
     this.online = new Map();   // accountId -> { client, status, roomId, partyId }
@@ -92,10 +94,11 @@ class SocialRoom extends Room {
     // emote jouée dans le lobby : visible par les amis et le salon (anti-spam : 1 par seconde)
     this.onMessage("lobby:emote", (client, id) => {
       const me = client.userData?.acc; if (!me) return;
-      if (!progression.canEmote(me, String(id))) return;
-      const now = Date.now(); if (now - (me._lastEmote || 0) < 1000) return; me._lastEmote = now;
+      if (!id && !client.userData.boucle) return; // "" : fin d'une emote en boucle, une seule fois par emote
+      if (id && !progression.canEmote(me, String(id))) return;
+      const now = Date.now(); if (id) { if (now - (me._lastEmote || 0) < 1000) return; me._lastEmote = now; } client.userData.boucle = !!id;
       const o = this.online.get(me.id), party = this.parties.get(o?.partyId), to = new Set([...me.friends, ...(party ? party.members : [])]);
-      for (const fid of to) if (fid !== me.id) this.online.get(fid)?.client.send("lobby:emote", { id: me.id, emote: String(id) });
+      for (const fid of to) if (fid !== me.id) this.online.get(fid)?.client.send("lobby:emote", { id: me.id, emote: String(id || "") });
     });
     // Préférence privée, indépendante des déblocages et de l'équipement.
     this.onMessage("locker:favorite", (client, key) => {
@@ -162,10 +165,12 @@ class SocialRoom extends Room {
       const me = client.userData.acc, SH = require("../shop"); progression.ensure(me); const to = accounts.byId.get(String(m?.to || ""));
       if (to) progression.ensure(to);
       const r = SH.gift(me, to, String(m?.id || "")); if (r.err) return client.send("toast", { type: "error", text: r.err });
-      const news = progression.record(me, "giftSent"); progression.record(to, "giftGot"); accounts.save(me); accounts.save(to);
+      // ami absent : la date de son compte ne bouge pas, sinon ce qu'il gagne sur un autre serveur serait ignoré à son retour
+      const fo = this.online.get(to.id), date = to.mtime, news = progression.record(me, "giftSent"), siennes = progression.record(to, "giftGot");
+      accounts.save(me); accounts.save(to, true); if (!fo) to.mtime = date;
       this.sendMe(client, me); if (news.length) client.send("unlock", { news });
       client.send("toast", { type: "ok", text: `🎁 Cadeau envoyé à ${to.name} : ${r.what} (🪙 ${r.price}).` }); client.send("shop:gifted", { id: String(m.id), to: to.id });
-      const fo = this.online.get(to.id); if (fo) this.deliverGifts(fo.client, to);
+      if (fo) { this.deliverGifts(fo.client, to); if (siennes.length) fo.client.send("unlock", { news: siennes }); }
     });
     // stand de tir du salon : meilleur score gardé avec le compte (valeurs vérifiées)
     this.onMessage("range:score", (client, m) => {
@@ -319,12 +324,12 @@ class SocialRoom extends Room {
     this.onMessage("party:leave", (client) => {
       const me = client.userData.acc, o = this.online.get(me.id), party = this.parties.get(o?.partyId);
       if (!party || party.members.size <= 1) return;
-      this.leaveParty(me.id); this.createParty(me.id);
+      this.leaveParty(me.id); this.createParty(me.id); this.pushToFriendsOf(me);
     });
     this.onMessage("party:kick", (client, id) => {
       const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);
       if (!party || party.leader !== me.id || id === me.id || !party.members.has(id)) return;
-      this.leaveParty(id); this.createParty(id);
+      this.leaveParty(id); this.createParty(id); this.pushToFriendsOf(accounts.byId.get(id));
       this.notify(id, { type: "info", text: "Tu as été retiré du salon." });
     });
     // ---- changement de serveur : le chef emmène son groupe (le serveur du chef compte pour tout le groupe) ----
@@ -456,7 +461,7 @@ class SocialRoom extends Room {
     });
     this.onMessage("parties:list", (client) => {
       const mine = this.online.get(client.userData.acc.id)?.partyId;
-      const list = [...this.parties.values()].filter(p => p.privacy === "public" && p.id !== mine).slice(0, 30).map(p => {
+      const list = [...this.parties.values()].filter(p => p.privacy === "public" && p.id !== mine && p.members.size).slice(0, 30).map(p => {
         const leader = accounts.byId.get(p.leader);
         return { id: p.id, leader: leader?.name || "?", size: p.members.size, inGame: !!p.roomId };
       });
@@ -499,9 +504,11 @@ class SocialRoom extends Room {
 
   /** Coupure ou page rechargée : son salon (et son rôle de chef) l'attend une minute. */
   retiens(accId) {
-    const party = this.parties.get(this.online.get(accId)?.partyId); if (!party || party.members.size < 2) return;
-    (this.coupures ||= new Map()).set(accId, { id: party.id, chef: party.leader === accId, t: Date.now() });
+    const party = this.parties.get(this.online.get(accId)?.partyId), autres = party ? this.attendus(party.id) : []; if (!party || (party.members.size < 2 && !autres.length)) return;
+    (this.coupures ||= new Map()).set(accId, { id: party.id, chef: party.leader === accId && !autres.some(c => c.chef), t: Date.now() });
   }
+  /** Membres coupés que ce salon attend encore. */
+  attendus(partyId) { return [...(this.coupures?.values() || [])].filter(c => c.id === partyId && Date.now() - c.t < 60000); }
 
   onLeave(client, consented) {
     const acc = client.userData?.acc;
@@ -526,6 +533,7 @@ class SocialRoom extends Room {
   joinParty(acc, party, retour = false) {
     const o = this.online.get(acc.id); if (!o || o.partyId === party.id) return;
     this.leaveParty(acc.id);
+    if (!party.members.size) { party.leader = acc.id; party.roomId = null; } // tout le salon avait été coupé : le premier revenu le rouvre
     party.members.add(acc.id); party.invited.delete(acc.id); o.partyId = party.id;
     const room = party.roomId && registry.rooms.get(party.roomId);
     if (room) { room.allow(acc.id); if (!retour && o.roomId !== party.roomId) o.client.send("party:goto", { roomId: party.roomId, by: accounts.byId.get(party.leader)?.name }); }
@@ -547,7 +555,11 @@ class SocialRoom extends Room {
       if (party.vote.players.includes(accId)) { party.vote.timer?.clear(); party.vote = null; this.pushVote(party); for (const id of party.members) if (id !== accId) this.notify(id, { type: "info", text: "Vote annulé : un joueur a quitté le salon." }); }
     }
     party.members.delete(accId); party.ready?.delete(accId); party.spec?.delete(accId); if (o) o.partyId = null;
-    if (!party.members.size) { this.parties.delete(party.id); return; }
+    if (!party.members.size) {
+      // tout le monde coupé en même temps (même box) : le salon vide les attend, puis disparaît
+      if (this.attendus(party.id).length) this.clock.setTimeout(() => { if (!party.members.size) this.parties.delete(party.id); }, 61000); else this.parties.delete(party.id);
+      return;
+    }
     if (party.leader === accId) {
       party.leader = [...party.members][0];
       const lo = this.online.get(party.leader); party.roomId = lo?.roomId || null;

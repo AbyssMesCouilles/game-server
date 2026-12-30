@@ -120,8 +120,15 @@ export class Minuit {
     try{
       const room=id?await net.client.joinById(id,opt):await net.client.create("minuit",opt);
       if(this.life.signal.aborted||room.name!=="minuit"){room.leave(true);if(!this.life.signal.aborted)this.menu("Cette partie n’est pas un casse.");return}
-      this.room=room;this.modeRoom=room.roomId;
+      this.modeRoom=room.roomId;
       net.setStatus("minuit");
+      this.bind(room);
+    }catch(e){if(!this.life.signal.aborted)this.menu(id?"Code inconnu, équipe complète ou casse déjà lancé. Vérifie le serveur.":"Échec de la préparation. Vérifie le niveau et la connexion.")}
+    finally{this.waiting=false}
+  }
+  /** Branche une connexion, la première ou celle d'un retour après coupure. */
+  bind(room){
+      this.room=room;
       const on=(key,fn)=>room.onMessage(key,m=>{if(this.room===room)fn(m)});
       on("plan",m=>{
         this.board?.dispose();this.board=new Theatre(m.level);
@@ -155,10 +162,26 @@ export class Minuit {
         if(fresh)this.sound.fx(result.win?"win":"lose");
         if(result.news?.length)this.onUnlock?.(result.news);
       });
-      room.onLeave(()=>{if(this.room===room)this.leave("L’équipe s’est déconnectée.")});
+      room.onLeave(code=>{
+        if(this.room!==room)return;
+        if(code===1000||code===4000)this.leave("L’équipe s’est déconnectée.");
+        else this.comeBack(room);
+      });
       room.send("hello");this.pings=0;this.pingAt=0;
-    }catch(e){if(!this.life.signal.aborted)this.menu(id?"Code inconnu, équipe complète ou casse déjà lancé. Vérifie le serveur.":"Échec de la préparation. Vérifie le niveau et la connexion.")}
-    finally{this.waiting=false}
+  }
+  /** Connexion coupée : le serveur garde la place 20 s, on retente sans quitter l'écran du casse. */
+  async comeBack(lost){
+    const box=document.createElement("div");box.className="reconnect";box.textContent="Connexion perdue… reconnexion";document.body.append(box);
+    this.release();
+    for(let i=0;i<10&&this.room===lost;i++){
+      try{
+        const room=await net.client.reconnect(lost.reconnectionToken);
+        if(this.room!==lost)room.leave(true).catch(()=>{});
+        else{this.bind(room);box.textContent="Reconnecté !";setTimeout(()=>box.remove(),1500);return}
+      }catch{await new Promise(r=>setTimeout(r,2000))}
+    }
+    box.remove();
+    if(this.room===lost){const code=this.modeRoom;this.leave("Connexion perdue. Clique sur Rejoindre pour retrouver ton équipe.");if($("Code"))$("Code").value=code}
   }
   /** Ce qui vient de se passer dans la salle : un mot, un son, un anneau au sol. */
   event(ev,p,id){

@@ -13,8 +13,9 @@ const symbols=[
   ["#ccaeff","Crypte","M4 20V11A8 8 0 0 1 20 11V20 M2 20H22 M12 8V16 M8 12L12 16L16 12"],
   ["#87eaff","Toit","M3 18V21H21V18 M5 10L12 3L19 10 M12 3V16"]
 ];
-function drawSymbol(ctx,id,x=0){
-  const [color,,shape]=symbols[id];
+// Part aussi dans l'ouvrier qui peint les étiquettes : rien d'extérieur, la table est donnée.
+function drawSymbol(ctx,id,x=0,table=symbols){
+  const [color,,shape]=table[id];
   ctx.save();ctx.translate(x,0);
   ctx.fillStyle="rgba(11,17,24,.94)";ctx.strokeStyle=color;ctx.lineWidth=1.7;
   ctx.beginPath();ctx.roundRect(4,2,34,32,10);ctx.fill();ctx.stroke();
@@ -46,9 +47,7 @@ export class DistrictHud {
       });
     }else{
       this.tag=layer.add();
-      this.tag.icons={visible:this.markers.visible,tile:42,paint(ctx){
-        for(let i=0;i<symbols.length;i++)drawSymbol(ctx,i,42*i);
-      }};
+      this.tag.icons={visible:this.markers.visible,tile:42,table:symbols,code:String(drawSymbol),dessin:drawSymbol};
     }
     root.insertAdjacentHTML("beforeend",`
       <div class="district-info">

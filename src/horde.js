@@ -126,7 +126,11 @@ class Horde {
   checkDefeat() {
     if (this.ended || !this.started) return;
     const list = this.players(); if (!list.length) return;
-    if (list.every(([, p]) => p.dead)) this.finish(false);
+    if (!list.every(([, p]) => p.dead)) return;
+    // Un équipier encore debout recharge sa page : on lui laisse le temps de revenir avant de déclarer la défaite.
+    const now = Date.now(); let attendu = false;
+    this.room.state.players.forEach((p, sid) => { if (p.loading && !p.dead && !p.spec && now < (this.revenus?.get(sid) || 0)) attendu = true; });
+    if (!attendu) this.finish(false);
   }
   revive(sid, p) {
     const s = this.spawnPoint();
@@ -146,6 +150,9 @@ class Horde {
     dt = this.lastStep ? Math.min(0.1, Math.max(0.001, (now - this.lastStep) / 1000)) : dt; this.lastStep = now; // temps réel écoulé (les ticks ne tombent pas toujours pile)
     if (!this.started) return;
     if (!this.room.state.players.size) return; // plus personne : tout s'arrête
+    // Seul (ou tous ensemble) pendant une coupure : la horde attend le retour au lieu de dévorer un joueur absent.
+    if (this.room.clients?.length === 0) { S.until += now - (this.vide || now); this.vide = now; return; }
+    this.vide = 0;
     this.district?.step(now);
     if ((S.phase === "prep" || S.phase === "pause") && now >= S.until) this.startWave(S.wave + 1, now);
     else if (S.phase === "wave") { this.spawnTick(now); if (!this.queue.length && !this.district?.jobs.length && !this.aliveCount() && !this.pending) this.waveCleared(now); }
@@ -223,14 +230,16 @@ class Horde {
     const S = this.S; S.phase = won ? "won" : "lost"; S.until = Date.now() + D.TIMING.end; this.queue = [];
     this.offers.clear();
     const waves = won ? S.wave : Math.max(0, S.wave - 1), out = [], mut = this.mutation;
-    for (const [sid, p] of this.players()) {
+    const tous = []; this.room.state.players.forEach((p, sid) => { if (!p.spec && (!p.loading || p.score > 0)) tous.push([sid, p]); }); // page en train de se recharger : ses points comptent aussi
+    for (const [sid, p] of tous) {
       if (won) p.score += D.levelScore(Math.min(5, this.lvl)) * (this.lvl >= 6 ? 1.6 : 1) * (this.extra ? 1.25 : 1);
       p.score = Math.round(p.score);
       const acc = this.room.accs.get(sid), res = progression.dchFinish(acc, { city:!!this.district, ultimate:!!this.ultimate, lvl: this.lvl, won, score: p.score, waves, kills: p.zk, extra: this.extra, mut: mut ? mut.id : "", wk: this.wk });
       this.room.notifyNews(this.room.clientOf(sid), res.news);
       out.push({ sid, name: p.name, score: p.score, zk: p.zk, newBest: res.newBest, prev: res.prev, first: res.first, again: res.again, xp: res.xp, rewards: res.rewards, next: res.next, unlockedInf: res.unlockedInf, waveBest: res.waveBest, shards: res.shards, extraUnlocked: res.extraUnlocked });
     }
-    this.room.broadcast("dch:end", { won, city:!!this.district, ultimate:!!this.ultimate, lvl: this.lvl, wave: S.wave, waves, players: out, extra: this.extra, mut: mut ? mut.id : "" });
+    this.bilan = { won, city:!!this.district, ultimate:!!this.ultimate, lvl: this.lvl, wave: S.wave, waves, players: out, extra: this.extra, mut: mut ? mut.id : "" };
+    this.room.broadcast("dch:end", this.bilan);
   }
   /** « Meilleur score ! » dès que le joueur dépasse son record pendant la partie. */
   checkBest(sid, p) {

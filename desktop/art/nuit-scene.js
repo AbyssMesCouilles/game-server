@@ -1,4 +1,5 @@
 
+import { makeItem } from "./items.js";
 // ===== Atelier de nuit du launcher (ajouté à loadscreens.js par desktop/art/nuit.cjs, jamais livré dans le jeu) =====
 const alea = g => () => { g = (g * 16807) % 2147483647; return (g - 1) / 2147483646; };
 const toile = (w, h, f) => { const c = document.createElement("canvas"); c.width = w; c.height = h; f(c.getContext("2d"), w, h); return c; };
@@ -70,10 +71,14 @@ function ponton(x0, x1, z0, z1) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(w / 1.1, d / 1.1); const g = new THREE.Group(), cote = mat(0x7a4048, { roughness: 0.9 });
   g.add(mesh(new THREE.BoxGeometry(w, 0.12, d), [cote, cote, new THREE.MeshStandardMaterial({ map: t, roughness: 1 }), cote, cote, cote], (x0 + x1) / 2, -0.062, (z0 + z1) / 2)); for (let x = x0 + 0.35; x < x1; x += 1.1) g.add(mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.6, 12), mat(0x7a3a4a), x, -0.35, z1 - 0.1)); return g;
 }
+/** Vignettes de jour : mêmes scènes, ciel pastel de la même teinte, nuages clairs, pas d'étoiles. */
+let JOUR = false;
+const palir = (c, t) => { const h = new THREE.Color(c).getHSL({}, THREE.SRGBColorSpace); return "#" + new THREE.Color().setHSL(h.h, Math.max(0.62, h.s), 0.6 + t * 0.29, THREE.SRGBColorSpace).getHexString(THREE.SRGBColorSpace); };
+const dejour = o => ({ ...o, ciel: o.ciel.map(([t, c], i) => [t, palir(o.ciel[Math.min(o.ciel.length - 1, i + 1)][1], t)]), hemi: [0xffffff, new THREE.Color((o.hemi || [0, 0xffb0d0])[1]).lerp(new THREE.Color(0xffffff), 0.45), ((o.hemi || [])[2] || 1.05) * 1.2] });
 /** Barbe à papa de nuit : grosses boules et mèches, liseré rose là où la lune passe au travers. */
 const NUEES = { proche: ["#24134f", "#5c2b86", "#c9639f", "vec3(1.,.46,.66)*.75"], loin: ["#4a2380", "#94469a", "#f08fb0", "vec3(1.,.6,.6)*.7"], avant: ["#130a38", "#331863", "#7d3d8c", "vec3(.9,.36,.72)*.6"] };
 function nuees(L, genre) {
-  const [bas, mil, haut, bord] = NUEES[genre], per = 74, R = alea(L.length * 77 + genre.length), m = mat(0xffffff, { roughness: 1, emissive: 0x2a1050, emissiveIntensity: 0.35 }), M = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color(), d = new THREE.Color(); let n = 0;
+  const [bas, mil, haut, bord] = JOUR ? ["#e88fc0", "#ffc4de", "#fff4f8", "vec3(1.,.8,.9)*.35"] : NUEES[genre], per = 74, R = alea(L.length * 77 + genre.length), m = mat(0xffffff, { roughness: 1, emissive: 0x2a1050, emissiveIntensity: 0.35 }), M = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color(), d = new THREE.Color(); let n = 0;
   m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "{ float fc = clamp(dot(normalize(normal), normalize(vViewPosition)), 0., 1.); float hautN = smoothstep(-.35, .8, normal.y); totalEmissiveRadiance += vColor * hautN * .5 + " + bord + " * smoothstep(.25, 1., normal.y) * .3; totalEmissiveRadiance += " + bord + " * pow(1. - fc, 2.2) * hautN; }"); }; m.customProgramCacheKey = () => "nuees" + genre;
   const I = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 30, 22), m, L.length * per);
   for (const [x, y, z, w, h, dp] of L) for (let i = 0; i < per; i++) {
@@ -99,11 +104,11 @@ function cielDeNuit(W, H, hor, o) {
     const d = g.createLinearGradient(0, 0, 0, hy); (o.ciel || [[0, "#0b0a34"], [0.34, "#25155f"], [0.62, "#5c2787"], [0.84, "#b4458f"], [1, "#ff8f92"]]).forEach(k => d.addColorStop(...k)); g.fillStyle = d; g.fillRect(0, 0, W, hy);
     g.globalCompositeOperation = "screen"; for (let i = 0; i < 90; i++) { const t = R(), x = t * W * 1.2 - W * 0.1, y = hy * (0.62 - t * 0.5) + (R() - 0.5) * hy * 0.42, r = H * (0.06 + R() * 0.16), q = g.createRadialGradient(x, y, 0, x, y, r), k = ["120,60,200", "210,70,170", "50,120,190", "240,120,170"][i % 4]; q.addColorStop(0, `rgba(${k},${0.05 + R() * 0.07})`); q.addColorStop(1, `rgba(${k},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
     g.globalCompositeOperation = "source-over"; const E = ["#ffffff", "#ffe3f1", "#cfe8ff", "#ffe9b8"];
-    for (let i = 0; i < 1100; i++) { const x = R() * W, y = Math.pow(R(), 1.25) * hy * 0.96, s = (0.5 + Math.pow(R(), 5) * 2.6) * H / 1440; g.globalAlpha = (0.35 + R() * 0.65) * (1 - y / hy * 0.75); g.fillStyle = E[i % 4]; g.beginPath(); g.arc(x, y, s, 0, 7); g.fill(); }
-    for (let i = 0; i < 26; i++) { const x = R() * W, y = R() * hy * 0.66, s = (7 + R() * 17) * H / 1440; g.globalAlpha = 0.9; g.fillStyle = E[i % 4]; g.beginPath(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, q = k % 2 ? s * 0.13 : s; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.fill(); }
+    if (!JOUR) for (let i = 0; i < 1100; i++) { const x = R() * W, y = Math.pow(R(), 1.25) * hy * 0.96, s = (0.5 + Math.pow(R(), 5) * 2.6) * H / 1440; g.globalAlpha = (0.35 + R() * 0.65) * (1 - y / hy * 0.75); g.fillStyle = E[i % 4]; g.beginPath(); g.arc(x, y, s, 0, 7); g.fill(); }
+    if (!JOUR) for (let i = 0; i < 26; i++) { const x = R() * W, y = R() * hy * 0.66, s = (7 + R() * 17) * H / 1440; g.globalAlpha = 0.9; g.fillStyle = E[i % 4]; g.beginPath(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, q = k % 2 ? s * 0.13 : s; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.fill(); }
     g.globalAlpha = 1; lune(g, W, H, o.lune);
   });
-  const g = c.getContext("2d"); if (o.lave) { lave(g, W, H, hy); return c; } reflet(g, c, hy, W, H, 1, 5); const v = g.createLinearGradient(0, hy, 0, H); v.addColorStop(0, "rgba(255,150,170,.28)"); v.addColorStop(0.12, "rgba(110,40,130,.34)"); v.addColorStop(1, "rgba(20,10,60,.78)"); g.fillStyle = v; g.fillRect(0, hy, W, H - hy);
+  const g = c.getContext("2d"); if (o.lave) { lave(g, W, H, hy); return c; } reflet(g, c, hy, W, H, 1, 5); if (JOUR) { g.globalCompositeOperation = "destination-over"; g.fillStyle = o.ciel[1][1]; g.fillRect(0, hy, W, H - hy); return c; } const v = g.createLinearGradient(0, hy, 0, H); v.addColorStop(0, "rgba(255,150,170,.28)"); v.addColorStop(0.12, "rgba(110,40,130,.34)"); v.addColorStop(1, "rgba(20,10,60,.78)"); g.fillStyle = v; g.fillRect(0, hy, W, H - hy);
   return c;
 }
 function lune(g, W, H, { x, y, r, croissant, horloge }) {
@@ -134,32 +139,88 @@ const NUITS = {
     nuages: () => [nuees([[-7.5, -0.5, -9, 8, 2.2, 4], [7.6, -0.5, -9, 8, 2.8, 4], [0.5, -0.5, -13, 12, 2.4, 4]], "proche"), ...[[-3.3, 0.6], [3.7, -2.4], [-4.4, -4], [1.6, -6], [-1.4, -4.6]].map(([x, z], i) => lampion(x, -0.24, z, 0.17, BONB[i], 0))],
     avant: () => [nuees([[-3.3, -0.35, 1.7, 3, 0.62, 1], [3.6, -0.3, 1.8, 2.6, 0.62, 1]], "avant"), lampion(3.05, 1.55, 1.7, 0.2, 0xff6fa8, 0)] }),
 };
-/** Vignettes des modes et des nouveautés : même atelier, sans décalage, cadrées au centre. */
+/** Vignette des cartes : le ciel et ses dirigeables, sans personnage. */
 const petit = (graine, chars, o = {}) => () => ({ cam: [[0, 0.95, 3.5], [0, 1.2, 0]], fov: 40, eau: -0.42, graine, lune: { x: 0.5, y: 0.36, r: 0.27 }, chars, persos: () => [ponton(-2.4, 2.4, -1.5, 0.6), ...(o.plus?.() || [])], decor: () => [envol(24, [0, 1.2, -13, 24, 8, 6], 0.19, graine), ...(o.loin?.() || [])], nuages: () => [nuees([[-6.5, -0.5, -9, 8, 2.4, 4], [6.5, -0.5, -9, 8, 2.4, 4]], "proche")], avant: () => o.pres?.() || [], ...o.vue });
-const podium = L => L.map(([x, h, c]) => mesh(new THREE.CylinderGeometry(0.42, 0.46, h, 28), mat(c, { emissive: c, emissiveIntensity: 0.25, roughness: 0.35 }), x, h / 2, -0.2));
-const marches = inv => { const X = [-1.15, 0, 1.15], H = inv ? [0.62, 0.34, 0.08] : [0.08, 0.34, 0.62], A = ["shotgun", "ar", "sniper_tac"]; if (inv) A.reverse(); return petit(inv ? 91 : 61, ["s1_moka", "s1_neko", "s1_azur"].map((skin, i) => ({ skin, weapon: A[i], aim: 1, x: X[i], y: H[i], z: -0.2, ry: inv ? 0.55 : -0.55 })), { plus: () => podium(X.map((x, i) => [x, H[i], [0xff6fa8, 0xffc062, 0x62d8cc][i]])), vue: { cam: [[0, 1.1, 4.2], [0, 1.25, 0]], lune: { x: inv ? 0.2 : 0.8, y: 0.26, r: 0.2 } } }); };
-/** Face à face : deux camps, lumière rose à gauche, turquoise à droite, la lune au milieu pour arbitre. */
-const duel = (graine, G, D) => petit(graine, [...G.map(([skin, weapon, x, z]) => ({ skin, weapon, aim: 1, x, z, ry: Math.PI / 2 - 0.42 })), ...D.map(([skin, weapon, x, z]) => ({ skin, weapon, aim: 1, x, z, ry: -Math.PI / 2 + 0.42 }))], { vue: { cam: [[0, 1.0, 3.9], [0, 1.22, 0]], lune: { x: 0.5, y: 0.36, r: 0.29 }, lampes: [[-2, 1.9, 1.7, 0xff5fa0, 11], [2, 1.9, 1.7, 0x4fe0d4, 11], [0, 2.4, 1.4, 0xffc890, 2.5]] } });
+/** Vignettes des modes : un objet géant, une teinte, un ou deux personnages, cadrés serré. On doit reconnaître le mode sans lire. */
+const plan = (graine, ciel, chars, o) => () => ({ cam: [[0, 1.25, 3], [0, 1.24, 0]], fov: 40, eau: -0.42, graine, ciel, lune: { x: -3, y: 0.3, r: 0.2 }, chars, decor: () => [], nuages: () => [nuees([[-5.5, -0.7, -9, 8, 2, 4], [5.5, -0.7, -9, 8, 2, 4]], "loin")], avant: () => [], ...o });
+const sol = (c, e = 0x000000, map = null) => mesh(new THREE.BoxGeometry(14, 0.1, 7), new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, emissive: map ? 0xffffff : e, emissiveMap: map, map }), 0, -0.052, -1.6);
+const vif = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, fog: false, ...o });
+const DORE = () => mat(0xffc24a, { metalness: 0.65, roughness: 0.28, emissive: 0x7a4206, emissiveIntensity: 0.75 });
+/** Arme géante posée de profil. */
+function geante(kind, x, y, z, taille, coul, rz = 0, ry = -Math.PI / 2) {
+  const g = new THREE.Group(), i = makeItem(kind), o = i.group || i.root || i, b = new THREE.Box3().setFromObject(o), t = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
+  // En sucre coloré : chaque arme garde ses pièces claires et foncées, mais se voit de loin.
+  const C = new THREE.Color(coul); o.traverse(q => { if (!q.isMesh) return; const v = Math.min(1, new THREE.Color(q.material.color || 0x222222).getHSL({}).l * 1.6); q.material = mat(C.clone().multiplyScalar(0.55 + v * 0.6).getHex(), { metalness: 0.25, roughness: 0.3, emissive: C, emissiveIntensity: 0.22 }); });
+  o.position.sub(c); g.add(o); g.scale.setScalar(taille / Math.max(t.x, t.y, t.z)); g.rotation.set(0, kind === "pistol" ? -ry : ry, 0); const p = new THREE.Group(); p.add(g); p.position.set(x, y, z); p.rotation.z = rz; return p;
+}
+/** Enseigne au néon : le score du duel, tube blanc et halo coloré. */
+function neon(texte, c1, c2) {
+  const m = tex(toile(1024, 448, (g, w, h) => { g.textAlign = "center"; g.textBaseline = "middle"; g.font = "900 330px Arial, sans-serif"; g.lineJoin = "round"; const d = g.createLinearGradient(150, 0, w - 150, 0); d.addColorStop(0, c1); d.addColorStop(0.42, c1); d.addColorStop(0.58, c2); d.addColorStop(1, c2);
+    g.shadowColor = "#ffffff"; g.shadowBlur = 0; g.strokeStyle = d; g.lineWidth = 34; g.strokeText(texte, w / 2, h / 2 + 12); g.strokeStyle = "#fff8ee"; g.lineWidth = 11; g.strokeText(texte, w / 2, h / 2 + 12); }));
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 1.44), vif(0xffffff, { map: m, transparent: true })); o.position.set(0, 2.16, -1.5); lueur2(o, 2.2, c1, 0.7); return o;
+}
+/** Boule à facettes et ses rayons. */
+function facettes(x, y, z, r) {
+  const R = alea(5), g = new THREE.Group(), C = ["#ffffff", "#ffb3dc", "#ff5fb0", "#b06bff", "#6be6ff", "#ffe08a", "#5a2b9c", "#3a1a78"];
+  const m = tex(toile(1024, 512, (k, w, h) => { k.fillStyle = "#1c0b40"; k.fillRect(0, 0, w, h); for (let j = 0; j < 16; j++) for (let i = 0; i < 32; i++) { k.fillStyle = C[Math.floor(R() * 8)]; k.fillRect(i * 32 + 2, j * 32 + 2, 28, 28); } }));
+  g.add(mesh(new THREE.SphereGeometry(r, 48, 32), new THREE.MeshStandardMaterial({ map: m, emissiveMap: m, emissive: 0xffffff, emissiveIntensity: 0.62, metalness: 0.3, roughness: 0.2 })), mesh(new THREE.CylinderGeometry(0.02, 0.02, 3, 8), OR_N(), 0, r + 1.5));
+  [[-2.7, 0xff5fb0], [-1.5, 0x6be6ff], [1.5, 0xffd36a], [2.7, 0xb06bff]].forEach(([dx, c]) => { const l = 3.4, q = new THREE.Mesh(new THREE.ConeGeometry(0.62, l, 28, 1, true), vif(c, { transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false })); const v = new THREE.Vector3(dx, -1.7, -0.3).normalize(); q.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), v); q.position.copy(v).multiplyScalar(l / 2 + r * 0.6); g.add(q); });
+  g.position.set(x, y, z); lueur2(g, r * 3, "#ff8fd0", 0.8); return g;
+}
+/** Chambre forte : mur blindé, porte ronde ouverte, or qui éclaire par-derrière. */
+function coffre() {
+  const g = new THREE.Group(), acier = mat(0x5d4a86, { metalness: 0.6, roughness: 0.35 }), clair = mat(0xa58fd0, { metalness: 0.7, roughness: 0.25 }), or = DORE(), forme = new THREE.Shape([[-7, -0.1], [7, -0.1], [7, 4], [-7, 4]].map(p => new THREE.Vector2(...p))), trou = new THREE.Path(); trou.absarc(0.35, 1.3, 1.12, 0, Math.PI * 2, true); forme.holes.push(trou);
+  g.add(mesh(new THREE.ExtrudeGeometry(forme, { depth: 0.3, bevelEnabled: false, curveSegments: 48 }), mat(0x3a2866, { metalness: 0.4, roughness: 0.5 }), 0, 0, -1.6), mesh(new THREE.TorusGeometry(1.16, 0.09, 14, 64), or, 0.35, 1.3, -1.28));
+  const fond = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), vif(0xf09a2e)); fond.position.set(0.35, 1.3, -3.2); g.add(fond); lueur2(fond, 2.2, "#ffa030", 0.35);
+  for (let j = 0; j < 7; j++) for (let i = 0; i < 9 - j; i++) g.add(mesh(new THREE.BoxGeometry(0.27, 0.13, 0.4), or, 0.35 + (i - (8 - j) / 2) * 0.3, 0.35 + j * 0.145, -2.4));
+  const p = new THREE.Group(); p.position.set(1.5, 1.3, -1.2); p.rotation.y = -1.05; const d = 1.1;
+  p.add(mesh(new THREE.CylinderGeometry(1.12, 1.2, 0.3, 56), acier, d, 0, 0, Math.PI / 2), mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.34, 56), clair, d, 0, 0, Math.PI / 2), mesh(new THREE.TorusGeometry(0.42, 0.05, 12, 40), or, d, 0, 0.27));
+  for (let i = 0; i < 3; i++) p.add(mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 10), or, d, 0, 0.27, 0, 0, i * Math.PI / 3)); for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; p.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.4, 12), or, d + Math.cos(a) * 1.0, Math.sin(a) * 1.0, 0.02, Math.PI / 2)); }
+  g.add(p); return g;
+}
+/** Vitrine de musée : socle, verre, diamant qui brille. */
+function vitrine(x, z) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); const or = DORE(), d = mesh(new THREE.OctahedronGeometry(0.3), new THREE.MeshStandardMaterial({ color: 0x9ff4ff, emissive: 0x38c8e8, emissiveIntensity: 1, flatShading: true, roughness: 0.1 }), 0, 1.3, 0, 0.1, 0.5); d.scale.y = 1.15; lueur2(d, 1.3, "#7ff0ff", 1);
+  g.add(mesh(new THREE.BoxGeometry(0.9, 0.72, 0.9), mat(0x3b2a78, { roughness: 0.3 }), 0, 0.36), mesh(new THREE.BoxGeometry(0.98, 0.07, 0.98), or, 0, 0.75), d);
+  const v = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.1, 0.86), new THREE.MeshStandardMaterial({ color: 0xbfeaff, transparent: true, opacity: 0.2, roughness: 0.05, depthWrite: false })); v.position.y = 1.33; g.add(v); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(mesh(new THREE.BoxGeometry(0.03, 1.1, 0.03), or, a * 0.43, 1.33, b * 0.43)); g.add(mesh(new THREE.BoxGeometry(0.92, 0.05, 0.92), or, 0, 1.9)); return g;
+}
+/** Montagne de ferraille : pneus, bidons, tôles, et un fût géant qui déborde. */
+function ferraille() {
+  const g = new THREE.Group(), R = alea(23), T = [0x7a5a4a, 0x55606a, 0x8a4a3a, 0x3f5a55, 0x6a6a52], glu = vif(0xa8ff3c);
+  for (let i = 0; i < 90; i++) { const x = (R() - 0.5) * 7.5, h = Math.max(0.1, 1.75 - Math.abs(x + 0.2) * 0.22) * (0.5 + R() * 0.5), y = R() * h, z = -2.6 + (1 - y / 2.4) * 0.7 + R() * 0.3, m = mat(T[i % 5], { metalness: 0.45, roughness: 0.6 }), k = i % 4;
+    g.add(k === 0 ? mesh(new THREE.TorusGeometry(0.27, 0.11, 10, 22), mat(0x24222e, { roughness: 0.9 }), x, y, z + 0.2, R() * 1.2, R(), R()) : k === 1 ? mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.55, 18), m, x, y, z, R() * 3, R() * 3, R() * 3) : mesh(new THREE.BoxGeometry(0.3 + R() * 0.7, 0.16 + R() * 0.4, 0.4), m, x, y, z, R() * 0.8, R() * 0.8, R() * 1.4)); }
+  const f = new THREE.Group(); f.scale.setScalar(0.8); f.position.set(1.5, 0.62, -0.7); f.rotation.set(0.35, 0, 1.12); f.add(mesh(new THREE.CylinderGeometry(0.6, 0.6, 1.6, 36), mat(0xe0a92a, { metalness: 0.3, roughness: 0.45, emissive: 0x3a2400 }))); for (const y of [-0.78, -0.27, 0.27, 0.78]) f.add(mesh(new THREE.TorusGeometry(0.61, 0.035, 8, 40), mat(0x7a5416, { metalness: 0.5 }), 0, y, 0, Math.PI / 2));
+  const e = new THREE.Mesh(new THREE.CircleGeometry(0.54, 32), glu); e.position.y = 0.81; e.rotation.x = -Math.PI / 2; f.add(e); g.add(f); const p = mesh(new THREE.CylinderGeometry(0.95, 1, 0.03, 40), glu, 0.75, 0.02, 0.05); p.scale.z = 0.42; g.add(p); lueur2(p, 2, "#a8ff3c", 0.9); return g;
+}
+/** Escalier de gâteaux : une arme géante par marche, la poêle d'or tout en haut. */
+const marches = inv => {
+  const X = [-1.72, -0.62, 0.48, 1.62], H = inv ? [0.86, 0.6, 0.34, 0.08] : [0.08, 0.34, 0.6, 0.86], A = ["pistol", "smg", "ar", "pan"], C = [0xff7fb0, 0xffb45c, 0x7fe0d0, 0xffd45a]; if (inv) { A.reverse(); C.reverse(); }
+  const haut = inv ? 0 : 3; return plan(inv ? 91 : 61, inv ? [[0, "#020a2c"], [0.4, "#0c2f7a"], [0.75, "#2f7fd0"], [1, "#a6ecff"]] : [[0, "#3a0d3e"], [0.4, "#a02a5c"], [0.75, "#ff7a4c"], [1, "#ffd98a"]], [{ skin: inv ? "s1_azur" : "s1_moka", idle: inv ? "s1_decroche" : "s1_peace", x: X[haut] + (inv ? 0.18 : -0.12), y: H[haut], z: -0.1, ry: inv ? 0.35 : -0.35 }], {
+    cam: [[0, 1.6, 4.25], [0, 1.36, 0]], hemi: inv ? [0x8fd0ff, 0x2a5ab0, 1.4] : [0xffb0a0, 0xc04a4a, 1.3], lampes: [[-1.6, 2.6, 1.6, inv ? 0x7fd8ff : 0xffa060, 8], [1.6, 2.6, 1.6, inv ? 0x5f9fff : 0xffc070, 8]],
+    persos: () => X.flatMap((x, i) => [mesh(new THREE.BoxGeometry(1.06, H[i] + 1.2, 1.1), mat(C[i], { roughness: 0.4, emissive: C[i], emissiveIntensity: 0.18 }), x, (H[i] - 1.2) / 2, -0.2), mesh(new THREE.BoxGeometry(1.1, 0.1, 1.16), mat(0xf0d8cc, { roughness: 0.6, emissive: 0x2a1a18 }), x, H[i] - 0.04, -0.2),
+      ...(i === haut ? [] : [geante(A[i], x, H[i] + 0.62, 0.1, 1.15, C[i], inv ? -0.3 : 0.3, inv ? Math.PI / 2 : -Math.PI / 2)])]).concat(geante("pan", X[haut] + (inv ? 0.82 : -0.82), H[haut] + 1.28, 0.3, 1.0, 0xffc83a, inv ? 0.5 : -0.5)) });
+};
+const cible = (x, y, z, r) => { const g = new THREE.Group(); [[1, 0xff5f8f], [0.8, 0xfff4ea], [0.6, 0xff5f8f], [0.4, 0xfff4ea], [0.2, 0xffc83a]].forEach(([k, c], i) => g.add(mesh(new THREE.CylinderGeometry(r * k, r * k, 0.16, 56), mat(c, { roughness: 0.4, emissive: c, emissiveIntensity: 0.3 }), 0, 0, i * 0.05, Math.PI / 2))); g.add(mesh(new THREE.TorusGeometry(r, 0.07, 12, 64), OR_N(), 0, 0, 0.06)); g.position.set(x, y, z); g.rotation.y = 0.18; return g; };
+const duel = (graine, texte, ciel, c1, c2, G, D) => plan(graine, ciel, [...G.map(([skin, weapon, x, z]) => ({ skin, weapon, aim: 1, x, z, ry: Math.PI / 2 - 0.42 })), ...D.map(([skin, weapon, x, z]) => ({ skin, weapon, aim: 1, x, z, ry: -Math.PI / 2 + 0.42 }))], { cam: [[0, 1.3, 3.1], [0, 1.36, 0]], lampes: [[-2, 1.9, 1.7, c1, 12], [2, 1.9, 1.7, c2, 12], [0, 2.4, 1.6, 0xffe0c0, 3]], persos: () => [sol(JOUR ? 0x9a78cc : 0x2a1a4c), neon(texte, "#" + new THREE.Color(c1).getHexString(), "#" + new THREE.Color(c2).getHexString())] });
 Object.assign(NUITS, {
-  dance: petit(41, [{ skin: "s1_sakura", emote: "disco", at: 0.8, x: -1.05, z: -0.2, ry: 0.25 }, { skin: "s1_yumi", emote: "hula", at: 1.1, x: 0, z: 0.1 }, { skin: "s1_nobi", emote: "robot", at: 1, x: 1.05, z: -0.2, ry: -0.25 }], { plus: () => [guirlande([-2.6, 2.35, -0.9], [2.6, 2.35, -0.9], 0.18, 9, 0.14, 2)] }),
-  heist: petit(51, [{ skin: "s1_neko", idle: "s1_chut", x: -0.62, z: 0.15, ry: 0.2 }, { skin: "s1_glutmother_eclipse", weapon: "ar", x: 0.62, z: 0, ry: -0.3 }], { plus: () => [moneyRain(26), ...[[-1.6, 0.5], [1.65, 0.42], [1.35, 0.3]].map(([x, s], i) => mesh(new THREE.BoxGeometry(s, s * 0.7, s * 0.8), mat(0xe0a950, { metalness: 0.6, roughness: 0.3, emissive: 0x6a3a08, emissiveIntensity: 0.7 }), x, s * 0.35, -0.3 + i * 0.2, 0, i))] }),
-  minuit: petit(71, [{ skin: "s1_tapioca", idle: "s1_daydream", x: -0.85, z: 0, ry: 0.35 }, { skin: "s1_perline", idle: "s1_peace", x: 0.85, z: 0, ry: -0.35 }], { vue: { lune: { x: 0.5, y: 0.37, r: 0.33, horloge: 1 } } }),
-  decharge: petit(81, [{ skin: "s1_azur", weapon: "shotgun", aim: 1, x: 0, z: 0.35, ry: Math.PI - 0.35 }], { plus: () => [zombie("walker", -1.35, -1.2, 0.5, ZST.WALK, 0.4), zombie("boss", 1.5, -4.4, -0.2, ZST.ROAR, 0.8), zombie("sprinter", 0.95, -1.5, -0.3, ZST.RUN, 0.3)], vue: { ciel: [[0, "#081a30"], [0.35, "#153a5e"], [0.65, "#3f4a8c"], [0.86, "#8a5aa8"], [1, "#c8e07a"]], hemi: [0x8fd8ff, 0x7fbf5a, 1.1], lune: { x: 0.24, y: 0.28, r: 0.2 } } }),
+  dance: plan(41, [[0, "#1b0440"], [0.4, "#5a1090"], [0.75, "#c02a9c"], [1, "#ff7fc0"]], [{ skin: "s1_sakura", emote: "disco", at: 0.8, x: -1.2, z: 0.1, ry: 0.35 }, { skin: "s1_nobi", emote: "robot", at: 1, x: 1.2, z: 0.1, ry: -0.35 }], { lampes: [[-1.6, 2.4, 1.3, 0xff5fc0, 10], [1.6, 2.4, 1.3, 0x5fd8ff, 10], [0, 0.3, 1.4, 0xb06bff, 5]],
+    persos: () => [facettes(0, 1.78, -1.2, 0.72), sol(0xffffff, 0, (() => { const R = alea(9), t = tex(toile(1024, 512, (k, w, h) => { k.fillStyle = "#160830"; k.fillRect(0, 0, w, h); for (let i = 0; i < 16; i++) for (let j = 0; j < 8; j++) { k.fillStyle = ["#ff4fa8", "#7a3cff", "#28c8e8", "#ffc040", "#3a1670", "#54208c"][Math.floor(R() * 6)]; k.fillRect(i * 64 + 3, j * 64 + 3, 58, 58); } })); return t; })())] }),
+  heist: plan(51, [[0, "#1a0b2c"], [1, "#6a3a1c"]], [{ skin: "s1_neko", idle: "s1_chut", x: -1.12, z: 0.35, ry: 0.35 }], { hemi: [0xffd890, 0x7a4a20, 1.1], lampes: [[0.35, 1.4, -0.6, 0xffb040, 16], [-1.4, 2.2, 1.6, 0xffc080, 6]], nuages: () => [], persos: () => [sol(0x5a3a3c), coffre(), ...Array.from({ length: 46 }, (_, i) => mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.025, 18), DORE(), -0.5 + ((i * 37) % 46) / 46 * 2.3, 0.02 + (i % 4) * 0.026, -0.7 + ((i * 17) % 23) / 23 * 0.9, 0.2 * (i % 3), 0, 0.15 * (i % 2)))] }),
+  minuit: plan(71, [[0, "#030a2e"], [0.4, "#0e2a6c"], [0.75, "#2c57a8"], [1, "#8fb6ff"]], [{ skin: "s1_perline", idle: "s1_chut", x: -1.42, z: 0.25, ry: 0.5 }], { cam: [[0, 1.25, 3.1], [0, 1.3, 0]], lune: { x: 0.52, y: 0.4, r: 0.45, horloge: 1 }, hemi: [0x9fc0ff, 0x2c3f90, 1.2], lampes: [[1.05, 1.5, 1.2, 0x7ff0ff, 9], [-1.6, 2.4, 1.4, 0xffc890, 6]], nuages: () => [], persos: () => [sol(0x1f2a6a), vitrine(1.05, 0)] }),
+  decharge: plan(81, [[0, "#04180f"], [0.4, "#17452a"], [0.75, "#5a8a2c"], [1, "#d8f06a"]], [{ skin: "s1_azur", weapon: "shotgun", aim: 1, x: -1.3, z: 0.7, ry: Math.PI - 0.75 }], { hemi: [0xc8ff8a, 0x4a6a2a, 1.25], lampes: [[1, 0.4, 0.9, 0xa8ff3c, 9], [-1.4, 2.4, 1.6, 0xffd890, 5], [0.6, 2.6, -3, 0xd8ff90, 16], [-0.9, 1.6, -1.2, 0xffb070, 8]], nuages: () => [], persos: () => [sol(0x3f4a34), ferraille(), zombie("boss", 0.4, -4.9, -0.2, ZST.ROAR, 0.8)] }),
   escalade: marches(false), reverse: marches(true),
-  // Le sol est de la lave : chacun sa colonne de gâteau, le plus haut attrape l'étoile, une bouée de nuage part à la dérive.
-  lava: petit(111, [{ skin: "s1_nobi", idle: "s1_funambule", x: -1.3, y: 0.12, z: -0.1, ry: 0.35 }, { skin: "s1_sakura", idle: "s1_decroche", x: 0, y: 0.62, z: -0.35 }, { skin: "s1_moka", idle: "s1_peace", x: 1.3, y: 0.3, z: -0.1, ry: -0.35 }], { vue: { lave: 1, cam: [[0, 1.35, 4.5], [0, 1.4, 0]], fov: 42, lune: { x: 0.5, y: 0.3, r: 0.24 },
-    ciel: [[0, "#170a34"], [0.35, "#451766"], [0.65, "#a02c7c"], [0.88, "#ff6a5c"], [1, "#ffc27a"]], hemi: [0x9f7cff, 0xff6a3c, 1.25], lampes: [[-1.6, -0.1, 1.5, 0xff6a30, 9], [1.6, -0.1, 1.5, 0xff5a40, 9], [0, 2.6, 1.6, 0xffb0c8, 4]],
-    persos: () => [[-1.3, 0.12, 0xff8fb8], [0, 0.62, 0xffd08a], [1.3, 0.3, 0x74dccf]].flatMap(([x, y, c], i) => { const z = i === 1 ? -0.35 : -0.1; return [mesh(new THREE.CylinderGeometry(0.52, 0.5, 0.16, 36), mat(c, { roughness: 0.35, emissive: c, emissiveIntensity: 0.16 }), x, y - 0.08, z), ...[0, 1, 2, 3].map(k => mesh(new THREE.CylinderGeometry(0.44, 0.46, 0.2, 32), mat(k % 2 ? 0xffe6d2 : 0x8a4638, { roughness: 0.8 }), x, y - 0.26 - k * 0.2, z))]; }),
-    nuages: () => [nuees([[-6.5, -0.7, -9, 7, 2, 4], [6.5, -0.7, -9, 7, 2.2, 4]], "proche"), lampion(-3.1, 2.7, -3, 0.24, BONB[0], 1), lampion(3.2, 2.5, -3, 0.26, BONB[3], 1)] } }),
-  playground: petit(121, [{ skin: "s1_yumi", idle: "s1_salute", x: -1.15, z: 0.1, ry: 0.3 }, { skin: "s1_azur", weapon: "sniper_tac", x: 0, z: -0.2, ry: -0.15 }, { skin: "s1_perline", idle: "s1_coeur", x: 1.15, z: 0.1, ry: -0.3 }], { loin: () => [dirigeable(3.4, 4.2, -9, 1, -1, ["#62cfd0", "#ffe9d2", "#ffb070"], -0.05)], vue: { lune: { x: 0.26, y: 0.3, r: 0.22 } } }),
-  "1v1": duel(131, [["s1_neko", "revolver", -1.05, 0]], [["s1_alizee", "deagle", 1.05, 0]]),
-  "2v2": duel(141, [["s1_moka", "ar", -0.95, 0.35], ["s1_yumi", "smg", -1.75, -0.45]], [["s1_cirrus", "ar", 0.95, 0.35], ["s1_tapioca", "shotgun", 1.75, -0.45]]),
-  "1v2": duel(151, [["s1_glutmother_eclipse", "shotgun", -1.15, 0.2]], [["s1_azur", "smg", 0.85, 0.4], ["s1_nobi", "ar", 1.7, -0.4]]),
+  // Le sol est de la lave : elle éclaire tout par-dessous, il ne reste que deux colonnes de gâteau.
+  lava: plan(111, [[0, "#1a0420"], [0.35, "#5c1038"], [0.65, "#c83a2c"], [0.88, "#ff7a3c"], [1, "#ffd27a"]], [{ skin: "s1_nobi", idle: "s1_funambule", x: -1.05, y: 0.35, z: -0.1, ry: 0.3 }, { skin: "s1_sakura", idle: "s1_decroche", x: 1.0, y: 0.72, z: -0.2, ry: -0.2 }], { lave: 1, cam: [[0, 1.85, 3.9], [0, 1.25, 0]], fov: 42, hemi: [0xff9a6a, 0xff5a20, 1.5], lampes: [[-1.2, -0.1, 1.3, 0xff6a20, 16], [1.2, 0, 1.3, 0xff5a20, 16], [0, 0.4, 2, 0xff8a40, 6]],
+    persos: () => [[-1.05, 0.35, 0xff8fb8], [1.0, 0.72, 0x74dccf]].flatMap(([x, y, c], i) => { const z = i ? -0.2 : -0.1; return [mesh(new THREE.CylinderGeometry(0.6, 0.57, 0.18, 36), mat(c, { roughness: 0.35, emissive: c, emissiveIntensity: 0.2 }), x, y - 0.09, z), ...[0, 1, 2, 3, 4].map(k => mesh(new THREE.CylinderGeometry(0.5, 0.52, 0.22, 32), mat(k % 2 ? 0xffe6d2 : 0x8a4638, { roughness: 0.8 }), x, y - 0.28 - k * 0.22, z))]; }), nuages: () => [] }),
+  playground: plan(121, [[0, "#03222e"], [0.4, "#0c5f6c"], [0.75, "#35b8a8"], [1, "#d0ffe0"]], [{ skin: "s1_yumi", weapon: "sniper_tac", aim: 1, x: 1.05, z: 0.35, ry: -Math.PI / 2 - 0.1 }], { hemi: [0xb0fff0, 0x2f8a80, 1.3], lampes: [[-1.4, 2.4, 1.4, 0xffb0c0, 8], [1.6, 2.4, 1.6, 0xfff0c0, 7]], persos: () => [sol(0x2f8f86), cible(-1.05, 1.36, -0.9, 1.12), cible(2.35, 2.05, -2.6, 0.5)] }),
+  "1v1": duel(131, "1 v 1", [[0, "#22041c"], [0.45, "#7a1240"], [0.8, "#e0405c"], [1, "#ffb08a"]], 0xff4f7a, 0xffb03c, [["s1_neko", "revolver", -1.15, 0.2]], [["s1_alizee", "deagle", 1.15, 0.2]]),
+  "2v2": duel(141, "2 v 2", [[0, "#04142e"], [0.45, "#0f4a78"], [0.8, "#2fa8b8"], [1, "#b8fff0"]], 0xff7fb0, 0x3fe8d8, [["s1_moka", "ar", -1.0, 0.45], ["s1_yumi", "smg", -1.95, -0.3]], [["s1_cirrus", "ar", 1.0, 0.45], ["s1_tapioca", "shotgun", 1.95, -0.3]]),
+  "1v2": duel(151, "1 v 2", [[0, "#12052e"], [0.45, "#40148a"], [0.8, "#8a4ae0"], [1, "#e0b0ff"]], 0xffc040, 0xa86bff, [["s1_perline", "shotgun", -1.2, 0.4]], [["s1_azur", "smg", 0.95, 0.4], ["s1_nobi", "ar", 1.9, -0.3]]),
   cartes: petit(101, [], { loin: () => [dirigeable(1.5, 2.5, -4.6, 0.86, 1.1, ["#ff5f9e", "#ffe9d2", "#ffb070"], 0.06), dirigeable(-6.4, 3.4, -13, 0.95, -0.8, ["#8f6bff", "#ffd9ee", "#ff9fc8"])], vue: { persos: () => [], cam: [[0, 1.4, 3.5], [0, 2, 0]], eau: -1.4, lune: { x: 0.3, y: 0.36, r: 0.24 }, nuages: () => [nuees([[-6, -1.5, -9, 8, 2.6, 4], [6, -1.5, -9, 9, 2.8, 4], [0, -1.6, -13, 12, 2.4, 4]], "proche")] } }),
 });
 /** Rend une nuit calque par calque. Renvoie les toiles, de la plus lointaine à la plus proche. */
 export async function launcherNuit(id, renderer, W, H, plus = {}) {
-  LUEURS.length = 0; const o = { ...NUITS[id](), ...plus }, lin = new Float32Array(256).map((_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }), enc = c => Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.min(1, c) ** (1 / 2.4) - 0.055));
+  LUEURS.length = 0; JOUR = !!plus.jour; const o = JOUR ? dejour(NUITS[id]()) : { ...NUITS[id](), ...plus }, lin = new Float32Array(256).map((_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }), enc = c => Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.min(1, c) ** (1 / 2.4) - 0.055));
   const { sc, cam, chars } = build({ sky: [[0, "#000"], [1, "#000"]], ground: 0, fog: [0x7c3a92, 9, 46], hemi: o.hemi || [0x8f7cff, 0xb03f86, 1.05], key: [0xffb8b0, 1.25, [2.6, 4.6, 4.6]], rim: [0xa98cff, 3.4, [-3.5, 4, -5]], cam: o.cam, fov: o.fov, chars: o.chars });
   cam.aspect = W / H; cam.filmOffset = o.decale || 0; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); sc.background = null;
   const contre = new THREE.DirectionalLight(0xffa0a8, 3); contre.position.set(5, 3, -4); sc.add(contre);
@@ -189,8 +250,8 @@ export async function launcherNuit(id, renderer, W, H, plus = {}) {
 const enB64 = async (cv, q) => { const b = await new Promise(r => cv.toBlob(r, "image/webp", q)); return new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(",")[1]); f.readAsDataURL(b); }); };
 /** Prépare un calque pour le voyage : taille utile, et transparence des halos arrondie (le webp la garde sans perte, elle pèse lourd). */
 const leger = (cv, w, pas) => toile(w, Math.round(w * cv.height / cv.width), (g, W, H) => { g.imageSmoothingQuality = "high"; g.drawImage(cv, 0, 0, W, H); const im = g.getImageData(0, 0, W, H), d = im.data; for (let i = 3; i < d.length; i += 4) if (d[i] < 244) d[i] = d[i] < pas ? 0 : Math.round(d[i] / pas) * pas; else d[i] = 255; g.putImageData(im, 0, 0); });
-export async function nuitImages(id, renderer, W, H, sortie) {
-  const v = await launcherNuit(id, renderer, W, H), out = {};
+export async function nuitImages(id, renderer, W, H, sortie, plus) {
+  const v = await launcherNuit(id, renderer, W, H, plus), out = {};
   if (sortie !== "vue") for (const k in v) out[k] = await enB64(k === "ciel" ? v[k] : leger(v[k], { decor: 1600, nuages: 1600, persos: 2240, avant: 1280 }[k], k === "persos" ? 8 : 6), k === "persos" ? 0.86 : k === "ciel" ? 0.88 : 0.8);
   const [w, h] = sortie === "calques" ? [1920, 1080] : [W, H]; out[sortie === "calques" ? "affiche" : "vue"] = await enB64(toile(w, h, g => { g.imageSmoothingQuality = "high"; for (const k in v) g.drawImage(v[k], 0, 0, w, h); }), 0.86);
   return out;

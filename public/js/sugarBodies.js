@@ -33,7 +33,7 @@ const pouch = (A, S, u, a, w, h, c, flap, btn, out = .014) => { A.patch(S, u, a,
 const DRESS = {
   s1_yumi: { morph: "ado", nails: "#ff5c98", make(A, M) {
     const { coat, skin, hair } = M, berry = "#d72772", peach = "#ffb3d6", tights = "#ffecf3";
-    legs(A, [[-.1, .002, tights], [1.08, .002], [1.3, .002], [1.3, .009, SNOW], [1.42, .008], [1.7, .006], [2.02, .008]]);
+    legs(A, [[-.1, .008, "#ec559d"], [.22, .008], [.22, .002, tights], [1.08, .002], [1.3, .002], [1.3, .009, SNOW], [1.42, .008], [1.7, .006], [2.02, .008]]);
     body(A, { pants: tights, top: coat, skin, waist: 1.07, neck: 1.478, loose: .009 });
     arms(A, [[-.2, .008, coat], [.0, .012], [.18, .021], [.36, .02], [.44, .009], [.47, .008, peach], [.53, .008], [.53, 0, skin], [1.4, 0], [2, 0]], { fold: .003 });
     both((s, i) => { A.band(A.arm[s], .5, berry, { w: .02, h: .004, out: .009 }); A.band(A.arm[s], 1.84, berry, { w: .024, h: .006 }); A.pearls(A.arm[s], 1.92, 12, .0068, CREAM); A.pearls(A.arm[s], 1.76, 12, .0068, CREAM);

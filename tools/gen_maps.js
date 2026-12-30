@@ -1411,7 +1411,7 @@ function train() {
   for (const z of [-0.72, 0.72]) m.deco({ look: "metalSheet", color: "8a8e94", min: [-m.half, 0.04, z - 0.05], max: [m.half, 0.16, z + 0.05] });
   // apparitions : tout le long du convoi (dans les voitures et sur les plateaux), au moins 7 m d'écart
   for (let x = -total / 2 + 1.5; x < total / 2 - 1.5; x += 2.5) for (const z of [0, -0.3, 0.3]) {
-    const p = [r2(x), FL, z]; if (m.blockedAt(p[0], p[1], p[2], 0.4)) continue;
+    const p = [r2(x), FL, z]; if (m.blockedAt(p[0], p[1], p[2], 0.4) || m.crates.some(c => Math.abs(c.x - p[0]) < 0.95 && Math.abs(c.z - p[2]) < 0.95)) continue;
     if (!m.boxes.some(b => p[0] > b.min[0] + 0.3 && p[0] < b.max[0] - 0.3 && p[2] > b.min[2] + 0.2 && p[2] < b.max[2] - 0.2 && Math.abs(b.max[1] - FL) < 0.06)) continue;
     if (m.spawns.some(s => Math.abs(s[0] - p[0]) < 7)) continue; m.spawns.push(p); break;
   }

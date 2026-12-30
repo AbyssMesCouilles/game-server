@@ -172,7 +172,8 @@ function prime(r, diff) {
   if (r.temps <= r.cible) { bonus.push(["Coup éclair", 0.25]); m += 0.25; }
   return { k, bonus, total: Math.round(r.valeur * k * m / 100) * 100 };
 }
-const argent = n => Math.round(n || 0).toLocaleString("fr-FR") + " €";
+const PRIX = new Map(); // toLocaleString est lent, et la mise en valeur du butin demande les mêmes sommes à chaque image
+const argent = n => { n = Math.round(n || 0); let t = PRIX.get(n); if (!t) { if (PRIX.size > 500) PRIX.clear(); PRIX.set(n, t = n.toLocaleString("fr-FR") + " €"); } return t; };
 
 /** Animations envoyées en un nombre. Les gestes viennent de heistPose.js ou, à défaut, des poses des passants. */
 const ANIMS = ["idle", "walk", "run", "aim", "discute", "telephone", "fume", "cafe", "montre", "lampe", "verifie", "assis", "clavier", "ecrans", "dort", "ennui", "etire", "inspecte", "balai", "sert",

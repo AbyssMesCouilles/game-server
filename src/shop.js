@@ -46,13 +46,28 @@ function seasonItems(now, day) {
   }
   return out;
 }
+// Emplacements du jour. Un objet garde sa place jusqu'à la date annoncée : on déroule donc les jours dans l'ordre,
+// et seuls les emplacements qui se libèrent tirent un nouvel objet (jamais un identifiant déjà en vitrine).
+const SLOTS_DAY0 = WEEK_ANCHOR - 30;
+let slotsDay = null, slotsNow = [];
+function slotsOf(day) {
+  if (slotsDay === day) return slotsNow;
+  let d = slotsDay != null && slotsDay < day ? slotsDay + 1 : Math.min(SLOTS_DAY0, day), cur = d === slotsDay + 1 && slotsDay != null ? slotsNow : [];
+  for (; d <= day; d++) {
+    const next = SLOTS.map(([, dur], i) => cur[i]?.block === Math.floor((d + i) / dur) ? cur[i] : null), used = new Set(next.filter(Boolean).map(s => s.it.id));
+    SLOTS.forEach(([type, dur], i) => {
+      if (next[i]) return;
+      const pool = ITEMS.filter(x => x.type === type && x.season == null && !used.has(x.id)); if (!pool.length) return;
+      const block = Math.floor((d + i) / dur), it = pool[hash(block, i * 97 + dur) % pool.length]; used.add(it.id);
+      next[i] = { block, it, end: (block + 1) * dur - i };
+    });
+    cur = next;
+  }
+  slotsDay = day; return slotsNow = cur;
+}
 function rotation(now = Date.now()) {
-  const { day } = parisDay(now), used = new Set(), out = seasonItems(now, day);
-  SLOTS.forEach(([type, dur], i) => {
-    const pool = ITEMS.filter(x => x.type === type && x.season == null && !used.has(x.id)); if (!pool.length) return;
-    const block = Math.floor((day + i) / dur), it = pool[hash(block, i * 97 + dur) % pool.length]; used.add(it.id);
-    out.push({ ...it, ends: midnight((block + 1) * dur - i) });
-  });
+  const { day } = parisDay(now), out = seasonItems(now, day);
+  for (const s of slotsOf(day)) if (s) out.push({ ...s.it, ends: midnight(s.end) });
   // spéciales de la semaine : chères, elles restent 7 jours (semaines comptées à partir du 17 décembre 2026)
   const W0 = WEEK_ANCHOR, wk = Math.floor((day - W0) / 7), wEnds = midnight(W0 + (wk + 1) * 7);
   for (let k = 0; k < Math.min(3, WEEKLY.length); k++) {

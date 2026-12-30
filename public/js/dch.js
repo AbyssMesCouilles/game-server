@@ -10,6 +10,7 @@ import aim from "../../shared/aim.js";
 import { HordeClock, sampleZombie, recordZombie, readZombie } from "./hordeMotion.js";
 import S from "../../shared/stats.js";
 import { HordeBatch } from "./hordeBatch.js";
+import { HordeLot } from "./hordeLot.js";
 import { HordeImpulse } from "./hordeImpulse.js";
 import { gpu } from "./platform.js";
 import { ZombieModel, CrowModel, poseHuman, posePig, Gore, Corpse, ST, LB, ZONES, hash, prewarmKits } from "./zombies.js";
@@ -73,8 +74,9 @@ export class HordeView {
     this.preview = new ZombieModel("walker", 0);
     this.preview.root.position.y = -60;
     this.scene.add(this.preview.root);
-    this.batch = new HordeBatch(game, this.preview);
-    if(kits && this.batch.enabled) for(const kit of kits)this.batch.group(kit);
+    // toute la horde en deux dessins ; sinon (WebGPU, carte sans multi_draw) un maillage par zombie
+    this.lot = HordeLot.ok(game); this.batch = this.lot ? new HordeLot(game, [...new Set([...kits, this.preview.kit])], this.preview.kit) : new HordeBatch(game, this.preview);
+    if(!this.lot && this.city && this.batch.enabled) for(const kit of kits)this.batch.group(kit);
     // Un membre détaché partage le matériau du corps, mais utilise un
     // programme distinct, sans squelette. Le compiler avant le premier tir.
     const gib=Object.values(this.preview.kit.gibs)[0];
@@ -94,6 +96,7 @@ export class HordeView {
     this.dom.bench.addEventListener("click", this.onBench);
     this.bind();
     audio.zMusic?.start(); audio.stopAmbience?.(); audio.zAmbience?.start();
+    audio.zPrepare?.([...new Set(kits.map(k => k.type))], this.S.mut === "ultimate" || !!this.S.xt || this.S.mut === "invasion");
     if (window.__dbg) window.__dbg.zk = { ZombieModel, Corpse, poseHuman, posePig, view: this }; // outils de test (?debug)
   }
   /** Heure du serveur : les comptes à rebours restent justes même si l’horloge du PC est décalée. */
@@ -788,7 +791,7 @@ export class HordeView {
   turretShot(m) { const z = this.zs.get(m.z), at = z ? z.m.bonePos(z.m.kit.human ? (m.h ? "head" : "chest") : z.T.fly ? "c" : "body", new THREE.Vector3()) : null; this.g.deploys?.turretShot(m.i, at); }
 
   prepareRender() {
-    try { this.batch.update(this.zs, this.g.camera.position); }
+    try { this.batch.update(this.zs, this.g.camera.position, this.preview.root.parent ? [{ m: this.preview }] : this.corpses); }
     catch (e) { this.batch.enabled = false; this.batch.reset(); console.warn("Rendu individuel de secours", e); }
   }
 
@@ -814,7 +817,7 @@ export class HordeView {
     this.city?.dispose(); this.gore.clear(); this.arena.dispose(); this.clearObj(); clearTimeout(this.benchT); this.dom.bench.classList.remove("opening", "closing");
     for (const f of this.fxs) { f.o.removeFromParent(); f.o.traverse(o => o.geometry?.dispose()); f.mat.dispose(); } this.fxs.length = 0; this.dom.edge?.remove(); this.dom.sweep?.remove();
     for (const k of ["hud", "score", "boss", "prompt", "bench", "end", "roid"]) this.dom[k]?.classList.add("hidden");
-    this.dom.pops.innerHTML = ""; audio.zMusic?.stop(); audio.zAmbience?.stop();
+    this.dom.pops.innerHTML = ""; audio.zMusic?.stop(); audio.zAmbience?.stop(); audio.zForget?.();
   }
 }
 

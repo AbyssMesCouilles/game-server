@@ -3,7 +3,9 @@
 // cordes en trémolo, percussions métalliques de casse, cuivres du Démonteur) et ambiance (vent, cris lointains, corbeaux).
 import { audio } from "./audio.js";
 
-const A = audio, r = (a, b) => a + Math.random() * (b - a);
+// A : le moteur sonore, ou l'atelier hors ligne pendant qu'il fabrique un son d'avance (voir « Sons préparés »)
+let A = audio;
+const r = (a, b) => a + Math.random() * (b - a);
 const P = Object.getPrototypeOf(A);
 
 /** Distorsion douce (voix des gros zombies). */
@@ -52,7 +54,69 @@ const VOICE = { // grognements selon le type
 P.zsfx = function (name, opts = {}) {
   if (!this.ctx || this.ctx.state !== "running") return;
   const vol = opts.vol ?? 1; if (vol < 0.02) return;
-  const dest = this.out(vol, opts.pan || 0), rv = this.sfxReverb(), t0 = this.ctx.currentTime;
+  if (playReady(this, name, opts, vol)) return;
+  compose.call(this, name, opts, this.out(vol, opts.pan || 0), this.sfxReverb());
+};
+
+// ---------------- sons préparés ----------------
+// Un grognement demande une quinzaine de nœuds audio : plusieurs coups dans la même image coûtaient 1 à 4 ms.
+// Pendant le chargement, chaque son fréquent est donc fabriqué hors ligne en plusieurs variantes, avec la même recette.
+// En jeu, un seul tampon est lu. Tant qu'un son n'est pas prêt, il est fabriqué en direct, comme avant.
+const VARIETY = { groan: 5, zattack: 4, chomp: 4, rise: 4, flesh: 6, sever: 4, headPop: 4, gibBlast: 4, slice: 4, zdie: 5, burnScream: 2, crush: 3, bodyFall: 5, zapDie: 2, ting: 6, tshot: 6, heavyStep: 1,
+  bossStep: 5, bossFall: 2, roar: 2, stomp: 2, pigSnort: 2, pigCharge: 2, pigBite: 3, bow: 3, bowDraw: 2, eaten: 2, barBreak: 3, punchWhiff: 3, sweep: 2, megaPunch: 3, shriek: 2, demonRocket: 2, demonBoom: 2 };
+const VARIETY_EXTRA = { bark: 5, zscream: 2, spit: 3, splat: 3, fuse: 2, zboom: 3, dig: 3, emerge: 3, grab: 2, throw: 2, land: 2, brood: 2, crowCaw: 4, giantStep: 4 };
+const ready = new Map(); let batch = 0;
+const voiceOf = (name, type) => name !== "groan" && name !== "zattack" ? "" : name === "groan" && type === "pig" ? "pig" : VOICE[type] ? type : "walker";
+const keyOf = (name, opts) => (name === "megaHit" ? "megaPunch" : name) + voiceOf(name, opts.type) + (name === "sweep" ? Math.min(6, opts.n || 1) : name === "crowCaw" ? opts.n || 2 : "");
+
+function playReady(au, name, opts, vol) {
+  const e = ready.get(keyOf(name, opts)); if (!e?.list.length) return false;
+  const n = e.list.length; let i = Math.floor(Math.random() * n); if (i === e.last && n > 1) i = (i + 1) % n; // jamais deux fois le même de suite
+  e.last = i; const buf = e.list[i], ctx = au.ctx, s = ctx.createBufferSource(); s.buffer = buf;
+  const dest = au.out(vol, opts.pan || 0);
+  if (buf.numberOfChannels === 1) s.connect(dest);
+  else { const sp = ctx.createChannelSplitter(2); s.connect(sp); sp.connect(dest, 0); sp.connect(au.sfxReverb(), 1); } // seconde piste : ce qui part vers l'écho
+  s.start(); au.keep(s, ctx.currentTime + buf.duration); return true;
+}
+/** Fabrique une variante hors ligne : première piste le son, seconde piste son envoi vers l'écho (seulement s'il en a un).
+ *  La fin est coupée sous le plus petit pas d'un son 16 bits : inaudible. */
+async function bake(name, opts) {
+  const rate = audio.ctx.sampleRate, ctx = new OfflineAudioContext(2, Math.ceil(rate * 3.4), rate), merge = ctx.createChannelMerger(2), dry = ctx.createGain(), wet = ctx.createGain();
+  dry.connect(merge, 0, 0); wet.connect(merge, 0, 1); merge.connect(ctx.destination);
+  const shop = Object.create(audio, { ctx: { value: ctx }, keep: { value: () => {} }, out: { value: () => dry }, sfxReverb: { value: () => wet } });
+  A = shop; try { compose.call(shop, name, opts, dry, wet); } finally { A = audio; }
+  const full = await ctx.startRendering(), tail = d => { let i = d.length; while (i > 0 && Math.abs(d[i - 1]) < 3e-5) i--; return i; };
+  const d = full.getChannelData(0), w = full.getChannelData(1), nw = tail(w), n = Math.max(tail(d), nw, 1);
+  const buf = new AudioBuffer({ numberOfChannels: nw ? 2 : 1, length: n, sampleRate: rate });
+  buf.copyToChannel(d.subarray(0, n), 0); if (nw) buf.copyToChannel(w.subarray(0, n), 1);
+  return buf;
+}
+/** Prépare les sons du mode, un par un, pendant le chargement. voices : types de zombies de la partie. */
+P.zPrepare = async function (voices, extra) {
+  if (!this.ctx || !this.noiseBuf || typeof OfflineAudioContext === "undefined") return;
+  this.sfxReverb(); // l'écho se calcule ici, pas au premier coup
+  const id = ++batch, jobs = [], add = (name, n, opts = {}) => jobs.push({ name, n, opts });
+  for (const [name, n] of Object.entries(extra ? { ...VARIETY, ...VARIETY_EXTRA } : VARIETY)) {
+    if (name === "groan" || name === "zattack") for (const type of new Set(voices.map(v => voiceOf(name, v)))) add(name, type === "walker" ? n + 4 : ["boss", "giant", "mother"].includes(type) ? 3 : n, { type });
+    else if (name === "sweep") for (let k = 1; k < 7; k++) add(name, n, { n: k });
+    else if (name === "crowCaw") for (const k of [2, 4]) add(name, n, { n: k });
+    else add(name, n);
+  }
+  try {
+    for (let v = 0; v < 12; v++) for (const j of jobs) { // une variante de chaque pendant le chargement ; les autres au compte-gouttes, la partie a commencé
+      if (v >= j.n) continue;
+      if (v) { await new Promise(done => setTimeout(done, 30)); if (id !== batch) return; }
+      const buf = await bake(j.name, j.opts); if (id !== batch) return;
+      const k = keyOf(j.name, j.opts); if (!ready.has(k)) ready.set(k, { list: [], last: -1 });
+      ready.get(k).list.push(buf);
+    }
+  } catch (e) { console.warn("Sons préparés indisponibles", e); }
+};
+P.zForget = function () { batch++; ready.clear(); };
+
+/** Recettes : dest reçoit le son, rv l'envoi vers l'écho. */
+function compose(name, opts, dest, rv) {
+  const t0 = this.ctx.currentTime;
   switch (name) {
     case "groan": { if (opts.type === "pig") { this.noise({ dur: 0.35, vol: 0.25, type: "bandpass", f0: 420, f1: 300, q: 3, dest }); growl(dest, { f0: 140, f1: 110, len: 0.3, vowel: "u", vol: 0.3, rough: 1 }); break; } const v = (VOICE[opts.type] || VOICE.walker)(); growl(dest, { ...v, vol: (v.vol || 0.45) * 0.8 }); break; }
     case "zattack": { const v = (VOICE[opts.type] || VOICE.walker)(); growl(dest, { ...v, f0: v.f0 * 1.5, f1: v.f0, len: 0.45, vol: 0.6 }); this.noise({ dur: 0.18, vol: 0.18, type: "bandpass", f0: 1400, f1: 500, q: 1, dest, delay: 0.25 }); break; } // feulement + griffes qui fendent l'air

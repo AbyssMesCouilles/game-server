@@ -33,6 +33,7 @@ module.exports=function rematch(room,options){
       if(!game)throw Error("Salle indisponible");
       game.owner=room.owner;
       for(const acc of room.accs.values())game.allow(acc.id);
+      room.suite=next.roomId;
       room.broadcast("encore",{id:next.roomId});
     }catch(err){
       starting=false;votes.clear();

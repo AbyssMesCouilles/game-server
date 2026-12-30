@@ -185,6 +185,8 @@ export async function loadMapData(id = "conteneur", variant = null) {
 let built = null, liteWorld = false, skySize = 256, bareWorld = false, plainOn = false;
 /** Réglages du décor, appliqués en direct à la carte affichée : décor hors carte, ciel, effets d'ambiance, couleurs unies. */
 export function setLiteWorld(on, size = 256, bare = false, plain = false) { liteWorld = !!on; skySize = size; bareWorld = bare; plainOn = plain; if (built) styleWorld(built); }
+/** Carte graphique réinitialisée (veille, pilote) : le ciel et les reflets n'existaient que dans sa mémoire, on les redessine. */
+export function rebakeWorld() { if (!built) return; built.setSky(0); styleWorld(built); built.sun.shadow.staticDirty = true; }
 function styleWorld(w) { w.setLite(liteWorld); w.setSky(skySize); w.setBare(bareWorld); w.setPlain(plainOn); }
 const reusable = M => built && built.id === M.id;
 /** Modèles détaillés (effets avancés) : feuilles, jantes, vitres réfléchissantes, appliqués à la carte suivante et en direct. */

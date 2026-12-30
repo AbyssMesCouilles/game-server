@@ -7,12 +7,14 @@ const hasard = (a, b) => Math.round(a + Math.random() * (b - a));
 
 /** Habitants : n'existent que ceux qu'un joueur voit ou va voir dans la demi-seconde (vitres et portes traversées), puis les plus proches.
  *  Chaque case de 4 m retient une fois pour toutes, pour toutes les salles, qui s'y voit : plus aucun calcul ensuite.
+ *  Une case neuve se calcule d'avance et par morceaux (TRANCHE habitants par tour de serveur), sur le chemin du joueur :
+ *  le serveur tourne chez l'un des joueurs, jamais de blocage.
  *  Quatre arrivées au plus par quart de seconde : jamais de foule qui surgit d'un coup, ni d'image longue. */
-const CASE = 4, VUE = 60, PRES = 34, COINS = [[0.1, 0.1], [0.9, 0.9], [0.1, 0.9], [0.9, 0.1]], vues = new WeakMap();
+const CASE = 4, VUE = 46, PRES = 24, TRANCHE = 24, COINS = [[0.1, 0.1], [0.9, 0.9], [0.1, 0.9], [0.9, 0.1]], vues = new WeakMap();
 class Habitants {
-  constructor(room, defs, max = 40) {
+  constructor(room, defs, max = 20) {
     this.room = room; this.max = max; this.next = 0; this.debut = true; this.l = defs.map((def, i) => ({ def, i, id: null, retour: 0, d: 1e9 }));
-    this.avant = new Map(); this.cases = vues.get(defs) || new Map(); vues.set(defs, this.cases);
+    this.avant = new Map(); this.defs = defs; this.file = []; this.sues = new Map(); this.cases = vues.get(defs) || new Map(); vues.set(defs, this.cases);
   }
   /** Rien d'opaque entre l'œil (x, y, z) et le visage de l'habitant. */
   voit(x, y, z, at) {
@@ -28,28 +30,43 @@ class Habitants {
     }
     return true;
   }
-  /** Numéros des habitants visibles depuis la case de ce point. */
-  vue(x, y, z) {
-    const a = Math.floor(x / CASE), c = Math.floor(z / CASE), k = a + "," + Math.floor(y / 1.5) + "," + c; let s = this.cases.get(k); if (s) return s;
-    s = new Set(); for (const h of this.l) { const at = h.def.at; if (Math.hypot(at[0] - (a + 0.5) * CASE, at[1] - (c + 0.5) * CASE) < VUE && COINS.some(p => this.voit((a + p[0]) * CASE, y, (c + p[1]) * CASE, at))) s.add(h.i); }
-    this.cases.set(k, s); return s;
+  /** Case de ce point (vide tant qu'elle n'est pas calculée). */
+  case(x, y, z) {
+    const a = Math.floor(x / CASE), c = Math.floor(z / CASE), k = a + "," + Math.floor(y / 1.5) + "," + c; let v = this.cases.get(k);
+    if (!v) this.cases.set(k, v = { s: new Set(), i: 0, a, y, c }); return v;
+  }
+  /** Avance la file, dans l'ordre des demandes. */
+  calcule(reste) {
+    const D = this.defs;
+    for (let v; reste > 0 && (v = this.file[0]); this.file.shift()) for (; v.i < D.length; v.i++) {
+      if (reste <= 0) return; const at = D[v.i].at; if (Math.hypot(at[0] - (v.a + 0.5) * CASE, at[1] - (v.c + 0.5) * CASE) >= VUE) continue;
+      reste--; if (COINS.some(p => this.voit((v.a + p[0]) * CASE, v.y, (v.c + p[1]) * CASE, at))) v.s.add(v.i);
+    }
   }
   step(now) {
-    if (now < this.next) return; this.next = now + 250; const R = this.room, J = [], vus = new Set();
+    if (this.file.length) this.calcule(TRANCHE);
+    if (now < this.next) return; this.next = now + 250; const R = this.room, J = [], vus = new Set(), ici = [], loin = [];
     R.state.players.forEach((p, sid) => {
       if (p.spec) return; J.push(p); const o = this.avant.get(sid), y = p.y + 1.62; let dx = o ? (p.x - o[0]) * 2.4 : 0, dz = o ? (p.z - o[1]) * 2.4 : 0; const L = Math.hypot(dx, dz); if (L > 7) { dx *= 7 / L; dz *= 7 / L; }
-      this.avant.set(sid, [p.x, p.z]); for (const i of this.vue(p.x, y, p.z)) vus.add(i); for (const i of this.vue(p.x + dx, y, p.z + dz)) vus.add(i);
+      this.avant.set(sid, [p.x, p.z]); const la = [this.case(p.x, y, p.z), this.case(p.x + dx, y, p.z + dz)]; ici.push([sid, la]); loin.push([p.x + dx * 1.7, y, p.z + dz * 1.7], [p.x + dx * 2.4, y, p.z + dz * 2.4]);
     });
+    const finie = v => v.i >= this.defs.length; this.file = [...new Set([...this.file, ...ici.flatMap(q => q[1]), ...loin.map(q => this.case(...q))])].filter(v => !finie(v)).slice(-200); // dans l'ordre du chemin
+    if (this.debut && J.length) this.calcule(Infinity);
+    for (const [sid, la] of ici) {
+      if (la.every(finie)) this.sues.set(sid, la); // une case pas finie : les dernières finies de ce joueur complètent
+      for (const v of la) for (const i of v.s) vus.add(i); for (const v of this.sues.get(sid) || []) for (const i of v.s) vus.add(i);
+    }
     for (const h of this.l) {
       h.d = 1e9; for (const p of J) h.d = Math.min(h.d, Math.hypot(p.x - h.def.at[0], p.z - h.def.at[1]) + Math.abs(p.y - h.def.at[2]) * 2.5);
       h.k = (vus.has(h.i) ? h.d / VUE * 0.45 : h.d / PRES) * (h.id ? 0.78 : 1);
     }
-    this.l.sort((a, b) => a.k - b.k); let n = 0, neufs = this.debut && J.length ? 99 : 4; if (J.length) this.debut = false; const max = this.max + 8 * Math.max(0, J.length - 1);
+    this.l.sort((a, b) => a.k - b.k); let n = 0, neufs = this.debut && J.length ? 99 : 4; if (J.length) this.debut = false; const max = this.max + 3 * Math.max(0, J.length - 1);
     for (const h of this.l) {
       const o = h.id && R.npcs.get(h.id); if (h.id && (!o || o.s.dead)) { h.id = null; h.retour = now + 40000; continue; }
       const veut = h.k < (h.id ? 0.92 : 1) && n < max; if (veut) n++;
-      if (veut && !h.id && now >= h.retour && neufs-- > 0) { R.spawnActor(h.def); h.id = "a" + R.npcSeq; }
-      else if (!veut && h.id && now >= o.panic) { R.npcs.delete(h.id); R.state.npcs.delete(h.id); h.id = null; }
+      if (veut && !h.id && now >= h.retour && neufs-- > 0) { R.spawnActor(h.def); h.id = "a" + R.npcSeq; const n = R.npcs.get(h.id); if (n) n.habitant = true; }
+      else if (!veut && h.id && now >= o.panic && !o.holder && !o.trail) { // jamais un otage dans les bras d’un joueur, ni sur le chemin du retour
+        R.npcs.delete(h.id); R.state.npcs.delete(h.id); h.id = null; }
     }
   }
   /** Le vendeur d'un commerce prend peur (braquage). */

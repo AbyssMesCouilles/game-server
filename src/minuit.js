@@ -18,7 +18,21 @@ class Casse {
   }
   add(id,skin,tool){
     const p={id,skin,tool,contributed:false,alarms:0};
-    this.players.set(id,p);this.spawn(p);return p;
+    this.players.set(id,p);this.spawn(p);
+    // Entré en cours de boucle : son futur écho aura attendu au départ jusque-là.
+    for(let i=3;i<=this.tick;i+=3)sample(p);
+    return p;
+  }
+  /** Le même joueur, revenu par une autre connexion : place, écho et diamant restent les siens. */
+  rename(old,id){
+    const p=this.players.get(old);if(!p)return;
+    this.players.delete(old);p.id=id;this.players.set(id,p);
+    if(this.carrier===old)this.carrier=id;
+    for(const e of this.echoes.values())if(e.owner===old)e.owner=id;
+  }
+  /** Personne n'était connecté : la pendule attendait, un court décompte rend la main. */
+  resume(){
+    if(this.phase==="play"){this.phase="count";this.delay=1.5}
   }
   remove(id){
     this.players.delete(id);this.drop(id);

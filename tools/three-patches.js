@@ -194,6 +194,9 @@ function patch(src) {
     rep(tmp + ".set( elements );\n\n\t\t" + upload + "\n\n\t\tcopyArray( cache, elements );",
         "for (let i=0; i<" + dim*dim + "; i++) " + tmp + "[i] = cache[i] = elements[i];\n\t\t" + upload);
   }
+  // Horde (public/js/hordeLot.js) : n'envoyer que les lignes occupées de la table des os.
+  rep("state.texSubImage2D( _gl.TEXTURE_2D, 0, 0, 0, image.width, image.height, glFormat, glType, image.data );",
+    "state.texSubImage2D( _gl.TEXTURE_2D, 0, 0, 0, image.width, texture.usedRows || image.height, glFormat, glType, image.data );");
   // Matrices de peau : écrire directement dans la texture des os. Les
   // matrices non affines conservent le produit 4x4 d'origine.
   const boneProduct = "_offsetMatrix.multiplyMatrices( matrix, boneInverses[ i ] );\n\t\t\t_offsetMatrix.toArray( boneMatrices, i * 16 );";
@@ -251,6 +254,15 @@ function patch(src) {
       program.lightFrame = -1;
       markUniformsLightsNeedsUpdate(m_uniforms, refreshLights);
     }`);
+  // 14) Parcours de la scène : un personnage compte une soixantaine d'os, visités un par un (scène, puis ombres) pour ne
+  //     rien y trouver. Une branche sans rien à dessiner est notée et sautée ; tout ajout d'objet efface la note de ses parents.
+  const dessin = "for ( let p = this; p !== null && p.hasDraw === false; p = p.parent ) p.hasDraw = undefined;";
+  rep("\t\tthis.frustumCulled = true;\n\t\tthis.renderOrder = 0;", "\t\tthis.frustumCulled = true;\n\t\tthis.renderOrder = 0;\n\t\tthis.hasDraw = undefined;");
+  rep("\t\t\tobject.parent = this;\n\t\t\tthis.children.push( object );", "\t\t\tobject.parent = this; " + dessin + "\n\t\t\tthis.children.push( object );");
+  rep("\n\t\tobject.parent = this;\n\t\tthis.children.push( object );", "\n\t\tobject.parent = this; " + dessin + "\n\t\tthis.children.push( object );");
+  rep("\t\tfunction projectObject( object, camera, groupOrder, sortObjects ) {", "\t\tfunction drawable( o ) { let d = !! ( o.isMesh || o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD ); for ( const c of o.children ) if ( drawable( c ) ) d = true; return o.hasDraw = d; }\n\t\tfunction projectObject( object, camera, groupOrder, sortObjects ) {");
+  rep("\t\t\t\tprojectObject( children[ i ], camera, groupOrder, sortObjects );", "\t\t\t\tconst c = children[ i ]; if ( c.hasDraw === true || ( c.hasDraw === undefined && drawable( c ) ) ) projectObject( c, camera, groupOrder, sortObjects );");
+  rep("\t\t\trenderObject( children[ i ], camera, shadowCamera, light, type );", "\t\t\tif ( children[ i ].hasDraw !== false ) renderObject( children[ i ], camera, shadowCamera, light, type );");
   return src;
 }
 

@@ -776,7 +776,7 @@ class AudioEngine {
     const ctx = this.ctx, mtof = m => 440 * Math.pow(2, (m - 69) / 12);
     const bus = ctx.createGain(), comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.18;
     bus.connect(comp).connect(dest);
-    const rvSend = ctx.createGain(); rvSend.gain.value = 0.22; rvSend.connect(this.sfxReverb());
+    const rvSend = ctx.createGain(), wet = dest.wet = ctx.createGain(); rvSend.gain.value = 0.22; wet.gain.value = dest.wetK ?? 1; rvSend.connect(wet).connect(this.sfxReverb()); // l'écho baisse avec la distance, comme le morceau
     const dly = ctx.createDelay(1); const fb = ctx.createGain(); fb.gain.value = 0.32; const dlyOut = ctx.createGain(); dlyOut.gain.value = 0.25;
     dly.connect(fb).connect(dly); dly.connect(dlyOut).connect(bus);
     const T = d => ctx.currentTime + 0.05 + d, nodes = [];
@@ -817,7 +817,7 @@ class AudioEngine {
     };
     dly.delayTime.value = 0.3;
     // couper aussi dest : les voix et les scratchs déjà programmés y sont branchés directement
-    return { K, bus, stop: () => { try { bus.gain.setTargetAtTime(0, ctx.currentTime, 0.12); dest.gain.setTargetAtTime(0, ctx.currentTime, 0.08); setTimeout(() => { try { dest.disconnect(); } catch {} }, 700); setTimeout(() => nodes.forEach(n => { try { n.stop(); } catch {} }), 600); } catch {} } };
+    return { K, bus, stop: () => { try { wet.gain.setTargetAtTime(0, ctx.currentTime, 0.12); bus.gain.setTargetAtTime(0, ctx.currentTime, 0.12); dest.gain.setTargetAtTime(0, ctx.currentTime, 0.08); setTimeout(() => { try { dest.disconnect(); } catch {} }, 700); setTimeout(() => nodes.forEach(n => { try { n.stop(); } catch {} }), 600); } catch {} } };
   }
   /** Voix synthétique (formants) : rire, « youhou »… f0 = hauteur, formants = timbre de la voyelle. */
   voice(d, f0, f1, len, vowel = "a", v = 1, dest) {
@@ -843,20 +843,25 @@ class AudioEngine {
     })
       .catch(() => { delete this.fileLoads[style]; return null; });
   }
+  dancing = 0; // emotes sonores en cours : la musique du salon ne revient qu'après la dernière
+  /** Renvoie de quoi l'arrêter. opts.place { k, pan, rel } : danse accrochée à un joueur, suivie ensuite avec .place(). */
   dance(style, opts = {}) {
     if (!this.ctx || this.ctx.state !== "running") return () => {};
     // la musique du menu se coupe pendant une emote sonore, puis revient
-    const mb = this.musicBus.gain; mb.cancelScheduledValues(this.ctx.currentTime); mb.setTargetAtTime(0, this.ctx.currentTime, 0.15);
-    const restore = () => { if (this.musicOn && settings.lobbyMusic !== false) { mb.cancelScheduledValues(this.ctx.currentTime); mb.setTargetAtTime(1, this.ctx.currentTime + 0.3, 0.6); } };
+    this.dancing++; const mb = this.musicBus.gain; mb.cancelScheduledValues(this.ctx.currentTime); mb.setTargetAtTime(0, this.ctx.currentTime, 0.15);
+    const restore = () => { if (--this.dancing <= 0 && this.musicOn && settings.lobbyMusic !== false) { mb.cancelScheduledValues(this.ctx.currentTime); mb.setTargetAtTime(1, this.ctx.currentTime + 0.3, 0.6); } };
+    const at = opts.place && this.placer(this.sfx, opts.place), dest = at ? at.input : this.out(opts.vol ?? 0.9, opts.pan || 0); opts = { ...opts, dest };
+    dest.wetK = Math.min(1, (opts.place?.k ?? opts.vol ?? 0.9) / 0.9);
     const st = FILE_EMOTES[style] ? this.danceFile(style, opts) : this.danceInner(style, opts);
     let done = false; const end = () => { if (done) return; done = true; clearTimeout(timer); st(); restore(); };
     const file = FILE_EMOTES[style];
     const timer = setTimeout(end, ((file?.loop ? 600 : file?.dur || opts.dur || (ATELIER_EMOTES.find(e => e.id === style) || SPECTACLE_EMOTES.find(e => e.id === style))?.dur || 9) + (file?.sync && opts.overlay ? 4 : 0)) * 1000);
+    end.place = p => { if (done || !at) return; at.set(p); dest.wet?.gain.setTargetAtTime(Math.min(1, p.k / 0.9), this.ctx.currentTime, 0.05); };
     return end;
   }
   /** Emotes avec un vrai fichier audio (boucle possible). */
   danceFile(style, opts = {}) {
-    const F = FILE_EMOTES[style], dest = this.out(opts.vol ?? 0.9, opts.pan || 0);
+    const F = FILE_EMOTES[style], dest = opts.dest;
     let src = null, stopped = false;
     const pose = F.sync && opts.overlay;
     // Jouer l'intro entière en local. Pour un autre joueur, rejoindre la danse en cours.
@@ -888,7 +893,7 @@ class AudioEngine {
     return () => { stopped = true; const t = this.ctx.currentTime; dest.gain.setTargetAtTime(0, t, 0.08); setTimeout(() => { try { src?.stop(); } catch {} dest.disconnect(); }, 400); };
   }
   danceInner(style, opts = {}) {
-    const dest = this.out(opts.vol ?? 0.9, opts.pan || 0), { K, stop } = this.musicKit(dest), LEN = 7.9;
+    const { dest } = opts, { K, stop } = this.musicKit(dest), LEN = 7.9;
     if (spectacleMusic[style]) { spectacleMusic[style](K, opts.overlay?.t); return stop; } // Ciel de sucre, troisième vague
     if (atelierMusic[style]) { atelierMusic[style](K); return stop; } // Ciel de sucre, deuxième vague
     if (style === "victory") { // « Youhouuu ! » + petite fanfare
@@ -1124,7 +1129,7 @@ class AudioEngine {
   setLobbyMusic(on) {
     if (!this.ctx) return;
     this.musicBus.gain.cancelScheduledValues(this.ctx.currentTime);
-    this.musicBus.gain.setTargetAtTime(on && this.musicOn ? 1 : 0, this.ctx.currentTime, .07);
+    this.musicBus.gain.setTargetAtTime(on && this.musicOn && !this.dancing ? 1 : 0, this.ctx.currentTime, .07);
     if (on) this.playLobbyTrack();
     else { this.lobbyEl?.pause(); this.stopProcedural(); }
   }

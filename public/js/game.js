@@ -13,7 +13,7 @@ import { syncBatches } from "./spriteBatch.js";
 import { CrowdParts } from "./crowd.js";
 import { warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
-import { buildAmbient, makeFire } from "./ambient.js";
+import { buildAmbient, makeFire, prepareTenus, rangeTenus } from "./ambient.js";
 import { vueDirecte } from "./vueDirecte.js";
 import { addMotion, resetMotion, sampleMotion } from "./motion.js";
 import { getWorld } from "./world.js";
@@ -91,6 +91,8 @@ const hitFrames = { opacity: [1, 0], transform: ["scale(1.3)", "scale(1)"] };
 /** Classe de l'invite : écrite seulement si elle change (réécrite à chaque image, elle réveille le style de la page). */
 const promptClass = (p, c) => { if (p.className !== c) p.className = c; };
 
+/** Place demandée autour du joueur par les emotes à grand décor : gauche et droite, puis derrière et devant (en mètres). */
+const EMOTE_ROOM = { gambling: [-1.05, 1.15, -0.4, 1.45], mosh: [-1.35, 1.35, -0.85, 0.85] };
 export class PlaygroundGame {
   constructor({ renderer, camera, room, mySessionId }) {
     this.renderer = renderer; this.camera = camera; this.room = room; this.sid = mySessionId;
@@ -322,7 +324,7 @@ export class PlaygroundGame {
       this.paintRematch();
     });
     room.onMessage("encore",m=>{
-      if(!this.voted && !this.room.state.players.get(this.sid)?.spec)return;
+      if(!this.voted && !m.retour && !this.room.state.players.get(this.sid)?.spec)return;
       clearTimeout(this.endT);clearInterval(this.horde?.endTimer);
       this.onEncore?.(m.id);
     });
@@ -402,6 +404,7 @@ export class PlaygroundGame {
     this.street = new Street(this);
     // personnages des habitants : fabriqués pendant le chargement (une tenue neuve coûte jusqu'à 70 ms), puis réutilisés sans rien recréer
     this.npcPool = new Map(); for (const s of new Set((this.world.map.habitants || []).map(h => h.skin))) this.rangeNpc(new Character(s), s);
+    prepareTenus(this.scene, [...new Set((this.world.map.habitants || []).map(h => h.prop))]);
     room.state.npcs.onAdd((n, id) => {
       const o = { state: n, skin: n.skin, char: this.npcPool.get(n.skin)?.pop() || new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry }; o.char.root.updateMatrixWorld = skipHidden; o.char.cacheRig();
       o.char.root.position.copy(o.target); o.char.root.rotation.y = n.ry; this.scene.add(o.char.root);
@@ -464,7 +467,7 @@ export class PlaygroundGame {
         });
         return;
       }
-      const r = { state: p, char: new Character(p.skin), target: new THREE.Vector3(p.x, p.y, p.z), ry: p.ry, emoteSeq: p.emoteSeq, punchSeq: p.punchSeq,
+      const r = { state: p, char: new Character(p.skin), target: new THREE.Vector3(p.x, p.y, p.z), ry: p.ry, emoteSeq: p.anim === "emote" ? -1 : p.emoteSeq, punchSeq: p.punchSeq,
         stepDist: 0, last: new THREE.Vector3(p.x, p.y, p.z), prevAnim: p.anim };
       r.char.root.position.copy(r.target); r.char.root.updateMatrixWorld = skipHidden; r.char.cacheRig(); this.scene.add(r.char.root); r.char.setVest(p.ar > 0, p.ar > 0); r.char.setBag(p.bag); r.jetSeq = p.jet;
       r.tag = this.tagLayer.add(); r.tagSpot = false;
@@ -492,7 +495,7 @@ export class PlaygroundGame {
         if (p.jet !== r.jetSeq) { if (r.jetSeq != null) { r.jetT = JET.show; r.char.showJetpack(JET.show); audio.play("jetpack", this.spatial(r.char.root.position)); } r.jetSeq = p.jet; }
         if (p.emoteSeq !== r.emoteSeq) {
           r.emoteSeq = p.emoteSeq;
-          if (p.emote) { r.char.playEmote(p.emote); r.danceStop?.(); r.danceStop = EMOTES.find(e => e.id === p.emote)?.music ? audio.dance(p.emote, { ...this.spatial(r.char.root.position), overlay: r.char.overlay, remote: true, vol: this.spatial(r.char.root.position).vol * 0.8 }) : null; }
+          if (p.emote) { r.char.playEmote(p.emote); r.danceStop?.(); r.danceStop = EMOTES.find(e => e.id === p.emote)?.music ? audio.dance(p.emote, { place: this.dancePlace(r), overlay: r.char.overlay, remote: true }) : null; }
         }
         if (p.anim !== "emote") {
           if (r.prevAnim === "emote" && r.char.emoting) r.char.cancelEmote(); // coupée chez lui (tir, soin…) : sans ça, danse, moto et musique continuaient chez les autres
@@ -786,6 +789,7 @@ export class PlaygroundGame {
     if (settings.hrtf) { const v = SP_D.copy(at).sub(this.camera.position).applyQuaternion(SP_Q.copy(this.camera.quaternion).invert()); out.rel = [v.x, v.y, v.z]; } // repère de l'écoute (casque)
     return out;
   }
+  dancePlace(r) { const s = this.spatial(r.char.root.position); return { k: s.vol * 0.8, pan: s.pan, rel: s.rel }; }
   /** Son long accroché à un point du monde (vecteur vivant, ou fonction qui le donne) : direction et volume suivent l'objet et la tête à chaque image.
    *  o.ref : distance (m) où il a perdu la moitié de son volume ; o.len : durée (s) pendant laquelle le suivre. */
   soundAt(name, at, o = {}) {
@@ -1004,8 +1008,24 @@ export class PlaygroundGame {
     this.wheelSlots.forEach((el, i) => el.classList.toggle("sel", i === this.wheel.sel));
     this.dom.wheelCenter.textContent = this.wheel.sel >= 0 ? this.wheelList[this.wheel.sel].label.toUpperCase() : "EMOTES";
   }
+  /** Emotes à grand décor : trouve une direction où le décor tient, d'abord face à la caméra, puis en biais, puis en reculant un peu. Renvoie faux si rien n'est libre. */
+  turnToRoom(x0, x1, z0, z1) {
+    const { x, y, z } = this.pos, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), near = this.colliders(x, z, 4).filter(c => c && !c.disabled && c.max.y > y + 0.35 && c.min.y < y + 1.95);
+    for (const back of [0, 0.5, 0.9, 1.3]) for (const k of [0, 1, -1]) {
+      const ox = x - sy * back, oz = z - cy * back, a = this.yaw + k * Math.PI / 4, s = Math.sin(a), c = Math.cos(a); let free = true;
+      for (let i = 0; i <= 8 && free; i++) for (let j = 0; j <= 6 && free; j++) {
+        const u = x0 + (x1 - x0) * i / 8, v = z0 + (z1 - z0) * j / 6, px = ox + u * c + v * s, pz = oz - u * s + v * c;
+        free = !near.some(b => px > b.min.x && px < b.max.x && pz > b.min.z && pz < b.max.z);
+      }
+      if (free) free = [[0, 0], [0, z1 * 0.7], [x0 * 0.6, 0], [x1 * 0.6, 0]].every(([u, v]) => Math.abs(this.groundAt({ x: ox + u * c + v * s, y, z: oz - u * s + v * c }).y - y) < 0.35);
+      if (!free) continue;
+      this.pos.x = ox; this.pos.z = oz; this.facing = this.me.root.rotation.y = a; return true;
+    }
+    return false;
+  }
   startEmote(id) {
     if (!this.onGround || this.climb || this.mantle) return;
+    if (EMOTE_ROOM[id] && !this.turnToRoom(...EMOTE_ROOM[id])) { audio.play("error"); this.notice("Pas assez de place ici : éloigne-toi des murs", "#ffd34a"); return; }
     this.crouching = false;
     this.me.playEmote(id); this.anim = "emote"; this.sendState(true); this.room.send("emote", id); audio.play("emote");
     this.danceStop?.(); this.danceStop = EMOTES.find(e => e.id === id)?.music ? audio.dance(id, { overlay: this.me.overlay }) : null;
@@ -1582,11 +1602,12 @@ export class PlaygroundGame {
     this.fx.update(dt);this.detail.tick(dt);
     // la musique de danse s'arrête dès que l'emote s'arrête
     if (this.danceStop && !this.me.emoting) { this.danceStop(); this.danceStop = null; }
-    for (const r of this.remotes.values()) if (r.danceStop && !r.char.emoting) { r.danceStop(); r.danceStop = null; }
+    for (const r of this.remotes.values()) if (r.danceStop) { if (!r.char.emoting) { r.danceStop(); r.danceStop = null; } else if ((this.frame & 3) === 0) r.danceStop.place?.(this.dancePlace(r)); } // les emotes en boucle durent : le volume suit la distance
     const tt = performance.now() / 1000;
     this.field.update(tt);
     this.updateCamera(dt);
     if (this.driving) this.forks?.camera(this.camera, this.yaw, this.pitch); // au volant : caméra derrière le chariot
+    this.vueFraiche();
     this.updateHud(dt);
     if (this.boostT > 0) this.boostT -= dt;
     this.particleTimer = (this.particleTimer || 0) - dt;
@@ -1929,7 +1950,7 @@ export class PlaygroundGame {
       const idle = !ragging && !far && !moved && !r.char.emoting && !r.state.hostage &&
         r.state.anim === "idle" && !r.state.dead && r.wasIdle;
       r.wasIdle = !moved && r.state.anim === "idle" && !r.char.emoting;
-      if (visible ? slow ? r.accDt + dt / 2 >= slow : far ? scheduled && r.accDt >= 1 / 72 : ragging || r.accDt + dt / 2 >= 1 / 300 : r.accDt >= 0.25) {
+      if (visible ? slow ? r.accDt + dt / 2 >= slow : far ? scheduled && r.accDt >= 1 / 72 : ragging || r.accDt + dt / 2 >= 1 / 240 : r.accDt >= 0.25) {
         if (this.room.state.mutator === "heads") r.char.bones?.Head?.scale.setScalar(1.75);
         r.char.hostage = !!r.state.hostage;
         r.char.update(r.accDt, r.accMove / Math.max(r.accDt, 1e-3)); r.accDt = 0; r.accMove = 0;
@@ -1972,6 +1993,17 @@ export class PlaygroundGame {
     const l = this.npcPool?.get(skin) || []; if (!this.npcPool || l.length >= 4) return char.dispose();
     char.cancelEmote(); char.setWeapon(""); char.setState("idle"); char.root.removeFromParent(); char.root.visible = true; l.push(char); this.npcPool.set(skin, l);
   }
+  /** Après la caméra : qui vient d'entrer dans le champ se voit dans CETTE image (le tri d'avant utilisait la caméra d'avant). */
+  vueFraiche() {
+    const s = this.sphere, cam = this.camera; if (!s || !this.remotes.size && !this.npcs.size) return; cam.updateMatrixWorld();
+    this.projM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.projM);
+    const entre = root => !root.visible && this.frustum.intersectsSphere((s.center.set(root.position.x, root.position.y + 1, root.position.z), s));
+    for (const r of this.remotes.values()) if (!r.isSpec && !r.state.loading && entre(r.char.root)) { r.char.root.visible = true; r.char.root.reusePose = false; }
+    for (const o of this.npcs.values()) if (o.hors && o.murs?.vu !== false && entre(o.char.root)) {
+      o.hors = false; o.char.root.visible = true; o.char.root.reusePose = false;
+      o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; o.prop?.update(0, o.act);
+    }
+  }
   updateNpcs(dt) {
     const vue = this.vue ??= vueDirecte(this.world.colliders), cam = this.camera.position, zone = this.world.sun?.castShadow ? this.world.sun.shadow.camera.right + 3 : 0, maintenant = performance.now(); vue.oeil(cam, dt);
     const sphere = this.sphere ??= new THREE.Sphere(new THREE.Vector3(), 1.4);
@@ -1989,7 +2021,9 @@ export class PlaygroundGame {
       const still = root.visible && !rag && !held && !o.speed && !o.act && o.lastYaw === root.rotation.y;
       o.lastYaw = root.rotation.y;
       root.reusePose = false;
-      let vis = rag || this.frustum.intersectsSphere(sphere);
+      let vis = rag || this.frustum.intersectsSphere(sphere); o.hors = !vis && !held;
+      // Ultra performance : les habitants sans arme ne se voient plus au-delà de 40 m (une quinzaine de pixels de haut)
+      if (this.slowAnims && !rag && !held && !o.state.w && d2 > (o.loin ? 1600 : 1849)) { o.loin = true; vis = o.hors = false; } else o.loin = false;
       // caché par un mur : ni dessiné ni animé (jamais à moins de 9 m, ni là où son ombre au soleil se verrait)
       // hors du champ, contrôle trois fois par seconde : la réponse est déjà prête quand on se tourne
       if (!rag && !held && d2 > 81 && (vis || maintenant > (o.horsT || 0)) && (Math.abs(root.position.x - this.pos.x) > zone || Math.abs(root.position.z - this.pos.z) > zone || !o.speed && (o.couvert ??= vue.couvert(root.position, this.world)))) {
@@ -2000,7 +2034,7 @@ export class PlaygroundGame {
       o.acc = (o.acc || 0) + dt;
       const every = rag ? 1 : d2 > 1600 ? 3 : d2 > 400 ? 2 : 1;
       if (o.act && !held && !o.char.overlay && !o.state.dead) o.char.playEmote(o.act, o.walkAct); // les actions durent : on relance l'animation
-      if (o.prop && vis) o.prop.update(dt, o.act);
+      if (o.prop) { if (vis) o.prop.update(dt, o.act); else o.prop.cache?.(); }
       if (vis && (rag || (this.slowAnims ? o.acc + dt / 2 >= every / 30 : o.acc >= 1 / (every === 1 ? 120 : 60) && (this.frame + (o.idx ??= Math.floor(Math.random() * 3))) % every === 0))) { o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; }
       else if (vis && still) root.reusePose = true;
       if (held && vis) this.street.grip(o);
@@ -2325,7 +2359,7 @@ export class PlaygroundGame {
     for (const [ev, fn] of Object.entries(this.handlers)) window.removeEventListener(ev, fn);
     this.danceStop?.(); for (const r of this.remotes.values()) { r.danceStop?.(); r.char.dispose(); r.tag.remove(); } this.tagLayer.dispose();
     this.disposeArsenal();
-    for (const o of this.npcs?.values() || []) { o.char.dispose(); if (o.prop) { o.prop.dispose?.(); o.prop.root.removeFromParent(); o.prop.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); } } this.npcs?.clear();
+    for (const o of this.npcs?.values() || []) { o.char.dispose(); if (o.prop) { o.prop.dispose?.(); o.prop.root.removeFromParent(); o.prop.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); } } this.npcs?.clear(); rangeTenus(this.scene);
     this.ambient?.dispose(); this.ambient = null; this.sunFlare?.dispose(); this.sunFlare = null; this.scene.userData.fx?.roof?.dispose();
     this.remotes.clear(); this.ragdolls.clear(); this.me.dispose(); this.detail.dispose();this.furniture.dispose(); this.fx.clear();
     for (const t of Object.values(this.fx.tex || {})) t.dispose?.(); this.fx.boxGeo?.dispose(); // textures des effets : recréées à chaque partie (fuite avant)

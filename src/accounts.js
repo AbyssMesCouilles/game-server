@@ -104,6 +104,17 @@ async function verifyBackup(backup, data) {
   }
   throw new Error("Ce serveur ne peut pas vérifier ton compte pour l'instant (serveur principal injoignable).");
 }
+/** Cadeaux reçus ici pendant l'absence du joueur : ses objets d'ici s'ajoutent à ceux de sa copie, rien ne se perd. */
+function keepGifts(acc, ici) {
+  acc.unlocked ||= {};
+  for (const [k, l] of Object.entries(ici.unlocked || {})) if (Array.isArray(l)) acc.unlocked[k] = [...new Set([...(acc.unlocked[k] || []), ...l])];
+  if (ici.unlockedAt) acc.unlockedAt = { ...ici.unlockedAt, ...acc.unlockedAt };
+  if (ici.giftsGot > (acc.stats?.giftsGot || 0)) (acc.stats ||= {}).giftsGot = ici.giftsGot;
+  if (!ici.giftsIn) return;
+  const cadeaux = new Map(), cle = g => g.at + "|" + g.from + "|" + g.what;
+  for (const g of [...(acc.giftsIn || []), ...ici.giftsIn]) cadeaux.set(cle(g), { ...g, seen: !!(g.seen || cadeaux.get(cle(g))?.seen) });
+  acc.giftsIn = [...cadeaux.values()].sort((x, y) => x.at - y.at).slice(-20);
+}
 /** Le joueur revient d'un autre serveur avec une copie plus récente de son compte : on reprend sa progression
  *  (on garde ici ses amis et son pseudo, sauf s'il en a changé et que le nouveau est libre). */
 async function syncNewer(acc, backup) {
@@ -112,8 +123,10 @@ async function syncNewer(acc, backup) {
   // Une sauvegarde antérieure au rééquilibrage ne doit pas écraser le solde migré.
   if (acc.goldRebalance && !a.goldRebalance) return null;
   const keep = { name: acc.name, token: acc.token, id: acc.id, friends: acc.friends, incoming: acc.incoming, outgoing: acc.outgoing, cards: { ...(a.cards || {}), ...(acc.cards || {}) }, unfriended: { ...(a.unfriended || {}), ...(acc.unfriended || {}) } };
+  const ici = { unlocked: acc.unlocked, unlockedAt: acc.unlockedAt, giftsIn: acc.giftsIn, giftsGot: acc.stats?.giftsGot };
   for (const k of Object.keys(acc)) if (!(k in keep)) delete acc[k];
   Object.assign(acc, a, keep); delete acc.savedAt;
+  keepGifts(acc, ici);
   const want = cleanName(a.name); if (want && want !== acc.name && !findByName(want)) acc.name = want;
   save(acc); console.log(`Compte mis à jour depuis un autre serveur : ${acc.name}`);
   return acc;

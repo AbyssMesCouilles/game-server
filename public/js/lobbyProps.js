@@ -46,7 +46,7 @@ function attach(ch,A) {
   const list=[];
   for(const kind of A.props) {
     const o=mesh(kind); list.push(o);
-    if(!PROPS[kind].hand){ const seat=/pouf|caisse|valise|tabouret/.test(kind)?.065:0; if(A.flip)o.matrix.makeRotationY(kind==="poteau"||kind==="comptoir"?Math.PI:0);if(A.flip&&(kind==="poteau"||kind==="comptoir"))o.matrix.setPosition(0,0,kind==="poteau"?-.1:.4);if(A.flip&&kind==="ballon")o.matrix.setPosition(-.26,0,0);if(seat)o.matrix.setPosition(0,0,seat);ch.root.add(o);continue; }
+    if(!PROPS[kind].hand){ const seat=/pouf|caisse|valise|tabouret/.test(kind)?.065:0; if(A.flip)o.matrix.makeRotationY(kind==="poteau"||kind==="comptoir"?Math.PI:0);if(A.flip&&(kind==="poteau"||kind==="comptoir"))o.matrix.setPosition(0,0,kind==="poteau"?-.1:.4);if(A.flip&&kind==="ballon")o.matrix.setPosition(-.26,0,0);if(A.dec)o.matrix.setPosition(A.dec[0],0,A.dec[1]);else if(seat)o.matrix.setPosition(0,0,seat);ch.root.add(o);continue; }
     // La main libre tient toujours l'objet du même côté : la droite, ou la gauche en miroir (sauf le miroir de poche).
     const side=(kind==="miroir")!==A.flip?"Left":"Right", b=ch.bones, hand=b[side+"Hand"], mid=b[side+"HandMiddle1"], a=b[side+"HandIndex1"], c=b[side+"HandPinky1"];
     if(!mid||!a||!c)continue;

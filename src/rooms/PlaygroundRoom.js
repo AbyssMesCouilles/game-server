@@ -150,7 +150,10 @@ class PlaygroundRoom extends Room {
       this.teams = new Map(Object.entries(options.teams || {}).map(([id, t]) => [id, t ? 1 : 0]));
       this.specIds = new Set(Array.isArray(options.spectators) ? options.spectators : []);
       this.expected = MODES[options.mode];
-      if (options.mode === "1v1") this.state.bounds = Math.max(22, Math.round(this.M.half * 0.55));
+      if (options.mode === "1v1") { // la zone s’agrandit tant qu’elle n’a pas quatre places de départ (Casino : aucune à la taille normale)
+        this.state.bounds = Math.max(22, Math.round(this.M.half * 0.55));
+        while (this.state.bounds < this.M.half && this.teamBases().list.length < 4) this.state.bounds++;
+      }
       this.state.startPistol = false;
     }
     this.state.loseInv = options.loseInv !== false;
@@ -165,11 +168,11 @@ class PlaygroundRoom extends Room {
       this.state.mode = "decharge"; this.state.phase = "live"; this.state.loseInv = false; this.state.startPistol = true;
       this.horde = new Horde(this, options);
       this.specIds = new Set(Array.isArray(options.spectators) ? options.spectators.slice(0, 12) : []); // « ne pas participer » : ils regardent
-      this.maxClients = 4 + this.specIds.size;
+      this.places = 4 + this.specIds.size; this.maxClients = this.places + 1; // une de plus : page rechargée pendant que l'ancienne place attend encore (onAuth garde la limite)
     }
     if (options.mode === "heist") { // braquage : infiltration en équipe, un seul pistolet silencieux, rien au sol
       this.state.mode = "heist"; this.state.phase = "live"; this.state.loseInv = false; this.state.startPistol = false; this.noPickups = true;
-      this.specIds = new Set(Array.isArray(options.spectators) ? options.spectators.slice(0, 12) : []); this.maxClients = 4 + this.specIds.size;
+      this.specIds = new Set(Array.isArray(options.spectators) ? options.spectators.slice(0, 12) : []); this.places = 4 + this.specIds.size; this.maxClients = this.places + 1;
     }
     const enabled = Array.isArray(options.weapons) ? options.weapons.filter(k => SPAWNABLE.includes(k)) : SPAWNABLE;
     this.enabled = enabled.length ? enabled : ["bandage"];
@@ -218,7 +221,7 @@ class PlaygroundRoom extends Room {
     this.furniture=new Map();
     for(const [i,{k,x,y,z}] of (this.M.data.fixtures||[]).entries())
       this.furniture.set("fixed-"+i,{kind:k,x,y,z,rar:0,n:1,ammo:S.def(k).uses||0});
-    if (!this.horde && !this.noPickups) for (let i = 0; i < this.M.pickupCount; i++) this.spawnPickup();
+    if (!this.horde && !this.noPickups) for (let i = 0, n = Math.round(this.M.pickupCount * this.lootSpots().length / Math.max(1, this.M.spots.length)); i < n; i++) this.spawnPickup();
     this.npcs = new Map(); this.npcSeq = 0;
     if ((this.M.data.npcRoutes || []).length && !this.horde) for (let i = 0, n = this.M.data.habitants?.length ? 7 : 12; i < n; i++) this.spawnNpc();
     this.lines = []; if (!this.horde) for (const a of AMB.ACTORS[this.M.id] || []) this.spawnActor(a); // vie de la carte (fermier, file d'attente, clients…)
@@ -399,6 +402,9 @@ class PlaygroundRoom extends Room {
       // Après une reconnexion, le jeu a tout reconstruit : lui redonner les objets détruits, ses atouts et son offre en cours.
       client.send("props", { destroyed: [...this.props].filter(([, pr]) => !pr.alive).map(([id]) => id) });
       this.horde?.syncPlayer(client, this.accs.get(client.sessionId));
+      // coupé pendant l'écran de fin : il revoit son bilan, et suit l'équipe si elle est déjà repartie
+      if (this.horde?.bilan) client.send("dch:end", this.horde.bilan);
+      if (this.suite && registry.rooms.has(this.suite)) client.send("encore", { id: this.suite, retour: 1 });
       if (this.horde) for (const trap of this.horde.traps.values()) client.send("trap",trap);
       if (this.state.mutator) client.send("notice", { text: MX.mutators[this.state.mutator], color: "#ffd460" });
       if (this.dance && !this.swapAt && !p?.spec) this.swapAt = Date.now() + 30000;
@@ -585,12 +591,17 @@ class PlaygroundRoom extends Room {
     }
     return this.M.spots.concat(this.lavaPlatforms).filter(s=>s[1]>floor && s[1]<floor+4.5);
   }
+  /** En 1v1, rien n’apparaît derrière la barrière : un objet ramassé reviendrait hors de portée et la zone se viderait. */
+  lootSpots() {
+    const B = this.state.bounds; if (!B) return this.M.spots;
+    return this.zoneSpots ||= this.M.spots.filter(s => Math.max(Math.abs(s[0]), Math.abs(s[2])) < B - 0.8);
+  }
   spawnPickup() {
     const pool = this.enabled.map(k => ({ k, w: S.W[k].spawn })).filter(x => x.w > 0);
     let t = Math.random() * pool.reduce((a, x) => a + x.w, 0), kind = pool[0].k;
     for (const x of pool) { if ((t -= x.w) < 0) { kind = x.k; break; } }
     const used = new Set([...this.state.pickups.values()].map(p => `${p.x},${p.z}`));
-    const points = this.state.mode==="lava" ? this.lavaSpots() : this.M.spots;
+    const points = this.state.mode==="lava" ? this.lavaSpots() : this.lootSpots();
     const free = points.filter(s => !used.has(`${s[0]},${s[2]}`));
     const s = free[Math.floor(Math.random() * free.length)]; if (!s) return;
     const D = S.def(kind), rar = S.rollRarity(kind);
@@ -859,6 +870,7 @@ class PlaygroundRoom extends Room {
     this.broadcast("npcKill", { id, by: a ? a.name : "", impulse, weapon });
     this.clock.setTimeout(() => { if (n.home) this.usedHomes?.delete(n.home); this.state.npcs.delete(id); this.npcs.delete(id); }, 9000);   // le corps disparaît
     if (n.kind === "line") this.clock.setTimeout(() => this.spawnActor(n.def, n.line, n.idx), 20000);       // la personne revient dans la file
+    else if (n.habitant) return; // les habitants reviennent d’eux-mêmes (src/shops.js) : sinon ils seraient deux au même endroit
     else if (n.def) this.clock.setTimeout(() => this.spawnActor(n.def), 20000);                            // le personnage de la carte revient
     else this.clock.setTimeout(() => this.spawnNpc(), 15000);                                          // un autre passant arrive
   }
@@ -2116,10 +2128,10 @@ class PlaygroundRoom extends Room {
       t.ar -= armorHit; broke = t.ar <= 0;
     }
     let hpLoss = Math.min(t.hp, rest), lucky = 0;
-    if (!one && hpLoss >= t.hp && weapon !== "respawn") { // super adrénaline : impossible de descendre sous 1 PV ; « Second souffle » : une fois par vie
+    if (!one && hpLoss >= t.hp && weapon !== "respawn" && weapon !== "void") { // (une chute hors de la carte reste mortelle, sinon on tombe sans fin) super adrénaline : impossible de descendre sous 1 PV ; « Second souffle » : une fois par vie
       if (this.adren.get(targetSid)?.floor) hpLoss = t.hp - 1;
       else if (ft && ft.secondWind && !this.windUsed.has(targetSid) && t.hp > 1) { hpLoss = t.hp - 1; this.windUsed.add(targetSid); this.clientOf(targetSid)?.send("notice", { text: "🌬️ Second souffle !", color: "#4fd18b" }); }
-      else if (weapon !== "void" && (lucky = this.spendLuck(targetSid))) hpLoss = Math.max(0, t.hp - lucky); // dragée porte-bonheur
+      else if ((lucky = this.spendLuck(targetSid))) hpLoss = Math.max(0, t.hp - lucky); // dragée porte-bonheur
     }
     const real = absorbed + hpLoss;
     t.sh -= absorbed; t.hp = lucky || t.hp - hpLoss; t.dmgTaken += real;
@@ -2235,7 +2247,8 @@ class PlaygroundRoom extends Room {
   }
   chooseSpawn(sid) {
     const others = [...this.state.players.entries()].filter(([s, p]) => s !== sid && !p.dead);
-    let points = this.M.spawns;
+    const B = this.state.bounds, libres = this.M.spawns.filter(s => (!B || Math.max(Math.abs(s[0]), Math.abs(s[2])) < B - 1) && !this.encombre(s));
+    let points = libres.length ? libres : B && this.lootSpots().length ? this.lootSpots() : this.M.spawns;
     if (this.state.mode === "lava") {
       const safe = points.filter(s => s[1] > this.state.lava + .1);
       if(safe.length<4) safe.push(...this.lavaSpots());
@@ -2245,6 +2258,10 @@ class PlaygroundRoom extends Room {
     scored.sort((a, b) => b.d - a.d);
     const top = scored.slice(0, Math.min(4, scored.length));
     return top[Math.floor(Math.random() * top.length)].s;
+  }
+  /** Un chariot, un conteneur déplacé, un bouclier ou une meringue occupe-t-il ce point ? */
+  encombre([x, y, z]) {
+    return !!this.dynBoxes?.some(b => x > b.min[0] - 0.4 && x < b.max[0] + 0.4 && z > b.min[2] - 0.4 && z < b.max[2] + 0.4 && y + 1.75 > b.min[1] && y < b.max[1]) || !!this.deployAt(x, y + 0.9, z, 0.45);
   }
   respawn(sid) {
     const p = this.state.players.get(sid); if (!p) return;
@@ -2317,12 +2334,14 @@ class PlaygroundRoom extends Room {
     if (!acc) throw new Error("Session invalide, reconnecte-toi.");
     if (!this.owner) { this.owner = acc.id; this.allowed.add(acc.id); }
     else if (!this.isPublic && !this.allowed.has(acc.id)) throw new Error("Partie privée : il te faut une invitation.");
+    if (this.places && this.state.players.size >= this.places && ![...this.state.players.values()].some(p => p.id === acc.id)) throw new Error("Partie complète.");
     return acc;
   }
 
   onJoin(client, options, acc) {
     for (const [sid, p] of this.state.players) {
-      if (p.id === acc.id) { this.garder(sid); this.clientOf(sid)?.leave(4001); this.state.players.delete(sid); this.retours?.get(sid)?.reject(false); }
+      if (p.id === acc.id) { if (this.horde) for (const d of this.state.deploys.values()) if (d.owner === sid && d.kind === "turret") d.owner = client.sessionId; // sa tourelle le suit
+        this.garder(sid); this.clientOf(sid)?.leave(4001); this.state.players.delete(sid); this.retours?.get(sid)?.reject(false); }
     }
     progression.ensure(acc);
     this.accs.set(client.sessionId, acc);
@@ -2342,6 +2361,8 @@ class PlaygroundRoom extends Room {
     const s = this.chooseSpawn(client.sessionId); p.x = s[0]; p.y = s[1]; p.z = s[2];
     const garde = p.spec ? null : this.partis?.get(acc.id); this.partis?.delete(acc.id);
     if (this.horde && garde?.perks) this.horde.perks.set(client.sessionId, garde.perks);
+    if (this.horde && garde) (this.horde.revenus ||= new Map()).set(client.sessionId, Date.now() + 25000);
+    if (this.horde && garde?.offre) { this.horde.offers.set(client.sessionId, garde.offre); if (this.state.dch.phase !== "pause") this.horde.pickPerk(client.sessionId, null); }
     if (this.horde) { this.horde.onJoin(client, acc, p); if (this.specIds?.has(acc.id)) { p.spec = true; p.dead = true; } }
     if (this.heist && !p.spec) this.heist.onJoin(client, acc, p);
     this.applyMaxHp(client.sessionId, true);
@@ -2357,7 +2378,7 @@ class PlaygroundRoom extends Room {
   /** Ce qu'un joueur retrouve s'il revient dans la même partie : page rechargée, coupure trop longue, autre onglet. */
   garder(sid) {
     const p = this.state.players.get(sid); if (!p || p.spec || this.heist) return;
-    const g = { dead: p.dead, hp: p.hp, sh: p.sh, sl: p.sl, inv: [...p.inv].map(i => ({ k: i.k, r: i.r, a: i.a, n: i.n })), perks: this.horde?.perks.get(sid), billets: this.shops?.j.get(sid) };
+    const g = { dead: p.dead, hp: p.hp, sh: p.sh, sl: p.sl, inv: [...p.inv].map(i => ({ k: i.k, r: i.r, a: i.a, n: i.n })), perks: this.horde?.perks.get(sid), offre: this.horde?.offers.get(sid), billets: this.shops?.j.get(sid) };
     for (const k of GARDES) g[k] = p[k];
     (this.partis ||= new Map()).set(p.id, g);
   }

@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { idleId, lobbyPose } from "./lobbyPose.js";
 import { lobbyProps } from "./lobbyProps.js";
+import { robeLongue } from "./lobbyAttitudes.js";
 import { markRest, resetFit } from "./rig.js";
 import { poseHand } from "./hands.js";
 import { guardHands } from "./guard.js";
@@ -1047,6 +1048,7 @@ function rawAim(bone, child, want, ready = false) {
 // os gonflés par les stéroïdes : [nom, x, y, z] (épaisseur, longueur, profondeur) ; le cou compense le torse
 let ROID_TEX = null;
 const ROID_BONES = [["Spine2", 1.32, 1.08, 1.35], ["Neck", 0.76, 0.93, 0.74], ["LeftArm", 1.28, 1.04, 1.28], ["RightArm", 1.28, 1.04, 1.28], ["LeftForeArm", 1.12, 1, 1.12], ["RightForeArm", 1.12, 1, 1.12], ["LeftHand", 1.2, 1.1, 1.2], ["RightHand", 1.2, 1.1, 1.2]];
+const ROBE_OS = ["LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"], tmpRobe = new THREE.Quaternion();
 class CharacterRoot extends THREE.Group {
   updateMatrixWorld(force) {
     if (!this.reusePose && (this.visible || force)) super.updateMatrixWorld(force);
@@ -1073,6 +1075,18 @@ export class Character {
       const update = sk.update;
       sk.update = function () { if (!root.reusePose) update.call(this); };
     });
+  }
+
+  /** Robe jusqu'au sol : en courant, les jambes font de plus petits pas pour rester sous l'étoffe. on : applique, sinon rend les jambes au clip. */
+  petitsPas(on) {
+    const Q = this.robeJambes ||= Array.from({ length: 4 }, () => new THREE.Quaternion());
+    for (let i = 0; i < 4; i++) {
+      const o = this.bones[ROBE_OS[i]]; if (!o) continue;
+      if (!on) { o.quaternion.copy(Q[i]); continue; }
+      Q[i].copy(o.quaternion);
+      const r = o.userData.rest; if (r) o.quaternion.slerp(tmpRobe.set(r[3], r[4], r[5], r[6]), i < 2 ? 0.28 : 0.6);
+    }
+    this.robePas = on;
   }
 
   setLobbyIdle(id) {
@@ -1147,7 +1161,7 @@ export class Character {
   setSkin(id) {
     this.handGuard = null;
     const s = (castSkin && String(id).startsWith("g:") && castSkin(id)) || SKIN_BY_ID[baseSkinId(id)] || SKIN_BY_ID.default; this.skin = skinStyleOf(id) ? s.id + "~" + skinStyleOf(id) : s.id; const style = skinStyleOf(id);
-    this.lobbyBase=s.id;
+    this.lobbyBase=s.id; this.robe=robeLongue(s.id);
     const previous = this.pattern;
     this.pattern = null;
     for (const m of this.materials || []) {
@@ -1221,7 +1235,7 @@ export class Character {
     const live = !!o || heal > 0 || !!body || !!expression || ((this.blinks || this.faceNear) && !this.lod);
     if (!live && !F.busy) return;
     const cur = F.cur ||= newFace(), t = (F.t = t0 + dt);
-    const tgt = o ? faceTarget(o.id, o.t, o.hit || 0, DROP) : body ? EXPR[body] : expression ? EXPR[expression] : live ? idleFace(F, t) : EXPR.neutral;
+    const tgt = o ? faceTarget(o.faceId || o.id, o.t, o.hit || 0, DROP) : body ? EXPR[body] : expression ? EXPR[expression] : live ? idleFace(F, t) : EXPR.neutral;
     const rest = easeFace(cur, tgt, Math.min(1, dt * (body === "pain" ? 24 : 12)));
     // clignement toutes les 2 à 6 s (0,14 s)
     if (live && (F.blinkAt == null || t > F.blinkAt + 0.14)) F.blinkAt = t + (F.blinkAt == null ? 1 : 2) + Math.random() * 4;
@@ -1585,7 +1599,9 @@ export class Character {
       // des rotations du clip avant d'ajouter le regard, même sur un arrêt.
       const look = this.lookBase;
       if (look) { this.bones.Neck.quaternion.copy(look.neck); this.bones.Head.quaternion.copy(look.head); }
+      if (this.robePas) this.petitsPas(false);
       this.mixer.update(dt);
+      if (this.robe && speed > 0.4) this.petitsPas(true);
       if (this.guardLook !== undefined && this.bones.Neck && this.bones.Head) {
         const base = this.lookBase ||= { neck: new THREE.Quaternion(), head: new THREE.Quaternion() };
         base.neck.copy(this.bones.Neck.quaternion); base.head.copy(this.bones.Head.quaternion);

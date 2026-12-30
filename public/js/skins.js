@@ -600,7 +600,7 @@ export function buildModel(name, bones) {
         oval(head,-.003,j.oy-.004,sz(0,-.008)+.015,.005,.002,.002,new THREE.Color(F.skin||j.col).lerp(new THREE.Color("#fff2dc"),.2),6);
       }
       if (!M.band && !rig.mouth) mouthOn(at(0,-.052,sz(0,-.052)+.002),"#"+new THREE.Color(F.mouth||"#3a0d11").multiplyScalar(.46).getHexString(),null,.059*K,.0095*K);
-      if (F.hair && !old) addTo(head, () => new THREE.SphereGeometry(j.a * 1.04 / s, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), F.hair, { pos: at(0, 0.012, -0.012) });
+      if (F.hair && F.calotte !== false && !old) addTo(head, () => new THREE.SphereGeometry(j.a * 1.04 / s, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), F.hair, { pos: at(0, 0.012, -0.012) });
     }
     const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
     if (M.beard && !old) { addTo(head, () => new THREE.SphereGeometry(j.a * 0.85 / s, 14, 10, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55), M.beard, { pos: at(0, -0.04, 0.03) }); for (const x of [-0.04, 0.04]) addTo(head, () => new THREE.ConeGeometry(0.025 / s, 0.12 / s, 6), M.beard, { pos: at(x, -0.15, j.a * 0.6), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0)) }); }

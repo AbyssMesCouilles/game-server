@@ -417,6 +417,7 @@ export function prewarmKits(extra, city = false) {
     for (let v = 0; v < count; v++) getKit(type, v);
   }
   if (city) return CITY.types.map(({id}) => getKit(id));
+  return [...kits].filter(([key]) => !CITY.byId[key.replace(/\d+$/, "")]).map(([, kit]) => kit);
 }
 
 // =====================================================================
