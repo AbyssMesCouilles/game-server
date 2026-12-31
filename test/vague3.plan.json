@@ -70,7 +70,7 @@
    {"type":"coat","id":"s1_toile","name":"Toile de voilure","rar":"hard","shop":true,"price":600,"desc":"Pliée, contrôlée, prête à s’ouvrir.","collection":"Haute Altitude"},
    {"type":"coat","id":"s1_cire","name":"Cire à cacheter","rar":"hard","quest":"q_s1_rev_cire","desc":"Scellé. Ne pas ouvrir avant la fin de la manche.","collection":"Haute Altitude"},
    {"type":"coat","id":"s1_granny","name":"Carrés de mamie","rar":"hard","shop":true,"price":600,"desc":"Fait main. Fait mal.","collection":"Club Maille"},
-   {"type":"coat","id":"s1_jacquard","name":"Jacquard d’altitude","rar":"medium","quest":"q_s1_rev_jacquard","desc":"Douze nuages au rang, un avion rouge.","collection":"Club Maille"},
+   {"type":"coat","id":"s1_jacquard","name":"Jacquard d’altitude","rar":"medium","quest":"q_s1_rev_jacquard","desc":"Un avion rouge sur cinq. Gus a vérifié.","collection":"Club Maille"},
    {"type":"coat","id":"s1_bouquetfinal","name":"Bouquet final","rar":"epic","quest":"q_s1_rev_bouquetfinal","desc":"Le feu d’artifice tient sur ton arme.","collection":"Fête surprise","vivant":true},
    {"type":"coat","id":"s1_papierbulle","name":"Papier bulle","rar":"hard","shop":true,"price":600,"desc":"Interdit de ne pas appuyer.","collection":"Fête surprise","vivant":true}
   ]},
