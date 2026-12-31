@@ -1958,9 +1958,9 @@ function renderPatch() {
 $("patchNav").addEventListener("click", e => { const b = e.target.closest("[data-pt]"); if (!b) return; patchTab = +b.dataset.pt; audio.play("click"); renderPatch(); $("patchBody").scrollTop = 0; });
 $("patchClose").onclick = closePatch; $("patchBtn").onclick = () => openPatch();
 $("patchModal").addEventListener("mousedown", e => { if (e.target.id === "patchModal") closePatch(); });
-// Bande-annonce : chargée seulement quand on la lance (jeu installé : lue sur le serveur). La musique du salon se tait pendant ce temps.
+// Bande-annonce : chargée seulement quand on la lance (jeu installé : lue sur le serveur, son image aussi ; index.html ne la nomme pas, le jeu installé ne l'a pas). La musique du salon se tait pendant ce temps.
 const SITE = isDesktop ? String(serverEndpoint()).replace(/^ws/, "http").replace(/\/+$/, "") + "/" : "";
-{ const i = $("trailerBtn").querySelector("img"), v = $("trailerVideo"); if (SITE) { i.src = SITE + "video/saison1.jpg"; v.poster = i.src; } i.onerror = () => { i.style.display = "none"; };
+{ const i = $("trailerBtn").querySelector("img"), v = $("trailerVideo"); i.onerror = () => { i.style.display = "none"; }; v.poster = i.src = SITE + "video/saison1.jpg";
   v.onerror = () => { if (v.src) { closeTrailer(); toast("La bande-annonce n'a pas pu se charger. Réessaie dans un instant.", "error"); } }; }
 function openTrailer() { const v = $("trailerVideo"); if (!v.src) v.src = SITE + "video/saison1.mp4"; show("trailerModal"); audio.stopMusic(); v.volume = Math.min(1, (settings.volMaster ?? 80) / 100) ** 1.6; focusMute(); v.currentTime = 0; v.play().catch(() => {}); }
 function closeTrailer() { const v = $("trailerVideo"); if ($("trailerModal").classList.contains("hidden")) return; v.pause(); show("trailerModal", false); if (state === "lobby") audio.startMusic(); }
