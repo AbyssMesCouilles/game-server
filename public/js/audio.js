@@ -56,7 +56,8 @@ const SIFFLE = FUITE_V.map(v => v * 0.065), SOUFFLE = FUITE_V.map(v => v * 0.125
 const BRAVO = (() => { const c = new Float32Array(560), D = 1.25, n = c.length; for (let i = 0; i < 95; i++) { const u = Math.random(), v = 0.4 + 0.6 * Math.random(); for (let j = Math.floor(u * (n - 12)), m = 0; m < 12; m++) c[j + m] += v * Math.exp(-m / 3.2); }
   return c.map((v, i) => { const k = i / (n - 1); return i && i < n - 1 ? 0.085 * Math.min(1.7, 0.2 + v) * Math.min(1, k * D / 0.22) * Math.min(1, (1 - k) * 1.9) ** 1.5 : 0; }); })();
 
-/** Chaque son : ses gestes, [heure depuis le départ de l'effet (s), recette]. Les heures sont celles de vague3/effets.js. */
+/** Chaque son : ses gestes, [heure depuis le départ de l'effet (s), recette]. Les heures sont celles de vague3/effets.js.
+ *  Un temps fort chargé est coupé en plusieurs gestes de même heure : montés séparément, entendus ensemble. */
 export const SONS_KFX = {
   // le cachet claque (0,085), l'enveloppe se décolle (0,32), puis six coups d'aile en papier de plus en plus hauts et légers
   s1_retour: (A, d, r) => [
@@ -71,7 +72,8 @@ export const SONS_KFX = {
   s1_etoiledeplus: (A, d, r) => { const h = r(0.985, 1.015); return [
     [0, at => A.noise({ dur: 0.29, vol: 0.038, type: "bandpass", f0: 900, f1: 4300, q: 1.4, a: 0.23, dest: d, at })],
     [0.28, at => A.shapedTone({ dur: 0.56, curve: MONTE_V, type: "triangle", fcurve: MONTE_F, dest: d, delay: at - A.ctx.currentTime })],
-    [0.85, at => { [[587, 0.046, 0.8], [1175, 0.044, 1.25], [1763, 0.03, 1], [2960, 0.015, 0.6]].forEach(([f, vol, dur]) => A.tone({ f0: f * h, dur, vol, a: 0.004, dest: d, at })); A.noise({ dur: 0.35, vol: 0.021, type: "highpass", f0: 6500, a: 0.004, dest: d, at }); }],
+    ...[[[587, 0.046, 0.8], [1175, 0.044, 1.25]], [[1763, 0.03, 1], [2960, 0.015, 0.6]]].map(notes => [0.85, at => notes.forEach(([f, vol, dur]) => A.tone({ f0: f * h, dur, vol, a: 0.004, dest: d, at }))]),
+    [0.85, at => A.noise({ dur: 0.35, vol: 0.021, type: "highpass", f0: 6500, a: 0.004, dest: d, at })],
     ...[[1.38, 3520], [1.87, 4435]].map(([t, f]) => [t, at => { A.tone({ f0: f * h, dur: 0.34, vol: 0.024, a: 0.006, dest: d, at }); A.tone({ f0: f * h * 1.498, dur: 0.18, vol: 0.011, a: 0.004, dest: d, at }); }]),
   ]; },
   // une gerbe d'air (0), six voiles qui s'ouvrent (dès 0,43), le vent, puis le colis touche le sol (2,02) et rebondit
@@ -99,10 +101,11 @@ export const SONS_KFX = {
   ]; },
   // trois pancartes se dressent (0,20, 0,35, 0,50) : deux fois la même note, la troisième plus haute ; la salle applaudit, tout redescend
   s1_dixsurdix: (A, d, r) => [
-    ...[[0.2, 740, 0.052, 0.3], [0.35, 740, 0.052, 0.3], [0.5, 1109, 0.071, 0.9]].map(([t, f, vol, dur]) => [t, at => {
+    ...[[0.2, 740, 0.052, 0.3], [0.35, 740, 0.052, 0.3], [0.5, 1109, 0.071, 0.9]].flatMap(([t, f, vol, dur]) => [[t, at => {
       A.noise({ dur: 0.035, vol: 0.183, type: "bandpass", f0: 1500, q: 2, a: 0.0008, dest: d, at }); A.tone({ type: "triangle", f0: 330, f1: 210, dur: 0.05, vol: 0.087, a: 0.001, dest: d, at });
+    }], [t, at => {
       A.tone({ f0: f, dur, vol, a: 0.002, dest: d, at }); A.tone({ f0: f * 2.99, dur: dur * 0.4, vol: vol * 0.3, a: 0.001, dest: d, at });
-    }]),
+    }]]),
     [0.56, at => A.shapedNoise({ dur: 1.25, curve: BRAVO, type: "bandpass", f0: r(1500, 1750), q: 0.7, dest: d, delay: at - A.ctx.currentTime })],
     [1.76, at => A.noise({ dur: 0.34, vol: 0.039, type: "bandpass", f0: 1300, f1: 330, q: 1.3, a: 0.09, dest: d, at })],
   ],
