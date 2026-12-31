@@ -28,6 +28,15 @@ function piste(...K) {
 const met = (o, x, y, z) => { o[0] = x; o[1] = y; o[2] = z; return o; };
 const vers = (o, x, y, z, k) => { o[0] += (x - o[0]) * k; o[1] += (y - o[1]) * k; o[2] += (z - o[2]) * k; return o; };
 
+// ---------- Formes gardées ----------
+// Les refaire à chaque lancement figeait l'image 2 à 6 ms. Elles servent à tous les joueurs ; la carte graphique les rend en quittant la partie.
+const GARDEES = new Map();
+const garde = (nom, fait) => { let g = GARDEES.get(nom); if (!g) { g = fait(); g.userData.shared = true; GARDEES.set(nom, g); } return g; };
+/** Fin d'une emote : tout est rendu, sauf les formes gardées. */
+const rend = g => { g.removeFromParent(); g.traverse(m => { if (m.isInstancedMesh) m.dispose(); if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose(); m.material?.dispose(); }); };
+/** En quittant la partie : la carte graphique ne garde rien. Une emote lancée plus tard renvoie ses formes toute seule. */
+export const libere = () => { for (const g of GARDEES.values()) g.dispose(); };
+
 // ---------- Corps ----------
 const main = () => ({ p: [0, 1, .3], f: [0, 0, 1], n: [1, 0, 0], k: 0, curl: "loose" });
 /** Une pose par emote, réécrite à chaque lecture. */
@@ -117,7 +126,7 @@ const FORMES = [
 ];
 const COLLET = [[.1, .02], [.26, .02], [.54, -.03], [.47, -.15], [.36, -.17], [.54, -.25], [.68, -.42]];
 /** Taillée une seule fois puis gardée : la refaire à chaque emote figeait l'image 4 ms. */
-let toileFaite = null; const voile = () => toileFaite ??= tailleVoile();
+const voile = () => garde("voile", tailleVoile);
 function tailleVoile() {
   const nv = NF * COLS * RING, pos = FORMES.map(() => new Float32Array(nv * 3)), nor = FORMES.map(() => new Float32Array(nv * 3)), k = new Float32Array(nv * 3), idx = [], extra = [0, 1, 2, 3].map(() => new Float32Array(nv * 3));
   const P = new THREE.Vector3(), Pu = new THREE.Vector3(), Pa = new THREE.Vector3(), orange = new THREE.Color(0xff5a2c), ivoire = new THREE.Color(0xfff6ea), sable = new THREE.Color(0xe7c48e);
@@ -142,7 +151,7 @@ const ourlet = (m, i, o) => {
 };
 function volDecor(c) {
   const g = new THREE.Group(); c.root.add(g); const toile = add(g, voile(), std(0xffffff, { vertexColors: true, side: THREE.DoubleSide, roughness: .6, emissive: 0xff8a5a, emissiveIntensity: .1 })), W = toile.morphTargetInfluences;
-  toile.receiveShadow = true; toile.frustumCulled = false; const fils = inst(g, new THREE.CylinderGeometry(1, 1, 1, 5), std(0xf2dcb0, { roughness: .8 }), NF), anneau = add(g, fonte([[new THREE.TorusGeometry(.034, .0085, 8, 24), 0xe2a94a], [new THREE.CylinderGeometry(.012, .012, .03, 10).translate(0, .034, 0), 0xfff0c8]]), std(0xffffff, { vertexColors: true, metalness: .7, roughness: .28 }));
+  toile.receiveShadow = true; toile.frustumCulled = false; const fils = inst(g, garde("fil", () => new THREE.CylinderGeometry(1, 1, 1, 5)), std(0xf2dcb0, { roughness: .8 }), NF), anneau = add(g, garde("anneau", () => fonte([[new THREE.TorusGeometry(.034, .0085, 8, 24), 0xe2a94a], [new THREE.CylinderGeometry(.012, .012, .03, 10).translate(0, .034, 0), 0xfff0c8]])), std(0xffffff, { vertexColors: true, metalness: .7, roughness: .28 }));
   const bouffe = burst(g, "nuage", 14, .3), eclats = burst(g, "etoile", 9, .11), coeurs = burst(g, "coeur", 7, .13), main = new THREE.Vector3(), cou = new THREE.Vector3(), salon = !!c.isLobbyModel, taille = salon ? .5 : 1, libre = salon ? new THREE.Vector3(-.2, 1.84, .12) : new THREE.Vector3(-.17, 1.95, .1), souffle = new THREE.Vector3((salon ? .5 : .3) + .8 * sin(volBal(VOL.bisou)), 1.5 + (salon ? volHs(VOL.bisou) : .85 * volH(VOL.bisou)), salon ? .43 : .55);
   // le sac reste sous la toile tant qu'elle est là (un sac haut la percerait) et ressort dans la bouffée de la fin ; rendu aussi si l'emote est coupée
   let sac = null, grand = 1; const rends = () => { if (sac) { sac.visible = true; sac.scale.setScalar(grand); sac = null; } };
@@ -165,7 +174,7 @@ function volDecor(c) {
     const an = file * (1 - seg(t, 5.24, 5.5)); anneau.visible = an > .01; anneau.position.copy(main); anneau.rotation.set(0, .3, a); anneau.scale.setScalar(max(.001, an));
     if (t < 2) bouffe(t - VOL.saut - .02, 0, .07, 0, .35, .7); else if (t < 7.2) bouffe(t - VOL.claque + .02, 0, .06, 0, .4, 1.45); else bouffe(t - 8.42, cou.x, cou.y - .05, cou.z, .5, .6);
     eclats(t - 7.52, cou.x, cou.y + .15, cou.z + .1, .9, .7); coeurs(t - VOL.bisou, souffle.x, souffle.y, souffle.z, .8, .34);
-  }, dispose() { rends(); free(g); } };
+  }, dispose() { rends(); rend(g); } };
 }
 function volMusique(K) { // valse de cour à l'orgue de poche, flûte à coulisse, puis la toile, le silence et la harpe
   const b = .29; K.bass(.05, 43, .2, "triangle", 420, .6); K.glide(.1, 55, 50, .24, .3); K.kick(.4, .7); K.souffle(.38, .36, 500, 2600, .9); K.glide(.4, 55, 79, .3, .45);
@@ -423,15 +432,25 @@ function tete(x, y, oreilles, incl = 0) {
   const L = [boudin([x, y, 0], [x - .13, y - .02 - incl, 0], .045), perle(x - .137, y - .008 - incl, 0, .0155, 0x33182c)];
   if (oreilles) for (const s of [-1, 1]) L.push(boudin([x, y, 0], [x + .035, y + .125, s * .058], .036), perle(x - .058, y + .031 - incl * .45, s * .021, .0098, 0x2a1426)); return L;
 }
+/** Les sept formes du ballon, de la plus longue au chien fini, puis sa queue. */
+const bout = x => boudin([x - .004, 0, 0], [x + .045, -.004, 0], .009, 0xffffff, .7);
+const BALLONS = [
+  () => [boudin([0, 0, 0], [LONG, 0, 0], .05, 0xffffff, .22), boudin([LONG - .006, 0, 0], [LONG + .05, 0, 0], .009, 0xffffff, .7), perle(-.006, 0, 0, .011, 0xffffff)],
+  () => [boudin([0, 0, 0], [.92, 0, 0], .05), bout(.92), ...tete(0, 0, false)],
+  () => [boudin([0, 0, 0], [.76, 0, 0], .05), bout(.76), ...tete(0, 0, true)],
+  () => [boudin([0, 0, 0], [.64, 0, 0], .05), bout(.64), boudin([0, 0, 0], [-.06, .1, 0], .043), ...tete(-.06, .1, true)],
+  () => [boudin([0, 0, 0], [.42, 0, 0], .05), bout(.42), boudin([0, 0, 0], [-.055, .12, 0], .043), ...tete(-.055, .12, true), ...[-1, 1].map(s => boudin([0, 0, 0], [-.012, -.18, s * .045], .043))],
+  () => [boudin([-.1, .2, 0], [.1, .2, 0], .052), boudin([-.1, .2, 0], [-.145, .32, 0], .042), ...tete(-.145, .32, true), ...[-1, 1].flatMap(s => [boudin([-.1, .2, 0], [-.112, .004, s * .056], .045), boudin([.1, .2, 0], [.115, .004, s * .056], .045)])],
+  () => [boudin([0, 0, 0], [.045, .13, 0], .03), perle(.047, .145, 0, .017, 0xffffff)],
+];
+const ballon = i => garde("ballon" + i, () => fonte(BALLONS[i]()));
+/** Formes longues à tailler, une par temps libre avant la première partie (warmup.js). */
+export const D_AVANCE = [voile, ...BALLONS.map((_, i) => () => ballon(i))];
 function sculDecor(c) {
   const me = { id: "s1_sculpteur", c }; together.add(me); const g = new THREE.Group(); c.root.add(g); const teinte = [0xff3f8e, 0x12b9bb, 0xffbe1a, 0x8c66ff, 0x35c97f][(together.size + tirage++) % 5];
-  const gomme = new THREE.MeshPhysicalMaterial({ color: teinte, vertexColors: true, roughness: .16, clearcoat: 1, clearcoatRoughness: .05, emissive: teinte, emissiveIntensity: .06 }), forme = L => { const m = add(g, fonte(L), gomme); m.visible = false; return m; }, bout = (x, y = 0) => boudin([x - .004, y, 0], [x + .045, y - .004, 0], .009, 0xffffff, .7);
+  const gomme = new THREE.MeshPhysicalMaterial({ color: teinte, vertexColors: true, roughness: .16, clearcoat: 1, clearcoatRoughness: .05, emissive: teinte, emissiveIntensity: .06 }), forme = i => { const m = add(g, ballon(i), gomme); m.visible = false; return m; };
   // en travail : l'origine est au creux des mains, la tête du côté droit ; fini : les pattes au sol
-  const long = add(g, fonte([boudin([0, 0, 0], [LONG, 0, 0], .05, 0xffffff, .22), boudin([LONG - .006, 0, 0], [LONG + .05, 0, 0], .009, 0xffffff, .7), perle(-.006, 0, 0, .011, 0xffffff)]), gomme);
-  const formes = [forme([boudin([0, 0, 0], [.92, 0, 0], .05), bout(.92), ...tete(0, 0, false)]), forme([boudin([0, 0, 0], [.76, 0, 0], .05), bout(.76), ...tete(0, 0, true)]), forme([boudin([0, 0, 0], [.64, 0, 0], .05), bout(.64), boudin([0, 0, 0], [-.06, .1, 0], .043), ...tete(-.06, .1, true)]),
-    forme([boudin([0, 0, 0], [.42, 0, 0], .05), bout(.42), boudin([0, 0, 0], [-.055, .12, 0], .043), ...tete(-.055, .12, true), ...[-1, 1].map(s => boudin([0, 0, 0], [-.012, -.18, s * .045], .043))]),
-    forme([boudin([-.1, .2, 0], [.1, .2, 0], .052), boudin([-.1, .2, 0], [-.145, .32, 0], .042), ...tete(-.145, .32, true), ...[-1, 1].flatMap(s => [boudin([-.1, .2, 0], [-.112, .004, s * .056], .045), boudin([.1, .2, 0], [.115, .004, s * .056], .045)])])];
-  const chien = formes[4], queue = add(chien, fonte([boudin([0, 0, 0], [.045, .13, 0], .03), perle(.047, .145, 0, .017, 0xffffff)]), gomme, .1, .2, 0);
+  const long = add(g, ballon(0), gomme), formes = [1, 2, 3, 4, 5].map(forme), chien = formes[4], queue = add(chien, ballon(6), gomme, .1, .2, 0);
   const eclats = burst(g, "etoile", 10, .1), prouts = inst(g, new THREE.PlaneGeometry(1, 1), card("nuage"), 14), p = new THREE.Vector3(), q = new THREE.Vector3(), X = new THREE.Vector3(), W = new THREE.Vector3(), bec = new THREE.Vector3(), tir = new THREE.Vector3(), tete3 = headFit(c), haut = c.isLobbyModel ? .5 : 1.05, k3 = 1 / (c.bones?.Head?.getWorldScale(W).x || 1), O3 = new THREE.Vector3(-.53, 1.36, .24);
   /** Fuite du chien : un zigzag vers le haut, fonction du temps. */
   const fuite = (z, o) => { const e = min(1, z / .3); return o.set(O3.x - .17 - .2 * sin(z * 9.4) * e + .15 * z, O3.y + .16 * sin(min(1, z / .22) * PI) + haut * (.35 * z + .45 * z * z), O3.z + .1 + .2 * sin(z * 6.3) * e); };
@@ -461,7 +480,7 @@ function sculDecor(c) {
     }
     prouts.visible = t > T_ENVOL && t < T_PFUIT + .7; if (prouts.visible) { for (let i = 0; i < 14; i++) { const ne = (i + .5) * .088, u = (t - T_ENVOL - ne) / .62, on = u > 0 && u < 1; if (on) fuite(ne, A); put(prouts, i, A.x, A.y - .05 - .12 * u, A.z, on ? (.12 + .16 * u) * (1.1 - ne * .45) * min(1, u * 9) * (1 - ease((u - .45) / .55)) : 0, 0, 0, i * 1.3 + u); } done(prouts); }
     if (t < 4.7) { const i = max(0, n); eclats(n < 0 ? t - 2.06 : t - T_TOR[i], W.x, W.y + .07, W.z + .06, .7, .42); } else if (t < 7) eclats(t - T_CHIEN, p.x, p.y + .3, p.z, .8, .5); else { fuite(T_PFUIT - T_ENVOL, A); eclats(t - T_PFUIT, A.x, A.y, A.z, .3, .28); }
-  }, dispose() { together.delete(me); free(g); } };
+  }, dispose() { together.delete(me); rend(g); } };
 }
 let tirage = 0;
 function sculMusique(K) { // trois souffles, cinq couinements sur une petite marche de foire, un « ouaf » en caoutchouc

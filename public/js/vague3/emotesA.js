@@ -215,6 +215,8 @@ function fanNote(k) { // 144 triangles : elle fait quinze centimètres et se ré
   const or = { c: "#ffd257", r: .22, m: .55, e: "#ffb020", k: .3 }; for (const x of [0, .5]) { k.add(ball(1, 7, 5), or, x - .25, -.32, 0, 0, 0, .4, [.21, .155, .12]); k.add(cyl(.034, .034, .74, 5, true), or, x - .075, .07, 0); }
   k.add(plate([[-.105, .34], [.455, .24], [.455, .42], [-.105, .5]], .08, 0), or, 0, .02, 0);
 }
+/** Ce que les amis apportent à la fanfare, plus l'appareil du photographe du Tapis rose : une pièce à sculpter par temps libre (warmup.js). */
+export const D_AVANCE = [() => model("ea_trompette", fanTrompette, 0), () => model("ea_souba0", k => fanSouba(k, 0), 0), () => model("ea_cymbale", fanCymbale, 0), () => model("ea_lyre", fanLyre, 0), () => model("ea_appareil", defAppareil, 0)];
 /** Hauteur du pavillon : assez de crans pour passer au-dessus de la coiffure. */
 const cranSouba = m => max(0, min(9, Math.ceil((m.haut - 1.84) / .07)));
 /** Saut du shako : lancé par le premier coup sec, il retombe droit sur la tête. */

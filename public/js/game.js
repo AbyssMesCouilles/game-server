@@ -19,6 +19,7 @@ import { Character, EMOTES, ACTS, WALK_ACTS } from "./character.js";
 import { syncBatches } from "./spriteBatch.js";
 import { CrowdParts } from "./crowd.js";
 import { ombresTemoins, warmVariants } from "./warmup.js";
+import { v3Libere } from "./vague3/emotes.js";
 import { SKIN_BY_ID } from "./skins.js";
 import PASSANTS from "../../shared/passants.json";
 import { postfx } from "./postfx.js";
@@ -2456,7 +2457,7 @@ export class PlaygroundGame {
     this.disposeArsenal();
     for (const o of this.npcs?.values() || []) { o.char.dispose(); if (o.prop) { o.prop.dispose?.(); o.prop.root.removeFromParent(); o.prop.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); } } this.npcs?.clear(); rangeTenus(this.scene);
     this.ambient?.dispose(); this.ambient = null; this.sunFlare?.dispose(); this.sunFlare = null; this.scene.userData.fx?.roof?.dispose();
-    this.remotes.clear(); this.ragdolls.clear(); this.me.dispose(); this.detail.dispose();this.furniture.dispose(); this.fx.clear();
+    this.remotes.clear(); this.ragdolls.clear(); this.me.dispose(); v3Libere(); this.detail.dispose();this.furniture.dispose(); this.fx.clear();
     for (const t of Object.values(this.fx.tex || {})) t.dispose?.(); this.fx.boxGeo?.dispose(); // textures des effets : recréées à chaque partie (fuite avant)
     this.field.dispose(); this.pickups.clear();
     if (this.world.hooks) this.world.hooks.strike = null; // le décor est gardé en réserve au salon : il ne doit pas retenir toute la partie finie
