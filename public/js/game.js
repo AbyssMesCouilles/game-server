@@ -231,7 +231,7 @@ export class PlaygroundGame {
    *  partie), passants à venir. Leur première fabrication figeait l'image 5 à 100 ms. Faux : tout est prêt. */
   prepareNext(friends) {
     const L = this.toPrepare ??= [...friends.slice(0, 8).map(f => () => { const c = new Character(f.skin); if (f.bag) c.setBag(f.bag); c.dispose(); }),
-      ...this.passants.map(s => () => { const c = new Character(s); this.rangeNpc(c, s); this.habitants?.ajoute(c); })];
+      ...(this.passants || []).map(s => () => { const c = new Character(s); this.rangeNpc(c, s); this.habitants?.ajoute(c); })];
     const f = L.shift(); if (!f) return false;
     try { f(); } catch (e) { console.warn("préparation", e); } return true;
   }
