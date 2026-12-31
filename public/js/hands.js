@@ -8,6 +8,7 @@
 //   → BufferGeometry indexée, repère de l'os du poignet (centimètres), doigts droits : position, normal, color, skinIndex,
 //     skinWeight ; g.userData.bones : nom complet de chaque os (ordre des skinIndex) ; g.userData.inverses : Matrix4 « repère
 //     du poignet → os » ; g.userData.wrist : ellipse du bord { y, z, x, rx, rz }, à recouvrir par la manche ou l'avant-bras.
+//     g.userData.fore : points de la naissance des doigts que guard.js compte dans l'avant-bras (voir measure) ; fore: false : aucun.
 //   Pour la poser sur un corps : g.applyMatrix4(rest.get("LeftHand")), puis boneInverse(os) = inverse de rest.get(os).
 //   soft: true ajoute les demi-plis (« LeftHandIndex2~ ») qui gardent les poings bien pleins. Ils demandent SoftSkeleton :
 //     const P = plan(g.userData.bones, X, rest);             P.index.get(nom) → numéro à écrire dans skinIndex
@@ -212,7 +213,7 @@ export function handShape(bones, side, opts = {}) {
   const J = measure(bones, side), key = [name, size, !!glove, ...Object.values(J).flatMap(j => [...j.p, ...(j.L || j.d.flat())]).map(x => x.toFixed(2))].join("|");
   let S = shapes.get(key); if (!S) shapes.set(key, S = sculptHand(J, B, size, !!glove));
   const Z = side2(side), n = S.pos.length / 3, P = new Float32Array(n * 3), C = new Float32Array(n * 3), SI = new Uint16Array(n * 4), SW = new Float32Array(n * 4);
-  const skin = new T.Color(typeof glove === "string" ? glove : opts.color || "#e8c2a4"), nail = new T.Color(opts.nails || skin), names = [], id = b => { const k = side + b; let i = names.indexOf(k); if (i < 0) { i = names.length; names.push(k); } return i; };
+  const skin = new T.Color(typeof glove === "string" ? glove : opts.color || "#e8c2a4"), nail = new T.Color(opts.nails || skin), names = [], fore = [], id = b => { const k = side + b; let i = names.indexOf(k); if (i < 0) { i = names.length; names.push(k); } return i; };
   if (!opts.nails) nail.lerp(new T.Color("#fff1ee"), .42); const noNail = opts.nails === false, warm = new T.Color(skin.r, skin.g * .8, skin.b * .78);
   const c = new T.Color(), real = b => bones[side + b] ? b : /3$/.test(b) ? b.slice(0, -1) + 2 : b; // phalange sans os : celle d'avant
   for (let i = 0; i < n; i++) {
@@ -221,7 +222,9 @@ export function handShape(bones, side, opts = {}) {
     c.toArray(C, i * 3);
     let L = S.inf[i].map(([b, k]) => [real(b), k]);
     if (soft && L.length === 2) { // demi-pli entre deux os qui se suivent
-      if (L[1][0] === "Hand" && L[0][0] !== "ForeArm") L.reverse(); // paume d'abord : le demi-pli est celui du doigt, jamais celui du poignet
+      if (L[1][0] === "Hand" && L[0][0] !== "ForeArm") { // paume d'abord : le demi-pli est celui du doigt, jamais celui du poignet
+        const h = L[1][1] / (L[0][1] + L[1][1]); if (opts.fore !== false && h > .25 && h < .75) fore.push(i); L.reverse();
+      }
       const [[a, ka], [b, kb]] = L, up = kb / (ka + kb); if (a !== b) L = up < .5 ? [[a, 1 - 2 * up], [b + "~", 2 * up]] : [[b + "~", 2 - 2 * up], [b, 2 * up - 1]];
       if (a === "ForeArm") L = L.map(([x, k]) => [x === "ForeArm" ? "ForeArm^1" : x, k]);
     } else if (soft && L.length === 1 && L[0][0] === "ForeArm") L = [["ForeArm^1", 1]];
@@ -235,7 +238,7 @@ export function handShape(bones, side, opts = {}) {
   const at = b => { // place de l'os dans le repère du poignet (doigts droits : simples translations)
     const o = new T.Vector3(); let x = bones[b]; if (b === side + "ForeArm") return o.copy(bones[side + "Hand"].position).negate(); while (x && x !== bones[side + "Hand"]) { o.add(x.position); x = x.parent; } return o;
   };
-  g.userData = { bones: names, inverses: names.map(b => { const p = at(b.replace(/[~^].*$/, "")); return new T.Matrix4().makeTranslation(-p.x, -p.y, -p.z); }), wrist: { y: S.rim.v, z: S.rim.u * Z, x: (S.rim.d - S.rim.p) / 2, rx: (S.rim.d + S.rim.p) / 2, rz: S.rim.a, crease: S.v0 }, radius: S.R };
+  g.userData = { bones: names, inverses: names.map(b => { const p = at(b.replace(/[~^].*$/, "")); return new T.Matrix4().makeTranslation(-p.x, -p.y, -p.z); }), wrist: { y: S.rim.v, z: S.rim.u * Z, x: (S.rim.d - S.rim.p) / 2, rx: (S.rim.d + S.rim.p) / 2, rz: S.rim.a, crease: S.v0 }, radius: S.R, fore };
   return g;
 }
 

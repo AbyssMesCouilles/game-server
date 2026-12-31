@@ -60,8 +60,8 @@ const pale = (L, W, s, { th = .014, n = 14, gaine = false, bout = RED } = {}) =>
   const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(N, 3)); g.setAttribute("color", new T.Float32BufferAttribute(C, 3)); g.setIndex(I); return g; };
 /** Pièces cachées sous une jupe (bas de jambe, chaussures) : elles suivent le tissu et non la jambe. Rien ne peut donc le traverser. w(côté) : poids du tissu, à gauche (1) et à droite (-1). */
 const dessous = (A, mat, faire, w) => { const L = A.lot(mat), k0 = L.w.length, P = { 1: w(1), "-1": w(-1) }; faire(); for (let k = k0; k < L.w.length; k++) L.w[k] = P[L.pos[k * 3] > 0 ? 1 : -1]; };
-/** Mains de la tenue (coupe : hands: false). */
-const mains = (A, c, gants) => A.hands({ color: c.glove, nails: false, glove: gants });
+/** Mains de la tenue (coupe : hands: false). fore: false : poses réglées avec l'avant-bras mesuré sans la naissance des doigts (voir guard.js). */
+const mains = (A, c, gants) => A.hands({ color: c.glove, nails: false, glove: gants, fore: false });
 /** Mélange de deux listes de poids [[os, part], …] : k = 0 → a, k = 1 → b. */
 const fusion = (a, b, k, part) => { if (k < .01) return a; const W = new Map(); for (const [n, x] of a) W.set(n, x * (1 - k)); for (const [n, x] of b) W.set(n, (W.get(n) || 0) + x * k); return quatre([...W], part); };
 /** Bout de soulier rapporté : il épouse la tige (anneaux de trente points écrits par A.shoes à partir de k0) et s'arrête net à z0 devant la cheville, sous un passepoil. */

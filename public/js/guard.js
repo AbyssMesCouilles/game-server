@@ -66,6 +66,9 @@ function measure(ch) {
       const b = si.getComponent(i, best); who[i] = names[b]; v0.fromBufferAttribute(pos, i); if (mats[b]) v0.applyMatrix4(mats[b]); else who[i] = "";
       P[i * 3] = v0.x; P[i * 3 + 1] = v0.y; P[i * 3 + 2] = v0.z;
     }
+    // Naissance de l'auriculaire et de l'index : comptée dans l'avant-bras, comme lors du réglage des poses.
+    // La compter dans la paume change la grosseur du bras d'un rien, et des mains se posent ailleurs (jusqu'à 10 cm au salon).
+    for (const i of g.userData.fore || []) who[i] = (who[i].startsWith("Left") ? "Left" : "Right") + "ForeArm";
     const ix = g.index, n = ix ? ix.count : pos.count;
     for (let t = 0; t < n; t += 3) {
       const a = ix ? ix.getX(t) : t, b = ix ? ix.getX(t + 1) : t + 1, c = ix ? ix.getX(t + 2) : t + 2, w = who[a];

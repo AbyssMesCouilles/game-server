@@ -313,6 +313,7 @@ export class Atelier {
       const g = handShape(this.X, s, { size: this.m.handSize, build: this.m.hand, soft: true, ...opts, ...(opts[s] || {}) }), L = this.lot("main"), start = L.pos.length / 3, names = g.userData.bones, { position: p, normal: q, color: c, skinIndex: si, skinWeight: sw } = g.attributes;
       g.applyMatrix4(this.rest.get(s + "Hand")); g.computeVertexNormals();
       for (let i = 0; i < p.count; i++) { L.pos.push(p.getX(i), p.getY(i), p.getZ(i)); L.nrm.push(g.attributes.normal.getX(i), g.attributes.normal.getY(i), g.attributes.normal.getZ(i)); L.col.push(c.getX(i), c.getY(i), c.getZ(i)); L.uv.push(.25, .5); const w = []; for (let j = 0; j < 4; j++) { const k = sw.array[i * 4 + j]; if (k > 0) w.push([names[si.array[i * 4 + j]], k]); } L.w.push(w); }
+      for (const i of g.userData.fore) (L.fore ||= []).push(start + i);
       for (const i of g.index.array) L.idx.push(start + i); void q; g.dispose();
     }
     return this;
@@ -396,7 +397,7 @@ export class Atelier {
         for (let j = 0; j < 3; j++) { nr[i * 3 + j] = Math.round(clamp(L.nrm[i * 3 + j], -1, 1) * 127); co[i * 3 + j] = Math.min(65535, Math.max(0, Math.round(L.col[i * 3 + j] * 65535))); }
       }
       g.setAttribute("position", new T.BufferAttribute(new Float32Array(L.pos), 3)); g.setAttribute("normal", new T.BufferAttribute(nr, 3, true)); g.setAttribute("color", new T.BufferAttribute(co, 3, true)); g.setAttribute("uv", new T.BufferAttribute(uv, 2));
-      g.setAttribute("skinIndex", new T.BufferAttribute(si, 4)); g.setAttribute("skinWeight", new T.BufferAttribute(sw, 4, true)); g.setIndex(new T.BufferAttribute(n < 65535 ? new Uint16Array(L.idx) : new Uint32Array(L.idx), 1)); g.userData.shared = true;
+      g.setAttribute("skinIndex", new T.BufferAttribute(si, 4)); g.setAttribute("skinWeight", new T.BufferAttribute(sw, 4, true)); g.setIndex(new T.BufferAttribute(n < 65535 ? new Uint16Array(L.idx) : new Uint32Array(L.idx), 1)); g.userData.shared = true; if (L.fore) g.userData.fore = L.fore;
       markFabric(g,L);
       groups.push({ geometry: g, material: special.get(name) || new T.MeshStandardMaterial({ color: "#ffffff", vertexColors: true, ...(MATS[name] || MATS.main), ...(name === "main" ? this.look || {} : {}) }), shadows: name in MATS ? true : !!L.shadow });
     }

@@ -78,7 +78,7 @@ export const FICHES = {
 export const COUPES = {
   // Femme-violoncelle : table d'épicéa devant, fond d'érable ondé derrière, éclisses sur les flancs, quatre cordes, chignon en volute.
   s1_violoncelle: { morph: "femme", hands: false, spec: { bust: .022, waist: 1, hips: 1.04, shoulder: 16.8, hand: "normal", handSize: .9 }, make(A, c, m) {
-    A.hands({ color: c.glove, nails: "#a8323a" });
+    A.hands({ color: c.glove, nails: "#a8323a", fore: false });
     const V = { mat: "vernis" }, { skin, shoe } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, W = devant(trail(A, .85), .045), peau = memoire(B);
     // la caisse : épaules rondes, taille en échancrure, hanches rondes, puis la jupe file droit jusqu'au sol
     const galbe = (y, a) => { const s = sin(a) ** 2; return (.026 + .032 * s) * bell(y - .87, y > .87 ? .085 : .13) + .014 * (1 - s) * bell(y - .68, .08) - (.004 + .02 * s) * bell(y - .4, .14) + .085 * ss(.36, .03, y) ** 1.5; };
@@ -249,7 +249,7 @@ export const COUPES = {
   // Le beatmaker : seize pads sur la poitrine, potards sur la poche, forme d'onde et vu-mètres sur les manches, câbles de patch en guise de cheveux.
   s1_potard: { morph: "homme", hands: false, spec: { shoulder: 19.8, waist: 1.04 }, make(A, c, m) {
     const { skin, coat, pants, shoe } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, peau = memoire(B), COTE = "#3a3549", TURQ = "#3fd8d0", CITRON = "#ffe27a", MAND = "#ff9a3d", LILAS = "#b9a4f2", VIF = "#ff5f9a", L4 = { mat: "led" };
-    A.hands({ color: c.glove, nails: false });
+    A.hands({ color: c.glove, nails: false, fore: false });
     // cargo large, poches à rabat, bas resserré
     legs(A, [[-.1, .008, pants], [.13, .012], [.34, .032], [.8, .04], [1.2, .046], [1.62, .05], [1.8, .04], [1.8, .03, "#e4d3b8"], [1.92, .028]], { fold: .011, step: .024 });
     both((s, i) => { A.patch(A.leg[s], .78, d(88), .15, .165, "#f3e2c6", { out: .046, th: .016, e: .3, n: 26 }); A.patch(A.leg[s], .64, d(88), .16, .06, "#fff6e6", { out: .06, th: .01, e: .3, n: 24 }); A.place(A.leg[s], .655, d(88), .071, ball(.0085, 9), i > 0 ? VIF : TURQ, { ...V, scale: [1, 1, .5] }); });
