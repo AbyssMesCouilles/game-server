@@ -56,7 +56,8 @@ export class SonsRendus {
     for (let k = i + 1; k < n; k++) L[k - 1] = L[k]; L[n - 1] = b; return b;
   }
 
-  /** Prépare les tables, trois à la fois : le rendu a lieu sur ses propres fils, celui du jeu ne fait que monter les recettes.
+  /** Prépare les tables, huit à la fois : le rendu a lieu sur ses propres fils, celui du jeu ne fait que monter les recettes.
+   *  À trois, elles attendaient le fil du jeu, occupé par la carte : 0,3 s de chargement en plus à la première partie.
    *  « armes » : sons des armes déjà dans la partie, servis en premier. */
   async prepare(armes = new Set()) {
     const apres = ([nom, o]) => nom === "gunshot" && !o.s && !armes.has(o.w) ? 1 : 0, file = RECETTES.slice().sort((a, b) => apres(a) - apres(b)), poste = async () => {
@@ -68,7 +69,7 @@ export class SonsRendus {
         } catch (e) { console.warn("son en direct", cle, e); }
       }
     };
-    await Promise.all([poste(), poste(), poste()]); this.pret = true;
+    await Promise.all(Array.from({ length: 8 }, poste)); this.pret = true;
   }
   libere() { this.fini = true; this.tables.clear(); this.octets = 0; }
 
