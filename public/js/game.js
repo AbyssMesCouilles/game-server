@@ -197,6 +197,7 @@ export class PlaygroundGame {
       const at = new THREE.Vector3(0, -50, 0), far = at.clone().add(new THREE.Vector3(0, 0, 3));
       this.fx.explosion(at, "rocket", -50); this.fx.shot(at, far); this.fx.shot(at, far, { silent: true }); this.fx.flame(at, new THREE.Vector3(0, 0, 1), 5);
       this.fx.trail(at); this.fx.feathers(at, 2); this.fx.blood(at, 2); this.fx.path([at, far]); this.fx.fireOn(at); this.fx.dust(at, 1); this.fx.glintSprite().removeFromParent();
+      this.habitants?.prepare();
       matieresParFormat(this.scene);
       this.scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ["map", "emissiveMap", "bumpMap", "normalMap"]) if (m[k]) this.renderer.initTexture(m[k]); });
       this.fx.updateTrails(0);

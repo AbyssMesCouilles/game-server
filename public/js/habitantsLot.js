@@ -110,10 +110,31 @@ export class HabitantsLot {
     this.soldat = this.lot(mat, "habitants-soldats-2", "visiere", g.attributes.position.count, g.index.count, g); this.corps = g;
   }
 
+  /** Pendant le chargement : la tenue de chacun est cousue et son motif envoyé. Avant, c'était fait dans l'image où il
+   *  apparaissait (4 à 11 ms d'image figée), et la table entière était refaite quand une couche manquait. */
+  prepare() {
+    const g = this.game, vus = new Set(), tous = [...g.npcPool?.values() || RIEN, [...g.npcs?.values() || RIEN].map(o => o.char)].flat();
+    const s = this.soldat ? null : tous.find(c => !c.model && c.one?.mesh?.visible); if (s) this.habille(s);
+    if (this.soldat && this.portes().size + 2 > this.couches) this.motifsNeufs(this.cote);
+    let envoi = false;
+    for (const c of tous) {
+      if (vus.has(c.skin)) continue; vus.add(c.skin); const p = { un: null }; this.tenue(p, c);
+      if (p.un && p.id >= 0 && this.motif(p.un.mat.map, true) >= 0) envoi = true;
+    }
+    if (envoi) { const gl = this.renderer.getContext(); this.renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, this.gl); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); }
+    // rien n'est encore parti vers la carte graphique : le premier envoi prend tout, ces plages seraient renvoyées pour rien
+    const f = this.cousu.geometry; for (const a of [...Object.values(f.attributes), f.index]) a?.clearUpdateRanges();
+  }
+
   // ---------- Motifs des tenues : une couche par motif, copiée telle quelle ----------
+  /** Motifs différents portés dans la partie (personnages en réserve compris). */
+  portes() {
+    const vus = new Set(); for (const l of [...this.game.npcPool?.values() || RIEN, [...this.game.npcs?.values() || RIEN].map(o => o.char)]) for (const c of l) if (c.one && !c.model && c.one.mat.map !== this.base) vus.add(c.one.mat.map);
+    return vus;
+  }
   motifsNeufs(cote) {
     // autant de couches que de motifs différents dans la partie, plus deux d'avance
-    const vus = new Set(); for (const l of [...this.game.npcPool?.values() || RIEN, [...this.game.npcs?.values() || RIEN].map(o => o.char)]) for (const c of l) if (c.one && !c.model && c.one.mat.map !== this.base) vus.add(c.one.mat.map);
+    const vus = this.portes();
     this.motifsLibres(); const r = this.renderer, gl = r.getContext(), n = this.couches = Math.max(4, vus.size + 2); this.cote = cote;
     const t = this.gl = gl.createTexture(), tex = this.U.hMotifs.value = new T.DataArrayTexture(null, 1, 1, 1);
     r.state.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.floor(Math.log2(cote)) + 1, gl.SRGB8_ALPHA8, cote, cote, n);
@@ -129,8 +150,9 @@ export class HabitantsLot {
   motifsLibres() {
     const tex = this.U.hMotifs.value; if (!tex) return; this.renderer.getContext().deleteTexture(this.gl); this.renderer.properties.remove(tex); this.renderer.state.unbindTexture?.(); this.U.hMotifs.value = null; this.motifs.length = 0; this.gl = null;
   }
-  /** Couche de ce motif : -1 pour la texture d'origine, -2 si elle ne peut pas entrer dans le lot. */
-  motif(map) {
+  /** Couche de ce motif : -1 pour la texture d'origine, -2 si elle ne peut pas entrer dans le lot.
+   *  serie : plusieurs motifs à la suite, les niveaux réduits sont calculés une seule fois à la fin (voir prepare). */
+  motif(map, serie = false) {
     if (map === this.base) return -1;
     if (!map?.isCanvasTexture || map.wrapS !== T.ClampToEdgeWrapping || map.wrapT !== T.ClampToEdgeWrapping || map.minFilter !== T.LinearMipmapLinearFilter || map.magFilter !== T.LinearFilter || map.colorSpace !== T.SRGBColorSpace || map.image.width !== map.image.height) return -2;
     // nouvelle définition des tenues (réglage) : tout est recopié
@@ -140,14 +162,14 @@ export class HabitantsLot {
       i = this.motifs.length;
       if (i >= this.couches) { // plein : la place d'un motif que plus personne ne porte, sinon une table plus grande
         i = this.motifs.findIndex((_, k) => !this.places.some(p => p && p.motif === k));
-        if (i < 0) { this.refait(this.cote); return this.motif(map); }
+        if (i < 0) { this.refait(this.cote); return this.motif(map, serie); }
       }
     }
     const r = this.renderer, gl = r.getContext(), A = gl.TEXTURE_2D_ARRAY, e = gl.getExtension("EXT_texture_filter_anisotropic"), f = Math.min(map.anisotropy, r.capabilities.getMaxAnisotropy());
     r.state.bindTexture(A, this.gl);
     if (e && f !== this.finesse) { this.finesse = f; gl.texParameterf(A, e.TEXTURE_MAX_ANISOTROPY_EXT, Math.max(1, f)); }
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, map.flipY); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, map.premultiplyAlpha); gl.pixelStorei(gl.UNPACK_ALIGNMENT, map.unpackAlignment); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    gl.texSubImage3D(A, 0, 0, 0, i, this.cote, this.cote, 1, gl.RGBA, gl.UNSIGNED_BYTE, map.image); gl.generateMipmap(A);
+    gl.texSubImage3D(A, 0, 0, 0, i, this.cote, this.cote, 1, gl.RGBA, gl.UNSIGNED_BYTE, map.image); if (!serie) gl.generateMipmap(A);
     this.motifs[i] = { map, v: map.version }; return i;
   }
 
