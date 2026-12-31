@@ -2,7 +2,7 @@
 // centimètres au-dessus du vrai sol et les pieds passent dedans : un objet plat posé à la hauteur des pieds serait caché dessous.
 // La liste des surfaces plates est faite une seule fois par carte (game.js) et rangée dans la scène de la carte : elle part avec elle.
 // Au salon, au casier et dans les aperçus, la scène n'en a pas : la réponse est toujours 0.
-const { abs, min, cos, sin, floor, hypot } = Math;
+const { abs, min, max, cos, sin, floor, hypot } = Math;
 const CASE = 4, MARGE = .002, PORTEE = .12, PLAFOND = .08;
 /** Ce qui laisse voir le sol au travers ne le cache pas. */
 const CLAIR = new Set(["glowPool", "frost", "silkFall", "glass", "fence"]);
@@ -21,47 +21,99 @@ const touche = (a, b) => {
 };
 const forme = (x, z, hx, hz, tour = 0, r = 0, y = 0) => ({ x, z, hx, hz, ux: cos(tour), uz: -sin(tour), r, y });
 
+/** Où tombe le point du monde (x, z) dans le repère d'une forme. */
+const dansX = (s, x, z) => (x - s.x) * s.ux + (z - s.z) * s.uz, dansZ = (s, x, z) => (z - s.z) * s.ux - (x - s.x) * s.uz;
+const dedans = (s, x, z) => s.r ? hypot(x - s.x, z - s.z) <= s.r : abs(dansX(s, x, z)) <= s.hx && abs(dansZ(s, x, z)) <= s.hz;
+/** Part de la surface s couverte par un volume v (rectangles, tournés ou non : à quelques centimètres près, cela suffit). */
+const couvre = (s, v) => {
+  const a = abs(s.ux * v.ux + s.uz * v.uz), b = abs(s.ux * v.uz - s.uz * v.ux), f = a > .99 || b > .99 || v.r ? 1 : .8, hx = f * (v.hx * a + v.hz * b) + v.r * .89, hz = f * (v.hx * b + v.hz * a) + v.r * .89, x = dansX(s, v.x, v.z), z = dansZ(s, v.x, v.z), k = s.r ? .89 * s.r : 0, sx = s.hx + k, sz = s.hz + k;
+  return max(0, min(sx, x + hx) - max(-sx, x - hx)) * max(0, min(sz, z + hz) - max(-sz, z - hz));
+};
+
 /** Liste des surfaces plates d'une carte dépliée, rangée par cases de quatre mètres. */
 export function releveSol(map) {
-  const murs = new Map(), grille = new Map(), L = [];
-  for (const b of map.boxes || []) {
-    if (b.brk) continue; const s = forme((b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2, (b.max[0] - b.min[0]) / 2, (b.max[2] - b.min[2]) / 2, 0, 0, b.max[1]);
-    if (!b.pass) range(murs, s); if (!b.hidden && !CLAIR.has(b.look)) L.push(s);
-  }
+  const murs = new Map(), petits = new Map(), poses = new Map(), grille = new Map(), L = [], V = [], bon = [];
+  // trop étroit : un câble, une plinthe ; trop court : un petit objet
+  const garde = s => { s.court = 2 * (min(s.hx, s.hz) + s.r); s.long = 2 * (max(s.hx, s.hz) + s.r); if (s.court >= .08 && s.long >= .15) L.push(s); };
+  const volume = (s, y0) => { s.y0 = y0; if (s.y - y0 > .08) V.push(s); return s; };
+  const boite = (d, tour) => volume(forme((d.min[0] + d.max[0]) / 2, (d.min[2] + d.max[2]) / 2, (d.max[0] - d.min[0]) / 2, (d.max[2] - d.min[2]) / 2, tour, 0, d.max[1]), d.min[1]);
+  for (const b of map.boxes || []) { const s = boite(b, 0); if (b.brk) continue; if (!b.pass) range(murs, s); if (!b.hidden && !CLAIR.has(b.look)) garde(s); }
   for (const d of map.decor || []) {
-    if (d.rotX || d.rotZ || CLAIR.has(d.look)) continue;
-    if (d.type === "cyl") { if (!d.axis) L.push(forme(d.x, d.z, 0, 0, 0, d.r2 ?? d.r, d.y1)); }
-    else if (d.type === "img") { if (d.flat) L.push(forme(d.x, d.z, d.w / 2, d.h / 2, d.ry || 0, 0, d.y)); }
-    else if (!d.type && d.min) L.push(forme((d.min[0] + d.max[0]) / 2, (d.min[2] + d.max[2]) / 2, (d.max[0] - d.min[0]) / 2, (d.max[2] - d.min[2]) / 2, d.rotY || 0, 0, d.max[1]));
+    if (d.rotX || d.rotZ) continue; let s = null;
+    if (d.type === "img") { if (d.flat) s = forme(d.x, d.z, d.w / 2, d.h / 2, d.ry || 0, 0, d.y); }
+    else if (d.type === "cyl") { if (!d.axis) s = volume(forme(d.x, d.z, 0, 0, 0, d.r2 ?? d.r, d.y1), d.y0); }
+    else if (!d.type && d.min) s = boite(d, d.rotY || 0);
+    if (s && !CLAIR.has(d.look)) garde(s);
   }
-  let n = 0;
+  L.sort((a, b) => a.y - b.y);
   for (const s of L) {
-    // assez large pour être du sol : les petits objets posés dessus (plots, câbles, pieds de meuble) ne soulèvent rien
-    const l = 2 * (min(s.hx, s.hz) + s.r); if (l < .1) continue;
     let bas = s.y > 0 && s.y <= PORTEE ? 0 : null;
-    cases(s, k => { for (const b of murs.get(k) || []) if (b.y < s.y - MARGE && b.y >= s.y - PORTEE && (bas === null || b.y > bas) && touche(s, b)) bas = b.y; });
-    if (bas === null || s.y - bas > .035 && l < .5) continue;
+    cases(s, k => { const M = murs.get(k); if (M) for (const b of M) if (b.y < s.y - MARGE && b.y >= s.y - PORTEE && (bas === null || b.y > bas) && touche(s, b)) bas = b.y; });
+    if (bas === null) continue;
+    // e : hauteur au-dessus du sol solide ; m : épaisseur au-dessus de ce qui est dessiné juste dessous
+    const e = s.y - bas; let m = !s.r && s.court >= .6 && s.y - s.y0 <= .0205 ? s.y - s.y0 : e;
+    for (const q of poses.get(cle(floor(s.x / CASE), floor(s.z / CASE))) || []) if (q.y >= bas && s.y - q.y > MARGE && s.y - q.y < m && dedans(q, s.x, s.z)) m = s.y - q.y;
+    // épais et court, c'est un socle ou un plot, pas du sol. Une bande longue compte, même large de neuf centimètres ; un dessin mince aussi
+    s.large = s.court >= 2; const mince = m <= .0205 || s.court >= .9 && m <= .035;
+    if (!mince && s.long < (s.r ? 1.6 : 1.2) || e > PLAFOND && !s.large) continue;
+    if (m > .0205 && !s.large) { s.pris = 0; range(petits, s); }
+    bon.push(s); range(poses, s);
+  }
+  // le socle d'un meuble n'est pas du sol : un volume plus haut couvre l'essentiel de sa place et n'en laisse voir qu'un liseré
+  if (petits.size) for (const v of V) cases(v, k => { const P = petits.get(k); if (P) for (const s of P) if (v !== s && s.vu !== v && v.y > s.y + .08 && v.y0 <= s.y + .06 && v.y0 >= s.y - .15) { s.vu = v; s.pris += couvre(s, v); } });
+  let n = 0;
+  for (const s of bon) {
+    s.vu = null; if (s.pris) { const a = 2 * s.hx + 1.78 * s.r, b = 2 * s.hz + 1.78 * s.r; if (s.pris > .5 * a * b && (a * b - s.pris) / (2 * (a + b)) < .12) continue; }
     range(grille, s); n++;
   }
   return { grille, n };
 }
 
-
-/** La plus haute surface sous la forme p, au-dessus des pieds. Entre 8 et 12 cm, elle ne compte que si le personnage a les pieds dedans (tombes du
- *  Cimetière) : à côté, c'est un rebord, et il ne soulève pas l'objet. Plus haut, c'est un meuble. */
+/** Une surface compte-t-elle pour un personnage dont les pieds sont en x, z, à la hauteur y ? Au-delà de 8 cm, seulement un vrai sol de plus de deux mètres
+ *  de large où il a les pieds dedans : à côté, c'est un rebord ; plus étroit, c'est une butte ; plus haut, c'est un meuble. */
+const compte = (s, y, pieds) => { const d = s.y - y; return d > MARGE && d <= PORTEE && (d <= PLAFOND || s.large && touche(pieds, s)); };
+/** La plus haute surface sous la forme p, au-dessus des pieds. */
 function haut(sol, p, x, z, y) {
   let h = 0; const pieds = forme(x, z, 0, 0, 0, .2);
-  cases(p, k => { for (const s of sol.grille.get(k) || []) { const d = s.y - y; if (d > h && d > MARGE && d <= PORTEE && touche(p, s) && (d <= PLAFOND || touche(pieds, s))) h = d; } });
+  cases(p, k => { for (const s of sol.grille.get(k) || []) if (s.y - y > h && touche(p, s) && compte(s, y, pieds)) h = s.y - y; });
   return h;
 }
 /** Hauteur (en mètres) du sol visible au-dessus de y, sous un disque de rayon r centré en x, z. */
 export const solVisible = (scene, x, y, z, r = 0) => { const sol = scene?.userData.sol; return sol ? haut(sol, forme(x, z, 0, 0, 0, r), x, z, y) : 0; };
-/** La même chose pour un personnage, sous un rectangle de son repère (+Z devant lui, +X à sa gauche). */
-export function solSous(c, x0, x1, z0, z1) {
-  const { position: o, rotation, parent } = c.root, sol = parent?.userData.sol; if (!sol) return 0;
-  const a = rotation.y, x = (x0 + x1) / 2, z = (z0 + z1) / 2;
-  return haut(sol, forme(o.x + x * cos(a) + z * sin(a), o.z - x * sin(a) + z * cos(a), (x1 - x0) / 2, (z1 - z0) / 2, a), o.x, o.z, o.y);
+/** Un rectangle du repère d'un personnage (+Z devant lui, +X à sa gauche), posé dans le monde. */
+const pose = (o, a, x0, x1, z0, z1, r = 0) => { const x = (x0 + x1) / 2, z = (z0 + z1) / 2; return forme(o.x + x * cos(a) + z * sin(a), o.z - x * sin(a) + z * cos(a), (x1 - x0) / 2, (z1 - z0) / 2, a, r); };
+/** Hauteur du sol visible au-dessus des pieds d'un personnage, sous un petit disque de son repère, ou sous un rectangle de demi-côtés dx et dz. */
+export function solSous(c, x, z, r = .05, dx = 0, dz = 0) {
+  const { position: o, rotation, parent } = c.root, sol = parent?.userData.sol; return sol ? haut(sol, pose(o, rotation.y, x - dx, x + dx, z - dz, z + dz, r), o.x, o.z, o.y) : 0;
 }
-/** Pour un accessoire d'emote : f(t) donne cette hauteur. Lue au départ, puis une seule fois à 0,3 s : vu de loin, un ami finit alors de glisser jusqu'à
- *  sa place. Rien d'autre n'est calculé pendant l'emote. */
-export function solEmote(c, x0, x1, z0, z1) { let h = solSous(c, x0, x1, z0, z1), relu = false; return t => { if (!relu && t > .3) { relu = true; h = solSous(c, x0, x1, z0, z1); } return h; }; }
+/** Un objet raide à cheval sur un bord : le côté le plus haut s'enfonce un peu plutôt que de laisser l'autre pendre à plus de 2,5 cm du sol nu. */
+export const cale = (haut, bas) => min(haut, bas + .025);
+/** Hauteur d'un objet raide dont le pied est un disque de rayon r. */
+export function pied(c, x, z, r) { const h = solSous(c, x, z, r); let bas = h; if (h) for (let i = 0; i < 8; i++) bas = min(bas, solSous(c, x + r * cos(i * .7854), z + r * sin(i * .7854), 0)); return cale(h, bas); }
+
+/** Le relief du sol visible sous un rectangle du repère d'un personnage. Presque toujours, il est plat : `h` suffit et `bosse` est faux. À cheval sur un bord,
+ *  `bosse` est vrai et le rectangle est découpé en nx par nz carreaux :
+ *  dessus(x, z) passe toujours au-dessus de ce qui dépasse (un tissu, un cercle), pres(x, z) suit le sol au plus près (un pied, une goutte). */
+export function relief(c, x0, x1, z0, z1, nx, nz) {
+  const { position: o, rotation, parent } = c.root, sol = parent?.userData.sol, R = { h: 0, bosse: false, dessus: () => R.h, pres: () => R.h }; if (!sol) return R;
+  const a = rotation.y, p = pose(o, a, x0, x1, z0, z1), pieds = forme(o.x, o.z, 0, 0, 0, .2), S = new Set();
+  cases(p, k => { for (const s of sol.grille.get(k) || []) if (!S.has(s) && touche(p, s) && compte(s, o.y, pieds)) { S.add(s); R.h = max(R.h, s.y - o.y); } });
+  if (!S.size) return R;
+  // la plus haute couvre les quatre coins : c'est plat
+  const coins = [[x0, z0], [x0, z1], [x1, z0], [x1, z1]].map(([x, z]) => pose(o, a, x, x, z, z));
+  for (const s of S) if (s.y - o.y > R.h - 1e-6 && coins.every(q => dedans(s, q.x, q.z))) return R;
+  const dx = (x1 - x0) / nx, dz = (z1 - z0) / nz, C = new Float32Array(nx * nz), N = new Float32Array((nx + 1) * (nz + 1)), T = [...S].sort((a, b) => b.y - a.y), q = pose(o, a, x0, x0 + dx, z0, z0 + dz), ca = cos(a), sa = sin(a), X = q.x, Z = q.z; let bas = 9;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    q.x = X + i * dx * ca + j * dz * sa; q.z = Z - i * dx * sa + j * dz * ca; let h = 0; for (const s of T) if (touche(q, s)) { h = s.y - o.y; break; }
+    C[j * nx + i] = h; bas = min(bas, h); for (const k of [0, 1, nx + 1, nx + 2]) { const m = j * (nx + 1) + i + k; if (h > N[m]) N[m] = h; }
+  }
+  if (bas > R.h - 1e-6) return R;
+  const lit = (A, n, m, u, v) => { u = min(n - 1, max(0, u)); v = min(m - 1, max(0, v)); const i = min(n - 2, floor(u)), j = min(m - 2, floor(v)), k = j * n + i; u -= i; v -= j; return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + n] * (1 - u) + A[k + n + 1] * u) * v; };
+  R.bosse = true; R.dessus = (x, z) => lit(N, nx + 1, nz + 1, (x - x0) / dx, (z - z0) / dz); R.pres = (x, z) => lit(C, nx, nz, (x - x0) / dx - .5, (z - z0) / dz - .5); return R;
+}
+/** Pour un accessoire d'emote : lis() relève ses hauteurs au départ, puis une seconde fois à 0,3 s si le personnage a bougé (vu de loin, un ami finit alors de
+ *  glisser jusqu'à sa place). Rien d'autre n'est relevé pendant l'emote. */
+export function suitSol(c, lis) {
+  const o = c.root.position, x = o.x, y = o.y, z = o.z, a = c.root.rotation.y; let fait = false; lis();
+  return t => { if (fait || t <= .3) return; fait = true; if (hypot(o.x - x, o.z - z) > .004 || abs(o.y - y) > .001 || abs(c.root.rotation.y - a) > .004) lis(); };
+}

@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { ease, seg, hump, lerp, fract, pop, seed, mix3, std, inst, put, card, palm, burst, together } from "../sugarAtelierEmotes.js";
 import { bump, rot, done } from "../sugarSpectacle.js";
 import { ajouteEffets } from "../sugarAtelierEffets.js";
-import { solEmote, solSous } from "../solVisible.js";
+import { cale, pied, relief, solSous, suitSol } from "../solVisible.js";
 import { model, plate, starShape, lathe, tube, limb, sheet, sculpt, ball, cyl, ring, rbox, fade } from "../sugarAtelier.js";
 const { sin, cos, PI, min, max, abs, floor, exp, sqrt, hypot } = Math, TAU = PI * 2;
 
@@ -257,6 +257,8 @@ function padVu(k) { for (let i = 0; i < 6; i++) k.add(new THREE.BoxGeometry(.066
 const BRIS = 4.6, TABLE = [-.7, 0, .5], H_TABLE = .8, NOTES = [[1.05, 60], [1.55, 64], [2, 67], [2.45, 72], [2.88, 76], [3.28, 79], [3.68, 84]], ROSE = [5.7, 6.2];
 const monte = t => { let k = 0; NOTES.forEach(([a], i) => k += seg(t, a - .06, a + .24) / NOTES.length); return k; };
 
+/** Le guéridon a trois pattes : sa hauteur sur un sol peint. */
+const patte = (c, x, z) => { const H = [0, 1, 2].map(i => solSous(c, x + .21 * sin(i * TAU / 3 + .5), z + .21 * cos(i * TAU / 3 + .5), .02)); return cale(max(...H), min(...H)); };
 function utGueridon(k) {
   const veine = (p, o) => { const v = sin(p.x * 21 + 3 * sin(p.z * 13) + 1.6 * sin(p.x * 47 + p.z * 31)); return o.set("#ff9dbf").lerp(CLAIR, .1 + .75 * max(0, v) ** 2).lerp(FONCE, .5 * max(0, 1 - abs(v + .35) * 5)); };
   k.add(lathe([[0, .752], [.2, .752], [.232, .757], [.24, .768], [.236, .78], [.222, .7865], [.18, .7875], [.12, .788], [.06, .788], [0, .788]], 44, 16), { c: veine, r: .16 }); k.add(ring(.238, .0085, 44, 8), OR, 0, .767, 0, PI / 2); k.add(lathe([[0, .72], [.05, .722], [.17, .744], [.2, .753]], 28), OR);
@@ -311,6 +313,22 @@ function tapisTexture() {
   const etoile = (cx, cy, r) => { x.beginPath(); for (let i = 0; i < 10; i++) { const a = i * PI / 5 - PI / 2, q = i % 2 ? r * .48 : r; x.lineTo(cx + cos(a) * q, cy + sin(a) * q); } x.fill(); }; for (const [a, b, r] of [[90, 64, 17], [166, 64, 17], [128, 128, 23], [90, 192, 17], [166, 192, 17], [128, 0, 23], [128, 256, 23]]) etoile(a, b, r);
   for (const s of [0, 1]) { const e = s ? n - 34 : 0; x.fillStyle = "#ffcb57"; x.fillRect(e, 0, 34, n); x.fillStyle = "#e08f1f"; for (let y = -64; y < n; y += 64) { x.beginPath(); if (s) { x.moveTo(e, y + 34); x.lineTo(e + 34, y); x.lineTo(e + 34, y + 32); x.lineTo(e, y + 66); } else { x.moveTo(0, y); x.lineTo(34, y + 34); x.lineTo(34, y + 66); x.lineTo(0, y + 32); } x.fill(); } x.fillStyle = "#c98a1e"; x.fillRect(s ? e - 3 : 34, 0, 3, n); }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+/** La toile posée sur un relief R : une grille qui passe toujours au-dessus de ce qui dépasse, et deux tranches dorées. jusqua(L) la déroule sur L mètres. */
+function drapTapis(R) {
+  const nx = 8, nz = 20, w = nx + 5, n = w * (nz + 1), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), idx = [], g = new THREE.BufferGeometry(), X = i => i <= nx ? -.43 + .86 * i / nx : i < nx + 3 ? -.43 : .43, e = .02; let fait = 0;
+  for (let j = 0; j <= nz; j++) for (let i = 0; i < w; i++) {
+    const k = j * w + i, x = X(i), z = Z0 + (Z1 - Z0) * j / nz; pos[k * 3] = x; uv[k * 2] = i <= nx ? i / nx : i < nx + 3 ? .01 : .99;
+    if (i > nx) nor[k * 3] = i < nx + 3 ? -1 : 1; else { const a = (R.dessus(x + e, z) - R.dessus(x - e, z)) / (2 * e), b = (R.dessus(x, z + e) - R.dessus(x, z - e)) / (2 * e), l = hypot(a, 1, b); nor[k * 3] = -a / l; nor[k * 3 + 1] = 1 / l; nor[k * 3 + 2] = -b / l; }
+    if (j < nz) { if (i < nx) idx.push(k, k + w, k + 1, k + 1, k + w, k + w + 1); else if (i === nx + 1) idx.push(k, k + 1, k + w, k + 1, k + w + 1, k + w); else if (i === nx + 3) idx.push(k, k + w, k + 1, k + 1, k + w, k + w + 1); }
+  }
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .05, (Z0 + Z1) / 2), 1.6);
+  g.userData.jusqua = L => {
+    if (L === fait) return; fait = L;
+    for (let j = 0; j <= nz; j++) { const z = min(Z0 + (Z1 - Z0) * j / nz, Z0 + L), v = (Z0 - z) / .86; for (let i = 0; i < w; i++) { const k = j * w + i; pos[k * 3 + 1] = R.dessus(pos[k * 3], z) + (i === nx + 2 || i === nx + 4 ? .001 : .015); pos[k * 3 + 2] = z; uv[k * 2 + 1] = v; } }
+    g.attributes.position.needsUpdate = g.attributes.uv.needsUpdate = true;
+  };
+  return g;
 }
 function defRouleau(k) { // rayon 1, axe en travers du tapis : la spirale se voit aux deux bouts
   k.at(0, 0, 0, 0, 0, PI / 2, 1, k => { k.add(cyl(1, 1, .63, 40, true), { c: "#ff6fa6", r: .9 }); for (const s of [-1, 1]) k.add(cyl(1, 1, .115, 40, true), { c: "#ffcb57", r: .75 }, 0, s * .3725, 0);
@@ -435,7 +453,10 @@ export const EFFETS = {
   s1_pads(c) {
     const me = rejoint(c, "s1_pads", 8, -1, PB * 4), S = GRILLES[me.rang % 4], z0 = boiteZ(mesure(c)), g = new THREE.Group(), b = new THREE.Group(); c.root.add(g); g.add(b); b.position.set(0, HAUT_P, z0); objet(b, "boite", padBoite, .3);
     const pads = inst(b, bloc(.075, .024, .075, .009), std(0xffffff, { roughness: .32 }), 16), lum = inst(b, model("ea_vu", padVu, 0).children[0].geometry, std(0xffffff, { roughness: .3 }), 16);
-    const ondes = inst(g, new THREE.RingGeometry(.9, 1, 48).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: .75, depthWrite: false, side: THREE.DoubleSide }), 5), cubes = inst(g, bloc(1, 1, 1, .2), std(0xffffff, { roughness: .28 }), 12), etoiles = burst(g, "etoile", 16, .2), col = new THREE.Color(), base = RANGS.map(h => new THREE.Color(h)), BL = new THREE.Color(0xffffff), V0 = S.vif, jet = c.isLobbyModel ? .78 : 1, sol = solEmote(c, -1.2, 1.2, -1.1, 1.3); cubes.castShadow = true;
+    const ondes = inst(g, new THREE.RingGeometry(.9, 1, 48).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: .75, depthWrite: false, side: THREE.DoubleSide }), 5), cubes = inst(g, bloc(1, 1, 1, .2), std(0xffffff, { roughness: .28 }), 12), etoiles = burst(g, "etoile", 16, .2), col = new THREE.Color(), base = RANGS.map(h => new THREE.Color(h)), BL = new THREE.Color(0xffffff), V0 = S.vif, jet = c.isLobbyModel ? .78 : 1; cubes.castShadow = true;
+    // à cheval sur le bord d'une piste, les ondes épousent la marche : cinq cercles à part, dont la hauteur est lue point par point dans le relief
+    let R = null, plis = null; const sol = suitSol(c, () => { R = relief(c, -1.35, 1.35, -1.25, 1.45, 18, 18); if (R.bosse) plis ||= Array.from({ length: 5 }, (_, i) => { const m = inst(g, new THREE.RingGeometry(.9, 1, 96).rotateX(-PI / 2), ondes.material, 1); m.setColorAt(0, BL); m.visible = false; return m; }); });
+    const epouse = (m, r, bas) => { const P = m.geometry.attributes.position, n = P.count / 2; for (let k = 0; k < n; k++) { const y = bas + R.dessus(P.getX(k + n) * r, .1 + P.getZ(k + n) * r); P.setY(k, y); P.setY(k + n, y); } P.needsUpdate = true; };
     for (let i = 0; i < 16; i++) { pads.setColorAt(i, base[i >> 2]); lum.setColorAt(i, base[i >> 2]); } for (let i = 0; i < 12; i++) cubes.setColorAt(i, BL); for (let i = 0; i < 5; i++) ondes.setColorAt(i, BL);
     return { update(t) {
       const a = t - me.ne, on = pop((a - .04) / .36) * (1 - seg(t, FIN_P + .16, FIN_P + .42)), plie = seg(t, FIN_P + .12, FIN_P + .42), choc = exp(-max(0, t - FIN_P) * 9) * (t >= FIN_P ? 1 : 0), q = (t - PT) / PB, dernier = depuis(t, S.tR);
@@ -444,25 +465,28 @@ export const EFFETS = {
         put(pads, i, padX(k), .034 - en, padZ(l), max(.001, n)); col.copy(base[l]).lerp(BL, .55 * e).multiplyScalar(.82 + 1.1 * e); pads.setColorAt(i, col); const f = max((d < 2 ? min(1, d / .1) * exp(-max(0, d - .1) * 5.5) : 0) * .36, vag * .52, choc * .2); put(lum, i, padX(k), .04, padZ(l), f > .02 ? 1 : 0, 0, 0, 0, f + .001); col.copy(base[l]).multiplyScalar(1 + .25 * e); lum.setColorAt(i, col); }
       done(pads); done(lum); pads.instanceColor.needsUpdate = lum.instanceColor.needsUpdate = true;
       // une onde au sol et un cube de lumière par pad frappé : on les voit aussi de dos
-      const bas = .014 + sol(t); let n = 0; while (n < V0.length && V0[n].t <= t) n++;
-      for (let i = 0; i < 5; i++) { const j = n - 1 - ((n - 1 - i) % 5 + 5) % 5, h = V0[j], d = h ? t - h.t : 9, fin = i === n % 5 && t >= FIN_P ? t - FIN_P : 9, e = min(d, fin); if (e < .75 && j >= 0) { col.copy(fin < d ? BL : base[h.l]); ondes.setColorAt(i, col); put(ondes, i, 0, bas + i * .001, .1, (.25 + (fin < d ? 1.1 : .75) * (1 - (1 - e / .75) ** 2)), 0, 0, 0, 1); } else put(ondes, i, 0, -9, 0, .001); } done(ondes); ondes.instanceColor.needsUpdate = true; ondes.material.opacity = .7;
+      sol(t); const bas = .014 + R.h; let n = 0; ondes.visible = !R.bosse; if (plis) for (const m of plis) m.visible = false; while (n < V0.length && V0[n].t <= t) n++;
+      for (let i = 0; i < 5; i++) { const j = n - 1 - ((n - 1 - i) % 5 + 5) % 5, h = V0[j], d = h ? t - h.t : 9, fin = i === n % 5 && t >= FIN_P ? t - FIN_P : 9, e = min(d, fin); if (e < .75 && j >= 0) { const r = .25 + (fin < d ? 1.1 : .75) * (1 - (1 - e / .75) ** 2); col.copy(fin < d ? BL : base[h.l]); ondes.setColorAt(i, col); put(ondes, i, 0, bas + i * .001, .1, r, 0, 0, 0, 1); if (R.bosse) { const m = plis[i]; m.visible = true; m.setColorAt(0, col); m.instanceColor.needsUpdate = true; put(m, 0, 0, 0, .1, r, 0, 0, 0, 1); done(m); epouse(m, r, .014 + i * .001); } } else put(ondes, i, 0, -9, 0, .001); } done(ondes); ondes.instanceColor.needsUpdate = true; ondes.material.opacity = .7;
       for (let i = 0; i < 12; i++) { const j = n - 1 - ((n - 1 - i) % 12 + 12) % 12, h = V0[j], d = h ? t - h.t : 9; if (j >= 0 && d < 1.15) { const s = j % 2 ? 1 : -1, x = h.k * PAS - .13, e = d / 1.15; cubes.setColorAt(i, base[h.l]); put(cubes, i, x + s * (.8 + .16 * seed(j)) * (1 - (1 - e) ** 2), HAUT_P + .1 + (2.35 * d - 1.35 * d * d) * jet, z0 + .14, .12 * pop(d / .12) * (1 - ease((e - .72) / .28)), d * 4 + j, d * 5, j); }
         else if (t > FIN_P && d - (t - FIN_P) >= 1.15) { const f = t - FIN_P, e = f / .55, s = i % 2 ? 1 : -1; cubes.setColorAt(i, base[(i >> 1) & 3]); put(cubes, i, s * (.3 + (.35 + .5 * seed(i + 2)) * (1 - (1 - min(1, e)) ** 2)), HAUT_P + .05 + ((3 + 1.1 * seed(i)) * f - 3.2 * f * f) * jet, z0 - (.15 + .5 * seed(i + 5)) * e, .13 * pop(f / .1) * (1 - ease((e - .66) / .34)), f * 7 + i, f * 6, i); } else put(cubes, i, 0, -9, 0, .001); } done(cubes); cubes.instanceColor.needsUpdate = true;
       etoiles((t - FIN_P - .04) * 1.9, 0, HAUT_P + .8, z0 - .3, .9 * jet, 1.05);
     }, dispose() { together.delete(me); rend(g); } };
   },
   s1_contreut(c) {
-    const g = new THREE.Group(), t0 = new THREE.Group(); c.root.add(g); g.add(t0); const tx = c.isLobbyModel ? -.58 : TABLE[0], h = solSous(c, tx - .24, tx + .24, TABLE[2] - .24, TABLE[2] + .24), bas = .03 + solSous(c, -1.5, .7, -.4, 1.4); t0.position.set(tx, h, TABLE[2]); objet(t0, "gueridon", utGueridon, .4); const verre = objet(t0, "verre", utVerre, 0), pied = objet(t0, "pied", k => utPied(k), 0), rose = objet(g, "rose", utRose, .3);
+    const g = new THREE.Group(), t0 = new THREE.Group(); c.root.add(g); g.add(t0); const tx = c.isLobbyModel ? -.58 : TABLE[0], peint = solSous(c, tx, TABLE[2], 0, 1.6, 1.6), h = peint && patte(c, tx, TABLE[2]); t0.position.set(tx, h, TABLE[2]); objet(t0, "gueridon", utGueridon, .4); const verre = objet(t0, "verre", utVerre, 0), pied = objet(t0, "pied", k => utPied(k), 0), rose = objet(g, "rose", utRose, .3);
     const eclats = lot(g, "eclat", utEclat, 26, 0), petales = lot(g, "petale", utPetale, 14, 0), ondes = inst(g, new THREE.TorusGeometry(1, .045, 5, 30), new THREE.MeshBasicMaterial({ transparent: true, opacity: .85, depthWrite: false }), 10), etoiles = burst(g, "etoile", 9, .13), col = new THREE.Color(), PINK = new THREE.Color(0xff5fa2), GOLD = new THREE.Color(0xffd45e), H = new THREE.Vector3(), X = new THREE.Vector3(tx, H_TABLE + .29 + h, TABLE[2]), Z = new THREE.Vector3(0, 0, 1);
+    // là où chaque éclat et chaque pétale touche terre : un sol peint a sa propre hauteur, lue une fois au départ
+    const chute = (i, bas) => { const vy = 1.1 + 2 * seed(i + 7), y0 = X.y + .1 * (seed(i + 3) - .5); return (vy + sqrt(vy * vy + 19.6 * (y0 - bas))) / 9.8; }, basE = new Float64Array(26).fill(.03), basP = new Float64Array(14).fill(.03);
+    if (peint) { for (let i = 0; i < 26; i++) { const a = i * 2.4, v = (.45 + 1.05 * seed(i)) * (chute(i, .03) + .06); basE[i] += solSous(c, tx + v * cos(a), TABLE[2] + v * sin(a), .02); } for (let i = 0; i < 14; i++) basP[i] += solSous(c, -.75 + 1.5 * (i + seed(i + 2)) / 14, .3 + .5 * (seed(i + 4) - .3), .03); }
     for (let i = 0; i < 26; i++) eclats.setColorAt(i, col.set([0xffffff, 0xc9ecff, 0xff8fbc][i % 3])); for (let i = 0; i < 10; i++) ondes.setColorAt(i, PINK);
     return { update(t) {
       const on = pop((t - .04) / .4) * (1 - seg(t, 6.98, 7.26)), K = monte(t), peur = t < BRIS ? K ** 1.7 * seg(t, 1, 1.4) : 0, v = pop((t - .2) / .3); taille(t0, on); t0.rotation.y = .8 * (1 - ease(t / .45));
       // le verre tremble de plus en plus, glisse un peu, puis il ne reste que le pied, tout surpris
       verre.visible = t < BRIS && v > 0; verre.position.set(.014 * sin(t * 47) * peur, H_TABLE - .012 + .02 * abs(sin(t * 38)) * peur * peur, .012 * cos(t * 53) * peur); verre.rotation.set(.12 * sin(t * 61) * peur, 0, .17 * sin(t * 55) * peur); verre.scale.setScalar(max(.001, v * 1.3)); verre.scale.x *= 1 + .06 * sin(t * 88) * peur * peur;
       const d = t - BRIS; pied.visible = d >= 0; if (d >= 0) { pied.position.set(0, H_TABLE - .012, 0); pied.scale.setScalar(1.3); pied.rotation.set(.3 * exp(-d * 3) * sin(d * 17), 0, .34 * exp(-d * 3) * cos(d * 17) * min(1, d * 12)); }
-      eclats.visible = d >= 0 && d < 1.9; if (eclats.visible) { for (let i = 0; i < 26; i++) { const a = i * 2.4, vx = (.45 + 1.05 * seed(i)) * cos(a), vz = (.45 + 1.05 * seed(i)) * sin(a), vy = 1.1 + 2 * seed(i + 7), y0 = X.y + .1 * (seed(i + 3) - .5), sol = (vy + sqrt(vy * vy + 19.6 * (y0 - bas))) / 9.8, q = min(d, sol), r = min(.32, max(0, d - sol)), y = d < sol ? y0 + vy * d - 4.9 * d * d : bas + max(0, .9 * r - 2.9 * r * r); put(eclats, i, X.x + vx * (q + .4 * r), y, X.z + vz * (q + .4 * r), .062 * (.6 + .8 * seed(i + 11)) * (1 - ease((d - 1.15 - .4 * seed(i + 5)) / .3)), i + d * 11, i * 2 + d * 8, d * 6); } done(eclats); }
+      eclats.visible = d >= 0 && d < 1.9; if (eclats.visible) { for (let i = 0; i < 26; i++) { const a = i * 2.4, vx = (.45 + 1.05 * seed(i)) * cos(a), vz = (.45 + 1.05 * seed(i)) * sin(a), vy = 1.1 + 2 * seed(i + 7), y0 = X.y + .1 * (seed(i + 3) - .5), bas = basE[i], sol = chute(i, bas), q = min(d, sol), r = min(.32, max(0, d - sol)), y = d < sol ? y0 + vy * d - 4.9 * d * d : bas + max(0, .9 * r - 2.9 * r * r); put(eclats, i, X.x + vx * (q + .4 * r), y, X.z + vz * (q + .4 * r), .062 * (.6 + .8 * seed(i + 11)) * (1 - ease((d - 1.15 - .4 * seed(i + 5)) / .3)), i + d * 11, i * 2 + d * 8, d * 6); } done(eclats); }
       etoiles(d > 0 ? d * 1.35 : -1, X.x, X.y - .1, X.z, .6, .75);
-      const p = t - 6.3; petales.visible = p > 0 && p < 1.2; if (petales.visible) { for (let i = 0; i < 14; i++) { const u = p - .22 * seed(i), y = 2.35 - 1.5 * u; put(petales, i, -.75 + 1.5 * (i + seed(i + 2)) / 14 + .1 * sin(u * 5 + i), max(bas, y), .3 + .5 * (seed(i + 4) - .3) + .08 * cos(u * 4 + i), u > 0 ? .055 * pop(u / .15) * (1 - ease((p - .78) / .32)) : 0, u * 3 + i, i * 2 + u * 2, .8 * sin(u * 5 + i)); } done(petales); }
+      const p = t - 6.3; petales.visible = p > 0 && p < 1.2; if (petales.visible) { for (let i = 0; i < 14; i++) { const u = p - .22 * seed(i), y = 2.35 - 1.5 * u; put(petales, i, -.75 + 1.5 * (i + seed(i + 2)) / 14 + .1 * sin(u * 5 + i), max(basP[i], y), .3 + .5 * (seed(i + 4) - .3) + .08 * cos(u * 4 + i), u > 0 ? .055 * pop(u / .15) * (1 - ease((p - .78) / .32)) : 0, u * 3 + i, i * 2 + u * 2, .8 * sin(u * 5 + i)); } done(petales); }
     }, rig(t) {
       // la voix : des anneaux partent de la bouche et vont serrer le verre
       const h = c.bones?.Head, K = monte(t), ch = hump(t, 1.05, 1.3, BRIS - .1, BRIS + .05); ondes.visible = ch > .01 && !!h; if (ondes.visible) { h.updateWorldMatrix(true, false); const k = 1 / (N.setFromMatrixScale(h.matrixWorld).x || 1); c.root.worldToLocal(H.set(0, .03 * k, .17 * k).applyMatrix4(h.matrixWorld)); C.subVectors(X, H); QA.setFromUnitVectors(Z, N.copy(C).normalize());
@@ -477,16 +501,20 @@ export const EFFETS = {
     if (me.rang) { const app = objet(g, "appareil", defAppareil, 0), chef = me.chef; if (c.overlay) c.overlay.faceId = "tapis_photo";
       return { update(t) { if (chef && c.overlay) { A.copy(chef.c.root.position); c.root.worldToLocal(A); c.overlay.cible = Math.atan2(A.x, A.z) * ease((t - me.ne) / .35) * (1 - seg(t, 7.3, 7.8)); } },
         rig(t) { accroche(c, "Head", app); const k = seg(t, 6.2, 6.5); C.set(0, .065 - .3 * k, mesure(c).bouche + .1 + .1 * k).applyQuaternion(app.quaternion); app.position.add(C); taille(app, pop((t - me.ne - .12) / .3) * (1 - seg(t, 6.45, 6.7))); C.set(0, .07, .07).applyQuaternion(app.quaternion).add(app.position); for (let i = 0; i < FLASHS.length; i++) eclair(i, t, FLASHS[i][0] + .04 * me.rang, C.x / pres, C.y, C.z, (i + me.rang) % 2 ? 0 : .58); done(flash); }, dispose() { together.delete(me); rend(g); } }; }
-    const tex = tapisTexture(), lay = add2(g, new THREE.BoxGeometry(.86, .014, 1), std(0xffffff, { map: tex, roughness: .92 })), roul = lot(g, "rouleau", defRouleau, 2, 0), pot = lot(g, "poteau", defPoteau, 4, 0), cor = lot(g, "cordon", defCordon, 2, 0), coeurs = burst(g, "coeur", 9, .17), P = new THREE.Vector3(), sol = solEmote(c, -.71, .71, -1.32, 1.58); lay.castShadow = false; lay.receiveShadow = true;
+    const tex = tapisTexture(), lay = add2(g, new THREE.BoxGeometry(.86, .014, 1), std(0xffffff, { map: tex, roughness: .92 })), roul = lot(g, "rouleau", defRouleau, 2, 0), pot = lot(g, "poteau", defPoteau, 4, 0), cor = lot(g, "cordon", defCordon, 2, 0), coeurs = burst(g, "coeur", 9, .17); lay.castShadow = false; lay.receiveShadow = true;
+    // chaque objet a sa hauteur, lue sous lui seul ; à cheval sur un bord, la toile suit la marche comme un tissu, et les rouleaux s'appuient dessus
+    const P = new THREE.Vector3(), dalle = lay.geometry, HP = [0, 0, 0, 0]; let R = null, drap = null, ry = 0, rp = 0;
+    const sol = suitSol(c, () => { R = relief(c, -.43, .43, Z0, Z1, 8, 20); for (let i = 0; i < 4; i++) HP[i] = pied(c, i % 2 ? .6 : -.6, i > 1 ? .78 : -.52, .1); drap?.dispose(); drap = R.bosse ? drapTapis(R) : null; lay.geometry = drap || dalle; });
+    const appui = z => { ry = R.h; rp = 0; if (!R.bosse) return; let a = R.dessus(-.4, z), b = R.dessus(.4, z); const m = max(a, b); a = max(a, cale(m, a)); b = max(b, cale(m, b)); let k = 0; for (const u of [.25, .5, .75]) k = max(k, R.dessus(-.4 + .8 * u, z) - lerp(a, b, u) - .02); ry = (a + b) / 2 + k; rp = (b - a) / .8; };
     return { update(t) {
-      const zf = roule(t), L = max(.02, zf - Z0), d = chemin(t), on = pop(t / .2) * (1 - seg(t, 7.84, 7.98)), reste = 1 - (zf - Z0) / (Z1 - Z0), rf = .042 + .085 * sqrt(max(0, reste)), h = sol(t);
-      // sur un sol peint, le tapis s'épaissit vers le haut : son dessous ne flotte jamais
-      lay.position.set(0, .008 + h / 2, Z0 + L / 2); lay.scale.set(max(.001, on), 1 + h / .014, L); tex.repeat.set(1, L / .86); tex.offset.y = -(d + zf) / .86 % 1;
-      for (const i of [0, 1]) { const r = (i ? .042 : rf) * on, z = i ? Z0 : zf; put(roul, i, 0, r + h, z, on, (i ? d : d + (zf - Z0)) / .06, 0, 0, max(1e-4, r), max(1e-4, r)); } done(roul);
-      for (let i = 0; i < 4; i++) { const s = i % 2 ? 1 : -1, av = i > 1, k = pop((t - .22 - i * .09) / .26) * (1 - seg(t, 7.45 + i * .04, 7.62 + i * .04)), ch = (t - .22 - i * .09) / .2; put(pot, i, s * .6, h + .28 * (1 - min(1, max(0, ch)) ** 2), av ? .78 : -.52, k); } done(pot);
-      for (const i of [0, 1]) { const k = pop((t - .6 - i * .06) / .3) * (1 - seg(t, 7.34, 7.5)); put(cor, i, i ? .6 : -.6, h + .775 * (1 - k) * .3, -.52, max(k, 1e-4), 0, 0, 0, max(k, 1e-4), max(min(1, k * 1.5), 1e-4)); } done(cor);
+      const zf = roule(t), L = max(.02, zf - Z0), d = chemin(t), on = pop(t / .2) * (1 - seg(t, 7.84, 7.98)), reste = 1 - (zf - Z0) / (Z1 - Z0), rf = .042 + .085 * sqrt(max(0, reste)); sol(t);
+      if (drap) { drap.userData.jusqua(L); lay.position.set(0, 0, 0); lay.scale.set(max(.001, on), 1, 1); tex.repeat.set(1, 1); tex.offset.y = (L - d - zf) / .86 % 1; }
+      else { lay.position.set(0, .008 + R.h, Z0 + L / 2); lay.scale.set(max(.001, on), 1, L); tex.repeat.set(1, L / .86); tex.offset.y = -(d + zf) / .86 % 1; }
+      for (const i of [0, 1]) { const r = (i ? .042 : rf) * on, z = i ? Z0 : zf; appui(z); put(roul, i, 0, r + ry, z, on, (i ? d : d + (zf - Z0)) / .06, 0, 0, max(1e-4, r), max(1e-4, r)); if (rp) roul.instanceMatrix.array[i * 16 + 1] += rp * on; } done(roul);
+      for (let i = 0; i < 4; i++) { const s = i % 2 ? 1 : -1, av = i > 1, k = pop((t - .22 - i * .09) / .26) * (1 - seg(t, 7.45 + i * .04, 7.62 + i * .04)), ch = (t - .22 - i * .09) / .2; put(pot, i, s * .6, HP[i] + .28 * (1 - min(1, max(0, ch)) ** 2), av ? .78 : -.52, k); } done(pot);
+      for (const i of [0, 1]) { const k = pop((t - .6 - i * .06) / .3) * (1 - seg(t, 7.34, 7.5)); put(cor, i, i ? .6 : -.6, HP[i] + .775 * (1 - k) * .3, -.52, max(k, 1e-4), 0, 0, 0, max(k, 1e-4), max(min(1, k * 1.5), 1e-4)); if (HP[i] !== HP[i + 2]) cor.instanceMatrix.array[i * 16 + 9] += (HP[i + 2] - HP[i]) / 1.3 * min(1, k * 1.5); } done(cor);
       let amis = 0; for (const o of together) if (o.id === me.id && o.rang && o.chef === me) amis |= 1 << o.rang % 2; for (let i = 0; i < FLASHS.length; i++) { const F = FLASHS[i]; eclair(i, t, F[0], F[1], F[2], F[3], amis >> i % 2 & 1 ? 0 : .62); } done(flash);
-    }, rig(t) { if (t > 6.9 && t < 8 && palm(c, "Right", P)) { const u = (t - 6.96) * 1.25; coeurs(u, P.x * .6, 1.42, .55 + .7 * max(0, u), .55, .4); } else coeurs(-1); }, dispose() { together.delete(me); tex.dispose(); rend(g); } };
+    }, rig(t) { if (t > 6.9 && t < 8 && palm(c, "Right", P)) { const u = (t - 6.96) * 1.25; coeurs(u, P.x * .6, 1.42, .55 + .7 * max(0, u), .55, .4); } else coeurs(-1); }, dispose() { together.delete(me); tex.dispose(); if (drap) dalle.dispose(); rend(g); } };
   },
 };
 
