@@ -1,10 +1,37 @@
 // Vague 3, lot « sacs-a » : six sacs. Marche à suivre : RECETTE.md, § 3. Modèle : sugarAtelierSacs.js.
 // Repère : origine au milieu du dos, +z vers le joueur, -z vers l'extérieur. Ce fichier n'importe JAMAIS skins.js ni vague3/sacs.js.
-// Imports utiles, à recopier selon tes besoins :
-//   import * as T from "three";
-//   import { TAU, PI, sin, cos, abs, min, max, hypot, atan2, floor, mix, clamp, smooth, rnd, V, fade, sway, ball, rbox, box, cyl, ring, gem, lathe, panels, loft, limb, tube, band, rail, sculpt, sheet, plate, outline, starShape, heartShape, roundRect, clay } from "../sugarAtelier.js";
-//   import { harness, bow, puff, both, gloss, cloth, lit, GOLD, BRASS, STEEL, ROSE, CREAM, WHITE, MINT, TEAL, DEEP, SKY, NAVY, LEMON, LILAC, COCOA, CARAMEL, CHERRY, INK, LEAF } from "../sugarAtelierSacs.js";
 // Contrôle du lot : LOT=sacs-a node --test --test-force-exit test/vague3.test.cjs (vert quand le lot est fini).
+
+import * as T from "three";
+import { TAU, PI, sin, cos, abs, min, max, hypot, atan2, floor, mix, clamp, smooth, rnd, V, fade, sway, ball, rbox, box, cyl, ring, gem, lathe, panels, loft, limb, tube, band, rail, sculpt, sheet, plate, outline, starShape, heartShape, roundRect, clay } from "../sugarAtelier.js";
+import { harness, bow, puff, both, gloss, cloth, lit, GOLD, BRASS, STEEL, ROSE, CREAM, WHITE, MINT, TEAL, DEEP, SKY, NAVY, LEMON, LILAC, COCOA, CARAMEL, CHERRY, INK, LEAF } from "../sugarAtelierSacs.js";
+
+// ---------- Outils du lot ----------
+// Chaque sac se dessine dans un repère retourné (demi-tour autour de y) : x vers la droite de l'image vue de dos, y vers le haut, z vers l'extérieur.
+
+/** Coussin cousu : boîte aux coins ronds, maille serrée près des bords. fn retouche ensuite chaque point (gonfler, creuser). */
+function mou(w, h, d, r, n = 14, fn = null) {
+  const f = v => mix(v, sin(v * PI / 2), 0.6), a = w / 2, b = h / 2, c = d / 2;
+  return sculpt(new T.BoxGeometry(2, 2, 2, n, n, max(4, n >> 1)), p => {
+    const x = f(p.x) * a, y = f(p.y) * b, z = f(p.z) * c, i = clamp(x, r - a, a - r), j = clamp(y, r - b, b - r), l = clamp(z, r - c, c - r), q = r / (hypot(x - i, y - j, z - l) || 1);
+    p.set(i + (x - i) * q, j + (y - j) * q, l + (z - l) * q); if (fn) fn(p);
+  });
+}
+/** Couture piquée : petits tirets le long de f(t) → [x, y, z], t de 0 à 1. */
+function pique(k, f, n, look, r = 0.0012, plein = 0.58) {
+  for (let i = 0; i < n; i++) k.add(tube([f(i / n), f((i + plein) / n)], r, { seg: 1, rad: 4, cap: false }), look);
+}
+/** Contour d'un rectangle aux coins ronds, posé à la profondeur z : passepoils et joncs. */
+function contour(w, h, r, z, n = 6) {
+  const L = [], a = w / 2 - r, b = h / 2 - r;
+  for (const [x, y, d] of [[a, b, 0], [-a, b, 1], [-a, -b, 2], [a, -b, 3]]) for (let i = 0; i <= n; i++) { const t = (d + i / n) * PI / 2; L.push([x + r * cos(t), y + r * sin(t), z]); }
+  return L;
+}
+/** Bercement : petite rotation autour de l'axe (ax, ay, az, en radians) qui passe par (bx, by, bz), dans le repère du sac. poids(p) dose l'effet. */
+const berce = (bx, by, bz, ax, ay, az, phase = 0, vite = 3, poids = null) => (p, o) => {
+  const x = p.x - bx, y = p.y - by, z = p.z - bz, k = poids ? poids(p) : 1;
+  return sway(o, (ay * z - az * y) * k, (az * x - ax * z) * k, (ax * y - ay * x) * k, phase, vite);
+};
 
 // ===== GABARIT (posé par le socle) ===================================================================================
 // Forme d'attente : les bretelles, une grosse boule à la couleur de la rareté et une petite boule blanche.
@@ -17,7 +44,69 @@ const provisoire = teinte => k => { PROVISOIRE_SACS.harness(k, PROVISOIRE_SACS.N
 
 /** Sacs : s1_x(k) { harness(k, NAVY); k.add(forme, aspect, x, y, z, rx, ry, rz); … } Garde la forme « deux espaces, s1_x(k) { ». */
 export const SACS = {
-  s1_secours: provisoire("#a26bff"),
+  s1_secours(k) { // parachute de secours : rabats sanglés, suspentes rangées, poignée rouge, extracteur au bout d'un ressort
+    const toile = "#faebd2", ombre = "#d9bd92", blanc = new T.Color(toile), brun = new T.Color(ombre), sable = cloth("#d8c39a"), feu = "#ff6a3d", fil = { c: "#b98d52", r: 0.8 }, rouge = gloss("#e3263a", 0.22);
+    harness(k, "#d8c39a", BRASS);
+    k.at(0, -0.105, -0.026, 0, PI, 0, 1, q => {
+      // peau du sac : x en travers, t le long du profil (bas, face, puis retour sur le dessus), decolle = distance à la toile
+      const pli = (x, y) => { const d = hypot(x, y - 0.034), a = atan2(x, y - 0.034); return y > 0.03 ? 0.0034 * sin(a * 9 + sin(a * 4)) * smooth(0.015, 0.06, d) * smooth(0.17, 0.06, d) : 0; };
+      const serre = x => Math.exp(-(((abs(x) - 0.098) / 0.019) ** 2)), fronce = (x, y) => 0.0085 * serre(x) + 0.0022 * sin(y * 95 + abs(x) * 60) * Math.exp(-(((abs(x) - 0.098) / 0.045) ** 2)) * (1 - min(1, abs(y) / 0.17) ** 4) + pli(x, y);
+      const peau = (x, t, decolle = 0) => {
+        const dx = max(0, abs(x) - 0.105), creux = 0.045 - Math.sqrt(max(0, 0.002025 - dx * dx)), s = Math.sign(t) || 1, a = clamp((abs(t) - 0.145) / 0.045, 0, PI / 2), R = 0.045 + decolle, loin = max(0, abs(t) - 0.2157);
+        const y = min(abs(t), 0.145) + R * sin(a);
+        return [x, s * y, 0.0925 + R * cos(a) - loin - creux - fronce(x, s * y) * cos(a) + 0.016 * (1 - (x / 0.15) ** 2) * (1 - min(1, y / 0.19) ** 2)];
+      };
+      const pan = (bord, decolle, nu, nv, e = 0.004) => sheet((u, v) => peau(...bord(u, v), decolle), nu, nv, e);
+      q.add(mou(0.3, 0.38, 0.125, 0.045, 20, p => { const f = smooth(0.0, 0.05, p.z); p.z += f * (0.016 * (1 - min(1, abs(p.x) / 0.15) ** 2) * (1 - min(1, abs(p.y) / 0.19) ** 2) - fronce(p.x, p.y)); if (abs(p.x) > 0.14) p.x += Math.sign(p.x) * 0.006 * (1 - (p.y / 0.19) ** 2) * (1 - 0.35 * abs(sin(p.y * 48))); }), { c: (p, o, n, l) => o.copy(brun).lerp(blanc, smooth(-0.26, -0.02, l.y) * (1 - 0.5 * serre(l.x) * smooth(0, 0.05, l.z))), r: 0.86 }, 0, 0, 0.075);
+      for (const z of [0.05, 0.1]) q.add(tube(contour(0.302, 0.382, 0.046, z), 0.0036, { seg: 48, rad: 5, closed: true }), z > 0.06 ? cloth(feu) : sable);
+      // rabats de côté, puis rabat du haut en langue, bordé d'orange
+      both(s => { q.add(pan((u, v) => [s > 0 ? mix(0.004, 0.101, u) : mix(-0.101, -0.004, u), mix(-0.066, 0.17, v)], 0.0045, 6, 6), { c: (p, o, n, l) => o.copy(brun).lerp(blanc, 0.82 - 0.4 * serre(l.x)), r: 0.86 }); pique(q, t => peau(s * 0.011, mix(-0.06, 0.03, t), 0.0055), 9, fil); });
+      const bas = x => 0.002 + 0.105 * smooth(0.012, 0.118, abs(x)), langue = (u, v) => { const x = mix(-0.103, 0.103, u); return [x, mix(bas(x), 0.25, v)]; };
+      q.add(pan(langue, 0.0095, 22, 16, 0.005), { c: (p, o, n, l) => o.copy(brun).lerp(blanc, 1 - 0.45 * serre(l.x) - 110 * max(0, pli(l.x, l.y)) - 0.3 * smooth(0.05, 0, l.y - bas(l.x))), r: 0.84 });
+      q.add(tube(Array.from({ length: 23 }, (_, i) => { const x = mix(-0.102, 0.102, i / 22); return peau(x, bas(x), 0.008); }), 0.0036, { seg: 44, rad: 6 }), cloth(feu));
+      for (const d of [0.012, 0.019]) pique(q, t => { const x = mix(-0.088, 0.088, t); return peau(x, bas(x) + d, 0.0108); }, 24, fil, 0.0011);
+      // suspentes rangées en zigzag dans leurs élastiques
+      q.add(pan((u, v) => [mix(-0.07, 0.07, u), mix(-0.176, -0.064, v)], 0.004, 6, 8, 0.003), cloth(feu));
+      const corde = { c: "#fff4e2", r: 0.6 }, brin = j => -0.165 + j * 0.0148;
+      for (let j = 0; j < 7; j++) q.add(tube([-0.052, 0, 0.052].map(x => peau(x, brin(j), 0.0085)), 0.0043, { seg: 4, rad: 6, cap: false }), corde);
+      for (let j = 0; j < 6; j++) { const s = j % 2 ? 1 : -1, [x, y, z] = peau(s * 0.052, (brin(j) + brin(j + 1)) / 2, 0.0085); q.add(ring(0.0074, 0.0043, 8, 6, PI), corde, x, y, z, 0, 0, -s * PI / 2); }
+      both(s => q.add(band([-0.17, -0.14, -0.11, -0.08, -0.062].map(y => peau(s * 0.044, y, 0.0125)), 0.011, 0.0034, { seg: 5 }), sable));
+      // sangles et boucles de laiton
+      both(s => {
+        const x = s * 0.098, L = []; for (let i = 0; i <= 22; i++) { const t = mix(-0.27, 0.285, i / 22); L.push(peau(x, t, mix(0.006, 0.015, smooth(-0.1, 0.02, t)))); } q.add(band(L, 0.027, 0.0042, { seg: 30 }), sable);
+        for (const d of [-0.0095, 0.0095]) pique(q, t => { const y = mix(0, 0.185, t); return peau(x + d, y, 0.0172); }, 12, fil, 0.0009);
+        const [bx, by, bz] = peau(x, -0.028, 0.0185);
+        q.at(bx, by, bz, 0, 0, 0, 1, b => {
+          b.add(tube(rail([[-0.0195, -0.015, 0], [0.0195, -0.015, 0], [0.0195, 0.015, 0], [-0.0195, 0.015, 0]], 0.006), 0.0037, { seg: 26, rad: 6, closed: true }), BRASS); b.add(limb([-0.019, 0.001, 0.001], [0.019, 0.001, 0.001], 0.0028, 0.0028, 1, 6), BRASS);
+          b.add(band([[0, 0.014, 0.001], [0, 0, 0.0052], [0, -0.022, 0.0015], [0, -0.05, -0.0015], [s * 0.002, -0.062, 0.002]], 0.025, 0.0036, { seg: 12 }), sable);
+        });
+      });
+      // sangles de côté, tendues d'un passepoil à l'autre
+      both(s => { for (const y of s > 0 ? [0.095, -0.105] : [0.095, 0, -0.105]) { q.add(band([[s * 0.1545, y, 0.02], [s * 0.16, y, 0.06], [s * 0.1565, y, 0.1], [s * 0.14, y, 0.1315], [s * 0.122, y, 0.1405], [s * 0.1, y, 0.143]], 0.02, 0.004, { side: [0, 1, 0], seg: 7 }), sable); q.add(rbox(0.006, 0.027, 0.02, 0.0025), BRASS, s * 0.161, y, 0.066); } });
+      // œillet, aiguille de fermeture, boucle de fil rouge
+      const [, , cz] = peau(0, 0.034, 0.0108);
+      q.add(ring(0.0112, 0.0036, 20, 6), BRASS, 0, 0.034, cz + 0.001); q.add(cyl(0.009, 0.009, 0.002, 16), { c: "#5b4632", r: 0.8 }, 0, 0.034, cz, PI / 2);
+      q.add(tube([[-0.0045, 0.034, cz], [-0.006, 0.036, cz + 0.009], [0, 0.038, cz + 0.014], [0.006, 0.036, cz + 0.009], [0.0045, 0.034, cz]], 0.0019, { seg: 14, rad: 5 }), rouge);
+      q.add(limb([-0.026, 0.0345, cz + 0.0085], [0.024, 0.0375, cz + 0.0085], 0.0021, 0.0021, 1, 6), STEEL);
+      // étiquette de contrôle
+      { const [x, y, z] = peau(-0.045, -0.03, 0.007); q.at(x, y, z, 0, 0.06, 0.07, 1, b => { b.add(plate(roundRect(0.043, 0.03, 0.004), 0.003, 0.001, { steps: 1 }), { c: "#2f7fe0", r: 0.45 }); for (const [w, h, d] of [[0.03, 0.0042, 0.0055], [0.02, 0.0042, -0.0045]]) b.add(box(w, h, 0.0012), "#ffffff", (w - 0.03) / 2, d, 0.002); }); }
+      // poignée en « D », sa poche et son câble gainé
+      q.add(mou(0.036, 0.1, 0.052, 0.014, 8), sable, 0.153, -0.005, 0.085); q.add(band([[0.17, -0.054, 0.085], [0.1745, -0.02, 0.085], [0.1745, 0.02, 0.085], [0.17, 0.044, 0.085]], 0.02, 0.004, { side: [0, 0, 1], seg: 8 }), BRASS);
+      q.add(tube([[0.165, 0.05, 0.088], [0.165, -0.06, 0.088], [0.196, -0.064, 0.09], [0.22, -0.036, 0.092], [0.226, -0.005, 0.092], [0.22, 0.026, 0.092], [0.196, 0.054, 0.09]], 0.0094, { seg: 36, rad: 9, closed: true, side: [0, 0, 1] }), rouge);
+      q.add(tube([[0.156, 0.044, 0.1], [0.15, 0.075, 0.118], peau(0.118, 0.1, 0.014), peau(0.07, 0.098, 0.0145), peau(0.036, 0.062, 0.0145), [0.022, 0.0372, cz + 0.0085]], 0.0032, { seg: 26, rad: 5 }), STEEL);
+      // extracteur : ressort, suspentes et mini-voile à huit fuseaux
+      q.at(0, 0.194, 0.084, 0.66, 0, 0, 1, m => {
+        const H = 0.066, plie = (p, o) => { const h = p.y - 0.089, A = 0.21, x = p.x; return sway(o, h < H ? -A * max(0, h) ** 2 / (2 * H) : -A * (h - H / 2), A * x * smooth(0, H, h), 0, 0, 3); }, R = 0.112;
+        m.add(ring(0.024, 0.005, 24, 6), BRASS, 0, 0, 0, PI / 2); m.add(cyl(0.022, 0.022, 0.004, 24), { c: "#8a6238", r: 0.8 });
+        m.add(tube(Array.from({ length: 56 }, (_, i) => { const u = i / 55, a = u * 5 * TAU, r = mix(0.0175, 0.0135, u); return [cos(a) * r, mix(0.002, H, u), sin(a) * r]; }), 0.0032, { seg: 72, rad: 5 }), { ...BRASS, w: plie });
+        m.add(lathe([[0, 0], [0.016, 0], [0.0175, 0.003], [0.0165, 0.008], [0.006, 0.012], [0, 0.013]], 20), { ...BRASS, w: plie }, 0, H, 0);
+        const voile = (a, v) => { const f = a / TAU * 8, u = f - floor(f), g = sin(PI * u) ** 0.75, t = 0.1 + v * 1.42, r = R * sin(t) * (1 + 0.075 * g * v), y = 0.082 * cos(t) + 0.006 * g * v + 0.012 * g * v ** 6; return [cos(a) * r, H + 0.066 + y, sin(a) * r]; };
+        for (let i = 0; i < 8; i++) { m.add(sheet((u, v) => voile((i + clamp(u, 0.001, 0.999)) / 8 * TAU, 1 - v), 6, 8, 0.0035), { c: i % 2 ? toile : feu, r: 0.6, w: plie }); }
+        for (let i = 0; i < 8; i++) { const a = (i + 0.001) / 8 * TAU, L = []; for (let j = 0; j <= 7; j++) { const p = voile(a, j / 7); L.push([p[0] * 1.012, p[1] + 0.001, p[2] * 1.012]); } m.add(tube(L, 0.0019, { seg: 9, rad: 4, cap: false }), { c: "#d8c39a", r: 0.7, w: plie }); const b = voile(a, 1); m.add(tube([[cos(a) * 0.006, H + 0.009, sin(a) * 0.006], b], 0.0014, { seg: 1, rad: 4, cap: false }), { c: "#fff0d8", r: 0.7, w: plie }); }
+        m.add(lathe([[0, 0], [0.013, -0.001], [0.0135, 0.002], [0.008, 0.005], [0.004, 0.007], [0.006, 0.012], [0, 0.015]], 16, 0), { ...BRASS, w: plie }, 0, H + 0.066 + 0.081, 0);
+      });
+    });
+  },
   s1_boitelettres: provisoire("#a26bff"),
   s1_buste: provisoire("#a26bff"),
   s1_tricot: provisoire("#46b6ff"),
