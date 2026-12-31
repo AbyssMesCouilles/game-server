@@ -3,17 +3,8 @@
 // Contrôle du lot : LOT=sacs-b node --test --test-force-exit test/vague3.test.cjs (vert quand le lot est fini).
 
 import * as T from "three";
-import { TAU, PI, sin, cos, abs, min, max, hypot, atan2, floor, mix, clamp, smooth, rnd, V, fade, sway, ball, rbox, box, cyl, ring, gem, lathe, panels, loft, limb, tube, band, rail, sculpt, sheet, plate, outline, starShape, heartShape, roundRect, clay } from "../sugarAtelier.js";
-import { harness, bow, puff, both, gloss, cloth, lit, GOLD, BRASS, STEEL, ROSE, CREAM, WHITE, MINT, TEAL, DEEP, SKY, NAVY, LEMON, LILAC, COCOA, CARAMEL, CHERRY, INK, LEAF } from "../sugarAtelierSacs.js";
-
-// ===== GABARIT (posé par le socle) ===================================================================================
-// Forme d'attente : les bretelles, une grosse boule à la couleur de la rareté et une petite boule blanche.
-// Remplace chaque ligne marquée par ton objet (la forme exacte est rappelée au-dessus de chaque table), puis SUPPRIME ce bloc :
-// le test de ton lot reste rouge tant que le mot « provisoire » est écrit quelque part dans ce fichier.
-import * as PROVISOIRE_FORMES from "../sugarAtelier.js";
-import * as PROVISOIRE_SACS from "../sugarAtelierSacs.js";
-const provisoire = teinte => k => { PROVISOIRE_SACS.harness(k, PROVISOIRE_SACS.NAVY); k.add(PROVISOIRE_FORMES.ball(.13), teinte, 0, .02, -.17); k.add(PROVISOIRE_FORMES.ball(.06), "#ffffff", 0, .2, -.17); };
-// ===== fin du gabarit ================================================================================================
+import { TAU, PI, sin, cos, abs, min, max, hypot, atan2, floor, mix, clamp, smooth, rnd, V, fade, sway, ball, box, cyl, ring, lathe, panels, loft, limb, tube, band, rail, sculpt, sheet, plate, starShape, heartShape } from "../sugarAtelier.js";
+import { harness, both, gloss, NAVY } from "../sugarAtelierSacs.js";
 
 // ---------- Outils du lot ----------
 const or = { c: "#ffb52b", m: 0.5, r: 0.25 };
@@ -129,7 +120,7 @@ export const SACS = {
         d.at(0.031, 0.043, 0.04, -0.35, 0.86, 0.2, 1.25, b => { b.add(lathe([[0, -0.007], [0.017, -0.007], [0.019, -0.004], [0.019, 0.004], [0.017, 0.007], [0.013, 0.0055], [0, 0.0055]], 24), chrome, 0, 0, 0, PI / 2); b.add(cyl(0.011, 0.011, 0.002, 18), gloss("#ff7fae"), 0, 0, 0.006, PI / 2); b.add(limb([0, -0.014, 0], [0.002, -0.026, 0], 0.0022, 0.0012, 2, 6), chrome); });
       });
       // col de laiton, puis la fleur : huit pétales cannelés, rayons crème, bord doré
-      const G = [0.114, 0.05, 0.062], D = [0.1, 0.5, 0.86], [rx, , rz] = vers(...D), N = hypot(...D), col = new T.CatmullRomCurve3([[0.104, -0.075, 0.075], [0.104, -0.04, 0.062], [0.106, 0.005, 0.046], G].map(a => V(...a)));
+      const G = [0.12, 0.044, 0.084], D = [0.1, 0.5, 0.86], [rx, , rz] = vers(...D), N = hypot(...D), col = new T.CatmullRomCurve3([[0.104, -0.075, 0.075], [0.104, -0.042, 0.066], [0.108, 0.002, 0.062], G].map(a => V(...a)));
       q.add(tube(col.getPoints(8), t => mix(0.012, 0.0165, t), { seg: 16, rad: 14 }), or);
       const fleur = (u, s) => {
         const a = abs(sin(u * 8 * PI)), lobe = a ** 0.62, w = u * TAU + 0.24 * s * s, r = 0.016 + (0.129 + 0.02 * lobe * s * s) * s ** 2.3, y = 0.205 * (1 - (1 - s) ** 1.65) + 0.009 * s * (1 - a) ** 3 - 0.006 * s * s * lobe - 0.02 * smooth(0.86, 1, s) * lobe;
@@ -164,7 +155,7 @@ export const SACS = {
     const noyer = "#7d4a28", brun = "#472413", acier = { c: "#dfe6ee", m: 0.75, r: 0.16 }, encre = { c: "#2b2140", r: 0.5 }, verni = (ax, g = 0) => ({ c: bois(noyer, brun, ax, g, 170), r: 0.2 }), sombre = (ax, g = 0) => ({ c: bois("#4d2816", "#2e150b", ax, g), r: 0.22 });
     const H = 0.3, phi = Math.atan(0.0825 / H), L = H / cos(phi), large = y => mix(0.212, 0.096, clamp(y / L));
     harness(k, "#3b3f4c", { c: "#c9d2dd", m: 0.6, r: 0.28 });
-    k.at(0, -0.24, 0.006, 0, PI, 0, 1.13, q => {
+    k.at(0, -0.252, 0.002, 0, PI, 0, 1.13, q => {
       // caisse : le fond est droit contre le dos, la face penche
       q.add(bloc(1, 1, 1, 0.03, 8, 8, 8, p => { const t = p.y + 0.5; p.set(p.x * mix(0.208, 0.092, t), t * H, mix(0.036, mix(0.18, 0.0975, t), p.z + 0.5)); }), verni("y"), 0, 0, 0);
       q.add(bloc(0.244, 0.022, 0.196, 0.008, 10, 2, 8), sombre("x"), 0, -0.01, 0.12); q.add(bloc(0.226, 0.01, 0.18, 0.004, 8, 1, 6), or, 0, 0.004, 0.12);
@@ -266,7 +257,7 @@ export const SACS = {
   },
   // Turbine à sucre filé : socle rayé, ampoules qui se poursuivent, cuve de métal, gros nuage rose qui tourne sur son cornet.
   s1_turbine(k) {
-    const Z = 0.18, metal = { c: "#e6ebf2", m: 0.45, r: 0.3 }, creme = "#fff0d8", rouge = "#f0357a", bordeaux = "#8c1f3f";
+    const Z = 0.188, metal = { c: "#e6ebf2", m: 0.45, r: 0.3 }, creme = "#fff0d8", rouge = "#f0357a", bordeaux = "#8c1f3f";
     const papier = (tours, a = "#fff4e4", b = "#ff6fa6") => { const A = new T.Color(a), B = new T.Color(b); return { c: (p, o, n, l) => o.copy(A).lerp(B, smooth(-0.15, 0.15, sin(atan2(l.x, l.z) * 1 + l.y * tours))), r: 0.7 }; };
     harness(k, bordeaux, or);
     envers(k, 0, 0, q => {
@@ -288,10 +279,10 @@ export const SACS = {
       q.add(lathe([[0, -0.07], [0.03, -0.07], [0.034, -0.076], [0.034, -0.1], [0.04, -0.108]].reverse(), 20), or, 0, 0, Z); q.add(sculpt(ring(0.098, 0.024, 32, 7), (p, i) => { const a = atan2(p.y, p.x); p.multiplyScalar(1 + 0.05 * sin(a * 9 + p.z * 90)); p.z *= 0.9; }), { c: (p, o, n, l) => o.set("#ff8fc0").lerp(new T.Color("#ffd6e8"), 0.5 + 0.5 * sin(atan2(l.y, l.x) * 14 + l.z * 120)), r: 0.9 }, 0, -0.086, Z, PI / 2);
       // gros nuage sur son cornet
       q.part(0, -0.095, Z, (t, m) => m.makeRotationY(t * 0.75), n => {
-        n.add(lathe([[0, 0], [0.006, 0.002], [0.036, 0.12], [0.038, 0.123], [0.034, 0.123], [0, 0.1]], 24, 0), papier(130));
-        n.add(sucre(16, 44, 64, "#ffd2e6", "#ff7fba", "#ee4a94"), { r: 0.92 }, 0, 0.19, 0, 0, 0, 0, 0.112);
+        n.add(lathe([[0, 0], [0.006, 0.002], [0.035, 0.11], [0.037, 0.113], [0.033, 0.113], [0, 0.09]], 24, 0), papier(130));
+        n.add(sucre(16, 44, 64, "#ffd2e6", "#ff7fba", "#ee4a94"), { r: 0.92 }, 0, 0.177, 0, 0, 0, 0, 0.112);
         const fil = { c: "#ffc4de", r: 0.8 }, f = (a0, y0, r0, tours, h, d) => n.add(tube(Array.from({ length: 13 }, (_, i) => { const u = i / 12, a = a0 + u * tours * TAU, r = r0 + d * u * u; return [sin(a) * r, y0 + h * u + 0.006 * sin(u * 9), cos(a) * r]; }), t => mix(0.0026, 0.0011, t), { seg: 22, rad: 4 }), fil);
-        f(0.2, 0.14, 0.108, 0.42, 0.045, 0.034); f(2.3, 0.2, 0.121, 0.4, 0.05, 0.03); f(4.3, 0.25, 0.11, 0.45, 0.03, 0.045); f(3.2, 0.13, 0.102, 0.35, -0.02, 0.04);
+        f(0.2, 0.127, 0.108, 0.42, 0.045, 0.034); f(2.3, 0.187, 0.121, 0.4, 0.05, 0.03); f(4.3, 0.237, 0.11, 0.45, 0.03, 0.045); f(3.2, 0.117, 0.102, 0.35, -0.02, 0.04);
       });
       // fils qui montent de la cuve et ondulent
       for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + 0.2, y0 = -0.08, L = []; for (let j = 0; j <= 8; j++) { const u = j / 8, r = mix(0.112, 0.06, u ** 1.4) + 0.016 * sin(PI * u), b = a + u * 1.5; L.push([sin(b) * r, y0 + u * mix(0.085, 0.12, rnd(i)), Z + cos(b) * r]); } q.add(tube(L, 0.0015, { seg: 14, rad: 4 }), { c: i % 3 ? "#ff9cc8" : "#ffd9ea", r: 0.8, w: (p, o) => { const u = clamp((p.y - y0) / 0.11), v = sin(PI * u) * 0.012; sway(o, v * cos(a), 0.003 * u, v * sin(a), i * 1.7, 5); } }); }
@@ -352,7 +343,49 @@ export const SACS = {
       cloche([-0.318, 0.062, 0.195], -0.332, 0.136, 0.195, 0.072, -0.05, 0.1, 0.22, 4.1, 3, ["#eef2fb", "#93a0c8", "#c9d6f5"], lune);
     });
   },
-  s1_remontoir: provisoire("#46b6ff"),
+  // Clé de remontoir : platine de laiton vissée au dos, cadran émaillé, roue à rochet, clé à deux cœurs qui avance de trois crans puis souffle.
+  s1_remontoir(k) {
+    const laiton = { c: "#a8641f", m: 0.55, r: 0.34 }, creux = { c: "#0b4653", r: 0.3 }, dore = { c: "#ffb727", m: 0.6, r: 0.2 }, acier = { c: "#e3e9f0", m: 0.6, r: 0.2 }, email = gloss("#0f5f70", 0.22), craie = gloss("#fff0d8", 0.4), rouge = gloss("#e8245f", 0.22), encre = { c: "#2b2140", r: 0.5 };
+    const cran = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 - (1 - x) ** 3 * cos(x * 5.5), tour = t => { const u = t / 3.2, n = floor(u), v = (u - n) * 3.2; return (n * 3 + cran(v / 0.36) + cran((v - 0.5) / 0.36) + cran((v - 1) / 0.36)) * PI / 6; };
+    harness(k, "#8a5520", or, { w: 0.16, h: 0.2, y: -0.06 });
+    k.at(0, -0.068, -0.01, 0, PI, 0, 0.9, q => {
+      const plat = (pts, look, seg = 48) => q.add(lathe(pts, seg), look, 0, 0, 0, PI / 2);
+      // platine : bord moleté, gorge, jonc
+      q.add(sculpt(lathe([[0, 0.02], [0.112, 0.02], [0.117, 0.024], [0.117, 0.034], [0.112, 0.039], [0.104, 0.039]], 144), (p, i) => { const r = hypot(p.x, p.z); if (r > 0.114) { const s = 1 - 0.022 * (floor(atan2(p.x, p.z) / TAU * 72 + 0.25 + 72) % 2); p.x *= s; p.z *= s; } }), laiton, 0, 0, 0, PI / 2);
+      plat([[0.106, 0.037], [0.1055, 0.043], [0.1, 0.045], [0.0965, 0.042], [0.0965, 0.036]], or); plat([[0.098, 0.0365], [0.05, 0.0365]], creux);
+      // cadran émaillé, graduations, zone rouge et flèche
+      const anneau = (r0, r1, z, a, b, look, n) => q.add(sheet((u, v) => { const t = mix(a, b, u), r = mix(r0, r1, v); return [sin(t) * r, cos(t) * r, z + 0.0016 * sin(PI * v)]; }, n, 4, 0.002), look);
+      anneau(0.066, 0.094, 0.0385, 0, TAU, email, 60); anneau(0.069, 0.0915, 0.0398, 0.62, 1.52, rouge, 14);
+      for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, g = i % 2 === 0, r = g ? 0.0835 : 0.0865; if (a > 0.55 && a < 1.58) continue; q.add(box(g ? 0.0032 : 0.0018, g ? 0.013 : 0.007, 0.0016), craie, sin(a) * r, cos(a) * r, 0.0402, 0, 0, -a); }
+      anneau(0.0715, 0.0755, 0.0396, -2.5, 0.2, rouge, 26); q.add(plate([[0, 0.009], [-0.0085, -0.006], [0.0085, -0.006]].reverse(), 0.0034, 0.001, { steps: 1 }), rouge, sin(0.29) * 0.0735, cos(0.29) * 0.0735, 0.0404, 0, 0, -0.29 - PI / 2);
+      // quatre vis fendues sur leurs pattes
+      for (let i = 0; i < 4; i++) q.at(0, 0, 0, 0, 0, (i + 0.5) * PI / 2, 1, v => {
+        v.add(bloc(0.04, 0.05, 0.012, 0.0055, 3, 3, 1), laiton, 0, 0.123, 0.03); v.add(lathe([[0, 0], [0.0145, 0], [0.0145, 0.004], [0.011, 0.0085], [0, 0.0105]].reverse().reverse(), 20), acier, 0, 0.129, 0.0355, PI / 2); v.add(box(0.021, 0.0038, 0.003), encre, 0, 0.129, 0.0452, 0, 0, 0.5 + i * 1.3);
+      });
+      // hublot : un pignon tourne derrière
+      q.at(0, -0.08, 0.038, 0, 0, 0, 1, h => {
+        h.add(cyl(0.028, 0.028, 0.003, 28), { c: "#3a1d3f", r: 0.6 }, 0, 0, 0.0015, PI / 2); h.add(lathe([[0.0265, 0], [0.0265, 0.009], [0.029, 0.0125], [0.0325, 0.0105], [0.034, 0]].reverse(), 32), or, 0, 0, 0, PI / 2);
+        h.part(0, 0, 0.0065, (t, m) => m.makeRotationZ(tour(t) * 2), g => { g.add(engrenage(0.0225, 11, 0.006, 0.3), acier, 0, 0, 0); g.add(cyl(0.0075, 0.0075, 0.009, 14), rouge, 0, 0, 0, PI / 2); });
+      });
+      // cage du ressort, cliquet
+      plat([[0.052, 0.036], [0.052, 0.044], [0.048, 0.048], [0, 0.048]], laiton); plat([[0.0525, 0.042], [0.055, 0.044], [0.0525, 0.046]], or);
+      q.add(tube([[0.05, 0.034, 0.056], [0.041, 0.041, 0.056], [0.027, 0.039, 0.056], [0.0155, 0.0372, 0.056]], t => mix(0.0068, 0.0034, t), { seg: 10, rad: 8 }), acier); q.add(lathe([[0.0105, 0.046], [0.0105, 0.062], [0.007, 0.065], [0, 0.065]], 16), or, 0.05, 0.034, 0, PI / 2);
+      // la clé : roue à rochet, tige à bagues, deux cœurs incrustés d'émail
+      q.part(0, 0, 0.056, (t, m) => m.makeRotationZ(-tour(t)), c => {
+        c.add(plate(Array.from({ length: 24 }, (_, i) => { const a = (i >> 1) / 12 * TAU + (i % 2 ? 0.05 : 0), r = i % 2 ? 0.0385 : 0.0305; return [sin(a) * r, cos(a) * r]; }), 0.009, 0.0015, { steps: 1 }), acier);
+        c.add(lathe([[0.022, 0], [0.022, 0.009], [0.0155, 0.014], [0.0135, 0.02], [0.0135, 0.034], [0.019, 0.037], [0.019, 0.045], [0.0135, 0.048], [0.0135, 0.054], [0.024, 0.057], [0.0305, 0.066], [0.0305, 0.094], [0.025, 0.103], [0.014, 0.107], [0, 0.108]], 28), dore, 0, 0, 0, PI / 2);
+        for (const z of [0.041, 0.08]) c.add(lathe([[0.0188, -0.0022], [0.0208 + (z > 0.05 ? 0.0108 : 0), 0], [0.0188, 0.0022]], 28), rouge, 0, 0, z, PI / 2);
+        c.add(plate(heartShape(0.0135), 0.005, 0.0015), rouge, 0, 0.0005, 0.1075);
+        const boucle = contourDe(heartShape(0.0755), 44).map(([x, y]) => [x, y + 0.0755 * 0.95, 0]);
+        both(s => c.at(0, 0, 0.08, 0, s * 0.17, -s * PI / 2, 1.42, a => {
+          const sec = u => 1 / (abs(cos(u)) ** 3.2 + abs(sin(u) / 1.36) ** 3.2) ** (1 / 3.2), P = boucle.map(([x, y]) => [x, y + 0.0165, 0]);
+          a.add(tube(P, 0.0135, { seg: 96, rad: 12, closed: true, side: [0, 0, 1], sec }), dore);
+          for (const z of [0.0127, -0.0127]) a.add(tube(P, 0.0064, { seg: 80, rad: 6, closed: true, side: [0, 0, 1], sec: u => 1 / hypot(cos(u) / 0.5, sin(u)) }).translate(0, 0, z), rouge);
+         
+        }));
+      });
+    });
+  },
 };
 
 /** Émoji montré quand la vignette manque : s1_x: "🎒" (posés par le socle d'après le plan). */
