@@ -27,6 +27,19 @@ function contour(w, h, r, z, n = 6) {
   for (const [x, y, d] of [[a, b, 0], [-a, b, 1], [-a, -b, 2], [a, -b, 3]]) for (let i = 0; i <= n; i++) { const t = (d + i / n) * PI / 2; L.push([x + r * cos(t), y + r * sin(t), z]); }
   return L;
 }
+/** Damier : surface f(u, v) → [x, y, z] dont chaque case a sa couleur franche, teinte(i, j). */
+function damier(f, nu, nv, teinte) {
+  const n = nu * nv * 4, P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), idx = [], c = new T.Color(), a = V(), b = V(), o = V(), e = 1e-3;
+  let q = 0;
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+    c.set(teinte(i, j)); idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2);
+    for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const u = (i + x) / nu, v = (j + y) / nv; o.set(...f(u, v)); a.set(...f(u + e, v)).sub(V(...f(u - e, v))); b.set(...f(u, v + e)).sub(V(...f(u, v - e)));
+      o.toArray(P, q * 3); a.cross(b).normalize().toArray(N, q * 3); c.toArray(C, q * 3); q++;
+    }
+  }
+  const g = new T.BufferGeometry(); for (const [k, A] of [["position", P], ["normal", N], ["color", C]]) g.setAttribute(k, new T.BufferAttribute(A, 3)); g.setIndex(idx); return g;
+}
 /** Bercement : petite rotation autour de l'axe (ax, ay, az, en radians) qui passe par (bx, by, bz), dans le repère du sac. poids(p) dose l'effet. */
 const berce = (bx, by, bz, ax, ay, az, phase = 0, vite = 3, poids = null) => (p, o) => {
   const x = p.x - bx, y = p.y - by, z = p.z - bz, k = poids ? poids(p) : 1;
@@ -165,7 +178,63 @@ export const SACS = {
       }));
     });
   },
-  s1_buste: provisoire("#a26bff"),
+  s1_buste(k) { // buste de couturière : demi-robe de satin épinglée, l'autre moitié garde la toile, la craie et le fil de bâti
+    const satin = "#ff6a3d", clair = new T.Color("#ff9468"), vif = new T.Color(satin), creux = new T.Color("#c43c18"), craie = { c: "#ffffff", r: 0.95, e: "#ffffff", k: 0.12 }, bati = { c: "#d8203c", r: 0.7 }, jaune = { c: "#ffcb2e", r: 0.5 };
+    harness(k, "#dcc08f");
+    // silhouette : [hauteur, demi-largeur, demi-épaisseur devant, derrière]
+    const P = [[-0.14, 0.076, 0.062, 0.058], [-0.125, 0.086, 0.07, 0.064], [-0.09, 0.09, 0.073, 0.066], [-0.05, 0.081, 0.066, 0.06], [-0.015, 0.064, 0.053, 0.047], [0.008, 0.0575, 0.048, 0.042], [0.035, 0.064, 0.054, 0.044], [0.07, 0.078, 0.066, 0.05], [0.1, 0.085, 0.067, 0.053], [0.128, 0.09, 0.056, 0.05], [0.148, 0.081, 0.046, 0.045], [0.161, 0.058, 0.038, 0.039], [0.172, 0.038, 0.032, 0.033], [0.186, 0.032, 0.029, 0.03], [0.206, 0.0305, 0.028, 0.029]];
+    const prof = (y, j) => { let i = 1; while (i < P.length - 1 && y > P[i][0]) i++; const a = P[i - 1], b = P[i], c = P[max(0, i - 2)], d = P[min(P.length - 1, i + 1)], h = b[0] - a[0], t = clamp((y - a[0]) / h), m0 = (b[j] - c[j]) / (b[0] - c[0]) * h, m1 = (d[j] - a[j]) / (d[0] - a[0]) * h, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * a[j] + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * b[j] + (t3 - t2) * m1; };
+    /** Point du buste : hauteur, angle (0 devant, positif vers la droite de l'image), distance à la toile. */
+    const corps = (y, a, d = 0) => { const c = cos(a), s = sin(a); return [(prof(y, 1) + d) * s, y, (prof(y, c > 0 ? 2 : 3) + d) * c]; };
+    k.at(0, -0.1, -0.158, 0, PI, 0, [1.2, 1, 1.12], q => {
+      q.add(loft(Array.from({ length: 34 }, (_, i) => { const y = mix(-0.14, 0.206, i / 33); return Array.from({ length: 36 }, (_, j) => corps(y, j / 36 * TAU)); })), { c: (p, o, n, l) => o.set("#d5b27d").lerp(new T.Color("#f0dcb6"), smooth(-0.17, 0.02, l.y)).multiplyScalar(0.985 + 0.03 * rnd(floor(l.y * 700) + floor(l.x * 700) * 7)), r: 0.92 });
+      q.add(lathe([[0, -0.012], [0.05, -0.012], [0.079, -0.006], [0.083, 0], [0, 0.002]], 32), { c: CARAMEL, r: 0.4 }, 0, -0.138, 0.002, 0, 0, 0, [1, 1, 0.8]);
+      // bouton de cou tourné, disques d'emmanchure
+      q.add(lathe([[0, 0.202], [0.035, 0.202], [0.036, 0.206], [0.033, 0.211], [0.013, 0.215], [0.01, 0.222], [0.0165, 0.232], [0.015, 0.243], [0.006, 0.249], [0, 0.25]], 24), GOLD);
+      both(s => q.at(s * 0.0885, 0.122, 0.001, 0, s * PI / 2, 0, 1, b => { b.add(cyl(0.029, 0.031, 0.008, 26), { c: CARAMEL, r: 0.42 }, 0, 0, 0, PI / 2); b.add(ring(0.0295, 0.0032, 28, 6), GOLD, 0, 0, 0.003); b.add(ball(0.006, 10, 6), GOLD, 0, 0, 0.005); }));
+      // craie blanche : milieu, découpe princesse, taille, poitrine et hanches ; fil de bâti rouge
+      const trace = (f, r = 0.0017) => q.add(tube(Array.from({ length: 12 }, (_, i) => f(i / 11)), r, { seg: 20, rad: 4 }), craie), prince = y => -0.62 - 0.35 * smooth(0.03, 0.16, y) - 0.12 * smooth(0, -0.13, y);
+      trace(t => { const y = mix(-0.13, 0.15, t); return corps(y, prince(y), 0.0006); }); trace(t => { const y = mix(-0.13, 0.095, t); return corps(y, -PI / 2, 0.0006); });
+      for (const [y, a] of [[0.008, 0.0], [-0.075, -0.1], [0.078, 0.15]]) trace(t => corps(y, mix(-2.4, a, t), 0.0006));
+      for (const [y, a] of [[0.035, -1.05], [-0.105, -0.95]]) for (const d of [-0.06, 0.06]) trace(t => corps(y + (t - 0.5) * 0.014, a + (t - 0.5) * d * 4, 0.0007), 0.0014);
+      pique(q, t => { const y = mix(-0.125, 0.145, t); return corps(y, prince(y) - 0.17, 0.001); }, 17, bati, 0.0018, 0.62);
+      pique(q, t => corps(-0.118, mix(-2.2, -0.3, t), 0.001), 11, bati, 0.0018, 0.6);
+      // demi-robe : bustier en biais puis jupe à godets
+      const bord = y => y > 0.008 ? mix(-0.3, 0.62, smooth(0.0, 0.17, y)) : -0.3 + 0.12 * smooth(0, -0.2, y);
+      const robe = (u, v, d = 0) => {
+        const y = mix(-0.185, 0.166, v), a0 = bord(y), a = mix(a0, PI + 0.12, u), s = smooth(0.012, -0.185, y) ** 0.85, g = sin(a * 7.5 + 0.9) * 0.5 + sin(a * 12 - 1) * 0.18, c = cos(a);
+        const plis = y > 0.008 ? 0.0016 * sin((a - a0) * 11 + y * 60) * smooth(0.166, 0.13, y) : 0, L = mix(prof(max(y, 0.0), 1), 0.145, s), E = mix(prof(max(y, 0.0), c > 0 ? 2 : 3), c > 0 ? 0.142 : 0.1, s), R = 0.0055 + d + plis + g * 0.021 * s;
+        return [(L + R) * sin(a), y - 0.006 * g * s, (E + R) * c];
+      };
+      const mou2 = (p, o) => { const w = smooth(-0.1, -0.29, p.y) * smooth(-0.11, 0.05, p.x) * smooth(-0.13, -0.2, p.z); return sway(o, 0.014 * w, 0.004 * w, -0.02 * w, p.x * 14, 4); };
+      const teinte = (p, o, n, l) => { const s = smooth(0.012, -0.185, l.y) ** 0.85, a = atan2(l.x / (0.0575 + 0.09 * s), l.z / (0.048 + 0.094 * s)), g = sin(a * 7.5 + 0.9) * s; return o.copy(vif).lerp(g > 0 ? clair : creux, abs(g) * (g > 0 ? 0.55 : 0.75)); };
+      q.add(sheet(robe, 52, 22, 0.0035), { c: teinte, r: 0.36, w: mou2 });
+      q.add(tube(Array.from({ length: 26 }, (_, i) => robe(0, i / 25 * 0.965, -0.0012)), 0.0032, { seg: 34, rad: 6 }), { c: "#ff8a5c", r: 0.32, w: mou2 }); q.add(tube(Array.from({ length: 48 }, (_, i) => robe(i / 47, 0, -0.0012)), 0.0028, { seg: 64, rad: 5 }), { c: "#ff8a5c", r: 0.32, w: mou2 });
+      // ceinture drapée et chou de satin
+      for (const [y, r, d] of [[0.0135, 0.0062, 0.004], [0.004, 0.0072, 0.006], [-0.006, 0.0062, 0.0045]]) q.add(tube(Array.from({ length: 12 }, (_, i) => { const a = mix(-0.36, PI, i / 11); return corps(y + 0.012 * (i / 11) - 0.004, a, d); }), t => r * (0.75 + 0.35 * sin(PI * t)), { seg: 26, rad: 6 }), { c: "#f2582c", r: 0.3 });
+      { const [x, y, z] = corps(0.004, -0.36, 0.012); q.at(x, y, z, 0, -0.36, 0, 1, b => {
+        for (const [R, h, n, c, f] of [[0.034, 0.004, 9, "#f2582c", 0.3], [0.026, 0.012, 7, satin, 1.4], [0.017, 0.018, 6, "#ff8a5c", 2.3]]) b.add(sheet((u, v) => { const a = u * TAU + f, r = R * (0.2 + 0.8 * v) * (1 + 0.075 * sin(a * n) * v); return [r * sin(a), r * cos(a), h + 0.008 * v * v + 0.0045 * sin(a * n + 1) * v]; }, 40, 4, 0.0022), { c: (p, o, n2, l) => o.copy(creux).lerp(new T.Color(c), smooth(R * 0.15, R * 0.85, hypot(l.x, l.y))), r: 0.32 });
+        b.add(ball(0.0085, 14, 9), GOLD, 0, 0, 0.022);
+      }); }
+      // épingles à tête ronde, tout le long du bord
+      [[0.15, "#2fb3b8"], [0.12, "#ffffff"], [0.09, "#ffd84a"], [0.06, "#e3263a"], [0.033, "#2fb3b8"], [-0.04, "#ffffff"], [-0.075, "#ffd84a"]].forEach(([y, c], i) => { const a = bord(y) + 0.13, p = i < 5 ? corps(y, a, 0.0105) : robe(0.045, (y + 0.185) / 0.351, 0.003), e = corps(y + 0.004, a - 0.22, 0.008); if (i < 5) q.add(limb(e, p, 0.0009, 0.0009, 1, 5), STEEL); else return; q.add(ball(0.0052, 10, 7), gloss(c, 0.2), ...p); });
+      // mètre ruban en écharpe : deux pans qui se balancent
+      const metre = [[-0.054, 0.035, 0.064], [-0.051, 0.055, 0.07], [-0.049, 0.08, 0.073], [-0.046, 0.11, 0.068], [-0.044, 0.145, 0.054], [-0.0415, 0.168, 0.03], [-0.035, 0.177, 0], [0, 0.179, -0.037], [0.035, 0.177, 0], [0.0415, 0.17, 0.032], [0.045, 0.145, 0.06], [0.048, 0.11, 0.079], [0.05, 0.07, 0.084], [0.052, 0.02, 0.08], [0.056, -0.03, 0.094], [0.06, -0.075, 0.118]];
+      const pend = (p, o) => { const h = max(0, 0.04 - p.y), A = 0.13; return sway(o, A * h * smooth(0, 0.08, h) * (p.x < 0 ? 1 : -1), 0, -0.03 * h, p.x < 0 ? 0 : 1.1, 3); };
+      const crv = new T.CatmullRomCurve3(metre.map(p => V(...p)), false, "centripetal"), side = t => [cos(mix(0, PI, smooth(0.3, 0.7, t))), 0, 0];
+      q.add(sheet((u, v) => { const p = crv.getPointAt(v), a = smooth(0.32, 0.5, v) - smooth(0.5, 0.68, v), w = (u - 0.5) * 0.0165; return [p.x + w * (1 - a), p.y + w * a * 1.0, p.z]; }, 2, 46, 0.0016), { ...jaune, w: pend });
+      const L = crv.getLength(); for (let i = 1; i < 80; i++) { const t = i * 0.01 / L; if (t > 0.985) break; if (t > 0.36 && t < 0.62) continue; const p = crv.getPointAt(t), g = i % 5 ? 0.0055 : 0.0105, sgn = p.x < 0 ? 1 : 1, D = crv.getTangentAt(t), e = atan2(D.z, abs(D.y)) * (D.y < 0 ? 1 : -1); q.add(box(g, 0.0016, 0.0012), { c: INK, r: 0.6, w: pend }, p.x - 0.0078 + g / 2, p.y, p.z + 0.0012, e, 0, 0); }
+      for (const t of [0.004, 0.996]) { const p = crv.getPointAt(t); q.add(rbox(0.0185, 0.012, 0.005, 0.0015), { ...GOLD, w: pend }, p.x, p.y, p.z); }
+      // pied court de laiton, bras de fixation et bobine de fil d'or
+      q.add(lathe([[0, -0.222], [0.066, -0.222], [0.07, -0.218], [0.069, -0.212], [0.05, -0.206], [0.016, -0.2], [0.0105, -0.19], [0.0105, -0.172], [0.015, -0.168], [0.015, -0.162], [0.0105, -0.158], [0.0105, -0.145], [0, -0.145]], 32), BRASS); q.add(cyl(0.058, 0.058, 0.004, 28), cloth(satin), 0, -0.2225, 0);
+      for (const y of [-0.06, 0.07]) { q.add(limb([0, y, -0.045], [0, y, -0.118], 0.0085), BRASS); q.add(cyl(0.022, 0.022, 0.008, 20), BRASS, 0, y, -0.112, PI / 2); }
+      q.at(-0.088, -0.206, 0.03, 0, 0.3, 0.0, 1, b => {
+        b.add(lathe([[0, -0.018], [0.021, -0.018], [0.0225, -0.015], [0.021, -0.012], [0.011, -0.011], [0.011, 0.025], [0.021, 0.026], [0.0225, 0.029], [0.021, 0.032], [0.005, 0.032], [0.005, 0.03], [0, 0.03]], 20), { c: CARAMEL, r: 0.45 });
+        b.add(lathe(Array.from({ length: 25 }, (_, i) => [0.0172 + 0.0014 * abs(cos(i * PI / 2)), -0.011 + i * 0.0015]), 20), { c: "#ffc83a", m: 0.5, r: 0.3 });
+      });
+      q.add(tube([[-0.07, -0.19, 0.036], [-0.05, -0.198, 0.07], [-0.062, -0.17, 0.088], [-0.082, -0.13, 0.066], corps(-0.1, -0.95, 0.004)], 0.0012, { seg: 22, rad: 4 }), { c: "#ffc83a", m: 0.4, r: 0.35 }); { const a = corps(-0.1, -0.95, 0.003), b = corps(-0.082, -0.72, 0.004); q.add(limb(a, b, 0.0017, 0.0007, 1, 5), STEEL); }
+    });
+  },
   s1_tricot: provisoire("#46b6ff"),
   s1_laverie: provisoire("#ffa040"),
   s1_sacasac: provisoire("#46b6ff"),
