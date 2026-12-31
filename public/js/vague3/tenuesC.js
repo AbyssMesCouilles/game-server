@@ -28,6 +28,8 @@ const cloche = (A, { haut = .62, bas = .39, large = .15, raide = .34, mollet = .
   const t = ss(haut, bas, p[1]), w = mix(.045, large, t), l = .5 + (ss(-w, w, p[0]) - .5) * mix(1, raide, t), h = ss(-.055, .1, hy - p[1]) * .97, q = ss(ky - .04, ky - .2, p[1]) * mollet;
   const L = [["Hips", 1 - h], ["LeftUpLeg", h * l * (1 - q)], ["RightUpLeg", h * (1 - l) * (1 - q)], ["LeftLeg", h * l * q], ["RightLeg", h * (1 - l) * q]].filter(x => x[1] > .004).sort((a, b) => b[1] - a[1]).slice(0, 4), S = L.reduce((a, x) => a + x[1], 0);
   return L.map(([b, x]) => [b, x / S]); }; };
+/** Décale vers la gauche, sur le devant, le partage d'une jupe entre les deux jambes : accroupie, c'est toujours la cuisse droite qui se lève, et le devant la suit. */
+const devant = (W, k, bas = -1) => p => W([p[0] - k * ss(-.02, .1, p[2]) * ss(1.0, .86, p[1]) * ss(bas, bas + .15, p[1]), p[1], p[2]]);
 /** Contour fermé et symétrique, à pas réguliers, à partir de sa moitié [[y, angle], …] : n points par côté. */
 const tour = (demi, at, n) => { const P = demi.map(([y, a]) => new T.Vector3(...at(y, a, 0))), L = [0]; for (let i = 1; i < P.length; i++) L.push(L[i - 1] + P[i].distanceTo(P[i - 1])); let k = 0; const D = Array.from({ length: n + 1 }, (_, j) => { const l = L[L.length - 1] * j / n; while (k < L.length - 2 && L[k + 1] < l) k++; const t = (l - L[k]) / (L[k + 1] - L[k] || 1); return [mix(demi[k][0], demi[k + 1][0], t), mix(demi[k][1], demi[k + 1][1], t)]; }); return [...D, ...D.slice(0, -1).reverse().map(([y, a]) => [y, -a])]; };
 /** Chemin [[y, angle], …] déplacé de k mètres vers le milieu de la surface (filet parallèle à un bord). */
@@ -76,19 +78,20 @@ export const FICHES = {
 export const COUPES = {
   // Femme-violoncelle : table d'épicéa devant, fond d'érable ondé derrière, éclisses sur les flancs, quatre cordes, chignon en volute.
   s1_violoncelle: { morph: "femme", nails: "#a8323a", spec: { bust: .022, waist: 1, hips: 1.04, shoulder: 16.8, hand: "normal", handSize: .9 }, make(A, c, m) {
-    const V = { mat: "vernis" }, { skin, shoe } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, W = trail(A, .85), peau = memoire(B);
+    const V = { mat: "vernis" }, { skin, shoe } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, W = devant(trail(A, .85), .045), peau = memoire(B);
     // la caisse : épaules rondes, taille en échancrure, hanches rondes, puis la jupe file droit jusqu'au sol
     const galbe = (y, a) => { const s = sin(a) ** 2; return (.026 + .032 * s) * bell(y - .87, y > .87 ? .085 : .13) + .014 * (1 - s) * bell(y - .68, .08) - (.004 + .02 * s) * bell(y - .4, .14) + .085 * ss(.36, .03, y) ** 1.5; };
     const at = (y, a, out) => { const p = peau(Math.max(.955, y), a, out), l = Math.hypot(p[0], p[2]) || 1, r = y > 1.13 ? 0 : galbe(y, a); return [p[0] * (1 + r / l), y, p[2] * (1 + r / l)]; };
-    legs(A, [[-.1, -.004, BRUN], [.15, -.012], [1.5, -.012], [1.75, 0], [2.02, .003]], { fold: 0, n: 14, step: .05 });
+    legs(A, [[-.1, -.036, BRUN], [.1, -.04], [.8, -.034], [.98, -.022], [1.15, -.024], [1.5, -.02], [1.65, -.008], [1.75, 0], [2.02, .003]], { fold: 0, n: 14, step: .05 });
     teindre(A, "vernis", () => arms(A, [[-.2, .006, BRUN], [0, .015], [.3, .014], [.62, .007], [1, .006], [1.84, .008], [1.84, .011, IVOIRE], [1.862, .011], [1.862, .012, EBENE], [1.9, .012], [1.9, 0, skin], [2, 0]], { ...V, fold: .001 }), (p, k) => { if (k.r < .2 && k.r > .02) k.lerp(new T.Color(ACAJOU), .85 * ss(1.38, 1.0, p[1])); });
-    A.wrap(B, [[.868, -.008, BRUN], [.99, -.008], [1.06, .004], [1.44, .008], [1.474, .007], [1.474, .0095, IVOIRE], [1.482, .009], [1.482, 0, skin], [1.62, 0]], { ...V, cap0: true, fold: 0 });
-    // éclisses et jupe : érable ondé très sombre, qui rougit vers le bas
-    // un double filet cache le passage de la laque à l'étoffe, à la taille
-    const JUPE = [[0, EBENE], [.0045, EBENE], [.0045, IVOIRE], [.0105, IVOIRE], [.0105, EBENE], [.016, EBENE], [.016, "#2a100b"], [.4, "#2a100b"], [.66, "#4e1c0f"], [.88, "#6c2a14"], [.955, "#3f180d"], [.955, EBENE], [.968, EBENE], [.968, IVOIRE], [.98, IVOIRE], [.98, EBENE], [1, EBENE]];
-    A.solid(O, soude(grid((u, v) => at(mix(1.09, .03 + .02 * (1 - cos(u * TAU)) / 2, v), (u - .5) * TAU, .007), even(40), bands(JUPE, 27), (i, k, u, v) => { const q = new T.Color(k); if (v > .954) return q; const c = cos(u * TAU); return q.lerp(new T.Color("#b45a22"), .45 * c * c * bell(v - .8, .16)).multiplyScalar(1 + .24 * sin(v * 88 + 2.4 * Math.abs(sin(u * TAU)))); }, .003)), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: W });
+    A.wrap(B, [[.868, -.04, BRUN], [.97, -.04], [1.045, .002], [1.06, .004], [1.44, .008], [1.474, .007], [1.474, .0095, IVOIRE], [1.482, .009], [1.482, 0, skin], [1.62, 0]], { ...V, cap0: true, fold: 0 });
     // table et fond : même contour, avec les coins et les échancrures
     const BORD = curve([[.6, .02], [.606, .34], [.625, .62], [.66, .9], [.71, 1.14], [.78, 1.32], [.87, 1.42], [.96, 1.42], [1.02, 1.4], [1.045, 1.5], [1.062, 1.34], [1.09, 1.12], [1.14, .98], [1.19, .98], [1.225, 1.1], [1.245, 1.34], [1.262, 1.46], [1.285, 1.33], [1.33, 1.26], [1.375, 1.12], [1.405, .94], [1.425, .72], [1.438, .42], [1.442, .02]]);
+    // éclisses et jupe : érable ondé très sombre, qui rougit vers le bas
+    // un filet noir cache le passage de la laque à l'étoffe, à la taille
+    const cache = (y, a) => ss(.92, .72, Math.min(Math.abs(a), PI - Math.abs(a)) / Math.max(.05, BORD(y)[0])) * ss(.63, .7, y) * ss(1.09, 1.0, y);
+    const JUPE = [[0, EBENE], [.016, EBENE], [.016, "#2a100b"], [.4, "#2a100b"], [.66, "#4e1c0f"], [.88, "#6c2a14"], [.955, "#3f180d"], [.955, EBENE], [.968, EBENE], [.968, IVOIRE], [.98, IVOIRE], [.98, EBENE], [1, EBENE]];
+    A.solid(O, soude(grid((u, v) => at(mix(1.09, .03 + .02 * (1 - cos(u * TAU)) / 2, v), (u - .5) * TAU, .007 - .014 * cache(mix(1.09, .03, v), (u - .5) * TAU)), even(40), bands(JUPE, 27), (i, k, u, v) => { const q = new T.Color(k), y = mix(1.09, .03, v), a = (u - .5) * TAU; if (v > .954) return q; const m = ss(.35, .75, cache(y, a)); if (m > .99) return q.set(AMBRE).multiplyScalar(cos(a) < 0 ? .9 : 1); const c = cos(u * TAU); return q.lerp(new T.Color("#b45a22"), .45 * c * c * bell(v - .8, .16)).multiplyScalar(1 + .24 * sin(v * 88 + 2.4 * Math.abs(sin(u * TAU)))); }, .003)), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: W });
     const coin = y => .013 * (bell(y - 1.045, .012) + bell(y - 1.262, .012)), YS = [...Array.from({ length: 7 }, (_, i) => .6 + .08 * (i / 7) ** 1.7), ...Array.from({ length: 34 }, (_, i) => .68 + i * .0207), ...[1.034, 1.045, 1.062, 1.07, 1.078, 1.086, 1.1, 1.215, 1.235, 1.262, 1.27, 1.278, 1.296], ...Array.from({ length: 9 }, (_, i) => 1.442 - .058 * ((8 - i) / 8) ** 1.7)].sort((a, b) => a - b);
     for (const dos of [0, 1]) {
       const pan = (y, a, out) => { const e = Math.abs(a) / Math.max(.05, BORD(y)[0]); return at(y, dos ? PI - a : a, out + coin(y) * ss(.7, 1, e)); }, rows = dos ? [...YS, ...Array.from({ length: 34 }, (_, i) => .69 + i * .0207)].sort((a, b) => a - b) : YS;
@@ -138,10 +141,12 @@ export const COUPES = {
   s1_helicon: { morph: "fort", nails: false, glove: true, spec: { shoulder: 21.2, waist: 1 }, make(A, c, m) {
     const { skin, coat, pants, shoe } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, peau = memoire(B), fonce = "#0f5a5c", OR = "#e2a22e";
     // pantalon à bande, guêtres blanches boutonnées, souliers vernis
-    legs(A, [[-.1, .011, pants], [.6, .014], [1.42, .016], [1.42, .022, "#ffffff"], [1.46, .021], [1.62, .016], [1.9, .016], [2.0, .03], [2.05, .034]], { fold: .003 });
+    // ce que les basques cachent toujours prend la couleur de la tunique : accroupi, un pli trop serré ne montre plus de blanc
+    const dessous = (p, k) => { if (p[1] > .965 - .05 * ss(.5, PI, Math.abs(Math.atan2(p[0], p[2] + .02)))) k.set(coat).multiplyScalar(.9); };
+    teindre(A, "main", () => legs(A, [[-.1, -.012, pants], [.1, -.01], [.4, .012], [.6, .014], [1.42, .016], [1.42, .022, "#ffffff"], [1.46, .021], [1.62, .016], [1.9, .016], [2.0, .03], [2.05, .034]], { fold: .003 }), dessous);
     both((s, i) => { A.strap(A.leg[s], [[.03, d(88)], [.7, d(88)], [1.38, d(88)]], .036, coat, { th: .003 }); for (const x of [-1, 1]) A.strap(A.leg[s], [[.03, d(88 + 16 * x)], [.7, d(88 + 17 * x)], [1.38, d(88 + 20 * x)]], .006, LAITON, { th: .004, ...M }); for (let k = 0; k < 6; k++) A.place(A.leg[s], 1.5 + k * .078, d(96), .022 + .01 * ss(3.5, 5, k), ball(.0085, 9), "#1b161f", { ...V, scale: [1, 1, .6] }); });
     // tunique sarcelle, basques courtes, ceinturon
-    A.wrap(B, [[.868, .009, pants], [1.02, .01], [1.02, .017, coat], [1.2, .017], [1.4, .015], [1.47, .012], [1.488, .017], [1.52, .016], [1.52, .02, LAITON], [1.53, .019], [1.53, 0, skin], [1.62, 0]], { cap0: true, fold: .002 });
+    teindre(A, "main", () => A.wrap(B, [[.868, -.028, pants], [1.0, -.022], [1.0, -.022, coat], [1.03, .017], [1.2, .017], [1.4, .015], [1.47, .012], [1.488, .017], [1.52, .016], [1.52, .02, LAITON], [1.53, .019], [1.53, 0, skin], [1.62, 0]], { cap0: true, fold: .002 }), (p, k) => { if (p[1] < 1.0) dessous(p, k); });
     cloth(A, { top: 1.075, len: a => .13 + .05 * ss(.5, PI, Math.abs(Math.atan2(sin(a), cos(a)))), flare: v => .034 * v, out: .021, folds: 0, depth: 0, U: 40, hue: [[0, coat], [.8, coat], [.8, LAITON], [.86, LAITON], [.86, CREME], [1, CREME]], V: 7, th: .007, mat: "main" });
     belt(A, 1.078, CREME, { w: .046, out: .026, buckle: LAITON, bw: .066, bh: .056 }); A.place(B, 1.078, 0, .047, ball(.012, 12), ROSE, { ...V, scale: [1, 1, .5] });
     // manches, parements en pointe, trois galons
@@ -187,7 +192,7 @@ export const COUPES = {
 
   // L'accordéon : buste de nacre rouge, clavier sur un flanc, boutons sur l'autre, jupe-soufflet à section carrée et coins chromés.
   s1_musette: { morph: "femme", nails: false, glove: true, spec: { bust: .022, waist: 1.02, hand: "normal", handSize: .92 }, make(A, c, m) {
-    const { skin, coat, pants, shoe } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, peau = memoire(B), W = cloche(A), NOIR = "#1b161f", CHROME = "#dfe6f0", poids = p => B.weight(p, p[1]);
+    const { skin, coat, pants, shoe } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, peau = memoire(B), W = devant(cloche(A), .05, .42), NOIR = "#1b161f", CHROME = "#dfe6f0", poids = p => B.weight(p, p[1]);
     // cuisses affinées sous la jupe, et panty du rouge des creux, serré sous le genou : accroupie, ce qui se devine entre deux plis se fond dans le soufflet
     legs(A, [[-.1, -.008, "#a30f28"], [.06, -.022], [.5, -.02], [.85, -.013], [1.0, -.012], [1.13, -.004], [1.15, .003], [1.17, .003], [1.17, 0, pants], [1.3, .001], [2.02, .003]], { fold: 0 });
     A.wrap(B, [[.868, -.006, "#a30f28"], [1.0, -.004], [1.04, .006], [1.04, .008, coat], [1.37, .009], [1.37, .013, NOIR], [1.396, .013], [1.396, 0, skin], [1.62, 0]], { cap0: true, fold: 0 });
@@ -246,7 +251,7 @@ export const COUPES = {
     legs(A, [[-.1, .008, pants], [.13, .012], [.34, .032], [.8, .04], [1.2, .046], [1.62, .05], [1.8, .04], [1.8, .03, "#e4d3b8"], [1.92, .028]], { fold: .011, step: .024 });
     both((s, i) => { A.patch(A.leg[s], .78, d(88), .15, .165, "#f3e2c6", { out: .046, th: .016, e: .3, n: 26 }); A.patch(A.leg[s], .64, d(88), .16, .06, "#fff6e6", { out: .06, th: .01, e: .3, n: 24 }); A.place(A.leg[s], .655, d(88), .071, ball(.0085, 9), i > 0 ? VIF : TURQ, { ...V, scale: [1, 1, .5] }); });
     // sweat trop grand : bord-côte, manches amples, capuche tombée
-    A.wrap(B, [[.868, .01, pants], [.94, .012], [.94, .042, COTE], [.992, .042], [.992, .05, coat], [1.1, .049], [1.26, .036], [1.4, .026], [1.45, .02], [1.482, .016], [1.482, 0, skin], [1.62, 0]], { cap0: true, fold: .007 });
+    A.wrap(B, [[.868, -.02, pants], [.925, -.02], [.925, -.021, COTE], [.94, -.02], [.94, .042], [.992, .042], [.992, .05, coat], [1.1, .049], [1.26, .036], [1.4, .026], [1.45, .02], [1.482, .016], [1.482, 0, skin], [1.62, 0]], { cap0: true, fold: .007 });
     arms(A, [[-.2, .02, coat], [.02, .034], [.5, .04], [1, .038], [1.5, .05], [1.68, .046], [1.72, .026], [1.72, .024, COTE], [1.86, .022], [1.86, 0, skin], [2, 0]], { fold: .009, n: 22 });
     A.collar(coat, { y: 1.468, rx: .108, rz: .098, z: -.05, r: .036, tilt: .34, open: .6, flat: .85 }); A.collar(COTE, { y: 1.492, rx: .085, rz: .078, z: -.045, r: .018, tilt: .28, open: .5 }); A.collar(CREME, { y: 1.487, rx: .071, rz: .066, r: .0115, tilt: .2 });
     A.lock([[-.075, 1.475, -.1], [-.045, 1.425, -.165], [0, 1.4, -.178], [.045, 1.425, -.165], [.075, 1.475, -.1]], [.03, .05, .058, .05, .03], coat, { bone: "Spine2", n: 14, m: 20, flat: .62, face: [0, 0, 1], k0: 1, wind: 0 });
@@ -279,7 +284,7 @@ export const COUPES = {
     H(A, ring(.034, .0135, 22), "#15121b", ...NOEUD, { rx: .35, ry: 0, scale: [1.05, .8, 1], ...V }); H(A, ring(.036, .005, 22), TURQ, NOEUD[0], NOEUD[1] + .002, NOEUD[2] - .012, { rx: .35, scale: [1.05, .8, 1], ...V });
     // casque audio : arceau crème, coques cerclées de turquoise
     { const arc = (r, z) => Array.from({ length: 15 }, (_, k) => { const t = mix(-1.42, 1.42, k / 14); return [sin(t) * r, oy + cos(t) * (r + .022) - .004, z]; }); hl(A, arc(.17, .012), [.011, .012, .0125, .012, .011], CREME, { flat: 2, face: [0, 0, 1], n: 12, m: 34, wind: 0, k0: 1, ...V }); hl(A, arc(.1615, .012).slice(3, 12), [.007, .009, .007], "#15121b", { flat: 2.2, face: [0, 0, 1], n: 8, m: 20, wind: 0, k0: 1 }); }
-    both((s, i) => { const y = oy - .012, z = .014; H(A, new T.TorusGeometry(.036, .0165, 9, 26).rotateY(PI / 2), "#15121b", i * .15, y, z, { scale: [1, 1.12, 1] }); H(A, lat([[0, .034], [.03, .034], [.044, .027], [.052, .014], [.053, 0], [.046, -.004]], 28).rotateZ(-i * PI / 2), "#2b2736", i * .16, y, z, { scale: [1, 1.12, 1], ...V }); H(A, new T.TorusGeometry(.0385, .0042, 8, 30).rotateY(PI / 2), new T.Color("#12cfc5").multiplyScalar(1.5), i * .19, y, z, { scale: [1, 1.12, 1], ...L4 }); H(A, new T.CylinderGeometry(.012, .012, .004, 14).rotateZ(PI / 2), CREME, i * .195, y, z, V); H(A, new T.CylinderGeometry(.008, .008, .05, 10), ACIER, i * .167, y + .062, z, { rz: -i * .1, ...M }); });
+    both((s, i) => { const y = oy - .012, z = .014; H(A, new T.TorusGeometry(.036, .0165, 9, 26).rotateY(PI / 2), "#15121b", i * .15, y, z, { scale: [1, 1.12, 1] }); H(A, lat([[.046, -.004], [.053, 0], [.052, .014], [.044, .027], [.03, .034], [0, .034]], 28).rotateZ(-i * PI / 2), "#2b2736", i * .16, y, z, { scale: [1, 1.12, 1], ...V }); H(A, new T.TorusGeometry(.0385, .0042, 8, 30).rotateY(PI / 2), new T.Color("#12cfc5").multiplyScalar(1.5), i * .19, y, z, { scale: [1, 1.12, 1], ...L4 }); H(A, new T.CylinderGeometry(.012, .012, .004, 14).rotateZ(PI / 2), CREME, i * .195, y, z, V); H(A, new T.CylinderGeometry(.008, .008, .05, 10), ACIER, i * .167, y + .062, z, { rz: -i * .1, ...M }); });
     // petits cernes de celui qui n'a pas dormi
     both((s, i) => hl(A, [[i * .03, oy - .01, .152], [i * .04, oy - .0155, .1505], [i * .052, oy - .0175, .147], [i * .064, oy - .0155, .142], [i * .074, oy - .01, .1375]], [.001, .003, .0034, .003, .001], "#a0623f", { flat: .5, n: 6, m: 10, wind: 0, k0: 1 }));
     A.shoes({ c: shoe, sole: TURQ, trim: "#1fb0a8", toe: CREME, laces: CREME, size: 1.06, high: .042, wide: 1.08, top: .15 }); both((s, i) => A.place(A.leg[s], 1.99, d(90), .02, ball(.017, 12), i > 0 ? VIF : CITRON, { ...V, scale: [1, 1, .35] }));
