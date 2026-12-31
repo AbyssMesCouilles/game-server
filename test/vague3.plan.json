@@ -87,7 +87,7 @@
    {"type":"pose","id":"s1_mesures","name":"Entre deux mesures","rar":"hard","shop":true,"price":500,"desc":"Chut. Ça va reprendre.","collection":"Grand Orchestre"},
    {"type":"pose","id":"s1_sousvoile","name":"Sous voile","rar":"hard","quest":"q_s1_po_sousvoile","desc":"Encore vingt-cinq centimètres.","collection":"Haute Altitude"},
    {"type":"pose","id":"s1_mailles","name":"Maille après maille","rar":"medium","shop":true,"price":400,"desc":"Encore un rang et j’arrive.","collection":"Club Maille"},
-   {"type":"pose","id":"s1_bolide","name":"Bolide en carton","rar":"hard","quest":"q_s1_po_bolide","desc":"Zéro à cent en imagination.","collection":"Fête surprise"},
+   {"type":"pose","id":"s1_bolide","name":"Bolide en carton","rar":"hard","quest":"q_s1_po_bolide","desc":"De zéro à cent. En imagination.","collection":"Fête surprise"},
    {"type":"pose","id":"s1_echelle","name":"La dernière de la rangée","rar":"hard","shop":true,"price":500,"desc":"Celle-là, elle saute tout le temps.","collection":"Les Petits Métiers du ciel"},
    {"type":"pose","id":"s1_attente","name":"Vous êtes prêts ?","rar":"medium","shop":true,"price":400,"desc":"Pour ceux qui attendent toujours les autres.","collection":"La bande au complet"},
    {"type":"pose","id":"s1_retourne","name":"Parapluie retourné","rar":"medium","quest":"q_s1_po_retourne","desc":"Il ne pleut même pas.","collection":"Haute Altitude"}
