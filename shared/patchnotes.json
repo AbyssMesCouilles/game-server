@@ -1,18 +1,33 @@
 {
-  "version": "S1.6.9",
+  "version": "S1.6.10",
   "title": "Saison 1 · Plein régime, tout le temps",
-  "date": "30 décembre 2026",
+  "date": "31 décembre 2026",
   "sections": [
     {
-      "title": "Amis hors ligne",
-      "icon": "👥",
+      "title": "Braquage réparé",
+      "icon": "🏦",
       "intro": "",
       "items": [
-        "Les amis hors ligne ne s’affichent plus dans le salon : l’onglet Jouer retrouve toute sa vitesse. Pour les revoir : Paramètres, onglet Jeu."
+        "Le Braquage ne reste plus figé sur la vue du dessus au début du casse : les gardes s’affichent de nouveau."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.6.9",
+      "title": "Saison 1 · Plein régime, tout le temps",
+      "date": "30 décembre 2026",
+      "sections": [
+        {
+          "title": "Amis hors ligne",
+          "icon": "👥",
+          "intro": "",
+          "items": [
+            "Les amis hors ligne ne s’affichent plus dans le salon : l’onglet Jouer retrouve toute sa vitesse. Pour les revoir : Paramètres, onglet Jeu."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.6.8",
       "title": "Saison 1 · Plein régime, tout le temps",
