@@ -53,3 +53,12 @@ test("salon : chaque tenue a son attitude à elle, et les images clés sont comp
   for (const id of own) { assert.ok(ids.includes(id), "tenue inconnue : " + id); const [name, touch] = M.AT.SKIN_ATTITUDES[id], key = name + JSON.stringify(touch || {}); assert.ok(M.AT.ATTITUDES[name], id); assert.ok(!seen.has(key), `${id} et ${seen.get(key)} ont la même attitude`); seen.set(key, id); }
   for (const id of ids) for (const s of [id, "tenue_inconnue"]) { const ch = { lobbyBase: s }; for (let i = 0; i < 300; i++) { const p = M.lobbyPose(ch, 1 / 30); for (const x of [...p.spine, ...p.head, ...p.feet.L, ...p.feet.R, p.lift, p.yaw, p.hip, p.roll, p.dx]) assert.ok(Number.isFinite(x), s); } }
 });
+test("aucun point d'un doigt ne tient au pli du poignet (sinon il s'étire en épine quand le poignet plie)", () => {
+  const bad = [];
+  for (const s of M.SKINS.filter(s => s.model)) for (const { geometry: g, skeleton: k } of perso(s.model).model.meshes) {
+    if (!k.joints) continue; const si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    const pli = k.bones.map((b, i) => i >= k.first && !k.joints[i - k.first].axis && /Hand$/.test(k.bones[k.joints[i - k.first].b].name)), doigt = k.bones.map((b, i) => i < k.first && /Hand(Index|Middle|Ring|Pinky)/.test(b.name));
+    for (let i = 0; i < si.count; i++) { let p = 0, d = 0; for (let j = 0; j < 4; j++) if (sw.getComponent(i, j) > .02) { const b = si.getComponent(i, j); p ||= pli[b]; d ||= doigt[b]; } if (p && d) { bad.push(s.id + " point " + i); break; } }
+  }
+  assert.deepEqual(bad, []);
+});
