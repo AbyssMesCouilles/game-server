@@ -163,13 +163,13 @@ function atelier({ THREE: T, mat }, { cam, fov }) {
 
 // ---------- 1. Le grand défilé ----------
 const DEFILE = { cam: [[.25, .8, 7.6], [.12, 1.42, 0]], fov: 35 };
-/** La démarche de défilé : Ombelle avance le pied gauche, Dame Cachet le droit. La hanche monte, les épaules répondent, l'étoffe suit la jambe et laisse voir la chaussure. */
+/** La démarche de défilé : Ombelle avance le pied gauche, Dame Cachet le droit. La hanche monte, les épaules répondent, l'étoffe suit la jambe. Ombelle marche à tout petits pas : sa cloche se balance sans se soulever, ses chaussures restent dessous. */
 const DEMARCHE = L => {
   const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
-  for (const [m, s, k, j] of [[L[0], 1, 1.15, .85], [L[1], -1, 1.2, .72]]) {
+  for (const [m, s, k, j, r] of [[L[0], 1, 1.15, .2, .08], [L[1], -1, 1.2, .72, .3]]) {
     const av = s > 0 ? "Left" : "Right", ar = s > 0 ? "Right" : "Left"; for (const c of [av, ar]) for (const o of ["UpLeg", "Leg", "Foot"]) m.repos(c + o);
     m.tourne("Hips", Y, -s * .22 * k); m.tourne("Hips", Z, -s * .1 * k); m.tourne("Spine", Z, s * .16 * k); m.tourne("Spine", Y, s * .4 * k); m.tourne("Neck", Y, -s * .18 * k); m.tourne("Neck", Z, -s * .06 * k);
-    m.tourne(av + "UpLeg", X, -j); m.tourne(av + "Leg", X, j * .45); m.tourne(ar + "UpLeg", X, .3);
+    m.tourne(av + "UpLeg", X, -j); m.tourne(av + "Leg", X, j * .45); m.tourne(ar + "UpLeg", X, r);
   }
   // Ombelle : une main sur la hanche, l'autre qui balance ; Dame Cachet : la main sur son cachet, l'autre bras en arrière
   const main = (m, cote, p, f, n, c) => m.main(cote, m.ici(p), m.vers(f), m.vers(n), m.vers(c));
@@ -226,7 +226,7 @@ function defile(D) {
   out.push(giant("s1_secours", 7.6, 5.1, -15, 6, -.5, -.12));
   out.push(A.vol(46, [0, 2.75, 1.4, 8, 1.7, 4], .05, ["#ff86ac", "#fff0dc", "#ffa98a", "#ffc2d2"], 23), A.vol(40, [0, .4, -7, 9, 4.6, 6], .07, ["#ff86ac", "#fff0dc", "#ffa98a"], 29), A.vol(26, [0, .035, 1.5, 4.4, .01, 6], .055, ["#ff86ac", "#ffb7a0", "#ffc2d2"], 31, new T.SphereGeometry(1, 10, 6).scale(1, .3, .72)));
   // les ombres au pied de chacun, et la démarche : une épaule qui part, la hanche qui la contredit, l'étoffe qui balance
-  for (const [x, z, q] of [[-.95, 2.35, 1.05], [.92, .7, .5], [-.02, -1.9, .45], [2.05, -1.3, .45]]) { const o = D.shadowBlob(x, z, q); o.position.y = .032; o.renderOrder = 2; out.push(o); }
+  for (const [x, z, q] of [[-.95, 2.38, 1.4], [.92, .7, .5], [-.02, -1.9, .45], [2.05, -1.3, .45]]) { const o = D.shadowBlob(x, z, q); o.position.y = .032; o.renderOrder = 2; out.push(o); }
   out.push(A.regie(DEMARCHE));
   const eclair = new T.PointLight(0xfff0dc, 7, 9, 1.6); eclair.position.set(-.6, 3, 4.6); const suite = new T.PointLight(0xffe8d8, 5, 6, 1.6); suite.position.set(.7, 2.7, 1.9); out.push(eclair, suite);
   out.push(A.calque("avant", .6, g => {
