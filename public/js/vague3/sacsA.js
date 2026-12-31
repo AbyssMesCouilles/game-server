@@ -3,8 +3,8 @@
 // Contrôle du lot : LOT=sacs-a node --test --test-force-exit test/vague3.test.cjs (vert quand le lot est fini).
 
 import * as T from "three";
-import { TAU, PI, sin, cos, abs, min, max, hypot, atan2, floor, mix, clamp, smooth, rnd, V, fade, sway, ball, rbox, box, cyl, ring, gem, lathe, panels, loft, limb, tube, band, rail, sculpt, sheet, plate, outline, starShape, heartShape, roundRect, clay } from "../sugarAtelier.js";
-import { harness, bow, puff, both, gloss, cloth, lit, GOLD, BRASS, STEEL, ROSE, CREAM, WHITE, MINT, TEAL, DEEP, SKY, NAVY, LEMON, LILAC, COCOA, CARAMEL, CHERRY, INK, LEAF } from "../sugarAtelierSacs.js";
+import { TAU, PI, sin, cos, abs, min, max, hypot, atan2, floor, mix, clamp, smooth, rnd, V, fade, sway, ball, rbox, box, cyl, ring, lathe, loft, limb, tube, band, rail, sculpt, sheet, plate, starShape, heartShape, roundRect } from "../sugarAtelier.js";
+import { harness, both, gloss, cloth, lit, GOLD, BRASS, STEEL, NAVY, CARAMEL, INK } from "../sugarAtelierSacs.js";
 
 // ---------- Outils du lot ----------
 // Chaque sac se dessine dans un repère retourné (demi-tour autour de y) : x vers la droite de l'image vue de dos, y vers le haut, z vers l'extérieur.
@@ -54,15 +54,6 @@ const berce = (bx, by, bz, ax, ay, az, phase = 0, vite = 3, poids = null) => (p,
   return sway(o, (ay * z - az * y) * k, (az * x - ax * z) * k, (ax * y - ay * x) * k, phase, vite);
 };
 
-// ===== GABARIT (posé par le socle) ===================================================================================
-// Forme d'attente : les bretelles, une grosse boule à la couleur de la rareté et une petite boule blanche.
-// Remplace chaque ligne marquée par ton objet (la forme exacte est rappelée au-dessus de chaque table), puis SUPPRIME ce bloc :
-// le test de ton lot reste rouge tant que le mot « provisoire » est écrit quelque part dans ce fichier.
-import * as PROVISOIRE_FORMES from "../sugarAtelier.js";
-import * as PROVISOIRE_SACS from "../sugarAtelierSacs.js";
-const provisoire = teinte => k => { PROVISOIRE_SACS.harness(k, PROVISOIRE_SACS.NAVY); k.add(PROVISOIRE_FORMES.ball(.13), teinte, 0, .02, -.17); k.add(PROVISOIRE_FORMES.ball(.06), "#ffffff", 0, .2, -.17); };
-// ===== fin du gabarit ================================================================================================
-
 /** Sacs : s1_x(k) { harness(k, NAVY); k.add(forme, aspect, x, y, z, rx, ry, rz); … } Garde la forme « deux espaces, s1_x(k) { ». */
 export const SACS = {
   s1_secours(k) { // parachute de secours : rabats sanglés, suspentes rangées, poignée rouge, extracteur au bout d'un ressort
@@ -94,7 +85,7 @@ export const SACS = {
       both(s => q.add(band([-0.17, -0.14, -0.11, -0.08, -0.062].map(y => peau(s * 0.044, y, 0.0125)), 0.011, 0.0034, { seg: 5 }), sable));
       // sangles et boucles de laiton
       both(s => {
-        const x = s * 0.098, L = []; for (let i = 0; i <= 22; i++) { const t = mix(-0.27, 0.285, i / 22); L.push(peau(x, t, mix(0.006, 0.015, smooth(-0.1, 0.02, t)))); } q.add(band(L, 0.027, 0.0042, { seg: 30 }), sable);
+        const x = s * 0.098, L = []; for (let i = 0; i <= 22; i++) { const t = mix(-0.255, 0.258, i / 22); L.push(peau(x, t, mix(0.006, 0.015, smooth(-0.1, 0.02, t)))); } q.add(band(L, 0.027, 0.0042, { seg: 30 }), sable);
         for (const d of [-0.0095, 0.0095]) pique(q, t => { const y = mix(0, 0.185, t); return peau(x + d, y, 0.0172); }, 12, fil, 0.0009);
         const [bx, by, bz] = peau(x, -0.028, 0.0185);
         q.at(bx, by, bz, 0, 0, 0, 1, b => {
@@ -351,7 +342,48 @@ export const SACS = {
       both(s => q.add(rbox(0.0052, 0.036, 0.009, 0.002), { c: "#e6b877", r: 0.6 }, 0.128 + s * 0.0052, 0.203, 0.126, 0, 0, -0.1 + s * 0.1)); q.add(ring(0.0055, 0.0016, 10, 5), STEEL, 0.128, 0.201, 0.126);
     });
     },
-  s1_sacasac: provisoire("#46b6ff"),
+  s1_sacasac(k) { // un cartable qui porte un cartable qui porte un cartable… quatre fois la même forme, chacun rebondit un peu après le précédent
+    const ROSES = ["#ff619b", "#ffa0c3", "#ffc6db", "#ffe4ee"], VIFS = ["#f4457f", "#ff80ae", "#ffabc9", "#ffd0e1"], BLEUS = ["#2fb8bc", "#5bcfd2", "#8fe4e4", "#bdf2f1"], LAIT = "#fff6ea";
+    harness(k, BLEUS[0]);
+    // peau du cartable : x en travers, t le long du profil (bas, face, dessus), d = distance à la toile
+    const etroit = y => 1 - 0.13 * smooth(-0.02, 0.16, y), peau = (x, t, d = 0) => {
+      const s = Math.sign(t) || 1, a = clamp((abs(t) - 0.1) / 0.05, 0, PI / 2), y = min(abs(t), 0.1) + (0.05 + d) * sin(a), loin = max(0, abs(t) - 0.1785), dx = max(0, abs(x) / etroit(s * y) - 0.09), creux = 0.05 - Math.sqrt(max(0, 0.0025 - dx * dx));
+      return [x, s * y, 0.07 + (0.05 + d) * cos(a) - loin - creux + 0.012 * max(0, 1 - (x / 0.14) ** 2) * (1 - min(1, y / 0.15) ** 2)];
+    };
+    // la forme, une seule fois : [géométrie, rôle, place…]
+    const F = [], pose = (g, role, ...ou) => F.push([g, role, ou]);
+    pose(mou(0.28, 0.3, 0.12, 0.05, 11, p => { const y = p.y; p.x *= etroit(y); if (p.z > 0.01) p.z += 0.012 * smooth(0.01, 0.05, p.z) * max(0, 1 - (p.x / 0.14) ** 2) * (1 - (y / 0.15) ** 2); if (abs(p.x) > 0.1) p.x += Math.sign(p.x) * 0.004 * (1 - (y / 0.15) ** 2); }), "corps", 0, 0, 0.06);
+    pose(tube(contour(0.283, 0.302, 0.05, 0.075).map(([x, y, z]) => [x * etroit(y) * 1.012, y, z]), 0.0036, { seg: 40, rad: 4, closed: true }), "lait");
+    const bas = x => -0.012 + 0.05 * (abs(x) / 0.112) ** 5, col = t => mix(1, 0.67, smooth(0.05, 0.165, t));
+    pose(sheet((u, v) => { const x = mix(-0.112, 0.112, u), t = mix(bas(x), 0.202, v); return peau(x * col(t), t, 0.007 + 0.003 * sin(PI * min(1, v * 2.2)) * (1 - v)); }, 10, 13, 0.006), "rabat");
+    pose(tube(Array.from({ length: 19 }, (_, i) => { const x = mix(-0.112, 0.112, i / 18); return peau(x, bas(x), 0.005); }), 0.0042, { seg: 22, rad: 5 }), "lait");
+    for (let i = 0; i < 17; i++) { const f = t => { const x = mix(-0.098, 0.098, t); return peau(x, bas(x) + 0.0135, 0.0098); }; pose(tube([f(i / 17), f((i + 0.58) / 17)], 0.0014, { seg: 1, rad: 4, cap: false }), "couture"); }
+    // poche avant : rabat, fermeture dorée, étoile
+    pose(mou(0.186, 0.094, 0.05, 0.02, 7, p => { if (p.z > 0) p.z += 0.007 * (1 - (p.x / 0.093) ** 2) * (1 - (p.y / 0.047) ** 2); }), "vif", 0, -0.085, 0.133);
+    pose(tube([[-0.085, -0.056, 0.152], [-0.05, -0.053, 0.162], [0, -0.052, 0.165], [0.05, -0.053, 0.162], [0.085, -0.056, 0.152]], 0.0036, { seg: 10, rad: 5 }), "or"); pose(box(0.009, 0.022, 0.005), "or", 0.052, -0.064, 0.1655, 0, 0, 0.12);
+    pose(plate(starShape(0.021, 0.0105, 5), 0.006, 0.002, { steps: 1 }), "lait", -0.004, -0.092, 0.1665, 0.04);
+    // sangles à boucles, poignée, poches de côté
+    both(s => {
+      pose(band([0.21, 0.19, 0.165, 0.13, 0.09, 0.04, -0.01, -0.04, -0.055].map((t, i) => peau(s * 0.078 * mix(1, 0.8, smooth(0.05, 0.165, t)), t, [0.0125, 0.0125, 0.0125, 0.0125, 0.0125, 0.0125, 0.0125, 0.01, 0.002][i])), 0.022, 0.0045, { seg: 15 }), "sangle");
+      const [x, y, z] = peau(s * 0.078, -0.024, 0.017); pose(tube(rail([[-0.0165, -0.013, 0], [0.0165, -0.013, 0], [0.0165, 0.013, 0], [-0.0165, 0.013, 0]], 0.005), 0.0036, { seg: 20, rad: 4, closed: true }), "or", x, y, z + 0.003, 0.05); pose(limb([0, -0.013, 0.002], [0, 0.011, 0.004], 0.0026, 0.002, 1, 5), "or", x, y, z + 0.004, 0.05);
+      pose(mou(0.036, 0.105, 0.078, 0.014, 4), "sangle", s * 0.137, -0.078, 0.062); pose(tube([[s * 0.137, -0.027, 0.024], [s * 0.153, -0.026, 0.038], [s * 0.153, -0.026, 0.086], [s * 0.137, -0.027, 0.1]], 0.0036, { seg: 8, rad: 5 }), "lait");
+    });
+    pose(band([[-0.034, 0.146, 0.05], [-0.03, 0.17, 0.05], [0, 0.182, 0.05], [0.03, 0.17, 0.05], [0.034, 0.146, 0.05]], 0.02, 0.007, { side: [0, 0, 1], seg: 8 }), "sangle");
+    // bretelles du suivant, passées sur les épaules de celui-ci
+    const porte = s => band([0.06, 0.09, 0.115, 0.14, 0.165, 0.19, 0.21].map((t, i) => peau(s * mix(0.03, 0.045, i / 6), t, 0.012)), 0.017, 0.0055, { seg: 9 });
+    // rebond : chaque niveau ajoute le sien, en retard ; la somme de deux ondes reste une onde
+    const onde = [[0, 0]], saut = [0, 0.0085, 0.0065, 0.005]; for (let n = 1; n < 4; n++) onde.push([onde[n - 1][0] + saut[n] * cos(-1.05 * n), onde[n - 1][1] + saut[n] * sin(-1.05 * n)]);
+    const suit = (a, b, poids) => (p, o) => { const t = poids(p), x = mix(onde[a][0], onde[b][0], t), y = mix(onde[a][1], onde[b][1], t); return sway(o, 0, hypot(x, y), 0, atan2(y, x), 9); };
+    const niveau = (q, n, ox, oy) => {
+      const look = { corps: { c: fade("y", oy - 0.15 * 0.5 ** n, oy + 0.12 * 0.5 ** n, ROSES[n], ROSES[n]), r: 0.72 }, rabat: { c: VIFS[n], r: 0.66 }, vif: { c: VIFS[n], r: 0.68 }, sangle: { c: BLEUS[n], r: 0.7 }, lait: { c: LAIT, r: 0.75 }, couture: { c: LAIT, r: 0.8 }, or: GOLD }, w = n ? suit(n, n, () => 1) : null;
+      for (const [g, role, ou] of F) { if (n > 1 && role === "couture") continue; q.add(g, { ...look[role], flat: n > 1, w }, ...ou); }
+      if (n < 3) {
+        const oy2 = oy + 0.05 * 0.5 ** n; both(s => q.add(porte(s), { c: BLEUS[n + 1], r: 0.7, flat: n > 0, w: suit(n, n + 1, p => smooth(oy + 0.15 * 0.5 ** n, oy2 + 0.04 * 0.5 ** n, p.y)) }));
+        q.at(0, 0.05, 0.1405, 0.03, 0, [0.05, -0.07, 0.06][n], 0.5, r => niveau(r, n + 1, ox, oy2));
+      }
+    };
+    k.at(0, -0.12, -0.03, 0, PI, 0, 1.06, q => niveau(q, 0, 0, -0.12));
+  },
 };
 
 /** Émoji montré quand la vignette manque : s1_x: "🎒" (posés par le socle d'après le plan). */
