@@ -58,6 +58,18 @@ function etoile(gras = 0.34, creux = 0.52, seg = 40, tours = 3) {
   }
   const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
+/** Barbe à papa enroulée, de rayon 1 : bosses qui vrillent, fils serrés en spirale, houppe au sommet. fils : nombre de tours visibles. */
+function sucre(fils, nu, nv, clair, moyen, fonce, graine = 0) {
+  const A = new T.Color(clair), B = new T.Color(moyen), D = new T.Color(fonce), sillon = (a, f) => sin(f * fils + a) ** 2;
+  const L = Array.from({ length: nv + 1 }, (_, i) => Array.from({ length: nu }, (_, j) => {
+    const f = mix(0.02, PI - 0.02, i / nv), a = j / nu * TAU, b = a + f * 0.8 + graine, s = sin(f), h = smooth(0.62, 0, f);
+    const r = 1 + (0.06 * sin(b * 3) + 0.06 * sin(b * 2 - f * 3 + 1) + 0.06 * sin(b * 4 + f * 6)) * s + 0.045 * sin(f * 6 + a) * s + 0.036 * sillon(a, f) * s ** 0.5 + 0.022 * sin(a * 11 + f * 37) * sin(f * 19 - a * 6) * s;
+    return [sin(a) * s * r * (1 - 0.2 * smooth(1.9, PI, f)) + 0.2 * h * h, cos(f) * r * 0.94 + 0.2 * h ** 2, cos(a) * s * r * (1 - 0.2 * smooth(1.9, PI, f)) + 0.06 * h * h];
+  })).reverse();
+  const g = loft(L), n = nu * (nv + 1), C = new Float32Array(n * 3), c = new T.Color();
+  for (let i = 0; i <= nv; i++) for (let j = 0; j < nu; j++) { const f = mix(0.02, PI - 0.02, (nv - i) / nv), a = j / nu * TAU, q = sillon(a, f), b = a + f * 0.8 + graine; c.copy(D).lerp(B, clamp(0.45 + 0.55 * q)).lerp(A, clamp(0.4 * q ** 3 + 0.35 * sin(b * 3) + 0.2 * sin(a * 11 + f * 37) - 0.12 + 0.35 * smooth(1.3, 0, f))).toArray(C, (i * nu + j) * 3); }
+  g.setAttribute("color", new T.BufferAttribute(C, 3)); return g;
+}
 
 /** Sacs : s1_x(k) { harness(k, NAVY); k.add(forme, aspect, x, y, z, rx, ry, rz); … } Garde la forme « deux espaces, s1_x(k) { ». */
 export const SACS = {
@@ -183,7 +195,7 @@ export const SACS = {
   },
   // Hotte d'étoiles : osier tressé doublé de nuit, étoiles à ras bord, échelle pliée, perche d'allumeur, une étoile au bout d'un fil.
   s1_hotte(k) {
-    const nuit = "#1c2566", bois2 = { c: bois("#b4683a", "#7a3f1e", "y", 1, 190), r: 0.38 }, B = -0.242, H = 0.302, RANGS = 14, BRINS = 22;
+    const nuit = "#1c2566", bois2 = { c: bois("#b4683a", "#7a3f1e", "y", 1, 190), r: 0.38 }, B = -0.242, H = 0.302, RANGS = 13, BRINS = 22;
     const miel = new T.Color("#e2a548"), brule = new T.Color("#8f5520"), paille = new T.Color("#ffd98c"), carre = v => Math.sign(v) * abs(v) ** 0.84;
     const bord = (a, v, d = 0) => { const X = mix(0.098, 0.168, v ** 0.8) + d, Z = mix(0.07, 0.112, v ** 0.8) + d; return [sin(a) * X, B + v * H, 0.04 + Z - d + carre(cos(a)) * Z]; };
     harness(k, "#1c2566", or);
@@ -202,8 +214,8 @@ export const SACS = {
       for (const a of [-1.26, -0.63, 0, 0.63, 1.26]) { const p = pli(a, 0.62, 0.002); q.add(plate(starShape(0.0085, 0.0038), 0.0024, 0.0006, { steps: 1 }), { c: "#ffe08a", r: 0.4 }, p[0], p[1], p[2], -0.18, a, 0); }
       q.add(sculpt(ball(1, 20, 6), p => { p.set(p.x * 0.15, 0.034 + max(0, p.y) * 0.075, 0.15 + p.z * 0.097); }), { c: nuit, r: 0.9 });
       // étoiles : or lumineux au cœur clair, deux éteintes
-      const clair = new T.Color("#ffd95e"), ambre = new T.Color("#f98a00"), grosse = etoile(0.36, 0.55, 40, 2), petite = etoile(0.38, 0.55, 30, 2);
-      const vive = { c: (p, o, n, l) => o.copy(clair).lerp(ambre, smooth(0.1, 0.95, hypot(l.x, l.y))), e: "#ff960f", k: 0.27, r: 0.28 }, morte = { c: (p, o, n, l) => o.set("#5a68a8").lerp(new T.Color("#2b335f"), smooth(0.1, 0.9, hypot(l.x, l.y))), r: 0.32 };
+      const clair = new T.Color("#ffd04a"), ambre = new T.Color("#f58200"), grosse = etoile(0.36, 0.55, 40, 2), petite = etoile(0.38, 0.55, 30, 2);
+      const vive = { c: (p, o, n, l) => o.copy(clair).lerp(ambre, smooth(0.1, 0.95, hypot(l.x, l.y))), e: "#ff8e0c", k: 0.25, r: 0.28 }, morte = { c: (p, o, n, l) => o.set("#5a68a8").lerp(new T.Color("#2b335f"), smooth(0.1, 0.9, hypot(l.x, l.y))), r: 0.32 };
       const pose = (x, y, z, R, rx, ry, rz, look = vive) => q.add(R > 0.036 ? grosse : petite, look, x, y, z, rx, ry, rz, R);
       for (const e of [
         [-0.102, 0.098, 0.226, 0.054, -0.35, -0.45, 0.3], [0.108, 0.104, 0.22, 0.057, -0.3, 0.5, -0.25], [-0.034, 0.08, 0.256, 0.04, -0.2, -0.1, 0.7], [0.044, 0.092, 0.258, 0.036, -0.3, 0.2, 0.1],
@@ -235,7 +247,48 @@ export const SACS = {
       });
     });
   },
-  s1_turbine: provisoire("#ffa040"),
+  // Turbine à sucre filé : socle rayé, ampoules qui se poursuivent, cuve de métal, gros nuage rose qui tourne sur son cornet.
+  s1_turbine(k) {
+    const Z = 0.18, metal = { c: "#e6ebf2", m: 0.45, r: 0.3 }, creme = "#fff0d8", rouge = "#f0357a", bordeaux = "#8c1f3f";
+    const papier = (tours, a = "#fff4e4", b = "#ff6fa6") => { const A = new T.Color(a), B = new T.Color(b); return { c: (p, o, n, l) => o.copy(A).lerp(B, smooth(-0.15, 0.15, sin(atan2(l.x, l.z) * 1 + l.y * tours))), r: 0.7 }; };
+    harness(k, bordeaux, or);
+    envers(k, 0, 0, q => {
+      // socle rayé, jonc d'or, pieds, médaillon
+      panels(q, [[0.112, -0.316], [0.112, -0.306], [0.103, -0.29], [0.098, -0.24], [0.1, -0.195], [0.106, -0.178]], 18, ["#ff5f93", creme], { seg: 2, fine: 9, r: 0.3 }, 0, 0, Z);
+      q.add(lathe([[0, -0.322], [0.118, -0.322], [0.121, -0.316], [0.118, -0.308], [0.11, -0.306]], 36), or, 0, 0, Z); q.add(ring(0.106, 0.005, 40, 6), or, 0, -0.18, Z, PI / 2);
+      for (let i = 0; i < 4; i++) { const a = (i + 0.5) * PI / 2; q.add(sculpt(ball(0.015, 10, 7), p => { p.y *= 0.75; }), or, sin(a) * 0.095, -0.327, Z + cos(a) * 0.095); }
+      q.at(0, -0.244, Z + 0.094, 0, 0, 0, 1, m => {
+        m.add(lathe([[0, 0], [0.04, 0], [0.0425, 0.004], [0.04, 0.009], [0.036, 0.009]], 32), or, 0, 0, 0, PI / 2); m.add(cyl(0.0365, 0.0365, 0.009, 28), gloss(creme), 0, 0, 0.0035, PI / 2);
+        for (const [x, y, r] of [[-0.0125, 0.004, 0.0098], [0.0125, 0.004, 0.0098], [-0.006, 0.0135, 0.0105], [0.0075, 0.0145, 0.0095], [0, 0.003, 0.011]]) m.add(sculpt(ball(r, 14, 8), p => { p.z *= 0.45; }), gloss("#ff5f9c", 0.4), x, y, 0.0085); m.add(plate([[-0.0095, 0], [0, -0.026], [0.0095, 0]], 0.004, 0.0012), gloss("#ffb52b", 0.4), 0, -0.001, 0.009);
+      });
+      // cuve brossée, bandeau rouge, ampoules éteintes ; quatre ampoules allumées sautent d'un cran deux fois par seconde
+      q.add(lathe([[0, -0.108], [0.128, -0.108], [0.139, -0.096], [0.141, -0.072], [0.147, -0.066], [0.152, -0.071], [0.15, -0.079], [0.147, -0.084], [0.147, -0.142], [0.142, -0.156], [0.12, -0.172], [0.1, -0.18]].reverse(), 40), { ...metal, c: (p, o, n, l) => o.set("#e2e8f0").multiplyScalar(0.92 + 0.1 * sin(l.y * 900) + 0.06 * sin(atan2(l.x, l.z) * 8)) }, 0, 0, Z);
+      q.add(lathe([[0.146, -0.136], [0.1515, -0.133], [0.1515, -0.096], [0.146, -0.093]], 48), gloss(rouge, 0.25), 0, 0, Z); for (const y of [-0.135, -0.094]) q.add(ring(0.1508, 0.003, 48, 5), or, 0, y, Z, PI / 2);
+      const lampe = i => [sin((i + 0.5) / 8 * TAU) * 0.1515, cos((i + 0.5) / 8 * TAU) * 0.1515];
+      for (let i = 0; i < 8; i++) { const [x, z] = lampe(i); q.add(ball(0.0125, 12, 8), { c: "#e8a52e", r: 0.2 }, x, -0.1145, Z + z); q.add(ring(0.013, 0.0028, 16, 5), or, x, -0.1145, Z + z, 0, (i + 0.5) / 8 * TAU); }
+      q.part(0, -0.1145, Z, (t, m) => m.makeRotationY(floor(t * 2) % 8 * TAU / 8), a => { for (let i = 0; i < 8; i += 2) { const [x, z] = lampe(i); a.add(ball(0.0145, 12, 8), { c: "#fff0b8", e: "#ffc24d", k: 1.1, r: 0.35 }, x, 0, z); } });
+      // tête qui chauffe et couronne de sucre dans la cuve
+      q.add(lathe([[0, -0.07], [0.03, -0.07], [0.034, -0.076], [0.034, -0.1], [0.04, -0.108]].reverse(), 20), or, 0, 0, Z); q.add(sculpt(ring(0.098, 0.024, 32, 7), (p, i) => { const a = atan2(p.y, p.x); p.multiplyScalar(1 + 0.05 * sin(a * 9 + p.z * 90)); p.z *= 0.9; }), { c: (p, o, n, l) => o.set("#ff8fc0").lerp(new T.Color("#ffd6e8"), 0.5 + 0.5 * sin(atan2(l.y, l.x) * 14 + l.z * 120)), r: 0.9 }, 0, -0.086, Z, PI / 2);
+      // gros nuage sur son cornet
+      q.part(0, -0.095, Z, (t, m) => m.makeRotationY(t * 0.75), n => {
+        n.add(lathe([[0, 0], [0.006, 0.002], [0.036, 0.12], [0.038, 0.123], [0.034, 0.123], [0, 0.1]], 24, 0), papier(130));
+        n.add(sucre(16, 44, 64, "#ffd2e6", "#ff7fba", "#ee4a94"), { r: 0.92 }, 0, 0.19, 0, 0, 0, 0, 0.112);
+        const fil = { c: "#ffc4de", r: 0.8 }, f = (a0, y0, r0, tours, h, d) => n.add(tube(Array.from({ length: 13 }, (_, i) => { const u = i / 12, a = a0 + u * tours * TAU, r = r0 + d * u * u; return [sin(a) * r, y0 + h * u + 0.006 * sin(u * 9), cos(a) * r]; }), t => mix(0.0026, 0.0011, t), { seg: 22, rad: 4 }), fil);
+        f(0.2, 0.14, 0.108, 0.42, 0.045, 0.034); f(2.3, 0.2, 0.121, 0.4, 0.05, 0.03); f(4.3, 0.25, 0.11, 0.45, 0.03, 0.045); f(3.2, 0.13, 0.102, 0.35, -0.02, 0.04);
+      });
+      // fils qui montent de la cuve et ondulent
+      for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + 0.2, y0 = -0.08, L = []; for (let j = 0; j <= 8; j++) { const u = j / 8, r = mix(0.112, 0.06, u ** 1.4) + 0.016 * sin(PI * u), b = a + u * 1.5; L.push([sin(b) * r, y0 + u * mix(0.085, 0.12, rnd(i)), Z + cos(b) * r]); } q.add(tube(L, 0.0015, { seg: 14, rad: 4 }), { c: i % 3 ? "#ff9cc8" : "#ffd9ea", r: 0.8, w: (p, o) => { const u = clamp((p.y - y0) / 0.11), v = sin(PI * u) * 0.012; sway(o, v * cos(a), 0.003 * u, v * sin(a), i * 1.7, 5); } }); }
+      // petit cornet bleu dans son anneau, à droite
+      q.at(0.158, -0.125, Z + 0.035, 0.14, 0, -0.3, 1, c => {
+        c.add(tube([[-0.018, -0.004, 0], [0.004, -0.012, 0], [0.016, 0, 0]], 0.0045, { seg: 6, rad: 7 }), or); c.at(0.034, 0, 0, 0, 0, 0, 1, d => {
+          d.add(ring(0.0205, 0.0036, 22, 6), or, 0, 0, 0, PI / 2); d.add(lathe([[0, -0.072], [0.004, -0.07], [0.0268, 0.03], [0.0285, 0.033], [0, 0.028]], 20), papier(150, "#fff4e4", "#3fb8dc"));
+          d.add(sucre(11, 32, 40, "#e2f7ff", "#7fd0f0", "#2f9fd0", 2), { r: 0.92 }, 0, 0.08, 0, 0, 0.6, 0, 0.061);
+        });
+      });
+      // réserve de cornets, à gauche
+      q.at(-0.158, -0.13, Z + 0.02, 0.05, 0, 0.12, 1, c => { c.add(ring(0.0245, 0.0036, 22, 6), or, 0, 0.012, 0, PI / 2); c.add(tube([[0.004, 0.012, 0.024], [0.016, 0.01, 0.01], [0.03, 0.004, 0]].map(([x, y, z]) => [x + 0.004, y, z * 0]), 0.0045, { seg: 4, rad: 7 }), or); for (let i = 0; i < 4; i++) c.add(lathe([[0, -0.075], [0.003, -0.074], [0.0285, 0.028], [0.03, 0.031], [0.026, 0.029], [0, -0.05]], 18), papier(140, "#fff4e4", ["#ff6fa6", "#3fb8dc", "#ffb52b", "#ff6fa6"][i]), 0, i * 0.0145, 0, 0, i, 0); });
+    });
+  },
   s1_bonbonne: provisoire("#a26bff"),
   s1_remontoir: provisoire("#46b6ff"),
 };
