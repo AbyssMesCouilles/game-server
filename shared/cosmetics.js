@@ -44,7 +44,7 @@ const TRAILS = [
   { id: "s1_reverberes", name: "Réverbères du ciel", icon: "🌟", rar: "epic", shop: true, price: 1100, season: 1, wave: 3, desc: "Des étoiles qui restent allumées là où tu es passé." },
   { id: "s1_laine", name: "Fil de laine", icon: "🧶", rar: "hard", shop: true, price: 850, season: 1, wave: 3, desc: "Deux brins de laine torsadés, un fraise et un turquoise." },
   { id: "s1_enretard", name: "Courrier en retard", icon: "📨", rar: "hard", season: 1, wave: 3, desc: "Des enveloppes qui tombent en feuille morte." },
-  { id: "s1_chaussettes", name: "Chaussettes orphelines", icon: "🧦", rar: "hard", shop: true, price: 850, season: 1, wave: 3, desc: "Des chaussettes rayées, jamais deux pareilles." },
+  { id: "s1_chaussettes", name: "Chaussettes orphelines", icon: "🧦", rar: "hard", shop: true, price: 850, season: 1, wave: 3, desc: "Des chaussettes rayées qui ont perdu leur moitié." },
   { id: "s1_fausses", name: "Fausses notes", icon: "🎶", rar: "medium", shop: true, price: 700, season: 1, wave: 3, desc: "Des notes de musique qui se dandinent." },
   { id: "s1_gommettes", name: "Pluie de gommettes", icon: "🎊", rar: "medium", season: 1, wave: 3, desc: "Des gommettes de toutes les couleurs." },
 ];

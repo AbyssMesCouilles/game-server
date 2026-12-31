@@ -1136,16 +1136,16 @@ function requestPublic() { if (state === "lobby") net.social?.send("parties:list
 setInterval(requestPublic, 6000);
 
 // ---------- Aperçu des effets d'élimination et des traînées dans le salon ----------
-let lobbyFx = null, cosPrev = null;
+let lobbyFx = null, cosPrev = null; const cosPos = new THREE.Vector3();
 function previewCosmetic(cat, id) {
   if (!lobby || !lobbyChar) return;
   lobbyFx ||= new Effects(lobby.scene, null);
   if (cat === "killfx") { if (id !== "none") { lobbyFx.killEffect(id, new THREE.Vector3(1.35, 1.1, 0.4)); audio.play(id === "foudre" ? "thunder" : id === "pieces" ? "coins" : "kfx", { vol: 0.8 }); } cosPrev = null; }
-  else { cosPrev = { id, t: 2.4 }; lobbyChar.playEmote?.("victory"); audio.play("jetpack", { vol: 0.5 }); }
+  else { cosPrev = { id, t: 2.4, n: 0 }; lobbyChar.playEmote?.("victory"); audio.play("jetpack", { vol: 0.5 }); }
 }
 function updateCosPreview(dt) {
   if (!lobbyFx) return;
-  if (cosPrev) { cosPrev.t -= dt; const p = lobbyChar.backWorld?.() || lobbyChar.root.position.clone().setY(1.2); lobbyFx.jetFlame(p, cosPrev.id === "none" ? undefined : cosPrev.id); if (cosPrev.t <= 0) cosPrev = null; }
+  if (cosPrev) { cosPrev.t -= dt; for (; cosPrev.n < (2.4 - cosPrev.t) * 27 && cosPrev.n < 64; cosPrev.n++) { const k = cosPrev.n / 64, a = 2.2 - k * 11.5, r = lobbyChar.root.position; lobbyFx.jetFlame(cosPos.set(r.x + Math.sin(a) * 1.05, r.y + .55 + k * 1.75, r.z + Math.cos(a) * 1.05), cosPrev.id === "none" ? undefined : cosPrev.id, cosPrev.n); } if (cosPrev.t <= 0) cosPrev = null; }
   lobbyFx.update(dt); syncBatches(lobby.scene);
 }
 // ---------- Activité du salon : stand de tir ----------

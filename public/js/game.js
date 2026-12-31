@@ -1652,9 +1652,9 @@ export class PlaygroundGame {
     if (this.boostT > 0) this.boostT -= dt;
     this.particleTimer = (this.particleTimer || 0) - dt;
     const emitParticles = this.particleTimer <= 0;
-    if (emitParticles) this.particleTimer = (this.fx.lite ? 1 / 30 : 1 / 60) + Math.max(-dt / 2, this.particleTimer);
-    if (this.jetT > 0) { this.jetT -= dt; if (emitParticles) this.fx.jetFlame(this.me.backWorld?.() || this.pos.clone().setY(this.pos.y + 1.2), this.room.state.players.get(this.sid)?.trail); }
-    for (const r of this.remotes.values()) if (r.jetT > 0) { r.jetT -= dt; if (r.char.root.visible && emitParticles) this.fx.jetFlame(r.char.backWorld?.() || r.char.root.position.clone().setY(r.char.root.position.y + 1.2), r.state?.trail); }
+    if (emitParticles) this.jetEnvoi = (this.jetEnvoi || 0) + 1; if (emitParticles) this.particleTimer = (this.fx.lite ? 1 / 30 : 1 / 60) + Math.max(-dt / 2, this.particleTimer);
+    if (this.jetT > 0) { this.jetT -= dt; if (emitParticles) this.fx.jetFlame(this.me.backWorld?.() || this.pos.clone().setY(this.pos.y + 1.2), this.room.state.players.get(this.sid)?.trail, this.jetEnvoi, true); }
+    for (const r of this.remotes.values()) if (r.jetT > 0) { r.jetT -= dt; if (r.char.root.visible && emitParticles) this.fx.jetFlame(r.char.backWorld?.() || r.char.root.position.clone().setY(r.char.root.position.y + 1.2), r.state?.trail, this.jetEnvoi); }
     if (!this.mantle && this.me.mantleInfo) this.me.mantleInfo = null;
     const B = this.room.state.bounds; if (B) { this.pos.x = clamp(this.pos.x, -B + 0.4, B - 0.4); this.pos.z = clamp(this.pos.z, -B + 0.4, B - 0.4); this.ensureBarrier(B); }
     this.updateModeHud(dt); if (this.room.state.mode === "lava") updateLava.call(this,dt); this.updateAcoustics(dt); this.updateCaster(dt);

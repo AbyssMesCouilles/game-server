@@ -188,8 +188,8 @@ export class Effects {
     this.add({ t: 0, life: 0.7, obj: s, upd: (it, k, dt) => { v.y -= 9.8 * dt; s.position.addScaledVector(v, dt); s.scale.setScalar(sz); s.material.opacity = 0.9 * (1 - k); } });
   }
   /** Flamme du jetpack (dans le dos) ; trail = traînée cosmétique (voir shared/cosmetics.js). */
-  jetFlame(pos, trail = "none") {
-    if (sugarJet(this, trail, pos)) return; // traînées Ciel de sucre
+  jetFlame(pos, trail = "none", envoi, moi) {
+    if (sugarJet(this, trail, pos, envoi, moi)) return; // traînées Ciel de sucre
     const T = JET_TRAILS[trail], now = performance.now() / 1000;
     for (let i = 0; i < (this.bare ? 1 : 2); i++) {
       const col = !T ? _c.setHSL(0.07 + Math.random() * 0.05, 1, 0.6) : T.hue === "rainbow" ? _c.setHSL((now * 1.6 + i * 0.12 + Math.random() * 0.1) % 1, 1, 0.6) : _c.setHSL(T.hue + (Math.random() - 0.5) * 0.03, T.sat ?? 1, T.light ?? 0.6);

@@ -1019,6 +1019,10 @@ const CURL = {
 };
 CURL.heart = { ...CURL.cup }; CURL.rest = { ...CURL.hold };
 CURL.loose = { ...CURL.hold }; // doigts à demi fermés (forme propre aux mains sculptées)
+// pouce levé, rond du pouce et de l'index, griffes : mêmes noms que dans hands.js
+CURL.thumb = { ...CURL.fist, Thumb: [-0.25, -0.1, 0] };
+CURL.ok = { Index: [0.95, 1.0, 0.4], Middle: [0.3, 0.3, 0.15], Ring: [0.2, 0.25, 0.15], Pinky: [0.12, 0.2], Thumb: [0.5, 0.6, 0.4] };
+CURL.claw = { Index: [0.1, 0.95, 0.7], Middle: [0.12, 1.0, 0.74], Ring: [0.14, 1.0, 0.74], Pinky: [0.16, 0.95], Thumb: [0.3, 0.5, 0.4] };
 const CURL_NAME = new Map(Object.entries(CURL).map(([n, c]) => [c, n])); // même nom dans hands.js (HAND_POSES)
 // pied du modèle : hauteur de la cheville et longueur cheville → pointe ; poses au sol (emotes)
 const SOLE = 0.118, FOOT_L = 0.198, gA = new THREE.Vector3(), gB = new THREE.Vector3(), gC = new THREE.Vector3(), gF = new THREE.Vector3(), gH = new THREE.Vector3(), groundU = new THREE.Vector3(), gQ = new THREE.Quaternion();

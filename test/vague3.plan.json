@@ -104,7 +104,7 @@
    {"type":"trail","id":"s1_reverberes","name":"Réverbères du ciel","rar":"epic","shop":true,"price":1100,"desc":"Tu laisses la lumière allumée derrière toi.","collection":"Les Petits Métiers du ciel","icon":"🌟","effet":"Des étoiles qui restent allumées là où tu es passé."},
    {"type":"trail","id":"s1_laine","name":"Fil de laine","rar":"hard","shop":true,"price":850,"desc":"Tu te détricotes en plein vol.","collection":"Club Maille","icon":"🧶","effet":"Deux brins de laine torsadés, un fraise et un turquoise."},
    {"type":"trail","id":"s1_enretard","name":"Courrier en retard","rar":"hard","quest":"q_s1_tr_enretard","desc":"Désolé pour le délai. Il y avait du vent.","collection":"Haute Altitude","icon":"📨","effet":"Des enveloppes qui tombent en feuille morte."},
-   {"type":"trail","id":"s1_chaussettes","name":"Chaussettes orphelines","rar":"hard","shop":true,"price":850,"desc":"C’est donc là qu’elles partent.","collection":"Club Maille","icon":"🧦","effet":"Des chaussettes rayées, jamais deux pareilles."},
+   {"type":"trail","id":"s1_chaussettes","name":"Chaussettes orphelines","rar":"hard","shop":true,"price":850,"desc":"C’est donc là qu’elles partent.","collection":"Club Maille","icon":"🧦","effet":"Des chaussettes rayées qui ont perdu leur moitié."},
    {"type":"trail","id":"s1_fausses","name":"Fausses notes","rar":"medium","shop":true,"price":700,"desc":"Tu voles juste. Tu joues faux.","collection":"Grand Orchestre","icon":"🎶","effet":"Des notes de musique qui se dandinent."},
    {"type":"trail","id":"s1_gommettes","name":"Pluie de gommettes","rar":"medium","quest":"q_s1_tr_gommettes","desc":"Une de chaque couleur. Puis encore une.","collection":"Fête surprise","icon":"🎊","effet":"Des gommettes de toutes les couleurs."}
   ]},

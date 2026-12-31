@@ -67,13 +67,13 @@ export function sugarTexture(id) {
 
 /** Une particule : vitesse, pesanteur, frottement, rebond au sol, rotation, taille selon l'âge. */
 function bit(fx, id, P, o) {
-  const s = fx.sprite(fx.tex[id] || sugarTexture(id), o.col ?? 0xffffff, o.add ? A : N, 0), v = o.v, z = o.size, g = o.g || 0, drag = o.drag || 0, spin = o.spin || 0, op = o.op ?? 1, sway = o.sway || 0, ph = rnd(0, TAU), late = o.late ?? .7;
+  const s = fx.sprite(fx.tex[id] || sugarTexture(id), o.col ?? 0xffffff, o.add ? A : N, 0), v = o.v, z = o.size, g = o.g || 0, drag = o.drag || 0, spin = o.spin || 0, op = o.op ?? 1, sway = o.sway || 0, ph = rnd(0, TAU), late = o.late ?? .7, bal = o.balance || 0;
   let rot = o.rot || 0; s.position.set(P.x + (o.x || 0), P.y + (o.y || 0), P.z + (o.z || 0)); s.scale.setScalar(.0001);
   fx.add({ t: -(o.wait || 0), life: o.life, obj: s, upd: (it, k, dt) => {
     if (it.t < 0) return; v.y -= g * dt; if (drag) v.multiplyScalar(max(0, 1 - drag * dt)); s.position.addScaledVector(v, dt);
     if (sway) s.position.x += sin(it.t * 2.6 + ph) * sway * dt;
     if (o.floor !== undefined && s.position.y < o.floor + z / 2) { s.position.y = o.floor + z / 2; if (v.y < 0) { v.y *= -.48; v.x *= .72; v.z *= .72; } }
-    rot += spin * dt; s.material.rotation = rot; const e = pop(it.t / (o.grow || .16)) * (1 + (o.swell || 0) * k); s.scale.set(z * e * (o.flip ? .25 + .75 * abs(cos(it.t * o.flip + ph)) : 1), z * e, 1);
+    rot += spin * dt; s.material.rotation = bal ? rot + bal * sin(it.t * 6 + ph) : rot; const e = pop(it.t / (o.grow || .16)) * (1 + (o.swell || 0) * k); s.scale.set(z * e * (o.flip ? .25 + .75 * abs(cos(it.t * o.flip + ph)) : 1), z * e, 1);
     s.material.opacity = op * (k > late ? (1 - k) / (1 - late) : 1); } });
   return s;
 }
@@ -145,13 +145,13 @@ export const SUGAR_TRAILS = {
   s1_tapioca: { flame: [0xe8b98c, 0xfff0dc], tex: "perle", cols: [0xffffff], size: [.08, .14], life: .95, down: 2, g: 8, rate: .85, wide: .9, mist: 0xf3dcc2 },
   s1_couronne: { flame: [0xffb84a, 0xa04aff], tex: "etoile", cols: [0xffffff, 0xd9a8ff], size: [.1, .2], life: 1, down: 1.1, spin: 5, rate: .6, wide: 1, mist: 0x5a2a86 },
 };
-let turn = 0;
-export function sugarJet(fx, trail, P) {
+let turn = 0, avant = -9; const depuis = new THREE.Vector3(), tour = new THREE.Vector3();
+export function sugarJet(fx, trail, P, envoi, moi) {
   const T = SUGAR_TRAILS[trail]; if (!T) return false;
   for (let i = 0; i < (fx.bare ? 1 : 2); i++) bit(fx, i ? "fire" : "dot", P, { col: T.flame[i % 2], add: i === 1, v: V(rnd(-.4, .4), rnd(-7, -5), rnd(-.4, .4)), size: i ? .2 : .36, swell: i ? 0 : -.6, life: i ? .1 : .22, late: .1, grow: .01, op: i ? .3 : .5 });
-  if (fx.bare || random() > T.rate * (fx.lite ? .5 : 1)) return true;
-  const w = T.wide || .3, one = (col, x = 0, z = 0) => bit(fx, T.tex, P, { col, x, z, y: -.25, v: V(rnd(-w, w), -T.down * rnd(.7, 1.2), rnd(-w, w)), g: T.g, sway: T.sway, spin: T.spin && rnd(-T.spin, T.spin), rot: T.spin ? rnd(0, TAU) : 0, size: rnd(...T.size), swell: T.swell, life: T.life * rnd(.85, 1.1), late: T.late, op: T.op, drag: T.g ? 0 : .8, grow: .1 });
-  if (T.helix) { turn += .42; one(T.cols[0], cos(turn) * T.helix, sin(turn) * T.helix); one(T.cols[1], -cos(turn) * T.helix, -sin(turn) * T.helix); } else one(pick(T.cols));
+  const suivi = T.pas > 0 && envoi !== undefined; if (fx.bare || (suivi ? envoi % T.pas !== 0 : random() > T.rate * (fx.lite ? .5 : 1))) return true;
+  const M = moi && envoi !== undefined && T.moi || T, w = T.wide || .3, one = (col, x = 0, z = 0, Q = P, age = 0) => bit(fx, T.tex, Q, { wait: -age, col, x, z, y: -.25, v: V(rnd(-w, w), -(T.down + (moi ? T.chute || 0 : 0)) * (suivi && T.helix ? 1 : rnd(.7, 1.2)), rnd(-w, w)), g: T.g, sway: T.sway, spin: T.spin && rnd(-T.spin, T.spin), rot: T.spin ? rnd(0, TAU) : 0, size: rnd(...M.size), swell: T.swell, life: M.life * (suivi && T.helix ? 1 : rnd(.85, 1.1)), balance: T.balance, late: T.late, op: T.op, drag: T.g ? 0 : .8, grow: .1 });
+  if (T.helix) { const d = depuis.distanceTo(P), m = M !== T && avant === envoi - 1 && d < 2 ? min(3, Math.ceil(d / .22)) || 1 : 1; for (let i = 1; i <= m; i++) { const a = envoi === undefined ? turn += .42 : (envoi - 1 + i / m) * .42, x = cos(a) * M.helix, z = sin(a) * M.helix, age = (1 - i / m) / (fx.lite ? 30 : 60); tour.lerpVectors(depuis, P, i / m).y -= age * (T.down + (T.chute || 0)); const Q = i < m ? tour : P; one(T.cols[0], x, z, Q, age); one(T.cols[1], -x, -z, Q, age); } if (M !== T) { depuis.copy(P); avant = envoi; } } else one(suivi ? T.cols[envoi / T.pas % T.cols.length] : pick(T.cols));
   if (T.mist && random() < .4) bit(fx, "smoke", P, { col: T.mist, y: -.35, v: V(0, -.6, 0), size: .4, swell: 1.4, life: .9, late: .15, op: .5 });
   return true;
 }
