@@ -2,7 +2,8 @@
 // Ce fichier n'importe JAMAIS effects.js ni vague3/particules.js.
 // Une traînée = une table de réglages et UN dessin. Le vrai saut va à 18 m/s : un élément tous les 30 cm au mieux, d'où des
 // dessins de 30 à 50 cm. La caméra du joueur passe au-dessus de son sillage : rien ne vient devant le viseur.
-// pas (un élément tous les n envois, teintes dans l'ordre) et balance (dandinement, en radians) attendent leur branchement dans
+// pas (un élément tous les n envois, teintes dans l'ordre), balance (dandinement, en radians) et chute
+// (vitesse vers le bas en plus, pour celui qui vole seulement : son sillage passe sous sa caméra) attendent leur branchement dans
 // sugarJet ; d'ici là, rate sert de repli et la table marche telle quelle.
 // Contrôle du lot : LOT=trainees node --test --test-force-exit test/vague3.test.cjs (vert quand le lot est fini).
 import { Color } from "three";
@@ -59,7 +60,7 @@ export const DESSINS = {
 /** Traînées : s1_x: { flame: […], tex: "tr_…", cols: […], … }, tout sur UNE ligne ; tex = un dessin de la table DESSINS. */
 export const TRAINEES = {
   s1_reverberes: { flame: [0xfff3b0, 0xffe08a], tex: "tr_reverbere", cols: vif(1.4, 0, 0xffffff, 0xffeebc, 0xffdc94), size: [.46, .6], rate: .4, pas: 3, down: .05, wide: .04, swell: .25, life: 1.6, late: .6, op: .9 },
-  s1_laine: { flame: [0xff5f8f, 0xffd84a], tex: "tr_maille", cols: vif(1.35, 0, 0xff3f7c, 0x14b4ba), helix: .27, size: [.5, .5], rate: 1, pas: 1, down: .15, wide: .001, swell: 0, life: .64, late: .8, op: .9 },
+  s1_laine: { flame: [0xff5f8f, 0xffd84a], tex: "tr_maille", cols: vif(1.35, 0, 0xff3f7c, 0x14b4ba), helix: .25, size: [.5, .5], rate: 1, pas: 1, down: .7, g: 2.5, chute: 2.2, wide: .001, swell: 0, life: .64, late: .8, op: .9 },
   s1_enretard: { flame: [0xffffff, 0xbfe6ff], tex: "tr_enveloppe", cols: vif(1.5, 0, 0xffffff, 0xfff1de), size: [.46, .62], rate: .4, pas: 3, down: .9, g: 1.5, sway: .9, spin: 1.2, wide: .6, life: 1.5, late: .6, op: .9 },
   s1_chaussettes: { flame: [0x2fb8bc, 0xffffff], tex: "tr_chaussette", cols: vif(1.4, 0, 0xff6fa6, 0x2fb8bc, 0xffc928, 0x3f63e0, 0xff8424, 0xa98bf0, 0x3fb75f, 0xf0305a, 0xfff1de, 0x9a2f96), size: [.46, .6], rate: .4, pas: 3, down: 1.2, g: 5, spin: 3, wide: 1.3, life: 1.4, late: .6, op: .9 },
   s1_fausses: { flame: [0xffd36a, 0xff7fae], tex: "tr_note", cols: vif(3, .04, 0xff3f8f, 0x0fb4ba, 0xffc21c, 0x8a5cf0), size: [.44, .56], rate: .42, pas: 3, balance: .32, down: .9, g: 3, sway: .9, wide: .8, life: 1.3, late: .6, op: .9 },
