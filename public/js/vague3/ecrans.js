@@ -173,7 +173,7 @@ const DEMARCHE = L => {
   }
   // Ombelle : une main sur la hanche, l'autre qui balance ; Dame Cachet : la main sur son cachet, l'autre bras en arrière
   const main = (m, cote, p, f, n, c) => m.main(cote, m.ici(p), m.vers(f), m.vers(n), m.vers(c));
-  main(L[0], "Left", [.17, 1.1, .1], [-.6, -.7, .25], [-.78, 0, -.62], [1, -.1, -.35]); main(L[0], "Right", [-.42, 1.02, .24], [-.35, -.85, .4], [.92, -.1, -.35], [-.7, 0, -.8]);
+  main(L[0], "Left", [.215, 1, .06], [-.5, -.25, .82], [-.8, -.35, -.45], [1, .05, -.35]); main(L[0], "Right", [-.42, 1.02, .24], [-.35, -.85, .4], [.92, -.1, -.35], [-.7, 0, -.8]);
   main(L[1], "Right", [-.1, 1.06, .17], [.93, .24, -.16], [.12, .05, -1], [-1, -.3, -.2]); main(L[1], "Left", [.3, .86, -.16], [.15, -.95, -.3], [-.95, 0, .2], [.6, 0, -1]);
 };
 /** Le podium, sa rampe d'ampoules, l'arche-voilure et le premier rang : des nuages à lunettes noires, venus juger. */
@@ -296,7 +296,7 @@ function orchestre(D) {
     for (const e of [-1, 1]) S.met(new T.SphereGeometry(.02, 10, 8), "#33204a", [e * .07, .03, .183], [0, 0, 0], [1, 1.25, .5], G).met(new T.SphereGeometry(.026, 10, 8), "#ff8fae", [e * .125, -.02, .165], [0, 0, 0], [1, .7, .4], G);
     S.met(new T.SphereGeometry(ouvert ? .034 : .026, 12, 10), "#8a2f50", [0, -.045, .185], [0, 0, 0], ouvert ? [.85, 1.15, .4] : [1.3, .6, .4], G);
   });
-  S.met(new T.CylinderGeometry(.008, .015, .56, 8), "#fff8ea", [-.21, 2.97, -2.17], [.1, 0, .5]).met(new T.SphereGeometry(.032, 12, 10), OR, [-.09, 2.74, -2.2]);
+  S.met(new T.CylinderGeometry(.008, .015, .56, 8), "#fff8ea", [-.25, 2.85, -2.27], [.1, 0, .5]).met(new T.SphereGeometry(.03, 12, 10), OR, [-.103, 2.585, -2.3]);
   // des notes d'or montent du pavillon
   for (const [x, y, z, k, rz, deux] of [[-3.3, 2.1, -5.4, .36, .2, 1], [-2.75, 2.65, -5.4, .3, -.15, 0], [-5.9, 1.1, -5.6, .3, .1, 0], [2.95, 2.3, -5.4, .32, -.2, 1], [3.55, 2.6, -5.4, .28, .15, 0]]) {
     const G = new T.Matrix4().makeRotationZ(rz).scale(new T.Vector3(k, k, k)).setPosition(x, y, z);
@@ -305,6 +305,8 @@ function orchestre(D) {
   }
   haut.add(S.rend({ roughness: .42 }), M.rend({ emissive: 0xffc878, emissiveIntensity: .9 }), A.lueurs(lum));
   for (const [x, y, z, c, k] of [[0, 3.1, .9, 0xffc27a, 15], [-3, 2.2, 1.9, 0xffa564, 11], [2.6, 2.7, 2.2, 0xffb070, 8], [0, 2.9, -3, 0xff8ab8, 10], [.35, 2, -.8, 0xffd9b0, 4]]) { const l = new T.PointLight(c, k, 10, 1.5); l.position.set(x, y, z); haut.add(l); }
+  // le Major pèse sur son estrade : une ombre douce autour de lui, une plus serrée sous chaque semelle
+  for (const [x, z, q] of [[.28, -2.18, .62], [.31, -1.86, .27], [.22, -2.46, .27]]) { const o = D.shadowBlob(x, z, q); o.position.y = .806; o.renderOrder = 2; haut.add(o); }
   haut.add(giant("s1_gramophone", -5.85, 1, -7.6, 6.4, .35, .06), giant("s1_metronome", 5.6, 2, -7.6, 6.2, -.35, -.06));
   out.push(A.calque("avant", .6, g => {
     A.bords(g, "#2a1258", .62);
@@ -365,7 +367,7 @@ function releve(D) {
   haut.add(S.rend({ roughness: .5 }), E.rend({ emissive: 0xffc840, emissiveIntensity: .8 }), A.lueurs([[-1.7, 2.6, .8, 3.8, "#ffb850", .75], [-1.7, 2.6, .9, 1.4, "#ff9a3a", .8], [-8.3, 6.8, -12.4, 4.4, "#ffb040", .75], [-8.3, 6.8, -12.3, 2.2, "#ffd070", .5], [.86, 2.02, .65, .9, "#ffd050", .7]]));
   const l = new T.PointLight(0xffc46a, 16, 9, 1.5); l.position.set(-1.8, 2.6, 1.9); haut.add(l);
   const lh = new T.PointLight(0xffc46a, 60, 9, 1.4); lh.position.set(-8.5, 7.6, -10.6); haut.add(lh);
-  for (const [x, z, q] of [[-1.2, .8, .75], [-2.75, 1.15, .6], [.2, .7, .5], [-2.72, -1.5, 1.2], ...pose]) { const o = D.shadowBlob(x, z, q); o.position.y = .1; o.renderOrder = 2; haut.add(o); }
+  for (const [x, z, q] of [[-1.2, .8, .75], [-2.75, 1.15, .6], [.2, .7, .5], [.36, .95, .24], [.02, .54, .24], [-2.72, -1.5, 1.2], ...pose]) { const o = D.shadowBlob(x, z, q); o.position.y = .1; o.renderOrder = 2; haut.add(o); }
   haut.add(giant("s1_hotte", -9, 6.1, -14, 5.6, .3, .1), giant("s1_turbine", -2.72, .8, -1.6, 2.4, .2), A.regie(RELEVE_GESTES));
   out.push(A.calque("avant", .6, g => {
     A.bords(g, "#1a1250", .5);
@@ -411,11 +413,13 @@ function bande(D) {
   for (const [x, z, q] of [[-1, .3, .95], [-.2, .85, .5], [1.2, .1, .7], [.52, 1.15, .75], [-2.5, -.9, 1.3], [3.2, -1, 1.1]]) { const o = D.shadowBlob(x, z, q); o.position.y = .1; o.renderOrder = 2; haut.add(o); }
   out.push(A.calque("avant", .6, g => {
     const c = document.createElement("canvas"); c.width = 1920; c.height = 1080; const k = c.getContext("2d"), r = hasard(3); for (const [i, [x, y]] of [[150, 260], [420, 130], [1500, 120], [1790, 330], [240, 820], [980, 100]].entries()) { k.save(); k.translate(x, y); k.rotate(r() * 6); k.fillStyle = cols[i % 5]; k.fillRect(-22, -13, 44, 26); k.restore(); } g.filter = "blur(8px)"; g.drawImage(c, 0, 0); g.filter = "none";
+    // la lumière vient de face : l'ombre de la bonbonne se peint, juste sous son pied
+    g.save(); g.globalCompositeOperation = "multiply"; g.translate(1655, 758); g.rotate(.09); g.scale(1, .2); for (const [q, a] of [[250, 1], [150, .8]]) { const d = g.createRadialGradient(0, 0, 0, 0, 0, q); d.addColorStop(0, rgba("#b0588c", a)); d.addColorStop(.45, rgba("#b0588c", a * .6)); d.addColorStop(1, rgba("#b0588c", 0)); g.fillStyle = d; g.fillRect(-q, -q, q * 2, q * 2); } g.restore();
     // reflet du papier glacé, puis le cadre blanc
     const b = [170, 96, 1920 - 170, 872], d = g.createLinearGradient(b[0], b[1], b[0] + 1000, b[3]); d.addColorStop(0, "rgba(255,255,255,.3)"); d.addColorStop(.34, "rgba(255,255,255,.1)"); d.addColorStop(.345, "rgba(255,255,255,0)"); d.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = d; g.fillRect(0, 0, 1920, 1080);
     g.fillStyle = "#fdf8f2"; g.beginPath(); g.rect(0, 0, 1920, 1080); g.moveTo(b[0] + 14, b[1]); g.arcTo(b[0], b[1], b[0], b[3], 14); g.arcTo(b[0], b[3], b[2], b[3], 14); g.arcTo(b[2], b[3], b[2], b[1], 14); g.arcTo(b[2], b[1], b[0], b[1], 14); g.closePath(); g.fill("evenodd");
     g.strokeStyle = "rgba(120,70,100,.35)"; g.lineWidth = 3; g.strokeRect(b[0] + 1, b[1] + 1, b[2] - b[0] - 2, b[3] - b[1] - 2);
-    griffonnage(g, 1000, 946); oiseau(g, 1655, 876, 1.3);
+    griffonnage(g, 1000, 946); oiseau(g, 1490, 876, 1.3);
   }));
   return out;
 }
@@ -455,11 +459,11 @@ export const ecrans = D => ({
     ...DEFILE },
   s1_ecran_orchestre: { sky: [[0, "#1b1440"], [.5, "#8a3f9c"], [1, "#ffb48a"]], ground: 0x9a4f94, fog: [0xb8609c, 12, 40], hemi: [0xd8c0ff, 0xb0587a, .95], key: [0xffdcb4, 1.55, [2.5, 5, 9]], rim: [0x5ae6e0, 2.9, [-4, 1.3, -8]], soft: true, srgb: true, vig: .06,
     props: () => orchestre(D),
-    chars: [{ skin: "s1_violoncelle", idle: "s1_mesures", x: -.6, y: 3, z: 1.2, ry: .06 }, { skin: "s1_musette", emote: "dance", at: 1.2, x: -2.3, y: 3, z: .5, ry: .5 }, { skin: "s1_potard", emote: "s1_pads", at: 5, x: 1.6, y: 3, z: 1.1, ry: -.3 }, { skin: "s1_helicon", emote: "victory", at: 1, x: .3, y: 3.8, z: -2.2, ry: -.08 }],
+    chars: [{ skin: "s1_violoncelle", idle: "s1_mesures", x: -.6, y: 3, z: 1.2, ry: .06 }, { skin: "s1_musette", emote: "dance", at: 1.2, x: -2.3, y: 3, z: .5, ry: .5 }, { skin: "s1_potard", emote: "s1_pads", at: 5, x: 1.6, y: 3, z: 1.1, ry: -.3 }, { skin: "s1_helicon", emote: "victory", at: 1, x: .3, y: 3.72, z: -2.2, ry: -.08 }],
     ...ORCHESTRE },
   s1_ecran_releve: { sky: [[0, "#141a44"], [.6, "#ff9fb8"], [1, "#ffd98a"]], ground: 0x4a3c88, fog: [0x7a5cb0, 12, 46], hemi: [0xb8b4ff, 0x9a5a9c, 1.05], key: [0xffe0b0, 1.5, [-3, 5, 9]], rim: [0xff9448, 3.6, [7, 3.5, -6]], soft: true, srgb: true, vig: .06,
     props: () => releve(D),
-    chars: [{ skin: "s1_lumignon", emote: "s1_allumage", at: 3.3, x: -1.2, y: 3, z: .8, ry: .1 }, { skin: "s1_barberose", emote: "s1_filsucre", at: 4, x: -2.75, y: 3, z: 1.15, ry: .42 }, { skin: "s1_tess", idle: "none", x: .2, y: 3, z: .7, ry: -.12 }, { skin: "s1_vermillon", emote: "victory", at: 1, x: 2.45, y: 3.53, z: .25, ry: 2.75 }],
+    chars: [{ skin: "s1_lumignon", emote: "s1_allumage", at: 3.3, x: -1.2, y: 3, z: .8, ry: .1 }, { skin: "s1_barberose", emote: "s1_filsucre", at: 4, x: -2.75, y: 3, z: 1.15, ry: .42 }, { skin: "s1_tess", idle: "none", x: .2, y: 3.055, z: .7, ry: -.12 }, { skin: "s1_vermillon", emote: "victory", at: 1, x: 2.45, y: 3.53, z: .25, ry: 2.75 }],
     ...RELEVE },
   s1_ecran_bande: { sky: [[0, "#3fb8c8"], [1, "#ffd9e4"]], ground: 0xffe3ea, fog: [0xffe3ea, 11, 34], hemi: [0xf6fcff, 0xffb4c8, 1.35], key: [0xfff4e2, 1.9, [1.5, 5, 9]], rim: [0xffffff, 1.6, [-5, 5, -6]], soft: true, srgb: true, vig: 0,
     props: () => bande(D),
