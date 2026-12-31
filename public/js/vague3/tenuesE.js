@@ -101,13 +101,13 @@ function pliure(coins, yRef) {
 }
 /** Feuille de carton coupée dans une pliure : S = abscisses de coupe, bas(s) et haut(s), pli horizontal à la hauteur ypli, tranches cannelées. */
 function feuille(P, S, bas, haut, { th = .008, k = 0, c, c2 = c, tranche = null, ypli = 9, rangs = [4, 3], pas = .012, cote = null } = {}) {
-  const V = [], C = [], NN = [], t = new T.Color(), quad = (p, col, n) => { t.set(col); const a = new T.Vector3(...p[0]), m = n || new T.Vector3(...p[1]).sub(a).cross(new T.Vector3(...p[2]).sub(a)).normalize(); for (const i of [0, 1, 2, 0, 2, 3]) { V.push(...p[i]); NN.push(m.x, m.y, m.z); C.push(t.r, t.g, t.b); } };
+  const V = [], C = [], NN = [], IX = [], t = new T.Color(), quad = (p, col, n) => { t.set(col); const a = new T.Vector3(...p[0]), m = n || new T.Vector3(...p[1]).sub(a).cross(new T.Vector3(...p[2]).sub(a)).normalize(); const o = V.length / 3; IX.push(o, o + 1, o + 2, o, o + 2, o + 3); for (const q of p) { V.push(...q); NN.push(m.x, m.y, m.z); C.push(t.r, t.g, t.b); } };
   const X = [...new Set([...S, ...P.plis.filter(p => p > S[0] && p < S[S.length - 1])].map(x => +x.toFixed(5)))].sort((a, b) => a - b), rg = (s, j) => { const h = haut(s), q = Math.min(h, Math.max(bas(s), ypli)); return j <= rangs[0] ? mix(bas(s), q, j / rangs[0]) : mix(q, h, (j - rangs[0]) / rangs[1]); }, M = ypli > 8 ? rangs[0] : rangs[0] + rangs[1];
   for (let i = 0; i < X.length - 1; i++) { const a = X[i], b = X[i + 1], f = P.pan((a + b) / 2), col = cote && (f === 0 || f === P.plis.length - 2) ? cote : c; for (let j = 0; j < M; j++) { const y = [rg(a, j), rg(b, j), rg(b, j + 1), rg(a, j + 1)]; if (Math.max(y[2] - y[1], y[3] - y[0]) < 1e-4) continue; for (const [z, w] of tranche ? [[k, col], [k - th, c2]] : [[k, col]]) { const p = [P.pos(a, y[0], z, f), P.pos(b, y[1], z, f), P.pos(b, y[2], z, f), P.pos(a, y[3], z, f)]; quad(z === k ? p : [p[1], p[0], p[3], p[2]], w); } }
     if (tranche) for (const [fn, s] of [[haut, 1], [bas, -1]]) { const y0 = fn(a), y1 = fn(b), l = Math.hypot(b - a, y1 - y0), n = Math.max(1, Math.round(l / pas)), F = P.face((a + b) / 2, (y0 + y1) / 2), m = F.up.clone().multiplyScalar((b - a) / l * s).addScaledVector(F.x, -(y1 - y0) / l * s), e = m.clone().multiplyScalar(.0004);
       const Q = (u, v, z0, z1, d) => { const p = [[u, z1], [v, z1], [v, z0], [u, z0]].map(([u, z]) => { const q = P.pos(mix(a, b, u), mix(y0, y1, u), k - z, f); return d ? [q[0] + e.x, q[1] + e.y, q[2] + e.z] : q; }); return s > 0 ? [p[3], p[2], p[1], p[0]] : p; };
       quad(Q(0, 1, 0, th), tranche[0], m); for (let j = 0; j < n; j++) quad(Q(j / n, (j + 1) / n, j % 2 ? .001 : th * .5, j % 2 ? th * .5 : th - .001, 1), tranche[1], m); } }
-  const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(V, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(NN, 3)); g.setAttribute("color", new T.Float32BufferAttribute(C, 3)); g.setIndex(Array.from({ length: V.length / 3 }, (_, i) => i)); return g;
+  const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(V, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(NN, 3)); g.setAttribute("color", new T.Float32BufferAttribute(C, 3)); g.setIndex(IX); return g;
 }
 /** Colle une pièce plate (face à +Z) sur la pliure, autour de (s, y), à k au-dessus du carton. */
 function colle(P, g, s, y, k = 0, rz = 0, e = 1) {
@@ -167,7 +167,7 @@ export const COUPES = {
     const pointe = t => { const a = t * TAU + PI / 2, y = sin(a), w = y > 0 ? .05 * Math.pow(1 - y, .8) * Math.sign(cos(a)) : .05 * cos(a); return [w, y > 0 ? y * .112 : y * .036]; };
     for (let k = 0; k < 5; k++) { const a = k * TAU / 5, g = coussin(pointe, { n: 40, m: 5, th: .021, bord: .006, plis: 8, c: k % 2 ? "#ffcf6b" : OR }).translate(0, .034, 0).rotateX(.22).translate(0, .012, Rc).rotateY(a).rotateX(-.08); H(A, g, "#ffffff", 0, yc, -.012, ALU); H(A, ball(.0155, 14).translate(0, .163, Rc + .034).rotateY(a).rotateX(-.08), k % 2 ? LILAS : trim, 0, yc, -.012, ALU); }
     // cinq étoiles en éventail, nouées à la nuque
-    [[-72, .27, ROSE], [-38, .36, LILAS], [0, .43, OR], [38, .36, "#4fcbe8"], [72, .27, trim]].forEach(([g, l, col], k) => { const x = sin(d(g)) * l, y = 1.47 + cos(d(g)) * l * .82, z = -.265 - .02 * cos(d(g) * 2), w = { weight: () => [["Spine2", 1]] };
+    [[-72, .27, ROSE], [-38, .36, LILAS], [0, .43, OR], [38, .36, "#4fcbe8"], [72, .27, trim]].forEach(([g, l, col], k) => { const x = sin(d(g)) * l, y = 1.47 + cos(d(g)) * l * .82 + (k % 4 ? 0 : .04), z = -.265 - .02 * cos(d(g) * 2), w = { weight: () => [["Spine2", 1]] };
       A.lock(frisure([sin(d(g)) * .05, 1.462, -.118], [x, y - .035, z], 2, .007), [.0022, .0024, .0022], trim, { ...rib, m: 26, ...w }); A.solid(O, coussin(etoile(.06), { n: 40, m: 4, th: .024, bord: .006, plis: 10, c: col }), "#ffffff", x, y, z, .1, d(g) * .25, -d(g) * .5, { ...ALU, ...w }); });
     A.solid(O, ball(.013, 12), trim, 0, 1.462, -.122, 0, 0, 0, { ...VERNI, weight: () => [["Spine2", 1]] });
     // bottines, puis le lest : ruban frisé à la cheville droite, cœur juste derrière le talon
@@ -211,7 +211,7 @@ export const COUPES = {
     // houppe : le bec du ballon, noué au sommet du crâne
     H(A, ball(.017, 12), FONCE, 0, oy + a0 * 1.03, 0); H(A, lat([[.004, 0], [.009, .012], [.02, .026], [.017, .028], [.004, .018]], 18), ROSE, 0, oy + a0 * 1.05, 0, { rz: .2 });
     // queue : 22 cm et une bulle, sous la place du sac
-    const q = { weight: () => [["Hips", 1]], k0: 1 }; A.lock([[0, .904, -.112], [0, .908, -.15], [0, .925, -.215], [0, .958, -.268]], [.012, .03, .032, .031, .011], ROSE, { n: 20, m: 24, face: [1, 0, 0], ...q }); A.solid(O, ball(.017, 12), FONCE, 0, .961, -.273, 0, 0, 0, q); A.solid(O, ball(.044, 22), CLAIR, 0, .984, -.308, 0, 0, 0, q); A.solid(O, ball(.012, 10), LUMI, -.02, 1.006, -.338, 0, 0, 0, { ...q, scale: [1, .7, .5] }); A.solid(O, ball(.022, 12), FONCE, 0, .904, -.116, 0, 0, 0, q);
+    const q = { weight: () => [["Hips", 1]], k0: 1 }; A.lock([[0, .904, -.112], [0, .91, -.17], [0, .934, -.25], [0, .97, -.32]], [.012, .03, .032, .031, .011], ROSE, { n: 20, m: 24, face: [1, 0, 0], ...q }); A.solid(O, ball(.017, 12), FONCE, 0, .973, -.324, 0, 0, 0, q); A.solid(O, ball(.044, 22), CLAIR, 0, .999, -.36, 0, 0, 0, q); A.solid(O, ball(.012, 10), LUMI, -.02, 1.021, -.39, 0, 0, 0, { ...q, scale: [1, .7, .5] }); A.solid(O, ball(.022, 12), FONCE, 0, .904, -.116, 0, 0, 0, q);
   } },
   // Chevalier de cartons : boîte ondulée sur un pyjama rayé, boîtes à œufs aux épaules, heaume relevé, bottes de pluie.
   s1_carton: { morph: "fort", look: { roughness: .82, metalness: 0 }, nails: false, spec: { pec: .006 }, make(A, c, m) {
