@@ -1,48 +1,131 @@
 {
-  "version": "S1.6.12",
-  "title": "Saison 1 · Plein régime, tout le temps",
-  "date": "31 décembre 2026",
+  "version": "S1.7",
+  "title": "Saison 1 · La bande au complet",
+  "date": "1er janvier 2027",
   "sections": [
     {
-      "title": "Plus d’images par seconde",
-      "icon": "⚡",
-      "intro": "Mesuré sur PC au calme, en 1440p, contre la version précédente. L’image reste la même.",
+      "title": "Cent nouveaux objets",
+      "icon": "🎁",
+      "intro": "Troisième vague de Ciel de sucre. Soixante objets arrivent en boutique, quarante se gagnent par des quêtes.",
       "items": [
-        "Ferme : environ +20 % d’images par seconde (de 1 350 à 1 600), et +15 % en mode Performance. Les animaux d’une même sorte partent à la carte graphique en un seul envoi.",
-        "Village : environ +6 %. Ville : environ +5 % en mode Performance.",
-        "Les objets du décor faits de la même matière sont envoyés ensemble : deux fois moins d’envois à la Ferme, 10 à 20 % de moins sur les autres cartes.",
-        "Les autres cartes et le salon gardent la même vitesse."
+        "Vingt tenues, douze emotes, huit poses, douze sacs à dos et douze revêtements d’armes.",
+        "Six effets d’élimination, six traînées, dix bannières, dix tags et quatre écrans de chargement.",
+        "Six lots en boutique, à 30 % de moins que les objets achetés un par un : Embarquement couture, Mamie et sa bande, Home studio, Premier pupitre, Veilleur de nuit et Fête surprise."
       ]
     },
     {
-      "title": "Moins d’à-coups en pleine partie",
-      "icon": "🎯",
-      "intro": "",
+      "title": "Vingt tenues, cinq collections",
+      "icon": "👗",
+      "intro": "De la couture en plein ciel, de la laine, un orchestre, des métiers de nuit et un goûter d’anniversaire.",
       "items": [
-        "Les tenues, les emotes, les effets, les gardes du Braquage et les portraits sont préparés derrière l’écran de chargement. Sortir une arme, voir une emote ou voir un joueur tomber ne fait plus sauter l’image.",
-        "Mode Performance : le jeu préparait tout avec les ombres, puis refaisait une vingtaine de réglages sans ombres en pleine partie. Il les prépare maintenant sans ombres dès le chargement. À la Ville, sur 40 secondes : 5 à-coups en pleine partie avant, aucun après."
+        "Haute Altitude : Ombelle et sa robe en voile de parachute, Dame Cachet, Gaspard Hélice et Mistral.",
+        "Club Maille : Mamie Pelote, Gus Jacquard, Côme Torsade et Ninon Pompon.",
+        "Grand Orchestre : Dame Violoncelle, Major Hélicon, Mademoiselle Musette et Potard.",
+        "Les Petits Métiers du ciel : Lumignon, qui allume les étoiles, Barbe-Rose, Tess Tonnerre et Madame Vermillon.",
+        "Fête surprise : Altesse Hélium, Toutou Pouic, Sire Carton et Lise Languette."
       ]
     },
     {
-      "title": "Sons",
-      "icon": "🔊",
+      "title": "Emotes, poses et effets",
+      "icon": "🥁",
       "intro": "",
       "items": [
-        "Les coups de feu, les impacts et les pas sont calculés pendant le chargement, au lieu d’être fabriqués à chaque tir. Un tir de sniper demande environ 4 fois moins de travail au moment où il part.",
-        "Chaque arme garde 32 tirs différents en mémoire. Si un son te paraît changé ou répétitif, dis-le : ça se retire."
+        "Douze emotes. Deux se jouent à plusieurs : La fanfare du quartier, où chaque ami qui te rejoint prend un autre instrument, et Boîte à rythmes.",
+        "Les dix autres : Contre-ut, Tapis rose, Photo de bande, Les juges sont formels, Un, deux, trois… soleil !, J’ai la fève !, Atterrissage couture, Au pied, l’orage !, Allumage des étoiles et Sculpteur de ballons.",
+        "Ce que ces emotes posent par terre (le tapis, les cercles de la Boîte à rythmes, le guéridon, les confettis) se pose sur les pistes, les routes et les dalles peintes des cartes, et épouse la marche au bord d’une piste.",
+        "Huit poses pour le salon, dont Critique de mode, Sous voile et Bolide en carton.",
+        "Six effets d’élimination, chacun avec son propre son : Retour à l’expéditeur, Une étoile de plus, Largage, Ba-dam tss, Pfuiiit et Dix sur dix.",
+        "Six traînées : Réverbères du ciel, Fil de laine, Courrier en retard, Chaussettes orphelines, Fausses notes et Pluie de gommettes."
+      ]
+    },
+    {
+      "title": "Sacs, armes et profil",
+      "icon": "🎒",
+      "intro": "",
+      "items": [
+        "Douze sacs à dos, de la Voile de secours à la Hotte d’étoiles.",
+        "Douze revêtements d’armes. Six bougent tout seuls : Bouquet final, Papier bulle, Seize pas, Couchant à la gouache, Toile de chapiteau et Baudruche.",
+        "Dix bannières, dix tags et quatre écrans de chargement, dont la photo de classe de toute la bande.",
+        "Ton pseudo se lit mieux sur toutes les bannières, les anciennes aussi : blanc franc et contour net."
+      ]
+    },
+    {
+      "title": "Quêtes",
+      "icon": "📜",
+      "intro": "",
+      "items": [
+        "Quarante nouvelles quêtes, une par objet à gagner.",
+        "L’onglet Quêtes affiche maintenant le nom et la phrase de chaque récompense."
+      ]
+    },
+    {
+      "title": "Corrections",
+      "icon": "🔧",
+      "intro": "",
+      "items": [
+        "Mains : sur 53 tenues, un point de la peau partait en épine quand le poignet se pliait, par exemple en visant avec une arme longue. C’est réglé pour toutes les tenues.",
+        "Casier : chaque tag de profil tient en entier dans sa carte.",
+        "Launcher : à chaque ouverture, le jeu demandait une image qui n’existe pas (sans effet visible). Il ne la demande plus."
       ]
     },
     {
       "title": "À savoir",
-      "icon": "🔧",
+      "icon": "💡",
       "intro": "",
       "items": [
-        "Le tout premier chargement d’une session dure 0,1 à 0,2 seconde de plus, le temps de préparer les sons. Les suivants ne changent pas.",
-        "Quitter le mode Performance en pleine partie fige l’image environ une seconde. Y entrer coûtait déjà autant."
+        "Les accessoires, les images et les musiques des nouvelles emotes sont préparés d’avance, au salon et derrière l’écran de chargement : en lancer une ne fait pas sauter l’image. En échange, la toute première partie peut mettre quelques dixièmes de seconde de plus à s’ouvrir si tu la lances dès l’ouverture du jeu. Les parties suivantes se chargent comme avant.",
+        "Une partie à quatre habillée avec la vague tourne aussi vite qu’avec les anciens objets (3 % d’écart, dans le bruit de la mesure).",
+        "Les six sons des effets d’élimination ont été réglés par le calcul : personne ne les a encore écoutés. Si l’un sonne mal ou trop fort, dis-le.",
+        "Le jeu installé grossit de 1,8 Mo (25,3 → 27,1 Mo)."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.6.12",
+      "title": "Saison 1 · Plein régime, tout le temps",
+      "date": "31 décembre 2026",
+      "sections": [
+        {
+          "title": "Plus d’images par seconde",
+          "icon": "⚡",
+          "intro": "Mesuré sur PC au calme, en 1440p, contre la version précédente. L’image reste la même.",
+          "items": [
+            "Ferme : environ +20 % d’images par seconde (de 1 350 à 1 600), et +15 % en mode Performance. Les animaux d’une même sorte partent à la carte graphique en un seul envoi.",
+            "Village : environ +6 %. Ville : environ +5 % en mode Performance.",
+            "Les objets du décor faits de la même matière sont envoyés ensemble : deux fois moins d’envois à la Ferme, 10 à 20 % de moins sur les autres cartes.",
+            "Les autres cartes et le salon gardent la même vitesse."
+          ]
+        },
+        {
+          "title": "Moins d’à-coups en pleine partie",
+          "icon": "🎯",
+          "intro": "",
+          "items": [
+            "Les tenues, les emotes, les effets, les gardes du Braquage et les portraits sont préparés derrière l’écran de chargement. Sortir une arme, voir une emote ou voir un joueur tomber ne fait plus sauter l’image.",
+            "Mode Performance : le jeu préparait tout avec les ombres, puis refaisait une vingtaine de réglages sans ombres en pleine partie. Il les prépare maintenant sans ombres dès le chargement. À la Ville, sur 40 secondes : 5 à-coups en pleine partie avant, aucun après."
+          ]
+        },
+        {
+          "title": "Sons",
+          "icon": "🔊",
+          "intro": "",
+          "items": [
+            "Les coups de feu, les impacts et les pas sont calculés pendant le chargement, au lieu d’être fabriqués à chaque tir. Un tir de sniper demande environ 4 fois moins de travail au moment où il part.",
+            "Chaque arme garde 32 tirs différents en mémoire. Si un son te paraît changé ou répétitif, dis-le : ça se retire."
+          ]
+        },
+        {
+          "title": "À savoir",
+          "icon": "🔧",
+          "intro": "",
+          "items": [
+            "Le tout premier chargement d’une session dure 0,1 à 0,2 seconde de plus, le temps de préparer les sons. Les suivants ne changent pas.",
+            "Quitter le mode Performance en pleine partie fige l’image environ une seconde. Y entrer coûtait déjà autant."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.6.11",
       "title": "Saison 1 · Plein régime, tout le temps",
