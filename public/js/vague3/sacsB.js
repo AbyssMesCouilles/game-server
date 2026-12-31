@@ -237,12 +237,12 @@ export const SACS = {
       const vive = { c: (p, o, n, l) => o.copy(clair).lerp(ambre, smooth(0.1, 0.95, hypot(l.x, l.y))), e: "#ff8a08", k: 0.23, r: 0.28 }, morte = { c: (p, o, n, l) => o.set("#5a68a8").lerp(new T.Color("#2b335f"), smooth(0.1, 0.9, hypot(l.x, l.y))), r: 0.32 };
       const pose = (x, y, z, R, rx, ry, rz, look = vive) => q.add(R > 0.036 ? grosse : petite, look, x, y, z, rx, ry, rz, R);
       for (const e of [
-        [-0.102, 0.098, 0.226, 0.054, -0.35, -0.45, 0.3], [0.108, 0.104, 0.22, 0.057, -0.3, 0.5, -0.25], [-0.034, 0.08, 0.256, 0.04, -0.2, -0.1, 0.7], [0.044, 0.092, 0.258, 0.036, -0.3, 0.2, 0.1],
+        [-0.102, 0.098, 0.226, 0.054, -0.35, -0.45, 0.3], [0.108, 0.104, 0.22, 0.057, -0.3, 0.5, -0.25], [-0.043, 0.085, 0.254, 0.04, -0.2, -0.1, 0.7], [0.044, 0.092, 0.258, 0.036, -0.3, 0.2, 0.1],
         [-0.143, 0.094, 0.15, 0.05, -0.2, -1.1, 0.5], [0.148, 0.094, 0.14, 0.05, -0.25, 1.1, 0.2], [-0.112, 0.112, 0.08, 0.054, -0.5, -0.9, 0.1], [0.108, 0.118, 0.08, 0.055, -0.4, 0.7, 0.6],
         [-0.06, 0.142, 0.17, 0.054, -0.5, -0.35, -0.2], [0.076, 0.152, 0.155, 0.05, -0.4, 0.35, 0.4], [0.026, 0.13, 0.078, 0.055, -0.7, 0.1, 0.3], [-0.05, 0.166, 0.1, 0.045, -0.5, -0.3, 0.2],
-        [0.05, 0.186, 0.108, 0.038, -0.4, 0.2, -0.3], [-0.006, 0.106, 0.232, 0.03, -0.5, 0, 0.2], [0.163, 0.14, 0.1, 0.03, 0, 0.6, 0.5], [-0.055, 0.118, 0.215, 0.034, -0.7, -0.2, 0.5], [0.062, 0.122, 0.2, 0.034, -0.8, 0.2, 0.2],
+        [0.05, 0.186, 0.108, 0.038, -0.4, 0.2, -0.3], [-0.019, 0.113, 0.232, 0.034, -0.5, 0, 0.2], [0.163, 0.14, 0.1, 0.03, 0, 0.6, 0.5], [-0.055, 0.118, 0.215, 0.034, -0.7, -0.2, 0.5], [0.062, 0.122, 0.2, 0.034, -0.8, 0.2, 0.2],
       ]) pose(...e);
-      pose(0.016, 0.144, 0.196, 0.05, -0.4, 0.15, 0.15, morte); pose(-0.155, 0.142, 0.115, 0.036, -0.2, -0.7, -0.3, morte);
+      pose(0.016, 0.131, 0.196, 0.05, -0.4, 0.15, 0.15, morte); pose(-0.155, 0.142, 0.115, 0.036, -0.2, -0.7, -0.3, morte);
       const tuile = etoile(0.3, 0.6, 20, 1, true), ombre = { c: (p, o, n, l) => o.set("#ffa818").lerp(new T.Color("#ad4200"), smooth(0.3, 1, hypot(l.x, l.y))), e: "#ff8a08", k: 0.1, r: 0.4 };
       for (let i = 0; i < 32; i++) {
         const h = 1 - (i + 0.5) / 32 * 0.88, r = Math.sqrt(1 - h * h), a = i * 2.39996, p = lit([sin(a) * r, h, cos(a) * r]), m = V(sin(a) * r / DOME[0], h / DOME[1], cos(a) * r / DOME[2]).normalize();
@@ -283,8 +283,8 @@ export const SACS = {
       panels(q, [[0.112, -0.316], [0.112, -0.306], [0.103, -0.29], [0.098, -0.24], [0.1, -0.195], [0.106, -0.178]], 18, ["#ff3d7f", creme], { seg: 2, fine: 9, r: 0.3 }, 0, 0, Z);
       q.add(lathe([[0, -0.322], [0.118, -0.322], [0.121, -0.316], [0.118, -0.308], [0.11, -0.306]], 36), or, 0, 0, Z); q.add(ring(0.106, 0.005, 40, 6), or, 0, -0.18, Z, PI / 2);
       for (let i = 0; i < 4; i++) { const a = (i + 0.5) * PI / 2; q.add(sculpt(ball(0.015, 10, 7), p => { p.y *= 0.75; }), or, sin(a) * 0.095, -0.327, Z + cos(a) * 0.095); }
-      q.at(0, -0.244, Z + 0.094, 0, 0, 0, 1, m => {
-        m.add(lathe([[0, 0], [0.04, 0], [0.0425, 0.004], [0.04, 0.009], [0.036, 0.009]], 32), or, 0, 0, 0, PI / 2); m.add(cyl(0.0365, 0.0365, 0.009, 28), gloss(creme), 0, 0, 0.0035, PI / 2);
+      q.at(0, -0.257, Z + 0.097, -0.085, 0, 0, 0.88, m => {
+        m.add(lathe([[0.038, -0.009], [0.0415, 0], [0.0425, 0.004], [0.04, 0.009], [0.036, 0.009]], 32), or, 0, 0, 0, PI / 2); m.add(cyl(0.0365, 0.0365, 0.009, 28), gloss(creme), 0, 0, 0.0035, PI / 2);
         for (const [x, y, r] of [[-0.0125, 0.004, 0.0098], [0.0125, 0.004, 0.0098], [-0.006, 0.0135, 0.0105], [0.0075, 0.0145, 0.0095], [0, 0.003, 0.011]]) m.add(sculpt(ball(r, 14, 8), p => { p.z *= 0.45; }), gloss("#ff5f9c", 0.4), x, y, 0.0085); m.add(plate([[-0.0095, 0], [0, -0.026], [0.0095, 0]], 0.004, 0.0012), gloss("#ffb52b", 0.4), 0, -0.001, 0.009);
       });
       // portage : dosseret cousu sous le coussin, sangle qui ceinture le socle, deux équerres de laiton
@@ -309,11 +309,11 @@ export const SACS = {
         n.add(lathe([[0, 0], [0.006, 0.002], [0.035, 0.11], [0.037, 0.113], [0.033, 0.113], [0, 0.09]], 24, 0), papier(130));
         n.add(sucre(16, 44, 61, "#ffaed3", "#ff559f", "#d92d7e"), { r: 0.92 }, 0, 0.177, 0, 0, 0, 0, 0.112);
         // mèches : elles suivent un sillon du nuage, puis s'en décollent par deux ; racine et pointe finissent en rien
-        const point = peau(16), meche = (a0, f0, tours, d, e) => both(s => n.add(tube(Array.from({ length: 13 }, (_, i) => { const u = i / 12, a = a0 + u * tours * TAU * (s > 0 ? 1 : 0.8); return point(a, f0 - u * tours * TAU / 16 - s * 0.07 * u ** 2, -0.025 + d * (s > 0 ? 1 : 0.62) * u ** 2.2).map((v, k) => v * 0.112 + (k === 1 ? 0.177 : 0)); }), t => e * sin(PI * clamp(t, 0.01, 0.99)) ** 0.8 * (1 - 0.55 * t), { seg: 14, rad: 4, cap: false }), { c: "#ff9ccb", r: 0.92 }));
+        const point = peau(16), meche = (a0, f0, tours, d, e) => both(s => n.add(tube(Array.from({ length: 13 }, (_, i) => { const u = i / 12, a = a0 + u * tours * TAU * (s > 0 ? 1 : 0.8); return point(a, f0 - u * tours * TAU / 16 - s * 0.07 * u ** 2, -0.025 + d * (s > 0 ? 1 : 0.62) * u ** 2.2).map((v, k) => v * 0.112 + (k === 1 ? 0.177 : 0)); }), t => e * sin(PI * clamp(t, 0.01, 0.99)) ** 0.8 * (1 - 0.55 * t), { seg: 14, rad: 4, cap: false }), { c: "#ff86c0", r: 0.92 }));
         meche(0.2, 1.9, 0.3, 0.26, 0.0034); meche(2.4, 1.45, 0.34, 0.24, 0.0036); meche(4.5, 1.1, 0.36, 0.3, 0.0034); meche(3.6, 2.05, 0.28, 0.26, 0.003); meche(5.7, 1.6, 0.3, 0.22, 0.0032);
       });
       // cinq fils montent de la couronne au nuage, tous dans le même sens : leurs deux bouts sont cachés
-      for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + 0.5, y0 = -0.09, L = []; for (let j = 0; j <= 8; j++) { const u = j / 8, r = mix(0.1, 0.036, u ** 1.5) + 0.012 * sin(PI * u), b = a + u * 0.75; L.push([sin(b) * r, y0 + u * 0.108, Z + cos(b) * r]); } q.add(tube(L, t => 0.0028 * sin(PI * clamp(t, 0.03, 0.97)) ** 0.6, { seg: 14, rad: 5, side: [0, 1, 0], sec: s => 1 / hypot(cos(s) / 0.7, sin(s)) }), { c: i % 2 ? "#ff8fc2" : "#ffa6cf", r: 0.9, w: (p, o) => { const u = clamp((p.y - y0) / 0.108), v = sin(PI * u) * 0.009; sway(o, v * cos(a), 0, v * sin(a), i * 1.7, 5); } }); }
+      for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + 0.5, y0 = -0.09, L = []; for (let j = 0; j <= 8; j++) { const u = j / 8, r = mix(0.1, 0.036, u ** 1.5) + 0.012 * sin(PI * u), b = a + u * 0.75; L.push([sin(b) * r, y0 + u * 0.108, Z + cos(b) * r]); } q.add(tube(L, t => 0.0028 * sin(PI * clamp(t, 0.03, 0.97)) ** 0.6, { seg: 14, rad: 5, side: [0, 1, 0], sec: s => 1 / hypot(cos(s) / 0.7, sin(s)) }), { c: i % 2 ? "#ff7cb8" : "#ff94c8", r: 0.9, w: (p, o) => { const u = clamp((p.y - y0) / 0.108), v = sin(PI * u) * 0.009; sway(o, v * cos(a), 0, v * sin(a), i * 1.7, 5); } }); }
       // petit cornet bleu dans son anneau, à droite
       q.at(0.158, -0.125, Z + 0.035, 0.14, 0, -0.3, 1, c => {
         c.add(tube([[-0.018, -0.004, 0], [0.004, -0.012, 0], [0.016, 0, 0]], 0.0045, { seg: 6, rad: 7 }), or); c.at(0.034, 0, 0, 0, 0, 0, 1, d => {
@@ -334,7 +334,7 @@ export const SACS = {
       q.add(lathe([[0, -0.332], [0.069, -0.332], [0.073, -0.327], [0.073, -0.308], [0.069, -0.303], [0, -0.303]], 32), { c: "#7a1f49", r: 0.35 }, X, 0, Z);
       q.add(lathe([[0, -0.313], [0.05, -0.313], [0.068, -0.3], [0.0715, -0.282], [0.0715, -0.24], [0.0715, -0.2], [0.0715, -0.158], [0.066, -0.126], [0.05, -0.104], [0.03, -0.093], [0, -0.09]], 32, 24), { c: fade("y", -0.33, -0.1, "#d62a6b", rose, "#ff74ac"), r: 0.18 }, X, 0, Z);
       for (const [y, h] of [[-0.166, 0.007], [-0.262, 0.007]]) q.add(lathe([[0.0715, -h], [0.0745, -h + 0.002], [0.0745, h - 0.002], [0.0715, h]], 40), gloss("#fff0da"), X, y, Z);
-      for (const y of [-0.156, -0.176, -0.252, -0.272]) q.add(ring(0.0725, 0.0024, 40, 5), or, X, y, Z, PI / 2);
+      for (const y of [-0.156, -0.176, -0.252, -0.272]) q.add(ring(0.0725, 0.0024, 32, 5), or, X, y, Z, PI / 2);
       q.at(X, -0.214, Z + 0.0708, 0, 0, 0, 0.8, m => { // étiquette : un ballon et sa ficelle
         const pose = g => sculpt(g, p => { p.z -= p.x * p.x / 0.172; }); m.add(pose(lathe([[0, 0.002], [0.014, 0.002], [0.028, 0.002], [0.042, 0.002]].reverse(), 28).rotateX(PI / 2)), gloss("#fff0da"));
         m.add(tube(Array.from({ length: 28 }, (_, i) => { const a = i / 28 * TAU, x = 0.042 * sin(a); return [x, 0.042 * cos(a), 0.001 - x * x / 0.172]; }), 0.0024, { seg: 40, rad: 5, closed: true }), or);
@@ -356,8 +356,13 @@ export const SACS = {
         arc(-2.3, -0.75, "#2fc49a"); arc(-0.7, 0.85, "#ffc414"); arc(0.9, 2.3, "#ef2440"); for (let i = 0; i < 9; i++) { const a = mix(-2.2, 2.2, i / 8); m.add(box(0.0018, 0.005, 0.0014), { c: "#2b2140", r: 0.5 }, sin(a) * 0.0165, cos(a) * 0.0165, 0.005, 0, 0, -a); }
         m.part(0, 0, 0.0075, (t, w) => w.makeRotationZ(-(1.72 + 0.1 * sin(t * 31) * (0.6 + 0.4 * sin(t * 2.3)) + 0.16 * sin(t * 1.9))), n => { n.add(plate([[-0.0032, -0.009], [0.0032, -0.009], [0.0008, 0.025], [-0.0008, 0.025]], 0.0028, 0.0007), { c: "#c3122e", r: 0.35 }); n.add(ball(0.0052, 12, 8), or); });
       });
-      // sangles qui tiennent la bonbonne au coussin
-      for (const y of [-0.132, -0.29]) { q.add(tube(Array.from({ length: 16 }, (_, i) => { const a = mix(-2.35, 2.35, i / 15); return [X + sin(a) * (y > -0.2 ? 0.0685 : 0.0735), y, Z + cos(a) * (y > -0.2 ? 0.0685 : 0.0735)]; }), 0.0075, { seg: 30, rad: 8, side: [0, 1, 0], sec: a => 1 / hypot(cos(a), sin(a) / 0.35) }), { c: "#8c1f4d", r: 0.6 }); }
+      // portage : dosseret cousu sous le coussin ; la sangle haute y entre par ses deux bouts, le collier du bas en fait le tour, deux pattes de laiton le tiennent
+      const prune = "#8c1f4d", plat = a => 1 / hypot(cos(a), sin(a) / 0.35);
+      q.add(bloc(0.124, 0.214, 0.02, 0.008, 4, 4, 1), { c: prune, r: 0.85 }, X, -0.217, 0.034);
+      q.add(tube(rail([[X - 0.056, -0.318, 0.0435], [X + 0.056, -0.318, 0.0435], [X + 0.056, -0.116, 0.0435], [X - 0.056, -0.116, 0.0435]], 0.01), 0.0024, { seg: 28, rad: 4, closed: true }), or);
+      q.add(sculpt(tube([[X - 0.05, -0.132, 0.03], ...Array.from({ length: 13 }, (_, i) => { const a = mix(-1.92, 1.92, i / 12); return [X + sin(a) * 0.0695, -0.132, Z + cos(a) * 0.0695]; }), [X + 0.05, -0.132, 0.03]], 0.0075, { seg: 32, rad: 6, side: [0, 1, 0], sec: plat }), p => { const e = 1 - (p.y + 0.132) * 4; p.x = X + (p.x - X) * e; p.z = Z + (p.z - Z) * e; }), { c: prune, r: 0.6 });
+      q.add(tube(Array.from({ length: 24 }, (_, i) => { const a = i / 24 * TAU; return [X + sin(a) * 0.0725, -0.29, Z + cos(a) * 0.0725]; }), 0.0075, { seg: 32, rad: 6, closed: true, side: [0, 1, 0], sec: plat }), { c: prune, r: 0.6 });
+      both(s => { q.add(tube([[X + s * 0.05, -0.29, 0.041], ...[2.05, 1.85, 1.65].map(a => [X + s * sin(a) * 0.0735, -0.29, Z + cos(a) * 0.0735])], 0.0098, { seg: 6, rad: 6, side: [0, 1, 0], sec: a => 1 / hypot(cos(a), sin(a) / 0.38) }), or); q.add(ball(0.0042, 8, 5), { c: prune, r: 0.5 }, X + s * 0.0755, -0.29, Z - 0.017); q.add(bloc(0.007, 0.022, 0.014, 0.003, 1, 1, 1), or, X + s * 0.056, -0.132, 0.052); });
       q.add(bloc(0.022, 0.024, 0.006, 0.002, 1, 1, 1), or, X, -0.29, Z + 0.075);
       // ballons : un bouquet serré au-dessus de l'épaule gauche, sur trois plans ; chacun tire sur son bec, ruban compris
       const etoileC = Array.from({ length: 100 }, (_, i) => { const a = i / 100 * TAU, f = abs(((i / 20 + 0.5) % 1) - 0.5) / 5 * TAU, r = 0.6 * sin(PI / 5) / (0.6 * sin(PI / 5) * cos(f) + (1 - 0.6 * cos(PI / 5)) * sin(f)) - 0.09 * Math.exp(-((f / 0.13) ** 2)); return [sin(a) * r, cos(a) * r]; });
@@ -407,7 +412,9 @@ export const SACS = {
         c.add(lathe([[0.022, 0], [0.022, 0.009], [0.0155, 0.014], [0.0135, 0.02], [0.0135, 0.034], [0.019, 0.037], [0.019, 0.045], [0.0135, 0.048], [0.0135, 0.054], [0.024, 0.057], [0.0305, 0.066], [0.0305, 0.094], [0.025, 0.103], [0.014, 0.107], [0, 0.108]], 28), dore, 0, 0, 0, PI / 2);
         for (const z of [0.041, 0.08]) c.add(lathe([[0.0188, -0.0022], [0.0208 + (z > 0.05 ? 0.0108 : 0), 0], [0.0188, 0.0022]], 28), rouge, 0, 0, z, PI / 2);
         c.add(plate(heartShape(0.0135), 0.005, 0.0015), rouge, 0, 0.0005, 0.1075);
-        const boucle = contourDe(heartShape(0.0755), 44).map(([x, y]) => [x, y + 0.0755 * 0.95, 0]);
+        const boucle = contourDe(heartShape(0.0755), 88).map(([x, y]) => [x, y + 0.0755 * 0.95, 0]);
+        // le creux du cœur est arrondi : le tube y tourne sans se croiser
+        for (let k = 0; k < 10; k++) { const A = boucle.map(p => p.slice()); A.forEach(([x, y], i) => { if (y < 0.06) return; const a = A[(i + 87) % 88], b = A[(i + 1) % 88], w = 0.5 * smooth(0.032, 0.012, abs(x)); boucle[i][0] = mix(x, (a[0] + b[0]) / 2, w); boucle[i][1] = mix(y, (a[1] + b[1]) / 2, w); }); }
         both(s => c.at(0, 0, 0.08, 0, s * 0.17, -s * PI / 2, 1.42, a => {
           const sec = u => 1 / (abs(cos(u)) ** 3.2 + abs(sin(u) / 1.36) ** 3.2) ** (1 / 3.2), P = boucle.map(([x, y]) => [x, y + 0.0165, 0]);
           a.add(tube(P, 0.0135, { seg: 96, rad: 12, closed: true, side: [0, 0, 1], sec }), dore);
