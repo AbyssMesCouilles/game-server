@@ -21,6 +21,7 @@ const PLACE = `
 export function matiereAnimale(m) {
   m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace("#include <project_vertex>", PLACE); };
   m.customProgramCacheKey = () => "animaux";
+  m.arrondis = true; // webgpu.js : cette retouche ne concerne que WebGL, le moteur WebGPU peut dessiner la matière sans elle
   m.onBeforeRender = (_r, _s, camera, _g, o) => { if (o.troupe) { o.modelViewMatrix.identity(); o.normalMatrix.identity(); o.matrixWorld.copy(camera.matrixWorld); } };
   return m;
 }

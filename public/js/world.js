@@ -5,6 +5,7 @@ import { dessinePlanche } from "./planche.js";
 import {roundVolume,compactSurface,signage,highrise,crateFace,containerFace,meadow} from "./streetscape.js";
 import { dressSky, softCube, porcelain, stream } from "./skyDistrict.js";
 import { AnimauxLot, matiereAnimale } from "./animauxLot.js";
+import { relieDecor } from "./decorFondu.js";
 import {ashfall,paintAsphalt,paintSigns,paintMasonry,bakeDistrict,trimDistrict,SIGN_ROWS} from "./ashfall.js";
 // Construction des décors : la map Playground (conteneurs) et la scène du lobby.
 import * as THREE from "three";
@@ -189,7 +190,7 @@ let built = null, liteWorld = false, skySize = 256, bareWorld = false, plainOn =
 export function setLiteWorld(on, size = 256, bare = false, plain = false) { liteWorld = !!on; skySize = size; bareWorld = bare; plainOn = plain; if (built) styleWorld(built); }
 /** Carte graphique réinitialisée (veille, pilote) : le ciel et les reflets n'existaient que dans sa mémoire, on les redessine. */
 export function rebakeWorld() { if (!built) return; built.setSky(0); styleWorld(built); built.sun.shadow.staticDirty = true; }
-function styleWorld(w) { w.setLite(liteWorld); w.setSky(skySize); w.setBare(bareWorld); w.setPlain(plainOn); }
+function styleWorld(w) { w.setLite(liteWorld); w.setSky(skySize); w.setBare(bareWorld); w.setPlain(plainOn); if (!plainOn) w.relie(); }
 const reusable = M => built && built.id === M.id;
 /** Modèles détaillés (effets avancés) : feuilles, jantes, vitres réfléchissantes, appliqués à la carte suivante et en direct. */
 let detailWorld = false;
@@ -814,7 +815,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
   into = buckets;
   return { objs: [...far].map(([m, geos]) => {
     const g = compactSurface(mergeStatic(geos)), o = new THREE.Mesh(g, m); for (const x of geos) if (x !== g) x.dispose();
-    o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.staticShadow = true; scene.add(o); return o;
+    o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.staticShadow = o.decorFixe = true; scene.add(o); return o;
   }) };
   });
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a3d40, metalness: 0.7, roughness: 0.4 }); poleMat.userData.desc = "pole";
@@ -832,7 +833,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
     if (e.index) g.setIndex(new THREE.BufferAttribute(e.index, 1));
     const m = new THREE.Mesh(g, mat);
     if(e.sectors)trimDistrict(m,e.sectors);
-    m.castShadow = e.cast; m.receiveShadow = e.recv; m.matrixAutoUpdate = false; scene.add(m); if (e.solid) solids.push(m);
+    m.castShadow = e.cast; m.receiveShadow = e.recv; m.matrixAutoUpdate = false; m.decorFixe = true; scene.add(m); if (e.solid) solids.push(m);
   }
   if (cached && !cacheOk) opts.onBadCache?.();
   const record = !cached && opts.cacheKey ? [] : null;
@@ -846,7 +847,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
   for (const [key, geos] of buckets) {
     const small = !!key.small, mat = small ? key.small : key;
     const merged = compactSurface(mergeStatic(geos));
-    const m = new THREE.Mesh(merged, mat); m.castShadow = !small; m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
+    const m = new THREE.Mesh(merged, mat); m.castShadow = !small; m.receiveShadow = true; m.matrixAutoUpdate = false; m.decorFixe = true; scene.add(m);
     const solid = mat !== shed && mat !== poleMat && mat !== neon && !passMats.has(mat) && !(mat.transparent && mat.opacity < 0.5); if (solid) solids.push(m);
     if (noShadow.has(mat)) m.castShadow = m.receiveShadow = false;
     if (record) { if (!mat.userData.desc) record.bad = true; record.push({ desc: mat.userData.desc, cast: m.castShadow, recv: m.receiveShadow, solid, index: merged.index?.array, attrs: Object.fromEntries(Object.entries(merged.attributes).map(([n, a]) => [n,[a.itemSize,a.array,a.normalized]])) }); }
@@ -1215,7 +1216,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
   const cycle = TH.cycle ? buildDayCycle({ renderer, scene, sun, sunOffset: sunOffsetV, sky, skyScene, drawSky: () => { if (!cubeCam) return false; drawSky(); return true; }, TH }) : null;
   if (cycle) updaters.push((dt, cam) => cycle.update(dt, cam));
   const own = [...scene.children];
-  return { skyScene, setLite: setExtras, setSky, setBare, plain, setPlain, environment: () => env, get lite() { return liteNow; }, skyTargets, cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, artSheet:MAP.loose?.some(b=>b.kind==="frame"||b.kind==="pc") ? baseMat("img").map : null, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power, dynamic, troupe };
+  return { skyScene, setLite: setExtras, setSky, setBare, plain, setPlain, environment: () => env, get lite() { return liteNow; }, skyTargets, cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, artSheet:MAP.loose?.some(b=>b.kind==="frame"||b.kind==="pc") ? baseMat("img").map : null, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power, dynamic, troupe, relie: () => relieDecor(scene, renderer) };
 }
 
 // ---------- Scène du lobby ----------

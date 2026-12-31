@@ -104,10 +104,11 @@ export function trimDistrict(mesh,cached){
     while(lo<=hi&&outside(cells[lo]))lo++;
     while(hi>lo&&outside(cells[hi]))hi--;
     const start=lo?cells[lo-1].end:0;
-    geometry.setDrawRange(start,cells[hi].end-start);
+    // decorFondu.js : la forme n'est plus qu'une partie d'un tampon partagé
+    geometry.setDrawRange((geometry.partie?.i||0)+start,cells[hi].end-start);
   };
   // Le lancer de rayon et les ombres doivent toujours disposer de la scène entière.
-  mesh.onAfterRender=()=>geometry.setDrawRange(0,Infinity);
+  mesh.onAfterRender=()=>{const p=geometry.partie;geometry.setDrawRange(p?p.i:0,p?p.n:Infinity);};
   return cells;
 }
 

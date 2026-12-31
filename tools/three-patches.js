@@ -351,6 +351,18 @@ function setValueV4fArray( gl, v ) {
     "out IncidentLight light ) {\n\t\tif ( pointLight.color == vec3( 0.0 ) ) { light.color = vec3( 0.0 ); light.direction = vec3( 0.0, 1.0, 0.0 ); light.visible = false; return; }\n\t\tvec3 lVector = pointLight.position - geometryPosition;"));
   // 21) Joueur caché en entier derrière un mur (game.js, vueFraiche) : absent de l'image, présent dans les ombres.
   rep("\t\tfunction projectObject( object, camera, groupOrder, sortObjects ) {\n\n\t\t\tif ( object.visible === false ) return;", "\t\tfunction projectObject( object, camera, groupOrder, sortObjects ) {\n\n\t\t\tif ( object.visible === false || object.derriere === true ) return;");
+  // 22) Décor fixe (public/js/decorFondu.js) : des objets de même matière qui partagent leurs tampons et se suivent dans la
+  //     liste triée partent en un seul envoi, dans le même ordre.
+  rep("\t\tthis.renderOrder = 0;\n\t\tthis.hasDraw = undefined;", "\t\tthis.renderOrder = 0;\n\t\tthis.hasDraw = undefined;\n\t\tthis.lotDecor = null;\n\t\tthis.plages = null;");
+  rep("\t\t\t\tif ( object.layers.test( camera.layers ) ) {\n\n\t\t\t\t\trenderObject( object, scene, camera, geometry, material, group );", `\t\t\t\tconst lot = object.lotDecor;
+				if ( lot !== null && overrideMaterial === null && i + 1 < l && renderList[ i + 1 ].object.lotDecor === lot ) {
+					const n = lot.suite( renderList, i, _this, scene, camera ), e = lot.ensemble;
+					objects.update( e ); renderObject( e, scene, camera, e.geometry, material, null ); i += n - 1; continue;
+				}
+				if ( object.layers.test( camera.layers ) ) {
+
+					renderObject( object, scene, camera, geometry, material, group );`);
+  rep("\t\t\t} else {\n\n\t\t\t\trenderer.render( drawStart, drawCount );", "\t\t\t} else if ( object.plages !== null && object.plages.n > 1 ) {\n\n\t\t\t\trenderer.renderMultiDraw( object.plages.debuts, object.plages.nombres, object.plages.n );\n\n\t\t\t} else if ( object.plages !== null ) {\n\n\t\t\t\trenderer.render( object.plages.debuts[ 0 ] / object.plages.pas, object.plages.nombres[ 0 ] );\n\n\t\t\t} else {\n\n\t\t\t\trenderer.render( drawStart, drawCount );");
   return src;
 }
 
