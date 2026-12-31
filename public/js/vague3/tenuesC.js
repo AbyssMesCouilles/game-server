@@ -196,9 +196,9 @@ export const COUPES = {
 
   // L'accordéon : buste de nacre rouge, clavier sur un flanc, boutons sur l'autre, jupe-soufflet à section carrée et coins chromés.
   s1_musette: { morph: "femme", nails: false, glove: true, spec: { bust: .022, waist: 1.02, hand: "normal", handSize: .92 }, make(A, c, m) {
-    const { skin, coat, pants, shoe } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, peau = memoire(B), W = devant(cloche(A, { fin: .08 }), .05, .42), NOIR = "#1b161f", CHROME = "#dfe6f0", poids = p => B.weight(p, p[1]);
+    const { skin, coat, pants, shoe } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, peau = memoire(B), W = devant(cloche(A, { fin: .08 }), .062, .42), NOIR = "#1b161f", CHROME = "#dfe6f0", poids = p => B.weight(p, p[1]);
     // cuisses affinées sous la jupe, et panty du rouge des creux, serré sous le genou : accroupie, ce qui se devine entre deux plis se fond dans le soufflet
-    legs(A, [[-.1, -.008, "#a30f28"], [.06, -.022], [.5, -.03], [.85, -.023], [1.0, -.012], [1.13, -.004], [1.15, .003], [1.17, .003], [1.17, 0, pants], [1.3, .001], [2.02, .003]], { fold: 0 });
+    legs(A, [[-.1, -.008, "#a30f28"], [.06, -.024], [.45, -.037], [.65, -.036], [.88, -.023], [1.0, -.012], [1.13, -.004], [1.15, .003], [1.17, .003], [1.17, 0, pants], [1.3, .001], [2.02, .003]], { fold: 0 });
     A.wrap(B, [[.868, -.006, "#a30f28"], [1.0, -.004], [1.04, .006], [1.04, .008, coat], [1.37, .009], [1.37, .013, NOIR], [1.396, .013], [1.396, 0, skin], [1.62, 0]], { cap0: true, fold: 0 });
     // manches ballon en crêpe crème, poignets de laque, gants courts
     arms(A, [[-.2, .008, CREME], [-.02, .03], [.2, .052], [.5, .062], [.72, .05], [.84, .018], [.84, .02, NOIR], [.93, .02], [.93, 0, skin], [1.74, 0], [1.74, .007, NOIR], [1.8, .005], [1.93, .0035], [1.965, .001]], { fold: .007, n: 24 });
