@@ -5,7 +5,7 @@
 import * as T from "three";
 import { TAU, ss, mix, bell, starGeo, shade, blendColor } from "../body.js";
 import { line } from "../oldBodies.js";
-import { d, both, legs, arms, ball, ring, lat, H, hl, sheet, pt, fiche, O } from "../sugarAtelierTenues.js";
+import { d, both, legs, arms, ball, ring, lat, H, hl, belt, sheet, pt, fiche, O } from "../sugarAtelierTenues.js";
 import { trail, even, cells, grid, cloth, skull, cord } from "../sugarDefile.js";
 
 const PI = Math.PI, sin = Math.sin, cos = Math.cos, abs = Math.abs, wr = a => Math.atan2(sin(a), cos(a));
@@ -38,20 +38,10 @@ const pale = (L, W, s, { th = .012, n = 12, gaine = false, bout = RED } = {}) =>
   const f = (u, v) => { const c = u * 2 - 1, w = W * mix(.44, 1, ss(0, .5, v)) * (v > .8 ? Math.sqrt(Math.max(0, 1 - ((v - .8) / .2) ** 2)) : 1), x = c * w * s, z = .2 * w * (1 - c * c) + (gaine ? .0025 : 0), q = mix(.4, .13, v) * s; return [x * cos(q) - z * sin(q), -L * (.05 + .95 * v), x * sin(q) + z * cos(q)]; };
   if (gaine) return grid((u, v) => f(mix(.78, 1.035, u), mix(.22, .8, v)), even(3), even(n), () => BRASS, th + .005);
   return grid(f, cells(6, 2), [...even(n).map(([v]) => [v * .8, 0]), [.8, 2], [.835, 2], [.835, 1], [.885, 1], [.93, 1], [.965, 1], [.99, 1], [1, 1]], (i, j, u) => j === 1 ? bout : j ? IVORY : new T.Color(i % 2 ? "#d9a45a" : "#7a3b1e").multiplyScalar(.9 + .1 * sin(u * 37)), th); };
+/** Mélange de deux listes de poids [[os, part], …] : k = 0 → a, k = 1 → b. */
+const fusion = (a, b, k) => { if (k < .01) return a; const W = new Map(); for (const [n, x] of a) W.set(n, x * (1 - k)); for (const [n, x] of b) W.set(n, (W.get(n) || 0) + x * k); return [...W].filter(x => x[1] > .004); };
 /** Point posé sur le crâne : a = 0 devant, 90° à gauche ; th = 0 au sommet. */
 const crane = (m, a, th, k = 1.07) => [sin(a) * sin(th) * m.head.a * k, m.head.oy + cos(th) * m.head.a * k * (m.head.sy || 1), cos(a) * sin(th) * m.head.a * k];
-
-// ===== GABARIT (posé par le socle) ===================================================================================
-// Forme d'attente : une combinaison unie aux couleurs de la collection, pour que le jeu se lance et que la tenue s'équipe.
-// Remplace chaque ligne marquée par ton objet (la forme exacte est rappelée au-dessus de chaque table), puis SUPPRIME ce bloc :
-// le test de ton lot reste rouge tant que le mot « provisoire » est écrit quelque part dans ce fichier.
-import * as PROVISOIRE from "../sugarAtelierTenues.js";
-const provisoireFiche = (coat, pants) => PROVISOIRE.fiche({ skin: "#f2c39f", coat, pants, shoe: "#3a2c34", trim: "#ffffff", face: { eyes: "#3f5f80", brow: "#5a3a2a", hair: "#5a3a2a", mouth: "#9a4a40" } });
-const provisoireCoupe = morph => ({ morph, make(A, c) {
-  PROVISOIRE.legs(A, [[-.1, .012, c.pants], [2.02, .014]]); PROVISOIRE.body(A, { pants: c.pants, top: c.coat, skin: c.skin });
-  PROVISOIRE.arms(A, [[-.2, .02, c.coat], [1.62, .024], [1.62, 0, c.skin], [2, 0]]); A.shoes({ c: c.shoe, sole: "#ffffff" });
-} });
-// ===== fin du gabarit ================================================================================================
 
 /** Fiches : couleurs et tête. s1_x: fiche({ skin, coat, pants, shoe, trim, face: { eyes, brow, hair, mouth, calotte: false } }) (calotte: false si tu sculptes la chevelure).
  *  Garde la forme « s1_x: fiche( ». */
@@ -59,7 +49,7 @@ export const FICHES = {
   s1_ombelle: fiche({ skin: "#f1c9a8", coat: IVORY, pants: "#ff6a3d", glove: "#f6e6cb", shoe: IVORY, trim: RED, face: { eyes: "#8a5a2e", brow: "#6a2c16", hair: "#8a3b1e", mouth: "#c8414a", ears: true, angry: .2, calotte: false } }),
   s1_cachet: fiche({ skin: "#d9a07a", coat: "#fbf1dc", pants: "#fbf1dc", glove: "#1f2a52", shoe: "#b3122e", trim: RED, face: { eyes: "#3a2a5e", brow: "#1b1a2a", hair: "#1b1a2a", mouth: "#b3122e", ears: true, angry: .22, calotte: false } }),
   s1_gaspard: fiche({ skin: "#e9b98f", coat: "#1b2444", pants: "#1b2444", glove: IVORY, shoe: IVORY, trim: BRASS, face: { eyes: "#7d8ea3", brow: "#4a2b1c", hair: "#4a2b1c", mouth: "#9a4a40", ears: true, angry: .16, calotte: false } }),
-  s1_mistral: provisoireFiche("#ff8a3c", "#a26bff"),
+  s1_mistral: fiche({ skin: "#f4d6c2", coat: IVORY, pants: IVORY, shoe: "#2a2a33", trim: RED, face: { eyes: "#9fc4e6", brow: "#b9a987", hair: "#f2ecd9", mouth: "#b9706a", ears: true, angry: .08, calotte: false } }),
 };
 
 /** Coupes : s1_x: { morph: "femme", spec: { … }, make(A, c, m) { … } }. Garde la forme « s1_x: { morph ». Morphologie prévue par le plan : Ombelle = femme, Dame Cachet = femme, Gaspard Hélice = homme, Mistral = fin. */
@@ -85,8 +75,8 @@ export const COUPES = {
     A.band(B, 1.105, SAND, { w: .052, h: .007, out: .015 }); pt(A, 1.105, 0, .05, .06, BRASS, { out: .024, th: .006, e: .3, n: 22, ...M }); pt(A, 1.105, 0, .028, .036, shade(SAND, .78), { out: .03, th: .002, e: .3, n: 16 });
     both((s, i) => A.strap(B, [[1.125, d(21 * i)], [1.26, d(19 * i)], [1.38, d(23 * i)], [1.44, d(40 * i)], [1.466, d(84 * i)], [1.462, d(124 * i)], [1.38, d(157 * i)], [1.26, d(163 * i)], [1.125, d(159 * i)]], .032, SAND, { out: .013, th: .005, m: 54 }));
     A.strap(B, [[1.388, d(-32)], [1.392, d(-12)], [1.392, d(12)], [1.388, d(32)]], .028, SAND, { out: .018, th: .005 }); pt(A, 1.392, 0, .046, .04, BRASS, { out: .025, th: .006, e: .28, n: 22, ...M }); pt(A, 1.392, 0, .024, .02, shade(SAND, .78), { out: .031, th: .002, e: .3, n: 16 });
-    A.patch(B, 1.3, d(-20), .04, .075, shade(SAND, .86), { out: .019, th: .004, e: .3 });
-    A.place(B, 1.3, d(-20), .028, new T.TorusGeometry(.029, .0068, 8, 20, PI), RED, { rot: PI / 2, ...S }); A.place(B, 1.3, d(-20), .028, new T.CylinderGeometry(.0068, .0068, .071, 8).rotateZ(PI / 2), RED, { rot: PI / 2, ...S });
+    A.patch(B, 1.3, d(-20), .042, .088, shade(SAND, .86), { out: .019, th: .004, e: .3 });
+    A.place(B, 1.3, d(-20), .029, new T.TorusGeometry(.034, .0078, 8, 20, PI), RED, { rot: PI / 2, ...S }); A.place(B, 1.3, d(-20), .029, new T.CylinderGeometry(.0078, .0078, .083, 8).rotateZ(PI / 2), RED, { rot: PI / 2, ...S });
     // chignon bas roulé, raie au milieu
     skull(A, m, hair, { lim1: line([[0, .27], [.2, .31], [.36, .44], [.45, .58], [.55, .6], [.72, .64], [1, .7]]), lift: (a, t) => mix(.062, .028 + .034 * ss(0, .3, Math.min(abs(a), PI - abs(a))), ss(.02, .22, t)), ripple: .004, waves: 22, twist: 0, taper: .06, ...S });
     for (let k = 0; k < 3; k++) hl(A, Array.from({ length: 9 }, (_, j) => { const t = j / 8, x = (t * 2 - 1) * .088, e = 1 - (t * 2 - 1) ** 2, q = k * TAU / 3 + t * 7, r = .017 * e ** .5; return [x, oy - .098 + .012 * (1 - e) + sin(q) * r, -.112 - .04 * e + cos(q) * r * .8]; }), [.012, .027, .031, .027, .012], k === 1 ? shade(hair, .82) : hair, { n: 9, m: 30, ...S });
@@ -101,34 +91,35 @@ export const COUPES = {
   } },
   // Dame Cachet : la robe-enveloppe. Un rabat de papier fermé par un cachet de cire, un liseré de la poste aérienne, une lettre en traîne.
   s1_cachet: { morph: "femme", nails: false, glove: true, spec: { bust: .022 }, make(A, c, m) {
-    const { skin, glove } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, VELIN = "#fffaf0", COTE = "#eddcb8", BAS = "#f7ebd0", PLI = "#cdb78e", WAX = "#b3122e", BLUE = "#2f6fd6", POSTE = [RED, RED, VELIN, BLUE, BLUE, VELIN], w = trail(A, .85), raide = p => B.weight([0, p[1], p[2]], p[1]);
+    const { skin, glove } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, VELIN = "#fffaf0", COTE = "#eddcb8", BAS = "#f7ebd0", PLI = "#cdb78e", WAX = "#b3122e", BLUE = "#2f6fd6", POSTE = [RED, RED, VELIN, BLUE, BLUE, VELIN], w = trail(A, .85), raide = p => B.weight([0, p[1], p[2]], p[1]), coin = p => fusion(raide(p), B.weight(p), ss(.1, .19, abs(p[0])) * ss(1.3, 1.42, p[1]));
     legs(A, [[-.1, .004, COTE], [2.02, .004]], { fold: 0 }); arms(A, [[-.2, 0, skin], [.66, 0], [.66, .008, glove], [.74, .006], [2, .005]], { fold: .003 });
     A.wrap(B, [[.868, .004, COTE], [1.06, .008], [1.3, .009], [1.44, .01], [1.44, 0, skin], [1.62, 0]], { cap0: true, fold: 0 });
     // fourreau colonne de vélin, à peine évasé ; le rabat du bas de l'enveloppe monte en pointe vers le cachet
     const pli = v => d(4 + 82 * Math.max(0, (v - .01) / .935) ** 1.15);
-    const Q = cloth(A, { top: 1.1, len: () => 1.075, flare: v => -.008 * bell(v - .42, .18) + .08 * ss(.5, 1.02, v) ** 1.5, out: .012, folds: 0, depth: 0, calf: .85, U: 64, V: 26, tint: (i, j, v, a) => abs(wr(a)) < pli(v) ? BAS : COTE, mat: "main" });
+    const Q = cloth(A, { top: 1.1, len: () => 1.075, flare: v => -.008 * bell(v - .42, .18) + .08 * ss(.5, 1.02, v) ** 1.5, out: .012, folds: 0, depth: 0, calf: .85, U: 56, V: 22, tint: (i, j, v, a) => abs(wr(a)) < pli(v) ? BAS : COTE, mat: "main" });
     const on = (v, a, o) => { const p = Q.at(v, a), l = Math.hypot(p[0], p[2]) || 1; return [p[0] * (1 + o / l), p[1], p[2] * (1 + o / l)]; };
-    both((s, i) => A.lock(Array.from({ length: 12 }, (_, k) => { const v = mix(.012, .944, k / 11); return on(v, i * pli(v), .0045); }), [.003, .003], PLI, { n: 5, m: 30, weight: p => w(p), k0: 1 }));
+    both((s, i) => A.lock(Array.from({ length: 12 }, (_, k) => { const v = mix(.012, .944, k / 11); return on(v, i * pli(v), .0045); }), [.003, .003], PLI, { n: 5, m: 22, weight: p => w(p), k0: 1 }));
     // liseré de la poste aérienne à l'ourlet : rouge, vélin, bleu, vélin
     voile(A, (u, v) => on(.928 + .072 * v, (u + v / 66) * TAU, .003), cells(66, 1), [[0, 0], [1, 0]], i => POSTE[i % 6], w, { th: .003, mat: "main" });
     // rabat : triangle de papier épais décollé du buste, d'une épaule à l'autre, en pointe jusqu'au-dessus de la taille ; le même, plus court, dans le dos
     const W = .216, haut = x => 1.468 + .012 * ss(.1, W, abs(x)), bord = [x => mix(.05, .016, ss(.05, .2, abs(x))), () => -.136];
-    const rabat = (s, tip, n) => { const Z = tendu(A, s, tip - .03, 1.47), zt = bord[s > 0 ? 0 : 1], zp = Z(0, tip) + s * .026, X = (u, v) => { const hw = W * (1 - v), bw = Math.min(.021, hw * .5); return u < .07 ? -hw + u / .07 * bw : u > .93 ? hw - (1 - u) / .07 * bw : mix(-hw + bw, hw - bw, (u - .07) / .86); };
+    const rabat = (s, tip, n) => { const Z = tendu(A, s, tip - .03, 1.47), zt = bord[s > 0 ? 0 : 1], zp = Z(0, tip) + s * .026, X = (u, v) => { const hw = W * (1 - v), bw = Math.min(.029, hw * .5); return u < .07 ? -hw + u / .07 * bw : u > .93 ? hw - (1 - u) / .07 * bw : mix(-hw + bw, hw - bw, (u - .07) / .86); };
       voile(A, (u, v) => { const x = X(u, v), xt = v < .999 ? x / (1 - v) : 0, y = mix(haut(xt), tip, v); return [x, y, s * Math.max(s * mix(zt(xt), zp, v), s * Z(x, Math.min(y, 1.462)) + .024)]; },
-        [[0, 1], [.07, 1], [.07, 0], [.2, 0], [.35, 0], [.5, 0], [.65, 0], [.8, 0], [.93, 0], [.93, 1], [1, 1]], cells(n, 1), (i, j) => i ? POSTE[j % 6] : VELIN, raide, { th: .008, mat: "main" }); return Z; };
+        [[0, 1], [.07, 1], [.07, 0], [.2, 0], [.35, 0], [.5, 0], [.65, 0], [.8, 0], [.93, 0], [.93, 1], [1, 1]], cells(n, 1), (i, j) => i ? POSTE[j % 6] : VELIN, coin, { th: .008, mat: "main" }); return Z; };
     const Z = rabat(1, 1.108, 24); rabat(-1, 1.27, 12);
     // épaules pointues : le papier plié en toit par-dessus chaque épaule, comme deux coins d'enveloppe
-    both((s, i) => voile(A, (u, v) => { const x = mix(.106, .232, u); return [i * x, haut(x) + mix(.01, .06, u ** 1.3) * (1 - abs(2 * v - 1)), mix(bord[0](x), bord[1](), v)]; }, [[0, 0], [.45, 0], [.84, 0], [.84, 1], [1, 1]], cells(6, 1), (k, j) => k ? POSTE[(j + 2) % 6] : VELIN, raide, { th: .008, mat: "main" }));
+    both((s, i) => voile(A, (u, v) => { const x = mix(.106, .232, u); return [i * x, haut(x) + mix(.01, .06, u ** 1.3) * (1 - abs(2 * v - 1)), mix(bord[0](x), bord[1](), v)]; }, [[0, 0], [.45, 0], [.84, 0], [.84, 1], [1, 1]], cells(6, 1), (k, j) => k ? POSTE[(j + 2) % 6] : VELIN, coin, { th: .008, mat: "main" }));
     // le cachet : cire rouge, étoile frappée, deux coulures
     const ys = 1.168, zs = Z(0, ys) + .0325, rx = Math.atan((Z(0, ys + .02) - Z(0, ys - .02)) / .04), sceau = (g, col, x, y, z, k) => A.solid(O, g, col, x, ys + y, zs + z, rx, 0, 0, { weight: raide, mat: "shiny", ...k });
     sceau(cachet(.045), WAX, 0, 0, 0); sceau(starGeo(.021, 5, .44, .16), "#e0314f", 0, 0, .0042);
     for (const [x, y, l, r] of [[-.014, -.045, .032, .0064], [.011, -.042, .019, .005]]) sceau(lat([[0, -l], [r * .9, -l + r * .55], [r, -l + r * 1.5], [r * .62, -l * .35], [r * .5, .006]], 12), WAX, x, y, .002, { scale: [1, 1, .62] });
     // traîne : une feuille de lettre dépliée, neuf lignes d'écriture, un pli, le bas dentelé comme un timbre
     const LIGNE = "#8f9ac6", rows = [[0, 0]]; for (let k = 0; k < 9; k++) { const v = .085 + k * .092 + (k > 4 ? .03 : 0); rows.push([v, 0], [v, k + 1], [v + .022, k + 1], [v + .022, 0]); if (k === 4) rows.push([.5, 0], [.5, -1], [.508, -1], [.508, 0]); } rows.push([.955, 0], [1, 0]);
-    voile(A, (u, v) => { const y = 1.066 - 1.024 * v + (v > .999 ? .014 * abs(sin(u * 20 * PI)) : 0); return [(u - .5) * .4, y, Q.at(Math.min(1, (1.1 - y) / 1.075), PI)[2] - .016 - .07 * v - .035 * (1 - abs(2 * v - 1)) - .02 * (2 * u - 1) ** 2]; },
+    const dos = new Map(), zdos = v => { let z = dos.get(v); if (z === undefined) dos.set(v, z = Q.at(Math.min(1, (.034 + 1.024 * v) / 1.075), PI)[2]); return z; };
+    voile(A, (u, v) => [(u - .5) * .4, 1.066 - 1.024 * v + (v > .999 ? .014 * abs(sin(u * 20 * PI)) : 0), zdos(v) - .016 - .07 * v - .035 * (1 - abs(2 * v - 1)) - .02 * (2 * u - 1) ** 2],
       cells(20, 2), rows, (i, j) => j < 0 ? PLI : j && i > 1 && i < (j === 1 ? 8 : j === 9 ? 17 : 18 - (j * 5) % 4) && (j === 9 ? i > 11 : (i * 7 + j * 3) % 6 > 0) ? LIGNE : VELIN, w, { th: .004, mat: "main" });
     // ficelle rouge et blanche : à la taille, nouée dans le dos, et en ras-de-cou avec un petit cor de poste
-    for (const [y, o, n] of [[1.1, .016, 34], [1.505, .001, 20]]) { A.band(B, y, RED, { w: .011, h: .0045, out: o }); A.pearls(B, y, n, .0046, "#fffaf4", { out: o + .0012, mat: "main" }); }
+    for (const [y, o, n] of [[1.1, .016, 30], [1.505, .001, 18]]) { A.band(B, y, RED, { w: .011, h: .0045, out: o }); A.pearls(B, y, n, .0046, "#fffaf4", { out: o + .0012, mat: "main" }); }
     A.bow(B, 1.098, PI, .03, RED, { out: .028, tails: 1.5 });
     A.place(B, 1.482, 0, .008, ring(.0105, .0027, 18), BRASS, M); A.place(B, 1.482, 0, .008, lat([[.0027, 0], [.004, .01], [.011, .018]], 14).rotateZ(-PI / 2).translate(.0105, -.0105, 0), BRASS, M); A.place(B, 1.482, 0, .008, new T.CylinderGeometry(.002, .0027, .014, 8).rotateZ(PI / 2).translate(-.016, -.0105, 0), BRASS, M);
     // chignon bas et lisse, raie de côté ; une plume d'oie plantée dedans, un avion en papier posé de travers
@@ -136,7 +127,7 @@ export const COUPES = {
     H(A, ball(.052, 18), hair, 0, oy - .1, -.142, { scale: [1.2, .86, .8] }); H(A, ring(.036, .0048, 20), RED, 0, oy - .092, -.118, { rx: .5 });
     both((s, i) => { hl(A, [crane(m, d(36 + 10 * i), d(44)), crane(m, d(36 + 50 * i), d(64), 1.085), crane(m, d(92 * i), d(88), 1.08), crane(m, d(140 * i), d(112), 1.06), [.045 * i, oy - .095, -.13]], [.01, .028, .03, .024, .012], hair, { flat: .4, m: 26 });
       H(A, ring(.006, .0018, 10), BRASS, .156 * i, oy - .045, .012, { ry: PI / 2, ...M }); H(A, lat([[0, -.03], [.0075, -.023], [.0085, -.014], [.004, .002], [.0015, .012]], 12), WAX, .156 * i, oy - .062, .012, { mat: "shiny" }); });
-    const QUILL = "#fffdf6", ENCRE = "#1f2a52", L = .33, plume = sheet((u, v) => { const x = u * 2 - 1, k = sin(PI * Math.min(1, .03 + (Math.max(0, v - .1) / .9) ** .8 * .96)) ** .55 * (1 - .3 * v) * (x < 0 ? 1 : .6) * ss(.08, .2, v); return [x * (.002 + .044 * k) + .06 * L * v * v, v * L, -.3 * .044 * k * x * x - .1 * L * v * v]; }, 6, 18, { th: .0025, tint: (u, v) => abs(u - .5) < .01 ? "#e4d6b6" : blendColor(QUILL, ENCRE, ss(.78, .93, v + .06 * abs(u - .5))) });
+    const QUILL = "#fffdf6", ENCRE = "#1f2a52", L = .33, plume = sheet((u, v) => { const x = u * 2 - 1, k = sin(PI * Math.min(1, .03 + (Math.max(0, v - .1) / .9) ** .8 * .96)) ** .55 * (1 - .3 * v) * (x < 0 ? 1 : .6) * ss(.08, .2, v); return [x * (.002 + .054 * k) + .06 * L * v * v, v * L, -.3 * .044 * k * x * x - .1 * L * v * v]; }, 6, 18, { th: .0025, tint: (u, v) => abs(u - .5) < .01 ? "#e4d6b6" : blendColor(QUILL, ENCRE, ss(.78, .93, v + .06 * abs(u - .5))) });
     H(A, plume.rotateY(.25), "#ffffff", .03, oy - .1, -.166, { rx: -.14, rz: -.66 });
     const aile = (i, edge) => grid((u, v) => [i * .058 * u * v, .016 * u * v, mix(.085, -.08, v)], [[0, 0], [.4, 0], [.78, 0], [.78, 1], [1, 1]], even(3), k => k ? edge : VELIN, .002);
     const P = crane(m, d(-52), d(31), 1.1); for (const g of [aile(1, BLUE), aile(-1, RED), sheet((u, v) => [0, -.028 * u * v, mix(.085, -.08, v)], 2, 3, { th: .002, tint: () => "#eadfc6" })]) H(A, g, "#ffffff", P[0] - .012, P[1] + .03, P[2] + .01, { rx: -.5, ry: .5, rz: .85 });
@@ -171,7 +162,39 @@ export const COUPES = {
     both((s, i) => hl(A, [[.002 * i, oy - .0305, .151], [.022 * i, oy - .033, .148], [.044 * i, oy - .0285, .139], [.058 * i, oy - .018, .132], [.066 * i, oy - .004, .127]], [.0048, .0058, .0042, .0024, .0008], hair, { n: 7, m: 14 }));
     A.shoes({ c: IVORY, sole: pants, trim: pants, toe: pants, laces: pants, size: 1, high: .022, heel: .008, ...S });
   } },
-  s1_mistral: provisoireCoupe("fin"),
+  // Mistral : une ligne blanche très fine, et une seule manche démesurée, rayée rouge et blanc. Une manche à air.
+  s1_mistral: { morph: "fin", nails: false, spec: { shoulder: 18 }, make(A, c, m) {
+    const { skin } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, L = A.arm.Left, R = A.arm.Right, GRAPH = "#2a2a33", WHITE = "#fffaf4";
+    // pantalon palazzo ivoire, une bande rouge sur la jambe droite seulement : elle répond à la manche
+    legs(A, [[-.1, .012, IVORY], [.3, .014], [.62, .024], [1, .044], [1.6, .062], [1.94, .072], [1.94, .012, GRAPH], [2.02, .012]], { ...S, fold: .005 });
+    A.strap(A.leg.Right, [[.66, d(48)], [1, d(48)], [1.4, d(48)], [1.7, d(48)], [1.925, d(48)]], .05, RED, { th: .003, ...S });
+    // tunique sans col, jusqu'à mi-cuisse, fendue sur les côtés ; manche droite ajustée, graphite, trois anneaux rouges
+    A.wrap(B, [[.868, .012, IVORY], [1.06, .014], [1.3, .013], [1.47, .011], [1.47, 0, skin], [1.62, 0]], { ...S, cap0: true, fold: .002 }); A.band(B, 1.466, IVORY, { w: .014, h: .0045, out: .011, ...S });
+    for (const a of [0, PI]) cloth(A, { top: 1.065, a0: a - d(79), a1: a + d(79), len: x => .31 - .05 * ss(.7, 1, abs(wr(x - a)) / d(79)) ** 2, flare: v => .012 + .026 * v, out: .016, folds: 0, depth: 0, U: 26, V: 8, tint: () => IVORY });
+    belt(A, 1.072, GRAPH, { w: .02, h: .005, out: .018, buckle: BRASS, bw: .036, bh: .03 });
+    A.wrap(R, [[-.2, .01, GRAPH], [.05, .012], [1, .009], [1.8, .008], [1.8, 0, skin], [2.02, 0]], { ...S, fold: .003 }); for (const u of [1.4, 1.5, 1.6]) A.band(R, u, RED, { w: .009, h: .0035, out: .0085, ...S });
+    // la manche à air : un cerceau de laiton de 30 cm fixé à l'épaule, cinq bandes, 9 cm au poignet. Pas de bras dedans : rien ne peut percer.
+    A.wrap(L, [[-.2, .011, IVORY], [.03, .011]], { ...S, cap1: true, fold: 0 }); A.wrap(L, [[1.86, 0, skin], [2.02, 0]], { fold: 0 });
+    const N = 30, U1 = 1.93, rows = [], us = [], V3 = p => new T.Vector3(...p), SOMBRE = "#8f1626";
+    const tour = (u, rr) => { const v = A.v(L, u), P = [0, 1, 2, 3].map(k => V3(L.at(v, k * PI / 2, 0))), o = P[0].clone().add(P[1]).add(P[2]).add(P[3]).multiplyScalar(.25), up = P[1].clone().sub(o), rin = P[3].distanceTo(o), f = P[0].clone().sub(o).normalize(); up.normalize();
+      const r = rr ?? mix(.15, .045, (u / U1) ** .92), e = Math.max(0, r - rin - mix(.012, .017, u / U1)); return { o, up, f, r, e, p: Array.from({ length: N }, (_, j) => { const a = j / N * TAU, q = e * sin(a) + Math.sqrt(Math.max(0, r * r - e * e * cos(a) ** 2)); return o.clone().addScaledVector(up, q * sin(a)).addScaledVector(f, q * cos(a)).toArray(); }) }; };
+    const add = (u, col, x = {}) => { rows.push({ p: tour(u, x.r).p, c: col, k: j => (x.k ?? 1) * (.9 + .1 * sin(j / N * TAU)), ...(x.cut ? { cut: true } : {}) }); us.push(u); };
+    add(.012, SOMBRE, { r: .143, k: .8 }); for (let b = 0; b < 5; b++) for (let q = 0; q <= 5; q++) add(mix(0, U1, (b + q / 5) / 5), b % 2 ? WHITE : RED, { cut: !q });
+    add(U1, SOMBRE, { r: .036, cut: true, k: .8 }); add(U1 - .05, SOMBRE, { r: .03, k: .7 });
+    A.loft(rows, { cap0: -.07, flip: "auto", ...S, weight: (p, i) => { const k = ss(0, .42, us[i]); return [["Spine2", 1 - k], ...L.weight(p, Math.max(.12, A.v(L, us[i]))).map(([b, x]) => [b, x * k])].filter(x => x[1] > .004); } });
+    const C = tour(0), e = new T.Euler().setFromRotationMatrix(new T.Matrix4().makeBasis(C.f, C.up, new T.Vector3().crossVectors(C.f, C.up))), hc = C.o.clone().addScaledVector(C.up, C.e);
+    A.solid(O, new T.TorusGeometry(.15, .009, 8, 44), BRASS, hc.x, hc.y, hc.z, e.x, e.y, e.z, { weight: [["Spine2", 1]], ...M });
+    // sur l'épaule droite, une petite girouette de laiton : sa flèche pointe vers la manche
+    const G = A.pin(R, .02, d(90), .01), vane = (g, x, y, z) => A.solid(G.p, g, BRASS, x, y, z, 0, 0, 0, { weight: G.w, ...M }), tige = (l, r = .0018) => new T.CylinderGeometry(r, r, l, 6);
+    vane(tige(.05, .0022), 0, .025, 0); vane(ball(.0045, 8), 0, .004, 0); vane(tige(.04).rotateZ(PI / 2), 0, .022, 0); vane(tige(.04).rotateX(PI / 2), 0, .022, 0); for (const [x, z] of [[.022, 0], [-.022, 0], [0, .022], [0, -.022]]) vane(ball(.0042, 8), x, .022, z);
+    vane(tige(.07).rotateZ(PI / 2), .004, .046, 0); vane(new T.ConeGeometry(.0075, .02, 8).rotateZ(-PI / 2), .047, .046, 0); vane(sheet((u, v) => [-.04 + .02 * u, .046 + (v - .5) * .022 * (1 - u * .6), 0], 2, 2, { th: .0016 }), 0, 0, .0008); vane(ball(.0052, 8), 0, .051, 0);
+    // cheveux platine plaqués par un coup de vent : toutes les mèches filent vers la droite
+    skull(A, m, hair, { lim1: line([[0, .25], [.2, .27], [.36, .39], [.45, .54], [.5, .56], [.57, .47], [.72, .61], [1, .69]]), lift: .045, taper: .05, ripple: 0, nu: 64, nv: 18, ...S });
+    const dir = (a, th) => [sin(a) * sin(th), cos(th), cos(a) * sin(th)], arc = (S0, E0, x, f) => { const p = S0.map((s, i) => mix(s, E0[i], x) + (i === 1 ? .55 * sin(PI * x) : 0)), l = Math.hypot(...p) / (m.head.a * f); return [p[0] / l, oy + p[1] / l * m.head.sy, p[2] / l]; };
+    for (let k = 0; k < 11; k++) { const q = k / 10, g = 1 + .2 * sin(k * 2.3 + 1), S0 = dir(d(mix(46, 152, q)), d(mix(52, 40, q))), E0 = dir(d(mix(-60, -168, q)), d(mix(66, 82, q))), E = arc(S0, E0, 1, 1.07);
+      hl(A, [arc(S0, E0, 0, 1.045), arc(S0, E0, .3, 1.1), arc(S0, E0, .62, 1.105), arc(S0, E0, .88, 1.085), E, [E[0] - .045 * g, E[1] + .014 + .016 * sin(k * 1.7), E[2] - .02 - .03 * q], [E[0] - .092 * g, E[1] + .044 + .026 * sin(k * 1.7), E[2] - .05 - .06 * q]], [.008, .021, .024, .022, .018, .011, .0015], k % 3 === 1 ? shade(hair, .92) : hair, { n: 8, m: 30, flat: .5, face: [0, 1, .1], wind: 0, ...S }); }
+    A.shoes({ c: GRAPH, sole: WHITE, trim: WHITE, laces: GRAPH, size: 1, high: .03, heel: .006 });
+  } },
 };
 
 /** Casier : identifiant, nom, rareté, vendue en boutique (true) ou gagnée par quête (false). Lignes DÉFINITIVES, posées par le socle : n'y touche pas. */
@@ -188,7 +211,7 @@ export const ATTITUDES = {
   s1_ombelle: ["mannequin", { ex: "proud", h: [.2, -.3], yaw: -.16, lk: .06 }],
   s1_cachet: ["coeur", { ex: "proud", yaw: .22, h: [.16, -.24], lk: .07 }],
   s1_gaspard: ["poches", { ex: "smirk", s: [.07, .06], h: [.08, -.4], yaw: .26, lk: .1, H: { L: { p: [.172, 1.0, .075], f: [-.1, -1, .2], n: [-1, 0, -.05], curl: "loose" }, R: { p: [-.172, 1.0, .075], f: [.1, -1, .2], n: [1, 0, -.05], curl: "loose" } } }],
-  s1_mistral: ["croise", { lk: .304 }],
+  s1_mistral: ["mannequin", { ex: "serein", l: [.9, -.2, .34, .92, -.13, .36], h: [.1, .2], s: [-.1, .12], yaw: -.2, lk: .05, F: { L: "rest", R: "rest" }, g: [[9, 3.2, 2, 1.3, { l: [.56, -.82, .06, .42, -.9, .1], h: [.02, .2] }]] }],
 };
 
 /** Coupe des jupes : s1_x: "longue" (robe jusqu'au sol) ou "courte" (jupe courte, robe ouverte devant). Rien pour un pantalon. */
