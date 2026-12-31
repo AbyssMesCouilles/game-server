@@ -209,6 +209,65 @@ test("emotes : chacune se joue en entier sur six gabarits, de un à cinq joueurs
     for (const c of list) { c.fx.dispose(); let left = 0; c.root.traverse(o => { if (o.isMesh) left++; }); assert.equal(left, 0, e.id + " : objet oublié après l'emote"); }
   }
 });
+// ---------- Objets posés au sol : une piste de six centimètres, dont le bord passe sous le personnage, et une flaque de lumière à quatre centimètres ----------
+const solVisible = import("data:text/javascript;charset=utf-8," + encodeURIComponent(read("public/js/solVisible.js")));
+const PISTE = { boxes: [], decor: [{ min: [0, 0, -9], max: [9, .06, 9], look: "paint" }] }, FLAQUE = { min: [-9, .03, -9], max: [9, .04, 9], look: "glowPool" };
+/** Joue une emote à cheval sur la piste et appelle voir(c, t) à chaque image. place(c, t) peut déplacer le personnage. */
+function surPiste(e, sol, voir, { a = .4, place, avec } = {}) {
+  const V = (x, y, z) => new T.Vector3(x, y, z).normalize(), L = [], pas = 1 / 30, entre = avec ? 1.5 : 0;
+  const lance = c => { if (avec && L.length) { L[0].scene.add(c.root); c.root.position.set(avec[0], 0, avec[1]); c.root.rotation.y = a; } else c.root.rotation.y = a; c.scene.userData.sol = sol; place?.(c, 0); c.overlay = { id: e.id, t: 0 }; c.fx = M.E.v3Effects[e.id](c); L.push(c); };
+  lance(doll(1)); for (let i = 0; i * pas <= e.dur; i++) { const t = i * pas; if (avec && L.length < 2 && t >= entre) lance(doll(1)); L.forEach((c, j) => {
+    const mien = t - (j ? entre : 0); if (!avec || j) place?.(c, mien); if (i) c.overlay.t = Math.min(e.dur, c.overlay.t + pas); M.E.v3Pose[e.id](c.overlay.t, V, 1, 0, 0, c); L[0].scene.updateMatrixWorld(true); c.fx.update(c.overlay.t, pas); c.fx.rig?.(c.overlay.t); L[0].scene.updateMatrixWorld(true); if (!avec || j) voir(c, mien); }); }
+  for (const c of L) c.fx.dispose();
+}
+const pieces = (o, f) => { const m = new T.Matrix4(); if (!o.isInstancedMesh) return f(o.matrixWorld, 0); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); f(m.premultiply(o.matrixWorld), i); } };
+const visible = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+test("sol peint : à cheval sur un bord, chaque objet touche le sol sous lui, la toile, les ondes et la voile épousent la marche", async () => {
+  const { releveSol, solVisible: haut } = await solVisible, sol = releveSol({ boxes: [], decor: [...PISTE.decor, FLAQUE] }), p = new T.Vector3(); let marche = 0;
+  for (const e of mesEmotes()) for (const a of [.4, 2, 3.5]) {
+    const vu = { potelets: 0, toile: [9, 0], ondes: 0, voile: [9, 9], bottes: [9, 9], abri: 0 };
+    surPiste(e, sol, (c, t) => {
+      const S = c.scene, h = (q, r = 0) => haut(S, q.x, 0, q.z, r);
+      c.root.traverse(o => { if (!o.isMesh) return; const G = o.geometry, P = G.attributes.position;
+        for (const k of ["position", "normal", "uv"]) { const L = G.attributes[k]?.array; if (L) for (let i = 0; i < L.length; i += 5) if (!Number.isFinite(L[i])) assert.fail(`${e.id} : forme invalide à ${t.toFixed(2)} s`); }
+        if (o.isInstancedMesh) for (const v of o.instanceMatrix.array) if (!Number.isFinite(v)) assert.fail(`${e.id} : valeur invalide à ${t.toFixed(2)} s`);
+        if (!visible(o)) return;
+        if (e.id === "s1_tapisrose" && t > 2 && t < 6) {
+          if (o.isInstancedMesh && o.count === 4) pieces(o, m => { p.setFromMatrixPosition(m); if (Math.abs(p.x) < .13) return; vu.potelets++; assert(Math.abs(p.y - h(p)) < .001, `potelet à ${p.y.toFixed(3)} m sur un sol à ${h(p)}`); });
+          if (G.userData.jusqua && o.material.colorWrite) for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); if (G.attributes.normal.getY(i) < .1) continue; assert(p.y > h(p) + .01, "la piste traverse la toile"); vu.toile[0] = Math.min(vu.toile[0], p.y); vu.toile[1] = Math.max(vu.toile[1], p.y); }
+          if (G.userData.jusqua && !o.material.colorWrite) { vu.abri++;
+            // repassée pour la flaque : même place à l'écran, au-dessus de la flaque
+            const cam = new T.PerspectiveCamera(60, 1.6, .1, 100), q = new T.Vector3(), w = new T.Vector3(); cam.position.set(1.5, 1.6, 2.6); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true); o.onBeforeRender(null, S, cam);
+            for (let i = 0; i < P.count; i += 7) { q.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); w.fromBufferAttribute(P, i).applyMatrix4(o.parent.matrixWorld); if (G.attributes.normal.getY(i) > .1) assert(q.y > .045, "la flaque passe encore sur la toile"); q.project(cam); w.project(cam); assert(Math.hypot(q.x - w.x, q.y - w.y) < 1e-5 && q.z < w.z, "la toile repassée a bougé"); } }
+        }
+        if (e.id === "s1_pads" && G.type === "RingGeometry" && o.count === 1 && t < 5) { const m = new T.Matrix4(); o.getMatrixAt(0, m); m.premultiply(o.matrixWorld); for (let i = 0; i < P.count; i += 3) { p.fromBufferAttribute(P, i).applyMatrix4(m); vu.ondes++; assert(p.y > h(p) + .005 && p.y < .085, "onde à " + p.y.toFixed(3)); } }
+        if (e.id === "s1_atterrissage" && t > 6.6 && t < 7 && G.morphAttributes.position) for (let i = 0; i < P.count; i++) { o.getVertexPosition(i, p).applyMatrix4(o.matrixWorld); if (Math.abs(p.x) < .3) continue; const k = p.x > 0 ? 1 : 0; vu.voile[k] = Math.min(vu.voile[k], p.y); }
+        if (e.id === "s1_soleil123" && o.isInstancedMesh && o.count === 4 && t > .8 && t < 6) pieces(o, m => { const k = m.elements, r = .56 * Math.hypot(k[4], k[5], k[6]); p.setFromMatrixPosition(m); if (r < .01 || Math.abs(p.x) < .2) return; const i = p.x > 0 ? 1 : 0; vu.bottes[i] = Math.min(vu.bottes[i], p.y - r - h(p)); });
+      });
+    }, { a });
+    if (e.id === "s1_tapisrose") assert(vu.potelets > 100 && vu.abri > 50 && vu.toile[0] < .02 && vu.toile[1] > .07 && vu.toile[1] < .08, "toile pas drapée : " + JSON.stringify(vu));
+    if (e.id === "s1_pads") assert(vu.ondes > 500, "les ondes n'épousent pas la marche");
+    if (e.id === "s1_atterrissage") assert(vu.voile[0] < .03 && vu.voile[1] > .06 && vu.voile[1] < .09, "voile en l'air ou enfoncée : " + vu.voile);
+    if (e.id === "s1_soleil123") for (const [i, v] of vu.bottes.entries()) if (v < 9) { marche |= 1 << i; assert(v > -.012 && v < .025, "bottes du nuage : " + vu.bottes); }
+  }
+  if (mesEmotes().some(e => e.id === "s1_soleil123")) assert.equal(marche, 3, "le nuage marche sur la piste et à côté");
+  if (vu(OBJ.find(o => o.id === "s1_retour").lot)) {
+    const L = [], moteur = { scene: { userData: { sol } }, tex: new Proxy({}, { get: (o, nom) => ({ nom }) }), sparkBuf: { emit() {} }, sprite: tex => ({ nom: tex.nom, position: new T.Vector3(), scale: new T.Vector3(1, 1, 1), material: { rotation: 0, opacity: 1, color: new T.Color() }, visible: true }), add(it) { L.push(it); }, flash() {}, dust() {}, ring() {}, shock() {}, spark() {}, smoke() {} };
+    M.sugarKill(moteur, "s1_retour", new T.Vector3(0, 1.1, 0)); let n = 0;
+    for (const it of L) if (it.obj?.nom === "fx_timbre") { for (it.t = .01; it.t < it.life; it.t += 1 / 60) it.upd(it, it.t / it.life, 1 / 60); const q = it.obj.position; if (Math.abs(q.x) > .2) { n++; assert(Math.abs(q.y - .1 - haut(moteur.scene, q.x, 0, q.z)) < .005, `timbre à ${q.y.toFixed(3)} m en x ${q.x.toFixed(2)}`); } } assert(n > 3, "timbres");
+  }
+});
+test("sol peint : un ami vu en train de finir sa course, tout est ensuite posé comme s'il avait toujours été là", async () => {
+  const { releveSol } = await solVisible, sol = releveSol(PISTE);
+  /** Place de tout ce qui se voit, à quelques instants. */
+  const releve = (e, options) => { const R = new Map(); surPiste(e, sol, (c, t) => { if (t < .45 || Math.round(t * 30) % 10) return; const L = []; c.root.traverse(o => { if (o.isMesh && visible(o) && !Object.values(c.bones).includes(o)) { pieces(o, m => L.push(...m.elements)); if (o.geometry.userData.jusqua) L.push(...o.geometry.attributes.position.array); } }); R.set(t.toFixed(2), L); }, options); return R; };
+  for (const e of mesEmotes()) for (const x of [-.7, -.1, .6, 1.2]) for (const avec of e.id === "s1_pads" ? [null, [1.6, 1]] : [null]) {
+    const fin = [avec ? avec[0] + x - 1.6 : x, avec ? avec[1] : 0], but = releve(e, { place: c => c.root.position.set(fin[0], 0, fin[1]), avec });
+    // il arrive de soixante centimètres plus loin et s'arrête au bout de deux dixièmes de seconde
+    for (const cote of [-1, 1]) { const vuGlisser = releve(e, { place: (c, t) => c.root.position.set(fin[0] + cote * .6 * Math.max(0, 1 - t / .2), 0, fin[1]), avec });
+      for (const [t, L] of but) { const K = vuGlisser.get(t); assert.equal(K.length, L.length, `${e.id} à ${t} s`); for (let i = 0; i < L.length; i++) if (Math.abs(K[i] - L[i]) > .002) assert.fail(`${e.id}, arrêté en x ${fin[0]} : un objet garde la hauteur lue pendant la glissade (${K[i].toFixed(3)} au lieu de ${L[i].toFixed(3)} à ${t} s)`); } }
+  }
+});
 test("emotes : aucune main ni aucun bassin ne saute d'une image à l'autre", () => {
   const V = (x, y, z) => new T.Vector3(x, y, z).normalize();
   for (const e of mesEmotes()) { let was = null; for (let t = .4; t < e.dur - .4; t += 1 / 60) { const p = M.E.v3Pose[e.id](t, V, 1, 0, 0, null), now = [p.hands?.R, p.hands?.L].filter(h => h && h.k > .5).map(h => h.p).concat([[0, (p.bob || 0) - (p.drop || 0), 0]]); if (was?.length === now.length) now.forEach((q, i) => assert(Math.hypot(...q.map((v, j) => v - was[i][j])) < (i === now.length - 1 ? .16 : .3), `${e.id} à ${t.toFixed(2)} s`)); was = now; } }
