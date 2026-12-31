@@ -42,7 +42,7 @@
    {"type":"emote","id":"s1_photobande","name":"Photo de bande","rar":"hard","quest":"q_s1_em_photobande","desc":"Ne bougez plus. Toi non plus. Surtout toi.","collection":"La bande au complet","icon":"📸","dur":9},
    {"type":"emote","id":"s1_juges","name":"Les juges sont formels","rar":"medium","shop":true,"price":450,"desc":"Pour noter le tir d’un pote. Avec objectivité.","collection":"La bande au complet","icon":"🔟","dur":7},
    {"type":"emote","id":"s1_soleil123","name":"Un, deux, trois… soleil !","rar":"hard","quest":"q_s1_em_soleil123","desc":"Le premier qui bouge a perdu. Tout le monde bouge.","collection":"La bande au complet","icon":"☀️","dur":9.6},
-   {"type":"emote","id":"s1_feve","name":"J’ai la fève !","rar":"medium","shop":true,"price":400,"desc":"Tu es roi jusqu’à la prochaine manche.","collection":"Fête surprise","icon":"👑","dur":9}
+   {"type":"emote","id":"s1_feve","name":"J’ai la fève !","rar":"medium","shop":true,"price":400,"desc":"Te voilà roi. La couronne est juste un peu grande.","collection":"Fête surprise","icon":"👑","dur":9}
   ]},
   "emotes-c": {"fichier": "public/js/vague3/emotesC.js", "objets": [
    {"type":"emote","id":"s1_atterrissage","name":"Atterrissage couture","rar":"epic","shop":true,"price":750,"desc":"Tout le monde peut tomber. Peu savent arriver.","collection":"Haute Altitude","icon":"🪂","dur":8.5},

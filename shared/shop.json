@@ -1088,7 +1088,7 @@
   {"id":"s1_pads","type":"emote","name":"Boîte à rythmes","price":750,"rar":"epic","season":1,"wave":3,"desc":"Tu poses le rythme. Tes potes posent le reste."},
   {"id":"s1_allumage","type":"emote","name":"Allumage des étoiles","price":800,"rar":"epic","season":1,"wave":3,"desc":"Plus que quatre milliards."},
   {"id":"s1_sculpteur","type":"emote","name":"Sculpteur de ballons","price":550,"rar":"hard","season":1,"wave":3,"desc":"Un chien. Enfin, presque un chien."},
-  {"id":"s1_feve","type":"emote","name":"J’ai la fève !","price":400,"rar":"medium","season":1,"wave":3,"desc":"Tu es roi jusqu’à la prochaine manche."},
+  {"id":"s1_feve","type":"emote","name":"J’ai la fève !","price":400,"rar":"medium","season":1,"wave":3,"desc":"Te voilà roi. La couronne est juste un peu grande."},
   {"id":"s1_juges","type":"emote","name":"Les juges sont formels","price":450,"rar":"medium","season":1,"wave":3,"desc":"Pour noter le tir d’un pote. Avec objectivité."},
   {"id":"s1_critique","type":"pose","name":"Critique de mode","price":500,"rar":"hard","season":1,"wave":3,"desc":"Au premier rang. Tout vu. Rien ne l’a convaincu."},
   {"id":"s1_mailles","type":"pose","name":"Maille après maille","price":400,"rar":"medium","season":1,"wave":3,"desc":"Encore un rang et j’arrive."},
