@@ -2,6 +2,11 @@
 import * as A from "./emotesA.js";
 import * as B from "./emotesB.js";
 import * as C from "./emotesC.js";
+import { ajouteAttitudes } from "../lobbyAttitudes.js";
+import { QUEUES } from "./poses.js";
+
+// les tenues à queue ou à sabre prennent les poses de leur variante
+ajouteAttitudes({}, Object.fromEntries(QUEUES.map(s => [s, "queue"])));
 
 const LOTS = [A, B, C];
 export const V3_EMOTES = LOTS.flatMap(l => l.EMOTES).map(e => ({ ...e, quest: true, season: 1, wave: 3, shop: !!e.shop }));

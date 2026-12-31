@@ -83,8 +83,11 @@ export const attitudes=K=>{
     g:[[6.6,2,.75,.32,{H:{R:manchePluie(0,1),L:manchePluie(1,1)},s:[.02,-.04],h:[-.02,-.22],up:-.05,ft:[.1,.127,.0,-.11,.127,-.46],ex:"pain"}],[6.6,4.5,.5,.5,{s:[.5,.02],h:[.24,-.34],up:-.098,ex:"fierce",H:{R:manchePluie(0,-.25),L:manchePluie(1,-.25)}}]]},
   };};
 
+/** Tenues dont la queue, le sabre ou les basques traverseraient le carton du Bolide : elles posent debout à côté (variante « queue », branchée par emotes.js). */
+export const QUEUES=["diable","s1_sorbet","s1_neko","s1_guimaudrak","s1_nougat","s1_gaspard"];
+
 /** Variantes pour les tenues à jupe : K = les mêmes, plus { ASSISE, PIEDS, COTE, EQUILIBRE, BALLON, visage }.
- *  Rend { longue: { s1_x: ["attitude de remplacement", { touches }] }, courte: { … } }. */
+ *  Rend { longue: { s1_x: ["attitude de remplacement", { touches }] }, courte: { … }, queue: { … } }. */
 export const variantes=K=>{
   // Critique en jupe : debout, elle note sur le guéridon posé devant la chaise.
   const note=(x,z,y=0)=>vise([-.312+x,.818+CARNET+y,.26+z],[.25,-.55,.8],[.1,-.8,-.55],PLUME,"hold"), index={at:"head",p:[.05,-.12,.1],f:[-.25,.85,-.45],n:[-.5,-.1,-.8],curl:"point"};
@@ -99,14 +102,16 @@ export const variantes=K=>{
     g:[[7.5,1.7,.3,.5,{h:[-.16,.5],s:[.05,.2],ex:"focus"}],[7.5,2.5,.3,.5,{h:[.02,.42],s:[-.02,.2],ex:"awe"}],[7.5,4.4,.7,.45,{h:[.08,-.2],s:[-.1,.02],ex:"happy"}]]}];
   // Bolide en jupe : debout sur le siège, pieds serrés, l'ourlet et la traîne au-dessus du carton (courte), ou à côté, le volant brandi comme un trophée (longue).
   const HAUT=.23, C0=[.015,1.12+HAUT,.36], C1={at:"chest",p:[-.17,.02,.33],f:[-.05,.75,.6],n:[.98,.05,.1],curl:"bar"};
+  const aCote=["s1_bolide",{dec:[1.02,-.22],up:0,ft:[.1,.127,.04,-.1,.127,-.03],roll:0,hip:.2,F:{L:"rest",R:"bar"},H:{R:C1,L:K.hipL},l:K.AK_L,r:[-.5,-.7,.4,.1,.8,.5],s:[-.1,-.08],h:[.08,.1],ex:"proud",beat:null,
+    g:[[6.8,1.5,.6,.45,{h:[-.02,.45],s:[-.06,.12],ex:"smirk"}],[6.8,3.4,.9,.45,{H:{R:{...C1,p:[-.19,.17,.36]}},s:[-.18,-.05],h:[.2,-.05],ex:"shout"}]]}];
   // Escabeau en jupe : la même scène, les deux pieds côte à côte sur la marche (« air » presque nul : la pose est au-dessus du sol).
   const ech={kick:0,air:.0001,ft:[.055,.327,.015,-.075,.327,-.01]};
   return {
+  queue:{s1_bolide:aCote},
   longue:{
     s1_retourne:["s1_retourne",{up:-.02,ft:[.09,.127,-.02,-.09,.127,-.16],s:[.3,0],hip:.2}],
     s1_echelle:["s1_echelle",{...ech,dx:-.05,ft:[.03,.327,.01,-.09,.327,-.01]}],
-    s1_bolide:["s1_bolide",{dec:[1.02,-.22],up:0,ft:[.1,.127,.04,-.1,.127,-.03],roll:0,hip:.2,F:{L:"rest",R:"bar"},H:{R:C1,L:K.hipL},l:K.AK_L,r:[-.5,-.7,.4,.1,.8,.5],s:[-.1,-.08],h:[.08,.1],ex:"proud",beat:null,
-      g:[[6.8,1.5,.6,.45,{h:[-.02,.45],s:[-.06,.12],ex:"smirk"}],[6.8,3.4,.9,.45,{H:{R:{...C1,p:[-.19,.17,.36]}},s:[-.18,-.05],h:[.2,-.05],ex:"shout"}]]}],
+    s1_bolide:aCote,
     s1_mailles:["s1_mailles",{prop:["v3_pelote","v3_tricot_robe"],up:-.29,ft:[.075,.127,.46,-.075,.127,.42],hip:.1}],
     s1_sousvoile:["s1_sousvoile",{kick:0,up:.105,ft:[.055,.295,.03,-.055,.29,0],g:[[7,1.8,.75,.5,{h:[-.3,.05],s:[.12,0],up:.075,ft:[.05,.255,.03,-.05,.25,.01],ex:"effort"}],[7,3.55,.55,.4,{h:[.05,.32],s:[-.05,.05],up:.13,ft:[.06,.345,.06,-.06,.34,.03],ex:"unsure"}]]}],
     s1_mesures:debout(.585,[.1,.127,.04,-.1,.127,-.03]),
