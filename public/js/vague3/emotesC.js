@@ -326,11 +326,15 @@ const PM = new THREE.Vector3(), FM = new THREE.Vector3(), NM = new THREE.Vector3
 function astDecor(c) {
   const g = new THREE.Group(); c.root.add(g); const ciel = cielDe(c), Y = (y, r, h, k, r2 = r) => [new THREE.CylinderGeometry(r2, r, h, 12).translate(0, -y - h / 2, 0), k], laiton = 0xe0a548, clair = 0xffe0a0;
   const canne = add(g, fonte([Y(.05, .0105, PERCHE - .05, laiton), Y(0, .012, .055, 0x5a3a2a, .017), Y(.05, .02, .02, clair), Y(.82, .0155, .24, 0x7a3f58), Y(.8, .018, .02, clair), Y(1.06, .018, .02, clair), Y(1.16, .0155, .22, 0x7a3f58), Y(PERCHE - .06, .019, .05, clair), [new THREE.TorusGeometry(.045, .0085, 8, 20, PI * 1.25).rotateZ(-PI / 2).translate(.012, -.13, 0), laiton], [new THREE.SphereGeometry(.014, 10, 8).translate(-.02, -.098, 0), clair]]), std(0xffffff, { vertexColors: true, metalness: .65, roughness: .28 }));
-  const plan = new THREE.PlaneGeometry(1, 1), feu = inst(g, plan, card("ec_flamme"), 1), astres = inst(g, new THREE.PlaneGeometry(1, 1), card("ec_astre"), 6), traits = inst(g, new THREE.CylinderGeometry(1, 1, 1, 6), new THREE.MeshBasicMaterial({ color: 0xffcf62 }), 7), glace = add(g, new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: card("ec_cornet").map, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0 }), ciel[0], ciel[1], ciel[2] - .02);
+  const plan = new THREE.PlaneGeometry(1, 1), feu = inst(g, plan, card("ec_flamme"), 1), voute = new THREE.Group(), astres = inst(voute, new THREE.PlaneGeometry(1, 1), card("ec_astre"), 6), traits = inst(voute, new THREE.CylinderGeometry(1, 1, 1, 6), new THREE.MeshBasicMaterial({ color: 0xffcf62 }), 7), glace = add(voute, new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: card("ec_cornet").map, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0 }), 0, 0, -.02); g.add(voute); voute.position.set(ciel[0], ciel[1], ciel[2]); glace.frustumCulled = false;
   const eclats = burst(g, "etoile", 10, .075), fumee = burst(g, "nuage", 7, .1), p = new THREE.Vector3(), q = new THREE.Vector3(); glace.castShadow = false;
-  const ou = (i, t, o) => { const u = max(0, t - 8.55 - i * .1); return o.set(ciel[0] + ASTRES[i][0], ciel[1] + ASTRES[i][1] + .5 * u * u, ciel[2]); };
+  // une fois les six allumées, la constellation pivote vers celui qui la regarde : jamais vue par la tranche
+  const oeil = new THREE.Vector3(), MR = new THREE.Matrix4(); let tour = 0;
+  const pivote = function (r, s, cam) { c.root.worldToLocal(oeil.setFromMatrixPosition(cam.matrixWorld)); const a = atan2(oeil.x - ciel[0], oeil.z - ciel[2]), b = a > PI / 2 ? a - PI : a < -PI / 2 ? a + PI : a; MR.makeRotationY(b * tour).setPosition(ciel[0], ciel[1], ciel[2]); this.matrixWorld.multiplyMatrices(c.root.matrixWorld, MR).multiply(this.matrix); };
+  astres.onBeforeRender = traits.onBeforeRender = glace.onBeforeRender = pivote;
+  const ou = (i, t, o) => { const u = max(0, t - 8.55 - i * .1); return o.set(ASTRES[i][0], ASTRES[i][1] + .5 * u * u, 0); };
   return { update() {}, rig(t) {
-    if (!palm(c, "Right", p) || !palm(c, "Left", q)) return; perche(t, ciel); const D3 = B.set(DIR[0], DIR[1], DIR[2]), m = seg(t, 5.06, 5.22);
+    if (!palm(c, "Right", p) || !palm(c, "Left", q)) return; perche(t, ciel); tour = seg(t, 6.56, 6.9); const D3 = B.set(DIR[0], DIR[1], DIR[2]), m = seg(t, 5.06, 5.22);
     
     // la perche passe par la main droite et vise l'étoile au millimètre, quel que soit le gabarit ; puis la main gauche la garde
     A.set(BOUT[0], BOUT[1], BOUT[2]); const jus = hump(t, .9, 1.15, 4.95, 5.12); C.subVectors(A, p).normalize(); q.addScaledVector(D3, PRISE[1]); p.addScaledVector(D3, PRISE[0]).lerp(A, jus).lerp(q, m); D3.lerp(C, jus).normalize(); if (jus > 0) serre(c, "Left", p, D3, PRISE[1], ASTP.hands.L, jus); const s = pop(t / .24) * (1 - seg(t, 9.05, 9.3)); canne.visible = s > .002; canne.position.copy(p); canne.quaternion.setFromUnitVectors(UP, D3); canne.scale.set(max(.001, s), max(.001, s), max(.001, s));
@@ -338,10 +342,15 @@ function astDecor(c) {
     // chaque étoile naît d'un point, gonfle, scintille ; la sixième hésite
     for (let i = 0; i < 6; i++) { const u = t - T_ASTRE[i], tard = i === 5 ? .5 + .5 * ease((u - .3) / .12) - (u > .12 && u < .2 ? .35 : 0) : 1, e = u > 0 ? pop(u / .26) * tard * (1 - seg(t, 8.75 + i * .1, 8.95 + i * .1)) : 0; ou(i, t, A); put(astres, i, A.x, A.y, A.z, .3 * e * (1 + .08 * sin(t * 5 + i * 2.1) + .5 * hump(u, 0, .08, .1, .3)), 0, 0, .14 * sin(t * 2 + i * 1.7)); } done(astres);
     const tr = (1 - seg(t, 8.45, 8.7)), go = t > 6.76; traits.visible = go && tr > 0; if (traits.visible) { for (let i = 0; i < 7; i++) { const u = seg(t, 6.78 + i * .075, 6.94 + i * .075); ou(TRAITS[i][0], 0, A); ou(TRAITS[i][1], 0, C); C.lerp(A, 1 - u); span(traits, i, A, C, u > 0 ? .0062 * tr : 1e-4); } done(traits); }
-    glace.material.opacity = .78 * seg(t, 7.18, 7.45) * tr; glace.visible = glace.material.opacity > .01; glace.scale.setScalar(1 + .06 * sin(min(1, max(0, (t - 7.18) / .4)) * PI));
-    let k = 0; while (k < 5 && t >= T_ASTRE[k + 1]) k++; if (t < 1.2) eclats(t - .44, -.22, .36, .3, .35, .22); else { ou(k, 0, A); eclats(t - T_ASTRE[k], A.x, A.y, A.z, .35, .3); } fumee(t - 7.95, .36, 1.62, .42 + (t < 9.1 ? -.16 : 0), .8, .12);
+    glace.material.opacity = .88 * seg(t, 7.18, 7.45) * tr; glace.visible = glace.material.opacity > .01; glace.scale.setScalar(1 + .06 * sin(min(1, max(0, (t - 7.18) / .4)) * PI));
+    let k = 0; while (k < 5 && t >= T_ASTRE[k + 1]) k++; if (t < 1.2) eclats(t - .44, -.22, .36, .3, .35, .22); else { ou(k, 0, A); eclats(t - T_ASTRE[k], A.x + ciel[0], A.y + ciel[1], ciel[2], .35, .3); } fumee(t - 7.95, .36, 1.62, .42 + (t < 9.1 ? -.16 : 0), .8, .12);
   }, dispose() { plan.dispose(); free(g); } };
 }
+/** Le même orchestre, un peu plus fort : garde les partitions légères au niveau des autres emotes de la saison. */
+const monte = (K, g) => ({
+  kick: (d, v = 1) => K.kick(d, v * min(g, 1.2)), snare: (d, v = 1) => K.snare(d, v * g), clap: (d, v = 1) => K.clap(d, v * min(g, 1.2)), hat: (d, o, v = 1) => K.hat(d, o, v * g), bass: (d, m, l, y, c, v = 1) => K.bass(d, m, l, y, c, v * g), chord: (d, n, l, v = 1, b) => K.chord(d, n, l, v * g, b),
+  pluck: (d, m, l, v = 1, y) => K.pluck(d, m, l, v * g, y), lead: (d, m, l, v = 1) => K.lead(d, m, l, v * g), keys: (d, n, l, v = 1) => K.keys(d, n, l, v * g), glide: (d, a, b, l, v = 1, y) => K.glide(d, a, b, l, v * g, y), souffle: (d, l, a, b, v = 1) => K.souffle(d, l, a, b, v * g),
+});
 function astMusique(K) { // célesta de minuit : cinq notes qui montent, la sixième se trompe, puis l'accord s'ouvre
   const cel = (t, m, v = 1) => { K.pluck(t, m, .5, v, "sine"); K.pluck(t + .004, m + 12, .22, v * .5, "triangle"); K.keys(t, [m - 12], .5, v * .7); };
   K.souffle(.05, .3, 700, 1800, .35); K.souffle(.42, .12, 3000, 5200, .9); K.snare(.45, .25); K.souffle(.5, .3, 900, 2600, .6); K.glide(.62, 62, 79, .4, .28);
@@ -382,7 +391,7 @@ function boudin(a, b, r, col = 0xffffff, bouts = .3) {
   const L = hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), e = min(r * 1.1, L * .48), pts = [[.0008, 0]]; for (let i = 0; i <= 5; i++) { const k = i / 5; pts.push([r * lerp(bouts, 1, sin(k * PI / 2)), e * (1 - cos(k * PI / 2)) + .001]); } for (let i = 5; i >= 0; i--) { const k = i / 5; pts.push([r * lerp(bouts, 1, sin(k * PI / 2)), L - e * (1 - cos(k * PI / 2)) - .001]); } pts.push([.0008, L]);
   const g = lathe(pts, 18); D.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(); g.applyQuaternion(Q2.setFromUnitVectors(UP, D)); g.translate(a[0], a[1], a[2]);
   // reflet peint sur le dessus et pincements plus sombres : le latex brille même à l'ombre
-  const n = g.attributes.normal, lu = new Float32Array(n.count), N = pts.length; for (let i = 0; i < n.count; i++) { const d = max(0, n.getX(i) * -.25 + n.getY(i) * .72 + n.getZ(i) * .64), q = pts[i % N][0] / r; lu[i] = (.62 + .38 * ease(q * 1.1)) * (1 + 1.5 * d ** 9 * ease((q - .6) / .3)); } g.setAttribute("eclat", new THREE.BufferAttribute(lu, 1)); return [g, col];
+  const n = g.attributes.normal, lu = new Float32Array(n.count), N = pts.length; for (let i = 0; i < n.count; i++) { const d = max(0, n.getX(i) * -.25 + n.getY(i) * .72 + n.getZ(i) * .64), q = pts[i % N][0] / r; lu[i] = (.62 + .38 * ease(q * 1.1)) * (1 + .95 * d ** 9 * ease((q - .6) / .3)); } g.setAttribute("eclat", new THREE.BufferAttribute(lu, 1)); return [g, col];
 }
 const perle = (x, y, z, r, col) => [new THREE.SphereGeometry(r, 10, 8).translate(x, y, z), col];
 /** Tête : museau, oreilles, truffe et deux yeux au feutre ; H = nuque. */
@@ -391,7 +400,7 @@ function tete(x, y, oreilles, incl = 0) {
   if (oreilles) for (const s of [-1, 1]) L.push(boudin([x, y, 0], [x + .035, y + .125, s * .058], .036), perle(x - .058, y + .031 - incl * .45, s * .021, .0098, 0x2a1426)); return L;
 }
 function sculDecor(c) {
-  const me = { id: "s1_sculpteur", c }; together.add(me); const g = new THREE.Group(); c.root.add(g); const teinte = [0xff5fa2, 0x2fd0cc, 0xffd23f, 0xa98bff, 0x5fdc9b][(together.size + tirage++) % 5];
+  const me = { id: "s1_sculpteur", c }; together.add(me); const g = new THREE.Group(); c.root.add(g); const teinte = [0xff3f8e, 0x12b9bb, 0xffbe1a, 0x8c66ff, 0x35c97f][(together.size + tirage++) % 5];
   const gomme = new THREE.MeshPhysicalMaterial({ color: teinte, vertexColors: true, roughness: .16, clearcoat: 1, clearcoatRoughness: .05, emissive: teinte, emissiveIntensity: .06 }), forme = L => { const m = add(g, fonte(L), gomme); m.visible = false; return m; }, bout = (x, y = 0) => boudin([x - .004, y, 0], [x + .045, y - .004, 0], .009, 0xffffff, .7);
   // en travail : l'origine est au creux des mains, la tête du côté droit ; fini : les pattes au sol
   const long = add(g, fonte([boudin([0, 0, 0], [LONG, 0, 0], .05, 0xffffff, .22), boudin([LONG - .006, 0, 0], [LONG + .05, 0, 0], .009, 0xffffff, .7), perle(-.006, 0, 0, .011, 0xffffff)]), gomme);
@@ -478,6 +487,6 @@ export const EFFETS = {
 export const MUSIQUES = {
   s1_atterrissage(K) { volMusique(K); },
   s1_aupied(K) { nimMusique(K); },
-  s1_allumage(K) { astMusique(K); },
-  s1_sculpteur(K) { sculMusique(K); },
+  s1_allumage(K) { astMusique(monte(K, 1.7)); },
+  s1_sculpteur(K) { sculMusique(monte(K, 1.7)); },
 };
