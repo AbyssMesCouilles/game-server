@@ -32,7 +32,12 @@ let group = null, steps = null, next = 0, waiting = [];
 function buildSteps() {
   group = new THREE.Group(); group.name = "préchauffage"; group.position.set(0, -80, 0);
   steps = [...SKIN_SAMPLES.map(id => () => { const ch = new Character(); ch.setSkin(id); ch.update(0.016); group.add(ch.root); }),
-    () => { const box = new THREE.BoxGeometry(0.1, 0.1, 0.1); for (const c of COATS) { if (c.wave) continue; const m = coatMaterial(c.id); if (!m) continue; const mesh = new THREE.Mesh(box, m); mesh.castShadow = true; group.add(mesh); } }];
+    () => { const box = new THREE.BoxGeometry(0.1, 0.1, 0.1); for (const c of COATS) { if (c.wave) continue; const m = coatMaterial(c.id); if (!m) continue; const mesh = new THREE.Mesh(box, m); mesh.castShadow = true; group.add(mesh); } },
+    // Éclats de vitre et bout du canon brûlant : jamais dessinés avant la première vitre cassée et la première longue rafale.
+    // Leur shader se compilait à cet instant (60 à 75 ms d'image figée pour la vitre, 7 à 19 ms pour le canon).
+    () => { const box = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+      for (const m of [new THREE.MeshStandardMaterial({ roughness: 0.1, metalness: 0.6, transparent: true, opacity: 0.35, depthWrite: false }),
+        new THREE.MeshBasicMaterial({ color: 0xff3708, transparent: true, depthWrite: false })]) group.add(new THREE.Mesh(box, m)); }];
 }
 function finish() { group.updateMatrixWorld(true); keeper = group; for (const f of waiting.splice(0)) f(keeper); return keeper; }
 function buildNow() { if (keeper) return keeper; if (!steps) buildSteps(); while (next < steps.length) steps[next++](); return finish(); }
