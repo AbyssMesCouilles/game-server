@@ -42,8 +42,10 @@ export class GardesLot {
   async prepare(renderer, camera, scene, compile, ombres) {
     const b = this.lot, old = renderer.getRenderTarget(), jobs = []; b.visible = false; if (!renderer.compileAsync) return;
     jobs.push(compile(b));
+    // une ombre se dessine sans brouillard : avec lui, three.js préparerait un autre shader
+    const fog = scene.fog; scene.fog = null;
     try { this.ombre.side = this.mat.shadowSide ?? T.BackSide; b.material = this.ombre; renderer.setRenderTarget(ombres || null); if (ombres) jobs.push(renderer.compileAsync(b, camera, scene)); }
-    finally { b.material = this.mat; renderer.setRenderTarget(old); }
+    finally { scene.fog = fog; b.material = this.mat; renderer.setRenderTarget(old); }
     await Promise.all(jobs);
   }
   /** Après les poses de l'image : range les gardes visibles. cam : caméra de l'image. */
