@@ -56,7 +56,7 @@
    {"type":"bag","id":"s1_buste","name":"Buste d’atelier","rar":"hard","shop":true,"price":600,"desc":"La robe n’est pas finie. Elle ne le sera jamais.","collection":"Haute Altitude","icon":"🧵"},
    {"type":"bag","id":"s1_tricot","name":"Tricot en cours","rar":"medium","shop":true,"price":450,"desc":"Rang 412. Plus que 2 000.","collection":"Club Maille","icon":"🧶"},
    {"type":"bag","id":"s1_laverie","name":"Laverie de poche","rar":"epic","shop":true,"price":800,"desc":"Programme laine, 30 degrés. Il manque toujours une chaussette.","collection":"Club Maille","icon":"🧦"},
-   {"type":"bag","id":"s1_sacasac","name":"Sac à sac à sac","rar":"medium","quest":"q_s1_sac_sacasac","desc":"Un sac à dos, qui porte un sac à dos, qui porte un sac à dos.","collection":"La bande au complet","icon":"🎒"}
+   {"type":"bag","id":"s1_sacasac","name":"Sac à sac à sac","rar":"medium","quest":"q_s1_sac_sacasac","desc":"Un sac à dos, qui porte un sac à dos, qui porte un sac à dos, qui…","collection":"La bande au complet","icon":"🎒"}
   ]},
   "sacs-b": {"fichier": "public/js/vague3/sacsB.js", "objets": [
    {"type":"bag","id":"s1_gramophone","name":"Gramophone liseron","rar":"epic","shop":true,"price":900,"desc":"Le pavillon a fleuri cette nuit.","collection":"Grand Orchestre","icon":"📯"},
