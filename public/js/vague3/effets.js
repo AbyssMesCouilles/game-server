@@ -11,6 +11,7 @@ const { sin, cos, exp, atan2, min, max, abs, random, PI } = Math, TAU = PI * 2;
 // SALON : aperçu du casier et de la boutique (effets créés sans lumière de carte). La caméra y est tout près et le haut de
 // l'écran est pris par le menu : le même numéro se joue en miniature, ses hauteurs tassées pour rester dans le cadre.
 let RX = 1, RZ = 0, SALON = false;
+const SALON_DE = fx => fx.light === null;
 const vise = (moteur, scene, camera) => { const e = camera.matrixWorld.elements, l = Math.hypot(e[0], e[2]); if (l > .01) { RX = e[0] / l; RZ = e[2] / l; } };
 /** Une pièce : joue(s, t, k, dt) la place à chaque image. t : secondes depuis son entrée, k : avancement de 0 à 1. */
 const piece = (fx, nom, wait, life, joue, { col = 0xffffff, lum = 1.2, fond = N } = {}) => {
@@ -85,6 +86,11 @@ export const DESSINS = {
   fx_etoile(g) { // cœur blanc, corps or, bord or foncé : elle se lit sur un ciel clair comme sur un ciel de nuit
     fin(g); starPath(g, 47, .52); trait(g, "#9c5f1c", 17); trait(g, "#e09a2c", 11); const d = g.createRadialGradient(0, 0, 2, 0, 0, 48); d.addColorStop(0, "#ffffff"); d.addColorStop(.3, "#fffbe2"); d.addColorStop(.62, "#ffe27a"); d.addColorStop(1, "#ffbf38"); g.fillStyle = d; g.fill(); trait(g, "#ffe9a0", 3);
     for (let i = 0; i < 5; i++) { const a = i * TAU / 5 - PI / 2; g.beginPath(); g.moveTo(cos(a) * 14, sin(a) * 14); g.lineTo(cos(a) * 38, sin(a) * 38); trait(g, "rgba(255,255,255,.55)", 2.4); }
+  },
+  fx_halo(g) { // auréole de l'étoile : lueur ambrée opaque au cœur et seize rayons, un long, un court ; l'ambre se lit sur un ciel clair
+    fin(g); const d = g.createRadialGradient(0, 0, 6, 0, 0, 50); d.addColorStop(0, "rgba(255,244,190,.95)"); d.addColorStop(.36, "rgba(255,214,104,.72)"); d.addColorStop(.68, "rgba(255,186,66,.3)"); d.addColorStop(1, "rgba(255,170,50,0)");
+    for (let i = 0; i < 16; i++) { const a = i * TAU / 16 - PI / 2, l = i % 2 ? 44 : 61, e = i % 2 ? .075 : .1, r = g.createRadialGradient(0, 0, 8, 0, 0, l); r.addColorStop(0, "rgba(255,196,64,.95)"); r.addColorStop(.6, "rgba(255,178,48,.75)"); r.addColorStop(1, "rgba(255,160,40,0)"); g.beginPath(); g.moveTo(cos(a - e * 2.4) * 12, sin(a - e * 2.4) * 12); g.lineTo(cos(a) * l, sin(a) * l); g.lineTo(cos(a + e * 2.4) * 12, sin(a + e * 2.4) * 12); g.closePath(); g.fillStyle = r; g.fill(); }
+    round(g, 0, 0, 50, d);
   },
   fx_trait(g) { // queue de comète, étirée en hauteur : tête ronde presque blanche en haut, pointe effilée et transparente en bas
     fin(g); const f = (l, haut, bas) => { g.beginPath(); g.moveTo(-l, haut + 8); g.bezierCurveTo(-l, haut - 3, l, haut - 3, l, haut + 8); g.bezierCurveTo(l * .62, haut + 36, l * .24, 10, 0, bas); g.bezierCurveTo(-l * .24, 10, -l * .62, haut + 36, -l, haut + 8); g.closePath(); }, v = (...c) => degrade(g, 0, -54, 0, 58, ...c);
@@ -199,26 +205,30 @@ export const EFFETS = {
     fx.flash(P, 0xff8c8c, 16, .16);
   },
   s1_etoiledeplus(fx, P, n) {
-    const CIEL = 2.6;
-    // l'étoile d'abord : son lot passe sous les éclats
+    const CIEL = SALON_DE(fx) ? 2.1 : 2.55, HALO = SALON_DE(fx) ? 2.2 : 2.9;
+    // l'auréole d'abord, puis l'étoile : leurs lots passent sous les éclats. Elle s'ouvre avec l'allumage, bat deux fois avec l'étoile et tourne à peine
+    const bat = t => .16 * exp(-(((t - .5) / .09) ** 2)) + .13 * exp(-(((t - .98) / .09) ** 2));
+    piece(fx, "fx_halo", .84, 1.66, (s, t, k) => { const z = HALO * pop(t / .24) * (1 + .9 * bat(t)) * (1 - .35 * part(k, .78, 1)); pose(s, P, 0, CIEL, -.06); taille(s, z, z, .16 * t, min(1, t / .06) * (1 - ease(part(k, .72, 1)))); }, { lum: 1.12 });
     piece(fx, "fx_etoile", .86, 1.64, (s, t, k) => {
-      const o = pop(t / .2), sc = 1 + .16 * exp(-(((t - .5) / .09) ** 2)) + .13 * exp(-(((t - .98) / .09) ** 2)), fin_ = 1 - ease(part(k, .8, 1));
-      pose(s, P, 0, CIEL + .045 * sin(t * 2.6)); const z = .72 * o * sc * mix(.35, 1, fin_); taille(s, z, z, .5 * (1 - ease(t / .34)) + .07 * sin(t * 2.2), min(1, fin_ * 1.6));
-    }, { col: 0xffd58c, lum: 1.22 });
-    // la lueur file droit vers le haut ; sa queue de comète part de son cœur, puis la rattrape avant l'allumage
+      const o = pop(t / .2), fin_ = 1 - ease(part(k, .8, 1));
+      pose(s, P, 0, CIEL + .06 * sin(t * 2.6)); const z = 1.36 * o * (1 + bat(t)) * mix(.3, 1, fin_); taille(s, z, z, .7 * (1 - ease(t / .34)) + .08 * sin(t * 2.2), min(1, fin_ * 1.6));
+    }, { col: 0xffdf9c, lum: 1.55 });
+    // la comète file droit vers le haut, tête de feu et longue queue ; la queue rattrape la tête juste avant l'allumage
     const monte = t => { const q = 1 - part(t, 0, .58); return CIEL * (1 - q * q * q); };
-    piece(fx, "fx_trait", .28, .54, (s, t, k) => { const y1 = monte(t), l = 1.14 * (y1 - monte(max(0, t - .22 * (1 - .75 * ease(part(t, .3, .54)))))) + .12; pose(s, P, 0, y1 - l * .4); taille(s, .24 * (1 - .45 * k), l, 0, min(1, t * 30) * (1 - part(k, .82, 1))); }, { col: 0xffe9bc, lum: 1.45 });
-    piece(fx, "fx_eclat", .24, .66, (s, t, k) => { pose(s, P, 0, monte(max(0, t - .04)), .02); taille(s, .5 * pop(t / .12), .5 * pop(t / .12), t * 9, 1 - part(k, .92, 1)); }, OR);
-    const sem = n(9); for (let i = 0; i < sem; i++) { const w = .03 + (i + .5) / sem * .28, y0 = monte(w), x0 = (i % 2 ? 1 : -1) * rnd(.13, .22), z = rnd(.14, .22); piece(fx, "fx_eclat", .28 + w, .75, (s, t, k) => { pose(s, P, x0 * (1 + k), y0 - .35 * k * k); taille(s, z * pop(t / .08) * (1 - k * .8), z * pop(t / .08) * (1 - k * .8), t * 3); }, OR); }
-    // le coup d'éclat s'ouvre, puis s'affine jusqu'à un fil : il découvre l'étoile. Ensuite deux scintillements, à la pointe d'une branche
-    piece(fx, "fx_eclat", .82, .26, (s, t, k) => { const z = 1.4 * ease(k / .3) * (1 - .3 * part(k, .45, 1)); pose(s, P, 0, CIEL, .03); taille(s, z * (1 - part(k, .34, 1)) ** 1.4, z, .12 * (1 - k)); }, { col: 0xffe2ae, lum: 1.35 });
-    for (const [w, x, y] of [[1.24, .27, .1], [1.72, 0, .29]]) piece(fx, "fx_eclat", w, .34, (s, t, k) => { const z = .34 * sin(PI * k); pose(s, P, x, CIEL + y, .04); taille(s, z, z, k * .7); }, { lum: 1.5 });
+    piece(fx, "fx_trait", .26, .58, (s, t, k) => { const y1 = monte(t), l = 1.2 * (y1 - monte(max(0, t - .34 * (1 - .8 * ease(part(t, .3, .56)))))) + .3; pose(s, P, .02 * sin(t * 40), y1 - l * .4, .01); taille(s, .86 * pop(t / .1) * (1 - .5 * k), l, 0, min(1, t * 30) * (1 - part(k, .86, 1))); }, { col: 0xffe9bc, lum: 1.45 });
+    piece(fx, "fx_eclat", .24, .64, (s, t, k) => { const z = .98 * pop(t / .12) * (1 + .14 * sin(t * 60)); pose(s, P, 0, monte(max(0, t - .04)), .02); taille(s, z, z, t * 9, 1 - part(k, .92, 1)); }, OR);
+    // elle sème des éclats des deux côtés : ils s'écartent, puis retombent en pluie
+    const sem = n(16); for (let i = 0; i < sem; i++) { const w = .02 + (i + rnd(.05, .95)) / sem * .34, y0 = monte(w), c = i % 2 ? 1 : -1, x0 = c * rnd(.1, .2), v = c * rnd(.35, .7), z = rnd(.17, .42), tour = rnd(2, 4); piece(fx, "fx_eclat", .27 + w, .95, (s, t, k) => { pose(s, P, x0 + v * (1 - exp(-t * 3)), y0 + .12 * sin(PI * min(1, t / .3)) - .95 * t * t, .03 * c); const q = z * pop(t / .08) * (1 - ease(part(k, .45, 1))); taille(s, q, q, c * t * tour); }, OR); }
+    // l'allumage : un grand éclat s'ouvre puis s'affine jusqu'à un fil, il découvre l'étoile ; dix étincelles partent en couronne
+    piece(fx, "fx_eclat", .82, .3, (s, t, k) => { const z = 2.6 * ease(k / .28) * (1 - .3 * part(k, .45, 1)); pose(s, P, 0, CIEL, .03); taille(s, z * (1 - part(k, .34, 1)) ** 1.4, z, .12 * (1 - k)); }, { col: 0xffe2ae, lum: 1.35 });
+    const cour = n(10); for (let i = 0; i < cour; i++) { const a = (i + .5) / cour * TAU, z = i % 2 ? .3 : .42; piece(fx, "fx_eclat", .86, .7, (s, t, k) => { const r = mix(.55, 1.75, 1 - (1 - k) ** 3); pose(s, P, cos(a) * r, CIEL + sin(a) * r - .25 * k * k, .02); const q = z * pop(t / .06) * (1 - ease(part(k, .35, 1))); taille(s, q, q, a + t * 5); }, OR); }
+    // deux scintillements, à la pointe d'une branche
+    for (const [w, x, y] of [[1.24, .5, .18], [1.72, -.02, .56]]) piece(fx, "fx_eclat", w, .36, (s, t, k) => { const z = .72 * sin(PI * k); pose(s, P, x, CIEL + y, .04); taille(s, z, z, k * .7); }, { lum: 1.5 });
     // une douzaine de points dorés convergent vers le cœur de la cible
-    const m = n(12); for (let i = 0; i < m; i++) { const a0 = i / m * TAU, r0 = i % 2 ? 1.25 : .95, z = i % 2 ? .2 : .27; piece(fx, "fx_eclat", (i * 5 % 12) * .008, .27, (s, t, k) => { const r = r0 * (1 - k * k), a = a0 + k * 1.5; pose(s, P, cos(a) * r, sin(a) * r, .35); taille(s, z * pop(t / .07) * (1 - k * .35), z * pop(t / .07) * (1 - k * .35), a * 2); }, OR); }
+    const m = n(12); for (let i = 0; i < m; i++) { const a0 = i / m * TAU, r0 = i % 2 ? 1.45 : 1.1, z = i % 2 ? .3 : .42; piece(fx, "fx_eclat", (i * 5 % 12) * .007, .28, (s, t, k) => { const r = r0 * (1 - k * k), a = a0 + k * 1.5; pose(s, P, cos(a) * r, sin(a) * r, .35); taille(s, z * pop(t / .07) * (1 - k * .35), z * pop(t / .07) * (1 - k * .35), a * 2); }, OR); }
     // cinq poussières tournent autour d'elle : derrière, elles rapetissent et l'étoile les cache ; devant, elles passent sous ses branches
-    const p = n(5); for (let i = 0; i < p; i++) { const a0 = i / p * TAU; piece(fx, "fx_eclat", .95 + i * .03, 1.4, (s, t, k) => { const a = a0 + t * 2.5, r = .62 * mix(.65, 1, pop(t / .3)) * (1 - .3 * part(k, .78, 1)), d = sin(a), cache = d > 0 ? part(abs(cos(a) * r), .34, .44) : 1; pose(s, P, cos(a) * r, CIEL - .07 + d * r * (d < 0 ? .8 : .5), -d * r * (d < 0 ? .3 : 1)); const z = .15 * cache * pop(t / .2) * (1 - .25 * d) * (1 + .3 * sin(t * 11 + i * 2)); taille(s, z, z, t * 2, 1 - part(k, .8, 1)); }, OR); }
-    piece(fx, "glow", .86, 1.6, (s, t, k) => { pose(s, P, 0, CIEL, -.05); const z = 1.7 * pop(t / .3) * (1 + .1 * sin(t * 6)); taille(s, z, z, 0, .15 * (1 - ease(part(k, .6, 1)))); }, { fond: A, lum: 1 });
-    eclair(fx, P, CIEL, .84, 0xffdf90, 8, .35);
+    const p = n(5); for (let i = 0; i < p; i++) { const a0 = i / p * TAU; piece(fx, "fx_eclat", .95 + i * .03, 1.4, (s, t, k) => { const a = a0 + t * 2.5, r = 1.08 * mix(.65, 1, pop(t / .3)) * (1 - .3 * part(k, .78, 1)), d = sin(a), cache = d > 0 ? part(abs(cos(a) * r), .62, .78) : 1; pose(s, P, cos(a) * r, CIEL - .12 + d * r * (d < 0 ? .72 : .4), -d * r * (d < 0 ? .3 : 1)); const z = .27 * cache * pop(t / .2) * (1 - .25 * d) * (1 + .3 * sin(t * 11 + i * 2)); taille(s, z, z, t * 2, 1 - part(k, .8, 1)); }, OR); }
+    eclair(fx, P, CIEL, .84, 0xffdf90, 12, .4);
   },
   s1_largage(fx, P, n) {
     for (let i = 0, m = n(5); i < m; i++) { const a = i / m * TAU + .4, v = rnd(.7, 1.05), z = rnd(.75, 1.05); piece(fx, "smoke", 0, rnd(.75, .95), (s, t, k) => { const r = v * (1 - (1 - k) ** 3); pose(s, P, cos(a) * r, sin(a) * r * .5 - .1, .2); taille(s, z * (.45 + .9 * k), z * (.45 + .9 * k), a + k, 1 - ease(k)); }, { col: 0xffd9ae, lum: 1.3 }); }
