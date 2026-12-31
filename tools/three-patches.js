@@ -263,6 +263,8 @@ function patch(src) {
   rep("\t\tfunction projectObject( object, camera, groupOrder, sortObjects ) {", "\t\tfunction drawable( o ) { let d = !! ( o.isMesh || o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD ); for ( const c of o.children ) if ( drawable( c ) ) d = true; return o.hasDraw = d; }\n\t\tfunction projectObject( object, camera, groupOrder, sortObjects ) {");
   rep("\t\t\t\tprojectObject( children[ i ], camera, groupOrder, sortObjects );", "\t\t\t\tconst c = children[ i ]; if ( c.hasDraw === true || ( c.hasDraw === undefined && drawable( c ) ) ) projectObject( c, camera, groupOrder, sortObjects );");
   rep("\t\t\trenderObject( children[ i ], camera, shadowCamera, light, type );", "\t\t\tif ( children[ i ].hasDraw !== false ) renderObject( children[ i ], camera, shadowCamera, light, type );");
+  // 19) Anticrénelage MSAA fondu droit dans la toile par public/js/aa.js (directOut) : ni texture ni profondeur intermédiaires.
+  rep("if ( renderTarget.samples > 0 ) {\n\n\t\t\tif ( useMultisampledRTT( renderTarget ) === false ) {", "if ( renderTarget.samples > 0 && renderTarget.directOut !== true ) {\n\n\t\t\tif ( useMultisampledRTT( renderTarget ) === false ) {");
   return src;
 }
 

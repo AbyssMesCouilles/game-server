@@ -66,8 +66,14 @@ void main() {
   gl_FragColor = vec4((lobe * (b + d + f + h) + e) / (4. * lobe + 1.), 1.);
 }`;
 
+// MSAA : l'image multi-échantillons est résolue droit dans la toile (une seule opération de la carte graphique). Avant, elle
+// était résolue dans une texture, couleur ET profondeur, puis recopiée par un shader : 73 µs par image en 1440p au lieu de 12.
+// Même image au pixel près. La profondeur résolue ne servait à personne.
+let directOk = true; // faux si la toile du pilote refuse la copie (formats différents) : retour au chemin par texture
+const DROP = [0x8CE0, 0x8D00]; // COLOR_ATTACHMENT0, DEPTH_ATTACHMENT : contenu inutile une fois l'image montrée
+
 export const aa = {
-  on: false, key: "", scale: 1, rt: null, quad: null, passes: null,
+  on: false, key: "", scale: 1, rt: null, quad: null, passes: null, toCanvas: false, checked: false,
   /** o : { mode, level, samples } (voir aaOf), scale : part du canevas calculée en 3D, hdr : effets avancés actifs. */
   configure(renderer, o, scale, hdr) {
     const gl = renderer.getContext(), canvas = gl.getContextAttributes()?.antialias ? 4 : 0, max = gl.getParameter(gl.MAX_SAMPLES);
@@ -80,8 +86,10 @@ export const aa = {
     this.dispose(); this.key = key; this.on = on; if (!on) return;
     this.quad = new FullScreenQuad();
     // RGBA8 imposé : sinon la texture serait en sRGB et le tampon multi-échantillons non, et la copie de l'un vers l'autre échouerait (écran noir)
-    this.rt = new THREE.WebGLRenderTarget(4, 4, { internalFormat: "RGBA8", samples: hdr ? 0 : samples, depthBuffer: !hdr, colorSpace: renderer.outputColorSpace, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { internalFormat: "RGBA8", samples: hdr ? 0 : samples, depthBuffer: !hdr, resolveDepthBuffer: false, colorSpace: renderer.outputColorSpace, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
     this.rt.isXRRenderTarget = true;
+    // seulement avec un canevas ordinaire (déjà anticrénelé, il refuserait la copie) ; la taille est vérifiée par target()
+    this.toCanvas = o.mode === "msaa" && !hdr && samples > 0 && !canvas; this.checked = false;
     const src = { value: this.rt.texture };
     if (o.mode === "fxaa") {
       let f = FXAAShader.fragmentShader; const v = FXAA[o.level];
@@ -109,10 +117,36 @@ export const aa = {
     const iw = Math.max(1, Math.round(w * this.scale)), ih = Math.max(1, Math.round(h * this.scale));
     if (iw !== this.iw || ih !== this.ih) { this.iw = iw; this.ih = ih; this.rt.setSize(iw, ih); }
     if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.up?.setSize(w, h); this.smaa?.setSize(w, h); }
+    // décidé avant le dessin : three-patches.js (19) laisse alors les échantillons à direct(), sans les fondre dans la texture
+    this.rt.directOut = this.toCanvas && directOk && iw === w && ih === h;
     return this.rt;
+  },
+  /** Résout l'image multi-échantillons droit dans la toile. Faux si le pilote refuse : finish() la recopie alors comme avant. */
+  direct() {
+    const r = this.renderer, gl = r.getContext(), st = r.state, P = r.properties.get(this.rt), from = P.__webglMultisampledFramebuffer;
+    if (!from) return false; // rien n'a été dessiné (carte graphique perdue)
+    if (!this.checked) for (let i = 0; i < 8 && gl.getError(); i++);
+    r.setRenderTarget(null);
+    st.bindFramebuffer(gl.READ_FRAMEBUFFER, from); st.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    // vérifié une seule fois par réglage : lire l'erreur attend la carte graphique
+    if (!this.checked) {
+      this.checked = true;
+      if (gl.getError()) {
+        // refusée : l'image, encore intacte, passe par la texture dès cette image-ci, et pour toute la session
+        directOk = false; st.bindFramebuffer(gl.DRAW_FRAMEBUFFER, P.__webglFramebuffer);
+        gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        st.bindFramebuffer(gl.READ_FRAMEBUFFER, null); st.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+        return false;
+      }
+    }
+    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, DROP);
+    st.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    return true;
   },
   /** Recopie la scène à l'écran avec la méthode choisie. */
   finish() {
+    if (this.rt.directOut && this.direct()) return;
     const r = this.renderer, P = this.passes, q = this.quad, clear = r.autoClear;
     r.autoClear = false;
     if (this.smaa) this.smaa.render(r, null, this.rt);
