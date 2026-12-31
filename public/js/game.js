@@ -204,6 +204,8 @@ export class PlaygroundGame {
       this.passants = M.npcRoutes?.length && !["heist", "decharge"].includes(this.room.state.mode) ? PASSANTS.filter(s => !la.has(s)).sort((a, b) => !!SKIN_BY_ID[b]?.model - !!SKIN_BY_ID[a]?.model) : [];
       this.habitants?.prepare(this.passants.filter(s => SKIN_BY_ID[s]?.pat).length);
       matieresParFormat(this.scene);
+      // les ombres du réglage choisi, avant de compiler : en mode Performance tout était préparé avec ombres, puis refait sans en pleine partie
+      if (this.world.sun) this.world.sun.castShadow = gfx("shadows") > 0;
       this.scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ["map", "emissiveMap", "bumpMap", "normalMap"]) if (m[k]) this.renderer.initTexture(m[k]); });
       this.fx.updateTrails(0);
       // L'atlas et le programme des chiffres sont dans une scène HUD
