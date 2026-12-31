@@ -165,7 +165,7 @@ export const COUPES = {
     A.wrap(A.torso, [[1.37, .006, NOIR], [1.46, .008], [1.558, .013], [1.558, 0, NOIR], [1.62, 0]], { fold: 0, n: 48, shade: (u, a) => .78 + .22 * (sin(a * 24) > 0) }); A.collar(NOIR, { y: 1.55, rx: .064, rz: .062, r: .017, tilt: .05, flat: 1.5, bumps: 20 });
     arms(A, [[1.4, .026, NOIR], [1.7, .026], [1.93, .008], [1.96, .005]], { fold: .004 });
     // manteau droit : 8 × 8 carrés, chacun bombé comme un coussin, un dôme au cœur
-    const G = tirage(8, 8, 7, true), Q = manteau(A, { top: 1.462, len: LEN, out: .03, U: granny(8), V: granny(8), tint: maille(G, 8), from: .5, l0: .062,
+    const G = tirage(8, 8, 7, true), Q = manteau(A, { top: 1.462, len: LEN, out: .03, U: granny(8), V: granny(8), tint: maille(G, 8), from: .5, l0: .062, pend: 0,
       flare: (v, a) => .075 * ss(.08, 1, v) + .03 * bell(v - .31, .13) + .022 * bell(v - .56, .16) * bell(tour(a), .7) + .0045 * sin(PI * frac(a / TAU * 8)) * sin(PI * frac(v * 8)) }), w = Q.w;
     for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) Q.sew((j + .5) / 8, (i + .5) / 8 * TAU, coeur(), LAINE[G[j * 8 + i][2]], .004);
     // lisière du devant, boutons, ourlet festonné, encolure roulée
@@ -252,14 +252,14 @@ export const COUPES = {
     // le relief se lit aussi dans la teinte : gorge sombre au bord des torsades, brins clairs, point de riz contrasté entre elles
     const creux = (r, k) => ton(r < 0 ? .34 : r ? .4 + .62 * ss(0, .8, r) : k & 1 ? .64 : .88);
     // pantalon large en maille lourde, chaussettes par-dessus, baskets montantes à semelle vermillon
-    legs(A, [[-.1, .006, GRAPH], [.3, .008], [.7, .012], [1, .03], [1.3, .05], [1.62, .066], [1.71, .06], [1.72, .04, shade(GRAPH, .6)], [1.66, .036]], { fold: .008, n: 32, step: .03, hang: true, shade: (u, a) => .74 + .26 * (sin(a * 16) > 0) });
+    legs(A, [[-.1, .002, GRAPH], [.3, .003], [.7, .003], [1.02, .006], [1.24, .036], [1.36, .052], [1.62, .066], [1.71, .06], [1.72, .04, shade(GRAPH, .6)], [1.66, .036]], { fold: .008, n: 32, step: .03, hang: true, shade: (u, a) => .74 + .26 * (sin(a * 16) > 0) });
     legs(A, [[1.6, .02, EC], [1.73, .03], [1.8, .04], [1.94, .036], [2.02, .03]], { fold: .008, n: 32, step: .03, shade: (u, a) => .7 + .3 * (sin(a * 16) > 0) });
-    A.wrap(A.torso, [[.868, .004, GRAPH], [1, .006], [1.06, .006], [1.06, .006, EC], [1.5, .008]], { cap0: true, fold: 0, n: 20, step: .09 });
+    A.wrap(A.torso, [[.868, .002, GRAPH], [1, .003], [1.06, .004], [1.06, .004, EC], [1.5, .008]], { cap0: true, fold: 0, n: 20, step: .09 });
     // pull-robe : cinq torsades devant, trois dans le dos, point de riz entre elles, fentes sur les côtés, lisière noire
     const relief = (v, a) => { for (const k of CAB) { const x = tour(a - k) / HW; if (abs(x) < 1) return corde(x, v * LEN / PER * TAU + k * 2.3) * ss(.02, .14, v); if (abs(x) < 1.3) return -.16 * ss(.02, .14, v); } return 0; };
     const fente = a => Math.max(0, 1 - Math.min(abs(tour(a - PI / 2)), abs(tour(a + PI / 2))) / d(8));
     const U = colonnes(CAB, HW, A0, d(4.6)), V = [...even(80).map(([v]) => [v * .978, 0]), [.978, 1], [1, 1]];
-    const Q = manteau(A, { top: 1.5, len: LEN, out: .03, U, V, lin: shade(EC, .5), from: .55, calf: 0, l0: .05, plastron: .74, pend: .3, a0: A0, bend: (v, a) => v - .36 * fente(a) * ss(.44, 1, v), flare: (v, a) => .004 + .036 * ss(.1, 1, v) + .008 * bell(v - .72, .14) * bell(tour(a), .8) + .013 * relief(v, a),
+    const Q = manteau(A, { top: 1.5, len: LEN, out: .03, U, V, lin: shade(EC, .5), from: .55, calf: 0, l0: .05, plastron: .74, pend: .55, a0: A0, bend: (v, a) => v - .36 * fente(a) * ss(.44, 1, v), flare: (v, a) => .004 + .036 * ss(.1, 1, v) + .02 * bell(v - .62, .1) * ss(1.2, 2.4, abs(tour(a))) + .014 * bell(v - .74, .14) * bell(tour(a), 1) + .013 * relief(v, a),
       tint: (i, j, u, v) => { if (j) return NOIR; return creux(relief(v, A0 + u * TAU), i + Math.round(v * 81.8)); } });
     // col cheminée, cagoule à côtes : seul l'ovale du visage est ouvert
     A.wrap(A.torso, [[1.5, .02, EC], [1.56, .028], [1.61, .032], [1.61, .018, shade(EC, .6)], [1.56, .014]], { fold: 0, n: 48, shade: (u, a) => .62 + .38 * (sin(a * 24) > 0) }); A.collar(EC, { y: 1.5, rx: .088, rz: .082, z: -.05, r: .03, tilt: .16, flat: 1.1 });
