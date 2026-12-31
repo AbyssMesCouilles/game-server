@@ -107,7 +107,64 @@ export const SACS = {
       });
     });
   },
-  s1_boitelettres: provisoire("#a26bff"),
+  s1_boitelettres(k) { // boîte aux lettres en émail : porte ornée, lettre coincée dans la fente, deux ailes de plumes qui battent
+    const ciel = "#7fd0ee", encre = "#1f2a52", or = GOLD, email = { c: fade("y", -0.29, 0.02, "#3f9acb", "#66c1e8", ciel), r: 0.2 };
+    harness(k, encre);
+    k.at(0, -0.115, -0.026, 0, PI, 0, 1, q => {
+      // caisse voûtée : contour droit puis en arc, tendu d'avant en arrière
+      const arche = (l, h, haut, z, n = 18) => { const L = []; for (let i = 0; i <= n; i++) { const a = i / n * PI; L.push([l * cos(a), haut - l + l * sin(a) * 1.02, z]); } const r = 0.012; for (const [x, y] of [[-l, 0.02], [-l, -h * 0.4], [-l, -h + r], [-l + r * 0.35, -h + r * 0.35], [-l + r, -h], [0, -h], [l - r, -h], [l - r * 0.35, -h + r * 0.35], [l, -h + r], [l, -h * 0.4], [l, 0.02]]) L.push([x, y, z]); return L; };
+      q.add(loft([[0.118, 0.01], [0.126, 0.012], [0.13, 0.02], [0.13, 0.08], [0.13, 0.15], [0.128, 0.159], [0.122, 0.164], [0.11, 0.165], [0.06, 0.1652]].map(([l, z]) => arche(l, 0.15 * l / 0.13, 0.17 * l / 0.13, z))), email);
+      // toit : coque débordante, larmier et joncs dorés
+      const toit = (u, v, d = 0) => { const a = mix(-0.09, PI + 0.09, u), R = 0.1375 + d; return [R * cos(a), 0.04 + R * sin(a) * 1.02, mix(0.002, 0.183, v)]; };
+      q.add(sheet((u, v) => toit(u, v), 30, 4, 0.007), { c: fade("y", -0.08, 0.06, "#2f86bd", "#4fb0dc"), r: 0.18 });
+      for (const v of [0.02, 0.99]) q.add(tube(Array.from({ length: 21 }, (_, i) => toit(i / 20, v, 0.0005)), v > 0.5 ? 0.0056 : 0.004, { seg: 40, rad: 7 }), or);
+      q.add(tube(arche(0.114, 0.135, 0.153, 0.1655, 14).filter((_, i) => i < 15 || i % 2), 0.0021, { seg: 64, rad: 5, closed: true }), or);
+      // socle mouluré
+      q.add(mou(0.282, 0.026, 0.178, 0.009, 6), { c: encre, r: 0.28 }, 0, -0.158, 0.088); q.add(tube(contour(0.27, 0.166, 0.016, 0, 3), 0.0042, { seg: 40, rad: 6, closed: true }), or, 0, -0.143, 0.088, PI / 2);
+      q.add(plate(roundRect(0.226, 0.122, 0.014), 0.006, 0.002, { steps: 1, curve: 3 }), email, 0, -0.171, 0.088, PI / 2); q.add(tube(contour(0.206, 0.102, 0.012, 0, 3), 0.0018, { seg: 36, rad: 5, closed: true }), or, 0, -0.1745, 0.088, PI / 2); q.add(plate(starShape(0.026, 0.0115), 0.004, 0.0012, { steps: 1 }), or, 0, -0.1745, 0.088, PI / 2);
+      both(s => { for (const z of [0.022, 0.154]) q.add(lathe([[0, -0.012], [0.0105, -0.011], [0.013, -0.005], [0.0115, 0], [0, 0]], 14), or, s * 0.125, -0.17, z); });
+      // porte encre : cadre doré, gonds, serrure
+      q.at(0, -0.052, 0.1665, 0, 0, 0, 1, d => {
+        d.add(plate(roundRect(0.204, 0.158, 0.02), 0.012, 0.004, { steps: 2, curve: 5 }), { c: (p, o) => o.set("#16204a").lerp(new T.Color("#33447e"), smooth(-0.26, -0.08, p.y)), r: 0.22 });
+        d.add(tube(contour(0.186, 0.14, 0.014, 0.0066), 0.0024, { seg: 56, rad: 5, closed: true }), or);
+        for (const y of [-0.045, 0.045]) { d.add(cyl(0.0062, 0.0062, 0.032, 12), or, -0.105, y, 0.003); both(s => d.add(ball(0.0068, 10, 6), or, -0.105, y + s * 0.017, 0.003)); }
+        d.add(lathe([[0, 0], [0.0165, 0], [0.0165, 0.003], [0.013, 0.0055], [0, 0.0058]], 22), or, 0.079, -0.002, 0.006, PI / 2); d.add(cyl(0.0042, 0.0042, 0.002, 12), INK, 0.079, 0.0015, 0.0122, PI / 2); d.add(box(0.0036, 0.011, 0.002), INK, 0.079, -0.0045, 0.0122);
+        // insigne : enveloppe ailée au cachet de cire
+        d.at(-0.012, 0, 0.0085, 0, 0, 0, 1, e => {
+          e.add(plate(roundRect(0.068, 0.047, 0.005), 0.008, 0.0024, { steps: 1, curve: 3 }), { c: "#ffce63", m: 0.45, r: 0.24 });
+          e.add(tube([[-0.031, 0.0205, 0.0045], [0, -0.003, 0.0052], [0.031, 0.0205, 0.0045]], 0.0017, { seg: 12, rad: 5 }), { c: "#a86a1c", m: 0.4, r: 0.35 }); both(s => e.add(tube([[s * 0.031, -0.0205, 0.0045], [s * 0.011, 0, 0.0045]], 0.0014, { seg: 2, rad: 5 }), { c: "#a86a1c", m: 0.4, r: 0.35 }));
+          e.add(sculpt(ball(1, 15, 6), p => { const a = atan2(p.x, p.y), r = 0.0105 * (1 + 0.08 * sin(a * 5)); p.x *= r; p.y *= r; p.z *= 0.0045; }), gloss("#d6263f", 0.25), 0, -0.002, 0.006); e.add(plate(heartShape(0.0048), 0.0022, 0.0006, { steps: 1, curve: 4 }), "#ff8a9c", 0, -0.0015, 0.0105);
+          both(s => { for (let i = 0; i < 4; i++) e.add(sculpt(ball(1, 12, 6), p => { p.x *= 0.017 - i * 0.0028; p.y *= 0.0046; p.z *= 0.0024; p.y += p.x * p.x * 9 * 0.9; }), or, s * (0.05 - i * 0.0035), 0.014 - i * 0.0088, 0, 0, 0, s * (0.42 - i * 0.16)); });
+        });
+      });
+      // fente et lettre coincée, bord avion rouge et bleu
+      q.add(plate(roundRect(0.17, 0.036, 0.01), 0.009, 0.003, { steps: 1, curve: 4 }), or, 0, 0.058, 0.1665); q.add(plate(roundRect(0.15, 0.018, 0.006), 0.004, 0.001, { steps: 1, curve: 3 }), "#141a33", 0, 0.058, 0.1705);
+      const frisson = berce(0, -0.057, -0.196, 0.05, 0, 0.035, 0, 11, p => smooth(-0.057, 0.03, p.y));
+      q.at(0.012, 0.057, 0.169, 0.42, 0, 0.4, 1, e => {
+        const L = 0.12, H = 0.17, bout = 0.104, papier = { c: (p, o) => o.set("#fff4dc"), r: 0.85, e: "#fff0d0", k: 0.22, w: frisson };
+        e.add(sheet((u, v) => [(u - 0.5) * L, mix(-0.05, bout, v), 0.004 * sin(PI * u) * v], 6, 6, 0.003), papier);
+        const raie = i => ({ c: i % 2 ? "#2f6fd0" : "#e3263a", r: 0.8, flat: true, w: frisson }), bande = (x0, y0, x1, y1, w, i) => { const dx = x1 - x0, dy = y1 - y0, l = hypot(dx, dy), nx = -dy / l * w, ny = dx / l * w, s = 0.55; e.add(sheet((u, v) => [x0 + dx * (u + v * s * 0.6) + nx * v, y0 + dy * (u + v * s * 0.6) + ny * v, 0.0046 * sin(PI * clamp((x0 + dx * u) / L + 0.5)) + 0.0012], 1, 1, 0.0018), raie(i)); };
+        for (let i = 0; i < 8; i++) { const x = -L / 2 + 0.004 + i * 0.0143; bande(x, bout - 0.0095, x + 0.0075, bout - 0.0095, 0.0085, i); }
+        for (let i = 0; i < 8; i++) { const y = bout - 0.018 - i * 0.0143; both(s => { if (s < 0 && i > 5) return; const x = s * (L / 2 - 0.0062); bande(x + 0.0042, y - 0.0075, x + 0.0042, y, 0.0085, i + (s > 0 ? 1 : 0)); }); }
+        e.add(plate(roundRect(0.026, 0.031, 0.002), 0.002, 0.0006, { steps: 1, curve: 2 }), { c: "#ff8fb4", r: 0.7, w: frisson }, 0.034, bout - 0.032, 0.0045); e.add(plate(starShape(0.0085, 0.004), 0.002, 0), { c: "#ffffff", r: 0.7, w: frisson }, 0.034, bout - 0.032, 0.0062);
+        for (let i = 0; i < 2; i++) e.add(box(0.034 - i * 0.012, 0.0032, 0.001), { c: "#7f8bb5", r: 0.8, w: frisson }, -0.022 - i * 0.006, bout - 0.046 - i * 0.013, 0.0054);
+      });
+      // filets de côté
+      both(s => q.add(tube([[s * 0.1312, -0.125, 0.03], [s * 0.1312, 0.02, 0.03], [s * 0.1312, 0.02, 0.145], [s * 0.1312, -0.125, 0.145]].flatMap((p, i, L) => { const b = L[(i + 1) % 4]; return [0.12, 0.5, 0.88].map(t => p.map((v, j) => mix(v, b[j], t))); }), 0.0019, { seg: 40, rad: 5, closed: true }), or));
+      // ailes : trois rangs de plumes sur un bras duveteux, le bout suit avec un léger retard
+      const aile = (p, o) => { const X = max(0, abs(p.x) - 0.133), y = p.y + 0.075, g = Math.sign(p.x), A = 0.314 * smooth(0, 0.03, X); return sway(o, -g * A * y * 0.8, A * X, 0.35 * A * X, -X * 5, 5); };
+      both(s => q.at(s * 0.133, 0.03, 0.088, 0, 0, 0, [s, 1, 1], f => {
+        const bras = t => [2 * t * (1 - t) * 0.03 + t * t * 0.098, 2 * t * (1 - t) * 0.085 + t * t * 0.068];
+        f.add(cyl(0.017, 0.02, 0.012, 16), or, 0.004, 0.012, 0, 0, 0, PI / 2);
+        for (const [n, l0, l1, larg, z, pale, fonce] of [[9, 0.075, 0.118, 0.0175, 0, "#ffffff", "#bfe4f6"], [8, 0.05, 0.072, 0.0155, 0.0075, "#ffffff", "#d5eefb"], [7, 0.03, 0.04, 0.0135, 0.014, "#fffdf6", "#ffe9ef"]]) for (let i = 0; i < n; i++) {
+          const t = (i + 0.35) / (n - 0.3), [bx, by] = bras(t), a = mix(-1.72, 0.3, t ** 1.25), L = mix(l0, l1, sin(PI * mix(0.18, 0.62, t))), ca = cos(a), sa = sin(a);
+          f.add(sheet((u, v) => { const w = larg * Math.sqrt(max(0.02, 1 - (max(0, u - 0.62) / 0.39) ** 2)) * mix(0.55, 1, smooth(0, 0.4, u)), c = (v - 0.5) * 2, r = u * L, plie = -0.1 * L * u * u; return [bx + ca * r - sa * (c * w + plie), by + sa * r + ca * (c * w + plie), z + 0.0011 * i + 0.0045 * (1 - c * c) - 0.012 * u * u]; }, 8, 4, 0.0024),
+            { c: (p, o, nn, l) => { const d = hypot(l.x - bx, l.y - by) / L; return o.set(fonce).lerp(new T.Color(pale), smooth(0.05, 0.75, d)); }, r: 0.8, w: aile });
+        }
+        f.add(tube([0, 0.2, 0.4, 0.6, 0.8, 1].map(t => [...bras(t), 0.016]), t => mix(0.0145, 0.0085, t), { seg: 16, rad: 9 }), { c: "#fffdf8", r: 0.85, w: aile });
+      }));
+    });
+  },
   s1_buste: provisoire("#a26bff"),
   s1_tricot: provisoire("#46b6ff"),
   s1_laverie: provisoire("#ffa040"),
