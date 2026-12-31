@@ -42,10 +42,11 @@ function damier(f, nu, nv, teinte) {
 }
 /** Chaussette : tige, talon, pied ; teinte(i, j) colore chaque case, j de 0 (revers) à 17 (pointe). Tige vers le haut, pied vers +x, haute de 5,5 cm. */
 function chaussette(teinte) {
-  const c = new T.CatmullRomCurve3([[0, 0.036], [0, 0.017], [0.001, -0.001], [0.011, -0.013], [0.028, -0.0165], [0.045, -0.0165]].map(([x, y]) => V(x, y, 0)), false, "centripetal"), p = V(), t = V();
+  const c = new T.CatmullRomCurve3([[0, 0.036], [0, 0.017], [0.001, -0.001], [0.011, -0.013], [0.028, -0.0165], [0.045, -0.0165]].map(([x, y]) => V(x, y, 0)), false, "centripetal"), vu = new Map();
   return damier((u, v) => {
     const w = clamp(v), a = -u * TAU, e = 0.0118 * (w < 0.1 ? 1.13 : 1) * (1 + 0.16 * Math.exp(-(((w - 0.5) / 0.1) ** 2))) * Math.sqrt(max(0.0004, 1 - (max(0, w - 0.8) / 0.2) ** 2));
-    c.getPoint(w, p); c.getTangent(w, t); return [p.x - t.y * e * sin(a), p.y + t.x * e * sin(a), 0.72 * e * cos(a)];
+    if (!vu.has(w)) vu.set(w, [c.getPoint(w), c.getTangent(w)]);
+    const [p, t] = vu.get(w); return [p.x - t.y * e * sin(a), p.y + t.x * e * sin(a), 0.72 * e * cos(a)];
   }, 8, 18, teinte);
 }
 /** Bercement : petite rotation autour de l'axe (ax, ay, az, en radians) qui passe par (bx, by, bz), dans le repère du sac. poids(p) dose l'effet. */
@@ -57,8 +58,8 @@ const berce = (bx, by, bz, ax, ay, az, phase = 0, vite = 3, poids = null) => (p,
 /** Sacs : s1_x(k) { harness(k, NAVY); k.add(forme, aspect, x, y, z, rx, ry, rz); … } Garde la forme « deux espaces, s1_x(k) { ». */
 export const SACS = {
   s1_secours(k) { // parachute de secours : rabats sanglés, suspentes rangées, poignée rouge, extracteur au bout d'un ressort
-    const toile = "#faebd2", ombre = "#d9bd92", blanc = new T.Color(toile), brun = new T.Color(ombre), sable = cloth("#d8c39a"), feu = "#ff6a3d", fil = { c: "#b98d52", r: 0.8 }, rouge = gloss("#e3263a", 0.22);
-    harness(k, "#d8c39a", BRASS);
+    const toile = "#f2dfc0", ombre = "#cbaa78", blanc = new T.Color(toile), brun = new T.Color(ombre), sable = cloth("#cdb283"), feu = "#fb5a2a", fil = { c: "#b98d52", r: 0.8 }, rouge = gloss("#e3263a", 0.22);
+    harness(k, "#cdb283", BRASS);
     k.at(0, -0.105, -0.026, 0, PI, 0, 1, q => {
       // peau du sac : x en travers, t le long du profil (bas, face, puis retour sur le dessus), decolle = distance à la toile
       const pli = (x, y) => { const d = hypot(x, y - 0.034), a = atan2(x, y - 0.034); return y > 0.03 ? 0.0034 * sin(a * 9 + sin(a * 4)) * smooth(0.015, 0.06, d) * smooth(0.17, 0.06, d) : 0; };
@@ -120,7 +121,7 @@ export const SACS = {
     });
   },
   s1_boitelettres(k) { // boîte aux lettres en émail : porte ornée, lettre coincée dans la fente, deux ailes de plumes qui battent
-    const ciel = "#7fd0ee", encre = "#1f2a52", or = GOLD, email = { c: fade("y", -0.29, 0.02, "#3f9acb", "#66c1e8", ciel), r: 0.2 };
+    const ciel = "#7fd0ee", encre = "#1f2a52", or = GOLD, email = { c: fade("y", -0.29, 0.02, "#2f8cc2", "#55b3e0", "#6fc6ec"), r: 0.2 };
     harness(k, encre);
     k.at(0, -0.115, -0.026, 0, PI, 0, 1, q => {
       // caisse voûtée : contour droit puis en arc, tendu d'avant en arrière
@@ -128,7 +129,7 @@ export const SACS = {
       q.add(loft([[0.118, 0.01], [0.126, 0.012], [0.13, 0.02], [0.13, 0.08], [0.13, 0.15], [0.128, 0.159], [0.122, 0.164], [0.11, 0.165], [0.06, 0.1652]].map(([l, z]) => arche(l, 0.15 * l / 0.13, 0.17 * l / 0.13, z))), email);
       // toit : coque débordante, larmier et joncs dorés
       const toit = (u, v, d = 0) => { const a = mix(-0.09, PI + 0.09, u), R = 0.1375 + d; return [R * cos(a), 0.04 + R * sin(a) * 1.02, mix(0.002, 0.183, v)]; };
-      q.add(sheet((u, v) => toit(u, v), 30, 4, 0.007), { c: fade("y", -0.08, 0.06, "#2f86bd", "#4fb0dc"), r: 0.18 });
+      q.add(sheet((u, v) => toit(u, v), 30, 4, 0.007), { c: fade("y", -0.08, 0.06, "#2379b2", "#3fa2d4"), r: 0.18 });
       for (const v of [0.02, 0.99]) q.add(tube(Array.from({ length: 21 }, (_, i) => toit(i / 20, v, 0.0005)), v > 0.5 ? 0.0056 : 0.004, { seg: 40, rad: 7 }), or);
       q.add(tube(arche(0.114, 0.135, 0.153, 0.1655, 14).filter((_, i) => i < 15 || i % 2), 0.0021, { seg: 64, rad: 5, closed: true }), or);
       // socle mouluré
@@ -178,15 +179,15 @@ export const SACS = {
     });
   },
   s1_buste(k) { // buste de couturière : demi-robe de satin épinglée, l'autre moitié garde la toile, la craie et le fil de bâti
-    const satin = "#ff6a3d", clair = new T.Color("#ff9468"), vif = new T.Color(satin), creux = new T.Color("#c43c18"), craie = { c: "#ffffff", r: 0.95, e: "#ffffff", k: 0.12 }, bati = { c: "#d8203c", r: 0.7 }, jaune = { c: "#ffcb2e", r: 0.5 };
-    harness(k, "#dcc08f");
+    const satin = "#fb5a2a", clair = new T.Color("#ff8250"), vif = new T.Color(satin), creux = new T.Color("#c43c18"), craie = { c: "#ffffff", r: 0.95, e: "#ffffff", k: 0.12 }, bati = { c: "#d8203c", r: 0.7 }, jaune = { c: "#ffcb2e", r: 0.5 };
+    harness(k, "#cfae78");
     // silhouette : [hauteur, demi-largeur, demi-épaisseur devant, derrière]
     const P = [[-0.14, 0.076, 0.062, 0.058], [-0.125, 0.086, 0.07, 0.064], [-0.09, 0.09, 0.073, 0.066], [-0.05, 0.081, 0.066, 0.06], [-0.015, 0.064, 0.053, 0.047], [0.008, 0.0575, 0.048, 0.042], [0.035, 0.064, 0.054, 0.044], [0.07, 0.078, 0.066, 0.05], [0.1, 0.085, 0.067, 0.053], [0.128, 0.09, 0.056, 0.05], [0.148, 0.081, 0.046, 0.045], [0.161, 0.058, 0.038, 0.039], [0.172, 0.038, 0.032, 0.033], [0.186, 0.032, 0.029, 0.03], [0.206, 0.0305, 0.028, 0.029]];
     const prof = (y, j) => { let i = 1; while (i < P.length - 1 && y > P[i][0]) i++; const a = P[i - 1], b = P[i], c = P[max(0, i - 2)], d = P[min(P.length - 1, i + 1)], h = b[0] - a[0], t = clamp((y - a[0]) / h), m0 = (b[j] - c[j]) / (b[0] - c[0]) * h, m1 = (d[j] - a[j]) / (d[0] - a[0]) * h, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * a[j] + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * b[j] + (t3 - t2) * m1; };
     /** Point du buste : hauteur, angle (0 devant, positif vers la droite de l'image), distance à la toile. */
     const corps = (y, a, d = 0) => { const c = cos(a), s = sin(a); return [(prof(y, 1) + d) * s, y, (prof(y, c > 0 ? 2 : 3) + d) * c]; };
     k.at(0, -0.1, -0.158, 0, PI, 0, [1.2, 1, 1.12], q => {
-      q.add(loft(Array.from({ length: 34 }, (_, i) => { const y = mix(-0.14, 0.206, i / 33); return Array.from({ length: 36 }, (_, j) => corps(y, j / 36 * TAU)); })), { c: (p, o, n, l) => o.set("#d5b27d").lerp(new T.Color("#f0dcb6"), smooth(-0.17, 0.02, l.y)).multiplyScalar(0.985 + 0.03 * rnd(floor(l.y * 700) + floor(l.x * 700) * 7)), r: 0.92 });
+      q.add(loft(Array.from({ length: 34 }, (_, i) => { const y = mix(-0.14, 0.206, i / 33); return Array.from({ length: 36 }, (_, j) => corps(y, j / 36 * TAU)); })), { c: (p, o, n, l) => o.set("#c9a268").lerp(new T.Color("#ead0a0"), smooth(-0.17, 0.02, l.y)).multiplyScalar(0.985 + 0.03 * rnd(floor(l.y * 700) + floor(l.x * 700) * 7)), r: 0.92 });
       q.add(lathe([[0, -0.012], [0.05, -0.012], [0.079, -0.006], [0.083, 0], [0, 0.002]], 32), { c: CARAMEL, r: 0.4 }, 0, -0.138, 0.002, 0, 0, 0, [1, 1, 0.8]);
       // bouton de cou tourné, disques d'emmanchure
       q.add(lathe([[0, 0.202], [0.035, 0.202], [0.036, 0.206], [0.033, 0.211], [0.013, 0.215], [0.01, 0.222], [0.0165, 0.232], [0.015, 0.243], [0.006, 0.249], [0, 0.25]], 24), GOLD);
@@ -210,7 +211,7 @@ export const SACS = {
       q.add(sheet(robe, 52, 22, 0.0035), { c: teinte, r: 0.36, w: mou2 });
       q.add(tube(Array.from({ length: 26 }, (_, i) => robe(0, i / 25 * 0.965, -0.0012)), 0.0032, { seg: 34, rad: 6 }), { c: "#ff8a5c", r: 0.32, w: mou2 }); q.add(tube(Array.from({ length: 48 }, (_, i) => robe(i / 47, 0, -0.0012)), 0.0028, { seg: 64, rad: 5 }), { c: "#ff8a5c", r: 0.32, w: mou2 });
       // ceinture drapée et chou de satin
-      for (const [y, r, d] of [[0.0135, 0.0062, 0.004], [0.004, 0.0072, 0.006], [-0.006, 0.0062, 0.0045]]) q.add(tube(Array.from({ length: 12 }, (_, i) => { const a = mix(-0.36, PI, i / 11); return corps(y + 0.012 * (i / 11) - 0.004, a, d); }), t => r * (0.75 + 0.35 * sin(PI * t)), { seg: 26, rad: 6 }), { c: "#f2582c", r: 0.3 });
+      for (const [y, r, d] of [[0.0135, 0.0062, 0.004], [0.004, 0.0072, 0.006], [-0.006, 0.0062, 0.0045]]) q.add(tube(Array.from({ length: 12 }, (_, i) => { const a = mix(-0.36, PI, i / 11); return corps(y + 0.012 * (i / 11) - 0.004, a, d); }), t => r * (0.75 + 0.35 * sin(PI * t)), { seg: 20, rad: 6 }), { c: "#f2582c", r: 0.3 });
       { const [x, y, z] = corps(0.004, -0.36, 0.012); q.at(x, y, z, 0, -0.36, 0, 1, b => {
         for (const [R, h, n, c, f] of [[0.034, 0.004, 9, "#f2582c", 0.3], [0.026, 0.012, 7, satin, 1.4], [0.017, 0.018, 6, "#ff8a5c", 2.3]]) b.add(sheet((u, v) => { const a = u * TAU + f, r = R * (0.2 + 0.8 * v) * (1 + 0.075 * sin(a * n) * v); return [r * sin(a), r * cos(a), h + 0.008 * v * v + 0.0045 * sin(a * n + 1) * v]; }, 40, 4, 0.0022), { c: (p, o, n2, l) => o.copy(creux).lerp(new T.Color(c), smooth(R * 0.15, R * 0.85, hypot(l.x, l.y))), r: 0.32 });
         b.add(ball(0.0085, 14, 9), GOLD, 0, 0, 0.022);
@@ -235,7 +236,7 @@ export const SACS = {
     });
   },
   s1_tricot(k) { // panier d'osier plein de pelotes, deux aiguilles qui s'entrechoquent, tricot rayé qui pend sur le devant
-    const FRAISE = "#ff5f8f", TURQ = "#2fb3b8", CITRON = "#ffcf3a", LILAS = "#b79af0", REGLISSE = "#1f1a2a", brun = new T.Color("#8a5424"), blond = new T.Color("#e3ab62"), ECRU = "#f6e6c8";
+    const FRAISE = "#ff4683", TURQ = "#1ea3a9", CITRON = "#ffc425", LILAS = "#a27eec", REGLISSE = "#1f1a2a", brun = new T.Color("#8a5424"), blond = new T.Color("#e3ab62"), ECRU = "#f4dcb2";
     harness(k, "#ecdcbc", REGLISSE);
     k.at(0, -0.12, -0.172, 0, PI, 0, 1, q => {
       q.at(0, 0, 0, 0, 0, 0, [1, 1, 0.86], b => {
@@ -287,20 +288,20 @@ export const SACS = {
     });
   },
   s1_laverie(k) { // mini machine à laver : tambour qui tourne avec six chaussettes dépareillées, mousse, voyant, panier de linge plié
-    const menthe = { c: (p, o) => o.copy(bas).lerp(haut, clamp((p.y + 0.31) / 0.32)), r: 0.18 }, bas = new T.Color("#6fcfa6"), haut = new T.Color("#a9f0d0"), chrome = { c: "#dfe6ee", m: 0.75, r: 0.16 }, blanc = gloss("#fffaf2", 0.25), mousse = { c: "#ffffff", r: 0.35, e: "#dff3ff", k: 0.12 };
+    const menthe = { c: (p, o) => o.copy(bas).lerp(haut, clamp((p.y + 0.31) / 0.32)), r: 0.18 }, bas = new T.Color("#43b488"), haut = new T.Color("#7bdcb2"), chrome = { c: "#dfe6ee", m: 0.75, r: 0.16 }, blanc = gloss("#fffaf2", 0.25), mousse = { c: "#ffffff", r: 0.35, e: "#dff3ff", k: 0.12 };
     const rayee = (a, b, bout) => (i, j) => j < 2 || j > 14 || j > 7 && j < 11 && i > 3 ? bout : j % 4 < 2 ? a : b;
-    harness(k, "#8fdcb9", STEEL);
+    harness(k, "#5fc79c", STEEL);
     k.at(0, -0.155, -0.034, 0, PI, 0, 1, q => {
       // caisse, façade percée, plinthe et pieds
       q.add(mou(0.25, 0.3, 0.12, 0.022, 10), menthe, 0, 0, 0.06);
       const face = roundRect(0.254, 0.304, 0.026), trou = new T.Path(); trou.absarc(0, -0.032, 0.0855, 0, TAU, true); face.holes.push(trou);
       q.add(plate(face, 0.048, 0.006, { curve: 12, steps: 1 }), { ...menthe, flat: true }, 0, 0, 0.142);
       q.add(tube(contour(0.25, 0.3, 0.024, 0.117), 0.0022, { seg: 52, rad: 5, closed: true }), chrome);
-      q.add(mou(0.232, 0.02, 0.142, 0.006, 4), { c: "#3f8f74", r: 0.5 }, 0, -0.155, 0.083); both(s => { for (const z of [0.03, 0.135]) q.add(cyl(0.013, 0.015, 0.014, 14), chrome, s * 0.095, -0.166, z); });
+      q.add(mou(0.232, 0.02, 0.142, 0.006, 4), { c: "#2a7a60", r: 0.5 }, 0, -0.155, 0.083); both(s => { for (const z of [0.03, 0.135]) q.add(cyl(0.013, 0.015, 0.014, 14), chrome, s * 0.095, -0.166, z); });
       // hublot : anneau de chrome, joint sombre, charnière et poignée
       const hy = -0.032, hz = 0.166;
       q.add(lathe([[0.079, -0.004], [0.079, 0.012], [0.083, 0.019], [0.091, 0.021], [0.1, 0.016], [0.105, 0.006], [0.105, -0.004]].reverse(), 44), chrome, 0, hy, hz, PI / 2);
-      q.add(ring(0.0785, 0.0055, 40, 6), { c: "#47586a", r: 0.6 }, 0, hy, hz + 0.004); q.add(ring(0.101, 0.0022, 48, 5), { c: "#59b892", r: 0.4 }, 0, hy, hz + 0.003);
+      q.add(ring(0.0785, 0.0055, 40, 6), { c: "#47586a", r: 0.6 }, 0, hy, hz + 0.004); q.add(ring(0.101, 0.0022, 48, 5), { c: "#36976f", r: 0.4 }, 0, hy, hz + 0.003);
       for (const y of [-0.026, 0.026]) q.add(mou(0.026, 0.016, 0.016, 0.005, 4), chrome, -0.106, hy + y, hz + 0.008); q.add(cyl(0.0052, 0.0052, 0.078, 10), chrome, -0.114, hy, hz + 0.011);
       q.add(tube([[0.096, hy - 0.026, hz + 0.014], [0.106, hy - 0.022, hz + 0.024], [0.109, hy, hz + 0.027], [0.106, hy + 0.022, hz + 0.024], [0.096, hy + 0.026, hz + 0.014]], 0.0064, { seg: 16, rad: 8 }), blanc);
       // fond de cuve, puis tambour mobile : tôle percée, aubes et chaussettes
@@ -310,9 +311,9 @@ export const SACS = {
         d.add(lathe([[0.0795, 0.04], [0.0795, 0.004], [0.075, 0.0005], [0, 0]], 32), tole, 0, 0, 0, PI / 2);
         for (let r = 0; r < 4; r++) for (let i = 0; i < 6 * r + (r ? 0 : 1); i++) d.add(new T.CircleGeometry(0.0042, 7), { c: "#3e5263", r: 0.9 }, 0.0195 * r * cos(i / max(1, 6 * r) * TAU), 0.0195 * r * sin(i / max(1, 6 * r) * TAU), 0.0022);
         for (let i = 0; i < 3; i++) d.at(0, 0, 0, 0, 0, i * TAU / 3 + 0.35, 1, a => a.add(mou(0.02, 0.018, 0.036, 0.007, 4), { c: "#eef4fa", r: 0.3, e: "#b9d4e6", k: 0.15 }, 0, 0.0715, 0.02));
-        [["#ff5f9c", "#ffc2d9", "#ff5f9c"], ["#ffd23f", "#fff3c0", "#ff9a3c"], ["#22b8be", "#c9f5f2", "#0f8d95"], ["#a98bf0", "#e4d9ff", "#7f5fd8"], ["#ee3350", "#ffd9dd", "#ee3350"], ["#fff1d6", "#f2c98f", "#c98f4e"]].forEach(([a, b, c], i) => {
+        [["#f93f86", "#ffa6c8", "#f93f86"], ["#ffc21f", "#ffe58a", "#ff8a24"], ["#12a3aa", "#8fe6e3", "#0b7780"], ["#9270ea", "#cdb9ff", "#6a49c9"], ["#e01f3e", "#ffb3bd", "#e01f3e"], ["#f7dcae", "#e0ac68", "#a86f35"]].forEach(([a, b, c], i) => {
           const g = i / 6 * TAU + 0.2, r = 0.041 + 0.004 * (i % 2), w = (p, o) => sway(o, -0.006 * cos(g), -0.006 * sin(g), 0.0015, i * 2.4, 7);
-          d.at(r * cos(g), r * sin(g), 0.019 + 0.013 * (i % 3), 0.25 * (i % 2 ? 1 : -1), 0.2, g + [2.2, 0.7, 2.7, 1.1, 3.4, 0.3][i], 1.12, s => s.add(chaussette(rayee(a, b, c)), { c: "#ffffff", r: 0.85, e: a, k: 0.16, w }, -0.014, -0.006, 0));
+          d.at(r * cos(g), r * sin(g), 0.019 + 0.013 * (i % 3), 0.25 * (i % 2 ? 1 : -1), 0.2, g + [2.2, 0.7, 2.7, 1.1, 3.4, 0.3][i], 1.12, s => s.add(chaussette(rayee(a, b, c)), { c: "#ffffff", r: 0.85, e: a, k: 0.12, w }, -0.014, -0.006, 0));
         });
       });
       // verre bombé, deux reflets peints dessus
@@ -333,10 +334,10 @@ export const SACS = {
       q.add(plate(heartShape(0.0105), 0.005, 0.0015, { steps: 1, curve: 4 }), gloss("#ff7fae", 0.2), 0.102, -0.132, 0.1675);
       // panier de linge : serviettes pliées, chaussette rayée qui pend à sa pince
       const bac = (l, p, y) => contour(l, p, 0.028, y, 4).map(([x, z, h]) => [x, h, 0.085 + z]);
-      q.add(loft([bac(0.186, 0.112, 0.151), bac(0.206, 0.13, 0.153), bac(0.214, 0.138, 0.175), bac(0.224, 0.146, 0.2), bac(0.216, 0.138, 0.2), bac(0.206, 0.128, 0.172)].map(L => L.reverse()), false), { c: "#c3aef5", r: 0.42 });
-      q.add(tube(bac(0.22, 0.142, 0.2), 0.0055, { seg: 44, rad: 6, closed: true }), { c: "#a98bea", r: 0.38 });
+      q.add(loft([bac(0.186, 0.112, 0.151), bac(0.206, 0.13, 0.153), bac(0.214, 0.138, 0.175), bac(0.224, 0.146, 0.2), bac(0.216, 0.138, 0.2), bac(0.206, 0.128, 0.172)].map(L => L.reverse()), false), { c: "#ae93f0", r: 0.42 });
+      q.add(tube(bac(0.22, 0.142, 0.2), 0.0055, { seg: 44, rad: 6, closed: true }), { c: "#8f6ee0", r: 0.38 });
       for (let i = 0; i < 9; i++) q.add(new T.CircleGeometry(1, 10), { c: "#7a5ec8", r: 0.7, flat: true }, -0.08 + i * 0.02, 0.1765, 0.1565, -0.16, 0, 0, [0.0036, 0.0125, 1]);
-      [[-0.052, 0.2, "#ffe9c9"], [-0.05, 0.221, "#ff9dbd"], [-0.054, 0.24, "#fff7ea"], [0.05, 0.2, "#7fdcdc"], [0.052, 0.221, "#ffdf73"]].forEach(([x, y, c], i) => q.add(mou(0.094, 0.0215, 0.108, 0.0104, 6, p => { p.y += 0.0035 * sin(p.x * 60 + i) * smooth(-0.05, 0.05, p.z); }), { c, r: 0.92 }, x, y - 0.004, 0.083, 0, 0.04 * sin(i * 3)));
+      [[-0.052, 0.2, "#f7d9ac"], [-0.05, 0.221, "#ff82ab"], [-0.054, 0.24, "#fbecd2"], [0.05, 0.2, "#5fcfd0"], [0.052, 0.221, "#ffcf47"]].forEach(([x, y, c], i) => q.add(mou(0.094, 0.0215, 0.108, 0.0104, 6, p => { p.y += 0.0035 * sin(p.x * 60 + i) * smooth(-0.05, 0.05, p.z); }), { c, r: 0.92 }, x, y - 0.004, 0.083, 0, 0.04 * sin(i * 3)));
       const pend = berce(-0.139, 0.042, -0.16, 0.13, 0, 0.09, 0.7, 4, p => smooth(0.045, 0.0, p.y));
       q.at(0.139, 0.17, 0.128, 0, 0.45, -0.06, 1.7, s => s.add(chaussette(rayee("#ff5f8f", "#fff4e0", "#2fb3b8")), { c: "#ffffff", r: 0.85, w: pend }, 0, -0.02, 0));
       both(s => q.add(rbox(0.0052, 0.036, 0.009, 0.002), { c: "#e6b877", r: 0.6 }, 0.128 + s * 0.0052, 0.203, 0.126, 0, 0, -0.1 + s * 0.1)); q.add(ring(0.0055, 0.0016, 10, 5), STEEL, 0.128, 0.201, 0.126);
