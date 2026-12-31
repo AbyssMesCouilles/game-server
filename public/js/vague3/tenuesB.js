@@ -252,9 +252,9 @@ export const COUPES = {
     // le relief se lit aussi dans la teinte : gorge sombre au bord des torsades, brins clairs, point de riz contrasté entre elles
     const creux = (r, k) => ton(r < 0 ? .34 : r ? .4 + .62 * ss(0, .8, r) : k & 1 ? .64 : .88);
     // pantalon large en maille lourde, chaussettes par-dessus, baskets montantes à semelle vermillon
-    legs(A, [[-.1, .002, GRAPH], [.3, .003], [.7, .003], [1.02, .006], [1.24, .036], [1.36, .052], [1.62, .066], [1.71, .06], [1.72, .04, shade(GRAPH, .6)], [1.66, .036]], { fold: .008, n: 32, step: .03, hang: true, shade: (u, a) => .74 + .26 * (sin(a * 16) > 0) });
+    legs(A, [[-.1, .002, EC], [.24, .002], [.24, .002, GRAPH], [.3, .003], [.7, .003], [1.02, .006], [1.24, .036], [1.36, .052], [1.62, .066], [1.71, .06], [1.72, .04, shade(GRAPH, .6)], [1.66, .036]], { fold: .008, n: 32, step: .03, hang: true, shade: (u, a) => .74 + .26 * (sin(a * 16) > 0) });
     legs(A, [[1.6, .02, EC], [1.73, .03], [1.8, .04], [1.94, .036], [2.02, .03]], { fold: .008, n: 32, step: .03, shade: (u, a) => .7 + .3 * (sin(a * 16) > 0) });
-    A.wrap(A.torso, [[.868, .002, GRAPH], [1, .003], [1.06, .004], [1.06, .004, EC], [1.5, .008]], { cap0: true, fold: 0, n: 20, step: .09 });
+    A.wrap(A.torso, [[.868, .002, EC], [1, .003], [1.06, .004], [1.5, .008]], { cap0: true, fold: 0, n: 20, step: .09 });
     // pull-robe : cinq torsades devant, trois dans le dos, point de riz entre elles, fentes sur les côtés, lisière noire
     const relief = (v, a) => { for (const k of CAB) { const x = tour(a - k) / HW; if (abs(x) < 1) return corde(x, v * LEN / PER * TAU + k * 2.3) * ss(.02, .14, v); if (abs(x) < 1.3) return -.16 * ss(.02, .14, v); } return 0; };
     const fente = a => Math.max(0, 1 - Math.min(abs(tour(a - PI / 2)), abs(tour(a + PI / 2))) / d(8));
