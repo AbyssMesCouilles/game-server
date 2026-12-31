@@ -47,13 +47,13 @@ const suit = (o, a) => {
 const tourne = (o, a) => { V1.set(a[0], a[1], a[2]).applyEuler(E1.set(o.pitch, o.sway, o.roll, "YXZ")); return met(a, V1.x, V1.y, V1.z); };
 const suitMain = (o, h) => { suit(o, h.p); tourne(o, h.f); tourne(o, h.n); };
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), COL = new THREE.Color();
-/** Réunit des formes en une seule, chacune avec sa couleur : un seul dessin. */
+/** Réunit des formes en une seule, chacune avec sa couleur (et son « éclat », facultatif) : un seul dessin. */
 function fonte(L) {
   let nv = 0, ni = 0; for (const [g] of L) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
   const p = new Float32Array(nv * 3), n = new Float32Array(nv * 3), k = new Float32Array(nv * 3), x = new Uint32Array(ni); let v = 0, i = 0;
   for (const [g, c] of L) {
     const m = g.attributes.position.count; p.set(g.attributes.position.array, v * 3); n.set(g.attributes.normal.array, v * 3); COL.set(c);
-    for (let j = 0; j < m; j++) { k[(v + j) * 3] = COL.r; k[(v + j) * 3 + 1] = COL.g; k[(v + j) * 3 + 2] = COL.b; }
+    const e = g.attributes.eclat?.array; for (let j = 0; j < m; j++) { const f = e ? e[j] : 1; k[(v + j) * 3] = COL.r * f; k[(v + j) * 3 + 1] = COL.g * f; k[(v + j) * 3 + 2] = COL.b * f; }
     if (g.index) for (let j = 0; j < g.index.count; j++) x[i++] = g.index.getX(j) + v; else for (let j = 0; j < m; j++) x[i++] = j + v; v += m; g.dispose();
   }
   const o = new THREE.BufferGeometry(); o.setAttribute("position", new THREE.BufferAttribute(p, 3)); o.setAttribute("normal", new THREE.BufferAttribute(n, 3)); o.setAttribute("color", new THREE.BufferAttribute(k, 3)); o.setIndex(new THREE.BufferAttribute(x, 1)); return o;
@@ -83,7 +83,7 @@ function volPose(t, V, w, c) {
   const signe = .85 * sin((t - .8) * 5.4) * coucou, toc = .22 * sin(t * 21) * hump(t, 6.82, 6.9, 7.02, 7.1);
   volG(t, L.p); volGf(t, L.f); L.p[0] += .018 * signe; met(L.n, lerp(-.4, -1, max(bas, chic)) * (1 - coucou) + sin(signe - .15), -.4 * rev, cos(signe) * coucou + .2 * bas); L.k = k; L.curl = "loose"; suitMain(o, L); R.f[0] += toc; R.p[0] += toc * .12;
   // jambes serrées, pointes tendues, un peu en retard sur le balancement
-  const lag = volBal(t - .16) * 1.35; for (const s of [-1, 1]) {
+  const lag = volBal(t - .16) * 1.35; for (let s = -1; s < 2; s += 2) {
     const F = s < 0 ? o.feet.R : o.feet.L, y = .125 + h; met(F, s * lerp(.14, .042, air) + s * .1 * bas, y, s * .03);
     if (air > 0) { met(F, F[0], .1, s * .035 - .05); suitAir(o, F, lag, air, y, s); }
     if (s > 0) { vers(F, -.07, .17, -.2, rev); vers(F, .25, .135, .2, chic); } else vers(F, -.09, .125, -.05, chic);
@@ -194,7 +194,6 @@ function nimPose(t, V, w) {
   const e = .06 * buzz, a = o.arms; if (raide > 0) { a.R[0].lerp(V(-.72 + e, -.8, -.1), raide); a.R[1].lerp(V(-.6 - e, -.85, .05), raide); a.L[0].lerp(V(.72 + e, -.8, -.1), raide); a.L[1].lerp(V(.6 - e, -.85, .05), raide); }
   o.fingers.R = "flat"; o.fingers.L = pouce > .3 ? "fist" : "flat"; o.fingersK = raide * (pouce > 0 && pouce < .3 ? .5 : 1);
   RAIDE.R[0] = V(-.1, -1, .02); RAIDE.R[1] = V(-.07, -1, 0); RAIDE.L[0] = V(.1, -1, .02); RAIDE.L[1] = V(.07, -1, 0); o.legs = raide > 0 ? RAIDE : undefined;
-  if (raide > 0 && raide < 1) for (const s in RAIDE) { RAIDE[s][0].y += .001; }
   // pieds : un pas à la fois ; deux coups de talon pour insister
   const tap = hump(t, 2.18, 2.28, 2.28, 2.33) + hump(t, 2.48, 2.57, 2.57, 2.62), yr = nimYr(t), yl = nimYl(t);
   const mr = hump(t, .3, .41, .41, .52) + hump(t, 3.98, 4.09, 4.09, 4.2), ml = hump(t, .1, .22, .22, .34) + hump(t, 3.8, 3.91, 3.91, 4.02), up = max(0, o.bob) * raide;
@@ -217,7 +216,7 @@ function grognon(p) {
   const blanc = inst(g, new THREE.SphereGeometry(1, 14, 10), std(0xffffff, { roughness: .25, emissive: 0xffffff, emissiveIntensity: .25 }), 2), encre = inst(g, new THREE.SphereGeometry(1, 12, 8), std(0x1d1433, { roughness: .3 }), 5), queue = add(g, eclair(.14), std(0xffd23c, { emissive: 0xffa51e, emissiveIntensity: .55, roughness: .35 }));
   return { g, queue, /** colère 0 à 1, bouche 0 à 1, œil ouvert 0 à 1, regard x y, oreilles dressées 0 à 1, frétillement */
     vit(t, col, open, oeil, lx, ly, or, fr) {
-      for (const s of [-1, 1]) {
+      for (let s = -1; s < 2; s += 2) {
         const e = max(.12, oeil), y = .035; const clos = 1 - min(1, oeil * 5); put(blanc, s < 0 ? 0 : 1, s * .072, y, .165, .044 * (1 - clos), 0, s * .3, 0, .05 * e, .026);
         put(encre, s < 0 ? 0 : 1, s * .07 + .014 * lx, y + .012 * ly * e - .012 * clos, .188 - .008 * clos, lerp(.02, .038, clos), 0, 0, 0, lerp(.026 * e, .0065, clos), .012);
         put(encre, s < 0 ? 2 : 3, s * .074, y + .062 - .022 * col, .176, .042, 0, s * .25, s * (.5 * col - .12), .0105, .014);
@@ -353,16 +352,94 @@ function astMusique(K) { // célesta de minuit : cinq notes qui montent, la sixi
   K.souffle(7.84, .22, 2400, 700, 1); K.pluck(8.26, 81, .12, .6, "triangle"); K.pluck(8.42, 86, .3, .8, "sine"); [83, 78, 81, 76, 74, 86].forEach((m, i) => K.pluck(8.72 + i * .1, m, .25, .7 - .07 * i, "sine")); K.chord(8.5, [50, 57, 62, 66], .6, .5, 1000);
 }
 
-// ===== GABARIT (posé par le socle) ===================================================================================
-// Forme d'attente : les deux bras levés qui se balancent, aucun accessoire, seize coups de grosse caisse.
-// Remplace chaque ligne marquée par ton objet (la forme exacte est rappelée au-dessus de chaque table), puis SUPPRIME ce bloc :
-// le test de ton lot reste rouge tant que le mot « provisoire » est écrit quelque part dans ce fichier.
-const provisoire = {
-  pose: (t, V, w) => { const k = Math.sin(t * 6) * w; return { arms: { R: [V(-.22 - .4 * w, -.95 + 1.2 * w, .15), V(-.05 + .3 * k, -.85 + 1.8 * w, .5 - .25 * w)], L: [V(.22 + .4 * w, -.95 + 1.2 * w, .15), V(.05 + .3 * k, -.85 + 1.8 * w, .5 - .25 * w)] }, head: [.06 * w, .12 * k], sway: .05 * k }; },
-  decor: () => ({ update() {}, dispose() {} }),
-  musique: K => { for (let i = 0; i < 16; i++) K.kick(i * .4, 1); },
-};
-// ===== fin du gabarit ================================================================================================
+// ============================== 4. Sculpteur de ballons ==============================
+const T_TOR = [2.5, 3.05, 3.6, 4.15, 4.75], T_CHIEN = 5.42, T_ENVOL = 7.1, T_PFUIT = 8.34, LONG = 1.06;
+const sculG = piste([0, .02], [.16, .1], [.36, .1], [.64, .42], [.86, .39], [1.12, .74], [1.32, .71], [1.62, 1], [9.4, 1]);
+const sculYaw = piste([0, 0], [.24, 1.05], [1.64, 1.05], [2.02, 0], [9.4, 0]);
+//                     t    fléchi  buste   tête  regard  cap
+const sculC = piste([0, 0, 0, 0, 0, 0], [.2, .02, -.05, .05, 0, 0], [.33, -.02, -.24, .16, 0, 0], [.46, .05, .16, -.02, 0, 0], [.64, .06, .2, -.04, 0, 0], [.86, -.02, -.24, .16, 0, 0], [.98, .05, .16, -.02, 0, 0], [1.12, .06, .2, -.04, 0, 0], [1.33, -.03, -.3, .2, 0, 0], [1.47, .07, .2, -.02, 0, 0], [1.62, .09, .28, -.06, 0, 0], [1.9, .01, .1, -.24, 0, 0], [2.06, .04, .14, -.28, 0, 0], [2.2, 0, .08, -.2, 0, 0],
+  [2.44, 0, .1, -.24, .06, 0], [4.7, .01, .12, -.26, -.04, 0], [4.86, .05, .14, -.24, 0, 0], [5.2, .02, 0, 0, -.2, -.1], [5.44, -.02, -.1, .08, -.32, -.18], [6.8, -.01, -.08, .06, -.34, -.18], [7.02, .02, .02, -.02, -.36, -.18], [7.16, -.02, -.18, .24, -.3, -.14], [7.7, -.01, -.14, .42, -.16, -.1], [8.3, -.01, -.12, .5, .02, 0], [8.44, .03, 0, .1, .14, .06], [8.6, -.05, -.06, .1, .2, .08], [8.86, -.04, -.06, .1, .2, .08], [9.1, .01, 0, 0, 0, 0], [9.4, 0, 0, 0, 0, 0]);
+const sculD = piste([0, -.26, .95, .12], [.2, -.07, 1.5, .24], [1.64, -.07, 1.5, .24], [1.84, -.12, 1.22, .36], [2.02, -.14, 1.2, .4], [2.12, -.18, 1.24, .4], [2.4, -.115, 1.15, .42], [4.84, -.115, 1.15, .42], [5.1, -.26, 1.12, .4], [5.4, -.52, 1.3, .24], [6.94, -.52, 1.29, .24], [7.05, -.52, 1.24, .24], [7.16, -.53, 1.35, .22], [7.4, -.53, 1.3, .24], [8.2, -.52, 1.26, .24], [8.4, -.3, 1.08, .3], [8.6, -.5, 1.2, .26], [8.86, -.5, 1.19, .26], [9.1, -.34, 1, .2], [9.4, -.26, .95, .12]);
+const sculE = piste([0, .26, .95, .12], [.2, .06, 1.44, .32], [1.64, .06, 1.44, .32], [1.84, .04, 1.18, .36], [2.02, .01, 1.2, .4], [2.12, .12, 1.24, .38], [2.4, .125, 1.15, .42], [4.84, .125, 1.15, .42], [5.1, .24, 1.1, .4], [5.4, .5, 1.42, .28], [6.6, .5, 1.4, .28], [6.94, .4, 1.3, .3], [7.18, .42, 1.5, .28], [7.7, .3, 1.2, .3], [8.2, .28, 1.12, .28], [8.4, .3, 1.08, .3], [8.6, .5, 1.2, .26], [8.86, .5, 1.19, .26], [9.1, .34, 1, .2], [9.4, .26, .95, .12]);
+const SCULP = pantin(), presente = t => hump(t, 4.95, 5.2, 8.25, 8.4), hausse = t => hump(t, 8.36, 8.56, 8.88, 9.15), vrille = t => { let v = 0; for (let i = 0; i < 5; i++) v += hump(t, T_TOR[i] - .2, T_TOR[i] - .02, T_TOR[i] + .03, T_TOR[i] + .24); return v; };
+function sculPose(t, V, w) {
+  const o = SCULP, { R, L } = o.hands, y = sculYaw(t), v = vrille(t), gonfle = hump(t, .06, .22, 1.62, 1.78), noeud = hump(t, 1.8, 1.92, 2.02, 2.12), pr = presente(t), ha = hausse(t), k = w * seg(t, .04, .2);
+  sculC(t, S6); bras(o, V); o.drop = (S6[0] - .035) * w; o.spine[0] = S6[1] * w; o.spine[1] = 0; o.head[0] = S6[2] * w; o.head[1] = S6[3] * w; o.sway = S6[4] * w + y * w; o.yaw = y * w * .8; o.roll = .06 * ha * w + .03 * v * (floor((t - 2.3) / .55) % 2 ? 1 : -1); o.bob = .015 * v;
+  sculD(t, R.p); sculE(t, L.p);
+  // souffle : les mains au bec ; nœud : elles tournent l'une autour de l'autre ; torsions : elles vrillent en sens inverse
+  const a = t * 24, tw = .95 * v; R.p[0] += .03 * cos(a) * noeud - .02 * v; R.p[1] += .03 * sin(a) * noeud; L.p[0] -= .03 * cos(a) * noeud - .02 * v; L.p[1] -= .03 * sin(a) * noeud;
+  met(R.f, .25, -sin(tw), cos(tw)); met(R.n, .1, cos(tw), sin(tw)); met(L.f, -.25, sin(tw), cos(tw)); met(L.n, -.1, cos(tw), -sin(tw));
+  if (gonfle > 0) { vers(R.f, .55, .7, .1, gonfle); vers(R.n, .3, .1, -1, gonfle); vers(L.f, -.5, .3, .8, gonfle); vers(L.n, -.6, .7, 0, gonfle); }
+  if (pr > 0) { vers(R.f, -.75, .1, .65, pr); vers(R.n, 0, 1, -.05, pr); const m = hump(t, 5.05, 5.35, 6.6, 6.95), e = hump(t, 7.05, 7.18, 7.5, 7.8); vers(L.f, .75, .5, .4, m); vers(L.n, -.3, .75, .6, m); vers(L.f, .2, 1, .15, e); vers(L.n, -.2, -.1, 1, e); }
+  if (ha > 0) { for (let s = -1; s < 2; s += 2) { const H = s < 0 ? R : L; vers(H.f, s * .8, .1, .6, ha); vers(H.n, 0, 1, .15, ha); } }
+  R.k = L.k = k; R.curl = pr > .4 || ha > .3 ? "flat" : "hold"; L.curl = t > 5.05 ? (t > 7.6 && ha < .3 ? "loose" : "flat") : "hold"; suitMain(o, R); suitMain(o, L);
+  const mr = hump(t, .02, .12, .12, .24) + hump(t, 1.7, 1.8, 1.8, 1.92), ml = hump(t, 1.84, 1.95, 1.95, 2.06), sursaut = hump(t, T_ENVOL, 7.16, 7.18, 7.3);
+  pas(o.feet.R, -.16, -.02, sculYaw(t + .02) * .8, .05 * mr + .03 * sursaut); pas(o.feet.L, .16, .04, sculYaw(t - .06) * .8, .05 * ml + .03 * sursaut); o.bob += .03 * sursaut; o.toe.R = o.toe.L = .35 * sursaut; o.feetW = w; o.flat = .4; return o;
+}
+
+/** Boudin de ballon : rond, pincé aux deux bouts. */
+function boudin(a, b, r, col = 0xffffff, bouts = .3) {
+  const L = hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), e = min(r * 1.1, L * .48), pts = [[.0008, 0]]; for (let i = 0; i <= 5; i++) { const k = i / 5; pts.push([r * lerp(bouts, 1, sin(k * PI / 2)), e * (1 - cos(k * PI / 2)) + .001]); } for (let i = 5; i >= 0; i--) { const k = i / 5; pts.push([r * lerp(bouts, 1, sin(k * PI / 2)), L - e * (1 - cos(k * PI / 2)) - .001]); } pts.push([.0008, L]);
+  const g = lathe(pts, 18); D.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(); g.applyQuaternion(Q2.setFromUnitVectors(UP, D)); g.translate(a[0], a[1], a[2]);
+  // reflet peint sur le dessus et pincements plus sombres : le latex brille même à l'ombre
+  const n = g.attributes.normal, lu = new Float32Array(n.count), N = pts.length; for (let i = 0; i < n.count; i++) { const d = max(0, n.getX(i) * -.25 + n.getY(i) * .72 + n.getZ(i) * .64), q = pts[i % N][0] / r; lu[i] = (.62 + .38 * ease(q * 1.1)) * (1 + 1.5 * d ** 9 * ease((q - .6) / .3)); } g.setAttribute("eclat", new THREE.BufferAttribute(lu, 1)); return [g, col];
+}
+const perle = (x, y, z, r, col) => [new THREE.SphereGeometry(r, 10, 8).translate(x, y, z), col];
+/** Tête : museau, oreilles, truffe et deux yeux au feutre ; H = nuque. */
+function tete(x, y, oreilles, incl = 0) {
+  const L = [boudin([x, y, 0], [x - .13, y - .02 - incl, 0], .045), perle(x - .137, y - .008 - incl, 0, .0155, 0x33182c)];
+  if (oreilles) for (const s of [-1, 1]) L.push(boudin([x, y, 0], [x + .035, y + .125, s * .058], .036), perle(x - .058, y + .031 - incl * .45, s * .021, .0098, 0x2a1426)); return L;
+}
+function sculDecor(c) {
+  const me = { id: "s1_sculpteur", c }; together.add(me); const g = new THREE.Group(); c.root.add(g); const teinte = [0xff5fa2, 0x2fd0cc, 0xffd23f, 0xa98bff, 0x5fdc9b][(together.size + tirage++) % 5];
+  const gomme = new THREE.MeshPhysicalMaterial({ color: teinte, vertexColors: true, roughness: .16, clearcoat: 1, clearcoatRoughness: .05, emissive: teinte, emissiveIntensity: .06 }), forme = L => { const m = add(g, fonte(L), gomme); m.visible = false; return m; }, bout = (x, y = 0) => boudin([x - .004, y, 0], [x + .045, y - .004, 0], .009, 0xffffff, .7);
+  // en travail : l'origine est au creux des mains, la tête du côté droit ; fini : les pattes au sol
+  const long = add(g, fonte([boudin([0, 0, 0], [LONG, 0, 0], .05, 0xffffff, .22), boudin([LONG - .006, 0, 0], [LONG + .05, 0, 0], .009, 0xffffff, .7), perle(-.006, 0, 0, .011, 0xffffff)]), gomme);
+  const formes = [forme([boudin([0, 0, 0], [.92, 0, 0], .05), bout(.92), ...tete(0, 0, false)]), forme([boudin([0, 0, 0], [.76, 0, 0], .05), bout(.76), ...tete(0, 0, true)]), forme([boudin([0, 0, 0], [.64, 0, 0], .05), bout(.64), boudin([0, 0, 0], [-.06, .1, 0], .043), ...tete(-.06, .1, true)]),
+    forme([boudin([0, 0, 0], [.42, 0, 0], .05), bout(.42), boudin([0, 0, 0], [-.055, .12, 0], .043), ...tete(-.055, .12, true), ...[-1, 1].map(s => boudin([0, 0, 0], [-.012, -.18, s * .045], .043))]),
+    forme([boudin([-.1, .2, 0], [.1, .2, 0], .052), boudin([-.1, .2, 0], [-.145, .32, 0], .042), ...tete(-.145, .32, true), ...[-1, 1].flatMap(s => [boudin([-.1, .2, 0], [-.112, .004, s * .056], .045), boudin([.1, .2, 0], [.115, .004, s * .056], .045)])])];
+  const chien = formes[4], queue = add(chien, fonte([boudin([0, 0, 0], [.045, .13, 0], .03), perle(.047, .145, 0, .017, 0xffffff)]), gomme, .1, .2, 0);
+  const eclats = burst(g, "etoile", 10, .1), prouts = inst(g, new THREE.PlaneGeometry(1, 1), card("nuage"), 14), p = new THREE.Vector3(), q = new THREE.Vector3(), X = new THREE.Vector3(), W = new THREE.Vector3(), bec = new THREE.Vector3(), tir = new THREE.Vector3(), tete3 = headFit(c), haut = c.isLobbyModel ? .5 : 1.05, k3 = 1 / (c.bones?.Head?.getWorldScale(W).x || 1), O3 = new THREE.Vector3(-.53, 1.36, .24);
+  /** Fuite du chien : un zigzag vers le haut, fonction du temps. */
+  const fuite = (z, o) => { const e = min(1, z / .3); return o.set(O3.x - .1 - .25 * sin(z * 9.4) * e + .26 * z, O3.y + .16 * sin(min(1, z / .22) * PI) + haut * (.35 * z + .45 * z * z), O3.z + .1 + .2 * sin(z * 6.3) * e); };
+  return { update() {}, rig(t) {
+    if (!palm(c, "Right", p) || !palm(c, "Left", q) || !c.bones?.Head) return; const G = sculG(t), v = vrille(t), n = t < T_TOR[0] ? -1 : t < T_TOR[1] ? 0 : t < T_TOR[2] ? 1 : t < T_TOR[3] ? 2 : t < T_TOR[4] ? 3 : 4;
+    // le ballon part de la bouche, puis il est couché entre les mains, le bec vers la gauche
+    bec.set(0, (tete3.y - .045) * k3, (tete3.f + .012) * k3); c.bones.Head.localToWorld(bec); c.root.worldToLocal(bec); const y = sculYaw(t), pose = seg(t, 1.62, 1.9), gl = seg(t, 2.14, 2.42); tir.set(sin(y) * .94 - .1, .2, cos(y) * .94).normalize();
+    X.subVectors(q, p); X.y *= .6; X.z *= .6; X.normalize().lerp(D.set(1, 0, 0), 1 - gl).normalize(); W.addVectors(p, q).multiplyScalar(.5); W.y += .044;
+    if (n < 0) {
+      const tr = 1 + .02 * sin(t * 60) * hump(t, .36, .42, 1.55, 1.7), souple = lerp(.32, 1, G); A.copy(W).addScaledVector(X, lerp(-.02, -.12, gl)); long.position.copy(bec).lerp(A, pose); B.copy(tir).lerp(X, pose).normalize(); long.quaternion.setFromUnitVectors(D.set(1, 0, 0), B); long.scale.set(max(.05, G) * tr, souple * tr, souple * tr); long.visible = t > .05;
+      // les deux mains tiennent vraiment le bec et le corps du ballon
+      const h = hump(t, .08, .24, 2.1, 2.3), an = t * 24, nd = hump(t, 1.82, 1.94, 2.02, 2.12), ca = .032 * cos(an) * nd, sa = .032 * sin(an) * nd, bas = lerp(.018, .034, pose); if (h > 0 && c.handTo) { c.root.getWorldQuaternion(Q1); c.root.localToWorld(PM.copy(long.position).addScaledVector(B, .03 + ca).addScaledVector(UP, sa - bas)); c.handTo("Right", PM, FM.set(.45, lerp(.78, .1, pose), lerp(.1, .9, pose)).applyQuaternion(Q1), NM.set(.4 * (1 - pose), lerp(.1, 1, pose), -.9 * (1 - pose)).applyQuaternion(Q1), null, h); c.root.localToWorld(PM.copy(long.position).addScaledVector(B, lerp(.06 + .16 * G, .1, nd) - ca).addScaledVector(UP, -.044 * souple - sa)); c.handTo("Left", PM, FM.set(-.75, .1, .65).applyQuaternion(Q1), NM.set(0, 1, 0).applyQuaternion(Q1), null, h); }
+    } else long.visible = false;
+    // cinq torsions : un tour sur lui-même, la forme change au milieu du flou, puis ça rebondit
+    for (let i = 0; i < 5; i++) formes[i].visible = i === n && t < T_PFUIT;
+    if (n >= 0) {
+      const m = formes[n], z = t - T_TOR[n], choc = exp(-z * 9) * cos(z * 30), suiv = n < 4 ? T_TOR[n + 1] - t : 9, tour = -PI * (1 - ease(z / .16)) + PI * ease(1 - suiv / .14) * (suiv < .14 ? 1 : 0);
+      m.position.copy(W); m.quaternion.setFromUnitVectors(D.set(1, 0, 0), X); m.rotateX(n === 4 ? -PI * (1 - ease(z / .16)) : tour); let s = 1 + .16 * choc, sy = 1 - .16 * choc;
+      if (n === 4) {
+        const w2 = seg(t, 4.95, 5.3), z2 = t - T_ENVOL, fre = hump(t, 5.55, 5.65, 6, 6.1) + hump(t, 6.3, 6.4, 6.75, 6.85), sq = hump(t, 6.9, 7.04, 7.06, 7.12), s0 = lerp(1, 1.22, w2) * (1 + .1 * hump(t, 5.3, 5.42, 5.44, 5.7));
+        m.position.y -= .19 * (1 - w2); A.copy(p); A.y += .004; m.position.lerp(A, w2); m.quaternion.slerp(Q2.setFromAxisAngle(UP, -.45 + .3 * sin((t - 5.4) * 2.2) * w2), w2); s *= s0 * (1 + .14 * sq); sy *= s0 * (1 - .3 * sq); queue.rotation.set(.75 * sin(t * 34) * fre, 0, -.25 * fre);
+        m.position.y += .03 * abs(sin((t - 5.55) * 14)) * fre;
+        if (z2 > 0) { fuite(z2, A); fuite(z2 + .05, B); m.position.lerp(A, ease(z2 / .1)); const d = 1 - .86 * ease(z2 / 1.24), tr = 1 + .12 * sin(t * 70); s = sy = 1.22 * d * tr; m.rotation.set(sin(z2 * 23) * .9, z2 * 11, sin(z2 * 17) * .8 - .5); queue.rotation.set(0, 0, 0); }
+      }
+      m.scale.set(max(.001, s), max(.001, sy), max(.001, s));
+    }
+    prouts.visible = t > T_ENVOL && t < T_PFUIT + .7; if (prouts.visible) { for (let i = 0; i < 14; i++) { const ne = (i + .5) * .088, u = (t - T_ENVOL - ne) / .62, on = u > 0 && u < 1; if (on) fuite(ne, A); put(prouts, i, A.x, A.y - .05 - .12 * u, A.z, on ? (.12 + .16 * u) * (1.1 - ne * .45) * min(1, u * 9) * (1 - ease((u - .45) / .55)) : 0, 0, 0, i * 1.3 + u); } done(prouts); }
+    if (t < 4.7) { const i = max(0, n); eclats(n < 0 ? t - 2.06 : t - T_TOR[i], W.x, W.y + .07, W.z + .06, .7, .42); } else if (t < 7) eclats(t - T_CHIEN, p.x, p.y + .3, p.z, .8, .5); else { fuite(T_PFUIT - T_ENVOL, A); eclats(t - T_PFUIT, A.x, A.y, A.z, .3, .28); }
+  }, dispose() { together.delete(me); free(g); } };
+}
+let tirage = 0;
+function sculMusique(K) { // trois souffles, cinq couinements sur une petite marche de foire, un « ouaf » en caoutchouc
+  for (const [a, b, m] of [[.36, .3, 50], [.88, .26, 54], [1.35, .3, 58]]) { K.souffle(a - .2, .16, 900, 2400, .4); K.souffle(a, b, 700, 1700, 1); K.glide(a, m, m + 9, b, .55, "triangle"); }
+  K.glide(1.84, 74, 82, .09, .5); K.glide(1.94, 79, 88, .09, .55); K.clap(2.07, .9); K.pluck(2.07, 84, .08, .9);
+  const b = .275, basse = [48, 55, 52, 55, 53, 60, 50, 55, 48, 55]; for (let i = 0; i < 10; i++) { const t = 2.23 + i * b; K.pluck(t, basse[i], .1, .9, "triangle"); K.bass(t, basse[i] - 12, .13, "triangle", 420, .7); K.hat(t + b / 2, false, .8); if (i % 2) K.keys(t, [64, 67, 72], .1, .8); }
+  T_TOR.forEach((t, i) => { const m = 84 + [0, 2, 4, 7, 9][i]; K.glide(t - .13, m - 5, m + 3, .1, .7, "triangle"); K.glide(t, m + 7, m - 2, .13, .85, "triangle"); K.pluck(t + .02, m - 12, .06, .8); K.snare(t, .3); });
+  for (let i = 0; i < 9; i++) K.snare(4.9 + i * .056, .1 + .035 * i); K.kick(T_CHIEN, .9); K.chord(T_CHIEN, [60, 64, 67, 72, 76], .4, 1.4, 3200); K.pluck(T_CHIEN, 96, .5, 1, "sine"); K.pluck(T_CHIEN + .1, 100, .5, .8, "sine"); K.hat(T_CHIEN, true, .8);
+  for (const t of [5.66, 5.84, 6.4, 6.58]) { K.glide(t, 78, 88, .05, .8, "triangle"); K.glide(t + .05, 88, 72, .07, .8, "triangle"); } [[5.98, 79], [6.12, 76], [6.26, 79], [6.72, 84]].forEach(([t, m]) => { K.lead(t, m, .1, .6); K.pluck(t, m - 12, .1, .6, "triangle"); }); K.bass(5.98, 36, .2, "triangle", 420, .7); K.bass(6.72, 43, .2, "triangle", 420, .7);
+  K.glide(7.02, 55, 79, .12, .8); for (let i = 0; i < 12; i++) { const t = 7.14 + i * .1, m = 62 + i * 2.6; K.glide(t, m, m + 5, .09, 1 - .04 * i, "sawtooth"); K.glide(t + .045, m + 6, m + 1, .05, .5, "triangle"); } K.souffle(7.12, 1.2, 900, 5200, .8); K.pluck(T_PFUIT, 98, .05, 1, "square"); K.clap(T_PFUIT, .5);
+  K.lead(8.5, 67, .13, .7); K.lead(8.68, 66, .13, .6); K.keys(8.5, [55, 59], .14, .8); K.keys(8.68, [54, 58], .14, .8); K.pluck(8.94, 72, .2, 1, "triangle"); K.keys(8.94, [60, 64, 67], .2, 1); K.kick(8.94, .6);
+}
 
 /** Liste : { id: "s1_x", label: "Nom", icon: "🎂", dur: 8, music: true, shop: true } (shop: true = vendue ; sinon gagnée par quête).
  *  Lignes posées par le socle : identifiant, nom et vente sont DÉFINITIFS. Tu peux ajuster dur (7,5 à 10 s) et icon. */
@@ -370,7 +447,7 @@ export const EMOTES = [
   { id: "s1_atterrissage", label: "Atterrissage couture", icon: "🪂", dur: 8.8, music: true, shop: true },
   { id: "s1_aupied", label: "Au pied, l’orage !", icon: "🌩️", dur: 9.6, music: true },
   { id: "s1_allumage", label: "Allumage des étoiles", icon: "🌟", dur: 9.6, music: true, shop: true },
-  { id: "s1_sculpteur", label: "Sculpteur de ballons", icon: "🐩", dur: 9, music: true, shop: true },
+  { id: "s1_sculpteur", label: "Sculpteur de ballons", icon: "🐩", dur: 9.4, music: true, shop: true },
 ];
 
 /** Poses : s1_x(t, V, w, bass, hit, c) { return { arms, hands, feet, … }; } Garde la forme « deux espaces, s1_x(t, V, w ». */
@@ -378,7 +455,7 @@ export const POSES = {
   s1_atterrissage(t, V, w, bass, hit, c) { return volPose(t, V, w, c); },
   s1_aupied(t, V, w) { return nimPose(t, V, w); },
   s1_allumage(t, V, w, bass, hit, c) { return astPose(t, V, w, c); },
-  s1_sculpteur: provisoire.pose,
+  s1_sculpteur(t, V, w) { return sculPose(t, V, w); },
 };
 
 /** Visages : s1_x: t => (t < 2 ? "joy" : "proud") */
@@ -386,7 +463,7 @@ export const FACES = {
   s1_atterrissage: t => (t < .74 ? "effort" : t < 5.18 ? "proud" : t < 6.6 ? "surprised" : t < 7.34 ? "unsure" : "smirk"),
   s1_aupied: t => (t < .9 ? "unsure" : t < 1.96 ? "fierce" : t < 2.16 ? "surprised" : t < 2.74 ? "shout" : t < 3.76 ? "smirk" : t < ZAP ? "proud" : t < 5.7 ? "pain" : t < 8.5 ? "dizzy" : "pout"),
   s1_allumage: t => (t < 2.72 ? "focus" : t < 3.3 ? "effort" : t < 5.3 ? "focus" : t < 6.5 ? "unsure" : t < 6.72 ? "surprised" : t < 7.7 ? "awe" : t < 8.06 ? "pout" : "serein"),
-  s1_sculpteur: "happy",
+  s1_sculpteur: t => (t < .34 ? "surprised" : t < .66 ? "effort" : t < .88 ? "surprised" : t < 1.14 ? "effort" : t < 1.34 ? "surprised" : t < 1.7 ? "effort" : t < 4.95 ? "focus" : t < 7.08 ? "proud" : t < 8.4 ? "surprised" : "cheeky"),
 };
 
 /** Accessoires : s1_x(c) { … return { update() {}, rig(t) { … }, dispose() { … } }; } Garde la forme « deux espaces, s1_x(c) { ». */
@@ -394,7 +471,7 @@ export const EFFETS = {
   s1_atterrissage(c) { return volDecor(c); },
   s1_aupied(c) { return nimDecor(c); },
   s1_allumage(c) { return astDecor(c); },
-  s1_sculpteur: provisoire.decor,
+  s1_sculpteur(c) { return sculDecor(c); },
 };
 
 /** Musiques : s1_x(K) { K.kick(0, 1); … } Garde la forme « deux espaces, s1_x(K) { ». Entre 15 et 420 sons, tous avant la fin de l'emote. */
@@ -402,5 +479,5 @@ export const MUSIQUES = {
   s1_atterrissage(K) { volMusique(K); },
   s1_aupied(K) { nimMusique(K); },
   s1_allumage(K) { astMusique(K); },
-  s1_sculpteur: provisoire.musique,
+  s1_sculpteur(K) { sculMusique(K); },
 };
