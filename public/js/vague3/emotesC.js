@@ -64,7 +64,7 @@ const VOL = { saut: .4, flop: .74, bisou: 2.86, touche: 4.36, lache: 5.2, claque
 /** Hauteur (0 à 1) : détente, secousse quand la voile s'ouvre, longue descente. */
 const volH = piste([0, 0], [.38, 0], [.7, .88], [.84, .8], [1.2, 1], [2.7, .6], [3.9, .13], [VOL.touche, 0], [9, 0]);
 /** Au salon, en mètres : il reste bas sous une petite voile, les tibias repliés derrière lui, et n'étend les jambes que pour se poser. */
-const volHs = piste([0, 0], [.38, 0], [.68, .1], [.86, .01], [1.2, -.005], [2.7, -.02], [3.9, -.03], [VOL.touche, -.026], [4.7, 0], [9, 0]);
+const volHs = piste([0, 0], [.38, 0], [.68, .1], [.86, .01], [1.2, -.02], [2.2, -.055], [3.1, -.055], [3.9, -.03], [VOL.touche, -.026], [4.7, 0], [9, 0]);
 /** Balancement : il est mort bien avant que les pointes touchent le sol. */
 const volBal = t => .25 * sin((t - 1) / 1.8 * TAU) * hump(t, .85, 1.5, 3.1, 3.98);
 //                      t     fléchi  buste  tête   regard  cap   voûte
@@ -141,7 +141,7 @@ const ourlet = (m, i, o) => {
 function volDecor(c) {
   const g = new THREE.Group(); c.root.add(g); const toile = add(g, voile(), std(0xffffff, { vertexColors: true, side: THREE.DoubleSide, roughness: .6, emissive: 0xff8a5a, emissiveIntensity: .1 })), W = toile.morphTargetInfluences;
   toile.receiveShadow = true; toile.frustumCulled = false; const fils = inst(g, new THREE.CylinderGeometry(1, 1, 1, 5), std(0xf2dcb0, { roughness: .8 }), NF), anneau = add(g, fonte([[new THREE.TorusGeometry(.034, .0085, 8, 24), 0xe2a94a], [new THREE.CylinderGeometry(.012, .012, .03, 10).translate(0, .034, 0), 0xfff0c8]]), std(0xffffff, { vertexColors: true, metalness: .7, roughness: .28 }));
-  const bouffe = burst(g, "nuage", 14, .3), eclats = burst(g, "etoile", 9, .11), coeurs = burst(g, "coeur", 7, .13), main = new THREE.Vector3(), cou = new THREE.Vector3(), salon = !!c.isLobbyModel, taille = salon ? .52 : 1, libre = salon ? new THREE.Vector3(-.2, 1.84, .12) : new THREE.Vector3(-.17, 1.95, .1), souffle = new THREE.Vector3((salon ? .5 : .3) + .8 * sin(volBal(VOL.bisou)), 1.5 + (salon ? volHs(VOL.bisou) : .85 * volH(VOL.bisou)), salon ? .43 : .55);
+  const bouffe = burst(g, "nuage", 14, .3), eclats = burst(g, "etoile", 9, .11), coeurs = burst(g, "coeur", 7, .13), main = new THREE.Vector3(), cou = new THREE.Vector3(), salon = !!c.isLobbyModel, taille = salon ? .5 : 1, libre = salon ? new THREE.Vector3(-.2, 1.84, .12) : new THREE.Vector3(-.17, 1.95, .1), souffle = new THREE.Vector3((salon ? .5 : .3) + .8 * sin(volBal(VOL.bisou)), 1.5 + (salon ? volHs(VOL.bisou) : .85 * volH(VOL.bisou)), salon ? .43 : .55);
   // le sac reste sous la toile tant qu'elle est là (un sac haut la percerait) et ressort dans la bouffée de la fin ; rendu aussi si l'emote est coupée
   let sac = null, grand = 1; const rends = () => { if (sac) { sac.visible = true; sac.scale.setScalar(grand); sac = null; } };
   return { update() {}, rig(t) {
@@ -154,7 +154,9 @@ function volDecor(c) {
     // ouverte : pendue à la main ; tombée : posée au sol ; collerette : autour du cou
     main.lerp(libre, seg(t, 5.16, 5.36)); main.y += .05; toile.position.copy(main).multiplyScalar(1 - tombe); A.set(cou.x, cou.y - .005, cou.z + .005); toile.position.lerp(A, col);
     const tasse = 1 + .16 * exp(-max(0, t - VOL.claque) * 9) * sin((t - VOL.claque) * 24) * (t > VOL.claque ? 1 : 0), gigote = hump(t, 5.98, 6.08, 6.42, 6.58), tour = seg(t, 7.05, 7.6);
-    toile.rotation.set(.17 * col + .035 * sin(t * 13) * gigote, .5 * tombe + (TAU / NF) * 5 * tour + max(0, t - 8.35) * 5, lerp(a * 1.05, .05 * sin(t * 17) * gigote - .05 * col, tombe));
+    // le frisson et les secousses ne font jamais passer l'ourlet sous le sol
+    toile.position.y += (.044 * ondes + .036 * gigote) * tombe * (1 - col);
+    toile.rotation.set(.17 * col + .02 * sin(t * 13) * gigote, .5 * tombe + (TAU / NF) * 5 * tour + max(0, t - 8.35) * 5, lerp(a * 1.05, .03 * sin(t * 17) * gigote - .05 * col, tombe));
     const s = k * file * lerp(1, sort, col); toile.scale.set(max(.001, ouvre * s), max(.001, s * (1 + .55 * (1 - min(1, ouvre)) * (1 - tombe)) * tasse * (1 - .3 * mou) * (salon ? lerp(.85, 1, seg(t, 5.18, 5.62)) : 1) * (1 - .08 * hump(t, 6.5, 6.75, 7, 7.2))), max(.001, ouvre * s)); toile.visible = file > 0 && sort > 0; toile.updateMatrix();
     const gros = .0048 * file * max(1 - seg(t, 5.2, 5.5), col * sort); fils.visible = gros > 1e-4;
     if (fils.visible) { for (let i = 0; i < NF; i++) { ourlet(toile, i, B).applyMatrix4(toile.matrix); if (col > 0) { C.copy(B); C.y -= .2 * col * sort; C.x += .03 * sin(t * 5 + i); C.z += .03 * cos(t * 4.3 + i * 2); } else C.copy(main); span(fils, i, C, B, gros); } done(fils); }
