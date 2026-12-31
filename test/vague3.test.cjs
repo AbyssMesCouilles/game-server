@@ -41,7 +41,7 @@ const VIGNETTE = { skin: o => [`img/preview/${o.id}.png`, 240, 320, 16], emote: 
   pose: o => [`img/preview/pose-${o.id}.webp`, 144, 192, 8], loading: o => [`img/preview/${o.id}.jpg`, 1920, 1080, 300], banner: o => o.genre === "img" ? [`img/banners/${o.id}.webp`, 888, 314, 24] : null };
 function vignette(o) {
   const v = VIGNETTE[o.type]?.(o); if (!v) return null; const [f, w, h, max] = v, i = webp(pub(f));
-  return !i ? `${o.id} : vignette absente (public/${f})` : i.faux ? `${o.id} : public/${f} n'est pas du WebP` : i.w !== w || i.h !== h ? `${o.id} : public/${f} fait ${i.w} × ${i.h} au lieu de ${w} × ${h}`
+  return !i ? `${o.id} : image absente (public/${f})` : i.faux ? `${o.id} : public/${f} n'est pas du WebP` : i.w !== w || i.h !== h ? `${o.id} : public/${f} fait ${i.w} × ${i.h} au lieu de ${w} × ${h}`
     : i.ko > max ? `${o.id} : public/${f} pèse ${i.ko.toFixed(1)} Ko (au plus ${max})` : null;
 }
 
