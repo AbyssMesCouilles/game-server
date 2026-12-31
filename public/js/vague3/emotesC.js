@@ -63,8 +63,8 @@ function fonte(L) {
 const VOL = { saut: .4, flop: .74, bisou: 2.86, touche: 4.36, lache: 5.2, claque: 5.93 };
 /** Hauteur (0 à 1) : détente, secousse quand la voile s'ouvre, longue descente. */
 const volH = piste([0, 0], [.38, 0], [.7, .88], [.84, .8], [1.2, 1], [2.7, .6], [3.9, .13], [VOL.touche, 0], [9, 0]);
-/** Au salon, en mètres : il s'assoit dans le vide, sous une petite voile basse, et n'étend les jambes que pour se poser. */
-const volHs = piste([0, 0], [.38, 0], [.68, .1], [.86, .01], [1.2, -.02], [2.7, -.09], [3.9, -.15], [VOL.touche, -.14], [4.7, 0], [9, 0]);
+/** Au salon, en mètres : il reste bas sous une petite voile, les tibias repliés derrière lui, et n'étend les jambes que pour se poser. */
+const volHs = piste([0, 0], [.38, 0], [.68, .1], [.86, .01], [1.2, -.005], [2.7, -.02], [3.9, -.03], [VOL.touche, -.026], [4.7, 0], [9, 0]);
 /** Balancement : il est mort bien avant que les pointes touchent le sol. */
 const volBal = t => .25 * sin((t - 1) / 1.8 * TAU) * hump(t, .85, 1.5, 3.1, 3.98);
 //                      t     fléchi  buste  tête   regard  cap   voûte
@@ -79,22 +79,24 @@ const volGf = piste([0, 0, -.8, .5], [.3, .2, -.8, -.4], [.62, .3, 1, .1], [2.3,
 // avant de chaque pied : x, z, et pointe tendue (radians). Les pas se font pied levé.
 const volPr = piste([0, -.193, .147, 0], [.3, -.193, .147, 0], [.5, -.18, .1, 1], [.75, -.11, -.06, 1.05], [3.5, -.11, -.06, 1.05], [4.2, -.12, .14, 1], [4.36, -.12, .14, 1], [4.62, -.12, .14, 0], [5.6, -.12, .14, 0], [5.76, -.29, .14, 0], [7.08, -.29, .14, 0], [7.24, -.143, .127, 0], [9, -.143, .127, 0]);
 const volPl = piste([0, .193, .147, 0], [.3, .193, .147, 0], [.5, .18, .1, 1], [.75, .11, 0, 1.05], [3.5, .11, 0, 1.05], [4.2, .12, .17, 1], [4.36, .12, .17, 1], [4.62, .12, .17, 0], [4.7, .12, .17, 0], [4.94, -.017, -.15, .75], [5.06, -.017, -.15, .75], [5.32, .29, .19, 0], [7.24, .29, .19, 0], [7.42, .303, .341, .25], [9, .303, .341, .25]);
-const VOLP = pantin(), PIED = [0, 0, 0], TENDU = .085;
+const VOLP = pantin(), PIED = [0, 0, 0], TENDU = .085, HANCHE = 1.045, BIAIS = .38;
 function volPose(t, V, w, c) {
-  const o = VOLP, q = o.spine, salon = !!c?.isLobbyModel, haut = salon ? volHs(t) : volH(t) * .85, a = volBal(t), air = hump(t, .4, .56, 4.38, 4.52), appui = TENDU * hump(t, .34, .5, VOL.touche, 4.62), assis = salon ? hump(t, .58, 1, 3.4, VOL.touche) : 0;
+  const o = VOLP, q = o.spine, salon = !!c?.isLobbyModel, haut = salon ? volHs(t) : volH(t) * .85, a = volBal(t), air = hump(t, .4, .56, 4.38, 4.52), appui = TENDU * hump(t, .34, .5, VOL.touche, 4.62), plie = salon ? hump(t, .56, 1, 3.4, 4.32) : 0, biais = salon ? BIAIS * hump(t, .7, 1.2, 3.3, 4.1) : 0;
   const coucou = hump(t, .8, 1.05, 2.25, 2.45) + hump(t, 3.3, 3.5, 4, 4.3), bisou = hump(t, 2.35, 2.55, 3.1, 3.35), rev = hump(t, 4.62, 4.92, 5.06, 5.3), chic = seg(t, 7.3, 7.54), bas = hump(t, 5.68, 5.93, 7.05, 7.36);
-  bras(o, V); volCorps(t, S6); o.drop = (S6[0] - .035 * (1 - bas)) * w; o.bob = haut + appui; o.sway = S6[4] * w; q[0] = S6[1] * w; q[1] = 0; o.head[0] = S6[2] * w; o.head[1] = S6[3] * w;
+  bras(o, V); volCorps(t, S6); o.drop = (S6[0] - .035 * (1 - bas)) * w; o.bob = haut + appui; o.sway = (S6[4] + biais) * w; o.yaw = biais * w; q[0] = S6[1] * w; q[1] = 0; o.head[0] = S6[2] * w; o.head[1] = (S6[3] - .7 * biais) * w;
   o.roll = a + .1 * chic * w; o.pitch = -.05 * air; met(o.move, .8 * sin(a) + .08 * chic * w, .05 * hump(t, 3.9, 4.3, 4.4, 4.7) - .12 * bas * w);
   const { R, L } = o.hands, k = w * seg(t, .12, .4);
   volD(t, R.p); volDf(t, R.f); if (salon) { const e = hump(t, .45, .62, 5.2, 5.45); R.p[0] -= .09 * e; R.p[1] -= .31 * e; R.p[2] += .04 * e; } met(R.n, lerp(.6, .1, chic), lerp(.1, -1, chic), lerp(.6, .1, chic)); R.k = k; R.curl = t < .5 ? "loose" : t < 5.2 ? "fist" : t < 7.25 ? "flat" : "loose"; suitMain(o, R);
   const signe = .85 * sin((t - .8) * 5.4) * coucou, toc = .22 * sin(t * 21) * hump(t, 6.82, 6.9, 7.02, 7.1), don = seg(t, 2.76, 2.92);
-  volG(t, L.p); volGf(t, L.f); L.p[0] += .018 * signe; met(L.n, lerp(-.4, -1, max(bas, chic)) * (1 - coucou) + sin(signe - .15), -.4 * rev, cos(signe) * coucou + .2 * bas); vers(L.n, lerp(-.2, -.1, don), lerp(0, 1, don), lerp(-1, -.2, don), bisou); L.k = k; L.curl = bisou > .5 ? "flat" : "loose"; suitMain(o, L); R.f[0] += toc; R.p[0] += toc * .12;
+  volG(t, L.p); volGf(t, L.f); L.p[0] += .018 * signe; if (biais) { const e = biais / BIAIS * bisou * (1 - don); L.p[0] -= .085 * e; L.p[1] -= .075 * e; L.p[2] += .025 * e; } met(L.n, lerp(-.4, -1, max(bas, chic)) * (1 - coucou) + sin(signe - .15), -.4 * rev, cos(signe) * coucou + .2 * bas); vers(L.n, lerp(-.2, -.1, don), lerp(0, 1, don), lerp(-1, -.2, don), bisou); L.k = k; L.curl = bisou > .5 ? "flat" : "loose"; suitMain(o, L); R.f[0] += toc; R.p[0] += toc * .12;
   // jambes serrées, pointes tendues, un peu en retard sur le balancement ; puis la pointe touche, le talon descend, et rien ne glisse
-  const lag = volBal(t - .16) * 1.35, cl = cos(lag), sl = sin(lag), hx = .8 * sin(a), hy = HIP + haut + appui, rab = (salon ? max(0, -haut) * (1 - seg(t, 4.36, 4.37)) : 0) + .36 * assis;
+  const lag = volBal(t - .16) * 1.35, cl = cos(lag), sl = sin(lag), hx = .8 * sin(a), hy = HIP + haut + appui, rab = salon ? max(0, -haut) * (1 - seg(t, 4.36, 4.37)) : 0;
   for (let s = -1; s < 2; s += 2) {
     (s < 0 ? volPr : volPl)(t, PIED); const F = s < 0 ? o.feet.R : o.feet.L, leve = s < 0 ? .05 * hump(t, 5.6, 5.68, 5.68, 5.76) + .06 * hump(t, 7.08, 7.16, 7.16, 7.24) : .05 * hump(t, 4.7, 4.8, 4.82, 4.94) + .06 * hump(t, 5.06, 5.18, 5.2, 5.32) + .06 * hump(t, 7.24, 7.33, 7.33, 7.42);
-    const x = lerp(PIED[0], s * .1, assis), y = (t < VOL.touche ? rab : 0) - HIP - (t < VOL.touche ? appui : 0), z = PIED[1] + (.24 + s * .05) * assis;
+    const x = PIED[0], y = (t < VOL.touche ? rab : 0) - HIP - (t < VOL.touche ? appui : 0), z = PIED[1];
     if (t < VOL.touche) pointe(F, s, x * cl - y * sl + hx, x * sl + y * cl + hy, z, PIED[2], .3); else pointe(F, s, x, leve, z, PIED[2], .3);
+    // au salon : cuisses serrées presque droites (la jupe tombe), tibias repliés derrière, chevilles croisées qui battent doucement
+    if (plie > 0) { const b = (s < 0 ? 1.12 : .92) + .1 * sin(t * 3.1 + s * 1.3), d = s < 0 ? .1 : .2, u = -.03 * s, v = -.434 * cos(d) - .446 * cos(b); const e = u * cl - v * sl, f = .434 * sin(d) - .446 * sin(b) + .06 * s, cb = cos(biais), sb = sin(biais); vers(F, e * cb + f * sb + hx, u * sl + v * cl + HANCHE + haut, f * cb - e * sb, plie); PIED[2] = lerp(PIED[2], 1.13 + b, plie); }
     o.toe[s < 0 ? "R" : "L"] = PIED[2];
   }
   o.feetW = 1; o.flat = .3; return o;
@@ -139,8 +141,11 @@ const ourlet = (m, i, o) => {
 function volDecor(c) {
   const g = new THREE.Group(); c.root.add(g); const toile = add(g, voile(), std(0xffffff, { vertexColors: true, side: THREE.DoubleSide, roughness: .6, emissive: 0xff8a5a, emissiveIntensity: .1 })), W = toile.morphTargetInfluences;
   toile.receiveShadow = true; toile.frustumCulled = false; const fils = inst(g, new THREE.CylinderGeometry(1, 1, 1, 5), std(0xf2dcb0, { roughness: .8 }), NF), anneau = add(g, fonte([[new THREE.TorusGeometry(.034, .0085, 8, 24), 0xe2a94a], [new THREE.CylinderGeometry(.012, .012, .03, 10).translate(0, .034, 0), 0xfff0c8]]), std(0xffffff, { vertexColors: true, metalness: .7, roughness: .28 }));
-  const bouffe = burst(g, "nuage", 14, .3), eclats = burst(g, "etoile", 9, .11), coeurs = burst(g, "coeur", 7, .13), main = new THREE.Vector3(), cou = new THREE.Vector3(), salon = !!c.isLobbyModel, taille = salon ? .52 : 1, libre = salon ? new THREE.Vector3(-.2, 1.84, .12) : new THREE.Vector3(-.17, 1.95, .1), souffle = new THREE.Vector3(.3 + .8 * sin(volBal(VOL.bisou)), 1.5 + (salon ? volHs(VOL.bisou) : .85 * volH(VOL.bisou)), .55);
+  const bouffe = burst(g, "nuage", 14, .3), eclats = burst(g, "etoile", 9, .11), coeurs = burst(g, "coeur", 7, .13), main = new THREE.Vector3(), cou = new THREE.Vector3(), salon = !!c.isLobbyModel, taille = salon ? .52 : 1, libre = salon ? new THREE.Vector3(-.2, 1.84, .12) : new THREE.Vector3(-.17, 1.95, .1), souffle = new THREE.Vector3((salon ? .5 : .3) + .8 * sin(volBal(VOL.bisou)), 1.5 + (salon ? volHs(VOL.bisou) : .85 * volH(VOL.bisou)), salon ? .43 : .55);
+  // le sac reste sous la toile tant qu'elle est là (un sac haut la percerait) et ressort dans la bouffée de la fin ; rendu aussi si l'emote est coupée
+  let sac = null, grand = 1; const rends = () => { if (sac) { sac.visible = true; sac.scale.setScalar(grand); sac = null; } };
   return { update() {}, rig(t) {
+    if (t > VOL.claque - .02 && t < 8.72) { if (sac !== (c.bag || null)) { rends(); sac = c.bag || null; if (sac) grand = sac.scale.x; } if (sac) { sac.visible = t > 8.46; sac.scale.setScalar(grand * max(.01, pop((t - 8.46) / .26))); } } else rends();
     if (!palm(c, "Right", main) || !bone(c, "Neck", cou)) return;
     // la toile perd l'air (le milieu s'affaisse, l'ourlet flotte), plane, puis s'abat
     const x = min(1, max(0, (t - 5.16) / (VOL.claque - 5.16))), tombe = x * x * (.55 + .45 * x), mou = hump(t, 5.18, 5.42, 5.5, 5.85), col = seg(t, 7.04, 7.4), ouvre = t < VOL.flop - .06 ? .1 : lerp(.1, 1, pop((t - VOL.flop + .06) / .3)), sort = 1 - seg(t, 8.4, 8.74), a = volBal(t), file = seg(t, .46, .62), ondes = lerp(.35, 1.5, max(hump(t, .7, .78, .9, 1.7), 1.25 * hump(t, 5.14, 5.34, 5.85, 6.3))) * (1 - .55 * col), k = lerp(taille, 1, seg(t, 5.18, 5.62));
@@ -156,7 +161,7 @@ function volDecor(c) {
     const an = file * (1 - seg(t, 5.24, 5.5)); anneau.visible = an > .01; anneau.position.copy(main); anneau.rotation.set(0, .3, a); anneau.scale.setScalar(max(.001, an));
     if (t < 2) bouffe(t - VOL.saut - .02, 0, .07, 0, .35, .7); else if (t < 7.2) bouffe(t - VOL.claque + .02, 0, .06, 0, .4, 1.45); else bouffe(t - 8.42, cou.x, cou.y - .05, cou.z, .5, .6);
     eclats(t - 7.52, cou.x, cou.y + .15, cou.z + .1, .9, .7); coeurs(t - VOL.bisou, souffle.x, souffle.y, souffle.z, .8, .34);
-  }, dispose() { free(g); } };
+  }, dispose() { rends(); free(g); } };
 }
 function volMusique(K) { // valse de cour à l'orgue de poche, flûte à coulisse, puis la toile, le silence et la harpe
   const b = .29; K.bass(.05, 43, .2, "triangle", 420, .6); K.glide(.1, 55, 50, .24, .3); K.kick(.4, .7); K.souffle(.38, .36, 500, 2600, .9); K.glide(.4, 55, 79, .3, .45);
@@ -443,7 +448,8 @@ function sculDecor(c) {
       m.position.copy(W); m.quaternion.setFromUnitVectors(D.set(1, 0, 0), X); m.rotateX(n === 4 ? -PI * (1 - ease(z / .16)) : tour); let s = 1 + .16 * choc, sy = 1 - .16 * choc;
       if (n === 4) {
         const w2 = seg(t, 4.95, 5.3), z2 = t - T_ENVOL, fre = hump(t, 5.55, 5.65, 6, 6.1) + hump(t, 6.3, 6.4, 6.75, 6.85), sq = hump(t, 6.9, 7.04, 7.06, 7.12), s0 = lerp(1, 1.22, w2) * (1 + .1 * hump(t, 5.3, 5.42, 5.44, 5.7));
-        m.position.y -= .19 * (1 - w2); A.copy(p); A.y += .004; m.position.lerp(A, w2); m.quaternion.slerp(Q2.setFromAxisAngle(UP, -.45 + .3 * sin((t - 5.4) * 2.2) * w2), w2); s *= s0 * (1 + .14 * sq); sy *= s0 * (1 - .3 * sq); queue.rotation.set(.75 * sin(t * 34) * fre, 0, -.25 * fre);
+        // ses pattes sont l'origine de la forme : on recule le long de son dos, et le ventre reste entre les mains pendant tout le demi-tour
+        m.position.addScaledVector(D.set(0, 1, 0).applyQuaternion(m.quaternion), -.19 * sy * (1 - w2)); A.copy(p); A.y += .004; m.position.lerp(A, w2); m.quaternion.slerp(Q2.setFromAxisAngle(UP, -.45 + .3 * sin((t - 5.4) * 2.2) * w2), w2); s *= s0 * (1 + .14 * sq); sy *= s0 * (1 - .3 * sq); queue.rotation.set(.75 * sin(t * 34) * fre, 0, -.25 * fre);
         m.position.y += .03 * abs(sin((t - 5.55) * 14)) * fre;
         if (z2 > 0) { fuite(z2, A); fuite(z2 + .05, B); m.position.lerp(A, ease(z2 / .1)); const d = sculFuite(z2), tr = 1 + .1 * sin(t * 70); s = 1.22 * d * tr; sy = 1.22 * d * (2 - tr); m.rotation.set(sin(z2 * 15) * .45, -.45 + 1.1 * sin(z2 * 6.5), sin(z2 * 11) * .75 - .35); queue.rotation.set(0, 0, 0); }
       }
