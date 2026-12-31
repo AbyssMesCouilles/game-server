@@ -54,7 +54,7 @@ export function releveSol(map) {
     const e = s.y - bas; let m = !s.r && s.court >= .6 && s.y - s.y0 <= .0205 ? s.y - s.y0 : e;
     for (const q of poses.get(cle(floor(s.x / CASE), floor(s.z / CASE))) || []) if (q.y >= bas && s.y - q.y > MARGE && s.y - q.y < m && dedans(q, s.x, s.z)) m = s.y - q.y;
     // épais et court, c'est un socle ou un plot, pas du sol. Une bande longue compte, même large de neuf centimètres ; un dessin mince aussi
-    s.large = s.court >= 2; const mince = m <= .0205 || s.court >= .9 && m <= .035;
+    s.large = s.court >= 3; const mince = m <= .0205 || s.court >= .9 && m <= .035;
     if (!mince && s.long < (s.r ? 1.6 : 1.2) || e > PLAFOND && !s.large) continue;
     if (m > .0205 && !s.large) { s.pris = 0; range(petits, s); }
     bon.push(s); range(poses, s);
@@ -69,7 +69,7 @@ export function releveSol(map) {
   return { grille, n };
 }
 
-/** Une surface compte-t-elle pour un personnage dont les pieds sont en x, z, à la hauteur y ? Au-delà de 8 cm, seulement un vrai sol de plus de deux mètres
+/** Une surface compte-t-elle pour un personnage dont les pieds sont en x, z, à la hauteur y ? Au-delà de 8 cm, seulement un vrai sol de plus de trois mètres
  *  de large où il a les pieds dedans : à côté, c'est un rebord ; plus étroit, c'est une butte ; plus haut, c'est un meuble. */
 const compte = (s, y, pieds) => { const d = s.y - y; return d > MARGE && d <= PORTEE && (d <= PLAFOND || s.large && touche(pieds, s)); };
 /** La plus haute surface sous la forme p, au-dessus des pieds. */
@@ -112,9 +112,12 @@ export function relief(c, x0, x1, z0, z1, nx, nz) {
   const lit = (A, n, m, u, v) => { u = min(n - 1, max(0, u)); v = min(m - 1, max(0, v)); const i = min(n - 2, floor(u)), j = min(m - 2, floor(v)), k = j * n + i; u -= i; v -= j; return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + n] * (1 - u) + A[k + n + 1] * u) * v; };
   R.bosse = true; R.coins = N; R.dessus = (x, z) => lit(N, nx + 1, nz + 1, (x - x0) / dx, (z - z0) / dz); R.pres = (x, z) => lit(C, nx, nz, (x - x0) / dx - .5, (z - z0) / dz - .5); return R;
 }
-/** Pour un accessoire d'emote : lis() relève ses hauteurs au départ, puis une seconde fois à 0,3 s si le personnage a bougé (vu de loin, un ami finit alors de
- *  glisser jusqu'à sa place). Rien d'autre n'est relevé pendant l'emote. */
+/** Pour un accessoire d'emote : lis() relève ses hauteurs à la première image (le lancement lui-même ne coûte rien de plus), puis une seconde fois à 0,3 s si le
+ *  personnage a bougé (vu de loin, un ami finit alors de glisser jusqu'à sa place). Rien d'autre n'est relevé pendant l'emote. */
 export function suitSol(c, lis) {
-  const o = c.root.position, x = o.x, y = o.y, z = o.z, a = c.root.rotation.y; let fait = false; lis();
-  return t => { if (fait || t <= .3) return; fait = true; if (hypot(o.x - x, o.z - z) > .004 || abs(o.y - y) > .001 || abs(c.root.rotation.y - a) > .004) lis(); };
+  const { position: o, rotation } = c.root; let n = 0, x = 0, y = 0, z = 0, a = 0;
+  return t => {
+    if (n === 2 || n && t <= .3) return; const bouge = !n || hypot(o.x - x, o.z - z) > .004 || abs(o.y - y) > .001 || abs(rotation.y - a) > .004;
+    n++; x = o.x; y = o.y; z = o.z; a = rotation.y; if (bouge) lis();
+  };
 }
