@@ -39,10 +39,11 @@ export const MOTIFS = {
       round(q, 0, 0, 7.4, 1.2, "#8a5a20"); disc(q, 0, 0, 5.4, "#2c1713"); q.strokeStyle = "rgba(255,250,225,.95)"; q.lineWidth = 1.7; q.beginPath(); q.arc(0, 0, 9.2, 3.4, 4.7); q.stroke();
     });
     at(g, 126, 34, 50, q => {
-      q.fillStyle = "rgba(90,45,25,.32)"; q.fillRect(-34, -8, 28, 22); q.fillStyle = "#8f1226"; q.fillRect(-36, -11, 28, 22); q.fillStyle = "#c81c34"; q.fillRect(-34.5, -9.5, 25, 19);
-      q.strokeStyle = "#ffd9c8"; q.lineWidth = 1.2; q.strokeRect(-31.5, -6.5, 18, 13); q.beginPath(); q.moveTo(-31.5, -6.5); q.lineTo(-13.5, 6.5); q.moveTo(-13.5, -6.5); q.lineTo(-31.5, 6.5); q.stroke();
-      const D = p => { p.moveTo(-6, -11); p.lineTo(8, -11); p.bezierCurveTo(27, -11, 27, 11, 8, 11); p.lineTo(-6, 11); p.closePath(); };
-      cord(q, D, [[10, "rgba(80,30,20,.35)", 1, 3.4], [10, "#5e0a1a"], [7, "#e3263a"], [2, "#ff9c92", -0.8, -1.7]]);
+      const etrier = p => { p.moveTo(-3, -6.5); p.lineTo(17, -11.6); p.quadraticCurveTo(24, -13, 24, -6); p.lineTo(24, 6); p.quadraticCurveTo(24, 13, 17, 11.6); p.lineTo(-3, 6.5); p.quadraticCurveTo(-6, 5.6, -6, 3); p.lineTo(-6, -3); p.quadraticCurveTo(-6, -5.6, -3, -6.5); p.closePath(); };
+      cord(q, etrier, [[8.6, "rgba(80,30,20,.35)", 1, 3.4], [8.6, "#5e0a1a"], [6, "#e3263a"], [1.8, "#ff9c92", -0.7, -1.5]]);
+      const sangle = (dx, dy, m, c) => { q.fillStyle = c; q.beginPath(); q.moveTo(-39 + dx - m, -5.4 + dy - m); q.lineTo(1 + dx + m, -5.4 + dy - m); q.lineTo(-1.6 + dx + m, dy); q.lineTo(1 + dx + m, 5.4 + dy + m); q.lineTo(-39 + dx - m, 5.4 + dy + m); q.fill(); };
+      sangle(1, 2.6, 0.8, "rgba(70,25,18,.38)"); sangle(0, 0, 1.2, "#4a0815"); sangle(0, 0, 0, "#a5152c"); q.fillStyle = "rgba(255,190,170,.5)"; q.fillRect(-39, -4, 39, 1.1); q.fillStyle = "rgba(60,4,16,.5)"; q.fillRect(-12, -5.4, 2, 10.8);
+      q.strokeStyle = "#ffe6d2"; q.lineWidth = 1.2; q.strokeRect(-35.5, -3, 19.5, 6); q.beginPath(); q.moveTo(-35.5, -3); q.lineTo(-16, 3); q.moveTo(-16, -3); q.lineTo(-35.5, 3); q.stroke();
     }, -PI / 4);
     at(g, 204, 84, 18, q => { q.globalAlpha = 0.85; const E = "#2f3f86"; round(q, 0, 0, 14, 2, E); q.fillStyle = E; q.beginPath(); q.arc(0, -1, 9, PI, 0); q.quadraticCurveTo(6, -4, 3, -1); q.quadraticCurveTo(0, -4, -3, -1); q.quadraticCurveTo(-6, -4, -9, -1); q.fill(); q.strokeStyle = E; q.lineWidth = 1.1; q.beginPath(); for (const x of [-8.5, -3, 3, 8.5]) { q.moveTo(x, -1); q.lineTo(0, 8); } q.stroke(); disc(q, 0, 8, 2.2, E); }, -0.2);
     at(g, 34, 126, 18, q => { q.globalAlpha = 0.85; round(q, 0, 0, 13, 2, "#1f8f8a"); round(q, 0, 0, 10, 1, "#1f8f8a"); q.lineCap = q.lineJoin = "round"; q.strokeStyle = "#1f8f8a"; q.lineWidth = 3; q.beginPath(); q.moveTo(-5, 0); q.lineTo(-1.4, 4); q.lineTo(5.4, -4.4); q.stroke(); }, 0.12);
@@ -56,16 +57,17 @@ export const MOTIFS = {
         g.save(); const q = g.createLinearGradient(0, y0 + dy - 26, 0, y0 + dy + 46); q.addColorStop(0, "rgba(190,24,52,0)"); q.addColorStop(0.36, "#c41d3c"); q.addColorStop(1, "#ea3f5c");
         g.fillStyle = q; g.shadowColor = "rgba(62,2,16,.8)"; g.shadowBlur = 5; g.shadowOffsetY = 4; g.beginPath(); path(g); g.lineTo(S + 40, y0 + dy - 26); g.lineTo(-40, y0 + dy - 26); g.fill(); g.restore();
         g.strokeStyle = "rgba(255,150,165,.55)"; g.lineWidth = 1.6; g.beginPath(); path(g, 2.4); g.stroke();
-        let x = -L[8][0]; for (const [w, l] of K) { g.strokeStyle = "rgba(255,236,238,.9)"; g.lineCap = "round"; g.lineWidth = w * 0.11; g.beginPath(); g.moveTo(x + w * 0.38, y0 + dy + l * 0.36); g.lineTo(x + w * 0.36, y0 + dy + l * 0.78); g.stroke(); x += w; }
+        let x = -L[8][0]; for (const [w, l] of K) { g.strokeStyle = "rgba(255,214,220,.55)"; g.lineCap = "round"; g.lineWidth = w * 0.11; g.beginPath(); g.moveTo(x + w * 0.38, y0 + dy + l * 0.36); g.lineTo(x + w * 0.36, y0 + dy + l * 0.78); g.stroke(); x += w; }
       }
     }
-    for (let k = -1; k <= 5; k++) {
-      const Y = x => k * 128 - 32 - x / 2 + 3 * sin(x / S * TAU), line = p => { for (let x = -12; x <= S + 12; x += 6) p.lineTo(x, Y(x)); };
+    const Y = (x, k) => 34 + k * 128 - x + 3 * sin(x / S * TAU);
+    for (let k = -1; k <= 4; k++) {
+      const line = p => { for (let x = -12; x <= S + 12; x += 6) p.lineTo(x, Y(x, k)); };
       cord(g, line, [[9, "rgba(50,0,12,.55)", 1, 3.5], [8.6, "#5a1020"], [6.6, "#fff0da"]]);
-      g.lineCap = "butt"; g.lineWidth = 2.7; g.strokeStyle = "#d2203f"; g.beginPath(); for (let x = -16; x < S + 16; x += 8) { g.moveTo(x - 0.6, Y(x) - 3.4); g.lineTo(x + 3.6, Y(x + 3.6) + 3.2); } g.stroke();
+      g.lineCap = "butt"; g.lineWidth = 2.7; g.strokeStyle = "#d2203f"; g.beginPath(); for (let x = -16; x < S + 16; x += 6.4) { g.moveTo(x - 3.4, Y(x, k) - 0.9); g.lineTo(x + 3.4, Y(x, k) + 0.9); } g.stroke();
       cord(g, line, [[1.1, "rgba(255,255,255,.75)", 0, -1.9]]);
     }
-    ["avion", "etoile", "coeur", "nuage", "cle"].forEach((nom, i) => at(g, (128 + 51.2 * i) % S, (32 + 102.4 * i) % S, 38, q => {
+    [["avion", 128, 1], ["coeur", 0, 0], ["etoile", 192, 2], ["cle", 0, 1], ["nuage", 100, 2]].forEach(([nom, x, k], i) => at(g, x, Y(x, k), 38, q => {
       const bord = (r, m = 1) => { q.beginPath(); for (let a = 0; a < 40; a++) { const t = a / 40 * TAU, k = r + m * (1.7 * sin(3 * t + i * 2) + 1.2 * sin(5 * t + i)); q.lineTo(cos(t) * k, sin(t) * k); } q.closePath(); };
       q.save(); q.shadowColor = "rgba(50,0,14,.85)"; q.shadowBlur = 7; q.shadowOffsetY = 4; q.fillStyle = "#7d0c22"; bord(28); q.fill(); q.restore();
       q.fillStyle = radial(q, 0, 0, 30, [[0, "#ff7d90"], [0.45, "#e0314f"], [1, "#9c1029"]], -10, -13); bord(27); q.fill();
@@ -76,32 +78,34 @@ export const MOTIFS = {
     }, (i % 3 - 1) * 0.16));
   },
   s1_granny(g, R) { // carrés de mamie : trois tours de brides au crochet, coins ajourés, bordure réglisse
-    const C = ["#ff5f8f", "#ffd84a", "#6fd9b8", "#1fa7b0", "#a88cf0", "#ff8f2e"].map(rgb), K = rgb("#1f1a2a"), D = [0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5, 5, 0, 1, 4];
+    // Chaque carré : tour franc, tour clair de la même famille, cœur opposé. F fraise, C citron, M menthe, T turquoise, L lilas, O mandarine.
+    const tons = { F: ["#ff4a80", "#ff88ad", "#ffd84a"], C: ["#ffcb1f", "#ffe262", "#ff4a80"], M: ["#38cc92", "#86eab8", "#ff5f8f"], T: ["#0fa3b4", "#48d4d6", "#ff8f2e"], L: ["#8c62f0", "#b999ff", "#ffe04f"], O: ["#ff7a1a", "#ffb04a", "#1fb4bd"] };
+    const K = rgb("#1f1a2a"), K2 = rgb("#3a3350"), cases = [..."FTCLMFTCOTLMMOTC"].map(k => [2, 1, 0].map(i => rgb(tons[k][i])));
     const Q = [0, 9.5, 19.2, 28.4, 32], forme = new Float32Array(4096), tour = new Uint8Array(4096), duvet = Array.from({ length: 4096 }, () => R());
     for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) {
       const X = i - 31.5, Y = j - 31.5, ax = abs(X), ay = abs(Y), m = max(ax, ay), n = min(ax, ay), rond = hypot(X, Y); let e = m + 0.16 * max(0, n - m * 0.72) * 1.2, k = 0, t = ax > ay ? Y : X;
       if (rond < 9.5) { e = rond; t = Math.atan2(Y, X) * 6; } else if (m < 9.5) e = 9.7; while (k < 3 && e >= Q[k + 1]) k++;
       const r = (e - Q[k]) / (Q[k + 1] - Q[k]), bombe = 0.5 + 0.5 * sin(clamp(r) * PI); let l;
       if (k === 0) l = (0.16 + 0.84 * step(1.2, 2.9, rond)) * (0.62 + 0.48 * bombe * (0.55 + 0.45 * abs(cos(Math.atan2(Y, X) * 4))));
-      else if (k === 3) l = 0.9 + 0.9 * step(0.1, 1, cos((t + abs(r - 0.5) * 5) / 8 * TAU));
+      else if (k === 3) l = step(0.1, 1, cos((t + abs(r - 0.5) * 5) / 8 * TAU));
       else {
         const cote = Q[k] + 5, pas = cote * 2 / (k === 1 ? 2 : 4), a = ((t + cote) / pas % 1 + 1) % 1, jour = min(a, 1 - a) * pas, bride = 0.5 + 0.5 * cos((a - 0.5) * pas / 3.7 * TAU + (abs(r - 0.42) - 0.3) * 2.6);
         l = (0.56 + 0.44 * bombe) * (0.72 + 0.42 * bride); const trou = min(jour / 1.9 + max(0, r - 0.34) * 2.2, hypot(ax - Q[k] - 3, ay - Q[k] - 3) / 2.6); l *= 0.14 + 0.86 * step(0.35, 1, trou);
       }
       forme[j * 64 + i] = l; tour[j * 64 + i] = k;
     }
-    const cases = D.map((d, i) => { const a = (d + 2 + (i + (i >> 2)) % 3) % 6; let b = (a + 2 + i % 3) % 6; if (b === d) b = (b + 1) % 6; if (b === a) b = (b + 1) % 6; return [C[b], C[a], C[d], K]; });
-    field(g, (x, y) => { const q = (y & 63) * 64 + (x & 63), c = cases[(y >> 6) * 4 + (x >> 6)][tour[q]], l = forme[q] * (0.95 + 0.1 * duvet[((y >> 1) * 61 + (x >> 1) * 7) & 4095]), h = max(0, l - 1) * 90; return [min(255, c[0] * l + h), min(255, c[1] * l + h), min(255, c[2] * l + h)]; });
+    field(g, (x, y) => { const q = (y & 63) * 64 + (x & 63), k = tour[q]; if (k === 3) return mix(K, K2, forme[q]); const c = cases[(y >> 6) * 4 + (x >> 6)][k], l = forme[q] * (0.95 + 0.1 * duvet[((y >> 1) * 61 + (x >> 1) * 7) & 4095]), h = max(0, l - 1) * 90; return [min(255, c[0] * l + h), min(255, c[1] * l + h), min(255, c[2] * l + h)]; });
   },
   s1_jacquard(g, R) { // jacquard : mailles en « v », avions, nuages, zigzags et neige ; un seul avion est rouge
-    const P = { c: "#fff0d2", n: "#1b2444", m: "#33427a", s: "#7cc6f7", r: "#ff8fba", b: "#ffffff", x: "#e3263a" }, col = {}; for (const k in P) col[k] = rgb(P[k]);
+    const P = { c: "#fff0d2", n: "#1b2444", m: "#33427a", s: "#2f8fe8", r: "#ff5f9e", b: "#ffffff", x: "#e3263a" }, col = {}; for (const k in P) col[k] = rgb(P[k]);
     const N = 64, M = Array.from({ length: N }, () => Array(N).fill("c")), put = (l, x, y, c) => l.forEach((q, j) => { for (let i = 0; i < q.length; i++) if (q[i] !== ".") M[(y + j + N) % N][(x + i + N) % N] = q[i] === "#" ? c : q[i]; }), bande = (y, h, f) => { for (let j = 0; j < h; j++) for (let x = 0; x < N; x++) M[(y + j + N) % N][x] = typeof f === "string" ? f : f(x, j); };
-    const AVION = ["...##........", "...###.......", "....###......", "##...###.....", "############.", "#############", "############.", "##...###.....", "....###......", "...###.......", "...##........"], NUAGE = ["..##....", ".####.#.", "########", ".######."], cote = (x, j) => x & 1 ? "n" : "m";
-    for (let i = 0; i < 4; i++) { put(AVION, 26 + i * 16, 3, i ? "n" : "x"); for (const y of [2, 14]) put(["r.r.r"], 21 + i * 16, y, "r"); }
-    bande(16, 3, cote); bande(19, 15, "s"); for (let i = 0; i < 6; i++) { put(NUAGE, 1 + floor(i * 10.7), 21, "r"); put(NUAGE, 7 + floor(i * 10.7), 28, "b"); }
+    const AVION = ["..##.......", "..###......", "...###.....", "#...###....", "##########.", "###########", "##########.", "#...###....", "...###.....", "..###......", "..##......."], NUAGE = ["..###...", ".####.#.", "########", "########", ".######."], cote = (x, j) => x & 1 ? "n" : "m";
+    const FLOCON = ["...b...", ".b.b.b.", "..bbb..", "bbb.bbb", "..bbb..", ".b.b.b.", "...b..."], nuages = (y, d) => { for (let i = 0; i < 6; i++) put(NUAGE, d + floor(i * 10.7), y, i & 1 ? "r" : "b"); };
+    for (let i = 0; i < 5; i++) { put(AVION, 26 + i * 13, 3, i ? "n" : "x"); for (const y of [2, 14]) put(["r.r.r"], 21 + i * 13, y, "r"); }
+    bande(16, 3, cote); bande(19, 7, "n"); for (let i = 0; i < 4; i++) { put(FLOCON, i * 16, 19, "b"); put([".b.", "b.b", ".b."], 10 + i * 16, 21, "b"); }
+    bande(27, 7, "s"); nuages(28, 1);
     bande(34, 3, cote); bande(40, 6, (x, j) => { const z = abs((x & 7) - 4); return z === j || z === j - 1 ? "n" : z === j - 2 ? "r" : "c"; });
-    bande(49, 11, (x, j) => { const a = (x & 7) - 4, b = j - 2, d = ((x + 4) & 7) - 4, e = j - 8; return (abs(a) + abs(b) === 1 || abs(d) + abs(e) === 1) ? "b" : "n"; });
-    bande(62, 3, cote);
+    bande(48, 1, "n"); bande(49, 11, "s"); nuages(52, 6); bande(60, 1, "n"); bande(62, 3, cote);
     const V = [0, 1, 1, 0], duvet = Array.from({ length: 4096 }, () => R());
     field(g, (x, y) => { const i = x & 3, k = y + 4 - V[i] * 2, row = (k >> 2) % N, j = k & 3, c = col[M[row][x >> 2]], l = [1.02, 0.95, 1, 0.8][i] * [1.08, 1.05, 0.98, 0.76][j] * (0.98 + 0.1 * duvet[(row * 64 + (x >> 2)) & 4095]) + (c === col.n ? 0.1 : 0); return [min(255, c[0] * l), min(255, c[1] * l), min(255, c[2] * l)]; });
   },
@@ -132,11 +136,11 @@ export const MOTIFS = {
       q.lineCap = "round"; q.strokeStyle = "rgba(255,184,216,.95)"; q.lineWidth = 2; q.beginPath(); q.arc(0, 0, 9.9, 0.3, 1.5); q.stroke();
       q.fillStyle = "#ffffff"; q.beginPath(); q.arc(0, 0, 11, 3.25, 5); q.arc(2, 2.6, 9.6, 4.9, 3.4, true); q.fill(); disc(q, 4.6, -8.8, 1.4, "#ffffff");
     };
-    const plate = s => q => { // bulle éclatée : film retombé en creux, sans reflet, froissé en étoile de plis
-      disc(q, 0, 0, 13, "#0c5964"); const l = q.createLinearGradient(-7, -10, 7, 11); l.addColorStop(0, "#0f626d"); l.addColorStop(0.55, "#1b838c"); l.addColorStop(1, "#35aab0"); q.fillStyle = l; q.beginPath(); q.arc(0, 0, 11.9, 0, TAU); q.fill();
-      q.beginPath(); q.arc(0, 0, 11.9, 0, TAU); q.clip(); q.lineCap = q.lineJoin = "round"; q.rotate(s * 1.9);
-      const plis = [[-11, -4, -3, -2.6, 1, 0.8], [-3, -2.6, -1.4, -11], [1, 0.8, 6, -4.6, 9, -9], [1, 0.8, 4.4, 4.2, 11, 5], [4.4, 4.2, 2.2, 11.5], [-3, -2.6, -5.6, 3.4, -9.4, 6.4], [-5.6, 3.4, -2.8, 11]];
-      for (const [dx, dy, w, c] of [[1, 1.1, 2.4, "rgba(6,58,68,.6)"], [0, 0, 1.3, "rgba(120,214,212,.62)"]]) { q.strokeStyle = c; q.lineWidth = w; q.beginPath(); for (const p of plis) for (let i = 0; i < p.length; i += 2) i ? q.lineTo(p[i] + dx, p[i + 1] + dy) : q.moveTo(p[0] + dx, p[1] + dy); q.stroke(); }
+    const plate = s => q => { // bulle éclatée : film retombé, contour cabossé, quelques plis mous, plus aucun reflet franc
+      const bord = (r, m = 1) => { q.beginPath(); for (let i = 0; i < 36; i++) { const a = i / 36 * TAU, k = r * (1 + m * (0.06 * sin(2 * a + s) + 0.05 * sin(3 * a + s * 2.3) + 0.03 * sin(5 * a + s))); q.lineTo(cos(a) * k, sin(a) * k); } q.closePath(); };
+      disc(q, 0, 0, 13, "#17808a"); q.fillStyle = "#0d5f6a"; bord(12); q.fill(); const l = q.createLinearGradient(-6, -8, 6, 9); l.addColorStop(0, "#0f6974"); l.addColorStop(0.45, "#1f8f98"); l.addColorStop(1, "#46c2c4"); q.fillStyle = l; bord(10.8); q.fill(); bord(10.8); q.clip();
+      q.rotate(s * 1.9); const pli = (dx, dy, e, c) => { q.fillStyle = c; q.beginPath(); for (const [a, L, b] of [[0.2, 11, 4], [2.1, 9, -4.5], [3.5, 10, 4], [5.1, 8, -3.5]]) { const u = cos(a), v = sin(a), X = u * 12, Y = v * 12, x = X - u * L, y = Y - v * L, mx = (X + x) / 2 - v * b, my = (Y + y) / 2 + u * b; q.moveTo(X - v * e + dx, Y + u * e + dy); q.quadraticCurveTo(mx + dx, my + dy, x + dx, y + dy); q.quadraticCurveTo(mx + v * e * 0.9 + dx, my - u * e * 0.9 + dy, X + v * e + dx, Y - u * e + dy); } q.fill(); };
+      pli(0.9, 1.1, 2.1, "rgba(7,68,80,.6)"); pli(0, 0, 1.2, "rgba(130,222,220,.8)");
     };
     for (let j = 0; j < 10; j++) for (let i = 0; i < 8; i++) { const n = j * 8 + i; at(g, (i + (j & 1) / 2) * 32 + 8, j * h + 8, 20, morte.has(n) ? plate(n) : pleine, 0); }
   },
