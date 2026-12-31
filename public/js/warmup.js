@@ -34,7 +34,8 @@ function sendTextures(renderer) {
 
 // Échantillons : une petite forme par variante de shader qui n'apparaît jamais pendant le chargement (décors des emotes, boissons,
 // tenues transparentes ou flottantes, câble du harpon…). Chacune se compilait à sa première apparition : 7 à 155 ms d'image figée.
-// Liste relevée en dessinant les 76 emotes, les 154 armes et objets et les 99 tenues du jeu. Une variante tient au type de matière, à ses
+// Liste relevée en dessinant les 76 emotes, les 154 armes et objets, les 99 tenues, les sacs, les revêtements, les effets et les
+// évènements de carte. Une variante tient au type de matière, à ses
 // options, aux instances, et aux données de la forme : la taille et les couleurs ne comptent pas.
 let ombres = null;
 function samples() {
@@ -49,11 +50,11 @@ function samples() {
   const un = (m, f = F) => { const o = new THREE.Mesh(f, m); g.add(o); return o; };
   const lot = (m, teinte, f = F) => { const o = new THREE.InstancedMesh(f, m, 1); o.setMatrixAt(0, M); if (teinte) o.setColorAt(0, blanc); g.add(o); return o; };
   // une seule forme
-  for (const m of [B({ map }), B({ map, toneMapped: false }), B({ transparent: true, toneMapped: false }), B({ side: D }), B({ map, side: D, transparent: true }), N({ side: D }), N({ side: D, transparent: true }), N({ side: THREE.BackSide }), N({ flatShading: true }),
+  for (const m of [B({ map }), B({ map, toneMapped: false }), B({ transparent: true, toneMapped: false }), B({ transparent: true, fog: false }), B({ side: D }), B({ map, side: D, transparent: true }), N({ side: D }), N({ side: D, transparent: true }), N({ side: THREE.BackSide }), N({ flatShading: true }),
     N({ map, side: D, alphaTest: 0.5 }), new THREE.MeshPhysicalMaterial({ clearcoat: 1, transparent: true }), liquidMaterial({ color: 0xffffff })]) un(m);
-  for (const m of atelierMats) un(m, F4);
+  for (const m of atelierMats(map)) un(m, F4);
   un(B({ vertexColors: true }), F3); un(N({ vertexColors: true, transparent: true }), F3); un(B({ vertexColors: true, side: D }), forme(3, false, true));
-  g.add(new THREE.Sprite(new THREE.SpriteMaterial({ map })), new THREE.Line(forme(0, false, true), new THREE.LineBasicMaterial()));
+  g.add(new THREE.Sprite(new THREE.SpriteMaterial({ map })), new THREE.Sprite(new THREE.SpriteMaterial({ map, fog: false })), new THREE.Line(forme(0, false, true), new THREE.LineBasicMaterial()));
   // en plusieurs exemplaires, sans puis avec une teinte par exemplaire
   for (const m of [B({}), B({ toneMapped: false }), B({ transparent: true }), B({ side: D }), B({ side: D, transparent: true }), B({ map, side: D }), B({ map, side: D, transparent: true }), N({ transparent: true }), facing(B({ map, side: D, transparent: true }))]) lot(m, false);
   lot(N({ vertexColors: true }), false, F3);
