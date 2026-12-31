@@ -109,7 +109,7 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler()
 const inst = (g, geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; g.add(m); return m; };
 const put = (m, i, x, y, z, s, rx = 0, ry = 0, rz = 0, sy = s, sz = s) => m.setMatrixAt(i, M.compose(A3.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)), S3.set(max(s, 1e-4), max(sy, 1e-4), max(sz, 1e-4))));
 /** Images toujours tournées vers la caméra : la carte graphique garde la place, la taille et l'inclinaison de chacune. */
-const facing = m => { m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace("#include <project_vertex>", `vec4 mvPosition = modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0);
+export const facing = m => { m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace("#include <project_vertex>", `vec4 mvPosition = modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0);
   vec2 tilt = normalize(instanceMatrix[0].xy + vec2(1e-6, 0.0));
   mvPosition.xy += mat2(tilt.x, tilt.y, -tilt.y, tilt.x) * position.xy * length(instanceMatrix[0].xyz) * length(modelMatrix[0].xyz);
   gl_Position = projectionMatrix * mvPosition;`); }; m.customProgramCacheKey = () => "atelier-face"; return m; };

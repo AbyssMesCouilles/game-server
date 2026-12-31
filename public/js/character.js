@@ -9,6 +9,7 @@ import { lobbyProps } from "./lobbyProps.js";
 import { robeLongue } from "./lobbyAttitudes.js";
 import { markRest, resetFit } from "./rig.js";
 import { poseHand } from "./hands.js";
+import { Melange } from "./melange.js";
 import { guardHands } from "./guard.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
@@ -1077,7 +1078,9 @@ export class Character {
       sk.poseOwner = root;
       seen.add(sk);
       const update = sk.update;
-      sk.update = function () { if (!root.reusePose) update.call(this); };
+      sk.refait = () => { update.call(sk); sk.poseN = root.poseN; };
+      // corps rigide (corpsRigide.js) : la table des os reste bonne tant qu'elle date de la dernière pose (poseN absent ailleurs : toujours refaite)
+      sk.update = () => { if (root.reusePose || root.poseN >= 0 && sk.poseN === root.poseN) return; if (root.rigide) root.rattrape(); sk.refait(); };
     });
   }
 
@@ -1140,6 +1143,7 @@ export class Character {
     for (const n of ["Walk", "Run"]) if (this.actions[n]) this.actions[n].timeScale = 0; // temps piloté par la vraie vitesse (plus de pieds qui glissent)
     this.locoPhase = Math.random();
     this.weights = { Idle: 1, Walk: 0, Run: 0 };
+    this.melange = Melange.de(this);
     // longueurs des os des jambes (pour l'IK)
     this.root.updateMatrixWorld(true);
     const b = this.bones;
@@ -1164,6 +1168,7 @@ export class Character {
   }
 
   setSkin(id) {
+    this.posee = true;
     this.handGuard = null;
     const s = (castSkin && String(id).startsWith("g:") && castSkin(id)) || SKIN_BY_ID[baseSkinId(id)] || SKIN_BY_ID.default; this.skin = skinStyleOf(id) ? s.id + "~" + skinStyleOf(id) : s.id; const style = skinStyleOf(id);
     this.lobbyBase=s.id; this.robe=robeLongue(s.id);
@@ -1394,7 +1399,7 @@ export class Character {
   }
   /** Stéroïdes (mode Décharge) : torse et bras gonflés, halo rouge. Appliqué après l'animation à chaque mise à jour. */
   setRoid(k) {
-    this.roidOn = k || 0;
+    this.roidOn = k || 0; this.posee = true;
     if (!k) { if (this.roidFx) { this.roidFx.removeFromParent(); this.roidFx.material.dispose(); this.roidFx = null; } for (const n of ROID_BONES) this.bones?.[n[0]]?.scale.set(1, 1, 1); return; }
     if (!this.roidFx) { ROID_TEX ||= (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 4, 32, 32, 32); gr.addColorStop(0, "rgba(255,60,30,0.55)"); gr.addColorStop(0.5, "rgba(220,20,10,0.25)"); gr.addColorStop(1, "rgba(160,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
       this.roidFx = new THREE.Sprite(new THREE.SpriteMaterial({ map: ROID_TEX, color: 0xff2a1a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.18 })); this.roidFx.scale.set(1.5, 2.1, 1); this.roidFx.position.y = 1.05; this.root.add(this.roidFx); }
@@ -1517,6 +1522,7 @@ export class Character {
 
   // ---------- Mise à jour ----------
   update(dt, speed = 0) {
+    this.posee = true;
     gust(this,dt,speed);
     const follow = !this.overlay && !this.aiming && !this.ragdoll && !this.healing && this.attackT<0 && this.inspectT<0 && (this.state==="idle" || this.state==="walk");
     if (this.gazeTarget || this.gazePitch || this.gaze || this.gazeY) {
@@ -1617,7 +1623,7 @@ export class Character {
       if (look) { this.bones.Neck.quaternion.copy(look.neck); this.bones.Head.quaternion.copy(look.head); }
       if (this.flightClip?.active) resetTravel(this);
       if (this.robePas) this.petitsPas(false);
-      this.mixer.update(dt);
+      if (this.melange) this.melange.update(dt); else this.mixer.update(dt);
       if (this.robe && speed > 0.4) this.petitsPas(true);
       if (this.travel || this.travelW) saveTravel(this);
       if ((this.guardLook !== undefined || this.gaze || this.gazeY || this.magCheck || this.lookBase) && this.bones.Neck && this.bones.Head) {

@@ -15,6 +15,12 @@ function peau(s, os) {
       int gRang = int(getIndirectIndex(gl_DrawID)); mat4 gPose = gOsDe(skinIndex.x, gRang) * skinWeight.x + gOsDe(skinIndex.y, gRang) * skinWeight.y + gOsDe(skinIndex.z, gRang) * skinWeight.z + gOsDe(skinIndex.w, gRang) * skinWeight.w;`);
 }
 
+// Le poids du tissu (breeze.js) n'existe que sur une partie des tenues : le lot veut les mêmes données partout, il s'en passe.
+const sansTissu = g => {
+  if (!g.hasAttribute("souplesse")) return g; const q = new T.BufferGeometry(); q.setIndex(g.index);
+  for (const k in g.attributes) if (k !== "souplesse") q.setAttribute(k, g.attributes[k]); return q;
+};
+
 export class GardesLot {
   static ok(r) { return !!r.isWebGLRenderer && !!r.getContext().getExtension("WEBGL_multi_draw"); }
   /** chars : personnages des gardes, tous créés. */
@@ -27,9 +33,20 @@ export class GardesLot {
     const ombre = this.ombre = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }); ombre.onBeforeCompile = s => peau(s, U); ombre.customProgramCacheKey = () => "gardes-ombre-1";
     const b = this.lot = new T.BatchedMesh(this.n, v, k, mat); b.name = "gardes"; b.customDepthMaterial = ombre; b.castShadow = true; b.receiveShadow = M[0].receiveShadow;
     b.frustumCulled = b.perObjectFrustumCulled = b.sortObjects = b.matrixAutoUpdate = false; b.boundingSphere = new T.Sphere();
-    this.ids = new Map(); for (const g of formes) this.ids.set(g, b.addGeometry(g));
+    this.ids = new Map(); for (const g of formes) this.ids.set(g, b.addGeometry(sansTissu(g)));
     const id = this.ids.get(M[0].userData.proche); for (let i = 0; i < this.n; i++) { b.addInstance(id); b.setVisibleAt(i, false); }
     scene.add(b);
+  }
+  /** Prépare les shaders du lot (couleurs et ombres) sans figer le jeu : compilés à sa première image, ils la figeaient 100 à 160 ms.
+   *  compile(objet) : préparation vers l'image du jeu ; ombres : carte d'ombres du soleil. */
+  async prepare(renderer, camera, scene, compile, ombres) {
+    const b = this.lot, old = renderer.getRenderTarget(), jobs = []; b.visible = false; if (!renderer.compileAsync) return;
+    jobs.push(compile(b));
+    // une ombre se dessine sans brouillard : avec lui, three.js préparerait un autre shader
+    const fog = scene.fog; scene.fog = null;
+    try { this.ombre.side = this.mat.shadowSide ?? T.BackSide; b.material = this.ombre; renderer.setRenderTarget(ombres || null); if (ombres) jobs.push(renderer.compileAsync(b, camera, scene)); }
+    finally { scene.fog = fog; b.material = this.mat; renderer.setRenderTarget(old); }
+    await Promise.all(jobs);
   }
   /** Après les poses de l'image : range les gardes visibles. cam : caméra de l'image. */
   range(guards, cam) {

@@ -1,3 +1,4 @@
+import { corpsRigide } from "./corpsRigide.js";
 import { Metro } from "./metro.js";
 import { LooseDecor } from "./looseProps.js";
 import { socialLife } from "./attention.js";
@@ -12,11 +13,14 @@ import { Street } from "./street.js";
 // Partie Playground : joueur local (déplacements, sprint, endurance, accroupi, escalade, visée),
 // joueurs distants synchronisés, coups, bidons explosifs, ragdoll, effets caméra et HUD.
 import * as THREE from "three";
+import { matieresParFormat } from "./streetscape.js";
 import wire from "../../shared/wire.js";
 import { Character, EMOTES, ACTS, WALK_ACTS } from "./character.js";
 import { syncBatches } from "./spriteBatch.js";
 import { CrowdParts } from "./crowd.js";
-import { warmVariants } from "./warmup.js";
+import { ombresTemoins, warmVariants } from "./warmup.js";
+import { SKIN_BY_ID } from "./skins.js";
+import PASSANTS from "../../shared/passants.json";
 import { postfx } from "./postfx.js";
 import { buildAmbient, makeFire, prepareTenus, rangeTenus } from "./ambient.js";
 import { vueDirecte } from "./vueDirecte.js";
@@ -85,11 +89,8 @@ const RAG_R = [0.15, 0.16, 0.12, 0.09, 0.09, 0.07, 0.07, 0.06, 0.06, 0.1, 0.1, 0
 const SEND_INTERVAL = 0.05;
 const killIcon = w => KILL_ICON[w] || (w === "headshot" ? "🎯" : w === "explosion" ? "💥" : w === "flamethrower" ? "🔥" : itemIcon(w) === "·" ? "☠" : itemIcon(w));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-// Personnage d'un autre joueur ou PNJ masqué (hors champ) : ses matrices ne sont pas recalculées. Dès qu'il réapparaît,
-// sa racine (qui bouge à chaque image) force la mise à jour de tous ses os. (Pas pour le joueur local : son arme sert
-// encore quand il est masqué en visée.)
-const UMW = THREE.Object3D.prototype.updateMatrixWorld;
-function skipHidden(force) { if (this.visible && (!this.reusePose || force)) UMW.call(this, force); }
+// place prise par un joueur (mesurée sur toutes les tenues, armes et postures) : 1,67 m et 2,67 m en visée, en frappant ou en lançant ; 0,37 m sous ses pieds en l'air
+const geste = c => c.aiming || c.aimPitch > 0.2 || c.attackT >= 0 || c.throwT >= 0 || c.punchT >= 0, enAir = new Set(["jump", "fall", "climb", "ladder", "slide"]);
 
 
 // Les impacts successifs utilisent exactement les mêmes images clés.
@@ -130,7 +131,7 @@ export class PlaygroundGame {
     this.remotes = new Map(); this.ragdolls = new Map();
 
     // Joueur local
-    this.me = new Character(); this.me.faceNear = true;
+    this.me = new Character(); this.me.faceNear = true; this.me.cacheRig(); corpsRigide(this.me);
     this.scene.add(this.me.root);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3();
     this.yaw = 0; this.pitch = -0.15; this.facing = 0;
@@ -198,6 +199,13 @@ export class PlaygroundGame {
       const at = new THREE.Vector3(0, -50, 0), far = at.clone().add(new THREE.Vector3(0, 0, 3));
       this.fx.explosion(at, "rocket", -50); this.fx.shot(at, far); this.fx.shot(at, far, { silent: true }); this.fx.flame(at, new THREE.Vector3(0, 0, 1), 5);
       this.fx.trail(at); this.fx.feathers(at, 2); this.fx.blood(at, 2); this.fx.path([at, far]); this.fx.fireOn(at); this.fx.dust(at, 1); this.fx.glintSprite().removeFromParent();
+      // un passant qui disparaît est remplacé 15 s plus tard par une tenue tirée au sort : celles que la carte n'a pas encore
+      const M = this.world.map, la = new Set([...this.npcPool?.keys() || [], ...[...this.npcs?.values() || []].map(o => o.skin)]);
+      this.passants = M.npcRoutes?.length && !["heist", "decharge"].includes(this.room.state.mode) ? PASSANTS.filter(s => !la.has(s)).sort((a, b) => !!SKIN_BY_ID[b]?.model - !!SKIN_BY_ID[a]?.model) : [];
+      this.habitants?.prepare(this.passants.filter(s => SKIN_BY_ID[s]?.pat).length);
+      matieresParFormat(this.scene);
+      // les ombres du réglage choisi, avant de compiler : en mode Performance tout était préparé avec ombres, puis refait sans en pleine partie
+      if (this.world.sun) this.world.sun.castShadow = gfx("shadows") > 0;
       this.scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ["map", "emissiveMap", "bumpMap", "normalMap"]) if (m[k]) this.renderer.initTexture(m[k]); });
       this.fx.updateTrails(0);
       // L'atlas et le programme des chiffres sont dans une scène HUD
@@ -214,8 +222,20 @@ export class PlaygroundGame {
       if (this.renderer.compileAsync) { const done = () => { this.compiling = null; }; this.compiling = postfx.compileAsync(this.renderer, this.scene, this.camera).then(done, done); }
       else { this.renderer.compile(this.scene, this.camera); this.render(); }
       warmVariants(this.renderer, this.scene, this.camera); // déjà fait au salon en général ; sinon compilé en parallèle
+      if (this.renderer.isWebGLRenderer) ombresTemoins(this.scene, true);
     } catch (e) { console.warn("préchauffage", e); }
     finally { this.fx.clear(true); }
+  }
+
+  /** Tour de préparation fini (main.js) : la carte est rendue telle quelle. */
+  prepared() { this.warmSteps = 0; ombresTemoins(this.scene, false); }
+  /** Dans le temps qui reste derrière l'écran de chargement, une chose par appel : tenues des amis (ils peuvent arriver en cours de
+   *  partie), passants à venir. Leur première fabrication figeait l'image 5 à 100 ms. Faux : tout est prêt. */
+  prepareNext(friends) {
+    const L = this.toPrepare ??= [...friends.slice(0, 8).map(f => () => { const c = new Character(f.skin); if (f.bag) c.setBag(f.bag); c.dispose(); }),
+      ...(this.passants || []).map(s => () => { const c = new Character(s); this.rangeNpc(c, s); this.habitants?.ajoute(c); })];
+    const f = L.shift(); if (!f) return false;
+    try { f(); } catch (e) { console.warn("préparation", e); } return true;
   }
 
   // ---------------- Réseau ----------------
@@ -417,7 +437,7 @@ export class PlaygroundGame {
     this.habitants = HabitantsLot.ok(this) ? new HabitantsLot(this, [...this.npcPool.values()].flat()) : null;
     prepareTenus(this.scene, [...new Set((this.world.map.habitants || []).map(h => h.prop))]);
     room.state.npcs.onAdd((n, id) => {
-      const o = { state: n, skin: n.skin, char: this.npcPool.get(n.skin)?.pop() || new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry }; o.char.root.updateMatrixWorld = skipHidden; o.char.cacheRig();
+      const o = { state: n, skin: n.skin, char: this.npcPool.get(n.skin)?.pop() || new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry }; o.char.cacheRig(); corpsRigide(o.char);
       o.char.root.position.copy(o.target); o.char.root.rotation.y = n.ry; this.scene.add(o.char.root);
       if (n.w) o.char.setWeapon(n.w);
       if (n.prop) { o.prop = makeFire(n.prop, this.scene); o.prop.root.position.set(n.x + Math.sin(n.ry) * 0.95, n.y, n.z + Math.cos(n.ry) * 0.95); this.scene.add(o.prop.root); o.prop.root.rotation.y = n.ry; } // feu devant les survivants / campeurs
@@ -480,7 +500,7 @@ export class PlaygroundGame {
       }
       const r = { state: p, char: new Character(p.skin), target: new THREE.Vector3(p.x, p.y, p.z), ry: p.ry, emoteSeq: p.anim === "emote" ? -1 : p.emoteSeq, punchSeq: p.punchSeq,
         stepDist: 0, last: new THREE.Vector3(p.x, p.y, p.z), prevAnim: p.anim };
-      r.char.root.position.copy(r.target); r.char.root.updateMatrixWorld = skipHidden; r.char.cacheRig(); this.scene.add(r.char.root); r.char.setVest(p.ar > 0, p.ar > 0); r.char.setBag(p.bag); r.jetSeq = p.jet;
+      r.char.root.position.copy(r.target); r.char.cacheRig(); corpsRigide(r.char); this.scene.add(r.char.root); r.char.setVest(p.ar > 0, p.ar > 0); r.char.setBag(p.bag); r.jetSeq = p.jet;
       r.tag = this.tagLayer.add(); r.tagSpot = false;
       const paintTag = r.paintTag = () => {
         const mine = this.myTeam();
@@ -1557,7 +1577,7 @@ export class PlaygroundGame {
     const flare = settings.sunFlare !== false && !settings.perfMode && !!this.scene.userData.fx?.rays;
     if (flare && !this.sunFlare) this.sunFlare = buildSunFlare(this.scene, this.world); else if (!flare && this.sunFlare) { this.sunFlare.dispose(); this.sunFlare = null; }
     // animaux, gyrophares, front lointain
-    if (!tiny && !this.ambient) this.ambient = buildAmbient(this.room.state.map, this.scene, this.room.state.bounds || 58, audio); else if (tiny && this.ambient) { this.ambient.dispose(); this.ambient = null; }
+    if (!tiny && !this.ambient) this.ambient = buildAmbient(this.room.state.map, this.scene, this.room.state.bounds || 58, audio, this.renderer); else if (tiny && this.ambient) { this.ambient.dispose(); this.ambient = null; }
   }
   /** Textures des tenues à la nouvelle définition. */
   refreshSkins() { for (const c of [this.me, ...[...this.remotes.values()].map(r => r.char), ...[...this.npcs?.values() || []].map(o => o.char)]) if (c.skin) c.setSkin(c.skin); }
@@ -2030,15 +2050,22 @@ export class PlaygroundGame {
     this.projM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.projM);
     const entre = root => !root.visible && this.frustum.intersectsSphere((s.center.set(root.position.x, root.position.y + 1, root.position.z), s));
     for (const r of this.remotes.values()) if (!r.isSpec && !r.state.loading && entre(r.char.root)) { r.char.root.visible = true; r.char.root.reusePose = false; }
+    // joueur entièrement couvert par un mur : pas dessiné à l'écran (son ombre, elle, reste dessinée)
+    // (sauf sur le plan du Braquage : les toits et le haut des murs y sont coupés)
+    const vue = this.vue ??= vueDirecte(this.world.colliders), coupe = this.heist?.plan.actif, tetes = this.room.state.mutator === "heads";
+    for (const r of this.remotes.values()) { const c = r.char, root = c.root; root.derriere = root.visible && !coupe && !c.emoting && !c.healing && !c.ragdoll && vue.cacheSur(r, root.position, cam.position, geste(c) ? 1.7 : 1.5, tetes ? 3.4 : geste(c) ? 2.75 : 2.4, enAir.has(c.state) ? 0.4 : 0.06); }
     for (const o of this.npcs.values()) if (o.hors && o.murs?.vu !== false && entre(o.char.root)) {
       o.hors = false; o.char.root.visible = true; o.char.root.reusePose = false;
       o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; o.neuve = true; o.prop?.update(0, o.act);
     }
   }
-  updateNpcs(dt) {
-    const vue = this.vue ??= vueDirecte(this.world.colliders), cam = this.camera.position, zone = this.world.sun?.castShadow ? this.world.sun.shadow.camera.right + 3 : 0, maintenant = performance.now(); vue.oeil(cam, dt);
+  updateNpcs(image) {
+    const vue = this.vue ??= vueDirecte(this.world.colliders), cam = this.camera.position, zone = this.world.sun?.castShadow ? this.world.sun.shadow.camera.right + 3 : 0, maintenant = performance.now(); vue.oeil(cam, image);
     const sphere = this.sphere ??= new THREE.Sphere(new THREE.Vector3(), 1.4);
     for (const [id, o] of this.npcs) {
+      // ni à l'écran ni visible derrière son mur : revu 480 fois par seconde (le contrôle des murs a un huitième de seconde d'avance)
+      o.pas = (o.pas ?? Math.random() / 480) + image; if (!o.char.root.visible && !o.tenu && o.pas < 1 / 480) continue;
+      const dt = o.pas; o.pas = 0;
       const root = o.char.root, rag = this.ragdolls.has(o.char), held = !rag && !o.state.dead && this.street.hold(id, o, dt); // tenu par un joueur : collé à lui, sans retard
       o.tenu = held;
       if (!rag && !o.state.dead && !held) {
@@ -2195,8 +2222,8 @@ export class PlaygroundGame {
     sun.target.position.set(sx, 0, sz); sun.position.copy(sun.target.position).add(this.world.sunOffset);
     const rs = this.renderer.shadowMap; rs.autoUpdate = false;
     if (!sun.castShadow) return;
-    // Le niveau Haut garde la cadence adaptative historique. Un déplacement
-    // ou une destruction invalide immédiatement les ombres, quel que soit le plafond.
+    // Le niveau Haut garde la cadence adaptative historique (une image sur trois à haut FPS), plafonnée à 480 par seconde :
+    // plus que l'écran n'en montre. Un déplacement ou une destruction invalide immédiatement les ombres, quel que soit le plafond.
     const moved = sx !== this.shadowX || sz !== this.shadowZ;
     this.shadowX = sx; this.shadowZ = sz;
     if (moved) sun.shadow.staticDirty = true;
@@ -2204,10 +2231,11 @@ export class PlaygroundGame {
     this.shadowTime = (this.shadowTime || 0) + dt;
     const rate = this.shadowRate;
     const due = rate > 0 ? this.shadowTime >= 1 / rate :
-      rate < 0 || this.shadowSkip >= (this.dtAvg < 1 / 150 ? 3 : this.dtAvg < 1 / 50 ? 2 : 1);
+      rate < 0 || (this.shadowSkip >= (this.dtAvg < 1 / 150 ? 3 : this.dtAvg < 1 / 50 ? 2 : 1) && this.shadowTime >= 1 / 480);
     if (sun.shadow.staticDirty || due) {
       rs.needsUpdate = true; this.shadowSkip = 0;
-      this.shadowTime = due && rate > 0 ? this.shadowTime % (1 / rate) : 0;
+      // le reste du temps est gardé : 480 ombres par seconde en moyenne, pas moins
+      this.shadowTime = !due || rate < 0 ? 0 : this.shadowTime % (1 / (rate || 480));
     }
   }
 
@@ -2234,9 +2262,39 @@ export class PlaygroundGame {
     for (const [sid, c] of this.mateEls) if (!seen.has(sid)) { c.remove(); this.mateEls.delete(sid); }
     const on = this.mateEls.size > 0; if (el.classList.contains("hidden") === on) el.classList.toggle("hidden", !on);
   }
+  /** Écart du viseur : glisse vers sa nouvelle valeur en 40 ms, à vitesse constante, en repartant de l'écart affiché. C'est le mouvement de
+   *  l'ancienne transition CSS ; relancée à chaque image, elle laissait des milliers d'animations mortes au navigateur (0,2 ms par image en
+   *  bougeant ou en tirant). Écrit 240 fois par seconde au plus (165 avant), et plus du tout quand l'écart ne bouge pas.
+   *  direct : sans glisser (cercle du fusil à pompe, traits qui viennent d'apparaître, animations de l'interface coupées). */
+  moveCross(gap, direct) {
+    const neuf = !(Math.abs(gap - this.lastGap) <= 0.3);
+    if (!neuf && this.gapVu === this.gapTo) return;
+    const now = performance.now(), k = (now - this.gapAt) / 40;
+    let v = k < 1 ? this.gapFrom + (this.gapTo - this.gapFrom) * k : this.gapTo;
+    if (neuf) { this.lastGap = gap; this.gapFrom = v; this.gapTo = Number(gap.toFixed(1)); this.gapAt = now; }
+    if (direct) { v = this.gapTo; this.gapAt = -1e9; }
+    if (v === this.gapVu || (!direct && now - this.gapEcrit < 1000 / 240)) return;
+    this.gapVu = v; this.gapEcrit = now; this.dom.cross.style.setProperty("--gap", v.toFixed(2) + "px");
+  }
+  /** Barre d'endurance : glisse en 0,1 s avec la courbe « ease » de CSS, comme sa transition d'avant, mais n'écrit que par quart de pour cent
+   *  (un demi-pixel) au lieu d'une mise en page à chaque image. */
+  moveStamina(to) {
+    if (to === this.stTo && this.stVu === to) return;
+    const now = performance.now(), k = (now - this.stAt) / 100, neuf = to !== this.stTo;
+    let v = this.stTo;
+    if (k < 1) {
+      // cubic-bezier(.25, .1, .25, 1) : instant de la courbe où x vaut k, puis sa hauteur
+      let t = k; for (let i = 0; i < 5; i++) t -= (((t - 0.75) * t + 0.75) * t - k) / ((3 * t - 1.5) * t + 0.75);
+      v = this.stFrom + (this.stTo - this.stFrom) * ((-1.7 * t + 2.4) * t + 0.3) * t;
+    }
+    if (neuf) { this.stFrom = v ?? to; this.stTo = to; this.stAt = now; }
+    if (settings.uiAnim === false || v === undefined) { v = to; this.stAt = -1e9; }
+    if (v !== to) v = Math.round(v * 4) / 4;
+    if (v !== this.stVu) { this.stVu = v; this.dom.st.style.width = v + "%"; }
+  }
   updateHud(dt) {
     this.updateMates(dt);
-    const stw = Math.round(this.stamina); if (stw !== this.lastSt) { this.lastSt = stw; this.dom.st.style.width = stw + "%"; } // écrit seulement si ça change
+    this.moveStamina(Math.round(this.stamina));
     if (this.exhausted !== this.wasExhausted) {
       this.wasExhausted = this.exhausted;
       this.dom.stWrap.classList.toggle("exhausted", this.exhausted);
@@ -2252,11 +2310,13 @@ export class PlaygroundGame {
     // Viseur = dispersion réelle des balles (s'écarte en courant, en sautant, en tirant…)
 
 
+    const traits = (crossState & 14) === 2; // les quatre traits sont affichés (ni cercle du fusil à pompe, ni lunette)
     if (g && !(crossState&8)) {
       const spread = this.currentSpread(), fovR = THREE.MathUtils.degToRad(this.camera.fov) / 2;
       const gap = Math.max(3, Math.tan(spread) / Math.tan(fovR) * innerHeight / 2);
-      if (Math.abs(gap - (this.lastGap || 0)) > 0.3) { this.lastGap = gap; this.dom.cross.style.setProperty("--gap", gap.toFixed(1) + "px"); }
+      this.moveCross(gap, !traits || !this.traitsVus || settings.uiAnim === false);
     }
+    this.traitsVus = traits;
     // Porte à portée de main (devant soi)
     this.nearDoor = null;
     if (this.world.doors?.size && !this.dead) { let bd = 2.3; const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);

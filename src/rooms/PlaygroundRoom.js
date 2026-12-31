@@ -95,7 +95,7 @@ class PlaygroundState extends Schema {
 class Npc extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.hp = 100; this.dead = false; this.skin = "default"; this.anim = "walk"; this.w = ""; this.prop = ""; } }
 defineTypes(Npc, { x: "float32", y: "float32", z: "float32", ry: "float32", hp: "uint8", dead: "boolean", skin: "string", anim: "string", w: "string", prop: "string" });
 defineTypes(PlaygroundState, { mutator: "string", format: "string", players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, deploys: { map: Deploy }, vehicles: { map: Vehicle }, cargos: { map: Cargo }, lava: "float32", doors: "string", power: "string", cycle: "float32", dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8" });
-const NPC_SKINS = ["default", "recrue", "urban", "desert", "mecano", "cowboy", "soldat", "chef", "infirmier", "arctic", "clown", "pirate", "mannequin", "astronaute", "nounours"];
+const NPC_SKINS = require("../../shared/passants.json"); // le client les prépare pendant le chargement
 
 const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "ladder", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch", "prone", "pronemove"]);
 const EMOTES = new Set((progression.PROG.emotes || []).map(e => e.id)); // toutes les emotes connues (celles à débloquer sont vérifiées par canEmote)

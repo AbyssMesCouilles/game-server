@@ -235,10 +235,12 @@ const teeTex = texture(384, 384, x => {
 });
 const BULBS = 34, NEON = [0xff2f7d, 0x22d3ff, 0xffd12e, 0x7d4dff, 0x3dff8f, 0xff7a1f];
 
-/** Machine à sous, façade vers +Z. */
-function slotMachine() {
-  const g = new THREE.Group(), red = 0xb3123f, dark = 0x3a0a30, gold = 0xffc24a, W = .94;
-  g.add(weld([[box(W, .66, .56), red, 0, .33, 0], [box(W + .06, .05, .62, .02), dark, 0, .025, 0], [box(W + .04, .1, .7, .035), dark, 0, .72, .07], [box(W, .78, .46), red, 0, 1.15, 0], [box(.98, .36, .3, .05), dark, 0, 1.7, 0], [box(.7, .3, .02, .008), 0x1a0614, 0, .4, .275], [box(.74, .56, .03, .012), dark, 0, 1.15, -.23], [box(.74, .44, .03, .012), dark, 0, .37, -.28]], std({ roughness: .26, metalness: .15 })));
+/** Formes de la machine à sous, soudées une seule fois puis gardées : les refaire à chaque emote figeait l'image 15 à 35 ms. */
+const W = .94; let machine = null;
+export function machineForms() {
+  if (machine) return machine;
+  const red = 0xb3123f, dark = 0x3a0a30, gold = 0xffc24a, geo = list => weld(list, new THREE.MeshBasicMaterial()).geometry;
+  const caisse = geo([[box(W, .66, .56), red, 0, .33, 0], [box(W + .06, .05, .62, .02), dark, 0, .025, 0], [box(W + .04, .1, .7, .035), dark, 0, .72, .07], [box(W, .78, .46), red, 0, 1.15, 0], [box(.98, .36, .3, .05), dark, 0, 1.7, 0], [box(.7, .3, .02, .008), 0x1a0614, 0, .4, .275], [box(.74, .56, .03, .012), dark, 0, 1.15, -.23], [box(.74, .44, .03, .012), dark, 0, .37, -.28]]);
   const T = (w, h, x, y, z, d = .035) => [box(w, h, d, .01), gold, x, y, z];
   const trims = [T(.84, .05, 0, 1.4, .26, .16), T(.84, .05, 0, .95, .26, .16), T(.05, .5, -.4, 1.175, .26, .16), T(.05, .5, .4, 1.175, .26, .16), T(.028, .42, -.128, 1.175, .27, .13), T(.028, .42, .128, 1.175, .27, .13), T(.74, .022, 0, .555, .285), T(.74, .022, 0, .245, .285), T(.022, .33, -.36, .4, .285), T(.022, .33, .36, .4, .285), T(W + .02, .02, 0, .772, .42), T(W + .02, .025, 0, 1.53, .23)];
   trims.push([box(.52, .09, .2, .03), 0xe8ecf4, 0, .11, .33], [box(.52, .06, .02, .008), gold, 0, .175, .425], [new THREE.CylinderGeometry(.05, .05, .1, 16).rotateZ(PI / 2), 0xe8ecf4, W / 2 + .04, 1, .06]);
@@ -249,7 +251,14 @@ function slotMachine() {
   const dos = new THREE.ExtrudeGeometry(star, { depth: .03, bevelEnabled: true, bevelThickness: .014, bevelSize: .012, bevelSegments: 2 }).scale(1.75, 1.75, 1).rotateY(PI); trims.push([dos, gold, 0, 1.15, -.245]);
   for (const s of [-1, 1]) trims.push(T(.78, .025, 0, 1.15 + s * .285, -.24), T(.025, .59, s * .38, 1.15, -.24), T(.78, .025, 0, .37 + s * .225, -.29), T(.025, .47, s * .38, .37, -.29));
   for (let i = 0; i < 5; i++) trims.push(T(.5, .028, 0, .25 + i * .06, -.29));
-  g.add(weld(trims, std({ roughness: .22, metalness: .85 }))); g.star = weld([top], std({ roughness: .22, metalness: .7, emissive: 0x6a3c00 })); g.star.position.set(0, 1.985, -.005); g.add(g.star);
+  return machine = { caisse, trims: geo(trims), star: geo([top]) };
+}
+/** Les deux images de la machine (7 Mo) : 15 ms d'image figée à la première emote. Une fois envoyées, elles restaient déjà pour toujours. */
+export const machineImages = () => [reelTex(), signTex()];
+/** Machine à sous, façade vers +Z. */
+function slotMachine() {
+  const g = new THREE.Group(), S = machineForms(), piece = (geo, o) => { const m = new THREE.Mesh(geo, std({ vertexColors: true, ...o })); m.castShadow = true; return m; };
+  g.add(piece(S.caisse, { roughness: .26, metalness: .15 }), piece(S.trims, { roughness: .22, metalness: .85 })); g.star = piece(S.star, { roughness: .22, metalness: .7, emissive: 0x6a3c00 }); g.star.position.set(0, 1.985, -.005); g.add(g.star);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(.9, .29), new THREE.MeshBasicMaterial({ map: signTex(), toneMapped: false })); sign.position.set(0, 1.7, .152); g.add(sign); g.sign = sign.material; const verso = new THREE.Mesh(sign.geometry, sign.material); verso.position.set(0, 1.7, -.152); verso.rotation.y = PI; g.add(verso);
   const belly = new THREE.Mesh(new THREE.PlaneGeometry(.69, .29), new THREE.MeshBasicMaterial({ map: signTex() })); belly.position.set(0, .4, .287); g.add(belly);
   // rouleaux : le cylindre dépasse de la façade, le cadre doré le découpe
@@ -270,11 +279,11 @@ function halfHeart(s) {
 }
 const fadeCone = () => { const g = new THREE.ConeGeometry(1, 1, 24, 1, true).translate(0, -.5, 0), p = g.attributes.position, a = new Float32Array(p.count * 4); for (let i = 0; i < p.count; i++) a.set([1, 1, 1, p.getY(i) > -.5 ? .42 : 0], i * 4); g.setAttribute("color", new THREE.BufferAttribute(a, 4)); return g; };
 /** Faisceau : opaque au cœur, fondu sur les bords selon l'angle de vue. */
-const beamMat = () => { const m = glowMat(); m.onBeforeCompile = s => {
+export const beamMat = () => { const m = glowMat(); m.onBeforeCompile = s => {
   s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vBn; varying vec3 vBv;").replace("#include <project_vertex>", "#include <project_vertex>\nmat3 bim = mat3(instanceMatrix); vBn = mat3(modelViewMatrix) * (bim * (normal / vec3(dot(bim[0], bim[0]), dot(bim[1], bim[1]), dot(bim[2], bim[2])))); vBv = -mvPosition.xyz;");
   s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vBn; varying vec3 vBv;").replace("#include <color_fragment>", "#include <color_fragment>\nfloat bk = abs(dot(normalize(vBn), normalize(vBv))); diffuseColor.a *= bk * bk;"); }; return m; };
 const fadeDisc = () => { const g = new THREE.CircleGeometry(1, 28).rotateX(-PI / 2), p = g.attributes.position, a = new Float32Array(p.count * 4); for (let i = 0; i < p.count; i++) a.set([1, 1, 1, hypot(p.getX(i), p.getZ(i)) < .5 ? .8 : 0], i * 4); g.setAttribute("color", new THREE.BufferAttribute(a, 4)); return g; };
-const glowMat = o => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, ...o });
+export const glowMat = o => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, ...o });
 /** Bouteille sans marque : verre teinté, col et capsule. */
 const bottleGeo = () => lathe([[0, 0], [.036, 0], [.04, .01], [.04, .135], [.035, .158], [.0165, .196], [.0145, .27], [.018, .274], [.018, .286], [0, .286]], 16);
 /** Étiquette crème, bande de couleur et capsule dorée, posées sur la bouteille. */

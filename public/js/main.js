@@ -1432,7 +1432,7 @@ function drawPortrait(id) {
     renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc, cam);
     const px = new Uint8Array(W * H * 4); renderer.setRenderTarget(old); renderer.setClearColor(oc, oa);
     if (renderer.readRenderTargetPixelsAsync) await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H, px); else renderer.readRenderTargetPixels(rt, 0, 0, W, H, px); // lecture sans bloquer l'image
-    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d"), im = g.createImageData(W, H);
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d", { willReadFrequently: true }), im = g.createImageData(W, H); // image relue aussitôt : gardée hors de la carte graphique (jusqu'à 34 ms d'attente sinon, en pleine partie)
     for (let y = 0; y < H; y++) im.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
     g.putImageData(im, 0, 0); c.dispose(); rt.dispose();
     const blob = await new Promise(r => cv.toBlob(r, "image/png")); if (blob) cachePut("img", key, blob);
@@ -2362,6 +2362,10 @@ async function enterGame(room) {
     return;
   }
   showGameLoading(room.state?.map || "conteneur", room.state?.variant || ""); glProgress(0.25);
+  { // sons de combat rendus pendant le chargement, en commençant par les armes portées et posées au sol
+    const armes = new Set(), note = kind => { const w = S.def(kind)?.snd; if (w) armes.add(w); };
+    room.state?.players?.forEach(p => p.inv?.forEach(it => note(it.kind))); room.state?.pickups?.forEach(p => note(p.kind)); audio.prepareCombat(armes);
+  }
   clearTimeout(worldTimer); performance.mark("g:state"); try { await waitTex(); const M = await loadMapData(room.state?.map || "conteneur", room.state?.variant || null); await loadWorldCache(M); } catch (e) { console.error(e); } performance.mark("g:mapdata");
   if (net.game !== room) return; // quitté entre-temps
   loading(false);
@@ -2379,8 +2383,13 @@ async function enterGame(room) {
       if (game !== g0) return;
       const drawn = (game.frame || 0) - f0 >= 3 && !(game.warmSteps > 0);
       if (drawn && !fence) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
-      const done = fence && gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED;
-      if (done || performance.now() - t0 > 5000) { if (fence) gl.deleteSync(fence); game.warmSteps = 0; hideGameLoading(); if (gpuPace.sampling) gpuPace.kick = 60; } else setTimeout(wait, 16);
+      const sons = audio.rendus?.pret !== false || performance.now() - t0 > 2500; // au plus 2,5 s : un son pas prêt se fabrique en direct
+      const done = sons && fence && gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED;
+      if (done || performance.now() - t0 > 5000) { if (fence) gl.deleteSync(fence); game.prepared();
+        // l'écran de chargement reste au moins une seconde : ce temps sert à préparer la suite (60 ms de plus au pire s'il n'en reste pas)
+        const end = Math.max(loadT0 + 960, performance.now() + 60), amis = (friendsData.friends || []).filter(f => f.skin).sort((a, b) => !!b.online - !!a.online);
+        const next = () => { if (game !== g0) return; if (performance.now() < end && game.prepareNext(amis)) return setTimeout(next, 0); hideGameLoading(); if (gpuPace.sampling) gpuPace.kick = 60; };
+        next(); } else setTimeout(wait, 16);
     }; setTimeout(wait, 16); }
   $("hudMap").textContent = "· " + (room.state.map === "decharge" ? "La Décharge" : HEIST.BY_LIEU.get(String(room.state.map).replace(/^heist-/, ""))?.nom || mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
   document.querySelector(".hud-mode").firstChild.textContent = { heist: "BRAQUAGE ", decharge: "DÉCHARGE ", escalade: "ESCALADE D'ARMES ", lava: "SOL DE LAVE ", "1v1": "1 VS 1 ", "2v2": "2 VS 2 ", "1v2": "1 VS 2 " }[room.state.mode] || "PLAYGROUND ";

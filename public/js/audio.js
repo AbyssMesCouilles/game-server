@@ -1,3 +1,4 @@
+import { SonsRendus } from "./sonsRendus.js";
 import { ATELIER_EMOTES, atelierMusic } from "./sugarAtelierEmotes.js";
 import { SPECTACLE_EMOTES, spectacleMusic } from "./sugarSpectacle.js";
 import { V3_EMOTES, v3Music } from "./vague3/emotes.js";
@@ -70,7 +71,9 @@ class AudioEngine {
   }
 
   // ---------- sons liés à la partie ----------
-  live = []; timers = new Set(); held = null;
+  live = []; timers = new Set(); held = null; rendus = null;
+  /** Sous l'écran de chargement : rend d'avance les sons de combat (d'abord ceux de « armes ») et monte l'écho du lieu, long à calculer. */
+  prepareCombat(armes) { if (!this.ctx || this.rendus) return; this.sfxReverb(); (this.rendus = new SonsRendus(this)).prepare(armes); }
   /** Retient une source assez longue pour survivre à la partie (elle ne s'arrête d'elle-même qu'à `end`). */
   keep(src, end) {
     const now = this.ctx.currentTime; this.held?.push(src); if (end - now < 0.35) return;
@@ -117,6 +120,7 @@ class AudioEngine {
     if (!this.ctx) return;
     if (this.amb) { this.live.push({ src: this.amb.s }, { src: this.amb.lfo }); this.amb = null; }
     this.fadeOut(this.sfx, this.live.map(l => l.src), fade); this.live = [];
+    this.rendus?.libere(); this.rendus = null;
     this.rv = this.rvRoom = this.rvOpenG = this.rvRoomG = null; // la réverbération garde sa traîne : on en refait une au prochain besoin
     this.sfx = this.ctx.createGain(); this.sfx.connect(this.sfxVol);
   }
@@ -151,8 +155,8 @@ class AudioEngine {
   }
   /** Départ vers la résonance « pièce » seule (sons de proximité à l'intérieur). */
   roomSend() { this.sfxReverb(); return this.rvRoom; }
-  tone({ type = "sine", f0, f1 = f0, dur = 0.1, vol = 0.2, a = 0.005, dest, delay = 0 }) {
-    const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+  tone({ type = "sine", f0, f1 = f0, dur = 0.1, vol = 0.2, a = 0.005, dest, delay = 0, at = 0 }) {
+    const t = at || this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
     this.env(g, t, a, vol, dur); o.connect(g).connect(dest || this.sfx); o.start(t); o.stop(t + dur + 0.05); this.keep(o, t + dur);
   }
@@ -174,18 +178,26 @@ class AudioEngine {
     }
     s.connect(f).connect(g); out.connect(dest || this.sfx); s.start(t, Math.random()); s.stop(t + dur + 0.05); this.keep(s, t + dur);
   }
-  noise({ dur = 0.1, vol = 0.2, type = "lowpass", f0 = 1000, f1 = f0, q = 1, a = 0.003, dest, delay = 0 }) {
-    const t = this.ctx.currentTime + delay, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+  noise({ dur = 0.1, vol = 0.2, type = "lowpass", f0 = 1000, f1 = f0, q = 1, a = 0.003, dest, delay = 0, at = 0 }) {
+    const t = at || this.ctx.currentTime + delay, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
     s.buffer = this.noiseBuf; s.loop = true; f.type = type; f.Q.value = q;
     f.frequency.setValueAtTime(f0, t); if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
     this.env(g, t, a, vol, dur); s.connect(f).connect(g).connect(dest || this.sfx);
     s.start(t, Math.random()); s.stop(t + dur + 0.05); this.keep(s, t + dur);
   }
 
+  /** Monte un son long geste par geste, un par image, pour ne jamais en ralentir une : [heure, recette], dans l'ordre. L'heure est celle
+   *  du départ du son, donc rien ne change à l'oreille. Un geste est monté un quart de seconde avant d'être entendu : une image figée ne l'avale pas. */
+  etale(gestes, i = 0) {
+    for (const debut = i; i < gestes.length && (i === debut || document.hidden || gestes[i][0] - this.ctx.currentTime < 0.25); i++) gestes[i][1](gestes[i][0]);
+    if (i < gestes.length) this.later(() => this.etale(gestes, i), 4);
+  }
+
   /** Joue un effet. opts.vol (0-1), opts.pan (-1..1), opts.mat (asphalt|metal|wood|concrete), opts.k (intensité 0-1). */
   play(name, opts = {}) {
     if (this.quiet || !this.ctx || this.ctx.state !== "running") return;
     const vol = opts.vol ?? 1; if (vol < 0.01) return;
+    if (this.rendus?.joue(name, opts)) return;
     const r = (a, b) => a + Math.random() * (b - a);
     if (sweetSound(this, name, opts, r)) return; // Saison 1 : armes sucrées et coin-coin
     const dest = this.out(vol, opts.pan || 0, opts.rel);
@@ -636,34 +648,32 @@ class AudioEngine {
         break;
       }
       case "dryfire": this.noise({ dur: 0.03, vol: 0.2, type: "bandpass", f0: 2500, q: 4, dest }); break;
-      case "reload": {
-        const D = opts.dur || 1.5, m = opts.mode || "mag";
-        const click = (f, v, t) => { this.noise({ dur: 0.04, vol: v, type: "bandpass", f0: f, q: 5, dest, delay: t }); this.tone({ type: "triangle", f0: f * 0.55, dur: 0.04, vol: v * 0.2, dest, delay: t }); };
-        const slide = (f0, f1, v, t, d = 0.12) => this.noise({ dur: d, vol: v, type: "bandpass", f0, f1, q: 3, a: 0.02, dest, delay: t });
-        const thunk = (v, t) => { this.tone({ f0: 170, f1: 85, dur: 0.08, vol: v, dest, delay: t }); this.noise({ dur: 0.05, vol: v * 0.6, type: "bandpass", f0: 1100, q: 3, dest, delay: t }); };
+      case "reload": { // chaque geste est monté dans sa propre image, à l'heure exacte fixée ici (voir etale)
+        const D = opts.dur || 1.5, m = opts.mode || "mag", t0 = this.ctx.currentTime, gestes = [], pose = (delay, fn) => gestes.push([t0 + delay, fn]);
+        const click = (f, v, at) => { this.noise({ dur: 0.04, vol: v, type: "bandpass", f0: f, q: 5, dest, at }); this.tone({ type: "triangle", f0: f * 0.55, dur: 0.04, vol: v * 0.2, dest, at }); };
+        const slide = (f0, f1, v, at, d = 0.12) => this.noise({ dur: d, vol: v, type: "bandpass", f0, f1, q: 3, a: 0.02, dest, at });
+        const thunk = (v, at) => { this.tone({ f0: 170, f1: 85, dur: 0.08, vol: v, dest, at }); this.noise({ dur: 0.05, vol: v * 0.6, type: "bandpass", f0: 1100, q: 3, dest, at }); };
         if (m === "shell") { // distant : chaque cartouche puis la pompe
-          for (let i = 0; i < (opts.shells || 0); i++) { click(1500, 0.2, (i + 1) * (opts.shellTime || 0.5) - 0.06); this.tone({ type: "triangle", f0: 700, dur: 0.05, vol: 0.05, dest, delay: (i + 1) * (opts.shellTime || 0.5) - 0.04 }); }
-          if (opts.shells) { slide(1300, 900, 0.22, opts.shells * opts.shellTime + 0.12, 0.07); slide(900, 1400, 0.22, opts.shells * opts.shellTime + 0.26, 0.07); }
-          break;
+          for (let i = 0; i < (opts.shells || 0); i++) { pose((i + 1) * (opts.shellTime || 0.5) - 0.06, t => click(1500, 0.2, t)); pose((i + 1) * (opts.shellTime || 0.5) - 0.04, at => this.tone({ type: "triangle", f0: 700, dur: 0.05, vol: 0.05, dest, at })); }
+          if (opts.shells) { pose(opts.shells * opts.shellTime + 0.12, t => slide(1300, 900, 0.22, t, 0.07)); pose(opts.shells * opts.shellTime + 0.26, t => slide(900, 1400, 0.22, t, 0.07)); }
+        } else if (m === "cylinder") { // barillet : ouvrir, éjecter les douilles, 6 cartouches, refermer
+          pose(D * 0.08, t => click(1700, 0.25, t));
+          for (let i = 0; i < 6; i++) pose(D * 0.2 + i * 0.025, at => this.tone({ type: "triangle", f0: r(3000, 4200), dur: 0.06, vol: 0.05, dest, at }));
+          for (let i = 0; i < 6; i++) pose(D * (0.38 + i * 0.065), t => click(r(1200, 1500), 0.12, t));
+          pose(D * 0.88, t => click(2300, 0.32, t));
+        } else if (m === "single") { // culasse : lever, tirer, insérer, pousser, verrouiller
+          pose(D * 0.08, t => click(1500, 0.25, t)); pose(D * 0.15, t => slide(900, 1500, 0.22, t)); pose(D * 0.45, t => click(1100, 0.2, t)); pose(D * 0.47, t => thunk(0.15, t));
+          pose(D * 0.74, t => slide(1500, 900, 0.22, t)); pose(D * 0.86, t => click(2100, 0.3, t));
+        } else if (m === "rocket") { // tube qui glisse puis se verrouille
+          pose(D * 0.35, at => this.tone({ f0: 100, f1: 60, dur: 0.2, vol: 0.35, dest, at })); pose(D * 0.42, t => slide(500, 900, 0.22, t, 0.3));
+          pose(D * 0.8, t => click(1800, 0.3, t)); pose(D * 0.82, t => thunk(0.25, t));
+        } else if (opts.w === "flame") {
+          pose(D * 0.3, at => this.noise({ dur: 0.5, vol: 0.2, type: "highpass", f0: 3000, a: 0.05, dest, at })); pose(D * 0.7, t => thunk(0.3, t)); pose(D * 0.85, t => click(1600, 0.25, t));
+        } else { // chargeur : déverrouillage, sortie, insertion, armement
+          pose(D * 0.1, t => click(1800, 0.22, t)); pose(D * 0.2, t => slide(700, 1300, 0.16, t)); pose(D * 0.6, t => thunk(0.3, t)); pose(D * 0.62, t => click(1300, 0.22, t));
+          pose(D * 0.84, t => slide(1600, 2400, 0.25, t, 0.06)); pose(D * 0.9, t => click(2400, 0.32, t));
         }
-        if (m === "cylinder") { // barillet : ouvrir, éjecter les douilles, 6 cartouches, refermer
-          click(1700, 0.25, D * 0.08);
-          for (let i = 0; i < 6; i++) this.tone({ type: "triangle", f0: r(3000, 4200), dur: 0.06, vol: 0.05, dest, delay: D * 0.2 + i * 0.025 });
-          for (let i = 0; i < 6; i++) click(r(1200, 1500), 0.12, D * (0.38 + i * 0.065));
-          click(2300, 0.32, D * 0.88); break;
-        }
-        if (m === "single") { // culasse : lever, tirer, insérer, pousser, verrouiller
-          click(1500, 0.25, D * 0.08); slide(900, 1500, 0.22, D * 0.15); click(1100, 0.2, D * 0.45); thunk(0.15, D * 0.47);
-          slide(1500, 900, 0.22, D * 0.74); click(2100, 0.3, D * 0.86); break;
-        }
-        if (m === "rocket") { // tube qui glisse puis se verrouille
-          this.tone({ f0: 100, f1: 60, dur: 0.2, vol: 0.35, dest, delay: D * 0.35 }); slide(500, 900, 0.22, D * 0.42, 0.3);
-          click(1800, 0.3, D * 0.8); thunk(0.25, D * 0.82); break;
-        }
-        if (opts.w === "flame") { this.noise({ dur: 0.5, vol: 0.2, type: "highpass", f0: 3000, a: 0.05, dest, delay: D * 0.3 }); thunk(0.3, D * 0.7); click(1600, 0.25, D * 0.85); break; }
-        // chargeur : déverrouillage, sortie, insertion, armement
-        click(1800, 0.22, D * 0.1); slide(700, 1300, 0.16, D * 0.2); thunk(0.3, D * 0.6); click(1300, 0.22, D * 0.62);
-        slide(1600, 2400, 0.25, D * 0.84, 0.06); click(2400, 0.32, D * 0.9); break;
+        this.etale(gestes); break;
       }
       case "shellIn": this.noise({ dur: 0.05, vol: 0.22, type: "bandpass", f0: 1500, q: 5, dest }); this.tone({ type: "triangle", f0: 700, dur: 0.05, vol: 0.05, dest, delay: 0.02 }); break;
       case "pump": this.noise({ dur: 0.07, vol: 0.26, type: "bandpass", f0: 1300, f1: 900, q: 3, dest }); this.noise({ dur: 0.07, vol: 0.26, type: "bandpass", f0: 900, f1: 1500, q: 3, dest, delay: 0.14 }); this.tone({ f0: 160, f1: 90, dur: 0.06, vol: 0.12, dest, delay: 0.15 }); break;

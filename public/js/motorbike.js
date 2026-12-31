@@ -244,22 +244,27 @@ function studioMat() {
   const env = new THREE.CanvasTexture(cv); env.mapping = THREE.EquirectangularReflectionMapping; env.colorSpace = THREE.SRGBColorSpace;
   const m = surfaceMat.clone(); m.userData = { shared: true }; m.envMap = env; m.envMapIntensity = 1.1; return m;
 }
-// Modèle construit à la première emote et partagé par tous les pilotes ; libéré quand le dernier descend de moto.
+// Modèle partagé par tous les pilotes. Quand le dernier descend, la carte graphique est libérée ; les formes restent en mémoire
+// (les reconstruire à chaque emote figeait l'image 8 à 19 ms).
 let shared = null, users = 0;
-export function acquireBike() {
+export function bikeForms() {
   if (!shared) {
     const inv = new THREE.Matrix4().makeRotationX(RAKE).setPosition(HEAD).invert();
     shared = { frame: pack(frame()), steer: pack(steering(), inv), front: pack(wheel(0.058, true)), rear: pack(wheel(0.078, false)), lamps: lamps(), lampMat: new THREE.MeshBasicMaterial({ vertexColors: true }) };
   }
-  users++;
-  const S = shared, bike = new THREE.Group(), steer = new THREE.Group(), mk = (g, p, m = surfaceMat, sh = true) => { const o = new THREE.Mesh(g, m); o.castShadow = sh; p.add(o); return o; };
+  return shared;
+}
+export function acquireBike() {
+  const S = bikeForms(); users++;
+  const bike = new THREE.Group(), steer = new THREE.Group(), mk = (g, p, m = surfaceMat, sh = true) => { const o = new THREE.Mesh(g, m); o.castShadow = sh; p.add(o); return o; };
   mk(S.frame, bike); steer.position.copy(HEAD); steer.rotation.set(RAKE, 0, 0); mk(S.steer, steer); bike.add(steer);
   const front = mk(S.front, steer), rear = mk(S.rear, bike); front.position.set(0, -AXLE_F.distanceTo(HEAD), 0); rear.position.copy(AXLE_R); mk(S.lamps, bike, S.lampMat, false);
   let live = true;
   return { bike, studio() { S.studio ||= studioMat(); bike.traverse(o => { if (o.material === surfaceMat) o.material = S.studio; }); }, steer, front, rear, /** guidon : angle autour de la colonne */ turn(a) { steer.rotation.y = a; },
     /** poignée (droite si sx < 0) en repère moto, guidon tourné compris */
     grip(sx, out, axis) { const m = steer.matrix; steer.updateMatrix(); for (const [o, src, w] of [[out, RIDE.grip, 1], [axis, RIDE.gripAxis, 0]]) { o.copy(src); if (sx > 0) o.x = -o.x; gripV.copy(o); if (w) gripV.sub(HEAD); gripV.applyAxisAngle(X, -RAKE); if (w) gripV.applyMatrix4(m); else gripV.transformDirection(m); o.copy(gripV); } },
-    release() { if (!live) return; live = false; bike.removeFromParent(); if (--users) return; for (const k of ["frame", "steer", "front", "rear", "lamps", "lampMat"]) S[k].dispose(); S.studio?.envMap.dispose(); S.studio?.dispose(); shared = null; } };
+    release() { if (!live) return; live = false; bike.removeFromParent(); if (--users) return; for (const k of ["frame", "steer", "front", "rear", "lamps", "lampMat"]) S[k].dispose(); S.studio?.envMap.dispose(); S.studio?.dispose(); S.studio = null; } };
 }
 const gripV = v(), X = v(1, 0, 0);
-export const bikeTriangles = () => shared ? ["frame", "steer", "front", "rear", "lamps"].reduce((n, k) => n + shared[k].index.count / 3, 0) : 0;
+/** Triangles envoyés à la carte graphique : 0 quand personne ne roule. */
+export const bikeTriangles = () => shared && users ? ["frame", "steer", "front", "rear", "lamps"].reduce((n, k) => n + shared[k].index.count / 3, 0) : 0;

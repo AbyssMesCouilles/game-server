@@ -53,25 +53,26 @@ function plainOf(m) {
 }
 /** Fusionne des objets fixes en un seul, couleurs dans les sommets. */
 function merge(list, material) {
-  let nv = 0, ni = 0; for (const o of list) { const g = o.geometry, n = g.attributes.position.count; nv += n; ni += g.index ? g.index.count : n; }
+  let nv = 0, ni = 0; for (const o of list) { const g = o.geometry, n = g.partie?.m ?? g.attributes.position.count; nv += n; ni += g.index ? g.partie?.n ?? g.index.count : n; }
   const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), C = new Float32Array(nv * 3), I = nv < 65535 ? new Uint16Array(ni) : new Uint32Array(ni), c = new THREE.Color();
   let v = 0, k = 0;
   for (const o of list) {
-    const A = o.geometry.attributes, m = o.material, n = A.position.count, ident = o.matrixWorld.equals(ID), id = o.geometry.index;
+    // partie : l'objet partage ses tampons avec d'autres (decorFondu.js), seuls ses sommets et ses triangles sont copiés
+    const A = o.geometry.attributes, m = o.material, part = o.geometry.partie, d = part ? part.v : 0, n = part ? part.m : A.position.count, ident = o.matrixWorld.equals(ID), id = o.geometry.index;
     c.copy(m.color); if (m.map) c.multiply(averageColor(m.map));
     let pos=A.position,norm=A.normal;
     if(!ident){
       pos=pos.clone().applyMatrix4(o.matrixWorld);
       norm=norm.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(o.matrixWorld));
     }
-    P.set(pos.array.subarray(0,n*3),v*3);
+    P.set(pos.array.subarray(d*3,(d+n)*3),v*3);
     const col=m.vertexColors?A.color:null;
     for(let i=0;i<n;i++){
       const j=(v+i)*3;
-      N[j]=norm.getX(i);N[j+1]=norm.getY(i);N[j+2]=norm.getZ(i);
-      C[j]=c.r*(col?col.getX(i):1);C[j+1]=c.g*(col?col.getY(i):1);C[j+2]=c.b*(col?col.getZ(i):1);
+      N[j]=norm.getX(d+i);N[j+1]=norm.getY(d+i);N[j+2]=norm.getZ(d+i);
+      C[j]=c.r*(col?col.getX(d+i):1);C[j+1]=c.g*(col?col.getY(d+i):1);C[j+2]=c.b*(col?col.getZ(d+i):1);
     }
-    if (id) for (let i = 0; i < id.count; i++) I[k++] = id.array[i] + v; else for (let i = 0; i < n; i++) I[k++] = i + v;
+    if (id) for (let i = part ? part.i : 0, f = part ? i + part.n : id.count; i < f; i++) I[k++] = id.array[i] - d + v; else for (let i = 0; i < n; i++) I[k++] = i + v;
     v += n;
   }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("color", new THREE.BufferAttribute(C, 3)); g.setIndex(new THREE.BufferAttribute(I, 1));

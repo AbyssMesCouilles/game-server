@@ -9,6 +9,12 @@ import { postfx } from "./postfx.js";
 import { Character } from "./character.js";
 import { coatMaterial } from "./items.js";
 import COATS from "../../shared/coats.json";
+import { beamMat, glowMat, machineForms, machineImages } from "./demandeEmotes.js";
+import { bikeForms } from "./motorbike.js";
+import { facing } from "./sugarAtelierEmotes.js";
+import { atelierMats } from "./sugarAtelier.js";
+import { tissuTemoin } from "./breeze.js";
+import { liquidMaterial } from "./liquid.js";
 
 // Skins qui ajoutent une variante de shader (relevé en passant tous les skins et tous les styles en revue).
 // Un personnage par skin : un skin à modèle libère ses matériaux quand on en change, il doit rester tel quel.
@@ -26,13 +32,62 @@ function sendTextures(renderer) {
   later(step);
 }
 
+// Échantillons : une petite forme par variante de shader qui n'apparaît jamais pendant le chargement (décors des emotes, boissons,
+// tenues transparentes ou flottantes, câble du harpon…). Chacune se compilait à sa première apparition : 7 à 155 ms d'image figée.
+// Liste relevée en dessinant les 76 emotes, les 154 armes et objets, les 99 tenues, les sacs, les revêtements, les effets et les
+// évènements de carte. Une variante tient au type de matière, à ses
+// options, aux instances, et aux données de la forme : la taille et les couleurs ne comptent pas.
+let ombres = null;
+function samples() {
+  // invisible : le moteur WebGL compile quand même ; WebGPU, qui n'a pas ces variantes, l'ignore
+  const g = new THREE.Group(); g.visible = false; const D = THREE.DoubleSide, map = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); map.colorSpace = THREE.SRGBColorSpace; map.needsUpdate = true;
+  const forme = (couleur = 0, tissu = false, nue = false) => { const b = new THREE.PlaneGeometry(0.1, 0.1), n = b.attributes.position.count;
+    if (nue) { b.deleteAttribute("normal"); b.deleteAttribute("uv"); }
+    if (couleur) b.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * couleur).fill(1), couleur));
+    if (tissu) b.setAttribute("souplesse", new THREE.BufferAttribute(new Uint8Array(n), 1, true)); return b; };
+  const os = b => { const n = b.attributes.position.count; b.setAttribute("skinIndex", new THREE.BufferAttribute(new Uint8Array(n * 4), 4)); b.setAttribute("skinWeight", new THREE.BufferAttribute(new Uint8Array(n * 4).fill(255), 4, true)); return b; };
+  const F = forme(), F3 = forme(3), F4 = forme(4), M = new THREE.Matrix4(), blanc = new THREE.Color(1, 1, 1);
+  const B = o => new THREE.MeshBasicMaterial(o), N = o => new THREE.MeshStandardMaterial(o);
+  const un = (m, f = F) => { const o = new THREE.Mesh(f, m); g.add(o); return o; };
+  const lot = (m, teinte, f = F) => { const o = new THREE.InstancedMesh(f, m, 1); o.setMatrixAt(0, M); if (teinte) o.setColorAt(0, blanc); g.add(o); return o; };
+  // une seule forme
+  for (const m of [B({ map }), B({ map, toneMapped: false }), B({ transparent: true, toneMapped: false }), B({ transparent: true, fog: false }), B({ side: D }), B({ map, side: D, transparent: true }), N({ side: D }), N({ side: D, transparent: true }), N({ side: THREE.BackSide }), N({ flatShading: true }),
+    N({ map, side: D, alphaTest: 0.5 }), new THREE.MeshPhysicalMaterial({ clearcoat: 1, transparent: true }), liquidMaterial({ color: 0xffffff })]) un(m);
+  for (const m of atelierMats(map)) un(m, F4);
+  un(B({ vertexColors: true }), F3); un(N({ vertexColors: true, transparent: true }), F3); un(B({ vertexColors: true, side: D }), forme(3, false, true));
+  g.add(new THREE.Sprite(new THREE.SpriteMaterial({ map })), new THREE.Sprite(new THREE.SpriteMaterial({ map, fog: false })), new THREE.Line(forme(0, false, true), new THREE.LineBasicMaterial()));
+  // en plusieurs exemplaires, sans puis avec une teinte par exemplaire
+  for (const m of [B({}), B({ toneMapped: false }), B({ transparent: true }), B({ side: D }), B({ side: D, transparent: true }), B({ map, side: D }), B({ map, side: D, transparent: true }), N({ transparent: true }), facing(B({ map, side: D, transparent: true }))]) lot(m, false);
+  lot(N({ vertexColors: true }), false, F3);
+  for (const m of [B({ toneMapped: false }), B({ transparent: true }), B({ map, transparent: true }), B({ side: D }), N({ transparent: true }), N({ side: D }), facing(B({ map, side: D, transparent: true }))]) lot(m, true);
+  lot(beamMat(), true, F4); lot(glowMat(), true, F4);
+  // tenues : étoffe transparente, étoffe à deux faces qui bouge au vent
+  g.add(new THREE.SkinnedMesh(os(forme(3)), N({ vertexColors: true, transparent: true })), new THREE.SkinnedMesh(os(forme(3, true)), tissuTemoin(N({ vertexColors: true, side: D }))));
+  // ombres : ces deux-là doivent vraiment être dessinées (voir ombresTemoins)
+  ombres = new THREE.Group(); ombres.position.set(0, -80, 0);
+  const a = new THREE.Mesh(F, N({ map, side: D, alphaTest: 0.5 })), b = new THREE.InstancedMesh(F, N({}), 1); b.setMatrixAt(0, M); b.setColorAt(0, blanc);
+  for (const o of [a, b]) { o.castShadow = true; o.frustumCulled = false; ombres.add(o); }
+  return g;
+}
+/** Deux petites formes posées loin sous la carte pendant le tour de préparation, derrière l'écran de chargement : le shader d'ombre
+ *  des décors d'emotes se prépare avec les vrais réglages d'ombre de la carte. on = false : retirées avant de jouer. */
+export function ombresTemoins(scene, on) { if (!on) ombres?.removeFromParent(); else if (ombres) scene.add(ombres); }
+
 // Gardien construit par petits morceaux : un personnage par temps libre au salon (avant : ~60 ms d'un bloc, juste
 // quand le bouton « Jouer » apparaît) ; d'un coup si une partie le demande avant la fin (derrière l'écran de chargement).
 let group = null, steps = null, next = 0, waiting = [];
 function buildSteps() {
   group = new THREE.Group(); group.name = "préchauffage"; group.position.set(0, -80, 0);
   steps = [...SKIN_SAMPLES.map(id => () => { const ch = new Character(); ch.setSkin(id); ch.update(0.016); group.add(ch.root); }),
-    () => { const box = new THREE.BoxGeometry(0.1, 0.1, 0.1); for (const c of COATS) { if (c.wave) continue; const m = coatMaterial(c.id); if (!m) continue; const mesh = new THREE.Mesh(box, m); mesh.castShadow = true; group.add(mesh); } }];
+    () => { const box = new THREE.BoxGeometry(0.1, 0.1, 0.1); for (const c of COATS) { if (c.wave) continue; const m = coatMaterial(c.id); if (!m) continue; const mesh = new THREE.Mesh(box, m); mesh.castShadow = true; group.add(mesh); } },
+    // Éclats de vitre et bout du canon brûlant : jamais dessinés avant la première vitre cassée et la première longue rafale.
+    // Leur shader se compilait à cet instant (60 à 75 ms d'image figée pour la vitre, 7 à 19 ms pour le canon).
+    () => { const box = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+      for (const m of [new THREE.MeshStandardMaterial({ roughness: 0.1, metalness: 0.6, transparent: true, opacity: 0.35, depthWrite: false }),
+        new THREE.MeshBasicMaterial({ color: 0xff3708, transparent: true, depthWrite: false })]) group.add(new THREE.Mesh(box, m)); },
+    () => group.add(samples()),
+    // décors d'emotes lourds (machine à sous, moto) : leurs formes prenaient 8 à 35 ms sur l'image où l'emote commence, à chaque fois
+    machineForms, () => { for (const t of machineImages()) queue.push(t); }, bikeForms];
 }
 function finish() { group.updateMatrixWorld(true); keeper = group; for (const f of waiting.splice(0)) f(keeper); return keeper; }
 function buildNow() { if (keeper) return keeper; if (!steps) buildSteps(); while (next < steps.length) steps[next++](); return finish(); }

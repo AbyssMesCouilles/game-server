@@ -125,6 +125,8 @@ function legacy(g,sk,base) {
   }
   if(any) g.setAttribute("souplesse",new T.BufferAttribute(a,1,true));
 }
+/** Matière de tissu d'essai : elle sert seulement à préparer le shader des tenues qui bougent au vent (warmup.js). */
+export function tissuTemoin(m) { hook(m,"tissu",fabricShader,{brise:{value:new T.Vector4()}}); return m; }
 export function fitBreeze(c) {
   const f=c.fabric ||= {u:new T.Vector4(),x:0,z:0,vx:0,vz:0,turn:0,bank:0,t:0,lift:0};
   for(const mesh of c.model?.meshes || c.bodyMeshes || []) {

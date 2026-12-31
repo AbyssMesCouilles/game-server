@@ -72,7 +72,7 @@ function measureAssets() {
   const addT = t => { if (t?.isTexture && !T.has(t)) { T.add(t); b += texBytes(t); } };
   scene.traverse(o => {
     const g = o.geometry;
-    if (g && !Gs.has(g)) { Gs.add(g); for (const a of Object.values(g.attributes)) b += a.array?.byteLength || 0; b += g.index?.array.byteLength || 0; }
+    if (g) for (const a of [...Object.values(g.attributes), g.index]) if (a && !Gs.has(a)) { Gs.add(a); b += a.array?.byteLength || 0; } // un tampon partagé ne compte qu'une fois
     if (o.isInstancedMesh) b += o.instanceMatrix.array.byteLength + (o.instanceColor?.array.byteLength || 0);
     for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) for (const k of TEX) addT(m[k]);
   });

@@ -4,6 +4,8 @@ import PL from "../../shared/planche.js";
 import { dessinePlanche } from "./planche.js";
 import {roundVolume,compactSurface,signage,highrise,crateFace,containerFace,meadow} from "./streetscape.js";
 import { dressSky, softCube, porcelain, stream } from "./skyDistrict.js";
+import { AnimauxLot, matiereAnimale } from "./animauxLot.js";
+import { relieDecor } from "./decorFondu.js";
 import {ashfall,paintAsphalt,paintSigns,paintMasonry,bakeDistrict,trimDistrict,SIGN_ROWS} from "./ashfall.js";
 // Construction des décors : la map Playground (conteneurs) et la scène du lobby.
 import * as THREE from "three";
@@ -188,7 +190,7 @@ let built = null, liteWorld = false, skySize = 256, bareWorld = false, plainOn =
 export function setLiteWorld(on, size = 256, bare = false, plain = false) { liteWorld = !!on; skySize = size; bareWorld = bare; plainOn = plain; if (built) styleWorld(built); }
 /** Carte graphique réinitialisée (veille, pilote) : le ciel et les reflets n'existaient que dans sa mémoire, on les redessine. */
 export function rebakeWorld() { if (!built) return; built.setSky(0); styleWorld(built); built.sun.shadow.staticDirty = true; }
-function styleWorld(w) { w.setLite(liteWorld); w.setSky(skySize); w.setBare(bareWorld); w.setPlain(plainOn); }
+function styleWorld(w) { w.setLite(liteWorld); w.setSky(skySize); w.setBare(bareWorld); w.setPlain(plainOn); if (!plainOn) w.relie(); }
 const reusable = M => built && built.id === M.id;
 /** Modèles détaillés (effets avancés) : feuilles, jantes, vitres réfléchissantes, appliqués à la carte suivante et en direct. */
 let detailWorld = false;
@@ -231,6 +233,7 @@ export function releaseShadows(light) {
   s.staticDirty = s.needsUpdate = true;
 }
 function disposeWorld(w) {
+  w.troupe?.dispose();
   w.plain.set(false); // objets et matières d'origine remis en place avant d'être libérés
   clearDarkZones(); w.cycle?.dispose();
   w.scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { for(const t of [m.map,m.bumpMap,m.alphaMap])t?.dispose();m.dispose(); }); });
@@ -812,7 +815,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
   into = buckets;
   return { objs: [...far].map(([m, geos]) => {
     const g = compactSurface(mergeStatic(geos)), o = new THREE.Mesh(g, m); for (const x of geos) if (x !== g) x.dispose();
-    o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.staticShadow = true; scene.add(o); return o;
+    o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.staticShadow = o.decorFixe = true; scene.add(o); return o;
   }) };
   });
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a3d40, metalness: 0.7, roughness: 0.4 }); poleMat.userData.desc = "pole";
@@ -830,9 +833,10 @@ function buildPlayground(renderer, MAP, opts = {}) {
     if (e.index) g.setIndex(new THREE.BufferAttribute(e.index, 1));
     const m = new THREE.Mesh(g, mat);
     if(e.sectors)trimDistrict(m,e.sectors);
-    m.castShadow = e.cast; m.receiveShadow = e.recv; m.matrixAutoUpdate = false; scene.add(m); if (e.solid) solids.push(m);
+    m.castShadow = e.cast; m.receiveShadow = e.recv; m.matrixAutoUpdate = false; m.decorFixe = true; scene.add(m); if (e.solid) solids.push(m);
   }
   if (cached && !cacheOk) opts.onBadCache?.();
+  if (cached) cached.meshes = null; // les tableaux ne tiennent plus que par leurs formes : libérés quand le décor est réuni
   const record = !cached && opts.cacheKey ? [] : null;
   // Fusion : un mesh par matériau (les boîtes écrites directement d'abord, puis les autres formes du même matériau)
   for (const [m, B] of fastBuckets) {
@@ -844,7 +848,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
   for (const [key, geos] of buckets) {
     const small = !!key.small, mat = small ? key.small : key;
     const merged = compactSurface(mergeStatic(geos));
-    const m = new THREE.Mesh(merged, mat); m.castShadow = !small; m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
+    const m = new THREE.Mesh(merged, mat); m.castShadow = !small; m.receiveShadow = true; m.matrixAutoUpdate = false; m.decorFixe = true; scene.add(m);
     const solid = mat !== shed && mat !== poleMat && mat !== neon && !passMats.has(mat) && !(mat.transparent && mat.opacity < 0.5); if (solid) solids.push(m);
     if (noShadow.has(mat)) m.castShadow = m.receiveShadow = false;
     if (record) { if (!mat.userData.desc) record.bad = true; record.push({ desc: mat.userData.desc, cast: m.castShadow, recv: m.receiveShadow, solid, index: merged.index?.array, attrs: Object.fromEntries(Object.entries(merged.attributes).map(([n, a]) => [n,[a.itemSize,a.array,a.normalized]])) }); }
@@ -854,6 +858,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
     }
     geos.forEach(g => g !== merged && g.dispose());
   }
+  buckets.clear(); fastBuckets.clear();
 
   for (const [m, B] of brk) { // murs cassables : un mesh par matériau (sommets modifiables)
     const g = new THREE.BufferGeometry(), pos = new THREE.BufferAttribute(B.p.array.slice(), 3); pos.setUsage(THREE.DynamicDrawUsage);
@@ -944,7 +949,9 @@ function buildPlayground(renderer, MAP, opts = {}) {
   }
   if (doorTick) updaters.push(doorTick);
   // Chevaux : silhouette réaliste (formes lissées) en 3 morceaux animés : corps qui respire, cou + tête qui broutent, queue qui fouette
-  for (const d of horseList) { const h = buildHorse(d, lite); scene.add(h.root); updaters.push(h.update); }
+  const chevaux = horseList.map(d => buildHorse(d, lite)), troupe = chevaux.length && AnimauxLot.ok(renderer) ? new AnimauxLot(scene, chevaux) : null; // un seul envoi pour tous
+  for (const h of chevaux) { if (!troupe) scene.add(h.root); updaters.push(h.update); }
+  if (troupe) updaters.push(() => troupe.range());
   for (const d of scene.userData.carousels || []) { const c = buildCarousel(d); scene.add(c.root); updaters.push(c.update); }
   // Pluie : traits qui tombent autour de la caméra (un seul appel de dessin, positions recyclées)
   let update = null;
@@ -1211,7 +1218,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
   const cycle = TH.cycle ? buildDayCycle({ renderer, scene, sun, sunOffset: sunOffsetV, sky, skyScene, drawSky: () => { if (!cubeCam) return false; drawSky(); return true; }, TH }) : null;
   if (cycle) updaters.push((dt, cam) => cycle.update(dt, cam));
   const own = [...scene.children];
-  return { skyScene, setLite: setExtras, setSky, setBare, plain, setPlain, environment: () => env, get lite() { return liteNow; }, skyTargets, cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, artSheet:MAP.loose?.some(b=>b.kind==="frame"||b.kind==="pc") ? baseMat("img").map : null, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power, dynamic };
+  return { skyScene, setLite: setExtras, setSky, setBare, plain, setPlain, environment: () => env, get lite() { return liteNow; }, skyTargets, cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, artSheet:MAP.loose?.some(b=>b.kind==="frame"||b.kind==="pc") ? baseMat("img").map : null, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power, dynamic, troupe, relie: () => relieDecor(scene, renderer) };
 }
 
 // ---------- Scène du lobby ----------
@@ -1245,7 +1252,7 @@ export function buildLobbyStage() {
 }
 
 // ---------- Cheval réaliste (procédural) ----------
-const horseMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05 });
+const horseMat = matiereAnimale(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05 }));
 /** Tapis à bagages (aéroport) : bande qui tourne en ovale, valises et sacs qui défilent dessus. */
 function buildCarousel(d) {
   const root = new THREE.Group(), W = d.w || 6, Dd = d.d || 3, y = d.y || 0.58, r = Dd / 2 - 0.35, half = W / 2 - Dd / 2;

@@ -388,7 +388,7 @@ export async function createEngine(gl, bounds, fail, smooth) {
 
   function inspectMaterial(m) {
     if (!m || !m.visible || m.userData.spriteBatch || m.userData.liq) return;
-    if (m.isShaderMaterial || (!m.breezeFields && Object.hasOwn(m, "onBeforeCompile")) || !r.library.getMaterialNodeClass(m.type)) reason = "matériau spécifique";
+    if (m.isShaderMaterial || (!m.breezeFields && !m.arrondis && Object.hasOwn(m, "onBeforeCompile")) || !r.library.getMaterialNodeClass(m.type)) reason = "matériau spécifique";
   }
 
   function inspect(o) {
