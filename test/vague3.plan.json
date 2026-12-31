@@ -11,7 +11,7 @@
   "tenues-b": {"fichier": "public/js/vague3/tenuesB.js", "objets": [
    {"type":"skin","id":"s1_pelote","name":"Mamie Pelote","rar":"super","shop":true,"price":2000,"desc":"Soixante ans de tricot. Zéro maille perdue. Zéro pitié.","collection":"Club Maille","corps":"femme"},
    {"type":"skin","id":"s1_gus","name":"Gus Jacquard","rar":"hard","shop":true,"price":1200,"desc":"Un pull, douze nuages, trois avions. Il a tout compté.","collection":"Club Maille","corps":"fort"},
-   {"type":"skin","id":"s1_come","name":"Côme Torsade","rar":"hard","quest":"q_s1_sk_come","desc":"On ne voit que ses yeux. Et ses moufles.","collection":"Club Maille","corps":"fin"},
+   {"type":"skin","id":"s1_come","name":"Côme Torsade","rar":"hard","quest":"q_s1_sk_come","desc":"Ses moufles ne tiennent qu’à un fil. Lui aussi.","collection":"Club Maille","corps":"fin"},
    {"type":"skin","id":"s1_ninon","name":"Ninon Pompon","rar":"medium","shop":true,"price":900,"desc":"Quatre mètres d’écharpe. Elle a eu froid une fois.","collection":"Club Maille","corps":"femme"}
   ]},
   "tenues-c": {"fichier": "public/js/vague3/tenuesC.js", "objets": [
