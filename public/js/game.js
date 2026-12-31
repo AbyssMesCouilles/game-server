@@ -2237,9 +2237,39 @@ export class PlaygroundGame {
     for (const [sid, c] of this.mateEls) if (!seen.has(sid)) { c.remove(); this.mateEls.delete(sid); }
     const on = this.mateEls.size > 0; if (el.classList.contains("hidden") === on) el.classList.toggle("hidden", !on);
   }
+  /** Écart du viseur : glisse vers sa nouvelle valeur en 40 ms, à vitesse constante, en repartant de l'écart affiché. C'est le mouvement de
+   *  l'ancienne transition CSS ; relancée à chaque image, elle laissait des milliers d'animations mortes au navigateur (0,2 ms par image en
+   *  bougeant ou en tirant). Écrit 240 fois par seconde au plus (165 avant), et plus du tout quand l'écart ne bouge pas.
+   *  direct : sans glisser (cercle du fusil à pompe, traits qui viennent d'apparaître, animations de l'interface coupées). */
+  moveCross(gap, direct) {
+    const neuf = !(Math.abs(gap - this.lastGap) <= 0.3);
+    if (!neuf && this.gapVu === this.gapTo) return;
+    const now = performance.now(), k = (now - this.gapAt) / 40;
+    let v = k < 1 ? this.gapFrom + (this.gapTo - this.gapFrom) * k : this.gapTo;
+    if (neuf) { this.lastGap = gap; this.gapFrom = v; this.gapTo = Number(gap.toFixed(1)); this.gapAt = now; }
+    if (direct) { v = this.gapTo; this.gapAt = -1e9; }
+    if (v === this.gapVu || (!direct && now - this.gapEcrit < 1000 / 240)) return;
+    this.gapVu = v; this.gapEcrit = now; this.dom.cross.style.setProperty("--gap", v.toFixed(2) + "px");
+  }
+  /** Barre d'endurance : glisse en 0,1 s avec la courbe « ease » de CSS, comme sa transition d'avant, mais n'écrit que par quart de pour cent
+   *  (un demi-pixel) au lieu d'une mise en page à chaque image. */
+  moveStamina(to) {
+    if (to === this.stTo && this.stVu === to) return;
+    const now = performance.now(), k = (now - this.stAt) / 100, neuf = to !== this.stTo;
+    let v = this.stTo;
+    if (k < 1) {
+      // cubic-bezier(.25, .1, .25, 1) : instant de la courbe où x vaut k, puis sa hauteur
+      let t = k; for (let i = 0; i < 5; i++) t -= (((t - 0.75) * t + 0.75) * t - k) / ((3 * t - 1.5) * t + 0.75);
+      v = this.stFrom + (this.stTo - this.stFrom) * ((-1.7 * t + 2.4) * t + 0.3) * t;
+    }
+    if (neuf) { this.stFrom = v ?? to; this.stTo = to; this.stAt = now; }
+    if (settings.uiAnim === false || v === undefined) { v = to; this.stAt = -1e9; }
+    if (v !== to) v = Math.round(v * 4) / 4;
+    if (v !== this.stVu) { this.stVu = v; this.dom.st.style.width = v + "%"; }
+  }
   updateHud(dt) {
     this.updateMates(dt);
-    const stw = Math.round(this.stamina); if (stw !== this.lastSt) { this.lastSt = stw; this.dom.st.style.width = stw + "%"; } // écrit seulement si ça change
+    this.moveStamina(Math.round(this.stamina));
     if (this.exhausted !== this.wasExhausted) {
       this.wasExhausted = this.exhausted;
       this.dom.stWrap.classList.toggle("exhausted", this.exhausted);
@@ -2255,11 +2285,13 @@ export class PlaygroundGame {
     // Viseur = dispersion réelle des balles (s'écarte en courant, en sautant, en tirant…)
 
 
+    const traits = (crossState & 14) === 2; // les quatre traits sont affichés (ni cercle du fusil à pompe, ni lunette)
     if (g && !(crossState&8)) {
       const spread = this.currentSpread(), fovR = THREE.MathUtils.degToRad(this.camera.fov) / 2;
       const gap = Math.max(3, Math.tan(spread) / Math.tan(fovR) * innerHeight / 2);
-      if (Math.abs(gap - (this.lastGap || 0)) > 0.3) { this.lastGap = gap; this.dom.cross.style.setProperty("--gap", gap.toFixed(1) + "px"); }
+      this.moveCross(gap, !traits || !this.traitsVus || settings.uiAnim === false);
     }
+    this.traitsVus = traits;
     // Porte à portée de main (devant soi)
     this.nearDoor = null;
     if (this.world.doors?.size && !this.dead) { let bd = 2.3; const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);

@@ -494,9 +494,10 @@ export const Arsenal = {
   },
   /** Anneau de progression près du viseur (rechargement, charge). */
   paintRing(k, text, cls, shells) {
-    const el = this.dom.reload; el.classList.remove("hidden");
-    el.className = "reload-ring " + (cls || "");
-    this.dom.reloadArc.style.strokeDashoffset = (119.4 * (1 - Math.max(0, Math.min(1, k)))).toFixed(1);
+    // écrit seulement si ça se voit (l'arc avance d'un quart de pixel) : chaque écriture fait repeindre l'interface, 0,1 ms par image
+    const el = this.dom.reload, name = cls ? "reload-ring " + cls : "reload-ring", arc = 119.4 * (1 - Math.max(0, Math.min(1, k)));
+    if (el.className !== name) el.className = name;
+    if (!(Math.abs(arc - this.arcVu) < 0.27) || ((k <= 0 || k >= 1) && arc !== this.arcVu)) { this.arcVu = arc; this.dom.reloadArc.style.strokeDashoffset = arc.toFixed(1); }
     if (this.dom.reloadText.textContent !== text) this.dom.reloadText.textContent = text;
     const pips = shells ? Array.from({ length: shells.mag }, (_, i) => `<i class="${i < shells.have ? "on" : ""}"></i>`).join("") : "";
     if (this.dom.reloadPips._html !== pips) { this.dom.reloadPips._html = pips; this.dom.reloadPips.innerHTML = pips; }
