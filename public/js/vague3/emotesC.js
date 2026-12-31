@@ -194,9 +194,9 @@ const NIMP = pantin(), RAIDE = { R: [null, null], L: [null, null] }, POUCE = [0,
 function nimPose(t, V, w) {
   const o = NIMP, { R, L } = o.hands, q = nimChute(t), osc = .055 * sin((t - 5.2) * 9) * hump(t, 5.2, 5.35, 5.5, 5.75), th = q * PI / 2 - osc, raide = hump(t, ZAP, ZAP + .06, 8.47, 8.55), pose = -.055 * hump(t, 7, 7.2, BOND, POSE), rb = hump(t, ZAP, ZAP + .06, 8.5, 8.68), bond = nimHaut(t), saut = nimSaut(t), y = nimYaw(t), buzz = hump(t, ZAP, ZAP + .03, 5.25, 5.6) * sin(t * 95);
   nimC(t, S6); bras(o, V); o.drop = (S6[0] - .04 * (1 - raide)) * w; o.spine[0] = S6[1] * w; o.spine[1] = 0; o.head[0] = S6[2] * w; o.head[1] = S6[3] * w; o.sway = y * w; o.yaw = y * w;
-  // d'une pièce : le bassin tourne autour des talons, posés en (tx, tz)
+  // d'une pièce : le bassin tourne (et tremble) autour des talons, posés en (tx, tz)
   const tx = -.5 * saut, tz = .3 * saut, ax = -sin(y) * sin(th), az = -cos(y) * sin(th);
-  o.pitch = -th; o.roll = .018 * buzz; o.bob = (cos(th) - 1) * HIP + .15 * max(0, sin(th)) + .055 * raide * cos(th) + .16 * sin(PI * min(1, max(0, (t - ZAP) / .27))) + bond; o.move[0] = (tx + ax * HIP) + .006 * buzz; o.move[1] = tz + az * HIP;
+  o.pitch = -th; o.roll = .018 * buzz; o.bob = (cos(th) - 1) * HIP + .15 * max(0, sin(th)) + .055 * raide * cos(th) + .16 * sin(PI * min(1, max(0, (t - ZAP) / .27))) + bond; const tr = HIP * o.roll; o.move[0] = tx + ax * HIP - tr * cos(y); o.move[1] = tz + az * HIP + tr * sin(y);
   // main droite : doigt autoritaire, biscuit, triomphe
   const libre = 1 - seg(t, ZAP, ZAP + .07); nimD(t, R.p); nimDf(t, R.f); const fier = seg(t, 4, 4.28); met(R.n, lerp(.9, -.2, fier), lerp(.1, .3, fier), lerp(.1, 1, fier)); R.k = w * libre * seg(t, .1, .4); R.curl = t < .9 ? "loose" : t < 2.72 ? "point" : t < 3.62 ? "hold" : "flat"; suitMain(o, R);
   const pouce = hump(t, 7.8, 8.12, 8.42, 8.55); nimG(t, L.p); nimGf(t, L.f); met(L.n, lerp(-1, .2, fier), .2 * fier, fier); L.k = w * libre * seg(t, .1, .4); L.curl = t < 3.9 ? "loose" : "flat"; suitMain(o, L);
