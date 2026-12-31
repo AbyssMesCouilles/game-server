@@ -40,6 +40,14 @@ function damier(f, nu, nv, teinte) {
   }
   const g = new T.BufferGeometry(); for (const [k, A] of [["position", P], ["normal", N], ["color", C]]) g.setAttribute(k, new T.BufferAttribute(A, 3)); g.setIndex(idx); return g;
 }
+/** Chaussette : tige, talon, pied ; teinte(i, j) colore chaque case, j de 0 (revers) à 17 (pointe). Tige vers le haut, pied vers +x, haute de 5,5 cm. */
+function chaussette(teinte) {
+  const c = new T.CatmullRomCurve3([[0, 0.036], [0, 0.017], [0.001, -0.001], [0.011, -0.013], [0.028, -0.0165], [0.045, -0.0165]].map(([x, y]) => V(x, y, 0)), false, "centripetal"), p = V(), t = V();
+  return damier((u, v) => {
+    const w = clamp(v), a = u * TAU, e = 0.0118 * (w < 0.1 ? 1.13 : 1) * (1 + 0.16 * Math.exp(-(((w - 0.5) / 0.1) ** 2))) * Math.sqrt(max(0.0004, 1 - (max(0, w - 0.8) / 0.2) ** 2));
+    c.getPoint(w, p); c.getTangent(w, t); return [p.x - t.y * e * sin(a), p.y + t.x * e * sin(a), 0.72 * e * cos(a)];
+  }, 9, 18, teinte);
+}
 /** Bercement : petite rotation autour de l'axe (ax, ay, az, en radians) qui passe par (bx, by, bz), dans le repère du sac. poids(p) dose l'effet. */
 const berce = (bx, by, bz, ax, ay, az, phase = 0, vite = 3, poids = null) => (p, o) => {
   const x = p.x - bx, y = p.y - by, z = p.z - bz, k = poids ? poids(p) : 1;
@@ -235,7 +243,58 @@ export const SACS = {
       q.add(tube([[-0.07, -0.19, 0.036], [-0.05, -0.198, 0.07], [-0.062, -0.17, 0.088], [-0.082, -0.13, 0.066], corps(-0.1, -0.95, 0.004)], 0.0012, { seg: 22, rad: 4 }), { c: "#ffc83a", m: 0.4, r: 0.35 }); { const a = corps(-0.1, -0.95, 0.003), b = corps(-0.082, -0.72, 0.004); q.add(limb(a, b, 0.0017, 0.0007, 1, 5), STEEL); }
     });
   },
-  s1_tricot: provisoire("#46b6ff"),
+  s1_tricot(k) { // panier d'osier plein de pelotes, deux aiguilles qui s'entrechoquent, tricot rayé qui pend sur le devant
+    const FRAISE = "#ff5f8f", TURQ = "#2fb3b8", CITRON = "#ffcf3a", LILAS = "#b79af0", REGLISSE = "#1f1a2a", brun = new T.Color("#8a5424"), blond = new T.Color("#e3ab62"), ECRU = "#f6e6c8";
+    harness(k, "#ecdcbc", REGLISSE);
+    k.at(0, -0.12, -0.172, 0, PI, 0, 1, q => {
+      q.at(0, 0, 0, 0, 0, 0, [1, 1, 0.86], b => {
+        // osier : montants et brins croisés, un sur deux devant
+        const rayon = y => 0.151 - 0.026 * smooth(0, -0.16, y) + 0.007 * sin(PI * clamp(-y / 0.16)), noeud = (a, y) => { const j = floor(-y / 0.02 + 1e-4), t = abs(sin(y * PI / 0.02)); return 2 * t * (0.62 + 0.38 * sin(a * 23 + (j % 2) * PI)) - 1; };
+        const osier = sculpt(new T.CylinderGeometry(1, 1, 0.16, 92, 24, true), p => { const a = atan2(p.x, p.z), y = p.y - 0.08, r = rayon(y) + 0.0046 * noeud(a, y); p.x *= r; p.z *= r; });
+        b.add(osier, { c: (p, o, n, l) => { const a = atan2(l.x, l.z), h = noeud(a, l.y - 0.08); return o.copy(brun).lerp(blond, 0.5 + 0.5 * h).multiplyScalar(0.93 + 0.14 * rnd(floor(-(l.y - 0.08) / 0.02) * 7 + floor(a * 23 / PI))); }, r: 0.72 }, 0, -0.08, 0);
+        b.add(damier((u, v) => [0.125 * (0.02 + v) * sin(u * TAU), -0.158 - 0.003 * sin(PI * v), 0.125 * (0.02 + v) * cos(u * TAU)], 24, 5, (i, j) => (i + j) % 2 ? "#dca45f" : "#a56a30"), { c: "#ffffff", r: 0.75 });
+        const tresse = (R, y, r, t, f, n, seg) => tube(Array.from({ length: n * 6 }, (_, i) => { const a = i / (n * 6) * TAU, e = a * n + f; return [(R + r * cos(e)) * sin(a), y + r * sin(e), (R + r * cos(e)) * cos(a)]; }), t, { seg, rad: 4, closed: true });
+        for (const f of [0, PI]) b.add(tresse(0.127, -0.154, 0.0045, 0.0052, f, 12, 60), { c: f ? "#c98f4e" : "#dba461", r: 0.65 });
+        for (const f of [0, PI]) b.add(tresse(0.149, -0.004, 0.0055, 0.0064, f, 14, 76), { c: f ? "#c98f4e" : "#e0aa66", r: 0.65 });
+        // doublure vichy rabattue par-dessus le bord, ourlet en pointes
+        const pli = (u, v) => { const a = u * TAU, w = 1 - v, bas = 0.05 + 0.007 * abs(sin(a * 11)); return ((r, y) => [r * sin(a), y, r * cos(a)])(w < 0.35 ? mix(0.134, 0.153, sin(w / 0.35 * PI / 2)) : 0.1555 + 0.0085 * smooth(0.35, 0.6, w) + 0.0018 * sin(a * 22) * w - 0.004 * smooth(0.6, 1, w), w < 0.35 ? mix(-0.03, 0.0125, sin(w / 0.35 * PI / 2)) : mix(0.0125, -bas, (w - 0.35) / 0.65)); };
+        b.add(damier(pli, 60, 6, (i, j) => ["#ffffff", "#ffb3cb", "#ff7fa6"][i % 2 + j % 2]), { c: "#ffffff", r: 0.9 });
+        b.add(cyl(0.135, 0.135, 0.004, 28), "#ff9dbb", 0, -0.02, 0);
+      });
+      both(s => q.add(tube([[s * 0.15, -0.028, -0.03], [s * 0.18, -0.02, -0.026], [s * 0.192, -0.012, 0], [s * 0.18, -0.02, 0.026], [s * 0.15, -0.028, 0.03]], 0.0072, { seg: 12, rad: 7 }), { c: "#7a4526", r: 0.5 }));
+      // pelotes : tours de laine croisés autour d'un cœur sombre
+      const pelote = (R, c, x, y, z, g, tours = 5) => { const fonce = new T.Color(c).multiplyScalar(0.62).getStyle(); q.at(x, y, z, g, g * 1.7, g * 0.6, R, b => {
+        b.add(ball(0.93, 11, 7), { c: fonce, r: 0.95 });
+        for (let i = 0; i < tours; i++) b.at(0, 0, 0, i * 1.13 + 0.3, i * 2.1, i * 0.77, 1, d => { for (let j = -1.5; j < 2; j++) { const h = j * 0.235 + 0.03 * sin(i * 3 + j); d.add(ring(Math.sqrt(1 - h * h) * (0.955 + 0.012 * i), 0.092, 18, 3), { c: j > 0 ? c : new T.Color(c).lerp(new T.Color("#ffffff"), 0.12).getStyle(), r: 0.92 }, 0, 0, h); } });
+      }); };
+      pelote(0.071, FRAISE, -0.083, 0.038, 0.048, 0.4); pelote(0.066, CITRON, 0.0, 0.082, -0.034, 1.9); pelote(0.062, TURQ, 0.092, 0.04, -0.002, 3.1); pelote(0.037, LILAS, -0.012, 0.045, 0.078, 4.2, 4);
+      // aiguilles croisées : elles s'entrechoquent, chacune tournant à l'envers de l'autre
+      const cx = 0.032, cy = 0.05, cz = 0.141, clic = (s, poids) => berce(-cx, cy - 0.12, 0, 0, 0, s * 0.05, 0, 11, poids);
+      both(s => { const w = clic(s), d = [0.148, 0.142], o = s * 0.005;
+        q.add(tube([[cx - s * 0.052, cy - d[1] * 0.35, cz + o], [cx, cy, cz + o], [cx + s * d[0], cy + d[1], cz + o - 0.05]], t => 0.0058 * smooth(-0.04, 0.1, t), { seg: 8, rad: 7 }), { c: "#eec489", r: 0.38, w });
+        q.add(ball(0.0145, 12, 8), { c: s > 0 ? FRAISE : TURQ, r: 0.22, w }, cx + s * d[0], cy + d[1], cz + o - 0.05); q.add(cyl(0.0088, 0.0088, 0.005, 12), { ...GOLD, w }, cx + s * d[0] * 0.92, cy + d[1] * 0.92, cz + o - 0.046, 0, 0, -s * 0.806); });
+      // tricot : jersey à mailles en « v », lisière réglisse, bord du bas qui roule
+      const NC = 13, NR = 25, lw = 0.0102, haut = c => cy + 0.002 + abs(c - NC / 2) * lw * 0.96, bas = -0.187;
+      const point = (c, r) => { const v = max(0, r / NR), y0 = haut(c), y = mix(y0, bas, v ** (1 - 0.12 * (y0 - cy) / 0.06)), roule = smooth(0.86, 1, v); return [cx + (c - NC / 2) * lw * (1 - 0.07 * sin(PI * v)), y + 0.012 * roule * roule, cz + 0.004 - 0.026 * abs(c - NC / 2) / NC * (1 - v) ** 2 + 0.012 * smooth(0, 0.25, v) - 0.016 * smooth(0.35, 1, v) + 0.014 * roule + 0.0025 * sin(c * 0.9 + v * 5)]; };
+      const suite = [FRAISE, ECRU, TURQ, CITRON, LILAS], rang = (c, r) => c < 1 || c >= NC - 1 || r >= NR - 1 ? REGLISSE : suite[floor(r / 3) % 5];
+      const pend = (p, o) => { const y = p.y + 0.12, h = clamp((0.02 - y) / 0.2), t = smooth(0.0, 0.05, y); if (t > 0) return clic(p.x < -cx ? 1 : -1, () => t * min(1, abs(p.x + cx) / 0.012))(p, o); return sway(o, 0.017 * h * h, 0, -0.008 * h, h * 0.9, 3); };
+      const mailles = () => { // chaque jambe de « v » : une arête bombée de cinq points
+        const P = [], C = [], N = [], I = [], col = new T.Color();
+        for (let r = 0; r < NR; r++) for (let c = 0; c < NC; c++) { col.set(rang(c, r)); if (r >= NR - 1 || c < 1 || c >= NC - 1) col.lerp(new T.Color("#6a5f7c"), 0.18);
+          const A = V(...point(c + 0.5, r + 1.25)); for (const s of [-1, 1]) {
+            const B = V(...point(c + 0.5 + s * 0.42, r - 0.05)), D = B.clone().sub(A).normalize(), S = V(D.y, -D.x, 0).normalize(), M = A.clone().lerp(B, 0.55), n = P.length / 3, w = 0.0027;
+            for (const [p, nx, nz, k] of [[A, 0, 1, 0.72], [B, 0, 1, 0.8], [M.clone().addScaledVector(S, w).setZ(M.z + 0.0002), 0.8, 0.6, 0.86], [M.clone().addScaledVector(S, -w).setZ(M.z + 0.0002), -0.8, 0.6, 0.86], [M.clone().setZ(M.z + 0.0034), 0, 1, 1.06]]) { P.push(p.x, p.y, p.z + 0.0022); N.push(S.x * nx, S.y * nx, nz); C.push(min(1, col.r * k), min(1, col.g * k), min(1, col.b * k)); }
+            I.push(n, n + 2, n + 4, n + 2, n + 1, n + 4, n + 1, n + 3, n + 4, n + 3, n, n + 4);
+          } }
+        const g = new T.BufferGeometry(); for (const [k2, L] of [["position", P], ["normal", N], ["color", C]]) g.setAttribute(k2, new T.BufferAttribute(new Float32Array(L), 3)); g.setIndex(I); return g;
+      };
+      q.add(mailles(), { c: "#ffffff", r: 0.9, w: pend });
+      q.add(sheet((u, v) => { const p = point(u * NC, (1 - v) * NR); p[2] -= 0.0022; return p; }, 13, 17, 0.003), { c: (p, o, n, l) => { const c = clamp((l.x - cx) / lw + NC / 2, 0, NC - 0.01), h = haut(c), r = clamp((h - l.y) / (h - bas), 0, 0.999) * NR; return o.set(rang(floor(c), floor(r))).multiplyScalar(0.5); }, r: 0.95, w: pend });
+      for (let c = 0; c < NC; c++) { const x = c + 0.5, s = x < NC / 2 ? -1 : 1; if (abs(x - NC / 2) < 0.4) continue; const [px, py, pz] = point(x, 0); q.add(ring(0.0072, 0.002, 8, 3), { c: rang(c, 0), r: 0.9, w: pend }, px, py + 0.0015, cz + s * 0.004 - 0.026 * abs(x - NC / 2) / NC, 0, PI / 2 - s * 0.35, 0); }
+      // le fil part des aiguilles et rejoint la pelote fraise
+      q.add(tube([[cx - 0.005, cy + 0.006, cz + 0.012], [cx - 0.03, cy - 0.03, cz + 0.02], [-0.03, -0.012, cz + 0.02], [-0.07, 0.004, cz + 0.008], [-0.1, 0.03, cz - 0.02], [-0.105, 0.062, cz - 0.045], [-0.09, 0.085, cz - 0.066]], 0.0029, { seg: 24, rad: 4 }), { c: FRAISE, r: 0.9 });
+    });
+  },
   s1_laverie: provisoire("#ffa040"),
   s1_sacasac: provisoire("#46b6ff"),
 };
