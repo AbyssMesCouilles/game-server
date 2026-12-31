@@ -221,6 +221,7 @@ export function handShape(bones, side, opts = {}) {
     c.toArray(C, i * 3);
     let L = S.inf[i].map(([b, k]) => [real(b), k]);
     if (soft && L.length === 2) { // demi-pli entre deux os qui se suivent
+      if (L[1][0] === "Hand" && L[0][0] !== "ForeArm") L.reverse(); // paume d'abord : le demi-pli est celui du doigt, jamais celui du poignet
       const [[a, ka], [b, kb]] = L, up = kb / (ka + kb); if (a !== b) L = up < .5 ? [[a, 1 - 2 * up], [b + "~", 2 * up]] : [[b + "~", 2 - 2 * up], [b, 2 * up - 1]];
       if (a === "ForeArm") L = L.map(([x, k]) => [x === "ForeArm" ? "ForeArm^1" : x, k]);
     } else if (soft && L.length === 1 && L[0][0] === "ForeArm") L = [["ForeArm^1", 1]];
