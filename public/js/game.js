@@ -19,6 +19,8 @@ import { Character, EMOTES, ACTS, WALK_ACTS } from "./character.js";
 import { syncBatches } from "./spriteBatch.js";
 import { CrowdParts } from "./crowd.js";
 import { ombresTemoins, warmVariants } from "./warmup.js";
+import { SKIN_BY_ID } from "./skins.js";
+import PASSANTS from "../../shared/passants.json";
 import { postfx } from "./postfx.js";
 import { buildAmbient, makeFire, prepareTenus, rangeTenus } from "./ambient.js";
 import { vueDirecte } from "./vueDirecte.js";
@@ -197,7 +199,10 @@ export class PlaygroundGame {
       const at = new THREE.Vector3(0, -50, 0), far = at.clone().add(new THREE.Vector3(0, 0, 3));
       this.fx.explosion(at, "rocket", -50); this.fx.shot(at, far); this.fx.shot(at, far, { silent: true }); this.fx.flame(at, new THREE.Vector3(0, 0, 1), 5);
       this.fx.trail(at); this.fx.feathers(at, 2); this.fx.blood(at, 2); this.fx.path([at, far]); this.fx.fireOn(at); this.fx.dust(at, 1); this.fx.glintSprite().removeFromParent();
-      this.habitants?.prepare();
+      // un passant qui disparaît est remplacé 15 s plus tard par une tenue tirée au sort : celles que la carte n'a pas encore
+      const M = this.world.map, la = new Set([...this.npcPool?.keys() || [], ...[...this.npcs?.values() || []].map(o => o.skin)]);
+      this.passants = M.npcRoutes?.length && !["heist", "decharge"].includes(this.room.state.mode) ? PASSANTS.filter(s => !la.has(s)).sort((a, b) => !!SKIN_BY_ID[b]?.model - !!SKIN_BY_ID[a]?.model) : [];
+      this.habitants?.prepare(this.passants.filter(s => SKIN_BY_ID[s]?.pat).length);
       matieresParFormat(this.scene);
       this.scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ["map", "emissiveMap", "bumpMap", "normalMap"]) if (m[k]) this.renderer.initTexture(m[k]); });
       this.fx.updateTrails(0);
@@ -222,6 +227,14 @@ export class PlaygroundGame {
 
   /** Tour de préparation fini (main.js) : la carte est rendue telle quelle. */
   prepared() { this.warmSteps = 0; ombresTemoins(this.scene, false); }
+  /** Dans le temps qui reste derrière l'écran de chargement, une chose par appel : tenues des amis (ils peuvent arriver en cours de
+   *  partie), passants à venir. Leur première fabrication figeait l'image 5 à 100 ms. Faux : tout est prêt. */
+  prepareNext(friends) {
+    const L = this.toPrepare ??= [...friends.slice(0, 8).map(f => () => { const c = new Character(f.skin); if (f.bag) c.setBag(f.bag); c.dispose(); }),
+      ...this.passants.map(s => () => { const c = new Character(s); this.rangeNpc(c, s); this.habitants?.ajoute(c); })];
+    const f = L.shift(); if (!f) return false;
+    try { f(); } catch (e) { console.warn("préparation", e); } return true;
+  }
 
   // ---------------- Réseau ----------------
   bindRoom() {

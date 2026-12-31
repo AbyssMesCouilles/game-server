@@ -9,7 +9,8 @@ import { postfx } from "./postfx.js";
 import { Character } from "./character.js";
 import { coatMaterial } from "./items.js";
 import COATS from "../../shared/coats.json";
-import { beamMat, glowMat } from "./demandeEmotes.js";
+import { beamMat, glowMat, machineForms, machineImages } from "./demandeEmotes.js";
+import { bikeForms } from "./motorbike.js";
 import { facing } from "./sugarAtelierEmotes.js";
 import { tissuTemoin } from "./breeze.js";
 import { liquidMaterial } from "./liquid.js";
@@ -47,7 +48,7 @@ function samples() {
   const un = (m, f = F) => { const o = new THREE.Mesh(f, m); g.add(o); return o; };
   const lot = (m, teinte, f = F) => { const o = new THREE.InstancedMesh(f, m, 1); o.setMatrixAt(0, M); if (teinte) o.setColorAt(0, blanc); g.add(o); return o; };
   // une seule forme
-  for (const m of [B({ map }), B({ map, toneMapped: false }), B({ side: D }), B({ map, side: D, transparent: true }), N({ side: D }), N({ side: D, transparent: true }), N({ side: THREE.BackSide }), N({ flatShading: true }),
+  for (const m of [B({ map }), B({ map, toneMapped: false }), B({ transparent: true, toneMapped: false }), B({ side: D }), B({ map, side: D, transparent: true }), N({ side: D }), N({ side: D, transparent: true }), N({ side: THREE.BackSide }), N({ flatShading: true }),
     N({ map, side: D, alphaTest: 0.5 }), new THREE.MeshPhysicalMaterial({ clearcoat: 1, transparent: true }), liquidMaterial({ color: 0xffffff })]) un(m);
   un(B({ vertexColors: true }), F3); un(N({ vertexColors: true, transparent: true }), F3); un(B({ vertexColors: true, side: D }), forme(3, false, true));
   g.add(new THREE.Sprite(new THREE.SpriteMaterial({ map })), new THREE.Line(forme(0, false, true), new THREE.LineBasicMaterial()));
@@ -80,7 +81,9 @@ function buildSteps() {
     () => { const box = new THREE.BoxGeometry(0.1, 0.1, 0.1);
       for (const m of [new THREE.MeshStandardMaterial({ roughness: 0.1, metalness: 0.6, transparent: true, opacity: 0.35, depthWrite: false }),
         new THREE.MeshBasicMaterial({ color: 0xff3708, transparent: true, depthWrite: false })]) group.add(new THREE.Mesh(box, m)); },
-    () => group.add(samples())];
+    () => group.add(samples()),
+    // décors d'emotes lourds (machine à sous, moto) : leurs formes prenaient 8 à 35 ms sur l'image où l'emote commence, à chaque fois
+    machineForms, () => { for (const t of machineImages()) queue.push(t); }, bikeForms];
 }
 function finish() { group.updateMatrixWorld(true); keeper = group; for (const f of waiting.splice(0)) f(keeper); return keeper; }
 function buildNow() { if (keeper) return keeper; if (!steps) buildSteps(); while (next < steps.length) steps[next++](); return finish(); }

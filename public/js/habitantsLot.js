@@ -84,7 +84,7 @@ export class HabitantsLot {
   static ok(game) { const r = game.renderer; return !!r.isWebGLRenderer && !!r.getContext().getExtension("WEBGL_multi_draw"); }
 
   constructor(game, chars = []) {
-    this.game = game; this.renderer = game.renderer; this.scene = game.scene; this.enabled = true; this.tour = 0; this.vus = 0; this.seuls = 0;
+    this.game = game; this.renderer = game.renderer; this.scene = game.scene; this.enabled = true; this.tour = 0; this.vus = 0; this.seuls = 0; this.attendus = 0;
     this.places = new Array(MAX).fill(null); this.formes = new Map(); this.motifs = []; this.sales = new Uint8Array(MAX);
     this.data = new Float32Array(LARGE * MAX * 4); this.table = new T.DataTexture(this.data, LARGE, MAX, T.RGBAFormat, T.FloatType); this.table.needsUpdate = true;
     this.U = { hOs: { value: this.table }, hMotifs: { value: null }, hVisiere: { value: null } };
@@ -112,10 +112,10 @@ export class HabitantsLot {
 
   /** Pendant le chargement : la tenue de chacun est cousue et son motif envoyé. Avant, c'était fait dans l'image où il
    *  apparaissait (4 à 11 ms d'image figée), et la table entière était refaite quand une couche manquait. */
-  prepare() {
-    const g = this.game, vus = new Set(), tous = [...g.npcPool?.values() || RIEN, [...g.npcs?.values() || RIEN].map(o => o.char)].flat();
+  prepare(attendus = 0) {
+    this.attendus = attendus; const g = this.game, vus = new Set(), tous = [...g.npcPool?.values() || RIEN, [...g.npcs?.values() || RIEN].map(o => o.char)].flat();
     const s = this.soldat ? null : tous.find(c => !c.model && c.one?.mesh?.visible); if (s) this.habille(s);
-    if (this.soldat && this.portes().size + 2 > this.couches) this.motifsNeufs(this.cote);
+    if (this.soldat && this.portes().size + 2 + this.attendus > this.couches) this.motifsNeufs(this.cote);
     let envoi = false;
     for (const c of tous) {
       if (vus.has(c.skin)) continue; vus.add(c.skin); const p = { un: null }; this.tenue(p, c);
@@ -126,6 +126,9 @@ export class HabitantsLot {
     const f = this.cousu.geometry; for (const a of [...Object.values(f.attributes), f.index]) a?.clearUpdateRanges();
   }
 
+  /** Une tenue de plus, prête d'avance (passant qui remplacera un disparu). */
+  ajoute(c) { const p = { un: null }; this.tenue(p, c); if (p.un && p.id >= 0) { this.attendus = Math.max(0, this.attendus - 1); this.motif(p.un.mat.map); } }
+
   // ---------- Motifs des tenues : une couche par motif, copiée telle quelle ----------
   /** Motifs différents portés dans la partie (personnages en réserve compris). */
   portes() {
@@ -133,9 +136,9 @@ export class HabitantsLot {
     return vus;
   }
   motifsNeufs(cote) {
-    // autant de couches que de motifs différents dans la partie, plus deux d'avance
+    // autant de couches que de motifs différents dans la partie, plus ceux des passants à venir, plus deux d'avance
     const vus = this.portes();
-    this.motifsLibres(); const r = this.renderer, gl = r.getContext(), n = this.couches = Math.max(4, vus.size + 2); this.cote = cote;
+    this.motifsLibres(); const r = this.renderer, gl = r.getContext(), n = this.couches = Math.max(4, vus.size + 2 + this.attendus); this.cote = cote;
     const t = this.gl = gl.createTexture(), tex = this.U.hMotifs.value = new T.DataArrayTexture(null, 1, 1, 1);
     r.state.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.floor(Math.log2(cote)) + 1, gl.SRGB8_ALPHA8, cote, cote, n);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
