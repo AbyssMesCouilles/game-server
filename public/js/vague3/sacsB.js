@@ -46,6 +46,18 @@ function engrenage(R, n, e = 0.005, trou = 0.35) {
   if (trou) { const h = new T.Path(); h.absarc(0, 0, R * trou, 0, TAU, true); s.holes.push(h); }
   return plate(s, e, 0.0008, { steps: 1, curve: 5 });
 }
+/** Étoile dodue à cinq branches, de rayon 1, épaisse de 2 × gras. creux : rayon entre deux branches. */
+function etoile(gras = 0.34, creux = 0.52, seg = 40, tours = 3) {
+  const s = sin(PI / 5), c = cos(PI / 5), bord = a => { const f = abs(((a / TAU * 5 + 0.5) % 1 + 1) % 1 - 0.5) / 5 * TAU, g = min(PI / 5, hypot(f, 0.1) * 0.98), d = f > PI / 5 - 0.12 ? PI / 5 - hypot(PI / 5 - f, 0.07) * 0.9 : g; return creux * s / (creux * s * cos(d) + (1 - creux * c) * sin(d)); };
+  const pos = [0, 0, gras, 0, 0, -gras], idx = [], q = [0.4, 0.7, 0.9, 0.98].slice(4 - tours), at = (i, j, z) => 2 + (i * 2 + z) * seg + (j + seg) % seg, fin = 2 + tours * 2 * seg;
+  for (const e of q) for (const z of [1, -1]) for (let j = 0; j < seg; j++) { const a = j / seg * TAU, r = bord(a) * e; pos.push(sin(a) * r, cos(a) * r, z * gras * Math.sqrt(1 - e * e) * mix(1, 0.8 + 0.2 * bord(a), e)); }
+  for (let j = 0; j < seg; j++) { const a = j / seg * TAU, r = bord(a); pos.push(sin(a) * r, cos(a) * r, 0); }
+  for (let j = 0; j < seg; j++) {
+    idx.push(0, at(0, j + 1, 0), at(0, j, 0), 1, at(0, j, 1), at(0, j + 1, 1));
+    for (let i = 0; i < tours; i++) { const A = i < tours - 1 ? [at(i + 1, j, 0), at(i + 1, j + 1, 0), at(i + 1, j, 1), at(i + 1, j + 1, 1)] : [fin + j, fin + (j + 1) % seg, fin + j, fin + (j + 1) % seg], [a, b, d, e] = [at(i, j, 0), at(i, j + 1, 0), at(i, j, 1), at(i, j + 1, 1)]; idx.push(a, b, A[0], b, A[1], A[0], d, A[2], e, e, A[2], A[3]); }
+  }
+  const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
 
 /** Sacs : s1_x(k) { harness(k, NAVY); k.add(forme, aspect, x, y, z, rx, ry, rz); … } Garde la forme « deux espaces, s1_x(k) { ». */
 export const SACS = {
@@ -169,7 +181,60 @@ export const SACS = {
       });
     });
   },
-  s1_hotte: provisoire("#ffe600"),
+  // Hotte d'étoiles : osier tressé doublé de nuit, étoiles à ras bord, échelle pliée, perche d'allumeur, une étoile au bout d'un fil.
+  s1_hotte(k) {
+    const nuit = "#1c2566", bois2 = { c: bois("#b4683a", "#7a3f1e", "y", 1, 190), r: 0.38 }, B = -0.242, H = 0.302, RANGS = 14, BRINS = 22;
+    const miel = new T.Color("#e2a548"), brule = new T.Color("#8f5520"), paille = new T.Color("#ffd98c"), carre = v => Math.sign(v) * abs(v) ** 0.84;
+    const bord = (a, v, d = 0) => { const X = mix(0.098, 0.168, v ** 0.8) + d, Z = mix(0.07, 0.112, v ** 0.8) + d; return [sin(a) * X, B + v * H, 0.04 + Z - d + carre(cos(a)) * Z]; };
+    harness(k, "#1c2566", or);
+    envers(k, 0, 0, q => {
+      // osier : brins qui passent dessus, dessous, montants, cercles de laiton
+      const M = BRINS * 4, L = [];
+      for (let i = 0; i <= RANGS * 3; i++) { const v = i / (RANGS * 3), rang = floor(i / 3), f = i % 3; L.push(Array.from({ length: M }, (_, j) => bord(j / M * TAU, v, i % 3 === 0 ? -0.0045 : 0.0052 * cos(j / 4 * PI + rang * PI)))); }
+      q.add(loft(L, false), { c: (p, o, n, l) => { const v = (l.y - B) / H, r = v * RANGS, a = atan2(l.x, l.z - 0.04 - mix(0.07, 0.112, v ** 0.8)), d = cos(a * BRINS / 2 + floor(r + 1e-3) * PI); o.copy(brule).lerp(miel, smooth(-1.1, 0.4, d) * (abs(r - Math.round(r)) < 0.05 ? 0.1 : 1)); return o.lerp(paille, 0.5 * smooth(0.6, 1, d)); }, r: 0.62 });
+      for (let j = 0; j < BRINS; j++) q.add(tube([0.01, 0.35, 0.7, 1].map(v => bord(j / BRINS * TAU, v, 0)), 0.0044, { seg: 4, rad: 4, cap: false }), { c: "#c4822f", r: 0.6 });
+      q.add(sculpt(ball(1, 20, 6), p => { p.set(p.x * 0.095, B + 0.004 + min(0, p.y) * 0.006, 0.11 + p.z * 0.066); }), { c: "#8f5520", r: 0.7 });
+      for (const [v, e] of [[0.02, 0.006], [0.5, 0.0045]]) q.add(tube(Array.from({ length: 32 }, (_, i) => bord(i / 32 * TAU, v, 0.0055)), 0.0062, { seg: 40, rad: 5, closed: true, side: [0, 1, 0], sec: a => 1 / Math.sqrt(cos(a) ** 2 + (sin(a) / (e / 0.0125)) ** 2) }), or);
+      // doublure de nuit rabattue sur le bord, liseré d'or, petites étoiles brodées
+      const feston = a => 0.05 + 0.018 * abs(cos(a * 5)) ** 0.7, pli = (a, t, d = 0) => { const u = t * feston(a), p = bord(a, 1 - max(0, u - 0.01) / H, 0.0085 + d + 0.003 * sin(PI * min(1, t)) + 0.0025 * cos(a * 20) * t); p[1] += 0.012 * Math.sqrt(max(0, 1 - (u / 0.014 - 0.6) ** 2)); return p; };
+      q.add(loft(Array.from({ length: 7 }, (_, i) => Array.from({ length: 70 }, (_, j) => i ? pli(j / 70 * TAU, (i - 1) / 5) : bord(j / 70 * TAU, 0.86, -0.012))).reverse(), false), { c: (p, o, n, l) => o.set("#151c52").lerp(new T.Color("#3a4bb0"), smooth(-0.02, 0.07, l.y) * 0.8), r: 0.7 });
+      q.add(tube(Array.from({ length: 80 }, (_, i) => pli(i / 80 * TAU, 1, 0.0005)), 0.0028, { seg: 70, rad: 4, closed: true }), or);
+      for (const a of [-1.26, -0.63, 0, 0.63, 1.26]) { const p = pli(a, 0.62, 0.002); q.add(plate(starShape(0.0085, 0.0038), 0.0024, 0.0006, { steps: 1 }), { c: "#ffe08a", r: 0.4 }, p[0], p[1], p[2], -0.18, a, 0); }
+      q.add(sculpt(ball(1, 20, 6), p => { p.set(p.x * 0.15, 0.034 + max(0, p.y) * 0.075, 0.15 + p.z * 0.097); }), { c: nuit, r: 0.9 });
+      // étoiles : or lumineux au cœur clair, deux éteintes
+      const clair = new T.Color("#ffd95e"), ambre = new T.Color("#f98a00"), grosse = etoile(0.36, 0.55, 40, 2), petite = etoile(0.38, 0.55, 30, 2);
+      const vive = { c: (p, o, n, l) => o.copy(clair).lerp(ambre, smooth(0.1, 0.95, hypot(l.x, l.y))), e: "#ff960f", k: 0.27, r: 0.28 }, morte = { c: (p, o, n, l) => o.set("#5a68a8").lerp(new T.Color("#2b335f"), smooth(0.1, 0.9, hypot(l.x, l.y))), r: 0.32 };
+      const pose = (x, y, z, R, rx, ry, rz, look = vive) => q.add(R > 0.036 ? grosse : petite, look, x, y, z, rx, ry, rz, R);
+      for (const e of [
+        [-0.102, 0.098, 0.226, 0.054, -0.35, -0.45, 0.3], [0.108, 0.104, 0.22, 0.057, -0.3, 0.5, -0.25], [-0.034, 0.08, 0.256, 0.04, -0.2, -0.1, 0.7], [0.044, 0.092, 0.258, 0.036, -0.3, 0.2, 0.1],
+        [-0.143, 0.094, 0.15, 0.05, -0.2, -1.1, 0.5], [0.148, 0.094, 0.14, 0.05, -0.25, 1.1, 0.2], [-0.112, 0.112, 0.08, 0.054, -0.5, -0.9, 0.1], [0.108, 0.118, 0.08, 0.055, -0.4, 0.7, 0.6],
+        [-0.06, 0.142, 0.17, 0.054, -0.5, -0.35, -0.2], [0.076, 0.152, 0.155, 0.05, -0.4, 0.35, 0.4], [0.026, 0.13, 0.078, 0.055, -0.7, 0.1, 0.3], [-0.05, 0.166, 0.1, 0.045, -0.5, -0.3, 0.2],
+        [0.05, 0.186, 0.108, 0.038, -0.4, 0.2, -0.3], [-0.006, 0.106, 0.232, 0.03, -0.5, 0, 0.2], [0.163, 0.14, 0.1, 0.03, 0, 0.6, 0.5], [-0.055, 0.118, 0.215, 0.034, -0.7, -0.2, 0.5], [0.062, 0.122, 0.2, 0.034, -0.8, 0.2, 0.2], [0.0, 0.136, 0.128, 0.034, -0.9, 0, 0.4],
+      ]) pose(...e);
+      pose(0.016, 0.144, 0.196, 0.05, -0.4, 0.15, 0.15, morte); pose(-0.155, 0.142, 0.115, 0.036, -0.2, -0.7, -0.3, morte);
+      pose(0.052, -0.1, 0.223, 0.03, 0.16, 0.35, 0.35); pose(-0.063, -0.175, 0.198, 0.021, 0.2, -0.4, 0.1);
+      // une étoile cherche à s'échapper ; un éclat saute d'étoile en étoile
+      q.part(-0.012, 0.222, 0.14, (t, m) => { const s = 1 + 0.05 * sin(t * 2.6); m.makeRotationZ(0.16 * sin(t * 1.3)).scale(P.set(s, s, s)).setPosition(0, 0.006 * sin(t * 2.6), 0); }, s => s.add(etoile(0.36, 0.55, 50, 3), vive, 0, 0, 0, -0.15, 0, 0.1, 0.064));
+      const P = V(1, 1, 1), lieux = [[-0.1, 0.11, 0.26], [0.13, 0.13, 0.245], [0.02, 0.24, 0.18], [-0.06, 0.16, 0.215], [0.06, -0.1, 0.24], [0.165, 0.12, 0.18]];
+      q.part(0, 0, 0, (t, m) => { const b = t * 1.25, n = floor(b), l = lieux[(n * 5) % 6], s = max(0.001, sin(PI * (b - n)) ** 2); m.makeScale(s, s, s).setPosition(l[0], l[1], l[2]); }, s => { const g = plate(starShape(0.034, 0.0055, 4), 0.004, 0.0012, { steps: 1 }); s.add(g, { c: "#fffbe6", e: "#ffeeb0", k: 1.6, r: 0.4 }); s.add(g, { c: "#fffbe6", e: "#ffeeb0", k: 1.6, r: 0.4 }, 0, 0, 0, 0, 0, PI / 4, 0.5); });
+      // l'étoile au bout de son fil
+      const fil = berce(-0.07, -0.23, -0.175, 0, 0, 0.3, 0, 4); q.add(tube([[0.07, -0.23, 0.175], [0.07, -0.262, 0.178]], 0.0014, { seg: 3, rad: 4 }), { c: "#fff0c0", r: 0.6, w: fil }); q.add(ring(0.0045, 0.0014, 12, 5), { ...or, w: fil }, 0.07, -0.264, 0.178); q.add(grosse, { ...vive, w: fil }, 0.07, -0.292, 0.178, 0, 0, 0, 0.03);
+      // échelle pliée, sanglée à gauche
+      q.at(-0.196, -0.075, 0.135, 0, -0.35, 0.115, 1, e => {
+        for (const z of [0, 0.02]) { both(s => e.add(bloc(0.011, 0.31, 0.013, 0.004, 1, 8, 1), bois2, s * 0.03, z ? -0.012 : 0, z)); for (let i = 0; i < 6; i++) e.add(cyl(0.0046, 0.0046, 0.056, 8), { c: "#d08a50", r: 0.4 }, 0, -0.125 + i * 0.05 - (z ? 0.012 : 0), z, 0, 0, PI / 2); }
+        both(s => { e.add(cyl(0.0075, 0.0075, 0.038, 12), or, s * 0.03, 0.138, 0.01, PI / 2); }); e.add(bloc(0.086, 0.02, 0.05, 0.006, 4, 1, 2), { c: nuit, r: 0.8 }, 0, 0.022, 0.01); e.add(bloc(0.02, 0.026, 0.006, 0.002, 1, 1, 1), or, 0, 0.022, 0.036);
+      });
+      // perche d'allumeur : laiton, poignée de bois, crochet, flamme en étoile
+      const bas = V(0.168, -0.262, 0.12), cap = V(0.226, 0.205, 0.105), le = t => bas.clone().lerp(cap, t).toArray(), [ax, , az] = vers(0.058, 0.467, -0.015);
+      q.add(tube([le(0), le(1)], 0.0062, { seg: 4, rad: 10 }), or); q.at(...le(0.14), ax, 0, az, 1, e => { e.add(lathe([[0.0065, -0.06], [0.0105, -0.052], [0.0095, 0], [0.0115, 0.052], [0.0065, 0.06]], 12), bois2); });
+      for (const t of [0.3, 0.6]) { const p = le(t); q.add(bloc(0.045, 0.014, 0.016, 0.005, 3, 1, 1), { c: nuit, r: 0.8 }, p[0] - 0.012, p[1], p[2]); q.add(cyl(0.0085, 0.0085, 0.018, 12), or, ...p, ax, 0, az); }
+      q.add(tube([le(0.86), [0.243, 0.15, 0.106], [0.259, 0.166, 0.105], [0.255, 0.184, 0.105], [0.243, 0.18, 0.105]], t => mix(0.0046, 0.003, t), { seg: 12, rad: 7 }), or);
+      q.at(...cap.toArray(), 0, 0, 0, 1, e => {
+        e.add(lathe([[0, -0.012], [0.009, -0.01], [0.012, 0], [0.02, 0.008], [0.021, 0.013], [0.012, 0.012], [0, 0.01]], 18), or); const vif = berce(-0.226, 0.215, -0.105, 0, 0, 0.07, 1, 13);
+        e.add(etoile(0.34, 0.5, 40, 3), { c: (p, o, n, l) => o.set("#ffd24a").lerp(new T.Color("#ff4a00"), smooth(0.3, 1, hypot(l.x, l.y))), e: "#ff6a00", k: 0.6, r: 0.4, w: vif }, 0, 0.05, 0, 0, 0, 0, 0.044);
+      });
+    });
+  },
   s1_turbine: provisoire("#ffa040"),
   s1_bonbonne: provisoire("#a26bff"),
   s1_remontoir: provisoire("#46b6ff"),
