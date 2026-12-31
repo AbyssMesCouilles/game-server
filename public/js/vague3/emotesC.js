@@ -480,7 +480,7 @@ function sculMusique(K) { // trois souffles, cinq couinements sur une petite mar
 export const EMOTES = [
   { id: "s1_atterrissage", label: "Atterrissage couture", icon: "🪂", dur: 8.8, music: true, shop: true },
   { id: "s1_aupied", label: "Au pied, l’orage !", icon: "🌩️", dur: 9.6, music: true },
-  { id: "s1_allumage", label: "Allumage des étoiles", icon: "🌟", dur: 9.6, music: true, shop: true },
+  { id: "s1_allumage", label: "Allumage des étoiles", icon: "🕯️", dur: 9.6, music: true, shop: true },
   { id: "s1_sculpteur", label: "Sculpteur de ballons", icon: "🐩", dur: 9.4, music: true, shop: true },
 ];
 
