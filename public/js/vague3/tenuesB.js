@@ -43,20 +43,27 @@ const pese = (g, w) => { const m = g.userData.uniq, C = []; let k = 0; return p 
 const couds = (A, g, w) => A.solid(O, g, "#ffffff", 0, 0, 0, 0, 0, 0, { weight: pese(g, w) });
 /** Poids d'une étoffe longue : la même règle que la peau du bassin et des cuisses, si bien que chaque pan suit SA cuisse et que rien ne perce.
  *  calf : part du mollet sous le genou, l0 : demi-largeur du partage entre les deux jambes. pend : part de l'étoffe qui, derrière et entre les cuisses, pend du bassin.
+ *  cx et l0 : un nombre, ou quatre valeurs du genou à la hanche. Accroupi, la cuisse droite se lève en rentrant : décalé à gauche (cx), le panneau du milieu la couvre.
+ *  qa, qb : où l'étoffe passe de la cuisse au mollet, au-dessus et au-dessous du genou.
+ *  doux : mètres ajoutés de chaque côté du pli de la hanche (l'étoffe s'arrondit au lieu de faire une marche quand une cuisse avance).
  *  plastron : moins de 1 pour que le devant d'un gros pull reste tendu quand un bras passe devant. */
-const jambes = (A, calf = .8, l0 = .045, plastron = 1, pend = .85) => { const hy = A.at("LeftUpLeg").y, ky = A.at("LeftLeg").y; return p => { if (p[1] > hy + .06) return A.torso.weight(plastron < 1 && p[1] > 1.2 ? [p[0] * mix(1, plastron, ss(-.02, .05, p[2])), p[1], p[2]] : p, p[1]);
-  const h = ss(-.03, .13, hy - p[1]) * (1 - pend * bell(p[0], .05) * ss(.02, -.06, p[2])), l = ss(-l0, l0, p[0]), q = ss(ky + .085, ky - .085, p[1]) * calf;
-  return [["Hips", 1 - h], ["LeftUpLeg", h * l * (1 - q)], ["RightUpLeg", h * (1 - l) * (1 - q)], ["LeftLeg", h * l * q], ["RightLeg", h * (1 - l) * q]].filter(x => x[1] > .003); }; };
+const jambes = (A, calf = .8, l0 = .045, plastron = 1, pend = .85, cx = 0, doux = 0, qa = .085, qb = .085) => { const hy = A.at("LeftUpLeg").y, ky = A.at("LeftLeg").y, H = [0, .28, .55, .9], pal = (T, y) => { if (typeof T === "number") return T; const t = (y - ky + .015) / .433; let i = 0; while (i < 2 && t > H[i + 1]) i++; return mix(T[i], T[i + 1], Math.min(1, Math.max(0, (t - H[i]) / (H[i + 1] - H[i])))); }; return p => { if (p[1] > hy + .06 + doux) return A.torso.weight(plastron < 1 && p[1] > 1.2 ? [p[0] * mix(1, plastron, ss(-.02, .05, p[2])), p[1], p[2]] : p, p[1]);
+  const h = ss(-.03 - doux, .13 + doux, hy - p[1]) * (1 - pend * bell(p[0], .05) * ss(.02, -.06, p[2])), c = pal(cx, p[1]), e = pal(l0, p[1]), l = ss(c - e, c + e, p[0]), q = ss(ky + qa, ky - qb, p[1]) * calf;
+  const t = doux ? ss(1.05, 1.19, p[1]) : 0;
+  return [["Hips", (1 - h) * (1 - t)], ["Spine", (1 - h) * t], ["LeftUpLeg", h * l * (1 - q)], ["RightUpLeg", h * (1 - l) * (1 - q)], ["LeftLeg", h * l * q], ["RightLeg", h * (1 - l) * q]].filter(x => x[1] > .003); }; };
 /** Manteau ou pull fermé : dessus à motif pesé comme une étoffe longue, doublure sombre et grossière vers l'ourlet. Renvoie { at, sew, w }.
  *  a0 : angle de la couture (0 = devant), bend(v, a) : ourlet relevé par endroits (fentes), flare(v, a) : ampleur et relief.
+ *  sew(…, pente) : pièce rigide (bouton) d'un seul poids, penchée de pente au plus.
+ *  droit : pente la plus forte permise (l'étoffe tombe droit au-dessus des hanches au lieu de creuser une marche).
  *  Le buste n'est mesuré que sur une grille large (72 × 28) : le reste est interpolé. */
-const manteau = (A, { top, len, out, flare, U, V, tint, lin = NOIR, from = .45, calf, a0 = 0, bend = null, l0, plastron, pend }) => { const B = A.torso, w = jambes(A, calf, l0, plastron, pend), NA = 72, NY = 28, y1 = .955, W = NA + 1, G = new Float32Array(W * (NY + 1) * 2);
+const manteau = (A, { top, len, out, flare, U, V, tint, lin = NOIR, from = .45, calf, a0 = 0, bend = null, l0, plastron, pend, cx, doux, qa, qb, droit = 9 }) => { const B = A.torso, w = jambes(A, calf, l0, plastron, pend, cx, doux, qa, qb), NA = 72, NY = 28, y1 = .955, W = NA + 1, G = new Float32Array(W * (NY + 1) * 2);
   for (let j = 0; j <= NY; j++) for (let i = 0; i <= NA; i++) { const p = B.at(mix(top, y1, j / NY), a0 + i / NA * TAU, out), k = (j * W + i) * 2; G[k] = p[0]; G[k + 1] = p[2]; }
+  if (droit < 9) for (let i = 0; i <= NA; i++) for (let j = NY - 1; j >= 0; j--) { const k = (j * W + i) * 2, q = k + W * 2, r = Math.hypot(G[k], G[k + 1]) || 1, m = Math.max(1, (Math.hypot(G[q], G[q + 1]) - (top - y1) / NY * droit) / r); G[k] *= m; G[k + 1] *= m; }
   const at = (v, a, e = 0) => { const y = Math.max(.022, top - len * (bend ? bend(v, a) : v)), ua = (a - a0) / TAU, fi = (ua - Math.floor(ua)) * NA, fj = Math.min(1, Math.max(0, (top - y) / (top - y1))) * NY, i = Math.min(NA - 1, fi | 0), j = Math.min(NY - 1, fj | 0), s = fi - i, t = fj - j, k = (j * W + i) * 2, q = k + W * 2;
     const x = (G[k] * (1 - s) + G[k + 2] * s) * (1 - t) + (G[q] * (1 - s) + G[q + 2] * s) * t, z = (G[k + 1] * (1 - s) + G[k + 3] * s) * (1 - t) + (G[q + 1] * (1 - s) + G[q + 3] * s) * t, l = Math.hypot(x, z) || 1, r = flare(v, a) + e; return [x * (1 + r / l), y, z * (1 + r / l)]; };
   couds(A, tricote((u, v) => at(v, a0 + (u > .9999995 ? 0 : u) * TAU), U, V, tint, (x, y, z) => [x, 0, z]), w);
-  A.solid(O, dessus(sheet((u, v) => at(mix(from, 1, v), a0 + u * TAU, -.012), 36, 6, { th: .001 }), (x, y, z) => [-x, 0, -z]), lin, 0, 0, 0, 0, 0, 0, { weight: w });
-  return { at, w, sew(v, a, geo, c, k = .006, mat) { const p = at(v, a), q = at(v + .03, a), s = sin(a), z = cos(a), e = Math.atan2((q[0] - p[0]) * s + (q[2] - p[2]) * z, p[1] - q[1]); A.solid(O, geo.rotateX(-e).rotateY(a), c, p[0] + s * k, p[1], p[2] + z * k, 0, 0, 0, { weight: w, mat }); } }; };
+  A.solid(O, dessus(sheet((u, v) => at(mix(from, .985, v), a0 + u * TAU, -.012), 48, 6, { th: .001 }), (x, y, z) => [-x, 0, -z]), lin, 0, 0, 0, 0, 0, 0, { weight: w });
+  return { at, w, sew(v, a, geo, c, k = .006, mat, pente = 0) { const p = at(v, a), q = at(v + .03, a), s = sin(a), z = cos(a), e0 = Math.atan2((q[0] - p[0]) * s + (q[2] - p[2]) * z, p[1] - q[1]), e = pente ? Math.max(-pente, Math.min(pente, e0)) : e0, W = pente ? w(p) : w; A.solid(O, geo.rotateX(-e).rotateY(a), c, p[0] + s * k, p[1], p[2] + z * k, 0, 0, 0, { weight: W, mat }); } }; };
 /** Manche à motif, dessus seul, doublée près du poignet. out(v, a, x) : ampleur et relief, de l'épaule (0) au bout (1), x : mètres depuis l'épaule. Passé le poignet, le bord suit la main. Le bras est mesuré sur une grille large (20 × 26). */
 const manche = (A, B, u0, u1, out, U, V, tint, lin = NOIR) => { const v0 = A.v(B, u0), v1 = A.v(B, u1), J = A.at(B.side + "Arm"), v2 = B.end, dir = A.at(B.side + "Hand").sub(A.at(B.side + "ForeArm")).normalize(), E = A.at(B.side + "Hand"), w = p => { const x = (p[0] - E.x) * dir.x + (p[1] - E.y) * dir.y + (p[2] - E.z) * dir.z, k = ss(-.02, .05, x) * .85, L = B.weight(p, Math.min(v2, Math.max(v0, Math.hypot(p[0] - J.x, p[1] - J.y, p[2] - J.z)))); return k > .003 ? [...L.map(([b, q]) => [b, q * (1 - k)]), [B.side + "Hand", k]] : L; }, NA = 20, NV = 26, W = NA + 1, G = new Float32Array(W * (NV + 1) * 6);
   for (let j = 0; j <= NV; j++) for (let i = 0; i <= NA; i++) { const v = mix(v0, v1, j / NV), a = i / NA * TAU, p = B.at(v, a), n = B.normal(v, a); G.set(p, (j * W + i) * 6); G.set(n, (j * W + i) * 6 + 3); }
@@ -130,11 +137,13 @@ const pan = (A, { cx, l, top, bas, s = 1, out = .03, V, tint, th = .014, jupe = 
   const at = (u, y, e = 0) => [cx + (u - .5) * l, y, (surf(u, y) + e) * s], U = Array.from({ length: 27 }, (_, i) => [i / 26, i]);
   const ky = A.at("LeftLeg").y, w = p => { if (p[1] > hy + .055) return B.weight([p[0] * suit, p[1], p[2]], p[1]); const h = ss(-.055, .1, hy - p[1]) * .97, q = ss(-.06, .06, p[0]), g = ss(ky + .11, ky - .1, p[1]) * .7; return [["Hips", 1 - h], ["LeftUpLeg", h * q * (1 - g)], ["RightUpLeg", h * (1 - q) * (1 - g)], ["LeftLeg", h * q * g], ["RightLeg", h * (1 - q) * g]].filter(x => x[1] > .003); };
   couds(A, tricote((u, v) => { const q = (u > .9999995 ? 0 : u) * 2, y = mix(top, bas, v); return q < 1 ? at(q, y, .0022 * cos(q * 13 * PI) * (v < 1 ? 1 : 0)) : at(2 - q, y, -th); }, U, V, tint, (x, y, z) => [0, 0, s]), w); return { at, w }; };
-/** Écusson ovale cousu sur un bras : u et a : centre, w et h : taille en mètres, C : couleurs des rayures. */
-const ecusson = (A, B, u, a, w, h, out, C, bord = NOIR) => { const v0 = A.v(B, u), R = .05, n = 16, k = C.length, U = Array.from({ length: n + 1 }, (_, i) => [i / n, 0]), V = Array.from({ length: k * 5 }, (_, q) => [((q / 5 | 0) + (q % 5) / 4) / k, q / 5 | 0]);
-  const f = (x, y, e) => { const Y = y * 2 - 1, X = (x * 2 - 1) * Math.sqrt(Math.max(0, 1 - Y * Y)); return B.at(v0 + Y * h / 2, a + X * w / 2 / R, out + e * Math.max(0, 1 - X * X - Y * Y) ** .5); }, P = B.axis(v0).p, dir = (x, y, z) => [x - P.x, y - P.y, z - P.z];
-  couds(A, tricote((x, y) => f(x, y, .006), U, V, (i, j, x, y, m) => shade(C[j], m & 1 ? .82 : 1), dir, false), p => B.weight(p, v0));
-  A.lock(Array.from({ length: 25 }, (_, q) => { const t = q / 24 * TAU; return B.at(v0 + cos(t) * h / 2, a + sin(t) * w / 2 / R, out + .002); }), [.0042, .0042, .0042], bord, { n: 5, m: 40, k0: 1, weight: p => B.weight(p, v0) }); };
+/** Écusson ovale cousu sur une manche déjà habillée : il reprend l'épaisseur, les plis (fold) et le poids de la manche point par point, 3 mm au-dessus :
+ *  il plie avec elle et ne peut pas s'en décoller. u et a : centre, w et h : taille en mètres, C : couleurs des rayures. */
+const ecusson = (A, B, u, a, w, h, C, { bord = NOIR, fold = 0 } = {}) => { const v0 = A.v(B, u), R = .075, n = 16, k = C.length, U = Array.from({ length: n + 1 }, (_, i) => [i / n, 0]), V = Array.from({ length: k * 5 }, (_, q) => [((q / 5 | 0) + (q % 5) / 4) / k, q / 5 | 0]), vu = [];
+  const pli = (v, t) => fold * (bell(v - B.L1, .05) + bell(v - B.end + .05, .05) * .5 + .15) * (sin(v * 190 + sin(t) * 2.2) * (.55 + .45 * cos(t)) + .5 * sin(v * 83 + t * 2)), sur = (v, t, e) => B.at(v, t, B.thick(v) + pli(v, t) + e);
+  const f = (x, y) => { const Y = y * 2 - 1, X = (x * 2 - 1) * Math.sqrt(Math.max(0, 1 - Y * Y)), v = v0 + Y * h / 2; vu.push(v); return sur(v, a + X * w / 2 / R, .003 + .0025 * Math.max(0, 1 - X * X - Y * Y) ** .5); }, P = B.axis(v0).p;
+  const g = tricote(f, U, V, (i, j, x, y, m) => shade(C[j], m & 1 ? .82 : 1), (x, y, z) => [x - P.x, y - P.y, z - P.z], false), m = g.userData.uniq; let q = 0; A.solid(O, g, "#ffffff", 0, 0, 0, 0, 0, 0, { weight: p => B.weight(p, vu[m[q++]]) });
+  A.lock(Array.from({ length: 33 }, (_, i) => { const t = i / 32 * TAU; return sur(v0 + cos(t) * h / 2, a + sin(t) * w / 2 / R, .0022); }), [.004, .004, .004], bord, { n: 5, m: 40, k0: 1, weight: (p, t) => B.weight(p, v0 + cos(t * TAU) * h / 2) }); };
 /** Chevelure, barbe ou cagoule sculptée : a de a0 à a1 (0 = devant), du bord haut lim0(a) au bord bas lim1(a) (angles depuis le sommet du crâne).
  *  lift(a, t) : épaisseur en part du rayon, tint(a, t) : couleur. Le bord tombe droit sur la peau : son contour est net, sans dents. */
 const coiffe = (A, m, { a0 = -PI, a1 = PI, lim0 = null, lim1, lift, tint, nu = 72, nv = 12, mat, y = 0, z = 0 }) => { const R = m.head.a, sy = m.head.sy || 1, boucle = a1 - a0 > TAU - .01, e = .012, bords = L => boucle ? L : [[0, 0], ...L.slice(1, -1).map(([x]) => [e + (1 - 2 * e) * x, 0]), [1, 0]];
@@ -165,12 +174,12 @@ export const COUPES = {
     A.wrap(A.torso, [[1.37, .006, NOIR], [1.46, .008], [1.558, .013], [1.558, 0, NOIR], [1.62, 0]], { fold: 0, n: 48, shade: (u, a) => .78 + .22 * (sin(a * 24) > 0) }); A.collar(NOIR, { y: 1.55, rx: .064, rz: .062, r: .017, tilt: .05, flat: 1.5, bumps: 20 });
     arms(A, [[1.4, .026, NOIR], [1.7, .026], [1.93, .008], [1.96, .005]], { fold: .004 });
     // manteau droit : 8 × 8 carrés, chacun bombé comme un coussin, un dôme au cœur
-    const G = tirage(8, 8, 7, true), Q = manteau(A, { top: 1.462, len: LEN, out: .03, U: granny(8), V: granny(8), tint: maille(G, 8), from: .5, l0: .062, pend: 0,
+    const G = tirage(8, 8, 7, true), Q = manteau(A, { top: 1.462, len: LEN, out: .03, U: granny(8), V: granny(8), tint: maille(G, 8), from: .5, l0: .062, pend: 0, droit: .22, doux: .07,
       flare: (v, a) => .075 * ss(.08, 1, v) + .03 * bell(v - .31, .13) + .022 * bell(v - .56, .16) * bell(tour(a), .7) + .0045 * sin(PI * frac(a / TAU * 8)) * sin(PI * frac(v * 8)) }), w = Q.w;
-    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) Q.sew((j + .5) / 8, (i + .5) / 8 * TAU, coeur(), LAINE[G[j * 8 + i][2]], .004);
+    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) Q.sew((j + .5) / 8, (i + .5) / 8 * TAU, coeur(), LAINE[G[j * 8 + i][2]], .004, undefined, .7);
     // lisière du devant, boutons, ourlet festonné, encolure roulée
     A.lock(Array.from({ length: 9 }, (_, k) => Q.at(.03 + .965 * k / 8, 0, .006)), [.009, .01, .01, .009], NOIR, { n: 7, m: 32, k0: 1, weight: w });
-    [[.21, CITRON], [.33, TURQ], [.45, MANDA], [.57, MENTHE]].forEach(([v, k]) => { Q.sew(v, d(5.5), bouton(.017), k, .008); Q.sew(v, d(5.5), ball(.004, 6), NOIR, .017); });
+    [[.21, CITRON], [.33, TURQ], [.45, MANDA], [.57, MENTHE]].forEach(([v, k]) => { Q.sew(v, d(5.5), bouton(.017), k, .007, undefined, .2); Q.sew(v, d(5.5), ball(.004, 6), NOIR, .0165, undefined, .2); });
     A.solid(O, sheet((u, t) => Q.at(1 + t * (.012 + .03 * abs(sin(u * 24 * PI)) ** .55) / LEN, u * TAU), 120, 2, { th: .012 }), NOIR, 0, 0, 0, 0, 0, 0, { weight: w });
     A.collar(NOIR, { y: 1.472, rx: .1, rz: .086, z: -.046, r: .013, tilt: .2, flat: 1.2 });
     // martingale au crochet dans le dos, plate sous un sac
@@ -247,19 +256,21 @@ export const COUPES = {
   } },
   // Côme Torsade : une colonne écrue ton sur ton, de la cagoule à pompon jusqu'aux genoux. Vraies torsades en relief, deux moufles vermillon au bout d'un cordon.
   s1_come: { morph: "fin", nails: false, hands: false, spec: { shoulder: 18.2 }, make(A, c, m) {
-    const { glove: VERM } = c, EC = "#ead8b4", hair = m.face.hair, oy = m.head.oy, R = m.head.a, LEN = 1.0, PER = .11, HW = d(11), A0 = d(90), CAB = [0, 32, -32, 64, -64, 180, 140, -140].map(d), GRAPH = "#454552";
+    const { glove: VERM } = c, EC = "#ead8b4", hair = m.face.hair, oy = m.head.oy, R = m.head.a, LEN = .94, PER = .11, HW = d(11), A0 = d(90), CAB = [0, 32, -32, 64, -64, 180, 140, -140].map(d), GRAPH = "#454552";
     const C = new Map(), ton = k => { const q = Math.round(k * 40); let x = C.get(q); if (!x) C.set(q, x = shade(EC, q / 40)); return x; };
     // le relief se lit aussi dans la teinte : gorge sombre au bord des torsades, brins clairs, point de riz contrasté entre elles
     const creux = (r, k) => ton(r < 0 ? .34 : r ? .4 + .62 * ss(0, .8, r) : k & 1 ? .64 : .88);
-    // pantalon large en maille lourde, chaussettes par-dessus, baskets montantes à semelle vermillon
-    legs(A, [[-.1, .002, EC], [.24, .002], [.24, .002, GRAPH], [.3, .003], [.7, .003], [1.02, .006], [1.24, .036], [1.36, .052], [1.62, .066], [1.71, .06], [1.72, .04, shade(GRAPH, .6)], [1.66, .036]], { fold: .008, n: 32, step: .03, hang: true, shade: (u, a) => .74 + .26 * (sin(a * 16) > 0) });
+    // pantalon large en maille lourde (la cuisse, cachée, est mince), chaussettes par-dessus, baskets montantes à semelle vermillon
+    const L0 = A.lot().pos.length; legs(A, [[.55, -.034, GRAPH], [.76, -.022], [.9, -.003], [1.04, .015], [1.24, .036], [1.36, .052], [1.62, .066], [1.71, .06], [1.72, .04, shade(GRAPH, .6)], [1.66, .036]], { fold: .008, n: 32, step: .03, hang: true, shade: (u, a) => .74 + .26 * (sin(a * 16) > 0) });
+    // le dedans du genou s'efface : accroupi, il ne perce pas le pan de la robe tendu entre les jambes
+    { const Q = A.lot().pos, hy = A.at("LeftUpLeg").y, ky = A.at("LeftLeg").y; for (let k = L0; k < Q.length; k += 3) { const u = (hy - Q[k + 1]) / (hy - ky); if (u > 1.4) continue; const B = A.leg[Q[k] > 0 ? "Left" : "Right"], c = B.axis(A.v(B, u)).p, x = Q[k] - c.x, z = Q[k + 2] - c.z, r = Math.hypot(x, z) || 1, e = 1 - .62 * bell(u - .97, .19) * ss(-.25, .75, -x * Math.sign(Q[k]) / r); Q[k] = c.x + x * e; Q[k + 2] = c.z + z * e; } }
     legs(A, [[1.6, .02, EC], [1.73, .03], [1.8, .04], [1.94, .036], [2.02, .03]], { fold: .008, n: 32, step: .03, shade: (u, a) => .7 + .3 * (sin(a * 16) > 0) });
-    A.wrap(A.torso, [[.868, .002, EC], [1, .003], [1.06, .004], [1.5, .008]], { cap0: true, fold: 0, n: 20, step: .09 });
+    A.wrap(A.torso, [[.868, -.02, EC], [.98, -.016], [1.06, -.004], [1.14, .004], [1.5, .008]], { cap0: true, fold: 0, n: 20, step: .09 });
     // pull-robe : cinq torsades devant, trois dans le dos, point de riz entre elles, fentes sur les côtés, lisière noire
     const relief = (v, a) => { for (const k of CAB) { const x = tour(a - k) / HW; if (abs(x) < 1) return corde(x, v * LEN / PER * TAU + k * 2.3) * ss(.02, .14, v); if (abs(x) < 1.3) return -.16 * ss(.02, .14, v); } return 0; };
-    const fente = a => Math.max(0, 1 - Math.min(abs(tour(a - PI / 2)), abs(tour(a + PI / 2))) / d(8));
+    const fente = a => bell(Math.min(abs(tour(a - PI / 2)), abs(tour(a + PI / 2))), .34);
     const U = colonnes(CAB, HW, A0, d(4.6)), V = [...even(80).map(([v]) => [v * .978, 0]), [.978, 1], [1, 1]];
-    const Q = manteau(A, { top: 1.5, len: LEN, out: .03, U, V, lin: shade(EC, .5), from: .55, calf: 0, l0: .05, plastron: .74, pend: .55, a0: A0, bend: (v, a) => v - .36 * fente(a) * ss(.44, 1, v), flare: (v, a) => .004 + .036 * ss(.1, 1, v) + .02 * bell(v - .62, .1) * ss(1.2, 2.4, abs(tour(a))) + .014 * bell(v - .74, .14) * bell(tour(a), 1) + .013 * relief(v, a),
+    const Q = manteau(A, { top: 1.5, len: LEN, out: .03, U, V, lin: shade(EC, .42), from: .74, calf: .74, l0: [.074, .084, .09, .07], cx: [.018, .029, .05, .074], doux: .085, qa: .16, qb: .12, plastron: .74, pend: 0, a0: A0, bend: (v, a) => v - .055 * fente(a) * ss(.6, 1, v), flare: (v, a) => .004 + .036 * ss(.1, 1, v) + .02 * bell(v - .62, .1) * ss(1.2, 2.4, abs(tour(a))) + .022 * bell(v - .66, .16) * bell(tour(a), .8) + .02 * bell(tour(a), .9) * ss(.58, .85, v) + .013 * relief(v, a),
       tint: (i, j, u, v) => { if (j) return NOIR; return creux(relief(v, A0 + u * TAU), i + Math.round(v * 81.8)); } });
     // col cheminée, cagoule à côtes : seul l'ovale du visage est ouvert
     A.wrap(A.torso, [[1.5, .02, EC], [1.56, .028], [1.61, .032], [1.61, .018, shade(EC, .6)], [1.56, .014]], { fold: 0, n: 48, shade: (u, a) => .62 + .38 * (sin(a * 24) > 0) }); A.collar(EC, { y: 1.5, rx: .088, rz: .082, z: -.05, r: .03, tilt: .16, flat: 1.1 });
@@ -294,12 +305,12 @@ export const COUPES = {
     // cardigan court en grosse maille : colonnes de mailles visibles, bas et poignets en bord-côtes, lisière noire, boutons ronds en biais
     const maillot = (u, a, n) => .78 + .24 * sin(a * n + (frac(u * 20) < .5 ? .7 : -.7)), bc = (a, n) => .6 + .4 * ss(-.5, .4, sin(a * n));
     body(A, { pants: SHORT, top: MOHAIR, skin, waist: 1.085, neck: 1.46, loose: .02, belly: .024 }, { n: 72, step: .025, shade: (u, a) => u < 1.07 ? 1 : u < 1.145 ? bc(a, 18) : maillot(u, a, 18) });
-    arms(A, [[-.2, .016, MOHAIR], [.04, .026], [.5, .032], [1, .028], [1.42, .038], [1.56, .036], [1.62, .02], [1.8, .02], [1.8, .014, NOIR], [1.87, .014], [1.87, 0, skin], [2, 0]], { fold: .004, n: 32, step: .025, shade: (u, a) => u > 1.8 ? 1 : u > 1.6 ? bc(a, 8) : maillot(u * .27, a, 8) });
+    arms(A, [[-.2, .016, MOHAIR], [.04, .026], [.5, .032], [1, .028], [1.42, .038], [1.56, .036], [1.62, .02], [1.8, .02], [1.8, .014, NOIR], [1.87, .014], [1.87, 0, skin], [2, 0]], { fold: .0015, n: 32, step: .025, shade: (u, a) => u > 1.8 ? 1 : u > 1.6 ? bc(a, 8) : maillot(u * .27, a, 8) });
     A.band(A.torso, 1.082, NOIR, { w: .02, h: .006, out: .026 }); A.band(A.torso, 1.152, FRAISE, { w: .011, h: .003, out: .022, n: 60 }); A.band(A.torso, 1.17, TURQ, { w: .011, h: .003, out: .022, n: 60 });
     A.strap(A.torso, [[1.44, d(-2)], [1.33, d(-12)], [1.2, d(-24)], [1.09, d(-34)]], .013, NOIR, { out: .026, th: .004 });
     [[1.36, -9], [1.27, -17], [1.18, -26]].forEach(([y, a]) => A.place(A.torso, y, d(a - 7), .03, ball(.0135, 12), FRAISE, { ...S, scale: [1, 1, .55] }));
     // coudières rayées comme l'écharpe
-    both(s => ecusson(A, A.arm[s], .98, d(180), .082, .115, .032, [FRAISE, CR, TURQ, CITRON, LILAS]));
+    both(s => ecusson(A, A.arm[s], .98, d(180), .098, .108, [FRAISE, CR, TURQ, CITRON, LILAS], { fold: .0015 }));
     // jupe plissée lilas, ourlet noir
     A.skirt({ top: 1.08, len: .32, flare: .13, pleats: 16, depth: .016, c: LIL, alt: shade(LIL, .86), edge: NOIR, edgeW: .012, out: .02 });
     // l'écharpe : une étoffe pliée, pas un tube. Deux tours inclinés en sens contraire qui se croisent devant et sur la nuque, côtes dans la longueur, rayures de biais
@@ -315,7 +326,7 @@ export const COUPES = {
     // un pan devant jusqu'aux genoux, un pan dans le dos à gauche : pleine largeur dès le départ, ils tombent droit ; franges
     const tombe = (cx, l, top, bas, s, k0, n, evase, out, suit) => { const C = pan(A, { cx, l, top, bas, s, evase, out, suit, V: cells(n, 5), tint: (i, j, u, v, q) => teinte(RAY[(j + k0) % 5], q > 13 ? .7 : q & 1 ? .7 : 1.02) });
       for (let k = 0; k < 8; k++) { const u = (k + .5) / 8; A.lock([C.at(u, bas + .004, -.007), C.at(u, bas - .034, -.006), C.at(u + .02 * sin(k * 2.3), bas - .068, -.007)], [.0072, .0062, .003], RAY[(n - 1 + k0) % 5], { n: 5, m: 4, k0: 1, weight: C.w }); } };
-    tombe(.062, .118, 1.475, .575, 1, 1, 8, .15, .044, .6); tombe(.098, .1, 1.475, .72, -1, 3, 6, .15, .032, 0);
+    tombe(.062, .118, 1.475, .575, 1, 1, 8, .15, .044, .6); tombe(.098, .1, 1.475, .72, -1, 3, 6, .15, .042, 0);
     // frange noire en mèches rondes, bonnet à oreillettes rayé d'une seule pièce : il couvre les oreilles et la nuque
     const cotes = line([[0, .385], [.2, .4], [.33, .47], [.45, .6], [.55, .66], [.72, .7], [1, .72]]);
     coiffe(A, m, { lim1: a => cotes(a) + .05 * abs(sin(a * 5.5 + .9)) * (1 - ss(.8, 1.3, abs(a))), nu: 88, nv: 6, lift: (a, t) => .034 - .014 * ss(.8, 1, t), tint: (a, t) => teinte(hair, .9 + 1.1 * ss(.2, 1, abs(cos(a * 5.5 + .9))) * ss(.5, 1, t)) });
