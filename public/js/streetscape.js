@@ -36,6 +36,28 @@ export function compactSurface(g){
   return g;
 }
 
+/**
+ * Une matière transparente partagée entre des couleurs à trois et à quatre canaux change de programme à chaque objet
+ * dessiné : trois recalculait sa clé à chaque image (vitres d'Aéropostale, Aéroport, Cascades, Roseraie : 27 µs par image).
+ * Une matière par format : chaque objet garde exactement son programme, donc la même image au point près.
+ */
+export function matieresParFormat(scene){
+  const vues=new Map();
+  scene.traverse(o=>{
+    const m=o.material,c=o.isMesh&&!Array.isArray(m)&&m.transparent&&m.vertexColors&&o.geometry.attributes.color;
+    if(!c)return;
+    const v=vues.get(m)||vues.set(m,{quatre:false,trois:[]}).get(m);
+    if(c.itemSize===4)v.quatre=true;else v.trois.push(o);
+  });
+  for(const [m,v] of vues)if(v.quatre&&v.trois.length){
+    const copie=m.clone();
+    copie.onBeforeCompile=m.onBeforeCompile;copie.customProgramCacheKey=m.customProgramCacheKey;
+    // propre à la partie : libérée avec elle, contrairement à la matière partagée
+    copie.userData={...m.userData,shared:false};
+    for(const o of v.trois)o.material=copie;
+  }
+}
+
 // Une seule planche d'enseignes par carte, y compris les différents numéros
 // d'allées. Garder le texte lisible même si les matières sont en mode uni.
 export function signage(map,canvasTex){
