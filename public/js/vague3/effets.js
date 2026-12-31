@@ -3,6 +3,7 @@
 // Chaque numéro est une fonction du temps écoulé : il est le même à 30 ou à 350 images par seconde, et ne crée rien par image.
 // Contrôle du lot : LOT=effets node --test --test-force-exit test/vague3.test.cjs (vert quand le lot est fini).
 import { rnd, pick, ease, pop, round, shine, starPath, V, sugarTexture, N, A } from "../sugarAtelierEffets.js";
+import { solVisible } from "../solVisible.js";
 const { sin, cos, exp, atan2, min, max, abs, random, PI } = Math, TAU = PI * 2;
 
 // ---------- Mise en scène ----------
@@ -28,6 +29,8 @@ const mix = (a, b, k) => a + (b - a) * k, part = (t, a, b) => min(1, max(0, (t -
 const eclair = (fx, P, y, wait, col, force, duree) => { const ici = V(P.x, P.y + y, P.z); fx.add({ t: -wait, life: .01, obj: null, upd: () => fx.flash(ici, col, force, duree) }); };
 /** Hauteur du sol sous P (milieu du corps). */
 const SOL = -1.1;
+/** La même, sur un sol peint au-dessus du vrai sol (pistes, dalles) : ce qui se pose par terre se pose dessus. */
+const solPeint = (fx, P, r) => SOL + solVisible(fx.scene, P.x, P.y + SOL, P.z, r);
 /** Teinte des pièces dorées : le rendu du jeu pâlit les jaunes trop forts. */
 const OR = { col: 0xffd58c, lum: 1.12 };
 
@@ -177,11 +180,11 @@ export const DESSINS = {
 export const EFFETS = {
   s1_retour(fx, P, n) {
     // l'ordre de création des lots donne l'ordre des couches : timbres, ailes, lettre, cachet
-    const TEINTES = [0xff6fae, 0x2fd0c4, 0x7fe0a0, 0xffc93c, 0xb493ff], m = n(7);
+    const TEINTES = [0xff6fae, 0x2fd0c4, 0x7fe0a0, 0xffc93c, 0xb493ff], m = n(7), bas = solPeint(fx, P, 1.2);
     for (let i = 0; i < m; i++) { // les timbres sautent sous le choc, puis retombent en feuilles mortes
       const x1 = mix(-1.25, 1.25, (i + .5) / m) + rnd(-.12, .12), z1 = rnd(-.5, .5), haut = rnd(.75, 1.35), tour = rnd(5, 7.5), ph = rnd(0, TAU), z = rnd(.36, .46), chute = rnd(1.35, 1.6), balance = rnd(.1, .18);
       piece(fx, "fx_timbre", .1 + i * .012, 2.2, (s, t, k) => {
-        const u = .4 + ease(t / .42) * .4 + .2 * part(t, 0, 1.6), c = part(t, .32, .32 + chute), y = mix(.55, haut, sin(min(1, t / .42) * PI / 2)) - (haut - SOL - .1) * c * (.35 + .65 * c), pose_ = c >= 1;
+        const u = .4 + ease(t / .42) * .4 + .2 * part(t, 0, 1.6), c = part(t, .32, .32 + chute), y = mix(.55, haut, sin(min(1, t / .42) * PI / 2)) - (haut - bas - .1) * c * (.35 + .65 * c), pose_ = c >= 1;
         pose(s, P, x1 * u + balance * sin(t * 3.4 + ph) * (1 - c * c), y, z1 * u);
         const f = pose_ ? 1 : cos(t * tour + ph); taille(s, z * pop(t / .16) * (.22 + .78 * abs(f)), z * pop(t / .16) * (pose_ ? .55 : 1), sin(t * 3.4 + ph) * .5 * (1 - c), 1 - part(k, .86, 1));
       }, { col: TEINTES[i % 5], lum: 1.3 });
@@ -234,13 +237,13 @@ export const EFFETS = {
     for (let i = 0, m = n(5); i < m; i++) { const a = i / m * TAU + .4, v = rnd(.7, 1.05), z = rnd(.75, 1.05); piece(fx, "smoke", 0, rnd(.75, .95), (s, t, k) => { const r = v * (1 - (1 - k) ** 3); pose(s, P, cos(a) * r, sin(a) * r * .5 - .1, .2); taille(s, z * (.45 + .9 * k), z * (.45 + .9 * k), a + k, 1 - ease(k)); }, { col: 0xffd9ae, lum: 1.3 }); }
     // chaque colis : la voile est en torche pendant la gerbe, s'ouvre d'un coup, puis descend en se balançant.
     // Celui de devant arrive : il touche le sol à TOUCHE, s'écrase un peu, et sa voile retombe à plat.
-    const TOUCHE = 2.02, POSE = .09;
+    const TOUCHE = 2.02, POSE = .09, terre = solPeint(fx, P, .7);
     // Places, tailles et balancements presque à l'unisson : aucune voile n'en couvre une autre. Au casier, hauteurs tassées : celui de devant part plus bas.
     const PLACES = [.02, -.74, .9, -1.44, 1.58, SALON ? .2 : .42], HAUTS = [SALON ? .62 : 1.72, 1.3, 1.36, .98, 1.08, SALON ? 2.7 : 2.42], m = n(6);
     for (let i = m - 1; i >= 0; i--) {
       const x1 = PLACES[i] + rnd(-.04, .04), h = HAUTS[i] + rnd(-.08, .08), z1 = [.45, .1, -.2, .2, -.1, -.15][i], z = [.8, .68, .68, .62, .62, .6][i], ph = [0, .6, .3, 1.2, .9, .5][i], w = 3.1 + i * .17, wait = i * .03, ouvre = .4 + i * .025;
       if (!i) {
-        const sol = (q, bas) => SOL + .03 + q * bas * (SALON ? .62 : 1);
+        const sol = (q, bas) => terre + .03 + q * bas * (SALON ? .62 : 1);
         piece(fx, "fx_colis", TOUCHE + POSE, .69, (s, t, k) => { const e = exp(-t * 11) * cos(t * 30), q = z * .9; pose(s, P, x1, sol(q * (1 - .22 * e), .48), z1); taille(s, q * (1 + .12 * e), q * (1 - .22 * e), 0, 1 - part(k, .74, 1)); }, { lum: 1.35 });
         piece(fx, "fx_parachute", 0, TOUCHE + POSE, (s, t) => {
           const u = 1 - (1 - min(1, t / .5)) ** 2.6, o = part(t, ouvre, ouvre + .2), c = max(0, t - .5), D = TOUCHE - .5, calme = 1 - ease(part(c, D - .5, D)), bal = sin(c * w + ph) * ease(c * 2) * calme, ec = part(t, TOUCHE, TOUCHE + POSE), q = z * (1 - .1 * part(c, .3, D)), haut = q * (1.25 - .25 * o) * (1 - .55 * ec * ec);
@@ -291,7 +294,7 @@ export const EFFETS = {
     eclair(fx, P, .2, TSS, 0xffd070, 14, .16);
   },
   s1_pfuit(fx, P, n) {
-    const col = pick([0xff5fa2, 0x1fd0c0, 0xffc814, 0xa98bf5]), sens = random() < .5 ? -1 : 1, D = .26, FIN = 1.55;
+    const col = pick([0xff5fa2, 0x1fd0c0, 0xffc814, 0xa98bf5]), sens = random() < .5 ? -1 : 1, D = .26, FIN = 1.55, bas = solPeint(fx, P, 1.2);
     // la trajectoire est une fonction du temps : deux boucles qui se resserrent, un zigzag nerveux par-dessus
     const X = t => { const u = max(0, t - D); return sens * (.82 * sin(u * 6.9) * (1 - .35 * part(u, .4, 1.3)) + .2 * sin(u * 19)); }, Y = t => { const u = max(0, t - D); return .25 + 1.52 * ease(u / 1.4) + .38 * sin(u * 11.5) * min(1, u * 4) * (1 - part(u, 1, 1.3)); };
     const m = n(14); for (let i = 0; i < m; i++) { const w = D + (i + .35) / m * (FIN - D - .06), x = X(w), y = Y(w), x2 = x - (X(w + .02) - x) * 5, y2 = y - (Y(w + .02) - y) * 5, z = mix(.54, .32, i / m) * rnd(.9, 1.1), rot = rnd(-.5, .5); piece(fx, "fx_pouf", w, .62, (s, t, k) => { pose(s, P, mix(x, x2, 1 - (1 - k) ** 2), mix(y, y2, 1 - (1 - k) ** 2) + .06 * k, -.05); const q = z * pop(t / .1) * (1 + .35 * k) * (1 - part(k, .55, 1) * .75); taille(s, q, q * .92, rot + k * .4, 1 - part(k, .7, 1)); }, { lum: 1.6 }); }
@@ -306,7 +309,7 @@ export const EFFETS = {
     };
     piece(fx, "fx_baudruche", 0, FIN, gonfle, { col, lum: 1.6 }); piece(fx, "fx_reflet", 0, FIN, gonfle, { lum: 2 });
     // vidé, il retombe en feuille morte
-    piece(fx, "fx_raplapla", FIN, 1.15, (s, t, k) => { const y0 = Y(FIN), c = min(1, t / .98), b = sin(t * 7.2) * min(1, t * 5) * (1 - part(c, .9, 1)); pose(s, P, X(FIN) + .34 * b, mix(y0 + .14 * sin(PI * min(1, t / .22)), SOL + .09, c * c * .35 + c * .65) + .09 * abs(b), .85); const z = .6 * pop(t / .14); taille(s, z, z * mix(1, .6, part(c, .9, 1)) * (.75 + .25 * abs(b)), -.6 * cos(t * 7.2) * (1 - c * c), 1 - part(k, .85, 1)); }, { col, lum: 1.8 });
+    piece(fx, "fx_raplapla", FIN, 1.15, (s, t, k) => { const y0 = Y(FIN), c = min(1, t / .98), b = sin(t * 7.2) * min(1, t * 5) * (1 - part(c, .9, 1)); pose(s, P, X(FIN) + .34 * b, mix(y0 + .14 * sin(PI * min(1, t / .22)), bas + .09, c * c * .35 + c * .65) + .09 * abs(b), .85); const z = .6 * pop(t / .14); taille(s, z, z * mix(1, .6, part(c, .9, 1)) * (.75 + .25 * abs(b)), -.6 * cos(t * 7.2) * (1 - c * c), 1 - part(k, .85, 1)); }, { col, lum: 1.8 });
   },
   s1_dixsurdix(fx, P, n) {
     // huit étoiles jaillissent des disques quand ils s'arrêtent

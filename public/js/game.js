@@ -55,6 +55,7 @@ import { buildCarAlarms } from "./caralarms.js";
 import { MapEvents } from "./mapevents.js";
 import { Journal } from "./journal.js";
 import { buildSecret } from "./secret.js";
+import { releveSol } from "./solVisible.js";
 import { TagLayer, nameLines } from "./tags.js";
 import { buildFlying } from "./flying.js";
 import { Forklifts } from "./forklift.js";
@@ -107,6 +108,7 @@ export class PlaygroundGame {
     this.viewWidth = innerWidth; this.viewHeight = innerHeight;
     const world = getWorld(renderer); performance.mark("g:world");
     this.world = world; this.scene = world.scene; this.gravK = room.state.mutator === 'moon' ? 0.42 : room.state.mutator === 'heavy' ? 1.65 : world.map?.theme?.gravity ?? 1; // faible gravité (Lune)
+    this.scene.userData.sol ||= releveSol(world.map); // surfaces peintes au-dessus du vrai sol : les objets d'emote s'y posent
     for (const id of world.props.keys()) world.setProp(id, true);
     this.fx = new Effects(this.scene, world.flashLight);
     this.detail=new CombatDetail(this); this.furniture=installFixtures(this);

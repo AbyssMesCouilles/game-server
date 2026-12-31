@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { ease, seg, hump, lerp, fract, pop, seed, std, add, lathe, free, inst, put, card, palm, burst, together } from "../sugarAtelierEmotes.js";
 import { bone, span, done, headFit } from "../sugarSpectacle.js";
 import { ajouteEffets } from "../sugarAtelierEffets.js";
+import { solSous } from "../solVisible.js";
 import { poseHand } from "../hands.js";
 const { sin, cos, PI, min, max, abs, floor, exp, sqrt, atan2, hypot } = Math, TAU = PI * 2, HIP = .95;
 
@@ -152,7 +153,7 @@ const ourlet = (m, i, o) => {
 function volDecor(c) {
   const g = new THREE.Group(); c.root.add(g); const toile = add(g, voile(), std(0xffffff, { vertexColors: true, side: THREE.DoubleSide, roughness: .6, emissive: 0xff8a5a, emissiveIntensity: .1 })), W = toile.morphTargetInfluences;
   toile.receiveShadow = true; toile.frustumCulled = false; const fils = inst(g, garde("fil", () => new THREE.CylinderGeometry(1, 1, 1, 5)), std(0xf2dcb0, { roughness: .8 }), NF), anneau = add(g, garde("anneau", () => fonte([[new THREE.TorusGeometry(.034, .0085, 8, 24), 0xe2a94a], [new THREE.CylinderGeometry(.012, .012, .03, 10).translate(0, .034, 0), 0xfff0c8]])), std(0xffffff, { vertexColors: true, metalness: .7, roughness: .28 }));
-  const bouffe = burst(g, "nuage", 14, .3), eclats = burst(g, "etoile", 9, .11), coeurs = burst(g, "coeur", 7, .13), main = new THREE.Vector3(), cou = new THREE.Vector3(), salon = !!c.isLobbyModel, taille = salon ? .5 : 1, libre = salon ? new THREE.Vector3(-.2, 1.84, .12) : new THREE.Vector3(-.17, 1.95, .1), souffle = new THREE.Vector3((salon ? .5 : .3) + .8 * sin(volBal(VOL.bisou)), 1.5 + (salon ? volHs(VOL.bisou) : .85 * volH(VOL.bisou)), salon ? .43 : .55);
+  const bouffe = burst(g, "nuage", 14, .3), eclats = burst(g, "etoile", 9, .11), coeurs = burst(g, "coeur", 7, .13), main = new THREE.Vector3(), cou = new THREE.Vector3(), sol = solSous(c, -1, 1, -1, 1), salon = !!c.isLobbyModel, taille = salon ? .5 : 1, libre = salon ? new THREE.Vector3(-.2, 1.84, .12) : new THREE.Vector3(-.17, 1.95, .1), souffle = new THREE.Vector3((salon ? .5 : .3) + .8 * sin(volBal(VOL.bisou)), 1.5 + (salon ? volHs(VOL.bisou) : .85 * volH(VOL.bisou)), salon ? .43 : .55);
   // le sac reste sous la toile tant qu'elle est là (un sac haut la percerait) et ressort dans la bouffée de la fin ; rendu aussi si l'emote est coupée
   let sac = null, grand = 1; const rends = () => { if (sac) { sac.visible = true; sac.scale.setScalar(grand); sac = null; } };
   return { update() {}, rig(t) {
@@ -166,7 +167,7 @@ function volDecor(c) {
     main.lerp(libre, seg(t, 5.16, 5.36)); main.y += .05; toile.position.copy(main).multiplyScalar(1 - tombe); A.set(cou.x, cou.y - .005, cou.z + .005); toile.position.lerp(A, col);
     const tasse = 1 + .16 * exp(-max(0, t - VOL.claque) * 9) * sin((t - VOL.claque) * 24) * (t > VOL.claque ? 1 : 0), gigote = hump(t, 5.98, 6.08, 6.42, 6.58), tour = seg(t, 7.05, 7.6);
     // le frisson et les secousses ne font jamais passer l'ourlet sous le sol
-    toile.position.y += (.044 * ondes + .036 * gigote) * tombe * (1 - col);
+    toile.position.y += (sol + .044 * ondes + .036 * gigote) * tombe * (1 - col);
     toile.rotation.set(.17 * col + .02 * sin(t * 13) * gigote, .5 * tombe + (TAU / NF) * 5 * tour + max(0, t - 8.35) * 5, lerp(a * 1.05, .03 * sin(t * 17) * gigote - .05 * col, tombe));
     const s = k * file * lerp(1, sort, col); toile.scale.set(max(.001, ouvre * s), max(.001, s * (1 + .55 * (1 - min(1, ouvre)) * (1 - tombe)) * tasse * (1 - .3 * mou) * (salon ? lerp(.85, 1, seg(t, 5.18, 5.62)) : 1) * (1 - .08 * hump(t, 6.5, 6.75, 7, 7.2))), max(.001, ouvre * s)); toile.visible = file > 0 && sort > 0; toile.updateMatrix();
     const gros = .0048 * file * max(1 - seg(t, 5.2, 5.5), col * sort); fils.visible = gros > 1e-4;
@@ -260,7 +261,7 @@ function grognon(p) {
 function nimDecor(c) {
   const g = new THREE.Group(); c.root.add(g); const N = grognon(g), or = std(0xffffff, { roughness: .55 }), bis = add(g, fonte([[eclair(.16), 0xe9a53f], ...[[-.02, .3], [.02, .08], [-.05, -.1], [.0, -.28]].map(([x, y]) => [new THREE.SphereGeometry(.035, 8, 6).translate(x, y, .12), 0x8a4a20])]), or);
   or.vertexColors = true; const foudre = add(g, eclair(.05), new THREE.MeshBasicMaterial({ color: 0xfff6b0 })), flash = inst(g, new THREE.PlaneGeometry(1, 1), card("ec_choc"), 1), dodo = inst(g, new THREE.PlaneGeometry(1, 1), card("ec_dodo"), 3), fumee = inst(g, new THREE.PlaneGeometry(1, 1), card("nuage"), 16), pluie = inst(g, new THREE.SphereGeometry(1, 7, 6), std(0x57d8d2, { roughness: .15, emissive: 0x2fb8bc, emissiveIntensity: .35 }), 34), bouffe = burst(g, "nuage", 12, .26), miettes = burst(g, "macaron", 7, .04);
-  fumee.material.color.set(0x9a90ad); fumee.material.opacity = .8; foudre.castShadow = false; const P = [0, 0, 0], T = [0, 0], m = new THREE.Vector3(), fes = new THREE.Vector3(), gueule = new THREE.Vector3();
+  fumee.material.color.set(0x9a90ad); fumee.material.opacity = .8; foudre.castShadow = false; const P = [0, 0, 0], T = [0, 0], sol = .02 + solSous(c, -.1, .6, -.6, .1), m = new THREE.Vector3(), fes = new THREE.Vector3(), gueule = new THREE.Vector3();
   return { update() {}, rig(t) {
     if (!palm(c, "Right", m) || !bone(c, "Hips", fes)) return; nimP(t, P); nimR(t, T); if (c.isLobbyModel) P[0] = min(P[0], .74);
     const n = N.g, fin = 1 - ease((t - 8.4) / .2), dort = seg(t, 7.6, 7.9), pose = hump(t, 3.55, 3.62, 4.1, 4.25), flot = .03 * sin(t * 3.4) * (1 - pose) * (1 - dort), rage = hump(t, 4.45, 4.6, ZAP, 5.3), mache = hump(t, 3.72, 3.78, 4.05, 4.15), dehors = hump(t, 1.4, 1.7, 2.9, 3.05), gourmand = hump(t, 2.95, 3.05, 4.1, 4.3);
@@ -275,7 +276,7 @@ function nimDecor(c) {
     flash.visible = z > 0 && z < .22; if (flash.visible) { put(flash, 0, A.x, A.y, A.z, .52 * pop(z / .07) * (1 - ease((z - .12) / .1)), 0, 0, z * 5); done(flash); }
     fumee.visible = t > ZAP + .05 && t < 8.4; if (fumee.visible) { for (let i = 0; i < 16; i++) { const u = fract(t * .85 + i / 16), ne = t - u / .85, on = ne > ZAP + .04 && ne < 7 ? 1 - .55 * seg(ne, 5.6, 7) : 0, a = i * 2.4, e = i % 3; bone(c, e ? "Hips" : "Head", B); put(fumee, i, B.x + cos(a) * (.09 + .12 * u), B.y + .05 + .75 * u, B.z + sin(a) * (.09 + .12 * u), on * (.1 + .2 * u) * min(1, u * 8) * (1 - ease((u - .5) / .5)), 0, 0, a + u); } done(fumee); }
     // averse sur la victime
-    pluie.visible = t > 6.45 && t < 7.95; if (pluie.visible) { for (let i = 0; i < 34; i++) { const u = fract(t * 2.1 + seed(i)), ne = t - u / 2.1, on = ne > 6.5 && ne < 7.45 ? 1 : 0, a = i * 2.4, r = .2 * sqrt(seed(i + 30)), hx = n.position.x + cos(a) * r, hz = n.position.z + sin(a) * r * .8, bas = hypot(hx - fes.x, hz - fes.z) < .17 ? fes.y + .13 : .02, q = min(1, u / .7), e = max(0, (u - .7) / .3), y = lerp(n.position.y - .14, bas, q * q) + .5 * e * (.5 - e * .5); put(pluie, i, hx + cos(a) * .16 * e, y, hz + sin(a) * .16 * e, on * .0115 * (1 - .6 * e), 0, 0, 0, on * (e > 0 ? .009 : .03) * (1 - .6 * e)); } done(pluie); }
+    pluie.visible = t > 6.45 && t < 7.95; if (pluie.visible) { for (let i = 0; i < 34; i++) { const u = fract(t * 2.1 + seed(i)), ne = t - u / 2.1, on = ne > 6.5 && ne < 7.45 ? 1 : 0, a = i * 2.4, r = .2 * sqrt(seed(i + 30)), hx = n.position.x + cos(a) * r, hz = n.position.z + sin(a) * r * .8, bas = hypot(hx - fes.x, hz - fes.z) < .17 ? fes.y + .13 : sol, q = min(1, u / .7), e = max(0, (u - .7) / .3), y = lerp(n.position.y - .14, bas, q * q) + .5 * e * (.5 - e * .5); put(pluie, i, hx + cos(a) * .16 * e, y, hz + sin(a) * .16 * e, on * .0115 * (1 - .6 * e), 0, 0, 0, on * (e > 0 ? .009 : .03) * (1 - .6 * e)); } done(pluie); }
     dodo.visible = t > 7.8 && t < 8.45; if (dodo.visible) { for (let i = 0; i < 3; i++) { const u = (t - 7.82 - i * .17) / .62; put(dodo, i, n.position.x + .16 + .12 * u + .03 * sin(u * 9), n.position.y + .18 + .42 * u, n.position.z + .06, u > 0 && u < 1 ? .1 * (.7 + .5 * u) * pop(u * 5) * (1 - ease((u - .7) / .3)) : 0, 0, 0, .25 * sin(u * 7)); } done(dodo); }
     if (t < 8) bouffe(t - CHOC, fes.x, .06, fes.z, .4, 1); else bouffe(t - 8.44, .24, .48, -.23, .5, .5);
     const k = hump(t, 7.95, 8.1, 8.42, 8.52); if (k > 0 && c.model?.hands) { poseHand(c.model.hands, "Left", "thumb", k); c.bones.LeftHand.updateMatrixWorld(true); }
