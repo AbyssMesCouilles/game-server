@@ -79,6 +79,10 @@ const moufle = (A, s, c) => { const P = n => A.at(s + n), h = P("Hand"), m1 = P(
   A.lock(V(h.clone().lerp(t1, .4), t1, t2, t3, t3.clone().addScaledVector(td, .024)), [.019, .021, .02, .018, .008], c, { n: 8, m: 14, k0: 1, weight: wt }); };
 /** Pompon : boule de brins, un peu ébouriffée. */
 const pompon = (r, c, n = 7) => dessus(sheet((u, v) => { const a = u * TAU, t = .03 + v * (PI - .06), k = r * (1 + .07 * sin(a * n + t * 5) * sin(t * n)); return [sin(a) * sin(t) * k, cos(t) * k, cos(a) * sin(t) * k]; }, n * 4, n * 2, { th: .002, tint: (u, v) => shade(c, .88 + .12 * sin(u * TAU * n + v * PI * 5) * sin(v * PI * n)) }), (x, y, z) => [x, y, z]);
+/** Boudin rayé le long d'un chemin : P(s) point (s de 0 à 1), r(s) rayon, V rangées [s, clé], tint(clé, s, u). Dessus seul. */
+const boudin = (P, r, V, tint, nu = 10, plat = 1) => { const e = 2e-3, t = new T.Vector3(), b = new T.Vector3(), f = new T.Vector3(), up = new T.Vector3(0, 1, 0);
+  return dessus(grid((u, s) => { const p = P(s), q = P(Math.min(1, s + e)), o = P(Math.max(0, s - e)), a = u * TAU, R = r(s); t.set(q[0] - o[0], q[1] - o[1], q[2] - o[2]).normalize(); b.crossVectors(t, up).normalize(); f.crossVectors(b, t);
+    const x = cos(a) * R, y = sin(a) * R * plat; return [p[0] + b.x * x + f.x * y, p[1] + b.y * x + f.y * y, p[2] + b.z * x + f.z * y]; }, even(nu), V, (i, j, u, s) => tint(j, s, u), .002), (x, y, z) => { const p = P(.5); return [x - p[0], y - p[1], z - p[2]]; }); };
 
 // ===== GABARIT (posé par le socle) ===================================================================================
 // Forme d'attente : une combinaison unie aux couleurs de la collection, pour que le jeu se lance et que la tenue s'équipe.
@@ -98,7 +102,7 @@ export const FICHES = {
   s1_pelote: fiche({ skin: "#e8c3a4", coat: FRAISE, pants: NOIR, shoe: BLANC, trim: TURQ, face: { eyes: "#8fa3b8", brow: "#b9bdca", hair: "#dfe3ea", mouth: "#c4506a", ears: true, angry: .05, calotte: false } }),
   s1_gus: fiche({ skin: "#a9713f", coat: "#f7ead2", pants: "#b9783f", shoe: "#efe2c4", trim: "#e3263a", face: { eyes: "#5a3a22", brow: "#17131c", hair: "#17131c", mouth: "#7a3b34", ears: true, calotte: false } }),
   s1_come: fiche({ skin: "#ffd9c8", coat: ECRU, pants: "#2a2a33", glove: "#ff4b2e", shoe: ECRU, trim: "#ff4b2e", face: { eyes: "#6fae1f", brow: "#b5531f", hair: "#d2622a", mouth: "#b5524a", ears: false, calotte: false } }),
-  s1_ninon: provisoireFiche("#d8437c", "#46b6ff"),
+  s1_ninon: fiche({ skin: "#7d4d35", coat: "#fff1de", pants: LILAS, shoe: "#fff1de", trim: FRAISE, face: { eyes: "#8a5a2e", brow: "#17131c", hair: "#17131c", mouth: "#c2403a", ears: false, calotte: false } }),
 };
 
 /** Coupes : s1_x: { morph: "femme", spec: { … }, make(A, c, m) { … } }. Garde la forme « s1_x: { morph ». Morphologie prévue par le plan : Mamie Pelote = femme, Gus Jacquard = fort, Côme Torsade = fin, Ninon Pompon = femme. */
@@ -213,7 +217,40 @@ export const COUPES = {
     A.strap(A.torso, [[1.405, d(103)], [1.44, d(120)], [1.452, d(150)], [1.456, d(180)], [1.452, d(210)], [1.44, d(240)], [1.405, d(257)]], .0095, VERM, { th: .006, out: .052 });
     A.shoes({ c: ECRU, sole: VERM, trim: BLANC, toe: BLANC, laces: shade(EC, .8), size: 1.06, high: .036, top: .165, wide: 1.04 });
   } },
-  s1_ninon: provisoireCoupe("femme"),
+  // Ninon Pompon : quatre mètres d'écharpe rayée en deux tours jusqu'au menton, pompon géant, bonnet à oreillettes, deux tresses. Tout le volume est en haut.
+  s1_ninon: { morph: "femme", nails: FRAISE, spec: { bust: .02 }, make(A, c, m) {
+    const { skin, pants: LIL, shoe } = c, CR = "#f6e6cf", hair = m.face.hair, oy = m.head.oy, R = m.head.a, CIT = "#ffe27a", RAY = [FRAISE, CR, TURQ, CITRON, LILAS], w = trail(A), cou = [["Spine2", .72], ["Neck", .28]];
+    // collant crème à côtes, jambières rayées, baskets plates à semelle noire
+    legs(A, [[-.1, .003, CR], [2.02, .003]], { fold: 0, n: 20, step: .034, shade: (u, a) => .9 + .1 * (sin(a * 10) > 0) });
+    legs(A, [[1.26, .012, FRAISE], [1.36, .02], [1.36, .02, CITRON], [1.5, .024], [1.5, .024, FRAISE], [1.64, .025], [1.64, .025, CITRON], [1.78, .024], [1.78, .024, FRAISE], [1.93, .02], [1.97, .012]], { fold: .009, n: 22, step: .03 });
+    // cardigan court en mohair, lisière noire, boutons ronds en biais
+    body(A, { pants: CR, top: CR, skin, waist: 1.085, neck: 1.46, loose: .02, belly: .024 }, { shade: (u, a) => u > 1.08 ? .94 + .06 * sin(a * 31 + u * 260) * sin(u * 173 + a * 7) : 1 });
+    arms(A, [[-.2, .016, CR], [.04, .026], [.5, .032], [1, .028], [1.5, .036], [1.8, .032], [1.8, .016, NOIR], [1.87, .016], [1.87, 0, skin], [2, 0]], { fold: .006, shade: (u, a) => u < 1.8 ? .94 + .06 * sin(a * 9 + u * 31) * sin(u * 47) : 1 });
+    A.band(A.torso, 1.082, NOIR, { w: .02, h: .006, out: .026 }); A.strap(A.torso, [[1.44, d(-2)], [1.33, d(-12)], [1.2, d(-24)], [1.09, d(-34)]], .013, NOIR, { out: .026, th: .004 });
+    [[1.36, -9], [1.27, -17], [1.18, -26]].forEach(([y, a]) => A.place(A.torso, y, d(a - 7), .03, ball(.0135, 12), FRAISE, { ...S, scale: [1, 1, .55] }));
+    // jupe plissée lilas, ourlet noir
+    A.skirt({ top: 1.08, len: .32, flare: .13, pleats: 16, depth: .016, c: LIL, alt: shade(LIL, .86), edge: NOIR, edgeW: .012 });
+    // l'écharpe : deux tours bouffants jusqu'au menton, rayures de 12 cm
+    const TOURS = d(832), P = s => { const f = d(18) + s * TOURS, k = Math.min(1, s * TOURS / d(700)), rx = mix(.172, .136, k), rz = mix(.15, .126, k); return [sin(f) * rx, 1.45 + .1 * k - .03 * ss(.9, 1, s), -.036 + cos(f) * rz]; };
+    A.solid(O, boudin(P, s => .068 * (.25 + .75 * ss(0, .05, s) * ss(1, .95, s)), cells(18, 5), (j, s, u) => shade(RAY[j % 5], .9 + .1 * sin(u * TAU * 4 + s * 90)), 10, .92), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: cou });
+    // un pan devant jusqu'aux genoux, plaqué au buste ; un pan dans le dos, sur le côté gauche ; franges
+    const pan = (a0, a1, top, len, k0, n) => { const v0 = (top - 1.08) / len, v1 = (top - .76) / len, Q = cloth(A, { top, a0: d(a0), a1: d(a1), len: () => len, flare: v => .018 + .165 * ss(v0, v1, v) ** 1.1, out: .034, folds: 0, depth: 0, U: even(6), V: cells(n, 3), th: .016, mat: "main", narrow: .45, tint: (i, j) => RAY[(j + k0) % 5] });
+      for (let k = 0; k < 7; k++) { const a = d(mix(a0 + 1.5, a1 - 1.5, k / 6)); A.lock([Q.at(1, a), Q.at(1 + .035 / len, a), Q.at(1 + .07 / len, a)], [.0065, .0055, .003], RAY[(n - 1 + k0) % 5], { n: 5, m: 4, k0: 1, weight: w }); } };
+    pan(9, 36, 1.44, .9, 1, 8); pan(114, 142, 1.45, .73, 3, 6);
+    // frange noire, bonnet à oreillettes rayé (penché en arrière), pompon géant
+    skull(A, m, hair, { lim1: line([[0, .385], [.2, .4], [.36, .46], [.45, .58], [.55, .61], [.72, .65], [1, .7]]), lift: .035, ripple: .006, waves: 22, twist: .6, nu: 48, nv: 12 });
+    const RB = R * 1.09, K = cos(-.1), Z = sin(-.1), B0 = (a, t, k = 1) => { const x = sin(a) * sin(t) * RB * k, y = cos(t) * RB * k * m.head.sy, z = cos(a) * sin(t) * RB * k; return [x, oy + y * K - z * Z, y * Z + z * K - .004]; };
+    const bord = a => (.355 + .1 * ss(.6, 2.6, abs(tour(a)))) * PI, hors = (x, y, z) => [x, y - oy, z];
+    H(A, dessus(grid((u, v) => B0(PI + u * TAU, Math.max(.02, v) * bord(PI + u * TAU)), even(48), cells(6, 3), (i, j) => j % 2 ? LIL : CIT, .003), hors), "#ffffff", 0, 0, 0);
+    hl(A, Array.from({ length: 33 }, (_, k) => { const a = k / 32 * TAU; return B0(a, bord(a), 1.006); }), [.0055, .0055, .0055], NOIR, { n: 6, m: 64, k0: 1 });
+    H(A, pompon(.08, FRAISE, 9), "#ffffff", 0, oy + (RB * m.head.sy + .064) * K, (RB * m.head.sy + .064) * Z - .004);
+    both((s, i) => { H(A, sheet((u, v) => B0(i * (d(98) + (u - .5) * d(68) * Math.sqrt(1 - v ** 2.4)), mix(.42, .83, v) * PI, 1.012), 8, 8, { th: .007, tint: (u, v) => u < .15 || u > .85 || v > .86 ? CIT : LIL }), "#ffffff", 0, 0, 0);
+      // cordon et petit pompon au bout de chaque oreillette
+      const p = B0(i * d(98), .8 * PI, 1.02); hl(A, [p, [.205 * i, oy - .098, .0], [.226 * i, oy - .118, .004], [.236 * i, oy - .142, .008], [.24 * i, oy - .168, .01], [.238 * i, oy - .19, .012]], [.0042, .0042, .0042, .0042, .012, .027, .029, .02, .004], FRAISE, { n: 8, m: 22, k0: 1, wind: 0 });
+      // deux longues tresses noires, pointes fraise
+      hl(A, [[.128 * i, oy - .085, .05], [.152 * i, oy - .16, .17], [.158 * i, oy - .26, .222], [.142 * i, oy - .36, .21], [.13 * i, oy - .46, .17], [.126 * i, oy - .52, .158]], [.02, .025, .019, .026, .019, .026, .019, .025, .018, .024, .017, .022, .008, .019, .012, .002], hair, { n: 9, m: 48, k0: 1, twist: 5 * i, tip: FRAISE }); });
+    A.shoes({ c: shoe, sole: NOIR, trim: BLANC, toe: BLANC, laces: FRAISE, size: 1, high: .022, wide: 1.02 });
+  } },
 };
 
 /** Casier : identifiant, nom, rareté, vendue en boutique (true) ou gagnée par quête (false). Lignes DÉFINITIVES, posées par le socle : n'y touche pas. */
@@ -230,11 +267,12 @@ export const ATTITUDES = {
   s1_pelote: ["croise", { ex: "smirk", yaw: .2, h: [-.06, -.16] }],
   s1_gus: ["tasse", { ex: "happy", yaw: .16, sw: .1 }],
   s1_come: ["coucou", { ex: "kawaii", roll: -.09, yaw: .22 }],
-  s1_ninon: ["poches", { lk: .308 }],
+  s1_ninon: ["rire", { ex: "joy", yaw: -.18, sw: .12 }],
 };
 
 /** Coupe des jupes : s1_x: "longue" (robe jusqu'au sol) ou "courte" (jupe courte, robe ouverte devant). Rien pour un pantalon. */
 export const ROBES = {
   s1_pelote: "longue",
   s1_come: "longue",
+  s1_ninon: "courte",
 };
