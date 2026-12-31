@@ -384,8 +384,8 @@ function releve(D) {
 // ---------- 4. La photo de classe ----------
 const BANDE = { cam: [[.1, 4.42, 6.7], [.1, 3.94, 0]], fov: 36 };
 /** Dame Violoncelle tend le bras : deux doigts en V, pile au-dessus du chignon de Mamie Pelote. */
-const BANDE_GESTES = L => { L[2].main("Right", [-.18, 5.19, 0], [-.06, 1, .05], [0, 0, 1], [-.7, -.8, 0]); };
-/** Cinq amis serrés devant l'appareil, un par collection, et le cadre blanc d'une photo instantanée. */
+const BANDE_GESTES = L => { L[2].tourne("Spine", [0, 0, 1], .1); L[2].tourne("Neck", [0, 0, 1], -.06); L[2].main("Right", [-.52, 5.19, .04], [-.06, 1, .05], [0, 0, 1], [-.7, -.8, 0]); };
+/** Cinq amis serrés devant l'appareil, un par collection, dans un cadre de papier jaune festonné, la même marge partout. */
 function bande(D) {
   const { THREE: T, giant } = D, A = atelier(D, BANDE), S = A.sculpture(), out = [], OR = "#eeb648", cols = ["#ff7fa8", "#fff3e2", "#4fc6bd", "#ffd06a", "#b79af0"], haut = new T.Group(); haut.position.y = 3; out.push(haut);
   out.push(A.calque("fond", 120, g => {
@@ -405,27 +405,32 @@ function bande(D) {
     S.met(new T.TubeGeometry(new T.CatmullRomCurve3(L), 40, .014, 6), "#fff6ea"); for (let i = 0; i < n; i++) { const a = L[i], b = L[i + 1], f = new T.Shape([new T.Vector2(-.13, 0), new T.Vector2(.13, 0), new T.Vector2(0, -.32)]); S.met(new T.ExtrudeGeometry(f, { depth: .012, bevelEnabled: true, bevelSize: .012, bevelThickness: .006, bevelSegments: 2 }), cols[i % 5], [(a.x + b.x) / 2, (a.y + b.y) / 2 - .02, a.z], [.1 * Math.sin(i * 2), 0, Math.atan2(b.y - a.y, b.x - a.x)]); }
   }
   // le marchepied des grands
-  S.met(new T.BoxGeometry(1.7, .48, .7), "#ff9dbf", [.4, .22, -.6]).met(new T.BoxGeometry(1.78, .06, .78), "#fff3e2", [.4, .47, -.6]);
+  S.met(new T.BoxGeometry(1.5, .48, .7), "#ff9dbf", [.04, .22, -.6]).met(new T.BoxGeometry(1.58, .06, .78), "#fff3e2", [.04, .47, -.6]);
   haut.add(S.rend({ roughness: .5, side: T.DoubleSide }), A.terrasse(27, (k, v) => melange("#f3a6c4", "#ffd3e0", .25 + v * .6)));
-  haut.add(giant("s1_sacasac", -2.5, .93, -1, 3.3, .42, .05), giant("s1_bonbonne", 3.2, 1.02, -1.1, 3.6, -.3, -.04), A.regie(BANDE_GESTES));
+  haut.add(giant("s1_sacasac", -2.75, .64, -.6, 2.2, .42, .05), giant("s1_bonbonne", 3.4, 1.02, -1.1, 3.6, -.3, -.04), A.regie(BANDE_GESTES));
   haut.add(A.vol(80, [0, 1.2, -.9, 8, 2.6, 3], .042, cols, 17, new T.BoxGeometry(1.6, 1, .08)), A.vol(12, [0, 2.4, 2, 6, .9, 1], .034, cols, 16, new T.BoxGeometry(1.6, 1, .08)), A.vol(36, [0, .08, 1, 7, .02, 3], .042, cols, 18, new T.BoxGeometry(1.6, .1, 1)));
   const fl = new T.PointLight(0xffffff, 4, 12, 1.5); fl.position.set(.3, 2.2, 5); haut.add(fl);
-  for (const [x, z, q] of [[-1, .3, .95], [-.2, .85, .5], [1.2, .1, .7], [.52, 1.15, .75], [-2.5, -.9, 1.3], [3.2, -1, 1.1]]) { const o = D.shadowBlob(x, z, q); o.position.y = .1; o.renderOrder = 2; haut.add(o); }
+  for (const [x, z, q] of [[-1.36, .3, .95], [-.46, .85, .5], [1.38, .1, .7], [.66, 1.15, .75], [-2.75, -.55, .9], [3.4, -.95, .72]]) { const o = D.shadowBlob(x, z, q); o.position.y = .1; o.renderOrder = 2; haut.add(o); }
   out.push(A.calque("avant", .6, g => {
-    const c = document.createElement("canvas"); c.width = 1920; c.height = 1080; const k = c.getContext("2d"), r = hasard(3); for (const [i, [x, y]] of [[150, 260], [420, 130], [1500, 120], [1790, 330], [240, 820], [980, 100]].entries()) { k.save(); k.translate(x, y); k.rotate(r() * 6); k.fillStyle = cols[i % 5]; k.fillRect(-22, -13, 44, 26); k.restore(); } g.filter = "blur(8px)"; g.drawImage(c, 0, 0); g.filter = "none";
+    const c = document.createElement("canvas"); c.width = 1920; c.height = 1080; const k = c.getContext("2d"), r = hasard(3); for (const [i, [x, y]] of [[150, 420], [420, 130], [1500, 120], [1770, 330], [240, 820], [1250, 890]].entries()) { k.save(); k.translate(x, y); k.rotate(r() * 6); k.fillStyle = cols[i % 5]; k.fillRect(-22, -13, 44, 26); k.restore(); } g.filter = "blur(8px)"; g.drawImage(c, 0, 0); g.filter = "none";
     // la lumière vient de face : l'ombre de la bonbonne se peint, juste sous son pied
-    g.save(); g.globalCompositeOperation = "multiply"; g.translate(1655, 758); g.rotate(.09); g.scale(1, .2); for (const [q, a] of [[250, 1], [150, .8]]) { const d = g.createRadialGradient(0, 0, 0, 0, 0, q); d.addColorStop(0, rgba("#b0588c", a)); d.addColorStop(.45, rgba("#b0588c", a * .6)); d.addColorStop(1, rgba("#b0588c", 0)); g.fillStyle = d; g.fillRect(-q, -q, q * 2, q * 2); } g.restore();
-    // reflet du papier glacé, puis le cadre blanc
-    const b = [170, 96, 1920 - 170, 872], d = g.createLinearGradient(b[0], b[1], b[0] + 1000, b[3]); d.addColorStop(0, "rgba(255,255,255,.3)"); d.addColorStop(.34, "rgba(255,255,255,.1)"); d.addColorStop(.345, "rgba(255,255,255,0)"); d.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = d; g.fillRect(0, 0, 1920, 1080);
-    g.fillStyle = "#fdf8f2"; g.beginPath(); g.rect(0, 0, 1920, 1080); g.moveTo(b[0] + 14, b[1]); g.arcTo(b[0], b[1], b[0], b[3], 14); g.arcTo(b[0], b[3], b[2], b[3], 14); g.arcTo(b[2], b[3], b[2], b[1], 14); g.arcTo(b[2], b[1], b[0], b[1], 14); g.closePath(); g.fill("evenodd");
-    g.strokeStyle = "rgba(120,70,100,.35)"; g.lineWidth = 3; g.strokeRect(b[0] + 1, b[1] + 1, b[2] - b[0] - 2, b[3] - b[1] - 2);
-    griffonnage(g, 1000, 946); oiseau(g, 1490, 876, 1.3);
+    g.save(); g.globalCompositeOperation = "multiply"; g.translate(1703, 758); g.rotate(.09); g.scale(1, .2); for (const [q, a] of [[210, .62], [130, .7]]) { const d = g.createRadialGradient(0, 0, 0, 0, 0, q); d.addColorStop(0, rgba("#b0588c", a)); d.addColorStop(.45, rgba("#b0588c", a * .6)); d.addColorStop(1, rgba("#b0588c", 0)); g.fillStyle = d; g.fillRect(-q, -q, q * 2, q * 2); } g.restore();
+    // reflet du papier glacé, puis le cadre : même marge des quatre côtés, bord en festons
+    const m = 96, d = g.createLinearGradient(m, m, m + 1000, 984); d.addColorStop(0, "rgba(255,255,255,.3)"); d.addColorStop(.34, "rgba(255,255,255,.1)"); d.addColorStop(.345, "rgba(255,255,255,0)"); d.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = d; g.fillRect(0, 0, 1920, 1080);
+    const q = document.createElement("canvas"); q.width = 1920; q.height = 1080; const f = q.getContext("2d"), pa = f.createLinearGradient(0, 0, 1920, 1080); pa.addColorStop(0, "#fff3c8"); pa.addColorStop(.5, "#ffe6a4"); pa.addColorStop(1, "#ffd994");
+    // le bord : des ronds à cheval sur la marge, un à chaque coin ; d'abord le liseré clair, puis le papier
+    const rang = r => { f.beginPath(); for (const [n, x0, y0, x1, y1] of [[36, m, m, 1920 - m, m], [36, m, 1080 - m, 1920 - m, 1080 - m], [18, m, m, m, 1080 - m], [18, 1920 - m, m, 1920 - m, 1080 - m]]) for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n; f.moveTo(x + r, y); f.arc(x, y, r, 0, 7); } f.fill(); }, marge = () => { f.beginPath(); f.rect(0, 0, 1920, 1080); f.rect(m, m, 1920 - 2 * m, 1080 - 2 * m); f.fill("evenodd"); };
+    f.fillStyle = "#fffdf4"; rang(28); f.fillStyle = pa; rang(23); marge();
+    f.fillStyle = "rgba(255,255,255,.5)"; f.beginPath(); for (let j = 0; j < 24; j++) for (let i = 0; i < 41; i++) { const x = i * 48 + (j % 2) * 24, y = j * 48 - 12; if (x > m + 6 && x < 1914 - m && y > m + 6 && y < 1074 - m) continue; f.moveTo(x + 6, y); f.arc(x, y, 6, 0, 7); } f.fill();
+    g.save(); g.shadowColor = "rgba(120,50,100,.45)"; g.shadowBlur = 16; g.shadowOffsetY = 5; g.drawImage(q, 0, 0); g.restore();
+    // tout ce qui raconte reste dans la bande que garde un écran très large (de y = 160 à y = 780)
+    griffonnage(g, 372, 256); const [sx, sy] = A.pixel(-2.7, 3.83, -.6); oiseau(g, sx, sy, .85);
   }));
   return out;
 }
-/** Le petit oiseau, enfin sorti : il s'est posé sur le bord du cadre. (x, y) : ses pattes ; k : taille. */
+/** Le petit oiseau, enfin sorti : il s'est posé sur la poignée du sac. (x, y) : ses pattes ; k : taille. */
 function oiseau(g, x, y, k) {
-  g.save(); g.translate(x, y); g.scale(k, k); g.fillStyle = "rgba(120,60,90,.2)"; g.beginPath(); g.ellipse(6, 9, 52, 9, 0, 0, 7); g.fill();
+  g.save(); g.translate(x, y); g.scale(k, k);
   const boule = (a, b, rx, ry, rot, c1, c2, c3) => { const d = g.createRadialGradient(a - rx * .35, b - ry * .45, 2, a, b, Math.max(rx, ry) * 1.15); d.addColorStop(0, c1); d.addColorStop(.55, c2); d.addColorStop(1, c3); g.fillStyle = d; g.beginPath(); g.ellipse(a, b, rx, ry, rot, 0, 7); g.fill(); };
   boule(52, -34, 26, 10, -.5, "#ffd95c", "#f9b93a", "#dd8a2a");
   g.strokeStyle = "#f08a3c"; g.lineWidth = 5; g.lineCap = "round"; for (const a of [-14, 12]) { g.beginPath(); g.moveTo(a, -8); g.lineTo(a, 6); g.moveTo(a, 5); g.lineTo(a - 9, 10); g.moveTo(a, 5); g.lineTo(a + 8, 10); g.stroke(); }
@@ -435,10 +440,10 @@ function oiseau(g, x, y, k) {
   g.fillStyle = "rgba(255,120,120,.55)"; for (const a of [-37, 19]) { g.beginPath(); g.ellipse(a, -43, 7, 4.5, 0, 0, 7); g.fill(); }
   g.fillStyle = "#f07a2e"; g.beginPath(); g.moveTo(-20, -48); g.quadraticCurveTo(-11, -53, -2, -48); g.quadraticCurveTo(-10, -34, -13, -33); g.quadraticCurveTo(-16, -36, -20, -48); g.fill(); g.restore();
 }
-/** Au feutre, dans la marge : cinq têtes, dans l'ordre de la photo, et un cœur. */
+/** Au feutre blanc, dans le ciel de la photo : cinq têtes, dans l'ordre des amis, et un cœur. */
 function griffonnage(g, x, y) {
-  g.save(); g.translate(x, y); g.scale(.86, .86); g.translate(-x, -y); g.lineCap = g.lineJoin = "round"; g.lineWidth = 5.6; g.strokeStyle = "#4a3a78"; const trait = L => { g.beginPath(); L.forEach(([a, b], i) => i ? g.lineTo(a, b) : g.moveTo(a, b)); g.stroke(); }, rond = (a, b, r, de = .2, a2 = 6.55) => { g.beginPath(); g.ellipse(a, b, r, r * .94, 0, de, a2); g.stroke(); };
-  const X = x, Y = y, h = hasard(8); for (let j = 0; j < 5; j++) { const i = [0, 2, 1, 4, 3][j], r = 27, a = 0; x = y = 0; g.save(); g.translate(X - 290 + j * 112, Y + (h() - .5) * 10); g.rotate((h() - .5) * .26); rond(a, y, r, .5, 6.9); g.fillStyle = "#4a3a78"; for (const s of [-1, 1]) { g.beginPath(); g.arc(a + s * 9, y - 4, 3.2, 0, 7); g.fill(); } rond(a, y + 4, 11, .3, 2.8);
+  g.save(); g.translate(x, y); g.rotate(-.05); g.scale(.68, .68); g.translate(-x, -y); g.lineCap = g.lineJoin = "round"; g.lineWidth = 6.4; g.strokeStyle = "#ffffff"; g.shadowColor = "rgba(20,80,120,.55)"; g.shadowBlur = 5; g.shadowOffsetY = 2; const trait = L => { g.beginPath(); L.forEach(([a, b], i) => i ? g.lineTo(a, b) : g.moveTo(a, b)); g.stroke(); }, rond = (a, b, r, de = .2, a2 = 6.55) => { g.beginPath(); g.ellipse(a, b, r, r * .94, 0, de, a2); g.stroke(); };
+  const X = x, Y = y, h = hasard(8); for (let j = 0; j < 5; j++) { const i = [0, 2, 1, 4, 3][j], r = 27, a = 0; x = y = 0; g.save(); g.translate(X - 290 + j * 112, Y + (h() - .5) * 10); g.rotate((h() - .5) * .26); rond(a, y, r, .5, 6.9); g.fillStyle = "#ffffff"; for (const s of [-1, 1]) { g.beginPath(); g.arc(a + s * 9, y - 4, 3.2, 0, 7); g.fill(); } rond(a, y + 4, 11, .3, 2.8);
     if (i === 0) { g.beginPath(); g.arc(a, y - 40, 15, Math.PI, 0); g.closePath(); g.stroke(); trait([[a, y - 40], [a, y - 27]]); }
     if (i === 1) { rond(a, y - 40, 9); trait([[a - 14, y - 26], [a + 4, y - 50]]); }
     if (i === 2) { rond(a, y - 34, 9); trait([[a - 6, y - 40], [a - 20, y - 56]]); trait([[a + 6, y - 40], [a + 20, y - 56]]); }
@@ -446,7 +451,7 @@ function griffonnage(g, x, y) {
     if (i === 4) for (const s of [-1, 1]) { g.beginPath(); g.ellipse(a + s * 32, y + 1, 9, 19, s * -.25, 0, 7); g.stroke(); }
     g.restore(); }
   x = X; y = Y;
-  g.strokeStyle = "#ff5f8f"; g.fillStyle = "#ff8fb0"; g.translate(x + 268, y + 2); g.rotate(.12); g.beginPath(); g.moveTo(0, 26); g.bezierCurveTo(-46, -8, -22, -36, 0, -12); g.bezierCurveTo(22, -36, 46, -8, 0, 26); g.fill(); g.stroke(); g.restore();
+  g.strokeStyle = "#ffffff"; g.fillStyle = "#ff7fa8"; g.translate(x + 268, y + 2); g.rotate(.12); g.beginPath(); g.moveTo(0, 26); g.bezierCurveTo(-46, -8, -22, -36, 0, -12); g.bezierCurveTo(22, -36, 46, -8, 0, 26); g.fill(); g.stroke(); g.restore();
 }
 
 /** D = { THREE, mesh, mat, glowM, gradientTex, glowSprite, shadowBlob, giant, clouds, balloon, biplane, lolly, sweets, cake, skyThrone, PINK, MINT, CREAM, GOLD, SKY }.
@@ -467,6 +472,6 @@ export const ecrans = D => ({
     ...RELEVE },
   s1_ecran_bande: { sky: [[0, "#3fb8c8"], [1, "#ffd9e4"]], ground: 0xffe3ea, fog: [0xffe3ea, 11, 34], hemi: [0xf6fcff, 0xffb4c8, 1.35], key: [0xfff4e2, 1.9, [1.5, 5, 9]], rim: [0xffffff, 1.6, [-5, 5, -6]], soft: true, srgb: true, vig: 0,
     props: () => bande(D),
-    chars: [{ skin: "s1_pelote", idle: "none", x: -.2, y: 3, z: .85, ry: -.3 }, { skin: "s1_ombelle", idle: "none", x: -1, y: 3, z: .3, ry: .1 }, { skin: "s1_violoncelle", idle: "s1_peace", x: .17, y: 3.5, z: -.36, ry: 0 }, { skin: "s1_lumignon", emote: "salute", at: .9, x: 1.2, y: 3, z: .1, ry: -.2 }, { skin: "s1_toutou", idle: "s1_trone", x: .52, y: 3.04, z: 1.15, ry: -.05 }],
+    chars: [{ skin: "s1_pelote", idle: "none", x: -.46, y: 3, z: .85, ry: -.3 }, { skin: "s1_ombelle", idle: "none", x: -1.36, y: 3, z: .3, ry: .1 }, { skin: "s1_violoncelle", idle: "s1_peace", x: .04, y: 3.5, z: -.36, ry: 0 }, { skin: "s1_lumignon", emote: "salute", at: .9, x: 1.38, y: 3, z: .1, ry: -.2 }, { skin: "s1_toutou", idle: "s1_trone", x: .66, y: 3.04, z: 1.15, ry: -.05 }],
     ...BANDE },
 });
