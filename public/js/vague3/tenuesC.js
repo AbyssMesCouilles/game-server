@@ -70,7 +70,7 @@ const gomme = (w, h, t, e = .42, n = 20) => { const P = [], I = [], R = [[1, 0],
 export const FICHES = {
   s1_violoncelle: fiche({ skin: "#f3d2c0", coat: AMBRE, pants: BRUN, shoe: EBENE, trim: IVOIRE, face: { eyes: "#b8631a", brow: "#17131c", hair: "#1b151f", mouth: "#a8323a", angry: .12, calotte: false } }),
   s1_helicon: fiche({ skin: "#7d4d35", coat: "#17807e", pants: CREME, glove: "#ffffff", shoe: "#1b161f", trim: LAITON, face: { eyes: "#6b3d1e", brow: "#17110f", hair: "#17110f", mouth: "#5b2a24", ears: true, angry: .2, calotte: false } }),
-  s1_musette: fiche({ skin: "#ffe0d0", coat: "#c8102e", pants: "#1b161f", glove: "#1b161f", shoe: "#c8102e", trim: ROSE, face: { eyes: "#2b2028", brow: "#17131c", hair: "#1c1722", mouth: "#c8102e", calotte: false } }),
+  s1_musette: fiche({ skin: "#eebc98", coat: "#c8102e", pants: "#1b161f", glove: "#1b161f", shoe: "#c8102e", trim: ROSE, face: { eyes: "#3f8f86", brow: "#4f2519", hair: "#7a3b2c", mouth: "#b0524a", ears: true, calotte: false } }),
   s1_potard: fiche({ skin: "#b87850", coat: "#2b2736", pants: CREME, shoe: "#2b2736", trim: "#3fd8d0", face: { eyes: "#6b3f22", brow: "#221820", hair: "#221820", mouth: "#7a3b34", angry: .06, calotte: false } }),
 };
 
@@ -237,10 +237,30 @@ export const COUPES = {
     A.solid(O, soude(grid((u, v) => { const a = N0 + u * TAU, g = ss(0, .3, Math.min(u, 1 - u)), h = mix(.012, .021, g), pli = .0026 * cos(v * 4 * TAU + 1.6 * sin(a * 2 + v * 3)) * mix(1.3, 1, g), R = mix(.013 + .01 * (1 - cos(a - .2)) / 2, 0, v) + .007 * sin(v * PI) + pli, x = 1.479 + (v - .5) * 2 * h - .013 * cos(a) - .006 * ss(.4, 0, v) * (1 + cos(a)); return [sin(a) * (.066 + R), x, -.043 + cos(a) * (.066 + R)]; }, even(48).map(([u]) => [u - .1 * sin(u * TAU), 0]), TOUR, (i, k, u, v) => soie(k, cos(v * 4 * TAU)), .004)), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: cou });
     for (const [a1, y1, o, w, e] of [[d(25), 1.386, .013, .025, 1], [d(3), 1.372, .017, .027, -1]]) A.solid(O, grid((u, v) => { const x = u * 2 - 1, y = mix(1.462, y1, v) - .011 * e * x * v ** 3 - .006 * (1 - x * x) * v ** 3, k = mix(.007, w, v ** .75), a = mix(N0, a1, v ** .9); return peau(y, a + x * k / .125, o + .009 * sin(v * PI * .9) + .0042 * v * cos(x * 4.2 + e)); }, [0, .09, .09, .2, .35, .5, .65, .8, .91, .91, 1].map((u, i) => [u, i < 2 || i > 8 ? 1 : 0]), [[0, 0], [.15, 0], [.3, 0], [.45, 0], [.6, 0], [.75, 0], [.9, 0], [.9, 1], [1, 1]], (i, k, u, v) => soie(v > .1 && (i || k), cos((u * 2 - 1) * 4.2 + e)), .0035), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: [["Spine2", 1]] });
     { const g = new T.SphereGeometry(1, 20, 12), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + .07 * cos(x * 9); p.setXYZ(i, x * .0165 * (1 - .16 * bell(y, .3)), y * .0185, z * .0125 * k); } g.computeVertexNormals(); const q = [sin(N0) * .083, 1.459, -.043 + cos(N0) * .083 + .006]; A.solid(O, g.rotateZ(-.18).rotateY(N0), "#f76d9f", ...q, 0, 0, 0, { weight: cou }); }
-    // cheveux courts crantés, accroche-cœur, béret
-    skull(A, m, hair, { lim1: line([[0, .24], [.16, .3], [.3, .47], [.4, .72], [.52, .77], [.7, .74], [1, .75]]), lift: a => .075 + .035 * bell(Math.abs(a) - 1.35, .6), ripple: .021, waves: 1, twist: 21, taper: .07, nu: 56, nv: 30, ...V });
-    hl(A, [[.02, oy + .11, .112], [-.012, oy + .1, .14], [-.048, oy + .083, .141], [-.063, oy + .064, .14], [-.056, oy + .048, .148], [-.041, oy + .049, .152], [-.039, oy + .06, .15], [-.047, oy + .061, .15]], [.018, .02, .015, .0105, .008, .006, .004, .002], hair, { flat: .5, n: 9, m: 38, wind: 0, k0: 1, ...V });
-    both((s, i) => { hl(A, [[i * .138, oy + .0, .075], [i * .15, oy - .04, .075], [i * .139, oy - .075, .088], [i * .117, oy - .078, .108], [i * .112, oy - .06, .115], [i * .12, oy - .052, .11]], [.016, .02, .016, .01, .006, .002], hair, { flat: .55, n: 9, m: 30, wind: 0, k0: 1, ...V }); H(A, new T.CylinderGeometry(.014, .014, .007, 16).rotateZ(PI / 2), coat, i * .158, oy - .052, .04, V); H(A, ring(.014, .0028, 14).rotateY(PI / 2), CHROME, i * .16, oy - .052, .04, M); });
+    // cheveux châtains : une raie de côté, une mèche lisse balayée sur le front, tout le reste tiré derrière les oreilles vers deux couettes basses
+    const TONS = [hair, shade(hair, .86), shade(hair, 1.2)], lisiere = line([[0, .25], [.2, .28], [.36, .4], [.45, .52], [.5, .55], [.58, .53], [.72, .64], [1, .7]]), dir = (a, th) => new T.Vector3(sin(a) * sin(th), cos(th), cos(a) * sin(th));
+    const sur = (v, k) => { const l = m.head.a * k / v.length(); return [v.x * l, oy + v.y * l * (m.head.sy || 1), v.z * l]; }, entre = (p, q, k) => { const w = Math.acos(Math.max(-1, Math.min(1, p.dot(q)))), n = sin(w) || 1; return p.clone().multiplyScalar(sin((1 - k) * w) / n).addScaledVector(q, sin(k * w) / n); };
+    const meche = (L, w, k, o) => { const P = L.map(([a, th, h]) => sur(dir(d(a), d(th)), h)); hl(A, P, w, TONS[k % 3], { n: 8, m: 24, flat: .42, face: P[0].map((x, j) => x - (j === 1 ? oy : 0)), wind: 0, k0: 1, ...o }); };
+    skull(A, m, shade(hair, .74), { lim1: lisiere, lift: a => .034 + .02 * ss(1.4, 2.4, Math.abs(a)), taper: .06, ripple: 0, nu: 56, nv: 18 });
+    const RAIE = 26; for (const [i, G] of [[-1, [[RAIE, 34, 1.05], [-8, 45, 1.085], [-44, 63, 1.08], [-78, 82, 1.055], [-112, 98, 1.03]]], [1, [[RAIE, 34, 1.05], [46, 47, 1.075], [68, 64, 1.075], [88, 80, 1.055], [112, 98, 1.03]]]]) {
+      // de l'avant vers la couette : trois larges mèches se recouvrent, la première borde le front
+      for (let k = 0; k < 3; k++) meche(G.map(([a, th, h], j) => [a, th - k * [6, 13, 15, 13, 5][j], h + .012 * k]), [.012, .023, .025, .021, .01], k);
+      // de la nuque vers la couette
+      for (let k = 0; k < 5; k++) { const th = 48 + k * 17; meche([[i * 180, th, 1.05], [i * 158, mix(th, 98, .2) + 3, 1.085], [i * 134, mix(th, 98, .62) + 1, 1.075], [i * 114, 98, 1.03]], [.014, .021, .02, .009], k + 1, { m: 18 }); }
+    }
+    // les couettes sont deux petits soufflets : six plis carrés, crêtes claires et creux sombres, deux platines de laque à filet de chrome, et une houppe au bout
+    const HD = A.at("Head"), TETE = { weight: () => [["Head", 1]] };
+    both((s, i) => {
+      const P0 = new T.Vector3(i * .137, oy - .024, -.058), P1 = new T.Vector3(i * .238, oy - .147, -.092), ax = P1.clone().sub(P0).normalize(), L = P0.distanceTo(P1), ey = new T.Vector3(0, 0, 1).addScaledVector(ax, -ax.z).normalize(), ex = ey.clone().cross(ax).normalize(), N = 24, rows = [];
+      const rang = (t, r, c, o = {}) => rows.push({ p: Array.from({ length: N }, (_, j) => { const a = j / N * TAU, x = Math.sign(cos(a)) * Math.abs(cos(a)) ** .62 * r, y = Math.sign(sin(a)) * Math.abs(sin(a)) ** .62 * r, k = L * t - .018 * t * t; return [0, 1, 2].map(q => HD.getComponent(q) + P0.getComponent(q) + ax.getComponent(q) * k + ex.getComponent(q) * x + ey.getComponent(q) * y); }), c, ...o });
+      const NP = 6, T0 = .13, T1 = .84, ouvre = t => mix(.034, .05, ss(0, 1, t));
+      for (let k = 0; k < NP; k++) for (const [q, h, c] of [[.02, 0, 2], [.34, .75, 0], [.5, 1, 1], [.66, .75, 0], [.98, 0, 2]]) { const t = (k + q) / NP; rang(mix(T0, T1, t), ouvre(t) - .013 + .02 * h, c === 2 ? shade(hair, .4) : c ? blendColor(hair, "#e8a26a", .62) : hair); }
+      A.loft(rows, { cap0: true, cap1: true, flip: "auto", ...TETE }); rows.length = 0;
+      for (const [t, r, e] of [[.05, .034, .1], [.83, .052, .1]]) { rang(t, r * .9, NOIR); rang(t + .012, r, NOIR); rang(t + e - .012, r, NOIR); rang(t + e, r * .9, NOIR); A.loft(rows, { cap0: true, cap1: true, flip: "auto", hard: true, ...TETE, ...V }); rows.length = 0; rang(t + e * .36, r + .003, CHROME); rang(t + e * .64, r + .003, CHROME); A.loft(rows, { cap0: true, cap1: true, flip: "auto", hard: true, ...TETE, ...M }); rows.length = 0; }
+      const B0 = P1.clone().addScaledVector(ax, -.02).toArray(), bout = (k, x, z) => P1.clone().addScaledVector(ax, k).add(new T.Vector3(x * i, 0, z)).toArray(); for (const [k, x, y, z] of [[0, .012, 0, .012], [1, -.004, -.012, .022], [2, 0, -.006, -.012]]) { const e = bout(.052, x, z); e[1] += y; hl(A, [B0, bout(.022, x * .7, z * .8), e], [.022, .02, .002], TONS[k], { n: 8, m: 12, flat: .7, wind: 0, k0: 1 }); }
+      // boucles d'oreilles : un bouton de basse, rouge cerclé de chrome
+      H(A, new T.CylinderGeometry(.0125, .0125, .007, 16).rotateZ(PI / 2), coat, i * .159, oy - .05, .012, V); H(A, ring(.0125, .0026, 14).rotateY(PI / 2), CHROME, i * .161, oy - .05, .012, M);
+    });
     const beret = (geo, k, o = {}) => H(A, geo, k, .03, oy + .112, -.022, { rx: -.2, rz: -.3, ...o }); beret(lat([[.118, -.022], [.126, -.02], [.131, -.004], [.17, .008], [.19, .03], [.182, .054], [.14, .072], [.08, .08], [0, .083]], 40), "#262029"); beret(lat([[.119, -.026], [.127, -.027], [.133, -.012], [.13, .002]], 40), coat, V); beret(lat([[0, .11], [.004, .108], [.006, .09], [.011, .08]], 8), "#262029");
     beret(new T.CylinderGeometry(.021, .021, .006, 18).rotateX(PI / 2).translate(0, .01, .137).rotateY(.75), CHROME, M); beret(new T.CylinderGeometry(.0145, .0145, .007, 16).rotateX(PI / 2).translate(0, .01, .1385).rotateY(.75), ROSE, V);
     A.shoes({ c: shoe, sole: NOIR, trim: CHROME, size: .9, high: .03, heel: .012, ...V }); both(s => { A.band(A.leg[s], 1.955, shoe, { w: .016, h: .006, out: .003, ...V }); });
@@ -310,7 +330,7 @@ const PADS = (xr, zr, xl, zl) => ({ R: { at: "chest", p: [-xr, -.045, zr], f: [.
 export const ATTITUDES = {
   s1_violoncelle: ["mannequin", { ex: "serein", lk: .08, sw: .07, h: [.05, -.3], roll: .06 }],
   s1_helicon: ["muscles", { ex: "proud", s: [-.2, .06], h: [.05, -.14], lk: .22, sw: .05 }],
-  s1_musette: ["rythme", { ex: "cheeky", beat: [.02, 4.6], lk: .24, yaw: .5, H: { R: { at: "chest", p: [-.21, -.21, .1], f: [.5, .1, .55], n: [.8, 0, -.6], curl: "rest" }, L: { at: "chest", p: [.21, -.21, .1], f: [-.5, .1, .55], n: [-.8, 0, -.6], curl: "rest" } } }],
+  s1_musette: ["rythme", { ex: "joy", beat: [.02, 4.6], lk: .24, yaw: .5, H: { R: { at: "chest", p: [-.21, -.21, .1], f: [.5, .1, .55], n: [.8, 0, -.6], curl: "rest" }, L: { at: "chest", p: [.21, -.21, .1], f: [-.5, .1, .55], n: [-.8, 0, -.6], curl: "rest" } } }],
   s1_potard: ["rythme", { ex: "cool", lk: .16, yaw: -.1, h: [-.03, -.08], l: [.62, -.72, .1, -.35, .1, .9], r: [-.62, -.72, .1, .35, .1, .9], H: PADS(.155, .29, .155, .29), g: [[2.244, .02, .05, .14, { H: PADS(.085, .245, .16, .295) }], [2.244, 1.14, .05, .14, { H: PADS(.16, .295, .085, .245) }], [2.244, 1.7, .03, .11, { H: PADS(.11, .25, .16, .295) }]] }],
 };
 
