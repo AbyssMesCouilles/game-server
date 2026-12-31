@@ -87,7 +87,7 @@ export const attitudes=K=>{
  *  Rend { longue: { s1_x: ["attitude de remplacement", { touches }] }, courte: { … } }. */
 export const variantes=K=>{
   // Critique en jupe : debout, elle note sur le guéridon posé devant la chaise.
-  const note=(x,z,y=0)=>vise([-.3+x,.818+CARNET+y,.26+z],[.25,-.55,.8],[.1,-.8,-.55],PLUME,"hold"), index={at:"head",p:[.05,-.12,.1],f:[-.25,.85,-.45],n:[-.5,-.1,-.8],curl:"point"};
+  const note=(x,z,y=0)=>vise([-.312+x,.818+CARNET+y,.26+z],[.25,-.55,.8],[.1,-.8,-.55],PLUME,"hold"), index={at:"head",p:[.05,-.12,.1],f:[-.25,.85,-.45],n:[-.5,-.1,-.8],curl:"point"};
   // Violoncelle en jupe : debout, l'instrument appuyé contre l'épaule, l'archet levé qui bat la mesure (écrit en miroir : m vaut 1).
   const debout=(x,ft)=>{const c=CELLO.P(-.03,1.0,.02);return ["s1_mesures",{m:1,up:0,dec:[x,-.1],ft,hip:-.4,roll:-.045,dx:.02,H:{L:{p:[x-c[0],c[1],c[2]-.1],f:[.3,.2,.95],n:[.95,0,-.25],curl:"hold"},R:baton(0)},ex:"serein",l:[.55,-.7,.35,.2,.3,.9],r:[-.55,-.75,.3,.1,.6,.75],s:[-.06,.08],h:[.02,.22],
     g:[[8.5,2.2,.9,.6,{h:[.12,-.45],s:[-.08,-.06],roll:0,ex:"calm"}],[8.5,4.3,.04,.24,{H:{R:baton(1)},h:[-.04,.02],roll:0,ex:"serein"}],[8.5,4.82,.04,.24,{H:{R:baton(1)},h:[-.04,-.08],roll:0,ex:"serein"}]]}];};
@@ -120,7 +120,7 @@ export const variantes=K=>{
     s1_mailles:montre(.42,K.PIEDS),
     s1_sousvoile:["s1_sousvoile",{kick:0,up:.03,ft:[-.03,.215,.05,.045,.225,-.04],g:[[7,1.8,.75,.5,{h:[-.3,.05],s:[.12,0],up:-.005,ft:[-.02,.175,.05,.04,.185,-.03],ex:"effort"}],[7,3.55,.55,.4,{h:[.05,.32],s:[-.05,.05],up:.06,ft:[-.03,.29,.07,.045,.3,-.03],ex:"unsure"}]]}],
     s1_mesures:debout(.525,K.PIEDS),
-    s1_critique:["s1_critique",{prop:["v3_defile","v3_gueridon","v3_stylo"],dec:[-.46,-.06],up:0,ft:K.PIEDS,hip:.3,H:{R:note(.03,.02,.12),L:index},r:[-.4,-.85,.35,.05,-.5,.85],l:[.6,-.75,.3,-.5,.8,.25],s:[.02,-.12],h:[.08,-.2],
+    s1_critique:["s1_critique",{prop:["v3_defile","v3_gueridon","v3_stylo"],dec:[-.472,-.06],up:0,ft:K.PIEDS,hip:.3,H:{R:note(.03,.02,.12),L:index},r:[-.4,-.85,.35,.05,-.5,.85],l:[.6,-.75,.3,-.5,.8,.25],s:[.02,-.12],h:[.08,-.2],
       g:[[8.5,1.5,.35,.65,{h:[-.24,-.3]}],[8.5,3.4,.35,.45,{h:[.2,-.1],s:[-.08,-.1],ex:"unsure"}],[8.5,5.1,.06,.2,{H:{R:note(.012,.008,.03)},h:[-.14,-.4],s:[.3,-.2],roll:.05,up:-.03,ex:"focus"}],[8.5,5.36,.06,.2,{H:{R:note(-.008,.012,.03)},h:[-.14,-.4],s:[.3,-.2],roll:.05,up:-.03,ex:"focus"}],[8.5,5.62,.5,.2,{H:{R:note(.02,.004,.03)},h:[-.14,-.4],s:[.3,-.2],roll:.05,up:-.03,ex:"focus"}]]}],
   }};};
 
@@ -164,16 +164,18 @@ export const objets=K=>{
       for(let i=0;i<9;i++){const u=(i-4)*.0225;o.push([at(anneau(.0125,.0045,9,5),u*.86,1.045-Math.abs(u)*.46,.447-Math.abs(u)*.5,.5,Math.PI/2),i%2?0xff5f8f:0xfff3e4]);}
       o.push([tube([[-.13,.98,.36],[-.21,.93,.36],[-.27,.75,.3],[-.27,.55,.2],[-.24,.42,.13]],.0042,14,5),0xff5f8f]);return colle(o);};
   /** Chaise de défilé, carnet et coussin : dy = hauteur du carnet. */
-  const chaise=dy=>{const or=fondu(DORE2,DORE,0,.35),o=[],pied=(x,z,h,dz=0)=>{o.push([barre([x*1.1,0,z*1.08],[x,h,z+dz],.0105,.0135),or]);for(const y of [.1,.3])o.push([at(anneau(.0165,.006,9,5),x*1.03,y,z*1.03,Math.PI/2),DORE]);};
-      for(const s of [-1,1]){pied(s*.175,.165,.43);pied(s*.165,-.175,.8,-.05);o.push([barre([s*.182,.2,.172],[s*.172,.2,-.183],.008),or]);}
-      for(const y of [.16,.25])o.push([barre([-.18,y,.172],[.18,y,.172],.008),or]);o.push([barre([-.172,.2,-.183],[.172,.2,-.183],.008),or]);
-      o.push([at(bloc(.41,.034,.371,.013),0,.434,.0075),DORE]);
-      // dossier ouvert : rien entre la traverse du haut et l'assise, les basques de Gaspard Hélice (deux pales) y passent sans toucher le bois
-      for(const [y,r] of [[.8,.016],[.738,.009]]){const z=-.183-(y-.43)*.115;o.push([tube([[-.172,y-.012,z],[0,y+.006,z-.018],[.172,y-.012,z]],r,8,7),DORE]);}
-      for(let i=-3;i<=3;i++)o.push([at(bille(i?.0165:.021,9,6),i*.046,.768+.018*(1-(i/3)**2)-.012,-.2215-.018*(1-(i/3)**2)),DORE]);for(const s of [-1,1])o.push([at(bille(.022,9,6),s*.166,.815,-.228),DORE]);
-      const c=new T.SphereGeometry(1,20,10),p=c.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),q=v=>Math.sign(v)*Math.pow(Math.abs(v),.5);p.setXYZ(i,q(x)*.188,y*.034-(1-Math.abs(x)*.5)*0,q(z)*.174);}c.computeVertexNormals();o.push([at(c,0,.47,.008),fondu(0xd9527f,0xff7fae,.445,.48)]);
-      o.push([at(bille(.012,8,5),0,.503,0),DORE]);
-      const L=tourne(o,.012,0,-.03,-1.28);
+  const chaise=dy=>{const or=fondu(DORE2,DORE,0,.35),o=[],pied=(x,z,h,dz=0)=>{o.push([barre([x*1.06,0,z*1.08],[x,h,z+dz],.0105,.0135),or]);for(const y of [.1,.3])o.push([at(anneau(.0165,.006,9,5),x*(1.06-.06*y/h),y,z*1.08+(dz-z*.08)*y/h,Math.PI/2),DORE]);};
+      for(const s of [-1,1]){pied(s*.143,.165,.43);pied(s*.135,-.175,.8,-.05);o.push([barre([s*.149,.2,.172],[s*.141,.2,-.183],.008),or]);}
+      for(const y of [.16,.25])o.push([barre([-.147,y,.172],[.147,y,.172],.008),or]);o.push([barre([-.141,.2,-.183],[.141,.2,-.183],.008),or]);
+      o.push([at(bloc(.335,.034,.325,.013),0,.434,.0375),DORE]);for(const s of [-1,1])o.push([barre([s*.1412,.432,-.206],[s*.143,.432,-.11],.0095),DORE]);
+      // On s'assoit de travers : le dossier est sur le côté, et le bord x négatif de la chaise se trouve derrière le corps. Les basques de Gaspard Hélice
+      // (deux pales) y pendent : la chaise est étroite et avancée sous les cuisses pour finir devant la première. La seconde passe dans le dossier, ouvert sous
+      // la traverse, puis entre les montants et l'assise, qui s'arrête 6 cm avant eux : deux longerons les relient.
+      for(const [y,r] of [[.8,.016],[.738,.009]]){const z=-.183-(y-.43)*.115;o.push([tube([[-.141,y-.012,z],[0,y+.006,z-.018],[.141,y-.012,z]],r,8,7),DORE]);}
+      for(let i=-3;i<=3;i++)o.push([at(bille(i?.016:.02,9,6),i*.037,.768+.018*(1-(i/3)**2)-.012,-.2215-.018*(1-(i/3)**2)),DORE]);for(const s of [-1,1])o.push([at(bille(.022,9,6),s*.136,.815,-.228),DORE]);
+      const c=new T.SphereGeometry(1,20,10),p=c.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),q=v=>Math.sign(v)*Math.pow(Math.abs(v),.5);p.setXYZ(i,q(x)*.153,y*.034,q(z)*.15);}c.computeVertexNormals();o.push([at(c,0,.47,.0375),fondu(0xd9527f,0xff7fae,.445,.48)]);
+      o.push([at(bille(.012,8,5),0,.503,.0375),DORE]);
+      const L=tourne(o,.024,0,.008,-1.28);
       const n=[[at(bloc(.185,.03,.225,.006),-.012,-.022,.004,0,.16),0x5a2447],[at(bloc(.176,.022,.226,.003),-.007,-.022,.005,0,.16),PAPIER],[at(bloc(.186,.0035,.05,.001),-.012,-.0068,.06,0,.16),DORE]];n.push([at(bloc(.135,.009,.19,.004),0,0,0),0xe2457f],[at(bloc(.126,.008,.18,.003),0,.008,0),PAPIER]);for(let i=0;i<5;i++)n.push([at(new T.PlaneGeometry([.09,.075,.095,.06,.085][i],.004),[-.008,-.015,-.005,-.022,-.01][i],.0125,-.06+i*.024,-Math.PI/2),ENCRE]);
       for(let i=0;i<6;i++)n.push([at(anneau(.008,.0018,8,4),-.05+i*.02,.006,-.096,0,Math.PI/2),DORE]);
       for(const [g,c] of n)L.push([at(g,.16,.8+dy,.34,-.05,-.35,-.04),c]);
