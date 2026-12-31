@@ -186,9 +186,9 @@ class AudioEngine {
   }
 
   /** Monte un son long geste par geste, un par image, pour ne jamais en ralentir une : [heure, recette], dans l'ordre. L'heure est celle
-   *  du départ du son, donc rien ne change à l'oreille. Un geste est toujours monté au moins 60 ms avant d'être entendu. */
+   *  du départ du son, donc rien ne change à l'oreille. Un geste est monté un quart de seconde avant d'être entendu : une image figée ne l'avale pas. */
   etale(gestes, i = 0) {
-    for (const debut = i; i < gestes.length && (i === debut || document.hidden || gestes[i][0] - this.ctx.currentTime < 0.06); i++) gestes[i][1](gestes[i][0]);
+    for (const debut = i; i < gestes.length && (i === debut || document.hidden || gestes[i][0] - this.ctx.currentTime < 0.25); i++) gestes[i][1](gestes[i][0]);
     if (i < gestes.length) this.later(() => this.etale(gestes, i), 4);
   }
 
