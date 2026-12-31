@@ -76,7 +76,7 @@ const volGf = piste([0, 0, -.8, .5], [.3, .2, -.8, -.4], [.62, .3, 1, .1], [4.5,
 const VOLP = pantin();
 function volPose(t, V, w, c) {
   const o = VOLP, q = o.spine, salon = !!c?.isLobbyModel, H = salon ? .13 : .85, h = volH(t) * H, a = volBal(t), air = hump(t, .4, .56, 4.38, 4.52), coucou = hump(t, .8, 1.05, 4.2, 4.6), rev = hump(t, 4.62, 4.92, 5.06, 5.3), chic = seg(t, 7.3, 7.54), bas = hump(t, 5.45, 5.74, 7.05, 7.36);
-  bras(o, V); volCorps(t, S6); o.drop = S6[0] * w; o.bob = h; o.sway = S6[4] * w; q[0] = S6[1] * w; q[1] = 0; o.head[0] = S6[2] * w; o.head[1] = S6[3] * w;
+  bras(o, V); volCorps(t, S6); o.drop = (S6[0] - .035 * (1 - air) * (1 - bas)) * w; o.bob = h; o.sway = S6[4] * w; q[0] = S6[1] * w; q[1] = 0; o.head[0] = S6[2] * w; o.head[1] = S6[3] * w;
   o.roll = a + .1 * chic * w; o.pitch = -.05 * air; met(o.move, .8 * sin(a) + .08 * chic * w, 0, 0); o.move[1] = -.12 * bas * w;
   const { R, L } = o.hands, k = w * seg(t, .12, .4);
   volD(t, R.p); volDf(t, R.f); if (salon) R.p[1] -= .14 * hump(t, .45, .62, 5.2, 5.4); met(R.n, lerp(.6, .1, chic), lerp(.1, -1, chic), lerp(.6, .1, chic)); R.k = k; R.curl = t < .5 ? "loose" : t < 5.2 ? "fist" : t < 7.25 ? "flat" : "loose"; suitMain(o, R);
@@ -92,6 +92,8 @@ function volPose(t, V, w, c) {
   o.bob += .06 * hump(t, 4.42, 4.52, 4.56, 4.8); o.feetW = 1; o.flat = .3; return o;
 }
 const S6 = [0, 0, 0, 0, 0, 0];
+/** Pied posé en (x, z), tourné de a0 autour du personnage, levé de up, décalé de (u, v). */
+const pas = (F, x, z, a0, up, u = 0, v = 0) => met(F, x * cos(a0) + z * sin(a0) + u, .125 + up, -x * sin(a0) + z * cos(a0) + v);
 function suitAir(o, F, lag, air, y, s) { V1.set(F[0], F[1] - HIP, F[2]).applyEuler(E1.set(o.pitch, o.sway, lag, "YXZ")); F[0] = lerp(s * .14, V1.x + o.move[0], air); F[1] = lerp(y, V1.y + HIP + o.bob, air); F[2] = lerp(s * .03, V1.z, air); }
 
 // La voile : douze fuseaux, trois formes (ouverte, tombée, collerette), un frisson et deux bosses. Une seule forme déformée par la carte graphique.
@@ -158,6 +160,109 @@ function volMusique(K) { // valse de cour à l'orgue de poche, flûte à couliss
   [43, 50, 55, 59, 62, 66, 69, 74, 78, 81, 86, 90].forEach((m, i) => K.pluck(7.42 + i * .035, m, .7, .85, "triangle")); K.chord(7.52, [55, 62, 66, 69, 74], .75, .9, 2600); K.bass(7.52, 31, .7, "triangle", 420, .7); K.hat(7.52, true, .8); K.glide(8.36, 90, 66, .3, .22);
 }
 
+// ============================== 2. Au pied, l’orage ! ==============================
+const ZAP = 4.95, CHOC = 6.24;
+// nuage : lieu, orientation, penché
+const nimP = piste([0, .7, 2.5, .3], [.55, .74, 1.12, .3], [.78, .74, 1.22, .3], [1, .74, 1.18, .3], [1.34, .74, 1.18, .3], [1.6, .78, 1.27, .28], [2, .78, 1.2, .28], [2.9, .78, 1.2, .28], [3.08, .74, 1.36, .3], [3.24, .72, 1.18, .32], [3.4, .66, .82, .36], [3.6, .62, .19, .4], [4.12, .62, .19, .4], [4.4, .66, .55, .02], [4.62, .34, .92, -.52], [4.84, .37, .95, -.62], [4.95, .33, .93, -.5], [5.3, .85, 1.2, -.3], [5.6, .98, 1.28, -.05], [6.1, .95, 1.35, -.02], [6.5, .3, 1.12, -.2], [7.3, .3, 1.08, -.2], [7.78, .2, .47, -.2], [9.6, .2, .47, -.2]);
+const nimR = piste([0, -.7, 0], [1.34, -.7, 0], [1.42, -.85, .05], [1.72, 2.1, -.2], [2.2, 2.1, -.12], [2.34, 1.8, -.1], [2.5, 2.2, -.2], [2.92, 2.2, -.12], [3.14, -.75, -.1], [3.6, -.65, -.3], [4.12, -.5, -.22], [4.3, -.6, 0], [4.62, -.8, .1], [4.95, -.75, .22], [5.4, -.9, 0], [6.1, -.6, .2], [6.5, .1, .4], [7.3, .1, .4], [7.78, .35, .08], [9.6, .35, .08]);
+// orientation du corps, puis de chaque pied (ils se posent l'un après l'autre)
+const nimYaw = piste([0, 0], [.12, 0], [.5, .95], [3.86, .95], [4.24, -.12], [4.95, -.12], [5.2, -.95], [8.5, -.95], [9, 0], [9.6, 0]);
+const nimYr = piste([0, 0], [.3, 0], [.52, .95], [3.98, .95], [4.2, -.12], [9.6, -.12]), nimYl = piste([0, 0], [.1, 0], [.34, .95], [3.8, .95], [4.02, -.12], [9.6, -.12]);
+//                    t    fléchi  buste   tête  regard
+const nimC = piste([0, 0, 0, 0, 0], [.35, .02, -.04, .3, .1], [.7, .03, 0, .05, .25], [.98, 0, -.12, .12, .2], [1.18, .07, .2, -.1, .2], [1.9, .06, .16, -.04, .2], [2.06, 0, -.14, .06, .25], [2.2, -.02, -.1, .05, .2], [2.32, .1, .16, -.02, .2], [2.45, .03, .1, 0, .2], [2.62, .11, .2, -.02, .2], [2.8, .03, .02, .04, .1], [3.06, 0, -.06, .06, .25],
+  [3.3, .04, .1, 0, .25], [3.6, .24, .5, -.02, .1], [3.76, .22, .46, 0, .1], [4, .02, 0, 0, .1], [4.28, -.01, -.16, .16, 0], [4.86, 0, -.14, .14, 0], [4.95, 0, -.14, .14, 0], [5.02, -.04, -.42, .42, 0], [5.7, -.02, -.24, .2, 0], [6.24, 0, -.06, 0, 0], [8.45, 0, -.02, .06, 0], [8.68, .3, .5, -.1, 0], [8.98, .16, .2, -.1, 0], [9.2, .02, 0, 0, 0], [9.6, 0, 0, 0, 0]);
+// main droite (dans le corps) : ordre, biscuit, triomphe ; main gauche : hanche, triomphe
+const nimD = piste([0, -.26, .95, .12], [.7, -.28, .98, .14], [.98, -.2, 1.74, .3], [1.18, .04, .98, .5], [1.42, .04, .98, .5], [1.52, .03, 1.08, .48], [1.62, .05, .96, .5], [1.96, .04, 1, .48], [2.14, -.14, 1.55, .36], [2.32, .06, .96, .5], [2.46, 0, 1.14, .46], [2.62, .07, .93, .5], [2.74, -.1, 1, .3], [2.88, -.27, 1, -.12], [3.06, .02, 1.42, .48], [3.24, .06, 1.4, .5], [3.6, .16, .96, .62], [3.74, .16, 1, .62], [4, -.3, 1.05, .3], [4.28, -.56, 1.66, .14], [4.95, -.57, 1.63, .14]);
+const nimDf = piste([0, 0, -.8, .5], [.7, 0, -.7, .5], [.98, -.1, 1, .1], [1.18, .1, -.85, .6], [1.96, .1, -.85, .6], [2.14, 0, .9, .4], [2.32, .1, -.85, .6], [2.62, .1, -.9, .55], [2.88, .3, -.7, -.4], [3.06, .1, .7, .6], [3.24, .1, .6, .7], [3.6, .1, -.4, .9], [3.74, .1, -.3, .9], [4, -.4, .1, .8], [4.28, -.6, .8, .15], [4.95, -.62, .78, .15]);
+const nimG = piste([0, .26, .95, .12], [.5, .23, 1.02, .06], [3.76, .23, 1.02, .06], [4, .32, 1.05, .3], [4.28, .56, 1.66, .14], [4.95, .57, 1.63, .14]);
+const nimGf = piste([0, 0, -.8, .5], [.5, -.35, -.7, .45], [3.76, -.35, -.7, .45], [4, .4, .1, .8], [4.28, .6, .8, .15], [4.95, .62, .78, .15]);
+/** Chute à la renverse, d'une pièce, autour des talons : 0 debout, 1 couché. */
+const nimChute = t => { const q = min(1, max(0, (t - 5.62) / (CHOC - 5.62))); return (q ** 3 * (1.25 - .25 * q) - .05 * hump(t, CHOC, 6.31, 6.31, 6.42)) * (1 - seg(t, 8.5, 8.95)); };
+const nimSaut = t => ease((t - ZAP) / .27) * (1 - seg(t, 8.55, 8.98));
+const NIMP = pantin(), RAIDE = { R: [null, null], L: [null, null] }, POUCE = [0, 0, 0];
+function nimPose(t, V, w) {
+  const o = NIMP, { R, L } = o.hands, q = nimChute(t), th = q * PI / 2, raide = hump(t, ZAP, ZAP + .06, 8.45, 8.7), saut = nimSaut(t), y = nimYaw(t), buzz = hump(t, ZAP, ZAP + .03, 5.25, 5.6) * sin(t * 95);
+  nimC(t, S6); bras(o, V); o.drop = (S6[0] - .04 * (1 - raide)) * w; o.spine[0] = S6[1] * w; o.spine[1] = 0; o.head[0] = S6[2] * w; o.head[1] = S6[3] * w; o.sway = y * w; o.yaw = y * w;
+  // d'une pièce : le bassin tourne autour des talons, posés en (tx, tz)
+  const tx = -.5 * saut, tz = .3 * saut, ax = -sin(y) * sin(th), az = -cos(y) * sin(th), osc = .05 * sin((t - 5.2) * 9) * hump(t, 5.2, 5.35, 5.5, 5.75);
+  o.pitch = -th + osc; o.roll = .018 * buzz; o.bob = (cos(th) - 1) * HIP + .15 * sin(th) + .055 * raide * cos(th) + .16 * sin(PI * min(1, max(0, (t - ZAP) / .27))) + .12 * sin(PI * min(1, max(0, (t - 8.55) / .42))); o.move[0] = (tx + ax * HIP) + .006 * buzz; o.move[1] = tz + az * HIP - osc * HIP * .6;
+  // main droite : doigt autoritaire, biscuit, triomphe
+  const libre = 1 - seg(t, ZAP, ZAP + .07); nimD(t, R.p); nimDf(t, R.f); const fier = seg(t, 4, 4.28); met(R.n, lerp(.9, -.2, fier), lerp(.1, .3, fier), lerp(.1, 1, fier)); R.k = w * libre * seg(t, .1, .4); R.curl = t < .9 ? "loose" : t < 2.72 ? "point" : t < 3.62 ? "hold" : "flat"; suitMain(o, R);
+  const pouce = hump(t, 7.8, 8.12, 8.42, 8.55); nimG(t, L.p); nimGf(t, L.f); met(L.n, lerp(-1, .2, fier), .2 * fier, fier); L.k = w * libre * seg(t, .1, .4); L.curl = t < 3.9 ? "loose" : "flat"; suitMain(o, L);
+  if (pouce > 0) { met(POUCE, .36, 1.16 + .012 * sin(t * 31), .5 + .014 * sin(t * 37)); suit(o, POUCE); met(L.p, POUCE[0], POUCE[1], POUCE[2]); met(L.f, 1, .05, .12); met(L.n, -.12, 0, 1); L.k = pouce; L.curl = "fist"; }
+  // raide comme une planche
+  const e = .06 * buzz, a = o.arms; if (raide > 0) { a.R[0].lerp(V(-.72 + e, -.8, -.1), raide); a.R[1].lerp(V(-.6 - e, -.85, .05), raide); a.L[0].lerp(V(.72 + e, -.8, -.1), raide); a.L[1].lerp(V(.6 - e, -.85, .05), raide); }
+  o.fingers.R = "flat"; o.fingers.L = pouce > .3 ? "fist" : "flat"; o.fingersK = raide * (pouce > 0 && pouce < .3 ? .5 : 1);
+  RAIDE.R[0] = V(-.1, -1, .02); RAIDE.R[1] = V(-.07, -1, 0); RAIDE.L[0] = V(.1, -1, .02); RAIDE.L[1] = V(.07, -1, 0); o.legs = raide > 0 ? RAIDE : undefined;
+  if (raide > 0 && raide < 1) for (const s in RAIDE) { RAIDE[s][0].y += .001; }
+  // pieds : un pas à la fois ; deux coups de talon pour insister
+  const tap = hump(t, 2.18, 2.28, 2.28, 2.33) + hump(t, 2.48, 2.57, 2.57, 2.62), yr = nimYr(t), yl = nimYl(t);
+  const mr = hump(t, .3, .41, .41, .52) + hump(t, 3.98, 4.09, 4.09, 4.2), ml = hump(t, .1, .22, .22, .34) + hump(t, 3.8, 3.91, 3.91, 4.02), up = max(0, o.bob) * raide;
+  pas(o.feet.R, -.15, .1 * hump(t, .8, 1.1, 3.6, 4), yr, .06 * mr + .13 * tap + up, tx, tz); pas(o.feet.L, .15, -.06 * hump(t, .8, 1.1, 3.6, 4), yl, .06 * ml + up, tx, tz); o.toe.R = -.35 * tap; o.toe.L = 0; o.feetW = (1 - raide) * w; o.flat = .35; return o;
+}
+
+/** Silhouette d'éclair, haute de 1, centrée. */
+function eclair(ep) {
+  const s = new THREE.Shape(); [[.1, .5], [-.27, -.04], [-.04, -.04], [-.16, -.5], [.27, .1], [.04, .1], [.2, .5]].forEach(([x, y], i) => s[i ? "lineTo" : "moveTo"](x, y)); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: ep, bevelEnabled: true, bevelThickness: .035, bevelSize: .035, bevelSegments: 3 }); g.translate(0, 0, -ep / 2); return g;
+}
+ajouteEffets({ dessins: {
+  ec_choc(g) { const f = (r0, r1, n, col) => { g.fillStyle = col; g.beginPath(); for (let i = 0; i < n * 2; i++) { const a = i / n * PI + .2, r = (i % 2 ? r0 : r1) * (.86 + .14 * cos(i * 2.7)); g.lineTo(cos(a) * r, sin(a) * r); } g.closePath(); g.fill(); }; g.lineJoin = "round"; f(30, 62, 11, "#ffb52e"); f(25, 52, 11, "#ffe46b"); f(17, 38, 11, "#ffffff"); },
+  ec_dodo(g) { g.lineJoin = g.lineCap = "round"; const z = () => { g.beginPath(); g.moveTo(-30, -34); g.lineTo(30, -34); g.lineTo(-30, 34); g.lineTo(30, 34); g.stroke(); }; g.lineWidth = 34; g.strokeStyle = "#4a3a78"; z(); g.lineWidth = 17; g.strokeStyle = "#ffffff"; z(); },
+} });
+/** Petit nuage d'orage : corps en boules, regard, sourcils, museau, oreilles tombantes et queue en éclair. */
+function grognon(p) {
+  const g = new THREE.Group(); p.add(g); const N = [[0, 0, 0, .19, 0], [-.165, -.03, -.02, .135, 1], [.165, -.03, -.02, .135, 1], [-.08, .11, -.04, .125, 2], [.09, .12, -.04, .13, 2], [0, -.075, .02, .15, 1], [0, .02, -.13, .15, 0], [-.09, -.08, -.08, .12, 1], [.09, -.08, -.08, .12, 1]], teintes = [0x6a5a94, 0x54467c, 0x8878b0, 0x43366a];
+  const corps = inst(g, new THREE.SphereGeometry(1, 18, 13), std(0xffffff, { roughness: .95, emissive: 0x6a5a92, emissiveIntensity: .16 }), 11); corps.castShadow = true; N.forEach((b, i) => { put(corps, i, b[0], b[1], b[2], b[3], 0, 0, 0, b[3] * .9); corps.setColorAt(i, COL.set(teintes[b[4]])); }); corps.setColorAt(9, COL.set(teintes[3])); corps.setColorAt(10, COL.set(teintes[3]));
+  const blanc = inst(g, new THREE.SphereGeometry(1, 14, 10), std(0xffffff, { roughness: .25, emissive: 0xffffff, emissiveIntensity: .25 }), 2), encre = inst(g, new THREE.SphereGeometry(1, 12, 8), std(0x1d1433, { roughness: .3 }), 5), queue = add(g, eclair(.14), std(0xffd23c, { emissive: 0xffa51e, emissiveIntensity: .55, roughness: .35 }));
+  return { g, queue, /** colère 0 à 1, bouche 0 à 1, œil ouvert 0 à 1, regard x y, oreilles dressées 0 à 1, frétillement */
+    vit(t, col, open, oeil, lx, ly, or, fr) {
+      for (const s of [-1, 1]) {
+        const e = max(.12, oeil), y = .035; const clos = 1 - min(1, oeil * 5); put(blanc, s < 0 ? 0 : 1, s * .072, y, .165, .044 * (1 - clos), 0, s * .3, 0, .05 * e, .026);
+        put(encre, s < 0 ? 0 : 1, s * .07 + .014 * lx, y + .012 * ly * e - .012 * clos, .188 - .008 * clos, lerp(.02, .038, clos), 0, 0, 0, lerp(.026 * e, .0065, clos), .012);
+        put(encre, s < 0 ? 2 : 3, s * .074, y + .062 - .022 * col, .176, .042, 0, s * .25, s * (.5 * col - .12), .0105, .014);
+        put(corps, s < 0 ? 9 : 10, s * (.16 + .02 * or), .11 + .07 * or, .0, .052, 0, 0, s * lerp(-.5, -.25, or), lerp(.1, .095, or), .042);
+      }
+      put(encre, 4, 0, -.045, .185, lerp(.03, .036, open), 0, 0, 0, lerp(.007, .034, open), .014); done(blanc); done(encre); done(corps);
+      queue.position.set(.05 * fr * sin(t * 26), .04, -.29); queue.rotation.set(-.75, 0, .5 * fr * sin(t * 26)); queue.scale.set(.2, .24, .2);
+    } };
+}
+function nimDecor(c) {
+  const g = new THREE.Group(); c.root.add(g); const N = grognon(g), or = std(0xffffff, { roughness: .55 }), bis = add(g, fonte([[eclair(.16), 0xe9a53f], ...[[-.02, .3], [.02, .08], [-.05, -.1], [.0, -.28]].map(([x, y]) => [new THREE.SphereGeometry(.035, 8, 6).translate(x, y, .12), 0x8a4a20])]), or);
+  or.vertexColors = true; const foudre = add(g, eclair(.05), new THREE.MeshBasicMaterial({ color: 0xfff6b0 })), flash = inst(g, new THREE.PlaneGeometry(1, 1), card("ec_choc"), 1), dodo = inst(g, new THREE.PlaneGeometry(1, 1), card("ec_dodo"), 3), fumee = inst(g, new THREE.PlaneGeometry(1, 1), card("nuage"), 16), pluie = inst(g, new THREE.SphereGeometry(1, 7, 6), std(0x57d8d2, { roughness: .15, emissive: 0x2fb8bc, emissiveIntensity: .35 }), 34), bouffe = burst(g, "nuage", 12, .26), miettes = burst(g, "macaron", 7, .04);
+  fumee.material.color.set(0x9a90ad); fumee.material.opacity = .8; foudre.castShadow = false; const P = [0, 0, 0], T = [0, 0], m = new THREE.Vector3(), fes = new THREE.Vector3(), gueule = new THREE.Vector3();
+  return { update() {}, rig(t) {
+    if (!palm(c, "Right", m) || !bone(c, "Hips", fes)) return; nimP(t, P); nimR(t, T); if (c.isLobbyModel) P[0] = min(P[0], .74);
+    const n = N.g, fin = 1 - ease((t - 8.4) / .2), dort = seg(t, 7.6, 7.9), pose = hump(t, 3.55, 3.62, 4.1, 4.25), flot = .03 * sin(t * 3.4) * (1 - pose) * (1 - dort), rage = hump(t, 4.45, 4.6, ZAP, 5.3), mache = hump(t, 3.72, 3.78, 4.05, 4.15), dehors = hump(t, 1.4, 1.7, 2.9, 3.05), gourmand = hump(t, 2.95, 3.05, 4.1, 4.3);
+    const sit = 1 - .16 * exp(-max(0, t - 3.6) * 8) * (t > 3.6 ? cos((t - 3.6) * 22) : 0) * (t < 4.3 ? 1 : 0) - .1 * dort * (1 + .35 * sin(t * 4.2)), s = pop(t / .4) * fin * (1 + .05 * rage * sin(t * 50));
+    n.visible = s > .002; n.position.set(P[0] + .012 * rage * sin(t * 71), P[1] + flot, P[2]); if (dort > 0) { n.position.x = lerp(n.position.x, .24, dort); n.position.z = lerp(n.position.z, -.23, dort); n.position.y = lerp(n.position.y, min(fes.y, .2) + .29, dort); }
+    n.rotation.set(T[1], T[0], .06 * sin(t * 2.3) * (1 - dort) + .12 * dort); n.scale.set(max(.001, s * (2 - sit)), max(.001, s * sit), max(.001, s * (2 - sit)));
+    N.vit(t, max(1 - gourmand - dort, rage) - .9 * hump(t, 5.15, 5.4, 6.3, 6.6), max(.55 * hump(t, 3, 3.1, 3.5, 3.55), hump(t, 3.55, 3.62, 3.68, 3.74), mache * (.5 + .5 * sin(t * 38)), .8 * hump(t, 4.86, 4.95, 5.05, 5.2), .3 * dort), (1 + .25 * gourmand - .3 * rage) * (1 - dort) * (fract(t * .37) > .965 ? .1 : 1), 1.2 * hump(t, 2.24, 2.34, 2.5, 2.6) - .4 * dehors, .8 * hump(t, 3, 3.1, 3.5, 3.6) - .7 * hump(t, 5.2, 5.6, 7.2, 7.6), max(gourmand, rage * .6), max(gourmand, .45 * hump(t, 5.3, 5.6, 6.2, 6.5)));
+    // biscuit : sorti du dos, tendu, croqué
+    const va = seg(t, 3.58, 3.7); bis.visible = t > 2.9 && t < 3.72; if (bis.visible) { gueule.set(0, -.04, .2).applyEuler(n.rotation).add(n.position); bis.position.copy(m); bis.position.y += .05; bis.position.lerp(gueule, va); bis.rotation.set(.1, .5 + t, .25); bis.scale.setScalar(.2 * pop((t - 2.9) / .14) * (1 - .6 * va)); } miettes(t - 3.72, P[0] - .12, P[1] + .02, P[2] + .16, .35, .2);
+    // éclair dans le derrière
+    A.set(fes.x, fes.y - .02, fes.z).lerp(n.position, .22); const z = t - ZAP, eclat = z > 0 && z < .24 && (z < .1 || z > .14); foudre.visible = eclat; if (eclat) { D.subVectors(n.position, A); const l = D.length(); foudre.position.copy(A).lerp(n.position, .5); foudre.quaternion.setFromUnitVectors(UP, D.normalize()); foudre.rotateY(t * 40); foudre.scale.set(.6, l * 1.05, .4); }
+    flash.visible = z > 0 && z < .22; if (flash.visible) { put(flash, 0, A.x, A.y, A.z, .52 * pop(z / .07) * (1 - ease((z - .12) / .1)), 0, 0, z * 5); done(flash); }
+    fumee.visible = t > ZAP + .05 && t < 8.4; if (fumee.visible) { for (let i = 0; i < 16; i++) { const u = fract(t * .85 + i / 16), ne = t - u / .85, on = ne > ZAP + .04 && ne < 7 ? 1 - .55 * seg(ne, 5.6, 7) : 0, a = i * 2.4, e = i % 3; bone(c, e ? "Hips" : "Head", B); put(fumee, i, B.x + cos(a) * (.09 + .12 * u), B.y + .05 + .75 * u, B.z + sin(a) * (.09 + .12 * u), on * (.1 + .2 * u) * min(1, u * 8) * (1 - ease((u - .5) / .5)), 0, 0, a + u); } done(fumee); }
+    // averse sur la victime
+    pluie.visible = t > 6.45 && t < 7.95; if (pluie.visible) { for (let i = 0; i < 34; i++) { const u = fract(t * 2.1 + seed(i)), ne = t - u / 2.1, on = ne > 6.5 && ne < 7.45 ? 1 : 0, a = i * 2.4, r = .2 * sqrt(seed(i + 30)), hx = n.position.x + cos(a) * r, hz = n.position.z + sin(a) * r * .8, bas = hypot(hx - fes.x, hz - fes.z) < .17 ? fes.y + .13 : .02, q = min(1, u / .7), e = max(0, (u - .7) / .3), y = lerp(n.position.y - .14, bas, q * q) + .5 * e * (.5 - e * .5); put(pluie, i, hx + cos(a) * .16 * e, y, hz + sin(a) * .16 * e, on * .0115 * (1 - .6 * e), 0, 0, 0, on * (e > 0 ? .009 : .03) * (1 - .6 * e)); } done(pluie); }
+    dodo.visible = t > 7.8 && t < 8.45; if (dodo.visible) { for (let i = 0; i < 3; i++) { const u = (t - 7.82 - i * .17) / .62; put(dodo, i, n.position.x + .16 + .12 * u + .03 * sin(u * 9), n.position.y + .18 + .42 * u, n.position.z + .06, u > 0 && u < 1 ? .1 * (.7 + .5 * u) * pop(u * 5) * (1 - ease((u - .7) / .3)) : 0, 0, 0, .25 * sin(u * 7)); } done(dodo); }
+    if (t < 8) bouffe(t - CHOC, fes.x, .06, fes.z, .4, 1); else bouffe(t - 8.44, .24, .48, -.23, .5, .5);
+    const k = hump(t, 7.95, 8.1, 8.42, 8.52); if (k > 0 && c.model?.hands) { poseHand(c.model.hands, "Left", "thumb", k); c.bones.LeftHand.updateMatrixWorld(true); }
+  }, dispose() { free(g); } };
+}
+function nimMusique(K) { // cirque de poche : ordre à la trompette, pizzicati du biscuit, fanfare… et la foudre
+  K.souffle(0, .7, 260, 90, 1); for (let i = 0; i < 7; i++) K.snare(.06 + i * .085, .1 + .05 * (i % 3)); K.glide(.12, 67, 48, .5, .45); K.bass(.6, 36, .2, "triangle", 300, .8);
+  const ordre = (t, m, v) => { K.lead(t, m, .1, v); K.lead(t + .16, m + 5, .26, v); K.lead(t + .16, m + 1, .26, v * .5); K.kick(t + .16, .6); K.snare(t + .16, .45); }; ordre(1.02, 67, 1); ordre(1.46, 67, .7);
+  K.glide(1.66, 57, 63, .1, .6, "sawtooth"); K.glide(1.78, 62, 50, .22, .7, "sawtooth"); K.kick(2.33, 1.1); K.snare(2.33, .7); K.lead(2.33, 74, .12, .9); K.kick(2.62, 1.2); K.snare(2.62, .8); K.lead(2.62, 75, .2, 1);
+  [55, 58, 62, 67].forEach((m, i) => { K.pluck(2.74 + i * .075, m, .07, 1, "triangle"); }); K.pluck(3.07, 91, .3, .8, "sine"); K.glide(3.1, 76, 88, .09, .6); K.glide(3.24, 78, 90, .09, .6); K.glide(3.38, 80, 62, .2, .5); K.kick(3.6, .5); K.glide(3.68, 70, 48, .1, .8); for (let i = 0; i < 4; i++) { K.snare(3.77 + i * .085, .28); K.hat(3.77 + i * .085, false, 1.3); }
+  for (let i = 0; i < 5; i++) K.snare(3.98 + i * .055, .14 + .06 * i); K.kick(4.28, 1); K.clap(4.28, .8); K.chord(4.28, [60, 64, 67, 72], .36, 1.5, 3400); [72, 76, 79, 84].forEach((m, i) => K.lead(4.28 + i * .09, m, i === 3 ? .26 : .08, .9)); K.pluck(4.3, 96, .4, .8, "sine"); K.pluck(4.42, 96, .3, .6, "sine"); K.bass(4.28, 36, .34, "sawtooth", 700, .8);
+  K.glide(4.6, 38, 43, .16, 1.3, "sawtooth"); K.glide(4.77, 42, 35, .16, 1.4, "sawtooth"); K.kick(ZAP, 1.5); K.snare(ZAP, 1.3); K.clap(ZAP, 1.4); K.glide(ZAP, 105, 58, .22, 1.2, "sawtooth"); K.souffle(ZAP, .3, 6000, 1200, 1.2); for (let i = 0; i < 9; i++) { K.pluck(ZAP + .03 + i * .034, 98 - (i % 2) * 6 - i, .025, .8); K.hat(5.25 + i * .06, false, 1.2 - .1 * i); }
+  K.pluck(5.5, 60, .06, .6, "sine"); K.glide(5.7, 91, 48, .52, .8); K.kick(CHOC, 1.6); K.snare(CHOC, .9); K.souffle(CHOC, .35, 900, 180, 1); K.kick(6.42, .4);
+  for (let i = 0; i < 22; i++) K.hat(6.52 + i * .05 + .012 * seed(i), false, .35 + .35 * seed(i + 5)); [[6.6, 79], [6.85, 76], [7.1, 72], [7.35, 74], [7.6, 71], [7.85, 67]].forEach(([t, m]) => { K.pluck(t, m, .3, .7, "sine"); K.keys(t, [m - 12, m - 8], .2, .6); }); K.souffle(7.8, .28, 300, 700, .4); K.souffle(8.12, .24, 700, 300, .35);
+  K.pluck(8.12, 88, .3, .9, "sine"); K.pluck(8.2, 95, .3, .8, "sine"); K.souffle(8.42, .16, 2200, 700, .7); K.glide(8.56, 57, 77, .3, .6); K.kick(8.98, .7); K.pluck(9, 67, .1, .9, "triangle"); K.pluck(9.14, 72, .2, 1, "triangle");
+}
+
 // ===== GABARIT (posé par le socle) ===================================================================================
 // Forme d'attente : les deux bras levés qui se balancent, aucun accessoire, seize coups de grosse caisse.
 // Remplace chaque ligne marquée par ton objet (la forme exacte est rappelée au-dessus de chaque table), puis SUPPRIME ce bloc :
@@ -173,7 +278,7 @@ const provisoire = {
  *  Lignes posées par le socle : identifiant, nom et vente sont DÉFINITIFS. Tu peux ajuster dur (7,5 à 10 s) et icon. */
 export const EMOTES = [
   { id: "s1_atterrissage", label: "Atterrissage couture", icon: "🪂", dur: 8.8, music: true, shop: true },
-  { id: "s1_aupied", label: "Au pied, l’orage !", icon: "🌩️", dur: 9, music: true },
+  { id: "s1_aupied", label: "Au pied, l’orage !", icon: "🌩️", dur: 9.6, music: true },
   { id: "s1_allumage", label: "Allumage des étoiles", icon: "🌟", dur: 9, music: true, shop: true },
   { id: "s1_sculpteur", label: "Sculpteur de ballons", icon: "🐩", dur: 9, music: true, shop: true },
 ];
@@ -181,7 +286,7 @@ export const EMOTES = [
 /** Poses : s1_x(t, V, w, bass, hit, c) { return { arms, hands, feet, … }; } Garde la forme « deux espaces, s1_x(t, V, w ». */
 export const POSES = {
   s1_atterrissage(t, V, w, bass, hit, c) { return volPose(t, V, w, c); },
-  s1_aupied: provisoire.pose,
+  s1_aupied(t, V, w) { return nimPose(t, V, w); },
   s1_allumage: provisoire.pose,
   s1_sculpteur: provisoire.pose,
 };
@@ -189,7 +294,7 @@ export const POSES = {
 /** Visages : s1_x: t => (t < 2 ? "joy" : "proud") */
 export const FACES = {
   s1_atterrissage: t => (t < .74 ? "effort" : t < 5.18 ? "proud" : t < 6.6 ? "surprised" : t < 7.34 ? "unsure" : "smirk"),
-  s1_aupied: "happy",
+  s1_aupied: t => (t < .9 ? "unsure" : t < 1.96 ? "fierce" : t < 2.16 ? "surprised" : t < 2.74 ? "shout" : t < 3.76 ? "smirk" : t < ZAP ? "proud" : t < 5.7 ? "pain" : t < 8.5 ? "dizzy" : "pout"),
   s1_allumage: "happy",
   s1_sculpteur: "happy",
 };
@@ -197,7 +302,7 @@ export const FACES = {
 /** Accessoires : s1_x(c) { … return { update() {}, rig(t) { … }, dispose() { … } }; } Garde la forme « deux espaces, s1_x(c) { ». */
 export const EFFETS = {
   s1_atterrissage(c) { return volDecor(c); },
-  s1_aupied: provisoire.decor,
+  s1_aupied(c) { return nimDecor(c); },
   s1_allumage: provisoire.decor,
   s1_sculpteur: provisoire.decor,
 };
@@ -205,7 +310,7 @@ export const EFFETS = {
 /** Musiques : s1_x(K) { K.kick(0, 1); … } Garde la forme « deux espaces, s1_x(K) { ». Entre 15 et 420 sons, tous avant la fin de l'emote. */
 export const MUSIQUES = {
   s1_atterrissage(K) { volMusique(K); },
-  s1_aupied: provisoire.musique,
+  s1_aupied(K) { nimMusique(K); },
   s1_allumage: provisoire.musique,
   s1_sculpteur: provisoire.musique,
 };
