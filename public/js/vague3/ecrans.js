@@ -21,11 +21,11 @@ function eclat(g, x, y, r, c = "#ffffff", a = 1) {
   halo(g, x, y, r * .8, c, a * .7); g.fillStyle = rgba("#ffffff", a);
   for (const [k, t] of [[1, 0], [.42, Math.PI / 4]]) { g.beginPath(); for (let i = 0; i < 8; i++) { const q = i % 2 ? r * .045 : r * k, b = t + i * Math.PI / 4; g.lineTo(x + Math.cos(b) * q, y + Math.sin(b) * q); } g.closePath(); g.fill(); }
 }
-/** Cumulus peint, boule par boule, du haut vers le bas. (x, y) : milieu de la base ; cols : [lumière, corps, ombre] ; sx, sy : d'où vient la lumière. */
-function nuage(g, x, y, w, h, cols, graine, { sx = -.4, sy = -.7, n = 90 } = {}) {
+/** Cumulus peint, boule par boule, du haut vers le bas. (x, y) : milieu de la base ; gros : boules plus grosses, pour un nuage étiré qui ne fait pas collier de perles ; cols : [lumière, corps, ombre] ; sx, sy : d'où vient la lumière. */
+function nuage(g, x, y, w, h, cols, graine, { sx = -.4, sy = -.7, n = 90, gros = 1 } = {}) {
   const r = hasard(graine), L = [], b1 = r() * 6, b2 = r() * 6;
   for (let i = 0; i < n; i++) {
-    const u = r() * 2 - 1, env = Math.pow(Math.max(0, 1 - u * u), .62) * (.62 + .24 * Math.sin(u * 5 + b1) + .14 * Math.sin(u * 11 + b2)), v = Math.pow(r(), .7) * env, R = h * (.1 + .17 * r()) * (.55 + .45 * (1 - Math.abs(u))) * (1.15 - v * .45);
+    const u = r() * 2 - 1, env = Math.pow(Math.max(0, 1 - u * u), .62) * (.62 + .24 * Math.sin(u * 5 + b1) + .14 * Math.sin(u * 11 + b2)), v = Math.pow(r(), .7) * env, R = h * gros * (.1 + .17 * r()) * (.55 + .45 * (1 - Math.abs(u))) * (1.15 - v * .45);
     L.push([x + u * w * .5, y - v * h + R * .2, R, v, u]);
   }
   L.sort((a, b) => a[1] - b[1]);
@@ -45,21 +45,58 @@ function rayons(g, x, y, L, c, a, graine = 3, n = 9, de = 0, a2 = Math.PI * 2) {
 
 /** Étoile à cinq branches aux pointes rondes. */
 function etoile(g, x, y, r, a = 0) { g.beginPath(); for (let i = 0; i < 10; i++) { const q = i % 2 ? r * .5 : r, t = a - Math.PI / 2 + i * Math.PI / 5; g.lineTo(x + Math.cos(t) * q, y + Math.sin(t) * q); } g.closePath(); g.lineJoin = "round"; g.lineWidth = r * .3; g.stroke(); g.fill(); }
-/** Grand coup de brosse de droite à gauche : une pâte pleine, les sillons des poils, une attaque effilochée et ses coulures. */
-function coup(g, x0, x1, y, h, col, graine, coulures = 3) {
-  const r = hasard(graine), sombre = melange(col, "#4a1470", .3), clair = melange(col, "#fff4e0", .4), b = r() * 6, w = x1 - x0, bord = i => x0 + 60 + 34 * Math.sin(i / h * 6 + b) + 16 * Math.sin(i / h * 17 + b * 2), onde = i => 7 * Math.sin(i / h * 3 + b);
-  const trait = (i, x, e, c, a) => { g.strokeStyle = rgba(c, a); g.lineWidth = e; g.beginPath(); g.moveTo(x1, y + i + onde(i) + 10); g.bezierCurveTo(x1 - w * .3, y + i - 22, x0 + w * .4, y + i + 20, x, y + i); g.stroke(); };
-  g.lineCap = "round"; for (let i = 3; i < h; i += 5) trait(i, bord(i), 9, col, 1);
-  for (let i = 0; i < h; i += 1.7) { const k = r(); trait(i, bord(i) - (k < .3 ? r() * 90 : -r() * 60), .8 + r() * 2.2, r() < .55 ? sombre : clair, .1 + r() * .3); }
-  for (let i = 0; i < 9; i++) { const v = r() * h; trait(v, bord(v) - 20 - r() * 80, 1.5 + r() * 2.5, col, .9); }
-  const d = g.createLinearGradient(0, y, 0, y + h); d.addColorStop(0, rgba(clair, .28)); d.addColorStop(.25, rgba(clair, 0)); d.addColorStop(.8, rgba(sombre, 0)); d.addColorStop(1, rgba(sombre, .3)); g.fillStyle = d; g.fillRect(x0 + 110, y, x1 - x0, h);
-  for (let i = 0; i < coulures; i++) { const v = h * (.35 + r() * .6), x = bord(v) + 6 + i * 26 + r() * 14, l = 50 + r() * 130, q = 7 + r() * 5; g.strokeStyle = col; g.lineWidth = q; g.beginPath(); g.moveTo(x, y + v); g.lineTo(x, y + v + l); g.stroke(); g.fillStyle = col; g.beginPath(); g.arc(x, y + v + l, q * .85, 0, 7); g.fill(); g.fillStyle = "rgba(255,255,255,.6)"; g.beginPath(); g.arc(x - q * .25, y + v + l - 1, q * .22, 0, 7); g.fill(); }
-  g.lineCap = "butt";
+/** Grand coup de brosse de droite à gauche : une pâte pleine, les sillons des poils, une attaque ronde aux poils effilés. pente : de combien le coup descend à gauche.
+ *  Rend la fonction qui peint ses coulures, à appeler quand toutes les bandes sont posées. */
+function coup(g, x0, x1, y, h, col, graine, pente = 0, coulures = 2) {
+  const r = hasard(graine), sombre = melange(col, "#4a1470", .3), clair = melange(col, "#fff4e0", .4), b = r() * 6, w = x1 - x0;
+  // le bord : la brosse est ronde, elle a tremblé, et quelques paquets de poils ont filé plus loin que les autres
+  const bord = i => { const k = i / h * 2 - 1; return x0 + h * .95 * (1 - Math.sqrt(Math.max(0, 1 - k * k))) + 26 * Math.sin(i / h * 5 + b) + 13 * Math.sin(i / h * 13 + b * 2) + 7 * Math.sin(i / h * 31 + b * 5); };
+  const haut = (x, i) => { const k = (x1 - x) / w; return y + i + pente * k * k + 9 * Math.sin(k * 3.4 + b) - (i / h - .5) * 16 * k; };
+  // un poil : large à droite, une pointe qui s'arrondit à gauche
+  const poil = (i, x, e, c, a, fin) => { const n = 9, L = [], f = Math.min(w * .5, fin); g.fillStyle = rgba(c, a); g.beginPath(); for (let j = 0; j <= n; j++) { const q = j / n, X = x + f * q * q + (j === n ? x1 - x - f : 0); L.push([X, haut(X, i), e * Math.min(1, Math.pow(q, .6))]); } L.forEach(([X, Y, E], j) => j ? g.lineTo(X, Y - E / 2) : g.moveTo(X, Y)); L.reverse().forEach(([X, Y, E]) => g.lineTo(X, Y + E / 2)); g.closePath(); g.fill(); };
+  for (let i = 2; i < h; i += 3) poil(i, bord(i) - r() * 16, 11, col, 1, 70 + r() * 110);
+  for (let i = 0; i < 12; i++) { const v = (.06 + r() * .88) * h; poil(v, bord(v) - 18 - Math.pow(r(), 2) * 95, 3 + r() * 5, col, 1, 130 + r() * 120); }
+  for (let i = 1; i < h; i += 1.6) poil(i, bord(i) + (r() - .25) * 80, .8 + r() * 2.4, r() < .55 ? sombre : clair, .1 + r() * .3, 160);
+  // une crête de pâte accroche la lumière en haut, une ombre la borde en bas
+  for (const [i, c, e, q] of [[4, clair, 5, .5], [9, clair, 2.5, .5], [h - 4, sombre, 6, .3], [h - 10, sombre, 2.5, .28]]) poil(i, bord(i) + 34, e, c, q, 260);
+  return () => { for (let i = 0; i < coulures; i++) {
+    const x = bord(h * .86) + 24 + (i + r() * .6) * 74, y0 = haut(x, h) - 16, l = 46 + r() * r() * 150, q = 6 + r() * 5, t = q * .42, R = q * 1.05;
+    // la goutte : une pointe qui sort de la pâte, un fil qui s'épaissit, puis une perle ronde
+    const d = g.createLinearGradient(x - R, 0, x + R, 0); d.addColorStop(0, melange(col, clair, .55)); d.addColorStop(.45, col); d.addColorStop(1, melange(col, sombre, .6)); g.fillStyle = d;
+    g.beginPath(); g.moveTo(x, y0 - 26); g.bezierCurveTo(x - t * .6, y0, x - t, y0 + 14, x - t, y0 + l * .55); g.bezierCurveTo(x - t, y0 + l * .8, x - R, y0 + l * .86, x - R, y0 + l); g.arc(x, y0 + l, R, Math.PI, 0, true); g.bezierCurveTo(x + R, y0 + l * .86, x + t, y0 + l * .8, x + t, y0 + l * .55); g.bezierCurveTo(x + t, y0 + 14, x + t * .6, y0, x, y0 - 26); g.closePath(); g.fill();
+    g.fillStyle = "rgba(255,255,255,.7)"; g.beginPath(); g.ellipse(x - R * .35, y0 + l - R * .1, R * .2, R * .36, .3, 0, 7); g.fill();
+  } };
 }
 
 /** Boîte à outils d'une scène : cadre = { cam, fov } de l'écran. */
 function atelier({ THREE: T, mat }, { cam, fov }) {
   const oeil = new T.PerspectiveCamera(fov, 16 / 9, .1, 400); oeil.position.set(...cam[0]); oeil.lookAt(...cam[1]);
+  const marionnette = root => {
+    const q = new T.Quaternion(), p = new T.Quaternion(), M = new T.Matrix4(), V = (...a) => new T.Vector3(...a), os = n => root.getObjectByName("mixamorig" + n), ou = n => os(n).getWorldPosition(V());
+    const pose = (o, mondeQ) => { o.quaternion.copy(o.parent.getWorldQuaternion(p).invert().multiply(mondeQ)); o.updateWorldMatrix(false, true); };
+    const vise = (n, enfant, d) => { const o = os(n), a = ou(enfant).sub(ou(n)).normalize(); pose(o, o.getWorldQuaternion(new T.Quaternion()).premultiply(q.setFromUnitVectors(a, d.clone().normalize()))); };
+    const M_ = {
+      root, os, ou,
+      /** Un point, puis une direction, donnés par rapport au personnage (x : sa gauche, z : devant lui). */
+      ici: p => root.localToWorld(V(...p)).toArray(), vers: d => V(...d).applyQuaternion(root.getWorldQuaternion(new T.Quaternion())).toArray(),
+      /** Rend un os à sa position de repos : l'image ne dépend plus de l'instant de la marche. */
+      repos(n) { const o = os(n), r = o.userData.rest; if (r) { o.quaternion.set(r[3], r[4], r[5], r[6]); o.updateWorldMatrix(false, true); } },
+      /** Tourne un os de a radians autour d'un axe de la scène. */
+      tourne(n, axe, a) { const o = os(n); pose(o, o.getWorldQuaternion(new T.Quaternion()).premultiply(q.setFromAxisAngle(V(...axe).normalize(), a))); },
+      /** Pose une main : le creux de la main va en P, les doigts vers F, la paume tournée vers N, le coude tiré vers C. */
+      main(cote, P, F, N, C) {
+        const s = ou(cote + "Arm"), l1 = s.distanceTo(ou(cote + "ForeArm")), l2 = ou(cote + "ForeArm").distanceTo(ou(cote + "Hand")), f = V(...F).normalize(), n = V(...N); n.addScaledVector(f, -n.dot(f)).normalize();
+        const but = V(...P).addScaledVector(f, -.085).addScaledVector(n, -.032), d = but.clone().sub(s), L = Math.min(d.length(), (l1 + l2) * .995); d.normalize();
+        const a = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - a * a)), c = V(...C); c.addScaledVector(d, -c.dot(d)).normalize();
+        const coude = s.clone().addScaledVector(d, a).addScaledVector(c, h), fin = s.clone().addScaledVector(d, L); vise(cote + "Arm", "ForeArm".replace(/^/, cote), coude.clone().sub(s)); vise(cote + "ForeArm", cote + "Hand", fin.sub(coude));
+        // l'os de la main : y vers le bout des doigts, x vers le dos de la main
+        const x = n.negate(); pose(os(cote + "Hand"), new T.Quaternion().setFromRotationMatrix(M.makeBasis(x, f, V().crossVectors(x, f))));
+      },
+      /** Ferme le poing autour d'un manche : P sur le manche, A son sens (côté pouce), F vers où pointe l'avant-bras. */
+      poing(cote, P, A, F, C) { const a = V(...A).normalize(), f = V(...F); f.addScaledVector(a, -f.dot(a)).normalize(); const n = V().crossVectors(f, a); if (cote === "Right") n.negate(); M_.main(cote, P, f.toArray(), n.toArray(), C); },
+    };
+    return M_;
+  };
   const image = (w, h, f) => { const c = document.createElement("canvas"); c.width = w; c.height = h; f(c.getContext("2d")); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
   return {
     image,
@@ -70,6 +107,12 @@ function atelier({ THREE: T, mat }, { cam, fov }) {
       const r = hasard(graine), o = this.sculpture();
       for (let i = 0; i < n; i++) { const k = s * (.55 + r() * .8); o.met(geo, cols[i % cols.length], [x + (r() - .5) * l, y + r() * h, z + (r() - .5) * p], [r() * 6, r() * 6, r() * 6], k); }
       return o.rend({ roughness: .45, side: T.DoubleSide, emissive: 0x6a3a40 });
+    },
+    /** Le metteur en scène : passe une seule fois, quand tous les personnages sont en place et juste avant le dessin, pour finir une pose à la main. f reçoit une marionnette par personnage, dans l'ordre de chars. */
+    regie(f) {
+      const o = new T.Object3D(); let fait = false;
+      o.updateMatrixWorld = function (force) { if (!fait && this.parent) { fait = true; let sc = this; while (sc.parent) sc = sc.parent; const L = sc.children.filter(c => c.getObjectByName("mixamorigHips")).map(marionnette); for (const m of L) m.root.updateWorldMatrix(true, true); f(L); } T.Object3D.prototype.updateMatrixWorld.call(this, force); };
+      return o;
     },
     /** Assombrit les bords dans la couleur de la scène (le voile noir du jeu grise les ciels clairs). */
     bords(g, c, a) { g.save(); g.globalCompositeOperation = "multiply"; const d = g.createRadialGradient(960, 500, 560, 960, 500, 1180); d.addColorStop(0, rgba(c, 0)); d.addColorStop(1, rgba(c, a)); g.fillStyle = d; g.fillRect(0, 0, 1920, 1080); g.restore(); },
@@ -120,13 +163,26 @@ function atelier({ THREE: T, mat }, { cam, fov }) {
 
 // ---------- 1. Le grand défilé ----------
 const DEFILE = { cam: [[.25, .8, 7.6], [.12, 1.42, 0]], fov: 35 };
+/** La démarche de défilé : Ombelle avance le pied gauche, Dame Cachet le droit. La hanche monte, les épaules répondent, l'étoffe suit la jambe et laisse voir la chaussure. */
+const DEMARCHE = L => {
+  const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
+  for (const [m, s, k, j] of [[L[0], 1, 1.15, .85], [L[1], -1, 1.2, .72]]) {
+    const av = s > 0 ? "Left" : "Right", ar = s > 0 ? "Right" : "Left"; for (const c of [av, ar]) for (const o of ["UpLeg", "Leg", "Foot"]) m.repos(c + o);
+    m.tourne("Hips", Y, -s * .22 * k); m.tourne("Hips", Z, -s * .1 * k); m.tourne("Spine", Z, s * .16 * k); m.tourne("Spine", Y, s * .4 * k); m.tourne("Neck", Y, -s * .18 * k); m.tourne("Neck", Z, -s * .06 * k);
+    m.tourne(av + "UpLeg", X, -j); m.tourne(av + "Leg", X, j * .45); m.tourne(ar + "UpLeg", X, .3);
+  }
+  // Ombelle : une main sur la hanche, l'autre qui balance ; Dame Cachet : la main sur son cachet, l'autre bras en arrière
+  const main = (m, cote, p, f, n, c) => m.main(cote, m.ici(p), m.vers(f), m.vers(n), m.vers(c));
+  main(L[0], "Left", [.17, 1.1, .1], [-.6, -.7, .25], [-.78, 0, -.62], [1, -.1, -.35]); main(L[0], "Right", [-.42, 1.02, .24], [-.35, -.85, .4], [.92, -.1, -.35], [-.7, 0, -.8]);
+  main(L[1], "Right", [-.1, 1.06, .17], [.93, .24, -.16], [.12, .05, -1], [-1, -.3, -.2]); main(L[1], "Left", [.3, .86, -.16], [.15, -.95, -.3], [-.95, 0, .2], [.6, 0, -1]);
+};
 /** Le podium, sa rampe d'ampoules, l'arche-voilure et le premier rang : des nuages à lunettes noires, venus juger. */
 function defile(D) {
   const { THREE: T, giant } = D, A = atelier(D, DEFILE), S = A.sculpture(), M = A.sculpture(), out = [], lum = [], OR = "#e2a83e", IV = "#fff3e2", CO = "#ff6a3d", NO = "#20172e";
   out.push(A.calque("fond", 120, g => {
-    degrade(g, [[0, "#e58fb4"], [.3, "#f7b7c9"], [.52, "#ffd2b4"], [.68, "#ffe3a6"], [1, "#ffe9c4"]]);
+    degrade(g, [[0, "#f3a6c0"], [.26, "#f9bccb"], [.52, "#ffd2b4"], [.68, "#ffe3a6"], [1, "#ffe9c4"]]);
     halo(g, 985, 560, 760, "#fff0b8", .95); g.globalCompositeOperation = "soft-light"; rayons(g, 985, 560, 1300, "#ffffff", .8, 5, 13, Math.PI, Math.PI * 2); g.globalCompositeOperation = "source-over";
-    nuage(g, 330, 420, 620, 90, ["#fff1dc", "#ffcfc6", "#f3a5b8"], 4, { sx: .6, sy: .1 }); nuage(g, 1600, 330, 560, 80, ["#fff1dc", "#ffcfc6", "#f3a5b8"], 8, { sx: -.6, sy: .1 });
+    for (const [x, y, w, h, k, sx] of [[300, 420, 640, 110, 4, .6], [470, 442, 360, 70, 6, .6], [1610, 330, 600, 100, 8, -.6], [1430, 350, 340, 62, 11, -.6]]) nuage(g, x, y, w, h, ["#fff1dc", "#ffd8cc", "#fac3cb"], k, { sx, sy: -.2, n: 46, gros: 2.1 });
     banc(g, 700, 190, ["#fff6df", "#ffd9bf", "#f2a9b4"], 21, 6, { sx: 0, sy: -.5 });
   }, 2));
   out.push(A.calque("milieu", 24, g => {
@@ -154,8 +210,8 @@ function defile(D) {
   const r = hasard(12), flash = [], tons = ["#fff4ee", "#ffdfe8", "#e6f6f2", "#fff0cf"], G = new T.Matrix4(), Q = new T.Quaternion();
   for (const s of [-1, 1]) for (let i = 0; i < 7; i++) {
     const z = 1.9 - i * 1.62, k = .74 + r() * .16, t = tons[(i + (s > 0 ? 2 : 0)) % 4]; G.compose(new T.Vector3(s * (3.42 + r() * .12), .1, z), Q.setFromAxisAngle(new T.Vector3(0, 1, 0), -s * (.62 + r() * .3)), new T.Vector3(k, k, k));
-    for (const [x, y, zz, R] of [[0, .42, 0, .42], [-.38, .28, 0, .3], [.38, .27, 0, .31], [-.2, .68, -.04, .27], [.2, .72, -.04, .3], [0, .2, .1, .34]]) S.met(new T.SphereGeometry(R, 20, 14), t, [x, y, zz], [0, 0, 0], 1, G);
-    if (s < 0 ? i === 1 : i === 3 || i === 5) {
+    for (const [x, y, zz, R] of [[0, .42, 0, .42], [-.38, .28, 0, .3], [.38, .27, 0, .31], [-.2, .68, -.04, .27], [.2, .72, -.04, .3], [0, .12, .02, .3]]) S.met(new T.SphereGeometry(R, 20, 14), t, [x, y, zz], [0, 0, 0], 1, G);
+    if (s < 0 ? i === 1 : i === 3) {
       // celui-là est photographe : l'appareil devant les yeux
       S.met(new T.BoxGeometry(.42, .27, .16), NO, [0, .52, .44], [0, 0, 0], 1, G).met(new T.CylinderGeometry(.1, .115, .16, 20), OR, [0, .5, .56], [Math.PI / 2, 0, 0], 1, G).met(new T.CylinderGeometry(.08, .08, .02, 20), "#5cc2e2", [0, .5, .645], [Math.PI / 2, 0, 0], 1, G).met(new T.BoxGeometry(.13, .1, .1), OR, [.1, .7, .44], [0, 0, 0], 1, G);
       flash.push(A.pixel(...new T.Vector3(.1, .72, .55).applyMatrix4(G).toArray()));
@@ -169,14 +225,17 @@ function defile(D) {
   out.push(S.rend({ roughness: .55 }), M.rend({ emissive: 0xffd9a0, emissiveIntensity: .75 }), A.lueurs(lum));
   out.push(giant("s1_secours", 7.6, 5.1, -15, 6, -.5, -.12));
   out.push(A.vol(46, [0, 2.75, 1.4, 8, 1.7, 4], .05, ["#ff86ac", "#fff0dc", "#ffa98a", "#ffc2d2"], 23), A.vol(40, [0, .4, -7, 9, 4.6, 6], .07, ["#ff86ac", "#fff0dc", "#ffa98a"], 29), A.vol(26, [0, .035, 1.5, 4.4, .01, 6], .055, ["#ff86ac", "#ffb7a0", "#ffc2d2"], 31, new T.SphereGeometry(1, 10, 6).scale(1, .3, .72)));
+  // les ombres au pied de chacun, et la démarche : une épaule qui part, la hanche qui la contredit, l'étoffe qui balance
+  for (const [x, z, q] of [[-.95, 2.35, 1.05], [.92, .7, .5], [-.02, -1.9, .45], [2.05, -1.3, .45]]) { const o = D.shadowBlob(x, z, q); o.position.y = .032; o.renderOrder = 2; out.push(o); }
+  out.push(A.regie(DEMARCHE));
   const eclair = new T.PointLight(0xfff0dc, 7, 9, 1.6); eclair.position.set(-.6, 3, 4.6); const suite = new T.PointLight(0xffe8d8, 5, 6, 1.6); suite.position.set(.7, 2.7, 1.9); out.push(eclair, suite);
   out.push(A.calque("avant", .6, g => {
-    A.bords(g, "#b0508a", .5);
+    A.bords(g, "#b0508a", .28);
     const c = document.createElement("canvas"); c.width = 1920; c.height = 1080; const k = c.getContext("2d"), t = ["#ffc9c4", "#d9709c", "#8f4588"];
     nuage(k, 40, 1230, 620, 330, t, 71, { sx: .7, sy: -.6, n: 60 }); nuage(k, 1880, 1240, 640, 360, t, 73, { sx: -.7, sy: -.6, n: 60 });
     const r = hasard(41); for (const [i, [x, y]] of [[150, 190], [330, 70], [640, 130], [1290, 90], [1810, 300], [90, 420], [1660, 60], [1370, 1010], [700, 1030]].entries()) { k.save(); k.translate(x, y); k.rotate(r() * 6); k.fillStyle = ["#ff8fb0", "#fff0dc", "#ffb39a"][i % 3]; k.beginPath(); k.ellipse(0, 0, 26 + r() * 22, 12 + r() * 10, 0, 0, 7); k.fill(); k.restore(); }
     g.filter = "blur(11px)"; g.drawImage(c, 0, 0); g.filter = "none";
-    g.globalCompositeOperation = "screen"; halo(g, 985, 470, 560, "#ffcf8a", .2); flash.forEach(([x, y], i) => eclat(g, x, y, [140, 60, 95][i], "#fff3d8", .95));
+    g.globalCompositeOperation = "screen"; halo(g, 985, 470, 560, "#ffcf8a", .2); flash.forEach(([x, y], i) => eclat(g, x, y, [140, 80][i], "#fff3d8", .95));
   }));
   return out;
 }
@@ -185,7 +244,7 @@ function defile(D) {
 const ORCHESTRE = { cam: [[0, 4.42, 8], [0, 4.7, 0]], fov: 35 };
 /** Le kiosque au crépuscule, monté trois mètres au-dessus du sol pour flotter dans les nuages : six colonnes, un lambrequin de fête, des guirlandes d'ampoules, et le chœur des nuages derrière le Major. */
 function orchestre(D) {
-  const { THREE: T, giant } = D, A = atelier(D, ORCHESTRE), S = A.sculpture(), M = A.sculpture(), out = [], lum = [], OR = "#d99a3a", IV = "#ffeede", RO = "#ff7fa8", CZ = -.9, R = 4.15, pt = a => [Math.sin(a) * R, CZ + Math.cos(a) * R];
+  const { THREE: T, giant } = D, A = atelier(D, ORCHESTRE), S = A.sculpture(), M = A.sculpture(), out = [], lum = [], OR = "#d99a3a", IV = "#ffeede", RO = "#ff7fa8", CZ = -.9, R = 4.15, pt = (a, q = R) => [Math.sin(a) * q, CZ + Math.cos(a) * q], RC = R - .3;
   const haut = new T.Group(); haut.position.y = 3;
   out.push(haut, A.calque("fond", 120, g => {
     degrade(g, [[0, "#1b1440"], [.26, "#46277c"], [.46, "#8a3f9c"], [.6, "#e0709a"], [.7, "#ffb48a"], [1, "#ffcf9a"]]);
@@ -200,7 +259,7 @@ function orchestre(D) {
     nuage(g, 960, 800, 1500, 190, c, 58, { sx: 0, sy: -.6, n: 130 }); nuage(g, 180, 960, 1000, 380, c, 51, { sx: .5, sy: -.5, n: 130 }); nuage(g, 1760, 960, 1000, 380, c, 55, { sx: -.5, sy: -.5, n: 130 });
   }, 1));
   // le plancher rond, marqueté
-  const sol = new T.Mesh(new T.CylinderGeometry(R + .35, R + .5, .3, 72), ["#a34f74", "#fff", "#5a2a6a"].map((c, i) => new T.MeshStandardMaterial(i === 1 ? { roughness: .3, metalness: .05, map: A.image(1024, 1024, g => {
+  const sol = new T.Mesh(new T.CylinderGeometry(R + .35, R + .5, .3, 72), ["#a34f74", "#fff", "#5a2a6a"].map((c, i) => new (i === 1 ? T.MeshLambertMaterial : T.MeshStandardMaterial)(i === 1 ? { color: 0xffeede, map: A.image(1024, 1024, g => {
     g.fillStyle = "#b5693f"; g.fillRect(0, 0, 1024, 1024); const r = hasard(6);
     for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; g.save(); g.translate(512, 512); g.rotate(a); g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 520, -Math.PI / 6, Math.PI / 6); g.closePath(); g.clip(); for (let i = 0; i < 16; i++) { g.fillStyle = ["#c67a48", "#b4663c", "#d08a54", "#a85a38"][r() * 4 | 0]; g.fillRect(i * 34, -300, 32.5, 600); } g.restore(); }
     g.strokeStyle = "#ffd98a"; g.lineWidth = 7; for (const q of [150, 166, 470]) { g.beginPath(); g.arc(512, 512, q, 0, 7); g.stroke(); }
@@ -210,18 +269,20 @@ function orchestre(D) {
   S.met(new T.TorusGeometry(R + .38, .07, 8, 90), OR, [0, 0, CZ], [Math.PI / 2, 0, 0]);
   // colonnes, balustrade, lambrequin
   const col = [.72, 1.75, 2.62].flatMap(a => [a, -a]), H = 3.78;
-  for (const a of col) { const [x, z] = pt(a);
-    S.met(new T.CylinderGeometry(.075, .09, H, 18), IV, [x, H / 2, z]).met(new T.CylinderGeometry(.2, .24, .16, 24), OR, [x, .08, z]).met(new T.TorusGeometry(.12, .035, 8, 24), OR, [x, .24, z], [Math.PI / 2, 0, 0]).met(new T.TorusGeometry(.105, .03, 8, 24), OR, [x, 1.02, z], [Math.PI / 2, 0, 0]).met(new T.CylinderGeometry(.22, .09, .26, 24), OR, [x, H - .5, z]);
+  for (const a of col) { const [x, z] = pt(a, RC);
+    // le fût s'arrête au chapiteau ; le chapiteau et ses deux consoles portent la couronne du toit
+    for (const s of [-1, 1]) S.met(new T.TorusGeometry(.5, .03, 8, 16, Math.PI / 2).rotateZ(s > 0 ? Math.PI / 2 : 0), OR, [x + Math.cos(a) * s * .57, H - .36, z - Math.sin(a) * s * .57], [0, a, 0]);
+    S.met(new T.CylinderGeometry(.075, .09, H - .1, 18), IV, [x, (H - .1) / 2, z]).met(new T.CylinderGeometry(.2, .24, .16, 24), OR, [x, .08, z]).met(new T.TorusGeometry(.12, .035, 8, 24), OR, [x, .24, z], [Math.PI / 2, 0, 0]).met(new T.TorusGeometry(.105, .03, 8, 24), OR, [x, 1.02, z], [Math.PI / 2, 0, 0]).met(new T.TorusGeometry(.1, .028, 8, 24), OR, [x, H - .2, z], [Math.PI / 2, 0, 0]).met(new T.CylinderGeometry(.19, .09, .24, 24), OR, [x, H - .02, z]).met(new T.CylinderGeometry(.22, .22, .05, 24), IV, [x, H + .12, z]);
     for (let i = 0; i < 5; i++) S.met(new T.TorusGeometry(.082, .012, 6, 20), RO, [x, 1.3 + i * .42, z], [Math.PI / 2 + .5, 0, 0]);
   }
   for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2, [x, z] = pt(a), f = new T.Shape(); f.moveTo(-.335, .55); f.lineTo(-.335, .04); f.absarc(0, .04, .335, Math.PI, Math.PI * 2, false); f.lineTo(.335, .55);
     S.met(new T.ExtrudeGeometry(f, { depth: .035, bevelEnabled: false, curveSegments: 10 }), i % 2 ? RO : IV, [x, H - .28, z], [0, a, 0]); const y = H - .6; S.met(new T.SphereGeometry(.045, 10, 8), OR, [x, y, z]); }
-  S.met(new T.TorusGeometry(R, .06, 8, 90), OR, [0, H + .2, CZ], [Math.PI / 2, 0, 0]);
-  for (const [a0, a1] of [[1.75, 2.62], [2.62, 3.66], [-1.75, -2.62], [.72, 1.75], [-.72, -1.75]]) for (const y of [.42, .92]) { const L = []; for (let i = 0; i <= 12; i++) { const [x, z] = pt(a0 + (a1 - a0) * i / 12); L.push(new T.Vector3(x, y, z)); if (y > .5 && i && i < 12) S.met(new T.CylinderGeometry(.022, .022, .88, 8), IV, [x, .46, z]); } S.met(new T.TubeGeometry(new T.CatmullRomCurve3(L), 24, y > .5 ? .045 : .025, 8), y > .5 ? OR : IV); }
+  S.met(new T.LatheGeometry([[RC - .2, 0], [R + .03, 0], [R + .03, .18], [RC - .2, .18], [RC - .2, 0]].map(([x, y]) => new T.Vector2(x, y)), 90), IV, [0, H + .14, CZ]).met(new T.TorusGeometry(RC - .2, .045, 8, 90), OR, [0, H + .16, CZ], [Math.PI / 2, 0, 0]);
+  for (const [a0, a1] of [[1.75, 2.62], [2.62, 3.66], [-1.75, -2.62], [.72, 1.75], [-.72, -1.75]]) for (const y of [.42, .92]) { const L = []; for (let i = 0; i <= 12; i++) { const [x, z] = pt(a0 + (a1 - a0) * i / 12, RC); L.push(new T.Vector3(x, y, z)); if (y > .5 && i && i < 12) S.met(new T.CylinderGeometry(.022, .022, .88, 8), IV, [x, .46, z]); } S.met(new T.TubeGeometry(new T.CatmullRomCurve3(L), 24, y > .5 ? .045 : .025, 8), y > .5 ? OR : IV); }
   // guirlandes d'ampoules : du lustre vers les colonnes, et de colonne en colonne au fond
   const guirlande = (p, q, creux, n) => { const L = []; for (let i = 0; i <= n * 2; i++) { const k = i / n / 2; L.push(new T.Vector3(p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k - Math.sin(k * Math.PI) * creux, p[2] + (q[2] - p[2]) * k)); } S.met(new T.TubeGeometry(new T.CatmullRomCurve3(L), n * 4, .012, 5), "#4a2450"); for (let i = 1; i < n * 2; i += 2) { const v = L[i]; S.met(new T.CylinderGeometry(.022, .028, .06, 8), OR, [v.x, v.y - .02, v.z]); M.met(new T.SphereGeometry(.052, 12, 10), "#fff0c4", [v.x, v.y - .09, v.z], [0, 0, 0], [1, 1.2, 1]); lum.push([v.x, v.y - .09, v.z + .04, .62, "#ffae52", .85]); } };
-  for (const a of col) { const [x, z] = pt(a); guirlande([0, H + .1, CZ], [x, H - .45, z], .42, 8); }
-  for (const [a, b] of [[1.75, 2.62], [2.62, 3.66], [-1.75, -2.62]]) { const [x, z] = pt(a), [x2, z2] = pt(b); guirlande([x, H - .55, z], [x2, H - .55, z2], .5, 6); }
+  for (const a of col) { const [x, z] = pt(a, RC - .12); guirlande([0, H + .1, CZ], [x, H - .08, z], .55, 8); }
+  for (const [a, b] of [[1.75, 2.62], [2.62, 3.66], [-1.75, -2.62]]) { const [x, z] = pt(a, RC - .1), [x2, z2] = pt(b, RC - .1); guirlande([x, H - .16, z], [x2, H - .16, z2], .62, 6); }
   // l'estrade du Major et deux pupitres
   S.met(new T.CylinderGeometry(.72, .8, .8, 40), "#7a2f63", [.3, .4, -2.2]).met(new T.TorusGeometry(.74, .035, 8, 48), OR, [.3, .8, -2.2], [Math.PI / 2, 0, 0]).met(new T.TorusGeometry(.79, .025, 8, 48), OR, [.3, .2, -2.2], [Math.PI / 2, 0, 0]);
   const pages = []; for (const [x, z, ry] of [[-1.62, -.75, .35], [2.62, -.35, -.5]]) {
@@ -243,12 +304,10 @@ function orchestre(D) {
     M.met(new T.BoxGeometry(deux ? .82 : .4, .18, .08), "#ffd070", deux ? [.2, 1.06, 0] : [.36, .98, 0], [0, 0, deux ? 0 : -.6], 1, G); lum.push([x, y + .5 * k, z, 1.1, "#ffb050", .4]);
   }
   haut.add(S.rend({ roughness: .42 }), M.rend({ emissive: 0xffc878, emissiveIntensity: .9 }), A.lueurs(lum));
-  for (const [x, y, z, c, k] of [[0, 3.1, .9, 0xffc27a, 15], [-2.6, 2.7, 2.2, 0xffb070, 8], [2.6, 2.7, 2.2, 0xffb070, 8], [0, 2.9, -3, 0xff8ab8, 10], [.35, 2, -.8, 0xffd9b0, 4]]) { const l = new T.PointLight(c, k, 10, 1.5); l.position.set(x, y, z); haut.add(l); }
-  haut.add(giant("s1_gramophone", -5.5, 2, -7.6, 6.4, .35, .06), giant("s1_metronome", 5.6, 2, -7.6, 6.2, -.35, -.06));
+  for (const [x, y, z, c, k] of [[0, 3.1, .9, 0xffc27a, 15], [-3, 2.2, 1.9, 0xffa564, 11], [2.6, 2.7, 2.2, 0xffb070, 8], [0, 2.9, -3, 0xff8ab8, 10], [.35, 2, -.8, 0xffd9b0, 4]]) { const l = new T.PointLight(c, k, 10, 1.5); l.position.set(x, y, z); haut.add(l); }
+  haut.add(giant("s1_gramophone", -5.85, 1, -7.6, 6.4, .35, .06), giant("s1_metronome", 5.6, 2, -7.6, 6.2, -.35, -.06));
   out.push(A.calque("avant", .6, g => {
     A.bords(g, "#2a1258", .62);
-    const c = document.createElement("canvas"); c.width = 1920; c.height = 1080; const k = c.getContext("2d");
-    nuage(k, 120, 1220, 760, 250, ["#f08ab0", "#8a3f92", "#3a1c62"], 61, { sx: .5, n: 60 }); nuage(k, 1800, 1220, 760, 250, ["#f08ab0", "#8a3f92", "#3a1c62"], 65, { sx: -.5, n: 60 }); g.filter = "blur(12px)"; g.drawImage(c, 0, 0); g.filter = "none";
     g.globalCompositeOperation = "screen"; halo(g, 960, 330, 800, "#ff9a5a", .2); g.filter = "blur(5px)"; for (const [x, y, q, a] of [[44, 700, 60, .3], [150, 880, 36, .24], [1886, 730, 66, .3], [1770, 900, 40, .24], [30, 960, 30, .3]]) { g.fillStyle = `rgba(255,150,70,${a})`; g.beginPath(); g.arc(x, y, q, 0, 7); g.fill(); }
   }));
   return out;
@@ -256,6 +315,14 @@ function orchestre(D) {
 
 // ---------- 3. La relève de nuit ----------
 const RELEVE = { cam: [[0, 4.6, 7.7], [0, 5.05, 0]], fov: 36 };
+/** Madame Vermillon serre le manche dans ses deux poings et suit sa brosse du regard. */
+const RELEVE_GESTES = L => {
+  const m = L[3], [a, b] = BROSSE.map(([x, y, z]) => [x, y + 3, z]), A = b.map((v, i) => v - a[i]), P = t => a.map((v, i) => v + A[i] * t);
+  m.tourne("Spine", [0, 0, 1], .07); m.tourne("Neck", [0, 0, 1], .1); m.tourne("Neck", [0, 1, 0], .3);
+  m.poing("Left", P(.57), A, [0, .3, -1], [-.8, -.7, 0]); m.poing("Right", P(.12), A, [.2, .2, -1], [.7, -.8, .1]);
+};
+/** Le manche de la grande brosse : sa queue, puis la naissance de la brosse. */
+const BROSSE = [[3, 1.66, .02], [1.5, 2.72, -.2]];
 /** À droite, Madame Vermillon finit de peindre le couchant ; à gauche, Lumignon allume déjà la nuit. Ils se croisent sur un nuage, trois mètres au-dessus du sol. */
 function releve(D) {
   const { THREE: T, giant } = D, A = atelier(D, RELEVE), S = A.sculpture(), out = [], OR = "#e0a040", BO = "#b5733c", haut = new T.Group(); haut.position.y = 3;
@@ -263,7 +330,7 @@ function releve(D) {
     degrade(g, [[0, "#0f1438"], [.3, "#1f2560"], [.55, "#443a8c"], [.72, "#8a5cae"], [1, "#c98ac0"]]);
     const r = hasard(5); for (let i = 0; i < 240; i++) { const x = r() * 1500, y = Math.pow(r(), 1.3) * 640; g.fillStyle = `rgba(${200 + r() * 55 | 0},${210 + r() * 40 | 0},255,${(.2 + r() * .6) * (1 - x / 1700)})`; g.beginPath(); g.arc(x, y, .6 + r() * 1.5, 0, 7); g.fill(); }
     // le couchant, encore humide, coup de brosse par coup de brosse
-    [["#5b2f96", 1330, -20, 120], ["#8f3aa6", 1240, 78, 112], ["#c9449a", 1300, 168, 104], ["#f0608c", 1210, 254, 104], ["#ff7f6a", 1290, 340, 96], ["#ff9d55", 1190, 420, 96], ["#ffbd5a", 1270, 500, 96], ["#ffd97c", 1170, 580, 130]].forEach(([c, x, y, h], i) => coup(g, x, 1960, y, h, c, 100 + i * 7, i < 7 ? 3 : 0));
+    const gouttes = [["#5b2f96", 1440, -40, 138, 34, 2], ["#8f3aa6", 1255, 72, 118, -26, 1], ["#c9449a", 1375, 166, 112, 22, 2], ["#ff7f6a", 1330, 352, 104, 20, 1], ["#f0608c", 1195, 254, 122, -12, 2], ["#ffbd5a", 1300, 520, 104, 14, 1], ["#ff9d55", 1150, 436, 104, 18, 2], ["#ffd97c", 1215, 604, 130, 0, 0]].map(([c, x, y, h, pente, n], i) => coup(g, x, 1990, y, h, c, 100 + i * 7, pente, n)); for (const f of gouttes) f();
     halo(g, 1640, 640, 420, "#fff0b0", .9); g.fillStyle = "#fff6cf"; g.beginPath(); g.arc(1640, 640, 78, 0, 7); g.fill();
     for (let i = 0; i < 6; i++) nuage(g, i * 390 - 20, 790 + (i % 2) * 26, 700, 190, i > 3 ? ["#fff0c4", "#ffb087", "#c96a9a"] : i > 2 ? ["#ffd0b8", "#c07ab0", "#6d4a9c"] : ["#b8a4e0", "#6f5cb0", "#3a3480"], 14 + i, { sx: i > 3 ? 0 : .7, sy: i > 3 ? -.8 : -.1 });
   }));
@@ -280,40 +347,49 @@ function releve(D) {
   const V = new T.Matrix4().makeRotationY(-.35).setPosition(2.45, 0, .25);
   for (const s of [-1, 1]) for (const f of [-1, 1]) S.met(new T.BoxGeometry(.05, .66, .06), BO, [s * .34, .3, f * .24], [f * -.22, 0, 0], 1, V);
   S.met(new T.BoxGeometry(.8, .05, .36), BO, [0, .58, 0], [0, 0, 0], 1, V).met(new T.BoxGeometry(.72, .04, .16), BO, [0, .28, .32], [0, 0, 0], 1, V); for (const s of [-1, 1]) S.met(new T.BoxGeometry(.06, .02, .4), "#3fc0b4", [s * .3, .612, 0], [0, 0, 0], 1, V);
-  [["#ff8a4a", 3.25, .95, .26], ["#f0508c", 2.95, 1.45, .22], ["#7a3aa8", 1.55, 1.1, .2], ["#ffc84e", 3.6, 1.6, .24]].forEach(([c, x, z, R]) => {
-    S.met(new T.CylinderGeometry(R, R * .82, R * 1.7, 28), "#e9e4f0", [x, R * .85, z]).met(new T.TorusGeometry(R, .02, 8, 32), "#b9b2cc", [x, R * 1.7, z], [Math.PI / 2, 0, 0]).met(new T.CylinderGeometry(R * .95, R * .95, .02, 28), c, [x, R * 1.66, z]).met(new T.TorusGeometry(R * 1.02, .012, 6, 30, Math.PI), "#8f86a8", [x, R * 1.6, z], [.9, .4, 0]);
+  const pose = [[2.45, .25, .85]]; [["#ff8a4a", 3.25, .95, .26, -.75, .35], ["#f0508c", 2.8, 1.25, .22, .7, -.3], ["#7a3aa8", 1.5, 1.05, .2, -.6, .25], ["#ffc84e", 3.6, 1.6, .24, .8, .5]].forEach(([c, x, z, R, pli, tour]) => {
+    S.met(new T.CylinderGeometry(R, R * .82, R * 1.7, 28), "#e9e4f0", [x, R * .85, z]).met(new T.TorusGeometry(R, .02, 8, 32), "#b9b2cc", [x, R * 1.7, z], [Math.PI / 2, 0, 0]).met(new T.CylinderGeometry(R * .95, R * .95, .02, 28), c, [x, R * 1.66, z]).met(new T.TorusGeometry(R * 1.07, .013, 8, 34, Math.PI).rotateX(pli).rotateY(tour), "#8f86a8", [x, R * 1.62, z]);
+    // les deux oreilles, à l'opposé l'une de l'autre : l'anse pivote entre elles
+    for (const s of [-1, 1]) S.met(new T.SphereGeometry(.03, 12, 8), "#8f86a8", [x + Math.cos(tour) * s * R * 1.05, R * 1.62, z - Math.sin(tour) * s * R * 1.05]); pose.push([x, z, R * 1.9]);
     for (const [a, l] of [[.3, .55], [.9, .3], [-.6, .42]]) S.met(new T.CapsuleGeometry(R * .13, R * l * 1.5, 4, 10), c, [x + Math.sin(a) * R * .97, R * (1.55 - l * .6), z + Math.cos(a) * R * .97], [0, 0, 0]);
   });
-  // la grande brosse : le manche dans sa main droite, les poils sur le bord du ciel
-  const brosse = (a, b) => { const p = new T.Vector3(...a), d = new T.Vector3(...b).sub(p), L = d.length(), G = new T.Matrix4().compose(p, new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(1, 1, 1)); S.met(new T.CylinderGeometry(.022, .026, L + .3, 14), "#3fc0b4", [0, L / 2 - .15, 0], [0, 0, 0], 1, G).met(new T.BoxGeometry(.5, .13, .1), BO, [0, L + .04, 0], [0, 0, 0], 1, G).met(new T.BoxGeometry(.52, .11, .11), "#e8e2f2", [0, L + .15, 0], [0, 0, 0], 1, G); for (let i = 0; i < 34; i++) { const q = i % 17 - 8, l = .26 + .05 * Math.sin(i * 2.3) + (i % 5) * .012; S.met(new T.ConeGeometry(.024, l, 7), ["#ff6f7a", "#ff8a5e", "#f0608c", "#ffa85e"][i % 4], [q * .0295, L + .19 + l / 2, i < 17 ? .025 : -.025], [0, 0, q * -.012], 1, G); S.met(new T.CylinderGeometry(.02, .02, .12, 6), "#f3dfc4", [q * .0295, L + .24, i < 17 ? .025 : -.025], [0, 0, 0], 1, G); } };
-  brosse([2.84, 2.47, .24], [1.52, 3.02, -.1]);
+  // la grande brosse : le manche passe dans ses deux poings, les poils sont encore chargés du rose de la bande qu'elle finit
+  const bloc = (l, h, e, q) => { const f = new T.Shape(), a = l / 2 - q, c = h / 2 - q; f.absarc(a, c, q, 0, Math.PI / 2).absarc(-a, c, q, Math.PI / 2, Math.PI).absarc(-a, -c, q, Math.PI, Math.PI * 1.5).absarc(a, -c, q, Math.PI * 1.5, Math.PI * 2); return new T.ExtrudeGeometry(f, { depth: e - .04, bevelEnabled: true, bevelSize: .02, bevelThickness: .02, bevelSegments: 4, curveSegments: 6 }).translate(0, 0, .02 - e / 2); };
+  { const p = new T.Vector3(...BROSSE[0]), d = new T.Vector3(...BROSSE[1]).sub(p), L = d.length(), G = new T.Matrix4().compose(p, new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(1, 1, 1)), r = hasard(7), met = (g, c, p, t = [0, 0, 0], e = 1) => S.met(g, c, p, t, e, G);
+    met(new T.CylinderGeometry(.021, .025, L + .28, 16), "#3fc0b4", [0, L / 2 - .14, 0]); met(new T.SphereGeometry(.036, 16, 12), OR, [0, -.28, 0]); met(new T.CylinderGeometry(.05, .032, .16, 18), OR, [0, L - .06, 0]);
+    met(bloc(.5, .13, .13, .05), "#c98244", [0, L + .06, 0]); met(bloc(.53, .13, .15, .03), "#d9d4ea", [0, L + .18, 0]); for (const y of [.145, .215]) met(bloc(.545, .022, .165, .008), "#a8a0c4", [0, L + y, 0]); for (const x of [-.2, 0, .2]) met(new T.SphereGeometry(.014, 10, 8), "#fff6ff", [x, L + .18, .078]);
+    // les poils : une masse serrée, écrasée d'un côté par l'appui, blonde à la base et trempée de peinture au bout
+    for (let k = 0; k < 4; k++) for (let i = 0; i < 26; i++) { const u = (i + (k % 2) * .5) / 25.5 * 2 - 1, z = (k - 1.5) * .034, l = .25 + .05 * (1 - u * u) + r() * .035, t = -u * .16 - .1, e = .9 + r() * .3; met(new T.CapsuleGeometry(.0135, l * .62, 3, 7), i % 3 ? "#f3dcb6" : "#e2bd8c", [u * .235, L + .23 + l * .31, z], [0, 0, t * .5], e); met(new T.CapsuleGeometry(.0155, l * .5, 3, 7).translate(0, l * .25, 0), ["#f0608c", "#ff7d9c", "#e2487c", "#f0608c", "#ff94a8"][r() * 5 | 0], [u * .243 - Math.sin(t * .5) * l * .5, L + .23 + l * .5, z], [0, 0, t], [e, e, e]); } }
   // l'éclair de Grondin
   const f = new T.Shape([[.1, .5], [-.16, .02], [0, .02], [-.1, -.42], [.18, .12], [.02, .12]].map(([x, y]) => new T.Vector2(x, y))), E = A.sculpture(); E.met(new T.ExtrudeGeometry(f, { depth: .05, bevelEnabled: true, bevelSize: .015, bevelThickness: .015, bevelSegments: 2 }), "#ffe27a", [.86, 2.02, .6], [0, 0, -.16], .36);
-  haut.add(S.rend({ roughness: .5 }), E.rend({ emissive: 0xffc840, emissiveIntensity: .8 }), A.lueurs([[-2.6, 2.12, .8, 3.6, "#ffb850", .75], [-2.27, 2.27, .9, 1.2, "#ff9a3a", .9], [-9.3, 7.7, -13, 5, "#ffb040", .6], [.86, 2.02, .65, .9, "#ffd050", .7]]));
-  const l = new T.PointLight(0xffc46a, 16, 9, 1.5); l.position.set(-2.4, 2.5, 1.9); haut.add(l);
-  for (const [x, z, q] of [[-1.45, .8, .75], [-3.05, 1.15, .6], [.5, .7, .5], [2.45, .25, .6]]) { const o = D.shadowBlob(x, z, q); o.position.y = .1; o.renderOrder = 2; haut.add(o); }
-  haut.add(giant("s1_hotte", -9.5, 6.1, -14, 5.6, .3, .1), giant("s1_turbine", -.95, 1.75, -8.6, 5.4, .15));
+  haut.add(S.rend({ roughness: .5 }), E.rend({ emissive: 0xffc840, emissiveIntensity: .8 }), A.lueurs([[-1.7, 2.6, .8, 3.8, "#ffb850", .75], [-1.7, 2.6, .9, 1.4, "#ff9a3a", .8], [-8.3, 6.8, -12.4, 4.4, "#ffb040", .75], [-8.3, 6.8, -12.3, 2.2, "#ffd070", .5], [.86, 2.02, .65, .9, "#ffd050", .7]]));
+  const l = new T.PointLight(0xffc46a, 16, 9, 1.5); l.position.set(-1.8, 2.6, 1.9); haut.add(l);
+  const lh = new T.PointLight(0xffc46a, 60, 9, 1.4); lh.position.set(-8.5, 7.6, -10.6); haut.add(lh);
+  for (const [x, z, q] of [[-1.2, .8, .75], [-2.75, 1.15, .6], [.2, .7, .5], [-2.72, -1.5, 1.2], ...pose]) { const o = D.shadowBlob(x, z, q); o.position.y = .1; o.renderOrder = 2; haut.add(o); }
+  haut.add(giant("s1_hotte", -9, 6.1, -14, 5.6, .3, .1), giant("s1_turbine", -2.72, .8, -1.6, 2.4, .2), A.regie(RELEVE_GESTES));
   out.push(A.calque("avant", .6, g => {
     A.bords(g, "#1a1250", .5);
     // les étoiles du haut attendent leur tour
     for (const [x, y, q] of [[700, 110, 11], [860, 210, 9], [980, 90, 12], [1130, 170, 9], [1040, 320, 10], [760, 330, 8]]) { g.fillStyle = "#5a64a8"; g.strokeStyle = "#5a64a8"; etoile(g, x, y, q, x % 3 * .2 - .2); }
-    for (const [x, y, q] of [[455, 70, 13], [590, 215, 15], [372, 250, 11]]) { halo(g, x, y, q * 7, "#ffb84a", .7); g.fillStyle = "#fff3c0"; g.strokeStyle = "#ffcf62"; etoile(g, x, y, q, .15); }
+    for (const [x, y, q] of [[455, 70, 13], [590, 215, 15], [404, 236, 11]]) { halo(g, x, y, q * 7, "#ffb84a", .7); g.fillStyle = "#fff3c0"; g.strokeStyle = "#ffcf62"; etoile(g, x, y, q, .15); }
     const c = document.createElement("canvas"); c.width = 1920; c.height = 1080; const k = c.getContext("2d");
-    nuage(k, 60, 1250, 720, 230, ["#a898e4", "#5a4aa4", "#2a2468"], 91, { sx: .5, n: 60 }); nuage(k, 1850, 1210, 760, 240, ["#ffd0a8", "#e07a98", "#7a3f96"], 93, { sx: 0, sy: -.9, n: 60 }); g.filter = "blur(12px)"; g.drawImage(c, 0, 0); g.filter = "none";
+    nuage(k, 60, 1250, 720, 230, ["#a898e4", "#5a4aa4", "#2a2468"], 91, { sx: .5, n: 60 }); nuage(k, 1850, 1262, 760, 240, ["#ffd0a8", "#e07a98", "#7a3f96"], 93, { sx: 0, sy: -.9, n: 60 }); g.filter = "blur(12px)"; g.drawImage(c, 0, 0); g.filter = "none";
     g.globalCompositeOperation = "screen"; halo(g, 1640, 640, 700, "#ff9a5a", .22);
   }));
   return out;
 }
 
 // ---------- 4. La photo de classe ----------
-const BANDE = { cam: [[.1, 4.42, 7.05], [.1, 4.02, 0]], fov: 36 };
+const BANDE = { cam: [[.1, 4.42, 6.7], [.1, 3.94, 0]], fov: 36 };
+/** Dame Violoncelle tend le bras : deux doigts en V, pile au-dessus du chignon de Mamie Pelote. */
+const BANDE_GESTES = L => { L[2].main("Right", [-.18, 5.19, 0], [-.06, 1, .05], [0, 0, 1], [-.7, -.8, 0]); };
 /** Cinq amis serrés devant l'appareil, un par collection, et le cadre blanc d'une photo instantanée. */
 function bande(D) {
   const { THREE: T, giant } = D, A = atelier(D, BANDE), S = A.sculpture(), out = [], OR = "#eeb648", cols = ["#ff7fa8", "#fff3e2", "#4fc6bd", "#ffd06a", "#b79af0"], haut = new T.Group(); haut.position.y = 3; out.push(haut);
   out.push(A.calque("fond", 120, g => {
     degrade(g, [[0, "#38b6c8"], [.3, "#86dcdc"], [.52, "#d8f3ea"], [.66, "#ffe6da"], [1, "#ffc6d6"]]);
     g.globalCompositeOperation = "soft-light"; rayons(g, 960, 700, 1500, "#ffffff", .75, 8, 15, Math.PI, Math.PI * 2); g.globalCompositeOperation = "source-over";
-    const c = ["#ffffff", "#ffdfe9", "#f5a9c6"]; nuage(g, 300, 330, 560, 110, c, 6); nuage(g, 1590, 270, 620, 120, c, 9); nuage(g, 1010, 200, 330, 60, c, 13);
+    const c = ["#ffffff", "#ffdfe9", "#f5a9c6"]; for (const [x, y, w, h, k] of [[330, 340, 520, 120, 6], [500, 362, 300, 74, 7], [1590, 290, 560, 130, 9], [1400, 314, 300, 74, 10], [1010, 236, 300, 70, 13]]) nuage(g, x, y, w, h, c, k, { n: 44, gros: 2 });
     banc(g, 700, 200, c, 22, 6);
   }, 2.5));
   out.push(A.calque("milieu", 11.5, g => {
@@ -328,18 +404,18 @@ function bande(D) {
   }
   // le marchepied des grands
   S.met(new T.BoxGeometry(1.7, .48, .7), "#ff9dbf", [.4, .22, -.6]).met(new T.BoxGeometry(1.78, .06, .78), "#fff3e2", [.4, .47, -.6]);
-  haut.add(S.rend({ roughness: .5, side: T.DoubleSide }), A.terrasse(27, (k, v) => melange("#ffc9da", "#fffafa", .35 + v * .6)));
-  haut.add(giant("s1_sacasac", -2.85, .93, -1.2, 3.5, .42, .05), giant("s1_bonbonne", 3.4, 1.05, -1.3, 3.8, -.3, -.04));
+  haut.add(S.rend({ roughness: .5, side: T.DoubleSide }), A.terrasse(27, (k, v) => melange("#f3a6c4", "#ffd3e0", .25 + v * .6)));
+  haut.add(giant("s1_sacasac", -2.5, .93, -1, 3.3, .42, .05), giant("s1_bonbonne", 3.2, 1.02, -1.1, 3.6, -.3, -.04), A.regie(BANDE_GESTES));
   haut.add(A.vol(80, [0, 1.2, -.9, 8, 2.6, 3], .042, cols, 17, new T.BoxGeometry(1.6, 1, .08)), A.vol(12, [0, 2.4, 2, 6, .9, 1], .034, cols, 16, new T.BoxGeometry(1.6, 1, .08)), A.vol(36, [0, .08, 1, 7, .02, 3], .042, cols, 18, new T.BoxGeometry(1.6, .1, 1)));
-  const fl = new T.PointLight(0xffffff, 8, 12, 1.5); fl.position.set(.3, 2.2, 5); haut.add(fl);
-  for (const [x, z, q] of [[-1.15, .3, .85], [-.05, .85, .5], [1.42, .1, .7], [.74, 1.25, .65]]) { const o = D.shadowBlob(x, z, q); o.position.y = .1; o.renderOrder = 2; haut.add(o); }
+  const fl = new T.PointLight(0xffffff, 4, 12, 1.5); fl.position.set(.3, 2.2, 5); haut.add(fl);
+  for (const [x, z, q] of [[-1, .3, .95], [-.2, .85, .5], [1.2, .1, .7], [.52, 1.15, .75], [-2.5, -.9, 1.3], [3.2, -1, 1.1]]) { const o = D.shadowBlob(x, z, q); o.position.y = .1; o.renderOrder = 2; haut.add(o); }
   out.push(A.calque("avant", .6, g => {
     const c = document.createElement("canvas"); c.width = 1920; c.height = 1080; const k = c.getContext("2d"), r = hasard(3); for (const [i, [x, y]] of [[150, 260], [420, 130], [1500, 120], [1790, 330], [240, 820], [980, 100]].entries()) { k.save(); k.translate(x, y); k.rotate(r() * 6); k.fillStyle = cols[i % 5]; k.fillRect(-22, -13, 44, 26); k.restore(); } g.filter = "blur(8px)"; g.drawImage(c, 0, 0); g.filter = "none";
     // reflet du papier glacé, puis le cadre blanc
-    const b = [96, 74, 1920 - 96, 886], d = g.createLinearGradient(b[0], b[1], b[0] + 1000, b[3]); d.addColorStop(0, "rgba(255,255,255,.3)"); d.addColorStop(.34, "rgba(255,255,255,.1)"); d.addColorStop(.345, "rgba(255,255,255,0)"); d.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = d; g.fillRect(0, 0, 1920, 1080);
+    const b = [170, 96, 1920 - 170, 872], d = g.createLinearGradient(b[0], b[1], b[0] + 1000, b[3]); d.addColorStop(0, "rgba(255,255,255,.3)"); d.addColorStop(.34, "rgba(255,255,255,.1)"); d.addColorStop(.345, "rgba(255,255,255,0)"); d.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = d; g.fillRect(0, 0, 1920, 1080);
     g.fillStyle = "#fdf8f2"; g.beginPath(); g.rect(0, 0, 1920, 1080); g.moveTo(b[0] + 14, b[1]); g.arcTo(b[0], b[1], b[0], b[3], 14); g.arcTo(b[0], b[3], b[2], b[3], 14); g.arcTo(b[2], b[3], b[2], b[1], 14); g.arcTo(b[2], b[1], b[0], b[1], 14); g.closePath(); g.fill("evenodd");
     g.strokeStyle = "rgba(120,70,100,.35)"; g.lineWidth = 3; g.strokeRect(b[0] + 1, b[1] + 1, b[2] - b[0] - 2, b[3] - b[1] - 2);
-    griffonnage(g, 930, 966); oiseau(g, 1600, 888, 1.3);
+    griffonnage(g, 1000, 946); oiseau(g, 1655, 876, 1.3);
   }));
   return out;
 }
@@ -357,8 +433,8 @@ function oiseau(g, x, y, k) {
 }
 /** Au feutre, dans la marge : cinq têtes, dans l'ordre de la photo, et un cœur. */
 function griffonnage(g, x, y) {
-  g.save(); g.lineCap = g.lineJoin = "round"; g.lineWidth = 5; g.strokeStyle = "#4a3a78"; const trait = L => { g.beginPath(); L.forEach(([a, b], i) => i ? g.lineTo(a, b) : g.moveTo(a, b)); g.stroke(); }, rond = (a, b, r, de = .2, a2 = 6.55) => { g.beginPath(); g.ellipse(a, b, r, r * .94, 0, de, a2); g.stroke(); };
-  const X = x, Y = y, h = hasard(8); for (let j = 0; j < 5; j++) { const i = [0, 2, 1, 4, 3][j], r = 27, a = 0; x = y = 0; g.save(); g.translate(X - 240 + j * 120, Y + (h() - .5) * 10); g.rotate((h() - .5) * .26); rond(a, y, r, .5, 6.9); g.fillStyle = "#4a3a78"; for (const s of [-1, 1]) { g.beginPath(); g.arc(a + s * 9, y - 4, 3.2, 0, 7); g.fill(); } rond(a, y + 4, 11, .3, 2.8);
+  g.save(); g.translate(x, y); g.scale(.86, .86); g.translate(-x, -y); g.lineCap = g.lineJoin = "round"; g.lineWidth = 5.6; g.strokeStyle = "#4a3a78"; const trait = L => { g.beginPath(); L.forEach(([a, b], i) => i ? g.lineTo(a, b) : g.moveTo(a, b)); g.stroke(); }, rond = (a, b, r, de = .2, a2 = 6.55) => { g.beginPath(); g.ellipse(a, b, r, r * .94, 0, de, a2); g.stroke(); };
+  const X = x, Y = y, h = hasard(8); for (let j = 0; j < 5; j++) { const i = [0, 2, 1, 4, 3][j], r = 27, a = 0; x = y = 0; g.save(); g.translate(X - 290 + j * 112, Y + (h() - .5) * 10); g.rotate((h() - .5) * .26); rond(a, y, r, .5, 6.9); g.fillStyle = "#4a3a78"; for (const s of [-1, 1]) { g.beginPath(); g.arc(a + s * 9, y - 4, 3.2, 0, 7); g.fill(); } rond(a, y + 4, 11, .3, 2.8);
     if (i === 0) { g.beginPath(); g.arc(a, y - 40, 15, Math.PI, 0); g.closePath(); g.stroke(); trait([[a, y - 40], [a, y - 27]]); }
     if (i === 1) { rond(a, y - 40, 9); trait([[a - 14, y - 26], [a + 4, y - 50]]); }
     if (i === 2) { rond(a, y - 34, 9); trait([[a - 6, y - 40], [a - 20, y - 56]]); trait([[a + 6, y - 40], [a + 20, y - 56]]); }
@@ -366,27 +442,27 @@ function griffonnage(g, x, y) {
     if (i === 4) for (const s of [-1, 1]) { g.beginPath(); g.ellipse(a + s * 32, y + 1, 9, 19, s * -.25, 0, 7); g.stroke(); }
     g.restore(); }
   x = X; y = Y;
-  g.strokeStyle = "#ff5f8f"; g.fillStyle = "#ff8fb0"; g.translate(x + 350, y + 2); g.rotate(.12); g.beginPath(); g.moveTo(0, 26); g.bezierCurveTo(-46, -8, -22, -36, 0, -12); g.bezierCurveTo(22, -36, 46, -8, 0, 26); g.fill(); g.stroke(); g.restore();
+  g.strokeStyle = "#ff5f8f"; g.fillStyle = "#ff8fb0"; g.translate(x + 268, y + 2); g.rotate(.12); g.beginPath(); g.moveTo(0, 26); g.bezierCurveTo(-46, -8, -22, -36, 0, -12); g.bezierCurveTo(22, -36, 46, -8, 0, 26); g.fill(); g.stroke(); g.restore();
 }
 
 /** D = { THREE, mesh, mat, glowM, gradientTex, glowSprite, shadowBlob, giant, clouds, balloon, biplane, lolly, sweets, cake, skyThrone, PINK, MINT, CREAM, GOLD, SKY }.
  *  Rend { s1_ecran_x: { sky, ground, fog, hemi, key, rim, soft: true, srgb: true, vig, props: () => […], chars: […], cam, fov, bloom } }.
  *  Garde la forme « deux espaces, s1_ecran_x: { ». Sans title ni sub (c'est le choix du plan) : la vignette se fait au banc (RECETTE.md, § 10). */
 export const ecrans = D => ({
-  s1_ecran_defile: { sky: [[0, "#f7b7c9"], [1, "#ffe0a8"]], ground: 0xffd9d0, fog: [0xffdcc4, 13, 46], hemi: [0xffeef4, 0xf0a0a8, 1.15], key: [0xffeccc, 2.5, [-3.5, 5, 10]], rim: [0xff9cc0, 3, [4, 5, -8]], soft: true, srgb: true, vig: .06,
+  s1_ecran_defile: { sky: [[0, "#f7b7c9"], [1, "#ffe0a8"]], ground: 0xffd9d0, fog: [0xffdcc4, 20, 60], hemi: [0xffeef4, 0xf0a0a8, 1.15], key: [0xffeccc, 2.5, [-3.5, 5, 10]], rim: [0xff9cc0, 3, [4, 5, -8]], soft: true, srgb: true, vig: .06,
     props: () => defile(D),
-    chars: [{ skin: "s1_ombelle", idle: "none", x: -.95, z: 2.1, ry: .22 }, { skin: "s1_cachet", idle: "none", x: .9, z: .7, ry: -.15 }, { skin: "s1_gaspard", walk: true, x: -.02, z: -1.9, ry: .22 }, { skin: "s1_mistral", idle: "none", x: 2.05, z: -1.3, ry: -.15 }],
+    chars: [{ skin: "s1_ombelle", walk: true, x: -.95, z: 2.35, ry: -.02 }, { skin: "s1_cachet", walk: true, x: .92, z: .7, ry: -.3 }, { skin: "s1_gaspard", walk: true, x: -.02, z: -1.9, ry: .22 }, { skin: "s1_mistral", idle: "none", x: 2.05, z: -1.3, ry: -.15 }],
     ...DEFILE },
-  s1_ecran_orchestre: { sky: [[0, "#1b1440"], [.5, "#8a3f9c"], [1, "#ffb48a"]], ground: 0x9a4f94, fog: [0xb8609c, 12, 40], hemi: [0xd8c0ff, 0xb0587a, .95], key: [0xffdcb4, 1.55, [2.5, 5, 9]], rim: [0x5ae6e0, 3.2, [-4, 5, -7]], soft: true, srgb: true, vig: .06,
+  s1_ecran_orchestre: { sky: [[0, "#1b1440"], [.5, "#8a3f9c"], [1, "#ffb48a"]], ground: 0x9a4f94, fog: [0xb8609c, 12, 40], hemi: [0xd8c0ff, 0xb0587a, .95], key: [0xffdcb4, 1.55, [2.5, 5, 9]], rim: [0x5ae6e0, 2.9, [-4, 1.3, -8]], soft: true, srgb: true, vig: .06,
     props: () => orchestre(D),
     chars: [{ skin: "s1_violoncelle", idle: "s1_mesures", x: -.6, y: 3, z: 1.2, ry: .06 }, { skin: "s1_musette", emote: "dance", at: 1.2, x: -2.3, y: 3, z: .5, ry: .5 }, { skin: "s1_potard", emote: "s1_pads", at: 5, x: 1.6, y: 3, z: 1.1, ry: -.3 }, { skin: "s1_helicon", emote: "victory", at: 1, x: .3, y: 3.8, z: -2.2, ry: -.08 }],
     ...ORCHESTRE },
   s1_ecran_releve: { sky: [[0, "#141a44"], [.6, "#ff9fb8"], [1, "#ffd98a"]], ground: 0x4a3c88, fog: [0x7a5cb0, 12, 46], hemi: [0xb8b4ff, 0x9a5a9c, 1.05], key: [0xffe0b0, 1.5, [-3, 5, 9]], rim: [0xff9448, 3.6, [7, 3.5, -6]], soft: true, srgb: true, vig: .06,
     props: () => releve(D),
-    chars: [{ skin: "s1_lumignon", emote: "s1_allumage", at: 2.9, x: -1.45, y: 3, z: .8, ry: .1 }, { skin: "s1_barberose", emote: "s1_filsucre", at: 4, x: -3.05, y: 3, z: 1.15, ry: .42 }, { skin: "s1_tess", idle: "none", x: .5, y: 3, z: .7, ry: -.12 }, { skin: "s1_vermillon", idle: "s1_decroche", x: 2.45, y: 3.53, z: .25, ry: 2.75 }],
+    chars: [{ skin: "s1_lumignon", emote: "s1_allumage", at: 3.3, x: -1.2, y: 3, z: .8, ry: .1 }, { skin: "s1_barberose", emote: "s1_filsucre", at: 4, x: -2.75, y: 3, z: 1.15, ry: .42 }, { skin: "s1_tess", idle: "none", x: .2, y: 3, z: .7, ry: -.12 }, { skin: "s1_vermillon", emote: "victory", at: 1, x: 2.45, y: 3.53, z: .25, ry: 2.75 }],
     ...RELEVE },
   s1_ecran_bande: { sky: [[0, "#3fb8c8"], [1, "#ffd9e4"]], ground: 0xffe3ea, fog: [0xffe3ea, 11, 34], hemi: [0xf6fcff, 0xffb4c8, 1.35], key: [0xfff4e2, 1.9, [1.5, 5, 9]], rim: [0xffffff, 1.6, [-5, 5, -6]], soft: true, srgb: true, vig: 0,
     props: () => bande(D),
-    chars: [{ skin: "s1_pelote", idle: "none", x: -.05, y: 3, z: .85, ry: -.35 }, { skin: "s1_ombelle", idle: "none", x: -1.08, y: 3, z: .3, ry: .3 }, { skin: "s1_violoncelle", idle: "s1_peace", x: .36, y: 3.5, z: -.5, ry: 0 }, { skin: "s1_lumignon", emote: "victory", at: 1, x: 1.42, y: 3, z: .1, ry: -.2 }, { skin: "s1_toutou", emote: "sit", at: 1.5, x: .74, y: 3.06, z: 1.25, ry: -.1 }],
+    chars: [{ skin: "s1_pelote", idle: "none", x: -.2, y: 3, z: .85, ry: -.3 }, { skin: "s1_ombelle", idle: "none", x: -1, y: 3, z: .3, ry: .1 }, { skin: "s1_violoncelle", idle: "s1_peace", x: .17, y: 3.5, z: -.36, ry: 0 }, { skin: "s1_lumignon", emote: "salute", at: .9, x: 1.2, y: 3, z: .1, ry: -.2 }, { skin: "s1_toutou", idle: "s1_trone", x: .52, y: 3.04, z: 1.15, ry: -.05 }],
     ...BANDE },
 });
