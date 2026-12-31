@@ -148,7 +148,7 @@ FAN_GESTES.push((t, m) => ({ R: { at: "chest", p: [-.15, -.02, .245], f: [.8, .3
 /** Tenues dont la grande coiffe fait partie du modèle : elles la gardent. À la place du shako, une cocarde à plumet s'y accroche (place et angles dans le
  *  repère de la tête, taille). Major Hélicon, déjà tambour-major, ne porte rien de plus que son képi. */
 const COIFFES_A_SOI = { s1_helicon: null, s1_lumignon: [-.05, .3, .118, -.05, .1, 1], s1_carton: [.075, .335, .16, -.02, -.12, 1.05], s1_altesse: [0, .302, .132, 0, 0, .85], s1_ombelle: [-.082, .24, .078, -.55, .35, .95],
-    s1_violoncelle: [-.088, .248, .062, -.65, .4, .9], s1_barberose: [-.055, .307, .115, -.05, .12, .9], s1_languette: [-.055, .307, .118, -.05, .12, .9], s1_musette: [.055, .322, .158, -.3, -.2, .95] };
+    s1_violoncelle: [-.088, .248, .062, -.65, .4, .9], s1_barberose: [-.055, .307, .115, -.05, .12, .9], s1_languette: [-.055, .307, .118, -.05, .12, .9], s1_musette: [.055, .322, .158, -.3, -.2, .95], s1_ninon: [-.084, .266, .098, -.52, .34, .9] };
 
 function fanTambour(k) {
   const L = 10; k.at(0, 0, 0, 0, 0, PI / 2, 1, k => {

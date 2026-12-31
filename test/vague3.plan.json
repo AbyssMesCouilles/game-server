@@ -47,7 +47,7 @@
   "emotes-c": {"fichier": "public/js/vague3/emotesC.js", "objets": [
    {"type":"emote","id":"s1_atterrissage","name":"Atterrissage couture","rar":"epic","shop":true,"price":750,"desc":"Tout le monde peut tomber. Peu savent arriver.","collection":"Haute Altitude","icon":"🪂","dur":8.5},
    {"type":"emote","id":"s1_aupied","name":"Au pied, l’orage !","rar":"hard","quest":"q_s1_em_aupied","desc":"Assis. Assis ! Bon. Pas assis.","collection":"Les Petits Métiers du ciel","icon":"🌩️","dur":9},
-   {"type":"emote","id":"s1_allumage","name":"Allumage des étoiles","rar":"epic","shop":true,"price":800,"desc":"Plus que quatre milliards.","collection":"Les Petits Métiers du ciel","icon":"🌟","dur":9},
+   {"type":"emote","id":"s1_allumage","name":"Allumage des étoiles","rar":"epic","shop":true,"price":800,"desc":"Plus que quatre milliards.","collection":"Les Petits Métiers du ciel","icon":"🕯️","dur":9},
    {"type":"emote","id":"s1_sculpteur","name":"Sculpteur de ballons","rar":"hard","shop":true,"price":550,"desc":"Un chien. Enfin, presque un chien.","collection":"Fête surprise","icon":"🐩","dur":9}
   ]},
   "sacs-a": {"fichier": "public/js/vague3/sacsA.js", "objets": [
