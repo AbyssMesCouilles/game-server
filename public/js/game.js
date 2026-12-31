@@ -108,7 +108,8 @@ export class PlaygroundGame {
     this.viewWidth = innerWidth; this.viewHeight = innerHeight;
     const world = getWorld(renderer); performance.mark("g:world");
     this.world = world; this.scene = world.scene; this.gravK = room.state.mutator === 'moon' ? 0.42 : room.state.mutator === 'heavy' ? 1.65 : world.map?.theme?.gravity ?? 1; // faible gravité (Lune)
-    this.scene.userData.sol ||= releveSol(world.map); // surfaces peintes au-dessus du vrai sol : les objets d'emote s'y posent
+    // surfaces peintes au-dessus du vrai sol : les objets d'emote s'y posent. Ce n'est que de l'image : une carte mal formée ne doit pas empêcher la partie de s'ouvrir
+    try { this.scene.userData.sol ||= releveSol(world.map); } catch (e) { console.warn("sol visible non relevé :", e); }
     for (const id of world.props.keys()) world.setProp(id, true);
     this.fx = new Effects(this.scene, world.flashLight);
     this.detail=new CombatDetail(this); this.furniture=installFixtures(this);
