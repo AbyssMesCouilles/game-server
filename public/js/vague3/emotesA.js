@@ -347,9 +347,9 @@ export const POSES = {
   },
   s1_tapisrose(t, V, w, bass, hit, c) {
     const m = c ? mesure(c) : REPOS, f = face(V, w), rang = c?.overlay?.rang || 0;
-    if (rang) { // photographe : un genou à terre, l'œil dans le viseur, puis deux doigts levés
+    if (rang) { // photographe : un genou à terre, l'œil dans le viseur, puis le pouce levé
       const a = c.overlay.cible || 0, bas = hump(t, .1, .55, 6.5, 6.95), clic = declic(t), vis = hump(t, .2, .6, 6.2, 6.5), bravo = hump(t, 6.35, 6.65, 7.3, 7.7), H = s => ({ at: "head", p: [s * .088, .05, m.bouche + .075], f: [-s * .25, .72, .62], n: [-s, -.05, .1], k: w * vis, curl: "hold" });
-      const pr = s => rot([s * (.13 + .04 * bas), .125 + (s < 0 ? .055 * bas : 0), s < 0 ? -.3 * bas : .2 * bas], a), h = { R: H(-1), L: H(1) }; if (bravo > .001) h.R = { at: "chest", p: [-.3, .1, .28], f: [.05, 1, .1], n: [.15, 0, 1], k: w * bravo, curl: "vee" };
+      const pr = s => rot([s * (.13 + .04 * bas), .125 + (s < 0 ? .055 * bas : 0), s < 0 ? -.3 * bas : .2 * bas], a), h = { R: H(-1), L: H(1) }; if (bravo > .001) h.R = { at: "chest", p: [-.3, .1, .28], f: [.5, .12, .85], n: [.85, 0, -.35], k: w * bravo, curl: "thumb" };
       return droit({ arms: COUDES(f), hands: h, feet: { R: pr(-1), L: pr(1) }, feetW: w, flat: .2, toe: { R: .9 * bas, L: 0 }, yaw: a, spin: a, bob: .02 * w, drop: (.4 * bas + .012 * clic) * w, spine: [(.12 * bas - .02 * clic) * w, .1 * bas * w], head: [(.05 * bas - .03 * clic + .05 * bravo) * w, (.09 * bas + .08 * sin(t * 6) * bravo) * w] }, w);
     }
     const d = chemin(t), mar = seg(t, .6, .82) * (1 - seg(t, 3.95, 4.12)), ph = d / (VT * .8) * TAU, a = tourne(t), hop = .13 * saut(t, .34, .6) + .13 * saut(t, 7.4, 7.66), A1 = hump(t, 4, 4.17, 4.48, 4.68), A2 = hump(t, 4.48, 4.7, 5.12, 5.42), dos = hump(t, 5.18, 5.56, 6.2, 6.5), baiser = hump(t, 6.5, 6.78, 6.92, 7.02), souffle = hump(t, 6.9, 7.06, 7.24, 7.42), pose = max(A1, A2, dos), G = piedDefile(d, 1), D0 = piedDefile(d, -1);
