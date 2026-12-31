@@ -28,13 +28,14 @@ export const MOTIFS = {
     }
   },
   s1_lutherie(g, R) { // table de violon : érable ondé en livre ouvert, filets, ouïes, cordes et chevalet
-    const G = grain(R, 4096), A = ["#8e3f12", "#c87022", "#f0a23c", "#ffd886"].map(rgb), acajou = rgb("#8a3a1c"), brun = rgb("#3a1710"), noir = rgb("#1a0b0a"), ivoire = rgb("#f6e6c4");
+    const G = grain(R, 4096), A = ["#742d0b", "#ab5514", "#df8a26", "#fcc868"].map(rgb), acajou = rgb("#8a3a1c"), brun = rgb("#3a1710"), noir = rgb("#1a0b0a"), ivoire = rgb("#f6e6c4"), bois = Array.from({ length: 256 }, (_, i) => ramp(A, i / 255));
+    // le vernis ne dépend que de la distance au bord : une couleur et une épaisseur par ligne, calculées une fois
+    const bord = Array.from({ length: 65 }, (_, e) => e <= 6 ? mix(brun, acajou, e / 9) : e < 9 || e > 11 && e < 14 ? noir : e < 12 ? ivoire : mix(brun, acajou, step(10, 26, e))), voile = Array.from({ length: 65 }, (_, e) => e < 14 ? 0 : 1 - 0.88 * (1 - step(7, 50, e)));
     field(g, (x, y) => {
-      const Y = (y + 6) % 128, e = min(Y, 128 - Y), u = x / S * TAU, v = y / S * TAU, q = abs(Y - 64), b = y + 6 < 128 || y > 249 ? 0 : 1.7;
+      const Y = (y + 6) % 128, e = min(Y, 128 - Y); if (!voile[e]) return bord[e]; const u = x / S * TAU, v = y / S * TAU, q = abs(Y - 64), b = y + 6 < 128 || y > 249 ? 0 : 1.7;
       const o = 0.5 + 0.5 * sin(u * 17 + q * 0.07 + 1.3 * sin(u * 2 + v + b) + 0.7 * sin(u * 5 - v * 2)), a = 0.62 + 0.38 * sin(u * 3 + v * 2 + b);
-      const fil = G[(y * 53) & 4095] * 0.13 + G[((y * 64) + (x >> 3)) & 4095] * 0.1, c = ramp(A, 0.12 + 0.74 * o * o * a + fil), k = step(7, 50, e);
-      if (e > 6.5 && e < 13.5) return e < 8.5 || e >= 11.5 ? noir : ivoire;
-      return e <= 6.5 ? mix(brun, acajou, e / 9) : mix(mix(mix(brun, acajou, step(10, 26, e)), c, 0.12), c, k);
+      const fil = G[(y * 53) & 4095] * 0.13 + G[((y * 64) + (x >> 3)) & 4095] * 0.1;
+      return mix(bord[e], bois[clamp((0.12 + 0.74 * o * o * a + fil) * 255, 0, 255) | 0], voile[e]);
     });
     const ouie = (m, q) => {
       q.scale(m, 1); for (const [d, c] of [[1.1, "rgba(255,226,160,.75)"], [0, "#170a0a"]]) {
@@ -71,7 +72,7 @@ export const MOTIFS = {
     }
   },
   s1_chapiteau(g, R) { // toile de cirque : rayures, lambrequin festonné, guirlande dont la lumière court. Tout, sauf les ampoules, se répète tous les 64 points : l'image saute d'autant et seule la lumière bouge
-    for (let i = 0; i < 8; i++) { const q = g.createLinearGradient(i * 32, 0, i * 32 + 32, 0), [a, b, c] = i & 1 ? ["#fff4e2", "#fbe6cb", "#d6ae9a"] : ["#ff5a90", "#f23c7a", "#b01f58"]; q.addColorStop(0, c); q.addColorStop(0.3, a); q.addColorStop(0.65, b); q.addColorStop(1, c); g.fillStyle = q; g.fillRect(i * 32, 0, 32, S); }
+    for (let i = 0; i < 8; i++) { const q = g.createLinearGradient(i * 32, 0, i * 32 + 32, 0), [a, b, c] = i & 1 ? ["#fff0d8", "#f6dcb8", "#c79a80"] : ["#f83674", "#de1f60", "#931043"]; q.addColorStop(0, c); q.addColorStop(0.3, a); q.addColorStop(0.65, b); q.addColorStop(1, c); g.fillStyle = q; g.fillRect(i * 32, 0, 32, S); }
     const F = [1, 0.45, 0, 0];
     for (const y of [-8, 120, 248]) {
       const feston = (d, r) => { g.beginPath(); g.moveTo(-2, y + 14); for (let i = 0; i < 8; i++) { g.lineTo(i * 32 + 16 - r, y + 20 + d); g.arc(i * 32 + 16, y + 21 + d, r, PI, 0, true); } g.lineTo(S + 2, y + 14); g.closePath(); };
@@ -83,7 +84,7 @@ export const MOTIFS = {
     }
   },
   s1_baudruche(g, R) { // ballons à sculpter : des boudins de latex pincés bout à bout, serrés en biais, quelques nœuds
-    const C = [["#ff4a94", "#b3125e"], ["#14c4b4", "#04685f"], ["#ffc414", "#c26e04"], ["#8c68f2", "#472a9e"]].map(c => c.map(rgb)), fond = rgb("#2c1238"), D = [0, 0.38, 0.8, 0.22];
+    const C = [["#f2247c", "#8a0a48"], ["#06a89a", "#02504b"], ["#fbab00", "#a85400"], ["#7446e4", "#351b86"]].map(c => c.map(rgb)), fond = rgb("#2c1238"), D = [0, 0.38, 0.8, 0.22];
     field(g, (x, y) => {
       const a = (8 * x + 4 * y) / S, i = floor(a), u = (a - i) * 2 - 1, b = (2 * x - 4 * y) / S + D[i & 3], w = (b - floor(b)) * 2 - 1, W = abs(w), r = W < 0.45 ? 1 : 0.2 + 0.8 * sqrt(max(0, 1 - ((W - 0.45) / 0.53) ** 2)), t = u / r, T = abs(t);
       if (T > 1) return fond; const [c, o] = C[i & 3], h = sqrt(1 - t * t), pli = W > 0.72 ? (W - 0.72) * 2.2 * (0.5 + 0.5 * sin(t * 11)) : 0;
@@ -95,7 +96,8 @@ export const MOTIFS = {
   },
   s1_cartonplein(g, R) { // colis : kraft cannelé, ruban adhésif en croix, pictogrammes à l'encre, une cible déjà touchée
     const G = grain(R, 4096), kraft = rgb("#b98548"), clair = rgb("#cc9c5e"), creux = rgb("#8c5e32"), encre = "#2a1c16", rouge = "#d81f35";
-    field(g, (x, y) => { const k = 0.5 + 0.5 * sin(y / S * TAU * 42), n = G[(y * 64 + (x >> 2)) & 4095], c = mix(mix(kraft, clair, swirl(x, y, 1, 1)), creux, 0.55 * k * k * k); return n > 0.992 ? [150, 108, 64] : n < 0.006 ? [226, 192, 140] : c.map(v => v * (0.93 + n * 0.12)); });
+    const cannelure = Array.from({ length: S }, (_, y) => 0.55 * (0.5 + 0.5 * sin(y / S * TAU * 42)) ** 3), sombre = [150, 108, 64], pale = [226, 192, 140];
+    field(g, (x, y) => { const n = G[(y * 64 + (x >> 2)) & 4095]; if (n > 0.992) return sombre; if (n < 0.006) return pale; const c = mix(mix(kraft, clair, swirl(x, y, 1, 1)), creux, cannelure[y]), k = 0.93 + n * 0.12; c[0] *= k; c[1] *= k; c[2] *= k; return c; });
     const ambre = [[0, "#4e2a0e"], [0.07, "#7c4a1c"], [0.93, "#86521f"], [1, "#5a3212"]], scotch = (x, y, w, h) => {
       const l = w > h, q = l ? chute(g, y, y + h, ambre) : g.createLinearGradient(x, 0, x + w, 0); if (!l) ambre.forEach(([t, c]) => q.addColorStop(t, c));
       g.fillStyle = "rgba(60,32,12,.4)"; g.fillRect(x + (l ? 0 : 2.5), y + (l ? 2.5 : 0), w, h); g.fillStyle = q; g.fillRect(x, y, w, h);
@@ -118,8 +120,8 @@ export const MOTIFS = {
 export const VIVANTS = {
   s1_seizepas: { scroll: [-0.5, 0], pixel: 8, beat: [PI * 4, 0.2, 0.42] },
   s1_couchant: { scroll: [0, 0.02], beat: [0.8, 0.1, 0.22] },
-  s1_chapiteau: { scroll: [-0.75, 0], pixel: 4, beat: [PI * 1.5, 0.12, 0.36] },
-  s1_baudruche: { beat: [1.1, 0.08, 0.26] },
+  s1_chapiteau: { scroll: [-0.75, 0], pixel: 4, beat: [PI * 1.5, 0.1, 0.3] },
+  s1_baudruche: { beat: [1.1, 0.05, 0.2] },
 };
 
 /** Matières : s1_x: ["atelier", ["#ffffff"], rugosité, métal] ou ["atelier", ["#ffffff"], rugosité, métal, "#ffffff", lueur]. Garde la forme « s1_x: ["atelier" ». */
@@ -127,7 +129,7 @@ export const MATIERES = {
   s1_seizepas: ["atelier", ["#ffffff"], 0.55, 0.05, "#ffffff", 0.3],
   s1_lutherie: ["atelier", ["#ffffff"], 0.14, 0.1],
   s1_couchant: ["atelier", ["#ffffff"], 0.45, 0.02, "#ffffff", 0.16],
-  s1_chapiteau: ["atelier", ["#ffffff"], 0.7, 0, "#ffd98a", 0.3],
-  s1_baudruche: ["atelier", ["#ffffff"], 0.12, 0.05, "#ffffff", 0.17],
+  s1_chapiteau: ["atelier", ["#ffffff"], 0.7, 0, "#ffd98a", 0.2],
+  s1_baudruche: ["atelier", ["#ffffff"], 0.12, 0.05, "#ffffff", 0.13],
   s1_cartonplein: ["atelier", ["#ffffff"], 0.95, 0],
 };
