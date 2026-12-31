@@ -3,17 +3,10 @@
 // Les objets sculptés sont fabriqués une fois puis partagés (sugarAtelier.js) ; tout le reste est rendu à la fin de l'emote.
 import * as THREE from "three";
 import { ease, seg, hump, lerp, fract, pop, seed, mix3, std, inst, put, card, palm, burst, together } from "../sugarAtelierEmotes.js";
-import { bump, rot, span, done, tint, partner, SWEET } from "../sugarSpectacle.js";
-import { model, plate, starShape, roundRect, lathe, tube, limb, sheet, sculpt, ball, cyl, ring, rbox, fade } from "../sugarAtelier.js";
+import { bump, rot, done } from "../sugarSpectacle.js";
+import { ajouteEffets } from "../sugarAtelierEffets.js";
+import { model, plate, starShape, lathe, tube, limb, sheet, sculpt, ball, cyl, ring, rbox, fade } from "../sugarAtelier.js";
 const { sin, cos, PI, min, max, abs, floor, exp, sqrt, hypot } = Math, TAU = PI * 2;
-
-// ===== GABARIT
-const provisoire = {
-  pose: (t, V, w) => { const k = Math.sin(t * 6) * w; return { arms: { R: [V(-.22 - .4 * w, -.95 + 1.2 * w, .15), V(-.05 + .3 * k, -.85 + 1.8 * w, .5 - .25 * w)], L: [V(.22 + .4 * w, -.95 + 1.2 * w, .15), V(.05 + .3 * k, -.85 + 1.8 * w, .5 - .25 * w)] }, head: [.06 * w, .12 * k], sway: .05 * k }; },
-  decor: () => ({ update() {}, dispose() {} }),
-  musique: K => { for (let i = 0; i < 16; i++) K.kick(i * .4, 1); },
-};
-// ===== fin du gabarit
 
 /** Liste : { id: "s1_x", label: "Nom", icon: "🎂", dur: 8, music: true, shop: true } (shop: true = vendue ; sinon gagnée par quête).
  *  Lignes posées par le socle : identifiant, nom et vente sont DÉFINITIFS. */
@@ -36,6 +29,7 @@ const COUDES = f => ({ R: [f(-.6, -.75, .25), f(-.05, .1, .95)], L: [f(.6, -.75,
 /** Rend tout, sauf les formes et les matières partagées de l'atelier. */
 const rend = g => { g.removeFromParent(); g.traverse(m => { if (m.isInstancedMesh) m.dispose(); if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose(); if (m.material && !m.material.userData.shared) m.material.dispose(); }); };
 const objet = (g, nom, fait, ao = .4) => { const m = model("ea_" + nom, fait, ao); g.add(m); return m; };
+const add2 = (g, geo, mat) => { const m = new THREE.Mesh(geo, mat); g.add(m); return m; };
 /** Le même objet sculpté, répété n fois en un seul dessin. */
 const lot = (g, nom, fait, n, ao = .4) => { const o = model("ea_" + nom, fait, ao).children[0], m = inst(g, o.geometry, o.material, n); m.castShadow = true; return m; };
 /** Pose l'instance i en p, son axe vertical tourné vers d. */
@@ -68,10 +62,14 @@ function rejoint(c, id, portee, fin, periode) {
   for (const o of together) if (o.id === id && o.c.root.parent && o.c.root.parent === c.root.parent && o.c.root.position.distanceTo(c.root.position) < portee) { pris |= 1 << o.rang; me.chef ||= o; }
   while (pris >> me.rang & 1) me.rang++; const T = me.chef?.c.overlay?.t; if (c.overlay) { if (T !== undefined) c.overlay.t = T < fin ? T : T % periode; me.ne = c.overlay.t; c.overlay.rang = me.rang; } together.add(me); return me;
 }
+/** Une emote où les amis tiennent un second rôle : s'il est trop tard pour aider le premier, on prend soi-même la vedette. */
+const seconde = (c, id, portee, fin) => { const me = rejoint(c, id, portee, fin, 99); if (me.chef && !(me.chef.c.overlay?.t < fin)) { me.rang = 0; me.chef = null; me.ne = 0; if (c.overlay) { c.overlay.t = 0; c.overlay.rang = 0; } } if (me.chef && me.chef.rang) me.chef = [...together].find(o => o.id === id && !o.rang && o.c.root.parent === c.root.parent) || null; return me; };
 /** Point donné près de la tête, dans le repère du personnage : la main peut y aller et en revenir sans à-coup. */
 const presTete = (c, x, y, z) => { const b = c?.bones?.Head; if (!b || !b.matrixWorld) return [x, 1.5 + y, .05 + z]; const k = 1 / (N.setFromMatrixScale(b.matrixWorld).x || 1); c.root.worldToLocal(N.set(x * k, y * k, z * k).applyMatrix4(b.matrixWorld)); return [N.x, N.y, N.z]; };
 /** Hauteur de la cheville quand le pied se dresse sur la pointe d'un angle a. */
 const pointe = a => max(.125, .021 + .198 * sin(.553 + max(0, a)));
+/** Pied posé avec l'angle a pendant que le corps continue de tourner (angle b) : il pivote sur sa pointe, sans glisser. */
+const pivot = (x, z, a, b) => { const p = rot([x, 0, z + .168], a), q = rot([0, 0, .168], b); return [p[0] - q[0], 0, p[2] - q[2]]; };
 /** Baguette ou doigt : 0 au contact, 1 au plus haut. L : instants des frappes, dans l'ordre. */
 const elan = (t, L, haut = .6, tombe = .16) => {
   let i = 0; while (i < L.length && L[i] <= t) i++; const a = L[i - 1], b = L[i], gap = i && i < L.length ? b - a : 9, h = min(1, gap / haut);
@@ -88,7 +86,7 @@ const FAN_R = [0, 2, 4, 6, 8, 10].map(temps), FAN_L = [1, 3, 5, 7, 9, 11].map(te
 for (let i = 0; i < 9; i++) (i % 2 ? FAN_L : FAN_R).push(FAN_FIN + i * .12); FAN_R.push(...FAN_SECS); FAN_L.push(...FAN_SECS);
 const FAN_CYM = [1, 3, 5, 7, 9, 11, 12].map(temps).concat(FAN_SECS), FAN_GLOCK = Array.from({ length: 24 }, (_, i) => temps(i / 2)).concat(Array.from({ length: 12 }, (_, i) => FAN_FIN + i * .09), FAN_SECS), LAMES = 8;
 /** Lame touchée par la i-ième note du glockenspiel : la main droite tient le bas du clavier, la gauche le haut. */
-const lame = i => i >= 24 && i < 36 ? (i - 24) % LAMES : i >= 36 ? (i - 36 ? 7 : 3) : [0, 4, 2, 5, 1, 6, 3, 7, 2, 5, 0, 4][i % 12];
+const lame = i => i >= 36 ? (i > 36 ? 7 : 3) : i >= 24 ? (i - 24) % LAMES : [0, 4, 2, 5, 1, 6, 3, 7, 2, 5, 0, 4][i % 12];
 /** Le pas : hauteur et angle de chaque pied, et angle du corps. Quatre quarts de tour, un par pas : chaque pied se repose déjà tourné. */
 const fanPas = (t, haut) => {
   const q = (t - FT) / FB, n = floor(q), u = q - n, j = n + 1, on = j >= 1 && j <= 12 ? 1 : 0, h = on * hump(u, .06, .46, .6, .99), pair = j % 2 ? "L" : "R", r = { q, u, on, R: [0, 0], L: [0, 0], corps: 0 };
@@ -225,6 +223,44 @@ function utRose(k) { // tige vers le bas, la main la tient à l'origine
 }
 function utPetale(k) { k.add(sheet((u, v) => { const w = sin(PI * min(1, v * .9 + .08)) ** .7 * .5; return [(u - .5) * 2 * w, .22 * (4 * (u - .5) ** 2 + v * v), v - .5]; }, 6, 6, .02), { c: "#f0436f", r: .7 }); }
 
+// ============================== 4. Tapis rose ==============================
+const VT = .9, Z0 = -1.25, Z1 = 1.45, T_DEB = .72, T_ARR = 3.92, FLASHS = [[4.2, -1.05, 1.45, .85], [4.62, 1.1, 1.2, .95], [5.5, -1.15, 1.15, -.5], [5.8, 1, 1.6, -.75], [6.08, -.7, 1.75, -1]];
+/** Chemin parcouru sur le tapis : le tapis et les pieds lisent la même valeur, rien ne glisse. */
+const chemin = t => { const r = .16, u = t - T_DEB, f = t - T_ARR; if (u <= 0) return 0; if (u < r) return VT * u * u / (2 * r); if (f <= 0) return VT * (u - r / 2); const g = min(f, r); return VT * (T_ARR - T_DEB - r / 2 + g - g * g / (2 * r)); };
+/** Un pied de défilé. d : chemin parcouru, s : côté. Attaque du talon, appui qui recule avec le tapis, poussée de la pointe, retour en contournant l'autre jambe. */
+const piedDefile = (d, s) => {
+  const u = fract(d / (VT * .8) + (s > 0 ? .5 : 0)), pose = u < .6, k = (u - .6) / .4, a = pose ? .62 * seg(u, .36, .6) - .2 * (1 - seg(u, 0, .09)) : lerp(.62, -.2, seg(k, .15, .95)), h = pose ? 0 : .06 * sin(k * PI), z = pose ? .205 - VT * .8 * u : lerp(.205 - VT * .48, .205, ease(k));
+  const q = max(0, a); return { a, p: [s * .012 + s * .075 * (pose ? 0 : sin(k * PI)), (a > 0 ? pointe(a) : .126) + h, z + .168 - .198 * cos(.553 + q) + .02] };
+};
+/** Tour complet en deux temps : de trois quarts dos à 5,55 s, de face à 6,75 s. */
+const DOS = .91 * PI, tourne = t => DOS * seg(t, 5, 5.55) + (TAU - DOS) * seg(t, 6.2, 6.72);
+/** Les deux petits sauts quand le rouleau passe sous les pieds. */
+const saut = (t, a, b) => { const u = (t - a) / (b - a); return u > 0 && u < 1 ? 4 * u * (1 - u) : 0; };
+const T_ROULE = 7.22, roule = t => Z0 + .12 + (Z1 - Z0 - .12) * (seg(t, .06, .74) - seg(t, T_ROULE, 7.86));
+
+ajouteEffets({ dessins: { ea_flash(g) { const r = g.createRadialGradient(0, 0, 2, 0, 0, 40); r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(.35, "rgba(255,246,252,.75)"); r.addColorStop(1, "rgba(255,220,238,0)"); g.fillStyle = r; g.beginPath(); g.arc(0, 0, 40, 0, TAU); g.fill(); g.fillStyle = "#fff"; for (const [L, l, a] of [[62, 7, 0], [40, 4.5, PI / 4]]) { g.save(); g.rotate(a); for (let i = 0; i < 4; i++) { g.rotate(PI / 2); g.beginPath(); g.moveTo(0, -L); g.quadraticCurveTo(l * .5, -l, l, 0); g.lineTo(-l, 0); g.quadraticCurveTo(-l * .5, -l, 0, -L); g.fill(); } g.restore(); } } } });
+/** Motif du tapis, un carré de 86 cm : velours rose, étoiles ton sur ton, liseré d'or rayé qui donne la vitesse. */
+function tapisTexture() {
+  const n = 256, cv = document.createElement("canvas"); cv.width = cv.height = n; const x = cv.getContext("2d"); x.fillStyle = "#ff6fa6"; x.fillRect(0, 0, n, n); x.fillStyle = "#ff93bd";
+  const etoile = (cx, cy, r) => { x.beginPath(); for (let i = 0; i < 10; i++) { const a = i * PI / 5 - PI / 2, q = i % 2 ? r * .48 : r; x.lineTo(cx + cos(a) * q, cy + sin(a) * q); } x.fill(); }; for (const [a, b, r] of [[90, 64, 17], [166, 64, 17], [128, 128, 23], [90, 192, 17], [166, 192, 17], [128, 0, 23], [128, 256, 23]]) etoile(a, b, r);
+  for (const s of [0, 1]) { const e = s ? n - 34 : 0; x.fillStyle = "#ffcb57"; x.fillRect(e, 0, 34, n); x.fillStyle = "#e08f1f"; for (let y = -64; y < n; y += 64) { x.beginPath(); if (s) { x.moveTo(e, y + 34); x.lineTo(e + 34, y); x.lineTo(e + 34, y + 32); x.lineTo(e, y + 66); } else { x.moveTo(0, y); x.lineTo(34, y + 34); x.lineTo(34, y + 66); x.lineTo(0, y + 32); } x.fill(); } x.fillStyle = "#c98a1e"; x.fillRect(s ? e - 3 : 34, 0, 3, n); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+function defRouleau(k) { // rayon 1, axe en travers du tapis : la spirale se voit aux deux bouts
+  k.at(0, 0, 0, 0, 0, PI / 2, 1, k => { k.add(cyl(1, 1, .63, 40, true), { c: "#ff6fa6", r: .9 }); for (const s of [-1, 1]) k.add(cyl(1, 1, .115, 40, true), { c: "#ffcb57", r: .75 }, 0, s * .3725, 0);
+    for (const s of [-1, 1]) { k.add(new THREE.CircleGeometry(1, 40).rotateX(-s * PI / 2), { c: "#ffb3cf", r: .9 }, 0, s * .43, 0); const P = []; for (let i = 0; i <= 60; i++) { const a = i / 60 * TAU * 2.6, r = .2 + .72 * i / 60; P.push([cos(a) * r, s * .43, sin(a) * r]); } k.add(tube(P, .045, { seg: 90, rad: 6 }), { c: "#e8447f", r: .8 }); k.add(ball(.16, 14, 10), OR, 0, s * .43, 0, 0, 0, 0, [1, .12, 1]); } });
+}
+function defPoteau(k) {
+  k.add(lathe([[0, 0], [.108, 0], [.112, .008], [.106, .018], [.07, .03], [.03, .042], [.016, .06], [.0145, .3], [.0145, .74], [.022, .752], [.03, .775], [.022, .8], [.016, .815], [.022, .83]], 30), OR); k.add(ball(.034, 20, 14), OR, 0, .862, 0); k.add(ring(.029, .006, 24, 8), { c: "#ff6fa6", r: .4 }, 0, .775, 0, PI / 2);
+}
+function defCordon(k) { // du poteau arrière (z = 0) au poteau avant (z = 1)
+  const P = Array.from({ length: 11 }, (_, i) => { const u = i / 10; return [0, .775 - .26 * 4 * u * (1 - u), .03 + u * 1.24]; }); k.add(tube(P, .017, { seg: 40, rad: 10 }), { c: "#d62b63", r: .85 }); for (const i of [0, 10]) k.add(lathe([[0, -.03], [.02, -.028], [.024, 0], [.019, .03], [0, .034]], 16), OR, P[i][0], P[i][1] - .012, P[i][2] + (i ? -.02 : .02), i ? -.9 : .9);
+}
+function defAppareil(k) { // l'objectif regarde vers +Z
+  k.add(rbox(.17, .105, .065, .018), { c: "#ff7fb0", r: .35 }); k.add(rbox(.172, .042, .067, .008), { c: "#5a2350", r: .55 }, 0, -.012, 0); k.add(rbox(.062, .034, .05, .01), { c: "#fff3df", r: .4 }, 0, .062, 0); k.add(rbox(.048, .022, .006, .003), { c: "#ffffff", r: .1, e: "#fff3fa", k: .6 }, 0, .063, .026); k.add(cyl(.011, .011, .012, 14), OR, -.058, .056, 0);
+  k.at(0, -.004, .03, PI / 2, 0, 0, 1, k => { k.add(lathe([[0, 0], [.044, 0], [.045, .012], [.04, .016], [.04, .042], [.043, .046], [.042, .054], [.034, .054], [.03, .036], [0, .034]], 32), { c: "#3b1836", r: .3 }); k.add(ring(.0425, .0035, 32, 8), OR, 0, .012, 0, PI / 2); k.add(new THREE.SphereGeometry(.034, 20, 8, 0, TAU, 0, PI * .42), { c: "#7fe3ff", r: .04, m: .5 }, 0, .02, 0); });
+}
+
 // ============================== Poses ==============================
 /** Poses : s1_x(t, V, w, bass, hit, c) { return { arms, hands, feet, … }; } */
 export const POSES = {
@@ -232,7 +268,7 @@ export const POSES = {
     const r = (c?.overlay?.rang || 0) % 5, m = c ? mesure(c) : REPOS, f = face(V, w), P = fanPas(t, FAN_HAUT[r]), marche = hump(t, .7, .95, 6.72, 6.9), tenue = hump(t, 6.75, 7.1, 7.72, 7.94), secs = max(exp(-depuis(t, FAN_SECS) * 9), 0), arme = hump(t, 7.74, 7.94, 7.98, 8.03) + .6 * hump(t, 8.12, 8.24, 8.27, 8.32), salut = hump(t, 8.68, 8.92, 9.18, 9.42), leve = hump(t, 8.55, 8.8, 9.2, 9.5), lache = 1 - seg(t, 8.52, 8.7);
     const cote = P.on * (floor(P.q) % 2 ? 1 : -1), pas = sin(P.u * PI) * P.on, bal = cos(P.q * PI / 2) * marche, regard = hump(t, 8.05, 8.16, 8.5, 8.64), recu = bump(t - 8.68, .06), tete = r === 1 || r === 2 ? .35 : 1;
     const H = FAN_GESTES[r](t, m, tenue), k = w * lache; for (const s in H) H[s].k = k; if (salut > .001) { H.R = { at: "head", p: mix3([-.3, -.3, .25], [-.135, .135, .12], salut), f: [.62, .5, -.05], n: [.2, -.75, -.6], k: max(salut * w, 1e-3), curl: "flat" }; H.L.k = 0; }
-    const pied = (s, x) => { const [h, a] = P[s], p = rot([x, 0, .015 + .5 * h], a); return [p[0], .125 + h * w, p[2]]; }, o = droit({ arms: t > 8.6 ? { R: [f(lerp(-.24, -.75, leve), lerp(-.95, -.2, leve), .3 * leve + .05), f(lerp(-.06, .3, leve), lerp(-.97, .8, leve), .2)], L: [f(.24, -.95, .05), f(.06, -.97, .16)] } : COUDES(f), hands: H, fingers: { L: "loose", R: "flat" }, fingersK: w * (1 - lache),
+    const pied = (s, x) => { const [h, a] = P[s], p = pivot(x, .015 + .5 * h, a, P.corps); return [p[0], .125 + h * w, p[2]]; }, o = droit({ arms: t > 8.6 ? { R: [f(lerp(-.24, -.75, leve), lerp(-.95, -.2, leve), .3 * leve + .05), f(lerp(-.06, .3, leve), lerp(-.97, .8, leve), .2)], L: [f(.24, -.95, .05), f(.06, -.97, .16)] } : COUDES(f), hands: H, fingers: { L: "loose", R: "flat" }, fingersK: w * (1 - lache),
       feet: { R: pied("R", -.105), L: pied("L", .105) }, feetW: w, flat: .16, toe: { R: P.R[0] * 1.7, L: P.L[0] * 1.7 }, spin: P.corps % TAU, yaw: P.corps % TAU,
       move: [0, .055 * w], bob: (.04 + .026 * pas * marche) * w, drop: (.004 + .035 * arme + .05 * secs + .04 * recu) * w, roll: (.045 * cote * pas * marche + (r === 2 ? .1 * bal : 0)) * w,
       spine: [(-.03 * marche - .3 * tenue + .12 * arme + .17 * secs + .1 * salut) * w, (.1 * cote * pas * marche + (r === 2 ? .12 * bal : 0)) * w], head: [(.05 * tete * pas * marche + (.16 * tenue - .1 * arme - .16 * secs) * tete + .42 * regard - .12 * recu) * w, (.1 * bal * tete) * w] }, w); return o;
@@ -243,7 +279,7 @@ export const POSES = {
     const M = s => { // l'index frappe ; au dernier temps les deux mains montent, puis tombent à plat ; à la fin elles s'ouvrent
       const d = s < 0, L = d ? S.R : S.G, T = d ? S.tR : S.tG, tient = d ? 1 - seg(t, .3, .5) : 1 - seg(q, 4.2, 4.75), bord = [s * .25, HAUT_P + .05, z0 - .03], plat = main(surBoite(s * .085, -.05, .03, z0), s, 0), a = mix3(doigt(t, L, T, s, z0), bord, tient); plat[1] -= .03;
       const p = mix3(mix3(mix3(a, [s * .4, 1.83, .16], haut), plat, tape * (1 - haut)), [s * .43, 1.18, .3], fin), F = mix3(mix3(mix3(DOIGT, [-s * .35, .1, .9], tient), [s * .2, 1, .05], haut), [s * .7, .2, .7], fin), N0 = mix3(mix3(mix3([0, -.8, -.6], [-s, -.2, 0], tient), [0, 0, 1], haut), [0, .9, .3], fin);
-      return { p, f: F, n: N0, k: w * entre * (1 - .0 * fin), curl: q > 14.6 ? "flat" : tient > .5 ? "hold" : "point" }; };
+      return { p, f: F, n: N0, k: w * entre, curl: q > 14.6 ? "flat" : tient > .5 ? "hold" : "point" }; };
     const tapeP = .028 * hoche * sur * (1 - fou), pas = s => .05 * fou * max(0, s * sin(q * PI)), bas = .035 * hoche * sur;
     return droit({ arms: COUDES(f), hands: { R: M(-1), L: M(1) }, feet: { R: [-.15, .125 + tapeP + pas(-1), -.02 + .02 * pas(-1)], L: [.15, .125 + pas(1), .05] }, feetW: w, flat: .3, toe: { R: tapeP * 7 + pas(-1) * 3, L: pas(1) * 3 },
       move: [(.03 * bal * fort) * w, .02 * w], bob: (.03 + .05 * haut) * w, drop: (.03 + .03 * kick0 + bas + .02 * fort + .15 * creux) * w, roll: (.055 * bal * fort) * w,
@@ -262,7 +298,25 @@ export const POSES = {
       bob: (.03 + (y - .125) * .92 + .03 * choc) * w, drop: (.19 * rev + .03 * kof * toux) * w, roll: (.02 * sin(t * 2.6) * chante - .05 * rev) * w,
       spine: [(.02 + .14 * kof * toux - .3 * K * chante - .2 * choc - .06 * gene - .1 * diva * (1 - rev) + .66 * rev) * w, (.1 * K * chante - .12 * table + .12 * rev) * w], head: [(-.14 * kof * toux + (.1 + .3 * K) * chante + .12 * choc + .16 * diva * (1 - rev) + .22 * leve - .12 * rev) * w, (-.2 * chante * (1 - sommet) - .8 * table - .1 * leve + .1 * rev) * w] }, w);
   },
-  s1_tapisrose: provisoire.pose,
+  s1_tapisrose(t, V, w, bass, hit, c) {
+    const m = c ? mesure(c) : REPOS, f = face(V, w), rang = c?.overlay?.rang || 0;
+    if (rang) { // photographe : un genou à terre, l'œil dans le viseur, puis deux doigts levés
+      const a = c.overlay.cible || 0, bas = hump(t, .1, .55, 6.5, 6.95), clic = max(...FLASHS.map(([q]) => bump(t - q - .02, .05))), vis = hump(t, .2, .6, 6.2, 6.5), bravo = hump(t, 6.35, 6.65, 7.3, 7.7), H = s => ({ at: "head", p: [s * .088, .05, m.bouche + .075], f: [-s * .25, .72, .62], n: [-s, -.05, .1], k: w * vis, curl: "hold" });
+      const pr = s => rot([s * (.13 + .04 * bas), .125 + (s < 0 ? .055 * bas : 0), s < 0 ? -.3 * bas : .2 * bas], a), h = { R: H(-1), L: H(1) }; if (bravo > .001) h.R = { at: "chest", p: [-.3, .1, .28], f: [.05, 1, .1], n: [.15, 0, 1], k: w * bravo, curl: "vee" };
+      return droit({ arms: COUDES(f), hands: h, feet: { R: pr(-1), L: pr(1) }, feetW: w, flat: .2, toe: { R: .9 * bas, L: 0 }, yaw: a, spin: a, bob: .02 * w, drop: (.4 * bas + .012 * clic) * w, spine: [(.12 * bas - .02 * clic) * w, .1 * bas * w], head: [(.05 * bas - .03 * clic + .05 * bravo) * w, (.09 * bas + .08 * sin(t * 6) * bravo) * w] }, w);
+    }
+    const d = chemin(t), mar = seg(t, .6, .82) * (1 - seg(t, 3.95, 4.12)), ph = d / (VT * .8) * TAU, a = tourne(t), hop = .13 * saut(t, .34, .6) + .13 * saut(t, 7.4, 7.66), A1 = hump(t, 4.02, 4.19, 4.38, 4.56), A2 = hump(t, 4.38, 4.62, 5.02, 5.32), dos = hump(t, 5.05, 5.45, 6.2, 6.5), baiser = hump(t, 6.5, 6.78, 6.92, 7.02), souffle = hump(t, 6.9, 7.06, 7.24, 7.42), pose = max(A1, A2, dos), G = piedDefile(d, 1), D0 = piedDefile(d, -1);
+    // après la marche, chaque pied change de place en se levant : jamais de glissade
+    const pas = (p0, L) => { let x = p0[0], z = p0[1], r = 0, h = 0; for (const [q, e, X, Z, R] of L) { const k = seg(t, q, e); x = lerp(x, X, k); z = lerp(z, Z, k); r = lerp(r, R, k); h += .05 * sin(PI * min(1, max(0, (t - q) / (e - q)))); } const y = pivot(x, z, r, a); return [y[0], h, y[2]]; };
+    const lib = seg(t, 4, 4.02), qd = pas([D0.p[0], D0.p[2]], [[4, 4.16, .055, .16, 0], [5.02, 5.28, -.1, .08, DOS], [6.22, 6.46, -.1, .0, TAU], [6.74, 6.92, -.1, .13, TAU]]), qg = pas([G.p[0], G.p[2]], [[4.1, 4.24, .1, -.05, 0], [5.24, 5.52, .1, -.02, DOS], [6.44, 6.72, .1, 0, TAU]]);
+    const entree = seg(t, .34, .6), mel = (P, q, s) => { const z = [lerp(s * .1, P.p[0], entree), lerp(.125, P.p[1], entree), lerp(.02, P.p[2], entree)]; return lib ? [q[0], .125 + q[1] + hop, q[2]] : [z[0], z[1] + hop, z[2]]; };
+    const bal = sin(ph + .35) * mar, sw = cos(ph) * mar, B = s => [f(s * (.2 + .05 * pose), -.96, .02 + .42 * s * sw), f(s * .06, -.93, .16 + .42 * s * sw + .16 * abs(sw))], taper = .012 * abs(sin(ph));
+    const hanche = { at: "chest", p: [-(m.large * .82 + .045), -.34, .03], f: [.45, -.72, .45], n: [1, .05, -.1], k: w * max(A1, A2, dos * .999), curl: "flat" }, bouche = { at: "chest", p: mix3([-.03, .2, m.bouche + .03], [-.2, .17, .52], souffle), f: mix3([.35, .85, .1], [-.1, .35, .95], souffle), n: mix3([.1, .1, -1], [.1, .95, -.1], souffle), k: w * max(baiser, souffle), curl: "flat" };
+    return droit({ arms: { R: B(-1), L: [f(lerp(.2, .75, max(A2, .6 * dos)), lerp(-.96, .1, A2), .02 + .42 * sw), f(lerp(.06, -.3, A2), lerp(-.93, .7, A2), .16 + .42 * sw + .16 * abs(sw))] }, hands: { R: max(baiser, souffle) > .001 ? bouche : hanche, L: { at: "chest", p: [m.tour + .03, .3, .015], f: [-.55, .55, -.5], n: [-.8, 0, .4], k: w * A2, curl: "flat" } }, fingers: { L: "flat", R: "flat" }, fingersK: w * .8,
+      feet: { R: mel(D0, qd, -1), L: mel(G, qg, 1) }, feetW: w, flat: .1, toe: { R: (lib ? 0 : D0.a * entree) + hop * 3, L: (lib ? 0 : G.a * entree) + hop * 3 }, spin: a % TAU, yaw: a % TAU, move: [(.045 * bal + .05 * (A1 - A2 * .7)) * w, .03 * w],
+      bob: (.047 + .02 * abs(sin(ph)) * mar + hop) * w, drop: (.05 * hump(t, .2, .32, .33, .4) + .04 * hump(t, .58, .64, .66, .76) + .05 * hump(t, 7.28, 7.38, 7.39, 7.46) + .04 * hump(t, 7.64, 7.7, 7.72, 7.84)) * w, roll: (-.075 * bal - .085 * A1 + .085 * A2 + .04 * dos) * w, sway: (.13 * sw + .1 * A1 - .14 * A2) * w,
+      spine: [(-.05 - .04 * pose + .14 * souffle) * w, (-.13 * sw - .1 * A1 + .14 * A2 - .5 * dos) * w], head: [(.05 + taper + .07 * pose - .1 * souffle) * w, (.32 * A1 - .3 * A2 - 1.2 * dos) * w] }, w);
+  },
 };
 
 /** Visages : s1_x: t => (t < 2 ? "joy" : "proud") */
@@ -270,9 +324,11 @@ export const FACES = {
   s1_fanfare: t => (t < .8 ? "happy" : t < 6.75 ? "sing" : t < 7.95 ? "effort" : t < 8.65 ? "awe" : "proud"),
   s1_pads: t => (t < tp(7.6) ? "focus" : t < tp(11.8) ? "cool" : t < FIN_P - .1 ? "hype" : "proud"),
   s1_contreut: t => (t < 1 ? "proud" : t < 3.66 ? "sing" : t < BRIS + .03 ? "shout" : t < 5.5 ? "surprised" : t < 6.25 ? "happy" : "proud"),
-  s1_tapisrose: "happy",
+  s1_tapisrose: t => (t < .7 ? "surprised" : t < 4 ? "cool" : t < 6.3 ? "smirk" : t < 7.4 ? "cheeky" : "happy"),
 };
 
+// Les photographes gardent l'œil fermé derrière l'appareil.
+Object.assign(FACES, { tapis_photo: t => (t < 6.3 ? "focus" : "joy") });
 // La fanfare a trois mines : le tambour siffle son air, les cuivres soufflent, les autres s'amusent.
 Object.assign(FACES, { fanfare_vent: t => (t < .8 ? "happy" : t < 7.95 ? (t < 6.75 ? "pout" : "effort") : t < 8.65 ? "awe" : "proud"), fanfare_joie: t => (t < 6.75 ? "hype" : t < 7.95 ? "effort" : t < 8.65 ? "awe" : "proud") });
 
@@ -298,9 +354,9 @@ export const EFFETS = {
       accroche(c, "Head", shako); const v = shakoVol(t, lob), k = pop((t - me.ne - .18) / .34) * (1 - seg(t, 9.28, 9.5)); C.set(0, m.haut - OS_TETE[1] - .05 + .12 * (1 - min(1, k)), .0).applyQuaternion(shako.quaternion); shako.position.add(C); shako.position.y += v; if (v > 0) { QB.setFromAxisAngle(UP, TAU * ease((t - 8.02) / .62)); shako.quaternion.multiply(QB); } taille(shako, k * ECH); shako.scale.y *= 1 - .22 * bump(t - 8.69, .05);
       // notes : une par temps fort, puis six notes d'or quand l'instrument s'envole
       src.copy(SRC).applyQuaternion(buste.quaternion).add(buste.position);
-      if (t < 8.55) { for (let i = 0; i < 8; i++) { const q = (t - FT) / (FB * 2) - i / 8, n = floor(q), u = (q - n) * 1.0, ne = FT + n * FB * 2 + i / 8 * FB * 2, vie = ne >= FT - .01 && ne < 7.9 && u < 1 ? 1 : 0, a = seed(i + n * 8) * TAU; put(notes, i, src.x + (i % 4 < 2 ? 1 : -1) * (.2 + .34 * sqrt(u)) + .05 * sin(u * 8 + i), src.y + .06 + .6 * u, src.z + .1 * u + .06 * sin(a), i % 2 === n % 2 && vie ? .15 * pop(u * 5) * (1 - ease((u - .6) / .4)) : 0, 0, .5 * sin(a), .35 * sin(u * 7 + i)); } }
+      if (t < 8.55) { for (let i = 0; i < 8; i++) { const q = (t - FT) / (FB * 2) - i / 8, n = floor(q), u = q - n, ne = FT + n * FB * 2 + i / 8 * FB * 2, vie = ne >= FT - .01 && ne < 7.9 && u < 1 ? 1 : 0, a = seed(i + n * 8) * TAU; put(notes, i, src.x + (i % 4 < 2 ? 1 : -1) * (.2 + .34 * sqrt(u)) + .05 * sin(u * 8 + i), src.y + .06 + .6 * u, src.z + .1 * u + .06 * sin(a), i % 2 === n % 2 && vie ? .15 * pop(u * 5) * (1 - ease((u - .6) / .4)) : 0, 0, .5 * sin(a), .35 * sin(u * 7 + i)); } }
       else { const f = t - 8.56; for (let i = 0; i < 8; i++) { const a = i / 6 * TAU + .3, y = src.y - .1 + 2.1 * f - 4.3 * f * f; put(notes, i, src.x + cos(a) * (.12 + .75 * f), max(.07, y), src.z + sin(a) * (.12 + .6 * f), i < 6 ? .19 * pop(f / .16) * (1 - seg(f, .72, .95)) : 0, 0, a + f * 5, .5 * sin(f * 9 + i)); } } done(notes);
-      const L = r === 3 ? FAN_CYM : r === 0 ? FAN_SECS : FAN_SECS, d = depuis(t, L); if (d < 1) { if (r === 3) { palm(c, "Right", A); palm(c, "Left", B); C.set(0, -.02, .42).applyQuaternion(buste.quaternion).add(buste.position); } else { accroche(c, "Head", O); C.set(0, m.haut - OS_TETE[1], 0).add(O.position); } eclats(d * 1.7 + .001, C.x, C.y, C.z, r === 3 ? .55 : .3, r === 3 ? .55 : .42); } else eclats(-1);
+      const L = r === 3 ? FAN_CYM : FAN_SECS, d = depuis(t, L); if (d < 1) { if (r === 3) { palm(c, "Right", A); palm(c, "Left", B); C.set(0, -.02, .42).applyQuaternion(buste.quaternion).add(buste.position); } else { accroche(c, "Head", O); C.set(0, m.haut - OS_TETE[1], 0).add(O.position); } eclats(d * 1.7 + .001, C.x, C.y, C.z, r === 3 ? .55 : .3, r === 3 ? .55 : .42); } else eclats(-1);
     }, dispose() { together.delete(me); rend(g); } };
   },
   s1_pads(c) {
@@ -316,7 +372,7 @@ export const EFFETS = {
       done(pads); done(lum); pads.instanceColor.needsUpdate = lum.instanceColor.needsUpdate = true;
       // une onde au sol et un cube de lumière par pad frappé : on les voit aussi de dos
       let n = 0; while (n < V0.length && V0[n].t <= t) n++;
-      for (let i = 0; i < 5; i++) { const j = n - 1 - ((n - 1 - i) % 5 + 5) % 5, h = V0[j], d = h ? t - h.t : 9, fin = i === n % 5 && t >= FIN_P ? t - FIN_P : 9, e = min(d, fin); if (e < .75 && j >= 0) { col.copy(fin < d ? BL : base[h.l]); ondes.setColorAt(i, col); put(ondes, i, 0, .014 + i * .001, .1, (.25 + (fin < d ? 1.1 : .75) * (1 - (1 - e / .75) ** 2)) * 1, 0, 0, 0, 1); } else put(ondes, i, 0, -9, 0, .001); } done(ondes); ondes.instanceColor.needsUpdate = true; ondes.material.opacity = .7;
+      for (let i = 0; i < 5; i++) { const j = n - 1 - ((n - 1 - i) % 5 + 5) % 5, h = V0[j], d = h ? t - h.t : 9, fin = i === n % 5 && t >= FIN_P ? t - FIN_P : 9, e = min(d, fin); if (e < .75 && j >= 0) { col.copy(fin < d ? BL : base[h.l]); ondes.setColorAt(i, col); put(ondes, i, 0, .014 + i * .001, .1, (.25 + (fin < d ? 1.1 : .75) * (1 - (1 - e / .75) ** 2)), 0, 0, 0, 1); } else put(ondes, i, 0, -9, 0, .001); } done(ondes); ondes.instanceColor.needsUpdate = true; ondes.material.opacity = .7;
       for (let i = 0; i < 12; i++) { const j = n - 1 - ((n - 1 - i) % 12 + 12) % 12, h = V0[j], d = h ? t - h.t : 9; if (j >= 0 && d < 1.15) { const s = j % 2 ? 1 : -1, x = h.k * PAS - .13, e = d / 1.15; cubes.setColorAt(i, base[h.l]); put(cubes, i, x + s * (.62 + .2 * seed(j)) * (1 - (1 - e) ** 2), HAUT_P + .1 + 1.75 * d - 1.05 * d * d, z0 - .1 * e, .092 * pop(d / .12) * (1 - ease((e - .72) / .28)), d * 4 + j, d * 5, j); } else put(cubes, i, 0, -9, 0, .001); } done(cubes); cubes.instanceColor.needsUpdate = true;
       etoiles(t - FIN_P - .2, 0, HAUT_P + .3, z0, .5, .75);
     }, dispose() { together.delete(me); rend(g); } };
@@ -341,7 +397,21 @@ export const EFFETS = {
       const u = (t - ROSE[0]) / (ROSE[1] - ROSE[0]); rose.visible = u > 0 && t < 7.46; if (rose.visible && palm(c, "Right", A)) { const e = min(1, u), ap = seg(t, 6.24, 6.52); rose.position.copy(A); rose.position.y += (c.isLobbyModel ? .75 : 1.5) * (1 - e * e); rose.rotation.set(lerp(.25, .1, ap) + (1 - e) * 5, 0, lerp(-.15, .55, ap) + (1 - e) * 2.4); taille(rose, 1.35 * pop(u * 5) * (1 - seg(t, 7.2, 7.44))); }
     }, dispose() { rend(g); } };
   },
-  s1_tapisrose: provisoire.decor,
+  s1_tapisrose(c) {
+    const me = seconde(c, "s1_tapisrose", 5, 6), g = new THREE.Group(), flash = inst(g, new THREE.PlaneGeometry(1, 1), card("ea_flash"), 5); c.root.add(g); flash.renderOrder = 6;
+    const eclair = (i, t, q, x, y, z, s) => { const d = t - q; put(flash, i, x, y, z, d > 0 && d < .24 ? s * min(1, d / .03) * (1 - (d / .24) ** 2) : 0, 0, 0, .4 * i + d * 1.5); };
+    if (me.rang) { const app = objet(g, "appareil", defAppareil, 0), chef = me.chef; if (c.overlay) c.overlay.faceId = "tapis_photo";
+      return { update(t) { if (chef && c.overlay) { A.copy(chef.c.root.position); c.root.worldToLocal(A); c.overlay.cible = Math.atan2(A.x, A.z) * ease((t - me.ne) / .35) * (1 - seg(t, 7.3, 7.8)); } },
+        rig(t) { accroche(c, "Head", app); const k = seg(t, 6.2, 6.5); C.set(0, .065 - .3 * k, mesure(c).bouche + .1 + .1 * k).applyQuaternion(app.quaternion); app.position.add(C); taille(app, pop((t - me.ne - .12) / .3) * (1 - seg(t, 6.45, 6.7))); C.set(0, .07, .07).applyQuaternion(app.quaternion).add(app.position); for (let i = 0; i < 5; i++) eclair(i, t, FLASHS[i][0] + .04 * me.rang, C.x, C.y, C.z, (i + me.rang) % 2 ? 0 : .5); done(flash); }, dispose() { together.delete(me); rend(g); } }; }
+    const tex = tapisTexture(), lay = add2(g, new THREE.BoxGeometry(.86, .014, 1), std(0xffffff, { map: tex, roughness: .92 })), roul = lot(g, "rouleau", defRouleau, 2, 0), pot = lot(g, "poteau", defPoteau, 4, 0), cor = lot(g, "cordon", defCordon, 2, 0), coeurs = burst(g, "coeur", 9, .17), P = new THREE.Vector3(); lay.castShadow = false; lay.receiveShadow = true;
+    return { update(t) {
+      const zf = roule(t), L = max(.02, zf - Z0), d = chemin(t), on = pop(t / .2) * (1 - seg(t, 7.84, 7.98)), reste = 1 - (zf - Z0) / (Z1 - Z0), rf = .042 + .085 * sqrt(max(0, reste)); lay.position.set(0, .008, Z0 + L / 2); lay.scale.set(max(.001, on), 1, L); tex.repeat.set(1, L / .86); tex.offset.y = -(d + zf) / .86 % 1;
+      for (const i of [0, 1]) { const r = (i ? .042 : rf) * on, z = i ? Z0 : zf; put(roul, i, 0, r, z, on, (i ? d : d + (zf - Z0)) / .06, 0, 0, max(1e-4, r), max(1e-4, r)); } done(roul);
+      for (let i = 0; i < 4; i++) { const s = i % 2 ? 1 : -1, av = i > 1, k = pop((t - .22 - i * .09) / .26) * (1 - seg(t, 7.45 + i * .04, 7.62 + i * .04)), ch = (t - .22 - i * .09) / .2; put(pot, i, s * .6, .28 * (1 - min(1, max(0, ch)) ** 2), av ? .78 : -.52, k); } done(pot);
+      for (const i of [0, 1]) { const k = pop((t - .6 - i * .06) / .3) * (1 - seg(t, 7.34, 7.5)); put(cor, i, i ? .6 : -.6, .775 * (1 - k) * .3, -.52, max(k, 1e-4), 0, 0, 0, max(k, 1e-4), max(min(1, k * 1.5), 1e-4)); } done(cor);
+      let amis = 0; for (const o of together) if (o.id === me.id && o.rang && o.chef === me) amis |= 1 << o.rang % 2; for (let i = 0; i < 5; i++) { const [q, x, y, z] = FLASHS[i]; eclair(i, t, q, x, y, z, amis >> i % 2 & 1 ? 0 : .46); } done(flash);
+    }, rig(t) { if (t > 6.9 && t < 8 && palm(c, "Right", P)) { const u = (t - 6.96) * 1.25; coeurs(u, P.x * .6, 1.42, .55 + .7 * max(0, u), .55, .4); } else coeurs(-1); }, dispose() { together.delete(me); tex.dispose(); rend(g); } };
+  },
 };
 
 // ============================== Musiques originales ==============================
@@ -360,17 +430,25 @@ export const MUSIQUES = {
   s1_pads(K) { // quatre mesures : la grosse caisse, le clap, le charleston, puis la basse et deux accords
     [69, 74, 76, 81].forEach((m, i) => K.pluck(.1 + i * .075, m, .06, .8, "triangle")); K.glide(.08, 57, 81, .34, .3); const basse = [33, 36, 31], accord = [[60, 64, 67, 71], [57, 60, 64, 69]];
     for (const [q, l, k, m] of PADS) { const t = tp(q); if (l === 0) k ? K.clap(t, m ? 1.05 : .8) : K.kick(t, m ? 1.15 : 1); else if (l === 2) K.hat(t, k === 3 && q % 1 === .5, m ? 3 : 2); else if (l === 3) K.bass(t, basse[k] + 12, PB * .62, "triangle", 620, 1.2); else K.keys(t, accord[k - 2], PB * .5, 2.1); }
-    for (let i = 0; i < 16; i++) K.pluck(tp(VAGUE_P) + .02 + i * .024 * 1.1, 57 + [0, 3, 7, 10][i % 4] + 12 * (i >> 2) * .5 * 2, .12, .5, "triangle"); K.souffle(tp(15), PB * .95, 500, 6500, .8); for (let i = 0; i < 6; i++) K.snare(tp(15) + i * PB / 6, .16 + .07 * i);
+    for (let i = 0; i < 16; i++) K.pluck(tp(VAGUE_P) + .02 + i * .024 * 1.1, 45 + [0, 3, 7, 10][i % 4] + 12 * (i >> 2), .12, .5, "triangle"); K.souffle(tp(15), PB * .95, 500, 6500, .8); for (let i = 0; i < 6; i++) K.snare(tp(15) + i * PB / 6, .16 + .07 * i);
     K.kick(FIN_P, 1.2); K.clap(FIN_P, 1.1); K.bass(FIN_P, 45, .42, "triangle", 700, 1.5); K.keys(FIN_P, [57, 60, 64, 67, 72], .4, 3); K.chord(FIN_P, [57, 64, 67, 72], .3, 1.1, 2800); K.hat(FIN_P, true, 1.6); [81, 84, 88].forEach((m, i) => K.pluck(FIN_P + .18 + i * .06, m, .18, .7, "sine"));
   },
   s1_contreut(K) { // une voix grimpe deux octaves jusqu'au contre-ut, le cristal chante avec elle, puis tout casse
     [[.06, 76], [.13, 83], [.27, 100]].forEach(([t, m]) => K.pluck(t, m, .12, .8, "sine")); for (const t of [.45, .66]) { K.lead(t, 50, .05, .7); K.souffle(t, .1, 700, 350, .7); }
     [[1.05, [48, 60, 64, 67]], [2, [45, 60, 64, 69]], [2.88, [53, 60, 65, 69]], [3.68, [55, 62, 67, 71]]].forEach(([t, n], i) => { K.chord(t, n, i === 3 ? .85 : .82, .9 + .35 * i, 1500 + 500 * i); K.bass(t, n[0] - 12, .7, "triangle", 420, .7 + .15 * i); });
-    NOTES.forEach(([t, m], i) => { const l = (NOTES[i + 1]?.[0] ?? BRIS - .02) - t; if (i) K.glide(t - .07, NOTES[i - 1][1], m, .1, .5); K.lead(t, m, l * .94, .8 + .07 * i); K.glide(t, m, m, l * .96, .55 + .06 * i); if (i > 3) K.glide(t, m - 12, m - 12, l * .9, .25); });
+    NOTES.forEach(([t, m], i) => { const l = (NOTES[i + 1]?.[0] ?? BRIS - .02) - t; if (i) K.glide(t - .07, NOTES[i - 1][1], m, .1, .5); K.lead(t, m, l * .94, .95 + .08 * i); K.glide(t, m, m, l * .96, .55 + .06 * i); if (i > 3) K.glide(t, m - 12, m - 12, l * .9, .25); });
     for (let i = 0; i < 16; i++) K.pluck(2.9 + i * .1, [72, 76, 79, 84][i % 4], .07, .25 + .04 * i, "triangle"); for (let i = 0; i < 12; i++) K.snare(3.68 + i * .075, .06 + .035 * i); [[2.4, .08], [2.95, .13], [3.45, .2], [3.9, .3], [4.25, .4]].forEach(([t, v]) => K.glide(t, 103, 103.3, .5, v));
     K.souffle(BRIS, .4, 7500, 3200, 1.3); K.snare(BRIS, .9); K.hat(BRIS, true, 2.4); K.hat(BRIS + .05, true, 1.6); K.kick(BRIS, .7); for (let i = 0; i < 20; i++) K.pluck(BRIS + .02 + .62 * (i / 20) ** 1.4, 108 - floor(18 * seed(i + 1)) - (i >> 1), .09, .95 - .035 * i, "sine");
     K.pluck(5.06, 43, .12, 1.3, "triangle"); K.pluck(5.3, 42, .2, 1.3, "triangle"); for (let i = 0; i < 9; i++) K.pluck(5.52 + i * .034, 60 + [0, 4, 7, 12, 16, 19, 24, 28, 31][i], .2, .6, "triangle"); K.glide(ROSE[0], 100, 76, .5, .3); K.pluck(ROSE[1], 88, .25, 1, "sine");
     K.chord(6.5, [48, 60, 64, 67, 72], .75, 1.6, 2600); K.keys(6.5, [72, 76, 79, 84], .7, 1.4); K.bass(6.5, 36, .7, "triangle", 420, 1); for (let i = 0; i < 46; i++) K.clap(6.4 + .95 * i / 46 + .015 * seed(i), (.1 + .14 * seed(i + 9)) * min(1, (46 - i) / 12));
   },
-  s1_tapisrose: provisoire.musique,
+  s1_tapisrose(K) { // pulsation de défilé : grosse caisse à chaque pas, basse ronde sur deux notes ; tout se suspend pour les flashs
+    const b = .4; K.souffle(.05, .6, 300, 1800, .5); [.3, .39, .48, .57].forEach((t, i) => K.pluck(t, 76 + i * 3, .06, .7, "sine")); K.kick(.62, .6);
+    for (let i = 0; i < 8; i++) { const t = .8 + i * b, r = i % 4 < 2 ? 33 : 29; K.kick(t, 1.15); K.hat(t + b / 2, true, 1.5); K.hat(t + b * .25, false, 1); K.hat(t + b * .75, false, 1); if (i % 2) K.clap(t, .75); K.bass(t + b / 2, r + 12, b * .42, "triangle", 700, 1.25); K.bass(t + b * .75, r + 12, b * .2, "triangle", 700, .9); if (i % 4 === 1 || i % 4 === 2) K.chord(t + b / 2, [r + 36, r + 39 + (r === 29 ? 1 : 0), r + 43, r + 46], b * .3, 1.2, 2600); if (i > 3) K.pluck(t, [81, 84, 88, 86][i % 4], .1, .7, "square"); }
+    K.kick(4, 1.3); K.clap(4, 1); K.hat(4, true, 1.8); K.chord(4, [57, 60, 64, 67], .5, 1.4, 3000); K.bass(4, 45, .5, "triangle", 600, 1.3);
+    for (const [q] of FLASHS) { K.pluck(q, 103, .015, 1.6, "square"); K.hat(q + .012, false, 3); K.pluck(q + .07, 96, .015, .9, "square"); K.glide(q + .1, 90, 104, .22, .1); }
+    for (const [m, v] of [[57, .5], [64, .4], [69, .4], [72, .3]]) { K.glide(5.02, m - 2, m + 1, .3, v); K.glide(5.3, m + 1, m - 1, .42, v * .8); } for (const t of [5.2, 5.6, 6, 6.4]) { K.kick(t, .7); K.bass(t + .2, 41, .16, "triangle", 600, .9); K.hat(t + .2, false, 1.4); }
+    K.chord(5.6, [53, 57, 60, 64], .7, .9, 1800); K.glide(6.86, 72, 98, .07, .9); K.pluck(6.93, 100, .03, 1, "sine"); [76, 79, 84, 88, 91].forEach((m, i) => K.pluck(6.98 + i * .06, m, .22, .8, "sine")); K.keys(7, [57, 60, 64, 67], .5, 1.8);
+    K.souffle(T_ROULE, .6, 1800, 300, .5); [88, 84, 81, 76].forEach((m, i) => K.pluck(7.36 + i * .09, m, .07, .7, "sine")); K.kick(7.78, .9); K.pluck(7.8, 69, .14, 1.1, "triangle"); K.pluck(7.8, 57, .14, 1.1, "triangle");
+  },
 };
