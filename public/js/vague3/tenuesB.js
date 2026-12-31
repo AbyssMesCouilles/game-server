@@ -52,6 +52,16 @@ const aiguille = len => lat([[0, -len / 2], [.0064, -len / 2 + .035], [.0064, le
 const bague = (A, s, f, c, r = .0105) => { const n = s + "Hand" + f, a = A.at(n + "1"), b = A.at(n + "2"), dir = b.clone().sub(a).normalize(), p = b.clone().sub(a).multiplyScalar(.5), o = s === "Left" ? 1 : -1, up = new T.Vector3(o * .77, .64, 0);
   up.addScaledVector(dir, -up.dot(dir)).normalize(); const e = new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), dir));
   A.solid(n + "1", new T.TorusGeometry(r, .003, 6, 12), GOLD, p.x, p.y, p.z, e.x, e.y, e.z, M); A.solid(n + "1", ball(r * .72, 8), c, p.x + up.x * r * 1.05, p.y + up.y * r * 1.05, p.z + up.z * r * 1.05, 0, 0, 0, S); };
+/** Rangées d'un tricot, de haut en bas : [[hauteur en points, clé, coupes], …]. Bord net entre deux rangées ; coupes > 1 pour une zone unie qui doit plier. */
+const rangs = L => { const tot = L.reduce((s, x) => s + x[0], 0), R = []; let y = 0; for (const [h, k, cut = 1] of L) { for (let q = 0; q <= cut; q++) R.push([(y + h * q / cut) / tot, k]); y += h; } return R; };
+/** Motif en points : lignes de texte (X = point de couleur), répété tous les per points, décalé de shift. fg peut dépendre de la colonne. */
+const pix = (rows, per, bg, fg, shift = 0) => rows.map(r => i => r[((i - shift) % per + per) % per] === "X" ? (typeof fg === "function" ? fg(i) : fg) : bg);
+/** Grain du tricot : une colonne de mailles sur deux est un peu plus sombre. F : une fonction de couleur par rangée. */
+const tricot = (F, grain = .945) => { const C = new Map(), t = (c, k) => { let x = C.get(c + k); if (!x) C.set(c + k, x = shade(c, k)); return x; }; return (i, j) => t(F[j](i), i & 1 ? grain : 1); };
+/** Bonnet côtelé posé sur le crâne (repère : centre du crâne). r : rayon du crâne, bas : hauteur du bord, haut : sommet, n côtes. */
+const bonnet = (r, bas, haut, c, n = 16, gonfle = .012) => dessus(sheet((u, v) => { const a = u * TAU, t = v * PI / 2, R = (r + gonfle) * cos(t) ** .7 * (1 + .012 * sin(a * n) * (1 - v)); return [sin(a) * R, mix(bas, haut, sin(t) ** .95), cos(a) * R]; }, n * 4, 9, { th: .002, tint: (u, v) => shade(c, .9 + .1 * sin(u * TAU * n) * (1 - v * .6)) }), (x, y, z) => [x, y, z]);
+/** Revers roulé d'un bonnet : boudin côtelé autour du crâne (R : rayon du tour, r : grosseur, h : demi-hauteur). */
+const revers = (R, r, h, c, n = 16) => dessus(sheet((u, v) => { const a = u * TAU, q = v * TAU, k = R + r * cos(q) * (1 + .05 * sin(a * n)); return [sin(a) * k, h * sin(q), cos(a) * k]; }, n * 4, 8, { th: .002, tint: u => shade(c, .84 + .16 * sin(u * TAU * n)) }), (x, y, z) => { const l = Math.hypot(x, z) || 1; return [x - x / l * R, y, z - z / l * R]; });
 
 // ===== GABARIT (posé par le socle) ===================================================================================
 // Forme d'attente : une combinaison unie aux couleurs de la collection, pour que le jeu se lance et que la tenue s'équipe.
@@ -69,7 +79,7 @@ const provisoireCoupe = morph => ({ morph, make(A, c) {
  *  Garde la forme « s1_x: fiche( ». */
 export const FICHES = {
   s1_pelote: fiche({ skin: "#e8c3a4", coat: FRAISE, pants: NOIR, shoe: BLANC, trim: TURQ, face: { eyes: "#8fa3b8", brow: "#b9bdca", hair: "#dfe3ea", mouth: "#c4506a", ears: true, angry: .05, calotte: false } }),
-  s1_gus: provisoireFiche("#d8437c", "#a26bff"),
+  s1_gus: fiche({ skin: "#a9713f", coat: "#f7ead2", pants: "#b9783f", shoe: "#efe2c4", trim: "#e3263a", face: { eyes: "#5a3a22", brow: "#17131c", hair: "#17131c", mouth: "#7a3b34", ears: true, calotte: false } }),
   s1_come: provisoireFiche("#d8437c", "#a26bff"),
   s1_ninon: provisoireFiche("#d8437c", "#46b6ff"),
 };
@@ -128,7 +138,31 @@ export const COUPES = {
     bague(A, "Left", "Middle", TURQ); bague(A, "Left", "Index", FRAISE, .0098); bague(A, "Right", "Ring", CITRON); bague(A, "Right", "Middle", LILAS);
     A.shoes({ c: shoe, sole: BLANC, trim: FRAISE, toe: CITRON, laces: TURQ, size: 1.1, high: .058, wide: 1.1, ...S });
   } },
-  s1_gus: provisoireCoupe("fort"),
+  // Gus Jacquard : énorme pull à empiècement rond, trois frises en vrais points. Douze nuages, des avions bleu nuit, et un seul avion rouge côté cœur.
+  s1_gus: { morph: "fort", nails: false, spec: { belly: .028, waist: 1.12, slope: 2 }, make(A, c, m) {
+    const { skin, coat: CR, pants, shoe, trim: ROUGE } = c, hair = m.face.hair, oy = m.head.oy, ROSE = "#ff9fc4", CIEL = "#8fd0ff", MOUT = "#e0a52e", u1 = c => () => c;
+    // velours à grosses côtes, revers ; bottines de daim à semelle crêpe
+    legs(A, [[-.1, .008, pants], [.3, .014], [.62, .03], [1, .036], [1.72, .042], [1.72, .052, shade(pants, 1.1)], [1.9, .054], [1.9, .034, shade(pants, .6)], [1.8, .03]], { fold: .004, n: 32, step: .032, hang: true, shade: (u, a) => .8 + .2 * (sin(a * 16) > 0) });
+    A.wrap(A.torso, [[.868, .004, pants], [1, .008], [1.46, .008], [1.46, 0, skin], [1.62, 0]], { cap0: true, fold: 0, n: 24, step: .06 }); arms(A, [[.03, .012, CR], [.3, .02]], { fold: 0, n: 14, step: .06 }); arms(A, [[1.55, 0, skin], [2, 0]], { fold: 0, n: 12, step: .06 });
+    // les frises : zigzag, nuages sur fond de ciel, avions (un seul rouge, colonnes 1 à 9 : côté cœur), filet et picots
+    const ZIG = pix(["X...", ".X.X", "..X."], 4, CR, NUIT), NUAGE = pix(["..XX......", ".XXXX.XX..", "XXXXXXXXX."], 10, CIEL, ROSE, 6), LOS = pix(["..X.....", ".XXX....", "XXXXX...", ".XXX....", "..X....."], 8, NUIT, ROSE);
+    const avion = fg => pix(["....X.....", "....XX....", "X...XXX...", "XXXXXXXXX.", "X...XXX...", "....XX....", "....X....."], 10, CR, fg, 1), PICOT = i => i % 4 === 1 ? NUIT : CR;
+    const frise = AV => [[1, u1(CIEL)], ...NUAGE.map(f => [1, f]), [1, u1(CIEL)], [2, u1(CR)], ...AV.map(f => [1, f]), [1, u1(CR)], [1, u1(NUIT)], [1, PICOT]], bord = [[1, u1(NUIT)], ...LOS.map(f => [1, f]), [1, u1(NUIT)]];
+    const pull = (L, n) => { const F = L.map(x => x[1]); return [rangs(L.map(([h, , cut], k) => [h, k, cut])), tricot(F)]; };
+    const [V, tint] = pull([[1, u1(NUIT)], ...ZIG.map(f => [1, f]), [1, u1(CR)], ...frise(avion(i => i >= 1 && i <= 9 ? ROUGE : NUIT)), [18.5, u1(CR), 4], ...bord]);
+    const Q = manteau(A, { top: 1.5, len: .72, out: .03, U: cells(80, 1), V, tint, lin: NUIT, from: .6, flare: v => .012 + .034 * bell(v - .56, .26) - .01 * ss(.84, 1, v) + .004 * ss(.46, .43, v) });
+    A.collar(NUIT, { y: 1.497, rx: .098, rz: .088, z: -.05, r: .024, tilt: .2, flat: 1.1 });
+    // étiquette blanche cousue au bas du pull, côté gauche
+    Q.sew(.955, d(62), new T.BoxGeometry(.03, .022, .004), "#ffffff", .004); Q.sew(.94, d(62), new T.BoxGeometry(.03, .004, .005), shade(CR, .7), .004);
+    // manches : les frises font le tour des bras à la hauteur du buste, poignets à losanges sur la moitié de la main
+    both(s => { const [Vm, tm] = pull([[6, u1(CR), 2], ...frise(avion(NUIT)), [9, u1(CR), 3], ...bord]); manche(A, A.arm[s], .02, 2.2, v => .006 + .024 * ss(0, .1, v) + .012 * bell(v - .62, .22) - .008 * ss(.84, 1, v), cells(40, 1), Vm, tm, NUIT); });
+    // bonnet docker moutarde roulé, cheveux courts, barbe courte et moustache
+    skull(A, m, hair, { lim1: line([[0, .25], [.2, .27], [.36, .39], [.45, .54], [.5, .56], [.57, .47], [.72, .61], [1, .69]]), lift: .04, ripple: .004, waves: 19, twist: .4, nu: 44, nv: 10 });
+    H(A, bonnet(.148, .045, .172, MOUT), "#ffffff", 0, oy, -.006, { rx: -.16 }); H(A, revers(.156, .023, .03, MOUT), "#ffffff", 0, oy + .058, -.006, { rx: -.16 }); H(A, new T.BoxGeometry(.036, .022, .005), "#fff3dc", 0, oy + .082, .176, { rx: -.16 });
+    skull(A, m, hair, { a0: -1.8, a1: 1.8, lim0: line([[0, .7], [.09, .69], [.17, .61], [.3, .55], [.57, .5]]), lim1: line([[0, .93], [.3, .88], [.57, .72]]), lift: .045, taper: .22, side: .1, ripple: .004, waves: 30, twist: 0, nu: 40, nv: 8 });
+    both((s, i) => hl(A, [[.003 * i, oy - .036, .152], [.022 * i, oy - .038, .15], [.041 * i, oy - .047, .141], [.049 * i, oy - .064, .132]], [.005, .0068, .0052, .003], hair, { n: 7, m: 12, k0: 1 }));
+    A.shoes({ c: shoe, sole: "#c9975a", trim: shade(shoe, .8), laces: pants, size: 1.1, high: .036, top: .17, wide: 1.08 });
+  } },
   s1_come: provisoireCoupe("fin"),
   s1_ninon: provisoireCoupe("femme"),
 };
@@ -145,7 +179,7 @@ export const CASIER = [
  *  Deux tenues ne peuvent pas avoir la même attitude avec les mêmes touches (test/corps.test.cjs). */
 export const ATTITUDES = {
   s1_pelote: ["croise", { ex: "smirk", yaw: .2, h: [-.06, -.16] }],
-  s1_gus: ["mannequin", { lk: .306 }],
+  s1_gus: ["tasse", { ex: "happy", yaw: .16, sw: .1 }],
   s1_come: ["magazine", { lk: .307 }],
   s1_ninon: ["poches", { lk: .308 }],
 };
