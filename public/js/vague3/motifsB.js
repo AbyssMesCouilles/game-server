@@ -103,15 +103,18 @@ export const MOTIFS = {
       let q = mix(o, c, clamp(h * 1.3 - 0.16 - pli - 0.22 * step(0.1, 1, t))); if (t < 0) q = mix(q, BLANC, 0.1 * step(0, 0.5, -t) * h * (1 - W));
       return mix(fond, mix(q, BLANC, max(0.96 * step(0.05, 0.55, 1 - ((t + 0.44) / 0.115) ** 2 - ((w + 0.08) / 0.52) ** 4), 0.9 * step(0.1, 0.6, 1 - ((t + 0.42) / 0.12) ** 2 - ((w - 0.6) / 0.06) ** 2), 0.16 * step(0, 0.7, 1 - ((t - 0.66) / 0.1) ** 2 - ((w + 0.1) / 0.44) ** 4))), clamp((1 - T) * r * 18 + 0.15));
     });
-    // un nœud sort du pincement et tombe sur le boudin voisin : bec évasé, anneau roulé, cerne sombre
-    for (const [i, n] of [[1, 1], [6, 1]]) { const s = (i + 0.5) * 64, d = (n - D[i & 3]) * 128, [c, o] = C[i & 3], vif = css(c), noir = css(fond);
-      at(g, (s + d) / 2, (s - d) / 2, 34, q => {
-        const bec = () => { q.beginPath(); q.moveTo(-3.4, 1); q.bezierCurveTo(-3.6, 9, -5.4, 13, -10.5, 18); q.quadraticCurveTo(0, 24, 10.5, 18); q.bezierCurveTo(5.4, 13, 3.6, 9, 3.4, 1); q.closePath(); };
-        q.lineJoin = "round"; q.fillStyle = q.strokeStyle = noir; q.lineWidth = 6; bec(); q.stroke(); q.beginPath(); q.ellipse(0, 18.6, 13.6, 6.2, 0, 0, TAU); q.fill(); q.beginPath(); q.ellipse(0, 0, 10, 7, 0, 0, TAU); q.fill();
-        const l = q.createLinearGradient(-9, 0, 9, 0); [[0, css(mix(c, o, 0.5))], [0.32, css(mix(c, BLANC, 0.35))], [0.55, vif], [1, css(o)]].forEach(([k, e]) => l.addColorStop(k, e)); q.fillStyle = l; bec(); q.fill();
-        for (const x of [-1, 1.4]) trait(q, [[x, 6], [x * 2.6, 15]], 1, css(o)); q.fillStyle = vif; q.beginPath(); q.ellipse(0, 18.6, 11.4, 4.2, 0, 0, TAU); q.fill(); q.fillStyle = noir; q.beginPath(); q.ellipse(0, 19, 7.8, 2.1, 0, 0, TAU); q.fill(); q.lineCap = "round"; trait(q, [[-8.6, 16.6], [-3.6, 15.4]], 1.5, "#fff");
-        q.fillStyle = vif; q.beginPath(); q.ellipse(0, 0, 7.6, 4.6, -0.12, 0, TAU); q.fill(); trait(q, [[-6, 2], [0, 2.8], [6, 1]], 1, css(o)); trait(q, [[-4.6, -1.6], [0.4, -2.5]], 1.7, "#fff");
-      }, -PI / 4 + 0.3); }
+    // un nœud naît du pincement : col court et étroit, collerette de latex au bord ondulé, couchée dans le prolongement de son boudin
+    for (const [i, n] of [[1, 1], [6, 1]]) { const s = (i + 0.5) * 64, d = (n - D[i & 3]) * 128, [c, o] = C[i & 3], bord = css(o), clair = css(mix(c, BLANC, 0.44));
+      at(g, (s + d) / 2, (s - d) / 2, 24, q => {
+        // le bord ondulé : trois vagues inégales
+        const V = [[-5.6, 16.4, -2.6, 14.4], [0.6, 18.8, 3.2, 14.6], [6.4, 16.2, 7.9, 11]], vague = () => V.forEach(v => q.quadraticCurveTo(...v));
+        const forme = () => { q.beginPath(); q.moveTo(-1, -1); q.bezierCurveTo(-1.3, 5, -2.6, 7.4, -7.8, 11.6); vague(); q.bezierCurveTo(2.8, 7.2, 1.3, 5, 1, -1); q.closePath(); };
+        q.lineJoin = q.lineCap = "round"; q.save(); q.shadowColor = "rgba(20,4,30,.8)"; q.shadowBlur = 5; q.shadowOffsetX = 1; q.shadowOffsetY = 2; q.fillStyle = bord; forme(); q.fill(); q.fill(); q.restore();
+        q.fillStyle = radial(q, 0, 0, 17, [[0, bord], [0.3, css(mix(c, o, 0.3))], [0.55, css(mix(c, BLANC, 0.1))], [1, css(mix(c, BLANC, 0.24))]]); forme(); q.fill();
+        // trois plis partent du col, puis l'ourlet du bord prend la lumière
+        for (const [x, y] of [[-3, 11.4], [0.3, 12.2], [3.4, 11]]) { q.fillStyle = css(mix(c, o, 0.75)); q.beginPath(); q.moveTo(-0.4, 4); q.quadraticCurveTo(x * 0.3 - 0.5, 8, x, y); q.quadraticCurveTo(x * 0.3 + 0.7, 8, 0.4, 4); q.fill(); }
+        q.strokeStyle = bord; q.lineWidth = 1.3; forme(); q.stroke(); q.save(); q.translate(0, -1.3); q.strokeStyle = clair; q.lineWidth = 1.1; q.beginPath(); q.moveTo(-6.6, 12.2); vague(); q.stroke(); q.restore();
+      }, -1.7); }
   },
   s1_cartonplein(g, R) { // colis : kraft à fines cannelures, ruban adhésif translucide coupé en dents de scie, pictogrammes à l'encre, une cible déjà touchée, un coin arraché
     const G = grain(R, 4096), encre = "#241a17", rouge = "#d4142c", K = [0.97, 1.045, 1.015, 0.9].map(k => [168 * k, 129 * k, 88 * k]);
@@ -119,7 +122,7 @@ export const MOTIFS = {
     // une bande de ruban, à plat le long de x, de x0 à x1, large de 40 points, centrée sur y = 0. travers : les cannelures du carton la croisent, sinon elles la suivent
     const bande = (q, x0, x1, travers, plis) => {
       const forme = () => { q.beginPath(); for (let i = 0; i <= 10; i++) q.lineTo(x0 + (i & 1 ? 4 : 0), i * 4 - 20); for (let i = 10; i >= 0; i--) q.lineTo(x1 - (i & 1 ? 4 : 0), i * 4 - 20); q.closePath(); };
-      q.save(); q.translate(1, 1.6); q.fillStyle = "rgba(50,28,12,.32)"; forme(); q.fill(); q.restore(); q.save(); forme(); q.clip(); q.fillStyle = "rgba(112,60,18,.7)"; q.fillRect(x0, -20, x1 - x0, 40);
+      q.save(); q.translate(1, 1.6); q.fillStyle = "rgba(50,28,12,.32)"; forme(); q.fill(); q.restore(); q.save(); forme(); q.clip(); q.fillStyle = "rgba(112,60,18,.82)"; q.fillRect(x0, -20, x1 - x0, 40);
       // le carton se devine dessous
       for (const [d, c] of [[0, "rgba(255,214,156,.07)"], [2, "rgba(46,20,4,.1)"]]) { q.fillStyle = c; if (travers) for (let x = Math.ceil(x0 / 4) * 4; x < x1; x += 4) q.fillRect(x + d, -20, 1.6, 40); else for (let y = -20; y < 20; y += 4) q.fillRect(x0, y + d, x1 - x0, 1.6); }
       q.fillStyle = chute(q, -16, -4, [[0, "rgba(255,230,190,0)"], [0.5, "rgba(255,230,190,.26)"], [1, "rgba(255,230,190,0)"]]); q.fillRect(x0, -16, x1 - x0, 12); q.fillStyle = "rgba(48,22,6,.6)"; q.fillRect(x0, -20, x1 - x0, 1.2); q.fillRect(x0, 18.8, x1 - x0, 1.2);
