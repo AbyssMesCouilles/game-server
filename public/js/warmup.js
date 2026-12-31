@@ -51,25 +51,30 @@ function samples() {
   const un = (m, f = F) => { const o = new THREE.Mesh(f, m); g.add(o); return o; };
   const lot = (m, teinte, f = F) => { const o = new THREE.InstancedMesh(f, m, 1); o.setMatrixAt(0, M); if (teinte) o.setColorAt(0, blanc); g.add(o); return o; };
   // une seule forme
-  for (const m of [B({ map }), B({ map, toneMapped: false }), B({ transparent: true, toneMapped: false }), B({ transparent: true, fog: false }), B({ side: D }), B({ map, side: D, transparent: true }), N({ side: D }), N({ side: D, transparent: true }), N({ side: THREE.BackSide }), N({ flatShading: true }),
+  for (const m of [B({ map }), B({ map, toneMapped: false }), B({ map, transparent: true }), B({ transparent: true, toneMapped: false }), B({ transparent: true, fog: false }), B({ side: D }), B({ map, side: D, transparent: true }), N({ side: D }), N({ side: D, transparent: true }), N({ side: THREE.BackSide }), N({ flatShading: true }),
     N({ map, side: D, alphaTest: 0.5 }), new THREE.MeshPhysicalMaterial({ clearcoat: 1, transparent: true }), liquidMaterial({ color: 0xffffff })]) un(m);
-  for (const m of atelierMats(map)) un(m, F4);
+  const atelier = atelierMats(map); for (const m of atelier) un(m, F4);
+  un(new THREE.MeshPhysicalMaterial({ clearcoat: 1, vertexColors: true }), F3); // ballon du sculpteur
+  const voile = forme(3); voile.morphTargetsRelative = true; for (const k of ["position", "normal"]) voile.morphAttributes[k] = Array.from({ length: 6 }, () => voile.attributes[k].clone()); // voile de l'atterrissage : six formes mélangées
+  un(N({ vertexColors: true, side: D }), voile);
   un(B({ vertexColors: true }), F3); un(N({ vertexColors: true, transparent: true }), F3); un(B({ vertexColors: true, side: D }), forme(3, false, true));
   g.add(new THREE.Sprite(new THREE.SpriteMaterial({ map })), new THREE.Sprite(new THREE.SpriteMaterial({ map, fog: false })), new THREE.Line(forme(0, false, true), new THREE.LineBasicMaterial()));
   // en plusieurs exemplaires, sans puis avec une teinte par exemplaire
-  for (const m of [B({}), B({ toneMapped: false }), B({ transparent: true }), B({ side: D }), B({ side: D, transparent: true }), B({ map, side: D }), B({ map, side: D, transparent: true }), N({ transparent: true }), facing(B({ map, side: D, transparent: true }))]) lot(m, false);
+  for (const m of [B({}), B({ toneMapped: false }), B({ transparent: true }), B({ side: D }), B({ side: D, transparent: true }), B({ map, side: D }), B({ map, side: D, transparent: true }), N({ transparent: true }), facing(B({ map, side: D, transparent: true })), facing(B({ map, side: D, transparent: true, toneMapped: false })), N({ map, emissiveMap: map })]) lot(m, false);
+  lot(atelier[0], false, F4); lot(atelier[0], true, F4); // fanfare et contre-ut : objets de l'atelier en plusieurs exemplaires
   lot(N({ vertexColors: true }), false, F3);
   for (const m of [B({ toneMapped: false }), B({ transparent: true }), B({ map, transparent: true }), B({ side: D }), N({ transparent: true }), N({ side: D }), facing(B({ map, side: D, transparent: true }))]) lot(m, true);
   lot(beamMat(), true, F4); lot(glowMat(), true, F4);
   // tenues : étoffe transparente, étoffe à deux faces qui bouge au vent
   g.add(new THREE.SkinnedMesh(os(forme(3)), N({ vertexColors: true, transparent: true })), new THREE.SkinnedMesh(os(forme(3, true)), tissuTemoin(N({ vertexColors: true, side: D }))));
-  // ombres : ces deux-là doivent vraiment être dessinées (voir ombresTemoins)
+  // ombres : celles-ci doivent vraiment être dessinées (voir ombresTemoins)
   ombres = new THREE.Group(); ombres.position.set(0, -80, 0);
   const a = new THREE.Mesh(F, N({ map, side: D, alphaTest: 0.5 })), b = new THREE.InstancedMesh(F, N({}), 1); b.setMatrixAt(0, M); b.setColorAt(0, blanc);
-  for (const o of [a, b]) { o.castShadow = true; o.frustumCulled = false; ombres.add(o); }
+  const c = new THREE.InstancedMesh(F4, atelier[0], 1); c.setMatrixAt(0, M);
+  for (const o of [a, b, c, new THREE.Mesh(F4, atelier[0]), new THREE.Mesh(voile, N({ vertexColors: true, side: D }))]) { o.castShadow = true; o.frustumCulled = false; ombres.add(o); }
   return g;
 }
-/** Deux petites formes posées loin sous la carte pendant le tour de préparation, derrière l'écran de chargement : le shader d'ombre
+/** Quelques petites formes posées loin sous la carte pendant le tour de préparation, derrière l'écran de chargement : le shader d'ombre
  *  des décors d'emotes se prépare avec les vrais réglages d'ombre de la carte. on = false : retirées avant de jouer. */
 export function ombresTemoins(scene, on) { if (!on) ombres?.removeFromParent(); else if (ombres) scene.add(ombres); }
 
