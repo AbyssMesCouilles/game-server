@@ -1,18 +1,54 @@
 {
-  "version": "S1.6.10",
+  "version": "S1.6.11",
   "title": "Saison 1 · Plein régime, tout le temps",
   "date": "31 décembre 2026",
   "sections": [
     {
-      "title": "Braquage réparé",
-      "icon": "🏦",
+      "title": "Plus d’images par seconde",
+      "icon": "⚡",
+      "intro": "Mesuré sur PC au calme, en 1440p, contre la version précédente. L’image reste la même.",
+      "items": [
+        "De +3 % à +20 % d’images par seconde selon la carte : Aéropostale passe d’environ 2 250 à 2 700, Lune de 3 000 à 3 500, Tokyo de 2 000 à 2 300.",
+        "La carte graphique travaille 14 à 34 % de moins par image : l’anticrénelage est fondu directement à l’écran, sans copie intermédiaire.",
+        "Le moteur 3D ne renvoie plus à la carte graphique les réglages qui n’ont pas changé.",
+        "Les personnages ne recalculent plus leurs os entre deux poses, et un joueur entièrement caché par un mur n’est plus dessiné.",
+        "Les ombres se mettent à jour 480 fois par seconde au plus : c’est déjà plus que ce qu’un écran peut montrer."
+      ]
+    },
+    {
+      "title": "Moins d’à-coups en combat",
+      "icon": "🎯",
       "intro": "",
       "items": [
-        "Le Braquage ne reste plus figé sur la vue du dessus au début du casse : les gardes s’affichent de nouveau."
+        "Le viseur et la barre d’endurance ne ralentissent plus l’image quand tu bouges ou que tu tires.",
+        "La première vitre cassée et la première longue rafale ne font plus sauter l’image : leurs effets sont préparés pendant le chargement."
+      ]
+    },
+    {
+      "title": "Corrections",
+      "icon": "🔧",
+      "intro": "",
+      "items": [
+        "Version PC : la feuille de style des commerces n’était pas livrée avec le jeu. C’est réparé."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.6.10",
+      "title": "Saison 1 · Plein régime, tout le temps",
+      "date": "31 décembre 2026",
+      "sections": [
+        {
+          "title": "Braquage réparé",
+          "icon": "🏦",
+          "intro": "",
+          "items": [
+            "Le Braquage ne reste plus figé sur la vue du dessus au début du casse : les gardes s’affichent de nouveau."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.6.9",
       "title": "Saison 1 · Plein régime, tout le temps",
