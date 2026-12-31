@@ -206,7 +206,7 @@ function nimPose(t, V, w) {
   // élan des bras pour se relever, puis pour le bond du retour
   const elan = hump(t, 8.52, 8.66, 8.76, 8.86) + .8 * hump(t, 8.88, 8.96, 9.04, 9.2); if (elan > 0) { a.R[0].lerp(V(-.4, -.25, .9), elan); a.R[1].lerp(V(-.15, .2, .95), elan); a.L[0].lerp(V(.4, -.25, .9), elan); a.L[1].lerp(V(.15, .2, .95), elan); }
   o.fingers.R = "flat"; o.fingers.L = pouce > .3 ? "fist" : "flat"; o.fingersK = rb * (pouce > 0 && pouce < .3 ? .5 : 1);
-  RAIDE.R[0] = V(-.1, -1, .02); RAIDE.R[1] = V(-.07, -1, 0); RAIDE.L[0] = V(.1, -1, .02); RAIDE.L[1] = V(.07, -1, 0); o.legs = raide > 0 ? RAIDE : undefined;
+  RAIDE.R[0] = V(-.1, -1, .02 + .1 * q); RAIDE.R[1] = V(-.07, -1, .1 * q); RAIDE.L[0] = V(.1, -1, .02 - .1 * q); RAIDE.L[1] = V(.07, -1, -.1 * q); o.legs = raide > 0 ? RAIDE : undefined;
   // pieds : un pas à la fois ; deux coups de talon pour insister
   const tap = hump(t, 2.18, 2.28, 2.28, 2.33) + hump(t, 2.48, 2.57, 2.57, 2.62), yr = nimYr(t), yl = nimYl(t);
   const mr = hump(t, .3, .41, .41, .52) + hump(t, 3.98, 4.09, 4.09, 4.2), ml = hump(t, .1, .22, .22, .34) + hump(t, 3.8, 3.91, 3.91, 4.02), up = max(max(0, o.bob) * (t < 8 ? raide : 0), bond);
