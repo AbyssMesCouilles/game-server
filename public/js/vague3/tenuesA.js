@@ -5,11 +5,11 @@
 import * as T from "three";
 import { TAU, ss, mix, bell, starGeo, shade, blendColor } from "../body.js";
 import { line } from "../oldBodies.js";
-import { d, both, legs, arms, ball, ring, lat, H, hl, belt, sheet, pt, fiche, O } from "../sugarAtelierTenues.js";
+import { d, both, legs, arms, ball, ring, lat, H, hl, sheet, pt, fiche, O } from "../sugarAtelierTenues.js";
 import { trail, even, cells, grid, cloth, skull, cord } from "../sugarDefile.js";
 
 const PI = Math.PI, sin = Math.sin, cos = Math.cos, abs = Math.abs, wr = a => Math.atan2(sin(a), cos(a));
-const IVORY = "#fff6ea", NAVY = "#17307a", BRASS = "#c98f3e", SAND = "#d8c39a", RED = "#e3263a", S = { mat: "satin" }, M = { mat: "metal" };
+const IVORY = "#fff6ea", BRASS = "#c98f3e", SAND = "#d8c39a", RED = "#e3263a", S = { mat: "satin" }, M = { mat: "metal" };
 
 // ---------- Outils ----------
 /** Petite voilure : n fuseaux, sommet en haut, bord festonné, bord posé à y = 0. */
@@ -21,6 +21,8 @@ const voile = (A, f, U, V, tint, w, { th = .006, mat = "satin" } = {}) => A.soli
 const cerceau = (A, avant = .58, arriere = .1) => { const hy = A.at("LeftUpLeg").y, ky = A.at("LeftLeg").y; return p => { if (p[1] > 1.03) return A.torso.weight(p, p[1]);
   const r = Math.max(.24, Math.hypot(p[0], p[2])), f = ss(-.35, .75, p[2] / r), h = (mix(arriere, avant, f) + .115 * ss(.6, .95, p[2] / r) * ss(.1, .3, hy - p[1])) * ss(-.1, .16, hy - p[1]), l = ss(-.75 * r, .75 * r, p[0]), q = .56 * ss(ky + .16, ky - .3, p[1]);
   return [["Hips", 1 - h], ["LeftUpLeg", h * l * (1 - q)], ["RightUpLeg", h * (1 - l) * (1 - q)], ["LeftLeg", h * l * q], ["RightLeg", h * (1 - l) * q]].sort((a, b) => b[1] - a[1]).slice(0, 4).map((x, i, T) => [x[0], x[1] / T.reduce((s, y) => s + y[1], 0)]).filter(x => x[1] > .004); }; };
+/** Tour du bassin sous une jupe, calculé une seule fois : point du buste à la hauteur y (jamais plus bas que .955), décollé de .012. */
+const bassin = (B, n = 180) => { const L = Array.from({ length: n + 1 }, (_, k) => B.at(.955, k / n * TAU, .012)); return (y, a) => { if (y > .955) return B.at(y, a, .012); const x = ((a / TAU) % 1 + 1) % 1 * n, i = x | 0, k = x - i, p = L[i], q = L[i + 1]; return [mix(p[0], q[0], k), y, mix(p[2], q[2], k)]; }; };
 /** Devant (s = 1) ou dos (s = -1) du buste, comme le sent une feuille tendue dessus : z(x, y). Les bosses comptent, les creux sont comblés. */
 const tendu = (A, s, y0, y1, X = .22, nx = 11, ny = 13) => {
   const B = A.torso, Z = [];
@@ -57,14 +59,14 @@ export const FICHES = {
   s1_ombelle: fiche({ skin: "#f1c9a8", coat: IVORY, pants: "#ff6a3d", glove: "#f6e6cb", shoe: IVORY, trim: RED, face: { eyes: "#8a5a2e", brow: "#6a2c16", hair: "#8a3b1e", mouth: "#c8414a", ears: true, angry: -.1, calotte: false } }),
   s1_cachet: fiche({ skin: "#d9a07a", coat: "#fbf1dc", pants: "#fbf1dc", glove: "#1f2a52", shoe: "#b3122e", trim: RED, face: { eyes: "#3a2a5e", brow: "#1b1a2a", hair: "#1b1a2a", mouth: "#b3122e", ears: true, angry: -.05, calotte: false } }),
   s1_gaspard: fiche({ skin: "#e9b98f", coat: "#1c264c", pants: "#161d3a", glove: IVORY, shoe: IVORY, trim: BRASS, face: { eyes: "#7d8ea3", brow: "#4a2b1c", hair: "#4a2b1c", mouth: "#9a4a40", ears: true, angry: -.04, calotte: false } }),
-  s1_mistral: fiche({ skin: "#eebf9f", coat: IVORY, pants: IVORY, shoe: "#2a2a33", trim: RED, face: { eyes: "#8fbbe4", brow: "#7d673f", hair: "#e2c999", mouth: "#c25a58", ears: true, angry: -.03, calotte: false } }),
+  s1_mistral: fiche({ skin: "#eebf9f", coat: IVORY, pants: IVORY, shoe: "#2a2a33", trim: RED, face: { eyes: "#8fbbe4", brow: "#7d673f", hair: "#d2b37b", mouth: "#c25a58", ears: true, angry: -.03, calotte: false } }),
 };
 
 /** Coupes : s1_x: { morph: "femme", spec: { … }, make(A, c, m) { … } }. Garde la forme « s1_x: { morph ». Morphologie prévue par le plan : Ombelle = femme, Dame Cachet = femme, Gaspard Hélice = homme, Mistral = fin. */
 export const COUPES = {
   // Ombelle : la robe-parachute. Douze fuseaux orange et ivoire gonflés d'air, douze suspentes, un harnais, une poignée rouge.
   s1_ombelle: { morph: "femme", nails: false, glove: true, spec: { bust: .022, waist: .95 }, make(A, c, m) {
-    const { skin, glove } = c, hair = m.face.hair, oy = m.head.oy, ORANGE = "#ff6a3d", ROPE = "#bfa678", w = cerceau(A), B = A.torso;
+    const { skin, glove } = c, hair = m.face.hair, oy = m.head.oy, ORANGE = "#ff6a3d", ROPE = "#bfa678", w = cerceau(A), B = A.torso, H0 = bassin(B);
     // sous la coupole, les jambes s'arrêtent au mollet : rien ne peut percer la voilure
     legs(A, [[1.6, .013, IVORY], [1.74, .016], [1.74, .006], [2.02, .006]], { ...S, cap0: true, fold: .004 });
     arms(A, [[-.2, .008, IVORY], [.1, .011], [.6, .009], [1.12, .008], [1.12, .013, glove], [1.2, .01], [2, .006]], { ...S, fold: .003 });
@@ -72,10 +74,10 @@ export const COUPES = {
     A.wrap(B, [[1.035, .004, IVORY], [1.06, .008], [1.25, .009], [1.46, .01], [1.54, .008], [1.54, 0, skin], [1.62, 0]], { ...S, cap0: true, fold: 0 });
     A.band(B, 1.534, IVORY, { w: .014, h: .004, out: .007, ...S });
     // jupe-voilure : elle bombe dès la taille, tombe droit, et chaque fuseau se gonfle jusqu'à l'ourlet festonné
-    const lobe = a => abs(cos(6 * a)), top = 1.085, len = a => 1.035 + .03 * lobe(a) ** .7 - .03 * bell(wr(a), .5);
+    const lobe = a => abs(cos(6 * a)), top = 1.085, len = a => 1.035 + .03 * lobe(a) ** .7 - .008 * bell(wr(a), .5);
     const der = a => bell(wr(a - PI), .85);
     const R = (v0, a) => { const v = Math.max(0, v0 - .048 * bell(wr(a - PI), .25) * (1 - v0)); return .3 * sin(PI / 2 * Math.min(1, v / .42)) ** .66 + .016 * v + .09 * der(a) * ss(.0, .16, v) + .035 * bell(wr(a), .8) * ss(.5, .95, v) + lobe(a) ** .6 * (.012 * ss(0, .2, v) + .034 * ss(.4, .95, v)) - .032 * ss(.9, 1, v); };
-    const at = (v, a, o = 0) => { const y = Math.max(.022, top - len(a) * v), p = B.at(Math.max(.955, y), a, .012), l = Math.hypot(p[0], p[2]) || 1, r = R(v, a) + o; return [p[0] * (1 + r / l), y, p[2] * (1 + r / l)]; };
+    const at = (v, a, o = 0) => { const y = Math.max(.022, top - len(a) * v), p = H0(y, a), l = Math.hypot(p[0], p[2]) || 1, r = R(v, a) + o; return [p[0] * (1 + r / l), y, p[2] * (1 + r / l)]; };
     voile(A, (u, v) => at(v, d(15) + u * TAU), cells(12, 8), [...even(22).map(([v]) => [v * .972, 0]), [.972, 1], [1, 1]], (i, j, u) => new T.Color(j ? SAND : i % 2 ? ORANGE : IVORY).multiplyScalar(.82 + .18 * lobe(d(15) + u * TAU) ** .5), w);
     // jupon : un fond plissé, en retrait de l'ourlet ; couchée ou en glissade, on ne voit jamais l'intérieur
     voile(A, (u, v) => { const a = u * TAU, p = at(.92, a, -.055), k = 1 - .93 * v; return [p[0] * k, p[1] + .1 * ss(0, .8, v) + .012 * sin(18 * a) * (1 - v), p[2] * k]; }, even(72), even(4), (i, j, u, v) => new T.Color(IVORY).multiplyScalar(.9 - .3 * v + .08 * sin(18 * u * TAU)), w, { th: .003 });
@@ -112,13 +114,13 @@ export const COUPES = {
     A.wrap(B, [[1.03, .004, COTE], [1.06, .008], [1.3, .009], [1.44, .01], [1.44, 0, skin], [1.62, 0]], { cap0: true, fold: 0 });
     // fourreau colonne de vélin, à peine évasé ; le rabat du bas de l'enveloppe monte en pointe vers le cachet
     const pli = v => d(4 + 82 * Math.max(0, (v - .01) / .935) ** 1.15);
-    const Q = { at: (v, a) => { const y = Math.max(.022, 1.1 - 1.075 * v), p = B.at(Math.max(.955, y), a, .012), l = Math.hypot(p[0], p[2]) || 1, r = -.008 * bell(v - .42, .18) + .085 * ss(.5, 1.02, v) ** 1.5; return [p[0] * (1 + r / l), y, p[2] * (1 + r / l)]; } };
+    const H0 = bassin(B), Q = { at: (v, a) => { const y = Math.max(.022, 1.1 - 1.075 * v), p = H0(y, a), l = Math.hypot(p[0], p[2]) || 1, r = -.008 * bell(v - .42, .18) + .085 * ss(.5, 1.02, v) ** 1.5; return [p[0] * (1 + r / l), y, p[2] * (1 + r / l)]; } };
     voile(A, (u, v) => Q.at(v, u * TAU), even(56), even(20).map(([v]) => [v * .945, 0]), (i, j, u, v) => abs(wr(u * TAU)) < pli(v) ? BAS : COTE, w, { mat: "main" });
     const on = (v, a, o) => { const p = Q.at(v, a), l = Math.hypot(p[0], p[2]) || 1; return [p[0] * (1 + o / l), p[1], p[2] * (1 + o / l)]; }, pose = (f, U, V, tint, th = .003) => voile(A, f, U, V, tint, w, { th, mat: "main" });
     // les deux plis de l'enveloppe : une arête claire, un côté dans l'ombre
     both((s, i) => pose((u, v) => { const k = mix(.02, .925, v), x = u * 2 - 1; return on(k, i * (pli(k) + (i * x) * .011 / Math.max(.12, Math.hypot(...Q.at(k, pli(k)).filter((_, q) => q !== 1)))), .004 + .005 * (1 - x * x)); }, [[0, 0], [.5, 0], [.5, 1], [1, 1]], even(18), j => (j ? 1 : 0) === (i > 0 ? 1 : 0) ? "#b99a63" : VELIN));
     // liseré de la poste aérienne à l'ourlet : des parallélogrammes égaux, comptés en longueur d'étoffe et non en angle
-    const tours = [0]; for (let k = 1; k <= 240; k++) { const p = Q.at(.97, (k - 1) / 240 * TAU), q = Q.at(.97, k / 240 * TAU); tours.push(tours[k - 1] + Math.hypot(p[0] - q[0], p[2] - q[2])); }
+    const tours = [0]; for (let k = 1, p = Q.at(.97, 0); k <= 240; k++) { const q = Q.at(.97, k / 240 * TAU); tours.push(tours[k - 1] + Math.hypot(p[0] - q[0], p[2] - q[2])); p = q; }
     const angle = s => { const T1 = tours[240], x = (s - Math.floor(s)) * T1; let lo = 0, hi = 240; while (hi - lo > 1) { const k = lo + hi >> 1; if (tours[k] <= x) lo = k; else hi = k; } return (lo + (x - tours[lo]) / (tours[hi] - tours[lo]) + 240 * Math.floor(s)) / 240 * TAU; };
     pose((u, v) => on(mix(.93, 1, v), angle(u + v * .046), .004), cells(36, 2), even(4), i => POSTE[i % 4], .006);
     // rabat : triangle de papier épais décollé du buste, d'une épaule à l'autre, en pointe jusqu'au-dessus de la taille ; le même, plus court, dans le dos
