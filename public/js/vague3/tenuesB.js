@@ -363,7 +363,7 @@ export const CASIER = [
 export const ATTITUDES = {
   s1_pelote: ["croise", { ex: "smirk", yaw: .2, h: [-.06, -.16] }],
   s1_gus: ["tasse", { ex: "happy", yaw: .16, sw: .1, H: { R: { at: "chest", p: [-.19, -.215, .3], f: [.75, .1, .6], n: [.65, 0, -.55], curl: "hold" }, L: { p: [.2, 1, .07], f: [-.1, -1, .2], n: [-1, 0, -.05], curl: "loose" } }, r: [-.4, -.85, .3, .4, .2, .9] }],
-  s1_come: ["coucou", { ex: "kawaii", roll: -.09, yaw: .22 }],
+  s1_come: ["coucou", { ex: "kawaii", roll: -.09, yaw: .22, g: [[6, .6, 1.6, .75, { r: [-.7, .05, .35, -.1, 1, .2], h: [.14, -.05], roll: .05 }]] }],
   s1_ninon: ["rire", { ex: "joy", yaw: -.18, sw: .12 }],
 };
 

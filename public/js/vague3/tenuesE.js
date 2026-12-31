@@ -371,7 +371,7 @@ export const CASIER = [
  *  Deux tenues ne peuvent pas avoir la même attitude avec les mêmes touches (test/corps.test.cjs). */
 export const ATTITUDES = {
   s1_altesse: ["flotte", { ex: "kawaii", yaw: .12, h: [.02, .06], up: .06, sw: .13 }],
-  s1_toutou: ["coucou", { ex: "happy", yaw: .05, h: [.03, .02], sw: .12 }],
+  s1_toutou: ["coucou", { ex: "happy", yaw: .05, h: [.03, .02], sw: .12, g: [[6, .6, 1.6, .78, { r: [-.7, .05, .35, -.1, 1, .2], h: [.14, -.05], roll: .05 }]] }],
   s1_carton: ["muscles", { ex: "joy", g: [[6, .6, 2, .45, { H: { L: null, R: null }, l: [1, .12, .12, -.35, 1, .05], r: [-1, .12, .12, .35, 1, .05], s: [-.22, .12], h: [.05, .4], ex: "joy" }]], yaw: .16, sw: .05, s: [-.17, 0], h: [.04, -.06] }],
   s1_languette: ["naturel", { ex: "kawaii", l: [.55, -1, 0, .34, -1, .08], r: [-.55, -1, 0, -.34, -1, .08], ft: [.075, .127, .03, -.075, .127, .03], hip: .1, s: [-.1, 0], h: [.06, 0], yaw: .06, sw: .05, F: { L: "flat", R: "flat" } }],
 };
