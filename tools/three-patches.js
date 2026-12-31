@@ -266,6 +266,84 @@ function patch(src) {
   rep("\t\tfunction projectObject( object, camera, groupOrder, sortObjects ) {", "\t\tfunction drawable( o ) { let d = !! ( o.isMesh || o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD ); for ( const c of o.children ) if ( drawable( c ) ) d = true; return o.hasDraw = d; }\n\t\tfunction projectObject( object, camera, groupOrder, sortObjects ) {");
   rep("\t\t\t\tprojectObject( children[ i ], camera, groupOrder, sortObjects );", "\t\t\t\tconst c = children[ i ]; if ( c.hasDraw === true || ( c.hasDraw === undefined && drawable( c ) ) ) projectObject( c, camera, groupOrder, sortObjects );");
   rep("\t\t\trenderObject( children[ i ], camera, shadowCamera, light, type );", "\t\t\tif ( children[ i ].hasDraw !== false ) renderObject( children[ i ], camera, shadowCamera, light, type );");
+  // 15) Valeurs d'une matière déjà à jour. À chaque objet dessiné, three.js recopiait toutes les valeurs de sa matière
+  //     (couleurs, réglages, repères des textures, brouillard converti par des puissances), puis les comparait une par une
+  //     avec celles de la carte. Une photo des valeurs dit en une passe si quelque chose a changé ; sinon rien n'est recopié,
+  //     et si le programme servait déjà cette matière, seules les textures, les lumières et les uniforms inconnus passent.
+  rep("\tfunction refreshFogUniforms( uniforms, fog ) {", `
+	const _bits = new Float64Array( 40 );
+	function repere( t ) {
+		if ( t.matrixAutoUpdate !== true ) return NaN;
+		const s = t.__rep || ( t.__rep = new Float64Array( 9 ).fill( NaN ) ), o = t.offset, r = t.repeat, c = t.center;
+		if ( s[ 0 ] !== o.x || s[ 1 ] !== o.y || s[ 2 ] !== r.x || s[ 3 ] !== r.y || s[ 4 ] !== t.rotation || s[ 5 ] !== c.x || s[ 6 ] !== c.y ) {
+			s[ 0 ] = o.x; s[ 1 ] = o.y; s[ 2 ] = r.x; s[ 3 ] = r.y; s[ 4 ] = t.rotation; s[ 5 ] = c.x; s[ 6 ] = c.y;
+			s[ 7 ] = s[ 7 ] >= 0 ? s[ 7 ] + 1 : 0;
+		}
+		return s[ 7 ] + t.id * 1048576;
+	}
+	// Vrai si aucune valeur n'a changé depuis le dernier appel pour cette matière.
+	function memesValeurs( p, m, fog, scene, versEcran ) {
+		if ( m.isMeshStandardMaterial ? m.isMeshPhysicalMaterial === true : ! ( m.isMeshLambertMaterial || m.isMeshBasicMaterial || m.isMeshDepthMaterial ) ) return false;
+		if ( m.specularMap || m.displacementMap ) return false;
+		const neuve = p.photo === null || p.photo === undefined;
+		if ( neuve ) { p.photo = new Float64Array( 40 ).fill( NaN ); p.riche = !! ( m.alphaMap || m.bumpMap || m.normalMap || m.emissiveMap || m.lightMap || m.aoMap || m.roughnessMap || m.metalnessMap || p.envMap ); }
+		const b = _bits, c = m.color, e = m.emissive, t = m.map;
+		b[ 0 ] = m.opacity; b[ 1 ] = m.alphaTest; b[ 2 ] = versEcran ? m.side : m.side + 8; b[ 3 ] = t ? repere( t ) : 0;
+		if ( c ) { b[ 4 ] = c.r; b[ 5 ] = c.g; b[ 6 ] = c.b; } else b[ 4 ] = b[ 5 ] = b[ 6 ] = 0;
+		if ( e ) { b[ 7 ] = e.r; b[ 8 ] = e.g; b[ 9 ] = e.b; b[ 10 ] = m.emissiveIntensity; } else b[ 7 ] = b[ 8 ] = b[ 9 ] = b[ 10 ] = 0;
+		if ( m.isMeshStandardMaterial ) { b[ 11 ] = m.roughness; b[ 12 ] = m.metalness; } else b[ 11 ] = b[ 12 ] = 0;
+		if ( fog && m.fog === true ) { const f = fog.color, l = fog.isFog; b[ 13 ] = f.r; b[ 14 ] = f.g; b[ 15 ] = f.b; b[ 16 ] = l ? fog.near : fog.density; b[ 17 ] = l ? fog.far : - 1; } else b[ 13 ] = b[ 14 ] = b[ 15 ] = b[ 16 ] = b[ 17 ] = 0;
+		let fin = 18;
+		// Les autres textures : leur présence ne peut changer qu'avec le programme.
+		if ( p.riche ) {
+			fin = 40;
+			b[ 18 ] = m.roughnessMap ? repere( m.roughnessMap ) : 0; b[ 19 ] = m.metalnessMap ? repere( m.metalnessMap ) : 0;
+			b[ 20 ] = m.alphaMap ? repere( m.alphaMap ) : 0;
+			b[ 21 ] = m.bumpMap ? repere( m.bumpMap ) : 0; b[ 22 ] = m.bumpMap ? m.bumpScale : 0;
+			if ( m.normalMap ) { b[ 23 ] = repere( m.normalMap ); b[ 24 ] = m.normalScale.x; b[ 25 ] = m.normalScale.y; } else b[ 23 ] = b[ 24 ] = b[ 25 ] = 0;
+			b[ 26 ] = m.emissiveMap ? repere( m.emissiveMap ) : 0;
+			b[ 27 ] = m.lightMap ? repere( m.lightMap ) : 0; b[ 28 ] = m.lightMap ? m.lightMapIntensity : 0;
+			b[ 29 ] = m.aoMap ? repere( m.aoMap ) : 0; b[ 30 ] = m.aoMap ? m.aoMapIntensity : 0;
+			if ( p.envMap ) { const r = p.envMapRotation; b[ 31 ] = p.envMap.id; b[ 32 ] = r.x; b[ 33 ] = r.y; b[ 34 ] = r.z; b[ 35 ] = m.reflectivity || 0; b[ 36 ] = m.refractionRatio || 0; b[ 37 ] = m.ior || 0; b[ 38 ] = m.envMapIntensity === undefined ? 0 : m.envMapIntensity; b[ 39 ] = scene.environmentIntensity === undefined ? 0 : scene.environmentIntensity; }
+			else b[ 31 ] = b[ 32 ] = b[ 33 ] = b[ 34 ] = b[ 35 ] = b[ 36 ] = b[ 37 ] = b[ 38 ] = b[ 39 ] = 0;
+		}
+		const s = p.photo;
+		for ( let i = 0; i < fin; i ++ ) if ( s[ i ] !== b[ i ] ) { for ( ; i < fin; i ++ ) s[ i ] = b[ i ]; p.valeurs = ( p.valeurs || 0 ) + 1; return false; }
+		return true;
+	}
+	function refreshFogUniforms( uniforms, fog ) {`);
+  rep("\t\t\tconst parameters = programCache.getParameters( material, lights.state, shadowsArray, scene, object );", "\t\t\tmaterialProperties.photo = null;\n\t\t\tconst parameters = programCache.getParameters( material, lights.state, shadowsArray, scene, object );");
+  rep("\t\trefreshFogUniforms: refreshFogUniforms,", "\t\trefreshFogUniforms: refreshFogUniforms,\n\t\tmemesValeurs: memesValeurs,");
+  rep("\t\t\t\tif ( fog && material.fog === true ) {\n\n\t\t\t\t\tmaterials.refreshFogUniforms( m_uniforms, fog );\n\n\t\t\t\t}\n\n\t\t\t\tmaterials.refreshMaterialUniforms(",
+    "\t\t\t\tconst memes = materials.memesValeurs( materialProperties, material, fog, scene, _currentRenderTarget === null );\n" +
+    "\t\t\t\tif ( ! memes && fog && material.fog === true ) {\n\n\t\t\t\t\tmaterials.refreshFogUniforms( m_uniforms, fog );\n\n\t\t\t\t}\n\n\t\t\t\tif ( ! memes ) materials.refreshMaterialUniforms(");
+  rep("\t\t\t\tWebGLUniforms.upload( _gl, getUniformList( materialProperties ), m_uniforms, textures );\n\n\t\t\t}\n\n\t\t\tif ( material.isShaderMaterial && material.uniformsNeedUpdate === true ) {",
+    "\t\t\t\tconst liste = getUniformList( materialProperties );\n" +
+    "\t\t\t\tif ( memes && liste.bindings && program.derniere === materialProperties && program.valeurs === materialProperties.valeurs ) WebGLUniforms.upload( _gl, liste.mobiles, m_uniforms, textures );\n" +
+    "\t\t\t\telse { WebGLUniforms.upload( _gl, liste, m_uniforms, textures ); program.derniere = materialProperties; program.valeurs = materialProperties.valeurs; }\n\n\t\t\t}\n\n\t\t\tif ( material.isShaderMaterial && material.uniformsNeedUpdate === true ) {");
+  rep("      seq.bindings = seq.map(u => materialProperties.uniforms[u.id]);",
+    "      seq.bindings = seq.map(u => materialProperties.uniforms[u.id]);\n" +
+    "      const mob = seq.filter( u => ! _photographies.has( u.id ) ); mob.bindings = mob.map( u => materialProperties.uniforms[ u.id ] ); seq.mobiles = mob;");
+  rep("class WebGLUniforms {", "const _photographies = new Set( [ 'opacity', 'diffuse', 'emissive', 'mapTransform', 'alphaMapTransform', 'bumpMapTransform', 'normalMapTransform', 'emissiveMapTransform', 'roughnessMapTransform', 'metalnessMapTransform', 'lightMapTransform', 'aoMapTransform', 'bumpScale', 'normalScale', 'alphaTest', 'envMapRotation', 'flipEnvMap', 'envMapIntensity', 'reflectivity', 'ior', 'refractionRatio', 'lightMapIntensity', 'aoMapIntensity', 'metalness', 'roughness', 'fogColor', 'fogNear', 'fogFar', 'fogDensity' ] );\nclass WebGLUniforms {");
+  // 16) Zones sans courant (public/js/power.js) : deux tableaux de 8 vecteurs renvoyés à chaque changement de programme,
+  //     soit 66 envois par image, alors qu'ils ne changent presque jamais. Un numéro de version, compté une fois par rendu.
+  rep("function setValueV4fArray( gl, v ) {", `let _nuitV = 0; const _nuitP = new Float64Array( 64 );
+function versionNuit() { const d = globalThis.__dark; if ( ! d ) return; const p = _nuitP; let k = 0, ch = false;
+	for ( let i = 0; i < 8; i ++ ) { const a = d.min[ i ], b = d.max[ i ];
+		if ( p[ k ] !== a.x || p[ k + 1 ] !== a.y || p[ k + 2 ] !== a.z || p[ k + 3 ] !== a.w || p[ k + 4 ] !== b.x || p[ k + 5 ] !== b.y || p[ k + 6 ] !== b.z || p[ k + 7 ] !== b.w ) {
+			p[ k ] = a.x; p[ k + 1 ] = a.y; p[ k + 2 ] = a.z; p[ k + 3 ] = a.w; p[ k + 4 ] = b.x; p[ k + 5 ] = b.y; p[ k + 6 ] = b.z; p[ k + 7 ] = b.w; ch = true; }
+		k += 8; }
+	if ( ch ) _nuitV ++; }
+function setValueV4fArray( gl, v ) {
+
+	if ( ( this.id === 'darkMin' || this.id === 'darkMax' ) && globalThis.__dark ) { if ( this.nuit === _nuitV ) return; this.nuit = _nuitV; }`);
+  rep("\t\t\tif ( scene.matrixWorldAutoUpdate === true ) scene.updateMatrixWorld();", "\t\t\tversionNuit();\n\t\t\tif ( scene.matrixWorldAutoUpdate === true ) scene.updateMatrixWorld();");
+  // 17) Uniforms communs cherchés par leur nom à chaque objet dessiné : trouvés une fois pour toutes.
+  rep("\t\t\tparseUniform( info, addr, this );\n\n\t\t}\n\n\t}", "\t\t\tparseUniform( info, addr, this );\n\n\t\t}\n\n\t\tconst m = this.map; this.uVue = m.modelViewMatrix; this.uNormale = m.normalMatrix; this.uMonde = m.modelMatrix; this.uProj = m.projectionMatrix; this.uCam = m.viewMatrix; this.uOrtho = m.isOrthographic; this.uExpo = m.toneMappingExposure; this.uOmbre = m.receiveShadow;\n\n\t}");
+  for (const [nom, u, v] of [["modelViewMatrix", "uVue", "object.modelViewMatrix"], ["normalMatrix", "uNormale", "object.normalMatrix"], ["modelMatrix", "uMonde", "object.matrixWorld"], ["projectionMatrix", "uProj", "camera.projectionMatrix"], ["viewMatrix", "uCam", "camera.matrixWorldInverse"], ["isOrthographic", "uOrtho", "camera.isOrthographicCamera === true"], ["toneMappingExposure", "uExpo", "_this.toneMappingExposure"], ["receiveShadow", "uOmbre", "object.receiveShadow"]])
+    rep(`p_uniforms.setValue( _gl, '${nom}', ${v} );`, `if ( p_uniforms.${u} !== undefined ) p_uniforms.${u}.setValue( _gl, ${v} );`);
+  // 18) Tables de données envoyées à chaque image (os, lots) : leurs réglages de filtrage font partie de leur clé, inutile de les renvoyer.
+  rep("\t\t\tsetTextureParameters( textureType, texture );\n\n\t\t\tlet mipmap;\n\t\t\tconst mipmaps = texture.mipmaps;", "\t\t\tif ( texture.isDataTexture !== true || texture.compareFunction || forceUpload === true || ! ( textureProperties.regle === textureProperties.__webglTexture ) ) { setTextureParameters( textureType, texture ); textureProperties.regle = textureProperties.__webglTexture; }\n\n\t\t\tlet mipmap;\n\t\t\tconst mipmaps = texture.mipmaps;");
   // 19) Anticrénelage MSAA fondu droit dans la toile par public/js/aa.js (directOut) : ni texture ni profondeur intermédiaires.
   rep("if ( renderTarget.samples > 0 ) {\n\n\t\t\tif ( useMultisampledRTT( renderTarget ) === false ) {", "if ( renderTarget.samples > 0 && renderTarget.directOut !== true ) {\n\n\t\t\tif ( useMultisampledRTT( renderTarget ) === false ) {");
   // 20) Lampe éteinte (l'éclair des tirs, presque toujours) : ni distance ni atténuation calculées pour chaque pixel.

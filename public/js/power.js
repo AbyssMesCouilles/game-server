@@ -7,7 +7,7 @@ import { fuse } from "./surface.js";
 
 const MAX_DARK = 8; // boîtes sombres à la fois (la base lunaire en compte 7)
 const DMIN = Array.from({ length: MAX_DARK }, () => new THREE.Vector4()), DMAX = Array.from({ length: MAX_DARK }, () => new THREE.Vector4());
-export const darkBounds = { min: DMIN, max: DMAX };
+export const darkBounds = { min: DMIN, max: DMAX }; globalThis.__dark = darkBounds; // lu par tools/three-patches.js (16)
 const EDGE = 0.25; // fondu au bord d'une zone (m) : plus fin qu'un mur, la face extérieure reste éclairée
 
 let installed = false;
