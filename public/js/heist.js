@@ -13,6 +13,7 @@ import { HeistSound } from "./heistSound.js";
 import { HeistPlan } from "./heistPlan.js";
 import { HeistEnd } from "./heistEnd.js";
 import { audio } from "./audio.js";
+import { postfx } from "./postfx.js";
 import { settings, keyLabel } from "./settings.js";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, ang = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -212,6 +213,14 @@ export class HeistView {
     }
   }
   // La caméra de cette image est définitive, y compris en spectateur et pendant l’alarme.
+  /** Le lot des gardes sert dès que ses shaders sont prêts ; d'ici là (gLot nul), ils sont dessinés un par un : même image. */
+  lotGardes(chars) {
+    this.gLot = null; const { renderer, camera, world } = this.g; if (!GardesLot.ok(renderer)) return;
+    const lot = new GardesLot(this.scene, chars), fini = () => { if (this.mort) lot.dispose(); else this.gLot = lot; };
+    // le plan est dessiné sans les effets avancés : une variante de plus s'ils sont actifs
+    const compile = o => Promise.all([postfx.compileAsync(renderer, o, camera, this.scene), this.plan.actif ? renderer.compileAsync(o, camera, this.scene) : null]);
+    lot.prepare(renderer, camera, this.scene, compile, world.sun?.shadow.map).then(fini, fini);
+  }
   dessinerGardes() {
     const camera = this.g.camera, cam = camera.position, plan = this.plan.actif;
     camera.updateMatrixWorld();
@@ -257,7 +266,7 @@ export class HeistView {
     }
     this.casM.count = casques; this.casM.visible = casques > 0;
     if (dirty) this.casM.instanceMatrix.needsUpdate = true;
-    if (this.gLot === undefined && this.guards.length && this.guards.every(G => G.cache || G.char)) this.gLot = GardesLot.ok(this.g.renderer) ? new GardesLot(this.scene, this.guards.filter(G => G.char).map(G => G.char)) : null; // null : dessin un par un
+    if (this.gLot === undefined && this.guards.length && this.guards.every(G => G.cache || G.char)) this.lotGardes(this.guards.filter(G => G.char).map(G => G.char));
     this.gLot?.range(this.guards, camera);
   }
   majCameras() {

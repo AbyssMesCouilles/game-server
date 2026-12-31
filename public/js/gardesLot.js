@@ -37,6 +37,15 @@ export class GardesLot {
     const id = this.ids.get(M[0].userData.proche); for (let i = 0; i < this.n; i++) { b.addInstance(id); b.setVisibleAt(i, false); }
     scene.add(b);
   }
+  /** Prépare les shaders du lot (couleurs et ombres) sans figer le jeu : compilés à sa première image, ils la figeaient 100 à 160 ms.
+   *  compile(objet) : préparation vers l'image du jeu ; ombres : carte d'ombres du soleil. */
+  async prepare(renderer, camera, scene, compile, ombres) {
+    const b = this.lot, old = renderer.getRenderTarget(), jobs = []; b.visible = false; if (!renderer.compileAsync) return;
+    jobs.push(compile(b));
+    try { this.ombre.side = this.mat.shadowSide ?? T.BackSide; b.material = this.ombre; renderer.setRenderTarget(ombres || null); if (ombres) jobs.push(renderer.compileAsync(b, camera, scene)); }
+    finally { b.material = this.mat; renderer.setRenderTarget(old); }
+    await Promise.all(jobs);
+  }
   /** Après les poses de l'image : range les gardes visibles. cam : caméra de l'image. */
   range(guards, cam) {
     const D = this.data, L = this.large * 4, b = this.lot, zoom = 2 / cam.projectionMatrix.elements[5]; let n = 0, change = false;
