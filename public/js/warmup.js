@@ -84,7 +84,7 @@ export function ombresTemoins(scene, on) { if (!on) ombres?.removeFromParent(); 
 
 // Gardien construit par petits morceaux : un personnage par temps libre au salon (avant : ~60 ms d'un bloc, juste
 // quand le bouton « Jouer » apparaît) ; d'un coup si une partie le demande avant la fin (derrière l'écran de chargement).
-let group = null, steps = null, next = 0, waiting = [], acteur = null;
+let group = null, steps = null, next = 0, coeur = 0, waiting = [], acteur = null, moteur = null, travail = null;
 // Emotes de la vague 3 dont les accessoires se sculptent à la première fois (4 à 15 ms d'image figée) : jouées une fois, sans être montrées.
 const REPETITIONS = ["s1_fanfare", "s1_pads", "s1_contreut", "s1_photobande", "s1_juges", "s1_soleil123", "s1_feve", "s1_atterrissage"];
 function repete(id) { try { acteur ??= new Character(); acteur.playEmote(id); acteur.update(0.05); acteur.update(0.05); acteur.cancelEmote(); } catch (e) { console.warn("répétition d'emote", id, e); } }
@@ -99,19 +99,21 @@ function buildSteps() {
         new THREE.MeshBasicMaterial({ color: 0xff3708, transparent: true, depthWrite: false })]) group.add(new THREE.Mesh(box, m)); },
     () => group.add(samples()),
     // décors d'emotes lourds (machine à sous, moto) : leurs formes prenaient 8 à 35 ms sur l'image où l'emote commence, à chaque fois
-    machineForms, () => { for (const t of machineImages()) queue.push(t); }, bikeForms,
-    ...REPETITIONS.map(id => () => repete(id)), () => { acteur?.dispose(); acteur = null; },
-    () => { for (const id of ["s1_cire", "s1_seizepas", "s1_bouquetfinal"]) lourdes.push(coatMaterial(id).map); for (const id of ["fx_caisse", "fx_trait", "fx_cymbale"]) lourdes.push(sugarTexture(id)); }];
+    machineForms, () => { for (const t of machineImages()) queue.push(t); }, bikeForms];
+  // le reste ne change aucun shader : il attend que ceux du gardien soient prêts (en même temps, le lancement durait 0,5 s de plus)
+  coeur = steps.length;
+  steps.push(() => { for (const id of ["s1_cire", "s1_seizepas", "s1_bouquetfinal"]) lourdes.push(coatMaterial(id).map); for (const id of ["fx_caisse", "fx_trait", "fx_cymbale"]) lourdes.push(sugarTexture(id)); if (moteur) sendTextures(moteur); },
+    ...REPETITIONS.map(id => () => repete(id)), () => { acteur?.dispose(); acteur = null; });
 }
 function finish() { group.updateMatrixWorld(true); keeper = group; for (const f of waiting.splice(0)) f(keeper); return keeper; }
-function buildNow() { if (keeper) return keeper; if (!steps) buildSteps(); while (next < steps.length) steps[next++](); return finish(); }
+function buildNow() { if (!steps) buildSteps(); while (next < steps.length) steps[next++](); return keeper || finish(); }
 function buildLater(done) {
   if (keeper) return done(keeper);
   waiting.push(done); if (steps) return; buildSteps();
   const later = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 1500 }) : f => setTimeout(f, 30);
-  const step = d => { if (keeper) return; const end = performance.now() + Math.min(2, d?.timeRemaining?.() ?? 2);
-    do steps[next++](); while (next < steps.length && performance.now() < end);
-    if (next < steps.length) later(step); else finish(); };
+  const step = d => { if (next >= steps.length) return; const end = performance.now() + Math.min(2, d?.timeRemaining?.() ?? 2);
+    do { steps[next++](); if (next === coeur) { finish(); const suite = () => later(step); return void Promise.resolve(travail).then(suite, suite); } } while (next < steps.length && performance.now() < end);
+    if (next < steps.length) later(step); };
   later(step);
 }
 
@@ -132,7 +134,7 @@ export function warmVariants(renderer, scene, camera, lazy = false) {
   if (!renderer?.compileAsync || !scene || warmed.has(scene)) return;
   warmed.add(scene);
   const go = k => { try {
-    const compiled = postfx.compileAsync(renderer, k, camera, scene); // cible des effets avancés s'ils sont actifs
+    moteur = renderer; const compiled = travail = postfx.compileAsync(renderer, k, camera, scene); // cible des effets avancés s'ils sont actifs
     k.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
       for (const m of ms) for (const key of TEX_KEYS) { const t = m[key]; if (t?.isTexture && !sentTex.has(t)) { sentTex.add(t); queue.push(t); } } });
     if (!lazy && !globalThis.PLAIN3D) for (const t of lourdes.splice(0)) renderer.initTexture(t); // une partie s'ouvre : tout de suite, derrière l'écran de chargement
