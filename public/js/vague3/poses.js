@@ -40,14 +40,15 @@ export const attitudes=K=>{
   // Violoncelle : l'archet posé sur les cordes, puis décollé pour battre la mesure.
   const archet=(y,z,f=0)=>vise(CELLO.P(0,.7+y,.092+z),[0,-.9+f*.5,.35+f],[0,-.35-f,-.94],MECHE,"hold"), manche={p:CELLO.P(.034,.985,.018),f:[-.28,.12,.95],n:[-1,.1,-.25],curl:"hold"};
   // Sous voile : les deux sangles de devant passent dans les poings, comme les cordes d'une balançoire.
-  const sangle=k=>({p:[k*.292,1.56,.125],f:[-k*.3,.05,.95],n:[-k*.95,0,-.3],curl:"bar"});
+  const sangle=k=>({p:[k*.292,1.47,.125],f:[-k*.3,.05,.95],n:[-k*.95,0,-.3],curl:"bar"});
   // Maille après maille : une aiguille dans chaque poing, le tricot pend entre les deux.
   const aiguille=(k)=>({p:[k*.128,.972,.352],f:[-k*.42,.1,.9],n:[-k*.72,-.62,-.25],curl:"hold"});
   // Escabeau : la main visse l'étoile d'un quart de tour ; plus tard elle redescend au menton. Le dernier geste s'ajoute au précédent (même main).
-  const etoile=q=>({p:[-.317+.012*q,2.238,.125+.02*q],f:[-.03,1,.12],n:[.1+.75*q,-.1,1-.45*q],curl:"cup"}), rampe={p:[.425,1.335,.075],f:[-.35,-.25,.9],n:[.1,-1,-.1],curl:"hold"}, menton2={at:"head",p:[-.05,-.075,.135],f:[.42,.88,-.1],n:[.38,.25,-.88],curl:"point"};
-  const DESCENTE=[7.6,2.9,2.15,.95,{H:{R:menton2},r:[-.35,-.8,.5,.35,.9,.2],up:.29,dx:0,ft:[.11,.445,.0,-.07,.427,0],s:[-.04,-.05],h:[.02,.02],roll:0,ex:"proud"}];
+  const etoile=q=>({p:[-.427+.012*q,2.055,.165+.02*q],f:[-.18,1,.15],n:[.1+.75*q,-.1,1-.45*q],curl:"cup"}), rampe={p:[.425,1.235,.075],f:[-.35,-.25,.9],n:[.1,-1,-.1],curl:"hold"}, menton2={at:"head",p:[-.05,-.075,.135],f:[.42,.88,-.1],n:[.38,.25,-.88],curl:"point"};
+  const DESCENTE=[7.6,2.9,2.15,.95,{H:{R:menton2},r:[-.95,-.25,.45,-.05,.9,.45],up:.19,dx:-.04,ft:[.07,.345,.0,-.1,.327,0],s:[-.04,-.05],h:[.02,.02],roll:0,ex:"proud"}];
+  // Bolide : les jambes descendent tout droit sous le plancher du salon, cachées par le carton. Pliées sous le capot, elles y faisaient passer les longs manteaux.
   // Vous êtes prêts ? (écrit en miroir : m vaut 1, la montre est donc au poignet gauche)
-  const poing={p:[.2,1.08,.0],f:[-.86,-.3,.4],n:[.15,-.55,-.85],curl:"fist"}, poignet=(x,y,z)=>({at:"chest",p:[x,y,z],f:[.95,.1,.16],n:[.02,-.72,-.68],curl:"fist"}), quoi=k=>({at:"chest",p:[k*.35,-.13,.27],f:[k*.55,.12,.8],n:[-k*.12,1,.12],curl:"flat"});
+  const poing={p:[.225,1.147,-.04],f:[-.72,-.42,.07],n:[-.05,-.4,-.9],curl:"fist"}, poignet=(x,y,z)=>({at:"chest",p:[x,y,z],f:[.95,.1,.16],n:[.02,-.72,-.68],curl:"fist"}), quoi=k=>({...(k<0?{at:"chest",p:[-.35,-.13,.27]}:{p:[.39,1.15,.23]}),f:[k*.55,.12,.8],n:[-k*.12,1,.12],curl:"flat"});
   // Parapluie : le manche suit la direction D ; les deux poings sont calculés sur la même ligne, au repos (v = 0) comme sous la rafale (v = 1).
   const manchePluie=(gauche,v)=>{const a=.76+.34*v,D=[0,Math.sin(a),Math.cos(a)],c=[.0,1.165+.15*v,.45-.07*v],n=gauche?[-1,0,0]:[1,0,0],f=[0,-D[2],D[1]];return gauche?{p:c.map((x,i)=>x+D[i]*.105-f[i]*.02-n[i]*.026),f,n,curl:"bar"}:vise(c,f,n,[0,.02,.026],"bar");};
   return {
@@ -56,15 +57,15 @@ export const attitudes=K=>{
       [8.5,5.1,.06,.2,{H:{R:plume(.012,0,.008),L:joue},h:[-.15,.1],s:[.05,.02],ex:"focus"}],[8.5,5.36,.06,.2,{H:{R:plume(-.008,0,.012),L:joue},h:[-.15,.1],s:[.05,.02],ex:"focus"}],[8.5,5.62,.5,.2,{H:{R:plume(.02,0,.004),L:joue},h:[-.15,.1],s:[.05,.02],ex:"focus"}]]},
   s1_mesures:{de:K.SIT,prop:["v3_violoncelle","v3_archet"],H:{R:archet(0,0),L:manche},l:[.6,-.7,.4,-.4,.3,.85],r:[-.6,-.75,.35,.2,-.45,.85],s:[.06,.04],h:[-.12,.16],yaw:0,hip:0,roll:-.045,ft:[.41,.127,.13,-.37,.127,.13],ex:"calm",lk:.03,sw:.05,
     g:[[8.5,2.2,.9,.6,{h:[.12,.5],s:[-.04,.1],roll:0,ex:"serein"}],[8.5,4.3,.04,.24,{H:{R:archet(.02,.05,.25)},h:[.06,.1],s:[-.02,.05],roll:0,ex:"serein"}],[8.5,4.82,.04,.24,{H:{R:archet(.02,.05,.25)},h:[.06,-.1],s:[-.02,.05],roll:0,ex:"serein"}]]},
-  s1_sousvoile:{prop:"v3_voile",H:{R:sangle(-1),L:sangle(1)},l:[.7,-.6,.35,.15,.85,.5],r:[-.7,-.6,.35,-.15,.85,.5],up:.09,air:.012,kick:1,ft:[.12,.53,-.3,-.1,.325,.05],hip:.12,s:[.03,.03],h:[-.16,-.14],roll:.015,ex:"happy",lk:.22,sw:.16,
-    g:[[7,1.8,.75,.5,{h:[-.3,.05],s:[.12,0],up:.05,ft:[.12,.46,-.34,-.09,.215,.04],ex:"effort"}],[7,3.55,.55,.4,{h:[.05,.32],s:[-.05,.05],up:.135,ft:[.15,.6,-.24,-.13,.4,.13],ex:"unsure"}]]},
+  s1_sousvoile:{prop:"v3_voile",H:{R:sangle(-1),L:sangle(1)},l:[.7,-.6,.35,.15,.85,.5],r:[-.7,-.6,.35,-.15,.85,.5],up:.0,air:.012,kick:1,ft:[.12,.47,-.3,-.1,.275,.05],hip:.12,s:[.03,.03],h:[-.16,-.14],roll:.015,ex:"happy",lk:.22,sw:.16,
+    g:[[7,1.8,.75,.5,{h:[-.3,.05],s:[.12,0],up:-.03,ft:[.12,.4,-.34,-.09,.175,.03],ex:"effort"}],[7,3.55,.55,.4,{h:[.05,.32],s:[-.05,.05],up:.045,ft:[.15,.54,-.24,-.13,.35,.13],ex:"unsure"}]]},
   s1_mailles:{de:K.SIT,prop:["v3_pelote","v3_tricot"],up:-.3,H:{R:aiguille(-1),L:aiguille(1)},l:[.6,-.75,.25,-.45,-.05,.9],r:[-.6,-.75,.25,.45,-.05,.9],s:[.1,0],h:[-.2,.02],hip:.06,ft:[-.055,.14,.5,.06,.127,.44],ex:"focus",lk:.05,sw:.04,
     g:[[7.5,1.7,.25,.45,{h:[-.1,.42],s:[.02,.06],ex:"awe"}],[7.5,2.4,.25,.45,{h:[-.1,-.02],s:[.02,0],ex:"awe"}],[7.5,3.1,.3,.45,{h:[-.1,-.42],s:[.02,-.06],ex:"awe"}],[7.5,4.45,.05,.22,{h:[-.3,0],s:[.04,0],ex:"happy"}],[7.5,4.95,.05,.22,{h:[-.3,0],s:[.04,0],ex:"happy"}]]},
-  s1_bolide:{prop:["v3_bolide","v3_volant"],up:-.8,hip:0,H:{R:volant(.25,[.02,.665,.38])},l:[.75,.3,.3,.15,1,.12],r:[-.55,-.6,.5,.4,.1,.9],F:{L:"fist",R:"bar"},ft:[.1,.127,.58,-.1,.127,.58],s:[-.02,.12],h:[.04,-.1],roll:.125,ex:"joy",lk:.05,sw:.05,beat:[.006,21],
+  s1_bolide:{prop:["v3_bolide","v3_volant"],up:-.8,hip:0,H:{R:volant(.25,[.02,.665,.38])},l:[.75,.3,.3,.15,1,.12],r:[-.55,-.6,.5,.4,.1,.9],F:{L:"fist",R:"bar"},ft:[.1,-.56,.0,-.1,-.56,.03],s:[-.02,.12],h:[.04,-.1],roll:.125,ex:"joy",lk:.05,sw:.05,beat:[.006,21],
     g:[[6.8,1.5,.55,.36,{H:{R:volant(1.15,[.02,.665,.38])},roll:-.17,s:[.06,-.22],h:[0,.24],l:[.95,-.15,.35,.35,.9,.25],ex:"focus"}],[6.8,3.3,1,.34,{roll:0,s:[-.12,0],h:[.12,-.05],l:[.5,.75,.15,-.05,1,.05],up:-.785,ex:"shout"}]]},
-  s1_echelle:{prop:"v3_escabeau",H:{R:etoile(0),L:rampe},l:[.55,-.75,.2,.1,-.35,.9],r:[-.3,.95,.2,-.08,1,.12],up:.33,dx:-.035,kick:1,ft:[.15,.62,-.33,-.045,.427,.0],hip:.1,s:[-.1,.05],h:[.4,-.32],roll:.02,ex:"effort",lk:.02,sw:.04,
-    g:[[7.6,1,.12,.24,{H:{R:etoile(1)},h:[.44,-.36]}],[7.6,1.75,.12,.24,{H:{R:etoile(1)},h:[.44,-.36]}],DESCENTE,
-      [7.6,4.95,.35,.3,{H:{R:menton2},h:[.78,-.64],ex:"unsure"}]]},
+  s1_echelle:{prop:"v3_escabeau",H:{R:etoile(0),L:rampe},l:[.55,-.75,.2,.1,-.35,.9],r:[-.3,.95,.2,-.08,1,.12],up:.235,dx:-.045,kick:1,ft:[.17,.54,-.36,-.05,.327,.0],hip:.1,s:[-.08,.05],h:[.36,-.42],roll:.05,ex:"effort",lk:.02,sw:.04,
+    g:[[7.6,1,.12,.24,{H:{R:etoile(1)},h:[.4,-.46]}],[7.6,1.75,.12,.24,{H:{R:etoile(1)},h:[.4,-.46]}],DESCENTE,
+      [7.6,4.95,.35,.3,{H:{R:menton2},h:[.7,-.86],ex:"unsure"}]]},
   s1_attente:{m:1,prop:"v3_montre",H:{R:poignet(-.03,.0,.31),L:poing},r:[-.5,-.7,.5,.85,.25,.4],l:K.AK_L,ft:[.1,.127,-.04,-.2,.127,.15],hip:-.45,roll:-.055,dx:.045,s:[.02,.04],h:[-.27,.08],ex:"pout",tap:1,lk:.03,sw:.05,
     g:[[7,1.5,.5,.42,{h:[.34,.42],s:[-.14,.08],ex:"unsure"}],[7,2.86,.85,.5,{H:{R:quoi(-1),L:quoi(1)},r:[-.7,-.6,.4,-.3,.1,.95],l:[.7,-.6,.4,.3,.1,.95],h:[.06,-.1],s:[-.06,-.02],up:.012,ex:"talk"}],[7,5,.7,.3,{H:{R:poignet(-.02,.085,.27)},h:[-.22,.06],s:[.08,.05],ex:"focus"}]]},
   s1_retourne:{prop:"v3_retourne",yaw:1.0,H:{R:manchePluie(0,0),L:manchePluie(1,0)},l:[.3,-.6,.75,-.15,.1,1],r:[-.3,-.6,.75,.15,.1,1],up:-.085,hip:.3,ft:[.1,.127,-.02,-.11,.127,-.5],s:[.4,0],h:[.2,-.3],ex:"effort",lk:.04,sw:.06,beat:[.007,15],
@@ -86,15 +87,15 @@ export const variantes=K=>{
   // Bolide en jupe : debout dans la voiture (courte), ou à côté, le volant brandi comme un trophée (longue).
   const C0=[.015,1.12,.36], C1={at:"chest",p:[-.17,.02,.33],f:[-.05,.75,.6],n:[.98,.05,.1],curl:"bar"};
   // Escabeau en jupe : la même scène, les deux pieds côte à côte sur la marche (« air » presque nul : la pose est au-dessus du sol).
-  const ech={kick:0,air:.0001,ft:[.055,.427,.015,-.075,.427,-.01]};
+  const ech={kick:0,air:.0001,ft:[.055,.327,.015,-.075,.327,-.01]};
   return {
   longue:{
     s1_retourne:["s1_retourne",{up:-.02,ft:[.09,.127,-.02,-.09,.127,-.16],s:[.3,0],hip:.2}],
-    s1_echelle:["s1_echelle",{...ech,dx:-.05,ft:[.03,.427,.01,-.09,.427,-.01]}],
+    s1_echelle:["s1_echelle",{...ech,dx:-.05,ft:[.03,.327,.01,-.09,.327,-.01]}],
     s1_bolide:["s1_bolide",{dec:[.84,-.22],up:0,ft:[.1,.127,.04,-.1,.127,-.03],roll:0,hip:.2,F:{L:"rest",R:"bar"},H:{R:C1,L:K.hipL},l:K.AK_L,r:[-.5,-.7,.4,.1,.8,.5],s:[-.1,-.08],h:[.08,.1],ex:"proud",beat:null,
       g:[[6.8,1.5,.6,.45,{h:[-.02,.45],s:[-.06,.12],ex:"smirk"}],[6.8,3.4,.9,.45,{H:{R:{...C1,p:[-.19,.17,.36]}},s:[-.18,-.05],h:[.2,-.05],ex:"shout"}]]}],
     s1_mailles:montre(.58,[.1,.127,.04,-.1,.127,-.03]),
-    s1_sousvoile:["s1_sousvoile",{kick:0,up:.1,ft:[.055,.285,.03,-.055,.28,0],g:[[7,1.8,.75,.5,{h:[-.3,.05],s:[.12,0],up:.06,ft:[.05,.235,.03,-.05,.23,.01],ex:"effort"}],[7,3.55,.55,.4,{h:[.05,.32],s:[-.05,.05],up:.135,ft:[.06,.35,.06,-.06,.345,.03],ex:"unsure"}]]}],
+    s1_sousvoile:["s1_sousvoile",{kick:0,up:.025,ft:[.055,.215,.03,-.055,.21,0],g:[[7,1.8,.75,.5,{h:[-.3,.05],s:[.12,0],up:.0,ft:[.05,.18,.03,-.05,.175,.01],ex:"effort"}],[7,3.55,.55,.4,{h:[.05,.32],s:[-.05,.05],up:.055,ft:[.06,.27,.06,-.06,.265,.03],ex:"unsure"}]]}],
     s1_mesures:debout(.66,[.1,.127,.04,-.1,.127,-.03]),
     s1_critique:["s1_critique",{up:-.37,ft:[.1,.17,.3,-.06,.15,.33]}],
   },
@@ -103,7 +104,7 @@ export const variantes=K=>{
     s1_echelle:["s1_echelle",ech],
     s1_bolide:["s1_bolide",{up:0,ft:[.1,.127,-.05,-.1,.127,-.08],H:{R:volant(.25,C0)},roll:.07,g:[[6.8,1.5,.55,.36,{H:{R:volant(1.15,C0)},roll:-.08,s:[.06,-.22],h:[0,.24],l:[.95,-.15,.35,.35,.9,.25],ex:"focus"}],[6.8,3.3,1,.34,{roll:0,s:[-.12,0],h:[.12,-.05],l:[.5,.75,.15,-.05,1,.05],up:.01,ex:"shout"}]]}],
     s1_mailles:montre(.47,K.PIEDS),
-    s1_sousvoile:["s1_sousvoile",{kick:0,up:.115,ft:[-.03,.29,.05,.045,.3,-.04],g:[[7,1.8,.75,.5,{h:[-.3,.05],s:[.12,0],up:.06,ft:[-.02,.225,.05,.04,.235,-.03],ex:"effort"}],[7,3.55,.55,.4,{h:[.05,.32],s:[-.05,.05],up:.135,ft:[-.03,.37,.07,.045,.38,-.03],ex:"unsure"}]]}],
+    s1_sousvoile:["s1_sousvoile",{kick:0,up:.03,ft:[-.03,.215,.05,.045,.225,-.04],g:[[7,1.8,.75,.5,{h:[-.3,.05],s:[.12,0],up:-.005,ft:[-.02,.175,.05,.04,.185,-.03],ex:"effort"}],[7,3.55,.55,.4,{h:[.05,.32],s:[-.05,.05],up:.06,ft:[-.03,.29,.07,.045,.3,-.03],ex:"unsure"}]]}],
     s1_mesures:debout(.56,K.PIEDS),
     s1_critique:["s1_critique",{prop:["v3_defile","v3_gueridon","v3_stylo"],dec:[-.46,-.06],up:0,ft:K.PIEDS,hip:.3,H:{R:note(.03,.02,.12),L:index},r:[-.4,-.85,.35,.05,-.5,.85],l:[.6,-.75,.3,-.5,.8,.25],s:[.02,-.12],h:[.08,-.2],
       g:[[8.5,1.5,.35,.65,{h:[-.24,-.3]}],[8.5,3.4,.35,.45,{h:[.2,-.1],s:[-.08,-.1],ex:"unsure"}],[8.5,5.1,.06,.2,{H:{R:note(.012,.008,.03)},h:[-.14,-.4],s:[.3,-.2],roll:.05,up:-.03,ex:"focus"}],[8.5,5.36,.06,.2,{H:{R:note(-.008,.012,.03)},h:[-.14,-.4],s:[.3,-.2],roll:.05,up:-.03,ex:"focus"}],[8.5,5.62,.5,.2,{H:{R:note(.02,.004,.03)},h:[-.14,-.4],s:[.3,-.2],roll:.05,up:-.03,ex:"focus"}]]}],
@@ -174,12 +175,12 @@ export const objets=K=>{
       return colle(o);},rough:.34},
   v3_archet:{hand:1,make:()=>{const y=MECHE[1],z=MECHE[2],s=z-.03,b=[];for(let i=0;i<=8;i++){const k=i/8;b.push([.045-k*.66,y,s+.012*Math.sin(k*Math.PI)]);}return colle([[tube(b,.0052,14,6),0x8a3f1c],[barre([.012,y,z],[-.6,y,z],.0024,.0024,4),0xfffaf0],[at(bloc(.05,.013,.022,.003),.012,y,z-.012),0x2a1d1c],[at(bille(.006,8,5),.012,y+.007,z-.012),0xfff3e4],[at(bloc(.018,.01,.028,.003),-.606,y,z-.012,0,.25),0x8a3f1c],[barre([.045,y,s],[.062,y,s],.006,.0055,8),DORE],[barre([-.03,y,s+.001],[-.075,y,s+.003],.0063,.0063,8),DORE]]);},rough:.4},
   // Petite voile de parachute : huit fuseaux gonflés, douze suspentes, quatre sangles. Les sangles de devant passent dans les mains.
-  v3_voile:{make:()=>{const o=[],SABLE=0xd8c39a,ORANGE=0xff6a3d,IVOIRE=0xfff3e0,n=8,R=.56,Y=2.27,HA=.25,bord=(a,k)=>{const lob=Math.abs(Math.cos(a*n/2)),r=Math.sin(k*1.5)/Math.sin(1.5);return [Math.cos(a)*R*r*(1-.05*lob*k),Y+HA*(Math.cos(k*1.5)-Math.cos(1.5))/(1-Math.cos(1.5))+.035*lob*k*k*k+.014*(1-lob)*Math.sin(k*3),Math.sin(a)*R*r*(1-.05*lob*k)];};
+  v3_voile:{make:()=>{const o=[],SABLE=0xd8c39a,ORANGE=0xff6a3d,IVOIRE=0xfff3e0,n=8,R=.56,Y=2.075,HA=.21,bord=(a,k)=>{const lob=Math.abs(Math.cos(a*n/2)),r=Math.sin(k*1.5)/Math.sin(1.5);return [Math.cos(a)*R*r*(1-.05*lob*k),Y+HA*(Math.cos(k*1.5)-Math.cos(1.5))/(1-Math.cos(1.5))+.035*lob*k*k*k+.014*(1-lob)*Math.sin(k*3),Math.sin(a)*R*r*(1-.05*lob*k)];};
       for(let i=0;i<n;i++){const p=[],I=[],u=6,v=8;for(let j=0;j<=v;j++)for(let q=0;q<=u;q++)p.push(...bord((i+q/u-.5)/n*TAU,.1+.9*j/v));for(let j=0;j<v;j++)for(let q=0;q<u;q++){const a=j*(u+1)+q,b=a+1,c=a+u+1;I.push(a,b,c,b,c+1,c);}const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(p,3));g.setIndex(I);g.computeVertexNormals();const A=new T.Color(i%2?IVOIRE:ORANGE),B=new T.Color(i%2?0xffd9b8:0xe2452a),C=new T.Color();o.push([g,(x,y,z,m)=>C.copy(A).lerp(B,Math.pow(Math.floor(m/(u+1))/v,2.2)*.75)]);}
       {const b=[];for(let i=0;i<n*4;i++)b.push(bord(i/(n*4)*TAU,1));o.push([tube(b,.009,56,5,true),0xff7fae]);const c=[];for(let i=0;i<12;i++)c.push(bord(i/12*TAU,.1));o.push([tube(c,.011,18,5,true),DORE]);}
       const plat=(a,b,l=.028)=>{const A=V(...a),B=V(...b),D=B.clone().sub(A),g=bloc(l,D.length(),.006,.002);g.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0,1,0),D.normalize()));return g.translate((A.x+B.x)/2,(A.y+B.y)/2,(A.z+B.z)/2);};
-      for(const s of [-1,1])for(const f of [1,-1]){const m=f>0?[s*.33,1.93,.12]:[s*.31,1.93,-.13],bas=f>0?[s*.292,1.56,.125]:[s*.13,1.47,-.07];
-        o.push([plat(bas,m),SABLE],[at(anneau(.02,.006,12,5),...m,0,s*.5),DORE],[at(bloc(.034,.02,.012,.003),bas[0]+(m[0]-bas[0])*.82,bas[1]+(m[1]-bas[1])*.82,bas[2]+(m[2]-bas[2])*.82),0xc49a5a]);if(f>0){o.push([plat(bas,[s*.085,1.2,.01]),SABLE]);for(const y of [1.505,1.62])o.push([at(anneau(.017,.007,12,6),s*(.292+(y-1.56)*.1),y,.125,Math.PI/2),ORANGE]);}
+      for(const s of [-1,1])for(const f of [1,-1]){const m=f>0?[s*.335,1.79,.12]:[s*.315,1.79,-.13],bas=f>0?[s*.292,1.47,.125]:[s*.13,1.38,-.07];
+        o.push([plat(bas,m),SABLE],[at(anneau(.02,.006,12,5),...m,0,s*.5),DORE],[at(bloc(.034,.02,.012,.003),bas[0]+(m[0]-bas[0])*.82,bas[1]+(m[1]-bas[1])*.82,bas[2]+(m[2]-bas[2])*.82),0xc49a5a]);if(f>0){o.push([plat(bas,[s*.085,1.11,.01]),SABLE]);for(const y of [1.415,1.53])o.push([at(anneau(.017,.007,12,6),s*(.292+(y-1.47)*.13),y,.125,Math.PI/2),ORANGE]);}
         for(const d of [-1,0,1]){const a=Math.atan2(f*(.55+(d>0?.35:d<0?-.45:0)),s*(.55+(d<0?.35:d>0?-.45:0))),e=bord(Math.round(a/TAU*n*2)/(n*2)*TAU,1);o.push([barre(m,e,.0022,.0022,4),0xfff3e4]);}}
       return colle(o);},side:T.DoubleSide,rough:.62},
   // Pelote géante, tricot rayé qui descend des genoux jusqu'au sol, deux aiguilles. Les brins sont de vrais tours de laine en relief.
@@ -197,7 +198,7 @@ export const objets=K=>{
       o.push([tube([[-.13,.98,.36],[-.21,.93,.36],[-.27,.75,.3],[-.27,.55,.2],[-.24,.42,.13]],.0042,14,5),0xff5f8f]);return colle(o);},side:T.DoubleSide,rough:.92},
   // Bolide en carton : flancs découpés, capot en trois pans, assiettes en guise de roues, feutre rouge et ruban adhésif.
   v3_bolide:{make:()=>{const o=[],KR=0xc79a63,K2=0xa87843,CL=0xe2bd86,ROUGE=0xe23b4e,X=.325,E=.012,forme=(pts)=>{const s=new T.Shape();pts.forEach(([x,y],i)=>i?s.lineTo(x,y):s.moveTo(x,y));s.closePath();return s;};
-      const prof=[[-.44,.03],[-.45,.40],[-.36,.47],[-.2,.44],[.02,.44],[.13,.585],[.4,.565],[.82,.36],[.86,.27],[.85,.04]],carton=fondu(K2,KR,0,.4);
+      const prof=[[-.44,.004],[-.45,.40],[-.36,.47],[-.2,.44],[.02,.44],[.13,.585],[.4,.565],[.82,.36],[.86,.27],[.85,.004]],carton=fondu(K2,KR,0,.4);
       for(const s of [-1,1]){const g=new T.ExtrudeGeometry(forme(prof),{depth:E,bevelEnabled:false});g.applyMatrix4(new T.Matrix4().makeBasis(V(0,0,1),V(0,1,0),V(-1,0,0)));o.push([g.translate(s*X+E/2,0,0),(x,y,z,i)=>carton(x,y)]);
         for(let i=1;i<9;i++){const a=prof[i],b=prof[i+1];o.push([barre([s*X,a[1],a[0]],[s*X,b[1],b[0]],.0075,.0075,5,true),CL]);}}
       const pan=(a,b,l=X*2,e=E,c=KR)=>{const d=Math.hypot(b[0]-a[0],b[1]-a[1]),g=bloc(l,e,d,.003);return [at(g,0,(a[1]+b[1])/2,(a[0]+b[0])/2,-Math.atan2(b[1]-a[1],b[0]-a[0])),c];};
@@ -221,15 +222,15 @@ export const objets=K=>{
       for(const s of [-1,1])o.push([at(new T.CylinderGeometry(.027,.03,.012,16),0,0,s*.007,s*Math.PI/2),0xffd84a]);for(let i=0;i<4;i++)o.push([at(anneau(.0155,.0045,10,4),Math.cos(i*1.57+.5)*R,Math.sin(i*1.57+.5)*R,0,0,Math.PI/2,0),0x7fdcc4]);
       return colle(o.map(([g,k])=>[g.rotateX(Math.PI/2).translate(...c),k]));},rough:.85},
   // Marchepied de lampiste avec sa rampe, et trois étoiles au bout de leur fil : la dernière est celle qu'il visse.
-  v3_escabeau:{make:()=>{const o=[],B0=0xc98a52,B1=0xe0aa6c,B2=0x9a5f35,bois=fondu(B2,B1,0,.33),TURQ=0x35c4b5;
+  v3_escabeau:{make:()=>{const o=[],B0=0xc98a52,B1=0xe0aa6c,B2=0x9a5f35,bois=fondu(B2,B1,0,.23),TURQ=0x35c4b5;
       const marche=(w,d,x,y,z)=>{o.push([at(bloc(w,.034,d,.008),x,y-.017,z),bois]);for(const s of [-1,0,1])o.push([at(bloc(w-.03,.0025,.006,.001),x,y+.0005,z+s*d*.27),B2]);o.push([at(bloc(w+.006,.012,.012,.004),x,y-.004,z+d/2),TURQ]);};
-      marche(.73,.3,.085,.3,-.01);marche(.62,.2,.07,.152,.23);
-      for(const s of [-1,1]){const x=.07+s*.285;for(const [a,b] of [[[x,.0,-.19],[x,.285,-.1]],[[x,.0,.33],[x,.285,.07]]])o.push([at(barre(a,b,.021,.019,8),0,0,0),bois]);o.push([barre([x,.12,-.15],[x,.12,.22],.012,.012,7),B2]);for(const z of [-.19,.33])o.push([at(cylindre(.026,.024,.02),x,.01,z),TURQ]);}
-      o.push([barre([-.215,.09,-.165],[.355,.09,-.165],.012,.012,7),B2]);
-      o.push([barre([.425,.27,.05],[.425,1.27,.075],.019,.0165,10),fondu(B2,B1,.3,1.2)],[barre([.425,.27,-.11],[.425,.86,.045],.012,.011,8),B2],[at(tour([[.0,0],[.024,.002],[.026,.012],[.018,.024],[.033,.045],[.036,.062],[.026,.08],[0,.086]],14),.425,1.235,.075),0xffe08a]);for(const y of [.5,1.16])o.push([at(anneau(.0195,.006,12,5),.425,y,.056+(y-.5)*.022,Math.PI/2),TURQ]);
+      marche(.73,.3,.085,.2,-.01);marche(.62,.19,.07,.102,.225);
+      for(const s of [-1,1]){const x=.07+s*.285;for(const [a,b] of [[[x,.0,-.19],[x,.185,-.1]],[[x,.0,.33],[x,.185,.07]]])o.push([at(barre(a,b,.021,.019,8),0,0,0),bois]);o.push([barre([x,.075,-.15],[x,.075,.22],.012,.012,7),B2]);for(const z of [-.19,.33])o.push([at(cylindre(.026,.024,.02),x,.01,z),TURQ]);}
+      o.push([barre([-.215,.075,-.155],[.355,.075,-.155],.012,.012,7),B2]);
+      o.push([barre([.425,.17,.05],[.425,1.17,.075],.019,.0165,10),fondu(B2,B1,.2,1.1)],[barre([.425,.17,-.11],[.425,.76,.045],.012,.011,8),B2],[at(tour([[.0,0],[.024,.002],[.026,.012],[.018,.024],[.033,.045],[.036,.062],[.026,.08],[0,.086]],14),.425,1.135,.075),0xffe08a]);for(const y of [.4,1.06])o.push([at(anneau(.0195,.006,12,5),.425,y,.056+(y-.4)*.022,Math.PI/2),TURQ]);
       const astre=(x,y,z,R,a,b)=>{const p=[],q=[];for(let i=0;i<10;i++){const t=i/10*TAU+Math.PI/2,r=i%2?R*.5:R;q.push([Math.cos(t)*r,Math.sin(t)*r]);}for(const s of [1,-1])for(let i=0;i<10;i++){const u=q[i],w=q[(i+1)%10],c=[0,0,s*R*.42];s>0?p.push(...c,...u,0,...w,0):p.push(...c,...w,0,...u,0);}
         const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(p,3));g.computeVertexNormals();o.push([at(g,x,y,z,0,.18),(X,Y,Z,i)=>i%3===0?a:b],[at(tour([[.02,0],[.022,.014],[.016,.028],[.013,.05],[0,.056]],10),x,y+R*.86,z),DORE],[barre([x,y+R+.03,z],[x,3.5,z],.0028,.0028,4,true),0x6b4a63],[at(anneau(.009,.0025,8,4),x,y+R+.045,z),DORE]);};
-      astre(-.325,2.345,.18,.098,0xfff4c4,0xffc94a);astre(-.64,2.44,.14,.082,0xfff7da,0xffd976);astre(-.95,2.5,.1,.074,0xfff7da,0xffd976);
+      astre(-.445,2.16,.22,.098,0xfff4c4,0xffc94a);astre(-.74,2.215,.17,.082,0xfff7da,0xffd976);astre(-1.0,2.25,.12,.074,0xfff7da,0xffd976);
       return colle(o);},rough:.5},
   // Grosse montre : boîtier doré, cadran rose, bracelet crème surpiqué. Elle entoure la base de la main, au-dessus des manchettes.
   v3_montre:{hand:1,make:()=>{const y=-.058,z0=-.016,o=[],br=new T.CylinderGeometry(1,1,.03,22,1,true),B2=br.clone();br.scale(.041,1,.036);B2.scale(.0375,1,.0325);B2.index.array.reverse();{const n=B2.attributes.normal;for(let i=0;i<n.array.length;i++)n.array[i]*=-1;}o.push([br,CREME2],[B2,0xe9d5bd]);
