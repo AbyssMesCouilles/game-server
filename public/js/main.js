@@ -1140,7 +1140,7 @@ let lobbyFx = null, cosPrev = null; const cosPos = new THREE.Vector3();
 function previewCosmetic(cat, id) {
   if (!lobby || !lobbyChar) return;
   lobbyFx ||= new Effects(lobby.scene, null);
-  if (cat === "killfx") { if (id !== "none") { lobbyFx.killEffect(id, new THREE.Vector3(1.35, 1.1, 0.4)); audio.play(id === "foudre" ? "thunder" : id === "pieces" ? "coins" : "kfx", { vol: 0.8 }); } cosPrev = null; }
+  if (cat === "killfx") { if (id !== "none") { lobbyFx.killEffect(id, new THREE.Vector3(1.35, 1.1, 0.4)); audio.killfx(id, { vol: 0.8 }); } cosPrev = null; }
   else { cosPrev = { id, t: 2.4, n: 0 }; lobbyChar.playEmote?.("victory"); audio.play("jetpack", { vol: 0.5 }); }
 }
 function updateCosPreview(dt) {

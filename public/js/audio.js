@@ -37,6 +37,77 @@ function bassEnvelope(buf) {
   return env;
 }
 
+// ---------- Saison 1, troisième vague : un son par effet d'élimination ----------
+/** Courbe de n valeurs : f reçoit l'avancement de 0 à 1. Calculées une fois pour toutes, relues à chaque son. */
+const courbe = (n, f) => Float32Array.from({ length: n }, (_, i) => f(i / (n - 1)));
+const bosse = (t, t0, a, chute) => t < t0 ? 0 : t < t0 + a ? (t - t0) / a : Math.exp(-(t - t0 - a) / chute);
+// Étoile de plus : la hauteur du son suit celle de la lueur (même courbe que l'image).
+const MONTE_F = courbe(48, k => 430 * 2 ** (2 * (1 - (1 - k) ** 3)) * (1 + 0.012 * Math.sin(k * 34))), MONTE_V = courbe(48, k => 0.052 * Math.min(1, k * 6) * (0.45 + 0.55 * k) * Math.min(1, (1 - k) * 9));
+// Largage : six voiles s'ouvrent l'une après l'autre, puis le vent les balance.
+const VOILES = courbe(180, k => { let v = 0; for (let i = 0; i < 6; i++) v += [1, 0.62, 0.8, 0.5, 0.66, 0.44][i] * bosse(k * 0.6, 0.02 + i * 0.055, 0.007, 0.024); return 0.55 * v * Math.min(1, (1 - k) * 8); });
+const VENT = courbe(48, k => 0.085 * Math.sin(Math.PI * k) ** 0.8 * (0.72 + 0.28 * Math.sin(k * 4.6 + 0.4)));
+// Ba-dam tss : les deux cymbales vibrent en s'écartant, comme à l'écran.
+const CYMBALE = courbe(260, k => { const t = k * 1.35; return 0.125 * (0.72 * Math.exp(-t * 7) + 0.42 * Math.exp(-t * 2.7)) * (1 + 0.32 * Math.exp(-t * 1.6) * Math.sin(t * 74)) * Math.min(1, t / 0.004) * Math.min(1, (1 - k) * 6); });
+// Pfuiiit : le ballon siffle de plus en plus bas, dérape à chaque boucle, puis bafouille quand l'air manque.
+const PFUIT = 1.29, FUITE_F = courbe(80, k => { const t = k * PFUIT; return 1500 * 2 ** (-1.75 * k ** 1.3) * (1 - 0.45 * Math.exp(-t * 38)) * (1 + 0.2 * Math.sin(t * 11.5) + 0.035 * Math.sin(t * 38)); });
+const FUITE_V = courbe(320, k => { const t = k * PFUIT, creux = 0.22 + 0.7 * k ** 1.6, vibre = 0.5 + 0.5 * Math.cos(2 * Math.PI * (58 * t - 16.5 * t * t)); return Math.min(1, t / 0.012) * (1 - 0.45 * k) * (1 - creux * vibre) * Math.min(1, (1 - k) * 16); });
+const SIFFLE = FUITE_V.map(v => v * 0.065), SOUFFLE = FUITE_V.map(v => v * 0.125);
+// Dix sur dix : une petite salle applaudit, une centaine de claques tirées au hasard.
+const BRAVO = (() => { const c = new Float32Array(560), D = 1.25, n = c.length; for (let i = 0; i < 95; i++) { const u = Math.random(), v = 0.4 + 0.6 * Math.random(); for (let j = Math.floor(u * (n - 12)), m = 0; m < 12; m++) c[j + m] += v * Math.exp(-m / 3.2); }
+  return c.map((v, i) => { const k = i / (n - 1); return i && i < n - 1 ? 0.085 * Math.min(1.7, 0.2 + v) * Math.min(1, k * D / 0.22) * Math.min(1, (1 - k) * 1.9) ** 1.5 : 0; }); })();
+
+/** Chaque son : ses gestes, [heure depuis le départ de l'effet (s), recette]. Les heures sont celles de vague3/effets.js. */
+export const SONS_KFX = {
+  // le cachet claque (0,085), l'enveloppe se décolle (0,32), puis six coups d'aile en papier de plus en plus hauts et légers
+  s1_retour: (A, d, r) => [
+    [0.085, at => { A.tone({ f0: 185, f1: 58, dur: 0.17, vol: 0.4, a: 0.001, dest: d, at }); A.noise({ dur: 0.055, vol: 0.46, type: "bandpass", f0: r(880, 1020), q: 1.6, a: 0.0008, dest: d, at }); A.noise({ dur: 0.025, vol: 0.16, type: "highpass", f0: 2800, a: 0.0006, dest: d, at }); }],
+    [0.31, at => A.noise({ dur: 0.2, vol: 0.17, type: "bandpass", f0: 1900, f1: 5200, q: 0.9, a: 0.07, dest: d, at })],
+    ...[0, 1, 2, 3, 4, 5].map(i => [0.535 + i * 0.2856, at => {
+      A.noise({ dur: 0.14, vol: 0.5 * (1 - i * 0.12), type: "bandpass", f0: 620 + i * 110, f1: 1250 + i * 190, q: 1.1, a: 0.045, dest: d, at });
+      A.tone({ f0: 392 * 1.122 ** i, f1: 560 * 1.122 ** i, dur: 0.12, vol: 0.07 * (1 - i * 0.12), a: 0.04, dest: d, at });
+    }]),
+  ],
+  // les points convergent, la lueur monte (0,28 à 0,84), l'étoile s'allume (0,85) et scintille deux fois (1,38 et 1,87)
+  s1_etoiledeplus: (A, d, r) => { const h = r(0.985, 1.015); return [
+    [0, at => A.noise({ dur: 0.29, vol: 0.038, type: "bandpass", f0: 900, f1: 4300, q: 1.4, a: 0.23, dest: d, at })],
+    [0.28, at => A.shapedTone({ dur: 0.56, curve: MONTE_V, type: "triangle", fcurve: MONTE_F, dest: d, delay: at - A.ctx.currentTime })],
+    [0.85, at => { [[587, 0.046, 0.8], [1175, 0.044, 1.25], [1763, 0.03, 1], [2960, 0.015, 0.6]].forEach(([f, vol, dur]) => A.tone({ f0: f * h, dur, vol, a: 0.004, dest: d, at })); A.noise({ dur: 0.35, vol: 0.021, type: "highpass", f0: 6500, a: 0.004, dest: d, at }); }],
+    ...[[1.38, 3520], [1.87, 4435]].map(([t, f]) => [t, at => { A.tone({ f0: f * h, dur: 0.34, vol: 0.024, a: 0.006, dest: d, at }); A.tone({ f0: f * h * 1.498, dur: 0.18, vol: 0.011, a: 0.004, dest: d, at }); }]),
+  ]; },
+  // une gerbe d'air (0), six voiles qui s'ouvrent (dès 0,43), le vent, puis le colis touche le sol (2,02) et rebondit
+  s1_largage: (A, d, r) => [
+    [0, at => { A.tone({ f0: 125, f1: 46, dur: 0.24, vol: 0.42, a: 0.002, dest: d, at }); A.noise({ dur: 0.38, vol: 0.4, type: "lowpass", f0: 1000, f1: 170, a: 0.008, dest: d, at }); }],
+    [0.41, at => A.shapedNoise({ dur: 0.6, curve: VOILES, type: "bandpass", f0: r(560, 640), f1: 900, q: 0.8, dest: d, delay: at - A.ctx.currentTime })],
+    [0.7, at => A.shapedNoise({ dur: 1.35, curve: VENT, type: "bandpass", f0: 820, f1: 380, q: 1.3, dest: d, delay: at - A.ctx.currentTime })],
+    [2.02, at => { A.tone({ f0: 168, f1: 78, dur: 0.12, vol: 0.45, a: 0.001, dest: d, at }); A.noise({ dur: 0.07, vol: 0.5, type: "bandpass", f0: 620, q: 1.4, a: 0.001, dest: d, at }); }],
+    [2.15, at => { A.tone({ f0: 185, f1: 105, dur: 0.07, vol: 0.16, a: 0.001, dest: d, at }); A.noise({ dur: 0.3, vol: 0.11, type: "lowpass", f0: 1500, f1: 260, a: 0.03, dest: d, at }); }],
+  ],
+  // ba (0,07) : caisse claire ; dam (0,22) : plus grave et plus rond ; tss (0,40) : les cymbales
+  s1_badamtss: (A, d, r) => { const h = r(0.97, 1.03); return [
+    [0.07, at => { A.tone({ type: "triangle", f0: 245 * h, f1: 172 * h, dur: 0.1, vol: 0.27, a: 0.001, dest: d, at }); A.noise({ dur: 0.12, vol: 0.2, type: "bandpass", f0: 2100, q: 0.6, a: 0.0008, dest: d, at }); }],
+    [0.22, at => { A.tone({ type: "triangle", f0: 172 * h, f1: 92 * h, dur: 0.22, vol: 0.4, a: 0.001, dest: d, at }); A.noise({ dur: 0.08, vol: 0.2, type: "bandpass", f0: 1150, q: 0.7, a: 0.0008, dest: d, at }); }],
+    [0.4, at => { A.noise({ dur: 0.05, vol: 0.16, type: "bandpass", f0: 3400, q: 0.8, a: 0.0006, dest: d, at }); [3187, 4463].forEach(f => A.tone({ type: "square", f0: f * h, dur: 0.55, vol: 0.0075, a: 0.001, dest: d, at })); }],
+    [0.4, at => A.shapedNoise({ dur: 1.35, curve: CYMBALE, type: "highpass", f0: 5400, q: 0.7, dest: d, delay: at - A.ctx.currentTime })],
+  ]; },
+  // le ballon se gonfle (0 à 0,26), file en sifflant (jusqu'à 1,55), se vide d'un « pt », puis retombe tout mou (2,53)
+  s1_pfuit: (A, d, r) => { const h = r(0.93, 1.07), f = FUITE_F.map(v => v * h); return [
+    [0, at => { A.noise({ dur: 0.25, vol: 0.1, type: "bandpass", f0: 420, f1: 1500, q: 1.2, a: 0.16, dest: d, at }); A.tone({ type: "triangle", f0: 210 * h, f1: 430 * h, dur: 0.24, vol: 0.05, a: 0.15, dest: d, at }); }],
+    [0.26, at => A.shapedTone({ dur: PFUIT, curve: SIFFLE, type: "triangle", fcurve: f, dest: d, delay: at - A.ctx.currentTime })],
+    [0.26, at => A.shapedNoise({ dur: PFUIT, curve: SOUFFLE, type: "bandpass", fcurve: f, q: 2.2, dest: d, delay: at - A.ctx.currentTime })],
+    [1.55, at => A.tone({ f0: 290 * h, f1: 120 * h, dur: 0.06, vol: 0.13, a: 0.002, dest: d, at })],
+    [2.52, at => A.noise({ dur: 0.09, vol: 0.2, type: "lowpass", f0: 620, f1: 240, a: 0.004, dest: d, at })],
+  ]; },
+  // trois pancartes se dressent (0,20, 0,35, 0,50) : deux fois la même note, la troisième plus haute ; la salle applaudit, tout redescend
+  s1_dixsurdix: (A, d, r) => [
+    ...[[0.2, 740, 0.052, 0.3], [0.35, 740, 0.052, 0.3], [0.5, 1109, 0.071, 0.9]].map(([t, f, vol, dur]) => [t, at => {
+      A.noise({ dur: 0.035, vol: 0.183, type: "bandpass", f0: 1500, q: 2, a: 0.0008, dest: d, at }); A.tone({ type: "triangle", f0: 330, f1: 210, dur: 0.05, vol: 0.087, a: 0.001, dest: d, at });
+      A.tone({ f0: f, dur, vol, a: 0.002, dest: d, at }); A.tone({ f0: f * 2.99, dur: dur * 0.4, vol: vol * 0.3, a: 0.001, dest: d, at });
+    }]),
+    [0.56, at => A.shapedNoise({ dur: 1.25, curve: BRAVO, type: "bandpass", f0: r(1500, 1750), q: 0.7, dest: d, delay: at - A.ctx.currentTime })],
+    [1.76, at => A.noise({ dur: 0.34, vol: 0.039, type: "bandpass", f0: 1300, f1: 330, q: 1.3, a: 0.09, dest: d, at })],
+  ],
+};
+
 class AudioEngine {
   ctx = null;
   init() {
@@ -193,6 +264,9 @@ class AudioEngine {
     if (i < gestes.length) this.later(() => this.etale(gestes, i), 4);
   }
 
+  /** Son d'un effet d'élimination, calé sur son image : le sien s'il en a un, sinon le petit scintillement commun. */
+  killfx(id, opts = {}) { opts.fx = id; this.play(id === "foudre" ? "thunder" : id === "pieces" ? "coins" : "kfx", opts); }
+
   /** Joue un effet. opts.vol (0-1), opts.pan (-1..1), opts.mat (asphalt|metal|wood|concrete), opts.k (intensité 0-1). */
   play(name, opts = {}) {
     if (this.quiet || !this.ctx || this.ctx.state !== "running") return;
@@ -336,7 +410,9 @@ class AudioEngine {
         this.tone({ type: "sawtooth", f0: 120, f1: 30, dur: 0.9, vol: 0.05, a: 0.01, dest }); this.tone({ f0: 60, f1: 25, dur: 1.1, vol: 0.12, dest }); this.noise({ dur: 0.18, vol: 0.08, type: "highpass", f0: 3000, dest, delay: 0.02 }); break;
       case "powerOn": // néons qui grésillent, puis le bourdonnement revient
         [0, 0.1, 0.24, 0.42].forEach(d => this.noise({ dur: 0.03, vol: 0.12, type: "bandpass", f0: 2400, q: 3, dest, delay: d })); this.tone({ type: "sawtooth", f0: 30, f1: 100, dur: 0.6, vol: 0.04, a: 0.05, dest }); this.tone({ f0: 100, dur: 1.2, vol: 0.03, a: 0.3, dest, delay: 0.5 }); break;
-      case "kfx": // effet d'élimination : petit scintillement
+      case "kfx": // effet d'élimination : son propre, monté geste par geste, ou petit scintillement
+        // sept microsecondes de plus : un bruit qui part pile sur un échantillon laisse parfois passer un clic, son volume n'étant pas encore posé
+        if (SONS_KFX[opts.fx]) { const t0 = this.ctx.currentTime + 7e-6; this.etale(SONS_KFX[opts.fx](this, dest, r).map(([t, geste]) => [t0 + t, geste])); break; }
         [1568, 2093, 2637].forEach((f, i) => this.tone({ type: "triangle", f0: f, dur: 0.18, vol: 0.06, dest, delay: i * 0.05 })); this.noise({ dur: 0.25, vol: 0.05, type: "highpass", f0: 6000, dest }); break;
       case "coins": for (let i = 0; i < 6; i++) this.tone({ type: "triangle", f0: r(2600, 3600), f1: r(2000, 2400), dur: 0.08, vol: 0.05, dest, delay: i * r(0.06, 0.11) }); break;
       case "thunder": { // coup de tonnerre : craquement sec puis grondement

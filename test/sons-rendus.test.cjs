@@ -56,3 +56,18 @@ test("Chaque contexte hors ligne va jusqu'au bout, même recommencé pour une re
   }
   assert.equal(faits, 5); assert.equal(rendus, faits);
 });
+
+test("Chaque effet d'élimination de la troisième vague a son propre son, monté dans l'ordre et borné ; les autres gardent le leur", async () => {
+  const { audio, SONS_KFX } = await import("../public/js/audio.js"), { EFFETS } = await import("../public/js/vague3/effets.js");
+  assert.deepEqual(Object.keys(SONS_KFX).sort(), Object.keys(EFFETS).sort());
+  const E = Object.create(audio), poses = [], file = [], joues = [];
+  Object.assign(E, { rendus: null, quiet: false, ctx: { state: "running", currentTime: 10 }, out: () => ({}), later: fn => file.push(fn) });
+  // chaque brique note son heure de départ, sa fin et son niveau ; une courbe doit être finie et se terminer à zéro
+  const brique = o => { const t = o.at ?? E.ctx.currentTime + (o.delay || 0); poses.push(t); assert(t >= E.ctx.currentTime && t + o.dur < 12.7, `départ ${t}, durée ${o.dur}`); assert(o.vol === undefined || o.vol > 0 && o.vol <= 0.6);
+    for (const c of [o.curve, o.fcurve]) if (c) assert(c.every(Number.isFinite)); if (o.curve) assert(Math.abs(o.curve.at(-1)) < 1e-6 && Math.max(...o.curve) < 0.6); };
+  E.tone = E.noise = E.shapedTone = E.shapedNoise = brique;
+  for (const id in SONS_KFX) { poses.length = 0; E.ctx.currentTime = 10; E.killfx(id, { vol: 1 }); assert(poses.length >= 1 && poses.length <= 6, id + " : trop de sons pendant l'appel");
+    while (file.length) { E.ctx.currentTime += 0.004; file.shift()(); } assert(poses.length >= 5, id); for (let i = 1; i < poses.length; i++) assert(poses[i] >= poses[i - 1] - 1e-6, id + " : gestes dans le désordre"); }
+  const F = Object.create(audio); F.play = (nom, o) => joues.push([nom, o.fx, o.vol]); for (const id of ["foudre", "pieces", "etoiles"]) F.killfx(id, { vol: 0.8 });
+  assert.deepEqual(joues, [["thunder", "foudre", 0.8], ["coins", "pieces", 0.8], ["kfx", "etoiles", 0.8]]);
+});

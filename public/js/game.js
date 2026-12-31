@@ -683,7 +683,7 @@ export class PlaygroundGame {
       if (me && m.killer === me.name && !m.self) { audio.play("kill"); this.killNotice(m.victim, m.weapon === "headshot", m.streak); this.announceKill(m); }
       if (m.kfx) { // effet d'élimination du tueur, là où l'adversaire tombe
         const vr = m.victimSid === this.sid ? null : this.remotes.get(m.victimSid), at = (vr ? vr.char.root.position : this.pos).clone(); at.y += 1.1;
-        this.fx.killEffect(m.kfx, at); audio.play(m.kfx === "foudre" ? "thunder" : m.kfx === "pieces" ? "coins" : "kfx", this.spatial(at));
+        this.fx.killEffect(m.kfx, at); audio.killfx(m.kfx, this.spatial(at));
       }
       // premier sang : première élimination d'un joueur par un autre, en match (manches, escalade, lave)
       const md = this.room.state.mode;
