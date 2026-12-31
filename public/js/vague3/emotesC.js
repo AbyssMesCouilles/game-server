@@ -116,7 +116,9 @@ const FORMES = [
   (u, f, o) => { const pli = cos(f * TAU * 2), T = COLLET, x = u * (T.length - 1), i = min(T.length - 2, floor(x)), k = x - i, e = k * k * (3 - 2 * k), r = lerp(T[i][0], T[i + 1][0], lerp(k, e, .5)), y = lerp(T[i][1], T[i + 1][1], lerp(k, e, .5)), g = ease((r - .13) / .3); return o.set(r * (1 + .05 * pli * g), y + .075 * pli * g, 0); },
 ];
 const COLLET = [[.1, .02], [.26, .02], [.54, -.03], [.47, -.15], [.36, -.17], [.54, -.25], [.68, -.42]];
-function voile() {
+/** Taillée une seule fois puis gardée : la refaire à chaque emote figeait l'image 4 ms. */
+let toileFaite = null; const voile = () => toileFaite ??= tailleVoile();
+function tailleVoile() {
   const nv = NF * COLS * RING, pos = FORMES.map(() => new Float32Array(nv * 3)), nor = FORMES.map(() => new Float32Array(nv * 3)), k = new Float32Array(nv * 3), idx = [], extra = [0, 1, 2, 3].map(() => new Float32Array(nv * 3));
   const P = new THREE.Vector3(), Pu = new THREE.Vector3(), Pa = new THREE.Vector3(), orange = new THREE.Color(0xff5a2c), ivoire = new THREE.Color(0xfff6ea), sable = new THREE.Color(0xe7c48e);
   const at = (F, u, f, o) => { F(u, f, o); const a = f / NF * TAU; return o.set(o.x * sin(a), o.y, o.x * cos(a)); };

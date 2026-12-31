@@ -84,7 +84,10 @@ export function ombresTemoins(scene, on) { if (!on) ombres?.removeFromParent(); 
 
 // Gardien construit par petits morceaux : un personnage par temps libre au salon (avant : ~60 ms d'un bloc, juste
 // quand le bouton « Jouer » apparaît) ; d'un coup si une partie le demande avant la fin (derrière l'écran de chargement).
-let group = null, steps = null, next = 0, waiting = [];
+let group = null, steps = null, next = 0, waiting = [], acteur = null;
+// Emotes de la vague 3 dont les accessoires se sculptent à la première fois (4 à 15 ms d'image figée) : jouées une fois, sans être montrées.
+const REPETITIONS = ["s1_fanfare", "s1_pads", "s1_contreut", "s1_photobande", "s1_juges", "s1_soleil123", "s1_feve", "s1_atterrissage"];
+function repete(id) { try { acteur ??= new Character(); acteur.playEmote(id); acteur.update(0.05); acteur.update(0.05); acteur.cancelEmote(); } catch (e) { console.warn("répétition d'emote", id, e); } }
 function buildSteps() {
   group = new THREE.Group(); group.name = "préchauffage"; group.position.set(0, -80, 0);
   steps = [...SKIN_SAMPLES.map(id => () => { const ch = new Character(); ch.setSkin(id); ch.update(0.016); group.add(ch.root); }),
@@ -97,6 +100,7 @@ function buildSteps() {
     () => group.add(samples()),
     // décors d'emotes lourds (machine à sous, moto) : leurs formes prenaient 8 à 35 ms sur l'image où l'emote commence, à chaque fois
     machineForms, () => { for (const t of machineImages()) queue.push(t); }, bikeForms,
+    ...REPETITIONS.map(id => () => repete(id)), () => { acteur?.dispose(); acteur = null; },
     () => { for (const id of ["s1_cire", "s1_seizepas", "s1_bouquetfinal"]) lourdes.push(coatMaterial(id).map); for (const id of ["fx_caisse", "fx_trait", "fx_cymbale"]) lourdes.push(sugarTexture(id)); }];
 }
 function finish() { group.updateMatrixWorld(true); keeper = group; for (const f of waiting.splice(0)) f(keeper); return keeper; }
