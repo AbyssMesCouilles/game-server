@@ -162,6 +162,36 @@ function fanNote(k) { for (const x of [0, .5]) { k.add(ball(1, 18, 12), { c: "#f
 /** Saut du shako : lancé par le premier coup sec, il retombe droit sur la tête. */
 const shakoVol = (t, lob) => { const u = (t - 8.02) / .62; return u > 0 && u < 1 ? (lob ? .85 : 2) * u * (1 - u) : 0; };
 
+// ============================== 2. Boîte à rythmes ==============================
+const PT = .55, PB = .53, PAS = .088, PENTE = .34, HAUT_P = 1.03, tp = q => PT + q * PB, RANGS = [0xff5f9a, 0xff9a3d, 0xffd94f, 0x2fd8d0];
+/** La partition : [temps, rangée, colonne, main]. Une frappe sans main est une boucle : le pad se rejoue tout seul, une fois le rythme posé. */
+const PADS = [[0, 0, 0, "R"], [2, 0, 0, "R"], [3.5, 0, 0, "R"], [4, 0, 0, "R"], [5, 0, 3, "L"], [6, 0, 0, "R"], [7, 0, 3, "L"], [7.5, 0, 0, "R"],
+  [8, 0, 0], [8, 2, 1, "R"], [8.5, 2, 2, "L"], [9, 0, 3], [9, 2, 0, "R"], [9.5, 2, 3, "L"], [10, 0, 0], [10, 2, 1, "R"], [10.5, 2, 2, "L"], [11, 0, 3], [11, 2, 0, "R"], [11.25, 2, 3, "L"], [11.5, 0, 0], [11.5, 2, 1, "R"], [11.75, 2, 2, "L"],
+  [12, 0, 0], [12, 3, 0, "R"], [12, 2, 1], [12.5, 1, 2, "L"], [12.5, 2, 2], [12.75, 3, 1, "R"], [13, 0, 3], [13, 2, 0], [13.25, 1, 3, "L"], [13.5, 3, 2, "R"], [13.5, 2, 3], [14, 0, 0], [14, 3, 0, "R"], [14, 1, 2, "L"], [14.5, 3, 1, "R"], [14.5, 1, 3, "L"], [14.5, 2, 2]];
+const VAGUE_P = 15, FIN_P = tp(16);
+/** Une grille par rang : le deuxième joueur frappe une rangée plus haut, et ainsi de suite. */
+const GRILLES = [0, 1, 2, 3].map(r => { const L = PADS.map(([q, l, k, m]) => ({ t: tp(q), l: (l + r) % 4, k, m })), n = Array.from({ length: 16 }, (_, i) => L.filter(h => h.l * 4 + h.k === i).map(h => h.t)); return { L, n, R: L.filter(h => h.m === "R"), G: L.filter(h => h.m === "L"), tR: L.filter(h => h.m === "R").map(h => h.t), tG: L.filter(h => h.m === "L").map(h => h.t), vif: L.filter(h => h.m) }; });
+const padX = k => (k - 1.5) * PAS, padZ = l => (l - 1.5) * PAS - .045, boiteZ = m => max(.47, m.ventre + .35);
+/** Point du dessus de la boîte, dans le repère du personnage. */
+const surBoite = (x, z, h, z0) => [x, HAUT_P + (.034 + h) * cos(PENTE) + z * sin(PENTE), z0 + z * cos(PENTE) - (.034 + h) * sin(PENTE)];
+/** Bout de l'index posé en q : place de la main (mesurée sur les vraies mains du jeu). */
+const DOIGT = [0, -.64, .77], main = (q, s, haut) => [q[0] + s * .017, q[1] + .0605 + haut, q[2] - .102 - haut * .25];
+const doigt = (t, L, T, s, z0) => { let i = 0; while (i < L.length && L[i].t <= t) i++; const a = L[max(0, i - 1)], b = L[min(L.length - 1, i)], k = b.t > a.t ? ease((t - a.t) / (b.t - a.t)) : 1; return main(surBoite(lerp(padX(a.k), padX(b.k), k), lerp(padZ(a.l), padZ(b.l), k), .008, z0), s, .125 * elan(t, T, .52, .13)); };
+
+function padBoite(k) {
+  k.add(rbox(.43, .052, .49, .022), CREME, 0, 0, 0); k.add(rbox(.436, .012, .496, .006), { c: "#ff7fae", r: .4 }, 0, -.004, 0); k.add(rbox(.372, .006, .366, .003), { c: "#5a2a55", r: .6 }, 0, .0245, -.045);
+  for (const s of [-1, 1]) { k.add(tube([[s * .219, .01, -.12], [s * .25, .02, -.09], [s * .25, .02, .09], [s * .219, .01, .12]], .009, { seg: 20, rad: 8 }), OR); for (const z of [-.21, .21]) k.add(ball(.0095, 10, 8), OR, s * .19, .026, z); }
+  for (let i = 0; i < 4; i++) { const x = (i - 1.5) * .07 - .03; k.add(cyl(.019, .0215, .02, 20), { c: ["#ff5f9a", "#ff9a3d", "#ffd94f", "#2fd8d0"][i], r: .3 }, x, .036, .185); k.add(rbox(.004, .003, .015, .001), { c: "#fff6ea" }, x + .003, .047, .191, 0, .5 * i - .6); k.add(ring(.0215, .003, 20, 6), OR, x, .028, .185, PI / 2); }
+  k.add(rbox(.075, .006, .03, .003), { c: "#5a2a55", r: .5 }, .14, .0265, .185); k.add(rbox(.014, .016, .026, .004), { c: "#fff6ea", r: .3 }, .155, .035, .185);
+  // petit nuage qui porte la boîte
+  for (const [x, y, z, r] of [[0, -.075, 0, .1], [-.11, -.06, .03, .08], [.11, -.06, .03, .08], [-.05, -.06, -.11, .078], [.06, -.06, -.11, .076], [.03, -.06, .13, .08], [-.06, -.062, .13, .074], [-.17, -.045, -.05, .052], [.17, -.045, -.05, .052]]) k.add(ball(r, 18, 12), { c: fade("y", -.17, 0, "#ff9cc8", "#ffe3f0", "#ffffff"), r: 1 }, x, y, z);
+  // écran tourné vers le public : la forme d'onde défile
+  k.add(rbox(.33, .105, .022, .01), { c: "#5a2a55", r: .35 }, 0, .035, .25, -PENTE); k.print(new THREE.PlaneGeometry(.305, .082), { w: 256, h: 64, glow: 1.15, r: .3, draw: (g, w, h) => { g.fillStyle = "#2a1038"; g.fillRect(0, 0, w, h); for (let i = 0; i < 32; i++) { const a = h * .42 * (.25 + .75 * abs(sin(i * TAU / 32) * cos(i * TAU / 16 + .6))); g.fillStyle = ["#ff7fb2", "#ffb066", "#ffe98a", "#6ff0e6"][i >> 3]; g.fillRect(i * 8 + 1.5, h / 2 - a, 5, a * 2); } }, tick: (t, x) => { x.offset.x = t * .35 % 1; } }, 0, .035, .2625, -PENTE);
+}
+
+/** Colonne de lumière : six pastilles empilées, comme un indicateur de niveau. */
+function padVu(k) { for (let i = 0; i < 6; i++) k.add(rbox(.066, .115, .066, .02), "#ffffff", 0, (i + .5) / 6, 0); }
+
 // ============================== Poses ==============================
 /** Poses : s1_x(t, V, w, bass, hit, c) { return { arms, hands, feet, … }; } */
 export const POSES = {
@@ -174,7 +204,18 @@ export const POSES = {
       move: [0, .055 * w], bob: (.04 + .026 * pas * marche) * w, drop: (.004 + .035 * arme + .05 * secs + .04 * recu) * w, roll: (.045 * cote * pas * marche + (r === 2 ? .1 * bal : 0)) * w,
       spine: [(-.03 * marche - .3 * tenue + .12 * arme + .17 * secs + .1 * salut) * w, (.1 * cote * pas * marche + (r === 2 ? .12 * bal : 0)) * w], head: [(.05 * tete * pas * marche + (.16 * tenue - .1 * arme - .16 * secs) * tete + .42 * regard - .12 * recu) * w, (.1 * bal * tete) * w] }, w); return o;
   },
-  s1_pads: provisoire.pose,
+  s1_pads(t, V, w, bass, hit, c) {
+    const m = c ? mesure(c) : { ventre: .13 }, z0 = boiteZ(m), S = GRILLES[(c?.overlay?.rang || 0) % 4], f = face(V, w), q = (t - PT) / PB, u = fract(q), sur = seg(q, 3.6, 4.6) * (1 - seg(q, 14.6, 15)), fort = seg(q, 7.6, 8.6) * (1 - seg(q, 14.6, 15)), fou = seg(q, 11.6, 12.4) * (1 - seg(q, 14.6, 15));
+    const hoche = (.5 + .5 * cos(u * TAU)) ** 1.6, bal = sin(q * PI / 2) , kick0 = exp(-depuis(t, S.n[((c?.overlay?.rang || 0) % 4) * 4]) * 8) * (1 - seg(q, 14.8, 15)), haut = hump(q, 14.55, 15.1, 15.55, 15.93), tape = seg(q, 15.6, 15.99), creux = seg(q, 15.7, 16) * (1 - seg(t, FIN_P + .05, FIN_P + .3)), fin = seg(t, FIN_P + .1, FIN_P + .34), entre = seg(t, .12, .4);
+    const M = s => { // l'index frappe ; au dernier temps les deux mains montent, puis tombent à plat ; à la fin elles s'ouvrent
+      const d = s < 0, L = d ? S.R : S.G, T = d ? S.tR : S.tG, tient = d ? 1 - seg(t, .3, .5) : 1 - seg(q, 4.2, 4.75), bord = [s * .25, HAUT_P + .05, z0 - .03], plat = main(surBoite(s * .085, -.05, .03, z0), s, 0), a = mix3(doigt(t, L, T, s, z0), bord, tient); plat[1] -= .03;
+      const p = mix3(mix3(mix3(a, [s * .4, 1.83, .16], haut), plat, tape * (1 - haut)), [s * .43, 1.18, .3], fin), F = mix3(mix3(mix3(DOIGT, [-s * .35, .1, .9], tient), [s * .2, 1, .05], haut), [s * .7, .2, .7], fin), N0 = mix3(mix3(mix3([0, -.8, -.6], [-s, -.2, 0], tient), [0, 0, 1], haut), [0, .9, .3], fin);
+      return { p, f: F, n: N0, k: w * entre * (1 - .0 * fin), curl: q > 14.6 ? "flat" : tient > .5 ? "hold" : "point" }; };
+    const tapeP = .028 * hoche * sur * (1 - fou), pas = s => .05 * fou * max(0, s * sin(q * PI)), bas = .035 * hoche * sur;
+    return droit({ arms: COUDES(f), hands: { R: M(-1), L: M(1) }, feet: { R: [-.15, .125 + tapeP + pas(-1), -.02 + .02 * pas(-1)], L: [.15, .125 + pas(1), .05] }, feetW: w, flat: .3, toe: { R: tapeP * 7 + pas(-1) * 3, L: pas(1) * 3 },
+      move: [(.03 * bal * fort) * w, .02 * w], bob: (.03 + .05 * haut) * w, drop: (.03 + .03 * kick0 + bas + .02 * fort + .15 * creux) * w, roll: (.055 * bal * fort) * w,
+      spine: [(.05 + .06 * hoche * fort + .3 * creux - .12 * haut - .1 * fin) * w, (.09 * sin(q * PI) * fort) * w], head: [(-.16 * (1 - haut) * (1 - fin) - (.05 + .13 * sur) * hoche + .12 * haut - .05 * creux + .06 * fin) * w, (.1 * bal * fort + .04 * sin(t * 2) * (1 - fort)) * w] }, w);
+  },
   s1_contreut: provisoire.pose,
   s1_tapisrose: provisoire.pose,
 };
@@ -183,7 +224,7 @@ const mesureFan = c => { const m = mesure(c); if (m.bouche === undefined) { m.bo
 /** Visages : s1_x: t => (t < 2 ? "joy" : "proud") */
 export const FACES = {
   s1_fanfare: t => (t < .8 ? "happy" : t < 6.75 ? "sing" : t < 7.95 ? "effort" : t < 8.65 ? "awe" : "proud"),
-  s1_pads: "happy",
+  s1_pads: t => (t < tp(7.6) ? "focus" : t < tp(11.8) ? "cool" : t < FIN_P - .1 ? "hype" : "proud"),
   s1_contreut: "happy",
   s1_tapisrose: "happy",
 };
@@ -218,7 +259,24 @@ export const EFFETS = {
       const L = r === 3 ? FAN_CYM : r === 0 ? FAN_SECS : FAN_SECS, d = depuis(t, L); if (d < 1) { if (r === 3) { palm(c, "Right", A); palm(c, "Left", B); C.set(0, -.02, .42).applyQuaternion(buste.quaternion).add(buste.position); } else { accroche(c, "Head", O); C.set(0, m.haut - OS_TETE[1], 0).add(O.position); } eclats(d * 1.7 + .001, C.x, C.y, C.z, r === 3 ? .55 : .3, r === 3 ? .55 : .42); } else eclats(-1);
     }, dispose() { together.delete(me); rend(g); } };
   },
-  s1_pads: provisoire.decor,
+  s1_pads(c) {
+    const me = rejoint(c, "s1_pads", 8, -1, PB * 4), S = GRILLES[me.rang % 4], z0 = boiteZ(mesure(c)), g = new THREE.Group(), b = new THREE.Group(); c.root.add(g); g.add(b); b.position.set(0, HAUT_P, z0); objet(b, "boite", padBoite, .3);
+    const pads = inst(b, rbox(.075, .024, .075, .01), std(0xffffff, { roughness: .32 }), 16), lum = inst(b, model("ea_vu", padVu, 0).children[0].geometry, std(0xffffff, { roughness: .3 }), 16);
+    const ondes = inst(g, new THREE.RingGeometry(.9, 1, 48).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: .75, depthWrite: false, side: THREE.DoubleSide }), 5), cubes = inst(g, rbox(1, 1, 1, .24), std(0xffffff, { roughness: .28 }), 12), etoiles = burst(g, "etoile", 16, .16), col = new THREE.Color(), base = RANGS.map(h => new THREE.Color(h)), BL = new THREE.Color(0xffffff), V0 = S.vif; cubes.castShadow = true;
+    for (let i = 0; i < 16; i++) { pads.setColorAt(i, base[i >> 2]); lum.setColorAt(i, base[i >> 2]); } for (let i = 0; i < 12; i++) cubes.setColorAt(i, BL); for (let i = 0; i < 5; i++) ondes.setColorAt(i, BL);
+    return { update(t) {
+      const a = t - me.ne, on = pop((a - .04) / .36) * (1 - seg(t, FIN_P + .16, FIN_P + .42)), plie = seg(t, FIN_P + .12, FIN_P + .42), choc = exp(-max(0, t - FIN_P) * 9) * (t >= FIN_P ? 1 : 0), q = (t - PT) / PB, dernier = depuis(t, S.tR);
+      b.scale.set(max(.001, on), max(.001, on * (.35 + .65 * seg(a, .16, .42))), max(.001, on)); b.rotation.set(-PENTE, TAU * (1 - ease(a / .46)) * -.5 + plie * PI * 1.5, 0); b.position.y = HAUT_P - .012 * exp(-dernier * 14) - .05 * choc + .3 * plie; b.visible = on > .004;
+      for (let i = 0; i < 16; i++) { const l = i >> 2, k = i & 3, d = depuis(t, S.n[i]), v = (q - VAGUE_P) * 1.15 - k * .2 - l * .03, vag = v > 0 && q < 16 ? exp(-v * 2.2) * min(1, v * 9) : 0, coup = d < 2 ? exp(-d * 5.5) : 0, e = max(coup, vag, choc), n = pop((a - .22 - i * .012) / .2), en = d < .07 || q >= 16 && t < FIN_P + .09 ? .009 : 0;
+        put(pads, i, padX(k), .034 - en, padZ(l), max(.001, n)); col.copy(base[l]).lerp(BL, .55 * e).multiplyScalar(.82 + 1.1 * e); pads.setColorAt(i, col); const f = max((d < 2 ? min(1, d / .1) * exp(-max(0, d - .1) * 5.5) : 0) * .36, vag * .52, choc * .2); put(lum, i, padX(k), .04, padZ(l), f > .02 ? 1 : 0, 0, 0, 0, f + .001); col.copy(base[l]).multiplyScalar(1 + .25 * e); lum.setColorAt(i, col); }
+      done(pads); done(lum); pads.instanceColor.needsUpdate = lum.instanceColor.needsUpdate = true;
+      // une onde au sol et un cube de lumière par pad frappé : on les voit aussi de dos
+      let n = 0; while (n < V0.length && V0[n].t <= t) n++;
+      for (let i = 0; i < 5; i++) { const j = n - 1 - ((n - 1 - i) % 5 + 5) % 5, h = V0[j], d = h ? t - h.t : 9, fin = i === n % 5 && t >= FIN_P ? t - FIN_P : 9, e = min(d, fin); if (e < .75 && j >= 0) { col.copy(fin < d ? BL : base[h.l]); ondes.setColorAt(i, col); put(ondes, i, 0, .014 + i * .001, .1, (.25 + (fin < d ? 1.1 : .75) * (1 - (1 - e / .75) ** 2)) * 1, 0, 0, 0, 1); } else put(ondes, i, 0, -9, 0, .001); } done(ondes); ondes.instanceColor.needsUpdate = true; ondes.material.opacity = .7;
+      for (let i = 0; i < 12; i++) { const j = n - 1 - ((n - 1 - i) % 12 + 12) % 12, h = V0[j], d = h ? t - h.t : 9; if (j >= 0 && d < 1.15) { const s = j % 2 ? 1 : -1, x = h.k * PAS - .13, e = d / 1.15; cubes.setColorAt(i, base[h.l]); put(cubes, i, x + s * (.62 + .2 * seed(j)) * (1 - (1 - e) ** 2), HAUT_P + .1 + 1.75 * d - 1.05 * d * d, z0 - .1 * e, .092 * pop(d / .12) * (1 - ease((e - .72) / .28)), d * 4 + j, d * 5, j); } else put(cubes, i, 0, -9, 0, .001); } done(cubes); cubes.instanceColor.needsUpdate = true;
+      etoiles(t - FIN_P - .2, 0, HAUT_P + .3, z0, .5, .75);
+    }, dispose() { together.delete(me); rend(g); } };
+  },
   s1_contreut: provisoire.decor,
   s1_tapisrose: provisoire.decor,
 };
@@ -236,7 +294,12 @@ export const MUSIQUES = {
     for (const [i, t] of FAN_SECS.entries()) { K.kick(t, 1.1); K.snare(t, .8); K.hat(t, true, 1.6); K.chord(t, i ? [65, 69, 72, 77] : [64, 67, 70, 72], i ? .34 : .1, 1.4, 3600); K.lead(t, i ? 77 : 79, i ? .36 : .1, 1); K.bass(t, i ? 41 : 48, i ? .34 : .1, "sawtooth", 800, 1.2); }
     [89, 93, 96, 101].forEach((m, i) => K.pluck(8.66 + i * .07, m, .3, .7, "sine"));
   },
-  s1_pads: provisoire.musique,
+  s1_pads(K) { // quatre mesures : la grosse caisse, le clap, le charleston, puis la basse et deux accords
+    [69, 74, 76, 81].forEach((m, i) => K.pluck(.1 + i * .075, m, .06, .8, "triangle")); K.glide(.08, 57, 81, .34, .3); const basse = [33, 36, 31], accord = [[60, 64, 67, 71], [57, 60, 64, 69]];
+    for (const [q, l, k, m] of PADS) { const t = tp(q); if (l === 0) k ? K.clap(t, m ? 1.05 : .8) : K.kick(t, m ? 1.15 : 1); else if (l === 2) K.hat(t, k === 3 && q % 1 === .5, m ? 2 : 1.4); else if (l === 3) K.bass(t, basse[k] + 12, PB * .62, "triangle", 620, 1.5); else K.keys(t, accord[k - 2], PB * .5, 2.6); }
+    for (let i = 0; i < 16; i++) K.pluck(tp(VAGUE_P) + .02 + i * .024 * 1.1, 57 + [0, 3, 7, 10][i % 4] + 12 * (i >> 2) * .5 * 2, .12, .5, "triangle"); K.souffle(tp(15), PB * .95, 500, 6500, .8); for (let i = 0; i < 6; i++) K.snare(tp(15) + i * PB / 6, .16 + .07 * i);
+    K.kick(FIN_P, 1.2); K.clap(FIN_P, 1.1); K.bass(FIN_P, 45, .42, "triangle", 700, 1.5); K.keys(FIN_P, [57, 60, 64, 67, 72], .4, 3); K.chord(FIN_P, [57, 64, 67, 72], .3, 1.1, 2800); K.hat(FIN_P, true, 1.6); [81, 84, 88].forEach((m, i) => K.pluck(FIN_P + .18 + i * .06, m, .18, .7, "sine"));
+  },
   s1_contreut: provisoire.musique,
   s1_tapisrose: provisoire.musique,
 };
