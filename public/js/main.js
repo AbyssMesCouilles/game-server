@@ -2362,6 +2362,10 @@ async function enterGame(room) {
     return;
   }
   showGameLoading(room.state?.map || "conteneur", room.state?.variant || ""); glProgress(0.25);
+  { // sons de combat rendus pendant le chargement, en commençant par les armes portées et posées au sol
+    const armes = new Set(), note = kind => { const w = S.def(kind)?.snd; if (w) armes.add(w); };
+    room.state?.players?.forEach(p => p.inv?.forEach(it => note(it.kind))); room.state?.pickups?.forEach(p => note(p.kind)); audio.prepareCombat(armes);
+  }
   clearTimeout(worldTimer); performance.mark("g:state"); try { await waitTex(); const M = await loadMapData(room.state?.map || "conteneur", room.state?.variant || null); await loadWorldCache(M); } catch (e) { console.error(e); } performance.mark("g:mapdata");
   if (net.game !== room) return; // quitté entre-temps
   loading(false);
@@ -2379,7 +2383,8 @@ async function enterGame(room) {
       if (game !== g0) return;
       const drawn = (game.frame || 0) - f0 >= 3 && !(game.warmSteps > 0);
       if (drawn && !fence) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
-      const done = fence && gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED;
+      const sons = audio.rendus?.pret !== false || performance.now() - t0 > 2500; // au plus 2,5 s : un son pas prêt se fabrique en direct
+      const done = sons && fence && gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED;
       if (done || performance.now() - t0 > 5000) { if (fence) gl.deleteSync(fence); game.prepared();
         // l'écran de chargement reste au moins une seconde : ce temps sert à préparer la suite (60 ms de plus au pire s'il n'en reste pas)
         const end = Math.max(loadT0 + 960, performance.now() + 60), amis = (friendsData.friends || []).filter(f => f.skin).sort((a, b) => !!b.online - !!a.online);
