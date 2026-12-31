@@ -1,5 +1,5 @@
 {
-  "version": "S1.6.11",
+  "version": "S1.6.12",
   "title": "Saison 1 · Plein régime, tout le temps",
   "date": "31 décembre 2026",
   "sections": [
@@ -8,32 +8,77 @@
       "icon": "⚡",
       "intro": "Mesuré sur PC au calme, en 1440p, contre la version précédente. L’image reste la même.",
       "items": [
-        "De +3 % à +20 % d’images par seconde selon la carte : Aéropostale passe d’environ 2 250 à 2 700, Lune de 3 000 à 3 500, Tokyo de 2 000 à 2 300.",
-        "La carte graphique travaille 14 à 34 % de moins par image : l’anticrénelage est fondu directement à l’écran, sans copie intermédiaire.",
-        "Le moteur 3D ne renvoie plus à la carte graphique les réglages qui n’ont pas changé.",
-        "Les personnages ne recalculent plus leurs os entre deux poses, et un joueur entièrement caché par un mur n’est plus dessiné.",
-        "Les ombres se mettent à jour 480 fois par seconde au plus : c’est déjà plus que ce qu’un écran peut montrer."
+        "Ferme : environ +20 % d’images par seconde (de 1 350 à 1 600), et +15 % en mode Performance. Les animaux d’une même sorte partent à la carte graphique en un seul envoi.",
+        "Village : environ +6 %. Ville : environ +5 % en mode Performance.",
+        "Les objets du décor faits de la même matière sont envoyés ensemble : deux fois moins d’envois à la Ferme, 10 à 20 % de moins sur les autres cartes.",
+        "Les autres cartes et le salon gardent la même vitesse."
       ]
     },
     {
-      "title": "Moins d’à-coups en combat",
+      "title": "Moins d’à-coups en pleine partie",
       "icon": "🎯",
       "intro": "",
       "items": [
-        "Le viseur et la barre d’endurance ne ralentissent plus l’image quand tu bouges ou que tu tires.",
-        "La première vitre cassée et la première longue rafale ne font plus sauter l’image : leurs effets sont préparés pendant le chargement."
+        "Les tenues, les emotes, les effets, les gardes du Braquage et les portraits sont préparés derrière l’écran de chargement. Sortir une arme, voir une emote ou voir un joueur tomber ne fait plus sauter l’image.",
+        "Mode Performance : le jeu préparait tout avec les ombres, puis refaisait une vingtaine de réglages sans ombres en pleine partie. Il les prépare maintenant sans ombres dès le chargement. À la Ville, sur 40 secondes : 5 à-coups en pleine partie avant, aucun après."
       ]
     },
     {
-      "title": "Corrections",
+      "title": "Sons",
+      "icon": "🔊",
+      "intro": "",
+      "items": [
+        "Les coups de feu, les impacts et les pas sont calculés pendant le chargement, au lieu d’être fabriqués à chaque tir. Un tir de sniper demande environ 4 fois moins de travail au moment où il part.",
+        "Chaque arme garde 32 tirs différents en mémoire. Si un son te paraît changé ou répétitif, dis-le : ça se retire."
+      ]
+    },
+    {
+      "title": "À savoir",
       "icon": "🔧",
       "intro": "",
       "items": [
-        "Version PC : la feuille de style des commerces n’était pas livrée avec le jeu. C’est réparé."
+        "Le tout premier chargement d’une session dure 0,1 à 0,2 seconde de plus, le temps de préparer les sons. Les suivants ne changent pas.",
+        "Quitter le mode Performance en pleine partie fige l’image environ une seconde. Y entrer coûtait déjà autant."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.6.11",
+      "title": "Saison 1 · Plein régime, tout le temps",
+      "date": "31 décembre 2026",
+      "sections": [
+        {
+          "title": "Plus d’images par seconde",
+          "icon": "⚡",
+          "intro": "Mesuré sur PC au calme, en 1440p, contre la version précédente. L’image reste la même.",
+          "items": [
+            "De +3 % à +20 % d’images par seconde selon la carte : Aéropostale passe d’environ 2 250 à 2 700, Lune de 3 000 à 3 500, Tokyo de 2 000 à 2 300.",
+            "La carte graphique travaille 14 à 34 % de moins par image : l’anticrénelage est fondu directement à l’écran, sans copie intermédiaire.",
+            "Le moteur 3D ne renvoie plus à la carte graphique les réglages qui n’ont pas changé.",
+            "Les personnages ne recalculent plus leurs os entre deux poses, et un joueur entièrement caché par un mur n’est plus dessiné.",
+            "Les ombres se mettent à jour 480 fois par seconde au plus : c’est déjà plus que ce qu’un écran peut montrer."
+          ]
+        },
+        {
+          "title": "Moins d’à-coups en combat",
+          "icon": "🎯",
+          "intro": "",
+          "items": [
+            "Le viseur et la barre d’endurance ne ralentissent plus l’image quand tu bouges ou que tu tires.",
+            "La première vitre cassée et la première longue rafale ne font plus sauter l’image : leurs effets sont préparés pendant le chargement."
+          ]
+        },
+        {
+          "title": "Corrections",
+          "icon": "🔧",
+          "intro": "",
+          "items": [
+            "Version PC : la feuille de style des commerces n’était pas livrée avec le jeu. C’est réparé."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.6.10",
       "title": "Saison 1 · Plein régime, tout le temps",
