@@ -23,9 +23,9 @@ const memoire = S => { const K = new Map(); return (y, a, out) => { let b = a - 
 const sansBras = B => p => { const W = new Map(); for (const [b, x] of B.weight(p, Math.min(1.47, p[1]))) { const n = /Arm|Shoulder/.test(b) ? "Spine2" : b; W.set(n, (W.get(n) || 0) + x); } return [...W]; };
 /** Poids d'une jupe à cadre rigide : en haut chaque côté suit sa cuisse ; en bas les deux jambes se partagent tout le tour (raide : part propre à chaque côté),
  *  si bien que le cadre monte et descend d'une seule pièce au lieu de se casser en pointe entre les genoux. */
-const cloche = (A, { haut = .62, bas = .39, large = .15, raide = .34, mollet = .6 } = {}) => { const hy = A.at("LeftUpLeg").y, ky = A.at("LeftLeg").y; return p => {
+const cloche = (A, { haut = .62, bas = .39, large = .15, raide = .34, mollet = .6, fin = .045 } = {}) => { const hy = A.at("LeftUpLeg").y, ky = A.at("LeftLeg").y; return p => {
   if (p[1] > 1.03) return A.torso.weight(p, p[1]);
-  const t = ss(haut, bas, p[1]), w = mix(.045, large, t), l = .5 + (ss(-w, w, p[0]) - .5) * mix(1, raide, t), h = ss(-.055, .1, hy - p[1]) * .97, q = ss(ky - .04, ky - .2, p[1]) * mollet;
+  const t = ss(haut, bas, p[1]), w = mix(fin, large, t), l = .5 + (ss(-w, w, p[0]) - .5) * mix(1, raide, t), h = ss(-.055, .1, hy - p[1]) * .97, q = ss(ky - .04, ky - .2, p[1]) * mollet;
   const L = [["Hips", 1 - h], ["LeftUpLeg", h * l * (1 - q)], ["RightUpLeg", h * (1 - l) * (1 - q)], ["LeftLeg", h * l * q], ["RightLeg", h * (1 - l) * q]].filter(x => x[1] > .004).sort((a, b) => b[1] - a[1]).slice(0, 4), S = L.reduce((a, x) => a + x[1], 0);
   return L.map(([b, x]) => [b, x / S]); }; };
 /** Décale vers la gauche, sur le devant, le partage d'une jupe entre les deux jambes : accroupie, c'est toujours la cuisse droite qui se lève, et le devant la suit. */
@@ -192,9 +192,9 @@ export const COUPES = {
 
   // L'accordéon : buste de nacre rouge, clavier sur un flanc, boutons sur l'autre, jupe-soufflet à section carrée et coins chromés.
   s1_musette: { morph: "femme", nails: false, glove: true, spec: { bust: .022, waist: 1.02, hand: "normal", handSize: .92 }, make(A, c, m) {
-    const { skin, coat, pants, shoe } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, peau = memoire(B), W = devant(cloche(A), .05, .42), NOIR = "#1b161f", CHROME = "#dfe6f0", poids = p => B.weight(p, p[1]);
+    const { skin, coat, pants, shoe } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, peau = memoire(B), W = devant(cloche(A, { fin: .08 }), .05, .42), NOIR = "#1b161f", CHROME = "#dfe6f0", poids = p => B.weight(p, p[1]);
     // cuisses affinées sous la jupe, et panty du rouge des creux, serré sous le genou : accroupie, ce qui se devine entre deux plis se fond dans le soufflet
-    legs(A, [[-.1, -.008, "#a30f28"], [.06, -.022], [.5, -.02], [.85, -.013], [1.0, -.012], [1.13, -.004], [1.15, .003], [1.17, .003], [1.17, 0, pants], [1.3, .001], [2.02, .003]], { fold: 0 });
+    legs(A, [[-.1, -.008, "#a30f28"], [.06, -.022], [.5, -.03], [.85, -.023], [1.0, -.012], [1.13, -.004], [1.15, .003], [1.17, .003], [1.17, 0, pants], [1.3, .001], [2.02, .003]], { fold: 0 });
     A.wrap(B, [[.868, -.006, "#a30f28"], [1.0, -.004], [1.04, .006], [1.04, .008, coat], [1.37, .009], [1.37, .013, NOIR], [1.396, .013], [1.396, 0, skin], [1.62, 0]], { cap0: true, fold: 0 });
     // manches ballon en crêpe crème, poignets de laque, gants courts
     arms(A, [[-.2, .008, CREME], [-.02, .03], [.2, .052], [.5, .062], [.72, .05], [.84, .018], [.84, .02, NOIR], [.93, .02], [.93, 0, skin], [1.74, 0], [1.74, .007, NOIR], [1.8, .005], [1.93, .0035], [1.965, .001]], { fold: .007, n: 24 });
@@ -223,7 +223,8 @@ export const COUPES = {
     for (let k = 0; k < NP; k++) for (const [t, q] of [[0, 0], [.27, 0], [.27, 1], [.5, 1], [.5, 1], [.73, 1], [.73, 0], [1, 0]]) LP.push([(k + t) / NP, q]);
     const relief = v => { const t = (v * NP) % 1; return mix(.034, .05, v) * (1 - Math.abs(t * 2 - 1)) - .014; };
     A.solid(O, voile((u, v) => { const n = v >= .9999 ? 0 : relief(v); return pan(PI - u * TAU, mix(HAUT, BAS, v), v >= .9999 ? -.012 : n); }, 44, LP.map(([v, q]) => [v, q]), (q, u, v) => { const t = (v * NP) % 1, h = Math.abs(t * 2 - 1); return q ? blendColor("#ffffff", CREME, h * 2) : blendColor("#d5152f", "#6b0718", ss(.4, 1, h)); }), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: W });
-    A.solid(O, voile((u, v) => pan(-PI + u * TAU, mix(BAS - .03, HAUT, v), -.024), 30, even(11), () => "#5a0a18"), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: W });
+    // doublure, tournée vers l'intérieur : on ne la voit que par-dessous
+    A.solid(O, voile((u, v) => pan(PI - u * TAU, mix(BAS - .03, HAUT, v), -.024), 30, even(11), () => "#5a0a18"), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: W });
     for (const [y0, y1, o] of [[HAUT - .004, 1.082, .0], [BAS - .05, BAS + .006, .008]]) { A.solid(O, voile((u, v, k) => pan(PI - u * TAU, mix(y1, y0, Math.min(1, Math.max(0, (v - .2) / .6))), (y0 > 1 ? o : v ? o : .05) + (k ? .012 : v ? -.02 : -.075)), 44, [[0, 0], [.2, 1], [.2, 1], [.36, 1], [.36, 2], [.42, 2], [.42, 1], [.8, 1], [.8, 1], [1, 0]].map(([v, k], i) => [v, k]), k => (k === 2 ? CHROME : NOIR)), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: W, ...V }); }
     for (let q = 0; q < 4; q++) { const a = PI / 4 + q * PI / 2; for (let k = 0; k < NP; k++) { const y = mix(HAUT, BAS, (k + .5) / NP), p = pan(a, y, relief((k + .5) / NP) + .0005), t = Math.atan2(p[0], p[2]); A.solid(O, new T.CylinderGeometry(.0125, .0125, .046, 4, 1).rotateZ(PI / 2).scale(1, 1, .8).rotateY(t), "#ffffff", ...p, 0, 0, 0, { weight: W, ...M }); }
       const p = pan(a, BAS - .022, .021), t = Math.atan2(p[0], p[2]); A.solid(O, new T.BoxGeometry(.05, .06, .012).rotateY(t), CHROME, ...p, 0, 0, 0, { weight: W, ...M }); }
