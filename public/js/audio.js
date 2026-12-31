@@ -41,8 +41,8 @@ function bassEnvelope(buf) {
 /** Courbe de n valeurs : f reçoit l'avancement de 0 à 1. Calculées une fois pour toutes, relues à chaque son. */
 const courbe = (n, f) => Float32Array.from({ length: n }, (_, i) => f(i / (n - 1)));
 const bosse = (t, t0, a, chute) => t < t0 ? 0 : t < t0 + a ? (t - t0) / a : Math.exp(-(t - t0 - a) / chute);
-// Étoile de plus : la hauteur du son suit celle de la lueur (même courbe que l'image).
-const MONTE_F = courbe(48, k => 430 * 2 ** (2 * (1 - (1 - k) ** 3)) * (1 + 0.012 * Math.sin(k * 34))), MONTE_V = courbe(48, k => 0.052 * Math.min(1, k * 6) * (0.45 + 0.55 * k) * Math.min(1, (1 - k) * 9));
+// Étoile de plus : la hauteur du son suit celle de la lueur (même courbe que l'image) et finit pile sur la note de l'allumage (1 763 Hz), sans trembler.
+const MONTE_F = courbe(48, k => 440.75 * 2 ** (2 * (1 - (1 - k) ** 3)) * (1 + 0.012 * Math.sin(k * 34) * Math.min(1, (1 - k) * 2.5))), MONTE_V = courbe(48, k => 0.052 * Math.min(1, k * 6) * (0.45 + 0.55 * k) * Math.min(1, (1 - k) * 9));
 // Largage : six voiles s'ouvrent l'une après l'autre, puis le vent les balance.
 const VOILES = courbe(180, k => { let v = 0; for (let i = 0; i < 6; i++) v += [1, 0.62, 0.8, 0.5, 0.66, 0.44][i] * bosse(k * 0.6, 0.02 + i * 0.055, 0.007, 0.024); return 0.55 * v * Math.min(1, (1 - k) * 8); });
 const VENT = courbe(48, k => 0.085 * Math.sin(Math.PI * k) ** 0.8 * (0.72 + 0.28 * Math.sin(k * 4.6 + 0.4)));
@@ -71,18 +71,19 @@ export const SONS_KFX = {
   // les points convergent, la lueur monte (0,28 à 0,84), l'étoile s'allume (0,85) et scintille deux fois (1,38 et 1,87)
   s1_etoiledeplus: (A, d, r) => { const h = r(0.985, 1.015); return [
     [0, at => A.noise({ dur: 0.29, vol: 0.038, type: "bandpass", f0: 900, f1: 4300, q: 1.4, a: 0.23, dest: d, at })],
-    [0.28, at => A.shapedTone({ dur: 0.56, curve: MONTE_V, type: "triangle", fcurve: MONTE_F, dest: d, delay: at - A.ctx.currentTime })],
+    [0.28, at => A.shapedTone({ dur: 0.56, curve: MONTE_V, type: "triangle", fcurve: MONTE_F.map(v => v * h), dest: d, delay: at - A.ctx.currentTime })],
     ...[[[587, 0.046, 0.8], [1175, 0.044, 1.25]], [[1763, 0.03, 1], [2960, 0.015, 0.6]]].map(notes => [0.85, at => notes.forEach(([f, vol, dur]) => A.tone({ f0: f * h, dur, vol, a: 0.004, dest: d, at }))]),
     [0.85, at => A.noise({ dur: 0.35, vol: 0.021, type: "highpass", f0: 6500, a: 0.004, dest: d, at })],
     ...[[1.38, 3520], [1.87, 4435]].map(([t, f]) => [t, at => { A.tone({ f0: f * h, dur: 0.34, vol: 0.024, a: 0.006, dest: d, at }); A.tone({ f0: f * h * 1.498, dur: 0.18, vol: 0.011, a: 0.004, dest: d, at }); }]),
   ]; },
-  // une gerbe d'air (0), six voiles qui s'ouvrent (dès 0,43), le vent, puis le colis touche le sol (2,02) et rebondit
+  // une gerbe d'air (0), six voiles qui s'ouvrent (dès 0,43), le vent, puis le colis touche le sol (2,02) et rebondit.
+  // du carton, creux et sec, sans grave : il ne doit jamais passer pour un joueur qui atterrit
   s1_largage: (A, d, r) => [
     [0, at => { A.tone({ f0: 125, f1: 46, dur: 0.24, vol: 0.42, a: 0.002, dest: d, at }); A.noise({ dur: 0.38, vol: 0.4, type: "lowpass", f0: 1000, f1: 170, a: 0.008, dest: d, at }); }],
     [0.41, at => A.shapedNoise({ dur: 0.6, curve: VOILES, type: "bandpass", f0: r(560, 640), f1: 900, q: 0.8, dest: d, delay: at - A.ctx.currentTime })],
     [0.7, at => A.shapedNoise({ dur: 1.35, curve: VENT, type: "bandpass", f0: 820, f1: 380, q: 1.3, dest: d, delay: at - A.ctx.currentTime })],
-    [2.02, at => { A.tone({ f0: 168, f1: 78, dur: 0.12, vol: 0.45, a: 0.001, dest: d, at }); A.noise({ dur: 0.07, vol: 0.5, type: "bandpass", f0: 620, q: 1.4, a: 0.001, dest: d, at }); }],
-    [2.15, at => { A.tone({ f0: 185, f1: 105, dur: 0.07, vol: 0.16, a: 0.001, dest: d, at }); A.noise({ dur: 0.3, vol: 0.11, type: "lowpass", f0: 1500, f1: 260, a: 0.03, dest: d, at }); }],
+    [2.02, at => { A.tone({ type: "triangle", f0: 330, f1: 225, dur: 0.07, vol: 0.1, a: 0.001, dest: d, at }); A.noise({ dur: 0.1, vol: 0.6, type: "bandpass", f0: r(1045, 1155), q: 0.9, a: 0.001, dest: d, at }); }],
+    [2.15, at => { A.tone({ type: "triangle", f0: 380, f1: 280, dur: 0.045, vol: 0.04, a: 0.001, dest: d, at }); A.noise({ dur: 0.3, vol: 0.13, type: "bandpass", f0: 1500, f1: 480, q: 0.8, a: 0.012, dest: d, at }); }],
   ],
   // ba (0,07) : caisse claire ; dam (0,22) : plus grave et plus rond ; tss (0,40) : les cymbales
   s1_badamtss: (A, d, r) => { const h = r(0.97, 1.03); return [

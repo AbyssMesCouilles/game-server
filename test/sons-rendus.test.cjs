@@ -71,3 +71,13 @@ test("Chaque effet d'élimination de la troisième vague a son propre son, mont�
   const F = Object.create(audio); F.play = (nom, o) => joues.push([nom, o.fx, o.vol]); for (const id of ["foudre", "pieces", "etoiles"]) F.killfx(id, { vol: 0.8 });
   assert.deepEqual(joues, [["thunder", "foudre", 0.8], ["coins", "pieces", 0.8], ["kfx", "etoiles", 0.8]]);
 });
+
+test("Étoile de plus : la montée finit pile sur la note de l'allumage, quel que soit le tirage ; Largage : le colis posé n'a pas de grave", async () => {
+  const { SONS_KFX } = await import("../public/js/audio.js"), sons = [], note = o => sons.push(o), A = { ctx: { currentTime: 0 }, tone: note, noise: note, shapedTone: note, shapedNoise: note };
+  for (const tirage of [0, 0.5, 1]) {
+    sons.length = 0; for (const [t, geste] of SONS_KFX.s1_etoiledeplus(A, null, (a, b) => a + (b - a) * tirage)) geste(t);
+    const fin = sons.find(o => o.fcurve).fcurve.at(-1), ecart = Math.min(...sons.filter(o => o.at === 0.85).map(o => Math.abs(1200 * Math.log2(fin / o.f0)))); assert(ecart < 1, `${ecart} centièmes d'écart`);
+  }
+  sons.length = 0; for (const [t, geste] of SONS_KFX.s1_largage(A, null, (a, b) => (a + b) / 2)) if (t >= 2) geste(t);
+  assert.equal(sons.length, 4); for (const o of sons) assert(Math.min(o.f0, o.f1 || o.f0) > 200 && o.type !== "lowpass", "un colis, pas un joueur qui atterrit");
+});
