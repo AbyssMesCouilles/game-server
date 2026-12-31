@@ -12,6 +12,7 @@ import COATS from "../../shared/coats.json";
 import { beamMat, glowMat, machineForms, machineImages } from "./demandeEmotes.js";
 import { bikeForms } from "./motorbike.js";
 import { facing } from "./sugarAtelierEmotes.js";
+import { sugarTexture } from "./sugarAtelierEffets.js";
 import { atelierMats } from "./sugarAtelier.js";
 import { tissuTemoin } from "./breeze.js";
 import { liquidMaterial } from "./liquid.js";
@@ -25,10 +26,13 @@ const warmed = new WeakSet(); // scènes déjà préparées (les variantes dépe
 // d'image figée à la première apparition d'un skin à motif ou néon). Une texture déjà envoyée n'est pas renvoyée.
 const TEX_KEYS = ["map", "emissiveMap", "normalMap", "roughnessMap", "metalnessMap", "alphaMap", "bumpMap"];
 const sentTex = new WeakSet(), queue = []; let sending = false;
+// Images de la vague 3 longues à peindre : la carte graphique prépare un outil de dessin (ombre douce, découpe, dégradé…) la première
+// fois qu'il sert, 60 à 115 ms d'image figée. Elles passent avant les autres et sont toujours parties quand une partie s'ouvre.
+const lourdes = [];
 function sendTextures(renderer) {
   if (sending) return; sending = true;
   const later = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 400 }) : f => setTimeout(f, 30);
-  const step = () => { if (globalThis.PLAIN3D) queue.length = 0; const t = queue.shift(); if (!t) { sending = false; return; } try { renderer.initTexture(t); } catch {} later(step); };
+  const step = () => { if (globalThis.PLAIN3D) queue.length = lourdes.length = 0; const t = lourdes.shift() || queue.shift(); if (!t) { sending = false; return; } try { renderer.initTexture(t); } catch {} later(step); };
   later(step);
 }
 
@@ -92,7 +96,8 @@ function buildSteps() {
         new THREE.MeshBasicMaterial({ color: 0xff3708, transparent: true, depthWrite: false })]) group.add(new THREE.Mesh(box, m)); },
     () => group.add(samples()),
     // décors d'emotes lourds (machine à sous, moto) : leurs formes prenaient 8 à 35 ms sur l'image où l'emote commence, à chaque fois
-    machineForms, () => { for (const t of machineImages()) queue.push(t); }, bikeForms];
+    machineForms, () => { for (const t of machineImages()) queue.push(t); }, bikeForms,
+    () => { for (const id of ["s1_cire", "s1_seizepas", "s1_bouquetfinal"]) lourdes.push(coatMaterial(id).map); for (const id of ["fx_caisse", "fx_trait", "fx_cymbale"]) lourdes.push(sugarTexture(id)); }];
 }
 function finish() { group.updateMatrixWorld(true); keeper = group; for (const f of waiting.splice(0)) f(keeper); return keeper; }
 function buildNow() { if (keeper) return keeper; if (!steps) buildSteps(); while (next < steps.length) steps[next++](); return finish(); }
@@ -126,6 +131,7 @@ export function warmVariants(renderer, scene, camera, lazy = false) {
     const compiled = postfx.compileAsync(renderer, k, camera, scene); // cible des effets avancés s'ils sont actifs
     k.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
       for (const m of ms) for (const key of TEX_KEYS) { const t = m[key]; if (t?.isTexture && !sentTex.has(t)) { sentTex.add(t); queue.push(t); } } });
+    if (!lazy && !globalThis.PLAIN3D) for (const t of lourdes.splice(0)) renderer.initTexture(t); // une partie s'ouvre : tout de suite, derrière l'écran de chargement
     sendTextures(renderer);
     return compiled;
   } catch (e) { console.warn("préchauffage des variantes", e); } };
