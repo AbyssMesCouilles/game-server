@@ -15,10 +15,10 @@ const IVORY = "#fff6ea", BRASS = "#c98f3e", SAND = "#d8c39a", RED = "#e3263a", S
 /** Petite voilure : n fuseaux, sommet en haut, bord festonné, bord posé à y = 0. */
 const voilure = (R, h, n, tint, th = .003) => grid((u, v) => { const a = u * TAU, g = abs(sin(n / 2 * a)), r = R * sin(v * PI / 2) ** .9 * (1 + .08 * g ** .6 * v * v); return [sin(a) * r, h * cos(v * PI / 2) ** .8 - .12 * R * g * v ** 4, cos(a) * r]; },
   cells(n, 3), even(7), (i, j, u) => new T.Color(tint(i)).multiplyScalar(.84 + .16 * abs(sin(n / 2 * u * TAU)) ** .5), th);
-/** Étoffe libre : f(u, v) → point, grille U × V, teinte tint(clé de colonne, clé de rangée, u, v), poids w(point). */
+/** Étoffe libre : f(u, v) → point, grille U × V, teinte tint(clé de colonne, clé de rangée, u, v), poids w(point, u, v). */
 const voile = (A, f, U, V, tint, w, { th = .006, mat = "satin" } = {}) => { const N = U.length * V.length, P = []; let k = 0;
   // l'envers a exactement les poids de l'endroit : même très plié, le tissu ne se traverse pas lui-même
-  return A.solid(O, grid(f, U, V, tint, th), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: p => { const i = k++; return i < N ? P[i] = w(p) : P[i % N]; }, mat }); };
+  return A.solid(O, grid(f, U, V, tint, th), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: p => { const i = k++; return i < N ? P[i] = w(p, U[i % U.length][0], V[i / U.length | 0][0]) : P[i % N]; }, mat }); };
 /** Quatre os au plus par point. La plus petite part est retirée à toutes les autres : le passage d'un os à l'autre reste continu, sans cassure dans l'étoffe.
  *  part : quelle portion en retirer (moins de 1 là où cinq os pèsent presque autant : tout retirer donnerait le point à un seul os). */
 const quatre = (L, part = 1) => { L.sort((a, b) => b[1] - a[1]); const e = L.length > 4 ? L[4][1] * part : 0, K = L.slice(0, 4).map(([b, x]) => [b, x - e]), s = K.reduce((a, x) => a + x[1], 0); return K.map(([b, x]) => [b, x / s]).filter(x => x[1] > .002); };
@@ -67,6 +67,14 @@ const mains = (A, c, gants) => { const L = A.lot("main"), k0 = L.w.length; A.han
     if (!f) { if (loin(H) < .05) continue; f = ["Index1", "Middle1", "Ring1", "Pinky1"].map(x => H + x).sort((a, b) => loin(a) - loin(b))[0]; } L.w[k] = soft(g, H, f.replace("~", "")); } };
 /** Mélange de deux listes de poids [[os, part], …] : k = 0 → a, k = 1 → b. */
 const fusion = (a, b, k, part) => { if (k < .01) return a; const W = new Map(); for (const [n, x] of a) W.set(n, x * (1 - k)); for (const [n, x] of b) W.set(n, (W.get(n) || 0) + x * k); return quatre([...W], part); };
+/** Bout de soulier rapporté : il épouse la tige (anneaux de trente points écrits par A.shoes à partir de k0) et s'arrête net à z0 devant la cheville, sous un passepoil. */
+const bout = (A, pos, k0, s, c, fil, z0 = .12) => { const F = A.at(s + "Foot"), B = A.at(s + "ToeBase"), zt = Math.hypot(B.x - F.x, B.z - F.z), fx = (B.x - F.x) / zt, fz = (B.z - F.z) / zt, avant = p => (p[0] - F.x) * fx + (p[2] - F.z) * fz;
+  const pt3 = (r, j) => { const k = (k0 + r * 30 + (j % 30 + 30) % 30) * 3; return [pos[k], pos[k + 1], pos[k + 2]]; }, m3 = (a, b, k) => a.map((x, i) => mix(x, b[i], k));
+  const tige = (r, t) => { const q = t / TAU * 30, j = Math.floor(q), i = Math.min(8, Math.floor(r)); return m3(m3(pt3(i, j), pt3(i, j + 1), q - j), m3(pt3(i + 1, j), pt3(i + 1, j + 1), q - j), r - i); };
+  let R = 9; while (R > 5 && avant(tige(R, 0)) < z0 + .0005) R -= .05; const bord = r => { let lo = 0, hi = PI; for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; if (avant(tige(r, m)) > z0) lo = m; else hi = m; } return lo; };
+  const f = (u, v, o = .0026) => { const r = mix(5, R, v), p = tige(r, (u * 2 - 1) * bord(r)), n = [p[0] - F.x - fx * .1, p[1] - .02, p[2] - F.z - fz * .1], l = Math.hypot(...n); return p.map((x, i) => x + n[i] / l * o); };
+  const w = p => { const k = ss(zt - .03, zt + .035, avant(p)); return [[s + "Foot", 1 - k], [s + "ToeBase", k]].filter(x => x[1] > .004); };
+  voile(A, f, even(16), even(9), () => c, w, { th: .0024 }); A.lock([...even(9).map(([v]) => f(0, v)), ...even(9).slice(1).map(([v]) => f(1, 1 - v))], [.0024, .0024], fil, { ...M, n: 6, m: 40, k0: 1, weight: w }); };
 /** Point posé sur le crâne : a = 0 devant, 90° à gauche ; th = 0 au sommet. */
 const crane = (m, a, th, k = 1.07) => [sin(a) * sin(th) * m.head.a * k, m.head.oy + cos(th) * m.head.a * k * (m.head.sy || 1), cos(a) * sin(th) * m.head.a * k];
 
@@ -183,30 +191,37 @@ export const COUPES = {
   } },
   // Gaspard Hélice : la queue-de-pie dont les deux basques sont deux pales d'hélice en bois verni. Le nœud papillon est une hélice lui aussi.
   s1_gaspard: { morph: "homme", nails: false, glove: true, hands: false, spec: { shoulder: 19.4, waist: .9, chest: .97, arm: .84, fore: .92 }, make(A, c, m) {
-    const { skin, coat, pants } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, WHITE = "#ffffff", GILET = "#ecd3a0", SATIN = "#fbf0da", hips = { weight: [["Hips", 1]] }, drap = p => B.weight(p, p[1]), pan = (f, U, V, tint, o) => voile(A, f, U, V, tint, drap, { mat: "main", ...o });
+    const { skin, coat, pants } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, WHITE = "#ffffff", GILET = "#ecd3a0", SATIN = "#fbf0da", hips = { weight: [["Hips", 1]] }, drap = p => B.weight(p, p[1]);
+    // chemise, veste, revers et coutures ont le même poids au même endroit du buste, quelle que soit leur épaisseur ; devant, le bras n'emporte pas le revers
+    const habit = (y, q) => { const p = B.at(y, q, .012), a = abs(wr(q)), k = ss(d(62), d(86), a); return B.weight([p[0] * mix(.62, 1, k), y, p[2]], y); }, pan = (f, U, V, tint, o) => voile(A, f, U, V, tint, o?.w || drap, { mat: "main", ...o });
     // étoffes mates pour l'habit ; le satin est réservé aux revers, à l'écharpe et aux pales
     legs(A, [[-.1, 0, pants], [.08, .006], [.24, .012], [.6, .013], [1.5, .012], [2.02, .016]], { fold: .003 }); both(s => cord(A, A.leg[s], [[.04, d(88)], [.7, d(88)], [1.4, d(88)], [1.97, d(88)]], .011, BRASS, .0125, { th: .002 }));
     arms(A, [[-.2, .012, coat], [.02, .017], [.9, .014], [1.6, .014], [1.6, .011, WHITE], [1.74, .011], [1.74, .006, IVORY], [1.8, .005], [1.9, .002], [1.985, -.01]], { fold: .004 });
-    A.wrap(B, [[.868, .012, pants], [.93, .019], [1.0, .018], [1.1, .013], [1.1, .009, WHITE], [1.49, .01], [1.49, 0, skin], [1.62, 0]], { cap0: true, fold: .002 });
-    // chemise : un plastron blanc à trois plis verticaux, deux boutons
-    pan((u, v) => B.at(mix(1.24, 1.492, v), mix(d(-36), d(36), u), .0115 + .0035 * abs(cos(4 * PI * u)) ** .7), even(32), even(8), (i, j, u) => new T.Color(WHITE).multiplyScalar(.8 + .2 * abs(cos(4 * PI * u)) ** .5), { th: .002 });
+    A.wrap(B, [[.868, .012, pants], [.93, .019], [1.0, .018], [1.1, .013], [1.1, .006, coat], [1.2, .002], [1.46, .001], [1.46, .002, WHITE], [1.49, .008], [1.49, 0, skin], [1.62, 0]], { cap0: true, fold: .002 });
+    // chemise : un plastron blanc à trois plis verticaux, deux boutons ; il s'arrête sous les revers, rien de blanc ne dort sous la veste
+    const plis = u => { const x = (u - .5) * 124 / 72; return abs(x) > .5 ? 1 : abs(cos(4 * PI * x)); };
+    pan((u, v) => B.at(mix(1.24, 1.492, v), mix(d(-62), d(62), u), .0115 + .0035 * plis(u) ** .7), even(56), even(8), (i, j, u) => new T.Color(WHITE).multiplyScalar(.8 + .2 * plis(u) ** .5), { th: .002, w: (p, u, v) => habit(mix(1.24, 1.492, v), mix(d(-62), d(62), u)) });
     for (const y of [1.405, 1.35]) A.place(B, y, 0, .017, ball(.0052, 8), BRASS, M);
     // gilet champagne : encolure en V, deux pointes nettes, quatre boutons de laiton en biais
     const pointe = q => 1.066 - .05 * Math.max(0, 1 - abs(q - d(14)) / d(q < d(14) ? 14 : 30)) + .016 * ss(d(70), d(100), q), vee = q => mix(1.268, 1.45, Math.min(1, q / d(40)));
-    both((s, i) => pan((u, v) => { const q = u < .5 ? u * 2 * d(40) : mix(d(40), d(106), u * 2 - 1); return B.at(mix(pointe(q), vee(q), v), i * q, .019); }, [...even(10).map(([u]) => [u * .5, 0]), [.62, 0], [.75, 0], [.88, 0], [1, 0]], even(12), () => GILET, { th: .005 }));
+    const gilet = (u, v) => { const q = u < .5 ? u * 2 * d(40) : mix(d(40), d(106), u * 2 - 1); return [mix(pointe(q), vee(q), v), q]; };
+    both((s, i) => pan((u, v) => { const [y, q] = gilet(u, v); return B.at(y, i * q, .019 - .008 * ss(d(58), d(74), q) * ss(1.2, 1.28, y)); }, [...even(10).map(([u]) => [u * .5, 0]), [.62, 0], [.75, 0], [.88, 0], [1, 0]], even(12), () => GILET, { th: .005, w: (p, u, v) => { const [y, q] = gilet(u, v); return habit(y, i * q); } }));
     A.strap(B, [[1.262, 0], [1.16, 0], [1.07, 0]], .0028, shade(GILET, .72), { out: .0185, th: .0012 });
     for (let k = 0; k < 4; k++) A.place(B, 1.24 - k * .05, d(8.5 - 1.8 * k), .0205, ball(.0074, 10), BRASS, { ...M, scale: [1, 1, .6] });
     // veste bleu nuit : courte devant, longue au dos ; un seul bord, sur lequel court le revers châle de satin ivoire
-    const bord = y => d(25) + d(30) * Math.max(0, (y - 1.35) / .14) ** 1.7, bas = q => mix(1.165, 1.05, ss(d(48), d(108), abs(wr(q)))), veste = (y, q, h = 0) => B.at(y, q, .021 + .008 * Math.min(1, (1.49 - y) / .4) + h);
-    pan((u, v) => { let q = mix(d(25), d(335), u), y = mix(1.49, bas(q), v); const e = bord(y), k = (q - d(25)) / d(310); q = mix(e, TAU - e, k); return veste(y, q); }, even(56), even(14), () => coat, { th: .008 });
-    both((s, i) => { pan((u, v) => { const y = mix(1.488, 1.168, v), l = .006 + .05 * sin(PI * v ** .8) ** .85, R = Math.hypot(...B.at(y, d(40), .03).filter((_, k) => k !== 1)); return veste(y, i * (bord(y) + d(2.4) + u * l / R), .0095 + .004 * sin(PI * u)); }, even(8), even(26), () => SATIN, { th: .006, mat: "satin" });
+    const memo = new Map(), angleX = (y, x) => { const c = y.toFixed(4) + "|" + x.toFixed(4); if (memo.has(c)) return memo.get(c); let lo = 0, hi = d(88); for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; if (B.at(y, m, .025)[0] < x) lo = m; else hi = m; } memo.set(c, lo); return lo; };
+    // bords du revers : deux courbes tracées de face, sans suivre les creux du corps
+    const X0 = B.at(1.49, d(55), .025)[0], X1 = B.at(1.165, d(25), .025)[0], vy = y => Math.min(1, Math.max(0, (1.49 - y) / .325)), bordX = y => { const t = vy(y); return mix(X0, X1, t) - .012 * sin(PI * t); }, bord = y => angleX(y, bordX(y)), bas = q => mix(1.165, 1.05, ss(d(48), d(108), abs(wr(q)))), veste = (y, q, h = 0) => B.at(y, q, .021 + .008 * Math.min(1, (1.49 - y) / .4) + h);
+    pan((u, v) => { let q = mix(d(25), d(335), u), y = mix(1.49, bas(q), v); const e = bord(y), k = (q - d(25)) / d(310); q = mix(e, TAU - e, k); return veste(y, q); }, even(56), even(20), () => coat, { th: .008, w: (p, u, v) => { let q = mix(d(25), d(335), u), y = mix(1.49, bas(q), v); const e = bord(y); return habit(y, mix(e, TAU - e, (q - d(25)) / d(310))); } });
+    const revers = (u, v) => { const y = mix(1.488, 1.168, v), x = bordX(y) + .0045; return [y, angleX(y, x + u * (.005 + .054 * sin(PI * v ** .8) ** .9))]; };
+    both((s, i) => { pan((u, v) => { const [y, q] = revers(u, v); return veste(y, i * q, .0105 + .004 * sin(PI * u)); }, even(8), even(26), () => SATIN, { th: .006, mat: "satin", w: (p, u, v) => { const [y, q] = revers(u, v); return habit(y, i * q); } });
       A.place(B, 1.19, d(35 * i), .034, ball(.0085, 10), BRASS, { ...M, scale: [1, 1, .6] }); A.band(A.arm[s], 1.58, shade(coat, 1.7), { w: .012, h: .003, out: .015, ...S }); A.place(A.arm[s], 1.66, d(90), .014, ball(.0055, 8), BRASS, M);
       // poche de poitrine et poche passepoilée de la hanche
-      pan((u, v) => veste(1.215 - .012 * v + .01 * u, i * mix(d(56), d(84), u), .0102), even(6), even(1), () => shade(coat, 1.7), { th: .003, mat: "satin" }); });
+      pan((u, v) => veste(1.215 - .012 * v + .01 * u, i * mix(d(56), d(84), u), .013), even(8), even(1), () => shade(coat, 1.7), { th: .003, mat: "satin", w: (p, u, v) => habit(1.215 - .012 * v + .01 * u, i * mix(d(56), d(84), u)) }); });
     // dos : une couture au milieu, deux coutures d'habit qui descendent vers le moyeu, et l'ourlet passepoilé
-    const couture = (f, n = 18) => pan((u, v) => { const [y, q] = f(v), R = .13; return veste(y, q + (u - .5) * .0062 / R, .0102); }, even(1), even(n), () => shade(coat, 1.75), { th: .002, mat: "satin" });
-    couture(v => [mix(1.482, 1.13, v), PI]); both((s, i) => couture(v => [mix(1.44, 1.115, v), PI + i * d(mix(66, 11, sin(PI / 2 * v) ** 1.25))]));
-    pan((u, v) => { const q = mix(d(62), d(298), u); return veste(bas(q) + .012 * (1 - v) - .001, q, .0102); }, even(48), even(1), () => shade(coat, 1.75), { th: .002, mat: "satin" });
+    const couture = (f, n = 24) => pan((u, v) => { const [y, q] = f(v), R = .13; return veste(y, q + (u - .5) * .0062 / R, .0128); }, even(1), even(n), () => shade(coat, 1.75), { th: .002, mat: "satin", w: (p, u, v) => habit(...f(v)) });
+    couture(v => [mix(1.482, 1.13, v), PI]); both((s, i) => couture(v => [mix(1.41, 1.115, v), PI + i * d(mix(62, 11, sin(PI / 2 * v) ** 1.25))]));
+    pan((u, v) => { const q = mix(d(62), d(298), u); return veste(bas(q) + .012 * (1 - v) - .001, q, .0122); }, even(48), even(1), () => shade(coat, 1.75), { th: .002, mat: "satin", w: (p, u) => { const q = mix(d(62), d(298), u); return habit(bas(q), q); } });
     // col cassé ; le nœud papillon est une petite hélice bipale à moyeu de laiton, inclinée
     A.collar(WHITE, { y: 1.508, rx: .068, rz: .066, r: .016, tilt: .08, flat: 1.5 });
     for (const k of [0, PI]) A.place(B, 1.474, 0, .034, pale(.074, .019, 1, { th: .007, n: 6 }).rotateZ(k), "#ffffff", { rot: PI / 2 + d(20), ...S }); A.place(B, 1.474, 0, .036, lat([[.0115, -.006], [.0115, 0], [.0105, .004], [.006, .011], [0, .014]], 14).rotateX(PI / 2), BRASS, M);
@@ -223,7 +238,9 @@ export const COUPES = {
     for (let k = 0; k < 3; k++) hl(A, [crane(m, d(48), d(46 - k * 15), 1.05), crane(m, d(72), d(60 - k * 12), 1.07), crane(m, d(108), d(78 - k * 6), 1.06), crane(m, d(142), d(100 - k * 4), 1.04)], [.01, .024, .026, .008], k % 2 ? hair : shade(hair, 1.25), { n: 9, m: 18, flat: .42, ...S });
     for (let k = -4; k <= 4; k++) { const e = 180 + k * 19 - 6, g = 180 + (e - 180) * .8, t1 = nuque(wr(d(g))) / d(1) - 7, P = [[e - 14, 14 + 3 * abs(k)], [e - 7, 46], [e, Math.min(80, t1 - 22)], [g, t1]].map(([q, t], j) => crane(m, d(q), d(t), [1.03, 1.062, 1.058, 1.012][j])); hl(A, P, [.008, .0255, .0265, .007], shade(hair, [1, 1.28, .86][(k + 6) % 3]), { n: 8, m: 14, flat: .34, face: P[0].map((x, j) => x - (j === 1 ? oy : 0)), wind: 0, ...S }); }
     both((s, i) => hl(A, [[.002 * i, oy - .0305, .151], [.022 * i, oy - .033, .148], [.044 * i, oy - .0285, .139], [.058 * i, oy - .018, .132], [.066 * i, oy - .004, .127]], [.0048, .0058, .0042, .0024, .0008], hair, { n: 7, m: 14 }));
-    A.shoes({ c: IVORY, sole: pants, trim: pants, toe: pants, laces: pants, size: 1, high: .022, heel: .008, ...S }); mains(A, c, true);
+    // souliers bicolores : un bout bleu nuit coupé droit, bordé d'un passepoil de laiton
+    const L0 = A.lot("satin"), s0 = L0.w.length; A.shoes({ c: IVORY, sole: pants, trim: pants, laces: pants, size: 1, high: .022, heel: .008, ...S }); const demi = (L0.w.length - s0) / 2;
+    both((s, i) => bout(A, L0.pos, i > 0 ? s0 : s0 + demi, s, pants, BRASS)); mains(A, c, true);
   } },
   // Mistral : une ligne blanche très fine, et une seule manche démesurée, rayée rouge et blanc. Une manche à air.
   s1_mistral: { morph: "fin", nails: false, hands: false, spec: { shoulder: 18 }, make(A, c, m) {
