@@ -1,5 +1,6 @@
 // Vague 3, lot « ecrans » : quatre écrans de chargement. Marche à suivre : RECETTE.md, § 10. Modèles : les scènes s1_ecran_… de loadscreens.js.
 // Ce fichier n'importe RIEN : loadscreens.js lui passe ses décors (argument D).
+// Contrôle du lot : LOT=ecrans node --test --test-force-exit test/vague3.test.cjs (vert quand le lot est fini).
 
 // ===== GABARIT (posé par le socle) ===================================================================================
 // Forme d'attente : un ciel en dégradé, un ballon, un nuage et une tenue déjà livrée.

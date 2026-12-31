@@ -1,5 +1,6 @@
 // Vague 3, lot « poses » : huit poses de casier. Marche à suivre : RECETTE.md, § 5. Modèles : s1_trone … s1_zen dans lobbyAttitudes.js.
 // Ce fichier n'importe RIEN : lobbyAttitudes.js et lobbyProps.js lui passent leurs mains, leurs bras et leurs aides (argument K).
+// Contrôle du lot : LOT=poses node --test --test-force-exit test/vague3.test.cjs (vert quand le lot est fini).
 
 // ===== GABARIT (posé par le socle) ===================================================================================
 // Forme d'attente : chaque pose reprend telle quelle une attitude debout déjà livrée.

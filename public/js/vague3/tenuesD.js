@@ -6,6 +6,7 @@
 //   import { shell, line } from "../oldBodies.js";
 //   import { d, both, legs, arms, body, ball, ring, lat, H, hl, star, belt, sheet, pt, fiche, O } from "../sugarAtelierTenues.js";
 //   import { fade, trail, even, cells, bands, grid, cloth, ruffle, cover, pleats, drop, skull, cord, freckle } from "../sugarDefile.js";
+// Contrôle du lot : LOT=tenues-d node --test --test-force-exit test/vague3.test.cjs (vert quand le lot est fini).
 
 // ===== GABARIT (posé par le socle) ===================================================================================
 // Forme d'attente : une combinaison unie aux couleurs de la collection, pour que le jeu se lance et que la tenue s'équipe.

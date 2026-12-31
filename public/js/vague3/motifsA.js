@@ -2,6 +2,7 @@
 // Chaque motif se raccorde sur ses quatre bords. Ce fichier n'importe JAMAIS items.js ni vague3/motifs.js.
 // Imports utiles, à recopier selon tes besoins :
 //   import { S, clamp, step, rgb, mix, ramp, seeded, field, swirl, at, disc, round, radial, star, flower, sprite } from "../sugarAtelierMotifs.js";
+// Contrôle du lot : LOT=motifs-a node --test --test-force-exit test/vague3.test.cjs (vert quand le lot est fini).
 
 // ===== GABARIT (posé par le socle) ===================================================================================
 // Forme d'attente : un fond à la couleur de la collection et des pois à la couleur de la rareté, matière mate.

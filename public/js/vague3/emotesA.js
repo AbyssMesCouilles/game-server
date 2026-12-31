@@ -5,6 +5,7 @@
 //   import { ease, seg, hump, lerp, fract, pop, seed, mix3, std, add, lathe, free, inst, put, card, palm, cloud, cloudMat, burst, together, mate, join } from "../sugarAtelierEmotes.js";
 //   import { bump, kick, rot, turn, dir, both, faceOf, bone, span, done, tint, stripes, confetti, nimbo, partner, headFit, SWEET } from "../sugarSpectacle.js";
 //   import { plate, starShape } from "../sugarAtelier.js";
+// Contrôle du lot : LOT=emotes-a node --test --test-force-exit test/vague3.test.cjs (vert quand le lot est fini).
 
 // ===== GABARIT (posé par le socle) ===================================================================================
 // Forme d'attente : les deux bras levés qui se balancent, aucun accessoire, seize coups de grosse caisse.

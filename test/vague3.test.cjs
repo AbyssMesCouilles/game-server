@@ -49,7 +49,7 @@ function vignette(o) {
 const pick = (l, type) => l.filter(x => x.wave === 3).map(x => ({ ...x, type }));
 const CASIER = ["tenuesA.js", "tenuesB.js", "tenuesC.js", "tenuesD.js", "tenuesE.js"].flatMap(f => [...(tables("public/js/vague3/" + f).CASIER || "").matchAll(/\["(\w+)", "([^"]+)", "(medium|hard|epic|super)", (true|false)\]/g)].map(m => ({ id: m[1], name: m[2], rar: m[3], season: 1, wave: 3, shop: m[4] === "true" })));
 const POSES = [...(tables("public/js/vague3/poses.js").POSES || "").matchAll(/\{id:"(\w+)",name:"([^"]+)",season:1,wave:3,(shop|quest):true\}/g)].map(m => ({ id: m[1], name: m[2], season: 1, wave: 3, shop: m[3] === "shop" }));
-const EMOTES = ["emotesA.js", "emotesB.js", "emotesC.js"].flatMap(f => [...(tables("public/js/vague3/" + f).EMOTES || "").matchAll(/\{ id: "(\w+)", label: "([^"]+)", icon: "([^"]+)", dur: ([\d.]+), music: true(, shop: true)? \}/g)].map(m => ({ id: m[1], name: m[2], icon: m[3], dur: +m[4], shop: !!m[5] })));
+const EMOTES = ["emotesA.js", "emotesB.js", "emotesC.js"].flatMap(f => [...(tables("public/js/vague3/" + f).EMOTES || "").matchAll(/\{ id: "(\w+)", label: "([^"]+)", icon: "([^"]+)", dur: ([\d.]+), music: true([^}]*)\}/g)].map(m => ({ id: m[1], name: m[2], icon: m[3], dur: +m[4], shop: /\bshop: true\b/.test(m[5]) })));
 const LISTES = { bag: require("../shared/backpacks.json"), coat: require("../shared/coats.json"), loading: require("../shared/loadings.json"), banner: [...BASE.banners, ...PROFIL.banners], tag: [...BASE.tags, ...PROFIL.tags], killfx: CO.KILLFX, trail: CO.TRAILS, emote: PROG.emotes };
 const VAGUE = [...Object.entries(LISTES).flatMap(([type, l]) => pick(l, type)), ...pick(CASIER, "skin"), ...pick(POSES, "pose")];
 const vendus = SHOP.items.filter(i => i.wave === 3), quetes = PROG.quests.filter(q => q.wave === 3), lots = SHOP.bundles.filter(b => b.wave === 3);
@@ -236,7 +236,7 @@ function reste(lot) {
   il(!/provisoire/i.test(read(f)), `le bloc GABARIT est encore dans ${f} (le mot « provisoire » y est écrit)`);
   for (const o of objets) {
     const id = o.id, v = vignette(o); if (v) R.push(v);
-    if (o.type === "skin") { il(new RegExp(id + ": fiche\\(").test(t.FICHES), `${id} : fiche (forme « ${id}: fiche( »)`); il(new RegExp(id + ": \\{ morph").test(t.COUPES), `${id} : coupe (forme « ${id}: { morph »)`); }
+    if (o.type === "skin") { il(new RegExp(id + ": fiche\\(").test(t.FICHES), `${id} : fiche (forme « ${id}: fiche( »)`); il(new RegExp(id + ": \\{ morph").test(t.COUPES), `${id} : coupe (forme « ${id}: { morph »)`); il(!new RegExp(id + ": \\[\"\\w+\", \\{ lk: \\.3\\d\\d \\}\\]").test(t.ATTITUDES), `${id} : attitude du salon à choisir (la ligne d'attente n'a pas changé)`); }
     if (o.type === "emote") { il(vraie(t.POSES, `  ${id}(t, V, w`), `${id} : pose (forme « ${id}(t, V, w »)`); il(vraie(t.EFFETS, `  ${id}(c) {`), `${id} : accessoires (forme « ${id}(c) { »)`); il(vraie(t.MUSIQUES, `  ${id}(K) {`), `${id} : musique (forme « ${id}(K) { »)`); }
     if (o.type === "bag") il(vraie(t.SACS, `  ${id}(k) {`), `${id} : modèle (forme « ${id}(k) { »)`);
     if (o.type === "coat") { il(vraie(t.MOTIFS, `  ${id}(g`), `${id} : peinture (forme « ${id}(g »)`); il(vraie(t.MATIERES, `${id}: ["atelier"`), `${id} : matière (forme « ${id}: ["atelier" »)`); if (o.vivant) il(vraie(t.VIVANTS, `  ${id}: {`), `${id} : motif vivant d'après le plan (table VIVANTS)`); }

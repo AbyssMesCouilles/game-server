@@ -3,6 +3,7 @@
 // Imports utiles, à recopier selon tes besoins :
 //   import * as THREE from "three";
 //   import { rnd, pick, ease, pop, round, ball, shine, starPath, heartPath, bit, V, out, dust, PASTEL, A, N } from "../sugarAtelierEffets.js";
+// Contrôle du lot : LOT=trainees node --test --test-force-exit test/vague3.test.cjs (vert quand le lot est fini).
 
 // ===== GABARIT (posé par le socle) ===================================================================================
 // Forme d'attente : une fumée à la couleur de la rareté.
