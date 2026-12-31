@@ -15,7 +15,7 @@ const AMBRE = "#f0a23c", ACAJOU = "#8a3a1c", BRUN = "#3a1710", EBENE = "#1a1217"
 /** Reteint, point par point, tout ce que fait() vient d'ajouter à une matière : f([x, y, z], couleur). */
 const teindre = (A, mat, fait, f) => { const L = A.lot(mat), n = L.pos.length / 3, c = new T.Color(); fait(); for (let i = n; i < L.pos.length / 3; i++) { c.setRGB(L.col[i * 3], L.col[i * 3 + 1], L.col[i * 3 + 2]); f([L.pos[i * 3], L.pos[i * 3 + 1], L.pos[i * 3 + 2]], c); L.col[i * 3] = c.r; L.col[i * 3 + 1] = c.g; L.col[i * 3 + 2] = c.b; } };
 /** Angle où une surface at(y, a) passe à la distance x du milieu. */
-const angle = (at, y, x) => { let lo = 0, hi = PI / 2; const X = Math.abs(x); for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (Math.abs(at(y, m, 0)[0]) < X) lo = m; else hi = m; } return Math.sign(x) * (lo + hi) / 2; };
+const angle = (at, y, x) => { const X = Math.abs(x), F = a => Math.abs(at(y, a, 0)[0]) - X, W = F(PI / 2) + X; if (X < 1e-6) return 0; if (X >= W) return Math.sign(x) * PI / 2; let b = Math.asin(X / W), a = b * .9, fa = F(a), fb = F(b); for (let i = 0; i < 4 && Math.abs(fb) > 2e-5 && Math.abs(fb - fa) > 1e-9; i++) { const c = Math.min(PI / 2, Math.max(0, b - fb * (b - a) / (fb - fa))); a = b; fa = fb; b = c; fb = F(b); } return Math.sign(x) * b; };
 /** Surface du buste gardée en mémoire pendant la couture : le côté droit est le miroir du gauche, chaque point ne se calcule qu'une fois. */
 const memoire = S => { const K = new Map(); return (y, a, out) => { let b = a - TAU * Math.round(a / TAU); const i = b < 0 ? -1 : 1; b *= i; const k = Math.round(y * 1e5) * 1e6 + Math.round(b * 1e5); let r = K.get(k); if (!r) K.set(k, r = { p: S.point(y, b), n: null }); if (!out) return [r.p[0] * i, r.p[1], r.p[2]]; r.n ||= S.normal(y, b); return [(r.p[0] + r.n[0] * out) * i, r.p[1] + r.n[1] * out, r.p[2] + r.n[2] * out]; }; };
 /** Poids d'une pièce rigide posée sur le buste : elle suit la colonne, jamais les bras. */
@@ -62,7 +62,7 @@ export const FICHES = {
 /** Coupes. */
 export const COUPES = {
   // Femme-violoncelle : table d'épicéa devant, fond d'érable ondé derrière, éclisses sur les flancs, quatre cordes, chignon en volute.
-  s1_violoncelle: { morph: "femme", nails: "#a8323a", spec: { bust: .022, waist: 1, hips: 1.04, shoulder: 16.8 }, make(A, c, m) {
+  s1_violoncelle: { morph: "femme", nails: "#a8323a", spec: { bust: .022, waist: 1, hips: 1.04, shoulder: 16.8, hand: "normal", handSize: .9 }, make(A, c, m) {
     const { skin, shoe } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, W = trail(A, .85), peau = memoire(B);
     // la caisse : épaules rondes, taille en échancrure, hanches rondes, puis la jupe file droit jusqu'au sol
     const galbe = (y, a) => { const s = sin(a) ** 2; return (.026 + .032 * s) * bell(y - .87, y > .87 ? .085 : .13) + .014 * (1 - s) * bell(y - .68, .08) - (.004 + .02 * s) * bell(y - .4, .14) + .085 * ss(.36, .03, y) ** 1.5; };
@@ -172,7 +172,7 @@ export const COUPES = {
   } },
 
   // L'accordéon : buste de nacre rouge, clavier sur un flanc, boutons sur l'autre, jupe-soufflet à section carrée et coins chromés.
-  s1_musette: { morph: "femme", nails: false, glove: true, spec: { bust: .022, waist: 1.02 }, make(A, c, m) {
+  s1_musette: { morph: "femme", nails: false, glove: true, spec: { bust: .022, waist: 1.02, hand: "normal", handSize: .92 }, make(A, c, m) {
     const { skin, coat, pants, shoe } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, peau = memoire(B), W = trail(A, .8), NOIR = "#1b161f", CHROME = "#dfe6f0", poids = p => B.weight(p, p[1]);
     legs(A, [[-.1, -.003, pants], [.15, -.004], [1, .001], [2.02, .003]], { fold: 0 });
     A.wrap(B, [[.868, -.006, pants], [1.0, -.004], [1.04, .006], [1.04, .008, coat], [1.37, .009], [1.37, .013, NOIR], [1.396, .013], [1.396, 0, skin], [1.62, 0]], { cap0: true, fold: 0 });
@@ -181,7 +181,7 @@ export const COUPES = {
     both((s, i) => { A.band(A.arm[s], .885, CHROME, { w: .009, h: .004, out: .019, ...M }); A.band(A.arm[s], 1.75, ROSE, { w: .012, h: .004, out: .006, ...V }); });
     // caisse de nacre marbrée, cadres noirs filetés de chrome
     const nacre = (y, a) => { const n = sin(y * 41 + 2.3 * sin(a * 3 + y * 17)) * cos(a * 5 + 1.7 * sin(y * 29)); return new T.Color("#b90d29").lerp(new T.Color("#ff7486"), .9 * Math.max(0, n) ** 1.6).lerp(new T.Color("#7d0820"), .5 * Math.max(0, -n) ** 2); };
-    A.solid(O, voile((u, v) => peau(mix(1.04, 1.382, v), -PI + u * TAU, .0135), 80, even(24), (k, u, v) => nacre(mix(1.04, 1.382, v), -PI + u * TAU)), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: poids, ...V });
+    A.solid(O, voile((u, v) => peau(mix(1.04, 1.382, v), -PI + u * TAU, .0135), 64, even(20), (k, u, v) => nacre(mix(1.04, 1.382, v), -PI + u * TAU)), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: poids, ...V });
     A.band(B, 1.386, NOIR, { w: .028, h: .007, out: .012, ...V }); A.band(B, 1.369, CHROME, { w: .006, h: .004, out: .0135, n: 40, ...M });
     // grille : un éventail de chrome sur fond noir, devant ; le même, plus petit, dans le dos
     for (const [cy, R0, n, dos] of [[1.135, .215, 7, 0], [1.2, .15, 5, 1]]) {
@@ -209,7 +209,7 @@ export const COUPES = {
       const p = pan(a, BAS - .022, .021), t = Math.atan2(p[0], p[2]); A.solid(O, new T.BoxGeometry(.05, .06, .012).rotateY(t), CHROME, ...p, 0, 0, 0, { weight: W, ...M }); }
     for (let k = 0; k < 9; k++) for (const z of [0, PI]) { const a = z + (k - 4) * .13, p = pan(a, BAS - .026, .0215); A.solid(O, ball(.0072, 7), k === 4 ? ROSE : NACRE, ...p, 0, 0, 0, { weight: W, ...V }); }
     // bretelles de cuir de l'instrument, boucles chromées
-    both((s, i) => { A.strap(B, [[1.372, d(33 * i)], [1.41, d(36 * i)], [1.456, d(56 * i)], [1.468, d(100 * i)], [1.43, d(136 * i)], [1.34, d(152 * i)], [1.22, d(158 * i)], [1.1, d(160 * i)]], .028, "#2a2230", { out: .021, th: .007, m: 30, ...V }); pt(A, 1.4, d(35 * i), .036, .026, CHROME, { out: .028, th: .005, e: .4, n: 18, ...M }); pt(A, 1.4, d(35 * i), .02, .012, "#2a2230", { out: .0325, th: .002, e: .4, n: 12, ...V }); });
+    both((s, i) => { A.strap(B, [[1.372, d(27 * i)], [1.41, d(30 * i)], [1.456, d(47 * i)], [1.468, d(100 * i)], [1.43, d(136 * i)], [1.34, d(152 * i)], [1.22, d(158 * i)], [1.1, d(160 * i)]], .028, "#2a2230", { out: .021, th: .007, m: 30, ...V }); pt(A, 1.4, d(29 * i), .036, .026, CHROME, { out: .028, th: .005, e: .4, n: 18, ...M }); pt(A, 1.4, d(29 * i), .02, .012, "#2a2230", { out: .0325, th: .002, e: .4, n: 12, ...V }); });
     // foulard de soie noué sur le côté
     A.collar(ROSE, { y: 1.492, rx: .07, rz: .064, r: .019, tilt: .2, ...V }); A.collar("#ff9cc2", { y: 1.474, rx: .079, rz: .072, r: .014, tilt: .24, ...V });
     A.place(B, 1.468, d(34), .03, ball(.018, 12), ROSE, { ...V, scale: [1.1, .9, .8] }); for (const [x, y, z, k] of [[.098, 1.375, .1, ROSE], [.05, 1.395, .115, "#ff9cc2"]]) A.lock([[.05, 1.468, .055], [mix(.05, x, .6), 1.43, .1], [x, y, z]], [.008, .02, .027], k, { bone: "Spine2", n: 9, m: 12, flat: .24, wind: 0, ...V });
@@ -283,7 +283,7 @@ export const CASIER = [
 export const ATTITUDES = {
   s1_violoncelle: ["mannequin", { ex: "serein", lk: .08, sw: .07, h: [.05, -.3], roll: .06 }],
   s1_helicon: ["muscles", { ex: "proud", s: [-.2, .06], h: [.05, -.14], lk: .22, sw: .05 }],
-  s1_musette: ["rythme", { ex: "cheeky", beat: [.02, 4.6], lk: .24, yaw: .5, H: { R: { at: "chest", p: [-.21, -.21, .1], f: [.5, .1, .55], n: [.8, 0, -.6], curl: "loose" }, L: { at: "chest", p: [.21, -.21, .1], f: [-.5, .1, .55], n: [-.8, 0, -.6], curl: "loose" } } }],
+  s1_musette: ["rythme", { ex: "cheeky", beat: [.02, 4.6], lk: .24, yaw: .5, H: { R: { at: "chest", p: [-.21, -.21, .1], f: [.5, .1, .55], n: [.8, 0, -.6], curl: "rest" }, L: { at: "chest", p: [.21, -.21, .1], f: [-.5, .1, .55], n: [-.8, 0, -.6], curl: "rest" } } }],
   s1_potard: ["rythme", { ex: "cool", lk: .18, yaw: -.1, l: [.5, -.8, .12, .12, .28, .9], r: [-.5, -.8, .12, -.12, .28, .9] }],
 };
 
