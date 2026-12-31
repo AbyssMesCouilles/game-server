@@ -3,7 +3,7 @@
 // Ce fichier n'importe JAMAIS skins.js, sugarBodies.js, lobbyAttitudes.js ni vague3/tenues.js.
 // Contrôle du lot : LOT=tenues-a node --test --test-force-exit test/vague3.test.cjs (vert quand le lot est fini).
 import * as T from "three";
-import { TAU, ss, mix, bell, soft, starGeo, shade, blendColor } from "../body.js";
+import { TAU, ss, mix, bell, starGeo, shade, blendColor } from "../body.js";
 import { line } from "../oldBodies.js";
 import { d, both, legs, arms, ball, ring, lat, H, hl, sheet, pt, fiche, O } from "../sugarAtelierTenues.js";
 import { trail, even, cells, grid, skull, cord } from "../sugarDefile.js";
@@ -60,12 +60,8 @@ const pale = (L, W, s, { th = .014, n = 14, gaine = false, bout = RED } = {}) =>
   const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(N, 3)); g.setAttribute("color", new T.Float32BufferAttribute(C, 3)); g.setIndex(I); return g; };
 /** Pièces cachées sous une jupe (bas de jambe, chaussures) : elles suivent le tissu et non la jambe. Rien ne peut donc le traverser. w(côté) : poids du tissu, à gauche (1) et à droite (-1). */
 const dessous = (A, mat, faire, w) => { const L = A.lot(mat), k0 = L.w.length, P = { 1: w(1), "-1": w(-1) }; faire(); for (let k = k0; k < L.w.length; k++) L.w[k] = P[L.pos[k * 3] > 0 ? 1 : -1]; };
-/** Mains de la tenue (coupe : hands: false). À la naissance des doigts, quelques points étaient accrochés au demi-pli du poignet au lieu de celui du doigt :
- *  poignet plié, ils sortaient de la paume en longues pointes. On leur rend le bon pli. */
-const mains = (A, c, gants) => { const L = A.lot("main"), k0 = L.w.length; A.hands({ color: c.glove, nails: false, glove: gants });
-  for (let k = k0; k < L.w.length; k++) { const X = L.w[k], H = (L.pos[k * 3] > 0 ? "Left" : "Right") + "Hand", q = X.find(x => x[0] === H + "~"); if (!q || X.some(x => x[0].includes("ForeArm"))) continue;
-    let f = X.find(x => x[0].startsWith(H) && x[0].length > H.length + 1)?.[0], g = f ? 1 - q[1] / 2 : q[1] / 2; const p = L.pos.slice(k * 3, k * 3 + 3), loin = b => { const o = A.at(b); return Math.hypot(p[0] - o.x, p[1] - o.y, p[2] - o.z); };
-    if (!f) { if (loin(H) < .05) continue; f = ["Index1", "Middle1", "Ring1", "Pinky1"].map(x => H + x).sort((a, b) => loin(a) - loin(b))[0]; } L.w[k] = soft(g, H, f.replace("~", "")); } };
+/** Mains de la tenue (coupe : hands: false). */
+const mains = (A, c, gants) => A.hands({ color: c.glove, nails: false, glove: gants });
 /** Mélange de deux listes de poids [[os, part], …] : k = 0 → a, k = 1 → b. */
 const fusion = (a, b, k, part) => { if (k < .01) return a; const W = new Map(); for (const [n, x] of a) W.set(n, x * (1 - k)); for (const [n, x] of b) W.set(n, (W.get(n) || 0) + x * k); return quatre([...W], part); };
 /** Bout de soulier rapporté : il épouse la tige (anneaux de trente points écrits par A.shoes à partir de k0) et s'arrête net à z0 devant la cheville, sous un passepoil. */
