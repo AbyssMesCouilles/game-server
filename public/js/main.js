@@ -1432,7 +1432,7 @@ function drawPortrait(id) {
     renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc, cam);
     const px = new Uint8Array(W * H * 4); renderer.setRenderTarget(old); renderer.setClearColor(oc, oa);
     if (renderer.readRenderTargetPixelsAsync) await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H, px); else renderer.readRenderTargetPixels(rt, 0, 0, W, H, px); // lecture sans bloquer l'image
-    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d"), im = g.createImageData(W, H);
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d", { willReadFrequently: true }), im = g.createImageData(W, H); // image relue aussitôt : gardée hors de la carte graphique (jusqu'à 34 ms d'attente sinon, en pleine partie)
     for (let y = 0; y < H; y++) im.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
     g.putImageData(im, 0, 0); c.dispose(); rt.dispose();
     const blob = await new Promise(r => cv.toBlob(r, "image/png")); if (blob) cachePut("img", key, blob);
@@ -2382,7 +2382,7 @@ async function enterGame(room) {
       const done = fence && gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED;
       if (done || performance.now() - t0 > 5000) { if (fence) gl.deleteSync(fence); game.prepared();
         // l'écran de chargement reste au moins une seconde : ce temps sert à préparer la suite (60 ms de plus au pire s'il n'en reste pas)
-        const end = Math.max(loadT0 + 960, performance.now() + 60), amis = (friendsData.friends || []).filter(f => f.online && f.skin);
+        const end = Math.max(loadT0 + 960, performance.now() + 60), amis = (friendsData.friends || []).filter(f => f.skin).sort((a, b) => !!b.online - !!a.online);
         const next = () => { if (game !== g0) return; if (performance.now() < end && game.prepareNext(amis)) return setTimeout(next, 0); hideGameLoading(); if (gpuPace.sampling) gpuPace.kick = 60; };
         next(); } else setTimeout(wait, 16);
     }; setTimeout(wait, 16); }

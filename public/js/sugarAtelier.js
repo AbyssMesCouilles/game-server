@@ -31,6 +31,8 @@ class Swaying extends T.MeshStandardMaterial {
 }
 const matter = new T.MeshStandardMaterial(LOOK), wavy = new Swaying(LOOK);
 matter.userData.shared = wavy.userData.shared = true;
+/** Les deux matières des sacs et objets de l'atelier, pour préparer leur shader (warmup.js). */
+export const atelierMats = [matter, wavy];
 const tint = new T.Color(), tint2 = new T.Color();
 function slotOf({ r = 0.5, m = 0, e = null, k = 1 }) {
   const a = Math.round(255 * r), b = Math.round(255 * m), h = e ? tint.set(e).multiplyScalar(k / GLOW).getHex() : 0, key = a + "," + b + "," + h;

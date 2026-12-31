@@ -12,6 +12,7 @@ import COATS from "../../shared/coats.json";
 import { beamMat, glowMat, machineForms, machineImages } from "./demandeEmotes.js";
 import { bikeForms } from "./motorbike.js";
 import { facing } from "./sugarAtelierEmotes.js";
+import { atelierMats } from "./sugarAtelier.js";
 import { tissuTemoin } from "./breeze.js";
 import { liquidMaterial } from "./liquid.js";
 
@@ -50,6 +51,7 @@ function samples() {
   // une seule forme
   for (const m of [B({ map }), B({ map, toneMapped: false }), B({ transparent: true, toneMapped: false }), B({ side: D }), B({ map, side: D, transparent: true }), N({ side: D }), N({ side: D, transparent: true }), N({ side: THREE.BackSide }), N({ flatShading: true }),
     N({ map, side: D, alphaTest: 0.5 }), new THREE.MeshPhysicalMaterial({ clearcoat: 1, transparent: true }), liquidMaterial({ color: 0xffffff })]) un(m);
+  for (const m of atelierMats) un(m, F4);
   un(B({ vertexColors: true }), F3); un(N({ vertexColors: true, transparent: true }), F3); un(B({ vertexColors: true, side: D }), forme(3, false, true));
   g.add(new THREE.Sprite(new THREE.SpriteMaterial({ map })), new THREE.Line(forme(0, false, true), new THREE.LineBasicMaterial()));
   // en plusieurs exemplaires, sans puis avec une teinte par exemplaire

@@ -266,4 +266,5 @@ export function acquireBike() {
     release() { if (!live) return; live = false; bike.removeFromParent(); if (--users) return; for (const k of ["frame", "steer", "front", "rear", "lamps", "lampMat"]) S[k].dispose(); S.studio?.envMap.dispose(); S.studio?.dispose(); S.studio = null; } };
 }
 const gripV = v(), X = v(1, 0, 0);
-export const bikeTriangles = () => shared ? ["frame", "steer", "front", "rear", "lamps"].reduce((n, k) => n + shared[k].index.count / 3, 0) : 0;
+/** Triangles envoyés à la carte graphique : 0 quand personne ne roule. */
+export const bikeTriangles = () => shared && users ? ["frame", "steer", "front", "rear", "lamps"].reduce((n, k) => n + shared[k].index.count / 3, 0) : 0;
