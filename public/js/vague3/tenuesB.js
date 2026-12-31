@@ -19,15 +19,16 @@ const dessus = (g, ref) => { const N = g.attributes.position.count / 2, I = g.in
   for (let i = 0; i < I.length; i += 3) if (I[i] < N && I[i + 1] < N && I[i + 2] < N) J.push(I[i], I[i + (inv ? 2 : 1)], I[i + (inv ? 1 : 2)]);
   if (inv) { const q = h.attributes.normal.array; for (let i = 0; i < q.length; i++) q[i] = -q[i]; }
   h.setIndex(J); g.dispose(); return h; };
-/** Manteau ou pull fermé : dessus à motif pesé comme une étoffe longue, doublure sombre et grossière vers l'ourlet. Renvoie { at, sew }. */
-const manteau = (A, { top, len, out, flare, U, V, tint, lin = NOIR, from = .45, calf }) => { const B = A.torso, w = trail(A, calf), rad = (x, y, z) => [x, 0, z];
-  const at = (v, a, e = 0) => { const y = Math.max(.022, top - len * v), p = B.at(Math.max(.955, y), a, out), l = Math.hypot(p[0], p[2]) || 1, r = flare(v, a) + e; return [p[0] * (1 + r / l), y, p[2] * (1 + r / l)]; };
-  A.solid(O, dessus(grid((u, v) => at(v, u * TAU), U, V, tint, .01), rad), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: w });
-  A.solid(O, dessus(sheet((u, v) => at(mix(from, 1, v), u * TAU, -.012), 36, 6, { th: .001 }), (x, y, z) => [-x, 0, -z]), lin, 0, 0, 0, 0, 0, 0, { weight: w });
+/** Manteau ou pull fermé : dessus à motif pesé comme une étoffe longue, doublure sombre et grossière vers l'ourlet. Renvoie { at, sew, w }.
+ *  a0 : angle de la couture (0 = devant), bend(v, a) : ourlet relevé par endroits (fentes), flare(v, a) : ampleur et relief. */
+const manteau = (A, { top, len, out, flare, U, V, tint, lin = NOIR, from = .45, calf, a0 = 0, bend = null }) => { const B = A.torso, w = trail(A, calf), rad = (x, y, z) => [x, 0, z];
+  const at = (v, a, e = 0) => { const y = Math.max(.022, top - len * (bend ? bend(v, a) : v)), p = B.at(Math.max(.955, y), a, out), l = Math.hypot(p[0], p[2]) || 1, r = flare(v, a) + e; return [p[0] * (1 + r / l), y, p[2] * (1 + r / l)]; };
+  A.solid(O, dessus(grid((u, v) => at(v, a0 + u * TAU), U, V, tint, .01), rad), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: w });
+  A.solid(O, dessus(sheet((u, v) => at(mix(from, 1, v), a0 + u * TAU, -.012), 36, 6, { th: .001 }), (x, y, z) => [-x, 0, -z]), lin, 0, 0, 0, 0, 0, 0, { weight: w });
   return { at, w, sew(v, a, geo, c, k = .006, mat) { const p = at(v, a), q = at(v + .03, a), s = sin(a), z = cos(a), e = Math.atan2((q[0] - p[0]) * s + (q[2] - p[2]) * z, p[1] - q[1]); A.solid(O, geo.rotateX(-e).rotateY(a), c, p[0] + s * k, p[1], p[2] + z * k, 0, 0, 0, { weight: w, mat }); } }; };
-/** Manche à motif, dessus seul, doublée près du poignet. out(v) : ampleur de l'épaule (0) au bout (1). */
+/** Manche à motif, dessus seul, doublée près du poignet. out(v, a) : ampleur et relief, de l'épaule (0) au bout (1). */
 const manche = (A, B, u0, u1, out, U, V, tint, lin = NOIR) => { const v0 = A.v(B, u0), v1 = A.v(B, u1), J = A.at(B.side + "Arm"), w = p => B.weight(p, Math.min(v1, Math.max(v0, Math.hypot(p[0] - J.x, p[1] - J.y, p[2] - J.z))));
-  const f = (v, a, e = 0) => B.at(mix(v0, v1, v), a, out(v) + e), ref = s => (x, y, z) => { const c = B.axis(mix(v0, v1, .5)).p; return [(x - c.x) * s, (y - c.y) * s, (z - c.z) * s]; };
+  const f = (v, a, e = 0) => B.at(mix(v0, v1, v), a, out(v, a) + e), ref = s => (x, y, z) => { const c = B.axis(mix(v0, v1, .5)).p; return [(x - c.x) * s, (y - c.y) * s, (z - c.z) * s]; };
   A.solid(O, dessus(grid((u, v) => f(v, u * TAU), U, V, tint, .006), ref(1)), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: w });
   A.solid(O, dessus(sheet((u, v) => f(.78 + .22 * v, u * TAU, -.007), 14, 2, { th: .001 }), ref(-1)), lin, 0, 0, 0, 0, 0, 0, { weight: w }); return f; };
 /** Rangée de carrés au crochet : dans chaque carré, lisière (0), tour extérieur (1), cœur (2). Clé = carré × 4 + tour ; chaque bord est net. */
@@ -62,6 +63,22 @@ const tricot = (F, grain = .945) => { const C = new Map(), t = (c, k) => { let x
 const bonnet = (r, bas, haut, c, n = 16, gonfle = .012) => dessus(sheet((u, v) => { const a = u * TAU, t = v * PI / 2, R = (r + gonfle) * cos(t) ** .7 * (1 + .012 * sin(a * n) * (1 - v)); return [sin(a) * R, mix(bas, haut, sin(t) ** .95), cos(a) * R]; }, n * 4, 9, { th: .002, tint: (u, v) => shade(c, .9 + .1 * sin(u * TAU * n) * (1 - v * .6)) }), (x, y, z) => [x, y, z]);
 /** Revers roulé d'un bonnet : boudin côtelé autour du crâne (R : rayon du tour, r : grosseur, h : demi-hauteur). */
 const revers = (R, r, h, c, n = 16) => dessus(sheet((u, v) => { const a = u * TAU, q = v * TAU, k = R + r * cos(q) * (1 + .05 * sin(a * n)); return [sin(a) * k, h * sin(q), cos(a) * k]; }, n * 4, 8, { th: .002, tint: u => shade(c, .84 + .16 * sin(u * TAU * n)) }), (x, y, z) => { const l = Math.hypot(x, z) || 1; return [x - x / l * R, y, z - z / l * R]; });
+/** Torsade : deux brins qui tournent comme une corde. x de −1 à 1 en travers, ph : phase le long. Renvoie le relief, de 0 à 1. */
+const corde = (x, ph) => { let h = 0; for (let k = 0; k < 2; k++) { const f = ph + k * PI, z = cos(f); if (z > 0) h = Math.max(h, Math.exp(-(((x - .46 * sin(f)) / .36) ** 2)) * z ** .45); } return h * (1 - ss(.82, 1, abs(x))); };
+const tour = x => Math.atan2(sin(x), cos(x));
+/** Colonnes d'un tricot à torsades : serrées sur chaque torsade (centres C, demi-largeur hw), plus lâches entre elles. Angles de a0 à a0 + un tour. */
+const colonnes = (C, hw, a0, pas, n = 9) => { const L = [a0, a0 + TAU]; for (const c of C) { const m = a0 + ((c - a0) % TAU + TAU) % TAU; for (let k = 0; k < n; k++) L.push(m + hw * (k / (n - 1) * 2 - 1)); L.push(m - hw * 1.22, m + hw * 1.22); }
+  L.sort((x, y) => x - y); const R = []; for (let i = 0; i < L.length; i++) { if (i && L[i] - L[i - 1] < 1e-4) continue; if (i) { const g = L[i] - R[R.length - 1], q = Math.ceil(g / pas - .2); for (let k = 1; k < q; k++) R.push(L[i - 1] + (L[i] - L[i - 1]) * k / q); } R.push(L[i]); }
+  return R.filter(x => x >= a0 - 1e-6 && x <= a0 + TAU + 1e-6).map((x, i) => [(x - a0) / TAU, i]); };
+/** Moufle : un seul fourreau qui suit le majeur, et un pouce. Elle se replie avec les doigts. */
+const moufle = (A, s, c) => { const P = n => A.at(s + n), h = P("Hand"), m1 = P("HandMiddle1"), m2 = P("HandMiddle2"), m3 = P("HandMiddle3"), ax = m1.clone().sub(h).normalize(), dir = m3.clone().sub(m2).normalize();
+  const cote = P("HandIndex1").sub(P("HandPinky1")).normalize(), nrm = new T.Vector3().crossVectors(ax, cote).normalize(), V = (...L) => L.map(v => [v.x, v.y, v.z]), B = n => s + "Hand" + n;
+  const w = (x, t) => { const k1 = ss(.42, .58, t), k2 = ss(.6, .73, t), k3 = ss(.77, .9, t); return [[s + "Hand", 1 - k1], [B("Middle1"), k1 * (1 - k2)], [B("Middle2"), k2 * (1 - k3)], [B("Middle3"), k3]].filter(q => q[1] > .003); };
+  A.lock(V(h.clone().addScaledVector(ax, -.035), h, h.clone().lerp(m1, .5), m1, m2, m3, m3.clone().addScaledVector(dir, .036)), [.035, .04, .046, .049, .046, .04, .015], c, { n: 12, m: 22, flat: .62, face: [nrm.x, nrm.y, nrm.z], k0: 1, weight: w });
+  const t1 = P("HandThumb1"), t2 = P("HandThumb2"), t3 = P("HandThumb3"), td = t3.clone().sub(t2).normalize(), wt = (x, t) => { const k1 = ss(.15, .35, t), k2 = ss(.42, .58, t), k3 = ss(.66, .82, t); return [[s + "Hand", 1 - k1], [B("Thumb1"), k1 * (1 - k2)], [B("Thumb2"), k2 * (1 - k3)], [B("Thumb3"), k3]].filter(q => q[1] > .003); };
+  A.lock(V(h.clone().lerp(t1, .4), t1, t2, t3, t3.clone().addScaledVector(td, .024)), [.019, .021, .02, .018, .008], c, { n: 8, m: 14, k0: 1, weight: wt }); };
+/** Pompon : boule de brins, un peu ébouriffée. */
+const pompon = (r, c, n = 7) => dessus(sheet((u, v) => { const a = u * TAU, t = .03 + v * (PI - .06), k = r * (1 + .07 * sin(a * n + t * 5) * sin(t * n)); return [sin(a) * sin(t) * k, cos(t) * k, cos(a) * sin(t) * k]; }, n * 4, n * 2, { th: .002, tint: (u, v) => shade(c, .88 + .12 * sin(u * TAU * n + v * PI * 5) * sin(v * PI * n)) }), (x, y, z) => [x, y, z]);
 
 // ===== GABARIT (posé par le socle) ===================================================================================
 // Forme d'attente : une combinaison unie aux couleurs de la collection, pour que le jeu se lance et que la tenue s'équipe.
@@ -80,7 +97,7 @@ const provisoireCoupe = morph => ({ morph, make(A, c) {
 export const FICHES = {
   s1_pelote: fiche({ skin: "#e8c3a4", coat: FRAISE, pants: NOIR, shoe: BLANC, trim: TURQ, face: { eyes: "#8fa3b8", brow: "#b9bdca", hair: "#dfe3ea", mouth: "#c4506a", ears: true, angry: .05, calotte: false } }),
   s1_gus: fiche({ skin: "#a9713f", coat: "#f7ead2", pants: "#b9783f", shoe: "#efe2c4", trim: "#e3263a", face: { eyes: "#5a3a22", brow: "#17131c", hair: "#17131c", mouth: "#7a3b34", ears: true, calotte: false } }),
-  s1_come: provisoireFiche("#d8437c", "#a26bff"),
+  s1_come: fiche({ skin: "#ffd9c8", coat: ECRU, pants: "#2a2a33", glove: "#ff4b2e", shoe: ECRU, trim: "#ff4b2e", face: { eyes: "#6fae1f", brow: "#b5531f", hair: "#d2622a", mouth: "#b5524a", ears: false, calotte: false } }),
   s1_ninon: provisoireFiche("#d8437c", "#46b6ff"),
 };
 
@@ -163,7 +180,39 @@ export const COUPES = {
     both((s, i) => hl(A, [[.003 * i, oy - .036, .152], [.022 * i, oy - .038, .15], [.041 * i, oy - .047, .141], [.049 * i, oy - .064, .132]], [.005, .0068, .0052, .003], hair, { n: 7, m: 12, k0: 1 }));
     A.shoes({ c: shoe, sole: "#c9975a", trim: shade(shoe, .8), laces: pants, size: 1.1, high: .036, top: .17, wide: 1.08 });
   } },
-  s1_come: provisoireCoupe("fin"),
+  // Côme Torsade : une colonne écrue ton sur ton, de la cagoule à pompon jusqu'aux genoux. Vraies torsades en relief, deux moufles vermillon au bout d'un cordon.
+  s1_come: { morph: "fin", nails: false, hands: false, spec: { shoulder: 18.2 }, make(A, c, m) {
+    const { skin, pants, glove: VERM } = c, EC = "#ecdfc4", hair = m.face.hair, oy = m.head.oy, R = m.head.a, LEN = 1.0, PER = .11, HW = d(11), A0 = d(90), CAB = [0, 32, -32, 64, -64, 180, 140, -140].map(d);
+    const C = new Map(), ton = k => { const q = Math.round(k * 40); let x = C.get(q); if (!x) C.set(q, x = shade(EC, q / 40)); return x; };
+    // pantalon large en maille lourde, chaussettes par-dessus, baskets montantes à semelle vermillon
+    legs(A, [[-.1, .008, pants], [.3, .016], [.7, .03], [1, .036], [1.7, .036]], { fold: .005, n: 24, step: .032, hang: true, shade: (u, a) => .86 + .14 * (sin(a * 12) > 0) });
+    legs(A, [[1.66, .04, EC], [1.73, .044], [1.94, .036], [2.02, .03]], { fold: .008, n: 24, step: .03, shade: (u, a) => .84 + .16 * (sin(a * 12) > 0) });
+    A.wrap(A.torso, [[.868, .004, pants], [1, .008], [1.46, .008]], { cap0: true, fold: 0, n: 20, step: .09 }); arms(A, [[-.12, .018, shade(EC, .9)], [.3, .022]], { fold: 0, n: 14, step: .06 }); A.wrap(A.torso, [[1.2, .014, shade(EC, .9)], [1.5, .016]], { fold: 0, n: 24, step: .06 });
+    // pull-robe : cinq torsades devant, trois dans le dos, point de riz entre elles, fentes sur les côtés, lisière noire
+    const relief = (v, a) => { for (const k of CAB) { const x = tour(a - k) / HW; if (abs(x) < 1) return corde(x, v * LEN / PER * TAU + k * 2.3) * ss(.02, .14, v); if (abs(x) < 1.3) return -.16 * ss(.02, .14, v); } return 0; };
+    const fente = a => Math.max(0, 1 - Math.min(abs(tour(a - PI / 2)), abs(tour(a + PI / 2))) / d(8));
+    const U = colonnes(CAB, HW, A0, d(4.2)), V = [...even(88).map(([v]) => [v * .978, 0]), [.978, 1], [1, 1]];
+    const Q = manteau(A, { top: 1.5, len: LEN, out: .03, U, V, lin: shade(EC, .5), from: .55, calf: 0, a0: A0, bend: (v, a) => v - .27 * fente(a) * ss(.5, 1, v), flare: (v, a) => .004 + .03 * ss(.1, 1, v) + .012 * relief(v, a),
+      tint: (i, j, u, v) => { if (j) return NOIR; const r = relief(v, A0 + u * TAU); return ton(r ? .72 + .28 * r : (i + Math.round(v * 90)) & 1 ? .86 : 1); } });
+    // col cheminée, cagoule à côtes : seul l'ovale du visage est ouvert
+    A.wrap(A.torso, [[1.5, .02, EC], [1.56, .028], [1.61, .032], [1.61, .018, shade(EC, .65)], [1.56, .014]], { fold: 0, n: 48, shade: (u, a) => .84 + .16 * (sin(a * 24) > 0) }); A.collar(EC, { y: 1.5, rx: .088, rz: .082, z: -.05, r: .03, tilt: .16, flat: 1.1 });
+    const OV = 1, haut = a => abs(a) < OV ? (.56 - .2 * Math.sqrt(1 - (a / OV) ** 2)) * PI : .95 * PI, bas = a => abs(a) < OV ? (.56 + .2 * Math.sqrt(1 - (a / OV) ** 2)) * PI : .56 * PI, CAG = EC;
+    skull(A, m, CAG, { lim1: haut, lift: .058, taper: .05, ripple: .013, waves: 20, twist: 0, nu: 80, nv: 15, mat: "main" });
+    skull(A, m, CAG, { a0: -1.4, a1: 1.4, lim0: bas, lim1: () => .97 * PI, lift: .052, taper: .08, side: .05, nu: 28, nv: 5, mat: "main" });
+    hl(A, Array.from({ length: 25 }, (_, k) => { const q = k / 24 * TAU, a = OV * sin(q), t = (.56 - .2 * cos(q)) * PI, r = R * 1.066; return [sin(a) * sin(t) * r, oy + cos(t) * r * m.head.sy, cos(a) * sin(t) * r]; }), [.0075, .0075, .0075], shade(EC, .84), { n: 7, m: 56, k0: 1 });
+    H(A, pompon(.05, CAG), "#ffffff", 0, oy + R * m.head.sy * 1.06 + .04, -.012);
+    // une mèche rousse dépasse sur le front
+    hl(A, [[-.012, oy + .078, .146], [.014, oy + .064, .158], [.042, oy + .066, .156], [.062, oy + .084, .146], [.066, oy + .1, .138]], [.007, .0095, .009, .006, .002], hair, { n: 7, m: 14, k0: 1, tip: "#f08a4a" });
+    hl(A, [[-.02, oy + .076, .146], [-.03, oy + .06, .157], [-.046, oy + .058, .154]], [.006, .007, .002], hair, { n: 6, m: 8, k0: 1, tip: "#f08a4a" });
+    // manches trop longues, une torsade sur le dessus du bras ; moufles reliées par un cordon qui passe derrière la nuque
+    both((s, i) => { const B = A.arm[s], L = B.L1 + 1.08 * B.L2, rel = (v, a) => { const x = tour(a - PI / 2) / d(25); return (abs(x) < 1 ? corde(x, v * L / PER * TAU + i) : abs(x) < 1.3 ? -.16 : 0) * ss(.05, .17, v); }, e = v => .006 + .022 * ss(0, .1, v) + .012 * v;
+      manche(A, B, .02, 2.08, (v, a) => e(v) + .011 * rel(v, a), colonnes([PI / 2], d(25), 0, d(26)), [...even(52).map(([v]) => [v * .965, 0]), [.965, 1], [1, 1]], (q, j, u, v) => { if (j) return NOIR; const r = rel(v, u * TAU); return ton(r ? .72 + .28 * r : (q + Math.round(v * 52)) & 1 ? .86 : 1); }, shade(EC, .5));
+      moufle(A, s, VERM); A.band(B, 2.03, shade(VERM, .86), { w: .05, h: .007, out: .012, waves: 10 });
+      fil(A, B, [[.14, d(150), e(.06) + .004], [.5, d(158), e(.25) + .004], [1, d(146), e(.48) + .004], [1.5, d(156), e(.72) + .004], [1.92, d(150), e(.92) + .004], [2.06, d(140), .024]], [.0048, .0048, .0048, .0048], VERM, { m: 40 });
+      A.place(A.torso, 1.405, d(103 * i), .054, ball(.011, 9), VERM); });
+    A.strap(A.torso, [[1.405, d(103)], [1.44, d(120)], [1.452, d(150)], [1.456, d(180)], [1.452, d(210)], [1.44, d(240)], [1.405, d(257)]], .0095, VERM, { th: .006, out: .052 });
+    A.shoes({ c: ECRU, sole: VERM, trim: BLANC, toe: BLANC, laces: shade(EC, .8), size: 1.06, high: .036, top: .165, wide: 1.04 });
+  } },
   s1_ninon: provisoireCoupe("femme"),
 };
 
@@ -180,11 +229,12 @@ export const CASIER = [
 export const ATTITUDES = {
   s1_pelote: ["croise", { ex: "smirk", yaw: .2, h: [-.06, -.16] }],
   s1_gus: ["tasse", { ex: "happy", yaw: .16, sw: .1 }],
-  s1_come: ["magazine", { lk: .307 }],
+  s1_come: ["coucou", { ex: "kawaii", roll: -.09, yaw: .22 }],
   s1_ninon: ["poches", { lk: .308 }],
 };
 
 /** Coupe des jupes : s1_x: "longue" (robe jusqu'au sol) ou "courte" (jupe courte, robe ouverte devant). Rien pour un pantalon. */
 export const ROBES = {
   s1_pelote: "longue",
+  s1_come: "longue",
 };
