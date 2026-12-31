@@ -70,7 +70,7 @@ const gomme = (w, h, t, e = .42, n = 20) => { const P = [], I = [], R = [[1, 0],
 export const FICHES = {
   s1_violoncelle: fiche({ skin: "#f3d2c0", coat: AMBRE, pants: BRUN, shoe: EBENE, trim: IVOIRE, face: { eyes: "#b8631a", brow: "#17131c", hair: "#1b151f", mouth: "#a8323a", angry: .12, calotte: false } }),
   s1_helicon: fiche({ skin: "#7d4d35", coat: "#17807e", pants: CREME, glove: "#ffffff", shoe: "#1b161f", trim: LAITON, face: { eyes: "#6b3d1e", brow: "#17110f", hair: "#17110f", mouth: "#5b2a24", ears: true, angry: .2, calotte: false } }),
-  s1_musette: fiche({ skin: "#eebc98", coat: "#c8102e", pants: "#1b161f", glove: "#1b161f", shoe: "#c8102e", trim: ROSE, face: { eyes: "#3f8f86", brow: "#4f2519", hair: "#7a3b2c", mouth: "#d9707a", ears: true, calotte: false } }),
+  s1_musette: fiche({ skin: "#eebc98", coat: "#c8102e", pants: "#1b161f", glove: "#1b161f", shoe: "#c8102e", trim: ROSE, face: { eyes: "#3f8f86", brow: "#4f2519", hair: "#7a3b2c", mouth: "#ea7f8b", ears: true, calotte: false } }),
   s1_potard: fiche({ skin: "#b87850", coat: "#2b2736", pants: CREME, shoe: "#2b2736", trim: "#3fd8d0", face: { eyes: "#6b3f22", brow: "#221820", hair: "#221820", mouth: "#7a3b34", angry: .06, calotte: false } }),
 };
 
@@ -240,8 +240,8 @@ export const COUPES = {
     // cheveux châtains : une raie de côté, une mèche lisse balayée sur le front, tout le reste tiré derrière les oreilles vers deux couettes basses
     const TONS = [hair, shade(hair, .86), shade(hair, 1.2)], lisiere = line([[0, .25], [.2, .28], [.36, .4], [.45, .52], [.5, .55], [.58, .53], [.72, .64], [1, .7]]), dir = (a, th) => new T.Vector3(sin(a) * sin(th), cos(th), cos(a) * sin(th));
     const sur = (v, k) => { const l = m.head.a * k / v.length(); return [v.x * l, oy + v.y * l * (m.head.sy || 1), v.z * l]; }, entre = (p, q, k) => { const w = Math.acos(Math.max(-1, Math.min(1, p.dot(q)))), n = sin(w) || 1; return p.clone().multiplyScalar(sin((1 - k) * w) / n).addScaledVector(q, sin(k * w) / n); };
-    const meche = (L, w, k, o) => { const P = L.map(([a, th, h]) => sur(dir(d(a), d(th)), h)); hl(A, P, w, TONS[k % 3], { n: 8, m: 24, flat: .42, face: P[0].map((x, j) => x - (j === 1 ? oy : 0)), wind: 0, k0: 1, ...o }); };
-    skull(A, m, shade(hair, .74), { lim1: lisiere, lift: a => .034 + .02 * ss(1.4, 2.4, Math.abs(a)), taper: .06, ripple: 0, nu: 56, nv: 18 });
+    const meche = (L, w, k, o) => { const P = L.map(([a, th, h]) => sur(dir(d(a), d(th)), h)); hl(A, P, w, TONS[k % 3], { n: 8, m: 18, flat: .42, face: P[0].map((x, j) => x - (j === 1 ? oy : 0)), wind: 0, k0: 1, ...o }); };
+    skull(A, m, shade(hair, .74), { lim1: lisiere, lift: a => .034 + .02 * ss(1.4, 2.4, Math.abs(a)), taper: .06, ripple: 0, nu: 46, nv: 13 });
     const RAIE = 26; for (const [i, G] of [[-1, [[RAIE, 34, 1.05], [-8, 45, 1.085], [-44, 63, 1.08], [-78, 82, 1.055], [-112, 98, 1.03]]], [1, [[RAIE, 34, 1.05], [46, 47, 1.075], [68, 64, 1.075], [88, 80, 1.055], [112, 98, 1.03]]]]) {
       // de l'avant vers la couette : trois larges mèches se recouvrent, la première borde le front
       for (let k = 0; k < 3; k++) meche(G.map(([a, th, h], j) => [a, th - k * [6, 13, 15, 13, 5][j], h + .012 * k]), [.012, .023, .025, .021, .01], k);
@@ -257,7 +257,7 @@ export const COUPES = {
       for (let k = 0; k < NP; k++) for (const [q, h, c] of [[0, 0, 2], [.36, .8, 0], [.5, 1, 1], [.64, .8, 0], ...(k === NP - 1 ? [[1, 0, 2]] : [])]) { const t = (k + q) / NP; rang(mix(T0, T1, t), ouvre(t) - .013 + .02 * h, c === 2 ? shade(hair, .4) : c ? blendColor(hair, "#e8a26a", .62) : hair); }
       A.loft(rows, { cap0: true, cap1: true, flip: "auto", ...TETE }); rows.length = 0;
       for (const [t, r, e] of [[.05, .034, .1], [.83, .052, .1]]) { rang(t, r * .9, NOIR); rang(t + .012, r, NOIR); rang(t + e - .012, r, NOIR); rang(t + e, r * .9, NOIR); A.loft(rows, { cap0: true, cap1: true, flip: "auto", hard: true, ...TETE, ...V }); rows.length = 0; rang(t + e * .36, r + .003, CHROME); rang(t + e * .64, r + .003, CHROME); A.loft(rows, { cap0: true, cap1: true, flip: "auto", hard: true, ...TETE, ...M }); rows.length = 0; }
-      const B0 = P1.clone().addScaledVector(ax, -.02).toArray(), bout = (k, x, z) => P1.clone().addScaledVector(ax, k).add(new T.Vector3(x * i, 0, z)).toArray(); for (const [k, x, y, z] of [[0, .012, 0, .012], [1, -.004, -.012, .022], [2, 0, -.006, -.012]]) { const e = bout(.052, x, z); e[1] += y; hl(A, [B0, bout(.022, x * .7, z * .8), e], [.022, .02, .002], TONS[k], { n: 8, m: 12, flat: .7, wind: 0, k0: 1 }); }
+      const B0 = P1.clone().addScaledVector(ax, -.02).toArray(), bout = (k, x, z) => P1.clone().addScaledVector(ax, k).add(new T.Vector3(x * i, 0, z)).toArray(); for (const [k, x, y, z] of [[0, .012, 0, .012], [1, -.004, -.012, .022], [2, 0, -.006, -.012]]) { const e = bout(.052, x, z); e[1] += y; hl(A, [B0, bout(.022, x * .7, z * .8), e], [.022, .02, .002], TONS[k], { n: 8, m: 9, flat: .7, wind: 0, k0: 1 }); }
       // boucles d'oreilles : un bouton de basse, rouge cerclé de chrome
       H(A, new T.CylinderGeometry(.0125, .0125, .007, 16).rotateZ(PI / 2), coat, i * .159, oy - .05, .012, V); H(A, ring(.0125, .0026, 14).rotateY(PI / 2), CHROME, i * .161, oy - .05, .012, M);
     });
