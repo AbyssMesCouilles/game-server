@@ -69,14 +69,15 @@ export class Melange {
     this.A = A; this.n = noms.length; this.M = new Float64Array(this.n * 4 + 3); this.vu = new Float64Array(this.n * 4 + 3).fill(NaN); this.ok = true;
   }
   update(dt) {
-    const { A, T, n, M, vu, os, c } = this, de = c.model?.hands && !c.lod ? this.doigts : 0; let W = 0;
+    const { A, T, n, M, vu, os, c } = this, de = c.model?.hands && !c.lod ? this.doigts : 0; let W = 0, reste = false;
     A[0].time += dt; const d = A[0].getClip().duration; if (A[0].time >= d) A[0].time -= Math.floor(A[0].time / d) * d;
-    for (let i = 0; i < 3; i++) { const w = A[i].weight; if (!(w > 0)) continue; if (!W) { lis(T[i], A[i].time, M, de, n); W = w; } else { lis(T[i], A[i].time, LU, de, n); W += w; mele(M, LU, w / W, de, n); } }
+    for (let i = 0; i < 3; i++) { const w = A[i].weight; if (!(w > 0)) continue; if (w < 1e-7) { if (w > 1e-17) reste = true; continue; } if (!W) { lis(T[i], A[i].time, M, de, n); W = w; } else { lis(T[i], A[i].time, LU, de, n); W += w; mele(M, LU, w / W, de, n); } }
     // comme le mixeur : une valeur inchangée n'est pas réécrite (les poses gardent la main dessus)
+    // reste : un poids s'éteint encore ; trop petit pour se voir, il suffit au mixeur pour tout réécrire (sinon un bras lancé dérive)
     for (let i = de, j = de * 4; i < n; i++, j += 4) {
-      const x = M[j], y = M[j + 1], z = M[j + 2], w = M[j + 3]; if (vu[j] === x && vu[j + 1] === y && vu[j + 2] === z && vu[j + 3] === w) continue;
+      const x = M[j], y = M[j + 1], z = M[j + 2], w = M[j + 3]; if (!reste && vu[j] === x && vu[j + 1] === y && vu[j + 2] === z && vu[j + 3] === w) continue;
       vu[j] = x; vu[j + 1] = y; vu[j + 2] = z; vu[j + 3] = w; os[i]?.quaternion.set(x, y, z, w);
     }
-    const j = n * 4, P = this.bassin.position; if (vu[j] !== M[j] || vu[j + 1] !== M[j + 1] || vu[j + 2] !== M[j + 2]) { P.x = vu[j] = M[j]; P.y = vu[j + 1] = M[j + 1]; P.z = vu[j + 2] = M[j + 2]; }
+    const j = n * 4, P = this.bassin.position; if (reste || vu[j] !== M[j] || vu[j + 1] !== M[j + 1] || vu[j + 2] !== M[j + 2]) { P.x = vu[j] = M[j]; P.y = vu[j + 1] = M[j + 1]; P.z = vu[j + 2] = M[j + 2]; }
   }
 }
