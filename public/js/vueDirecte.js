@@ -36,8 +36,10 @@ export function vueDirecte(colliders) {
   const vise = (e, h) => { ox = ix; oy = iy; oz = iz; dx = px + sx * e - ix; dy = py + h - iy; dz = pz + sz * e - iz; };
   /** Ce mur cache-t-il les quatre coins du morceau ? */
   const couvre = (w, g, d, b, t) => { vise(g, b); if (!coupe(w)) return false; vise(d, b); if (!coupe(w)) return false; vise(d, t); if (!coupe(w)) return false; vise(g, t); return coupe(w); };
+  /** Œil dans ce mur ou tout contre : on voit au travers (ses faces ont leur dos tourné, ou passent sous le plan proche de la caméra). */
+  const colle = c => ix > c.min.x - 0.2 && ix < c.max.x + 0.2 && iy > c.min.y - 0.2 && iy < c.max.y + 0.2 && iz > c.min.z - 0.2 && iz < c.max.z + 0.2;
   /** Pareil pour les huit coins d'un volume : la face tournée vers l'œil, puis celle d'en face. */
-  const volume = (w, p, ux, uz, r, t) => { px = p.x - ux; pz = p.z - uz; if (!couvre(w, -r, r, -0.06, t)) return false; px = p.x + ux; pz = p.z + uz; return couvre(w, -r, r, -0.06, t); };
+  const volume = (w, p, ux, uz, r, b, t) => { px = p.x - ux; pz = p.z - uz; if (!couvre(w, -r, r, b, t)) return false; px = p.x + ux; pz = p.z + uz; return couvre(w, -r, r, b, t); };
   const vx = new Float64Array(3); let cx = 0, cy = 0, cz = 0, neuf = true;
   return {
     murs: n, mur,
@@ -47,12 +49,12 @@ export function vueDirecte(colliders) {
       cx = p.x; cy = p.y; cz = p.z;
     },
     /** Vrai si, vu de l'œil exact, UN SEUL mur couvre tout ce que ce personnage peut occuper : pas un pixel de lui ne peut se voir dans cette image.
-     *  r : rayon autour de son axe (couché ou avec un fusil lourd, il dépasse de 1,48 m) ; haut : hauteur au-dessus de ses pieds. m : mémoire. */
-    cacheSur(m, p, oeil, r, haut) {
+     *  r : rayon autour de son axe (couché ou avec un fusil lourd, il dépasse de 1,48 m) ; haut : hauteur au-dessus de ses pieds ; bas : profondeur sous ses pieds. m : mémoire. */
+    cacheSur(m, p, oeil, r, haut, bas) {
       const ex = p.x - oeil.x, ez = p.z - oeil.z, l = Math.hypot(ex, ez); if (l < r + 0.5) return false;
       ix = oeil.x; iy = oeil.y; iz = oeil.z; sx = -ez / l; sz = ex / l; py = p.y; const ux = ex / l * r, uz = ez / l * r;
-      if (m.murSur && volume(m.murSur, p, ux, uz, r, haut)) return true;
-      const c = mur(ix, iy, iz, p.x, p.y + 1.1, p.z); if (!c || c === m.murSur || !volume(c, p, ux, uz, r, haut)) return false; m.murSur = c; return true;
+      if (m.murSur && !colle(m.murSur) && volume(m.murSur, p, ux, uz, r, -bas, haut)) return true;
+      const c = mur(ix, iy, iz, p.x, p.y + 1.1, p.z); if (!c || c === m.murSur || colle(c) || !volume(c, p, ux, uz, r, -bas, haut)) return false; m.murSur = c; return true;
     },
     /** Vrai si on peut voir ne serait-ce qu'un bout du personnage, maintenant ou dans un huitième de seconde.
      *  1. Un seul mur (boîte convexe) cache les quatre coins de sa silhouette, bras et objet compris : caché à coup sûr, vérifié à chaque image.

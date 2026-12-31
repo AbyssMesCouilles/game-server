@@ -87,6 +87,8 @@ const RAG_R = [0.15, 0.16, 0.12, 0.09, 0.09, 0.07, 0.07, 0.06, 0.06, 0.1, 0.1, 0
 const SEND_INTERVAL = 0.05;
 const killIcon = w => KILL_ICON[w] || (w === "headshot" ? "🎯" : w === "explosion" ? "💥" : w === "flamethrower" ? "🔥" : itemIcon(w) === "·" ? "☠" : itemIcon(w));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// place prise par un joueur (mesurée sur toutes les tenues, armes et postures) : 1,67 m et 2,67 m en visée, en frappant ou en lançant ; 0,37 m sous ses pieds en l'air
+const geste = c => c.aiming || c.aimPitch > 0.2 || c.attackT >= 0 || c.throwT >= 0 || c.punchT >= 0, enAir = new Set(["jump", "fall", "climb", "ladder", "slide"]);
 
 
 // Les impacts successifs utilisent exactement les mêmes images clés.
@@ -2029,8 +2031,9 @@ export class PlaygroundGame {
     const entre = root => !root.visible && this.frustum.intersectsSphere((s.center.set(root.position.x, root.position.y + 1, root.position.z), s));
     for (const r of this.remotes.values()) if (!r.isSpec && !r.state.loading && entre(r.char.root)) { r.char.root.visible = true; r.char.root.reusePose = false; }
     // joueur entièrement couvert par un mur : pas dessiné à l'écran (son ombre, elle, reste dessinée)
-    const vue = this.vue ??= vueDirecte(this.world.colliders);
-    for (const r of this.remotes.values()) { const c = r.char, root = c.root; root.derriere = root.visible && !c.emoting && !c.healing && !c.ragdoll && vue.cacheSur(r, root.position, cam.position, 1.5, c.aiming || c.aimPitch > 0.2 || c.attackT >= 0 ? 2.75 : 2.3); }
+    // (sauf sur le plan du Braquage : les toits et le haut des murs y sont coupés)
+    const vue = this.vue ??= vueDirecte(this.world.colliders), coupe = this.heist?.plan.actif, tetes = this.room.state.mutator === "heads";
+    for (const r of this.remotes.values()) { const c = r.char, root = c.root; root.derriere = root.visible && !coupe && !c.emoting && !c.healing && !c.ragdoll && vue.cacheSur(r, root.position, cam.position, geste(c) ? 1.7 : 1.5, tetes ? 3.4 : geste(c) ? 2.75 : 2.4, enAir.has(c.state) ? 0.4 : 0.06); }
     for (const o of this.npcs.values()) if (o.hors && o.murs?.vu !== false && entre(o.char.root)) {
       o.hors = false; o.char.root.visible = true; o.char.root.reusePose = false;
       o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; o.neuve = true; o.prop?.update(0, o.act);
