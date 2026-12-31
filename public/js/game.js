@@ -2197,8 +2197,8 @@ export class PlaygroundGame {
     sun.target.position.set(sx, 0, sz); sun.position.copy(sun.target.position).add(this.world.sunOffset);
     const rs = this.renderer.shadowMap; rs.autoUpdate = false;
     if (!sun.castShadow) return;
-    // Le niveau Haut garde la cadence adaptative historique. Un déplacement
-    // ou une destruction invalide immédiatement les ombres, quel que soit le plafond.
+    // Le niveau Haut garde la cadence adaptative historique (une image sur trois à haut FPS), plafonnée à 480 par seconde :
+    // plus que l'écran n'en montre. Un déplacement ou une destruction invalide immédiatement les ombres, quel que soit le plafond.
     const moved = sx !== this.shadowX || sz !== this.shadowZ;
     this.shadowX = sx; this.shadowZ = sz;
     if (moved) sun.shadow.staticDirty = true;
@@ -2206,10 +2206,11 @@ export class PlaygroundGame {
     this.shadowTime = (this.shadowTime || 0) + dt;
     const rate = this.shadowRate;
     const due = rate > 0 ? this.shadowTime >= 1 / rate :
-      rate < 0 || this.shadowSkip >= (this.dtAvg < 1 / 150 ? 3 : this.dtAvg < 1 / 50 ? 2 : 1);
+      rate < 0 || (this.shadowSkip >= (this.dtAvg < 1 / 150 ? 3 : this.dtAvg < 1 / 50 ? 2 : 1) && this.shadowTime >= 1 / 480);
     if (sun.shadow.staticDirty || due) {
       rs.needsUpdate = true; this.shadowSkip = 0;
-      this.shadowTime = due && rate > 0 ? this.shadowTime % (1 / rate) : 0;
+      // le reste du temps est gardé : 480 ombres par seconde en moyenne, pas moins
+      this.shadowTime = !due || rate < 0 ? 0 : this.shadowTime % (1 / (rate || 480));
     }
   }
 
