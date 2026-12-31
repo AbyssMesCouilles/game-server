@@ -70,7 +70,7 @@ const gomme = (w, h, t, e = .42, n = 20) => { const P = [], I = [], R = [[1, 0],
 export const FICHES = {
   s1_violoncelle: fiche({ skin: "#f3d2c0", coat: AMBRE, pants: BRUN, shoe: EBENE, trim: IVOIRE, face: { eyes: "#b8631a", brow: "#17131c", hair: "#1b151f", mouth: "#a8323a", angry: .12, calotte: false } }),
   s1_helicon: fiche({ skin: "#7d4d35", coat: "#17807e", pants: CREME, glove: "#ffffff", shoe: "#1b161f", trim: LAITON, face: { eyes: "#6b3d1e", brow: "#17110f", hair: "#17110f", mouth: "#5b2a24", ears: true, angry: .2, calotte: false } }),
-  s1_musette: fiche({ skin: "#eebc98", coat: "#c8102e", pants: "#1b161f", glove: "#1b161f", shoe: "#c8102e", trim: ROSE, face: { eyes: "#3f8f86", brow: "#4f2519", hair: "#7a3b2c", mouth: "#b0524a", ears: true, calotte: false } }),
+  s1_musette: fiche({ skin: "#eebc98", coat: "#c8102e", pants: "#1b161f", glove: "#1b161f", shoe: "#c8102e", trim: ROSE, face: { eyes: "#3f8f86", brow: "#4f2519", hair: "#7a3b2c", mouth: "#d9707a", ears: true, calotte: false } }),
   s1_potard: fiche({ skin: "#b87850", coat: "#2b2736", pants: CREME, shoe: "#2b2736", trim: "#3fd8d0", face: { eyes: "#6b3f22", brow: "#221820", hair: "#221820", mouth: "#7a3b34", angry: .06, calotte: false } }),
 };
 
@@ -246,15 +246,15 @@ export const COUPES = {
       // de l'avant vers la couette : trois larges mèches se recouvrent, la première borde le front
       for (let k = 0; k < 3; k++) meche(G.map(([a, th, h], j) => [a, th - k * [6, 13, 15, 13, 5][j], h + .012 * k]), [.012, .023, .025, .021, .01], k);
       // de la nuque vers la couette
-      for (let k = 0; k < 5; k++) { const th = 48 + k * 17; meche([[i * 180, th, 1.05], [i * 158, mix(th, 98, .2) + 3, 1.085], [i * 134, mix(th, 98, .62) + 1, 1.075], [i * 114, 98, 1.03]], [.014, .021, .02, .009], k + 1, { m: 18 }); }
+      for (let k = 0; k < 5; k++) { const th = 48 + k * 17; meche([[i * 180, th, 1.05], [i * 158, mix(th, 98, .2) + 3, 1.085], [i * 134, mix(th, 98, .62) + 1, 1.075], [i * 114, 98, 1.03]], [.014, .021, .02, .009], k + 1, { m: 10 }); }
     }
     // les couettes sont deux petits soufflets : six plis carrés, crêtes claires et creux sombres, deux platines de laque à filet de chrome, et une houppe au bout
     const HD = A.at("Head"), TETE = { weight: () => [["Head", 1]] };
     both((s, i) => {
-      const P0 = new T.Vector3(i * .137, oy - .024, -.058), P1 = new T.Vector3(i * .238, oy - .147, -.092), ax = P1.clone().sub(P0).normalize(), L = P0.distanceTo(P1), ey = new T.Vector3(0, 0, 1).addScaledVector(ax, -ax.z).normalize(), ex = ey.clone().cross(ax).normalize(), N = 24, rows = [];
+      const P0 = new T.Vector3(i * .137, oy - .024, -.058), P1 = new T.Vector3(i * .238, oy - .147, -.092), ax = P1.clone().sub(P0).normalize(), L = P0.distanceTo(P1), ey = new T.Vector3(0, 0, 1).addScaledVector(ax, -ax.z).normalize(), ex = ey.clone().cross(ax).normalize(), N = 16, rows = [];
       const rang = (t, r, c, o = {}) => rows.push({ p: Array.from({ length: N }, (_, j) => { const a = j / N * TAU, x = Math.sign(cos(a)) * Math.abs(cos(a)) ** .62 * r, y = Math.sign(sin(a)) * Math.abs(sin(a)) ** .62 * r, k = L * t - .018 * t * t; return [0, 1, 2].map(q => HD.getComponent(q) + P0.getComponent(q) + ax.getComponent(q) * k + ex.getComponent(q) * x + ey.getComponent(q) * y); }), c, ...o });
       const NP = 6, T0 = .13, T1 = .84, ouvre = t => mix(.034, .05, ss(0, 1, t));
-      for (let k = 0; k < NP; k++) for (const [q, h, c] of [[.02, 0, 2], [.34, .75, 0], [.5, 1, 1], [.66, .75, 0], [.98, 0, 2]]) { const t = (k + q) / NP; rang(mix(T0, T1, t), ouvre(t) - .013 + .02 * h, c === 2 ? shade(hair, .4) : c ? blendColor(hair, "#e8a26a", .62) : hair); }
+      for (let k = 0; k < NP; k++) for (const [q, h, c] of [[0, 0, 2], [.36, .8, 0], [.5, 1, 1], [.64, .8, 0], ...(k === NP - 1 ? [[1, 0, 2]] : [])]) { const t = (k + q) / NP; rang(mix(T0, T1, t), ouvre(t) - .013 + .02 * h, c === 2 ? shade(hair, .4) : c ? blendColor(hair, "#e8a26a", .62) : hair); }
       A.loft(rows, { cap0: true, cap1: true, flip: "auto", ...TETE }); rows.length = 0;
       for (const [t, r, e] of [[.05, .034, .1], [.83, .052, .1]]) { rang(t, r * .9, NOIR); rang(t + .012, r, NOIR); rang(t + e - .012, r, NOIR); rang(t + e, r * .9, NOIR); A.loft(rows, { cap0: true, cap1: true, flip: "auto", hard: true, ...TETE, ...V }); rows.length = 0; rang(t + e * .36, r + .003, CHROME); rang(t + e * .64, r + .003, CHROME); A.loft(rows, { cap0: true, cap1: true, flip: "auto", hard: true, ...TETE, ...M }); rows.length = 0; }
       const B0 = P1.clone().addScaledVector(ax, -.02).toArray(), bout = (k, x, z) => P1.clone().addScaledVector(ax, k).add(new T.Vector3(x * i, 0, z)).toArray(); for (const [k, x, y, z] of [[0, .012, 0, .012], [1, -.004, -.012, .022], [2, 0, -.006, -.012]]) { const e = bout(.052, x, z); e[1] += y; hl(A, [B0, bout(.022, x * .7, z * .8), e], [.022, .02, .002], TONS[k], { n: 8, m: 12, flat: .7, wind: 0, k0: 1 }); }
@@ -330,7 +330,7 @@ const PADS = (xr, zr, xl, zl) => ({ R: { at: "chest", p: [-xr, -.045, zr], f: [.
 export const ATTITUDES = {
   s1_violoncelle: ["mannequin", { ex: "serein", lk: .08, sw: .07, h: [.05, -.3], roll: .06 }],
   s1_helicon: ["muscles", { ex: "proud", s: [-.2, .06], h: [.05, -.14], lk: .22, sw: .05 }],
-  s1_musette: ["rythme", { ex: "joy", beat: [.02, 4.6], lk: .24, yaw: .5, H: { R: { at: "chest", p: [-.21, -.21, .1], f: [.5, .1, .55], n: [.8, 0, -.6], curl: "rest" }, L: { at: "chest", p: [.21, -.21, .1], f: [-.5, .1, .55], n: [-.8, 0, -.6], curl: "rest" } } }],
+  s1_musette: ["rythme", { ex: "happy", beat: [.02, 4.6], lk: .24, yaw: .5, H: { R: { at: "chest", p: [-.21, -.21, .1], f: [.5, .1, .55], n: [.8, 0, -.6], curl: "rest" }, L: { at: "chest", p: [.21, -.21, .1], f: [-.5, .1, .55], n: [-.8, 0, -.6], curl: "rest" } } }],
   s1_potard: ["rythme", { ex: "cool", lk: .16, yaw: -.1, h: [-.03, -.08], l: [.62, -.72, .1, -.35, .1, .9], r: [-.62, -.72, .1, .35, .1, .9], H: PADS(.155, .29, .155, .29), g: [[2.244, .02, .05, .14, { H: PADS(.085, .245, .16, .295) }], [2.244, 1.14, .05, .14, { H: PADS(.16, .295, .085, .245) }], [2.244, 1.7, .03, .11, { H: PADS(.11, .25, .16, .295) }]] }],
 };
 
