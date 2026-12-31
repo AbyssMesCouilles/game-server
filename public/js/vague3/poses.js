@@ -23,6 +23,8 @@ const vise=(t,f,n,o,curl,at)=>{const u=v=>{const l=Math.hypot(...v);return v.map
   return {...(at?{at}:{}),p:t.map((x,i)=>x-X[i]*o[0]-F[i]*o[1]-N[i]*o[2]),f:F,n:N,curl};};
 /** Main refermée AUTOUR d'une barre qui passe par c : f = doigts, n = creux de la paume. Écart mesuré sur les os des doigts, mains fines comme mains épaisses. */
 const serre=(c,f,n,at)=>({...(at?{at}:{}),p:c.map((x,i)=>x-f[i]*.025+n[i]*.004),f,n,curl:"handle"});
+/** Main fixe dans le repère du sol alors que le corps est tourné de a (playAttitude tourne les mains avec le corps). */
+const fixe=(h,a)=>{const c=Math.cos(a),d=Math.sin(a),t=v=>[v[0]*c-v[2]*d,v[1],v[2]*c+v[0]*d];return {...h,p:t(h.p),f:t(h.f),n:t(h.n)};};
 /** Pointe du stylo dans la main. */
 const PLUME=[-.024,.05,.088];
 /** Main droite sur le bord du volant, dont le centre est c : a = angle du volant (0 = main à trois heures, positif = la main monte). */
@@ -36,7 +38,7 @@ const CARNET=.008, ROBE=-.055;
 /** Centre du volant du bolide : assez haut pour que l'avant-bras passe au-dessus du capot. */
 const VROUM=[.03,.77,.4];
 /** Repère du violoncelle : o = bout de la pique, puis ses axes (largeur, manche, table). P(x, y, z) donne un point de l'instrument dans le repère du sol. */
-const CELLO=(()=>{const o=[-.05,.052,.75],n=v=>{const l=Math.hypot(...v);return v.map(x=>x/l);},Y=n([.225,1,-.535]),a=n([1,0,.12]),d=a[0]*Y[0]+a[1]*Y[1]+a[2]*Y[2],X=n(a.map((x,i)=>x-Y[i]*d)),Z=[X[1]*Y[2]-X[2]*Y[1],X[2]*Y[0]-X[0]*Y[2],X[0]*Y[1]-X[1]*Y[0]];return {o,X,Y,Z,P:(x,y,z)=>o.map((v,i)=>v+X[i]*x+Y[i]*y+Z[i]*z)};})();
+const CELLO=(()=>{const o=[-.075,.05,.6],n=v=>{const l=Math.hypot(...v);return v.map(x=>x/l);},Y=n([.265,1,-.36]),a=n([1,0,.12]),d=a[0]*Y[0]+a[1]*Y[1]+a[2]*Y[2],X=n(a.map((x,i)=>x-Y[i]*d)),Z=[X[1]*Y[2]-X[2]*Y[1],X[2]*Y[0]-X[0]*Y[2],X[0]*Y[1]-X[1]*Y[0]];return {o,X,Y,Z,P:(x,y,z)=>o.map((v,i)=>v+X[i]*x+Y[i]*y+Z[i]*z)};})();
 /** Point de la mèche qui touche les cordes, dans la main de l'archet. */
 const MECHE=[-.3,.03,.05];
 
@@ -47,13 +49,13 @@ export const attitudes=K=>{
   // Critique : le stylo au-dessus du carnet, et les trois petits traits qui tuent.
 
   // Violoncelle : l'archet posé sur les cordes, puis décollé pour battre la mesure.
-  const archet=(y,z,f=0)=>vise(CELLO.P(0,.7+y,.092+z),[0,-.9+f*.5,.35+f],[0,-.35-f,-.94],MECHE,"hold"), manche={p:CELLO.P(.034,.985,.018),f:[-.28,.12,.95],n:[-1,.1,-.25],curl:"hold"};
+  const archet=(y,z,f=0)=>vise(CELLO.P(0,.73+y,.1+z),[0,-.8+f*.5,.6+f],[0,-.6-f,-.8],MECHE,"hold"), manche={p:CELLO.P(.034,.985,.018),f:[-.28,.12,.95],n:[-1,.1,-.25],curl:"hold"};
   // Sous voile : les deux sangles de devant passent dans les poings, comme les cordes d'une balançoire.
   const sangle=k=>({p:[k*.292,1.47,.125],f:[-k*.3,.05,.95],n:[-k*.95,0,-.3],curl:"bar"});
   // Maille après maille : une aiguille dans chaque poing, le tricot pend entre les deux.
   const aiguille=(k)=>({p:[k*.128,.972,.352],f:[-k*.42,.1,.9],n:[-k*.72,-.62,-.25],curl:"hold"});
   // Escabeau : la main visse l'étoile d'un quart de tour ; plus tard elle redescend au menton. Le dernier geste s'ajoute au précédent (même main).
-  const etoile=q=>({p:[-.427+.012*q,2.055,.165+.02*q],f:[-.18,1,.15],n:[.1+.75*q,-.1,1-.45*q],curl:"cup"}), rampe={p:[.425,1.235,.075],f:[-.35,-.25,.9],n:[.1,-1,-.1],curl:"hold"}, menton2={at:"head",p:[-.05,-.075,.135],f:[.42,.88,-.1],n:[.38,.25,-.88],curl:"point"};
+  const etoile=q=>({p:[-.43+.012*q,2.062,.178+.018*q],f:[-.18,1,.15],n:[.1+.75*q,-.1,1-.45*q],curl:"cup"}), rampe={p:[.412,1.3,.07],f:[-.12,-.28,.95],n:[.04,-1,-.26],curl:"cup"}, menton2={at:"head",p:[-.05,-.075,.135],f:[.42,.88,-.1],n:[.38,.25,-.88],curl:"point"};
   const DESCENTE=[7.6,2.9,2.15,.95,{H:{R:menton2},r:[-.95,-.25,.45,-.05,.9,.45],up:.19,dx:-.04,ft:[.07,.345,.0,-.1,.327,0],s:[-.04,-.05],h:[.02,.02],roll:0,ex:"proud"}];
   // Bolide : les jambes descendent tout droit sous le plancher du salon, cachées par le carton. Pliées sous le capot, elles y faisaient passer les longs manteaux.
   // Vous êtes prêts ? (écrit en miroir : m vaut 1, la montre est donc au poignet gauche)
@@ -64,10 +66,10 @@ export const attitudes=K=>{
   s1_critique:{de:K.SIT,up:-.405,prop:["v3_defile","v3_stylo"],H:{R:plume(0,.03+CARNET,0),L:menton},l:[.75,-.62,.3,-.55,.8,.25],r:[-.45,-.8,.4,.35,-.2,.9],s:[-.03,.1],h:[.1,-.3],yaw:0,hip:.1,roll:-.035,ft:[-.1,.37,.55,-.15,.127,.37],ex:"smirk",lk:.05,sw:.03,
     g:[[8.5,1.5,.35,.65,{h:[-.26,-.34]}],[8.5,3.4,.35,.45,{h:[.2,-.24],s:[-.1,.1],ex:"unsure"}],
       [8.5,5.1,.06,.2,{H:{R:plume(.012,CARNET,.008),L:joue},h:[-.15,.1],s:[.05,.02],ex:"focus"}],[8.5,5.36,.06,.2,{H:{R:plume(-.008,CARNET,.012),L:joue},h:[-.15,.1],s:[.05,.02],ex:"focus"}],[8.5,5.62,.5,.2,{H:{R:plume(.02,CARNET,.004),L:joue},h:[-.15,.1],s:[.05,.02],ex:"focus"}]]},
-  s1_mesures:{de:K.SIT,prop:["v3_violoncelle","v3_archet"],H:{R:archet(0,0),L:manche},l:[.6,-.7,.4,-.4,.3,.85],r:[-.6,-.75,.35,.2,-.45,.85],s:[.06,.04],h:[-.12,.16],yaw:0,hip:0,roll:-.045,ft:[.41,.127,.13,-.37,.127,.13],ex:"calm",lk:.03,sw:.05,
-    g:[[8.5,2.2,.9,.6,{h:[.12,.5],s:[-.04,.1],roll:0,ex:"serein"}],[8.5,4.3,.04,.24,{H:{R:archet(.02,.05,.25)},h:[.06,.1],s:[-.02,.05],roll:0,ex:"serein"}],[8.5,4.82,.04,.24,{H:{R:archet(.02,.05,.25)},h:[.06,-.1],s:[-.02,.05],roll:0,ex:"serein"}]]},
-  s1_sousvoile:{prop:"v3_voile",H:{R:sangle(-1),L:sangle(1)},l:[.7,-.6,.35,.15,.85,.5],r:[-.7,-.6,.35,-.15,.85,.5],up:.0,air:.012,kick:1,ft:[.12,.47,-.3,-.1,.275,.05],hip:.12,s:[.03,.03],h:[-.16,-.14],roll:.015,ex:"happy",lk:.22,sw:.16,
-    g:[[7,1.8,.75,.5,{h:[-.3,.05],s:[.12,0],up:-.03,ft:[.12,.4,-.34,-.09,.175,.03],ex:"effort"}],[7,3.55,.55,.4,{h:[.05,.32],s:[-.05,.05],up:.045,ft:[.15,.54,-.24,-.13,.35,.13],ex:"unsure"}]]},
+  s1_mesures:{de:K.SIT,prop:["v3_violoncelle","v3_archet"],H:{R:archet(0,0),L:manche},l:[.6,-.7,.4,-.4,.3,.85],r:[-.6,-.75,.35,.2,-.45,.85],s:[.15,.28],h:[-.04,-.02],yaw:0,hip:0,roll:.0,ft:[.44,.127,-.03,-.4,.127,.01],ex:"calm",lk:.03,sw:.05,
+    g:[[8.5,2.2,.9,.6,{h:[.14,-.34],s:[.12,.26],roll:-.02,ex:"serein"}],[8.5,4.3,.04,.24,{H:{R:archet(.06,.02,.2)},h:[.06,.02],s:[.14,.24],roll:-.01,ex:"serein"}],[8.5,4.82,.04,.24,{H:{R:archet(.06,.02,.2)},h:[.06,-.18],s:[.14,.24],roll:-.01,ex:"serein"}]]},
+  s1_sousvoile:{prop:"v3_voile",H:{R:sangle(-1),L:sangle(1)},l:[.7,-.6,.35,.15,.85,.5],r:[-.7,-.6,.35,-.15,.85,.5],up:.035,air:.012,kick:1,ft:[.095,.225,-.075,-.08,.29,.0],hip:.12,s:[.03,.03],h:[-.16,-.14],roll:.015,ex:"happy",lk:.22,sw:.16,
+    g:[[7,1.8,.75,.5,{h:[-.3,.05],s:[.12,0],up:-.02,ft:[.09,.165,-.06,-.07,.16,.025],ex:"effort"}],[7,3.55,.55,.4,{h:[.05,.32],s:[-.05,.05],up:.065,ft:[.12,.31,-.05,-.11,.36,.06],ex:"unsure"}]]},
   s1_mailles:{de:K.SIT,prop:["v3_pelote","v3_tricot"],up:-.3,H:{R:aiguille(-1),L:aiguille(1)},l:[.6,-.75,.25,-.45,-.05,.9],r:[-.6,-.75,.25,.45,-.05,.9],s:[.1,0],h:[-.2,.02],hip:.06,ft:[-.055,.14,.5,.06,.127,.44],ex:"focus",lk:.05,sw:.04,
     g:[[7.5,1.7,.25,.45,{h:[-.1,.42],s:[.02,.06],ex:"awe"}],[7.5,2.4,.25,.45,{h:[-.1,-.02],s:[.02,0],ex:"awe"}],[7.5,3.1,.3,.45,{h:[-.1,-.42],s:[.02,-.06],ex:"awe"}],[7.5,4.45,.05,.22,{h:[-.3,0],s:[.04,0],ex:"happy"}],[7.5,4.95,.05,.22,{h:[-.3,0],s:[.04,0],ex:"happy"}]]},
   s1_bolide:{prop:["v3_bolide","v3_volant"],up:-.645,hip:0,H:{R:volant(.25,VROUM)},l:[.75,.3,.3,.15,1,.12],r:[-.95,.15,.3,.6,.1,.8],F:{L:"fist",R:"bar"},ft:[.1,-.405,.0,-.1,-.405,.03],s:[-.02,.12],h:[.04,-.1],roll:.125,ex:"joy",lk:.05,sw:.05,beat:[.006,21],
@@ -90,8 +92,8 @@ export const variantes=K=>{
   const debout=(x,ft)=>{const c=CELLO.P(-.03,1.0,.02);return ["s1_mesures",{m:1,up:0,dec:[x,-.1],ft,hip:-.4,roll:-.045,dx:.02,H:{L:{p:[x-c[0],c[1],c[2]-.1],f:[.3,.2,.95],n:[.95,0,-.25],curl:"hold"},R:baton(0)},ex:"serein",l:[.55,-.7,.35,.2,.3,.9],r:[-.55,-.75,.3,.1,.6,.75],s:[-.06,.08],h:[.02,.22],
     g:[[8.5,2.2,.9,.6,{h:[.12,-.45],s:[-.08,-.06],roll:0,ex:"calm"}],[8.5,4.3,.04,.24,{H:{R:baton(1)},h:[-.04,.02],roll:0,ex:"serein"}],[8.5,4.82,.04,.24,{H:{R:baton(1)},h:[-.04,-.08],roll:0,ex:"serein"}]]}];};
   const baton=k=>({at:"chest",p:[-.19,-.06-.05*k,.29+.05*k],f:[.3,-.1-.35*k,.95],n:[.875,.39,-.235],curl:"handle"});
-  // Tricot en jupe : debout, elle présente son ouvrage à bout de bras, la pelote à côté d'elle.
-  const montre=(x,ft)=>["s1_mailles",{up:0,dec:[x,-.19],ft,hip:.2,roll:-.02,H:{R:K.hipR,L:{p:[x-.03,.96,.17],f:[.8,.1,.5],n:[-.1,1,-.1],curl:"rest"}},r:K.AK_R,l:[.7,-.6,.3,.5,-.3,.8],s:[-.05,.18],h:[-.02,.42],ex:"proud",
+  // Tricot en jupe : debout, tournée vers la pelote, elle présente son ouvrage, l'aiguille bien serrée dans le poing.
+  const montre=(x,ft)=>["s1_mailles",{m:1,up:0,yaw:-.3,dec:[x,-.17],ft,hip:0,roll:-.075,dx:.05,H:{R:K.hipR,L:fixe(serre([x-.125,.984,.203],[.42,-.91,0],[.4,.19,-.9]),-.3)},r:K.AK_R,l:[.7,-.6,.3,.5,-.3,.8],s:[-.05,.18],h:[-.02,.42],ex:"proud",
     g:[[7.5,1.7,.3,.5,{h:[-.16,.5],s:[.05,.2],ex:"focus"}],[7.5,2.5,.3,.5,{h:[.02,.42],s:[-.02,.2],ex:"awe"}],[7.5,4.4,.7,.45,{h:[.08,-.2],s:[-.1,.02],ex:"happy"}]]}];
   // Bolide en jupe : debout sur le siège, l'ourlet et la traîne au-dessus du carton (courte), ou à côté, le volant brandi comme un trophée (longue).
   const HAUT=.23, C0=[.015,1.12+HAUT,.36], C1={at:"chest",p:[-.17,.02,.33],f:[-.05,.75,.6],n:[.98,.05,.1],curl:"bar"};
@@ -103,8 +105,8 @@ export const variantes=K=>{
     s1_echelle:["s1_echelle",{...ech,dx:-.05,ft:[.03,.327,.01,-.09,.327,-.01]}],
     s1_bolide:["s1_bolide",{dec:[.95,-.22],up:0,ft:[.1,.127,.04,-.1,.127,-.03],roll:0,hip:.2,F:{L:"rest",R:"bar"},H:{R:C1,L:K.hipL},l:K.AK_L,r:[-.5,-.7,.4,.1,.8,.5],s:[-.1,-.08],h:[.08,.1],ex:"proud",beat:null,
       g:[[6.8,1.5,.6,.45,{h:[-.02,.45],s:[-.06,.12],ex:"smirk"}],[6.8,3.4,.9,.45,{H:{R:{...C1,p:[-.19,.17,.36]}},s:[-.18,-.05],h:[.2,-.05],ex:"shout"}]]}],
-    s1_mailles:montre(.58,[.1,.127,.04,-.1,.127,-.03]),
-    s1_sousvoile:["s1_sousvoile",{kick:0,up:.025,ft:[.055,.215,.03,-.055,.21,0],g:[[7,1.8,.75,.5,{h:[-.3,.05],s:[.12,0],up:.0,ft:[.05,.18,.03,-.05,.175,.01],ex:"effort"}],[7,3.55,.55,.4,{h:[.05,.32],s:[-.05,.05],up:.055,ft:[.06,.27,.06,-.06,.265,.03],ex:"unsure"}]]}],
+    s1_mailles:["s1_mailles",{prop:["v3_pelote","v3_tricot_robe"],up:-.29,ft:[.075,.127,.46,-.075,.127,.42],hip:.1}],
+    s1_sousvoile:["s1_sousvoile",{kick:0,up:.105,ft:[.055,.295,.03,-.055,.29,0],g:[[7,1.8,.75,.5,{h:[-.3,.05],s:[.12,0],up:.075,ft:[.05,.255,.03,-.05,.25,.01],ex:"effort"}],[7,3.55,.55,.4,{h:[.05,.32],s:[-.05,.05],up:.13,ft:[.06,.345,.06,-.06,.34,.03],ex:"unsure"}]]}],
     s1_mesures:debout(.66,[.1,.127,.04,-.1,.127,-.03]),
     s1_critique:["s1_critique",{prop:["v3_defile_robe","v3_stylo"],up:-.37,ft:[.1,.17,.3,-.06,.15,.33],H:{R:plume(0,.03+ROBE,0),L:menton},
       g:[[8.5,1.5,.35,.65,{h:[-.26,-.34]}],[8.5,3.4,.35,.45,{h:[.2,-.24],s:[-.1,.1],ex:"unsure"}],...[[5.1,.06,.012,0,.008],[5.36,.06,-.008,0,.012],[5.62,.5,.02,0,.004]].map(([a,t,x,y,z])=>[8.5,a,t,.2,{H:{R:plume(x,y+ROBE,z),L:joue},h:[-.15,.1],s:[.05,.02],ex:"focus"}])]}],
@@ -113,7 +115,7 @@ export const variantes=K=>{
     s1_retourne:["s1_retourne",{up:-.045,ft:[.09,.127,-.03,-.1,.127,-.32],s:[.36,0]}],
     s1_echelle:["s1_echelle",ech],
     s1_bolide:["s1_bolide",{up:HAUT,air:.0001,yaw:.45,dx:-.05,ft:[.09,.127+HAUT,-.02,-.09,.127+HAUT,-.05],H:{R:volant(.25,C0)},roll:.07,l:[.85,-.05,.35,.1,1,.2],g:[[6.8,1.5,.55,.36,{H:{R:volant(1.15,C0)},roll:-.08,s:[.06,-.22],h:[0,.24],l:[.95,-.15,.35,.35,.9,.25],ex:"focus"}],[6.8,3.3,1,.34,{roll:0,s:[-.12,0],h:[.12,-.05],l:[.8,.2,.25,-.05,1,.1],up:HAUT+.012,ex:"shout"}]]}],
-    s1_mailles:montre(.47,K.PIEDS),
+    s1_mailles:montre(.42,K.PIEDS),
     s1_sousvoile:["s1_sousvoile",{kick:0,up:.03,ft:[-.03,.215,.05,.045,.225,-.04],g:[[7,1.8,.75,.5,{h:[-.3,.05],s:[.12,0],up:-.005,ft:[-.02,.175,.05,.04,.185,-.03],ex:"effort"}],[7,3.55,.55,.4,{h:[.05,.32],s:[-.05,.05],up:.06,ft:[-.03,.29,.07,.045,.3,-.03],ex:"unsure"}]]}],
     s1_mesures:debout(.56,K.PIEDS),
     s1_critique:["s1_critique",{prop:["v3_defile_debout","v3_gueridon","v3_stylo"],dec:[-.46,-.06],up:0,ft:K.PIEDS,hip:.3,H:{R:note(.03,.02,.12),L:index},r:[-.4,-.85,.35,.05,-.5,.85],l:[.6,-.75,.3,-.5,.8,.25],s:[.02,-.12],h:[.08,-.2],
@@ -150,6 +152,16 @@ export const objets=K=>{
   const fondu=(a,b,y0,y1)=>{const A=new T.Color(a),B=new T.Color(b),C=new T.Color();return (x,y)=>C.copy(A).lerp(B,Math.max(0,Math.min(1,(y-y0)/(y1-y0))));};
   const tourne=(L,x,y,z,ry)=>L.map(([g,c])=>[at(g,x,y,z,0,ry),c]);
   const CREME2=0xfff3e4,FRANGE=0xff5f8f,DORE=0xe9b44c,DORE2=0xb97a26,PAPIER=0xfffaf0,ENCRE=0x4a4460;
+  /** Tricot rayé sur ses deux aiguilles, le long des points pts ; pend = les franges tombent au lieu de reposer par terre. */
+  const tricot=(pts,N,pend=0)=>{const o=[],RAYE=[0xff5f8f,0xfff3e4,0x35c4b5,0xfff3e4,0xffd84a,0xfff3e4],ax=line(...pts),U=8,p=[],I=[],t=V(),q=V();
+      for(let j=0;j<=N;j++){const k=j/N,P=ax.getPointAt(k),D=ax.getTangentAt(k),nx=[0,D.z,-D.y],w=.086+.008*Math.sin(k*7),haut=Math.max(0,1-k*N/4.9);for(let i=0;i<=U;i++){const u=i/U*2-1,r=((j%2)?.006:0)+((i%2)?.005:0)+.016*Math.cos(u*2.6+k*5)*(k<.9?1:.3)*k;p.push(P.x+u*w+.012*Math.sin(k*9)*k,Math.max(.006,P.y+nx[1]*-r+.05*(1-Math.abs(u))*haut),P.z-nx[2]*r+.045*(1-Math.abs(u))*haut);}}
+      for(let j=0;j<N;j++)for(let i=0;i<U;i++){const a=j*(U+1)+i,b=a+1,c=a+U+1;I.push(a,c,b,b,c,c+1);}
+      const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(p,3));g.setIndex(I);g.computeVertexNormals();const A=new T.Color();o.push([g,(x,y,z,i)=>{const j=Math.floor(i/(U+1)),c=A.set(RAYE[Math.floor(j/4)%6]);return c.multiplyScalar(((j+i%(U+1))%2)?.86:1);}]);
+      for(let i=0;i<7;i++){const x=(i-3)*.026+.325;if(pend){const p=ax.getPointAt(1),u=(i-3)*.024;o.push([barre([p.x+u,p.y+.004,p.z],[p.x+u*1.1+.006,p.y-.055,p.z+.012],.0055,.0035,5),i%2?0xfff3e4:FRANGE]);continue;}o.push([barre([x,.016,.695],[x*1.02+(i-3)*.003,.008,.75],.0055,.0035,5),i%2?0xfff3e4:FRANGE]);}
+      for(const s of [-1,1]){const a=[s*.15,.975,.36],b=[-s*.055,1.07,.47];o.push([barre(a,b,.0065,.0065,8),0xf0c27a],[barre(b,b.map((v,i)=>v+(b[i]-a[i])*.09),.0065,.001,8),0xf0c27a],[at(bille(.017,10,7),s*.165,.968,.35),s>0?0x35c4b5:0xffd84a]);}
+      for(let i=0;i<9;i++){const u=(i-4)*.0225;o.push([at(anneau(.0125,.0045,9,5),u*.86,1.045-Math.abs(u)*.46,.447-Math.abs(u)*.5,.5,Math.PI/2),i%2?0xff5f8f:0xfff3e4]);}
+      o.push([tube([[-.13,.98,.36],[-.21,.93,.36],[-.27,.75,.3],[-.27,.55,.2],[-.24,.42,.13]],.0042,14,5),0xff5f8f]);return colle(o);};
+  /** Chaise de défilé, carnet et coussin : dy = hauteur du carnet. */
   const chaise=(dy,coussin)=>{const or=fondu(DORE2,DORE,0,.35),o=[],pied=(x,z,h,dz=0)=>{o.push([barre([x*1.1,0,z*1.08],[x,h,z+dz],.0105,.0135),or]);for(const y of [.1,.3])o.push([at(anneau(.0165,.006,9,5),x*1.03,y,z*1.03,Math.PI/2),DORE]);};
       for(const s of [-1,1]){pied(s*.175,.165,.43);pied(s*.165,-.175,.8,-.05);o.push([barre([s*.182,.2,.172],[s*.172,.2,-.183],.008),or]);}
       for(const y of [.16,.25])o.push([barre([-.18,y,.172],[.18,y,.172],.008),or]);o.push([barre([-.172,.2,-.183],[.172,.2,-.183],.008),or]);
@@ -197,23 +209,19 @@ export const objets=K=>{
       for(let i=0;i<n;i++){const p=[],I=[],u=6,v=8;for(let j=0;j<=v;j++)for(let q=0;q<=u;q++)p.push(...bord((i+q/u-.5)/n*TAU,.1+.9*j/v));for(let j=0;j<v;j++)for(let q=0;q<u;q++){const a=j*(u+1)+q,b=a+1,c=a+u+1;I.push(a,b,c,b,c+1,c);}const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(p,3));g.setIndex(I);g.computeVertexNormals();const A=new T.Color(i%2?IVOIRE:ORANGE),B=new T.Color(i%2?0xffd9b8:0xe2452a),C=new T.Color();o.push([g,(x,y,z,m)=>C.copy(A).lerp(B,Math.pow(Math.floor(m/(u+1))/v,2.2)*.75)]);}
       {const b=[];for(let i=0;i<n*4;i++)b.push(bord(i/(n*4)*TAU,1));o.push([tube(b,.009,56,5,true),0xff7fae]);const c=[];for(let i=0;i<12;i++)c.push(bord(i/12*TAU,.1));o.push([tube(c,.011,18,5,true),DORE]);}
       const plat=(a,b,l=.028)=>{const A=V(...a),B=V(...b),D=B.clone().sub(A),g=bloc(l,D.length(),.006,.002);g.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0,1,0),D.normalize()));return g.translate((A.x+B.x)/2,(A.y+B.y)/2,(A.z+B.z)/2);};
-      for(const s of [-1,1])for(const f of [1,-1]){const m=f>0?[s*.335,1.79,.12]:[s*.315,1.79,-.13],bas=f>0?[s*.292,1.47,.125]:[s*.13,1.38,-.07];
+      for(const s of [-1,1])for(const f of [1,-1]){const m=f>0?[s*.335,1.79,.12]:[s*.315,1.79,-.13],bas=f>0?[s*.292,1.47,.125]:[s*.1,1.3,-.01];
         o.push([plat(bas,m),SABLE],[at(anneau(.02,.006,12,5),...m,0,s*.5),DORE],[at(bloc(.034,.02,.012,.003),bas[0]+(m[0]-bas[0])*.82,bas[1]+(m[1]-bas[1])*.82,bas[2]+(m[2]-bas[2])*.82),0xc49a5a]);if(f>0){o.push([plat(bas,[s*.085,1.11,.01]),SABLE]);for(const y of [1.415,1.53])o.push([at(anneau(.017,.007,12,6),s*(.292+(y-1.47)*.13),y,.125,Math.PI/2),ORANGE]);}
         for(const d of [-1,0,1]){const a=Math.atan2(f*(.55+(d>0?.35:d<0?-.45:0)),s*(.55+(d<0?.35:d>0?-.45:0))),e=bord(Math.round(a/TAU*n*2)/(n*2)*TAU,1);o.push([barre(m,e,.0022,.0022,4),0xfff3e4]);}}
       return colle(o);},side:T.DoubleSide,rough:.62},
   // Pelote géante, tricot rayé qui descend des genoux jusqu'au sol, deux aiguilles. Les brins sont de vrais tours de laine en relief.
-  v3_pelote:{make:()=>{const o=[],R=.31,cy=.302,FR=0xff5f8f,F2=0xe2457a,F3=0xff86aa,C=[0,cy,-.03],b=new T.SphereGeometry(R*.985,26,16);o.push([b.translate(...C),fondu(0xb52f60,F2,0,.45)]);
-      const brin=(inc,a0,dec,c)=>{const az=a0+Math.PI,n=V(Math.sin(inc)*Math.cos(az),Math.cos(inc),Math.sin(inc)*Math.sin(az)),r=Math.sqrt(R*R-dec*dec),g=new T.TorusGeometry(r,.0175,3,28);g.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0,0,1),n));g.translate(C[0]+n.x*dec,C[1]+n.y*dec,C[2]+n.z*dec);o.push([g,c]);};
-      for(let i=0;i<8;i++)brin(.95,.5,-.125+i*.036,i%3===1?F3:FR);for(let i=0;i<7;i++)brin(1.35,2.45,-.1+i*.036,i%3===2?F3:FR);for(let i=0;i<5;i++)brin(.42,1.3,-.02+i*.036,i%3?FR:F3);
+  v3_pelote:{make:()=>{const o=[],R=.31,cy=.302,FR=0xff5f8f,F2=0xe2457a,F3=0xff86aa,C=[0,cy,-.03],b=new T.SphereGeometry(R*.985,20,12);o.push([b.translate(...C),fondu(0xb52f60,F2,0,.45)]);
+      // Trois ceintures de neuf brins, presque perpendiculaires et posées l'une sur l'autre : la laine couvre toute la pelote.
+      const brin=(n,dec,c,h)=>{const r=Math.sqrt(R*R-dec*dec)+h,g=new T.TorusGeometry(r,.0185,3,22);g.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0,0,1),n));g.translate(C[0]+n.x*dec,C[1]+n.y*dec,C[2]+n.z*dec);o.push([g,c]);};
+      const e=new T.Euler(.5,.35,.62);[[1,0,.12],[.1,1,0],[0,.12,1]].forEach((d,k)=>{const n=V(...d).applyEuler(e).normalize();for(let i=0;i<9;i++)brin(n,-.144+i*.036,(i+k)%3===1?F3:(i+k)%4===3?0xf04a7e:FR,.005-k*.005);});
       return colle(o);},rough:.9},
-  v3_tricot:{make:()=>{const o=[],RAYE=[0xff5f8f,0xfff3e4,0x35c4b5,0xfff3e4,0xffd84a,0xfff3e4],ax=line([0,.985,.4],[.015,.93,.415],[.06,.85,.43],[.135,.76,.44],[.205,.66,.44],[.24,.5,.43],[.25,.3,.43],[.255,.12,.445],[.265,.03,.49],[.285,.016,.58],[.32,.016,.7]),N=44,U=8,p=[],I=[],t=V(),q=V();
-      for(let j=0;j<=N;j++){const k=j/N,P=ax.getPointAt(k),D=ax.getTangentAt(k),nx=[0,D.z,-D.y],w=.086+.008*Math.sin(k*7),haut=Math.max(0,1-k*9);for(let i=0;i<=U;i++){const u=i/U*2-1,r=((j%2)?.006:0)+((i%2)?.005:0)+.016*Math.cos(u*2.6+k*5)*(k<.9?1:.3)*k;p.push(P.x+u*w+.012*Math.sin(k*9)*k,Math.max(.006,P.y+nx[1]*-r+.05*(1-Math.abs(u))*haut),P.z-nx[2]*r+.045*(1-Math.abs(u))*haut);}}
-      for(let j=0;j<N;j++)for(let i=0;i<U;i++){const a=j*(U+1)+i,b=a+1,c=a+U+1;I.push(a,c,b,b,c,c+1);}
-      const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(p,3));g.setIndex(I);g.computeVertexNormals();const A=new T.Color();o.push([g,(x,y,z,i)=>{const j=Math.floor(i/(U+1)),c=A.set(RAYE[Math.floor(j/4)%6]);return c.multiplyScalar(((j+i%(U+1))%2)?.86:1);}]);
-      for(let i=0;i<7;i++){const x=(i-3)*.026+.325;o.push([barre([x,.016,.695],[x*1.02+(i-3)*.003,.008,.75],.0055,.0035,5),i%2?0xfff3e4:FRANGE]);}
-      for(const s of [-1,1]){const a=[s*.15,.975,.36],b=[-s*.055,1.07,.47];o.push([barre(a,b,.0065,.0065,8),0xf0c27a],[barre(b,b.map((v,i)=>v+(b[i]-a[i])*.09),.0065,.001,8),0xf0c27a],[at(bille(.017,10,7),s*.165,.968,.35),s>0?0x35c4b5:0xffd84a]);}
-      for(let i=0;i<9;i++){const u=(i-4)*.0225;o.push([at(anneau(.0125,.0045,9,5),u*.86,1.045-Math.abs(u)*.46,.447-Math.abs(u)*.5,.5,Math.PI/2),i%2?0xff5f8f:0xfff3e4]);}
-      o.push([tube([[-.13,.98,.36],[-.21,.93,.36],[-.27,.75,.3],[-.27,.55,.2],[-.24,.42,.13]],.0042,14,5),0xff5f8f]);return colle(o);},side:T.DoubleSide,rough:.92},
+  v3_tricot:{make:()=>tricot([[0,.985,.4],[.015,.93,.415],[.06,.85,.43],[.135,.76,.44],[.205,.66,.44],[.24,.5,.43],[.25,.3,.43],[.255,.12,.445],[.265,.03,.49],[.285,.016,.58],[.32,.016,.7]],44),side:T.DoubleSide,rough:.92},
+  // Robe longue : l'ouvrage vient de commencer, il s'arrête au-dessus des genoux.
+  v3_tricot_robe:{make:()=>tricot([[0,.985,.4],[.012,.94,.415],[.045,.87,.43],[.085,.8,.445],[.11,.74,.455]],20,1),side:T.DoubleSide,rough:.92},
   // Bolide en carton : flancs découpés, capot en trois pans, assiettes en guise de roues, feutre rouge et ruban adhésif.
   v3_bolide:{make:()=>{const o=[],KR=0xc79a63,K2=0xa87843,CL=0xe2bd86,ROUGE=0xe23b4e,X=.36,E=.012,forme=(pts)=>{const s=new T.Shape();pts.forEach(([x,y],i)=>i?s.lineTo(x,y):s.moveTo(x,y));s.closePath();return s;};
       const prof=[[-.44,.004],[-.45,.40],[-.36,.47],[-.2,.44],[.08,.43],[.19,.57],[.4,.555],[.82,.36],[.86,.27],[.85,.004]],carton=fondu(K2,KR,0,.4);
@@ -246,10 +254,10 @@ export const objets=K=>{
       marche(.73,.3,.085,.2,-.01);marche(.62,.19,.07,.102,.225);
       for(const s of [-1,1]){const x=.07+s*.285;for(const [a,b] of [[[x,.0,-.19],[x,.185,-.1]],[[x,.0,.33],[x,.185,.07]]])o.push([at(barre(a,b,.021,.019,8),0,0,0),bois]);o.push([barre([x,.075,-.15],[x,.075,.22],.012,.012,7),B2]);for(const z of [-.19,.33])o.push([at(cylindre(.026,.024,.02),x,.01,z),TURQ]);}
       o.push([barre([-.215,.075,-.155],[.355,.075,-.155],.012,.012,7),B2]);
-      o.push([barre([.425,.17,.05],[.425,1.17,.075],.019,.0165,10),fondu(B2,B1,.2,1.1)],[barre([.425,.17,-.11],[.425,.76,.045],.012,.011,8),B2],[at(tour([[.0,0],[.024,.002],[.026,.012],[.018,.024],[.033,.045],[.036,.062],[.026,.08],[0,.086]],14),.425,1.135,.075),0xffe08a]);for(const y of [.4,1.06])o.push([at(anneau(.0195,.006,12,5),.425,y,.056+(y-.4)*.022,Math.PI/2),TURQ]);
+      o.push([barre([.425,.17,.05],[.415,1.22,.08],.019,.0165,10),fondu(B2,B1,.2,1.1)],[barre([.425,.17,-.11],[.42,.76,.045],.012,.011,8),B2],[at(tour([[.0,0],[.026,.002],[.028,.012],[.02,.024],[.036,.038],[.044,.058],[.043,.076],[.03,.094],[.012,.101],[0,.102]],16),.415,1.195,.081),0xffe08a]);for(const y of [.4,1.06])o.push([at(anneau(.0195,.006,12,5),.425,y,.056+(y-.4)*.022,Math.PI/2),TURQ]);
       const astre=(x,y,z,R,a,b)=>{const p=[],q=[];for(let i=0;i<10;i++){const t=i/10*TAU+Math.PI/2,r=i%2?R*.5:R;q.push([Math.cos(t)*r,Math.sin(t)*r]);}for(const s of [1,-1])for(let i=0;i<10;i++){const u=q[i],w=q[(i+1)%10],c=[0,0,s*R*.42];s>0?p.push(...c,...u,0,...w,0):p.push(...c,...w,0,...u,0);}
         const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(p,3));g.computeVertexNormals();o.push([at(g,x,y,z,0,.18),(X,Y,Z,i)=>i%3===0?a:b],[at(tour([[.02,0],[.022,.014],[.016,.028],[.013,.05],[0,.056]],10),x,y+R*.86,z),DORE],[barre([x,y+R+.03,z],[x,3.5,z],.0028,.0028,4,true),0x6b4a63],[at(anneau(.009,.0025,8,4),x,y+R+.045,z),DORE]);};
-      astre(-.445,2.16,.22,.098,0xfff4c4,0xffc94a);astre(-.74,2.215,.17,.082,0xfff7da,0xffd976);astre(-1.0,2.25,.12,.074,0xfff7da,0xffd976);
+      astre(-.445,2.152,.215,.098,0xfff4c4,0xffc94a);astre(-.74,2.215,.17,.082,0xfff7da,0xffd976);astre(-1.0,2.25,.12,.074,0xfff7da,0xffd976);
       return colle(o);},rough:.5},
   // Grosse montre : boîtier doré, cadran rose, bracelet crème surpiqué. Elle entoure la base de la main, au-dessus des manchettes.
   v3_montre:{hand:1,make:()=>{const y=-.058,z0=-.016,o=[],br=new T.CylinderGeometry(1,1,.03,22,1,true),B2=br.clone();br.scale(.041,1,.036);B2.scale(.0375,1,.0325);B2.index.array.reverse();{const n=B2.attributes.normal;for(let i=0;i<n.array.length;i++)n.array[i]*=-1;}o.push([br,CREME2],[B2,0xe9d5bd]);
