@@ -2,6 +2,8 @@
 // Ce fichier n'importe JAMAIS effects.js ni vague3/particules.js.
 // Une traînée = une table de réglages et UN dessin. Le vrai saut va à 18 m/s : un élément tous les 30 cm au mieux, d'où des
 // dessins de 30 à 50 cm. La caméra du joueur passe au-dessus de son sillage : rien ne vient devant le viseur.
+// pas (un élément tous les n envois, teintes dans l'ordre) et balance (dandinement, en radians) attendent leur branchement dans
+// sugarJet ; d'ici là, rate sert de repli et la table marche telle quelle.
 // Contrôle du lot : LOT=trainees node --test --test-force-exit test/vague3.test.cjs (vert quand le lot est fini).
 import { Color } from "three";
 import { round, shine, starPath } from "../sugarAtelierEffets.js";
@@ -23,11 +25,11 @@ export const DESSINS = {
     starPath(g, 40, .54); trait(g, "#8f4a0c", 16); trait(g, "#ffcf5c", 7.5);
     const d = g.createRadialGradient(0, 0, 3, 0, 0, 40); d.addColorStop(0, "#ffffff"); d.addColorStop(.2, "#fff6c8"); d.addColorStop(.55, "#ffd75a"); d.addColorStop(1, "#ffae1c"); plein(g, d);
   },
-  tr_maille(g) { // un tour de laine, comme sur une corde dessinée : bout à bout, les tours font un gros fil torsadé, dans tous les sens du vol
-    g.rotate(-.4); const tour = k => { g.beginPath(); g.moveTo(-56 + k, 14); g.bezierCurveTo(-58 + k, -22 + k, -22, -46 + k, 16, -43 + k); g.bezierCurveTo(44 - k, -40 + k, 57 - k, -28, 56 - k, -14); g.bezierCurveTo(58 - k, 22 - k, 22, 46 - k, -16, 43 - k); g.bezierCurveTo(-44 + k, 40 - k, -57 + k, 28, -56 + k, 14); g.closePath(); };
-    const d = g.createLinearGradient(0, -42, 0, 42); d.addColorStop(0, "#ffffff"); d.addColorStop(.55, "#fff4fb"); d.addColorStop(1, "#b48fae");
-    tour(0); plein(g, "#7d5671"); tour(4); plein(g, d); g.save(); g.clip();
-    for (const y of [-25, -8, 9, 26]) { g.beginPath(); g.moveTo(-60, y + 11); g.bezierCurveTo(-25, y - 10, 25, y + 10, 60, y - 11); trait(g, "#a07c98", 4); } g.restore();
+  tr_maille(g) { // un tour de fil, sans cerne et au bord très doux : bout à bout, les tours se fondent en un gros fil duveteux et torsadé
+    const m = g.createRadialGradient(0, 0, 0, 0, 0, 63); m.addColorStop(0, "#e6e6e6"); m.addColorStop(.7, "#d2d0d2"); m.addColorStop(1, "rgba(210,208,210,0)"); round(g, 0, 0, 63, m);
+    g.save(); g.globalCompositeOperation = "source-atop"; g.rotate(-1.15);
+    for (let i = 0; i < 18; i++) { const y = -68 + i * 8, k = i % 4; g.beginPath(); g.moveTo(-66, y + 13); g.bezierCurveTo(-22, y - 13, 22, y + 13, 66, y - 13); trait(g, ["#8f7a8b", "#b8adb6", "#ffffff", "#ece6eb"][k], k ? 3.4 : 4.4); } g.restore();
+    for (let i = 0; i < 40; i++) { const a = i * 2.4, r = 38 + i % 7 * 3, b = a + (i % 2 ? .4 : -.4), q = 55 + i % 4 * 2.4; g.beginPath(); g.moveTo(cos(a) * r, sin(a) * r); g.quadraticCurveTo(cos(a) * q, sin(a) * q, cos(b) * q, sin(b) * q); trait(g, "rgba(255,255,255,.5)", 1.4); }
   },
   tr_enveloppe(g) { // une lettre par avion, vue de biais, sa cire au milieu
     g.rotate(-.16); g.transform(1, .06, -.14, 1, 0, 0);
@@ -43,22 +45,23 @@ export const DESSINS = {
     g.fillStyle = "#7d6a86"; for (const y of [-31, -14, 3]) g.fillRect(-40, y, 80, 8.5); round(g, -24, 30, 19, "#7d6a86"); round(g, 47, 42, 20, "#7d6a86"); g.restore();
     g.beginPath(); g.roundRect(-28, -56, 52, 17, 6); trait(g, "#33253f", 8); plein(g, "#ffffff");
   },
-  tr_note(g) { // deux croches liées, blanches, cerne foncé
-    const corps = (c, plus) => { for (const [x, y] of [[-31, 35], [27, 26]]) { g.beginPath(); g.ellipse(x, y, 18, 13.5, -.35, 0, TAU); plein(g, c); if (plus) trait(g, c, plus); }
-      ligne(g, -17, 32, -17, -30, 41, -40, 41, 22); trait(g, c, 8 + plus); ligne(g, -17, -34, 41, -44); trait(g, c, 17 + plus); };
-    corps("#33204a", 10); corps("#ffffff", 0);
+  tr_note(g) { // deux croches qui sonnent faux : barre qui ondule, hampe pliée, une tête qui pend ; gris moyen, car les teintes sont poussées
+    const barre = () => { g.beginPath(); g.moveTo(-26, -34); g.bezierCurveTo(-12, -58, 2, -46, 8, -34); g.bezierCurveTo(14, -22, 28, -24, 42, -46); };
+    const corps = (c, plus) => { for (const [x, y, r] of [[-39, 19, -.35], [25, 40, .5]]) { g.beginPath(); g.ellipse(x, y, 17, 13, r, 0, TAU); plein(g, c); if (plus) trait(g, c, plus); }
+      ligne(g, -26, 16, -26, -34); trait(g, c, 8 + plus); ligne(g, 42, -46, 49, -16, 29, 4, 36, 32); trait(g, c, 8 + plus); barre(); trait(g, c, 17 + plus); };
+    corps("#2a1642", 11); corps("#878787", 0); barre(); g.save(); g.translate(0, -3); trait(g, "rgba(255,255,255,.55)", 4); g.restore(); shine(g, -44, 14, 6, 3.4, -.5, .75); shine(g, 20, 34, 6, 3.4, .4, .75);
   },
   tr_gommette(g) { // l'autocollant : étoile ronde, bord presque blanc (teintes poussées), cerne gris, un reflet
-    starPath(g, 35, .62); trait(g, "#2b2533", 42); trait(g, "#ffffff", 32); trait(g, "#878787", 17); plein(g, "#878787"); shine(g, -12, -17, 9, 5, -.6, .7);
+    starPath(g, 35, .56); trait(g, "#2b2533", 42); trait(g, "#ffffff", 32); trait(g, "#878787", 17); plein(g, "#878787"); shine(g, -12, -17, 9, 5, -.6, .7);
   },
 };
 
 /** Traînées : s1_x: { flame: […], tex: "tr_…", cols: […], … }, tout sur UNE ligne ; tex = un dessin de la table DESSINS. */
 export const TRAINEES = {
-  s1_reverberes: { flame: [0xfff3b0, 0xffe08a], tex: "tr_reverbere", cols: vif(1.4, 0, 0xffffff, 0xffeebc, 0xffdc94), size: [.42, .7], rate: .32, down: .05, wide: .04, swell: .25, life: 1.6, late: .6, op: .9, mist: 0xffe9b8 },
-  s1_laine: { flame: [0xff5f8f, 0xffd84a], tex: "tr_maille", cols: [0xff4f86, 0x22b8bd], helix: .4, size: [.5, .52], rate: 1, down: .5, wide: .02, swell: .12, life: .64, late: .5, op: .9 },
-  s1_enretard: { flame: [0xffffff, 0xbfe6ff], tex: "tr_enveloppe", cols: vif(1.5, 0, 0xffffff, 0xfff1de, 0xffd8e6), size: [.46, .62], rate: .4, down: .9, g: 1.5, sway: .9, spin: 1.2, wide: .6, life: 1.5, late: .6, op: .9 },
-  s1_chaussettes: { flame: [0x2fb8bc, 0xffffff], tex: "tr_chaussette", cols: vif(1.25, 0, 0xff7fae, 0xffd23f, 0x2fb8bc, 0xb9a4f2, 0xf0385a, 0xfff1de), size: [.46, .6], rate: .4, down: 1.2, g: 5, spin: 3, wide: .8, life: 1.4, late: .6, op: .9, mist: 0xffffff },
-  s1_fausses: { flame: [0xffd36a, 0xff7fae], tex: "tr_note", cols: vif(1.4, 0, 0xff5fa3, 0x22c6c8, 0xffc040, 0x9f80f2), size: [.4, .56], rate: .42, down: .3, g: 1.2, sway: 1.1, wide: .8, life: 1.3, late: .6, op: .9 },
+  s1_reverberes: { flame: [0xfff3b0, 0xffe08a], tex: "tr_reverbere", cols: vif(1.4, 0, 0xffffff, 0xffeebc, 0xffdc94), size: [.46, .6], rate: .4, pas: 3, down: .05, wide: .04, swell: .25, life: 1.6, late: .6, op: .9 },
+  s1_laine: { flame: [0xff5f8f, 0xffd84a], tex: "tr_maille", cols: vif(1.35, 0, 0xff3f7c, 0x14b4ba), helix: .27, size: [.5, .5], rate: 1, pas: 1, down: .15, wide: .001, swell: 0, life: .64, late: .8, op: .9 },
+  s1_enretard: { flame: [0xffffff, 0xbfe6ff], tex: "tr_enveloppe", cols: vif(1.5, 0, 0xffffff, 0xfff1de), size: [.46, .62], rate: .4, pas: 3, down: .9, g: 1.5, sway: .9, spin: 1.2, wide: .6, life: 1.5, late: .6, op: .9 },
+  s1_chaussettes: { flame: [0x2fb8bc, 0xffffff], tex: "tr_chaussette", cols: vif(1.4, 0, 0xff6fa6, 0x2fb8bc, 0xffc928, 0x3f63e0, 0xff8424, 0xa98bf0, 0x3fb75f, 0xf0305a, 0xfff1de, 0x9a2f96), size: [.46, .6], rate: .4, pas: 3, down: 1.2, g: 5, spin: 3, wide: 1.3, life: 1.4, late: .6, op: .9 },
+  s1_fausses: { flame: [0xffd36a, 0xff7fae], tex: "tr_note", cols: vif(3, .04, 0xff3f8f, 0x0fb4ba, 0xffc21c, 0x8a5cf0), size: [.44, .56], rate: .42, pas: 3, balance: .32, down: .9, g: 3, sway: .9, wide: .8, life: 1.3, late: .6, op: .9 },
   s1_gommettes: { flame: [0xffd84a, 0x7fdcae], tex: "tr_gommette", cols: vif(3, .06, 0xf5305f, 0xff7a1a, 0xffc518, 0x2cc472, 0x12a4de, 0x8258ea), size: [.28, .4], rate: .65, down: 1.4, g: 6, spin: 6, wide: .9, life: 1.2, late: .6, op: .9 },
 };
