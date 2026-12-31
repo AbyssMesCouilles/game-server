@@ -183,6 +183,7 @@ export class Street {
   grip(o){
     const h=o.holder,c=o.char;
     if(!h?.bones?.LeftHand || !c.bones?.Neck || o.holdT<.5)return;
+    h.posee=c.posee=true; // leurs bras bougent ici, entre deux poses : tout le corps est à recalculer (corpsRigide.js)
     F.set(0,0,1).applyQuaternion(h.root.quaternion);R.set(-F.z,0,F.x);
     c.bones.Neck.getWorldPosition(P).addScaledVector(F,.24).addScaledVector(R,.15);P.y-=.05;
     if(!h.reloadState && !h.remoteReload && !h.healing)reach(h,"Left",P,B0.copy(R).multiplyScalar(-1).setY(-.35));

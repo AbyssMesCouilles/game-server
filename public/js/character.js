@@ -1397,7 +1397,7 @@ export class Character {
   }
   /** Stéroïdes (mode Décharge) : torse et bras gonflés, halo rouge. Appliqué après l'animation à chaque mise à jour. */
   setRoid(k) {
-    this.roidOn = k || 0;
+    this.roidOn = k || 0; this.posee = true;
     if (!k) { if (this.roidFx) { this.roidFx.removeFromParent(); this.roidFx.material.dispose(); this.roidFx = null; } for (const n of ROID_BONES) this.bones?.[n[0]]?.scale.set(1, 1, 1); return; }
     if (!this.roidFx) { ROID_TEX ||= (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 4, 32, 32, 32); gr.addColorStop(0, "rgba(255,60,30,0.55)"); gr.addColorStop(0.5, "rgba(220,20,10,0.25)"); gr.addColorStop(1, "rgba(160,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
       this.roidFx = new THREE.Sprite(new THREE.SpriteMaterial({ map: ROID_TEX, color: 0xff2a1a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.18 })); this.roidFx.scale.set(1.5, 2.1, 1); this.roidFx.position.y = 1.05; this.root.add(this.roidFx); }
@@ -1600,7 +1600,7 @@ export class Character {
       const runK = st === "crouchwalk" ? 0 : Math.min(1, Math.max(0, (sp - 1.9) / 1.6));
       if (moving) { target.Walk = 1 - runK; target.Run = runK; } else target.Idle = 1;
       const k = Math.min(1, dt * 9);
-      for (const n in target) { this.weights[n] += (target[n] - this.weights[n]) * k; if (Math.abs(target[n] - this.weights[n]) < 1e-5) this.weights[n] = target[n]; this.actions[n]?.setEffectiveWeight(this.weights[n]); }
+      for (const n in target) { this.weights[n] += (target[n] - this.weights[n]) * k; this.actions[n]?.setEffectiveWeight(this.weights[n]); }
       const back = Math.abs(this.moveDir || 0) > 2.1 && sp > 0.4; // à reculons : la phase tourne à l'envers
       if (LOCO && moving) {
         // cadence posée : proche de celle du modèle, elle n'augmente que doucement avec la vitesse (la foulée s'allonge à la place)
