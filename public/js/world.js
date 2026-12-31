@@ -836,6 +836,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
     m.castShadow = e.cast; m.receiveShadow = e.recv; m.matrixAutoUpdate = false; m.decorFixe = true; scene.add(m); if (e.solid) solids.push(m);
   }
   if (cached && !cacheOk) opts.onBadCache?.();
+  if (cached) cached.meshes = null; // les tableaux ne tiennent plus que par leurs formes : libérés quand le décor est réuni
   const record = !cached && opts.cacheKey ? [] : null;
   // Fusion : un mesh par matériau (les boîtes écrites directement d'abord, puis les autres formes du même matériau)
   for (const [m, B] of fastBuckets) {
@@ -857,6 +858,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
     }
     geos.forEach(g => g !== merged && g.dispose());
   }
+  buckets.clear(); fastBuckets.clear();
 
   for (const [m, B] of brk) { // murs cassables : un mesh par matériau (sommets modifiables)
     const g = new THREE.BufferGeometry(), pos = new THREE.BufferAttribute(B.p.array.slice(), 3); pos.setUsage(THREE.DynamicDrawUsage);

@@ -18,8 +18,7 @@ class Groupe {
     for (const o of objets) {
       const x = o.geometry, J = x.index.array, n = J.length, m = x.attributes.position.count;
       for (let q = 0; q < n; q++) I[i + q] = J[q] + v;
-      // les bornes de l'objet, avant qu'il ne partage les tampons du groupe
-      if (!x.boundingSphere) x.computeBoundingSphere(); if (!x.boundingBox) x.computeBoundingBox();
+      if (!x.boundingSphere) x.computeBoundingSphere(); // avant de partager les tampons du groupe
       x.dispose(); for (const k in g.attributes) x.setAttribute(k, g.attributes[k]); x.setIndex(g.index); x.setDrawRange(i, n); x.partie = { i, n, v, m };
       x.addEventListener("dispose", () => g.dispose()); o.lotDecor = this; i += n; v += m;
     }
