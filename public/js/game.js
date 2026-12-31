@@ -1557,7 +1557,7 @@ export class PlaygroundGame {
     const flare = settings.sunFlare !== false && !settings.perfMode && !!this.scene.userData.fx?.rays;
     if (flare && !this.sunFlare) this.sunFlare = buildSunFlare(this.scene, this.world); else if (!flare && this.sunFlare) { this.sunFlare.dispose(); this.sunFlare = null; }
     // animaux, gyrophares, front lointain
-    if (!tiny && !this.ambient) this.ambient = buildAmbient(this.room.state.map, this.scene, this.room.state.bounds || 58, audio); else if (tiny && this.ambient) { this.ambient.dispose(); this.ambient = null; }
+    if (!tiny && !this.ambient) this.ambient = buildAmbient(this.room.state.map, this.scene, this.room.state.bounds || 58, audio, this.renderer); else if (tiny && this.ambient) { this.ambient.dispose(); this.ambient = null; }
   }
   /** Textures des tenues à la nouvelle définition. */
   refreshSkins() { for (const c of [this.me, ...[...this.remotes.values()].map(r => r.char), ...[...this.npcs?.values() || []].map(o => o.char)]) if (c.skin) c.setSkin(c.skin); }

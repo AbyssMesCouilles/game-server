@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { batchFor } from "./spriteBatch.js";
+import { AnimauxLot } from "./animauxLot.js";
 
 const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, ...o });
 let glowTex = null;
@@ -24,7 +25,7 @@ function chicken(x, z, white = Math.random() < 0.6) {
   for (const s of [-1, 1]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.14, 4), mat(0xf2b33d)); l.position.set(s * 0.05, 0.07, 0); g.add(l); }
   g.position.set(x, 0, z); g.rotation.y = Math.random() * 6.28; g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   const home = new THREE.Vector3(x, 0, z), goal = home.clone(); let t = Math.random() * 5, wait = Math.random() * 3, flee = 0;
-  return { root: g, update(dt, cam, players) {
+  return { root: g, animal: true, update(dt, cam, players) {
     t += dt; wait -= dt;
     for (const p of players) if (Math.hypot(p.x - g.position.x, p.z - g.position.z) < 2.2) { flee = 1.2; goal.set(g.position.x - (p.x - g.position.x) * 2, 0, g.position.z - (p.z - g.position.z) * 2); }
     if (wait <= 0 && flee <= 0) { goal.set(home.x + (Math.random() - 0.5) * 6, 0, home.z + (Math.random() - 0.5) * 6); wait = 2 + Math.random() * 4; }
@@ -39,7 +40,7 @@ function bird(cx, cz, { color = 0x111111, y = 10, r = 8, speed = 0.5, size = 1 }
   const g = new THREE.Group(), m = mat(color, { roughness: 0.9 }), body = new THREE.Mesh(new THREE.CapsuleGeometry(0.06 * size, 0.18 * size, 4, 6), m); body.rotation.x = Math.PI / 2; g.add(body);
   const wings = [-1, 1].map(s => { const w = new THREE.Group(), p = new THREE.Mesh(new THREE.BoxGeometry(0.38 * size, 0.01, 0.14 * size), m); p.position.x = s * 0.19 * size; w.add(p); g.add(w); return w; });
   let a = Math.random() * 6.28, t = Math.random() * 3; const dir = Math.random() < 0.5 ? 1 : -1, yy = y + Math.random() * 3, rr = r * (0.7 + Math.random() * 0.6);
-  return { root: g, update(dt) {
+  return { root: g, animal: true, update(dt) {
     t += dt; a += dir * speed * dt;
     g.position.set(cx + Math.cos(a) * rr, yy + Math.sin(t * 0.7) * 0.6, cz + Math.sin(a) * rr); g.rotation.y = Math.atan2(-Math.sin(a) * dir, Math.cos(a) * dir);
     const f = Math.sin(t * (Math.sin(t * 0.3) > 0.4 ? 3 : 11)) * 0.7; wings[0].rotation.z = f; wings[1].rotation.z = -f; // plane, puis bat des ailes
@@ -49,7 +50,7 @@ function bird(cx, cz, { color = 0x111111, y = 10, r = 8, speed = 0.5, size = 1 }
 function pigeon(x, z) {
   const P = bird(x, z, { color: 0x6a6e78, y: 0, r: 0.01, size: 0.8 }), g = P.root, home = new THREE.Vector3(x, 0, z), [body, w0, w1] = g.children; let fly = 0, t = Math.random() * 4;
   g.position.copy(home);
-  return { root: g, update(dt, cam, players) {
+  return { root: g, animal: true, update(dt, cam, players) {
     t += dt;
     if (fly <= 0 && players.some(p => Math.hypot(p.x - home.x, p.z - home.z) < 3)) fly = 6;
     if (fly > 0) { // s'envole en spirale, puis revient se poser
@@ -166,17 +167,21 @@ const SPOTS = {
 };
 
 /** Vie décorative de la carte : animaux, gyrophares, front lointain. update(dt, positionCaméra, joueurs) à chaque image. */
-export function buildAmbient(mapId, scene, half, audio) {
+export function buildAmbient(mapId, scene, half, audio, renderer = null) {
   if (!mapId || mapId === "conteneur") return null;
-  const list = (SPOTS[mapId]?.(scene) || []).filter(Boolean); for (const o of list) scene.add(o.root);
+  const list = (SPOTS[mapId]?.(scene) || []).filter(Boolean), betes = list.filter(o => o.animal);
+  const lot = betes.length && AnimauxLot.ok(renderer) ? new AnimauxLot(scene, betes) : null; // un seul envoi pour tous les animaux
+  for (const o of list) if (!lot || !o.animal) scene.add(o.root);
   const front = mapId === "war" ? warFront(scene, half || 58, audio) : null;
   let acc = 0;
   return {
+    lot,
     update(dt, cam, players) {
       acc += dt; if (acc < 1 / 45) return; const step = acc; acc = 0; // 45 fois par seconde au plus
-      for (const o of list) { if (cam && !o.far && o.root.position.distanceToSquared(cam) > 8100) { o.root.visible = false; continue; } o.root.visible = true; o.update(step, cam, players); }
+      for (const o of list) { if (cam && !o.far && o.root.position.distanceToSquared(cam) > 8100) { o.root.visible = o.vu = false; continue; } o.root.visible = o.vu = true; o.update(step, cam, players); }
+      lot?.range();
       front?.update(step);
     },
-    dispose() { for (const o of list) { o.dispose?.(); o.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); o.root.removeFromParent(); } front?.dispose(); },
+    dispose() { lot?.dispose(); for (const o of list) { o.dispose?.(); o.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); o.root.removeFromParent(); } front?.dispose(); },
   };
 }

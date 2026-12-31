@@ -4,6 +4,7 @@ import PL from "../../shared/planche.js";
 import { dessinePlanche } from "./planche.js";
 import {roundVolume,compactSurface,signage,highrise,crateFace,containerFace,meadow} from "./streetscape.js";
 import { dressSky, softCube, porcelain, stream } from "./skyDistrict.js";
+import { AnimauxLot, matiereAnimale } from "./animauxLot.js";
 import {ashfall,paintAsphalt,paintSigns,paintMasonry,bakeDistrict,trimDistrict,SIGN_ROWS} from "./ashfall.js";
 // Construction des décors : la map Playground (conteneurs) et la scène du lobby.
 import * as THREE from "three";
@@ -231,6 +232,7 @@ export function releaseShadows(light) {
   s.staticDirty = s.needsUpdate = true;
 }
 function disposeWorld(w) {
+  w.troupe?.dispose();
   w.plain.set(false); // objets et matières d'origine remis en place avant d'être libérés
   clearDarkZones(); w.cycle?.dispose();
   w.scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { for(const t of [m.map,m.bumpMap,m.alphaMap])t?.dispose();m.dispose(); }); });
@@ -944,7 +946,9 @@ function buildPlayground(renderer, MAP, opts = {}) {
   }
   if (doorTick) updaters.push(doorTick);
   // Chevaux : silhouette réaliste (formes lissées) en 3 morceaux animés : corps qui respire, cou + tête qui broutent, queue qui fouette
-  for (const d of horseList) { const h = buildHorse(d, lite); scene.add(h.root); updaters.push(h.update); }
+  const chevaux = horseList.map(d => buildHorse(d, lite)), troupe = chevaux.length && AnimauxLot.ok(renderer) ? new AnimauxLot(scene, chevaux) : null; // un seul envoi pour tous
+  for (const h of chevaux) { if (!troupe) scene.add(h.root); updaters.push(h.update); }
+  if (troupe) updaters.push(() => troupe.range());
   for (const d of scene.userData.carousels || []) { const c = buildCarousel(d); scene.add(c.root); updaters.push(c.update); }
   // Pluie : traits qui tombent autour de la caméra (un seul appel de dessin, positions recyclées)
   let update = null;
@@ -1211,7 +1215,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
   const cycle = TH.cycle ? buildDayCycle({ renderer, scene, sun, sunOffset: sunOffsetV, sky, skyScene, drawSky: () => { if (!cubeCam) return false; drawSky(); return true; }, TH }) : null;
   if (cycle) updaters.push((dt, cam) => cycle.update(dt, cam));
   const own = [...scene.children];
-  return { skyScene, setLite: setExtras, setSky, setBare, plain, setPlain, environment: () => env, get lite() { return liteNow; }, skyTargets, cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, artSheet:MAP.loose?.some(b=>b.kind==="frame"||b.kind==="pc") ? baseMat("img").map : null, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power, dynamic };
+  return { skyScene, setLite: setExtras, setSky, setBare, plain, setPlain, environment: () => env, get lite() { return liteNow; }, skyTargets, cycle, hooks, update, scene, sun, sunOffset: sunOffsetV, colliders, solids, props, setProp, flashLight, inHole, raycast, query, ladders, artSheet:MAP.loose?.some(b=>b.kind==="frame"||b.kind==="pc") ? baseMat("img").map : null, spawns: MAP.spawns, groundMat: TH.groundMat || "asphalt", map: MAP, setDetail, doors, setDoor, lifts, power, dynamic, troupe };
 }
 
 // ---------- Scène du lobby ----------
@@ -1245,7 +1249,7 @@ export function buildLobbyStage() {
 }
 
 // ---------- Cheval réaliste (procédural) ----------
-const horseMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05 });
+const horseMat = matiereAnimale(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05 }));
 /** Tapis à bagages (aéroport) : bande qui tourne en ovale, valises et sacs qui défilent dessus. */
 function buildCarousel(d) {
   const root = new THREE.Group(), W = d.w || 6, Dd = d.d || 3, y = d.y || 0.58, r = Dd / 2 - 0.35, half = W / 2 - Dd / 2;
