@@ -14,6 +14,8 @@ import { bikeForms } from "./motorbike.js";
 import { facing } from "./sugarAtelierEmotes.js";
 import { sugarTexture } from "./sugarAtelierEffets.js";
 import { atelierMats } from "./sugarAtelier.js";
+import { audio } from "./audio.js";
+import { V3_D_AVANCE, v3Son } from "./vague3/emotes.js";
 import { tissuTemoin } from "./breeze.js";
 import { liquidMaterial } from "./liquid.js";
 
@@ -84,10 +86,12 @@ export function ombresTemoins(scene, on) { if (!on) ombres?.removeFromParent(); 
 
 // Gardien construit par petits morceaux : un personnage par temps libre au salon (avant : ~60 ms d'un bloc, juste
 // quand le bouton « Jouer » apparaît) ; d'un coup si une partie le demande avant la fin (derrière l'écran de chargement).
+v3Son(audio); // les partitions de la vague 3 se posent note par note
 let group = null, steps = null, next = 0, coeur = 0, waiting = [], acteur = null, moteur = null, travail = null;
 // Emotes de la vague 3 dont les accessoires se sculptent à la première fois (4 à 15 ms d'image figée) : jouées une fois, sans être montrées.
-const REPETITIONS = ["s1_fanfare", "s1_pads", "s1_contreut", "s1_photobande", "s1_juges", "s1_soleil123", "s1_feve", "s1_atterrissage"];
-function repete(id) { try { acteur ??= new Character(); acteur.playEmote(id); acteur.update(0.05); acteur.update(0.05); acteur.cancelEmote(); } catch (e) { console.warn("répétition d'emote", id, e); } }
+// Cinq images : la fanfare fabrique ses pièces l'une après l'autre. Les autres formes longues (V3_D_AVANCE) sont taillées une par une juste avant.
+const REPETITIONS = ["s1_fanfare", "s1_pads", "s1_contreut", "s1_tapisrose", "s1_photobande", "s1_juges", "s1_soleil123", "s1_feve", "s1_atterrissage", "s1_aupied", "s1_allumage", "s1_sculpteur"];
+function repete(id) { try { acteur ??= new Character(); acteur.playEmote(id); for (let i = 0; i < 5; i++) acteur.update(0.05); acteur.cancelEmote(); } catch (e) { console.warn("répétition d'emote", id, e); } }
 function buildSteps() {
   group = new THREE.Group(); group.name = "préchauffage"; group.position.set(0, -80, 0);
   steps = [...SKIN_SAMPLES.map(id => () => { const ch = new Character(); ch.setSkin(id); ch.update(0.016); group.add(ch.root); }),
@@ -103,7 +107,7 @@ function buildSteps() {
   // le reste ne change aucun shader : il attend que ceux du gardien soient prêts (en même temps, le lancement durait 0,5 s de plus)
   coeur = steps.length;
   steps.push(() => { for (const id of ["s1_cire", "s1_seizepas", "s1_bouquetfinal"]) lourdes.push(coatMaterial(id).map); for (const id of ["fx_caisse", "fx_trait", "fx_cymbale"]) lourdes.push(sugarTexture(id)); if (moteur) sendTextures(moteur); },
-    ...REPETITIONS.map(id => () => repete(id)), () => { acteur?.dispose(); acteur = null; });
+    ...V3_D_AVANCE, ...REPETITIONS.map(id => () => repete(id)), () => { acteur?.dispose(); acteur = null; });
 }
 function finish() { group.updateMatrixWorld(true); keeper = group; for (const f of waiting.splice(0)) f(keeper); return keeper; }
 function buildNow() { if (!steps) buildSteps(); while (next < steps.length) steps[next++](); return keeper || finish(); }
