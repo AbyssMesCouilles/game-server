@@ -216,7 +216,7 @@ export const EFFETS = {
     // cinq poussières tournent autour d'elle : derrière, elles rapetissent et l'étoile les cache
     const p = n(5); for (let i = 0; i < p; i++) { const a0 = i / p * TAU; piece(fx, "fx_eclat", .95 + i * .03, 1.4, (s, t, k) => { const a = a0 + t * 2.5, r = .62 * mix(.65, 1, pop(t / .3)) * (1 - .3 * part(k, .78, 1)), d = sin(a), cache = d > 0 ? part(abs(cos(a) * r), .34, .44) : 1; pose(s, P, cos(a) * r, CIEL - .07 + d * r * .5, -d * r); const z = .15 * cache * pop(t / .2) * (1 - .25 * d) * (1 + .3 * sin(t * 11 + i * 2)); taille(s, z, z, t * 2, 1 - part(k, .8, 1)); }, OR); }
     piece(fx, "glow", .86, 1.6, (s, t, k) => { pose(s, P, 0, CIEL, -.05); const z = 1.7 * pop(t / .3) * (1 + .1 * sin(t * 6)); taille(s, z, z, 0, .15 * (1 - ease(part(k, .6, 1)))); }, { fond: A, lum: 1 });
-    eclair(fx, P, CIEL, .84, 0xffdf90, 14, .4);
+    eclair(fx, P, CIEL, .84, 0xffdf90, 8, .35);
   },
   s1_largage(fx, P, n) {
     for (let i = 0, m = n(5); i < m; i++) { const a = i / m * TAU + .4, v = rnd(.7, 1.05), z = rnd(.75, 1.05); piece(fx, "smoke", 0, rnd(.75, .95), (s, t, k) => { const r = v * (1 - (1 - k) ** 3); pose(s, P, cos(a) * r, sin(a) * r * .5 - .1, .2); taille(s, z * (.45 + .9 * k), z * (.45 + .9 * k), a + k, 1 - ease(k)); }, { col: 0xffd9ae, lum: 1.3 }); }
@@ -250,7 +250,7 @@ export const EFFETS = {
     const coup_ = a => a > 0 ? exp(-a * 15) * cos(a * 42) : 0;
     piece(fx, "fx_caisse", 0, TSS, (s, t) => {
       const b = coup_(t - BA), d = coup_(t - DAM), e = b + d, z = .87 * (.45 + .55 * pop(t / .06)), q = ease(part(t, TSS - .08, TSS)), r = 1 - q, hy = 1 - .15 * e;
-      pose(s, P, 0, mix(-.785 + .285 * hy, .2, q), .5); taille(s, z * (1 + .07 * e) * r, z * hy * r, .07 * (b - d));
+      pose(s, P, 0, mix(SALON ? -.565 + .177 * hy : -.785 + .285 * hy, .2, q), .5); taille(s, z * (1 + .07 * e) * r, z * hy * r, .07 * (b - d));
     }, { lum: 1.3 });
     // le choc : un éclat sec quand les cymbales se referment
     piece(fx, "fx_couronne", TSS, .22, (s, t, k) => { const z = mix(.8, 1.9, 1 - (1 - k) ** 3); pose(s, P, 0, .22, .45); taille(s, z, z, .08 * k, 1 - part(k, .7, 1)); }, { col: 0xfff0d2, lum: 1.9 });
@@ -264,7 +264,7 @@ export const EFFETS = {
     const angle = (t, coup) => t < coup ? mix(1.15, -.5, part(t, coup - .07, coup) ** 2) : mix(-.5, 1.35, ease((t - coup) / .1));
     for (const c of [-1, 1]) { const coup = c < 0 ? BA : DAM, L = .74, v = rnd(3.5, 3.9), tour = rnd(11, 14); piece(fx, "fx_baguette", 0, 1.9, (s, t, k) => {
       const a = max(0, t - TSS), q = angle(min(t, TSS), coup), leve = ease((t - (c < 0 ? .16 : .235)) / .09), bx = .8 - cos(q) * L * .5 + .1 * leve, by = sin(q) * L * .5 + .9 * leve;
-      pose(s, P, c * (bx + a * .8 + .55 * (1 - exp(-a * 14))), by + v * a - 4.4 * a * a, .55); taille(s, L * min(1, t / .04 + .4), L, (c < 0 ? q : PI - q) - c * a * tour, 1 - part(k, .84, 1)); }, { lum: 1.35 }); }
+      pose(s, P, c * (bx + a * .4 + .55 * (1 - exp(-a * 14))), by + v * a - 4.4 * a * a, .55); taille(s, L * min(1, t / .04 + .4), L, (c < 0 ? q : PI - q) - c * a * tour, 1 - part(k, .84, 1)); }, { lum: 1.35 }); }
     // six notes montent en se dandinant, une fois le choc passé
     const m = n(6); for (let i = 0; i < m; i++) { const x0 = mix(-.95, .95, (i + .5) / m), h = 1.3 + .7 * ((i * 3 + 1) % 4) / 3, z = rnd(.36, .48), ph = i * 1.7, w = TSS + .3 + ((i * 5) % 6) * .025; piece(fx, "fx_note", w, 2.15 - w, (s, t, k) => { const b = sin(t * 7.5 + ph); pose(s, P, x0 * (.6 + .15 * ease(t / .5)) + .07 * b, .2 + h * (1 - (1 - k) ** 1.8), .3 - .2 * (i % 3)); taille(s, z * pop(t / .18), z * pop(t / .18) * (1 + .08 * abs(b)), .3 * b, 1 - part(k, .74, 1)); }, { col: [0xff5f9e, 0x22cfc4, 0xffd42e][i % 3], lum: 1.45 }); }
     eclair(fx, P, .2, TSS, 0xffd070, 14, .16);
@@ -278,14 +278,14 @@ export const EFFETS = {
     // (direction prise sur un dixième de seconde autour de l'instant : les demi-tours restent souples)
     const ELAN = -.62 * sens;
     const gonfle = (s, t) => {
-      const g0 = pop(t / D), u = part(t, D, FIN), z = .94 * mix(1, .46, u) * g0, depart = ease((t - D) / .08), elan = ease(part(t, .15, D)) * (1 - depart), trem = t < D ? .02 * sin(t * 95) * part(t, .08, .16) * (1 - part(t, .22, D)) : 0, vx = X(t + .045) - X(t - .045), vy = Y(t + .045) - Y(t - .045);
+      const g0 = pop(t / D), u = part(t, D, FIN), z = .9 * mix(1, .48, u) * g0, depart = ease((t - D) / .08), elan = ease(part(t, .15, D)) * (1 - depart), trem = t < D ? .02 * sin(t * 95) * part(t, .08, .16) * (1 - part(t, .22, D)) : 0, vx = X(t + .045) - X(t - .045), vy = Y(t + .045) - Y(t - .045);
       let ecart = 0; if (t >= D) { ecart = atan2(vy, vx) - PI / 2 - ELAN; ecart -= TAU * Math.round(ecart / TAU); }
       const rot = t < D ? trem * 1.6 + ELAN * elan : ELAN + ecart * depart, mou = .1 * sin(t * 88) * part(t, D, D + .06), e = part(t, D, D + .06) * (1 - part(t, D + .06, D + .2));
-      pose(s, P, X(t) + trem - sens * .1 * elan, Y(t) - .16 * (1 - g0) - .05 * elan, .6); taille(s, z * (1 + mou - .22 * e - .16 * u + .13 * elan), z * (1 - mou * .6 + .3 * e - .15 * elan), rot);
+      pose(s, P, X(t) + trem - sens * .1 * elan, Y(t) - .16 * (1 - g0) - .05 * elan, .85); taille(s, z * (1 + mou - .22 * e - .16 * u + .13 * elan), z * (1 - mou * .6 + .3 * e - .15 * elan), rot);
     };
     piece(fx, "fx_baudruche", 0, FIN, gonfle, { col, lum: 1.6 }); piece(fx, "fx_reflet", 0, FIN, gonfle, { lum: 2 });
     // vidé, il retombe en feuille morte
-    piece(fx, "fx_raplapla", FIN, 1.15, (s, t, k) => { const y0 = Y(FIN), c = min(1, t / .98), b = sin(t * 7.2) * min(1, t * 5) * (1 - part(c, .9, 1)); pose(s, P, X(FIN) + .34 * b, mix(y0 + .14 * sin(PI * min(1, t / .22)), SOL + .09, c * c * .35 + c * .65) + .09 * abs(b), .6); const z = .6 * pop(t / .14); taille(s, z, z * mix(1, .6, part(c, .9, 1)) * (.75 + .25 * abs(b)), -.6 * cos(t * 7.2) * (1 - c * c), 1 - part(k, .85, 1)); }, { col, lum: 1.8 });
+    piece(fx, "fx_raplapla", FIN, 1.15, (s, t, k) => { const y0 = Y(FIN), c = min(1, t / .98), b = sin(t * 7.2) * min(1, t * 5) * (1 - part(c, .9, 1)); pose(s, P, X(FIN) + .34 * b, mix(y0 + .14 * sin(PI * min(1, t / .22)), SOL + .09, c * c * .35 + c * .65) + .09 * abs(b), .85); const z = .6 * pop(t / .14); taille(s, z, z * mix(1, .6, part(c, .9, 1)) * (.75 + .25 * abs(b)), -.6 * cos(t * 7.2) * (1 - c * c), 1 - part(k, .85, 1)); }, { col, lum: 1.8 });
   },
   s1_dixsurdix(fx, P, n) {
     // huit étoiles jaillissent des disques quand ils s'arrêtent
