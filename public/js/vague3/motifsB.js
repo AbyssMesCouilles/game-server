@@ -27,8 +27,8 @@ export const MOTIFS = {
       });
     }
   },
-  s1_lutherie(g, R) { // violon verni : érable ondé, filets, ouïes, chevalet, cordes, cordier et touche d'ébène. Tout l'instrument tient entre y = 0 et y = 78, la hauteur du flanc d'un fusil
-    const G = grain(R, 4096), A = ["#330c07", "#581708", "#872f0c", "#c87222", "#ffc05a"].map(rgb), acajou = rgb("#53180b"), brun = rgb("#2c0f0c"), noir = rgb("#160908"), ivoire = rgb("#f3dcae"), bois = Array.from({ length: 256 }, (_, i) => ramp(A, i / 255)), M = 39.5, calme = Array.from({ length: S }, (_, x) => 0.3 + 0.7 * step(22, 50, abs(x - 66)));
+  s1_lutherie(g, R) { // violon verni : érable ondé, filets, ouïes, chevalet, cordes, cordier et touche d'ébène. Tout l'instrument tient entre y = 0 et y = 72, la hauteur du flanc d'un fusil
+    const G = grain(R, 4096), A = ["#3f0f08", "#6a1c0a", "#9a380e", "#d67c26", "#ffc65e"].map(rgb), acajou = rgb("#5e1d0d"), brun = rgb("#2c0f0c"), noir = rgb("#160908"), ivoire = rgb("#f3dcae"), bois = Array.from({ length: 256 }, (_, i) => ramp(A, i / 255)), M = 36.5, calme = Array.from({ length: S }, (_, x) => 0.3 + 0.7 * step(22, 50, abs(x - 66)));
     // deux panneaux : le filet du haut borde le flanc (y = -18), l'autre suit le milieu du dessus de l'arme (y = 97). Couleur et épaisseur du vernis : une fois par ligne
     const L = Array.from({ length: S }, (_, y) => { const e = min(abs(y - 97), abs(y - 238), y + 18), m = y < 97 || y > 238 ? M : 167.5; return [e < 7 ? mix(brun, acajou, e / 12) : e < 9.5 || e > 12 && e < 15 ? noir : e < 13 ? ivoire : mix(brun, acajou, step(12, 34, e)), e < 15 ? 0 : 1 - 0.9 * (1 - step(12, 54, e)), abs(y - m), m > 99 ? 1.7 : 0]; });
     field(g, (x, y) => {
@@ -43,7 +43,7 @@ export const MOTIFS = {
         disc(q, 10.5 + d, -19 + d, 4.2, c); disc(q, -10.5 + d, 19 + d, 4.2, c); q.fillStyle = c; q.fillRect(-6 + d, -0.9 + d, 12, 1.8);
       }
     };
-    at(g, 66, M - 22, 40, q => ouie(1, q), PI / 2); at(g, 66, M + 22, 40, q => ouie(-1, q), PI / 2);
+    at(g, 66, M - 21, 40, q => ouie(1, q), PI / 2); at(g, 66, M + 21, 40, q => ouie(-1, q), PI / 2);
     const plaque = (P, c) => { g.fillStyle = c; g.beginPath(); P.forEach(([x, y]) => g.lineTo(x, M + y)); g.closePath(); g.fill(); }, ebene = chute(g, M - 13, M + 13, [[0, "#1a1013"], [0.22, "#4a363c"], [0.4, "#24171b"], [1, "#0c0608"]]);
     for (const [d, c] of [[2.4, "rgba(24,6,3,.6)"], [0, ebene]]) { plaque([[112, d - 12.5], [238, d - 10.5], [238, d + 10.5], [112, d + 12.5]], c); plaque([[3, d - 4], [10, d - 6], [34, d - 11], [37, d - 8], [37, d + 8], [34, d + 11], [10, d + 6], [3, d + 4]], c); }
     g.fillStyle = "#f6e2b6"; g.fillRect(236, M - 10.5, 3, 21);
@@ -144,7 +144,7 @@ export const MOTIFS = {
       const lambeau = d => { q.beginPath(); q.moveTo(9 + d, -17 + d); q.bezierCurveTo(15 + d, -19 + d, 20 + d, -14 + d, 25 + d, -15.5 + d); [[23, -9], [26.5, -4], [23.5, 1], [26, 7], [22, 10], [23, 14.5]].forEach(p => q.lineTo(p[0] + d, p[1] + d)); q.quadraticCurveTo(17 + d, 13 + d, 12 + d, 15 + d); q.quadraticCurveTo(7 + d, 0, 9 + d, -17 + d); q.closePath(); };
       q.fillStyle = "rgba(50,26,10,.42)"; lambeau(2.2); q.fill(); const l = q.createLinearGradient(8, 0, 26, 0); [[0, "#8f6a42"], [0.2, "#d6b587"], [0.42, "#f0dab4"], [1, "#d2ae7e"]].forEach(([k, c]) => l.addColorStop(k, c)); q.fillStyle = l; lambeau(0); q.fill(); q.strokeStyle = "rgba(110,74,40,.7)"; q.lineWidth = 0.8; q.stroke();
     };
-    pose(56, 29, fleches); pose(128, 31, cible, 0.1); pose(200, 29, parapluie); pose(56, 104, dechirure, -0.08); pose(128, 104, verre); pose(200, 105, tampon, -0.3); pose(56, 208, verre, 0.06); pose(128, 206, tampon, 0.35); pose(200, 206, fleches);
+    pose(56, 29, fleches); pose(128, 31, cible, 0.1); pose(200, 29, parapluie); pose(56, 104, dechirure, -0.08); pose(128, 107, verre); pose(200, 107, q => { q.scale(0.9, 0.9); tampon(q); }, -0.3); pose(56, 208, verre, 0.06); pose(128, 206, tampon, 0.35); pose(200, 206, fleches);
   },
 };
 
