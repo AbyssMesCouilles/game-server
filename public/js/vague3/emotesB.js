@@ -123,6 +123,23 @@ function perduPhoto(t, V, w) {
   return { arms: BRAS(V), hands: { R: main(PB.visiereR, t, w, -1), L: main(PB.visiereL, t, w) }, feet: appuis(.16, .04), flat: .45, bob: .06 * rat * w, drop: (.02 + .03 * hump(t, 1, 1.4, 3.9, 4.1)) * w, sway: .22 * sc * w, roll: .03 * sc * w, spine: [.1 * hump(t, 1, 1.4, 3.9, 4.1) - .1 * oh + .1 * non, .1 * sc], head: [.12 * oh - .2 * non, .3 * sc + .16 * sin(t * 6) * non], rit: seg(t, 6.8, 7.1), dos: 1 - seg(t, 4.2, 4.62), q };
 }
 
+// ============================== 2. Les juges sont formels ==============================
+const VERDICT = 2.4;
+/** Horloge du juge : l'attente s'allonge d'un quart de seconde par rang, puis tout le monde range en même temps. */
+const tJuge = (t, r) => { const T = VERDICT + .25 * r; return !r || t < 1.4 || t > 5.5 ? t : t < T ? 1.4 + (t - 1.4) / (T - 1.4) : VERDICT + (t - T) * (5.5 - VERDICT) / (5.5 - T); };
+const JU = {
+  R: lob => [cle(0, .1, REPOS, "loose"), [.42, .36, [.13, 1.06, -.2], [-.75, .15, -.5], [-.2, 0, -1], "handle", [.13, 0, .02]], [.98, .46, [.09, .94, .32], [-.6, .12, .8], [-1, 0, -.35], "handle", [.3, .02, .1]], [2.16, .26, [.2, .84, .27], [-.55, .1, .9], [-1, 0, -.35], "handle"], [2.62, .4, [.37, lob ? 1.5 : 1.62, .19], [-.4, .25, .9], [-1, 0, -.35], "handle", [.06, 0, .12], undefined, 1], [3.68, .4, [.375, 1.1, .33], [-.55, .15, .85], [-1, 0, -.35], "handle", [.02, 0, .05]], [4.86, .36, [.37, lob ? 1.5 : 1.62, .19], [-.4, .25, .9], [-1, 0, -.35], "handle", null, undefined, 1], [5.72, .3, [.33, 1.06, .3], [-.55, .1, .85], [-1, 0, -.35], "handle"], [6.06, .32, [.13, 1.06, -.2], [-.75, .15, -.5], [-.2, 0, -1], "handle", [.2, 0, .02]], [6.42, .32, [.045, 1.17, .33], [-.75, .55, .3], [-1, -.1, 0], "flat", [.2, 0, 0]], cle(6.95, .3, REPOS, "loose")],
+  menton: [cle(0, .1, REPOS, "loose"), [.98, .48, [.005, -.112, .165], [-.7, .5, -.2], [-.05, .75, -.65], "hold", null, "head"]],
+  tape: [cle(2.6, .4, HANCHE, "loose"), [3.7, .4, [-.12, 1.31, .46], [-.85, .35, .2], [-.2, -.3, -1], "point", [0, .05, .06]], [3.86, .12, [-.175, 1.34, .42], [-.9, .3, .0], [-.2, -.3, -1], "point"], [4.0, .12, [-.12, 1.31, .46], [-.85, .35, .2], [-.2, -.3, -1], "point"], [4.12, .12, [-.175, 1.34, .42], [-.9, .3, .0], [-.2, -.3, -1], "point"], [4.26, .13, [-.12, 1.31, .46], [-.85, .35, .2], [-.2, -.3, -1], "point"], [4.88, .4, [.38, 1.32, .34], [.35, .15, .95], [-.05, 1, .1], "flat", [0, .03, .05]]],
+  lunettes: [cle(2.6, .4, HANCHE, "loose"), [3.25, .42, [.035, .0, .19], [-.45, .85, -.3], [-.5, -.1, -.85], "point", null, "head"], [3.62, .2, [.03, .055, .185], [-.45, .88, -.25], [-.5, -.1, -.85], "point", null, "head"], cle(4.3, .4, HANCHE, "loose")],
+  poing: [cle(2.6, .4, HANCHE, "loose"), [2.95, .3, [.34, 1.62, .24], [-.1, 1, .05], [-.7, 0, -.7], "fist", null, undefined, 1], [3.15, .16, [.31, 1.3, .3], [-.15, 1, .1], [-.7, 0, -.7], "fist"], [3.35, .18, [.34, 1.66, .24], [-.1, 1, .05], [-.7, 0, -.7], "fist"], [3.55, .16, [.31, 1.3, .3], [-.15, 1, .1], [-.7, 0, -.7], "fist"], [3.8, .22, [.34, 1.7, .24], [-.1, 1, .05], [-.7, 0, -.7], "fist"], cle(4.7, .45, HANCHE, "loose")],
+  bisou: [cle(2.6, .4, HANCHE, "loose"), [3.2, .42, [.035, -.03, .17], [-.55, .8, -.1], [0, .1, -1], "flat", null, "head"], [3.85, .46, [.26, 1.42, .46], [-.1, .25, .95], [-.1, 1, .05], "flat"], cle(4.8, .5, HANCHE, "loose")],
+  fin: [[6.42, .36, [.045, 1.15, .33], [-.75, .55, .3], [-1, .1, 0], "flat"], cle(6.95, .3, REPOS, "loose")],
+};
+JU.D = JU.R(false); JU.DS = JU.R(true); JU.G = [JU.tape, JU.tape, JU.lunettes, JU.poing, JU.bisou].map(L => [...JU.menton, ...L, ...JU.fin]);
+/** Pancarte : hauteur du geste, angle autour du manche, face montrée (0 cachée, 1 note), bascule. Partagé par la pose et l'accessoire. */
+const toupie = u => TAU * seg(u, 2.36, 2.86) + TAU * seg(u, 5.62, 6.0), revele = u => u > 2.5 && u < 5.8;
+
 // ============================== Poses ==============================
 export const POSES = {
   s1_photobande(t, V, w, bass, hit, c) {
@@ -132,7 +149,14 @@ export const POSES = {
     pas(o.feet, t < 4 ? min(1, max(0, (t - .05) / .6)) : r === 4 && t < 4.7 ? min(1, max(0, (t - 4.2) / .42)) : t > 8 ? min(1, max(0, (t - 8.35) / .6)) : 0, r === 4 ? 1.9 : a);
     o.feetW = w * (o.feetK ?? 1); return turn(o, a1 * vers);
   },
-  s1_juges(t, V, w) { return { arms: BRAS(V), head: [0, 0] }; },
+  s1_juges(t, V, w, bass, hit, c) {
+    const r = c?.overlay?.rang || 0, u = tJuge(t, r), lob = !!c?.isLobbyModel, R = main(lob ? JU.DS : JU.D, u, w, -1), L = main(JU.G[r], u, w), pense = hump(u, .9, 1.15, 2, 2.2), pre = hump(u, 1.95, 2.2, 2.3, 2.46), haut = hump(u, 2.36, 2.6, 5.45, 5.75), tac = bump(u - 3.86, .07) + bump(u - 4.12, .07), oui = sin((u - 2.75) * 9) * hump(u, 2.72, 2.9, 3.35, 3.5) + sin((u - 4.9) * 9) * hump(u, 4.85, 5, 5.35, 5.5), pointe = hump(u, 2.38, 2.52, 2.72, 3) + .7 * hump(u, 4.55, 4.75, 4.9, 5.2), hum = sin((u - .9) * 2.6), mains = hump(u, 6.25, 6.4, 6.75, 6.95) * sin((u - 6.3) * 24), montre = hump(u, 3.4, 3.7, 4.35, 4.7) * (r < 2 ? 1 : 0), tapeP = pense * max(0, sin((u - 1) * TAU / .42));
+    if (L.at && r < 9 && pense > 0) L.p[1] += .012 * sin((u - 1) * 9) * pense; if (!R.at) { R.p[1] += .03 * oui * haut + .025 * mains; R.p[0] += .012 * tac; } if (!L.at) L.p[1] -= .025 * mains;
+    return { arms: BRAS(V), hands: { R, L }, feet: { R: [-.165, .125 + .045 * pointe, -.05], L: [.17, .125 + .045 * pointe, .07] }, feetW: w, toe: { R: .6 * pointe, L: -.3 * tapeP + .6 * pointe }, flat: .42,
+      bob: .055 * pointe * w, drop: (.03 + .1 * pre + .015 * abs(hum) * pense) * w, sway: (-.1 * pense + .2 * hum * pense * .4 + .14 * haut - .3 * montre) * w, roll: (.045 * hum * pense - .05 * haut + .03 * montre) * w,
+      spine: [(.05 * pense + .16 * pre - .13 * haut + .06 * montre + .02 * oui) * w, (-.05 * haut + .1 * hum * pense) * w],
+      head: [(-.05 * pense + .1 * pre * -1 + .1 * haut - .13 * oui * -1 * haut - .08 * tac) * w, (.16 * hum * pense - .34 * montre * (1 - seg(u, 4.0, 4.3)) - .12 * hump(u, 2.4, 2.6, 2.7, 3) + (r === 3 ? .15 * sin(u * 11) * hump(u, 2.9, 3, 3.8, 4) : 0)) * w] };
+  },
   s1_soleil123(t, V, w) { return { arms: BRAS(V), head: [0, 0] }; },
   s1_feve(t, V, w) { return { arms: BRAS(V), head: [0, 0] }; },
 };
@@ -144,13 +168,17 @@ export const FACES = {
   s1_photobande_2: t => (t < 3 ? "cheeky" : t < 5.1 ? "joy" : t < 5.8 ? "happy" : "laugh"),
   s1_photobande_3: t => (t < 2.6 ? "happy" : t < 3.5 ? "effort" : t < 5.1 ? "joy" : t < 5.8 ? "happy" : "laugh"),
   s1_photobande_4: t => (t < 4 ? "unsure" : t < 5.6 ? "surprised" : t < 6.8 ? "pout" : "laugh"),
-  s1_juges: "happy",
+  s1_juges: t => (t < .9 ? "smirk" : t < 1.7 ? "unsure" : t < 2.36 ? "focus" : t < 3 ? "joy" : t < 5.6 ? "proud" : "happy"),
+  s1_juges_1: t => (t < 1 ? "happy" : t < 1.8 ? "focus" : t < 2.6 ? "unsure" : t < 3.3 ? "joy" : t < 5.6 ? "cheeky" : "happy"),
+  s1_juges_2: t => (t < 1.2 ? "calm" : t < 2.85 ? "focus" : t < 5.7 ? "smirk" : "calm"),
+  s1_juges_3: t => (t < 1 ? "happy" : t < 3.1 ? "unsure" : t < 4.4 ? "shout" : "joy"),
+  s1_juges_4: t => (t < 1.2 ? "happy" : t < 3.35 ? "serein" : t < 4 ? "pout" : "joy"),
   s1_soleil123: "happy",
   s1_feve: "happy",
 };
 
 // ============================== Accessoires ==============================
-const BOIS = "#c98a4e", BOIS2 = "#9a5f33", LAITON = { c: "#f0bd55", r: .26, m: .85 }, CREME = "#fff0da";
+const BOIS = "#c98a4e", BOIS2 = "#9a5f33", LAITON = { c: "#ffcb57", r: .3, m: .62 }, CREME = "#fff0da";
 /** Chambre à soufflet sur son trépied de bois : l'objectif regarde vers +Z, le pied est à l'origine. */
 const appareil = () => model("eb_appareil", k => {
   for (let i = 0; i < 3; i++) { const a = PI / 2 + i * TAU / 3, x = cos(a), z = sin(a); k.add(limb([x * .06, .97, z * .06], [x * .2, .5, z * .2], .021, .019), { c: fade("y", .5, .97, BOIS2, BOIS), r: .5 }).add(limb([x * .195, .52, z * .195], [x * .335, .03, z * .335], .0135, .012), { c: BOIS, r: .5 }).add(limb([x * .189, .54, z * .189], [x * .205, .485, z * .205], .025, .025, 2), LAITON).add(ball(.02, 12, 8), { c: "#5a2d4a", r: .7 }, x * .337, .02, z * .337).add(limb([0, .66, 0], [x * .155, .655, z * .155], .006), LAITON); }
@@ -209,6 +237,23 @@ function peins(g, L) {
   d = g.createRadialGradient(S / 2, S / 2, S * .35, S / 2, S / 2, S * .72); d.addColorStop(0, "rgba(120,60,80,0)"); d.addColorStop(1, "rgba(120,60,80,.3)"); g.fillStyle = d; g.fillRect(0, 0, S, S); g.fillStyle = "rgba(255,255,255,.16)"; g.beginPath(); g.moveTo(0, 0); g.lineTo(150, 0); g.lineTo(0, 210); g.fill();
 }
 
+/** Pancarte de jury : la paume tient le manche à l'origine, le disque est 30 cm plus haut. */
+const pancarte = () => model("eb_pancarte", k => {
+  k.add(cyl(.0125, .0145, .29, 16), { c: (p, o) => o.set(fract((p.y + atan2(p.x, p.z) / TAU * .07) / .07) < .5 ? "#ff6fae" : "#fff7fb"), r: .35 }, 0, .012, 0).add(ball(.02, 16, 12), LAITON, 0, -.135, 0).add(cyl(.0185, .0185, .016, 18), LAITON, 0, .1, 0).add(cyl(.0165, .0165, .01, 18), LAITON, 0, -.112, 0);
+  k.add(lathe([[0, -.009], [.156, -.009], [.162, -.006], [.162, .006], [.156, .009], [0, .009]], 56), { c: "#f3dcb4", r: .6 }, 0, .3, 0, PI / 2, 0, 0).add(ring(.163, .0115, 64, 12), LAITON, 0, .3, 0).add(ring(.1545, .003, 56, 6), { c: "#ff8fbd", r: .4 }, 0, .3, .0095).add(ring(.1545, .003, 56, 6), { c: "#ff8fbd", r: .4 }, 0, .3, -.0095);
+  for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; k.add(ball(.0052, 8, 6), { c: "#fff6dc", r: .25, m: .3 }, cos(a) * .163, .3 + sin(a) * .163, .0115).add(ball(.0052, 8, 6), { c: "#fff6dc", r: .25, m: .3 }, cos(a) * .163, .3 + sin(a) * .163, -.0115); }
+  for (const s of [-1, 1]) k.add(ball(.03, 16, 12), { c: fade("x", -.07, .07, "#ff5d9f", "#ff8fbd"), r: .5 }, s * .033, .122, .014, 0, 0, s * .35, [1.15, .72, .5]).add(limb([s * .008, .118, .014], [s * .036, .058, .02], .009, .014, 6, 10), { c: "#ff5d9f", r: .5 }); k.add(ball(.0125, 12, 10), { c: "#ff4a92", r: .45 }, 0, .121, .022);
+});
+const NOTES = ["10", "10", "9,9", "11", "♥"];
+/** Deux faces dans une image : à gauche le dos décoré, à droite la note. */
+function peinsNote(g, r) {
+  const S = 256, etoile = (x, y, R, c) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < 10; i++) { const a = i * PI / 5 - PI / 2, q = i % 2 ? R * .46 : R; g.lineTo(x + cos(a) * q, y + sin(a) * q); } g.closePath(); g.fill(); };
+  for (const x of [0, S]) { const d = g.createRadialGradient(x + S / 2, S / 2, 20, x + S / 2, S / 2, S / 2); d.addColorStop(0, "#fffdf6"); d.addColorStop(.8, "#fff3dc"); d.addColorStop(1, "#f7dfb8"); g.fillStyle = d; g.fillRect(x, 0, S, S); g.lineWidth = 4; g.strokeStyle = "#f0bd55"; g.beginPath(); g.arc(x + S / 2, S / 2, 108, 0, TAU); g.stroke(); }
+  for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; etoile(S / 2 + cos(a) * 88, S / 2 + sin(a) * 88, i % 2 ? 7 : 11, i % 2 ? "#ffb3d2" : "#f6cf7a"); } etoile(S / 2, S / 2 + 3, 56, "#f0bd55"); etoile(S / 2, S / 2, 52, "#ffd873"); etoile(S / 2 - 3, S / 2 - 4, 26, "#ffe9ad");
+  g.save(); g.translate(S * 1.5, S / 2); if (r === 4) { g.scale(1.42, 1.42); g.translate(0, 9); const H = c => { g.fillStyle = c; g.beginPath(); g.moveTo(0, 42); g.bezierCurveTo(-16, 28, -50, 8, -50, -20); g.bezierCurveTo(-50, -46, -14, -52, 0, -26); g.bezierCurveTo(14, -52, 50, -46, 50, -20); g.bezierCurveTo(50, 8, 16, 28, 0, 42); g.fill(); }; g.save(); g.translate(3, 5); H("#c2276a"); g.restore(); H("#ff5a9c"); g.fillStyle = "rgba(255,255,255,.75)"; g.beginPath(); g.ellipse(-24, -24, 11, 7, -.7, 0, TAU); g.fill(); }
+  else { const T = NOTES[r]; g.font = '900 ' + (T.length > 2 ? 112 : 138) + 'px "Arial Black", "Segoe UI Black", Arial, sans-serif'; g.textAlign = "center"; g.textBaseline = "alphabetic"; const m = g.measureText(T), y = (m.actualBoundingBoxAscent - (T.length > 2 ? m.actualBoundingBoxDescent * .2 : 0)) / 2, z = min(1, 186 / m.width); g.scale(z, 1.06); g.lineJoin = "round"; g.fillStyle = g.strokeStyle = r === 3 ? "#ffb53a" : "#ff8fbd"; g.lineWidth = 6; g.strokeText(T, 5, y + 6); g.fillText(T, 5, y + 6); g.fillStyle = g.strokeStyle = "#1d1b4f"; g.lineWidth = 3; g.strokeText(T, 0, y); g.fillText(T, 0, y); } g.restore();
+}
+
 export const EFFETS = {
   s1_photobande(c) {
     const me = bande("s1_photobande", c), lob = !!c.isLobbyModel, g = new THREE.Group(); c.root.add(g); let P = null; const O = new THREE.Vector3(), Q = new THREE.Vector3(), S = new THREE.Vector3();
@@ -240,7 +285,18 @@ export const EFFETS = {
       if (c.overlay) c.overlay.vue = t > 5 ? max(-.8, min(.8, pli(atan2(vx, vz) - c.overlay.face * .82))) * .8 : 0; if (!me.rang) pouce(c, "Right", hump(t, 3.2, 3.32, 5.05, 5.3));
     }, dispose() { together.delete(me); if (P) { P.tx.dispose(); } rends(g); } };
   },
-  s1_juges(c) { return { update() {}, dispose() {} }; },
+  s1_juges(c) {
+    const me = bande("s1_juges", c), r = me.rang, g = new THREE.Group(), B = pancarte(), cv = document.createElement("canvas"); cv.width = 512; cv.height = 256; const x2 = cv.getContext("2d"); peinsNote(x2, r); c.root.add(g); g.add(B);
+    const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.repeat.set(.5, 1); tx.anisotropy = 4; const face = new THREE.InstancedMesh(new THREE.CircleGeometry(.153, 48), std(0xffffff, { map: tx, roughness: .55, emissive: 0xffffff, emissiveMap: tx, emissiveIntensity: .16 }), 2); face.frustumCulled = false; put(face, 0, 0, .3, .0098, 1); put(face, 1, 0, .3, -.0098, 1, 0, PI, 0); done(face); B.add(face);
+    const ns = r === 3 ? 6 : 5, S = inst(g, r === 4 ? plate(heartShape(.036), .018, .006) : plate(starShape(.043, .021), .018, .006), std(r === 4 ? 0xff5a9c : 0xffcb45, { roughness: .28, metalness: r === 4 ? .1 : .55, emissive: r === 4 ? 0xff3f8c : 0xffa51e, emissiveIntensity: .28 }), ns), eclats = burst(g, r === 4 ? "coeur" : "eb_eclat", 9, r === 4 ? .07 : .11), P = new THREE.Vector3(), K = new THREE.Vector3(); S.castShadow = true; if (r === 2) for (let i = 0; i < 5; i++) S.setColorAt(i, COL.set(i === 4 ? 0xb9b3c6 : 0xffffff));
+    return { update() {}, rig(t) {
+      if (!palm(c, "Right", P)) return; const u = tJuge(t, r), a = toupie(u), T0 = VERDICT + .16, q = u - T0, s = pop((u - .5) / .32) * (1 - seg(u, 6.0, 6.16)), choc = q > 0 ? exp(-q * 4.2) * sin(q * 21) : 0, tac = exp(-max(0, u - 3.86) * 8) * sin(max(0, u - 3.86) * 34) * (u > 3.86 && u < 4.12 ? 1 : 0) + exp(-max(0, u - 4.12) * 6) * sin(max(0, u - 4.12) * 34) * (u > 4.12 ? 1 : 0), der = 1 - seg(u, .5, .95) + seg(u, 5.75, 6.05), montre = hump(u, 3.3, 3.68, 4.5, 4.86);
+      B.visible = s > .002; B.position.copy(P); B.rotation.set(-.1 * hump(u, .9, 1.1, 2, 2.3) + .1 * hump(u, 2.4, 2.6, 5.5, 5.7) - .5 * der, a + (r < 2 ? .12 * tac + .28 * montre : 0), .3 * hump(u, .9, 1.1, 2.1, 2.36) + (r < 2 ? .1 : .03) * montre * -1 + .16 * hump(u, 2.4, 2.6, 5.4, 5.7) + .13 * choc + (r === 3 ? .16 * sin(u * 13) * hump(u, 2.9, 3.05, 3.8, 4) : r === 4 ? .1 * sin(u * 4) * hump(u, 2.8, 3.2, 5.2, 5.5) : 0) + 1.9 * der); B.scale.setScalar(max(.001, s)); tx.offset.x = revele(u) ? .5 : 0;
+      K.set(0, .3, 0).applyEuler(B.rotation).add(P); const va = u > T0 && u < 5.85; S.visible = va;
+      if (va) { for (let i = 0; i < ns; i++) { const b = q - .05 - i * .055, z = pop(b / .24) * (1 - seg(u, 5.42 + i * .03, 5.62 + i * .03)), an = (i - (ns - 1) / 2) * (ns > 5 ? .5 : .58), R = .255 + .04 * bump(b - .16, .12) + .012 * sin(u * 4 + i * 1.7); let x = K.x + sin(an + B.rotation.z * -1) * R, y = K.y + cos(an - B.rotation.z) * R, zz = K.z, rz = -an + .25 * sin(u * 3 + i); if (r === 2 && i === 4) { const f = max(0, u - 3.72), pend = hump(u, 3.1, 3.3, 3.7, 3.8); y -= 3.2 * f * f; x += .16 * f; rz += -1.1 * pend + f * 9; if (y < .03) y = -1; } put(S, i, x, y, zz, z, 0, .5 * sin(u * 2.4 + i * .9), rz); } done(S); }
+      eclats(q, K.x, K.y, K.z, .7, .42);
+    }, dispose() { together.delete(me); tx.dispose(); rends(g); } };
+  },
   s1_soleil123(c) { return { update() {}, dispose() {} }; },
   s1_feve(c) { return { update() {}, dispose() {} }; },
 };
@@ -256,7 +312,14 @@ export const MUSIQUES = {
     for (let i = 0; i < 6; i++) { const t = 6 + i * 2 * q; K.kick(t, .6); K.bass(t, ro[i], q * .9, "triangle", 520, .9); K.keys(t + q, ac[i], q * .7, 1.3); K.clap(t + q, .4); K.hat(t + q / 2, false, .8); K.hat(t + q * 1.5, false, .8); } for (const [i, m] of me) { if (6 + i * q * .5 > 8.45) continue; K.pluck(6 + i * q * .5, m, .14, .9, "triangle"); K.pluck(6 + i * q * .5, m + 12, .08, .3, "sine"); }
     K.chord(8.5, [60, 64, 67, 72], .22, 1.2, 2600); K.kick(8.5, .8); K.pluck(8.5, 96, .25, .7, "sine");
   },
-  s1_juges(K) { for (let i = 0; i < 16; i++) K.kick(i * .4, .1); },
+  s1_juges(K) { // générique de jeu télé : roulement qui monte, « ding », trompettes satisfaites, trois notes de fin
+    K.souffle(.32, .22, 700, 2400, .5); K.pluck(.95, 67, .12, .8, "triangle"); [[1.12, 55], [1.42, 58], [1.72, 57], [2.02, 60]].forEach(([t, m]) => { K.pluck(t, m, .14, 1, "triangle"); K.bass(t, m - 12, .16, "triangle", 380, .6); });
+    for (let i = 0; i < 26; i++) K.snare(.98 + i * .054, .05 + .017 * i * (1 + .3 * (i % 2))); K.glide(1.9, 60, 79, .42, .3); K.souffle(2.05, .32, 900, 5200, .45);
+    K.pluck(VERDICT, 96, .9, 1.9, "sine"); K.pluck(VERDICT, 103, .7, 1.1, "sine"); K.pluck(VERDICT + .1, 100, .7, .9, "sine"); K.kick(VERDICT, 1); K.clap(VERDICT, .9); K.hat(VERDICT, true, 1.6); K.chord(VERDICT, [60, 64, 67, 72], .5, 1.1, 2800);
+    const b = .28, e = 2.96, mel = [[0, 79], [.5, 79], [1, 81], [2, 79], [3, 84], [4, 83], [4.5, 81], [5, 79], [6, 76], [7, 79], [8, 84]], ro = [48, 55, 45, 52, 50, 55, 48, 55]; for (const [q, m] of mel) { K.lead(e + q * b, m, b * .55, .7); K.lead(e + q * b, m - (m === 84 ? 5 : 4) + (m === 83 ? 1 : 0), b * .5, .4); }
+    for (let i = 0; i < 8; i++) { const t = e + i * b; K.bass(t, ro[i] - 12, b * .8, "triangle", 520, .95); if (i % 2) { K.keys(t, [60, 64, 67], b * .5, 1.1); K.snare(t, .3); } else K.kick(t, .7); K.hat(t + b * .5, false, .9); } K.chord(e + 8 * b, [60, 64, 67, 72], .3, 1.2, 2600); K.kick(e + 8 * b, .8); for (const t of [3.86, 4.12]) K.pluck(t, 91, .04, .8);
+    K.souffle(5.62, .36, 3200, 700, .6); [[6.22, 76], [6.42, 79], [6.62, 84]].forEach(([t, m]) => { K.pluck(t, m, .22, 1.1, "triangle"); K.pluck(t, m + 12, .16, .4, "sine"); }); K.clap(6.42, .35); K.clap(6.62, .5); K.kick(6.62, .7); K.bass(6.62, 36, .22, "triangle", 480, .9);
+  },
   s1_soleil123(K) { for (let i = 0; i < 16; i++) K.kick(i * .4, .1); },
   s1_feve(K) { for (let i = 0; i < 16; i++) K.kick(i * .4, .1); },
 };
