@@ -49,7 +49,7 @@ const crane = (m, a, th, k = 1.07) => [sin(a) * sin(th) * m.head.a * k, m.head.o
  *  Garde la forme « s1_x: fiche( ». */
 export const FICHES = {
   s1_ombelle: fiche({ skin: "#f1c9a8", coat: IVORY, pants: "#ff6a3d", glove: "#f6e6cb", shoe: IVORY, trim: RED, face: { eyes: "#8a5a2e", brow: "#6a2c16", hair: "#8a3b1e", mouth: "#c8414a", ears: true, angry: -.1, calotte: false } }),
-  s1_cachet: fiche({ skin: "#d9a07a", coat: "#fbf1dc", pants: "#fbf1dc", glove: "#1f2a52", shoe: "#b3122e", trim: RED, face: { eyes: "#3a2a5e", brow: "#1b1a2a", hair: "#1b1a2a", mouth: "#b3122e", ears: true, angry: .22, calotte: false } }),
+  s1_cachet: fiche({ skin: "#d9a07a", coat: "#fbf1dc", pants: "#fbf1dc", glove: "#1f2a52", shoe: "#b3122e", trim: RED, face: { eyes: "#3a2a5e", brow: "#1b1a2a", hair: "#1b1a2a", mouth: "#b3122e", ears: true, angry: -.05, calotte: false } }),
   s1_gaspard: fiche({ skin: "#e9b98f", coat: "#1b2444", pants: "#1b2444", glove: IVORY, shoe: IVORY, trim: BRASS, face: { eyes: "#7d8ea3", brow: "#4a2b1c", hair: "#4a2b1c", mouth: "#9a4a40", ears: true, angry: .16, calotte: false } }),
   s1_mistral: fiche({ skin: "#f4d6c2", coat: IVORY, pants: IVORY, shoe: "#2a2a33", trim: RED, face: { eyes: "#9fc4e6", brow: "#b9a987", hair: "#f2ecd9", mouth: "#b9706a", ears: true, angry: .08, calotte: false } }),
 };
@@ -100,46 +100,60 @@ export const COUPES = {
   } },
   // Dame Cachet : la robe-enveloppe. Un rabat de papier fermé par un cachet de cire, un liseré de la poste aérienne, une lettre en traîne.
   s1_cachet: { morph: "femme", nails: false, glove: true, spec: { bust: .022 }, make(A, c, m) {
-    const { skin, glove } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, VELIN = "#fffaf0", COTE = "#eddcb8", BAS = "#f7ebd0", PLI = "#cdb78e", WAX = "#b3122e", BLUE = "#2f6fd6", POSTE = [RED, RED, VELIN, BLUE, BLUE, VELIN], w = trail(A, .85), raide = p => B.weight([0, p[1], p[2]], p[1]), coin = p => fusion(raide(p), B.weight(p), ss(.1, .19, abs(p[0])) * ss(1.3, 1.42, p[1]));
-    legs(A, [[-.1, .004, COTE], [2.02, .004]], { fold: 0 }); arms(A, [[-.2, 0, skin], [.66, 0], [.66, .008, glove], [.74, .006], [2, .005]], { fold: .003 });
-    A.wrap(B, [[.868, .004, COTE], [1.06, .008], [1.3, .009], [1.44, .01], [1.44, 0, skin], [1.62, 0]], { cap0: true, fold: 0 });
+    const { skin, glove } = c, hair = m.face.hair, oy = m.head.oy, B = A.torso, VELIN = "#fffdf6", COTE = "#e2cb9c", BAS = "#f1e1bd", WAX = "#b3122e", BLUE = "#2f6fd6", POSTE = [RED, VELIN, BLUE, VELIN], long = trail(A, .85), w = p => p[2] < 0 ? fusion(long(p), [["Hips", 1]], .3 * bell(p[0], .08) * bell(p[1] - .6, .15)) : long(p), raide = p => B.weight([0, p[1], p[2]], p[1]), coin = p => fusion(raide(p), B.weight(p), ss(.1, .19, abs(p[0])) * ss(1.3, 1.42, p[1]));
+    // sous le fourreau, les jambes s'arrêtent sous le genou : rien ne perce le papier
+    legs(A, [[1.3, .004, COTE], [2.02, .004]], { cap0: true, fold: 0 }); arms(A, [[-.2, 0, skin], [.66, 0], [.66, .008, glove], [.74, .006], [2, .005]], { fold: .003 });
+    A.wrap(B, [[1.03, .004, COTE], [1.06, .008], [1.3, .009], [1.44, .01], [1.44, 0, skin], [1.62, 0]], { cap0: true, fold: 0 });
     // fourreau colonne de vélin, à peine évasé ; le rabat du bas de l'enveloppe monte en pointe vers le cachet
     const pli = v => d(4 + 82 * Math.max(0, (v - .01) / .935) ** 1.15);
-    const Q = cloth(A, { top: 1.1, len: () => 1.075, flare: v => -.008 * bell(v - .42, .18) + .08 * ss(.5, 1.02, v) ** 1.5, out: .012, folds: 0, depth: 0, calf: .85, U: 56, V: 22, tint: (i, j, v, a) => abs(wr(a)) < pli(v) ? BAS : COTE, mat: "main" });
-    const on = (v, a, o) => { const p = Q.at(v, a), l = Math.hypot(p[0], p[2]) || 1; return [p[0] * (1 + o / l), p[1], p[2] * (1 + o / l)]; };
-    both((s, i) => A.lock(Array.from({ length: 12 }, (_, k) => { const v = mix(.012, .944, k / 11); return on(v, i * pli(v), .0045); }), [.003, .003], PLI, { n: 5, m: 22, weight: p => w(p), k0: 1 }));
-    // liseré de la poste aérienne à l'ourlet : rouge, vélin, bleu, vélin
-    voile(A, (u, v) => on(.928 + .072 * v, (u + v / 66) * TAU, .003), cells(66, 1), [[0, 0], [1, 0]], i => POSTE[i % 6], w, { th: .003, mat: "main" });
+    const Q = { at: (v, a) => { const y = Math.max(.022, 1.1 - 1.075 * v), p = B.at(Math.max(.955, y), a, .012), l = Math.hypot(p[0], p[2]) || 1, r = -.008 * bell(v - .42, .18) + .085 * ss(.5, 1.02, v) ** 1.5; return [p[0] * (1 + r / l), y, p[2] * (1 + r / l)]; } };
+    voile(A, (u, v) => Q.at(v, u * TAU), even(56), even(20).map(([v]) => [v * .945, 0]), (i, j, u, v) => abs(wr(u * TAU)) < pli(v) ? BAS : COTE, w, { mat: "main" });
+    const on = (v, a, o) => { const p = Q.at(v, a), l = Math.hypot(p[0], p[2]) || 1; return [p[0] * (1 + o / l), p[1], p[2] * (1 + o / l)]; }, pose = (f, U, V, tint, th = .003) => voile(A, f, U, V, tint, w, { th, mat: "main" });
+    // les deux plis de l'enveloppe : une arête claire, un côté dans l'ombre
+    both((s, i) => pose((u, v) => { const k = mix(.02, .925, v), x = u * 2 - 1; return on(k, i * (pli(k) + (i * x) * .011 / Math.max(.12, Math.hypot(...Q.at(k, pli(k)).filter((_, q) => q !== 1)))), .004 + .005 * (1 - x * x)); }, [[0, 0], [.5, 0], [.5, 1], [1, 1]], even(18), j => (j ? 1 : 0) === (i > 0 ? 1 : 0) ? "#b99a63" : VELIN));
+    // liseré de la poste aérienne à l'ourlet : des parallélogrammes égaux, comptés en longueur d'étoffe et non en angle
+    const tours = [0]; for (let k = 1; k <= 240; k++) { const p = Q.at(.97, (k - 1) / 240 * TAU), q = Q.at(.97, k / 240 * TAU); tours.push(tours[k - 1] + Math.hypot(p[0] - q[0], p[2] - q[2])); }
+    const angle = s => { const T1 = tours[240], x = (s - Math.floor(s)) * T1; let lo = 0, hi = 240; while (hi - lo > 1) { const k = lo + hi >> 1; if (tours[k] <= x) lo = k; else hi = k; } return (lo + (x - tours[lo]) / (tours[hi] - tours[lo]) + 240 * Math.floor(s)) / 240 * TAU; };
+    pose((u, v) => on(mix(.93, 1, v), angle(u + v * .046), .004), cells(36, 2), even(4), i => POSTE[i % 4], .006);
     // rabat : triangle de papier épais décollé du buste, d'une épaule à l'autre, en pointe jusqu'au-dessus de la taille ; le même, plus court, dans le dos
     const W = .216, haut = x => 1.468 + .012 * ss(.1, W, abs(x)), bord = [x => mix(.05, .016, ss(.05, .2, abs(x))), () => -.136];
-    const rabat = (s, tip, n) => { const Z = tendu(A, s, tip - .03, 1.47), zt = bord[s > 0 ? 0 : 1], zp = Z(0, tip) + s * .026, X = (u, v) => { const hw = W * (1 - v), bw = Math.min(.029, hw * .5); return u < .07 ? -hw + u / .07 * bw : u > .93 ? hw - (1 - u) / .07 * bw : mix(-hw + bw, hw - bw, (u - .07) / .86); };
-      voile(A, (u, v) => { const x = X(u, v), xt = v < .999 ? x / (1 - v) : 0, y = mix(haut(xt), tip, v); return [x, y, s * Math.max(s * mix(zt(xt), zp, v), s * Z(x, Math.min(y, 1.462)) + .024)]; },
-        [[0, 1], [.07, 1], [.07, 0], [.2, 0], [.35, 0], [.5, 0], [.65, 0], [.8, 0], [.93, 0], [.93, 1], [1, 1]], cells(n, 1), (i, j) => i ? POSTE[j % 6] : VELIN, coin, { th: .008, mat: "main" }); return Z; };
-    const Z = rabat(1, 1.108, 24); rabat(-1, 1.27, 12);
-    // épaules pointues : le papier plié en toit par-dessus chaque épaule, comme deux coins d'enveloppe
-    both((s, i) => voile(A, (u, v) => { const x = mix(.106, .232, u); return [i * x, haut(x) + mix(.01, .06, u ** 1.3) * (1 - abs(2 * v - 1)), mix(bord[0](x), bord[1](), v)]; }, [[0, 0], [.45, 0], [.84, 0], [.84, 1], [1, 1]], cells(6, 1), (k, j) => k ? POSTE[(j + 2) % 6] : VELIN, coin, { th: .008, mat: "main" }));
+    const rabat = (s, tip, n) => { const Z = tendu(A, s, tip - .03, 1.47), zt = bord[s > 0 ? 0 : 1], zp = Z(0, tip) + s * .026, X = (u, v) => { const hw = W * (1 - v), bw = Math.min(.046, hw * .5); return u < .07 ? -hw + u / .07 * bw : u > .93 ? hw - (1 - u) / .07 * bw : mix(-hw + bw, hw - bw, (u - .07) / .86); };
+      voile(A, (u, v0) => { const v = v0 * .985, x = X(u, v), xt = x / (1 - v), y = mix(haut(xt), tip, v); return [x, y, s * Math.max(s * mix(zt(xt), zp, v), s * Z(x, Math.min(y, 1.462)) + .024)]; },
+        [[0, 1], [.07, 1], [.07, 0], [.2, 0], [.35, 0], [.5, 0], [.65, 0], [.8, 0], [.93, 0], [.93, 1], [1, 1]], cells(n, 1), (i, j) => i ? POSTE[j % 4] : VELIN, coin, { th: .008, mat: "main" }); return Z; };
+    const Z = rabat(1, 1.108, 17); rabat(-1, 1.27, 10);
+    // épaules pointues : deux coins d'enveloppe pliés, francs et symétriques, liserés sur leur tranche
+    both((s, i) => voile(A, (u, v) => { const k = abs(2 * u - 1), q = u < .5 ? 0 : 1; return [i * mix(mix(.1, .3, v), mix(.1, .236, v), k), mix(mix(1.497, 1.568, v), mix(1.476, 1.468, v), k), mix(-.046, mix(q ? -.13 : .04, q ? -.112 : .026, v), k)]; }, cells(8, 1), [[0, 0], [.45, 0], [.87, 0], [.87, 1], [1, 1]], (j, k) => k ? POSTE[(i > 0 ? j : 9 - j) % 4] : VELIN, coin, { th: .007, mat: "main" }));
     // le cachet : cire rouge, étoile frappée, deux coulures
-    const ys = 1.168, zs = Z(0, ys) + .0325, rx = Math.atan((Z(0, ys + .02) - Z(0, ys - .02)) / .04), sceau = (g, col, x, y, z, k) => A.solid(O, g, col, x, ys + y, zs + z, rx, 0, 0, { weight: raide, mat: "shiny", ...k });
-    sceau(cachet(.045), WAX, 0, 0, 0); sceau(starGeo(.021, 5, .44, .16), "#e0314f", 0, 0, .0042);
-    for (const [x, y, l, r] of [[-.014, -.045, .032, .0064], [.011, -.042, .019, .005]]) sceau(lat([[0, -l], [r * .9, -l + r * .55], [r, -l + r * 1.5], [r * .62, -l * .35], [r * .5, .006]], 12), WAX, x, y, .002, { scale: [1, 1, .62] });
-    // traîne : une feuille de lettre dépliée, neuf lignes d'écriture, un pli, le bas dentelé comme un timbre
-    const LIGNE = "#8f9ac6", rows = [[0, 0]]; for (let k = 0; k < 9; k++) { const v = .085 + k * .092 + (k > 4 ? .03 : 0); rows.push([v, 0], [v, k + 1], [v + .022, k + 1], [v + .022, 0]); if (k === 4) rows.push([.5, 0], [.5, -1], [.508, -1], [.508, 0]); } rows.push([.955, 0], [1, 0]);
-    const dos = new Map(), zdos = v => { let z = dos.get(v); if (z === undefined) dos.set(v, z = Q.at(Math.min(1, (.034 + 1.024 * v) / 1.075), PI)[2]); return z; };
-    voile(A, (u, v) => [(u - .5) * .4, 1.066 - 1.024 * v + (v > .999 ? .014 * abs(sin(u * 20 * PI)) : 0), zdos(v) - .016 - .07 * v - .035 * (1 - abs(2 * v - 1)) - .02 * (2 * u - 1) ** 2],
-      cells(20, 2), rows, (i, j) => j < 0 ? PLI : j && i > 1 && i < (j === 1 ? 8 : j === 9 ? 17 : 18 - (j * 5) % 4) && (j === 9 ? i > 11 : (i * 7 + j * 3) % 6 > 0) ? LIGNE : VELIN, w, { th: .004, mat: "main" });
+    const ys = 1.172, zs = Z(0, ys) + .0335, rx = Math.atan((Z(0, ys + .03) - Z(0, ys - .03)) / .06), sceau = (g, col, x, y, z, k) => A.solid(O, g, col, x, ys + y, zs + z, rx, 0, 0, { weight: raide, mat: "shiny", ...k });
+    sceau(cachet(.0645), WAX, 0, 0, 0, { scale: [1, 1, 1.75] }); sceau(starGeo(.031, 5, .44, .22), "#e8364f", 0, 0, .0072);
+    for (const [x, y, l, r] of [[-.021, -.064, .044, .009], [.016, -.06, .027, .007]]) sceau(lat([[0, -l], [r * .9, -l + r * .55], [r, -l + r * 1.5], [r * .62, -l * .35], [r * .5, .006]], 12), WAX, x, y, .004, { scale: [1, 1, .7] });
+    // la lettre : une feuille dépliée posée sur le dos du fourreau, avec les mêmes poids que lui ; timbre dentelé, tampon à vagues, écriture, pli, bas dentelé
+    const LIGNE = "#8f9ac6", feuille = (u, v, h = 0) => on(mix(.036, .905, v), PI + (u - .5) * 2 * mix(d(60), d(50), v), .009 + .011 * (1 - ss(.18, .4, v)) + .026 * ss(.74, 1, v) + h), rows = [0, .045, .09, .135, .18, .225].map(v => [v, 0]);
+    for (let k = 0; k < 8; k++) { const v = .27 + k * .082 + (k > 2 ? .025 : 0); rows.push([v, 0], [v, k + 1], [v + .024, k + 1], [v + .024, 0]); if (k === 2) rows.push([.5, 0], [.5, -1], [.508, -1], [.508, 0]); } rows.push([.95, 0], [1, 0]);
+    pose((u, v) => feuille(u, v > .999 ? 1 - .016 * abs(sin(u * 14 * PI)) : v), cells(28, 1), rows, (i, j) => j < 0 ? "#cdb78e" : j && i > 2 && i < (j === 3 ? 13 : j === 8 ? 25 : 26 - (j * 5) % 4) && (j === 8 ? i > 16 : (i * 5 + j * 3) % 9 > 0) ? LIGNE : VELIN, .004);
+    const timbre = (a, b, h) => feuille(mix(.55, .93, a), mix(.035, .205, b), h), dent = (t, n) => Math.round(t * n) % 2;
+    pose((u, v) => timbre(u < .001 ? .035 * dent(v, 16) : u > .999 ? 1 - .035 * dent(v, 16) : u, v < .001 ? .035 * dent(u, 12) : v > .999 ? 1 - .035 * dent(u, 12) : v, .004), even(12), even(16), () => "#fffdf6", .002);
+    pose((u, v) => timbre(mix(.13, .87, u), mix(.1, .9, v), .0065), cells(4, 1), even(4), () => RED, .002);
+    pose((u, v) => { const x = u * 2 - 1, r = abs(x), y = mix(.42 * Math.sqrt(Math.max(0, 1 - (2 * r - 1) ** 2)) + .1, -.9 * (1 - r) ** .8 + .1, v); return timbre(.5 + .27 * x, .43 - .3 * y, .009); }, even(14), even(4), () => "#fffdf6", .0015);
+    for (let k = 0; k < 4; k++) pose((u, v) => feuille(mix(.06, .68, u), .062 + .033 * k + .0085 * sin(u * 4 * TAU) + .0085 * v, .0115 * ss(.7, .82, u) + .0035), even(28), even(1), () => "#1f2a52", .0015);
     // ficelle rouge et blanche : à la taille, nouée dans le dos, et en ras-de-cou avec un petit cor de poste
     for (const [y, o, n] of [[1.1, .016, 30], [1.505, .001, 18]]) { A.band(B, y, RED, { w: .011, h: .0045, out: o }); A.pearls(B, y, n, .0046, "#fffaf4", { out: o + .0012, mat: "main" }); }
     A.bow(B, 1.098, PI, .03, RED, { out: .028, tails: 1.5 });
     A.place(B, 1.482, 0, .008, ring(.0105, .0027, 18), BRASS, M); A.place(B, 1.482, 0, .008, lat([[.0027, 0], [.004, .01], [.011, .018]], 14).rotateZ(-PI / 2).translate(.0105, -.0105, 0), BRASS, M); A.place(B, 1.482, 0, .008, new T.CylinderGeometry(.002, .0027, .014, 8).rotateZ(PI / 2).translate(-.016, -.0105, 0), BRASS, M);
-    // chignon bas et lisse, raie de côté ; une plume d'oie plantée dedans, un avion en papier posé de travers
-    skull(A, m, hair, { lim1: line([[0, .27], [.2, .31], [.36, .44], [.45, .58], [.55, .6], [.72, .64], [1, .7]]), lift: (a, t) => mix(.058, .03 + .028 * ss(0, .24, abs(wr(a - .62))), ss(.02, .22, t)), ripple: 0, twist: 0, taper: .06, nu: 72 });
+    // chignon bas et lisse, raie de côté, mèches peignées
+    skull(A, m, hair, { lim1: line([[0, .27], [.2, .31], [.36, .44], [.45, .58], [.55, .6], [.72, .64], [1, .7]]), lift: (a, t) => mix(.058, .03 + .028 * ss(0, .24, abs(wr(a - .62))), ss(.02, .22, t)), ripple: 0, twist: 0, taper: .06, nu: 64, nv: 18 });
     H(A, ball(.052, 18), hair, 0, oy - .1, -.142, { scale: [1.2, .86, .8] }); H(A, ring(.036, .0048, 20), RED, 0, oy - .092, -.118, { rx: .5 });
-    both((s, i) => { hl(A, [crane(m, d(36 + 10 * i), d(44)), crane(m, d(36 + 50 * i), d(64), 1.085), crane(m, d(92 * i), d(88), 1.08), crane(m, d(140 * i), d(112), 1.06), [.045 * i, oy - .095, -.13]], [.01, .028, .03, .024, .012], hair, { flat: .4, m: 26 });
+    both((s, i) => { [[[36 + 8 * i, 45], [36 + 48 * i, 63], [92 * i, 87], [140 * i, 110]], [[36 + 9 * i, 30], [36 + 60 * i, 50], [106 * i, 74], [146 * i, 98]], [[36 + 16 * i, 13], [36 + 80 * i, 34], [116 * i, 59], [152 * i, 88]], [[36 + 150 * i, 10], [128 * i, 30], [140 * i, 52], [161 * i, 80]]].forEach((q, k) => { const P = q.map(([a, t], j) => crane(m, d(a), d(t), 1.06 + .012 * (j === 1 || j === 2)));
+        hl(A, [...P, [(.05 - .009 * k) * i, oy - .092 + .006 * k, -.128]], [.008, .025, .028, .024, .012], shade(hair, [1, 1.5, .9, 1.35][k]), { flat: .34, n: 8, m: 18, face: P[0].map((x, j) => x - (j === 1 ? oy : 0)), wind: 0 }); });
       H(A, ring(.006, .0018, 10), BRASS, .156 * i, oy - .045, .012, { ry: PI / 2, ...M }); H(A, lat([[0, -.03], [.0075, -.023], [.0085, -.014], [.004, .002], [.0015, .012]], 12), WAX, .156 * i, oy - .062, .012, { mat: "shiny" }); });
-    const QUILL = "#fffdf6", ENCRE = "#1f2a52", L = .33, plume = sheet((u, v) => { const x = u * 2 - 1, k = sin(PI * Math.min(1, .03 + (Math.max(0, v - .1) / .9) ** .8 * .96)) ** .55 * (1 - .3 * v) * (x < 0 ? 1 : .6) * ss(.08, .2, v); return [x * (.002 + .054 * k) + .06 * L * v * v, v * L, -.3 * .044 * k * x * x - .1 * L * v * v]; }, 6, 18, { th: .0025, tint: (u, v) => abs(u - .5) < .01 ? "#e4d6b6" : blendColor(QUILL, ENCRE, ss(.78, .93, v + .06 * abs(u - .5))) });
-    H(A, plume.rotateY(.25), "#ffffff", .03, oy - .1, -.166, { rx: -.14, rz: -.66 });
-    const aile = (i, edge) => grid((u, v) => [i * .058 * u * v, .016 * u * v, mix(.085, -.08, v)], [[0, 0], [.4, 0], [.78, 0], [.78, 1], [1, 1]], even(3), k => k ? edge : VELIN, .002);
-    const P = crane(m, d(-52), d(31), 1.1); for (const g of [aile(1, BLUE), aile(-1, RED), sheet((u, v) => [0, -.028 * u * v, mix(.085, -.08, v)], 2, 3, { th: .002, tint: () => "#eadfc6" })]) H(A, g, "#ffffff", P[0] - .012, P[1] + .03, P[2] + .01, { rx: -.5, ry: .5, rz: .85 });
+    // plume d'oie : étroite, tuyau nu, barbes entaillées, bout trempé d'encre, couchée vers l'arrière
+    const ENCRE = "#1f2a52", LP = .3, axe = v => [.05 * LP * v * v, v * LP, -.16 * LP * v * v], barbe = (x, v) => { const e = x < 0 ? [.38, .7] : [.52, .84]; let k = ss(.2, .32, v) * (1 - ss(.8, 1.01, v) ** 2) ** .5 * (x < 0 ? 1 : .7); for (const c of e) k *= 1 - .75 * Math.max(0, 1 - abs(v - c - .05 * abs(x)) / .022); return x * (.0012 + .0185 * k); };
+    const plume = [sheet((u, v) => { const x = u * 2 - 1, y = mix(.18, 1, v), p = axe(y); return [p[0] + barbe(x, y), p[1] - .03 * abs(x) * (1 - y), p[2] - .006 * x * x]; }, 4, 44, { th: .0016, tint: (u, v) => v > .89 - .03 * abs(u - .5) ? ENCRE : "#fffdf6" })];
+    const place = { rx: -.72, rz: -.5 }, pied = [.03, oy - .1, -.16]; H(A, plume[0].rotateY(.35), "#ffffff", ...pied, place); H(A, new T.TubeGeometry(new T.CatmullRomCurve3([-.04, .2, .5, .93].map(v => new T.Vector3(...axe(v)).add(new T.Vector3(0, 0, .0012)))), 14, .0026, 6).rotateY(.35), "#e2cfa4", ...pied, place);
+    // avion en papier posé sur les cheveux, tenu par une épingle à chapeau de laiton
+    const aile = (i, edge) => grid((u, v) => [i * .058 * u * v, .016 * u * v, mix(.085, -.08, v)], [[0, 0], [.4, 0], [.74, 0], [.74, 1], [1, 1]], even(3), k => k ? edge : VELIN, .002);
+    const P = crane(m, d(-52), d(31), 1.075), vol = { rx: -.5, ry: .5, rz: .85 }; for (const g of [aile(1, BLUE), aile(-1, RED), sheet((u, v) => [0, -.024 * u * v, mix(.085, -.08, v)], 2, 3, { th: .002, tint: () => "#d9c79c" })]) H(A, g, "#ffffff", P[0] - .008, P[1] + .016, P[2] + .006, vol);
+    H(A, new T.CylinderGeometry(.0016, .0016, .07, 6).rotateX(.5).translate(0, .012, .01), BRASS, P[0] - .008, P[1] + .016, P[2] + .006, { ...vol, ...M }); H(A, ball(.0062, 10).translate(0, .043, .027), BRASS, P[0] - .008, P[1] + .016, P[2] + .006, { ...vol, ...M });
     A.shoes({ c: WAX, sole: VELIN, trim: VELIN, size: .9, high: .036, heel: .01, mat: "shiny" });
   } },
   // Gaspard Hélice : la queue-de-pie dont les deux basques sont deux pales d'hélice en bois verni. Le nœud papillon est une hélice lui aussi.
@@ -218,7 +232,7 @@ export const CASIER = [
  *  Deux tenues ne peuvent pas avoir la même attitude avec les mêmes touches (test/corps.test.cjs). */
 export const ATTITUDES = {
   s1_ombelle: ["mannequin", { ex: "serein", h: [.2, -.26], s: [-.13, .16], yaw: -.18, lk: .05, l: [.75, -.7, .1, -.55, -.7, .4], r: [-.62, -.72, .06, -.5, -.8, .28], F: null, H: { L: { p: [.168, 1.1, .1], f: [-.6, -.7, .25], n: [-.78, 0, -.62], curl: "loose" }, R: { p: [-.355, .9, .11], f: [-.42, -.9, .2], n: [.92, -.1, -.35], curl: "loose" } }, g: [[7.5, 3, 1.6, .9, { h: [.26, .1], s: [-.15, -.02] }]] }],
-  s1_cachet: ["coeur", { ex: "proud", yaw: .22, h: [.16, -.24], lk: .07 }],
+  s1_cachet: ["mannequin", { ex: "serein", yaw: .2, h: [.14, -.24], s: [-.12, .02], lk: .06, l: [.95, -.61, .04, -.74, -.65, .29], r: [-.5, -.85, .1, .55, -.35, .75], F: null, H: { L: { p: [.205, 1.12, .075], f: [-.3, -.72, .5], n: [-1, .02, -.1], curl: "loose" }, R: { p: [-.095, 1.0, .19], f: [.74, .6, -.12], n: [.1, .1, -1], curl: "flat" } }, g: [[7, 3, 1.5, .8, { h: [.2, .12], s: [-.14, -.08] }]] }],
   s1_gaspard: ["poches", { ex: "smirk", s: [.07, .06], h: [.08, -.4], yaw: .26, lk: .1, H: { L: { p: [.172, 1.0, .075], f: [-.1, -1, .2], n: [-1, 0, -.05], curl: "loose" }, R: { p: [-.172, 1.0, .075], f: [.1, -1, .2], n: [1, 0, -.05], curl: "loose" } } }],
   s1_mistral: ["mannequin", { ex: "serein", l: [.9, -.2, .34, .92, -.13, .36], h: [.1, .2], s: [-.1, .12], yaw: -.2, lk: .05, F: { L: "rest", R: "rest" }, g: [[9, 3.2, 2, 1.3, { l: [.56, -.82, .06, .42, -.9, .1], h: [.02, .2] }]] }],
 };
