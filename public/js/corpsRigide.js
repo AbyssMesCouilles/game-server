@@ -29,7 +29,8 @@ export function corpsRigide(char) {
   const pieces = o => {
     const l = o.children; for (let i = 0; i < l.length; i++) { const c = l[i]; if (!c.isBone && !c.isSkinnedMesh && !groupes.includes(c)) c.updateMatrixWorld(true); }
   };
-  root.poseN = 0;
+  // numéro de la pose : ne repart jamais de zéro (un habitant remis en réserve revient avec ses tables d'os numérotées)
+  root.poseN ??= 0;
   /** Une peau masquée au moment de la pose redevient visible : sa table d'os date d'avant.
    *  Tout le corps est remis à jour au même instant, avec les autres tables déjà calculées pour cette pose. */
   root.rattrape = () => {
