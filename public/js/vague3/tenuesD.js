@@ -6,7 +6,7 @@ import * as T from "three";
 import { TAU, MATS, ss, mix, bell, starGeo, shade, blendColor } from "../body.js";
 import { line } from "../oldBodies.js";
 import { d, both, legs, arms, ball, ring, lat, H, hl, star, belt, sheet, pt, fiche, O } from "../sugarAtelierTenues.js";
-import { fade, trail, even, bands, grid, cloth, cover, skull, cord, drop } from "../sugarDefile.js";
+import { fade, trail, even, cells, bands, grid, cloth, cover, skull, cord, drop } from "../sugarDefile.js";
 
 const PI = Math.PI, sin = Math.sin, cos = Math.cos, abs = Math.abs, GOLD = "#f5b93f", CREAM = "#fff1de", S = { mat: "satin" }, M = { mat: "metal" }, L = { mat: "astre" };
 // Étoiles allumées : lueur douce et dorée, un appel de dessin de plus pour Lumignon seulement.
@@ -39,6 +39,25 @@ const tricot = (A, { y, rx, rz, z = -.04, r = .03, tilt = .2, cols, n = 14, rot 
   const rows = [], m = 4; for (let i = 0; i < n; i++) for (let j = 0; j <= m; j++) { if (i && !j) continue; const a = rot + (i + j / m) / n * TAU, R = r * (1 + .09 * cos(j / m * TAU)) + wob * sin(a * 3 + 1), h = y + wob * 1.4 * sin(a * 2 + rot); rows.push({ p: Array.from({ length: 10 }, (_, q) => { const t = q / 10 * TAU, w = R * (1 + .05 * cos(t * 5)); return [sin(a) * (rx + cos(t) * w), h + sin(t) * w * flat - cos(a) * tilt * rz, z + cos(a) * (rz + cos(t) * w)]; }), c: cols[i % cols.length] }); if (j === m && i < n - 1) { rows.push({ ...rows[rows.length - 1], c: cols[(i + 1) % cols.length], cut: true, from: cols[i % cols.length] }); } }
   A.loft(rows, { flip: "auto", weight: bone });
 };
+/** Nuage : boules fondues en une seule peau. C centre, base demi-axes du noyau, B boules [x, y, z, r], h demi-longueur de l'axe vertical,
+ *  noyau(a, t) : rayon du noyau à la place de base, mords : bouchées rondes dans le contour vu de face [x, y, rayon], av : points serrés vers l'avant.
+ *  tint(p, mordu, a) couleur. Renvoie at(a, t) → [point, direction] pour poser des détails. */
+const nuage = (A, C, base, B, tint, { h = 0, mords = [], nu = 40, nv = 26, k = 110, weight, mat = "main", plat = null, noyau = null, av = 0 } = {}) => {
+  const o = [0, 0, 0], q = [0, 0, 0];
+  const hit = ([x, y, z, r]) => { const X = x - o[0], Y = y - o[1], Z = z - o[2], b = X * q[0] + Y * q[1] + Z * q[2], e = r * r - (X * X + Y * Y + Z * Z - b * b); return e < 0 ? null : [b - Math.sqrt(e), b + Math.sqrt(e)]; };
+  const cast = (a, t) => { const s = sin(t), c = cos(t); o[0] = C[0]; o[1] = C[1] + h * c; o[2] = C[2]; q[0] = sin(a) * s; q[1] = c; q[2] = cos(a) * s; let m = noyau ? noyau(a, t) : 1 / Math.hypot(q[0] / base[0], q[1] / base[1], q[2] / base[2]), S = Math.exp(k * m), bite = 0; for (const b of B) { const x = hit(b); if (x && x[1] > 0) S += Math.exp(k * x[1]); } m = Math.log(S) / k;
+    for (const [x, y, r] of mords) { const X = x - o[0], Y = y - o[1], l = Math.hypot(q[0], q[1]) || 1e-6, b = (X * q[0] + Y * q[1]) / l, e = r * r - (X * X + Y * Y - b * b), i = (b - Math.sqrt(Math.max(0, e))) / l; if (e > 0 && i > .02 && i < m) { m = i; bite = 1; } } const p = [o[0] + q[0] * m, o[1] + q[1] * m, o[2] + q[2] * m]; if (plat) plat(p); return [p, bite]; };
+  const P = [], K = [], I = [], c = new T.Color(); for (let j = 0; j <= nv; j++) for (let i = 0; i < nu; i++) { const s = i / nu * TAU, a = PI + s + av * sin(s), [p, m] = cast(a, Math.max(.002, Math.min(PI - .002, j / nv * PI))); P.push(...p); c.set(tint(p, m, a)); K.push(c.r, c.g, c.b); }
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const n = (i + 1) % nu, a = j * nu + i, b = j * nu + n; if (j) I.push(a, a + nu, b); if (j < nv - 1) I.push(b, a + nu, b + nu); }
+  const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("color", new T.Float32BufferAttribute(K, 3)); g.setIndex(I); g.computeVertexNormals(); const n = g.attributes.normal; for (let i = 0; i < nu; i++) { n.setXYZ(i, 0, 1, 0); n.setXYZ(nv * nu + i, 0, -1, 0); }
+  A.solid(O, g, "#ffffff", 0, 0, 0, 0, 0, 0, { weight, mat }); return (a, t) => [cast(a, t)[0], [...q]];
+};
+/** Repèse les points cousus depuis le rang i0 : chaque moitié d'un tablier suit sa propre cuisse, le genou levé reste dessous. */
+const deuxPans = (A, i0, mat = "main") => { const Z = A.lot(mat), hy = A.at("LeftUpLeg").y, ky = A.at("LeftLeg").y; for (let i = i0; i < Z.w.length; i++) { const p = [Z.pos[i * 3], Z.pos[i * 3 + 1], Z.pos[i * 3 + 2]]; if (p[1] > 1.045 || p[2] < -.05) continue; const h = ss(-.075, .06, hy - p[1]), e = .04 + .06 * ss(hy - .1, ky - .1, p[1]), l = ss(.012 - e, .012 + e, p[0]), q = ss(ky + .1, ky - .14, p[1]) * .8; Z.w[i] = [["Hips", 1 - h], ["LeftUpLeg", h * l * (1 - q)], ["RightUpLeg", h * (1 - l) * (1 - q)], ["LeftLeg", h * l * q], ["RightLeg", h * (1 - l) * q]].filter(x => x[1] > .004).sort((a, b) => b[1] - a[1]).slice(0, 4); } };
+/** Petite pièce collée au point p, face tournée vers n. */
+const colle = (A, p, n, geo, c, w, { rot = 0, out = .003, mat } = {}) => { const z = new T.Vector3(...n).normalize(), x = new T.Vector3(0, 1, 0).cross(z).normalize(), e = new T.Euler().setFromRotationMatrix(new T.Matrix4().makeBasis(x, z.clone().cross(x), z).multiply(new T.Matrix4().makeRotationZ(rot))); A.solid(O, geo, c, p[0] + z.x * out, p[1] + z.y * out, p[2] + z.z * out, e.x, e.y, e.z, { weight: w, mat }); };
+/** Cornet de papier à spirale, pointe en bas : centre du bord, axe penché. */
+const cornet = (A, p, r, len, c1, c2, w, { rx = 0, rz = 0, n = 4, tour: tr = 1.1 } = {}) => A.solid(O, grid((u, v) => { const a = (u + v * tr) * TAU, R = r * (1 - v) + .0015; return [sin(a) * R, -len * v, cos(a) * R]; }, Array.from({ length: n * 8 }, (_, k) => { const i = k >> 2; return [(i + (k & 3) / 3) / (n * 2), i]; }), even(7), i => i % 2 ? c2 : c1, .003), "#ffffff", ...p, rx, 0, rz, { weight: w });
 /** Mitaine : manchon rigide autour de la paume, doigts libres. */
 const mitaine = (A, s, c, o = {}) => { const W = A.at(s + "Hand"), m = A.at(s + "HandMiddle1"), x = A.at(s + "HandIndex1").sub(A.at(s + "HandPinky1")), e = m.clone().sub(W), f = x.clone().cross(e).normalize(), P = k => { const p = W.clone().addScaledVector(e, k); return p.toArray(); }, w = x.length() * .5; A.lock([P(-.12), P(.25), P(.6), P(.93)], [w * 1.12, w * 1.26, w * 1.4, w * 1.36], c, { bone: s + "Hand", face: f.toArray(), flat: .67, n: 16, m: 8, k0: .95, ...o }); };
 
@@ -58,7 +77,7 @@ const provisoireCoupe = morph => ({ morph, make(A, c) {
  *  Garde la forme « s1_x: fiche( ». */
 export const FICHES = {
   s1_lumignon: fiche({ skin: "#f1d2bd", coat: "#141a44", pants: "#4b4569", shoe: "#17151f", trim: "#ffd98a", face: { eyes: "#6a8fe0", brow: "#f4f1ff", hair: "#f4f1ff", mouth: "#8f4a4c", ears: true, calotte: false } }),
-  s1_barberose: provisoireFiche("#3a3f9a", "#ffa040"),
+  s1_barberose: fiche({ skin: "#f0b08a", coat: "#ff5f93", pants: "#1f2a55", shoe: "#fff1de", trim: "#f5b93f", face: { eyes: "#3f7fc0", brow: "#9fe0f2", hair: "#9fe0f2", mouth: "#a03c4c", ears: true, calotte: false } }),
   s1_tess: provisoireFiche("#3a3f9a", "#a26bff"),
   s1_vermillon: provisoireFiche("#3a3f9a", "#46b6ff"),
 };
@@ -127,7 +146,49 @@ export const COUPES = {
     hl(A, [[-.012, oy - .008, .1625], [0, oy - .003, .169], [.012, oy - .008, .1625]], [.0024, .0024, .0024], GOLD, { n: 5, m: 6, k0: 1, ...M }); H(A, ball(.0195, 12), "#f08a94", 0, oy - .017, .152, { scale: [1, .92, .9] });
     A.shoes({ c: shoe, sole: "#2b2540", trim: "#3a3550", size: 1.02, high: .02, heel: .008, ...S });
   } },
-  s1_barberose: provisoireCoupe("fort"),
+  // Marchand forain : sa barbe EST une barbe à papa, enroulée au bout sur son cornet. Quelqu'un en a déjà mangé un morceau.
+  s1_barberose: { morph: "fort", nails: false, spec: { shoulder: 20.4, belly: .022 }, make(A, c, m) {
+    const { skin, coat, pants, shoe } = c, oy = m.head.oy, BLEU = "#9fe0f2", CARAMEL = "#b06a35", ROSE = coat, h0 = A.at("Head"), HY = h0.y + oy, HZ = h0.z, F = y => A.torso.at(Math.min(y, 1.43), 0, 0)[2];
+    legs(A, [[-.1, .012, pants], [.3, .022], [1.5, .02], [1.9, .024], [1.9, .026, "#1c2750"], [2.02, .024]], { fold: .004, n: 36, step: .038, shade: (u, a) => Math.round(a / TAU * 36) % 4 === 0 ? 2.3 : 1 });
+    A.wrap(A.torso, [[.868, .01, pants], [1.062, .016], [1.062, .012, "#f8f2ec"], [1.49, .01], [1.49, 0, skin], [1.62, 0]], { cap0: true, fold: .002 });
+    // chemise à manches bouffantes, élastiques dorés, poignets boutonnés
+    arms(A, [[-.2, .014, "#f8f2ec"], [.04, .026], [.24, .036], [.43, .02], [.53, .02], [.64, .03], [.95, .038], [1.3, .046], [1.58, .042], [1.7, .02], [1.7, .024, ROSE], [1.86, .022], [1.86, 0, skin], [2, 0]], { fold: .008, n: 24 });
+    both((s, i) => { A.band(A.arm[s], .48, GOLD, { w: .024, h: .007, out: .022, waves: 14, ...M }); A.place(A.arm[s], 1.78, d(80), .025, ball(.0085, 8), GOLD, { ...M, scale: [1, 1, .6] }); });
+    // gilet à rayures : bords nets, encolure en pointe, liseré et boutons dorés
+    const Y = a => 1.478 - .15 * bell(Math.atan2(sin(a), cos(a)), .3); A.solid(O, grid((u, v) => { const a = u * TAU - PI; return A.torso.at(mix(1.058, Y(a), v), a, .021 + .004 * sin(v * PI)); }, cells(30), even(11), i => i % 2 ? CREAM : ROSE, .007), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: p => A.torso.weight(p, p[1]), ...S });
+    for (let k = 0; k < 4; k++) A.place(A.torso, 1.1 + k * .052, 0, .029, ball(.0095, 9), GOLD, { ...M, scale: [1, 1, .55] }); A.collar("#ffffff", { y: 1.485, rx: .088, rz: .078, z: -.035, r: .022, tilt: .22, flat: 1.15 });
+    // au dos : l'enseigne du marchand, brodée à plat
+    pt(A, 1.3, PI, .15, .15, CREAM, { out: .029, th: .004, e: 1, n: 34, rim: GOLD }); for (const [x, y, w, q] of [[-.026, .012, .056, "#ff9fcb"], [.027, .01, .056, "#ff9fcb"], [0, .035, .056, "#ffc4de"], [0, .004, .06, "#ff9fcb"]]) pt(A, 1.3 + y, PI + x * 6, w, w * .86, q, { out: .034, th: .004, e: 1, n: 20 }); A.patch(A.torso, 1.264, PI, .03, .05, "#ffffff", { out: .034, th: .003, n: 9, stiff: true, form: t => [sin(t) * .017 * (cos(t) > 0 ? 1 : .35 + .65 * (1 + cos(t))), cos(t) * .03], rim: "#e0306f", k: 1 }); for (const q of [-1, 1]) A.strap(A.torso, [[1.285, PI + .06 * q], [1.24, PI + .004 * q]], .004, "#e0306f", { out: .038, th: .003, m: 4 });
+    // tablier long, ourlet festonné, poche à cornets
+    const T0 = 1.075, LEN = .74, i0 = A.lot("main").w.length, Q = cloth(A, { top: T0, a0: d(-84), a1: d(84), len: () => LEN, flare: (v, a) => .05 * v + (.03 * ss(0, .22, v) + .02 * bell(v - .55, .2)) * bell(Math.atan2(sin(a), cos(a)), .8), out: .032, folds: 10, depth: .01, U: 48, V: 13, th: .007, mat: "main", hue: [[0, CREAM], [.83, "#fbe6cc"], [.83, ROSE], [.845, ROSE], [.845, "#fbe6cc"], [.87, "#fbe6cc"], [.87, ROSE], [.9, ROSE], [.9, "#fbe6cc"], [1, "#fbe6cc"]] }), w = trail(A);
+    Q.frill(() => .955, .055, .012, 34, .012, [[0, ROSE], [.62, "#ff86ae"], [1, "#ffd3e2"]], { nv: 3, nu: 90 });
+    both((s, i) => fil(A, Q, Array.from({ length: 9 }, (_, k) => [.02 + .94 * k / 8, d(83.4) * i]), .005, ROSE, .001, { m: 20, mat: "main" })); A.band(A.torso, T0 - .006, ROSE, { w: .036, h: .007, out: .036 }); A.bow(A.torso, T0 - .008, PI, .05, ROSE, { out: .046, tails: 2.4, open: .3 });
+    const ph = v => { const p = Q.at(v, 0); return .098 / Math.hypot(p[0], p[2]); }; piece(A, Q, .17, .43, v => -ph(v), v => ph(v), (u, v) => .012 + .012 * sin(u * PI) * (1 - v * .6), even(18), [[0, 1], [.16, 1], [.16, 0], [.6, 0], [1, 0]], (i, j) => j ? ROSE : "#ffe3c2");
+    deuxPans(A, i0); { const z = Q.at(.17, 0), y0 = z[1], z0 = z[2] + .014, wp = [["Hips", .75], ["LeftUpLeg", .125], ["RightUpLeg", .125]]; [[-.058, .022, .16, "#ffffff", "#ff9fcb"], [0, .028, -.05, "#fff4c8", "#7fd6ea"], [.06, .02, -.2, "#ffffff", "#ff5f93"]].forEach(([x, y, r, a, b]) => { cornet(A, [x, y0 + y + .03, z0], .023, .09, a, b, wp, { rx: .12, rz: r, n: 3 }); const q = ["#ffa9d2", "#a8e6f5", "#ffe08f"][x < 0 ? 0 : x ? 2 : 1]; for (const [X, Y, R] of [[-.012, .036, .02], [.013, .038, .019], [0, .056, .02]]) A.solid(O, ball(R, 9), q, x - sin(r) * Y + X, y0 + y + .008 + Y, z0 + .002, 0, 0, 0, { weight: wp }); });
+      for (const [x, r, l] of [[-.03, .14, .075], [.033, -.1, .09]]) A.solid(O, new T.CylinderGeometry(.0036, .0036, l, 6), "#e2b77c", x, y0 + l * .55, z0 + .012, .1, 0, -r, { weight: wp }); }
+    // la barbe : joues et menton suivent la tête, la masse suit le haut du buste
+    const SUCRE = ["#ffd9ea", "#ffb2d6", "#ff9fcb", "#ff8fc1", "#ff7fb5"], teinte = (p, bite, a) => bite ? "#dd4488" : new T.Color(fade(SUCRE, ss(1.33, 1.68, p[1]))).multiplyScalar(.93 + .07 * sin(p[1] * 130 + p[0] * 85)), wb = p => { const h = ss(1.45, 1.57, p[1]); return [["Head", h], ["Spine2", 1 - h]].filter(x => x[1] > .003); };
+    const J = []; both((s, i) => [[.139, .022, .036, .026], [.141, -.022, .052, .034], [.128, -.066, .07, .042], [.098, -.104, .092, .046], [.053, -.127, .112, .046]].forEach(([x, y, z, r]) => J.push([x * i, HY + y, HZ + z, r]))); J.push([0, HY - .131, HZ + .12, .046]);
+    nuage(A, [0, HY, HZ], [.135, .14, .135], J, teinte, { nu: 60, nv: 31, k: 170, av: .3, weight: [["Head", 1]] });
+    const MB = [[-.085, 1.575, .058], [0, 1.58, .06], [.085, 1.575, .058], [-.098, 1.515, .058], [-.032, 1.525, .066], [.04, 1.516, .054], [.104, 1.51, .055], [-.09, 1.455, .054], [-.022, 1.458, .056], [.052, 1.462, .064], [.105, 1.446, .046], [-.055, 1.405, .05], [.012, 1.4, .054], [.066, 1.405, .046], [-.012, 1.36, .045], [.03, 1.355, .04]].map(([x, y, r]) => [x, y, mix(F(y) + .046, HZ + .088, ss(1.47, 1.6, y)) - abs(x) * .28, r]);
+    const zc = F(1.46) + .03, at = nuage(A, [0, 1.475, zc], [.06, .05, .035], MB, teinte, { h: .07, nu: 76, nv: 50, k: 190, av: .5, weight: wb, mords: [[-.134, 1.542, .035], [-.121, 1.488, .037], [-.12, 1.434, .034]] });
+    // bout enroulé sur le cornet
+    const cz = F(1.33) + .052, spire = Array.from({ length: 22 }, (_, k) => { const t = k / 21, a = t * TAU * 2.6 + .6, r = mix(.044, .026, t); return [.006 + sin(a) * r, mix(1.365, 1.292, t), cz + cos(a) * r * .8]; }); A.lock(spire, [.02, .024, .022, .019, .015, .004], "#ffb2d6", { n: 8, m: 46, k0: 1, tip: "#ffd9ea", bone: "Spine2" }); cornet(A, [.006, 1.34, cz + .004], .043, .138, "#ffffff", "#e0306f", [["Spine2", 1]], { rx: .04, n: 3, tour: .8 });
+    // cristaux de sucre et ticket de tombola resté collé
+    for (let k = 0; k < 10; k++) { const [p, n] = at(-.5 + (k * .618 % 1) * 1.6, .85 + k * .145); colle(A, p, n, starGeo(.0105, 4, .4, .5), "#ffffff", wb(p), { rot: k, ...S }); }
+    { const [p, n] = at(.48, 1.42), g = new T.Shape(); g.moveTo(-.027, -.015); g.lineTo(.027, -.015); g.lineTo(.027, -.005); g.absarc(.027, 0, .005, -PI / 2, PI / 2, true); g.lineTo(.027, .015); g.lineTo(-.027, .015); g.lineTo(-.027, .005); g.absarc(-.027, 0, .005, PI / 2, -PI / 2, true); g.lineTo(-.027, -.015);
+      const w0 = wb(p), N0 = [n[0] * .8, .22, n[2]]; colle(A, p, N0, new T.ExtrudeGeometry(g, { depth: .0024, bevelEnabled: false, curveSegments: 5 }), "#ffc93f", w0, { rot: .3, out: .009, ...S }); colle(A, p, N0, starGeo(.0095, 5, .48, .2), "#e0306f", w0, { rot: .3, out: .0116 }); }
+    // moustache en deux rouleaux, joues, sourcils
+    both((s, i) => { hl(A, [[.002 * i, oy - .031, .154], [.034 * i, oy - .037, .163], [.076 * i, oy - .04, .155], [.112 * i, oy - .022, .133], [.12 * i, oy + .008, .13], [.1 * i, oy + .017, .142], [.088 * i, oy + .002, .15]], [.013, .02, .023, .02, .015, .011, .003], "#ff8cc0", { n: 10, m: 28, tip: "#ffcfe5", k0: 1 }); hl(A, [[.012 * i, oy - .025, .1705], [.05 * i, oy - .027, .1765], [.09 * i, oy - .02, .164]], [.0015, .004, .001], "#ffcfe5", { n: 5, m: 9, k0: 1 });
+      H(A, ball(.026, 12), "#ee7f6c", .087 * i, oy - .004, .114, { scale: [1, .72, .42], ry: .66 * i }); for (let k = 0; k < 3; k++) H(A, ball(.0125 - k * .0012, 9), k % 2 ? "#c4eef8" : BLEU, (.026 + k * .019) * i, oy + .063 + .005 * sin(k * 1.6), .143 - k * .008, { scale: [1.15, .8, .7] }); });
+    // cheveux de sucre bleu, houppe et canotier de travers
+    const HB = [[0, .1, .108, .044], [-.052, .094, .096, .041], [.054, .096, .094, .04], [-.1, .08, .06, .038], [.1, .08, .06, .038]]; both((s, i) => HB.push([.128 * i, .045, .006, .036], [.122 * i, .0, -.05, .04], [.082 * i, -.034, -.092, .046], [.1 * i, .062, -.07, .05], [.034 * i, .02, -.12, .052], [.03 * i, -.06, -.11, .042])); HB.push([0, .1, -.08, .06], [0, .13, .02, .06]);
+    nuage(A, [0, HY, HZ], [.128, .134, .128], HB.map(([x, y, z, r]) => [x, y + HY, z + HZ, r]), p => new T.Color(fade(["#62bfe2", "#84d2ef", BLEU, "#c4eef8"], ss(HY - .1, HY + .18, p[1]))).multiplyScalar(.94 + .06 * sin(p[1] * 120 + p[0] * 70)), { nu: 54, nv: 33, k: 170, weight: [["Head", 1]], noyau: (a, t) => { const l = COURT(Math.atan2(sin(a), cos(a))); return .128 + .03 * ss(l, l - .16, t); } });
+    const hat = { y: oy + .128, z: -.018, rx: -.12, rz: .2 }, PAILLE = "#f3d48a", P2 = "#e6bf6c", hp = (x, y, z) => new T.Vector3(x, y, z).applyEuler(new T.Euler(hat.rx, 0, hat.rz)).add(new T.Vector3(0, hat.y, hat.z));
+    tour(A, [[0, .1, P2], [-.001, .135], [.0, .165, PAILLE], [-.001, .195], [.004, .202, P2], [.01, .197, PAILLE], [.0105, .18, P2], [.012, .163, PAILLE], [.0125, .146, P2], [.014, .127, PAILLE], [.03, .1255], [.045, .1245, P2], [.058, .1238, PAILLE], [.07, .1232, P2], [.079, .121, PAILLE], [.082, .114], [.083, .085, P2], [.084, .055, PAILLE], [.084, .025, P2]], { ...hat, n: 36, cap1: true, warp: q => { q.z *= 1.06; } });
+    { const p = hp(0, .034, 0); H(A, grid((u, v) => { const a = u * TAU + (v - .5) * .16; return [sin(a) * .1295, (v - .5) * .037, cos(a) * .1295 * 1.06]; }, cells(24), even(1), i => i % 2 ? CREAM : ROSE, .003), "#ffffff", p.x, p.y, p.z, { rx: hat.rx, rz: hat.rz, ...S }); const q = hp(.127, .034, .035); for (const [a, l] of [[.5, .05], [2.5, .05], [3.6, .06], [-.75, .058]]) hl(A, [[q.x, q.y, q.z], [q.x + .012, q.y + cos(a) * l * .55 + .004, q.z + sin(a) * l * .6], [q.x + .008, q.y + cos(a) * l, q.z + sin(a) * l]], [.007, .016, a > 3 || a < 0 ? .013 : .006], a > 3 || a < 0 ? CREAM : ROSE, { flat: .3, face: [1, 0, 0], n: 8, m: 8, ...S }); H(A, ball(.0115, 9), GOLD, q.x + .01, q.y, q.z, M); }
+    A.shoes({ c: shoe, sole: "#5a3320", trim: CARAMEL, laces: CARAMEL, size: 1.05, high: .026 }); both((s, i) => { const P = A.at(s + "Foot"), B = A.at(s + "ToeBase"), e = Math.atan2(B.x - P.x, B.z - P.z), z = .122, x = -.004 * i; A.solid(O, ball(1, 18), CARAMEL, P.x + sin(e) * z + cos(e) * x, .052, P.z + cos(e) * z - sin(e) * x, .12, e, 0, { scale: [.0515, .038, .073], weight: [[s + "ToeBase", 1]], ...S }); });
+  } },
   s1_tess: provisoireCoupe("femme"),
   s1_vermillon: provisoireCoupe("femme"),
 };
@@ -144,12 +205,12 @@ export const CASIER = [
  *  Deux tenues ne peuvent pas avoir la même attitude avec les mêmes touches (test/corps.test.cjs). */
 export const ATTITUDES = {
   s1_lumignon: ["pense", { ex: "serein", yaw: .12, lk: .3 }],
-  s1_barberose: ["croise", { lk: .314 }],
+  s1_barberose: ["ceinture", { ex: "joy", yaw: -.1, sw: .1 }],
   s1_tess: ["lunettes", { lk: .315 }],
   s1_vermillon: ["mannequin", { lk: .316 }],
 };
 
 /** Coupe des jupes : s1_x: "longue" (robe jusqu'au sol) ou "courte" (jupe courte, robe ouverte devant). Rien pour un pantalon. */
 export const ROBES = {
-  s1_lumignon: "courte",
+  s1_lumignon: "courte", s1_barberose: "courte",
 };
