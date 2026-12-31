@@ -9,6 +9,7 @@ import { lobbyProps } from "./lobbyProps.js";
 import { robeLongue } from "./lobbyAttitudes.js";
 import { markRest, resetFit } from "./rig.js";
 import { poseHand } from "./hands.js";
+import { Melange } from "./melange.js";
 import { guardHands } from "./guard.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
@@ -1075,7 +1076,9 @@ export class Character {
       sk.poseOwner = root;
       seen.add(sk);
       const update = sk.update;
-      sk.update = function () { if (!root.reusePose) update.call(this); };
+      sk.refait = () => { update.call(sk); sk.poseN = root.poseN; };
+      // corps rigide (corpsRigide.js) : la table des os reste bonne tant qu'elle date de la dernière pose (poseN absent ailleurs : toujours refaite)
+      sk.update = () => { if (root.reusePose || root.poseN >= 0 && sk.poseN === root.poseN) return; if (root.rigide) root.rattrape(); sk.refait(); };
     });
   }
 
@@ -1138,6 +1141,7 @@ export class Character {
     for (const n of ["Walk", "Run"]) if (this.actions[n]) this.actions[n].timeScale = 0; // temps piloté par la vraie vitesse (plus de pieds qui glissent)
     this.locoPhase = Math.random();
     this.weights = { Idle: 1, Walk: 0, Run: 0 };
+    this.melange = Melange.de(this);
     // longueurs des os des jambes (pour l'IK)
     this.root.updateMatrixWorld(true);
     const b = this.bones;
@@ -1162,6 +1166,7 @@ export class Character {
   }
 
   setSkin(id) {
+    this.posee = true;
     this.handGuard = null;
     const s = (castSkin && String(id).startsWith("g:") && castSkin(id)) || SKIN_BY_ID[baseSkinId(id)] || SKIN_BY_ID.default; this.skin = skinStyleOf(id) ? s.id + "~" + skinStyleOf(id) : s.id; const style = skinStyleOf(id);
     this.lobbyBase=s.id; this.robe=robeLongue(s.id);
@@ -1515,6 +1520,7 @@ export class Character {
 
   // ---------- Mise à jour ----------
   update(dt, speed = 0) {
+    this.posee = true;
     gust(this,dt,speed);
     const follow = !this.overlay && !this.aiming && !this.ragdoll && !this.healing && this.attackT<0 && this.inspectT<0 && (this.state==="idle" || this.state==="walk");
     if (this.gazeTarget || this.gazePitch || this.gaze || this.gazeY) {
@@ -1594,7 +1600,7 @@ export class Character {
       const runK = st === "crouchwalk" ? 0 : Math.min(1, Math.max(0, (sp - 1.9) / 1.6));
       if (moving) { target.Walk = 1 - runK; target.Run = runK; } else target.Idle = 1;
       const k = Math.min(1, dt * 9);
-      for (const n in target) { this.weights[n] += (target[n] - this.weights[n]) * k; this.actions[n]?.setEffectiveWeight(this.weights[n]); }
+      for (const n in target) { this.weights[n] += (target[n] - this.weights[n]) * k; if (Math.abs(target[n] - this.weights[n]) < 1e-5) this.weights[n] = target[n]; this.actions[n]?.setEffectiveWeight(this.weights[n]); }
       const back = Math.abs(this.moveDir || 0) > 2.1 && sp > 0.4; // à reculons : la phase tourne à l'envers
       if (LOCO && moving) {
         // cadence posée : proche de celle du modèle, elle n'augmente que doucement avec la vitesse (la foulée s'allonge à la place)
@@ -1615,7 +1621,7 @@ export class Character {
       if (look) { this.bones.Neck.quaternion.copy(look.neck); this.bones.Head.quaternion.copy(look.head); }
       if (this.flightClip?.active) resetTravel(this);
       if (this.robePas) this.petitsPas(false);
-      this.mixer.update(dt);
+      if (this.melange) this.melange.update(dt); else this.mixer.update(dt);
       if (this.robe && speed > 0.4) this.petitsPas(true);
       if (this.travel || this.travelW) saveTravel(this);
       if ((this.guardLook !== undefined || this.gaze || this.gazeY || this.magCheck || this.lookBase) && this.bones.Neck && this.bones.Head) {

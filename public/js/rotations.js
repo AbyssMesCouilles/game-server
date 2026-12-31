@@ -246,7 +246,7 @@ export class Rotations {
       if(a.k==="rot_grappin" || a.k==="rot_liane") {
         const char=self ? g.me:other.char;
         const hand=char.bones?.LeftHand;
-        if (hand && a.age>.07 && !char.held?.visible) this.tmp.setFromMatrixPosition(hand.matrixWorld);
+        if (hand && a.age>.07 && !char.held?.visible) hand.getWorldPosition(this.tmp); // entre deux poses, la matrice de l'os attend (corpsRigide.js)
         else { this.tmp.copy(p); this.tmp.y+=1.28; }
         cable(mesh,this.tmp,a.b);
       } else {

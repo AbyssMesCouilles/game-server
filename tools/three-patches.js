@@ -349,6 +349,8 @@ function setValueV4fArray( gl, v ) {
   // 20) Lampe éteinte (l'éclair des tirs, presque toujours) : ni distance ni atténuation calculées pour chaque pixel.
   chunk("lights_pars_begin", r => r("out IncidentLight light ) {\n\t\tvec3 lVector = pointLight.position - geometryPosition;",
     "out IncidentLight light ) {\n\t\tif ( pointLight.color == vec3( 0.0 ) ) { light.color = vec3( 0.0 ); light.direction = vec3( 0.0, 1.0, 0.0 ); light.visible = false; return; }\n\t\tvec3 lVector = pointLight.position - geometryPosition;"));
+  // 21) Joueur caché en entier derrière un mur (game.js, vueFraiche) : absent de l'image, présent dans les ombres.
+  rep("\t\tfunction projectObject( object, camera, groupOrder, sortObjects ) {\n\n\t\t\tif ( object.visible === false ) return;", "\t\tfunction projectObject( object, camera, groupOrder, sortObjects ) {\n\n\t\t\tif ( object.visible === false || object.derriere === true ) return;");
   return src;
 }
 

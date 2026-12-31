@@ -1,3 +1,4 @@
+import { corpsRigide } from "./corpsRigide.js";
 import { Metro } from "./metro.js";
 import { LooseDecor } from "./looseProps.js";
 import { socialLife } from "./attention.js";
@@ -86,11 +87,6 @@ const RAG_R = [0.15, 0.16, 0.12, 0.09, 0.09, 0.07, 0.07, 0.06, 0.06, 0.1, 0.1, 0
 const SEND_INTERVAL = 0.05;
 const killIcon = w => KILL_ICON[w] || (w === "headshot" ? "🎯" : w === "explosion" ? "💥" : w === "flamethrower" ? "🔥" : itemIcon(w) === "·" ? "☠" : itemIcon(w));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-// Personnage d'un autre joueur ou PNJ masqué (hors champ) : ses matrices ne sont pas recalculées. Dès qu'il réapparaît,
-// sa racine (qui bouge à chaque image) force la mise à jour de tous ses os. (Pas pour le joueur local : son arme sert
-// encore quand il est masqué en visée.)
-const UMW = THREE.Object3D.prototype.updateMatrixWorld;
-function skipHidden(force) { if (this.visible && (!this.reusePose || force)) UMW.call(this, force); }
 
 
 // Les impacts successifs utilisent exactement les mêmes images clés.
@@ -131,7 +127,7 @@ export class PlaygroundGame {
     this.remotes = new Map(); this.ragdolls = new Map();
 
     // Joueur local
-    this.me = new Character(); this.me.faceNear = true;
+    this.me = new Character(); this.me.faceNear = true; this.me.cacheRig(); corpsRigide(this.me);
     this.scene.add(this.me.root);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3();
     this.yaw = 0; this.pitch = -0.15; this.facing = 0;
@@ -419,7 +415,7 @@ export class PlaygroundGame {
     this.habitants = HabitantsLot.ok(this) ? new HabitantsLot(this, [...this.npcPool.values()].flat()) : null;
     prepareTenus(this.scene, [...new Set((this.world.map.habitants || []).map(h => h.prop))]);
     room.state.npcs.onAdd((n, id) => {
-      const o = { state: n, skin: n.skin, char: this.npcPool.get(n.skin)?.pop() || new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry }; o.char.root.updateMatrixWorld = skipHidden; o.char.cacheRig();
+      const o = { state: n, skin: n.skin, char: this.npcPool.get(n.skin)?.pop() || new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry }; o.char.cacheRig(); corpsRigide(o.char);
       o.char.root.position.copy(o.target); o.char.root.rotation.y = n.ry; this.scene.add(o.char.root);
       if (n.w) o.char.setWeapon(n.w);
       if (n.prop) { o.prop = makeFire(n.prop, this.scene); o.prop.root.position.set(n.x + Math.sin(n.ry) * 0.95, n.y, n.z + Math.cos(n.ry) * 0.95); this.scene.add(o.prop.root); o.prop.root.rotation.y = n.ry; } // feu devant les survivants / campeurs
@@ -482,7 +478,7 @@ export class PlaygroundGame {
       }
       const r = { state: p, char: new Character(p.skin), target: new THREE.Vector3(p.x, p.y, p.z), ry: p.ry, emoteSeq: p.anim === "emote" ? -1 : p.emoteSeq, punchSeq: p.punchSeq,
         stepDist: 0, last: new THREE.Vector3(p.x, p.y, p.z), prevAnim: p.anim };
-      r.char.root.position.copy(r.target); r.char.root.updateMatrixWorld = skipHidden; r.char.cacheRig(); this.scene.add(r.char.root); r.char.setVest(p.ar > 0, p.ar > 0); r.char.setBag(p.bag); r.jetSeq = p.jet;
+      r.char.root.position.copy(r.target); r.char.cacheRig(); corpsRigide(r.char); this.scene.add(r.char.root); r.char.setVest(p.ar > 0, p.ar > 0); r.char.setBag(p.bag); r.jetSeq = p.jet;
       r.tag = this.tagLayer.add(); r.tagSpot = false;
       const paintTag = r.paintTag = () => {
         const mine = this.myTeam();
@@ -2032,15 +2028,21 @@ export class PlaygroundGame {
     this.projM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.projM);
     const entre = root => !root.visible && this.frustum.intersectsSphere((s.center.set(root.position.x, root.position.y + 1, root.position.z), s));
     for (const r of this.remotes.values()) if (!r.isSpec && !r.state.loading && entre(r.char.root)) { r.char.root.visible = true; r.char.root.reusePose = false; }
+    // joueur entièrement couvert par un mur : pas dessiné à l'écran (son ombre, elle, reste dessinée)
+    const vue = this.vue ??= vueDirecte(this.world.colliders);
+    for (const r of this.remotes.values()) { const c = r.char, root = c.root; root.derriere = root.visible && !c.emoting && !c.healing && !c.ragdoll && vue.cacheSur(r, root.position, cam.position, 1.5, c.aiming || c.aimPitch > 0.2 || c.attackT >= 0 ? 2.75 : 2.3); }
     for (const o of this.npcs.values()) if (o.hors && o.murs?.vu !== false && entre(o.char.root)) {
       o.hors = false; o.char.root.visible = true; o.char.root.reusePose = false;
       o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; o.neuve = true; o.prop?.update(0, o.act);
     }
   }
-  updateNpcs(dt) {
-    const vue = this.vue ??= vueDirecte(this.world.colliders), cam = this.camera.position, zone = this.world.sun?.castShadow ? this.world.sun.shadow.camera.right + 3 : 0, maintenant = performance.now(); vue.oeil(cam, dt);
+  updateNpcs(image) {
+    const vue = this.vue ??= vueDirecte(this.world.colliders), cam = this.camera.position, zone = this.world.sun?.castShadow ? this.world.sun.shadow.camera.right + 3 : 0, maintenant = performance.now(); vue.oeil(cam, image);
     const sphere = this.sphere ??= new THREE.Sphere(new THREE.Vector3(), 1.4);
     for (const [id, o] of this.npcs) {
+      // ni à l'écran ni visible derrière son mur : revu 480 fois par seconde (le contrôle des murs a un huitième de seconde d'avance)
+      o.pas = (o.pas ?? Math.random() / 480) + image; if (!o.char.root.visible && !o.tenu && o.pas < 1 / 480) continue;
+      const dt = o.pas; o.pas = 0;
       const root = o.char.root, rag = this.ragdolls.has(o.char), held = !rag && !o.state.dead && this.street.hold(id, o, dt); // tenu par un joueur : collé à lui, sans retard
       o.tenu = held;
       if (!rag && !o.state.dead && !held) {

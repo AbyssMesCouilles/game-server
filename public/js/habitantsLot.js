@@ -207,7 +207,7 @@ export class HabitantsLot {
     }
     if (neuf || !p.vu) { p.lot.setGeometryIdAt(i, p.id); p.x = NaN; }
     if (neuf || o.neuve) { // la pose vient d'être recalculée : les os sont relus une seule fois
-      root.reusePose = false; root.updateMatrixWorld(); p.sk.update(); const B = p.sk.boneMatrices, n = p.nb * 16;
+      root.reusePose = false; c.posee = true; root.updateMatrixWorld(); p.sk.update(); const B = p.sk.boneMatrices, n = p.nb * 16;
       if(c.fabric) c.fabric.u.toArray(D,d+20);
       else D[d+23]=0;
       D.set(B.length > n ? B.subarray(0, n) : B, d + TETE * 4); p.inv.copy(root.matrixWorld).invert(); p.x = NaN; o.neuve = false; this.sales[i] = 1;
