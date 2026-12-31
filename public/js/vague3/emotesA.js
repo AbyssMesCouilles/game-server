@@ -336,11 +336,11 @@ function drapTapis(R) {
   return g;
 }
 /** Une flaque de lumière s'ajoute à tout ce qui est dessous : une toile à cheval, dessous d'un côté et dessus de l'autre, serait coupée en deux tons. Une fois la toile
- *  dessinée, on la repasse sans couleur, un peu plus près de l'œil et à la même place à l'écran : la flaque, plus loin, ne la touche plus. */
+ *  dessinée, on la repasse sans couleur, juste assez près de l'œil pour passer devant une flaque haute de h, à la même place à l'écran : la flaque ne la touche plus. */
 function abrite(toile, h) {
   const m = new THREE.Mesh(toile.geometry, toile.material.clone()); m.material.colorWrite = false; m.receiveShadow = true; m.renderOrder = 9; toile.add(m);
   m.onBeforeRender = (r, s, cam) => {
-    const e = m.matrixWorld.copy(toile.matrixWorld).elements, o = cam.matrixWorld.elements, k = 1 - h / max(o[13] - e[13], 3 * h);
+    const e = m.matrixWorld.copy(toile.matrixWorld).elements, o = cam.matrixWorld.elements, x = o[12] - e[12], y = o[13] - e[13], z = o[14] - e[14], d = h - .007 + .004 * sqrt(x * x + y * y + z * z), k = 1 - d / max(y, 3 * d);
     for (let i = 0; i < 12; i++) if (i % 4 < 3) e[i] *= k; for (let i = 0; i < 3; i++) e[12 + i] = o[12 + i] + (e[12 + i] - o[12 + i]) * k;
   }; return m;
 }
@@ -521,7 +521,7 @@ export const EFFETS = {
     // chaque objet a sa hauteur, lue sous lui seul ; à cheval sur un bord, la toile suit la marche comme un tissu, et les rouleaux s'appuient dessus
     const P = new THREE.Vector3(), dalle = lay.geometry, HP = [0, 0, 0, 0]; let R = null, drap = null, abri = null, ry = 0, rp = 0;
     const sol = suitSol(c, () => { R = relief(c, -.43, .43, Z0, Z1, DX, DZ); for (let i = 0; i < 4; i++) HP[i] = pied(c, i % 2 ? .6 : -.6, i > 1 ? .78 : -.52, .1); drap?.dispose(); drap = R.bosse ? drapTapis(R) : null; lay.geometry = drap || dalle;
-      if (abri) { abri.removeFromParent(); abri.material.dispose(); abri = null; } const f = drap && flaque(c, -.43, .43, Z0, Z1, R.h + .018); if (f) abri = abrite(lay, f + .06); });
+      if (abri) { abri.removeFromParent(); abri.material.dispose(); abri = null; } const f = drap && flaque(c, -.43, .43, Z0, Z1, R.h + .018); if (f) abri = abrite(lay, f); });
     const appui = z => { ry = R.h; rp = 0; if (!R.bosse) return; let a = R.dessus(-.4, z), b = R.dessus(.4, z); const m = max(a, b); a = max(a, cale(m, a)); b = max(b, cale(m, b)); let k = 0; for (const u of [.25, .5, .75]) k = max(k, R.dessus(-.4 + .8 * u, z) - lerp(a, b, u) - .02); ry = (a + b) / 2 + k; rp = (b - a) / .8; };
     return { update(t) {
       const zf = roule(t), L = max(.02, zf - Z0), d = chemin(t), on = pop(t / .2) * (1 - seg(t, 7.84, 7.98)), reste = 1 - (zf - Z0) / (Z1 - Z0), rf = .042 + .085 * sqrt(max(0, reste)); sol(t);

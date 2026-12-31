@@ -39,13 +39,14 @@ export function releveSol(map) {
   const boite = (d, tour) => volume(forme((d.min[0] + d.max[0]) / 2, (d.min[2] + d.max[2]) / 2, (d.max[0] - d.min[0]) / 2, (d.max[2] - d.min[2]) / 2, tour, 0, d.max[1]), d.min[1]);
   for (const b of map.boxes || []) { const s = boite(b, 0); if (b.brk) continue; if (!b.pass) range(murs, s); if (b.look === "glowPool") flaques.push(s); if (!b.hidden && !CLAIR.has(b.look)) garde(s); }
   for (const d of map.decor || []) {
+    // la flaque de lumière que world.js pose la nuit sous chaque lampadaire
+    if (d.look === "light" && d.min && d.max?.[1] > 2.5 && map.mode !== "heist") flaques.push(forme((d.min[0] + d.max[0]) / 2, (d.min[2] + d.max[2]) / 2, 4.5, 4.5, 0, 0, .04));
     if (d.rotX || d.rotZ) continue; let s = null;
     if (d.type === "img") { if (d.flat) s = forme(d.x, d.z, d.w / 2, d.h / 2, d.ry || 0, 0, d.y); }
     else if (d.type === "cyl") { if (!d.axis) s = volume(forme(d.x, d.z, 0, 0, 0, d.r2 ?? d.r, d.y1), d.y0); }
     else if (!d.type && d.min) s = boite(d, d.rotY || 0);
     if (s && !CLAIR.has(d.look)) garde(s);
-    // les flaques de lumière : celles du décor, et celle que world.js pose la nuit sous chaque lampadaire
-    if (s && d.look === "glowPool") flaques.push(s); else if (d.look === "light" && d.min && d.max[1] > 2.5 && map.mode !== "heist") flaques.push(forme(s.x, s.z, 4.5, 4.5, 0, 0, .04));
+    if (s && d.look === "glowPool") flaques.push(s);
   }
   L.sort((a, b) => a.y - b.y);
   for (const s of L) {
