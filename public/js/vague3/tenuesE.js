@@ -219,8 +219,8 @@ export const COUPES = {
     hl(A, [[.012, oy - .094, a0 + .07], [.014, oy - .115, a0 + .092], [.016, oy - .15, a0 + .098], [.017, oy - .168, a0 + .088]], [.012, .019, .021, .012], "#ff3f6f", { n: 14, m: 16, flat: .3, k0: .9 }); hl(A, [[.014, oy - .108, a0 + .097], [.017, oy - .15, a0 + .1045]], [.0018, .0012], "#c2224f", { n: 5, m: 6 });
     // houppe : le bec du ballon, noué au sommet du crâne
     H(A, ball(.017, 12), FONCE, 0, oy + a0 * 1.03, 0); H(A, lat([[.004, 0], [.009, .012], [.02, .026], [.017, .028], [.004, .018]], 18), ROSE, 0, oy + a0 * 1.05, 0, { rz: .2 });
-    // queue : 22 cm et une bulle, sous la place du sac
-    const q = { weight: () => [["Hips", 1]], k0: 1 }; A.lock([[0, .904, -.112], [0, .91, -.17], [0, .934, -.25], [0, .97, -.32]], [.012, .03, .032, .031, .011], ROSE, { n: 20, m: 24, face: [1, 0, 0], ...q }); A.solid(O, ball(.017, 12), FONCE, 0, .973, -.324, 0, 0, 0, q); A.solid(O, ball(.044, 22), CLAIR, 0, .999, -.36, 0, 0, 0, q); A.solid(O, ball(.012, 10), LUMI, -.02, 1.021, -.39, 0, 0, 0, { ...q, scale: [1, .7, .5] }); A.solid(O, ball(.022, 12), FONCE, 0, .904, -.116, 0, 0, 0, q);
+    // queue : un boudin arrondi et une bulle, du bas du dos vers le côté droit, à côté du sac
+    const q = { weight: () => [["Hips", 1]], k0: 1 }; A.lock([[-.074, 1.012, -.133], [-.14, .986, -.174], [-.222, .986, -.2], [-.292, 1.028, -.208], [-.326, 1.09, -.204], [-.336, 1.142, -.199]], [.012, .025, .028, .028, .027, .024, .01], ROSE, { n: 20, m: 30, face: [0, 1, 0], ...q }); A.solid(O, ball(.017, 12), FONCE, -.337, 1.144, -.199, 0, 0, 0, q); A.solid(O, ball(.044, 22), CLAIR, -.342, 1.186, -.197, 0, 0, 0, q); A.solid(O, ball(.012, 10), LUMI, -.36, 1.208, -.227, 0, 0, 0, { ...q, scale: [1, .7, .5] }); A.solid(O, ball(.023, 12), FONCE, -.072, 1.013, -.133, 0, 0, 0, q);
   } },
   // Chevalier de cartons : boîte ondulée sur un pyjama rayé, boîtes à œufs aux épaules, heaume relevé, bottes de pluie.
   s1_carton: { morph: "fort", look: { roughness: .82, metalness: 0 }, nails: false, spec: { pec: .006 }, make(A, c, m) {
@@ -232,9 +232,9 @@ export const COUPES = {
     A.collar("#ffffff", { y: 1.474, rx: .112, rz: .092, z: -.042, r: .02, tilt: .36, open: .5, flat: .8 });
     // plastron : une boîte dépliée puis pliée au plus près du buste (les bras passent devant), un panneau dans le dos, des bretelles d'adhésif
     const TO = A.torso, y0 = 1.155, zb = -.182, L = .2, PT = { weight: p => TO.weight([0, p[1], 0], p[1]) }, box = (g, k, x, y, z, rx = 0, ry = 0, rz = 0, o = {}) => A.solid(O, g, k, x, y, z, rx, ry, rz, { ...PT, ...o });
-    const PL = pliure(y => { const t = (y - y0) / .205, h = Math.max(0, y - 1.4), zf = mix(.134, .146, Math.min(1, t)) - h * .72, x2 = mix(.188, .226, Math.min(1, t)) - h * .4, z2 = mix(.066, .084, Math.min(1, t)) - h * .6; return [[-L, zb + .006], [-x2, z2], [-.108, zf], [.108, zf], [x2, z2], [L, zb + .006]]; }, y0 + .1);
-    const coupeH = segments([[0, .27], [.07, .27], [.09, .32], [.142, .32], [.156, .21], [.2, .118], [.27, .092], [.36, .1], [.45, .14], [.6, .14]]), bordS = [0, .07, .09, .142, .156, .2, .27, .36], bout = PL.plis[5];
-    box(feuille(PL, [...bordS.slice(1).map(x => -x), ...bordS, bout, -bout].sort((a, b) => a - b), () => y0, s => y0 + coupeH(Math.abs(s)), { c: KRAFT, c2: OMBRE, cote: blendColor(KRAFT, OMBRE, .14), ypli: 1.4, ...TR }), "#ffffff", 0, 0, 0);
+    const PL = pliure(y => { const t = (y - y0) / .205, h = Math.max(0, y - 1.4), zf = mix(.134, .146, Math.min(1, t)) - h * .72, x2 = mix(.188, .226, Math.min(1, t)) - h * .4, z2 = mix(.066, .084, Math.min(1, t)) - h * .6; return [[.0012 - L, zb - .0092], [-x2, z2], [-.108, zf], [.108, zf], [x2, z2], [L - .0012, zb - .0092]]; }, y0 + .1);
+    const coupeH = segments([[0, .27], [.07, .27], [.09, .32], [.142, .32], [.156, .21], [.2, .118], [.27, .092], [.36, .1], [.45, .14], [.6, .14]]), bordS = [0, .07, .09, .142, .156, .2, .27, .36], bout = PL.plis[5], joint = bout - .0062;
+    box(feuille(PL, [...bordS.slice(1).map(x => -x), ...bordS, joint, -joint].sort((a, b) => a - b), () => y0, s => y0 + coupeH(Math.abs(s)), { c: KRAFT, c2: OMBRE, cote: blendColor(KRAFT, OMBRE, .14), ypli: 1.4, ...TR }), "#ffffff", 0, 0, 0);
     box(plaque([[-L, 0], [L, 0], [L, .16], [.19, .19], [.184, .3], [.176, .322], [.1, .322], [.078, .3], [-.078, .3], [-.1, .322], [-.176, .322], [-.184, .3], [-.19, .19], [-L, .16]], .008, KRAFT, { ...TR, c2: OMBRE }), "#ffffff", 0, y0, zb, 0, PI, 0);
     const adh = (g, s, y, rz = 0, k = "#ffffff") => box(colle(PL, g, s, y, .0026, rz), k, 0, 0, 0, 0, 0, 0, VERNI), dechire = (w, h, n = 12) => sheet((u, v) => { const e = Math.round(v * 4) % 2 ? .006 : 0; return [(u - .5) * (w - e * 2 * (u < .01 || u > .99 ? 1 : 0)), (v - .5) * h, 0]; }, n, 4, { th: .001 });
     both((s, i) => {
@@ -245,7 +245,7 @@ export const COUPES = {
     box(plaque([[-.092, 0], [.092, 0], [.078, -.052], [-.078, -.052]].reverse(), .007, CLAIR, { ...TR, c2: KRAFT }), "#ffffff", 0, y0 + .002, .126, -.26, 0, 0); box(plaque([[-.18, 0], [.18, 0], [.154, -.072], [-.154, -.072]].reverse(), .007, CLAIR, { ...TR, c2: KRAFT }), "#ffffff", 0, y0, zb, -.36, PI, 0);
     // adhésifs : une ceinture brune autour de la boîte, une réparation bleue en travers
     const bande = (w, h) => [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2 - .006, -h / 4], [w / 2, 0], [w / 2 - .006, h / 4], [w / 2, h / 2], [-w / 2, h / 2], [.006 - w / 2, h / 4], [-w / 2, 0], [.006 - w / 2, -h / 4]];
-    box(feuille(PL, [-bout, 0, bout], () => y0 + .011, () => y0 + .045, { c: ADHESIF, k: .003, rangs: [2, 0] }), "#ffffff", 0, 0, 0, 0, 0, 0, VERNI); box(plaque(bande(L * 2 + .004, .034), .0012, ADHESIF), "#ffffff", 0, y0 + .028, zb - .008, 0, PI, 0, VERNI);
+    box(feuille(PL, [-bout, -joint, ...bordS.slice(1).map(x => -x), ...bordS, joint, bout].sort((a, b) => a - b), () => y0 + .011, () => y0 + .045, { c: ADHESIF, k: .0035, rangs: [2, 0] }), "#ffffff", 0, 0, 0, 0, 0, 0, VERNI); box(plaque(bande(L * 2 + .004, .034), .0012, ADHESIF), "#ffffff", 0, y0 + .028, zb - .008, 0, PI, 0, VERNI);
     adh(dechire(.16, .034), -.118, y0 + .088, .62, BLEU); box(plaque(bande(.15, .03), .0012, BLEU), "#ffffff", .1, y0 + .235, zb - .0088, 0, PI, .5, VERNI);
     // blason au gros feutre : un cœur de travers, gribouillé
     const f = (g, k, x, y, rz = 0, s = 1) => box(colle(PL, g, x, y, .0012, rz, s), k, 0, 0, 0), dos = (g, k, x, y, rz, s, z = zb - .0088) => box(g, k, x, y, z, 0, PI, rz, { scale: s });
