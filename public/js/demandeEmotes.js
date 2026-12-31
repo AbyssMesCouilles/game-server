@@ -270,11 +270,11 @@ function halfHeart(s) {
 }
 const fadeCone = () => { const g = new THREE.ConeGeometry(1, 1, 24, 1, true).translate(0, -.5, 0), p = g.attributes.position, a = new Float32Array(p.count * 4); for (let i = 0; i < p.count; i++) a.set([1, 1, 1, p.getY(i) > -.5 ? .42 : 0], i * 4); g.setAttribute("color", new THREE.BufferAttribute(a, 4)); return g; };
 /** Faisceau : opaque au cœur, fondu sur les bords selon l'angle de vue. */
-const beamMat = () => { const m = glowMat(); m.onBeforeCompile = s => {
+export const beamMat = () => { const m = glowMat(); m.onBeforeCompile = s => {
   s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vBn; varying vec3 vBv;").replace("#include <project_vertex>", "#include <project_vertex>\nmat3 bim = mat3(instanceMatrix); vBn = mat3(modelViewMatrix) * (bim * (normal / vec3(dot(bim[0], bim[0]), dot(bim[1], bim[1]), dot(bim[2], bim[2])))); vBv = -mvPosition.xyz;");
   s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vBn; varying vec3 vBv;").replace("#include <color_fragment>", "#include <color_fragment>\nfloat bk = abs(dot(normalize(vBn), normalize(vBv))); diffuseColor.a *= bk * bk;"); }; return m; };
 const fadeDisc = () => { const g = new THREE.CircleGeometry(1, 28).rotateX(-PI / 2), p = g.attributes.position, a = new Float32Array(p.count * 4); for (let i = 0; i < p.count; i++) a.set([1, 1, 1, hypot(p.getX(i), p.getZ(i)) < .5 ? .8 : 0], i * 4); g.setAttribute("color", new THREE.BufferAttribute(a, 4)); return g; };
-const glowMat = o => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, ...o });
+export const glowMat = o => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, ...o });
 /** Bouteille sans marque : verre teinté, col et capsule. */
 const bottleGeo = () => lathe([[0, 0], [.036, 0], [.04, .01], [.04, .135], [.035, .158], [.0165, .196], [.0145, .27], [.018, .274], [.018, .286], [0, .286]], 16);
 /** Étiquette crème, bande de couleur et capsule dorée, posées sur la bouteille. */

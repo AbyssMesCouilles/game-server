@@ -18,7 +18,7 @@ import wire from "../../shared/wire.js";
 import { Character, EMOTES, ACTS, WALK_ACTS } from "./character.js";
 import { syncBatches } from "./spriteBatch.js";
 import { CrowdParts } from "./crowd.js";
-import { warmVariants } from "./warmup.js";
+import { ombresTemoins, warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
 import { buildAmbient, makeFire, prepareTenus, rangeTenus } from "./ambient.js";
 import { vueDirecte } from "./vueDirecte.js";
@@ -215,9 +215,13 @@ export class PlaygroundGame {
       if (this.renderer.compileAsync) { const done = () => { this.compiling = null; }; this.compiling = postfx.compileAsync(this.renderer, this.scene, this.camera).then(done, done); }
       else { this.renderer.compile(this.scene, this.camera); this.render(); }
       warmVariants(this.renderer, this.scene, this.camera); // déjà fait au salon en général ; sinon compilé en parallèle
+      ombresTemoins(this.scene, true);
     } catch (e) { console.warn("préchauffage", e); }
     finally { this.fx.clear(true); }
   }
+
+  /** Tour de préparation fini (main.js) : la carte est rendue telle quelle. */
+  prepared() { this.warmSteps = 0; ombresTemoins(this.scene, false); }
 
   // ---------------- Réseau ----------------
   bindRoom() {

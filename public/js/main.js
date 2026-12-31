@@ -2380,7 +2380,7 @@ async function enterGame(room) {
       const drawn = (game.frame || 0) - f0 >= 3 && !(game.warmSteps > 0);
       if (drawn && !fence) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
       const done = fence && gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED;
-      if (done || performance.now() - t0 > 5000) { if (fence) gl.deleteSync(fence); game.warmSteps = 0; hideGameLoading(); if (gpuPace.sampling) gpuPace.kick = 60; } else setTimeout(wait, 16);
+      if (done || performance.now() - t0 > 5000) { if (fence) gl.deleteSync(fence); game.prepared(); hideGameLoading(); if (gpuPace.sampling) gpuPace.kick = 60; } else setTimeout(wait, 16);
     }; setTimeout(wait, 16); }
   $("hudMap").textContent = "· " + (room.state.map === "decharge" ? "La Décharge" : HEIST.BY_LIEU.get(String(room.state.map).replace(/^heist-/, ""))?.nom || mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
   document.querySelector(".hud-mode").firstChild.textContent = { heist: "BRAQUAGE ", decharge: "DÉCHARGE ", escalade: "ESCALADE D'ARMES ", lava: "SOL DE LAVE ", "1v1": "1 VS 1 ", "2v2": "2 VS 2 ", "1v2": "1 VS 2 " }[room.state.mode] || "PLAYGROUND ";
