@@ -894,6 +894,8 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; }
 .pc-np { flex-wrap: wrap; } .np-prog { flex-basis: 100%; display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .np-bar { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.15); overflow: hidden; } .np-bar > div { height: 100%; background: #1ed760; width: 0; transition: width .25s linear; }
 .lc-card .lc-art { align-self: stretch; } .lc-art .sa-ban { width: 88%; height: 46px; margin: 0 auto; border-radius: 6px; } .lc-art .sa-tag { width: 100%; }
+/* casier : un tag tient en entier dans sa carte, réduit comme une vignette (--em = sa largeur en em, mesurée par fitTags) */
+.lc-art .sa-tag { container-type: inline-size; } .lc-art .sa-tag .ptag { padding: .36em .86em; gap: .36em; font-size: min(14px, calc((100cqw - 2px) / var(--em, 12))); }
 .sc-portrait { height: 124px; width: auto; max-width: 100%; object-fit: contain; opacity: 0; transform: translateY(6px) scale(.97); transition: opacity .25s, transform .25s; filter: drop-shadow(0 6px 10px rgba(0,0,0,.45)); }
 .sc-portrait.ready { opacity: 1; transform: none; }
 .shop-card:hover .sc-portrait.ready { transform: scale(1.05) rotate(-1deg); }

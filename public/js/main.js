@@ -2091,7 +2091,13 @@ function renderLocker() {
     else lockerImages.observe(img);
   }
   fillLoadThumbs($("lcList"));
+  if (lockCat === "profile") fitTags($("lcList"));
   renderLockerDetail(all,set,eq);
+}
+/** Casier : mesure chaque tag (largeur en em) pour que la feuille de style le réduise à la largeur de sa carte. */
+function fitTags(root) {
+  const L = [...root.querySelectorAll(".lc-art .ptag")], E = L.map(p => p.getBoundingClientRect().width / parseFloat(getComputedStyle(p).fontSize));
+  L.forEach((p, i) => { if (E[i] > 0) p.style.setProperty("--em", (E[i] + .05).toFixed(2)); });
 }
 function renderLockerDetail(all,set,eq) {
   const sel = all.find(x => x.id === lockSel); // la sélection reste affichée même si la recherche la masque
