@@ -220,7 +220,7 @@ export class PlaygroundGame {
       if (this.renderer.compileAsync) { const done = () => { this.compiling = null; }; this.compiling = postfx.compileAsync(this.renderer, this.scene, this.camera).then(done, done); }
       else { this.renderer.compile(this.scene, this.camera); this.render(); }
       warmVariants(this.renderer, this.scene, this.camera); // déjà fait au salon en général ; sinon compilé en parallèle
-      ombresTemoins(this.scene, true);
+      if (this.renderer.isWebGLRenderer) ombresTemoins(this.scene, true);
     } catch (e) { console.warn("préchauffage", e); }
     finally { this.fx.clear(true); }
   }

@@ -39,7 +39,8 @@ function sendTextures(renderer) {
 // options, aux instances, et aux données de la forme : la taille et les couleurs ne comptent pas.
 let ombres = null;
 function samples() {
-  const g = new THREE.Group(), D = THREE.DoubleSide, map = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); map.colorSpace = THREE.SRGBColorSpace; map.needsUpdate = true;
+  // invisible : le moteur WebGL compile quand même ; WebGPU, qui n'a pas ces variantes, l'ignore
+  const g = new THREE.Group(); g.visible = false; const D = THREE.DoubleSide, map = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); map.colorSpace = THREE.SRGBColorSpace; map.needsUpdate = true;
   const forme = (couleur = 0, tissu = false, nue = false) => { const b = new THREE.PlaneGeometry(0.1, 0.1), n = b.attributes.position.count;
     if (nue) { b.deleteAttribute("normal"); b.deleteAttribute("uv"); }
     if (couleur) b.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * couleur).fill(1), couleur));
