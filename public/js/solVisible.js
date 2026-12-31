@@ -32,18 +32,20 @@ const couvre = (s, v) => {
 
 /** Liste des surfaces plates d'une carte dépliée, rangée par cases de quatre mètres. */
 export function releveSol(map) {
-  const murs = new Map(), petits = new Map(), poses = new Map(), grille = new Map(), L = [], V = [], bon = [];
+  const murs = new Map(), petits = new Map(), poses = new Map(), grille = new Map(), L = [], V = [], bon = [], flaques = [];
   // trop étroit : un câble, une plinthe ; trop court : un petit objet
   const garde = s => { s.court = 2 * (min(s.hx, s.hz) + s.r); s.long = 2 * (max(s.hx, s.hz) + s.r); if (s.court >= .08 && s.long >= .15) L.push(s); };
   const volume = (s, y0) => { s.y0 = y0; if (s.y - y0 > .08) V.push(s); return s; };
   const boite = (d, tour) => volume(forme((d.min[0] + d.max[0]) / 2, (d.min[2] + d.max[2]) / 2, (d.max[0] - d.min[0]) / 2, (d.max[2] - d.min[2]) / 2, tour, 0, d.max[1]), d.min[1]);
-  for (const b of map.boxes || []) { const s = boite(b, 0); if (b.brk) continue; if (!b.pass) range(murs, s); if (!b.hidden && !CLAIR.has(b.look)) garde(s); }
+  for (const b of map.boxes || []) { const s = boite(b, 0); if (b.brk) continue; if (!b.pass) range(murs, s); if (b.look === "glowPool") flaques.push(s); if (!b.hidden && !CLAIR.has(b.look)) garde(s); }
   for (const d of map.decor || []) {
     if (d.rotX || d.rotZ) continue; let s = null;
     if (d.type === "img") { if (d.flat) s = forme(d.x, d.z, d.w / 2, d.h / 2, d.ry || 0, 0, d.y); }
     else if (d.type === "cyl") { if (!d.axis) s = volume(forme(d.x, d.z, 0, 0, 0, d.r2 ?? d.r, d.y1), d.y0); }
     else if (!d.type && d.min) s = boite(d, d.rotY || 0);
     if (s && !CLAIR.has(d.look)) garde(s);
+    // les flaques de lumière : celles du décor, et celle que world.js pose la nuit sous chaque lampadaire
+    if (s && d.look === "glowPool") flaques.push(s); else if (d.look === "light" && d.min && d.max[1] > 2.5 && map.mode !== "heist") flaques.push(forme(s.x, s.z, 4.5, 4.5, 0, 0, .04));
   }
   L.sort((a, b) => a.y - b.y);
   for (const s of L) {
@@ -66,7 +68,7 @@ export function releveSol(map) {
     s.vu = null; if (s.pris) { const a = 2 * s.hx + 1.78 * s.r, b = 2 * s.hz + 1.78 * s.r; if (s.pris > .5 * a * b && (a * b - s.pris) / (2 * (a + b)) < .12) continue; }
     range(grille, s); n++;
   }
-  return { grille, n };
+  return { grille, n, flaques };
 }
 
 /** Une surface compte-t-elle pour un personnage dont les pieds sont en x, z, à la hauteur y ? Au-delà de 8 cm, seulement un vrai sol de plus de trois mètres
@@ -85,6 +87,11 @@ const pose = (o, a, x0, x1, z0, z1, r = 0) => { const x = (x0 + x1) / 2, z = (z0
 /** Hauteur du sol visible au-dessus des pieds d'un personnage, sous un petit disque de son repère, ou sous un rectangle de demi-côtés dx et dz. */
 export function solSous(c, x, z, r = .05, dx = 0, dz = 0) {
   const { position: o, rotation, parent } = c.root, sol = parent?.userData.sol; return sol ? haut(sol, pose(o, rotation.y, x - dx, x + dx, z - dz, z + dz, r), o.x, o.z, o.y) : 0;
+}
+/** Hauteur de la plus haute flaque de lumière au-dessus d'un rectangle du repère d'un personnage, si l'une d'elles passe sous dessus ; sinon 0. */
+export function flaque(c, x0, x1, z0, z1, dessus) {
+  const { position: o, rotation, parent } = c.root, sol = parent?.userData.sol; if (!sol) return 0; const p = pose(o, rotation.y, x0, x1, z0, z1); let bas = 9, h = 0;
+  for (const s of sol.flaques) { const y = s.y - o.y; if (y > 0 && y <= PORTEE && touche(p, s)) { bas = min(bas, y); h = max(h, y); } } return bas < dessus ? h : 0;
 }
 /** Un objet raide à cheval sur un bord : le côté le plus haut s'enfonce un peu plutôt que de laisser l'autre pendre à plus de 2,5 cm du sol nu. */
 export const cale = (haut, bas) => min(haut, bas + .025);

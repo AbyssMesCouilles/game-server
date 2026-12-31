@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { ease, seg, hump, lerp, fract, pop, seed, mix3, std, inst, put, card, palm, burst, together } from "../sugarAtelierEmotes.js";
 import { bump, rot, done } from "../sugarSpectacle.js";
 import { ajouteEffets } from "../sugarAtelierEffets.js";
-import { cale, pied, relief, solSous, suitSol } from "../solVisible.js";
+import { cale, flaque, pied, relief, solSous, suitSol } from "../solVisible.js";
 import { model, plate, starShape, lathe, tube, limb, sheet, sculpt, ball, cyl, ring, rbox, fade } from "../sugarAtelier.js";
 const { sin, cos, PI, min, max, abs, floor, exp, sqrt, hypot } = Math, TAU = PI * 2;
 
@@ -335,6 +335,15 @@ function drapTapis(R) {
   };
   return g;
 }
+/** Une flaque de lumière s'ajoute à tout ce qui est dessous : une toile à cheval, dessous d'un côté et dessus de l'autre, serait coupée en deux tons. Une fois la toile
+ *  dessinée, on la repasse sans couleur, un peu plus près de l'œil et à la même place à l'écran : la flaque, plus loin, ne la touche plus. */
+function abrite(toile, h) {
+  const m = new THREE.Mesh(toile.geometry, toile.material.clone()); m.material.colorWrite = false; m.receiveShadow = true; m.renderOrder = 9; toile.add(m);
+  m.onBeforeRender = (r, s, cam) => {
+    const e = m.matrixWorld.copy(toile.matrixWorld).elements, o = cam.matrixWorld.elements, k = 1 - h / max(o[13] - e[13], 3 * h);
+    for (let i = 0; i < 12; i++) if (i % 4 < 3) e[i] *= k; for (let i = 0; i < 3; i++) e[12 + i] = o[12 + i] + (e[12 + i] - o[12 + i]) * k;
+  }; return m;
+}
 function defRouleau(k) { // rayon 1, axe en travers du tapis : la spirale se voit aux deux bouts
   k.at(0, 0, 0, 0, 0, PI / 2, 1, k => { k.add(cyl(1, 1, .63, 40, true), { c: "#ff6fa6", r: .9 }); for (const s of [-1, 1]) k.add(cyl(1, 1, .115, 40, true), { c: "#ffcb57", r: .75 }, 0, s * .3725, 0);
     for (const s of [-1, 1]) { k.add(new THREE.CircleGeometry(1, 40).rotateX(-s * PI / 2), { c: "#ffb3cf", r: .9 }, 0, s * .43, 0); const P = []; for (let i = 0; i <= 60; i++) { const a = i / 60 * TAU * 2.6, r = .2 + .72 * i / 60; P.push([cos(a) * r, s * .43, sin(a) * r]); } k.add(tube(P, .045, { seg: 90, rad: 6 }), { c: "#e8447f", r: .8 }); k.add(ball(.16, 14, 10), OR, 0, s * .43, 0, 0, 0, 0, [1, .12, 1]); } });
@@ -510,8 +519,9 @@ export const EFFETS = {
         rig(t) { accroche(c, "Head", app); const k = seg(t, 6.2, 6.5); C.set(0, .065 - .3 * k, mesure(c).bouche + .1 + .1 * k).applyQuaternion(app.quaternion); app.position.add(C); taille(app, pop((t - me.ne - .12) / .3) * (1 - seg(t, 6.45, 6.7))); C.set(0, .07, .07).applyQuaternion(app.quaternion).add(app.position); for (let i = 0; i < FLASHS.length; i++) eclair(i, t, FLASHS[i][0] + .04 * me.rang, C.x / pres, C.y, C.z, (i + me.rang) % 2 ? 0 : .58); done(flash); }, dispose() { together.delete(me); rend(g); } }; }
     const tex = tapisTexture(), lay = add2(g, new THREE.BoxGeometry(.86, .014, 1), std(0xffffff, { map: tex, roughness: .92 })), roul = lot(g, "rouleau", defRouleau, 2, 0), pot = lot(g, "poteau", defPoteau, 4, 0), cor = lot(g, "cordon", defCordon, 2, 0), coeurs = burst(g, "coeur", 9, .17); lay.castShadow = false; lay.receiveShadow = true;
     // chaque objet a sa hauteur, lue sous lui seul ; à cheval sur un bord, la toile suit la marche comme un tissu, et les rouleaux s'appuient dessus
-    const P = new THREE.Vector3(), dalle = lay.geometry, HP = [0, 0, 0, 0]; let R = null, drap = null, ry = 0, rp = 0;
-    const sol = suitSol(c, () => { R = relief(c, -.43, .43, Z0, Z1, DX, DZ); for (let i = 0; i < 4; i++) HP[i] = pied(c, i % 2 ? .6 : -.6, i > 1 ? .78 : -.52, .1); drap?.dispose(); drap = R.bosse ? drapTapis(R) : null; lay.geometry = drap || dalle; });
+    const P = new THREE.Vector3(), dalle = lay.geometry, HP = [0, 0, 0, 0]; let R = null, drap = null, abri = null, ry = 0, rp = 0;
+    const sol = suitSol(c, () => { R = relief(c, -.43, .43, Z0, Z1, DX, DZ); for (let i = 0; i < 4; i++) HP[i] = pied(c, i % 2 ? .6 : -.6, i > 1 ? .78 : -.52, .1); drap?.dispose(); drap = R.bosse ? drapTapis(R) : null; lay.geometry = drap || dalle;
+      if (abri) { abri.removeFromParent(); abri.material.dispose(); abri = null; } const f = drap && flaque(c, -.43, .43, Z0, Z1, R.h + .018); if (f) abri = abrite(lay, f + .06); });
     const appui = z => { ry = R.h; rp = 0; if (!R.bosse) return; let a = R.dessus(-.4, z), b = R.dessus(.4, z); const m = max(a, b); a = max(a, cale(m, a)); b = max(b, cale(m, b)); let k = 0; for (const u of [.25, .5, .75]) k = max(k, R.dessus(-.4 + .8 * u, z) - lerp(a, b, u) - .02); ry = (a + b) / 2 + k; rp = (b - a) / .8; };
     return { update(t) {
       const zf = roule(t), L = max(.02, zf - Z0), d = chemin(t), on = pop(t / .2) * (1 - seg(t, 7.84, 7.98)), reste = 1 - (zf - Z0) / (Z1 - Z0), rf = .042 + .085 * sqrt(max(0, reste)); sol(t);
