@@ -533,6 +533,9 @@ function buildPlayground(renderer, MAP, opts = {}) {
   // des matrices statiques et des personnages cachés à chaque rendu.
   scene.matrixAutoUpdate = false;
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; ground.matrixAutoUpdate = false; ground.updateMatrix();
+  // dessiné après le reste du décor : seuls les points de sol vraiment visibles sont calculés. À profondeur égale (marquages,
+  // tapis), le décor garde la place qu’il prenait quand il passait après le sol.
+  ground.renderOrder = 1; ground.material.depthFunc = THREE.LessDepth;
   scene.add(ground);
 
   const collider = (cx, cy, cz, sx, sy, sz, mat, climbable = true, mesh = null) => {
@@ -1080,7 +1083,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
   });
   // Mer : vagues qui dérivent, et l'eau continue jusqu'à l'horizon
   if (TH.ground === "sea") {
-    const far = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), ground.material); far.position.y = -0.06; far.matrixAutoUpdate = false; far.updateMatrix(); scene.add(far);
+    const far = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), ground.material); far.position.y = -0.06; far.renderOrder = 1; far.matrixAutoUpdate = false; far.updateMatrix(); scene.add(far);
     updaters.push(dt => { const o = ground.material.map.offset; o.x = (o.x + dt * 0.006) % 1; o.y = (o.y + dt * 0.003) % 1; });
   }
   // Ciel de la Lune : étoiles fixes et la Terre (éclairée par le soleil : on voit ses phases)

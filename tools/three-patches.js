@@ -187,6 +187,9 @@ function patch(src) {
   // 13) Ciel dessiné après les objets opaques, seulement là où il se voit (avant : tout l'écran, puis recouvert).
   rep("renderList.unshift( boxMesh, boxMesh.geometry, boxMesh.material, 0, 0, null );",
     "boxMesh.material.depthTest = true; renderList.push( boxMesh, boxMesh.geometry, boxMesh.material, 0, 0, null );");
+  //     Pareil pour un fond en image (salon, écrans de chargement) : il est dessiné à la profondeur la plus lointaine.
+  rep("renderList.unshift( planeMesh, planeMesh.geometry, planeMesh.material, 0, 0, null );",
+    "planeMesh.material.depthTest = true; renderList.push( planeMesh, planeMesh.geometry, planeMesh.material, 0, 0, null );");
   // Un seul parcours des composantes modifiées au lieu de deux copies.
   // Le cache reste en double précision, seul le tampon WebGL est arrondi.
   for (const dim of [3, 4]) {
@@ -265,6 +268,9 @@ function patch(src) {
   rep("\t\t\trenderObject( children[ i ], camera, shadowCamera, light, type );", "\t\t\tif ( children[ i ].hasDraw !== false ) renderObject( children[ i ], camera, shadowCamera, light, type );");
   // 19) Anticrénelage MSAA fondu droit dans la toile par public/js/aa.js (directOut) : ni texture ni profondeur intermédiaires.
   rep("if ( renderTarget.samples > 0 ) {\n\n\t\t\tif ( useMultisampledRTT( renderTarget ) === false ) {", "if ( renderTarget.samples > 0 && renderTarget.directOut !== true ) {\n\n\t\t\tif ( useMultisampledRTT( renderTarget ) === false ) {");
+  // 20) Lampe éteinte (l'éclair des tirs, presque toujours) : ni distance ni atténuation calculées pour chaque pixel.
+  chunk("lights_pars_begin", r => r("out IncidentLight light ) {\n\t\tvec3 lVector = pointLight.position - geometryPosition;",
+    "out IncidentLight light ) {\n\t\tif ( pointLight.color == vec3( 0.0 ) ) { light.color = vec3( 0.0 ); light.direction = vec3( 0.0, 1.0, 0.0 ); light.visible = false; return; }\n\t\tvec3 lVector = pointLight.position - geometryPosition;"));
   return src;
 }
 
