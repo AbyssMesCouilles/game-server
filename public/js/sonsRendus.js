@@ -77,6 +77,8 @@ export class SonsRendus {
   async rends(nom, o, duree = DUREE) {
     const A = this.a, f = A.ctx.sampleRate, voies = CORPS + (nom === "gunshot" ? ECHOS : 0), off = new OfflineAudioContext(voies, Math.ceil(duree * f), f), bus = off.createChannelMerger(voies);
     bus.connect(off.destination); let fin = 0;
+    // Un contexte préparé puis abandonné n'est jamais rendu à la mémoire (3 Mo et plus chacun, 30 Mo par partie) : il va jusqu'au bout, dans le vide.
+    const refait = () => { off.startRendering().catch(() => {}); return this.rends(nom, o, fin + 0.5); };
     // les recettes ne connaissent du moteur que l'heure et ces quatre fabriques
     const ctx = { state: "running", currentTime: 0, sampleRate: f }; for (const k of ["createGain", "createOscillator", "createBufferSource", "createBiquadFilter"]) ctx[k] = () => off[k]();
     for (let i = 0; i < CORPS; i++) {
@@ -84,9 +86,9 @@ export class SonsRendus {
       const F = Object.create(A, Object.getOwnPropertyDescriptors({ ctx, rendus: null, quiet: false, sfx: corps, out: () => corps, sfxReverb: () => echo, keep: (_s, t) => { if (t > fin) fin = t; } }));
       F.play(nom, o);
       // recette longue (fusil à lunette, pompe) : on repart avec la bonne durée dès le premier tirage
-      if (!i && fin + 0.45 > duree) return this.rends(nom, o, fin + 0.5);
+      if (!i && fin + 0.45 > duree) return refait();
     }
-    if (fin + 0.06 > duree) return this.rends(nom, o, fin + 0.5);
+    if (fin + 0.06 > duree) return refait();
     const R = await off.startRendering(), L = [];
     for (let i = 0; i < voies; i++) {
       const d = R.getChannelData(i); let n = d.length; while (n > 1 && Math.abs(d[n - 1]) < MUET) n--;

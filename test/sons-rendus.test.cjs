@@ -44,3 +44,15 @@ test("Le rechargement se monte geste par geste, dans l'ordre et à l'heure prév
   // cartouches posées une par une par le joueur : rien à programmer
   pose.length = file.length = 0; E.play("reload", { mode: "shell", dur: 2 }); assert.equal(pose.length + file.length, 0);
 });
+
+test("Chaque contexte hors ligne va jusqu'au bout, même recommencé pour une recette longue", async () => {
+  // un contexte préparé puis laissé sans rendu n'est jamais rendu à la mémoire : 30 Mo de plus à chaque partie
+  const { SonsRendus } = await import("../public/js/sonsRendus.js"); let faits = 0, rendus = 0; const noeud = () => ({ connect() {} });
+  global.OfflineAudioContext = class { constructor(v, n) { this.n = n; this.destination = {}; faits++; } createChannelMerger() { return noeud(); } createGain() { return noeud(); }
+    async startRendering() { rendus++; const d = new Float32Array(this.n).fill(0.1); return { getChannelData: () => d }; } };
+  for (const fins of [[0.2], [3], [0.2, 0.2, 1.6]]) { // courte, longue dès le premier tirage, longue au troisième
+    let i = 0; const moteur = { ctx: { sampleRate: 1000, createBuffer: (_v, n) => ({ length: n, copyToChannel() {} }) }, play() { this.keep(null, fins[Math.min(i++, fins.length - 1)]); } };
+    const t = await new SonsRendus(moteur).rends("gunshot", { w: "ar" }); assert.equal(t.corps.length, 8);
+  }
+  assert.equal(faits, 5); assert.equal(rendus, faits);
+});
