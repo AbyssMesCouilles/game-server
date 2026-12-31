@@ -167,10 +167,11 @@ export const objets=K=>{
   const chaise=dy=>{const or=fondu(DORE2,DORE,0,.35),o=[],pied=(x,z,h,dz=0)=>{o.push([barre([x*1.1,0,z*1.08],[x,h,z+dz],.0105,.0135),or]);for(const y of [.1,.3])o.push([at(anneau(.0165,.006,9,5),x*1.03,y,z*1.03,Math.PI/2),DORE]);};
       for(const s of [-1,1]){pied(s*.175,.165,.43);pied(s*.165,-.175,.8,-.05);o.push([barre([s*.182,.2,.172],[s*.172,.2,-.183],.008),or]);}
       for(const y of [.16,.25])o.push([barre([-.18,y,.172],[.18,y,.172],.008),or]);o.push([barre([-.172,.2,-.183],[.172,.2,-.183],.008),or]);
-      o.push([at(bloc(.41,.034,.39,.013),0,.434,-.002),DORE]);
-      for(const [y,r] of [[.8,.016],[.72,.009],[.545,.009]]){const z=-.183-(y-.43)*.115;o.push([tube([[-.172,y-.012,z],[0,y+.006,z-.018],[.172,y-.012,z]],r,8,7),DORE]);}
-      for(let i=-2;i<=2;i++)o.push([barre([i*.056,.545,-.205],[i*.056,.72,-.232],.0065,.0065,6),DORE]);for(const s of [-1,1])o.push([at(bille(.022,9,6),s*.166,.815,-.228),DORE]);
-      const c=new T.SphereGeometry(1,20,10),p=c.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),q=v=>Math.sign(v)*Math.pow(Math.abs(v),.5);p.setXYZ(i,q(x)*.188,y*.034-(1-Math.abs(x)*.5)*0,q(z)*.182);}c.computeVertexNormals();o.push([at(c,0,.47,0),fondu(0xd9527f,0xff7fae,.445,.48)]);
+      o.push([at(bloc(.41,.034,.371,.013),0,.434,.0075),DORE]);
+      // dossier ouvert : rien entre la traverse du haut et l'assise, les basques de Gaspard Hélice (deux pales) y passent sans toucher le bois
+      for(const [y,r] of [[.8,.016],[.738,.009]]){const z=-.183-(y-.43)*.115;o.push([tube([[-.172,y-.012,z],[0,y+.006,z-.018],[.172,y-.012,z]],r,8,7),DORE]);}
+      for(let i=-3;i<=3;i++)o.push([at(bille(i?.0165:.021,9,6),i*.046,.768+.018*(1-(i/3)**2)-.012,-.2215-.018*(1-(i/3)**2)),DORE]);for(const s of [-1,1])o.push([at(bille(.022,9,6),s*.166,.815,-.228),DORE]);
+      const c=new T.SphereGeometry(1,20,10),p=c.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),q=v=>Math.sign(v)*Math.pow(Math.abs(v),.5);p.setXYZ(i,q(x)*.188,y*.034-(1-Math.abs(x)*.5)*0,q(z)*.174);}c.computeVertexNormals();o.push([at(c,0,.47,.008),fondu(0xd9527f,0xff7fae,.445,.48)]);
       o.push([at(bille(.012,8,5),0,.503,0),DORE]);
       const L=tourne(o,.012,0,-.03,-1.28);
       const n=[[at(bloc(.185,.03,.225,.006),-.012,-.022,.004,0,.16),0x5a2447],[at(bloc(.176,.022,.226,.003),-.007,-.022,.005,0,.16),PAPIER],[at(bloc(.186,.0035,.05,.001),-.012,-.0068,.06,0,.16),DORE]];n.push([at(bloc(.135,.009,.19,.004),0,0,0),0xe2457f],[at(bloc(.126,.008,.18,.003),0,.008,0),PAPIER]);for(let i=0;i<5;i++)n.push([at(new T.PlaneGeometry([.09,.075,.095,.06,.085][i],.004),[-.008,-.015,-.005,-.022,-.01][i],.0125,-.06+i*.024,-Math.PI/2),ENCRE]);
