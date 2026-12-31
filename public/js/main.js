@@ -42,7 +42,7 @@ import { Effects } from "./effects.js";
 import { syncBatches } from "./spriteBatch.js";
 import { itemIcon, coatSwatchCss, makeItem } from "./items.js";
 import { LOADINGS, loadingArt, hasScene, scenesOnDisk } from "./loadscreens.js";
-import { compileOffscreen, warmVariants } from "./warmup.js";
+import { compileOffscreen, prepareAhead, prepareRest, warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
 import { aa } from "./aa.js";
 import { DynRes } from "./dynres.js";
@@ -259,6 +259,7 @@ function launchStep(label, percent) {
   show("splashProgress", false);
   show("splashBtn");
   if (!framesOn) { framesOn = true; driveFrames(); }
+  if (!variants) prepareAhead(); // Ultra performance : après le lancement, pour ne pas le retarder
 
   // PC : moteur graphique choisi dans le lanceur. Un essai qui n'avait rien affiché a été abandonné (retour à l'auto) ;
   // sinon le moteur est confirmé une fois qu'une vraie image de test est lue correctement (le pilote dessine bien).
@@ -2595,6 +2596,7 @@ async function prepareReturn() {
   clearTimeout(worldTimer); await frames(2); if (!here()) return;
   releaseWorld(); trimMaps(); glProgress(.35); // carte quittée : décor, textures et données rendus tout de suite
   const compiled = postfx.compileAsync(renderer, lobby.scene, camera).catch(() => {});
+  while (here() && performance.now() - loadT0 < 500 && prepareRest()) await new Promise(r => setTimeout(r, 0)); // Ultra performance : ce que la première partie n'a pas attendu
   try { await rehearseMenus(here, (i, n) => glProgress(.35 + .55 * i / n), 3000); if (here()) await layoutPanels(); } catch (e) { console.warn("menus au retour", e); }
   await compiled; await frames(4); if (!here()) return;
   const gl = renderer.getContext(), fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();

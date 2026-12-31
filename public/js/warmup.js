@@ -87,7 +87,7 @@ export function ombresTemoins(scene, on) { if (!on) ombres?.removeFromParent(); 
 // Gardien construit par petits morceaux : un personnage par temps libre au salon (avant : ~60 ms d'un bloc, juste
 // quand le bouton « Jouer » apparaît) ; d'un coup si une partie le demande avant la fin (derrière l'écran de chargement).
 v3Son(audio); // les partitions de la vague 3 se posent note par note
-let group = null, steps = null, next = 0, coeur = 0, waiting = [], acteur = null, moteur = null, travail = null;
+let group = null, steps = null, next = 0, coeur = 0, waiting = [], acteur = null, moteur = null, travail = null, arret = false;
 // Emotes de la vague 3 dont les accessoires se sculptent à la première fois (4 à 15 ms d'image figée) : jouées une fois, sans être montrées.
 // Cinq images : la fanfare fabrique ses pièces l'une après l'autre. Les autres formes longues (V3_D_AVANCE) sont taillées une par une juste avant.
 const REPETITIONS = ["s1_fanfare", "s1_pads", "s1_contreut", "s1_tapisrose", "s1_photobande", "s1_juges", "s1_soleil123", "s1_feve", "s1_atterrissage", "s1_aupied", "s1_allumage", "s1_sculpteur"];
@@ -104,22 +104,32 @@ function buildSteps() {
     () => group.add(samples()),
     // décors d'emotes lourds (machine à sous, moto) : leurs formes prenaient 8 à 35 ms sur l'image où l'emote commence, à chaque fois
     machineForms, () => { for (const t of machineImages()) queue.push(t); }, bikeForms];
+  const images = () => { for (const id of ["s1_cire", "s1_seizepas", "s1_bouquetfinal"]) lourdes.push(coatMaterial(id).map); if (!globalThis.PLAIN3D) for (const id of ["fx_caisse", "fx_trait", "fx_cymbale", "fx_halo"]) lourdes.push(sugarTexture(id)); if (moteur) sendTextures(moteur); };
+  if (globalThis.PLAIN3D) steps.unshift(images); // Ultra performance : au salon, avant tout le reste (40 ms d'image figée au premier Bouquet final sinon)
   // le reste ne change aucun shader : il attend que ceux du gardien soient prêts (en même temps, le lancement durait 0,5 s de plus)
-  coeur = steps.length;
-  steps.push(() => { for (const id of ["s1_cire", "s1_seizepas", "s1_bouquetfinal"]) lourdes.push(coatMaterial(id).map); for (const id of ["fx_caisse", "fx_trait", "fx_cymbale", "fx_halo"]) lourdes.push(sugarTexture(id)); if (moteur) sendTextures(moteur); },
-    ...V3_D_AVANCE, ...REPETITIONS.map(id => () => repete(id)), () => { acteur?.dispose(); acteur = null; });
+  coeur = steps.length; if (!globalThis.PLAIN3D) steps.push(images);
+  steps.push(...V3_D_AVANCE, ...REPETITIONS.map(id => () => repete(id)), () => { acteur?.dispose(); acteur = null; });
 }
 function finish() { group.updateMatrixWorld(true); keeper = group; for (const f of waiting.splice(0)) f(keeper); return keeper; }
-function buildNow() { if (!steps) buildSteps(); while (next < steps.length) steps[next++](); return keeper || finish(); }
-function buildLater(done) {
+// Une partie s'ouvre : tout d'un coup. En couleurs unies (Ultra performance), seulement les shaders : images et répétitions y prenaient
+// 0,35 s de chargement ; ce qui n'a pas été fait au salon se fait au retour, derrière l'écran de chargement (prepareRest).
+function buildNow() { if (!steps) buildSteps(); arret = true; const fin = globalThis.PLAIN3D ? coeur : steps.length; while (next < fin) steps[next++](); return keeper || finish(); }
+/** Une étape en retard par appel. Faux : il n'en reste plus. */
+export function prepareRest() { if (!steps || next >= steps.length) return false; try { steps[next++](); } catch (e) { console.warn("préparation", e); } return true; }
+function buildLater(done, vite = false) {
   if (keeper) return done(keeper);
   waiting.push(done); if (steps) return; buildSteps();
-  const later = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 1500 }) : f => setTimeout(f, 30);
-  const step = d => { if (next >= steps.length) return; const end = performance.now() + Math.min(2, d?.timeRemaining?.() ?? 2);
+  const later = window.requestIdleCallback && !vite ? f => requestIdleCallback(f, { timeout: 1500 }) : f => setTimeout(f, 30);
+  const step = d => { if (arret || next >= steps.length) return; const end = performance.now() + Math.min(2, d?.timeRemaining?.() ?? 2);
     do { steps[next++](); if (next === coeur) { finish(); const suite = () => later(step); return void Promise.resolve(travail).then(suite, suite); } } while (next < steps.length && performance.now() < end);
     if (next < steps.length) later(step); };
   later(step);
 }
+
+/** Ultra performance : rien n'est préparé pendant le lancement. Le gardien se construit juste après, sans rien compiler : la première
+ *  partie n'a plus qu'à préparer ses shaders. Une étape toutes les 30 ms, pas les temps libres : ils sont rares quand le salon tourne à
+ *  fond, et tout doit être fini avant la première partie (moins de 3 s, en bonne partie devant l'écran d'accueil, une image fixe). */
+export function prepareAhead() { buildLater(() => {}, true); }
 
 /** Image rendue hors écran (portrait, écran de chargement) : ses shaders sont d'abord compilés en parallèle, sans figer le
  *  jeu (avant : 50 à 100 ms d'image figée par image générée). `prep` règle le moteur comme pour ce rendu (les shaders en
