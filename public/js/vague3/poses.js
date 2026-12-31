@@ -72,7 +72,7 @@ export const attitudes=K=>{
     g:[[7,1.8,.75,.5,{h:[-.3,.05],s:[.12,0],up:-.02,ft:[.09,.165,-.06,-.07,.16,.025],ex:"effort"}],[7,3.55,.55,.4,{h:[.05,.32],s:[-.05,.05],up:.065,ft:[.12,.31,-.05,-.11,.36,.06],ex:"unsure"}]]},
   s1_mailles:{de:K.SIT,prop:["v3_pelote","v3_tricot"],up:-.3,H:{R:aiguille(-1),L:aiguille(1)},l:[.6,-.75,.25,-.45,-.05,.9],r:[-.6,-.75,.25,.45,-.05,.9],s:[.1,0],h:[-.2,.02],hip:.06,ft:[-.055,.14,.5,.06,.127,.44],ex:"focus",lk:.05,sw:.04,
     g:[[7.5,1.7,.25,.45,{h:[-.1,.42],s:[.02,.06],ex:"awe"}],[7.5,2.4,.25,.45,{h:[-.1,-.02],s:[.02,0],ex:"awe"}],[7.5,3.1,.3,.45,{h:[-.1,-.42],s:[.02,-.06],ex:"awe"}],[7.5,4.45,.05,.22,{h:[-.3,0],s:[.04,0],ex:"happy"}],[7.5,4.95,.05,.22,{h:[-.3,0],s:[.04,0],ex:"happy"}]]},
-  s1_bolide:{prop:["v3_bolide","v3_volant"],up:-.645,hip:0,H:{R:volant(.25,VROUM)},l:[.75,.3,.3,.15,1,.12],r:[-.95,.15,.3,.6,.1,.8],F:{L:"fist",R:"bar"},ft:[.1,-.405,.0,-.1,-.405,.03],s:[-.02,.12],h:[.04,-.1],roll:.125,ex:"joy",lk:.05,sw:.05,beat:[.006,21],
+  s1_bolide:{prop:["v3_bolide","v3_volant"],up:-.645,hip:0,H:{R:volant(.25,VROUM)},l:[.75,.3,.3,.15,1,.12],r:[-.95,.15,.3,.6,.1,.8],F:{L:"fist",R:"bar"},ft:[.05,-.405,.0,-.05,-.405,.03],s:[-.02,.12],h:[.04,-.1],roll:.125,ex:"joy",lk:.05,sw:.05,beat:[.006,21],
     g:[[6.8,1.5,.55,.36,{H:{R:volant(1.15,VROUM)},roll:-.14,s:[.04,-.16],h:[0,.24],l:[.85,.3,.3,.3,1,.2],ex:"focus"}],[6.8,3.3,1,.34,{roll:0,s:[-.12,0],h:[.12,-.05],l:[.5,.75,.15,-.05,1,.05],up:-.63,ex:"shout"}]]},
   s1_echelle:{prop:"v3_escabeau",H:{R:etoile(0),L:rampe},l:[.55,-.75,.2,.1,-.35,.9],r:[-.3,.95,.2,-.08,1,.12],up:.235,dx:-.045,kick:1,ft:[.17,.54,-.36,-.05,.327,.0],hip:.1,s:[-.08,.05],h:[.36,-.42],roll:.05,ex:"effort",lk:.02,sw:.04,
     g:[[7.6,1,.12,.24,{H:{R:etoile(1)},h:[.4,-.46]}],[7.6,1.75,.12,.24,{H:{R:etoile(1)},h:[.4,-.46]}],DESCENTE,
@@ -93,9 +93,11 @@ export const variantes=K=>{
     g:[[8.5,2.2,.9,.6,{h:[.12,-.45],s:[-.08,-.06],roll:0,ex:"calm"}],[8.5,4.3,.04,.24,{H:{R:baton(1)},h:[-.04,.02],roll:0,ex:"serein"}],[8.5,4.82,.04,.24,{H:{R:baton(1)},h:[-.04,-.08],roll:0,ex:"serein"}]]}];};
   const baton=k=>({at:"chest",p:[-.19,-.06-.05*k,.29+.05*k],f:[.3,-.1-.35*k,.95],n:[.875,.39,-.235],curl:"handle"});
   // Tricot en jupe : debout, tournée vers la pelote, elle présente son ouvrage, l'aiguille bien serrée dans le poing.
-  const montre=(x,ft)=>["s1_mailles",{m:1,up:0,yaw:-.3,dec:[x,-.17],ft,hip:0,roll:-.075,dx:.05,H:{R:K.hipR,L:fixe(serre([x-.125,.984,.203],[.42,-.91,0],[.4,.19,-.9]),-.3)},r:K.AK_R,l:[.7,-.6,.3,.5,-.3,.8],s:[-.05,.18],h:[-.02,.42],ex:"proud",
+  // L'autre poing se cale sur la hanche : le corps est décalé et penché, la main « hanche » commune resterait à 4 cm de la taille.
+  const HANCHE={p:[-.11,1.175,-.02],f:[.72,-.42,.07],n:[.05,-.4,-.9],curl:"fist"};
+  const montre=(x,ft)=>["s1_mailles",{m:1,up:0,yaw:-.3,dec:[x,-.17],ft,hip:0,roll:-.075,dx:.05,H:{R:HANCHE,L:fixe(serre([x-.125,.984,.203],[.42,-.91,0],[.4,.19,-.9]),-.3)},r:K.AK_R,l:[.7,-.6,.3,.5,-.3,.8],s:[-.05,.18],h:[-.02,.42],ex:"proud",
     g:[[7.5,1.7,.3,.5,{h:[-.16,.5],s:[.05,.2],ex:"focus"}],[7.5,2.5,.3,.5,{h:[.02,.42],s:[-.02,.2],ex:"awe"}],[7.5,4.4,.7,.45,{h:[.08,-.2],s:[-.1,.02],ex:"happy"}]]}];
-  // Bolide en jupe : debout sur le siège, l'ourlet et la traîne au-dessus du carton (courte), ou à côté, le volant brandi comme un trophée (longue).
+  // Bolide en jupe : debout sur le siège, pieds serrés, l'ourlet et la traîne au-dessus du carton (courte), ou à côté, le volant brandi comme un trophée (longue).
   const HAUT=.23, C0=[.015,1.12+HAUT,.36], C1={at:"chest",p:[-.17,.02,.33],f:[-.05,.75,.6],n:[.98,.05,.1],curl:"bar"};
   // Escabeau en jupe : la même scène, les deux pieds côte à côte sur la marche (« air » presque nul : la pose est au-dessus du sol).
   const ech={kick:0,air:.0001,ft:[.055,.327,.015,-.075,.327,-.01]};
@@ -114,7 +116,7 @@ export const variantes=K=>{
   courte:{
     s1_retourne:["s1_retourne",{up:-.045,ft:[.09,.127,-.03,-.1,.127,-.32],s:[.36,0]}],
     s1_echelle:["s1_echelle",ech],
-    s1_bolide:["s1_bolide",{up:HAUT,air:.0001,yaw:.45,dx:-.05,ft:[.09,.127+HAUT,-.02,-.09,.127+HAUT,-.05],H:{R:volant(.25,C0)},roll:.07,l:[.85,-.05,.35,.1,1,.2],g:[[6.8,1.5,.55,.36,{H:{R:volant(1.15,C0)},roll:-.08,s:[.06,-.22],h:[0,.24],l:[.95,-.15,.35,.35,.9,.25],ex:"focus"}],[6.8,3.3,1,.34,{roll:0,s:[-.12,0],h:[.12,-.05],l:[.8,.2,.25,-.05,1,.1],up:HAUT+.012,ex:"shout"}]]}],
+    s1_bolide:["s1_bolide",{up:HAUT,air:.0001,yaw:.35,dx:-.06,ft:[.04,.127+HAUT,-.02,-.04,.127+HAUT,-.05],H:{R:volant(.25,C0)},roll:.07,l:[.85,-.05,.35,.1,1,.2],g:[[6.8,1.5,.55,.36,{H:{R:volant(1.15,C0)},roll:-.08,s:[.06,-.22],h:[0,.24],l:[.95,-.15,.35,.35,.9,.25],ex:"focus"}],[6.8,3.3,1,.34,{roll:0,s:[-.12,0],h:[.12,-.05],l:[.8,.2,.25,-.05,1,.1],up:HAUT+.012,ex:"shout"}]]}],
     s1_mailles:montre(.42,K.PIEDS),
     s1_sousvoile:["s1_sousvoile",{kick:0,up:.03,ft:[-.03,.215,.05,.045,.225,-.04],g:[[7,1.8,.75,.5,{h:[-.3,.05],s:[.12,0],up:-.005,ft:[-.02,.175,.05,.04,.185,-.03],ex:"effort"}],[7,3.55,.55,.4,{h:[.05,.32],s:[-.05,.05],up:.06,ft:[-.03,.29,.07,.045,.3,-.03],ex:"unsure"}]]}],
     s1_mesures:debout(.525,K.PIEDS),
