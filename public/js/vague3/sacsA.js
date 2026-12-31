@@ -386,7 +386,7 @@ export const SACS = {
     });
     },
   s1_sacasac(k) { // un cartable qui porte un cartable qui porte un cartable… quatre fois la même forme, chacun rebondit un peu après le précédent
-    const ROSES = ["#ff5593", "#ff82ae", "#ffb2ce", "#ffe6ef"], VIFS = ["#ec3673", "#fb5f97", "#ff8fb7", "#ffc4da"], BLEUS = ["#2fb8bc", "#2fb8bc", "#45c2c5", "#6fd3d4"], TENUES = ["", "#189499", "#1f9fa3", "#2fafb3"], LAIT = "#fff6ea";
+    const ROSES = ["#fb3f83", "#fb659c", "#fd93bb", "#ffd9e7"], VIFS = ["#dd2866", "#ec4584", "#f86ea2", "#ffaccb"], BLEUS = ["#2fb8bc", "#2ab2b6", "#38babd", "#5ccbcd"], TENUES = ["", "#128a8f", "#168f94", "#22a2a6"], LAIT = "#fff6ea";
     harness(k, BLEUS[0]);
     // peau du cartable : x en travers, t le long du profil (bas, face, dessus), d = distance à la toile
     const etroit = y => 1 - 0.13 * smooth(-0.02, 0.16, y), peau = (x, t, d = 0) => {
