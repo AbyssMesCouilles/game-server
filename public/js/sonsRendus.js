@@ -4,8 +4,8 @@
 // Chaque variante est un tirage complet de la recette (hauteur, bruit, douilles). Le direct et l'écho ne partagent aucun tirage :
 // n'importe quel direct va donc avec n'importe quel écho, et 8 × 4 font 32 tirs différents.
 const CORPS = 8, ECHOS = 4, DUREE = 1.45;
-// Silence : 120 dB sous le maximum. Mémoire : tout tient dans 68 Mo ; un petit PC ne garde que ce qui sert le plus.
-const MUET = 1e-6, PLAFOND = globalThis.navigator?.deviceMemory <= 4 ? 32e6 : 72e6;
+// Silence : 120 dB sous le maximum. Mémoire : 68 Mo à 48 kHz, le double à 96 kHz ; au-delà du plafond, les armes absentes restent en direct.
+const MUET = 1e-6, PLAFOND = 140e6;
 
 // Coups de feu dont la recette ne dépend que de l'arme, de la distance et du silencieux. Absents, donc joués en direct :
 // « charge » et l'arc-en-ciel (force du tir), les canards (nombre de voix limité), les armes du mode zombies.

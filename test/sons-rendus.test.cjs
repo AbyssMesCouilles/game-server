@@ -1,0 +1,46 @@
+// Sons de combat rendus d'avance : chaque arme sait où lire son tir, aucun tirage ne se répète de près, le rechargement garde ses heures.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+global.location = new URL("http://localhost");
+global.window = { addEventListener() {} };
+global.document = { hidden: false, addEventListener() {} };
+global.localStorage = { getItem() {}, setItem() {} };
+const { weapons } = require("../shared/weapons.json");
+
+test("Chaque recette préparée a sa propre table, et chaque arme à feu a la sienne", async () => {
+  const { RECETTES, cleDe } = await import("../public/js/sonsRendus.js");
+  const cles = RECETTES.map(([nom, o]) => cleDe(nom, o)), tables = new Set(cles);
+  assert(!cles.includes(null)); assert.equal(tables.size, cles.length);
+  // sons qui dépendent de la force du tir, ou limités en nombre : en direct
+  const direct = new Set(["charge", "s1_arcenciel", "quack", "flame", "s1_chocolat", "bow", "zombifier", "throw"]);
+  for (const w of Object.values(weapons)) if (!direct.has(w.snd) && ["hitscan", "projectile", "pulse", "ricochet"].includes(w.arch)) for (const far of [false, true]) for (const s of [false, true])
+    assert(tables.has(cleDe("gunshot", { w: w.snd, far, s, k: 0 })), `${w.id} : tir sans table`);
+  for (const w of direct) assert.equal(cleDe("gunshot", { w }), null, w);
+  assert.equal(cleDe("gunshot", { w: "sniper_heavy", s: true, far: true }), "muet:sniper:loin");
+  assert.equal(cleDe("gunshot", { w: "s1_perles", s: true }), "s1_perles"); // une arme sucrée ignore le silencieux
+  assert.equal(cleDe("impact", { mat: "cloth" }), null); assert.equal(cleDe("impact", { mat: "glass" }), "impact");
+  assert.equal(cleDe("step", { mat: "wood", run: true }), "pas:wood:course"); assert.equal(cleDe("step", { mat: "wood", crouch: true }), null);
+  assert.equal(cleDe("explosion", {}), null);
+});
+
+test("Une rafale ne rejoue jamais un des trois derniers tirages et les utilise tous", async () => {
+  const { SonsRendus } = await import("../public/js/sonsRendus.js");
+  const r = new SonsRendus({}), L = [0, 1, 2, 3, 4, 5, 6, 7], suite = Array.from({ length: 4000 }, () => r.tire(L)), nb = Array(8).fill(0);
+  suite.forEach((v, i) => { nb[v]++; for (let k = 1; k <= 3 && i - k >= 0; k++) assert.notEqual(v, suite[i - k]); });
+  assert.deepEqual([...L].sort(), [0, 1, 2, 3, 4, 5, 6, 7]); for (const n of nb) assert(n > 350 && n < 650, String(nb));
+});
+
+test("Le rechargement se monte geste par geste, dans l'ordre et à l'heure prévue", async () => {
+  const { audio } = await import("../public/js/audio.js");
+  const E = Object.create(audio), pose = [], file = [];
+  Object.assign(E, { rendus: null, quiet: false, ctx: { state: "running", currentTime: 10 }, out: () => ({}), later: fn => file.push(fn) });
+  E.tone = o => pose.push(["t", o.at ?? o.delay]); E.noise = o => pose.push(["n", o.at ?? o.delay]);
+  E.play("reload", { mode: "mag", dur: 2 });
+  assert.equal(pose.length, 2, "un seul geste pendant l'appel");
+  while (file.length) { E.ctx.currentTime += 0.004; file.shift()(); }
+  assert.deepEqual([...new Set(pose.map(p => +(p[1] - 10).toFixed(4)))], [0.2, 0.4, 1.2, 1.24, 1.68, 1.8]);
+  // machine figée : les gestes en retard partent tous ensemble, sans attendre une image de plus
+  pose.length = 0; E.play("reload", { mode: "mag", dur: 2 }); E.ctx.currentTime += 1.19; file.shift()(); assert.equal(new Set(pose.map(p => p[1])).size, 4);
+  // cartouches posées une par une par le joueur : rien à programmer
+  pose.length = file.length = 0; E.play("reload", { mode: "shell", dur: 2 }); assert.equal(pose.length + file.length, 0);
+});
