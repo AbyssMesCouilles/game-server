@@ -65,11 +65,11 @@ function atelier({ THREE: T, mat }, { cam, fov }) {
     image,
     /** Où tombe un point de la scène dans le cadre, en points. */
     pixel(x, y, z) { oeil.updateMatrixWorld(); const v = new T.Vector3(x, y, z).project(oeil); return [(v.x + 1) * 960, (1 - v.y) * 540]; },
-    /** Petites choses qui volent, une seule forme répétée : boîte [x, y, z, l, h, p], taille, couleurs. */
+    /** Petites choses qui volent, une seule forme répétée, un seul dessin : boîte [x, y, z, l, h, p], taille, couleurs. */
     vol(n, [x, y, z, l, h, p], s, cols, graine, geo = new T.SphereGeometry(1, 10, 6).scale(1, .16, .72)) {
-      const r = hasard(graine), o = new T.InstancedMesh(geo, mat(0xffffff, { roughness: .45, side: T.DoubleSide, emissive: 0x6a3a40 }), n), M = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), c = new T.Color();
-      for (let i = 0; i < n; i++) { const k = s * (.55 + r() * .8); M.compose(new T.Vector3(x + (r() - .5) * l, y + r() * h, z + (r() - .5) * p), q.setFromEuler(e.set(r() * 6, r() * 6, r() * 6)), new T.Vector3(k, k, k)); o.setMatrixAt(i, M); o.setColorAt(i, c.set(cols[i % cols.length])); }
-      o.castShadow = true; return o;
+      const r = hasard(graine), o = this.sculpture();
+      for (let i = 0; i < n; i++) { const k = s * (.55 + r() * .8); o.met(geo, cols[i % cols.length], [x + (r() - .5) * l, y + r() * h, z + (r() - .5) * p], [r() * 6, r() * 6, r() * 6], k); }
+      return o.rend({ roughness: .45, side: T.DoubleSide, emissive: 0x6a3a40 });
     },
     /** Assombrit les bords dans la couleur de la scène (le voile noir du jeu grise les ciels clairs). */
     bords(g, c, a) { g.save(); g.globalCompositeOperation = "multiply"; const d = g.createRadialGradient(960, 500, 560, 960, 500, 1180); d.addColorStop(0, rgba(c, 0)); d.addColorStop(1, rgba(c, a)); g.fillStyle = d; g.fillRect(0, 0, 1920, 1080); g.restore(); },
@@ -306,7 +306,7 @@ function releve(D) {
 }
 
 // ---------- 4. La photo de classe ----------
-const BANDE = { cam: [[.1, 4.45, 6.7], [.1, 4.2, 0]], fov: 36 };
+const BANDE = { cam: [[.1, 4.42, 7.05], [.1, 4.02, 0]], fov: 36 };
 /** Cinq amis serrés devant l'appareil, un par collection, et le cadre blanc d'une photo instantanée. */
 function bande(D) {
   const { THREE: T, giant } = D, A = atelier(D, BANDE), S = A.sculpture(), out = [], OR = "#eeb648", cols = ["#ff7fa8", "#fff3e2", "#4fc6bd", "#ffd06a", "#b79af0"], haut = new T.Group(); haut.position.y = 3; out.push(haut);
@@ -317,9 +317,9 @@ function bande(D) {
     banc(g, 700, 200, c, 22, 6);
   }, 2.5));
   out.push(A.calque("milieu", 11.5, g => {
-    const c = ["#ffffff", "#ffd9e6", "#f094ba"]; degrade(g, [[0, "rgba(255,214,226,0)"], [.1, "rgba(255,206,221,1)"], [1, "#f5a5c4"]], 0, 520, 1920, 560);
-    for (let i = 0; i < 9; i++) nuage(g, i * 240, 660 + (i % 3) * 14, 540, 150 + (i % 2) * 40, c, 380 + i, { n: 70 });
-    nuage(g, 200, 860, 980, 460, c, 41, { n: 130 }); nuage(g, 1740, 860, 980, 460, c, 45, { n: 130 }); nuage(g, 960, 850, 1100, 240, c, 48, { n: 120 });
+    const c = ["#ffffff", "#ffd9e6", "#f094ba"]; degrade(g, [[0, "rgba(255,214,226,0)"], [.1, "rgba(255,206,221,1)"], [1, "#f5a5c4"]], 0, 446, 1920, 634);
+    for (let i = 0; i < 9; i++) nuage(g, i * 240, 590 + (i % 3) * 14, 540, 170 + (i % 2) * 40, c, 380 + i, { n: 70 });
+    nuage(g, 200, 830, 980, 460, c, 41, { n: 130 }); nuage(g, 1740, 830, 980, 460, c, 45, { n: 130 }); nuage(g, 960, 800, 1100, 240, c, 48, { n: 120 });
   }, 1.5));
   // la guirlande de fanions
   for (const [p, q, creux, n] of [[[-4.4, 3.45, -1.6], [.25, 3.3, -2], .5, 15], [[.25, 3.3, -2], [4.6, 3.5, -1.6], .5, 15]]) {
@@ -336,10 +336,10 @@ function bande(D) {
   out.push(A.calque("avant", .6, g => {
     const c = document.createElement("canvas"); c.width = 1920; c.height = 1080; const k = c.getContext("2d"), r = hasard(3); for (const [i, [x, y]] of [[150, 260], [420, 130], [1500, 120], [1790, 330], [240, 820], [980, 100]].entries()) { k.save(); k.translate(x, y); k.rotate(r() * 6); k.fillStyle = cols[i % 5]; k.fillRect(-22, -13, 44, 26); k.restore(); } g.filter = "blur(8px)"; g.drawImage(c, 0, 0); g.filter = "none";
     // reflet du papier glacé, puis le cadre blanc
-    const b = [54, 46, 1920 - 54, 1080 - 150], d = g.createLinearGradient(b[0], b[1], b[0] + 1000, b[3]); d.addColorStop(0, "rgba(255,255,255,.3)"); d.addColorStop(.34, "rgba(255,255,255,.1)"); d.addColorStop(.345, "rgba(255,255,255,0)"); d.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = d; g.fillRect(0, 0, 1920, 1080);
+    const b = [96, 74, 1920 - 96, 886], d = g.createLinearGradient(b[0], b[1], b[0] + 1000, b[3]); d.addColorStop(0, "rgba(255,255,255,.3)"); d.addColorStop(.34, "rgba(255,255,255,.1)"); d.addColorStop(.345, "rgba(255,255,255,0)"); d.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = d; g.fillRect(0, 0, 1920, 1080);
     g.fillStyle = "#fdf8f2"; g.beginPath(); g.rect(0, 0, 1920, 1080); g.moveTo(b[0] + 14, b[1]); g.arcTo(b[0], b[1], b[0], b[3], 14); g.arcTo(b[0], b[3], b[2], b[3], 14); g.arcTo(b[2], b[3], b[2], b[1], 14); g.arcTo(b[2], b[1], b[0], b[1], 14); g.closePath(); g.fill("evenodd");
     g.strokeStyle = "rgba(120,70,100,.35)"; g.lineWidth = 3; g.strokeRect(b[0] + 1, b[1] + 1, b[2] - b[0] - 2, b[3] - b[1] - 2);
-    griffonnage(g, 960, 1004); oiseau(g, 1640, 930, 1.3);
+    griffonnage(g, 930, 966); oiseau(g, 1600, 888, 1.3);
   }));
   return out;
 }
