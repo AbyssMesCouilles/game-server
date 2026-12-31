@@ -16,11 +16,15 @@ const IVORY = "#fff6ea", BRASS = "#c98f3e", SAND = "#d8c39a", RED = "#e3263a", S
 const voilure = (R, h, n, tint, th = .003) => grid((u, v) => { const a = u * TAU, g = abs(sin(n / 2 * a)), r = R * sin(v * PI / 2) ** .9 * (1 + .08 * g ** .6 * v * v); return [sin(a) * r, h * cos(v * PI / 2) ** .8 - .12 * R * g * v ** 4, cos(a) * r]; },
   cells(n, 3), even(7), (i, j, u) => new T.Color(tint(i)).multiplyScalar(.84 + .16 * abs(sin(n / 2 * u * TAU)) ** .5), th);
 /** Étoffe libre : f(u, v) → point, grille U × V, teinte tint(clé de colonne, clé de rangée, u, v), poids w(point). */
-const voile = (A, f, U, V, tint, w, { th = .006, mat = "satin" } = {}) => A.solid(O, grid(f, U, V, tint, th), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: w, mat });
+const voile = (A, f, U, V, tint, w, { th = .006, mat = "satin" } = {}) => { const N = U.length * V.length, P = []; let k = 0;
+  // l'envers a exactement les poids de l'endroit : même très plié, le tissu ne se traverse pas lui-même
+  return A.solid(O, grid(f, U, V, tint, th), "#ffffff", 0, 0, 0, 0, 0, 0, { weight: p => { const i = k++; return i < N ? P[i] = w(p) : P[i % N]; }, mat }); };
+/** Quatre os au plus par point. La plus petite part est retirée à toutes les autres : le passage d'un os à l'autre reste continu, sans cassure dans l'étoffe. */
+const quatre = L => { L.sort((a, b) => b[1] - a[1]); const e = L.length > 4 ? L[4][1] : 0, K = L.slice(0, 4).map(([b, x]) => [b, x - e]), s = K.reduce((a, x) => a + x[1], 0); return K.map(([b, x]) => [b, x / s]).filter(x => x[1] > .002); };
 /** Poids d'une jupe à cerceaux : le dos tient au bassin ; le devant suit les cuisses, puis les mollets en bas, pour recouvrir les genoux pliés. */
 const cerceau = (A, avant = .58, arriere = .1) => { const hy = A.at("LeftUpLeg").y, ky = A.at("LeftLeg").y; return p => { if (p[1] > 1.03) return A.torso.weight(p, p[1]);
-  const r = Math.max(.24, Math.hypot(p[0], p[2])), f = ss(-.35, .75, p[2] / r), h = (mix(arriere, avant, f) + .115 * ss(.6, .95, p[2] / r) * ss(.1, .3, hy - p[1])) * ss(-.1, .16, hy - p[1]), l = ss(-.75 * r, .75 * r, p[0]), q = .56 * ss(ky + .16, ky - .3, p[1]);
-  return [["Hips", 1 - h], ["LeftUpLeg", h * l * (1 - q)], ["RightUpLeg", h * (1 - l) * (1 - q)], ["LeftLeg", h * l * q], ["RightLeg", h * (1 - l) * q]].sort((a, b) => b[1] - a[1]).slice(0, 4).map((x, i, T) => [x[0], x[1] / T.reduce((s, y) => s + y[1], 0)]).filter(x => x[1] > .004); }; };
+  const r = Math.max(.24, Math.hypot(p[0], p[2])), f = ss(-.35, .75, p[2] / r), h = (mix(arriere, avant, f) + .115 * ss(.6, .95, p[2] / r) * ss(.1, .3, hy - p[1])) * ss(-.05, .25, hy - p[1]), l = ss(-.9 * r, .9 * r, p[0]), q = .5 * ss(ky + .2, ky - .34, p[1]);
+  return quatre([["Hips", 1 - h], ["LeftUpLeg", h * l * (1 - q)], ["RightUpLeg", h * (1 - l) * (1 - q)], ["LeftLeg", h * l * q], ["RightLeg", h * (1 - l) * q]]); }; };
 /** Tour du bassin sous une jupe, calculé une seule fois : point du buste à la hauteur y (jamais plus bas que .955), décollé de .012. */
 const bassin = (B, n = 180) => { const L = Array.from({ length: n + 1 }, (_, k) => B.at(.955, k / n * TAU, .012)); return (y, a) => { if (y > .955) return B.at(y, a, .012); const x = ((a / TAU) % 1 + 1) % 1 * n, i = x | 0, k = x - i, p = L[i], q = L[i + 1]; return [mix(p[0], q[0], k), y, mix(p[2], q[2], k)]; }; };
 /** Devant (s = 1) ou dos (s = -1) du buste, comme le sent une feuille tendue dessus : z(x, y). Les bosses comptent, les creux sont comblés. */
@@ -48,8 +52,10 @@ const pale = (L, W, s, { th = .014, n = 14, gaine = false, bout = RED } = {}) =>
     col.set(gaine ? BRASS : j === 1 ? bout : j ? IVORY : i % 2 ? "#d9a45a" : "#7a3b1e"); if (!gaine && !j) col.multiplyScalar(.93 + .07 * sin(t * 11 + v * 2)); C.push(col.r, col.g, col.b); }
   for (let j = 0; j < V.length - 1; j++) for (let i = 0; i < m - 1; i++) { const o = j * m + i; if (s < 0) I.push(o, o + 1, o + m, o + 1, o + m + 1, o + m); else I.push(o, o + m, o + 1, o + 1, o + m, o + m + 1); }
   const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(N, 3)); g.setAttribute("color", new T.Float32BufferAttribute(C, 3)); g.setIndex(I); return g; };
+/** Pièces cachées sous une jupe (bas de jambe, chaussures) : elles suivent le tissu et non la jambe. Rien ne peut donc le traverser. w(côté) : poids du tissu, à gauche (1) et à droite (-1). */
+const dessous = (A, mat, faire, w) => { const L = A.lot(mat), k0 = L.w.length, P = { 1: w(1), "-1": w(-1) }; faire(); for (let k = k0; k < L.w.length; k++) L.w[k] = P[L.pos[k * 3] > 0 ? 1 : -1]; };
 /** Mélange de deux listes de poids [[os, part], …] : k = 0 → a, k = 1 → b. */
-const fusion = (a, b, k) => { if (k < .01) return a; const W = new Map(); for (const [n, x] of a) W.set(n, x * (1 - k)); for (const [n, x] of b) W.set(n, (W.get(n) || 0) + x * k); return [...W].filter(x => x[1] > .004); };
+const fusion = (a, b, k) => { if (k < .01) return a; const W = new Map(); for (const [n, x] of a) W.set(n, x * (1 - k)); for (const [n, x] of b) W.set(n, (W.get(n) || 0) + x * k); return quatre([...W]); };
 /** Point posé sur le crâne : a = 0 devant, 90° à gauche ; th = 0 au sommet. */
 const crane = (m, a, th, k = 1.07) => [sin(a) * sin(th) * m.head.a * k, m.head.oy + cos(th) * m.head.a * k * (m.head.sy || 1), cos(a) * sin(th) * m.head.a * k];
 
@@ -67,9 +73,7 @@ export const COUPES = {
   // Ombelle : la robe-parachute. Douze fuseaux orange et ivoire gonflés d'air, douze suspentes, un harnais, une poignée rouge.
   s1_ombelle: { morph: "femme", nails: false, glove: true, spec: { bust: .022, waist: .95 }, make(A, c, m) {
     const { skin, glove } = c, hair = m.face.hair, oy = m.head.oy, ORANGE = "#ff6a3d", ROPE = "#bfa678", w = cerceau(A), B = A.torso, H0 = bassin(B);
-    // sous la coupole, les jambes s'arrêtent au mollet : rien ne peut percer la voilure
-    legs(A, [[1.6, .013, IVORY], [1.74, .016], [1.74, .006], [2.02, .006]], { ...S, cap0: true, fold: .004 });
-    arms(A, [[-.2, .008, IVORY], [.1, .011], [.6, .009], [1.12, .008], [1.12, .013, glove], [1.2, .01], [2, .006]], { ...S, fold: .003 });
+    arms(A, [[-.2, .008, IVORY], [.1, .011], [.6, .009], [1.12, .008], [1.12, .013, glove], [1.2, .01], [1.78, .007], [1.9, .002], [1.985, -.01]], { ...S, fold: .003 });
     both(s => { A.band(A.arm[s], 1.135, SAND, { w: .016, h: .004, out: .012 }); A.place(A.arm[s], 1.135, d(90), .017, ball(.0062, 8), BRASS, { ...M, scale: [1, 1, .6] }); });
     A.wrap(B, [[1.035, .004, IVORY], [1.06, .008], [1.25, .009], [1.46, .01], [1.54, .008], [1.54, 0, skin], [1.62, 0]], { ...S, cap0: true, fold: 0 });
     A.band(B, 1.534, IVORY, { w: .014, h: .004, out: .007, ...S });
@@ -79,8 +83,9 @@ export const COUPES = {
     const R = (v0, a) => { const v = Math.max(0, v0 - .048 * bell(wr(a - PI), .25) * (1 - v0)); return .3 * sin(PI / 2 * Math.min(1, v / .42)) ** .66 + .016 * v + .09 * der(a) * ss(.0, .16, v) + .035 * bell(wr(a), .8) * ss(.5, .95, v) + lobe(a) ** .6 * (.012 * ss(0, .2, v) + .034 * ss(.4, .95, v)) - .032 * ss(.9, 1, v); };
     const at = (v, a, o = 0) => { const y = Math.max(.022, top - len(a) * v), p = H0(y, a), l = Math.hypot(p[0], p[2]) || 1, r = R(v, a) + o; return [p[0] * (1 + r / l), y, p[2] * (1 + r / l)]; };
     voile(A, (u, v) => at(v, d(15) + u * TAU), cells(12, 8), [...even(22).map(([v]) => [v * .972, 0]), [.972, 1], [1, 1]], (i, j, u) => new T.Color(j ? SAND : i % 2 ? ORANGE : IVORY).multiplyScalar(.82 + .18 * lobe(d(15) + u * TAU) ** .5), w);
-    // jupon : un fond plissé, en retrait de l'ourlet ; couchée ou en glissade, on ne voit jamais l'intérieur
-    voile(A, (u, v) => { const a = u * TAU, p = at(.92, a, -.055), k = 1 - .93 * v; return [p[0] * k, p[1] + .1 * ss(0, .8, v) + .012 * sin(18 * a) * (1 - v), p[2] * k]; }, even(72), even(4), (i, j, u, v) => new T.Color(IVORY).multiplyScalar(.9 - .3 * v + .08 * sin(18 * u * TAU)), w, { th: .003 });
+    // jupon : un fond plissé, en retrait de l'ourlet ; couchée ou en glissade, on ne voit jamais l'intérieur. Son bord suit l'ourlet, son milieu reste entre les jambes.
+    const milieu = [["Hips", .8], ["LeftUpLeg", .1], ["RightUpLeg", .1]], fond = p => { const r = Math.hypot(p[0], p[2]) || 1, k = .46 / r; return fusion(w([p[0] * k, .05, p[2] * k]), milieu, .45 + .55 * ss(.3, .05, r)); };
+    voile(A, (u, v) => { const a = u * TAU, p = at(.92, a, -.14), k = 1 - .985 * v; return [p[0] * k, p[1] + .1 * ss(0, .8, v) + .012 * sin(18 * a) * (1 - v), p[2] * k]; }, even(72), even(4), (i, j, u, v) => new T.Color(IVORY).multiplyScalar(.9 - .3 * v + .08 * sin(18 * u * TAU)), fond, { th: .003 });
     // douze suspentes le long des coutures, réunies trois par trois dans quatre mousquetons
     for (let k = 0; k < 12; k++) { const as = d(15 + 30 * k), ac = d(45 + 90 * Math.floor(k / 3));
       A.lock(Array.from({ length: 15 }, (_, q) => { const v = mix(.014, .985, (q / 14) ** 1.25); return at(v, mix(ac, as, ss(0, .2, v)), .0045 + .006 * bell(v - .12, .09)); }), [.0042, .0042], ROPE, { n: 5, m: 34, weight: p => w(p), k0: 1 }); A.solid(O, ball(.0085, 8), BRASS, ...at(.978, as, .005), 0, 0, 0, { weight: w, scale: [1, 1.25, 1], ...M }); }
@@ -104,7 +109,8 @@ export const COUPES = {
     for (let k = 0; k < 8; k++) hl(A, [K, ph(sin(k * TAU / 8) * .099, .09, cos(k * TAU / 8) * .099)], [.0015, .0015], BRASS, { n: 4, m: 1, k0: 1, ...M });
     // l'épingle à chapeau : une embase de laiton posée sur les cheveux, une tige, un anneau où se rejoignent les fils
     H(A, lat([[.0125, -.006], [.0125, .001], [.0095, .004], [.0035, .0055], [.0028, .02]], 16), BRASS, ...crane(m, d(84), d(27), 1.07), { rz: -d(26), ...M }); H(A, ring(.0085, .0024, 16), BRASS, ...K, { rz: -tl, ...M });
-    A.shoes({ c: IVORY, sole: SAND, trim: SAND, toe: ORANGE, size: .86, high: .022, heel: .008, ...S });
+    // bottines basses, portées par l'ourlet : on ne les voit que par-dessous, jamais à travers la voilure
+    dessous(A, "satin", () => A.shoes({ c: IVORY, sole: SAND, trim: SAND, toe: ORANGE, size: .72, high: .022, heel: .008, ...S }), i => fusion(w([.1 * i, .05, .26]), [["Hips", 1]], .3));
   } },
   // Dame Cachet : la robe-enveloppe. Un rabat de papier fermé par un cachet de cire, un liseré de la poste aérienne, une lettre en traîne.
   s1_cachet: { morph: "femme", nails: false, glove: true, spec: { bust: .022 }, make(A, c, m) {
