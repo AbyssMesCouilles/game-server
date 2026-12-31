@@ -106,7 +106,7 @@ function buildSteps() {
     machineForms, () => { for (const t of machineImages()) queue.push(t); }, bikeForms];
   // le reste ne change aucun shader : il attend que ceux du gardien soient prêts (en même temps, le lancement durait 0,5 s de plus)
   coeur = steps.length;
-  steps.push(() => { for (const id of ["s1_cire", "s1_seizepas", "s1_bouquetfinal"]) lourdes.push(coatMaterial(id).map); for (const id of ["fx_caisse", "fx_trait", "fx_cymbale"]) lourdes.push(sugarTexture(id)); if (moteur) sendTextures(moteur); },
+  steps.push(() => { for (const id of ["s1_cire", "s1_seizepas", "s1_bouquetfinal"]) lourdes.push(coatMaterial(id).map); for (const id of ["fx_caisse", "fx_trait", "fx_cymbale", "fx_halo"]) lourdes.push(sugarTexture(id)); if (moteur) sendTextures(moteur); },
     ...V3_D_AVANCE, ...REPETITIONS.map(id => () => repete(id)), () => { acteur?.dispose(); acteur = null; });
 }
 function finish() { group.updateMatrixWorld(true); keeper = group; for (const f of waiting.splice(0)) f(keeper); return keeper; }
