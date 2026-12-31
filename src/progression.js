@@ -19,7 +19,7 @@ let PROG = { skins: [], emotes: [], quests: [] };
 try { PROG = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "shared", "progression.json"), "utf8")); } catch { /* fichier ajouté plus tard */ }
 const BASE_EMOTES = (PROG.emotes || []).filter(e => !e.quest).map(e => e.id);
 const QUEST_EMOTES = new Set((PROG.emotes || []).filter(e => e.quest).map(e => e.id));
-const BOOM = new Set(["rpg", "grenade", "chicken", "ducks", "s1_dragees", "s1_montgolfiere", "s1_petards", "s1_soda", "explosion", "flamethrower"]);
+const BOOM = new Set(["rpg", "grenade", "chicken", "ducks", "s1_dragees", "s1_montgolfiere", "s1_petards", "s1_soda", "explosion", "flamethrower", "sticky", "molotov", "flaregun", "dragon", "shock"]);
 
 const initialized = new WeakSet();
 /** Complète un compte avec les champs de progression (comptes créés avant cette mise à jour). */
