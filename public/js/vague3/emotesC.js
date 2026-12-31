@@ -263,6 +263,90 @@ function nimMusique(K) { // cirque de poche : ordre à la trompette, pizzicati d
   K.pluck(8.12, 88, .3, .9, "sine"); K.pluck(8.2, 95, .3, .8, "sine"); K.souffle(8.42, .16, 2200, 700, .7); K.glide(8.56, 57, 77, .3, .6); K.kick(8.98, .7); K.pluck(9, 67, .1, .9, "triangle"); K.pluck(9.14, 72, .2, 1, "triangle");
 }
 
+// ============================== 3. Allumage des étoiles ==============================
+/** Les six étoiles (autour du centre du cornet) : bord, boule, sommet, boule, bord, puis la pointe, en retard. */
+const ASTRES = [[-.33, 0], [-.27, .3], [0, .47], [.27, .3], [.33, 0], [0, -.46]], T_ASTRE = [1.32, 2.16, 3.24, 4.1, 4.86, 6.5], TRAITS = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0], [0, 5], [5, 4]];
+const CIEL = [-.52, 2.14, .14], CIEL_SALON = [-.56, 1.75, .2], PERCHE = 1.52;
+// bout de la perche (dx, dy, dz : écart au ciel quand elle allume, lieu exact sinon) et talon
+const vise = (i, dy = 0) => [ASTRES[i][0], ASTRES[i][1] - .07 + dy, 0];
+const astA = piste([1.05, ...vise(0, -.16)], [1.3, ...vise(0)], [1.44, ...vise(0)], [1.62, -.42, .06, .06], [1.92, ...vise(1, -.17)], [2.14, ...vise(1)], [2.28, ...vise(1)], [2.5, -.2, .1, .08], [2.76, ...vise(2, -.13)], [2.9, ...vise(2, -.09)], [2.98, ...vise(2, -.13)], [3.08, ...vise(2, -.1)], [3.22, ...vise(2)], [3.38, ...vise(2)], [3.6, .1, .1, .08], [3.88, ...vise(3, -.16)], [4.08, ...vise(3)], [4.22, ...vise(3)], [4.4, .42, .06, .08], [4.64, ...vise(4, -.16)], [4.84, ...vise(4)], [5, ...vise(4)], [5.2, .5, -.2, .1]);
+const astB = piste([0, -.34, .34, .3], [.3, -.36, .32, .34], [.42, -.3, .33, .36], [.56, -.1, .34, .1], [.68, -.62, .3, .34], [.8, -1.02, .62, .5], [.9, -1.24, 1.14, .46], [1.12, -.88, 1.92, .16], [5, -.1, 2.1, .14], [5.42, .5, PERCHE + .03, .14], [7.5, .5, PERCHE + .03, .14], [7.86, .36, 1.56, .42], [8.08, .36, 1.56, .42], [8.4, .48, PERCHE + .03, .16], [9.6, .48, PERCHE + .03, .16]);
+const astT = piste([0, -.5, 1.4, .24], [.42, -.5, 1.42, .24], [.68, -.46, 1.26, .42], [.8, -.38, 1.08, .52], [.9, -.24, 1.02, .5], [1.12, -.2, .95, .34], [5, .06, .95, .34], [5.42, .47, 0, .12], [7.5, .47, 0, .12], [7.86, .62, .22, .16], [8.08, .62, .22, .16], [8.4, .46, 0, .12], [9.6, .46, 0, .12]);
+//                     t    fléchi  buste   tête  regard  cap
+const astC = piste([0, 0, 0, 0, 0, 0], [.4, .05, .18, -.2, -.1, 0], [.56, .05, .16, -.2, -.1, 0], [.9, .02, 0, .1, -.3, -.15], [1.3, 0, -.06, .34, -.26, -.42], [2.14, 0, -.08, .42, -.24, -.36], [2.86, -.04, -.1, .46, -.26, -.2], [3.22, -.06, -.12, .48, -.26, -.2], [3.42, .03, -.05, .4, -.24, -.18], [4.08, 0, -.06, .38, -.2, -.14], [4.84, .01, -.05, .3, -.14, -.08], [5.4, 0, -.04, .24, -.24, -.2],
+  [6.3, 0, -.02, .26, -.3, -.22], [6.48, 0, -.04, .3, -.2, -.2], [6.6, .03, -.12, .06, -.42, -.34], [7, -.01, -.1, .3, -.38, -.3], [7.55, 0, -.1, .3, -.36, -.3], [7.8, 0, -.14, .14, .2, .42], [7.95, .04, .16, .02, .22, .5], [8.1, 0, .02, .05, .1, .3], [8.3, 0, 0, .04, 0, 0], [8.42, .02, .1, -.22, 0, 0], [8.62, 0, -.02, .1, -.1, 0], [9, 0, -.06, .3, -.3, -.1], [9.6, 0, 0, 0, 0, 0]);
+// main droite libre : elle compte, s'étonne, se pose sur le cœur, salue
+const astD = piste([5.1, -.32, 1.2, .3], [5.42, -.5, 1.5, .24], [5.95, -.4, 1.56, .3], [6.12, -.34, 1.5, .34], [6.32, -.44, 1.16, .3], [6.5, -.44, 1.15, .3], [6.62, -.32, 1.38, .3], [6.98, -.05, 1.27, .16], [7.6, -.05, 1.27, .16], [7.95, -.2, 1.1, .24], [8.24, -.14, 1.66, .16], [8.44, -.14, 1.65, .17], [8.62, -.34, 1.7, .3], [8.9, -.28, 1, .16], [9.6, -.26, .95, .12]);
+const astDf = piste([5.1, -.3, .6, .7], [5.42, -.45, .8, .1], [6.12, -.1, .85, .2], [6.32, -.6, .1, .7], [6.5, -.6, .1, .7], [6.62, -.3, .9, .3], [6.98, .9, .25, .1], [7.6, .9, .25, .1], [7.95, .2, 0, .9], [8.24, .75, .5, .1], [8.44, .75, .5, .1], [8.62, -.3, .9, .3], [8.9, 0, -.8, .5], [9.6, 0, -.8, .5]);
+const astDn = piste([5.1, .8, 0, .3], [5.42, .5, 0, 1], [6.12, .5, 0, 1], [6.32, .1, 1, .1], [6.5, .1, 1, .1], [6.62, .3, .1, 1], [6.98, .1, 0, -1], [7.6, .1, 0, -1], [7.95, .8, .4, 0], [8.24, .5, -.6, -.6], [8.44, .5, -.6, -.6], [8.62, .3, .1, 1], [8.9, 1, 0, 0], [9.6, 1, 0, 0]);
+const DIR = [0, 1, 0], BOUT = [0, 0, 0], TAL = [0, 0, 0], ASTP = pantin(), PRISE = [1, 1.34];
+const cielDe = c => (c?.isLobbyModel ? CIEL_SALON : CIEL);
+/** Perche à l'instant t : bout (BOUT), direction (DIR), prises des deux mains (PRISE, distances au bout). */
+function perche(t, ciel) {
+  astB(t, BOUT); astT(t, TAL); const k = hump(t, 1, 1.14, 4.98, 5.16);
+  if (k > 0) { astA(t, S6); const x = S6[0] + ciel[0], y = S6[1] + ciel[1], z = S6[2] + ciel[2]; vers(BOUT, x, y, z, k); vers(TAL, x * .26, y - 1.44, .42, k); }
+  const x = BOUT[0] - TAL[0], y = BOUT[1] - TAL[1], z = BOUT[2] - TAL[2], l = hypot(x, y, z) || 1; met(DIR, x / l, y / l, z / l); PRISE[0] = lerp(1.05, .92, seg(t, .6, 1.1)); PRISE[1] = lerp(1.28, .5, seg(t, 5.05, 5.42)) + .2 * hump(t, 7.55, 7.86, 8.08, 8.4);
+  if (ciel === CIEL_SALON) { PRISE[0] -= .3 * k; PRISE[1] -= .3 * k; }
+}
+/** Main refermée sur la perche : pouce vers le bout, doigts en travers. */
+function empoigne(h, s, fx, k, droite) {
+  met(h.p, BOUT[0] - DIR[0] * s, BOUT[1] - DIR[1] * s, BOUT[2] - DIR[2] * s); const e = fx * DIR[0] + .1 * DIR[1] + DIR[2], a = fx - DIR[0] * e, b = .1 - DIR[1] * e, d = 1 - DIR[2] * e, q = droite ? 1 : -1;
+  met(h.f, a, b, d); met(h.n, q * (DIR[1] * d - DIR[2] * b), q * (DIR[2] * a - DIR[0] * d), q * (DIR[0] * b - DIR[1] * a)); h.k = k; h.curl = "handle";
+}
+function astPose(t, V, w, c) {
+  const o = ASTP, { R, L } = o.hands, haut = hump(t, 2.72, 2.9, 3.28, 3.46), pas1 = hump(t, 5.16, 5.28, 5.28, 5.42), pas2 = hump(t, 5.34, 5.46, 5.46, 5.6), rec = -.16 * seg(t, 5.2, 5.56) * (1 - seg(t, 9.1, 9.5)), rs = hump(t, .06, .3, .56, .78);
+  bras(o, V); astC(t, S6); o.drop = (S6[0] - .035) * w; o.spine[0] = S6[1] * w; o.spine[1] = -.12 * hump(t, 1, 1.3, 4.6, 5) * w; o.head[0] = S6[2] * w; o.head[1] = S6[3] * w; o.sway = S6[4] * w; o.bob = .075 * haut + .02 * hump(t, 6.5, 6.56, 6.58, 6.7);
+  o.move[0] = lerp(-.03, .02, seg(t, 3.4, 4.2)) * hump(t, .9, 1.3, 4.9, 5.3) + .03 * rs; o.move[1] = rec; o.roll = (.05 * hump(t, 1, 1.4, 2.6, 3) - .03 * hump(t, 3.7, 4.1, 4.9, 5.2) - .05 * rs) * w;
+  perche(t, cielDe(c)); const lache = seg(t, 5.06, 5.24); empoigne(R, PRISE[0], .35, w, true); empoigne(L, PRISE[1], -.35, w * seg(t, .82, 1.08), false);
+  if (lache > 0) {
+    astD(t, POUCE); vers(R.p, POUCE[0], POUCE[1], POUCE[2] + rec, lache); astDf(t, POUCE); vers(R.f, POUCE[0], POUCE[1], POUCE[2], lache); astDn(t, POUCE); vers(R.n, POUCE[0], POUCE[1], POUCE[2], lache);
+    const n = min(4, max(0, floor((t - 5.46) / .135))), compte = hump(t, 5.42, 5.46, 6.1, 6.2); if (compte > 0) { const q = ease(fract((t - 5.46) / .135) * 1.6), i = max(0, n - 1), x = lerp(ASTRES[i][0], ASTRES[n][0], q), y = lerp(ASTRES[i][1], ASTRES[n][1], q); R.p[0] += .2 * x * compte; R.p[1] += (.14 * y + .02 * sin(q * PI)) * compte; R.f[0] += .5 * x * compte; }
+    R.curl = t < 6.14 ? "point" : "flat";
+  }
+  met(o.feet.R, lerp(-.17, -.24, rs), .125 + .34 * rs + .05 * pas2 + .06 * haut, lerp(.02, .24, rs) + -.16 * seg(t, 5.36, 5.56) * (1 - seg(t, 9.1, 9.5))); met(o.feet.L, .16, .125 + .05 * pas1 + .06 * haut, -.05 - .16 * seg(t, 5.18, 5.38) * (1 - seg(t, 9.1, 9.5)));
+  o.toe.R = .75 * haut - .3 * rs + .3 * pas2; o.toe.L = .75 * haut + .3 * pas1; o.feetW = w; o.flat = .35; return o;
+}
+ajouteEffets({ dessins: {
+  ec_astre(g) { // cœur blanc, bord doré foncé : lisible sur ciel clair comme sur ciel de nuit
+    const h = g.createRadialGradient(0, 0, 8, 0, 0, 63); h.addColorStop(0, "rgba(255,226,130,.9)"); h.addColorStop(.55, "rgba(255,214,110,.32)"); h.addColorStop(1, "rgba(255,196,80,0)"); g.fillStyle = h; g.beginPath(); g.arc(0, 0, 63, 0, TAU); g.fill();
+    const s = r => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU - PI / 2, q = i % 2 ? r * .48 : r; g.lineTo(cos(a) * q, sin(a) * q); } g.closePath(); }; g.lineJoin = "round"; s(41); g.lineWidth = 15; g.strokeStyle = "#b9731f"; g.stroke(); g.lineWidth = 7; g.strokeStyle = "#ffc93f"; g.stroke(); g.fillStyle = "#fff2b0"; g.fill(); s(22); g.fillStyle = "#ffffff"; g.fill();
+  },
+  ec_flamme(g) { const f = (k, c, y) => { g.fillStyle = c; g.beginPath(); g.moveTo(0, y - 58 * k); g.bezierCurveTo(12 * k, y - 26 * k, 36 * k, y - 8 * k, 30 * k, y + 20 * k); g.arc(0, y + 20 * k, 30 * k, 0, PI); g.bezierCurveTo(-34 * k, y - 4 * k, -10 * k, y - 22 * k, 0, y - 58 * k); g.fill(); }; f(1, "#ff8a2a", 0); f(.72, "#ffc93f", 11); f(.42, "#fffbe0", 23); },
+  ec_cornet(g) { // la glace que dessinent les étoiles, à peine peinte
+    g.lineJoin = "round"; g.beginPath(); g.moveTo(-38, 1); g.bezierCurveTo(-42, -30, -30, -54, 0, -55); g.bezierCurveTo(30, -54, 42, -30, 38, 1); g.quadraticCurveTo(30, 12, 22, 3); g.quadraticCurveTo(12, 15, 2, 4); g.quadraticCurveTo(-8, 14, -18, 3); g.quadraticCurveTo(-30, 11, -38, 1); const a = g.createLinearGradient(0, -55, 0, 12); a.addColorStop(0, "#ffd9ea"); a.addColorStop(1, "#ff86b8");
+    g.save(); g.beginPath(); g.moveTo(-37, 0); g.lineTo(37, 0); g.lineTo(0, 53); g.closePath(); g.fillStyle = "#f2b765"; g.fill(); g.clip(); g.strokeStyle = "#c98f3e"; g.lineWidth = 2.4; for (let i = -6; i < 7; i++) { g.beginPath(); g.moveTo(i * 13 - 40, -4); g.lineTo(i * 13 + 14, 60); g.moveTo(i * 13 + 40, -4); g.lineTo(i * 13 - 14, 60); g.stroke(); } g.restore();
+    g.beginPath(); g.moveTo(-38, 1); g.bezierCurveTo(-42, -30, -30, -54, 0, -55); g.bezierCurveTo(30, -54, 42, -30, 38, 1); g.quadraticCurveTo(30, 12, 22, 3); g.quadraticCurveTo(12, 15, 2, 4); g.quadraticCurveTo(-8, 14, -18, 3); g.quadraticCurveTo(-30, 11, -38, 1); g.fillStyle = a; g.fill(); g.fillStyle = "rgba(255,255,255,.75)"; g.beginPath(); g.ellipse(-16, -33, 11, 6, -.7, 0, TAU); g.fill();
+  },
+} });
+function astDecor(c) {
+  const g = new THREE.Group(); c.root.add(g); const ciel = cielDe(c), Y = (y, r, h, k, r2 = r) => [new THREE.CylinderGeometry(r2, r, h, 12).translate(0, -y - h / 2, 0), k], laiton = 0xe0a548, clair = 0xffe0a0;
+  const canne = add(g, fonte([Y(.05, .0105, PERCHE - .05, laiton), Y(0, .012, .055, 0x5a3a2a, .017), Y(.05, .02, .02, clair), Y(.82, .0155, .24, 0x7a3f58), Y(.8, .018, .02, clair), Y(1.06, .018, .02, clair), Y(1.16, .0155, .22, 0x7a3f58), Y(PERCHE - .06, .019, .05, clair), [new THREE.TorusGeometry(.045, .0085, 8, 20, PI * 1.25).rotateZ(-PI / 2).translate(.012, -.13, 0), laiton], [new THREE.SphereGeometry(.014, 10, 8).translate(-.02, -.098, 0), clair]]), std(0xffffff, { vertexColors: true, metalness: .65, roughness: .28 }));
+  const plan = new THREE.PlaneGeometry(1, 1), feu = inst(g, plan, card("ec_flamme"), 1), astres = inst(g, new THREE.PlaneGeometry(1, 1), card("ec_astre"), 6), traits = inst(g, new THREE.CylinderGeometry(1, 1, 1, 6), new THREE.MeshBasicMaterial({ color: 0xffcf62 }), 7), glace = add(g, new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: card("ec_cornet").map, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0 }), ciel[0], ciel[1], ciel[2] - .02);
+  const eclats = burst(g, "etoile", 10, .075), fumee = burst(g, "nuage", 7, .1), p = new THREE.Vector3(), q = new THREE.Vector3(); glace.castShadow = false;
+  const ou = (i, t, o) => { const u = max(0, t - 8.55 - i * .1); return o.set(ciel[0] + ASTRES[i][0], ciel[1] + ASTRES[i][1] + .5 * u * u, ciel[2]); };
+  return { update() {}, rig(t) {
+    if (!palm(c, "Right", p) || !palm(c, "Left", q)) return; perche(t, ciel); const D3 = B.set(DIR[0], DIR[1], DIR[2]), m = seg(t, 5.06, 5.22);
+    
+    // la perche passe par la main droite et vise l'étoile au millimètre, quel que soit le gabarit ; puis la main gauche la garde
+    A.set(BOUT[0], BOUT[1], BOUT[2]); const jus = hump(t, .9, 1.15, 4.95, 5.12); C.subVectors(A, p).normalize(); q.addScaledVector(D3, PRISE[1]); p.addScaledVector(D3, PRISE[0]).lerp(A, jus).lerp(q, m); D3.lerp(C, jus).normalize(); const s = pop(t / .24) * (1 - seg(t, 9.05, 9.3)); canne.visible = s > .002; canne.position.copy(p); canne.quaternion.setFromUnitVectors(UP, D3); canne.scale.set(max(.001, s), max(.001, s), max(.001, s));
+    const vif = pop((t - .5) / .16) * (1 - seg(t, 7.92, 8)) * (t > .5 ? 1 : 0), vent = hump(t, 7.84, 7.92, 7.96, 8); feu.visible = vif > .01; if (feu.visible) { const f = .15 * vif * (1 + .1 * sin(t * 31) + .06 * sin(t * 47)); put(feu, 0, p.x + D3.x * .02 - .05 * vent, p.y + .055 * vif, p.z + .04 * vent, f, 0, 0, .12 * sin(t * 13) + .9 * vent); done(feu); }
+    // chaque étoile naît d'un point, gonfle, scintille ; la sixième hésite
+    for (let i = 0; i < 6; i++) { const u = t - T_ASTRE[i], tard = i === 5 ? .5 + .5 * ease((u - .3) / .12) - (u > .12 && u < .2 ? .35 : 0) : 1, e = u > 0 ? pop(u / .26) * tard * (1 - seg(t, 8.75 + i * .1, 8.95 + i * .1)) : 0; ou(i, t, A); put(astres, i, A.x, A.y, A.z, .3 * e * (1 + .08 * sin(t * 5 + i * 2.1) + .5 * hump(u, 0, .08, .1, .3)), 0, 0, .14 * sin(t * 2 + i * 1.7)); } done(astres);
+    const tr = (1 - seg(t, 8.45, 8.7)), go = t > 6.76; traits.visible = go && tr > 0; if (traits.visible) { for (let i = 0; i < 7; i++) { const u = seg(t, 6.78 + i * .075, 6.94 + i * .075); ou(TRAITS[i][0], 0, A); ou(TRAITS[i][1], 0, C); C.lerp(A, 1 - u); span(traits, i, A, C, u > 0 ? .0062 * tr : 1e-4); } done(traits); }
+    glace.material.opacity = .78 * seg(t, 7.18, 7.45) * tr; glace.visible = glace.material.opacity > .01; glace.scale.setScalar(1 + .06 * sin(min(1, max(0, (t - 7.18) / .4)) * PI));
+    let k = 0; while (k < 5 && t >= T_ASTRE[k + 1]) k++; if (t < 1.2) eclats(t - .44, -.22, .36, .3, .35, .22); else { ou(k, 0, A); eclats(t - T_ASTRE[k], A.x, A.y, A.z, .35, .3); } fumee(t - 7.95, .36, 1.62, .42 + (t < 9.1 ? -.16 : 0), .8, .12);
+  }, dispose() { plan.dispose(); free(g); } };
+}
+function astMusique(K) { // célesta de minuit : cinq notes qui montent, la sixième se trompe, puis l'accord s'ouvre
+  const cel = (t, m, v = 1) => { K.pluck(t, m, .5, v, "sine"); K.pluck(t + .004, m + 12, .22, v * .5, "triangle"); K.keys(t, [m - 12], .5, v * .7); };
+  K.souffle(.05, .3, 700, 1800, .35); K.souffle(.42, .12, 3000, 5200, .9); K.snare(.45, .25); K.souffle(.5, .3, 900, 2600, .6); K.glide(.62, 62, 79, .4, .28);
+  const nappe = [[1.1, [50, 57, 61, 64]], [2, [55, 59, 62, 66]], [2.9, [52, 59, 62, 67]], [3.95, [57, 61, 64, 67]], [4.75, [50, 57, 61, 66]]]; nappe.forEach(([t, n]) => { K.chord(t, n, .85, .55, 1100); K.bass(t, n[0] - 12, .7, "triangle", 320, .45); });
+  [[1.32, 74], [2.16, 76], [3.24, 81], [4.1, 78], [4.86, 83]].forEach(([t, m]) => { cel(t, m, 1.2); K.pluck(t + .16, m + 7, .2, .3, "sine"); }); [0, 1, 2, 3].forEach(i => K.pluck(1.7 + i * .85, [69, 71, 73, 74][i], .16, .4, "triangle")); K.glide(2.8, 70, 74, .14, .3); K.glide(3, 71, 75, .14, .35);
+  for (let i = 0; i < 5; i++) K.pluck(5.47 + i * .135, [74, 76, 81, 78, 83][i], .06, .55, "triangle"); K.pluck(6.2, 71, .1, .5, "triangle"); K.pluck(6.3, 68, .16, .5, "triangle");
+  cel(6.5, 85, 1); K.glide(6.62, 84.4, 86, .2, .45); cel(6.8, 86, 1.1); [74, 78, 81, 83, 86, 90, 93].forEach((m, i) => K.pluck(6.8 + i * .075, m, .4, .6, "sine")); K.chord(7.18, [50, 57, 62, 66, 69, 73], .95, 1, 1900); K.bass(7.18, 38, .9, "triangle", 360, .7); K.hat(7.2, true, .5); K.keys(7.2, [74, 78, 81, 85], .9, 1);
+  K.souffle(7.84, .22, 2400, 700, 1); K.pluck(8.26, 81, .12, .6, "triangle"); K.pluck(8.42, 86, .3, .8, "sine"); [83, 78, 81, 76, 74, 86].forEach((m, i) => K.pluck(8.72 + i * .1, m, .25, .7 - .07 * i, "sine")); K.chord(8.5, [50, 57, 62, 66], .6, .5, 1000);
+}
+
 // ===== GABARIT (posé par le socle) ===================================================================================
 // Forme d'attente : les deux bras levés qui se balancent, aucun accessoire, seize coups de grosse caisse.
 // Remplace chaque ligne marquée par ton objet (la forme exacte est rappelée au-dessus de chaque table), puis SUPPRIME ce bloc :
@@ -279,7 +363,7 @@ const provisoire = {
 export const EMOTES = [
   { id: "s1_atterrissage", label: "Atterrissage couture", icon: "🪂", dur: 8.8, music: true, shop: true },
   { id: "s1_aupied", label: "Au pied, l’orage !", icon: "🌩️", dur: 9.6, music: true },
-  { id: "s1_allumage", label: "Allumage des étoiles", icon: "🌟", dur: 9, music: true, shop: true },
+  { id: "s1_allumage", label: "Allumage des étoiles", icon: "🌟", dur: 9.6, music: true, shop: true },
   { id: "s1_sculpteur", label: "Sculpteur de ballons", icon: "🐩", dur: 9, music: true, shop: true },
 ];
 
@@ -287,7 +371,7 @@ export const EMOTES = [
 export const POSES = {
   s1_atterrissage(t, V, w, bass, hit, c) { return volPose(t, V, w, c); },
   s1_aupied(t, V, w) { return nimPose(t, V, w); },
-  s1_allumage: provisoire.pose,
+  s1_allumage(t, V, w, bass, hit, c) { return astPose(t, V, w, c); },
   s1_sculpteur: provisoire.pose,
 };
 
@@ -295,7 +379,7 @@ export const POSES = {
 export const FACES = {
   s1_atterrissage: t => (t < .74 ? "effort" : t < 5.18 ? "proud" : t < 6.6 ? "surprised" : t < 7.34 ? "unsure" : "smirk"),
   s1_aupied: t => (t < .9 ? "unsure" : t < 1.96 ? "fierce" : t < 2.16 ? "surprised" : t < 2.74 ? "shout" : t < 3.76 ? "smirk" : t < ZAP ? "proud" : t < 5.7 ? "pain" : t < 8.5 ? "dizzy" : "pout"),
-  s1_allumage: "happy",
+  s1_allumage: t => (t < 2.72 ? "focus" : t < 3.3 ? "effort" : t < 5.3 ? "focus" : t < 6.5 ? "unsure" : t < 6.72 ? "surprised" : t < 7.7 ? "awe" : t < 8.06 ? "pout" : "serein"),
   s1_sculpteur: "happy",
 };
 
@@ -303,7 +387,7 @@ export const FACES = {
 export const EFFETS = {
   s1_atterrissage(c) { return volDecor(c); },
   s1_aupied(c) { return nimDecor(c); },
-  s1_allumage: provisoire.decor,
+  s1_allumage(c) { return astDecor(c); },
   s1_sculpteur: provisoire.decor,
 };
 
@@ -311,6 +395,6 @@ export const EFFETS = {
 export const MUSIQUES = {
   s1_atterrissage(K) { volMusique(K); },
   s1_aupied(K) { nimMusique(K); },
-  s1_allumage: provisoire.musique,
+  s1_allumage(K) { astMusique(K); },
   s1_sculpteur: provisoire.musique,
 };
