@@ -6,7 +6,7 @@ import * as T from "three";
 import { TAU, ss, mix, bell, soft, starGeo, shade, blendColor } from "../body.js";
 import { line } from "../oldBodies.js";
 import { d, both, legs, arms, ball, ring, lat, H, hl, sheet, pt, fiche, O } from "../sugarAtelierTenues.js";
-import { trail, even, cells, grid, cloth, skull, cord } from "../sugarDefile.js";
+import { trail, even, cells, grid, skull, cord } from "../sugarDefile.js";
 
 const PI = Math.PI, sin = Math.sin, cos = Math.cos, abs = Math.abs, wr = a => Math.atan2(sin(a), cos(a));
 const IVORY = "#fff6ea", BRASS = "#c98f3e", SAND = "#d8c39a", RED = "#e3263a", S = { mat: "satin" }, M = { mat: "metal" };
@@ -252,12 +252,16 @@ export const COUPES = {
     // tunique de satin sans col, jusqu'à mi-cuisse ; parement d'encolure, fermeture de biais à cinq pressions sur l'épaule droite
     A.wrap(B, [[.868, .012, IVORY], [1.06, .014], [1.3, .013], [1.47, .011], [1.47, 0, skin], [1.62, 0]], { ...S, cap0: true, fold: 0 }); A.band(B, 1.467, IVORY, { w: .012, h: .0045, out: .011, ...S });
     A.band(B, 1.448, shade(IVORY, .93), { w: .022, h: .0035, out: .0105, ...S }); A.band(B, 1.4355, FIL, { w: .0022, h: .0022, out: .0115 });
-    const biais = [[1.436, d(-30)], [1.39, d(-39)], [1.33, d(-53)], [1.27, d(-70)], [1.235, d(-88)]]; A.strap(B, biais, .019, shade(IVORY, .87), { out: .0145, th: .0035, m: 26, ...S });
-    for (let k = 0; k < 5; k++) { const u = k * .92, i = Math.min(3, u | 0), x = u - i; A.place(B, mix(biais[i][0], biais[i + 1][0], x), mix(biais[i][1], biais[i + 1][1], x), .0205, ball(.0066, 10), BRASS, { ...M, scale: [1, 1, .55] }); }
+    const biais = [[1.436, d(-29)], [1.386, d(-37)], [1.325, d(-49)], [1.262, d(-66)]]; A.strap(B, biais, .019, shade(IVORY, .87), { out: .0168, th: .0035, m: 26, ...S });
+    for (let k = 0; k < 5; k++) { const u = .06 + k * .71, i = Math.min(2, u | 0), x = u - i; A.place(B, mix(biais[i][0], biais[i + 1][0], x), mix(biais[i][1], biais[i + 1][1], x), .0232, ball(.0068, 10), BRASS, { ...M, scale: [1, 1, .55] }); }
     // deux pans fendus sur les côtés : coins arrondis, surpiqûre, ourlet à revers, œillet de laiton en haut de chaque fente
     const bordU = [[0, 0], [.035, 0], [.035, 1], [.046, 1], [.046, 0], ...even(18).slice(1, 18).map(([u]) => [.046 + u * .908, 0]), [.954, 0], [.954, 1], [.965, 1], [.965, 0], [1, 0]];
-    for (const a of [0, PI]) { const P = cloth(A, { top: 1.057, a0: a - d(80), a1: a + d(80), len: x => .307 - .045 * (1 - Math.sqrt(Math.max(0, 1 - Math.max(0, (abs(wr(x - a)) / d(80) - .8) / .2) ** 2))), flare: v => .012 + .026 * v, out: .016, folds: 0, depth: 0, U: bordU, V: [...even(7).map(([v]) => [v * .92, 0]), [.92, 1], [.932, 1], [.932, 0], [1, 0]], tint: (i, j) => i || j ? FIL : IVORY });
-      voile(A, (u, v) => { const q = a + mix(-d(79.4), d(79.4), u), p = P.at(mix(.944, 1.002, v), q), l = Math.hypot(p[0], p[2]), o = .0045 * sin(PI * mix(.08, .92, v)) ** .5; return [p[0] * (1 + o / l), p[1], p[2] * (1 + o / l)]; }, even(30), even(3), () => shade(IVORY, .95), trail(A), { th: .003 }); }
+    // devant, le pan suit les cuisses ; derrière, il tombe du bassin comme un tablier, tendu d'une cuisse à l'autre et décollé : il ne moule rien, même accroupi
+    const long = trail(A), hy = A.at("LeftUpLeg").y, tablier = p => { if (p[1] > 1.03) return B.weight(p, p[1]); const h = ss(-.055, .13, hy - p[1]), l = ss(-.15, .15, p[0]), k = h * mix(.62, .36, bell(p[0], .08)); return [["Hips", 1 - k], ["LeftUpLeg", k * l], ["RightUpLeg", k * (1 - l)]].filter(x => x[1] > .004); };
+    for (const a of [0, PI]) { const dos = a > 1, L0 = x => .307 - .045 * (1 - Math.sqrt(Math.max(0, 1 - Math.max(0, (abs(wr(x - a)) / d(80) - .8) / .2) ** 2)));
+      const P = (v, x, o = 0) => { const y = 1.057 - L0(x) * v, p = B.at(Math.max(.955, y), x, .016), r = .012 + .026 * v + (dos ? .03 * ss(0, .7, v) + .012 * bell(wr(x - PI), .4) * ss(0, .35, v) : 0) + o, l = Math.hypot(p[0], p[2]) || 1; return [p[0] * (1 + r / l), y, p[2] * (1 + r / l)]; }, q = (u, e = 80) => a + mix(-d(e), d(e), u), w = dos ? tablier : long;
+      voile(A, (u, v) => P(v, q(u)), bordU, [...even(9).map(([v]) => [v * .92, 0]), [.92, 1], [.932, 1], [.932, 0], [1, 0]], (i, j) => i || j ? FIL : IVORY, w);
+      voile(A, (u, v) => P(mix(.944, 1.002, v), q(u, 79.4), .0045 * sin(PI * mix(.08, .92, v)) ** .5), even(30), even(3), () => shade(IVORY, .95), w, { th: .003 }); }
     for (const a of [90, -90]) { A.place(B, 1.043, d(a), .021, ring(.0085, .0028, 16), BRASS, M); A.place(B, 1.043, d(a), .02, new T.CircleGeometry(.0075, 14), GRAPH); }
     pan((u, v) => { const p = B.at(1.07, u * TAU, 0), k = 1 + (.0215 + .0065 * sin(PI * v) ** .5) / Math.hypot(p[0], p[2]); return [p[0] * k, 1.081 - .023 * v, p[2] * k]; }, even(64), even(5), () => GRAPH, { th: .002, mat: "main" }); pt(A, 1.07, 0, .036, .03, BRASS, { out: .026, th: .007, e: .4, n: 22, ...M }); pt(A, 1.07, 0, .02, .015, shade(GRAPH, .7), { out: .0325, th: .002, e: .4, n: 16 });
     A.wrap(R, [[-.2, .01, GRAPH], [.05, .012], [1, .009], [1.8, .008], [1.8, 0, skin], [2.02, 0]], { ...S, fold: .003 }); for (const u of [1.4, 1.5, 1.6]) A.band(R, u, RED, { w: .009, h: .0035, out: .0085, ...S });
@@ -270,7 +274,7 @@ export const COUPES = {
     // l'intérieur : les mêmes bandes, de plus en plus sombres vers le fond
     const dedans = u => mix(.15, .045, (u / U1) ** .92) - .0075; for (const [u, b, cut] of [[1.02, 1], [.86, 1], [.7, 1], [.5, 1], [.5, 0, 1], [.38, 0], [.27, 0], [.27, 1, 1], [.18, 1], [.1, 1], [.1, 0, 1], [.055, 0], [.012, 0]]) add(u, b === 1 ? WHITE : RED, { r: dedans(u), k: mix(.74, .1, Math.min(1, u / .5) ** .8), cut });
     for (let b = 0; b < 5; b++) for (let q = 0; q <= 5; q++) add(mix(0, U1, (b + q / 5) / 5), b % 2 ? WHITE : RED, { cut: !q });
-    add(U1, SOMBRE, { r: .036, cut: true, k: .8 }); add(U1 - .05, SOMBRE, { r: .03, k: .7 });
+    add(U1, SOMBRE, { r: .036, cut: true, k: .8 }); add(U1 - .05, SOMBRE, { r: .03, k: .7 }); add(U1 - .07, SOMBRE, { r: .009, k: .5 });
     A.loft(rows, { cap0: true, flip: "auto", ...S, weight: (p, i) => { const k = ss(0, .42, us[i]); return [["Spine2", 1 - k], ...L.weight(p, Math.max(.12, A.v(L, us[i]))).map(([b, x]) => [b, x * k])].filter(x => x[1] > .004); } });
     const C = tour(0), e = new T.Euler().setFromRotationMatrix(new T.Matrix4().makeBasis(C.f, C.up, new T.Vector3().crossVectors(C.f, C.up))), hc = C.o.clone().addScaledVector(C.up, C.e), tenu = { weight: [["Spine2", 1]] };
     A.solid(O, new T.TorusGeometry(.15, .009, 8, 44), BRASS, hc.x, hc.y, hc.z, e.x, e.y, e.z, { ...tenu, ...M });
@@ -281,14 +285,20 @@ export const COUPES = {
     const G = A.pin(R, .02, d(90), .01), z = 1.4, vane = (g, x, y, q) => A.solid(G.p, g.scale(z, z, z), BRASS, x * z, y * z, q * z, 0, 0, 0, { weight: G.w, ...M }), tige = (l, r = .0018) => new T.CylinderGeometry(r, r, l, 6);
     vane(tige(.05, .0022), 0, .025, 0); vane(ball(.0045, 8), 0, .004, 0); vane(tige(.04).rotateZ(PI / 2), 0, .022, 0); vane(tige(.04).rotateX(PI / 2), 0, .022, 0); for (const [x, q] of [[.022, 0], [-.022, 0], [0, .022], [0, -.022]]) vane(ball(.0042, 8), x, .022, q);
     vane(tige(.07).rotateZ(PI / 2), .004, .046, 0); vane(new T.ConeGeometry(.0075, .02, 8).rotateZ(-PI / 2), .047, .046, 0); vane(sheet((u, v) => [-.04 + .02 * u, .046 + (v - .5) * .022 * (1 - u * .6), 0], 2, 2, { th: .0016 }), 0, 0, .0008); vane(ball(.0052, 8), 0, .051, 0);
-    // cheveux platine cendré plaqués par un coup de vent venu de la gauche : sillons jusqu'à la nuque, puis une seule flamme vers la droite
-    const TONS = [hair, shade(hair, .82), shade(hair, 1.12)], face = P => P.map((x, j) => x - (j === 1 ? oy : 0));
-    skull(A, m, shade(hair, .6), { lim1: line([[0, .25], [.2, .27], [.36, .39], [.45, .54], [.5, .56], [.57, .47], [.72, .61], [1, .7]]), lift: (a, t) => .038 * (1 - .5 * ss(.8, 1, t)), taper: .05, ripple: 0, nu: 60, nv: 16, ...S });
-    const dir = (a, th) => [sin(a) * sin(th), cos(th), cos(a) * sin(th)], arc = (S0, E0, x, f) => { const p = S0.map((s, i) => mix(s, E0[i], x) + (i === 1 ? .55 * sin(PI * x) : 0)), l = Math.hypot(...p) / (m.head.a * f); return [p[0] / l, oy + p[1] / l * m.head.sy, p[2] / l]; };
-    for (let k = 0; k < 9; k++) { const q = k / 8, S0 = dir(d(mix(46, 140, q)), d(mix(52, 46, q))), E0 = dir(d(mix(-66, -148, q)), d(mix(66, 58, q))), P = [0, .25, .5, .75, 1].map((x, j) => arc(S0, E0, x, [1, 1.062, 1.072, 1.066, 1.045][j])); hl(A, P, [.003, .021, .026, .024, .01], TONS[k % 3], { n: 8, m: 20, flat: .4, face: face(P[0]), wind: 0, ...S }); }
-    for (let k = 0; k < 7; k++) { const w = 72 - 7.5 * k, t = 50 + 10.6 * k, P = [-1, -.55, -.05, .45, 1].map((x, j) => crane(m, d(182 + w * x), d(mix(t + 3 - 7 * x + 5 * (1 - x * x), 62, .5 * ss(-.3, 1, x))), [.995, 1.05, 1.058, 1.056, 1.04][j])); hl(A, P, [.002, .0155, .0185, .0175, .01], TONS[(k + 1) % 3], { n: 8, m: 18, flat: .38, face: face(P[0]), wind: 0, ...S }); }
-    [[-58, 58, .1, .03, .02, 0], [-76, 50, .185, .055, -.01, 2], [-92, 61, .235, .04, -.045, 0], [-104, 72, .17, .012, -.06, 1], [-116, 62, .2, .075, -.06, 2], [-128, 78, .11, .02, -.075, 0]].forEach(([q, t, l, h, r, k]) => { const p = crane(m, d(q), d(t), 1.05), g = crane(m, d(q + 26), d(t - 16), 1.07);
-      hl(A, [g, p, [p[0] - .3 * l, p[1] - .006 + .1 * h, p[2] + .35 * r], [p[0] - .66 * l, p[1] + .35 * h, p[2] + .7 * r], [p[0] - l, p[1] + h, p[2] + r]], [.012, .027, .025, .015, .0012], TONS[k], { n: 9, m: 24, flat: .5, face: face(g), wind: 0, ...S }); });
+    // cheveux platine cendré plaqués par un coup de vent venu de la gauche : toutes les mèches partent de la lisière gauche, font le tour du crâne et se rejoignent au-dessus de l'oreille droite
+    const TONS = [hair, shade(hair, .84), shade(hair, 1.1)], face = P => P.map((x, j) => x - (j === 1 ? oy : 0)), lisiere = line([[0, .25], [.2, .27], [.36, .39], [.45, .54], [.5, .55], [.58, .49], [.72, .6], [1, .69]]);
+    skull(A, m, shade(hair, .66), { lim1: lisiere, lift: (a, t) => .034 * (1 - .5 * ss(.8, 1, t)), taper: .05, ripple: 0, nu: 60, nv: 16, ...S });
+    const dir = (a, th) => new T.Vector3(sin(a) * sin(th), cos(th), cos(a) * sin(th)), sur = (v, k) => { const l = m.head.a * k / v.length(); return [v.x * l, oy + v.y * l * m.head.sy, v.z * l]; }, entre = (p, q, k) => { const w = Math.acos(Math.max(-1, Math.min(1, p.dot(q)))), n = sin(w) || 1; return p.clone().multiplyScalar(sin((1 - k) * w) / n).addScaledVector(q, sin(k * w) / n); };
+    const noue = q => dir(d(mix(-84, -112, q)), d(mix(57, 80, q))), meche = (P, w, k, o) => hl(A, P, w, TONS[k % 3], { n: 8, m: 22, flat: .4, face: face(P[0]), wind: 0, ...S, ...o });
+    const NM = 14; for (let k = 0; k < NM; k++) { const q = k / (NM - 1), a0 = d(mix(12, 168, q)), s0 = dir(a0, lisiere(a0) - d(2)), t = d(mix(-41, 114, q)), M0 = new T.Vector3(-.1, cos(t), -sin(t)).normalize(), K0 = noue(q), e = k % 2 * .013;
+      meche([sur(s0, 1), sur(entre(s0, M0, .38), 1.056 + e), sur(M0, 1.068 + e), sur(entre(M0, K0, .55), 1.066 + 1.4 * e), sur(K0, 1.03)], [.012, .0195, .0225, .0185, .007], k); }
+    // tempe et nuque droites : deux mèches courtes remontent vers le même point, sous les autres
+    for (const [q, t, k] of [[-58, 66, 1], [-142, 101, 2]]) { const s0 = dir(d(q), d(t)), K0 = noue(q < -100 ? .9 : .15); meche([sur(s0, 1), sur(entre(s0, K0, .5), 1.034), sur(K0, 1.02)], [.009, .021, .009], k, { m: 14 }); }
+    // la lisière : un ourlet de cheveux net, du front à la nuque
+    { const P = Array.from({ length: 40 }, (_, j) => { const q = d(mix(-32, 256, j / 39)); return sur(dir(q, lisiere(wr(q)) - d(1.5)), 1.008); }); A.lock(P, [.003, .0058, .006, .006, .0058, .003], shade(hair, .84), { rel: "Head", n: 6, m: 84, flat: .8, wind: 0, k0: 1, ...S }); }
+    // une seule flamme couchée : cinq mèches qui se recouvrent, une pointe plus longue
+    for (const [q, l, h, z, k] of [[.1, .125, .045, .03, 1], [.32, .17, .045, .005, 2], [.55, .245, .036, -.03, 0], [.76, .165, .004, -.065, 1], [.95, .12, -.022, -.085, 2]]) { const K0 = noue(q), g = sur(entre(K0, dir(d(-92), d(20)), .3), 1.05), p = sur(K0, 1.06), o = sur(noue(.5), 1.12), c1 = [mix(p[0], o[0], .5) - .25 * l, mix(p[1], o[1], .6) - .004 + .1 * h, mix(p[2], o[2], .6) + .2 * z];
+      hl(A, [g, p, c1, [o[0] - .62 * l, o[1] + .35 * h, o[2] + .55 * z], [o[0] - l, o[1] + h, o[2] + z]], [.012, .026, .0265, .0165, .0012], TONS[k], { n: 9, m: 26, flat: .5, face: face(g), wind: 0, ...S }); }
     A.shoes({ c: GRAPH, sole: WHITE, trim: WHITE, laces: GRAPH, size: 1, high: .03, heel: .006 }); mains(A, c, false);
   } },
 };
