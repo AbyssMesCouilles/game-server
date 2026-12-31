@@ -30,6 +30,10 @@ const vise=(t,f,n,o,curl,at)=>{const u=v=>{const l=Math.hypot(...v);return v.map
   return {...(at?{at}:{}),p:t.map((x,i)=>x-X[i]*o[0]-F[i]*o[1]-N[i]*o[2]),f:F,n:N,curl};};
 /** Pointe du stylo dans la main. */
 const PLUME=[-.024,.05,.088];
+/** Repère du violoncelle : o = bout de la pique, puis ses axes (largeur, manche, table). P(x, y, z) donne un point de l'instrument dans le repère du sol. */
+const CELLO=(()=>{const o=[-.05,.004,.57],n=v=>{const l=Math.hypot(...v);return v.map(x=>x/l);},Y=n([.225,1,-.31]),a=n([1,0,.12]),d=a[0]*Y[0]+a[1]*Y[1]+a[2]*Y[2],X=n(a.map((x,i)=>x-Y[i]*d)),Z=[X[1]*Y[2]-X[2]*Y[1],X[2]*Y[0]-X[0]*Y[2],X[0]*Y[1]-X[1]*Y[0]];return {o,X,Y,Z,P:(x,y,z)=>o.map((v,i)=>v+X[i]*x+Y[i]*y+Z[i]*z)};})();
+/** Point de la mèche qui touche les cordes, dans la main de l'archet. */
+const MECHE=[-.3,.03,.05];
 
 /** Attitudes : K = { hipL, hipR, pocL, pocR, backL, backR, crossR, crossL, chinR, elbowL, napeR, napeL, hairR, browR, heartR, heartL, kneeL, kneeR,
  *  DOWN_L, DOWN_R, AK_L, AK_R, FOLD_L, FOLD_R, UP_R, BACK_L, BACK_R, HIGH_R, HIGH_L, SIT, phoneR, cupR, stickR }. Rend { s1_x:{de,H,l,r,s,h,ft,ex,prop,g} }.
@@ -38,11 +42,14 @@ export const attitudes=K=>{
   // Critique : le stylo au-dessus du carnet, et les trois petits traits qui tuent.
   const plume=(x,y,z)=>vise([.15+x,.818+y,.35+z],[.72,-.3,.5],[.2,-.85,-.35],PLUME,"hold");
   const joue={at:"head",p:[.098,-.105,.15],f:[-.2,.97,-.1],n:[-.62,.05,-.78],curl:"point"}, menton={at:"head",p:[.082,-.05,.128],f:[-.12,.97,-.16],n:[-.62,.05,-.78],curl:"point"};
+  // Violoncelle : l'archet posé sur les cordes, puis décollé pour battre la mesure.
+  const archet=(y,z,f=0)=>vise(CELLO.P(0,.7+y,.092+z),[0,-.9+f*.5,.35+f],[0,-.35-f,-.94],MECHE,"hold"), manche={p:CELLO.P(.034,.985,.018),f:[-.28,.12,.95],n:[-1,.1,-.25],curl:"hold"};
   return {
   s1_critique:{de:K.SIT,prop:["v3_defile","v3_stylo"],H:{R:plume(0,.03,0),L:menton},l:[.75,-.62,.3,-.55,.8,.25],r:[-.45,-.8,.4,.35,-.2,.9],s:[-.03,.1],h:[.1,-.3],yaw:0,hip:.1,roll:-.035,ft:[-.1,.37,.55,-.15,.127,.37],ex:"smirk",lk:.05,sw:.03,
     g:[[8.5,1.5,.35,.65,{h:[-.26,-.34]}],[8.5,3.4,.35,.45,{h:[.2,-.24],s:[-.1,.1],ex:"unsure"}],
       [8.5,5.1,.06,.2,{H:{R:plume(.012,0,.008),L:joue},h:[-.15,.1],s:[.05,.02],ex:"focus"}],[8.5,5.36,.06,.2,{H:{R:plume(-.008,0,.012),L:joue},h:[-.15,.1],s:[.05,.02],ex:"focus"}],[8.5,5.62,.5,.2,{H:{R:plume(.02,0,.004),L:joue},h:[-.15,.1],s:[.05,.02],ex:"focus"}]]},
-  s1_mesures:provisoire("poches"),
+  s1_mesures:{de:K.SIT,prop:["v3_violoncelle","v3_archet"],H:{R:archet(0,0),L:manche},l:[.6,-.7,.4,-.4,.3,.85],r:[-.6,-.75,.35,.2,-.45,.85],s:[.06,.04],h:[-.12,.16],yaw:0,hip:0,roll:-.045,ft:[.41,.127,.13,-.37,.127,.13],ex:"calm",lk:.03,sw:.05,
+    g:[[8.5,2.2,.9,.6,{h:[.12,.5],s:[-.04,.1],roll:0,ex:"serein"}],[8.5,4.3,.04,.24,{H:{R:archet(.02,.05,.25)},h:[.06,.1],s:[-.02,.05],roll:0,ex:"serein"}],[8.5,4.82,.04,.24,{H:{R:archet(.02,.05,.25)},h:[.06,-.1],s:[-.02,.05],roll:0,ex:"serein"}]]},
   s1_sousvoile:provisoire("magazine"),
   s1_mailles:provisoire("mannequin"),
   s1_bolide:provisoire("timide"),
@@ -56,11 +63,17 @@ export const attitudes=K=>{
 export const variantes=K=>{
   // Critique en jupe : debout, elle note sur le guéridon posé devant la chaise.
   const note=(x,z,y=0)=>vise([-.3+x,.818+y,.26+z],[.25,-.55,.8],[.1,-.8,-.55],PLUME,"hold"), index={at:"head",p:[.082,-.05,.128],f:[-.12,.97,-.16],n:[-.62,.05,-.78],curl:"point"};
+  // Violoncelle en jupe : debout, l'instrument appuyé contre l'épaule, l'archet levé qui bat la mesure (écrit en miroir : m vaut 1).
+  const debout=(x,ft)=>{const c=CELLO.P(-.03,1.0,.02);return ["s1_mesures",{m:1,up:0,dec:[x,-.1],ft,hip:.25,roll:-.045,dx:.02,H:{L:{p:[x-c[0],c[1],c[2]-.1],f:[.3,.2,.95],n:[.95,0,-.25],curl:"hold"},R:baton(0)},ex:"serein",l:[.55,-.7,.35,.2,.3,.9],r:[-.55,-.75,.3,.1,.6,.75],s:[-.06,.08],h:[.02,.22],
+    g:[[8.5,2.2,.9,.6,{h:[.12,-.45],s:[-.08,-.06],roll:0,ex:"calm"}],[8.5,4.3,.04,.24,{H:{R:baton(1)},h:[-.04,.02],roll:0,ex:"serein"}],[8.5,4.82,.04,.24,{H:{R:baton(1)},h:[-.04,-.08],roll:0,ex:"serein"}]]}];};
+  const baton=k=>({at:"chest",p:[-.19,-.06-.05*k,.29+.05*k],f:[.3,-.05-.3*k,.95],n:[.93,-.2,-.3],curl:"handle"});
   return {
   longue:{
+    s1_mesures:debout(.66,[.1,.127,.04,-.1,.127,-.03]),
     s1_critique:["s1_critique",{up:-.37,ft:[.1,.17,.3,-.06,.15,.33]}],
   },
   courte:{
+    s1_mesures:debout(.56,K.PIEDS),
     s1_critique:["s1_critique",{prop:["v3_defile","v3_gueridon","v3_stylo"],dec:[-.46,-.06],up:0,ft:K.PIEDS,hip:.3,H:{R:note(.03,.02,.12),L:index},r:[-.4,-.85,.35,.05,-.5,.85],l:[.6,-.75,.3,-.5,.8,.25],s:[.02,-.12],h:[.08,-.2],
       g:[[8.5,1.5,.35,.65,{h:[-.24,-.3]}],[8.5,3.4,.35,.45,{h:[.2,-.1],s:[-.08,-.1],ex:"unsure"}],[8.5,5.1,.06,.2,{H:{R:note(.012,.008,.03)},h:[-.14,-.4],s:[.3,-.2],roll:.05,up:-.03,ex:"focus"}],[8.5,5.36,.06,.2,{H:{R:note(-.008,.012,.03)},h:[-.14,-.4],s:[.3,-.2],roll:.05,up:-.03,ex:"focus"}],[8.5,5.62,.5,.2,{H:{R:note(.02,.004,.03)},h:[-.14,-.4],s:[.3,-.2],roll:.05,up:-.03,ex:"focus"}]]}],
   }};};
@@ -108,6 +121,26 @@ export const objets=K=>{
       const n=[[at(bloc(.185,.03,.225,.006),-.012,-.022,.004,0,.16),0x5a2447],[at(bloc(.176,.022,.226,.003),-.007,-.022,.005,0,.16),PAPIER],[at(bloc(.186,.0035,.05,.001),-.012,-.0068,.06,0,.16),DORE]];n.push([at(bloc(.135,.009,.19,.004),0,0,0),0xe2457f],[at(bloc(.126,.008,.18,.003),0,.008,0),PAPIER]);for(let i=0;i<5;i++)n.push([at(new T.PlaneGeometry([.09,.075,.095,.06,.085][i],.004),[-.008,-.015,-.005,-.022,-.01][i],.0125,-.06+i*.024,-Math.PI/2),ENCRE]);
       for(let i=0;i<6;i++)n.push([at(anneau(.008,.0018,8,4),-.05+i*.02,.006,-.096,0,Math.PI/2),DORE]);
       for(const [g,c] of n)L.push([at(g,.16,.8,.34,-.05,-.35,-.04),c]);return colle(L);},rough:.42},
+  // Violoncelle au vernis ambre et tabouret de piano. La caisse est une peau tendue sur un contour, plus sombre vers les bords.
+  v3_violoncelle:{make:()=>{const o=[],P0=.28,H=[[.03,.002],[.1,.012],[.148,.045],[.166,.105],[.155,.165],[.122,.2],[.128,.212],[.098,.235],[.086,.28],[.093,.325],[.118,.352],[.11,.364],[.128,.41],[.13,.455],[.113,.51],[.07,.548],[.026,.56]],lisse=(a,b,k)=>new T.SplineCurve(H.slice(a,b).map(p=>new T.Vector2(...p))).getPoints(k).map(p=>[p.x*.93,p.y]),D=[...lisse(0,6,9),...lisse(6,11,6),...lisse(11,17,9)],C=[...D,...D.map(([x,y])=>[-x,y]).reverse()],n=C.length,cy=.27,AMBRE=0xf0a23c,ACAJOU=0x8a3f1c,ROUX=0xc56a24;
+      const table=(z,s)=>{const R=s>0?[[1,0],[.955,.006],[.72,.016],[.38,.024]]:[[1,0],[.6,.018]],m=R.length,p=[],col=[],I=[],A=[ACAJOU,ROUX,AMBRE,0xf8b85a];for(const [k,dz] of R)for(const [x,y] of C){p.push(x*k,P0+cy+(y-cy)*k,z+s*dz);}p.push(0,P0+cy,z+s*.027);
+        for(let r=0;r<m-1;r++)for(let i=0;i<n;i++){const a=r*n+i,b=r*n+(i+1)%n,q=[a,b,b+n,a,b+n,a+n];s>0?I.push(...q):I.push(...q.reverse());}for(let i=0;i<n;i++){const q=[(m-1)*n+i,(m-1)*n+(i+1)%n,m*n];s>0?I.push(...q):I.push(...q.reverse());}
+        const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(p,3));g.setIndex(I);g.computeVertexNormals();o.push([g,(x,y,zz,i)=>A[Math.min(3,Math.floor(i/n))]]);};
+      table(.042,1);table(-.042,-1);
+      {const p=[],I=[];for(const z of [.042,-.042])for(const [x,y] of C)p.push(x*.985,P0+cy+(y-cy)*.985,z);for(let i=0;i<n;i++){const a=i,b=(i+1)%n;I.push(a,a+n,b,b,a+n,b+n);}const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(p,3));g.setIndex(I);g.computeVertexNormals();o.push([g,ROUX]);}
+      const zt=.066, noir=0x2a1d1c;
+      for(const s of [-1,1]){o.push([tube([[s*.05,.462,zt-.007],[s*.062,.475,zt-.009],[s*.06,.5,zt-.006],[s*.05,.525,zt-.002],[s*.04,.55,zt+.001],[s*.036,.575,zt],[s*.047,.587,zt-.003]],.0042,11,4),noir],[at(bille(.0075,7,5),s*.052,.466,zt-.006),noir],[at(bille(.007,7,5),s*.045,.584,zt-.002),noir]);}
+      o.push([at(bloc(.075,.03,.008,.003),0,.525,zt+.018),0xf6d9a2],[at(tour([[.0,0],[.02,.003],[.024,.03],[.014,.13],[0,.135]],10),0,.35,zt+.016),noir]);
+      o.push([at(new T.CylinderGeometry(.013,.02,.5,8,1),0,.92,.075,.02),noir],[at(new T.CylinderGeometry(.013,.017,.34,9,1),0,.985,.052),AMBRE],[at(bloc(.044,.06,.05,.012),0,.835,.046),ROUX],[at(bloc(.03,.004,.012,.001),0,1.168,.082),PAPIER]);
+      o.push([at(bloc(.034,.12,.036,.01),0,1.215,.052),AMBRE]);{const sp=[];for(let i=0;i<=13;i++){const a=i*.62,r=.036-i*.0021;sp.push([0,1.296+Math.sin(a-1.7)*r,.045-Math.cos(a-1.7)*r]);}o.push([tube(sp,.0125,22,6),AMBRE],[at(bille(.012,8,6).scale(1.6,1,1),0,1.296,.045),ROUX]);}
+      for(const [s,y] of [[1,1.19],[-1,1.205],[1,1.225],[-1,1.24]])o.push([barre([0,y,.05],[s*.05,y,.05],.005,.004,6),noir],[at(bille(.013,8,5).scale(.7,1.15,.55),s*.058,y,.05),noir]);
+      for(let i=0;i<4;i++){const x=(i-1.5);o.push([barre([x*.008,.47,zt+.026],[x*.013,.54,zt+.036],.0011,.0011,3),0xf4ead8],[barre([x*.013,.54,zt+.036],[x*.007,1.168,.088],.0011,.0011,3),0xf4ead8]);}
+      o.push([barre([0,.004,0],[0,.29,0],.005,.006,8),DORE],[at(tour([[0,0],[.012,.004],[.014,.02],[.008,.03]],9),0,.268,0),noir],[bille(.009,8,5).translate(0,.004,0),noir]);
+      const M=new T.Matrix4().makeBasis(V(...CELLO.X),V(...CELLO.Y),V(...CELLO.Z)).setPosition(...CELLO.o);for(const [g] of o)g.applyMatrix4(M);
+      const laque=fondu(0x3a1d22,0x6b3034,0,.4);o.push([at(tour([[0,.402],[.17,.402],[.182,.41],[.182,.43],[.17,.44],[0,.44]],26),0,0,-.02),laque],[at(tour([[.166,.438],[.186,.452],[.186,.476],[.165,.49],[.09,.495],[0,.488]],22),0,0,-.02),fondu(0xd9527f,0xff7fae,.44,.49)],[at(anneau(.183,.004,26,5),0,.44,-.02,Math.PI/2),DORE],[at(tour([[.03,.402],[.022,.36],[.02,.3],[.034,.24],[.034,.2],[.02,.17]],12),0,0,-.02),laque],[at(anneau(.034,.006,14,5),0,.22,-.02,Math.PI/2),DORE]);
+      for(let i=0;i<3;i++){const a=i/3*TAU+Math.PI/2+Math.PI,c=Math.cos(a),d=Math.sin(a);o.push([tube([[c*.015,.2,d*.015-.02],[c*.08,.16,d*.08-.02],[c*.13,.05,d*.13-.02],[c*.18,.018,d*.18-.02]],.013,9,7),laque],[at(bille(.017,8,6),c*.182,.017,d*.182-.02),DORE]);}
+      return colle(o);},rough:.34},
+  v3_archet:{hand:1,make:()=>{const y=MECHE[1],z=MECHE[2],s=z-.03,b=[];for(let i=0;i<=8;i++){const k=i/8;b.push([.045-k*.66,y,s+.012*Math.sin(k*Math.PI)]);}return colle([[tube(b,.0052,14,6),0x8a3f1c],[barre([.012,y,z],[-.6,y,z],.0024,.0024,4),0xfffaf0],[at(bloc(.05,.013,.022,.003),.012,y,z-.012),0x2a1d1c],[at(bille(.006,8,5),.012,y+.007,z-.012),0xfff3e4],[at(bloc(.018,.01,.028,.003),-.606,y,z-.012,0,.25),0x8a3f1c],[barre([.045,y,s],[.062,y,s],.006,.0055,8),DORE],[barre([-.03,y,s+.001],[-.075,y,s+.003],.0063,.0063,8),DORE]]);},rough:.4},
   // Le guéridon des tenues à jupe : même place que le genou, sous le carnet.
   v3_gueridon:{make:()=>{const or=fondu(DORE2,DORE,0,.4),o=[[tour([[0,.752],[.145,.752],[.158,.758],[.158,.77],[.148,.776],[0,.776]],28),or],[at(anneau(.158,.007,32,6),0,.764,0,Math.PI/2),DORE],[tour([[.03,.75],[.013,.7],[.011,.5],[.022,.46],[.011,.42],[.013,.2],[.028,.15],[.012,.11]],12),or]];
       for(let i=0;i<3;i++){const a=i/3*TAU+.5,c=Math.cos(a),d=Math.sin(a);o.push([tube([[c*.012,.16,d*.012],[c*.08,.13,d*.08],[c*.13,.03,d*.13],[c*.165,.012,d*.165]],.009,8,7),or]);}return colle(o.map(([g,c])=>[g.translate(.16,0,.34),c]));},rough:.42},
