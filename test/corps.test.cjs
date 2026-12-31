@@ -62,3 +62,8 @@ test("aucun point d'un doigt ne tient au pli du poignet (sinon il s'étire en é
   }
   assert.deepEqual(bad, []);
 });
+test("la naissance des doigts reste comptée dans l'avant-bras par le garde-fou (sinon des bras changent de place au salon)", () => {
+  const compte = id => perso(M.SKINS.find(s => s.id === id).model).model.meshes.flatMap(({ geometry: g }) => (g.userData.fore || []).map(i => { assert.ok(i < g.attributes.position.count, id); return i; })).length;
+  for (const id of ["s1_cassis", "s1_koi", "s1_ninon", "zombie", "streameur"]) assert.ok(compte(id) > 0, id + " : aucun point compté");
+  for (const id of ["s1_ombelle", "s1_cachet", "s1_gaspard", "s1_mistral", "s1_violoncelle", "s1_potard"]) assert.equal(compte(id), 0, id + " : réglée sans ces points");
+});
