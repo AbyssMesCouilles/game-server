@@ -7,7 +7,7 @@ import { TAU, PI, sin, cos, abs, min, max, hypot, atan2, floor, mix, clamp, smoo
 import { harness, both, gloss, NAVY } from "../sugarAtelierSacs.js";
 
 // ---------- Outils du lot ----------
-const or = { c: "#ffb52b", m: 0.5, r: 0.25 };
+const or = { c: "#ffa71e", m: 0.5, r: 0.25 };
 // Chaque sac se dessine dans un repère retourné (demi-tour autour de y) : x vers la droite de l'image vue de dos, y vers le haut, z vers l'extérieur.
 const envers = (k, y, z, fn) => k.at(0, y, -z, 0, PI, 0, 1, fn);
 
@@ -108,7 +108,7 @@ export const SACS = {
         d.add(bloc(0.284, 0.014, 0.246, 0.006, 10, 2, 8), fonce, 0, 0.005, 0);
         d.add(tube(rail([[-0.128, 0.0125, -0.109], [0.128, 0.0125, -0.109], [0.128, 0.0125, 0.109], [-0.128, 0.0125, 0.109]], 0.012), 0.0018, { seg: 40, rad: 4, closed: true }), or);
         d.add(lathe([[0, 0.012], [0.088, 0.012], [0.096, 0.014], [0.096, 0.02], [0.09, 0.022], [0, 0.022]], 36), or, -0.026, 0, 0.006);
-        const rose = new T.Color("#ff6fa5"), vif = new T.Color("#ffc3d8"), nuit = new T.Color("#d43a78");
+        const rose = new T.Color("#ff4a8d"), vif = new T.Color("#ffb0cd"), nuit = new T.Color("#c42565");
         d.part(-0.026, 0.0235, 0.006, (t, m) => m.makeRotationY(-t * 3.4), v => {
           const L = [[0, 0.003], [0.03, 0.003]]; for (let i = 0; i < 7; i++) { const r = 0.034 + i * 0.0072; L.push([r, 0.0038], [r + 0.0052, 0.0024]); } L.push([0.087, 0.0036], [0.088, 0.0022], [0.087, 0], [0, 0]);
           v.add(lathe(L.reverse(), 40), { c: (p, o, n, l) => { const r = hypot(l.x, l.z), a = atan2(l.x, l.z); o.copy(rose).lerp(nuit, 0.55 * (0.5 + 0.5 * sin((r - 0.034) / 0.0072 * TAU))); return o.lerp(vif, 0.75 * max(0, cos(a * 2)) ** 9 * smooth(0.03, 0.05, r)); }, r: 0.16 });
@@ -128,10 +128,10 @@ export const SACS = {
       };
       const fremit = (p, o) => { const x = -p.x - G[0], y = p.y - G[1], z = -p.z - G[2], h = (x * D[0] + y * D[1] + z * D[2]) / N, r = hypot(x - h * D[0] / N, y - h * D[1] / N, z - h * D[2] / N), f = 0.0034 * smooth(0.07, 0.15, r); return sway(o, -D[0] / N * f, D[1] / N * f, -D[2] / N * f, atan2(x, y * 0.86 - z * 0.5) * 2, 7); };
       q.at(...G, rx, 0, rz, 1, f => {
-        const coeur = new T.Color("#e5246f"), rose = new T.Color("#ff5f9c"), creme = new T.Color("#ffd6b2"), dos = new T.Color("#f0518c"), dedans = (n) => (-n.x * D[0] + n.y * D[1] - n.z * D[2]) > 0;
+        const coeur = new T.Color("#cf1258"), rose = new T.Color("#ff3d86"), creme = new T.Color("#ffc9a0"), dos = new T.Color("#f0518c"), dedans = (n) => (-n.x * D[0] + n.y * D[1] - n.z * D[2]) > 0;
         f.add(sheet((u, v) => fleur(u, mix(0.02, 1, v)), 72, 12, 0.0035), { c: (p, o, n, l) => {
           const r = hypot(l.x, l.z) / 0.15, w = atan2(l.z, l.x) - 0.24 * min(1, r) ** 0.87, m = abs(sin(w * 4)); if (!dedans(n)) return o.copy(dos).lerp(creme, 0.25 * smooth(0.75, 1, r));
-          o.copy(coeur).lerp(rose, smooth(0.05, 0.42, r)).lerp(creme, smooth(0.62, 1.02, r) * 0.9); return o.lerp(creme, 0.7 * m ** 16 * smooth(0.1, 0.3, r));
+          o.copy(coeur).lerp(rose, smooth(0.05, 0.42, r)).lerp(creme, smooth(0.62, 1.06, r) * 0.9); return o.lerp(creme, 0.7 * m ** 16 * smooth(0.1, 0.3, r));
         }, r: 0.2, w: fremit });
         f.add(tube(Array.from({ length: 72 }, (_, i) => fleur(i / 72, 1)), 0.0044, { seg: 96, rad: 5, closed: true }), { ...or, w: fremit });
         for (let i = 0; i < 8; i++) f.add(tube([0.12, 0.35, 0.55, 0.75, 0.9, 1].map(s => fleur(i / 8, s)), t => mix(0.0014, 0.0026, t), { seg: 9, rad: 4, cap: false }), { ...or, w: fremit });
@@ -170,7 +170,7 @@ export const SACS = {
         });
         f.add(bloc(1, 0.088, 0.034, 0.005, 10, 4, 2, p => { p.x *= large(p.y + 0.044) - 0.012; }), verni("x", 3), 0, 0.044, -0.015);
         f.add(bloc(1, 0.036, 0.032, 0.005, 6, 3, 2, p => { p.x *= large(p.y + L - 0.018) - 0.01; }), verni("x", 4), 0, L - 0.018, -0.016);
-        const fond = (y, m) => large(y) / 2 - m; f.add(plate([[-fond(0.08, 0.014), 0.08], [fond(0.08, 0.014), 0.08], [fond(0.285, 0.01), 0.285], [-fond(0.285, 0.01), 0.285]], 0.006, 0.001), { c: fade("y", -0.15, 0.05, "#ffdf9e", "#fff0d2"), r: 0.6 }, 0, 0, -0.022);
+        const fond = (y, m) => large(y) / 2 - m; f.add(plate([[-fond(0.08, 0.014), 0.08], [fond(0.08, 0.014), 0.08], [fond(0.285, 0.01), 0.285], [-fond(0.285, 0.01), 0.285]], 0.006, 0.001), { c: fade("y", -0.15, 0.05, "#ffc873", "#ffe0ae"), r: 0.6 }, 0, 0, -0.022);
         f.add(tube(rail([[-fond(0.09, 0.027), 0.089, -0.006], [fond(0.09, 0.027), 0.089, -0.006], [fond(0.274, 0.018), 0.274, -0.006], [-fond(0.274, 0.018), 0.274, -0.006]], 0.006), 0.0022, { seg: 40, rad: 5, closed: true }), or);
         f.add(bloc(0.012, 0.178, 0.004, 0.0015, 1, 1, 1), or, 0, 0.183, -0.018);
         for (let i = 0; i < 15; i++) { const y = 0.106 + i * 0.0112, w = i % 3 ? 0.008 : 0.015; both(s => f.add(box(w, 0.0024, 0.002), i % 3 ? encre : gloss("#ff3f86"), s * (0.0115 + w / 2), y, -0.0183)); f.add(box(0.012, 0.0016, 0.001), encre, 0, y, -0.0155); }
@@ -204,7 +204,7 @@ export const SACS = {
   // Hotte d'étoiles : osier tressé doublé de nuit, étoiles à ras bord, échelle pliée, perche d'allumeur, une étoile au bout d'un fil.
   s1_hotte(k) {
     const nuit = "#1c2566", bois2 = { c: bois("#b4683a", "#7a3f1e", "y", 1, 190), r: 0.38 }, B = -0.242, H = 0.302, RANGS = 13, BRINS = 22;
-    const miel = new T.Color("#e2a548"), brule = new T.Color("#8f5520"), paille = new T.Color("#ffd98c"), carre = v => Math.sign(v) * abs(v) ** 0.84;
+    const miel = new T.Color("#cf8a2c"), brule = new T.Color("#743f12"), paille = new T.Color("#f7b956"), carre = v => Math.sign(v) * abs(v) ** 0.84;
     const bord = (a, v, d = 0) => { const X = mix(0.098, 0.168, v ** 0.8) + d, Z = mix(0.07, 0.112, v ** 0.8) + d; return [sin(a) * X, B + v * H, 0.04 + Z - d + carre(cos(a)) * Z]; };
     harness(k, "#1c2566", or);
     envers(k, 0, 0, q => {
@@ -212,18 +212,18 @@ export const SACS = {
       const M = BRINS * 4, L = [];
       for (let i = 0; i <= RANGS * 3; i++) { const v = i / (RANGS * 3), rang = floor(i / 3), f = i % 3; L.push(Array.from({ length: M }, (_, j) => bord(j / M * TAU, v, i % 3 === 0 ? -0.0045 : 0.0052 * cos(j / 4 * PI + rang * PI)))); }
       q.add(loft(L, false), { c: (p, o, n, l) => { const v = (l.y - B) / H, r = v * RANGS, a = atan2(l.x, l.z - 0.04 - mix(0.07, 0.112, v ** 0.8)), d = cos(a * BRINS / 2 + floor(r + 1e-3) * PI); o.copy(brule).lerp(miel, smooth(-1.1, 0.4, d) * (abs(r - Math.round(r)) < 0.05 ? 0.1 : 1)); return o.lerp(paille, 0.5 * smooth(0.6, 1, d)); }, r: 0.62 });
-      for (let j = 0; j < BRINS; j++) q.add(tube([0.01, 0.35, 0.7, 1].map(v => bord(j / BRINS * TAU, v, 0)), 0.0044, { seg: 4, rad: 4, cap: false }), { c: "#c4822f", r: 0.6 });
-      q.add(sculpt(ball(1, 20, 6), p => { p.set(p.x * 0.095, B + 0.004 + min(0, p.y) * 0.006, 0.11 + p.z * 0.066); }), { c: "#8f5520", r: 0.7 });
+      for (let j = 0; j < BRINS; j++) q.add(tube([0.01, 0.35, 0.7, 1].map(v => bord(j / BRINS * TAU, v, 0)), 0.0044, { seg: 4, rad: 4, cap: false }), { c: "#a9661d", r: 0.6 });
+      q.add(sculpt(ball(1, 16, 5), p => { p.set(p.x * 0.095, B + 0.004 + min(0, p.y) * 0.006, 0.11 + p.z * 0.066); }), { c: "#8f5520", r: 0.7 });
       for (const [v, e] of [[0.02, 0.006], [0.5, 0.0045]]) q.add(tube(Array.from({ length: 32 }, (_, i) => bord(i / 32 * TAU, v, 0.0055)), 0.0062, { seg: 40, rad: 5, closed: true, side: [0, 1, 0], sec: a => 1 / Math.sqrt(cos(a) ** 2 + (sin(a) / (e / 0.0125)) ** 2) }), or);
       // doublure de nuit rabattue sur le bord, liseré d'or, petites étoiles brodées
       const feston = a => 0.05 + 0.018 * abs(cos(a * 5)) ** 0.7, pli = (a, t, d = 0) => { const u = t * feston(a), p = bord(a, 1 - max(0, u - 0.01) / H, 0.0085 + d + 0.003 * sin(PI * min(1, t)) + 0.0025 * cos(a * 20) * t); p[1] += 0.012 * Math.sqrt(max(0, 1 - (u / 0.014 - 0.6) ** 2)); return p; };
-      q.add(loft(Array.from({ length: 7 }, (_, i) => Array.from({ length: 70 }, (_, j) => i ? pli(j / 70 * TAU, (i - 1) / 5) : bord(j / 70 * TAU, 0.86, -0.012))).reverse(), false), { c: (p, o, n, l) => o.set("#151c52").lerp(new T.Color("#3a4bb0"), smooth(-0.02, 0.07, l.y) * 0.8), r: 0.7 });
+      q.add(loft(Array.from({ length: 7 }, (_, i) => Array.from({ length: 70 }, (_, j) => i ? pli(j / 70 * TAU, (i - 1) / 5) : bord(j / 70 * TAU, 0.86, -0.012))).reverse(), false), { c: (p, o, n, l) => o.set("#151c52").lerp(new T.Color("#2a38a0"), smooth(-0.02, 0.07, l.y) * 0.8), r: 0.7 });
       q.add(tube(Array.from({ length: 80 }, (_, i) => pli(i / 80 * TAU, 1, 0.0005)), 0.0028, { seg: 70, rad: 4, closed: true }), or);
       for (const a of [-1.26, -0.63, 0, 0.63, 1.26]) { const p = pli(a, 0.62, 0.002); q.add(plate(starShape(0.0085, 0.0038), 0.0024, 0.0006, { steps: 1 }), { c: "#ffe08a", r: 0.4 }, p[0], p[1], p[2], -0.18, a, 0); }
       q.add(sculpt(ball(1, 20, 6), p => { p.set(p.x * 0.15, 0.034 + max(0, p.y) * 0.075, 0.15 + p.z * 0.097); }), { c: nuit, r: 0.9 });
       // étoiles : or lumineux au cœur clair, deux éteintes
-      const clair = new T.Color("#ffd04a"), ambre = new T.Color("#f58200"), grosse = etoile(0.36, 0.55, 40, 2), petite = etoile(0.38, 0.55, 30, 2);
-      const vive = { c: (p, o, n, l) => o.copy(clair).lerp(ambre, smooth(0.1, 0.95, hypot(l.x, l.y))), e: "#ff8e0c", k: 0.25, r: 0.28 }, morte = { c: (p, o, n, l) => o.set("#5a68a8").lerp(new T.Color("#2b335f"), smooth(0.1, 0.9, hypot(l.x, l.y))), r: 0.32 };
+      const clair = new T.Color("#ffbf26"), ambre = new T.Color("#ee7000"), grosse = etoile(0.36, 0.55, 40, 2), petite = etoile(0.38, 0.55, 30, 2);
+      const vive = { c: (p, o, n, l) => o.copy(clair).lerp(ambre, smooth(0.1, 0.95, hypot(l.x, l.y))), e: "#ff8a08", k: 0.23, r: 0.28 }, morte = { c: (p, o, n, l) => o.set("#5a68a8").lerp(new T.Color("#2b335f"), smooth(0.1, 0.9, hypot(l.x, l.y))), r: 0.32 };
       const pose = (x, y, z, R, rx, ry, rz, look = vive) => q.add(R > 0.036 ? grosse : petite, look, x, y, z, rx, ry, rz, R);
       for (const e of [
         [-0.102, 0.098, 0.226, 0.054, -0.35, -0.45, 0.3], [0.108, 0.104, 0.22, 0.057, -0.3, 0.5, -0.25], [-0.034, 0.08, 0.256, 0.04, -0.2, -0.1, 0.7], [0.044, 0.092, 0.258, 0.036, -0.3, 0.2, 0.1],
@@ -262,7 +262,7 @@ export const SACS = {
     harness(k, bordeaux, or);
     envers(k, 0, 0, q => {
       // socle rayé, jonc d'or, pieds, médaillon
-      panels(q, [[0.112, -0.316], [0.112, -0.306], [0.103, -0.29], [0.098, -0.24], [0.1, -0.195], [0.106, -0.178]], 18, ["#ff5f93", creme], { seg: 2, fine: 9, r: 0.3 }, 0, 0, Z);
+      panels(q, [[0.112, -0.316], [0.112, -0.306], [0.103, -0.29], [0.098, -0.24], [0.1, -0.195], [0.106, -0.178]], 18, ["#ff3d7f", creme], { seg: 2, fine: 9, r: 0.3 }, 0, 0, Z);
       q.add(lathe([[0, -0.322], [0.118, -0.322], [0.121, -0.316], [0.118, -0.308], [0.11, -0.306]], 36), or, 0, 0, Z); q.add(ring(0.106, 0.005, 40, 6), or, 0, -0.18, Z, PI / 2);
       for (let i = 0; i < 4; i++) { const a = (i + 0.5) * PI / 2; q.add(sculpt(ball(0.015, 10, 7), p => { p.y *= 0.75; }), or, sin(a) * 0.095, -0.327, Z + cos(a) * 0.095); }
       q.at(0, -0.244, Z + 0.094, 0, 0, 0, 1, m => {
@@ -280,7 +280,7 @@ export const SACS = {
       // gros nuage sur son cornet
       q.part(0, -0.095, Z, (t, m) => m.makeRotationY(t * 0.75), n => {
         n.add(lathe([[0, 0], [0.006, 0.002], [0.035, 0.11], [0.037, 0.113], [0.033, 0.113], [0, 0.09]], 24, 0), papier(130));
-        n.add(sucre(16, 44, 64, "#ffd2e6", "#ff7fba", "#ee4a94"), { r: 0.92 }, 0, 0.177, 0, 0, 0, 0, 0.112);
+        n.add(sucre(16, 44, 64, "#ffaed3", "#ff559f", "#d92d7e"), { r: 0.92 }, 0, 0.177, 0, 0, 0, 0, 0.112);
         const fil = { c: "#ffc4de", r: 0.8 }, f = (a0, y0, r0, tours, h, d) => n.add(tube(Array.from({ length: 13 }, (_, i) => { const u = i / 12, a = a0 + u * tours * TAU, r = r0 + d * u * u; return [sin(a) * r, y0 + h * u + 0.006 * sin(u * 9), cos(a) * r]; }), t => mix(0.0026, 0.0011, t), { seg: 22, rad: 4 }), fil);
         f(0.2, 0.127, 0.108, 0.42, 0.045, 0.034); f(2.3, 0.187, 0.121, 0.4, 0.05, 0.03); f(4.3, 0.237, 0.11, 0.45, 0.03, 0.045); f(3.2, 0.117, 0.102, 0.35, -0.02, 0.04);
       });
@@ -290,7 +290,7 @@ export const SACS = {
       q.at(0.158, -0.125, Z + 0.035, 0.14, 0, -0.3, 1, c => {
         c.add(tube([[-0.018, -0.004, 0], [0.004, -0.012, 0], [0.016, 0, 0]], 0.0045, { seg: 6, rad: 7 }), or); c.at(0.034, 0, 0, 0, 0, 0, 1, d => {
           d.add(ring(0.0205, 0.0036, 22, 6), or, 0, 0, 0, PI / 2); d.add(lathe([[0, -0.072], [0.004, -0.07], [0.0268, 0.03], [0.0285, 0.033], [0, 0.028]], 20), papier(150, "#fff4e4", "#3fb8dc"));
-          d.add(sucre(11, 32, 40, "#e2f7ff", "#7fd0f0", "#2f9fd0", 2), { r: 0.92 }, 0, 0.08, 0, 0, 0.6, 0, 0.061);
+          d.add(sucre(11, 32, 40, "#b8ecff", "#45bdec", "#1783c2", 2), { r: 0.92 }, 0, 0.08, 0, 0, 0.6, 0, 0.061);
         });
       });
       // réserve de cornets, à gauche
@@ -345,7 +345,7 @@ export const SACS = {
   },
   // Clé de remontoir : platine de laiton vissée au dos, cadran émaillé, roue à rochet, clé à deux cœurs qui avance de trois crans puis souffle.
   s1_remontoir(k) {
-    const laiton = { c: "#a8641f", m: 0.55, r: 0.34 }, creux = { c: "#0b4653", r: 0.3 }, dore = { c: "#ffb727", m: 0.6, r: 0.2 }, acier = { c: "#e3e9f0", m: 0.6, r: 0.2 }, email = gloss("#0f5f70", 0.22), craie = gloss("#fff0d8", 0.4), rouge = gloss("#e8245f", 0.22), encre = { c: "#2b2140", r: 0.5 };
+    const laiton = { c: "#a8641f", m: 0.55, r: 0.34 }, creux = { c: "#0b4653", r: 0.3 }, dore = { c: "#ffb222", m: 0.6, r: 0.2 }, acier = { c: "#e3e9f0", m: 0.6, r: 0.2 }, email = gloss("#0f5f70", 0.22), craie = gloss("#fff0d8", 0.4), rouge = gloss("#e8245f", 0.22), encre = { c: "#2b2140", r: 0.5 };
     const cran = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 - (1 - x) ** 3 * cos(x * 5.5), tour = t => { const u = t / 3.2, n = floor(u), v = (u - n) * 3.2; return (n * 3 + cran(v / 0.36) + cran((v - 0.5) / 0.36) + cran((v - 1) / 0.36)) * PI / 6; };
     harness(k, "#8a5520", or, { w: 0.16, h: 0.2, y: -0.06 });
     k.at(0, -0.068, -0.01, 0, PI, 0, 0.9, q => {
