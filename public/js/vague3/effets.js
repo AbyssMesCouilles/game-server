@@ -8,18 +8,20 @@ const { sin, cos, exp, atan2, min, max, abs, random, PI } = Math, TAU = PI * 2;
 // ---------- Mise en scène ----------
 // Les pièces d'un même numéro se rangent côte à côte pour CELUI QUI REGARDE, d'où qu'il soit : le lot de dessins retient
 // la droite de la caméra au moment où il est dessiné. RX, RZ : droite de la vue, à plat.
-let RX = 1, RZ = 0;
+// SALON : aperçu du casier et de la boutique (effets créés sans lumière de carte). La caméra y est tout près et le haut de
+// l'écran est pris par le menu : le même numéro se joue en miniature, ses hauteurs tassées pour rester dans le cadre.
+let RX = 1, RZ = 0, SALON = false;
 const vise = (moteur, scene, camera) => { const e = camera.matrixWorld.elements, l = Math.hypot(e[0], e[2]); if (l > .01) { RX = e[0] / l; RZ = e[2] / l; } };
 /** Une pièce : joue(s, t, k, dt) la place à chaque image. t : secondes depuis son entrée, k : avancement de 0 à 1. */
 const piece = (fx, nom, wait, life, joue, { col = 0xffffff, lum = 1.2, fond = N } = {}) => {
   const tex = fx.tex[nom] || sugarTexture(nom), s = fx.sprite(tex, col, fond, 0), lot = fond === N && nom.startsWith("fx_") && fx.batchFor?.(tex, fond);
   if (lot && lot.mesh.onBeforeRender !== vise) lot.mesh.onBeforeRender = vise;
-  s.material.color.multiplyScalar(lum); s.scale.setScalar(.0001);
+  SALON = fx.light === null; s.material.color.multiplyScalar(lum); s.scale.setScalar(.0001);
   fx.add({ t: -wait, life, obj: s, upd: (it, k, dt) => joue(s, it.t, k, dt) }); return s;
 };
 /** Place une pièce : x vers la droite de la vue, y vers le haut, z vers le spectateur, tout en mètres depuis P. */
-const pose = (s, P, x, y, z = 0) => s.position.set(P.x + RX * x - RZ * z, P.y + y, P.z + RZ * x + RX * z);
-const taille = (s, l, h = l, rot = 0, op = 1) => { s.scale.set(l, h, 1); s.material.rotation = rot; s.material.opacity = op; };
+const pose = (s, P, x, y, z = 0) => { if (SALON) { x *= .62; z *= .62; if (y > 0) y = .85 * (1 - exp(-y / 1.1)); } s.position.set(P.x + RX * x - RZ * z, P.y + y, P.z + RZ * x + RX * z); };
+const taille = (s, l, h = l, rot = 0, op = 1) => { const q = SALON ? .62 : 1; s.scale.set(l * q, h * q, 1); s.material.rotation = rot; s.material.opacity = op; };
 const mix = (a, b, k) => a + (b - a) * k, part = (t, a, b) => min(1, max(0, (t - a) / (b - a)));
 /** Éclair de lumière retardé : il part avec le coup, jamais au ménage de fin de manche. */
 const eclair = (fx, P, y, wait, col, force, duree) => { const ici = V(P.x, P.y + y, P.z); fx.add({ t: -wait, life: .01, obj: null, upd: () => fx.flash(ici, col, force, duree) }); };
@@ -46,7 +48,7 @@ export const DESSINS = {
       const a = PI * 1.2, x = cos(a) * 18, y = 1 + sin(a) * 18, u = -sin(a), v = cos(a); g.beginPath(); g.moveTo(x + u * 17, y + v * 17); g.lineTo(x - v * 12 - u, y + u * 12 - v); g.lineTo(x + v * 12 - u, y - u * 12 - v); g.closePath(); g.fillStyle = col; g.fill(); trait(g, col, 2 + plus);
       for (const a of [-PI / 2, PI / 2]) { g.save(); g.translate(cos(a) * 34, sin(a) * 34); starPath(g, 5); g.fillStyle = col; g.fill(); if (plus) trait(g, col, plus); g.restore(); }
     };
-    g.globalAlpha = .9; encre("#fff3e4", 4.5); g.globalAlpha = 1; encre("#c4122f", 0);
+    g.globalAlpha = .9; encre("#fff3e4", 3.2); g.globalAlpha = 1; encre("#c4122f", 0);
     // encre usée : petits manques, toujours les mêmes
     g.globalCompositeOperation = "destination-out"; let q = 7; const h = () => (q = (q * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < 90; i++) { const a = h() * TAU, r = 15 + h() * 42; round(g, cos(a) * r, sin(a) * r, .35 + h() * .85, "#000"); }
@@ -67,8 +69,8 @@ export const DESSINS = {
     fin(g);
     for (const s of [-1, 1]) {
       g.save(); g.scale(s, 1); g.beginPath(); g.moveTo(6, 9); g.bezierCurveTo(8, -22, 26, -50, 56, -55); g.bezierCurveTo(60, -44, 57, -36, 51, -32); g.bezierCurveTo(56, -25, 52, -17, 45, -15); g.bezierCurveTo(48, -7, 42, 0, 34, 0); g.bezierCurveTo(34, 8, 24, 13, 6, 9); g.closePath();
-      trait(g, "#4f6a96", 6); g.fillStyle = degrade(g, 10, -50, 30, 12, "#ffffff", "#ffffff", "#cfe0f4"); g.fill();
-      for (const p of [[51, -32, 34, -30, 20, -14], [45, -15, 32, -13, 19, -5], [34, 0, 26, 1, 17, 1]]) { g.beginPath(); g.moveTo(p[0], p[1]); g.quadraticCurveTo(p[2], p[3], p[4], p[5]); trait(g, "#8ba4c8", 2.8); }
+      trait(g, "#3f5f9c", 8.5); g.fillStyle = degrade(g, 14, -52, 26, 12, "#ffffff", "#f2f8ff", "#a8c8f2"); g.fill();
+      for (const p of [[51, -32, 34, -30, 20, -14], [45, -15, 32, -13, 19, -5], [34, 0, 26, 1, 17, 1]]) { g.beginPath(); g.moveTo(p[0], p[1]); g.quadraticCurveTo(p[2], p[3], p[4], p[5]); trait(g, "#6f92cc", 3.2); }
       g.restore();
     }
   },
@@ -146,7 +148,7 @@ export const EFFETS = {
     for (let i = 0; i < m; i++) { // les timbres sautent sous le choc, puis retombent en feuilles mortes
       const x1 = mix(-1.25, 1.25, (i + .5) / m) + rnd(-.12, .12), z1 = rnd(-.5, .5), haut = rnd(.75, 1.35), tour = rnd(5, 7.5), ph = rnd(0, TAU), z = rnd(.36, .46), chute = rnd(1.35, 1.6), balance = rnd(.1, .18);
       piece(fx, "fx_timbre", .1 + i * .012, 2.2, (s, t, k) => {
-        const u = ease(t / .42) * .75 + .25 * part(t, 0, 1.6), c = part(t, .32, .32 + chute), y = haut * sin(min(1, t / .42) * PI / 2) - (haut - SOL - .1) * c * (.35 + .65 * c), pose_ = c >= 1;
+        const u = .4 + ease(t / .42) * .4 + .2 * part(t, 0, 1.6), c = part(t, .32, .32 + chute), y = mix(.55, haut, sin(min(1, t / .42) * PI / 2)) - (haut - SOL - .1) * c * (.35 + .65 * c), pose_ = c >= 1;
         pose(s, P, x1 * u + balance * sin(t * 3.4 + ph) * (1 - c * c), y, z1 * u);
         const f = pose_ ? 1 : cos(t * tour + ph); taille(s, z * pop(t / .16) * (.22 + .78 * abs(f)), z * pop(t / .16) * (pose_ ? .55 : 1), sin(t * 3.4 + ph) * .5 * (1 - c), 1 - part(k, .86, 1));
       }, { col: TEINTES[i % 5], lum: 1.3 });
@@ -166,7 +168,7 @@ export const EFFETS = {
       const chute = part(t, 0, .085), r = ease(part(t, .32, .47)), rebond = t < .085 ? 0 : exp(-(t - .085) * 17) * cos((t - .085) * 48);
       pose(s, P, .19 * r, mix(.12, .05, r), .6); const z = mix(mix(2.6, 1.22, chute * chute) * (1 - .13 * rebond), .13, r);
       taille(s, z, z, -.24 + .1 * rebond - .3 * (1 - chute), min(1, .25 + chute) * (1 - part(t, .45, .5)));
-    }, { lum: 1.35 });
+    }, { lum: 1.15 });
     fx.flash(P, 0xff8c8c, 16, .16);
   },
   s1_etoiledeplus(fx, P, n) {
@@ -175,7 +177,7 @@ export const EFFETS = {
     piece(fx, "fx_etoile", .86, 1.64, (s, t, k) => {
       const o = pop(t / .24), sc = 1 + .16 * exp(-(((t - .5) / .09) ** 2)) + .13 * exp(-(((t - .98) / .09) ** 2)), fin_ = 1 - ease(part(k, .8, 1));
       pose(s, P, 0, CIEL + .045 * sin(t * 2.6)); const z = .72 * o * sc * mix(.35, 1, fin_); taille(s, z, z, .5 * (1 - ease(t / .34)) + .07 * sin(t * 2.2), min(1, fin_ * 1.6));
-    }, { col: 0xffe2ae, lum: 1.3 });
+    }, { col: 0xffd58c, lum: 1.22 });
     // la lueur file droit vers le haut, son trait s'efface derrière elle
     const monte = t => { const q = 1 - part(t, 0, .58); return CIEL * (1 - q * q * q); };
     piece(fx, "fx_eclat", .28, .95, (s, t, k) => { const y1 = monte(t), y0 = monte(max(0, t - .17)) * ease(part(t, .02, .5)); pose(s, P, 0, (y0 + y1) / 2); taille(s, .15 * (1 - k * .75), max(.2, (y1 - y0) * 1.25 + .1), 0, .95 * (1 - part(k, .5, 1))); }, OR);
@@ -188,7 +190,7 @@ export const EFFETS = {
     const m = n(12); for (let i = 0; i < m; i++) { const a0 = i / m * TAU, r0 = i % 2 ? 1.25 : .95, z = i % 2 ? .2 : .27; piece(fx, "fx_eclat", (i * 5 % 12) * .008, .27, (s, t, k) => { const r = r0 * (1 - k * k), a = a0 + k * 1.5; pose(s, P, cos(a) * r, sin(a) * r, .35); taille(s, z * pop(t / .07) * (1 - k * .35), z * pop(t / .07) * (1 - k * .35), a * 2); }, OR); }
     // cinq poussières tournent autour d'elle
     const p = n(5); for (let i = 0; i < p; i++) { const a0 = i / p * TAU; piece(fx, "fx_eclat", .95 + i * .03, 1.4, (s, t, k) => { const a = a0 + t * 2.5, r = .62 * pop(t / .3) * (1 - .55 * part(k, .78, 1)); pose(s, P, cos(a) * r, CIEL + sin(a) * r * .34 + .02, sin(a) * -r); const z = .15 * (1 + .3 * sin(t * 11 + i * 2)); taille(s, z, z, t * 2, min(1, t * 6) * (1 - part(k, .8, 1))); }, OR); }
-    piece(fx, "glow", .86, 1.6, (s, t, k) => { pose(s, P, 0, CIEL, -.05); const z = 1.7 * pop(t / .3) * (1 + .1 * sin(t * 6)); taille(s, z, z, 0, .3 * (1 - ease(part(k, .6, 1)))); }, { fond: A, lum: 1 });
+    piece(fx, "glow", .86, 1.6, (s, t, k) => { pose(s, P, 0, CIEL, -.05); const z = 1.7 * pop(t / .3) * (1 + .1 * sin(t * 6)); taille(s, z, z, 0, .15 * (1 - ease(part(k, .6, 1)))); }, { fond: A, lum: 1 });
     eclair(fx, P, CIEL, .84, 0xffdf90, 14, .4);
   },
   s1_largage(fx, P, n) {
@@ -229,9 +231,9 @@ export const EFFETS = {
     const col = pick([0xff5fa2, 0x1fd0c0, 0xffd02e, 0xa98bf5]), sens = random() < .5 ? -1 : 1, D = .26, FIN = 1.55;
     // la trajectoire est une fonction du temps : deux boucles qui se resserrent, un zigzag nerveux par-dessus
     const X = t => { const u = max(0, t - D); return sens * (.82 * sin(u * 6.9) * (1 - .35 * part(u, .4, 1.3)) + .2 * sin(u * 19)); }, Y = t => { const u = max(0, t - D); return .05 + 1.72 * ease(u / 1.4) + .3 * sin(u * 11.5) * min(1, u * 4) * (1 - part(u, 1, 1.3)); };
-    const m = n(14); for (let i = 0; i < m; i++) { const w = D + (i + .35) / m * (FIN - D - .06), x = X(w), y = Y(w), x2 = x - (X(w + .02) - x) * 5, y2 = y - (Y(w + .02) - y) * 5, z = mix(.5, .26, i / m) * rnd(.9, 1.1), rot = rnd(-.5, .5); piece(fx, "fx_pouf", w, .62, (s, t, k) => { pose(s, P, mix(x, x2, 1 - (1 - k) ** 2), mix(y, y2, 1 - (1 - k) ** 2) + .06 * k, -.05); const q = z * pop(t / .1) * (1 + .35 * k) * (1 - part(k, .55, 1) * .75); taille(s, q, q * .92, rot + k * .4, 1 - part(k, .7, 1)); }, { lum: 1.6 }); }
+    const m = n(14); for (let i = 0; i < m; i++) { const w = D + (i + .35) / m * (FIN - D - .06), x = X(w), y = Y(w), x2 = x - (X(w + .02) - x) * 5, y2 = y - (Y(w + .02) - y) * 5, z = mix(.54, .32, i / m) * rnd(.9, 1.1), rot = rnd(-.5, .5); piece(fx, "fx_pouf", w, .62, (s, t, k) => { pose(s, P, mix(x, x2, 1 - (1 - k) ** 2), mix(y, y2, 1 - (1 - k) ** 2) + .06 * k, -.05); const q = z * pop(t / .1) * (1 + .35 * k) * (1 - part(k, .55, 1) * .75); taille(s, q, q * .92, rot + k * .4, 1 - part(k, .7, 1)); }, { lum: 1.6 }); }
     piece(fx, "fx_baudruche", 0, FIN, (s, t) => {
-      const g0 = pop(t / D), u = part(t, D, FIN), z = .78 * mix(1, .4, u) * g0, trem = t < D ? .05 * sin(t * 95) * part(t, .08, .2) : 0, vx = X(t + .012) - X(t), vy = Y(t + .012) - Y(t);
+      const g0 = pop(t / D), u = part(t, D, FIN), z = .94 * mix(1, .46, u) * g0, trem = t < D ? .05 * sin(t * 95) * part(t, .08, .2) : 0, vx = X(t + .012) - X(t), vy = Y(t + .012) - Y(t);
       const rot = t < D ? trem * 1.6 : atan2(vy, vx) - PI / 2, mou = t < D ? 0 : .1 * sin(t * 88), e = part(t, D, D + .06) * (1 - part(t, D + .06, D + .2));
       pose(s, P, X(t) + trem, Y(t) + .12 * (1 - g0), .35); taille(s, z * (1 + mou - .22 * e - .16 * u), z * (1 - mou * .6 + .3 * e), rot);
     }, { col, lum: 1.45 });
