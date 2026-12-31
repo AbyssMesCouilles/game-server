@@ -286,7 +286,7 @@ function perche(t, ciel) {
   astB(t, BOUT); astT(t, TAL); const k = hump(t, 1, 1.14, 4.98, 5.16);
   if (k > 0) { astA(t, S6); const x = S6[0] + ciel[0], y = S6[1] + ciel[1], z = S6[2] + ciel[2]; vers(BOUT, x, y, z, k); vers(TAL, x * .26, y - 1.44, .42, k); }
   const x = BOUT[0] - TAL[0], y = BOUT[1] - TAL[1], z = BOUT[2] - TAL[2], l = hypot(x, y, z) || 1; met(DIR, x / l, y / l, z / l); PRISE[0] = lerp(1.05, .92, seg(t, .6, 1.1)); PRISE[1] = lerp(1.28, .5, seg(t, 5.05, 5.42)) + .2 * hump(t, 7.55, 7.86, 8.08, 8.4);
-  if (ciel === CIEL_SALON) { PRISE[0] -= .3 * k; PRISE[1] -= .3 * k; }
+  const court = (ciel === CIEL_SALON ? .3 : 0) + .2 * (hump(t, 1, 1.15, 1.6, 2) + hump(t, 4.3, 4.7, 5.05, 5.3)); PRISE[0] -= court * k; PRISE[1] -= court * k;
 }
 /** Main refermée sur la perche : pouce vers le bout, doigts en travers. */
 function empoigne(h, s, fx, k, droite) {
@@ -318,6 +318,12 @@ ajouteEffets({ dessins: {
     g.beginPath(); g.moveTo(-38, 1); g.bezierCurveTo(-42, -30, -30, -54, 0, -55); g.bezierCurveTo(30, -54, 42, -30, 38, 1); g.quadraticCurveTo(30, 12, 22, 3); g.quadraticCurveTo(12, 15, 2, 4); g.quadraticCurveTo(-8, 14, -18, 3); g.quadraticCurveTo(-30, 11, -38, 1); g.fillStyle = a; g.fill(); g.fillStyle = "rgba(255,255,255,.75)"; g.beginPath(); g.ellipse(-16, -33, 11, 6, -.7, 0, TAU); g.fill();
   },
 } });
+/** Recale une main sur la perche, une fois la perche posée : elle ne tient jamais le vide. */
+function serre(c, cote, bout, d, s, h, k) {
+  if (!c.handTo) return; c.root.getWorldQuaternion(Q1); c.root.localToWorld(PM.copy(bout).addScaledVector(d, -s)); FM.set(h.f[0], h.f[1], h.f[2]); FM.addScaledVector(d, -FM.dot(d)).normalize();
+  if (cote === "Left") NM.crossVectors(FM, d); else NM.crossVectors(d, FM); c.handTo(cote, PM, FM.applyQuaternion(Q1), NM.applyQuaternion(Q1), null, k);
+}
+const PM = new THREE.Vector3(), FM = new THREE.Vector3(), NM = new THREE.Vector3();
 function astDecor(c) {
   const g = new THREE.Group(); c.root.add(g); const ciel = cielDe(c), Y = (y, r, h, k, r2 = r) => [new THREE.CylinderGeometry(r2, r, h, 12).translate(0, -y - h / 2, 0), k], laiton = 0xe0a548, clair = 0xffe0a0;
   const canne = add(g, fonte([Y(.05, .0105, PERCHE - .05, laiton), Y(0, .012, .055, 0x5a3a2a, .017), Y(.05, .02, .02, clair), Y(.82, .0155, .24, 0x7a3f58), Y(.8, .018, .02, clair), Y(1.06, .018, .02, clair), Y(1.16, .0155, .22, 0x7a3f58), Y(PERCHE - .06, .019, .05, clair), [new THREE.TorusGeometry(.045, .0085, 8, 20, PI * 1.25).rotateZ(-PI / 2).translate(.012, -.13, 0), laiton], [new THREE.SphereGeometry(.014, 10, 8).translate(-.02, -.098, 0), clair]]), std(0xffffff, { vertexColors: true, metalness: .65, roughness: .28 }));
@@ -328,7 +334,7 @@ function astDecor(c) {
     if (!palm(c, "Right", p) || !palm(c, "Left", q)) return; perche(t, ciel); const D3 = B.set(DIR[0], DIR[1], DIR[2]), m = seg(t, 5.06, 5.22);
     
     // la perche passe par la main droite et vise l'étoile au millimètre, quel que soit le gabarit ; puis la main gauche la garde
-    A.set(BOUT[0], BOUT[1], BOUT[2]); const jus = hump(t, .9, 1.15, 4.95, 5.12); C.subVectors(A, p).normalize(); q.addScaledVector(D3, PRISE[1]); p.addScaledVector(D3, PRISE[0]).lerp(A, jus).lerp(q, m); D3.lerp(C, jus).normalize(); const s = pop(t / .24) * (1 - seg(t, 9.05, 9.3)); canne.visible = s > .002; canne.position.copy(p); canne.quaternion.setFromUnitVectors(UP, D3); canne.scale.set(max(.001, s), max(.001, s), max(.001, s));
+    A.set(BOUT[0], BOUT[1], BOUT[2]); const jus = hump(t, .9, 1.15, 4.95, 5.12); C.subVectors(A, p).normalize(); q.addScaledVector(D3, PRISE[1]); p.addScaledVector(D3, PRISE[0]).lerp(A, jus).lerp(q, m); D3.lerp(C, jus).normalize(); if (jus > 0) serre(c, "Left", p, D3, PRISE[1], ASTP.hands.L, jus); const s = pop(t / .24) * (1 - seg(t, 9.05, 9.3)); canne.visible = s > .002; canne.position.copy(p); canne.quaternion.setFromUnitVectors(UP, D3); canne.scale.set(max(.001, s), max(.001, s), max(.001, s));
     const vif = pop((t - .5) / .16) * (1 - seg(t, 7.92, 8)) * (t > .5 ? 1 : 0), vent = hump(t, 7.84, 7.92, 7.96, 8); feu.visible = vif > .01; if (feu.visible) { const f = .15 * vif * (1 + .1 * sin(t * 31) + .06 * sin(t * 47)); put(feu, 0, p.x + D3.x * .02 - .05 * vent, p.y + .055 * vif, p.z + .04 * vent, f, 0, 0, .12 * sin(t * 13) + .9 * vent); done(feu); }
     // chaque étoile naît d'un point, gonfle, scintille ; la sixième hésite
     for (let i = 0; i < 6; i++) { const u = t - T_ASTRE[i], tard = i === 5 ? .5 + .5 * ease((u - .3) / .12) - (u > .12 && u < .2 ? .35 : 0) : 1, e = u > 0 ? pop(u / .26) * tard * (1 - seg(t, 8.75 + i * .1, 8.95 + i * .1)) : 0; ou(i, t, A); put(astres, i, A.x, A.y, A.z, .3 * e * (1 + .08 * sin(t * 5 + i * 2.1) + .5 * hump(u, 0, .08, .1, .3)), 0, 0, .14 * sin(t * 2 + i * 1.7)); } done(astres);
