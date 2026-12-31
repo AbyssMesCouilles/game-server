@@ -18,7 +18,7 @@ export const EMOTES = [
 ];
 
 // ============================== Aides communes ==============================
-const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3(), N = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), O = new THREE.Object3D();
+const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3(), N = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), O = new THREE.Object3D(), PENCHE = new THREE.Euler();
 /** L'animation de repos laisse le corps en garde : bassin de biais, dos voûté. On le remet droit et de face. */
 const BIAIS = .56, droit = (o, w) => {
   o.sway = (o.sway || 0) + BIAIS * w; const s = o.spine || [0, 0], h = o.head || [0, 0]; o.spine = [s[0] - .28 * w, s[1] - .15 * w]; o.head = [h[0] - .02 * w, h[1] - .4 * w]; return o;
@@ -143,6 +143,12 @@ const FAN_GESTES = [
   },
 ];
 const lameY = i => -.34 + i * .052;
+// Major Hélicon joue sur SON hélicon : la main droite aux pistons cousus sur sa poitrine, la gauche sur son tube.
+FAN_GESTES.push((t, m) => ({ R: { at: "chest", p: [-.15, -.02, .245], f: [.8, .35, .1], n: [.05, -.25, -.95], k: 1, curl: "loose" }, L: { at: "chest", p: [.16, .02, .215], f: [-.6, .75, .15], n: [0, .1, -1], k: 1, curl: "bar" } }));
+/** Tenues dont la grande coiffe fait partie du modèle : elles la gardent. À la place du shako, une cocarde à plumet s'y accroche (place et angles dans le
+ *  repère de la tête, taille). Major Hélicon, déjà tambour-major, ne porte rien de plus que son képi. */
+const COIFFES_A_SOI = { s1_helicon: null, s1_lumignon: [-.05, .3, .118, -.05, .1, 1], s1_carton: [.075, .335, .16, -.02, -.12, 1.05], s1_altesse: [0, .302, .132, 0, 0, .85], s1_ombelle: [-.082, .24, .078, -.55, .35, .95],
+    s1_violoncelle: [-.088, .248, .062, -.65, .4, .9], s1_barberose: [-.055, .307, .115, -.05, .12, .9], s1_languette: [-.055, .307, .118, -.05, .12, .9], s1_musette: [.055, .322, .158, -.3, -.2, .95] };
 
 function fanTambour(k) {
   const L = 10; k.at(0, 0, 0, 0, 0, PI / 2, 1, k => {
@@ -165,6 +171,18 @@ function fanShako(k) {
   k.add(tube(Array.from({ length: 9 }, (_, i) => { const a = (i / 8 - .5) * 2.3; return [sin(a) * .1145, .052 - .02 * cos(a * 1.35), cos(a) * .1145]; }), .0042, { seg: 26, rad: 6 }), OR);
   k.add(plate(starShape(.043, .02), .012, .003), { c: "#ffc94f", r: .22, m: .85 }, 0, .108, .12, -.07); k.add(ball(.0105, 12, 8), { c: "#ff4f8f", r: .15 }, 0, .108, .129);
   k.add(ball(.014, 12, 8), OR, 0, .19, .088); k.add(sculpt(new THREE.SphereGeometry(1, 20, 14), p => { const a = Math.atan2(p.z, p.x), h = (p.y + 1) / 2, w = 1 + .13 * sin(a * 9 + p.y * 7) * (1 - p.y * p.y); p.set(p.x * .031 * w * (.75 + .5 * h), h * .165, p.z * .031 * w * (.75 + .5 * h) - .05 * h * h * h); }), { c: fade("y", .19, .36, "#ff5f9e", "#ff86b6", "#ffd0e2"), r: .85 }, 0, .195, .088);
+}
+function fanCocarde(k) { // rosette plissée, étoile d'or du shako et le même plumet : l'attache est à l'origine, le devant vers +Z
+  k.add(sheet((u, v) => { const a = u * TAU, r = .012 + .046 * v; return [sin(a) * r, cos(a) * r, .004 + .0055 * cos(a * 14) * v]; }, 84, 3, .003), { c: (p, o) => o.set(hypot(p.x, p.y) > .043 ? "#d8304f" : "#fff6e8"), r: .7 });
+  for (const s of [-1, 1]) k.add(sheet((u, v) => [s * (.012 + .03 * v) + (u - .5) * .026, -.03 - .066 * v + (v > .99 ? .014 * abs(u * 2 - 1) - .014 : 0), .002 + .005 * sin(v * 5 + s)], 4, 6, .0025), { c: s < 0 ? "#d8304f" : "#ff8fb8", r: .7 });
+  k.add(plate(starShape(.037, .0175), .011, .003), { c: "#ffc94f", r: .22, m: .85 }, 0, 0, .013); k.add(ball(.009, 12, 8), { c: "#ff4f8f", r: .15 }, 0, 0, .021);
+  k.add(limb([0, .03, -.004], [0, .072, -.008], .0065, .009, 3, 10), OR); k.add(sculpt(new THREE.SphereGeometry(1, 20, 14), p => { const a = Math.atan2(p.z, p.x), h = (p.y + 1) / 2, w = 1 + .13 * sin(a * 9 + p.y * 7) * (1 - p.y * p.y); p.set(p.x * .03 * w * (.75 + .5 * h), h * .15, p.z * .026 * w * (.75 + .5 * h) - .04 * h * h * h); }), { c: fade("y", .07, .22, "#ff5f9e", "#ff86b6", "#ffd0e2"), r: .85 }, 0, .07, -.008);
+}
+/** Branche d'embouchure de Major Hélicon : de sa bouche au premier tour de son propre tube. */
+function fanEmbouchure(k) {
+  const or = { c: "#ffc64c", r: .18, m: .66 };
+  k.add(tube([[0, .235, .165], [-.006, .205, .213], [-.03, .11, .25], [-.066, -.01, .243], [-.086, -.09, .213], [-.09, -.13, .18]], .0105, { seg: 40, rad: 10 }), or); k.add(ring(.0125, .0035, 16, 6), { c: "#ffe9b8", r: .15, m: .95 }, -.066, -.01, .243, 1.3, .4, 0);
+  k.add(lathe([[.007, -.006], [.02, -.002], [.021, .008], [.012, .03], [.011, .06]], 18), { c: "#ffe9b8", r: .15, m: .95 }, 0, .245, .148, 2.2, .1, 0);
 }
 function fanTrompette(k) { // embouchure à l'origine, pavillon vers l'avant
   const or = { c: "#ffc64c", r: .16, m: .66 };
@@ -314,7 +332,7 @@ export const POSES = {
   s1_fanfare(t, V, w, bass, hit, c) {
     const r = (c?.overlay?.rang || 0) % 5, m = c ? mesure(c) : REPOS, f = face(V, w), P = fanPas(t, FAN_HAUT[r]), marche = hump(t, .7, .95, 6.72, 6.9), tenue = hump(t, 6.75, 7.1, 7.72, 7.94), secs = max(exp(-depuis(t, FAN_SECS) * 9), 0), arme = hump(t, 7.74, 7.94, 7.98, 8.03) + .6 * hump(t, 8.12, 8.24, 8.27, 8.32), salut = hump(t, 8.68, 8.92, 9.18, 9.42), leve = hump(t, 8.55, 8.8, 9.2, 9.5), lache = 1 - seg(t, 8.52, 8.74), bas = seg(t, 8.5, 8.84);
     const cote = P.on * (floor(P.q) % 2 ? 1 : -1), pas = sin(P.u * PI) * P.on, bal = cos(P.q * PI / 2) * marche, regard = hump(t, 8.05, 8.16, 8.5, 8.64), recu = bump(t - 8.68, .06), tete = r === 1 ? .35 : r === 2 ? 0 : 1;
-    const H = FAN_GESTES[r](t, m, tenue), k = w * lache; for (const s in H) H[s].k = k; if (salut > .001) { H.R = { at: "head", p: mix3([-.3, -.3, .25], [-.135, .135, .12], salut), f: [.62, .5, -.05], n: [.2, -.75, -.6], k: max(salut * w, 1e-3), curl: "flat" }; H.L.k = 0; }
+    const H = FAN_GESTES[r === 2 && c?.skin === "s1_helicon" ? 5 : r](t, m, tenue), k = w * lache; for (const s in H) H[s].k = k; if (salut > .001) { H.R = { at: "head", p: mix3([-.3, -.3, .25], [-.135, .135, .12], salut), f: [.62, .5, -.05], n: [.2, -.75, -.6], k: max(salut * w, 1e-3), curl: "flat" }; H.L.k = 0; }
     const pied = (s, x) => { const [h, a] = P[s], p = pivot(x, .015 + .5 * h, a, P.corps); return [p[0], .125 + h * w, p[2]]; }, o = droit({ arms: t > 8.5 ? { R: [f(lerp(-.6, lerp(-.24, -.75, leve), bas), lerp(-.75, lerp(-.95, -.2, leve), bas), lerp(.25, .3 * leve + .05, bas)), f(lerp(-.05, lerp(-.06, .3, leve), bas), lerp(.1, lerp(-.97, .8, leve), bas), lerp(.95, .2, bas))], L: [f(lerp(.6, .24, bas), lerp(-.75, -.95, bas), lerp(.25, .05, bas)), f(.06, lerp(.1, -.97, bas), lerp(.95, .16, bas))] } : COUDES(f), hands: H, fingers: { L: "loose", R: "flat" }, fingersK: w * (1 - lache),
       feet: { R: pied("R", -.105), L: pied("L", .105) }, feetW: w, flat: .16, toe: { R: P.R[0] * 1.7, L: P.L[0] * 1.7 }, spin: P.corps % TAU, yaw: P.corps % TAU,
       move: [0, .055 * w], bob: (.04 + .026 * pas * marche) * w, drop: (.004 + .035 * arme + .05 * secs + .04 * recu) * w, roll: (.045 * cote * pas * marche + (r === 2 ? .1 * bal : 0)) * w,
@@ -383,16 +401,16 @@ Object.assign(FACES, { fanfare_vent: t => (t < .8 ? "happy" : t < 7.95 ? (t < 6.
 /** Accessoires : s1_x(c) { … return { update() {}, rig(t) { … }, dispose() { … } }; } */
 export const EFFETS = {
   s1_fanfare(c) {
-    const me = rejoint(c, "s1_fanfare", 6, 6.4, FB * 4), r = me.rang % 5, lob = !!c.isLobbyModel, g = new THREE.Group(); let m = coiffes(c, mesure(c)), porte = c.accessories, cede = laisse(c, m); c.root.add(g); if (c.overlay && r) c.overlay.faceId = r < 3 ? "fanfare_vent" : "fanfare_joie";
-    const buste = new THREE.Group(), shako = new THREE.Group(), corps = r === 0 ? objet(buste, "tambour", fanTambour, 0) : r === 1 ? objet(buste, "trompette", fanTrompette, 0) : r === 2 ? objet(buste, "souba" + cranSouba(m), k => fanSouba(k, cranSouba(m)), 0) : r === 4 ? objet(buste, "lyre", fanLyre, 0) : null; g.add(shako, buste); let paire = null, notes = null, image = 0;
-    const eclats = burst(g, "etoile", r === 3 ? 12 : 7, r === 3 ? .13 : .1), P = new THREE.Vector3(), F = new THREE.Vector3(), S = new THREE.Vector3(), src = new THREE.Vector3(), SRC = new THREE.Vector3(...(r === 0 ? [0, -.02, m.ventre + .33] : r === 1 ? [0, .06, m.bouche + .5] : r === 2 ? [.18, .78 + .07 * cranSouba(m), -.1] : r === 3 ? [0, .05, .42] : [0, .1, m.ventre + .25]));
+    const me = rejoint(c, "s1_fanfare", 6, 6.4, FB * 4), r = me.rang % 5, lob = !!c.isLobbyModel, sien = r === 2 && c.skin === "s1_helicon", soi = COIFFES_A_SOI[c.skin], g = new THREE.Group(); let m = coiffes(c, mesure(c)), porte = c.accessories, cede = laisse(c, m); c.root.add(g); if (c.overlay && r) c.overlay.faceId = r < 3 ? "fanfare_vent" : "fanfare_joie";
+    const buste = new THREE.Group(), shako = new THREE.Group(), corps = r === 0 ? objet(buste, "tambour", fanTambour, 0) : r === 1 ? objet(buste, "trompette", fanTrompette, 0) : r === 2 ? sien ? objet(buste, "embouchure", fanEmbouchure, 0) : objet(buste, "souba" + cranSouba(m), k => fanSouba(k, cranSouba(m)), 0) : r === 4 ? objet(buste, "lyre", fanLyre, 0) : null; g.add(shako, buste); let paire = null, notes = null, image = 0;
+    const eclats = burst(g, "etoile", r === 3 ? 12 : 7, r === 3 ? .13 : .1), P = new THREE.Vector3(), F = new THREE.Vector3(), S = new THREE.Vector3(), src = new THREE.Vector3(), SRC = new THREE.Vector3(...(r === 0 ? [0, -.02, m.ventre + .33] : r === 1 ? [0, .06, m.bouche + .5] : sien ? [0, .5, -.12] : r === 2 ? [.18, .78 + .07 * cranSouba(m), -.1] : r === 3 ? [0, .05, .42] : [0, .1, m.ventre + .25]));
     // point d'où partent les notes, dans le repère de l'instrument
-    if (corps) { if (r === 0) corps.position.set(0, -.3, m.ventre + .33); if (r === 4) { corps.position.set(0, -.02, m.ventre + .22); corps.rotation.x = -.08; } if (r === 2) corps.scale.set(max(1, m.large / .22), 1, max(1, (m.ventre + .06) / .2)); }
+    if (corps) { if (r === 0) corps.position.set(0, -.3, m.ventre + .33); if (r === 4) { corps.position.set(0, -.02, m.ventre + .22); corps.rotation.x = -.08; } if (r === 2 && !sien) corps.scale.set(max(1, m.large / .22), 1, max(1, (m.ventre + .06) / .2)); }
     return { update() {}, rig(t) {
       // ce qu'on voit un peu plus tard est fabriqué aux trois images suivantes, une chose à la fois : le lancement reste léger
-      if (image < 4) { if (image === 1) paire = r === 3 ? lot(g, "cymbale", fanCymbale, 2, 0) : r === 0 || r === 4 ? lot(g, "mailloche", fanMailloche, 2, 0) : null; if (image === 2) objet(shako, "shako", fanShako, 0); if (image === 3) notes = lot(g, "note", fanNote, 8, 0); image++; }
+      if (image < 4) { if (image === 1) paire = r === 3 ? lot(g, "cymbale", fanCymbale, 2, 0) : r === 0 || r === 4 ? lot(g, "mailloche", fanMailloche, 2, 0) : null; if (image === 2 && soi !== null) soi ? objet(shako, "cocarde", fanCocarde, 0) : objet(shako, "shako", fanShako, 0); if (image === 3) notes = lot(g, "note", fanNote, 8, 0); image++; }
       const on = pop((t - me.ne - .05) / .32) * (1 - seg(t, 8.56, 8.7)), H = FAN_GESTES[r]; accroche(c, r === 1 ? "Head" : "Spine2", buste);
-      if (r === 1) { corps.position.set(0, .045, m.bouche); corps.rotation.x = -.1 - .05 * sin((t - FT) * TAU / FB); } buste.visible = on > .004; if (corps) { if (r === 2) corps.scale.set(max(1, m.large / .22) * max(on, .001), max(on, .001), max(1, (m.ventre + .06) / .2) * max(on, .001)); else taille(corps, on); if (r === 0) { const k = exp(-min(depuis(t, FAN_R), depuis(t, FAN_L)) * 16); corps.scale.x = max(.001, on * (1 + .07 * k)); corps.rotation.z = .02 * k; } }
+      if (r === 1) { corps.position.set(0, .045, m.bouche); corps.rotation.x = -.1 - .05 * sin((t - FT) * TAU / FB); } buste.visible = on > .004; if (corps) { if (r === 2 && !sien) corps.scale.set(max(1, m.large / .22) * max(on, .001), max(on, .001), max(1, (m.ventre + .06) / .2) * max(on, .001)); else taille(corps, on); if (r === 0) { const k = exp(-min(depuis(t, FAN_R), depuis(t, FAN_L)) * 16); corps.scale.x = max(.001, on * (1 + .07 * k)); corps.rotation.z = .02 * k; } }
       // chaque instrument trouve sa place dans les mains
       if (paire && palm(c, "Right", A) && palm(c, "Left", B)) { for (const s of [0, 1]) { const p = s ? B : A, x = s ? 1 : -1;
         if (r === 3) { c.handFrame(s ? "Left" : "Right", D, QB); C.set(0, 0, 1).applyQuaternion(QB); P.copy(p).addScaledVector(C, -.035); O.position.copy(P); O.quaternion.setFromUnitVectors(UP, C); O.scale.setScalar(max(on, 1e-4)); O.updateMatrix(); paire.setMatrixAt(s, O.matrix); }
@@ -403,7 +421,7 @@ export const EFFETS = {
       if (c.accessories !== porte) { rends(cede); porte = c.accessories; m = coiffes(c, mesure(c)); cede = laisse(c, m); }
       if (cede.length) { const s = max(1 - seg(t - me.ne, .12, .26), pop((t - 9.39) / .19)); for (const [a, e] of cede) { a.visible = s > .02; a.scale.copy(e).multiplyScalar(max(s, .02)); } }
       // le shako : ajusté au sommet de la tête, il saute au premier coup sec
-      accroche(c, "Head", shako); if (m.drap >= 0) shako.quaternion.copy(c.accessories[m.drap].quaternion); const v = shakoVol(t, lob), vol = min(1, max(0, (t - 8.02) / .62)), k = pop((t - me.ne - .18) / .34) * (1 - seg(t, 9.24, 9.42)); C.set(0, m.haut - OS_TETE[1] - .05 + .12 * (1 - min(1, k)), m.recul).applyQuaternion(shako.quaternion); shako.position.add(C); if (r === 2) { shako.position.y += .7 * v; shako.position.z += .3 * 4 * vol * (1 - vol); } else shako.position.y += v; if (v > 0) { QB.setFromAxisAngle(UP, TAU * ease((t - 8.02) / .62)); shako.quaternion.multiply(QB); } taille(shako, k * m.tete); shako.scale.y *= 1 - .22 * bump(t - 8.69, .05);
+      accroche(c, "Head", shako); if (m.drap >= 0) shako.quaternion.copy(c.accessories[m.drap].quaternion); const v = shakoVol(t, lob), vol = min(1, max(0, (t - 8.02) / .62)), k = pop((t - me.ne - .18) / .34) * (1 - seg(t, 9.24, 9.42)); if (soi) C.set(soi[0], soi[1] + .12 * (1 - min(1, k)), soi[2]); else C.set(0, m.haut - OS_TETE[1] - .05 + .12 * (1 - min(1, k)), m.recul); C.applyQuaternion(shako.quaternion); shako.position.add(C); if (soi) shako.quaternion.multiply(QA.setFromEuler(PENCHE.set(soi[3], 0, soi[4]))); if (r === 2) { shako.position.y += .7 * v; shako.position.z += .3 * 4 * vol * (1 - vol); } else shako.position.y += v; if (v > 0) { QB.setFromAxisAngle(UP, TAU * ease((t - 8.02) / .62)); shako.quaternion.multiply(QB); } taille(shako, k * (soi ? soi[5] : m.tete)); shako.scale.y *= 1 - .22 * bump(t - 8.69, .05);
       // notes : une par temps fort, puis six notes d'or quand l'instrument s'envole
       src.copy(SRC).applyQuaternion(buste.quaternion).add(buste.position);
       if (!notes) return; if (t < 8.55) { for (let i = 0; i < 8; i++) { const q = (t - FT) / (FB * 2) - i / 8, n = floor(q), u = q - n, ne = FT + n * FB * 2 + i / 8 * FB * 2, vie = ne >= FT - .01 && ne < 7.9 && u < 1 ? 1 : 0, a = seed(i + n * 8) * TAU; put(notes, i, src.x + (i % 4 < 2 ? 1 : -1) * (.2 + .34 * sqrt(u)) + .05 * sin(u * 8 + i), src.y + .06 + .6 * u, src.z + .1 * u + .06 * sin(a), i % 2 === n % 2 && vie ? .15 * pop(u * 5) * (1 - ease((u - .6) / .4)) : 0, 0, .5 * sin(a), .35 * sin(u * 7 + i)); } }
