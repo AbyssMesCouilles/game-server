@@ -327,48 +327,51 @@ export const SACS = {
   },
   // Hélium de poche : bonbonne rose, robinet de laiton, manomètre dans le rouge, trois ballons d'aluminium qui tirent sur leurs rubans.
   s1_bonbonne(k) {
-    const rose = "#ff4c92", fonce = "#c92f6c", X = 0.05, Z = 0.112, alum = (a, b, y0, y1) => ({ c: fade("y", y0, y1, b, a), m: 0.55, r: 0.15 });
-    harness(k, "#d9437f", or);
+    const rose = "#ff4c92", fonce = "#c92f6c", X = 0.032, Z = 0.112, alum = (a, b, y0, y1) => ({ c: fade("y", y0, y1, b, a), m: 0.55, r: 0.15 });
+    harness(k, "#d9437f", or, { w: 0.18, h: 0.25, y: -0.078 });
     envers(k, 0, 0, q => {
       // bonbonne : pied, corps, calotte ronde, bandes, médaillon
-      q.add(lathe([[0, -0.314], [0.069, -0.314], [0.073, -0.309], [0.073, -0.29], [0.069, -0.285], [0, -0.285]], 32), { c: "#7a1f49", r: 0.35 }, X, 0, Z);
-      q.add(lathe([[0, -0.295], [0.05, -0.295], [0.068, -0.282], [0.0715, -0.262], [0.0715, -0.2], [0.0715, -0.13], [0.0715, -0.085], [0.066, -0.05], [0.05, -0.024], [0.03, -0.011], [0, -0.008]], 32, 24), { c: fade("y", -0.31, -0.02, "#d62a6b", rose, "#ff74ac"), r: 0.18 }, X, 0, Z);
-      for (const [y, h] of [[-0.105, 0.008], [-0.235, 0.008]]) q.add(lathe([[0.0715, -h], [0.0745, -h + 0.002], [0.0745, h - 0.002], [0.0715, h]], 40), gloss("#fff0da"), X, y, Z);
-      for (const y of [-0.0935, -0.1165, -0.2235, -0.2465]) q.add(ring(0.0725, 0.0024, 40, 5), or, X, y, Z, PI / 2);
-      q.at(X, -0.17, Z + 0.0705, 0, 0, 0, 1, m => { // étiquette : un ballon et sa ficelle
-        const pose = g => sculpt(g, p => { p.z -= p.x * p.x / 0.145; }); m.add(pose(lathe([[0, 0.002], [0.014, 0.002], [0.028, 0.002], [0.042, 0.002]].reverse(), 28).rotateX(PI / 2)), gloss("#fff0da"));
-        m.add(tube(Array.from({ length: 28 }, (_, i) => { const a = i / 28 * TAU, x = 0.042 * sin(a); return [x, 0.042 * cos(a), 0.001 - x * x / 0.145]; }), 0.0024, { seg: 40, rad: 5, closed: true }), or);
+      q.add(lathe([[0, -0.332], [0.069, -0.332], [0.073, -0.327], [0.073, -0.308], [0.069, -0.303], [0, -0.303]], 32), { c: "#7a1f49", r: 0.35 }, X, 0, Z);
+      q.add(lathe([[0, -0.313], [0.05, -0.313], [0.068, -0.3], [0.0715, -0.282], [0.0715, -0.24], [0.0715, -0.2], [0.0715, -0.158], [0.066, -0.126], [0.05, -0.104], [0.03, -0.093], [0, -0.09]], 32, 24), { c: fade("y", -0.33, -0.1, "#d62a6b", rose, "#ff74ac"), r: 0.18 }, X, 0, Z);
+      for (const [y, h] of [[-0.166, 0.007], [-0.262, 0.007]]) q.add(lathe([[0.0715, -h], [0.0745, -h + 0.002], [0.0745, h - 0.002], [0.0715, h]], 40), gloss("#fff0da"), X, y, Z);
+      for (const y of [-0.156, -0.176, -0.252, -0.272]) q.add(ring(0.0725, 0.0024, 40, 5), or, X, y, Z, PI / 2);
+      q.at(X, -0.214, Z + 0.0708, 0, 0, 0, 0.8, m => { // étiquette : un ballon et sa ficelle
+        const pose = g => sculpt(g, p => { p.z -= p.x * p.x / 0.172; }); m.add(pose(lathe([[0, 0.002], [0.014, 0.002], [0.028, 0.002], [0.042, 0.002]].reverse(), 28).rotateX(PI / 2)), gloss("#fff0da"));
+        m.add(tube(Array.from({ length: 28 }, (_, i) => { const a = i / 28 * TAU, x = 0.042 * sin(a); return [x, 0.042 * cos(a), 0.001 - x * x / 0.172]; }), 0.0024, { seg: 40, rad: 5, closed: true }), or);
         m.add(sculpt(ball(0.02, 18, 10), p => { p.z = p.z * 0.35; p.y *= 1.12; if (p.y < 0) p.x *= 1 + p.y * 9; }), gloss(fonce), 0, 0.009, 0.001); m.add(plate([[-0.005, -0.0045], [0.005, -0.0045], [0, 0.004]], 0.004, 0.0008), gloss(fonce), 0, -0.0165, 0.003); m.add(tube([[0, -0.019, 0.003], [0.004, -0.025, 0.003], [-0.003, -0.031, 0.003], [0.001, -0.037, 0.003]], 0.0012, { seg: 10, rad: 5 }), gloss(fonce));
       });
       // robinet : col, corps, volant à cinq lobes
-      q.add(lathe([[0.034, -0.02], [0.034, -0.006], [0.024, 0], [0.018, 0.004], [0.018, 0.02], [0.022, 0.024], [0.022, 0.044], [0.016, 0.05], [0.009, 0.053], [0.009, 0.068], [0, 0.068]], 24), or, X, 0, Z);
-      q.add(plate(new T.Shape(Array.from({ length: 50 }, (_, i) => { const a = i / 50 * TAU, r = 0.0285 + 0.0042 * cos(a * 5); return new T.Vector2(sin(a) * r, cos(a) * r); })), 0.013, 0.004), gloss("#e3263a", 0.22), X, 0.071, Z, PI / 2); q.add(sculpt(ball(0.0105, 14, 8), p => { p.y *= 0.55; }), or, X, 0.0785, Z);
-      // détendeur et distributeur à trois becs, vers la gauche
-      q.add(limb([X, 0.033, Z], [-0.045, 0.033, Z], 0.0095, 0.0095, 3, 12), or); q.add(cyl(0.0165, 0.0165, 0.016, 6), or, 0.012, 0.033, Z, 0, 0, PI / 2); q.add(ball(0.0175, 18, 12), or, -0.048, 0.033, Z); const S = [-0.05, 0.05, Z];
+      q.add(lathe([[0.034, -0.1], [0.034, -0.09], [0.024, -0.084], [0.018, -0.08], [0.018, -0.068], [0.022, -0.064], [0.022, -0.044], [0.016, -0.039], [0.009, -0.037], [0.009, -0.026], [0, -0.026]], 24), or, X, 0, Z);
+      q.add(plate(new T.Shape(Array.from({ length: 50 }, (_, i) => { const a = i / 50 * TAU, r = 0.0285 + 0.0042 * cos(a * 5); return new T.Vector2(sin(a) * r, cos(a) * r); })), 0.013, 0.004), gloss("#e3263a", 0.22), X, -0.024, Z, PI / 2); q.add(sculpt(ball(0.0105, 14, 8), p => { p.y *= 0.55; }), or, X, -0.0165, Z);
+      // détendeur : un tuyau de laiton descend vers le distributeur à trois becs, bas et à gauche, pour que les rubans aient de quoi monter
+      const S = [-0.104, -0.112, Z + 0.012];
+      q.add(tube([[X, -0.054, Z], [-0.03, -0.054, Z], [-0.074, -0.057, Z + 0.002], [-0.099, -0.078, Z + 0.009], S], 0.0085, { seg: 18, rad: 10 }), or); q.add(cyl(0.0155, 0.0155, 0.014, 6), or, 0.004, -0.054, Z, 0, 0, PI / 2); q.add(cyl(0.0145, 0.0145, 0.012, 6), or, -0.052, -0.0545, Z + 0.001, 0, 0, PI / 2);
+      q.add(sculpt(ball(0.021, 18, 12), p => { p.y *= 0.85; }), or, ...S); q.add(limb([S[0], S[1], S[2]], [S[0], S[1] - 0.026, S[2]], 0.009, 0.005, 2, 10), or); q.add(limb(S, [-0.02, -0.118, Z], 0.006, 0.006, 2, 8), or);
+      const becs = [[-0.5, 0.75], [-0.05, 1], [0.35, 0.8]].map(([x, y]) => { const n = hypot(x, y); q.add(lathe([[0.0075, 0.012], [0.0065, 0.024], [0.008, 0.026], [0.006, 0.03], [0, 0.03]], 10), or, ...S, ...vers(x, y, 0.12)); return [S[0] + x / n * 0.028, S[1] + y / n * 0.028, S[2] + 0.003]; });
       // manomètre : cadran clair, zones de couleur, aiguille affolée
-      q.add(limb([0.006, 0.033, Z], [0.004, 0.046, Z + 0.058], 0.0085, 0.0085, 3, 10), or);
-      q.at(0.004, 0.05, Z + 0.066, -0.22, 0, 0, 1.28, m => {
+      q.add(limb([-0.022, -0.054, Z], [-0.024, -0.048, Z + 0.05], 0.0085, 0.0085, 3, 10), or);
+      q.at(-0.024, -0.046, Z + 0.057, -0.22, 0, 0, 1.1, m => {
         m.add(lathe([[0, -0.012], [0.03, -0.012], [0.0365, -0.006], [0.0385, 0.004], [0.0365, 0.009], [0.0325, 0.0095], [0.0315, 0.004]], 36), or, 0, 0, 0, PI / 2); m.add(cyl(0.032, 0.032, 0.006, 32), gloss("#fff6e4", 0.35), 0, 0, 0.0015, PI / 2);
         const arc = (a, b, c) => m.add(tube(Array.from({ length: 7 }, (_, i) => { const t = mix(a, b, i / 6); return [sin(t) * 0.0235, cos(t) * 0.0235, 0.005]; }), 0.0042, { seg: 10, rad: 6, side: [0, 0, 1], sec: u => 1 / hypot(sin(u), cos(u) / 0.25), cap: false }), { c, r: 0.4 });
         arc(-2.3, -0.75, "#2fc49a"); arc(-0.7, 0.85, "#ffc414"); arc(0.9, 2.3, "#ef2440"); for (let i = 0; i < 9; i++) { const a = mix(-2.2, 2.2, i / 8); m.add(box(0.0018, 0.005, 0.0014), { c: "#2b2140", r: 0.5 }, sin(a) * 0.0165, cos(a) * 0.0165, 0.005, 0, 0, -a); }
         m.part(0, 0, 0.0075, (t, w) => w.makeRotationZ(-(1.72 + 0.1 * sin(t * 31) * (0.6 + 0.4 * sin(t * 2.3)) + 0.16 * sin(t * 1.9))), n => { n.add(plate([[-0.0032, -0.009], [0.0032, -0.009], [0.0008, 0.025], [-0.0008, 0.025]], 0.0028, 0.0007), { c: "#c3122e", r: 0.35 }); n.add(ball(0.0052, 12, 8), or); });
       });
       // sangles qui tiennent la bonbonne au coussin
-      for (const y of [-0.045, -0.262]) { q.add(tube(Array.from({ length: 16 }, (_, i) => { const a = mix(-2.35, 2.35, i / 15); return [X + sin(a) * (y > -0.1 ? 0.068 : 0.0755), y, Z + cos(a) * (y > -0.1 ? 0.068 : 0.0755)]; }), 0.0075, { seg: 30, rad: 8, side: [0, 1, 0], sec: a => 1 / hypot(cos(a), sin(a) / 0.35) }), { c: "#8c1f4d", r: 0.6 }); }
-      q.add(bloc(0.022, 0.024, 0.006, 0.002, 1, 1, 1), or, X, -0.262, Z + 0.077);
-      // ballons : chacun se balance autour du distributeur, ruban compris
+      for (const y of [-0.132, -0.29]) { q.add(tube(Array.from({ length: 16 }, (_, i) => { const a = mix(-2.35, 2.35, i / 15); return [X + sin(a) * (y > -0.2 ? 0.0685 : 0.0735), y, Z + cos(a) * (y > -0.2 ? 0.0685 : 0.0735)]; }), 0.0075, { seg: 30, rad: 8, side: [0, 1, 0], sec: a => 1 / hypot(cos(a), sin(a) / 0.35) }), { c: "#8c1f4d", r: 0.6 }); }
+      q.add(bloc(0.022, 0.024, 0.006, 0.002, 1, 1, 1), or, X, -0.29, Z + 0.075);
+      // ballons : un bouquet serré au-dessus de l'épaule gauche, sur trois plans ; chacun tire sur son bec, ruban compris
       const etoileC = Array.from({ length: 100 }, (_, i) => { const a = i / 100 * TAU, f = abs(((i / 20 + 0.5) % 1) - 0.5) / 5 * TAU, r = 0.6 * sin(PI / 5) / (0.6 * sin(PI / 5) * cos(f) + (1 - 0.6 * cos(PI / 5)) * sin(f)) - 0.09 * Math.exp(-((f / 0.13) ** 2)); return [sin(a) * r, cos(a) * r]; });
-      const cloche = (p, x, y, z, R, rx, ry, rz, phase, vite, teinte, forme) => {
-        const w = berce(-S[0], S[1], -S[2], 0.05, 0, 0.085, phase, vite), bas = V(...p), a = V(...S), L = [a.toArray(), [S[0] - 0.004, S[1] + 0.03, S[2] + 0.004], a.clone().lerp(bas, 0.55).add(V(0.012, -0.004, 0.008)).toArray(), bas.toArray()];
-        q.add(band(L, 0.0062, 0.0016, { seg: 18, side: [1, 0, 0.3] }), { c: teinte[2], r: 0.35, w });
-        for (const s of [1, -1]) { const H = []; for (let i = 0; i <= 26; i++) { const u = i / 26, b = u * TAU * 3.4 + s, r = 0.011 * (0.55 + 0.45 * u); H.push([bas.x + s * (0.012 + 0.012 * u) + cos(b) * r, bas.y - 0.004 - u * 0.075, bas.z + 0.006 + sin(b) * r]); } q.add(tube(H, 0.0027, { seg: 40, rad: 6, cap: false, side: [0, 1, 0], sec: a => 1 / hypot(cos(a), sin(a) / 0.4) }), { c: teinte[2], r: 0.3, w }); }
+      const cloche = (bec, p, x, y, z, R, rx, ry, rz, phase, vite, teinte, forme) => {
+        const w = berce(-S[0], S[1], -S[2], 0.03, 0, 0.062, phase, vite), bas = V(...p), a = V(...becs[bec]), dir = a.clone().sub(V(...S)).normalize(), L = [a.clone().addScaledVector(dir, -0.004), a.clone().addScaledVector(dir, 0.025), a.clone().lerp(bas, 0.55).add(V(-0.008, 0.004, 0.004)), bas];
+        q.add(band(L, 0.0075, 0.0018, { seg: 18, side: [1, 0.4, 0.3] }), { c: teinte[2], r: 0.35, w });
+        for (const s of [1, -1]) { const H = []; for (let i = 0; i <= 26; i++) { const u = i / 26, b = u * TAU * 3.4 + s, r = 0.011 * (0.55 + 0.45 * u); H.push([bas.x + s * (0.012 + 0.012 * u) + cos(b) * r, bas.y - 0.004 - u * 0.075, bas.z + 0.006 + sin(b) * r]); } q.add(tube(H, 0.0027, { seg: 36, rad: 5, cap: false, side: [0, 1, 0], sec: a => 1 / hypot(cos(a), sin(a) / 0.4) }), { c: teinte[2], r: 0.3, w }); }
         q.add(lathe([[0, 0.014], [0.0035, 0.009], [0.0045, 0.002], [0.0095, -0.007], [0, -0.004]].reverse(), 12), { ...alum(teinte[0], teinte[1], -1, 1), w }, bas.x, bas.y, bas.z, 0, 0, rz * 0.6);
         q.add(forme, { ...alum(teinte[0], teinte[1], y - R, y + R * 0.7), w }, x, y, z, rx, ry, rz, R);
       };
-      cloche([-0.212, 0.168, 0.15], -0.224, 0.222, 0.145, 0.086, -0.08, 0.12, 0.14, 0.4, 3, ["#ffc832", "#f08a00", "#ffb52b"], alu(etoileC, 0.36, 25, 6));
-      cloche([-0.132, 0.036, 0.23], -0.145, 0.108, 0.23, 0.073, -0.05, -0.1, 0.12, 2.3, 4, ["#ff3f7c", "#c00f4a", "#ff5d8f"], alu(contourDe(heartShape(1), 96), 0.5, 24, 6));
+      cloche(1, [-0.196, 0.137, 0.118], -0.208, 0.188, 0.113, 0.081, -0.08, 0.1, 0.14, 0.4, 3, ["#ffc832", "#f08a00", "#ffb52b"], alu(etoileC, 0.36, 25, 6));
+      cloche(2, [-0.12, 0.066, 0.238], -0.13, 0.137, 0.238, 0.071, -0.05, -0.08, 0.12, 0.9, 3, ["#ff3f7c", "#c00f4a", "#ff5d8f"], alu(contourDe(heartShape(1), 96), 0.5, 24, 6));
       const lune = sculpt(tube(Array.from({ length: 13 }, (_, i) => { const a = mix(-2.35, 2.35, i / 12); return [-cos(a) * 0.62 + 0.12, sin(a) * 0.72, 0]; }), t => 0.03 + 0.4 * sin(PI * t) ** 0.85, { seg: 44, rad: 26, side: [0, 0, 1], sec: a => 0.72 + 0.28 * abs(sin(a)) ** 1.5 }), p => { const a = atan2(p.y, p.x - 0.12), f = cos(a * 22), e = Math.exp(-((p.z / 0.13) ** 2)); p.x *= 1 + 0.022 * f * e; p.y *= 1 + 0.022 * f * e; });
-      cloche([-0.318, 0.062, 0.195], -0.332, 0.136, 0.195, 0.072, -0.05, 0.1, 0.22, 4.1, 3, ["#eef2fb", "#93a0c8", "#c9d6f5"], lune);
+      cloche(0, [-0.27, 0.09, 0.182], -0.284, 0.162, 0.182, 0.07, -0.05, 0.08, 0.2, 1.4, 3, ["#eef2fb", "#93a0c8", "#c9d6f5"], lune);
     });
   },
   // Clé de remontoir : platine de laiton vissée au dos, cadran émaillé, roue à rochet, clé à deux cœurs qui avance de trois crans puis souffle.
