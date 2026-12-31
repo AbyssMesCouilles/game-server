@@ -141,23 +141,32 @@ export const COUPES = {
       boudin(A, ha, .4, 1, (t, a) => gonfle(t, .016, .046) * (1 + plis(t, a)), argent, { ...ALU, bone: br, n: 28, m: 14, couture: .007, crans: 12, lueur: LAME });
       boudin(A, ha, 1, 1.84, (t, a) => gonfle(t, .02, .046) * (1 + plis(t, a)), argent, { ...ALU, bone: s + "ForeArm", n: 28, m: 14, couture: .007, crans: 12, lueur: LAME });
       A.band(ha, 1.84, trim, { w: .014, h: .012, out: .004, ...VERNI });
-      boudin(A, ja, -.02, 1, (t, a) => gonfle(t, .025, .078) * (1 + plis(t, a)), argent, { ...ALU, bone: s + "UpLeg", n: 28, m: 14 });
+      boudin(A, ja, -.02, 1, (t, a) => gonfle(t, .025, .078) * (1 + plis(t, a)) * mix(.5, 1, ss(.3, .75, t)), (t, a) => blendColor(fade(["#ffb95a", "#ff9c96", "#ff90ba"], Math.min(1, t * 1.6)), argent(t, a), ss(.62, .8, t)), { ...ALU, bone: s + "UpLeg", n: 28, m: 14 });
       boudin(A, ja, 1, 1.97, (t, a) => gonfle(t, .022, .062, .5) * (1 + plis(t, a)), jambe, { ...ALU, bone: s + "Leg", n: 28, m: 18, couture: .008, lueur: [[.5, .18, .6, .015], [.5, .66, .73, .012]] });
-      { const p = A.at(s + "Foot"); A.solid(O, ball(.037, 16), "#ab8cfb", p.x, p.y + .012, p.z, 0, 0, 0, { ...ALU, ...os(s + "Foot") }); }
+      { const g = A.at(s + "Leg"); A.solid(O, ball(.034, 12), "#ab8cfb", g.x, g.y, g.z, 0, 0, 0, { ...ALU, ...os(s + "Leg") }); const p = A.at(s + "Foot"); A.solid(O, ball(.037, 14), "#ab8cfb", p.x, p.y + .012, p.z, 0, 0, 0, { ...ALU, ...os(s + "Foot") }); }
     });
-    A.wrap(A.torso, [[.868, .004, ARGENT], [1.08, .004]], { cap0: true, fold: 0, ...ALU });
+    A.wrap(A.torso, [[.868, .004, "#ffab62"], [1.08, .004]], { cap0: true, fold: 0, ...ALU });
     // buste : un seul coussin, pincé à la taille
     boudin(A, A.torso, 1.06, 1.478, (t, a) => mix(.002, .032, Math.pow(sin(PI * (.06 + .86 * t)), .7)) - .012 * (lame(a, PI / 2, .2) + lame(a, -PI / 2, .2)) + .003 * cos(t * 80) * (lame(a, PI / 2, .3) + lame(a, -PI / 2, .3)) + .0045 * cos(a * 16) * bell(t, .12), (t, a) => fade([OR, OR, ROSE], t), { ...ALU, dessus: true, n: 52, m: 20, couture: .009, crans: 20, lueur: [[.42, .2, .62, .024], [.42, .68, .75, .018]] });
     boudin(A, A.torso, 1.462, 1.6, (t, a) => gonfle(t, .03, .052) * (1 + plis(t, a, .6)), argent, { ...ALU, n: 26, m: 12 });
     A.collar("#ffc658", { y: 1.486, rx: .076, rz: .068, r: .02, tilt: .1, bumps: 9, ...ALU });
     A.band(A.torso, 1.075, trim, { w: .022, h: .01, out: .012, ...VERNI });
     // robe cloche : huit quartiers, refermée en dessous comme un ballon
-    const L = curve([[0, 1.082, .0], [.1, 1.05, .052], [.3, .95, .128], [.55, .81, .176], [.8, .67, .2], [.93, .595, .188], [1, .565, .15], [1.12, .575, .075], [1.25, .64, .02]]), B = A.torso, nu = 96, nv = 27;
+    const L = curve([[0, 1.082, .0], [.1, 1.05, .052], [.3, .95, .128], [.55, .81, .176], [.8, .67, .2], [.93, .595, .188], [1, .565, .15], [1.08, .572, .098], [1.25, .6, .02]]), B = A.torso, nu = 96, nv = 23, BAS = 1.08;
     const cloche = (s, a, plus = 0) => { const [y, e] = L(s), p = B.at(Math.max(.955, y), a), l = Math.hypot(p[0], p[2]) || 1, q = Math.abs(sin(a * 4)), w = ss(0, .14, s) * (1 - ss(1, 1.15, s)), v = 1 - q, r = e + w * (.05 * Math.pow(q, .62) - .022 + .0045 * cos(s * 58) * v * v * v) + plus; return [p[0] * (1 + r / l), y, p[2] * (1 + r / l)]; };
     const robe = (s, a) => { return s > 1 ? shade("#6a48d0", 1 - 1.6 * (s - 1)) : fade([OR, "#ffb56e", "#ff90ba", LILAS, "#8a60f2"], Math.min(1, s)); };
-    const tombe = trail(A, 0); for (let k = 0; k < 8; k++) { const a = (k + .62) * PI / 4; for (const [s0, s1, w] of [[.26, .7, .026], [.75, .82, .02]]) eclat(A, (s, b, plus) => cloche(s, b, plus), a, s0, s1, w, () => .25, { ...ALU, weight: tombe }); }
-    A.solid(O, peau(nu, nv, (u, v) => cloche(v * 1.25, u * TAU), (u, v) => robe(v * 1.25, u * TAU)), "#ffffff", 0, 0, 0, 0, 0, 0, { ...ALU, weight: tombe });
-    for (let k = 0; k < 8; k++) { const a = k * PI / 4, large = k % 4 === 2 ? .012 : .005; A.solid(O, sheet((u, w) => cloche(mix(.05, 1, u), a + (Math.round(u * 44) % 2 ? .012 : -.012) * w, large * w - .003), 44, 1, { th: .0016, tint: u => shade(robe(mix(.05, 1, u), a), Math.round(u * 44) % 2 ? .95 : 1.3) }), "#ffffff", 0, 0, 0, 0, 0, 0, { ...ALU, weight: tombe }); }
+    // Poids de la cloche, calculés sur vingt-trois postures (accroupie, glissade, course, assise) : la robe reste d'un seul tenant sur les cuisses. Douze angles, trois hauteurs.
+    // PC : part des cuisses (0 bassin, 50 demi-pli, 100 cuisse) ; PG : part de la jambe gauche.
+    const PC = [69,56,53,86,73,45,29,22,23,32,47,65,66,59,66,78,67,51,39,34,31,39,52,70,72,66,76,84,65,55,42,40,41,52,65,72],
+      PG = [1,10,77,100,95,82,62,39,23,8,0,0,0,10,63,97,98,79,62,42,26,9,0,0,6,27,56,83,90,76,63,43,25,11,10,11], W0 = trail(A, 0), hj = A.at("LeftUpLeg").y;
+    const tombe = p => { if (p[1] > 1.03) return W0(p); const v = Math.min(1, (1.082 - p[1]) / .517), u = (Math.atan2(p[0], p[2]) / TAU + 1) % 1 * 12, i = Math.floor(u), r = v < .65 ? 0 : 1, y = Math.max(0, (v - [.3, .65][r]) / .35), lis = K => mix(mix(K[r * 12 + i % 12], K[r * 12 + (i + 1) % 12], u - i), mix(K[r * 12 + 12 + i % 12], K[r * 12 + 12 + (i + 1) % 12], u - i), y) / 100;
+      const h = ss(-.055, .1, hj - p[1]) * lis(PC), l = lis(PG), a = Math.max(0, 1 - 2 * h), f = Math.max(0, 2 * h - 1), e = 1 - a - f; return [["Hips", a], ["LeftUpLeg~", e * l], ["RightUpLeg~", e * (1 - l)], ["LeftUpLeg", f * l], ["RightUpLeg", f * (1 - l)]].filter(x => x[1] > .004); };
+    for (let k = 0; k < 8; k++) { const a = (k + .62) * PI / 4; for (const [s0, s1, w] of [[.26, .7, .026], [.75, .82, .02]]) eclat(A, (s, b, plus) => cloche(s, b, plus), a, s0, s1, w, () => .25, { ...ALU, weight: tombe }); }
+    // la robe et son dessous fermé, d'un seul tenant : les jambes passent au travers, on ne voit jamais le vide
+    { const FD = 5, NT = nv + FD, bord = Array.from({ length: nu + 1 }, (_, i) => cloche(BAS, i / nu * TAU)), PB = bord.map(tombe), somme = (L, k, m) => { for (const [b, x] of L) m.set(b, (m.get(b) || 0) + x * k); return m; }, milieu = new Map(); PB.slice(1).forEach(x => somme(x, 1 / nu, milieu)); let n = 0;
+      const rang = v => Math.round(v * NT), creux = (u, x) => shade("#6442cf", 1 - .3 * x - .16 * bell(Math.abs(sin(u * TAU * 4)), .2));
+      A.solid(O, peau(nu, NT, (u, v) => { const j = rang(v); if (j <= nv) return cloche(j / nv * BAS, u * TAU); const x = (j - nv) / FD, t = 1 - x, b = bord[Math.round(u * nu)], q = Math.pow(Math.abs(sin(u * TAU * 4)), .6); return [b[0] * t, b[1] + .03 * x * (2 - x) - .02 * q * sin(PI * Math.sqrt(t)), b[2] * t]; }, (u, v) => { const j = rang(v); return j <= nv ? robe(j / nv * BAS, u * TAU) : creux(u, (j - nv) / FD); }), "#ffffff", 0, 0, 0, 0, 0, 0, { ...ALU, weight: p => { const i = n % (nu + 1), j = Math.floor(n++ / (nu + 1)); if (j < nv) return tombe(p); const t = 1 - (j - nv) / FD, L = [...somme([...milieu], 1 - t, somme(PB[i], t, new Map()))].sort((x, y) => y[1] - x[1]).slice(0, 4), k = L.reduce((x, y) => x + y[1], 0); return L.map(([b, x]) => [b, x / k]); } }); }
+    for (let k = 0; k < 8; k++) { const a = k * PI / 4, large = k % 4 === 2 ? .012 : .005; A.solid(O, sheet((u, w) => cloche(mix(.05, 1, u), a + (Math.round(u * 34) % 2 ? .012 : -.012) * w, large * w - .003), 34, 1, { th: .0016, tint: u => shade(robe(mix(.05, 1, u), a), Math.round(u * 34) % 2 ? .95 : 1.3) }), "#ffffff", 0, 0, 0, 0, 0, 0, { ...ALU, weight: tombe }); }
     // tête : ballon rond, soudure d'une oreille à l'autre, couronne gonflée
     const crane = (u, v) => { const a = u * TAU, h = .05 + v * (PI - .1), x = sin(a) * sin(h), z = cos(a) * sin(h), k = bell(z, .16), r = a0 * (1.014 - .008 * k + .005 * k * cos(h * 34)); return [x * r, cos(h) * r, z * r]; };
     H(A, peau(48, 26, crane, (u, v) => blendColor("#ffb3a6", "#f67c7c", ss(.5, 1, v) * .85 + .3 * bell(v, .2))), "#ffffff", 0, oy, 0, ALU);
