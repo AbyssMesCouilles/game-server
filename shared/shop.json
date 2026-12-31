@@ -1112,7 +1112,7 @@
   {"id":"s1_chutelibre","type":"tag","name":"Chute libre","price":500,"rar":"hard","season":1,"wave":3,"desc":"La descente, c’est le meilleur moment."},
   {"id":"s1_mamiegang","type":"tag","name":"Mamie gang","price":500,"rar":"hard","season":1,"wave":3,"desc":"On tricote, on cogne, on rentre pour le goûter."},
   {"id":"s1_oreille","type":"tag","name":"Oreille absolue","price":800,"rar":"epic","season":1,"wave":3,"desc":"Il entend quand tu rates."},
-  {"id":"s1_beatmaker","type":"tag","name":"Beatmaker","price":500,"rar":"hard","season":1,"wave":3,"desc":"Seize pads et pas une heure de sommeil."},
+  {"id":"s1_beatmaker","type":"tag","name":"Beatmaker","price":500,"rar":"hard","season":1,"wave":3,"desc":"Les voisins connaissent la basse par cœur."},
   {"id":"s1_allume","type":"tag","name":"Allumé","price":500,"rar":"hard","season":1,"wave":3,"desc":"Dans tous les sens du terme."},
   {"id":"s1_gonfleabloc","type":"tag","name":"Gonflé à bloc","price":250,"rar":"medium","season":1,"wave":3,"desc":"Attention aux épingles."},
   {"id":"s1_ecran_defile","type":"loading","name":"Ciel de sucre : le grand défilé","price":900,"rar":"epic","season":1,"wave":3,"desc":"Ce soir, le podium est à 3 000 mètres."},

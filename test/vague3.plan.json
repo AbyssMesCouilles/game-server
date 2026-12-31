@@ -122,7 +122,7 @@
    {"type":"tag","id":"s1_hautecouture","name":"Haute couture","rar":"super","quest":"q_s1_tag_hautecouture","desc":"Cousu main, point par point.","collection":"Haute Altitude"},
    {"type":"tag","id":"s1_oreille","name":"Oreille absolue","rar":"epic","shop":true,"price":800,"desc":"Il entend quand tu rates.","collection":"Grand Orchestre"},
    {"type":"tag","id":"s1_roifeve","name":"Roi de la fève","rar":"epic","quest":"q_s1_tag_roifeve","desc":"Couronné en janvier. Détrôné en janvier.","collection":"Fête surprise"},
-   {"type":"tag","id":"s1_beatmaker","name":"Beatmaker","rar":"hard","shop":true,"price":500,"desc":"Seize pads et pas une heure de sommeil.","collection":"Grand Orchestre"},
+   {"type":"tag","id":"s1_beatmaker","name":"Beatmaker","rar":"hard","shop":true,"price":500,"desc":"Les voisins connaissent la basse par cœur.","collection":"Grand Orchestre"},
    {"type":"tag","id":"s1_mamiegang","name":"Mamie gang","rar":"hard","shop":true,"price":500,"desc":"On tricote, on cogne, on rentre pour le goûter.","collection":"Club Maille"},
    {"type":"tag","id":"s1_chutelibre","name":"Chute libre","rar":"hard","shop":true,"price":500,"desc":"La descente, c’est le meilleur moment.","collection":"Haute Altitude"},
    {"type":"tag","id":"s1_allume","name":"Allumé","rar":"hard","shop":true,"price":500,"desc":"Dans tous les sens du terme.","collection":"Les Petits Métiers du ciel"},
