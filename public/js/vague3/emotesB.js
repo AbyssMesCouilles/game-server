@@ -3,9 +3,9 @@
 // Ce fichier n'importe JAMAIS character.js, audio.js, faces.js ni vague3/emotes.js.
 // Contrôle du lot : LOT=emotes-b node --test --test-force-exit test/vague3.test.cjs
 import * as THREE from "three";
-import { ease, seg, hump, lerp, fract, pop, seed, mix3, std, inst, put, card, palm, burst, together } from "../sugarAtelierEmotes.js";
+import { ease, seg, hump, lerp, fract, pop, seed, std, inst, put, card, palm, burst, together } from "../sugarAtelierEmotes.js";
 import { bump, turn, faceOf, bone, span, done, confetti, nimbo } from "../sugarSpectacle.js";
-import { model, plate, starShape, heartShape, roundRect, rbox, ball, cyl, ring, lathe, limb, tube, loft, sheet, fade } from "../sugarAtelier.js";
+import { model, plate, starShape, heartShape, roundRect, rbox, box, ball, cyl, ring, lathe, limb, tube, loft, sheet, fade } from "../sugarAtelier.js";
 import { ajouteEffets } from "../sugarAtelierEffets.js";
 import { poseHand } from "../hands.js";
 const { sin, cos, PI, min, max, abs, floor, exp, atan2, hypot, sign } = Math, TAU = PI * 2;
@@ -31,7 +31,6 @@ function bande(id, c) {
 }
 /** Le premier encore présent : c'est lui qui montre l'accessoire commun, même si le chef est parti. */
 const tient = me => { for (const o of together) if (o.chef === me.chef) return o === me; return true; };
-const combien = me => { let n = 0; for (const o of together) if (o.chef === me.chef) n++; return n; };
 const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), A1 = new THREE.Vector3(), A2 = new THREE.Vector3(), HP = new THREE.Vector3(), HQ = new THREE.Quaternion(), RQ = new THREE.Quaternion(), COL = new THREE.Color();
 /** Angle, dans le repère du personnage, vers un point du monde. */
 const cap = (c, p) => { X.copy(p); c.root.worldToLocal(X); return hypot(X.x, X.z) < .05 ? 0 : atan2(X.x, X.z); };
@@ -175,8 +174,8 @@ function menePose(t, V, w, c) {
   const compte = hump(t, .35, .55, 2.05, 2.2) + hump(t, 4.3, 4.6, 6.05, 6.2), s1 = saut(t, STOP1 - .1, .34), s2 = saut(t, STOP2 - .1, .34), peur = seul ? saut(t, 8.12, .36) : 0, y = .13 * max(s1, s2) + .2 * peur, pre = hump(t, 1.92, 2.06, 2.08, 2.18) + hump(t, 5.92, 6.06, 6.08, 6.18), rec = hump(t, 2.36, 2.46, 2.5, 2.8) + hump(t, 6.36, 6.46, 6.6, 7), guet = hump(t, 2.6, 2.9, 3.8, 4.05), triche = hump(t, 5.36, 5.5, 5.6, 5.76), non = seul ? hump(t, 7.55, 7.75, 8.02, 8.12) : 0, rire = seg(t, 8.62, 8.85) * (1 - seg(t, 9.3, 9.55)), ha = rire * abs(sin(t * 10)), ep = seul ? 0 : hump(t, 8.05, 8.3, 8.55, 8.8), fi = hump(t, 6.75, 6.95, 7.5, 7.7);
   const R = main(seul ? SO.seulD : SO.bandeD, t, w, -1, y), L = main(seul ? SO.seulG : SO.bandeG, t, w, 1, y), F = appuis(.17 + .06 * rec, .03 + .05 * fi, y); for (const h of [R, L]) if (h.at) { h.p[1] += (ov?.oeil ?? .085) - .085; h.p[2] += (ov?.nez || 0) * compte; }
   if (!ov || !ov.rang) F.L[1] += .1 * leve; pas(F, t < 1 ? min(1, max(0, (t - .02) / .5)) : t < 5 ? min(1, max(0, (t - 4) / .5)) : min(1, max(0, (t - 9) / .5)), 1.4);
-  const o = turn({ arms: BRAS(V), hands: { R, L }, feet: F, feetW: w, bob: (y + .02 * ha) * w, drop: (.03 + .1 * pre + .12 * rec + .045 * coup * compte + .05 * peur * 0) * w, pitch: .05 * guet * w, sway: sc * .9 * w, roll: (.05 * leve * compte + .04 * sin(t * 5.2) * compte * 0) * w,
-    spine: [(.12 * compte + .14 * pre - .06 * rec + .12 * guet + .1 * fi - .12 * peur - .08 * non + .12 * rire - .07 * ha) * w, (.3 * sc) * w], head: [(-.12 * compte - .06 * coup * compte - .04 * guet + .1 * non + .1 * peur + .1 * ha - .05 * rire) * w, (.45 * sc + (b < 0 ? -.55 : .55) * triche + .22 * sin(t * 9) * non * 0) * w] }, th);
+  const o = turn({ arms: BRAS(V), hands: { R, L }, feet: F, feetW: w, bob: (y + .02 * ha) * w, drop: (.03 + .1 * pre + .12 * rec + .045 * coup * compte) * w, pitch: .05 * guet * w, sway: sc * .9 * w, roll: (.05 * leve * compte) * w,
+    spine: [(.12 * compte + .14 * pre - .06 * rec + .12 * guet + .1 * fi - .12 * peur - .08 * non + .12 * rire - .07 * ha) * w, (.3 * sc) * w], head: [(-.12 * compte - .06 * coup * compte - .04 * guet + .1 * non + .1 * peur + .1 * ha - .05 * rire) * w, (.45 * sc + (b < 0 ? -.55 : .55) * triche) * w] }, th);
   o.flat = .42; if (ep) { R.p[1] += .04 * ep; L.p[1] += .04 * ep; } return o;
 }
 const kickE = u => u < 0 || u > .3 ? 0 : (1 - u / .3) ** 2;
@@ -192,9 +191,9 @@ const PATTE = [[.15, 1.27, .33], [-.1, -.55, .8], [-.15, -.8, -.5]];
 function joueurPose(t, V, w, c) {
   const r = c?.overlay?.rang || 1, P = FIGES[r], m = marcheT(t), ph = m / .37 * PI + r * 1.7, sR = max(0, sin(ph)), sL = max(0, -sin(ph)), fige = hump(t, STOP1, STOP1 + .13, 4.02, 4.3) + seg(t, STOP2, STOP2 + .13) * (1 - seg(t, 7.72 + .04 * r, 7.95 + .04 * r)), va = hump(t, .3, .5, STOP1, STOP1 + .13) + hump(t, 4.05, 4.3, STOP2, STOP2 + .13), T1 = hump(t, 2.3, 4, 4, 4.1) * .55 + hump(t, 6.3, 7.4, 7.7, 7.85), tr = T1 * (.6 * sin(t * 47 + r) + .4 * sin(t * 61)), bas = seg(t, 7.72 + .04 * r, 8.0 + .04 * r) * (1 - seg(t, 9.12, 9.48)), moul = hump(t, 7.2, 7.5, 7.8, 8), tour = t * 17, reb = .1 * saut(t, 8 + .04 * r, .26), rire = hump(t, 8.35, 8.6, 9.1, 9.3), ha = rire * abs(sin(t * 10 + r)), bal = (.14 * sin((t - 7) * 6) * moul), k = max(0, fige), y = .035 * (sR + sL) * va;
   const M = (s, Pp, F, up) => { const h = CASES[cas = (cas + 1) % 40], a = tour * (s > 0 ? 1 : -1); h.at = undefined; h.curl = k > .5 ? P.curl : "loose"; h.k = w * (1 - bas) * max(va, k, 1 - seg(t, .05, .4) > 0 ? va : k); for (let j = 0; j < 3; j++) { h.p[j] = lerp(PATTE[0][j], Pp[j], k); h.f[j] = lerp(PATTE[1][j], F[j], k); h.n[j] = lerp(PATTE[2][j], j === 0 ? -.25 : j === 1 ? -.9 : .2, k); } h.p[1] += (.05 * up + y) * va + .012 * tr + .3 * moul * sin(a); h.p[2] += .06 * up * va + .26 * moul * cos(a); h.p[0] += .01 * tr; if (s < 0) { h.p[0] *= -1; h.f[0] *= -1; h.n[0] *= -1; } return h; };
-  const f = (q, s, lift) => [lerp(s * (.11 - .02 * lift), q[0], k), lerp(.17 + .34 * lift, q[1] + (q[1] > .2 ? .014 * tr : 0), k) - (1 - max(va, k)) * .045, lerp(.02 + .16 * lift, q[2], k)];
+  const pose = ease(bas * 2), f = (q, s, lift) => [lerp(lerp(s * (.11 - .02 * lift), q[0], k), s * .15, pose), lerp(lerp(.17 + .34 * lift, q[1] + (q[1] > .2 ? .014 * tr : 0), k) - (1 - max(va, k)) * .045, .15, pose), lerp(lerp(.02 + .16 * lift, q[2], k), .42, pose)];
   const o = { arms: { R: [V(-.45 - .3 * bas, -.75, .3 - .7 * bas), V(-.1 - .1 * bas, .2 - 1.1 * bas, .9 - 1.1 * bas)], L: [V(.45 + .3 * bas, -.75, .3 - .7 * bas), V(.1 + .1 * bas, .2 - 1.1 * bas, .9 - 1.1 * bas)] }, hands: { R: M(-1, P.R, P.RF, sR), L: M(1, P.L, P.LF, sL) }, fingers: { R: "flat", L: "flat" }, fingersK: bas,
-    legs: { R: [V(-.24 * bas - .1 * (1 - bas), lerp(-1, -.2 + .5 * reb * 6 * .1, bas), lerp(.1, 1, bas)), V(-.07, lerp(-1, -.32, bas), lerp(-.1, 1, bas))], L: [V(.24 * bas + .1 * (1 - bas), lerp(-1, -.06 + .3 * ha, bas), lerp(.1, 1, bas)), V(.09, lerp(-1, -.45, bas), lerp(-.1, 1, bas))] }, feet: { R: f(P.pR, -1, sR), L: f(P.pL, 1, sL) }, feetW: w * (1 - bas) * seg(t, .02, .3),
+    legs: { R: [V(-.24 * bas - .1 * (1 - bas), lerp(-1, -.2 + .5 * reb * 6 * .1, bas), lerp(.1, 1, bas)), V(-.07, lerp(-1, -.32, bas), lerp(-.1, 1, bas))], L: [V(.24 * bas + .1 * (1 - bas), lerp(-1, -.06 + .3 * ha, bas), lerp(.1, 1, bas)), V(.09, lerp(-1, -.45, bas), lerp(-.1, 1, bas))] }, feet: { R: f(P.pR, -1, sR), L: f(P.pL, 1, sL) }, feetW: w * (1 - ease(bas * 2 - 1)) * seg(t, .02, .3),
     bob: (.045 * va + y + reb + .02 * ha) * w, drop: (.77 * bas + .03 * k * (1 - bas)) * w, pitch: ((.12 * va + (P.pitch + (P.pitch < 0 ? -.12 : .1) * moul) * k) * (1 - bas) - .2 * bas) * w, roll: (.05 * (sR - sL) * va + (P.roll + .03 * tr + bal) * k * (1 - bas) + .05 * sin(t * 5) * rire) * w, sway: .06 * (sL - sR) * va * w,
     spine: [(.1 * va + .22 * bas - .08 * ha + .05 * rire) * w, 0], head: [(.06 * va - .5 * min(0, -P.pitch) * k * (1 - bas) + .1 * ha - .05 * bas) * w, (.18 * sin(t * 3.4) * va + .03 * tr) * w], move: [P.tx * -1 * k * (1 - bas), 0] };
   const a = faceOf(c, 0) * seg(t, .05, .55) * (1 - seg(t, 9.1, 9.5)); turn(o, a); const mx = o.move[0]; o.move[0] = mx * cos(a); o.move[1] = -mx * sin(a); o.toe = { R: .75 * max(va * (1 - .4 * sR), 0) + (P.pR[1] < .2 ? 0 : .5) * k, L: .75 * va * (1 - .4 * sL) + (P.pL[1] < .2 ? 0 : .5) * k }; return o;
@@ -209,19 +208,21 @@ const FE = {
   sujet: [cle(0, .1, REPOS, "loose"), [.85, .45, [.05, 1.2, .3], [-.55, .5, .65], [-1, 0, 0], "flat"], [2.12, .16, [.3, 1.42, .3], [.25, 1, .15], [-.2, 0, 1], "flat"], [2.7, .4, [.095, -.015, .115], [-.15, 1, -.05], [-1, 0, -.35], "flat", null, "head"], [3.6, .36, [.33, 1.6, .24], [.2, 1, .15], [-.3, 0, 1], "flat"], [4.55, .3, [.12, 1.3, .36], [-.12, .75, .65], [-1, 0, 0], "flat"], [7.7, .34, [.03, 1.27, .2], [-.95, .25, -.15], [0, .1, -1], "flat"], [8.5, .3, [.08, 1.12, .2], [-.95, .1, .2], [0, .1, -1], "flat"], cle(8.93, .32, REPOS, "loose")],
 };
 FE.J = FE.R(false); FE.S = FE.R(true);
+/** En partie, la caméra est derrière lui : il se tient de trois quarts pour que son plat dépasse du dos, puis se redresse d'un petit saut au deuxième temps de la danse. */
+const BIAIS = .75, biais = (t, lob) => lob ? 0 : BIAIS * seg(t, .05, .6) * (1 - ease((tempsF(t) - 2) / .55));
 function roiPose(t, V, w, c) {
   const lob = !!c?.isLobbyModel, yy = (c?.overlay?.oeil ?? .137) - .137, zz = c?.overlay?.nez || 0, q = tempsF(t), n = floor(q), u = q - n, danse = hump(t, 4.7, 4.95, 7.4, 7.6), pre = hump(t, .95, 1.08, 1.12, 1.2), coup = hump(t, 1.17, 1.21, 1.26, 1.5), mord = hump(t, 1.72, 1.95, 2.02, 2.3), crac = t > CRAC ? exp(-(t - CRAC) * 7) * sin((t - CRAC) * 55) : 0, raide = hump(t, CRAC, CRAC + .05, 2.35, 2.65), mal = hump(t, 2.65, 2.9, 3, 3.2), haut = hump(t, SORT + .05, 3.5, 4.3, 4.55), choc = hump(t, POSE - .02, POSE + .05, POSE + .08, POSE + .3), salut = hump(t, 7.55, 7.92, 8.02, 8.3), perdu = hump(t, 8.12, 8.3, 8.72, 8.9), hop = danse * saut(u, .0, .55), s = n % 2 ? 1 : -1, y = .045 * hop, quart = HANG(q, n, u), lance = hump(t, 4.6, 4.68, 4.72, 4.84);
   const R = main(lob ? FE.S : FE.J, t, w, -1, y), L = main(FE.L, t, w, 1, y), vag = sin(t * 7.2) * hump(t, 5.2, 5.4, 7.2, 7.4); for (const h of [R, L]) if (h.at) { h.p[1] += yy; h.p[2] += zz; if (perdu) h.p[1] += .012 * sin(t * 22) * perdu; } if (!R.at) { R.p[1] += .075 * danse * (.5 - ease(u * 2) + ease(u * 2 - 1)) * 2 * .5; R.p[0] += .02 * crac; } if (!L.at) { L.n[0] += .9 * vag; L.p[0] += .035 * vag; L.f[0] += .22 * vag; L.p[1] += .02 * crac + .02 * bump(t - HACHE - .03, .05) * -1; }
-  const F = appuis(.155 + .02 * danse, .04 + .1 * salut, y); if (s > 0) F.R[1] += .1 * hop; else F.L[1] += .1 * hop;
+  const F = appuis(.165, .04, y); F.L[2] += .17 * salut; F.L[1] += .2 * salut * (1 - salut); if (s > 0) F.R[1] += .1 * hop; else F.L[1] += .1 * hop;
   const o = { arms: BRAS(V), hands: { R, L }, feet: F, feetW: w, toe: 0, bob: (y + .05 * haut + .012 * crac) * w, drop: (.02 + .05 * pre + .07 * coup + .06 * lance + .1 * choc + .07 * salut + .05 * mal) * w, pitch: (.42 * salut + .05 * mord) * w, sway: (.1 * hump(t, .1, .4, .55, .9) - .22 * pre + .2 * coup + .12 * s * danse * (1 - u) * .8 + .1 * sin(t * 9) * mal) * w, roll: (.05 * s * danse * sin(u * PI) + .02 * crac + .05 * mal) * w,
     spine: [(-.05 - .07 * pre + .1 * coup + .13 * mord - .12 * raide + .16 * mal - .17 * haut - .13 * danse + .12 * choc + .4 * salut - .04 * perdu) * w, (-.18 * pre + .15 * coup) * w], head: [(-.08 * pre - .06 * coup - .1 * mord + .14 * raide - .12 * mal + .3 * haut * (1 - choc) + .06 * danse - .1 * choc - .16 * salut + .02 * crac) * w, (.24 * hump(t, .5, .7, 1.1, 1.3) - .16 * mal + .1 * s * danse * sin(u * PI) - .1 * haut + .3 * sin(t * 7) * perdu) * w] };
-  turn(o, quart); o.toe = 0; return o;
+  if (!lob && t < .7) pas(F, min(1, max(0, (t - .05) / .55)), BIAIS); turn(o, quart + biais(t, lob)); o.toe = 0; return o;
 }
 /** Les amis du roi : gourmands, inquiets, émerveillés, puis ils frappent dans leurs mains et s'inclinent. */
 function sujetPose(t, V, w, c) {
   const r = c.overlay.rang, yy = (c.overlay.oeil ?? .137) - .137, q = tempsF(t), n = floor(q), u = q - n, s = (n + r) % 2 ? 1 : -1, tape = hump(t, 4.45, 4.62, 7.4, 7.65), sur = saut(t, CRAC + .04, .26), faim = hump(t, .6, .95, 1.9, 2.05), souci = hump(t, 2.5, 2.75, 3.2, 3.5), oh = hump(t, 3.45, 3.7, 4.2, 4.45), salut = hump(t, 7.6 + .04 * r, 7.98, 8.3, 8.6), rit = hump(t, 8.45, 8.6, 8.8, 8.95), ha = rit * abs(sin(t * 13)), clap = abs(sin(q * PI)), y = (.05 * sur + .03 * tape * saut(u, 0, .6)), a = faceOf(c, 0) * seg(t, .05, .6) * (1 - seg(t, 8.5, 8.95));
   const R = main(FE.sujet, t, w, -1, y), L = main(FE.sujet, t, w, 1, y), m = .035 * sin(t * 14) * faim; for (const h of [R, L]) if (h.at) h.p[1] += yy; if (!R.at) { R.p[1] += m; L.p[1] -= m; const e = tape * (.13 * clap - .085); R.p[0] -= e; L.p[0] += e; }
-  const F = appuis(.16, .04 + .06 * salut, y); if (s > 0) F.L[1] += .035 * tape * saut(u, 0, .6); else F.R[1] += .035 * tape * saut(u, 0, .6); pas(F, t < 2 ? min(1, max(0, (t - .05) / .55)) : min(1, max(0, (t - 8.5) / .45)), a);
+  const F = appuis(.16, .04, y); F.L[2] += .12 * salut; F.L[1] += .18 * salut * (1 - salut); if (s > 0) F.L[1] += .035 * tape * saut(u, 0, .6); else F.R[1] += .035 * tape * saut(u, 0, .6); pas(F, t < 2 ? min(1, max(0, (t - .05) / .55)) : min(1, max(0, (t - 8.5) / .45)), a);
   return turn({ arms: BRAS(V), hands: { R, L }, feet: F, feetW: w, bob: y * w, drop: (.03 + .05 * tape * (1 - clap) + .04 * salut) * w, pitch: (.07 * faim + .3 * salut) * w, sway: .1 * s * tape * (1 - u) * w, roll: .045 * s * tape * w, spine: [(.08 * faim + .1 * souci - .1 * oh - .04 * tape + .35 * salut + .08 * rit - .06 * ha - .1 * sur) * w, 0], head: [(.02 * faim - .06 * souci + .16 * oh - .2 * salut + .08 * ha + .1 * sur) * w, (.16 * sin(t * 4 + r) * faim) * w] }, a);
 }
 
@@ -246,23 +247,27 @@ export const POSES = {
   s1_feve(t, V, w, bass, hit, c) { return c?.overlay?.rang ? sujetPose(t, V, w, c) : roiPose(t, V, w, c); },
 };
 
-/** Visages : une ligne par rang (le rang 0 porte le nom de l'emote). */
+/** Visages des autres rangs (identifiant_rang), choisis par « bande » au lancement. */
+const ROLES = {
+    s1_photobande_1: t => (t < 5.1 ? (t < 1.9 || t > 3.1 ? "cheeky" : "joy") : t < 5.8 ? "happy" : "laugh"),
+    s1_photobande_2: t => (t < 3 ? "cheeky" : t < 5.1 ? "joy" : t < 5.8 ? "happy" : "laugh"),
+    s1_photobande_3: t => (t < 2.6 ? "happy" : t < 3.5 ? "effort" : t < 5.1 ? "joy" : t < 5.8 ? "happy" : "laugh"),
+    s1_photobande_4: t => (t < 4 ? "unsure" : t < 5.6 ? "surprised" : t < 6.8 ? "pout" : "laugh"),
+    s1_juges_1: t => (t < 1 ? "happy" : t < 1.8 ? "focus" : t < 2.6 ? "unsure" : t < 3.3 ? "joy" : t < 5.6 ? "cheeky" : "happy"),
+    s1_juges_2: t => (t < 1.2 ? "calm" : t < 2.85 ? "focus" : t < 5.7 ? "smirk" : "calm"),
+    s1_juges_3: t => (t < 1 ? "happy" : t < 3.1 ? "unsure" : t < 4.4 ? "shout" : "joy"),
+    s1_juges_4: t => (t < 1.2 ? "happy" : t < 3.35 ? "serein" : t < 4 ? "pout" : "joy"),
+    s1_soleil123_0: t => (t < STOP1 ? "happy" : t < 4.1 ? "focus" : t < 5.4 ? "calm" : t < 5.7 ? "cheeky" : t < STOP2 ? "calm" : t < 7.9 ? "fierce" : t < 8.5 ? "smirk" : "laugh"),
+    ...Object.fromEntries([1, 2, 3, 4].map(r => ["s1_soleil123_" + r, t => (t < STOP1 ? "cheeky" : t < 4.1 ? "scared" : t < STOP2 ? "smirk" : t < 7.4 ? "scared" : t < 8.1 ? "surprised" : t < 8.5 ? "dizzy" : "laugh")])),
+    ...Object.fromEntries([1, 2, 3, 4].map(r => ["s1_feve_" + r, t => (t < 1.9 ? "happy" : t < 2.5 ? "surprised" : t < 3.4 ? "unsure" : t < 4.4 ? "awe" : t < 7.6 ? "joy" : t < 8.4 ? "calm" : "laugh")])),
+};
+/** Visages : le rang 0 porte le nom de l'emote. */
 export const FACES = {
   s1_photobande: t => (t < 1.3 ? "smirk" : t < 5.1 ? "cool" : t < 5.8 ? "happy" : t < 6.7 ? "unsure" : t < 7.4 ? "smirk" : "proud"),
-  s1_photobande_1: t => (t < 5.1 ? (t < 1.9 || t > 3.1 ? "cheeky" : "joy") : t < 5.8 ? "happy" : "laugh"),
-  s1_photobande_2: t => (t < 3 ? "cheeky" : t < 5.1 ? "joy" : t < 5.8 ? "happy" : "laugh"),
-  s1_photobande_3: t => (t < 2.6 ? "happy" : t < 3.5 ? "effort" : t < 5.1 ? "joy" : t < 5.8 ? "happy" : "laugh"),
-  s1_photobande_4: t => (t < 4 ? "unsure" : t < 5.6 ? "surprised" : t < 6.8 ? "pout" : "laugh"),
   s1_juges: t => (t < .9 ? "smirk" : t < 1.7 ? "unsure" : t < 2.36 ? "focus" : t < 3 ? "joy" : t < 5.6 ? "proud" : "happy"),
-  s1_juges_1: t => (t < 1 ? "happy" : t < 1.8 ? "focus" : t < 2.6 ? "unsure" : t < 3.3 ? "joy" : t < 5.6 ? "cheeky" : "happy"),
-  s1_juges_2: t => (t < 1.2 ? "calm" : t < 2.85 ? "focus" : t < 5.7 ? "smirk" : "calm"),
-  s1_juges_3: t => (t < 1 ? "happy" : t < 3.1 ? "unsure" : t < 4.4 ? "shout" : "joy"),
-  s1_juges_4: t => (t < 1.2 ? "happy" : t < 3.35 ? "serein" : t < 4 ? "pout" : "joy"),
   s1_soleil123: t => (t < STOP1 ? "happy" : t < 4.1 ? "focus" : t < 5.4 ? "calm" : t < 5.7 ? "cheeky" : t < STOP2 ? "calm" : t < 7.5 ? "focus" : t < 8.12 ? "unsure" : t < 8.6 ? "scared" : "laugh"),
-  s1_soleil123_0: t => (t < STOP1 ? "happy" : t < 4.1 ? "focus" : t < 5.4 ? "calm" : t < 5.7 ? "cheeky" : t < STOP2 ? "calm" : t < 7.9 ? "fierce" : t < 8.5 ? "smirk" : "laugh"),
-  ...Object.fromEntries([1, 2, 3, 4].map(r => ["s1_soleil123_" + r, t => (t < STOP1 ? "cheeky" : t < 4.1 ? "scared" : t < STOP2 ? "smirk" : t < 7.4 ? "scared" : t < 8.1 ? "surprised" : t < 8.5 ? "dizzy" : "laugh")])),
   s1_feve: t => (t < 1.6 ? "happy" : t < CRAC ? "joy" : t < 2.7 ? "surprised" : t < SORT ? "pain" : t < 4.3 ? "awe" : t < BAL ? "surprised" : t < 7.5 ? "proud" : t < 8.06 ? "calm" : t < 8.3 ? "surprised" : "laugh"),
-  ...Object.fromEntries([1, 2, 3, 4].map(r => ["s1_feve_" + r, t => (t < 1.9 ? "happy" : t < 2.5 ? "surprised" : t < 3.4 ? "unsure" : t < 4.4 ? "awe" : t < 7.6 ? "joy" : t < 8.4 ? "calm" : "laugh")])),
+  ...ROLES,
 };
 
 // ============================== Accessoires ==============================
@@ -276,23 +281,23 @@ const appareil = () => model("eb_appareil", k => {
   for (const z of [-.188, -.052]) for (const s of [-1, 1]) k.add(rbox(.324, .024, .02, .008), { c: BOIS, r: .4 }, 0, 1.222 + s * .144, z).add(rbox(.024, .3, .02, .008), { c: BOIS, r: .4 }, s * .15, 1.222, z); for (const s of [-1, 1]) for (const u of [-1, 1]) k.add(ball(.011, 10, 8), LAITON, s * .15, 1.222 + u * .144, -.04);
   const R = [], n = 8; for (let i = 0; i <= n * 2; i++) { const u = i / (n * 2), h = lerp(.128, .088, u) - (i % 2 ? .02 : 0), z = lerp(-.05, .152, u), q = []; for (const [x, y] of [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]]) q.push([x * h * (x && y ? .95 : 1), 1.222 + y * h * (x && y ? .95 : 1), z]); R.push(q); }
   k.add(loft(R, false), { c: (p, o) => { const h = max(abs(p.x), abs(p.y - 1.222)), u = (p.z + .05) / .202; return o.set("#d23a7d").lerp(COL.set("#ff93bf"), min(1, max(0, (h - lerp(.108, .068, u)) / .02))); }, r: .62 });
-  k.add(rbox(.215, .235, .026, .012), { c: BOIS, r: .4 }, 0, 1.215, .165).add(plate(roundRect(.15, .17, .03), .008, .003), { c: "#ff8fbd", r: .4 }, 0, 1.215, .181);
-  k.at(0, 1.222, .183, PI / 2, 0, 0, 1, q => { q.add(lathe([[.064, 0], [.066, .008], [.058, .014], [.056, .05], [.063, .056], [.064, .074], [.056, .08], [.05, .078], [.048, .05]], 36), LAITON).add(lathe([[.05, .042], [.044, .05], [.03, .056], [0, .06]], 30), { c: (p, o) => o.set("#1c1240").lerp(COL.set("#4a3fa0"), min(1, hypot(p.x, p.y - 1.222) / .048)), r: .06, m: .2 }); for (let i = 0; i < 18; i++) q.add(rbox(.0045, .014, .005, .001), LAITON, cos(i / 18 * TAU) * .064, .065, sin(i / 18 * TAU) * .064, 0, -i / 18 * TAU, 0); });
+  k.add(rbox(.215, .235, .026, .012), { c: BOIS, r: .4 }, 0, 1.215, .165).add(plate(roundRect(.15, .17, .03), .008, .003, { curve: 4, steps: 1 }), { c: "#ff8fbd", r: .4 }, 0, 1.215, .181);
+  k.at(0, 1.222, .183, PI / 2, 0, 0, 1, q => { q.add(lathe([[.064, 0], [.066, .008], [.058, .014], [.056, .05], [.063, .056], [.064, .074], [.056, .08], [.05, .078], [.048, .05]], 36), LAITON).add(lathe([[.05, .042], [.044, .05], [.03, .056], [0, .06]], 30), { c: (p, o) => o.set("#1c1240").lerp(COL.set("#4a3fa0"), min(1, hypot(p.x, p.y - 1.222) / .048)), r: .06, m: .2 }); for (let i = 0; i < 18; i++) q.add(box(.0045, .014, .005), LAITON, cos(i / 18 * TAU) * .064, .065, sin(i / 18 * TAU) * .064, 0, -i / 18 * TAU, 0); });
   k.add(ball(.0095, 10, 8), { c: "#ffffff", e: "#ffffff", k: .7, r: .3 }, -.018, 1.244, .236).add(ball(.0045, 8, 6), { c: "#ffffff", e: "#ffffff", k: .6, r: .3 }, .014, 1.208, .238);
   k.add(limb([.17, 1.3, -.1], [.205, 1.34, -.1], .009), LAITON).add(limb([.205, 1.335, -.1], [.205, 1.56, -.1], .0085), LAITON).add(lathe([[0, 0], [.075, .004], [.092, .022], [.09, .03], [.074, .014], [0, .011]], 26), LAITON, .205, 1.56, -.1, 0, 0, 0, [1, 1, .62]).add(limb([.205, 1.42, -.1], [.205, 1.48, -.1], .015), { c: "#ff6fae", r: .4 });
   const D = (u, v) => { const x = (u - .5) * 2, c = sign(x) * min(1, abs(x) * 1.5), bas = max(0, abs(x) * 1.5 - 1) / .5, z0 = -.19 - .035 * sin(v * PI * .5), y0 = 1.397, tombe = v > .3 ? (v - .3) / .7 : 0, dos = min(1, v / .3); return [c * (.168 + .02 * bas + .03 * tombe) + .012 * sin(tombe * 5 + x * 9) * tombe, y0 - bas * (.2 - .1 * tombe) - tombe * (.34 + .02 * cos(x * 9)) + .004 * cos(x * 14) * (1 - tombe), lerp(-.03, z0 - .02, ease(dos)) - .045 * tombe - .024 * tombe * sin(x * 11 + 1)]; };
-  k.add(sheet(D, 40, 22, -.007), { c: (p, o, nn, l) => o.set("#4b2a72").lerp(COL.set("#8a5cc0"), min(1, max(0, .5 + .7 * nn.y + .4 * nn.x))), r: .95 });
+  k.add(sheet(D, 34, 18, -.007), { c: (p, o, nn, l) => o.set("#4b2a72").lerp(COL.set("#8a5cc0"), min(1, max(0, .5 + .7 * nn.y + .4 * nn.x))), r: .95 });
   for (const [u0, v0, u1, v1] of [[0, 1, 1, 1], [0, 0, 0, 1], [1, 0, 1, 1]]) { const L = []; for (let i = 0; i <= 26; i++) L.push(D(lerp(u0, u1, i / 26), lerp(v0, v1, i / 26))); k.add(tube(L, .0065, { seg: 60, rad: 6 }), { c: "#ffcf6a", r: .45, m: .4 }); }
   k.add(cyl(.016, .02, .016, 16), LAITON, 0, 1.34, .165);
 });
 /** Le petit oiseau du photographe, sur son ressort. */
 const oiseau = () => model("eb_oiseau", k => {
-  const H = []; for (let i = 0; i <= 70; i++) { const a = i / 70 * TAU * 5; H.push([cos(a) * .026, i / 70 * .12, sin(a) * .026]); } k.add(tube(H, .0045, { seg: 130, rad: 6 }), { c: "#dfe7f2", r: .22, m: .9 });
+  const H = []; for (let i = 0; i <= 70; i++) { const a = i / 70 * TAU * 5; H.push([cos(a) * .026, i / 70 * .12, sin(a) * .026]); } k.add(tube(H, .0045, { seg: 90, rad: 5 }), { c: "#dfe7f2", r: .22, m: .9 });
   k.add(ball(.056, 22, 16), { c: fade("y", .12, .22, "#ffa51e", "#ffd640"), r: .6 }, 0, .168, 0, 0, 0, 0, [1, .95, 1.05]).add(ball(.043, 20, 14), { c: "#ffd640", r: .6 }, 0, .222, .014).add(ball(.036, 16, 12), { c: "#fff6d8", r: .7 }, 0, .158, .034, 0, 0, 0, [.92, .95, .8]);
   k.add(new THREE.ConeGeometry(.013, .032, 10), { c: "#ff7a3c", r: .4 }, 0, .218, .068, PI / 2, 0, 0).add(ball(.02, 14, 10), { c: "#ffc83c", r: .6 }, 0, .165, -.062, .5, 0, 0, [.8, .5, 1.6]);
   for (const s of [-1, 1]) k.add(ball(.0075, 10, 8), { c: "#2b1430", r: .15 }, s * .019, .233, .049).add(ball(.03, 14, 10), { c: "#ffa92e", r: .6 }, s * .055, .172, -.002, .2, 0, s * .55, [.4, .95, 1.1]).add(ball(.009, 8, 6), { c: "#ff8fb0", r: .8 }, s * .032, .215, .04); for (const s of [-1, 0, 1]) k.add(limb([0, .258, .008], [s * .014, .288, -.004], .005, .0025), { c: "#ffa92e", r: .6 });
 });
-const CADRE = () => model("eb_cadre", k => { k.add(plate(roundRect(.34, .41, .012), .01, .003), { c: "#fffdf8", r: .55 }); for (const s of [-1, 1]) k.add(plate(roundRect(.284, .284, .004), .002, .0005), { c: "#a79bb0", r: .35 }, 0, .035, s * .0048); });
+const CADRE = () => model("eb_cadre", k => { k.add(plate(roundRect(.34, .41, .012), .01, .003, { curve: 3 }), { c: "#fffdf8", r: .55 }); for (const s of [-1, 1]) k.add(plate(roundRect(.284, .284, .004), .002, 0, { curve: 1 }), { c: "#a79bb0", r: .35 }, 0, .035, s * .0048); });
 /** Couleur dominante d'une partie du corps, lue une seule fois dans les sommets : le petit bonhomme de la photo ressemble au joueur. */
 function couleurs(c, i) {
   const base = [["#ff6fae", "#ffe0cf", "#ffffff", "#5b6cff"], ["#57d8d2", "#ffe0cf", "#fff2b0", "#8f6bff"], ["#ffd25e", "#ffe0cf", "#ff8fbd", "#3b8f8a"], ["#a98bff", "#ffe0cf", "#ffffff", "#ff6fae"], ["#ff9d6b", "#ffe0cf", "#8fe0a8", "#5a4a8a"]][i % 5].slice(), b = c.bones; if (!b?.Head || !c.root) return base;
@@ -347,7 +352,7 @@ const soleil = () => model("eb_soleil", k => {
   k.add(lathe([[0, -.03], [.05, -.027], [.076, -.014], [.083, 0], [.076, .014], [.05, .027], [0, .03]], 40, 40), { c: (p, o) => o.set("#fff0a0").lerp(COL.set("#ffb52e"), min(1, hypot(p.x, p.y) / .085) ** 1.6), r: .5, e: "#ffb52e", k: .4 }, 0, 0, 0, PI / 2, 0, 0);
   for (const s of [-1, 1]) k.at(0, 0, 0, 0, s < 0 ? PI : 0, 0, 1, q => { for (const e of [-1, 1]) q.add(tube([[e * .044, .004, .0275], [e * .03, .02, .0315], [e * .016, .004, .0325]], .0042, { seg: 12, rad: 7 }), { c: "#6b2a3a", r: .4, flat: true }).add(ball(.0115, 12, 8), { c: "#ff8f8a", r: .8, flat: true }, e * .05, -.014, .0235, 0, 0, 0, [1, .75, .35]); q.add(tube([[-.017, -.014, .0315], [0, -.028, .0305], [.017, -.014, .0315]], .0042, { seg: 12, rad: 7 }), { c: "#6b2a3a", r: .4, flat: true }); });
 });
-const rayons = () => model("eb_rayons", k => { for (let i = 0; i < 16; i++) { const L = i % 2 ? .034 : .062, r = i % 2 ? .011 : .0195, sh = new THREE.Shape(); sh.moveTo(-r, 0); sh.quadraticCurveTo(-r * .7, L * .6, 0, L); sh.quadraticCurveTo(r * .7, L * .6, r, 0); sh.quadraticCurveTo(0, -.006, -r, 0); const a = i / 16 * TAU; k.add(plate(sh, .02, .005), { c: i % 2 ? "#ffcf4a" : "#ff9f2e", r: .45, e: "#ff9f1e", k: .45, flat: true }, -sin(a) * .09, cos(a) * .09, 0, 0, 0, a); } });
+const rayons = () => model("eb_rayons", k => { for (let i = 0; i < 16; i++) { const L = i % 2 ? .034 : .062, r = i % 2 ? .011 : .0195, sh = new THREE.Shape(); sh.moveTo(-r, 0); sh.quadraticCurveTo(-r * .7, L * .6, 0, L); sh.quadraticCurveTo(r * .7, L * .6, r, 0); sh.quadraticCurveTo(0, -.006, -r, 0); const a = i / 16 * TAU; k.add(plate(sh, .02, .005, { curve: 3, steps: 1 }), { c: i % 2 ? "#ffcf4a" : "#ff9f2e", r: .45, e: "#ff9f1e", k: .45, flat: true }, -sin(a) * .09, cos(a) * .09, 0, 0, 0, a); } });
 
 const RG = .205, PART = PI - .55, DEMI = .33;
 /** Pâte feuilletée : dôme doré, croisillons creusés, bord chiqueté, tranches à la frangipane. De l'angle a0 à a1 ; creux(a) : rayon où la pâte commence (croquée). */
@@ -365,7 +370,7 @@ function pate(a0, a1, na, creux = null) {
 }
 /** La galette sur son plat ; la place de la part est vide, la part vit sa vie. */
 const galette = () => model("eb_galette", k => {
-  k.add(pate(PART + DEMI, PART - DEMI + TAU, 220), { c: "#ffffff", r: .42 }, 0, .012, 0).add(lathe([[0, -.012], [.13, -.012], [.14, -.004], [.236, .012], [.24, .017], [.234, .019], [.15, .008], [0, .008]], 56), { c: "#fff6ec", r: .22 }).add(ring(.238, .0036, 64, 8), LAITON, 0, .0165, 0, PI / 2).add(ring(.196, .0024, 60, 6), { c: "#ff8fbd", r: .3 }, 0, .0135, 0, PI / 2);
+  k.add(pate(PART + DEMI, PART - DEMI + TAU, 190), { c: "#ffffff", r: .42 }, 0, .012, 0).add(lathe([[0, -.012], [.13, -.012], [.14, -.004], [.236, .012], [.24, .017], [.234, .019], [.15, .008], [0, .008]], 56), { c: "#fff6ec", r: .22 }).add(ring(.238, .0036, 64, 8), LAITON, 0, .0165, 0, PI / 2).add(ring(.196, .0024, 60, 6), { c: "#ff8fbd", r: .3 }, 0, .0135, 0, PI / 2);
   for (let i = 0; i < 20; i++) k.add(ball(.0055, 8, 6), { c: i % 2 ? "#57d8d2" : "#ff6fae", r: .3 }, cos(i / 20 * TAU) * .217, .0155, sin(i / 20 * TAU) * .217, 0, 0, 0, [1, .4, 1]);
 });
 /** La part, posée à plat : la croûte vers +Z, la pointe vers -Z. */
@@ -374,7 +379,7 @@ const part = croquee => model("eb_part" + croquee, k => k.add(pate(PART - DEMI, 
 const couronne = () => model("eb_couronne", k => {
   const H = u => { const x = fract(u * 8), p = 1 - abs(x * 2 - 1); return .05 + .064 * p ** 1.25; }, f = (u, v) => { const a = u * TAU, h = H(u) * v, r = .12 + .02 * (h / .11) ** 1.4; return [sin(a) * r, h, cos(a) * r]; };
   k.add(sheet(f, 128, 9, .0035), { c: (p, o) => o.set("#ffb92e").lerp(COL.set("#ffe27a"), min(1, max(0, p.y / .11))), r: .36, m: .18, e: "#ffa400", k: .1 }).add(ring(.1215, .0052, 72, 8), LAITON, 0, .006, 0, PI / 2).add(ring(.1235, .0032, 72, 8), { c: "#ff6fae", r: .35 }, 0, .018, 0, PI / 2).add(ring(.1262, .0026, 72, 8), LAITON, 0, .042, 0, PI / 2);
-  for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * TAU, [x, y, z] = f((i + .5) / 8, 1); k.add(ball(.0095, 14, 10), LAITON, x, y + .006, z); if (i !== 7) { const b = (i + 1) / 8 * TAU; k.add(ball(.0095, 14, 10), { c: ["#ff4f94", "#38c9c2", "#a98bff"][i % 3], r: .12, m: .1 }, sin(b) * .1262, .031, cos(b) * .1262, 0, b, 0, [1, 1, .55]); } k.add(plate(starShape(.012, .0055), .004, .001), { c: "#fff6dc", r: .3 }, sin(a) * .131, .064, cos(a) * .131, .12, a, 0); }
+  for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * TAU, [x, y, z] = f((i + .5) / 8, 1); k.add(ball(.0095, 14, 10), LAITON, x, y + .006, z); if (i !== 7) { const b = (i + 1) / 8 * TAU; k.add(ball(.0095, 14, 10), { c: ["#ff4f94", "#38c9c2", "#a98bff"][i % 3], r: .12, m: .1 }, sin(b) * .1262, .031, cos(b) * .1262, 0, b, 0, [1, 1, .55]); } k.add(plate(starShape(.012, .0055), .004, .001, { steps: 1 }), { c: "#fff6dc", r: .3 }, sin(a) * .131, .064, cos(a) * .131, .12, a, 0); }
 });
 /** La fève : une étoile de porcelaine blanche, un liseré d'or, un petit visage endormi. */
 const laFeve = () => model("eb_feve", k => {
@@ -461,16 +466,16 @@ export const EFFETS = {
     const me = bande("s1_feve", c), lob = !!c.isLobbyModel, T = crane(c), zz = max(0, T.ef - .16); if (c.overlay) { c.overlay.oeil = T.oeil; c.overlay.nez = zz; }
     if (me.rang) { const vise = () => { if (together.has(me.chef)) { me.chef.c.root.updateWorldMatrix(true, false); me.chef.c.root.localToWorld(me.lieu.set(0, 0, 0)); } if (c.overlay) c.overlay.face = cap(c, me.lieu); }; vise(); return { update() {}, rig: vise, dispose() { together.delete(me); } }; }
     const g = new THREE.Group(), G = galette(), P0 = part(0), P1 = part(1), K = couronne(), F = laFeve(); c.root.add(g); g.add(G, P0, P1, K, F); P0.rotation.order = P1.rotation.order = "YXZ";
-    const gloire = inst(g, new THREE.PlaneGeometry(1, 1), card("eb_gloire"), 2), mie = inst(g, new THREE.IcosahedronGeometry(1, 0), std(0xf0b456, { roughness: .8 }), 12), fete = confetti(g, 70), eclats = burst(g, "eb_eclat", 8, .1), R = new THREE.Vector3(), L = new THREE.Vector3(), PL = new THREE.Vector3(), V1 = new THREE.Vector3(), CP = new THREE.Vector3(), jet = [[.3, lob ? 1.72 : 1.95, .36]], E0 = new THREE.Euler(), PHI = atan2(cos(PART), sin(PART)); gloire.setColorAt(0, COL.setRGB(1.5, 1.35, 1)); gloire.setColorAt(1, COL.setRGB(1.2, 1.1, .8)); mie.castShadow = true;
+    const gloire = inst(g, new THREE.PlaneGeometry(1, 1), card("eb_gloire"), 2), mie = inst(g, new THREE.IcosahedronGeometry(1, 0), std(0xf0b456, { roughness: .8 }), 12), fete = confetti(g, 70), eclats = burst(g, "eb_eclat", 8, .1), R = new THREE.Vector3(), L = new THREE.Vector3(), PL = new THREE.Vector3(), V1 = new THREE.Vector3(), CP = new THREE.Vector3(), tb = lob ? 0 : BIAIS, jx = .28 * cos(tb) + .37 * sin(tb), jz = .37 * cos(tb) - .28 * sin(tb), jet = [[jx, lob ? 1.72 : 1.95, jz]], E0 = new THREE.Euler(), PHI = atan2(cos(PART), sin(PART)); gloire.setColorAt(0, COL.setRGB(1.5, 1.35, 1)); gloire.setColorAt(1, COL.setRGB(1.2, 1.1, .8)); mie.castShadow = true;
     const miettes = (q, x, y, z, v) => { mie.visible = q > 0 && q < .9; if (!mie.visible) return; for (let i = 0; i < 12; i++) { const a = i * 2.4, r = q * (.2 + .5 * seed(i)) * v; put(mie, i, x + cos(a) * r, max(.008, y + (.5 + .9 * seed(i + 20)) * v * q - 4.9 * q * q), z + sin(a) * r, .0085 * (.6 + .8 * seed(i + 40)) * (1 - seg(q, .6, .9)), i + q * 9, i * 2, q * 7); } done(mie); };
     return { update() {}, rig(t) {
-      if (!palm(c, "Right", R) || !palm(c, "Left", L) || !tete(c)) return; const q = tempsF(t), n = floor(q), u = q - n, quart = c.overlay ? atan2(sin(HANG(q, n, u)), cos(HANG(q, n, u))) : 0;
+      if (!palm(c, "Right", R) || !palm(c, "Left", L) || !tete(c)) return; const q = tempsF(t), n = floor(q), u = q - n, bi = biais(t, lob), quart = pli(HANG(q, n, u) + bi);
       // le plat : porté sur la paume gauche, puis lancé en l'air où il disparaît dans les confettis
-      const ap = pop((t - .1) / .32), vol = t - JETE, d = t > CRAC ? exp(-(t - CRAC) * 6) * sin((t - CRAC) * 40) : 0, coup = t > HACHE ? exp(-(t - HACHE) * 9) * sin((t - HACHE) * 36) : 0; G.visible = t > .1 && vol < .5; PL.copy(L); PL.y += .03; if (vol > 0) PL.set(.28, 1.43 + (lob ? 1.5 : 2.2) * vol - (lob ? 2.3 : 2.9) * vol * vol, .37); G.position.copy(PL); G.rotation.set(vol > 0 ? -vol * 13 : .05 * d, .5 * (1 - seg(t, .3, .9)), .5 * hump(t, .1, .3, .5, .8) * -.25 + .06 * coup + .04 * d); G.scale.setScalar(max(.001, ap * (1 - seg(vol, .4, .5))));
+      const ap = pop((t - .1) / .32), vol = t - JETE, d = t > CRAC ? exp(-(t - CRAC) * 6) * sin((t - CRAC) * 40) : 0, coup = t > HACHE ? exp(-(t - HACHE) * 9) * sin((t - HACHE) * 36) : 0; G.visible = t > .1 && vol < .5; PL.copy(L); PL.y += .03; if (vol > 0) PL.set(jx, 1.43 + (lob ? 1.5 : 2.2) * vol - (lob ? 2.3 : 2.9) * vol * vol, jz); G.position.copy(PL); G.rotation.set(vol > 0 ? -vol * 13 : .05 * d, bi + .5 * (1 - seg(t, .3, .9)), .5 * hump(t, .1, .3, .5, .8) * -.25 + .06 * coup + .04 * d); G.scale.setScalar(max(.001, ap * (1 - seg(vol, .4, .5))));
       // la part : elle saute sous le tranchant, il l'attrape au vol, la croque, la repose, puis en fait un sceptre
       const pris = t > 1.52 && t < 2.6 || t > 4.5, S = t > 1.97 ? P1 : P0, chute = t - GLISSE - .1; P0.visible = S === P0 && t > .1; P1.visible = S === P1 && chute < .7; V1.set(sin(PHI) * .125, .032, cos(PHI) * .125).applyEuler(E0.copy(G.rotation)).multiplyScalar(ap).add(PL);
       if (t < HACHE || t >= 2.6 && t <= 4.5) { S.position.copy(V1); S.rotation.set(G.rotation.x, PHI + G.rotation.y, 0); S.scale.setScalar(max(.001, ap)); if (t > HACHE) S.position.y += .004; }
-      else if (!pris) { const f = (t - HACHE) / .32; S.position.lerpVectors(V1, R, ease(f)); S.position.y += .34 * sin(f * PI) * (1 - .3 * f); S.rotation.set(-TAU * f, lerp(PHI, 0, f), 0); S.scale.setScalar(1); }
+      else if (!pris) { const f = (t - HACHE) / .32; S.position.lerpVectors(V1, R, ease(f)); S.position.y += .34 * sin(f * PI) * (1 - .3 * f); S.rotation.set(-TAU * f, lerp(PHI + bi, bi, f), 0); S.scale.setScalar(1); }
       else if (chute > 0) { const f = min(.42, chute); S.position.set(-.5, max(.03, .98 - 5.2 * f * f), .15); S.rotation.set(PI / 2 - 3.7 * f / .42 * .43, .6, 0); S.scale.setScalar(max(.001, 1 - seg(chute, .52, .7))); }
       else { const sc = seg(t, 4.6, 4.95), bout = hump(t, 1.62, 1.9, 2.25, 2.5); S.position.copy(R); X.set(0, .022, -.055 * (1 - sc)).applyAxisAngle(Y.set(0, 1, 0), quart); X.y += .075 * sc; S.position.add(X); S.rotation.set(lerp(-.12 - .2 * bout, PI / 2, sc), quart + lerp(.35 * (1 - bout), 0, sc), -.18 * sc * sin(t * 8.7) * .6); S.scale.setScalar(1); }
       const mt = t > GLISSE + .5 ? t - GLISSE - .52 : t > CRAC - .06 ? t - CRAC + .06 : t - HACHE; if (t > GLISSE + .5) miettes(mt, -.5, .05, .15, .5); else if (t > CRAC - .06) miettes(mt, R.x + .05, R.y + .02, R.z - .06, .7); else miettes(mt, V1.x, V1.y, V1.z, .8);
@@ -482,7 +487,7 @@ export const EFFETS = {
       else { K.position.copy(CP); K.quaternion.copy(HQ).multiply(RQ.setFromEuler(E0.set(.1 * gg - .16 * rb, 0, .06 + .1 * gg + .12 * rb))); const h = ((kx + kz) / .24) ** .6; K.scale.set(kx / .12 * (1 + .1 * ecr) * fin, h * (1 - .28 * ecr) * fin, kz / .12 * (1 + .1 * ecr) * fin); }
       // la fève : sortie de la bouche, brandie, puis elle va se sertir au front de la couronne
       const vf = min(1, max(0, (t - 4.06) / .5)), brille = hump(t, 3.42, 3.62, 4.0, 4.12), pf = pop((t - SORT + .04) / .16); F.visible = t > SORT - .04 && fin > .002; V1.set(0, .036, .131).multiply(K.scale).applyQuaternion(K.quaternion).add(K.position);
-      if (vf <= 0) { F.position.copy(R); F.position.y += .055 * seg(t, SORT, 3.5); F.rotation.set(0, sin(t * 2.4) * .5 * brille, .12 * sin(t * 5)); F.scale.setScalar(max(.001, pf * lerp(.8, 1.25, seg(t, SORT, 3.5)))); } else if (vf < 1) { F.position.lerpVectors(R, V1, ease(vf)); F.position.y += .055 * (1 - vf) + .3 * sin(vf * PI); F.rotation.set(0, TAU * 1.5 * vf + PI * .5 * 0, TAU * vf); F.scale.setScalar(lerp(1.25, .82, vf)); } else { F.position.copy(V1); F.quaternion.copy(K.quaternion); F.scale.setScalar(max(.001, .82 * fin * (1 + .5 * bump(t - 4.6, .07)))); }
+      if (vf <= 0) { F.position.copy(R); F.position.y += .055 * seg(t, SORT, 3.5); F.rotation.set(0, sin(t * 2.4) * .5 * brille, .12 * sin(t * 5)); F.scale.setScalar(max(.001, pf * lerp(.8, 1.25, seg(t, SORT, 3.5)))); } else if (vf < 1) { F.position.lerpVectors(R, V1, ease(vf)); F.position.y += .055 * (1 - vf) + .3 * sin(vf * PI); F.rotation.set(0, TAU * 1.5 * vf, TAU * vf); F.scale.setScalar(lerp(1.25, .82, vf)); } else { F.position.copy(V1); F.quaternion.copy(K.quaternion); F.scale.setScalar(max(.001, .82 * fin * (1 + .5 * bump(t - 4.6, .07)))); }
       gloire.visible = brille > .01; if (gloire.visible) { put(gloire, 0, F.position.x, F.position.y, F.position.z, .62 * brille * (1 + .06 * sin(t * 9)), 0, 0, t * .7); put(gloire, 1, F.position.x, F.position.y, F.position.z, .44 * brille, 0, 0, -t * .9); done(gloire); }
       const ec = t > 4.55 ? t - 4.56 : t > 3.4 ? t - 3.46 : t - CRAC; if (t > 4.55) eclats(ec, V1.x, V1.y, V1.z, .4, .26); else if (t > 3.4) eclats(ec, F.position.x, F.position.y, F.position.z, .4, .34); else eclats(ec * 1.5, HP.x, HP.y + .03, HP.z + .16, .3, .3); fete(vol - .44, jet, .85, .7, 2.3);
     }, dispose() { together.delete(me); rends(g); } };
