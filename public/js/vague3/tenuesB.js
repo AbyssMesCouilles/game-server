@@ -226,21 +226,22 @@ export const COUPES = {
     bague(A, "Left", "Middle", TURQ); bague(A, "Left", "Index", FRAISE, .0098); bague(A, "Right", "Ring", CITRON); bague(A, "Right", "Middle", LILAS);
     A.shoes({ c: shoe, sole: BLANC, trim: FRAISE, toe: CITRON, laces: TURQ, size: 1.1, high: .058, wide: 1.1, ...S });
   } },
-  // Gus Jacquard : énorme pull à empiècement rond, tricoté en vrais points. Douze nuages, trois avions qui se suivent autour du pull, un seul rouge, en pleine poitrine.
+  // Gus Jacquard : énorme pull à empiècement rond, tricoté en vrais points. Douze nuages, trois avions en patrouille sur la poitrine, un seul rouge, en tête.
   s1_gus: { morph: "fort", nails: false, spec: { belly: .028, waist: 1.12, slope: 2 }, make(A, c, m) {
     const { skin, pants, shoe, trim: ROUGE } = c, CR = "#e8d3ab", hair = m.face.hair, oy = m.head.oy, ROSE = "#ff9fc4", CIEL = "#8fd0ff", MOUT = "#e0a52e", u1 = c => () => c;
     // velours à grosses côtes, revers ; bottines de daim à semelle crêpe
     legs(A, [[-.1, .002, pants], [.3, .004], [.62, .014], [1, .034], [1.72, .042], [1.72, .052, shade(pants, 1.1)], [1.9, .054], [1.9, .034, shade(pants, .6)], [1.8, .03]], { fold: .004, n: 32, step: .032, hang: true, shade: (u, a) => .8 + .2 * (sin(a * 16) > 0) });
     A.wrap(A.torso, [[.868, .002, pants], [1, .004], [1.06, .006], [1.06, .006, CR], [1.46, .004], [1.46, 0, skin], [1.62, 0]], { cap0: true, fold: 0, n: 24, step: .06 }); arms(A, [[1.55, 0, skin], [2, 0]], { fold: 0, n: 12, step: .06 });
-    // les frises, comptées comme dans la boutique, sur 96 colonnes : trois avions vus de dessus qui se suivent tout en haut, au-dessus de douze nuages.
-    // Un seul est rouge, en pleine poitrine (là où le bras de l'arme ne le plie pas) ; un bleu passe au milieu du dos, l'autre le suit sur le côté. Chacun laisse un pointillé.
+    // les frises, comptées comme dans la boutique, sur 96 colonnes : trois avions vus de dessus, au-dessus de douze nuages. Les trois tiennent sur la poitrine, entre les deux bras :
+    // le rouge en tête, les deux bleus derrière lui, un au-dessus, un en dessous. Son pointillé rouge passe entre eux, fait le tour du pull et un looping au milieu du dos.
     const ZIG = pix(["X...", ".X.X", "..X."], 4, CR, NUIT), NUAGE = pix(["...XX...", ".XXXXXX.", "XXXXXXX."], 8, CIEL, ROSE, 3), LOS = pix(["...X....", "..XXX...", ".XXXXX..", "..XXX...", "...X...."], 8, NUIT, ROSE, 1), PETIT = pix([".X..", "XXX.", ".X.."], 8, CR, ROSE, 4);
-    const lu = (...L) => L, GRAND = lu("........XXX......", "........XXX......", ".XX.....XXXX.....", ".XX.....XXXX....X", ".XXXXXXXXXXXXXX.X", "XXXXXXXXXXXX.XXXX", ".XXXXXXXXXXXXXX.X", ".XX.....XXXX....X", ".XX.....XXXX.....", "........XXX......", "........XXX......"),
-      BLEU = lu("......XXX....", "......XXX....", "X.....XXX....", "XX....XXXX..X", ".XXXXXXXXXX.X", "XXXXXXXXXX.XX", ".XXXXXXXXXX.X", "XX....XXXX..X", "X.....XXX....", "......XXX....", "......XXX....");
-    const VOL = [[-8, GRAND, ROUGE], [40, GRAND, NUIT], [63, BLEU, NUIT]], AVION = GRAND.map((_, r) => i => { let g = 99; for (const [c, D, t] of VOL) { const q = ((i - c) % 96 + 96) % 96; if (q < D[0].length) return D[r][q] === "X" ? t : CR; g = Math.min(g, 96 - q); } return r === 5 && g > 1 && g < 24 && g % 4 > 1 ? NUIT : CR; });
+    const lu = (...L) => L, TETE = lu("......XXX....", "......XXX....", "X.....XXX....", "XX....XXXX..X", ".XXXXXXXXXX.X", "XXXXXXXXXX.XX", ".XXXXXXXXXX.X", "XX....XXXX..X", "X.....XXX....", "......XXX....", "......XXX...."),
+      AILE = lu("....XX....", "....XX....", "X...XXX...", "XXXXXXXX.X", "XXXXXXXXXX", "XXXXXXXX.X", "X...XXX...", "....XX....", "....XX....");
+    const VOL = [[-1, 4, TETE, ROUGE], [-13, 0, AILE, NUIT], [-13, 10, AILE, NUIT]], AVION = Array.from({ length: 19 }, (_, r) => i => { for (const [c, r0, D, t] of VOL) { const q = ((i - c) % 96 + 96) % 96, k = r - r0; if (k >= 0 && k < D.length && q < D[0].length) return D[k][q] === "X" ? t : CR; }
+      const x = i - 48, l = Math.round(Math.hypot(x, r - 4.5) * 2) / 2; if (abs(x) < 6 && r < 10 && l >= 4 && l <= 4.5) return ((Math.atan2(r - 4.5, x) / TAU + 1.03) * 8) % 1 < .68 ? ROUGE : CR; if (r === 9 && (i < 83 ? i > 14 && i % 4 > 1 : i > 82 && i % 4 > 1)) return ROUGE; return CR; });
     const bord = [[1, u1(NUIT)], ...LOS.map(f => [1, f]), [1, u1(NUIT)]], points = [1, i => i % 8 === 1 ? NUIT : CR], uni = h => [h, u1(CR)], semis = n => Array.from({ length: n }, () => [points, uni(1), ...PETIT.map(f => [1, f]), uni(1)]).flat(), fine = [[1, u1(NUIT)], [1, i => i % 4 < 2 ? NUIT : ROSE], [1, u1(NUIT)]];
     const pull = L => [rangs(L.map(([h, , cut], k) => [h, k, cut])), tricot(L.map(x => x[1]))];
-    const [V, tint] = pull([[1, u1(NUIT)], uni(1.6), ...AVION.map(f => [1, f]), uni(1), [1, u1(CIEL)], ...NUAGE.map(f => [1, f]), [1, u1(CIEL)], uni(1), ...ZIG.map(f => [1, f]), uni(1.4), ...semis(4), points, uni(1), ...fine, uni(1), ...bord]);
+    const [V, tint] = pull([[1, u1(NUIT)], uni(1.6), ...AVION.map(f => [1, f]), uni(1), [1, u1(CIEL)], ...NUAGE.map(f => [1, f]), [1, u1(CIEL)], uni(1), ...ZIG.map(f => [1, f]), uni(1.4), ...semis(3), points, uni(1), ...fine, uni(1), ...bord]);
     const Q = manteau(A, { top: 1.5, len: .87, out: .028, U: cells(96, 1), V, tint, lin: NUIT, from: .55, calf: .3, l0: .05, plastron: .5, flare: (v, a) => .008 - .015 * ss(1.7, 2.5, abs(tour(a))) * ss(.48, .3, v) + .026 * bell(v - .5, .2) + .034 * ss(.45, .9, v) + .014 * bell(v - .68, .09) * ss(1.2, 2.4, abs(tour(a))) - .008 * ss(.9, 1, v) + .012 * bell(abs(tour(a)) - PI / 2, .5) * ss(.2, .07, v) });
     A.collar(NUIT, { y: 1.497, rx: .098, rz: .088, z: -.05, r: .024, tilt: .2, flat: 1.1 });
     // étiquette blanche cousue au bas du pull, côté gauche
@@ -361,7 +362,7 @@ export const CASIER = [
  *  Deux tenues ne peuvent pas avoir la même attitude avec les mêmes touches (test/corps.test.cjs). */
 export const ATTITUDES = {
   s1_pelote: ["croise", { ex: "smirk", yaw: .2, h: [-.06, -.16] }],
-  s1_gus: ["tasse", { ex: "happy", yaw: .16, sw: .1 }],
+  s1_gus: ["tasse", { ex: "happy", yaw: .16, sw: .1, H: { R: { at: "chest", p: [-.19, -.215, .3], f: [.75, .1, .6], n: [.65, 0, -.55], curl: "hold" }, L: { p: [.2, 1, .07], f: [-.1, -1, .2], n: [-1, 0, -.05], curl: "loose" } }, r: [-.4, -.85, .3, .4, .2, .9] }],
   s1_come: ["coucou", { ex: "kawaii", roll: -.09, yaw: .22 }],
   s1_ninon: ["rire", { ex: "joy", yaw: -.18, sw: .12 }],
 };
