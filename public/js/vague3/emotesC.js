@@ -60,41 +60,50 @@ function fonte(L) {
 }
 
 // ============================== 1. Atterrissage couture ==============================
-const VOL = { saut: .4, flop: .74, sol: 4.5, chute: 5.2, sort: 6.62, pose: 7.5, fin: 8.35 };
+const VOL = { saut: .4, flop: .74, bisou: 2.86, touche: 4.36, lache: 5.2, claque: 5.93 };
 /** Hauteur (0 à 1) : détente, secousse quand la voile s'ouvre, longue descente. */
-const volH = piste([0, 0], [.38, 0], [.7, .88], [.84, .8], [1.2, 1], [2.7, .62], [4.5, 0], [9, 0]);
-const volBal = t => .25 * sin((t - 1) / 1.8 * TAU) * hump(t, .85, 1.5, 3.7, 4.45);
+const volH = piste([0, 0], [.38, 0], [.7, .88], [.84, .8], [1.2, 1], [2.7, .6], [3.9, .13], [VOL.touche, 0], [9, 0]);
+/** Au salon, en mètres : il s'assoit dans le vide, sous une petite voile basse, et n'étend les jambes que pour se poser. */
+const volHs = piste([0, 0], [.38, 0], [.68, .1], [.86, .01], [1.2, -.02], [2.7, -.09], [3.9, -.15], [VOL.touche, -.14], [4.7, 0], [9, 0]);
+/** Balancement : il est mort bien avant que les pointes touchent le sol. */
+const volBal = t => .25 * sin((t - 1) / 1.8 * TAU) * hump(t, .85, 1.5, 3.1, 3.98);
 //                      t     fléchi  buste  tête   regard  cap   voûte
 const volCorps = piste([0, 0, 0, 0, 0, 0], [.1, 0, 0, 0, 0, 0], [.32, .26, .34, .12, 0, 0], [.48, 0, -.1, .1, 0, 0], [.74, 0, -.04, .3, 0, 0], [1.2, 0, -.07, .1, .1, .12],
-  [2.1, 0, -.07, .1, .38, .2], [3.1, 0, -.07, .1, -.32, -.16], [4.1, 0, -.05, .04, .2, .05], [4.5, 0, -.02, 0, 0, 0], [4.68, .07, .04, -.05, 0, 0], [4.98, .2, .2, -.28, .1, .1], [5.2, .1, .06, .1, .1, .05], [5.32, .06, -.06, .42, 0, 0],
-  [5.5, .16, .1, .2, 0, 0], [5.7, .74, .42, -.12, 0, 0], [6.55, .73, .4, -.12, 0, 0], [6.8, .53, .24, 0, 0, 0], [7.06, .52, .22, .05, 0, 0], [7.36, -.01, -.02, .1, -.1, -.1], [7.52, .05, -.12, .26, -.45, .42], [8.4, .04, -.1, .24, -.36, .4], [8.8, 0, 0, 0, 0, 0]);
+  [2.1, 0, -.07, .1, .38, .2], [2.62, 0, .03, -.04, .12, .1], [2.9, 0, -.15, .12, .24, .16], [3.5, 0, -.07, .02, -.3, -.14], [4.1, 0, -.02, -.16, 0, 0], [4.36, 0, -.02, -.12, 0, 0], [4.62, .09, .05, -.05, 0, 0], [4.98, .2, .2, -.28, .1, .1], [5.2, .1, .06, .1, .1, .05], [5.36, .03, -.1, .46, 0, 0],
+  [5.6, .05, -.08, .42, 0, 0], [5.74, .2, .14, .12, 0, 0], [5.94, .74, .42, -.12, 0, 0], [6.55, .73, .4, -.12, 0, 0], [6.8, .53, .24, 0, 0, 0], [7.06, .52, .22, .05, 0, 0], [7.36, -.01, -.02, .1, -.1, -.1], [7.52, .05, -.12, .26, -.45, .42], [8.4, .04, -.1, .24, -.36, .4], [8.8, 0, 0, 0, 0, 0]);
 // main droite : élan, suspentes, tête protégée, sortie par la cheminée, pose
-const volD = piste([0, -.26, .95, .12], [.3, -.36, .95, -.24], [.62, -.17, 1.93, .1], [5.22, -.17, 1.93, .1], [5.46, -.2, 1.72, .22], [5.74, -.13, 1.62, .32], [6.5, -.13, 1.62, .32], [6.78, -.03, 2.06, .06], [7.12, -.03, 2.06, .06], [7.3, -.1, 2.02, .1], [7.54, -.21, 1.99, .06], [9, -.19, 1.985, .07]);
-const volDf = piste([0, 0, -.8, .5], [.3, -.2, -.8, -.4], [.62, .1, 1, .12], [5.3, .1, 1, .12], [5.74, .1, .8, .3], [6.5, .1, .8, .3], [6.74, 0, 1, .05], [7.2, 0, 1, .05], [7.54, .85, .2, .25], [9, .85, .12, .28]);
-const volG = piste([0, .26, .95, .12], [.3, .36, .95, -.24], [.62, .4, 1.62, .14], [.95, .47, 1.56, .16], [4.5, .47, 1.56, .16], [4.96, .52, 1.06, .2], [5.2, .5, 1.12, .22], [5.44, .22, 1.7, .24], [5.74, .13, 1.6, .32], [6.9, .13, 1.5, .32], [7.3, .3, 1.02, .12], [7.54, .225, 1.02, .05], [9, .225, 1.02, .05]);
-const volGf = piste([0, 0, -.8, .5], [.3, .2, -.8, -.4], [.62, .3, 1, .1], [4.5, .16, 1, .1], [4.96, .8, -.2, .5], [5.2, .7, .1, .5], [5.46, -.2, .9, .2], [5.74, -.1, .8, .3], [6.9, -.1, .8, .3], [7.3, .1, -.8, .3], [7.54, -.35, -.7, .45], [9, -.35, -.7, .45]);
-const VOLP = pantin();
+const volD = piste([0, -.26, .95, .12], [.3, -.36, .95, -.24], [.62, -.17, 1.93, .1], [5.22, -.17, 1.93, .1], [5.52, -.2, 1.82, .24], [5.74, -.23, 1.72, .27], [6, -.235, 1.63, .27], [6.45, -.235, 1.63, .27], [6.78, -.03, 2.06, .06], [7.12, -.03, 2.06, .06], [7.3, -.1, 2.02, .1], [7.54, -.21, 1.99, .06], [9, -.19, 1.985, .07]);
+const volDf = piste([0, 0, -.8, .5], [.3, -.2, -.8, -.4], [.62, .1, 1, .12], [5.3, .1, 1, .12], [5.8, .1, .8, .3], [6.45, .1, .8, .3], [6.74, 0, 1, .05], [7.2, 0, 1, .05], [7.54, .85, .2, .25], [9, .85, .12, .28]);
+const volG = piste([0, .26, .95, .12], [.3, .36, .95, -.24], [.62, .4, 1.62, .14], [.95, .47, 1.56, .16], [2.3, .47, 1.56, .16], [2.56, .06, 1.5, .25], [2.74, .06, 1.5, .25], [2.92, .3, 1.46, .52], [3.12, .32, 1.46, .5], [3.42, .47, 1.56, .16], [4.3, .47, 1.56, .16], [4.96, .52, 1.06, .2], [5.2, .5, 1.12, .22], [5.5, .3, 1.5, .28], [5.74, .24, 1.66, .27], [6, .24, 1.6, .27], [6.9, .24, 1.5, .27], [7.3, .3, 1.02, .12], [7.54, .225, 1.02, .05], [9, .225, 1.02, .05]);
+const volGf = piste([0, 0, -.8, .5], [.3, .2, -.8, -.4], [.62, .3, 1, .1], [2.3, .16, 1, .1], [2.56, -.45, .85, .1], [2.74, -.45, .85, .1], [2.92, .15, .3, .95], [3.12, .15, .25, .95], [3.42, .16, 1, .1], [4.3, .16, 1, .1], [4.96, .8, -.2, .5], [5.2, .7, .1, .5], [5.5, -.1, .9, .3], [5.8, -.1, .8, .3], [6.9, -.1, .8, .3], [7.3, .1, -.8, .3], [7.54, -.35, -.7, .45], [9, -.35, -.7, .45]);
+// avant de chaque pied : x, z, et pointe tendue (radians). Les pas se font pied levé.
+const volPr = piste([0, -.193, .147, 0], [.3, -.193, .147, 0], [.5, -.18, .1, 1], [.75, -.11, -.06, 1.05], [3.5, -.11, -.06, 1.05], [4.2, -.12, .14, 1], [4.36, -.12, .14, 1], [4.62, -.12, .14, 0], [5.6, -.12, .14, 0], [5.76, -.29, .14, 0], [7.08, -.29, .14, 0], [7.24, -.143, .127, 0], [9, -.143, .127, 0]);
+const volPl = piste([0, .193, .147, 0], [.3, .193, .147, 0], [.5, .18, .1, 1], [.75, .11, 0, 1.05], [3.5, .11, 0, 1.05], [4.2, .12, .17, 1], [4.36, .12, .17, 1], [4.62, .12, .17, 0], [4.7, .12, .17, 0], [4.94, -.017, -.15, .75], [5.06, -.017, -.15, .75], [5.32, .29, .19, 0], [7.24, .29, .19, 0], [7.42, .303, .341, .25], [9, .303, .341, .25]);
+const VOLP = pantin(), PIED = [0, 0, 0], TENDU = .085;
 function volPose(t, V, w, c) {
-  const o = VOLP, q = o.spine, salon = !!c?.isLobbyModel, H = salon ? .13 : .85, h = volH(t) * H, a = volBal(t), air = hump(t, .4, .56, 4.38, 4.52), coucou = hump(t, .8, 1.05, 4.2, 4.6), rev = hump(t, 4.62, 4.92, 5.06, 5.3), chic = seg(t, 7.3, 7.54), bas = hump(t, 5.45, 5.74, 7.05, 7.36);
-  bras(o, V); volCorps(t, S6); o.drop = (S6[0] - .035 * (1 - air) * (1 - bas)) * w; o.bob = h; o.sway = S6[4] * w; q[0] = S6[1] * w; q[1] = 0; o.head[0] = S6[2] * w; o.head[1] = S6[3] * w;
-  o.roll = a + .1 * chic * w; o.pitch = -.05 * air; met(o.move, .8 * sin(a) + .08 * chic * w, 0, 0); o.move[1] = -.12 * bas * w;
+  const o = VOLP, q = o.spine, salon = !!c?.isLobbyModel, haut = salon ? volHs(t) : volH(t) * .85, a = volBal(t), air = hump(t, .4, .56, 4.38, 4.52), appui = TENDU * hump(t, .34, .5, VOL.touche, 4.62), assis = salon ? hump(t, .58, 1, 3.4, VOL.touche) : 0;
+  const coucou = hump(t, .8, 1.05, 2.25, 2.45) + hump(t, 3.3, 3.5, 4, 4.3), bisou = hump(t, 2.35, 2.55, 3.1, 3.35), rev = hump(t, 4.62, 4.92, 5.06, 5.3), chic = seg(t, 7.3, 7.54), bas = hump(t, 5.68, 5.93, 7.05, 7.36);
+  bras(o, V); volCorps(t, S6); o.drop = (S6[0] - .035 * (1 - bas)) * w; o.bob = haut + appui; o.sway = S6[4] * w; q[0] = S6[1] * w; q[1] = 0; o.head[0] = S6[2] * w; o.head[1] = S6[3] * w;
+  o.roll = a + .1 * chic * w; o.pitch = -.05 * air; met(o.move, .8 * sin(a) + .08 * chic * w, .05 * hump(t, 3.9, 4.3, 4.4, 4.7) - .12 * bas * w);
   const { R, L } = o.hands, k = w * seg(t, .12, .4);
-  volD(t, R.p); volDf(t, R.f); if (salon) R.p[1] -= .14 * hump(t, .45, .62, 5.2, 5.4); met(R.n, lerp(.6, .1, chic), lerp(.1, -1, chic), lerp(.6, .1, chic)); R.k = k; R.curl = t < .5 ? "loose" : t < 5.2 ? "fist" : t < 7.25 ? "flat" : "loose"; suitMain(o, R);
-  const signe = .85 * sin((t - .8) * 5.4) * coucou, toc = .22 * sin(t * 21) * hump(t, 6.82, 6.9, 7.02, 7.1);
-  volG(t, L.p); volGf(t, L.f); L.p[0] += .018 * signe; met(L.n, lerp(-.4, -1, max(bas, chic)) * (1 - coucou) + sin(signe - .15), -.4 * rev, cos(signe) * coucou + .2 * bas); L.k = k; L.curl = "loose"; suitMain(o, L); R.f[0] += toc; R.p[0] += toc * .12;
-  // jambes serrées, pointes tendues, un peu en retard sur le balancement
-  const lag = volBal(t - .16) * 1.35; for (let s = -1; s < 2; s += 2) {
-    const F = s < 0 ? o.feet.R : o.feet.L, y = .125 + h; met(F, s * lerp(.14, .042, air) + s * .1 * bas, y, s * .03);
-    if (air > 0) { met(F, F[0], .1, s * .035 - .05); suitAir(o, F, lag, air, y, s); }
-    if (s > 0) { vers(F, -.07, .17, -.2, rev); vers(F, .25, .135, .2, chic); } else vers(F, -.09, .125, -.05, chic);
-    const pied = lerp(0, 1.05, air) + .5 * hump(t, 4.44, 4.52, 4.56, 4.78); o.toe[s < 0 ? "R" : "L"] = min(1.1, pied) + (s > 0 ? .75 * rev + .25 * chic : 0); F[1] += .07 * hump(t, 4.44, 4.52, 4.56, 4.78);
+  volD(t, R.p); volDf(t, R.f); if (salon) { const e = hump(t, .45, .62, 5.2, 5.45); R.p[0] -= .09 * e; R.p[1] -= .31 * e; R.p[2] += .04 * e; } met(R.n, lerp(.6, .1, chic), lerp(.1, -1, chic), lerp(.6, .1, chic)); R.k = k; R.curl = t < .5 ? "loose" : t < 5.2 ? "fist" : t < 7.25 ? "flat" : "loose"; suitMain(o, R);
+  const signe = .85 * sin((t - .8) * 5.4) * coucou, toc = .22 * sin(t * 21) * hump(t, 6.82, 6.9, 7.02, 7.1), don = seg(t, 2.76, 2.92);
+  volG(t, L.p); volGf(t, L.f); L.p[0] += .018 * signe; met(L.n, lerp(-.4, -1, max(bas, chic)) * (1 - coucou) + sin(signe - .15), -.4 * rev, cos(signe) * coucou + .2 * bas); vers(L.n, lerp(-.2, -.1, don), lerp(0, 1, don), lerp(-1, -.2, don), bisou); L.k = k; L.curl = bisou > .5 ? "flat" : "loose"; suitMain(o, L); R.f[0] += toc; R.p[0] += toc * .12;
+  // jambes serrées, pointes tendues, un peu en retard sur le balancement ; puis la pointe touche, le talon descend, et rien ne glisse
+  const lag = volBal(t - .16) * 1.35, cl = cos(lag), sl = sin(lag), hx = .8 * sin(a), hy = HIP + haut + appui, rab = (salon ? max(0, -haut) * (1 - seg(t, 4.36, 4.37)) : 0) + .36 * assis;
+  for (let s = -1; s < 2; s += 2) {
+    (s < 0 ? volPr : volPl)(t, PIED); const F = s < 0 ? o.feet.R : o.feet.L, leve = s < 0 ? .05 * hump(t, 5.6, 5.68, 5.68, 5.76) + .06 * hump(t, 7.08, 7.16, 7.16, 7.24) : .05 * hump(t, 4.7, 4.8, 4.82, 4.94) + .06 * hump(t, 5.06, 5.18, 5.2, 5.32) + .06 * hump(t, 7.24, 7.33, 7.33, 7.42);
+    const x = lerp(PIED[0], s * .1, assis), y = (t < VOL.touche ? rab : 0) - HIP - (t < VOL.touche ? appui : 0), z = PIED[1] + (.24 + s * .05) * assis;
+    if (t < VOL.touche) pointe(F, s, x * cl - y * sl + hx, x * sl + y * cl + hy, z, PIED[2], .3); else pointe(F, s, x, leve, z, PIED[2], .3);
+    o.toe[s < 0 ? "R" : "L"] = PIED[2];
   }
-  o.bob += .06 * hump(t, 4.42, 4.52, 4.56, 4.8); o.feetW = 1; o.flat = .3; return o;
+  o.feetW = 1; o.flat = .3; return o;
 }
+/** Cheville d'un pied dont l'avant est en (x, y, z), pointe tendue de a : la chaussure tourne autour de ce point, qui ne bouge pas. */
+const pointe = (F, s, x, y, z, a, plat) => { const n = .1508 / hypot(plat, 1), b = y + .0085 + .02 * min(1, a * 8) + .015 * min(1, a); return met(F, x - n * s * plat, b + n * sin(a) + .1177 * cos(a), z - .03 - n * cos(a) + .1177 * sin(a)); };
 const S6 = [0, 0, 0, 0, 0, 0];
 /** Pied posé en (x, z), tourné de a0 autour du personnage, levé de up, décalé de (u, v). */
 const pas = (F, x, z, a0, up, u = 0, v = 0) => met(F, x * cos(a0) + z * sin(a0) + u, .125 + up, -x * sin(a0) + z * cos(a0) + v);
-function suitAir(o, F, lag, air, y, s) { V1.set(F[0], F[1] - HIP, F[2]).applyEuler(E1.set(o.pitch, o.sway, lag, "YXZ")); F[0] = lerp(s * .14, V1.x + o.move[0], air); F[1] = lerp(y, V1.y + HIP + o.bob, air); F[2] = lerp(s * .03, V1.z, air); }
 
 // La voile : douze fuseaux, trois formes (ouverte, tombée, collerette), un frisson et deux bosses. Une seule forme déformée par la carte graphique.
 const NF = 12, NC = [0, .035, .2, .4, .6, .8, .965, 1], NR = 20, RING = NR + 1, COLS = NC.length;
@@ -130,22 +139,23 @@ const ourlet = (m, i, o) => {
 function volDecor(c) {
   const g = new THREE.Group(); c.root.add(g); const toile = add(g, voile(), std(0xffffff, { vertexColors: true, side: THREE.DoubleSide, roughness: .6, emissive: 0xff8a5a, emissiveIntensity: .1 })), W = toile.morphTargetInfluences;
   toile.receiveShadow = true; toile.frustumCulled = false; const fils = inst(g, new THREE.CylinderGeometry(1, 1, 1, 5), std(0xf2dcb0, { roughness: .8 }), NF), anneau = add(g, fonte([[new THREE.TorusGeometry(.034, .0085, 8, 24), 0xe2a94a], [new THREE.CylinderGeometry(.012, .012, .03, 10).translate(0, .034, 0), 0xfff0c8]]), std(0xffffff, { vertexColors: true, metalness: .7, roughness: .28 }));
-  const bouffe = burst(g, "nuage", 14, .3), eclats = burst(g, "etoile", 9, .11), main = new THREE.Vector3(), cou = new THREE.Vector3(), taille = c.isLobbyModel ? .62 : 1;
+  const bouffe = burst(g, "nuage", 14, .3), eclats = burst(g, "etoile", 9, .11), coeurs = burst(g, "coeur", 7, .13), main = new THREE.Vector3(), cou = new THREE.Vector3(), salon = !!c.isLobbyModel, taille = salon ? .52 : 1, libre = salon ? new THREE.Vector3(-.2, 1.84, .12) : new THREE.Vector3(-.17, 1.95, .1), souffle = new THREE.Vector3(.3 + .8 * sin(volBal(VOL.bisou)), 1.5 + (salon ? volHs(VOL.bisou) : .85 * volH(VOL.bisou)), .55);
   return { update() {}, rig(t) {
     if (!palm(c, "Right", main) || !bone(c, "Neck", cou)) return;
-    const x = min(1, max(0, (t - 5.16) / .46)), tombe = x * x * (1.6 - .6 * x), col = seg(t, 7.04, 7.4), ouvre = t < VOL.flop - .06 ? .1 : lerp(.1, 1, pop((t - VOL.flop + .06) / .3)), sort = 1 - seg(t, 8.4, 8.74), a = volBal(t), file = seg(t, .46, .62), ondes = lerp(.35, 1.5, max(hump(t, .7, .78, .9, 1.7), hump(t, 5.1, 5.25, 5.7, 6.2))) * (1 - .55 * col), k = lerp(taille, 1, tombe);
+    // la toile perd l'air (le milieu s'affaisse, l'ourlet flotte), plane, puis s'abat
+    const x = min(1, max(0, (t - 5.16) / (VOL.claque - 5.16))), tombe = x * x * (.55 + .45 * x), mou = hump(t, 5.18, 5.42, 5.5, 5.85), col = seg(t, 7.04, 7.4), ouvre = t < VOL.flop - .06 ? .1 : lerp(.1, 1, pop((t - VOL.flop + .06) / .3)), sort = 1 - seg(t, 8.4, 8.74), a = volBal(t), file = seg(t, .46, .62), ondes = lerp(.35, 1.5, max(hump(t, .7, .78, .9, 1.7), 1.25 * hump(t, 5.14, 5.34, 5.85, 6.3))) * (1 - .55 * col), k = lerp(taille, 1, seg(t, 5.18, 5.62));
     W[0] = tombe * (1 - col); W[1] = col; W[2] = ondes * cos(t * 7.5); W[3] = ondes * sin(t * 7.5);
-    W[4] = (hump(t, 5.84, 5.92, 5.96, 6.08) + hump(t, 6.3, 6.36, 6.4, 6.5)) * (1 - col); W[5] = hump(t, 6.06, 6.14, 6.18, 6.32) * (1 - col);
+    W[4] = (hump(t, 6.04, 6.11, 6.14, 6.25) + hump(t, 6.42, 6.48, 6.5, 6.58)) * (1 - col); W[5] = hump(t, 6.22, 6.3, 6.33, 6.44) * (1 - col);
     // ouverte : pendue à la main ; tombée : posée au sol ; collerette : autour du cou
-    main.y += .05; toile.position.copy(main).multiplyScalar(1 - tombe); A.set(cou.x, cou.y - .005, cou.z + .005); toile.position.lerp(A, col);
-    const tasse = 1 + .16 * exp(-max(0, t - 5.62) * 9) * sin((t - 5.62) * 24) * (t > 5.62 ? 1 : 0), gigote = hump(t, 5.8, 5.95, 6.4, 6.55), tour = seg(t, 7.05, 7.6);
+    main.lerp(libre, seg(t, 5.16, 5.36)); main.y += .05; toile.position.copy(main).multiplyScalar(1 - tombe); A.set(cou.x, cou.y - .005, cou.z + .005); toile.position.lerp(A, col);
+    const tasse = 1 + .16 * exp(-max(0, t - VOL.claque) * 9) * sin((t - VOL.claque) * 24) * (t > VOL.claque ? 1 : 0), gigote = hump(t, 5.98, 6.08, 6.42, 6.58), tour = seg(t, 7.05, 7.6);
     toile.rotation.set(.17 * col + .035 * sin(t * 13) * gigote, .5 * tombe + (TAU / NF) * 5 * tour + max(0, t - 8.35) * 5, lerp(a * 1.05, .05 * sin(t * 17) * gigote - .05 * col, tombe));
-    const s = k * file * lerp(1, sort, col); toile.scale.set(max(.001, ouvre * s), max(.001, s * (1 + .55 * (1 - min(1, ouvre)) * (1 - tombe)) * tasse * (1 - .08 * hump(t, 6.5, 6.75, 7, 7.2))), max(.001, ouvre * s)); toile.visible = file > 0 && sort > 0; toile.updateMatrix();
+    const s = k * file * lerp(1, sort, col); toile.scale.set(max(.001, ouvre * s), max(.001, s * (1 + .55 * (1 - min(1, ouvre)) * (1 - tombe)) * tasse * (1 - .3 * mou) * (salon ? lerp(.85, 1, seg(t, 5.18, 5.62)) : 1) * (1 - .08 * hump(t, 6.5, 6.75, 7, 7.2))), max(.001, ouvre * s)); toile.visible = file > 0 && sort > 0; toile.updateMatrix();
     const gros = .0048 * file * max(1 - seg(t, 5.2, 5.5), col * sort); fils.visible = gros > 1e-4;
     if (fils.visible) { for (let i = 0; i < NF; i++) { ourlet(toile, i, B).applyMatrix4(toile.matrix); if (col > 0) { C.copy(B); C.y -= .2 * col * sort; C.x += .03 * sin(t * 5 + i); C.z += .03 * cos(t * 4.3 + i * 2); } else C.copy(main); span(fils, i, C, B, gros); } done(fils); }
     const an = file * (1 - seg(t, 5.24, 5.5)); anneau.visible = an > .01; anneau.position.copy(main); anneau.rotation.set(0, .3, a); anneau.scale.setScalar(max(.001, an));
-    if (t < 2) bouffe(t - VOL.saut - .02, 0, .07, 0, .35, .7); else if (t < 7) bouffe(t - 5.6, 0, .06, 0, .4, 1.45); else bouffe(t - 8.42, cou.x, cou.y - .05, cou.z, .5, .6);
-    eclats(t - 7.52, cou.x, cou.y + .15, cou.z + .1, .9, .7);
+    if (t < 2) bouffe(t - VOL.saut - .02, 0, .07, 0, .35, .7); else if (t < 7.2) bouffe(t - VOL.claque + .02, 0, .06, 0, .4, 1.45); else bouffe(t - 8.42, cou.x, cou.y - .05, cou.z, .5, .6);
+    eclats(t - 7.52, cou.x, cou.y + .15, cou.z + .1, .9, .7); coeurs(t - VOL.bisou, souffle.x, souffle.y, souffle.z, .8, .34);
   }, dispose() { free(g); } };
 }
 function volMusique(K) { // valse de cour à l'orgue de poche, flûte à coulisse, puis la toile, le silence et la harpe
@@ -154,8 +164,9 @@ function volMusique(K) { // valse de cour à l'orgue de poche, flûte à couliss
   const ch = [[43, 59, 62, 67], [48, 60, 64, 67], [50, 60, 66, 69], [43, 59, 62, 67]], fl = [[0, 91, 90, 2], [2, 86, 86, 1], [3, 88, 84, 2], [5, 83, 83, 1], [6, 86, 81, 2], [8, 78, 78, 1], [9, 81, 74, 2], [11, 71, 69, 1]];
   for (let i = 0; i < 12; i++) { const t = 1.02 + i * b, c = ch[floor(i / 3)]; if (i % 3 === 0) K.bass(t, c[0] - 0, b * .9, "triangle", 460, .8); else K.keys(t, c.slice(1), b * .5, 1); K.hat(t, false, i % 3 ? .7 : .3); }
   for (const [q, m, n, l] of fl) { K.glide(1.02 + q * b, m, n, b * l * .95, .85); K.pluck(1.02 + q * b, m - 12, .12, .35, "triangle"); }
-  K.pluck(4.5, 79, .2, .8, "sine"); K.keys(4.62, [54, 60, 62, 69], .5, 1.1); K.glide(5.12, 74, 47, .5, .7); K.souffle(5.16, .5, 2600, 300, 1.1); K.kick(5.62, 1.2); K.souffle(5.62, .45, 700, 180, 1);
-  for (const [t, m] of [[5.88, 38], [6.12, 41], [6.35, 36]]) { K.bass(t, m, .1, "triangle", 300, .8); K.souffle(t, .13, 1500, 700, .5); }
+  K.pluck(VOL.touche, 79, .2, .8, "sine"); K.keys(4.62, [54, 60, 62, 69], .5, 1.1); K.glide(5.16, 74, 47, .74, .7); K.souffle(5.18, .74, 2600, 300, 1.1); K.kick(VOL.claque, 1.2); K.souffle(VOL.claque, .4, 700, 180, 1);
+  K.pluck(2.6, 74, .06, .7, "sine"); K.glide(2.8, 76, 91, .11, .8); K.pluck(2.92, 91, .3, .9, "sine"); K.pluck(3, 95, .3, .6, "sine");
+  for (const [t, m] of [[6.08, 38], [6.26, 41], [6.45, 36]]) { K.bass(t, m, .1, "triangle", 300, .8); K.souffle(t, .13, 1500, 700, .5); }
   K.pluck(6.68, 79, .08, .9, "sine"); K.pluck(6.88, 83, .06, .7, "sine"); K.pluck(6.98, 86, .06, .7, "sine"); K.souffle(7.08, .32, 600, 3000, .7); K.glide(7.08, 62, 86, .34, .4);
   [43, 50, 55, 59, 62, 66, 69, 74, 78, 81, 86, 90].forEach((m, i) => K.pluck(7.42 + i * .035, m, .7, .85, "triangle")); K.chord(7.52, [55, 62, 66, 69, 74], .75, .9, 2600); K.bass(7.52, 31, .7, "triangle", 420, .7); K.hat(7.52, true, .8); K.glide(8.36, 90, 66, .3, .22);
 }
@@ -469,7 +480,7 @@ export const POSES = {
 
 /** Visages : s1_x: t => (t < 2 ? "joy" : "proud") */
 export const FACES = {
-  s1_atterrissage: t => (t < .74 ? "effort" : t < 5.18 ? "proud" : t < 6.6 ? "surprised" : t < 7.34 ? "unsure" : "smirk"),
+  s1_atterrissage: t => (t < .74 ? "effort" : t < 2.45 ? "proud" : t < 3.3 ? "cheeky" : t < 5.24 ? "proud" : t < 6.6 ? "surprised" : t < 7.34 ? "unsure" : "smirk"),
   s1_aupied: t => (t < .9 ? "unsure" : t < 1.96 ? "fierce" : t < 2.16 ? "surprised" : t < 2.74 ? "shout" : t < 3.76 ? "smirk" : t < ZAP ? "proud" : t < 5.7 ? "pain" : t < 8.5 ? "dizzy" : "pout"),
   s1_allumage: t => (t < 2.72 ? "focus" : t < 3.3 ? "effort" : t < 5.3 ? "focus" : t < 6.5 ? "unsure" : t < 6.72 ? "surprised" : t < 7.7 ? "awe" : t < 8.06 ? "pout" : "serein"),
   s1_sculpteur: t => (t < .34 ? "surprised" : t < .66 ? "effort" : t < .88 ? "surprised" : t < 1.14 ? "effort" : t < 1.34 ? "surprised" : t < 1.7 ? "effort" : t < 4.95 ? "focus" : t < 7.08 ? "proud" : t < 8.4 ? "surprised" : "cheeky"),
