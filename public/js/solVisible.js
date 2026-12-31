@@ -93,6 +93,7 @@ export function pied(c, x, z, r) { const h = solSous(c, x, z, r); let bas = h; i
 
 /** Le relief du sol visible sous un rectangle du repère d'un personnage. Presque toujours, il est plat : `h` suffit et `bosse` est faux. À cheval sur un bord,
  *  `bosse` est vrai et le rectangle est découpé en nx par nz carreaux :
+ *  coins donne la hauteur aux (nx + 1) par (nz + 1) coins, rangée après rangée ;
  *  dessus(x, z) passe toujours au-dessus de ce qui dépasse (un tissu, un cercle), pres(x, z) suit le sol au plus près (un pied, une goutte). */
 export function relief(c, x0, x1, z0, z1, nx, nz) {
   const { position: o, rotation, parent } = c.root, sol = parent?.userData.sol, R = { h: 0, bosse: false, dessus: () => R.h, pres: () => R.h }; if (!sol) return R;
@@ -109,7 +110,7 @@ export function relief(c, x0, x1, z0, z1, nx, nz) {
   }
   if (bas > R.h - 1e-6) return R;
   const lit = (A, n, m, u, v) => { u = min(n - 1, max(0, u)); v = min(m - 1, max(0, v)); const i = min(n - 2, floor(u)), j = min(m - 2, floor(v)), k = j * n + i; u -= i; v -= j; return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + n] * (1 - u) + A[k + n + 1] * u) * v; };
-  R.bosse = true; R.dessus = (x, z) => lit(N, nx + 1, nz + 1, (x - x0) / dx, (z - z0) / dz); R.pres = (x, z) => lit(C, nx, nz, (x - x0) / dx - .5, (z - z0) / dz - .5); return R;
+  R.bosse = true; R.coins = N; R.dessus = (x, z) => lit(N, nx + 1, nz + 1, (x - x0) / dx, (z - z0) / dz); R.pres = (x, z) => lit(C, nx, nz, (x - x0) / dx - .5, (z - z0) / dz - .5); return R;
 }
 /** Pour un accessoire d'emote : lis() relève ses hauteurs au départ, puis une seconde fois à 0,3 s si le personnage a bougé (vu de loin, un ami finit alors de
  *  glisser jusqu'à sa place). Rien d'autre n'est relevé pendant l'emote. */

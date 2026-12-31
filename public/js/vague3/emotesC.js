@@ -159,22 +159,23 @@ const ourlet = (m, i, o) => {
 function volDecor(c) {
   const g = new THREE.Group(); c.root.add(g); const toile = add(g, voile(), std(0xffffff, { vertexColors: true, side: THREE.DoubleSide, roughness: .6, emissive: 0xff8a5a, emissiveIntensity: .1 })), W = toile.morphTargetInfluences;
   toile.receiveShadow = true; toile.frustumCulled = false; const fils = inst(g, garde("fil", () => new THREE.CylinderGeometry(1, 1, 1, 5)), std(0xf2dcb0, { roughness: .8 }), NF), anneau = add(g, garde("anneau", () => fonte([[new THREE.TorusGeometry(.034, .0085, 8, 24), 0xe2a94a], [new THREE.CylinderGeometry(.012, .012, .03, 10).translate(0, .034, 0), 0xfff0c8]])), std(0xffffff, { vertexColors: true, metalness: .7, roughness: .28 }));
-  const bouffe = burst(g, "nuage", 14, .3), eclats = burst(g, "etoile", 9, .11), coeurs = burst(g, "coeur", 7, .13), main = new THREE.Vector3(), cou = new THREE.Vector3(), R = relief(c, -1.25, 1.25, -1.25, 1.25, 18, 18), salon = !!c.isLobbyModel, taille = salon ? .5 : 1, libre = salon ? new THREE.Vector3(-.2, 1.84, .12) : new THREE.Vector3(-.17, 1.95, .1), souffle = new THREE.Vector3((salon ? .5 : .3) + .8 * sin(volBal(VOL.bisou)), 1.5 + (salon ? volHs(VOL.bisou) : .85 * volH(VOL.bisou)), salon ? .43 : .55);
+  const bouffe = burst(g, "nuage", 14, .3), eclats = burst(g, "etoile", 9, .11), coeurs = burst(g, "coeur", 7, .13), main = new THREE.Vector3(), cou = new THREE.Vector3(), salon = !!c.isLobbyModel, taille = salon ? .5 : 1, libre = salon ? new THREE.Vector3(-.2, 1.84, .12) : new THREE.Vector3(-.17, 1.95, .1), souffle = new THREE.Vector3((salon ? .5 : .3) + .8 * sin(volBal(VOL.bisou)), 1.5 + (salon ? volHs(VOL.bisou) : .85 * volH(VOL.bisou)), salon ? .43 : .55);
   // le sac reste sous la toile tant qu'elle est là (un sac haut la percerait) et ressort dans la bouffée de la fin ; rendu aussi si l'emote est coupée
-  let drape = false, sac = null, grand = 1; const rends = () => { if (sac) { sac.visible = true; sac.scale.setScalar(grand); sac = null; } };
+  // le sol est relevé une seule fois, juste avant que la toile tombe
+  let R = null, sac = null, grand = 1; const rends = () => { if (sac) { sac.visible = true; sac.scale.setScalar(grand); sac = null; } };
   return { update() {}, rig(t) {
     if (t > VOL.claque - .02 && t < 8.72) { if (sac !== (c.bag || null)) { rends(); sac = c.bag || null; if (sac) grand = sac.scale.x; } if (sac) { sac.visible = t > 8.46; sac.scale.setScalar(grand * max(.01, pop((t - 8.46) / .26))); } } else rends();
     if (!palm(c, "Right", main) || !bone(c, "Neck", cou)) return;
     // la toile perd l'air (le milieu s'affaisse, l'ourlet flotte), plane, puis s'abat
     const x = min(1, max(0, (t - 5.16) / (VOL.claque - 5.16))), tombe = x * x * (.55 + .45 * x), mou = hump(t, 5.18, 5.42, 5.5, 5.85), col = seg(t, 7.04, 7.4), ouvre = t < VOL.flop - .06 ? .1 : lerp(.1, 1, pop((t - VOL.flop + .06) / .3)), sort = 1 - seg(t, 8.4, 8.74), a = volBal(t), file = seg(t, .46, .62), ondes = lerp(.35, 1.5, max(hump(t, .7, .78, .9, 1.7), 1.25 * hump(t, 5.14, 5.34, 5.85, 6.3))) * (1 - .55 * col), k = lerp(taille, 1, seg(t, 5.18, 5.62));
-    if (R.bosse && t > 5.12 && !drape) { drape = true; toile.geometry = drapVoile(toile.geometry, R); }
+    if (!R && t > 5.12) { R = relief(c, -1.25, 1.25, -1.25, 1.25, 18, 18); if (R.bosse) toile.geometry = drapVoile(toile.geometry, R); }
     W[0] = tombe * (1 - col); W[1] = col; W[2] = ondes * cos(t * 7.5); W[3] = ondes * sin(t * 7.5);
     W[4] = (hump(t, 6.04, 6.11, 6.14, 6.25) + hump(t, 6.42, 6.48, 6.5, 6.58)) * (1 - col); W[5] = hump(t, 6.22, 6.3, 6.33, 6.44) * (1 - col);
     // ouverte : pendue à la main ; tombée : posée au sol ; collerette : autour du cou
     main.lerp(libre, seg(t, 5.16, 5.36)); main.y += .05; toile.position.copy(main).multiplyScalar(1 - tombe); A.set(cou.x, cou.y - .005, cou.z + .005); toile.position.lerp(A, col);
     const tasse = 1 + .16 * exp(-max(0, t - VOL.claque) * 9) * sin((t - VOL.claque) * 24) * (t > VOL.claque ? 1 : 0), gigote = hump(t, 5.98, 6.08, 6.42, 6.58), tour = seg(t, 7.05, 7.6);
     // le frisson et les secousses ne font jamais passer l'ourlet sous le sol
-    toile.position.y += ((R.bosse ? 0 : R.h) + .044 * ondes + .036 * gigote) * tombe * (1 - col);
+    toile.position.y += ((R && !R.bosse ? R.h : 0) + .044 * ondes + .036 * gigote) * tombe * (1 - col);
     toile.rotation.set(.17 * col + .02 * sin(t * 13) * gigote, .5 * tombe + (TAU / NF) * 5 * tour + max(0, t - 8.35) * 5, lerp(a * 1.05, .03 * sin(t * 17) * gigote - .05 * col, tombe));
     const s = k * file * lerp(1, sort, col); toile.scale.set(max(.001, ouvre * s), max(.001, s * (1 + .55 * (1 - min(1, ouvre)) * (1 - tombe)) * tasse * (1 - .3 * mou) * (salon ? lerp(.85, 1, seg(t, 5.18, 5.62)) : 1) * (1 - .08 * hump(t, 6.5, 6.75, 7, 7.2))), max(.001, ouvre * s)); toile.visible = file > 0 && sort > 0; toile.updateMatrix();
     const gros = .0048 * file * max(1 - seg(t, 5.2, 5.5), col * sort); fils.visible = gros > 1e-4;

@@ -314,18 +314,23 @@ function tapisTexture() {
   for (const s of [0, 1]) { const e = s ? n - 34 : 0; x.fillStyle = "#ffcb57"; x.fillRect(e, 0, 34, n); x.fillStyle = "#e08f1f"; for (let y = -64; y < n; y += 64) { x.beginPath(); if (s) { x.moveTo(e, y + 34); x.lineTo(e + 34, y); x.lineTo(e + 34, y + 32); x.lineTo(e, y + 66); } else { x.moveTo(0, y); x.lineTo(34, y + 34); x.lineTo(34, y + 66); x.lineTo(0, y + 32); } x.fill(); } x.fillStyle = "#c98a1e"; x.fillRect(s ? e - 3 : 34, 0, 3, n); }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
 }
+const DX = 8, DZ = 20, DW = DX + 5;
+/** Triangles du tapis drapé : le dessus, puis la tranche droite et la tranche gauche. */
+const DRAP = (() => { const L = []; for (let j = 0; j < DZ; j++) for (let i = 0; i < DW; i++) { const k = j * DW + i; if (i < DX || i === DX + 3) L.push(k, k + DW, k + 1, k + 1, k + DW, k + DW + 1); else if (i === DX + 1) L.push(k, k + 1, k + DW, k + 1, k + DW + 1, k + DW); } return new Uint16Array(L); })();
 /** La toile posée sur un relief R : une grille qui passe toujours au-dessus de ce qui dépasse, et deux tranches dorées. jusqua(L) la déroule sur L mètres. */
 function drapTapis(R) {
-  const nx = 8, nz = 20, w = nx + 5, n = w * (nz + 1), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), idx = [], g = new THREE.BufferGeometry(), X = i => i <= nx ? -.43 + .86 * i / nx : i < nx + 3 ? -.43 : .43, e = .02; let fait = 0;
-  for (let j = 0; j <= nz; j++) for (let i = 0; i < w; i++) {
-    const k = j * w + i, x = X(i), z = Z0 + (Z1 - Z0) * j / nz; pos[k * 3] = x; uv[k * 2] = i <= nx ? i / nx : i < nx + 3 ? .01 : .99;
-    if (i > nx) nor[k * 3] = i < nx + 3 ? -1 : 1; else { const a = (R.dessus(x + e, z) - R.dessus(x - e, z)) / (2 * e), b = (R.dessus(x, z + e) - R.dessus(x, z - e)) / (2 * e), l = hypot(a, 1, b); nor[k * 3] = -a / l; nor[k * 3 + 1] = 1 / l; nor[k * 3 + 2] = -b / l; }
-    if (j < nz) { if (i < nx) idx.push(k, k + w, k + 1, k + 1, k + w, k + w + 1); else if (i === nx + 1) idx.push(k, k + 1, k + w, k + 1, k + w + 1, k + w); else if (i === nx + 3) idx.push(k, k + w, k + 1, k + 1, k + w, k + w + 1); }
+  const n = DW * (DZ + 1), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), g = new THREE.BufferGeometry(), H = R.coins, dx = .86 / DX, dz = (Z1 - Z0) / DZ; let fait = 0;
+  for (let j = 0, k = 0; j <= DZ; j++) for (let i = 0; i < DW; i++, k++) {
+    const s = i > DX, m = j * (DX + 1) + i; pos[k * 3] = s ? i < DX + 3 ? -.43 : .43 : i * dx - .43; uv[k * 2] = s ? i < DX + 3 ? .01 : .99 : i / DX; if (s) { nor[k * 3] = i < DX + 3 ? -1 : 1; continue; }
+    const a = (H[i ? m - 1 : m] - H[i < DX ? m + 1 : m]) / (2 * dx), b = (H[j ? m - DX - 1 : m] - H[j < DZ ? m + DX + 1 : m]) / (2 * dz), l = sqrt(a * a + b * b + 1); nor[k * 3] = a / l; nor[k * 3 + 1] = 1 / l; nor[k * 3 + 2] = b / l;
   }
-  g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .05, (Z0 + Z1) / 2), 1.6);
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(DRAP.slice(), 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .05, (Z0 + Z1) / 2), 1.6);
   g.userData.jusqua = L => {
     if (L === fait) return; fait = L;
-    for (let j = 0; j <= nz; j++) { const z = min(Z0 + (Z1 - Z0) * j / nz, Z0 + L), v = (Z0 - z) / .86; for (let i = 0; i < w; i++) { const k = j * w + i; pos[k * 3 + 1] = R.dessus(pos[k * 3], z) + (i === nx + 2 || i === nx + 4 ? .001 : .015); pos[k * 3 + 2] = z; uv[k * 2 + 1] = v; } }
+    for (let j = 0, k = 0; j <= DZ; j++) {
+      const z = min(Z0 + j * dz, Z0 + L), v = (Z0 - z) / .86, q = min(DZ - 1, floor((z - Z0) / dz + 1e-6)), f = (z - Z0) / dz - q, m = q * (DX + 1);
+      for (let i = 0; i < DW; i++, k++) { const x = i > DX ? i < DX + 3 ? 0 : DX : i; pos[k * 3 + 1] = H[m + x] * (1 - f) + H[m + x + DX + 1] * f + (i === DX + 2 || i === DX + 4 ? .001 : .015); pos[k * 3 + 2] = z; uv[k * 2 + 1] = v; }
+    }
     g.attributes.position.needsUpdate = g.attributes.uv.needsUpdate = true;
   };
   return g;
@@ -454,8 +459,9 @@ export const EFFETS = {
     const me = rejoint(c, "s1_pads", 8, -1, PB * 4), S = GRILLES[me.rang % 4], z0 = boiteZ(mesure(c)), g = new THREE.Group(), b = new THREE.Group(); c.root.add(g); g.add(b); b.position.set(0, HAUT_P, z0); objet(b, "boite", padBoite, .3);
     const pads = inst(b, bloc(.075, .024, .075, .009), std(0xffffff, { roughness: .32 }), 16), lum = inst(b, model("ea_vu", padVu, 0).children[0].geometry, std(0xffffff, { roughness: .3 }), 16);
     const ondes = inst(g, new THREE.RingGeometry(.9, 1, 48).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: .75, depthWrite: false, side: THREE.DoubleSide }), 5), cubes = inst(g, bloc(1, 1, 1, .2), std(0xffffff, { roughness: .28 }), 12), etoiles = burst(g, "etoile", 16, .2), col = new THREE.Color(), base = RANGS.map(h => new THREE.Color(h)), BL = new THREE.Color(0xffffff), V0 = S.vif, jet = c.isLobbyModel ? .78 : 1; cubes.castShadow = true;
-    // à cheval sur le bord d'une piste, les ondes épousent la marche : cinq cercles à part, dont la hauteur est lue point par point dans le relief
-    let R = null, plis = null; const sol = suitSol(c, () => { R = relief(c, -1.35, 1.35, -1.25, 1.45, 18, 18); if (R.bosse) plis ||= Array.from({ length: 5 }, (_, i) => { const m = inst(g, new THREE.RingGeometry(.9, 1, 96).rotateX(-PI / 2), ondes.material, 1); m.setColorAt(0, BL); m.visible = false; return m; }); });
+    // à cheval sur le bord d'une piste, les ondes épousent la marche : cinq cercles à part, faits à leur première onde, dont la hauteur est lue point par point
+    // dans le relief. Le sol est relevé une seule fois, à la première onde.
+    let R = null; const plis = [], pli = i => { const m = inst(g, new THREE.RingGeometry(.9, 1, 96).rotateX(-PI / 2), ondes.material, 1); m.setColorAt(0, BL); return m; };
     const epouse = (m, r, bas) => { const P = m.geometry.attributes.position, n = P.count / 2; for (let k = 0; k < n; k++) { const y = bas + R.dessus(P.getX(k + n) * r, .1 + P.getZ(k + n) * r); P.setY(k, y); P.setY(k + n, y); } P.needsUpdate = true; };
     for (let i = 0; i < 16; i++) { pads.setColorAt(i, base[i >> 2]); lum.setColorAt(i, base[i >> 2]); } for (let i = 0; i < 12; i++) cubes.setColorAt(i, BL); for (let i = 0; i < 5; i++) ondes.setColorAt(i, BL);
     return { update(t) {
@@ -465,8 +471,8 @@ export const EFFETS = {
         put(pads, i, padX(k), .034 - en, padZ(l), max(.001, n)); col.copy(base[l]).lerp(BL, .55 * e).multiplyScalar(.82 + 1.1 * e); pads.setColorAt(i, col); const f = max((d < 2 ? min(1, d / .1) * exp(-max(0, d - .1) * 5.5) : 0) * .36, vag * .52, choc * .2); put(lum, i, padX(k), .04, padZ(l), f > .02 ? 1 : 0, 0, 0, 0, f + .001); col.copy(base[l]).multiplyScalar(1 + .25 * e); lum.setColorAt(i, col); }
       done(pads); done(lum); pads.instanceColor.needsUpdate = lum.instanceColor.needsUpdate = true;
       // une onde au sol et un cube de lumière par pad frappé : on les voit aussi de dos
-      sol(t); const bas = .014 + R.h; let n = 0; ondes.visible = !R.bosse; if (plis) for (const m of plis) m.visible = false; while (n < V0.length && V0[n].t <= t) n++;
-      for (let i = 0; i < 5; i++) { const j = n - 1 - ((n - 1 - i) % 5 + 5) % 5, h = V0[j], d = h ? t - h.t : 9, fin = i === n % 5 && t >= FIN_P ? t - FIN_P : 9, e = min(d, fin); if (e < .75 && j >= 0) { const r = .25 + (fin < d ? 1.1 : .75) * (1 - (1 - e / .75) ** 2); col.copy(fin < d ? BL : base[h.l]); ondes.setColorAt(i, col); put(ondes, i, 0, bas + i * .001, .1, r, 0, 0, 0, 1); if (R.bosse) { const m = plis[i]; m.visible = true; m.setColorAt(0, col); m.instanceColor.needsUpdate = true; put(m, 0, 0, 0, .1, r, 0, 0, 0, 1); done(m); epouse(m, r, .014 + i * .001); } } else put(ondes, i, 0, -9, 0, .001); } done(ondes); ondes.instanceColor.needsUpdate = true; ondes.material.opacity = .7;
+      let n = 0; for (let i = 0; i < 5; i++) if (plis[i]) plis[i].visible = false; while (n < V0.length && V0[n].t <= t) n++; if (n && !R) { R = relief(c, -1.35, 1.35, -1.25, 1.45, 18, 18); ondes.visible = !R.bosse; } const bas = .014 + (R ? R.h : 0);
+      for (let i = 0; i < 5; i++) { const j = n - 1 - ((n - 1 - i) % 5 + 5) % 5, h = V0[j], d = h ? t - h.t : 9, fin = i === n % 5 && t >= FIN_P ? t - FIN_P : 9, e = min(d, fin); if (e < .75 && j >= 0) { const r = .25 + (fin < d ? 1.1 : .75) * (1 - (1 - e / .75) ** 2); col.copy(fin < d ? BL : base[h.l]); ondes.setColorAt(i, col); put(ondes, i, 0, bas + i * .001, .1, r, 0, 0, 0, 1); if (R.bosse) { const m = plis[i] ||= pli(i); m.visible = true; m.setColorAt(0, col); m.instanceColor.needsUpdate = true; put(m, 0, 0, 0, .1, r, 0, 0, 0, 1); done(m); epouse(m, r, .014 + i * .001); } } else put(ondes, i, 0, -9, 0, .001); } done(ondes); ondes.instanceColor.needsUpdate = true; ondes.material.opacity = .7;
       for (let i = 0; i < 12; i++) { const j = n - 1 - ((n - 1 - i) % 12 + 12) % 12, h = V0[j], d = h ? t - h.t : 9; if (j >= 0 && d < 1.15) { const s = j % 2 ? 1 : -1, x = h.k * PAS - .13, e = d / 1.15; cubes.setColorAt(i, base[h.l]); put(cubes, i, x + s * (.8 + .16 * seed(j)) * (1 - (1 - e) ** 2), HAUT_P + .1 + (2.35 * d - 1.35 * d * d) * jet, z0 + .14, .12 * pop(d / .12) * (1 - ease((e - .72) / .28)), d * 4 + j, d * 5, j); }
         else if (t > FIN_P && d - (t - FIN_P) >= 1.15) { const f = t - FIN_P, e = f / .55, s = i % 2 ? 1 : -1; cubes.setColorAt(i, base[(i >> 1) & 3]); put(cubes, i, s * (.3 + (.35 + .5 * seed(i + 2)) * (1 - (1 - min(1, e)) ** 2)), HAUT_P + .05 + ((3 + 1.1 * seed(i)) * f - 3.2 * f * f) * jet, z0 - (.15 + .5 * seed(i + 5)) * e, .13 * pop(f / .1) * (1 - ease((e - .66) / .34)), f * 7 + i, f * 6, i); } else put(cubes, i, 0, -9, 0, .001); } done(cubes); cubes.instanceColor.needsUpdate = true;
       etoiles((t - FIN_P - .04) * 1.9, 0, HAUT_P + .8, z0 - .3, .9 * jet, 1.05);
@@ -504,7 +510,7 @@ export const EFFETS = {
     const tex = tapisTexture(), lay = add2(g, new THREE.BoxGeometry(.86, .014, 1), std(0xffffff, { map: tex, roughness: .92 })), roul = lot(g, "rouleau", defRouleau, 2, 0), pot = lot(g, "poteau", defPoteau, 4, 0), cor = lot(g, "cordon", defCordon, 2, 0), coeurs = burst(g, "coeur", 9, .17); lay.castShadow = false; lay.receiveShadow = true;
     // chaque objet a sa hauteur, lue sous lui seul ; à cheval sur un bord, la toile suit la marche comme un tissu, et les rouleaux s'appuient dessus
     const P = new THREE.Vector3(), dalle = lay.geometry, HP = [0, 0, 0, 0]; let R = null, drap = null, ry = 0, rp = 0;
-    const sol = suitSol(c, () => { R = relief(c, -.43, .43, Z0, Z1, 8, 20); for (let i = 0; i < 4; i++) HP[i] = pied(c, i % 2 ? .6 : -.6, i > 1 ? .78 : -.52, .1); drap?.dispose(); drap = R.bosse ? drapTapis(R) : null; lay.geometry = drap || dalle; });
+    const sol = suitSol(c, () => { R = relief(c, -.43, .43, Z0, Z1, DX, DZ); for (let i = 0; i < 4; i++) HP[i] = pied(c, i % 2 ? .6 : -.6, i > 1 ? .78 : -.52, .1); drap?.dispose(); drap = R.bosse ? drapTapis(R) : null; lay.geometry = drap || dalle; });
     const appui = z => { ry = R.h; rp = 0; if (!R.bosse) return; let a = R.dessus(-.4, z), b = R.dessus(.4, z); const m = max(a, b); a = max(a, cale(m, a)); b = max(b, cale(m, b)); let k = 0; for (const u of [.25, .5, .75]) k = max(k, R.dessus(-.4 + .8 * u, z) - lerp(a, b, u) - .02); ry = (a + b) / 2 + k; rp = (b - a) / .8; };
     return { update(t) {
       const zf = roule(t), L = max(.02, zf - Z0), d = chemin(t), on = pop(t / .2) * (1 - seg(t, 7.84, 7.98)), reste = 1 - (zf - Z0) / (Z1 - Z0), rf = .042 + .085 * sqrt(max(0, reste)); sol(t);
