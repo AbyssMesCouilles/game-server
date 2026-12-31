@@ -44,9 +44,9 @@ function damier(f, nu, nv, teinte) {
 function chaussette(teinte) {
   const c = new T.CatmullRomCurve3([[0, 0.036], [0, 0.017], [0.001, -0.001], [0.011, -0.013], [0.028, -0.0165], [0.045, -0.0165]].map(([x, y]) => V(x, y, 0)), false, "centripetal"), p = V(), t = V();
   return damier((u, v) => {
-    const w = clamp(v), a = u * TAU, e = 0.0118 * (w < 0.1 ? 1.13 : 1) * (1 + 0.16 * Math.exp(-(((w - 0.5) / 0.1) ** 2))) * Math.sqrt(max(0.0004, 1 - (max(0, w - 0.8) / 0.2) ** 2));
+    const w = clamp(v), a = -u * TAU, e = 0.0118 * (w < 0.1 ? 1.13 : 1) * (1 + 0.16 * Math.exp(-(((w - 0.5) / 0.1) ** 2))) * Math.sqrt(max(0.0004, 1 - (max(0, w - 0.8) / 0.2) ** 2));
     c.getPoint(w, p); c.getTangent(w, t); return [p.x - t.y * e * sin(a), p.y + t.x * e * sin(a), 0.72 * e * cos(a)];
-  }, 9, 18, teinte);
+  }, 8, 18, teinte);
 }
 /** Bercement : petite rotation autour de l'axe (ax, ay, az, en radians) qui passe par (bx, by, bz), dans le repère du sac. poids(p) dose l'effet. */
 const berce = (bx, by, bz, ax, ay, az, phase = 0, vite = 3, poids = null) => (p, o) => {
@@ -295,7 +295,62 @@ export const SACS = {
       q.add(tube([[cx - 0.005, cy + 0.006, cz + 0.012], [cx - 0.03, cy - 0.03, cz + 0.02], [-0.03, -0.012, cz + 0.02], [-0.07, 0.004, cz + 0.008], [-0.1, 0.03, cz - 0.02], [-0.105, 0.062, cz - 0.045], [-0.09, 0.085, cz - 0.066]], 0.0029, { seg: 24, rad: 4 }), { c: FRAISE, r: 0.9 });
     });
   },
-  s1_laverie: provisoire("#ffa040"),
+  s1_laverie(k) { // mini machine à laver : tambour qui tourne avec six chaussettes dépareillées, mousse, voyant, panier de linge plié
+    const menthe = { c: (p, o) => o.copy(bas).lerp(haut, clamp((p.y + 0.31) / 0.32)), r: 0.18 }, bas = new T.Color("#6fcfa6"), haut = new T.Color("#a9f0d0"), chrome = { c: "#dfe6ee", m: 0.75, r: 0.16 }, blanc = gloss("#fffaf2", 0.25), mousse = { c: "#ffffff", r: 0.35, e: "#dff3ff", k: 0.12 };
+    const rayee = (a, b, bout) => (i, j) => j < 2 || j > 14 || j > 7 && j < 11 && i > 3 ? bout : j % 4 < 2 ? a : b;
+    harness(k, "#8fdcb9", STEEL);
+    k.at(0, -0.155, -0.034, 0, PI, 0, 1, q => {
+      // caisse, façade percée, plinthe et pieds
+      q.add(mou(0.25, 0.3, 0.12, 0.022, 10), menthe, 0, 0, 0.06);
+      const face = roundRect(0.254, 0.304, 0.026), trou = new T.Path(); trou.absarc(0, -0.032, 0.0855, 0, TAU, true); face.holes.push(trou);
+      q.add(plate(face, 0.048, 0.006, { curve: 12, steps: 1 }), { ...menthe, flat: true }, 0, 0, 0.142);
+      q.add(tube(contour(0.25, 0.3, 0.024, 0.117), 0.0022, { seg: 52, rad: 5, closed: true }), chrome);
+      q.add(mou(0.232, 0.02, 0.142, 0.006, 4), { c: "#3f8f74", r: 0.5 }, 0, -0.155, 0.083); both(s => { for (const z of [0.03, 0.135]) q.add(cyl(0.013, 0.015, 0.014, 14), chrome, s * 0.095, -0.166, z); });
+      // hublot : anneau de chrome, joint sombre, charnière et poignée
+      const hy = -0.032, hz = 0.166;
+      q.add(lathe([[0.079, -0.004], [0.079, 0.012], [0.083, 0.019], [0.091, 0.021], [0.1, 0.016], [0.105, 0.006], [0.105, -0.004]].reverse(), 44), chrome, 0, hy, hz, PI / 2);
+      q.add(ring(0.0785, 0.0055, 40, 6), { c: "#47586a", r: 0.6 }, 0, hy, hz + 0.004); q.add(ring(0.101, 0.0022, 48, 5), { c: "#59b892", r: 0.4 }, 0, hy, hz + 0.003);
+      for (const y of [-0.026, 0.026]) q.add(mou(0.026, 0.016, 0.016, 0.005, 4), chrome, -0.106, hy + y, hz + 0.008); q.add(cyl(0.0052, 0.0052, 0.078, 10), chrome, -0.114, hy, hz + 0.011);
+      q.add(tube([[0.096, hy - 0.026, hz + 0.014], [0.106, hy - 0.022, hz + 0.024], [0.109, hy, hz + 0.027], [0.106, hy + 0.022, hz + 0.024], [0.096, hy + 0.026, hz + 0.014]], 0.0064, { seg: 16, rad: 8 }), blanc);
+      // fond de cuve, puis tambour mobile : tôle percée, aubes et chaussettes
+      q.add(lathe([[0.0865, 0.044], [0.0855, 0], [0, 0]], 32), { c: "#5f7486", r: 0.5 }, 0, hy, 0.1215, PI / 2);
+      q.part(0, hy, 0.1235, (t, m) => m.makeRotationZ(5.2 * sin(t * 0.4)), d => {
+        const tole = { c: "#cfdbe6", m: 0.35, r: 0.36, e: "#9fc4d8", k: 0.2 };
+        d.add(lathe([[0.0795, 0.04], [0.0795, 0.004], [0.075, 0.0005], [0, 0]], 32), tole, 0, 0, 0, PI / 2);
+        for (let r = 0; r < 4; r++) for (let i = 0; i < 6 * r + (r ? 0 : 1); i++) d.add(new T.CircleGeometry(0.0042, 7), { c: "#3e5263", r: 0.9 }, 0.0195 * r * cos(i / max(1, 6 * r) * TAU), 0.0195 * r * sin(i / max(1, 6 * r) * TAU), 0.0022);
+        for (let i = 0; i < 3; i++) d.at(0, 0, 0, 0, 0, i * TAU / 3 + 0.35, 1, a => a.add(mou(0.02, 0.018, 0.036, 0.007, 4), { c: "#eef4fa", r: 0.3, e: "#b9d4e6", k: 0.15 }, 0, 0.0715, 0.02));
+        [["#ff5f9c", "#ffc2d9", "#ff5f9c"], ["#ffd23f", "#fff3c0", "#ff9a3c"], ["#22b8be", "#c9f5f2", "#0f8d95"], ["#a98bf0", "#e4d9ff", "#7f5fd8"], ["#ee3350", "#ffd9dd", "#ee3350"], ["#fff1d6", "#f2c98f", "#c98f4e"]].forEach(([a, b, c], i) => {
+          const g = i / 6 * TAU + 0.2, r = 0.041 + 0.004 * (i % 2), w = (p, o) => sway(o, -0.006 * cos(g), -0.006 * sin(g), 0.0015, i * 2.4, 7);
+          d.at(r * cos(g), r * sin(g), 0.019 + 0.013 * (i % 3), 0.25 * (i % 2 ? 1 : -1), 0.2, g + [2.2, 0.7, 2.7, 1.1, 3.4, 0.3][i], 1.12, s => s.add(chaussette(rayee(a, b, c)), { c: "#ffffff", r: 0.85, e: a, k: 0.16, w }, -0.014, -0.006, 0));
+        });
+      });
+      // verre bombé, deux reflets peints dessus
+      const R = 0.112, vitre = (a, e, d = 0) => [(R + d) * sin(e) * cos(a), hy + (R + d) * sin(e) * sin(a), hz + 0.012 + 0.03 - R + (R + d) * cos(e)];
+      q.glass(new T.SphereGeometry(R, 32, 7, 0, TAU, 0, 0.77), { c: "#dff6ff", o: 0.13, r: 0.05 }, 0, hy, hz + 0.042 - R, PI / 2);
+      for (const [a0, a1, e, l] of [[1.85, 2.75, 0.6, 0.05], [2.86, 3.0, 0.6, 0.04]]) q.add(sheet((u, v) => vitre(mix(a1, a0, u), e + (v - 0.5) * 2 * l * Math.sqrt(max(0.01, 1 - (2 * u - 1) ** 2)), 0.0012), 12, 2, 0.0008), { c: "#ffffff", e: "#ffffff", k: 0.45, r: 0.3 });
+      // bandeau : tiroir à lessive entrouvert, deux boutons, voyant
+      q.add(plate(roundRect(0.226, 0.052, 0.012), 0.008, 0.003, { steps: 1, curve: 4 }), blanc, 0, 0.112, 0.169);
+      q.add(mou(0.082, 0.036, 0.05, 0.006, 5), { c: "#e6f7ef", r: 0.3 }, -0.063, 0.111, 0.176); q.add(mou(0.09, 0.043, 0.009, 0.004, 5), blanc, -0.063, 0.111, 0.203); q.add(mou(0.036, 0.009, 0.01, 0.0035, 4), chrome, -0.063, 0.1, 0.209);
+      for (let i = 0; i < 22; i++) { const u = rnd(i + 3), v = rnd(i + 51), coule = i > 15, r = mix(0.0085, 0.0165, rnd(i + 90)) * (coule ? 0.95 - (i - 16) * 0.09 : 1); q.add(ball(1, 8, 5), mousse, coule ? mix(-0.03, -0.018, u) : mix(-0.1, -0.024, u), coule ? 0.128 - (i - 16) * 0.0125 : 0.135 + 0.014 * v * sin(PI * u), coule ? 0.2 - (i - 16) * 0.0022 : mix(0.176, 0.204, v), 0, 0, 0, r); }
+      for (const [x, y, z, r] of [[-0.012, 0.151, 0.2, 0.0055], [0.004, 0.163, 0.192, 0.0038], [-0.105, 0.158, 0.2, 0.0046]]) q.add(ball(r, 10, 7), { ...mousse, w: (p, o) => sway(o, 0.004, 0.007, 0, x * 60, 3) }, x, y, z);
+      for (const [x, r, c] of [[0.018, 0.0165, "#ff6fa4"], [0.057, 0.0135, "#22a9b0"]]) { q.add(lathe([[0, 0.016], [r * 0.75, 0.016], [r * 0.86, 0.013], [r * 0.9, 0.003], [r * 1.12, 0.002], [r * 1.12, 0]].reverse(), 22), gloss(c, 0.22), x, 0.112, 0.172, PI / 2); q.add(box(0.0032, r * 0.95, 0.003), "#ffffff", x + r * 0.26, 0.112 + r * 0.38, 0.1885, 0, 0, -0.6); for (let i = 0; i < 5; i++) { const a = mix(-2.2, 2.2, i / 4); q.add(new T.CircleGeometry(0.0017, 6), INK, x + sin(a) * r * 1.38, 0.112 + cos(a) * r * 1.38, 0.1733); } }
+      // voyant : deux gouttes de lumière qui passent l'une devant l'autre, le rose puis le turquoise
+      q.add(ring(0.0118, 0.0032, 20, 6), chrome, 0.094, 0.112, 0.174); const lueur = s => (p, o) => sway(o, 0, 0, -0.0034 * s, 0, 1);
+      q.add(ball(1, 14, 8), { ...lit("#ff4f97", 0.95), w: lueur(1) }, 0.094, 0.112, 0.174, 0, 0, 0, [0.0112, 0.0112, 0.0055]); q.add(ball(1, 14, 8), { ...lit("#1fd6d2", 0.85), w: lueur(-1) }, 0.094, 0.112, 0.174, 0, 0, 0, [0.0112, 0.0112, 0.0085]);
+      // tuyau d'eau annelé et petit cœur d'émail
+      q.add(tube([[-0.118, 0.1, 0.03], [-0.15, 0.09, 0.034], [-0.158, 0.03, 0.045], [-0.15, -0.05, 0.05], [-0.157, -0.11, 0.045], [-0.12, -0.13, 0.035]], t => 0.0084 + 0.0011 * sin(t * 190), { seg: 74, rad: 7 }), { c: "#eef3f6", r: 0.4 });
+      q.add(plate(heartShape(0.0105), 0.005, 0.0015, { steps: 1, curve: 4 }), gloss("#ff7fae", 0.2), 0.102, -0.132, 0.1675);
+      // panier de linge : serviettes pliées, chaussette rayée qui pend à sa pince
+      const bac = (l, p, y) => contour(l, p, 0.028, y, 4).map(([x, z, h]) => [x, h, 0.085 + z]);
+      q.add(loft([bac(0.186, 0.112, 0.151), bac(0.206, 0.13, 0.153), bac(0.214, 0.138, 0.175), bac(0.224, 0.146, 0.2), bac(0.216, 0.138, 0.2), bac(0.206, 0.128, 0.172)].map(L => L.reverse()), false), { c: "#c3aef5", r: 0.42 });
+      q.add(tube(bac(0.22, 0.142, 0.2), 0.0055, { seg: 44, rad: 6, closed: true }), { c: "#a98bea", r: 0.38 });
+      for (let i = 0; i < 9; i++) q.add(new T.CircleGeometry(1, 10), { c: "#7a5ec8", r: 0.7, flat: true }, -0.08 + i * 0.02, 0.1765, 0.1565, -0.16, 0, 0, [0.0036, 0.0125, 1]);
+      [[-0.052, 0.2, "#ffe9c9"], [-0.05, 0.221, "#ff9dbd"], [-0.054, 0.24, "#fff7ea"], [0.05, 0.2, "#7fdcdc"], [0.052, 0.221, "#ffdf73"]].forEach(([x, y, c], i) => q.add(mou(0.094, 0.0215, 0.108, 0.0104, 6, p => { p.y += 0.0035 * sin(p.x * 60 + i) * smooth(-0.05, 0.05, p.z); }), { c, r: 0.92 }, x, y - 0.004, 0.083, 0, 0.04 * sin(i * 3)));
+      const pend = berce(-0.139, 0.042, -0.16, 0.13, 0, 0.09, 0.7, 4, p => smooth(0.045, 0.0, p.y));
+      q.at(0.139, 0.17, 0.128, 0, 0.45, -0.06, 1.7, s => s.add(chaussette(rayee("#ff5f8f", "#fff4e0", "#2fb3b8")), { c: "#ffffff", r: 0.85, w: pend }, 0, -0.02, 0));
+      both(s => q.add(rbox(0.0052, 0.036, 0.009, 0.002), { c: "#e6b877", r: 0.6 }, 0.128 + s * 0.0052, 0.203, 0.126, 0, 0, -0.1 + s * 0.1)); q.add(ring(0.0055, 0.0016, 10, 5), STEEL, 0.128, 0.201, 0.126);
+    });
+    },
   s1_sacasac: provisoire("#46b6ff"),
 };
 
