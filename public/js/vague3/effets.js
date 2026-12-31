@@ -77,17 +77,22 @@ export const DESSINS = {
   fx_timbre(g) { // blanc dentelé, teinté ; un petit ballon dirigeable au milieu
     fin(g); g.fillStyle = "#4b3b46"; g.fillRect(-42, -52, 84, 104); g.fillStyle = "#ffffff"; g.fillRect(-39, -49, 78, 98);
     g.globalCompositeOperation = "destination-out"; for (let i = 0; i <= 6; i++) for (const s of [-1, 1]) round(g, -42 + i * 14, 52 * s, 4.2, "#000"); for (let i = 0; i <= 7; i++) for (const s of [-1, 1]) round(g, 42 * s, -52 + i * 104 / 7, 4.2, "#000"); g.globalCompositeOperation = "source-over";
-    g.fillStyle = degrade(g, 0, -38, 0, 38, "#8f8f9c", "#d4d4dc"); g.fillRect(-29, -38, 58, 76);
-    g.fillStyle = "#ffffff"; g.beginPath(); g.ellipse(0, -7, 22, 12.5, 0, 0, TAU); g.fill(); g.fillRect(-7, 7, 14, 6); g.beginPath(); g.moveTo(15, -7); g.lineTo(27, -17); g.lineTo(27, 3); g.fill(); for (const [x, y, r] of [[-16, 30, 8], [-5, 27, 10], [7, 31, 7]]) round(g, x, y, r, "#f6f6fa");
-    g.fillStyle = "#d4d4dc"; g.fillRect(-22, 36, 44, 2);
+    g.fillStyle = degrade(g, 0, -38, 0, 38, "#6d6d7b", "#a9a9b6"); g.fillRect(-31, -40, 62, 80);
+    g.fillStyle = "#ffffff"; g.beginPath(); g.moveTo(8, -4); g.lineTo(28, -22); g.lineTo(28, 14); g.fill(); g.beginPath(); g.ellipse(-3, -4, 25, 14.5, 0, 0, TAU); g.fill(); g.fillRect(-10, 15, 14, 7); for (const x of [-8, 0]) g.fillRect(x, 9, 2.4, 7);
   },
   fx_etoile(g) { // cœur blanc, corps or, bord or foncé : elle se lit sur un ciel clair comme sur un ciel de nuit
     fin(g); starPath(g, 47, .52); trait(g, "#9c5f1c", 17); trait(g, "#e09a2c", 11); const d = g.createRadialGradient(0, 0, 2, 0, 0, 48); d.addColorStop(0, "#ffffff"); d.addColorStop(.3, "#fffbe2"); d.addColorStop(.62, "#ffe27a"); d.addColorStop(1, "#ffbf38"); g.fillStyle = d; g.fill(); trait(g, "#ffe9a0", 3);
     for (let i = 0; i < 5; i++) { const a = i * TAU / 5 - PI / 2; g.beginPath(); g.moveTo(cos(a) * 14, sin(a) * 14); g.lineTo(cos(a) * 38, sin(a) * 38); trait(g, "rgba(255,255,255,.55)", 2.4); }
   },
+  fx_trait(g) { // queue de comète, étirée en hauteur : tête ronde presque blanche en haut, pointe effilée et transparente en bas
+    fin(g); const f = (l, haut, bas) => { g.beginPath(); g.moveTo(-l, haut + 8); g.bezierCurveTo(-l, haut - 3, l, haut - 3, l, haut + 8); g.bezierCurveTo(l * .62, haut + 36, l * .24, 10, 0, bas); g.bezierCurveTo(-l * .24, 10, -l * .62, haut + 36, -l, haut + 8); g.closePath(); }, v = (...c) => degrade(g, 0, -54, 0, 58, ...c);
+    f(42, -50, 58); trait(g, v("rgba(190,108,26,1)", "rgba(200,116,28,.95)", "rgba(214,128,32,.6)", "rgba(226,140,40,0)"), 9); g.fillStyle = v("#fff3c4", "#ffd45c", "rgba(255,186,44,.9)", "rgba(255,170,30,0)"); g.fill();
+    f(29, -48, 46); g.fillStyle = v("#ffffff", "#ffffff", "rgba(255,248,214,.85)", "rgba(255,240,190,.2)", "rgba(255,236,170,0)"); g.fill();
+  },
   fx_eclat(g) { // éclat à quatre branches, cerné d'ambre
+    fin(g);
     const branches = (r, c) => { g.beginPath(); for (let i = 0; i < 4; i++) { const a = i * PI / 2 - PI / 2; if (!i) g.moveTo(cos(a) * r, sin(a) * r); g.quadraticCurveTo(cos(a + PI / 4) * c, sin(a + PI / 4) * c, cos(a + PI / 2) * r, sin(a + PI / 2) * r); } g.closePath(); };
-    g.lineJoin = "round"; branches(55, 8); trait(g, "#b3621a", 6); g.fillStyle = "#ffb320"; g.fill(); branches(42, 5); g.fillStyle = "#ffe169"; g.fill(); branches(24, 4); g.fillStyle = "#ffffff"; g.fill();
+    branches(55, 8); trait(g, "#b3621a", 6); g.fillStyle = "#ffb320"; g.fill(); branches(42, 5); g.fillStyle = "#ffe169"; g.fill(); branches(24, 4); g.fillStyle = "#ffffff"; g.fill();
   },
   fx_parachute(g) { // tout le colis dans une image : voile à cinq fuseaux, suspentes, paquet kraft ficelé
     fin(g); const F = [-1, -.62, -.21, .21, .62, 1], bas = u => -15 + 3 * (1 - u * u), cote = (u, sens) => sens ? g.bezierCurveTo(u * 32, -58, u * 54, -42, u * 54, bas(u)) : g.bezierCurveTo(u * 54, -42, u * 32, -58, 0, -58);
@@ -98,6 +103,23 @@ export const DESSINS = {
     voile(); g.save(); g.clip(); const d = g.createRadialGradient(-18, -44, 4, 0, -30, 60); d.addColorStop(0, "rgba(255,255,255,.4)"); d.addColorStop(.4, "rgba(255,255,255,0)"); d.addColorStop(1, "rgba(110,20,30,.38)"); g.fillStyle = d; g.fillRect(-60, -60, 120, 60); g.restore();
     boite(g, -17, 25, 34, 29, 3); trait(g, "#5a2f1c", 5); g.fillStyle = degrade(g, -17, 25, 17, 54, "#eebb78", "#c88a48"); g.fill();
     g.fillStyle = "#e0263f"; g.fillRect(-2.5, 25, 5, 29); g.fillRect(-17, 37, 34, 5); for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0, 25); g.bezierCurveTo(s * 5, 14, s * 14, 15, s * 11, 21); g.bezierCurveTo(s * 9, 25, s * 4, 25, 0, 25); trait(g, "#8f0f24", 4); g.fillStyle = "#ff4d62"; g.fill(); }
+  },
+  fx_colis(g) { // arrivé : le paquet kraft posé sur sa voile retombée à plat
+    fin(g); const B = [[-57, 49], [-50, 33], [-30, 25], [-8, 19], [14, 22], [36, 27], [53, 36], [57, 49]], toile = () => { g.beginPath(); g.moveTo(B[0][0], B[0][1]); for (let i = 1; i < 8; i++) { const [x0, y0] = B[i - 1], [x1, y1] = B[i]; g.quadraticCurveTo((x0 + x1) / 2 + (i < 4 ? -4 : 4), (y0 + y1) / 2 - 5, x1, y1); } for (let i = 6; i >= 0; i--) { const x1 = -57 + i * 114 / 7; g.quadraticCurveTo(x1 + 8, 58, x1, 50); } g.closePath(); };
+    toile(); trait(g, "#7a2c14", 6); g.fillStyle = degrade(g, 0, 18, 0, 54, "#ff8f50", "#ff5a26", "#d93a14"); g.fill(); g.save(); g.clip();
+    for (const [a, b, c, d] of [[-34, -22, -42, -26], [-8, 0, -10, 8], [16, 25, 22, 38]]) { g.beginPath(); g.moveTo(a, 16); g.lineTo(b, 16); g.quadraticCurveTo(d + 2, 36, d, 58); g.lineTo(c, 58); g.quadraticCurveTo(a - 2, 36, a, 16); g.fillStyle = "#fff0da"; g.fill(); }
+    for (const p of [[-46, 44, -38, 36, -24, 40], [24, 34, 38, 34, 48, 44], [-26, 30, -20, 34, -22, 46]]) { g.beginPath(); g.moveTo(p[0], p[1]); g.quadraticCurveTo(p[2], p[3], p[4], p[5]); trait(g, "rgba(122,44,20,.55)", 2.2); } g.restore();
+    boite(g, -17, 23, 34, 29, 3); trait(g, "#5a2f1c", 5); g.fillStyle = degrade(g, -17, 23, 17, 52, "#f2c284", "#c88a48"); g.fill();
+    g.fillStyle = "#e0263f"; g.fillRect(-2.5, 23, 5, 29); g.fillRect(-17, 35, 34, 5); for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0, 23); g.bezierCurveTo(s * 5, 12, s * 14, 13, s * 11, 19); g.bezierCurveTo(s * 9, 23, s * 4, 23, 0, 23); trait(g, "#8f0f24", 4); g.fillStyle = "#ff4d62"; g.fill(); }
+  },
+  fx_caisse(g) { // caisse claire vue de trois quarts : peau crème, cercles et tirants de laiton, fût rouge
+    fin(g); const X = 51, Y = 16, h = -22, b = 21, L = ["#a8691c", "#ffe08a", "#f4bb48", "#fff0b4", "#d88f26", "#a8691c"], ovale = (y, x = X, r = Y, a = 0, z = TAU) => { g.beginPath(); g.ellipse(0, y, x, r, 0, a, z); };
+    const fut = () => { g.beginPath(); g.moveTo(-X, h); g.lineTo(-X, b); g.ellipse(0, b, X, Y, 0, PI, 0, true); g.lineTo(X, h); g.closePath(); };
+    fut(); trait(g, "#4a1420", 9); g.fillStyle = degrade(g, -X, 0, X, 0, "#8f1130", "#e02c4e", "#ff7a8c", "#f0415f", "#d02344", "#7d0e29"); g.fill();
+    for (const a of [.32, 1.02, 1.72, 2.42, 2.95]) { const x = cos(a) * (X - 1), y = sin(a) * Y; g.beginPath(); g.moveTo(x, h + y); g.lineTo(x, b + y); trait(g, "#5a3210", 6.4); trait(g, "#ffd874", 3); boite(g, x - 4, (h + b) / 2 + y - 7, 8, 14, 3); trait(g, "#5a3210", 3.4); g.fillStyle = "#ffe49a"; g.fill(); }
+    ovale(b, X, Y, 0, PI); trait(g, "#5a3210", 11.5); trait(g, degrade(g, -X, 0, X, 0, ...L), 7);
+    ovale(h); trait(g, "#5a3210", 12); g.fillStyle = "#5a3210"; g.fill(); trait(g, degrade(g, -X, 0, X, 0, ...L), 7.4);
+    ovale(h, X - 5, Y - 3.6); const d = g.createRadialGradient(-10, h - 4, 3, 0, h, 48); d.addColorStop(0, "#fffdf6"); d.addColorStop(.6, "#fff1d6"); d.addColorStop(1, "#e2c295"); g.fillStyle = d; g.fill(); ovale(h, 15, 4); g.fillStyle = "rgba(190,150,104,.28)"; g.fill();
   },
   fx_cymbale(g) { // laiton vu presque par la tranche : sillons, reflets en éventail, cloche et lanière
     fin(g); const E = (rx, ry, x = 0) => { g.beginPath(); g.ellipse(x, 0, rx, ry, 0, 0, TAU); };
@@ -111,8 +133,9 @@ export const DESSINS = {
     fin(g); const f = () => { g.beginPath(); g.moveTo(-54, -5); g.quadraticCurveTo(-58, 0, -54, 5); g.lineTo(26, 4.2); g.lineTo(40, 2.4); g.bezierCurveTo(44, 7, 57, 6.5, 57, 0); g.bezierCurveTo(57, -6.5, 44, -7, 40, -2.4); g.lineTo(26, -4.2); g.closePath(); };
     f(); trait(g, "#5a2f14", 6.5); g.fillStyle = degrade(g, 0, -6, 0, 6, "#ffe6b8", "#f2bd78", "#c9823c"); g.fill(); g.fillStyle = "#ff5f8f"; g.fillRect(-46, -4.8, 9, 9.6); g.fillStyle = "#37cfc4"; g.fillRect(-34, -4.7, 4, 9.4); g.beginPath(); g.moveTo(-50, -2.4); g.lineTo(34, -1.6); trait(g, "rgba(255,255,255,.65)", 1.6);
   },
-  fx_couronne(g) { // douze éclats en couronne : le choc, à plat au sol ou plein cadre
-    fin(g); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + .13, l = i % 2 ? 48 : 57, r = i % 2 ? 31 : 27, e = i % 2 ? .085 : .12; g.beginPath(); g.moveTo(cos(a) * r, sin(a) * r); g.quadraticCurveTo(cos(a - e * 1.5) * (r + 9), sin(a - e * 1.5) * (r + 9), cos(a) * l, sin(a) * l); g.quadraticCurveTo(cos(a + e * 1.5) * (r + 9), sin(a + e * 1.5) * (r + 9), cos(a) * r, sin(a) * r); g.closePath(); trait(g, "#a8541a", 4.5); g.fillStyle = i % 2 ? "#ffffff" : "#ffd23c"; g.fill(); }
+  fx_couronne(g) { // le choc : douze pointes de lumière droites, une longue pour une courte, blanches au départ, or au bout
+    fin(g); g.lineJoin = "miter"; g.miterLimit = 3; const d = g.createRadialGradient(0, 0, 18, 0, 0, 60); d.addColorStop(0, "#ffffff"); d.addColorStop(.35, "#fff6cc"); d.addColorStop(.75, "#ffd23c"); d.addColorStop(1, "#ffb01e");
+    for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + .13, c = cos(a), s = sin(a), r = i % 2 ? 23 : 17, m = r + 7, e = i % 2 ? 1.6 : 2.2, l = i % 2 ? 44 : 61; g.beginPath(); g.moveTo(c * r, s * r); g.lineTo(c * m - s * e, s * m + c * e); g.lineTo(c * l, s * l); g.lineTo(c * m + s * e, s * m - c * e); g.closePath(); trait(g, "#c06a1c", 2); g.fillStyle = d; g.fill(); }
   },
   fx_note(g) { // croche blanche, teintée, cernée de sombre
     fin(g); const f = () => { g.beginPath(); g.ellipse(-14, 34, 20, 14.5, -.35, 0, TAU); g.moveTo(-2, 32); g.lineTo(-2, -50); g.lineTo(7, -50); g.bezierCurveTo(12, -30, 40, -28, 33, 6); g.bezierCurveTo(28, -12, 14, -14, 7, -15); g.lineTo(7, 32); g.closePath(); };
@@ -120,13 +143,15 @@ export const DESSINS = {
   },
   fx_baudruche(g) { // blanc : prend la teinte du ballon ; embouchure ouverte vers le bas
     fin(g); const f = () => { g.beginPath(); g.moveTo(-4, 38); g.bezierCurveTo(-14, 28, -42, 12, -42, -18); g.bezierCurveTo(-42, -44, -22, -57, 0, -57); g.bezierCurveTo(22, -57, 42, -44, 42, -18); g.bezierCurveTo(42, 12, 14, 28, 4, 38); g.lineTo(11, 54); g.quadraticCurveTo(0, 59, -11, 54); g.closePath(); };
-    f(); trait(g, "#6a5a72", 6); const d = g.createRadialGradient(-13, -30, 3, 0, -14, 56); d.addColorStop(0, "#ffffff"); d.addColorStop(.45, "#f7f4f8"); d.addColorStop(.8, "#cfc6d4"); d.addColorStop(1, "#a294aa"); g.fillStyle = d; g.fill();
-    g.beginPath(); g.moveTo(-5, 39); g.quadraticCurveTo(0, 42, 5, 39); trait(g, "#7d6c86", 2.6); g.beginPath(); g.ellipse(0, 54.5, 8, 2.4, 0, 0, TAU); g.fillStyle = "#54455c"; g.fill(); for (const x of [-3, 2]) { g.beginPath(); g.moveTo(x, 37); g.lineTo(x * 2.6, 24); trait(g, "rgba(110,94,120,.6)", 2); }
-    shine(g, -18, -34, 7, 14, .5, 1); shine(g, 24, 2, 3.5, 10, .5, .55); round(g, -25, -14, 3.2, "rgba(255,255,255,.9)");
+    f(); trait(g, "#4a3c52", 6); const d = g.createRadialGradient(-13, -30, 3, 0, -14, 56); d.addColorStop(0, "#f4eef6"); d.addColorStop(.45, "#dfd6e3"); d.addColorStop(.8, "#b3a6ba"); d.addColorStop(1, "#83748c"); g.fillStyle = d; g.fill();
+    g.beginPath(); g.moveTo(-5, 39); g.quadraticCurveTo(0, 42, 5, 39); trait(g, "#5d4e66", 2.6); g.beginPath(); g.ellipse(0, 54.5, 8, 2.4, 0, 0, TAU); g.fillStyle = "#392e40"; g.fill(); for (const x of [-3, 2]) { g.beginPath(); g.moveTo(x, 37); g.lineTo(x * 2.6, 24); trait(g, "rgba(80,66,90,.65)", 2); }
+  },
+  fx_reflet(g) { // les reflets du ballon, à part : ils restent blancs quelle que soit sa teinte
+    fin(g); shine(g, -19, -34, 7.5, 14.5, .5, .95); round(g, -28, -12, 3.6, "rgba(255,255,255,.95)"); shine(g, 26, 0, 3, 13, .5, .45); shine(g, 0, 52, 5, 1.2, 0, .3);
   },
   fx_raplapla(g) { // le même, vidé : une petite peau molle et pliée
     fin(g); const f = () => { g.beginPath(); g.moveTo(-50, 2); g.bezierCurveTo(-44, -24, -18, -24, -2, -10); g.bezierCurveTo(10, 0, 22, -12, 36, -12); g.lineTo(52, -21); g.quadraticCurveTo(57, -12, 53, -3); g.lineTo(38, 0); g.bezierCurveTo(28, 8, 18, 22, -4, 14); g.bezierCurveTo(-20, 8, -26, 26, -42, 20); g.bezierCurveTo(-52, 16, -52, 8, -50, 2); g.closePath(); };
-    f(); trait(g, "#6a5a72", 7); g.fillStyle = degrade(g, 0, -20, 0, 22, "#ffffff", "#ebe5ee", "#a99cb0"); g.fill(); for (const p of [[-38, 6, -20, -8, -4, 0], [-6, 6, 8, 12, 26, 0], [36, -11, 41, -6, 37, 0]]) { g.beginPath(); g.moveTo(p[0], p[1]); g.quadraticCurveTo(p[2], p[3], p[4], p[5]); trait(g, "#8a7a94", 2.6); } shine(g, -32, -9, 9, 3, -.4, .95);
+    f(); trait(g, "#4a3c52", 7); g.fillStyle = degrade(g, 0, -20, 0, 22, "#dcd4e0", "#c4b9ca", "#85778e"); g.fill(); for (const p of [[-38, 6, -20, -8, -4, 0], [-6, 6, 8, 12, 26, 0], [36, -11, 41, -6, 37, 0]]) { g.beginPath(); g.moveTo(p[0], p[1]); g.quadraticCurveTo(p[2], p[3], p[4], p[5]); trait(g, "#6b5b75", 2.6); } shine(g, -33, -8, 10, 3.4, -.4, 1); shine(g, 45, -13, 5, 2, -.5, .8);
   },
   fx_pouf(g) { // petit nuage cerné de gris
     const L = [[-26, 10, 20], [25, 12, 19], [0, 17, 21], [-10, -13, 23], [17, -9, 20]]; for (const [x, y, r] of L) round(g, x, y, r + 5.5, "#8390ac"); for (const [x, y, r] of L) round(g, x, y, r, "#e9eefa"); for (const [x, y, r] of L) round(g, x - 2, y - 4, r * .8, "#ffffff");
@@ -175,30 +200,42 @@ export const EFFETS = {
     const CIEL = 2.6;
     // l'étoile d'abord : son lot passe sous les éclats
     piece(fx, "fx_etoile", .86, 1.64, (s, t, k) => {
-      const o = pop(t / .24), sc = 1 + .16 * exp(-(((t - .5) / .09) ** 2)) + .13 * exp(-(((t - .98) / .09) ** 2)), fin_ = 1 - ease(part(k, .8, 1));
+      const o = pop(t / .2), sc = 1 + .16 * exp(-(((t - .5) / .09) ** 2)) + .13 * exp(-(((t - .98) / .09) ** 2)), fin_ = 1 - ease(part(k, .8, 1));
       pose(s, P, 0, CIEL + .045 * sin(t * 2.6)); const z = .72 * o * sc * mix(.35, 1, fin_); taille(s, z, z, .5 * (1 - ease(t / .34)) + .07 * sin(t * 2.2), min(1, fin_ * 1.6));
     }, { col: 0xffd58c, lum: 1.22 });
-    // la lueur file droit vers le haut, son trait s'efface derrière elle
+    // la lueur file droit vers le haut ; sa queue de comète part de son cœur, puis la rattrape avant l'allumage
     const monte = t => { const q = 1 - part(t, 0, .58); return CIEL * (1 - q * q * q); };
-    piece(fx, "fx_eclat", .28, .95, (s, t, k) => { const y1 = monte(t), y0 = monte(max(0, t - .17)) * ease(part(t, .02, .5)); pose(s, P, 0, (y0 + y1) / 2); taille(s, .15 * (1 - k * .75), max(.2, (y1 - y0) * 1.25 + .1), 0, .95 * (1 - part(k, .5, 1))); }, OR);
+    piece(fx, "fx_trait", .28, .54, (s, t, k) => { const y1 = monte(t), l = 1.14 * (y1 - monte(max(0, t - .22 * (1 - .75 * ease(part(t, .3, .54)))))) + .12; pose(s, P, 0, y1 - l * .4); taille(s, .24 * (1 - .45 * k), l, 0, min(1, t * 30) * (1 - part(k, .82, 1))); }, { col: 0xffe9bc, lum: 1.45 });
     piece(fx, "fx_eclat", .24, .66, (s, t, k) => { pose(s, P, 0, monte(max(0, t - .04)), .02); taille(s, .5 * pop(t / .12), .5 * pop(t / .12), t * 9, 1 - part(k, .92, 1)); }, OR);
-    const sem = n(9); for (let i = 0; i < sem; i++) { const w = .03 + (i + .5) / sem * .34, y0 = monte(w), x0 = (i % 2 ? 1 : -1) * rnd(.03, .1), z = rnd(.14, .24); piece(fx, "fx_eclat", .28 + w, .75, (s, t, k) => { pose(s, P, x0 * (1 + k), y0 - .35 * k * k); taille(s, z * pop(t / .08) * (1 - k * .8), z * pop(t / .08) * (1 - k * .8), t * 3); }, OR); }
-    // le coup d'éclat, puis deux scintillements au bout d'une branche
-    piece(fx, "fx_eclat", .82, .42, (s, t, k) => { const z = 1.4 * sin(PI * k ** .55); pose(s, P, 0, CIEL, .03); taille(s, z * (1 - .3 * k), z, .12, 1 - k * k); }, { col: 0xffe2ae, lum: 1.35 });
-    for (const [w, x, y] of [[1.22, .2, .17], [1.7, -.21, .11]]) piece(fx, "fx_eclat", w, .34, (s, t, k) => { const z = .52 * sin(PI * k); pose(s, P, x, CIEL + y, .04); taille(s, z, z, k * .7); }, { lum: 1.5 });
+    const sem = n(9); for (let i = 0; i < sem; i++) { const w = .03 + (i + .5) / sem * .28, y0 = monte(w), x0 = (i % 2 ? 1 : -1) * rnd(.13, .22), z = rnd(.14, .22); piece(fx, "fx_eclat", .28 + w, .75, (s, t, k) => { pose(s, P, x0 * (1 + k), y0 - .35 * k * k); taille(s, z * pop(t / .08) * (1 - k * .8), z * pop(t / .08) * (1 - k * .8), t * 3); }, OR); }
+    // le coup d'éclat s'ouvre, puis s'affine jusqu'à un fil : il découvre l'étoile. Ensuite deux scintillements, à la pointe d'une branche
+    piece(fx, "fx_eclat", .82, .26, (s, t, k) => { const z = 1.4 * ease(k / .3) * (1 - .3 * part(k, .45, 1)); pose(s, P, 0, CIEL, .03); taille(s, z * (1 - part(k, .34, 1)) ** 1.4, z, .12 * (1 - k)); }, { col: 0xffe2ae, lum: 1.35 });
+    for (const [w, x, y] of [[1.24, .27, .1], [1.72, 0, .29]]) piece(fx, "fx_eclat", w, .34, (s, t, k) => { const z = .34 * sin(PI * k); pose(s, P, x, CIEL + y, .04); taille(s, z, z, k * .7); }, { lum: 1.5 });
     // une douzaine de points dorés convergent vers le cœur de la cible
     const m = n(12); for (let i = 0; i < m; i++) { const a0 = i / m * TAU, r0 = i % 2 ? 1.25 : .95, z = i % 2 ? .2 : .27; piece(fx, "fx_eclat", (i * 5 % 12) * .008, .27, (s, t, k) => { const r = r0 * (1 - k * k), a = a0 + k * 1.5; pose(s, P, cos(a) * r, sin(a) * r, .35); taille(s, z * pop(t / .07) * (1 - k * .35), z * pop(t / .07) * (1 - k * .35), a * 2); }, OR); }
-    // cinq poussières tournent autour d'elle
-    const p = n(5); for (let i = 0; i < p; i++) { const a0 = i / p * TAU; piece(fx, "fx_eclat", .95 + i * .03, 1.4, (s, t, k) => { const a = a0 + t * 2.5, r = .62 * pop(t / .3) * (1 - .55 * part(k, .78, 1)); pose(s, P, cos(a) * r, CIEL + sin(a) * r * .34 + .02, sin(a) * -r); const z = .15 * (1 + .3 * sin(t * 11 + i * 2)); taille(s, z, z, t * 2, min(1, t * 6) * (1 - part(k, .8, 1))); }, OR); }
+    // cinq poussières tournent autour d'elle : derrière, elles rapetissent et l'étoile les cache
+    const p = n(5); for (let i = 0; i < p; i++) { const a0 = i / p * TAU; piece(fx, "fx_eclat", .95 + i * .03, 1.4, (s, t, k) => { const a = a0 + t * 2.5, r = .62 * mix(.65, 1, pop(t / .3)) * (1 - .3 * part(k, .78, 1)), d = sin(a), cache = d > 0 ? part(abs(cos(a) * r), .34, .44) : 1; pose(s, P, cos(a) * r, CIEL - .07 + d * r * .5, -d * r); const z = .15 * cache * pop(t / .2) * (1 - .25 * d) * (1 + .3 * sin(t * 11 + i * 2)); taille(s, z, z, t * 2, 1 - part(k, .8, 1)); }, OR); }
     piece(fx, "glow", .86, 1.6, (s, t, k) => { pose(s, P, 0, CIEL, -.05); const z = 1.7 * pop(t / .3) * (1 + .1 * sin(t * 6)); taille(s, z, z, 0, .15 * (1 - ease(part(k, .6, 1)))); }, { fond: A, lum: 1 });
     eclair(fx, P, CIEL, .84, 0xffdf90, 14, .4);
   },
   s1_largage(fx, P, n) {
     for (let i = 0, m = n(5); i < m; i++) { const a = i / m * TAU + .4, v = rnd(.7, 1.05), z = rnd(.75, 1.05); piece(fx, "smoke", 0, rnd(.75, .95), (s, t, k) => { const r = v * (1 - (1 - k) ** 3); pose(s, P, cos(a) * r, sin(a) * r * .5 - .1, .2); taille(s, z * (.45 + .9 * k), z * (.45 + .9 * k), a + k, 1 - ease(k)); }, { col: 0xffd9ae, lum: 1.3 }); }
-    // chaque colis : la voile est en torche pendant la gerbe, s'ouvre d'un coup, puis descend en se balançant
-    const PLACES = [.02, -.66, .74, -1.3, 1.36, .4], HAUTS = [1.75, 1.3, 1.42, .98, 1.08, 2.1], m = n(6);
+    // chaque colis : la voile est en torche pendant la gerbe, s'ouvre d'un coup, puis descend en se balançant.
+    // Celui de devant arrive : il touche le sol à TOUCHE, s'écrase un peu, et sa voile retombe à plat.
+    const TOUCHE = 2.02, POSE = .09;
+    const PLACES = [.04, -.62, .7, -1.44, 1.52, .4], HAUTS = [1.75, 1.3, 1.42, .98, 1.08, 2.1], m = n(6);
     for (let i = m - 1; i >= 0; i--) {
       const x1 = PLACES[i] + rnd(-.08, .08), h = HAUTS[i] + rnd(-.08, .08), z1 = [.45, .1, -.2, .2, -.1, -.45][i], z = [.8, .72, .74, .66, .68, .62][i], ph = i * 1.9, w = 3.1 + i * .17, wait = i * .03, ouvre = .4 + i * .025;
+      if (!i) {
+        const sol = (q, bas) => SOL + .03 + q * bas * (SALON ? .62 : 1);
+        piece(fx, "fx_colis", TOUCHE + POSE, .69, (s, t, k) => { const e = exp(-t * 11) * cos(t * 30), q = z * .9; pose(s, P, x1, sol(q * (1 - .22 * e), .48), z1); taille(s, q * (1 + .12 * e), q * (1 - .22 * e), 0, 1 - part(k, .74, 1)); }, { lum: 1.35 });
+        piece(fx, "fx_parachute", 0, TOUCHE + POSE, (s, t) => {
+          const u = 1 - (1 - min(1, t / .5)) ** 2.6, o = part(t, ouvre, ouvre + .2), c = max(0, t - .5), D = TOUCHE - .5, calme = 1 - ease(part(c, D - .5, D)), bal = sin(c * w + ph) * ease(c * 2) * calme, ec = part(t, TOUCHE, TOUCHE + POSE), q = z * (1 - .1 * part(c, .3, D)), haut = q * (1.25 - .25 * o) * (1 - .55 * ec * ec);
+          pose(s, P, x1 * u + bal * .15, mix(h * u, sol(haut, .45), min(1, c / D) ** 1.12) + .05 * abs(bal), z1 * u);
+          taille(s, q * (.3 + .7 * pop(o)) * min(1, t / .08) * (1 + .12 * ec), haut * min(1, t / .08) * (1 - .07 * sin(PI * part(t, ouvre + .1, ouvre + .4))), mix(-x1 * .55 * (1 - u * .4), bal * .26, o));
+        }, { lum: 1.35 });
+        continue;
+      }
       piece(fx, "fx_parachute", wait, 2.62 - wait, (s, t, k) => {
         const u = 1 - (1 - min(1, t / .5)) ** 2.6, o = part(t, ouvre, ouvre + .2), c = max(0, t - .5), bal = sin(c * w + ph) * ease(c * 2), fin_ = h - (SOL + (i === 5 ? 1.75 : .4) + z * .45), y = h * u - fin_ * min(1, c / 2.02) ** 1.15;
         pose(s, P, x1 * u + bal * .15, y + .05 * abs(bal), z1 * u); const loin = 1 - .28 * part(c, .3, 1.9), ouv = loin * (.3 + .7 * pop(o));
@@ -209,36 +246,46 @@ export const EFFETS = {
   },
   s1_badamtss(fx, P, n) { // ba (0,07 s), dam (0,22 s), tss (0,4 s)
     const BA = .07, DAM = .22, TSS = .4;
-    // le choc : à plat sous chaque baguette, puis plein cadre quand les cymbales se referment
-    for (const [w, x] of [[BA, -.16], [DAM, .16]]) piece(fx, "fx_couronne", w, .26, (s, t, k) => { const z = mix(.5, 1.45, 1 - (1 - k) ** 3); pose(s, P, x, -.34, .5); taille(s, z, z * .36, 0, 1 - k * k * k); }, OR);
-    piece(fx, "fx_couronne", TSS, .3, (s, t, k) => { const z = mix(.7, 2.5, 1 - (1 - k) ** 3); pose(s, P, 0, .22, .45); taille(s, z, z, k * .22, 1 - k ** 4); }, OR);
+    // la caisse claire s'écrase sous chaque coup, son pied ne bouge pas, puis le coup de cymbales l'avale
+    const coup_ = a => a > 0 ? exp(-a * 15) * cos(a * 42) : 0;
+    piece(fx, "fx_caisse", 0, TSS, (s, t) => {
+      const b = coup_(t - BA), d = coup_(t - DAM), e = b + d, z = .87 * (.45 + .55 * pop(t / .06)), q = ease(part(t, TSS - .08, TSS)), r = 1 - q, hy = 1 - .15 * e;
+      pose(s, P, 0, mix(-.785 + .285 * hy, .2, q), .5); taille(s, z * (1 + .07 * e) * r, z * hy * r, .07 * (b - d));
+    }, { lum: 1.3 });
+    // le choc : un éclat sec quand les cymbales se referment
+    piece(fx, "fx_couronne", TSS, .22, (s, t, k) => { const z = mix(.8, 1.9, 1 - (1 - k) ** 3); pose(s, P, 0, .22, .45); taille(s, z, z, .08 * k, 1 - part(k, .7, 1)); }, { col: 0xfff0d2, lum: 1.9 });
     // les cymbales arrivent de chaque côté, se referment, puis repartent vers le haut en vibrant
     for (const c of [-1, 1]) piece(fx, "fx_cymbale", .1, 1.72, (s, t, k) => {
       const u = part(t, 0, TSS - .1), a = max(0, t - TSS + .1), r = 1 - exp(-a * 5.5), tr = exp(-a * 3.2) * sin(a * 74) * (a > 0 ? 1 : 0);
       pose(s, P, c * (mix(1.5, .13, u * u * u) + .78 * r + .012 * tr), .22 + .75 * r + .14 * sin(PI * u) - .5 * max(0, a - .75) ** 2, .4);
       const z = .92 * pop(t / .14); taille(s, z * (1 + .16 * tr) * (a > 0 && a < .06 ? .75 : 1), z, (c > 0 ? PI : 0) - c * (.42 * r + .1 * tr - .2 * (1 - u)), 1 - part(k, .86, 1));
     }, OR);
-    // les baguettes frappent chacune leur coup, restent en l'air pour le bouquet final, puis s'envolent en tournoyant
-    const angle = (t, coup) => t < coup ? mix(1.15, -.5, part(t, coup - .07, coup) ** 2) : mix(-.5, .75, ease((t - coup) / .16));
-    for (const c of [-1, 1]) { const coup = c < 0 ? BA : DAM, L = .74, v = rnd(4.3, 4.8), tour = rnd(11, 14); piece(fx, "fx_baguette", 0, 1.9, (s, t, k) => {
-      const a = max(0, t - TSS), q = angle(min(t, TSS), coup), bx = .8 - cos(q) * L * .5, by = .0 + sin(q) * L * .5;
-      pose(s, P, c * (bx + a * 1.05), by + v * a - 4.4 * a * a, .55); taille(s, L * min(1, t / .04 + .4), L, (c < 0 ? q : PI - q) - c * a * tour, 1 - part(k, .84, 1)); }, { lum: 1.35 }); }
+    // les baguettes frappent chacune leur coup, se lèvent au-dessus des cymbales qui arrivent, puis s'écartent en tournoyant
+    const angle = (t, coup) => t < coup ? mix(1.15, -.5, part(t, coup - .07, coup) ** 2) : mix(-.5, 1.35, ease((t - coup) / .1));
+    for (const c of [-1, 1]) { const coup = c < 0 ? BA : DAM, L = .74, v = rnd(3.5, 3.9), tour = rnd(11, 14); piece(fx, "fx_baguette", 0, 1.9, (s, t, k) => {
+      const a = max(0, t - TSS), q = angle(min(t, TSS), coup), leve = ease((t - (c < 0 ? .16 : .235)) / .09), bx = .8 - cos(q) * L * .5 + .1 * leve, by = sin(q) * L * .5 + .9 * leve;
+      pose(s, P, c * (bx + a * .8 + .55 * (1 - exp(-a * 14))), by + v * a - 4.4 * a * a, .55); taille(s, L * min(1, t / .04 + .4), L, (c < 0 ? q : PI - q) - c * a * tour, 1 - part(k, .84, 1)); }, { lum: 1.35 }); }
     // six notes montent en se dandinant, une fois le choc passé
-    const m = n(6); for (let i = 0; i < m; i++) { const x0 = mix(-.95, .95, (i + .5) / m), h = 1.3 + .7 * ((i * 3 + 1) % 4) / 3, z = rnd(.36, .48), ph = i * 1.7, w = TSS + .3 + ((i * 5) % 6) * .025; piece(fx, "fx_note", w, 2.15 - w, (s, t, k) => { const b = sin(t * 7.5 + ph); pose(s, P, x0 * (.55 + .2 * ease(t / .5)) + .07 * b, .2 + h * (1 - (1 - k) ** 1.8), .3 - .2 * (i % 3)); taille(s, z * pop(t / .18), z * pop(t / .18) * (1 + .08 * abs(b)), .3 * b, 1 - part(k, .74, 1)); }, { col: [0xff5f9e, 0x22cfc4, 0xffd42e][i % 3], lum: 1.45 }); }
-    eclair(fx, P, .2, TSS, 0xffd070, 22, .16);
+    const m = n(6); for (let i = 0; i < m; i++) { const x0 = mix(-.95, .95, (i + .5) / m), h = 1.3 + .7 * ((i * 3 + 1) % 4) / 3, z = rnd(.36, .48), ph = i * 1.7, w = TSS + .3 + ((i * 5) % 6) * .025; piece(fx, "fx_note", w, 2.15 - w, (s, t, k) => { const b = sin(t * 7.5 + ph); pose(s, P, x0 * (.6 + .15 * ease(t / .5)) + .07 * b, .2 + h * (1 - (1 - k) ** 1.8), .3 - .2 * (i % 3)); taille(s, z * pop(t / .18), z * pop(t / .18) * (1 + .08 * abs(b)), .3 * b, 1 - part(k, .74, 1)); }, { col: [0xff5f9e, 0x22cfc4, 0xffd42e][i % 3], lum: 1.45 }); }
+    eclair(fx, P, .2, TSS, 0xffd070, 14, .16);
   },
   s1_pfuit(fx, P, n) {
-    const col = pick([0xff5fa2, 0x1fd0c0, 0xffd02e, 0xa98bf5]), sens = random() < .5 ? -1 : 1, D = .26, FIN = 1.55;
+    const col = pick([0xff5fa2, 0x1fd0c0, 0xffc814, 0xa98bf5]), sens = random() < .5 ? -1 : 1, D = .26, FIN = 1.55;
     // la trajectoire est une fonction du temps : deux boucles qui se resserrent, un zigzag nerveux par-dessus
-    const X = t => { const u = max(0, t - D); return sens * (.82 * sin(u * 6.9) * (1 - .35 * part(u, .4, 1.3)) + .2 * sin(u * 19)); }, Y = t => { const u = max(0, t - D); return .05 + 1.72 * ease(u / 1.4) + .3 * sin(u * 11.5) * min(1, u * 4) * (1 - part(u, 1, 1.3)); };
+    const X = t => { const u = max(0, t - D); return sens * (.82 * sin(u * 6.9) * (1 - .35 * part(u, .4, 1.3)) + .2 * sin(u * 19)); }, Y = t => { const u = max(0, t - D); return .25 + 1.52 * ease(u / 1.4) + .38 * sin(u * 11.5) * min(1, u * 4) * (1 - part(u, 1, 1.3)); };
     const m = n(14); for (let i = 0; i < m; i++) { const w = D + (i + .35) / m * (FIN - D - .06), x = X(w), y = Y(w), x2 = x - (X(w + .02) - x) * 5, y2 = y - (Y(w + .02) - y) * 5, z = mix(.54, .32, i / m) * rnd(.9, 1.1), rot = rnd(-.5, .5); piece(fx, "fx_pouf", w, .62, (s, t, k) => { pose(s, P, mix(x, x2, 1 - (1 - k) ** 2), mix(y, y2, 1 - (1 - k) ** 2) + .06 * k, -.05); const q = z * pop(t / .1) * (1 + .35 * k) * (1 - part(k, .55, 1) * .75); taille(s, q, q * .92, rot + k * .4, 1 - part(k, .7, 1)); }, { lum: 1.6 }); }
-    piece(fx, "fx_baudruche", 0, FIN, (s, t) => {
-      const g0 = pop(t / D), u = part(t, D, FIN), z = .94 * mix(1, .46, u) * g0, trem = t < D ? .05 * sin(t * 95) * part(t, .08, .2) : 0, vx = X(t + .012) - X(t), vy = Y(t + .012) - Y(t);
-      const rot = t < D ? trem * 1.6 : atan2(vy, vx) - PI / 2, mou = t < D ? 0 : .1 * sin(t * 88), e = part(t, D, D + .06) * (1 - part(t, D + .06, D + .2));
-      pose(s, P, X(t) + trem, Y(t) + .12 * (1 - g0), .35); taille(s, z * (1 + mou - .22 * e - .16 * u), z * (1 - mou * .6 + .3 * e), rot);
-    }, { col, lum: 1.45 });
+    // le ballon : il jaillit, prend son élan en se penchant et en se tassant, puis file. L'angle passe de l'élan à la trajectoire sans saut
+    // (direction prise sur un dixième de seconde autour de l'instant : les demi-tours restent souples)
+    const ELAN = -.62 * sens;
+    const gonfle = (s, t) => {
+      const g0 = pop(t / D), u = part(t, D, FIN), z = .94 * mix(1, .46, u) * g0, depart = ease((t - D) / .08), elan = ease(part(t, .15, D)) * (1 - depart), trem = t < D ? .02 * sin(t * 95) * part(t, .08, .16) * (1 - part(t, .22, D)) : 0, vx = X(t + .045) - X(t - .045), vy = Y(t + .045) - Y(t - .045);
+      let ecart = 0; if (t >= D) { ecart = atan2(vy, vx) - PI / 2 - ELAN; ecart -= TAU * Math.round(ecart / TAU); }
+      const rot = t < D ? trem * 1.6 + ELAN * elan : ELAN + ecart * depart, mou = .1 * sin(t * 88) * part(t, D, D + .06), e = part(t, D, D + .06) * (1 - part(t, D + .06, D + .2));
+      pose(s, P, X(t) + trem - sens * .1 * elan, Y(t) - .16 * (1 - g0) - .05 * elan, .6); taille(s, z * (1 + mou - .22 * e - .16 * u + .13 * elan), z * (1 - mou * .6 + .3 * e - .15 * elan), rot);
+    };
+    piece(fx, "fx_baudruche", 0, FIN, gonfle, { col, lum: 1.6 }); piece(fx, "fx_reflet", 0, FIN, gonfle, { lum: 2 });
     // vidé, il retombe en feuille morte
-    piece(fx, "fx_raplapla", FIN, 1.15, (s, t, k) => { const y0 = Y(FIN), c = min(1, t / .98), b = sin(t * 7.2) * min(1, t * 5) * (1 - part(c, .9, 1)); pose(s, P, X(FIN) + .34 * b, mix(y0 + .14 * sin(PI * min(1, t / .22)), SOL + .09, c * c * .35 + c * .65) + .09 * abs(b), .35); const z = .6 * pop(t / .14); taille(s, z, z * mix(1, .6, part(c, .9, 1)) * (.75 + .25 * abs(b)), -.6 * cos(t * 7.2) * (1 - c * c), 1 - part(k, .85, 1)); }, { col, lum: 1.4 });
+    piece(fx, "fx_raplapla", FIN, 1.15, (s, t, k) => { const y0 = Y(FIN), c = min(1, t / .98), b = sin(t * 7.2) * min(1, t * 5) * (1 - part(c, .9, 1)); pose(s, P, X(FIN) + .34 * b, mix(y0 + .14 * sin(PI * min(1, t / .22)), SOL + .09, c * c * .35 + c * .65) + .09 * abs(b), .6); const z = .6 * pop(t / .14); taille(s, z, z * mix(1, .6, part(c, .9, 1)) * (.75 + .25 * abs(b)), -.6 * cos(t * 7.2) * (1 - c * c), 1 - part(k, .85, 1)); }, { col, lum: 1.8 });
   },
   s1_dixsurdix(fx, P, n) {
     // huit étoiles jaillissent des disques quand ils s'arrêtent
