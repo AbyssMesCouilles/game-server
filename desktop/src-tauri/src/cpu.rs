@@ -64,7 +64,7 @@ unsafe fn one_ends(pids: &[u32]) -> bool {
 
 /// Règle tous les processus du jeu. Renvoie les processus lourds rangés par CPU Sets.
 #[cfg(windows)]
-unsafe fn tune_tree(to: &Place) -> Vec<u32> {
+pub unsafe fn tune_tree(to: &Place) -> Vec<u32> {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::*;
     let tree = crate::sys::game_tree(GetCurrentProcessId());
@@ -72,7 +72,7 @@ unsafe fn tune_tree(to: &Place) -> Vec<u32> {
     for pid in tree {
         let h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if h.is_null() { continue; }
-        // jamais baissée : le joueur a pu la mettre plus haut lui-même
+        // une priorité « haute » est laissée en place : le joueur a pu la choisir lui-même (« temps réel », trop forte, est ramenée)
         if GetPriorityClass(h) != HIGH_PRIORITY_CLASS { SetPriorityClass(h, ABOVE_NORMAL_PRIORITY_CLASS); }
         let st = PROCESS_POWER_THROTTLING_STATE { Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION, ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED, StateMask: 0 };
         SetProcessInformation(h, ProcessPowerThrottling, &st as *const _ as *const _, std::mem::size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32);

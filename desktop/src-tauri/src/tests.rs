@@ -60,9 +60,51 @@ fn cpu_sets_follow_the_mask() {
     assert!(cpu::cpu_set_ids(&table, 0).is_empty() && cpu::cpu_set_ids(&[], 1).is_empty());
     assert!(cpu::cpu_set_ids(&[0; 40], 1).is_empty());
 }
+/// Les deux essais suivants changent les cœurs du programme de test : jamais en même temps.
+static CORES: Mutex<()> = Mutex::new(());
+/// Passage complet sur un faux jeu (un petit programme dont la ligne de commande annonce le rôle de rendu) : rangement normal,
+/// repli sur l'affinité quand Windows refuse les CPU Sets, rien quand le réglage est coupé, priorité haute laissée en place.
+#[test]
+fn a_whole_pass_settles_falls_back_and_stays_out() {
+    use windows_sys::Win32::System::Threading::*;
+    let _lock = CORES.lock().unwrap_or_else(|e| e.into_inner());
+    let mut child = std::process::Command::new("cmd").args(["/c", "ping -n 30 127.0.0.1 >nul & rem", "--type=renderer"]).spawn().unwrap();
+    let pid = child.id();
+    unsafe {
+        let me = GetCurrentProcess();
+        let game = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        let mask = |h| { let (mut now, mut all) = (0usize, 0usize); assert!(GetProcessAffinityMask(h, &mut now, &mut all) != 0); (now, all) };
+        let count = |h| { let mut n = 0u32; GetProcessDefaultCpuSets(h, std::ptr::null_mut(), 0, &mut n); n };
+        let (start, all) = mask(me);
+        // les deux premiers processeurs permis à ce programme de test
+        let first = start & start.wrapping_neg();
+        let rest = start & !first;
+        let two = first | (rest & rest.wrapping_neg());
+        // 1) réglage coupé : ni affinité, ni CPU Sets
+        assert!(cpu::tune_tree(&cpu::Place { mask: 0, sets: Vec::new() }).is_empty());
+        assert_eq!((mask(game).0, count(game), count(me)), (start, 0, 0));
+        // 2) rangement : le faux rendu seul, et une priorité « haute » n'est pas rabaissée
+        assert!(SetPriorityClass(game, HIGH_PRIORITY_CLASS) != 0);
+        let sets = cpu::cpu_set_ids(&cpu::cpu_set_table(), two);
+        let wanted = sets.len() as u32;
+        assert_eq!(cpu::tune_tree(&cpu::Place { mask: two, sets }), vec![pid]);
+        assert_eq!((mask(game).0, count(game), count(me), GetPriorityClass(game)), (start, wanted, 0, HIGH_PRIORITY_CLASS));
+        // 3) Windows refuse les CPU Sets (identifiant qui n'existe pas) : affinité, comme avant
+        SetProcessDefaultCpuSets(game, std::ptr::null(), 0);
+        assert!(cpu::tune_tree(&cpu::Place { mask: two, sets: vec![9_999_999] }).is_empty());
+        assert_eq!((mask(game).0, count(game)), (two, 0));
+        SetProcessAffinityMask(me, start & all);
+        SetPriorityClass(me, NORMAL_PRIORITY_CLASS);
+        windows_sys::Win32::Foundation::CloseHandle(game);
+    }
+    // le petit programme et son « ping » s'arrêtent seuls au bout de 30 s ; on ferme quand même le nôtre
+    child.kill().unwrap();
+    child.wait().unwrap();
+}
 /// Les vrais appels de Windows, sur le programme de test seulement.
 #[test]
 fn cpu_sets_hold_on_this_process() {
+    let _lock = CORES.lock().unwrap_or_else(|e| e.into_inner());
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessDefaultCpuSets, SetProcessAffinityMask, SetProcessDefaultCpuSets};
     let sets = cpu::cpu_set_ids(&cpu::cpu_set_table(), 1);
     assert_eq!(sets.len(), 1);
