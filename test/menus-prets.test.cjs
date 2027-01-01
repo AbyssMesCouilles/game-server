@@ -19,8 +19,29 @@ test("Répétition des menus : muette, invisible, bornée, et elle ne marque rie
 test("Pastilles des revêtements : gardées sur le disque, repeintes dès qu'un fichier de motifs change, jamais vides", () => {
   const items = lit("public/js/items.js"), build = lit("tools/build-client.js"), liste = build.slice(build.indexOf("const portrait = ["), build.indexOf("const art = ["));
   for (const f of ["public/js/items.js", "public/js/sugarAtelierMotifs.js", 'readdirSync(path.join(ROOT, "public/js/vague3"))']) assert.ok(liste.includes(f), f + " compte dans l'empreinte");
-  assert.match(items, /disk\.art !== SWATCH_ART/); assert.match(items, /filter\(\(\[, css\]\) => css !== rien\)/); assert.match(items, /COAT_DEF\[id\] && typeof css === "string" && !coatCss\.has\(id\)/);
+  assert.match(items, /disk\.art !== SWATCH_ART/); assert.match(items, /COAT_DEF\[id\] && typeof css === "string"/);
   assert.ok(main.indexOf("loadCoatSwatches();\n") < main.indexOf("await rehearseMenus("), "relues avant la répétition");
+});
+test("Pastilles : ni toile vide (128 ou 256 points), ni texte peint sans sa police ne partent sur le disque ; les relues y restent", async () => {
+  const s = lit("public/js/items.js"), code = s.slice(s.indexOf("const coatCanvas = new Map();"), s.indexOf("export function coatMaterial(")).replaceAll("export ", "");
+  const essai = async (taille, police, disque = null) => {
+    const ecrits = [], attente = [], D = ["atelier", ["#fff"]], toile = (l, plein) => ({ width: l, height: l, toDataURL() { return `data:${this.width}:${plein ? "motif" : "vide"}`; } }), Rajdhani = { family: '"Rajdhani"', weight: "700" };
+    const fonts = { *[Symbol.iterator]() { if (police !== "jamais déclarée") yield Rajdhani; }, check: () => police !== "en route" };
+    const [css, relit] = new Function("__PORTRAITS__", "COAT_DEF", "atelierMotif", "cacheGet", "cachePut", "document", "window", "setTimeout", code + "\nreturn [coatSwatchCss, loadCoatSwatches];")(
+      "empreinte", { bon: D, perdu: D, s1_fuselage: D, ancien: D }, id => toile(taille, id !== "perdu"), async () => disque, async (m, k, v) => { ecrits.push(v.list.map(x => x[0])); }, { createElement: () => toile(0, false), fonts }, { requestIdleCallback: g => attente.push(g) }, g => attente.push(g));
+    await relit(); for (const id of ["bon", "perdu", "s1_fuselage"]) assert.ok(css(id)); while (attente.length) { attente.shift()(); await null; }
+    assert.equal(ecrits.length, 1, "une seule écriture"); return ecrits[0];
+  };
+  for (const taille of [128, 256]) assert.deepEqual(await essai(taille, "là"), ["bon", "s1_fuselage"]);
+  assert.deepEqual(await essai(256, "en route"), ["bon"]); assert.deepEqual(await essai(256, "jamais déclarée"), ["bon"]);
+  assert.deepEqual(await essai(256, "là", { art: "empreinte", list: [["ancien", "url(x)"], ["inconnu", "url(y)"]] }), ["ancien", "bon", "s1_fuselage"]);
+  assert.deepEqual(await essai(256, "là", { art: "autre", list: [["ancien", "url(x)"]] }), ["bon", "s1_fuselage"], "motifs changés : rien n'est repris");
+});
+test("Motifs de la vague 3 : tous peints d'avance, au salon ou derrière le chargement, jamais à la première arme vue", () => {
+  const w = lit("public/js/warmup.js"), C = JSON.parse(lit("shared/coats.json")), vague = C.filter(c => c.wave).map(c => c.id), longs = JSON.parse(w.match(/MOTIFS_LONGS = (\[[^\]]+\])/)[1]);
+  assert.ok(vague.length >= 30 && longs.every(id => vague.includes(id)));
+  assert.match(w, /steps\.push\(images, \.\.\.COATS\.filter\(c => c\.wave && !MOTIFS_LONGS\.includes\(c\.id\)\)\.map\(c => \(\) => motif\(c\.id\)\)\);/); assert.match(w, /if \(c\.wave\) continue;/, "les autres passent par le gardien");
+  assert.match(w, /const motif = id => \{ const t = coatMaterial\(id\)\?\.map; if \(t\) lourdes\.push\(t\);/);
 });
 test("Répétition des menus : les arrivées animées sont menées à leur fin, jamais attendues", () => {
   const f = main.slice(main.indexOf("async function rehearseMenus("), main.indexOf("const RAR_COL = {"));

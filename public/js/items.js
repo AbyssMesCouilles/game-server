@@ -1010,11 +1010,14 @@ const COAT_DEF = {
 };
 Object.assign(COAT_DEF, V3_MATIERES);
 const coatCanvas = new Map();
+// « Fuselage riveté » porte un texte. Sa police vient d'Internet : pas encore là, le texte est peint avec une autre. Cette image-là ne sert
+// qu'à la session en cours. (Une police jamais déclarée répond « prête » à check : on vérifie aussi qu'elle est connue.)
+const rajdhani = () => { const F = document.fonts; return [...F].some(f => /Rajdhani/.test(f.family)) && F.check("800 26px Rajdhani", "S1·07"); };
 /** Image du motif d'un revêtement (pour la texture et pour l'aperçu dans les menus). */
 function coatCanvasOf(id) {
   if (coatCanvas.has(id)) return coatCanvas.get(id);
   const D = COAT_DEF[id]; if (!D || !D[0]) return null;
-  if (D[0] === "atelier") { const c = atelierMotif(id); coatCanvas.set(id, c); return c; }
+  if (D[0] === "atelier") { const c = atelierMotif(id); if (id === "s1_fuselage") c.sansPolice = !rajdhani(); coatCanvas.set(id, c); return c; }
   const c = document.createElement("canvas"); c.width = c.height = 128; const R = seeded([...id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7));
   PAINT[D[0]](c.getContext("2d"), 128, D[1], R); coatCanvas.set(id, c); return c;
 }
@@ -1024,31 +1027,29 @@ const coatCss = new Map();
 // Pastilles gardées sur le disque, toutes dans une seule entrée : relire les motifs depuis la carte graphique prenait 0,6 s à CHAQUE
 // lancement. L'empreinte des fichiers qui dessinent les motifs (tools/build-client.js) fait tout repeindre dès que l'un d'eux change.
 const SWATCH_ART = typeof __PORTRAITS__ === "undefined" ? "" : __PORTRAITS__, SWATCH_KEY = "pastilles";
-let swatchesKept = 0, swatchTimer = 0;
+const swatchDisk = new Map(), swatchSizes = new Set(); let swatchTimer = 0; // bonnes à garder ; tailles des motifs peints
 const swatchOf = c => `url(${c.toDataURL()}) center/cover`;
 /** Au tout début du lancement : les pastilles d'une session passée. Pas arrivées à temps : peintes comme la première fois. */
 export async function loadCoatSwatches() {
   const disk = SWATCH_ART ? await cacheGet("img", SWATCH_KEY).catch(() => null) : null;
   if (!disk || disk.art !== SWATCH_ART || !Array.isArray(disk.list)) return;
-  for (const [id, css] of disk.list) if (COAT_DEF[id] && typeof css === "string" && !coatCss.has(id)) coatCss.set(id, css);
-  swatchesKept = disk.list.length;
+  for (const [id, css] of disk.list) if (COAT_DEF[id] && typeof css === "string") { swatchDisk.set(id, css); if (!coatCss.has(id)) coatCss.set(id, css); }
 }
-/** Une seule écriture, une fois les menus remplis, dans un temps libre. Une pastille vide (motif perdu par la carte graphique) n'est jamais gardée. */
+/** Une seule écriture, une fois les menus remplis, dans un temps libre. Une pastille vide (motif perdu par la carte graphique) n'est jamais
+ *  gardée : on compare à une toile vide de chaque taille, les anciens motifs font 128 points et ceux de l'atelier 256. */
 function keepCoatSwatches() {
   if (!SWATCH_ART || swatchTimer) return;
-  swatchTimer = setTimeout(() => {
-    swatchTimer = 0; if (coatCss.size <= swatchesKept) return;
-    (window.requestIdleCallback || setTimeout)(() => {
-      const vide = document.createElement("canvas"); vide.width = vide.height = 128; const rien = swatchOf(vide);
-      swatchesKept = coatCss.size; cachePut("img", SWATCH_KEY, { art: SWATCH_ART, list: [...coatCss].filter(([, css]) => css !== rien) }).catch(() => {});
-    }, { timeout: 4000 });
-  }, 1500);
+  swatchTimer = setTimeout(() => (window.requestIdleCallback || setTimeout)(() => {
+    swatchTimer = 0; const vides = new Set(["url(data:,) center/cover"]);
+    for (const s of swatchSizes) { const c = document.createElement("canvas"); c.width = c.height = s; vides.add(swatchOf(c)); }
+    cachePut("img", SWATCH_KEY, { art: SWATCH_ART, list: [...swatchDisk].filter(([, css]) => !vides.has(css)) }).catch(() => {});
+  }, { timeout: 4000 }), 1500);
 }
 export function coatSwatchCss(id) {
   if (coatCss.has(id)) return coatCss.get(id);
   const D = COAT_DEF[id]; if (!D) return null;
   const c = coatCanvasOf(id), css = c ? swatchOf(c) : D[1][0];
-  coatCss.set(id, css); if (c) keepCoatSwatches(); return css;
+  coatCss.set(id, css); if (c && !c.sansPolice) { swatchDisk.set(id, css); swatchSizes.add(c.width); keepCoatSwatches(); } return css;
 }
 export function coatMaterial(id) {
   if (!id || id === "none") return null;
