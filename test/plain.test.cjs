@@ -11,6 +11,7 @@ test("Ultra performance : les feuillages sont réunis en un seul objet qui balan
   P.set(true, false); assert.equal(unis().length, 2); assert.ok(arbres.every(o => !o.visible) && !mur.visible);
   const u = unis().find(o => o.material.breezeFields); assert.equal(u.geometry.attributes.position.count, 48); assert.equal(u.material.breezeFields.briseT, arbres[0].material.breezeFields.briseT, "la même horloge du vent");
   assert.equal(u.material.customProgramCacheKey(), arbres[0].material.customProgramCacheKey(), "le même shader");
+  assert.ok(u.renderOrder < unis().find(o => !o.material.breezeFields).renderOrder, "dessinés avant le décor, comme les originaux : deux surfaces confondues gardent le même gagnant");
   for (const [i, c] of [[0, 0x3f6b2a], [30, 0x2c4f22]]) { const t = new T.Color(c), C = u.geometry.attributes.color; for (const [k, v] of [["getX", t.r], ["getY", t.g], ["getZ", t.b]]) assert.ok(Math.abs(C[k](i) - v) < 1 / 65535); }
   P.set(false); assert.equal(unis().length, 0); assert.ok(arbres.every(o => o.visible) && mur.visible);
 });
@@ -23,7 +24,7 @@ test("Ultra performance : portes, caisses, murs cassables et gobelets en un seul
   const vitre = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial({ transparent: true, opacity: .3 }), 1); vitre.petit = true;
   scene.add(caisses, mur, vitre); const P = plainWorld(scene, () => [caisses, mur, vitre], new Set()), lot = () => scene.children.filter(o => o.name === "petits objets");
   P.set(true, true); assert.equal(lot().length, 0, "couleurs unies sans Ultra : rien ne change"); P.set(false);
-  P.set(true, false); assert.equal(lot().length, 1); assert.deepEqual([caisses.visible, mur.visible, vitre.visible], [false, false, true], "une vitre reste dessinée seule");
+  P.set(true, false); assert.equal(lot().length, 1); assert.deepEqual([caisses.visible, mur.visible, vitre.visible], [false, false, true], "une vitre reste dessinée seule"); assert.ok(lot()[0].renderOrder < 0, "avant le décor");
   // chaque sommet du lot est là où l'objet d'origine l'aurait dessiné, avec la même normale
   const egal = (o, debut, q) => { const A = o.geometry.attributes, n = A.position.count, L = lot()[0].geometry.attributes, a = new T.Vector3(), b = new T.Vector3(), N = new T.Matrix3();
     for (let i = 0; i < q; i++) { if (o.isInstancedMesh) o.getMatrixAt(i, M); else M.identity(); N.getNormalMatrix(M); for (let j = 0; j < n; j++) { const d = debut + i * n + j;

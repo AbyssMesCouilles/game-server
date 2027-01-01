@@ -111,6 +111,7 @@ export class PetitsObjets {
     compactSurface(g); this.P = g.attributes.position; this.N = g.attributes.normal; this.P.setUsage(THREE.DynamicDrawUsage); this.N.setUsage(THREE.DynamicDrawUsage); this.suit();
     this.P.clearUpdateRanges(); this.N.clearUpdateRanges(); // premier envoi : tout part d'un coup
     const o = this.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })); o.name = "petits objets"; o.matrixAutoUpdate = o.frustumCulled = false; scene.add(o);
+    o.renderOrder = -1; // avant le décor, comme les objets d'origine : là où deux surfaces se confondent, c'est toujours la même qui gagne
     for (const s of sources) s.visible = false;
   }
   /** Recopie ce qui a bougé depuis la dernière image. */
@@ -177,7 +178,7 @@ export function plainWorld(scene, objects, keep) {
         if (arbre && list.length < 2) continue;
         for (const o of list) o.updateWorldMatrix(true, false);
         const o = merge(list, basic ? new THREE.MeshBasicMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ vertexColors: true, emissive: glow || 0 }));
-        if (arbre) foliageWind(o.material);
+        if (arbre) { foliageWind(o.material); o.renderOrder = -1; } // avant le décor, comme les feuillages d'origine
         for (const x of list) { x.visible = false; x.geometry.dispose(); hidden.push(x); } // tampons vidéo rendus ; renvoyés si on revient en arrière
         scene.add(o); merged.push(o);
       }
