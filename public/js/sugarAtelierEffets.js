@@ -2,6 +2,7 @@
 // Chaque dessin est peint une seule fois, à la première utilisation, puis partagé par toutes les particules
 // (un appel de dessin par image). Rien n'est préparé au démarrage.
 import * as THREE from "three";
+import { solVisible } from "./solVisible.js";
 const { sin, cos, PI, min, max, abs, random } = Math, TAU = PI * 2, N = THREE.NormalBlending, A = THREE.AdditiveBlending;
 const rnd = (a, b) => a + random() * (b - a), pick = L => L[random() * L.length | 0];
 const ease = x => (x = min(1, max(0, x)), x * x * (3 - 2 * x));
@@ -65,14 +66,18 @@ export function sugarTexture(id) {
   t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; cache.set(id, t); return t;
 }
 
+/** Où se pose ce qui retombe : le sol qu'on voit (pistes et dalles peintes) à l'endroit de la chute. P : milieu du corps, v : vitesse de départ, g : pesanteur. */
+export const solChute = (fx, P, vx, vy, vz, g) => { const t = (vy + Math.sqrt(vy * vy + 2.16 * g)) / g; return P.y - 1.08 + solVisible(fx.scene, P.x + vx * t, P.y - 1.1, P.z + vz * t); };
 /** Une particule : vitesse, pesanteur, frottement, rebond au sol, rotation, taille selon l'âge. */
 function bit(fx, id, P, o) {
   const s = fx.sprite(fx.tex[id] || sugarTexture(id), o.col ?? 0xffffff, o.add ? A : N, 0), v = o.v, z = o.size, g = o.g || 0, drag = o.drag || 0, spin = o.spin || 0, op = o.op ?? 1, sway = o.sway || 0, ph = rnd(0, TAU), late = o.late ?? .7, bal = o.balance || 0;
-  let rot = o.rot || 0; s.position.set(P.x + (o.x || 0), P.y + (o.y || 0), P.z + (o.z || 0)); s.scale.setScalar(.0001);
+  let rot = o.rot || 0, h = 0, hx = NaN, hz = 0; const pieds = P.y - 1.1; s.position.set(P.x + (o.x || 0), P.y + (o.y || 0), P.z + (o.z || 0)); s.scale.setScalar(.0001);
   fx.add({ t: -(o.wait || 0), life: o.life, obj: s, upd: (it, k, dt) => {
     if (it.t < 0) return; v.y -= g * dt; if (drag) v.multiplyScalar(max(0, 1 - drag * dt)); s.position.addScaledVector(v, dt);
     if (sway) s.position.x += sin(it.t * 2.6 + ph) * sway * dt;
-    if (o.floor !== undefined && s.position.y < o.floor + z / 2) { s.position.y = o.floor + z / 2; if (v.y < 0) { v.y *= -.48; v.x *= .72; v.z *= .72; } }
+    // tout près du sol : hauteur du sol peint sous elle, relue seulement quand elle avance
+    if (o.floor !== undefined && s.position.y < o.floor + z / 2 + .12 && !(abs(s.position.x - hx) + abs(s.position.z - hz) < .03)) { hx = s.position.x; hz = s.position.z; h = solVisible(fx.scene, hx, pieds, hz); }
+    if (o.floor !== undefined && s.position.y < o.floor + h + z / 2) { s.position.y = o.floor + h + z / 2; if (v.y < 0) { v.y *= -.48; v.x *= .72; v.z *= .72; } }
     rot += spin * dt; s.material.rotation = bal ? rot + bal * sin(it.t * 6 + ph) : rot; const e = pop(it.t / (o.grow || .16)) * (1 + (o.swell || 0) * k); s.scale.set(z * e * (o.flip ? .25 + .75 * abs(cos(it.t * o.flip + ph)) : 1), z * e, 1);
     s.material.opacity = op * (k > late ? (1 - k) / (1 - late) : 1); } });
   return s;
@@ -80,7 +85,7 @@ function bit(fx, id, P, o) {
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const out = (speed, up) => { const a = rnd(0, TAU), q = speed * rnd(.45, 1); return V(cos(a) * q, up, sin(a) * q); };
 const c1 = new THREE.Color(), PASTEL = [0xff8cc0, 0x6fded6, 0xffd36a, 0xb79cff, 0xff9d7a, 0x9be8a8];
-const dust = (fx, P, n, col, speed, up, g = 6, life = 1) => { c1.set(col); for (let i = 0; i < n; i++) fx.sparkBuf.emit(P.x, P.y, P.z, rnd(-speed, speed), rnd(up * .3, up), rnd(-speed, speed), c1, 1, life, g, P.y - 1.08, 1); };
+const dust = (fx, P, n, col, speed, up, g = 6, life = 1) => { c1.set(col); for (let i = 0; i < n; i++) { const vx = rnd(-speed, speed), vy = rnd(up * .3, up), vz = rnd(-speed, speed); fx.sparkBuf.emit(P.x, P.y, P.z, vx, vy, vz, c1, 1, life, g, solChute(fx, P, vx, vy, vz, g), 1); } };
 
 /** Effets d'élimination. P : milieu du corps ; n : nombre de particules selon le réglage du joueur. */
 const SUGAR_KFX = {

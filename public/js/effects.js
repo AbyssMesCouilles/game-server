@@ -1,7 +1,8 @@
 // Effets visuels : explosions, fumée, étincelles, débris, poussière, traces au sol, conteneurs qui tremblent.
 import * as THREE from "three";
 import { SpriteBatch, ParticleBuffer, uploadSpan } from "./spriteBatch.js";
-import { sugarKill, sugarJet } from "./sugarAtelierEffets.js";
+import { sugarKill, sugarJet, solChute } from "./sugarAtelierEffets.js";
+import { anneau, lieu, nappe, zone } from "./auSol.js";
 import "./vague3/particules.js";
 const BLOOD = new THREE.Color(0x8a0d0d), _c = new THREE.Color(), _d = new THREE.Vector3();
 /** Traînées de jetpack (cosmétiques) : teinte de la flamme, durée, étincelles, fumée colorée. */
@@ -227,7 +228,7 @@ export class Effects {
       return;
     }
     if (kind === "pieces") { // pièces d'or qui rebondissent
-      _c.set(0xffc83a); for (let i = 0; i < n(26); i++) this.sparkBuf.emit(P.x, P.y, P.z, (Math.random() - 0.5) * 6, 3 + Math.random() * 4, (Math.random() - 0.5) * 6, _c, 1, 1.6, 14, P.y - 1.08, 1);
+      _c.set(0xffc83a); for (let i = 0; i < n(26); i++) { const vx = (Math.random() - 0.5) * 6, vy = 3 + Math.random() * 4, vz = (Math.random() - 0.5) * 6; this.sparkBuf.emit(P.x, P.y, P.z, vx, vy, vz, _c, 1, 1.6, 14, solChute(this, P, vx, vy, vz, 14), 1); }
       for (let i = 0; i < 3; i++) { const s = this.sprite(this.tex.star, 0xfff0b0, THREE.AdditiveBlending, 1); s.position.copy(P).add(new THREE.Vector3((Math.random() - 0.5), 0.3 + Math.random() * 0.6, (Math.random() - 0.5)));
         this.add({ t: -i * 0.1, life: 0.6, obj: s, upd: (it, k) => { s.scale.setScalar(0.6 * Math.sin(k * Math.PI)); s.material.opacity = 1; } }); }
       this.flash(P, 0xffd060, 30, 0.25); return;
@@ -593,11 +594,13 @@ export class Effects {
     const mat = new THREE.MeshBasicMaterial({ color: 0x8aff2a, map: this.tex.glow, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 });
     const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), mat);
     disc.position.set(pos.x, pos.y + 0.02 + Math.random() * 0.01, pos.z); disc.scale.setScalar(r * 1.25); this.scene.add(disc);
-    this.add({ t: 0, life: t, obj: disc, upd: (it, k) => { mat.opacity = Math.min(1, k * 14) * Math.min(1, (1 - k) * 4) * (0.7 + 0.08 * Math.sin(it.t * 6)); } });
+    // posée sur le sol qu'on voit : sous une piste ou une dalle peinte, le danger serait invisible
+    const Z = zone(lieu(this.scene, pos.clone()), -r * 1.25, r * 1.25, -r * 1.25, r * 1.25, 0.25), tache = nappe(disc, () => anneau(0, 1, 40, 8), { lieu: true }); tache.pose(Z); tache.suit(r * 1.25);
+    this.add({ t: 0, life: t, obj: disc, done: () => tache.jette(), upd: (it, k) => { mat.opacity = Math.min(1, k * 14) * Math.min(1, (1 - k) * 4) * (0.7 + 0.08 * Math.sin(it.t * 6)); } });
     for (let i = 0; i < (this.lite ? 4 : 9); i++) { // bulles qui crèvent
-      const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * r * 0.85, x = pos.x + Math.cos(a) * d, z = pos.z + Math.sin(a) * d, ph = Math.random(), sz = 0.12 + Math.random() * 0.12;
+      const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * r * 0.85, x = pos.x + Math.cos(a) * d, z = pos.z + Math.sin(a) * d, ph = Math.random(), sz = 0.12 + Math.random() * 0.12, bas = pos.y + 0.05 + Z.y(x - pos.x, z - pos.z);
       const s = this.sprite(this.tex.glow, 0xb8ff4a, THREE.AdditiveBlending, 0);
-      this.add({ t: -Math.random() * 0.4, life: t, obj: s, upd: (it, k) => { const c = (it.t * 1.3 + ph) % 1; s.position.set(x, pos.y + 0.05 + c * 0.25, z); s.scale.setScalar(sz * (0.4 + c)); s.material.opacity = (1 - c) * 0.8 * Math.min(1, (1 - k) * 4); } });
+      this.add({ t: -Math.random() * 0.4, life: t, obj: s, upd: (it, k) => { const c = (it.t * 1.3 + ph) % 1; s.position.set(x, bas + c * 0.25, z); s.scale.setScalar(sz * (0.4 + c)); s.material.opacity = (1 - c) * 0.8 * Math.min(1, (1 - k) * 4); } });
     }
   }
   /** Bouffée blanche (coussin). */

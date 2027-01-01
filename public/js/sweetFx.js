@@ -3,6 +3,8 @@
 import * as THREE from "three";
 import { audio } from "./audio.js";
 import { sweetDeploy, sweetMat, blobGeo } from "./sweetArsenal.js";
+import { lieu } from "./auSol.js";
+import { pied } from "./solVisible.js";
 
 const RAINBOW = [0xff5a7a, 0xff9f45, 0xffdd45, 0x5fd38a, 0x55c9ff, 0xa883f0], CANDY = [0xff86c2, 0x55d6d9, 0xa9efc4, 0xffd27a, 0xffffff];
 const CHOCO = 0x5a2d16, tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
@@ -91,7 +93,7 @@ export const SweetFx = {
   /** Tache qui sèche puis disparaît (géométrie partagée). */
   sweetStain(at, color, r, life) {
     if (this.fx.bare) return; const gy = this.groundAt({ x: at.x, y: at.y + 0.2, z: at.z }, at.y + 0.2).y; if (!(Math.abs(at.y - gy) < 0.35)) return;
-    const m = new THREE.Mesh(blobGeo(Math.floor(Math.random() * 4)), new THREE.MeshStandardMaterial({ color, roughness: 0.1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.position.set(at.x, gy + 0.012, at.z); m.rotation.y = Math.random() * 6; m.scale.setScalar(r); this.scene.add(m);
+    const m = new THREE.Mesh(blobGeo(Math.floor(Math.random() * 4)), new THREE.MeshStandardMaterial({ color, roughness: 0.1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.position.set(at.x, gy + 0.012 + pied(lieu(this.scene, { x: at.x, y: gy, z: at.z }), 0, 0, r * 0.6), at.z); m.rotation.y = Math.random() * 6; m.scale.setScalar(r); this.scene.add(m);
     this.fx.add({ t: 0, life, upd: (_i, k) => { m.material.opacity = 0.9 * Math.min(1, (1 - k) * 3); }, done: () => { m.removeFromParent(); m.material.dispose(); } });
   },
   /** Voile à l'écran : farine, chocolat, givre, acidulé. Un seul élément par sorte. */
@@ -105,7 +107,7 @@ export const SweetFx = {
   sweetZone(root, life, upd, kill) { const z = { root, over: false }; z.it = { t: 0, life, upd: (it, k, dt) => { upd(it, k, dt); if (k > 0.985) z.over = true; }, done: () => { z.over = true; root?.removeFromParent(); kill?.(); } }; this.scene.add(root); this.fx.add(z.it); this.sweetZones.push(z); return z; },
   sweetGoo(at, r, t) {
     const root = new THREE.Group(), gy = this.groundAt({ x: at.x, y: at.y + 0.4, z: at.z }, at.y + 0.4).y, mat = this.gooMat ||= new THREE.MeshStandardMaterial({ color: 0xc8701e, roughness: 0.07, metalness: 0.05, emissive: 0x5a2600, emissiveIntensity: 0.25, polygonOffset: true, polygonOffsetFactor: -2 });
-    root.position.set(at.x, (gy > -1e8 ? gy : at.y) + 0.015, at.z); const a = new THREE.Mesh(blobGeo(1), mat), b = new THREE.Mesh(blobGeo(2), mat); a.scale.set(r, 1.6, r); b.scale.set(r * 0.62, 3.1, r * 0.62); b.rotation.y = 1.7; a.receiveShadow = b.receiveShadow = true; root.add(a, b);
+    root.position.set(at.x, gy > -1e8 ? gy : at.y, at.z); root.position.y += 0.015 + pied(lieu(this.scene, root.position), 0, 0, r * 0.6); const a = new THREE.Mesh(blobGeo(1), mat), b = new THREE.Mesh(blobGeo(2), mat); a.scale.set(r, 1.6, r); b.scale.set(r * 0.62, 3.1, r * 0.62); b.rotation.y = 1.7; a.receiveShadow = b.receiveShadow = true; root.add(a, b);
     dropGeo ||= new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2); const bub = new THREE.InstancedMesh(dropGeo, mat, 7), M = new THREE.Matrix4(), seeds = Array.from({ length: 7 }, (_, i) => [Math.cos(i * 2.4) * r * (0.2 + (i % 4) * 0.18), Math.sin(i * 2.4) * r * (0.2 + (i % 4) * 0.18), i * 0.37]); bub.frustumCulled = false; root.add(bub);
     this.sweetZone(root, t, it => { const g = Math.min(1, it.t * 3.2), e = 1 - (1 - g) ** 3, s = e * Math.min(1, (t - it.t) * 1.6 + 0.02); root.scale.set(s, 1, s); seeds.forEach(([x, z, p], i) => { const q = (it.t * 0.55 + p) % 1, d = Math.sin(q * Math.PI) * 0.13; bub.setMatrixAt(i, M.makeScale(d + 1e-4, d * 0.75 + 1e-4, d + 1e-4).setPosition(x, 0.03, z)); }); bub.instanceMatrix.needsUpdate = true; }, () => bub.dispose());
     this.fx.sparks(at, 16, 0xf0a02c, 3.5);
