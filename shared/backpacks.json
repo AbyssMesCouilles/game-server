@@ -266,5 +266,16 @@
  {"id":"cochon_bierre","name":"Cochon Bierre","rar":"#a26bff"},
  {"id":"cochon_emo","name":"Cochon Emo","rar":"#ffa040"},
  {"id":"cochon_trauma","name":"Cochon trauma","rar":"#ffa040"},
+ {"id":"cochon_cube","name":"Cochon cube","rar":"#a26bff"},
+ {"id":"cochon_citron","name":"cochon citron","rar":"#a26bff"},
+ {"id":"cochon_neige","name":"cochon de neige","rar":"#a26bff"},
+ {"id":"cochon_debile","name":"cochon débile","rar":"#ffa040"},
+ {"id":"cochon_ferrero","name":"cochon ferrero","rar":"#ffa040"},
+ {"id":"cochon_coquillage","name":"cochon coquillage","rar":"#ffa040"},
+ {"id":"cochon_cochanus","name":"Cochanus","rar":"#ffa040"},
+ {"id":"cochon_rappeur","name":"Cochon rappeur","rar":"#ffa040"},
+ {"id":"cochon_jiangshi","name":"cochon Jiangshi","rar":"#ffe600"},
+ {"id":"cochon_chicha","name":"Cochon fumeur de chicha","rar":"#ffe600"},
+ {"id":"cochon_statue","name":"Cochon Statue","rar":"#ffe600"},
  {"id":"cochon_monocle","name":"cochon bien habillé avec monocle","rar":"#ffe600"}
 ]

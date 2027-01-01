@@ -350,15 +350,17 @@ function grade(cv, def) {
   }
 }
 
+/** Écrans livrés en image seulement (les cochons du passe). */
+const IMAGES = new Set(["cochon_scene", "cochon_famille"]);
 /** Image (URL) d'un écran de chargement : rendue une seule fois, puis en mémoire et sur le disque. null = photo de la carte. */
 export function loadingArt(id, renderer) {
-  const def = SCENES[id]; if (!def || !renderer) return Promise.resolve(null);
+  const def = SCENES[id]; if ((!def && !IMAGES.has(id)) || !renderer) return Promise.resolve(null);
   if (cache.has(id)) return Promise.resolve(cache.get(id));
   if (wait.has(id)) return wait.get(id);
   const image = preview(id,"jpg");
   const job = image ? image.then(url => {
     if (url) { cache.set(id,url); return url; }
-    return renderArt(id,renderer,def);
+    return def ? renderArt(id,renderer,def) : null;
   }) : renderArt(id,renderer,def);
   wait.set(id,job);
   return job;
@@ -401,4 +403,4 @@ function renderArt(id,renderer,def) {
   }).catch(e => { console.warn("écran de chargement", id, e); return null; });
   return job;
 }
-export const hasScene = id => !!SCENES[id];
+export const hasScene = id => !!SCENES[id] || IMAGES.has(id);

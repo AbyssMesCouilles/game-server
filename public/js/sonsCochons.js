@@ -6,6 +6,17 @@ const VOIX = {
   cochon_bierre: { h: .76, l: 1.25, r: 27, n: 1.35, m: .84 }, // rond, traîne comme un rot
   cochon_emo: { h: 1, l: 1.3, r: 33, n: .9, m: .8 },          // soupire
   cochon_trauma: { h: 1.5, l: .8, r: 61, n: 1.1, m: 1.3 },    // affolé
+  cochon_cube: { h: .88, l: .8, r: 42, n: .9, m: 1 },         // carré, deux fois la même note
+  cochon_citron: { h: 1.36, l: .95, r: 52, n: 1.3, m: .8 },   // pressé : ça couine puis ça retombe
+  cochon_neige: { h: 1.05, l: 1.15, r: 70, n: 1.25, m: 1.05 }, // il grelotte
+  cochon_debile: { h: 1.12, l: 1.4, r: 24, n: 1.5, m: .7 },   // baveux
+  cochon_ferrero: { h: .96, l: 1, r: 34, n: 1, m: 1.12 },     // gourmand
+  cochon_coquillage: { h: 1.18, l: .85, r: 48, n: 1.4, m: 1.2 }, // plein de nez
+  cochon_cochanus: { h: .68, l: 1.3, r: 29, n: 1.7, m: .9 },  // énorme
+  cochon_rappeur: { h: .8, l: .7, r: 40, n: .8, m: 1.34 },    // en rythme
+  cochon_jiangshi: { h: .74, l: 1.55, r: 19, n: 1.1, m: .72 }, // d'outre-tombe
+  cochon_chicha: { h: .7, l: 1.2, r: 22, n: 1.6, m: .88 },    // enfumé
+  cochon_statue: { h: .62, l: 1.1, r: 36, n: .5, m: 1 },      // métal creux
   cochon_monocle: { h: .92, l: 1.05, r: 30, n: .6, m: 1.06 }, // distingué
 };
 const CRI = [.55, .72, 1.25, 1.55, 1.3, .9, .7], FORCE = [0, .55, .8, 1, .85, .45, 0], RESO = [[430, 820, 560], [1150, 1900, 1350], [2500, 2900, 2600]];

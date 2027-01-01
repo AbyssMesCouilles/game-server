@@ -34,7 +34,7 @@ import PASS from "../../shared/pass.js";
 import { creerPasse, mesuresPasse } from "./passe.js";
 import { creerRecompenses } from "./recompenses.js";
 import { creerPasseCochons, mesuresCochons } from "./passeCochons.js";
-import { brancheCochons, chargeCochon, estCochon, groink } from "./cochons.js";
+import { brancheCochons, chargeCochon, estCochon, groink, voirEffet } from "./cochons.js";
 import COCHONS from "../../shared/cochons.js";
 import PATCH from "../../shared/patchnotes.json";
 import DCH from "../../shared/decharge.js";
@@ -1768,7 +1768,7 @@ const passeCtx = {
     const el = [...document.querySelectorAll(genre === "weekly" ? "#skillTree .wq" : genre === "contract" ? "#contractList .quest" : genre === "daily" ? "#questView .dq" : "#questList .quest")].find(x => x.textContent.includes(nom));
     el?.scrollIntoView({ block: "center" }); el?.animate?.([{ outline: "3px solid #ffe08f", outlineOffset: "2px" }, { outline: "3px solid transparent", outlineOffset: "6px" }], { duration: 1600 });
   },
-  cochonPret: chargeCochon, groink: () => groink(lobbyChar),
+  cochonPret: chargeCochon, groink: () => groink(lobbyChar, {}, .7, false), effet: () => voirEffet(lobbyChar),
 };
 const passe = creerPasse(passeCtx), passeCochons = creerPasseCochons(passeCtx);
 // ---------- Récompenses à montrer (retour au salon, connexion) ----------
@@ -2058,12 +2058,12 @@ function lockerItems(cat) {
   const u = net.me?.unlocked || {}, at = net.me?.unlockedAt || {}, list = [];
   const prog = (type, id) => { const q = questForReward(type, id); return q ? { p: Math.min(1, statValue(q.stat) / q.n), how: `${q.name} : ${q.desc} (${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n})`, rank: RANK[q.tier] ?? 2 } : null; };
   if (cat === "skins") for (const sk of SKINS) { if (sk.variantOf) continue; const q = prog("skin", sk.id), ps = passHow("skin", sk.id); list.push({ id: sk.id, name: sk.name, owned: (u.skins || []).includes(sk.id), rank: RANK[sk.rar] ?? 1, p: q?.p ?? 0, how: ps?.how || (sk.shop ? "Disponible en boutique" : q?.how || ""), at: at["skins:" + sk.id] || 0, art: () => lockerPortrait(sk.id) }); }
-  if (cat === "bags") for (const b of BAGS) { const q = prog("bag", b.id), ps = passHow("bag", b.id); list.push({ id: b.id, name: b.name, owned: (u.bags || []).includes(b.id), rank: ps?.rank ?? q?.rank ?? shopRank("bag", b.id) ?? (b.shop ? 3 : b.free ? 0 : 1), p: q?.p ?? 0, how: ps?.how || (b.shop ? "Disponible en boutique" : q?.how || ""), at: at["bags:" + b.id] || 0, art: () => accessoryArt("bag",b.id) }); }
+  if (cat === "bags") for (const b of BAGS) { if (COCHONS.secret("bag", b.id)) continue; const q = prog("bag", b.id), ps = passHow("bag", b.id); list.push({ id: b.id, name: b.name, owned: (u.bags || []).includes(b.id), rank: ps?.rank ?? q?.rank ?? shopRank("bag", b.id) ?? (b.shop ? 3 : b.free ? 0 : 1), p: q?.p ?? 0, how: ps?.how || (b.shop ? "Disponible en boutique" : q?.how || ""), at: at["bags:" + b.id] || 0, art: () => accessoryArt("bag",b.id) }); }
   if (cat === "emotes") for (const e of EMOTES) { const q = prog("emote", e.id), ps = passHow("emote", e.id); list.push({ id: e.id, name: e.label, owned: !e.quest || (u.emotes || []).includes(e.id), rank: e.rar === "super" ? 5 : ps?.rank ?? q?.rank ?? (e.shop ? 3 : 0), p: q?.p ?? 0, how: ps?.how || (e.weekly ? "Spéciale de la semaine (boutique)" : e.shop ? "Disponible en boutique" : q?.how || ""), at: at["emotes:" + e.id] || 0, art: () => accessoryArt("emote", e.id) }); }
-  if (cat === "loadings") for (const l of LOADINGS) { const q = prog("loading", l.id), ps = passHow("loading", l.id); list.push({ id: l.id, name: l.name, owned: (u.loadings || []).includes(l.id), rank: RANK[l.rar] ?? 1, p: q?.p ?? 0, how: ps?.how || (l.shop ? "Disponible en boutique" : q?.how || ""), at: at["loadings:" + l.id] || 0, art: () => `<img class="ld-thumb" data-ld="${l.id}" alt="">` }); }
+  if (cat === "loadings") for (const l of LOADINGS) { if (COCHONS.secret("loading", l.id)) continue; const q = prog("loading", l.id), ps = passHow("loading", l.id); list.push({ id: l.id, name: l.name, owned: (u.loadings || []).includes(l.id), rank: RANK[l.rar] ?? 1, p: q?.p ?? 0, how: ps?.how || (l.shop ? "Disponible en boutique" : q?.how || ""), at: at["loadings:" + l.id] || 0, art: () => `<img class="ld-thumb" data-ld="${l.id}" alt="">` }); }
   if (cat === "profile") { // bannières puis tags
-    for (const b of BANNERS) { const q = prog("banner", b.id), ps = passHow("banner", b.id); list.push({ id: "b:" + b.id, name: "Bannière " + b.name, owned: (u.banners || []).includes(b.id), rank: RANK[b.rar] ?? (b.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: ps?.how || q?.how || (b.free ? "" : "Disponible en boutique"), at: at["banners:" + b.id] || 0, art: () => `<span class="sa-ban" style="${bannerStyle(b.id)}"></span>` }); }
-    for (const t of TAGS) { const q = prog("tag", t.id), ps = passHow("tag", t.id); list.push({ id: "t:" + t.id, name: "Tag " + t.name, owned: (u.tags || []).includes(t.id), rank: RANK[t.rar] ?? (t.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: ps?.how || q?.how || (t.free ? "" : "Disponible en boutique"), at: at["tags:" + t.id] || 0, art: () => `<span class="sa-tag">${tagHtml(t.id)}</span>` }); }
+    for (const b of BANNERS) { if (COCHONS.secret("banner", b.id)) continue; const q = prog("banner", b.id), ps = passHow("banner", b.id); list.push({ id: "b:" + b.id, name: "Bannière " + b.name, owned: (u.banners || []).includes(b.id), rank: RANK[b.rar] ?? (b.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: ps?.how || q?.how || (b.free ? "" : "Disponible en boutique"), at: at["banners:" + b.id] || 0, art: () => `<span class="sa-ban" style="${bannerStyle(b.id)}"></span>` }); }
+    for (const t of TAGS) { if (COCHONS.secret("tag", t.id)) continue; const q = prog("tag", t.id), ps = passHow("tag", t.id); list.push({ id: "t:" + t.id, name: "Tag " + t.name, owned: (u.tags || []).includes(t.id), rank: RANK[t.rar] ?? (t.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: ps?.how || q?.how || (t.free ? "" : "Disponible en boutique"), at: at["tags:" + t.id] || 0, art: () => `<span class="sa-tag">${tagHtml(t.id)}</span>` }); }
   }
   if (cat === "killfx" || cat === "trails") for (const c of cat === "killfx" ? CO.KILLFX : CO.TRAILS) {
     const owned = !!c.free || (u[cat] || []).includes(c.id), q = prog(cat === "killfx" ? "killfx" : "trail", c.id); list.push({ id: c.id, name: c.name, owned, rank: RANK[c.rar] ?? 1, p: q?.p ?? 0, how: c.free ? "De base" : q?.how || "Disponible en boutique", at: at[cat + ":" + c.id] || 0, art: () => cosArt(cat === "killfx" ? "killfx" : "trail", c.id) });
@@ -2090,7 +2090,7 @@ function renderLockerHome() {
     for (const key of k === "profile" ? ["banners", "tags"] : [k]) {
       const owned = u[key];
       for (const item of catalogs[key]) {
-        if (key === "skins" && item.variantOf) continue;
+        if (key === "skins" && item.variantOf || COCHONS.secret(key.slice(0, -1), item.id)) continue;
         total++;
         if (owned?.includes(item.id) || (key === "emotes" && !item.quest) ||
             ((key === "killfx" || key === "trails" || key === "poses") && item.free)) o++;

@@ -1,0 +1,20 @@
+// Bruits des petites scènes des cochons : tout est synthétisé, court, et posé pile sur le geste.
+const SON = {
+  clac: (A, d, t, k) => { A.noise({ dur: .035, vol: .5 * k, type: "bandpass", f0: 2600, f1: 1500, q: 1.3, a: .0006, dest: d, at: t }); A.noise({ dur: .09, vol: .3 * k, type: "lowpass", f0: 900, f1: 260, a: .001, dest: d, at: t }); A.tone({ type: "triangle", f0: 230, f1: 105, dur: .11, vol: .3 * k, a: .001, dest: d, at: t }); A.tone({ f0: 1480, dur: .06, vol: .05 * k, a: .001, dest: d, at: t }); },
+  renifle: (A, d, t, k) => { const h = .92 + Math.random() * .16; A.noise({ dur: .13, vol: .2 * k, type: "bandpass", f0: 750 * h, f1: 1900 * h, q: 1.5, a: .05, dest: d, at: t }); A.noise({ dur: .11, vol: .07 * k, type: "highpass", f0: 3600, a: .05, dest: d, at: t }); A.tone({ type: "sawtooth", f0: 62 * h, f1: 88 * h, dur: .1, vol: .018 * k, a: .03, dest: d, at: t }); },
+  hume: (A, d, t) => { A.noise({ dur: .84, vol: .2, type: "bandpass", f0: 520, f1: 2300, q: 1.4, a: .42, dest: d, at: t }); A.noise({ dur: .8, vol: .06, type: "highpass", f0: 3200, a: .45, dest: d, at: t }); },
+  souffle: (A, d, t, k) => A.noise({ dur: .42, vol: .2 * k, type: "bandpass", f0: 1100, f1: 380, q: .8, a: .05, dest: d, at: t }),
+  grince: (A, d, t, k) => { for (let i = 0; i < 9; i++) A.tone({ type: "sawtooth", f0: 150 + i * 14 + Math.random() * 22, dur: .022, vol: .05 * k, a: .002, dest: d, at: t + i * .034 + Math.random() * .008 }); },
+  ouvre: (A, d, t, k) => { A.noise({ dur: .1, vol: .25 * k, type: "bandpass", f0: 700, f1: 1700, q: 1, a: .01, dest: d, at: t }); A.tone({ type: "triangle", f0: 130, f1: 260, dur: .1, vol: .14 * k, a: .004, dest: d, at: t }); },
+  langue: (A, d, t, k) => { A.tone({ f0: 240, f1: 620, dur: .12, vol: .1 * k, a: .01, dest: d, at: t }); A.noise({ dur: .05, vol: .12 * k, type: "bandpass", f0: 1300, q: 2, a: .002, dest: d, at: t }); },
+  slurp: (A, d, t, k) => { A.noise({ dur: .46, vol: .26 * k, type: "bandpass", f0: 420, f1: 2300, q: 3.4, a: .1, dest: d, at: t }); A.tone({ f0: 190, f1: 520, dur: .4, vol: .06 * k, a: .1, dest: d, at: t }); for (let i = 0; i < 7; i++) A.noise({ dur: .018, vol: .11 * k, type: "bandpass", f0: 900 + Math.random() * 1600, q: 5, a: .001, dest: d, at: t + .05 + i * .055 + Math.random() * .02 }); },
+  flop: (A, d, t, k) => { A.noise({ dur: .06, vol: .28 * k, type: "lowpass", f0: 1400, f1: 300, a: .001, dest: d, at: t }); A.tone({ f0: 190, f1: 90, dur: .09, vol: .18 * k, a: .002, dest: d, at: t }); },
+  gicle: (A, d, t, k) => { A.noise({ dur: .24, vol: .24 * k, type: "bandpass", f0: 2400, f1: 1100, q: .9, a: .01, dest: d, at: t }); A.tone({ f0: 330, f1: 170, dur: .2, vol: .07 * k, a: .01, dest: d, at: t }); for (let i = 0; i < 6; i++) A.tone({ f0: 900 + Math.random() * 900, f1: 500, dur: .03, vol: .035 * k, a: .002, dest: d, at: t + .2 + Math.random() * .3 }); },
+  goutte: (A, d, t, k) => A.tone({ f0: 620, f1: 1350, dur: .06, vol: .12 * k, a: .002, dest: d, at: t + .3 }),
+  tire: (A, d, t) => { A.noise({ dur: 1.05, vol: .09, type: "bandpass", f0: 600, f1: 1500, q: 1, a: .35, dest: d, at: t }); for (let i = 0; i < 15; i++) A.noise({ dur: .008, vol: .05 + Math.random() * .1, type: "highpass", f0: 2500 + Math.random() * 3000, a: .0006, dest: d, at: t + .2 + Math.random() * .8 }); },
+  expire: (A, d, t) => A.noise({ dur: 1.15, vol: .2, type: "bandpass", f0: 900, f1: 300, q: .7, a: .12, dest: d, at: t }),
+  rond: (A, d, t, k) => { A.tone({ f0: 240 + 60 * k, f1: 470 + 90 * k, dur: .07, vol: .16 * k, a: .006, dest: d, at: t - .01 }); A.noise({ dur: .05, vol: .1 * k, type: "lowpass", f0: 700, a: .004, dest: d, at: t }); },
+  lueur: (A, d, t, k) => A.noise({ dur: 1.1, vol: .035 * k, type: "bandpass", f0: 2400, f1: 7500, q: 6, a: .7, dest: d, at: t }),
+  ting: (A, d, t) => { for (const [f, v, l] of [[2637, .1, .9], [3951, .055, .7], [5274, .03, .5], [7902, .015, .3]]) A.tone({ f0: f, dur: l, vol: v, a: .001, dest: d, at: t }); },
+};
+export function sonEffet(A, dest, { fx, k = 1, cochon }, groink) { const t = A.ctx.currentTime + .006; if (fx === "groin") return groink(A, dest, cochon); SON[fx]?.(A, dest, t, k); }
