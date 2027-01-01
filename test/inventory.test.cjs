@@ -100,3 +100,12 @@ test("styles évolutifs : débloqués par les éliminations avec ce skin, sans p
   kill(14); assert(!has("viking~evo1")); kill(1); assert(has("viking~evo1") && !has("viking~evo2")); kill(25); assert(has("viking~evo2")); kill(40);
   assert(["evo1", "evo2", "evo3"].every(e => has("viking~" + e))); if (other) assert(!has(other + "~evo1"));
 });
+test("ramassage automatique coupé : rien en marchant dessus, la touche marche toujours, la ferraille reste automatique", () => {
+  const { q, R } = shop(), pris = []; Object.assign(q, { x: 0, z: 0 }); R.placeFor = () => ({ i: 0, stack: false }); R.takePickup = (sid, id) => { pris.push(id); R.state.pickups.delete(id); };
+  R.state.pickups.set("k", { kind: "ak", rar: 0, x: 0, y: 0, z: 0, ammo: 5 });
+  R.prefs.set("b", { auto: false }); R.autoPickup("b", q); assert.deepEqual(pris, []);
+  R.manualPickup(R.clientOf("b"), "k"); assert.deepEqual(pris, ["k"]);
+  R.state.pickups.set("s", { kind: "scrap", ammo: 20, x: 0, y: 0, z: 0 }); let n = 0; const H = R.horde; R.horde = { takeScrap: () => n++ }; R.autoPickup("b", q); R.horde = H; assert.equal(n, 1); R.state.pickups.delete("s");
+  for (const prefs of [{ auto: true }, {}]) { R.state.pickups.set("k", { kind: "ak", rar: 0, x: 0, y: 0, z: 0, ammo: 5 }); R.prefs.set("b", prefs); R.autoPickup("b", q); }
+  assert.deepEqual(pris, ["k", "k", "k"]);
+});

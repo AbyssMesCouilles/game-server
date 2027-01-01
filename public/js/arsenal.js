@@ -786,7 +786,7 @@ export const Arsenal = {
       const same = !D.heal && D.cat !== "throw" && this.inv.some(it => it.k === pk.kind);
       let act;
       if(pl && best.fixed)act=`<kbd>${keyLabel(b.interact)}</kbd> ${pk.kind==="extinguisher"?"Décrocher":pk.kind==="chair"?"Replier et prendre":"Prendre"} · ${esc(D.name)}`;
-      else if (pl && !same) act = `<span class="muted">Ramassage automatique</span>`;
+      else if (pl && !same && settings.autoPick !== false) act = `<span class="muted">Ramassage automatique</span>`;
       else if (pl) act = `<kbd>${keyLabel(b.interact)}</kbd> Ramasser`;
       else {
         const prefs = settings.slotPrefs || {}, pref = prefs[D.cat];

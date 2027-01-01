@@ -1,38 +1,55 @@
 {
-  "version": "S1.7.4",
-  "title": "Les bons cœurs",
+  "version": "S1.7.5",
+  "title": "Mains libres",
   "date": "1er janvier 2027",
   "sections": [
     {
-      "title": "Nouveau launcher (0.5.3)",
-      "icon": "🧠",
-      "intro": "Pour les processeurs à deux moitiés, dont une seule a un grand cache (certains AMD Ryzen X3D). Sur les autres PC, rien ne change.",
-      "items": [
-        "Le launcher range maintenant les fils du jeu qui font l’image sur la bonne moitié du processeur, d’une façon que Process Lasso ne défait plus.",
-        "Mesuré dans un launcher d’essai, un joueur seul, PC au calme : entre +9 % et +23 % d’images par seconde selon la mesure, et +40 à +50 % sur les 1 % d’images les plus lentes. Aucun gel en plus.",
-        "Un interrupteur « Meilleurs cœurs du processeur » apparaît dans les réglages du launcher sur ces PC. Si tu sens des à-coups avec le PC très chargé, coupe-le et relance le jeu.",
-        "Le launcher se met à jour tout seul à l’ouverture."
-      ]
-    },
-    {
-      "title": "Moins de mémoire vidéo",
-      "icon": "🧵",
+      "title": "Ramassage automatique au choix",
+      "icon": "🧲",
       "intro": "",
       "items": [
-        "Les motifs des tenues des passants étaient gardés deux fois sur la carte graphique : environ 70 Mo de moins sur la Ville en Ultra, 15 à 20 Mo en Haute (calculé). L’image est identique, et aucun à-coup quand un passant tombe (mesuré)."
-      ]
-    },
-    {
-      "title": "À savoir",
-      "icon": "💡",
-      "intro": "",
-      "items": [
-        "Le rangement des cœurs n’a pas encore été mesuré dans une vraie partie à plusieurs, ni pendant qu’un autre jeu tourne.",
-        "PC saturé à 100 % par autre chose : pas de gain dans ce cas, et quelques images un peu longues (12 à 20 ms)."
+        "Une touche (U par défaut, à changer dans Paramètres, Commandes) active ou coupe le ramassage automatique en pleine partie.",
+        "Le même réglage existe sous forme d’interrupteur dans Paramètres, Commandes, Ramassage. Ton choix est gardé d’une partie à l’autre.",
+        "Coupé : armes, soins et grenades restent au sol tant que tu n’appuies pas sur la touche Ramasser. La ferraille se ramasse toujours toute seule."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.7.4",
+      "title": "Les bons cœurs",
+      "date": "1er janvier 2027",
+      "sections": [
+        {
+          "title": "Nouveau launcher (0.5.3)",
+          "icon": "🧠",
+          "intro": "Pour les processeurs à deux moitiés, dont une seule a un grand cache (certains AMD Ryzen X3D). Sur les autres PC, rien ne change.",
+          "items": [
+            "Le launcher range maintenant les fils du jeu qui font l’image sur la bonne moitié du processeur, d’une façon que Process Lasso ne défait plus.",
+            "Mesuré dans un launcher d’essai, un joueur seul, PC au calme : entre +9 % et +23 % d’images par seconde selon la mesure, et +40 à +50 % sur les 1 % d’images les plus lentes. Aucun gel en plus.",
+            "Un interrupteur « Meilleurs cœurs du processeur » apparaît dans les réglages du launcher sur ces PC. Si tu sens des à-coups avec le PC très chargé, coupe-le et relance le jeu.",
+            "Le launcher se met à jour tout seul à l’ouverture."
+          ]
+        },
+        {
+          "title": "Moins de mémoire vidéo",
+          "icon": "🧵",
+          "intro": "",
+          "items": [
+            "Les motifs des tenues des passants étaient gardés deux fois sur la carte graphique : environ 70 Mo de moins sur la Ville en Ultra, 15 à 20 Mo en Haute (calculé). L’image est identique, et aucun à-coup quand un passant tombe (mesuré)."
+          ]
+        },
+        {
+          "title": "À savoir",
+          "icon": "💡",
+          "intro": "",
+          "items": [
+            "Le rangement des cœurs n’a pas encore été mesuré dans une vraie partie à plusieurs, ni pendant qu’un autre jeu tourne.",
+            "PC saturé à 100 % par autre chose : pas de gain dans ce cas, et quelques images un peu longues (12 à 20 ms)."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.7.3",
       "title": "Chaque chose à sa place",

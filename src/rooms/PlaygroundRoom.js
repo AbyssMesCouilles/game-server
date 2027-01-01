@@ -656,6 +656,7 @@ class PlaygroundRoom extends Room {
       if (dx * dx + dz * dz > radius2 || Math.abs(pk.y - p.y) > 1.0) continue;
       const di = this.dropInfo.get(id); if (di && di.by === sid && now - di.t < 2500) continue;
       if (pk.kind === "scrap") { if (di?.by === sid) continue; this.horde?.takeScrap(sid, p, id, pk); break; } // son propre tas : seulement avec la touche
+      if (this.prefs.get(sid)?.auto === false) continue; // ramassage automatique coupé par le joueur : seulement avec la touche
       const D = S.def(pk.kind); if (!D) continue;
       if (!D.heal && D.cat !== "throw" && [...p.inv].some(it => it.k === pk.kind && it.n >= (D.stack || 1))) continue; // déjà la même arme : rien ne bouge dans l'inventaire
       const pl = this.placeFor(p, sid, pk.kind); if (!pl) continue;

@@ -1,7 +1,7 @@
 import Collections from "../../shared/collections.js";
 // Point d'entrée : rendu, enchaînement des écrans (splash → pseudo → lobby → partie), salons, menu Échap, stats.
 import * as THREE from "three";
-import { settings, onSettingsChange, saveSettings, QUALITY, gfx, gfxLevel, ultraOn, aaOf, aaRatios, advanced, postActive, keyLabel } from "./settings.js";
+import { settings, onSettingsChange, saveSettings, invPrefs, QUALITY, gfx, gfxLevel, ultraOn, aaOf, aaRatios, advanced, postActive, keyLabel } from "./settings.js";
 import { FrameWindow } from "./frameTiming.js";
 import { audio } from "./audio.js";
 import { net } from "./net.js";
@@ -166,7 +166,7 @@ onSettingsChange(k => {
   if (k === "fullscreen") setFullscreen(settings.fullscreen);
   if (!k || ["gfx","quality","dynRes","dynLevel","resolution","renderScale","perfMode","ultraPerf","aa","aaMode","aaPerf","aaLevel","sunFlare","lowLat","fpsCap","lobbyFps"].includes(k) || k.startsWith("fx")) requestGraphics();
   if (k === "binds") game?.renderHints();
-  if (k === "slotPrefs") try { game?.room.send("inv:prefs", settings.slotPrefs || {}); } catch {} // emplacements préférés pris en compte tout de suite
+  if (k === "slotPrefs" || k === "autoPick") try { game?.room.send("inv:prefs", invPrefs()); } catch {} // emplacements préférés pris en compte tout de suite
 });
 // Plein écran : F11 bascule, et on garde le réglage synchronisé si le navigateur quitte le plein écran
 addEventListener("keydown", e => {
