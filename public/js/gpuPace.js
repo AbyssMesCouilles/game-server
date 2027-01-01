@@ -8,7 +8,7 @@
 // images suit ce temps, un peu plus long si des images restent en file. Elles partent à intervalle régulier et la file
 // reste presque vide. Rien ne change quand c'est le processeur ou le plafond du joueur qui limite.
 const RING = 16; // images suivies en même temps
-const LOURD = 6, LEGER = 5; // temps de la carte (ms) au-dessus duquel l'attente passe par une minuterie, et au-dessous duquel elle la quitte
+const LOURD = 12, LEGER = 10; // temps de la carte (ms) au-dessus duquel l'attente passe par une minuterie, et au-dessous duquel elle la quitte
 const FLOOR = 0.21, KICK = 18; // rendu direct : intervalle minimal, et durée de la relance (ms)
 
 export const gpuPace = {
