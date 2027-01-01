@@ -1,61 +1,25 @@
 {
-  "version": "S1.7",
-  "title": "Saison 1 · La bande au complet",
+  "version": "S1.7.1",
+  "title": "Sous le capot",
   "date": "1er janvier 2027",
   "sections": [
     {
-      "title": "Cent nouveaux objets",
-      "icon": "🎁",
-      "intro": "Troisième vague de Ciel de sucre. Soixante objets arrivent en boutique, quarante se gagnent par des quêtes.",
+      "title": "Moins de calcul à chaque image",
+      "icon": "⚡",
+      "intro": "Le même jeu, la même image, avec moins de travail pour ton processeur.",
       "items": [
-        "Vingt tenues, douze emotes, huit poses, douze sacs à dos et douze revêtements d’armes.",
-        "Six effets d’élimination, six traînées, dix bannières, dix tags et quatre écrans de chargement.",
-        "Six lots en boutique, à 30 % de moins que les objets achetés un par un : Embarquement couture, Mamie et sa bande, Home studio, Premier pupitre, Veilleur de nuit et Fête surprise."
+        "Moteur d’affichage : les objets, les matières et les personnages sont tous rangés en mémoire de la même façon. Le navigateur les lit plus vite à chaque image.",
+        "Interface : les jauges du jetpack, du soin et de l’endurance, le viseur et le marqueur du largage ne sont réécrits que lorsqu’ils bougent à l’écran, au lieu d’une fois par image."
       ]
     },
     {
-      "title": "Vingt tenues, cinq collections",
-      "icon": "👗",
-      "intro": "De la couture en plein ciel, de la laine, un orchestre, des métiers de nuit et un goûter d’anniversaire.",
+      "title": "Ultra performance",
+      "icon": "🚀",
+      "intro": "Ces changements ne concernent que le réglage Ultra performance.",
       "items": [
-        "Haute Altitude : Ombelle et sa robe en voile de parachute, Dame Cachet, Gaspard Hélice et Mistral.",
-        "Club Maille : Mamie Pelote, Gus Jacquard, Côme Torsade et Ninon Pompon.",
-        "Grand Orchestre : Dame Violoncelle, Major Hélicon, Mademoiselle Musette et Potard.",
-        "Les Petits Métiers du ciel : Lumignon, qui allume les étoiles, Barbe-Rose, Tess Tonnerre et Madame Vermillon.",
-        "Fête surprise : Altesse Hélium, Toutou Pouic, Sire Carton et Lise Languette."
-      ]
-    },
-    {
-      "title": "Emotes, poses et effets",
-      "icon": "🥁",
-      "intro": "",
-      "items": [
-        "Douze emotes. Deux se jouent à plusieurs : La fanfare du quartier, où chaque ami qui te rejoint prend un autre instrument, et Boîte à rythmes.",
-        "Les dix autres : Contre-ut, Tapis rose, Photo de bande, Les juges sont formels, Un, deux, trois… soleil !, J’ai la fève !, Atterrissage couture, Au pied, l’orage !, Allumage des étoiles et Sculpteur de ballons.",
-        "Ce que ces emotes posent par terre (le tapis, les cercles de la Boîte à rythmes, le guéridon, les confettis) se pose sur les pistes, les routes et les dalles peintes des cartes, et épouse la marche au bord d’une piste.",
-        "Huit poses pour le salon, dont Critique de mode, Sous voile et Bolide en carton.",
-        "Six effets d’élimination, chacun avec son propre son : Retour à l’expéditeur, Une étoile de plus, Largage, Ba-dam tss, Pfuiiit et Dix sur dix.",
-        "Six traînées : Réverbères du ciel, Fil de laine, Courrier en retard, Chaussettes orphelines, Fausses notes et Pluie de gommettes."
-      ]
-    },
-    {
-      "title": "Sacs, armes et profil",
-      "icon": "🎒",
-      "intro": "",
-      "items": [
-        "Douze sacs à dos, de la Voile de secours à la Hotte d’étoiles.",
-        "Douze revêtements d’armes. Six bougent tout seuls : Bouquet final, Papier bulle, Seize pas, Couchant à la gouache, Toile de chapiteau et Baudruche.",
-        "Dix bannières, dix tags et quatre écrans de chargement, dont la photo de classe de toute la bande.",
-        "Ton pseudo se lit mieux sur toutes les bannières, les anciennes aussi : blanc franc et contour net."
-      ]
-    },
-    {
-      "title": "Quêtes",
-      "icon": "📜",
-      "intro": "",
-      "items": [
-        "Quarante nouvelles quêtes, une par objet à gagner.",
-        "L’onglet Quêtes affiche maintenant le nom et la phrase de chaque récompense."
+        "Habitants, gardes du Braquage, feuillages et petits objets du décor (portes, caisses, barrières, bidons, gobelets) sont dessinés par lots au lieu d’un par un. Le gain est le plus net sur les cartes chargées.",
+        "Les habitants et les événements de la carte avancent 480 fois par seconde au plus. Toi, ta caméra, tes tirs et tes amis restez calculés à chaque image.",
+        "Apocalypse : les tourelles et les zombies de la Décharge mêlés à la horde sont dessinés par lots eux aussi."
       ]
     },
     {
@@ -63,9 +27,8 @@
       "icon": "🔧",
       "intro": "",
       "items": [
-        "Mains : sur 53 tenues, un point de la peau partait en épine quand le poignet se pliait, par exemple en visant avec une arme longue. C’est réglé pour toutes les tenues.",
-        "Casier : chaque tag de profil tient en entier dans sa carte.",
-        "Launcher : à chaque ouverture, le jeu demandait une image qui n’existe pas (sans effet visible). Il ne la demande plus."
+        "Changer un réglage graphique en pleine partie pouvait faire tomber le jeu à 9 images par seconde, et il y restait. C’est réglé.",
+        "Passer en Ultra performance en pleine partie ne donne plus une image sombre ni des tenues mélangées pendant un instant."
       ]
     },
     {
@@ -73,14 +36,96 @@
       "icon": "💡",
       "intro": "",
       "items": [
-        "Les accessoires, les images et les musiques des nouvelles emotes sont préparés d’avance, au salon et derrière l’écran de chargement : en lancer une ne fait pas sauter l’image. En échange, la toute première partie peut mettre quelques dixièmes de seconde de plus à s’ouvrir si tu la lances dès l’ouverture du jeu. Les parties suivantes se chargent comme avant.",
-        "Une partie à quatre habillée avec la vague tourne aussi vite qu’avec les anciens objets (3 % d’écart, dans le bruit de la mesure).",
-        "Les six sons des effets d’élimination ont été réglés par le calcul : personne ne les a encore écoutés. Si l’un sonne mal ou trop fort, dis-le.",
-        "Le jeu installé grossit de 1,8 Mo (25,3 → 27,1 Mo)."
+        "Premières mesures, en 1440p avec trois joueurs : environ 20 % d’images par seconde en plus en Haute sur Aéropostale et sur la Ville, environ 50 % au Mall en Ultra performance. Ces mesures sont courtes et varient beaucoup d’un passage à l’autre : le vrai gain reste à confirmer.",
+        "Le 1 % low (les images les plus lentes) n’a pas de gain prouvé.",
+        "En Haute et en Performance, l’image ne change pas. En Ultra performance, quelques points de l’image peuvent changer très légèrement."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.7",
+      "title": "Saison 1 · La bande au complet",
+      "date": "1er janvier 2027",
+      "sections": [
+        {
+          "title": "Cent nouveaux objets",
+          "icon": "🎁",
+          "intro": "Troisième vague de Ciel de sucre. Soixante objets arrivent en boutique, quarante se gagnent par des quêtes.",
+          "items": [
+            "Vingt tenues, douze emotes, huit poses, douze sacs à dos et douze revêtements d’armes.",
+            "Six effets d’élimination, six traînées, dix bannières, dix tags et quatre écrans de chargement.",
+            "Six lots en boutique, à 30 % de moins que les objets achetés un par un : Embarquement couture, Mamie et sa bande, Home studio, Premier pupitre, Veilleur de nuit et Fête surprise."
+          ]
+        },
+        {
+          "title": "Vingt tenues, cinq collections",
+          "icon": "👗",
+          "intro": "De la couture en plein ciel, de la laine, un orchestre, des métiers de nuit et un goûter d’anniversaire.",
+          "items": [
+            "Haute Altitude : Ombelle et sa robe en voile de parachute, Dame Cachet, Gaspard Hélice et Mistral.",
+            "Club Maille : Mamie Pelote, Gus Jacquard, Côme Torsade et Ninon Pompon.",
+            "Grand Orchestre : Dame Violoncelle, Major Hélicon, Mademoiselle Musette et Potard.",
+            "Les Petits Métiers du ciel : Lumignon, qui allume les étoiles, Barbe-Rose, Tess Tonnerre et Madame Vermillon.",
+            "Fête surprise : Altesse Hélium, Toutou Pouic, Sire Carton et Lise Languette."
+          ]
+        },
+        {
+          "title": "Emotes, poses et effets",
+          "icon": "🥁",
+          "intro": "",
+          "items": [
+            "Douze emotes. Deux se jouent à plusieurs : La fanfare du quartier, où chaque ami qui te rejoint prend un autre instrument, et Boîte à rythmes.",
+            "Les dix autres : Contre-ut, Tapis rose, Photo de bande, Les juges sont formels, Un, deux, trois… soleil !, J’ai la fève !, Atterrissage couture, Au pied, l’orage !, Allumage des étoiles et Sculpteur de ballons.",
+            "Ce que ces emotes posent par terre (le tapis, les cercles de la Boîte à rythmes, le guéridon, les confettis) se pose sur les pistes, les routes et les dalles peintes des cartes, et épouse la marche au bord d’une piste.",
+            "Huit poses pour le salon, dont Critique de mode, Sous voile et Bolide en carton.",
+            "Six effets d’élimination, chacun avec son propre son : Retour à l’expéditeur, Une étoile de plus, Largage, Ba-dam tss, Pfuiiit et Dix sur dix.",
+            "Six traînées : Réverbères du ciel, Fil de laine, Courrier en retard, Chaussettes orphelines, Fausses notes et Pluie de gommettes."
+          ]
+        },
+        {
+          "title": "Sacs, armes et profil",
+          "icon": "🎒",
+          "intro": "",
+          "items": [
+            "Douze sacs à dos, de la Voile de secours à la Hotte d’étoiles.",
+            "Douze revêtements d’armes. Six bougent tout seuls : Bouquet final, Papier bulle, Seize pas, Couchant à la gouache, Toile de chapiteau et Baudruche.",
+            "Dix bannières, dix tags et quatre écrans de chargement, dont la photo de classe de toute la bande.",
+            "Ton pseudo se lit mieux sur toutes les bannières, les anciennes aussi : blanc franc et contour net."
+          ]
+        },
+        {
+          "title": "Quêtes",
+          "icon": "📜",
+          "intro": "",
+          "items": [
+            "Quarante nouvelles quêtes, une par objet à gagner.",
+            "L’onglet Quêtes affiche maintenant le nom et la phrase de chaque récompense."
+          ]
+        },
+        {
+          "title": "Corrections",
+          "icon": "🔧",
+          "intro": "",
+          "items": [
+            "Mains : sur 53 tenues, un point de la peau partait en épine quand le poignet se pliait, par exemple en visant avec une arme longue. C’est réglé pour toutes les tenues.",
+            "Casier : chaque tag de profil tient en entier dans sa carte.",
+            "Launcher : à chaque ouverture, le jeu demandait une image qui n’existe pas (sans effet visible). Il ne la demande plus."
+          ]
+        },
+        {
+          "title": "À savoir",
+          "icon": "💡",
+          "intro": "",
+          "items": [
+            "Les accessoires, les images et les musiques des nouvelles emotes sont préparés d’avance, au salon et derrière l’écran de chargement : en lancer une ne fait pas sauter l’image. En échange, la toute première partie peut mettre quelques dixièmes de seconde de plus à s’ouvrir si tu la lances dès l’ouverture du jeu. Les parties suivantes se chargent comme avant.",
+            "Une partie à quatre habillée avec la vague tourne aussi vite qu’avec les anciens objets (3 % d’écart, dans le bruit de la mesure).",
+            "Les six sons des effets d’élimination ont été réglés par le calcul : personne ne les a encore écoutés. Si l’un sonne mal ou trop fort, dis-le.",
+            "Le jeu installé grossit de 1,8 Mo (25,3 → 27,1 Mo)."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.6.12",
       "title": "Saison 1 · Plein régime, tout le temps",
