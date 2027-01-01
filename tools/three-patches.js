@@ -395,6 +395,20 @@ function setValueV4fArray( gl, v ) {
   const matrices = ["\tupdateMatrix() {", "\tupdateMatrixWorld( force ) {", "\tupdateWorldMatrix( updateParents, updateChildren ) {"].map(d => bloc(d, objet3D).texte).join("\n\n");
   if (/\bsuper\b|\}\n\tto/.test(matrices) || matrices.split("\n\t}").length !== 4) throw new Error("three.js : boucles de matrices inattendues");
   for (const famille of ["Mesh extends Object3D", "Group extends Object3D", "Bone extends Object3D", "InstancedMesh extends Mesh"]) rep("class " + famille + " {\n", "class " + famille + " {\n\n" + matrices + "\n");
+  // 25) setProgram, appelée pour chaque objet dessiné, relisait jusqu'à seize fois les mêmes champs de l'objet, de la matière et de
+  //     la géométrie : lus une fois au début. Aucun ne peut changer pendant l'appel (natures de l'objet et de la matière, numéro,
+  //     tableaux de la géométrie ; onBeforeCompile, seule fonction du jeu appelée au milieu, ne touche qu'au shader).
+  {
+    const { texte, debut, fin } = bloc("function setProgram( camera, scene, geometry, material, object ) {"), i = texte.indexOf("\n");
+    const lus = { oLot: "object.isBatchedMesh", oCopies: "object.isInstancedMesh", oOs: "object.isSkinnedMesh", mStandard: "material.isMeshStandardMaterial", mShader: "material.isShaderMaterial", mLambert: "material.isMeshLambertMaterial", mBasique: "material.isMeshBasicMaterial", mNumero: "material.id", mReflets: "material.envMap", mBrouillard: "material.fog", gFormes: "geometry.morphAttributes", gAttributs: "geometry.attributes" };
+    let corps = texte.slice(i);
+    for (const [nom, champ] of Object.entries(lus)) {
+      const motif = new RegExp("(?<![\\w$.])" + champ.replace(".", "\\.") + "\\b(?! = )", "g");
+      if (corps.split(nom).length > 1 || !motif.test(corps) || new RegExp("(?<![\\w$.])" + champ.replace(".", "\\.") + " [-+*/|&?]*= ").test(corps)) throw new Error("three.js : setProgram a changé : " + champ);
+      corps = corps.replace(motif, nom);
+    }
+    src = src.slice(0, debut) + texte.slice(0, i) + "\n\n\t\t\tconst " + Object.entries(lus).map(([nom, champ]) => nom + " = " + champ).join(", ") + ";" + corps + src.slice(fin);
+  }
   return src;
 }
 
