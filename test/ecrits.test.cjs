@@ -6,10 +6,10 @@ const src = readFileSync(require.resolve("../public/js/ecrits.js"), "utf8");
 const module_ = import("data:text/javascript;base64," + Buffer.from(src).toString("base64"));
 
 /** Faux élément dans un cadre : le strict nécessaire pour mesurer. */
-function jauge(largeur, hauteur, bord, z) {
+function jauge(largeur, hauteur, bord, z, left = 0, bottom = hauteur) {
   let lectures = 0;
   Object.assign(globalThis, { innerWidth: 2560, innerHeight: 1440, devicePixelRatio: z, getComputedStyle: () => ({ borderTopWidth: bord + "px", borderLeftWidth: bord + "px" }) });
-  const cadre = { getBoundingClientRect: () => { lectures++; return { width: largeur, height: hauteur }; } };
+  const cadre = { getBoundingClientRect: () => { lectures++; return { width: largeur, height: hauteur, left, bottom }; } };
   return { el: { parentElement: cadre }, cadre, lectures: () => lectures };
 }
 
@@ -40,27 +40,30 @@ test("sous 400 images par seconde, aucune image n'est sautée, même à cadence 
 
 test("longueur arrondie au point : même bord que la valeur exacte, zéro et plein gardés", async () => {
   const { auPoint } = await module_;
-  for (const [cadre, bord, z, haut] of [[260, 0, 1, false], [260, 0, 1.25, false], [58, 2, 1, true], [58, 1.6, 1.25, true], [58, 2, 1.5, true], [280, 1, 2, false]]) {
-    const { el, lectures } = jauge(cadre, cadre, bord, z), long = (cadre - 2 * bord) * z, vues = new Set();
+  // la dernière valeur : où commence le cadre, en points d'écran, parfois entre deux points
+  for (const [cadre, bord, z, haut, place] of [[260, 0, 1, false, 510], [260, 0, 1, false, 510.5], [260, 0, 1.25, false, 637.5], [58, 2, 1, true, 1418], [58, 1.6, 1.25, true, 872.5], [58, 2, 1.5, true, 1047], [58, 2, 1, true, 700.25], [280, 1, 2, false, 77.75]]) {
+    const { el, lectures } = jauge(cadre, cadre, bord, z, place / z, place / z), long = (cadre - 2 * bord) * z, vues = new Set(), pied = haut ? place - bord * z : place + bord * z;
     for (let i = 0; i <= 10000; i++) {
-      const v = auPoint(el, i / 100, haut), exact = i / 1e4 * long; vues.add(v);
+      const v = auPoint(el, i / 100, haut); vues.add(v);
       // le navigateur garde des soixante-quatrièmes de point, arrondis vers le bas, puis cale le bord au point
-      const cale = p => Math.round(Math.floor(p * 64 + 1e-6) / 64);
+      const cale = p => { const d = Math.floor(p * 64 + 1e-4) / 64; return Math.floor((haut ? pied - d : pied + d) + 0.5); };
       assert.ok(v >= 0 && v <= 100);
-      if (Math.abs(exact % 1 - 0.5) > 1 / 32) assert.equal(cale(v / 100 * long), cale(exact), `${i / 100} % de ${long}`);
+      assert.equal(cale(v / 100 * long), cale(i / 1e4 * long), `${i / 100} % de ${long}, cadre à ${place}`);
     }
     assert.equal(auPoint(el, 0, haut), 0); assert.equal(auPoint(el, 100, haut), 100);
     assert.ok(vues.size <= long + 2); assert.equal(lectures(), 1);
   }
 });
 
-test("jauge cachée : valeur exacte, et nouvelle mesure quand elle se montre ou que la fenêtre change", async () => {
+test("jauge cachée : valeur exacte, quatre mesures par seconde au plus, et une nouvelle quand elle se montre ou que la fenêtre change", async t => {
   const { auPoint } = await module_;
+  let T = 1000; t.mock.method(performance, "now", () => T);
   const J = jauge(0, 0, 0, 1);
-  assert.equal(auPoint(J.el, 33.3), 33.3); assert.equal(auPoint(J.el, 33.3), 33.3); assert.equal(J.lectures(), 2);
-  J.cadre.getBoundingClientRect = () => ({ width: 100, height: 10 });
+  for (let i = 0; i < 1000; i++) { assert.equal(auPoint(J.el, 33.3), 33.3); T++; }
+  assert.equal(J.lectures(), 4);
+  J.cadre.getBoundingClientRect = () => ({ width: 100, height: 10, left: 0, bottom: 10 });
   assert.equal(auPoint(J.el, 33.3), 33);
-  J.cadre.getBoundingClientRect = () => ({ width: 200, height: 10 }); globalThis.innerWidth = 1920;
+  J.cadre.getBoundingClientRect = () => ({ width: 200, height: 10, left: 0, bottom: 10 }); globalThis.innerWidth = 1920;
   assert.equal(auPoint(J.el, 33.3), 33.5);
 });
 

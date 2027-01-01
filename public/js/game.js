@@ -1114,8 +1114,9 @@ export class PlaygroundGame {
   }
   /** Barre de soin (en %) : écrite quand son bord avance d'un point d'écran. */
   paintHeal(pct) {
+    if (!page.ouverte) return;
     const v = auPoint(this.dom.healFill, pct);
-    if (v !== this.healVu && page.ouverte) { this.healVu = v; this.dom.healFill.style.width = v + "%"; }
+    if (v !== this.healVu) { this.healVu = v; this.dom.healFill.style.width = v + "%"; }
   }
   cancelHeal(fromServer) {
     if (!this.heal) return;
@@ -1498,8 +1499,9 @@ export class PlaygroundGame {
     const left = Math.max(0, ((this.jetReady || 0) - performance.now()) / 1000), d = this.dom;
     const k = left > 0 ? Math.ceil(left) : 0;
     if (k !== this.jetShown) { this.jetShown = k; d.jetTxt.textContent = k ? k + " s" : ""; d.jetCd.classList.toggle("ready", !k); d.jetKey.textContent = keyLabel(settings.binds.jetpack); }
+    if (left && !page.ouverte) return;
     const h = left > 0 ? auPoint(d.jetFill, (1 - left / (JET.cd * this.skx.jetCd)) * 100, true) : 0;
-    if (h !== this.jetVu && (page.ouverte || !left)) { this.jetVu = h; d.jetFill.style.height = h + "%"; }
+    if (h !== this.jetVu) { this.jetVu = h; d.jetFill.style.height = h + "%"; }
   }
   addTrauma(t) { this.trauma = Math.min(1, this.trauma + t); }
 
@@ -2295,7 +2297,7 @@ export class PlaygroundGame {
     this.gapVu = v; this.gapEcrit = now; this.dom.cross.style.setProperty("--gap", v.toFixed(2) + "px");
   }
   /** Barre d'endurance : glisse en 0,1 s avec la courbe « ease » de CSS, comme sa transition d'avant, mais n'écrit que si son bord avance
-   *  d'un point d'écran, au lieu d'une mise en page à chaque image. À l'arrêt, la valeur exacte. */
+   *  d'un point d'écran, au lieu d'une mise en page à chaque image. En mouvement, calée au quart de pour cent. À l'arrêt, la valeur exacte. */
   moveStamina(to) {
     if (to === this.stTo && this.stVu === to) return;
     const now = performance.now(), k = (now - this.stAt) / 100, neuf = to !== this.stTo;
@@ -2307,8 +2309,9 @@ export class PlaygroundGame {
     }
     if (neuf) { this.stFrom = v ?? to; this.stTo = to; this.stAt = now; }
     if (settings.uiAnim === false || v === undefined) { v = to; this.stAt = -1e9; }
-    if (v !== to) v = auPoint(this.dom.st, v);
-    if (v !== this.stVu && page.ouverte) { this.stVu = v; this.dom.st.style.width = v + "%"; }
+    if (!page.ouverte) return;
+    if (v !== to) v = auPoint(this.dom.st, Math.round(v * 4) / 4);
+    if (v !== this.stVu) { this.stVu = v; this.dom.st.style.width = v + "%"; }
   }
   updateHud(dt) {
     this.updateMates(dt);

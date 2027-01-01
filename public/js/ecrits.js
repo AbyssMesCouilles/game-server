@@ -27,16 +27,19 @@ export function classe(el, nom, oui) {
 export function texte(el, t) {
   if (el._texte !== t) { el._texte = t; el.textContent = t; }
 }
-/** Longueur d'une jauge (en % de son cadre), arrondie au point d'écran. Le navigateur arrondit déjà son bord au point : l'image est la même,
- *  mais deux valeurs voisines deviennent égales. Pour une jauge à bord droit, collée au côté d'où elle part. Zéro et plein restent exacts. */
+/** Longueur d'une jauge (en % de son cadre), calée sur le point d'écran où le navigateur pose déjà son bord : l'image est la même,
+ *  mais deux valeurs voisines deviennent égales. Pour une jauge à bord droit : elle part de la gauche, ou du bas (haut). Zéro et plein restent
+ *  exacts. Le calcul est celui du navigateur : longueur en soixante-quatrièmes de point, arrondie vers le bas, puis bord arrondi au point. */
 export function auPoint(el, pct, haut) {
+  if (pct <= 0 || pct >= 100) return pct;
   let c = el._cadre;
-  if (!c || c.w !== innerWidth || c.h !== innerHeight || c.z !== devicePixelRatio) {
-    // une lecture de la page par taille de fenêtre, pas par image
-    const cadre = el.parentElement, q = cadre.getBoundingClientRect(), s = getComputedStyle(cadre), z = devicePixelRatio;
-    const long = (haut ? q.height - 2 * parseFloat(s.borderTopWidth) : q.width - 2 * parseFloat(s.borderLeftWidth)) * z;
-    if (!(long > 0)) return pct; // cachée : on mesurera quand elle se verra
-    c = el._cadre = { w: innerWidth, h: innerHeight, z, long };
+  if (!c || c.w !== innerWidth || c.h !== innerHeight || c.z !== devicePixelRatio || (!c.long && performance.now() >= c.relire)) {
+    // une lecture de la page par taille de fenêtre, pas par image ; cachée : quatre essais par seconde, et la valeur exacte en attendant
+    const cadre = el.parentElement, q = cadre.getBoundingClientRect(), s = getComputedStyle(cadre), z = devicePixelRatio, a64 = v => Math.round(v * z * 64) / 64;
+    const bord = a64(parseFloat(haut ? s.borderTopWidth : s.borderLeftWidth)), long = Math.max(0, a64(haut ? q.height : q.width) - 2 * bord);
+    c = el._cadre = { w: innerWidth, h: innerHeight, z, long, pied: haut ? a64(q.bottom) - bord : a64(q.left) + bord, relire: performance.now() + 250 };
   }
-  return Math.min(100, Math.round(pct / 100 * c.long) / c.long * 100);
+  if (!c.long) return pct;
+  const d = Math.floor(pct / 100 * c.long * 64 + 1e-4) / 64, p = c.pied;
+  return Math.max(0, Math.min(100, (haut ? p - Math.floor(p - d + 0.5) : Math.floor(p + d + 0.5) - p) / c.long * 100));
 }
