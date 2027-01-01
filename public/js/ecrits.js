@@ -15,6 +15,10 @@ export function style(el, nom, v) {
   const vus = el._ecrits ||= {};
   if (vus[nom] !== v) { vus[nom] = v; el.style.setProperty(nom, v); }
 }
+/** Classe mise ou retirée seulement si elle change : add, remove et toggle réécrivent l'attribut même quand rien ne bouge. */
+export function classe(el, nom, oui) {
+  if (el.classList.contains(nom) !== oui) el.classList.toggle(nom, oui);
+}
 /** Texte écrit par un seul endroit du code. */
 export function texte(el, t) {
   if (el._texte !== t) { el._texte = t; el.textContent = t; }
