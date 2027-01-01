@@ -87,7 +87,7 @@ export class HabitantsLot {
 
   /** voulue : définition des motifs demandée par le réglage en cours (character.js). */
   constructor(game, chars = [], voulue = null) {
-    this.voulue = voulue; this.game = game; this.renderer = game.renderer; this.scene = game.scene; this.enabled = true; this.tour = 0; this.vus = 0; this.seuls = 0; this.attendus = 0; this.aAlleger = false; this.alleges = new WeakSet();
+    this.voulue = voulue; this.game = game; this.renderer = game.renderer; this.scene = game.scene; this.enabled = true; this.tour = 0; this.vus = 0; this.seuls = 0; this.attendus = 0; this.vuAllege = 0; this.cadre = null;
     this.places = new Array(MAX).fill(null); this.formes = new Map(); this.motifs = []; this.sales = new Uint8Array(MAX);
     this.data = new Float32Array(LARGE * MAX * 4); this.table = new T.DataTexture(this.data, LARGE, MAX, T.RGBAFormat, T.FloatType); this.table.needsUpdate = true;
     this.U = { hOs: { value: this.table }, hMotifs: { value: null }, hVisiere: { value: null } };
@@ -177,19 +177,40 @@ export class HabitantsLot {
     if (e && f !== this.finesse) { this.finesse = f; gl.texParameterf(A, e.TEXTURE_MAX_ANISOTROPY_EXT, Math.max(1, f)); }
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, map.flipY); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, map.premultiplyAlpha); gl.pixelStorei(gl.UNPACK_ALIGNMENT, map.unpackAlignment); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
     gl.texSubImage3D(A, 0, 0, 0, i, this.cote, this.cote, 1, gl.RGBA, gl.UNSIGNED_BYTE, map.image); if (!serie) gl.generateMipmap(A);
-    this.motifs[i] = { map, v: map.version }; this.aAlleger = true; return i;
+    this.motifs[i] = { map, v: map.version, seul: 0, garde: false }; return i;
   }
   /** La table du lot contient déjà chaque motif. La copie « un par un » de la même image, envoyée au chargement, ne sert qu'aux
-   *  personnages dessinés seuls : elle est rendue à la carte graphique, une seule fois par motif (5 Mo par tenue en Ultra, 75 Mo sur
-   *  la Ville). Si quelqu'un est dessiné seul avec ce motif plus tard (passant touché, joueur qui met la tenue), elle repart toute
-   *  seule et reste alors en place. Mesuré : aucune image plus longue au renvoi. Un motif porté par quelqu'un dessiné seul à ce
-   *  moment-là est revu plus tard (toutes les 256 images). */
-  allege(S) {
-    let reste = false; const g = this.game, seuls = new Set(), note = c => { for (const m of c?.materials || RIEN) if (m.map) seuls.add(m.map); };
+   *  personnages dessinés seuls : elle est rendue à la carte graphique tant que personne n'est dessiné seul avec (5 Mo par tenue en
+   *  Ultra, 75 Mo sur la Ville). Revu toutes les 2 secondes ; une copie qui a servi reste encore 20 secondes. */
+  allege(S, t) {
+    this.vuAllege = t; const g = this.game, seuls = new Set(), note = c => { const m = c?.one?.mat?.map; if (m) seuls.add(m); for (const x of c?.materials || RIEN) if (x.map) seuls.add(x.map); };
     note(g.me); for (const r of g.remotes?.values() || RIEN) note(r.char); for (const o of g.npcs.values()) if (o.char.root.visible && !o.char.placeLot?.pris) note(o.char);
-    for (const x of this.motifs) { const map = x?.map; if (!map || this.alleges.has(map) || !S.get(map).__webglTexture) continue; if (seuls.has(map)) { reste = true; continue; } this.alleges.add(map); map.dispose(); }
-    this.aAlleger = reste;
+    for (const x of this.motifs) {
+      const map = x?.map; if (!map || x.garde || !S.get(map).__webglTexture) continue;
+      // revenue sans passer par rend() : quelqu'un d'inconnu la dessine, elle reste pour de bon
+      if (map.libreLot) { map.libreLot = false; x.garde = true; continue; }
+      if (seuls.has(map)) { x.seul = t; continue; }
+      if (x.seul && t - x.seul < 20000) continue;
+      map.libreLot = true; map.dispose();
+    }
   }
+  /** Quelqu'un va être dessiné seul avec un motif dont la copie a été rendue (passant touché, joueur qui met la tenue) : la copie
+   *  est refaite sur la carte graphique à partir de la couche de la table, sans rien renvoyer depuis la mémoire du jeu. Avant, le
+   *  dessin d'origine (1024 points de côté en Ultra) repartait en entier au moment du tir. */
+  rend(map, S) {
+    map.libreLot = false; const i = this.motifs.findIndex(x => x?.map === map), x = this.motifs[i];
+    // motif absent de la table ou changé depuis : envoi normal, depuis le dessin d'origine
+    if (!x || x.v !== map.version || map.image.width !== this.cote || S.get(map).__webglTexture) return;
+    const r = this.renderer, gl = r.getContext(), src = map.source; x.seul = performance.now();
+    src.dataReady = false; try { r.initTexture(map); } finally { src.dataReady = true; } // la place est réservée, rien n'est envoyé
+    const tex = S.get(map).__webglTexture; if (!tex) return;
+    const avant = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); this.cadre ||= gl.createFramebuffer();
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.cadre); gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.gl, 0, i);
+    r.state.bindTexture(gl.TEXTURE_2D, tex); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, this.cote, this.cote); gl.generateMipmap(gl.TEXTURE_2D); r.state.unbindTexture();
+    gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, avant);
+  }
+  /** Personnage dessiné seul dans cette image : ses motifs rendus reviennent avant le dessin. */
+  seul(c, S) { const m = c.one?.mat?.map; if (m?.libreLot) this.rend(m, S); for (const x of c.materials || RIEN) if (x.map?.libreLot) this.rend(x.map, S); }
 
   // ---------- Une place par personnage ----------
   /** Ce personnage peut-il être dessiné par le lot dans cette image ? Couleurs unies sans Ultra performance : un par un, comme toujours. */
@@ -227,16 +248,18 @@ export class HabitantsLot {
     if (this.gl && S.get(this.U.hMotifs.value).__webglTexture !== this.gl) { this.U.hMotifs.value = null; this.motifs.length = 0; this.refait(this.cote); }
     for (const o of g.npcs.values()) {
       const c = o.char; let p = c.placeLot;
-      if (!p) { const i = this.places.indexOf(null); if (i < 0) { this.seuls++; continue; } p = c.placeLot = this.places[i] = { c, i, tour, vu: false, pris: false, inv: new T.Matrix4(), v: new Float64Array(16), x: NaN, y: 0, z: 0, q: 0, w: 0, skin: null, modele: null, lot: null, id: -1, sk: null, nb: 0, mats: RIEN, motif: null, un: null }; }
+      if (!p) { const i = this.places.indexOf(null); if (i < 0) { this.seuls++; if (c.root.visible) this.seul(c, S); continue; } p = c.placeLot = this.places[i] = { c, i, tour, vu: false, pris: false, inv: new T.Matrix4(), v: new Float64Array(16), x: NaN, y: 0, z: 0, q: 0, w: 0, skin: null, modele: null, lot: null, id: -1, sk: null, nb: 0, mats: RIEN, motif: null, un: null }; }
       p.tour = tour;
       if (!c.root.visible) { this.montre(p, false); continue; }
-      if (!this.permis(o, c)) { this.lache(p); this.seuls++; continue; }
+      if (!this.permis(o, c)) { this.lache(p); this.seuls++; this.seul(c, S); continue; }
       if (p.skin !== c.skin || p.modele !== (c.model || (c.one?.mesh?.visible ? c.one : null))) { this.lache(p); this.tenue(p, c); }
-      if (p.id < 0 || p.un && !p.un.mesh.visible) { this.lache(p); this.seuls++; continue; }
-      this.pose(o, c, p);
+      if (p.id < 0 || p.un && !p.un.mesh.visible) { this.lache(p); this.seuls++; this.seul(c, S); continue; }
+      this.pose(o, c, p); if (!p.pris) this.seul(c, S);
     }
     for (let i = 0; i < MAX; i++) if (this.places[i] && this.places[i].tour !== tour) this.libere(i);
-    this.envoie(S); if (this.aAlleger && !g.warmSteps && !(tour & 255)) this.allege(S);
+    this.envoie(S);
+    if (g.me) this.seul(g.me, S); for (const r of g.remotes?.values() || RIEN) if (r.char) this.seul(r.char, S);
+    if (!g.warmSteps && !(tour & 63)) { const t = performance.now(); if (t - this.vuAllege > 2000) this.allege(S, t); }
     this.cousu.visible = this.cousu.vus > 0 || g.warmSteps > 0; if (this.soldat) this.soldat.visible = this.soldat.vus > 0 || g.warmSteps > 0;
   }
   pose(o, c, p) {
@@ -282,6 +305,6 @@ export class HabitantsLot {
   reset() { for (let i = 0; i < MAX; i++) if (this.places[i]) this.libere(i); }
   dispose() {
     this.reset(); this.enabled = false; for (const b of [this.cousu, this.soldat]) if (b) { b.removeFromParent(); b.dispose(); b.material.dispose(); }
-    this.ombre.dispose(); this.table.dispose(); this.motifsLibres(); this.formes.clear(); this.game = this.base = this.relief = this.corps = null; this.U.hVisiere.value = null;
+    this.ombre.dispose(); this.table.dispose(); if (this.cadre) { this.renderer.getContext().deleteFramebuffer(this.cadre); this.cadre = null; } for (const x of this.motifs) if (x?.map) x.map.libreLot = false; this.motifsLibres(); this.formes.clear(); this.game = this.base = this.relief = this.corps = null; this.U.hVisiere.value = null;
   }
 }
