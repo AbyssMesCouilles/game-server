@@ -57,6 +57,7 @@ import { Journal } from "./journal.js";
 import { buildSecret } from "./secret.js";
 import { releveSol } from "./solVisible.js";
 import { TagLayer, nameLines } from "./tags.js";
+import { page, battement, auPoint } from "./ecrits.js";
 import { buildFlying } from "./flying.js";
 import { Forklifts } from "./forklift.js";
 const SP_R = new THREE.Vector3(), SP_D = new THREE.Vector3(), SP_O = new THREE.Vector3(), SP_Q = new THREE.Quaternion();
@@ -1109,7 +1110,12 @@ export class PlaygroundGame {
     audio.play(healSound(kind));
     this.me.cancelEmote(); this.me.setHealing(kind, this.heal.T); if (!H.quick) this.cancelReload();
     if (H.quick) return; // adrénaline : un coup de seringue, sans barre de progression
-    this.dom.healLabel.textContent = HEALS[kind]?.label || H.label || S.def(kind).name; this.dom.healBar.classList.remove("hidden"); this.dom.healFill.style.width = "0%";
+    this.dom.healLabel.textContent = HEALS[kind]?.label || H.label || S.def(kind).name; this.dom.healBar.classList.remove("hidden"); this.dom.healFill.style.width = "0%"; this.healVu = 0;
+  }
+  /** Barre de soin (en %) : écrite quand son bord avance d'un point d'écran. */
+  paintHeal(pct) {
+    const v = auPoint(this.dom.healFill, pct);
+    if (v !== this.healVu && page.ouverte) { this.healVu = v; this.dom.healFill.style.width = v + "%"; }
   }
   cancelHeal(fromServer) {
     if (!this.heal) return;
@@ -1492,7 +1498,8 @@ export class PlaygroundGame {
     const left = Math.max(0, ((this.jetReady || 0) - performance.now()) / 1000), d = this.dom;
     const k = left > 0 ? Math.ceil(left) : 0;
     if (k !== this.jetShown) { this.jetShown = k; d.jetTxt.textContent = k ? k + " s" : ""; d.jetCd.classList.toggle("ready", !k); d.jetKey.textContent = keyLabel(settings.binds.jetpack); }
-    d.jetFill.style.height = (left > 0 ? (1 - left / (JET.cd * this.skx.jetCd)) * 100 : 0) + "%";
+    const h = left > 0 ? auPoint(d.jetFill, (1 - left / (JET.cd * this.skx.jetCd)) * 100, true) : 0;
+    if (h !== this.jetVu && (page.ouverte || !left)) { this.jetVu = h; d.jetFill.style.height = h + "%"; }
   }
   addTrauma(t) { this.trauma = Math.min(1, this.trauma + t); }
 
@@ -1594,7 +1601,7 @@ export class PlaygroundGame {
   // ---------------- Boucle ----------------
   update(dt) {
     windClock();
-    dt = Math.min(dt, 0.05);
+    dt = Math.min(dt, 0.05); battement(performance.now());
     this.punchCd = Math.max(0, this.punchCd - dt);
     if (this.wheel.open) this.updateWheel();
     else if (this.lookEnabled) {
@@ -1824,7 +1831,7 @@ export class PlaygroundGame {
       if (!this.heal.mobile && (moving || !this.onGround || this.isDown("jump"))) this.cancelHeal();
       else {
         const t = (performance.now() - this.heal.start) / 1000, T = this.heal.T || S.def(this.heal.kind).heal.time;
-        if (!this.heal.quick) this.dom.healFill.style.width = Math.min(100, t / T * 100) + "%";
+        if (!this.heal.quick) this.paintHeal(Math.min(100, t / T * 100));
         if (!this.heal.quick && !this.me.sweetHeal?.[this.heal.kind] && t >= 1.9 && Math.floor(t / 1.9) !== Math.floor((t - dt) / 1.9) && t < T - 0.5) audio.play(this.heal.kind === "bandage" || this.heal.kind === "kit" ? "bandage" : "drink", { vol: 0.5 });
         if (t >= T) { this.room.send("heal:finish"); this.heal = null; this.me.setHealing(""); this.dom.healBar.classList.add("hidden"); }
       }
