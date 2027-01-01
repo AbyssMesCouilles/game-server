@@ -16,3 +16,9 @@ test("Répétition des menus : muette, invisible, bornée, et elle ne marque rie
   for (const x of [/audio\.quiet = false/, /classList\.remove\("rehearse"\)/, /inert = false/, /localStorage\.setItem\(k, old\[i\]\)/]) assert.match(fin, x);
   assert.match(lit("public/js/audio.js"), /if \(this\.quiet \|\| !this\.ctx/);
 });
+test("Pastilles des revêtements : gardées sur le disque, repeintes dès qu'un fichier de motifs change, jamais vides", () => {
+  const items = lit("public/js/items.js"), build = lit("tools/build-client.js"), liste = build.slice(build.indexOf("const portrait = ["), build.indexOf("const art = ["));
+  for (const f of ["public/js/items.js", "public/js/sugarAtelierMotifs.js", 'readdirSync(path.join(ROOT, "public/js/vague3"))']) assert.ok(liste.includes(f), f + " compte dans l'empreinte");
+  assert.match(items, /disk\.art !== SWATCH_ART/); assert.match(items, /filter\(\(\[, css\]\) => css !== rien\)/); assert.match(items, /COAT_DEF\[id\] && typeof css === "string" && !coatCss\.has\(id\)/);
+  assert.ok(main.indexOf("loadCoatSwatches();\n") < main.indexOf("await rehearseMenus("), "relues avant la répétition");
+});

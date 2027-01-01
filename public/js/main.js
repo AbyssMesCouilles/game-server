@@ -40,7 +40,7 @@ import { LobbyRange } from "./lobbyrange.js";
 import CO from "../../shared/cosmetics.js";
 import { Effects } from "./effects.js";
 import { syncBatches } from "./spriteBatch.js";
-import { itemIcon, coatSwatchCss, makeItem } from "./items.js";
+import { itemIcon, coatSwatchCss, loadCoatSwatches, makeItem } from "./items.js";
 import { LOADINGS, loadingArt, hasScene, scenesOnDisk } from "./loadscreens.js";
 import { compileOffscreen, prepareAhead, prepareRest, warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
@@ -232,6 +232,7 @@ function launchStep(label, percent) {
   $("splashBar").style.width = percent + "%";
 }
 (async () => {
+  loadCoatSwatches();
   initSettingsUI(); initModsUI();
   try { audio.init(); audio.startLaunch(); } catch {} // musique de lancement (navigateur : elle démarre au premier clic)
   if (audio.ctx?.state === "suspended") addEventListener("pointerdown", () => audio.ctx.resume(), { once: true, capture: true });

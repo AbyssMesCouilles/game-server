@@ -6,6 +6,7 @@ import { graine as seeded } from "../../shared/hasard.js";
 import { atelierMotif, atelierLife, atelierWrap } from "./sugarAtelierMotifs.js";
 import { V3_MATIERES } from "./vague3/motifs.js";
 import * as THREE from "three";
+import { cacheGet, cachePut } from "./diskcache.js";
 import { packSurface, surfaceMat } from "./surface.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { liquidMaterial, animateLiquid } from "./liquid.js";
@@ -1020,11 +1021,34 @@ function coatCanvasOf(id) {
 /** Arrière-plan CSS d'un revêtement (pastille des menus). Gardé : le motif ne change pas (avant : image PNG
  *  réencodée à chaque affichage d'une pastille, ~8 ms chacune). */
 const coatCss = new Map();
+// Pastilles gardées sur le disque, toutes dans une seule entrée : relire les motifs depuis la carte graphique prenait 0,6 s à CHAQUE
+// lancement. L'empreinte des fichiers qui dessinent les motifs (tools/build-client.js) fait tout repeindre dès que l'un d'eux change.
+const SWATCH_ART = typeof __PORTRAITS__ === "undefined" ? "" : __PORTRAITS__, SWATCH_KEY = "pastilles";
+let swatchesKept = 0, swatchTimer = 0;
+const swatchOf = c => `url(${c.toDataURL()}) center/cover`;
+/** Au tout début du lancement : les pastilles d'une session passée. Pas arrivées à temps : peintes comme la première fois. */
+export async function loadCoatSwatches() {
+  const disk = SWATCH_ART ? await cacheGet("img", SWATCH_KEY).catch(() => null) : null;
+  if (!disk || disk.art !== SWATCH_ART || !Array.isArray(disk.list)) return;
+  for (const [id, css] of disk.list) if (COAT_DEF[id] && typeof css === "string" && !coatCss.has(id)) coatCss.set(id, css);
+  swatchesKept = disk.list.length;
+}
+/** Une seule écriture, une fois les menus remplis, dans un temps libre. Une pastille vide (motif perdu par la carte graphique) n'est jamais gardée. */
+function keepCoatSwatches() {
+  if (!SWATCH_ART || swatchTimer) return;
+  swatchTimer = setTimeout(() => {
+    swatchTimer = 0; if (coatCss.size <= swatchesKept) return;
+    (window.requestIdleCallback || setTimeout)(() => {
+      const vide = document.createElement("canvas"); vide.width = vide.height = 128; const rien = swatchOf(vide);
+      swatchesKept = coatCss.size; cachePut("img", SWATCH_KEY, { art: SWATCH_ART, list: [...coatCss].filter(([, css]) => css !== rien) }).catch(() => {});
+    }, { timeout: 4000 });
+  }, 1500);
+}
 export function coatSwatchCss(id) {
   if (coatCss.has(id)) return coatCss.get(id);
   const D = COAT_DEF[id]; if (!D) return null;
-  const c = coatCanvasOf(id), css = c ? `url(${c.toDataURL()}) center/cover` : D[1][0];
-  coatCss.set(id, css); return css;
+  const c = coatCanvasOf(id), css = c ? swatchOf(c) : D[1][0];
+  coatCss.set(id, css); if (c) keepCoatSwatches(); return css;
 }
 export function coatMaterial(id) {
   if (!id || id === "none") return null;
