@@ -1,6 +1,7 @@
 // Objets posés au sol : la tourelle automatique de la Décharge (et les gadgets à poser des autres modes).
 // Affichage de chaque objet (state.deploys), fantôme de placement devant le joueur, tirs de la tourelle.
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { audio } from "./audio.js";
 import { SWEET_DEPLOYS, sweetDeploy, addSweetDeploy, updateSweetDeploy, hitSweetDeploy, breakSweetDeploy } from "./sweetFx.js";
 
@@ -17,6 +18,23 @@ function mats() {
 }
 const SHARED = () => new Set([M.olive, M.dark, M.metal, M.rubber, M.flash, M.ghostOk, M.ghostNo, M.panel]);
 
+// Les pièces de même matière d'un même bloc (pied, tête qui pivote) ne font qu'un dessin au lieu d'un chacune, dans l'image comme
+// dans les ombres. Une seule forme cousue pour toutes les tourelles. Le voyant et l'éclair, qui changent, restent à part.
+const sewn = new Map();
+function sew(block, name, keep = []) {
+  const by = new Map();
+  for (const o of block.children) { if (!o.isMesh || keep.includes(o)) continue; if (by.has(o.material)) by.get(o.material).push(o); else by.set(o.material, [o]); }
+  for (const [mt, list] of by) {
+    if (list.length < 2) continue;
+    const key = name + mt.id; let geo = sewn.get(key);
+    if (!geo) {
+      const parts = list.map(o => { o.updateMatrix(); return o.geometry.clone().applyMatrix4(o.matrix); });
+      geo = mergeGeometries(parts); geo.userData.shared = true; sewn.set(key, geo);
+    }
+    for (const o of list) o.removeFromParent();
+    const m = new THREE.Mesh(geo, mt); m.castShadow = true; block.add(m);
+  }
+}
 /** Tourelle : trépied, tête qui pivote (canon, caisse de munitions, capteur, voyant de munitions). ghost : matériau du fantôme. */
 function makeTurret(ghost) {
   const m = mats(), g = new THREE.Group(), head = new THREE.Group();
@@ -30,7 +48,7 @@ function makeTurret(ghost) {
   add(head, new THREE.BoxGeometry(0.16, 0.16, 0.2), m.olive, 0.21, -0.02, -0.02); // caisse de munitions
   add(head, new THREE.BoxGeometry(0.1, 0.06, 0.12), m.dark, 0, 0.17, -0.06); // capteur
   const led = add(head, new THREE.SphereGeometry(0.026, 8, 6), ghost || new THREE.MeshBasicMaterial({ color: 0x4fff8a }), -0.1, 0.16, 0.18);
-  let flash = null; if (!ghost) { flash = add(head, new THREE.SphereGeometry(0.1, 8, 6), m.flash, 0, 0.06, 0.84); flash.visible = false; }
+  let flash = null; if (!ghost) { flash = add(head, new THREE.SphereGeometry(0.1, 8, 6), m.flash, 0, 0.06, 0.84); flash.visible = false; sew(g, "pied"); sew(head, "tête", [led, flash]); }
   g.userData = { head, led, flash };
   return g;
 }
@@ -64,7 +82,7 @@ export function makeGhost(kind) {
   return g;
 }
 export function setGhostOk(g, ok) { if (g.userData.ok === ok) return; g.userData.ok = ok; const mt = ok ? mats().ghostOk : mats().ghostNo; g.traverse(o => { if (o.isMesh) o.material = mt; }); }
-export function disposeObject(root) { if (root.userData.sweet) { root.removeFromParent(); return; } const keep = SHARED(); root.removeFromParent(); root.traverse(o => { if (!o.isMesh) return; o.geometry.dispose(); if (!keep.has(o.material)) o.material.dispose?.(); }); }
+export function disposeObject(root) { if (root.userData.sweet) { root.removeFromParent(); return; } const keep = SHARED(); root.removeFromParent(); root.traverse(o => { if (!o.isMesh) return; if (!o.geometry.userData.shared) o.geometry.dispose(); if (!keep.has(o.material)) o.material.dispose?.(); }); }
 
 export class DeployView {
   constructor(game) {
@@ -139,5 +157,5 @@ export class DeployView {
     ring.position.copy(o.mesh.position).setY(o.mesh.position.y + 0.05); this.g.scene.add(ring);
     this.g.fx.add({ t: 0, life: 0.9, obj: ring, upd: (it, k) => { ring.scale.setScalar(1 + k * 13); ring.material.opacity = 0.7 * (1 - k); } });
   }
-  dispose() { for (const id of [...this.items.keys()]) this.remove(id); }
+  dispose() { for (const id of [...this.items.keys()]) this.remove(id); for (const g of sewn.values()) g.dispose(); }
 }
