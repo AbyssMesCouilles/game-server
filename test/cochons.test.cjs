@@ -22,7 +22,7 @@ test("trente niveaux, tous plus longs que ceux du passe classique, jusqu'au 31 j
 });
 test("la même XP fait avancer les deux passes, chaque récompense tombe une fois, et tout s'arrête à la fin", () => {
   let u;
-  a(0, Date.parse("2027-01-05T12:00:00+01:00"), () => {
+  a(0, Date.parse("2027-01-01T20:00:00+01:00"), () => {
     u = compte(); assert(u.unlocked.bags.includes("cochon_pomme"), "offert dès le départ"); assert.equal(prog.publicData(u).cochons.lvl, 1);
     u.cochons.xp = C.xpTotal(2) - 1; const avant = u.pass.xp, news = prog.record(u, "game") || [];
     assert(u.pass.xp > avant); assert(u.unlocked.tags.includes("cochon_groink")); assert.equal(news.filter(n => n.type === "cochon").length, 1);
@@ -55,9 +55,9 @@ test("style de skin gagné aux éliminations : montré aussi ; cochon reçu avan
   const v = { id: "vieux", name: "v", unlocked: { skins: [], emotes: [], mods: [], bags: ["cochon_pomme"], coats: [] }, cochons: { xp: 0, got: 1 } }; prog.ensure(v); assert.deepEqual(v.aVoir.map(r => r.t + ":" + r.i), ["bag:cochon_pomme"]); prog.vuesRecompenses(v, ["bag:cochon_pomme"]); prog.ensure(v); assert.equal(v.aVoir.length, 0);
 });
 
-test("vague 2 : en mystère jusqu'au 8 janvier, puis ouverte toute seule avec l'XP gardée", () => {
+test("vague 2 : ouverte le 2 janvier, avec l'XP gardée", () => {
   assert.equal(C.TOTAL, 30); const d = s => C.arrivee(Date.parse(s));
-  assert.equal(d("2027-01-01T20:00:00+01:00"), "Arrive dans 7 jours"); assert.equal(d("2027-01-08T10:00:00+01:00"), "Arrive dans 2 h"); assert.equal(d("2027-01-09T00:00:00+01:00"), "Arrive très bientôt"); assert(C.VAGUE2 < C.FIN);
+  assert.equal(d("2026-12-26T00:00:00+01:00"), "Arrive dans 7 jours"); assert.equal(d("2027-01-01T22:00:00+01:00"), "Arrive dans 2 h"); assert.equal(C.max(Date.parse("2027-01-02T00:00:00+01:00")), 30); assert(C.VAGUE2 < C.FIN);
   let u; a(0, C.VAGUE2 - 1000, () => { u = compte(); u.cochons.xp = C.xpTotal(13); prog.record(u, "game"); assert.equal(u.cochons.got, 10); assert(!u.unlocked.bags.includes("cochon_cube")); assert.equal(C.max(), 10); assert(C.secret("bag", "cochon_cube")); assert(C.secret("loading", "cochon_famille")); assert(!C.secret("bag", "cochon_pomme")); assert(!C.secret("bag", "militaire")); });
   a(0, C.VAGUE2, () => { prog.ensure(u); assert.equal(u.cochons.got, 13); for (const [l, id] of [["bags", "cochon_cube"], ["tags", "cochon_presse"], ["bags", "cochon_citron"]]) assert(u.unlocked[l].includes(id), id); assert(!C.secret("bag", "cochon_cube")); u.cochons.xp = C.xpTotal(30); prog.record(u, "game"); assert.equal(u.cochons.got, 30); for (const r of C.REWARDS.filter(r => r.type !== "coins")) assert(u.unlocked[r.type + "s"].includes(r.id), r.id); });
 });

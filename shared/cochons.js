@@ -2,7 +2,7 @@
 // Fichier partagé (serveur et jeu). Les noms sont les noms exacts choisis par le joueur : ne pas les « corriger ».
 const DEBUT = Date.UTC(2027, 0, 1, 12), FIN = Date.UTC(2027, 0, 31, 23); // jusqu'au 31 janvier 2027 inclus (minuit, heure de Paris)
 const DEPART = 1; // tout le monde commence au niveau 1 : le Cochon pomme est offert
-/** XP du niveau lvl au suivant : toujours plus que le plus long niveau du passe classique (4 200). La vague 2 reste à 4 500 : elle n'a que 23 jours. */
+/** XP du niveau lvl au suivant : toujours plus que le plus long niveau du passe classique (4 200). La vague 2 reste à 4 500 : vingt niveaux en un mois. */
 const xpNeed = lvl => lvl < 10 ? 4500 + 100 * lvl : 4500;
 const R = (lvl, type, id, name, rar, extra = {}) => ({ lvl, type, id, name, rar, ...extra });
 const REWARDS = [
@@ -39,7 +39,7 @@ const REWARDS = [
   R(30, "bag", "cochon_statue", "Cochon Statue", "super"),
 ];
 // Vague 2 : niveaux 11 à 30, en mystère jusqu'à cette date, puis ouverts tout seuls. L'XP gagnée après le niveau 10 est gardée et compte à son arrivée.
-const VAGUE2 = Date.UTC(2027, 0, 8, 11), TOTAL = 30;
+const VAGUE2 = Date.UTC(2027, 0, 1, 23), TOTAL = 30;
 /** « Arrive dans 7 jours ». */
 function arrivee(now = Date.now()) { const h = Math.ceil((VAGUE2 - now) / 3600000); return h <= 0 ? "Arrive très bientôt" : h <= 24 ? `Arrive dans ${h} h` : `Arrive dans ${Math.ceil(h / 24)} jours`; }
 /** Dernier niveau ouvert en ce moment. */

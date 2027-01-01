@@ -1,28 +1,53 @@
 {
-  "version": "S1.7.11",
-  "title": "La porcherie se prépare",
+  "version": "S1.7.12",
+  "title": "Lâchez les cochons !",
   "date": "2 janvier 2027",
   "sections": [
     {
-      "title": "Passe cochons : la vague 2 est prête",
-      "icon": "❔",
-      "intro": "Elle s’ouvrira toute seule le vendredi 8 janvier à midi. D’ici là, on ne dévoile rien.",
+      "title": "Passe cochons : la vague 2 est ouverte",
+      "icon": "🐷",
+      "intro": "Finalement, on n’attend pas le 8 janvier : les niveaux 11 à 30 sont là.",
       "items": [
-        "Niveaux 11 à 30 : onze nouveaux cochons et neuf autres récompenses.",
-        "Ces niveaux demandent 4 500 XP chacun, moins que le niveau 9. L’XP gagnée en avance compte déjà."
+        "Onze nouveaux cochons, du Cochon cube au Cochon Statue.",
+        "Quatre bannières, trois tags et deux écrans de chargement avec les cochons dessus.",
+        "4 500 XP par niveau, jusqu’au 31 janvier inclus. L’XP gagnée après le niveau 10 est déjà comptée."
       ]
     },
     {
-      "title": "Bouton « Voir l’effet »",
+      "title": "Des cochons avec du caractère",
       "icon": "✨",
-      "intro": "Sous « Groink groink », dans le passe cochons.",
+      "intro": "Cinq nouveaux cochons ont leur propre effet, à essayer avec « Voir l’effet » dans le passe.",
       "items": [
-        "Il joue l’effet spécial du cochon choisi. Il reste gris pour ceux qui n’en ont pas.",
-        "Le Cochon Bierre est le premier à en profiter."
+        "Cochon coquillage, cochon débile, cochon citron, Cochon fumeur de chicha et Cochon Statue."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.7.11",
+      "title": "La porcherie se prépare",
+      "date": "2 janvier 2027",
+      "sections": [
+        {
+          "title": "Passe cochons : la vague 2 est prête",
+          "icon": "❔",
+          "intro": "Elle s’ouvrira toute seule le vendredi 8 janvier à midi. D’ici là, on ne dévoile rien.",
+          "items": [
+            "Niveaux 11 à 30 : onze nouveaux cochons et neuf autres récompenses.",
+            "Ces niveaux demandent 4 500 XP chacun, moins que le niveau 9. L’XP gagnée en avance compte déjà."
+          ]
+        },
+        {
+          "title": "Bouton « Voir l’effet »",
+          "icon": "✨",
+          "intro": "Sous « Groink groink », dans le passe cochons.",
+          "items": [
+            "Il joue l’effet spécial du cochon choisi. Il reste gris pour ceux qui n’en ont pas.",
+            "Le Cochon Bierre est le premier à en profiter."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.7.10",
       "title": "Ça mousse !",
