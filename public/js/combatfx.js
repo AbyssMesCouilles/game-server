@@ -5,6 +5,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import S from "../../shared/stats.js";
 import { audio } from "./audio.js";
 import { settings, keyLabel } from "./settings.js";
+import { page, style } from "./ecrits.js";
 
 const $ = id => document.getElementById(id);
 const v3 = new THREE.Vector3();
@@ -27,7 +28,7 @@ export class CombatFx {
     const a = this.angleTo(src), k = Math.min(1, 0.45 + (m.amount || 10) / 40);
     let A = this.arcs.find(x => x.t > 0.75); // réutilise un arc presque éteint
     if (!A) { if (this.arcs.length >= 5) A = this.arcs.shift(); else A = { e: this.el("div", "dmg-dir") }; this.root.appendChild(A.e); this.arcs.push(A); }
-    A.a = a; A.t = 0; A.k = k; A.src = src.clone(); A.e.style.opacity = k.toFixed(2); A.e.style.transform = `rotate(${a.toFixed(3)}rad)`;
+    A.a = a; A.t = 0; A.k = k; A.src = src.clone(); style(A.e, "opacity", k.toFixed(2)); style(A.e, "transform", `rotate(${a.toFixed(3)}rad)`);
   }
   sourcePos(attacker) {
     if (!attacker || attacker === this.g.sid) return null;
@@ -87,15 +88,20 @@ export class CombatFx {
   update(dt) {
     const g = this.g, now = performance.now();
     for (const A of this.arcs) { // l'arc suit la source (on se retourne : il tourne avec)
-      if (A.t > 1.3) continue; A.t += dt; const a = A.src ? this.angleTo(A.src) : A.a;
-      A.e.style.transform = `rotate(${a.toFixed(3)}rad)`; A.e.style.opacity = (A.k * Math.max(0, 1 - A.t / 1.3)).toFixed(2);
+      if (A.t > 1.3) continue; A.t += dt; if (!page.ouverte && A.t <= 1.3) continue; // la dernière écriture, qui l'efface, n'attend pas
+      const a = A.src ? this.angleTo(A.src) : A.a;
+      style(A.e, "transform", `rotate(${a.toFixed(3)}rad)`); style(A.e, "opacity", (A.k * Math.max(0, 1 - A.t / 1.3)).toFixed(2));
     }
-    for (const s of this.snds) { if (s.t > 0.9) continue; s.t += dt; const a = s.src ? this.angleTo(s.src) : s.a; s.e.style.transform = `rotate(${a.toFixed(3)}rad) translateY(-118px) rotate(${(-a).toFixed(3)}rad)`; s.e.style.opacity = (Math.max(0, 1 - s.t / 0.9) * (0.5 + 0.5 * s.near)).toFixed(2); }
+    for (const s of this.snds) {
+      if (s.t > 0.9) continue; const neuf = s.t === 0; s.t += dt; if (!page.ouverte && !neuf && s.t <= 0.9) continue;
+      const a = s.src ? this.angleTo(s.src) : s.a; style(s.e, "transform", `rotate(${a.toFixed(3)}rad) translateY(-118px) rotate(${(-a).toFixed(3)}rad)`); style(s.e, "opacity", (Math.max(0, 1 - s.t / 0.9) * (0.5 + 0.5 * s.near)).toFixed(2));
+    }
     // invite de parade
     const c = this.cue;
     if (c) {
       const left = c.hit - now, k = Math.max(0, Math.min(1, left / Math.max(1, c.hit - c.start)));
-      this.ring.style.setProperty("--k", k.toFixed(3)); this.ring.classList.toggle("now", left < 380 && left > -60);
+      if (page.ouverte || !c.vu) { c.vu = true; style(this.ring, "--k", k.toFixed(3)); }
+      this.ring.classList.toggle("now", left < 380 && left > -60);
       if (left < -250) { this.cue = null; this.ring.classList.add("hidden"); }
       else if (!this.g.horde?.zs.has(c.id)) { this.cue = null; this.ring.classList.add("hidden"); }
     }
