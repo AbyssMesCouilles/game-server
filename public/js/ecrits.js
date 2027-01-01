@@ -5,7 +5,7 @@
 const PAS = 1000 / 480; // ms
 /** ouverte : cette image fait avancer ce qui bouge en continu. Les apparitions et les dernières valeurs n'attendent jamais.
  *  moy : durée moyenne d'une image. Sous 400 images par seconde, toutes sont ouvertes : rien à gagner, et rien ne doit manquer à l'écran.
- *  marge : pour ce qui a sa propre cadence, plus lente (viseur, étiquettes) : il part sur l'image ouverte la plus proche de son heure. */
+ *  marge : pour ce qui a sa propre cadence, plus lente (étiquettes de la Décharge) : il part sur l'image ouverte la plus proche de son heure. */
 export const page = { ouverte: true, due: 0, vue: 0, moy: 5, marge: 0 };
 /** Une fois par image de la partie, avant toute écriture. Le retard est rattrapé : 480 par seconde, pas 400. */
 export function battement(now) {

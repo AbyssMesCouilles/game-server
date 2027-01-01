@@ -498,7 +498,8 @@ export const Arsenal = {
     // écrit seulement si ça se voit (l'arc avance d'un quart de pixel) : chaque écriture fait repeindre l'interface, 0,1 ms par image
     const el = this.dom.reload, name = cls ? "reload-ring " + cls : "reload-ring", arc = 119.4 * (1 - Math.max(0, Math.min(1, k)));
     const neuf = el.className !== name; if (neuf) el.className = name; // l'anneau apparaît : son arc part avec lui
-    if (((page.ouverte || neuf) && !(Math.abs(arc - this.arcVu) < 0.27)) || ((k <= 0 || k >= 1) && arc !== this.arcVu)) { this.arcVu = arc; this.dom.reloadArc.style.strokeDashoffset = arc.toFixed(1); }
+    const bout = k <= 0 || k >= 1; if (!(Math.abs(arc - this.arcDu) < 0.27) || (bout && arc !== this.arcDu)) this.arcDu = arc; // à montrer ; arcVu : écrit
+    if (this.arcDu !== this.arcVu && (page.ouverte || neuf || bout)) { this.arcVu = this.arcDu; this.dom.reloadArc.style.strokeDashoffset = this.arcVu.toFixed(1); }
     if (this.dom.reloadText.textContent !== text) this.dom.reloadText.textContent = text;
     const pips = shells ? shells.have + "/" + shells.mag : "";
     if (this.dom.reloadPips._cle !== pips) { this.dom.reloadPips._cle = pips; this.dom.reloadPips.innerHTML = shells ? Array.from({ length: shells.mag }, (_, i) => `<i class="${i < shells.have ? "on" : ""}"></i>`).join("") : ""; }

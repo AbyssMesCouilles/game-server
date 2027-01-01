@@ -2288,13 +2288,15 @@ export class PlaygroundGame {
    *  neuve : la forme du viseur change sur cette image, l'écart part tout de suite avec elle. */
   moveCross(gap, direct, neuve) {
     const neuf = !(Math.abs(gap - this.lastGap) <= 0.3);
-    if (!neuf && this.gapVu === this.gapTo) return;
+    if (!neuf && this.gapDu === this.gapTo && this.gapVu === this.gapDu) return;
     const now = performance.now(), k = (now - this.gapAt) / 40;
     let v = k < 1 ? this.gapFrom + (this.gapTo - this.gapFrom) * k : this.gapTo;
     if (neuf) { this.lastGap = gap; this.gapFrom = v; this.gapTo = Number(gap.toFixed(1)); this.gapAt = now; }
     if (direct) { v = this.gapTo; this.gapAt = -1e9; }
-    if (v === this.gapVu || (!neuve && (!page.ouverte || (!direct && now - this.gapEcrit < 1000 / 240 - page.marge)))) return;
-    this.gapVu = v; this.gapEcrit = now; this.dom.cross.style.setProperty("--gap", v.toFixed(2) + "px");
+    // gapDu : l'écart à montrer, à sa cadence ; gapVu : celui qui est écrit, sur une image où les jauges le sont aussi
+    if (v !== this.gapDu && (direct || !(now - this.gapEcrit < 1000 / 240))) { this.gapDu = v; this.gapEcrit = now; }
+    if (this.gapDu === this.gapVu || (!page.ouverte && !neuve)) return;
+    this.gapVu = this.gapDu; this.dom.cross.style.setProperty("--gap", this.gapVu.toFixed(2) + "px");
   }
   /** Barre d'endurance : glisse en 0,1 s avec la courbe « ease » de CSS, comme sa transition d'avant, mais n'écrit que si son bord avance
    *  d'un point d'écran, au lieu d'une mise en page à chaque image. En mouvement, calée au quart de pour cent. À l'arrêt, la valeur exacte. */
