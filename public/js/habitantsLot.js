@@ -204,11 +204,10 @@ export class HabitantsLot {
     const r = this.renderer, gl = r.getContext(), src = map.source; x.seul = performance.now();
     src.dataReady = false; try { r.initTexture(map); } finally { src.dataReady = true; } // la place est réservée, rien n'est envoyé
     const tex = S.get(map).__webglTexture; if (!tex) return;
-    const avant = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); if (!this.cadre || !gl.isFramebuffer(this.cadre)) this.cadre = gl.createFramebuffer(); // refait après un redémarrage de la carte graphique
+    const avant = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); this.cadre ||= gl.createFramebuffer();
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.cadre); gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.gl, 0, i);
-    // copie impossible ou refusée par le pilote : envoi normal depuis le dessin d'origine, comme avant
-    if (gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) map.needsUpdate = true;
-    else { gl.getError(); r.state.bindTexture(gl.TEXTURE_2D, tex); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, this.cote, this.cote); gl.generateMipmap(gl.TEXTURE_2D); r.state.unbindTexture(); if (gl.getError()) map.needsUpdate = true; }
+    // aucun contrôle ici : interroger la carte graphique à cet instant bloque le jeu 13 à 18 ms (mesuré)
+    r.state.bindTexture(gl.TEXTURE_2D, tex); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, this.cote, this.cote); gl.generateMipmap(gl.TEXTURE_2D); r.state.unbindTexture();
     gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, avant);
   }
   /** Personnage dessiné seul dans cette image : ses motifs rendus reviennent avant le dessin. */
@@ -247,7 +246,7 @@ export class HabitantsLot {
   prepareRender() {
     const g = this.game; if (!this.enabled || !g.npcs || g.warmSteps > 3) return;
     const tour = ++this.tour, S = this.renderer.properties; this.vus = this.seuls = 0;
-    if (this.gl && S.get(this.U.hMotifs.value).__webglTexture !== this.gl) { this.U.hMotifs.value = null; this.motifs.length = 0; this.refait(this.cote); }
+    if (this.gl && S.get(this.U.hMotifs.value).__webglTexture !== this.gl) { this.U.hMotifs.value = null; this.motifs.length = 0; this.cadre = null; this.refait(this.cote); } // carte graphique redémarrée : table et cadre de copie refaits
     for (const o of g.npcs.values()) {
       const c = o.char; let p = c.placeLot;
       if (!p) { const i = this.places.indexOf(null); if (i < 0) { this.seuls++; if (c.root.visible) this.seul(c, S); continue; } p = c.placeLot = this.places[i] = { c, i, tour, vu: false, pris: false, inv: new T.Matrix4(), v: new Float64Array(16), x: NaN, y: 0, z: 0, q: 0, w: 0, skin: null, modele: null, lot: null, id: -1, sk: null, nb: 0, mats: RIEN, motif: null, un: null }; }
