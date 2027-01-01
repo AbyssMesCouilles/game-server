@@ -1,3 +1,4 @@
+import { groink } from "./cochons.js";
 import { corpsRigide } from "./corpsRigide.js";
 import { Metro } from "./metro.js";
 import { LooseDecor } from "./looseProps.js";
@@ -690,7 +691,8 @@ export class PlaygroundGame {
       this.startRagdoll(this.me, imp.add(this.vel.clone().multiplyScalar(0.5)));
       this.vel.set(0, 0, 0);
     } else {
-      if (me && m.killer === me.name && !m.self) { audio.play("kill"); this.killNotice(m.victim, m.weapon === "headshot", m.streak); this.announceKill(m); }
+      if (me && m.killer === me.name && !m.self) { audio.play("kill"); setTimeout(() => groink(this.me, { vol: .85 }), 160); this.killNotice(m.victim, m.weapon === "headshot", m.streak); this.announceKill(m); }
+      else if (!m.self) for (const [sid, r] of this.remotes) if (r.char.bag?.userData.cochon && this.room.state.players.get(sid)?.name === m.killer) { groink(r.char, this.spatial(r.char.root.position)); break; } // le cochon d'un autre
       if (m.kfx) { // effet d'élimination du tueur, là où l'adversaire tombe
         const vr = m.victimSid === this.sid ? null : this.remotes.get(m.victimSid), at = (vr ? vr.char.root.position : this.pos).clone(); at.y += 1.1;
         this.fx.killEffect(m.kfx, at); audio.killfx(m.kfx, this.spatial(at));

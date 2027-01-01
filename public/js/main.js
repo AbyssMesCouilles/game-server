@@ -32,6 +32,9 @@ import S from "../../shared/stats.js";
 import SK from "../../shared/skills.js";
 import PASS from "../../shared/pass.js";
 import { creerPasse, mesuresPasse } from "./passe.js";
+import { creerPasseCochons, mesuresCochons } from "./passeCochons.js";
+import { brancheCochons, chargeCochon, estCochon, groink } from "./cochons.js";
+import COCHONS from "../../shared/cochons.js";
 import PATCH from "../../shared/patchnotes.json";
 import DCH from "../../shared/decharge.js";
 import MX from "../../shared/modes.js";
@@ -192,6 +195,7 @@ function followSeason(id) { if (id != null) PASS.follow(id); document.body.class
 followSeason(); paintIcons();
 const CAM_FAR = camera.far;
 let state = "splash", game = null, lobby = null, lobbyChar = null, bench = null;
+brancheCochons(renderer, () => game ? { scene: game.scene, camera: game.camera } : lobby && { scene: lobby.scene, camera });
 let friendsData = { friends: [], incoming: [], outgoing: [] }, party = null, publicParties = [];
 /** Photos des amis gardées ici : un ami pas encore revenu depuis une mise à jour n'a plus la sienne sur le serveur. */
 function keepPhotos(data) {
@@ -481,14 +485,14 @@ async function connect(name, silent = false) {
       $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
       // quêtes et boutique : dessinées seulement si leur onglet est affiché (sinon à son ouverture) — avant, à chaque
       // mise à jour du compte, ~90 ms au démarrage (images des récompenses) pour des listes cachées
-      if (!passe.essai && !shopSel && !(tabShown("skins") && lockCat)) {
+      if (!passe.essai && !passeCochons.essai && !shopSel && !(tabShown("skins") && lockCat)) {
         if (lobbyChar?.skin !== (previewSkin || me.skin)) lobbyChar?.setSkin(previewSkin || me.skin);
         if (lobbyChar?.bagId !== (me.bag || "none")) lobbyChar?.setBag(me.bag);
         if (!posePreview) lobbyChar?.setLobbyIdle(me.pose || "none");
       }
       renderSkinDetail(); if (tabShown("quests")) renderQuests(); if (tabShown("shop")) renderShop(); renderPin(); if (myNp && !npSent) setNp(myNp); if (profileView?.mine && !profileView.edit) renderProfile(); if (!$("tab-skins").classList.contains("hidden")) renderLocker(); game?.buildWheel();
       if (me.loading && hasScene(me.loading)) loadingArt(me.loading, renderer); // prêt avant la prochaine partie
-      refreshSkx(); renderEscPass(); paintBadges(); if (tabShown("pass")) passe.rafraichir(); if (!$("tab-skills").classList.contains("hidden")) renderSkillsTab();
+      refreshSkx(); renderEscPass(); paintBadges(); if (tabShown("pass")) passe.rafraichir(); passeCochons.rafraichir(); if (!$("tab-skills").classList.contains("hidden")) renderSkillsTab();
       const seen = Number(localStorage.getItem("proto.questsSeen") || 0), nq = (me.quests || []).length;
       $("questsBadge").textContent = nq - seen > 0 ? `+${nq - seen}` : ""; show("questsBadge", nq - seen > 0);
     });
@@ -696,10 +700,11 @@ function closeShopItem() { shopSel = null; giftInfo = null; giftArm = null; show
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   if (document.body.dataset.tab === "skins" && lockCat) { endPreview(); renderSkinDetail(); } // sinon le sac, le revêtement ou l'emote essayés restaient dans la boutique et le passe
   if (document.body.dataset.tab === "pass") passe.fermer();
+  if (document.body.dataset.tab === "cochons" && t.dataset.tab !== "cochons") passeCochons.fermer();
   if (document.body.dataset.tab !== t.dataset.tab) orientPreview(false);
   document.body.dataset.tab = t.dataset.tab;
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b === t));
-  for (const k of ["play", "skins", "quests", "shop", "pass", "skills"]) show("tab-" + k, t.dataset.tab === k); show("partyPanel", t.dataset.tab === "play"); audio.play("click");
+  for (const k of ["play", "skins", "quests", "shop", "pass", "cochons", "skills"]) show("tab-" + k, t.dataset.tab === k); show("partyPanel", t.dataset.tab === "play"); audio.play("click");
   if (t.dataset.tab === "skins") { lockCat = null; renderLocker(); }
   if (t.dataset.tab === "pass") passe.ouvrir();
   if (t.dataset.tab === "skills") { skillSel = null; renderSkillsTab(); }
@@ -707,7 +712,7 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   clearShowcase(); tryPose();
   if (t.dataset.tab !== "shop" && t.dataset.tab !== "skins" && t.dataset.tab !== "pass") { lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; } // l'emote d'essai s'arrête quand on quitte la boutique / le casier / le passe
   if (t.dataset.tab === "shop") { renderShop(); if (!shop || shop.next <= Date.now() || performance.now()-shopReceived>15000) net.social?.send("shop:get"); } else if (shopSel) { shopSel = null; show("shopDetail", false); lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; lobbyChar?.setSkin(net.me?.skin || "default"); lobbyChar?.setBag(net.me?.bag); lobbyChar?.setWeapon("fists"); }
-  checkNewDay(); if (t.dataset.tab === "pass") paintBadges();
+  checkNewDay(); if (t.dataset.tab === "cochons") passeCochons.ouvrir(); if (t.dataset.tab === "pass" || t.dataset.tab === "cochons") paintBadges();
   if (t.dataset.tab === "quests") { renderQuests(); try { localStorage.setItem("proto.questsSeen", String((net.me?.quests || []).length)); } catch {} show("questsBadge", false); }
   if (t.dataset.tab !== "skins") styleLocker.close(true);
   if (t.dataset.tab !== "skins" && previewSkin) { previewSkin = null; lobbyChar?.setSkin(net.me?.skin || "default"); renderSkinDetail(); }
@@ -1653,6 +1658,7 @@ function newsToast(n) {
   if (n.type === "mapch") return toast(`${{ or: "🥇", argent: "🥈" }[n.tier] || "🥉"} Défi de carte — ${n.name} : ${n.reward?.name || ""}`, "ok", { timeout: 7000, sound: "unlock" });
   if (n.type === "dch") { audio.play("levelup"); return toast(`🧟 Décharge — ${n.name} : ${n.reward?.name || ""} débloqué !`, "ok", { timeout: 9000 }); }
   if (n.type === "mod") return toast(`🔓 Mod débloqué : ${n.name}`, "ok", { timeout: 6000, sound: "unlock" });
+  if (n.type === "cochon") { audio.play("levelup"); return toast(`🐽 ${n.name} — ${n.reward?.name || ""}`, "ok", { timeout: 8000 }); }
   if (n.type === "pass") { audio.play("levelup"); return toast(`🎖️ ${n.name}${n.reward?.name ? ` — ${n.reward.name}` : ""}`, "ok", { timeout: 8000 }); }
   toast(`🏆 Quête terminée : ${n.name}${n.reward?.name ? ` — récompense : ${n.reward.name}` : ""}`, "ok", { timeout: 7000, sound: "unlock" });
 }
@@ -1679,9 +1685,21 @@ function renderEscPass() {
     ${next ? `<div class="ep-next muted">Prochaine récompense : <span style="color:${RAR_COL[next.rar] || "#ccc"}">${next.name}</span></div>` : ""}`}`;
   if (el._h !== html) { el._h = html; el.innerHTML = html; }
 }
+/** Onglet du passe cochons : il disparaît tout seul à la fin (heure du serveur), même si le jeu reste ouvert ; les cochons gagnés restent au casier. */
+let cochonsVus = null, cochonsFin = 0;
+function paintCochons() {
+  const c = net.me?.cochons; if (c && c !== cochonsVus) { cochonsVus = c; cochonsFin = c.ouvert ? performance.now() + c.reste * 60000 : 0; }
+  const on = !!c && performance.now() < cochonsFin, t = document.querySelector('.tab[data-tab="cochons"]'); if (on !== t.classList.contains("hidden")) return;
+  t.classList.toggle("hidden", !on); if (on) return; c.ouvert = false;
+  if (tabShown("cochons")) document.querySelector('.tab[data-tab="play"]').click();
+  toast("🐽 Le passe cochons est terminé. Les cochons que tu as gagnés sont à toi pour toujours, et plus personne ne peut les avoir.", "info", { timeout: 9000 });
+}
+setInterval(() => { if (state === "lobby") paintCochons(); }, 15000);
 /** Pastilles sur les onglets : points de compétence à dépenser, récompenses du passe nouvelles. */
 function paintBadges() {
   const pts = net.me?.skills?.pts || 0; $("skillsBadge").textContent = pts ? String(pts) : ""; show("skillsBadge", pts > 0);
+  const nc = passeCochons.nouveaux(); $("cochonsBadge").textContent = nc ? `+${nc}` : ""; show("cochonsBadge", nc > 0);
+  paintCochons();
   // la pastille s'éteint dès qu'on regarde le passe ; « Tout récupérer » garde sa propre mémoire (certains paliers n'ont aucune récompense à récupérer)
   const lvl = net.me?.pass?.lvl || 0, vu = passSeenKey() + ".onglet"; if (net.me && tabShown("pass")) try { localStorage.setItem(vu, String(lvl)); } catch {}
   const seen = tabShown("pass") ? lvl : Math.max(Number(localStorage.getItem(passSeenKey()) || 0), Number(localStorage.getItem(vu) || 0)); $("passBadge").textContent = lvl > seen ? `+${lvl - seen}` : ""; show("passBadge", lvl > seen);
@@ -1728,7 +1746,7 @@ function paintEmoteStop() {
 }
 $("emoteStop").onclick = () => { audio.play("click"); stopAllEmotes(); try { net.social?.send("lobby:stop"); } catch {} };
 function stopLobbyDance() { lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; }
-const passe = creerPasse({
+const passeCtx = {
   get me() { return net.me; }, get perso() { return lobbyChar; }, portraits, emotes: EMOTES, couleur: RAR_COL, rarete: PRAR_NAME,
   coatSw: id => coatSw(id), bannerStyle, tagHtml, accessoryArt, fillPortraits, fillLoadThumbs, skinPortrait, originOf, originLabel, baseSkinId, tryPose, statValue,
   mod: id => S.MODS[id], cleVu: passSeenKey, pastilles: paintBadges, maintenant: () => Date.now(), son: n => audio.play(n), envoyer: (t, v) => net.social?.send(t, v), vitrine: showShowcase,
@@ -1749,7 +1767,9 @@ const passe = creerPasse({
     const el = [...document.querySelectorAll(genre === "weekly" ? "#skillTree .wq" : genre === "contract" ? "#contractList .quest" : genre === "daily" ? "#questView .dq" : "#questList .quest")].find(x => x.textContent.includes(nom));
     el?.scrollIntoView({ block: "center" }); el?.animate?.([{ outline: "3px solid #ffe08f", outlineOffset: "2px" }, { outline: "3px solid transparent", outlineOffset: "6px" }], { duration: 1600 });
   },
-});
+  cochonPret: chargeCochon, groink: () => groink(lobbyChar),
+};
+const passe = creerPasse(passeCtx), passeCochons = creerPasseCochons(passeCtx);
 
 // ---------- Arbre de compétences (refonte) ----------
 // À gauche : points et branches. Au centre : l'arbre de la branche choisie (ou les quêtes de la semaine).
@@ -2000,7 +2020,7 @@ show("patchDot", settings.seenPatch !== PATCH.version);
 const RANK = { [SKINS[0]?.rar]: 0, "#8b95a3": 0, "#4fd18b": 1, "#46b6ff": 2, "#a26bff": 3, "#ffa040": 4, "#ffe600": 5, base: 0, easy: 1, medium: 2, hard: 3, epic: 4, super: 5 };
 const RCOL = ["#8b95a3", "#4fd18b", "#46b6ff", "#a26bff", "#ffa040", "#ffe600"];
 /** Où obtenir un objet du passe de combat. */
-const passHow = (type, id) => { const r = PASS.sourceOf(type, id); if (r) return { how: r.past ? `Passe de la ${r.season.name} (terminée)` : `Passe de combat — niveau ${r.reward.lvl}`, rank: RANK[r.reward.rar] ?? 3 }; const z = DCH.REWARDS.find(x => x.type === type && x.id === id); if (z) return { how: "Décharge — termine le niveau 5", rank: RANK[z.rar] ?? 4 };
+const passHow = (type, id) => { const pc = COCHONS.sourceOf(type, id); if (pc) return { how: net.me?.cochons?.ouvert ? `Passe cochons — niveau ${pc.lvl}` : "Exclusif du passe cochons de janvier 2027 (terminé)", rank: RANK[pc.rar] ?? 3 }; const r = PASS.sourceOf(type, id); if (r) return { how: r.past ? `Passe de la ${r.season.name} (terminée)` : `Passe de combat — niveau ${r.reward.lvl}`, rank: RANK[r.reward.rar] ?? 3 }; const z = DCH.REWARDS.find(x => x.type === type && x.id === id); if (z) return { how: "Décharge — termine le niveau 5", rank: RANK[z.rar] ?? 4 };
   const nz = (DCH.NIGHTMARE_REWARDS || []).find(x => x.type === type && x.id === id); if (nz) return { how: "Décharge — termine le niveau Cauchemar", rank: 5 };
   const ms = ACH.MILESTONES.find(m => m.reward.type === type && m.reward.id === id); if (ms) return { how: `Succès — atteins ${ms.pts} points de succès`, rank: 4 };
   const mc = type === "banner" && MAPCH.MAPS.find(m => m.banner === id); return mc ? { how: `Défi de carte (or) — ${mc.name}`, rank: 3 } : null; };
@@ -2155,7 +2175,7 @@ function lockerPreview(x) {
   if (lockCat === "poses") { lobbyChar?.cancelEmote(); lobbyChar?.setWeapon("fists"); tryPose(x); return; }
   lobbyChar?.cancelEmote(); lobbyChar?.setWeapon("fists"); if (lockCat === "profile") { const [k, id] = x.split(":"); showShowcase(k === "b" ? "banner" : "tag", id); return; } clearShowcase();
   if (lockCat === "skins") { previewSkin = x; lobbyChar?.setSkin(x); tryPose("none"); renderSkinDetail(); }
-  if (lockCat === "bags") lobbyChar?.setBag(x);
+  if (lockCat === "bags") { lobbyChar?.setBag(x); if (estCochon(x)) chargeCochon(x).then(() => { if (lobbyChar?.bagId === x && tabShown("skins")) groink(lobbyChar); }); }
   if (lockCat === "coats") lobbyChar?.setWeapon(WPREVIEW[lockWcat] || "ar", [], `all:${x}`);
   if (lockCat === "emotes") { lobbyChar?.playEmote(x); lobbyDance?.(); lobbyDance = EMOTES.find(e => e.id === x)?.music ? audio.dance(x, { overlay: lobbyChar?.overlay }) : null; } // essai privé : rien n'est envoyé aux amis
   if (lockCat === "loadings") lobbyChar?.playEmote("victory");
@@ -2448,7 +2468,7 @@ async function enterGame(room) {
     }
     showNews(news);
   };
-  game.onXp = m => { if (net.me && m.pass) { net.me.pass = m.pass; followSeason(m.pass.season); } game.xpGained = (game.xpGained || 0) + (m.pops || []).reduce((s, p) => s + (p.n || 0), 0); showXpPops(m.pops || []); if (panelOpen()) renderEscPass(); };
+  game.onXp = m => { if (net.me && m.pass) { net.me.pass = m.pass; followSeason(m.pass.season); } if (net.me && m.cochons) net.me.cochons = m.cochons; game.xpGained = (game.xpGained || 0) + (m.pops || []).reduce((s, p) => s + (p.n || 0), 0); showXpPops(m.pops || []); if (panelOpen()) renderEscPass(); };
   room.onMessage("pong", onPong);
   net.setStatus("playground", room.roomId);
   room.onLeave(code => {
@@ -3106,8 +3126,8 @@ function loop(now) {
       : shopEmote ? ((viewport.x >= 1600 ? 720 : Math.min(560, viewport.x * .44)) - 270) / 2 : 0;
     const room = viewport.x - (lockerEmote ? 2 * shift : 2 * shift + 610);
     // Dans le passe, garder la silhouette entre le bandeau et les chapitres.
-    const passView = tab === "pass";
-    const mesures = passView ? mesuresPasse(viewport.x, viewport.y) : null, rail = mesures?.rail, haut = mesures?.haut;
+    const passView = tab === "pass" || tab === "cochons";
+    const mesures = passView ? (tab === "pass" ? mesuresPasse : mesuresCochons)(viewport.x, viewport.y) : null, rail = mesures?.rail, haut = mesures?.haut;
     const distance = passView ? Math.max(4.1, 3.04 * viewport.y / Math.max(230, viewport.y - haut - rail))
       : preview ? Math.max(4.6, 3.6 * viewport.y / Math.max(320, room)) : 4.6;
     camera.position.set((narrow ? 0 : -0.6) + Math.sin(t * 0.25) * 0.08, 1.35 + Math.sin(t * 0.4) * 0.03, distance);

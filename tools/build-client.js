@@ -22,7 +22,7 @@ function scan(dir) {
     else if (/\.(jpg|png|webp|ogg|mp3|webm|json|glb|woff2?)$/i.test(file)) versions[file.slice(6)] = digest([file]);
   }
 }
-for (const dir of ["public/audio", "public/img", "public/data/maps"]) scan(dir);
+for (const dir of ["public/audio", "public/img", "public/data/maps", "public/models"]) scan(dir);
 fs.mkdirSync(path.join(ROOT, "public/build"), { recursive: true });
 fs.writeFileSync(path.join(ROOT, "public/build/assets.js"), "// Généré par tools/build-client.js\nself.ASSETS = " + JSON.stringify(versions, null, 2) + ";\n");
 const portrait = ["public/js/character.js", "public/js/skins.js", "public/js/candySky.js", "public/js/sugarStudio.js", "public/js/sugarAtelier.js", "public/js/sugarAtelierSacs.js", "public/js/sugarAtelierMotifs.js", "public/js/sugarAtelierTenues.js", "public/js/sugarCouture.js", "public/js/sugarDefile.js", "public/js/sugarParade.js", ...fs.readdirSync(path.join(ROOT, "public/js/vague3")).sort().map(f => "public/js/vague3/" + f), "public/js/sugarBodies.js", "public/js/oldBodies.js", "public/js/body.js", "public/js/hands.js", "public/js/guard.js", "public/js/faces.js", "public/js/tailor.js", "public/js/outfitBatch.js", "public/js/lobbyPose.js", "public/js/items.js", "shared/weapons.json", "shared/backpacks.json"];

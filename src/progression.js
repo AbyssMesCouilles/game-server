@@ -5,7 +5,7 @@ const path = require("path");
 const S = require("../shared/stats");
 const accounts = require("./accounts");
 
-const BAGS = require("../shared/backpacks.json"), COATS = require("../shared/coats.json"), PROFILE = require("../shared/profile.json"), LOADINGS = require("../shared/loadings.json");
+const BAGS = require("../shared/backpacks.json"), COATS = require("../shared/coats.json"), PROFILE = require("../shared/profile.json"), LOADINGS = require("../shared/loadings.json"), COCHONS = require("../shared/cochons");
 const PASS = require("../shared/pass");
 const SK = require("../shared/skills");
 const WEEKLY = require("./weekly");
@@ -57,6 +57,7 @@ function ensure(acc) {
       keepPass(acc);
     }
   }
+  acc.cochons ||= { xp: 0, got: 0 }; // mini passe temporaire
   acc.weekly ||= { wk: -1, base: {}, done: [] };
   acc.daily ||= { day: -1, ids: [], base: {}, done: [], rr: 0, bonus: false };
   acc.ach ||= {}; acc.achMs ||= []; acc.mapch ||= {}; // succès obtenus (id → date), paliers de points donnés, défis de carte (carte → palier)
@@ -119,13 +120,21 @@ function passState(acc, news) {
 }
 /** Meilleur niveau atteint, toutes saisons confondues (succès « Fin de saison »). */
 const bestPassLvl = acc => Math.max(PASS.levelOf(passState(acc).xp).lvl, ...Object.values(acc.passHist).map(h => h.lvl | 0));
+/** Passe cochons : la même XP le fait avancer tant qu'il est ouvert. */
+function cochonXp(acc, n, news) {
+  if (!COCHONS.ouvert()) return;
+  const p = acc.cochons ||= { xp: 0, got: 0 }; p.xp += n; const { lvl } = COCHONS.levelOf(p.xp);
+  while (p.got < lvl) { const r = COCHONS.REWARDS.find(r => r.lvl === p.got + 1); p.got++; if (!r) continue; grant(acc, r); news?.push({ type: "cochon", lvl: r.lvl, name: `Passe cochons : niveau ${r.lvl} !`, reward: { type: r.type, id: r.id, name: r.name } }); }
+}
+// reste : minutes, à l'heure du serveur (celle du joueur peut être fausse)
+function cochonsView(acc) { ensure(acc); return { xp: acc.cochons.xp, ...COCHONS.levelOf(acc.cochons.xp), ouvert: COCHONS.ouvert(), reste: Math.max(0, Math.ceil((COCHONS.FIN - Date.now()) / 60000)) }; }
 /** XP de passe de combat : passe les niveaux et donne leurs récompenses. */
 function addXp(acc, n, why, news) {
   n = PASS.earnedXp(why, n); if (!(n > 0)) return;
   passState(acc, news).xp += n;
   const pops = xpPops.get(acc.id) || []; const last = pops[pops.length - 1];
   if (last && last.why === why) last.n += n; else pops.push({ n, why }); if (pops.length > 8) pops.shift(); xpPops.set(acc.id, pops);
-  passRewards(acc, PASS.SEASON, acc.pass, news);
+  passRewards(acc, PASS.SEASON, acc.pass, news); cochonXp(acc, n, news);
   keepPass(acc); // copie à jour : un serveur pas encore passé à cette saison ne peut pas l'effacer
 }
 const takeXpPops = acc => { const l = xpPops.get(acc.id); if (!l || !l.length) return null; xpPops.delete(acc.id); return l; };
@@ -415,7 +424,7 @@ function resetSkills(acc) { ensure(acc); acc.skills.pts += SK.spent(acc.skills.l
 function publicData(acc) {
   ensure(acc);
   return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", coins: acc.coins || 0, contracts: require("./shop").contractView(acc), unlockedAt: acc.unlockedAt || {}, emoteSet: acc.emoteSet || null, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "",
-    loading: acc.loading || "default", emotePicks: acc.emotePicks || 0, pass: passView(acc), weekly: weeklyView(acc), skills: skillsView(acc), heist: acc.heist || { stars: 0, lieux: {}, inf: { level: 0, score: 0 } }, decharge: acc.decharge || { done: 0, best: {}, infWave: 0 }, dchMut: mutView(acc),
+    loading: acc.loading || "default", emotePicks: acc.emotePicks || 0, pass: passView(acc), cochons: cochonsView(acc), weekly: weeklyView(acc), skills: skillsView(acc), heist: acc.heist || { stars: 0, lieux: {}, inf: { level: 0, score: 0 } }, decharge: acc.decharge || { done: 0, best: {}, infWave: 0 }, dchMut: mutView(acc),
     minuit: acc.minuit || {}, daily: dailyView(acc), ach: acc.ach, achMs: acc.achMs, mapch: acc.mapch, killfx: acc.killfx || "none", trail: acc.trail || "none", pose: acc.pose || "none" };
 }
 
@@ -449,4 +458,4 @@ function buyMeta(acc, id) {
   const cost = M.cost[r]; if ((d.shards || 0) < cost) return `Il te faut ${cost} éclats 💠.`;
   d.shards -= cost; d.meta[id] = r + 1; accounts.save(acc); return null;
 }
-module.exports = { profileOf, PROFILE, PROG, ensure, record, refresh, publicData, equipMod, canEmote, passView, weeklyView, skillsView, raiseSkill, resetSkills, takeXpPops, grant, dchFinish, buyMeta, weekNow, rerollDaily, dailyView };
+module.exports = { profileOf, PROFILE, PROG, ensure, record, refresh, publicData, equipMod, canEmote, passView, cochonsView, weeklyView, skillsView, raiseSkill, resetSkills, takeXpPops, grant, dchFinish, buyMeta, weekNow, rerollDaily, dailyView };

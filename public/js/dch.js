@@ -1,3 +1,4 @@
+import { groink } from "./cochons.js";
 import { esc } from "./html.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { fuse } from "./surface.js";
@@ -312,6 +313,7 @@ export class HordeView {
   critPop() { const el = document.createElement("div"); el.className = "dch-style crit"; el.textContent = "CRITIQUE !"; this.dom.pops.appendChild(el); setTimeout(() => el.remove(), 900); }
   styleText(how) { const t = { headflip: "SALTO !", blast: "EN PIÈCES !", burst: "PULVÉRISÉ !", halve: "COUPÉ EN DEUX !", punch: "K.O. !", headpop: "BOUM, LA TÊTE !" }[how]; if (!t || Math.random() < 0.55) return; const el = document.createElement("div"); el.className = "dch-style"; el.textContent = t; this.dom.pops.appendChild(el); setTimeout(() => el.remove(), 1100); }
   killPop(m) {
+    groink(this.g.me, { vol: .7 }, 6); // pas à chaque zombie : toutes les six secondes au plus
     const el = document.createElement("div"); el.className = "dch-pop" + (m.head ? " head" : "") + (m.t === "boss" ? " boss" : "");
     el.innerHTML = `+${fmt(m.s)}${m.c ? ` <span>🔩 +${m.c}</span>` : ""}`; this.dom.pops.appendChild(el); setTimeout(() => el.remove(), 1200);
     while (this.dom.pops.children.length > 6) this.dom.pops.firstChild.remove();

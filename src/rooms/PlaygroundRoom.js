@@ -254,7 +254,7 @@ class PlaygroundRoom extends Room {
       const fields = { stats: acc.stats, coins: acc.coins || 0, quests: acc.quests, contracts: require("../shop").contractView(acc), pass: progression.passView(acc), weekly: progression.weeklyView(acc), skills: progression.skillsView(acc) };
       const delta = this.progressDelta(c, fields);
       if (Object.keys(delta).length) c.send("prog", delta); }
-      for (const c of this.clients) { const acc = this.accs.get(c.sessionId), pops = acc && progression.takeXpPops(acc); if (pops) c.send("xp", { pops, pass: progression.passView(acc) }); } }, 500);
+      for (const c of this.clients) { const acc = this.accs.get(c.sessionId), pops = acc && progression.takeXpPops(acc); if (pops) c.send("xp", { pops, pass: progression.passView(acc), cochons: progression.cochonsView(acc) }); } }, 500);
     // chaque minute passée en partie rapporte de l'XP de passe de combat
     this.clock.setInterval(() => { for (const c of this.clients) { const p = this.state.players.get(c.sessionId), acc = this.accs.get(c.sessionId); if (acc && p && !p.loading && !p.spec) this.notifyNews(c, progression.record(acc, "minute")); } }, 60000);
     // copie de sauvegarde régulière chez chaque joueur (statistiques, quêtes, déblocages)

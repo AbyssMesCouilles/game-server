@@ -260,5 +260,11 @@
  {"id":"s1_hotte","name":"Hotte d’étoiles","season":1,"wave":3,"rar":"#ffe600"},
  {"id":"s1_turbine","name":"Turbine à sucre filé","season":1,"wave":3,"rar":"#ffa040"},
  {"id":"s1_bonbonne","name":"Hélium de poche","season":1,"wave":3,"rar":"#a26bff","shop":true},
- {"id":"s1_remontoir","name":"Clé de remontoir","season":1,"wave":3,"rar":"#46b6ff"}
+ {"id":"s1_remontoir","name":"Clé de remontoir","season":1,"wave":3,"rar":"#46b6ff"},
+ {"id":"cochon_pomme","name":"Cochon pomme","rar":"#46b6ff"},
+ {"id":"cochon_cite","name":"Cochon de cité","rar":"#a26bff"},
+ {"id":"cochon_bierre","name":"Cochon Bierre","rar":"#a26bff"},
+ {"id":"cochon_emo","name":"Cochon Emo","rar":"#ffa040"},
+ {"id":"cochon_trauma","name":"Cochon trauma","rar":"#ffa040"},
+ {"id":"cochon_monocle","name":"cochon bien habillé avec monocle","rar":"#ffe600"}
 ]

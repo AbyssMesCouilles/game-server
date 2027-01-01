@@ -1,3 +1,4 @@
+import { groinkGroink } from "./sonsCochons.js";
 import { joueDegaine, joueLacher, VOIX } from "./degaine.js";
 import { SonsRendus } from "./sonsRendus.js";
 import { ATELIER_EMOTES, atelierMusic } from "./sugarAtelierEmotes.js";
@@ -574,6 +575,7 @@ class AudioEngine {
         this.tone({ type: "sawtooth", f0: 260, f1: 180, dur: 0.18, vol: 0.03, dest, delay: 0.03 }); break;
       case "heartbeat":
         this.tone({ f0: 60, f1: 40, dur: 0.14, vol: 0.5, dest }); this.tone({ f0: 55, f1: 38, dur: 0.16, vol: 0.38, dest, delay: 0.22 }); break;
+      case "groink": groinkGroink(this, dest, opts.cochon); break;
       case "kill":
         this.tone({ type: "triangle", f0: 660, dur: 0.12, vol: 0.12, dest });
         this.tone({ type: "triangle", f0: 990, dur: 0.25, vol: 0.12, dest, delay: 0.1 }); break;

@@ -1,0 +1,46 @@
+/* Passe cochons : deux panneaux autour du perso et dix niveaux en bas (voir public/js/passeCochons.js). */
+#tab-cochons { --carte: 186px; --fond: #4a2034f2; left: 56px; right: 56px; top: 96px; bottom: 16px; pointer-events: none; }
+#tab-cochons > * { pointer-events: auto; }
+#tab-cochons button { font-family: inherit; }
+#tab-cochons button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.pc-boite { position: absolute; top: 0; box-sizing: border-box; max-height: calc(100% - var(--carte) - 44px); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: #ffc0cd55 transparent; padding: 18px; border-radius: 18px; background: var(--fond); border: 1px solid #ffb3c455; box-shadow: 0 10px 26px #2a0f1c66; display: flex; flex-direction: column; gap: 12px; }
+.pc-boite > * { flex: none; }
+.pc-boite p { margin: 0; font-size: 14px; line-height: 1.45; color: #ffdbe3; }
+#pcMoi { left: 0; width: clamp(272px, 23vw, 390px); }
+#pcFiche { right: 0; width: clamp(264px, 22vw, 370px); gap: 9px; }
+.pc-titre small { display: block; font: 700 12px var(--display); letter-spacing: 2.5px; color: #ff9fb6; }
+.pc-titre b { display: block; font: 700 30px/1.1 var(--display); margin: 2px 0 5px; }
+.pc-titre em { font-style: normal; font-size: 13px; color: #ffe9b0; }
+.pc-niveau { display: flex; align-items: center; gap: 14px; }
+.pc-niveau > div { flex: 1; min-width: 0; }
+.pc-niveau strong { display: grid; place-items: center; flex: none; width: 74px; height: 62px; border-radius: 50%; font: 700 30px var(--display); color: #4a1424; background: radial-gradient(ellipse 6px 9px at 15% 50%, #b9506c 92%, transparent), radial-gradient(ellipse 6px 9px at 85% 50%, #b9506c 92%, transparent), #ffb1c2; box-shadow: inset 0 -7px 0 #e7869e; }
+.pc-niveau b { font-size: 14.5px; } .pc-niveau small { color: #ffc9d5; font-size: 12.5px; }
+.pc-jauge { height: 9px; margin: 7px 0 4px; border-radius: 5px; background: #2a0f1c; overflow: hidden; }
+.pc-jauge i, .pc-fil i { display: block; height: 100%; background: linear-gradient(90deg, #ff8fab, #ffd0a8); transform-origin: left; transition: transform .5s cubic-bezier(.2,.8,.2,1); }
+.pc-gains { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 12.5px; color: #ffdbe3; }
+.pc-gains span { padding: 7px 9px; border-radius: 9px; background: #2a0f1c80; } .pc-gains b { display: block; color: #ffe9b0; }
+.pc-rang { display: flex; justify-content: space-between; align-items: center; font: 700 12.5px var(--display); letter-spacing: 1.2px; }
+.pc-rang span { padding: 3px 10px; border-radius: 7px; background: var(--rc); color: #1a0d14; text-transform: uppercase; }
+.pc-grand { display: grid; place-items: center; height: clamp(120px, 21vh, 220px); border-radius: 14px; background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--rc) 42%, transparent), #2a0f1c 78%); overflow: hidden; }
+.pc-grand { position: relative; } .pc-grand img { position: absolute; inset: 4%; width: 92%; height: 92%; object-fit: contain; } .pc-grand .pc-ico { font-size: 76px; } .pc-grand .pc-tag { zoom: 1.5; } .pc-grand .pc-ban { width: 100%; height: 100%; }
+#pcFiche h3 { margin: 2px 0 0; font: 700 23px/1.15 var(--display); } #pcFiche > small { color: #ff9fb6; }
+.pc-etat { font-size: 14px; color: #ffe9b0; } .pc-etat.ok { color: #9df0b8; }
+.pc-actes { display: grid; gap: 7px; } .pc-actes .btn { width: 100%; margin: 0; padding: 11px; font: 700 15px var(--display); letter-spacing: 1px; border-radius: 12px; }
+#pcNiveaux { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--carte) + 14px); display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.pc-fil { position: absolute; left: 5%; right: 0; top: 12px; height: 6px; border-radius: 3px; background: #2a0f1c; overflow: hidden; }
+.pc-carte { position: relative; height: var(--carte); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 24px 6px 9px; border-radius: 15px; color: #fff; background: linear-gradient(180deg, color-mix(in srgb, var(--rc) 38%, #4a2034), #37162a); border: 2px solid color-mix(in srgb, var(--rc) 55%, transparent); cursor: pointer; transition: transform .14s; }
+.pc-carte:hover { transform: translateY(-5px); } .pc-carte.sel { border-color: #fff; transform: translateY(-7px); }
+.pc-num { position: absolute; top: -13px; display: grid; place-items: center; width: 34px; height: 28px; border-radius: 50%; font: 700 15px var(--display); color: #4a1424; background: #ffb1c2; box-shadow: inset 0 -4px 0 #e7869e; }
+.pc-carte.verrou .pc-num, .pc-carte.suivant .pc-num { background: #8d6573; box-shadow: none; color: #fff; }
+.pc-art { position: relative; flex: 1; min-height: 0; width: 100%; display: grid; place-items: center; overflow: hidden; } .pc-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.pc-carte.verrou .pc-art { opacity: .62; }
+.pc-art .pc-ban { width: 92%; height: 62%; border-radius: 9px; } .pc-art .pc-ico { font-size: calc(var(--carte) * .3); } .pc-tag { max-width: 100%; }
+.pc-carte b { font: 700 13px/1.15 var(--display); text-align: center; min-height: 2.3em; display: grid; place-items: center; } .pc-carte small { font-size: 11.5px; color: #ffdbe3; } .pc-carte.neuf small { color: #ffe600; }
+.tab[data-tab="cochons"].active { border-bottom-color: #ff8fab; }
+body[data-tab="cochons"] .music-deck { display: none; }
+@media (max-width: 1500px) { .tabs { gap: 2px; } .tabs .tab { font-size: 15px; letter-spacing: 1.1px; padding: 8px 9px; } }
+@media (max-width: 1100px) { #tab-cochons { left: 16px; right: 16px; } .pc-carte b { font-size: 11px; } #pcNiveaux { gap: 5px; } .tabs .tab { font-size: 12px; letter-spacing: .3px; padding: 8px 5px; } }
+@media (prefers-reduced-motion: reduce) { .pc-carte, .pc-jauge i, .pc-fil i { transition: none; } }
+.pc-art .pc-tag { zoom: .78; }
+@media (max-width: 1400px) { .tabs .tab { font-size: 13px; letter-spacing: .6px; padding: 8px 7px; } .pc-art .pc-tag { zoom: .62; } .pc-carte b { font-size: 12px; } }
+@media (max-height: 800px) { .pc-boite { padding: 13px 15px; gap: 8px; } #pcFiche { gap: 6px; } .pc-grand { height: 104px; } .pc-boite p { font-size: 13px; line-height: 1.35; } .pc-titre b { font-size: 25px; } .pc-carte { padding-top: 18px; } }

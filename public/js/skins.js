@@ -13,6 +13,7 @@ import "./vague3/sacs.js";
 import { ATELIER_BAG_ICONS, atelierPack, isAtelierPack } from "./sugarAtelierSacs.js";
 import {SUGAR_SKINS,SUGAR_MODELS,SKY_BAGS,dressSugar,makeSugarPack} from "./candySky.js";
 import { SoftBox as RoundedBoxGeometry, cachedAccessory, cacheAccessory, compileOutfit, makeOutfit } from "./outfitBatch.js";
+import { estCochon, fabriqueCochon } from "./cochons.js";
 import STYLE_DATA from "../../shared/styles.js";
 
 // rar : couleur de rareté (selon la difficulté de la quête qui le débloque)
@@ -766,10 +767,11 @@ export function buildEvo(level, sk, bones) {
 import BAGS_DATA from "../../shared/backpacks.json";
 export const BAGS = BAGS_DATA;
 const BAG_ICONS = { violon: "🎻", lanterne: "🏮", bouee: "🦆", skate: "🛹", fourreau: "⚔️", carquois: "🏹", valise: "🧳", drone: "🛸", cible: "🎯", coeur: "❤️", oeuf: "🥚", champignon: "🍄", glace: "🍦", aileron: "🦈", cadeau: "🎁", s0_reacteur: "🔷", none: "∅", militaire: "🎒", ecolier: "🎒", rando: "🏕️", carapace: "🐢", ourson: "🧸", fusee: "🚀", ailes: "🪽", guitare: "🎸", frigo: "🧊", crane: "💀", cristal: "💎", pyramide: "🔺", chaton: "🐱", tonneau: "🛢️", pizza: "🍕", aquarium: "🐠", bouclier: "🛡️", pique: "🧺", coquillage: "🐚", radio: "📻", sapin: "🎄", parachute: "🪂", poubelle: "🗑️", panda: "🐼", ruche: "🐝", cactus: "🌵", glaciere: "🧊" };
-export const bagIcon = id => SKY_BAGS[id] || ATELIER_BAG_ICONS[id] || BAG_ICONS[id] || "🎒";
+export const bagIcon = id => estCochon(id) ? "🐷" : SKY_BAGS[id] || ATELIER_BAG_ICONS[id] || BAG_ICONS[id] || "🎒";
 /** Modèle 3D d'un sac (repère : dos du buste, +z = vers l'arrière… ici -z = derrière le perso). */
 export function buildBackpack(id) {
   if (!id || id === "none") return null;
+  if (estCochon(id)) return fabriqueCochon(id);
   if (isAtelierPack(id)) return atelierPack(id);
   const key="bag|"+id,hit=cachedAccessory(key);
   if (hit) return hit;

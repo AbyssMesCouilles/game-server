@@ -1,0 +1,69 @@
+// Onglet « PASSE COCHONS » : mini passe temporaire de dix niveaux. À gauche mon avancement, au centre mon perso (le cochon dans
+// le dos), à droite la récompense choisie, en bas les dix niveaux. Rien ne tourne en continu.
+import COCHONS from "../../shared/cochons.js";
+import PASS from "../../shared/pass.js";
+import VUE from "../../shared/passVue.js";
+
+const $ = id => document.getElementById(id), nb = n => Math.round(n || 0).toLocaleString("fr-FR");
+const TYPE = { bag: "Sac à dos cochon", tag: "Tag", banner: "Bannière", coins: "Pièces" };
+const DESC = {
+  bag: "Porté dans le dos. Son groin ballotte quand tu bouges, et il fait « groink groink » à chaque élimination.",
+  tag: "Affiché à côté de ton pseudo.", banner: "Le fond de ta carte de profil, vu par tes amis.", coins: "À dépenser dans la boutique.",
+};
+/** Place prise en haut et en bas de l'écran : la caméra du salon garde le perso entre les deux. */
+export function mesuresCochons(w, h) { const carte = h <= 800 ? 150 : h <= 1000 ? 186 : h <= 1250 ? 220 : 258; return { haut: 96, carte, rail: carte + 54 }; }
+
+export function creerPasseCochons(ctx) {
+  const racine = $("tab-cochons"), vus = new Map(); let sel = null, essai = 0;
+  const visible = () => !racine.classList.contains("hidden");
+  const moi = () => ctx.me?.cochons || { xp: 0, lvl: 0, into: 0, need: COCHONS.xpNeed(0) };
+  const ecrire = (el, html) => { if (vus.get(el) !== html) { vus.set(el, html); el.innerHTML = html; } };
+  const vu = () => { try { return Number(localStorage.getItem("proto.cochonsVu") || 0); } catch { return 0; } };
+  racine.innerHTML = `<section id="pcMoi" class="pc-boite" aria-label="Mon avancement"></section><section id="pcFiche" class="pc-boite" aria-live="polite"></section>
+    <div id="pcNiveaux" role="listbox" aria-label="Les dix niveaux du passe cochons"></div>`;
+  const art = r => r.type === "bag" ? ctx.accessoryArt("bag", r.id) : r.type === "tag" ? `<span class="pc-tag">${ctx.tagHtml(r.id)}</span>`
+    : r.type === "banner" ? `<span class="pc-ban" style="${ctx.bannerStyle(r.id)}"></span>` : `<span class="pc-ico">🪙</span>`;
+  const suivante = () => COCHONS.REWARDS.find(r => r.lvl > moi().lvl) || COCHONS.REWARDS[COCHONS.MAX - 1];
+
+  function peindre() {
+    const p = moi(), fini = p.lvl >= COCHONS.MAX, pct = fini ? 1 : p.into / p.need, reste = COCHONS.FIN - ctx.maintenant(), gain = k => "+" + nb(PASS.earnedXp(k, PASS.XP[k]));
+    ecrire($("pcMoi"), `<div class="pc-titre"><small>MINI PASSE TEMPORAIRE</small><b>Passe cochons</b><em>⏳ ${reste > 0 ? `Encore ${VUE.reste(reste)} (jusqu'au 31 janvier inclus)` : "Terminé"}</em></div>
+      <div class="pc-niveau"><strong>${p.lvl}</strong><div><b>${fini ? "Tous les cochons sont à toi !" : `${nb(p.need - p.into)} XP avant le niveau ${p.lvl + 1}`}</b><div class="pc-jauge"><i style="transform:scaleX(${pct.toFixed(3)})"></i></div><small>${fini ? `${nb(p.xp)} XP au total` : `${nb(p.into)} / ${nb(p.need)} XP`}</small></div></div>
+      <p>Joue normalement : la même XP fait avancer ce passe <b>et</b> le passe de combat. Les niveaux sont plus longs, et ce que tu gagnes reste à toi.</p>
+      <div class="pc-gains"><span>🎯 Élimination <b>${gain("kill")}</b></span><span>💥 Tête <b>${gain("headKill")}</b></span><span>🏁 Manche <b>${gain("round")}</b></span><span>📜 Quêtes <b>+${nb(PASS.XP.quest.easy)} à ${nb(PASS.XP.quest.epic)}</b></span></div>`);
+    const r = sel || suivante(), ok = p.lvl >= r.lvl, porte = ok && ctx.porte(r), equip = ok && !porte && r.type !== "coins" && ctx.possede(r);
+    ecrire($("pcFiche"), `<div class="pc-rang" style="--rc:${ctx.couleur[r.rar]}"><span>${ctx.rarete[r.rar] || ""}</span><b>NIVEAU ${r.lvl}</b></div>
+      <div class="pc-grand pc-${r.type}" style="--rc:${ctx.couleur[r.rar]}">${art(r)}</div><h3>${r.name}</h3><small>${TYPE[r.type]}</small><p>${DESC[r.type]}</p>
+      <div class="pc-etat ${ok ? "ok" : ""}">${ok ? (porte ? "✓ Équipé" : "✓ Débloqué") : `🔒 Encore <b>${nb(COCHONS.xpTotal(r.lvl) - p.xp)} XP</b>`}</div>
+      <div class="pc-actes">${equip ? `<button class="btn primary" data-acte="equiper">ÉQUIPER</button>` : ""}${r.type === "bag" ? `<button class="btn" data-acte="groink">🐽 GROINK GROINK</button>` : ""}</div>`);
+    const dejaVu = vu();
+    ecrire($("pcNiveaux"), `<div class="pc-fil"><i style="transform:scaleX(${Math.max(0, Math.min(1, (p.lvl - .5 + pct) / (COCHONS.MAX - .5))).toFixed(3)})"></i></div>` + COCHONS.REWARDS.map(x => {
+      const e = p.lvl >= x.lvl ? (x.lvl > dejaVu ? "neuf" : "acquis") : x === suivante() ? "suivant" : "verrou";
+      return `<button class="pc-carte ${e} ${x === r ? "sel" : ""}" data-n="${x.lvl}" role="option" aria-selected="${x === r}" style="--rc:${ctx.couleur[x.rar]}"><i class="pc-num">${x.lvl}</i><span class="pc-art">${art(x)}</span><b>${x.name}</b><small>${e === "neuf" ? "NOUVEAU" : e === "acquis" ? "✓ À toi" : e === "suivant" ? "Prochain" : "🔒"}</small></button>`; }).join(""));
+  }
+  function essayer(r) {
+    const c = ctx.perso, n = ++essai; if (!c) return; ctx.reposer(r.type === "bag"); c.setWeapon("fists"); c.setBag(r.type === "bag" ? r.id : ctx.me?.bag); ctx.tryPose();
+    if (r.type === "tag" || r.type === "banner") { c.playEmote("victory"); ctx.vitrine(r.type, r.id); }
+    if (r.type === "bag") ctx.cochonPret(r.id).then(() => { if (n === essai && visible()) ctx.groink(); });
+  }
+  function choisir(r) { if (!r) return; sel = r; ctx.son("click"); peindre(); essayer(r); }
+  racine.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return; const r = sel || suivante();
+    if (b.dataset.n) return choisir(COCHONS.REWARDS[b.dataset.n - 1]);
+    if (b.dataset.acte === "groink") { if (ctx.perso?.bagId !== r.id) essayer(r); else ctx.groink(); }
+    if (b.dataset.acte === "equiper") { ctx.equiper(r); ctx.groink(); }
+  });
+  document.addEventListener("keydown", e => {
+    if (!visible() || !ctx.actif() || e.ctrlKey || e.altKey || e.metaKey || !/^Arrow(Left|Right)$/.test(e.key) || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    e.preventDefault(); choisir(COCHONS.REWARDS[(sel || suivante()).lvl - 1 + (e.key === "ArrowRight" ? 1 : -1)]);
+  });
+  const mesurer = () => racine.style.setProperty("--carte", mesuresCochons(innerWidth, innerHeight).carte + "px");
+  addEventListener("resize", mesurer); mesurer();
+  return {
+    rafraichir() { if (visible()) peindre(); },
+    ouvrir() { sel = null; mesurer(); peindre(); const r = suivante(); essayer(r.type === "bag" ? r : COCHONS.REWARDS.find(x => x.lvl > r.lvl && x.type === "bag") || r); },
+    fermer() { essai++; sel = null; try { localStorage.setItem("proto.cochonsVu", String(moi().lvl)); } catch {} ctx.finEssai(); },
+    get essai() { return visible(); },
+    nouveaux: () => visible() ? 0 : Math.max(0, moi().lvl - vu()),
+  };
+}

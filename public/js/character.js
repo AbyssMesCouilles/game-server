@@ -49,6 +49,7 @@ export async function loadCharacterAssets(onProgress) {
 
 // ---------- Skins : motif, matière et accessoires (skins.js) ----------
 import { mergeBody } from "./crowd.js";
+import { balanceGroin } from "./cochons.js";
 import { cachedAccessory, cacheAccessory } from "./outfitBatch.js";
 import { SKINS, SKIN_BY_ID, skinTextures, releaseSkinTextures, setSkinBudget, skinSwatch, buildAccessory, buildModel, buildEvo, buildBackpack, baseSkinId, skinStyleOf, SKIN_STYLES } from "./skins.js";
 export { SKINS, skinSwatch };
@@ -1317,6 +1318,7 @@ export class Character {
       else { acT.copy(acS).addScaledVector(acF, at === "back" ? -0.17 : 0).addScaledVector(acU2, at === "back" ? -0.02 : 0.06); a.quaternion.copy(acQr).multiply(acQ); }
       a.position.copy(this.root.worldToLocal(acT));
       accessoryGust(this,a,at);
+      if (a === this.bag && a.userData.cochon) balanceGroin(this.root, a, this.lod && !this.faceNear);
     }
   }
 

@@ -223,6 +223,12 @@ self.ASSETS = {
   "/img/preview/bag-champignon.webp": "dc3f44eca41524cb25ca",
   "/img/preview/bag-chaton.webp": "dfc3b97c01eeec065c5e",
   "/img/preview/bag-cible.webp": "07188fc2b2775e4918c5",
+  "/img/preview/bag-cochon_bierre.webp": "bea70116aa04628472e2",
+  "/img/preview/bag-cochon_cite.webp": "a163e1df4119d0ec1903",
+  "/img/preview/bag-cochon_emo.webp": "3ce20297c7065c770d26",
+  "/img/preview/bag-cochon_monocle.webp": "a58401332212e283b25f",
+  "/img/preview/bag-cochon_pomme.webp": "56099d9bbd813648b49e",
+  "/img/preview/bag-cochon_trauma.webp": "901ecaafddca50d365d2",
   "/img/preview/bag-coeur.webp": "3683fabd01682d9a0ea0",
   "/img/preview/bag-coquillage.webp": "5e63556890738b432754",
   "/img/preview/bag-crane.webp": "c71920c7535ff43922ed",
@@ -656,5 +662,11 @@ self.ASSETS = {
   "/data/maps/tokyo.json": "66df8723b1d9822c9efc",
   "/data/maps/train.json": "30c2bd0d4164244d5842",
   "/data/maps/village.json": "2b16424f93196eb9c8fa",
-  "/data/maps/war.json": "89477a780e146d6a08ce"
+  "/data/maps/war.json": "89477a780e146d6a08ce",
+  "/models/cochons/bierre.glb": "1400c9d91c1cbbfe5ad6",
+  "/models/cochons/cite.glb": "5dcd00e251bcad5ed566",
+  "/models/cochons/emo.glb": "3ee3d7ad54e97ade8e7d",
+  "/models/cochons/monocle.glb": "c6d0fb4691665f9fe1c1",
+  "/models/cochons/pomme.glb": "7c2b0ca9d98933da7857",
+  "/models/cochons/trauma.glb": "4432b941ce1d81568e80"
 };

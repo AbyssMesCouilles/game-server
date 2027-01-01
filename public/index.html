@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="css/minuit.css">
   <link rel="stylesheet" href="css/heist.css">
   <link rel="stylesheet" href="css/passe.css">
+  <link rel="stylesheet" href="css/cochons.css">
   <script>if (!window.__TAURI__) { const l = document.createElement("link"); l.rel = "modulepreload"; l.href = "build/app.js"; document.head.append(l); }</script>
 </head>
 <body>
@@ -57,6 +58,7 @@
         <button class="tab" data-tab="quests">QUÊTES <span id="questsBadge" class="tab-badge hidden"></span></button>
         <button class="tab" data-tab="shop">BOUTIQUE</button>
         <button class="tab" data-tab="pass">PASSE DE COMBAT <span id="passBadge" class="tab-badge hidden"></span></button>
+        <button class="tab hidden" data-tab="cochons">PASSE COCHONS <span id="cochonsBadge" class="tab-badge hidden"></span></button>
         <button class="tab" data-tab="skills">COMPÉTENCES <span id="skillsBadge" class="tab-badge hidden"></span></button>
       </nav>
       <div class="topbar-right">
@@ -132,6 +134,7 @@
       <div id="shopDetail" class="shop-detail hidden"></div>
     </section>
     <section id="tab-pass" class="tab-view hidden"></section>
+    <section id="tab-cochons" class="tab-view hidden"></section>
     <section id="tab-skills" class="tab-view hidden">
       <div class="sk-left">
         <div id="skillsHead" class="sk-pts"></div>

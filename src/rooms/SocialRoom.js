@@ -71,7 +71,7 @@ class SocialRoom extends Room {
       const S = require("../../shared/stats");
       for (const id in S.MODS) { const m = S.MODS[id]; for (const k of m.unlockBy ? Object.keys(m.unlockBy) : [null]) { const key = k ? `${id}@${k}` : id; if (!me.unlocked.mods.includes(key)) me.unlocked.mods.push(key); } }
       for (const q of progression.PROG.quests || []) progression.grant(me, q.reward);
-      for (const r of require("../../shared/pass").REWARDS) progression.grant(me, r);
+      for (const r of [...require("../../shared/pass").REWARDS, ...require("../../shared/cochons").REWARDS]) progression.grant(me, r);
       me.coins = (me.coins || 0) + 5000; me.skills.pts += 50; me.skills.earned += 50; // tests locaux : pièces et points de compétence
       accounts.save(me); this.sendMe(client, me);
     });

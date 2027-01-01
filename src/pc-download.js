@@ -11,7 +11,7 @@ function generate(){
   const files = {},seen=new Set();
   for(const [pack,chunks] of Object.entries(layout))
     files[pack]=chunks.map(f=>["build/"+f,"build/pc/"+f]);
-  for(const file of ["index.html","css/style.css","css/minuit.css","css/heist.css","css/passe.css","css/shops.css","build/webgpu.js","favicon.ico"])files.base.push([file,file]);
+  for(const file of ["index.html","css/style.css","css/minuit.css","css/heist.css","css/passe.css","css/cochons.css","css/shops.css","build/webgpu.js","favicon.ico"])files.base.push([file,file]);
   for(const url of Object.keys(require("../public/build/manifest.json").assets).sort()){
     // Les visuels du launcher passent par son propre flux, jamais dans le jeu.
     if(url.startsWith("/audio/morne/")||url.startsWith("/img/launcher/"))continue;

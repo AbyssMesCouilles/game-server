@@ -1,20 +1,48 @@
 {
-  "version": "S1.7.6",
-  "title": "Mains libres",
+  "version": "S1.7.7",
+  "title": "Groink groink",
   "date": "1er janvier 2027",
   "sections": [
     {
-      "title": "Ramassage automatique au choix",
-      "icon": "🧲",
+      "title": "Passe cochons",
+      "icon": "🐽",
+      "intro": "Un mini passe temporaire, dans son propre onglet à côté du passe de combat.",
+      "items": [
+        "Dix niveaux, jusqu’au 31 janvier inclus. L’XP que tu gagnes fait avancer les deux passes en même temps.",
+        "Les niveaux sont plus longs que ceux du passe de combat : de 4 500 à 5 400 XP chacun.",
+        "À la fin, l’onglet disparaît. Les cochons gagnés restent à toi pour toujours, et personne ne pourra plus les avoir."
+      ]
+    },
+    {
+      "title": "Six cochons à porter dans le dos",
+      "icon": "🐷",
       "intro": "",
       "items": [
-        "Un interrupteur active ou coupe le ramassage automatique : Paramètres, Commandes, Ramassage. Ton choix est gardé d’une partie à l’autre.",
-        "Coupé : armes, soins et grenades restent au sol tant que tu n’appuies pas sur la touche Ramasser. La ferraille se ramasse toujours toute seule.",
-        "La touche U de la S1.7.5 est retirée : tout se règle dans les paramètres."
+        "Cochon pomme (rare), Cochon de cité et Cochon Bierre (épiques), Cochon Emo et Cochon trauma (légendaires), cochon bien habillé avec monocle (super légendaire).",
+        "Leur gros groin ballotte quand tu cours, sautes ou t’arrêtes.",
+        "« Groink groink » à chaque élimination, avec une voix différente par cochon. Les autres joueurs proches l’entendent aussi. Contre les zombies, une fois toutes les six secondes au plus.",
+        "Aussi à gagner : le tag « Groink groink », la bannière « Bain de boue » et 600 pièces."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.7.6",
+      "title": "Mains libres",
+      "date": "1er janvier 2027",
+      "sections": [
+        {
+          "title": "Ramassage automatique au choix",
+          "icon": "🧲",
+          "intro": "",
+          "items": [
+            "Un interrupteur active ou coupe le ramassage automatique : Paramètres, Commandes, Ramassage. Ton choix est gardé d’une partie à l’autre.",
+            "Coupé : armes, soins et grenades restent au sol tant que tu n’appuies pas sur la touche Ramasser. La ferraille se ramasse toujours toute seule.",
+            "La touche U de la S1.7.5 est retirée : tout se règle dans les paramètres."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.7.4",
       "title": "Les bons cœurs",
