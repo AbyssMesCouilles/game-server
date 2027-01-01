@@ -14,21 +14,22 @@ test("six cochons, avec leurs vrais noms, leur modèle et leur vignette", () => 
 test("dix niveaux, tous plus longs que ceux du passe classique, jusqu'au 31 janvier inclus", () => {
   assert.deepEqual(C.REWARDS.map(r => r.lvl), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   const classique = Math.max(...Array.from({ length: PASS.byId(1).max }, (_, l) => PASS.xpNeed(l)));
-  for (let l = 0; l < C.MAX; l++) assert(C.xpNeed(l) > classique, "niveau " + l);
+  for (let l = C.DEPART; l < C.MAX; l++) assert(C.xpNeed(l) > classique, "niveau " + l);
   assert(C.ouvert(Date.parse("2027-01-31T23:59:00+01:00"))); assert(!C.ouvert(Date.parse("2027-02-01T00:00:00+01:00")));
   assert.equal(C.levelOf(C.xpTotal(10)).lvl, 10); assert.equal(C.levelOf(C.xpTotal(3) - 1).lvl, 2);
 });
 test("la même XP fait avancer les deux passes, chaque récompense tombe une fois, et tout s'arrête à la fin", () => {
-  const u = compte();
+  let u;
   a(0, Date.parse("2027-01-10T12:00:00+01:00"), () => {
-    u.cochons.xp = C.xpTotal(1) - 1; const avant = u.pass.xp, news = prog.record(u, "game") || [];
-    assert(u.pass.xp > avant); assert(u.unlocked.bags.includes("cochon_pomme")); assert.equal(news.filter(n => n.type === "cochon").length, 1);
+    u = compte(); assert(u.unlocked.bags.includes("cochon_pomme"), "offert dès le départ"); assert.equal(prog.publicData(u).cochons.lvl, 1);
+    u.cochons.xp = C.xpTotal(2) - 1; const avant = u.pass.xp, news = prog.record(u, "game") || [];
+    assert(u.pass.xp > avant); assert(u.unlocked.tags.includes("cochon_groink")); assert.equal(news.filter(n => n.type === "cochon").length, 1);
     u.cochons.xp = C.xpTotal(10); const or = u.coins || 0; prog.record(u, "game"); prog.record(u, "game");
     assert.equal(u.cochons.got, 10); assert.equal(u.coins - or, 600); assert.equal(u.unlocked.bags.filter(b => C.estCochon(b)).length, 6);
     assert(prog.publicData(u).cochons.ouvert);
   });
   a(0, Date.parse("2027-02-01T00:00:01+01:00"), () => { // terminé : plus rien à gagner, mais tout ce qui est gagné reste
-    const v = compte(); prog.record(v, "game"); assert.equal(v.cochons.xp, 0);
+    const v = compte(); prog.record(v, "game"); assert.equal(v.cochons.xp, 0); assert(!v.unlocked.bags.includes("cochon_pomme"));
     prog.ensure(u); const d = prog.publicData(u); assert.equal(d.cochons.ouvert, false); assert.equal(d.cochons.reste, 0); assert.equal(d.unlocked.bags.filter(b => C.estCochon(b)).length, 6);
   });
 });

@@ -16,7 +16,7 @@ export function mesuresCochons(w, h) { const carte = h <= 800 ? 150 : h <= 1000 
 export function creerPasseCochons(ctx) {
   const racine = $("tab-cochons"), vus = new Map(); let sel = null, essai = 0;
   const visible = () => !racine.classList.contains("hidden");
-  const moi = () => ctx.me?.cochons || { xp: 0, lvl: 0, into: 0, need: COCHONS.xpNeed(0) };
+  const moi = () => ctx.me?.cochons || { xp: 0, lvl: COCHONS.DEPART, into: 0, need: COCHONS.xpNeed(COCHONS.DEPART) };
   const ecrire = (el, html) => { if (vus.get(el) !== html) { vus.set(el, html); el.innerHTML = html; } };
   const vu = () => { try { return Number(localStorage.getItem("proto.cochonsVu") || 0); } catch { return 0; } };
   racine.innerHTML = `<section id="pcMoi" class="pc-boite" aria-label="Mon avancement"></section><section id="pcFiche" class="pc-boite" aria-live="polite"></section>

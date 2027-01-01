@@ -74,6 +74,7 @@ function ensure(acc) {
   acc.mods ||= {};
   acc.quests ||= [];
   acc.skin ||= "default";
+  cochonXp(acc, 0); // niveau de départ du passe cochons : premier cochon offert tant que le passe est ouvert
   initialized.add(acc);
   return acc;
 }

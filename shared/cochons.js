@@ -1,7 +1,7 @@
 // Passe cochons : mini passe temporaire, à côté du passe de combat. La même XP fait avancer les deux.
 // Fichier partagé (serveur et jeu). Les noms sont les noms exacts choisis par le joueur : ne pas les « corriger ».
 const DEBUT = Date.UTC(2027, 0, 1, 12), FIN = Date.UTC(2027, 0, 31, 23); // jusqu'au 31 janvier 2027 inclus (minuit, heure de Paris)
-const MAX = 10;
+const MAX = 10, DEPART = 1; // tout le monde commence au niveau 1 : le Cochon pomme est offert
 /** XP du niveau lvl au suivant : chaque niveau est plus long que le plus long du passe classique (4 200). */
 const xpNeed = lvl => 4500 + 100 * lvl;
 const R = (lvl, type, id, name, rar, extra = {}) => ({ lvl, type, id, name, rar, ...extra });
@@ -19,12 +19,12 @@ const REWARDS = [
 ];
 const ouvert = (now = Date.now()) => now >= DEBUT && now < FIN;
 function levelOf(xp) {
-  let l = 0, x = Math.max(0, xp | 0);
+  let l = DEPART, x = Math.max(0, xp | 0);
   while (l < MAX && x >= xpNeed(l)) { x -= xpNeed(l); l++; }
   return { lvl: l, into: l < MAX ? x : 0, need: l < MAX ? xpNeed(l) : 0 };
 }
 /** XP totale à avoir gagnée pour atteindre ce niveau. */
-function xpTotal(lvl) { let s = 0; for (let l = 0; l < lvl; l++) s += xpNeed(l); return s; }
+function xpTotal(lvl) { let s = 0; for (let l = DEPART; l < lvl; l++) s += xpNeed(l); return s; }
 const sourceOf = (type, id) => REWARDS.find(r => r.type === type && r.id === id) || null;
 const estCochon = id => typeof id === "string" && id.startsWith("cochon_") && !!sourceOf("bag", id);
-module.exports = { DEBUT, FIN, MAX, REWARDS, xpNeed, xpTotal, levelOf, ouvert, sourceOf, estCochon };
+module.exports = { DEBUT, FIN, MAX, DEPART, REWARDS, xpNeed, xpTotal, levelOf, ouvert, sourceOf, estCochon };

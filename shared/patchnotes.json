@@ -1,5 +1,5 @@
 {
-  "version": "S1.7.7",
+  "version": "S1.7.8",
   "title": "Groink groink",
   "date": "1er janvier 2027",
   "sections": [
@@ -8,8 +8,8 @@
       "icon": "🐽",
       "intro": "Un mini passe temporaire, dans son propre onglet à côté du passe de combat.",
       "items": [
-        "Dix niveaux, jusqu’au 31 janvier inclus. L’XP que tu gagnes fait avancer les deux passes en même temps.",
-        "Les niveaux sont plus longs que ceux du passe de combat : de 4 500 à 5 400 XP chacun.",
+        "Dix niveaux, jusqu’au 31 janvier inclus. Tu commences au niveau 1 : le Cochon pomme est offert. L’XP que tu gagnes fait avancer les deux passes en même temps.",
+        "Les niveaux sont plus longs que ceux du passe de combat : de 4 600 à 5 400 XP chacun.",
         "À la fin, l’onglet disparaît. Les cochons gagnés restent à toi pour toujours, et personne ne pourra plus les avoir."
       ]
     },
