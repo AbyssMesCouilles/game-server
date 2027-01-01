@@ -29,6 +29,8 @@ function proto(kind) {
   const geo = mergeGeometries(geos, false); protoCache.set(kind, geo); return geo;
 }
 
+// Un lot vide ne dessine rien, mais coûtait quand même son réglage complet et l'envoi de sa table à chaque image : il est caché.
+// Seulement quand la partie commence (ready) : pendant le chargement, il passe dans l'image pour que son programme soit prêt.
 class Batch { // un InstancedMesh qui grandit si besoin ; suppression par échange avec le dernier
   constructor(scene, geo, mat, cap = 16, color = false) { Object.assign(this, { scene, geo, mat, n: 0, owners: [], color }); this.make(cap); }
   make(cap) {
@@ -36,11 +38,11 @@ class Batch { // un InstancedMesh qui grandit si besoin ; suppression par échan
     m.count = this.n; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false;
     if (this.color) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
     if (old) { m.instanceMatrix.array.set(old.instanceMatrix.array.subarray(0, this.n * 16)); if (this.color) m.instanceColor.array.set(old.instanceColor.array.subarray(0, this.n * 3)); old.removeFromParent(); old.dispose(); }
-    this.mesh = m; if (this.bare) m.layers.set(31); this.scene.add(m);
+    this.mesh = m; m.visible = !this.hide || this.n > 0; if (this.bare) m.layers.set(31); this.scene.add(m);
   }
   add(owner, color) {
     if (this.n >= this.mesh.instanceMatrix.count) this.make(this.mesh.instanceMatrix.count * 2);
-    const i = this.n++; this.owners[i] = owner; this.mesh.count = this.n;
+    const i = this.n++; this.owners[i] = owner; this.mesh.count = this.n; this.mesh.visible = true;
     if (color) { this.mesh.setColorAt(i, color); this.mesh.instanceColor.needsUpdate = true; }
     return i;
   }
@@ -52,6 +54,7 @@ class Batch { // un InstancedMesh qui grandit si besoin ; suppression par échan
       const o = this.owners[last]; this.owners[i] = o; o.ref.idx = i;
     }
     this.owners.length = this.n; m.count = this.n; m.instanceMatrix.needsUpdate = true;
+    if (this.hide && !this.n) m.visible = false;
   }
 }
 
@@ -69,6 +72,12 @@ export class PickupField {
   }
   /** Ultra performance : l'anneau de couleur suffit à montrer la rareté, le faisceau disparaît (un dessin de moins). */
   setBare(on) { this.beam.mesh.layers.set(on ? 31 : 0); this.beam.bare = on; }
+  /** Chargement fini (game.js) : à partir d'ici, un lot sans objet n'est plus dans l'image. */
+  ready() {
+    this.hide = this.ring.hide = this.beam.hide = true;
+    for (const b of [this.ring, this.beam]) b.mesh.visible = b.n > 0;
+    this.bm.visible = this.items.size > 0;
+  }
   geoId(kind) {
     if (!this.geoIds.has(kind)) {
       // la place grandit avec les objets réellement vus (avant : 120 000 sommets réservés à chaque partie, 4 Mo)
@@ -85,14 +94,14 @@ export class PickupField {
     const col = RARCOL[rar] || RARCOL[0];
     const rr = { b: this.ring, idx: 0, ring: true }; rr.idx = this.ring.add({ ref: rr }, col); it.refs.push(rr);
     if (rar >= 2) { const br = { b: this.beam, idx: 0, beam: true }; br.idx = this.beam.add({ ref: br }, col); it.refs.push(br); }
-    this.items.set(id, it); this.place(it, 0); this.placeMarkers(it);
+    this.items.set(id, it); this.bm.visible = true; this.place(it, 0); this.placeMarkers(it);
     return it;
   }
   remove(id) {
     const it = this.items.get(id); if (!it) return;
     if (it.inst != null) this.bm.deleteInstance(it.inst);
     for (const r of it.refs.sort((a, b) => b.idx - a.idx)) r.b.remove(r.idx);
-    this.items.delete(id);
+    this.items.delete(id); if (this.hide && !this.items.size) this.bm.visible = false;
   }
   place(it, t) {
     const ph = it.userData.phase, y = it.userData.y + 0.45 + Math.sin(t * 2.5 + ph) * 0.08;

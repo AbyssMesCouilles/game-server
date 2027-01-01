@@ -233,7 +233,7 @@ export class PlaygroundGame {
   }
 
   /** Tour de préparation fini (main.js) : la carte est rendue telle quelle. */
-  prepared() { this.warmSteps = 0; ombresTemoins(this.scene, false); }
+  prepared() { this.warmSteps = 0; ombresTemoins(this.scene, false); this.field?.ready(); }
   /** Dans le temps qui reste derrière l'écran de chargement, une chose par appel : tenues des amis (ils peuvent arriver en cours de
    *  partie), passants à venir. Leur première fabrication figeait l'image 5 à 100 ms. Faux : tout est prêt. */
   prepareNext(friends) {
