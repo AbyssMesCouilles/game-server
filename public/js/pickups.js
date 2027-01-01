@@ -71,7 +71,12 @@ export class PickupField {
     this.beam = new Batch(scene, this.beamGeo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), 16, true);
   }
   /** Ultra performance : l'anneau de couleur suffit à montrer la rareté, le faisceau disparaît (un dessin de moins). */
-  setBare(on) { this.beam.mesh.layers.set(on ? 31 : 0); this.beam.bare = on; }
+  setBare(on) {
+    this.beam.mesh.layers.set(on ? 31 : 0); this.beam.bare = on;
+    // Appelé à chaque changement de réglage, et quand la carte graphique rend la main : les lots vides repassent deux images, pour que
+    // leur programme se refasse maintenant, avec les autres, et pas en plein jeu à l'arrivée du premier objet.
+    if (this.hide) { for (const m of [this.ring.mesh, this.beam.mesh, this.bm]) m.visible = true; this.again = 3; }
+  }
   /** Chargement fini (game.js) : à partir d'ici, un lot sans objet n'est plus dans l'image. */
   ready() {
     this.hide = this.ring.hide = this.beam.hide = true;
@@ -117,6 +122,7 @@ export class PickupField {
     }
   }
   update(t) {
+    if (this.again && !--this.again) this.ready();
     if (t - this.lastUpdate < 1 / 60) return;
     this.lastUpdate = t;
     for (const it of this.items.values()) this.place(it, t);
