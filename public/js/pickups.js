@@ -58,12 +58,37 @@ class Batch { // un InstancedMesh qui grandit si besoin ; suppression par échan
   }
 }
 
+const vue = new THREE.Matrix4(), champ = new THREE.Frustum(), boule = new THREE.Sphere();
+/** Toutes les armes au sol. Le tri est celui de three.js : mêmes objets écartés hors du champ, même ordre. Mais three.js renvoyait
+ *  la liste des visibles à la carte graphique à chaque image, même identique : elle ne repart que si un numéro a changé, et
+ *  les deux tables n'envoient que leurs lignes déjà occupées (usedRows : tools/three-patches.js). Ce nombre de lignes ne
+ *  redescend jamais : au-delà il n'y a que des zéros, comme dans une texture neuve, même après une perte du contexte. */
+class ArmesAuSol extends THREE.BatchedMesh {
+  constructor(...a) { super(...a); this._indirectTexture.needsUpdate = true; }
+  onBeforeRender(renderer, _scene, camera, geometry) {
+    const places = this._matricesTexture, liste = this._indirectTexture, ids = liste.image.data, infos = this._instanceInfo, formes = this._geometryInfo;
+    const index = geometry.getIndex(), octets = index === null ? 1 : index.array.BYTES_PER_ELEMENT; let n = 0, change = false;
+    champ.setFromProjectionMatrix(vue.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrixWorld), renderer.coordinateSystem);
+    for (let i = 0; i < infos.length; i++) {
+      const o = infos[i]; if (!o.visible || !o.active) continue;
+      this.getMatrixAt(i, vue); if (!champ.intersectsSphere(this.getBoundingSphereAt(o.geometryIndex, boule).applyMatrix4(vue))) continue;
+      const f = formes[o.geometryIndex]; this._multiDrawStarts[n] = f.start * octets; this._multiDrawCounts[n] = f.count;
+      if (ids[n] !== i) { ids[n] = i; change = true; }
+      n++;
+    }
+    this._multiDrawCount = n; this._visibilityChanged = false;
+    places.usedRows = Math.ceil(infos.length * 4 / places.image.width); liste.usedRows = Math.max(liste.usedRows || 1, Math.ceil(n / liste.image.width));
+    if (change) liste.needsUpdate = true;
+  }
+}
+
 export class PickupField {
   constructor(scene) {
     this.scene = scene; this.items = new Map(); this.geoIds = new Map();
     // toutes les armes au sol en UN seul appel de dessin (BatchedMesh : plusieurs formes, une matière)
-    this.bm = new THREE.BatchedMesh(384, 24000, 0, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }));
+    this.bm = new ArmesAuSol(384, 24000, 0, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }));
     // pas de tri des objets à chaque image (matière opaque : aucun intérêt, et ce tri allouait à chaque image)
+    // (le tri hors champ est fait par ArmesAuSol)
     this.bm.frustumCulled = false; this.bm.perObjectFrustumCulled = true; this.bm.sortObjects = false; scene.add(this.bm);
     this.ringGeo = new THREE.RingGeometry(0.38, 0.5, 32).rotateX(-Math.PI / 2);
     this.beamGeo = new THREE.CylinderGeometry(0.06, 0.18, 2.4, 10, 1, true);
