@@ -3,14 +3,23 @@
 //! - pas de bridage « économie d'énergie » (EcoQoS) par Windows
 //! - meilleurs cœurs selon la topologie RÉELLE : CCD avec le plus gros cache L3 (Ryzen X3D à 2 CCD),
 //!   cœurs performance (Intel hybride) ; sinon aucune restriction (le planificateur de Windows fait déjà bien).
+//! - sur un Ryzen à deux moitiés, le rangement passe par les « CPU Sets » de Windows et non par l'affinité : un logiciel
+//!   comme Process Lasso remet l'affinité de msedgewebview2.exe à sa façon en moins d'une seconde, pas les CPU Sets.
+//!   Seuls les deux processus lourds sont rangés (voir heavy) ; le reste reste libre et laisse la place au jeu.
+//! - réglage « bestCores » du launcher : coupé, aucun cœur n'est imposé ; priorité et refus du bridage restent.
 //! Tout est « au mieux » : une erreur est ignorée, rien n'est modifié dans le système (seulement ces processus, jusqu'à leur fermeture).
 #[cfg(windows)]
 pub fn start() {
     std::thread::spawn(|| {
-        let (mask, _) = best_cores();
+        let to = place();
+        let mut told = None;
         // les processus WebView2 démarrent après la fenêtre (et le processus GPU peut redémarrer) : on repasse quelques fois
         for i in 0..14 {
-            unsafe { tune_tree(mask) };
+            let settled = unsafe { tune_tree(&to) };
+            if !to.sets.is_empty() && told != Some(settled) {
+                crate::log::line(format!("cœurs : {settled} processus du jeu sur la moitié à grand cache"));
+                told = Some(settled);
+            }
             std::thread::sleep(std::time::Duration::from_secs(if i < 6 { 2 } else { 10 }));
         }
     });
@@ -18,26 +27,113 @@ pub fn start() {
 #[cfg(not(windows))]
 pub fn start() {}
 
+/// Où ranger le jeu : masque des meilleurs cœurs (0 = partout) et, pour un processeur à deux moitiés, leurs CPU Sets.
+/// Liste vide : rangement par affinité, comme avant.
 #[cfg(windows)]
-unsafe fn tune_tree(mask: usize) {
+pub struct Place { pub mask: usize, pub sets: Vec<u32> }
+#[cfg(windows)]
+fn place() -> Place {
+    let (mask, why) = chosen();
+    let mut sets = if why == "x3d" { cpu_set_ids(&cpu_set_table(), mask) } else { Vec::new() };
+    if sets.len() != mask.count_ones() as usize { sets.clear(); }
+    Place { mask, sets }
+}
+/// Meilleurs cœurs, sauf si le joueur a coupé le rangement.
+#[cfg(windows)]
+fn chosen() -> (usize, &'static str) {
+    if crate::prefs::get().best_cores { best_cores() } else { (0, "all") }
+}
+
+/// Règle tous les processus du jeu. Renvoie le nombre de processus lourds rangés par CPU Sets.
+#[cfg(windows)]
+unsafe fn tune_tree(to: &Place) -> usize {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::*;
     let tree = crate::sys::game_tree(GetCurrentProcessId());
+    let mut settled = 0;
     for pid in tree {
         let h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if h.is_null() { continue; }
         SetPriorityClass(h, ABOVE_NORMAL_PRIORITY_CLASS);
         let st = PROCESS_POWER_THROTTLING_STATE { Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION, ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED, StateMask: 0 };
         SetProcessInformation(h, ProcessPowerThrottling, &st as *const _ as *const _, std::mem::size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32);
-        if mask != 0 { SetProcessAffinityMask(h, mask); }
+        // rôle illisible ou CPU Sets refusés : affinité, comme avant
+        let done = !to.sets.is_empty() && match command(h) {
+            Some(c) if heavy(&c) => { let ok = settle(h, to); settled += ok as usize; ok }
+            Some(_) => true,
+            None => false,
+        };
+        if to.mask != 0 && !done { SetProcessAffinityMask(h, to.mask); }
         CloseHandle(h);
     }
+    settled
 }
 
-/// Ce qui a été détecté, pour l'afficher dans les paramètres du jeu.
+/// Les deux processus qui font l'image : le rendu (calcul du jeu) et le processus graphique (qui parle à la carte).
+/// Ils s'échangent chaque image : ils restent donc sur le même cache. Réseau, son, fichiers et fenêtre restent libres.
+pub fn heavy(command: &str) -> bool {
+    command.split_whitespace().any(|a| a == "--type=renderer" || a == "--type=gpu-process")
+}
+/// Ligne de commande d'un processus, None si Windows refuse de la donner.
+#[cfg(windows)]
+pub unsafe fn command(h: windows_sys::Win32::Foundation::HANDLE) -> Option<String> {
+    use windows_sys::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
+    let mut len = 0u32;
+    NtQueryInformationProcess(h, ProcessCommandLineInformation, std::ptr::null_mut(), 0, &mut len);
+    let mut buf = vec![0u8; len as usize];
+    if len == 0 || NtQueryInformationProcess(h, ProcessCommandLineInformation, buf.as_mut_ptr() as *mut _, len, &mut len) < 0 { return None; }
+    // UNICODE_STRING : taille du texte en octets, puis son adresse ; le texte suit
+    let bytes = u16::from_le_bytes(buf.get(..2)?.try_into().ok()?) as usize;
+    let head = 2 * std::mem::size_of::<usize>();
+    let text: Vec<u16> = buf.get(head..head + bytes)?.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    Some(String::from_utf16_lossy(&text))
+}
+/// Range un processus par CPU Sets, une seule fois : rien n'est refait s'il y est déjà (reposer le rangement déplace ses fils).
+#[cfg(windows)]
+pub unsafe fn settle(h: windows_sys::Win32::Foundation::HANDLE, to: &Place) -> bool {
+    use windows_sys::Win32::System::Threading::*;
+    // l'affinité passe avant les CPU Sets, et un processus naît avec celle de son parent (l'Explorateur peut être limité
+    // à l'autre moitié) : on y ajoute les cœurs voulus
+    let (mut now, mut all) = (0usize, 0usize);
+    if GetProcessAffinityMask(h, &mut now, &mut all) != 0 && now & to.mask != to.mask { SetProcessAffinityMask(h, now | to.mask); }
+    let (mut old, mut n) = (vec![0u32; to.sets.len()], 0u32);
+    let read = GetProcessDefaultCpuSets(h, old.as_mut_ptr(), old.len() as u32, &mut n) != 0;
+    old.sort_unstable();
+    if read && n as usize == to.sets.len() && old == to.sets { return true; }
+    SetProcessDefaultCpuSets(h, to.sets.as_ptr(), to.sets.len() as u32) != 0
+}
+/// Table des processeurs logiques de Windows (suite de SYSTEM_CPU_SET_INFORMATION), vide en cas d'échec.
+#[cfg(windows)]
+pub fn cpu_set_table() -> Vec<u8> {
+    use windows_sys::Win32::System::SystemInformation::GetSystemCpuSetInformation;
+    unsafe {
+        let mut len = 0u32;
+        GetSystemCpuSetInformation(std::ptr::null_mut(), 0, &mut len, std::ptr::null_mut(), 0);
+        let mut buf = vec![0u8; len as usize];
+        if len == 0 || GetSystemCpuSetInformation(buf.as_mut_ptr() as *mut _, len, &mut len, std::ptr::null_mut(), 0) == 0 { return Vec::new(); }
+        buf
+    }
+}
+/// Identifiants des CPU Sets d'un masque du groupe 0, dans l'ordre. Chaque fiche : taille (4), type (4), identifiant (4), groupe (2), processeur (1).
+pub fn cpu_set_ids(table: &[u8], mask: usize) -> Vec<u32> {
+    let mut ids = Vec::new();
+    let mut off = 0usize;
+    while let Some(e) = table.get(off..off + 15) {
+        let word = |at: usize| u32::from_le_bytes([e[at], e[at + 1], e[at + 2], e[at + 3]]);
+        let size = word(0) as usize;
+        if size < 15 { break; }
+        let cpu = e[14] as u32;
+        if e[12] == 0 && e[13] == 0 && cpu < usize::BITS && mask >> cpu & 1 == 1 { ids.push(word(8)); }
+        off += size;
+    }
+    ids.sort_unstable();
+    ids
+}
+
+/// Ce qui a été détecté, pour l'afficher dans les paramètres du jeu. « choice » : ce processeur a de meilleurs cœurs que les autres.
 pub fn info() -> String {
-    #[cfg(windows)] { let (m, why) = best_cores(); let n = std::thread::available_parallelism().map(|x| x.get()).unwrap_or(0);
-        return format!("{{\"logical\":{},\"chosen\":{},\"mode\":\"{}\"}}", n, if m == 0 { n as u32 } else { m.count_ones() }, why); }
+    #[cfg(windows)] { let (m, why) = chosen(); let n = std::thread::available_parallelism().map(|x| x.get()).unwrap_or(0);
+        return format!("{{\"logical\":{},\"chosen\":{},\"mode\":\"{}\",\"choice\":{}}}", n, if m == 0 { n as u32 } else { m.count_ones() }, why, best_cores().0 != 0); }
     #[allow(unreachable_code)] String::from("{}")
 }
 /// Masque des meilleurs cœurs logiques (groupe 0), ou 0 = pas de restriction ; + la raison.

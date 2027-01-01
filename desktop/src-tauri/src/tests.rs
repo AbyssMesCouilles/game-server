@@ -1,5 +1,5 @@
 //! cargo test --features launcher-test : dossiers de test à côté du programme, serveur local, jamais ceux du joueur.
-use crate::{dirs, engine, fault::Fault, feed, fetch::Fetch, library::*, newer, prefs, shell, sys};
+use crate::{cpu, dirs, engine, fault::Fault, feed, fetch::Fetch, library::*, newer, prefs, shell, sys};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{
@@ -33,6 +33,52 @@ fn prefs_ignore_nonsense() {
     let p = prefs::patch(&json!({"limit": 0, "onPlay": "n’importe quoi"}));
     assert_eq!(p.limit, 0);
     assert!(["hide", "keep", "quit"].contains(&p.on_play.as_str()));
+}
+#[test]
+fn only_heavy_processes_are_settled() {
+    assert!(cpu::heavy(r#""C:\x y\msedgewebview2.exe" --type=renderer --lang=fr"#));
+    assert!(cpu::heavy("msedgewebview2.exe --type=gpu-process --no-sandbox"));
+    for other in ["PrototypeLauncher.exe --game", "msedgewebview2.exe --embedded-browser-webview=1", "msedgewebview2.exe --type=utility --utility-sub-type=audio.mojom.AudioService", "msedgewebview2.exe --type=crashpad-handler"] {
+        assert!(!cpu::heavy(other), "{other}");
+    }
+}
+#[test]
+fn cpu_sets_follow_the_mask() {
+    // fiches de 32 octets, comme celles de Windows : identifiant 256 + n pour le processeur n, puis une fiche d'un autre groupe
+    let card = |cpu: u8, group: u8| {
+        let mut e = vec![0u8; 32];
+        e[0] = 32;
+        e[8..12].copy_from_slice(&(256 + cpu as u32 + 1000 * group as u32).to_le_bytes());
+        e[12] = group;
+        e[14] = cpu;
+        e
+    };
+    let mut table: Vec<u8> = (0..32).rev().flat_map(|n| card(n, 0)).collect();
+    table.extend(card(3, 1));
+    assert_eq!(cpu::cpu_set_ids(&table, 0xffff), (256..272).collect::<Vec<u32>>());
+    assert_eq!(cpu::cpu_set_ids(&table, 0xffff_0000), (272..288).collect::<Vec<u32>>());
+    assert!(cpu::cpu_set_ids(&table, 0).is_empty() && cpu::cpu_set_ids(&[], 1).is_empty());
+    assert!(cpu::cpu_set_ids(&[0; 40], 1).is_empty());
+}
+/// Les vrais appels de Windows, sur le programme de test seulement.
+#[test]
+fn cpu_sets_hold_on_this_process() {
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessDefaultCpuSets, SetProcessAffinityMask, SetProcessDefaultCpuSets};
+    let sets = cpu::cpu_set_ids(&cpu::cpu_set_table(), 1);
+    assert_eq!(sets.len(), 1);
+    let to = cpu::Place { mask: 1, sets };
+    unsafe {
+        let me = GetCurrentProcess();
+        assert!(cpu::command(me).unwrap().contains(".exe"));
+        let all = usize::MAX >> (usize::BITS - std::thread::available_parallelism().unwrap().get() as u32);
+        assert!(cpu::settle(me, &to) && cpu::settle(me, &to));
+        // ce que fait Process Lasso : remettre l'affinité. Le rangement doit rester.
+        SetProcessAffinityMask(me, all);
+        let (mut ids, mut n) = ([0u32; 4], 0u32);
+        assert!(GetProcessDefaultCpuSets(me, ids.as_mut_ptr(), 4, &mut n) != 0);
+        assert_eq!((n, ids[0]), (1, to.sets[0]));
+        SetProcessDefaultCpuSets(me, std::ptr::null(), 0);
+    }
 }
 #[test]
 fn engine_trial_falls_back_once() {

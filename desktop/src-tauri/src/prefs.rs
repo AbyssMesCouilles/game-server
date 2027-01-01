@@ -14,6 +14,8 @@ pub struct Prefs {
     pub auto_update: bool,
     /// Limite de débit en Ko/s, 0 = aucune.
     pub limit: u32,
+    /// Le jeu reste sur les meilleurs cœurs du processeur, lu au lancement du jeu (cpu.rs).
+    pub best_cores: bool,
     /// Animations : « auto » (réglage de Windows), « full », « reduced ».
     pub motion: String,
     /// Ambiance : « auto » (mode sombre de Windows), « jour », « nuit ».
@@ -38,6 +40,7 @@ impl Default for Prefs {
             close_to_tray: false,
             auto_update: true,
             limit: 0,
+            best_cores: true,
             motion: "auto".into(),
             theme: "auto".into(),
             seen: String::new(),
