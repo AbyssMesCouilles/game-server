@@ -57,7 +57,7 @@ import { Journal } from "./journal.js";
 import { buildSecret } from "./secret.js";
 import { releveSol } from "./solVisible.js";
 import { TagLayer, nameLines } from "./tags.js";
-import { page, battement, style, classe, auPoint } from "./ecrits.js";
+import { page, battement, style, auPoint } from "./ecrits.js";
 import { buildFlying } from "./flying.js";
 import { Forklifts } from "./forklift.js";
 const SP_R = new THREE.Vector3(), SP_D = new THREE.Vector3(), SP_O = new THREE.Vector3(), SP_Q = new THREE.Quaternion();
@@ -1453,23 +1453,23 @@ export class PlaygroundGame {
   }
   updateModeHud(dt = 1 / 60) {
     const st = this.room.state, comp = st.mode !== "playground", d = this.dom, dch = st.mode === "decharge";
-    classe(d.modeHud, "hidden", !comp || dch || st.mode === "heist"); if (!comp || st.mode === "heist") return;
+    d.modeHud.classList.toggle("hidden", !comp || dch || st.mode === "heist"); if (!comp || st.mode === "heist") return;
     if (MX.FFA.has(st.mode)) { // chacun pour soi
       const me = st.players.get(this.sid); let txt;
       if (st.mode === "escalade") { let lead = null, n = 0; st.players.forEach(p => { if (p.spec) return; n++; if (!lead || p.gg > lead.gg) lead = p; }); const tie = lead && me && lead !== me && lead.gg === me.gg; txt = `${me ? me.gg + 1 : 1}|/${MX.GG.length}|${st.format === "dance" ? danceLabel(this.swapDue) : escalationLabel(st.format,me?.gg)} · ${S.def(me?.weapon || "fists")?.name || ""}${n < 2 ? " · en attente d'adversaires" : lead === me || tie ? " · TU MÈNES" : lead ? ` · meneur : ${lead.name} (${lead.gg + 1})` : ""}`; }
       else { let alive = 0; st.players.forEach(p => { if (!p.spec && !p.dead) alive++; }); txt = `🌋||${st.lava > (MX.LAVA.base?.[st.map] || 0) - 0.29 ? `LAVE ${Math.max(0, st.lava).toFixed(1).replace(".", ",")} m` : "LA LAVE VA MONTER"} · ${alive} survivant${alive > 1 ? "s" : ""}`; }
       if (d.modeHud._t !== txt) { d.modeHud._t = txt; d.modeHud.classList.add("ffa"); const [a, b, mid] = txt.split("|"); d.mhA.textContent = a; d.mhB.textContent = b; d.mhMid.textContent = mid; }
       this.deadT = this.dead ? (this.deadT || 0) + dt : 0;
-      classe(d.specHud, "hidden", !this.isSpectating());
-      if (me?.spec) { this.me.root.visible = false; classe(d.death, "hidden", true); }
+      const spec = this.isSpectating(); d.specHud.classList.toggle("hidden", !spec);
+      if (me?.spec) { this.me.root.visible = false; d.death.classList.add("hidden"); }
       return;
     }
     const mine = this.myTeam(), txt = `${st.scoreA}|${st.scoreB}|${st.round}|${st.phase}|${mine}`;
     if (!dch && d.modeHud._t !== txt) { d.modeHud._t = txt; d.modeHud.classList.remove("ffa"); d.mhA.textContent = st.scoreA; d.mhB.textContent = st.scoreB;
       d.mhMid.textContent = st.phase === "waiting" ? "EN ATTENTE DES JOUEURS" : `${{ "1v1": "1 VS 1", "2v2": "2 VS 2", "1v2": "1 VS 2" }[st.mode]} · MANCHE ${st.round} · ${st.toWin} POUR GAGNER${mine >= 0 ? ` · TU ES ${mine === 0 ? "BLEU" : "ROUGE"}` : " · SPECTATEUR"}`; }
     this.deadT = this.dead ? (this.deadT || 0) + dt : 0;
-    classe(d.specHud, "hidden", !this.isSpectating());
-    const meSpec = this.room.state.players.get(this.sid)?.spec; if (meSpec) { this.me.root.visible = false; classe(d.death, "hidden", true); }
+    const spec = this.isSpectating(); d.specHud.classList.toggle("hidden", !spec);
+    const meSpec = this.room.state.players.get(this.sid)?.spec; if (meSpec) { this.me.root.visible = false; d.death.classList.add("hidden"); }
   }
   /** Limite de la zone réduite (1v1) : murs d'énergie semi-transparents. */
   ensureBarrier(B) {

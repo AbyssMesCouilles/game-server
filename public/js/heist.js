@@ -15,7 +15,6 @@ import { HeistEnd } from "./heistEnd.js";
 import { audio } from "./audio.js";
 import { postfx } from "./postfx.js";
 import { settings, keyLabel } from "./settings.js";
-import { page, style, classe, texte } from "./ecrits.js";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, ang = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const esc = s => String(s ?? "").replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
@@ -291,8 +290,7 @@ export class HeistView {
   majPrises(dt) {
     for (const P of this.prises.values()) { P.t += dt; if (P.s === this.sid) { P.v += P.f * (1 + P.t * 0.055) * dt; P.v = clamp(lerp(P.v, P.srv, Math.min(1, dt * 2.4)), 0, 1); } else P.v = lerp(P.v, P.srv, Math.min(1, dt * 10)); if (P.c && P.G.char) { P.c.root.rotation.y = P.r; placeDuo("etrangle", P.c, P.G.char); const p = P.G.char.root.position; P.G.x = p.x; P.G.y = p.y; P.G.z = p.z; } }
     const P = this.prise; if (!P) return; if (!this.g.me.overlay) this.pose(this.g.me, "etrangle", () => 1 - P.v, { dur: Infinity }); this.g.pos.set(P.x, P.y, P.z); this.g.vel.set(0, 0, 0);
-    if (page.ouverte || !P.vu) { P.vu = true; style(this.E.barre, "left", (P.v * 100).toFixed(1) + "%"); classe(this.E.prise, "peril", P.v > 0.72); classe(this.E.prise, "bien", P.v < 0.28); }
-    this.son.lutte(P.v); this.g.trauma = Math.max(this.g.trauma, 0.12 + P.v * 0.22);
+    this.E.barre.style.left = (P.v * 100).toFixed(1) + "%"; this.E.prise.classList.toggle("peril", P.v > 0.72); this.E.prise.classList.toggle("bien", P.v < 0.28); this.son.lutte(P.v); this.g.trauma = Math.max(this.g.trauma, 0.12 + P.v * 0.22);
   }
 
   // ---------- actions maintenues ----------
@@ -388,15 +386,15 @@ export class HeistView {
     if (this.mort) return; this.majGardes(dt); this.majCameras(); this.majPrises(dt); this.majActions(); this.majVols(dt); this.majArc(); this.plan.update(dt); this.fin?.update?.(dt);
     if (!this.g.isDown("interact") && (this.tenu || this.demande) && this.lache !== (this.tenu || this.demande)) { this.lache = this.tenu || this.demande; this.relacherE(); } // menu ouvert ou fenêtre perdue : on arrête
     if (this.visee && !this.g.isDown("throw")) this.visee = false; const pire = Math.max(0, ...this.see.values()), al = this.guards.some(G => G.tir > this.now && !G.out); this.tension = lerp(this.tension, al ? 1 : pire * 0.8, Math.min(1, dt * (pire > this.tension ? 6 : 0.8))); this.son.update(dt, this.tension, this.phase === "live");
-    if (this.phase === "live") { const f = this.chercher(); this.cible = this.tenu ? this.cible : f; if (this.cine) this.cine = null; } else this.cible = null; if (page.ouverte) style(this.E.vig, "opacity", this.phase === "alarme" ? "1" : (this.tension * 0.75).toFixed(2));
+    if (this.phase === "live") { const f = this.chercher(); this.cible = this.tenu ? this.cible : f; if (this.cine) this.cine = null; } else this.cible = null; this.E.vig.style.opacity = this.phase === "alarme" ? 1 : (this.tension * 0.75).toFixed(2);
     if ((this.tmpT -= dt) <= 0) { this.tmpT = 0.1; this.jauges(); }
   }
   /** Témoins de discrétion : à quel point on se voit, à quel point on s'entend. */
   jauges() {
     const g = this.g, v = Math.hypot(g.vel.x, g.vel.z), st = H.stanceOf(g.anim), S = H.STANCE[st], sombre = this.D.zones.some(q => q.sombre && g.pos.x > q.x0 && g.pos.x < q.x1 && g.pos.z > q.z0 && g.pos.z < q.z1 && g.pos.y >= q.y0 - 0.5 && g.pos.y < q.y1), voir = S.k * (sombre ? 0.45 : 1) * (this.a("sombre") ? 0.75 : 1) * (v > 7 ? 1.4 : v < 0.3 ? 0.8 : 1);
-    const B = H.BRUIT, r = (v < 0.6 || st === "prone" ? 0 : st === "crouch" ? B.accroupi : v > 7.2 ? B.sprint : v > 4 ? B.course : B.marche) * (this.a("feutre") ? 0.5 : 1); style(this.E.oeil, "--k", clamp(voir / 1.1, 0.04, 1).toFixed(2)); classe(this.E.oeil, "ombre", sombre); style(this.E.bruit, "--k", clamp(r / B.sprint, 0, 1).toFixed(2));
-    if (this.phase === "live") texte(this.E.t, mmss((this.now - this.debut) / 1000) + " / " + mmss(this.D.cible)); const z = this.zone(); if (z !== this.zn) { this.zn = z; this.E.lieu.innerHTML = esc(this.map.name) + (z ? `<small>${esc(z)}</small>` : ""); }
-    const am = document.getElementById("ammo"); if (am && am.dataset.reserve !== String(this.reserve)) am.dataset.reserve = this.reserve; this.poches(true);
+    const B = H.BRUIT, r = (v < 0.6 || st === "prone" ? 0 : st === "crouch" ? B.accroupi : v > 7.2 ? B.sprint : v > 4 ? B.course : B.marche) * (this.a("feutre") ? 0.5 : 1); this.E.oeil.style.setProperty("--k", clamp(voir / 1.1, 0.04, 1).toFixed(2)); this.E.oeil.classList.toggle("ombre", sombre); this.E.bruit.style.setProperty("--k", clamp(r / B.sprint, 0, 1).toFixed(2));
+    if (this.phase === "live") this.E.t.textContent = mmss((this.now - this.debut) / 1000) + " / " + mmss(this.D.cible); const z = this.zone(); if (z !== this.zn) { this.zn = z; this.E.lieu.innerHTML = esc(this.map.name) + (z ? `<small>${esc(z)}</small>` : ""); }
+    const am = document.getElementById("ammo"); if (am) am.dataset.reserve = this.reserve; this.poches(true);
   }
   zone() { const p = this.g.pos; let b = "", s = Infinity; for (const q of this.D.zones) if (q.nom && p.x >= q.x0 && p.x <= q.x1 && p.z >= q.z0 && p.z <= q.z1 && p.y >= q.y0 - 0.6 && p.y < q.y1) { const a = (q.x1 - q.x0) * (q.z1 - q.z0); if (a < s) { s = a; b = q.nom; } } return b; }
   compte(vif) { const l = this.loot.filter(q => q.on), n = l.filter(q => q.on === 2).length; this.E.n.textContent = `${n} / ${l.length}`; this.E.v.textContent = H.argent(this.total); if (vif) { const b = this.E.n.parentElement; b.classList.remove("vif"); void b.offsetWidth; b.classList.add("vif"); } }

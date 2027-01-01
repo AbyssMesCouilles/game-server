@@ -20,7 +20,7 @@ import "./zaudio.js";
 import { settings, keyLabel } from "./settings.js";
 import { itemIcon } from "./items.js";
 import { rarColor, rarName } from "./weaponui.js";
-import { page, classe } from "./ecrits.js";
+import { page } from "./ecrits.js";
 
 const $ = id => document.getElementById(id);
 const fmt = n => Math.round(n || 0).toLocaleString("fr-FR");
@@ -572,7 +572,7 @@ export class HordeView {
     const v = this.v.copy(pos).applyMatrix4(this.g.camera.matrixWorldInverse); let x = v.x, y = v.y;
     if (v.z > 0) y = -Math.abs(y) - Math.abs(v.z); // derrière : en bas, du côté où il faut tourner
     const a = Math.atan2(y, x), W = innerWidth / 2 - 70, H = innerHeight / 2 - 70, k = Math.min(W / Math.max(1e-3, Math.abs(Math.cos(a))), H / Math.max(1e-3, Math.abs(Math.sin(a))));
-    classe(el, "hidden", false); if (el.dataset.i !== icon) { el.dataset.i = icon; el.innerHTML = `<i>${icon}</i><b></b>`; }
+    el.classList.remove("hidden"); if (el.dataset.i !== icon) { el.dataset.i = icon; el.innerHTML = `<i>${icon}</i><b></b>`; }
     el.style.transform = `translate(${(innerWidth / 2 + Math.cos(a) * k).toFixed(0)}px, ${(innerHeight / 2 - Math.sin(a) * k).toFixed(0)}px) translate(-50%, -50%)`;
     el.lastChild.style.transform = `rotate(${(-a).toFixed(3)}rad)`;
   }

@@ -9,7 +9,7 @@ import aim from "../../shared/aim.js";
 import wire from "../../shared/wire.js";
 import S from "../../shared/stats.js";
 import { settings, keyLabel } from "./settings.js";
-import { page, classe } from "./ecrits.js";
+import { page } from "./ecrits.js";
 import { audio } from "./audio.js";
 import { net } from "./net.js";
 import { makeItem, itemIcon } from "./items.js";
@@ -468,7 +468,7 @@ export const Arsenal = {
         else if (k > 0) { if (!this.pumpSnd) { this.pumpSnd = true; audio.play("pump"); } this.me.setReloadState({ mode: "pump", k, phase: 0 }); }
         else this.pumpSnd = false;
       }
-      classe(this.dom.reload, "hidden", !this.charge);
+      this.dom.reload.classList.toggle("hidden", !this.charge);
       if (this.charge) this.paintRing(Math.min(1, (now - this.charge.start) / (this.st.chargeTime * 1000)), "CHARGE", "charge");
       return;
     }
