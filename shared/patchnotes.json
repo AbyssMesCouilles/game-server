@@ -1,53 +1,25 @@
 {
-  "version": "S1.7.3",
-  "title": "Chaque chose à sa place",
+  "version": "S1.7.4",
+  "title": "Les bons cœurs",
   "date": "1er janvier 2027",
   "sections": [
     {
-      "title": "Lancement plus rapide",
-      "icon": "🚀",
-      "intro": "",
+      "title": "Nouveau launcher (0.5.3)",
+      "icon": "🧠",
+      "intro": "Pour les processeurs à deux moitiés, dont une seule a un grand cache (certains AMD Ryzen X3D). Sur les autres PC, rien ne change.",
       "items": [
-        "Le bouton Jouer arrive environ 1,4 seconde plus tôt (mesuré : 4,2 s avant, 2,9 s maintenant sur le PC de test).",
-        "Les motifs des revêtements sont tous prêts avant le bouton : plus de motif qui se peint en retard au salon."
+        "Le launcher range maintenant les fils du jeu qui font l’image sur la bonne moitié du processeur, d’une façon que Process Lasso ne défait plus.",
+        "Mesuré dans un launcher d’essai, un joueur seul, PC au calme : entre +9 % et +23 % d’images par seconde selon la mesure, et +40 à +50 % sur les 1 % d’images les plus lentes. Aucun gel en plus.",
+        "Un interrupteur « Meilleurs cœurs du processeur » apparaît dans les réglages du launcher sur ces PC. Si tu sens des à-coups avec le PC très chargé, coupe-le et relance le jeu.",
+        "Le launcher se met à jour tout seul à l’ouverture."
       ]
     },
     {
-      "title": "Emotes et effets sur les pistes peintes",
-      "icon": "🎨",
-      "intro": "Sur les cartes au sol peint (Aéropostale, Port…), d’anciennes emotes passaient sous la peinture.",
-      "items": [
-        "Tapis rouge de 92i, anneau de x2x4x8, halo de Pink Diamond, ronds de MOSH, glace du patin, cercle des claquettes : tout se pose maintenant sur le sol qu’on voit.",
-        "Les effets d’élimination, l’acide, le caramel et les taches retombent aussi sur la peinture."
-      ]
-    },
-    {
-      "title": "Armes et objets",
-      "icon": "🔊",
+      "title": "Moins de mémoire vidéo",
+      "icon": "🧵",
       "intro": "",
       "items": [
-        "La télé, la chaise pliante, l’extincteur et la baguette pris au décor gardent leur vrai aspect : ils ne prennent plus ton revêtement.",
-        "Recharger, tirer à vide, lâcher une arme, frapper au corps-à-corps : le son dépend maintenant de l’arme, et change un peu à chaque fois.",
-        "Le katana et la machette sifflent comme des lames ; une arme lourde tombe plus lourd qu’un pistolet.",
-        "Ramasser une arme fait entendre le bruit de cette arme."
-      ]
-    },
-    {
-      "title": "Réglages plus clairs",
-      "icon": "⚙️",
-      "intro": "",
-      "items": [
-        "Moteur graphique : « Auto » s’appelle maintenant « DirectX 11 (conseillé) », avec la raison écrite. Le choix ne s’adapte pas à ton PC : c’est simplement le plus régulier dans nos mesures.",
-        "Les trois réglages qui pèsent vraiment sur les FPS portent l’étiquette « coûteux » : occlusion ambiante, netteté, définition des ombres de contact et reflets.",
-        "Menu Échap : « Quitter » devient « Quitter le jeu », pour ne plus le confondre avec « Quitter la partie »."
-      ]
-    },
-    {
-      "title": "Sous le capot",
-      "icon": "🛠️",
-      "intro": "",
-      "items": [
-        "Armes au sol, papiers, fumées et accessoires ne sont renvoyés à la carte graphique que lorsqu’ils ont changé : environ 4 % d’images en plus sur Aéropostale (mesuré trois fois, image identique). Sur la Ville, pas de gain mesurable."
+        "Les motifs des tenues des passants étaient gardés deux fois sur la carte graphique : environ 70 Mo de moins sur la Ville en Ultra, 15 à 20 Mo en Haute (calculé). L’image est identique, et aucun à-coup quand un passant tombe (mesuré)."
       ]
     },
     {
@@ -55,13 +27,76 @@
       "icon": "💡",
       "intro": "",
       "items": [
-        "Les nouveaux sons n’ont pas encore été écoutés par quelqu’un : si l’un sonne mal, dis-le.",
-        "DirectX 12 : les à-coups restants se produisent dans les 10 à 15 premières secondes d’une partie ; ensuite il plafonne plus bas que DirectX 11. Rien à corriger de notre côté pour l’instant.",
-        "Essayé puis abandonné faute de gain prouvé : faire poser les amis et les habitants à tour de rôle."
+        "Le rangement des cœurs n’a pas encore été mesuré dans une vraie partie à plusieurs, ni pendant qu’un autre jeu tourne.",
+        "PC saturé à 100 % par autre chose : pas de gain dans ce cas, et quelques images un peu longues (12 à 20 ms)."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.7.3",
+      "title": "Chaque chose à sa place",
+      "date": "1er janvier 2027",
+      "sections": [
+        {
+          "title": "Lancement plus rapide",
+          "icon": "🚀",
+          "intro": "",
+          "items": [
+            "Le bouton Jouer arrive environ 1,4 seconde plus tôt (mesuré : 4,2 s avant, 2,9 s maintenant sur le PC de test).",
+            "Les motifs des revêtements sont tous prêts avant le bouton : plus de motif qui se peint en retard au salon."
+          ]
+        },
+        {
+          "title": "Emotes et effets sur les pistes peintes",
+          "icon": "🎨",
+          "intro": "Sur les cartes au sol peint (Aéropostale, Port…), d’anciennes emotes passaient sous la peinture.",
+          "items": [
+            "Tapis rouge de 92i, anneau de x2x4x8, halo de Pink Diamond, ronds de MOSH, glace du patin, cercle des claquettes : tout se pose maintenant sur le sol qu’on voit.",
+            "Les effets d’élimination, l’acide, le caramel et les taches retombent aussi sur la peinture."
+          ]
+        },
+        {
+          "title": "Armes et objets",
+          "icon": "🔊",
+          "intro": "",
+          "items": [
+            "La télé, la chaise pliante, l’extincteur et la baguette pris au décor gardent leur vrai aspect : ils ne prennent plus ton revêtement.",
+            "Recharger, tirer à vide, lâcher une arme, frapper au corps-à-corps : le son dépend maintenant de l’arme, et change un peu à chaque fois.",
+            "Le katana et la machette sifflent comme des lames ; une arme lourde tombe plus lourd qu’un pistolet.",
+            "Ramasser une arme fait entendre le bruit de cette arme."
+          ]
+        },
+        {
+          "title": "Réglages plus clairs",
+          "icon": "⚙️",
+          "intro": "",
+          "items": [
+            "Moteur graphique : « Auto » s’appelle maintenant « DirectX 11 (conseillé) », avec la raison écrite. Le choix ne s’adapte pas à ton PC : c’est simplement le plus régulier dans nos mesures.",
+            "Les trois réglages qui pèsent vraiment sur les FPS portent l’étiquette « coûteux » : occlusion ambiante, netteté, définition des ombres de contact et reflets.",
+            "Menu Échap : « Quitter » devient « Quitter le jeu », pour ne plus le confondre avec « Quitter la partie »."
+          ]
+        },
+        {
+          "title": "Sous le capot",
+          "icon": "🛠️",
+          "intro": "",
+          "items": [
+            "Armes au sol, papiers, fumées et accessoires ne sont renvoyés à la carte graphique que lorsqu’ils ont changé : environ 4 % d’images en plus sur Aéropostale (mesuré trois fois, image identique). Sur la Ville, pas de gain mesurable."
+          ]
+        },
+        {
+          "title": "À savoir",
+          "icon": "💡",
+          "intro": "",
+          "items": [
+            "Les nouveaux sons n’ont pas encore été écoutés par quelqu’un : si l’un sonne mal, dis-le.",
+            "DirectX 12 : les à-coups restants se produisent dans les 10 à 15 premières secondes d’une partie ; ensuite il plafonne plus bas que DirectX 11. Rien à corriger de notre côté pour l’instant.",
+            "Essayé puis abandonné faute de gain prouvé : faire poser les amis et les habitants à tour de rôle."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.7.2",
       "title": "Avis de beau temps",
