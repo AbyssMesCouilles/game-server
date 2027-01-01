@@ -29,7 +29,7 @@ import { HabitantsLot } from "./habitantsLot.js";
 import { addMotion, resetMotion, sampleMotion } from "./motion.js";
 import { getWorld } from "./world.js";
 import { Effects } from "./effects.js";
-import { settings, saveSettings, invPrefs, keyLabel, gfx, gfxLevel, ultraOn } from "./settings.js";
+import { settings, invPrefs, keyLabel, gfx, gfxLevel, ultraOn } from "./settings.js";
 import {installFixtures} from "./fixtures.js";
 import { CombatDetail } from "./combatDetail.js";
 import { audio } from "./audio.js";
@@ -966,7 +966,6 @@ export class PlaygroundGame {
     if (this.horde && c === "KeyP" && !this.horde.benchOpen) this.room.send("dch:trap");
     if (this.bound("jetpack", c)) this.useJetpack();
     if (this.bound("skate", c) && !this.driving) this.setSkating(!this.skating);
-    if (this.bound("autoPick", c)) { settings.autoPick = settings.autoPick === false; saveSettings("autoPick"); audio.play("click", { vol: 0.5 }); this.notice(settings.autoPick ? "🧲 Ramassage automatique activé" : `✋ Ramassage automatique coupé · ${keyLabel(settings.binds.interact)} pour ramasser`, settings.autoPick ? "#8fe3a0" : "#ffc46a"); }
     if (this.bound("worldMap", c)) this.toggleMap();
     if (this.bound("prone", c)) this.toggleProne();
     if (this.bound("parry", c) && this.cfx?.tryParry()) { /* invite réflexe : la touche sert à parer */ }

@@ -1,5 +1,5 @@
 {
-  "version": "S1.7.5",
+  "version": "S1.7.6",
   "title": "Mains libres",
   "date": "1er janvier 2027",
   "sections": [
@@ -8,9 +8,9 @@
       "icon": "🧲",
       "intro": "",
       "items": [
-        "Une touche (U par défaut, à changer dans Paramètres, Commandes) active ou coupe le ramassage automatique en pleine partie.",
-        "Le même réglage existe sous forme d’interrupteur dans Paramètres, Commandes, Ramassage. Ton choix est gardé d’une partie à l’autre.",
-        "Coupé : armes, soins et grenades restent au sol tant que tu n’appuies pas sur la touche Ramasser. La ferraille se ramasse toujours toute seule."
+        "Un interrupteur active ou coupe le ramassage automatique : Paramètres, Commandes, Ramassage. Ton choix est gardé d’une partie à l’autre.",
+        "Coupé : armes, soins et grenades restent au sol tant que tu n’appuies pas sur la touche Ramasser. La ferraille se ramasse toujours toute seule.",
+        "La touche U de la S1.7.5 est retirée : tout se règle dans les paramètres."
       ]
     }
   ],

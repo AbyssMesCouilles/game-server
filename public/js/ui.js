@@ -176,7 +176,7 @@ function renderSettings() {
     `<div class="set-row"><label>${label}</label><button class="keybind" data-bind="${a}">${esc(keyLabel(settings.binds[a]))}</button></div>`).join("") +
     `<div class="set-row"><label>Menu</label><span class="muted">Échap (fixe)</span></div></div>` +
     `<div class="set-foot"><button class="btn small" id="resetBinds">Réinitialiser les touches</button></div>` +
-    `<h4 class="set-title">Ramassage</h4><div class="set-row"><label>Ramassage automatique <span class="note">prendre armes, soins et grenades en marchant dessus ; coupé : touche ${esc(keyLabel(settings.binds.interact))}. Se change aussi en partie avec ${esc(keyLabel(settings.binds.autoPick))}. La ferraille se ramasse toujours toute seule</span></label><button class="toggle ${settings.autoPick !== false ? "on" : ""}" data-key="autoPick"></button></div>` +
+    `<h4 class="set-title">Ramassage</h4><div class="set-row"><label>Ramassage automatique <span class="note">prendre armes, soins et grenades en marchant dessus ; coupé : touche ${esc(keyLabel(settings.binds.interact))}. La ferraille se ramasse toujours toute seule</span></label><button class="toggle ${settings.autoPick !== false ? "on" : ""}" data-key="autoPick"></button></div>` +
     `<h4 class="set-title">Emplacements réservés</h4><p class="muted small-note set-intro">Choisis l'emplacement de l'inventaire où va chaque type d'objet. Un emplacement réservé n'est pas rempli par les autres types (ramassage automatique).</p>` + slotRows;
   for (const v of ["graphics", "game", "controls", "audio", "account"]) cardify(v === "graphics" ? $("gfxList") : $("stab-" + v));
   renderGfxSide(); applySearch();
