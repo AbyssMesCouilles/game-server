@@ -6,6 +6,7 @@ import { ease, seg, hump, lerp, fract, pop, seed, mix3, std, inst, put, card, pa
 import { bump, rot, done } from "../sugarSpectacle.js";
 import { ajouteEffets } from "../sugarAtelierEffets.js";
 import { cale, flaque, pied, relief, solSous, suitSol } from "../solVisible.js";
+import { abrite } from "../auSol.js";
 import { model, plate, starShape, lathe, tube, limb, sheet, sculpt, ball, cyl, ring, rbox, fade } from "../sugarAtelier.js";
 const { sin, cos, PI, min, max, abs, floor, exp, sqrt, hypot } = Math, TAU = PI * 2;
 
@@ -334,15 +335,6 @@ function drapTapis(R) {
     g.attributes.position.needsUpdate = g.attributes.uv.needsUpdate = true;
   };
   return g;
-}
-/** Une flaque de lumière s'ajoute à tout ce qui est dessous : une toile à cheval, dessous d'un côté et dessus de l'autre, serait coupée en deux tons. Une fois la toile
- *  dessinée, on la repasse sans couleur, juste assez près de l'œil pour passer devant une flaque haute de h, à la même place à l'écran : la flaque ne la touche plus. */
-function abrite(toile, h) {
-  const m = new THREE.Mesh(toile.geometry, toile.material.clone()); m.material.colorWrite = false; m.receiveShadow = true; m.renderOrder = 9; toile.add(m);
-  m.onBeforeRender = (r, s, cam) => {
-    const e = m.matrixWorld.copy(toile.matrixWorld).elements, o = cam.matrixWorld.elements, x = o[12] - e[12], y = o[13] - e[13], z = o[14] - e[14], d = h - .007 + .004 * sqrt(x * x + y * y + z * z), k = 1 - d / max(y, 3 * d);
-    for (let i = 0; i < 12; i++) if (i % 4 < 3) e[i] *= k; for (let i = 0; i < 3; i++) e[12 + i] = o[12 + i] + (e[12 + i] - o[12 + i]) * k;
-  }; return m;
 }
 function defRouleau(k) { // rayon 1, axe en travers du tapis : la spirale se voit aux deux bouts
   k.at(0, 0, 0, 0, 0, PI / 2, 1, k => { k.add(cyl(1, 1, .63, 40, true), { c: "#ff6fa6", r: .9 }); for (const s of [-1, 1]) k.add(cyl(1, 1, .115, 40, true), { c: "#ffcb57", r: .75 }, 0, s * .3725, 0);
