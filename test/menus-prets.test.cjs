@@ -34,3 +34,9 @@ test("Répétition des menus : seules les images visibles sont attendues, toutes
   const t = await duree([visible, plusBas, cassee]); assert.ok(prete, "l'image visible est décodée avant la suite"); assert.ok(t < 200, "l'image plus bas n'est pas attendue : " + t); assert.equal(plusBas.asked, 1);
   assert.ok(await duree([image({ vue: true }, jamais)]) >= 200, "une image visible qui n'arrive pas : attente bornée"); assert.ok(await duree([]) < 100);
 });
+test("Lancement : menus répétés pendant les shaders, mais ni image 3D avant eux, ni bouton Jouer sans eux", () => {
+  const l = main.slice(main.indexOf("  const shaders = Promise.race(["), main.indexOf('  show("splashBtn");\n')), f = main.slice(main.indexOf("async function rehearseMenus("), main.indexOf("const RAR_COL = {"));
+  assert.match(l, /setTimeout\(r, 3000\)\)\]\)\.catch\(\(\) => \{\}\);/); assert.match(l, /0, shaders\); await shaders; if \(state === "splash" && !\(settings\.perfMode && settings\.ultraPerf\)\) await layoutPanels\(\)/);
+  assert.match(l, /\n  \}\n  await shaders;\n  launchStep\(/, "attendus aussi sans compte ou après une erreur");
+  assert.match(f, /if \(shaders\) shaders\.then\(draw\); else draw\(\);/); assert.equal(f.split("driveFrames()").length, 2);
+});

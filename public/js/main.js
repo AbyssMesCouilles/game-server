@@ -252,10 +252,12 @@ function launchStep(label, percent) {
   await serverPick; renderServerChip();
   if (net.savedName) { launchStep("Accès au serveur", 85); earlyConnect = connect(net.savedName, true); await Promise.race([meReady, new Promise(r => setTimeout(r, 8000))]); }
   launchStep("Préparation de l’affichage", 94);
-  await Promise.race([Promise.all([lobbyShaders, variants]), new Promise(r => setTimeout(r, 3000))]);
+  // les menus se répètent PENDANT que la carte graphique prépare les shaders (au plus 3 s, même si un shader rate)
+  const shaders = Promise.race([Promise.all([lobbyShaders, variants]), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
   if (net.me && state === "splash") {
-    try { await prepareMenu(); await rehearseMenus(() => state === "splash", (i, n) => launchStep("Préparation des menus", 94 + Math.round(i / n * 5))); if (state === "splash" && !(settings.perfMode && settings.ultraPerf)) await layoutPanels(); } catch (e) { console.warn("Préparation du salon",e); }
+    try { await prepareMenu(); await rehearseMenus(() => state === "splash", (i, n) => launchStep("Préparation des menus", 94 + Math.round(i / n * 5)), 0, shaders); await shaders; if (state === "splash" && !(settings.perfMode && settings.ultraPerf)) await layoutPanels(); } catch (e) { console.warn("Préparation du salon",e); }
   }
+  await shaders;
   launchStep(net.me ? "Connexion établie" : "Jeu prêt", 100);
   show("splashProgress", false);
   show("splashBtn");
@@ -1314,7 +1316,7 @@ async function layoutPanels() {
 let framesOn = false;
 /** Pendant l'écran de chargement : chaque menu du salon est ouvert une fois, invisible et muet. Mise en page, images décodées, textes et
  *  shaders sont prêts : la première vraie ouverture ne saccade plus. L'étendue dépend de la mémoire du PC ; jamais plus de 4,5 s. */
-async function rehearseMenus(still, report, budget = 0) { // aussi au retour d'une partie, derrière l'écran de chargement
+async function rehearseMenus(still, report, budget = 0, shaders = null) { // aussi au retour d'une partie, derrière l'écran de chargement
   const ram = navigator.deviceMemory || 4; if (!still() || !net.me || ram < 4 || (settings.perfMode && settings.ultraPerf)) return;
   const all = ram >= 8, end = performance.now() + (budget || (all ? 4500 : 1800)), keys = ["proto.questsSeen", passSeenKey() + ".onglet"], old = keys.map(k => localStorage.getItem(k)), tabs = ["skins", "quests", "shop", "pass", "skills"];
   const frame = () => Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))), new Promise(r => setTimeout(r, 250))]);
@@ -1335,7 +1337,8 @@ async function rehearseMenus(still, report, budget = 0) { // aussi au retour d'u
       ["#tab-skins", () => $("lcBack").click()], ["#modesModal", () => $("modeBtn").click()], ["#settings", () => { show("modesModal", false); openSettings(); }]);
   }
   $("lobby").inert = true; document.body.classList.add("rehearse"); audio.quiet = true; show("lobby");
-  if (!framesOn) { framesOn = true; driveFrames(); }
+  // au lancement, le salon 3D ne se dessine qu'une fois ses shaders prêts : avant, il les compilerait l'un après l'autre, écran figé
+  const draw = () => { if (!framesOn) { framesOn = true; driveFrames(); } }; if (shaders) shaders.then(draw); else draw();
   try {
     for (let i = 0; i < steps.length && performance.now() < end && still(); i++) {
       report(i, steps.length);
