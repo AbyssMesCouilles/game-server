@@ -23,6 +23,8 @@ import { V3_EMOTES, v3Effects, v3Pose } from "./vague3/emotes.js";
 import { DEMANDE_EMOTES, demandeEffects, demandePose } from "./demandeEmotes.js";
 import { acquireBike, RIDE, TAILPIPES } from "./motorbike.js";
 import { fuse } from "./surface.js";
+import { anneau, nappe, zone } from "./auSol.js";
+import { solSous, suitSol } from "./solVisible.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import WDATA from "../../shared/weapons.json";
 const WDEF = WDATA.weapons;
@@ -223,15 +225,16 @@ const EMOTE_FX = {
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 16, 28, 1, true), beamM); beam.position.y = 8; g.add(beam);
     const ringM = new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, side: THREE.DoubleSide });
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.75, 40), ringM); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
+    const cercle = nappe(ring, () => anneau(0.55, 0.75, 96, 2)), sol = suitSol(c, () => cercle.pose(zone(c, -0.9, 0.9, -0.9, 0.9))); // posé sur le sol qu'on voit
     const sparks = []; for (let i = 0; i < 26; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxGlowTex(), color: 0xfff0b0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })); s.scale.setScalar(0.08 + Math.random() * 0.06); g.add(s); sparks.push({ s, a: Math.random() * 6.28, r: 0.2 + Math.random() * 0.7, y: Math.random() * 6, v: 0.8 + Math.random() * 1.4 }); }
     const D = EMOTE_DUR.x2x4x8;
     return {
       update(t, dt) {
-        const on = smooth(Math.min(1, t / 1.2)) * smooth(Math.min(1, Math.max(0, D - t) / 0.8));
-        beamM.opacity = 0.5 * on; beam.rotation.y += dt * 0.3; ringM.opacity = 0.7 * on; ring.scale.setScalar(1 + 0.12 * Math.sin(t * 3));
+        sol(t); const on = smooth(Math.min(1, t / 1.2)) * smooth(Math.min(1, Math.max(0, D - t) / 0.8));
+        beamM.opacity = 0.5 * on; beam.rotation.y += dt * 0.3; ringM.opacity = 0.7 * on; ring.scale.setScalar(1 + 0.12 * Math.sin(t * 3)); cercle.suit(1 + 0.12 * Math.sin(t * 3));
         for (const p of sparks) { p.y += p.v * dt; p.a += dt * 0.8; if (p.y > 7) p.y = 0; p.s.position.set(Math.cos(p.a) * p.r, p.y, Math.sin(p.a) * p.r); p.s.material.opacity = on * Math.min(1, p.y) * (1 - p.y / 7); }
       },
-      dispose() { disposeTree(g); tex.dispose(); for (const p of sparks) p.s.material.dispose(); },
+      dispose() { cercle.jette(); disposeTree(g); tex.dispose(); for (const p of sparks) p.s.material.dispose(); },
     };
   },
   longwayhome(c) { // moto (motorbike.js) : le pilote est posé dessus par IK, les roues tournent, les pots fument, la route défile
@@ -245,12 +248,15 @@ const EMOTE_FX = {
     for (let i = 0; i < 7; i++) road.push(new THREE.Vector3((i % 2 ? 1 : -1) * (0.6 + Math.random() * 0.9), 0.02, -3 + i));
     const D = EMOTE_DUR.longwayhome, P = new THREE.Vector3(), F = new THREE.Vector3(), Nn = new THREE.Vector3(), A = new THREE.Vector3(), H = new THREE.Vector3(), up = new THREE.Vector3(), qb = new THREE.Quaternion();
     let on = 0, lit = false;
+    // le sol qu'on voit : chaque roue posée sur le sien, le pilote suit sa moto ; les traits de la route passent au-dessus de ce qui dépasse
+    let Z = null, ha = 0, hr = 0; const sol = suitSol(c, () => { Z = zone(c, -1.55, 1.55, -4.5, 3.6, 0.3); ha = solSous(c, 0, 0.8, 0.05); hr = solSous(c, 0, -0.76, 0.05); });
+    const long = (x, z) => Z.bosse ? Math.max(Z.y(x, z - 0.45), Z.y(x, z), Z.y(x, z + 0.45)) : Z.h;
     return {
       /** Appelé pendant la pose : place la moto, puis le pilote (bassin, pieds, mains) sur elle. */
       rig(t) {
-        on = smooth(Math.min(1, t / 0.4)) * smooth(Math.min(1, Math.max(0, D - t) / 0.35)); const cor = Math.sin(t * 0.55);
+        sol(t); on = smooth(Math.min(1, t / 0.4)) * smooth(Math.min(1, Math.max(0, D - t) / 0.35)); const cor = Math.sin(t * 0.55);
         if (!lit) { let sc = c.root; while (sc.parent) sc = sc.parent; if (sc.isScene) { lit = true; if (!sc.environment) B.studio(); } } // salon : pas de reflets dans la scène, la moto apporte les siens
-        bike.visible = on > 0.02; bike.scale.setScalar(0.6 + 0.4 * on); bike.rotation.z = cor * 0.12 * on; bike.position.y = Math.sin(t * 55) * 0.003; B.turn((-0.05 * cor + 0.012 * Math.sin(t * 3.1)) * on);
+        bike.visible = on > 0.02; bike.scale.setScalar(0.6 + 0.4 * on); bike.rotation.z = cor * 0.12 * on; bike.position.y = Math.sin(t * 55) * 0.003; bike.position.y += hr + (ha - hr) * 0.76 / 1.56; bike.rotation.x = (hr - ha) / 1.56; B.turn((-0.05 * cor + 0.012 * Math.sin(t * 3.1)) * on);
         bike.updateWorldMatrix(true, true); bike.getWorldQuaternion(qb); up.set(0, 1, 0).applyQuaternion(qb);
         c.sitAt(bike.localToWorld(P.copy(RIDE.seat)).addScaledVector(up, c.seatH()), on);
         for (const s of [-1, 1]) {
@@ -266,7 +272,7 @@ const EMOTE_FX = {
         c.root.getWorldQuaternion(q0).invert().multiply(face);
         for (let i = 0; i < N; i++) { const k = ((t * 0.75 + i / N) % 1), T = TAILPIPES[i % 2]; P.copy(T).applyMatrix4(bike.matrix); P.x -= k * 0.12 + 0.03 * Math.sin(i * 9 + k * 5); P.y += k * k * 0.42; P.z -= k * 1.5; fxM.compose(P, q0, sc.setScalar(0.09 + k * 0.5)); puffs.setMatrixAt(i, fxM); const g = 0.2 * (1 - k) * Math.min(1, k * 12) * on; puffs.setColorAt(i, grey.setRGB(g, g, g * 1.05)); }
         P.set(0, 0.815, 0.67).applyMatrix4(bike.matrix); fxM.compose(P, q0, sc.setScalar(0.42)); puffs.setMatrixAt(N, fxM); puffs.setColorAt(N, grey.setRGB(0.36 * on, 0.32 * on, 0.23 * on));
-        for (let i = 0; i < 7; i++) { const l = road[i]; l.z -= dt * 14; if (l.z < -4) l.z += 7; fxM.compose(l, fxQ.identity(), one); lines.setMatrixAt(i, fxM); }
+        for (let i = 0; i < 7; i++) { const l = road[i]; l.z -= dt * 14; if (l.z < -4) l.z += 7; l.y = 0.02 + (Z ? long(l.x, l.z) : 0); fxM.compose(l, fxQ.identity(), one); lines.setMatrixAt(i, fxM); }
         lm.opacity = 0.35 * on; puffs.instanceMatrix.needsUpdate = puffs.instanceColor.needsUpdate = lines.instanceMatrix.needsUpdate = true;
       },
       /** Écarts réels (m) entre le pilote et ses appuis, lus sur les os (banc d'essai et tests). */
