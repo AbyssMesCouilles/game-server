@@ -57,3 +57,10 @@ test("moteur WebGPU : les fonctions d'origine posées sur chaque matière ne rem
   const n = bib.fromMaterial(new M()); assert.equal(n.couleur, 7); assert.equal(n.customProgramCacheKey(), "noeud"); assert.ok(!Object.hasOwn(n, "onBeforeCompile"));
   const m = new M(); m.customProgramCacheKey = () => "à moi"; assert.equal(bib.fromMaterial(m).customProgramCacheKey(), "à moi");
 });
+
+test("les boucles de matrices de chaque famille sont des copies exactes de celles d'Object3D", async () => {
+  const T = await module3(src), O = T.Object3D.prototype;
+  for (const C of [T.Mesh, T.Group, T.Bone, T.InstancedMesh]) for (const f of ["updateMatrix", "updateMatrixWorld", "updateWorldMatrix"]) {
+    assert.ok(Object.hasOwn(C.prototype, f), C.name + "." + f); assert.notEqual(C.prototype[f], O[f]); assert.equal(C.prototype[f].toString(), O[f].toString());
+  }
+});

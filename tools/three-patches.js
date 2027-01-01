@@ -382,6 +382,19 @@ function setValueV4fArray( gl, v ) {
   rep("\t\tthis.isMesh = true;\n\n\t\tthis.type = 'Mesh';\n", "\t\tthis.isMesh = true;\n\n\t\tthis.type = 'Mesh';\n\t\tthis.decorFixe = undefined; this.staticShadow = undefined; this.dynamicGeometry = undefined;\n\t\tthis.onBeforeRender = this.onBeforeRender; this.onAfterRender = this.onAfterRender;\n");
   rep("\t\tthis.isMaterial = true;\n", "\t\tthis.onBeforeCompile = this.onBeforeCompile; this.customProgramCacheKey = this.customProgramCacheKey; this.breezeFields = undefined;\n\t\tthis.isMaterial = true;\n");
   rep("\t\tthis.isBufferGeometry = true;\n", "\t\tthis.isBufferGeometry = true;\n\t\tthis._listeners = undefined; this.partie = undefined; this.parameters = undefined; this._attrList = undefined;\n");
+  // 24) Matrices : une seule copie de updateMatrix, updateMatrixWorld et updateWorldMatrix servait aux os, aux groupes, aux objets et
+  //     aux lots, qui n'ont pas les mêmes champs. Chaque famille reçoit la sienne, mot pour mot : le moteur JavaScript note alors,
+  //     pour chaque copie, l'unique forme qu'il y voit. (corpsRigide.js appelle la copie d'Object3D sur la racine : même calcul.)
+  /** Texte d'une fonction, de sa première ligne jusqu'à l'accolade fermante de même retrait. */
+  const bloc = (debut, depuis = 0) => {
+    const a = src.indexOf(debut, depuis), ligne = src.lastIndexOf("\n", a) + 1, retrait = src.slice(ligne).match(/^\t*/)[0], f = src.indexOf("\n" + retrait + "}", a) + retrait.length + 2;
+    if (a < 0 || f <= a) throw new Error("three.js : fonction introuvable : " + debut);
+    return { texte: src.slice(ligne, f), debut: ligne, fin: f };
+  };
+  const objet3D = src.indexOf("class Object3D extends EventDispatcher {");
+  const matrices = ["\tupdateMatrix() {", "\tupdateMatrixWorld( force ) {", "\tupdateWorldMatrix( updateParents, updateChildren ) {"].map(d => bloc(d, objet3D).texte).join("\n\n");
+  if (/\bsuper\b|\}\n\tto/.test(matrices) || matrices.split("\n\t}").length !== 4) throw new Error("three.js : boucles de matrices inattendues");
+  for (const famille of ["Mesh extends Object3D", "Group extends Object3D", "Bone extends Object3D", "InstancedMesh extends Mesh"]) rep("class " + famille + " {\n", "class " + famille + " {\n\n" + matrices + "\n");
   return src;
 }
 
