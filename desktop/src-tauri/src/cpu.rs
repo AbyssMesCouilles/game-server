@@ -12,15 +12,19 @@
 pub fn start() {
     std::thread::spawn(|| {
         let to = place();
-        let mut told = None;
-        // les processus WebView2 démarrent après la fenêtre (et le processus GPU peut redémarrer) : on repasse quelques fois
-        for i in 0..14 {
-            let settled = unsafe { tune_tree(&to) };
-            if !to.sets.is_empty() && told != Some(settled) {
-                crate::log::line(format!("cœurs : {settled} processus du jeu sur la moitié à grand cache"));
-                told = Some(settled);
+        let mut told = Vec::new();
+        loop {
+            // les processus WebView2 démarrent après la fenêtre (et le processus GPU peut redémarrer) : on repasse quelques fois
+            for i in 0..14 {
+                let settled = unsafe { tune_tree(&to) };
+                if told != settled {
+                    crate::log::line(format!("cœurs : {} processus du jeu sur la moitié à grand cache", settled.len()));
+                    told = settled;
+                }
+                std::thread::sleep(std::time::Duration::from_secs(if i < 6 { 2 } else { 10 }));
             }
-            std::thread::sleep(std::time::Duration::from_secs(if i < 6 { 2 } else { 10 }));
+            // ensuite plus rien à faire, sauf si l'un d'eux s'arrête (moteur graphique relancé en pleine partie) : on recommence
+            if !unsafe { one_ends(&told) } { return; }
         }
     });
 }
@@ -44,13 +48,27 @@ fn chosen() -> (usize, &'static str) {
     if crate::prefs::get().best_cores { best_cores() } else { (0, "all") }
 }
 
-/// Règle tous les processus du jeu. Renvoie le nombre de processus lourds rangés par CPU Sets.
+/// Dort jusqu'à la fin de l'un de ces processus, sans rien coûter. Faux s'il n'y a rien à attendre.
 #[cfg(windows)]
-unsafe fn tune_tree(to: &Place) -> usize {
+unsafe fn one_ends(pids: &[u32]) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_FAILED};
+    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForMultipleObjects, INFINITE, PROCESS_SYNCHRONIZE};
+    // 64 : limite de Windows
+    let all: Vec<_> = pids.iter().take(64).map(|&p| OpenProcess(PROCESS_SYNCHRONIZE, 0, p)).filter(|h| !h.is_null()).collect();
+    // l'un d'eux s'est déjà arrêté : pas d'attente
+    let ended = all.len() < pids.len().min(64)
+        || (!all.is_empty() && WaitForMultipleObjects(all.len() as u32, all.as_ptr(), 0, INFINITE) != WAIT_FAILED);
+    for h in all { CloseHandle(h); }
+    ended
+}
+
+/// Règle tous les processus du jeu. Renvoie les processus lourds rangés par CPU Sets.
+#[cfg(windows)]
+unsafe fn tune_tree(to: &Place) -> Vec<u32> {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::*;
     let tree = crate::sys::game_tree(GetCurrentProcessId());
-    let mut settled = 0;
+    let mut settled = Vec::new();
     for pid in tree {
         let h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if h.is_null() { continue; }
@@ -59,7 +77,7 @@ unsafe fn tune_tree(to: &Place) -> usize {
         SetProcessInformation(h, ProcessPowerThrottling, &st as *const _ as *const _, std::mem::size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32);
         // rôle illisible ou CPU Sets refusés : affinité, comme avant
         let done = !to.sets.is_empty() && match command(h) {
-            Some(c) if heavy(&c) => { let ok = settle(h, to); settled += ok as usize; ok }
+            Some(c) if heavy(&c) => { let ok = settle(h, to); if ok { settled.push(pid); } ok }
             Some(_) => true,
             None => false,
         };
