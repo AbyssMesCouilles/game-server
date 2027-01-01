@@ -2,6 +2,8 @@
 // dans la carte d'ombres. Leurs os sont dans une seule table : une ligne par personnage, envoyée seulement quand sa pose change.
 // Mêmes modèles, mêmes poses, mêmes couleurs que les personnages dessinés un par un. Tout cas particulier (mort, otage, arme,
 // emote avec décor, tenue transparente ou animée…) repasse au personnage normal, image pour image.
+// En couleurs unies (Ultra performance), les matières réalistes passent toutes au shader simple (tools/three-patches.js), celles des lots
+// aussi : il contient les mêmes morceaux, le motif, la couleur et la lueur sont donc les mêmes ; rugosité et métal n'y servent à rien.
 import * as T from "three";
 
 const MAX = 64, LARGE = 512, TETE = 8, OS_MAX = (LARGE - TETE) / 4, SOMMETS = 150000, INDEX = 800000;
@@ -181,7 +183,7 @@ export class HabitantsLot {
   // ---------- Une place par personnage ----------
   /** Ce personnage peut-il être dessiné par le lot dans cette image ? */
   permis(o, c) {
-    return !globalThis.PLAIN3D && !o.tenu && !o.state.dead && !c.ragdoll && !c.hostage && !c.held && !c.healing && !c.emoteFx && !c.styleFx && !c.evoMeshes?.length && !c.extras?.length && !c.skateBoard && !(c.heat > 0) && !c.pullBar?.visible;
+    return !o.tenu && !o.state.dead && !c.ragdoll && !c.hostage && !c.held && !c.healing && !c.emoteFx && !c.styleFx && !c.evoMeshes?.length && !c.extras?.length && !c.skateBoard && !(c.heat > 0) && !c.pullBar?.visible;
   }
   /** Forme et matières de sa tenue, revues quand la tenue change. */
   tenue(p, c) {

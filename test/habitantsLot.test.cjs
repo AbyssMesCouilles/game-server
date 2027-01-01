@@ -64,6 +64,15 @@ test("la réserve suit le réglage : tous les motifs de la nouvelle taille sont 
   lot.dispose();
 });
 
+test("le shader des couleurs unies contient tous les morceaux que les lots remplacent", async () => {
+  const { T } = await outils(), { vertexShader: v, fragmentShader: f } = T.ShaderLib.lambert;
+  for (const m of ["skinbase_vertex", "skinnormal_vertex", "skinning_vertex", "batching_vertex", "project_vertex"]) assert.equal(v.split(`#include <${m}>`).length, 2, m);
+  for (const m of ["map_fragment", "emissivemap_fragment"]) assert.equal(f.split(`#include <${m}>`).length, 2, m);
+  // la pose et le rang du personnage sont calculés avant d'être utilisés
+  const o = ["batching_vertex", "skinnormal_vertex", "skinning_vertex", "project_vertex"].map(m => v.indexOf(`<${m}>`)); assert.deepEqual(o, [...o].sort((a, b) => a - b));
+  const p = ["map_fragment", "emissivemap_fragment"].map(m => f.indexOf(`<${m}>`)); assert.ok(p[0] < p[1]); assert.ok(f.includes("vec3 totalEmissiveRadiance = emissive;"));
+});
+
 test("le lot dessine les habitants, les os suivent la marche et chaque cas particulier reprend son dessin normal", async () => {
   const { T, HabitantsLot, perso, renderer } = await outils(), scene = new T.Scene(), npcs = new Map();
   assert.equal(HabitantsLot.ok({ renderer: {} }), false, "WebGPU");
@@ -79,10 +88,12 @@ test("le lot dessine les habitants, les os suivent la marche et chaque cas parti
   // coup reçu : la couleur passe à la bonne ligne
   c.model.materials[1].emissive.setRGB(.5, 0, 0); lot.prepareRender(); assert.equal(lot.data[p.i * 512 * 4 + 4 + 8 + 4], .5);
   for (const [nom, met, ote] of [["mort", () => a.state.dead = true, () => a.state.dead = false], ["otage", () => a.tenu = true, () => a.tenu = false], ["arme", () => c.held = {}, () => c.held = null], ["décor", () => c.emoteFx = {}, () => c.emoteFx = null],
-    ["ragdoll", () => c.ragdoll = {}, () => c.ragdoll = null], ["chatoiement", () => c.styleFx = "holo", () => c.styleFx = null], ["couleurs unies", () => globalThis.PLAIN3D = true, () => globalThis.PLAIN3D = false]]) {
+    ["ragdoll", () => c.ragdoll = {}, () => c.ragdoll = null], ["chatoiement", () => c.styleFx = "holo", () => c.styleFx = null]]) {
     met(); lot.prepareRender(); assert.equal(c.pivot.visible, true, nom); assert.equal(c.root.reusePose, false, nom); assert.equal(lot.cousu.getVisibleAt(p.i), false, nom);
     ote(); lot.prepareRender(); assert.equal(c.pivot.visible, false, nom); assert.equal(lot.cousu.getVisibleAt(p.i), true, nom);
   }
+  // couleurs unies (Ultra performance) : toujours dans le lot
+  globalThis.PLAIN3D = true; try { lot.prepareRender(); assert.equal(lot.vus, 3); assert.equal(lot.seuls, 0); } finally { globalThis.PLAIN3D = false; }
   // hors du champ, puis parti : il rend sa place
   b.char.root.visible = false; lot.prepareRender(); assert.equal(lot.vus, 2); npcs.delete("1"); lot.prepareRender(); assert.equal(b.char.pivot.visible, true); assert.equal(lot.places.filter(Boolean).length, 2);
   lot.active(false); assert.equal(c.pivot.visible, true); assert.equal(lot.cousu.visible, false); lot.active(true); lot.prepareRender();
