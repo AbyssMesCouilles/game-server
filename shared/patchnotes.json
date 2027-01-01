@@ -1,44 +1,53 @@
 {
-  "version": "S1.7.2",
-  "title": "Avis de beau temps",
+  "version": "S1.7.3",
+  "title": "Chaque chose à sa place",
   "date": "1er janvier 2027",
   "sections": [
     {
-      "title": "Fini les vagues de lenteur",
-      "icon": "⛈️",
-      "intro": "Avec les effets avancés au maximum, le jeu ralentissait par à-coups, surtout sous l’orage. La cause est trouvée et corrigée.",
+      "title": "Lancement plus rapide",
+      "icon": "🚀",
+      "intro": "",
       "items": [
-        "Quand la carte graphique était très chargée, le jeu attendait mal entre deux images : plusieurs fois par seconde, l’une d’elles durait cinq fois trop longtemps. L’attente suit maintenant le temps réel de ta carte.",
-        "Mesuré sur Conteneur sous l’orage, tout en Ultra, fenêtre en 1080p, DirectX 11 : 132 images par seconde avant, environ 520 maintenant. Les 1 % d’images les plus lentes : 52 avant, environ 300 maintenant.",
-        "Vulkan et OpenGL en profitent autant (environ 500 images par seconde au même endroit). Pour les cartes graphiques plus modestes, le gain n’a été vérifié qu’en simulant une carte lente.",
-        "La pluie est calculée par la carte graphique, au lieu d’être recalculée goutte par goutte par le processeur."
+        "Le bouton Jouer arrive environ 1,4 seconde plus tôt (mesuré : 4,2 s avant, 2,9 s maintenant sur le PC de test).",
+        "Les motifs des revêtements sont tous prêts avant le bouton : plus de motif qui se peint en retard au salon."
       ]
     },
     {
-      "title": "Occlusion ambiante allégée",
-      "icon": "🌗",
-      "intro": "C’était de loin le réglage le plus cher : jusqu’aux trois quarts du travail de la carte en Ultra.",
+      "title": "Emotes et effets sur les pistes peintes",
+      "icon": "🎨",
+      "intro": "Sur les cartes au sol peint (Aéropostale, Port…), d’anciennes emotes passaient sous la peinture.",
       "items": [
-        "Elle demande moitié moins de travail au total sur la Ville en Ultra, et la différence d’image est invisible à l’œil."
+        "Tapis rouge de 92i, anneau de x2x4x8, halo de Pink Diamond, ronds de MOSH, glace du patin, cercle des claquettes : tout se pose maintenant sur le sol qu’on voit.",
+        "Les effets d’élimination, l’acide, le caramel et les taches retombent aussi sur la peinture."
       ]
     },
     {
-      "title": "Armes",
+      "title": "Armes et objets",
       "icon": "🔊",
       "intro": "",
       "items": [
-        "Sortir une arme a enfin son propre bruit : étui de cuir, culasse, pompe, lame qui quitte son fourreau, bande de cartouches, corde d’arc… avec de petites variantes à chaque fois.",
-        "Une trentaine d’armes qui partageaient le même tir ont maintenant chacune leur voix : Uzi, Vector et PDW ne sonnent plus pareil.",
-        "Un petit geste de 0,2 seconde quand tu prends une arme en main. Il finit avant que l’arme puisse tirer : rien ne change en combat."
+        "La télé, la chaise pliante, l’extincteur et la baguette pris au décor gardent leur vrai aspect : ils ne prennent plus ton revêtement.",
+        "Recharger, tirer à vide, lâcher une arme, frapper au corps-à-corps : le son dépend maintenant de l’arme, et change un peu à chaque fois.",
+        "Le katana et la machette sifflent comme des lames ; une arme lourde tombe plus lourd qu’un pistolet.",
+        "Ramasser une arme fait entendre le bruit de cette arme."
       ]
     },
     {
-      "title": "Corrections",
-      "icon": "🔧",
+      "title": "Réglages plus clairs",
+      "icon": "⚙️",
       "intro": "",
       "items": [
-        "En quittant une partie, l’écran de chargement est bien celui choisi dans ton casier.",
-        "Après un incident du pilote graphique, la régulation des images restait coupée jusqu’à la fermeture du jeu."
+        "Moteur graphique : « Auto » s’appelle maintenant « DirectX 11 (conseillé) », avec la raison écrite. Le choix ne s’adapte pas à ton PC : c’est simplement le plus régulier dans nos mesures.",
+        "Les trois réglages qui pèsent vraiment sur les FPS portent l’étiquette « coûteux » : occlusion ambiante, netteté, définition des ombres de contact et reflets.",
+        "Menu Échap : « Quitter » devient « Quitter le jeu », pour ne plus le confondre avec « Quitter la partie »."
+      ]
+    },
+    {
+      "title": "Sous le capot",
+      "icon": "🛠️",
+      "intro": "",
+      "items": [
+        "Armes au sol, papiers, fumées et accessoires ne sont renvoyés à la carte graphique que lorsqu’ils ont changé : environ 4 % d’images en plus sur Aéropostale (mesuré trois fois, image identique). Sur la Ville, pas de gain mesurable."
       ]
     },
     {
@@ -46,13 +55,68 @@
       "icon": "💡",
       "intro": "",
       "items": [
-        "Les mesures viennent d’un navigateur de test, pas encore du launcher.",
-        "Les nouveaux sons ont été réglés par le calcul : personne ne les a encore écoutés. Si l’un sonne mal, dis-le.",
-        "En DirectX 12 avec les effets au maximum, c’est mieux qu’avant mais il reste des à-coups : garde Auto (DirectX 11)."
+        "Les nouveaux sons n’ont pas encore été écoutés par quelqu’un : si l’un sonne mal, dis-le.",
+        "DirectX 12 : les à-coups restants se produisent dans les 10 à 15 premières secondes d’une partie ; ensuite il plafonne plus bas que DirectX 11. Rien à corriger de notre côté pour l’instant.",
+        "Essayé puis abandonné faute de gain prouvé : faire poser les amis et les habitants à tour de rôle."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.7.2",
+      "title": "Avis de beau temps",
+      "date": "1er janvier 2027",
+      "sections": [
+        {
+          "title": "Fini les vagues de lenteur",
+          "icon": "⛈️",
+          "intro": "Avec les effets avancés au maximum, le jeu ralentissait par à-coups, surtout sous l’orage. La cause est trouvée et corrigée.",
+          "items": [
+            "Quand la carte graphique était très chargée, le jeu attendait mal entre deux images : plusieurs fois par seconde, l’une d’elles durait cinq fois trop longtemps. L’attente suit maintenant le temps réel de ta carte.",
+            "Mesuré sur Conteneur sous l’orage, tout en Ultra, fenêtre en 1080p, DirectX 11 : 132 images par seconde avant, environ 520 maintenant. Les 1 % d’images les plus lentes : 52 avant, environ 300 maintenant.",
+            "Vulkan et OpenGL en profitent autant (environ 500 images par seconde au même endroit). Pour les cartes graphiques plus modestes, le gain n’a été vérifié qu’en simulant une carte lente.",
+            "La pluie est calculée par la carte graphique, au lieu d’être recalculée goutte par goutte par le processeur."
+          ]
+        },
+        {
+          "title": "Occlusion ambiante allégée",
+          "icon": "🌗",
+          "intro": "C’était de loin le réglage le plus cher : jusqu’aux trois quarts du travail de la carte en Ultra.",
+          "items": [
+            "Elle demande moitié moins de travail au total sur la Ville en Ultra, et la différence d’image est invisible à l’œil."
+          ]
+        },
+        {
+          "title": "Armes",
+          "icon": "🔊",
+          "intro": "",
+          "items": [
+            "Sortir une arme a enfin son propre bruit : étui de cuir, culasse, pompe, lame qui quitte son fourreau, bande de cartouches, corde d’arc… avec de petites variantes à chaque fois.",
+            "Une trentaine d’armes qui partageaient le même tir ont maintenant chacune leur voix : Uzi, Vector et PDW ne sonnent plus pareil.",
+            "Un petit geste de 0,2 seconde quand tu prends une arme en main. Il finit avant que l’arme puisse tirer : rien ne change en combat."
+          ]
+        },
+        {
+          "title": "Corrections",
+          "icon": "🔧",
+          "intro": "",
+          "items": [
+            "En quittant une partie, l’écran de chargement est bien celui choisi dans ton casier.",
+            "Après un incident du pilote graphique, la régulation des images restait coupée jusqu’à la fermeture du jeu."
+          ]
+        },
+        {
+          "title": "À savoir",
+          "icon": "💡",
+          "intro": "",
+          "items": [
+            "Les mesures viennent d’un navigateur de test, pas encore du launcher.",
+            "Les nouveaux sons ont été réglés par le calcul : personne ne les a encore écoutés. Si l’un sonne mal, dis-le.",
+            "En DirectX 12 avec les effets au maximum, c’est mieux qu’avant mais il reste des à-coups : garde Auto (DirectX 11)."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.7.1",
       "title": "Sous le capot",
