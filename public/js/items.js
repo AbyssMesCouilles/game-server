@@ -1051,13 +1051,19 @@ export function coatSwatchCss(id) {
   const c = coatCanvasOf(id), css = c ? swatchOf(c) : D[1][0];
   coatCss.set(id, css); if (c && !c.sansPolice) { swatchDisk.set(id, css); swatchSizes.add(c.width); keepCoatSwatches(); } return css;
 }
+const coatMaps = new Map();
+/** Motif d'un revêtement, prêt à poser sur une arme (à part de sa matière : la créer d'avance changerait l'ordre de dessin des pièces). */
+export function coatMap(id) {
+  if (coatMaps.has(id)) return coatMaps.get(id);
+  const cv = coatCanvasOf(id); let map = null; if (cv) { map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; }
+  coatMaps.set(id, map); return map;
+}
 export function coatMaterial(id) {
   if (!id || id === "none") return null;
   if (coatCache.has(id)) return coatCache.get(id);
   const std = o => new THREE.MeshStandardMaterial(o); let mat = null;
   if (COAT_DEF[id]) {
-    const [pat, cols, rough, metal, glow, gi] = COAT_DEF[id], cv = coatCanvasOf(id);
-    let map = null; if (cv) { map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; }
+    const [pat, cols, rough, metal, glow, gi] = COAT_DEF[id], map = coatMap(id);
     mat = std({ color: pat ? 0xffffff : cols[0], map, roughness: rough, metalness: metal, ...(glow ? { emissive: glow, emissiveIntensity: gi, emissiveMap: map } : {}) });
     if (pat === "atelier") atelierLife(mat, id);
   }

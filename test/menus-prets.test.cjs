@@ -23,7 +23,7 @@ test("Pastilles des revêtements : gardées sur le disque, repeintes dès qu'un 
   assert.ok(main.indexOf("loadCoatSwatches();\n") < main.indexOf("await rehearseMenus("), "relues avant la répétition");
 });
 test("Pastilles : ni toile vide (128 ou 256 points), ni texte peint sans sa police ne partent sur le disque ; les relues y restent", async () => {
-  const s = lit("public/js/items.js"), code = s.slice(s.indexOf("const coatCanvas = new Map();"), s.indexOf("export function coatMaterial(")).replaceAll("export ", "");
+  const s = lit("public/js/items.js"), code = s.slice(s.indexOf("const coatCanvas = new Map();"), s.indexOf("const coatMaps = new Map();")).replaceAll("export ", "");
   const essai = async (taille, police, disque = null) => {
     const ecrits = [], attente = [], D = ["atelier", ["#fff"]], toile = (l, plein) => ({ width: l, height: l, toDataURL() { return `data:${this.width}:${plein ? "motif" : "vide"}`; } }), Rajdhani = { family: '"Rajdhani"', weight: "700" };
     const fonts = { *[Symbol.iterator]() { if (police !== "jamais déclarée") yield Rajdhani; }, check: () => police !== "en route" };
@@ -41,7 +41,7 @@ test("Motifs de la vague 3 : tous peints d'avance, au salon ou derrière le char
   const w = lit("public/js/warmup.js"), C = JSON.parse(lit("shared/coats.json")), vague = C.filter(c => c.wave).map(c => c.id), longs = JSON.parse(w.match(/MOTIFS_LONGS = (\[[^\]]+\])/)[1]);
   assert.ok(vague.length >= 30 && longs.every(id => vague.includes(id)));
   assert.match(w, /steps\.push\(images, \.\.\.COATS\.filter\(c => c\.wave && !MOTIFS_LONGS\.includes\(c\.id\)\)\.map\(c => \(\) => motif\(c\.id\)\)\);/); assert.match(w, /if \(c\.wave\) continue;/, "les autres passent par le gardien");
-  assert.match(w, /const motif = id => \{ const t = coatMaterial\(id\)\?\.map; if \(t\) lourdes\.push\(t\);/);
+  assert.match(w, /const motif = id => \{ const t = coatMap\(id\); if \(t\) lourdes\.push\(t\);/);
 });
 test("Répétition des menus : les arrivées animées sont menées à leur fin, jamais attendues", () => {
   const f = main.slice(main.indexOf("async function rehearseMenus("), main.indexOf("const RAR_COL = {"));

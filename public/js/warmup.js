@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { postfx } from "./postfx.js";
 import { Character } from "./character.js";
-import { coatMaterial } from "./items.js";
+import { coatMaterial, coatMap } from "./items.js";
 import COATS from "../../shared/coats.json";
 import { beamMat, glowMat, machineForms, machineImages } from "./demandeEmotes.js";
 import { bikeForms } from "./motorbike.js";
@@ -95,7 +95,7 @@ function repete(id) { try { acteur ??= new Character(); acteur.playEmote(id); fo
 const MOTIFS_LONGS = ["s1_cire", "s1_seizepas", "s1_bouquetfinal"];
 // Les autres motifs de la vague 3, un par un. Leurs pastilles sont relues du disque (items.js) : sans ceci, chacun se peindrait à la première
 // arme qui le porte, en pleine partie si c'est celle d'un ami. Envoyés à la carte graphique avec les images longues, toujours avant une partie.
-const motif = id => { const t = coatMaterial(id)?.map; if (t) lourdes.push(t); if (moteur) sendTextures(moteur); };
+const motif = id => { const t = coatMap(id); if (t) lourdes.push(t); if (moteur) sendTextures(moteur); };
 function buildSteps() {
   group = new THREE.Group(); group.name = "préchauffage"; group.position.set(0, -80, 0);
   steps = [...SKIN_SAMPLES.map(id => () => { const ch = new Character(); ch.setSkin(id); ch.update(0.016); group.add(ch.root); }),
