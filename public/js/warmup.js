@@ -114,7 +114,9 @@ function buildSteps() {
   coeur = steps.length; if (!globalThis.PLAIN3D) steps.push(images, ...COATS.filter(c => c.wave && !MOTIFS_LONGS.includes(c.id)).map(c => () => motif(c.id)));
   steps.push(...V3_D_AVANCE, ...REPETITIONS.map(id => () => repete(id)), () => { acteur?.dispose(); acteur = null; });
 }
-function finish() { group.updateMatrixWorld(true); keeper = group; for (const f of waiting.splice(0)) f(keeper); return keeper; }
+/** Les modèles d'essai sont construits : il ne reste que le travail de la carte graphique. */
+let construit; export const keeperBuilt = new Promise(r => { construit = r; });
+function finish() { group.updateMatrixWorld(true); keeper = group; construit(); for (const f of waiting.splice(0)) f(keeper); return keeper; }
 // Une partie s'ouvre : tout d'un coup. En couleurs unies (Ultra performance), seulement les shaders : images et répétitions y prenaient
 // 0,35 s de chargement ; ce qui n'a pas été fait au salon se fait au retour, derrière l'écran de chargement (prepareRest).
 function buildNow() { if (!steps) buildSteps(); arret = true; const fin = globalThis.PLAIN3D ? coeur : steps.length; while (next < fin) steps[next++](); return keeper || finish(); }

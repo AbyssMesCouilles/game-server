@@ -42,7 +42,7 @@ import { Effects } from "./effects.js";
 import { syncBatches } from "./spriteBatch.js";
 import { itemIcon, coatSwatchCss, loadCoatSwatches, makeItem } from "./items.js";
 import { LOADINGS, loadingArt, hasScene, scenesOnDisk } from "./loadscreens.js";
-import { compileOffscreen, prepareAhead, prepareRest, sendHeavy, warmVariants } from "./warmup.js";
+import { compileOffscreen, prepareAhead, prepareRest, keeperBuilt, sendHeavy, warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
 import { aa } from "./aa.js";
 import { DynRes } from "./dynres.js";
@@ -252,12 +252,14 @@ function launchStep(label, percent) {
   await serverPick; renderServerChip();
   if (net.savedName) { launchStep("Accès au serveur", 85); earlyConnect = connect(net.savedName, true); await Promise.race([meReady, new Promise(r => setTimeout(r, 8000))]); }
   launchStep("Préparation de l’affichage", 94);
-  // les menus se répètent PENDANT que la carte graphique prépare les shaders (au plus 3 s, même si un shader rate)
-  const allReady = Promise.all([lobbyShaders, variants]).catch(() => {}), atMost = (job, ms) => Promise.race([job, new Promise(r => setTimeout(r, ms))]), shaders = atMost(allReady, 3000);
+  // Les menus se répètent PENDANT que la carte graphique prépare les shaders (au plus 3 s, même si un shader rate), mais après les modèles
+  // d'essai : c'est un travail du processeur, un PC lent ferait les deux moins vite.
+  const t0 = performance.now(), allReady = Promise.all([lobbyShaders, variants]).catch(() => {}), atMost = (job, ms) => Promise.race([job, new Promise(r => setTimeout(r, ms))]), shaders = atMost(allReady, 3000);
   if (net.me && state === "splash") {
-    try { await prepareMenu(); await rehearseMenus(() => state === "splash", (i, n) => launchStep("Préparation des menus", 94 + Math.round(i / n * 5)), 0, shaders); await shaders;
-      // PC lent : les shaders en retard finissent derrière l'écran d'accueil, comme quand la répétition venait après eux
-      if (state === "splash" && !(settings.perfMode && settings.ultraPerf)) { await atMost(allReady, 2000); sendHeavy(renderer); await Promise.all([layoutPanels(), lobbyDrawn()]); } } catch (e) { console.warn("Préparation du salon",e); }
+    try { await prepareMenu(); await Promise.race([shaders, keeperBuilt]); const waited = performance.now() - t0; await rehearseMenus(() => state === "splash", (i, n) => launchStep("Préparation des menus", 94 + Math.round(i / n * 5)), 0, shaders); await shaders;
+      // PC lent : les shaders en retard finissent derrière l'écran d'accueil. Attente d'avant et attente d'après : 3 s en tout, jamais plus que
+      // quand la répétition venait ensuite, et le bouton ne sort jamais plus tard qu'alors.
+      if (state === "splash" && !(settings.perfMode && settings.ultraPerf)) { await atMost(allReady, Math.min(3000 - waited, t0 + 3000 + rehearsalTime() - performance.now())); sendHeavy(renderer); await Promise.all([layoutPanels(), lobbyDrawn()]); } } catch (e) { console.warn("Préparation du salon",e); }
   }
   await shaders;
   launchStep(net.me ? "Connexion établie" : "Jeu prêt", 100);
@@ -1316,6 +1318,7 @@ async function layoutPanels() {
   }
 }
 let framesOn = false;
+const rehearsalTime = () => (navigator.deviceMemory || 4) >= 8 ? 4500 : 1800;
 /** Avant le bouton « Jouer » : deux images du salon dessinées, puis finies par la carte graphique. Ses textures et ses formes sont alors
  *  parties derrière l'écran d'accueil, pas sous les yeux du joueur. Jamais plus de 0,4 s. */
 async function lobbyDrawn() {
@@ -1333,7 +1336,7 @@ async function rehearseMenus(still, report, budget = 0, shaders = null) { // aus
   const ram = navigator.deviceMemory || 4; if (!still() || !net.me || ram < 4 || (settings.perfMode && settings.ultraPerf)) return;
   const all = ram >= 8, keys = ["proto.questsSeen", passSeenKey() + ".onglet"], old = keys.map(k => localStorage.getItem(k)), tabs = ["skins", "quests", "shop", "pass", "skills"];
   // la limite court à partir des shaders prêts : un PC lent répète au moins autant de menus que s'il les avait attendus d'abord
-  const limit = () => performance.now() + (budget || (all ? 4500 : 1800)); let end = shaders ? Infinity : limit(); shaders?.then(() => { end = limit(); });
+  const limit = () => performance.now() + (budget || rehearsalTime()); let end = shaders ? Infinity : limit(); shaders?.then(() => { end = limit(); });
   const frame = () => Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))), new Promise(r => setTimeout(r, 250))]);
   // Images paresseuses pas encore là : le navigateur ne charge que celles de la partie visible. Lui seul sait lesquelles (listes qui défilent).
   const shown = list => new Promise(r => { if (!list.length) return r([]);

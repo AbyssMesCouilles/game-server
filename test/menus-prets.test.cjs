@@ -57,9 +57,9 @@ test("Répétition des menus : seules les images visibles sont attendues, toutes
   assert.ok(await duree([image({ vue: true }, jamais)]) >= 200, "une image visible qui n'arrive pas : attente bornée"); assert.ok(await duree([]) < 100);
 });
 test("Lancement : menus répétés pendant les shaders, mais ni image 3D avant eux, ni bouton Jouer sans eux", () => {
-  const l = main.slice(main.indexOf("  const allReady = Promise.all("), main.indexOf('  show("splashBtn");\n')), f = main.slice(main.indexOf("async function rehearseMenus("), main.indexOf("const RAR_COL = {"));
-  assert.match(l, /\]\)\.catch\(\(\) => \{\}\), atMost = .*shaders = atMost\(allReady, 3000\);/); assert.match(l, /0, shaders\); await shaders;\n/);
-  assert.match(l, /if \(state === "splash" && !\(settings\.perfMode && settings\.ultraPerf\)\) \{ await atMost\(allReady, 2000\); sendHeavy\(renderer\); await Promise\.all\(\[layoutPanels\(\), lobbyDrawn\(\)\]\); \}/, "shaders en retard, images longues et premières images du salon : avant le bouton");
+  const l = main.slice(main.indexOf("  const t0 = performance.now(), allReady = Promise.all("), main.indexOf('  show("splashBtn");\n')), f = main.slice(main.indexOf("async function rehearseMenus("), main.indexOf("const RAR_COL = {"));
+  assert.match(l, /\]\)\.catch\(\(\) => \{\}\), atMost = .*shaders = atMost\(allReady, 3000\);/); assert.match(l, /await prepareMenu\(\); await Promise\.race\(\[shaders, keeperBuilt\]\); const waited = performance\.now\(\) - t0; await rehearseMenus\(.*0, shaders\); await shaders;\n/);
+  assert.match(l, /if \(state === "splash" && !\(settings\.perfMode && settings\.ultraPerf\)\) \{ await atMost\(allReady, Math\.min\(3000 - waited, t0 \+ 3000 \+ rehearsalTime\(\) - performance\.now\(\)\)\); sendHeavy\(renderer\); await Promise\.all\(\[layoutPanels\(\), lobbyDrawn\(\)\]\); \}/, "shaders en retard, images longues et premières images du salon : avant le bouton");
   assert.match(f, /let end = shaders \? Infinity : limit\(\); shaders\?\.then\(\(\) => \{ end = limit\(\); \}\);/, "la limite ne court qu'une fois les shaders prêts");
   assert.match(l, /\n  \}\n  await shaders;\n  launchStep\(/, "attendus aussi sans compte ou après une erreur");
   assert.match(f, /if \(shaders\) shaders\.then\(draw\); else draw\(\);/); assert.equal(f.split("driveFrames()").length, 2);
