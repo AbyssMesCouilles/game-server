@@ -9,6 +9,7 @@ import aim from "../../shared/aim.js";
 import wire from "../../shared/wire.js";
 import S from "../../shared/stats.js";
 import { settings, keyLabel } from "./settings.js";
+import { page } from "./ecrits.js";
 import { audio } from "./audio.js";
 import { net } from "./net.js";
 import { makeItem, itemIcon } from "./items.js";
@@ -496,11 +497,11 @@ export const Arsenal = {
   paintRing(k, text, cls, shells) {
     // écrit seulement si ça se voit (l'arc avance d'un quart de pixel) : chaque écriture fait repeindre l'interface, 0,1 ms par image
     const el = this.dom.reload, name = cls ? "reload-ring " + cls : "reload-ring", arc = 119.4 * (1 - Math.max(0, Math.min(1, k)));
-    if (el.className !== name) el.className = name;
-    if (!(Math.abs(arc - this.arcVu) < 0.27) || ((k <= 0 || k >= 1) && arc !== this.arcVu)) { this.arcVu = arc; this.dom.reloadArc.style.strokeDashoffset = arc.toFixed(1); }
+    const neuf = el.className !== name; if (neuf) el.className = name; // l'anneau apparaît : son arc part avec lui
+    if (((page.ouverte || neuf) && !(Math.abs(arc - this.arcVu) < 0.27)) || ((k <= 0 || k >= 1) && arc !== this.arcVu)) { this.arcVu = arc; this.dom.reloadArc.style.strokeDashoffset = arc.toFixed(1); }
     if (this.dom.reloadText.textContent !== text) this.dom.reloadText.textContent = text;
-    const pips = shells ? Array.from({ length: shells.mag }, (_, i) => `<i class="${i < shells.have ? "on" : ""}"></i>`).join("") : "";
-    if (this.dom.reloadPips._html !== pips) { this.dom.reloadPips._html = pips; this.dom.reloadPips.innerHTML = pips; }
+    const pips = shells ? shells.have + "/" + shells.mag : "";
+    if (this.dom.reloadPips._cle !== pips) { this.dom.reloadPips._cle = pips; this.dom.reloadPips.innerHTML = shells ? Array.from({ length: shells.mag }, (_, i) => `<i class="${i < shells.have ? "on" : ""}"></i>`).join("") : ""; }
   },
 
   // ---------------- Corps-à-corps ----------------

@@ -2281,17 +2281,18 @@ export class PlaygroundGame {
   }
   /** Écart du viseur : glisse vers sa nouvelle valeur en 40 ms, à vitesse constante, en repartant de l'écart affiché. C'est le mouvement de
    *  l'ancienne transition CSS ; relancée à chaque image, elle laissait des milliers d'animations mortes au navigateur (0,2 ms par image en
-   *  bougeant ou en tirant). Écrit 240 fois par seconde au plus (165 avant), et plus du tout quand l'écart ne bouge pas.
-   *  direct : sans glisser (cercle du fusil à pompe, traits qui viennent d'apparaître, animations de l'interface coupées). */
-  moveCross(gap, direct) {
+   *  bougeant ou en tirant). Écrit 240 fois par seconde au plus, avec les jauges, et plus du tout quand l'écart ne bouge pas.
+   *  direct : sans glisser (cercle du fusil à pompe, traits qui viennent d'apparaître, animations de l'interface coupées).
+   *  neuve : la forme du viseur change sur cette image, l'écart part tout de suite avec elle. */
+  moveCross(gap, direct, neuve) {
     const neuf = !(Math.abs(gap - this.lastGap) <= 0.3);
     if (!neuf && this.gapVu === this.gapTo) return;
     const now = performance.now(), k = (now - this.gapAt) / 40;
     let v = k < 1 ? this.gapFrom + (this.gapTo - this.gapFrom) * k : this.gapTo;
     if (neuf) { this.lastGap = gap; this.gapFrom = v; this.gapTo = Number(gap.toFixed(1)); this.gapAt = now; }
     if (direct) { v = this.gapTo; this.gapAt = -1e9; }
-    if (v === this.gapVu || (!direct && now - this.gapEcrit < 1000 / 240)) return;
-    this.gapVu = v; this.gapEcrit = now; this.dom.cross.style.setProperty("--gap", v.toFixed(2) + "px");
+    if (v === this.gapVu || (!page.ouverte && !neuve)) return;
+    this.gapVu = v; this.dom.cross.style.setProperty("--gap", v.toFixed(2) + "px");
   }
   /** Barre d'endurance : glisse en 0,1 s avec la courbe « ease » de CSS, comme sa transition d'avant, mais n'écrit que par quart de pour cent
    *  (un demi-pixel) au lieu d'une mise en page à chaque image. */
@@ -2318,7 +2319,8 @@ export class PlaygroundGame {
     }
     const st = this.st, g = !!st.mag && st.arch !== "flame";
     const crossState=(this.aiming&&!g?1:0)|(g?2:0)|(st.pellets>1?4:0)|(this.scoped||this.invOpen?8:0);
-    if (crossState!==this.crossState) {
+    const neuve = crossState !== this.crossState;
+    if (neuve) {
       this.crossState=crossState;
       const cl=this.dom.cross.classList;
       cl.toggle("aim",!!(crossState&1));cl.toggle("gun",g);
@@ -2331,7 +2333,7 @@ export class PlaygroundGame {
     if (g && !(crossState&8)) {
       const spread = this.currentSpread(), fovR = THREE.MathUtils.degToRad(this.camera.fov) / 2;
       const gap = Math.max(3, Math.tan(spread) / Math.tan(fovR) * innerHeight / 2);
-      this.moveCross(gap, !traits || !this.traitsVus || settings.uiAnim === false);
+      this.moveCross(gap, !traits || !this.traitsVus || settings.uiAnim === false, neuve);
     }
     this.traitsVus = traits;
     // Porte à portée de main (devant soi)
