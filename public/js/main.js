@@ -42,7 +42,7 @@ import { Effects } from "./effects.js";
 import { syncBatches } from "./spriteBatch.js";
 import { itemIcon, coatSwatchCss, loadCoatSwatches, makeItem } from "./items.js";
 import { LOADINGS, loadingArt, hasScene, scenesOnDisk } from "./loadscreens.js";
-import { compileOffscreen, prepareAhead, prepareRest, warmVariants } from "./warmup.js";
+import { compileOffscreen, prepareAhead, prepareRest, sendHeavy, warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
 import { aa } from "./aa.js";
 import { DynRes } from "./dynres.js";
@@ -255,7 +255,7 @@ function launchStep(label, percent) {
   // les menus se répètent PENDANT que la carte graphique prépare les shaders (au plus 3 s, même si un shader rate)
   const shaders = Promise.race([Promise.all([lobbyShaders, variants]), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
   if (net.me && state === "splash") {
-    try { await prepareMenu(); await rehearseMenus(() => state === "splash", (i, n) => launchStep("Préparation des menus", 94 + Math.round(i / n * 5)), 0, shaders); await shaders; if (state === "splash" && !(settings.perfMode && settings.ultraPerf)) await layoutPanels(); } catch (e) { console.warn("Préparation du salon",e); }
+    try { await prepareMenu(); await rehearseMenus(() => state === "splash", (i, n) => launchStep("Préparation des menus", 94 + Math.round(i / n * 5)), 0, shaders); await shaders; sendHeavy(renderer); if (state === "splash" && !(settings.perfMode && settings.ultraPerf)) await layoutPanels(); } catch (e) { console.warn("Préparation du salon",e); }
   }
   await shaders;
   launchStep(net.me ? "Connexion établie" : "Jeu prêt", 100);

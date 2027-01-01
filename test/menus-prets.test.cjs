@@ -36,7 +36,12 @@ test("Répétition des menus : seules les images visibles sont attendues, toutes
 });
 test("Lancement : menus répétés pendant les shaders, mais ni image 3D avant eux, ni bouton Jouer sans eux", () => {
   const l = main.slice(main.indexOf("  const shaders = Promise.race(["), main.indexOf('  show("splashBtn");\n')), f = main.slice(main.indexOf("async function rehearseMenus("), main.indexOf("const RAR_COL = {"));
-  assert.match(l, /setTimeout\(r, 3000\)\)\]\)\.catch\(\(\) => \{\}\);/); assert.match(l, /0, shaders\); await shaders; if \(state === "splash" && !\(settings\.perfMode && settings\.ultraPerf\)\) await layoutPanels\(\)/);
+  assert.match(l, /setTimeout\(r, 3000\)\)\]\)\.catch\(\(\) => \{\}\);/); assert.match(l, /0, shaders\); await shaders; sendHeavy\(renderer\); if \(state === "splash" && !\(settings\.perfMode && settings\.ultraPerf\)\) await layoutPanels\(\)/);
   assert.match(l, /\n  \}\n  await shaders;\n  launchStep\(/, "attendus aussi sans compte ou après une erreur");
   assert.match(f, /if \(shaders\) shaders\.then\(draw\); else draw\(\);/); assert.equal(f.split("driveFrames()").length, 2);
+});
+test("Lancement : les images longues à peindre partent avant le bouton Jouer, une seule fois, jamais si leur gardien n'est pas prêt", () => {
+  const w = lit("public/js/warmup.js"), f = w.slice(w.indexOf("export function sendHeavy("), w.indexOf("/** Une étape en retard par appel."));
+  const essai = (keeper, arret, next) => { const env = { keeper, arret, next, envoyees: [] }; new Function("E", "globalThis", `let { keeper, arret, next } = E, coeur = 2; const lourdes = [], steps = [0, 0, () => lourdes.push("a", "b")]; ${f.replace("export ", "")} sendHeavy({ initTexture: t => E.envoyees.push(t) }); sendHeavy({ initTexture: t => E.envoyees.push(t) }); E.next = next;`)(env, {}); return env; };
+  assert.deepEqual(essai({}, false, 2), { keeper: {}, arret: false, next: 3, envoyees: ["a", "b"] }); assert.deepEqual(essai(null, false, 2).envoyees, []); assert.equal(essai({}, true, 2).next, 2); assert.equal(essai({}, false, 5).next, 5);
 });

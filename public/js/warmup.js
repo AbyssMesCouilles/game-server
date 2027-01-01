@@ -114,6 +114,13 @@ function finish() { group.updateMatrixWorld(true); keeper = group; for (const f 
 // Une partie s'ouvre : tout d'un coup. En couleurs unies (Ultra performance), seulement les shaders : images et répétitions y prenaient
 // 0,35 s de chargement ; ce qui n'a pas été fait au salon se fait au retour, derrière l'écran de chargement (prepareRest).
 function buildNow() { if (!steps) buildSteps(); arret = true; const fin = globalThis.PLAIN3D ? coeur : steps.length; while (next < fin) steps[next++](); return keeper || finish(); }
+/** Lancement : les images longues à peindre partent derrière l'écran d'accueil. Une fois les menus répétés pendant les shaders, elles seraient
+ *  tombées juste après le bouton « Jouer », à l'arrivée au salon. Gardien pas fini (PC très lent) : elles partent dans les temps libres, comme le reste. */
+export function sendHeavy(renderer) {
+  if (!keeper || arret || globalThis.PLAIN3D) return;
+  if (next === coeur) steps[next++]();
+  for (const t of lourdes.splice(0)) try { renderer.initTexture(t); } catch {}
+}
 /** Une étape en retard par appel. Faux : il n'en reste plus. */
 export function prepareRest() { if (!steps || next >= steps.length) return false; try { steps[next++](); } catch (e) { console.warn("préparation", e); } return true; }
 function buildLater(done, vite = false) {
