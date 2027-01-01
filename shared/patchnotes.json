@@ -1,25 +1,35 @@
 {
-  "version": "S1.7.1",
-  "title": "Sous le capot",
+  "version": "S1.7.2",
+  "title": "Avis de beau temps",
   "date": "1er janvier 2027",
   "sections": [
     {
-      "title": "Moins de calcul à chaque image",
-      "icon": "⚡",
-      "intro": "Le même jeu, la même image, avec moins de travail pour ton processeur.",
+      "title": "Fini les vagues de lenteur",
+      "icon": "⛈️",
+      "intro": "Avec les effets avancés au maximum, le jeu ralentissait par à-coups, surtout sous l’orage. La cause est trouvée et corrigée.",
       "items": [
-        "Moteur d’affichage : les objets, les matières et les personnages sont tous rangés en mémoire de la même façon. Le navigateur les lit plus vite à chaque image.",
-        "Interface : les jauges du jetpack, du soin et de l’endurance, le viseur et le marqueur du largage ne sont réécrits que lorsqu’ils bougent à l’écran, au lieu d’une fois par image."
+        "Quand la carte graphique était très chargée, le jeu attendait mal entre deux images : plusieurs fois par seconde, l’une d’elles durait cinq fois trop longtemps. L’attente suit maintenant le temps réel de ta carte.",
+        "Mesuré sur Conteneur sous l’orage, tout en Ultra, fenêtre en 1080p, DirectX 11 : 132 images par seconde avant, 535 maintenant. Les 1 % d’images les plus lentes : 52 avant, 500 maintenant.",
+        "Les autres moteurs (DirectX 12, Vulkan, OpenGL) et les cartes graphiques plus modestes en profitent aussi.",
+        "La pluie est calculée par la carte graphique, au lieu d’être recalculée goutte par goutte par le processeur."
       ]
     },
     {
-      "title": "Ultra performance",
-      "icon": "🚀",
-      "intro": "Ces changements ne concernent que le réglage Ultra performance.",
+      "title": "Occlusion ambiante allégée",
+      "icon": "🌗",
+      "intro": "C’était de loin le réglage le plus cher : jusqu’aux trois quarts du travail de la carte en Ultra.",
       "items": [
-        "Habitants, gardes du Braquage, feuillages et petits objets du décor (portes, caisses, barrières, bidons, gobelets) sont dessinés par lots au lieu d’un par un. Le gain est le plus net sur les cartes chargées.",
-        "Les habitants et les événements de la carte avancent 480 fois par seconde au plus. Toi, ta caméra, tes tirs et tes amis restez calculés à chaque image.",
-        "Apocalypse : les tourelles et les zombies de la Décharge mêlés à la horde sont dessinés par lots eux aussi."
+        "Elle demande moitié moins de travail au total sur la Ville en Ultra, et la différence d’image est invisible à l’œil."
+      ]
+    },
+    {
+      "title": "Armes",
+      "icon": "🔊",
+      "intro": "",
+      "items": [
+        "Sortir une arme a enfin son propre bruit : étui de cuir, culasse, pompe, lame qui quitte son fourreau, bande de cartouches, corde d’arc… avec de petites variantes à chaque fois.",
+        "Une trentaine d’armes qui partageaient le même tir ont maintenant chacune leur voix : Uzi, Vector et PDW ne sonnent plus pareil.",
+        "Un petit geste de 0,2 seconde quand tu prends une arme en main. Il finit avant que l’arme puisse tirer : rien ne change en combat."
       ]
     },
     {
@@ -27,8 +37,8 @@
       "icon": "🔧",
       "intro": "",
       "items": [
-        "Changer un réglage graphique en pleine partie pouvait faire tomber le jeu à 9 images par seconde, et il y restait. C’est réglé.",
-        "Passer en Ultra performance en pleine partie ne donne plus une image sombre ni des tenues mélangées pendant un instant."
+        "En quittant une partie, l’écran de chargement est bien celui choisi dans ton casier.",
+        "Après un incident du pilote graphique, la régulation des images restait coupée jusqu’à la fermeture du jeu."
       ]
     },
     {
@@ -36,13 +46,58 @@
       "icon": "💡",
       "intro": "",
       "items": [
-        "Premières mesures, en 1440p avec trois joueurs : environ 20 % d’images par seconde en plus en Haute sur Aéropostale et sur la Ville, environ 50 % au Mall en Ultra performance. Ces mesures sont courtes et varient beaucoup d’un passage à l’autre : le vrai gain reste à confirmer.",
-        "Le 1 % low (les images les plus lentes) n’a pas de gain prouvé.",
-        "En Haute et en Performance, l’image ne change pas. En Ultra performance, quelques points de l’image peuvent changer très légèrement."
+        "Les mesures viennent d’un navigateur de test, pas encore du launcher.",
+        "Les nouveaux sons ont été réglés par le calcul : personne ne les a encore écoutés. Si l’un sonne mal, dis-le.",
+        "En DirectX 12 avec les effets au maximum, le jeu est bien plus régulier, mais DirectX 11 (Auto) reste le meilleur choix dans nos mesures."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.7.1",
+      "title": "Sous le capot",
+      "date": "1er janvier 2027",
+      "sections": [
+        {
+          "title": "Moins de calcul à chaque image",
+          "icon": "⚡",
+          "intro": "Le même jeu, la même image, avec moins de travail pour ton processeur.",
+          "items": [
+            "Moteur d’affichage : les objets, les matières et les personnages sont tous rangés en mémoire de la même façon. Le navigateur les lit plus vite à chaque image.",
+            "Interface : les jauges du jetpack, du soin et de l’endurance, le viseur et le marqueur du largage ne sont réécrits que lorsqu’ils bougent à l’écran, au lieu d’une fois par image."
+          ]
+        },
+        {
+          "title": "Ultra performance",
+          "icon": "🚀",
+          "intro": "Ces changements ne concernent que le réglage Ultra performance.",
+          "items": [
+            "Habitants, gardes du Braquage, feuillages et petits objets du décor (portes, caisses, barrières, bidons, gobelets) sont dessinés par lots au lieu d’un par un. Le gain est le plus net sur les cartes chargées.",
+            "Les habitants et les événements de la carte avancent 480 fois par seconde au plus. Toi, ta caméra, tes tirs et tes amis restez calculés à chaque image.",
+            "Apocalypse : les tourelles et les zombies de la Décharge mêlés à la horde sont dessinés par lots eux aussi."
+          ]
+        },
+        {
+          "title": "Corrections",
+          "icon": "🔧",
+          "intro": "",
+          "items": [
+            "Changer un réglage graphique en pleine partie pouvait faire tomber le jeu à 9 images par seconde, et il y restait. C’est réglé.",
+            "Passer en Ultra performance en pleine partie ne donne plus une image sombre ni des tenues mélangées pendant un instant."
+          ]
+        },
+        {
+          "title": "À savoir",
+          "icon": "💡",
+          "intro": "",
+          "items": [
+            "Premières mesures, en 1440p avec trois joueurs : environ 20 % d’images par seconde en plus en Haute sur Aéropostale et sur la Ville, environ 50 % au Mall en Ultra performance. Ces mesures sont courtes et varient beaucoup d’un passage à l’autre : le vrai gain reste à confirmer.",
+            "Le 1 % low (les images les plus lentes) n’a pas de gain prouvé.",
+            "En Haute et en Performance, l’image ne change pas. En Ultra performance, quelques points de l’image peuvent changer très légèrement."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.7",
       "title": "Saison 1 · La bande au complet",
