@@ -5,7 +5,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import S from "../../shared/stats.js";
 import { audio } from "./audio.js";
 import { settings, keyLabel } from "./settings.js";
-import { page, style } from "./ecrits.js";
+import { page, style, texte } from "./ecrits.js";
 
 const $ = id => document.getElementById(id);
 const v3 = new THREE.Vector3();
@@ -17,7 +17,7 @@ export class CombatFx {
     this.root = this.el("div", "cfx-root"); this.hud.appendChild(this.root);
     this.ring = this.el("div", "parry-ring hidden"); this.ring.innerHTML = `<i class="pr-target"></i><i class="pr-close"></i><b></b>`; this.root.appendChild(this.ring);
     this.threat = this.el("div", "parry-threat hidden"); this.root.appendChild(this.threat);
-    this.mark = this.el("div", "drop-mark hidden"); this.mark.innerHTML = `<i>📦</i><b></b><span></span>`; this.root.appendChild(this.mark);
+    this.mark = this.el("div", "drop-mark hidden"); this.mark.innerHTML = `<i>📦</i><b></b><span></span>`; this.root.appendChild(this.mark); this.markB = this.mark.querySelector("b"); this.markD = this.mark.querySelector("span");
   }
   el(tag, cls) { const e = document.createElement(tag); e.className = cls; return e; }
   /** Angle (écran) d'un point du monde par rapport à la direction regardée : 0 = devant, π/2 = à droite. */
@@ -116,12 +116,16 @@ export class CombatFx {
     if (th !== !this.threat.classList.contains("hidden")) { this.threat.classList.toggle("hidden", !th); if (th) this.threat.innerHTML = `<kbd>${keyLabel(settings.binds.parry || "KeyF")}</kbd> Parer`; }
     // largage : marqueur au bord de l'écran / au-dessus de la zone, compte à rebours
     if (this.drop) {
-      const D0 = this.drop, secs = Math.max(0, Math.ceil((D0.land - now) / 1000)), p = v3.set(D0.x, 3, D0.z).project(g.camera), dist = Math.round(Math.hypot(D0.x - g.pos.x, D0.z - g.pos.z));
-      this.mark.classList.remove("hidden"); this.mark.querySelector("b").textContent = `${secs} s`; this.mark.querySelector("span").textContent = `${dist} m`;
-      let x = (p.x * 0.5 + 0.5) * innerWidth, y = (-p.y * 0.5 + 0.5) * innerHeight; const behind = p.z > 1;
-      if (behind) { x = innerWidth - x; y = innerHeight - 60; }
-      x = Math.max(60, Math.min(innerWidth - 60, x)); y = Math.max(70, Math.min(innerHeight - 70, y));
-      this.mark.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -50%)`;
+      const cachee = this.mark.classList.contains("hidden");
+      if (page.ouverte || cachee) {
+        const D0 = this.drop, secs = Math.max(0, Math.ceil((D0.land - now) / 1000)), p = v3.set(D0.x, 3, D0.z).project(g.camera), dist = Math.round(Math.hypot(D0.x - g.pos.x, D0.z - g.pos.z));
+        texte(this.markB, `${secs} s`); texte(this.markD, `${dist} m`);
+        let x = (p.x * 0.5 + 0.5) * innerWidth, y = (-p.y * 0.5 + 0.5) * innerHeight; const behind = p.z > 1;
+        if (behind) { x = innerWidth - x; y = innerHeight - 60; }
+        x = Math.max(60, Math.min(innerWidth - 60, x)); y = Math.max(70, Math.min(innerHeight - 70, y));
+        style(this.mark, "transform", `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -50%)`);
+        if (cachee) this.mark.classList.remove("hidden");
+      }
       if (this.beam) this.beam.children[0].material.opacity = 0.22 + 0.1 * Math.sin(now / 160);
     } else if (!this.mark.classList.contains("hidden")) this.mark.classList.add("hidden");
     // caisses : chute en parachute, puis au sol quelques secondes

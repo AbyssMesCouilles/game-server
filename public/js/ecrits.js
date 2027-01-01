@@ -15,6 +15,10 @@ export function style(el, nom, v) {
   const vus = el._ecrits ||= {};
   if (vus[nom] !== v) { vus[nom] = v; el.style.setProperty(nom, v); }
 }
+/** Texte écrit par un seul endroit du code. */
+export function texte(el, t) {
+  if (el._texte !== t) { el._texte = t; el.textContent = t; }
+}
 /** Longueur d'une jauge (en % de son cadre), arrondie au point d'écran. Le navigateur arrondit déjà son bord au point : l'image est la même,
  *  mais deux valeurs voisines deviennent égales. Pour une jauge à bord droit, collée au côté d'où elle part. Zéro et plein restent exacts. */
 export function auPoint(el, pct, haut) {
