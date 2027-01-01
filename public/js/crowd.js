@@ -3,6 +3,7 @@
 //  - CrowdParts : chapeaux, sacs, gilets et autres pièces rigides de tous les habitants et joueurs dessinés en un seul lot.
 import * as T from "three";
 import { gpu } from "./platform.js";
+import { enBits, rangeMatrice } from "./spriteBatch.js";
 
 // Le moteur WebGPU n'accepte pas les matières retouchées : il garde les maillages séparés.
 const webgpu = () => gpu.launcher?.api === "webgpu";
@@ -96,6 +97,8 @@ export class CrowdParts {
     const lot = this.lot = new T.BatchedMesh(MAX, VERTS, INDEX, this.mat);
     lot.name = "accessoires"; lot.castShadow = true; lot.frustumCulled = false; lot.perObjectFrustumCulled = false; lot.sortObjects = false; lot.matrixAutoUpdate = false;
     game.scene.add(lot);
+    // places des pièces : la table ne part que si une place a changé, et seulement ses lignes déjà occupées (voir end)
+    this.places = lot._matricesTexture; this.bits = enBits(this.places.image.data); this.change = false;
   }
 
   /** Numéro de la forme dans le lot, ou -1 si cette pièce doit rester seule. */
@@ -145,12 +148,16 @@ export class CrowdParts {
     const i = this.shown; if (i >= MAX) return; const lot = this.lot;
     if (i === this.count) { lot.addInstance(p.id); this.count++; }
     else { if (lot.getGeometryIdAt(i) !== p.id) lot.setGeometryIdAt(i, p.id); if (!lot.getVisibleAt(i)) lot.setVisibleAt(i, true); }
-    lot.setMatrixAt(i, OUT.multiplyMatrices(M, p.own)); this.shown++;
+    if (rangeMatrice(this.places.image.data, this.bits, i * 16, OUT.multiplyMatrices(M, p.own).elements)) this.change = true;
+    this.shown++;
   }
   end() {
     if (!this.enabled) return;
     for (let i = this.shown; i < this.count; i++) if (this.lot.getVisibleAt(i)) this.lot.setVisibleAt(i, false);
     this.lot.visible = this.shown > 0;
+    // count ne redescend jamais : au-delà il n'y a que des zéros, comme dans une texture neuve (même après une perte du contexte)
+    this.places.usedRows = Math.ceil(this.count * 4 / this.places.image.width);
+    if (this.change) { this.change = false; this.places.needsUpdate = true; }
   }
   dispose() { if (!this.enabled) return; this.enabled = false; this.lot.removeFromParent(); this.lot.dispose(); this.mat.dispose(); this.table.dispose(); this.known.clear(); }
 }
