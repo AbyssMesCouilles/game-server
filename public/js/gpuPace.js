@@ -8,6 +8,7 @@
 // images suit ce temps, un peu plus long si des images restent en file. Elles partent à intervalle régulier et la file
 // reste presque vide. Rien ne change quand c'est le processeur ou le plafond du joueur qui limite.
 const RING = 16; // images suivies en même temps
+const LOURD = 6, LEGER = 5; // temps de la carte (ms) au-dessus duquel l'attente passe par une minuterie, et au-dessous duquel elle la quitte
 const FLOOR = 0.21, KICK = 18; // rendu direct : intervalle minimal, et durée de la relance (ms)
 
 export const gpuPace = {
@@ -29,7 +30,26 @@ export const gpuPace = {
   low: false, lat: 0, // faible latence : une seule image en file ; lat : délai moyen entre le départ d'une image et sa fin sur la carte (ms)
   avg: 1, due: 0, kick: false, stalls: 0, stallAt: 0, lag: 8, // lag : délai normal de retour d'une mesure (ms), selon le moteur graphique
   kickAt: 0, kickGap: 0, slow: 0, relances: 0, fx: false, heavy: false, heavyAt: 0, freeAt: 0, freeGap: 3000,
+  // Débit réel quand le pilote annonce mal le temps de la carte (DirectX 11 sur 12 : moitié du vrai ; OpenGL : rien) : sa file débordait et
+  // le jeu gelait 200 à 600 ms, plusieurs fois par seconde. Deux gels proches : l'intervalle est calé sur les images vraiment passées.
+  debit: 0, gels: 0, gelAt: 0, voulue: false, depuis: 0, passees: 0, debitFin: 0, tenue: 15000,
+  gel(now, frameMs) {
+    if (!this.depuis || now - this.depuis > 4000 && now - this.gelAt > 2500) { this.depuis = now; this.passees = 0; }
+    this.passees++;
+    if (this.debit && now > this.debitFin) { this.debit *= 0.9; this.debitFin = now + 1500; if (this.debit < Math.max(this.cpu, 0.6)) this.debit = 0; }
+    if (this.voulue) { this.voulue = false; if (frameMs > 15) return; } // notre propre pause de relance
+    if (frameMs < 45) return;
+    this.gels = now - this.gelAt < 2500 ? this.gels + 1 : 1; this.gelAt = now;
+    // un gel isolé vient du jeu ou du système ; et une file qui déborde a laissé passer beaucoup d'images (pendant un chargement : très peu)
+    if (this.gels < 2 || this.passees < 120) return;
+    const vrai = (now - this.depuis) / this.passees * 1.06;
+    if (this.debitFin && now - this.debitFin < 8000) this.tenue = Math.min(120000, this.tenue * 2); // relâché trop tôt : tenir plus longtemps
+    this.debit = Math.min(LOURD, Math.max(vrai, this.debit * 1.1)); this.debitFin = now + this.tenue; this.gels = 0; this.depuis = now; this.passees = 0;
+  },
+  /** Intervalle que la carte sait tenir (ms) : envoyer plus vite ne fait que remplir la file, qui se vide ensuite d'un coup. */
+  plancher() { return Math.max(this.ms > 0.8 && this.ms <= LOURD && this.ext && !this.wg ? this.ms * (this.low ? 1.1 : 1.05) : 0, this.debit); },
   resetSampling(now) {
+    this.debit = this.gels = this.depuis = 0;
     this.pressure = this.lateSamples = this.skip = this.iv = this.slow = this.stalls = 0; this.kick = false;
     this.k = 1; this.nextAdjust = this.due = this.kickAt = this.freeAt = now; this.kickGap = 700; this.freeGap = 3000;
   },
@@ -78,17 +98,17 @@ export const gpuPace = {
   /** Début d'un requestAnimationFrame illimité : attend l'échéance (moins de 3 ms) et rend l'heure de départ de l'image. */
   hold() {
     let now = performance.now();
-    if (!this.sampling || this.off) return now;
+    if (this.off || !this.sampling && !this.debit) return now;
     if (this.kick) {
       // Relance du rythme rapide : le navigateur n'y revient qu'après une image plus longue qu'un rafraîchissement
       // standard (16,7 ms ; mesuré : 12 ms sans effet, 17 ms à chaque fois). Une seule fois, au salon, quand rien ne bouge.
-      const end = now + (this.kick === true ? KICK : this.kick); this.kick = false; while (now < end) now = performance.now();
+      const end = now + (this.kick === true ? KICK : this.kick); this.kick = false; this.voulue = true; while (now < end) now = performance.now();
       this.due = now; return now;
     }
-    const iv = Math.max(FLOOR, this.pressure);
+    const sol = this.plancher(), iv = Math.max(FLOOR, this.pressure, sol);
     if (this.due - now > iv * 1.5) this.due = now;
     while (now < this.due) now = performance.now();
-    this.due = Math.max(this.due + iv, now + iv * 0.6);
+    this.due = Math.max(this.due + iv, now + iv * (sol ? 0.85 : 0.6));
     return now;
   },
   /** Rythme lent alors que le jeu et la carte ont fini depuis longtemps : relancer, de moins en moins souvent si c'est sans effet. */
@@ -119,6 +139,8 @@ export const gpuPace = {
     const info = gl.getExtension("WEBGL_debug_renderer_info");
     this.lag = /11on12/i.test(info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL) || "") ? 27 : 8;
     gl.canvas?.addEventListener?.("webglcontextlost", () => { this.free.length = this.busy.length = 0; this.cur = this.gl = null; this.iv = 0; });
+    // Contexte rendu par le pilote : sans ceci, plus aucune régulation jusqu'à la fermeture du jeu (gels de 300 ms et plus)
+    gl.canvas?.addEventListener?.("webglcontextrestored", () => { this.ext = gl.getExtension("EXT_disjoint_timer_query_webgl2") || null; this.gl = gl; this.head = this.n = this.ms = 0; this.sampling = false; this.resetSampling(performance.now()); });
   },
   measure(ms) { this.last = ms; this.ms = this.n++ ? this.ms * 0.92 + ms * 0.08 : ms; },
   /** Sans mesure directe : durée d'une image = écart entre deux fins, quand la seconde attendait derrière la première. */
@@ -161,9 +183,10 @@ export const gpuPace = {
   /** Au départ d'une image : la carte suit-elle ? frameMs : temps depuis la précédente ; cap : plafond (0 = illimité). */
   tick(now, frameMs, cap) {
     if (this.off || !this.gl) { this.iv = 0; return; }
-    // Effets avancés : le rythme direct triple le 1 % low (salon 64 -> 1 100, Aéropostale 390 -> 960) tant que la carte a de la marge ;
-    // très chargée (Ultra en 1440p : 3 ms par image), l'espacement par minuterie reste plus régulier.
-    if (!this.fx) this.heavy = false; else if (this.n > 60 && now - this.heavyAt > 5000 && this.ms > (this.heavy ? 1.8 : 2.4) !== this.heavy) { this.heavy = !this.heavy; this.heavyAt = now; }
+    if (this.direct && !cap) this.gel(now, frameMs); else this.debit = 0;
+    // Effets avancés : rythme direct, avec le temps de la carte comme plancher. La minuterie, elle, perd un rafraîchissement du navigateur
+    // de temps en temps : sous l'orage (3,5 ms par image), 13 images par seconde duraient 18 ms (132 images/s, 1 % low 52 ; maintenant 320 et 267).
+    if (!this.fx) this.heavy = false; else if (this.n > 60 && now - this.heavyAt > 5000 && this.ms > (this.heavy ? LEGER : LOURD) !== this.heavy) { this.heavy = !this.heavy; this.heavyAt = now; }
     const sample = this.direct && !this.heavy && !!this.ext && !this.wg && !cap;
     if (sample !== this.sampling) {
       this.sampling = sample;
@@ -179,7 +202,7 @@ export const gpuPace = {
       // gros dessins. Ne pas entretenir cette attente dans hold() une fois le travail
       // retombé. Garder la marge du navigateur même si own vient du salon, plus léger.
       if (this.pressure) this.pressure = Math.min(this.pressure, Math.max(this.ms, this.cpu + .4) * 1.35);
-      this.iv = this.pressure > 3 ? this.pressure : 0; // au-delà de 3 ms, une vraie minuterie (pace) coûte moins cher
+      this.iv = this.pressure > LOURD ? this.pressure : 0; // au-delà, une vraie minuterie (pace) coûte moins cher
       this.rhythm(now, frameMs);
       this.missed = false;
       return;

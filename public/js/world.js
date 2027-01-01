@@ -1,4 +1,5 @@
 import { foliageWind } from "./breeze.js";
+import { pluie } from "./pluie.js";
 import { graine as seeded } from "../../shared/hasard.js";
 import PL from "../../shared/planche.js";
 import { dessinePlanche } from "./planche.js";
@@ -954,7 +955,6 @@ function buildPlayground(renderer, MAP, opts = {}) {
   if (troupe) updaters.push(() => troupe.range());
   for (const d of scene.userData.carousels || []) { const c = buildCarousel(d); scene.add(c.root); updaters.push(c.update); }
   // Pluie : traits qui tombent autour de la caméra (un seul appel de dessin, positions recyclées)
-  let update = null;
   // hauteur du plus haut toit / objet par case d'1 m : la pluie et la neige s'arrêtent dessus (avant : elles traversaient les bâtiments)
   let roofAt = () => -Infinity;
   // effets avancés : soleil (ombres de contact, rayons), sol mouillé sous la pluie (carte des toits : sec à l'abri)
@@ -993,24 +993,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
       fn(elapsed, cam); elapsed = 0;
     };
   };
-  if (TH.rain) {
-    const N = lite ? 900 : 2200, R = 22, H = 18, pos = new Float32Array(N * 6), seeds = new Float32Array(N * 3);
-    for (let i = 0; i < N; i++) { seeds[i * 3] = (Math.random() * 2 - 1) * R; seeds[i * 3 + 1] = Math.random() * H; seeds[i * 3 + 2] = (Math.random() * 2 - 1) * R; }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    const rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xaab4c0, transparent: true, opacity: 0.35, depthWrite: false }));
-    rain.frustumCulled = false; scene.add(rain); deco(rain);
-    const sp = TH.rain === "heavy" ? 26 : 18, len = 0.55, wind = 2.5; let t = 0;
-    update = (dt, cam) => {
-      t += dt; const cx = cam.x, cy = cam.y, cz = cam.z;
-      for (let i = 0; i < N; i++) {
-        let y = cy - 4 + ((seeds[i * 3 + 1] - t * sp) % H + H) % H; const x = cx + seeds[i * 3] + (y - cy) * wind / sp, z = cz + seeds[i * 3 + 2], o = i * 6;
-        if (y - len < roofAt(x, z)) y = -9999; // sous un toit : la goutte est cachée
-        pos[o] = x; pos[o + 1] = y; pos[o + 2] = z; pos[o + 3] = x - wind / sp * len; pos[o + 4] = y - len; pos[o + 5] = z;
-      }
-      geo.attributes.position.needsUpdate = true;
-    };
-    updaters.push(weather(update));
-  }
+  if (TH.rain) updaters.push(pluie(scene, { lite, forte: TH.rain === "heavy", fx, deco, cachee: () => bare }));
   if (TH.snow) { // flocons : points blancs qui tombent lentement en dérivant (un seul appel de dessin)
     const N = lite ? 900 : 2200, R = 24, H = 16, pos = new Float32Array(N * 3), seeds = new Float32Array(N * 4);
     for (let i = 0; i < N; i++) { seeds[i * 4] = (Math.random() * 2 - 1) * R; seeds[i * 4 + 1] = Math.random() * H; seeds[i * 4 + 2] = (Math.random() * 2 - 1) * R; seeds[i * 4 + 3] = Math.random() * 6; }
@@ -1174,7 +1157,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
     });
   }
   updaters.push((dt, cam) => { if (!liteNow) for (const x of extras) x.update?.(dt, cam); });
-  update = (dt, cam) => { for (const f of updaters) f(dt, cam); };
+  const update = (dt, cam) => { for (const f of updaters) f(dt, cam); };
   const setLite = on => {
     if (on === liteNow) return; liteNow = on;
     if (on && !extras.some(x => x.objs)) return;

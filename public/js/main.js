@@ -2585,10 +2585,13 @@ function offerJournal(ed) {
 function closeJournalChip() { document.getElementById("journalChip")?.remove(); }
 // une minute au salon sans relancer : le décor de la dernière carte est libéré (mémoire vive et graphique) ; il revient du disque
 let worldTimer = 0, returnSeq = 0;
-/** Retour au salon : même écran que pour entrer en partie. Dessous, la carte est vraiment libérée et le salon entièrement redessiné. */
+/** Retour au salon : même écran que pour entrer en partie (celui choisi au casier, sinon l'image de la saison). Dessous, la carte est vraiment libérée et le salon entièrement redessiné. */
 function showReturnLoading() {
   const el = $("gameLoading"), img = $("glImg"); returnSeq = ++loadSeq; previewing = false;
-  el.classList.remove("preview", "custom", "out", "hidden"); show("glClose", false); img.onerror = null; img.src = "img/season1.jpg";
+  const seq = loadSeq, ld = net.me?.loading, sien = !!(ld && hasScene(ld));
+  el.classList.remove("preview", "out", "hidden"); el.classList.toggle("custom", sien); show("glClose", false); img.onerror = null;
+  if (!sien) img.src = "img/season1.jpg";
+  else loadingArt(ld, renderer).then(u => { if (seq === loadSeq && !el.classList.contains("hidden")) { if (u) img.src = u; else { el.classList.remove("custom"); img.src = "img/season1.jpg"; } } }); // déjà prêt : l'image vient de l'entrée en partie
   $("glMap").textContent = "Retour au salon"; $("glTip").innerHTML = "💡 " + TIPS[Math.floor(Math.random() * TIPS.length)](); $("glBar").style.width = "20%"; loadT0 = performance.now();
 }
 async function prepareReturn() {
