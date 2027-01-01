@@ -92,6 +92,10 @@ let group = null, steps = null, next = 0, coeur = 0, waiting = [], acteur = null
 // Cinq images : la fanfare fabrique ses pièces l'une après l'autre. Les autres formes longues (V3_D_AVANCE) sont taillées une par une juste avant.
 const REPETITIONS = ["s1_fanfare", "s1_pads", "s1_contreut", "s1_tapisrose", "s1_photobande", "s1_juges", "s1_soleil123", "s1_feve", "s1_atterrissage", "s1_aupied", "s1_allumage", "s1_sculpteur"];
 function repete(id) { try { acteur ??= new Character(); acteur.playEmote(id); for (let i = 0; i < 5; i++) acteur.update(0.05); acteur.cancelEmote(); } catch (e) { console.warn("répétition d'emote", id, e); } }
+const MOTIFS_LONGS = ["s1_cire", "s1_seizepas", "s1_bouquetfinal"];
+// Les autres motifs de la vague 3, un par un. Leurs pastilles sont relues du disque (items.js) : sans ceci, chacun se peindrait à la première
+// arme qui le porte, en pleine partie si c'est celle d'un ami. Envoyés à la carte graphique avec les images longues, toujours avant une partie.
+const motif = id => { const t = coatMaterial(id)?.map; if (t) lourdes.push(t); if (moteur) sendTextures(moteur); };
 function buildSteps() {
   group = new THREE.Group(); group.name = "préchauffage"; group.position.set(0, -80, 0);
   steps = [...SKIN_SAMPLES.map(id => () => { const ch = new Character(); ch.setSkin(id); ch.update(0.016); group.add(ch.root); }),
@@ -104,10 +108,10 @@ function buildSteps() {
     () => group.add(samples()),
     // décors d'emotes lourds (machine à sous, moto) : leurs formes prenaient 8 à 35 ms sur l'image où l'emote commence, à chaque fois
     machineForms, () => { for (const t of machineImages()) queue.push(t); }, bikeForms];
-  const images = () => { for (const id of ["s1_cire", "s1_seizepas", "s1_bouquetfinal"]) lourdes.push(coatMaterial(id).map); if (!globalThis.PLAIN3D) for (const id of ["fx_caisse", "fx_trait", "fx_cymbale", "fx_halo"]) lourdes.push(sugarTexture(id)); if (moteur) sendTextures(moteur); };
+  const images = () => { for (const id of MOTIFS_LONGS) lourdes.push(coatMaterial(id).map); if (!globalThis.PLAIN3D) for (const id of ["fx_caisse", "fx_trait", "fx_cymbale", "fx_halo"]) lourdes.push(sugarTexture(id)); if (moteur) sendTextures(moteur); };
   if (globalThis.PLAIN3D) steps.unshift(images); // Ultra performance : au salon, avant tout le reste (40 ms d'image figée au premier Bouquet final sinon)
   // le reste ne change aucun shader : il attend que ceux du gardien soient prêts (en même temps, le lancement durait 0,5 s de plus)
-  coeur = steps.length; if (!globalThis.PLAIN3D) steps.push(images);
+  coeur = steps.length; if (!globalThis.PLAIN3D) steps.push(images, ...COATS.filter(c => c.wave && !MOTIFS_LONGS.includes(c.id)).map(c => () => motif(c.id)));
   steps.push(...V3_D_AVANCE, ...REPETITIONS.map(id => () => repete(id)), () => { acteur?.dispose(); acteur = null; });
 }
 function finish() { group.updateMatrixWorld(true); keeper = group; for (const f of waiting.splice(0)) f(keeper); return keeper; }
