@@ -1594,6 +1594,7 @@ export class PlaygroundGame {
     // reflet du soleil : cartes au ciel dégagé
     const flare = settings.sunFlare !== false && !settings.perfMode && !!this.scene.userData.fx?.rays;
     if (flare && !this.sunFlare) this.sunFlare = buildSunFlare(this.scene, this.world); else if (!flare && this.sunFlare) { this.sunFlare.dispose(); this.sunFlare = null; }
+    this.horde?.batch.setTiny?.(tiny); // zombies de la Décharge en Apocalypse
     // animaux, gyrophares, front lointain
     if (!tiny && !this.ambient) this.ambient = buildAmbient(this.room.state.map, this.scene, this.room.state.bounds || 58, audio, this.renderer); else if (tiny && this.ambient) { this.ambient.dispose(); this.ambient = null; }
     this.deploys?.setTiny(tiny); // tourelles cousues

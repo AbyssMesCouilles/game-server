@@ -17,7 +17,7 @@ import { ZombieModel, CrowModel, poseHuman, posePig, Gore, Corpse, ST, LB, ZONES
 import { Arena } from "./arena.js";
 import { audio } from "./audio.js";
 import "./zaudio.js";
-import { settings, keyLabel } from "./settings.js";
+import { settings, keyLabel, ultraOn } from "./settings.js";
 import { itemIcon } from "./items.js";
 import { rarColor, rarName } from "./weaponui.js";
 import { page } from "./ecrits.js";
@@ -76,9 +76,10 @@ export class HordeView {
     this.preview.root.position.y = -60;
     this.scene.add(this.preview.root);
     // toute la horde en deux dessins ; sinon (WebGPU, carte sans multi_draw) un maillage par zombie
-    // Apocalypse : les zombies de la Décharge qui s'y mêlent ont leur place dans ce lot (ils étaient dessinés un par un)
-    const guests = this.city ? guestKits(this.S.mut === "ultimate") : [];
-    this.lot = HordeLot.ok(game); this.batch = this.lot ? new HordeLot(game, [...new Set([...kits, ...guests, this.preview.kit])], this.preview.kit) : new HordeBatch(game, this.preview);
+    // Apocalypse en Ultra performance : les zombies de la Décharge qui s'y mêlent ont leur place dans ce lot (ils sont dessinés un par un
+    // sinon). Ailleurs, non : les calculs s'y font dans un autre ordre, et l'arrondi change quelques points isolés de l'image.
+    const guests = this.city && ultraOn(settings) ? guestKits(this.S.mut === "ultimate") : [];
+    this.lot = HordeLot.ok(game); this.batch = this.lot ? new HordeLot(game, [...new Set([...kits, this.preview.kit])], this.preview.kit, guests) : new HordeBatch(game, this.preview);
     if(!this.lot && this.city && this.batch.enabled) for(const kit of kits)this.batch.group(kit);
     // Un membre détaché partage le matériau du corps, mais utilise un
     // programme distinct, sans squelette. Le compiler avant le premier tir.

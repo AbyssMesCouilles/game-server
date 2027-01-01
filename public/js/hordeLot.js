@@ -27,9 +27,10 @@ function skin(shader, bones, look) {
 export class HordeLot {
   static ok(game) { const r = game.renderer; return !!r.isWebGLRenderer && !!r.getContext().getExtension("WEBGL_multi_draw"); }
 
-  constructor(game, kits, source) {
+  /** guests : modèles qui n'entrent dans le lot qu'en Ultra performance (setTiny). Leur place est réservée ici. */
+  constructor(game, kits, source, guests = []) {
     this.scene = game.scene; this.enabled = true; this.ids = new Map(); this.list = new Array(MAX).fill(null); this.seen = new Uint8Array(MAX); this.high = 0;
-    let bones = 1, v = 0, t = 0, ev = 0, et = 0; const L = kits.filter(k => k.geo.index && k.eyes.index);
+    let bones = 1, v = 0, t = 0, ev = 0, et = 0; const L = [...new Set([...kits, ...guests])].filter(k => k.geo.index && k.eyes.index);
     for (const k of L) { bones = Math.max(bones, k.rig.length); v += k.geo.attributes.position.count; t += k.geo.index.count; ev += k.eyes.attributes.position.count; et += k.eyes.index.count; }
     this.cols = bones * WIDE + 2; this.data = new Float32Array(this.cols * MAX * 4);
     const tex = this.tex = new T.DataTexture(this.data, this.cols, MAX, T.RGBAFormat, T.FloatType); tex.needsUpdate = true;
@@ -43,11 +44,14 @@ export class HordeLot {
     this.body.customDepthMaterial = depth; this.body.castShadow = true;
     for (const b of [this.body, this.eyes]) { b.frustumCulled = b.perObjectFrustumCulled = b.sortObjects = b.matrixAutoUpdate = false; b.visible = false; b.boundingSphere = new T.Sphere(); this.scene.add(b); }
     for (const k of L) this.ids.set(k, [this.body.addGeometry(k.geo), this.eyes.addGeometry(k.eyes)]);
+    this.guests = guests.filter(k => this.ids.has(k) && !kits.includes(k)).map(k => [k, this.ids.get(k)]);
     for (let i = 0; i < MAX; i++) for (const b of [this.body, this.eyes]) { b.addInstance(0); b.setVisibleAt(i, false); }
     // les yeux suivent la même racine que le corps : une seule table de positions à envoyer
     this.eyes._matricesTexture.dispose(); this.eyes._matricesTexture = this.body._matricesTexture;
   }
 
+  /** Changement de réglage en pleine partie : les invités quittent le lot, ou y reviennent, à l'image suivante. */
+  setTiny(on) { for (const [k, v] of this.guests) on ? this.ids.set(k, v) : this.ids.delete(k); }
   put(m) {
     const sk = m.skeleton, ids = sk?.rig && this.ids.get(m.kit); if (!ids || !m.root.visible || !m.root.parent) return;
     let i = m.lot ?? -1, fresh = false;
