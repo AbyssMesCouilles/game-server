@@ -122,7 +122,7 @@ function buildNow() { if (!steps) buildSteps(); arret = true; const fin = global
  *  tombées juste après le bouton « Jouer », à l'arrivée au salon. Gardien pas fini (PC très lent) : elles partent dans les temps libres, comme le reste. */
 export function sendHeavy(renderer) {
   if (!keeper || arret || globalThis.PLAIN3D) return;
-  if (next === coeur) steps[next++]();
+  if (next === coeur) prepareRest();
   for (const t of lourdes.splice(0)) try { renderer.initTexture(t); } catch {}
 }
 /** Une étape en retard par appel. Faux : il n'en reste plus. */

@@ -253,9 +253,11 @@ function launchStep(label, percent) {
   if (net.savedName) { launchStep("Accès au serveur", 85); earlyConnect = connect(net.savedName, true); await Promise.race([meReady, new Promise(r => setTimeout(r, 8000))]); }
   launchStep("Préparation de l’affichage", 94);
   // les menus se répètent PENDANT que la carte graphique prépare les shaders (au plus 3 s, même si un shader rate)
-  const shaders = Promise.race([Promise.all([lobbyShaders, variants]), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
+  const allReady = Promise.all([lobbyShaders, variants]).catch(() => {}), atMost = (job, ms) => Promise.race([job, new Promise(r => setTimeout(r, ms))]), shaders = atMost(allReady, 3000);
   if (net.me && state === "splash") {
-    try { await prepareMenu(); await rehearseMenus(() => state === "splash", (i, n) => launchStep("Préparation des menus", 94 + Math.round(i / n * 5)), 0, shaders); await shaders; sendHeavy(renderer); if (state === "splash" && !(settings.perfMode && settings.ultraPerf)) await layoutPanels(); } catch (e) { console.warn("Préparation du salon",e); }
+    try { await prepareMenu(); await rehearseMenus(() => state === "splash", (i, n) => launchStep("Préparation des menus", 94 + Math.round(i / n * 5)), 0, shaders); await shaders;
+      // PC lent : les shaders en retard finissent derrière l'écran d'accueil, comme quand la répétition venait après eux
+      if (state === "splash" && !(settings.perfMode && settings.ultraPerf)) { await atMost(allReady, 2000); sendHeavy(renderer); await Promise.all([layoutPanels(), lobbyDrawn()]); } } catch (e) { console.warn("Préparation du salon",e); }
   }
   await shaders;
   launchStep(net.me ? "Connexion établie" : "Jeu prêt", 100);
@@ -1314,11 +1316,24 @@ async function layoutPanels() {
   }
 }
 let framesOn = false;
+/** Avant le bouton « Jouer » : deux images du salon dessinées, puis finies par la carte graphique. Ses textures et ses formes sont alors
+ *  parties derrière l'écran d'accueil, pas sous les yeux du joueur. Jamais plus de 0,4 s. */
+async function lobbyDrawn() {
+  if (!framesOn) return;
+  const scene = lobby.scene, old = scene.onAfterRender, end = performance.now() + 400, pause = () => new Promise(r => setTimeout(r, 4)); let n = 0;
+  scene.onAfterRender = () => { n++; };
+  try { while (n < 2 && performance.now() < end) await pause(); } finally { scene.onAfterRender = old; }
+  const gl = renderer.getContext(), fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); if (!fence) return;
+  while (performance.now() < end && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await pause();
+  gl.deleteSync(fence);
+}
 /** Pendant l'écran de chargement : chaque menu du salon est ouvert une fois, invisible et muet. Mise en page, images décodées, textes et
  *  shaders sont prêts : la première vraie ouverture ne saccade plus. L'étendue dépend de la mémoire du PC ; jamais plus de 4,5 s. */
 async function rehearseMenus(still, report, budget = 0, shaders = null) { // aussi au retour d'une partie, derrière l'écran de chargement
   const ram = navigator.deviceMemory || 4; if (!still() || !net.me || ram < 4 || (settings.perfMode && settings.ultraPerf)) return;
-  const all = ram >= 8, end = performance.now() + (budget || (all ? 4500 : 1800)), keys = ["proto.questsSeen", passSeenKey() + ".onglet"], old = keys.map(k => localStorage.getItem(k)), tabs = ["skins", "quests", "shop", "pass", "skills"];
+  const all = ram >= 8, keys = ["proto.questsSeen", passSeenKey() + ".onglet"], old = keys.map(k => localStorage.getItem(k)), tabs = ["skins", "quests", "shop", "pass", "skills"];
+  // la limite court à partir des shaders prêts : un PC lent répète au moins autant de menus que s'il les avait attendus d'abord
+  const limit = () => performance.now() + (budget || (all ? 4500 : 1800)); let end = shaders ? Infinity : limit(); shaders?.then(() => { end = limit(); });
   const frame = () => Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))), new Promise(r => setTimeout(r, 250))]);
   // Images paresseuses pas encore là : le navigateur ne charge que celles de la partie visible. Lui seul sait lesquelles (listes qui défilent).
   const shown = list => new Promise(r => { if (!list.length) return r([]);

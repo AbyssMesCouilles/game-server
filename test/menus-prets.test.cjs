@@ -56,13 +56,26 @@ test("Répétition des menus : seules les images visibles sont attendues, toutes
   assert.ok(await duree([image({ vue: true }, jamais)]) >= 200, "une image visible qui n'arrive pas : attente bornée"); assert.ok(await duree([]) < 100);
 });
 test("Lancement : menus répétés pendant les shaders, mais ni image 3D avant eux, ni bouton Jouer sans eux", () => {
-  const l = main.slice(main.indexOf("  const shaders = Promise.race(["), main.indexOf('  show("splashBtn");\n')), f = main.slice(main.indexOf("async function rehearseMenus("), main.indexOf("const RAR_COL = {"));
-  assert.match(l, /setTimeout\(r, 3000\)\)\]\)\.catch\(\(\) => \{\}\);/); assert.match(l, /0, shaders\); await shaders; sendHeavy\(renderer\); if \(state === "splash" && !\(settings\.perfMode && settings\.ultraPerf\)\) await layoutPanels\(\)/);
+  const l = main.slice(main.indexOf("  const allReady = Promise.all("), main.indexOf('  show("splashBtn");\n')), f = main.slice(main.indexOf("async function rehearseMenus("), main.indexOf("const RAR_COL = {"));
+  assert.match(l, /\]\)\.catch\(\(\) => \{\}\), atMost = .*shaders = atMost\(allReady, 3000\);/); assert.match(l, /0, shaders\); await shaders;\n/);
+  assert.match(l, /if \(state === "splash" && !\(settings\.perfMode && settings\.ultraPerf\)\) \{ await atMost\(allReady, 2000\); sendHeavy\(renderer\); await Promise\.all\(\[layoutPanels\(\), lobbyDrawn\(\)\]\); \}/, "shaders en retard, images longues et premières images du salon : avant le bouton");
+  assert.match(f, /let end = shaders \? Infinity : limit\(\); shaders\?\.then\(\(\) => \{ end = limit\(\); \}\);/, "la limite ne court qu'une fois les shaders prêts");
   assert.match(l, /\n  \}\n  await shaders;\n  launchStep\(/, "attendus aussi sans compte ou après une erreur");
   assert.match(f, /if \(shaders\) shaders\.then\(draw\); else draw\(\);/); assert.equal(f.split("driveFrames()").length, 2);
 });
 test("Lancement : les images longues à peindre partent avant le bouton Jouer, une seule fois, jamais si leur gardien n'est pas prêt", () => {
   const w = lit("public/js/warmup.js"), f = w.slice(w.indexOf("export function sendHeavy("), w.indexOf("/** Une étape en retard par appel."));
-  const essai = (keeper, arret, next) => { const env = { keeper, arret, next, envoyees: [] }; new Function("E", "globalThis", `let { keeper, arret, next } = E, coeur = 2; const lourdes = [], steps = [0, 0, () => lourdes.push("a", "b")]; ${f.replace("export ", "")} sendHeavy({ initTexture: t => E.envoyees.push(t) }); sendHeavy({ initTexture: t => E.envoyees.push(t) }); E.next = next;`)(env, {}); return env; };
+  const essai = (keeper, arret, next) => { const env = { keeper, arret, next, envoyees: [] }, P = w.slice(w.indexOf("export function prepareRest("), w.indexOf("\n", w.indexOf("export function prepareRest("))); new Function("E", "globalThis", `let { keeper, arret, next } = E, coeur = 2; const lourdes = [], steps = [0, 0, () => lourdes.push("a", "b")]; ${f.replace("export ", "")} ${P.replace("export ", "")} sendHeavy({ initTexture: t => E.envoyees.push(t) }); sendHeavy({ initTexture: t => E.envoyees.push(t) }); E.next = next;`)(env, {}); return env; };
   assert.deepEqual(essai({}, false, 2), { keeper: {}, arret: false, next: 3, envoyees: ["a", "b"] }); assert.deepEqual(essai(null, false, 2).envoyees, []); assert.equal(essai({}, true, 2).next, 2); assert.equal(essai({}, false, 5).next, 5);
+});
+test("Lancement : avant le bouton, le salon est dessiné deux fois et la carte graphique a fini ; attente bornée, réglages de la scène rendus", async () => {
+  const f = main.slice(main.indexOf("async function lobbyDrawn("), main.indexOf("/** Pendant l'écran de chargement : chaque menu"));
+  const essai = async (framesOn, dessine, pret) => { const avant = () => {}, scene = { onAfterRender: avant }, t0 = performance.now(), J = { fences: 0, images: 0 };
+    const gl = { TIMEOUT_EXPIRED: 1, SYNC_GPU_COMMANDS_COMPLETE: 2, flush() {}, fenceSync: () => ({ t: performance.now(), n: ++J.fences }), clientWaitSync: s => pret && performance.now() - s.t > 30 ? 0 : 1, deleteSync() { J.fences--; } };
+    const boucle = dessine && setInterval(() => { J.images++; scene.onAfterRender(); }, 20);
+    await new Function("framesOn", "lobby", "renderer", f + "return lobbyDrawn;")(framesOn, { scene }, { getContext: () => gl })(); clearInterval(boucle);
+    assert.equal(scene.onAfterRender, avant); assert.equal(J.fences, 0); return { ms: performance.now() - t0, images: J.images }; };
+  const bon = await essai(true, true, true); assert.ok(bon.images >= 2 && bon.ms >= 60, JSON.stringify(bon));
+  for (const r of [await essai(true, false, true), await essai(true, true, false)]) assert.ok(r.ms >= 395 && r.ms < 900, "bornée à 0,4 s : " + r.ms);
+  assert.ok((await essai(false, false, false)).ms < 200, "salon pas encore lancé : aucune attente");
 });
