@@ -443,6 +443,7 @@ const MOVING = new Set(["walk", "run", "sprint", "jump", "fall", "climb", "crouc
 // Directions dans l'espace du personnage : il regarde vers +Z, sa droite est -X.
 const V = (x, y, z) => new THREE.Vector3(x, y, z).normalize();
 const smooth = t => t * t * (3 - 2 * t);
+const DECOR = new Set(["chair", "crt", "extinguisher", "breadstick"]); // objets ramassés dans le décor (shared/fixtures.js)
 
 // Le rig consomme les directions de la pose immédiatement, avant la pose suivante.
 const poseVectors=[];
@@ -1454,7 +1455,7 @@ export class Character {
     this.weapon = kind || "fists"; this.weaponMods = mods || []; this.coatSpec = coatSpec || null;
     // "all:or;pistol:neon" → revêtement de la catégorie de l'arme, sinon celui par défaut
     const map = Object.fromEntries(String(coatSpec || "").split(";").filter(Boolean).map(x => x.includes(":") ? x.split(":") : ["all", x]));
-    this.coat = map[WDEF[this.weapon]?.cat] || map.all || null; if (this.coat === "none") this.coat = null;
+    this.coat = map[WDEF[this.weapon]?.cat] || map.all || null; if (this.coat === "none" || DECOR.has(this.weapon)) this.coat = null; // un objet pris au décor garde son aspect : pas de revêtement
     const key = this.weapon + "|" + this.weaponMods.join(",") + "|" + (this.coat || "");
     if (key !== this.heldKey) {
       this.heldKey = key;
