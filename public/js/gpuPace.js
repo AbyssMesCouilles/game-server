@@ -32,22 +32,24 @@ export const gpuPace = {
   kickAt: 0, kickGap: 0, slow: 0, relances: 0, fx: false, heavy: false, heavyAt: 0, freeAt: 0, freeGap: 3000,
   // Débit réel quand le pilote annonce mal le temps de la carte (DirectX 11 sur 12 : moitié du vrai ; OpenGL : rien) : sa file débordait et
   // le jeu gelait 200 à 600 ms, plusieurs fois par seconde. Deux gels proches : l'intervalle est calé sur les images vraiment passées.
-  debit: 0, gels: 0, gelAt: 0, voulue: false, depuis: 0, passees: 0, debitFin: 0, tenue: 15000,
+  debit: 0, gels: 0, gelAt: 0, voulue: false, depuis: 0, passees: 0, debitFin: 0, tenue: 30000, // debit : vrai temps de la carte / temps annoncé, 0 = le pilote dit vrai
   gel(now, frameMs) {
+    if (!this.ext || this.wg || this.ms < 0.8 || this.n < 60) { this.debit = this.gels = this.depuis = 0; return; } // carte peu chargée : un gel vient d'ailleurs (chargement, fenêtre réduite)
     if (!this.depuis || now - this.depuis > 4000 && now - this.gelAt > 2500) { this.depuis = now; this.passees = 0; }
     this.passees++;
-    if (this.debit && now > this.debitFin) { this.debit *= 0.9; this.debitFin = now + 1500; if (this.debit < Math.max(this.cpu, 0.6)) this.debit = 0; }
+    if (this.debit && now > this.debitFin) { this.debit *= 0.95; this.debitFin = now + this.tenue; if (this.debit < 1.05) this.debit = 0; } // on retente un peu plus vite, de plus en plus rarement
     if (this.voulue) { this.voulue = false; if (frameMs > 15) return; } // notre propre pause de relance
     if (frameMs < 45) return;
     this.gels = now - this.gelAt < 2500 ? this.gels + 1 : 1; this.gelAt = now;
     // un gel isolé vient du jeu ou du système ; et une file qui déborde a laissé passer beaucoup d'images (pendant un chargement : très peu)
     if (this.gels < 2 || this.passees < 120) return;
-    const vrai = (now - this.depuis) / this.passees * 1.06;
-    if (this.debitFin && now - this.debitFin < 8000) this.tenue = Math.min(120000, this.tenue * 2); // relâché trop tôt : tenir plus longtemps
-    this.debit = Math.min(LOURD, Math.max(vrai, this.debit * 1.1)); this.debitFin = now + this.tenue; this.gels = 0; this.depuis = now; this.passees = 0;
+    const vrai = (now - this.depuis) / this.passees * 1.06 / this.ms;
+    if (this.debit) this.tenue = Math.min(240000, this.tenue * 2); // rechute
+    // un rapport et non une durée : il suit la scène. Le pilote se trompe au plus du simple au double et quelques
+    this.debit = Math.min(2.6, Math.max(vrai, this.debit * 1.08)); this.debitFin = now + this.tenue; this.gels = 0; this.depuis = now; this.passees = 0;
   },
   /** Intervalle que la carte sait tenir (ms) : envoyer plus vite ne fait que remplir la file, qui se vide ensuite d'un coup. */
-  plancher() { return Math.max(this.ms > 0.8 && this.ms <= LOURD && this.ext && !this.wg ? this.ms * (this.low ? 1.1 : 1.05) : 0, this.debit); },
+  plancher() { return Math.max(this.ms > 0.8 && this.ms <= LOURD && this.ext && !this.wg ? this.ms * Math.max(this.low ? 1.1 : 1.05, this.debit) : 0, 0); },
   resetSampling(now) {
     this.debit = this.gels = this.depuis = 0;
     this.pressure = this.lateSamples = this.skip = this.iv = this.slow = this.stalls = 0; this.kick = false;
