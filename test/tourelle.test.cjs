@@ -8,10 +8,10 @@ async function charge() {
   const m = await import(pathToFileURL(out).href); fs.unlinkSync(out); fs.rmdirSync(path.dirname(out)); return m;
 }
 
-test("tourelle posée : les pièces cousues gardent exactement la forme, les couleurs, l'ombre et la tête qui pivote", async () => {
+test("tourelle posée en Ultra performance : les pièces cousues gardent exactement la forme, les couleurs, l'ombre et la tête qui pivote", async () => {
   const { T, DeployView, makeGhost } = await charge();
   let pose; const scene = new T.Scene(), game = { scene, spatial: () => ({}), fx: { dust() {}, shot() {} }, room: { state: { deploys: { onAdd: f => pose = f, onRemove() {} } } } };
-  const V = new DeployView(game), d = (x, ry) => ({ kind: "turret", x, y: 0, z: 2, ry, ammo: 10, mammo: 10 });
+  const V = new DeployView(game, true), d = (x, ry) => ({ kind: "turret", x, y: 0, z: 2, ry, ammo: 10, mammo: 10 });
   pose(d(3, 0.7), "a"); pose(d(-4, 2), "b");
   const a = V.items.get("a").mesh, b = V.items.get("b").mesh, pieces = r => { const L = []; r.traverse(o => o.isMesh && L.push(o)); return L; };
   assert.equal(pieces(a).filter(o => o.visible).length, 5, "pied, caisse et boîtier, canon, pièces sombres, voyant");
@@ -31,4 +31,18 @@ test("tourelle posée : les pièces cousues gardent exactement la forme, les cou
   // le voyant et l'éclair restent propres à chaque tourelle
   V.update(0.016); assert.equal(b.userData.led.material.color.getHex(), 0x4fff8a); V.turretShot("b", null); V.update(0.016); assert.equal(b.userData.flash.visible, true);
   V.dispose(); assert.equal(libre, 1); assert.equal(scene.children.length, 0);
+});
+
+test("tourelle posée ailleurs qu'en Ultra performance : pièces séparées, et le réglage se change en pleine partie", async () => {
+  const { T, DeployView, makeGhost } = await charge();
+  let pose; const scene = new T.Scene(), game = { scene, spatial: () => ({}), fx: { dust() {} }, room: { state: { deploys: { onAdd: f => pose = f, onRemove() {} } } } };
+  const V = new DeployView(game), pieces = r => { const L = []; r.traverse(o => o.isMesh && L.push(o)); return L; };
+  pose({ kind: "turret", x: 0, y: 0, z: 0, ry: 1, ammo: 10, mammo: 10 }, "a"); const a = V.items.get("a").mesh, neuves = pieces(a), attendu = pieces(makeGhost("turret")).length + 1;
+  assert.equal(neuves.length, attendu, "les pièces du fantôme, plus l'éclair"); assert.ok(neuves.every(o => !o.geometry.userData.shared));
+  V.setTiny(false); assert.deepEqual(pieces(a), neuves, "rien ne bouge");
+  V.setTiny(true); assert.equal(pieces(a).length, 6); V.setTiny(true); assert.equal(pieces(a).length, 6);
+  V.setTiny(false); const apres = pieces(a); assert.equal(apres.length, attendu); assert.ok(neuves.every(o => apres.includes(o)), "ce sont les mêmes pièces");
+  // retirée cousue : ses pièces d'origine, déjà envoyées à la carte graphique, sont rendues aussi
+  let rendues = 0; for (const o of neuves) o.geometry.addEventListener("dispose", () => rendues++); V.setTiny(true); V.remove("a"); assert.equal(new Set(neuves.map(o => o.geometry)).size, attendu); assert.ok(rendues >= attendu);
+  V.dispose(); assert.equal(scene.children.length, 0);
 });

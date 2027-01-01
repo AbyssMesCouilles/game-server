@@ -177,7 +177,7 @@ export class PlaygroundGame {
     this.bindProjectiles();
     if (room.state.mode === "decharge") this.horde = new HordeView(this); // mode zombies
     if (room.state.mode === "heist") this.heist = new HeistView(this); // braquage
-    this.deploys = new DeployView(this); // objets posés au sol (tourelles…)
+    this.deploys = new DeployView(this, ultraOn(settings)); // objets posés au sol (tourelles…)
     this.cfx = new CombatFx(this); // direction des dégâts, indicateurs de son, parade, largages
     this.chat = new GameChat(this, { onOpen: () => { this.dropInput(); this.onChat?.(true); }, onClose: sent => this.onChat?.(false, sent) });
     performance.mark("g:bind"); this.prewarm(); performance.mark("g:prewarm");
@@ -1596,6 +1596,7 @@ export class PlaygroundGame {
     if (flare && !this.sunFlare) this.sunFlare = buildSunFlare(this.scene, this.world); else if (!flare && this.sunFlare) { this.sunFlare.dispose(); this.sunFlare = null; }
     // animaux, gyrophares, front lointain
     if (!tiny && !this.ambient) this.ambient = buildAmbient(this.room.state.map, this.scene, this.room.state.bounds || 58, audio, this.renderer); else if (tiny && this.ambient) { this.ambient.dispose(); this.ambient = null; }
+    this.deploys?.setTiny(tiny); // tourelles cousues
   }
   /** Textures des tenues à la nouvelle définition. Les habitants en réserve changent aussi : un remplaçant qui entrait plus tard avec
    *  l'ancienne taille faisait refaire la table des motifs à chaque image (9 images par seconde, jusqu'à la fin de la partie). */

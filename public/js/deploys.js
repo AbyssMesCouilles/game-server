@@ -18,11 +18,13 @@ function mats() {
 }
 const SHARED = () => new Set([M.olive, M.dark, M.metal, M.rubber, M.flash, M.ghostOk, M.ghostNo, M.panel]);
 
-// Les pièces de même matière d'un même bloc (pied, tête qui pivote) ne font qu'un dessin au lieu d'un chacune, dans l'image comme
-// dans les ombres. Une seule forme cousue pour toutes les tourelles. Le voyant et l'éclair, qui changent, restent à part.
+// Ultra performance seulement. Les pièces de même matière d'un même bloc (pied, tête qui pivote) ne font qu'un dessin au lieu d'un
+// chacune, dans l'image comme dans les ombres. Une seule forme cousue pour toutes les tourelles. Le voyant et l'éclair, qui changent,
+// restent à part. La place des points est alors calculée à l'avance : l'arrondi change quelques points isolés de l'image. Dans les
+// autres réglages, la tourelle garde donc ses pièces séparées, et une image exactement pareille.
 const sewn = new Map();
-function sew(block, name, keep = []) {
-  const by = new Map();
+function seams(block, name, keep = []) {
+  const by = new Map(), out = [];
   for (const o of block.children) { if (!o.isMesh || keep.includes(o)) continue; if (by.has(o.material)) by.get(o.material).push(o); else by.set(o.material, [o]); }
   for (const [mt, list] of by) {
     if (list.length < 2) continue;
@@ -31,9 +33,15 @@ function sew(block, name, keep = []) {
       const parts = list.map(o => { o.updateMatrix(); return o.geometry.clone().applyMatrix4(o.matrix); });
       geo = mergeGeometries(parts); geo.userData.shared = true; sewn.set(key, geo);
     }
-    for (const o of list) o.removeFromParent();
-    const m = new THREE.Mesh(geo, mt); m.castShadow = true; block.add(m);
+    const whole = new THREE.Mesh(geo, mt); whole.castShadow = true; out.push({ block, parts: list, whole });
   }
+  return out;
+}
+/** Passe une tourelle posée en pièces cousues (on) ou la remet en pièces séparées. */
+function sew(turret, on) {
+  const U = turret.userData; if (!!U.sewn === on) return; U.sewn = on;
+  U.seams ||= [...seams(turret, "pied"), ...seams(U.head, "tête", [U.led, U.flash])];
+  for (const s of U.seams) { const [off, now] = on ? [s.parts, [s.whole]] : [[s.whole], s.parts]; s.block.remove(...off); s.block.add(...now); }
 }
 /** Tourelle : trépied, tête qui pivote (canon, caisse de munitions, capteur, voyant de munitions). ghost : matériau du fantôme. */
 function makeTurret(ghost) {
@@ -48,7 +56,7 @@ function makeTurret(ghost) {
   add(head, new THREE.BoxGeometry(0.16, 0.16, 0.2), m.olive, 0.21, -0.02, -0.02); // caisse de munitions
   add(head, new THREE.BoxGeometry(0.1, 0.06, 0.12), m.dark, 0, 0.17, -0.06); // capteur
   const led = add(head, new THREE.SphereGeometry(0.026, 8, 6), ghost || new THREE.MeshBasicMaterial({ color: 0x4fff8a }), -0.1, 0.16, 0.18);
-  let flash = null; if (!ghost) { flash = add(head, new THREE.SphereGeometry(0.1, 8, 6), m.flash, 0, 0.06, 0.84); flash.visible = false; sew(g, "pied"); sew(head, "tête", [led, flash]); }
+  let flash = null; if (!ghost) { flash = add(head, new THREE.SphereGeometry(0.1, 8, 6), m.flash, 0, 0.06, 0.84); flash.visible = false; }
   g.userData = { head, led, flash };
   return g;
 }
@@ -82,18 +90,18 @@ export function makeGhost(kind) {
   return g;
 }
 export function setGhostOk(g, ok) { if (g.userData.ok === ok) return; g.userData.ok = ok; const mt = ok ? mats().ghostOk : mats().ghostNo; g.traverse(o => { if (o.isMesh) o.material = mt; }); }
-export function disposeObject(root) { if (root.userData.sweet) { root.removeFromParent(); return; } const keep = SHARED(); root.removeFromParent(); root.traverse(o => { if (!o.isMesh) return; if (!o.geometry.userData.shared) o.geometry.dispose(); if (!keep.has(o.material)) o.material.dispose?.(); }); }
+export function disposeObject(root) { if (root.userData.sweet) { root.removeFromParent(); return; } const keep = SHARED(); root.removeFromParent(); for (const s of root.userData.seams || []) for (const o of s.parts) o.geometry.dispose(); root.traverse(o => { if (!o.isMesh) return; if (!o.geometry.userData.shared) o.geometry.dispose(); if (!keep.has(o.material)) o.material.dispose?.(); }); }
 
 export class DeployView {
-  constructor(game) {
-    this.g = game; this.room = game.room; this.items = new Map(); this.v = new THREE.Vector3();
+  constructor(game, tiny = false) {
+    this.tiny = tiny; this.g = game; this.room = game.room; this.items = new Map(); this.v = new THREE.Vector3();
     const deps = this.room.state.deploys; if (!deps) return;
     deps.onAdd((d, id) => this.add(d, id));
     deps.onRemove((_d, id) => this.remove(id));
   }
   add(d, id) {
     const mesh = d.kind === "turret" ? makeTurret() : d.kind === "shield" ? makeShield() : d.kind === "sensor" ? makeSensor() : SWEET_DEPLOYS.has(d.kind) ? sweetDeploy(d.kind) : new THREE.Group();
-    mesh.position.set(d.x, d.y, d.z); if (d.kind === "turret") mesh.userData.head.rotation.y = d.ry; else mesh.rotation.y = d.ry;
+    mesh.position.set(d.x, d.y, d.z); if (d.kind === "turret") { mesh.userData.head.rotation.y = d.ry; sew(mesh, this.tiny); } else mesh.rotation.y = d.ry;
     this.g.scene.add(mesh);
     this.items.set(id, { d, id, kind: d.kind, mesh, shotT: 0, scan: Math.random() * 6, lastK: -1 });
     if (d.kind === "turret") { audio.zsfx?.("tdeploy", this.g.spatial(mesh.position)); this.g.fx.dust(mesh.position.clone().setY(0.1), 6, 0x8a7a68, 0.8); }
@@ -101,6 +109,8 @@ export class DeployView {
     if (d.kind === "sensor") audio.play("sensorPing", this.g.spatial(mesh.position));
     if (SWEET_DEPLOYS.has(d.kind)) addSweetDeploy(this, this.items.get(id));
   }
+  /** Ultra performance, au début et à chaque changement de réglage. */
+  setTiny(on) { this.tiny = on; for (const o of this.items.values()) if (o.kind === "turret") sew(o.mesh, on); }
   remove(id) { const o = this.items.get(id); if (!o) return; this.items.delete(id); disposeObject(o.mesh); }
   update(dt) {
     const t = performance.now() / 1000;
