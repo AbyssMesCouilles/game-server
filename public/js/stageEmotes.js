@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { DROP } from "./specialTracks.js";
+import { anneau, nappe, socle, zone } from "./auSol.js";
+import { suitSol } from "./solVisible.js";
 
 const { sin, cos, PI, max, min, abs, exp } = Math, TAU = 2 * PI;
 const clamp = x => min(1, max(0, x));
@@ -12,7 +14,7 @@ const bounce = t => t < DROP ? 0 : sin(min(PI, (t - DROP) * 8.6));
 
 // Les emotes restent dans le repère du modèle. Ni déplacement réseau ni modification des collisions.
 export const stagePose = {
-  watchawatcha(t, V, w, bass, hit = 0) {
+  watchawatcha(t, V, w, bass, hit = 0, ch = null) {
     const live = t >= DROP, a = (t - DROP) * TAU * 115 / 60;
     const groove = live ? 1 : .38, nod = live ? .5 * beat(a) + .5 * bass : beat(a), wave = sin(a * .5);
     const kick = bounce(t), pump = live ? .7 * nod + .3 * wave : .25 * wave;
@@ -20,7 +22,7 @@ export const stagePose = {
     // tête repart en arrière, menton levé — « ce son est incroyable »
     const hype = live ? ease((t - DROP - .3) / .7) : 0, bang = hype * min(1, hit * 1.7);
     return {
-      bob: (.205 + .015 * nod + kick * .24 + .025 * bang) * w, thrust: (.095 - .16 * kick) * w,
+      bob: (.205 + .015 * nod + kick * .24 + .025 * bang + (ch?.emoteFx?.leve || 0)) * w, thrust: (.095 - .16 * kick) * w,
       pitch: (.06 - .29 * kick + .05 * bang) * w, roll: .055 * wave * groove, sway: .10 * wave,
       spine: [.12 + .19 * nod * groove * (1 - .5 * hype) - .40 * kick + .26 * bang, -.16 * wave],
       head: [-.24 * nod * (1 - hype) + .24 * kick - .7 * bang + .16 * hype, (.24 - .12 * hype) * sin(a * .25)],
@@ -136,10 +138,12 @@ function speaker(c) {
   const bars = batch(cab, new THREE.BoxGeometry(.115, .023, .025), neon, 17);
   const sparks = batch(g, new THREE.OctahedronGeometry(1), glow(0xffffff), 108);
   for (let i = 0; i < 108; i++) sparks.setColorAt(i, new THREE.Color([0xff56a3, 0x7eeaff, 0xffc25f][i % 3]));
+  // l'enceinte se pose sur le sol qu'on voit ; celui qui est assis dessus monte avec elle (leve)
+  const fx = { leve: 0 }, sol = suitSol(c, () => { g.position.y = fx.leve = socle(c, 0, -.23, 1.06, .45); });
   let last = -1;
-  return {
+  return Object.assign(fx, {
     update(t) {
-      const d = t - DROP, live = d >= 0, kick = live ? exp(-5 * d) : 0, a = d * TAU * 115 / 60;
+      sol(t); const d = t - DROP, live = d >= 0, kick = live ? exp(-5 * d) : 0, a = d * TAU * 115 / 60;
       const level = max(beat(a) * .57, c.overlay.level || 0, kick), hit = live ? c.overlay.hit || 0 : 0;
       const amp = live ? .03 + .081 * level : .003 + .012 * level;
       cab.position.y = .54 + amp * .12 * sin(47 * t);
@@ -171,7 +175,7 @@ function speaker(c) {
       flush(sparks, 108);
     },
     dispose() { clean(g); },
-  };
+  });
 }
 
 function diamond(c, { holdInHand, fxGlowTex }) {
@@ -204,14 +208,16 @@ function diamond(c, { holdInHand, fxGlowTex }) {
   aura.rotation.x = -PI / 2;
   const band = rim(g, glow(0xff88ca, .84), .69, .012, 0, .033, 0); band.rotation.x = PI / 2;
   const dust = batch(g, new THREE.OctahedronGeometry(1), glow(0xff88ce), 58);
+  const halo = nappe(aura, () => anneau(0, 1.3, 48, 10)), cercle = nappe(band, () => new THREE.TorusGeometry(.69, .012, 6, 96).rotateX(PI / 2));
+  const sol = suitSol(c, () => { const Z = zone(c, -1.35, 1.35, -1.35, 1.35); halo.pose(Z); halo.suit(); cercle.pose(Z); });
   let last = -1;
   return {
     update(t) {
-      hand.visible = holdInHand(c, hand, "Right", .09); hand.quaternion.identity();
+      sol(t); hand.visible = holdInHand(c, hand, "Right", .09); hand.quaternion.identity();
       gem.rotation.y = t * 1.47; light.rotation.y = -gem.rotation.y;
       glint.scale.setScalar(.25 + beat(t * 4) * .9);
       const k = ease(t / .65), a = cos(t * 3.1);
-      beam.material.opacity = k * (.125 + .025 * a); band.scale.setScalar(.97 + .06 * a);
+      beam.material.opacity = k * (.125 + .025 * a); band.scale.setScalar(.97 + .06 * a); cercle.suit(.97 + .06 * a);
       if (t - last < 1 / 60) return;
       last = t;
       for (let i = 0; i < 58; i++) {
@@ -221,7 +227,7 @@ function diamond(c, { holdInHand, fxGlowTex }) {
       }
       flush(dust, 58);
     },
-    dispose() { clean(g); },
+    dispose() { halo.jette(); cercle.jette(); clean(g); },
   };
 }
 
@@ -332,9 +338,11 @@ function banknote() {
 
 function premiere(c, { holdInHand, fxGlowTex }) {
   const g = group(c.root), cigar = group(g);
-  box(g, paint(0xca1034), 1.32, .022, 4.3, 0, .018, 0);
+  const toiles = [], toile = (m, l, h, dx) => toiles.push(nappe(m, () => new THREE.BoxGeometry(l, h, 4.3 - (l < 1 ? .01 : 0), dx, 1, 43), { lisse: true, lampe: [c, -.66, .66, -2.15, 2.15, .031] }));
+  toile(box(g, paint(0xca1034), 1.32, .022, 4.3, 0, .018, 0), 1.32, .022, 14);
   const gold = paint(0xffc558, { metalness: .58, roughness: .32 });
-  for (const s of [-1, 1]) box(g, gold, .021, .021, 4.29, .604 * s, .021, 0);
+  for (const s of [-1, 1]) toile(box(g, gold, .021, .021, 4.29, .604 * s, .021, 0), .021, .021, 1);
+  const sol = suitSol(c, () => { const Z = zone(c, -.66, .66, -2.15, 2.15, .12); for (const n of toiles) { n.pose(Z); n.suit(); } });
   mesh(cigar, new THREE.CylinderGeometry(.019, .017, .205, 10), paint(0x743517), 0, .046, 0);
   mesh(cigar, new THREE.CylinderGeometry(.02, .02, .031, 10), gold, 0, .047, 0);
   const tip = mesh(cigar, new THREE.CylinderGeometry(.019, .02, .018, 10), flat(0xff6226), 0, .153, 0);
@@ -345,7 +353,7 @@ function premiere(c, { holdInHand, fxGlowTex }) {
   let last = -1;
   return {
     update(t) {
-      if (holdInHand(c, cigar, "Right", .077)) {
+      sol(t); if (holdInHand(c, cigar, "Right", .077)) {
         cigar.rotation.set(1.24, 0, .34);
         ember.set(0, .162, 0).applyQuaternion(cigar.quaternion).add(cigar.position);
         tip.material.color.setHSL(.055, 1, .53 + .24 * beat(t * 6));
@@ -377,7 +385,7 @@ function premiere(c, { holdInHand, fxGlowTex }) {
       }
       flush(flashes, n);
     },
-    dispose() { clean(g); },
+    dispose() { for (const n of toiles) n.jette(); clean(g); },
   };
 }
 
