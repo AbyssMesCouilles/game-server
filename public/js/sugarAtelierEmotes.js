@@ -2,6 +2,8 @@
 // Repère du personnage : +Z devant, +X à sa gauche, sol à 0. Tout est créé au lancement de l'emote et libéré à la fin.
 import * as THREE from "three";
 import { sugarTexture } from "./sugarAtelierEffets.js";
+import { anneau, nappe, zone } from "./auSol.js";
+import { suitSol } from "./solVisible.js";
 const { sin, cos, PI, min, max, abs, floor } = Math, TAU = PI * 2;
 const ease = x => (x = min(1, max(0, x)), x * x * (3 - 2 * x)), seg = (t, a, b) => ease((t - a) / (b - a));
 const hump = (t, a, b, c, d) => seg(t, a, b) * (1 - seg(t, c, d)), lerp = (a, b, k) => a + (b - a) * k, fract = x => x - floor(x);
@@ -166,11 +168,12 @@ export const atelierEffects = {
     add(cane, new THREE.TubeGeometry(Object.assign(new THREE.Curve(), { getPoint: (u, o = new THREE.Vector3()) => o.copy(CANE(u)) }), 60, .0135, 10), std(0xffffff, { map: tx, roughness: .25 }));
     add(cane, new THREE.SphereGeometry(.0165, 12, 8), std(0xffcf6a, { metalness: .7, roughness: .3 }), 0, -.9, 0);
     const floorM = new THREE.MeshBasicMaterial({ color: 0xffc4e2, transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide }), ring = add(g, new THREE.RingGeometry(.62, .7, 48).rotateX(-PI / 2), floorM, 0, .012, 0), stars = inst(g, new THREE.PlaneGeometry(1, 1), card("etoile"), 18), p = new THREE.Vector3(); ring.castShadow = false;
+    let Z = null; const cercle = nappe(ring, () => anneau(.62, .7)), sol = suitSol(c, () => { Z = zone(c, -1.1, 1.1, -1.1, 1.1); cercle.pose(Z); });
     return { update(t) {
-      const n = floor(t / B_CLAQ), k = fract(t / B_CLAQ), on = pop(t / .4) * (1 - seg(t, 8.6, 9)); ring.scale.setScalar(on * (1 + .05 * (1 - k))); floorM.opacity = .35 + .35 * (1 - k);
-      for (let i = 0; i < 18; i++) { const b = floor(i / 6), u = (k + b) / 3, a = i % 6 / 6 * TAU + (n - b) * 1.1, r = .55 + .5 * u; put(stars, i, cos(a) * r, .06 + .55 * u - .5 * u * u, sin(a) * r, n >= b ? .11 * on * (1 - u) : 0, 0, 0, a + u * 4); } stars.instanceMatrix.needsUpdate = true;
+      sol(t); const n = floor(t / B_CLAQ), k = fract(t / B_CLAQ), on = pop(t / .4) * (1 - seg(t, 8.6, 9)); ring.scale.setScalar(on * (1 + .05 * (1 - k))); cercle.suit(on * (1 + .05 * (1 - k))); floorM.opacity = .35 + .35 * (1 - k);
+      for (let i = 0; i < 18; i++) { const b = floor(i / 6), u = (k + b) / 3, a = i % 6 / 6 * TAU + (n - b) * 1.1, r = .55 + .5 * u; put(stars, i, cos(a) * r, .06 + .55 * u - .5 * u * u + Z.y(cos(a) * r, sin(a) * r), sin(a) * r, n >= b ? .11 * on * (1 - u) : 0, 0, 0, a + u * 4); } stars.instanceMatrix.needsUpdate = true;
     }, rig(t) { if (!palm(c, "Right", p)) return; const tw = hump(t, 2.7, 3, 4.4, 4.8), fin = seg(t, 7.5, 7.9); cane.position.copy(p); cane.scale.setScalar(max(.001, pop(t / .3) * (1 - seg(t, 8.75, 9))) * (tw + fin > .01 ? 1 : min(1.15, max(.6, (p.y - .02) / .9)))); cane.rotation.set(0, 0, TAU * 3 * ease((t - 2.75) / 1.95) + fin * 2.55); },
-    dispose() { tx.dispose(); free(g); } };
+    dispose() { tx.dispose(); cercle.jette(); free(g); } };
   },
   s1_orchestre(c) {
     const g = new THREE.Group(); c.root.add(g); const baton = new THREE.Group(); g.add(baton); add(baton, new THREE.CylinderGeometry(.0028, .0055, .34, 8), std(0xfffaf0), 0, .17, 0); add(baton, lathe([[0, -.045], [.012, -.036], [.015, -.015], [.007, .012], [0, .012]], 14), std(0xff5f9e, { roughness: .3 }));
@@ -222,10 +225,10 @@ export const atelierEffects = {
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(colr, 3)); geo.setIndex(idx); geo.computeVertexNormals(); add(top, geo, std(0xffffff, { vertexColors: true, side: THREE.DoubleSide, roughness: .6 }));
     const gold = std(0xffcf6a, { metalness: .7, roughness: .3 }), balls = inst(top, new THREE.SphereGeometry(.014, 8, 6), gold, 9); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; put(balls, i, cos(a) * R, H * cos(1.45), sin(a) * R, 1); } put(balls, 8, 0, H + .02, 0, 1.6); top.position.y = .62;
     add(o, new THREE.CylinderGeometry(.008, .008, .98, 10), std(0xfff4e6), 0, .4, 0); add(o, new THREE.TorusGeometry(.038, .011, 8, 18, PI), std(0xff5f9e, { roughness: .3 }), .038, -.09, 0).rotation.z = PI;
-    const N2 = 26, rain = inst(g, new THREE.PlaneGeometry(1, 1), card("bonbon"), N2), p = new THREE.Vector3(); for (let i = 0; i < N2; i++) rain.setColorAt(i, k.set([0xff8cc0, 0x6fded6, 0xffd36a, 0xb79cff, 0xff9d7a][i % 5]));
-    return { update() {}, rig(t) { if (!palm(c, "Right", p)) return; const op = pop((t - .15) / .45) * (1 - seg(t, 7.4, 7.8)), sc = pop(t / .3) * (1 - seg(t, 7.7, 8)); o.position.copy(p); o.rotation.set(-.12, 0, -.2 + .05 * sin(t * 2.4)); o.scale.setScalar(max(.001, sc)); top.scale.set(max(.12, op), 1.6 - .6 * op, max(.12, op)); top.rotation.y = t * 1.4;
+    const N2 = 26, rain = inst(g, new THREE.PlaneGeometry(1, 1), card("bonbon"), N2), p = new THREE.Vector3(); let Z = null; const sol = suitSol(c, () => { Z = zone(c, -2, 2, -2, 2); }); for (let i = 0; i < N2; i++) rain.setColorAt(i, k.set([0xff8cc0, 0x6fded6, 0xffd36a, 0xb79cff, 0xff9d7a][i % 5]));
+    return { update() {}, rig(t) { sol(t); if (!palm(c, "Right", p)) return; const op = pop((t - .15) / .45) * (1 - seg(t, 7.4, 7.8)), sc = pop(t / .3) * (1 - seg(t, 7.7, 8)); o.position.copy(p); o.rotation.set(-.12, 0, -.2 + .05 * sin(t * 2.4)); o.scale.setScalar(max(.001, sc)); top.scale.set(max(.12, op), 1.6 - .6 * op, max(.12, op)); top.rotation.y = t * 1.4;
       A3.set(0, .62 + H * .55, 0).applyQuaternion(o.quaternion); const cx = p.x + A3.x, cy = p.y + A3.y, cz = p.z + A3.z, on = min(1, max(0, t - .5) * 2) * (1 - seg(t, 7, 7.6));
-      for (let i = 0; i < N2; i++) { const u = fract(t * .75 + seed(i)), a = i * 2.4 + floor(t * .75 + seed(i)) * 1.7, r = 1.05 * Math.sqrt(seed(i + 40)), hit = r < R, y0 = 3.1, yh = hit ? cy + .16 * (1 - r / R) : .05, q = u / .6; let x = cos(a) * r, z = sin(a) * r, y; if (q < 1) y = lerp(y0, yh, q * q); else { const e = (u - .6) / .4; if (hit) { const f = R + .1 + e * .35; x = lerp(x, cos(a) * f, min(1, e * 1.6)); z = lerp(z, sin(a) * f, min(1, e * 1.6)); y = max(.05, yh + .75 * e - 3.4 * e * e); } else y = .05 + .12 * abs(sin(e * PI * 2)) * (1 - e); } put(rain, i, cx + x, y, cz + z, .085 * on * (1 - ease((u - .9) / .1)), 0, 0, a + u * 7); } rain.instanceMatrix.needsUpdate = true; }, dispose() { free(g); } };
+      for (let i = 0; i < N2; i++) { const u = fract(t * .75 + seed(i)), a = i * 2.4 + floor(t * .75 + seed(i)) * 1.7, r = 1.05 * Math.sqrt(seed(i + 40)), hit = r < R, y0 = 3.1, yh = hit ? cy + .16 * (1 - r / R) : .05 + Z.y(cx + cos(a) * r, cz + sin(a) * r), q = u / .6; let x = cos(a) * r, z = sin(a) * r, y; if (q < 1) y = lerp(y0, yh, q * q); else { const e = (u - .6) / .4; if (hit) { const f = R + .1 + e * .35; x = lerp(x, cos(a) * f, min(1, e * 1.6)); z = lerp(z, sin(a) * f, min(1, e * 1.6)); y = max(.05 + Z.y(cx + x, cz + z), yh + .75 * e - 3.4 * e * e); } else y = yh + .12 * abs(sin(e * PI * 2)) * (1 - e); } put(rain, i, cx + x, y, cz + z, .085 * on * (1 - ease((u - .9) / .1)), 0, 0, a + u * 7); } rain.instanceMatrix.needsUpdate = true; }, dispose() { free(g); } };
   },
   s1_bulle(c) {
     const g = new THREE.Group(); c.root.add(g); const ball = add(g, new THREE.SphereGeometry(1, 32, 24), new THREE.MeshPhysicalMaterial({ color: 0xff7ab8, roughness: .12, clearcoat: 1, transparent: true, opacity: .82 })), gl = add(ball, new THREE.SphereGeometry(.16, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .85 }), -.45, .55, .62), bits = inst(g, new THREE.SphereGeometry(1, 8, 6), std(0xff7ab8, { roughness: .2 }), 18), p = new THREE.Vector3(); gl.scale.set(1.3, .8, .5); gl.castShadow = false;
