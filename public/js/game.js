@@ -2449,7 +2449,7 @@ export class PlaygroundGame {
     for (const r of this.remotes.values()) c.add(r.char);
     c.end();
   }
-  render() { this.sunFlare?.update(this.dtAvg || 0.016, this.camera); this.batchCrowd(); this.habitants?.prepareRender(); this.horde?.prepareRender(); this.heist?.prepareRender(); syncBatches(this.scene); if (this.heist?.plan.actif) this.renderer.render(this.scene, this.camera); else postfx.draw(this.renderer, this.scene, this.camera);
+  render() { this.world.plain?.suit(); this.sunFlare?.update(this.dtAvg || 0.016, this.camera); this.batchCrowd(); this.habitants?.prepareRender(); this.horde?.prepareRender(); this.heist?.prepareRender(); syncBatches(this.scene); if (this.heist?.plan.actif) this.renderer.render(this.scene, this.camera); else postfx.draw(this.renderer, this.scene, this.camera);
     // Même matrice que la scène rendue, y compris après le recul et les secousses.
     this.horde?.projectHud(); this.heist?.projectHud();
     if(this.warmSteps===4 && this.tagLayer.numbers){

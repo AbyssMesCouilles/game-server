@@ -740,7 +740,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
       const col = collider(d.x, d.y || 0, d.z, d.ax === "x" ? d.w : 0.12, d.h, d.ax === "x" ? 0.12 : d.w, "wood", false); col.id = d.id; col.door = true;
       const D = { d, pivot, col, base, openA, a: 0, target: 0, pw, ph, i: doors.size, place }; doors.set(d.id, D); place(D);
     }
-    for (const m of [panels, knobs]) { m.matrixAutoUpdate = false; m.computeBoundingSphere(); m.boundingSphere.radius += 2; scene.add(m); } // marge : une porte ouverte reste dans la sphère
+    for (const m of [panels, knobs]) { m.petit = true; m.matrixAutoUpdate = false; m.computeBoundingSphere(); m.boundingSphere.radius += 2; scene.add(m); } // marge : une porte ouverte reste dans la sphère
     doorTick = dt => { let moved = false; for (const D of doors.values()) { if (D.a === D.target) continue; const sp = D.kick ? 9 : 4.2, step = Math.sign(D.target - D.a) * Math.min(Math.abs(D.target - D.a), dt * sp); D.a += step; if (Math.abs(D.target - D.a) < 0.002) { D.a = D.target; D.kick = false; } D.place(D); moved = true; } if (moved) sun.shadow.staticDirty = true; };
   }
   // Ascenseurs (cabine mobile, portes palières) : voir lifts.js
@@ -753,7 +753,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
   for (const grp of groups.values()) {
     const im = new THREE.InstancedMesh(grp.geo, grp.material, grp.list.length);
     grp.list.forEach((it, i) => { im.setMatrixAt(i, it.matrix); it.col.inst = { im, i, matrix: it.matrix }; it.col.mesh = im; });
-    im.castShadow = im.receiveShadow = true; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); scene.add(im); solids.push(im);
+    im.petit = im.castShadow = im.receiveShadow = true; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); scene.add(im); solids.push(im);
   }
 
   // Décor hors-carte (sans collision, fusionné) : toujours AU-DELÀ des murs, jamais à l'intérieur
@@ -865,7 +865,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
     g.setAttribute("position", pos); g.setAttribute("normal", new THREE.BufferAttribute(B.n.array.slice(), 3)); g.setAttribute("uv", new THREE.BufferAttribute(B.u.array.slice(), 2));
     if (B.c) g.setAttribute("color", new THREE.BufferAttribute(B.c.array.slice(), 3));
     g.computeBoundingSphere();
-    const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.dynamicGeometry = true; scene.add(mesh); solids.push(mesh);
+    const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.petit = mesh.dynamicGeometry = true; scene.add(mesh); solids.push(mesh);
     const orig = pos.array.slice(); for (const it of B.items) { it.pos = pos; it.orig = orig; }
   }
   performance.mark("w:merge");

@@ -39,6 +39,8 @@ export class LooseDecor {
       this.parts[id]={b,cup,group,index};
       this.place(id,null,0);
     });
+    // Ultra performance : dessinés avec les autres petits objets de la carte (plain.js)
+    this.sansLot=g.world.plain?.avec?.([this.cups,this.frames]);
   }
   place(id,m,t) {
     const {b,cup,group,index}=this.parts[id], o=this.tmp;
@@ -94,7 +96,7 @@ export class LooseDecor {
     }
   }
   dispose() {
-    this.disposed=true;
+    this.disposed=true;this.sansLot?.();
     for(const o of this.meshes){o.removeFromParent();o.dispose?.();o.geometry.dispose();}
     this.mat?.dispose();this.atlas?.dispose();
   }

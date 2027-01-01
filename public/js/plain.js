@@ -85,17 +85,78 @@ const ID = new THREE.Matrix4();
 /** Le shader de cette matière a-t-il été retouché ? Comparé à sa famille, et non « possède ce champ » : three.js peut le poser lui-même. */
 const retouchee = m => m.onBeforeCompile !== Object.getPrototypeOf(m).onBeforeCompile;
 
+// ---------- Petits objets en un seul dessin (Ultra performance) ----------
+/** Peut rejoindre le lot : opaque, côté face, couleur unie, sans lueur ni retouche du shader. */
+const petit = m => !Array.isArray(m) && (m.isMeshLambertMaterial || m.isMeshStandardMaterial) && m.visible && !m.transparent && m.opacity === 1 && !m.alphaTest && m.side === THREE.FrontSide && !m.map && !m.flatShading && !m.wireframe
+  && !retouchee(m) && !(m.emissive.getHex() && m.emissiveIntensity > 0);
+/** Caisses, barrières, bidons, portes, poignées, murs cassables, gobelets et cadres : un dessin au lieu d'un par sorte. Les objets
+ *  d'origine, cachés, restent les maîtres : le jeu les ouvre, les casse, les pousse et les remet sans rien savoir du lot, et suit()
+ *  recopie juste avant le dessin ce qui a changé (un nombre comparé par sorte quand rien ne bouge). */
+export class PetitsObjets {
+  constructor(scene, sources) {
+    let nv = 0, ni = 0; this.sortes = [];
+    for (const o of sources) { const g = o.geometry, n = g.attributes.position.count, q = o.isInstancedMesh ? o.instanceMatrix.count : 1; nv += n * q; ni += (g.index ? g.index.count : n) * q; }
+    const C = new Float32Array(nv * 3), I = nv < 65535 ? new Uint16Array(ni) : new Uint32Array(ni), c = new THREE.Color(), t = new THREE.Color(); let v = 0, k = 0;
+    for (const o of sources) {
+      o.updateWorldMatrix(true, false); const g = o.geometry, n = g.attributes.position.count, lot = o.isInstancedMesh, q = lot ? o.instanceMatrix.count : 1, teintes = o.material.vertexColors ? g.attributes.color : null;
+      this.sortes.push({ o, v, n, q, lot, version: -1, vues: lot ? new Float32Array(q * 16).fill(NaN) : null });
+      for (let i = 0; i < q; i++) {
+        c.copy(o.material.color); if (lot && o.instanceColor) { o.getColorAt(i, t); c.multiply(t); }
+        for (let j = 0; j < n; j++) { const a = (v + j) * 3; C[a] = c.r * (teintes ? teintes.getX(j) : 1); C[a + 1] = c.g * (teintes ? teintes.getY(j) : 1); C[a + 2] = c.b * (teintes ? teintes.getZ(j) : 1); }
+        if (g.index) for (let j = 0; j < g.index.count; j++) I[k++] = g.index.array[j] + v; else for (let j = 0; j < n; j++) I[k++] = j + v;
+        v += n;
+      }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute("color", new THREE.BufferAttribute(C, 3)); g.setIndex(new THREE.BufferAttribute(I, 1));
+    compactSurface(g); this.P = g.attributes.position; this.N = g.attributes.normal; this.P.setUsage(THREE.DynamicDrawUsage); this.N.setUsage(THREE.DynamicDrawUsage); this.suit();
+    this.P.clearUpdateRanges(); this.N.clearUpdateRanges(); // premier envoi : tout part d'un coup
+    const o = this.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })); o.name = "petits objets"; o.matrixAutoUpdate = o.frustumCulled = false; scene.add(o);
+    for (const s of sources) s.visible = false;
+  }
+  /** Recopie ce qui a bougé depuis la dernière image. */
+  suit() {
+    for (const s of this.sortes) {
+      const a = s.lot ? s.o.instanceMatrix : s.o.geometry.attributes.position; if (a.version === s.version) continue; s.version = a.version;
+      if (!s.lot) { this.ecrit(s, 0, s.o.matrixWorld); continue; }
+      const M = a.array, V = s.vues;
+      for (let i = 0; i < s.q; i++) {
+        let j = i * 16; const fin = j + 16; while (j < fin && M[j] === V[j]) j++; if (j === fin) continue;
+        for (j = i * 16; j < fin; j++) V[j] = M[j]; this.ecrit(s, i, m4.fromArray(M, i * 16).premultiply(s.o.matrixWorld));
+      }
+    }
+  }
+  ecrit(s, i, m) {
+    const { position, normal } = s.o.geometry.attributes, d = s.v + i * s.n; n3.getNormalMatrix(m);
+    for (let j = 0; j < s.n; j++) {
+      v3.fromBufferAttribute(position, j).applyMatrix4(m); this.P.setXYZ(d + j, v3.x, v3.y, v3.z);
+      v3.fromBufferAttribute(normal, j).applyMatrix3(n3).normalize(); this.N.setXYZ(d + j, v3.x, v3.y, v3.z);
+    }
+    for (const a of [this.P, this.N]) { a.addUpdateRange(d * a.itemSize, s.n * a.itemSize); a.needsUpdate = true; }
+  }
+  libere() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); for (const s of this.sortes) s.o.visible = true; this.sortes.length = 0; }
+}
+const m4 = new THREE.Matrix4(), n3 = new THREE.Matrix3(), v3 = new THREE.Vector3();
+
 /** Bascule du décor d'une carte. objects : ce que la carte a posé dans sa scène ; keep : objets gardés tels quels (sol qui défile). */
 export function plainWorld(scene, objects, keep) {
-  let merged = null, hidden = [], swapped = [], split = true;
+  let merged = null, hidden = [], swapped = [], split = true, lot = null, fixes = [];
+  const ajouts = new Set(), refais = () => { lot?.libere(); const l = [...fixes, ...ajouts]; lot = l.length ? new PetitsObjets(scene, l) : null; };
   return {
     get on() { return !!merged; },
+    /** Juste avant le dessin : les petits objets suivent leurs modèles. */
+    suit() { lot?.suit(); },
+    /** Petits objets ajoutés à la scène après la carte (gobelets, cadres). Rend la fonction qui les retire. */
+    avec(list) {
+      const l = list.filter(o => o && petit(o.material)); for (const o of l) ajouts.add(o); if (l.length && merged && !split) refais();
+      return () => { for (const o of l) ajouts.delete(o); if (l.length && lot) refais(); };
+    },
     /** shadows : garder à part ce qui porte ou reçoit des ombres (inutile quand elles sont coupées). */
     set(on, shadows = true) {
       if (on === !!merged && (!on || shadows === split)) return;
       if (on && merged) this.set(false);
       split = shadows;
       if (!on) {
+        lot?.libere(); lot = null; fixes = [];
         for (const o of merged) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); }
         for (const o of hidden) o.visible = true; for (const [o, m] of swapped) o.material = m;
         merged = null; hidden = []; swapped = []; return;
@@ -106,7 +167,7 @@ export function plainWorld(scene, objects, keep) {
         // Ultra performance : les feuillages, retouchés pour balancer au vent (breeze.js), sont réunis entre eux et balancent toujours
         const arbre = !shadows && !Array.isArray(m) && m.isMeshLambertMaterial && !m.map && !!m.breezeFields?.briseT;
         const one = !Array.isArray(m) && !m.transparent && !m.alphaTest && m.side === THREE.FrontSide && !m.isShaderMaterial && (arbre || !retouchee(m));
-        if (o.isInstancedMesh || o.dynamicGeometry || !one || o.matrixAutoUpdate || o.children.length) { const p = plainOf(m); if (p !== m) { swapped.push([o, m]); o.material = p; } continue; }
+        if (o.isInstancedMesh || o.dynamicGeometry || !one || o.matrixAutoUpdate || o.children.length) { const p = plainOf(m); if (p !== m) { swapped.push([o, m]); o.material = p; } if (o.petit && !shadows && petit(p)) fixes.push(o); continue; }
         if (m.isMeshBasicMaterial && m.map) continue; // enseignes : le texte reste lisible
         const glow = m.emissive && !m.isMeshBasicMaterial ? m.emissive.clone().multiplyScalar(m.emissiveIntensity) : null, key = [m.isMeshBasicMaterial ? 1 : 0, glow ? glow.toArray() : 0, shadows ? +o.castShadow + 2 * +o.receiveShadow : 0, +arbre].join();
         if (!groups.has(key)) groups.set(key, { glow, basic: m.isMeshBasicMaterial, arbre, list: [] }); groups.get(key).list.push(o);
@@ -119,6 +180,7 @@ export function plainWorld(scene, objects, keep) {
         for (const x of list) { x.visible = false; x.geometry.dispose(); hidden.push(x); } // tampons vidéo rendus ; renvoyés si on revient en arrière
         scene.add(o); merged.push(o);
       }
+      if (!shadows) refais();
     },
   };
 }
