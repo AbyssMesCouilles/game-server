@@ -419,11 +419,13 @@ export function prewarmKits(extra, city = false) {
   if (city) return CITY.types.map(({id}) => getKit(id));
   return [...kits].filter(([key]) => !CITY.byId[key.replace(/\d+$/, "")]).map(([, kit]) => kit);
 }
-// Zombies de la Décharge qui sortent aussi en Apocalypse (shared/apocalypse.js, wave) : un sur six. L'archer en est, mais reste
-// dessiné seul : son arc tient à son squelette (voir ZombieModel).
-const CITY_GUESTS = new Set(["walker", "sprinter", "starved", "rider", "bullie"]);
+// Zombies de la Décharge qui sortent aussi en Apocalypse (shared/apocalypse.js, wave). Deux d'entre eux restent dessinés seuls :
+// l'archer, dont l'arc tient à son squelette (voir ZombieModel), et le costaud.
+// Costaud, géant et chef de la horde : deux faces de couleurs différentes y sont exactement au même endroit (bassin, poitrine). C'est
+// l'arrondi du calcul qui choisit la couleur de chaque point ; les dessiner autrement referait ce tirage, et cela se verrait.
+const APART = new Set(["archer", "bullie", "giant", "boss"]), CITY_GUESTS = new Set(["walker", "sprinter", "starved", "rider"]);
 /** Les modèles de ces invités, déjà construits par prewarmKits. all : partie personnalisée, où tous les types peuvent sortir. */
-export function guestKits(all) { return [...kits.values()].filter(k => k.type !== "archer" && !CITY.byId[k.type] && (all || CITY_GUESTS.has(k.type))); }
+export function guestKits(all) { return [...kits.values()].filter(k => !APART.has(k.type) && !CITY.byId[k.type] && (all || CITY_GUESTS.has(k.type))); }
 
 // =====================================================================
 //  Un zombie

@@ -31,19 +31,19 @@ test("toute la horde tient dans un seul lot, sans rien perdre d'un zombie", asyn
   for (const { m } of zs.values()) assert.equal(m.mesh.visible, true);
 });
 
-test("Apocalypse : les zombies de la Décharge mêlés à la horde sont dans le lot, seul l'archer reste à part", async () => {
+test("Apocalypse : les zombies de la Décharge mêlés à la horde sont dans le lot, sauf l'archer et le costaud", async () => {
   const T = await import("three"), { ZombieModel, prewarmKits, guestKits } = await import("../public/js/zombies.js"), { HordeLot } = await import("../public/js/hordeLot.js"), A = require("../shared/apocalypse");
   const ville = prewarmKits(true, true), invites = guestKits(false), preview = new ZombieModel("walker", 0), scene = new T.Scene();
   const lot = new HordeLot({ scene }, [...new Set([...ville, ...invites, preview.kit])], preview.kit), avant = new HordeLot({ scene }, [...new Set([...ville, preview.kit])], preview.kit);
   // tout ce qu'une vague peut envoyer, dans toutes ses variantes : si une vague gagne un type, ce test le dit
   const types = new Set(); for (let n = 1; n <= 60; n++) for (const k in A.wave(n)) types.add(k);
   const seuls = [...types].filter(t => [0, 1, 2, 3].some(v => !lot.ids.has(new ZombieModel(t, v).kit)));
-  assert.deepEqual(seuls, ["archer"]);
+  assert.deepEqual(seuls.sort(), ["archer", "bullie"]);
   assert.equal(lot.cols, avant.cols, "la table des os garde la même largeur");
   // 42 vivants et 16 corps au plus, avec la réserve d'un boss : tout le monde a sa place
-  const zs = new Map(), L = [...types].filter(t => t !== "archer"); for (let i = 0; i < 60; i++) { const m = new ZombieModel(L[i % L.length], i); scene.add(m.root); zs.set(i, { m }); }
+  const zs = new Map(), L = [...types].filter(t => !seuls.includes(t)); for (let i = 0; i < 60; i++) { const m = new ZombieModel(L[i % L.length], i); scene.add(m.root); zs.set(i, { m }); }
   lot.update(zs, new T.Vector3(), []); assert.equal(lot.high, 60); assert.ok([...zs.values()].every(({ m }) => !m.mesh.visible && !m.eyes.visible));
-  // partie personnalisée : tous les modèles de base, toujours sans l'archer
-  const tous = guestKits(true); assert.ok(tous.length > invites.length && tous.every(k => k.type !== "archer" && !A.byId[k.type]));
+  // partie personnalisée : tous les modèles de base, toujours sans l'archer ni ceux dont deux faces se confondent
+  const tous = guestKits(true); assert.ok(tous.length > invites.length && tous.every(k => !["archer", "bullie", "giant", "boss"].includes(k.type) && !A.byId[k.type]));
   lot.dispose(); avant.dispose();
 });
