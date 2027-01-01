@@ -81,17 +81,16 @@ fn a_whole_pass_settles_falls_back_and_stays_out() {
         let rest = start & !first;
         let two = first | (rest & rest.wrapping_neg());
         // 1) réglage coupé : ni affinité, ni CPU Sets
-        assert!(cpu::tune_tree(&cpu::Place { mask: 0, sets: Vec::new() }).is_empty());
+        assert!(cpu::tune_tree(&cpu::Place { mask: 0, sets: Vec::new() }, true).is_empty());
         assert_eq!((mask(game).0, count(game), count(me)), (start, 0, 0));
-        // 2) rangement : le faux rendu seul, et une priorité « haute » n'est pas rabaissée
+        // 2) aucun fil au nom connu : rien n'est touché tant que ce n'est pas le dernier passage, et la priorité haute reste
         assert!(SetPriorityClass(game, HIGH_PRIORITY_CLASS) != 0);
         let sets = cpu::cpu_set_ids(&cpu::cpu_set_table(), two);
-        let wanted = sets.len() as u32;
-        assert_eq!(cpu::tune_tree(&cpu::Place { mask: two, sets }), vec![pid]);
-        assert_eq!((mask(game).0, count(game), count(me), GetPriorityClass(game)), (start, wanted, 0, HIGH_PRIORITY_CLASS));
-        // 3) Windows refuse les CPU Sets (identifiant qui n'existe pas) : affinité, comme avant
-        SetProcessDefaultCpuSets(game, std::ptr::null(), 0);
-        assert!(cpu::tune_tree(&cpu::Place { mask: two, sets: vec![9_999_999] }).is_empty());
+        let to = cpu::Place { mask: two, sets };
+        assert!(cpu::tune_tree(&to, false).is_empty());
+        assert_eq!((mask(game).0, count(game), count(me), GetPriorityClass(game)), (start, 0, 0, HIGH_PRIORITY_CLASS));
+        // 3) dernier passage : affinité, comme avant
+        assert!(cpu::tune_tree(&to, true).is_empty());
         assert_eq!((mask(game).0, count(game)), (two, 0));
         SetProcessAffinityMask(me, start & all);
         SetPriorityClass(me, NORMAL_PRIORITY_CLASS);
@@ -101,25 +100,78 @@ fn a_whole_pass_settles_falls_back_and_stays_out() {
     child.kill().unwrap();
     child.wait().unwrap();
 }
+/// PC sans moitié meilleure que l'autre (celui de la plupart des joueurs) : aucun cœur n'est choisi, et un passage complet,
+/// même le dernier (celui du repli), ne pose ni affinité ni CPU Sets, ni sur le processus ni sur ses fils.
+#[test]
+fn ordinary_processors_are_left_alone() {
+    use windows_sys::Win32::System::Threading::*;
+    let _lock = CORES.lock().unwrap_or_else(|e| e.into_inner());
+    let same = |n: u8| (0..n).map(|i| (0u8, i)).collect::<Vec<_>>();
+    let ordinary: [(&str, Vec<(u32, usize)>, Vec<(u8, u8)>); 5] = [
+        ("Ryzen 5 5600 : un seul cache", vec![(32 << 20, 0xfff)], same(12)),
+        ("Ryzen 9 5950X : deux caches égaux", vec![(32 << 20, 0xffff), (32 << 20, 0xffff_0000)], same(32)),
+        ("Intel sans petits cœurs", vec![(16 << 20, 0xff)], (0..8).map(|i| (1u8, i)).collect()),
+        ("Ryzen 7 7800X3D : un seul grand cache", vec![(96 << 20, 0xffff)], same(16)),
+        ("rien de lisible", vec![], vec![]),
+    ];
+    let mut child = std::process::Command::new("cmd").args(["/c", "ping -n 30 127.0.0.1 >nul & rem", "--type=renderer"]).spawn().unwrap();
+    // un fil au nom de ceux qui font l'image, dans le programme de test
+    let wait = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let other = wait.clone();
+    let hot = std::thread::Builder::new().name("CrRendererMain".into()).spawn(move || { other.wait(); other.wait(); }).unwrap();
+    wait.wait();
+    unsafe {
+        use std::os::windows::io::AsRawHandle;
+        let game = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, 0, child.id());
+        let mask = |h| { let (mut now, mut all) = (0usize, 0usize); assert!(GetProcessAffinityMask(h, &mut now, &mut all) != 0); now };
+        let count = |h| { let mut n = 0u32; GetProcessDefaultCpuSets(h, std::ptr::null_mut(), 0, &mut n); n };
+        let thread = || { let mut n = 0u32; GetThreadSelectedCpuSets(hot.as_raw_handle() as _, std::ptr::null_mut(), 0, &mut n); n };
+        let (start, mine) = (mask(game), mask(GetCurrentProcess()));
+        for (name, l3, cores) in &ordinary {
+            let (m, why) = cpu::pick(l3, cores);
+            assert_eq!((m, why), (0, "all"), "{name}");
+            let to = cpu::place_for(m, why, &cpu::cpu_set_table());
+            assert!(to.mask == 0 && to.sets.is_empty(), "{name}");
+            for last in [false, true] {
+                assert!(cpu::tune_tree(&to, last).is_empty(), "{name}");
+                assert_eq!((mask(game), count(game), mask(GetCurrentProcess()), count(GetCurrentProcess()), thread()), (start, 0, mine, 0, 0), "{name}");
+            }
+        }
+        // les deux sortes de processeurs reconnues, pour être sûr que l'essai ci-dessus ne passe pas par hasard
+        assert_eq!(cpu::pick(&[(96 << 20, 0xffff), (32 << 20, 0xffff_0000)], &same(32)), (0xffff, "x3d"));
+        let hybrid: Vec<(u8, u8)> = (0..24).map(|i| (if i < 16 { 1u8 } else { 0 }, i)).collect();
+        assert_eq!(cpu::pick(&[(36 << 20, 0xff_ffff)], &hybrid), (0xffff, "hybrid"));
+        // Intel à deux sortes de cœurs : affinité, comme avant, jamais de CPU Sets
+        assert!(cpu::place_for(0xffff, "hybrid", &cpu::cpu_set_table()).sets.is_empty());
+        SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
+        windows_sys::Win32::Foundation::CloseHandle(game);
+    }
+    wait.wait();
+    hot.join().unwrap();
+    child.kill().unwrap();
+    child.wait().unwrap();
+}
 /// Les vrais appels de Windows, sur le programme de test seulement.
 #[test]
 fn cpu_sets_hold_on_this_process() {
     let _lock = CORES.lock().unwrap_or_else(|e| e.into_inner());
-    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessDefaultCpuSets, SetProcessAffinityMask, SetProcessDefaultCpuSets};
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
     let sets = cpu::cpu_set_ids(&cpu::cpu_set_table(), 1);
     assert_eq!(sets.len(), 1);
     let to = cpu::Place { mask: 1, sets };
     unsafe {
         let me = GetCurrentProcess();
         assert!(cpu::command(me).unwrap().contains(".exe"));
-        let all = usize::MAX >> (usize::BITS - std::thread::available_parallelism().unwrap().get() as u32);
-        assert!(cpu::settle(me, &to) && cpu::settle(me, &to));
-        // ce que fait Process Lasso : remettre l'affinité. Le rangement doit rester.
-        SetProcessAffinityMask(me, all);
-        let (mut ids, mut n) = ([0u32; 4], 0u32);
-        assert!(GetProcessDefaultCpuSets(me, ids.as_mut_ptr(), 4, &mut n) != 0);
-        assert_eq!((n, ids[0]), (1, to.sets[0]));
-        SetProcessDefaultCpuSets(me, std::ptr::null(), 0);
+        // un fil du programme de test porte un nom connu : il est trouvé et rangé ; un refus de Windows se voit
+        let wait = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let other = wait.clone();
+        let hot = std::thread::Builder::new().name("CrGpuMain".into()).spawn(move || { other.wait(); other.wait(); }).unwrap();
+        wait.wait();
+        let refused = cpu::settle(me, std::process::id(), &cpu::Place { mask: 1, sets: vec![9_999_999, 9_999_998] });
+        let found = cpu::settle(me, std::process::id(), &to) && cpu::settle(me, std::process::id(), &to);
+        wait.wait();
+        hot.join().unwrap();
+        assert!(found && !refused);
     }
 }
 #[test]
