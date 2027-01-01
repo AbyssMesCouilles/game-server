@@ -1,5 +1,6 @@
 import {compactSurface} from "./streetscape.js";
 import {redefini} from "./redefini.js";
+import { foliageWind } from "./breeze.js";
 // Textures en direct (réglage « Textures ») : couleurs unies, demi-définition, normales ou plus nettes de biais.
 // « Couleurs unies » (toujours en Ultra performance) : ni motif, ni relief, ni métal. Chaque matière prend la couleur
 // moyenne de sa texture, et tout le décor fixe opaque est fusionné en un seul objet : beaucoup moins d'appels de dessin.
@@ -81,6 +82,8 @@ function merge(list, material) {
   const o = new THREE.Mesh(g, material), s = list[0]; o.castShadow = s.castShadow; o.receiveShadow = s.receiveShadow; o.matrixAutoUpdate = false; o.staticShadow = true; o.name = "décor uni"; return o;
 }
 const ID = new THREE.Matrix4();
+/** Le shader de cette matière a-t-il été retouché ? Comparé à sa famille, et non « possède ce champ » : three.js peut le poser lui-même. */
+const retouchee = m => m.onBeforeCompile !== Object.getPrototypeOf(m).onBeforeCompile;
 
 /** Bascule du décor d'une carte. objects : ce que la carte a posé dans sa scène ; keep : objets gardés tels quels (sol qui défile). */
 export function plainWorld(scene, objects, keep) {
@@ -100,15 +103,19 @@ export function plainWorld(scene, objects, keep) {
       merged = []; const groups = new Map();
       for (const o of objects()) {
         const m = o.material; if (!o.isMesh || !o.visible || keep.has(o) || !o.parent) continue;
-        const one = !Array.isArray(m) && !m.transparent && !m.alphaTest && m.side === THREE.FrontSide && !m.isShaderMaterial && !redefini(m, "onBeforeCompile");
+        // Ultra performance : les feuillages, retouchés pour balancer au vent (breeze.js), sont réunis entre eux et balancent toujours
+        const arbre = !shadows && !Array.isArray(m) && m.isMeshLambertMaterial && !m.map && !!m.breezeFields?.briseT;
+        const one = !Array.isArray(m) && !m.transparent && !m.alphaTest && m.side === THREE.FrontSide && !m.isShaderMaterial && (arbre || !retouchee(m));
         if (o.isInstancedMesh || o.dynamicGeometry || !one || o.matrixAutoUpdate || o.children.length) { const p = plainOf(m); if (p !== m) { swapped.push([o, m]); o.material = p; } continue; }
         if (m.isMeshBasicMaterial && m.map) continue; // enseignes : le texte reste lisible
-        const glow = m.emissive && !m.isMeshBasicMaterial ? m.emissive.clone().multiplyScalar(m.emissiveIntensity) : null, key = [m.isMeshBasicMaterial ? 1 : 0, glow ? glow.toArray() : 0, shadows ? +o.castShadow + 2 * +o.receiveShadow : 0].join();
-        if (!groups.has(key)) groups.set(key, { glow, basic: m.isMeshBasicMaterial, list: [] }); groups.get(key).list.push(o);
+        const glow = m.emissive && !m.isMeshBasicMaterial ? m.emissive.clone().multiplyScalar(m.emissiveIntensity) : null, key = [m.isMeshBasicMaterial ? 1 : 0, glow ? glow.toArray() : 0, shadows ? +o.castShadow + 2 * +o.receiveShadow : 0, +arbre].join();
+        if (!groups.has(key)) groups.set(key, { glow, basic: m.isMeshBasicMaterial, arbre, list: [] }); groups.get(key).list.push(o);
       }
-      for (const { glow, basic, list } of groups.values()) {
+      for (const { glow, basic, arbre, list } of groups.values()) {
+        if (arbre && list.length < 2) continue;
         for (const o of list) o.updateWorldMatrix(true, false);
         const o = merge(list, basic ? new THREE.MeshBasicMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ vertexColors: true, emissive: glow || 0 }));
+        if (arbre) foliageWind(o.material);
         for (const x of list) { x.visible = false; x.geometry.dispose(); hidden.push(x); } // tampons vidéo rendus ; renvoyés si on revient en arrière
         scene.add(o); merged.push(o);
       }
