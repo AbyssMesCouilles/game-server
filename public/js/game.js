@@ -2294,8 +2294,8 @@ export class PlaygroundGame {
     if (v === this.gapVu || (!page.ouverte && !neuve)) return;
     this.gapVu = v; this.dom.cross.style.setProperty("--gap", v.toFixed(2) + "px");
   }
-  /** Barre d'endurance : glisse en 0,1 s avec la courbe « ease » de CSS, comme sa transition d'avant, mais n'écrit que par quart de pour cent
-   *  (un demi-pixel) au lieu d'une mise en page à chaque image. */
+  /** Barre d'endurance : glisse en 0,1 s avec la courbe « ease » de CSS, comme sa transition d'avant, mais n'écrit que si son bord avance
+   *  d'un point d'écran, au lieu d'une mise en page à chaque image. À l'arrêt, la valeur exacte. */
   moveStamina(to) {
     if (to === this.stTo && this.stVu === to) return;
     const now = performance.now(), k = (now - this.stAt) / 100, neuf = to !== this.stTo;
@@ -2307,8 +2307,8 @@ export class PlaygroundGame {
     }
     if (neuf) { this.stFrom = v ?? to; this.stTo = to; this.stAt = now; }
     if (settings.uiAnim === false || v === undefined) { v = to; this.stAt = -1e9; }
-    if (v !== to) v = Math.round(v * 4) / 4;
-    if (v !== this.stVu) { this.stVu = v; this.dom.st.style.width = v + "%"; }
+    if (v !== to) v = auPoint(this.dom.st, v);
+    if (v !== this.stVu && page.ouverte) { this.stVu = v; this.dom.st.style.width = v + "%"; }
   }
   updateHud(dt) {
     this.updateMates(dt);
