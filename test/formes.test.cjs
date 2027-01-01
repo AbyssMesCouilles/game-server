@@ -23,3 +23,37 @@ test("plus aucun Object.hasOwn sur les fonctions que three.js pose maintenant lu
   for (const f of dossier("public/js")) assert.ok(!/hasOwn(Property)?(\.call)?\([^)]*(onBefore|onAfter|customProgram)/.test(lis(f)), f);
   assert.ok(!/hasOwn\([^)]*(onBefore|onAfter|customProgram)/.test(src));
 });
+
+require("node:v8").setFlagsFromString("--allow-natives-syntax");
+const meme = new Function("a", "b", "return %HaveSameMap(a, b)"), rapide = new Function("a", "return %HasFastProperties(a)");
+const formes = (l, nom) => { for (const o of l) { assert.ok(rapide(o), nom + " : objet en mode lent"); assert.ok(meme(l[0], o), nom + " : " + Object.keys(o).filter(k => !Object.keys(l[0]).includes(k)) + " / " + Object.keys(l[0]).filter(k => !Object.keys(o).includes(k))); } };
+
+test("maillages, matières et géométries gardent une seule forme, quel que soit l'ordre où le jeu les remplit", async () => {
+  const T = await module3(src), geo = () => { const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(9), 3)); return g; };
+  const M = Array.from({ length: 5 }, () => new T.Mesh(geo(), new T.MeshStandardMaterial()));
+  M[1].onBeforeRender = () => {}; M[1].decorFixe = true; M[2].decorFixe = M[2].staticShadow = true; M[3].dynamicGeometry = true; M[3].onAfterRender = () => {}; M[3].onBeforeRender = () => {}; M[4].staticShadow = true;
+  formes(M, "maillage");
+  const m = M.map(o => o.material); m[1].onBeforeCompile = () => {}; m[2].customProgramCacheKey = () => "x"; m[2].onBeforeCompile = () => {}; m[3].breezeFields = {}; for (const x of m) x.addEventListener("dispose", () => {});
+  formes(m, "matière");
+  const g = M.map(o => o.geometry); g[1].addEventListener("dispose", () => {}); g[2].partie = {}; g[2]._attrList = []; g[3].parameters = {}; g[4]._attrList = []; g[4].addEventListener("dispose", () => {});
+  formes(g, "géométrie");
+});
+
+test("les fiches du moteur de rendu : une seule forme par famille, champs absents toujours vides", () => {
+  const P = new Function(src.slice(src.indexOf("function FicheMatiere()"), src.indexOf("function painterSortStable(")) + "return WebGLProperties();")();
+  const a = P.get({ isMaterial: true }), b = P.get({ isMaterial: true }), t = P.get({ isTexture: true }), u = P.get({ isTexture: true }), x = P.get({});
+  a.programs = new Map(); a.photo = new Float64Array(2); a.__version = 1; b.__version = 1; b.receiveShadow = true; b.currentProgram = {};
+  t.regle = {}; t.__webglInit = true; u.__version = 3;
+  formes([a, b], "fiche de matière"); formes([t, u], "fiche de texture");
+  assert.ok(Object.values(P.get({ isMaterial: true })).every(v => v === undefined)); assert.deepEqual(Object.keys(x), []);
+  for (const [, k] of src.matchAll(/\bmaterialProperties\.(\w+)/g)) assert.ok(k in a, "champ hors de la fiche : " + k);
+});
+
+test("moteur WebGPU : les fonctions d'origine posées sur chaque matière ne remplacent pas celles de ses propres matières", () => {
+  const gpu = require("../tools/three-patches.js").patchGPU(fs.readFileSync(path.join(path.dirname(require.resolve("three")), "three.webgpu.js"), "utf8")).replace(/\r\n/g, "\n");
+  const i = gpu.indexOf("\tfromMaterial( material ) {"), code = gpu.slice(i, gpu.indexOf("\n\t}\n", i) + 3);
+  class Noeud { customProgramCacheKey() { return "noeud"; } } class M { constructor() { this.onBeforeCompile = this.onBeforeCompile; this.customProgramCacheKey = this.customProgramCacheKey; this.couleur = 7; } onBeforeCompile() {} customProgramCacheKey() { return "origine"; } }
+  const bib = new (new Function("return class {" + code + "}")())(); bib.getMaterialNodeClass = () => Noeud;
+  const n = bib.fromMaterial(new M()); assert.equal(n.couleur, 7); assert.equal(n.customProgramCacheKey(), "noeud"); assert.ok(!Object.hasOwn(n, "onBeforeCompile"));
+  const m = new M(); m.customProgramCacheKey = () => "à moi"; assert.equal(bib.fromMaterial(m).customProgramCacheKey(), "à moi");
+});

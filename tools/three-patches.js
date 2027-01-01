@@ -363,6 +363,25 @@ function setValueV4fArray( gl, v ) {
 
 					renderObject( object, scene, camera, geometry, material, group );`);
   rep("\t\t\t} else {\n\n\t\t\t\trenderer.render( drawStart, drawCount );", "\t\t\t} else if ( object.plages !== null && object.plages.n > 1 ) {\n\n\t\t\t\trenderer.renderMultiDraw( object.plages.debuts, object.plages.nombres, object.plages.n );\n\n\t\t\t} else if ( object.plages !== null ) {\n\n\t\t\t\trenderer.render( object.plages.debuts[ 0 ] / object.plages.pas, object.plages.nombres[ 0 ] );\n\n\t\t\t} else {\n\n\t\t\t\trenderer.render( drawStart, drawCount );");
+  // 23) Objets de même forme. Le moteur JavaScript lit un champ en un instant tant que les objets vus à cet endroit du code ont
+  //     leurs champs dans le même ordre ; à partir de cinq ordres différents, il repart chercher à chaque fois. Or three.js et le
+  //     jeu posent des champs un par un, plus tard, selon l'objet : 24 formes d'objets, 11 de matières, un quart du temps de
+  //     calcul. Les champs sont donc posés dès la naissance, vides (undefined, ce que répond déjà un champ absent) ou avec la
+  //     fonction dont l'objet hérite : aucune valeur ne change. Ne jamais demander si un de ces champs « existe » (Object.hasOwn,
+  //     in) : voir public/js/redefini.js. Essais : test/formes.test.cjs.
+  // Fiches du moteur : leurs champs sont relevés dans le code de three.js lui-même, aucun ne peut manquer.
+  const champs = (motif, dont) => {
+    const l = [...new Set([...src.matchAll(motif)].map(m => m[1]))];
+    for (const c of dont) if (!l.includes(c)) throw new Error("three.js : champ de fiche introuvable : " + c);
+    return l.map(c => "\tthis." + c + " = undefined;\n").join("");
+  };
+  const ficheMatiere = champs(/\b(?:(?:materialProperties|properties\.get\( material \))\.|p\.(?=photo\b|riche\b|valeurs\b))(\w+)/g, ["__version", "programs", "currentProgram", "uniforms", "uniformsList", "fixedUniforms", "photo", "riche", "valeurs", "toneMapping"]);
+  const ficheTexture = champs(/\b(?:textureProperties|properties\.get\( texture \))\.(\w+)/g, ["__webglInit", "__webglTexture", "__version", "__cacheKey", "__currentAnisotropy", "regle"]);
+  rep("function WebGLProperties() {\n", "function FicheMatiere() {\n" + ficheMatiere + "}\nfunction FicheTexture() {\n" + ficheTexture + "}\nfunction WebGLProperties() {\n");
+  rep("\t\t\tmap = {};\n\t\t\tproperties.set( object, map );", "\t\t\tmap = object.isMaterial === true ? new FicheMatiere() : object.isTexture === true ? new FicheTexture() : {};\n\t\t\tproperties.set( object, map );");
+  rep("\t\tthis.isMesh = true;\n\n\t\tthis.type = 'Mesh';\n", "\t\tthis.isMesh = true;\n\n\t\tthis.type = 'Mesh';\n\t\tthis.decorFixe = undefined; this.staticShadow = undefined; this.dynamicGeometry = undefined;\n\t\tthis.onBeforeRender = this.onBeforeRender; this.onAfterRender = this.onAfterRender;\n");
+  rep("\t\tthis.isMaterial = true;\n", "\t\tthis.onBeforeCompile = this.onBeforeCompile; this.customProgramCacheKey = this.customProgramCacheKey; this.breezeFields = undefined;\n\t\tthis.isMaterial = true;\n");
+  rep("\t\tthis.isBufferGeometry = true;\n", "\t\tthis.isBufferGeometry = true;\n\t\tthis._listeners = undefined; this.partie = undefined; this.parameters = undefined; this._attrList = undefined;\n");
   return src;
 }
 
@@ -393,6 +412,9 @@ function patchGPU(src) {
   // Une profondeur multisample n'a aucun niveau de mipmap en WGSL.
   rep("const level = this.levelNode === null ? '0' : this.levelNode.build( builder, 'int' );",
     "if (this.textureNode.value.isMultisampleRenderTargetTexture) return builder.format('textureDimensions(' + textureProperty + ')', this.getNodeType(builder), output); const level = this.levelNode === null ? '0' : this.levelNode.build( builder, 'int' );");
+  // Les fonctions d'origine, maintenant posées sur chaque matière (23), n'étaient pas recopiées : elles effaceraient la clé de NodeMaterial.
+  rep("for ( const key in material ) {\n\n\t\t\t\tnodeMaterial[ key ] = material[ key ];",
+    "for ( const key in material ) {\n\n\t\t\t\tif ( ( key === 'onBeforeCompile' || key === 'customProgramCacheKey' ) && material[ key ] === Object.getPrototypeOf( material )[ key ] ) continue;\n\t\t\t\tnodeMaterial[ key ] = material[ key ];");
   // Une matière partagée peut être détruite après la perte du périphérique.
   rep("nodeBuilderState.usedTimes --;", "if (!nodeBuilderState) return super.delete(object); nodeBuilderState.usedTimes --;");
   return src;
@@ -405,4 +427,4 @@ const gpuPatches = {
     build.onLoad({ filter: /[\\/]three[\\/]build[\\/]three\.webgpu\.js$/ }, args => ({ contents: patchGPU(fs.readFileSync(args.path, "utf8")), loader: "js" }));
   },
 };
-module.exports = { threePatches, gpuPatches, patch };
+module.exports = { threePatches, gpuPatches, patch, patchGPU };
