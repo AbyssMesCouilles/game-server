@@ -300,7 +300,7 @@ async function desinstalle() {
 
 // ---------- Réglages ----------
 const pref = async change => { const p = await essaie(() => call("set_prefs", { change })); if (p) E.prefs = p; };
-let cache = null;
+let cache = null, coeurs = null;
 function pageReglages() {
   const P = E.prefs, cle = [];
   const rang = (t, s, e) => { const id = "r" + cle.push(t); e.setAttribute("aria-labelledby", id); return h(e.tagName === "BUTTON" ? "div" : "label", { class: "rang" }, h("div", null, h("b", { id }, t), s && h("small", null, s)), e); };
@@ -322,7 +322,8 @@ function pageReglages() {
         rang("Limite de téléchargement", null, liste(P.limit, debits, v => pref({ limit: +v })))),
       h("div", { class: "feuille bloc" }, h("h2", null, "Affichage du jeu"),
         rang("Synchronisation verticale", "Évite les images coupées, mais limite les images par seconde.", inter(E.engine.vsync, on => moteur("set_vsync", { on }, () => { E.engine.vsync = on; }))),
-        rang("Moteur graphique", "Laisse Automatique si tout va bien.", liste(E.engine.api, [["auto", "Automatique"], ["d3d11", "Direct3D 11"], ["d3d11on12", "Direct3D 12"], ["vulkan", "Vulkan"], ["gl", "OpenGL"]], api => moteur("set_graphics", { api }, () => { E.engine.api = api; }))))),
+        rang("Moteur graphique", "Laisse Automatique si tout va bien.", liste(E.engine.api, [["auto", "Automatique"], ["d3d11", "Direct3D 11"], ["d3d11on12", "Direct3D 12"], ["vulkan", "Vulkan"], ["gl", "OpenGL"]], api => moteur("set_graphics", { api }, () => { E.engine.api = api; }))),
+        coeurs?.choice && rang("Meilleurs cœurs du processeur", "Le jeu reste sur les cœurs qui lui vont le mieux. Pris en compte au prochain lancement du jeu.", inter(P.bestCores, bestCores => pref({ bestCores }))))),
     h("div", null,
       h("div", { class: "feuille bloc" }, h("h2", null, "Raccourcis"), rang("Sur le bureau", null, lien("desktop")), rang("Dans le menu Démarrer", null, lien("menu"))),
       h("div", { class: "feuille bloc" }, h("h2", null, "Aide"), h("p", { class: "aide" }, "Un problème ? Copie le diagnostic et colle-le dans ton message."), h("div", { class: "boutons" },
@@ -332,7 +333,7 @@ function pageReglages() {
         h("div", { class: "boutons" }, bouton("Rechercher les mises à jour", async () => { await controle(); if (!E.faute && !vieux().length && !majLauncher()) bulle("Tout est à jour."); }, { disabled: !!E.op }))))));
   p.scrollTop = haut; if (actif) p.querySelector(`[aria-labelledby="${actif}"]`)?.focus();
 }
-const ouvreReglages = async () => { pageReglages(); cache = await call("cache_size").catch(() => null); if (page === "reglages") pageReglages(); };
+const ouvreReglages = async () => { pageReglages(); cache = await call("cache_size").catch(() => null); coeurs ??= await call("cpu_info").then(JSON.parse).catch(() => null); if (page === "reglages") pageReglages(); };
 
 // ---------- Navigation ----------
 function va(id) {

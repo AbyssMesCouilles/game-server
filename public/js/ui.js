@@ -76,7 +76,7 @@ function gfxClick(t) {
 export const settingsOpen = () => !$("settings").classList.contains("hidden");
 
 let cpuInfo = null;
-const cpuText = () => !cpuInfo ? "détection…" : cpuInfo.mode === "x3d" ? `Ryzen X3D : ${cpuInfo.chosen} cœurs du CCD avec le cache 3D (sur ${cpuInfo.logical})` : cpuInfo.mode === "hybrid" ? `Intel hybride : ${cpuInfo.chosen} cœurs performance (sur ${cpuInfo.logical})` : cpuInfo.logical ? `Tous les cœurs (${cpuInfo.logical}) : déjà tous identiques` : "—";
+const cpuText = () => !cpuInfo ? "détection…" : cpuInfo.mode === "x3d" ? `Ryzen X3D : ${cpuInfo.chosen} cœurs du CCD avec le cache 3D (sur ${cpuInfo.logical})` : cpuInfo.mode === "hybrid" ? `Intel hybride : ${cpuInfo.chosen} cœurs performance (sur ${cpuInfo.logical})` : cpuInfo.choice ? `Tous les cœurs (${cpuInfo.logical}) : choix coupé dans le launcher` : cpuInfo.logical ? `Tous les cœurs (${cpuInfo.logical}) : déjà tous identiques` : "—";
 function slider(key, label, min, max, unit = "", v = settings) {
   return `<div class="set-row"><label>${label}</label><div class="ctrl"><input type="range" min="${min}" max="${max}" value="${v[key]}" data-key="${key}"><span class="val">${v[key]}${unit}</span></div></div>`;
 }
