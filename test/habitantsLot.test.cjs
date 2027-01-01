@@ -26,6 +26,44 @@ test("les deux matières d'une tenue sont cousues en une seule forme", async () 
   const sans = perso("c"); sans.model.meshes[1].castShadow = false; assert.equal(coudre(sans.model.meshes), null, "pièce sans ombre : dessin normal");
 });
 
+// Un corps de soldat habillé d'un motif (une texture par tenue), et une carte graphique qui accepte tout.
+async function soldats(voulue) {
+  const { T, HabitantsLot } = await outils(), relief = new T.Texture(), visiere = new T.Texture(), fond = new T.Texture(), g = new T.BufferGeometry();
+  const at = (s, A, i, norme) => g.setAttribute(s, new T.BufferAttribute(new A(3 * i).fill(1), i, !!norme)); at("position", Float32Array, 3); at("normal", Float32Array, 3); at("uv", Float32Array, 2); at("skinIndex", Uint16Array, 4); at("skinWeight", Float32Array, 4); at("visiere", Uint8Array, 1); g.setIndex([0, 1, 2]);
+  const motif = n => Object.assign(new T.CanvasTexture({ width: n, height: n }), { colorSpace: T.SRGBColorSpace });
+  const perso = (skin, n) => {
+    const root = new T.Group(), pivot = new T.Group(), bones = [new T.Bone()]; root.add(pivot); pivot.add(bones[0]);
+    const mat = new T.MeshStandardMaterial({ map: motif(n), normalMap: relief }), corps = new T.MeshStandardMaterial({ name: "corps" }), vis = new T.MeshStandardMaterial({ name: "visor", map: visiere }); corps.userData.base = { map: fond };
+    const mesh = new T.SkinnedMesh(g, mat); mesh.bind(new T.Skeleton(bones, [new T.Matrix4()]), new T.Matrix4()); pivot.add(mesh);
+    return { skin, root, pivot, bones, materials: [corps, vis], model: null, one: { mesh, mat }, accessories: [], habille(n) { mat.map = motif(n); } };
+  };
+  const P = new Map(), gl = new Proxy({}, { get: (_, k) => k === "getExtension" ? () => ({}) : k === "createTexture" ? () => ({}) : /^[A-Z_0-9]+$/.test(String(k)) ? 1 : () => {} });
+  const renderer = { isWebGLRenderer: true, getContext: () => gl, state: { bindTexture() {}, unbindTexture() {} }, capabilities: { getMaxAnisotropy: () => 8 }, properties: { get: k => { if (!P.has(k)) P.set(k, {}); return P.get(k); }, remove: k => P.delete(k) } };
+  const scene = new T.Scene(), game = { renderer, scene, npcs: new Map(), npcPool: new Map(), warmSteps: 0 }, lot = new HabitantsLot(game, [], voulue);
+  let refaits = 0; const refait = lot.refait; lot.refait = function (c) { refaits++; return refait.call(this, c); };
+  return { game, lot, perso, entre: (id, char) => { scene.add(char.root); game.npcs.set(id, { char, state: { dead: false }, neuve: true }); }, compte: () => { const n = refaits; refaits = 0; return n; } };
+}
+
+test("réglage changé en pleine partie : un habitant resté à l'ancienne taille ne fait pas refaire la table des motifs", async () => {
+  let taille = 512; const { lot, perso, entre, compte } = await soldats(() => taille), a = perso("a", 512), b = perso("b", 512), c = perso("c", 512);
+  entre("a", a); entre("b", b); for (let i = 0; i < 4; i++) lot.prepareRender(); assert.equal(lot.vus, 2); assert.ok(compte() <= 1);
+  // Haute → Performance : a et b changent de tenue, c attendait en réserve et entre après
+  taille = 256; a.habille(256); b.habille(256); entre("c", c); for (let i = 0; i < 20; i++) lot.prepareRender();
+  assert.equal(compte(), 1, "une seule table neuve pour un réglage"); assert.equal(lot.vus, 2); assert.equal(lot.seuls, 1, "le retardataire est dessiné seul, comme avant le lot"); assert.equal(c.pivot.visible, true);
+  // sa tenue suit enfin : il rejoint les autres
+  c.habille(256); for (let i = 0; i < 4; i++) lot.prepareRender(); assert.equal(lot.vus, 3); assert.equal(compte(), 0);
+  lot.dispose();
+});
+
+test("la réserve suit le réglage : tous les motifs de la nouvelle taille sont prêts d'un coup, chacun à sa place", async () => {
+  let taille = 512; const { game, lot, perso, entre, compte } = await soldats(() => taille), a = perso("a", 512), c = perso("c", 512);
+  entre("a", a); game.npcPool.set("c", [c]); lot.prepare(1); lot.prepareRender(); compte();
+  taille = 128; for (const x of [a, c]) x.habille(128); lot.prepare(lot.attendus); assert.equal(compte(), 1); assert.equal(lot.attendus, 1); assert.equal(lot.cote, 128);
+  game.npcPool.clear(); entre("c", c); for (let i = 0; i < 3; i++) lot.prepareRender(); assert.equal(lot.vus, 2); assert.equal(compte(), 0);
+  for (const x of [a, c]) assert.equal(lot.motifs[x.placeLot.motif].map, x.one.mat.map, "chacun porte son motif");
+  lot.dispose();
+});
+
 test("le lot dessine les habitants, les os suivent la marche et chaque cas particulier reprend son dessin normal", async () => {
   const { T, HabitantsLot, perso, renderer } = await outils(), scene = new T.Scene(), npcs = new Map();
   assert.equal(HabitantsLot.ok({ renderer: {} }), false, "WebGPU");

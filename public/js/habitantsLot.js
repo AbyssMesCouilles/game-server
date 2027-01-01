@@ -83,8 +83,9 @@ export class HabitantsLot {
   /** Il faut WebGL et l'envoi groupé ; sinon tout reste dessiné un par un. */
   static ok(game) { const r = game.renderer; return !!r.isWebGLRenderer && !!r.getContext().getExtension("WEBGL_multi_draw"); }
 
-  constructor(game, chars = []) {
-    this.game = game; this.renderer = game.renderer; this.scene = game.scene; this.enabled = true; this.tour = 0; this.vus = 0; this.seuls = 0; this.attendus = 0;
+  /** voulue : définition des motifs demandée par le réglage en cours (character.js). */
+  constructor(game, chars = [], voulue = null) {
+    this.voulue = voulue; this.game = game; this.renderer = game.renderer; this.scene = game.scene; this.enabled = true; this.tour = 0; this.vus = 0; this.seuls = 0; this.attendus = 0;
     this.places = new Array(MAX).fill(null); this.formes = new Map(); this.motifs = []; this.sales = new Uint8Array(MAX);
     this.data = new Float32Array(LARGE * MAX * 4); this.table = new T.DataTexture(this.data, LARGE, MAX, T.RGBAFormat, T.FloatType); this.table.needsUpdate = true;
     this.U = { hOs: { value: this.table }, hMotifs: { value: null }, hVisiere: { value: null } };
@@ -115,7 +116,7 @@ export class HabitantsLot {
   prepare(attendus = 0) {
     this.attendus = attendus; const g = this.game, vus = new Set(), tous = [...g.npcPool?.values() || RIEN, [...g.npcs?.values() || RIEN].map(o => o.char)].flat();
     const s = this.soldat ? null : tous.find(c => !c.model && c.one?.mesh?.visible); if (s) this.habille(s);
-    if (this.soldat && this.portes().size + 2 + this.attendus > this.couches) this.motifsNeufs(this.cote);
+    if (this.soldat && this.portes().size + 2 + this.attendus > this.couches) this.refait(this.cote);
     let envoi = false;
     for (const c of tous) {
       if (vus.has(c.skin)) continue; vus.add(c.skin); const p = { un: null }; this.tenue(p, c);
@@ -158,8 +159,9 @@ export class HabitantsLot {
   motif(map, serie = false) {
     if (map === this.base) return -1;
     if (!map?.isCanvasTexture || map.wrapS !== T.ClampToEdgeWrapping || map.wrapT !== T.ClampToEdgeWrapping || map.minFilter !== T.LinearMipmapLinearFilter || map.magFilter !== T.LinearFilter || map.colorSpace !== T.SRGBColorSpace || map.image.width !== map.image.height) return -2;
-    // nouvelle définition des tenues (réglage) : tout est recopié
-    if (map.image.width !== this.cote) this.refait(map.image.width);
+    // nouvelle définition des tenues (réglage) : tout est recopié. Une tenue restée à une autre taille que celle du réglage est dessinée
+    // seule : elle ne fait jamais refaire la table (deux tailles mêlées la faisaient refaire à chaque image).
+    if (map.image.width !== this.cote) { if (this.voulue && map.image.width !== this.voulue()) return -2; this.refait(map.image.width); }
     let i = this.motifs.findIndex(x => x.map === map); if (i >= 0 && this.motifs[i].v === map.version) return i;
     if (i < 0) {
       i = this.motifs.length;

@@ -15,7 +15,7 @@ import { Street } from "./street.js";
 import * as THREE from "three";
 import { matieresParFormat } from "./streetscape.js";
 import wire from "../../shared/wire.js";
-import { Character, EMOTES, ACTS, WALK_ACTS } from "./character.js";
+import { Character, EMOTES, ACTS, WALK_ACTS, tailleTenues } from "./character.js";
 import { syncBatches } from "./spriteBatch.js";
 import { CrowdParts } from "./crowd.js";
 import { ombresTemoins, warmVariants } from "./warmup.js";
@@ -439,7 +439,7 @@ export class PlaygroundGame {
     // personnages des habitants : fabriqués pendant le chargement (une tenue neuve coûte jusqu'à 70 ms), puis réutilisés sans rien recréer
     this.npcPool = new Map(); for (const s of new Set((this.world.map.habitants || []).map(h => h.skin))) this.rangeNpc(new Character(s), s);
     // tous les habitants en deux dessins (habitantsLot.js) ; mettre null ici rend l'ancien dessin, un par un
-    this.habitants = HabitantsLot.ok(this) ? new HabitantsLot(this, [...this.npcPool.values()].flat()) : null;
+    this.habitants = HabitantsLot.ok(this) ? new HabitantsLot(this, [...this.npcPool.values()].flat(), tailleTenues) : null;
     prepareTenus(this.scene, [...new Set((this.world.map.habitants || []).map(h => h.prop))]);
     room.state.npcs.onAdd((n, id) => {
       const o = { state: n, skin: n.skin, char: this.npcPool.get(n.skin)?.pop() || new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry,
@@ -1597,8 +1597,13 @@ export class PlaygroundGame {
     // animaux, gyrophares, front lointain
     if (!tiny && !this.ambient) this.ambient = buildAmbient(this.room.state.map, this.scene, this.room.state.bounds || 58, audio, this.renderer); else if (tiny && this.ambient) { this.ambient.dispose(); this.ambient = null; }
   }
-  /** Textures des tenues à la nouvelle définition. */
-  refreshSkins() { for (const c of [this.me, ...[...this.remotes.values()].map(r => r.char), ...[...this.npcs?.values() || []].map(o => o.char)]) if (c.skin) c.setSkin(c.skin); }
+  /** Textures des tenues à la nouvelle définition. Les habitants en réserve changent aussi : un remplaçant qui entrait plus tard avec
+   *  l'ancienne taille faisait refaire la table des motifs à chaque image (9 images par seconde, jusqu'à la fin de la partie). */
+  refreshSkins() {
+    const reserve = [...this.npcPool?.values() || []].flat().filter(c => c.pattern);
+    for (const c of [this.me, ...[...this.remotes.values()].map(r => r.char), ...[...this.npcs?.values() || []].map(o => o.char), ...reserve]) if (c.skin) c.setSkin(c.skin);
+    this.habitants?.prepare(this.habitants.attendus); // tous les motifs partent maintenant : sinon 4 à 11 ms d'image figée à chaque nouveau venu
+  }
 
   // ---------------- Boucle ----------------
   update(dt) {

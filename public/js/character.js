@@ -56,6 +56,8 @@ let skinSize = 512;
 let castSkin = null;
 export function useCast(fn) { castSkin = fn; }
 export function setSkinSize(size) { skinSize = size; setSkinBudget(size); }
+/** Définition voulue en ce moment pour les motifs des tenues (réglage « Textures »). */
+export const tailleTenues = () => skinSize;
 
 export const EMOTES = [
   ...DEMANDE_EMOTES,
