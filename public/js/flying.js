@@ -3,6 +3,7 @@
 // Purement visuel (rien ne touche les joueurs), 3 appels de dessin au plus, aucune ombre. Grille des hauteurs (1 m)
 // calculée une fois : ils n'apparaissent qu'à ciel ouvert et se posent sur ce qui est dessous.
 import * as THREE from "three";
+import { enBits, rangeMatrice, uploadSpan } from "./spriteBatch.js";
 
 const R = 30; // rayon autour du joueur (au-delà, l'objet réapparaît plus près)
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -31,14 +32,18 @@ export function buildFlying(scene, world, map) {
   const sets = [], items = [], color = new THREE.Color();
   for (const [k, n] of Object.entries(plan)) {
     const im = new THREE.InstancedMesh(geos[k], mats[k], n); im.frustumCulled = false; im.castShadow = false; im.receiveShadow = false; scene.add(im);
-    for (let i = 0; i < n; i++) { im.setColorAt(i, color.setHex(palette[k][Math.floor(Math.random() * palette[k].length)])); items.push({ k, im, i, p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(rnd(0, 6), rnd(0, 6), rnd(0, 6)), w: new THREE.Vector3(), ground: false, rest: 0, ph: rnd(0, 6), seen: false }); }
-    im.instanceColor.needsUpdate = true; sets.push(im);
+    // places des objets : seule la partie qui a changé part vers la carte graphique (du premier au dernier objet déplacé)
+    const s = { im, table: im.instanceMatrix.array, bits: enBits(im.instanceMatrix.array), de: n, a: 0 };
+    for (let i = 0; i < n; i++) { im.setColorAt(i, color.setHex(palette[k][Math.floor(Math.random() * palette[k].length)])); items.push({ k, s, i, bouge: true, p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(rnd(0, 6), rnd(0, 6), rnd(0, 6)), w: new THREE.Vector3(), ground: false, rest: 0, ph: rnd(0, 6), seen: false }); }
+    im.instanceColor.needsUpdate = true; sets.push(s);
   }
   const light = k => k !== "can"; // papier et feuilles : portés par le vent
   // vent : direction propre à la carte, rafales de temps en temps (plus fortes sous l'orage)
   const seed = [...(map.id || "x")].reduce((a, c) => a * 31 + c.charCodeAt(0), 7), wa = (seed % 628) / 100, wind = new THREE.Vector3(Math.cos(wa), 0, Math.sin(wa));
   const base = T.rain === "heavy" ? 3.5 : 1.2; let gust = 0, gustT = rnd(3, 8), gustK = 0;
+  // « bouge » : sa place ou son angle vient d'être écrit. Un objet posé garde sa matrice, elle n'est pas recalculée.
   const place = (it, c, initial) => { // sur un sol à ciel ouvert, autour du joueur
+    it.bouge = true;
     if (stream) { it.p.set(c.x + rnd(initial ? -40 : 30, 60), rnd(0.6, 7), (Math.random() < 0.5 ? -1 : 1) * rnd(1.8, 9)); it.v.set(-rnd(26, 33), rnd(-1, 1), rnd(-1.5, 1.5)); it.ground = false; return true; }
     for (let tries = 0; tries < 12; tries++) {
       const a = rnd(0, Math.PI * 2), d = initial ? rnd(2, R - 4) : rnd(10, R - 4), x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d;
@@ -64,6 +69,7 @@ export function buildFlying(scene, world, map) {
       for (const it of items) {
         const p = it.p, v = it.v, L = light(it.k);
         if (stream) { // train : la feuille file le long du convoi
+          it.bouge = true;
           v.y += (Math.sin(t * 3 + it.ph) * 2 - v.y * 0.5) * dt; v.z += Math.cos(t * 2.3 + it.ph) * 1.5 * dt; p.addScaledVector(v, dt);
           it.r.x += dt * 9; it.r.y += dt * 6; if (p.x < cam.x - 45) place(it, cam, false);
         } else {
@@ -71,9 +77,9 @@ export function buildFlying(scene, world, map) {
           for (const m of movers) { const dx = p.x - m.p.x, dz = p.z - m.p.z, sp = Math.hypot(m.v.x, m.v.z); if (sp > 1.5 && dx * dx + dz * dz < 0.5 && Math.abs(p.y - m.p.y) < 1) kick(it, m.v.x * 0.5, L ? 2.2 : 1.2, m.v.z * 0.5); }
           if (it.ground) {
             if (L && gustK > 0.6 && Math.random() < dt * (it.k === "leaf" ? 1.2 : 0.7)) kick(it, wind.x * ws * 0.4, rnd(1.5, 3.5), wind.z * ws * 0.4); // une rafale soulève
-            else if (!L && gustK > 0.4) { v.x += wind.x * ws * 0.08 * dt; v.z += wind.z * ws * 0.08 * dt; v.multiplyScalar(Math.max(0, 1 - dt * 1.5)); p.x += v.x * dt; p.z += v.z * dt; it.r.x += (v.x * wind.z - v.z * wind.x) * dt * 8; } // la canette roule
+            else if (!L && gustK > 0.4) { it.bouge = true; v.x += wind.x * ws * 0.08 * dt; v.z += wind.z * ws * 0.08 * dt; v.multiplyScalar(Math.max(0, 1 - dt * 1.5)); p.x += v.x * dt; p.z += v.z * dt; it.r.x += (v.x * wind.z - v.z * wind.x) * dt * 8; } // la canette roule
           } else {
-            const drag = L ? 2.2 : 0.25;
+            const drag = L ? 2.2 : 0.25; it.bouge = true;
             v.x += (wind.x * ws + (L ? Math.sin(t * 7 + it.ph) * 0.8 : 0) - v.x) * drag * dt; v.z += (wind.z * ws + (L ? Math.cos(t * 6 + it.ph) * 0.8 : 0) - v.z) * drag * dt;
             v.y -= (L ? 4 : 9.8) * dt; if (L) v.y = Math.max(v.y, -1.3); // papier et feuille planent
             const ox = p.x, oz = p.z, oy = p.y; p.addScaledVector(v, dt);
@@ -85,12 +91,14 @@ export function buildFlying(scene, world, map) {
             }
           }
         }
-        m4.compose(p, q.setFromEuler(it.r), one); it.im.setMatrixAt(it.i, m4);
+        if (!it.bouge) continue;
+        it.bouge = false; m4.compose(p, q.setFromEuler(it.r), one);
+        const s = it.s, i = it.i; if (rangeMatrice(s.table, s.bits, i * 16, m4.elements)) { if (i < s.de) s.de = i; if (i >= s.a) s.a = i + 1; }
       }
-      for (const im of sets) im.instanceMatrix.needsUpdate = true;
+      for (const s of sets) if (s.a) { uploadSpan(s.im.instanceMatrix, s.de, s.a, true); s.de = s.table.length / 16; s.a = 0; }
     },
     /** Diagnostic (tests) : combien au sol, en l’air, trop loin du point c. */
     count(c) { const o = { n: 0, ground: 0, air: 0, far: 0, stored: 0 }; for (const it of items) { if (it.p.y < -10) { o.stored++; continue; } o.n++; if (it.ground) o.ground++; else o.air++; if (!stream && it.p.distanceTo(c) > R + 1) o.far++; } return o; },
-    dispose() { for (const im of sets) { im.removeFromParent(); im.dispose(); } for (const g of Object.values(geos)) g.dispose(); for (const m of Object.values(mats)) m.dispose(); },
+    dispose() { for (const { im } of sets) { im.removeFromParent(); im.dispose(); } for (const g of Object.values(geos)) g.dispose(); for (const m of Object.values(mats)) m.dispose(); },
   };
 }
