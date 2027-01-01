@@ -441,7 +441,12 @@ export class PlaygroundGame {
     this.habitants = HabitantsLot.ok(this) ? new HabitantsLot(this, [...this.npcPool.values()].flat()) : null;
     prepareTenus(this.scene, [...new Set((this.world.map.habitants || []).map(h => h.prop))]);
     room.state.npcs.onAdd((n, id) => {
-      const o = { state: n, skin: n.skin, char: this.npcPool.get(n.skin)?.pop() || new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry }; o.char.cacheRig(); corpsRigide(o.char);
+      const o = { state: n, skin: n.skin, char: this.npcPool.get(n.skin)?.pop() || new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry,
+        // ce que updateNpcs, street.js et vueDirecte.js y posent ensuite : mêmes champs, même ordre pour tous (voir le constructeur de Character)
+        pas: NaN, acc: NaN, speed: NaN, lastYaw: NaN, horsT: NaN, holdT: NaN,
+        act: undefined, walkAct: undefined, pose: undefined, prop: undefined, tenu: undefined, holder: undefined, hors: undefined,
+        loin: undefined, murs: undefined, couvert: undefined, neuve: undefined, idx: undefined };
+      o.char.cacheRig(); corpsRigide(o.char);
       o.char.root.position.copy(o.target); o.char.root.rotation.y = n.ry; this.scene.add(o.char.root);
       if (n.w) o.char.setWeapon(n.w);
       if (n.prop) { o.prop = makeFire(n.prop, this.scene); o.prop.root.position.set(n.x + Math.sin(n.ry) * 0.95, n.y, n.z + Math.cos(n.ry) * 0.95); this.scene.add(o.prop.root); o.prop.root.rotation.y = n.ry; } // feu devant les survivants / campeurs
@@ -2068,7 +2073,8 @@ export class PlaygroundGame {
     const sphere = this.sphere ??= new THREE.Sphere(new THREE.Vector3(), 1.4);
     for (const [id, o] of this.npcs) {
       // ni à l'écran ni visible derrière son mur : revu 480 fois par seconde (le contrôle des murs a un huitième de seconde d'avance)
-      o.pas = (o.pas ?? Math.random() / 480) + image; if (!o.char.root.visible && !o.tenu && o.pas < 1 / 480) continue;
+      // (pas vaut NaN à la naissance : chacun commence à un instant différent)
+      o.pas = (o.pas >= 0 ? o.pas : Math.random() / 480) + image; if (!o.char.root.visible && !o.tenu && o.pas < 1 / 480) continue;
       const dt = o.pas; o.pas = 0;
       const root = o.char.root, rag = this.ragdolls.has(o.char), held = !rag && !o.state.dead && this.street.hold(id, o, dt); // tenu par un joueur : collé à lui, sans retard
       o.tenu = held;

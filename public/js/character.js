@@ -1059,6 +1059,8 @@ let ROID_TEX = null;
 const ROID_BONES = [["Spine2", 1.32, 1.08, 1.35], ["Neck", 0.76, 0.93, 0.74], ["LeftArm", 1.28, 1.04, 1.28], ["RightArm", 1.28, 1.04, 1.28], ["LeftForeArm", 1.12, 1, 1.12], ["RightForeArm", 1.12, 1, 1.12], ["LeftHand", 1.2, 1.1, 1.2], ["RightHand", 1.2, 1.1, 1.2]];
 const ROBE_OS = ["LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"], tmpRobe = new THREE.Quaternion();
 class CharacterRoot extends THREE.Group {
+  // posés dès la naissance, toujours dans cet ordre (corpsRigide.js, game.js) : voir le constructeur de Character
+  constructor() { super(); this.poseN = this.rattrape = this.reusePose = this.rigide = this.derriere = undefined; }
   updateMatrixWorld(force) {
     if (!this.reusePose && (this.visible || force)) super.updateMatrixWorld(force);
   }
@@ -1108,6 +1110,36 @@ export class Character {
   }
 
   constructor(skin = "default") {
+    // Tous les champs qu'un personnage peut recevoir un jour, posés ici dans le même ordre pour tous. Sinon chacun les gagnait dans
+    // l'ordre de sa propre histoire (240 formes différentes vues par update) et le moteur JavaScript cherchait chaque champ à
+    // chaque lecture (tools/three-patches.js, 23). Un nouveau champ se déclare ici : test/formes.test.cjs le rappelle.
+    // Jamais gripHand : sweetMoves.js le pose puis le retire avec delete, possible sans dommage pour le dernier champ seulement.
+    // 1) Nombres à virgule. NaN se comporte comme undefined dans un calcul, une comparaison, un test ou « || », et garde la place
+    //    d'un nombre (rien n'est alloué à chaque écriture). Ceux qui se lisent avec « ?? » sont plus bas, avec undefined.
+    this.punchT = this.kickT = this.parryT = this.climbT = this.airT = this.healT = this.recoilT = this.flashT = this.airW =
+    this.overlayW = this.crouchW = this.slideW = this.healW = this.stepPhase = this.lean = this.roll = this.landT =
+    this.landK = this.flinchT = this.flinchDir = this.aimPitch = this.reloadK = this.inspectT = this.attackT = this.attackDur =
+    this.throwT = this.downW = NaN; // vraie valeur de départ juste après
+    this.palmDist = this.frameDt = this.umK = this.proneW = this.twist = this.idleT = this.yawRateS = this.accS = this.leanA =
+    this.bankA = this.peek = this.peekT = this.strideK = this.drop = this.reloadLook = this.wallK = this.wallAt =
+    this.wallTarget = this.handsMoved = this.gaze = this.gazeY = this.gazeTarget = this.gazePitch = this.moveDir =
+    this.leanTarget = this.rollTarget = this.stagger = this.lobbyT = this.poleK = NaN;
+    // 2) Le reste : undefined, ce que répond déjà un champ absent.
+    this.isLobbyModel = this.robeJambes = this.robePas = this.lobbyIdle = this.handGuard = this.materials = this.mixer =
+    this.actions = this.bones = this.locoPhase = this.weights = this.melange = this.legLen = this.armLen = this.posee =
+    this.skin = this.lobbyBase = this.robe = this.pattern = this.model = this.bodyMeshes = this.flashMats = this.styleFx =
+    this.one = this.evoMeshes = this.accessories = this.emoteFx = this.pullBar = this.starFx = this.recoilL = this.dualSide =
+    this.raiseT = this.heat = this.tipGeo = this.tipMat = this.tips = this.vestConfirmed = this.vestOn = this.vest =
+    this.extras = this.bagId = this.bag = this.skateBoard = this.skateLift = this.skating = this.skateFlipT = this.jetpack =
+    this.jetLeft = this.jetDur = this.adrenOn = this.adrenFx = this.roidOn = this.roidFx = this.coatSpec = this.coat =
+    this.held2 = this.sweetBite = this.healStartedAt = this.healDuration = this.pour = this.vestFromAnim = this.umHit =
+    this.styleT = this.adrenT = this.lookBase = this.prevYaw = this.prevSpeed = this.healPoseCur = this.emoteOn = this.poles =
+    this.leave = this.umAir = this.fingersSet = this.emoteFingers = this.fingerBones = this.fingerChain = this.capMesh =
+    this.syringe = this.att = this.attBase = this.attSkin = this.blinks = this.climbInfo = this.coverEyes = this.fabric =
+    this.faceNear = this.flightClip = this.gesture = this.gestureRole = this.gestureSeed = this.guardLook = this.hideHeld =
+    this.hostage = this.ladderInfo = this.lobbyPose = this.lobbyProp = this.lod = this.mantleInfo = this.pauseLook =
+    this.placeLot = this.shelter = this.startLook = this.trainGust = this.trainV = this.travel = this.travelPose =
+    this.travelW = this.umBroken = this.umClear = this.umOpen = this.windAt = this.nextHiss = undefined;
     this.root = new CharacterRoot();   // aux pieds, orienté par le jeu (rotation.y)
     this.pivot = new THREE.Group();    // centre du corps : inclinaisons, emotes, ragdoll
     this.pivot.position.y = HIP;
