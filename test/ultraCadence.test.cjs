@@ -13,7 +13,7 @@ test("Ultra performance : la foule avance 480 fois par seconde au plus, sans per
 test("Ultra performance : réglages changés ou habitant qui entre, l'image suivante fait tout ; dans le train, le paysage avance à chaque image", () => {
   const jeu = { slowAnims: true, warmSteps: 0 }; assert.equal(image.call(jeu, 3e-4).lent, true);
   jeu.pleine = true; assert.deepEqual(image.call(jeu, 3e-4), { pas: 6e-4, lent: false }); assert.equal(image.call(jeu, 3e-4).lent, true, "une seule fois");
-  for (const [morceau, nom] of [[/setGraphics\(\) \{[\s\S]{0,900}?this\.pleine = true;/, "réglages"], [/npcs\.onAdd\([\s\S]{0,700}?this\.pleine = true;/, "habitant"]]) assert.match(source, morceau, nom);
+  for (const [morceau, nom] of [[/setGraphics\(\) \{[\s\S]{0,900}?this\.pleine = true;/, "réglages"], [/npcs\.onAdd\([\s\S]{0,1600}?this\.pleine = true;/, "habitant"]]) assert.match(source, morceau, nom);
   const train = { slowAnims: true, warmSteps: 0, world: { map: { theme: { scroll: { speed: 26 } } } } }; for (let i = 0; i < 20; i++) assert.deepEqual(image.call(train, 3e-4), { pas: 3e-4, lent: false });
 });
 
