@@ -29,11 +29,15 @@ test("Les aperçus publiés sont référencés par contenu dans le lanceur et le
   }
 });
 
+/** spriteBatch.js, avec un faux choix de moteur graphique (gpu). */
+const sprites = () => import("data:text/javascript;base64,"+Buffer.from(
+  readFileSync(require.resolve("../public/js/spriteBatch.js"),"utf8")
+    .replace('import * as THREE from "three";','const THREE=await import("'+require("node:url").pathToFileURL(require.resolve("three")).href+'");')
+    .replace('import { gpu } from "./platform.js";','export const gpu={api:"",launcher:null};')
+).toString("base64"));
+
 test("Particules : expiration, plages GPU, rebouclage et reprise sans perte",async()=>{
-  const src = readFileSync(require.resolve("../public/js/spriteBatch.js"),"utf8");
-  const {ParticleBuffer} = await import("data:text/javascript;base64,"+Buffer.from(
-    src.replace('import * as THREE from "three";','const THREE=await import("'+require("node:url").pathToFileURL(require.resolve("three")).href+'");')
-  ).toString("base64"));
+  const {ParticleBuffer} = await sprites();
   const buf = new ParticleBuffer(new THREE.Scene(),{cap:4});
   const emit=(i,life)=>buf.emit(i,1,0,0,0,0,new THREE.Color(),1,life);
   emit(1,.1);emit(2,1);emit(3,1);buf.update(.2);
@@ -46,4 +50,15 @@ test("Particules : expiration, plages GPU, rebouclage et reprise sans perte",asy
   emit(6,1);buf.update(.1);assert.deepEqual(buf.geo.drawRange,{start:0,count:1});
   buf.clear();assert.equal(buf.pts.visible,false);
   buf.dispose();
+});
+
+test("Moteur WebGPU : le tampon part en entier, et WebGL aussi reçoit tout s'il prend le relais",async()=>{
+  const {uploadSpan,gpu} = await sprites();
+  const a = new THREE.InstancedBufferAttribute(new Float32Array(30),3);
+  gpu.launcher = {api:"webgpu"};
+  uploadSpan(a,6,7,true);assert.deepEqual(a.updateRanges,[]);assert.equal(a.version,1);
+  gpu.launcher.api = "auto"; // moteur abandonné : WebGL n'a pas vu passer l'objet 6
+  uploadSpan(a,2,3,true);assert.deepEqual(a.updateRanges,[{start:0,count:30}]);
+  uploadSpan(a,4,5,true);assert.deepEqual(a.updateRanges,[{start:0,count:30}]); // image pas encore dessinée : l'envoi reste dû
+  a.clearUpdateRanges();uploadSpan(a,4,5,true);assert.deepEqual(a.updateRanges,[{start:12,count:3}]);
 });

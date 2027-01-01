@@ -3,12 +3,18 @@
 // bidons enflammés et le ciel, et un objet + un matériau par gerbe d'ichor ou d'étincelles. Chaque appel coûte du
 // temps processeur à three.js (~4 µs) : c'était une bonne part de l'image.
 import * as THREE from "three";
+import { gpu } from "./platform.js";
 
 // Une seule plage contiguë, en unités de sommets ou d'instances. Conserver
 // l'objet de plage entre deux images : Three vide le tableau après l'envoi.
 // En mise à jour partielle, le dessin précédent a pu être sauté (hors champ).
 export function uploadSpan(attr, first, end, partial = false) {
   if (end <= first) return;
+  // Moteur WebGPU (expérimental) : three.js y range toute plage au début du tampon, et une plage un peu longue lève une
+  // erreur. Tout le tampon part donc. Le moteur WebGL n'a pas vu passer ces envois : s'il prend le relais, il reçoit
+  // d'abord le tampon entier, sinon un objet immobile resterait dessiné à son ancienne place.
+  if (gpu.launcher?.api === "webgpu") { attr._entier = true; attr.updateRanges.length = 0; attr.needsUpdate = true; return; }
+  if (attr._entier) { attr._entier = false; first = 0; end = attr.count; }
   let start = first * attr.itemSize, stop = end * attr.itemSize;
   const ranges = attr.updateRanges;
   if (partial && ranges.length) {
