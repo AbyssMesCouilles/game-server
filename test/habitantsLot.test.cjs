@@ -100,3 +100,12 @@ test("le lot dessine les habitants, les os suivent la marche et chaque cas parti
   lot.active(false); assert.equal(c.pivot.visible, true); assert.equal(lot.cousu.visible, false); lot.active(true); lot.prepareRender();
   lot.dispose(); assert.equal(c.pivot.visible, true); assert.equal(scene.children.some(o => o.isBatchedMesh), false);
 });
+
+test("gardes du Braquage : en couleurs unies, le lot ne sert qu'en Ultra performance", async () => {
+  const { GardesLot } = await import("../public/js/gardesLot.js"), T = await import("three"), g = { userData: {} }, vu = [];
+  const m = { visible: true, userData: { proche: g }, material: { opacity: 1, transparent: false }, skeleton: { update() {}, boneMatrices: new Float32Array(16) } }, root = { visible: true, position: new T.Vector3(), updateMatrixWorld() {} };
+  const lot = { data: new Float32Array(16), large: 4, n: 1, vus: 0, places: [null], table: {}, ids: new Map([[g, 0]]), lot: { visible: false, setGeometryIdAt() {}, setVisibleAt: (i, v) => vu.push(v) } }, cam = new T.PerspectiveCamera(), G = [{ char: { root, model: { meshes: [m] } } }];
+  const range = ultra => { GardesLot.prototype.range.call(lot, G, cam, ultra); return [m.visible, lot.lot.visible]; };
+  assert.deepEqual(range(false), [false, true], "qualité normale : dans le lot");
+  globalThis.PLAIN3D = true; try { assert.deepEqual(range(false), [true, false], "couleurs unies seules : un par un"); assert.deepEqual(range(true), [false, true], "Ultra : dans le lot"); } finally { globalThis.PLAIN3D = false; }
+});

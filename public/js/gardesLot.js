@@ -1,6 +1,6 @@
 // Tous les gardes visibles du Braquage en un seul dessin (et un seul dans la carte d'ombres). Chaque garde a déjà sa forme cousue,
 // proche et lointaine ; ils partagent la même matière. Les os des gardes visibles sont rangés à la suite dans une seule table,
-// renvoyée seulement si l'un d'eux a bougé. Sans envoi groupé ou pour un nouveau venu : dessin normal.
+// renvoyée seulement si l'un d'eux a bougé. Sans envoi groupé, en couleurs unies sans Ultra performance ou pour un nouveau venu : dessin normal.
 import * as T from "three";
 
 function peau(s, os) {
@@ -48,12 +48,12 @@ export class GardesLot {
     finally { scene.fog = fog; b.material = this.mat; renderer.setRenderTarget(old); }
     await Promise.all(jobs);
   }
-  /** Après les poses de l'image : range les gardes visibles. cam : caméra de l'image. */
-  range(guards, cam) {
-    const D = this.data, L = this.large * 4, b = this.lot, zoom = 2 / cam.projectionMatrix.elements[5]; let n = 0, change = false;
+  /** Après les poses de l'image : range les gardes visibles. cam : caméra de l'image ; ultra : mode Ultra performance. */
+  range(guards, cam, ultra = false) {
+    const D = this.data, L = this.large * 4, b = this.lot, zoom = 2 / cam.projectionMatrix.elements[5], seul = !!globalThis.PLAIN3D && !ultra; let n = 0, change = false;
     for (const G of guards) {
       const c = G.char, m = c?.model?.meshes[0]; if (!m) continue;
-      const pris = c.root.visible && n < this.n && m.material.opacity === 1 && !m.material.transparent && this.ids.has(m.userData.proche);
+      const pris = !seul && c.root.visible && n < this.n && m.material.opacity === 1 && !m.material.transparent && this.ids.has(m.userData.proche);
       m.visible = !pris; if (!pris) continue;
       const root = c.root, p = root.position, proche = m.userData.proche, loin = proche.userData.far, d = zoom * Math.hypot(p.x - cam.position.x, p.y + 1 - cam.position.y, p.z - cam.position.z);
       G.loin = !!loin && d > (G.loin ? 22 : 24); const id = this.ids.get(G.loin ? loin : proche);

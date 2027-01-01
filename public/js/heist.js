@@ -267,7 +267,7 @@ export class HeistView {
     this.casM.count = casques; this.casM.visible = casques > 0;
     if (dirty) this.casM.instanceMatrix.needsUpdate = true;
     if (this.gLot === undefined && this.guards.length && this.guards.every(G => G.cache || G.char)) this.lotGardes(this.guards.filter(G => G.char).map(G => G.char));
-    this.gLot?.range(this.guards, camera);
+    this.gLot?.range(this.guards, camera, this.g.slowAnims);
   }
   majCameras() {
     const t = this.temps(), now = this.now, off = now < this.camOff; if (this.lots.length && this.g.frame % 2) return;
