@@ -38,7 +38,7 @@ vec2 depthCenter(vec2 uv) {
   return (floor(uv * sz) + .5) / sz;
 }
 float depthAt(vec2 uv) { return textureLod(tDepth, uv, 0.).x; }
-vec3 viewPos(vec2 uv, float d) { vec4 v = projInv * vec4(vec3(uv, d) * 2. - 1., 1.); return v.xyz / v.w; }
+vec3 viewPos(vec2 uv, float d) { vec2 n = uv * 2. - 1.; return vec3(projInv[0][0] * n.x + projInv[3][0], projInv[1][1] * n.y + projInv[3][1], -1.) / (projInv[2][3] * (d * 2. - 1.) + projInv[3][3]); }
 float viewZ(vec2 uv) { return perspectiveDepthToViewZ(depthAt(uv), near, far); }
 vec2 toUv(vec3 p) { vec4 c = proj * vec4(p, 1.); return c.xy / c.w * .5 + .5; }
 bool outside(vec2 uv) { return uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.; }
@@ -53,12 +53,31 @@ vec3 normalAt(vec2 uv, vec3 P) {
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 `;
 
+// Copies réduites de la profondeur (un point sur 4, un sur 16 dans chaque sens) pour l'occlusion. Aucune moyenne : chaque point garde SA profondeur.
+const REDUIT_FRAG = /* glsl */`
+uniform highp sampler2D tDepth;
+uniform int pas;
+void main() { gl_FragColor = vec4(texelFetch(tDepth, min(ivec2(gl_FragCoord.xy) * pas + pas / 2, textureSize(tDepth, 0) - 1), 0).r, 0., 0., 1.); }`;
+
 // Occlusion ambiante (GTAO, d'après three.js) + ombres de contact. Sortie : r = occlusion, g = distance, b = ombre de contact.
 const AO_FRAG = COMMON + /* glsl */`
 uniform sampler2D tNoise;
 uniform float radius, fade;
 uniform vec3 sunView;
 uniform float csLen;
+#ifdef REDUIT
+// Un point lu loin du centre est pris dans une copie réduite : la carte y retrouve ses voisins au lieu de relire toute l'image (le plus gros du
+// coût de l'occlusion). Sa position est celle du point vraiment lu, décalée d'un huitième de la distance au plus : invisible sous le grain du calcul.
+uniform highp sampler2D tD4, tD16;
+uniform vec2 taille;
+vec3 pointVu(inout vec2 uv, float loin) {
+  vec2 px = uv * taille; float d;
+  if (loin < 16.) { px = floor(px); d = texelFetch(tDepth, ivec2(px), 0).r; }
+  else if (loin < 64.) { vec2 c = floor(px / 4.); d = texelFetch(tD4, ivec2(c), 0).r; px = min(c * 4. + 2., taille - 1.); }
+  else { vec2 c = floor(px / 16.); d = texelFetch(tD16, ivec2(c), 0).r; px = min(c * 16. + 8., taille - 1.); }
+  uv = (px + .5) / taille; return viewPos(uv, d);
+}
+#endif
 void main() {
   vec2 uv0 = depthCenter(vUv); float d = depthAt(uv0);
   if (d >= 1.) { gl_FragColor = vec4(1., far, 0., 1.); return; }
@@ -90,8 +109,13 @@ void main() {
         vec2 delta = sd.xy * stepUV * float(j + 1);
         float f = 2. / float(j + 2);
 
+#ifdef REDUIT
+        vec2 u1 = uv0 + delta, u2 = uv0 - delta; float loin = length(delta * taille);
+        vec3 s1 = outside(u1) ? vec3(0., 0., 9.) : pointVu(u1, loin) - P, s2 = outside(u2) ? vec3(0., 0., 9.) : pointVu(u2, loin) - P;
+#else
         vec2 u1 = depthCenter(uv0 + delta), u2 = depthCenter(uv0 - delta);
         vec3 s1 = viewPos(u1, depthAt(u1)) - P, s2 = viewPos(u2, depthAt(u2)) - P;
+#endif
         if (!outside(u1) && abs(s1.z)<1. && dot(N,s1) > relief) ch.x += max(0., (dot(V,normalize(s1))-ch.x)*f);
         if (!outside(u2) && abs(s2.z)<1. && dot(N,s2) > relief) ch.y += max(0., (dot(V,normalize(s2))-ch.y)*f);
       }
@@ -400,10 +424,13 @@ export const postfx = {
       ssr: c.ssr !== "off" ? rt(2, 2) : null, ssrB: c.ssr !== "off" ? rt(2, 2) : null, flare: c.flare ? rt(2, 2, rgb) : null, rays: c.rays ? rt(2, 2, rgb) : null,
       mips: c.bloom !== "off" || c.flare ? Array.from({ length: MIPS }, () => rt(2, 2, rgb)) : null,
     };
+    const red = { type: THREE.FloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
+    if (c.ao !== "off" && rgb.format) { t.d4 = rt(2, 2, red); t.d16 = rt(2, 2, red); }
     const depth = { value: t.scene.depthTexture }, m = this.m = {};
     if (t.aoA) {
       const [samples, radius] = AO[c.ao] || [0, 0], [steps, len] = CS[c.cs] || [0, 0];
-      m.ao = mat(AO_FRAG, { ...cam, tDepth: depth, tNoise: { value: this.noise }, radius: { value: radius }, fade: { value: 120 }, sunView: { value: new THREE.Vector3(0, 1, 0) }, csLen: { value: len } }, { AO_SAMPLES: samples, CS_STEPS: steps });
+      m.ao = mat(AO_FRAG, { ...cam, tDepth: depth, tNoise: { value: this.noise }, radius: { value: radius }, fade: { value: 120 }, sunView: { value: new THREE.Vector3(0, 1, 0) }, csLen: { value: len } }, { AO_SAMPLES: samples, CS_STEPS: steps, ...(t.d4 ? { REDUIT: 1 } : {}) });
+      if (t.d4) { Object.assign(m.ao.uniforms, { tD4: { value: t.d4.texture }, tD16: { value: t.d16.texture }, taille: { value: new THREE.Vector2() } }); m.reduit = mat(REDUIT_FRAG, { tDepth: depth, pas: { value: 4 } }); }
       m.blur = mat(BLUR_FRAG, { tSrc: { value: null }, dir: { value: new THREE.Vector2() } });
     }
     if (t.ssr) m.ssr = mat(SSR_FRAG, { ...cam, tDepth: depth, tColor: { value: t.scene.texture }, tRoof: { value: null }, camWorld: { value: new THREE.Matrix4() }, view: { value: new THREE.Matrix4() }, time: { value: 0 }, wet: { value: 1 }, roofHalf: { value: 0 }, roofSize: { value: 1 }, fade: { value: 120 }, sky: { value: new THREE.Color() } }, { SSR_STEPS: SSR[c.ssr][0] });
@@ -428,6 +455,7 @@ export const postfx = {
     this.w = w; this.h = h;
     const t = this.t, hw = Math.ceil(w * this.cfg.scale), hh = Math.ceil(h * this.cfg.scale);
     t.scene.setSize(w, h); t.aoA?.setSize(hw, hh); t.aoB?.setSize(hw, hh); t.ssr?.setSize(hw, hh); t.ssrB?.setSize(hw, hh);
+    t.d4?.setSize(Math.ceil(w / 4), Math.ceil(h / 4)); t.d16?.setSize(Math.ceil(w / 16), Math.ceil(h / 16));
     t.flare?.setSize(Math.ceil(w / 4), Math.ceil(h / 4)); t.rays?.setSize(Math.ceil(w / 4), Math.ceil(h / 4));
     t.mips?.forEach((m, i) => m.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))));
   },
@@ -468,6 +496,7 @@ export const postfx = {
       const u = m.ao.uniforms; u.fade.value = fade;
       if (!fx.sun) u.sunView.value.set(0,0,0);
       else { _v.copy(fx.sun.position).sub(fx.sun.target.position).normalize().transformDirection(camera.matrixWorldInverse); u.sunView.value.copy(_v); }
+      if (t.d4) { u.taille.value.set(t.scene.width, t.scene.height); m.reduit.uniforms.pas.value = 4; this.pass(renderer, m.reduit, t.d4); m.reduit.uniforms.pas.value = 16; this.pass(renderer, m.reduit, t.d16); }
       this.pass(renderer, m.ao, t.aoA);
       m.blur.uniforms.tSrc.value = t.aoA.texture; m.blur.uniforms.dir.value.set(1 / t.aoA.width, 0); this.pass(renderer, m.blur, t.aoB);
       m.blur.uniforms.tSrc.value = t.aoB.texture; m.blur.uniforms.dir.value.set(0, 1 / t.aoA.height); this.pass(renderer, m.blur, t.aoA);
