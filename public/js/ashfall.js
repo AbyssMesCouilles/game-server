@@ -1,5 +1,6 @@
 import * as T from "three";
 import city from "../../shared/apocalypse.js";
+import {redefini} from "./redefini.js";
 
 // La géométrie des immeubles et des débris ne change jamais. Écrire les panneaux
 // teintés directement évite ~9 000 BoxGeometry et autant de conversions en triangles.
@@ -91,7 +92,7 @@ function outside(cell){
 }
 export function trimDistrict(mesh,cached){
   const geometry=mesh.geometry;
-  if(Object.hasOwn(mesh,"onBeforeRender"))return;
+  if(redefini(mesh,"onBeforeRender"))return;
   if(!geometry.index||geometry.index.count<30000||mesh.material.transparent||mesh.dynamicGeometry)return;
   const cells=cached||districtIndex(geometry);
   // Ne couper qu'un préfixe et un suffixe entiers, à distance du champ.

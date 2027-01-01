@@ -1,5 +1,6 @@
 import * as T from "three";
 import Rail from "../../shared/metro.js";
+import {redefini} from "./redefini.js";
 
 // Un front de vent traverse la scène en diagonale. Le même déphasage spatial
 // est repris dans le shader des arbres et dans la suspension des vêtements.
@@ -32,7 +33,7 @@ function hook(m, kind, source, uniforms) {
   if (!m || installed.has(m)) return;
   installed.add(m);
   const prev=m.onBeforeCompile, key=m.customProgramCacheKey();
-  if (!Object.hasOwn(m,"onBeforeCompile")) m.breezeFields=uniforms;
+  if (!redefini(m,"onBeforeCompile")) m.breezeFields=uniforms;
   m.customProgramCacheKey=()=>key+"|brise3:"+kind;
   m.onBeforeCompile=function(shader,renderer) {
     prev.call(this,shader,renderer);

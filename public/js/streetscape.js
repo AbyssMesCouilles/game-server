@@ -53,7 +53,8 @@ export function matieresParFormat(scene){
     const copie=m.clone();
     copie.onBeforeCompile=m.onBeforeCompile;copie.customProgramCacheKey=m.customProgramCacheKey;
     // propre à la partie : libérée avec elle, contrairement à la matière partagée
-    copie.userData={...m.userData,shared:false};
+    // parFormat : le moteur WebGPU continue de la refuser (webgpu.js), comme avant
+    copie.userData={...m.userData,shared:false,parFormat:true};
     for(const o of v.trois)o.material=copie;
   }
 }

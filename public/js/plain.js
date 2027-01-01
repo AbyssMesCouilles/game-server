@@ -1,4 +1,5 @@
 import {compactSurface} from "./streetscape.js";
+import {redefini} from "./redefini.js";
 // Textures en direct (réglage « Textures ») : couleurs unies, demi-définition, normales ou plus nettes de biais.
 // « Couleurs unies » (toujours en Ultra performance) : ni motif, ni relief, ni métal. Chaque matière prend la couleur
 // moyenne de sa texture, et tout le décor fixe opaque est fusionné en un seul objet : beaucoup moins d'appels de dessin.
@@ -99,7 +100,7 @@ export function plainWorld(scene, objects, keep) {
       merged = []; const groups = new Map();
       for (const o of objects()) {
         const m = o.material; if (!o.isMesh || !o.visible || keep.has(o) || !o.parent) continue;
-        const one = !Array.isArray(m) && !m.transparent && !m.alphaTest && m.side === THREE.FrontSide && !m.isShaderMaterial && !Object.hasOwn(m, "onBeforeCompile");
+        const one = !Array.isArray(m) && !m.transparent && !m.alphaTest && m.side === THREE.FrontSide && !m.isShaderMaterial && !redefini(m, "onBeforeCompile");
         if (o.isInstancedMesh || o.dynamicGeometry || !one || o.matrixAutoUpdate || o.children.length) { const p = plainOf(m); if (p !== m) { swapped.push([o, m]); o.material = p; } continue; }
         if (m.isMeshBasicMaterial && m.map) continue; // enseignes : le texte reste lisible
         const glow = m.emissive && !m.isMeshBasicMaterial ? m.emissive.clone().multiplyScalar(m.emissiveIntensity) : null, key = [m.isMeshBasicMaterial ? 1 : 0, glow ? glow.toArray() : 0, shadows ? +o.castShadow + 2 * +o.receiveShadow : 0].join();

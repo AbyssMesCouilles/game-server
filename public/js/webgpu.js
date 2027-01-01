@@ -12,6 +12,7 @@ import {
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { SkyMesh } from "three/addons/objects/SkyMesh.js";
+import { redefini } from "./redefini.js";
 
 // Les textures issues d'une cible WebGL ne sont pas lisibles par WebGPU.
 // Recalculer le ciel et ses reflets une seule fois sur le bon périphérique.
@@ -388,7 +389,7 @@ export async function createEngine(gl, bounds, fail, smooth) {
 
   function inspectMaterial(m) {
     if (!m || !m.visible || m.userData.spriteBatch || m.userData.liq) return;
-    if (m.isShaderMaterial || (!m.breezeFields && !m.arrondis && Object.hasOwn(m, "onBeforeCompile")) || !r.library.getMaterialNodeClass(m.type)) reason = "matériau spécifique";
+    if (m.isShaderMaterial || (!m.breezeFields && !m.arrondis && (redefini(m, "onBeforeCompile") || m.userData.parFormat)) || !r.library.getMaterialNodeClass(m.type)) reason = "matériau spécifique";
   }
 
   function inspect(o) {

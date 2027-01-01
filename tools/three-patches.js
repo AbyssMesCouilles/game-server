@@ -66,7 +66,7 @@ function patch(src) {
     "object.isBatchedMesh && materialProperties.batchingColor === false && object._colorsTexture !== null");
   // 9) Couleurs de sommets à quatre composantes (la 4e ne sert qu'à l'alignement) : une matière opaque partagée avec des
   //    formes à trois composantes changeait de programme deux fois par image. Sans transparence, la 4e n'a aucun effet.
-  const ALPHA = "geometry.attributes.color && geometry.attributes.color.itemSize === 4", SEEN = " && ( material.transparent === true || material.alphaTest > 0 || material.alphaHash === true || material.blending !== NormalBlending || material.isShaderMaterial === true || Object.hasOwn( material, 'onBeforeCompile' ) )";
+  const ALPHA = "geometry.attributes.color && geometry.attributes.color.itemSize === 4", SEEN = " && ( material.transparent === true || material.alphaTest > 0 || material.alphaHash === true || material.blending !== NormalBlending || material.isShaderMaterial === true || material.onBeforeCompile !== Object.getPrototypeOf( material ).onBeforeCompile )"; // remplacé sur cette matière précise : public/js/redefini.js
   rep("vertexAlphas: material.vertexColors === true && !! " + ALPHA, "vertexAlphas: material.vertexColors === true && !! " + ALPHA + SEEN);
   rep("const vertexAlphas = material.vertexColors === true && !! " + ALPHA, "const vertexAlphas = material.vertexColors === true && !! " + ALPHA + SEEN);
   // 10) Clé d'une texture (14 valeurs jointes en texte) : refaite à chaque envoi, donc à chaque image pour la table des os
