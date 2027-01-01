@@ -20,7 +20,7 @@ import "./zaudio.js";
 import { settings, keyLabel } from "./settings.js";
 import { itemIcon } from "./items.js";
 import { rarColor, rarName } from "./weaponui.js";
-import { classe } from "./ecrits.js";
+import { page, classe } from "./ecrits.js";
 
 const $ = id => document.getElementById(id);
 const fmt = n => Math.round(n || 0).toLocaleString("fr-FR");
@@ -432,7 +432,7 @@ export class HordeView {
     this.updateMeats(dt);
     this.updateObjective(dt);
     this.updateFx(dt);
-    if (this.t >= (this.nextHud || 0)) { this.nextHud = this.t + 1 / 15; this.updateHud(dt); }
+    if (page.ouverte && this.t >= (this.nextHud || 0) - page.marge / 1000) { this.nextHud = this.t + 1 / 15; this.updateHud(dt); }
     // musique : plus intense pendant les vagues, au maximum avec le Démonteur
     const live = S2.phase === "wave", boss = !!S2.boss, alive = this.zs.size;
     audio.zMusic?.setIntensity(S2.phase === "lost" ? 0 : boss ? 1 : live ? 0.45 + Math.min(0.45, alive / 40) : 0.15, boss);
@@ -440,7 +440,8 @@ export class HordeView {
   }
   projectHud() {
     this.city?.hud.project();
-    if (this.t >= (this.nextLabels || 0)) { this.nextLabels = this.t + 1 / 120; this.updateLabels(); }
+    // 120 fois par seconde, sur une image où les jauges et les flèches sont écrites aussi
+    if (page.ouverte && this.t >= (this.nextLabels || 0) - page.marge / 1000) { this.nextLabels = this.t + 1 / 120; this.updateLabels(); }
     this.updateDmg();
   }
   updateMeats(dt) {
