@@ -1622,8 +1622,9 @@ export class PlaygroundGame {
     // Ultra performance : les habitants, la carte et ses événements avancent 480 fois par seconde au plus (l'écran en montre 350), le
     // temps est cumulé : rien ne ralentit. Le joueur, son arme, la caméra, le viseur et les amis restent calculés à chaque image, un
     // habitant tenu en otage aussi. lent : rien de tout cela dans cette image ; pas : temps écoulé depuis la dernière fois.
-    // pleine : image à faire en entier (réglages qui viennent de changer, habitant qui vient d'entrer).
-    const pas = (this.pasFoule || 0) + dt, lent = !!this.slowAnims && !this.warmSteps && !this.npcTenu && !this.pleine && pas < 1 / 480; this.pasFoule = lent ? pas : 0; this.foule = !lent; this.pleine = false;
+    // pleine : image à faire en entier (réglages qui viennent de changer, habitant qui vient d'entrer). Dans le train, le paysage défile à
+    // 26 m/s tout près de la voie : il avance à chaque image, 480 pas par seconde s'y verraient.
+    const pas = (this.pasFoule || 0) + dt, lent = !!this.slowAnims && !this.warmSteps && !this.npcTenu && !this.pleine && !this.world?.map?.theme?.scroll && pas < 1 / 480; this.pasFoule = lent ? pas : 0; this.foule = !lent; this.pleine = false;
     if (this.skating && this.dead) this.setSkating(false);
     this.metro?.step(dt);
     // ascenseurs : la cabine avance d'abord ; debout dessus, on est porté (pas de saccades à la montée ni de chute à la descente)
