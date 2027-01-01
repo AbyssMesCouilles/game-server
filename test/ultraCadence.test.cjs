@@ -10,6 +10,12 @@ test("Ultra performance : la foule avance 480 fois par seconde au plus, sans per
   assert.ok(Math.abs(temps - foule) < 1 / 480 + 1e-9, "le temps est entier"); assert.ok(n / temps <= 480 && n / temps > 350, "plus souvent que l'écran ne se rafraîchit : " + n / temps);
 });
 
+test("Ultra performance : réglages changés ou habitant qui entre, l'image suivante fait tout ", () => {
+  const jeu = { slowAnims: true, warmSteps: 0 }; assert.equal(image.call(jeu, 3e-4).lent, true);
+  jeu.pleine = true; assert.deepEqual(image.call(jeu, 3e-4), { pas: 6e-4, lent: false }); assert.equal(image.call(jeu, 3e-4).lent, true, "une seule fois");
+  for (const [morceau, nom] of [[/setGraphics\(\) \{[\s\S]{0,900}?this\.pleine = true;/, "réglages"], [/npcs\.onAdd\([\s\S]{0,700}?this\.pleine = true;/, "habitant"]]) assert.match(source, morceau, nom);
+});
+
 test("Ailleurs, et quand il le faut, rien n'est sauté : chaque image reçoit exactement sa durée", () => {
   for (const jeu of [{ slowAnims: false, warmSteps: 0 }, { slowAnims: true, warmSteps: 3 }, { slowAnims: true, warmSteps: 0, npcTenu: true }]) for (let i = 1; i < 500; i++) { const dt = i * 1e-5; assert.deepEqual(image.call(jeu, dt), { pas: dt, lent: false }); }
   // sous 480 images par seconde, l'Ultra ne saute rien non plus

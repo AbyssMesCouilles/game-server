@@ -448,7 +448,7 @@ export class PlaygroundGame {
         act: undefined, walkAct: undefined, pose: undefined, prop: undefined, tenu: undefined, holder: undefined, hors: undefined,
         loin: undefined, murs: undefined, couvert: undefined, neuve: undefined, idx: undefined };
       o.char.cacheRig(); corpsRigide(o.char);
-      o.char.root.position.copy(o.target); o.char.root.rotation.y = n.ry; this.scene.add(o.char.root);
+      o.char.root.position.copy(o.target); o.char.root.rotation.y = n.ry; this.scene.add(o.char.root); this.pleine = true;
       if (n.w) o.char.setWeapon(n.w);
       if (n.prop) { o.prop = makeFire(n.prop, this.scene); o.prop.root.position.set(n.x + Math.sin(n.ry) * 0.95, n.y, n.z + Math.cos(n.ry) * 0.95); this.scene.add(o.prop.root); o.prop.root.rotation.y = n.ry; } // feu devant les survivants / campeurs
       // passants à l'abri (grelottent), au lit (dorment), personnages des cartes (fermier, file d'attente…) : pose en boucle
@@ -1587,7 +1587,7 @@ export class PlaygroundGame {
     const tiny = ultraOn(settings), off = gfxLevel("effects") === "off";
     this.shadowRate = gfx("shadowRate"); this.perf = !gfx("anims"); this.slowAnims = tiny; // animations moins fluides : Ultra performance seulement
     this.fx.setLevel({ lite: !gfx("effects"), tiny, off }); if (this.horde) this.horde.gore.lite = this.fx.lite;
-    this.field.setBare(tiny);
+    this.field.setBare(tiny); this.pleine = true; // l'image qui suit refait tout (lumière du ciel, motifs et chapeaux des habitants)
     // papiers, canettes, feuilles qui s'envolent
     const fly = !this.world.lite && !tiny && !off;
     if (fly && !this.flying) this.flying = buildFlying(this.scene, this.world, this.world.map); else if (!fly && this.flying) { this.flying.dispose(); this.flying = null; }
@@ -1622,7 +1622,8 @@ export class PlaygroundGame {
     // Ultra performance : les habitants, la carte et ses événements avancent 480 fois par seconde au plus (l'écran en montre 350), le
     // temps est cumulé : rien ne ralentit. Le joueur, son arme, la caméra, le viseur et les amis restent calculés à chaque image, un
     // habitant tenu en otage aussi. lent : rien de tout cela dans cette image ; pas : temps écoulé depuis la dernière fois.
-    const pas = (this.pasFoule || 0) + dt, lent = !!this.slowAnims && !this.warmSteps && !this.npcTenu && pas < 1 / 480; this.pasFoule = lent ? pas : 0; this.foule = !lent;
+    // pleine : image à faire en entier (réglages qui viennent de changer, habitant qui vient d'entrer).
+    const pas = (this.pasFoule || 0) + dt, lent = !!this.slowAnims && !this.warmSteps && !this.npcTenu && !this.pleine && pas < 1 / 480; this.pasFoule = lent ? pas : 0; this.foule = !lent; this.pleine = false;
     if (this.skating && this.dead) this.setSkating(false);
     this.metro?.step(dt);
     // ascenseurs : la cabine avance d'abord ; debout dessus, on est porté (pas de saccades à la montée ni de chute à la descente)
