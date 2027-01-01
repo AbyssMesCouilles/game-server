@@ -72,7 +72,8 @@ unsafe fn tune_tree(to: &Place) -> Vec<u32> {
     for pid in tree {
         let h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if h.is_null() { continue; }
-        SetPriorityClass(h, ABOVE_NORMAL_PRIORITY_CLASS);
+        // jamais baissée : le joueur a pu la mettre plus haut lui-même
+        if GetPriorityClass(h) != HIGH_PRIORITY_CLASS { SetPriorityClass(h, ABOVE_NORMAL_PRIORITY_CLASS); }
         let st = PROCESS_POWER_THROTTLING_STATE { Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION, ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED, StateMask: 0 };
         SetProcessInformation(h, ProcessPowerThrottling, &st as *const _ as *const _, std::mem::size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32);
         // rôle illisible ou CPU Sets refusés : affinité, comme avant
