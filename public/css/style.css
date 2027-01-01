@@ -395,6 +395,7 @@ body.menu-open .hud-bl { display: none; }
 .text-input:focus { border-color: var(--accent); }
 .small-note { font-size: 13px; margin-top: 10px; }
 .set-row .note { font-size: 12px; color: var(--muted); margin-left: 8px; }
+.cost-tag { font-size: 11px; font-weight: 600; color: #ffb35a; border: 1px solid rgba(255,179,90,.45); border-radius: 4px; padding: 0 5px; margin-right: 4px; white-space: nowrap; }
 /* noms des membres du salon dans le lobby */
 .lobby-names { position: fixed; inset: 0; pointer-events: none; z-index: 9; }
 .lobby-name { position: absolute; transform: translate(-50%, -100%); font-weight: 600; font-size: 14px; text-shadow: 0 1px 4px #000; white-space: nowrap; }

@@ -28,15 +28,16 @@ export const QUALITY = {
 };
 // Réglages graphiques détaillés : chacun a son niveau, le préréglage les met tous au même niveau
 export const LEVELS = [["low", "Basse"], ["medium", "Moyenne"], ["high", "Haute"], ["ultra", "Ultra"]];
+// cost : réglage qui pèse vraiment sur la carte graphique (mesuré, tout au maximum) : l'écran des réglages l'étiquette « coûteux »
 export const GFX = {
   shadows:    { label: "Qualité des ombres", note: "taille de la carte d'ombres", off: true, v: { low: 512, medium: 1024, high: 2048, ultra: 4096 } },
   shadowDist: { label: "Distance des ombres", v: { low: 16, medium: 22, high: 28, ultra: 42 } },
   shadowRate: { label: "Fréquence des ombres en partie", note: "30 Hz, 60 Hz, adaptative ou chaque image", v: { low: 30, medium: 60, high: 0, ultra: -1 } },
   view:       { label: "Distance d'affichage", note: "brouillard et décor lointain", v: { low: 0.6, medium: 0.8, high: 1, ultra: 1.35 } },
-  res:        { label: "Netteté (résolution max.)", note: "Ultra : au-delà de la résolution de l'écran", v: { low: 0.75, medium: 0.9, high: 1, ultra: 1.5 } },
+  res:        { label: "Netteté (résolution max.)", note: "Ultra : au-delà de la résolution de l'écran", cost: true, v: { low: 0.75, medium: 0.9, high: 1, ultra: 1.5 } },
   textures:   { label: "Textures", note: "décor et personnages ; couleurs unies : aucun motif, moins de travail", off: "Couleurs unies", v: { low: 128, medium: 256, high: 512, ultra: 1024 } },
   sky:        { label: "Netteté du ciel", v: { low: 64, medium: 128, high: 256, ultra: 512 } },
-  fxScale:    { label: "Définition des ombres de contact et reflets", note: "avec les effets avancés", v: { low: .25, medium: .375, high: .5, ultra: 1 } },
+  fxScale:    { label: "Définition des ombres de contact et reflets", note: "avec les effets avancés", cost: true, v: { low: .25, medium: .375, high: .5, ultra: 1 } },
   effects:    { label: "Effets et particules", note: "désactivés : plus de fumée, étincelles, sang ni débris (les fumigènes, le feu et les tirs restent visibles)", off: "Désactivés", v: { low: 0, medium: 1, high: 1, ultra: 1 } },
   detail:     { label: "Détails du décor", note: "décor hors carte, papiers et feuilles", v: { low: 0, medium: 1, high: 1, ultra: 1 } },
   anims:      { label: "Animations lointaines", note: "joueurs et ragdolls loin de toi", v: { low: 0, medium: 0, high: 1, ultra: 1 } },
