@@ -10,7 +10,7 @@ test("les emotes jouées d'avance ont une pose et des accessoires", () => {
 });
 test("les images peintes d'avance existent", () => {
   const M = vague("motifs"), D = lis("public/js/vague3/effets.js");
-  for (const id of noms(/for \(const id of \[([^\]]+)\]\) lourdes\.push\(coatMaterial/)) { assert(M.includes(`\n  ${id}(g`), id); assert(M.includes(`  ${id}: ["atelier"`), id); }
+  for (const id of noms(/MOTIFS_LONGS = \[([^\]]+)\]/)) { assert(M.includes(`\n  ${id}(g`), id); assert(M.includes(`  ${id}: ["atelier"`), id); }
   for (const id of noms(/for \(const id of \[([^\]]+)\]\) lourdes\.push\(sugarTexture/)) assert(D.includes(`\n  ${id}(g`), id);
 });
 test("Ultra performance : la première partie n'attend que les shaders, le reste se fait au salon ou au retour", () => {
