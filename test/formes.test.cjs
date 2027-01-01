@@ -64,3 +64,16 @@ test("les boucles de matrices de chaque famille sont des copies exactes de celle
     assert.ok(Object.hasOwn(C.prototype, f), C.name + "." + f); assert.notEqual(C.prototype[f], O[f]); assert.equal(C.prototype[f].toString(), O[f].toString());
   }
 });
+
+test("huit copies du dessin : les bonnes familles, et le même code que l'original", async () => {
+  const T = await module3(src), s = (m, o) => m.sorte + o.sorte, mesh = new T.Mesh(), copies = new T.InstancedMesh(undefined, undefined, 1), os = new T.SkinnedMesh();
+  assert.deepEqual([new T.MeshStandardMaterial(), new T.MeshLambertMaterial(), new T.MeshBasicMaterial(), new T.MeshPhysicalMaterial(), new T.MeshDepthMaterial(), new T.ShaderMaterial(), new T.SpriteMaterial()].map(m => [s(m, mesh), s(m, copies), s(m, os), s(m, new T.Sprite())]), [[0, 1, 1, 1], [2, 3, 3, 3], [4, 5, 5, 5], ...Array(4).fill([6, 7, 7, 7])]);
+  for (const k in new T.MeshStandardMaterial()) assert.notEqual(k, "sorte");
+  const coupe = (debut, fin) => { const i = src.indexOf(debut); assert.ok(i > 0, debut); return src.slice(i + debut.length, src.indexOf(fin, i)); }, sans = t => t.replace(/_this\.renderBufferDirect\(/g, "renderBufferDirect(").replace(/\b(renderBufferDirect|setProgram|memesValeurs)[0-7]\(/g, "$1(");
+  for (let k = 0; k < 8; k++) {
+    assert.equal(sans(coupe(`function renderObject${k}( `, "\n\t\t}")), sans(coupe("function renderObject( object, scene, camera", "\n\t\t}")).replace(/^/, "object, scene, camera"));
+    assert.equal(sans(coupe(`function renderBufferDirect${k}( `, "\n\t\t}")), sans(coupe("this.renderBufferDirect = function ( ", "\n\t\t}")));
+    assert.equal(sans(coupe(`function setProgram${k}( `, "\n\t\t}")), sans(coupe("function setProgram( ", "\n\t\t}")));
+    assert.equal(coupe(`function memesValeurs${k}( `, "\n\t}"), coupe("function memesValeurs( ", "\n\t}"));
+  }
+});

@@ -409,6 +409,30 @@ function setValueV4fArray( gl, v ) {
     }
     src = src.slice(0, debut) + texte.slice(0, i) + "\n\n\t\t\tconst " + Object.entries(lus).map(([nom, champ]) => nom + " = " + champ).join(", ") + ";" + corps + src.slice(fin);
   }
+  // 26) Dessin d'un objet : huit copies de la même suite de fonctions (renderObject, renderBufferDirect, setProgram, memesValeurs), une par
+  //     famille de matière (réaliste, Lambert, unie, autre) et d'objet (ordinaire, autre). Une matière réaliste et une matière unie n'ont
+  //     pas les mêmes champs : dans une copie, le moteur JavaScript n'en voit qu'une sorte. Même code, mêmes variables partagées (les
+  //     copies naissent dans la même fermeture), donc mêmes appels à la carte graphique dans le même ordre.
+  {
+    const N = 8, liste = f => Array.from({ length: N }, (_, k) => f(k)).join("");
+    const copie = (texte, paires, k) => { for (const [a, b, n] of paires) { if (texte.split(a).length - 1 !== n) throw new Error("three.js : copie impossible : " + a); texte = texte.split(a).join(b + k + "("); } return "\n\n" + texte; };
+    const dessin = bloc("function renderObject( object, scene, camera, geometry, material, group ) {"), direct = bloc("this.renderBufferDirect = function ( camera, scene, geometry, material, object, group ) {"), programme = bloc("function setProgram( camera, scene, geometry, material, object ) {");
+    if (/\bthis\.|\barguments\b/.test(direct.texte.replace("this.renderBufferDirect", "")) || /\bthis\./.test(programme.texte + dessin.texte)) throw new Error("three.js : le dessin dépend de this");
+    const copies = liste(k => copie(dessin.texte, [["function renderObject(", "function renderObject", 1], ["_this.renderBufferDirect(", "renderBufferDirect", 3]], k) +
+      copie(direct.texte, [["this.renderBufferDirect = function (", "function renderBufferDirect", 1], ["setProgram(", "setProgram", 1]], k) +
+      copie(programme.texte, [["function setProgram(", "function setProgram", 1], ["materials.memesValeurs(", "materials.memesValeurs", 1]], k));
+    const choix = "\n\n\t\tfunction renderChoix( object, scene, camera, geometry, material, group ) {\n\n\t\t\tswitch ( material.sorte + object.sorte ) {\n\n" + liste(k => "\t\t\t\tcase " + k + ": return renderObject" + k + "( object, scene, camera, geometry, material, group );\n") + "\n\t\t\t}\n\n\t\t\trenderObject( object, scene, camera, geometry, material, group );\n\n\t\t}";
+    src = src.slice(0, dessin.fin) + copies + choix + src.slice(dessin.fin);
+    const suite = bloc("function renderObjects( renderList, scene, camera ) {"), appel = /(?<=\t| )renderObject\(/g;
+    if (suite.texte.match(appel)?.length !== 2) throw new Error("three.js : renderObjects a changé");
+    src = src.slice(0, suite.debut) + suite.texte.replace(appel, "renderChoix(") + src.slice(suite.fin);
+    const photo = bloc("function memesValeurs( p, m, fog, scene, versEcran ) {");
+    src = src.slice(0, photo.fin) + liste(k => copie(photo.texte, [["function memesValeurs(", "function memesValeurs", 1]], k)) + src.slice(photo.fin);
+    rep("\t\tmemesValeurs: memesValeurs,", "\t\tmemesValeurs: memesValeurs,\n" + liste(k => "\t\tmemesValeurs" + k + ": memesValeurs" + k + ",\n").slice(0, -1));
+    // Étiquettes : hors des boucles for…in (une matière recopiée champ par champ ne doit pas les emporter).
+    const sortes = { Material: 6, MeshStandardMaterial: 0, MeshPhysicalMaterial: 6, MeshLambertMaterial: 2, MeshBasicMaterial: 4, Object3D: 1, Mesh: 0, InstancedMesh: 1, SkinnedMesh: 1, BatchedMesh: 1 };
+    rep("\nexport { ACESFilmicToneMapping,", "\n" + Object.entries(sortes).map(([c, v]) => "Object.defineProperty( " + c + ".prototype, 'sorte', { value: " + v + " } );\n").join("") + "\nexport { ACESFilmicToneMapping,");
+  }
   return src;
 }
 
