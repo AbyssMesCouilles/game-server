@@ -92,8 +92,9 @@ test("le lot dessine les habitants, les os suivent la marche et chaque cas parti
     met(); lot.prepareRender(); assert.equal(c.pivot.visible, true, nom); assert.equal(c.root.reusePose, false, nom); assert.equal(lot.cousu.getVisibleAt(p.i), false, nom);
     ote(); lot.prepareRender(); assert.equal(c.pivot.visible, false, nom); assert.equal(lot.cousu.getVisibleAt(p.i), true, nom);
   }
-  // couleurs unies (Ultra performance) : toujours dans le lot
-  globalThis.PLAIN3D = true; try { lot.prepareRender(); assert.equal(lot.vus, 3); assert.equal(lot.seuls, 0); } finally { globalThis.PLAIN3D = false; }
+  // couleurs unies : en Ultra performance toujours dans le lot, sinon un par un comme avant
+  globalThis.PLAIN3D = true; try { game.slowAnims = true; lot.prepareRender(); assert.equal(lot.vus, 3); assert.equal(lot.seuls, 0); game.slowAnims = false; lot.prepareRender(); assert.equal(lot.vus, 0); assert.equal(lot.seuls, 3); assert.equal(c.pivot.visible, true); assert.equal(lot.cousu.visible, false); } finally { globalThis.PLAIN3D = false; }
+  lot.prepareRender(); assert.equal(lot.vus, 3);
   // hors du champ, puis parti : il rend sa place
   b.char.root.visible = false; lot.prepareRender(); assert.equal(lot.vus, 2); npcs.delete("1"); lot.prepareRender(); assert.equal(b.char.pivot.visible, true); assert.equal(lot.places.filter(Boolean).length, 2);
   lot.active(false); assert.equal(c.pivot.visible, true); assert.equal(lot.cousu.visible, false); lot.active(true); lot.prepareRender();
