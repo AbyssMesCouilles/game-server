@@ -13,22 +13,29 @@ function jauge(largeur, hauteur, bord, z) {
   return { el: { parentElement: cadre }, cadre, lectures: () => lectures };
 }
 
-test("240 images par seconde ouvertes, quelle que soit la cadence du jeu", async () => {
+/** Remet l'horloge comme au chargement du jeu. */
+const neuve = page => Object.assign(page, { ouverte: true, due: 0, vue: 0, moy: 5, marge: 0 });
+
+test("480 images par seconde ouvertes quand le jeu va plus vite, jamais plus de 3 ms entre deux", async () => {
   const { page, battement } = await module_;
-  for (const fps of [350, 487, 1000, 2500, 4700]) {
-    page.due = 0; let n = 0;
-    for (let i = 0; i < fps * 10; i++) { battement(1000 + i * 1000 / fps); if (page.ouverte) n++; }
-    assert.ok(Math.abs(n / 10 - 240) < 1, `${fps} images/s : ${n / 10} écritures`);
+  for (const fps of [620, 1000, 2500, 4700]) {
+    neuve(page); let n = 0, der = 0, trou = 0;
+    for (let i = 0; i < fps * 11; i++) { const t = 1000 + i * 1000 / fps; battement(t); if (i < fps) { der = t; continue; } if (page.ouverte) { n++; trou = Math.max(trou, t - der); der = t; } }
+    assert.ok(Math.abs(n / 10 - 480) < 1, `${fps} images/s : ${n / 10} écritures`);
+    assert.ok(trou < 1000 / 480 + 1000 / fps, `${fps} images/s : trou de ${trou} ms`);
   }
 });
 
-test("sous 240 images par seconde, aucune image n'est sautée ; après un arrêt, pas de rafale", async () => {
+test("sous 400 images par seconde, aucune image n'est sautée, même à cadence irrégulière ; après un arrêt, pas de rafale", async () => {
   const { page, battement } = await module_;
-  page.due = 0;
-  for (let i = 0; i < 500; i++) { battement(1000 + i * 5); assert.equal(page.ouverte, true); }
+  for (const fps of [60, 144, 240, 350, 385]) {
+    neuve(page); let t = 1000, k = 7;
+    for (let i = 0; i < fps * 5; i++) { k = k * 16807 % 2147483647; t += 1000 / fps * (0.8 + 0.4 * k / 2147483647); battement(t); assert.equal(page.ouverte, true, `${fps} images/s, image ${i}`); }
+  }
+  neuve(page); for (let i = 0; i < 1000; i++) battement(1000 + i * 0.4);
   let n = 0;
-  for (let i = 0; i < 100; i++) { battement(9000 + i); if (page.ouverte) n++; }
-  assert.ok(n <= 26, `${n} images ouvertes en 100 ms`);
+  for (let i = 0; i < 250; i++) { battement(9000 + i * 0.4); if (page.ouverte) n++; }
+  assert.ok(n <= 50, `${n} images ouvertes en 100 ms`);
 });
 
 test("longueur arrondie au point : même bord que la valeur exacte, zéro et plein gardés", async () => {

@@ -2281,7 +2281,7 @@ export class PlaygroundGame {
   }
   /** Écart du viseur : glisse vers sa nouvelle valeur en 40 ms, à vitesse constante, en repartant de l'écart affiché. C'est le mouvement de
    *  l'ancienne transition CSS ; relancée à chaque image, elle laissait des milliers d'animations mortes au navigateur (0,2 ms par image en
-   *  bougeant ou en tirant). Écrit 240 fois par seconde au plus, avec les jauges, et plus du tout quand l'écart ne bouge pas.
+   *  bougeant ou en tirant). Les traits : 240 fois par seconde au plus, sur les images des jauges, et plus du tout quand l'écart ne bouge pas.
    *  direct : sans glisser (cercle du fusil à pompe, traits qui viennent d'apparaître, animations de l'interface coupées).
    *  neuve : la forme du viseur change sur cette image, l'écart part tout de suite avec elle. */
   moveCross(gap, direct, neuve) {
@@ -2291,8 +2291,8 @@ export class PlaygroundGame {
     let v = k < 1 ? this.gapFrom + (this.gapTo - this.gapFrom) * k : this.gapTo;
     if (neuf) { this.lastGap = gap; this.gapFrom = v; this.gapTo = Number(gap.toFixed(1)); this.gapAt = now; }
     if (direct) { v = this.gapTo; this.gapAt = -1e9; }
-    if (v === this.gapVu || (!page.ouverte && !neuve)) return;
-    this.gapVu = v; this.dom.cross.style.setProperty("--gap", v.toFixed(2) + "px");
+    if (v === this.gapVu || (!neuve && (!page.ouverte || (!direct && now - this.gapEcrit < 1000 / 240 - page.marge)))) return;
+    this.gapVu = v; this.gapEcrit = now; this.dom.cross.style.setProperty("--gap", v.toFixed(2) + "px");
   }
   /** Barre d'endurance : glisse en 0,1 s avec la courbe « ease » de CSS, comme sa transition d'avant, mais n'écrit que si son bord avance
    *  d'un point d'écran, au lieu d'une mise en page à chaque image. À l'arrêt, la valeur exacte. */
