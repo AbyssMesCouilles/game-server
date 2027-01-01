@@ -1322,7 +1322,7 @@ async function rehearseMenus(still, report, budget = 0) { // aussi au retour d'u
     const list = [...root.querySelectorAll("img")].filter(i => i.src && i.offsetParent).slice(0, 80);
     await Promise.race([Promise.allSettled(list.map(i => i.decode?.())), new Promise(r => setTimeout(r, 220))]); await frame();
   };
-  const steps = tabs.map(t => ["#tab-" + t, () => document.querySelector(`.tab[data-tab="${t}"]`).click(), { skins: 180, skills: 350 }[t]]); // cartes qui arrivent en animation : attendre qu'elles soient dessinées
+  const steps = tabs.map(t => ["#tab-" + t, () => document.querySelector(`.tab[data-tab="${t}"]`).click(), t === "skins" || t === "skills"]); // cartes qui arrivent en animation : dessinées une fois à leur place
   if (all) {
     renderLockerHome(); const drawn = await scenesOnDisk(); // écrans de chargement jamais dessinés sur ce PC : une dizaine de scènes 3D, trop long ici, elles se feront à leur première visite
     const cats = [...$("lockerHome").querySelectorAll("[data-lc]")].map(b => b.dataset.lc).filter(c => c !== "loadings" || drawn);
@@ -1342,7 +1342,8 @@ async function rehearseMenus(still, report, budget = 0) { // aussi au retour d'u
             skillTreePage(b.id, sk, L);
           }
         }
-        if (steps[i][2]) { await new Promise(r => setTimeout(r, steps[i][2])); await frame(); } } catch (e) { console.warn("menu non préparé", steps[i][0], e); }
+        // l'arrivée est menée à sa fin d'un coup : l'attendre prenait une demi-seconde à chaque chargement (une animation sans fin refuse, elle est laissée)
+        if (steps[i][2]) { for (const a of document.querySelector(steps[i][0]).getAnimations({ subtree: true })) try { a.finish(); } catch {} await frame(); } } catch (e) { console.warn("menu non préparé", steps[i][0], e); }
     }
   } finally {
     if (!$("settings").classList.contains("hidden")) closeSettings(); show("modesModal", false); lockCat = null;

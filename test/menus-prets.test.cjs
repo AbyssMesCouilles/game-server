@@ -22,3 +22,7 @@ test("Pastilles des revêtements : gardées sur le disque, repeintes dès qu'un 
   assert.match(items, /disk\.art !== SWATCH_ART/); assert.match(items, /filter\(\(\[, css\]\) => css !== rien\)/); assert.match(items, /COAT_DEF\[id\] && typeof css === "string" && !coatCss\.has\(id\)/);
   assert.ok(main.indexOf("loadCoatSwatches();\n") < main.indexOf("await rehearseMenus("), "relues avant la répétition");
 });
+test("Répétition des menus : les arrivées animées sont menées à leur fin, jamais attendues", () => {
+  const f = main.slice(main.indexOf("async function rehearseMenus("), main.indexOf("const RAR_COL = {"));
+  assert.match(f, /getAnimations\(\{ subtree: true \}\)\) try \{ a\.finish\(\); \} catch \{\}/); assert.doesNotMatch(f, /setTimeout\(r, steps\[i\]\[2\]\)/);
+});
