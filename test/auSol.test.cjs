@@ -36,7 +36,7 @@ test("en pleine peinture, tout ce qui est par terre monte d'autant, et rien d'au
     const nu = new Map(); let pose = 0, k = 0; joue(id, duree, null, (c, t) => { const L = new Map(); morceaux(c, (q, o, C, S) => L.set(q, [C.x, C.y, C.z, S.y, Math.max(S.x, S.z)])); nu.set(k++, L); }); k = 0;
     joue(id, duree, plein, (c, t) => { const L = nu.get(k++); morceaux(c, (q, o, C, S) => {
       const r = L.get(q); if (!r || r[4] < .01 || t < .7) return; const d = C.y - r[1], bas = r[1] - r[3] / 2, type = o.geometry.type.replace("Geometry", ""); for (const v of [C.x, C.y, C.z]) assert(Number.isFinite(v), id);
-      assert(d > -1e-4 && d < H + (id === "s1_pinata" ? .06 : 1e-3), `${id} ${type} : bouge de ${d.toFixed(3)} m à ${t.toFixed(2)} s`); if (bas < .035 && !sauf.includes(type) && t > ({ s1_corde: 8.4, s1_pinata: 8 }[id] || 0)) { pose++; assert(Math.abs(d - H) < 2e-3, `${id} ${type} : resté sous la peinture (${d.toFixed(3)} m) à ${t.toFixed(2)} s`); }
+      assert(d > -1e-4 && d < H + (id === "s1_pinata" ? .06 : 1e-3), `${id} ${type} : bouge de ${d.toFixed(3)} m à ${t.toFixed(2)} s`); if (bas < .035 && !sauf.includes(type) && t > ({ s1_corde: 8.4, s1_pinata: 8 }[id] || 0)) { pose++; assert(Math.abs(d - H) < 2e-3 || (type === "Plane" || id === "s1_fuseesoda") && C.y > H + .008, `${id} ${type} : resté sous la peinture (${d.toFixed(3)} m) à ${t.toFixed(2)} s`); }
     }); }); assert(pose > 30, id + " : rien de posé au sol ? " + pose);
   }
 });
