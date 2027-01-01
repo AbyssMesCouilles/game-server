@@ -5,7 +5,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import S from "../../shared/stats.js";
 import { audio } from "./audio.js";
 import { settings, keyLabel } from "./settings.js";
-import { page, style, texte } from "./ecrits.js";
+import { page, style, texte, classe } from "./ecrits.js";
 
 const $ = id => document.getElementById(id);
 const v3 = new THREE.Vector3();
@@ -101,7 +101,7 @@ export class CombatFx {
     if (c) {
       const left = c.hit - now, k = Math.max(0, Math.min(1, left / Math.max(1, c.hit - c.start)));
       if (page.ouverte || !c.vu) { c.vu = true; style(this.ring, "--k", k.toFixed(3)); }
-      this.ring.classList.toggle("now", left < 380 && left > -60);
+      classe(this.ring, "now", left < 380 && left > -60);
       if (left < -250) { this.cue = null; this.ring.classList.add("hidden"); }
       else if (!this.g.horde?.zs.has(c.id)) { this.cue = null; this.ring.classList.add("hidden"); }
     }
