@@ -57,7 +57,7 @@ import { Journal } from "./journal.js";
 import { buildSecret } from "./secret.js";
 import { releveSol } from "./solVisible.js";
 import { TagLayer, nameLines } from "./tags.js";
-import { page, battement, style, auPoint } from "./ecrits.js";
+import { page, battement, auPoint } from "./ecrits.js";
 import { buildFlying } from "./flying.js";
 import { Forklifts } from "./forklift.js";
 const SP_R = new THREE.Vector3(), SP_D = new THREE.Vector3(), SP_O = new THREE.Vector3(), SP_Q = new THREE.Quaternion();
@@ -1655,7 +1655,7 @@ export class PlaygroundGame {
     this.shops?.update(dt);
     if (this.ambient) { const pl = this.ambPl ||= []; pl.length = 0; pl.push(this.pos); for (const r of this.remotes.values()) pl.push(r.char.root.position); this.ambient.update(dt, this.camera.position, pl); }
     this.updateRemoteWeapons(dt);
-    if (this.healGlowT > 0) { this.healGlowT -= dt; const el = this.dom.healGlow ||= document.getElementById("hud")?.appendChild(Object.assign(document.createElement("div"), { className: "heal-glow" })); if (el && (page.ouverte || this.healGlowT <= 0)) style(el, "opacity", Math.max(0, this.healGlowT / 0.4).toFixed(2)); }
+    if (this.healGlowT > 0) { this.healGlowT -= dt; const el = this.dom.healGlow ||= document.getElementById("hud")?.appendChild(Object.assign(document.createElement("div"), { className: "heal-glow" })); if (el) el.style.opacity = Math.max(0, this.healGlowT / 0.4).toFixed(2); }
     this.stepRagdolls(dt);
     this.fx.update(dt);this.detail.tick(dt);
     // la musique de danse s'arrête dès que l'emote s'arrête
