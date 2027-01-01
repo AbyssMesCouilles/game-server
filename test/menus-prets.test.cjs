@@ -38,6 +38,7 @@ test("Pastilles : ni toile vide (128 ou 256 points), ni texte peint sans sa poli
   assert.deepEqual(await essai(256, "là", { art: "autre", list: [["ancien", "url(x)"]] }), ["bon", "s1_fuselage"], "motifs changés : rien n'est repris");
 });
 test("Motifs de la vague 3 : tous peints d'avance, au salon ou derrière le chargement, jamais à la première arme vue", () => {
+  const nettete = lit("public/js/sugarAtelierMotifs.js").match(/mat\.map\.anisotropy = (\d)/)[1]; assert.match(lit("public/js/items.js"), new RegExp(`"atelier"\\) map\\.anisotropy = ${nettete};`), "même netteté qu'une arme déjà posée : le réglage ne compte plus après l'envoi");
   const w = lit("public/js/warmup.js"), C = JSON.parse(lit("shared/coats.json")), vague = C.filter(c => c.wave).map(c => c.id), longs = JSON.parse(w.match(/MOTIFS_LONGS = (\[[^\]]+\])/)[1]);
   assert.ok(vague.length >= 30 && longs.every(id => vague.includes(id)));
   assert.match(w, /steps\.push\(images, \.\.\.COATS\.filter\(c => c\.wave && !MOTIFS_LONGS\.includes\(c\.id\)\)\.map\(c => \(\) => motif\(c\.id\)\)\);/); assert.match(w, /if \(c\.wave\) continue;/, "les autres passent par le gardien");

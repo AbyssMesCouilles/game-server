@@ -1056,6 +1056,7 @@ const coatMaps = new Map();
 export function coatMap(id) {
   if (coatMaps.has(id)) return coatMaps.get(id);
   const cv = coatCanvasOf(id); let map = null; if (cv) { map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; }
+  if (map && COAT_DEF[id][0] === "atelier") map.anisotropy = 4; // comme atelierLife : trop tard une fois l'image envoyée
   coatMaps.set(id, map); return map;
 }
 export function coatMaterial(id) {
