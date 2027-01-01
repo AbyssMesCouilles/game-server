@@ -109,6 +109,7 @@ export class SpriteBatch {
     this.cap = cap;
     const mk = n => new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n).setUsage(THREE.DynamicDrawUsage);
     this.pos = mk(3); this.sr = mk(3); this.col = mk(4);
+    this.posBits = enBits(this.pos.array); this.srBits = enBits(this.sr.array); this.colBits = enBits(this.col.array);
     this.geo.setAttribute("iPos", this.pos); this.geo.setAttribute("iSR", this.sr); this.geo.setAttribute("iCol", this.col);
   }
   /** Nouveau sprite (couleur, opacité) : à manipuler comme un THREE.Sprite. */
@@ -126,21 +127,29 @@ export class SpriteBatch {
     const last = this.live.pop(); if (last !== s) { this.live[s.slot] = last; last.slot = s.slot; }
     s.slot = -1; if (!keep && this.free.length < 512) { s.root = null; this.free.push(s); }
   }
-  /** Recopie les sprites visibles dans les tampons (une fois par image, avant le rendu). */
+  /** Recopie les sprites visibles dans les tampons (une fois par image, avant le rendu). Chaque tampon ne part vers la carte
+   *  graphique que s'il a changé au bit près, du premier au dernier sprite modifié : le décor bouge 45 fois par seconde. */
   sync() {
     const L = this.live; let n = 0;
     if (this.cap < 8192 && L.length > this.cap) this.grow(Math.min(8192, Math.max(L.length, this.cap * 2)));
-    const P = this.pos.array, R = this.sr.array, C = this.col.array, cap = this.cap;
+    const P = this.pos.array, R = this.sr.array, C = this.col.array, cap = this.cap, PB = this.posBits, RB = this.srBits, CB = this.colBits;
+    let p0 = cap, p1 = 0, r0 = cap, r1 = 0, c0 = cap, c1 = 0;
     for (let i = 0; i < L.length && n < cap; i++) {
       const s = L[i], m = s.material; if (!s.visible || m.opacity <= 0.002 || (s.root && (!s.root.visible || !s.root.parent))) continue;
-      const a = n * 3, b = n * 4;
+      const a = n * 3, b = n * 4; let x = PB[a], y = PB[a + 1], z = PB[a + 2];
       P[a] = s.position.x; P[a + 1] = s.position.y; P[a + 2] = s.position.z;
+      if (PB[a] !== x || PB[a + 1] !== y || PB[a + 2] !== z) { if (!p1) p0 = n; p1 = n + 1; }
+      x = RB[a]; y = RB[a + 1]; z = RB[a + 2];
       R[a] = s.scale.x; R[a + 1] = s.scale.y; R[a + 2] = m.rotation;
+      if (RB[a] !== x || RB[a + 1] !== y || RB[a + 2] !== z) { if (!r1) r0 = n; r1 = n + 1; }
+      x = CB[b]; y = CB[b + 1]; z = CB[b + 2]; const w = CB[b + 3];
       C[b] = m.color.r; C[b + 1] = m.color.g; C[b + 2] = m.color.b; C[b + 3] = m.opacity;
+      if (CB[b] !== x || CB[b + 1] !== y || CB[b + 2] !== z || CB[b + 3] !== w) { if (!c1) c0 = n; c1 = n + 1; }
       n++;
     }
     this.geo.instanceCount = n; this.mesh.visible = n > 0; // lot vide : three.js ne le traite même pas
-    if (n) { uploadSpan(this.pos, 0, n); uploadSpan(this.sr, 0, n); uploadSpan(this.col, 0, n); }
+    // (rien de changé : fin = 0, uploadSpan ne fait rien ; un envoi resté en attente est gardé)
+    uploadSpan(this.pos, p0, p1, true); uploadSpan(this.sr, r0, r1, true); uploadSpan(this.col, c0, c1, true);
   }
   clear() { for (const s of this.live) s.slot = -1; this.live.length = 0; this.geo.instanceCount = 0; }
   dispose() { this.clear(); this.group.delete(this); this.mesh.removeFromParent(); this.geo.dispose(); this.mat.dispose(); }
