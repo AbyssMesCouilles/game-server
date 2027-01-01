@@ -204,9 +204,11 @@ export class HabitantsLot {
     const r = this.renderer, gl = r.getContext(), src = map.source; x.seul = performance.now();
     src.dataReady = false; try { r.initTexture(map); } finally { src.dataReady = true; } // la place est réservée, rien n'est envoyé
     const tex = S.get(map).__webglTexture; if (!tex) return;
-    const avant = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); this.cadre ||= gl.createFramebuffer();
+    const avant = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); if (!this.cadre || !gl.isFramebuffer(this.cadre)) this.cadre = gl.createFramebuffer(); // refait après un redémarrage de la carte graphique
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.cadre); gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.gl, 0, i);
-    r.state.bindTexture(gl.TEXTURE_2D, tex); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, this.cote, this.cote); gl.generateMipmap(gl.TEXTURE_2D); r.state.unbindTexture();
+    // copie impossible ou refusée par le pilote : envoi normal depuis le dessin d'origine, comme avant
+    if (gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) map.needsUpdate = true;
+    else { gl.getError(); r.state.bindTexture(gl.TEXTURE_2D, tex); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, this.cote, this.cote); gl.generateMipmap(gl.TEXTURE_2D); r.state.unbindTexture(); if (gl.getError()) map.needsUpdate = true; }
     gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, avant);
   }
   /** Personnage dessiné seul dans cette image : ses motifs rendus reviennent avant le dessin. */
