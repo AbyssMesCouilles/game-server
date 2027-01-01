@@ -268,12 +268,12 @@ function launchStep(label, percent) {
     if (typeof L.vsync === "boolean") settings.vsync = L.vsync; // réglable aussi dans le launcher : c'est lui qui dit ce qui est vraiment appliqué
     if (L.api === "webgpu") lobbyChar?.setSkin(lobbyChar.skin); // maillages séparés, exigés par WebGPU
     if (L.api === "webgpu") startWebGPU(renderer, text => toast(text, "info", { timeout: 8000 }));
-    if (L.fellBack) toast(`${GPU_APIS.find(a => a[0] === L.fellBack)?.[1] || L.fellBack} n'a pas pu afficher le jeu sur ce PC : retour au moteur automatique (DirectX 11).`, "error", { timeout: 12000 });
+    if (L.fellBack) toast(`${GPU_APIS.find(a => a[0] === L.fellBack)?.[1] || L.fellBack} n'a pas pu afficher le jeu sur ce PC : retour à DirectX 11.`, "error", { timeout: 12000 });
     // moteur demandé mais pas démarré (pas pris en charge par ce PC ou ce pilote) : retour à l'automatique, dit clairement
     const want = { d3d11on12: "DirectX 12", vulkan: "Vulkan", gl: "OpenGL" }[L.api];
     if (want && gpu.api !== want && /DirectX|Vulkan|OpenGL/.test(gpu.api)) {
       L.api = "auto"; chooseGpu("auto").catch(() => {});
-      return toast(`${want} n'a pas démarré sur ce PC (${gpu.api} utilisé) : retour au moteur automatique.`, "error", { timeout: 12000 });
+      return toast(`${want} n'a pas démarré sur ce PC (${gpu.api} utilisé) : retour à DirectX 11.`, "error", { timeout: 12000 });
     }
     setTimeout(() => { if (gpuDraws()) confirmGpu(); }, 2500);
   });

@@ -23,7 +23,8 @@ export async function setFullscreen(on) {
 // ---------- Moteur graphique ----------
 // WebGL est traduit par ANGLE vers l'API du système : sous Windows, Direct3D 11 par défaut. Le lanceur PC peut en
 // imposer une autre (DirectX 12, Vulkan, OpenGL) au prochain lancement ; un essai qui n'affiche rien revient à l'auto.
-export const GPU_APIS = [["auto", "Auto (DirectX 11)"], ["d3d11on12", "DirectX 12"], ["vulkan", "Vulkan"], ["gl", "OpenGL"], ["webgpu", "WebGPU (expérimental)"]];
+// « auto » = choix de WebView2, toujours DirectX 11 : le libellé le dit tel quel (aucune adaptation au PC).
+export const GPU_APIS = [["auto", "DirectX 11 (conseillé)"], ["d3d11on12", "DirectX 12"], ["vulkan", "Vulkan"], ["gl", "OpenGL"], ["webgpu", "WebGPU (expérimental)"]];
 /** api : moteur réellement utilisé (lu dans le pilote) ; launcher : { api, fellBack } du lanceur (null = lanceur trop ancien). */
 export const gpu = { api: "", launcher: null };
 /** Nom lisible du moteur utilisé par un contexte WebGL. */
