@@ -338,10 +338,12 @@ function banknote() {
 
 function premiere(c, { holdInHand, fxGlowTex }) {
   const g = group(c.root), cigar = group(g);
-  const toiles = [], toile = (m, l, h, dx) => toiles.push(nappe(m, () => new THREE.BoxGeometry(l, h, 4.3 - (l < 1 ? .01 : 0), dx, 1, 43), { lisse: true, lampe: [c, -.66, .66, -2.15, 2.15, .031] }));
-  toile(box(g, paint(0xca1034), 1.32, .022, 4.3, 0, .018, 0), 1.32, .022, 14);
+  // à cheval sur un bord, le tapis a des points juste sous ses galons, pour que les galons restent entiers
+  const fine = large => { const q = new THREE.BoxGeometry(large ? 1.32 : .021, large ? .022 : .021, large ? 4.3 : 4.29, large ? 14 : 1, 1, 43), P = q.attributes.position; if (!large) return q.translate(0, .002, 0); for (let i = 0; i < P.count; i++) if (abs(abs(P.getX(i)) - .566) < .02) P.setX(i, Math.sign(P.getX(i)) * .604); return q; };
+  const toiles = [], toile = (m, large) => toiles.push(nappe(m, () => fine(large), { lisse: true, lampe: [c, -.66, .66, -2.15, 2.15, .031] }));
+  toile(box(g, paint(0xca1034), 1.32, .022, 4.3, 0, .018, 0), true);
   const gold = paint(0xffc558, { metalness: .58, roughness: .32 });
-  for (const s of [-1, 1]) toile(box(g, gold, .021, .021, 4.29, .604 * s, .021, 0), .021, .021, 1);
+  for (const s of [-1, 1]) toile(box(g, gold, .021, .021, 4.29, .604 * s, .021, 0), false);
   const sol = suitSol(c, () => { const Z = zone(c, -.66, .66, -2.15, 2.15, .12); for (const n of toiles) { n.pose(Z); n.suit(); } });
   mesh(cigar, new THREE.CylinderGeometry(.019, .017, .205, 10), paint(0x743517), 0, .046, 0);
   mesh(cigar, new THREE.CylinderGeometry(.02, .02, .031, 10), gold, 0, .047, 0);

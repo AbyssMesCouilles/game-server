@@ -48,7 +48,7 @@ export function nappe(m, fine, { lisse = false, lampe = null, lieu = false } = {
       const P = G.attributes.position, N = lisse ? G.attributes.normal : null, X = lieu ? 0 : m.position.x, W = lieu ? 0 : m.position.z;
       for (let k = 0; k < P.count; k++) {
         const x = X + B[k * 3] * s, z = W + B[k * 3 + 2] * s; P.setY(k, B[k * 3 + 1] + Z.y(x, z)); if (!N || s !== 1 || N.getY(k) < .3) continue;
-        const a = (Z.y(x - .08, z) - Z.y(x + .08, z)) / .16, b = (Z.y(x, z - .08) - Z.y(x, z + .08)) / .16, l = sqrt(a * a + b * b + 1); N.setXYZ(k, a / l, 1 / l, b / l);
+        const a = (Z.y(x - .16, z) - Z.y(x + .16, z)) / .32, b = (Z.y(x, z - .16) - Z.y(x, z + .16)) / .32, l = sqrt(a * a + b * b + 1); N.setXYZ(k, a / l, 1 / l, b / l);
       }
       P.needsUpdate = true; if (N && s === 1) N.needsUpdate = true;
     },
