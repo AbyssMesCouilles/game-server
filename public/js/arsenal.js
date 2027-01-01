@@ -81,6 +81,7 @@ export const Arsenal = {
     this.me.setWeapon(kind, mods, this.room.state.players.get(this.sid)?.coat || null);
     if(kind==="breadstick") this.me.held?.userData.wear?.(this.ammo[this.sl]);
     if (prev !== kind) {
+      if (prev) this.me.degaine(); // geste de 0,2 s : fini avant que l'arme puisse tirer
       this.cancelReload(); this.cancelCharge(); this.stopFlame(); this.bloom = 0; this.extraZoom = false; this.pumpT = -1; this.inBurst = false;
       this.me.setReloadState(null); // pompe en train d’être réarmée : la pose ne reste pas collée à l’arme suivante
       this.nextShot = Math.max(this.nextShot, performance.now() + 200); // temps de sortie de l'arme
@@ -99,14 +100,14 @@ export const Arsenal = {
     this.sl = i; this.selLock = performance.now() + 600;
     this.room.send("inv:sel", i); this.cancelHeal();
     this.refreshWeapon(); this.renderHotbar();
-    if (!silent) audio.play("equip");
+    if (!silent) audio.play("equip", { vol: 1.3, arme: this.kind });
   },
   cycleSlot(dir) {
     const order = [-1, 0, 1, 2, 3, 4].filter(i => i < 0 || this.inv[i].k);
     if (this.horde?.isRoid()) return this.selectSlot(order.find(i => i >= 0) ?? -1); // la molette obéit aux mêmes règles que les touches
     let k = order.indexOf(this.sl); if (k < 0) k = 0;
     const next = order[(k + dir + order.length) % order.length];
-    if (next !== this.sl) { this.sl = next; this.selLock = performance.now() + 600; this.room.send("inv:sel", next); this.cancelHeal(); this.refreshWeapon(); this.renderHotbar(); audio.play("equip", { vol: 0.7 }); }
+    if (next !== this.sl) { this.sl = next; this.selLock = performance.now() + 600; this.room.send("inv:sel", next); this.cancelHeal(); this.refreshWeapon(); this.renderHotbar(); audio.play("equip", { vol: 1.1, arme: this.kind }); }
   },
   /** Escalade, couteaux seuls, braquage : le serveur refuse de lâcher un objet. */
   noDrop() {
@@ -373,7 +374,7 @@ export const Arsenal = {
     else if (proj || st.arch === "ricochet") this.fx.shot(muzzle, muzzle.clone().addScaledVector(base, 0.3), { silent: st.silent, noTrail: true, color: SWEET[st.kind] || sweetShotColor(st.kind) });
     const vt = this.horde ? null : this.viewTimes();
     this.room.send("fire", this.room.state.wire === 1 ? wire.fire(origin, dirs, chargeK, vt, this.horde?.viewStamp || 0) : { o: { x: origin.x, y: origin.y, z: origin.z }, d: dirs, c: chargeK, vt });
-    audio.play("gunshot", { w: st.snd, s: st.silent, k: chargeK });
+    audio.play("gunshot", { w: st.snd, s: st.silent, k: chargeK, arme: this.kind });
     // recul : vertical, latéral, dispersion qui s'accumule
     const ka = (this.aiming ? 0.65 : 1) * (this.crouching ? 0.85 : 1) * (st.bipod && this.crouching ? 0.55 : 1);
     this.kick.pitch += st.kickUp * ka * (st.arch === "charge" ? 0.5 + chargeK : 1);

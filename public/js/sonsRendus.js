@@ -3,6 +3,7 @@
 // une source pour le son direct, une pour l'écho. Volume, direction et lieu passent par les mêmes nœuds qu'avant, réglés à chaque tir.
 // Chaque variante est un tirage complet de la recette (hauteur, bruit, douilles). Le direct et l'écho ne partagent aucun tirage :
 // n'importe quel direct va donc avec n'importe quel écho, et 8 × 4 font 32 tirs différents.
+import { voix } from "./degaine.js";
 const CORPS = 8, ECHOS = 4, DUREE = 1.45;
 // Silence : 120 dB sous le maximum. Mémoire : 68 Mo à 48 kHz, le double à 96 kHz ; au-delà du plafond, les armes absentes restent en direct.
 const MUET = 1e-6, PLAFOND = 140e6;
@@ -44,11 +45,11 @@ export class SonsRendus {
   joue(nom, o) {
     const t = this.tables.get(cleDe(nom, o)); if (!t) return false;
     const A = this.a, d = A.out(o.vol ?? 1, o.pan || 0, o.rel);
-    this.lit(this.tire(t.corps), d); if (t.echos) this.lit(this.tire(t.echos), A.sfxReverb());
+    const h = nom === "gunshot" && o.arme ? voix(o.arme) : 1; this.lit(this.tire(t.corps), d, h); if (t.echos) this.lit(this.tire(t.echos), A.sfxReverb(), h);
     return true;
   }
-  lit(tampon, sortie) {
-    const c = this.a.ctx, s = c.createBufferSource(); s.buffer = tampon; s.connect(sortie); s.start(); this.a.keep(s, c.currentTime + tampon.duration);
+  lit(tampon, sortie, hauteur = 1) {
+    const c = this.a.ctx, s = c.createBufferSource(); s.buffer = tampon; if (hauteur !== 1) s.playbackRate.value = hauteur; s.connect(sortie); s.start(); this.a.keep(s, c.currentTime + tampon.duration / hauteur);
   }
   /** Au hasard, mais jamais un des derniers tirages entendus : ils sont rangés à la fin de la liste. */
   tire(L) {

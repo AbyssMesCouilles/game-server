@@ -550,7 +550,7 @@ export class PlaygroundGame {
         r.prevAnim = p.anim;
         r.char.setAimPitch(p.anim === "aim" ? p.pitch : p.pitch * 0.4);
         r.char.setAiming(p.anim === "aim" && !!S.def(p.weapon)?.mag); r.char.umOpen = p.weapon === "umbrella" && (p.anim === "aim" || p.anim === "fall") && !(r.char.umBroken > performance.now());
-        if (r.char.weapon !== p.weapon || r.wmods !== p.wmods || r.char.coatSpec !== (p.coat || null)) { r.wmods = p.wmods; r.char.setWeapon(p.weapon, p.wmods ? p.wmods.split(",") : [], p.coat || null); }
+        if (r.char.weapon !== p.weapon || r.wmods !== p.wmods || r.char.coatSpec !== (p.coat || null)) { const avant = r.char.weapon, connu = r.wmods !== undefined; r.wmods = p.wmods; r.char.setWeapon(p.weapon, p.wmods ? p.wmods.split(",") : [], p.coat || null); if (connu && avant !== p.weapon && !this.warmSteps) { r.char.degaine(); if (r.char.root.visible && r.char.root.position.distanceToSquared(this.pos) < 100) audio.play("equip", { ...this.spatial(r.char.root.position, 10), arme: p.weapon }); } }
         if (p.weapon === "breadstick" && p.sl >= 0) r.char.held?.userData.wear?.(p.inv[p.sl]?.a);
         if (r.char.isDown !== p.down) r.char.setDown(p.down);
         if (r.char.stunned !== p.stunned) { r.char.setStunned(p.stunned); if (p.stunned) this.fx.zap(this.v1.copy(r.char.root.position).setY(r.char.root.position.y + 1.2)); }
@@ -780,7 +780,7 @@ export class PlaygroundGame {
       // un silencieux porte beaucoup moins loin ; le sniper lourd s'entend de très loin
       const d = o.distanceTo(this.camera.position), reach = (m.s ? 35 : 90) * Math.max(0.6, D.loud || 1), s = this.spatial(o);
       s.vol = Math.max(m.s ? 0.05 : 0.2, 1 - d / reach) * Math.min(1.3, 0.7 + (D.loud || 1) * 0.3);
-      audio.play("gunshot", { ...s, far: d > 30, w: D.snd || m.w, s: !!m.s });
+      audio.play("gunshot", { ...s, far: d > 30, w: D.snd || m.w, s: !!m.s, arme: m.w });
       if ((m.w === "shotgun" || m.w === "s1_macaron" || m.w === "dragon") && r) audio.later(() => {
         if (r.char.weapon !== m.w) return;
         r.char.playReload("pump", 0.45); audio.play("pump", this.spatial(r.char.root.position));

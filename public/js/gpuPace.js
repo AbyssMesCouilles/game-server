@@ -34,7 +34,7 @@ export const gpuPace = {
   // le jeu gelait 200 à 600 ms, plusieurs fois par seconde. Deux gels proches : l'intervalle est calé sur les images vraiment passées.
   debit: 0, gels: 0, gelAt: 0, voulue: false, depuis: 0, passees: 0, debitFin: 0, tenue: 30000, // debit : vrai temps de la carte / temps annoncé, 0 = le pilote dit vrai
   gel(now, frameMs) {
-    if (!this.ext || this.wg || this.ms < 0.8 || this.n < 60) { this.debit = this.gels = this.depuis = 0; return; } // carte peu chargée : un gel vient d'ailleurs (chargement, fenêtre réduite)
+    if (this.lag <= 8 || !this.ext || this.wg || this.ms < 0.8 || this.n < 60) { this.debit = this.gels = this.depuis = 0; return; } // seul DirectX 11 sur 12 annonce la moitié du vrai temps ; carte peu chargée : un gel vient d'ailleurs (chargement, fenêtre réduite)
     if (!this.depuis || now - this.depuis > 4000 && now - this.gelAt > 2500) { this.depuis = now; this.passees = 0; }
     this.passees++;
     if (this.debit && now > this.debitFin) { this.debit *= 0.95; this.debitFin = now + this.tenue; if (this.debit < 1.05) this.debit = 0; } // on retente un peu plus vite, de plus en plus rarement

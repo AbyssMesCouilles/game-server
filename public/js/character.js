@@ -1121,7 +1121,7 @@ export class Character {
     this.punchT = this.kickT = this.parryT = this.climbT = this.airT = this.healT = this.recoilT = this.flashT = this.airW =
     this.overlayW = this.crouchW = this.slideW = this.healW = this.stepPhase = this.lean = this.roll = this.landT =
     this.landK = this.flinchT = this.flinchDir = this.aimPitch = this.reloadK = this.inspectT = this.attackT = this.attackDur =
-    this.throwT = this.downW = NaN; // vraie valeur de départ juste après
+    this.throwT = this.degT = this.downW = NaN; // vraie valeur de départ juste après
     this.palmDist = this.frameDt = this.umK = this.proneW = this.twist = this.idleT = this.yawRateS = this.accS = this.leanA =
     this.bankA = this.peek = this.peekT = this.strideK = this.drop = this.reloadLook = this.wallK = this.wallAt =
     this.wallTarget = this.handsMoved = this.gaze = this.gazeY = this.gazeTarget = this.gazePitch = this.moveDir =
@@ -1154,7 +1154,7 @@ export class Character {
     this.healing = ""; this.reloadK = -1;
     this.itemCache = new Map(); this.held = null; this.heldKey = ""; this.weaponMods = []; this.healItems = {};
     this.inspectT = -1; this.magCheck = false;
-    this.attackT = -1; this.attackAnim = ""; this.attackDur = 0.35; this.throwT = -1;
+    this.attackT = -1; this.attackAnim = ""; this.attackDur = 0.35; this.throwT = -1; this.degT = -1;
     this.reloadState = null; this.remoteReload = null; this.downW = 0; this.isDown = false; this.stunned = false; this.handMag = null;
     if (template) this.buildFromTemplate(); else this.buildFallback();
     this.setSkin(skin);
@@ -1497,6 +1497,8 @@ export class Character {
   /** Attaque au corps-à-corps : stab | swing | slam. */
   attack(anim, dur) { this.attackT = 0; this.attackAnim = anim || "stab"; this.attackDur = dur || 0.35; }
   throwAnim() { this.throwT = 0; }
+  /** L'arme vient d'être sortie : elle monte de la hanche (ou de l'épaule pour les longues) à sa place, en 0,2 s. */
+  degaine() { this.degT = this.held ? 0 : -1; }
   setDown(on) { this.isDown = !!on; this.refreshHeld(); }
   setStunned(on) { this.stunned = !!on; }
   refreshHeld() {
@@ -1606,6 +1608,7 @@ export class Character {
     if (this.landT >= 0) { this.landT += dt; if (this.landT > 0.35) this.landT = -1; }
     if (this.flinchT >= 0) { this.flinchT += dt; if (this.flinchT > 0.35) this.flinchT = -1; }
     if (this.attackT >= 0) { this.attackT += dt; if (this.attackT > this.attackDur) this.attackT = -1; }
+    if (this.degT >= 0) { this.degT += dt; if (this.degT >= 0.2) this.degT = -1; }
     if (this.throwT >= 0) { this.throwT += dt; if (this.throwT > 0.5) this.throwT = -1; }
     if (this.raiseT >= 0) { this.raiseT += dt; if (this.raiseT > 1.1) this.raiseT = -1; }
     if (this.jetLeft > 0) { // le jetpack arrive (grossit) puis repart (rétrécit)
@@ -1949,6 +1952,7 @@ export class Character {
       const k = Math.sin(Math.min(1, this.parryT / 0.4) * Math.PI);
       limb("Right", "Arm", "ForeArm", "Hand", [V(-0.2, 0.1, 1), V(0.6, 0.55, 0.3)], k); limb("Left", "Arm", "ForeArm", "Hand", [V(0.2, 0.1, 1), V(-0.6, 0.55, 0.3)], k);
     }
+    if (this.degT >= 0 && this.held?.visible && !this.ragdoll && !this.aiming) twistBone(b.Spine2, 0.06 * (1 - smooth(this.degT / 0.2)), -0.1 * (1 - smooth(this.degT / 0.2)), 1);
     // Rechargement : le regard descend sur l'arme, le buste se penche et se tourne un peu vers elle
     if (this.held?.visible && !this.ragdoll && b.Head) {
       const rl = this.currentReload();
@@ -2178,6 +2182,13 @@ export class Character {
     this.wallAt=t;
     if(!melee && !rl && (wall>.01 || guard)){
       const lower=Math.max(wall,guard*.62);aimFrame=false;pitch-=lower*1.04;oz-=lower*.22;oy-=lower*.14;
+    }
+    // l'arme vient d'être sortie : elle monte de la hanche, les longues et les battes passent l'épaule. En visée, le geste est plus discret
+    if (this.degT >= 0 && this.attackT < 0 && this.throwT < 0) {
+      const k = (1 - ease(Math.min(1, this.degT / 0.2))) * (this.aiming ? 0.45 : 1);
+      if (hold === "2h") { ox += 0.07 * k; oy -= 0.17 * k; oz -= 0.05 * k; pitch -= 0.75 * k; roll += 0.35 * k; }
+      else if (hold === "bat") { ox += 0.05 * k; oy += 0.1 * k; oz -= 0.1 * k; pitch += 0.6 * k; }
+      else { ox += 0.06 * k; oy -= 0.14 * k; oz -= 0.2 * k; pitch -= 0.8 * k; roll += 0.25 * k; }
     }
     // repère de l'arme (avant / haut / gauche)
     hGR.copy(hRight).applyAxisAngle(hUp, yaw); hGF.copy(hFwd).applyAxisAngle(hUp, yaw).applyAxisAngle(hGR, pitch).normalize();
