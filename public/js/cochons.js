@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import COCHONS from "../../shared/cochons.js";
 import { audio } from "./audio.js";
+import { reperePieces, matiereBiere, nouvelleBiere, animeBiere, calmeBiere, avanceLot, lotBiere } from "./biere.js";
 
 export const estCochon = COCHONS.estCochon;
 const prets = new Map(), enCours = new Map();
@@ -39,10 +40,11 @@ export function chargeCochon(id) {
       for (const k of ["map", "normalMap", "roughnessMap"]) if (M[k]) { M[k].anisotropy = 4; textures.add(M[k]); }
       modele.add(m); await pause();
     }
+    if (id === "cochon_bierre") reperePieces(modele);
     if (rendu) try { // une texture à la fois, puis les shaders en parallèle : rien ne fige la partie
       for (const t of textures) { rendu.initTexture(t); await pause(); }
       const nez = modele.children.find(m => m.morphTargetInfluences); nez.visible = true;
-      if (rendu.compileAsync && decor?.()) await Promise.race([rendu.compileAsync(modele, decor().camera, decor().scene), new Promise(r => setTimeout(r, 4000))]);
+      if (rendu.compileAsync && decor?.()) await Promise.race([Promise.all([modele, ...(id === "cochon_bierre" ? [lotBiere()] : [])].map(o => rendu.compileAsync(o, decor().camera, decor().scene))), new Promise(r => setTimeout(r, 4000))]);
       nez.visible = false;
     } catch (e) { console.warn("cochon", e); }
     prets.set(id, modele); return modele;
@@ -52,8 +54,8 @@ export function chargeCochon(id) {
 /** Le sac : un groupe vide rempli dès que le modèle est là. */
 export function fabriqueCochon(id) {
   const g = new THREE.Group(); g.userData.at = "back";
-  const E = g.userData.cochon = { id, nez: null, repos: null, details: [], pres: true, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, a: new THREE.Vector3(), v: new THREE.Vector3(), p: new THREE.Vector3(), pt: 0, cri: -9 };
-  const pose = M => { for (const m of M.children) { const c = m.clone(); g.add(c); if (c.morphTargetInfluences) E.nez = c; else if (c.name === "repos") E.repos = c; else if (c.name === "detail") E.details.push(c); } };
+  const E = g.userData.cochon = { id, nez: null, repos: null, details: [], pres: true, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, a: new THREE.Vector3(), v: new THREE.Vector3(), p: new THREE.Vector3(), pt: 0, cri: -9, biere: id === "cochon_bierre" ? nouvelleBiere() : null };
+  const pose = M => { for (const m of M.children) { const c = m.clone(); g.add(c); if (c.morphTargetInfluences) E.nez = c; else if (c.name === "repos") E.repos = c; else if (c.name === "detail") E.details.push(c); else if (c.name === "mousse") E.biere.mousse = c; else if (c.name === "biere") { c.material = matiereBiere(c.material); E.biere.u = c.material.userData.biere; } } };
   const M = prets.get(id); if (M) pose(M); else chargeCochon(id).then(m => { if (m) pose(m); });
   return g;
 }
@@ -72,7 +74,7 @@ export function balanceGroin(root, bag, loin) {
   const E = bag.userData.cochon; if (!E?.nez) return;
   const t = performance.now() / 1000, dt = t - E.t;
   if (E.pres === !!loin) { E.pres = !loin; for (const d of E.details) d.visible = !loin; }
-  if (loin) { if (E.t) { E.t = 0; bouge(E, 0, 0, 0); } return; }
+  if (loin) { if (E.t) { E.t = 0; bouge(E, 0, 0, 0); if (E.biere) calmeBiere(E.biere); } return; }
   P.set(0, 0, -.35).applyQuaternion(bag.quaternion).add(bag.position).applyMatrix4(root.matrixWorld);
   if (!E.t || dt > .25 || P.distanceToSquared(E.p) > 9) { E.t = E.pt = t; E.p.copy(P); E.v.set(0, 0, 0); E.a.set(0, 0, 0); E.vx = E.vy = E.vz = 0; return; }
   if (t - E.pt >= .012) { // vitesse mesurée 80 fois par seconde au plus : au-delà, l'arrondi des positions ferait trembler le nez
@@ -89,6 +91,7 @@ export function balanceGroin(root, bag, loin) {
     E.vy += (F.y * GAIN - RAIDE * E.y - FREIN * E.vy) * h; E.y += E.vy * h;
     E.vz += (-F.z * GAIN * .7 - RAIDE * E.z - FREIN * E.vz) * h; E.z += E.vz * h;
   }
+  if (E.biere) { animeBiere(E.biere, F, dt, t, bag, root, E.v, t - E.cri < .1); avanceLot(t); }
   let x = 0, y = 0, z = 0; const c = t - E.cri;
   if (c < .8) for (const d of [0, .34]) { const u = (c - d) / .26; if (u > 0 && u < 1) { const s = Math.sin(u * Math.PI); y += .75 * s; z += .6 * s; x += Math.sin(c * 75) * .14 * s; } } // il renifle
   bouge(E, borne(E.x + x), borne(E.y + y), borne(E.z + z));

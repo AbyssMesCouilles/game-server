@@ -1783,7 +1783,7 @@ function ficheRecompense(r) {
 }
 const recompenses = creerRecompenses(Object.defineProperties(Object.defineProperties({}, Object.getOwnPropertyDescriptors(passeCtx)), Object.getOwnPropertyDescriptors({
   fiche: ficheRecompense, auSalon: () => state === "lobby", roueLibre: () => wheelSet().includes(""),
-  libre: () => state === "lobby" && document.body.dataset.tab === "play" && passeCtx.actif() && !windowOpen() && $("gameLoading").classList.contains("hidden") && !$("lobby").classList.contains("hidden") && !$("lobby").classList.contains("prepare-layout") && (!$("splash") || $("splash").classList.contains("hidden")) && !!lobbyChar,
+  libre: () => state === "lobby" && settings.seenPatch === PATCH.version && document.body.dataset.tab === "play" && passeCtx.actif() && !windowOpen() && $("gameLoading").classList.contains("hidden") && !$("lobby").classList.contains("hidden") && !$("lobby").classList.contains("prepare-layout") && (!$("splash") || $("splash").classList.contains("hidden")) && !!lobbyChar,
   essaiEffet: (t, id) => previewCosmetic(t === "killfx" ? "killfx" : "trails", id, .72), cochonPret: id => estCochon(id) ? chargeCochon(id) : null,
   porte: r => r.type === "killfx" ? net.me?.killfx === r.id : r.type === "trail" ? net.me?.trail === r.id : r.type === "skin" && r.id.includes("~") ? net.me?.skin === r.id : passeCtx.porte(r),
   equiper(r) { if (r.type !== "killfx" && r.type !== "trail") return passeCtx.equiper(r); net.social?.send("cosmetic:select", { type: r.type, id: r.id }); net.me[r.type] = r.id; audio.play("equip"); toast(`${r.name} équipé`, "ok", { timeout: 1800 }); },

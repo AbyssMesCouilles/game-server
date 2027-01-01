@@ -52,3 +52,9 @@ test("style de skin gagné aux éliminations : montré aussi ; cochon reçu avan
   const st = require("../shared/styles.js").STYLES.find(s => s.kills), u = compte(); u.aVoir = []; u.unlocked.skins.push("pirate"); u.stats.skinKills = { pirate: st.kills }; prog.refresh(u); assert(u.aVoir.some(r => r.t === "skin" && r.i === "pirate~" + st.id));
   const v = { id: "vieux", name: "v", unlocked: { skins: [], emotes: [], mods: [], bags: ["cochon_pomme"], coats: [] }, cochons: { xp: 0, got: 1 } }; prog.ensure(v); assert.deepEqual(v.aVoir.map(r => r.t + ":" + r.i), ["bag:cochon_pomme"]); prog.vuesRecompenses(v, ["bag:cochon_pomme"]); prog.ensure(v); assert.equal(v.aVoir.length, 0);
 });
+
+test("vague 2 : vingt niveaux mystère, rien à gagner avant leur arrivée, l'XP en trop est gardée", () => {
+  assert.equal(C.TOTAL, 30); const d = s => C.arrivee(Date.parse(s));
+  assert.equal(d("2027-01-01T20:00:00+01:00"), "Arrive dans 7 jours"); assert.equal(d("2027-01-08T10:00:00+01:00"), "Arrive dans 2 h"); assert.equal(d("2027-01-09T00:00:00+01:00"), "Arrive très bientôt"); assert(C.VAGUE2 < C.FIN);
+  a(0, Date.parse("2027-01-10T12:00:00+01:00"), () => { const u = compte(); u.cochons.xp = C.xpTotal(10) + 20000; prog.record(u, "game"); assert.equal(u.cochons.got, C.MAX); assert(prog.publicData(u).cochons.xp > C.xpTotal(10) + 20000); });
+});

@@ -1,29 +1,62 @@
 {
-  "version": "S1.7.9",
-  "title": "Tes récompenses, en grand",
+  "version": "S1.7.10",
+  "title": "Ça mousse !",
   "date": "1er janvier 2027",
   "sections": [
     {
-      "title": "Écran des récompenses",
-      "icon": "🎁",
-      "intro": "Dès que tu reviens au salon ou que tu te connectes, tout ce que tu as débloqué t’est présenté.",
+      "title": "Cochon Bierre",
+      "icon": "🍺",
+      "intro": "",
       "items": [
-        "Tous les types sont montrés : skins et styles, sacs à dos, revêtements, emotes, poses, écrans de chargement, bannières, tags, effets d’élimination, traînées, mods et pièces.",
-        "Les objets portés s’essaient sur ton skin actuel.",
-        "Boutons Précédent et Suivant, Équiper, Tout récupérer, ou Tout récupérer et équiper (le plus rare de chaque type).",
-        "Jeu fermé d’un coup en pleine partie ? L’écran t’attend à la connexion suivante."
+        "La bière penche et clapote dans la chope selon tes mouvements, et la mousse ballotte.",
+        "La mousse gicle quand tu démarres, t’arrêtes ou fais demi-tour en courant, quand tu retombes d’un saut, et à chaque « groink groink »."
       ]
     },
     {
-      "title": "En partie",
-      "icon": "🚪",
+      "title": "Passe cochons : la vague 2 arrive",
+      "icon": "❔",
+      "intro": "Vingt récompenses mystère s’ajoutent, pour trente niveaux au total.",
+      "items": [
+        "Arrivée prévue le 8 janvier.",
+        "Si tu dépasses le niveau 10 d’ici là, ton XP est gardée et comptera pour la suite."
+      ]
+    },
+    {
+      "title": "Corrigé",
+      "icon": "🔧",
       "intro": "",
       "items": [
-        "Un message indique quand un joueur rejoint ou quitte la partie."
+        "Les récompenses attendent que tu aies fermé les notes de mise à jour : les deux écrans ne se chevauchent plus."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.7.9",
+      "title": "Tes récompenses, en grand",
+      "date": "1er janvier 2027",
+      "sections": [
+        {
+          "title": "Écran des récompenses",
+          "icon": "🎁",
+          "intro": "Dès que tu reviens au salon ou que tu te connectes, tout ce que tu as débloqué t’est présenté.",
+          "items": [
+            "Tous les types sont montrés : skins et styles, sacs à dos, revêtements, emotes, poses, écrans de chargement, bannières, tags, effets d’élimination, traînées, mods et pièces.",
+            "Les objets portés s’essaient sur ton skin actuel.",
+            "Boutons Précédent et Suivant, Équiper, Tout récupérer, ou Tout récupérer et équiper (le plus rare de chaque type).",
+            "Jeu fermé d’un coup en pleine partie ? L’écran t’attend à la connexion suivante."
+          ]
+        },
+        {
+          "title": "En partie",
+          "icon": "🚪",
+          "intro": "",
+          "items": [
+            "Un message indique quand un joueur rejoint ou quitte la partie."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.7.8",
       "title": "Groink groink",

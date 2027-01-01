@@ -17,6 +17,11 @@ const REWARDS = [
   R(9, "bag", "cochon_trauma", "Cochon trauma", "epic"),
   R(10, "bag", "cochon_monocle", "cochon bien habillé avec monocle", "super"),
 ];
+// Vague 2 : niveaux 11 à 30, montrés en mystère. L'XP gagnée après le niveau 10 est gardée et comptera à son arrivée
+// (ajouter les récompenses à REWARDS et passer MAX à 30).
+const VAGUE2 = Date.UTC(2027, 0, 8, 11), TOTAL = 30;
+/** « Arrive dans 7 jours ». */
+function arrivee(now = Date.now()) { const h = Math.ceil((VAGUE2 - now) / 3600000); return h <= 0 ? "Arrive très bientôt" : h <= 24 ? `Arrive dans ${h} h` : `Arrive dans ${Math.ceil(h / 24)} jours`; }
 const ouvert = (now = Date.now()) => now >= DEBUT && now < FIN;
 function levelOf(xp) {
   let l = DEPART, x = Math.max(0, xp | 0);
@@ -27,4 +32,4 @@ function levelOf(xp) {
 function xpTotal(lvl) { let s = 0; for (let l = DEPART; l < lvl; l++) s += xpNeed(l); return s; }
 const sourceOf = (type, id) => REWARDS.find(r => r.type === type && r.id === id) || null;
 const estCochon = id => typeof id === "string" && id.startsWith("cochon_") && !!sourceOf("bag", id);
-module.exports = { DEBUT, FIN, MAX, DEPART, REWARDS, xpNeed, xpTotal, levelOf, ouvert, sourceOf, estCochon };
+module.exports = { DEBUT, FIN, MAX, DEPART, VAGUE2, TOTAL, arrivee, REWARDS, xpNeed, xpTotal, levelOf, ouvert, sourceOf, estCochon };
