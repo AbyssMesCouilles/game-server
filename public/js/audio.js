@@ -1,4 +1,4 @@
-import { joueDegaine } from "./degaine.js";
+import { joueDegaine, joueLacher, VOIX } from "./degaine.js";
 import { SonsRendus } from "./sonsRendus.js";
 import { ATELIER_EMOTES, atelierMusic } from "./sugarAtelierEmotes.js";
 import { SPECTACLE_EMOTES, spectacleMusic } from "./sugarSpectacle.js";
@@ -501,9 +501,10 @@ class AudioEngine {
       case "umbrella": this.noise({ dur: 0.18, vol: 0.24, type: "lowpass", f0: 750, f1: 250, dest }); break;
       case "swing": {
         const w = opts.w || "fists";
-        if (w === "knife") { this.noise({ dur: 0.12, vol: 0.2, type: "bandpass", f0: 2200, f1: 5200, q: 2.5, a: 0.02, dest }); break; }
-        if (w === "bat") { this.noise({ dur: 0.32, vol: 0.34, type: "bandpass", f0: 260, f1: 1100, q: 1.4, a: 0.08, dest, delay: 0.12 }); break; }
-        if (w === "pan") { this.noise({ dur: 0.22, vol: 0.26, type: "bandpass", f0: 500, f1: 1600, q: 1.5, a: 0.05, dest, delay: 0.1 }); break; }
+        const hs = ({ katana: 0.8, machete: 0.88, axe: 0.72, sledge: 0.7, guitar: 0.9, umbrella: 1.2, breadstick: 1.15, shovel: 0.85, chair: 0.8, crt: 0.65, extinguisher: 0.75 }[opts.arme] || 1) * r(0.92, 1.09); // hauteur selon le poids de l'arme
+        if (w === "knife") { this.noise({ dur: 0.12 / hs, vol: 0.2, type: "bandpass", f0: 2200 * hs, f1: 5200 * hs, q: 2.5, a: 0.02, dest }); break; }
+        if (w === "bat") { this.noise({ dur: 0.32, vol: 0.34, type: "bandpass", f0: 260 * hs, f1: 1100 * hs, q: 1.4, a: 0.08, dest, delay: 0.12 }); break; }
+        if (w === "pan") { this.noise({ dur: 0.22, vol: 0.26, type: "bandpass", f0: 500 * hs, f1: 1600 * hs, q: 1.5, a: 0.05, dest, delay: 0.1 }); break; }
         if (w === "baton") { this.noise({ dur: 0.2, vol: 0.22, type: "bandpass", f0: 500, f1: 2000, q: 1.6, a: 0.04, dest }); this.tone({ type: "sawtooth", f0: 120, f1: 110, dur: 0.25, vol: 0.05, dest }); break; }
         const f = r(320, 420);
         this.noise({ dur: 0.17, vol: 0.22, type: "bandpass", f0: f, f1: f * 4.5, q: 1.8, a: 0.04, dest });
@@ -553,7 +554,7 @@ class AudioEngine {
       case "rocketLaunch":
         this.noise({ dur: 0.7, vol: 0.7, type: "bandpass", f0: 300, f1: 2000, q: 1.2, a: 0.01, dest }); this.tone({ f0: 80, f1: 38, dur: 0.35, vol: 0.7, dest });
         this.noise({ dur: 1.2, vol: 0.2, type: "lowpass", f0: 1200, f1: 200, dest: this.sfxReverb() }); break;
-      case "drop": this.noise({ dur: 0.08, vol: 0.25, type: "lowpass", f0: 900, dest }); this.tone({ f0: 140, f1: 80, dur: 0.08, vol: 0.2, dest }); break;
+      case "drop": if (opts.arme) joueLacher(this, opts.arme, dest); else { const h = r(0.9, 1.12); this.noise({ dur: 0.08, vol: 0.25, type: "lowpass", f0: 900 * h, dest }); this.tone({ f0: 140 * h, f1: 80 * h, dur: 0.08, vol: 0.2, dest }); } break;
       case "burn": for (let i = 0; i < 4; i++) this.noise({ dur: 0.03, vol: r(0.05, 0.12), type: "highpass", f0: r(2500, 5000), dest, delay: r(0, 0.3) }); break;
       case "twang": this.tone({ type: "triangle", f0: r(1900, 2500), f1: r(600, 800), dur: 0.22, vol: 0.1, dest }); break;
       case "unlock":
@@ -728,12 +729,13 @@ class AudioEngine {
         if (!opts.far) this.tone({ type: "triangle", f0: r(3800, 4400), dur: 0.08, vol: 0.03, dest, delay: 0.35 }); // douille
         break;
       }
-      case "dryfire": this.noise({ dur: 0.03, vol: 0.2, type: "bandpass", f0: 2500, q: 4, dest }); break;
+      case "dryfire": { const h = Math.sqrt(VOIX[opts.arme] || 1) * r(0.93, 1.07); this.noise({ dur: 0.03, vol: 0.2, type: "bandpass", f0: 2500 * h, q: 4, dest }); this.tone({ type: "triangle", f0: 1300 * h, dur: 0.03, vol: 0.04, dest, delay: r(0.004, 0.012) }); break; }
       case "reload": { // chaque geste est monté dans sa propre image, à l'heure exacte fixée ici (voir etale)
         const D = opts.dur || 1.5, m = opts.mode || "mag", t0 = this.ctx.currentTime, gestes = [], pose = (delay, fn) => gestes.push([t0 + delay, fn]);
-        const click = (f, v, at) => { this.noise({ dur: 0.04, vol: v, type: "bandpass", f0: f, q: 5, dest, at }); this.tone({ type: "triangle", f0: f * 0.55, dur: 0.04, vol: v * 0.2, dest, at }); };
-        const slide = (f0, f1, v, at, d = 0.12) => this.noise({ dur: d, vol: v, type: "bandpass", f0, f1, q: 3, a: 0.02, dest, at });
-        const thunk = (v, at) => { this.tone({ f0: 170, f1: 85, dur: 0.08, vol: v, dest, at }); this.noise({ dur: 0.05, vol: v * 0.6, type: "bandpass", f0: 1100, q: 3, dest, at }); };
+        const h = Math.sqrt(VOIX[opts.arme] || 1) * r(0.96, 1.04); // chaque arme a son timbre, et deux rechargements ne sonnent jamais pareil
+        const click = (f, v, at) => { f *= h * r(0.97, 1.03); this.noise({ dur: 0.04, vol: v, type: "bandpass", f0: f, q: 5, dest, at }); this.tone({ type: "triangle", f0: f * 0.55, dur: 0.04, vol: v * 0.2, dest, at }); };
+        const slide = (f0, f1, v, at, d = 0.12) => this.noise({ dur: d, vol: v, type: "bandpass", f0: f0 * h, f1: f1 * h, q: 3, a: 0.02, dest, at });
+        const thunk = (v, at) => { this.tone({ f0: 170 * h, f1: 85 * h, dur: 0.08, vol: v, dest, at }); this.noise({ dur: 0.05, vol: v * 0.6, type: "bandpass", f0: 1100 * h, q: 3, dest, at }); };
         if (m === "shell") { // distant : chaque cartouche puis la pompe
           for (let i = 0; i < (opts.shells || 0); i++) { pose((i + 1) * (opts.shellTime || 0.5) - 0.06, t => click(1500, 0.2, t)); pose((i + 1) * (opts.shellTime || 0.5) - 0.04, at => this.tone({ type: "triangle", f0: 700, dur: 0.05, vol: 0.05, dest, at })); }
           if (opts.shells) { pose(opts.shells * opts.shellTime + 0.12, t => slide(1300, 900, 0.22, t, 0.07)); pose(opts.shells * opts.shellTime + 0.26, t => slide(900, 1400, 0.22, t, 0.07)); }
@@ -756,7 +758,7 @@ class AudioEngine {
         }
         this.etale(gestes); break;
       }
-      case "shellIn": this.noise({ dur: 0.05, vol: 0.22, type: "bandpass", f0: 1500, q: 5, dest }); this.tone({ type: "triangle", f0: 700, dur: 0.05, vol: 0.05, dest, delay: 0.02 }); break;
+      case "shellIn": { const h = r(0.92, 1.1); this.noise({ dur: 0.05, vol: 0.22, type: "bandpass", f0: 1500 * h, q: 5, dest }); this.tone({ type: "triangle", f0: 700 * h, dur: 0.05, vol: 0.05, dest, delay: r(0.015, 0.028) }); break; }
       case "pump": this.noise({ dur: 0.07, vol: 0.26, type: "bandpass", f0: 1300, f1: 900, q: 3, dest }); this.noise({ dur: 0.07, vol: 0.26, type: "bandpass", f0: 900, f1: 1500, q: 3, dest, delay: 0.14 }); this.tone({ f0: 160, f1: 90, dur: 0.06, vol: 0.12, dest, delay: 0.15 }); break;
       case "equip": joueDegaine(this, opts.arme || "fists", dest); break;
       case "impact": // balle qui touche le décor

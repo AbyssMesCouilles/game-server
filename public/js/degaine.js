@@ -50,3 +50,14 @@ export function joueDegaine(a, arme, dest, hasard = Math.random) {
     default: tissu(0.1, 0.08); clic(1700, 0.14, 0.06); a.tone({ type: "triangle", f0: 620 * h, f1: 930 * h, dur: 0.07, vol: 0.06, dest, delay: 0.1 });
   }
 }
+
+/** Lâcher une arme ou un objet : il tombe avec le poids et la matière de sa famille. */
+export function joueLacher(a, arme, dest, hasard = Math.random) {
+  const r = (x, y) => x + hasard() * (y - x), f = famille(arme), h = r(0.9, 1.1);
+  const lourd = { lourde: 1.5, pompe: 1.25, culasse: 1.3, fusil: 1.15, metal: 1.2, manche: 1, poing: 0.8, lame: 0.7, corde: 0.8, gadget: 0.9, goupille: 0.6, flacon: 0.5, mains: 0.4 }[f] || 1;
+  a.noise({ dur: 0.07 + 0.03 * lourd, vol: 0.2 + 0.06 * lourd, type: "lowpass", f0: 1000 * h / lourd, dest });
+  a.tone({ f0: 150 * h / lourd, f1: 80 * h / lourd, dur: 0.07 + 0.03 * lourd, vol: 0.17 + 0.05 * lourd, dest });
+  if (f === "lame" || f === "metal") a.tone({ type: "triangle", f0: r(1700, 2600), dur: 0.14, vol: 0.04, a: 0.002, dest, delay: 0.02 }); // le métal tinte
+  else if (f === "flacon" || f === "goupille") a.noise({ dur: 0.03, vol: 0.1, type: "bandpass", f0: r(2200, 3000), q: 4, dest, delay: 0.03 });
+  else if (lourd > 1) a.noise({ dur: 0.03, vol: 0.12, type: "bandpass", f0: r(1300, 1800) * h, q: 4, dest, delay: r(0.05, 0.08) }); // petit rebond de la mécanique
+}

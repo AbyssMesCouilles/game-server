@@ -144,7 +144,7 @@ export class InventoryUI {
   /** Jette au sol : la tuile part dans la direction du geste ; un coup plus sec envoie l'objet plus loin devant soi. */
   toss(t, vx, vy, power) {
     const g = this.g, i = t?.slot, it = g.inv[i]; if (!it?.k || t.out || t.goneUntil || g.noDrop?.()) { this.kick(); return; }
-    g.room.send("inv:drop", power > 0.05 ? [i, +(0.9 + 2.5 * power).toFixed(2)] : i); if (g.reload?.slot === i) g.cancelReload(); audio.play("drop"); g.notice(`${S.def(it.k)?.name || "Objet"} ${power > 0.35 ? "lancé devant toi" : "lâché"}`);
+    g.room.send("inv:drop", power > 0.05 ? [i, +(0.9 + 2.5 * power).toFixed(2)] : i); if (g.reload?.slot === i) g.cancelReload(); audio.play("drop", { arme: it.k }); g.notice(`${S.def(it.k)?.name || "Objet"} ${power > 0.35 ? "lancé devant toi" : "lâché"}`);
     this.flyOut(t, vx, vy); this.kick();
   }
   flyOut(t, vx, vy) { t.goneId = `${this.g.inv[t.slot].k}|${this.g.inv[t.slot].r}`; t.goneUntil = performance.now() + 1100; if (this.still) { this.render(); return; } t.out = 0.0001; t.vx = vx; t.vy = vy; t.n.classList.add("out"); setTimeout(() => this.ab && this.render(), 1150); }

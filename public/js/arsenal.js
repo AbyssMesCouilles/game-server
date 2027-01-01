@@ -116,7 +116,7 @@ export const Arsenal = {
   },
   dropActive() {
     if (this.sl < 0 || !this.inv[this.sl].k || this.dead || this.noDrop()) return;
-    this.room.send("inv:drop", this.sl); this.cancelReload(); audio.play("drop");
+    this.room.send("inv:drop", this.sl); this.cancelReload(); audio.play("drop", { arme: this.kind });
   },
   /** Même logique que le serveur : pile existante, emplacement préféré, puis libre non réservé. */
   placeFor(kind) {
@@ -346,7 +346,7 @@ export const Arsenal = {
       if (this.reload.mode === "shell" && this.ammo[i] > 0) this.cancelReload(true); // tirer interrompt : les cartouches déjà mises restent
       else return;
     }
-    if (this.ammo[i] <= 0) { if (!auto) audio.play("dryfire"); this.startReload(); return; }
+    if (this.ammo[i] <= 0) { if (!auto) audio.play("dryfire", { arme: this.kind }); this.startReload(); return; }
     this.ammo[i]--; this.ammoLock[i] = now + this.rttLock(); this.nextShot = now + (st.spin ? this.sweetWind(st, now) : st.cd);
     this.faceAim();
     const { base, u, v, start } = this.aimBasis(), spread = this.currentSpread(), muzzle = this.muzzle();
@@ -407,7 +407,7 @@ export const Arsenal = {
   startCharge() {
     const i = this.sl, now = performance.now();
     if (i < 0 || !this.canAct() || now < this.nextShot || this.reload) return;
-    if (this.ammo[i] <= 0) { audio.play("dryfire"); this.startReload(); return; }
+    if (this.ammo[i] <= 0) { audio.play("dryfire", { arme: this.kind }); this.startReload(); return; }
     this.charge = { start: now }; this.room.send("charge");
     this.chargeSnd = audio.loop("charge", { dur: this.st.chargeTime });
   },
@@ -451,7 +451,7 @@ export const Arsenal = {
       next: now + shellMs, mag: st.mag, shells };
     this.room.send("reload");
     if(mode==="mag")this.detail.eject(this.me.held?.getWorldPosition(new THREE.Vector3()),true);
-    audio.play("reload", { w: st.snd, mode, dur, local: true });
+    audio.play("reload", { w: st.snd, mode, dur, local: true, arme: this.kind });
     this.pumpT = -1; this.renderHotbar();
   },
   cancelReload(byShot) {
@@ -552,7 +552,7 @@ export const Arsenal = {
     }
     if (this.kind === "fists") this.me.punch(); else this.me.attack(ML.anim, ML.dur || MELEE_DUR[this.kind] || 0.4);
     if (ML.lift && !this.onGround && !this.lifted && !this.climb && !this.onLadder) { this.lifted = true; this.vel.y = Math.max(this.vel.y, ML.lift); this.airTime = 0; this.fx.dust(this.pos, 4, 0xffffff, 0.6); } // hélice : un coup de pouce par saut
-    if (ML.saw) { audio.play("saw"); if (now - (this.sawLast || 0) > 900) audio.play("sawStart", { vol: 0.5 }); this.sawLast = now; this.addTrauma(0.025); } else audio.play("swing", { w: this.kind });
+    if (ML.saw) { audio.play("saw"); if (now - (this.sawLast || 0) > 900) audio.play("sawStart", { vol: 0.5 }); this.sawLast = now; this.addTrauma(0.025); } else audio.play("swing", { w: this.st.snd || this.kind, arme: this.kind });
     // ce qu'on frappe devant soi (mur, conteneur, caisse, bidon) : son selon la matière
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), reach = Math.min(1.1, ML.range * 0.45), px = this.pos.x + fx * reach, pz = this.pos.z + fz * reach, py = this.pos.y + 1.2;
     const box = this.colliders(px, pz, 2).find(b => !b.disabled && px > b.min.x - 0.3 && px < b.max.x + 0.3 && pz > b.min.z - 0.3 && pz < b.max.z + 0.3 && py > b.min.y && py < b.max.y + 0.3);

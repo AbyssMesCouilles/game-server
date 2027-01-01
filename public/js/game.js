@@ -375,7 +375,7 @@ export class PlaygroundGame {
     room.onMessage("pickup", m => {
       const at = this.v1.set(m.x, m.y + 0.5, m.z), D = S.def(m.kind);
       if (m.kind === "scrap") { if (m.sid === this.sid) { audio.play("pickup"); this.notice(`+${m.n} 🔩 ramassés`, "#ffc46a"); } else audio.play("pickup", this.spatial(at)); }
-      else if (m.sid === this.sid) { audio.play(D?.mag || D?.melee ? "equip" : "pickup"); audio.play("pickup"); if (D) this.notice(`${D.name} ${D.mag || D.melee ? `(${rarName(m.rar)}) ` : ""}ramassé`, rarColor(m.rar)); }
+      else if (m.sid === this.sid) { if (D?.mag || D?.melee) audio.play("equip", { arme: m.kind }); audio.play("pickup", { vol: D?.mag || D?.melee ? 0.6 : 1 }); if (D) this.notice(`${D.name} ${D.mag || D.melee ? `(${rarName(m.rar)}) ` : ""}ramassé`, rarColor(m.rar)); }
       else audio.play("pickup", this.spatial(at));
     });
     room.state.pickups.onAdd((pk, id) => {
@@ -393,7 +393,7 @@ export class PlaygroundGame {
       if(m.mode==="mag")this.detail.eject(r.char.held?.getWorldPosition(new THREE.Vector3()),true);
       r.char.playReload(m.mode, m.dur, m.shells, m.shellTime);
       const s = this.spatial(r.char.root.position);
-      if (s.vol > 0.03) audio.play("reload", { ...s, vol: s.vol * 0.8, w: S.def(m.w)?.snd, mode: m.mode, dur: m.dur, shells: m.shells, shellTime: m.shellTime });
+      if (s.vol > 0.03) audio.play("reload", { ...s, vol: s.vol * 0.8, w: S.def(m.w)?.snd, arme: m.w, mode: m.mode, dur: m.dur, shells: m.shells, shellTime: m.shellTime });
     });
     room.onMessage("melee", m => {
       const r = this.remotes.get(m.sid); if (!r) return;
@@ -401,7 +401,7 @@ export class PlaygroundGame {
       if (m.w === "breadstick") this.breadCrumbs(r.char);
       const ML = S.def(m.w)?.melee;
       if (m.w === "fists" || !ML) r.char.punch(); else r.char.attack(ML.anim, ML.dur || MELEE_DUR[m.w] || 0.4);
-      audio.play("swing", { ...this.spatial(r.char.root.position), w: m.w });
+      audio.play("swing", { ...this.spatial(r.char.root.position), w: S.def(m.w)?.snd || m.w, arme: m.w });
     });
     room.onMessage("throwfx", m => { const r = this.remotes.get(m.sid); if (r) { r.char.throwAnim(); audio.play(m.w === "grenade" ? "pin" : "throw", this.spatial(r.char.root.position)); } });
     room.onMessage("projfx", m => {
