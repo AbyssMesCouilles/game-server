@@ -1,31 +1,57 @@
 {
-  "version": "S1.7.8",
-  "title": "Groink groink",
+  "version": "S1.7.9",
+  "title": "Tes récompenses, en grand",
   "date": "1er janvier 2027",
   "sections": [
     {
-      "title": "Passe cochons",
-      "icon": "🐽",
-      "intro": "Un mini passe temporaire, dans son propre onglet à côté du passe de combat.",
+      "title": "Écran des récompenses",
+      "icon": "🎁",
+      "intro": "Dès que tu reviens au salon ou que tu te connectes, tout ce que tu as débloqué t’est présenté.",
       "items": [
-        "Dix niveaux, jusqu’au 31 janvier inclus. Tu commences au niveau 1 : le Cochon pomme est offert. L’XP que tu gagnes fait avancer les deux passes en même temps.",
-        "Les niveaux sont plus longs que ceux du passe de combat : de 4 600 à 5 400 XP chacun.",
-        "À la fin, l’onglet disparaît. Les cochons gagnés restent à toi pour toujours, et personne ne pourra plus les avoir."
+        "Tous les types sont montrés : skins et styles, sacs à dos, revêtements, emotes, poses, écrans de chargement, bannières, tags, effets d’élimination, traînées, mods et pièces.",
+        "Les objets portés s’essaient sur ton skin actuel.",
+        "Boutons Précédent et Suivant, Équiper, Tout récupérer, ou Tout récupérer et équiper (le plus rare de chaque type).",
+        "Jeu fermé d’un coup en pleine partie ? L’écran t’attend à la connexion suivante."
       ]
     },
     {
-      "title": "Six cochons à porter dans le dos",
-      "icon": "🐷",
+      "title": "En partie",
+      "icon": "🚪",
       "intro": "",
       "items": [
-        "Cochon pomme (rare), Cochon de cité et Cochon Bierre (épiques), Cochon Emo et Cochon trauma (légendaires), cochon bien habillé avec monocle (super légendaire).",
-        "Leur gros groin ballotte quand tu cours, sautes ou t’arrêtes.",
-        "« Groink groink » à chaque élimination, avec une voix différente par cochon. Les autres joueurs proches l’entendent aussi. Contre les zombies, une fois toutes les six secondes au plus.",
-        "Aussi à gagner : le tag « Groink groink », la bannière « Bain de boue » et 600 pièces."
+        "Un message indique quand un joueur rejoint ou quitte la partie."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.7.8",
+      "title": "Groink groink",
+      "date": "1er janvier 2027",
+      "sections": [
+        {
+          "title": "Passe cochons",
+          "icon": "🐽",
+          "intro": "Un mini passe temporaire, dans son propre onglet à côté du passe de combat.",
+          "items": [
+            "Dix niveaux, jusqu’au 31 janvier inclus. Tu commences au niveau 1 : le Cochon pomme est offert. L’XP que tu gagnes fait avancer les deux passes en même temps.",
+            "Les niveaux sont plus longs que ceux du passe de combat : de 4 600 à 5 400 XP chacun.",
+            "À la fin, l’onglet disparaît. Les cochons gagnés restent à toi pour toujours, et personne ne pourra plus les avoir."
+          ]
+        },
+        {
+          "title": "Six cochons à porter dans le dos",
+          "icon": "🐷",
+          "intro": "",
+          "items": [
+            "Cochon pomme (rare), Cochon de cité et Cochon Bierre (épiques), Cochon Emo et Cochon trauma (légendaires), cochon bien habillé avec monocle (super légendaire).",
+            "Leur gros groin ballotte quand tu cours, sautes ou t’arrêtes.",
+            "« Groink groink » à chaque élimination, avec une voix différente par cochon. Les autres joueurs proches l’entendent aussi. Contre les zombies, une fois toutes les six secondes au plus.",
+            "Aussi à gagner : le tag « Groink groink », la bannière « Bain de boue » et 600 pièces."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.7.6",
       "title": "Mains libres",

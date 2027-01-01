@@ -24,6 +24,7 @@ const BOOM = new Set(["rpg", "grenade", "chicken", "ducks", "s1_dragees", "s1_mo
 const initialized = new WeakSet();
 /** Complète un compte avec les champs de progression (comptes créés avant cette mise à jour). */
 function ensure(acc) {
+  acc.aVoir ||= ["bags", "tags", "banners"].flatMap(l => (acc.unlocked?.[l] || []).filter(id => id.startsWith("cochon_")).map(i => ({ t: l.slice(0, -1), i, s: "Passe cochons" }))); // récompenses pas encore montrées (au départ : les cochons reçus avant cet écran)
   acc.stats ||= {};
   acc.unlocked ||= { skins: [], emotes: [], mods: [], bags: [], coats: [] };
   for (const k of ["skins", "emotes", "mods", "bags", "coats", "banners", "tags", "loadings", "styles", "killfx", "trails", "poses"]) acc.unlocked[k] ||= [];
@@ -81,16 +82,23 @@ function ensure(acc) {
 
 const KILL_STYLES = require("../shared/styles.js").STYLES.filter(s => s.kills);
 const inc = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
+/** Récompense à montrer au prochain passage au salon. s : d'où elle vient. */
+function aMontrer(acc, t, i, s = "", n) {
+  const L = acc.aVoir ||= []; if (t !== "coins" && L.some(r => r.t === t && r.i === i)) return;
+  L.push({ t, i: String(i || t + Date.now()), ...(s && { s }), ...(n && { n }) }); if (L.length > 60) L.splice(0, L.length - 60);
+}
+/** Le joueur les a vues (clés « type:identifiant »). */
+function vuesRecompenses(acc, cles) { const V = new Set(cles); acc.aVoir = (acc.aVoir || []).filter(r => !V.has(r.t + ":" + r.i)); }
 /** Donne une récompense (quête, passe de combat…) ; renvoie true si c'était nouveau. */
-function grant(acc, r) {
+function grant(acc, r, src) {
   if (!r || !r.type) return false;
-  if (r.type === "coins") { acc.coins = (acc.coins || 0) + (r.n || 0); return true; }
+  if (r.type === "coins") { acc.coins = (acc.coins || 0) + (r.n || 0); if (r.n) aMontrer(acc, "coins", r.id, src, r.n); return true; }
   if (r.type === "pts") { acc.skills.pts += r.n || 0; acc.skills.earned += r.n || 0; return true; }
-  if (r.type === "emotepick") { acc.emotePicks = (acc.emotePicks || 0) + (r.n || 1); return true; } // choisie ensuite (pass:pick)
+  if (r.type === "emotepick") { acc.emotePicks = (acc.emotePicks || 0) + (r.n || 1); aMontrer(acc, "emotepick", r.id, src); return true; } // choisie ensuite (pass:pick)
   const list = LISTS[r.type]; if (!list || !r.id) return false;
   acc.unlocked[list] ||= [];
   if (acc.unlocked[list].includes(r.id)) return false;
-  acc.unlocked[list].push(r.id); (acc.unlockedAt ||= {})[list + ":" + r.id] = Date.now();
+  acc.unlocked[list].push(r.id); (acc.unlockedAt ||= {})[list + ":" + r.id] = Date.now(); aMontrer(acc, r.type, r.id, src);
   return true;
 }
 /** Donne les récompenses des niveaux atteints mais pas encore donnés (saison S, avancement pass). */
@@ -100,7 +108,7 @@ function passRewards(acc, S, pass, news) {
     pass.got++;
     for (const r of S.rewards) {
       if (r.lvl !== pass.got) continue;
-      grant(acc, r); if (r.pts) grant(acc, { type: "pts", n: r.pts });
+      grant(acc, r, `${now ? "Passe de combat" : S.name} · niveau ${r.lvl}`); if (r.pts) grant(acc, { type: "pts", n: r.pts });
       news?.push({ type: "pass", lvl: r.lvl, name: now ? `Passe de combat : niveau ${r.lvl} !` : `${S.name} : niveau ${r.lvl} !`, reward: { type: r.type, id: r.id, name: r.name + (r.pts ? ` + ${r.pts} point de compétence` : "") } });
     }
   }
@@ -125,7 +133,7 @@ const bestPassLvl = acc => Math.max(PASS.levelOf(passState(acc).xp).lvl, ...Obje
 function cochonXp(acc, n, news) {
   if (!COCHONS.ouvert()) return;
   const p = acc.cochons ||= { xp: 0, got: 0 }; p.xp += n; const { lvl } = COCHONS.levelOf(p.xp);
-  while (p.got < lvl) { const r = COCHONS.REWARDS.find(r => r.lvl === p.got + 1); p.got++; if (!r) continue; grant(acc, r); news?.push({ type: "cochon", lvl: r.lvl, name: `Passe cochons : niveau ${r.lvl} !`, reward: { type: r.type, id: r.id, name: r.name } }); }
+  while (p.got < lvl) { const r = COCHONS.REWARDS.find(r => r.lvl === p.got + 1); p.got++; if (!r) continue; grant(acc, r, `Passe cochons · niveau ${r.lvl}`); news?.push({ type: "cochon", lvl: r.lvl, name: `Passe cochons : niveau ${r.lvl} !`, reward: { type: r.type, id: r.id, name: r.name } }); }
 }
 // reste : minutes, à l'heure du serveur (celle du joueur peut être fausse)
 function cochonsView(acc) { ensure(acc); return { xp: acc.cochons.xp, ...COCHONS.levelOf(acc.cochons.xp), ouvert: COCHONS.ouvert(), reste: Math.max(0, Math.ceil((COCHONS.FIN - Date.now()) / 60000)) }; }
@@ -250,14 +258,14 @@ function refresh(acc, checks) {
       const key = kind ? `${id}@${kind}` : id, cond = kind ? m.unlockBy[kind] : m.unlock;
       if (!cond || acc.unlocked.mods.includes(key)) continue;
       if (statOf(acc, cond.stat) >= cond.n) {
-        acc.unlocked.mods.push(key); news.push({ type: "mod", id: key, name: m.name + (kind ? ` (${S.def(kind).name})` : "") });
+        acc.unlocked.mods.push(key); aMontrer(acc, "mod", key, "Mod débloqué en jouant"); news.push({ type: "mod", id: key, name: m.name + (kind ? ` (${S.def(kind).name})` : "") });
         if (kind && m.slot === "zoom") { acc.mods[kind] ||= {}; acc.mods[kind].zoom ||= id; } // équipé d'office (un seul mod possible ici)
       }
     }
   }
   // styles des skins possédés, débloqués par les éliminations faites avec ce skin (seuils : shared/styles.js)
   if (!checks) for (const base of acc.unlocked.skins.filter(x => !x.includes("~"))) for (const { id: style, name: label, kills: n } of KILL_STYLES) {
-    const id = base + "~" + style; if (!acc.unlocked.skins.includes(id) && ((acc.stats.skinKills || {})[base] || 0) >= n) { acc.unlocked.skins.push(id); news.push({ type: "quest", id: "style_" + id, name: `Style ${label} débloqué`, reward: { type: "skin", id, name: "style " + label } }); }
+    const id = base + "~" + style; if (!acc.unlocked.skins.includes(id) && ((acc.stats.skinKills || {})[base] || 0) >= n) { acc.unlocked.skins.push(id); aMontrer(acc, "skin", id, `${n} éliminations avec ce skin`); news.push({ type: "quest", id: "style_" + id, name: `Style ${label} débloqué`, reward: { type: "skin", id, name: "style " + label } }); }
   }
   // quêtes
   for (const q of checks?.quests || PROG.quests || []) {
@@ -265,7 +273,7 @@ function refresh(acc, checks) {
     if (statOf(acc, q.stat) < q.n) continue;
     acc.quests.push(q.id);
     const r = q.reward || {};
-    grant(acc, r);
+    grant(acc, r, "Quête · " + q.name);
     news.push({ type: "quest", id: q.id, name: q.name, reward: r });
     addXp(acc, PASS.XP.quest[q.tier] || 300, "quest", news);
   }
@@ -296,7 +304,7 @@ function refresh(acc, checks) {
     acc.mapch[m.id] = t;
     for (let k = had; k < t; k++) {
       const T = MAPCH.TIERS[k], gold = k === 2;
-      if (gold) grant(acc, { type: "banner", id: m.banner });
+      if (gold) grant(acc, { type: "banner", id: m.banner }, `Défi de carte en or · ${m.name}`);
       news.push({ type: "mapch", id: `m_${m.id}_${k}`, map: m.id, tier: T.id, name: `${m.name} — défi ${T.name.toLowerCase()}`, reward: gold ? { type: "banner", id: m.banner, name: `bannière ${m.name} + ${T.xp} XP` } : { type: "xp", n: T.xp, name: `${T.xp} XP` } });
       addXp(acc, T.xp, "mapch", news);
     }
@@ -320,7 +328,7 @@ function checkAch(acc, list, news) {
   if (!got) return;
   const pts = ACH.pointsOf(acc.ach);
   for (const m of ACH.MILESTONES) if (pts >= m.pts && !acc.achMs.includes(m.pts)) {
-    acc.achMs.push(m.pts); grant(acc, m.reward);
+    acc.achMs.push(m.pts); grant(acc, m.reward, `Succès · ${m.pts} points`);
     news.push({ type: "quest", id: "ach_ms_" + m.pts, name: `${m.pts} points de succès`, reward: m.reward });
   }
 }
@@ -381,7 +389,7 @@ function dchFinish(acc, { city, ultimate, lvl, won, score, waves, extra, mut, wk
       addXp(acc, res.xp, "zclear", news);
       if (cur === DCH.INF_UNLOCK) res.unlockedInf = true;
       const rew = cur === 5 ? DCH.REWARDS : cur === 6 ? DCH.NIGHTMARE_REWARDS : [];
-      for (const r of rew) if (grant(acc, r)) { res.rewards.push(r); news.push({ type: "dch", id: "dch_" + r.id, name: cur === 6 ? "Cauchemar terminé" : "Niveau 5 terminé", reward: { type: r.type, id: r.id, name: r.name } }); }
+      for (const r of rew) if (grant(acc, r, cur === 6 ? "Décharge · niveau Cauchemar" : "Décharge · niveau 5")) { res.rewards.push(r); news.push({ type: "dch", id: "dch_" + r.id, name: cur === 6 ? "Cauchemar terminé" : "Niveau 5 terminé", reward: { type: r.type, id: r.id, name: r.name } }); }
     } else res.again = true;
   }
   acc.stats.zdone = d.done | 0;
@@ -425,7 +433,7 @@ function resetSkills(acc) { ensure(acc); acc.skills.pts += SK.spent(acc.skills.l
 function publicData(acc) {
   ensure(acc);
   return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", coins: acc.coins || 0, contracts: require("./shop").contractView(acc), unlockedAt: acc.unlockedAt || {}, emoteSet: acc.emoteSet || null, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "",
-    loading: acc.loading || "default", emotePicks: acc.emotePicks || 0, pass: passView(acc), cochons: cochonsView(acc), weekly: weeklyView(acc), skills: skillsView(acc), heist: acc.heist || { stars: 0, lieux: {}, inf: { level: 0, score: 0 } }, decharge: acc.decharge || { done: 0, best: {}, infWave: 0 }, dchMut: mutView(acc),
+    loading: acc.loading || "default", emotePicks: acc.emotePicks || 0, pass: passView(acc), cochons: cochonsView(acc), aVoir: acc.aVoir, weekly: weeklyView(acc), skills: skillsView(acc), heist: acc.heist || { stars: 0, lieux: {}, inf: { level: 0, score: 0 } }, decharge: acc.decharge || { done: 0, best: {}, infWave: 0 }, dchMut: mutView(acc),
     minuit: acc.minuit || {}, daily: dailyView(acc), ach: acc.ach, achMs: acc.achMs, mapch: acc.mapch, killfx: acc.killfx || "none", trail: acc.trail || "none", pose: acc.pose || "none" };
 }
 
@@ -459,4 +467,4 @@ function buyMeta(acc, id) {
   const cost = M.cost[r]; if ((d.shards || 0) < cost) return `Il te faut ${cost} éclats 💠.`;
   d.shards -= cost; d.meta[id] = r + 1; accounts.save(acc); return null;
 }
-module.exports = { profileOf, PROFILE, PROG, ensure, record, refresh, publicData, equipMod, canEmote, passView, cochonsView, weeklyView, skillsView, raiseSkill, resetSkills, takeXpPops, grant, dchFinish, buyMeta, weekNow, rerollDaily, dailyView };
+module.exports = { vuesRecompenses,  profileOf, PROFILE, PROG, ensure, record, refresh, publicData, equipMod, canEmote, passView, cochonsView, weeklyView, skillsView, raiseSkill, resetSkills, takeXpPops, grant, dchFinish, buyMeta, weekNow, rerollDaily, dailyView };

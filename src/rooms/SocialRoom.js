@@ -230,6 +230,11 @@ class SocialRoom extends Room {
       if (coat === "none" && cat !== "all") delete map[cat]; else map[cat] = coat;
       me.coat = Object.entries(map).map(([k, v]) => `${k}:${v}`).join(";"); accounts.save(me); this.sendMe(client, me);
     });
+    // récompenses montrées au salon
+    this.onMessage("recomp:vues", (client, cles) => {
+      if (!Array.isArray(cles)) return; const me = client.userData.acc; progression.ensure(me);
+      progression.vuesRecompenses(me, cles.slice(0, 80).map(String)); accounts.save(me); this.sendMe(client, me);
+    });
     this.onMessage("bag:select", (client, bag) => {
       const me = client.userData.acc; progression.ensure(me);
       if (typeof bag !== "string" || !me.unlocked.bags.includes(bag)) return client.send("toast", { type: "error", text: "Ce sac n'est pas débloqué." });

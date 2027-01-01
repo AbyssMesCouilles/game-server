@@ -566,15 +566,20 @@ export class PlaygroundGame {
           r.tagHp = p.hp; r.tagMhp = p.mhp; r.tagSh = p.sh; r.tagAdr = p.adr; r.tagTeam = p.team; r.tagMine = this.myTeam(); r.tagName = p.name; paintTag();
         }
       });
-      this.remotes.set(sid, r); this.updatePlayerCount();
+      this.remotes.set(sid, r); this.updatePlayerCount(); if (this.frame > 30) this.vaEtVient(p.name, true); // pas ceux qui étaient déjà là
     });
     players.onRemove((_p, sid) => {
-      const r = this.remotes.get(sid); if (!r) return;
+      const r = this.remotes.get(sid); if (!r) return; this.vaEtVient(r.state.name, false);
       this.ragdolls.delete(r.char); r.char.dispose(); r.tag.remove(); r.flameSnd?.stop(); r.danceStop?.(); r.danceStop = null; this.glints.get(sid)?.removeFromParent(); this.glints.delete(sid);
       this.remotes.delete(sid); this.updatePlayerCount();
     });
   }
 
+  /** « Untel a rejoint la partie » / « a quitté la partie », dans le fil des éliminations. */
+  vaEtVient(nom, arrive) {
+    if (!nom) return; const el = document.createElement("div"); el.className = "kf va"; el.innerHTML = `<b></b><span>${arrive ? "a rejoint la partie" : "a quitté la partie"}</span>`; el.querySelector("b").textContent = nom; el.style.borderColor = arrive ? "#4fd18b" : "#ff8a7a";
+    this.dom.feed.prepend(el); setTimeout(() => el.remove(), 6000); audio.play("notify", { vol: .35 });
+  }
   /** Adrénaline : vie en jaune, minuterie près de la barre de vie ; k = 0 → l'effet s'arrête. */
   onAdren(m) {
     const d = this.dom;

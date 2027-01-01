@@ -32,6 +32,7 @@ import S from "../../shared/stats.js";
 import SK from "../../shared/skills.js";
 import PASS from "../../shared/pass.js";
 import { creerPasse, mesuresPasse } from "./passe.js";
+import { creerRecompenses } from "./recompenses.js";
 import { creerPasseCochons, mesuresCochons } from "./passeCochons.js";
 import { brancheCochons, chargeCochon, estCochon, groink } from "./cochons.js";
 import COCHONS from "../../shared/cochons.js";
@@ -485,7 +486,7 @@ async function connect(name, silent = false) {
       $("meName").textContent = me.name; $("myHandle").textContent = me.name; $("renameInput").value = me.name;
       // quêtes et boutique : dessinées seulement si leur onglet est affiché (sinon à son ouverture) — avant, à chaque
       // mise à jour du compte, ~90 ms au démarrage (images des récompenses) pour des listes cachées
-      if (!passe.essai && !passeCochons.essai && !shopSel && !(tabShown("skins") && lockCat)) {
+      if (!recompenses.ouvert && !passe.essai && !passeCochons.essai && !shopSel && !(tabShown("skins") && lockCat)) {
         if (lobbyChar?.skin !== (previewSkin || me.skin)) lobbyChar?.setSkin(previewSkin || me.skin);
         if (lobbyChar?.bagId !== (me.bag || "none")) lobbyChar?.setBag(me.bag);
         if (!posePreview) lobbyChar?.setLobbyIdle(me.pose || "none");
@@ -1150,10 +1151,10 @@ setInterval(requestPublic, 6000);
 
 // ---------- Aperçu des effets d'élimination et des traînées dans le salon ----------
 let lobbyFx = null, cosPrev = null; const cosPos = new THREE.Vector3();
-function previewCosmetic(cat, id) {
+function previewCosmetic(cat, id, x = 1.35) {
   if (!lobby || !lobbyChar) return;
   lobbyFx ||= new Effects(lobby.scene, null);
-  if (cat === "killfx") { if (id !== "none") { lobbyFx.killEffect(id, new THREE.Vector3(1.35, 1.1, 0.4)); audio.killfx(id, { vol: 0.8 }); } cosPrev = null; }
+  if (cat === "killfx") { if (id !== "none") { lobbyFx.killEffect(id, new THREE.Vector3(x, 1.1, 0.4)); audio.killfx(id, { vol: 0.8 }); } cosPrev = null; }
   else { cosPrev = { id, t: 2.4, n: 0 }; lobbyChar.playEmote?.("victory"); audio.play("jetpack", { vol: 0.5 }); }
 }
 function updateCosPreview(dt) {
@@ -1770,6 +1771,26 @@ const passeCtx = {
   cochonPret: chargeCochon, groink: () => groink(lobbyChar),
 };
 const passe = creerPasse(passeCtx), passeCochons = creerPasseCochons(passeCtx);
+// ---------- Récompenses à montrer (retour au salon, connexion) ----------
+const FICHE_CAT = { skin: "skins", bag: "bags", emote: "emotes", loading: "loadings", banner: "profile", tag: "profile", pose: "poses", coat: "coats", killfx: "killfx", trail: "trails" };
+/** Nom, rareté et provenance d'une récompense { t: type, i: identifiant }, quel que soit le type. */
+function ficheRecompense(r) {
+  const cat = FICHE_CAT[r.t], id = (r.t === "banner" ? "b:" : r.t === "tag" ? "t:" : "") + r.i, it = cat && lockerItems(cat).find(x => x.id === id), style = r.t === "skin" && r.i.includes("~");
+  const sk = r.t === "skin" && SKINS.find(s => s.id === r.i); // variantes : absentes de la liste du casier
+  const mod = r.t === "mod" && S.MODS[r.i.split("@")[0]], rang = (it && passHow(r.t, r.i)?.rank) ?? it?.rank ?? (sk ? RANK[sk.rar] : null) ?? (r.t === "emotepick" ? 5 : style || r.t === "style" ? 4 : mod || r.t === "coins" ? 2 : 1);
+  const name = style ? skinFullName(r.i) : it ? it.name.replace(/^(Bannière|Tag) /, "") : sk ? sk.name : mod ? mod.name : r.t === "coins" ? `${(r.n || 0).toLocaleString("fr-FR")} pièces` : r.t === "emotepick" ? "Emote super légendaire" : r.t === "style" ? "Variante " + (SKIN_STYLES.find(s => s.id === r.i)?.name || r.i) : r.i;
+  return { name, rank: rang, couleur: RCOL[rang], rarete: ["De base", ...Object.values(PRAR_NAME)][rang], how: it?.how || "", art: r.t === "killfx" || r.t === "trail" ? it?.art?.() : "" };
+}
+const recompenses = creerRecompenses(Object.defineProperties(Object.defineProperties({}, Object.getOwnPropertyDescriptors(passeCtx)), Object.getOwnPropertyDescriptors({
+  fiche: ficheRecompense, auSalon: () => state === "lobby", roueLibre: () => wheelSet().includes(""),
+  libre: () => state === "lobby" && document.body.dataset.tab === "play" && passeCtx.actif() && !windowOpen() && $("gameLoading").classList.contains("hidden") && !$("lobby").classList.contains("hidden") && !$("lobby").classList.contains("prepare-layout") && (!$("splash") || $("splash").classList.contains("hidden")) && !!lobbyChar,
+  essaiEffet: (t, id) => previewCosmetic(t === "killfx" ? "killfx" : "trails", id, .72), cochonPret: id => estCochon(id) ? chargeCochon(id) : null,
+  porte: r => r.type === "killfx" ? net.me?.killfx === r.id : r.type === "trail" ? net.me?.trail === r.id : r.type === "skin" && r.id.includes("~") ? net.me?.skin === r.id : passeCtx.porte(r),
+  equiper(r) { if (r.type !== "killfx" && r.type !== "trail") return passeCtx.equiper(r); net.social?.send("cosmetic:select", { type: r.type, id: r.id }); net.me[r.type] = r.id; audio.play("equip"); toast(`${r.name} équipé`, "ok", { timeout: 1800 }); },
+  casier(r) { document.querySelector('.tab[data-tab="skins"]').click(); const c = FICHE_CAT[r.t]; if (c) { lockCat = c; lockSel = (r.t === "banner" ? "b:" : r.t === "tag" ? "t:" : "") + r.i.split("~")[0]; renderLocker(); } },
+  passe() { document.querySelector('.tab[data-tab="pass"]').click(); },
+})));
+
 
 // ---------- Arbre de compétences (refonte) ----------
 // À gauche : points et branches. Au centre : l'arbre de la branche choisie (ou les quêtes de la semaine).
@@ -3092,7 +3113,7 @@ function loop(now) {
     const t = now / 1000;
     // La caméra, l'éclairage et l'affichage continuent à chaque image.
     // Seuls le squelette immobile et son ombre peuvent partager une pose.
-    const tab = document.body.dataset.tab;
+    const tab = recompenses.ouvert ? "recompenses" : document.body.dataset.tab;
     const idle = state === "lobby" && !lobbyDrag.on && Math.abs(lobbyDrag.v) < .001 &&
       !lobbyChar.emoting && !lobbyDance && !cosPrev && !showcase && gpu.api !== "WebGPU";
     idleElapsed += dt;
@@ -3126,8 +3147,8 @@ function loop(now) {
       : shopEmote ? ((viewport.x >= 1600 ? 720 : Math.min(560, viewport.x * .44)) - 270) / 2 : 0;
     const room = viewport.x - (lockerEmote ? 2 * shift : 2 * shift + 610);
     // Dans le passe, garder la silhouette entre le bandeau et les chapitres.
-    const passView = tab === "pass" || tab === "cochons";
-    const mesures = passView ? (tab === "pass" ? mesuresPasse : mesuresCochons)(viewport.x, viewport.y) : null, rail = mesures?.rail, haut = mesures?.haut;
+    const passView = tab === "pass" || tab === "cochons" || tab === "recompenses";
+    const mesures = passView ? tab === "recompenses" ? { haut: 70, rail: 225 } : (tab === "pass" ? mesuresPasse : mesuresCochons)(viewport.x, viewport.y) : null, rail = mesures?.rail, haut = mesures?.haut;
     const distance = passView ? Math.max(4.1, 3.04 * viewport.y / Math.max(230, viewport.y - haut - rail))
       : preview ? Math.max(4.6, 3.6 * viewport.y / Math.max(320, room)) : 4.6;
     camera.position.set((narrow ? 0 : -0.6) + Math.sin(t * 0.25) * 0.08, 1.35 + Math.sin(t * 0.4) * 0.03, distance);

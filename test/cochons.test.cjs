@@ -38,3 +38,17 @@ test("un cochon ne s'obtient nulle part ailleurs : il reste exclusif", () => {
   for (const l of [SHOP.items, SHOP.weekly, Q.map(q => q.reward), ...PASS.SEASONS.map(s => s.rewards)]) assert(!l.some(x => ids.has(x?.id)));
   assert(!SHOP.bundles.some(b => b.items.some(k => ids.has(k.split(":")[1])))); assert(!BAGS.some(b => ids.has(b.id) && (b.free || b.shop)));
 });
+
+// ---------- Écran des récompenses ----------
+const accounts = require("../src/accounts");
+test("tout déblocage attend d'être montré, survit à une coupure, et ne revient pas une fois vu", () => {
+  const u = compte(); u.aVoir = []; for (const k of ["friends", "incoming", "outgoing", "blocked"]) u[k] ||= [];
+  for (const [type, id] of [["skin", "pirate"], ["coat", "s1_caramel"], ["banner", "cochon_boue"], ["tag", "cochon_groink"], ["emote", "s1_avion"], ["bag", "s1_aureole"], ["loading", "s1_ecran1"], ["pose", "s1_crown"], ["killfx", "s1_retour"], ["trail", "s1_laine"], ["mod", "s0_holo"], ["style", "holo"], ["coins", "x"]]) prog.grant(u, { type, id, n: 50 }, "Essai");
+  assert.equal(u.aVoir.length, 13); assert.deepEqual(u.aVoir[0], { t: "skin", i: "pirate", s: "Essai" }); prog.grant(u, { type: "skin", id: "pirate" }); assert.equal(u.aVoir.length, 13);
+  const copie = JSON.parse(Buffer.from(accounts.backupOf(u).d, "base64")); assert.equal(copie.aVoir.length, 13); // jeu fermé d'un coup : la liste est sur le compte
+  prog.vuesRecompenses(u, ["skin:pirate", "coat:s1_caramel"]); assert.equal(prog.publicData(u).aVoir.length, 11); prog.ensure(u); assert(!u.aVoir.some(r => r.i === "pirate"));
+});
+test("style de skin gagné aux éliminations : montré aussi ; cochon reçu avant cet écran : montré une fois", () => {
+  const st = require("../shared/styles.js").STYLES.find(s => s.kills), u = compte(); u.aVoir = []; u.unlocked.skins.push("pirate"); u.stats.skinKills = { pirate: st.kills }; prog.refresh(u); assert(u.aVoir.some(r => r.t === "skin" && r.i === "pirate~" + st.id));
+  const v = { id: "vieux", name: "v", unlocked: { skins: [], emotes: [], mods: [], bags: ["cochon_pomme"], coats: [] }, cochons: { xp: 0, got: 1 } }; prog.ensure(v); assert.deepEqual(v.aVoir.map(r => r.t + ":" + r.i), ["bag:cochon_pomme"]); prog.vuesRecompenses(v, ["bag:cochon_pomme"]); prog.ensure(v); assert.equal(v.aVoir.length, 0);
+});
