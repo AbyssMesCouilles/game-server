@@ -65,9 +65,13 @@ test("Après trois blocages de chargement, 3 ms ne deviennent pas un plancher du
   assert.equal(p.pressure, 3);
   p.tick(1023, 3, 0);
   assert.ok(p.pressure > 0 && p.pressure <= (.35 + .4) * 1.35);
+  // À 9 ms, l'attente précise suffit encore ; la minuterie ne sert qu'au-delà de 12 ms.
   p.ms = 9; p.pressure = 11;
   p.tick(1032, 9, 0);
-  assert.equal(p.iv, 11);
+  assert.equal(p.iv, 0);
+  p.ms = 14; p.pressure = 15;
+  p.tick(1032, 14, 0);
+  assert.equal(p.iv, 15);
   p.ms = .45;
   p.tick(1043, 11, 0);
   assert.equal(p.iv, 0);

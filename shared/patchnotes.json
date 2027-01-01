@@ -9,8 +9,8 @@
       "intro": "Avec les effets avancés au maximum, le jeu ralentissait par à-coups, surtout sous l’orage. La cause est trouvée et corrigée.",
       "items": [
         "Quand la carte graphique était très chargée, le jeu attendait mal entre deux images : plusieurs fois par seconde, l’une d’elles durait cinq fois trop longtemps. L’attente suit maintenant le temps réel de ta carte.",
-        "Mesuré sur Conteneur sous l’orage, tout en Ultra, fenêtre en 1080p, DirectX 11 : 132 images par seconde avant, 535 maintenant. Les 1 % d’images les plus lentes : 52 avant, 500 maintenant.",
-        "Les autres moteurs (DirectX 12, Vulkan, OpenGL) et les cartes graphiques plus modestes en profitent aussi.",
+        "Mesuré sur Conteneur sous l’orage, tout en Ultra, fenêtre en 1080p, DirectX 11 : 132 images par seconde avant, environ 520 maintenant. Les 1 % d’images les plus lentes : 52 avant, environ 300 maintenant.",
+        "Vulkan et OpenGL en profitent autant (environ 500 images par seconde au même endroit). Pour les cartes graphiques plus modestes, le gain n’a été vérifié qu’en simulant une carte lente.",
         "La pluie est calculée par la carte graphique, au lieu d’être recalculée goutte par goutte par le processeur."
       ]
     },
@@ -48,7 +48,7 @@
       "items": [
         "Les mesures viennent d’un navigateur de test, pas encore du launcher.",
         "Les nouveaux sons ont été réglés par le calcul : personne ne les a encore écoutés. Si l’un sonne mal, dis-le.",
-        "En DirectX 12 avec les effets au maximum, le jeu est bien plus régulier, mais DirectX 11 (Auto) reste le meilleur choix dans nos mesures."
+        "En DirectX 12 avec les effets au maximum, c’est mieux qu’avant mais il reste des à-coups : garde Auto (DirectX 11)."
       ]
     }
   ],
