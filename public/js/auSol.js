@@ -1,17 +1,20 @@
 // Pose sur le sol qu'on VOIT ce que les emotes et les effets mettent par terre : cercles, tapis, glace, meubles, bonbons tombés.
 // Même principe que solVisible.js, qui donne les hauteurs : là où rien ne recouvre le vrai sol, tout vaut 0 et rien ne change.
 import * as THREE from "three";
-import { cale, flaque, pied, solSous } from "./solVisible.js";
-const { ceil, floor, max, min, sqrt, PI } = Math;
+import { cale, flaque, pied, relief, solSous } from "./solVisible.js";
+const { abs, ceil, floor, max, min, sqrt, PI } = Math;
 
 /** Le sol visible sous une zone du repère d'un personnage. Presque toujours plat : `h` suffit et `bosse` est faux. À cheval sur un bord, `bosse` est vrai :
- *  y(x, z) passe au-dessus de ce qui dépasse, dans une grille relevée point par point et seulement là où on la lit ; sous(x, z, r) pose un petit objet raide. */
+ *  y(x, z) passe au-dessus de ce qui dépasse, sous(x, z, r) pose un petit objet raide. Une petite zone est relevée d'un coup ; une grande, point par point et
+ *  seulement là où on la lit. */
 export function zone(c, x0, x1, z0, z1, pas = .15) {
-  const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, h = solSous(c, mx, mz, 0, (x1 - x0) / 2, (z1 - z0) / 2), Z = { h, bosse: false, y: () => h, sous: () => h }; if (!h) return Z;
+  const nx = max(2, ceil((x1 - x0) / pas)), nz = max(2, ceil((z1 - z0) / pas)), Z = { h: 0, bosse: false, y: () => Z.h, sous: () => Z.h };
+  if (nx * nz <= 500) { const R = relief(c, x0, x1, z0, z1, nx, nz); Z.h = R.h; if (R.bosse) { Z.bosse = true; Z.y = R.dessus; Z.sous = (x, z, r) => pied(c, x, z, r); } return Z; }
+  const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, h = Z.h = solSous(c, mx, mz, 0, mx - x0, mz - z0); if (!h) return Z;
   for (let i = 0; i < 25 && !Z.bosse; i++) Z.bosse = solSous(c, x0 + (x1 - x0) * (i % 5) / 4, z0 + (z1 - z0) * floor(i / 5) / 4, 0) < h - 1e-6;
   if (!Z.bosse) return Z;
-  const nx = max(2, ceil((x1 - x0) / pas) + 1), nz = max(2, ceil((z1 - z0) / pas) + 1), G = new Float32Array(nx * nz).fill(-1), lis = (i, j) => { const k = j * nx + i; return G[k] < 0 ? G[k] = solSous(c, x0 + i * pas, z0 + j * pas, pas * .71 + .02) : G[k]; };
-  Z.y = (x, z) => { const u = min(nx - 1, max(0, (x - x0) / pas)), v = min(nz - 1, max(0, (z - z0) / pas)), i = min(nx - 2, floor(u)), j = min(nz - 2, floor(v)), a = u - i, b = v - j; return (lis(i, j) * (1 - a) + lis(i + 1, j) * a) * (1 - b) + (lis(i, j + 1) * (1 - a) + lis(i + 1, j + 1) * a) * b; };
+  const G = new Float32Array((nx + 1) * (nz + 1)).fill(-1), lis = (i, j) => { const k = j * (nx + 1) + i; return G[k] < 0 ? G[k] = solSous(c, x0 + i * pas, z0 + j * pas, pas * .71 + .02) : G[k]; };
+  Z.y = (x, z) => { const u = min(nx, max(0, (x - x0) / pas)), v = min(nz, max(0, (z - z0) / pas)), i = min(nx - 1, floor(u)), j = min(nz - 1, floor(v)), a = u - i, b = v - j; return (lis(i, j) * (1 - a) + lis(i + 1, j) * a) * (1 - b) + (lis(i, j + 1) * (1 - a) + lis(i + 1, j + 1) * a) * b; };
   Z.sous = (x, z, r) => pied(c, x, z, r); return Z;
 }
 /** Un point du monde, vu comme les pieds d'un personnage : pour une tache ou une flaque qui n'appartient à personne. */
@@ -44,7 +47,7 @@ export function nappe(m, fine, { lisse = false, lampe = null, lieu = false } = {
       const f = Z.bosse && lampe ? flaque(...lampe.slice(0, 5), Z.h + lampe[5]) : 0; if (f) abri = abrite(m, f);
     },
     suit(s = 1) {
-      if (!Z?.bosse) return; m.scale.set(s, 1, s); if (s === vu) return; vu = s;
+      if (!Z?.bosse) return; m.scale.set(s, 1, s); if (s === vu || s !== 1 && abs(s - vu) < .008) return; vu = s;
       const P = G.attributes.position, N = lisse ? G.attributes.normal : null, X = lieu ? 0 : m.position.x, W = lieu ? 0 : m.position.z;
       for (let k = 0; k < P.count; k++) {
         const x = X + B[k * 3] * s, z = W + B[k * 3 + 2] * s; P.setY(k, B[k * 3 + 1] + Z.y(x, z)); if (!N || s !== 1 || N.getY(k) < .3) continue;
