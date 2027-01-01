@@ -1619,6 +1619,10 @@ export class PlaygroundGame {
     this.mouse.dx = this.mouse.dy = 0;
 
     this.frame++;
+    // Ultra performance : les habitants, la carte et ses événements avancent 480 fois par seconde au plus (l'écran en montre 350), le
+    // temps est cumulé : rien ne ralentit. Le joueur, son arme, la caméra, le viseur et les amis restent calculés à chaque image, un
+    // habitant tenu en otage aussi. lent : rien de tout cela dans cette image ; pas : temps écoulé depuis la dernière fois.
+    const pas = (this.pasFoule || 0) + dt, lent = !!this.slowAnims && !this.warmSteps && !this.npcTenu && pas < 1 / 480; this.pasFoule = lent ? pas : 0; this.foule = !lent;
     if (this.skating && this.dead) this.setSkating(false);
     this.metro?.step(dt);
     // ascenseurs : la cabine avance d'abord ; debout dessus, on est porté (pas de saccades à la montée ni de chute à la descente)
@@ -1627,8 +1631,8 @@ export class PlaygroundGame {
     }
     this.world.power?.step(dt); // zones sans courant : scintillement, obscurité
     // effets purement visuels : une erreur dans l'un d'eux le coupe (signalée une fois) sans jamais figer la partie
-    for (const k of ["alarms", "events", "secret", "flying"]) { const o = this[k]; if (!o) continue;
-      try { if (k === "flying") o.update(dt, this.pos, this.dead ? [] : (this.flyMovers ||= [{ p: this.pos, v: this.vel }])); else o.update(dt); }
+    if (!lent) for (const k of ["alarms", "events", "secret", "flying"]) { const o = this[k]; if (!o) continue;
+      try { if (k === "flying") o.update(pas, this.pos, this.dead ? [] : (this.flyMovers ||= [{ p: this.pos, v: this.vel }])); else o.update(pas); }
       catch (e) { console.warn("effet coupé :", k, e); this[k] = null; try { o.dispose?.(); } catch {} } } // ses sons s'arrêtent avec lui
     this.followSounds();
     if (this.forks) { // chariot élévateur : le serveur dit qui conduit
@@ -1653,7 +1657,7 @@ export class PlaygroundGame {
     this.meAcc = (this.meAcc || 0) + dt;
     if (this.meAcc + dt / 2 >= (this.slowAnims ? 1 / 30 : 1 / 300) || this.ragdolls.has(this.me)) { this.me.update(this.meAcc, Math.hypot(this.vel.x, this.vel.z)); this.meAcc = 0; }
     this.updateRemotes(dt);
-    this.updateNpcs(dt);
+    if (!lent) this.updateNpcs(pas);
     this.horde?.update(dt); this.heist?.update(dt);
     this.deploys?.update(dt);
     this.cfx?.update(dt);
@@ -1687,7 +1691,7 @@ export class PlaygroundGame {
       if(b.healing && performance.now()>=this.serveUntil){b.setHealing(""); b.root.rotation.y=0;}
       if(this.pos.distanceToSquared(b.root.position)<900)b.update(dt);
     }
-    this.world.update?.(dt, this.camera.position); // météo (pluie)
+    if (!lent) this.world.update?.(pas, this.camera.position); // météo (pluie)
     // liquide versé dans la bouche (soi + joueurs visibles)
     if (emitParticles && this.me.pour) this.fx.pourStream(this.me.pour);
     for (const r of this.remotes.values()) if (emitParticles && r.char.pour && r.char.root.visible) this.fx.pourStream(r.char.pour);
@@ -2078,20 +2082,20 @@ export class PlaygroundGame {
     const vue = this.vue ??= vueDirecte(this.world.colliders), coupe = this.heist?.plan.actif, tetes = this.room.state.mutator === "heads";
     for (const r of this.remotes.values()) { const c = r.char, root = c.root; root.derriere = root.visible && !coupe && !c.emoting && !c.healing && !c.ragdoll && vue.cacheSur(r, root.position, cam.position, geste(c) ? 1.7 : 1.5, tetes ? 3.4 : geste(c) ? 2.75 : 2.4, enAir.has(c.state) ? 0.4 : 0.06); }
     for (const o of this.npcs.values()) if (o.hors && o.murs?.vu !== false && entre(o.char.root)) {
-      o.hors = false; o.char.root.visible = true; o.char.root.reusePose = false;
+      this.foule = true; o.hors = false; o.char.root.visible = true; o.char.root.reusePose = false;
       o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; o.neuve = true; o.prop?.update(0, o.act);
     }
   }
   updateNpcs(image) {
     const vue = this.vue ??= vueDirecte(this.world.colliders), cam = this.camera.position, zone = this.world.sun?.castShadow ? this.world.sun.shadow.camera.right + 3 : 0, maintenant = performance.now(); vue.oeil(cam, image);
-    const sphere = this.sphere ??= new THREE.Sphere(new THREE.Vector3(), 1.4);
+    const sphere = this.sphere ??= new THREE.Sphere(new THREE.Vector3(), 1.4); this.npcTenu = false;
     for (const [id, o] of this.npcs) {
       // ni à l'écran ni visible derrière son mur : revu 480 fois par seconde (le contrôle des murs a un huitième de seconde d'avance)
       // (pas vaut NaN à la naissance : chacun commence à un instant différent)
       o.pas = (o.pas >= 0 ? o.pas : Math.random() / 480) + image; if (!o.char.root.visible && !o.tenu && o.pas < 1 / 480) continue;
       const dt = o.pas; o.pas = 0;
       const root = o.char.root, rag = this.ragdolls.has(o.char), held = !rag && !o.state.dead && this.street.hold(id, o, dt); // tenu par un joueur : collé à lui, sans retard
-      o.tenu = held;
+      o.tenu = held; if (held) this.npcTenu = true;
       if (!rag && !o.state.dead && !held) {
         const before = this.v1.copy(root.position);
         if (root.position.distanceToSquared(o.target) < 1e-9) root.position.copy(o.target);
@@ -2449,7 +2453,7 @@ export class PlaygroundGame {
     for (const r of this.remotes.values()) c.add(r.char);
     c.end();
   }
-  render() { this.world.plain?.suit(); this.sunFlare?.update(this.dtAvg || 0.016, this.camera); this.batchCrowd(); this.habitants?.prepareRender(); this.horde?.prepareRender(); this.heist?.prepareRender(); syncBatches(this.scene); if (this.heist?.plan.actif) this.renderer.render(this.scene, this.camera); else postfx.draw(this.renderer, this.scene, this.camera);
+  render() { this.world.plain?.suit(); this.sunFlare?.update(this.dtAvg || 0.016, this.camera); if (this.foule !== false || this.remotes.size) this.batchCrowd(); if (this.foule !== false) this.habitants?.prepareRender(); this.horde?.prepareRender(); this.heist?.prepareRender(); syncBatches(this.scene); if (this.heist?.plan.actif) this.renderer.render(this.scene, this.camera); else postfx.draw(this.renderer, this.scene, this.camera);
     // Même matrice que la scène rendue, y compris après le recul et les secousses.
     this.horde?.projectHud(); this.heist?.projectHud();
     if(this.warmSteps===4 && this.tagLayer.numbers){
