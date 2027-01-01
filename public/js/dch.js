@@ -432,7 +432,7 @@ export class HordeView {
     this.updateMeats(dt);
     this.updateObjective(dt);
     this.updateFx(dt);
-    if (page.ouverte && this.t >= (this.nextHud || 0) - page.marge / 1000) { this.nextHud = this.t + 1 / 15; this.updateHud(dt); }
+    if (this.t >= (this.nextHud || 0)) { this.nextHud = this.t + 1 / 15; this.updateHud(dt); }
     // musique : plus intense pendant les vagues, au maximum avec le Démonteur
     const live = S2.phase === "wave", boss = !!S2.boss, alive = this.zs.size;
     audio.zMusic?.setIntensity(S2.phase === "lost" ? 0 : boss ? 1 : live ? 0.45 + Math.min(0.45, alive / 40) : 0.15, boss);
