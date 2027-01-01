@@ -27,6 +27,15 @@ export function uploadSpan(attr, first, end, partial = false) {
   attr.needsUpdate = true;
 }
 
+/** Les mêmes nombres, lus en entiers : deux valeurs sont alors comparées au bit près (-0 et arrondis compris). */
+export const enBits = a => new Int32Array(a.buffer, a.byteOffset, a.length);
+/** Écrit une matrice dans une table, comme toArray, et dit si un seul bit a changé. bits : la même table, vue par enBits. */
+export function rangeMatrice(table, bits, at, e) {
+  let change = false;
+  for (let k = 0; k < 16; k++) { const avant = bits[at + k]; table[at + k] = e[k]; if (bits[at + k] !== avant) change = true; }
+  return change;
+}
+
 const VS = `
 attribute vec3 iPos; attribute vec3 iSR; attribute vec4 iCol;
 varying vec2 vUv; varying vec4 vCol;
