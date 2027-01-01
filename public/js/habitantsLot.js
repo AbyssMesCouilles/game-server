@@ -87,7 +87,7 @@ export class HabitantsLot {
 
   /** voulue : définition des motifs demandée par le réglage en cours (character.js). */
   constructor(game, chars = [], voulue = null) {
-    this.voulue = voulue; this.game = game; this.renderer = game.renderer; this.scene = game.scene; this.enabled = true; this.tour = 0; this.vus = 0; this.seuls = 0; this.attendus = 0;
+    this.voulue = voulue; this.game = game; this.renderer = game.renderer; this.scene = game.scene; this.enabled = true; this.tour = 0; this.vus = 0; this.seuls = 0; this.attendus = 0; this.aAlleger = false; this.alleges = new WeakSet();
     this.places = new Array(MAX).fill(null); this.formes = new Map(); this.motifs = []; this.sales = new Uint8Array(MAX);
     this.data = new Float32Array(LARGE * MAX * 4); this.table = new T.DataTexture(this.data, LARGE, MAX, T.RGBAFormat, T.FloatType); this.table.needsUpdate = true;
     this.U = { hOs: { value: this.table }, hMotifs: { value: null }, hVisiere: { value: null } };
@@ -177,7 +177,18 @@ export class HabitantsLot {
     if (e && f !== this.finesse) { this.finesse = f; gl.texParameterf(A, e.TEXTURE_MAX_ANISOTROPY_EXT, Math.max(1, f)); }
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, map.flipY); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, map.premultiplyAlpha); gl.pixelStorei(gl.UNPACK_ALIGNMENT, map.unpackAlignment); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
     gl.texSubImage3D(A, 0, 0, 0, i, this.cote, this.cote, 1, gl.RGBA, gl.UNSIGNED_BYTE, map.image); if (!serie) gl.generateMipmap(A);
-    this.motifs[i] = { map, v: map.version }; return i;
+    this.motifs[i] = { map, v: map.version }; this.aAlleger = true; return i;
+  }
+  /** La table du lot contient déjà chaque motif. La copie « un par un » de la même image, envoyée au chargement, ne sert qu'aux
+   *  personnages dessinés seuls : elle est rendue à la carte graphique, une seule fois par motif (5 Mo par tenue en Ultra, 75 Mo sur
+   *  la Ville). Si quelqu'un est dessiné seul avec ce motif plus tard (passant touché, joueur qui met la tenue), elle repart toute
+   *  seule et reste alors en place. Mesuré : aucune image plus longue au renvoi. Un motif porté par quelqu'un dessiné seul à ce
+   *  moment-là est revu plus tard (toutes les 256 images). */
+  allege(S) {
+    let reste = false; const g = this.game, seuls = new Set(), note = c => { for (const m of c?.materials || RIEN) if (m.map) seuls.add(m.map); };
+    note(g.me); for (const r of g.remotes?.values() || RIEN) note(r.char); for (const o of g.npcs.values()) if (o.char.root.visible && !o.char.placeLot?.pris) note(o.char);
+    for (const x of this.motifs) { const map = x?.map; if (!map || this.alleges.has(map) || !S.get(map).__webglTexture) continue; if (seuls.has(map)) { reste = true; continue; } this.alleges.add(map); map.dispose(); }
+    this.aAlleger = reste;
   }
 
   // ---------- Une place par personnage ----------
@@ -225,7 +236,7 @@ export class HabitantsLot {
       this.pose(o, c, p);
     }
     for (let i = 0; i < MAX; i++) if (this.places[i] && this.places[i].tour !== tour) this.libere(i);
-    this.envoie(S);
+    this.envoie(S); if (this.aAlleger && !g.warmSteps && !(tour & 255)) this.allege(S);
     this.cousu.visible = this.cousu.vus > 0 || g.warmSteps > 0; if (this.soldat) this.soldat.visible = this.soldat.vus > 0 || g.warmSteps > 0;
   }
   pose(o, c, p) {
