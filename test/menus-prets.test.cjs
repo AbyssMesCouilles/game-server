@@ -26,3 +26,11 @@ test("Répétition des menus : les arrivées animées sont menées à leur fin, 
   const f = main.slice(main.indexOf("async function rehearseMenus("), main.indexOf("const RAR_COL = {"));
   assert.match(f, /getAnimations\(\{ subtree: true \}\)\) try \{ a\.finish\(\); \} catch \{\}/); assert.doesNotMatch(f, /setTimeout\(r, steps\[i\]\[2\]\)/);
 });
+test("Répétition des menus : seules les images visibles sont attendues, toutes sont demandées, et l'attente reste bornée", async () => {
+  const f = main.slice(main.indexOf("  const shown = list =>"), main.indexOf("  const steps = tabs.map(")), image = (o, d) => ({ src: "x", offsetParent: {}, loading: "lazy", complete: false, asked: 0, decode() { this.asked++; return d; }, ...o });
+  class Oeil { constructor(f) { this.f = f; this.L = []; } observe(i) { if (!this.L.length) setTimeout(() => this.f(this.L.map(target => ({ target, isIntersecting: !!target.vue }))), 5); this.L.push(i); } disconnect() {} }
+  const seen = new Function("IntersectionObserver", "frame", f + "return seen;")(Oeil, async () => {}), jamais = new Promise(() => {}), duree = async L => { const t = performance.now(); await seen({ querySelectorAll: () => L }); return performance.now() - t; };
+  let prete = false; const visible = image({ vue: true }, new Promise(r => setTimeout(() => { prete = true; r(); }, 40))), plusBas = image({}, jamais), cassee = image({ loading: "eager", complete: true }, Promise.reject(new Error("image cassée")));
+  const t = await duree([visible, plusBas, cassee]); assert.ok(prete, "l'image visible est décodée avant la suite"); assert.ok(t < 200, "l'image plus bas n'est pas attendue : " + t); assert.equal(plusBas.asked, 1);
+  assert.ok(await duree([image({ vue: true }, jamais)]) >= 200, "une image visible qui n'arrive pas : attente bornée"); assert.ok(await duree([]) < 100);
+});

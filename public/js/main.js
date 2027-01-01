@@ -1318,9 +1318,14 @@ async function rehearseMenus(still, report, budget = 0) { // aussi au retour d'u
   const ram = navigator.deviceMemory || 4; if (!still() || !net.me || ram < 4 || (settings.perfMode && settings.ultraPerf)) return;
   const all = ram >= 8, end = performance.now() + (budget || (all ? 4500 : 1800)), keys = ["proto.questsSeen", passSeenKey() + ".onglet"], old = keys.map(k => localStorage.getItem(k)), tabs = ["skins", "quests", "shop", "pass", "skills"];
   const frame = () => Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))), new Promise(r => setTimeout(r, 250))]);
+  // Images paresseuses pas encore là : le navigateur ne charge que celles de la partie visible. Lui seul sait lesquelles (listes qui défilent).
+  const shown = list => new Promise(r => { if (!list.length) return r([]);
+    const eye = new IntersectionObserver(E => { eye.disconnect(); r(E.filter(e => e.isIntersecting || e.target.complete).map(e => e.target)); }); for (const i of list) eye.observe(i); });
   const seen = async root => { // images de ce menu décodées et gardées, puis dessinées une fois
-    const list = [...root.querySelectorAll("img")].filter(i => i.src && i.offsetParent).slice(0, 80);
-    await Promise.race([Promise.allSettled(list.map(i => i.decode?.())), new Promise(r => setTimeout(r, 220))]); await frame();
+    const list = [...root.querySelectorAll("img")].filter(i => i.src && i.offsetParent).slice(0, 80), late = list.filter(i => i.loading === "lazy" && !i.complete), jobs = new Map(list.map(i => [i, Promise.resolve(i.decode?.()).catch(() => {})]));
+    // toutes sont demandées, mais on n'attend pas celles qui n'arriveront qu'en descendant la page (avant : 220 ms perdues par menu)
+    const ready = shown(late).then(on => Promise.all(list.filter(i => !late.includes(i) || on.includes(i)).map(i => jobs.get(i))));
+    await Promise.race([ready, new Promise(r => setTimeout(r, 220))]); await frame();
   };
   const steps = tabs.map(t => ["#tab-" + t, () => document.querySelector(`.tab[data-tab="${t}"]`).click(), t === "skins" || t === "skills"]); // cartes qui arrivent en animation : dessinées une fois à leur place
   if (all) {
