@@ -139,16 +139,17 @@ const m4 = new THREE.Matrix4(), n3 = new THREE.Matrix3(), v3 = new THREE.Vector3
 
 /** Bascule du décor d'une carte. objects : ce que la carte a posé dans sa scène ; keep : objets gardés tels quels (sol qui défile). */
 export function plainWorld(scene, objects, keep) {
-  let merged = null, hidden = [], swapped = [], split = true, lot = null, fixes = [];
-  const ajouts = new Set(), refais = () => { lot?.libere(); const l = [...fixes, ...ajouts]; lot = l.length ? new PetitsObjets(scene, l) : null; };
+  let merged = null, hidden = [], swapped = [], split = true, lot = null, fixes = [], refaire = false;
+  const ajouts = new Set(), refais = () => { refaire = false; lot?.libere(); const l = [...fixes, ...ajouts]; lot = l.length ? new PetitsObjets(scene, l) : null; };
   return {
     get on() { return !!merged; },
     /** Juste avant le dessin : les petits objets suivent leurs modèles. */
-    suit() { lot?.suit(); },
-    /** Petits objets ajoutés à la scène après la carte (gobelets, cadres). Rend la fonction qui les retire. */
+    suit() { if (refaire) refais(); lot?.suit(); },
+    /** Petits objets ajoutés à la scène après la carte (gobelets, cadres). Rend la fonction qui les retire. Le lot est refait au prochain
+     *  dessin seulement : en quittant la partie il n'y en a plus, rien n'est recalculé pour rien. */
     avec(list) {
-      const l = list.filter(o => o && petit(o.material)); for (const o of l) ajouts.add(o); if (l.length && merged && !split) refais();
-      return () => { for (const o of l) ajouts.delete(o); if (l.length && lot) refais(); };
+      const l = list.filter(o => o && petit(o.material)); for (const o of l) ajouts.add(o); if (l.length && merged && !split) refaire = true;
+      return () => { for (const o of l) ajouts.delete(o); if (l.length && lot) { lot.libere(); lot = null; refaire = true; } };
     },
     /** shadows : garder à part ce qui porte ou reçoit des ombres (inutile quand elles sont coupées). */
     set(on, shadows = true) {
@@ -156,7 +157,7 @@ export function plainWorld(scene, objects, keep) {
       if (on && merged) this.set(false);
       split = shadows;
       if (!on) {
-        lot?.libere(); lot = null; fixes = [];
+        lot?.libere(); lot = null; fixes = []; refaire = false;
         for (const o of merged) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); }
         for (const o of hidden) o.visible = true; for (const [o, m] of swapped) o.material = m;
         merged = null; hidden = []; swapped = []; return;

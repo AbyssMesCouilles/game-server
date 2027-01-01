@@ -37,9 +37,11 @@ test("Ultra performance : portes, caisses, murs cassables et gobelets en un seul
   pg.attributes.position.array.set(entier); pg.attributes.position.needsUpdate = true; P.suit(); egal(mur, 48, 1);
   // gobelets de la partie : ajoutés après la carte, avec leur couleur à chacun, puis retirés en partant
   const gob = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial(), 3); for (let i = 0; i < 3; i++) { place(gob, i, 10 + i); gob.setColorAt(i, new T.Color(i / 2, 0, 1)); } scene.add(gob);
-  const retire = P.avec([gob, undefined]); assert.equal(lot().length, 1); assert.equal(gob.visible, false); egal(gob, 84, 3); assert.ok(Math.abs(lot()[0].geometry.attributes.color.getX(84 + 24) - .5) < 1e-4);
+  const retire = P.avec([gob, undefined]); P.suit(); assert.equal(lot().length, 1); assert.equal(gob.visible, false); egal(gob, 84, 3); assert.ok(Math.abs(lot()[0].geometry.attributes.color.getX(84 + 24) - .5) < 1e-4);
   P.set(false); assert.equal(lot().length, 0); assert.ok(gob.visible && caisses.visible && mur.visible); P.set(true, false); assert.equal(gob.visible, false, "l'Ultra remis en pleine partie les reprend");
-  retire(); assert.equal(lot().length, 1); assert.equal(lot()[0].geometry.attributes.position.count, 84); assert.equal(gob.visible, true); P.set(false);
+  // la partie se ferme : l'ancien lot est libéré tout de suite, rien n'est recalculé tant qu'on ne dessine pas
+  retire(); assert.equal(lot().length, 0); assert.equal(gob.visible, true); P.suit(); assert.equal(lot().length, 1); assert.equal(lot()[0].geometry.attributes.position.count, 84); assert.equal(gob.visible, true);
+  const r1 = P.avec([gob]); r1(); P.set(false); P.suit(); assert.equal(lot().length, 0);
   // ajoutés hors Ultra : rien ; l'Ultra mis ensuite les prend
   const r2 = P.avec([gob]); assert.equal(lot().length, 0); assert.equal(gob.visible, true); P.set(true, false); assert.equal(gob.visible, false); r2(); P.set(false);
 });
