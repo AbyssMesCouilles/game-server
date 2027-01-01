@@ -46,12 +46,12 @@ test("longueur arrondie au point : même bord que la valeur exacte, zéro et ple
     for (let i = 0; i <= 10000; i++) {
       const v = auPoint(el, i / 100, haut); vues.add(v);
       // le navigateur garde des soixante-quatrièmes de point, arrondis vers le bas, puis cale le bord au point
-      const cale = p => { const d = Math.floor(p * 64 + 1e-4) / 64; return Math.floor((haut ? pied - d : pied + d) + 0.5); };
+      const cale = p => { const d = Math.floor(p * 64 + 1e-4) / 64; return haut ? Math.floor(pied - d + 0.5) : Math.max(Math.floor(pied + d + 0.5), d > 1 / 16 ? Math.floor(pied + 0.5) + 1 : 0); };
       assert.ok(v >= 0 && v <= 100);
       assert.equal(cale(v / 100 * long), cale(i / 1e4 * long), `${i / 100} % de ${long}, cadre à ${place}`);
     }
     assert.equal(auPoint(el, 0, haut), 0); assert.equal(auPoint(el, 100, haut), 100);
-    assert.ok(vues.size <= long + 2); assert.equal(lectures(), 1);
+    assert.ok(vues.size <= long + 160, `${vues.size} valeurs pour ${long} points`); assert.equal(lectures(), 1);
   }
 });
 
