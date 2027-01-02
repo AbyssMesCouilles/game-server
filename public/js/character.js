@@ -52,6 +52,7 @@ export async function loadCharacterAssets(onProgress) {
 // ---------- Skins : motif, matière et accessoires (skins.js) ----------
 import { mergeBody } from "./crowd.js";
 import { balanceGroin } from "./cochons.js";
+import { SCULPTEES, chargeArme, prete } from "./armes3d.js";
 import { cachedAccessory, cacheAccessory } from "./outfitBatch.js";
 import { SKINS, SKIN_BY_ID, skinTextures, releaseSkinTextures, setSkinBudget, skinSwatch, buildAccessory, buildModel, rendModele, buildEvo, buildBackpack, teteDe, baseSkinId, skinStyleOf, SKIN_STYLES } from "./skins.js";
 export { SKINS, skinSwatch };
@@ -1478,7 +1479,8 @@ export class Character {
     // "all:or;pistol:neon" → revêtement de la catégorie de l'arme, sinon celui par défaut
     const map = Object.fromEntries(String(coatSpec || "").split(";").filter(Boolean).map(x => x.includes(":") ? x.split(":") : ["all", x]));
     this.coat = map[WDEF[this.weapon]?.cat] || map.all || null; if (this.coat === "none" || DECOR.has(this.weapon)) this.coat = null; // un objet pris au décor garde son aspect : pas de revêtement
-    const key = this.weapon + "|" + this.weaponMods.join(",") + "|" + (this.coat || "");
+    const key = this.weapon + "|" + this.weaponMods.join(",") + "|" + (this.coat || "") + (prete(this.weapon) ? "|3d" : "");
+    if (SCULPTEES.has(this.weapon) && !prete(this.weapon)) { const w = this.weapon; chargeArme(w).then(L => { if (L && this.weapon === w && this.held?.parent) this.setWeapon(w, this.weaponMods, coatSpec); }); } // modèle sculpté : échangé dès qu'il est prêt
     if (key !== this.heldKey) {
       this.stopReloadPose();
       this.heldKey = key;

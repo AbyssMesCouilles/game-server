@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { makeItem } from "./items.js";
 import { allege } from "./armesModeles.js";
+import { solSculpte } from "./armes3d.js";
 import { lotMat } from "./surface.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import S from "../../shared/stats.js";
@@ -14,8 +15,8 @@ function proto(kind) {
   if (protoCache.has(kind)) return protoCache.get(kind);
   const g = allege(() => makeItem(kind)), D = S.def(kind) || {}, s = D.hold === "2h" ? 1.5 : D.hold === "bat" ? 1.3 : 2.0;
   g.scale.setScalar(s); g.rotation.z = D.hold === "2h" ? 0.25 : 0; g.updateMatrixWorld(true);
-  const geos = [];
-  g.traverse(o => {
+  const geos = [], sol = solSculpte(kind); if (sol) geos.push(sol.clone().applyMatrix4(g.matrixWorld)); // arme sculptée : sa version légère, mêmes repères
+  else g.traverse(o => {
     if (!o.isMesh) return;
     let geo = o.geometry.clone().applyMatrix4(o.matrixWorld); if (geo.index) geo = geo.toNonIndexed();
     // les pièces fusionnées portent déjà leurs couleurs dans les sommets, sur une matière blanche : on les garde

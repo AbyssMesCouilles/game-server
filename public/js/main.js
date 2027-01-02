@@ -34,6 +34,7 @@ import PASS from "../../shared/pass.js";
 import { creerPasse, mesuresPasse } from "./passe.js";
 import { creerRecompenses } from "./recompenses.js";
 import { creerPasseCochons, mesuresCochons } from "./passeCochons.js";
+import { brancheArmes, chargeSols } from "./armes3d.js";
 import { brancheCochons, chargeCochon, estCochon, groink, voirEffet } from "./cochons.js";
 import COCHONS from "../../shared/cochons.js";
 import AC from "../../shared/attrapeCochon.js";
@@ -198,6 +199,7 @@ function followSeason(id) { if (id != null) PASS.follow(id); document.body.class
 followSeason(); paintIcons();
 const CAM_FAR = camera.far;
 let state = "splash", game = null, lobby = null, lobbyChar = null, bench = null;
+chargeSols(); brancheArmes(renderer, () => game ? { scene: game.scene, camera: game.camera } : lobby && { scene: lobby.scene, camera });
 brancheCochons(renderer, () => game ? { scene: game.scene, camera: game.camera } : lobby && { scene: lobby.scene, camera });
 let friendsData = { friends: [], incoming: [], outgoing: [] }, party = null, publicParties = [];
 /** Photos des amis gardées ici : un ami pas encore revenu depuis une mise à jour n'a plus la sienne sur le serveur. */

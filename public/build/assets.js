@@ -36,7 +36,7 @@ self.ASSETS = {
   "/audio/morne/vow.webm": "48cdac0b97a002d05eb7",
   "/audio/morne/who.webm": "2e4add0f7bd869f0bf73",
   "/audio/morne/wound.webm": "03517b90a5319551272d",
-  "/img/armes/ak.webp": "62f218401687d6464aed",
+  "/img/armes/ak.webp": "261a1c2af0127b8c31de",
   "/img/armes/antimat.webp": "15d802eeed2307db1460",
   "/img/armes/ar.webp": "fb974f348b709bdf9bee",
   "/img/armes/autopistol.webp": "367d71743af4f49c7f74",
@@ -46,7 +46,7 @@ self.ASSETS = {
   "/img/armes/burst.webp": "886f4f518005a48d6c75",
   "/img/armes/carbine.webp": "c19d467e39719c9d6ed1",
   "/img/armes/charge.webp": "ea6517fd2fef43231bfe",
-  "/img/armes/chicken.webp": "19ba64a3e8beed5062a5",
+  "/img/armes/chicken.webp": "4b7171d8e6b4b60d8ae4",
   "/img/armes/crossbow.webp": "b6e4eae595548df7ee58",
   "/img/armes/deagle.webp": "0e367aa346cd2d27a1cc",
   "/img/armes/derringer.webp": "bb4e3a0d76eebb3c046b",
@@ -78,7 +78,7 @@ self.ASSETS = {
   "/img/armes/sausage.webp": "0872913b962ef5647b1c",
   "/img/armes/sawedoff.webp": "32200a214aa6474e48a7",
   "/img/armes/semisniper.webp": "8a8f80d60a961179977c",
-  "/img/armes/shotgun.webp": "1491a1f348f2ddcae83f",
+  "/img/armes/shotgun.webp": "d8964d20a403b0871cd0",
   "/img/armes/slingshot.webp": "e918d8ac1bfb2b9c4ffd",
   "/img/armes/smg.webp": "cbc62aedecc1750ca1e8",
   "/img/armes/smg_sil.webp": "57463e71cb725c4d414f",
@@ -778,5 +778,8 @@ self.ASSETS = {
   "/data/maps/tokyo.json": "66df8723b1d9822c9efc",
   "/data/maps/train.json": "30c2bd0d4164244d5842",
   "/data/maps/village.json": "2b16424f93196eb9c8fa",
-  "/data/maps/war.json": "89477a780e146d6a08ce"
+  "/data/maps/war.json": "89477a780e146d6a08ce",
+  "/models/armes/ak.glb": "6ba8a1725278a0e95119",
+  "/models/armes/chicken.glb": "854fe7ef391d4d9e64ee",
+  "/models/armes/shotgun.glb": "918f702d41f3a5d95a35"
 };

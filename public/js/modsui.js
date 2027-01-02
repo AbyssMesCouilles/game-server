@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import S from "../../shared/stats.js";
 import { makeItem, itemIcon } from "./items.js";
+import { SCULPTEES, chargeArme, prete } from "./armes3d.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { net } from "./net.js";
 import { audio } from "./audio.js";
@@ -156,7 +157,8 @@ function startPreview() {
 }
 function updatePreviewItem() {
   if (!view.renderer) return;
-  const mods = S.activeMods(view.kind, net.me?.mods, unlockedList()), key = view.kind + mods.join(",");
+  const mods = S.activeMods(view.kind, net.me?.mods, unlockedList()), key = view.kind + mods.join(",") + (prete(view.kind) ? "|3d" : ""), quoi = view.kind;
+  if (SCULPTEES.has(quoi) && !prete(quoi)) chargeArme(quoi).then(L => { if (L && view?.renderer && view.kind === quoi) updatePreviewItem(); });
   if (view.itemKey === key) return;
   view.itemKey = key;
   if (view.item) view.pivot.remove(view.item);

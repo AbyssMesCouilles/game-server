@@ -1,17 +1,33 @@
 {
- "version": "S1.13.1",
- "title": "Arme stable en courant",
+ "version": "S1.14.0",
+ "title": "Premières armes sculptées",
  "date": "2 janvier 2027",
  "sections": [
   {
    "title": "Armes",
    "icon": "🔫",
    "items": [
-    "En marchant ou en courant, les armes longues ne partent plus sur le côté à chaque foulée : elles restent pointées devant toi, avec un léger balancement."
+    "L’AK-47, le Pompe Chasseur et le Lance-poulets sont resculptés de zéro : bois veiné, vis, gravures, sangles cousues, et une vraie tête de poulet.",
+    "Leur chargeur, leur pompe et leur culasse bougent toujours, et tes revêtements se posent dessus.",
+    "Elles ont aussi leur nouvelle version posée au sol et leur nouvelle icône."
    ]
   }
  ],
  "history": [
+  {
+   "version": "S1.13.1",
+   "title": "Arme stable en courant",
+   "date": "2 janvier 2027",
+   "sections": [
+    {
+     "title": "Armes",
+     "icon": "🔫",
+     "items": [
+      "En marchant ou en courant, les armes longues ne partent plus sur le côté à chaque foulée : elles restent pointées devant toi, avec un léger balancement."
+     ]
+    }
+   ]
+  },
   {
    "version": "S1.13.0",
    "title": "Armes, deuxième passe",

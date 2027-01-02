@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { cacheGet, cachePut } from "./diskcache.js";
 import { packSurface, surfaceMat } from "./surface.js";
 import { connue, creux, matArme, packArme } from "./matArme.js";
+import { SCULPTEES, projete, sculpte } from "./armes3d.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { liquidMaterial, animateLiquid } from "./liquid.js";
 import { ROT_BUILDERS, ROT_ICONS } from "./rotationArt.js";
@@ -486,7 +487,7 @@ function addMods(g, data, mods, m) {
   if (mz) data.muzzle = mz.toArray();
 }
 
-const ANIMATED = new Set(["mag", "pump", "bolt", "payload", "liquid", "canopy", "furl", "rib", "spin"]); // pièces gardées à part (animées, ou montrées/cachées : toile du parapluie)
+const ANIMATED = new Set(["corps3d", "mag", "pump", "bolt", "payload", "liquid", "canopy", "furl", "rib", "spin"]); // pièces gardées à part (animées, ou montrées/cachées : toile du parapluie)
 const bakeCache = new Map();
 /** Fusionne les pièces fixes d'une arme par matière : ~10 meshes → 2 à 4 (beaucoup moins d'appels de dessin). */
 function bake(g, key, arme = null) {
@@ -850,6 +851,7 @@ const BASE_ARME = new Set(["dualuzi", "dragon"]); // bâties sur une arme détai
 export function makeItem(kind, mods = [], coat = null) {
   const m = mats(), g = new THREE.Group(), build = BUILDERS[kind];
   const data = build ? build(g, m) || {} : {};
+  const sculptee = SCULPTEES.has(kind) && !estLeger() && sculpte(g, kind); // modèle sculpté dès qu'il est chargé ; repères et accessoires inchangés
   addMods(g, data, mods, m);
   // Garder la couronne lumineuse avec le tambour mobile avant de fusionner les pièces fixes.
   if (mods.includes("s0_drum")) {
@@ -858,8 +860,9 @@ export function makeItem(kind, mods = [], coat = null) {
     else anneau?.removeFromParent();
   }
   const cm = coatMaterial(coat);
+  if (cm && sculptee) for (const o of g.children) if (o.name === "corps3d" || o.name === "mag" || o.name === "pump") { const brut = o.geometry; o.geometry = G("revet." + brut.uuid, () => projete(brut)); o.material = m.metal; } // revêtement : le motif se pose à plat sur la sculpture
   if (cm) { const coatable = new Set([m.metal, m.steel, m.poly, m.wood, m.olive, m.tan, m.green, m.white, m.red, m.gold, m.darkGold, m.s1Pink, m.s1Turq, m.s1Mint, m.s1Cream]); g.traverse(o => { if (o.isMesh && coatable.has(o.material)) { o.material = cm; if (cm.userData.atelier && ANIMATED.has(o.name)) o.geometry = G("atelier." + o.geometry.uuid, () => atelierWrap(o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone())); } }); }
-  const cle = (estLeger() ? "sol|" : "") + kind + "|" + mods.join(",") + "|" + (cm ? coat : "");
+  const cle = (estLeger() ? "sol|" : sculptee ? "3d|" : "") + kind + "|" + mods.join(",") + "|" + (cm ? coat : "");
   if (SPECIALES[kind]) for (const o of g.children) if (o.isGroup && o.name === "payload") bake(o, cle + "|payload", m);
   const arme = ARMES[kind] || SPECIALES[kind] || BASE_ARME.has(kind) ? m : null; bake(g, cle, arme);
   if (arme) for (const o of g.children) if (o.isMesh && ANIMATED.has(o.name) && connue(o.material, m)) { // pièces mobiles : même matière que le reste
