@@ -1,8 +1,17 @@
 {
  "version": "S1.9.1",
- "title": "Nouveaux objets en rotation",
+ "title": "Nouveau menu Jouer",
  "date": "2 janvier 2027",
  "sections": [
+  {
+   "title": "Menu Jouer",
+   "icon": "🎮",
+   "items": [
+    "La colonne de gauche est refaite : mode, carte, règles, et c’est tout. Plus rien à faire défiler.",
+    "Clique sur la carte : elles s’ouvrent toutes en grand, avec leur photo, une recherche et un tirage au hasard.",
+    "Règles et armes ont leur grand écran. Choisis par catégorie, ou « Seulement ça » pour une partie aux snipers en deux clics."
+   ]
+  },
   {
    "title": "Boutique",
    "icon": "🛍️",

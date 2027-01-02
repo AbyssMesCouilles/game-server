@@ -85,7 +85,6 @@
           <div class="mode-desc" id="modeDesc">Map libre avec tes amis invités. Pas d'objectif.</div>
           <div class="mode-tag ok">CHANGER ▸</div>
         </button>
-        <div id="mixRules" style="display:flex;gap:6px;align-items:center"><select id="rulesSelect" aria-label="Mutateur" style="flex:1;min-width:0;background:#182234;color:white;padding:8px;border:1px solid #42526c;border-radius:7px"></select><button id="roulette" class="btn small"><i data-ico="dice"></i> Roue</button></div>
         <div id="compOptions" class="pg-options hidden">
           <div class="section-label">MANCHES (meilleur de)</div>
           <div id="roundsSeg" class="seg small"><button data-r="3">3</button><button data-r="5" class="on">5</button><button data-r="7">7</button><button data-r="9">9</button></div>
@@ -95,16 +94,10 @@
         </div>
         <div id="dchOptions" class="pg-options dch-options hidden"></div>
         <div id="pgOptions" class="pg-options">
-          <div class="section-label">CARTE</div>
-          <img id="mapPreview" class="map-preview" alt="Aperçu de la carte" width="640" height="320">
-          <div id="mapGrid" class="map-grid"></div>
+          <button id="mapBtn" class="map-pick" aria-haspopup="dialog"><img id="mapPreview" class="map-preview" alt="Aperçu de la carte" width="640" height="320"><span class="mode-tag ok">CHANGER DE CARTE ▸</span><span class="mp-txt"><b id="mapName">Conteneur</b><small id="mapDesc"></small></span></button>
           <div id="mapVariant" class="seg small map-variant"></div>
-          <div class="pg-row"><span>Commencer avec un pistolet</span><button class="toggle" data-pg="startPistol"></button></div>
-          <div class="pg-row"><span>Afficher les pseudos à proximité</span><button class="toggle" data-pg="nearNames"></button></div>
-          <div class="pg-row"><span>Perdre l'inventaire à la mort ?</span><button class="toggle" data-pg="loseInv"></button></div>
-          <button id="pgWeaponsBtn" class="pg-weapons-btn"></button>
-          <div id="pgWeapons" class="pg-weapons hidden"></div>
         </div>
+        <div id="mixRules" class="mix-rules"><button id="rulesBtn" class="rules-pick" aria-haspopup="dialog"><b>RÈGLES ET ARMES</b><small id="rulesSum"></small><span class="mode-tag ok">RÉGLER ▸</span></button></div>
         <div id="pgNotLeader" class="muted pg-note hidden">Le chef du salon choisit la carte et les règles de la partie.</div>
         <div class="lobby-acts"><button id="lobbyEmoteBtn" class="btn small emote-btn"><i data-ico="smile"></i> EMOTES <kbd id="lobbyEmoteKey">B</kbd></button>
         <button id="rangeBtn" class="btn small emote-btn range-btn" title="30 secondes pour toucher un maximum de cibles"><i data-ico="target"></i> STAND DE TIR</button></div>
@@ -250,6 +243,29 @@
   <div id="emoteWheel" class="hidden"><div class="wheel"><div id="wheelCenter" class="wheel-center">EMOTES</div></div></div>
 
   <!-- Menu des modes de jeu -->
+  <div id="mapsModal" class="screen modal-bg hidden">
+    <div class="modes-box maps-box" role="dialog" aria-label="Choisir une carte">
+      <div class="modes-head"><h2>CHOISIS TA CARTE</h2><input id="mapSearch" class="text-input" type="text" placeholder="Chercher une carte" aria-label="Chercher une carte" autocomplete="off" spellcheck="false"><button id="mapRandom" class="btn"><i data-ico="dice"></i> Au hasard</button><button class="back-btn" id="mapsClose" aria-label="Fermer">✕</button></div>
+      <div id="mapGrid" class="map-grid"></div>
+    </div>
+  </div>
+  <div id="weaponsModal" class="screen modal-bg hidden">
+    <div class="modes-box maps-box rules-box" role="dialog" aria-label="Règles de la partie">
+      <div class="modes-head"><h2>RÈGLES DE LA PARTIE</h2><button id="roulette" class="btn"><i data-ico="dice"></i> Roue du salon</button><button class="back-btn" id="weaponsClose" aria-label="Fermer">✕</button></div>
+      <div class="rules-cols">
+        <div class="rules-left">
+          <div class="section-label">MUTATEUR</div>
+          <select id="rulesSelect" class="hidden" aria-label="Mutateur"></select><div id="rulesCards" class="rule-cards"></div>
+          <div class="pg-only"><div class="section-label">OPTIONS</div><button class="rule-row" data-pg="startPistol"><span><b>Pistolet au départ</b><small>Sinon, tu commences les mains vides.</small></span><i class="toggle"></i></button><button class="rule-row" data-pg="nearNames"><span><b>Pseudos à proximité</b><small>Le nom des joueurs proches s'affiche.</small></span><i class="toggle"></i></button><button class="rule-row" data-pg="loseInv"><span><b>Tout perdre à la mort</b><small>Sinon, tu gardes tes armes en réapparaissant.</small></span><i class="toggle"></i></button></div>
+        </div>
+        <div class="rules-right pg-only">
+          <div class="items-head"><div class="section-label">OBJETS AU SOL <span id="pgWeaponsCount" class="muted"></span></div><input id="itemSearch" class="text-input" type="text" placeholder="Chercher un objet" aria-label="Chercher un objet" autocomplete="off" spellcheck="false"><button class="btn" data-wall="1">Tout activer</button><button class="btn" data-wall="0">Tout couper</button></div>
+          <div id="itemCats" class="item-cats"></div>
+          <div id="pgWeapons" class="pg-weapons"></div>
+        </div>
+      </div>
+    </div>
+  </div>
   <div id="modesModal" class="screen modal-bg hidden">
     <div class="modes-box">
       <div class="modes-head"><h2>MODES DE JEU</h2><button class="back-btn" id="modesClose">✕</button></div>

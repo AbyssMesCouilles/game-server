@@ -214,7 +214,7 @@ let leavingGame = false, selectedMode = "playground";
 let bis = null, abortBench = null;
 function openBis(code) {
   if (bis || state !== "lobby" || !net.social || bench) return;
-  range?.stop(); stopLobbyPreview(); closePanel(true); show("modesModal", false);
+  range?.stop(); stopLobbyPreview(); closePanel(true); show("modesModal", false); closePicks();
   state = "minuit"; show("lobby", false); show("musicBtn", false); show("lobbyNames", false); audio.stopMusic();
   show("patchModal", false);
   try { bis = new Minuit(closeBis, code); bis.onUnlock = showNews; } catch (e) { console.error(e); bis = null; enterLobby(); toast("Minuit Bis n'a pas pu s'ouvrir.", "error"); }
@@ -230,7 +230,7 @@ function closeBis(lobby = true) {
 let piaule = null, piauleT = 0;
 async function ouvrePiaule(id, nom) {
   if (piaule || piauleT || state !== "lobby" || !net.social || bench) return;
-  const moi = piauleT = performance.now(), la = () => piauleT === moi && state === "piaule"; range?.stop(); stopLobbyPreview(); closePanel(true); show("modesModal", false); show("patchModal", false); menuP.fermer();
+  const moi = piauleT = performance.now(), la = () => piauleT === moi && state === "piaule"; range?.stop(); stopLobbyPreview(); closePanel(true); show("modesModal", false); closePicks(); show("patchModal", false); menuP.fermer();
   state = "piaule"; showGameLoading("piaule", ""); $("glMap").textContent = id ? "Chez " + (nom || "un pote") : "Ta piaule"; show("lobby", false); show("musicBtn", false); show("lobbyNames", false); closeLobbyWheel(); audio.stopMusic(); audio.stopAmbience(); clearTimeout(worldTimer);
   let v = null; try {
     const { ouvre } = await import("./piaule/piaule.js"); glProgress(.25); releaseLobbyGpu(); await new Promise(r => setTimeout(r, 30));
@@ -946,22 +946,34 @@ $("roulette").onclick = () => {
     if (!modal.open) return;
     wheel.style.transform=transform;
     if (type === "map") { settings.pg.map=pick.id;saveSettings("pg");renderPgOptions(); }
-    else rules.value=pick.id;
+    else { rules.value = pick.id; renderRules(); }
     modal.querySelector("h3").textContent=pick.name; audio.play("equip");
   };
 };
+/** Météo : une icône par variante de carte. */
+const TEMPS = { "": "☀️", snow: "❄️", night: "🌙", storm: "⛈️", cycle: "🌗" };
+const MUT_TXT = { "": ["🎯", "Les règles normales."], moon: ["🌙", "On saute très haut et on retombe doucement."], hit: ["💥", "La première touche est la bonne."], heads: ["🎈", "Tout le monde a une tête énorme."], knife: ["🔪", "Pas une seule balle."], rush: ["⚡", "Tout le monde court bien plus vite."], heavy: ["🪨", "On décolle à peine du sol."] };
+/** Règles : les mutateurs en cartes, et le résumé affiché dans la colonne. */
+function renderRules() {
+  const pg = selectedMode === "playground", o = settings.pg;
+  $("weaponsModal").classList.toggle("comp", !pg); $("rulesBtn").firstElementChild.textContent = pg ? "RÈGLES ET ARMES" : "MUTATEUR";
+  $("rulesCards").innerHTML = [...rules.options].map(r => `<button data-mut="${r.value}" class="${r.value === rules.value ? "on" : ""}" ${r.disabled ? "disabled" : ""}><i>${MUT_TXT[r.value]?.[0] || "🎲"}</i><span><b>${r.text}</b><small>${MUT_TXT[r.value]?.[1] || ""}</small></span></button>`).join("");
+  const n = pgCount ?? SPAWNABLE.length, L = [rules.value ? rules.selectedOptions[0].text : "Sans mutateur"]; if (pg) L.push(n === SPAWNABLE.length ? "tous les objets" : `${n} objets sur ${SPAWNABLE.length}`, o.startPistol !== false ? "pistolet au départ" : "mains vides au départ");
+  $("rulesSum").textContent = L.join(" · ");
+}
 function renderMode() {
   const [t, d] = MODE_INFO[selectedMode] || MODE_INFO.playground; $("modeTitle").textContent = t; $("modeDesc").textContent = d;
   const comp = selectedMode !== "playground", dch = selectedMode === "decharge", casse = selectedMode === "heist", ffa = ["reverse","dance"].includes(selectedMode) || MX.FFA.has(selectedMode); show("pgOptions", !comp && (!party || party.leader === net.me?.id)); show("compOptions", comp && !dch && !casse && selectedMode !== "cochon"); show("dchOptions", dch || casse);
   show("mixRules", !dch && !casse && selectedMode !== "cochon" && (!party || party.leader === net.me?.id));
   const knife = rules.querySelector('[value="knife"]'); knife.disabled = selectedMode === "dance";
   if (knife.disabled && rules.value === "knife") rules.value = "";
+  renderRules();
   $("roundsSeg").classList.toggle("hidden", ffa); $("roundsSeg").previousElementSibling?.classList.toggle("hidden", ffa); // pas de manches en chacun pour soi
   if (dch) { renderDchOptions(); preloadSelectedMap(); }
   if (casse) renderHeistOptions();
   $("roundsSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.r === compRounds));
   drawMapPreview(settings.pg.map || "conteneur", compVariant);
-  $("compVariant").innerHTML = [["", "Normale"], ...Object.entries(VARIANTS)].map(([k, n]) => `<button data-cv="${k}" class="${compVariant === k ? "on" : ""}">${n}</button>`).join("");
+  $("compVariant").innerHTML = [["", "Normale"], ...Object.entries(VARIANTS)].map(([k, n]) => `<button data-cv="${k}" class="${compVariant === k ? "on" : ""}"><i>${TEMPS[k]}</i>${n}</button>`).join("");
   if (party) refreshParty(); else $("playBtn").textContent = casse ? "INFILTRER" : comp ? "LANCER LE VOTE" : "JOUER";
 }
 function renderHeistOptions() {
@@ -1422,7 +1434,7 @@ async function rehearseMenus(still, report, budget = 0, shaders = null) { // aus
         if (steps[i][2]) { for (const a of document.querySelector(steps[i][0]).getAnimations({ subtree: true })) try { a.finish(); } catch {} await frame(); } } catch (e) { console.warn("menu non préparé", steps[i][0], e); }
     }
   } finally {
-    if (!$("settings").classList.contains("hidden")) closeSettings(); show("modesModal", false); lockCat = null;
+    if (!$("settings").classList.contains("hidden")) closeSettings(); show("modesModal", false); closePicks(); lockCat = null;
     document.querySelector('.tab[data-tab="play"]').click(); await frame();
     keys.forEach((k, i) => { try { old[i] == null ? localStorage.removeItem(k) : localStorage.setItem(k, old[i]); } catch {} });
     paintBadges(); const nq = (net.me.quests || []).length - Number(old[0] || 0); $("questsBadge").textContent = nq > 0 ? `+${nq}` : ""; show("questsBadge", nq > 0);
@@ -2301,7 +2313,7 @@ const COAT_SW = { none: "#2a2d31", camo_foret: "repeating-radial-gradient(circle
 // ---------- Roue d'emotes dans le lobby (clic sur une emote) ----------
 let lobbyDance = null, shownEmote = null; // emote en boucle montrée aux amis : on les prévient quand elle s'arrête
 /** Une fenêtre du salon est ouverte par-dessus : les raccourcis du salon attendent. */
-const windowOpen = () => previewing || !!document.querySelector("dialog[open]") || ["profileModal", "patchModal", "modesModal", "dchModal", "trailerModal", "emotePick"].some(id => $(id) && !$(id).classList.contains("hidden"));
+const windowOpen = () => previewing || !!document.querySelector("dialog[open]") || ["profileModal", "patchModal", "modesModal", "mapsModal", "weaponsModal", "dchModal", "trailerModal", "emotePick"].some(id => $(id) && !$(id).classList.contains("hidden"));
 let suiteRoue = null; // roue ouverte dans la piaule : ce qu'elle fait de l'emote choisie
 function openLobbyWheel(suite = null) {
   if (state !== "lobby" && !suite) return; suiteRoue = suite;
@@ -2621,7 +2633,7 @@ function preloadSelectedMap() {
   }, 700);
 }
 // Garder les boutons en place : les mises à jour du groupe ne changent ni les icônes ni le focus.
-let pgMaps, pgMedals, pgVariants, pgButtons, pgFilter, pgCount, pgChoice, pgVariant;
+let pgCats, pgMaps, pgMedals, pgVariants, pgButtons, pgFilter, pgCount, pgChoice, pgVariant;
 function markPgChoice(root, attr, value) {
   for (const b of $(root).children) b.classList.toggle("on", b.dataset[attr] === value);
 }
@@ -2637,44 +2649,61 @@ function renderPgOptions() {
   drawMapPreview(o.map || "conteneur", o.variant || "");
   if (pgChoice !== o.map) preloadSelectedMap();
   const medals = JSON.stringify(net.me?.mapch || {});
-  if (pgMaps !== mapList || pgMedals !== medals) {
+  $("mapName").textContent = map?.name || "Conteneur"; $("mapDesc").textContent = map?.desc || "";
+  if ($("mapsModal").classList.contains("hidden")) { /* la grille et ses photos ne sont fabriquées qu'à l'ouverture */ }
+  else if (pgMaps !== mapList || pgMedals !== medals) {
     pgMaps = mapList; pgMedals = medals;
     $("mapGrid").innerHTML = mapList.map(m => { const a = MAP_ART[m.id] || ["🗺️", "#2a3340", "#151a20"];
       const mt = net.me?.mapch?.[m.id] | 0, medal = mt ? `<em class="map-medal" title="Défi de carte : ${MAPCH.TIERS[mt - 1].name}">${MAPCH.TIERS[mt - 1].medal}</em>` : "";
-      return `<button class="map-card ${m.id === o.map ? "on" : ""}" data-map="${m.id}" style="--m1:${a[1]};--m2:${a[2]}">${PASS.SEASON.id === 1 && S1_MAPS.includes(m.id) ? '<em class="map-new">Saison 1</em>' : ""}<i class="map-art">${a[0]}</i>${medal}<b>${m.name}</b><span>${m.desc || ""}</span></button>`; }).join("");
-  } else if (pgChoice !== o.map) markPgChoice("mapGrid", "map", o.map);
+      return `<button class="map-card ${m.id === o.map ? "on" : ""}" data-map="${m.id}" style="--m1:${a[1]};--m2:${a[2]}">${PASS.SEASON.id === 1 && S1_MAPS.includes(m.id) ? '<em class="map-new">Saison 1</em>' : ""}<i class="map-art">${a[0]}</i><img class="map-photo" src="img/maps/${m.id}.jpg" alt="" loading="lazy" decoding="async" width="640" height="320" onerror="this.remove()">${medal}<b>${m.name}</b><span>${m.desc || ""}</span></button>`; }).join("");
+  } else markPgChoice("mapGrid", "map", o.map);
   pgChoice = o.map;
   const variants = noVar.join("|");
   if (pgVariants !== variants) {
     pgVariants = variants;
-    $("mapVariant").innerHTML = [["", "Normale"], ...Object.entries(VARIANTS).filter(([k]) => !noVar.includes(k))].map(([k, n]) => `<button data-variant="${k}" class="${(o.variant || "") === k ? "on" : ""}">${{ "": "☀️", snow: "❄️", night: "🌙", storm: "⛈️", cycle: "🌗" }[k]} ${n}</button>`).join("");
+    $("mapVariant").innerHTML = [["", "Normale"], ...Object.entries(VARIANTS).filter(([k]) => !noVar.includes(k))].map(([k, n]) => `<button data-variant="${k}" class="${(o.variant || "") === k ? "on" : ""}"><i>${TEMPS[k]}</i>${n}</button>`).join("");
   } else if (pgVariant !== o.variant) markPgChoice("mapVariant", "variant", o.variant || "");
   pgVariant = o.variant;
-  document.querySelectorAll("#pgOptions [data-pg]").forEach(b => b.classList.toggle("on", o[b.dataset.pg] !== false));
+  document.querySelectorAll("#weaponsModal [data-pg]").forEach(b => b.classList.toggle("on", o[b.dataset.pg] !== false));
   const filter = o.weapons?.join("|") ?? "*";
   if (pgFilter !== filter) {
     const on = new Set(o.weapons || SPAWNABLE);
     if (!pgButtons) {
-      const cats = {}; for (const k of SPAWNABLE) (cats[S.W[k].cat] ||= []).push(k);
-      $("pgWeapons").innerHTML = `<div class="pg-w-actions"><button class="mini" data-wall="1">Tout activer</button><button class="mini" data-wall="0">Tout désactiver</button></div>` +
-        Object.entries(cats).map(([c, list]) => `<div class="pg-cat">${S.DATA.categories[c]}</div><div class="pg-wlist">${list.map(k => `<button class="pg-w ${on.has(k) ? "on" : ""}" data-w="${k}"><span class="ic">${itemIcon(k)}</span>${S.W[k].name}${S.W[k].rarities?.includes("superlegendary") ? " <span style='color:#ffe600'>(super légendaire)</span>" : S.W[k].rarities && S.W[k].rarities.length < 5 && S.W[k].mag ? " <span class='muted'>(épique+)</span>" : ""}</button>`).join("")}</div>`).join("");
+      const cats = {}; for (const k of SPAWNABLE) (cats[S.W[k].cat] ||= []).push(k); pgCats = cats;
+      $("itemCats").innerHTML = `<button data-cat="" class="on">Tout</button>` + Object.keys(cats).map(c => `<button data-cat="${c}">${S.DATA.categories[c]} <em></em></button>`).join("");
+      $("pgWeapons").innerHTML = Object.entries(cats).map(([c, list]) => `<section data-sec="${c}"><div class="pg-cat"><b>${S.DATA.categories[c]}</b><button data-call="${c}">Activer</button><button data-cnone="${c}">Couper</button><button data-conly="${c}">Seulement ça</button></div><div class="pg-wlist">${list.map(k => `<button class="pg-w ${on.has(k) ? "on" : ""}" data-w="${k}"><span class="ic">${itemIcon(k)}</span><span class="nm">${S.W[k].name}${S.W[k].rarities?.includes("superlegendary") ? "<small style='color:#ffe600'>super légendaire</small>" : S.W[k].rarities && S.W[k].rarities.length < 5 && S.W[k].mag ? "<small>épique et plus</small>" : ""}</span></button>`).join("")}</div></section>`).join("");
       pgButtons = $("pgWeapons").querySelectorAll("[data-w]");
     } else {
       for (const b of pgButtons) b.classList.toggle("on", on.has(b.dataset.w));
     }
     pgCount = SPAWNABLE.filter(k => on.has(k)).length;
+    for (const b of $("itemCats").children) if (b.dataset.cat) { const l = pgCats[b.dataset.cat], n = l.filter(k => on.has(k)).length; b.lastElementChild.textContent = `${n}/${l.length}`; b.classList.toggle("vide", !n); }
     pgFilter = filter;
   }
-  const btn = $("pgWeaponsBtn"), label = `Objets au sol : ${pgCount} / ${SPAWNABLE.length} activés ${$("pgWeapons").classList.contains("hidden") ? "▸" : "▾"}`;
-  if (btn.textContent !== label) btn.textContent = label;
+  $("pgWeaponsCount").textContent = `${pgCount} sur ${SPAWNABLE.length}`; renderRules();
 }
-$("pgOptions").addEventListener("click", e => {
+/** Grands écrans du Playground : choix de la carte, objets au sol. Rend vrai s'il y en avait un d'ouvert. */
+function closePicks() { let n = false; for (const id of ["mapsModal", "weaponsModal"]) if (!$(id).classList.contains("hidden")) { show(id, false); n = true; } return n; }
+function filterMaps() { const q = fold($("mapSearch").value.trim()); for (const b of $("mapGrid").children) b.classList.toggle("hidden", !!q && !fold(b.querySelector("b").textContent + " " + b.querySelector("span").textContent).includes(q)); }
+function openMaps() { audio.play("open"); $("mapSearch").value = ""; show("mapsModal"); renderPgOptions(); filterMaps(); $("mapGrid").querySelector(".on")?.scrollIntoView({ block: "center" }); $("mapSearch").focus({ preventScroll: true }); }
+/** Catégorie et recherche des objets au sol. */
+function filterItems() { const q = fold($("itemSearch").value), c = q ? "" : $("itemCats").querySelector(".on")?.dataset.cat || ""; for (const s of $("pgWeapons").children) { let n = 0; for (const b of s.querySelectorAll("[data-w]")) { const ok = !q || fold(b.textContent).includes(q); b.classList.toggle("hidden", !ok); n += ok; } s.classList.toggle("hidden", !n || !!c && s.dataset.sec !== c); } }
+$("itemSearch").oninput = filterItems;
+$("itemCats").onclick = e => { const b = e.target.closest("button"); if (!b) return; audio.play("click"); $("itemSearch").value = ""; for (const x of $("itemCats").children) x.classList.toggle("on", x === b); filterItems(); $("pgWeapons").scrollTop = 0; };
+$("rulesBtn").onclick = () => { audio.play("open"); renderPgOptions(); renderRules(); show("weaponsModal"); };
+$("rulesCards").onclick = e => { const b = e.target.closest("[data-mut]"); if (!b || b.disabled) return; rules.value = b.dataset.mut; audio.play("click"); renderRules(); };
+$("mapBtn").onclick = openMaps; $("mapSearch").oninput = filterMaps;
+$("mapSearch").onkeydown = e => { if (e.key === "Enter") $("mapGrid").querySelector(".map-card:not(.hidden)")?.click(); };
+$("mapRandom").onclick = () => { const L = mapList.filter(m => m.id !== settings.pg.map); if (L.length) $("mapGrid").querySelector(`[data-map="${L[Math.floor(Math.random() * L.length)].id}"]`)?.click(); };
+for (const id of ["mapsModal", "weaponsModal"]) $(id).addEventListener("mousedown", e => { if (e.target === $(id)) { audio.play("close"); closePicks(); } }); // clic à côté : on ferme
+for (const id of ["mapsClose", "weaponsClose"]) $(id).onclick = () => { audio.play("close"); closePicks(); };
+for (const root of ["pgOptions", "mapGrid", "weaponsModal"]) $(root).addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   const o = settings.pg;
-  if (b.dataset.map) o.map = b.dataset.map;
+  if (b.dataset.map) { o.map = b.dataset.map; closePicks(); }
   else if (b.dataset.variant !== undefined) o.variant = b.dataset.variant;
   else if (b.dataset.pg) o[b.dataset.pg] = o[b.dataset.pg] === false;
-  else if (b.id === "pgWeaponsBtn") $("pgWeapons").classList.toggle("hidden");
+  else if (b.dataset.call || b.dataset.cnone || b.dataset.conly) { const l = pgCats[b.dataset.call || b.dataset.cnone || b.dataset.conly], set = b.dataset.conly ? new Set(l) : new Set(o.weapons || SPAWNABLE); for (const k of l) b.dataset.cnone ? set.delete(k) : set.add(k); if (!set.size) { audio.play("error"); toast("Il faut garder au moins un objet au sol.", "info", { timeout: 2200 }); return; } o.weapons = set.size === SPAWNABLE.length ? null : [...set]; }
   else if (b.dataset.wall) o.weapons = b.dataset.wall === "1" ? null : ["bandage"];
   else if (b.dataset.w) {
     const set = new Set(o.weapons || SPAWNABLE);
@@ -2933,6 +2962,7 @@ document.addEventListener("keydown", e => {
   if(dialog){dialog.close();return;}
   if(!$("profileModal").classList.contains("hidden")){closeProfile();return;}
   if($("emotePick")&&!$("emotePick").classList.contains("hidden")){passe.echap();audio.play("back");return;}
+  if (closePicks()) { audio.play("close"); return; }
   if(!$("modesModal").classList.contains("hidden")){$("modesClose").click();return;}
   if(state==="lobby"&&$("emoteWheel").classList.contains("clickable")){closeLobbyWheel();return;}
   if (range?.active) { range.stop(); audio.play("close"); return; } // stand de tir : Échap = quitter
