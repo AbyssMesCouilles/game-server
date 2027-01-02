@@ -22,7 +22,7 @@ const beat = (id, t) => { const b = (inLoop(id, t) - BPM[id][1]) / BPM[id][0]; r
 export const DEMANDE_EMOTES = [
   { id: "heartbreaker", label: "Heartbreaker", icon: "💔" }, { id: "gambling", label: "Gambling!!!", icon: "🎰" },
   { id: "mosh", label: "MOSH", icon: "🤘" }, { id: "ss", label: "SS", icon: "🏃" },
-].map(e => ({ ...e, dur: 600, loop: true, music: true, season: 1, rar: "super" }));
+].map(e => ({ ...e, dur: 600, loop: true, music: true, season: 1, quest: true, shop: true, weekly: true, rar: "super" }));
 
 // ---------- Outils de pose ----------
 const H = (p, f, n, k, curl, at) => ({ p, f, n, k, curl, at });

@@ -1,37 +1,53 @@
 {
- "version": "S1.10.0",
- "title": "Passe bonus",
+ "version": "S1.10.1",
+ "title": "Emotes à gagner",
  "date": "2 janvier 2027",
  "sections": [
   {
-   "title": "Passe bonus : paliers 101 à 200",
-   "icon": "👑",
+   "title": "Emotes",
+   "icon": "💔",
    "items": [
-    "Un bouton dans le passe de combat ouvre cent nouveaux paliers, sur leur propre ruban.",
-    "20 styles exclusifs, deux pour chaque tenue du passe : Cirrus Solaire, Yumi Minuit rose, Perline Reine des abysses…",
-    "Au palier 200 : Glutmother Haute Couture, avec sa traîne brodée, son col sculpté et son diadème d’épines.",
-    "Entre deux styles : 20 revêtements, 20 bannières, 20 tags, 6 600 pièces et une emote super légendaire au choix.",
-    "Les quatre récompenses des anciens paliers 105 à 120 quittent le passe. Si tu les avais, elles restent à toi. Chaque palier bonus demande 3 000 XP."
-   ]
-  },
-  {
-   "title": "Jeu plus léger",
-   "icon": "🪶",
-   "items": [
-    "L’installation PC passe de 43 à 29 Mo à télécharger, sans toucher à une seule image ni à un seul modèle.",
-    "Braquage, Minuit Bis, Attrape-cochon et la piaule se désinstallent maintenant depuis le launcher."
-   ]
-  },
-  {
-   "title": "Performances",
-   "icon": "⚡",
-   "items": [
-    "Péniche : environ 17 % d’images par seconde en plus sur notre PC d’essai.",
-    "Les tenues essayées puis reposées rendent leur mémoire."
+    "Heartbreaker, Gambling!!!, MOSH et SS étaient données à tout le monde par erreur. Elles quittent le casier et se gagnent, comme les autres super légendaires.",
+    "Elles passent dans les spéciales de la semaine : Heartbreaker le 7 janvier, les trois autres le 14, à 2 500 pièces.",
+    "Tu peux aussi en prendre une avec l’emote au choix du passe, aux paliers 50 et 148."
    ]
   }
  ],
  "history": [
+  {
+   "version": "S1.10.0",
+   "title": "Passe bonus",
+   "date": "2 janvier 2027",
+   "sections": [
+    {
+     "title": "Passe bonus : paliers 101 à 200",
+     "icon": "👑",
+     "items": [
+      "Un bouton dans le passe de combat ouvre cent nouveaux paliers, sur leur propre ruban.",
+      "20 styles exclusifs, deux pour chaque tenue du passe : Cirrus Solaire, Yumi Minuit rose, Perline Reine des abysses…",
+      "Au palier 200 : Glutmother Haute Couture, avec sa traîne brodée, son col sculpté et son diadème d’épines.",
+      "Entre deux styles : 20 revêtements, 20 bannières, 20 tags, 6 600 pièces et une emote super légendaire au choix.",
+      "Les quatre récompenses des anciens paliers 105 à 120 quittent le passe. Si tu les avais, elles restent à toi. Chaque palier bonus demande 3 000 XP."
+     ]
+    },
+    {
+     "title": "Jeu plus léger",
+     "icon": "🪶",
+     "items": [
+      "L’installation PC passe de 43 à 29 Mo à télécharger, sans toucher à une seule image ni à un seul modèle.",
+      "Braquage, Minuit Bis, Attrape-cochon et la piaule se désinstallent maintenant depuis le launcher."
+     ]
+    },
+    {
+     "title": "Performances",
+     "icon": "⚡",
+     "items": [
+      "Péniche : environ 17 % d’images par seconde en plus sur notre PC d’essai.",
+      "Les tenues essayées puis reposées rendent leur mémoire."
+     ]
+    }
+   ]
+  },
   {
    "version": "S1.9.1",
    "title": "Nouveau menu Jouer",

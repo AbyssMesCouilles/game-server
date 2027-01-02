@@ -1281,6 +1281,38 @@
    "price": 2500,
    "rar": "super",
    "debut": true
+  },
+  {
+   "id": "heartbreaker",
+   "type": "emote",
+   "name": "Heartbreaker",
+   "price": 2500,
+   "rar": "super",
+   "debut": true
+  },
+  {
+   "id": "gambling",
+   "type": "emote",
+   "name": "Gambling!!!",
+   "price": 2500,
+   "rar": "super",
+   "debut": true
+  },
+  {
+   "id": "mosh",
+   "type": "emote",
+   "name": "MOSH",
+   "price": 2500,
+   "rar": "super",
+   "debut": true
+  },
+  {
+   "id": "ss",
+   "type": "emote",
+   "name": "SS",
+   "price": 2500,
+   "rar": "super",
+   "debut": true
   }
  ],
  "bundles": [

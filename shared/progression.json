@@ -2,19 +2,31 @@
  "emotes": [
   {
    "id": "heartbreaker",
-   "name": "Heartbreaker"
+   "name": "Heartbreaker",
+   "quest": true,
+   "shop": true,
+   "weekly": true
   },
   {
    "id": "gambling",
-   "name": "Gambling!!!"
+   "name": "Gambling!!!",
+   "quest": true,
+   "shop": true,
+   "weekly": true
   },
   {
    "id": "mosh",
-   "name": "MOSH"
+   "name": "MOSH",
+   "quest": true,
+   "shop": true,
+   "weekly": true
   },
   {
    "id": "ss",
-   "name": "SS"
+   "name": "SS",
+   "quest": true,
+   "shop": true,
+   "weekly": true
   },
   {
    "id": "wave",

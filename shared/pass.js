@@ -181,7 +181,7 @@ const REWARDS_S1 = [
 const RETIRES = new Set(["banner:s1_occultation", "bag:s1_ailesclipse", "coat:s1_ornoir", "skin:s1_glutmother_eclipse"]);
 const retire = (type, id) => RETIRES.has(type + ":" + id);
 /** Emotes super légendaires (musique et mise en scène) parmi lesquelles choisir au niveau 50. */
-const PICK_EMOTES = ["watchawatcha", "pinkdiamond", "coconus", "92i", "ohreally", "shootingstars", "fukjerk", "ifyouknow", "x2x4x8", "longwayhome", "check"];
+const PICK_EMOTES = ["watchawatcha", "pinkdiamond", "coconus", "92i", "ohreally", "shootingstars", "fukjerk", "ifyouknow", "x2x4x8", "longwayhome", "check", "heartbreaker", "gambling", "mosh", "ss"];
 
 // ---------- Saisons datées ----------
 /** Dans l'ordre. Une saison se termine quand la suivante commence ; la dernière reste affichée après sa fin. */

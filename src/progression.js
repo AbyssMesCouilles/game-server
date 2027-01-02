@@ -73,6 +73,8 @@ function ensure(acc) {
   acc.bag ||= "none";
   for (const free of ["default", "mannequin", "louis", "louis_chantier", "louis_pixlow", "louis_burger", "louis_noel", "louis_pull"]) if (!acc.unlocked.skins.includes(free)) acc.unlocked.skins.push(free); // deux skins gratuits
   for (const e of BASE_EMOTES) if (!acc.unlocked.emotes.includes(e)) acc.unlocked.emotes.push(e);
+  // Heartbreaker, Gambling!!!, MOSH et SS avaient été offertes à tout le monde par erreur : reprises une seule fois, elles se gagnent comme les autres super légendaires.
+  if (!acc.emotesReprises) { const X = ["heartbreaker", "gambling", "mosh", "ss"]; acc.unlocked.emotes = acc.unlocked.emotes.filter(e => !X.includes(e)); if (Array.isArray(acc.emoteSet)) { acc.emoteSet = acc.emoteSet.map(e => X.includes(e) ? "" : e); if (!acc.emoteSet.some(Boolean)) acc.emoteSet = null; } acc.emotesReprises = 1; }
   if (Array.isArray(acc.skins)) { for (const s of acc.skins) if (!acc.unlocked.skins.includes(s)) acc.unlocked.skins.push(s); delete acc.skins; }
   acc.mods ||= {};
   acc.quests ||= [];
