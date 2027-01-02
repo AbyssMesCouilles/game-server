@@ -807,6 +807,16 @@ function buildPlayground(renderer, MAP, opts = {}) {
       const deck = new THREE.BoxGeometry(w, h * 0.35, w * 0.8); deck.rotateY(-a); deck.translate(x, h * 0.62, z); addStatic(deck, shed);
       const tower = new THREE.BoxGeometry(3, h * 0.9, 3); tower.translate(x + w / 4, h * 0.8 + h * 0.45, z); addStatic(tower, shed); });
   }
+  if (outside === "canal") { // péniche : deux berges, peupliers, maisons d'éclusier et un pont au loin
+    const herbe = lookMat("grass"), quai = lookMat("plaster", "b9ad98"), tronc = lookMat("wood", "6b5138"), feuille = new THREE.MeshLambertMaterial({ color: 0x5f8a3e }), feuille2 = new THREE.MeshLambertMaterial({ color: 0x86a04a }), toit = lookMat("roof", "a8563e"), murs = [lookMat("plaster", "f0dcc0"), lookMat("plaster", "e6b8a0"), lookMat("plaster", "d8dcc8")], boite = (x, y, z, w, h, d, m) => { const q = new THREE.BoxGeometry(w, h, d); q.translate(x, y + h / 2, z); addStatic(q, m); };
+    for (const s of [-1, 1]) {
+      boite(0, -2, s * 27, 520, 3.1, 2, quai); boite(0, -2, s * 128, 520, 3.3, 200, herbe);
+      for (let i = 0; i < 44; i++) { const x = -230 + i * 10.7 + rnd() * 3, z = s * (33 + rnd() * 5), h = 9 + rnd() * 6, t = new THREE.CylinderGeometry(.22, .34, 4, 6), f = new THREE.SphereGeometry(1, 8, 7); t.translate(x, 3, z); addStatic(t, tronc); f.scale(1.5 + rnd() * .6, h / 2, 1.5 + rnd() * .6); f.translate(x, 3.4 + h / 2, z); addStatic(f, rnd() < .6 ? feuille : feuille2); }
+      for (let i = 0; i < 9; i++) { const x = -190 + i * 46 + rnd() * 14, z = s * (48 + rnd() * 16), w = 9 + rnd() * 5, h = 5 + rnd() * 3; boite(x, 1.2, z, w, h, 8, murs[i % 3]); const r = new THREE.CylinderGeometry(.01, 5.6, 3.4, 4, 1); r.rotateY(Math.PI / 4); r.scale(w / 7.6, 1, 1.1); r.translate(x, 1.2 + h + 1.7, z); addStatic(r, toit); }
+      for (let i = 0; i < 7; i++) { const g = new THREE.SphereGeometry(40 + rnd() * 25, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1.5, .3, 1); g.translate(-240 + i * 80, -1, s * (170 + rnd() * 40)); addStatic(g, herbe); }
+    }
+    for (const x of [-120, 140]) { boite(x, 8.5, 0, 7, 1.6, 64, quai); for (const s of [-1, 0, 1]) boite(x, -2, s * 13, 5, 10.6, 2.4, quai); for (const s of [-1, 1]) boite(x + s * 3.2, 10.1, 0, .5, 1, 64, quai); }
+  }
   if (outside === "plant") { // centrale : tours de refroidissement et pylônes au loin
     for (const [x, z, r] of [[-HALF - 45, -20, 16], [-HALF - 50, 25, 14], [HALF + 50, -35, 17]]) {
       const g = new THREE.CylinderGeometry(r * 0.72, r, 42, 24, 1, true); g.translate(x, 21, z); addStatic(g, lookMat("paint", "c9c6bf"));
@@ -816,7 +826,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
   into = buckets;
   return { objs: [...far].map(([m, geos]) => {
     const g = compactSurface(mergeStatic(geos)), o = new THREE.Mesh(g, m); for (const x of geos) if (x !== g) x.dispose();
-    o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.staticShadow = o.decorFixe = true; scene.add(o); return o;
+    o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.staticShadow = o.decorFixe = true; if (outside === "canal") { o.dehors = true; o.castShadow = false; } scene.add(o); return o;
   }) };
   });
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a3d40, metalness: 0.7, roughness: 0.4 }); poleMat.userData.desc = "pole";
@@ -1070,7 +1080,7 @@ function buildPlayground(renderer, MAP, opts = {}) {
   });
   // Mer : vagues qui dérivent, et l'eau continue jusqu'à l'horizon
   if (TH.ground === "sea") {
-    const far = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), ground.material); far.position.y = -0.06; far.matrixAutoUpdate = false; far.updateMatrix(); scene.add(far);
+    const far = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), ground.material); far.position.y = -0.06; far.dehors = ground.dehors = true; far.matrixAutoUpdate = false; far.updateMatrix(); scene.add(far);
     updaters.push(dt => { const o = ground.material.map.offset; o.x = (o.x + dt * 0.006) % 1; o.y = (o.y + dt * 0.003) % 1; });
   }
   // Ciel de la Lune : étoiles fixes et la Terre (éclairée par le soleil : on voit ses phases)

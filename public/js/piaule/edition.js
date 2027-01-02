@@ -8,8 +8,9 @@ import { peint } from "./surfaces.js";
 import * as F1 from "./formes1.js";
 import * as F2 from "./formes2.js";
 import * as F3 from "./formes3.js";
+import * as F4 from "./formes4.js";
 import { audio } from "../audio.js";
-const FORMES = { ...F1, ...F2, ...F3 }, V = new THREE.Vector3(), B = new THREE.Box3(), M = new THREE.Matrix4(), borne = (v, a, b) => Math.max(a, Math.min(b, v)), el = (c, h = "", t = "div") => { const e = document.createElement(t); e.className = c; e.innerHTML = h; return e; };
+const FORMES = { ...F1, ...F2, ...F3, ...F4 }, V = new THREE.Vector3(), B = new THREE.Box3(), M = new THREE.Matrix4(), borne = (v, a, b) => Math.max(a, Math.min(b, v)), el = (c, h = "", t = "div") => { const e = document.createElement(t); e.className = c; e.innerHTML = h; return e; };
 const fiche = id => id.startsWith("cs:") ? { id, nom: "Statue : " + (COCHONS.REWARDS.find(r => r.id === id.slice(3))?.name || COCHONS.REWARDS.find(r => r.id === id.slice(3))?.nom || "cochon"), cat: "cochons", pose: "P", prix: 0, cs: 1 } : P.OBJETS.get(id);
 
 /** Petites images du catalogue : chaque meuble est dessiné une fois, un par image affichée. */

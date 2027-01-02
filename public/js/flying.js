@@ -17,7 +17,7 @@ function heightGrid(colliders, half) {
 }
 
 export function buildFlying(scene, world, map) {
-  const T = map.theme || {}; if (T.gravity || map.mode === "lava") return null; // Lune : pas d'air
+  const T = map.theme || {}; if (T.gravity || map.mode === "lava" || map.id === "peniche") return null; // Lune : pas d'air
   const stream = !!T.scroll, nature = ["trees", "hills"].includes(T.outside) || T.ground === "grass", snow = !!T.snow;
   // composition : feuilles à la campagne (et sur le train), papiers et canettes en ville ; sous la neige, quelques papiers
   const plan = stream ? { leaf: 40 } : snow ? { paper: 10 } : nature ? { leaf: 30, paper: 4 } : { paper: 18, can: 8, leaf: 8 };

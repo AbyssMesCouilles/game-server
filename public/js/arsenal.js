@@ -801,6 +801,7 @@ export const Arsenal = {
   },
   interact() {
     if (this.rotations.tryRide()) return;
+    if (this.peniche?.pres() && !this.pickTarget) { this.room.send("dj"); return; }
     if(this.nearBar && !this.dead){this.room.send("bar");return;}
     if (this.horde?.interact()) return; // établi (mode Décharge)
     if (!this.dead && (this.shops?.ouvert || !this.pickTarget && !this.nearDoor) && this.shops?.interact()) return; // comptoir d'un commerce

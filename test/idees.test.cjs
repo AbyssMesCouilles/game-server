@@ -30,3 +30,18 @@ test("le cochon renifleur montre l'ennemi le plus proche, jamais un allié, et s
   players.get("pres").z = 4; for (let t = 30000; t < 90000; t += 400) assert.equal(flair.flaire(room, "moi", players.get("moi"), t, H).k, 0, "tout près, il ne se trompe plus");
   players.delete("pres"); players.delete("loin"); assert.equal(flair.flaire(room, "moi", players.get("moi"), 95000, H).k, 2); flair.tour(room, 95000); assert.equal(dit.length, 1); assert.equal(dit[0][1].s, "moi");
 });
+test("la péniche penche du côté le plus chargé et se redresse", () => {
+  const N = require("../src/peniche"), P = z => ({ x: -9, y: N.PONT, z }), va = (L, s, E = N.neuf()) => { const m = new Map(L.map((p, i) => ["j" + i, p])); let c = []; for (let i = 0; i < s * 30; i++) c.push(...N.pas(E, m, 1 / 30, 1e6 + i * 33)); return [E, c]; };
+  const [un] = va([P(5.8)], 8), [deux] = va([P(5.8), P(-5.8)], 8), [tous, chocs] = va([P(-5.8), P(-5.8), P(-5.8)], 12); assert(un.a > .07 && un.a < .13, "un seul joueur : " + un.a); assert(Math.abs(deux.a) < .02, "équilibre : " + deux.a); assert(tous.a < -.1 && tous.a > -.15); assert(tous.z < -4, "le gâteau est au bord"); assert(chocs.some(c => c.bord));
+  const [fin] = va([P(5.8), P(-5.8)], 15, tous); assert(Math.abs(fin.a) < .02); assert(Math.abs(fin.x) <= N.LX && Math.abs(fin.z) <= N.LZ);
+  const E = N.neuf(); E.vz = 4; const t = N.pas(E, new Map([["a", { x: 0, y: N.PONT, z: .8 }], ["cale", { x: 0, y: 1.1, z: .8 }]]), 1 / 30, 1e6); assert.deepEqual(t.map(c => c.sid), ["a"], "il renverse celui du pont, pas celui de la cale");
+  const dit = [], room = { state: { players: new Map([["a", { x: N.DJ[0] - 1.5, y: N.PONT, z: 0 }], ["b", P(0)]]) }, ready: () => true, broadcast: (k, m) => dit.push(m) }; for (let i = 0; i < 5; i++) assert(N.demande(room, "a", 1e6)); assert(!N.demande(room, "b", 1e6)); assert.equal(dit.at(-1).fort, 3); assert.deepEqual(dit.map(m => m.n), [0, 1, 2, 3, 4]);
+});
+test("la carte de la péniche est à jour, chacun y tient debout, et elle est dans la liste", () => {
+  const maps = require("../src/maps"), M = JSON.parse(read("public/data/maps/peniche.json")), neuve = JSON.parse(JSON.stringify(require("../tools/carte-peniche.cjs"), (k, v) => typeof v === "number" ? +v.toFixed(3) : v)); assert.deepEqual(M, neuve); assert(maps.list().some(m => m.id === "peniche")); assert(fs.existsSync(pub("img/maps/peniche.jpg")));
+  const B = maps.get("peniche").boxes; for (const p of M.spawns) { assert(B.some(b => p[0] > b.min[0] && p[0] < b.max[0] && p[2] > b.min[2] && p[2] < b.max[2] && Math.abs(b.max[1] - p[1]) < .05), "sol " + p); assert(p[1] > M.killY); }
+});
+test("l'aire d'autoroute se pose dans toutes les tailles de pièce, et la pièce d'avant est relue", () => {
+  const P = require("../shared/piaule"); assert.equal(P.decorPour({ unlocked: {} }, "__proto__", 0), null);
+  P.TAILLES.forEach((T, t) => { const d = P.decorPour({ unlocked: { deco: [] } }, "autoroute", t), n = P.relit({ t, m: Array(4).fill(d.D.m), s: d.D.s, p: d.D.p, a: d.D.a, o: d.o }); assert.equal(n.o.length, d.o.length, T.nom); assert.deepEqual(n.m[0], d.D.m); assert.deepEqual(n.s, d.D.s); assert(d.prix > 0); assert.equal(P.decorPour({ unlocked: { deco: d.manque } }, "autoroute", t).prix, 0); });
+});

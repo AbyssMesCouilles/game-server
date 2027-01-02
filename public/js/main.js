@@ -1450,8 +1450,11 @@ function skinPortrait(id) {
   }
   return drawPortrait(id);
 }
+/** « Adulte tout à fait normal » a un vrai cochon pour tête : le portrait attend qu'il soit chargé. */
+const tetePrete = id => id === "i_adulte" ? chargeCochon("cochon_monocle").catch(() => null) : null;
 /** Tête du skin en gros plan, mine déconfite, fond transparent (photo du journal). */
 async function skinHead(id) {
+  await tetePrete(id);
   const Z = 768, rt = new THREE.WebGLRenderTarget(Z, Z, { samples: 4 }), sc = new THREE.Scene(), c = new Character(id);
   sc.add(new THREE.HemisphereLight(0xffffff, 0x8a8478, 1.5)); const k = new THREE.DirectionalLight(0xffffff, 2.1); k.position.set(1.6, 0.9, 4); sc.add(k);
   c.root.rotation.y = 0.22; c.root.rotation.z = 0.06; sc.add(c.root); c.update(0.016); c.setMood?.("scared", 9); for (let i = 0; i < 12; i++) c.update(0.05); c.root.updateMatrixWorld(true);
@@ -1476,7 +1479,7 @@ function skinFace(id) {
   const job = portraitQ = portraitQ.then(async () => {
     const key = "face2:" + __PORTRAITS__ + ":" + id, disk = await cacheGet("img", key);
     if (disk instanceof Blob) { const url = URL.createObjectURL(disk); faces.set(id, url); return url; }
-    await new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 200 }));
+    await new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 200 })); await tetePrete(id);
     const Z = 192, F = faceStage ||= (() => {
       const sc = new THREE.Scene(), c = new Character(id), rt = new THREE.WebGLRenderTarget(Z, Z, { samples: 4 });
       sc.add(new THREE.HemisphereLight(0xffffff, 0x6a7080, 1.5)); const k = new THREE.DirectionalLight(0xffffff, 2.2); k.position.set(1.8, 1.6, 4); sc.add(k); const rim = new THREE.DirectionalLight(0x9fc4ff, 1.6); rim.position.set(-3, 2, -3); sc.add(rim);
@@ -1501,7 +1504,7 @@ function drawPortrait(id) {
   const job = portraitQ = portraitQ.then(() => new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 600 }))).then(async () => { // après la transition, quand le jeu est libre
     const key = "pose2:" + __PORTRAITS__ + ":" + id, disk = await cacheGet("img", key);
     if (disk instanceof Blob) { const url = URL.createObjectURL(disk); portraits.set(id, url); return url; }
-    const W = 240, H = 320, rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 }), sc = new THREE.Scene();
+    await tetePrete(id); const W = 240, H = 320, rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 }), sc = new THREE.Scene();
     sc.add(new THREE.HemisphereLight(0xffffff, 0x3a4050, 2.0)); const key2 = new THREE.DirectionalLight(0xffffff, 2.2); key2.position.set(2, 3, 4); sc.add(key2); const rim = new THREE.DirectionalLight(0x9fc4ff, 1.4); rim.position.set(-3, 2, -3); sc.add(rim);
     const c = new Character(id), [emote, at] = POSES[[...String(id)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % POSES.length];
     c.root.rotation.y = 0.45; sc.add(c.root); c.update(0.016); c.playEmote(emote); for (let t = 0; t < at; t += 0.05) c.update(0.05);
@@ -2451,7 +2454,7 @@ function showGameLoading(mapId, variant, previewId = null) {
   const seq = ++loadSeq, el = $("gameLoading"), img = $("glImg"), base = `img/maps/${mapId}.jpg`, ld = previewId ?? net.me?.loading;
   previewing = previewId != null;
   el.classList.toggle("preview", previewing); show("glClose", previewing); $("lobby").inert = previewing;
-  img.onerror = () => { if (!img.src.endsWith(base)) img.src = base; }; const baseOnly = S1_MAPS.includes(mapId) || ["plage","casino","funfair","market","tokyo","nordik","decharge","apocalypse"].includes(mapId) || mapId.startsWith("heist-") || mapId.startsWith("cochon-") || mapId === "piaule";
+  img.onerror = () => { if (!img.src.endsWith(base)) img.src = base; }; const baseOnly = S1_MAPS.includes(mapId) || ["plage","casino","funfair","market","tokyo","nordik","decharge","apocalypse","peniche"].includes(mapId) || mapId.startsWith("heist-") || mapId.startsWith("cochon-") || mapId === "piaule";
   img.src = !baseOnly && variant && variant !== "cycle" && !(mapId === "lune" && variant !== "night") ? `img/maps/${mapId}@${variant}.jpg` : base; // jour et nuit : l'aperçu normal
   el.classList.toggle("custom", !!(ld && hasScene(ld)));
   if (ld && hasScene(ld)) loadingArt(ld, renderer).then(u => { if (u && seq === loadSeq && !el.classList.contains("hidden")) img.src = u; }); // écran de chargement choisi dans le casier
@@ -2583,7 +2586,7 @@ async function joinGame(roomId) { leaveFilm(); closeJournalChip(); document.quer
 /** Options du Playground choisies dans le lobby (carte, armes, règles). */
 function playgroundOptions() { const o = settings.pg; return { map: o.map, variant: o.variant || "", nearNames: o.nearNames !== false, startPistol: o.startPistol !== false, loseInv: o.loseInv !== false, weapons: o.weapons || undefined }; }
 // vignette de chaque carte : icône + dégradé aux couleurs de l'ambiance
-const MAP_ART = { conteneur: ["📦", "#2f5f8a", "#1a2a3a"], forest: ["🌲", "#2e6b45", "#152a1c"], mall: ["🛍️", "#a05a8a", "#2a1a26"], city: ["🏙️", "#5a6a80", "#1c222b"],
+const MAP_ART = { peniche: ["💒", "#d9708c", "#3a4a52"], conteneur: ["📦", "#2f5f8a", "#1a2a3a"], forest: ["🌲", "#2e6b45", "#152a1c"], mall: ["🛍️", "#a05a8a", "#2a1a26"], city: ["🏙️", "#5a6a80", "#1c222b"],
   village: ["🏡", "#8a6a3a", "#2a2016"], nuclear: ["☢️", "#8a8a3a", "#26261a"], airport: ["✈️", "#3d7ec9", "#16263a"], nightparking: ["🌙", "#2a3a6a", "#0a0f1c"],
   war: ["🪖", "#5a5a4a", "#1e1e18"], postapo: ["☣️", "#b0763a", "#2a1a10"], cemetery: ["🪦", "#6a4a8a", "#1a1424"],
   plage: ["🏖️", "#28b8c9", "#185477"], casino: ["🎰", "#952e64", "#371735"], funfair: ["🎡", "#a352cc", "#38225c"],
@@ -2593,7 +2596,7 @@ const MAP_ART = { conteneur: ["📦", "#2f5f8a", "#1a2a3a"], forest: ["🌲", "#
   aeropostale: ["🎈", "#2c9db4", "#56304f"], roseraie: ["🌸", "#d45f93", "#244a4c"], cascades: ["⛲", "#3f9fd0", "#4a3868"] };
 const S1_MAPS = ["aeropostale", "roseraie", "cascades", "metro"];
 let mapList = [{ id: "conteneur", name: "Conteneur", desc: "" }];
-fetch("/maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) { const order = ["conteneur", "forest", "mall", "city", "village", "nuclear", "airport", "nightparking", "war", "postapo", "cemetery", "farm", "plage", "casino", "funfair", "market", "tokyo", "nordik", "harbor", "construction", "lune", "train", "plateforme"]; if (PASS.SEASON.id === 1) order.unshift(...S1_MAPS); else order.push(...S1_MAPS); mapList = l.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); renderPgOptions(); } }).catch(() => {});
+fetch("/maps").then(r => r.json()).then(l => { if (Array.isArray(l) && l.length) { const order = ["peniche", "conteneur", "forest", "mall", "city", "village", "nuclear", "airport", "nightparking", "war", "postapo", "cemetery", "farm", "plage", "casino", "funfair", "market", "tokyo", "nordik", "harbor", "construction", "lune", "train", "plateforme"]; if (PASS.SEASON.id === 1) order.unshift(...S1_MAPS); else order.push(...S1_MAPS); mapList = l.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); renderPgOptions(); } }).catch(() => {});
 const SPAWNABLE = Object.keys(S.W).filter(k => S.W[k].spawn > 0);
 // Aperçu de la carte choisie (dessin vu du dessus, teinté selon l'ambiance)
 let previewKey = "";
@@ -2603,7 +2606,7 @@ function drawMapPreview(id, variant) {
   const img = $("mapPreview"), base = `img/maps/${id}.jpg`;
   img.onerror = () => { if (img.src.indexOf(base) < 0) img.src = base; else img.onerror = null; };
   img.classList.add("loading"); img.onload = () => img.classList.remove("loading");
-  const baseOnly = S1_MAPS.includes(id) || ["plage","casino","funfair","market","tokyo","nordik","decharge","apocalypse"].includes(id);
+  const baseOnly = S1_MAPS.includes(id) || ["plage","casino","funfair","market","tokyo","nordik","decharge","apocalypse","peniche"].includes(id);
   img.src = !baseOnly && variant && variant !== "cycle" && !(id === "lune" && variant !== "night") ? `img/maps/${id}@${variant}.jpg` : base;
 }
 // Anticiper le transfert sans construire de scène ni compiler de shaders

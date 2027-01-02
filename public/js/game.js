@@ -61,6 +61,7 @@ import { releveSol } from "./solVisible.js";
 import { TagLayer, nameLines } from "./tags.js";
 import { page, battement, auPoint } from "./ecrits.js";
 import { buildFlying } from "./flying.js";
+import { Peniche } from "./peniche.js";
 import { Forklifts } from "./forklift.js";
 const SP_R = new THREE.Vector3(), SP_D = new THREE.Vector3(), SP_O = new THREE.Vector3(), SP_Q = new THREE.Quaternion();
 
@@ -433,6 +434,7 @@ export class PlaygroundGame {
     // ---- passants (ville) ----
     this.crowd = new CrowdParts(this); // chapeaux, sacs… de tous les personnages en un seul dessin
     this.npcs = new Map();
+    if (this.world.map.id === "peniche") this.peniche = new Peniche(this); // le bateau qui penche, le gâteau et le DJ
     if(this.world.map.bar && room.state.mode==="playground"){
       const b=this.bartender=new Character("louis");
       b.root.position.set(0,0,-.9);this.scene.add(b.root); b.blinks=true;
@@ -694,7 +696,7 @@ export class PlaygroundGame {
       else if (md === "lava") this.dom.deathText.textContent = m.weapon === "lava" ? "Tu as fondu dans la lave — tu regardes les survivants (clic : changer de joueur)" : `Éliminé par ${m.killer} — tu regardes les survivants (clic : changer de joueur)`;
       else if (md !== "playground") { this.dom.deathText.textContent = `Éliminé par ${m.killer} — tu le regardes jusqu'à la fin de la manche (clic : changer de joueur)`; } else
       this.dom.deathText.textContent = m.weapon === "respawn" ? "Réapparition…" : m.self ? "Tu t'es fait exploser — réapparition dans 3 s" : `Éliminé par ${m.killer} — réapparition dans 3 s`;
-      if (m.weapon === "void") this.dom.deathText.textContent = this.dom.deathText.textContent.replace(/^Éliminé par [^—]+/, m.killer === "La mer" ? "Tu es tombé à la mer " : "Tu es tombé du train ");
+      if (m.weapon === "void") this.dom.deathText.textContent = this.dom.deathText.textContent.replace(/^Éliminé par [^—]+/, m.killer === "La mer" ? "Tu es tombé à la mer " : m.killer === "Le canal" ? "Tu es tombé dans le canal " : "Tu es tombé du train ");
       this.dom.death.classList.remove("hidden");
       this.startRagdoll(this.me, imp.add(this.vel.clone().multiplyScalar(0.5)));
       this.vel.set(0, 0, 0);
@@ -834,6 +836,7 @@ export class PlaygroundGame {
 
   teleport(p) { this.rotations?.release(false); this.pos.set(p.x, p.y, p.z); this.vel.set(0, 0, 0); this.mantle = null; this.climb = null; this.camPivot.set(p.x, p.y + 1.55, p.z); }
 
+  faitPerso(tenue) { return new Character(tenue); }
   spatial(at) {
     const d = at.distanceTo(this.camera.position);
     const right = SP_R.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
@@ -1675,7 +1678,7 @@ export class PlaygroundGame {
     this.updateRemotes(dt);
     if (!lent) this.updateNpcs(pas);
     this.horde?.update(dt); this.heist?.update(dt); this.cochon?.update(dt);
-    this.deploys?.update(dt); this.renifleurs?.update(dt);
+    this.deploys?.update(dt); this.renifleurs?.update(dt); this.peniche?.update(dt);
     this.cfx?.update(dt);
     this.shops?.update(dt);
     if (this.ambient) { const pl = this.ambPl ||= []; pl.length = 0; pl.push(this.pos); for (const r of this.remotes.values()) pl.push(r.char.root.position); this.ambient.update(dt, this.camera.position, pl); }
@@ -1828,7 +1831,7 @@ export class PlaygroundGame {
     const accel = this.stun > 0 || held ? ACCEL.stunned : this.onGround ? ACCEL.ground : ACCEL.air * X.airSteer;
     const healSlow = this.heal?.quick ? 1 : this.heal?.mobile ? Math.min(1, 0.55 * X.healMove) : 1, boost = (this.hp<.4*this.mhp?1+.15*(this.horde?.perks.adrenal||0):1) * (this.boostT > 0 ? this.boostK : 1) * (this.heist?.vitesse() ?? 1) * (this.cochon?.vitesse() ?? 1) * (this.dchSpeed || 1) * (this.slowK ?? 1);
     if (this.cover && moving) { if (this.cover.out > 0.3) wish.set(0, 0, 0); else { const tg = this.cover.t, k = wish.dot(tg); wish.copy(tg).multiplyScalar(k); } } // à couvert : on longe le mur
-    const go = moving && (!this.heal || this.heal.mobile) && !held, tx = go ? wish.x * target * healSlow * boost : 0, tz = go ? wish.z * target * healSlow * boost : 0;
+    const go = moving && (!this.heal || this.heal.mobile) && !held, tx = go ? wish.x * target * healSlow * boost : 0, tz = (go ? wish.z * target * healSlow * boost : 0) + (this.peniche && this.onGround ? this.peniche.glisse : 0);
     if (this.rotations.motion) { /* la rotation gère son propre élan */ }
     else if (this.dash) { // ruée du katana : on fonce droit devant, les murs arrêtent (collisions normales)
       const D = this.dash; D.t += dt; const k = D.t / D.dur;
@@ -2259,7 +2262,7 @@ export class PlaygroundGame {
     // appliquée après le calcul de la trajectoire et de la collision caméra.
     const pulse = this.horde?.cameraImpulse;
     const roll = pulse?.active ? pulse.sample(this.dead || rag || this.horde.benchOpen ? 0 : settings.cameraShake, this.aiming, scoped) : 0;
-    cam.rotation.set(pitch, yaw + Math.PI, this.kick.roll + shRoll + roll + (scoped ? 0 : bobRoll) + (this.downT > 0 ? 0.35 : 0), "YXZ");
+    cam.rotation.set(pitch, yaw + Math.PI, (this.peniche ? this.peniche.roulis : 0) + this.kick.roll + shRoll + roll + (scoped ? 0 : bobRoll) + (this.downT > 0 ? 0.35 : 0), "YXZ");
 
     // ombres qui suivent le joueur
     // la zone d'ombre avance par pas de 2 m (pas de scintillement) ; à haut FPS, l'ombre est recalculée une image sur deux
@@ -2391,6 +2394,7 @@ export class PlaygroundGame {
     if (!liftHtml && !this.pickTarget && !this.nearDoor && !this.nearPanel && this.ladderCandidate()) liftHtml = `<kbd>${keyLabel(settings.binds.interact)}</kbd> S’accrocher à l’échelle`;
     if (!liftHtml && !this.pickTarget && !this.nearDoor) liftHtml = this.shops?.invite() || liftHtml;
     this.nearBar = this.bartender && !this.dead && !this.pickTarget && Math.abs(this.pos.x)<3.5 && this.pos.z>=0 && this.pos.z<=3.2 && this.pos.y<1.6 && this.room.state.mode==="playground";
+    if (this.peniche?.pres() && !liftHtml && !this.pickTarget) liftHtml = `<kbd>${keyLabel(settings.binds.interact)}</kbd> Demander au DJ d'arrêter`;
     if(this.nearBar) liftHtml="<kbd>"+keyLabel(settings.binds.interact)+"</kbd> Commander une boisson · 20 s";
     const L = this.ledge, p = this.dom.prompt;
     if (liftHtml && !this.pickTarget && !this.mantle && !this.climb) { // ascenseur : avant l'invite « s'adosser » (parois de la cabine)
@@ -2497,7 +2501,7 @@ export class PlaygroundGame {
     this.crowd?.dispose(); this.habitants?.dispose(); this.habitants = null; this.heist?.dispose(); this.heist = null; this.cochon?.dispose(); this.cochon = null; for (const l of this.npcPool?.values() || []) for (const c of l) c.dispose(); this.npcPool = null; this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null; this.forks?.dispose(); this.forks = null;
     this.bartender?.dispose(); this.shops?.dispose(); this.shops = null;
     this.world.power?.reset(); // plus de zone sombre au salon
-    this.renifleurs?.dispose(); this.renifleurs = null; this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; this.chat?.dispose(); this.chat = null;
+    this.peniche?.dispose(); this.peniche = null; this.renifleurs?.dispose(); this.renifleurs = null; this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; this.chat?.dispose(); this.chat = null;
     if (this.lavaMesh) { this.lavaMesh.removeFromParent(); this.lavaMesh.geometry.dispose(); this.lavaMesh.material.map.dispose(); this.lavaMesh.material.dispose(); this.lavaMesh = null; } this.dom.ffaEnd?.remove(); this.dom.ffaEnd = null; if (this.ghost) { this.ghost.removeFromParent(); this.ghost = null; }
     for (const el of this.mateEls?.values() || []) { clearTimeout(el._flash); el.remove(); }
     this.renderer.shadowMap.autoUpdate = true; // le lobby recalcule ses ombres normalement

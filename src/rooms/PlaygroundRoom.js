@@ -13,7 +13,7 @@ const maps = require("../maps");
 const { secretSpot } = require("../../shared/secrets");
 const FK = require("../../shared/forklift");
 const progression = require("../progression");
-const flair = require("../flair");
+const flair = require("../flair"); const noce = require("../peniche");
 const S = require("../../shared/stats");
 const C = require("../combat");
 const SK = require("../../shared/skills");
@@ -394,6 +394,7 @@ class PlaygroundRoom extends Room {
       if (now < (client.inspNext || 0)) return; client.inspNext = now + 1000;
       this.broadcast("inspectfx", { sid: client.sessionId, mag: m?.mag===true }, { except: client });
     });
+    if (this.M.id === "peniche") this.onMessage("dj", c => noce.demande(this, c.sessionId));
     if(this.M.id==="plage") this.onMessage("bar",client=>{
       const sid=client.sessionId,p=this.state.players.get(sid);
       if(!p || p.loading || p.dead || p.spec || this.state.mode!=="playground" || this.noPickups || Math.abs(p.x)>3.5 || p.z<0 || p.z>3.2 || p.y>1.6 || !this.ready(sid,"bar",20000)) return;
@@ -1751,6 +1752,7 @@ class PlaygroundRoom extends Room {
       p.rgAcc = (p.rgAcc || 0) + fx.regen * dt * 8; if (p.rgAcc >= 1) { const n = Math.floor(p.rgAcc); p.rgAcc -= n; p.hp = Math.min(Math.ceil(p.mhp / 2 * fx.regenLimit), p.hp + n); }
     }
     if ((this.sensorTick = (this.sensorTick || 0) + 1) % 12 === 0 && this.state.deploys.size) this.stepSensors(now);
+    if (this.M.id === "peniche") noce.tour(this, dt, now); // le bateau penche, le gâteau roule
     if (this.sensorTick % 12 === 6) flair.tour(this, now); // cochons renifleurs tenus en laisse
     if (this.state.mode === "playground" && !this.noPickups && !this.horde && this.sensorTick % 6 === 0) this.stepAirdrop(now);
     if (this.state.mode === "lava") this.stepLava(now, dt);
