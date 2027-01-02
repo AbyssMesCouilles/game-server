@@ -7,7 +7,7 @@ const registry = require("../registry");
 const DCH = require("../../shared/decharge");
 const HEIST = require("../../shared/heist");
 const MX = require("../../shared/modes");
-const AC = require("../../shared/attrapeCochon");
+const AC = require("../../shared/attrapeCochon"), PIAULE = require("./PiauleRoom");
 const CHAT = require("../chat");
 const partyChatOk = CHAT.limiter();
 const progression = require("../progression");
@@ -280,7 +280,7 @@ class SocialRoom extends Room {
     this.onMessage("status", (client, { status, roomId } = {}) => {
       const me = client.userData.acc, o = this.online.get(me.id);
       if (!o) return;
-      o.status = status === "playground" ? "playground" : status==="minuit" && require("../../shared/minuit").OPEN ? "minuit" : "lobby";
+      o.status = status === "playground" ? "playground" : status==="minuit" && require("../../shared/minuit").OPEN ? "minuit" : status === "piaule" ? "piaule" : "lobby";
       o.roomId = o.status === "playground" ? String(roomId || "") : null;
       const party = this.parties.get(o.partyId);
       if (o.status !== "lobby") party?.ready?.delete(me.id);
@@ -461,6 +461,18 @@ class SocialRoom extends Room {
         const o=this.online.get(id);
         if(id!==me.id&&o?.status==="lobby")o.client.send("bis:invite",{roomId,by:me.name});
       }
+    });
+    // La piaule : le propriétaire invite son groupe ; un pote du groupe peut aussi venir toquer tant qu'elle est ouverte
+    const potes = (a, b) => { const p = this.parties.get(this.online.get(a)?.partyId); return !!p && p.members.has(a) && p.members.has(b); };
+    this.onMessage("piaule:invite", client => {
+      const me = client.userData.acc, r = PIAULE.parHote.get(me.id), party = this.parties.get(this.online.get(me.id)?.partyId), t = Date.now(); if (!party || !r || t - (client.userData.piauleInv || 0) < 5000) return; client.userData.piauleInv = t; let n = 0;
+      for (const id of party.members) { const o = this.online.get(id); if (id === me.id || !["lobby", "piaule"].includes(o?.status)) continue; r.invites.add(id); n++; o.client.send("piaule:invite", { hote: me.id, by: me.name }); }
+      client.send("toast", n ? { type: "ok", text: n > 1 ? `${n} potes invités.` : "Ton pote est invité." } : { type: "info", text: "Personne de ton groupe n'est libre. Invite d'abord des amis dans ton groupe." });
+    });
+    this.onMessage("piaule:liste", client => { const me = client.userData.acc, L = []; for (const [id, r] of PIAULE.parHote) if (id !== me.id && potes(me.id, id) && (!r.p.ferme || r.invites.has(me.id))) L.push({ id, nom: r.hote.name, n: r.gens.size }); client.send("piaule:liste", L.slice(0, 20)); });
+    this.onMessage("piaule:entre", (client, id) => {
+      const me = client.userData.acc, r = PIAULE.parHote.get(String(id)); if (!r || r.finie || !(r.invites.has(me.id) || !r.p.ferme && potes(me.id, r.hote.id))) return client.send("toast", { type: "info", text: "Cette piaule est fermée." });
+      r.invites.add(me.id); client.send("piaule:ok", { roomId: r.roomId, nom: r.hote.name });
     });
     this.onMessage("party:start", (client, { roomId } = {}) => {
       const me = client.userData.acc, party = this.parties.get(this.online.get(me.id)?.partyId);

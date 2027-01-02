@@ -156,6 +156,7 @@ const gameServer = new Server({ transport });
 gameServer.define("social", SocialRoom);
 if (require("../shared/minuit").OPEN) gameServer.define("minuit", require("./rooms/MinuitRoom").MinuitRoom);
 gameServer.define("playground", PlaygroundRoom);
+gameServer.define("piaule", require("./rooms/PiauleRoom").PiauleRoom); // la pièce à soi, et les visites des potes
 
 // HOST=127.0.0.1 : n'écoute que sur ce PC (hébergement via tunnel : rien d'ouvert sur le réseau local)
 require("./accounts").ready.then(() => gameServer.listen(PORT, process.env.HOST || undefined)).then(() => console.log(`Serveur prêt : http://localhost:${PORT}`));

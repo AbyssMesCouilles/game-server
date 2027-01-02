@@ -27,7 +27,7 @@ function ensure(acc) {
   acc.aVoir ||= ["bags", "tags", "banners"].flatMap(l => (acc.unlocked?.[l] || []).filter(id => id.startsWith("cochon_")).map(i => ({ t: l.slice(0, -1), i, s: "Passe cochons" }))); // récompenses pas encore montrées (au départ : les cochons reçus avant cet écran)
   acc.stats ||= {};
   acc.unlocked ||= { skins: [], emotes: [], mods: [], bags: [], coats: [] };
-  for (const k of ["skins", "emotes", "mods", "bags", "coats", "banners", "tags", "loadings", "styles", "killfx", "trails", "poses"]) acc.unlocked[k] ||= [];
+  for (const k of ["skins", "emotes", "mods", "bags", "coats", "banners", "tags", "loadings", "styles", "killfx", "trails", "poses", "deco"]) acc.unlocked[k] ||= []; // deco : achats de la piaule
   acc.killfx ||= "none"; acc.trail ||= "none"; // effet d'élimination et traînée de jetpack équipés
   acc.pose ||= "none"; // pose de salon équipée
   for (const l of LOADINGS) if (l.free && !acc.unlocked.loadings.includes(l.id)) acc.unlocked.loadings.push(l.id);
@@ -432,7 +432,7 @@ function resetSkills(acc) { ensure(acc); acc.skills.pts += SK.spent(acc.skills.l
 /** Données envoyées au joueur (menus skins, mods, quêtes). */
 function publicData(acc) {
   ensure(acc);
-  return { stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", coins: acc.coins || 0, contracts: require("./shop").contractView(acc), unlockedAt: acc.unlockedAt || {}, emoteSet: acc.emoteSet || null, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "",
+  return { piaule: acc.piaule ? { t: acc.piaule.t, n: acc.piaule.o?.length || 0 } : null, stats: acc.stats, unlocked: acc.unlocked, mods: acc.mods, quests: acc.quests, skin: acc.skin, bag: acc.bag || "none", coat: acc.coat || "none", coins: acc.coins || 0, contracts: require("./shop").contractView(acc), unlockedAt: acc.unlockedAt || {}, emoteSet: acc.emoteSet || null, banner: acc.banner, tag: acc.tag, bio: acc.bio || "", pfp: acc.pfp || "",
     loading: acc.loading || "default", emotePicks: acc.emotePicks || 0, pass: passView(acc), cochons: cochonsView(acc), aVoir: acc.aVoir, weekly: weeklyView(acc), skills: skillsView(acc), heist: acc.heist || { stars: 0, lieux: {}, inf: { level: 0, score: 0 } }, decharge: acc.decharge || { done: 0, best: {}, infWave: 0 }, dchMut: mutView(acc),
     minuit: acc.minuit || {}, daily: dailyView(acc), ach: acc.ach, achMs: acc.achMs, mapch: acc.mapch, killfx: acc.killfx || "none", trail: acc.trail || "none", pose: acc.pose || "none" };
 }

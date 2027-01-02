@@ -49,6 +49,7 @@ import { itemIcon, coatSwatchCss, loadCoatSwatches, makeItem } from "./items.js"
 import { LOADINGS, loadingArt, hasScene, scenesOnDisk } from "./loadscreens.js";
 import { compileOffscreen, prepareAhead, prepareRest, keeperBuilt, sendHeavy, warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
+import { menuPiaule } from "./piauleMenu.js";
 import { aa } from "./aa.js";
 import { DynRes } from "./dynres.js";
 import { startWebGPU, hideWebGPU, setWebGPUSmooth } from "./renderPath.js";
@@ -83,7 +84,7 @@ const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeigh
 
 // setPixelRatio redimensionne déjà le canevas. Ne pas le réallouer à chaque réglage.
 const viewport = new THREE.Vector2();
-setGfxProvider({ renderer, scene: () => state === "game" ? game?.scene : lobby?.scene }); // paramètres : mémoire vidéo, temps GPU
+setGfxProvider({ renderer, scene: () => piaule ? piaule.piece.scene : state === "game" ? game?.scene : lobby?.scene }); // paramètres : mémoire vidéo, temps GPU
 let skinsAt = ""; // définition et rendu des tenues en place
 const dynRes = new DynRes(); // résolution dynamique : baisse un peu quand les images ralentissent, remonte ensuite
 function applyUiAnim() { document.body.classList.toggle("no-anim", settings.uiAnim === false); }
@@ -224,6 +225,28 @@ function closeBis(lobby = true) {
   try { b.dispose(); } catch (e) { console.error(e); }
   if (lobby !== false) enterLobby();
 }
+
+// ---------- La piaule : une pièce à soi. Son code et sa scène n'existent qu'à l'intérieur ; le salon quitte la carte graphique entre-temps. ----------
+let piaule = null, piauleT = 0;
+async function ouvrePiaule(id, nom) {
+  if (piaule || piauleT || state !== "lobby" || !net.social || bench) return;
+  const moi = piauleT = performance.now(), la = () => piauleT === moi && state === "piaule"; range?.stop(); stopLobbyPreview(); closePanel(true); show("modesModal", false); show("patchModal", false); menuP.fermer();
+  state = "piaule"; showGameLoading("piaule", ""); $("glMap").textContent = id ? "Chez " + (nom || "un pote") : "Ta piaule"; show("lobby", false); show("musicBtn", false); show("lobbyNames", false); closeLobbyWheel(); audio.stopMusic(); audio.stopAmbience(); clearTimeout(worldTimer);
+  let v = null; try {
+    const { ouvre } = await import("./piaule/piaule.js"); glProgress(.25); releaseLobbyGpu(); await new Promise(r => setTimeout(r, 30));
+    camera.clearViewOffset(); camera.fov = 62; camera.far = CAM_FAR; camera.updateProjectionMatrix();
+    v = await ouvre({ client: net.client, jeton: net.token, id, renderer, camera, touches: settings.binds, nomTouche: keyLabel, sensi: () => .0006 + settings.sensitivity / 100 * .004, sacs: net.me?.unlocked?.bags || [], invite: () => net.social?.send("piaule:invite"), roue: f => openLobbyWheel(f), paye: n => { if (net.me) net.me.coins = n; }, nouveautes: m => showNews(m.news || []), copie: b => { net.backup = b; }, fin: r => { if (piaule === v) fermePiaule(true, r); } });
+    if (!la()) { v.dispose(); return; } piaule = v; piauleT = 0; net.setStatus("piaule"); glProgress(.7); applyGraphics();
+    v.avance(.016); await Promise.race([postfx.compileAsync(renderer, v.piece.scene, camera).catch(() => {}), new Promise(r => setTimeout(r, 6000))]); if (piaule === v) { hideGameLoading(); gpuPace.resetSampling?.(performance.now()); }
+  } catch (e) { console.error("piaule", e); if (v) v.dispose(); if (piauleT !== moi && !piaule) return; piaule = null; piauleT = 0; if (state === "piaule") { show("lobbyNames"); showReturnLoading(); enterLobby(); prepareReturn().catch(() => {}); toast(/invit|pleine|introuvable|not found/i.test(e?.message || "") ? "Cette piaule n'est plus ouverte." : "La piaule n'a pas pu s'ouvrir.", "error"); } }
+}
+/** Retour au salon, ou départ vers une partie lancée par le chef (salon = false). */
+function fermePiaule(salon = true, raison = "") {
+  const v = piaule; if (!v && !piauleT) return; piaule = null; piauleT = 0; closeLobbyWheel(); if (salon) showReturnLoading(); show("lobbyNames");
+  try { v?.dispose(); } catch (e) { console.error(e); } renderer.renderLists.dispose(); applyGraphics();
+  if (salon) { enterLobby(); prepareReturn().catch(e => console.warn("retour au salon", e)); if (raison) toast(raison, "info"); if (tabShown("piaule")) menuP.ouvrir(); }
+}
+const menuP = menuPiaule({ boite: $("tab-piaule"), social: () => net.social, ouvre: id => ouvrePiaule(id), moi: () => net.me });
 
 // ---------- Splash ----------
 function launchStep(label, percent) {
@@ -552,6 +575,11 @@ async function connect(name, silent = false) {
       { label: "Refuser", cls: "danger", onClick: () => net.social?.send("party:approve", { id: r.id, ok: false }) }] }));
     room.onMessage("partyApproved", a => toast(`${a.by} a approuvé votre demande, rejoindre ?${a.inGame ? " (en jeu)" : ""}`, "invite", { timeout: 30000, actions: [
       { label: "Rejoindre", cls: "ok", onClick: () => net.social?.send("party:accept", a.partyId) }] }));
+    room.onMessage("piaule:liste", l => menuP.recoit(l)); room.onMessage("piaule:ok", ({ roomId, nom }) => { if (piaule) fermePiaule(true); ouvrePiaule(roomId, nom); });
+    room.onMessage("piaule:invite", ({ hote, by } = {}) => {
+      if (state !== "lobby" && state !== "piaule") return;
+      toast(`🏠 ${String(by || "Un ami").replace(/[<>&]/g, "")} t'invite dans sa piaule.`, "info", { timeout: 20000, sound: "notify", actions: [{ label: "Y aller", cls: "accent", onClick: () => net.social?.send("piaule:entre", hote) }, { label: "Plus tard", onClick: () => {} }] });
+    });
     room.onMessage("bis:invite", ({ roomId, by } = {}) => {
       if (state !== "lobby" || typeof roomId !== "string") return;
       toast(`🕛 ${by || "Un ami"} prépare un casse dans Minuit Bis.`, "info", { timeout: 20000, sound: "notify", actions: [{ label: "Rejoindre", cls: "accent", onClick: () => openBis(roomId) }, { label: "Plus tard", onClick: () => {} }] });
@@ -574,7 +602,7 @@ async function connect(name, silent = false) {
     if (pendingLobby) await Promise.race([meReady, new Promise(r => setTimeout(r, 5000))]);
     pendingLobby = false; loading(false);
     // un casse de Minuit Bis continue pendant que le salon revient
-    if (state === "game") net.setStatus("playground", net.game?.roomId); else if (state === "minuit") net.setStatus("minuit"); else enterLobby();
+    if (state === "game") net.setStatus("playground", net.game?.roomId); else if (state === "minuit") net.setStatus("minuit"); else if (state === "piaule") net.setStatus("piaule"); else enterLobby();
   } catch (err) {
     if (!silent || pendingLobby) loading(false);
     const msg = String(err?.message || err);
@@ -595,7 +623,7 @@ async function connect(name, silent = false) {
   }
 }
 /** Salon coupé : en pleine partie, on retente sans écran de chargement par-dessus le jeu. */
-async function reconnect() { try { await connect(net.me?.name || net.savedName, state === "game" || state === "minuit"); } catch {} }
+async function reconnect() { try { await connect(net.me?.name || net.savedName, state === "game" || state === "minuit" || state === "piaule"); } catch {} }
 
 let busy = false; // écran d'attente affiché : le navigateur anime lui-même (le jeu peut calculer longtemps)
 function loading(text) { busy = !!text; show("loading", busy); if (text) $("loadingText").textContent = text; }
@@ -706,8 +734,9 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   if (document.body.dataset.tab !== t.dataset.tab) orientPreview(false);
   document.body.dataset.tab = t.dataset.tab;
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b === t));
-  for (const k of ["play", "skins", "quests", "shop", "pass", "cochons", "skills"]) show("tab-" + k, t.dataset.tab === k); show("partyPanel", t.dataset.tab === "play"); audio.play("click");
+  for (const k of ["play", "skins", "quests", "shop", "pass", "cochons", "piaule", "skills"]) show("tab-" + k, t.dataset.tab === k); show("partyPanel", t.dataset.tab === "play"); audio.play("click");
   if (t.dataset.tab === "skins") { lockCat = null; renderLocker(); }
+  if (t.dataset.tab === "piaule") menuP.ouvrir(); else menuP.fermer();
   if (t.dataset.tab === "pass") passe.ouvrir();
   if (t.dataset.tab === "skills") { skillSel = null; renderSkillsTab(); }
   if (t.dataset.tab !== "pass" && t.dataset.tab !== "skins" && t.dataset.tab !== "shop") { lobbyChar?.setWeapon("fists"); lobbyChar?.setBag(net.me?.bag); }
@@ -2256,8 +2285,9 @@ const COAT_SW = { none: "#2a2d31", camo_foret: "repeating-radial-gradient(circle
 let lobbyDance = null, shownEmote = null; // emote en boucle montrée aux amis : on les prévient quand elle s'arrête
 /** Une fenêtre du salon est ouverte par-dessus : les raccourcis du salon attendent. */
 const windowOpen = () => previewing || !!document.querySelector("dialog[open]") || ["profileModal", "patchModal", "modesModal", "dchModal", "trailerModal", "emotePick"].some(id => $(id) && !$(id).classList.contains("hidden"));
-function openLobbyWheel() {
-  if (state !== "lobby") return;
+let suiteRoue = null; // roue ouverte dans la piaule : ce qu'elle fait de l'emote choisie
+function openLobbyWheel(suite = null) {
+  if (state !== "lobby" && !suite) return; suiteRoue = suite;
   const wrap = $("emoteWheel"), wheel = wrap.querySelector(".wheel");
   wheel.querySelectorAll(".wheel-slot").forEach(e => e.remove());
   const list = net.me?.emoteSet?.some(Boolean) ? wheelSet().map(id => EMOTES.find(e => e.id === id) || null) : availableEmotes(), two = list.length > 8; wheel.classList.toggle("big", two);
@@ -2268,12 +2298,12 @@ function openLobbyWheel() {
     if (!em) { el.classList.add("empty"); el.disabled = true; wheel.appendChild(el); return; }
     el.innerHTML = `<div class="ico">${em.icon}</div><div class="lbl">${em.label}</div>`;
     el.onmouseenter = () => { $("wheelCenter").textContent = em.label.toUpperCase(); audio.play("wheel"); };
-    el.onclick = e => { e.stopPropagation(); closeLobbyWheel(); lobbyChar?.playEmote(em.id); audio.play("emote"); lobbyDance?.(); lobbyDance = em.music ? audio.dance(em.id, { overlay: lobbyChar?.overlay }) : null; shownEmote = em.loop ? lobbyChar?.overlay : null; try { net.social?.send("lobby:emote", em.id); } catch {} };
+    el.onclick = e => { e.stopPropagation(); if (suite) { suiteRoue = null; closeLobbyWheel(); audio.play("emote"); return suite(em.id); } closeLobbyWheel(); lobbyChar?.playEmote(em.id); audio.play("emote"); lobbyDance?.(); lobbyDance = em.music ? audio.dance(em.id, { overlay: lobbyChar?.overlay }) : null; shownEmote = em.loop ? lobbyChar?.overlay : null; try { net.social?.send("lobby:emote", em.id); } catch {} };
     wheel.appendChild(el);
   });
   $("wheelCenter").textContent = "EMOTES"; wrap.classList.remove("hidden"); wrap.classList.add("clickable"); audio.play("open", { vol: 0.5 });
 }
-function closeLobbyWheel() { const w = $("emoteWheel"); w.classList.add("hidden"); w.classList.remove("clickable"); }
+function closeLobbyWheel() { const s = suiteRoue; suiteRoue = null; s?.(null); const w = $("emoteWheel"); w.classList.add("hidden"); w.classList.remove("clickable"); }
 $("lobbyEmoteBtn").onclick = e => { e.stopPropagation(); openLobbyWheel(); };
 $("emoteWheel").addEventListener("click", () => { if ($("emoteWheel").classList.contains("clickable")) closeLobbyWheel(); });
 addEventListener("keydown", e => {
@@ -2323,7 +2353,7 @@ function syncLobbyMembers() {
     if (lm.offline !== !m.online) { lm.offline = !m.online; setDim(lm.char, lm.offline); }
     if (lm.spec !== !!m.spec) { lm.spec = !!m.spec; holo(lm.char, lm.spec); }
     lm.posed = false; lm.char.root.reusePose = false; const [x, z, ry] = SPOTS[i]; lm.char.root.position.set(x, 0, z); lm.char.root.rotation.y = ry;
-    const st = m.spec ? `<span class="ln-st spec">spectateur</span>` : m.party ? readyBadge(m) : !m.online ? `<span class="ln-st off">hors ligne</span>` : m.status === "playground" ? `<span class="ln-st">en partie</span>` : m.status === "minuit" ? `<span class="ln-st">en casse</span>` : `<span class="ln-st on">en ligne</span>`;
+    const st = m.spec ? `<span class="ln-st spec">spectateur</span>` : m.party ? readyBadge(m) : !m.online ? `<span class="ln-st off">hors ligne</span>` : m.status === "playground" ? `<span class="ln-st">en partie</span>` : m.status === "minuit" ? `<span class="ln-st">en casse</span>` : m.status === "piaule" ? `<span class="ln-st">dans sa piaule</span>` : `<span class="ln-st on">en ligne</span>`;
     lm.label.classList.toggle("offline", !m.online);
     const html = `${m.leader ? '<span class="crown">♛</span> ' : ""}${String(m.name).replace(/[<>&]/g, "")}${st}`; if (lm.label._h !== html) { lm.label._h = html; lm.label.innerHTML = html; }
   });
@@ -2407,7 +2437,7 @@ function showGameLoading(mapId, variant, previewId = null) {
   const seq = ++loadSeq, el = $("gameLoading"), img = $("glImg"), base = `img/maps/${mapId}.jpg`, ld = previewId ?? net.me?.loading;
   previewing = previewId != null;
   el.classList.toggle("preview", previewing); show("glClose", previewing); $("lobby").inert = previewing;
-  img.onerror = () => { if (!img.src.endsWith(base)) img.src = base; }; const baseOnly = S1_MAPS.includes(mapId) || ["plage","casino","funfair","market","tokyo","nordik","decharge","apocalypse"].includes(mapId) || mapId.startsWith("heist-") || mapId.startsWith("cochon-");
+  img.onerror = () => { if (!img.src.endsWith(base)) img.src = base; }; const baseOnly = S1_MAPS.includes(mapId) || ["plage","casino","funfair","market","tokyo","nordik","decharge","apocalypse"].includes(mapId) || mapId.startsWith("heist-") || mapId.startsWith("cochon-") || mapId === "piaule";
   img.src = !baseOnly && variant && variant !== "cycle" && !(mapId === "lune" && variant !== "night") ? `img/maps/${mapId}@${variant}.jpg` : base; // jour et nuit : l'aperçu normal
   el.classList.toggle("custom", !!(ld && hasScene(ld)));
   if (ld && hasScene(ld)) loadingArt(ld, renderer).then(u => { if (u && seq === loadSeq && !el.classList.contains("hidden")) img.src = u; }); // écran de chargement choisi dans le casier
@@ -2430,7 +2460,7 @@ function hideGameLoading() {
 
 // ---------- Partie ----------
 async function enterGame(room) {
-  if (bis) { closeBis(false); state = "lobby"; }
+  if (bis) { closeBis(false); state = "lobby"; } if (piaule || piauleT) { fermePiaule(false); state = "lobby"; }
   abortBench?.();
   // la carte est connue dès le premier état reçu du serveur
   if (!room.state?.map) await new Promise(res => { let done = false; const ok = () => { if (!done) { done = true; res(); } }; room.onStateChange.once?.(ok); room.onStateChange(ok); setTimeout(ok, 4000); });
@@ -2709,7 +2739,7 @@ addEventListener("mouseup", () => { if (lobbyDrag.on) { lobbyDrag.on = false; do
 // ---------- Souris capturée / clavier ----------
 // ?debug dans l'adresse : joue sans capture de la souris (tests) et expose window.__dbg
 const DEBUG = new URLSearchParams(location.search).has("debug");
-if (DEBUG) window.__dbg = { get bis() { return bis; }, TH: THREE, animPace, settings, saveSettings, get lobby() { return lobby; }, get camera() { return camera; }, applyGraphics, makeItem, renderer, audio, gpuPace, seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, get range() { return range; }, get lobbyChar() { return lobbyChar; }, get postfx() { return postfx; }, offerJournal, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
+if (DEBUG) window.__dbg = { get bis() { return bis; }, get piaule() { return piaule; }, ouvrePiaule, TH: THREE, animPace, settings, saveSettings, get lobby() { return lobby; }, get camera() { return camera; }, applyGraphics, makeItem, renderer, audio, gpuPace, seasonCover: () => loadingArt("season0", renderer), get game() { return game; }, get range() { return range; }, get lobbyChar() { return lobbyChar; }, get postfx() { return postfx; }, offerJournal, net, get party() { return party; }, join: id => joinGame(id), skins: () => SKINS.map(s => s.id), styles: () => SKIN_STYLES.map(s => s.id),
   // photo « vue drone » d'une carte (outil de dev : envoyée au serveur local qui l'enregistre en JPEG)
   async drone(id, variant = null) {
     const M = await loadMapData(id, variant), w = getWorld(renderer, M), sc = w.scene, half = M.half || 40;
@@ -2921,6 +2951,7 @@ async function quit() {
   if (state === "quit") return;
   state = "quit"; leavingGame = true;
   audio.stopMusic(); audio.stopAmbience(); audio.mute(true);
+  if (piaule) { try { piaule.dispose(); } catch {} piaule = null; }
   teardownGame(); closePanel(true); closeMods(true); show("lobby", false); show("hud", false); show("quitScreen");
   // on prévient le serveur, sans jamais attendre plus de 0,4 s (une connexion lente bloquait la fermeture)
   const bye = Promise.allSettled([net.leaveGame(), net.social?.leave(true)]);
@@ -2978,9 +3009,9 @@ function currentCap() {
   if (bis && !bis.board) return 30; // dossier opaque, seul le DOM est affiché
   if (bench?.active) return 0; // test de performance : mesure sans plafond
   let cap = settings.fpsCap || 0; // ∞ = illimité, y compris en mode performance
-  if (state !== "game" && !bis?.board) { const lc = settings.lobbyFps ?? 60; cap = lc ? (cap ? Math.min(cap, lc) : lc) : cap; } // menus : réglage « FPS dans le lobby »
+  if (state !== "game" && !bis?.board && !piaule) { const lc = settings.lobbyFps ?? 60; cap = lc ? (cap ? Math.min(cap, lc) : lc) : cap; } // menus : réglage « FPS dans le lobby »
   // fenêtre au second plan : suivi par les évènements focus/blur (document.hasFocus() se trompe dans l'appli PC)
-  if (document.hidden || (!winFocused && state !== "game" && !bis?.board)) cap = 15;
+  if (document.hidden || (!winFocused && state !== "game" && !bis?.board && !piaule)) cap = 15;
   else if (!winFocused) cap = cap ? Math.min(cap, 60) : 60; // en partie mais fenêtre au second plan
   return cap;
 }
@@ -3033,7 +3064,7 @@ function pace() {
   const cap = currentCap(), iv = frameInterval();
   if (!iv || document.hidden) return driveFrames();
   // réglages bas : jamais d'attente active, elle prenait presque deux fois le temps du jeu au processeur
-  const lazy = settings.perfMode || settings.quality === "low" || (state !== "game" && !bis?.board), margin = lazy ? 0.5 : Math.min(1.2, Math.max(0.6, timerLate));
+  const lazy = settings.perfMode || settings.quality === "low" || (state !== "game" && !bis?.board && !piaule), margin = lazy ? 0.5 : Math.min(1.2, Math.max(0.6, timerLate));
   let now = performance.now();
   if (cap !== frameCap || frameDue - now > iv * 1.5) { frameCap = cap; frameDue = now; }
   const wait = frameDue - now;
@@ -3099,7 +3130,8 @@ function loop(now) {
   if (gfxDirty && !(game && game.compiling)) applyGraphics();
   if (shownEmote && (state !== "lobby" || lobbyChar?.overlay !== shownEmote)) { shownEmote = null; try { net.social?.send("lobby:emote", ""); } catch {} }
   gpuPace.tick(now, frameMs, currentCap()); gpuPace.begin(now); if (!busy && !(game && (game.compiling || game.warmSteps))) animPace.tick(now, state !== "game"); // la carte graphique suit-elle ? (sinon l'intervalle s'allonge)
-  if (bis?.board) bis.render(dt, now, renderer, postfx);
+  if (state === "piaule") { if (piaule) { piaule.avance(dt); postfx.draw(renderer, piaule.piece.scene, camera); } }
+  else if (bis?.board) bis.render(dt, now, renderer, postfx);
   else if (state === "game" && game) {
     const t0 = settings.showFrameTime ? performance.now() : 0;
     if (!game.compiling) { game.update(dt); game.render(); } // (shaders de la carte encore en compilation parallèle : on attend)
