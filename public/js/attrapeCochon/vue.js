@@ -78,11 +78,11 @@ export class CochonVue {
     const g = this.g, b = a => g.bound(a, c), now = performance.now(); if (this.spectateur) return false;
     if (b("crouch")) { if (this.jePorte || now < this.figeT) { g.keys.delete(c); return true; } if (g.anim === "sprint" && g.onGround && !g.slide && g.slideCd <= 0) this.cd.tacle = now + 1200; return false; }
     if (b("jump")) { if (now < this.figeT) return true; if (this.jePorte && !g.onGround && g.ledge && !g.ledge.vault) return true; return false; }
-    if (b("attack")) { if (this.jePorte) this.serre(now); else if (this.libre(now)) this.plonge(now); return true; }
-    if (b("kick")) { if (!this.jePorte && this.libre(now)) this.epaule(now); return true; }
+    if (b("attack")) { if (this.jePorte) this.serre(now); else if (this.libre(now)) { const q = this.vers(); if (q && !this.C.tenu && q.d < R.PREND.r && Math.abs(q.dy) < 1.3 && now >= (this.cd.prend || 0) && now > this.reprise) this.prend(now); else { const r = (this.cd.plonge || 0) - now; if (r > 0 && r < 220) { clearTimeout(this.tampon); this.tampon = setTimeout(() => { const t = performance.now(); if (!this.jePorte && this.libre(t)) this.plonge(t); }, r + 5); } else this.plonge(now); } } return true; } // clic : attrape s'il est à portée, plonge sinon ; un clic un peu trop tôt part dès que possible
+    if (b("kick") || b("aim")) { if (!this.jePorte && this.libre(now)) this.epaule(now); return true; }
     if (b("interact")) { if (this.jePorte) this.serre(now); else if (this.libre(now)) this.prend(now); return true; }
     if (b("emote")) return this.jePorte || this.phase === "live";
-    return ["jetpack", "skate", "prone", "cover", "parry", "throw", "inspect", "drop", "heal", "reload", "aim", "inventory", "zoom", "worldMap", "slot1", "slot2", "slot3", "slot4", "slot5"].some(b);
+    return ["jetpack", "skate", "prone", "cover", "parry", "throw", "inspect", "drop", "heal", "reload", "inventory", "zoom", "worldMap", "slot1", "slot2", "slot3", "slot4", "slot5"].some(b);
   }
   up(c) { if (this.tire && this.g.bound("interact", c)) { this.tire = false; this.g.room.send("c:g", { g: "tire", on: 0 }); finPose(this.g.me, "tire"); } }
   serre(now) { if (now < this.crispeT || now < (this.cd.serre || 0)) return; this.cd.serre = now + R.SERRE.cd; this.envoie({ g: "serre" }); this.son("serre", null, .5, .5); this.bete.ecrV -= 2; }
@@ -101,7 +101,7 @@ export class CochonVue {
     const q = this.vers(); if (!q) return; if (this.C.tenu) { if (q.d < G.tire.r + .1 && now >= (this.cd.prend || 0)) { this.cd.prend = now + R.PREND.cd; this.tire = true; pose(this.g.me, "tire", 6); this.envoie({ g: "tire", on: 1, ry: q.ry }); this.son("serre", null, .5, .5); } return; }
     if (now < (this.cd.prend || 0) || now < this.reprise) return; this.cd.prend = now + R.PREND.cd; this.envoie({ g: "prend", ry: q.d < 2.4 ? this.cap(2.6) : this.g.yaw }); if (q.d > R.PREND.r) { this.g.me.punch?.(); this.son("plonge", null, .3, .35); }
   }
-  invite() { const q = this.vers(); if (!q || this.jePorte || this.spectateur || Math.abs(q.dy) > 1.3) return ""; const k = `<kbd>${keyLabel(settings.binds.interact)}</kbd>`; return !this.C.tenu ? q.d < R.PREND.r + .1 && performance.now() > this.reprise ? k + "Attraper" : "" : q.d < G.tire.r + .1 && !this.tire ? k + "Maintiens pour tirer" : this.tire ? "TIRE !" : ""; }
+  invite() { const q = this.vers(); if (!q || this.jePorte || this.spectateur || Math.abs(q.dy) > 1.3) return ""; const k = `<kbd>${keyLabel(settings.binds[this.C.tenu ? "interact" : "attack"])}</kbd>`; return !this.C.tenu ? q.d < R.PREND.r + .1 && performance.now() > this.reprise ? k + "Attraper" : "" : q.d < G.tire.r + .1 && !this.tire ? k + "Maintiens pour tirer" : this.tire ? "TIRE !" : ""; }
 
   // ---------- physique du joueur local ----------
   vitesse() {
@@ -154,5 +154,5 @@ export class CochonVue {
     const prix = B.length > 1 ? [["Câlin interminable", "tenu", 10, v => v + " s"], ["Pickpocket", "vols", 2, v => v + " vols"], ["Ventre à terre", "rates", 3, v => v + " plongeons dans le vide"], ["Rodéo", "ruades", 3, v => v + " ruades matées"], ["Permis de conduire", "boosts", 2, v => v + " boosts"]].map(([t, k, n, f]) => { const j = max(k, n); return j ? `<b>${t}</b> : ${e(j.name)} (${f(j[k])})` : ""; }).filter(Boolean).join(" · ") : "";
     audio.play(me ? "jingleWin" : "jingleLose"); if (me) audio.announce("Victoire !"); g.showEndCard({ kicker: "ATTRAPE-COCHON", title: m.forfeit ? "LES AUTRES ONT FUI" : me ? "ROI DU COCHON !" : `${e(m.winner).toUpperCase()} GAGNE`, won: me, sub: prix, order: B.map(j => j.name), extra: ["Manches", n => B.find(j => j.name === n)?.manches ?? "—"] });
   }
-  dispose() { this.mort = true; oubliePoses(); this.hud.dispose(); this.arene.dispose(); for (const b of this.betes.values()) b.dispose(); this.betes.clear(); }
+  dispose() { clearTimeout(this.tampon); this.mort = true; oubliePoses(); this.hud.dispose(); this.arene.dispose(); for (const b of this.betes.values()) b.dispose(); this.betes.clear(); }
 }

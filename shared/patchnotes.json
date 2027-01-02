@@ -1,43 +1,68 @@
 {
-  "version": "S1.8.0",
-  "title": "Attrape-le si tu peux",
+  "version": "S1.8.1",
+  "title": "Une piaule au propre",
   "date": "2 janvier 2027",
   "sections": [
     {
-      "title": "Attrape-cochon",
-      "icon": "🐖",
-      "intro": "Un mode temporaire, ouvert jusqu’à la fin du passe cochons. Un seul cochon, et il n’est pas d’accord.",
-      "items": [
-        "Attrape le cochon et garde-le 15 secondes pour gagner la manche. Il se débat, et tu avances au ralenti.",
-        "Les autres peuvent plonger, tirer et bousculer pour te l’arracher.",
-        "Si tu le perds, ton chrono est gardé, mais il redescend seconde par seconde tant que tu ne l’as pas repris.",
-        "Les boosts de vitesse au sol ne marchent que pour celui qui porte le cochon, et le cochon panique encore plus.",
-        "Cinq petites arènes avec des hauteurs et des propulseurs : Petit-déj, Bain, Toit, Bureau et Gruyère."
-      ]
-    },
-    {
       "title": "Ta piaule",
       "icon": "🏠",
-      "intro": "Nouvel onglet dans le salon : une pièce blanche rien qu’à toi, à décorer comme tu veux.",
       "items": [
-        "398 objets, 62 revêtements pour les murs, le sol et le plafond, 24 couleurs et six tailles de pièce.",
-        "Un objet s’achète une seule fois avec tes pièces, puis se pose autant que tu veux, dans toutes les couleurs. Certains sont gratuits.",
-        "Tourne, agrandis, copie, retire, et annule avec Ctrl + Z.",
-        "Assieds-toi, allonge-toi, danse, et invite ton groupe à passer. Tu es le seul à pouvoir toucher à ta déco."
+        "Fini le voile blanc et les reflets d’objectif partout dans la pièce.",
+        "Tire un objet du catalogue directement dans la pièce. Glisse dans le vide pour tourner la vue, clic droit pour lâcher.",
+        "Flèches du clavier pour ajuster au centimètre près, Page haut et Page bas pour la hauteur.",
+        "Nouveau rayon ⭐ : tout ce que tu as déjà. Les touches musique de ton clavier marchent aussi."
       ]
     },
     {
-      "title": "Ta musique dans ta piaule",
-      "icon": "🎵",
-      "intro": "Dépose tes fichiers, fais tes playlists, choisis les pochettes.",
+      "title": "Attrape-cochon",
+      "icon": "🐖",
       "items": [
-        "Tout le monde entend le même morceau au même moment et au même volume, même en entrant au milieu.",
-        "Lecture aléatoire, répétition, morceau suivant : touche M.",
-        "Tes fichiers restent sur ton PC. Le morceau en cours est seulement envoyé à ceux qui sont chez toi."
+        "Le clic gauche attrape le cochon s’il est à portée, et plonge sinon.",
+        "Le coup d’épaule passe sur le clic droit."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.8.0",
+      "title": "Attrape-le si tu peux",
+      "date": "2 janvier 2027",
+      "sections": [
+        {
+          "title": "Attrape-cochon",
+          "icon": "🐖",
+          "intro": "Un mode temporaire, ouvert jusqu’à la fin du passe cochons. Un seul cochon, et il n’est pas d’accord.",
+          "items": [
+            "Attrape le cochon et garde-le 15 secondes pour gagner la manche. Il se débat, et tu avances au ralenti.",
+            "Les autres peuvent plonger, tirer et bousculer pour te l’arracher.",
+            "Si tu le perds, ton chrono est gardé, mais il redescend seconde par seconde tant que tu ne l’as pas repris.",
+            "Les boosts de vitesse au sol ne marchent que pour celui qui porte le cochon, et le cochon panique encore plus.",
+            "Cinq petites arènes avec des hauteurs et des propulseurs : Petit-déj, Bain, Toit, Bureau et Gruyère."
+          ]
+        },
+        {
+          "title": "Ta piaule",
+          "icon": "🏠",
+          "intro": "Nouvel onglet dans le salon : une pièce blanche rien qu’à toi, à décorer comme tu veux.",
+          "items": [
+            "398 objets, 62 revêtements pour les murs, le sol et le plafond, 24 couleurs et six tailles de pièce.",
+            "Un objet s’achète une seule fois avec tes pièces, puis se pose autant que tu veux, dans toutes les couleurs. Certains sont gratuits.",
+            "Tourne, agrandis, copie, retire, et annule avec Ctrl + Z.",
+            "Assieds-toi, allonge-toi, danse, et invite ton groupe à passer. Tu es le seul à pouvoir toucher à ta déco."
+          ]
+        },
+        {
+          "title": "Ta musique dans ta piaule",
+          "icon": "🎵",
+          "intro": "Dépose tes fichiers, fais tes playlists, choisis les pochettes.",
+          "items": [
+            "Tout le monde entend le même morceau au même moment et au même volume, même en entrant au milieu.",
+            "Lecture aléatoire, répétition, morceau suivant : touche M.",
+            "Tes fichiers restent sur ton PC. Le morceau en cours est seulement envoyé à ceux qui sont chez toi."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.7.12",
       "title": "Lâchez les cochons !",

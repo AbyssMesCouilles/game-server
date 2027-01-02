@@ -491,7 +491,7 @@ export const postfx = {
     renderer.autoClear = false;
     const fog = scene.fog, fade = fog ? fog.near + (fog.far - fog.near) * 0.45 : 150;
     // jour (brouillard clair) : seuil haut, seuls les flashs et explosions brillent ; nuit : néons et lumières
-    const day = fog && 0.2126 * fog.color.r + 0.7152 * fog.color.g + 0.0722 * fog.color.b > 0.2;
+    const dedans = fx.interieur === true, day = dedans || fog && 0.2126 * fog.color.r + 0.7152 * fog.color.g + 0.0722 * fog.color.b > 0.2;
     if (m.ao) {
       const u = m.ao.uniforms; u.fade.value = fade;
       if (!fx.sun) u.sunView.value.set(0,0,0);
@@ -516,7 +516,7 @@ export const postfx = {
       for (let i = 1; i < MIPS; i++) { m.down.uniforms.tSrc.value = mips[i - 1].texture; m.down.uniforms.texel.value.set(1 / mips[i - 1].width, 1 / mips[i - 1].height); this.pass(renderer, m.down, mips[i]); }
       for (let i = MIPS - 1; i > 0; i--) { m.up.uniforms.tSrc.value = mips[i].texture; m.up.uniforms.texel.value.set(1 / mips[i].width, 1 / mips[i].height); this.pass(renderer, m.up, mips[i - 1]); }
     }
-    if (m.flare) { m.flare.uniforms.amount.value = day ? 0.025 : 0.035; m.flare.uniforms.aspect.value = t.scene.width / t.scene.height; this.pass(renderer, m.flare, t.flare); }
+    if (m.flare) { m.flare.uniforms.amount.value = dedans ? 0 : day ? 0.025 : 0.035; m.flare.uniforms.aspect.value = t.scene.width / t.scene.height; this.pass(renderer, m.flare, t.flare); }
     // rayons : seulement face au soleil, sur les cartes au ciel dégagé
     let rays = false;
     if (m.rays && fx.rays && fx.sun) {
@@ -530,7 +530,7 @@ export const postfx = {
       }
     }
     const comp = this.composite(renderer, wet, rays), u = comp.uniforms;
-    u.sat.value = this.saturation; u.toneMappingExposure.value = renderer.toneMappingExposure; u.bloomK.value = (BLOOM[c.bloom] || [0])[0]; u.csK.value = day ? 0.55 : 0.3;
+    u.sat.value = this.saturation; u.toneMappingExposure.value = renderer.toneMappingExposure; u.bloomK.value = (BLOOM[c.bloom] || [0])[0] * (dedans ? .4 : 1); u.csK.value = day ? 0.55 : 0.3;
     this.pass(renderer, comp, old);
     renderer.autoClear = autoClear; info.autoReset = reset;
   },
