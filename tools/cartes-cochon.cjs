@@ -26,7 +26,8 @@ function atelier(id, half, theme) {
   A.disque = (x, z, y0, y1, r, color, look = "paint", mat = "concrete", o = {}) => { A.cyl(x, z, y0, y1, r, color, look, { seg: 36, ...o }); A.rond(x, z, y0, y1, r, mat); };
   /** Anneau couché (bord d'assiette, mousse…) fait de petits tronçons. */
   A.anneau = (x, z, y, r, w, h, color, n = 28, look = "paint") => { for (let i = 0; i < n; i++) { const a = i / n * PI * 2; A.deco(x + r * C(a), y, z + r * S(a), w, h, 2 * r * Math.tan(PI / n) + .03, color, look, { rotY: -a }); } };
-  A.texte = (t, x, y, z, w, h, color, ry = 0) => m.decor.push(boite(x, y, z, w, h, .06, { look: "sign", color, text: t, ...(ry ? { rotY: ry } : {}) }));
+  /** Texte peint, sans fond (dessiné par arene.js) ; plat : posé au sol. */
+  A.texte = (t, x, y, z, w, h, color, ry = 0, plat = 0) => (D.textes ||= []).push({ t, x, y: y + h / 2, z, w, h, c: color, ...(ry ? { ry } : {}), ...(plat ? { plat: 1 } : {}) });
   A.tremplin = (x, y, z, vy, o = {}) => { D.tremplins.push({ x, y, z, r: 1.15, vy, yaw: 0, v: 0, ...o }); };
   A.courant = (x, y, z, h, v, o = {}) => D.courants.push({ x, y, z, r: 1.15, h, v, ...o });
   A.boost = (x, y, z, yaw = 0) => D.boosts.push({ x, y, z, r: 1.15, yaw });
@@ -49,10 +50,10 @@ function petitdej() {
   A.bloc(px, 3.3, pz, 1.1, .7, 1.1, "ffe27a");
   // tranches de pain grillé en escalier jusqu'au pot de confiture
   [[11.2, 11.5, .9], [12.2, 8.4, 1.8], [12.4, 5.3, 2.7], [12.1, 2.2, 3.7]].forEach(([x, z, h]) => { A.bloc(x, 0, z, 3.4, h - .18, 2.9, "b9733a"); A.bloc(x, h - .18, z, 3.1, .18, 2.6, "f0cf95"); A.deco(x, h - .5, z, 3.44, .12, 2.94, "d99a58"); });
-  A.disque(11.6, -2.2, 0, 4.5, 2.3, "b3152f", "carPaint"); A.cyl(11.6, -2.2, 1.1, 3.1, 2.36, "fff8e6", "paint", { seg: 36 }); A.texte("CONFITURE", 11.6, 1.5, .2, 3.1, 1.1, "b3152f"); A.disque(11.6, -2.2, 4.5, 5, 2.45, "f4f4f4"); A.anneau(11.6, -2.2, 4.55, 2.45, .12, .38, "d8434a", 30);
+  A.disque(11.6, -2.2, 0, 4.5, 2.3, "b3152f", "carPaint"); A.cyl(11.6, -2.2, 1.1, 3.1, 2.36, "fff8e6", "paint", { seg: 36 }); A.texte("CONFITURE", 11.6, 1.5, .2, 3.1, 1.1, "b3152f"); A.texte("DE GROINS", 11.6, 1.1, .2, 1.7, .5, "b3152f"); A.disque(11.6, -2.2, 4.5, 5, 2.45, "f4f4f4"); A.anneau(11.6, -2.2, 4.55, 2.45, .12, .38, "d8434a", 30);
   // sucres puis brique de lait
   A.bloc(9, 0, -6.4, 2, 6, 2, "fdfdfd"); for (const y of [1.98, 3.98]) A.deco(9, y, -6.4, 2.04, .05, 2.04, "dfe6ea");
-  A.bloc(5, 0, -10, 4.4, 7, 4.4, "f6fbff"); A.deco(5, 2.2, -10, 4.46, 2.2, 4.46, "3f86d8"); A.texte("LAIT", 5, 2.5, -7.74, 3.2, 1.5, "ffffff"); A.deco(5, 7, -11.9, 4.4, 1.5, .5, "3f86d8");
+  A.bloc(5, 0, -10, 4.4, 7, 4.4, "f6fbff"); A.deco(5, 2.2, -10, 4.46, 2.2, 4.46, "3f86d8"); A.texte("LAIT", 5, 2.55, -7.74, 3.2, 1.5, "ffffff"); A.texte("100 % PAS DU COCHON", 5, .9, -7.78, 3.6, .55, "3f86d8"); A.deco(5, 7, -11.9, 4.4, 1.5, .5, "3f86d8");
   // bol de céréales renversé
   const bx = -9.5, bz = -9; [[5, .8], [4.4, 1.6], [3.5, 2.4], [2.3, 3.1]].forEach(([r, y], i) => A.rond(bx, bz, 0, y, r)); A.boule(bx, -.35, bz, 1, "fffaf2", "paint", { sx: 5.1, sy: 3.55, sz: 5.1, detail: 4 }); A.cyl(bx, bz, 3.02, 3.3, 1.9, "e3ddd0", "paint", { seg: 30 }); A.rond(bx, bz, 3, 3.3, 1.9); A.anneau(bx, bz, .55, 4.95, .12, .3, "3f86d8", 40);
   for (let i = 0; i < 46; i++) { const a = rnd() * 6.3, r = 5.4 + rnd() * 4, x = bx + C(a) * r, z = bz + S(a) * r; if (Math.abs(x) < 19 && Math.abs(z) < 19 && Math.hypot(x, z) > 4) { const c = ["f2a73b", "e9654b", "9fc24d", "f5d060", "c86fc9"][i % 5]; A.cyl(x, z, .02, .26, .34, c, "paint", { seg: 12 }); A.cyl(x, z, .2, .27, .13, "6b3a1a", "paint", { seg: 8 }); } }
@@ -64,7 +65,7 @@ function petitdej() {
   // salière, poivrier
   for (const [x, z, c] of [[16.5, 16, "f4f4f4"], [-16.5, 15.5, "3a3a40"]]) { A.disque(x, z, 0, 2, 1.1, c); A.cone(x, z, 2, 2.8, 1.1, c === "f4f4f4" ? "c9d2d8" : "c9d2d8"); }
   // œufs au plat : tremplins
-  for (const [x, z, vy] of [[-3.8, 9.8, 12.5], [6.8, 4.2, 13.2], [4.6, -4.6, 16.6], [-15.4, -1, 12.6], [15.8, -9.5, 17]]) { A.cyl(x, z, 0, .07, 1.9, "fffdf6", "paint", { seg: 22 }); A.cyl(x + .9, z + .7, 0, .06, 1.1, "fffdf6", "paint", { seg: 16 }); A.cyl(x - .8, z + .9, 0, .065, .9, "fffdf6", "paint", { seg: 16 }); A.tremplin(x, .07, z, vy); }
+  for (const [x, z, vy] of [[-3.8, 9.8, 12.5], [6.8, 4.2, 13.2], [4.6, -4.6, 16.6], [-15.4, -1, 12.6], [15.8, -9.5, 17]]) { A.cyl(x, z, 0, .07, 1.9, "fffdf6", "paint", { seg: 22 }); A.cyl(x + .9, z + .7, 0, .06, 1.1, "fffdf6", "paint", { seg: 16 }); A.cyl(x - .8, z + .9, 0, .065, .9, "fffdf6", "paint", { seg: 16 }); A.boule(x, .04, z, 1, "ffb81f", "paint", { sy: .2, detail: 3 }); A.tremplin(x, .07, z, vy); }
   // vapeur du café : une colonne d'air
   A.courant(1.5, 2.5, 13.5, 6, 11); A.boost(-4, 0, -6.5, 2.4); A.boost(7.5, 0, 15.5, 1.57); A.boost(-16.2, 0, 11.5, 0); A.boost(12.1, 3.7, 2.2, PI);
   A.pt([px, 1.1, pz + 4.05], [px + 4.05, 1.1, pz], [px, 2.2, pz - 3.15], [px, 3.3, pz - 1.9], [11.2, .9, 11.5], [12.2, 1.8, 8.4], [12.4, 2.7, 5.3], [12.1, 3.7, 2.2], [11.6, 5, -2.2], [9, 6, -6.4], [5, 7, -9.5], [bx + 4.68, .8, bz], [bx + 3.9, 1.6, bz], [bx + 2.85, 2.4, bz], [bx + 1.2, 3.3, bz], [-9.6, 3.1, -5.6], [-9.6, 3.1, 2.6], [1.5, 2.5, 13.5]);
@@ -104,7 +105,7 @@ function bain() {
 
 // ---------------------------------------------------------------- 3. Le toit du voisin
 function toit() {
-  const A = atelier("toit", 20, { ...gai, ground: "tile", groundTint: "b98f86", fog: "e9a27a", fogNear: 50, fogFar: 200, sun: 2.7, sunColor: "ffb277", sunElev: 72, sunAz: 245, hemi: 1.15, hemiSky: "ffc7a8", hemiGround: "7a5a78", turbidity: 9, rayleigh: 3 });
+  const A = atelier("toit", 20, { ...gai, ground: "tile", groundTint: "b98f86", fog: "e9a27a", fogNear: 50, fogFar: 200, sun: 2.7, sunColor: "ffb277", sunElev: 72, sunAz: 245, hemi: 2.5, hemiSky: "ffd9c0", hemiGround: "a88098", turbidity: 9, rayleigh: 3 });
   const brique = (x, y, z, w, h, d) => A.bloc(x, y, z, w, h, d, "ffffff", "brick");
   for (const s of [-1, 1]) { brique(s * 19.7, 0, 0, .6, 1, 40); brique(0, 0, s * 19.7, 40, 1, .6); A.bloc(s * 19.7, 1, 0, .9, .14, 40.3, "d9c9b8"); A.bloc(0, 1, s * 19.7, 40.3, .14, .9, "d9c9b8"); }
   // la ville autour
@@ -131,11 +132,11 @@ function toit() {
 
 // ---------------------------------------------------------------- 4. Le bureau
 function bureau() {
-  const A = atelier("bureau", 20, { ...gai, ground: "tile", groundTint: "a9744c", skyColor: "1d2a33", fog: "24323b", fogNear: 45, fogFar: 130, sun: 2.3, sunColor: "ffd9a0", sunElev: 34, sunAz: 110, hemi: 1.25, hemiSky: "a9c6d8", hemiGround: "9a6a48" });
-  for (let i = 0; i < 16; i++) A.deco(0, 0, -18.75 + i * 2.5, 40, .01, 2.46, i % 3 ? "a8713f" : "9a6436", "wood");
+  const A = atelier("bureau", 20, { ...gai, ground: "tile", groundTint: "3a2a24", skyColor: "1d2a33", fog: "24323b", fogNear: 45, fogFar: 130, sun: 2.3, sunColor: "ffd9a0", sunElev: 34, sunAz: 110, hemi: 1.9, hemiSky: "b9d2e0", hemiGround: "9a6a48" });
+  for (let i = 0; i < 16; i++) A.deco(0, 0, -18.75 + i * 2.5, 40, .01, 2.46, i % 3 ? "f0c090" : "e0ac78", "wood");
   for (const s of [-1, 1]) { A.deco(s * 20.3, 0, 0, .6, .3, 41.2, "5b3a22", "wood"); A.deco(0, 0, s * 20.3, 41.2, .3, .6, "5b3a22", "wood"); }
   // clavier en gradins (touches solides)
-  const L = ["GROINK", "COCHON", "AZERTY", "QSDFGH"]; A.bloc(-9, 0, 9.5, 17, .35, 11, "2c363e"); for (let r = 0; r < 4; r++) for (let k = 0; k < 6; k++) { const x = -15.9 + k * 2.75, z = 13.6 - r * 2.75, h = .8 + r * .45; A.bloc(x, .35, z, 2.35, h - .35, 2.35, (r * 6 + k) % 7 === 3 ? "e0785a" : "eef2f4"); A.deco(x, h, z, 1.95, .012, 1.95, "ffffff"); A.m.decor.push({ min: [x - .7, h + .01, z - .55], max: [x + .7, h + .03, z + .55], look: "sign", color: "3a4750", text: L[r][k], rotX: -PI / 2 }); }
+  const L = ["GROINK", "COCHON", "AZERTY", "QSDFGH"]; A.bloc(-9, 0, 9.5, 17, .35, 11, "2c363e"); for (let r = 0; r < 4; r++) for (let k = 0; k < 6; k++) { const x = -15.9 + k * 2.75, z = 13.6 - r * 2.75, h = .8 + r * .45; A.bloc(x, .35, z, 2.35, h - .35, 2.35, (r * 6 + k) % 7 === 3 ? "e0785a" : "eef2f4"); A.deco(x, h, z, 1.95, .012, 1.95, "ffffff"); A.texte(L[r][k], x, h + .02 - .7, z, 1.4, 1.4, "3a4750", 0, 1); }
   // piles de livres
   const livre = (x, y, z, w, h, d, c) => { A.bloc(x, y, z, w, h, d, c); A.deco(x + .08, y + .12, z + .08, w, h - .24, d, "f5edda"); A.deco(x - w / 2 - .01, y + .25, z, .04, .12, d * .7, "f0c060"); };
   livre(10.5, 0, 12.5, 7, 1.1, 5, "b3342f"); livre(11.2, 1.1, 12.9, 6, 1.1, 4.4, "2f6f8f"); livre(10.9, 2.2, 13.3, 5, 1.1, 3.8, "5f9a52"); livre(11.3, 3.3, 13.6, 4, 1.1, 3.2, "d9a13a");
@@ -178,6 +179,7 @@ function gruyere() {
   A.cyl(-10, -12.6, 4.8, 7.8, .07, "e8edf0"); A.deco(-9.2, 6.8, -12.6, 1.6, .95, .04, "f29ab5"); A.boule(-9.2, 7.28, -12.6, .26, "d9688a", "paint", { sz: .3 }); for (const s of [-1, 1]) A.boule(-9.2 + s * .1, 7.28, -12.52, .06, "7a2a4a");
   A.courant(-16.5, 0, -15.8, 7, 11.5); A.cyl(-16.5, -15.8, 0, .03, 1.5, "8f6be0", "paint", { seg: 24 }); A.anneau(-16.5, -15.8, 0, 1.6, .4, .3, O, 22);
   A.boule(-52, 46, -70, 9, "7fb4e8", "light"); A.boule(40, 58, -88, 3.4, "f29ab5", "light");
+  for (let i = 0; i < 110; i++) { const a = rnd() * PI * 2, e = .12 + rnd() * 1.2, r = 95; A.m.decor.push({ type: "sphere", x: C(a) * C(e) * r, y: S(e) * r, z: S(a) * C(e) * r, r: .12 + rnd() * .22, detail: 0, look: "light", color: i % 5 ? "fffbe8" : "ffc8da" }); }
   A.boost(0, 0, -16, 1.57); A.boost(-17, 0, 14.5, 0); A.boost(17.5, 0, -1, PI); A.boost(11, 5.7, -11.5, 1.57);
   A.pt([-4, 1.5, -7.5], [-12, 1.5, -6.7], [-6.3, 3.1, -9.2], [-12, 3.1, -8.8], [-10, 4.8, -12], [17.4, 1.6, -7.4], [17.5, 3.2, -11.2], [14, 5.7, -11.5], [8, 5.7, -11.5], [11, 2.4, 5], [-13, 2.2, 6], [1, 2.6, 14.5], [10.8, 1.9, 16.6], [11.2, 3.7, 13.6], [fx, 6.9, fz]);
   A.departs(12, 10, .3); return A;

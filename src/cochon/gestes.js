@@ -14,7 +14,7 @@ class Gestes {
     const P = this.P, g = m.g, E = P.E; if (!CONNUS.has(g) || P.phase !== "live") return;
     const j = P.J.get(p.id); if (!j) return;
     if (g === "tire") { if (!m.on) { if (this.tirage?.s === sid) this.finTirage(); return; } }
-    else if (!["serre", "tire"].includes(g) && !Number.isFinite(m.ry)) return;
+    else if (!["serre", "choc"].includes(g) && !Number.isFinite(m.ry)) return;
     if (g === "choc") return this.choc(sid, p, now);
     if (!this.attend(sid, "msg", now, 40) || this.occupe(j, now)) return;
     if (g === "serre") return E.tenu === sid && this.serre(sid, j, now);

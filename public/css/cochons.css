@@ -50,3 +50,7 @@ body[data-tab="cochons"] .music-deck { display: none; }
 @media (max-height: 800px) { .pc-mystere span { font-size: 80px; } }
 .pc-actes .pc-effet:disabled { background: #5b5560; border-color: #6d6672; color: #aaa3ad; cursor: not-allowed; opacity: .75; filter: grayscale(1); box-shadow: none; transform: none; } .pc-fx { color: #ffe9b0; font-weight: 600; }
 .pc-art .ld-thumb, .pc-grand .ld-thumb { object-fit: cover; border-radius: 9px; } .pc-art .ld-thumb { inset: 14% 4%; width: 92%; height: 72%; }
+
+/* Attrape-cochon, dans la liste des modes */
+body .mode-big.cochon, body.s1 .mode-big.cochon { background: radial-gradient(circle at 90% 10%, #ffd0dc55, transparent 60%), linear-gradient(140deg, #a8385fcc, #5a1f3fcc); border-color: #ff9fb6aa; }
+.mode-big.cochon b { color: #ffd5df; } .mode-big.cochon i { color: #ffe9b0; }

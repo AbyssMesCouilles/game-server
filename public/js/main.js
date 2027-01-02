@@ -36,6 +36,7 @@ import { creerRecompenses } from "./recompenses.js";
 import { creerPasseCochons, mesuresCochons } from "./passeCochons.js";
 import { brancheCochons, chargeCochon, estCochon, groink, voirEffet } from "./cochons.js";
 import COCHONS from "../../shared/cochons.js";
+import AC from "../../shared/attrapeCochon.js";
 import PATCH from "../../shared/patchnotes.json";
 import DCH from "../../shared/decharge.js";
 import MX from "../../shared/modes.js";
@@ -866,7 +867,8 @@ $("renameInput").addEventListener("keydown", e => { if (e.code !== "Escape") e.s
 const MODE_INFO = { heist: ["Braquage", "Infiltration en équipe : du silence, du butin, aucune alarme"], playground: ["PLAYGROUND", "Map libre avec tes amis invités. Pas d'objectif."], "1v1": ["1 VS 1", "Duel en manches sur une version réduite de la carte."], decharge: ["DÉCHARGE", "Survie aux zombies, seul ou jusqu'à 4."],
   "2v2": ["2 VS 2", "Deux équipes, manches à élimination."], "1v2": ["1 VS 2", "Un contre deux : on vote qui joue seul."],
   reverse: ["ESCALADE INVERSÉE","Du lance-roquettes à la poêle."], dance: ["VALSE DES ARMES","Nouvelle arme toutes les 30 secondes."],
-  escalade: ["ESCALADE D'ARMES", "Chacun pour soi : une élimination, une arme de plus. La dernière se joue à la Poêle à frire."], lava: ["LE SOL EST DE LA LAVE", "Événement des fêtes : la lave monte, grimpe toujours plus haut. Le dernier debout gagne."] };
+  escalade: ["ESCALADE D'ARMES", "Chacun pour soi : une élimination, une arme de plus. La dernière se joue à la Poêle à frire."], lava: ["LE SOL EST DE LA LAVE", "Événement des fêtes : la lave monte, grimpe toujours plus haut. Le dernier debout gagne."],
+  cochon: ["ATTRAPE-COCHON", "Un seul cochon qui cavale. Attrape-le et garde-le 15 secondes dans les bras… s'il est d'accord."] };
 let compRounds = 5, compVariant = "";
 const rules = $("rulesSelect");
 for (const [key, name] of Object.entries({ "": "Sans mutateur", ...MX.mutators })) rules.add(new Option(name, key));
@@ -909,8 +911,8 @@ $("roulette").onclick = () => {
 };
 function renderMode() {
   const [t, d] = MODE_INFO[selectedMode] || MODE_INFO.playground; $("modeTitle").textContent = t; $("modeDesc").textContent = d;
-  const comp = selectedMode !== "playground", dch = selectedMode === "decharge", casse = selectedMode === "heist", ffa = ["reverse","dance"].includes(selectedMode) || MX.FFA.has(selectedMode); show("pgOptions", !comp && (!party || party.leader === net.me?.id)); show("compOptions", comp && !dch && !casse); show("dchOptions", dch || casse);
-  show("mixRules", !dch && !casse && (!party || party.leader === net.me?.id));
+  const comp = selectedMode !== "playground", dch = selectedMode === "decharge", casse = selectedMode === "heist", ffa = ["reverse","dance"].includes(selectedMode) || MX.FFA.has(selectedMode); show("pgOptions", !comp && (!party || party.leader === net.me?.id)); show("compOptions", comp && !dch && !casse && selectedMode !== "cochon"); show("dchOptions", dch || casse);
+  show("mixRules", !dch && !casse && selectedMode !== "cochon" && (!party || party.leader === net.me?.id));
   const knife = rules.querySelector('[value="knife"]'); knife.disabled = selectedMode === "dance";
   if (knife.disabled && rules.value === "knife") rules.value = "";
   $("roundsSeg").classList.toggle("hidden", ffa); $("roundsSeg").previousElementSibling?.classList.toggle("hidden", ffa); // pas de manches en chacun pour soi
@@ -926,7 +928,7 @@ function renderHeistOptions() {
   $("dchOptions").innerHTML = `<div class="hm-sel">${L ? `<img src="${heistImage(L.id)}" alt="" onerror="this.remove()">` : ""}<div><b>${inf ? "Tournée infinie" : pesc(L?.nom || "")}</b><span>${inf ? "Un lieu différent à chaque étage, trois vies" : pesc(HEIST.DIFFS[(heistSel?.diff || 1) - 1].nom) + " · " + (L?.gardes[(heistSel?.diff || 1) - 1] || 0) + " personnes à éviter"}</span></div>${lead ? `<button id="heistChange" class="btn">Changer</button>` : ""}</div>`;
   if (lead) $("heistChange").onclick = () => { audio.play("click"); openHeist(); };
 }
-$("modeBtn").onclick = () => { audio.play("open"); document.querySelectorAll(".mode-big").forEach(b => b.classList.toggle("on", b.dataset.mode === selectedMode)); show("modesModal"); };
+$("modeBtn").onclick = () => { audio.play("open"); document.querySelector('.mode-big[data-mode="cochon"]').classList.toggle("hidden", !AC.ouvert()); document.querySelectorAll(".mode-big").forEach(b => b.classList.toggle("on", b.dataset.mode === selectedMode)); show("modesModal"); };
 $("modesClose").onclick = () => { audio.play("close"); show("modesModal", false); };
 document.querySelectorAll(".mode-big").forEach(b => b.onclick = () => {
   if (b.disabled) return;
@@ -937,6 +939,7 @@ document.querySelectorAll(".mode-big").forEach(b => b.onclick = () => {
   if (b.dataset.mode === "heist") { openHeist(); return; } // contrats et tournée infinie
   if (b.dataset.mode === "decharge") { openDch(); return; } // le menu Décharge : niveaux, infini, classement
   if (b.dataset.mode === "lava" && !MX.lavaOpen()) { audio.play("error"); toast("L'événement « Le sol est de la lave » est terminé.", "info"); return; }
+  if (b.dataset.mode === "cochon" && !AC.ouvert()) { audio.play("error"); toast("Attrape-cochon est terminé : le passe cochons est fini.", "info"); return; }
   if (selectedMode === "decharge" && party?.leader === net.me?.id) net.social?.send("party:dsel", { off: true });
   if (selectedMode === "heist" && party?.leader === net.me?.id) net.social?.send("party:hsel", { off: true });
   selectedMode = b.dataset.mode; renderMode();
@@ -1089,8 +1092,8 @@ function renderVote() {
   for (const m of Object.values(vote.maps)) counts[m] = (counts[m] || 0) + 1;
   $("voteTitle").textContent = `${MODE_INFO[vote.mode]?.[0] || vote.mode} — VOTE DE LA CARTE${canVote ? "" : " (spectateur)"}`;
   show("voteCancel", party?.leader === meId);
-  const cards = [{ id: "random", name: "Aléatoire", desc: "La carte est tirée au sort" }, ...mapList.filter(m => vote.mode !== "lava" || MX.LAVA.maps.includes(m.id))];
-  $("voteMaps").innerHTML = cards.map(m => { const a = m.id === "random" ? ["🎲", "#4a3a8a", "#1a142a"] : MAP_ART[m.id] || ["🗺️", "#2a3340", "#151a20"];
+  const cards = [{ id: "random", name: "Aléatoire", desc: "La carte est tirée au sort" }, ...(vote.mode === "cochon" ? AC.CARTES.map(c => ({ id: c.id, name: c.nom, art: c.art })) : mapList.filter(m => vote.mode !== "lava" || MX.LAVA.maps.includes(m.id)))];
+  $("voteMaps").innerHTML = cards.map(m => { const a = m.id === "random" ? ["🎲", "#4a3a8a", "#1a142a"] : m.art || MAP_ART[m.id] || ["🗺️", "#2a3340", "#151a20"];
     return `<button class="map-card ${mine === m.id ? "on" : ""}" data-vmap="${m.id}" ${canVote ? "" : "disabled"} style="--m1:${a[1]};--m2:${a[2]}"><i class="map-art">${a[0]}</i><b>${m.name}</b><span>${m.id === "random" ? m.desc : ""}</span>${counts[m.id] ? `<span class="vc">${counts[m.id]}</span>` : ""}</button>`; }).join("");
   show("voteSolo", vote.mode === "1v2");
   if (vote.mode === "1v2") { const sc = {}; for (const x of Object.values(vote.solo)) sc[x] = (sc[x] || 0) + 1;
@@ -2404,11 +2407,11 @@ function showGameLoading(mapId, variant, previewId = null) {
   const seq = ++loadSeq, el = $("gameLoading"), img = $("glImg"), base = `img/maps/${mapId}.jpg`, ld = previewId ?? net.me?.loading;
   previewing = previewId != null;
   el.classList.toggle("preview", previewing); show("glClose", previewing); $("lobby").inert = previewing;
-  img.onerror = () => { if (!img.src.endsWith(base)) img.src = base; }; const baseOnly = S1_MAPS.includes(mapId) || ["plage","casino","funfair","market","tokyo","nordik","decharge","apocalypse"].includes(mapId) || mapId.startsWith("heist-");
+  img.onerror = () => { if (!img.src.endsWith(base)) img.src = base; }; const baseOnly = S1_MAPS.includes(mapId) || ["plage","casino","funfair","market","tokyo","nordik","decharge","apocalypse"].includes(mapId) || mapId.startsWith("heist-") || mapId.startsWith("cochon-");
   img.src = !baseOnly && variant && variant !== "cycle" && !(mapId === "lune" && variant !== "night") ? `img/maps/${mapId}@${variant}.jpg` : base; // jour et nuit : l'aperçu normal
   el.classList.toggle("custom", !!(ld && hasScene(ld)));
   if (ld && hasScene(ld)) loadingArt(ld, renderer).then(u => { if (u && seq === loadSeq && !el.classList.contains("hidden")) img.src = u; }); // écran de chargement choisi dans le casier
-  $("glMap").textContent = (mapId === "decharge" ? "La Décharge" : mapId.startsWith("heist-") ? HEIST.BY_LIEU.get(mapId.slice(6))?.nom || "Braquage" : mapList.find(m => m.id === mapId)?.name || mapId) + (variant && VARIANTS[variant] ? " · " + VARIANTS[variant] : "");
+  $("glMap").textContent = (mapId === "decharge" ? "La Décharge" : mapId.startsWith("heist-") ? HEIST.BY_LIEU.get(mapId.slice(6))?.nom || "Braquage" : AC.nomCarte(mapId) || mapList.find(m => m.id === mapId)?.name || mapId) + (variant && VARIANTS[variant] ? " · " + VARIANTS[variant] : "");
   $("glTip").innerHTML = "💡 " + TIPS[Math.floor(Math.random() * TIPS.length)]();
   el.classList.remove("hidden", "out"); loadT0 = performance.now(); $("glBar").style.width = "15%";
 }
@@ -2443,14 +2446,17 @@ async function enterGame(room) {
     room.state?.players?.forEach(p => p.inv?.forEach(it => note(it.kind))); room.state?.pickups?.forEach(p => note(p.kind)); audio.prepareCombat(armes);
   }
   clearTimeout(worldTimer); performance.mark("g:state"); try { await waitTex(); const M = await loadMapData(room.state?.map || "conteneur", room.state?.variant || null); await loadWorldCache(M); } catch (e) { console.error(e); } performance.mark("g:mapdata");
+  let attrape = null; // Attrape-cochon : son code et son cochon ne se chargent qu'ici
+  if (room.state?.mode === "cochon") try { attrape = await import("./attrapeCochon/vue.js"); await attrape.prepare(room); } catch (e) { console.error(e); attrape = null; }
   if (net.game !== room) return; // quitté entre-temps
+  if (room.state?.mode === "cochon" && !attrape) { toast("Attrape-cochon n'a pas pu se charger.", "error"); net.leaveGame(); exitGameToLobby(); return; }
   loading(false);
   leavingGame = false;
   range?.stop(); state = "game"; show("lobby", false); show("hud"); show("musicBtn", false); closePanel(true); updateLobbyLabels(); stopLobbyPreview(); document.body.classList.add("ingame");
   audio.stopMusic(); audio.startAmbience(); audio.play("spawn");
   glProgress(0.6);
   releaseLobbyGpu(); // le salon quitte la carte graphique ; il y revient tout seul au retour, sous l'écran de chargement
-  game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId }); performance.mark("g:ready"); glProgress(0.9);
+  game = new PlaygroundGame({ renderer, camera, room, mySessionId: room.sessionId, cochon: attrape }); performance.mark("g:ready"); glProgress(0.9);
   // écran de chargement retiré quand la carte graphique a VRAIMENT fini : tour de préparation dessiné (8 directions,
   // voir game.warmSteps), puis barrière GPU franchie (shaders, textures et tampons envoyés au chargement tous traités).
   // Avant : retiré après 3 images, la carte graphique travaillait encore → images de 90 à 110 ms au début de la partie.
@@ -2467,8 +2473,8 @@ async function enterGame(room) {
         const next = () => { if (game !== g0) return; if (performance.now() < end && game.prepareNext(amis)) return setTimeout(next, 0); hideGameLoading(); if (gpuPace.sampling) gpuPace.kick = 60; };
         next(); } else setTimeout(wait, 16);
     }; setTimeout(wait, 16); }
-  $("hudMap").textContent = "· " + (room.state.map === "decharge" ? "La Décharge" : HEIST.BY_LIEU.get(String(room.state.map).replace(/^heist-/, ""))?.nom || mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
-  document.querySelector(".hud-mode").firstChild.textContent = { heist: "BRAQUAGE ", decharge: "DÉCHARGE ", escalade: "ESCALADE D'ARMES ", lava: "SOL DE LAVE ", "1v1": "1 VS 1 ", "2v2": "2 VS 2 ", "1v2": "1 VS 2 " }[room.state.mode] || "PLAYGROUND ";
+  $("hudMap").textContent = "· " + (room.state.map === "decharge" ? "La Décharge" : HEIST.BY_LIEU.get(String(room.state.map).replace(/^heist-/, ""))?.nom || AC.nomCarte(room.state.map) || mapList.find(m => m.id === room.state.map)?.name || room.state.map || "");
+  document.querySelector(".hud-mode").firstChild.textContent = { heist: "BRAQUAGE ", decharge: "DÉCHARGE ", escalade: "ESCALADE D'ARMES ", lava: "SOL DE LAVE ", cochon: "ATTRAPE-COCHON ", "1v1": "1 VS 1 ", "2v2": "2 VS 2 ", "1v2": "1 VS 2 " }[room.state.mode] || "PLAYGROUND ";
   game.rtt = ping || 120; applyGraphics(); // niveaux détaillés (ombres, distance d'affichage…) appliqués à la carte
   { const mine = game; game.onMatchEnd = () => { if (game && game === mine) leaveGame(); }; } // fin de partie en mode : retour au salon (jamais la partie suivante)
   game.onEncore=id=>joinGame(id); game.heistStars = net.me?.heist?.stars || 0;
@@ -2575,7 +2581,7 @@ function markPgChoice(root, attr, value) {
 function renderPgOptions() {
   if (state === "game") return;
   const o = settings.pg, leader = !party || party.leader === net.me?.id;
-  show("mixRules", leader && selectedMode !== "decharge" && selectedMode !== "heist");
+  show("mixRules", leader && !["decharge", "heist", "cochon"].includes(selectedMode));
   show("pgOptions", leader && selectedMode === "playground"); show("pgNotLeader", !leader && selectedMode === "playground"); // Décharge : carte imposée
   const map = mapList.find(m => m.id === o.map);
   if (!map && mapList.length > 1) o.map = "conteneur";

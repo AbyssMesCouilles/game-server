@@ -34,6 +34,7 @@ export function travelBody(c,dt) {
   const o=c.travelPose, w=ease(c.travelW), k=o.k, t=o.age||0;
   const turn=lean((c.yawRateS||0)*.054,.23);
   let x=0,y=0,z=0,drop=0;
+  if (o.corps) { o.corps(c,w,t); return; } // pose apportée par un mode (Attrape-cochon)
   switch(k) {
     case "rot_surf": drop=.128+.024*Math.sin(7*t); x=.21; y=.48; z=turn; break;
     case "rot_aile": x=.25+.036*Math.cos(5*t); z=turn*.65; break;
@@ -55,6 +56,7 @@ export function travelBones(c,limb,legIK,canGrip) {
   const o=c.travelPose;
   if(!o || c.ragdoll || c.overlay || c.proneW>.28 || c.crouchW>.55)return;
   const k=o.k,w=ease(c.travelW),t=o.age||0;
+  if (o.os) { o.os(c,limb,legIK,w,t,canGrip); return; }
   for(let s=-1;s<=1;s+=2) {
     const side=s===1?"Left":"Right";
     if(k==="rot_surf" && o.mesh) {

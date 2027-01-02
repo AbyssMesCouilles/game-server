@@ -105,7 +105,7 @@ const promptClass = (p, c) => { if (p.className !== c) p.className = c; };
 /** Place demandée autour du joueur par les emotes à grand décor : gauche et droite, puis derrière et devant (en mètres). */
 const EMOTE_ROOM = { gambling: [-1.05, 1.15, -0.4, 1.45], mosh: [-1.35, 1.35, -0.85, 0.85] };
 export class PlaygroundGame {
-  constructor({ renderer, camera, room, mySessionId }) {
+  constructor({ renderer, camera, room, mySessionId, cochon = null }) {
     this.renderer = renderer; this.camera = camera; this.room = room; this.sid = mySessionId;
     this.viewWidth = innerWidth; this.viewHeight = innerHeight;
     const world = getWorld(renderer); performance.mark("g:world");
@@ -178,6 +178,7 @@ export class PlaygroundGame {
     this.bindProjectiles();
     if (room.state.mode === "decharge") this.horde = new HordeView(this); // mode zombies
     if (room.state.mode === "heist") this.heist = new HeistView(this); // braquage
+    if (cochon) this.cochon = new cochon.CochonVue(this); // Attrape-cochon : code chargé par main.js seulement pour ce mode
     this.deploys = new DeployView(this, ultraOn(settings)); // objets posés au sol (tourelles…)
     this.cfx = new CombatFx(this); // direction des dégâts, indicateurs de son, parade, largages
     this.chat = new GameChat(this, { onOpen: () => { this.dropInput(); this.onChat?.(true); }, onClose: sent => this.onChat?.(false, sent) });
@@ -948,6 +949,7 @@ export class PlaygroundGame {
       if (this.bound("attack", c)) { this.attackPress(); return; } // clic : joueur suivant (ou quitter la caméra libre)
     }
     if (this.heist?.key(c)) return;
+    if (this.cochon?.key(c)) return;
     if (this.dead) return;
     if (this.bub && !this.invOpen && ["attack", "jump", "interact", "heal", "jetpack", "skate", "prone", "crouch", "cover", "parry", "kick", "throw", "emote", "inspect"].some(a => this.bound(a, c))) { // dans une bulle : tirer ou sauter la crève, le reste attend
       if (this.bound("attack", c) || this.bound("jump", c)) this.popMyBubble(); return;
@@ -1000,7 +1002,7 @@ export class PlaygroundGame {
     }
   }
   release(c) {
-    this.keys.delete(c); this.heist?.up(c);
+    this.keys.delete(c); this.heist?.up(c); this.cochon?.up(c);
     if (this.bound("attack", c)) this.attackRelease();
     if (this.bound("aim", c)) this.extraZoom = false;
     if (this.bound("scoreboard", c)) this.dom.score.classList.add("hidden");
@@ -1409,6 +1411,7 @@ export class PlaygroundGame {
   }
   /** Fin d'une partie chacun pour soi (Escalade, lave) : vainqueur, classement, retour au salon. */
   onFfaEnd(m) {
+    if (m.mode === "cochon") return this.cochon?.finMatch(m);
     const me = m.sid === this.sid;
     const esc = s => String(s).replace(/[<>&"]/g, ""), dur = s => s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s` : `${s} s`, board = m.board || [], solo = m.mode === "lava" && board.length === 1;
     const title = solo ? `TU AS TENU ${dur(board[0].secs)}` : me ? (m.forfeit ? "VICTOIRE PAR FORFAIT" : "VICTOIRE !") : m.winner ? `${esc(m.winner)} GAGNE` : "TOUT LE MONDE A FONDU";
@@ -1460,7 +1463,7 @@ export class PlaygroundGame {
   }
   updateModeHud(dt = 1 / 60) {
     const st = this.room.state, comp = st.mode !== "playground", d = this.dom, dch = st.mode === "decharge";
-    d.modeHud.classList.toggle("hidden", !comp || dch || st.mode === "heist"); if (!comp || st.mode === "heist") return;
+    d.modeHud.classList.toggle("hidden", !comp || dch || st.mode === "heist" || !!this.cochon); if (!comp || st.mode === "heist") return;
     if (MX.FFA.has(st.mode)) { // chacun pour soi
       const me = st.players.get(this.sid); let txt;
       if (st.mode === "escalade") { let lead = null, n = 0; st.players.forEach(p => { if (p.spec) return; n++; if (!lead || p.gg > lead.gg) lead = p; }); const tie = lead && me && lead !== me && lead.gg === me.gg; txt = `${me ? me.gg + 1 : 1}|/${MX.GG.length}|${st.format === "dance" ? danceLabel(this.swapDue) : escalationLabel(st.format,me?.gg)} · ${S.def(me?.weapon || "fists")?.name || ""}${n < 2 ? " · en attente d'adversaires" : lead === me || tie ? " · TU MÈNES" : lead ? ` · meneur : ${lead.name} (${lead.gg + 1})` : ""}`; }
@@ -1669,7 +1672,7 @@ export class PlaygroundGame {
     if (this.meAcc + dt / 2 >= (this.slowAnims ? 1 / 30 : 1 / 300) || this.ragdolls.has(this.me)) { this.me.update(this.meAcc, Math.hypot(this.vel.x, this.vel.z)); this.meAcc = 0; }
     this.updateRemotes(dt);
     if (!lent) this.updateNpcs(pas);
-    this.horde?.update(dt); this.heist?.update(dt);
+    this.horde?.update(dt); this.heist?.update(dt); this.cochon?.update(dt);
     this.deploys?.update(dt);
     this.cfx?.update(dt);
     this.shops?.update(dt);
@@ -1821,7 +1824,7 @@ export class PlaygroundGame {
     const target = skating ? (this.aiming ? 6.5 : sprintKey && iz > 0 ? 12.2 : 8.8) * wk * skMove // skate : rapide sur le plat (maj : pousser)
       : (this.cover ? 2.6 : this.prone ? SPEED.prone * X.crawl : this.crouching ? SPEED.crouch * X.crouchWalk : this.aiming ? SPEED.aim : canSprint || exitBoost ? SPEED.sprint : SPEED.jog) * wk * skMove * (1 - Math.abs(this.leanK || 0) * 0.4);
     const accel = this.stun > 0 || held ? ACCEL.stunned : this.onGround ? ACCEL.ground : ACCEL.air * X.airSteer;
-    const healSlow = this.heal?.quick ? 1 : this.heal?.mobile ? Math.min(1, 0.55 * X.healMove) : 1, boost = (this.hp<.4*this.mhp?1+.15*(this.horde?.perks.adrenal||0):1) * (this.boostT > 0 ? this.boostK : 1) * (this.heist?.vitesse() ?? 1) * (this.dchSpeed || 1) * (this.slowK ?? 1);
+    const healSlow = this.heal?.quick ? 1 : this.heal?.mobile ? Math.min(1, 0.55 * X.healMove) : 1, boost = (this.hp<.4*this.mhp?1+.15*(this.horde?.perks.adrenal||0):1) * (this.boostT > 0 ? this.boostK : 1) * (this.heist?.vitesse() ?? 1) * (this.cochon?.vitesse() ?? 1) * (this.dchSpeed || 1) * (this.slowK ?? 1);
     if (this.cover && moving) { if (this.cover.out > 0.3) wish.set(0, 0, 0); else { const tg = this.cover.t, k = wish.dot(tg); wish.copy(tg).multiplyScalar(k); } } // à couvert : on longe le mur
     const go = moving && (!this.heal || this.heal.mobile) && !held, tx = go ? wish.x * target * healSlow * boost : 0, tz = go ? wish.z * target * healSlow * boost : 0;
     if (this.rotations.motion) { /* la rotation gère son propre élan */ }
@@ -1865,6 +1868,7 @@ export class PlaygroundGame {
     this.vel.y -= GRAVITY * this.gravK * dt;
     if (this.kind === "umbrella" && this.aiming && !this.onGround && this.vel.y < -2.3 && !(this.me.umBroken > performance.now())) this.vel.y = -2.3; // parapluie ouvert : vol plané
     this.rotations.step(dt, wish);
+    this.cochon?.pas(dt);
     this.moveAndCollide(dt);
     if (!wasGround && this.onGround && !this.rotations.rebound(wish)) {
       if (this.skating && this.skTrick) { // réception de la figure : en roulant, un petit élan
@@ -2186,7 +2190,7 @@ export class PlaygroundGame {
     const scoped = this.scoped = !!(this.aiming && st.mag && (st.zoom || 1) <= 0.35 && !this.reload && !rag && !this.dead);
     const targetDist = rag ? 4.2 : scoped ? 0 : this.aiming ? 1.5 : this.crouching ? 2.8 : 3.3, shoulder = rag || scoped ? 0 : this.aiming ? 0.62 : 0.55;
     const zoom = st.arch === "melee" || st.arch === "heal" ? 0.62 : st.arch === "throw" ? 0.8 : (st.zoom || 0.6) / (this.extraZoom && st.extraZoom ? st.extraZoom : 1);
-    const targetFov = this.aiming ? settings.fov * zoom : settings.fov + (this.jetT > 0 ? 14 : sprinting ? 8 : this.slide ? 12 : 0);
+    const targetFov = this.aiming ? settings.fov * zoom : settings.fov + (this.jetT > 0 ? 14 : sprinting ? 8 : this.slide ? 12 : 0) + (this.cochon?.champ() ?? 0);
     this.fov += (targetFov - this.fov) * Math.min(1, dt * (scoped ? 16 : 10));
     if (Math.abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
     if (this.me.root.visible === scoped && !this.room.state.players.get(this.sid)?.spec) this.me.root.visible = !scoped;
@@ -2488,7 +2492,7 @@ export class PlaygroundGame {
     audio.cutScene(); this.follow?.clear(); // plus aucun son de la partie au salon (hélicoptère, sirène, alarmes, échos… et ceux qui étaient programmés)
     clearTimeout(this.bannerT); clearTimeout(this.endT); clearTimeout(this.annT); clearTimeout(this.inspHide); document.getElementById("inspectCard")?.classList.add("hidden"); document.body.classList.remove("inspecting"); clearInterval(this.endTick); clearTimeout(this.endRef); document.body.classList.remove("caster"); document.getElementById("casterHud")?.classList.add("hidden"); audio.setSpace(0); document.getElementById("announce")?.classList.remove("show"); this.dom.banner.classList.add("hidden");
     this.street.dispose();
-    this.crowd?.dispose(); this.habitants?.dispose(); this.habitants = null; this.heist?.dispose(); this.heist = null; for (const l of this.npcPool?.values() || []) for (const c of l) c.dispose(); this.npcPool = null; this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null; this.forks?.dispose(); this.forks = null;
+    this.crowd?.dispose(); this.habitants?.dispose(); this.habitants = null; this.heist?.dispose(); this.heist = null; this.cochon?.dispose(); this.cochon = null; for (const l of this.npcPool?.values() || []) for (const c of l) c.dispose(); this.npcPool = null; this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null; this.forks?.dispose(); this.forks = null;
     this.bartender?.dispose(); this.shops?.dispose(); this.shops = null;
     this.world.power?.reset(); // plus de zone sombre au salon
     this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; this.chat?.dispose(); this.chat = null;
