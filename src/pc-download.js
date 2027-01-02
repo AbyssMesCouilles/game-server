@@ -15,7 +15,7 @@ function generate(){
   for(const url of Object.keys(require("../public/build/manifest.json").assets).sort()){
     // Les visuels du launcher passent par son propre flux, jamais dans le jeu.
     if(url.startsWith("/audio/morne/")||url.startsWith("/img/launcher/"))continue;
-    const id=/^\/(?:data|img)\/maps\/(?:apocalypse|decharge)[.@]/.test(url)?"decharge":"base";
+    const lieu=/^\/(?:data|img)\/maps\/(apocalypse|decharge|heist-|cochon-)/.exec(url)?.[1],id=!lieu?"base":lieu==="heist-"?"heist":lieu==="cochon-"?"cochon":"decharge";
     const carte=/^\/data\/maps\/([\w@.-]+\.json)$/.exec(url),gz=carte&&"build/pc/cartes/"+carte[1]+".gz";
     files[id].push([url.slice(1),gz&&fs.existsSync(path.join(root,gz))?gz:url.slice(1)]);
   }

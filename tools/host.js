@@ -121,6 +121,8 @@ async function targetCommit() {
   try { const t = (await (await fetch(`https://api.github.com/repos/${REPO}/commits/main`, { headers: { accept: "application/vnd.github.sha" }, signal: AbortSignal.timeout(15e3) })).text()).trim(); if (/^[0-9a-f]{40}$/.test(t)) return t; } catch {}
   return "";
 }
+/** Ce qu'un serveur maison ne sert jamais : bande-annonce, launcher, modèles d'origine, tests (environ 75 Mo). */
+const INUTILE = ["public/video", "desktop", "test", "docs", "release"];
 /** Télécharge une version du jeu dans HOME/app-next, prête à remplacer HOME/app. */
 async function prepare(commit) {
   const next = F("app-next"), tgz = F("app.tgz");
@@ -128,7 +130,7 @@ async function prepare(commit) {
   const r = await fetch(`https://codeload.github.com/${REPO}/tar.gz/${commit}`, { signal: AbortSignal.timeout(180e3) });
   if (!r.ok) throw new Error(`téléchargement du jeu impossible (${r.status})`);
   fs.writeFileSync(tgz, Buffer.from(await r.arrayBuffer()));
-  const x = spawnSync(tarExe(), ["-xzf", tgz, "-C", next, "--strip-components=1"], { stdio: "inherit", windowsHide: true }); fs.rmSync(tgz, { force: true });
+  const x = spawnSync(tarExe(), ["-xzf", tgz, "-C", next, "--strip-components=1", ...INUTILE.map(p => "--exclude=*/" + p)], { stdio: "inherit", windowsHide: true }); fs.rmSync(tgz, { force: true });
   if (x.status !== 0 || !fs.existsSync(path.join(next, "src", "index.js"))) throw new Error("archive du jeu invalide");
   if (!(lockHash(next) === lockHash(ROOT) && fs.existsSync(path.join(ROOT, "node_modules", "colyseus")))) npm(["ci", "--omit=dev", "--no-audit", "--no-fund", "--loglevel=error"], next);
   fs.writeFileSync(path.join(next, ".commit"), commit);

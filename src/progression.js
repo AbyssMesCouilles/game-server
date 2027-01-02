@@ -58,6 +58,8 @@ function ensure(acc) {
       keepPass(acc);
     }
   }
+  // Passe bonus (niveaux 101 à 200) arrivé en cours de saison : les niveaux déjà dépassés n'avaient rien à donner, leurs récompenses sont remises une seule fois.
+  if (active.s === 1 && !acc.passBonus) { for (const r of PASS.byId(1).rewards) if (r.bonus && r.lvl <= active.got) grant(acc, r, `Passe bonus · niveau ${r.lvl}`); acc.passBonus = 1; }
   acc.cochons ||= { xp: 0, got: 0 }; // mini passe temporaire
   acc.weekly ||= { wk: -1, base: {}, done: [] };
   acc.daily ||= { day: -1, ids: [], base: {}, done: [], rr: 0, bonus: false };

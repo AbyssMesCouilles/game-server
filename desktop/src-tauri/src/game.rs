@@ -230,6 +230,11 @@ pub fn run(context: tauri::Context) {
         // DirectX 12, Vulkan ou OpenGL
         args.push_str(&format!(" --use-angle={}", conf.api));
     }
+    // Jeune mémoire du moteur JavaScript agrandie : ses nettoyages passent de 10 ms au pire à 1 ms environ. Coûte jusqu'à 200 Mo :
+    // seulement sur un PC qui a 12 Go ou plus.
+    if crate::status::memory() >= 11_500 {
+        args.push_str(" --js-flags=\"--max-semi-space-size=64 --min-semi-space-size=64\"");
+    }
     args.push_str(&crate::test_args("GAME"));
     let app = crate::builder(lib.clone())
         .setup(move |app| {

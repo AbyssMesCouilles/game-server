@@ -10,7 +10,9 @@ function outfitsOf(id) {
   const base = SKINS.find(s => s.id === baseSkinId(id)) || SKINS[0], fam = base.variantOf || base.id;
   return SKINS.filter(s => s.id === fam || s.variantOf === fam);
 }
-export const allStyles = id => outfitsOf(id).flatMap(o => [o.id, ...SKIN_STYLES.map(s => o.id + "~" + s.id)]);
+/** Tenues à montrer : une tenue retirée du passe ne reste visible que pour ceux qui l'ont. */
+const visibles = (me, L) => L.filter(o => !PASS.retire("skin", o.id) || (me?.unlocked?.skins || []).includes(o.id));
+export const allStyles = (id, me) => visibles(me, outfitsOf(id)).flatMap(o => [o.id, ...SKIN_STYLES.map(s => o.id + "~" + s.id)]);
 /** Ce style est-il à nous ? (les styles du passe valent pour tous les skins possédés) */
 export function ownsStyle(me, id) {
   const u = me?.unlocked || {}, skins = u.skins || me?.skins || ["default"], st = SKIN_STYLES.find(s => s.id === skinStyleOf(id));
@@ -47,7 +49,7 @@ export class StyleLocker {
   }
   render() {
     if (!this.open) return;
-    const me = this.h.me(), id = this.h.shown(), base = baseSkinId(id), outs = outfitsOf(id), all = allStyles(id), own = all.filter(x => ownsStyle(me, x)).length;
+    const me = this.h.me(), id = this.h.shown(), base = baseSkinId(id), outs = visibles(me, outfitsOf(id)), all = allStyles(id, me), own = all.filter(x => ownsStyle(me, x)).length;
     const key = [base, own, JSON.stringify(outs.map(o => me?.stats?.skinKills?.[o.id] || 0))].join("|");
     if (key !== this.key) { // les cartes ne sont refaites que si leur contenu change (sinon : simple changement de sélection)
       this.key = key;

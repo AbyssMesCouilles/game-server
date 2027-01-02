@@ -8,6 +8,7 @@
 //   g : gestes [période, début, tenue, élan, image clé partielle]    de : attitude dont on part    m : en miroir
 //
 // Tout est préparé une fois par tenue ; ensuite, aucun objet n'est créé d'une image à l'autre.
+import {estLongue} from "./bonus/styles.js";
 import {attitudes as v3Attitudes,variantes as v3Variantes} from "./vague3/poses.js";
 const hipL={p:[.205,1.12,.075],f:[-.3,-.72,.5],n:[-1,.02,-.1],curl:"loose"},hipR={p:[-.205,1.12,.075],f:[.3,-.72,.5],n:[1,.02,-.1],curl:"loose"};
 const pocL={p:[.2,1.0,.07],f:[-.1,-1,.2],n:[-1,0,-.05],curl:"loose"},pocR={p:[-.2,1.0,.07],f:[.1,-1,.2],n:[1,0,-.05],curl:"loose"};
@@ -147,7 +148,7 @@ export function compile(name,touch) {
  *  longue : robe jusqu'au sol ; courte : jupe courte, ou robe ouverte devant. */
 const COUPE={s1_comtesse:"longue",s1_dolores:"longue"};
 for(const s of ["koi","opaline","alveole","paloma","facette","bergamote","yumi","sakura","perline","cirrus","praline","medusine","nuagine","rainette"])COUPE["s1_"+s]="courte";
-export const robeLongue=id=>COUPE[id]==="longue";
+export const robeLongue=id=>COUPE[id]==="longue"||estLongue(id);
 /** Attitudes et coupes des tenues d'un lot (vague3/tenues.js) : les deux tables sont lues au moment de l'appel. */
 export function ajouteAttitudes(attitudes,robes) { Object.assign(SKIN_ATTITUDES,attitudes); Object.assign(COUPE,robes); }
 const ASSISE={ft:[.075,.127,.46,-.075,.127,.42],hip:.35,yaw:.35,g:[]}, PIEDS=[.13,.127,.08,-.13,.127,-.05], COTE=[.5,-.12];

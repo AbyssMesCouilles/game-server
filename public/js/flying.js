@@ -50,7 +50,7 @@ export function buildFlying(scene, world, map) {
       if (Math.abs(x) > half || Math.abs(z) > half || top(x, z) > 0.12 || inHole(x, z) || Math.abs(c.y) > 3) continue;
       it.p.set(x, 0.02, z); it.v.set(0, 0, 0); it.ground = true; it.rest = 0.02; it.r.x = it.k === "can" ? 0 : rnd(-0.08, 0.08); it.r.z = it.k === "can" ? 0 : rnd(-0.08, 0.08); return true;
     }
-    it.p.set(0, -50, 0); it.ground = true; it.rest = -50; return false; // pas de place (à l'intérieur) : rangé sous la carte
+    it.encore = performance.now() + 150 + Math.random() * 200; it.p.set(0, -50, 0); it.ground = true; it.rest = -50; return false; // pas de place (à l'intérieur) : rangé sous la carte
   };
   const kick = (it, x, y, z) => { it.v.x += x; it.v.y += y; it.v.z += z; it.ground = false; it.w.set(rnd(-14, 14), rnd(-14, 14), rnd(-14, 14)); };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
@@ -73,7 +73,8 @@ export function buildFlying(scene, world, map) {
           v.y += (Math.sin(t * 3 + it.ph) * 2 - v.y * 0.5) * dt; v.z += Math.cos(t * 2.3 + it.ph) * 1.5 * dt; p.addScaledVector(v, dt);
           it.r.x += dt * 9; it.r.y += dt * 6; if (p.x < cam.x - 45) place(it, cam, false);
         } else {
-          if (p.distanceToSquared(cam) > R * R) place(it, cam, false);
+          if (it.rest === -50 && p.y < -40) { if ((t * 1000 < it.encore || !place(it, cam, false)) && !it.bouge) continue; } // rangé faute de place : nouvel essai de temps en temps, pas à chaque image
+          else if (p.distanceToSquared(cam) > R * R) place(it, cam, false);
           for (const m of movers) { const dx = p.x - m.p.x, dz = p.z - m.p.z, sp = Math.hypot(m.v.x, m.v.z); if (sp > 1.5 && dx * dx + dz * dz < 0.5 && Math.abs(p.y - m.p.y) < 1) kick(it, m.v.x * 0.5, L ? 2.2 : 1.2, m.v.z * 0.5); }
           if (it.ground) {
             if (L && gustK > 0.6 && Math.random() < dt * (it.k === "leaf" ? 1.2 : 0.7)) kick(it, wind.x * ws * 0.4, rnd(1.5, 3.5), wind.z * ws * 0.4); // une rafale soulève

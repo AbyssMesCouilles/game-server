@@ -10,8 +10,10 @@ async function run(){
     ["decharge",()=>import("../dch.js")],
     ["escalade",()=>import("./escalade.js")],
     ["dance",()=>import("./dance.js")],
-    ["temporary",()=>import("./temporary.js")]
-  ].map(async ([key,get])=>{if (!packs.absent(key)) Object.assign(packs,await get())}));
+    ["temporary",()=>import("./temporary.js")],
+    ["heist",()=>import("../heist.js")],
+    ["minuit",()=>import("../minuit.js")]
+  ].map(async ([key,get])=>{if (!packs.absent(key)) for (const [nom,v] of Object.entries(await get())) packs[nom] ??= v}));
   await import("../main.js");
 }
 run().catch(e=>{

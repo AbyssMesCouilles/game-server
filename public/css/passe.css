@@ -12,6 +12,14 @@
 .ps-saison span { grid-column: 1 / -1; font: 700 12px var(--display); letter-spacing: 3px; color: #ffb3d6; }
 .ps-saison b { font: 700 27px/1.05 var(--display); }
 .ps-saison em { font-style: normal; font-size: 12.5px; color: var(--creme); white-space: nowrap; }
+/* Bouton qui change de ruban : passe (1 à 100) et passe bonus (101 à 200). */
+#tab-pass .ps-volet { display: flex; align-items: center; gap: 10px; width: 100%; height: 72px; padding: 0 12px 0 6px; overflow: hidden; border: 1px solid #f0c9a4; border-radius: 14px; background: radial-gradient(circle at 12% 60%, #e0405a 0, transparent 46%), linear-gradient(110deg, #5e0a1c, #a8122f 60%, #5e0a1c); color: #fffaf5; text-align: left; cursor: pointer; transition: transform .14s ease-out; }
+#tab-pass .ps-volet:hover { transform: translateY(-2px); border-color: #fff; }
+.ps-volet img { flex: none; width: 68px; height: 108px; object-fit: cover; object-position: 50% 0; align-self: flex-start; margin-top: 3px; }
+.ps-volet span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } .ps-volet small { font: 700 11.5px var(--display); letter-spacing: 1.5px; color: #f7d7b6; }
+.ps-volet b { font: 700 19px/1.05 var(--display); } .ps-volet em { font-style: normal; font-size: 12.5px; line-height: 1.2; color: #ffe3da; } .ps-volet > i { flex: none; font: 700 30px/1 var(--display); color: #f0c9a4; }
+#tab-pass[data-volet="bonus"] { --fond: #2a1420f5; } #tab-pass[data-volet="bonus"] .ps-volet { background: linear-gradient(110deg, #3b2c6e, #6a4aa0); border-color: #ffd6ec80; }
+#tab-pass[data-volet="bonus"] .ps-niveau strong { color: #fffaf5; background: linear-gradient(160deg, #e0405a, #8a1028); box-shadow: inset 0 -4px 0 #5e0a1c88; } #tab-pass[data-volet="bonus"] .ps-jauge i { background: linear-gradient(90deg, #e0405a, #f0c9a4); }
 .ps-niveau { display: flex; align-items: center; gap: 13px; }
 .ps-niveau > div { flex: 1; min-width: 0; }
 .ps-niveau strong { flex: none; min-width: 64px; height: 64px; padding: 0 8px; box-sizing: border-box; display: grid; place-items: center; border-radius: 18px; font: 700 36px/1 var(--display); color: #4a2350; background: linear-gradient(160deg, #ffe793, #ffb3d6); box-shadow: inset 0 -4px 0 #e98fb866; }

@@ -21,9 +21,9 @@ before(async()=>{
 });
 after(()=>server?.close());
 
-test("Catalogue PC · six modules indépendants, Morne réservé et exécutable vérifiable",()=>{
+test("Catalogue PC · dix modules indépendants, Morne réservé et exécutable vérifiable",()=>{
   assert.equal(index.format,1);
-  assert.deepEqual(Object.keys(index.packs).sort(),["base","dance","decharge","effects","escalade","temporary"]);
+  assert.deepEqual(Object.keys(index.packs).sort(),["base","cochon","dance","decharge","effects","escalade","heist","minuit","piaule","temporary"]);
   assert.equal(index.version,require("../shared/patchnotes.json").version);
   const file=path.join(__dirname,"../public/download/PrototypeLauncher.exe");
   if(fs.existsSync(file)){

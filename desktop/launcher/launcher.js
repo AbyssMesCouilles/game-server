@@ -83,6 +83,11 @@ const dispo = id => paquets()[id] || poses()[id] || E.lib?.installed.pending[id]
 const nom = id => id === "launcher" ? "Launcher" : flux?.packs?.[id]?.name || id;
 const vieux = () => Object.keys(poses()).filter(id => paquets()[id] && paquets()[id].sha !== poses()[id].sha);
 const attente = () => Object.keys(E.lib?.installed.pending || {});
+// Modes sortis du jeu de base le 2 janvier 2027 : qui les avait les garde à la mise à jour, puis peut les retirer comme les autres.
+const SORTIS = ["heist", "minuit", "cochon", "piaule"], dejaVus = () => { try { return new Set(JSON.parse(localStorage.sortis || "[]")); } catch { return new Set(); } };
+const nouveaux = () => { if (!installe()) return []; const vus = dejaVus(); return SORTIS.filter(id => paquets()[id] && !dispoIci(id) && !vus.has(id)); }, dispoIci = id => poses()[id] || E.lib?.installed.pending[id];
+const retiens = () => { try { localStorage.sortis = JSON.stringify([...new Set([...dejaVus(), ...SORTIS.filter(id => paquets()[id])])]); } catch {} };
+const aGarder = () => [...new Set([...Object.keys(poses()), ...attente(), ...nouveaux()])];
 const plusRecent = (a, b) => { const x = String(a).split("."), y = String(b).split("."); for (let i = 0; i < 3; i++) if (+x[i] !== +y[i]) return +x[i] > +y[i]; return false; };
 const majLauncher = () => { const l = E.lib?.catalog?.launcher; return l?.version && plusRecent(l.version, E.version) ? l : null; };
 const horsLigne = () => E.coupe > 0;
@@ -357,7 +362,7 @@ async function opere(action, { ids = [], parent = "", sens = action } = {}) {
     const f = faute(e); if (f.code !== "cancelled") E.faute = f; else E.pause = action === "install"; if (RESEAU.has(f.code) && f.code !== "cut") E.coupe ||= 1;
     try { const l = await call("library", { action: "local", ids: [], parent: "" }); l.known ||= E.lib?.known; l.catalog = E.lib?.catalog; E.lib = l; } catch {}
   }
-  E.op = null; if (ok && ["install", "prune"].includes(action)) recale();
+  E.op = null; if (ok && ["install", "prune"].includes(action)) { retiens(); recale(); }
   $("aFaire").hidden = !E.lib?.damaged.length; if (page === "jeu") pageJeu(); if (page === "modes" || ok) modes(); rend();
   return ok;
 }
@@ -372,7 +377,7 @@ async function controle(auto) {
   controleEnCours = false; if (!installe() && !choix?.size || !E.op && page !== "jeu") recale(); if (page === "jeu") pageJeu(); $("aFaire").hidden = !E.lib?.damaged.length; modes(); rend();
   if (!reussi || !auto || !E.prefs.autoUpdate || E.pause || E.lib.running) return;
   const l = majLauncher(); if (l && E.prefs.tried !== l.sha) { await pref({ tried: l.sha }); if (await opere("update_launcher", { sens: "launcher" })) return; }
-  if (installe() && (vieux().length || attente().length)) await pose("update", Object.keys({ ...poses(), ...E.lib.installed.pending }));
+  if (installe() && (vieux().length || attente().length || nouveaux().length)) await pose("update", aGarder());
 }
 let prochain = 0;
 async function lance() {
@@ -380,7 +385,7 @@ async function lance() {
   try { await call("play_installed"); }
   catch (e) {
     const f = faute(e); if (E.game.phase === "loading") E.game = { ...E.game, phase: "idle" }; reveille(); E.faute = f; rend();
-    if (f.code === "update") { E.faute = null; await controle(false); if (vieux().length && await pose("update", Object.keys(poses()))) lance(); }
+    if (f.code === "update") { E.faute = null; await controle(false); if (vieux().length && await pose("update", aGarder())) lance(); }
     else if (RESEAU.has(f.code)) { E.faute = null; E.coupe = 1; prochain = Date.now() + 8000; rend(); }
     else if (["damaged", "index"].includes(f.code)) { await opere("verify"); E.faute = E.lib.damaged.length ? null : f; rend(); }
   }
@@ -414,8 +419,8 @@ function situation() {
   }
   if (L.damaged.length) return { etat: "pret", mot: "Réparer", ligne: `À réparer : ${L.damaged.map(nom).join(", ")}`, detail: "Seuls les fichiers abîmés seront repris.", ...mal, clic: () => pose("repair", Object.keys(poses())) };
   if (!L.catalog && horsLigne() || horsLigne()) return coupe("Le jeu se joue en ligne : il faut attendre le retour du serveur.");
-  const v = vieux(), a = attente(), l = majLauncher();
-  if (v.length || a.length) return { etat: "pret", mot: L.partial ? "Reprendre" : "Mettre à jour", long: true, ligne: L.partial ? "Mise à jour en pause" : `La version ${L.catalog?.version || flux?.game.version || ""} est disponible`, detail: L.partial ? `${poids(L.partial)} déjà téléchargés` : `Au plus ${poids(total([...v, ...a]))}, seuls les fichiers modifiés sont pris.`, ...mal, clic: () => pose("update", Object.keys({ ...poses(), ...L.installed.pending })) };
+  const v = vieux(), a = [...attente(), ...nouveaux()], l = majLauncher();
+  if (v.length || a.length) return { etat: "pret", mot: L.partial ? "Reprendre" : "Mettre à jour", long: true, ligne: L.partial ? "Mise à jour en pause" : `La version ${L.catalog?.version || flux?.game.version || ""} est disponible`, detail: L.partial ? `${poids(L.partial)} déjà téléchargés` : `Au plus ${poids(total([...v, ...a]))}, seuls les fichiers modifiés sont pris.`, ...mal, clic: () => pose("update", aGarder()) };
   const maj = l && [["Mettre à jour le launcher", () => opere("update_launcher", { sens: "launcher" })]];
   return { etat: "pret", mot: "JOUER", ligne: g.last?.fellBack ? "Le moteur graphique choisi n’a pas marché. Retour à Automatique." : "PROTOTYPE est à jour", detail: `Version ${L.installed.version}${E.serveur?.online > 0 ? ` · ${pluriel(E.serveur.online, "joueur")} en ligne` : ""}`, ...mal, clic: lance, actions: f ? [["Copier le diagnostic", () => essaie(async () => navigator.clipboard.writeText(await call("diagnostic")), "Diagnostic copié."), "copie"], ...(maj || [])] : maj || [] };
   function coupe(detail) { return { etat: "coupe", mot: "Hors ligne", ligne: "Le serveur ne répond pas", detail: controleEnCours ? "Nouvel essai…" : `${detail} Nouvel essai dans ${Math.max(1, Math.ceil((prochain - Date.now()) / 1000))} s.`, clic: ferme[0][1], actions: ferme }; }

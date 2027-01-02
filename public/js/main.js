@@ -213,6 +213,7 @@ let leavingGame = false, selectedMode = "playground";
 // Minuit Bis : un mode à part, avec ses propres menus et sa propre scène. Le salon reste derrière tant qu'aucun casse n'est ouvert.
 let bis = null, abortBench = null;
 function openBis(code) {
+  if (globalThis.prototypeContent?.missing("minuit")) return;
   if (bis || state !== "lobby" || !net.social || bench) return;
   range?.stop(); stopLobbyPreview(); closePanel(true); show("modesModal", false); closePicks();
   state = "minuit"; show("lobby", false); show("musicBtn", false); show("lobbyNames", false); audio.stopMusic();
@@ -229,7 +230,7 @@ function closeBis(lobby = true) {
 // ---------- La piaule : une pièce à soi. Son code et sa scène n'existent qu'à l'intérieur ; le salon quitte la carte graphique entre-temps. ----------
 let piaule = null, piauleT = 0;
 async function ouvrePiaule(id, nom) {
-  if (piaule || piauleT || state !== "lobby" || !net.social || bench) return;
+  if (piaule || piauleT || state !== "lobby" || !net.social || bench || globalThis.prototypeContent?.missing("piaule")) return;
   const moi = piauleT = performance.now(), la = () => piauleT === moi && state === "piaule"; range?.stop(); stopLobbyPreview(); closePanel(true); show("modesModal", false); closePicks(); show("patchModal", false); menuP.fermer();
   state = "piaule"; showGameLoading("piaule", ""); $("glMap").textContent = id ? "Chez " + (nom || "un pote") : "Ta piaule"; show("lobby", false); show("musicBtn", false); show("lobbyNames", false); closeLobbyWheel(); audio.stopMusic(); audio.stopAmbience(); clearTimeout(worldTimer);
   let v = null; try {
@@ -1009,7 +1010,7 @@ const fxn = n => (n || 0).toLocaleString("fr-FR");
 const ZICON = { dog: "🐕", giant: "🗿", burner: "🔥", spitter: "🤮", bloater: "💣", armored: "🛡️", screamer: "📢", burrower: "⛏️", mother: "👹", crows: "🐦" };
 const dchKey = () => dchKind==="city"?"city":dchKind==="ultimate" ? (ultimateCity?"ultimateCity":"ultimate") : dchKind === "xinf" ? "xinf" : dchKind === "inf" ? "inf" : dchKind === "mut" ? "m" + (dchMut()?.wk ?? 0) : dchKind === "extra" ? "x" + (dchPick || 1) : String(dchPick || 1);
 let heistSel = null;
-function openHeist() { openHeistMenu({ me: net.me, amis: friendsData.friends || [], sel: heistSel, chef: !party || party.leader === net.me?.id, choisir: s => { heistSel = s; if (selectedMode === "decharge") net.social?.send("party:dsel", { off: true }); selectedMode = "heist"; if (party?.leader === net.me?.id) net.social?.send("party:hsel", s); renderMode(); } }); }
+function openHeist() { if (globalThis.prototypeContent?.missing("heist")) return; openHeistMenu({ me: net.me, amis: friendsData.friends || [], sel: heistSel, chef: !party || party.leader === net.me?.id, choisir: s => { heistSel = s; if (selectedMode === "decharge") net.social?.send("party:dsel", { off: true }); selectedMode = "heist"; if (party?.leader === net.me?.id) net.social?.send("party:hsel", s); renderMode(); } }); }
 function openDch() {
   if (globalThis.prototypeContent?.missing("decharge")) return;
   const me = dchMe(), done = me.done | 0, my = Math.min(DCH.NLEVELS, done + 1);
@@ -1286,7 +1287,7 @@ function searchCosmetic(cat,item,q) {
   return fold(origin.label+" "+origin.name).includes(q);
 }
 function renderSkinDetail() {
-  const equipped = net.me?.skin || "default", shown = previewSkin || equipped, locked = !ownsStyle(net.me, shown), all = allStyles(shown);
+  const equipped = net.me?.skin || "default", shown = previewSkin || equipped, locked = !ownsStyle(net.me, shown), all = allStyles(shown, net.me);
   $("skinDetailName").textContent = skinFullName(shown);
   $("skinOrigin").innerHTML = originLabel("skin",shown);
   $("skinVarBtn").textContent = `STYLES (${all.filter(id => ownsStyle(net.me, id)).length}/${all.length})`;
@@ -1810,7 +1811,7 @@ $("emoteStop").onclick = () => { audio.play("click"); stopAllEmotes(); try { net
 function stopLobbyDance() { lobbyChar?.cancelEmote(); lobbyDance?.(); lobbyDance = null; }
 const passeCtx = {
   get me() { return net.me; }, get perso() { return lobbyChar; }, portraits, emotes: EMOTES, couleur: RAR_COL, rarete: PRAR_NAME,
-  coatSw: id => coatSw(id), bannerStyle, tagHtml, accessoryArt, fillPortraits, fillLoadThumbs, skinPortrait, originOf, originLabel, baseSkinId, tryPose, statValue,
+  coatSw: id => coatSw(id), bannerStyle, tagHtml, accessoryArt, apercu: id => previewSource(id, "png"), fillPortraits, fillLoadThumbs, skinPortrait, originOf, originLabel, baseSkinId, tryPose, statValue,
   mod: id => S.MODS[id], cleVu: passSeenKey, pastilles: paintBadges, maintenant: () => Date.now(), son: n => audio.play(n), envoyer: (t, v) => net.social?.send(t, v), vitrine: showShowcase,
   actif: () => state === "lobby" && !panelOpen() && !settingsOpen() && !modsOpen() && !range?.active && !document.querySelector("#patchModal:not(.hidden), #dchModal:not(.hidden), #trailerModal:not(.hidden)"),
   possede: r => (net.me?.unlocked?.[PASS_LISTES[r.type]] || []).includes(r.id), equipable: type => type === "emote" || !!PASS_EQUIP[type],
@@ -2101,6 +2102,8 @@ show("patchDot", settings.seenPatch !== PATCH.version);
 // ---------- Casier (refonte) : catégories → liste triée (possédé d'abord, ligne de séparation, filtres) ----------
 const RANK = { [SKINS[0]?.rar]: 0, "#8b95a3": 0, "#4fd18b": 1, "#46b6ff": 2, "#a26bff": 3, "#ffa040": 4, "#ffe600": 5, base: 0, easy: 1, medium: 2, hard: 3, epic: 4, super: 5 };
 const RCOL = ["#8b95a3", "#4fd18b", "#46b6ff", "#a26bff", "#ffa040", "#ffe600"];
+/** Objet à ne pas montrer : cochon encore mystère, ou récompense retirée du passe que ce compte n'a pas. */
+const horsListe = (type, id) => COCHONS.secret(type, id) || (PASS.retire(type, id) && !(net.me?.unlocked?.[type + "s"] || []).includes(id));
 /** Où obtenir un objet du passe de combat. */
 const passHow = (type, id) => { const pc = COCHONS.sourceOf(type, id); if (pc) return { how: net.me?.cochons?.ouvert ? `Passe cochons — niveau ${pc.lvl}` : "Exclusif du passe cochons de janvier 2027 (terminé)", rank: RANK[pc.rar] ?? 3 }; const r = PASS.sourceOf(type, id); if (r) return { how: r.past ? `Passe de la ${r.season.name} (terminée)` : `Passe de combat — niveau ${r.reward.lvl}`, rank: RANK[r.reward.rar] ?? 3 }; const z = DCH.REWARDS.find(x => x.type === type && x.id === id); if (z) return { how: "Décharge — termine le niveau 5", rank: RANK[z.rar] ?? 4 };
   const nz = (DCH.NIGHTMARE_REWARDS || []).find(x => x.type === type && x.id === id); if (nz) return { how: "Décharge — termine le niveau Cauchemar", rank: 5 };
@@ -2119,12 +2122,12 @@ function lockerItems(cat) {
   const u = net.me?.unlocked || {}, at = net.me?.unlockedAt || {}, list = [];
   const prog = (type, id) => { const q = questForReward(type, id); return q ? { p: Math.min(1, statValue(q.stat) / q.n), how: `${q.name} : ${q.desc} (${Math.min(q.n, Math.floor(statValue(q.stat)))} / ${q.n})`, rank: RANK[q.tier] ?? 2 } : null; };
   if (cat === "skins") for (const sk of SKINS) { if (sk.variantOf) continue; const q = prog("skin", sk.id), ps = passHow("skin", sk.id); list.push({ id: sk.id, name: sk.name, owned: (u.skins || []).includes(sk.id), rank: RANK[sk.rar] ?? 1, p: q?.p ?? 0, how: ps?.how || (sk.shop ? "Disponible en boutique" : q?.how || ""), at: at["skins:" + sk.id] || 0, art: () => lockerPortrait(sk.id) }); }
-  if (cat === "bags") for (const b of BAGS) { if (COCHONS.secret("bag", b.id)) continue; const q = prog("bag", b.id), ps = passHow("bag", b.id); list.push({ id: b.id, name: b.name, owned: (u.bags || []).includes(b.id), rank: ps?.rank ?? q?.rank ?? shopRank("bag", b.id) ?? (b.shop ? 3 : b.free ? 0 : 1), p: q?.p ?? 0, how: ps?.how || (b.shop ? "Disponible en boutique" : q?.how || ""), at: at["bags:" + b.id] || 0, art: () => accessoryArt("bag",b.id) }); }
+  if (cat === "bags") for (const b of BAGS) { if (horsListe("bag", b.id)) continue; const q = prog("bag", b.id), ps = passHow("bag", b.id); list.push({ id: b.id, name: b.name, owned: (u.bags || []).includes(b.id), rank: ps?.rank ?? q?.rank ?? shopRank("bag", b.id) ?? (b.shop ? 3 : b.free ? 0 : 1), p: q?.p ?? 0, how: ps?.how || (b.shop ? "Disponible en boutique" : q?.how || ""), at: at["bags:" + b.id] || 0, art: () => accessoryArt("bag",b.id) }); }
   if (cat === "emotes") for (const e of EMOTES) { const q = prog("emote", e.id), ps = passHow("emote", e.id); list.push({ id: e.id, name: e.label, owned: !e.quest || (u.emotes || []).includes(e.id), rank: e.rar === "super" ? 5 : ps?.rank ?? q?.rank ?? (e.shop ? 3 : 0), p: q?.p ?? 0, how: ps?.how || (e.weekly ? "Spéciale de la semaine (boutique)" : e.shop ? "Disponible en boutique" : q?.how || ""), at: at["emotes:" + e.id] || 0, art: () => accessoryArt("emote", e.id) }); }
-  if (cat === "loadings") for (const l of LOADINGS) { if (COCHONS.secret("loading", l.id)) continue; const q = prog("loading", l.id), ps = passHow("loading", l.id); list.push({ id: l.id, name: l.name, owned: (u.loadings || []).includes(l.id), rank: RANK[l.rar] ?? 1, p: q?.p ?? 0, how: ps?.how || (l.shop ? "Disponible en boutique" : q?.how || ""), at: at["loadings:" + l.id] || 0, art: () => `<img class="ld-thumb" data-ld="${l.id}" alt="">` }); }
+  if (cat === "loadings") for (const l of LOADINGS) { if (horsListe("loading", l.id)) continue; const q = prog("loading", l.id), ps = passHow("loading", l.id); list.push({ id: l.id, name: l.name, owned: (u.loadings || []).includes(l.id), rank: RANK[l.rar] ?? 1, p: q?.p ?? 0, how: ps?.how || (l.shop ? "Disponible en boutique" : q?.how || ""), at: at["loadings:" + l.id] || 0, art: () => `<img class="ld-thumb" data-ld="${l.id}" alt="">` }); }
   if (cat === "profile") { // bannières puis tags
-    for (const b of BANNERS) { if (COCHONS.secret("banner", b.id)) continue; const q = prog("banner", b.id), ps = passHow("banner", b.id); list.push({ id: "b:" + b.id, name: "Bannière " + b.name, owned: (u.banners || []).includes(b.id), rank: RANK[b.rar] ?? (b.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: ps?.how || q?.how || (b.free ? "" : "Disponible en boutique"), at: at["banners:" + b.id] || 0, art: () => `<span class="sa-ban" style="${bannerStyle(b.id)}"></span>` }); }
-    for (const t of TAGS) { if (COCHONS.secret("tag", t.id)) continue; const q = prog("tag", t.id), ps = passHow("tag", t.id); list.push({ id: "t:" + t.id, name: "Tag " + t.name, owned: (u.tags || []).includes(t.id), rank: RANK[t.rar] ?? (t.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: ps?.how || q?.how || (t.free ? "" : "Disponible en boutique"), at: at["tags:" + t.id] || 0, art: () => `<span class="sa-tag">${tagHtml(t.id)}</span>` }); }
+    for (const b of BANNERS) { if (horsListe("banner", b.id)) continue; const q = prog("banner", b.id), ps = passHow("banner", b.id); list.push({ id: "b:" + b.id, name: "Bannière " + b.name, owned: (u.banners || []).includes(b.id), rank: RANK[b.rar] ?? (b.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: ps?.how || q?.how || (b.free ? "" : "Disponible en boutique"), at: at["banners:" + b.id] || 0, art: () => `<span class="sa-ban" style="${bannerStyle(b.id)}"></span>` }); }
+    for (const t of TAGS) { if (horsListe("tag", t.id)) continue; const q = prog("tag", t.id), ps = passHow("tag", t.id); list.push({ id: "t:" + t.id, name: "Tag " + t.name, owned: (u.tags || []).includes(t.id), rank: RANK[t.rar] ?? (t.rar === "super" ? 5 : 1), p: q?.p ?? 0, how: ps?.how || q?.how || (t.free ? "" : "Disponible en boutique"), at: at["tags:" + t.id] || 0, art: () => `<span class="sa-tag">${tagHtml(t.id)}</span>` }); }
   }
   if (cat === "killfx" || cat === "trails") for (const c of cat === "killfx" ? CO.KILLFX : CO.TRAILS) {
     const owned = !!c.free || (u[cat] || []).includes(c.id), q = prog(cat === "killfx" ? "killfx" : "trail", c.id); list.push({ id: c.id, name: c.name, owned, rank: RANK[c.rar] ?? 1, p: q?.p ?? 0, how: c.free ? "De base" : q?.how || "Disponible en boutique", at: at[cat + ":" + c.id] || 0, art: () => cosArt(cat === "killfx" ? "killfx" : "trail", c.id) });
@@ -2151,7 +2154,7 @@ function renderLockerHome() {
     for (const key of k === "profile" ? ["banners", "tags"] : [k]) {
       const owned = u[key];
       for (const item of catalogs[key]) {
-        if (key === "skins" && item.variantOf || COCHONS.secret(key.slice(0, -1), item.id)) continue;
+        if (key === "skins" && item.variantOf || horsListe(key.slice(0, -1), item.id)) continue;
         total++;
         if (owned?.includes(item.id) || (key === "emotes" && !item.quest) ||
             ((key === "killfx" || key === "trails" || key === "poses") && item.free)) o++;

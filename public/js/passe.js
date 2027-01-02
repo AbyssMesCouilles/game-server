@@ -7,6 +7,8 @@ import VUE from "../../shared/passVue.js";
 const $ = id => document.getElementById(id);
 const nb = n => Math.round(n || 0).toLocaleString("fr-FR");
 const TYPE = { skin: "Skin", coat: "Revêtement", banner: "Bannière", tag: "Tag", emote: "Emote", bag: "Sac à dos", loading: "Écran de chargement", mod: "Mod d'arme exclusif", style: "Variante de skin", coins: "Pièces", emotepick: "Emote au choix", pose: "Pose de salon" };
+/** Une tenue du passe bonus est un style d'une tenue déjà gagnée. */
+const genreDe = r => r.type === "skin" && r.bonus ? "Style exclusif" : TYPE[r.type] || "";
 const DESC = {
   skin: "Un look complet, visible par tout le monde en partie.",
   coat: "S'applique à toutes tes armes, ou à une catégorie depuis le casier.",
@@ -35,10 +37,13 @@ export function creerPasse(ctx) {
   const racine = $("tab-pass");
   let sel = null, filtre = "tout", liste = [], xs = [], total = 0, pret = "", M = mesuresPasse(1600, 900), trameId = 0, calmeId = 0, essaiId = 0, avant = "", tour = 0, vise = 0, viseFin = 0;
   const cartes = new Map(), vus = new Map();
+  // Deux rubans, un seul moteur : le passe (1 à 100) et le passe bonus (101 à 200). Rien n'est dédoublé, le contenu est remplacé.
+  let volet = "base";
+  const lots = () => PASS.lots(volet), tous = () => PASS.REWARDS, deux = () => PASS.lots("bonus").length > 0, fin = () => volet === "base" && deux() ? PASS.LEVELS : PASS.MAX;
   const passe = () => ctx.me?.pass || { lvl: 0, into: 0, need: PASS.xpNeed(0), xp: 0 };
   const visible = () => !racine.classList.contains("hidden");
   const vuNiveau = () => { try { return Math.min(passe().lvl, Number(localStorage.getItem(ctx.cleVu()) || 0)); } catch { return passe().lvl; } };
-  const montre = () => sel || VUE.prochaine(passe().lvl) || PASS.REWARDS[PASS.REWARDS.length - 1];
+  const montre = () => sel || VUE.prochaine(passe().lvl, lots()) || lots()[lots().length - 1];
   /** Ne réécrit une zone que si son contenu a changé. */
   const ecrire = (el, html) => { if (vus.get(el) === html) return false; vus.set(el, html); el.innerHTML = html; return true; };
 
@@ -69,15 +74,16 @@ export function creerPasse(ctx) {
 
   // ---------- Gauche : où j'en suis ----------
   function peindreMoi() {
-    const p = passe(), S0 = PASS.SEASON, fini = p.lvl >= PASS.MAX, pct = fini ? 100 : Math.round(p.into / p.need * 100);
-    const neuves = VUE.nouvelles(p.lvl, vuNiveau()), next = VUE.prochaine(p.lvl), gros = VUE.prochainGros(p.lvl), got = PASS.REWARDS.filter(r => r.lvl <= p.lvl).length;
+    const p = passe(), S0 = PASS.SEASON, fini = p.lvl >= fin(), pct = fini ? 100 : Math.round(p.into / p.need * 100);
+    const neuves = VUE.nouvelles(p.lvl, vuNiveau(), tous()), next = VUE.prochaine(p.lvl, lots()), gros = VUE.prochainGros(p.lvl, lots()), got = lots().filter(r => r.lvl <= p.lvl).length;
     const jalon = (r, titre) => `<button class="ps-jalon" data-voir="${r.lvl}" style="--rc:${ctx.couleur[r.rar] || "#888"}"><span class="ps-vig">${art(r)}</span><span><small>${titre}<i> · ${r.lvl}</i></small><b>${r.name}</b><em>${nb(VUE.manque(r.lvl, p.xp))} XP</em></span></button>`;
-    const Q = ctx.me ? VUE.quetes(ctx.me, ctx.statValue) : [];
+    const Q = ctx.me ? VUE.quetes(ctx.me, ctx.statValue, deux() ? 3 : 4) : [];
     const gain = (k, n = PASS.XP[k]) => "+" + nb(PASS.earnedXp(k, n));
     const hist = (p.hist || []).map(h => `${h.name} · ${h.title} : palier ${h.lvl}, récompenses gardées`).join("\n");
     ecrire(moi, `<div class="ps-saison" ${hist ? `title="${hist}"` : ""}><span>${S0.name.toUpperCase()}</span><b>${S0.title}</b><em>⏳ ${S0.end > ctx.maintenant() ? `Encore ${VUE.reste(S0.end - ctx.maintenant())}` : "Saison terminée"}</em></div>
-      <div class="ps-niveau"><strong>${p.lvl}</strong><div><div class="ps-ligne"><b>${fini ? "Passe terminé, bravo !" : `${nb(p.need - p.into)} XP avant le palier ${p.lvl + 1}`}</b></div>
-        <div class="ps-jauge"><i style="transform:scaleX(${pct / 100})"></i></div><div class="ps-ligne ps-doux"><span>${fini ? "" : `${nb(p.into)} / ${nb(p.need)} XP`}</span><span>🎁 ${got} / ${PASS.REWARDS.length}</span></div></div></div>
+      ${deux() ? `<button class="ps-volet" data-volet="${volet === "base" ? "bonus" : "base"}"><img src="${ctx.apercu(volet === "base" ? "s1_glutmother_couture" : "s1_glutmother")}" alt="" draggable="false"><span><small>${volet === "base" ? "PALIERS 101 À 200" : "PALIERS 1 À 100"}</small><b>${volet === "base" ? "Ouvrir le passe bonus" : "Revenir au passe"}</b><em>${volet === "base" ? "20 styles exclusifs" : "Les récompenses de la saison"}</em></span><i>›</i></button>` : ""}
+      <div class="ps-niveau"><strong>${p.lvl}</strong><div><div class="ps-ligne"><b>${fini ? (volet === "base" && deux() ? "Passe terminé : la suite est dans le bonus !" : "Passe terminé, bravo !") : volet === "bonus" && p.lvl < PASS.LEVELS ? `Le bonus démarre après le palier ${PASS.LEVELS}` : `${nb(p.need - p.into)} XP avant le palier ${p.lvl + 1}`}</b></div>
+        <div class="ps-jauge"><i style="transform:scaleX(${pct / 100})"></i></div><div class="ps-ligne ps-doux"><span>${fini ? "" : `${nb(p.into)} / ${nb(p.need)} XP`}</span><span>🎁 ${got} / ${lots().length}</span></div></div></div>
       ${neuves.length ? `<button id="psTout" class="btn primary">TOUT RÉCUPÉRER · ${neuves.length}</button>` : ""}
       ${next ? `<div class="ps-jalons">${jalon(next, "PROCHAINE")}${gros && gros !== next ? jalon(gros, "GROS LOT") : ""}</div>` : ""}
       <div class="ps-titre">${fini ? "TES QUÊTES" : "GAGNER DE L'XP"}</div>
@@ -92,8 +98,8 @@ export function creerPasse(ctx) {
     const equipable = ok && !porte && ctx.possede(r) && ctx.equipable(r.type), essai = r.type !== "coins";
     ecrire(fiche, `<div class="ps-rang" style="--rc:${ctx.couleur[r.rar] || "#ccc"}"><span>${ctx.rarete[r.rar] || ""}</span><b>PALIER ${r.lvl}${r.bonus ? " · BONUS" : ""}</b></div>
       <div class="ps-grand ps-${r.type}" style="--rc:${ctx.couleur[r.rar] || "#ccc"}">${r.type === "coat" ? `<span class="ps-arme"><i style="background:${ctx.coatSw(r.id)}"></i></span>` : art(r)}</div>
-      <h3>${r.name}</h3><div class="ps-sorte">${TYPE[r.type] || ""}${ctx.originLabel(r.type, r.id)}</div>
-      <p>${mod ? `${mod.desc}. ` : ""}${DESC[r.type] || ""}</p>
+      <h3>${r.name}</h3><div class="ps-sorte">${genreDe(r)}${ctx.originLabel(r.type, r.id)}</div>
+      <p>${mod ? `${mod.desc}. ` : ""}${r.type === "skin" && r.bonus ? "Un style réservé au passe bonus. Une fois débloqué, tu le retrouves aussi dans le casier, bouton « STYLES » de sa tenue." : DESC[r.type] || ""}</p>
       ${r.pts ? `<div class="ps-point">⭐ +${r.pts} point${r.pts > 1 ? "s" : ""} de compétence</div>` : ""}
       <div class="ps-etat ${ok ? "ok" : ""}">${ok ? (porte ? "✓ Équipé" : "✓ Débloqué") : `🔒 Encore <b>${nb(besoin)} XP</b>`}</div>
       ${ok ? "" : `<div class="ps-jauge"><i style="transform:scaleX(${tot ? Math.min(1, p.xp / tot).toFixed(3) : 0})"></i></div>`}
@@ -104,26 +110,26 @@ export function creerPasse(ctx) {
   // ---------- Bas : ruban (seules les cartes à l'écran existent) ----------
   const large = r => VUE.gros(r) ? Math.round(M.large * 1.3) : M.large;
   function disposer() {
-    liste = VUE.filtrer(filtre); xs = []; let x = 4;
+    liste = VUE.filtrer(filtre, lots()); xs = []; let x = 4;
     for (const r of liste) { xs.push(x); x += large(r) + 10; }
     total = x; piste.style.width = total + "px";
     for (const c of cartes.values()) c.remove();
     cartes.clear();
-    let f = ""; for (const q of VUE.filtres()) f += `<button class="ps-puce ${q.id === filtre ? "on" : ""}" data-f="${q.id}" aria-pressed="${q.id === filtre}">${q.nom} <i>${q.n}</i></button>`;
+    let f = ""; for (const q of VUE.filtres(lots())) f += `<button class="ps-puce ${q.id === filtre ? "on" : ""}" data-f="${q.id}" aria-pressed="${q.id === filtre}">${q.nom} <i>${q.n}</i></button>`;
     ecrire($("psFiltres"), f);
     const dedans = new Set(liste.map(r => r.lvl)), p = passe(), vu = vuNiveau();
     // Deux médaillons à moins de trois paliers se gêneraient : ils s'écartent chacun de leur côté.
-    const ronds = PASS.REWARDS.filter(r => r.type === "skin" || r.type === "emotepick").map(r => r.lvl), pres = (a, b) => b - a > 0 && b - a < 3;
+    const ronds = lots().filter(r => r.type === "skin" || r.type === "emotepick").map(r => r.lvl), pres = (a, b) => b - a > 0 && b - a < 3;
     const ecart = r => ronds.includes(r.lvl) ? (ronds.some(l => pres(l, r.lvl)) ? "serre-d" : ronds.some(l => pres(r.lvl, l)) ? "serre-g" : "") : "";
-    traits.innerHTML = PASS.REWARDS.map(r => { const g = VUE.gros(r), u = r.type === "skin" && ctx.portraits.get(r.id);
-      return `<span class="ps-trait ${VUE.etat(r, p.lvl, vu)} ${g ? "gros" : ""} ${dedans.has(r.lvl) ? "" : "hors"} ${r.lvl % 10 === 1 ? "debut" : ""} ${ecart(r)}" style="--rc:${ctx.couleur[r.rar] || "#888"}">${r.lvl === 1 || r.lvl % 10 === 0 ? `<s>${r.lvl}</s>` : ""}${r.type === "skin" || r.type === "emotepick" ? `<i>${r.type === "skin" ? `<img ${u ? `src="${u}"` : ""} data-mini="${r.id}" alt="" draggable="false">` : "🔊"}</i>` : ""}</span>`; }).join("");
+    traits.innerHTML = lots().map(r => { const g = VUE.gros(r), u = r.type === "skin" && ctx.portraits.get(r.id);
+      return `<span class="ps-trait ${VUE.etat(r, p.lvl, vu, lots())} ${g ? "gros" : ""} ${dedans.has(r.lvl) ? "" : "hors"} ${r.lvl % 10 === 1 ? "debut" : ""} ${ecart(r)}" style="--rc:${ctx.couleur[r.rar] || "#888"}">${r.lvl === 1 || r.lvl % 10 === 0 ? `<s>${r.lvl}</s>` : ""}${r.type === "skin" || r.type === "emotepick" ? `<i>${r.type === "skin" ? `<img ${u ? `src="${u}"` : ""} data-mini="${r.id}" alt="" draggable="false">` : "🔊"}</i>` : ""}</span>`; }).join("");
   }
   function creerCarte(i) {
-    const r = liste[i], p = passe(), e = VUE.etat(r, p.lvl, vuNiveau()), b = document.createElement("button");
+    const r = liste[i], p = passe(), e = VUE.etat(r, p.lvl, vuNiveau(), lots()), b = document.createElement("button");
     b.className = `ps-carte ${e} ${r.bonus ? "bonus" : ""} ${sel === r ? "sel" : ""}`; b.dataset.i = i; b.tabIndex = -1;
     b.setAttribute("role", "option"); b.setAttribute("aria-selected", String(sel === r));
     b.style.cssText = `--rc:${ctx.couleur[r.rar] || "#888"};width:${large(r)}px;transform:translateX(${xs[i]}px)`;
-    b.innerHTML = `<span class="ps-num">${r.lvl}${r.pts ? `<i title="Point de compétence">⭐${r.pts}</i>` : ""}</span><span class="ps-art">${art(r)}</span><b>${r.name}</b><small>${e === "neuf" ? "NOUVEAU" : e === "suivant" ? `encore ${nb(VUE.manque(r.lvl, p.xp))} XP` : TYPE[r.type] || ""}</small><em>${e === "neuf" ? "!" : e === "acquis" ? "✓" : "🔒"}</em>`;
+    b.innerHTML = `<span class="ps-num">${r.lvl}${r.pts ? `<i title="Point de compétence">⭐${r.pts}</i>` : ""}</span><span class="ps-art">${art(r)}</span><b>${r.name}</b><small>${e === "neuf" ? "NOUVEAU" : e === "suivant" ? `encore ${nb(VUE.manque(r.lvl, p.xp))} XP` : genreDe(r)}</small><em>${e === "neuf" ? "!" : e === "acquis" ? "✓" : "🔒"}</em>`;
     piste.appendChild(b); cartes.set(i, b);
   }
   /** Premier indice dont le bord droit dépasse x. */
@@ -133,10 +139,10 @@ export function creerPasse(ctx) {
     const g = ruban.scrollLeft, l = ruban.clientWidth, a = Math.max(0, indiceA(g) - 2), z = Math.min(liste.length - 1, indiceA(g + l) + 2);
     for (const [i, c] of cartes) if (i < a || i > z) { c.remove(); cartes.delete(i); }
     for (let i = a; i <= z; i++) if (!cartes.has(i)) creerCarte(i);
-    const p0 = PASS.REWARDS.indexOf(liste[indiceA(g + 20)]), p1 = PASS.REWARDS.indexOf(liste[indiceA(g + l - 20)]), n = PASS.REWARDS.length;
+    const p0 = lots().indexOf(liste[indiceA(g + 20)]), p1 = lots().indexOf(liste[indiceA(g + l - 20)]), n = lots().length;
     fenetre.style.left = p0 / n * 100 + "%"; fenetre.style.width = (p1 - p0 + 1) / n * 100 + "%";
-    const milieu = liste[indiceA(g + l / 2)], c = VUE.chapitre(milieu.lvl), premier = PASS.REWARDS.find(r => r.lvl >= c.de);
-    ecrire($("psChapitre"), `<b>${c.bonus ? "Bonus" : ctx.originOf(premier.type, premier.id)?.name || ""}</b> Paliers ${c.de} à ${c.a}`);
+    const milieu = liste[indiceA(g + l / 2)], c = VUE.chapitre(milieu.lvl), premier = lots().find(r => r.lvl >= c.de);
+    ecrire($("psChapitre"), `<b>${c.bonus && !deux() ? "Bonus" : ctx.originOf(premier.type, premier.id)?.name || ""}</b> Paliers ${c.de} à ${c.a}`);
     clearTimeout(calmeId); calmeId = setTimeout(() => { if (visible()) remplir(piste); }, 110);
   }
   const demander = () => { trameId ||= requestAnimationFrame(trame); };
@@ -144,7 +150,7 @@ export function creerPasse(ctx) {
   function remplir(el) { ctx.fillPortraits(el); ctx.fillLoadThumbs(el); }
   /** Petites têtes de la barre, une par une, les plus proches de mon palier d'abord. */
   async function miniatures() {
-    const t = ++tour, lvl = passe().lvl, skins = PASS.REWARDS.filter(r => r.type === "skin").sort((a, b) => Math.abs(a.lvl - lvl) - Math.abs(b.lvl - lvl));
+    const t = ++tour, lvl = passe().lvl, skins = lots().filter(r => r.type === "skin").sort((a, b) => Math.abs(a.lvl - lvl) - Math.abs(b.lvl - lvl));
     for (const r of skins) {
       if (!ctx.portraits.has(r.id)) await new Promise(ok => setTimeout(ok, 160));
       if (t !== tour || !visible()) return;
@@ -173,8 +179,10 @@ export function creerPasse(ctx) {
     if (r.type === "emote") ctx.danser(r.id);
     if (r.type === "emotepick") ctx.danser(PASS.PICK_EMOTES[0]);
   }
+  /** Change de ruban : les cartes et la barre sont refaites à la place des anciennes. */
+  function versVolet(v) { if (v === volet) return; lacher(); volet = v; racine.dataset.volet = v; filtre = "tout"; pret = ""; glisse = null; rafraichir(); centrer(montre(), false); }
   function choisir(r, { doux = true, attente = 0, son = true } = {}) {
-    if (!r) return;
+    if (!r) return; if (!lots().includes(r)) versVolet(r.bonus && deux() ? "bonus" : "base");
     if (!liste.includes(r)) { filtre = "tout"; disposer(); }
     sel = r;
     for (const [i, c] of cartes) { const on = liste[i] === r; c.classList.toggle("sel", on); c.setAttribute("aria-selected", String(on)); }
@@ -199,7 +207,7 @@ export function creerPasse(ctx) {
     return ctx.possede(r) ? `<button class="ps-mettre" data-mettre="${r.lvl}">ÉQUIPER</button>` : `<button class="ps-mettre" data-voir="${r.lvl}">VOIR</button>`;
   }
   function toutPrendre() {
-    const p = passe(), N = VUE.nouvelles(p.lvl, vuNiveau()); if (!N.length) return;
+    const p = passe(), N = VUE.nouvelles(p.lvl, vuNiveau(), tous()); if (!N.length) return;
     try { localStorage.setItem(ctx.cleVu(), String(p.lvl)); } catch {}
     ctx.pastilles(); ctx.son("levelup");
     const pts = N.reduce((s, r) => s + (r.pts || 0), 0);
@@ -238,8 +246,9 @@ export function creerPasse(ctx) {
   /** Compte mis à jour : ne redessine que ce qui a bougé. */
   function rafraichir() {
     if (!visible()) return;
-    const p = passe(), cle = [PASS.SEASON.id, p.lvl, vuNiveau(), filtre, M.carte].join("|");
-    if (cle !== pret) { if (sel && !PASS.REWARDS.includes(sel)) sel = null; pret = cle; const g = ruban.scrollLeft; disposer(); ruban.scrollLeft = g; miniatures(); }
+    if (volet === "bonus" && !deux()) { volet = "base"; racine.dataset.volet = volet; }
+    const p = passe(), cle = [PASS.SEASON.id, volet, p.lvl, vuNiveau(), filtre, M.carte].join("|");
+    if (cle !== pret) { if (sel && !lots().includes(sel)) sel = null; pret = cle; const g = ruban.scrollLeft; disposer(); ruban.scrollLeft = g; miniatures(); }
     else for (const c of cartes.values()) if (c.classList.contains("suivant")) c.querySelector("small").textContent = `encore ${nb(VUE.manque(liste[c.dataset.i].lvl, p.xp))} XP`;
     peindreMoi(); peindreFiche(); demander();
   }
@@ -253,14 +262,15 @@ export function creerPasse(ctx) {
   racine.addEventListener("click", e => {
     const t = e.target.closest("button"); if (e.target === ouvre) { fermerLots(); return; } if (!t) return;
     if (t.id === "psTout") return toutPrendre();
-    if (t.id === "psIci") { ctx.son("click"); return centrer(VUE.prochaine(passe().lvl) || montre(), true); }
+    if (t.id === "psIci") { ctx.son("click"); return centrer(VUE.prochaine(passe().lvl, lots()) || montre(), true); }
     if ("ferme" in t.dataset) { fermerLots(); ctx.son("click"); return; }
     if (t.dataset.mettre) {
-      ctx.equiper(PASS.REWARDS.find(r => r.lvl === Number(t.dataset.mettre)));
+      ctx.equiper(tous().find(r => r.lvl === Number(t.dataset.mettre)));
       const fait = document.createElement("span"); fait.className = "ps-mis"; fait.textContent = "✓ Équipé"; t.replaceWith(fait);
       ouvre.querySelector("[data-ferme]")?.focus({ preventScroll: true }); return;
     }
-    if (t.dataset.voir) { fermerLots(); return choisir(PASS.REWARDS.find(r => r.lvl === Number(t.dataset.voir))); }
+    if (t.dataset.voir) { fermerLots(); return choisir(tous().find(r => r.lvl === Number(t.dataset.voir))); }
+    if (t.dataset.volet) { ctx.son("open"); return versVolet(t.dataset.volet); }
     if (t.dataset.f) { filtre = t.dataset.f; pret = ""; ctx.son("click"); rafraichir(); return centrer(montre(), false); }
     if (t.dataset.genre) { ctx.son("click"); return ctx.versQuete(t.dataset.genre, t.dataset.q, t.querySelector("b").textContent); }
     if (t.dataset.i) return choisir(liste[t.dataset.i]);
@@ -286,12 +296,12 @@ export function creerPasse(ctx) {
   ruban.addEventListener("click", e => { if (avant) { avant = ""; e.stopPropagation(); } }, true);
   // barre des paliers : cliquer va droit au palier, glisser parcourt tout le passe
   let balaye = false;
-  const surBarre = e => { const R = traits.getBoundingClientRect(), i = Math.floor((e.clientX - R.left) / R.width * PASS.REWARDS.length); return PASS.REWARDS[Math.max(0, Math.min(PASS.REWARDS.length - 1, i))]; };
+  const surBarre = e => { const R = traits.getBoundingClientRect(), i = Math.floor((e.clientX - R.left) / R.width * lots().length); return lots()[Math.max(0, Math.min(lots().length - 1, i))]; };
   barre.addEventListener("pointerdown", e => { if (e.button) return; balaye = true; barre.setPointerCapture(e.pointerId); centrer(surBarre(e), false); });
   barre.addEventListener("pointermove", e => {
-    const r = surBarre(e), i = PASS.REWARDS.indexOf(r); if (balaye) centrer(r, false);
-    ecrire(bulle, `<b>${r.lvl}</b> ${r.name} <small>${TYPE[r.type] || ""}</small>`); bulle.classList.remove("hidden");
-    bulle.style.left = Math.max(8, Math.min(92, (i + .5) / PASS.REWARDS.length * 100)) + "%";
+    const r = surBarre(e), i = lots().indexOf(r); if (balaye) centrer(r, false);
+    ecrire(bulle, `<b>${r.lvl}</b> ${r.name} <small>${genreDe(r)}</small>`); bulle.classList.remove("hidden");
+    bulle.style.left = Math.max(8, Math.min(92, (i + .5) / lots().length * 100)) + "%";
   });
   barre.addEventListener("pointerup", e => { if (!balaye) return; balaye = false; const r = surBarre(e); if (liste.includes(r)) choisir(r, { doux: false }); });
   barre.addEventListener("pointercancel", () => { balaye = false; });

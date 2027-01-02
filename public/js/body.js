@@ -64,8 +64,10 @@ export const MORPHS = {
 export const MATS = {
   main: { roughness: .66, metalness: .03 }, metal: { roughness: .32, metalness: .78 }, shiny: { roughness: .28, metalness: .12 }, rough: { roughness: .96, metalness: 0 },
 };
-const col = new Map(), tone = c => { if (c?.isColor) return c; let x = col.get(c); if (!x) col.set(c, x = new T.Color(c)); return x; };
-export const shade = (c, k) => new T.Color(c).multiplyScalar(k), blendColor = (a, b, k) => new T.Color(a).lerp(new T.Color(b), k);
+/** Styles exclusifs (bonus/styles.js) : pendant la fabrication d'une tenue, chaque couleur écrite dans sa coupe peut en devenir une autre. */
+let table = null; export const poseTeinte = t => { table = t || null; }, teinte = c => table && typeof c === "string" ? (table.vu?.add(c), table[c] || c) : c;
+const col = new Map(), tone = c => { if (c?.isColor) return c; c = teinte(c); let x = col.get(c); if (!x) col.set(c, x = new T.Color(c)); return x; };
+export const shade = (c, k) => new T.Color(teinte(c)).multiplyScalar(k), blendColor = (a, b, k) => new T.Color(teinte(a)).lerp(new T.Color(teinte(b)), k);
 
 export class Atelier {
   /** Mesures complètes d'une fiche : gabarit + réglages. */

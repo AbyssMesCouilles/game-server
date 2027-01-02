@@ -4,7 +4,7 @@
 // Repères : buste en mètres (taille vers 1,12, épaules 1,42, cou 1,50) ; membres de 0 à 1 (haut) puis 1 à 2 (bas).
 // Angle 0 = devant, 90° = côté extérieur (buste : gauche du personnage), 180° = derrière.
 import * as T from "three";
-import { Atelier, RAD, TAU, fitBody, starGeo, shade } from "./body.js";
+import { teinte, Atelier, RAD, TAU, fitBody, starGeo, shade } from "./body.js";
 import { OLD } from "./oldBodies.js";
 import { TENUES } from "./sugarAtelierTenues.js";
 import { COUTURE } from "./sugarCouture.js";
@@ -12,6 +12,7 @@ import { DEFILE } from "./sugarDefile.js";
 import { PARADE } from "./sugarParade.js";
 import { V3_COUPES } from "./vague3/tenues.js";
 import { IDEES_COUPES } from "./idees/tenue.js";
+import { bonusCoupes } from "./bonus/styles.js";
 
 const CREAM = "#fff7ed", SNOW = "#fffaff", ROSE = "#ff689e", GOLD = "#ffc867", INK = "#2c1d39", MINT = "#75e7d1";
 const d = x => x * RAD, both = f => { f("Left", 1); f("Right", -1); };
@@ -191,6 +192,7 @@ function cargo(A, M, dark) {
 }
 
 Object.assign(DRESS, OLD, TENUES, COUTURE, DEFILE, PARADE, V3_COUPES, IDEES_COUPES);
+Object.assign(DRESS, bonusCoupes(DRESS));
 export const isAtelier = id => id in DRESS;
 const spec = id => { const D = DRESS[id]; return { morph: D.morph, ...(D.spec || {}) }; };
 /** Proportions du skin, à poser sur les os de CHAQUE personnage qui le porte. */
@@ -198,5 +200,5 @@ export function fitSugar(id, bones) { const A = Atelier.measure(spec(id)); fitBo
 /** Coud le corps du skin. Renvoie l'Atelier, prêt pour A.sew(pièces de la tête, os du visage). */
 export function sewSugar(id, M, bones) {
   const D = DRESS[id], A = new Atelier(bones, spec(id)), c = { coat: M.chest.col, pants: M.pelvis.col, trim: M.trim, shoe: M.foot.col, skin: M.head.col, hair: M.face?.hair, glove: M.hand.col };
-  A.look = D.look; D.make(A, c, M); if (D.hands !== false) A.hands({ color: c.glove, nails: D.glove ? false : D.nails, glove: D.glove || false }); return A;
+  A.look = D.look; D.make(A, c, M); if (D.hands !== false) A.hands({ color: teinte(c.glove), nails: D.glove ? false : D.nails, glove: typeof D.glove === "string" ? teinte(D.glove) : D.glove || false }); return A;
 }

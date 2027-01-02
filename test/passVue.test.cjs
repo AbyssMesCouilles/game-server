@@ -15,7 +15,7 @@ test("niveau, prochaine récompense et XP manquante concordent avec le serveur",
     if (p.lvl < PASS.MAX) assert.equal(V.manque(p.lvl + 1, xp), p.need - p.into); else assert.equal(n, null);
     if (n) assert.ok(V.manque(n.lvl, xp) > 0 && n.lvl > p.lvl);
   }
-  assert.equal(V.prochaine(100).lvl, 105);
+  assert.equal(V.prochaine(100).lvl, 101); assert.equal(V.prochaine(100, PASS.lots("base")), null); assert.equal(V.prochaine(40, PASS.lots("bonus")).lvl, 101);
   assert.equal(V.prochainGros(0).lvl, 10);
 });
 test("états et nouveautés", () => {
@@ -27,7 +27,7 @@ test("états et nouveautés", () => {
 test("groupes de dix et bonus", () => {
   assert.deepEqual(V.chapitre(30), { de: 21, a: 30, bonus: false });
   assert.deepEqual(V.chapitre(31), { de: 31, a: 40, bonus: false });
-  assert.deepEqual(V.chapitre(120), { de: 101, a: 120, bonus: true });
+  assert.deepEqual(V.chapitre(120), { de: 111, a: 120, bonus: true }); assert.deepEqual(V.chapitre(200), { de: 191, a: 200, bonus: true }); assert.deepEqual(V.chapitre(40, 30, 50), { de: 31, a: 50, bonus: true });
 });
 test("temps restant", () => {
   assert.equal(V.reste(0), "terminée"); assert.equal(V.reste(30000), "1 min");

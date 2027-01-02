@@ -15,7 +15,7 @@ function register(items, set) {
 for(const season of PASS.SEASONS) {
   for(const r of season.rewards) {
     if(r.type==="coins" || r.type==="emotepick")continue;
-    const name = season.id === 1 && r.lvl > 30 ? chapters[Math.min(7, Math.floor((r.lvl-31)/10))] : season.title;
+    const name = season.id === 1 && r.lvl > 30 ? (r.bonus ? PASS.CHAPITRES_BONUS[Math.floor((r.lvl-101)/10)] : chapters[Math.min(6, Math.floor((r.lvl-31)/10))]) : season.title;
     groups.set(r.type+":"+r.id,make(season.id,name));
   }
 }
@@ -45,6 +45,7 @@ register(["skin:s1_lumignon","skin:s1_barberose","skin:s1_tess","skin:s1_vermill
 register(["skin:s1_altesse","skin:s1_toutou","skin:s1_carton","skin:s1_languette","emote:s1_feve","emote:s1_sculpteur","bag:s1_bonbonne","bag:s1_remontoir","coat:s1_bouquetfinal","coat:s1_papierbulle","coat:s1_baudruche","coat:s1_cartonplein","pose:s1_bolide","killfx:s1_pfuit","trail:s1_gommettes","banner:s1_menagerie","tag:s1_roifeve","tag:s1_gonfleabloc"],make(1,"Fête surprise"));
 register(["emote:s1_photobande","emote:s1_juges","emote:s1_soleil123","bag:s1_sacasac","pose:s1_attente","killfx:s1_dixsurdix","banner:s1_bordnuage","banner:s1_souvenirs","tag:s1_pasmoi","tag:s1_promis","loading:s1_ecran_bande"],make(1,"La bande au complet"));
 register(require("./shop.json").items.filter(i => i.idee).map(i => i.type + ":" + i.id), Object.freeze({ season: 0, name: "Hors-série", label: "Hors-série" }));
+register(["banner:s1_occultation","bag:s1_ailesclipse","coat:s1_ornoir","skin:s1_glutmother_eclipse"],make(1,"Éclipse"));
 register(["pose:none"],sky);
 register(require("./cochons").REWARDS.filter(r => r.type !== "coins").map(r => r.type + ":" + r.id), Object.freeze({ season: 1, name: "Passe cochons", label: "Exclusif · janvier 2027" }));
 const louis=make(0,"Louis");

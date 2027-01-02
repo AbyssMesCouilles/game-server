@@ -1,6 +1,6 @@
 const options = {
   escalade:"Escalade d’armes", dance:"Valse des armes", temporary:"Modes temporaires",
-  decharge:"Décharge", effects:"Effets avancés"
+  decharge:"Décharge", heist:"Braquage", minuit:"Minuit Bis", cochon:"Attrape-cochon", piaule:"La piaule", effects:"Effets avancés"
 };
 const pack = (mode,format) => mode==="lava" ? "temporary" : mode==="reverse" ? "escalade" :
   mode==="escalade" && format==="dance" ? "dance" : mode;

@@ -31,8 +31,8 @@ function etat(r, lvl, vu, rewards = PASS.REWARDS) {
 }
 /** Groupe de dix paliers (ou bonus) qui contient ce palier : { de, a, bonus }. */
 function chapitre(lvl, levels = PASS.LEVELS, max = PASS.MAX) {
-  if (lvl > levels) return { de: levels + 1, a: max, bonus: true };
   const de = Math.floor((Math.max(1, lvl) - 1) / 10) * 10 + 1;
+  if (lvl > levels) return max - levels > 20 ? { de, a: Math.min(max, de + 9), bonus: true } : { de: levels + 1, a: max, bonus: true };
   return { de, a: Math.min(levels, de + 9), bonus: false };
 }
 /** Temps restant lisible : « 12 j 4 h », « 5 h 10 min », « terminée ». */

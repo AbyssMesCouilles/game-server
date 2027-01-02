@@ -4,9 +4,10 @@
 /** Début de la Saison 1 (minuit, heure de Paris). C'est la SEULE date à changer pour l'avancer ou la retarder. */
 const S1_START = Date.UTC(2026, 11, 27, 23); // 28 décembre 2026
 const S1_END = Date.UTC(2027, 1, 28, 23); // 1er mars 2027
-const XP_RAMP = 30; // Les seuils historiques restent inchangés, même après extension du passe.
-/** XP pour passer du niveau lvl au niveau lvl + 1 (de plus en plus long ; niveaux bonus : 4 200 chacun). */
-const xpNeed = lvl => lvl < XP_RAMP ? 900 + 100 * lvl : 4200;
+const BONUS = require("./passBonus");
+const XP_RAMP = 30, XP_BONUS = 100; // Les seuils historiques restent inchangés, même après extension du passe.
+/** XP pour passer du niveau lvl au niveau lvl + 1 (de plus en plus long ; 4 200 à partir du 30, 3 000 dans le passe bonus). */
+const xpNeed = lvl => lvl < XP_RAMP ? 900 + 100 * lvl : lvl < XP_BONUS ? 4200 : 3000;
 /** Niveau atteint avec cette XP totale, et avancement dans le niveau en cours. */
 function levelOf(xp, season = current()) {
   const MAX = season.max;
@@ -173,12 +174,12 @@ const REWARDS_S1 = [
   R(98, "tag", "s1_ame", "Âme rebelle", "hard"),
   R(99, "pose", "s1_clin", "Œil pour œil", "epic"),
   R(100, "skin", "s1_glutmother", "Glutmother", "super"),
-  // Éclipse
-  R(105, "banner", "s1_occultation", "Occultation", "super", { bonus: true }),
-  R(110, "bag", "s1_ailesclipse", "Ailes d’éclipse", "super", { bonus: true }),
-  R(115, "coat", "s1_ornoir", "Poussière d’éclipse", "super", { bonus: true }),
-  R(120, "skin", "s1_glutmother_eclipse", "Glutmother - Éclipse", "super", { bonus: true }),
+  // Passe bonus : niveaux 101 à 200, sur son propre ruban (voir passBonus.js)
+  ...BONUS.recompenses(R),
 ];
+/** Objets des anciens niveaux 105 à 120, retirés du passe : ceux qui les ont les gardent, les autres ne les voient plus. */
+const RETIRES = new Set(["banner:s1_occultation", "bag:s1_ailesclipse", "coat:s1_ornoir", "skin:s1_glutmother_eclipse"]);
+const retire = (type, id) => RETIRES.has(type + ":" + id);
 /** Emotes super légendaires (musique et mise en scène) parmi lesquelles choisir au niveau 50. */
 const PICK_EMOTES = ["watchawatcha", "pinkdiamond", "coconus", "92i", "ohreally", "shootingstars", "fukjerk", "ifyouknow", "x2x4x8", "longwayhome", "check"];
 
@@ -186,8 +187,14 @@ const PICK_EMOTES = ["watchawatcha", "pinkdiamond", "coconus", "92i", "ohreally"
 /** Dans l'ordre. Une saison se termine quand la suivante commence ; la dernière reste affichée après sa fin. */
 const SEASONS = [
   { id: 0, levels: 30, max: 50, name: "Saison 0", title: "Origines", start: Date.UTC(2026, 11, 21), end: S1_START, rewards: REWARDS_S0 },
-  { id: 1, levels: 100, max: 120, name: "Saison 1", title: "Ciel de sucre", start: S1_START, end: S1_END, rewards: REWARDS_S1 },
+  { id: 1, levels: 100, max: 200, volets: true, name: "Saison 1", title: "Ciel de sucre", start: S1_START, end: S1_END, rewards: REWARDS_S1 },
 ];
+/** Récompenses d'un ruban : « base » ou « bonus ». Une saison sans passe bonus à part tient sur un seul ruban. */
+const rubans = new Map();
+function lots(volet, s = current()) {
+  let r = rubans.get(s); if (!r) rubans.set(s, r = s.volets ? { base: s.rewards.filter(x => !x.bonus), bonus: s.rewards.filter(x => x.bonus) } : { base: s.rewards, bonus: [] });
+  return r[volet] || r.base;
+}
 const byId = id => SEASONS.find(s => s.id === id) || null;
 /** Saison en cours à cette date. */
 function seasonAt(now = Date.now()) {
@@ -214,5 +221,6 @@ module.exports = {
   SEASONS, S1_START, S1_END, byId, seasonAt, isLive, follow, sourceOf,
   get LEVELS() { return current().levels; },
   get MAX() { return current().max; },
+  lots, retire, CHAPITRES_BONUS: BONUS.CHAPITRES,
   xpNeed, levelOf, XP, earnedXp, XP_LABEL, PICK_EMOTES,
 };

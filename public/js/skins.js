@@ -13,6 +13,8 @@ import "./vague3/sacs.js";
 import { SACS_IDEES } from "./idees/sacs.js";
 import { IDEES_MODELS, IDEES_SKINS, teteDe } from "./idees/tenue.js";
 export { teteDe };
+import { poseTeinte, teinte } from "./body.js";
+import { bonusModeles, BONUS_SKINS } from "./bonus/styles.js";
 import { ATELIER_BAG_ICONS, atelierPack, isAtelierPack } from "./sugarAtelierSacs.js";
 import {SUGAR_SKINS,SUGAR_MODELS,SKY_BAGS,dressSugar,makeSugarPack} from "./candySky.js";
 import { SoftBox as RoundedBoxGeometry, cachedAccessory, cacheAccessory, compileOutfit, makeOutfit } from "./outfitBatch.js";
@@ -457,8 +459,8 @@ SKINS.push(
   { id: "reveur", name: "Rêveur", rar: C.easy, pat: "waves", cols: ["#c8e0ff", "#a0c8f8", "#ffffff"], acc: ["halo"], accCol: "#fff4c0", glow: "#fff4c0", shop: true },
   { id: "sentinelle", name: "Sentinelle", rar: C.super, pat: "holo", cols: ["#0a0f2a", "#1a2a6a", "#7af0ff", "#ff6ad5"], metal: 0.55, rough: 0.25, acc: ["visorBand", "pauldrons", "crest"], accCol: "#7af0ff", accMetal: 0.6, glow: "#7af0ff", pass: true },
 );
-Object.assign(MODELS,SUGAR_MODELS,ATELIER_MODELS,COUTURE_MODELS,DEFILE_MODELS,PARADE_MODELS,V3_MODELS,IDEES_MODELS);
-SKINS.push(...SUGAR_SKINS,...ATELIER_SKINS,...COUTURE_SKINS,...DEFILE_SKINS,...PARADE_SKINS,...V3_SKINS,...IDEES_SKINS);
+Object.assign(MODELS,SUGAR_MODELS,ATELIER_MODELS,COUTURE_MODELS,DEFILE_MODELS,PARADE_MODELS,V3_MODELS,IDEES_MODELS,bonusModeles(SUGAR_MODELS));
+SKINS.push(...SUGAR_SKINS,...ATELIER_SKINS,...COUTURE_SKINS,...DEFILE_SKINS,...PARADE_SKINS,...V3_SKINS,...IDEES_SKINS,...BONUS_SKINS);
 for (const s of SKINS) SKIN_BY_ID[s.id] = s;
 /** Styles disponibles pour chaque skin (id "skin~style"), débloqués en faisant des éliminations avec ce skin. */
 export const SKIN_STYLES = STYLE_DATA.STYLES;
@@ -471,16 +473,29 @@ export const baseSkinId = id => String(id || "default").split("~")[0];
 export const skinStyleOf = id => String(id || "").split("~")[1] || null;
 
 /** Construit le modèle sur les os du personnage. Renvoie les meshes ajoutés et leurs matières (propres au personnage, pour le flash). */
-const MODEL_GEOS = new Map(); // modèle + squelette → géométries (jamais libérées : partagées)
+const MODEL_GEOS = new Map(); // modèle + squelette → géométries partagées
+// Une tenue essayée pèse 1 à 4 Mo : au-delà de 48 gardées, celles que plus personne ne porte depuis le plus longtemps sont rendues.
+const GARDES = 48; let horloge = 0;
+const porte = (patron, bones) => { const m = makeOutfit(patron, bones); patron.portees = (patron.portees || 0) + 1; patron.vu = ++horloge; m.patron = patron; return m; };
+export function rendModele(model) {
+  const P = model?.patron; if (!P) return; model.patron = null; P.portees--; P.vu = ++horloge;
+  while (MODEL_GEOS.size > GARDES) { let cle = null, vieux = Infinity; for (const [k, x] of MODEL_GEOS) if (!(x.portees > 0) && x.vu < vieux) { vieux = x.vu; cle = k; } if (!cle) return; for (const g of MODEL_GEOS.get(cle).groups) { g.geometry.dispose(); g.material.dispose(); } MODEL_GEOS.delete(cle); }
+}
+/** Diagnostic (essais) : tenues gardées en mémoire. */
+export const tenuesGardees = () => MODEL_GEOS.size;
 // os dont l'échelle et la longueur servent à construire les formes d'un modèle (clé du partage des géométries)
 const SIG_SCALE = [...new Set([...SEGS.map(x => x[0]), "Head", "LeftHand", "RightHand", "Spine1", "Spine2", "Hips", "LeftLeg", "RightLeg", "LeftArm", "RightArm", "LeftForeArm", "RightForeArm"])];
 const SIG_LEN = SEGS.map(x => x[1]);
 export function buildModel(name, bones) {
+  const t = MODELS[name]?.teinte; if (!t) return fabriqueModele(name, bones);
+  poseTeinte(t); try { return fabriqueModele(name, bones); } finally { poseTeinte(null); }
+}
+function fabriqueModele(name, bones) {
   const M = MODELS[name]; if (!M) return null;
   const soft = isAtelier(name); if (soft) { fitSugar(name, bones); bones.Hips.updateMatrixWorld(true); }
   const old = soft && !M.sugar; // cheveux, cornes, bandages et tenue refaits dans oldBodies.js
   const mats = new Map(), meshes = [], nodes = []; let face = null;
-  const mat = col => { if (!mats.has(col)) mats.set(col, new THREE.MeshStandardMaterial({ color: col, roughness: M.rough ?? 0.6, metalness: old && M.face ? 0.05 : M.metal || 0.05 })); return mats.get(col); };
+  const mat = brut => { const col = teinte(brut); if (!mats.has(col)) mats.set(col, new THREE.MeshStandardMaterial({ color: col, roughness: M.rough ?? 0.6, metalness: old && M.face ? 0.05 : M.metal || 0.05 })); return mats.get(col); };
   const sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
   // Géométries partagées par tous les personnages qui portent ce modèle (avant : chacun refaisait et renvoyait à la
   // carte graphique 90 à 165 tampons à son apparition, 2 à 18 ms). La clé reprend tout ce qui sert à les construire
@@ -490,7 +505,7 @@ export function buildModel(name, bones) {
   for (const k of SIG_SCALE) { const bn = bones[k]; if (bn) { bn.getWorldScale(sc); sig.push(Math.round(sc.x * 1e4)); } else sig.push("-"); }
   for (const k of SIG_LEN) { const bn = bones[k]; sig.push(bn ? Math.round(bn.position.length() * 1e4) : "-"); }
   const key=sig.join("|"), saved=MODEL_GEOS.get(key);
-  if(saved)return makeOutfit(saved,bones);
+  if(saved)return porte(saved,bones);
   const addTo = (bone, geo, col, opts = {}) => {
     const g=typeof geo==="function" ? geo() : geo;
     const m = new THREE.Mesh(g, opts.material || mat(col)); m.castShadow = true;
@@ -523,7 +538,7 @@ export function buildModel(name, bones) {
     head.getWorldScale(sc); const s = sc.x || 1, j = M.head, g = () => shapeGeo(j, (j.h || j.a * 2) / s, s); // hauteur à l'échelle de l'os (sinon tête cylindrique = disque invisible)
     const h = addTo(head, g, j.col, { pos: new THREE.Vector3(0, (j.oy || 0.1) / s, 0) }); if (j.sy) h.scale.y = j.sy;
     const at = (x, y, z) => new THREE.Vector3(x / s, (j.oy + y) / s, z / s);
-    const glow = c => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.5 });
+    const glow = brut => { const c = teinte(brut); return new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.5 }); };
     // ---- visage : petits os (yeux, sourcils, bouche) que les expressions font bouger (voir faces.js) ----
     const v = (x, y, z) => new THREE.Vector3(x / s, y / s, z / s);
     const bone = (parent, pos) => { const b = new THREE.Bone(); b.name = "visage"; b.position.copy(pos); parent.add(b); nodes.push(b); return b; };
@@ -701,7 +716,7 @@ export function buildModel(name, bones) {
   if (sewn) Object.assign(pattern, sewn);
   pattern.tailoredFeet = (fitted || soft) && !!M.foot;
   MODEL_GEOS.set(key,pattern);
-  return makeOutfit(pattern,bones);
+  return porte(pattern,bones);
 }
 
 // ---------- Styles évolutifs : armure en trois paliers, posée sur n'importe quel skin ----------

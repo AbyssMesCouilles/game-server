@@ -36,7 +36,7 @@ test("chaque récompense du passe et chaque objet de boutique existe vraiment", 
   const v3 = (...l) => l.map(f => src("vague3/" + f).split(/\r?\n/).filter(x => !/^\s*(\/\/|\/\*\*| \*)/.test(x)).join("\n")).join("\n"), cle = (texte, id) => new RegExp(`\\b${id}[:(]`).test(texte);
   const v3Emotes = v3("emotesA.js", "emotesB.js", "emotesC.js"), v3Motifs = v3("motifsA.js", "motifsB.js"), v3Poses = v3("poses.js"), v3Ecrans = v3("ecrans.js"), V3P = require("../public/js/vague3/profil.json");
   const poses = [...(src("lobbyPose.js") + v3Poses).matchAll(/\{id:"(\w+)",name:"([^"]+)"/g)].map(m => m[1]);
-  const char = src("character.js"), faces = src("faces.js"), items = src("items.js"), load = src("loadscreens.js"), skins = src("skins.js") + src("candySky.js") + src("sugarAtelierTenues.js") + src("sugarCouture.js") + src("sugarDefile.js") + src("sugarParade.js") + v3("tenuesA.js", "tenuesB.js", "tenuesC.js", "tenuesD.js", "tenuesE.js");
+  const char = src("character.js"), faces = src("faces.js"), items = src("items.js"), load = src("loadscreens.js"), skins = src("skins.js") + src("candySky.js") + src("sugarAtelierTenues.js") + src("sugarCouture.js") + src("sugarDefile.js") + src("sugarParade.js") + v3("tenuesA.js", "tenuesB.js", "tenuesC.js", "tenuesD.js", "tenuesE.js") + src("bonus/styles.js");
   const P = require("../shared/profile.json"), W = require("../shared/weapons.json"); P.banners = [...P.banners, ...V3P.banners]; P.tags = [...P.tags, ...V3P.tags];
   const has = {
     skin: id => skins.includes(`"${id}"`), bag: id => require("../shared/backpacks.json").some(b => b.id === id),
@@ -49,9 +49,9 @@ test("chaque récompense du passe et chaque objet de boutique existe vraiment", 
   };
   for (const S of PASS.SEASONS) {
     for (const r of S.rewards) assert(has[r.type](r.id), `${S.name}, niveau ${r.lvl} : ${r.type} ${r.id}`);
-    const count = S.id === 1 ? 100 : 30;
-    assert.deepEqual(S.rewards.map(r => r.lvl), [...Array.from({ length: count }, (_, i) => i + 1), count+5, count+10, count+15, count+20]);
-    assert.deepEqual(S.rewards.filter(r => r.bonus).map(r => r.lvl), [5,10,15,20].map(d => count + d));
+    const count = S.id === 1 ? 100 : 30, apres = S.id === 1 ? Array.from({ length: 100 }, (_, i) => 101 + i) : [35, 40, 45, 50];
+    assert.deepEqual(S.rewards.map(r => r.lvl), [...Array.from({ length: count }, (_, i) => i + 1), ...apres]);
+    assert.deepEqual(S.rewards.filter(r => r.bonus).map(r => r.lvl), apres);
     assert.equal(new Set(S.rewards.map(r => r.type + r.id)).size, S.rewards.length);
   }
   assert.equal(S1.rewards.reduce((n, r) => n + (r.pts || 0), 0), S0.rewards.reduce((n, r) => n + (r.pts || 0), 0));
@@ -169,7 +169,7 @@ test("Minuit Bis et cartes du ciel : statistiques, quêtes et succès", t => {
 
 test("passe étendu : rattrapage des trous S1, des XP au-delà de 50 et aucune double attribution", t => {
   horloge(t, S1.start + DAY);
-  assert.deepEqual([PASS.LEVELS, PASS.MAX], [100,120]);
+  assert.deepEqual([PASS.LEVELS, PASS.MAX], [100,200]);
   assert.equal(PASS.levelOf(xpAt(120), S0).lvl, 50);
   const acc = compte({ pass: {s:1, xp:xpAt(60), got:50}, emotePicks:1, coins:2000 });
   prog.ensure(acc);
@@ -185,10 +185,21 @@ test("passe étendu : rattrapage des trous S1, des XP au-delà de 50 et aucune d
   assert.deepEqual(saved.unlocked,acc.unlocked);
   assert.equal(saved.coins,acc.coins);
   assert.equal(saved.emotePicks,acc.emotePicks);
-  saved.pass.xp=xpAt(120)-1;
+  saved.pass.xp=xpAt(200)-1;
   const news=prog.record(saved,"game").filter(x=>x.type==="pass");
-  assert.deepEqual(news.slice(-5).map(x=>x.lvl),[100,105,110,115,120]);
-  assert.equal(saved.unlocked.skins.filter(x=>x==="s1_glutmother_eclipse").length,1);
+  assert.deepEqual(news.slice(-5).map(x=>x.lvl),[196,197,198,199,200]);
+  assert.equal(saved.unlocked.skins.filter(x=>x==="s1_glutmother_couture").length,1); assert(!saved.unlocked.skins.includes("s1_glutmother_eclipse"));
   assert.equal(prog.passView(saved).need,0);
   assert(!prog.record(saved,"game").some(x=>x.type==="pass"));
+});
+
+test("passe bonus : les paliers déjà dépassés sont remis une seule fois, les objets retirés restent à ceux qui les ont", () => {
+  const vieux = compte(); prog.ensure(vieux); delete vieux.passBonus; vieux.pass = { s: 1, xp: xpAt(112), got: 112 }; vieux.unlocked.skins.push("s1_glutmother_eclipse"); const pieces = vieux.coins || 0;
+  const a = structuredClone(vieux); prog.ensure(a);
+  for (const id of ["s1_sorbet_cassis", "s1_sorbet_boreal", "s1_glutmother_eclipse"]) assert(a.unlocked.skins.includes(id), id);
+  assert(a.unlocked.coats.includes("s1_cuirdenuit") && !a.unlocked.skins.includes("s1_alizee_couchant")); assert.equal(a.coins - pieces, 500);
+  const b = structuredClone(a); prog.ensure(b); assert.equal(b.coins, a.coins);
+  assert(PASS.retire("skin", "s1_glutmother_eclipse") && !PASS.sourceOf("skin", "s1_glutmother_eclipse"));
+  assert.equal(PASS.lots("base", S1).length, 100); assert.equal(PASS.lots("bonus", S1).length, 100); assert.equal(PASS.lots("base", S0), S0.rewards);
+  assert.equal(S1.rewards.filter(r => r.bonus && r.type === "skin").length, 20); assert.equal(S1.rewards.at(-1).id, "s1_glutmother_couture");
 });

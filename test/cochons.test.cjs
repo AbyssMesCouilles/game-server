@@ -9,7 +9,7 @@ test("dix-sept cochons, avec leurs vrais noms, leur modèle et leur vignette", (
   assert.deepEqual(C.REWARDS.filter(r => r.type === "bag").map(r => r.id).sort(), Object.keys(noms).sort());
   for (const [id, nom] of Object.entries(noms)) {
     assert.equal(BAGS.find(b => b.id === id)?.name, nom); assert.equal(C.sourceOf("bag", id).name, nom); assert(C.estCochon(id));
-    assert(fs.statSync(pub(`models/cochons/${id.slice(7)}.glb`)).size < 1.5e6, id); assert(fs.existsSync(pub(`img/preview/bag-${id}.webp`)), id);
+    assert(fs.statSync(pub(`models/cochons/${id.slice(7)}.gsm`)).size < 1.5e6, id); assert(fs.existsSync(pub(`img/preview/bag-${id}.webp`)), id);
   }
   assert(P.tags.some(t => t.id === "cochon_groink")); assert(P.banners.some(b => b.id === "cochon_boue")); assert(!C.estCochon("militaire")); assert(!C.estCochon("cochon_faux"));
 });
@@ -69,5 +69,9 @@ test("vague 2 : chaque récompense existe vraiment, avec son image", () => {
     else if (r.type === "loading") { const l = LD.find(l => l.id === r.id); assert.equal(l.name, r.name); assert.equal(l.rar, r.rar); assert(fs.existsSync(pub("img/preview/" + r.id + ".jpg"))); } else assert.equal(r.type, "bag");
   }
   // modèles de la vague 2 : repères des effets livrés avec le modèle
-  for (const r of C.REWARDS.slice(10).filter(r => r.type === "bag")) { const b = fs.readFileSync(pub("models/cochons/" + r.id.slice(7) + ".glb")), j = JSON.parse(b.slice(20, 20 + b.readUInt32LE(12))), I = j.scenes[0].extras; assert.equal(I.narines.length, 2, r.id); assert(I.nez.r > .02); assert(j.nodes.some(n => n.name === "groin")); if (r.id === "cochon_coquillage") assert(I.charniere && j.nodes.some(n => n.name === "coquille")); if (r.id === "cochon_debile") assert(I.langue && j.nodes.some(n => n.name === "langue")); if (r.id === "cochon_chicha") assert(I.braise); }
+  for (const r of C.REWARDS.slice(10).filter(r => r.type === "bag")) { const b = fs.readFileSync(path.join(__dirname, "../desktop/art/cochons/" + r.id.slice(7) + ".glb")), j = JSON.parse(b.slice(20, 20 + b.readUInt32LE(12))), I = j.scenes[0].extras; assert.equal(I.narines.length, 2, r.id); assert(I.nez.r > .02); assert(j.nodes.some(n => n.name === "groin")); if (r.id === "cochon_coquillage") assert(I.charniere && j.nodes.some(n => n.name === "coquille")); if (r.id === "cochon_debile") assert(I.langue && j.nodes.some(n => n.name === "langue")); if (r.id === "cochon_chicha") assert(I.braise); }
+});
+test("cochons serrés : une fois dépliés, ils sont identiques aux modèles d'origine, octet pour octet", async () => {
+  const zlib = require("node:zlib"), D = path.join(__dirname, "../desktop/art/cochons/"), { deplie, ouvreGlb } = await import("data:text/javascript;base64," + fs.readFileSync(pub("js/serre.js")).toString("base64")), L = fs.readdirSync(D).filter(f => f.endsWith(".glb")); assert.equal(L.length, 17);
+  for (const f of L) { const A = ouvreGlb(new Uint8Array(fs.readFileSync(D + f))), B = ouvreGlb(new Uint8Array(deplie(new Uint8Array(zlib.gunzipSync(fs.readFileSync(pub("models/cochons/" + f.replace(".glb", ".gsm")))))))); assert.deepEqual(B.j, A.j, f); for (const v of A.j.bufferViews) { const a = v.byteOffset || 0, e = a + v.byteLength; assert(Buffer.compare(A.bin.subarray(a, e), B.bin.subarray(a, e)) === 0, f); } }
 });

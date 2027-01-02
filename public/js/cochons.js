@@ -1,6 +1,7 @@
 // Sacs à dos cochons : modèles chargés à la demande, gros groin qui ballotte, « groink groink ».
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { chargeSerre } from "./serre.js";
 import COCHONS from "../../shared/cochons.js";
 import { audio } from "./audio.js";
 import { reperePieces, matiereBiere, nouvelleBiere, animeBiere, calmeBiere, avanceLot, lotBiere } from "./biere.js";
@@ -32,7 +33,7 @@ const pause = () => new Promise(r => setTimeout(r, 0));
 /** Modèle prêt à être copié (une seule fois par cochon). */
 export function chargeCochon(id) {
   if (!enCours.has(id)) enCours.set(id, (async () => {
-    const { scene } = await new GLTFLoader().loadAsync(`/models/cochons/${id.slice(7)}.glb`), modele = new THREE.Group(), textures = new Set(), infos = scene.userData.nez ? scene.userData : null; modele.userData.infos = infos; // repères posés par l'atelier (vague 2)
+    const { scene } = await new GLTFLoader().parseAsync(await chargeSerre(`/models/cochons/${id.slice(7)}.gsm`), ""), modele = new THREE.Group(), textures = new Set(), infos = scene.userData.nez ? scene.userData : null; modele.userData.infos = infos; // repères posés par l'atelier (vague 2)
     const gros = Math.max(...scene.children.filter(m => m.material.name !== "groin" && !m.material.transparent).map(m => m.geometry.index.count));
     for (const m of [...scene.children]) {
       if (infos && m.name === "groin") m.material = matiereEffet(m.material, id, infos); const M = m.material; m.geometry.userData.shared = M.userData.shared = true; m.castShadow = M.name === "groin" || M.name === "coquille" || m.geometry.index.count === gros && !M.transparent; // tête et plus grosse pièce : le reste est dans leur ombre

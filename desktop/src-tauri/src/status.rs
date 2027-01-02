@@ -59,7 +59,7 @@ fn windows_name(value: &str) -> String {
     }
     String::from_utf16_lossy(&buf[..buf.iter().position(|&c| c == 0).unwrap_or(0)])
 }
-fn memory() -> u64 {
+pub fn memory() -> u64 {
     unsafe {
         let mut m: MEMORYSTATUSEX = std::mem::zeroed();
         m.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;

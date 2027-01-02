@@ -58,7 +58,7 @@ function patchnotes() {
 }
 
 // ---------- Modes : la même liste que le jeu (public/index.html), jamais recopiée à la main ----------
-const PACK = { decharge: "decharge", escalade: "escalade", reverse: "escalade", dance: "dance", lava: "temporary" };
+const PACK = { decharge: "decharge", escalade: "escalade", reverse: "escalade", dance: "dance", lava: "temporary", heist: "heist", minuit: "minuit", cochon: "cochon" };
 const PHOTO = { playground: "city", "1v1": "conteneur", "2v2": "harbor", "1v2": "nuclear", escalade: "tokyo", reverse: "construction", dance: "funfair", lava: "lune", decharge: "decharge", minuit: "heist-musee", heist: "heist-casino", cochon: "cochon-petitdej" };
 const plain = s => s.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/^[^\p{L}\p{N}]+/u, "").trim();
 let pageAt = 0, cards = [];
@@ -94,7 +94,11 @@ function slides({ look, dir, data }, list) {
 }
 
 const PACKS = {
-  base: ["Jeu de base", "Playground, duels, Minuit Bis et toutes les cartes"],
+  base: ["Jeu de base", "Salon, casier, Playground, duels et leurs cartes"],
+  heist: ["Braquage", "Infiltration, contrats, tournée infinie et leurs 22 lieux"],
+  minuit: ["Minuit Bis", "Le casse du musée avec les échos de tes passages"],
+  cochon: ["Attrape-cochon", "Les cinq arènes de l’événement"],
+  piaule: ["La piaule", "Ta pièce à décorer et sa musique partagée"],
   decharge: ["Décharge", "Survie, Apocalypse et défis personnalisés"],
   escalade: ["Escalade d’armes", "Avec l’Escalade inversée"],
   dance: ["Valse des armes", "Une nouvelle arme toutes les 30 secondes"],

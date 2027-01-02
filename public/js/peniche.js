@@ -48,7 +48,7 @@ export class Peniche {
     const k = 1 - Math.exp(-dt * 12), z0 = o.z; o.a += (E.a - o.a) * k; o.x += (E.x - o.x) * k; o.z += (E.z - o.z) * k; this.secoue = Math.max(0, (this.secoue || 0) - dt * 1.4);
     const c = this.cake; c.position.set(o.x, N.PONT, o.z); c.rotation.set(-o.a * .9 + Math.sin(this.t * 21) * .05 * this.secoue, Math.sin(o.x * .4) * .5, Math.sin(this.t * 17) * .04 * this.secoue);
     const pente = Math.sin(o.a) / Math.sin(PENTE), v = Math.abs(pente) < .16 ? 0 : pente * 1.55; this.glisse = g.pos.y > .9 && !g.ladder && !g.climb ? v : 0; this.roulis = o.a * .45 * Math.sin(g.yaw);
-    this.bascule(dt); if (this.refuse > 0) this.refuse -= dt; this.djC.update(dt, 0); if (!this.djC.overlay) this.djC.playEmote("dance", true); this.musique(dt);
+    this.bascule(dt); if (this.refuse > 0) this.refuse -= dt; if ((this.djT = (this.djT || 0) + dt) >= 1 / 240) { this.djC.update(this.djT, 0); this.djT = 0; } if (!this.djC.overlay) this.djC.playEmote("dance", true); this.musique(dt);
     if (Math.abs(E.v) > .035 && this.t > (this.grince || 0)) { this.grince = this.t + 3 + Math.random() * 3; audio.tone?.({ type: "sawtooth", f0: 74, f1: 52, dur: .9, a: .2, vol: .02 }); } // la coque grince
   }
   /** Incline tout ce qui est hors du bateau. Rien n'est recalculé tant que l'angle ne change pas. */

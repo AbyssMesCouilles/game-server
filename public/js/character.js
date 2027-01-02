@@ -51,7 +51,7 @@ export async function loadCharacterAssets(onProgress) {
 import { mergeBody } from "./crowd.js";
 import { balanceGroin } from "./cochons.js";
 import { cachedAccessory, cacheAccessory } from "./outfitBatch.js";
-import { SKINS, SKIN_BY_ID, skinTextures, releaseSkinTextures, setSkinBudget, skinSwatch, buildAccessory, buildModel, buildEvo, buildBackpack, teteDe, baseSkinId, skinStyleOf, SKIN_STYLES } from "./skins.js";
+import { SKINS, SKIN_BY_ID, skinTextures, releaseSkinTextures, setSkinBudget, skinSwatch, buildAccessory, buildModel, rendModele, buildEvo, buildBackpack, teteDe, baseSkinId, skinStyleOf, SKIN_STYLES } from "./skins.js";
 export { SKINS, skinSwatch };
 let skinSize = 512;
 // Tenues hors casier (gardes du mode Braquage) : un module peut fournir la fiche d'un identifiant « g:… » et son corps.
@@ -1217,7 +1217,7 @@ export class Character {
     this.posee = true;
     this.handGuard = null;
     const s = (castSkin && String(id).startsWith("g:") && castSkin(id)) || SKIN_BY_ID[baseSkinId(id)] || SKIN_BY_ID.default; this.skin = skinStyleOf(id) ? s.id + "~" + skinStyleOf(id) : s.id; const style = skinStyleOf(id);
-    this.lobbyBase=s.id; this.robe=robeLongue(s.id);
+    this.lobbyBase=s.attitude||s.id; this.robe=robeLongue(s.id);
     const previous = this.pattern;
     this.pattern = null;
     for (const m of this.materials || []) {
@@ -1240,7 +1240,7 @@ export class Character {
     }
     releaseSkinTextures(previous);
     // modèle entièrement différent : formes fixées sur les os, la tenue d'origine est masquée
-    if (this.model) { this.model.skeleton?.dispose(); for (const n of this.model.nodes || []) n.removeFromParent(); for (const m of this.model.meshes) { m.removeFromParent(); if (!m.geometry.userData.shared) m.geometry.dispose(); } for (const m of this.model.materials) m.dispose(); this.model = null; } // géométries du modèle partagées entre personnages : gardées
+    if (this.model) { this.model.skeleton?.dispose(); for (const n of this.model.nodes || []) n.removeFromParent(); for (const m of this.model.meshes) { m.removeFromParent(); if (!m.geometry.userData.shared) m.geometry.dispose(); } for (const m of this.model.materials) m.dispose(); rendModele(this.model); this.model = null; } // géométries du modèle partagées entre personnages : gardées
     const body = this.bodyMeshes ||= (() => { const l = []; this.pivot.traverse(o => { if (o.isSkinnedMesh) l.push(o); }); return l; })();
     if (this.bones?.Hips) resetFit(this.bones); // proportions du soldat ; chaque tenue remet ensuite les siennes
     if ((s.model || s.build) && this.bones?.Hips) { this.model = s.build ? s.build(this.bones) : buildModel(s.model, this.bones); for (const b of body) b.visible = !this.model; }
@@ -2559,7 +2559,7 @@ export class Character {
 
   dispose() { releaseSkinTextures(this.pattern); this.pattern = null; this.cancelEmote(); this.root.traverse(o => { if (o.isSkinnedMesh) o.skeleton?.dispose(); }); // texture des os (une par personnage : fuite avant)
     this.coolBarrel();this.tipGeo?.dispose();this.tipMat?.dispose();
-    if (this.model) { for (const m of this.model.meshes) if (!m.geometry.userData.shared) m.geometry.dispose(); for (const m of this.model.materials) m.dispose(); } this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); if (this.one) this.one.mat.dispose(); this.itemCache.clear();
+    if (this.model) { for (const m of this.model.meshes) if (!m.geometry.userData.shared) m.geometry.dispose(); for (const m of this.model.materials) m.dispose(); rendModele(this.model); } this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); if (this.one) this.one.mat.dispose(); this.itemCache.clear();
     // Les formes du casier sont partagées ; seule la barre est individuelle.
     this.bag?.userData.fini?.();
     for (const a of [...(this.accessories || []), this.bag, this.tete, this.pullBar, this.vest, this.jetpack, this.skateBoard]) { if (!a) continue; a.removeFromParent(); a.traverse(o => { if(!o.geometry?.userData.shared)o.geometry?.dispose(); if (o.material && !o.material.userData?.shared) o.material.dispose?.(); }); }

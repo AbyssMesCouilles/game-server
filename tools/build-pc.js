@@ -4,15 +4,16 @@ const path = require("node:path"), fs = require("node:fs");
 const esbuild = require("esbuild");
 const {threePatches} = require("./three-patches");
 const root = path.resolve(__dirname,".."), dest = path.join(root,"public/build/pc");
-const owners = {"dch.js":"decharge","postfx.js":"effects","escalade.js":"escalade","dance.js":"dance","temporary.js":"temporary"};
+const owners = {"dch.js":"decharge","postfx.js":"effects","escalade.js":"escalade","dance.js":"dance","temporary.js":"temporary","heist.js":"heist","minuit.js":"minuit","piaule.js":"piaule","vue.js":"cochon"};
 const bridge = {name:"installed-packs",setup(build){
-  build.onResolve({filter:/\/(dch|postfx|escalade|dance|temporary)\.js$/},args=>{
-    if(args.importer.endsWith("boot.js"))return;
+  build.onResolve({filter:/\/(dch|postfx|escalade|dance|temporary|heist|minuit)\.js$/},args=>{
+    // shared/heist.js et shared/minuit.js (règles) restent dans la base ; les fichiers d'un module se lisent entre eux
+    if(args.importer.endsWith("boot.js") || args.path.includes("/shared/") || /[\\/]heist\w*\.js$/.test(args.importer) && args.path.endsWith("/heist.js"))return;
     return {path:path.basename(args.path),namespace:"mounted"};
   });
   build.onLoad({filter:/.*/,namespace:"mounted"},({path})=>({contents:"export const "+({
     "dch.js":"{HordeView,KILL_ICON={}}","postfx.js":"{postfx}","escalade.js":"{escalationLabel}",
-    "dance.js":"{danceLabel}","temporary.js":"{updateLava}"
+    "dance.js":"{danceLabel}","temporary.js":"{updateLava}","heist.js":"{HeistView}","minuit.js":"{Minuit}"
   })[path]+"=globalThis.prototypeContent;"}));
   build.onResolve({filter:/\/morne\/story\.js$/},()=>({path:"locked",namespace:"story"}));
   build.onLoad({filter:/.*/,namespace:"story"},()=>({contents:"export function play(){}"}));
@@ -21,7 +22,7 @@ module.exports=async function buildPC(define){
   const built=await esbuild.build({absWorkingDir:root,entryPoints:{app:"public/js/pc/boot.js"}, outdir:dest, define:{...define,__WEBGPU_URL__:JSON.stringify("./webgpu.js")},
     format:"esm",platform:"browser",target:"es2020",bundle:true,splitting:true,minify:true,metafile:true,
     legalComments:"none",plugins:[bridge,threePatches]});
-  const outputs=built.metafile.outputs,groups={},packs={base:[],decharge:[],effects:[],escalade:[],dance:[],temporary:[]};
+  const outputs=built.metafile.outputs,groups={},packs={base:[],decharge:[],effects:[],escalade:[],dance:[],temporary:[],heist:[],minuit:[],piaule:[],cochon:[]};
   function visit(file,owner){
     const used=groups[file] ||= new Set();
     if(used.has(owner))return;
