@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import S from "../../shared/stats.js";
 import { makeItem, itemIcon } from "./items.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { net } from "./net.js";
 import { audio } from "./audio.js";
 import { comparison, rarColor, rarName } from "./weaponui.js";
@@ -135,6 +136,7 @@ function startPreview() {
   scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2a2622, 1.4));
   const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(1.5, 2, 2); scene.add(key);
   const rim = new THREE.DirectionalLight(0xf2b33d, 1.2); rim.position.set(-2, 1, -1.5); scene.add(rim);
+  const pm = new THREE.PMREMGenerator(r), salle = new RoomEnvironment(); scene.environment = pm.fromScene(salle, 0.03).texture; scene.environmentIntensity = 0.75; salle.dispose?.(); pm.dispose(); // reflets : sans eux, l'acier est noir
   const pivot = new THREE.Group(); scene.add(pivot);
   Object.assign(view, { renderer: r, scene, cam, pivot, t: 0, last: performance.now() });
   const loop = now => {
@@ -142,15 +144,15 @@ function startPreview() {
     view.raf = requestAnimationFrame(loop);
     const dt = Math.min(0.05, (now - view.last) / 1000); view.last = now;
     const w = canvas.clientWidth, h = canvas.clientHeight;
-    if (w && h && (canvas.width !== Math.round(w * r.getPixelRatio()) || canvas.height !== Math.round(h * r.getPixelRatio()))) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-    if (!view.drag) view.pivot.rotation.y += dt * 0.6;
+    if (w && h && (canvas.width !== Math.round(w * r.getPixelRatio()) || canvas.height !== Math.round(h * r.getPixelRatio()))) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); cadre(); }
+    if (!view.drag) { view.t += dt; view.pivot.rotation.y = (view.base ?? Math.PI) + Math.sin(view.t * 0.55) * 0.5; } // elle se balance de profil : toujours lisible
     r.render(scene, cam);
   };
   view.raf = requestAnimationFrame(loop);
   // rotation à la souris
   canvas.onpointerdown = e => { view.drag = { x: e.clientX, ry: view.pivot.rotation.y }; canvas.setPointerCapture(e.pointerId); };
   canvas.onpointermove = e => { if (view.drag) view.pivot.rotation.y = view.drag.ry + (e.clientX - view.drag.x) * 0.012; };
-  canvas.onpointerup = () => { view.drag = null; };
+  canvas.onpointerup = () => { if (!view.drag) return; view.drag = null; view.base = view.pivot.rotation.y; view.t = 0; };
 }
 function updatePreviewItem() {
   if (!view.renderer) return;
@@ -161,13 +163,17 @@ function updatePreviewItem() {
   const it = makeItem(view.kind, mods); it.visible = true;
   const box = new THREE.Box3().setFromObject(it), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
   it.position.sub(c); view.item = it; view.pivot.add(it);
-  const len = Math.max(size.x, size.y, size.z) || 0.5, d = (len * 0.58) / Math.tan(THREE.MathUtils.degToRad(view.cam.fov / 2));
-  view.cam.position.set(0.86, 0.32, 0.4).normalize().multiplyScalar(d); view.cam.lookAt(0, 0, 0);
+  view.taille = [Math.hypot(size.x, size.z) || 0.5, size.y]; view.base = Math.PI; cadre();
+}
+/** L'arme remplit le cadre : sa longueur sur la largeur, sa hauteur sur la hauteur, quelle que soit la fenêtre. */
+function cadre() {
+  if (!view?.taille) return; const t = Math.tan(THREE.MathUtils.degToRad(view.cam.fov / 2)), [l, h] = view.taille, d = Math.max(l * 0.56 / (t * view.cam.aspect), h * 0.75 / t) + l * 0.1;
+  view.cam.position.set(1, 0.2, 0.28).normalize().multiplyScalar(d); view.cam.lookAt(0, 0, 0);
 }
 function stopPreview() {
   if (!view?.renderer) return;
   cancelAnimationFrame(view.raf);
-  view.renderer.dispose(); view.renderer.forceContextLoss?.();
+  view.scene.environment?.dispose(); view.renderer.dispose(); view.renderer.forceContextLoss?.();
   view.renderer = null; view.item = null; view.itemKey = null;
 }
 

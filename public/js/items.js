@@ -9,6 +9,7 @@ import { MATIERES as IDEES_MATIERES, infosIdees, lumieres } from "./idees/motifs
 import * as THREE from "three";
 import { cacheGet, cachePut } from "./diskcache.js";
 import { packSurface, surfaceMat } from "./surface.js";
+import { connue, creux, matArme, packArme } from "./matArme.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { liquidMaterial, animateLiquid } from "./liquid.js";
 import { ROT_BUILDERS, ROT_ICONS } from "./rotationArt.js";
@@ -488,9 +489,7 @@ function addMods(g, data, mods, m) {
 const ANIMATED = new Set(["mag", "pump", "bolt", "payload", "liquid", "canopy", "furl", "rib", "spin"]); // pièces gardées à part (animées, ou montrées/cachées : toile du parapluie)
 const bakeCache = new Map();
 /** Fusionne les pièces fixes d'une arme par matière : ~10 meshes → 2 à 4 (beaucoup moins d'appels de dessin). */
-/** Arêtes des pièces usinées : un peu plus claires, comme un métal frotté (couleur des sommets, aucun coût à l'écran). */
-function usure(geo) { const n = geo.attributes.normal, c = geo.attributes.color; for (let i = 0; i < n.count; i++) { const x = Math.abs(n.getX(i)); if (x > 0.3 && x < 0.95) c.setXYZ(i, Math.min(1, c.getX(i) * 1.55 + 0.03), Math.min(1, c.getY(i) * 1.55 + 0.03), Math.min(1, c.getZ(i) * 1.55 + 0.03)); } }
-function bake(g, key) {
+function bake(g, key, arme = null) {
   let baked = bakeCache.get(key);
   const fixed = g.children.filter(o => o.isMesh && o.visible && !ANIMATED.has(o.name));
   if (!baked) {
@@ -500,10 +499,11 @@ function bake(g, key) {
       let geo = o.geometry.clone().applyMatrix4(o.matrix); if (geo.index) geo = geo.toNonIndexed();
       for (const n of Object.keys(geo.attributes)) if (!["position", "normal", "uv"].includes(n)) geo.deleteAttribute(n);
       const use = o.geometry.userData.usure; if (o.material.userData.atelier) atelierWrap(geo);
-      const mat=packSurface(geo,o.material); if (use && geo.attributes.color && o.material.metalness >= 0.05) usure(geo);
+      const mat = arme ? packArme(geo, o.material, arme, use) : packSurface(geo, o.material);
       if (!byMat.has(mat)) byMat.set(mat, []); byMat.get(mat).push(geo);
     }
     baked = [...byMat].map(([mat, geos]) => ({ mat, geo: geos.length > 1 ? mergeGeometries(geos, false) : geos[0] })).filter(b => b.geo);
+    if (arme && !estLeger()) for (const b of baked) if (b.mat === matArme()) creux(b.geo);
     bakeCache.set(key, baked);
   }
   for (const o of fixed) g.remove(o);
@@ -846,6 +846,7 @@ export function coatMaterial(id) {
   if (mat) mat.userData.coat = id;
   coatCache.set(id, mat); return mat;
 }
+const BASE_ARME = new Set(["dualuzi", "dragon"]); // bâties sur une arme détaillée
 export function makeItem(kind, mods = [], coat = null) {
   const m = mats(), g = new THREE.Group(), build = BUILDERS[kind];
   const data = build ? build(g, m) || {} : {};
@@ -859,13 +860,17 @@ export function makeItem(kind, mods = [], coat = null) {
   const cm = coatMaterial(coat);
   if (cm) { const coatable = new Set([m.metal, m.steel, m.poly, m.wood, m.olive, m.tan, m.green, m.white, m.red, m.gold, m.darkGold, m.s1Pink, m.s1Turq, m.s1Mint, m.s1Cream]); g.traverse(o => { if (o.isMesh && coatable.has(o.material)) { o.material = cm; if (cm.userData.atelier && ANIMATED.has(o.name)) o.geometry = G("atelier." + o.geometry.uuid, () => atelierWrap(o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone())); } }); }
   const cle = (estLeger() ? "sol|" : "") + kind + "|" + mods.join(",") + "|" + (cm ? coat : "");
-  if (SPECIALES[kind]) for (const o of g.children) if (o.isGroup && o.name === "payload") bake(o, cle + "|payload");
-  bake(g, cle);
+  if (SPECIALES[kind]) for (const o of g.children) if (o.isGroup && o.name === "payload") bake(o, cle + "|payload", m);
+  const arme = ARMES[kind] || SPECIALES[kind] || BASE_ARME.has(kind) ? m : null; bake(g, cle, arme);
+  if (arme) for (const o of g.children) if (o.isMesh && ANIMATED.has(o.name) && connue(o.material, m)) { // pièces mobiles : même matière que le reste
+    const brut = o.geometry, mat = o.material; o.geometry = G("arme." + brut.uuid + mat.uuid, () => { const x = brut.index ? brut.toNonIndexed() : brut.clone(); packArme(x, mat, m, brut.userData.usure); creux(x); Object.assign(x.userData, brut.userData); return x; }); o.material = matArme();
+  }
   g.userData = {
     kind, muzzle: new THREE.Vector3(...(data.muzzle || [0, 0, 0.2])), fore: data.fore ?? null,
     port: data.port ? new THREE.Vector3(...data.port) : null, scope: !!data.scope,
     mag: g.getObjectByName("mag") || null, pump: g.getObjectByName("pump") || null, bolt: g.getObjectByName("bolt") || null, payload: g.getObjectByName("payload") || null, liquid: g.getObjectByName("liquid") || null, spin: g.getObjectByName("spin") || null,
   };
+  if (arme) { let z = 0; for (const o of g.children) if (o.isMesh) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); z = Math.min(z, o.position.z + o.geometry.boundingBox.min.z); } g.userData.arriere = z; } // fin de la crosse
   for (const k of ["mag", "pump", "bolt", "payload"]) { const o = g.userData[k]; if (o) o.userData.home = o.position.clone(); }
   if (kind === "breadstick") {
     let last = 5;
@@ -907,7 +912,10 @@ const SWEET_ICONS = {
   s1_dragees: '<svg viewBox="0 0 60 30"><circle cx="24" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="22" cy="10" r="2" fill="#ff9ccd"/><circle cx="26.500" cy="9" r="2" fill="#55d6d9"/><circle cx="24" cy="5.500" r="1.700" fill="#ffd27a"/><path d="M3 16h38v-1l8-3v11l-8-3v-1H26l-2 8h-6l2-8h-7l-3 5H3z" fill="currentColor"/><ellipse cx="55" cy="17" rx="3.500" ry="2.500" fill="#ff9ccd"/></svg>',
   s1_bulles: '<svg viewBox="0 0 60 30"><path d="M3 11h26v3h6v4h-6v2h-9l-2 8h-6l2-8H9l-2 4H3z" fill="currentColor"/><circle cx="41" cy="16" r="7" fill="none" stroke="#ffd27a" stroke-width="2"/><circle cx="53" cy="9" r="4.500" fill="#7be9f2" fill-opacity=".35" stroke="#ff9ad6" stroke-width="1.300"/><circle cx="54" cy="21" r="2.500" fill="none" stroke="#7be9f2" stroke-width="1.200"/></svg>',
 };
+/** Armes à feu : photo du vrai modèle (public/img/armes, refaites par tools/icones-armes). */
+const EN_PHOTO = new Set([...Object.keys(ARMES), ...Object.keys(SPECIALES), "dualuzi", "dragon"]);
 export function itemIcon(kind) {
+  if (EN_PHOTO.has(kind)) return `<img class="ic-arme" src="/img/armes/${kind}.webp" alt="" draggable="false" decoding="async">`;
   const map = { pistol: SVG.pistol, pistol_sil: SVG.pistol, revolver: SVG.pistol, charge: SVG.pistol, smg: SVG.smg, smg_sil: SVG.smg, ar: SVG.rifle, ak: SVG.rifle,
     lmg: SVG.rifle, ricochet: SVG.rifle, shotgun: SVG.shotgun, tacshotgun: SVG.shotgun, sniper_tac: SVG.sniper, sniper_heavy: SVG.sniper, rpg: SVG.rpg,
     flamethrower: "🔥", dmr: SVG.sniper, burst: SVG.rifle, doublebarrel: SVG.shotgun, crossbow: "🏹", axe: "🪓", machete: "🗡️", grenadelauncher: SVG.rpg, chicken: "🐔", sausage: "🌭", pillow: "🛏️", knife: "🔪", bat: "🏏", baton: "⚡", pan: "🍳", grenade: "💣", bandage: "🩹", kit: "➕", fists: "✊",

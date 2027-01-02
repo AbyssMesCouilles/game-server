@@ -16,6 +16,7 @@ import { makeItem, itemIcon } from "./items.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { fuse } from "./surface.js";
 import { sweetProj, THROW_ITEM } from "./sweetArsenal.js";
+import { POMPE, POMPES, dureePompe } from "./rechargement.js";
 import { SweetFx, sweetShotColor, zestReload } from "./sweetFx.js";
 import { InventoryUI } from "./inventory.js";
 import { weaponCard, rarColor, rarName, shortName } from "./weaponui.js";
@@ -34,7 +35,7 @@ export const Arsenal = {
     this.ammo = [0, 0, 0, 0, 0]; this.ammoLock = [0, 0, 0, 0, 0];
     this.sl = -1; this.selLock = 0;
     this.kind = "fists"; this.st = S.stats("fists"); this.heldKey = "";
-    this.reload = null; this.pumpT = -1; this.nextShot = 0; this.meleeReady = 0; this.throwReady = 0;
+    this.reload = null; this.pumpT = -1; this.pumpVide = false; this.nextShot = 0; this.meleeReady = 0; this.throwReady = 0;
     this.charge = null; this.bloom = 0; this.swayT = 0; this.extraZoom = false; this.patternRot = 0;
     this.downT = 0; this.stunT = 0; this.flaming = false; this.flameFx = 0;
     this.projMeshes = new Map(); this.pickLabels = new Map(); this.pickShown = []; this.pickTarget = null; this.glints = new Map();
@@ -385,7 +386,7 @@ export const Arsenal = {
     this.addTrauma(st.cat === "shotgun" ? 0.3 : st.cat === "sniper" ? (st.kind === "sniper_heavy" ? 0.55 : 0.3) : SWEET[st.kind] || st.arch === "bow" || st.kind === "s1_sirop" ? 0.1 : proj ? 0.25 : 0.08 * ka);
     this.bloom = Math.min(0.06, this.bloom + (st.bloom || 0));
     this.pulse(this.dom.cross.querySelector(".ch-ring"), [{ opacity: 1, transform: "scale(1.8)" }, { transform: "scale(1)" }], 150);
-    if (st.kind === "shotgun" || st.kind === "s1_macaron" || st.kind==="dragon") this.pumpT = 0;      // pompe : on réarme après chaque tir
+    if (POMPES.has(st.kind)) { this.pumpT = 0; this.pumpVide = true; }      // pompe : on réarme après chaque tir
     // fusil rafale : 3 balles par appui, puis une pause
     if (st.burst) { if (!this.inBurst) { this.inBurst = true; this.burstLeft = st.burst - 1; } else this.burstLeft--; if (this.burstLeft <= 0 || this.ammo[i] === 0) { this.inBurst = false; this.nextShot = now + st.burstCd; } }
     if (this.ammo[i] === 0) setTimeout(() => { if (this.sl === i && !this.dead && this.ammo[i] === 0) this.startReload(); }, 280);
@@ -464,10 +465,14 @@ export const Arsenal = {
     const r = this.reload;
     if (!r) {
       if (this.pumpT >= 0) { // pompe après un tir
-        this.pumpT += dt; const k = (this.pumpT - 0.1) / 0.42;
+        const avant = this.pumpT, D = dureePompe(this.st?.cd); this.pumpT += dt; const k = this.pumpT / D, passe = a => avant < a * D && this.pumpT >= a * D;
         if (k >= 1) { this.pumpT = -1; this.me.setReloadState(null); }
-        else if (k > 0) { if (!this.pumpSnd) { this.pumpSnd = true; audio.play("pump"); } const pose = this.pumpPose ||= { mode: "pump", phase: 0 }; pose.k = k; this.me.setReloadState(pose); }
-        else this.pumpSnd = false;
+        else {
+          if (passe(POMPE.tire)) audio.play("pumpBack", { dur: (POMPE.recule - POMPE.tire) * D });
+          if (passe(POMPE.pousse)) audio.play("pumpFwd", { dur: (POMPE.avance - POMPE.pousse) * D });
+          if (passe(POMPE.recule)) this.kick.roll += 0.006; if (passe(POMPE.avance)) this.kick.pitch -= 0.004;
+          const pose = this.pumpPose ||= { mode: "pump", phase: 0 }; pose.k = k; pose.vide = this.pumpVide; this.me.setReloadState(pose);
+        }
       }
       this.dom.reload.classList.toggle("hidden", !this.charge);
       if (this.charge) this.paintRing(Math.min(1, (now - this.charge.start) / (this.st.chargeTime * 1000)), "CHARGE", "charge");
@@ -479,7 +484,7 @@ export const Arsenal = {
       while (now >= r.next && this.ammo[r.slot] < r.mag) {
         this.ammo[r.slot]++; r.next += r.shellMs; this.ammoLock[r.slot] = now + this.rttLock(); audio.play("shellIn"); this.renderHotbar();
       }
-      if (this.ammo[r.slot] >= r.mag) { this.reload = null; this.me.setReloadState(null); this.pumpT = 0; this.dom.reload.classList.add("hidden"); return; }
+      if (this.ammo[r.slot] >= r.mag) { this.reload = null; this.me.setReloadState(null); this.pumpT = 0; this.pumpVide = false; this.dom.reload.classList.add("hidden"); return; }
       const ph = 1 - (r.next - now) / r.shellMs;
       const pose = r.pose ||= { mode: "shell", k: 0.5 }; pose.phase = Math.max(0, Math.min(1, ph)); this.me.setReloadState(pose);
       k = (this.ammo[r.slot] + ph) / r.mag;

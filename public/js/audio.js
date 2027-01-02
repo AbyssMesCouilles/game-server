@@ -765,6 +765,14 @@ class AudioEngine {
         this.etale(gestes); break;
       }
       case "shellIn": { const h = r(0.92, 1.1); this.noise({ dur: 0.05, vol: 0.22, type: "bandpass", f0: 1500 * h, q: 5, dest }); this.tone({ type: "triangle", f0: 700 * h, dur: 0.05, vol: 0.05, dest, delay: r(0.015, 0.028) }); break; }
+      case "pumpBack": { // pompe tirée : glissement du métal sur le tube, puis la butée
+        const h = r(0.95, 1.05), d = opts.dur || 0.15; this.noise({ dur: d, vol: 0.2, type: "bandpass", f0: 850 * h, f1: 1900 * h, q: 2.2, a: 0.012, dest }); this.noise({ dur: d * 0.9, vol: 0.06, type: "highpass", f0: 4200, a: 0.02, dest });
+        this.noise({ dur: 0.035, vol: 0.42, type: "bandpass", f0: 1650 * h, q: 2.6, dest, delay: d * 0.94 }); this.noise({ dur: 0.05, vol: 0.2, type: "bandpass", f0: 3300 * h, q: 5, dest, delay: d * 0.97 }); this.tone({ f0: 190 * h, f1: 88 * h, dur: 0.07, vol: 0.2, dest, delay: d * 0.94 }); this.tone({ type: "triangle", f0: 1180 * h, f1: 930 * h, dur: 0.05, vol: 0.05, dest, delay: d * 0.95 }); break;
+      }
+      case "pumpFwd": { // pompe repoussée : la cartouche monte, puis la culasse verrouille
+        const h = r(0.95, 1.05), d = opts.dur || 0.14; this.noise({ dur: d, vol: 0.19, type: "bandpass", f0: 1800 * h, f1: 900 * h, q: 2.2, a: 0.01, dest }); this.noise({ dur: 0.02, vol: 0.13, type: "bandpass", f0: 2500 * h, q: 5, dest, delay: d * 0.4 });
+        this.noise({ dur: 0.04, vol: 0.5, type: "bandpass", f0: 1350 * h, q: 2.2, dest, delay: d * 0.94 }); this.noise({ dur: 0.045, vol: 0.26, type: "bandpass", f0: 2700 * h, q: 5, dest, delay: d * 0.99 }); this.tone({ f0: 215 * h, f1: 84 * h, dur: 0.085, vol: 0.27, dest, delay: d * 0.94 }); this.tone({ type: "triangle", f0: 1420 * h, f1: 1050 * h, dur: 0.045, vol: 0.05, dest, delay: d * 0.98 }); break;
+      }
       case "pump": this.noise({ dur: 0.07, vol: 0.26, type: "bandpass", f0: 1300, f1: 900, q: 3, dest }); this.noise({ dur: 0.07, vol: 0.26, type: "bandpass", f0: 900, f1: 1500, q: 3, dest, delay: 0.14 }); this.tone({ f0: 160, f1: 90, dur: 0.06, vol: 0.12, dest, delay: 0.15 }); break;
       case "equip": joueDegaine(this, opts.arme || "fists", dest); break;
       case "impact": // balle qui touche le décor
@@ -777,6 +785,7 @@ class AudioEngine {
         const h = r(0.9, 1.12);
         if (mat === "verre") { this.tone({ type: "triangle", f0: 2300 * h, f1: 2050 * h, dur: 0.13, vol: 0.1, dest }); this.tone({ type: "sine", f0: 3650 * h, dur: 0.09, vol: 0.05, dest }); this.noise({ dur: 0.03, vol: 0.12, type: "bandpass", f0: 3000 * h, q: 2, dest }); }
         else if (mat === "liege") this.noise({ dur: 0.025, vol: 0.09, type: "bandpass", f0: 1100 * h, q: 3, dest });
+        else if (mat === "cartouche") { this.noise({ dur: 0.03, vol: 0.13, type: "bandpass", f0: 1250 * h, q: 2.5, dest }); this.tone({ type: "triangle", f0: 2150 * h, f1: 1900 * h, dur: 0.06, vol: 0.045, dest, delay: 0.004 }); this.tone({ type: "sine", f0: 640 * h, f1: 520 * h, dur: 0.045, vol: 0.05, dest }); }
         else if (mat === "plastique") { this.noise({ dur: 0.045, vol: 0.17, type: "bandpass", f0: 900 * h, q: 2, dest }); this.tone({ type: "triangle", f0: 420 * h, f1: 300 * h, dur: 0.05, vol: 0.05, dest }); }
         else { this.noise({ dur: 0.05, vol: 0.2, type: "bandpass", f0: 1700 * h, q: 2.5, dest }); this.tone({ type: "triangle", f0: 980 * h, f1: 760 * h, dur: 0.08, vol: 0.07, dest }); this.tone({ f0: 190 * h, f1: 110 * h, dur: 0.05, vol: 0.08, dest }); }
         break;

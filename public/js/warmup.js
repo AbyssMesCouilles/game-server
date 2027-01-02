@@ -18,6 +18,8 @@ import { audio } from "./audio.js";
 import { V3_D_AVANCE, v3Son } from "./vague3/emotes.js";
 import { tissuTemoin } from "./breeze.js";
 import { liquidMaterial } from "./liquid.js";
+import { surfaceMat } from "./surface.js";
+import { matArme } from "./matArme.js";
 
 // Skins qui ajoutent une variante de shader (relevé en passant tous les skins et tous les styles en revue).
 // Un personnage par skin : un skin à modèle libère ses matériaux quand on en change, il doit rester tel quel.
@@ -60,6 +62,7 @@ function samples() {
   for (const m of [B({ map }), B({ map, toneMapped: false }), B({ map, transparent: true }), B({ transparent: true, toneMapped: false }), B({ transparent: true, fog: false }), B({ side: D }), B({ map, side: D, transparent: true }), N({ side: D }), N({ side: D, transparent: true }), N({ side: THREE.BackSide }), N({ flatShading: true }),
     N({ map, side: D, alphaTest: 0.5 }), new THREE.MeshPhysicalMaterial({ clearcoat: 1, transparent: true }), liquidMaterial({ color: 0xffffff })]) un(m);
   const atelier = atelierMats(map); for (const m of atelier) un(m, F4);
+  un(surfaceMat, F3); un(matArme(), F3); // objets en plusieurs pièces (boissons, outils) et armes
   un(new THREE.MeshPhysicalMaterial({ clearcoat: 1, vertexColors: true }), F3); // ballon du sculpteur
   const voile = forme(3); voile.morphTargetsRelative = true; for (const k of ["position", "normal"]) voile.morphAttributes[k] = Array.from({ length: 6 }, () => voile.attributes[k].clone()); // voile de l'atterrissage : six formes mélangées
   un(N({ vertexColors: true, side: D }), voile);

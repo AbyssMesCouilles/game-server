@@ -543,6 +543,12 @@ body.menu-open .hud-bl { display: none; }
 .ml-item.on { border-color: var(--accent); background: rgba(242,179,61,0.1); }
 .ml-ico { width: 44px; height: 20px; display: grid; place-items: center; color: #fff; font-size: 16px; }
 .ml-ico svg { width: 44px; height: 20px; }
+/* photos des armes : même place que les anciens dessins, un peu plus grandes, liseré clair pour rester lisibles sur fond sombre */
+.ic-arme { display: inline-block; vertical-align: middle; object-fit: contain; width: 46px; height: 20px; filter: drop-shadow(0 0 1px rgba(255,255,255,.55)); pointer-events: none; }
+.ml-ico .ic-arme { width: 52px; height: 24px; }
+.inv-ico .ic-arme, .wc-ico .ic-arme { width: 84px; height: 37px; }
+.hb-ico .ic-arme { width: 66px; height: 29px; }
+.pg-w .ic .ic-arme { width: 34px; height: 16px; }
 .ml-name { flex: 1; font-weight: 600; font-size: 14px; }
 .ml-n { min-width: 20px; height: 20px; border-radius: 10px; background: var(--ok); color: #0b1a10; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
 .ml-none { font-size: 12px; line-height: 1.6; padding: 4px 10px; }
@@ -2102,3 +2108,6 @@ body.s1 .lc-star{background:#140d2ecc}
 @media (max-width: 900px) { .play-col { width: auto; } .play-dock { width: min(400px, 100%); } .rules-cols { display: block; overflow-y: auto; } .rules-right { margin-top: 16px; } .maps-box .rules-left, .rules-box .pg-weapons { overflow: visible; } }
 @media (min-width: 2200px) and (min-height: 1200px) { .play-col, .play-dock { zoom: 1.25; } .play-col { max-height: calc((100vh - 300px) / 1.25); } .maps-box { zoom: 1.2; width: min(1640px, 78vw); height: 72vh; margin: 5vh auto; } #weaponsModal.comp .rules-box { max-height: 72vh; } }
 .modes-head h2, .modes-head .btn { white-space: nowrap; }
+
+/* fond clair derrière l'arme : un acier sombre ne se voit pas sur du noir */
+#modsPreview { background: radial-gradient(ellipse at 50% 45%, #7f93ac 0%, #45546b 48%, #1c2433 100%); }

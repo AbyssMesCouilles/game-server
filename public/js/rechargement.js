@@ -1,7 +1,8 @@
 // Rechargements : la pièce qui sort de l'arme, celle que la main apporte et le moment exact de chaque geste.
 // Le vieux chargeur glisse hors de son logement et tombe (objetsJetes.js) ; le neuf arrive dans la main gauche, s'aligne, puis rentre.
 import * as THREE from "three";
-import { jette, douilles, mesure } from "./objetsJetes.js";
+import { jette, douilles, mesure, volute } from "./objetsJetes.js";
+import { fuse } from "./surface.js";
 
 const E = t => t * t * (3 - 2 * t), SEG = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
 export const cloche = (k, a, l) => Math.exp(-(((k - a) / l) ** 2));
@@ -13,6 +14,35 @@ export const TEMPS = {
   single: { lache: 0.1, sorti: 0.16, prise: 0.24, aligne: 0.38, fond: 0.47, fin: 0.8 },
   rocket: { lache: 0, sorti: 0, prise: 0.25, aligne: 0.42, fond: 0.76, fin: 0.82 },
 };
+// ---------- Pompe ----------
+/** Armes réarmées à la main après chaque tir. */
+export const POMPES = new Set(["shotgun", "tacshotgun", "dragon", "s1_macaron", "elephant"]);
+/** Un tir de ces armes ne lâche pas de douille tout de suite : elle sort quand on pompe, qu'on ouvre l'arme ou qu'on vide le barillet. */
+export const garde = kind => POMPES.has(kind) || OUVRE.has(kind) || TARDIVES.has(kind);
+const TARDIVES = new Set(["revolver", "nanmidas", "sniper_tac", "sniper_heavy", "musket"]);
+/** Temps du geste (k de 0 à 1) : la main tire, la cartouche saute, la main repousse. */
+export const POMPE = { tire: 0.13, recule: 0.39, saute: 0.36, pousse: 0.5, avance: 0.73 };
+/** Durée du geste complet (s), toujours finie avant le tir suivant. */
+export const dureePompe = cd => Math.min(0.62, (cd || 800) * 0.0009);
+/** Position de la pompe : 0 devant, 1 tout au fond. Départ vif, arrêt net sur la butée. */
+export function coursePompe(k) { return k < POMPE.recule ? SEG(k, POMPE.tire, POMPE.recule) ** 1.7 : 1 - SEG(k, POMPE.pousse, POMPE.avance) ** 1.5; }
+let HULL = null;
+/** La cartouche tirée saute par la fenêtre d'éjection, à droite de l'arme, avec un filet de fumée. */
+function ejecte(it) {
+  const m = stock(), doux = it.userData.kind === "s1_macaron"; HULL ||= [m.rouge, m.rose].map(c => { const o = new THREE.Group(); o.add(mesh(GEO.etui, c), mesh(GEO.culot, m.laiton)); fuse(o); return o; }); const H = HULL[+doux];
+  const ud = it.userData; it.updateWorldMatrix(true, false); it.getWorldQuaternion(Q);
+  const b = ud.bolt ? ud.bolt.userData.home : null; H.position.copy(it.localToWorld(A.set(-0.036, b ? b.y + 0.004 : 0.07, b ? b.z - 0.01 : 0.07))); H.quaternion.copy(Q); H.updateMatrixWorld(true);
+  jette(H, V.set(-1.75 - Math.random() * 0.5, 1.55 + Math.random() * 0.4, -0.35 - Math.random() * 0.3).applyQuaternion(Q), 17, "cartouche"); volute(A);
+}
+/** Pompe et culasse : elles coulissent ensemble. Coupée en plein geste (rechargement), la pompe revient devant en douceur. */
+export function animePompe(it, rl) {
+  const ud = it.userData, pompe = ud.pump, t = performance.now(); let c = 0;
+  if (rl?.mode === "pump") { c = coursePompe(rl.k); if (rl.k < POMPE.tire) ud.sautee = false; else if (rl.vide && !ud.sautee && rl.k >= POMPE.saute) { ud.sautee = true; ejecte(it); } }
+  else { ud.sautee = false; if (rl && ud.course > 0) c = Math.max(0, ud.course - (t - ud.courseT) / 130); }
+  ud.course = c; ud.courseT = t;
+  const h = pompe.userData.home; pompe.position.set(h.x, h.y, h.z - 0.085 * c); return c;
+}
+
 /** À quel point l'arme est tournée vers la main gauche (0 normale, 1 prête à recharger). */
 export function bascule(mode, k) { const T = TEMPS[mode] || TEMPS.mag; return E(SEG(k, 0.02, 0.13)) * (1 - E(SEG(k, T.fin, Math.min(1, T.fin + 0.14)))); }
 
@@ -20,7 +50,7 @@ const OUVRE = new Set(["doublebarrel", "sawedoff", "derringer", "elephant"]), SA
 const ROUGE = new Set(["shotgun", "tacshotgun", "dragon", "doublebarrel", "sawedoff", "drumshot", "autoshotgun"]);
 let M = null, GEO = null;
 function stock() {
-  M ||= { acier: new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.45, metalness: 0.7 }), laiton: new THREE.MeshStandardMaterial({ color: 0xd2a142, roughness: 0.3, metalness: 0.9 }), rouge: new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.55 }), vert: new THREE.MeshStandardMaterial({ color: 0x5b6b3a, roughness: 0.5, metalness: 0.3 }) };
+  M ||= { acier: new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.45, metalness: 0.7 }), laiton: new THREE.MeshStandardMaterial({ color: 0xd2a142, roughness: 0.3, metalness: 0.9 }), rouge: new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.55 }), rose: new THREE.MeshStandardMaterial({ color: 0xff7fb6, roughness: 0.45 }), vert: new THREE.MeshStandardMaterial({ color: 0x5b6b3a, roughness: 0.5, metalness: 0.3 }) };
   GEO ||= { disque: new THREE.CylinderGeometry(0.019, 0.019, 0.012, 14).rotateX(Math.PI / 2), corps: new THREE.BoxGeometry(0.022, 0.1, 0.034).translate(0, 0.055, 0), balle: new THREE.CapsuleGeometry(0.0055, 0.014, 3, 8).rotateX(Math.PI / 2), culot: new THREE.CylinderGeometry(0.0112, 0.0112, 0.014, 12).rotateX(Math.PI / 2).translate(0, 0, -0.026), etui: new THREE.CylinderGeometry(0.0105, 0.0105, 0.046, 12).rotateX(Math.PI / 2), longue: new THREE.CylinderGeometry(0.003, 0.0065, 0.07, 10).rotateX(Math.PI / 2), grosse: new THREE.CapsuleGeometry(0.02, 0.05, 4, 12).rotateX(Math.PI / 2) };
   return M;
 }
@@ -60,7 +90,7 @@ const PAUME = new THREE.Vector3(), SORTIE = new THREE.Vector3(), PORT = new THRE
 const A = new THREE.Vector3(), B = new THREE.Vector3(), V = new THREE.Vector3(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), S = new THREE.Vector3(), MX = new THREE.Matrix4(), ML = new THREE.Matrix4();
 /** Pièces mobiles pendant l'échange (et remise en place le reste du temps). */
 export function animePiece(it, rl, seconde) {
-  const ud = it.userData, mag = ud.mag, mode = rl?.mode; if (!mag) { if (!rl) ud.jete = false; else if (mode === "mag" && !ud.jete && rl.k >= 0.1 && OUVRE.has(ud.kind)) { ud.jete = true; it.updateMatrixWorld(true); douilles(it.localToWorld(A.copy(piece(it, mode).pos)), 2); } return; }
+  const ud = it.userData, mag = ud.mag, mode = rl?.mode; if (!mag) { if (!rl) ud.jete = false; else if (mode === "mag" && !ud.jete && rl.k >= 0.1 && OUVRE.has(ud.kind) && !POMPES.has(ud.kind)) { ud.jete = true; it.updateMatrixWorld(true); douilles(it.localToWorld(A.copy(piece(it, mode).pos)), 2); } return; }
   const h = mag.userData.home; mag.position.copy(h); mag.visible = true;
   if (!rl || (mode !== "mag" && mode !== "cylinder")) { ud.jete = false; ud.suivi = 0; return; }
   const k = rl.k, T = TEMPS[mode], p = piece(it, mode);

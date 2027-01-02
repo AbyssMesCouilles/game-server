@@ -35,6 +35,7 @@ import { settings, invPrefs, keyLabel, gfx, gfxLevel, ultraOn } from "./settings
 import {installFixtures} from "./fixtures.js";
 import { CombatDetail } from "./combatDetail.js";
 import { ObjetsJetes } from "./objetsJetes.js";
+import { POMPE, POMPES, dureePompe, garde } from "./rechargement.js";
 import { audio } from "./audio.js";
 import { ShopsUi } from "./shops.js";
 import SH from "../../shared/shops.js";
@@ -433,7 +434,7 @@ export class PlaygroundGame {
     room.onMessage("prog", p => this.onProg?.(p));
     // ---- passants (ville) ----
     this.crowd = new CrowdParts(this); // chapeaux, sacs… de tous les personnages en un seul dessin
-    this.npcs = new Map();
+    this.npcs = new Map(); this.listeNpcs = null;
     if (this.world.map.id === "peniche") this.peniche = new Peniche(this); // le bateau qui penche, le gâteau et le DJ
     if(this.world.map.bar && room.state.mode==="playground"){
       const b=this.bartender=new Character("louis");
@@ -450,7 +451,7 @@ export class PlaygroundGame {
     room.state.npcs.onAdd((n, id) => {
       const o = { state: n, skin: n.skin, char: this.npcPool.get(n.skin)?.pop() || new Character(n.skin), target: new THREE.Vector3(n.x, n.y, n.z), ry: n.ry,
         // ce que updateNpcs, street.js et vueDirecte.js y posent ensuite : mêmes champs, même ordre pour tous (voir le constructeur de Character)
-        pas: NaN, acc: NaN, speed: NaN, lastYaw: NaN, horsT: NaN, holdT: NaN,
+        pas: NaN, acc: NaN, speed: NaN, lastYaw: NaN, horsT: NaN, holdT: NaN, rotationFixe: null,
         act: undefined, walkAct: undefined, pose: undefined, prop: undefined, tenu: undefined, holder: undefined, hors: undefined,
         loin: undefined, murs: undefined, couvert: undefined, neuve: undefined, idx: undefined };
       o.char.cacheRig(); corpsRigide(o.char);
@@ -471,11 +472,11 @@ export class PlaygroundGame {
         if (anim !== n.anim) { anim = n.anim; pose(); }
       });
       pose(); o.pose = pose;
-      this.npcs.set(id, o);
+      this.npcs.set(id, o); this.listeNpcs = null;
     });
     room.state.npcs.onRemove((_n, id) => {
       const o = this.npcs.get(id); if (!o) return;
-      const mort = this.ragdolls.delete(o.char) || o.state.dead; this.npcs.delete(id);
+      const mort = this.ragdolls.delete(o.char) || o.state.dead; this.npcs.delete(id); this.listeNpcs = null;
       if (mort) { this.fx.dust(o.char.root.position, 6, 0x9c8f7a, 0.8); o.char.dispose(); } else this.rangeNpc(o.char, o.skin);
       if (o.prop) { o.prop.dispose?.(); o.prop.root.removeFromParent(); o.prop.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); }
     });
@@ -778,7 +779,7 @@ export class PlaygroundGame {
   /** Tir reçu du serveur : traînées, son et impacts (le tireur a déjà vu ses propres traînées). */
   onShot(m) {
     const o = this.v3.set(m.o.x, m.o.y, m.o.z).clone(), D = S.def(m.w) || {};
-    if(D.mag && D.arch==="hitscan")this.detail.eject(o);
+    if(D.mag && D.arch==="hitscan" && !garde(m.w))this.detail.eject(o);
     const ricochet = D.arch === "ricochet";
     if (m.sid !== this.sid) {
       const r = this.remotes.get(m.sid), from = r && r.char.held ? r.char.muzzleWorld(new THREE.Vector3()) : o;
@@ -793,10 +794,10 @@ export class PlaygroundGame {
       const d = o.distanceTo(this.camera.position), reach = (m.s ? 35 : 90) * Math.max(0.6, D.loud || 1), s = this.spatial(o);
       s.vol = Math.max(m.s ? 0.05 : 0.2, 1 - d / reach) * Math.min(1.3, 0.7 + (D.loud || 1) * 0.3);
       audio.play("gunshot", { ...s, far: d > 30, w: D.snd || m.w, s: !!m.s, arme: m.w });
-      if ((m.w === "shotgun" || m.w === "s1_macaron" || m.w === "dragon") && r) audio.later(() => {
-        if (r.char.weapon !== m.w || r.char.remoteReload || r.char.ragdoll) return;
-        r.char.playReload("pump", 0.45); audio.play("pump", this.spatial(r.char.root.position));
-      }, 120);
+      if (POMPES.has(m.w) && r && r.char.weapon === m.w) { // il réarme : mêmes temps que chez lui
+        const T = dureePompe(D.cd); r.char.playReload("pump", T, 0, 0, true);
+        for (const [son, a, b] of [["pumpBack", POMPE.tire, POMPE.recule], ["pumpFwd", POMPE.pousse, POMPE.avance]]) audio.later(() => { const c = r.char; if (c.weapon === m.w && c.remoteReload?.mode === "pump" && !c.ragdoll) audio.play(son, { ...this.spatial(c.root.position), dur: (b - a) * T }); }, a * T * 1000);
+      }
     }
     if (ricochet) { // trajet complet avec les rebonds
       const pts = [m.sid === this.sid ? o : (this.remotes.get(m.sid)?.char.muzzleWorld(new THREE.Vector3()) || o)];
@@ -2101,7 +2102,8 @@ export class PlaygroundGame {
     // (sauf sur le plan du Braquage : les toits et le haut des murs y sont coupés)
     const vue = this.vue ??= vueDirecte(this.world.colliders), coupe = this.heist?.plan.actif, tetes = this.room.state.mutator === "heads";
     for (const r of this.remotes.values()) { const c = r.char, root = c.root; root.derriere = root.visible && !coupe && !c.emoting && !c.healing && !c.ragdoll && vue.cacheSur(r, root.position, cam.position, geste(c) ? 1.7 : 1.5, tetes ? 3.4 : geste(c) ? 2.75 : 2.4, enAir.has(c.state) ? 0.4 : 0.06); }
-    for (const o of this.npcs.values()) if (o.hors && o.murs?.vu !== false && entre(o.char.root)) {
+    // Garder l'ordre de la Map, même quand une image saute le pas des habitants.
+    for (const o of (this.listeNpcs ??= Array.from(this.npcs.values()))) if (o.hors && o.murs?.vu !== false && entre(o.char.root)) {
       this.foule = true; o.hors = false; o.char.root.visible = true; o.char.root.reusePose = false;
       o.char.lod = true; o.char.update(Math.min(o.acc, 0.15), o.speed || 0); o.acc = 0; o.neuve = true; o.prop?.update(0, o.act);
     }
@@ -2120,7 +2122,19 @@ export class PlaygroundGame {
         const before = this.v1.copy(root.position);
         if (root.position.distanceToSquared(o.target) < 1e-9) root.position.copy(o.target);
         else root.position.lerp(o.target, Math.min(1, dt * 10));
-        let d = o.ry - root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); root.rotation.y += Math.abs(d) < .00001 ? d : d * Math.min(1, dt * 8);
+        // Réécrire le même angle recalcule le quaternion. Vérifier les deux représentations
+        // car une autre animation peut avoir modifié directement le quaternion entre deux pas.
+        const r = root.rotation, q = root.quaternion, fixe = o.rotationFixe;
+        if (!(fixe && r.y === o.ry && !Object.is(r.y, -0) && Object.is(r.y, fixe.y) && r.order === fixe.order &&
+          Object.is(r.x, fixe.x) && Object.is(r.z, fixe.z) && Object.is(q.x, fixe.qx) &&
+          Object.is(q.y, fixe.qy) && Object.is(q.z, fixe.qz) && Object.is(q.w, fixe.qw))) {
+          let d = o.ry - r.y; d = Math.atan2(Math.sin(d), Math.cos(d)); r.y += Math.abs(d) < .00001 ? d : d * Math.min(1, dt * 8);
+          if (r.y === o.ry) {
+            const f = o.rotationFixe ??= {};
+            f.x = r.x; f.y = r.y; f.z = r.z; f.order = r.order;
+            f.qx = q.x; f.qy = q.y; f.qz = q.z; f.qw = q.w;
+          }
+        }
         o.speed = before.distanceTo(root.position) / Math.max(dt, 1e-3);
       }
       sphere.center.set(root.position.x, root.position.y + 1, root.position.z);

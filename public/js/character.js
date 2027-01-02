@@ -14,7 +14,7 @@ import { guardHands } from "./guard.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { makeItem, umbrellaClear } from "./items.js";
-import { TEMPS, bascule, cloche, animePiece, mainGauche, navette, tient } from "./rechargement.js";
+import { POMPE, TEMPS, animePompe, bascule, cloche, coursePompe, animePiece, mainGauche, navette, tient } from "./rechargement.js";
 import { jette } from "./objetsJetes.js";
 import { specialTracks, DROP } from "./specialTracks.js";
 import { faceTarget, easeFace, applyFace, newFace, EXPR, idleFace } from "./faces.js";
@@ -1025,6 +1025,7 @@ const CURL = {
   point:  { Index: [0, 0, 0], Middle: [1.28, 1.44, .84], Ring: [1.3, 1.48, .85], Pinky: [1.29, 1.44], Thumb: [.45, .76, .42] },
   grip:   { Index: [0.35, 0.5, 0.3], Middle: [1.25, 1.3, 0.7], Ring: [1.3, 1.3, 0.7], Pinky: [1.3, 1.2], Thumb: [0.45, 0.45, 0.25] },
   fore:   { Index: [0.95, 1.0, 0.5], Middle: [1.05, 1.1, 0.6], Ring: [1.05, 1.1, 0.6], Pinky: [1.0, 1.0], Thumb: [0.35, 0.3, 0.2] },
+  pompe:  { Index: [1.15, 1.15, 0.6], Middle: [1.2, 1.2, 0.7], Ring: [1.2, 1.2, 0.7], Pinky: [1.15, 1.1], Thumb: [0.5, 0.4, 0.25] },
   handle: { Index: [1.3, 1.3, 0.8], Middle: [1.35, 1.35, 0.8], Ring: [1.35, 1.35, 0.8], Pinky: [1.35, 1.3], Thumb: [0.6, 0.45, 0.3] },
   cup:    { Index: [0.75, 0.8, 0.4], Middle: [0.85, 0.9, 0.5], Ring: [0.9, 0.9, 0.5], Pinky: [0.9, 0.9], Thumb: [0.2, 0.2, 0.1] },
   // emotes
@@ -1537,7 +1538,7 @@ export class Character {
     this.reloadState = st;
   }
   /** Rechargement d'un joueur distant (joué localement à partir de sa durée). */
-  playReload(mode, dur, shells = 0, shellTime = 0) { this.stopReloadPose(); if (!this.ragdoll && !this.isDown) this.remoteReload = { mode, start: performance.now(), dur, shells, shellTime, state: { mode, k: 0, phase: 0 } }; }
+  playReload(mode, dur, shells = 0, shellTime = 0, vide = false) { this.stopReloadPose(); if (!this.ragdoll && !this.isDown) this.remoteReload = { mode, start: performance.now(), dur, shells, shellTime, state: { mode, k: 0, phase: 0, vide } }; }
   /** Attaque au corps-à-corps : stab | swing | slam. */
   attack(anim, dur) { this.attackT = 0; this.attackAnim = anim || "stab"; this.attackDur = dur || 0.35; }
   throwAnim() { this.throwT = 0; }
@@ -2001,7 +2002,7 @@ export class Character {
     // Rechargement : le regard descend sur l'arme, le buste se penche et se tourne un peu vers elle
     if ((this.reloadState || this.remoteReload || this.reloadLook) && this.held?.visible && !this.ragdoll && b.Head) {
       const rl = this.currentReload();
-      if (rl) { const sn = rl.mode === "shell" ? 0.8 : Math.sin(Math.min(1, rl.k) * Math.PI); this.reloadLook = (this.reloadLook || 0) + (sn - (this.reloadLook || 0)) * 0.25; }
+      if (rl) { const sn = rl.mode === "shell" ? 0.8 : rl.mode === "pump" ? 0.3 * Math.sin(Math.min(1, rl.k) * Math.PI) : Math.sin(Math.min(1, rl.k) * Math.PI); this.reloadLook = (this.reloadLook || 0) + (sn - (this.reloadLook || 0)) * 0.25; }
       else if (this.reloadLook) this.reloadLook = this.reloadLook > 0.02 ? this.reloadLook * 0.8 : 0;
       if (this.reloadLook > 0.02) { const k = this.reloadLook * (this.aiming ? 0.5 : 1); twistBone(b.Spine2, 0.12 * k, -0.12 * k, 1); twistBone(b.Neck, 0.18 * k, -0.15 * k, 1); twistBone(b.Head, 0.22 * k, -0.15 * k, 1); }
     }
@@ -2144,7 +2145,7 @@ export class Character {
     if (hold === "2h") {
       if (this.aiming) { ox = 0.03; oy = -0.1; oz = 0.18; pitch = ap; aimFrame = true; }
       else if (sprint) { ox = 0.07; oy = -0.26; oz = 0.08; pitch = -0.6; yaw = 0.72; }
-      else { ox = 0.07; oy = -0.19; oz = 0.15; pitch = -0.22 + ap * 0.35; yaw = 0.36; }
+      else { ox = 0.235; oy = -0.1; oz = 0.2 + Math.min(0.1, Math.max(0, -(ud.arriere || 0) - 0.25)); pitch = -0.05 + ap * 0.6; yaw = -0.2; } // à l'épaule droite : l'arme se voit depuis la caméra, derrière le joueur
     } else if (hold === "bat") { ox = 0.15; oy = -0.12; oz = 0.12; pitch = 2.15; yaw = -0.25; }
     else if (hold === "dual") {
       if (this.aiming) { ox = 0.15; oy = -0.1; oz = 0.42; pitch = ap; aimFrame = true; }
@@ -2213,10 +2214,14 @@ export class Character {
     const rl = melee ? null : this.reloadState || (this.remoteReload && this.currentReload());
     if (rl && dual) { const sn = Math.sin(Math.min(1, rl.k) * Math.PI); roll = -0.45 * sn; pitch += 0.35 * sn; oy += 0.05 * sn; oz -= 0.05 * sn; }
     else if (rl) {
-      const cart = rl.mode === "shell", sn = cart ? 1 : rl.mode === "pump" ? 0.4 : bascule(rl.mode, rl.k), T = TEMPS[rl.mode];
+      const cart = rl.mode === "shell", sn = cart ? 1 : rl.mode === "pump" ? 0 : bascule(rl.mode, rl.k), T = TEMPS[rl.mode];
       if (this.aiming && rl.mode !== "single") { ox = lerp(ox, 0.11, sn); oy = lerp(oy, -0.27, sn); oz = lerp(oz, 0.25, sn); pitch = lerp(pitch, 0.1, sn); yaw = 0.15 * sn; }
       else if (!this.aiming) pitch = lerp(pitch, 0.12, sn);
       roll = (rl.mode === "cylinder" ? -1.1 : cart || rl.mode === "pump" ? -0.75 : rl.mode === "single" ? -0.35 : 0.62) * sn; yaw += 0.25 * sn; oz += 0.03 * sn;
+      if (rl.mode === "pump") { // l'arme suit la main : tirée vers soi, choc en butée, puis repoussée d'un coup sec. En visée, le geste est retenu
+        const c = coursePompe(rl.k), a = this.aiming ? 0.45 : 1, fond = cloche(rl.k, POMPE.recule, 0.05), devant = cloche(rl.k, POMPE.avance, 0.05);
+        oz -= (0.03 * c + 0.016 * fond - 0.022 * devant) * a; oy += (0.03 * c + 0.01 * fond - 0.012 * devant) * a; pitch += (0.19 * c + 0.06 * fond - 0.08 * devant) * a; roll += (0.3 * c + 0.06 * fond) * a; yaw -= 0.05 * c * a;
+      }
       if (cart) { const p = cloche(rl.phase, 0.56, 0.06); oy += 0.008 * p; pitch += 0.03 * p; } // chaque cartouche poussée se sent dans l'arme
       else if (T) { // l'arme vit : petit coup pour éjecter, choc du chargeur claqué, recul de la culasse tirée
         const coup = cloche(rl.k, T.lache + 0.02, 0.035), claque = cloche(rl.k, T.fond, 0.028), tire = rl.mode === "mag" ? cloche(rl.k, 0.85, 0.03) : 0;
@@ -2292,10 +2297,11 @@ export class Character {
       lPalm=(lPalm || gP.copy(hGrip).addScaledVector(hGX,.16).addScaledVector(hGU,-.22)).lerp(to,k);
       hF.copy(hGX).negate(); hS.copy(hGU).negate(); curlL=CURL.hold;
     }
-    if (rl) {
+    if (rl?.mode === "pump") { // la main ne lâche pas la pompe : elle la tire jusqu'au fond, puis la repousse
+      tient(this, null); if (lPalm) lPalm.addScaledVector(hGF, -0.085 * (ud.pump ? ud.course || 0 : coursePompe(rl.k))); curlL = CURL.pompe;
+    } else if (rl) {
       const pouch = trajet.poche.copy(hChest).addScaledVector(hRight, -0.06).addScaledVector(hUp, -0.5).addScaledVector(hFwd, 0.1);
       if (rl.mode === "shell") lPalm = navette(this, it, rl, pouch);
-      else if (rl.mode === "pump") { lPalm = it.localToWorld(gP.set(0, -0.04, (ud.fore || 0.3) - 0.07 * Math.sin(rl.k * Math.PI))); tient(this, null); }
       else {
         if (lPalm) trajet.rest.copy(lPalm);
         else trajet.rest.copy(hGrip).addScaledVector(hGU, -0.12).addScaledVector(hGF, 0.05);
@@ -2322,7 +2328,7 @@ export class Character {
     if (!rl && !ud.enGeste) return;
     ud.enGeste = !!rl;
     if (ud.bolt) { const h = ud.bolt.userData.home, k = rl && rl.mode === "single" ? (rl.k < 0.3 ? ease(rl.k / 0.3) : rl.k > 0.7 ? 1 - ease((rl.k - 0.7) / 0.3) : 1) : 0; ud.bolt.position.set(h.x, h.y, h.z - 0.07 * k); }
-    if (ud.pump) { const h = ud.pump.userData.home, k = rl && rl.mode === "pump" ? Math.sin(rl.k * Math.PI) : 0; ud.pump.position.set(h.x, h.y, h.z - 0.08 * k); }
+    if (ud.pump) { const c = animePompe(it, rl); if (ud.bolt) { const h = ud.bolt.userData.home; ud.bolt.position.set(h.x, h.y, h.z - 0.052 * c); } }
     animePiece(it, rl, !!this.held2?.visible && (it === this.held || it === this.held2));
     if (ud.payload) ud.payload.visible = !(rl && rl.k < (TEMPS[rl.mode]?.fond ?? 0.7) && rl.mode !== "shell" && rl.mode !== "pump");
   }

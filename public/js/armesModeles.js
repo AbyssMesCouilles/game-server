@@ -2,15 +2,21 @@
 // Même repère que items.js (poignée à l'origine, canon vers +Z, haut vers +Y, gauche vers +X). Tout ce qui ne bouge pas est fondu
 // par items.js en une seule géométrie : une arme détaillée coûte autant d'appels de dessin qu'avant.
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 
 let leger = false;
 /** Version allégée (armes posées au sol, nombreuses et vues de loin) : mêmes formes, sans crans de rail, goupilles ni quadrillage. */
 export function allege(f) { leger = true; try { return f(); } finally { leger = false; } }
 export const estLeger = () => leger;
 const X = Math.PI / 2, geos = new Map(), garde = (k, f) => { let g = geos.get(k); if (!g) geos.set(k, g = f()); return g; };
-const plat = g => { const o = g.index ? g.toNonIndexed() : g; for (const n of Object.keys(o.attributes)) if (!["position", "normal", "uv"].includes(n)) o.deleteAttribute(n); return o; };
-const unis = L => mergeGeometries(L.map(plat), false);
+const plat = g => { const o = g.index ? g.toNonIndexed() : g; for (const n of Object.keys(o.attributes)) if (!["position", "normal", "uv"].includes(n)) o.deleteAttribute(n); if (!g.userData.usure) o.attributes.uv.array.fill(0); return o; };
+const unis = L => { const g = mergeGeometries(L.map(plat), false); g.userData.usure = true; return g; };
+/** Arêtes arrondies pour la lumière : chaque biseau passe en douceur d'une face à l'autre (aucun triangle de plus). uv.x = 1 : arête qui s'use. */
+function adoucit(g) {
+  g = toCreasedNormals(g, 0.62); g.computeBoundingBox(); const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, a = g.boundingBox.min.z + 1e-4, b = g.boundingBox.max.z - 1e-4;
+  for (let i = 0; i < p.count; i++) { const z = n.getZ(i), k = Math.abs(z), bord = k > 0.15 && k < 0.95; u.setXY(i, bord ? 1 : 0, 0); if (!bord) continue; const q = p.getZ(i); if (q < a || q > b) n.setXYZ(i, 0, 0, Math.sign(z)); else { const l = Math.hypot(n.getX(i), n.getY(i)) || 1; n.setXYZ(i, n.getX(i) / l, n.getY(i) / l, 0); } }
+  return g;
+}
 const boite = (x, y, z) => new THREE.BoxGeometry(x, y, z), cyl = (r, l, s = 12, r2 = r) => new THREE.CylinderGeometry(r2, r, l, leger ? Math.min(s, 8) : s).rotateX(X);
 const tourne = (pts, s = 14) => leger ? grosse(pts) : new THREE.LatheGeometry(pts.map(([r, z]) => new THREE.Vector2(Math.max(r, 1e-4), z)), leger ? 8 : s).rotateX(X);
 /** Pièce tournée, vue de loin : deux ou trois troncs à six pans suffisent. */
@@ -19,7 +25,7 @@ const grosse = pts => { const m = Math.max(...pts.map(q => q[0])), d = pts.filte
 export function profil(pts, w, b = 0.0025, trous = []) {
   if (leger) { trous = []; if (w < 0.034) b = 0; }
   const trace = (s, L) => { L.forEach(([z, y], i) => i ? s.lineTo(z, y) : s.moveTo(z, y)); return s; }, s = trace(new THREE.Shape(), pts); for (const t of trous) s.holes.push(trace(new THREE.Path(), t));
-  const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.0005, w - 2 * b), bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 1, curveSegments: 4 }).translate(0, 0, -(w - 2 * b) / 2).rotateY(-X); g.userData.usure = true; return g;
+  const brut = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.0005, w - 2 * b), bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 1, curveSegments: 4 }), g = (b > 0 && !leger ? adoucit(brut) : brut).translate(0, 0, -(w - 2 * b) / 2).rotateY(-X); if (b > 0 && !leger) g.userData.usure = true; return g;
 }
 /** Bloc biseauté (largeur X, hauteur Y, longueur Z), même emploi qu'une boîte simple. */
 export function bloc(x, y, z) {
@@ -91,7 +97,7 @@ function fusil(g, m, id, o) {
   const puits = o.mag && !o.mag.cote && mz + md < z1 && mz - md > 0.07;
   p.profil(mat, puits ? [[z0, y0 + 0.012], [z0 + 0.014, y0], [mz - md, y0], [mz - md - 0.004, y0 - 0.024], [mz + md + 0.002, y0 - 0.028], [mz + md + 0.006, y0], [z1 - 0.006, y0 + 0.004], [z1, mid], [z0, mid]] : [[z0, y0 + 0.012], [z0 + 0.014, y0], [z1 - 0.012, y0], [z1, y0 + 0.012], [z1, mid], [z0, mid]], w);
   p.profil(o.hautMat || mat, [[z0, mid + 0.001], [z1, mid + 0.001], [z1, y1 - 0.008], [z1 - 0.01, y1], [z0 + 0.02, y1], [z0, y1 - 0.014]], w - 0.003);
-  if (!leger) p(m.rubber, () => boite(0.0016, (y1 - mid) * 0.5, 0.062), -w / 2 + 0.0008, mid + (y1 - mid) * 0.45, z0 + (z1 - z0) * 0.58); p(m.steel, () => boite(0.0016, (y1 - mid) * 0.34, 0.05), -w / 2 + 0.0002, mid + (y1 - mid) * 0.43, z0 + (z1 - z0) * 0.58); // fenêtre et culasse
+  if (!leger) p(m.rubber, () => boite(0.0016, (y1 - mid) * 0.5, 0.062), -w / 2 + 0.0008, mid + (y1 - mid) * 0.45, z0 + (z1 - z0) * 0.58); p(m.steel, () => boite(o.culasse ? 0.003 : 0.0016, (y1 - mid) * (o.culasse ? 0.42 : 0.34), 0.05), -w / 2 + 0.0002, mid + (y1 - mid) * 0.43, z0 + (z1 - z0) * 0.58, 0, o.culasse ? "bolt" : ""); // fenêtre et culasse
   p.profil(m.metal, [[z0 + (z1 - z0) * 0.58 - 0.05, mid + 0.006], [z0 + (z1 - z0) * 0.58 - 0.036, mid + 0.006], [z0 + (z1 - z0) * 0.58 - 0.036, mid + 0.024], [z0 + (z1 - z0) * 0.58 - 0.046, mid + 0.02]], 0.006, { b: 0.001, x: -w / 2 - 0.001 });
   for (const [y, z] of [[y0 + 0.016, z0 + 0.022], [y0 + 0.017, 0.012], [y0 + 0.019, 0.062], [y0 + 0.016, z1 - 0.02]]) if (z < z1) goupille(p, m.steel, w + 0.0018, y, z);
   p.profil(m.steel, [[-0.022, mid - 0.006], [0.0, mid - 0.003], [0.001, mid - 0.008], [-0.021, mid - 0.013]], 0.005, { b: 0.001, x: w / 2 + 0.001 }); // sélecteur de tir
@@ -114,7 +120,7 @@ function fusil(g, m, id, o) {
   if (dev) cacheFlamme(p, m.metal, bout - dev, by, r * 1.3, dev);
   if (o.mires !== false) mires(p, m.metal, yr + (o.rail === false ? 0 : 0.006), z0 + 0.055, o.mireAvant ?? rf - 0.018, o.mireH);
   if (o.mag) chargeur(p, o.mag.mat || m.poly, { y: y0 + 0.008, ...o.mag });
-  if (o.crosse) CROSSES[o.crosse](p, m, o, z0, o.crosseL || 0.26);
+  if (o.crosse) CROSSES[o.crosse](p, m, o, z0, Math.min(0.2, (o.crosseL || 0.26) * 0.72)); // courte : tenue contre le buste, elle ne doit pas ressortir dans le dos
   if (o.lunette) lunette(p, m, m.lens, { y: yr + 0.034, yr: yr + 0.004, z: 0.07, ...o.lunette });
   return { p, yr };
 }
@@ -132,7 +138,7 @@ function pistolet(g, m, id, { l = 0.19, haut = 0.036, w = 0.029, culasse = m.met
 }
 /** Fusil à pompe : tube sous le canon, pompe striée mobile. */
 function pompe(g, m, id, { bois, bout, pz = 0.27 }) {
-  const mat = bois ? m.wood : m.poly, { p } = fusil(g, m, id, { y0: 0.012, y1: 0.098, z0: -0.055, z1: 0.175, w: 0.044, by: 0.075, bout, r: 0.0165, frein: false, rail: !bois, mires: false, armement: false, mat: m.metal, poignee: !bois, crosse: bois ? "bois" : "tactique", crosseMat: mat, crosseL: bois ? 0.33 : 0.26 });
+  const mat = bois ? m.wood : m.poly, { p } = fusil(g, m, id, { y0: 0.012, y1: 0.098, z0: -0.055, z1: 0.175, w: 0.044, by: 0.075, bout, r: 0.0165, frein: false, rail: !bois, mires: false, armement: false, culasse: true, mat: m.metal, poignee: !bois, crosse: bois ? "bois" : "tactique", crosseMat: mat, crosseL: bois ? 0.33 : 0.26 });
   if (bois) p.profil(mat, [[-0.06, 0.055], [0.02, 0.016], [0.006, 0.006], [-0.02, -0.03], [-0.05, -0.05], [-0.085, -0.045], [-0.09, 0.03]], 0.034, { b: 0.008 });
   p.tube(m.metal, 0.165, bout - 0.09, 0.0135, 0.035); p(m.steel, () => tourne([[0.0145, -0.012], [0.0155, -0.008], [0.0155, 0.008], [0.012, 0.012], [0, 0.012]], 14), 0, 0.035, bout - 0.085); p(m.metal, () => bloc(0.022, 0.06, 0.014), 0, 0.056, bout - 0.12);
   p(mat, () => { const L = [bloc(0.046, 0.046, 0.15)]; for (let i = 0; i < 8; i++) L.push(bloc(0.0495, 0.04, 0.008).translate(0, -0.002, -0.06 + i * 0.017)); return unis(L); }, 0, 0.034, pz, 0, "pump");
@@ -168,7 +174,7 @@ export const ARMES = {
   antimat(g, m) { const { p } = fusil(g, m, "am", { y1: 0.112, z0: -0.07, z1: 0.38, w: 0.062, by: 0.068, bout: 1.12, r: 0.02, avant: 0.16, avantH: 0.066, frein: false, mires: false, mag: { mat: m.metal, h: 0.13, w: 0.036, d: 0.094, z: 0.17 }, crosse: "precision", crosseL: 0.34, lunette: { l: 0.38, r: 0.024, z: 0.1 } }); freinLourd(p, m.steel, 1.04, 0.068, 1.25); bipied(p, m, 0.03, 0.54, 0.22); return { muzzle: [0, 0.068, 1.12], fore: 0.3, top: [0, 0.118, 0.1], under: [0, 0.034, 0.5], scope: true }; },
   battlerifle(g, m) { fusil(g, m, "br", { mat: m.tan, hautMat: m.metal, z1: 0.3, avant: 0.22, avantMat: m.tan, by: 0.058, bout: 0.74, r: 0.0118, freinL: 0.055, gaz: 0.57, mag: { mat: m.metal, h: 0.14, d: 0.07, z: 0.155 }, crosse: "tactique", crosseMat: m.tan, crosseL: 0.27 }); return { muzzle: [0, 0.058, 0.74], fore: 0.3, top: [0, 0.096, 0.1], under: [0, 0.03, 0.46] }; },
   carbine(g, m) { fusil(g, m, "cb", { z1: 0.23, avant: 0.23, style: "bois", avantMat: m.wood, by: 0.058, bout: 0.84, r: 0.0105, frein: false, mires: false, mag: { mat: m.metal, h: 0.06, d: 0.06, z: 0.14 }, crosse: "bois", crosseMat: m.wood, crosseL: 0.34, poigneeMat: m.wood, lunette: { l: 0.28, r: 0.018 } }); return { muzzle: [0, 0.058, 0.84], fore: 0.3, top: [0, 0.096, 0.1], under: [0, 0.03, 0.4], scope: true }; },
-  bullpup(g, m) { fusil(g, m, "bp", { mat: m.olive, hautMat: m.metal, z0: -0.34, z1: 0.24, y1: 0.098, w: 0.046, by: 0.062, bout: 0.56, avant: 0.16, avantMat: m.olive, avantH: 0.062, mires: false, armement: false, mag: { h: 0.13, d: 0.06, arc: 0.014, z: -0.14, y: 0.02 }, lunette: { l: 0.17, r: 0.0165, z: 0.09 } }); const p = crayon(g, "bp2"); p(m.rubber, () => bloc(0.046, 0.12, 0.014), 0, 0.044, -0.344); p.profil(m.olive, [[-0.34, 0.016], [-0.2, 0.016], [-0.22, 0.0], [-0.34, -0.014]], 0.042, { b: 0.005 }); return { muzzle: [0, 0.062, 0.56], fore: 0.3, top: [0, 0.104, 0.1], under: [0, 0.03, 0.34], scope: true }; },
+  bullpup(g, m) { fusil(g, m, "bp", { mat: m.olive, hautMat: m.metal, z0: -0.25, z1: 0.24, y1: 0.098, w: 0.046, by: 0.062, bout: 0.56, avant: 0.16, avantMat: m.olive, avantH: 0.062, mires: false, armement: false, mag: { h: 0.13, d: 0.06, arc: 0.014, z: -0.13, y: 0.02 }, lunette: { l: 0.17, r: 0.0165, z: 0.09 } }); const p = crayon(g, "bp2"); p(m.rubber, () => bloc(0.046, 0.12, 0.014), 0, 0.044, -0.254); p.profil(m.olive, [[-0.25, 0.016], [-0.18, 0.016], [-0.19, 0.0], [-0.25, -0.014]], 0.042, { b: 0.005 }); return { muzzle: [0, 0.062, 0.56], fore: 0.3, top: [0, 0.104, 0.1], under: [0, 0.03, 0.34], scope: true }; },
   pdw(g, m) { const { p } = fusil(g, m, "pw", { mat: m.poly, hautMat: m.poly, y1: 0.088, z0: -0.09, z1: 0.26, w: 0.046, by: 0.056, bout: 0.36, r: 0.009, avant: 0.05, avantH: 0.06, rail: false, mires: false, armement: false, crosse: "tube", crosseL: 0.1 }); p(m.metal, () => { const g = unis([bloc(0.034, 0.02, 0.24), ...[0, 1, 2, 3, 4, 5].map(i => boite(0.0355, 0.014, 0.004).translate(0, 0, -0.09 + i * 0.034))]); return g; }, 0, 0.098, 0.1, 0, "mag"); p(m.metal, () => unis([bloc(0.016, 0.02, 0.06), bloc(0.02, 0.026, 0.03).translate(0, 0.016, 0)]), 0, 0.112, 0.0); return { muzzle: [0, 0.056, 0.36], fore: 0.2, top: [0, 0.112, 0.1], under: [0, 0.03, 0.28] }; },
   vector(g, m) { const { p } = fusil(g, m, "vc", { mat: m.white, hautMat: m.metal, y1: 0.098, z0: -0.07, z1: 0.24, w: 0.042, by: 0.036, bout: 0.34, r: 0.0095, mag: { mat: m.metal, w: 0.023, h: 0.15, d: 0.036, z: 0.115, y: 0.0 }, crosse: "tube", crosseL: 0.19, mireH: 0.018 }); p.profil(m.white, [[0.15, 0.03], [0.24, 0.03], [0.24, 0.012], [0.2, -0.026], [0.15, -0.026]], 0.038); return { muzzle: [0, 0.036, 0.34], fore: 0.19, top: [0, 0.104, 0.06], under: [0, -0.026, 0.19] }; },
   uzi(g, m) { uzi(g, m, "uz"); return { muzzle: [0, 0.055, 0.24], top: [0, 0.088, 0.05], under: [0, 0.014, 0.16] }; },
@@ -188,7 +194,7 @@ function juxtapose(g, m, id, bout, longue) {
   const p = crayon(g, id), y = 0.055; for (const s of [-1, 1]) canon(p, m.steel, 0.045, bout, 0.0172, y, s * 0.0178); p(m.metal, () => boite(0.008, 0.005, bout - 0.07), 0, y + 0.0165, (bout + 0.05) / 2); p(m.gold, () => new THREE.SphereGeometry(0.0035, 8, 6), 0, y + 0.021, bout - 0.012);
   p.profil(m.steel, [[-0.045, 0.03], [-0.02, 0.012], [0.07, 0.014], [0.07, 0.036], [0.052, 0.04], [0.05, 0.074], [0.0, 0.076], [-0.04, 0.062]], 0.052, { b: 0.004 }); pontet(p, m.metal, 0.012, 0.066, 0.018, 0.036); for (const s of [-1, 1]) p.profil(m.steel, [[-0.03, 0.066], [-0.012, 0.066], [-0.008, 0.08], [-0.026, 0.092], [-0.036, 0.088]], 0.008, { b: 0.0015, x: s * 0.014 });
   const fin = longue ? 0.27 : 0.2; p.profil(m.wood, [[0.07, 0.014], [fin - 0.03, 0.022], [fin, 0.036], [fin, 0.046], [0.07, 0.046]], 0.052, { b: 0.008 });
-  if (longue) { poigneeBois(p, m.wood); CROSSES.bois(p, m, { by: 0.06, crosseMat: m.wood }, -0.045, 0.32); } else p.profil(m.wood, [[-0.045, 0.062], [-0.005, 0.02], [0.0, -0.004], [-0.018, -0.04], [-0.03, -0.085], [-0.07, -0.08], [-0.062, -0.03], [-0.062, 0.02]], 0.034, { b: 0.009 });
+  if (longue) { poigneeBois(p, m.wood); CROSSES.bois(p, m, { by: 0.06, crosseMat: m.wood }, -0.045, 0.21); } else p.profil(m.wood, [[-0.045, 0.062], [-0.005, 0.02], [0.0, -0.004], [-0.018, -0.04], [-0.03, -0.085], [-0.07, -0.08], [-0.062, -0.03], [-0.062, 0.02]], 0.034, { b: 0.009 });
   return { muzzle: [0, y, bout], ...(longue ? { fore: 0.2 } : {}), top: [0, 0.078, 0.06], under: [0, 0.02, 0.2], port: [0, y, 0.05], rail: true };
 }
 function barillet(g, m, id, { acier, bois, bout, by, R = 0.0215, r = 0.0095 }) {

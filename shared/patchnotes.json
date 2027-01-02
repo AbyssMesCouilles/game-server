@@ -1,35 +1,66 @@
 {
- "version": "S1.12.0",
- "title": "Arsenal refait",
+ "version": "S1.13.0",
+ "title": "Armes, deuxième passe",
  "date": "2 janvier 2027",
  "sections": [
   {
    "title": "Armes",
    "icon": "🔫",
    "items": [
-    "Presque toutes les armes à feu sont refaites : vrais boîtiers, rails, mires, crosses, chargeurs nervurés et canons creux. Les armes spéciales aussi, du lance-roquettes au lance-poulet.",
-    "Les accessoires ont de vraies fixations : lunettes sur colliers, viseurs serrés sur le rail, silencieux vissés, poignées et bipieds accrochés sous le canon."
+    "Vraies matières : acier grené et rayé, bois veiné, plastique granité, peinture qui s’écaille sur les arêtes, creux ombrés.",
+    "Les armes longues se tiennent maintenant à l’épaule droite, dégagées : tu les vois en entier derrière ton personnage, et la crosse ne ressort plus dans le dos."
    ]
   },
   {
-   "title": "Rechargement et boissons",
-   "icon": "🖐️",
+   "title": "Fusils à pompe",
+   "icon": "💥",
    "items": [
-    "Le chargeur vide sort de l’arme, tombe au sol et y reste quelques secondes. Le neuf arrive dans ta main et claque au bon moment.",
-    "Le barillet bascule et se vide, les fusils s’ouvrent, les cartouches entrent une par une.",
-    "Dans les boissons, le liquide reste à l’horizontale, clapote et baisse à chaque gorgée. La bouteille finie et le bouchon sont jetés."
+    "Après chaque tir, la main tire la pompe, la cartouche vide saute avec un filet de fumée, puis la pompe repart devant. Deux bruits bien séparés, et tes amis te voient le faire.",
+    "Ça vaut pour le Pompe Chasseur, le Pompe tactique, le Dragon, la Pompe à macarons et le fusil à éléphant."
    ]
   },
   {
-   "title": "Tirs",
-   "icon": "🔥",
+   "title": "Mods d’armes",
+   "icon": "🔧",
    "items": [
-    "Nouvelle flamme au bout du canon, différente à chaque tir et plus discrète avec un silencieux.",
-    "En effets élevés, le canon des armes automatiques rougit et fume après une longue rafale, les balles marquent les murs pendant 14 secondes et soulèvent de la poussière."
+    "L’aperçu montre l’arme en grand, de profil et bien éclairée.",
+    "Chaque arme à feu refaite a sa propre image dans le menu des mods, la barre d’armes, l’inventaire et les réglages de partie."
    ]
   }
  ],
  "history": [
+  {
+   "version": "S1.12.0",
+   "title": "Arsenal refait",
+   "date": "2 janvier 2027",
+   "sections": [
+    {
+     "title": "Armes",
+     "icon": "🔫",
+     "items": [
+      "Presque toutes les armes à feu sont refaites : vrais boîtiers, rails, mires, crosses, chargeurs nervurés et canons creux. Les armes spéciales aussi, du lance-roquettes au lance-poulet.",
+      "Les accessoires ont de vraies fixations : lunettes sur colliers, viseurs serrés sur le rail, silencieux vissés, poignées et bipieds accrochés sous le canon."
+     ]
+    },
+    {
+     "title": "Rechargement et boissons",
+     "icon": "🖐️",
+     "items": [
+      "Le chargeur vide sort de l’arme, tombe au sol et y reste quelques secondes. Le neuf arrive dans ta main et claque au bon moment.",
+      "Le barillet bascule et se vide, les fusils s’ouvrent, les cartouches entrent une par une.",
+      "Dans les boissons, le liquide reste à l’horizontale, clapote et baisse à chaque gorgée. La bouteille finie et le bouchon sont jetés."
+     ]
+    },
+    {
+     "title": "Tirs",
+     "icon": "🔥",
+     "items": [
+      "Nouvelle flamme au bout du canon, différente à chaque tir et plus discrète avec un silencieux.",
+      "En effets élevés, le canon des armes automatiques rougit et fume après une longue rafale, les balles marquent les murs pendant 14 secondes et soulèvent de la poussière."
+     ]
+    }
+   ]
+  },
   {
    "version": "S1.11.0",
    "title": "Liaison directe",

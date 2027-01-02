@@ -8,7 +8,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import S from "../../shared/stats.js";
 
 const RARCOL = S.R.map(r => new THREE.Color(r.color));
-const m4 = new THREE.Matrix4(), m4b = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+const m4 = new THREE.Matrix4(), m4b = new THREE.Matrix4();
 const protoCache = new Map(); // kind -> géométrie unique (couleurs par sommet), tournée et mise à l'échelle
 function proto(kind) {
   if (protoCache.has(kind)) return protoCache.get(kind);
@@ -59,24 +59,30 @@ class Batch { // un InstancedMesh qui grandit si besoin ; suppression par échan
   }
 }
 
-const vue = new THREE.Matrix4(), champ = new THREE.Frustum(), boule = new THREE.Sphere();
+const vue = new THREE.Matrix4(), champ = new THREE.Frustum();
 /** Toutes les armes au sol. Le tri est celui de three.js : mêmes objets écartés hors du champ, même ordre. Mais three.js renvoyait
  *  la liste des visibles à la carte graphique à chaque image, même identique : elle ne repart que si un numéro a changé, et
  *  les deux tables n'envoient que leurs lignes déjà occupées (usedRows : tools/three-patches.js). Ce nombre de lignes ne
  *  redescend jamais : au-delà il n'y a que des zéros, comme dans une texture neuve, même après une perte du contexte. */
 class ArmesAuSol extends THREE.BatchedMesh {
-  constructor(...a) { super(...a); this._indirectTexture.needsUpdate = true; }
+  constructor(...a) { super(...a); this._indirectTexture.needsUpdate = true; this.boules = []; }
   onBeforeRender(renderer, _scene, camera, geometry) {
     const places = this._matricesTexture, liste = this._indirectTexture, ids = liste.image.data, infos = this._instanceInfo, formes = this._geometryInfo;
     const index = geometry.getIndex(), octets = index === null ? 1 : index.array.BYTES_PER_ELEMENT; let n = 0, change = false;
     champ.setFromProjectionMatrix(vue.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrixWorld), renderer.coordinateSystem);
+    // Les matrices changent à 60 Hz ou à l'ajout, la caméra à chaque image.
+    // Relire les Float32 du lot pour conserver les arrondis aux limites du champ.
+    const recalcule = this.versionBoules !== places.version;
     for (let i = 0; i < infos.length; i++) {
-      const o = infos[i]; if (!o.visible || !o.active) continue;
-      this.getMatrixAt(i, vue); if (!champ.intersectsSphere(this.getBoundingSphereAt(o.geometryIndex, boule).applyMatrix4(vue))) continue;
+      const o = infos[i]; if (!o.active) continue;
+      const boule = this.boules[i] ??= new THREE.Sphere();
+      if (recalcule) { this.getMatrixAt(i, vue); this.getBoundingSphereAt(o.geometryIndex, boule).applyMatrix4(vue); }
+      if (!o.visible || !champ.intersectsSphere(boule)) continue;
       const f = formes[o.geometryIndex]; this._multiDrawStarts[n] = f.start * octets; this._multiDrawCounts[n] = f.count;
       if (ids[n] !== i) { ids[n] = i; change = true; }
       n++;
     }
+    this.versionBoules = places.version;
     this._multiDrawCount = n; this._visibilityChanged = false;
     places.usedRows = Math.ceil(infos.length * 4 / places.image.width); liste.usedRows = Math.max(liste.usedRows || 1, Math.ceil(n / liste.image.width));
     if (change) liste.needsUpdate = true;
@@ -137,7 +143,16 @@ export class PickupField {
   place(it, t) {
     const ph = it.userData.phase, y = it.userData.y + 0.45 + Math.sin(t * 2.5 + ph) * 0.08;
     it.position.y = y;
-    if (it.inst != null) { m4b.compose(v.set(it.position.x, y, it.position.z), q.setFromEuler(e.set(0, t * 1.5 + ph, 0)), sc.set(1, 1, 1)); this.bm.setMatrixAt(it.inst, m4b); }
+    if (it.inst != null) {
+      // Euler XYZ (0, angle, 0) de three.js, y compris le signe des zéros.
+      const a = (t * 1.5 + ph) / 2, s = Math.sin(a), c = Math.cos(a), zero = 0 * c + s * 0;
+      // Matrix4.compose avec échelle unité. Le demi-angle garde le même arrondi.
+      const m = m4b.elements, diag = 1 - s * (s + s), sin = c * (s + s);
+      m[0] = m[10] = diag; m[2] = 0 - sin; m[8] = 0 + sin;
+      m[1] = m[6] = zero * s + zero * c; m[4] = m[9] = zero * s - zero * c;
+      m[12] = it.position.x; m[13] = y; m[14] = it.position.z;
+      this.bm.setMatrixAt(it.inst, m4b);
+    }
   }
   placeMarkers(it) {
     for (const r of it.refs) {

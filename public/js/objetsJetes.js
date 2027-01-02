@@ -13,6 +13,9 @@ export function jette(src, vel, tour = 6, son = "metal") { return actif ? actif.
 /** Douilles qui tombent (barillet vidé, fusil ouvert). */
 export function douilles(at, n) { if (actif) for (let i = 0; i < n; i++) actif.g.detail.eject(at); }
 
+/** Petite volute de fumée (effets élevés seulement). */
+export function volute(at) { const c = actif?.g.fx.canon; if (c?.high) { const a = c.puff(at, 0xc9c6bf, 0.035, 0.55, 0.3, true); if (a) a.speed.set(0, 0.35, 0); } }
+
 /** Demi-dimensions et centre d'une pièce, dans son propre repère. */
 export function mesure(src, half, centre) {
   src.updateWorldMatrix(true, true); inv.copy(src.matrixWorld).invert(); box.makeEmpty();
