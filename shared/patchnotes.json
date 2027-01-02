@@ -1,34 +1,48 @@
 {
- "version": "S1.13.0",
- "title": "Armes, deuxième passe",
+ "version": "S1.13.1",
+ "title": "Arme stable en courant",
  "date": "2 janvier 2027",
  "sections": [
   {
    "title": "Armes",
    "icon": "🔫",
    "items": [
-    "Vraies matières : acier grené et rayé, bois veiné, plastique granité, peinture qui s’écaille sur les arêtes, creux ombrés.",
-    "Les armes longues se tiennent maintenant à l’épaule droite, dégagées : tu les vois en entier derrière ton personnage, et la crosse ne ressort plus dans le dos."
-   ]
-  },
-  {
-   "title": "Fusils à pompe",
-   "icon": "💥",
-   "items": [
-    "Après chaque tir, la main tire la pompe, la cartouche vide saute avec un filet de fumée, puis la pompe repart devant. Deux bruits bien séparés, et tes amis te voient le faire.",
-    "Ça vaut pour le Pompe Chasseur, le Pompe tactique, le Dragon, la Pompe à macarons et le fusil à éléphant."
-   ]
-  },
-  {
-   "title": "Mods d’armes",
-   "icon": "🔧",
-   "items": [
-    "L’aperçu montre l’arme en grand, de profil et bien éclairée.",
-    "Chaque arme à feu refaite a sa propre image dans le menu des mods, la barre d’armes, l’inventaire et les réglages de partie."
+    "En marchant ou en courant, les armes longues ne partent plus sur le côté à chaque foulée : elles restent pointées devant toi, avec un léger balancement."
    ]
   }
  ],
  "history": [
+  {
+   "version": "S1.13.0",
+   "title": "Armes, deuxième passe",
+   "date": "2 janvier 2027",
+   "sections": [
+    {
+     "title": "Armes",
+     "icon": "🔫",
+     "items": [
+      "Vraies matières : acier grené et rayé, bois veiné, plastique granité, peinture qui s’écaille sur les arêtes, creux ombrés.",
+      "Les armes longues se tiennent maintenant à l’épaule droite, dégagées : tu les vois en entier derrière ton personnage, et la crosse ne ressort plus dans le dos."
+     ]
+    },
+    {
+     "title": "Fusils à pompe",
+     "icon": "💥",
+     "items": [
+      "Après chaque tir, la main tire la pompe, la cartouche vide saute avec un filet de fumée, puis la pompe repart devant. Deux bruits bien séparés, et tes amis te voient le faire.",
+      "Ça vaut pour le Pompe Chasseur, le Pompe tactique, le Dragon, la Pompe à macarons et le fusil à éléphant."
+     ]
+    },
+    {
+     "title": "Mods d’armes",
+     "icon": "🔧",
+     "items": [
+      "L’aperçu montre l’arme en grand, de profil et bien éclairée.",
+      "Chaque arme à feu refaite a sa propre image dans le menu des mods, la barre d’armes, l’inventaire et les réglages de partie."
+     ]
+    }
+   ]
+  },
   {
    "version": "S1.12.0",
    "title": "Arsenal refait",

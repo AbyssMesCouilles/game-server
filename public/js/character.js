@@ -2145,7 +2145,12 @@ export class Character {
     if (hold === "2h") {
       if (this.aiming) { ox = 0.03; oy = -0.1; oz = 0.18; pitch = ap; aimFrame = true; }
       else if (sprint) { ox = 0.07; oy = -0.26; oz = 0.08; pitch = -0.6; yaw = 0.72; }
-      else { ox = 0.235; oy = -0.1; oz = 0.2 + Math.min(0.1, Math.max(0, -(ud.arriere || 0) - 0.25)); pitch = -0.05 + ap * 0.6; yaw = -0.2; } // à l'épaule droite : l'arme se voit depuis la caméra, derrière le joueur
+      else { // à l'épaule droite : l'arme se voit depuis la caméra, derrière le joueur
+        ox = 0.215; oy = -0.1; oz = 0.2 + Math.min(0.1, Math.max(0, -(ud.arriere || 0) - 0.25)); pitch = -0.05 + ap * 0.6; yaw = -0.24;
+        // les épaules pivotent de 40° à chaque foulée : l'arme pointe là où va le joueur et n'en garde qu'un léger balancement
+        this.root.getWorldQuaternion(hQ); hv2.set(0, 0, 1).applyQuaternion(hQ); hv2.addScaledVector(hUp, -hv2.dot(hUp));
+        if (hv2.lengthSq() > 0.01) { hFwd.multiplyScalar(0.12).addScaledVector(hv2.normalize(), 0.88).normalize(); hRight.crossVectors(hFwd, hUp).normalize(); }
+      }
     } else if (hold === "bat") { ox = 0.15; oy = -0.12; oz = 0.12; pitch = 2.15; yaw = -0.25; }
     else if (hold === "dual") {
       if (this.aiming) { ox = 0.15; oy = -0.1; oz = 0.42; pitch = ap; aimFrame = true; }
