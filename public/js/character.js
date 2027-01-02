@@ -1479,8 +1479,8 @@ export class Character {
     // "all:or;pistol:neon" → revêtement de la catégorie de l'arme, sinon celui par défaut
     const map = Object.fromEntries(String(coatSpec || "").split(";").filter(Boolean).map(x => x.includes(":") ? x.split(":") : ["all", x]));
     this.coat = map[WDEF[this.weapon]?.cat] || map.all || null; if (this.coat === "none" || DECOR.has(this.weapon)) this.coat = null; // un objet pris au décor garde son aspect : pas de revêtement
-    const key = this.weapon + "|" + this.weaponMods.join(",") + "|" + (this.coat || "") + (prete(this.weapon) ? "|3d" : "");
-    if (SCULPTEES.has(this.weapon) && !prete(this.weapon)) { const w = this.weapon; chargeArme(w).then(L => { if (L && this.weapon === w && this.held?.parent) this.setWeapon(w, this.weaponMods, coatSpec); }); } // modèle sculpté : échangé dès qu'il est prêt
+    const modele = WDEF[this.weapon]?.dual || this.weapon, key = this.weapon + "|" + this.weaponMods.join(",") + "|" + (this.coat || "") + (prete(modele) ? "|3d" : "");
+    if (SCULPTEES.has(modele) && !prete(modele)) { const w = this.weapon; chargeArme(modele).then(L => { if (L && this.weapon === w && this.held?.parent) this.setWeapon(w, this.weaponMods, coatSpec); }); } // modèle sculpté : échangé dès qu'il est prêt
     if (key !== this.heldKey) {
       this.stopReloadPose();
       this.heldKey = key;

@@ -10,7 +10,7 @@ import * as THREE from "three";
 import { cacheGet, cachePut } from "./diskcache.js";
 import { packSurface, surfaceMat } from "./surface.js";
 import { connue, creux, matArme, packArme } from "./matArme.js";
-import { SCULPTEES, projete, sculpte } from "./armes3d.js";
+import { DESSOUS, SCULPTEES, projete, sculpte } from "./armes3d.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { liquidMaterial, animateLiquid } from "./liquid.js";
 import { ROT_BUILDERS, ROT_ICONS } from "./rotationArt.js";
@@ -852,6 +852,7 @@ export function makeItem(kind, mods = [], coat = null) {
   const m = mats(), g = new THREE.Group(), build = BUILDERS[kind];
   const data = build ? build(g, m) || {} : {};
   const sculptee = SCULPTEES.has(kind) && !estLeger() && sculpte(g, kind); // modèle sculpté dès qu'il est chargé ; repères et accessoires inchangés
+  if (sculptee && DESSOUS[kind]) data.under = DESSOUS[kind];
   addMods(g, data, mods, m);
   // Garder la couronne lumineuse avec le tambour mobile avant de fusionner les pièces fixes.
   if (mods.includes("s0_drum")) {

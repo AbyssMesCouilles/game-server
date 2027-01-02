@@ -4,7 +4,9 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 /** Armes qui ont leur modèle sculpté. */
-export const SCULPTEES = new Set(["ak", "shotgun", "chicken"]);
+export const SCULPTEES = new Set(["ak", "shotgun", "chicken", "ar", "pistol", "smg", "sniper_heavy", "tacshotgun", "sausage"]);
+/** Points d'attache sous l'arme quand la sculpture est plus épaisse que l'ancienne. */
+export const DESSOUS = { smg: [0, -0.035, 0.225] };
 const PIECES = ["mag", "pump", "bolt", "payload"], prets = new Map(), enCours = new Map();
 /** Les positions sont livrées en entiers serrés : remises en nombres réels avant d'être déplacées (sinon elles seraient arrondies). */
 function enReels(g) { const r = g.clone(); for (const n of ["position", "normal"]) { const a = r.attributes[n]; if (!a || a.array instanceof Float32Array) continue; const t = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { t[i * 3] = a.getX(i); t[i * 3 + 1] = a.getY(i); t[i * 3 + 2] = a.getZ(i); } r.setAttribute(n, new THREE.BufferAttribute(t, 3)); } return r; }

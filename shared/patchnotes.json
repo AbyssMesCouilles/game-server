@@ -1,19 +1,35 @@
 {
- "version": "S1.14.0",
- "title": "Premières armes sculptées",
+ "version": "S1.15.0",
+ "title": "Six armes de plus sculptées",
  "date": "2 janvier 2027",
  "sections": [
   {
    "title": "Armes",
    "icon": "🔫",
    "items": [
-    "L’AK-47, le Pompe Chasseur et le Lance-poulets sont resculptés de zéro : bois veiné, vis, gravures, sangles cousues, et une vraie tête de poulet.",
-    "Leur chargeur, leur pompe et leur culasse bougent toujours, et tes revêtements se posent dessus.",
-    "Elles ont aussi leur nouvelle version posée au sol et leur nouvelle icône."
+    "Resculptés de zéro : Fusil d’assaut, Pistolet, Pistolet-mitrailleur, Sniper lourd, Pompe tactique et Canon à saucisses (avec ketchup, moutarde et torchon à carreaux).",
+    "L’AK-47, le Pompe Chasseur et le Lance-poulets ont un style plus propre, accordé au décor : moins de rayures, couleurs plus franches, acier gris foncé.",
+    "Chargeurs, pompes, culasses, mods et revêtements fonctionnent sur les nouveaux modèles, avec de nouvelles icônes et versions au sol."
    ]
   }
  ],
  "history": [
+  {
+   "version": "S1.14.0",
+   "title": "Premières armes sculptées",
+   "date": "2 janvier 2027",
+   "sections": [
+    {
+     "title": "Armes",
+     "icon": "🔫",
+     "items": [
+      "L’AK-47, le Pompe Chasseur et le Lance-poulets sont resculptés de zéro : bois veiné, vis, gravures, sangles cousues, et une vraie tête de poulet.",
+      "Leur chargeur, leur pompe et leur culasse bougent toujours, et tes revêtements se posent dessus.",
+      "Elles ont aussi leur nouvelle version posée au sol et leur nouvelle icône."
+     ]
+    }
+   ]
+  },
   {
    "version": "S1.13.1",
    "title": "Arme stable en courant",
