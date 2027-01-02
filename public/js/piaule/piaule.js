@@ -19,7 +19,7 @@ const FESSES = .43;
 export class Piaule {
   /** o : { salle, renderer, camera, touches (réglages), nomTouche, sensi, sacs, groupe(), fin(raison), roue(f), paye(n), nouveautes(m), copie(b), lance(cb) } */
   constructor(o, b) {
-    Object.assign(this, { salle: o.salle, renderer: o.renderer, camera: o.camera, o, chef: b.chef, deco: [...(b.deco || [])], pieces: b.coins, ferme: !b.invites, sacs: o.sacs || [], L: o.nomTouche, T: new Set(), gens: new Map(), sx: innerWidth / 2, sy: innerHeight / 2, lacet: Math.PI, tangage: .25, dist: 2.7, deco3: false });
+    Object.assign(this, { salle: o.salle, renderer: o.renderer, camera: o.camera, o, chef: b.chef, deco: [...(b.deco || [])], pieces: b.coins, avant: b.avant, ferme: !b.invites, sacs: o.sacs || [], L: o.nomTouche, T: new Set(), gens: new Map(), sx: innerWidth / 2, sy: innerHeight / 2, lacet: Math.PI, tangage: .25, dist: 2.7, deco3: false });
     this.hote = b.hote; this.paye = o.paye; this.st = el("", CSS, "style"); document.head.append(this.st); this.dom = el(""); this.dom.id = "piaule"; document.body.append(this.dom);
     this.haut(); this.noms = el("pl-noms"); this.ditE = el("pl-dit"); this.aideE = el("pl-aide"); this.dom.append(this.noms, this.ditE, this.aideE);
     this.piece = new Piece(this.renderer); this.piece.batit(b.t, b.m, b.s, b.p, b.a); for (const [k, ...q] of b.o) this.piece.pose(k, q); for (const g of b.gens) this.entre(g, g.sid === b.moi);
@@ -31,7 +31,7 @@ export class Piaule {
     sur("pos", ([sid, x, y, z, a, e]) => { const g = this.gens.get(sid); if (g && !g.moi) g.but = [x, y, z, a, e]; }); sur("entre", g => { this.entre(g); this.dit(`${g.nom} entre.`); audio.play("notify"); }); sur("sort", sid => this.sort(sid)); sur("emote", ([sid, id]) => { const g = this.gens.get(sid); if (g) g.c.playEmote(id); });
     sur("pose", ({ k, o, n }) => { if (this.chef) { if (n) this.edition.confirme({ k, n }); return; } this.piece.objets.has(k) ? this.piece.bouge(k, o) : this.piece.pose(k, o); }); sur("ote", L => { for (const k of L) this.piece.ote(k); this.leve(true); });
     sur("peint", h => { const t = this.piece; t.batit(t.taille.id, h.m, h.s, h.p); }); sur("amb", a => { this.piece.regleAmb(a); this.edition?.onglet === "piece" && this.edition.dessine(); });
-    sur("tout", b => { for (const k of [...this.piece.objets.keys()]) this.piece.ote(k); this.piece.batit(b.t, b.m, b.s, b.p, b.a); for (const [k, ...q] of b.o) this.piece.pose(k, q); this.leve(true); this.cadreDeco(); this.edition?.dessine(); });
+    sur("tout", b => { this.avant = b.avant; if (this.edition) this.edition.fait.length = this.edition.defait.length = 0; for (const k of [...this.piece.objets.keys()]) this.piece.ote(k); this.piece.batit(b.t, b.m, b.s, b.p, b.a); for (const [k, ...q] of b.o) this.piece.pose(k, q); this.leve(true); this.cadreDeco(); this.edition?.dessine(); });
     sur("apres", m => this.lecteur.apres(m)); sur("backup", b => this.o.copie(b)); sur("unlock", m => this.o.nouveautes(m)); sur("fin", r => this.part(r)); s.onLeave(c => { if (!this.fini) this.part(c === 1000 ? "" : "Connexion perdue."); });
   }
   entre(g, moi = false) {

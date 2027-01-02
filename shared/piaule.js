@@ -13,6 +13,16 @@ const TAILLES = [{ id: 0, nom: "Chambre", w: 5, d: 5, h: 2.7, prix: 0 }, { id: 1
 const AMBIANCES = ["jour", "doux", "soir", "nuit"];
 const LIMITES = { objets: 400, lampes: 6, gens: 8, morceau: 12 * 1024 * 1024, bout: 48 * 1024, duree: 1200 };
 const MUSIQUES = [{ sha: "jeu:sirop", titre: "Candy Crash!", artiste: "Le salon", url: "/audio/candy-crash.ogg" }, { sha: "jeu:salon", titre: "Original", artiste: "Le salon", url: "/audio/lobby.ogg" }, { sha: "jeu:nuit", titre: "Nuit sur le toit", artiste: "La piaule" }, { sha: "jeu:sieste", titre: "Sieste de cochon", artiste: "La piaule" }, { sha: "jeu:arcade", titre: "Salle d'arcade", artiste: "La piaule" }];
+/** Décors tout faits : la pièce entière posée d'un coup, à la taille de la tienne. o(w, d, h) en centimètres. */
+const DECORS = { autoroute: { nom: "L'aire d'autoroute, 3 h 12", m: ["duo", 5], s: ["carrelage", 5], p: ["uni", 1], a: 3, o: (w, d, h) => { const X = w / 2, Z = d / 2, L = [
+  ["au8", 0, 145, -Z, 0], ["au9", 0, h - 25, -Z, 0], ["au1", -X + 50, 0, -Z + 42, 0], ["au2", X - 72, 0, -Z + 42, 0], ["au3", 0, 0, 20, 0], ["au7", -35, 77, 12, 20], ["au4", -X + 55, 0, Z - 75, 60], ["au5", X - 38, 0, 10, 0], ["au6", X - 45, 0, Z - 60, 15], ["au10", -X, 165, 10, 90], ["au11", 0, h, 10, 0]];
+  if (w >= 700) L.push(["au3", X - 120, 0, Z - 130, 90], ["au11", X - 130, h, -40, 0], ["au11", -X + 130, h, -40, 0]); return L.map(o => [...o.map(Math.round.bind(null)).map((v, i) => i ? v : o[0]), 10, 100]); } } };
+const REMISE = .7;
+/** Ce qu'il manque au joueur pour un décor, et son prix (30 % de moins que pièce par pièce). */
+function decorPour(acc, id, t) {
+  const D = Object.hasOwn(DECORS, id) ? DECORS[id] : null, T = TAILLES[t]; if (!D || !T) return null; const o = D.o(T.w * 100, T.d * 100, Math.round(T.h * 100)), a = new Set(acc.unlocked?.deco || []);
+  const manque = [...new Set([...o.map(q => q[0]), "r:" + D.m[0], "r:" + D.s[0], "r:" + D.p[0]])].filter(i => prixDe(i) > 0 && !a.has(i)); return { D, o, manque, prix: Math.round(manque.reduce((s, i) => s + prixDe(i), 0) * REMISE / 10) * 10 };
+}
 const neuve = () => ({ v: 1, t: 0, m: [["uni", 0], ["uni", 0], ["uni", 0], ["uni", 0]], s: ["uni", 0], p: ["uni", 0], o: [], a: 0 });
 
 const ent = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
@@ -39,4 +49,4 @@ function relit(p) {
   if (Array.isArray(p.m)) for (let i = 0; i < 4; i++) n.m[i] = revetement(p.m[i], "m") || n.m[i]; n.s = revetement(p.s, "s") || n.s; n.p = revetement(p.p, "p") || n.p;
   if (Array.isArray(p.o)) for (const o of p.o.slice(0, LIMITES.objets)) { const q = objet(o, TAILLES[n.t]); if (q) n.o.push(q); } return n;
 }
-module.exports = { ...CAT, TEINTES, REVETEMENTS, REV, TAILLES, AMBIANCES, LIMITES, MUSIQUES, neuve, relit, objet, revetement, possede, aRevetement, aTaille, prixDe };
+module.exports = { DECORS, decorPour, ...CAT, TEINTES, REVETEMENTS, REV, TAILLES, AMBIANCES, LIMITES, MUSIQUES, neuve, relit, objet, revetement, possede, aRevetement, aTaille, prixDe };

@@ -19,6 +19,7 @@ class PiauleRoom extends Room {
   onCreate(options = {}) {
     const acc = accounts.byToken.get(options.token); if (!acc) throw new Error("Compte inconnu.");
     progression.ensure(acc); this.maxClients = P.LIMITES.gens + 1; this.setPrivate(true); this.setPatchRate(null); this.setSimulationInterval(() => {}, 50); // sans elle, l'horloge de la salle ne tourne pas : ni morceau suivant, ni sauvegarde
+    this.avant = acc.piaule?.avant ? P.relit(acc.piaule.avant) : null; // la pièce d'avant un décor tout fait : on peut toujours y revenir
     this.hote = acc; this.invites = new Set(); this.gens = new Map(); this.freins = new Map(); this.p = P.relit(acc.piaule); this.o = new Map(); this.seq = 0; for (const o of this.p.o) this.o.set(++this.seq, o);
     this.mus = null; this.suivant = null; this.regles = { vol: 60, boucle: 2, alea: 0 }; this.veut = new Map();
     parHote.get(acc.id)?.ferme("Ta piaule est ouverte ailleurs."); parHote.set(acc.id, this); sessions.set(this.roomId, this);
@@ -31,6 +32,7 @@ class PiauleRoom extends Room {
     sur("ote", 0, (c, L) => { if (!Array.isArray(L) || L.length > P.LIMITES.objets) return; const ok = L.filter(k => this.o.delete(k)); if (ok.length) { this.broadcast("ote", ok, { except: c }); this.garde(); } });
     sur("peint", 40, (c, m) => { const ou = m?.ou, r = P.revetement(m?.r, ou === "s" ? "s" : ou === "p" ? "p" : "m"); if (!r || !P.aRevetement(this.hote, r[0])) return; if (ou === "s" || ou === "p") this.p[ou] = r; else if (ou === "m") for (const i of Array.isArray(m.i) ? m.i.slice(0, 4) : []) { if (Number.isInteger(i) && i >= 0 && i < 4) this.p.m[i] = r; } else return; this.broadcast("peint", { m: this.p.m, s: this.p.s, p: this.p.p }); this.garde(); });
     sur("taille", 800, (c, t) => { if (!Number.isInteger(t) || !P.aTaille(this.hote, t) || t === this.p.t) return; this.p.t = t; const T = P.TAILLES[t]; for (const [k, o] of this.o) { const W = T.w * 50, D = T.d * 50, q = [o[0], Math.round(Math.max(-W, Math.min(W, o[1]))), Math.min(o[2], Math.round(T.h * 100)), Math.round(Math.max(-D, Math.min(D, o[3]))), ...o.slice(4)]; this.o.set(k, q); } this.broadcast("tout", this.etat()); this.garde(); });
+    sur("decor", 900, (c, id) => this.decor(c, id));
     sur("amb", 100, (c, a) => { if (!Number.isInteger(a) || !P.AMBIANCES[a]) return; this.p.a = a; this.broadcast("amb", a); this.garde(); });
     sur("ferme", 300, (c, v) => { this.p.ferme = v ? 1 : 0; this.garde(); });
     sur("achat", 250, (c, id) => this.achat(c, id));
@@ -51,7 +53,7 @@ class PiauleRoom extends Room {
     c.send("bonjour", { moi: c.sessionId, hote: this.hote.name, chef, ...this.etat(), gens: [...this.gens].map(([sid, g]) => ({ sid, ...g })), mus: this.sonEtat(), deco: chef ? acc.unlocked.deco : null, coins: chef ? acc.coins || 0 : 0, invites: this.p.ferme ? 0 : 1 });
     this.broadcast("entre", { sid: c.sessionId, ...g }, { except: c });
   }
-  etat() { return { t: this.p.t, m: this.p.m, s: this.p.s, p: this.p.p, a: this.p.a, o: [...this.o].map(([k, o]) => [k, ...o]) }; }
+  etat() { return { avant: this.avant ? 1 : 0, t: this.p.t, m: this.p.m, s: this.p.s, p: this.p.p, a: this.p.a, o: [...this.o].map(([k, o]) => [k, ...o]) }; }
   part(sid) { if (!this.gens.delete(sid)) return; for (const k of this.freins.keys()) if (k.startsWith(sid)) this.freins.delete(k); this.veut.delete(sid); this.broadcast("sort", sid); }
   onLeave(c) {
     const g = this.gens.get(c.sessionId);
@@ -62,8 +64,19 @@ class PiauleRoom extends Room {
 
   // ---------- Compte : la pièce est rangée une seconde après le dernier changement, la copie du joueur trois secondes après ----------
   garde() { this.change = true; this.rang?.clear(); this.rang = this.clock.setTimeout(() => this.ecrit(), 1000); this.copie(); }
-  ecrit() { if (!this.change) return; this.change = false; this.hote.piaule = { v: 1, t: this.p.t, m: this.p.m, s: this.p.s, p: this.p.p, a: this.p.a, ferme: this.p.ferme ? 1 : 0, o: [...this.o.values()] }; accounts.save(this.hote); }
+  ecrit() { if (!this.change) return; this.change = false; this.hote.piaule = { v: 1, t: this.p.t, m: this.p.m, s: this.p.s, p: this.p.p, a: this.p.a, ferme: this.p.ferme ? 1 : 0, o: [...this.o.values()], ...(this.avant ? { avant: this.avant } : {}) }; accounts.save(this.hote); }
   copie() { this.cop?.clear(); this.cop = this.clock.setTimeout(() => { this.ecrit(); const c = this.clients.find(x => this.gens.get(x.sessionId)?.chef); c?.send("backup", accounts.backupOf(this.hote)); }, 3000); }
+  /** Décor tout fait, ou « avant » : la pièce actuelle est rangée de côté, jamais perdue. */
+  decor(c, id) {
+    const acc = this.hote, moi = { ...P.relit({ ...this.p, o: [...this.o.values()] }) }; let n;
+    if (id === "avant") { if (!this.avant) return; n = this.avant; if (!P.aTaille(acc, n.t)) n.t = this.p.t; }
+    else {
+      const d = P.decorPour(acc, id, this.p.t); if (!d) return; if ((acc.coins || 0) < d.prix) return c.send("achat", { ok: 0, id: "d:" + id, coins: acc.coins || 0, t: `Il te manque ${d.prix - (acc.coins || 0)} pièces.` });
+      if (d.manque.length) { acc.coins -= d.prix; for (const i of d.manque) { acc.unlocked.deco.push(i); c.send("achat", { ok: 1, id: i, coins: acc.coins, t: "" }); } const news = progression.record(acc, "buy"); if (news?.length) c.send("unlock", { news }); }
+      n = P.relit({ t: this.p.t, m: [d.D.m, d.D.m, d.D.m, d.D.m], s: d.D.s, p: d.D.p, a: d.D.a, o: d.o });
+    }
+    this.avant = moi; for (const k of ["t", "m", "s", "p", "a"]) this.p[k] = n[k]; this.o.clear(); for (const o of n.o) this.o.set(++this.seq, o); this.broadcast("tout", this.etat()); this.garde();
+  }
   achat(c, id) {
     const acc = this.hote, prix = P.prixDe(id), dit = (ok, t) => c.send("achat", { ok, id, coins: acc.coins || 0, t }); if (prix === null) return dit(0, "Cet article n'existe pas.");
     if (!prix || acc.unlocked.deco.includes(id)) return dit(1, ""); if ((acc.coins || 0) < prix) return dit(0, `Il te manque ${prix - (acc.coins || 0)} pièces.`);

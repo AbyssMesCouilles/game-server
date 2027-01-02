@@ -8,9 +8,10 @@ import { Surfaces } from "./surfaces.js";
 import * as F1 from "./formes1.js";
 import * as F2 from "./formes2.js";
 import * as F3 from "./formes3.js";
+import * as F4 from "./formes4.js";
 import { fabriqueCochon, chargeCochon } from "../cochons.js";
 
-const FORMES = { ...F1, ...F2, ...F3 }, M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4(), V = new THREE.Vector3(), W = new THREE.Vector3(), S3 = new THREE.Vector3(), Q = new THREE.Quaternion(), AY = new THREE.Vector3(0, 1, 0), C = new THREE.Color(), rayon = new THREE.Ray(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0), A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3(), N = new THREE.Vector3();
+const FORMES = { ...F1, ...F2, ...F3, ...F4 }, M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4(), V = new THREE.Vector3(), W = new THREE.Vector3(), S3 = new THREE.Vector3(), Q = new THREE.Quaternion(), AY = new THREE.Vector3(0, 1, 0), C = new THREE.Color(), rayon = new THREE.Ray(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0), A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3(), N = new THREE.Vector3();
 const AMB = { jour: { ciel: 0xf4f8ff, sol: 0xb8aa98, h: 1.12, s: 1.8, c: 0xfff3e4, e: .34, l: .25 }, doux: { ciel: 0xffe8d0, sol: 0xb89a80, h: .62, s: 1.15, c: 0xffca94, e: .2, l: .75 }, soir: { ciel: 0xd8b8d8, sol: 0x6a5060, h: .34, s: .3, c: 0xff9a6a, e: .14, l: 1.35 }, nuit: { ciel: 0x6a80c8, sol: 0x20243a, h: .15, s: .1, c: 0x8aa4ff, e: .04, l: 1.6 } };
 /** Formes creuses : on passe au travers de leur milieu. [x, z, largeur, profondeur, bas, haut] */
 const TROUS = { arche: [[-.85, 0, .3, .16, 0, 2.4], [.85, 0, .3, .16, 0, 2.4]], tipi: [], arc: [[0, -.35, .34, .3, 0, .4]], toboggan: [[0, -.2, .5, 1.1, 0, .9]], corde: [[0, 0, 1.3, .1, 0, .9]], suspendu: [[0, -.25, .9, .7, 0, 1]], boue: [], paillasson: [], balancoire: [[-.85, 0, .2, .9, 0, 1.9], [.85, 0, .2, .9, 0, 1.9], [0, 0, .56, .24, .4, .52]], cabane: [[0, 0, 1, 2, 0, .45]], baldaquin: [[0, 0, 1.7, 2.1, 0, .5]], mezzanine: [[0, 0, 1.5, 2, 1.45, 2], [-.74, -1, .1, .1, 0, 1.5], [.74, -1, .1, .1, 0, 1.5], [.74, 1, .1, .1, 0, 1.5]] };
@@ -76,7 +77,7 @@ export class Piece {
     this.pts.forEach((p, i) => { const l = L[i]; p.userData.l = l || null; if (!l) { p.intensity = 0; return; } p.position.set(l.x, Math.min(l.y, this.taille.h - .15), l.z); p.color.set("#" + l.c); p.intensity = p.userData.i = l.i * k * 2.3; });
   }
   /** Chaque image : feu qui vacille, boule à facettes, enceintes qui battent. */
-  anime(t, dt, basse) { for (const p of this.pts) { const l = p.userData.l, n = l?.q.m.anim; if (n === "feu") p.intensity = p.userData.i * (.85 + .15 * Math.sin(t * 11) * Math.sin(t * 7.3)); else if (n === "disco") p.color.setHSL(t * .16 % 1, .9, .6); } if (basse > .02 || this.bat) { this.bat = basse > .02; for (const L of this.lots.values()) if (L.n && L.L[0].m.anim === "basse") { const e = 1 + basse * .035; for (const m of L.mailles) { for (let i = 0; i < L.n; i++) m.setMatrixAt(i, M4.copy(L.L[i].mat).scale(S3.set(e, e, e))); m.instanceMatrix.needsUpdate = true; } } } }
+  anime(t, dt, basse) { for (const p of this.pts) { const l = p.userData.l, n = l?.q.m.anim; if (n === "feu") p.intensity = p.userData.i * (.85 + .15 * Math.sin(t * 11) * Math.sin(t * 7.3)); else if (n === "rampe") p.intensity = p.userData.i * (Math.sin(t * 37) * Math.sin(t * 2.3 + p.position.x) > .86 ? .35 : 1); else if (n === "phares") { const k = t * .16 % 1, e = Math.exp(-(((k - .5) / .09) ** 2)); p.intensity = p.userData.i * (.18 + 1.5 * e); } else if (n === "disco") p.color.setHSL(t * .16 % 1, .9, .6); } if (basse > .02 || this.bat) { this.bat = basse > .02; for (const L of this.lots.values()) if (L.n && L.L[0].m.anim === "basse") { const e = 1 + basse * .035; for (const m of L.mailles) { for (let i = 0; i < L.n; i++) m.setMatrixAt(i, M4.copy(L.L[i].mat).scale(S3.set(e, e, e))); m.instanceMatrix.needsUpdate = true; } } } }
   // ---------- Viser ----------
   /** Premier objet touché par le rayon : { k, point, normale, d } ; sauf : identifiant ignoré. */
   pique(ray, sauf = null, seul = null) {
