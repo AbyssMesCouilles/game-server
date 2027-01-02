@@ -3,7 +3,7 @@
 // Une saison = un dossier public/img/launcher/s<numéro>/ avec saison.json et ses images : rien d'autre à changer, ni ici
 // ni dans le .exe. Aucune donnée de compte ne passe par ce fichier.
 const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto"), zlib = require("node:zlib");
-const PASS = require("../shared/pass"), MX = require("../shared/modes");
+const PASS = require("../shared/pass"), MX = require("../shared/modes"), AC = require("../shared/attrapeCochon");
 const PUB = path.join(__dirname, "../public"), ART = "/img/launcher/";
 const sha = data => crypto.createHash("sha256").update(data).digest("hex");
 const TYPES = new Set([".webp", ".jpg", ".png", ".ico"]);
@@ -59,7 +59,7 @@ function patchnotes() {
 
 // ---------- Modes : la même liste que le jeu (public/index.html), jamais recopiée à la main ----------
 const PACK = { decharge: "decharge", escalade: "escalade", reverse: "escalade", dance: "dance", lava: "temporary" };
-const PHOTO = { playground: "city", "1v1": "conteneur", "2v2": "harbor", "1v2": "nuclear", escalade: "tokyo", reverse: "construction", dance: "funfair", lava: "lune", decharge: "decharge", minuit: "heist-musee", heist: "heist-casino" };
+const PHOTO = { playground: "city", "1v1": "conteneur", "2v2": "harbor", "1v2": "nuclear", escalade: "tokyo", reverse: "construction", dance: "funfair", lava: "lune", decharge: "decharge", minuit: "heist-musee", heist: "heist-casino", cochon: "cochon-petitdej" };
 const plain = s => s.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/^[^\p{L}\p{N}]+/u, "").trim();
 let pageAt = 0, cards = [];
 function modes(now, poster, dir) {
@@ -69,7 +69,7 @@ function modes(now, poster, dir) {
     cards = [...html.matchAll(one)].map(([, id, name, text, info]) => ({ id, name: plain(name), text: plain(text), info: plain(info) }));
     pageAt = at;
   }
-  return cards.filter(m => m.id !== "lava" || MX.lavaOpen(now)).map(({ id, name, text, info }) => {
+  return cards.filter(m => (m.id !== "lava" || MX.lavaOpen(now)) && (m.id !== "cochon" || AC.ouvert(now))).map(({ id, name, text, info }) => {
     // Le mode verrouillé n'annonce rien de plus que le jeu.
     if (id === "morne") return { id, name, text: "", players: "", tag: "Bientôt disponible", locked: true, pack: null, image: null };
     const parts = info.split(" · "), players = parts.find(p => /joueur|^tous$/i.test(p)) || "";

@@ -17,8 +17,8 @@ const LAVA = {
 };
 const lavaOpen = (now = Date.now()) => now < LAVA.until;
 /** Nombre de joueurs (hors spectateurs) pour lancer chaque mode. */
-const PLAYERS = { "1v1": [2, 2], "2v2": [4, 4], "1v2": [3, 3], escalade: [2, 8], lava: [1, 8] };
-const FFA = new Set(["escalade", "lava"]);
+const PLAYERS = { "1v1": [2, 2], "2v2": [4, 4], "1v2": [3, 3], escalade: [2, 8], lava: [1, 8], cochon: [1, 8] };
+const FFA = new Set(["escalade", "lava", "cochon"]);
 
 const mutators = { moon: "Gravité lunaire", hit: "Un seul coup", heads: "Grosses têtes", knife: "Couteau seulement", rush: "Super vitesse", heavy: "Gravité lourde" };
 const reverse = ["rpg", ...GG.slice(0,-1).filter(k=>k!=="rpg").reverse(), "pan"];

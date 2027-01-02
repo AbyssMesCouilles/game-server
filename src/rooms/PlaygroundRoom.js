@@ -25,6 +25,7 @@ const { Heli, MUL: HELI_MUL } = require("../heli");
 const { Heist } = require("../heist"); // mode Braquage
 const SWEET = require("../sweet"); // arsenal « Ciel de sucre »
 const HL = require("../../shared/heist");
+const AC = require("../../shared/attrapeCochon"), { AttrapeCochon } = require("../cochon/partie"), { CochonEtat } = require("../cochon/etat"); // mode Attrape-cochon
 
 class Item extends Schema {
   constructor() { super(); this.k = ""; this.r = 0; this.a = 0; this.n = 0; }
@@ -94,7 +95,7 @@ class PlaygroundState extends Schema {
 /** Passant (PNJ) : marche sur les trottoirs, peut être tué, réapparaît. */
 class Npc extends Schema { constructor() { super(); this.x = 0; this.y = 0; this.z = 0; this.ry = 0; this.hp = 100; this.dead = false; this.skin = "default"; this.anim = "walk"; this.w = ""; this.prop = ""; } }
 defineTypes(Npc, { x: "float32", y: "float32", z: "float32", ry: "float32", hp: "uint8", dead: "boolean", skin: "string", anim: "string", w: "string", prop: "string" });
-defineTypes(PlaygroundState, { mutator: "string", format: "string", players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, deploys: { map: Deploy }, vehicles: { map: Vehicle }, cargos: { map: Cargo }, lava: "float32", doors: "string", power: "string", cycle: "float32", dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8" });
+defineTypes(PlaygroundState, { mutator: "string", format: "string", players: { map: PlayerState }, pickups: { map: Pickup }, projs: { map: Proj }, npcs: { map: Npc }, zombies: { map: Zombie }, deploys: { map: Deploy }, vehicles: { map: Vehicle }, cargos: { map: Cargo }, lava: "float32", doors: "string", power: "string", cycle: "float32", dch: DchState, map: "string", variant: "string", mode: "string", phase: "string", round: "uint8", scoreA: "uint8", scoreB: "uint8", toWin: "uint8", bounds: "float32", phaseEnd: "float64", loseInv: "boolean", startPistol: "boolean", wire: "uint8", cochon: CochonEtat });
 const NPC_SKINS = require("../../shared/passants.json"); // le client les prépare pendant le chargement
 
 const ANIMS = new Set(["idle", "walk", "run", "sprint", "jump", "fall", "climb", "ladder", "aim", "emote", "crouch", "crouchwalk", "slide", "heal", "healcrouch", "prone", "pronemove"]);
@@ -122,6 +123,7 @@ class PlaygroundRoom extends Room {
   maxClients = 16;
 
   onCreate(options = {}) {
+    if (options.mode === "cochon") AC.prepareOptions(options); // date, arène sûre, aucun mutateur
     this.setState(new PlaygroundState());
     require("../rematch")(this,options);
     // 33 ms : mesuré, avec 50 ms un quart des positions envoyées (20/s) étaient écrasées avant d'être transmises
@@ -163,6 +165,7 @@ class PlaygroundRoom extends Room {
       this.ffa = true; this.state.mode = options.mode; this.state.phase = "live"; this.teams = new Map(); this.expected = 0;
       this.specIds = new Set(Array.isArray(options.spectators) ? options.spectators : []);
       if (options.mode === "escalade") { this.state.loseInv = false; this.state.startPistol = false; this.noPickups = true; }
+      if (options.mode === "cochon") this.noPickups = true;
       if (options.mode === "lava") { this.state.lava = MX.LAVA.start + (MX.LAVA.base?.[this.M.id] || 0); this.lavaStart = 0; this.lavaDead = new Map(); this.state.startPistol = true; this.state.loseInv = true; } // règles du Playground (objets au sol)
     }
     if (options.mode === "decharge") { // survie aux zombies : coopération, pas de tir allié, inventaire gardé
@@ -422,6 +425,7 @@ class PlaygroundRoom extends Room {
       if (this.dance && !this.swapAt && !p?.spec) this.swapAt = Date.now() + 30000;
       syncMap(client);
       this.heist?.sync(client);
+      this.cochon?.sync(client);
       this.rotations.sync(client);
       if (this.metro) client.send("metroTime",{t:Date.now()-this.metroEpoch});
       this.loose?.sync(client);
@@ -491,6 +495,7 @@ class PlaygroundRoom extends Room {
       this.broadcast("healed", { sid, kind: h.kind });
       this.notifyNews(client, progression.record(this.accs.get(sid), "heal", { kind: h.kind, shield: g.sh }));
     });
+    if (options.mode === "cochon") this.cochon = new AttrapeCochon(this); // en dernier : il remplace certains messages de la salle
   }
 
   // =====================================================================
@@ -1722,6 +1727,7 @@ class PlaygroundRoom extends Room {
     this.rememberNpcs(now);
     this.horde?.step(dt, now);
     this.heist?.step(dt, now);
+    this.cochon?.step(now);
     if (this.swapAt && now >= this.swapAt && this.state.phase === "live") {
       this.swapAt = now + 30000;
       this.danceSlot = (this.danceSlot + 1 + Math.floor(Math.random()*(MX.dance.length-1))) % MX.dance.length;
@@ -2395,6 +2401,7 @@ class PlaygroundRoom extends Room {
     if (this.state.mode !== "playground" && !this.horde && !this.ffa && !this.heist) this.maybeStartMatch();
     client.send("spawn", { x: p.x, y: p.y, z: p.z });
     client.send("props", { destroyed: [...this.props].filter(([, pr]) => !pr.alive).map(([id]) => id) });
+    this.cochon?.arrive(client.sessionId, acc, p);
     this.notifyNews(client, progression.record(acc, "game", { map: this.M.id }));
   }
 
@@ -2423,7 +2430,7 @@ class PlaygroundRoom extends Room {
     const sid = client.sessionId;
     // remplacé par un autre onglet : sa place est déjà prise, on ne la réserve pas
     if (!consented && this.state.players.has(sid)) {
-      this.heist?.onDrop(sid);
+      this.heist?.onDrop(sid); this.cochon?.coupe(sid);
       try { const attente = this.allowReconnection(client, 20); (this.retours ||= new Map()).set(sid, attente); await attente; this.retours.delete(sid); return; } catch { this.retours?.delete(sid); }
     }
     this.garder(sid);
@@ -2431,6 +2438,7 @@ class PlaygroundRoom extends Room {
     this.rotations?.clearPlayer(sid);
     this.umb.delete(sid); this.bubbles.delete(sid); this.bubbleSafe.delete(sid);
     this.state.players.delete(sid);
+    this.cochon?.parti(sid);
     for (const [id, d] of this.state.deploys) if (d.owner === sid) this.removeDeploy(id);
     this.sweetForget(sid); this.recountRematch?.();
     if (this.horde) { this.horde.onLeave(sid); this.horde.checkDefeat(); }
