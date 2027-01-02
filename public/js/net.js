@@ -10,7 +10,10 @@ const TRANSIENT = new Set(["shot", "hit", "kill", "explode", "zh", "zk", "flame"
 export const net = {
   endpoint, // serveur actuel (choisi dans Paramètres > Serveur ; changeable sans redémarrer)
   client: new Client(endpoint),
-  setEndpoint(url) { this.endpoint = url; this.client = new Client(url); },
+  setEndpoint(url) { this.endpoint = url; this.client = new Client(this.route(url)); },
+  /** Le serveur maison de CE PC se joint directement, sans passer par Internet. « endpoint » reste l'adresse publique, celle des potes. */
+  locaux: new Map(),
+  route(url) { return this.locaux.get(String(url).replace(/[/]+$/, "")) || url; },
   social: null,
   game: null,
   me: null,

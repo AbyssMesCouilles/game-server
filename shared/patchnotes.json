@@ -1,28 +1,45 @@
 {
-  "version": "S1.8.1",
-  "title": "Une piaule au propre",
+  "version": "S1.8.2",
+  "title": "Serveur maison",
   "date": "2 janvier 2027",
   "sections": [
     {
-      "title": "Ta piaule",
+      "title": "Serveurs",
       "icon": "🏠",
       "items": [
-        "Fini le voile blanc et les reflets d’objectif partout dans la pièce.",
-        "Tire un objet du catalogue directement dans la pièce. Glisse dans le vide pour tourner la vue, clic droit pour lâcher.",
-        "Flèches du clavier pour ajuster au centimètre près, Page haut et Page bas pour la hauteur.",
-        "Nouveau rayon ⭐ : tout ce que tu as déjà. Les touches musique de ton clavier marchent aussi."
-      ]
-    },
-    {
-      "title": "Attrape-cochon",
-      "icon": "🐖",
-      "items": [
-        "Le clic gauche attrape le cochon s’il est à portée, et plonge sinon.",
-        "Le coup d’épaule passe sur le clic droit."
+        "Ton serveur maison ne disparaît plus de la liste quand le serveur en ligne redémarre.",
+        "Si tu héberges, ton jeu parle directement à ton serveur : plus de détour par Internet.",
+        "Quand personne n’est connecté, ton serveur cherche tout seul une entrée plus proche pour tes potes.",
+        "Un serveur maison ne se met plus à jour pendant que quelqu’un est dans une piaule."
       ]
     }
   ],
   "history": [
+    {
+      "version": "S1.8.1",
+      "title": "Une piaule au propre",
+      "date": "2 janvier 2027",
+      "sections": [
+        {
+          "title": "Ta piaule",
+          "icon": "🏠",
+          "items": [
+            "Fini le voile blanc et les reflets d’objectif partout dans la pièce.",
+            "Tire un objet du catalogue directement dans la pièce. Glisse dans le vide pour tourner la vue, clic droit pour lâcher.",
+            "Flèches du clavier pour ajuster au centimètre près, Page haut et Page bas pour la hauteur.",
+            "Nouveau rayon ⭐ : tout ce que tu as déjà. Les touches musique de ton clavier marchent aussi."
+          ]
+        },
+        {
+          "title": "Attrape-cochon",
+          "icon": "🐖",
+          "items": [
+            "Le clic gauche attrape le cochon s’il est à portée, et plonge sinon.",
+            "Le coup d’épaule passe sur le clic droit."
+          ]
+        }
+      ]
+    },
     {
       "version": "S1.8.0",
       "title": "Attrape-le si tu peux",

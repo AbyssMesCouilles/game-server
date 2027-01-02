@@ -234,21 +234,38 @@ async function openBestTunnel(exe) {
   }
   return best;
 }
-let tunnelInfo = "";
+/** Cloudflare donne une entrée au hasard : Genève (20 ms) ou Amsterdam (50 ms) pour le même PC. Quand la nôtre est loin et que PERSONNE n'est
+ *  connecté, on en demande une autre, et on ne change que si elle est nettement meilleure. Six essais par jour au plus : au-delà, Cloudflare bloque. */
+const BON = 35; let essais = [], cherche = false;
+async function rapproche(exe) {
+  if (cherche || stopping || !tunnelProc || tunnelRtt == null || tunnelRtt <= BON) return; const t = Date.now(); essais = essais.filter(x => t - x < 24 * 3600e3);
+  if (essais.length >= 6 || essais.length && t - essais.at(-1) < (essais.length < 3 ? 60e3 : 3600e3)) return; if ((await stats())?.online !== 0) return;
+  cherche = true; essais.push(t); let n = null;
+  try {
+    const port = 20300 + (PORT % 1000) * 3 + 10 + essais.length; n = await startTunnel(exe, PORT, port); n.edge = await edgeOf(port);
+    if (!(await waitDns(new URL(n.url).hostname, 60)) || !(await waitHealth(n.url, 12, 1500))) throw new Error("adresse pas prête");
+    n.rtt = await selfRtt(n.url.replace(/^https/, "wss")); log(`   autre entrée essayée : ${n.edge || "?"} · ${n.rtt ?? "?"} ms (actuelle : ${tunnelRtt} ms)`);
+    if (stopping || n.rtt == null || n.rtt > tunnelRtt - 10 || (await stats())?.online !== 0) return;
+    const vieux = tunnelProc; adopte(exe, n); n = null; tellSelf(); online(); await announce(); setTimeout(() => { try { vieux.kill(); } catch {} }, 5000);
+  } catch (e) { if (trop(e)) essais.push(t, t, t, t, t, t); } finally { try { n?.proc.kill(); } catch {} cherche = false; }
+}
+let tunnelInfo = "", tunnelRtt = null;
+/** Ce tunnel devient celui du serveur ; s'il se ferme tout seul, on en rouvre un. */
+function adopte(exe, t) {
+  const me = tunnelProc = t.proc; wsUrl = t.url.replace(/^https/, "wss"); tunnelRtt = t.rtt ?? null; tunnelInfo = [t.edge && `entrée ${t.edge}`, t.rtt != null && `${t.rtt} ms`].filter(Boolean).join(" · ");
+  me.on("exit", code => {
+    if (stopping || me !== tunnelProc) return;
+    warn(`Le tunnel s'est fermé (code ${code}) : réouverture…`); writeStatus({ state: "starting" });
+    useTunnel(exe).then(() => { tellSelf(); online(); announce(); });
+  });
+}
 /** Tunnel ouvert et surveillé : s'il se ferme, il est rouvert (nouvelle adresse, annoncée tout de suite). */
 async function useTunnel(exe) {
   for (;;) {
     let bloque = false, panne = false;
     const best = await openBestTunnel(exe).catch(e => { bloque = trop(e); panne = !!e?.panne; if (!bloque && !panne) warn(e.message); return null; });
     if (best) {
-      const me = tunnelProc = best.proc; wsUrl = best.url.replace(/^https/, "wss");
-      tunnelInfo = [best.edge && `entrée ${best.edge}`, best.rtt != null && `${best.rtt} ms`].filter(Boolean).join(" · ");
-      me.on("exit", code => {
-        if (stopping || me !== tunnelProc) return;
-        warn(`Le tunnel s'est fermé (code ${code}) : réouverture…`); writeStatus({ state: "starting" });
-        useTunnel(exe).then(() => { tellSelf(); online(); announce(); });
-      });
-      return;
+      adopte(exe, best); return;
     }
     if (!DAEMON) fail("Impossible d'ouvrir le tunnel Cloudflare. Réessaie dans quelques minutes.");
     const min = bloque ? ATTENTES[Math.min(refus, ATTENTES.length) - 1] || 6 : 2, reprise = Date.now() + min * 60e3;
@@ -418,12 +435,12 @@ async function serve() {
   if (!fs.existsSync(path.join(ROOT, "node_modules", "colyseus"))) { try { npm(["ci", "--omit=dev", "--no-audit", "--no-fund", "--loglevel=error"], ROOT); } catch (e) { fail(e.message); } }
 
   log("🎮 Démarrage du serveur de jeu…");
+  let exe = null;
   startGame();
   if (!(await waitHealth(`http://127.0.0.1:${PORT}`, 60, 1000))) fail("Le serveur de jeu ne démarre pas (voir les lignes [jeu]).");
   if (LOCAL) wsUrl = `ws://127.0.0.1:${PORT}`;
   else {
     if (fs.existsSync(path.join(os.homedir(), ".cloudflared", "config.yaml"))) warn("~/.cloudflared/config.yaml existe : il peut empêcher le tunnel gratuit.");
-    let exe = null;
     for (;;) {
       try { exe = await cloudflared(); break; }
       catch (e) { if (!DAEMON) fail(e.message); warn(`${e.message} : nouvel essai dans 1 minute.`); await sleep(60e3); }
@@ -432,7 +449,8 @@ async function serve() {
   }
   tellSelf(); online();
   await announce();
-  setInterval(() => !stopping && announce(), 60e3);
+  setInterval(() => !stopping && announce(), 15e3); // le serveur principal oublie la liste à chaque redémarrage : on y revient en quelques secondes
+  if (exe) setInterval(() => rapproche(exe).catch(() => {}), 60e3);
   setInterval(checkUpdate, 3 * 60e3);
   let last = "";
   setInterval(async () => {

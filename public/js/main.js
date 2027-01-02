@@ -365,7 +365,7 @@ function wsPing(url) {
     ws.onclose = () => done(best < Infinity ? Math.round(best) : null);
   });
 }
-async function pingOne(url) { const ms = await wsPing(url); return ms != null ? ms : httpPing(url); }
+async function pingOne(u) { const url = net.route(u), direct = url !== u; if (direct) { const d = await wsPing(url); if (d != null) return d; net.locaux.delete(String(u).replace(/[/]+$/, "")); return pingOne(u); } const ms = await wsPing(url); return ms != null ? ms : httpPing(url); }
 /** Repli : meilleur de 3 allers-retours HTTP (null = injoignable ou en veille). */
 async function httpPing(url) {
   let best = Infinity;
@@ -383,9 +383,21 @@ function pingAll() {
 async function fetchServerList() {
   const bases = [net.endpoint, serverEndpoint(), ...SERVERS.list.map(s => s.url)].filter((u, i, a) => a.findIndex(x => sameUrl(x, u)) === i);
   const lists = await Promise.all(bases.map(b => fetch(`${httpOf(b)}/servers`, { cache: "no-store", signal: AbortSignal.timeout(2500) }).then(r => r.json()).then(j => Array.isArray(j.list) ? j.list : null).catch(() => null)));
-  if (lists.every(l => !l)) return;
+  await chezMoi(); if (lists.every(l => !l)) return;
   const merged = []; for (const l of lists) for (const s of l || []) if (s?.url && !merged.some(x => sameUrl(x.url, s.url) || (s.id && x.id === s.id))) merged.push(s);
-  remoteServers = merged;
+  await gardeMaison(merged); remoteServers = merged;
+}
+/** Un serveur maison vu il y a peu et absent de la liste (le serveur principal vient de redémarrer) : on le garde s'il répond lui-même. */
+async function gardeMaison(liste) {
+  let vus = []; try { vus = JSON.parse(localStorage.getItem("proto.maisons") || "[]").filter(x => x?.s?.url && Date.now() - x.t < 12 * 3600e3); } catch {}
+  await Promise.all(vus.map(async x => { if (liste.some(s => sameUrl(s.url, x.s.url) || s.id === x.s.id)) return; try { const r = await fetch(`${httpOf(x.s.url)}/health`, { cache: "no-store", signal: AbortSignal.timeout(2500) }); if (r.ok && (await r.text()).trim() === "ok" && !liste.some(s => s.id === x.s.id)) liste.push(x.s); } catch {} }));
+  const t = Date.now(), L = liste.filter(s => s.live && /^wss:/.test(s.url)).map(s => ({ s, t })); try { localStorage.setItem("proto.maisons", JSON.stringify(L.slice(0, 8))); } catch {}
+}
+/** Ce PC héberge-t-il un serveur ? (jeu PC seulement : un navigateur demanderait une permission) */
+async function chezMoi() {
+  if (!isDesktop) return; net.locaux.clear();
+  try { const j = await (await fetch("http://127.0.0.1:2580/servers", { cache: "no-store", signal: AbortSignal.timeout(700) })).json(), s = j.self && j.list?.find(x => x.id === j.self && x.live); if (s?.url && await wsPing("ws://127.0.0.1:2580") != null) net.locaux.set(String(s.url).replace(/[/]+$/, ""), "ws://127.0.0.1:2580"); } catch { /* pas de serveur ici */ }
+  if (!net.social && !net.game) net.setEndpoint(net.endpoint);
 }
 const refreshServers = () => fetchServerList().then(() => { renderServerTab(); return pingAll(); });
 function fastest() { let b = null; for (const s of knownServers()) { const ms = serverPings.get(s.url); if (ms != null && (!b || ms < b.ms)) b = { s, ms }; } return b; }
