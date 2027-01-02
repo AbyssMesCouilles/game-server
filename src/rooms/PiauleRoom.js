@@ -18,7 +18,7 @@ function piste(m) {
 class PiauleRoom extends Room {
   onCreate(options = {}) {
     const acc = accounts.byToken.get(options.token); if (!acc) throw new Error("Compte inconnu.");
-    progression.ensure(acc); this.maxClients = P.LIMITES.gens + 1; this.setPrivate(true); this.setPatchRate(null);
+    progression.ensure(acc); this.maxClients = P.LIMITES.gens + 1; this.setPrivate(true); this.setPatchRate(null); this.setSimulationInterval(() => {}, 50); // sans elle, l'horloge de la salle ne tourne pas : ni morceau suivant, ni sauvegarde
     this.hote = acc; this.invites = new Set(); this.gens = new Map(); this.freins = new Map(); this.p = P.relit(acc.piaule); this.o = new Map(); this.seq = 0; for (const o of this.p.o) this.o.set(++this.seq, o);
     this.mus = null; this.suivant = null; this.regles = { vol: 60, boucle: 2, alea: 0 }; this.veut = new Map();
     parHote.get(acc.id)?.ferme("Ta piaule est ouverte ailleurs."); parHote.set(acc.id, this); sessions.set(this.roomId, this);
@@ -27,7 +27,7 @@ class PiauleRoom extends Room {
     sur("pos", 30, (c, m, g) => { if (!Array.isArray(m) || m.length !== 5 || !m.slice(0, 4).every(v => fini(v, -50, 50)) || !Number.isInteger(m[4]) || m[4] < 0 || m[4] > 5) return; g.pos = m.map((v, i) => i < 4 ? Math.round(v * 1000) / 1000 : v); this.broadcast("pos", [c.sessionId, ...g.pos], { except: c }); }, false);
     sur("emote", 300, (c, id) => { if (!EMOTES.has(id) || !progression.canEmote(c.userData.acc, id)) return; this.broadcast("emote", [c.sessionId, id], { except: c }); }, false);
     // ---- décoration ----
-    sur("pose", 0, (c, m) => { const o = P.objet(m?.o, P.TAILLES[this.p.t]), k = m?.k; if (!o || !P.possede(this.hote, o[0]) || !this.frein(c, "pose", 15)) return c.send("refus", { n: m?.n, k }); let id = Number.isInteger(k) && this.o.has(k) ? k : 0; if (!id) { if (this.o.size >= P.LIMITES.objets) return c.send("refus", { n: m?.n, raison: `Ta piaule est pleine : ${P.LIMITES.objets} objets au plus.` }); id = ++this.seq; } this.o.set(id, o); this.broadcast("pose", { k: id, o }, { except: c }); c.send("pose", { k: id, o, n: m.n }); this.garde(); });
+    sur("pose", 0, (c, m) => { const o = P.objet(m?.o, P.TAILLES[this.p.t]), k = m?.k; if (!o || !P.possede(this.hote, o[0]) || !this.rafale()) return c.send("refus", { n: m?.n, k }); let id = Number.isInteger(k) && this.o.has(k) ? k : 0; if (!id) { if (this.o.size >= P.LIMITES.objets) return c.send("refus", { n: m?.n, raison: `Ta piaule est pleine : ${P.LIMITES.objets} objets au plus.` }); id = ++this.seq; } this.o.set(id, o); this.broadcast("pose", { k: id, o }, { except: c }); c.send("pose", { k: id, o, n: m.n }); this.garde(); });
     sur("ote", 0, (c, L) => { if (!Array.isArray(L) || L.length > P.LIMITES.objets) return; const ok = L.filter(k => this.o.delete(k)); if (ok.length) { this.broadcast("ote", ok, { except: c }); this.garde(); } });
     sur("peint", 40, (c, m) => { const ou = m?.ou, r = P.revetement(m?.r, ou === "s" ? "s" : ou === "p" ? "p" : "m"); if (!r || !P.aRevetement(this.hote, r[0])) return; if (ou === "s" || ou === "p") this.p[ou] = r; else if (ou === "m") for (const i of Array.isArray(m.i) ? m.i.slice(0, 4) : []) { if (Number.isInteger(i) && i >= 0 && i < 4) this.p.m[i] = r; } else return; this.broadcast("peint", { m: this.p.m, s: this.p.s, p: this.p.p }); this.garde(); });
     sur("taille", 800, (c, t) => { if (!Number.isInteger(t) || !P.aTaille(this.hote, t) || t === this.p.t) return; this.p.t = t; const T = P.TAILLES[t]; for (const [k, o] of this.o) { const W = T.w * 50, D = T.d * 50, q = [o[0], Math.round(Math.max(-W, Math.min(W, o[1]))), Math.min(o[2], Math.round(T.h * 100)), Math.round(Math.max(-D, Math.min(D, o[3]))), ...o.slice(4)]; this.o.set(k, q); } this.broadcast("tout", this.etat()); this.garde(); });
@@ -39,6 +39,8 @@ class PiauleRoom extends Room {
     sur("mus", 60, (c, m) => this.musique(c, m)); sur("morceau?", 400, (c, m, g) => this.demande(c, m), false); this.onMessage("bout", (c, b) => { if (this.gens.get(c.sessionId)?.chef) this.passe(b); });
     sur("refuse", 0, (c, m) => { this.clients.find(x => x.sessionId === m?.a)?.send("son:non", { sha: m.sha, raison: "indisponible" }); });
   }
+  /** Annuler un grand ménage repose 400 objets d'un coup : permis, mais pas sans fin. */
+  rafale() { const t = Date.now(); if (t - (this.rafT || 0) > 10000) { this.rafT = t; this.rafN = 0; } return ++this.rafN <= 1200; }
   frein(c, k, ms) { const id = c.sessionId + k, t = Date.now(); if (t - (this.freins.get(id) || 0) < ms) return false; this.freins.set(id, t); return true; }
   onAuth(client, options = {}) {
     const acc = accounts.byToken.get(options.token); if (!acc) throw new Error("Compte inconnu."); if (acc.id !== this.hote.id && !this.invites.has(acc.id)) throw new Error("Tu n'es pas invité dans cette piaule."); return acc;

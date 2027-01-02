@@ -12,7 +12,7 @@ const REV = new Map(REVETEMENTS.map(r => [r.id, r]));
 const TAILLES = [{ id: 0, nom: "Chambre", w: 5, d: 5, h: 2.7, prix: 0 }, { id: 1, nom: "Studio", w: 7, d: 6, h: 2.7, prix: 250 }, { id: 2, nom: "Salon", w: 9, d: 7, h: 2.8, prix: 600 }, { id: 3, nom: "Appart", w: 12, d: 9, h: 3, prix: 1200 }, { id: 4, nom: "Loft", w: 15, d: 11, h: 3.4, prix: 2000 }, { id: 5, nom: "Hangar", w: 20, d: 14, h: 4.2, prix: 3200 }];
 const AMBIANCES = ["jour", "doux", "soir", "nuit"];
 const LIMITES = { objets: 400, lampes: 6, gens: 8, morceau: 12 * 1024 * 1024, bout: 48 * 1024, duree: 1200 };
-const MUSIQUES = [{ sha: "jeu:sirop", titre: "Sirop et Sucre", artiste: "Le salon", url: "/audio/candy-crash.ogg" }, { sha: "jeu:salon", titre: "Salon d'origine", artiste: "Le salon", url: "/audio/lobby.ogg" }, { sha: "jeu:nuit", titre: "Nuit sur le toit", artiste: "La piaule" }, { sha: "jeu:sieste", titre: "Sieste de cochon", artiste: "La piaule" }, { sha: "jeu:arcade", titre: "Salle d'arcade", artiste: "La piaule" }];
+const MUSIQUES = [{ sha: "jeu:sirop", titre: "Candy Crash!", artiste: "Le salon", url: "/audio/candy-crash.ogg" }, { sha: "jeu:salon", titre: "Original", artiste: "Le salon", url: "/audio/lobby.ogg" }, { sha: "jeu:nuit", titre: "Nuit sur le toit", artiste: "La piaule" }, { sha: "jeu:sieste", titre: "Sieste de cochon", artiste: "La piaule" }, { sha: "jeu:arcade", titre: "Salle d'arcade", artiste: "La piaule" }];
 const neuve = () => ({ v: 1, t: 0, m: [["uni", 0], ["uni", 0], ["uni", 0], ["uni", 0]], s: ["uni", 0], p: ["uni", 0], o: [], a: 0 });
 
 const ent = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
