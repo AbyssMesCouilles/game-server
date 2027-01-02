@@ -51,7 +51,7 @@ export async function loadCharacterAssets(onProgress) {
 import { mergeBody } from "./crowd.js";
 import { balanceGroin } from "./cochons.js";
 import { cachedAccessory, cacheAccessory } from "./outfitBatch.js";
-import { SKINS, SKIN_BY_ID, skinTextures, releaseSkinTextures, setSkinBudget, skinSwatch, buildAccessory, buildModel, buildEvo, buildBackpack, baseSkinId, skinStyleOf, SKIN_STYLES } from "./skins.js";
+import { SKINS, SKIN_BY_ID, skinTextures, releaseSkinTextures, setSkinBudget, skinSwatch, buildAccessory, buildModel, buildEvo, buildBackpack, teteDe, baseSkinId, skinStyleOf, SKIN_STYLES } from "./skins.js";
 export { SKINS, skinSwatch };
 let skinSize = 512;
 // Tenues hors casier (gardes du mode Braquage) : un module peut fournir la fiche d'un identifiant « g:… » et son corps.
@@ -1140,7 +1140,7 @@ export class Character {
     this.skin = this.lobbyBase = this.robe = this.pattern = this.model = this.bodyMeshes = this.flashMats = this.styleFx =
     this.one = this.evoMeshes = this.accessories = this.emoteFx = this.pullBar = this.starFx = this.recoilL = this.dualSide =
     this.raiseT = this.heat = this.tipGeo = this.tipMat = this.tips = this.vestConfirmed = this.vestOn = this.vest =
-    this.extras = this.bagId = this.bag = this.skateBoard = this.skateLift = this.skating = this.skateFlipT = this.jetpack =
+    this.tete = this.extras = this.bagId = this.bag = this.skateBoard = this.skateLift = this.skating = this.skateFlipT = this.jetpack =
     this.jetLeft = this.jetDur = this.adrenOn = this.adrenFx = this.roidOn = this.roidFx = this.coatSpec = this.coat =
     this.held2 = this.sweetBite = this.healStartedAt = this.healDuration = this.pour = this.vestFromAnim = this.umHit =
     this.styleT = this.adrenT = this.lookBase = this.prevYaw = this.prevSpeed = this.healPoseCur = this.emoteOn = this.poles =
@@ -1245,6 +1245,8 @@ export class Character {
     if (this.bones?.Hips) resetFit(this.bones); // proportions du soldat ; chaque tenue remet ensuite les siennes
     if ((s.model || s.build) && this.bones?.Hips) { this.model = s.build ? s.build(this.bones) : buildModel(s.model, this.bones); for (const b of body) b.visible = !this.model; }
     else for (const b of body) b.visible = true;
+    if (this.tete) { this.tete.removeFromParent(); this.extras = (this.extras || []).filter(e => e !== this.tete); this.tete = null; }
+    { const t = teteDe(s.id); if (t) { this.tete = t; this.root.add(t); (this.extras ||= []).push(t); } } // « Adulte tout à fait normal » : un vrai cochon en guise de tête
     if (this.armLen) this.measureArms();
     this.flashMats = this.model ? this.model.materials : this.materials;
     for (const m of this.flashMats || []) m.userData.rest ??= { color: m.color.clone(), emissive: m.emissive.clone() };
@@ -1318,7 +1320,7 @@ export class Character {
       else { acT.copy(acS).addScaledVector(acF, at === "back" ? -0.17 : 0).addScaledVector(acU2, at === "back" ? -0.02 : 0.06); a.quaternion.copy(acQr).multiply(acQ); }
       a.position.copy(this.root.worldToLocal(acT));
       accessoryGust(this,a,at);
-      if (a === this.bag && a.userData.cochon) balanceGroin(this.root, a, this.lod && !this.faceNear);
+      if (a.userData.cochon) balanceGroin(this.root, a, this.lod && !this.faceNear); else a.userData.suit?.(this);
     }
   }
 
@@ -1411,7 +1413,7 @@ export class Character {
   /** Sac à dos cosmétique (caché le temps du jetpack). */
   setBag(id) {
     id = id || "none"; if (id === this.bagId) return; this.bagId = id;
-    if (this.bag) { this.bag.removeFromParent(); this.extras = (this.extras || []).filter(e => e !== this.bag); this.bag = null; }
+    if (this.bag) { this.bag.removeFromParent(); this.bag.userData.fini?.(); this.extras = (this.extras || []).filter(e => e !== this.bag); this.bag = null; }
     const b = buildBackpack(id); if (!b) return;
     this.bag = b; this.root.add(b); (this.extras ||= []).push(b);
   }
@@ -2559,7 +2561,8 @@ export class Character {
     this.coolBarrel();this.tipGeo?.dispose();this.tipMat?.dispose();
     if (this.model) { for (const m of this.model.meshes) if (!m.geometry.userData.shared) m.geometry.dispose(); for (const m of this.model.materials) m.dispose(); } this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); if (this.one) this.one.mat.dispose(); this.itemCache.clear();
     // Les formes du casier sont partagées ; seule la barre est individuelle.
-    for (const a of [...(this.accessories || []), this.bag, this.pullBar, this.vest, this.jetpack, this.skateBoard]) { if (!a) continue; a.removeFromParent(); a.traverse(o => { if(!o.geometry?.userData.shared)o.geometry?.dispose(); if (o.material && !o.material.userData?.shared) o.material.dispose?.(); }); }
+    this.bag?.userData.fini?.();
+    for (const a of [...(this.accessories || []), this.bag, this.tete, this.pullBar, this.vest, this.jetpack, this.skateBoard]) { if (!a) continue; a.removeFromParent(); a.traverse(o => { if(!o.geometry?.userData.shared)o.geometry?.dispose(); if (o.material && !o.material.userData?.shared) o.material.dispose?.(); }); }
     if (this.starFx) { const F = this.starFx; for (const e of F.eyes) e.removeFromParent(); F.sky.removeFromParent(); F.geo.dispose(); F.mat.dispose(); F.tailG.dispose(); F.tailM.dispose(); this.starFx = null; }
     this.accessories = []; this.bag = null; this.pullBar = null; this.danceProps?.forEach?.(o => o.removeFromParent?.()); }
 }

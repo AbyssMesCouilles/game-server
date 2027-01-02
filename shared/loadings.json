@@ -110,5 +110,7 @@
  {"id":"s1_ecran_releve","name":"Ciel de sucre : la relève de nuit","season":1,"wave":3,"rar":"epic"},
  {"id":"s1_ecran_bande","name":"Ciel de sucre : la photo de classe","season":1,"wave":3,"rar":"medium","shop":true},
  {"id":"cochon_scene","name":"Première partie","rar":"epic","pass":true},
- {"id":"cochon_famille","name":"Photo de famille","rar":"super","pass":true}
+ {"id":"cochon_famille","name":"Photo de famille","rar":"super","pass":true},
+ {"id":"i_ecran_gourmand","name":"Incident gourmand","rar":"hard","shop":true},
+ {"id":"i_ecran_coulisses","name":"Les coulisses de la carte","rar":"epic","shop":true}
 ]

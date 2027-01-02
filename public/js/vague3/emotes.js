@@ -2,14 +2,15 @@
 import * as A from "./emotesA.js";
 import * as B from "./emotesB.js";
 import * as C from "./emotesC.js";
+import * as I from "../idees/emotes.js"; // « Tes idées » : même moteur, mais hors saison
 import { ajouteAttitudes } from "../lobbyAttitudes.js";
 import { QUEUES } from "./poses.js";
 
 // les tenues à queue ou à sabre prennent les poses de leur variante
 ajouteAttitudes({}, Object.fromEntries(QUEUES.map(s => [s, "queue"])));
 
-const LOTS = [A, B, C];
-export const V3_EMOTES = LOTS.flatMap(l => l.EMOTES).map(e => ({ ...e, quest: true, season: 1, wave: 3, shop: !!e.shop }));
+const V3 = [A, B, C], LOTS = [...V3, I];
+export const V3_EMOTES = [...V3.flatMap(l => l.EMOTES).map(e => ({ ...e, quest: true, season: 1, wave: 3, shop: !!e.shop })), ...I.EMOTES.map(e => ({ ...e, quest: true }))];
 export const v3Pose = Object.assign({}, ...LOTS.map(l => l.POSES)), V3_FACES = Object.assign({}, ...LOTS.map(l => l.FACES)), v3Effects = Object.assign({}, ...LOTS.map(l => l.EFFETS));
 const scores = Object.assign({}, ...LOTS.map(l => l.MUSIQUES));
 /** Formes longues à tailler avant la première partie, une par temps libre (warmup.js). */

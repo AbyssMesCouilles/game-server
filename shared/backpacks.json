@@ -277,5 +277,8 @@
  {"id":"cochon_jiangshi","name":"cochon Jiangshi","rar":"#ffe600"},
  {"id":"cochon_chicha","name":"Cochon fumeur de chicha","rar":"#ffe600"},
  {"id":"cochon_statue","name":"Cochon Statue","rar":"#ffe600"},
- {"id":"cochon_monocle","name":"cochon bien habillé avec monocle","rar":"#ffe600"}
+ {"id":"cochon_monocle","name":"cochon bien habillé avec monocle","rar":"#ffe600"},
+ {"id":"i_couvee","name":"Cochon Couvée","rar":"#ffa040","shop":true},
+ {"id":"i_boule","name":"Cochon Boule à Neige","rar":"#ffa040","shop":true},
+ {"id":"i_pigeon","name":"Le pigeon locataire","rar":"#a26bff","shop":true}
 ]

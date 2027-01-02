@@ -338,7 +338,8 @@
   {"id":"s1_atterrissage","name":"Atterrissage couture","quest":true,"shop":true,"season":1,"wave":3},
   {"id":"s1_aupied","name":"Au pied, l’orage !","quest":true,"season":1,"wave":3},
   {"id":"s1_allumage","name":"Allumage des étoiles","quest":true,"shop":true,"season":1,"wave":3},
-  {"id":"s1_sculpteur","name":"Sculpteur de ballons","quest":true,"shop":true,"season":1,"wave":3}
+  {"id":"s1_sculpteur","name":"Sculpteur de ballons","quest":true,"shop":true,"season":1,"wave":3},
+  {"id":"i_tirez","name":"C’était « tirez »","quest":true,"shop":true}
  ],
  "tiers": {
   "easy": "Facile",

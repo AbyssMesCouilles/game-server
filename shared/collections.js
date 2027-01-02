@@ -44,6 +44,7 @@ register(["skin:s1_violoncelle","skin:s1_helicon","skin:s1_musette","skin:s1_pot
 register(["skin:s1_lumignon","skin:s1_barberose","skin:s1_tess","skin:s1_vermillon","emote:s1_aupied","emote:s1_allumage","bag:s1_hotte","bag:s1_turbine","coat:s1_couchant","coat:s1_chapiteau","pose:s1_echelle","killfx:s1_etoiledeplus","trail:s1_reverberes","banner:s1_heureallumeur","banner:s1_passec","tag:s1_allume","loading:s1_ecran_releve"],make(1,"Les Petits Métiers du ciel"));
 register(["skin:s1_altesse","skin:s1_toutou","skin:s1_carton","skin:s1_languette","emote:s1_feve","emote:s1_sculpteur","bag:s1_bonbonne","bag:s1_remontoir","coat:s1_bouquetfinal","coat:s1_papierbulle","coat:s1_baudruche","coat:s1_cartonplein","pose:s1_bolide","killfx:s1_pfuit","trail:s1_gommettes","banner:s1_menagerie","tag:s1_roifeve","tag:s1_gonfleabloc"],make(1,"Fête surprise"));
 register(["emote:s1_photobande","emote:s1_juges","emote:s1_soleil123","bag:s1_sacasac","pose:s1_attente","killfx:s1_dixsurdix","banner:s1_bordnuage","banner:s1_souvenirs","tag:s1_pasmoi","tag:s1_promis","loading:s1_ecran_bande"],make(1,"La bande au complet"));
+register(require("./shop.json").items.filter(i => i.idee).map(i => i.type + ":" + i.id), Object.freeze({ season: 0, name: "Tes idées", label: "Tes idées" }));
 register(["pose:none"],sky);
 register(require("./cochons").REWARDS.filter(r => r.type !== "coins").map(r => r.type + ":" + r.id), Object.freeze({ season: 1, name: "Passe cochons", label: "Exclusif · janvier 2027" }));
 const louis=make(0,"Louis");

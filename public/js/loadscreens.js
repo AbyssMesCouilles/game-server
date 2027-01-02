@@ -350,8 +350,8 @@ function grade(cv, def) {
   }
 }
 
-/** Écrans livrés en image seulement (les cochons du passe). */
-const IMAGES = new Set(["cochon_scene", "cochon_famille"]);
+/** Écrans livrés en image seulement (les cochons du passe, les idées du joueur). */
+const IMAGES = new Set(["cochon_scene", "cochon_famille", "i_ecran_gourmand", "i_ecran_coulisses"]);
 /** Image (URL) d'un écran de chargement : rendue une seule fois, puis en mémoire et sur le disque. null = photo de la carte. */
 export function loadingArt(id, renderer) {
   const def = SCENES[id]; if ((!def && !IMAGES.has(id)) || !renderer) return Promise.resolve(null);

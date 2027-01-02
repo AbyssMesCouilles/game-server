@@ -5,6 +5,7 @@
 import { graine as seeded } from "../../shared/hasard.js";
 import { atelierMotif, atelierLife, atelierWrap } from "./sugarAtelierMotifs.js";
 import { V3_MATIERES } from "./vague3/motifs.js";
+import { MATIERES as IDEES_MATIERES, infosIdees, lumieres } from "./idees/motifs.js";
 import * as THREE from "three";
 import { cacheGet, cachePut } from "./diskcache.js";
 import { packSurface, surfaceMat } from "./surface.js";
@@ -1008,7 +1009,7 @@ const COAT_DEF = {
   s1_rosedore: ["matelasse", ["#ffc6d8", "#e0608e", "#f0b848", "#fff2c4"], 0.18, 0.25], s1_celeste: ["constellations", ["#2b2a7a", "#8a4bb4", "#ffd98a", "#ffffff"], 0.24, 0.3, "#ffffff", 0.55],
   s1_gaufrette: ["gaufre", ["#e8ad58", "#c47a30", "#94521c", "#f7cf86", "#e05c8c"], 0.66, 0.03], s1_lagon: ["lagon", ["#1fb4c4", "#0f7fa8", "#e8fff4"], 0.1, 0.25, "#ffffff", 0.16],
 };
-Object.assign(COAT_DEF, V3_MATIERES);
+Object.assign(COAT_DEF, V3_MATIERES, IDEES_MATIERES);
 const coatCanvas = new Map();
 // « Fuselage riveté » porte un texte. Sa police vient d'Internet : pas encore là, le texte est peint avec une autre. Cette image-là ne sert
 // qu'à la session en cours. (Une police jamais déclarée répond « prête » à check : on vérifie aussi qu'elle est connue.)
@@ -1017,7 +1018,7 @@ const rajdhani = () => { const F = document.fonts; return [...F].some(f => /Rajd
 function coatCanvasOf(id) {
   if (coatCanvas.has(id)) return coatCanvas.get(id);
   const D = COAT_DEF[id]; if (!D || !D[0]) return null;
-  if (D[0] === "atelier") { const c = atelierMotif(id); if (id === "s1_fuselage") c.sansPolice = !rajdhani(); coatCanvas.set(id, c); return c; }
+  if (D[0] === "atelier") { const c = atelierMotif(id); if (id === "s1_fuselage") c.sansPolice = !rajdhani(); if (id === "i_pull" || id === "i_ticket") c.sansPolice = true; coatCanvas.set(id, c); return c; }
   const c = document.createElement("canvas"); c.width = c.height = 128; const R = seeded([...id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7));
   PAINT[D[0]](c.getContext("2d"), 128, D[1], R); coatCanvas.set(id, c); return c;
 }
@@ -1059,6 +1060,16 @@ export function coatMap(id) {
   if (map && COAT_DEF[id][0] === "atelier") map.anisotropy = 4; // comme atelierLife : trop tard une fois l'image envoyée
   coatMaps.set(id, map); return map;
 }
+/** Immeuble : les fenêtres allumées sont une image à part, qui saute d'une fenêtre toutes les trois secondes. */
+function fenetres(mat) {
+  const t = new THREE.CanvasTexture(lumieres()); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  mat.emissive.set(0xffffff); mat.emissiveMap = t; mat.emissiveIntensity = 0.85; mat.onBeforeRender = () => { const k = Math.floor(performance.now() / 3000); t.offset.set((k * 3 % 8) / 8, (k % 4) / 4); };
+}
+/** Le pull porte le prénom d'un pote, le ticket les vrais achats : on repeint ces deux motifs quand on les apprend. */
+export function majIdees(amis, achats) {
+  if (!infosIdees(amis, achats)) return;
+  for (const id of ["i_pull", "i_ticket"]) { const vieux = coatCanvas.get(id); if (!vieux) continue; coatCanvas.delete(id); coatCss.delete(id); const neuf = coatCanvasOf(id); vieux.getContext("2d").drawImage(neuf, 0, 0); coatCanvas.set(id, vieux); vieux.sansPolice = true; const m = coatMaps.get(id); if (m) m.needsUpdate = true; }
+}
 export function coatMaterial(id) {
   if (!id || id === "none") return null;
   if (coatCache.has(id)) return coatCache.get(id);
@@ -1066,7 +1077,7 @@ export function coatMaterial(id) {
   if (COAT_DEF[id]) {
     const [pat, cols, rough, metal, glow, gi] = COAT_DEF[id], map = coatMap(id);
     mat = std({ color: pat ? 0xffffff : cols[0], map, roughness: rough, metalness: metal, ...(glow ? { emissive: glow, emissiveIntensity: gi, emissiveMap: map } : {}) });
-    if (pat === "atelier") atelierLife(mat, id);
+    if (pat === "atelier") atelierLife(mat, id); if (id === "i_immeuble") fenetres(mat);
   }
   switch (id) {
     case "camo_foret": mat = std({ roughness: 0.8, metalness: 0.1, map: coatTex((g, S) => { g.fillStyle = "#4a5a32"; g.fillRect(0, 0, S, S); blobs(g, 40, S, ["#2e3a1e", "#6a6a3a", "#3a2a1a"], 8, 22); }) }); break;

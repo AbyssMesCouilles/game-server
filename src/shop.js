@@ -37,6 +37,8 @@ const WAVE_SLOTS = [["skin", 1, 2], ["bag", 2, 1], ["coat", 2, 1], ["banner", 1,
 // de ce jour-là : la vitrine d'ouverture suit l'ordre de shop.json, et les tirages des deux premières vagues ne bougent pas.
 const WAVE3_DAY = parisDay(Date.UTC(2026, 11, 31, 12)).day, WAVE3_START = midnight(WAVE3_DAY);
 const WAVE3_SLOTS = [["skin", 2, 2], ["emote", 1, 1], ["bag", 1, 1], ["coat", 1, 1], ["pose", 1, 1], ["killfx", 1, 1], ["trail", 1, 1], ["banner", 1, 1], ["tag", 1, 1], ["loading", 1, 2]];
+// Les idées choisies par le joueur (« idee » dans shop.json) : toutes en vente en même temps, tous les jours, sans toucher aux autres tirages.
+const IDEES = ITEMS.filter(x => x.idee), IDEES_NEUVES = Date.UTC(2027, 0, 16, 23); // étiquette « Nouveau » jusqu'à cette date
 function seasonItems(now, day) {
   const S = PASS.seasonAt(now); if (!PASS.isLive(S.id, now)) return [];
   const list = ITEMS.filter(x => x.season === S.id && !x.wave), skins = list.filter(x => x.type === "skin"), rest = list.filter(x => x.type !== "skin"), out = [];
@@ -69,7 +71,7 @@ function slotsOf(day) {
     const next = SLOTS.map(([, dur], i) => cur[i]?.block === Math.floor((d + i) / dur) ? cur[i] : null), used = new Set(next.filter(Boolean).map(s => s.it.id));
     SLOTS.forEach(([type, dur], i) => {
       if (next[i]) return;
-      const pool = ITEMS.filter(x => x.type === type && x.season == null && !used.has(x.id)); if (!pool.length) return;
+      const pool = ITEMS.filter(x => x.type === type && x.season == null && !x.idee && !used.has(x.id)); if (!pool.length) return;
       const block = Math.floor((d + i) / dur), it = pool[hash(block, i * 97 + dur) % pool.length]; used.add(it.id);
       next[i] = { block, it, end: (block + 1) * dur - i };
     });
@@ -79,6 +81,7 @@ function slotsOf(day) {
 }
 function rotation(now = Date.now()) {
   const { day } = parisDay(now), out = seasonItems(now, day);
+  for (const it of IDEES) out.push({ ...it, debut: now < IDEES_NEUVES, ends: midnight(day + 7) });
   for (const s of slotsOf(day)) if (s) out.push({ ...s.it, ends: midnight(s.end) });
   // spéciales de la semaine : chères, elles restent 7 jours (semaines comptées à partir du 17 décembre 2026)
   const W0 = WEEK_ANCHOR, wk = Math.floor((day - W0) / 7), wEnds = midnight(W0 + (wk + 1) * 7);

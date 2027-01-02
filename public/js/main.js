@@ -1533,7 +1533,7 @@ document.body.appendChild(document.querySelector(".contracts-col")); document.bo
 let shopLayoutKey;
 function renderShop() {
   if (!shop) return; $("shopCoins").textContent = `🪙 ${net.me?.coins ?? shop.coins}`; $("shopTimer").textContent = `Nouvelle boutique dans ${left(shop.next - Date.now())}`;
-  const wk = shop.items.filter(x => x.weekly), day = shop.items.filter(x => !x.weekly), B = shop.bundles || [];
+  const wk = shop.items.filter(x => x.weekly), idees = shop.items.filter(x => x.idee), day = shop.items.filter(x => !x.weekly && !x.idee), B = shop.bundles || [];
   // Les SVG des lots reçoivent un identifiant différent à chaque création.
   // Comparer les données et les achats avant de générer le moindre SVG.
   const gridKey = JSON.stringify([shop.items,B,shop.items.map(owns),
@@ -1548,7 +1548,7 @@ function renderShop() {
     // Les nouveautés d'abord : deux rangées en tête, le reste au début de la boutique du jour.
     day.sort((a, b) => !!b.debut - !!a.debut);
     const neufs = day.filter(x => x.debut).slice(0, 8), reste = day.slice(neufs.length);
-    const grid = (neufs.length ? `<div class="shop-sec neufs">✨ NOUVEAUTÉS</div>` + neufs.map(card).join("") : "") + (B.length ? `<div class="shop-sec bundles">🎁 LOTS <span class="muted">— tu ne paies que ce qui te manque</span></div>` + B.map((b, i) => i === B.length - 1 && i % 2 === 0 ? bundleCard(b).replace('class="bundle-card', 'class="bundle-card seul') : bundleCard(b)).join("") : "") + (wk.length ? `<div class="shop-sec weekly">⭐ SPÉCIAL DE LA SEMAINE <span class="muted">— encore ${left(wk[0].ends - Date.now())}</span></div>` + wk.map(it => card(it).replace('class="shop-card', 'class="shop-card weekly')).join("") : "")
+    const grid = (idees.length ? `<div class="shop-sec neufs">💡 TES IDÉES <span class="muted">— toujours en vente</span></div>` + idees.map(card).join("") : "") + (neufs.length ? `<div class="shop-sec neufs">✨ NOUVEAUTÉS</div>` + neufs.map(card).join("") : "") + (B.length ? `<div class="shop-sec bundles">🎁 LOTS <span class="muted">— tu ne paies que ce qui te manque</span></div>` + B.map((b, i) => i === B.length - 1 && i % 2 === 0 ? bundleCard(b).replace('class="bundle-card', 'class="bundle-card seul') : bundleCard(b)).join("") : "") + (wk.length ? `<div class="shop-sec weekly">⭐ SPÉCIAL DE LA SEMAINE <span class="muted">— encore ${left(wk[0].ends - Date.now())}</span></div>` + wk.map(it => card(it).replace('class="shop-card', 'class="shop-card weekly')).join("") : "")
       + `<div class="shop-sec">BOUTIQUE DU JOUR</div>` + reste.map(card).join("");
     root.innerHTML = grid;
     fillPortraits(root); fillLoadThumbs(root);

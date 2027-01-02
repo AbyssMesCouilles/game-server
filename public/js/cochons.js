@@ -15,6 +15,7 @@ export function brancheCochons(renderer, scene) { rendu = renderer; decor = scen
 
 const lisse = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 /** Trois déformations du groin (côté, hauteur, gonflé vers l'avant), fortes au bout du nez et nulles sur les joues. */
+export { groin as groinMou };
 function groin(mesh) {
   const g = mesh.geometry, P = g.attributes.position, n = P.count; let bout = 9, cx = 0, cy = 0, k = 0;
   for (let i = 0; i < n; i++) bout = Math.min(bout, P.getZ(i));
@@ -53,10 +54,12 @@ export function chargeCochon(id) {
   })().catch(e => { enCours.delete(id); console.warn("Cochon non chargé", id, e); return null; }));
   return enCours.get(id);
 }
+/** Mémoire du ballottement d'un groin. suite(F, dt, t), facultatif : ce qui bouge en plus (neige, œuf). */
+export const nouvelEtat = id => ({ id, nez: null, repos: null, details: [], pres: true, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, a: new THREE.Vector3(), v: new THREE.Vector3(), p: new THREE.Vector3(), pt: 0, cri: -9, biere: null, fx: null, suite: null, retourne: false });
 /** Le sac : un groupe vide rempli dès que le modèle est là. */
 export function fabriqueCochon(id) {
   const g = new THREE.Group(); g.userData.at = "back";
-  const E = g.userData.cochon = { id, nez: null, repos: null, details: [], pres: true, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, a: new THREE.Vector3(), v: new THREE.Vector3(), p: new THREE.Vector3(), pt: 0, cri: -9, biere: id === "cochon_bierre" ? nouvelleBiere() : null, fx: null };
+  const E = g.userData.cochon = nouvelEtat(id); if (id === "cochon_bierre") E.biere = nouvelleBiere();
   const pose = M => { const I = M.userData.infos; E.fx = nouvelEffet(id, I); let peau = null; for (const m of M.children) { const c = m.clone(); g.add(c); if (c.name === "membre") { E.fx.piece = c; continue; }
     if (I && c.material.userData.fx) { peau ||= matiereEffet(c.material, id, I); c.material = peau; E.fx.u = peau.userData.fx; }
     if (c.morphTargetInfluences) E.nez = c; else if (c.name === "repos") E.repos = c; else if (c.name === "detail") E.details.push(c); else if (c.name === "mousse") E.biere.mousse = c; else if (c.name === "biere") { c.material = matiereBiere(c.material); E.biere.u = c.material.userData.biere; } } };
@@ -88,7 +91,7 @@ export function balanceGroin(root, bag, loin) {
   E.t = t; if (dt <= 0) return;
   // force d'inertie et pesanteur, vues depuis le sac (couché ou penché, le nez pend du bon côté)
   root.getWorldQuaternion(Q1); Q.copy(Q1).multiply(bag.quaternion).invert();
-  F.copy(E.a).negate(); F.y -= 9.8; F.applyQuaternion(Q); F.y += 9.8;
+  F.copy(E.a).negate(); F.y -= 9.8; F.applyQuaternion(Q); F.y += 9.8; if (E.retourne) { F.x = -F.x; F.z = -F.z; } // cochon posé sur les épaules : il regarde devant
   for (let reste = dt; reste > 1e-5;) {
     const h = Math.min(reste, .008); reste -= h;
     E.vx += (F.x * GAIN - RAIDE * E.x - FREIN * E.vx) * h; E.x += E.vx * h;
@@ -98,6 +101,7 @@ export function balanceGroin(root, bag, loin) {
   if (E.biere) { animeBiere(E.biere, F, dt, t, bag, root, E.v, t - E.cri < .1); avanceLot(t); }
   let x = 0, y = 0, z = 0; const c = t - E.cri;
   if (c < .8) for (const d of [0, .34]) { const u = (c - d) / .26; if (u > 0 && u < 1) { const s = Math.sin(u * Math.PI); y += .75 * s; z += .6 * s; x += Math.sin(c * 75) * .14 * s; } } // il renifle
+  if (E.suite) E.suite(F, dt, t);
   const f = E.fx; if (f) animeEffet(f, E, bag, root, dt, t);
   const fx = f?.x || 0, fy = f?.y || 0, fz = f?.z || 0; // la scène s'ajoute au ballottement, chacun avec sa limite : le nez gigote toujours quand on bouge
   bouge(E, borne(E.x + x) + fx, borne(E.y + y) + fy, borne(E.z + z) + fz, f ? f.n + Math.min(.5, Math.abs(y) * .25) : 0, f ? f.rentre : 0);

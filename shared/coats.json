@@ -318,5 +318,8 @@
  {"id":"s1_couchant","name":"Couchant à la gouache","season":1,"wave":3,"rar":"epic"},
  {"id":"s1_chapiteau","name":"Toile de chapiteau","season":1,"wave":3,"rar":"medium"},
  {"id":"s1_baudruche","name":"Baudruche","season":1,"wave":3,"rar":"medium","shop":true},
- {"id":"s1_cartonplein","name":"Carton plein","season":1,"wave":3,"rar":"medium"}
+ {"id":"s1_cartonplein","name":"Carton plein","season":1,"wave":3,"rar":"medium"},
+ {"id":"i_pull","name":"Le pull de mamie","rar":"hard","shop":true},
+ {"id":"i_immeuble","name":"L’immeuble d’en face","rar":"epic","shop":true},
+ {"id":"i_ticket","name":"Le ticket de caisse","rar":"medium","shop":true}
 ]
