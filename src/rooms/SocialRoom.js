@@ -151,7 +151,7 @@ class SocialRoom extends Room {
       const now = this.listening(o), me = client.userData.acc; // amis prévenus seulement si le morceau change (petit message, pas toute la liste)
       if (before?.t !== now?.t || before?.a !== now?.a) for (const fid of me.friends) this.online.get(fid)?.client.send("friend:np", { id: me.id, np: now });
     });
-    this.onMessage("shop:get", client => { const me = client.userData.acc, SH = require("../shop"); progression.ensure(me); const { nextMidnight } = SH.parisDay(); client.send("shop", { items: SH.rotation(), bundles: SH.bundles(), coins: me.coins || 0, next: nextMidnight, giftsLeft: SH.giftsLeft(me) }); });
+    this.onMessage("shop:get", client => { const me = client.userData.acc, SH = require("../shop"); progression.ensure(me); const { nextMidnight } = SH.parisDay(); client.send("shop", { achats: SH.achats(me), items: SH.rotation(), bundles: SH.bundles(), coins: me.coins || 0, next: nextMidnight, giftsLeft: SH.giftsLeft(me) }); });
     // lots : on ne paie que les objets qui manquent, avec la réduction du lot
     this.onMessage("shop:bundle", (client, id) => {
       const me = client.userData.acc; progression.ensure(me); const r = require("../shop").buyBundle(me, String(id));

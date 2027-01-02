@@ -13,6 +13,7 @@ const maps = require("../maps");
 const { secretSpot } = require("../../shared/secrets");
 const FK = require("../../shared/forklift");
 const progression = require("../progression");
+const flair = require("../flair");
 const S = require("../../shared/stats");
 const C = require("../combat");
 const SK = require("../../shared/skills");
@@ -1486,7 +1487,7 @@ class PlaygroundRoom extends Room {
   }
   /** Objet à poser (tourelle, bouclier déployable, détecteur de mouvement) : sur le sol, à moins de 3,5 m de soi. */
   onDeploy(client, m) {
-    const sid = client.sessionId, a = this.activeItem(sid); if (!a || a.D.arch !== "deploy" || !a.D.deploy) return;
+    const sid = client.sessionId, a = this.activeItem(sid); if (!a || a.D.arch !== "deploy" || !a.D.deploy || a.D.deploy.kind === "renifleur") return;
     const { p, it, D: Dk } = a;
     if (p.dead || p.down || !this.ready(sid, "deploy", 700)) return;
     if (Dk.deploy.kind === "drone") { // il décolle de la main : aucune place à trouver au sol
@@ -1750,6 +1751,7 @@ class PlaygroundRoom extends Room {
       p.rgAcc = (p.rgAcc || 0) + fx.regen * dt * 8; if (p.rgAcc >= 1) { const n = Math.floor(p.rgAcc); p.rgAcc -= n; p.hp = Math.min(Math.ceil(p.mhp / 2 * fx.regenLimit), p.hp + n); }
     }
     if ((this.sensorTick = (this.sensorTick || 0) + 1) % 12 === 0 && this.state.deploys.size) this.stepSensors(now);
+    if (this.sensorTick % 12 === 6) flair.tour(this, now); // cochons renifleurs tenus en laisse
     if (this.state.mode === "playground" && !this.noPickups && !this.horde && this.sensorTick % 6 === 0) this.stepAirdrop(now);
     if (this.state.mode === "lava") this.stepLava(now, dt);
     if (this.killY != null && this.sensorTick % 3 === 0) for (const [sid, p] of this.state.players) if (!p.dead && !p.spec && !p.loading && p.y < this.killY && !p.god) this.damage("void", sid, 9999, "void", null, false, true);

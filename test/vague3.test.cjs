@@ -190,8 +190,9 @@ function doll(k) {
 }
 const mesEmotes = () => M.E.V3_EMOTES.filter(e => vu(OBJ.find(o => o.id === e.id)?.lot));
 test("emotes : douze, chacune avec sa pose, son visage, ses accessoires et sa musique", () => {
-  assert.deepEqual(M.E.V3_EMOTES.map(e => e.id).sort(), de("emote").map(o => o.id).sort());
-  for (const e of M.E.V3_EMOTES) { for (const L of [M.E.v3Pose, M.E.V3_FACES, M.E.v3Effects, M.E.v3Music]) assert(L[e.id], e.id); assert(e.quest && e.season === 1 && e.wave === 3 && e.music && e.icon, e.id); const o = OBJ.find(o => o.id === e.id); assert.equal(e.label, o.name); assert.equal(e.shop, !!o.shop); }
+  const mes = M.E.V3_EMOTES.filter(e => e.wave === 3); // « C'était tirez » (idées du joueur) passe par la même porte : voir idees.test.cjs
+  assert.deepEqual(mes.map(e => e.id).sort(), de("emote").map(o => o.id).sort());
+  for (const e of mes) { for (const L of [M.E.v3Pose, M.E.V3_FACES, M.E.v3Effects, M.E.v3Music]) assert(L[e.id], e.id); assert(e.quest && e.season === 1 && e.wave === 3 && e.music && e.icon, e.id); const o = OBJ.find(o => o.id === e.id); assert.equal(e.label, o.name); assert.equal(e.shop, !!o.shop); }
 });
 test("emotes : chacune se joue en entier sur six gabarits, de un à cinq joueurs, sans valeur invalide ni objet oublié", () => {
   const V = (x, y, z) => new T.Vector3(x, y, z).normalize();

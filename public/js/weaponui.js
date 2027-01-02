@@ -66,6 +66,7 @@ export function statRows(kind, rar = 0, mods = [], s = S.stats(kind, rar, mods),
   }
   if (D.arch === "deploy") { // tourelle, bouclier, détecteur, drone : rien d'une arme à feu
     const O = D.deploy || {};
+    if (O.kind === "renifleur") return [...rows, ["Flair", `${O.range} m`], ["Effet", "En main, il te tire vers l'ennemi le plus proche"], ["Défaut", "Il aime aussi les fleurs"]];
     if (O.dmg) rows.push(["Dégâts", `${O.dmg} par tir`]);
     if (O.hp) rows.push(["Solidité", `${O.hp} PV`]);
     if (O.life) rows.push(["Durée", `${O.life} s`]);

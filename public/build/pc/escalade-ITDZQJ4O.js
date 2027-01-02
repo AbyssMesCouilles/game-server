@@ -1,1 +1,0 @@
-import{a as c}from"./chunk-X5HEZW2M.js";import{c as a}from"./chunk-IGKZM2AS.js";import{d as t,g as n}from"./chunk-R3G7C6BS.js";n();var e=t(c()),E=t(a());function R(s,m){let r=s==="reverse",o=(r?e.default.reverse:e.default.GG)[(m||0)+1];return(r?"INVERS\xC9E":"ESCALADE")+(o?" \u2192 "+E.default.def(o).name:" \xB7 DERNI\xC8RE ARME")}export{R as escalationLabel};

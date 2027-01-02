@@ -167,4 +167,9 @@ function buy(acc, id, now = Date.now()) {
   if ((acc.coins || 0) < it.price) return "Pas assez de pièces.";
   acc.coins -= it.price; acc.unlocked[list].push(id); (acc.unlockedAt ||= {})[list + ":" + id] = Date.now(); return null;
 }
-module.exports = { rotation, contracts, contractView, buy, parisDay, midnight, BY_ID, bundles, bundlePrice, buyBundle, gift, giftsLeft, ownsItem, GIFTS_PER_DAY, WAVE3_START };
+/** Derniers achats de chaque rayon, avec leur prix : pour le revêtement « Le ticket de caisse ». Jamais envoyé à quelqu'un d'autre. */
+function achats(acc) {
+  const out = []; for (const l of Object.values(LIST_OF)) for (const id of (acc.unlocked?.[l] || []).slice(-3)) { const it = BY_ID.get(id); if (it && LIST_OF[it.type] === l) out.push([it.name, it.price]); }
+  return out.sort((a, b) => b[1] - a[1]).slice(0, 5);
+}
+module.exports = { achats, rotation, contracts, contractView, buy, parisDay, midnight, BY_ID, bundles, bundlePrice, buyBundle, gift, giftsLeft, ownsItem, GIFTS_PER_DAY, WAVE3_START };

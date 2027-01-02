@@ -2576,6 +2576,20 @@
    ],
    "spawn": 4
   },
+  "renifleur": {
+   "name": "Cochon renifleur",
+   "cat": "gadget",
+   "arch": "deploy",
+   "hold": "1h",
+   "deploy": {
+    "kind": "renifleur",
+    "range": 55
+   },
+   "rarities": [
+    "rare"
+   ],
+   "spawn": 3
+  },
   "sensor": {
    "name": "Détecteur de mouvement",
    "cat": "gadget",

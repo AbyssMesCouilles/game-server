@@ -21,6 +21,7 @@ import { syncBatches } from "./spriteBatch.js";
 import { CrowdParts } from "./crowd.js";
 import { ombresTemoins, warmVariants } from "./warmup.js";
 import { v3Libere } from "./vague3/emotes.js";
+import { Renifleurs } from "./idees/renifleur.js";
 import { SKIN_BY_ID } from "./skins.js";
 import PASSANTS from "../../shared/passants.json";
 import { postfx } from "./postfx.js";
@@ -179,6 +180,7 @@ export class PlaygroundGame {
     if (room.state.mode === "decharge") this.horde = new HordeView(this); // mode zombies
     if (room.state.mode === "heist") this.heist = new HeistView(this); // braquage
     if (cochon) this.cochon = new cochon.CochonVue(this); // Attrape-cochon : code chargé par main.js seulement pour ce mode
+    this.renifleurs = new Renifleurs(this); // cochons tenus en laisse
     this.deploys = new DeployView(this, ultraOn(settings)); // objets posés au sol (tourelles…)
     this.cfx = new CombatFx(this); // direction des dégâts, indicateurs de son, parade, largages
     this.chat = new GameChat(this, { onOpen: () => { this.dropInput(); this.onChat?.(true); }, onClose: sent => this.onChat?.(false, sent) });
@@ -1673,7 +1675,7 @@ export class PlaygroundGame {
     this.updateRemotes(dt);
     if (!lent) this.updateNpcs(pas);
     this.horde?.update(dt); this.heist?.update(dt); this.cochon?.update(dt);
-    this.deploys?.update(dt);
+    this.deploys?.update(dt); this.renifleurs?.update(dt);
     this.cfx?.update(dt);
     this.shops?.update(dt);
     if (this.ambient) { const pl = this.ambPl ||= []; pl.length = 0; pl.push(this.pos); for (const r of this.remotes.values()) pl.push(r.char.root.position); this.ambient.update(dt, this.camera.position, pl); }
@@ -2495,7 +2497,7 @@ export class PlaygroundGame {
     this.crowd?.dispose(); this.habitants?.dispose(); this.habitants = null; this.heist?.dispose(); this.heist = null; this.cochon?.dispose(); this.cochon = null; for (const l of this.npcPool?.values() || []) for (const c of l) c.dispose(); this.npcPool = null; this.horde?.dispose(); this.horde = null; this.alarms?.dispose(); this.alarms = null; this.events?.dispose(); this.events = null; this.secret?.dispose(); this.secret = null; this.flying?.dispose(); this.flying = null; this.forks?.dispose(); this.forks = null;
     this.bartender?.dispose(); this.shops?.dispose(); this.shops = null;
     this.world.power?.reset(); // plus de zone sombre au salon
-    this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; this.chat?.dispose(); this.chat = null;
+    this.renifleurs?.dispose(); this.renifleurs = null; this.deploys?.dispose(); this.deploys = null; this.cfx?.dispose(); this.cfx = null; this.chat?.dispose(); this.chat = null;
     if (this.lavaMesh) { this.lavaMesh.removeFromParent(); this.lavaMesh.geometry.dispose(); this.lavaMesh.material.map.dispose(); this.lavaMesh.material.dispose(); this.lavaMesh = null; } this.dom.ffaEnd?.remove(); this.dom.ffaEnd = null; if (this.ghost) { this.ghost.removeFromParent(); this.ghost = null; }
     for (const el of this.mateEls?.values() || []) { clearTimeout(el._flash); el.remove(); }
     this.renderer.shadowMap.autoUpdate = true; // le lobby recalcule ses ombres normalement

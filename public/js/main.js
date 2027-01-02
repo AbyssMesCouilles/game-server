@@ -45,7 +45,7 @@ import { LobbyRange } from "./lobbyrange.js";
 import CO from "../../shared/cosmetics.js";
 import { Effects } from "./effects.js";
 import { syncBatches } from "./spriteBatch.js";
-import { itemIcon, coatSwatchCss, loadCoatSwatches, makeItem } from "./items.js";
+import { itemIcon, coatSwatchCss, loadCoatSwatches, makeItem, majIdees } from "./items.js";
 import { LOADINGS, loadingArt, hasScene, scenesOnDisk } from "./loadscreens.js";
 import { compileOffscreen, prepareAhead, prepareRest, keeperBuilt, sendHeavy, warmVariants } from "./warmup.js";
 import { postfx } from "./postfx.js";
@@ -540,7 +540,7 @@ async function connect(name, silent = false) {
     room.onMessage("shop:gifted", () => { giftInfo = null; giftArm = null; if (tabShown("shop")) renderShop(); });
     room.onMessage("daily:ok", () => audio.play("equip"));
     room.onMessage("profile", d => { if (profileView && profileView.id === d.id) { profileView.data = d; renderProfile(); } });
-    room.onMessage("friends", data => { friendsData = keepPhotos(data); refreshFriends(); syncLobbyMembers(); });
+    room.onMessage("friends", data => { friendsData = keepPhotos(data); sesIdees(); refreshFriends(); syncLobbyMembers(); });
     room.onMessage("friend:np", ({ id, np }) => { const f = friendsData.friends.find(x => x.id === id); if (f) { f.np = np; refreshFriends(); } });
     room.onMessage("lobby:emote", m => {
       const lm=lobbyMembers.get(m.id), em=EMOTES.find(e=>e.id===m.emote);
@@ -552,7 +552,7 @@ async function connect(name, silent = false) {
     room.onMessage("lobby:stop", m => { if (state !== "lobby") return; if (stopAllEmotes()) toast(`⏹ ${m.name} a arrêté les emotes`, "info", { timeout: 1800 }); });
     room.onMessage("chat:party", m => addPartyChat(m));
     room.onMessage("party", p => { party = p; if (p.leader === net.me?.id && p.dsel && selectedMode !== "decharge") net.social?.send("party:dsel", { off: true }); if (p.leader !== net.me?.id) { if (p.dsel) { selectedMode = "decharge"; dchSel = p.dsel; } else if (selectedMode === "decharge") selectedMode = "playground"; if (p.hsel) { selectedMode = "heist"; heistSel = p.hsel; } else if (selectedMode === "heist") selectedMode = "playground"; } else if (p.hsel && selectedMode !== "heist") net.social?.send("party:hsel", { off: true }); refreshParty(); refreshFriends(); syncLobbyMembers(); renderMode(); setLobbyHologram(); });
-    room.onMessage("shop", d => { shop = d; shopArrived(); shopReceived = performance.now(); if (net.me) net.me.coins = d.coins; if (tabShown("shop")) renderShop(); });
+    room.onMessage("shop", d => { shop = d; sesIdees(); shopArrived(); shopReceived = performance.now(); if (net.me) net.me.coins = d.coins; if (tabShown("shop")) renderShop(); });
     room.onMessage("shop:bought", () => { giftInfo = null; if (tabShown("shop")) renderShop(); renderSkinDetail(); });
     room.onMessage("vote", v => { vote = v; renderVote(); if (v) audio.play("notify"); });
     room.onMessage("vote:done", async r => { // le chef crée la partie avec le résultat ; les autres sont envoyés dedans (party:goto)
@@ -1531,6 +1531,8 @@ document.body.appendChild(document.getElementById("shopDetail"));
 // pareil pour le menu des pièces (contrats) : affiché seulement sur l'onglet Quêtes, directement au bord droit
 document.body.appendChild(document.querySelector(".contracts-col")); document.body.dataset.tab = "play";
 let shopLayoutKey;
+/** Pull de mamie et ticket de caisse : le prénom d'un pote, mes vrais achats. */
+function sesIdees() { majIdees((friendsData.friends || []).map(f => f.name), (shop?.achats || []).map(([n, p]) => [n, String(p)])); }
 function renderShop() {
   if (!shop) return; $("shopCoins").textContent = `🪙 ${net.me?.coins ?? shop.coins}`; $("shopTimer").textContent = `Nouvelle boutique dans ${left(shop.next - Date.now())}`;
   const wk = shop.items.filter(x => x.weekly), idees = shop.items.filter(x => x.idee), day = shop.items.filter(x => !x.weekly && !x.idee), B = shop.bundles || [];

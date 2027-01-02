@@ -267,13 +267,14 @@ export const Arsenal = {
     for (const [k, L] of list) if (!used.has(k)) { if (L.line.visible) { L.line.visible = false; L.dot.visible = false; } if (k !== "me" && !this.remotes.has(k)) { L.line.removeFromParent(); L.dot.removeFromParent(); L.line.geometry.dispose(); list.delete(k); } }
   },
   updateDeployGhost() {
-    const show = !this.dead && this.st?.arch === "deploy" && this.st.deploy?.kind !== "drone" && !this.invOpen && !this.wheel.open;
+    const show = !this.dead && this.st?.arch === "deploy" && this.st.deploy?.kind !== "drone" && this.st.deploy?.kind !== "renifleur" && !this.invOpen && !this.wheel.open;
     if (!show) { if (this.ghost) this.ghost.visible = false; return; }
     const kind = this.st.deploy?.kind || "turret";
     if (!this.ghost || this.ghost.userData.kind !== kind) { if (this.ghost) disposeObject(this.ghost); this.ghost = makeGhost(kind); this.scene.add(this.ghost); }
     const t = this.deployTarget(); this.ghost.visible = true; this.ghost.position.set(t.x, t.y, t.z); this.ghost.rotation.y = t.ry; setGhostOk(this.ghost, t.ok);
   },
   deployItem() {
+    if (this.st.deploy?.kind === "renifleur") return this.renifleurs?.appelle(); // tenu en laisse, jamais posé
     if (this.st.deploy?.kind === "drone") { // il décolle de la main : rien à viser
       if (!this.canAct()) return; this.me.throwAnim();
       this.room.send("deploy", { x: +this.pos.x.toFixed(2), z: +this.pos.z.toFixed(2), ry: +this.yaw.toFixed(2) }); return;

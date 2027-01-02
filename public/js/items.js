@@ -271,6 +271,7 @@ const BUILDERS = {
   sticky(g, m) { part(g, "sk.ball", () => new THREE.SphereGeometry(0.065, 12, 10), stickyGoo(), 0, 0, 0); part(g, "sk.band", () => new THREE.TorusGeometry(0.066, 0.01, 6, 16).rotateX(Math.PI / 2), m.steel, 0, 0, 0); part(g, "sk.led", () => new THREE.SphereGeometry(0.012, 6, 4), m.glowRed, 0, 0.068, 0); return { muzzle: [0, 0, 0.08] }; },
   healnade(g, m) { part(g, "hn.can", () => new THREE.CylinderGeometry(0.042, 0.042, 0.15, 12), m.white, 0, 0, 0); part(g, "hn.band", () => new THREE.CylinderGeometry(0.044, 0.044, 0.04, 12), m.green, 0, 0, 0); part(g, "hn.cap", () => new THREE.CylinderGeometry(0.025, 0.025, 0.03, 10), m.steel, 0, 0.09, 0); for (const [w, h] of [[0.05, 0.016], [0.016, 0.05]]) part(g, "hn.x" + w, () => B(w, h, 0.006), m.green, 0, 0.0, 0.045); return { muzzle: [0, 0, 0.08] }; },
   deploy_shield(g, m) { part(g, "dsh.case", () => B(0.32, 0.22, 0.07), m.steel, 0, 0, 0.05); part(g, "dsh.glow", () => B(0.28, 0.025, 0.075), shieldGlow(), 0, 0.06, 0.05); part(g, "dsh.handle", () => B(0.12, 0.03, 0.03), m.rubber, 0, 0.13, 0.05); return { muzzle: [0, 0, 0.1] }; },
+  renifleur(g, m) { part(g, "rn.boucle", () => new THREE.TorusGeometry(0.05, 0.013, 8, 22).rotateY(Math.PI / 2), m.red, 0, 0, 0.03); part(g, "rn.poignee", () => B(0.035, 0.035, 0.1), m.poly, 0, -0.045, 0.03); part(g, "rn.anneau", () => new THREE.TorusGeometry(0.016, 0.005, 6, 14), m.steel, 0, 0.055, 0.04); },
   sensor(g, m) { part(g, "sn.body", () => B(0.08, 0.1, 0.08), m.poly, 0, 0, 0.03); part(g, "sn.dish", () => new THREE.CylinderGeometry(0.05, 0.02, 0.02, 12).rotateX(Math.PI / 2), m.steel, 0, 0.06, 0.06); part(g, "sn.led", () => new THREE.SphereGeometry(0.012, 6, 4), m.glowRed, 0.03, 0.06, 0.08); return { muzzle: [0, 0, 0.1] }; },
   soda(g, m) { part(g, "so.can", () => new THREE.CylinderGeometry(0.033, 0.033, 0.12, 16), sodaCan(), 0, 0, 0); part(g, "so.top", () => new THREE.CylinderGeometry(0.03, 0.033, 0.012, 16), m.steel, 0, 0.066, 0); part(g, "so.band", () => new THREE.CylinderGeometry(0.0335, 0.0335, 0.03, 16), m.white, 0, 0.01, 0); return { muzzle: [0, 0.07, 0] }; },
   // tourelle repliée, portée à deux mains (dépliée une fois posée : voir deploys.js)
@@ -1009,7 +1010,7 @@ const COAT_DEF = {
   s1_rosedore: ["matelasse", ["#ffc6d8", "#e0608e", "#f0b848", "#fff2c4"], 0.18, 0.25], s1_celeste: ["constellations", ["#2b2a7a", "#8a4bb4", "#ffd98a", "#ffffff"], 0.24, 0.3, "#ffffff", 0.55],
   s1_gaufrette: ["gaufre", ["#e8ad58", "#c47a30", "#94521c", "#f7cf86", "#e05c8c"], 0.66, 0.03], s1_lagon: ["lagon", ["#1fb4c4", "#0f7fa8", "#e8fff4"], 0.1, 0.25, "#ffffff", 0.16],
 };
-Object.assign(COAT_DEF, V3_MATIERES, IDEES_MATIERES);
+Object.assign(COAT_DEF, V3_MATIERES); Object.assign(COAT_DEF, IDEES_MATIERES);
 const coatCanvas = new Map();
 // « Fuselage riveté » porte un texte. Sa police vient d'Internet : pas encore là, le texte est peint avec une autre. Cette image-là ne sert
 // qu'à la session en cours. (Une police jamais déclarée répond « prête » à check : on vérifie aussi qu'elle est connue.)
@@ -1162,7 +1163,7 @@ export function itemIcon(kind) {
     snowball: "❄️", slingshot: "🪃", katana: "⚔️", sledge: "🔨", guitar: "🎸", shovel: "⛏️", molotov: "🍶",
     smoke: "💨", shock: "🌀", shield_small: "🧪", shield_big: "🫙", vest: "🦺", alcohol: "🍾", apple: "🍎", coffee: "☕",
     energybar: "🍫", medspray: "🧴", regenpatch: "💚", adrenaline: "💉", superadrenaline: "⚡",
-    chainsaw: "🪚", umbrella: "☂️", boomerang: "🪃", harpoon: "🔱", sticky: "🟢", healnade: "💚", deploy_shield: "🛡️", sensor: "📡", soda: "🥤",
+    chainsaw: "🪚", umbrella: "☂️", boomerang: "🪃", harpoon: "🔱", sticky: "🟢", healnade: "💚", deploy_shield: "🛡️", sensor: "📡", renifleur: "🐽", soda: "🥤",
     dragon:"🐉",drumshot:SVG.shotgun,elephant:SVG.sniper,ducks:"🦆",breadstick:"🥖",chair:"🪑",crt:"📺",extinguisher:"🧯",meatDeluxe:"🥩",meatBomb:"💣",meat: "🍖", steroids: "💪", c4: "🧨", zbow: "🏹", turret: '<svg viewBox="0 0 40 28"><path d="M9 5h19v7H9zM28 7h10v3H28zM16 12h4v6h-4zM17 17l-10 10h4l7-7 7 7h4l-10-10z" fill="currentColor"/></svg>', zombifier: '<svg viewBox="0 0 64 24"><path d="M2 8h44l6-4h8v16h-8l-6-4H30v6h-5v-6H16v6h-5v-6H2z" fill="#7aff3a"/><circle cx="54" cy="12" r="3" fill="#1a1a1a"/></svg>' };
   Object.assign(map, SWEET_ICONS, SWEET_SVG);
   if (ROT_ICONS[kind]) return ROT_ICONS[kind];
