@@ -14,6 +14,8 @@ import { guardHands } from "./guard.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { makeItem, umbrellaClear } from "./items.js";
+import { TEMPS, bascule, cloche, animePiece, mainGauche, navette, tient } from "./rechargement.js";
+import { jette } from "./objetsJetes.js";
 import { specialTracks, DROP } from "./specialTracks.js";
 import { faceTarget, easeFace, applyFace, newFace, EXPR, idleFace } from "./faces.js";
 import { stageEffects, stagePose } from "./stageEmotes.js";
@@ -950,9 +952,17 @@ HEAL_ANIMS.adrenaline = HEAL_ANIMS.superadrenaline = HEAL_ANIMS.steroids = track
   { t: 0.8, R: [[-0.42, -0.86, 0.3], [-0.05, -0.97, 0.22]], head: [-0.2, 0], spine: [0.08, 0], mouth: 0.9 },
   { t: 1, R: REST_R, head: [0.1, 0], spine: [-0.05, 0], mouth: 0 },
 ]);
-function healPose(t, kind) {
+// objets finis que l'on jette, et la matière qu'on entend au sol
+const VIDES = { shield_small: "verre", shield_big: "verre", alcohol: "verre", coffee: "plastique", s1_granite: "plastique", s1_bubbletea: "plastique", adrenaline: "plastique", superadrenaline: "plastique", steroids: "plastique", medspray: "metal" };
+/** Ce qui reste à boire (1 plein, 0 vide) : baisse seulement pendant qu'on boit. */
+const GORGEES = {};
+function reste(kind, k) {
+  const g = GORGEES[kind] ||= (() => { const K = HEAL_ANIMS[kind] || [], a = K.find(x => x.pour > 0), b = a && K.find(x => x.t > a.t && x.pour === 0); return a && b ? [a.t, b.t] : [0.5, 0.86]; })();
+  return 1 - seg(k, g[0], g[1]);
+}
+function healPose(t, kind, dur) {
   const keys = HEAL_ANIMS[kind]; if (!keys) return null;
-  const T = (WDEF[kind]?.heal?.time) || 2;
+  const T = dur || (WDEF[kind]?.heal?.time) || 2;
   return sample(keys, Math.min(1, t / T));
 }
 
@@ -1005,6 +1015,7 @@ const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.V
 // tenue des armes (IK des bras + orientation de la main + doigts)
 const hShR = new THREE.Vector3(), hShL = new THREE.Vector3(), hChest = new THREE.Vector3(), hRight = new THREE.Vector3(), hUp = new THREE.Vector3(), hFwd = new THREE.Vector3(),
   hGR = new THREE.Vector3(), hGF = new THREE.Vector3(), hGU = new THREE.Vector3(), hGX = new THREE.Vector3(), hGrip = new THREE.Vector3(), hTmp = new THREE.Vector3(), hTmp2 = new THREE.Vector3(),
+  trajet = { rest: new THREE.Vector3(), poche: new THREE.Vector3(), poignee: new THREE.Vector3() },
   hPalm = new THREE.Vector3(), hWrist = new THREE.Vector3(), hF = new THREE.Vector3(), hS = new THREE.Vector3(), hN = new THREE.Vector3(), hQ = new THREE.Quaternion(), hQ2 = new THREE.Quaternion(), hQg = new THREE.Quaternion(), hM = new THREE.Matrix4(), hM2 = new THREE.Matrix4(), hAimU = new THREE.Vector3(), hAimF = new THREE.Vector3();
 const FINGERS = ["Index", "Middle", "Ring", "Pinky"], FINGERS_T = [...FINGERS, "Thumb"];
 const acP = new THREE.Vector3(), acN = new THREE.Vector3(), acU = new THREE.Vector3(), acF = new THREE.Vector3(), acL = new THREE.Vector3(), acS = new THREE.Vector3(), acT = new THREE.Vector3(), acU2 = new THREE.Vector3(),
@@ -1163,7 +1174,7 @@ export class Character {
     this.itemCache = new Map(); this.held = null; this.heldKey = ""; this.weaponMods = []; this.healItems = {};
     this.inspectT = -1; this.magCheck = false;
     this.attackT = -1; this.attackAnim = ""; this.attackDur = 0.35; this.throwT = -1; this.degT = -1;
-    this.reloadState = null; this.remoteReload = null; this.downW = 0; this.isDown = false; this.stunned = false; this.handMag = null;
+    this.reloadState = null; this.remoteReload = null; this.downW = 0; this.isDown = false; this.stunned = false; this.handMag = null; this.capPris = 0; this.capJete = this.videJete = false; this.mouthW = null;
     if (template) this.buildFromTemplate(); else this.buildFallback();
     this.setSkin(skin);
   }
@@ -1386,7 +1397,7 @@ export class Character {
   /** Inspection de l'arme en main (2,6 s). */
   inspect(mag=false) { this.inspectT = 0; this.magCheck=!!mag; }
   parryPose() { this.parryT = 0; }
-  recoil() { this.recoilT = 0; if (this.held2) { this.recoilL = this.dualSide; this.dualSide = 1 - this.dualSide; } if (WDEF[this.weapon]?.anim === "raise") this.raiseT = 0;
+  recoil() { if (this.remoteReload) this.stopReloadPose(); this.recoilT = 0; if (this.held2) { this.recoilL = this.dualSide; this.dualSide = 1 - this.dualSide; } if (WDEF[this.weapon]?.anim === "raise") this.raiseT = 0;
     if(!WDEF[this.weapon]?.auto || !this.held)return;
     this.heat=Math.min(1,(this.heat||0)+.078);
     if(this.heat<=.45||this.tips?.length)return;
@@ -1468,6 +1479,7 @@ export class Character {
     this.coat = map[WDEF[this.weapon]?.cat] || map.all || null; if (this.coat === "none" || DECOR.has(this.weapon)) this.coat = null; // un objet pris au décor garde son aspect : pas de revêtement
     const key = this.weapon + "|" + this.weaponMods.join(",") + "|" + (this.coat || "");
     if (key !== this.heldKey) {
+      this.stopReloadPose();
       this.heldKey = key;
       this.coolBarrel();
       if (this.held) this.held.removeFromParent();
@@ -1484,37 +1496,59 @@ export class Character {
         }
       }
       this.held = it;
-      if (this.handMag) { this.handMag.removeFromParent(); this.handMag = null; }
-      this.reloadState = null; this.remoteReload = null;
     }
     this.refreshHeld();
   }
   /** Soin en cours : "bandage", "kit" ou "" (l'animation s'adapte si on est accroupi). */
-  setHealing(kind, duration = 0) {
+  setHealing(kind, duration = 0, fini) {
+    kind ||= "";
     if (kind !== this.healing) {
+      if (!kind && fini !== false) this.jetteVide(fini);
+      if (kind && this.remoteReload) this.stopReloadPose();
+      this.healPoseCur = null; this.capPris = 0; this.capJete = false; this.videJete = false; this.pour = null;
+      if (this.capMesh) this.capMesh.visible = false;
+      if (this.syringe) this.syringe.visible = false;
       this.healT = 0; this.sweetBite = 0;
       this.healStartedAt = kind ? performance.now() : 0; this.healDuration = duration;
     }
-    if (!kind) { this.pour = null; if (this.capMesh) this.capMesh.visible = false; if (this.syringe) this.syringe.visible = false; if (this.vestFromAnim) { this.vestFromAnim = false; setTimeout(() => { if (!this.vestConfirmed) this.setVest(false); }, 600); } }
+    if (!kind && this.vestFromAnim) { this.vestFromAnim = false; setTimeout(() => { if (!this.vestConfirmed) this.setVest(false); }, 600); }
     this.healing = kind || "";
     if (this.healing && !this.healItems[this.healing]) { const it = makeItem(this.healing); this.root.add(it); this.healItems[this.healing] = it; }
     this.refreshHeld();
   }
-  /** Compatibilité : progression simple du rechargement (0..1) ou -1. */
-  /** Rechargement du joueur local, piloté image par image : { mode: mag|shell|single|cylinder|rocket|pump, k, phase }. */
-  setReloadState(st) { this.reloadState = st; }
+  /** Boisson ou seringue finie : la main la jette sur le côté. Une boisson interrompue reste dans l'inventaire, donc rien ne tombe. */
+  jetteVide(fini) {
+    const kind = this.healing, son = VIDES[kind], it = this.healItems[kind];
+    if (!son || !it?.visible || this.ragdoll || this.isDown || this.videJete) return;
+    // À distance, seul le changement d’état est transmis.
+    if (!fini && this.healT < 0.88 * (this.healDuration || WDEF[kind]?.heal?.time || 2)) return;
+    this.videJete = true;
+    this.root.getWorldQuaternion(hq1); jette(it, hv1.set(-1.15, 1.1, 0.5).applyQuaternion(hq1), 7, son);
+  }
+  /** Restaure aussi les modèles qui vont retourner dans le cache, même sans image suivante. */
+  stopReloadPose() {
+    if (this.held) this.animateParts(this.held, null);
+    if (this.held2) this.animateParts(this.held2, null);
+    tient(this, null);
+    this.reloadState = this.remoteReload = null;
+  }
+  setReloadState(st) {
+    if (!st || this.ragdoll || this.isDown) { this.stopReloadPose(); return; }
+    this.reloadState = st;
+  }
   /** Rechargement d'un joueur distant (joué localement à partir de sa durée). */
-  playReload(mode, dur, shells = 0, shellTime = 0) { this.remoteReload = { mode, start: performance.now(), dur, shells, shellTime }; }
+  playReload(mode, dur, shells = 0, shellTime = 0) { this.stopReloadPose(); if (!this.ragdoll && !this.isDown) this.remoteReload = { mode, start: performance.now(), dur, shells, shellTime, state: { mode, k: 0, phase: 0 } }; }
   /** Attaque au corps-à-corps : stab | swing | slam. */
   attack(anim, dur) { this.attackT = 0; this.attackAnim = anim || "stab"; this.attackDur = dur || 0.35; }
   throwAnim() { this.throwT = 0; }
   /** L'arme vient d'être sortie : elle monte de la hanche (ou de l'épaule pour les longues) à sa place, en 0,2 s. */
   degaine() { this.degT = this.held ? 0 : -1; }
-  setDown(on) { this.isDown = !!on; this.refreshHeld(); }
+  setDown(on) { if (on) this.stopReloadPose(); this.isDown = !!on; this.refreshHeld(); }
   setStunned(on) { this.stunned = !!on; }
   refreshHeld() {
     const hide = !!(this.ragdoll || (this.overlay && !this.overlay.held) || this.healing || this.state === "climb" || this.state === "ladder" || this.isDown);
     if (this.held) this.held.visible = !hide && !(this.travelPose && WDEF[this.weapon]?.arch==="rotation") && !this.hideHeld && !(this.throwT >= 0 && this.throwT > 0.26);
+    if (this.handMag && !this.held?.visible) tient(this, null);
     if (this.held2) this.held2.visible = !!this.held?.visible && !this.hostage;
     for (const k in this.healItems) this.healItems[k].visible = !this.ragdoll && k === this.healing;
   }
@@ -1549,7 +1583,7 @@ export class Character {
     this.root.updateMatrixWorld(true);
     return Character.RAG_BONES.map(n => this.bones?.[n] ? this.bones[n].getWorldPosition(new THREE.Vector3()) : this.root.position.clone().add(new THREE.Vector3(0, 1, 0)));
   }
-  startRagdoll() { this.ragdoll = { t: 0 }; this.overlay = null; if (this.pullBar) this.pullBar.visible = false; if (this.emoteFx) { this.emoteFx.dispose(); this.emoteFx = null; } this.refreshHeld(); } // tué en pleine emote : moto, téléphone… disparaissent avec elle
+  startRagdoll() { this.ragdoll = { t: 0 }; this.stopReloadPose(); if (this.healing) this.setHealing("", 0, false); this.overlay = null; if (this.pullBar) this.pullBar.visible = false; if (this.emoteFx) { this.emoteFx.dispose(); this.emoteFx = null; } this.refreshHeld(); } // tué en pleine emote : moto, téléphone… disparaissent avec elle
   stopRagdoll() { this.ragdoll = null; this.root.rotation.set(0, this.root.rotation.y, 0); this.pivot.quaternion.identity(); this.pivot.position.set(0, HIP, 0); this.refreshHeld(); }
   /** Applique la simulation au squelette : bassin + buste orientés, puis chaque os pointé vers l'articulation suivante. */
   applyRagdoll(P) {
@@ -1756,7 +1790,7 @@ export class Character {
     }
     else if (this.proneW > .05 && this.healing) {
       const cycle=Math.sin(this.healT*8);
-      p={...healPose(this.healT,this.healing), arms:{L:[V(.45,-.45,.85),V(-.25,.7,.65)],R:[V(-.45,-.38,.8),V(.6,.55+.13*cycle,.55)]},head:[1.03+.07*cycle,.18],spine:[-.23,.1*cycle]};
+      p={...healPose(this.healT,this.healing,this.healDuration), arms:{L:[V(.45,-.45,.85),V(-.25,.7,.65)],R:[V(-.45,-.38,.8),V(.6,.55+.13*cycle,.55)]},head:[1.03+.07*cycle,.18],spine:[-.23,.1*cycle]};
       w=this.proneW;
     }
     else if (this.proneW > 0.05) { // ramper : coudes et genoux qui avancent en alternance, tête relevée
@@ -1768,7 +1802,7 @@ export class Character {
     else if (this.state === "climb") { p = climbPose(this.climbT); w = 1; }
     else if (this.state === "ladder") { p = ladderPose(this.root.position.y * Math.PI / 0.6); w = 1; this.pivot.rotation.x += 0.1; }
     else if (this.airW > 0.01) { p = this.state === "fall" && this.airT > 0.8 ? fallPose(this.airT) : jumpPose(this.airT); w = this.airW * 0.85; }
-    else if (this.healW > 0.01) { p = this.healing ? healPose(this.healT, this.healing) : null; w = this.healW; }
+    else if (this.healW > 0.01) { p = this.healing ? healPose(this.healT, this.healing, this.healDuration) : null; w = this.healW; }
     this.healPoseCur = this.healing && p && this.healW > 0.01 ? p : null;
     if (this.isLobbyModel) lobbyProps(this, p && p === this.lobbyPose ? p.props : null);
     if (this.model?.face) this.updateFace(dt, p?.expression); // expressions (skins avec visage)
@@ -1965,10 +1999,10 @@ export class Character {
     }
     if (this.degT >= 0 && this.held?.visible && !this.ragdoll && !this.aiming) twistBone(b.Spine2, 0.06 * (1 - smooth(this.degT / 0.2)), -0.1 * (1 - smooth(this.degT / 0.2)), 1);
     // Rechargement : le regard descend sur l'arme, le buste se penche et se tourne un peu vers elle
-    if (this.held?.visible && !this.ragdoll && b.Head) {
+    if ((this.reloadState || this.remoteReload || this.reloadLook) && this.held?.visible && !this.ragdoll && b.Head) {
       const rl = this.currentReload();
       if (rl) { const sn = rl.mode === "shell" ? 0.8 : Math.sin(Math.min(1, rl.k) * Math.PI); this.reloadLook = (this.reloadLook || 0) + (sn - (this.reloadLook || 0)) * 0.25; }
-      else this.reloadLook = (this.reloadLook || 0) * 0.8;
+      else if (this.reloadLook) this.reloadLook = this.reloadLook > 0.02 ? this.reloadLook * 0.8 : 0;
       if (this.reloadLook > 0.02) { const k = this.reloadLook * (this.aiming ? 0.5 : 1); twistBone(b.Spine2, 0.12 * k, -0.12 * k, 1); twistBone(b.Neck, 0.18 * k, -0.15 * k, 1); twistBone(b.Head, 0.22 * k, -0.15 * k, 1); }
     }
     if (this.mantleInfo && this.state === "climb" && !this.ragdoll && b.RightHand) {
@@ -2076,13 +2110,15 @@ export class Character {
     if (this.reloadState) return this.reloadState;
     const r = this.remoteReload; if (!r) return null;
     const el = (performance.now() - r.start) / 1000;
-    if (el >= r.dur) { this.remoteReload = null; return null; }
+    if (el >= r.dur) { this.stopReloadPose(); return null; }
+    const st = r.state;
+    st.k = el / r.dur;
     if (r.mode === "shell") {
       const shellsT = r.shells * r.shellTime;
-      if (el < shellsT) return { mode: "shell", k: el / r.dur, phase: (el / r.shellTime) % 1 };
-      return { mode: "pump", k: Math.min(1, (el - shellsT) / Math.max(0.05, r.dur - shellsT)), phase: 0 };
+      if (el < shellsT) st.phase = (el / r.shellTime) % 1;
+      else { st.mode = "pump"; st.phase = 0; st.k = Math.min(1, (el - shellsT) / Math.max(0.05, r.dur - shellsT)); }
     }
-    return { mode: r.mode, k: el / r.dur, phase: 0 };
+    return st;
   }
 
   /** Arme en main : l'arme est placée contre le buste / l'épaule, puis les bras viennent la tenir (IK),
@@ -2174,15 +2210,19 @@ export class Character {
       pitch=lerp(pitch,.24+.05*Math.sin(14*u),w); oy=lerp(oy,-.095,w);
     }
     // rechargement : l'arme pivote sur le côté pendant que la main gauche travaille
-    const rl = melee ? null : this.currentReload();
+    const rl = melee ? null : this.reloadState || (this.remoteReload && this.currentReload());
     if (rl && dual) { const sn = Math.sin(Math.min(1, rl.k) * Math.PI); roll = -0.45 * sn; pitch += 0.35 * sn; oy += 0.05 * sn; oz -= 0.05 * sn; }
     else if (rl) {
-      const sn = rl.mode === "pump" ? 0.4 : Math.sin(Math.min(1, rl.k) * Math.PI);
-      roll = (rl.mode === "cylinder" ? -1.2 : rl.mode === "shell" || rl.mode === "pump" ? -0.75 : rl.mode === "single" ? -0.35 : 0.7) * (rl.mode === "shell" ? 1 : sn);
-      const slap = Math.exp(-(((rl.k - 0.68) / 0.035) ** 2)); // chargeur claqué : l'arme sursaute
-      pitch += 0.28 * slap; oy += 0.04 * slap; oz += 0.03 * sn; yaw += 0.25 * sn;
-      if (this.aiming && rl.mode !== "single") { aimFrame = false; ox = 0.11; oy = -0.27; oz = 0.25; pitch = 0.1; yaw = 0.15; }
-      else if (!this.aiming) pitch = lerp(pitch, 0.12, rl.mode === "shell" ? 1 : sn);
+      const cart = rl.mode === "shell", sn = cart ? 1 : rl.mode === "pump" ? 0.4 : bascule(rl.mode, rl.k), T = TEMPS[rl.mode];
+      if (this.aiming && rl.mode !== "single") { ox = lerp(ox, 0.11, sn); oy = lerp(oy, -0.27, sn); oz = lerp(oz, 0.25, sn); pitch = lerp(pitch, 0.1, sn); yaw = 0.15 * sn; }
+      else if (!this.aiming) pitch = lerp(pitch, 0.12, sn);
+      roll = (rl.mode === "cylinder" ? -1.1 : cart || rl.mode === "pump" ? -0.75 : rl.mode === "single" ? -0.35 : 0.62) * sn; yaw += 0.25 * sn; oz += 0.03 * sn;
+      if (cart) { const p = cloche(rl.phase, 0.56, 0.06); oy += 0.008 * p; pitch += 0.03 * p; } // chaque cartouche poussée se sent dans l'arme
+      else if (T) { // l'arme vit : petit coup pour éjecter, choc du chargeur claqué, recul de la culasse tirée
+        const coup = cloche(rl.k, T.lache + 0.02, 0.035), claque = cloche(rl.k, T.fond, 0.028), tire = rl.mode === "mag" ? cloche(rl.k, 0.85, 0.03) : 0;
+        roll += (rl.mode === "mag" ? 0.16 : -0.1) * coup; pitch += 0.1 * coup + 0.17 * claque - 0.05 * tire; oy += 0.03 * claque; oz -= 0.028 * tire;
+        if (rl.mode === "cylinder") pitch += 0.55 * cloche(rl.k, 0.22, 0.07); // canon vers le haut : les douilles tombent
+      }
     }
     if(sprint && rl){
       const sn=Math.sin(Math.min(1,rl.k)*Math.PI),bob=Math.sin(performance.now()*.018);
@@ -2218,12 +2258,12 @@ export class Character {
     this.root.getWorldQuaternion(hQ).invert(); it.quaternion.copy(hQ).multiply(hQg);
     it.updateMatrixWorld(true);
     hM2.extractRotation(it.matrixWorld); hGX.setFromMatrixColumn(hM2, 0); hGU.setFromMatrixColumn(hM2, 1); hGF.setFromMatrixColumn(hM2, 2);
-    this.animateParts(it, rl);
+    if (rl || ud.enGeste) this.animateParts(it, rl);
     if (dual) { // arme gauche : reflet de la droite par rapport au buste
       hTmp.copy(hGrip).addScaledVector(hRight, -2 * ox).addScaledVector(hGF, -0.05 * recL); dual.position.copy(this.root.worldToLocal(hTmp));
       dual.quaternion.copy(it.quaternion); if (roll) dual.quaternion.multiply(hQ2.setFromAxisAngle(hTmp.set(0, 0, 1), -2 * roll));
       if (yaw) dual.quaternion.multiply(hQ2.setFromAxisAngle(hTmp.set(0, 1, 0), -2 * yaw)); if (recL) dual.quaternion.multiply(hQ2.setFromAxisAngle(hTmp.set(1, 0, 0), -0.16 * recL));
-      dual.updateMatrixWorld(true); this.animateParts(dual, rl);
+      dual.updateMatrixWorld(true); if (rl || dual.userData.enGeste) this.animateParts(dual, rl);
     }
     // main droite : sur la poignée (ou sur la culasse pendant le réarmement d'un sniper)
     const boltPhase = !!(rl && rl.mode === "single" && ud.bolt && (rl.k < 0.3 || rl.k > 0.7));
@@ -2236,7 +2276,7 @@ export class Character {
     if (dual) { // main gauche sur la poignée de la seconde arme (elle ne lâche pas pendant le rechargement)
       hM2.extractRotation(dual.matrixWorld); hGX.setFromMatrixColumn(hM2, 0); hGU.setFromMatrixColumn(hM2, 1); hGF.setFromMatrixColumn(hM2, 2);
       hF.copy(hGX).multiplyScalar(-0.85).addScaledVector(hGF, 0.35).addScaledVector(hGU, -0.25).normalize(); hS.copy(hGU).multiplyScalar(-0.95).addScaledVector(hGF, -0.3).normalize();
-      this.gripHand("Left", dual.getWorldPosition(gP), hF, hS, CURL.grip, false); if (this.handMag) this.handMag.visible = false; return;
+      this.gripHand("Left", dual.getWorldPosition(gP), hF, hS, CURL.grip, false); if (this.handMag) tient(this, null); return;
     }
     if (hold === "2h" && ud.fore != null) { lPalm = it.localToWorld(gP.set(0, -0.04, ud.fore)); hF.copy(hGX).multiplyScalar(-0.75).addScaledVector(hGU, 0.6).normalize(); hS.copy(hGF).negate(); }
     else if (hold === "bat") { lPalm = it.localToWorld(gP.set(0, 0, -0.1)); hF.copy(hGX).multiplyScalar(-0.9).addScaledVector(hGU, -0.3).normalize(); hS.copy(hGF).negate(); curlL = CURL.handle; }
@@ -2253,25 +2293,17 @@ export class Character {
       hF.copy(hGX).negate(); hS.copy(hGU).negate(); curlL=CURL.hold;
     }
     if (rl) {
-      const pouch = hTmp.copy(hChest).addScaledVector(hRight, -0.06).addScaledVector(hUp, -0.5).addScaledVector(hFwd, 0.1).clone();
-      const well = ud.mag ? ud.mag.getWorldPosition(new THREE.Vector3()) : ud.port ? it.localToWorld(ud.port.clone()) : it.localToWorld(new THREE.Vector3(0, -0.06, 0.12));
-      const port = ud.port ? it.localToWorld(ud.port.clone()) : well.clone();
-      const handle = it.localToWorld(new THREE.Vector3(0.03, 0.08, 0.05));
-      const rest = lPalm ? lPalm.clone() : hTmp2.copy(hGrip).addScaledVector(hGU, -0.12).addScaledVector(hGF, 0.05).clone();
-      let target = null;
-      if (rl.mode === "shell") { const ph = rl.phase; target = ph < 0.5 ? pouch.lerp(port, ease(ph / 0.5)) : port.clone().lerp(pouch, ease((ph - 0.5) / 0.5)); }
-      else if (rl.mode === "pump") target = it.localToWorld(new THREE.Vector3(0, -0.04, (ud.fore || 0.3) - 0.07 * Math.sin(rl.k * Math.PI)));
+      const pouch = trajet.poche.copy(hChest).addScaledVector(hRight, -0.06).addScaledVector(hUp, -0.5).addScaledVector(hFwd, 0.1);
+      if (rl.mode === "shell") lPalm = navette(this, it, rl, pouch);
+      else if (rl.mode === "pump") { lPalm = it.localToWorld(gP.set(0, -0.04, (ud.fore || 0.3) - 0.07 * Math.sin(rl.k * Math.PI))); tient(this, null); }
       else {
-        const k = rl.k, end = rl.mode === "single" || rl.mode === "rocket" ? port : handle;
-        if (k < 0.2) target = rest.clone().lerp(well, ease(k / 0.2));
-        else if (k < 0.45) target = well.clone().lerp(pouch, ease((k - 0.2) / 0.25));
-        else if (k < 0.68) target = pouch.clone().lerp(well, ease((k - 0.45) / 0.23));
-        else if (k < 0.85) target = well.clone().lerp(end, ease((k - 0.68) / 0.17));
-        else target = end.clone().lerp(rest, ease((k - 0.85) / 0.15));
+        if (lPalm) trajet.rest.copy(lPalm);
+        else trajet.rest.copy(hGrip).addScaledVector(hGU, -0.12).addScaledVector(hGF, 0.05);
+        it.localToWorld(trajet.poignee.set(0.03, 0.08, 0.05));
+        lPalm = mainGauche(this, it, rl, trajet);
       }
-      lPalm = target; hF.copy(hGX).multiplyScalar(-0.6).addScaledVector(hGU, 0.5).normalize(); hS.copy(hGF).negate(); curlL = CURL.hold;
-      this.updateHandMag(it, rl, lPalm);
-    } else if (this.handMag) this.handMag.visible = false;
+      hF.copy(hGX).multiplyScalar(-0.6).addScaledVector(hGU, 0.5).normalize(); hS.copy(hGF).negate(); curlL = CURL.hold;
+    } else if (this.handMag) tient(this, null);
     if (this.hostage && !rl && !melee) {
       lPalm=hv1.copy(hChest).addScaledVector(hFwd,.47).addScaledVector(hRight,-.18).addScaledVector(hUp,-.08);
       hF.copy(hRight); hS.copy(hUp); curlL=CURL.hold;
@@ -2287,20 +2319,12 @@ export class Character {
   /** Pièces mobiles de l'arme : culasse, pompe, chargeur, munition visible dans le canon. */
   animateParts(it, rl) {
     const ud = it.userData;
+    if (!rl && !ud.enGeste) return;
+    ud.enGeste = !!rl;
     if (ud.bolt) { const h = ud.bolt.userData.home, k = rl && rl.mode === "single" ? (rl.k < 0.3 ? ease(rl.k / 0.3) : rl.k > 0.7 ? 1 - ease((rl.k - 0.7) / 0.3) : 1) : 0; ud.bolt.position.set(h.x, h.y, h.z - 0.07 * k); }
     if (ud.pump) { const h = ud.pump.userData.home, k = rl && rl.mode === "pump" ? Math.sin(rl.k * Math.PI) : 0; ud.pump.position.set(h.x, h.y, h.z - 0.08 * k); }
-    if (ud.mag) ud.mag.visible = !(rl && (rl.mode === "mag" || rl.mode === "cylinder") && rl.k > 0.2 && rl.k < 0.68);
-    if (ud.payload) ud.payload.visible = !(rl && rl.k < 0.7 && rl.mode !== "shell" && rl.mode !== "pump");
-  }
-  /** Chargeur tenu dans la main gauche pendant l'échange. */
-  updateHandMag(it, rl, palm) {
-    const mag = it.userData.mag;
-    const show = mag && palm && (rl.mode === "mag" || rl.mode === "cylinder") && rl.k > 0.2 && rl.k < 0.68;
-    if (!show) { if (this.handMag) this.handMag.visible = false; return; }
-    if (!this.handMag || this.handMag.userData.src !== mag) { this.handMag?.removeFromParent(); this.handMag = mag.clone(); this.handMag.userData.src = mag; this.root.add(this.handMag); }
-    this.handMag.visible = true;
-    this.handMag.position.copy(this.root.worldToLocal(palm.clone()));
-    this.handMag.quaternion.copy(it.quaternion);
+    animePiece(it, rl, !!this.held2?.visible && (it === this.held || it === this.held2));
+    if (ud.payload) ud.payload.visible = !(rl && rl.k < (TEMPS[rl.mode]?.fond ?? 0.7) && rl.mode !== "shell" && rl.mode !== "pump");
   }
   /** Place la main (paume au point "palm"), l'oriente (doigts F, index→auriculaire S) et referme les doigts. */
   gripHand(side, palm, F, S, curl, isRight) {
@@ -2495,7 +2519,7 @@ export class Character {
     this.placeInPalm(it, side);
     // la bouche (monde) : devant le visage, suit la tête renversée
     const head = b.Head; let mouthW = null;
-    if (head) { head.getWorldScale(hv1); const s = hv1.x || 1; mouthW = head.localToWorld(hv2.set(0, 0.055 / s, 0.11 / s)).clone(); }
+    if (head) { head.getWorldScale(hv1); const s = hv1.x || 1; mouthW = head.localToWorld((this.mouthW ||= new THREE.Vector3()).set(0, 0.055 / s, 0.11 / s)); }
     if (drink && P && mouthW && P.tilt > 0.05) { // goulot qui pointe vers la bouche, de plus en plus quand on verse
       const k = Math.min(1, P.tilt / 2.3);
       it.updateMatrixWorld(true); it.getWorldPosition(hv1);
@@ -2526,9 +2550,13 @@ export class Character {
         head.getWorldQuaternion(hq1); hv3.set(0, 0, 1).applyQuaternion(hq1).normalize();
         hq2.setFromUnitVectors(hv1.set(0, 1, 0), hv3);
         c.quaternion.copy(hq3).multiply(hq2);
-        c.position.copy(this.root.worldToLocal(mouthW.clone().addScaledVector(hv3, 0.012)));
+        c.position.copy(this.root.worldToLocal(hv2.copy(mouthW).addScaledVector(hv3, 0.012)));
       }
-    } else if (this.capMesh) this.capMesh.visible = false;
+    } else if (this.capMesh) {
+      if (this.capMesh.visible && P && P.cap === 0 && this.capPris && !this.capJete) { this.capJete = true; this.root.getWorldQuaternion(hq1); jette(this.capMesh, (this.capPris === 3 ? hv1.set(0.25, 0.9, 2.3) : hv1.set(1.3, 1.2, 0.5)).applyQuaternion(hq1), 14, "liege"); } // bouchon jeté, ou recraché
+      this.capMesh.visible = false;
+    }
+    this.capPris = P && P.cap >= 2 ? P.cap : 0;
     // seringue du kit (main droite)
     if (kind === "kit") { const sy = this.syringe ||= (() => { const m = makeItem("syringe"); this.root.add(m); return m; })(); sy.visible = !!P?.syr; if (sy.visible) this.placeInPalm(sy, "Right"); }
     else if (this.syringe) this.syringe.visible = false;
@@ -2536,9 +2564,9 @@ export class Character {
     if (kind === "vest") { const worn = !!P?.worn; it.visible = !worn; if (worn && !this.vestOn) { this.setVest(true); this.vestFromAnim = true; } }
     // niveau du liquide : baisse pendant qu'on boit, plein pour la bouteille suivante
     const liq = it.userData.liquid;
-    if (liq) { const now = performance.now(), d = Math.min(0.05, (now - (liq.userData.t || now)) / 1000); liq.userData.t = now; liq.userData.level = drink && P ? Math.max(0.12, (liq.userData.level ?? 1) - (P.pour || 0) * d * 1.4) : 1; }
+    if (liq) liq.userData.level = drink && P ? reste(kind, this.healT / (this.healDuration || WDEF[kind]?.heal?.time || 2)) : 1;
     // liquide qui coule du goulot vers la bouche
-    if (drink && P && P.pour > 0.05 && mouthW && NECK[kind]) { it.updateMatrixWorld(true); this.pour = { from: it.localToWorld(hv1.set(...NECK[kind])).clone(), to: mouthW, k: P.pour, sloppy: kind === "alcohol", color: POUR_COL[kind] }; }
+    if (drink && P && P.pour > 0.05 && mouthW && NECK[kind]) { it.updateMatrixWorld(true); const jet = this.pour ||= { from: new THREE.Vector3(), to: mouthW, sloppy: kind === "alcohol", color: POUR_COL[kind] }; it.localToWorld(jet.from.set(...NECK[kind])); jet.k = P.pour; }
     else this.pour = null;
   }
   placeInPalm(item, side) {
@@ -2553,13 +2581,20 @@ export class Character {
     oT2.crossVectors(oN, oS0).normalize();
     oM0.makeBasis(oT2, oN, oS0); oQ1.setFromRotationMatrix(oM0);
     this.root.updateWorldMatrix(true, false);
-    item.position.copy(this.root.worldToLocal(oT.clone()));
+    item.position.copy(this.root.worldToLocal(oT));
     this.root.getWorldQuaternion(oQ0).invert(); item.quaternion.copy(oQ0).multiply(oQ1);
   }
 
   dispose() { releaseSkinTextures(this.pattern); this.pattern = null; this.cancelEmote(); this.root.traverse(o => { if (o.isSkinnedMesh) o.skeleton?.dispose(); }); // texture des os (une par personnage : fuite avant)
     this.coolBarrel();this.tipGeo?.dispose();this.tipMat?.dispose();
-    if (this.model) { for (const m of this.model.meshes) if (!m.geometry.userData.shared) m.geometry.dispose(); for (const m of this.model.materials) m.dispose(); rendModele(this.model); } this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); if (this.one) this.one.mat.dispose(); this.itemCache.clear();
+    if (this.model) { for (const m of this.model.meshes) if (!m.geometry.userData.shared) m.geometry.dispose(); for (const m of this.model.materials) m.dispose(); rendModele(this.model); } this.root.removeFromParent(); this.mixer?.stopAllAction(); for (const m of this.materials || []) m.dispose(); if (this.one) this.one.mat.dispose(); this.stopReloadPose();
+    // Les matériaux de liquide sont propres à chaque flacon. Les géométries et revêtements sont partagés.
+    for (const it of [...this.itemCache.values(), ...Object.values(this.healItems)]) {
+      it.removeFromParent(); it.userData.liquid?.material.dispose();
+    }
+    this.capMesh?.removeFromParent(); this.syringe?.removeFromParent();
+    this.held = this.held2 = this.capMesh = this.syringe = null;
+    this.healItems = {}; this.itemCache.clear();
     // Les formes du casier sont partagées ; seule la barre est individuelle.
     this.bag?.userData.fini?.();
     for (const a of [...(this.accessories || []), this.bag, this.tete, this.pullBar, this.vest, this.jetpack, this.skateBoard]) { if (!a) continue; a.removeFromParent(); a.traverse(o => { if(!o.geometry?.userData.shared)o.geometry?.dispose(); if (o.material && !o.material.userData?.shared) o.material.dispose?.(); }); }

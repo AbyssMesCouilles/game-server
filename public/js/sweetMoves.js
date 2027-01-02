@@ -102,6 +102,7 @@ P.holdHealItem = function () {
   base.holdHealItem.call(this);
   const H = SWEET_HEAL[this.healing], it = this.healItems[this.healing]; if (!H || !it) return;
   const k = healK(this); let done = 0; for (const a of H.K.at) if (k > a) done += 1 / H.K.at.length;
+  const liq = it.userData.liquid; if (liq) { let bu = 0; for (const a of H.K.at) bu += seg(k, a - 0.02, a + 0.07) / H.K.at.length; liq.userData.level = 1 - 0.96 * bu; } // une gorgée à la fois
   // l'objet reste droit dans le monde (un gobelet ne se renverse pas), légèrement penché vers la bouche
   this.root.getWorldQuaternion(hq).invert(); this.pivot.getWorldQuaternion(q2); it.quaternion.copy(hq).multiply(q2); it.rotateX(-0.22);
   if (H.eaten >= 1) { it.scale.setScalar(done >= 1 ? 0.0001 : 1); if (H.toss && k > 0.45 && this.bones.Head) { const f = seg(k, 0.45, 0.7), h = this.bones.Head; h.getWorldPosition(mouth); this.root.worldToLocal(mouth); it.position.lerp(mouth, f); it.position.y += Math.sin(f * Math.PI) * 0.3; it.rotateZ(k * 22); } }

@@ -34,6 +34,7 @@ import { Effects } from "./effects.js";
 import { settings, invPrefs, keyLabel, gfx, gfxLevel, ultraOn } from "./settings.js";
 import {installFixtures} from "./fixtures.js";
 import { CombatDetail } from "./combatDetail.js";
+import { ObjetsJetes } from "./objetsJetes.js";
 import { audio } from "./audio.js";
 import { ShopsUi } from "./shops.js";
 import SH from "../../shared/shops.js";
@@ -116,7 +117,7 @@ export class PlaygroundGame {
     try { this.scene.userData.sol ||= releveSol(world.map); } catch (e) { console.warn("sol visible non relevé :", e); }
     for (const id of world.props.keys()) world.setProp(id, true);
     this.fx = new Effects(this.scene, world.flashLight);
-    this.detail=new CombatDetail(this); this.furniture=installFixtures(this);
+    this.detail=new CombatDetail(this); this.jetes=new ObjetsJetes(this); this.furniture=installFixtures(this);
     // alarmes de voitures (une balle dans la carrosserie, une explosion proche) : voir caralarms.js
     this.alarms = buildCarAlarms(this.scene, world.map, at => this.soundAt("carAlarm", at, { ref: 13, len: 8 }));
     this.secret = buildSecret(this.scene, world.map); // statuette dorée cachée (secret de la carte)
@@ -395,8 +396,7 @@ export class PlaygroundGame {
     room.onMessage("bubblepop", m => this.onBubblePop(m));
     room.onMessage("reload", m => {
       const r = this.remotes.get(m.sid); if (!r) return;
-      if(m.mode==="mag")this.detail.eject(r.char.held?.getWorldPosition(new THREE.Vector3()),true);
-      r.char.playReload(m.mode, m.dur, m.shells, m.shellTime);
+      if (!m.w || r.char.weapon === m.w) r.char.playReload(m.mode, m.dur, m.shells, m.shellTime);
       const s = this.spatial(r.char.root.position);
       if (s.vol > 0.03) audio.play("reload", { ...s, vol: s.vol * 0.8, w: S.def(m.w)?.snd, arme: m.w, mode: m.mode, dur: m.dur, shells: m.shells, shellTime: m.shellTime });
     });
@@ -782,19 +782,19 @@ export class PlaygroundGame {
     const ricochet = D.arch === "ricochet";
     if (m.sid !== this.sid) {
       const r = this.remotes.get(m.sid), from = r && r.char.held ? r.char.muzzleWorld(new THREE.Vector3()) : o;
-      r?.char.recoil();
       if (D.arch === "pulse") { const e = m.ends[0]; if (e) { const dir = this.v3.set(e.x, e.y, e.z).clone().sub(from), l = dir.length() || 1; this.fx.pulse(from, dir.divideScalar(l), l); } }
       else if (!ricochet) for (let i = 0; i < m.ends.length; i++) {
         const e = m.ends[i];
-        this.fx.shot(from, this.v3.set(e.x, e.y, e.z), { pellet: m.ends.length > 1, follow: i > 0, silent: !!m.s, color: m.w === "dragon" ? 0xff5c10 : D.arch === "charge" ? 0x9fe8ff : sweetShotColor(m.w) || null });
+        this.fx.shot(from, this.v3.set(e.x, e.y, e.z), { weapon: m.w, shooter: r?.char, pellet: m.ends.length > 1, follow: i > 0, silent: !!m.s, color: m.w === "dragon" ? 0xff5c10 : D.arch === "charge" ? 0x9fe8ff : sweetShotColor(m.w) || null });
       }
-      else this.fx.shot(from, null, { silent: !!m.s, noTrail: true });
+      else this.fx.shot(from, null, { weapon: m.w, shooter: r?.char, silent: !!m.s, noTrail: true });
+      r?.char.recoil();
       // un silencieux porte beaucoup moins loin ; le sniper lourd s'entend de très loin
       const d = o.distanceTo(this.camera.position), reach = (m.s ? 35 : 90) * Math.max(0.6, D.loud || 1), s = this.spatial(o);
       s.vol = Math.max(m.s ? 0.05 : 0.2, 1 - d / reach) * Math.min(1.3, 0.7 + (D.loud || 1) * 0.3);
       audio.play("gunshot", { ...s, far: d > 30, w: D.snd || m.w, s: !!m.s, arme: m.w });
       if ((m.w === "shotgun" || m.w === "s1_macaron" || m.w === "dragon") && r) audio.later(() => {
-        if (r.char.weapon !== m.w) return;
+        if (r.char.weapon !== m.w || r.char.remoteReload || r.char.ragdoll) return;
         r.char.playReload("pump", 0.45); audio.play("pump", this.spatial(r.char.root.position));
       }, 120);
     }
@@ -1134,7 +1134,7 @@ export class PlaygroundGame {
   }
   cancelHeal(fromServer) {
     if (!this.heal) return;
-    this.heal = null; if (!fromServer) this.room.send("heal:cancel"); this.me.setHealing(""); this.dom.healBar.classList.add("hidden");
+    this.heal = null; if (!fromServer) this.room.send("heal:cancel"); this.me.setHealing("", 0, false); this.dom.healBar.classList.add("hidden");
   }
 
   // ---------------- Glissade ----------------
@@ -1685,7 +1685,7 @@ export class PlaygroundGame {
     this.updateRemoteWeapons(dt);
     if (this.healGlowT > 0) { this.healGlowT -= dt; const el = this.dom.healGlow ||= document.getElementById("hud")?.appendChild(Object.assign(document.createElement("div"), { className: "heal-glow" })); if (el) el.style.opacity = Math.max(0, this.healGlowT / 0.4).toFixed(2); }
     this.stepRagdolls(dt);
-    this.fx.update(dt);this.detail.tick(dt);
+    this.fx.update(dt);this.detail.tick(dt);this.jetes.tick(dt);
     // la musique de danse s'arrête dès que l'emote s'arrête
     if (this.danceStop && !this.me.emoting) { this.danceStop(); this.danceStop = null; }
     for (const r of this.remotes.values()) if (r.danceStop) { if (!r.char.emoting) { r.danceStop(); r.danceStop = null; } else if ((this.frame & 3) === 0) r.danceStop.place?.(this.dancePlace(r)); } // les emotes en boucle durent : le volume suit la distance
@@ -1863,7 +1863,7 @@ export class PlaygroundGame {
         const t = (performance.now() - this.heal.start) / 1000, T = this.heal.T || S.def(this.heal.kind).heal.time;
         if (!this.heal.quick) this.paintHeal(Math.min(100, t / T * 100));
         if (!this.heal.quick && !this.me.sweetHeal?.[this.heal.kind] && t >= 1.9 && Math.floor(t / 1.9) !== Math.floor((t - dt) / 1.9) && t < T - 0.5) audio.play(this.heal.kind === "bandage" || this.heal.kind === "kit" ? "bandage" : "drink", { vol: 0.5 });
-        if (t >= T) { this.room.send("heal:finish"); this.heal = null; this.me.setHealing(""); this.dom.healBar.classList.add("hidden"); }
+        if (t >= T) { this.room.send("heal:finish"); this.heal = null; this.me.setHealing("", 0, true); this.dom.healBar.classList.add("hidden"); }
       }
     }
     if (sprinting) this.drainStamina(STAMINA.sprint / this.skx.stamina * dt); else this.regenStamina(dt);
@@ -2510,7 +2510,7 @@ export class PlaygroundGame {
     this.disposeArsenal();
     for (const o of this.npcs?.values() || []) { o.char.dispose(); if (o.prop) { o.prop.dispose?.(); o.prop.root.removeFromParent(); o.prop.root.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); } } this.npcs?.clear(); rangeTenus(this.scene);
     this.ambient?.dispose(); this.ambient = null; this.sunFlare?.dispose(); this.sunFlare = null; this.scene.userData.fx?.roof?.dispose();
-    this.remotes.clear(); this.ragdolls.clear(); this.me.dispose(); v3Libere(); this.detail.dispose();this.furniture.dispose(); this.fx.clear();
+    this.remotes.clear(); this.ragdolls.clear(); this.me.dispose(); v3Libere(); this.detail.dispose();this.jetes.dispose();this.furniture.dispose(); this.fx.clear();
     for (const t of Object.values(this.fx.tex || {})) t.dispose?.(); this.fx.boxGeo?.dispose(); // textures des effets : recréées à chaque partie (fuite avant)
     this.field.dispose(); this.pickups.clear();
     if (this.world.hooks) this.world.hooks.strike = null; // le décor est gardé en réserve au salon : il ne doit pas retenir toute la partie finie

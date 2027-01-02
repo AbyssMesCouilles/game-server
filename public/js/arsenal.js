@@ -451,7 +451,6 @@ export const Arsenal = {
     this.reload = { slot: i, kind: this.kind, mode: st.reloadMode, anim: mode, start: now, end: now + dur * 1000, shellMs,
       next: now + shellMs, mag: st.mag, shells };
     this.room.send("reload");
-    if(mode==="mag")this.detail.eject(this.me.held?.getWorldPosition(new THREE.Vector3()),true);
     audio.play("reload", { w: st.snd, mode, dur, local: true, arme: this.kind });
     this.pumpT = -1; this.renderHotbar();
   },
@@ -467,7 +466,7 @@ export const Arsenal = {
       if (this.pumpT >= 0) { // pompe après un tir
         this.pumpT += dt; const k = (this.pumpT - 0.1) / 0.42;
         if (k >= 1) { this.pumpT = -1; this.me.setReloadState(null); }
-        else if (k > 0) { if (!this.pumpSnd) { this.pumpSnd = true; audio.play("pump"); } this.me.setReloadState({ mode: "pump", k, phase: 0 }); }
+        else if (k > 0) { if (!this.pumpSnd) { this.pumpSnd = true; audio.play("pump"); } const pose = this.pumpPose ||= { mode: "pump", phase: 0 }; pose.k = k; this.me.setReloadState(pose); }
         else this.pumpSnd = false;
       }
       this.dom.reload.classList.toggle("hidden", !this.charge);
@@ -480,18 +479,19 @@ export const Arsenal = {
       while (now >= r.next && this.ammo[r.slot] < r.mag) {
         this.ammo[r.slot]++; r.next += r.shellMs; this.ammoLock[r.slot] = now + this.rttLock(); audio.play("shellIn"); this.renderHotbar();
       }
-      if (this.ammo[r.slot] >= r.mag) { this.reload = null; this.pumpT = 0; this.dom.reload.classList.add("hidden"); return; }
+      if (this.ammo[r.slot] >= r.mag) { this.reload = null; this.me.setReloadState(null); this.pumpT = 0; this.dom.reload.classList.add("hidden"); return; }
       const ph = 1 - (r.next - now) / r.shellMs;
-      this.me.setReloadState({ mode: "shell", k: 0.5, phase: Math.max(0, Math.min(1, ph)) });
+      const pose = r.pose ||= { mode: "shell", k: 0.5 }; pose.phase = Math.max(0, Math.min(1, ph)); this.me.setReloadState(pose);
       k = (this.ammo[r.slot] + ph) / r.mag;
-      this.paintRing(k, "RECHARGEMENT", "shell", { have: this.ammo[r.slot], mag: r.mag });
+      pose.have = this.ammo[r.slot]; pose.mag = r.mag;
+      this.paintRing(k, "RECHARGEMENT", "shell", pose);
     } else {
       k = Math.min(1, (now - r.start) / (r.end - r.start));
       if (now >= r.end) {
         this.ammo[r.slot] = r.mag; this.ammoLock[r.slot] = now + this.rttLock();
         this.reload = null; this.me.setReloadState(null); this.dom.reload.classList.add("hidden"); this.renderHotbar(); return;
       }
-      this.me.setReloadState({ mode: r.anim, k, phase: 0 });
+      const pose = r.pose ||= { mode: r.anim, phase: 0 }; pose.k = k; this.me.setReloadState(pose);
       this.paintRing(k, "RECHARGEMENT", "");
     }
   },

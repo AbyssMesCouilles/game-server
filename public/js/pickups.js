@@ -2,6 +2,7 @@
 // un seul appel de dessin, quel que soit le nombre d'objets. Anneau et colonne de lumière : un appel chacun.
 import * as THREE from "three";
 import { makeItem } from "./items.js";
+import { allege } from "./armesModeles.js";
 import { lotMat } from "./surface.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import S from "../../shared/stats.js";
@@ -11,7 +12,7 @@ const m4 = new THREE.Matrix4(), m4b = new THREE.Matrix4(), q = new THREE.Quatern
 const protoCache = new Map(); // kind -> géométrie unique (couleurs par sommet), tournée et mise à l'échelle
 function proto(kind) {
   if (protoCache.has(kind)) return protoCache.get(kind);
-  const g = makeItem(kind), D = S.def(kind) || {}, s = D.hold === "2h" ? 1.5 : D.hold === "bat" ? 1.3 : 2.0;
+  const g = allege(() => makeItem(kind)), D = S.def(kind) || {}, s = D.hold === "2h" ? 1.5 : D.hold === "bat" ? 1.3 : 2.0;
   g.scale.setScalar(s); g.rotation.z = D.hold === "2h" ? 0.25 : 0; g.updateMatrixWorld(true);
   const geos = [];
   g.traverse(o => {
@@ -86,7 +87,7 @@ export class PickupField {
   constructor(scene) {
     this.scene = scene; this.items = new Map(); this.geoIds = new Map();
     // toutes les armes au sol en UN seul appel de dessin (BatchedMesh : plusieurs formes, une matière)
-    this.bm = new ArmesAuSol(384, 24000, 0, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }));
+    this.bm = new ArmesAuSol(384, 72000, 0, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }));
     // pas de tri des objets à chaque image (matière opaque : aucun intérêt, et ce tri allouait à chaque image)
     // (le tri hors champ est fait par ArmesAuSol)
     this.bm.frustumCulled = false; this.bm.perObjectFrustumCulled = true; this.bm.sortObjects = false; scene.add(this.bm);

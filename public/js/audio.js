@@ -773,6 +773,14 @@ class AudioEngine {
         else if (mat === "wood") this.noise({ dur: 0.07, vol: 0.35, type: "bandpass", f0: r(700, 1000), q: 3, dest });
         else this.noise({ dur: 0.06, vol: 0.35, type: "bandpass", f0: r(1500, 2500), q: 1.5, dest });
         break;
+      case "objetSol": { // chargeur, bouteille vide ou bouchon qui touche le sol
+        const h = r(0.9, 1.12);
+        if (mat === "verre") { this.tone({ type: "triangle", f0: 2300 * h, f1: 2050 * h, dur: 0.13, vol: 0.1, dest }); this.tone({ type: "sine", f0: 3650 * h, dur: 0.09, vol: 0.05, dest }); this.noise({ dur: 0.03, vol: 0.12, type: "bandpass", f0: 3000 * h, q: 2, dest }); }
+        else if (mat === "liege") this.noise({ dur: 0.025, vol: 0.09, type: "bandpass", f0: 1100 * h, q: 3, dest });
+        else if (mat === "plastique") { this.noise({ dur: 0.045, vol: 0.17, type: "bandpass", f0: 900 * h, q: 2, dest }); this.tone({ type: "triangle", f0: 420 * h, f1: 300 * h, dur: 0.05, vol: 0.05, dest }); }
+        else { this.noise({ dur: 0.05, vol: 0.2, type: "bandpass", f0: 1700 * h, q: 2.5, dest }); this.tone({ type: "triangle", f0: 980 * h, f1: 760 * h, dur: 0.08, vol: 0.07, dest }); this.tone({ f0: 190 * h, f1: 110 * h, dur: 0.05, vol: 0.08, dest }); }
+        break;
+      }
       case "flesh":
         this.tone({ f0: r(120, 150), f1: 60, dur: 0.1, vol: 0.5, dest });
         this.noise({ dur: 0.06, vol: 0.35, type: "bandpass", f0: 900, q: 1.5, dest }); break;

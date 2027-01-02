@@ -167,16 +167,32 @@ export class Effects {
   }
   /** Filet de liquide du goulot jusqu'à la bouche (gouttes qui suivent une petite parabole ; la gnôle déborde partout). */
   pourStream(P) {
+    const flow = Math.min(1, P.k ?? 1);
+    if (flow <= 0 || P.from.y < P.to.y) return;
     const n = this.lite ? 1 : 2;
     for (let i = 0; i < n; i++) {
       const s = this.sprite(this.tex.dot, P.color, THREE.NormalBlending, 0.9), from = P.from.clone(), to = P.to.clone();
       if (P.sloppy && Math.random() < 0.45) to.add(new THREE.Vector3((Math.random() - 0.5) * 0.25, -0.05 - Math.random() * 0.1, (Math.random() - 0.5) * 0.25));
-      const sz = 0.022 + Math.random() * 0.014, spill = P.sloppy && Math.random() < 0.3;
+      const sz = (0.022 + Math.random() * 0.014) * Math.sqrt(flow), spill = P.sloppy && Math.random() < 0.3;
       const v = spill ? new THREE.Vector3((Math.random() - 0.5) * 1.2, 0.2, (Math.random() - 0.5) * 1.2) : null;
-      this.add({ t: 0, life: spill ? 0.8 : 0.16, obj: s, upd: (it, k, dt) => {
-        if (spill && k > 0.2) { v.y -= 9.8 * dt; s.position.addScaledVector(v, dt); s.material.opacity = 0.85 * (1 - k); }
-        else { const e = spill ? Math.min(1, k / 0.2) : k; s.position.lerpVectors(from, to, e); s.position.y += Math.sin(e * Math.PI) * 0.03; s.material.opacity = 0.9; }
-        s.scale.setScalar(sz);
+      // Temps de chute avec une vitesse initiale vers le bas, même pour une petite gorgée.
+      const drop = Math.max(0, from.y - to.y), speed = 0.25 + 0.5 * flow;
+      const flight = Math.max(0.04, 2 * drop / (speed + Math.sqrt(speed * speed + 19.62 * drop)));
+      const gravity = Math.min(4.905, drop / (flight * flight));
+      s.position.copy(from);
+      s.scale.setScalar(sz);
+      this.add({ t: 0, life: flight + (spill ? 0.64 : 0), obj: s, upd: it => {
+        const t = it.t - flight;
+        if (spill && t > 0) {
+          // Repartir du point d'impact même si une image a sauté.
+          s.position.copy(to).addScaledVector(v, t);
+          s.position.y -= 4.905 * t * t;
+          s.material.opacity = 0.9 * Math.max(0, 1 - t / 0.64);
+        } else {
+          const elapsed = Math.min(it.t, flight);
+          s.position.lerpVectors(from, to, elapsed / flight);
+          s.position.y += gravity * elapsed * (flight - elapsed);
+        }
       } });
     }
   }
@@ -424,8 +440,11 @@ export class Effects {
 
   // Un éclair par cartouche, puis un point incandescent par plomb. Les
   // lueurs utilisent le même lot que le canon, y compris sur les armes distantes.
-  shot(from, to, { silent, pellet, follow, color, noTrail, width } = {}) {
-    if (!follow) {
+  shot(from, to, { silent, pellet, follow, color, noTrail, width, weapon, shooter } = {}) {
+    const canon = this.canon, local = canon && weapon === undefined && (width !== undefined || noTrail || !color);
+    const kind = local ? canon.g.st?.kind : weapon;
+    const fired = !follow && canon && kind && canon.shot(from, to, silent, kind, local ? canon.g.me : shooter);
+    if (!follow && !fired && (!kind || color)) {
       if (!silent) this.flash(from, color || 0xff7119, pellet ? 19 : 13, 0.066);
       const size = silent ? 0.13 : pellet ? 0.95 : 0.64 + (width || 0) * 0.3;
       const n = silent || this.lite ? 1 : 3;
@@ -617,7 +636,7 @@ export class Effects {
   impact(pos, mat) {
     if (mat === "cloth") return; // toile du parapluie : le son et le recul de la toile suffisent
     if (mat === "metal") this.sparks(pos.clone().setY(pos.y - 0.5), 10, 0xffd090, 4);
-    else this.dust(pos, 3, mat === "wood" ? 0x8a6a43 : 0xa09a90, 0.35);
+    else if (!this.canon?.high) this.dust(pos, 3, mat === "wood" ? 0x8a6a43 : 0xa09a90, 0.35);
   }
   /** Impact sur un joueur : gerbe rouge foncé. */
   blood(pos, n = 12) {
@@ -677,6 +696,7 @@ export class Effects {
     it.obj.material?.dispose?.();
   }
   clear(keepPools = false) {
+    this.canon?.reset();
     for (const it of this.items) this.dispose(it);
     this.items.length = 0; if (this.smokes) this.smokes.length = 0;
     this.streaks.visible = false; this.trailCount = 0;

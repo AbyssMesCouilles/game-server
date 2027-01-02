@@ -13,6 +13,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { liquidMaterial, animateLiquid } from "./liquid.js";
 import { ROT_BUILDERS, ROT_ICONS } from "./rotationArt.js";
 import { SWEET_BUILDERS, SWEET_SVG } from "./sweetArsenal.js";
+import { ARMES, accessoire, bloc, estLeger, geoTambour } from "./armesModeles.js";
+import { SPECIALES } from "./armesSpeciales.js";
 
 let M = null;
 function mats() {
@@ -44,15 +46,15 @@ function mats() {
   };
   return M;
 }
-const B = (x, y, z) => new THREE.BoxGeometry(x, y, z);
+const B = (x, y, z) => Math.min(x, y, z) < 0.009 ? new THREE.BoxGeometry(x, y, z) : bloc(x, y, z); // arêtes biseautées dès que la pièce est assez grosse
 const CY = (r, l, seg = 10, r2 = r) => new THREE.CylinderGeometry(r2, r, l, seg).rotateX(Math.PI / 2); // axe Z
 const geoCache = new Map();
 const G = (key, make) => { if (!geoCache.has(key)) geoCache.set(key, make()); return geoCache.get(key); };
 
-/** Liquide d'une boisson (pièce à part, jamais fusionnée) : niveau entre low et high autour du centre du récipient. */
-function liquid(g, key, geoFn, look, low, high, y = 0) {
-  const mesh = new THREE.Mesh(G(key, geoFn), liquidMaterial(look)); mesh.name = "liquid"; mesh.position.y = y; g.add(mesh);
-  return animateLiquid(mesh, low, high);
+/** Liquide d'une boisson (pièce à part, jamais fusionnée) : niveau maximal par rapport au centre. */
+function liquid(g, key, geoFn, look, high, y = 0) {
+  const mesh = new THREE.Mesh(G(key, geoFn), liquidMaterial(look)); mesh.position.y = y; g.add(mesh);
+  return animateLiquid(mesh, high);
 }
 const SHIELD_LIQ = { color: 0x1c64d8, surface: 0x8fe4ff, glow: 0.85, emissive: 0x1a70ff };
 
@@ -154,18 +156,6 @@ const BUILDERS = {
     for(let i=0;i<6;i++)part(g,"dragon.fin",()=>CY(.025,.018,8),i%2?m.red:m.gold,0,.075,.47+i*.033);
     return d;
   },
-  drumshot(g,m){
-    const d=BUILDERS.autoshotgun(g,m);
-    g.getObjectByName("mag").scale.setScalar(1.36);
-    part(g,"dr.feed",()=>B(.076,.044,.27),m.olive,0,.08,.17);
-    return d;
-  },
-  elephant(g,m){
-    const d=BUILDERS.shotgun(g,m);
-    for(const side of [-1,1])part(g,"ele.tube",()=>CY(.026,.62,12),m.steel,side*.026,.075,.46);
-    part(g,"ele.band",()=>B(.108,.054,.035),m.gold,0,.075,.27);
-    d.muzzle[2]=.78;return d;
-  },
   ducks(g,m){
     part(g,"duck.grip",()=>B(.04,.12,.048),m.poly,0,-.025,0,-.22);
     part(g,"duck.tube",()=>CY(.09,.5,12),m.beak,0,.09,.21);
@@ -261,13 +251,6 @@ const BUILDERS = {
     part(g, "bm.band", () => B(0.05, 0.014, 0.03), m.red, 0, 0, -0.03);
     return { muzzle: [0, 0, 0.2] };
   },
-  harpoon(g, m) { // fusil sous-marin : crosse, tube, harpon et sa corde
-    part(g, "hp.body", () => B(0.06, 0.08, 0.42), m.olive, 0, 0, 0.02); part(g, "hp.grip", () => B(0.035, 0.11, 0.05), m.rubber, 0, -0.08, -0.02);
-    part(g, "hp.tube", () => CY(0.028, 0.46), m.steel, 0, 0.03, 0.36); part(g, "hp.spear", () => CY(0.008, 0.66), m.metal, 0, 0.065, 0.42);
-    part(g, "hp.tip", () => new THREE.ConeGeometry(0.024, 0.1, 6).rotateX(Math.PI / 2), m.steel, 0, 0.065, 0.78);
-    part(g, "hp.coil", () => new THREE.TorusGeometry(0.035, 0.009, 6, 12), m.tan, 0.04, -0.01, 0.1);
-    return { muzzle: [0, 0.065, 0.82] };
-  },
   sticky(g, m) { part(g, "sk.ball", () => new THREE.SphereGeometry(0.065, 12, 10), stickyGoo(), 0, 0, 0); part(g, "sk.band", () => new THREE.TorusGeometry(0.066, 0.01, 6, 16).rotateX(Math.PI / 2), m.steel, 0, 0, 0); part(g, "sk.led", () => new THREE.SphereGeometry(0.012, 6, 4), m.glowRed, 0, 0.068, 0); return { muzzle: [0, 0, 0.08] }; },
   healnade(g, m) { part(g, "hn.can", () => new THREE.CylinderGeometry(0.042, 0.042, 0.15, 12), m.white, 0, 0, 0); part(g, "hn.band", () => new THREE.CylinderGeometry(0.044, 0.044, 0.04, 12), m.green, 0, 0, 0); part(g, "hn.cap", () => new THREE.CylinderGeometry(0.025, 0.025, 0.03, 10), m.steel, 0, 0.09, 0); for (const [w, h] of [[0.05, 0.016], [0.016, 0.05]]) part(g, "hn.x" + w, () => B(w, h, 0.006), m.green, 0, 0.0, 0.045); return { muzzle: [0, 0, 0.08] }; },
   deploy_shield(g, m) { part(g, "dsh.case", () => B(0.32, 0.22, 0.07), m.steel, 0, 0, 0.05); part(g, "dsh.glow", () => B(0.28, 0.025, 0.075), shieldGlow(), 0, 0.06, 0.05); part(g, "dsh.handle", () => B(0.12, 0.03, 0.03), m.rubber, 0, 0.13, 0.05); return { muzzle: [0, 0, 0.1] }; },
@@ -282,197 +265,6 @@ const BUILDERS = {
     for (const x of [-0.06, 0.06]) part(g, "tur.leg" + x, () => B(0.015, 0.015, 0.24), m.steel, x, -0.07, 0.0);
     return { muzzle: [0, 0.03, 0.32] };
   },
-  pistol(g, m) {
-    part(g, "p.grip", () => B(0.03, 0.1, 0.045), m.poly, 0, -0.01, 0, -0.25);
-    part(g, "p.slide", () => B(0.032, 0.04, 0.19), m.metal, 0, 0.06, 0.055);
-    part(g, "p.frame", () => B(0.03, 0.022, 0.12), m.poly, 0, 0.032, 0.04);
-    part(g, "p.mag", () => B(0.026, 0.02, 0.04), m.metal, 0, -0.065, 0.006, -0.25, "mag");
-    return { muzzle: [0, 0.065, 0.15], top: [0, 0.085, 0.06] };
-  },
-  pistol_sil(g, m) {
-    const d = BUILDERS.pistol(g, m);
-    part(g, "ps.sil", () => CY(0.016, 0.15, 12), m.metal, 0, 0.065, 0.225);
-    return { ...d, muzzle: [0, 0.065, 0.3] };
-  },
-  revolver(g, m) {
-    part(g, "r.grip", () => B(0.03, 0.1, 0.04), m.wood, 0, -0.01, -0.005, -0.35);
-    part(g, "r.frame", () => B(0.034, 0.05, 0.09), m.steel, 0, 0.05, 0.04);
-    part(g, "r.cyl", () => CY(0.022, 0.045, 12), m.steel, 0, 0.052, 0.055, 0, "mag");
-    part(g, "r.barrel", () => CY(0.009, 0.17, 10), m.steel, 0, 0.068, 0.17);
-    return { muzzle: [0, 0.068, 0.255], top: [0, 0.08, 0.1] };
-  },
-  charge(g, m) {
-    part(g, "c.grip", () => B(0.032, 0.1, 0.045), m.poly, 0, -0.01, 0, -0.22);
-    part(g, "c.body", () => B(0.04, 0.05, 0.2), m.white, 0, 0.06, 0.06);
-    part(g, "c.coil1", () => CY(0.026, 0.02, 14), m.cyan, 0, 0.06, 0.12);
-    part(g, "c.coil2", () => CY(0.026, 0.02, 14), m.cyan, 0, 0.06, 0.155);
-    part(g, "c.mag", () => B(0.026, 0.02, 0.04), m.cyan, 0, -0.065, 0.006, -0.22, "mag");
-    return { muzzle: [0, 0.062, 0.17], top: [0, 0.09, 0.05] };
-  },
-  smg(g, m) {
-    part(g, "s.grip", () => B(0.03, 0.09, 0.04), m.poly, 0, -0.005, 0, -0.2);
-    part(g, "s.recv", () => B(0.045, 0.07, 0.3), m.metal, 0, 0.05, 0.08);
-    part(g, "s.barrel", () => CY(0.01, 0.1, 10), m.metal, 0, 0.055, 0.28);
-    part(g, "s.mag", () => B(0.03, 0.14, 0.035), m.poly, 0, -0.04, 0.13, 0.05, "mag");
-    part(g, "s.stock", () => B(0.02, 0.03, 0.18), m.metal, 0, 0.04, -0.15);
-    return { muzzle: [0, 0.055, 0.33], fore: 0.17, top: [0, 0.09, 0.06], under: [0, 0.01, 0.22], stock: [0, 0.04, -0.15] };
-  },
-  smg_sil(g, m) {
-    const d = BUILDERS.smg(g, m);
-    part(g, "ss.sil", () => CY(0.02, 0.18, 12), m.metal, 0, 0.055, 0.42);
-    return { ...d, muzzle: [0, 0.055, 0.51] };
-  },
-  ar(g, m) {
-    part(g, "a.grip", () => B(0.03, 0.09, 0.04), m.poly, 0, -0.005, 0, -0.2);
-    part(g, "a.recv", () => B(0.05, 0.08, 0.42), m.metal, 0, 0.05, 0.13);
-    part(g, "a.guard", () => B(0.046, 0.06, 0.22), m.olive, 0, 0.05, 0.38);
-    part(g, "a.barrel", () => CY(0.011, 0.18, 10), m.metal, 0, 0.055, 0.56);
-    part(g, "a.mag", () => B(0.035, 0.16, 0.06), m.poly, 0, -0.06, 0.15, 0.15, "mag");
-    part(g, "a.stock", () => B(0.045, 0.1, 0.26), m.olive, 0, 0.03, -0.22, 0, "stock");
-    part(g, "a.sight", () => B(0.012, 0.03, 0.03), m.metal, 0, 0.105, 0.5);
-    return { muzzle: [0, 0.055, 0.65], fore: 0.24, top: [0, 0.095, 0.1], under: [0, 0.01, 0.4], stock: [0, 0.03, -0.22] };
-  },
-  ak(g, m) {
-    part(g, "k.grip", () => B(0.03, 0.09, 0.04), m.poly, 0, -0.005, 0, -0.25);
-    part(g, "k.recv", () => B(0.05, 0.075, 0.4), m.metal, 0, 0.05, 0.12);
-    part(g, "k.guard", () => B(0.05, 0.06, 0.2), m.wood, 0, 0.045, 0.36);
-    part(g, "k.barrel", () => CY(0.011, 0.24, 10), m.metal, 0, 0.06, 0.56);
-    part(g, "k.mag", () => B(0.035, 0.17, 0.06), m.metal, 0, -0.07, 0.18, 0.35, "mag");
-    part(g, "k.stock", () => B(0.045, 0.1, 0.28), m.wood, 0, 0.02, -0.23, 0.08, "stock");
-    return { muzzle: [0, 0.06, 0.68], fore: 0.24, top: [0, 0.09, 0.1], under: [0, 0.01, 0.38], stock: [0, 0.02, -0.23] };
-  },
-  lmg(g, m) {
-    part(g, "l.grip", () => B(0.032, 0.09, 0.04), m.poly, 0, -0.005, 0, -0.2);
-    part(g, "l.recv", () => B(0.07, 0.1, 0.45), m.metal, 0, 0.055, 0.12);
-    part(g, "l.mag", () => B(0.09, 0.1, 0.12), m.olive, 0, -0.065, 0.13, 0, "mag");
-    part(g, "l.barrel", () => CY(0.014, 0.42, 10), m.metal, 0, 0.06, 0.56);
-    part(g, "l.handle", () => B(0.015, 0.04, 0.1), m.poly, 0, 0.13, 0.25);
-    part(g, "l.stock", () => B(0.05, 0.1, 0.25), m.poly, 0, 0.03, -0.2, 0, "stock");
-    return { muzzle: [0, 0.06, 0.78], fore: 0.25, top: [0, 0.11, 0.05], under: [0, 0.0, 0.45], stock: [0, 0.03, -0.2] };
-  },
-  shotgun(g, m) {
-    part(g, "sg.grip", () => B(0.03, 0.09, 0.045), m.wood, 0, -0.01, 0, -0.35);
-    part(g, "sg.recv", () => B(0.05, 0.07, 0.22), m.metal, 0, 0.05, 0.06);
-    part(g, "sg.barrel", () => CY(0.018, 0.5, 12), m.metal, 0, 0.075, 0.42);
-    part(g, "sg.tube", () => CY(0.014, 0.4, 10), m.metal, 0, 0.035, 0.38);
-    part(g, "sg.pump", () => B(0.05, 0.05, 0.16), m.wood, 0, 0.035, 0.27, 0, "pump");
-    part(g, "sg.stock", () => B(0.045, 0.11, 0.3), m.wood, 0, 0.0, -0.24, 0.12, "stock");
-    return { muzzle: [0, 0.075, 0.67], fore: 0.25, top: [0, 0.1, 0.06], under: [0, 0.0, 0.42], stock: [0, 0.0, -0.24], port: [0, 0.03, 0.08] };
-  },
-  tacshotgun(g, m) {
-    part(g, "ts.grip", () => B(0.03, 0.09, 0.04), m.poly, 0, -0.005, 0, -0.2);
-    part(g, "ts.recv", () => B(0.055, 0.075, 0.24), m.poly, 0, 0.05, 0.07);
-    part(g, "ts.barrel", () => CY(0.017, 0.38, 12), m.metal, 0, 0.075, 0.37);
-    part(g, "ts.tube", () => CY(0.015, 0.32, 10), m.metal, 0, 0.035, 0.34);
-    part(g, "ts.pump", () => B(0.055, 0.05, 0.14), m.poly, 0, 0.035, 0.26, 0, "pump");
-    part(g, "ts.stock", () => B(0.03, 0.08, 0.24), m.poly, 0, 0.03, -0.2, 0, "stock");
-    return { muzzle: [0, 0.075, 0.56], fore: 0.25, top: [0, 0.1, 0.08], under: [0, 0.0, 0.36], stock: [0, 0.03, -0.2], port: [0, 0.03, 0.08] };
-  },
-  sniper_tac(g, m) {
-    part(g, "st.grip", () => B(0.03, 0.09, 0.04), m.tan, 0, -0.005, 0, -0.25);
-    part(g, "st.recv", () => B(0.05, 0.07, 0.3), m.metal, 0, 0.05, 0.07);
-    part(g, "st.barrel", () => CY(0.012, 0.55, 10), m.metal, 0, 0.06, 0.5);
-    part(g, "st.scope", () => CY(0.022, 0.28, 14), m.metal, 0, 0.12, 0.07, 0, "scope");
-    part(g, "st.lens", () => CY(0.019, 0.01, 14), m.lens, 0, 0.12, 0.215);
-    part(g, "st.bolt", () => B(0.04, 0.012, 0.012), m.steel, -0.04, 0.06, -0.03, 0, "bolt");
-    part(g, "st.stock", () => B(0.05, 0.12, 0.32), m.tan, 0, 0.02, -0.25, 0, "stock");
-    return { muzzle: [0, 0.06, 0.78], fore: 0.26, top: [0, 0.145, 0.07], under: [0, 0.01, 0.38], stock: [0, 0.02, -0.25], port: [0, 0.08, 0.05], scope: true };
-  },
-  sniper_heavy(g, m) {
-    part(g, "sh.grip", () => B(0.034, 0.1, 0.045), m.poly, 0, -0.005, 0, -0.25);
-    part(g, "sh.recv", () => B(0.065, 0.09, 0.42), m.green, 0, 0.055, 0.1);
-    part(g, "sh.barrel", () => CY(0.02, 0.72, 12), m.metal, 0, 0.065, 0.66);
-    part(g, "sh.brake", () => B(0.05, 0.04, 0.07), m.metal, 0, 0.065, 1.03);
-    part(g, "sh.scope", () => CY(0.03, 0.34, 16), m.metal, 0, 0.14, 0.08, 0, "scope");
-    part(g, "sh.lens", () => CY(0.026, 0.01, 16), m.lens, 0, 0.14, 0.255);
-    part(g, "sh.bolt", () => B(0.05, 0.014, 0.014), m.steel, -0.05, 0.06, -0.06, 0, "bolt");
-    part(g, "sh.stock", () => B(0.055, 0.13, 0.34), m.green, 0, 0.02, -0.3, 0, "stock");
-    part(g, "sh.legL", () => B(0.012, 0.012, 0.2), m.metal, 0.03, 0.02, 0.55);
-    part(g, "sh.legR", () => B(0.012, 0.012, 0.2), m.metal, -0.03, 0.02, 0.55);
-    return { muzzle: [0, 0.065, 1.07], fore: 0.26, top: [0, 0.18, 0.08], under: [0, 0.0, 0.5], stock: [0, 0.02, -0.3], port: [0, 0.09, 0.05], scope: true };
-  },
-  rpg(g, m) {
-    part(g, "rp.grip", () => B(0.032, 0.1, 0.045), m.poly, 0, -0.01, 0, -0.2);
-    part(g, "rp.tube", () => CY(0.05, 1.0, 14), m.olive, 0, 0.07, 0.15);
-    part(g, "rp.front", () => B(0.03, 0.09, 0.04), m.poly, 0, 0.0, 0.26);
-    part(g, "rp.sight", () => B(0.03, 0.05, 0.06), m.metal, 0.05, 0.12, 0.2);
-    part(g, "rp.rocket", () => new THREE.ConeGeometry(0.045, 0.2, 12).rotateX(Math.PI / 2), m.olive, 0, 0.07, 0.75, 0, "payload");
-    return { muzzle: [0, 0.07, 0.68], fore: 0.26, mag: null, port: [0, 0.07, 0.66] };
-  },
-  flamethrower(g, m) {
-    part(g, "f.grip", () => B(0.032, 0.09, 0.04), m.poly, 0, -0.005, 0, -0.2);
-    part(g, "f.body", () => B(0.05, 0.07, 0.3), m.steel, 0, 0.05, 0.1);
-    part(g, "f.nozzle", () => CY(0.02, 0.36, 12), m.metal, 0, 0.055, 0.42);
-    part(g, "f.tank", () => new THREE.CylinderGeometry(0.06, 0.06, 0.26, 14), m.red, 0, -0.08, 0.12, 0, "mag");
-    part(g, "f.pilot", () => new THREE.SphereGeometry(0.014, 8, 6), m.orange, 0, 0.03, 0.6);
-    return { muzzle: [0, 0.055, 0.62], fore: 0.25 };
-  },
-  ricochet(g, m) {
-    part(g, "rc.grip", () => B(0.03, 0.09, 0.04), m.poly, 0, -0.005, 0, -0.2);
-    part(g, "rc.body", () => B(0.05, 0.075, 0.44), m.white, 0, 0.05, 0.14);
-    part(g, "rc.ring1", () => CY(0.03, 0.02, 14), m.cyan, 0, 0.055, 0.42);
-    part(g, "rc.ring2", () => CY(0.03, 0.02, 14), m.cyan, 0, 0.055, 0.5);
-    part(g, "rc.mag", () => B(0.035, 0.12, 0.05), m.cyan, 0, -0.05, 0.15, 0, "mag");
-    part(g, "rc.stock", () => B(0.04, 0.09, 0.22), m.white, 0, 0.03, -0.2);
-    return { muzzle: [0, 0.055, 0.58], fore: 0.26 };
-  },
-  chicken(g, m) {
-    part(g, "ch.grip", () => B(0.032, 0.09, 0.04), m.wood, 0, -0.005, 0, -0.2);
-    part(g, "ch.tube", () => CY(0.08, 0.55, 16), m.olive, 0, 0.09, 0.22);
-    const p = new THREE.Group(); p.name = "payload"; p.position.set(0, 0.09, 0.5); g.add(p);
-    part(p, "ch.head", () => new THREE.SphereGeometry(0.05, 10, 8), m.chicken, 0, 0, 0);
-    part(p, "ch.comb", () => B(0.012, 0.04, 0.04), m.comb, 0, 0.05, 0);
-    part(p, "ch.beak", () => new THREE.ConeGeometry(0.015, 0.04, 6).rotateX(Math.PI / 2), m.beak, 0, -0.005, 0.05);
-    return { muzzle: [0, 0.09, 0.52], fore: 0.25 };
-  },
-  sausage(g, m) {
-    part(g, "sa.grip", () => B(0.032, 0.09, 0.04), m.poly, 0, -0.005, 0, -0.2);
-    part(g, "sa.tube", () => CY(0.05, 0.55, 14), m.red, 0, 0.08, 0.22);
-    part(g, "sa.sau", () => new THREE.CapsuleGeometry(0.035, 0.1, 4, 8).rotateX(Math.PI / 2), m.sausage, 0, 0.08, 0.5, 0, "payload");
-    return { muzzle: [0, 0.08, 0.52], fore: 0.25 };
-  },
-  pillow(g, m) {
-    part(g, "pi.grip", () => B(0.032, 0.09, 0.04), m.poly, 0, -0.005, 0, -0.2);
-    part(g, "pi.tube", () => CY(0.11, 0.55, 16, 0.08), m.tan, 0, 0.11, 0.22);
-    part(g, "pi.pil", () => B(0.18, 0.1, 0.1), m.pillow, 0, 0.11, 0.52, 0, "payload");
-    return { muzzle: [0, 0.11, 0.55], fore: 0.25 };
-  },
-  dmr(g, m) {
-    part(g, "dm.grip", () => B(0.03, 0.09, 0.04), m.poly, 0, -0.005, 0, -0.2);
-    part(g, "dm.recv", () => B(0.05, 0.08, 0.5), m.tan, 0, 0.05, 0.16);
-    part(g, "dm.barrel", () => CY(0.012, 0.34, 10), m.metal, 0, 0.055, 0.58);
-    part(g, "dm.mag", () => B(0.035, 0.1, 0.06), m.poly, 0, -0.04, 0.15, 0.1, "mag");
-    part(g, "dm.stock", () => B(0.045, 0.11, 0.28), m.tan, 0, 0.03, -0.24, 0, "stock");
-    part(g, "dm.scope", () => CY(0.022, 0.22, 12), m.poly, 0, 0.115, 0.12);
-    return { muzzle: [0, 0.055, 0.75], fore: 0.26, top: [0, 0.1, 0.12], under: [0, 0.01, 0.42], stock: [0, 0.03, -0.24], scope: true };
-  },
-  burst(g, m) {
-    part(g, "bu.grip", () => B(0.03, 0.09, 0.04), m.poly, 0, -0.005, 0, -0.2);
-    part(g, "bu.recv", () => B(0.052, 0.085, 0.4), m.poly, 0, 0.05, 0.12);
-    part(g, "bu.guard", () => B(0.05, 0.065, 0.2), m.metal, 0, 0.05, 0.37);
-    part(g, "bu.barrel", () => CY(0.011, 0.16, 10), m.metal, 0, 0.055, 0.54);
-    part(g, "bu.mag", () => B(0.035, 0.13, 0.06), m.metal, 0, -0.05, 0.14, 0.2, "mag");
-    part(g, "bu.stock", () => B(0.045, 0.1, 0.24), m.poly, 0, 0.03, -0.2, 0, "stock");
-    part(g, "bu.rail", () => B(0.02, 0.012, 0.3), m.metal, 0, 0.1, 0.15);
-    return { muzzle: [0, 0.055, 0.62], fore: 0.24, top: [0, 0.1, 0.1], under: [0, 0.01, 0.4], stock: [0, 0.03, -0.2] };
-  },
-  doublebarrel(g, m) {
-    part(g, "db.grip", () => B(0.03, 0.09, 0.045), m.wood, 0, -0.01, 0, -0.35);
-    part(g, "db.recv", () => B(0.06, 0.06, 0.12), m.steel, 0, 0.05, 0.05);
-    part(g, "db.b1", () => CY(0.016, 0.5, 10), m.metal, 0.017, 0.06, 0.36);
-    part(g, "db.b2", () => CY(0.016, 0.5, 10), m.metal, -0.017, 0.06, 0.36);
-    part(g, "db.fore", () => B(0.05, 0.035, 0.18), m.wood, 0, 0.03, 0.25);
-    part(g, "db.stock", () => B(0.045, 0.11, 0.3), m.wood, 0, 0.0, -0.22, 0.12, "stock");
-    return { muzzle: [0, 0.06, 0.61], fore: 0.25, top: [0, 0.09, 0.05], under: [0, 0.0, 0.3], stock: [0, 0.0, -0.22], port: [0, 0.06, 0.12] };
-  },
-  crossbow(g, m) {
-    part(g, "cb.grip", () => B(0.03, 0.09, 0.045), m.poly, 0, -0.01, 0, -0.2);
-    part(g, "cb.body", () => B(0.05, 0.05, 0.6), m.wood, 0, 0.04, 0.2);
-    part(g, "cb.bow", () => B(0.6, 0.03, 0.03), m.metal, 0, 0.05, 0.46);
-    part(g, "cb.stock", () => B(0.045, 0.1, 0.22), m.wood, 0, 0.02, -0.2, 0, "stock");
-    part(g, "cb.bolt", () => CY(0.008, 0.4, 6), m.steel, 0, 0.075, 0.25, 0, "payload");
-    return { muzzle: [0, 0.075, 0.5], fore: 0.25, port: [0, 0.075, 0.3] };
-  },
   axe(g, m) {
     part(g, "ax.handle", () => B(0.03, 0.03, 0.5), m.wood, 0, 0, 0.14);
     part(g, "ax.head", () => B(0.012, 0.16, 0.1), m.steel, 0, 0.05, 0.36);
@@ -482,14 +274,6 @@ const BUILDERS = {
     part(g, "mc.handle", () => B(0.028, 0.032, 0.13), m.poly, 0, 0, 0.0);
     part(g, "mc.blade", () => B(0.004, 0.05, 0.4), m.steel, 0, 0.008, 0.26);
     return { muzzle: [0, 0, 0.46] };
-  },
-  grenadelauncher(g, m) {
-    part(g, "gl.grip", () => B(0.03, 0.09, 0.045), m.poly, 0, -0.01, 0, -0.2);
-    part(g, "gl.drum", () => CY(0.07, 0.16, 12), m.olive, 0, 0.04, 0.12);
-    part(g, "gl.tube", () => CY(0.035, 0.42, 12), m.metal, 0, 0.06, 0.38);
-    part(g, "gl.fore", () => B(0.04, 0.06, 0.12), m.poly, 0, 0.0, 0.3);
-    part(g, "gl.stock", () => B(0.045, 0.1, 0.22), m.olive, 0, 0.03, -0.2, 0, "stock");
-    return { muzzle: [0, 0.06, 0.6], fore: 0.3, port: [0, 0.06, 0.2] };
   },
   knife(g, m) {
     part(g, "kn.handle", () => B(0.026, 0.03, 0.11), m.poly, 0, 0, 0.0);
@@ -519,98 +303,49 @@ const BUILDERS = {
     return { muzzle: [0, 0, 0.04] };
   },
   // ---------- armes ajoutées : construites à partir d'un gabarit (poignée, corps, canon, chargeur, crosse, lunette) ----------
-  // pistolets : culasse au-dessus de la poignée, chargeur DANS la poignée (pas devant)
-  deagle(g, m) { part(g, "de.grip", () => B(0.036, 0.12, 0.05), m.poly, 0, -0.015, -0.005, -0.25); part(g, "de.slide", () => B(0.042, 0.055, 0.25), m.steel, 0, 0.065, 0.075); part(g, "de.frame", () => B(0.036, 0.025, 0.16), m.metal, 0, 0.03, 0.05); part(g, "de.mag", () => B(0.03, 0.02, 0.042), m.metal, 0, -0.072, 0.006, -0.25, "mag"); return { muzzle: [0, 0.07, 0.2], top: [0, 0.095, 0.07] }; },
-  autopistol(g, m) { part(g, "ap.grip", () => B(0.03, 0.1, 0.045), m.poly, 0, -0.01, 0, -0.25); part(g, "ap.slide", () => B(0.032, 0.04, 0.18), m.poly, 0, 0.06, 0.05); part(g, "ap.frame", () => B(0.03, 0.022, 0.12), m.poly, 0, 0.032, 0.04); part(g, "ap.sel", () => B(0.034, 0.012, 0.02), m.orange, 0, 0.06, -0.025); part(g, "ap.mag", () => B(0.026, 0.12, 0.036), m.metal, 0, -0.1, 0.018, -0.25, "mag"); return { muzzle: [0, 0.065, 0.14], top: [0, 0.085, 0.06] }; }, // chargeur long qui dépasse de la poignée
-  derringer(g, m) { part(g, "dr.grip", () => B(0.028, 0.07, 0.035), m.wood, 0, -0.005, -0.005, -0.4); part(g, "dr.b1", () => CY(0.011, 0.09, 8), m.gold, 0, 0.04, 0.06); part(g, "dr.b2", () => CY(0.011, 0.09, 8), m.gold, 0, 0.062, 0.06); return { muzzle: [0, 0.05, 0.11] }; },
-  pdw(g, m) { return gen(g, m, "pw", { body: [0.05, 0.08, 0.36], bodyMat: m.poly, barrel: 0.06, mag: [0.04, 0.02, 0.22], magY: 0.075, magZ: 0.12, stock: 0.12, twoHand: 0.2 }); },
-  vector(g, m) { return gen(g, m, "vc", { body: [0.045, 0.1, 0.3], bodyMat: m.white, barrel: 0.08, mag: [0.028, 0.14, 0.04], stock: 0.2, stockMat: m.poly, twoHand: 0.18 }); },
-  bullpup(g, m) { return gen(g, m, "bp", { body: [0.05, 0.09, 0.62], bodyMat: m.olive, bodyZ: 0.05, barrel: 0.14, mag: [0.028, 0.12, 0.05], magZ: -0.14, twoHand: 0.3, scope: true }); },
-  battlerifle(g, m) { return gen(g, m, "br", { body: [0.05, 0.07, 0.45], bodyMat: m.tan, barrel: 0.3, mag: [0.03, 0.13, 0.06], stock: 0.28, twoHand: 0.3 }); },
-  carbine(g, m) { return gen(g, m, "crb", { body: [0.042, 0.06, 0.34], bodyMat: m.metal, barrel: 0.55, barrelR: 0.011, mag: [0.026, 0.05, 0.06], stock: 0.34, stockMat: m.wood, foreMat: m.wood, twoHand: 0.34, scope: true, scopeL: 0.3 }); }, // fusil de précision (bois, lunette, canon long)
-  lever(g, m) { return gen(g, m, "lv", { body: [0.04, 0.06, 0.3], bodyMat: m.steel, barrel: 0.55, barrelR: 0.012, stock: 0.32, stockMat: m.wood, foreMat: m.wood, twoHand: 0.32, noMag: true }); },
-  autoshotgun(g, m) { const d = gen(g, m, "as", { body: [0.06, 0.09, 0.5], bodyMat: m.poly, barrel: 0.3, barrelR: 0.022, noMag: true, stock: 0.26, twoHand: 0.32 }); part(g, "as.drum", () => CY(0.075, 0.07, 16).rotateY(Math.PI / 2), m.metal, 0, -0.04, 0.1, 0, "mag"); return d; }, // chargeur tambour
-  sawedoff(g, m) { part(g, "so.grip", () => B(0.035, 0.1, 0.05), m.wood, 0, -0.02, -0.01, -0.5); part(g, "so.b1", () => CY(0.018, 0.3, 10), m.steel, 0.018, 0.05, 0.17); part(g, "so.b2", () => CY(0.018, 0.3, 10), m.steel, -0.018, 0.05, 0.17); return { muzzle: [0, 0.05, 0.33], top: [0, 0.075, 0.1] }; },
-  semisniper(g, m) { return gen(g, m, "ss", { body: [0.05, 0.08, 0.5], bodyMat: m.green, barrel: 0.5, mag: [0.03, 0.1, 0.06], stock: 0.3, twoHand: 0.35, scope: true, scopeL: 0.32 }); },
-  antimat(g, m) { const d = gen(g, m, "am", { body: [0.07, 0.1, 0.6], bodyMat: m.metal, barrel: 0.75, barrelR: 0.022, mag: [0.04, 0.12, 0.08], stock: 0.35, twoHand: 0.4, scope: true, scopeL: 0.4 }); part(g, "am.brake", () => B(0.07, 0.045, 0.09), m.steel, 0, 0.05, 1.07); d.muzzle = [0, 0.05, 1.12]; return d; },
-  hmg(g, m) { const d = gen(g, m, "hm", { body: [0.1, 0.12, 0.55], bodyMat: m.olive, barrel: 0.5, barrelR: 0.024, mag: [0.12, 0.12, 0.14], magX: 0.11, stock: 0.25, twoHand: 0.4 }); part(g, "hm.jacket", () => CY(0.035, 0.4, 8), m.metal, 0, 0.05, 0.6); return d; },
-  musket(g, m) { return gen(g, m, "mk", { body: [0.04, 0.055, 0.3], bodyMat: m.wood, barrel: 0.75, barrelR: 0.013, stock: 0.35, stockMat: m.wood, foreMat: m.wood, twoHand: 0.4, noMag: true }); },
-  railgun(g, m) { const d = gen(g, m, "rg", { body: [0.07, 0.1, 0.55], bodyMat: m.white, barrel: 0.35, mag: [0.04, 0.05, 0.1], magMat: m.cyan, stock: 0.2, twoHand: 0.32, scope: true }); for (const z of [0.45, 0.55, 0.65]) part(g, "rg.c" + z, () => CY(0.04, 0.025, 14), m.cyan, 0, 0.05, z); return d; },
-  flaregun(g, m) { part(g, "fg.grip", () => B(0.032, 0.1, 0.045), m.red, 0, -0.01, 0, -0.25); part(g, "fg.body", () => B(0.04, 0.05, 0.1), m.red, 0, 0.05, 0.04); part(g, "fg.barrel", () => CY(0.026, 0.14, 12), m.orange, 0, 0.06, 0.15); return { muzzle: [0, 0.06, 0.23] }; },
   snowball(g, m) { const d = gen(g, m, "sb", { body: [0.12, 0.12, 0.35], bodyMat: m.cyan, barrel: 0.15, barrelR: 0.04, barrelMat: m.white, noMag: true, twoHand: 0.25 }); part(g, "sb.hopper", () => new THREE.SphereGeometry(0.08, 10, 8), m.white, 0, 0.16, 0.05, 0, "payload"); return d; },
-  slingshot(g, m) { part(g, "sl.handle", () => CY(0.014, 0.12, 6).rotateX(Math.PI / 2), m.wood, 0, 0, 0); for (const x of [-0.035, 0.035]) part(g, "sl.f" + x, () => CY(0.01, 0.08, 6).rotateX(Math.PI / 2), m.wood, x, 0.09, 0.02); part(g, "sl.band", () => B(0.07, 0.006, 0.01), m.rubber, 0, 0.13, 0.02); return { muzzle: [0, 0.13, 0.05] }; },
+
   katana(g, m) { part(g, "kt.grip", () => B(0.025, 0.025, 0.24), m.poly, 0, 0, 0.02); part(g, "kt.guard", () => B(0.07, 0.015, 0.07), m.gold, 0, 0, 0.15); part(g, "kt.blade", () => B(0.006, 0.03, 0.75), m.steel, 0, 0, 0.53); return { muzzle: [0, 0, 0.9] }; },
   sledge(g, m) { part(g, "sg.handle", () => B(0.03, 0.03, 0.8), m.wood, 0, 0, 0.25); part(g, "sg.head", () => B(0.1, 0.1, 0.22), m.metal, 0, 0, 0.66, Math.PI / 2); return { muzzle: [0, 0, 0.75] }; },
   guitar(g, m) { part(g, "gt.neck", () => B(0.04, 0.02, 0.45), m.wood, 0, 0, 0.12); part(g, "gt.body", () => B(0.26, 0.05, 0.32), m.red, 0, 0, 0.5); part(g, "gt.head", () => B(0.05, 0.02, 0.1), m.poly, 0, 0, -0.14); return { muzzle: [0, 0, 0.68] }; },
   shovel(g, m) { part(g, "sv.handle", () => B(0.025, 0.025, 0.6), m.wood, 0, 0, 0.15); part(g, "sv.blade", () => B(0.17, 0.01, 0.22), m.metal, 0, 0, 0.56); return { muzzle: [0, 0, 0.68] }; },
   molotov(g, m) { part(g, "ml.bottle", () => CY(0.035, 0.16, 10).rotateX(Math.PI / 2), m.green, 0, 0, 0); part(g, "ml.rag", () => B(0.025, 0.06, 0.025), m.tan, 0, 0.1, 0); return { muzzle: [0, 0, 0.04] }; },
-  nanmidas(g, m) { // pistolet doré à canon long, gravures sombres
-    part(g, "nm.grip", () => B(0.032, 0.11, 0.045), m.darkGold, 0, -0.012, -0.004, -0.3);
-    part(g, "nm.frame", () => B(0.036, 0.055, 0.12), m.gold, 0, 0.05, 0.05);
-    part(g, "nm.cyl", () => CY(0.026, 0.05, 8), m.darkGold, 0, 0.052, 0.07, 0, "mag");
-    part(g, "nm.barrel", () => CY(0.012, 0.3, 10), m.gold, 0, 0.07, 0.25);
-    part(g, "nm.rib", () => B(0.012, 0.012, 0.3), m.darkGold, 0, 0.085, 0.25);
-    part(g, "nm.gem", () => new THREE.OctahedronGeometry(0.012), m.glowRed, 0, 0.05, 0.11);
-    return { muzzle: [0, 0.07, 0.41], top: [0, 0.09, 0.12] };
-  },
   dualuzi(g, m) { // au sol et dans les fiches : deux Uzi croisés (en main, le personnage en tient un dans chaque main)
-    for (const s of [-1, 1]) { const h = new THREE.Group(); BUILDERS.uzi(h, m); for (const o of [...h.children]) o.name = ""; h.position.set(s * 0.07, 0, 0); h.rotation.set(0, s * 0.34, 0); g.add(h); }
+    for (const s of [-1, 1]) { const h = new THREE.Group(); BUILDERS.uzi(h, m); for (const o of [...h.children]) o.name = ""; h.position.set(s * 0.07, 0, 0); h.rotation.set(0, s * 0.34, 0); h.updateMatrix(); for (const o of [...h.children]) { o.applyMatrix4(h.matrix); g.add(o); } }
     return { muzzle: [0.1, 0.055, 0.22], top: [0, 0.09, 0.05] };
-  },
-  pulse(g, m) {
-    part(g, "pu.grip", () => B(0.034, 0.1, 0.045), m.poly, 0, -0.015, 0, -0.2);
-    part(g, "pu.body", () => B(0.085, 0.11, 0.3), m.white, 0, 0.075, 0.06);
-    part(g, "pu.stock", () => B(0.05, 0.085, 0.2), m.poly, 0, 0.05, -0.18);
-    part(g, "pu.core", () => CY(0.04, 0.16, 18), m.shockBlue, 0, 0.08, 0.27);
-    part(g, "pu.horn", () => CY(0.115, 0.17, 26, 0.045), m.metal, 0, 0.08, 0.46);
-    part(g, "pu.lens", () => CY(0.085, 0.012, 24), m.shockBlue, 0, 0.08, 0.525);
-    for (const [k, z] of [[0, 0.215], [1, 0.27], [2, 0.325]]) part(g, "pu.ring" + k, () => new THREE.TorusGeometry(0.054, 0.009, 8, 24), m.steel, 0, 0.08, z);
-    part(g, "pu.mag", () => CY(0.03, 0.13, 14).rotateX(Math.PI / 2), m.shockBlue, 0, -0.03, 0.13, 0, "mag");
-    part(g, "pu.under", () => B(0.045, 0.04, 0.17), m.poly, 0, 0.005, 0.27);
-    return { muzzle: [0, 0.08, 0.56], fore: 0.27 };
-  },
-  uzi(g, m) {
-    part(g, "uz.grip", () => B(0.032, 0.12, 0.045), m.poly, 0, -0.02, 0.0, -0.1);
-    part(g, "uz.body", () => B(0.045, 0.06, 0.22), m.metal, 0, 0.055, 0.06);
-    part(g, "uz.mag", () => B(0.022, 0.14, 0.03), m.metal, 0, -0.1, 0.0, -0.1, "mag");
-    part(g, "uz.barrel", () => CY(0.01, 0.05, 8), m.steel, 0, 0.055, 0.195);
-    return { muzzle: [0, 0.055, 0.22], top: [0, 0.09, 0.05] };
-  },
-  minigun(g, m) {
-    part(g, "mg.grip", () => B(0.035, 0.1, 0.05), m.poly, 0, -0.03, 0, -0.2);
-    part(g, "mg.body", () => B(0.13, 0.13, 0.3), m.metal, 0, 0.05, 0.08);
-    part(g, "mg.box", () => B(0.12, 0.14, 0.16), m.olive, 0.11, -0.04, 0.06, 0, "mag");
-    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; part(g, "mg.b" + i, () => CY(0.011, 0.5, 6), m.steel, Math.cos(a) * 0.035, 0.05 + Math.sin(a) * 0.035, 0.47); }
-    part(g, "mg.ring", () => CY(0.055, 0.03, 12), m.metal, 0, 0.05, 0.62);
-    part(g, "mg.handle", () => B(0.03, 0.03, 0.2), m.poly, 0, 0.14, 0.08);
-    return { muzzle: [0, 0.05, 0.73], fore: 0.3, top: [0, 0.12, 0.1], under: [0, -0.02, 0.3] };
   },
   smoke(g, m) { part(g, "sm.can", () => CY(0.035, 0.12, 10).rotateX(Math.PI / 2), m.smokeCan, 0, 0, 0); part(g, "sm.top", () => CY(0.037, 0.02, 10).rotateX(Math.PI / 2), m.green, 0, 0.06, 0); return { muzzle: [0, 0, 0.04] }; },
   shock(g, m) { part(g, "shk.ball", () => new THREE.SphereGeometry(0.04, 12, 10), m.shockBlue, 0, 0, 0); part(g, "sk.lever", () => B(0.01, 0.05, 0.012), m.steel, 0, 0.035, -0.02); return { muzzle: [0, 0, 0.04] }; },
   shield_small(g, m) {
     part(g, "ss.flask", () => new THREE.SphereGeometry(0.047, 18, 14), m.glassClear, 0, 0, 0);
-    liquid(g, "ss.liq", () => new THREE.SphereGeometry(0.043, 22, 16), SHIELD_LIQ, -0.03, 0.022);
+    liquid(g, "ss.liq", () => new THREE.SphereGeometry(0.043, 22, 16), SHIELD_LIQ, 0.022);
     part(g, "ss.neck", () => CY(0.014, 0.05, 8).rotateX(Math.PI / 2), m.glass, 0, 0.055, 0);
     part(g, "ss.cork", () => CY(0.016, 0.02, 8).rotateX(Math.PI / 2), m.cork, 0, 0.088, 0, 0, "payload");
     return {};
   },
   shield_big(g, m) {
     part(g, "sb.jug", () => CY(0.057, 0.165, 18).rotateX(Math.PI / 2), m.glassClear, 0, 0, 0);
-    liquid(g, "sb.liq", () => CY(0.052, 0.15, 20).rotateX(Math.PI / 2), SHIELD_LIQ, -0.066, 0.045);
+    liquid(g, "sb.liq", () => CY(0.052, 0.15, 20).rotateX(Math.PI / 2), SHIELD_LIQ, 0.045);
     part(g, "sb.cap", () => CY(0.03, 0.03, 10).rotateX(Math.PI / 2), m.white, 0, 0.095, 0, 0, "payload");
     part(g, "sb.label", () => CY(0.058, 0.03, 18).rotateX(Math.PI / 2), m.white, 0, -0.045, 0);
     return {};
   },
   alcohol(g, m) {
     part(g, "al.body", () => CY(0.04, 0.17, 18).rotateX(Math.PI / 2), m.amberGlass, 0, 0, 0);
-    liquid(g, "al.liq", () => CY(0.036, 0.16, 18).rotateX(Math.PI / 2), { color: 0x5a2806, surface: 0xd8963a, glow: 0.12, emissive: 0x4a2008 }, -0.07, 0.035);
+    liquid(g, "al.liq", () => CY(0.036, 0.16, 18).rotateX(Math.PI / 2), { color: 0x5a2806, surface: 0xd8963a, glow: 0.12, emissive: 0x4a2008 }, 0.035);
     part(g, "al.neck", () => CY(0.014, 0.08, 8, 0.03).rotateX(Math.PI / 2), m.amber, 0, 0.12, 0);
     part(g, "al.label", () => CY(0.041, 0.06, 12).rotateX(Math.PI / 2), m.tan, 0, -0.01, 0);
     part(g, "al.cork", () => CY(0.012, 0.02, 8).rotateX(Math.PI / 2), m.cork, 0, 0.165, 0, 0, "payload");
     return {};
   },
   apple(g, m) { part(g, "ap.fruit", () => new THREE.SphereGeometry(0.045, 12, 10).scale(1, 0.9, 1), m.apple, 0, 0, 0); part(g, "ap.leaf", () => B(0.025, 0.004, 0.012), m.leaf, 0.01, 0.045, 0); return {}; },
-  coffee(g, m) { part(g, "cf.cup", () => CY(0.035, 0.08, 12, 0.03).rotateX(Math.PI / 2), m.cup, 0, 0, 0); part(g, "cf.lid", () => CY(0.037, 0.012, 12).rotateX(Math.PI / 2), m.coffee, 0, 0.045, 0); return {}; },
+  coffee(g, m) {
+    const shell = pts => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 12);
+    part(g, "cf.cup", () => shell([[0, -0.04], [0.03, -0.04], [0.035, 0.04], [0.033, 0.04], [0.028, -0.038], [0, -0.038]]), m.cup, 0, 0, 0);
+    part(g, "cf.lid", () => shell([[0.034, 0.039], [0.037, 0.039], [0.037, 0.051], [0.033, 0.051], [0.033, 0.039]]), m.coffee, 0, 0, 0);
+    liquid(g, "cf.liq", () => new THREE.CylinderGeometry(0.0328, 0.0278, 0.088, 12), { color: 0x3a2214, surface: 0x60361a }, 0.037, 0.0065);
+    return {};
+  },
   syringe(g, m) { part(g, "sy.body", () => CY(0.009, 0.1, 8).rotateX(Math.PI / 2), m.glass, 0, 0, 0); part(g, "sy.liq", () => CY(0.007, 0.06, 8).rotateX(Math.PI / 2), m.red, 0, -0.012, 0); part(g, "sy.needle", () => CY(0.0015, 0.05, 4).rotateX(Math.PI / 2), m.steel, 0, 0.075, 0); part(g, "sy.plunger", () => CY(0.012, 0.006, 8).rotateX(Math.PI / 2), m.poly, 0, -0.055, 0); return {}; },
   vest(g, m) {
     part(g, "vs.front", () => B(0.3, 0.32, 0.05), m.vest, 0, 0, 0.06); part(g, "vs.back", () => B(0.3, 0.32, 0.05), m.vest, 0, 0, -0.06);
@@ -681,7 +416,7 @@ const BUILDERS = {
 
 /** Gabarit d'arme à feu : o = { body:[l,h,L], bodyMat, bodyZ, barrel (longueur), barrelR, barrelMat, mag:[l,h,L], magY, magZ, magX, magMat, noMag,
  *  stock (longueur), stockMat, foreMat, twoHand (z de la main gauche), scope, scopeL, grip }. Les pièces sont fusionnées ensuite (bake). */
-Object.assign(BUILDERS, SWEET_BUILDERS, ROT_BUILDERS); // arsenal de la Saison 1 (sweetArsenal.js)
+Object.assign(BUILDERS, ARMES, SPECIALES, SWEET_BUILDERS, ROT_BUILDERS); // arsenal de la Saison 1 (sweetArsenal.js)
 function gen(g, m, id, o) {
   const [bw, bh, bl] = o.body, bz = (o.bodyZ ?? 0) + bl / 2 - 0.06, top = 0.03 + bh;
   part(g, id + ".grip", () => B(0.032, o.grip || 0.11, 0.045), m.poly, 0, -0.015, 0, -0.25);
@@ -713,50 +448,38 @@ function addMods(g, data, mods, m) {
     part(g,"mod.sb",()=>CY(.022,.028,10),m.gold,mz.x,mz.y,mz.z-.014);
   }
   for (const id of mods || []) {
-    if (id === "silencer" && mz) { part(g, "mod.sil", () => CY(0.019, 0.16, 12), m.metal, mz.x, mz.y, mz.z + 0.08); mz.z += 0.16; }
-    if (id === "compensator" && mz) { part(g, "mod.comp", () => CY(0.017, 0.05, 8), m.steel, mz.x, mz.y, mz.z + 0.025); mz.z += 0.05; }
-    if (id === "brake" && mz) { part(g, "mod.brake", () => B(0.045, 0.03, 0.06), m.steel, mz.x, mz.y, mz.z + 0.03); mz.z += 0.06; }
-    if (id === "flashhider" && mz) { part(g, "mod.fh", () => CY(0.016, 0.06, 6, 0.022), m.metal, mz.x, mz.y, mz.z + 0.03); mz.z += 0.06; }
-    if (id === "heavybarrel" && mz) part(g, "mod.hb", () => CY(0.02, 0.2, 10), m.metal, mz.x, mz.y, mz.z - 0.12);
+    if (accessoire(g, id, data, mz, top, under, m)) continue;
     if (id === "floating" && mz) part(g, "mod.fl", () => CY(0.017, 0.14, 6), m.steel, mz.x, mz.y, mz.z - 0.1);
-    if (id === "reddot" && top) { part(g, "mod.rd", () => B(0.03, 0.03, 0.045), m.poly, top.x, top.y + 0.015, top.z); part(g, "mod.rdd", () => B(0.006, 0.006, 0.002), m.glowRed, top.x, top.y + 0.02, top.z - 0.023); }
-    if (id === "holo" && top) part(g, "mod.holo", () => B(0.035, 0.035, 0.06), m.poly, top.x, top.y + 0.01, top.z);
-    if (id === "scope4" && top) part(g, "mod.s4", () => CY(0.026, 0.3, 14), m.poly, top.x, top.y + 0.01, top.z);
-    if (id === "scope8" && top) part(g, "mod.s8", () => CY(0.032, 0.38, 14), m.poly, top.x, top.y + 0.015, top.z);
     if (id === "zoom15" && top) part(g, "mod.z15", () => CY(0.016, 0.07, 10), m.steel, top.x, top.y + 0.01, top.z - 0.2);
-    if (id === "vgrip" && under) part(g, "mod.vg", () => B(0.025, 0.08, 0.03), m.poly, under.x, under.y - 0.045, under.z);
-    if (id === "bipod" && under) { part(g, "mod.bpL", () => B(0.01, 0.01, 0.2), m.steel, 0.025, under.y - 0.01, under.z + 0.08); part(g, "mod.bpR", () => B(0.01, 0.01, 0.2), m.steel, -0.025, under.y - 0.01, under.z + 0.08); }
     if(id==="drum"){
       const previous=g.getObjectByName("mag");
       const z=previous?.position.z ?? .095;
       if(previous)g.remove(previous);
       part(g,"mod.feed",()=>B(.047,.059,.036),m.steel,0,-.016,z);
-      const mag=part(g,"mod.drum",()=>CY(.081,.1,16).rotateY(Math.PI/2),m.metal,0,-.082,z,0,"mag");
+      const mag=part(g,"mod.drum",()=>geoTambour(.074),m.metal,0,-.068,z,0,"mag");
       if(previous?.scale.x>1)mag.scale.setScalar(1.35);
     }
     if(id==="apRounds")part(g,"mod.ap",()=>B(.058,.025,.052),m.gold,0,-.042,.08);
     if(id==="folding"){
-      const stock=g.getObjectByName("stock");
+      const L=g.children.filter(o=>o.name==="stock"), q=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),1.1);
       let z=-.113;
-      if(stock){
-        if(!stock.geometry.boundingBox)stock.geometry.computeBoundingBox();
-        const half=stock.geometry.boundingBox.max.z;
-        z=stock.position.z+half;
-        stock.rotation.y=1.1;
-        stock.position.x=-Math.sin(stock.rotation.y)*half;
-        stock.position.z=z-Math.cos(stock.rotation.y)*half;
+      if(L.length){
+        z=-Infinity;
+        for(const o of L){if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();z=Math.max(z,o.position.z+o.geometry.boundingBox.max.z)}
+        for(const o of L){o.position.z-=z;o.position.applyQuaternion(q);o.position.z+=z;o.quaternion.premultiply(q)}
       }
       part(g,"mod.hinge",()=>B(.066,.06,.046),m.steel,0,.02,z);
     }
-    if (id === "extmag") { const mg = g.getObjectByName("mag"); if (mg) { mg.scale.y = 1.5; mg.position.y -= 0.025; } }
+    if (id === "extmag") { const mg = g.getObjectByName("mag"); if (mg) { mg.scale.y = mg.geometry?.userData.tete ? 1.38 : 1.5; if (!mg.geometry?.userData.tete) mg.position.y -= 0.025; } }
     if (id === "fastmag") { const mg = g.getObjectByName("mag"); if (mg) { const c = mg.clone(); c.name = ""; c.position.x += 0.04; g.add(c); } }
     if (id === "lighttrigger") part(g, "mod.lt", () => B(0.006, 0.02, 0.012), m.gold, 0, 0.02, 0.035);
     // mods exclusifs du passe (Saison 0) : touches lumineuses cyan / magenta
     if (id === "s0_muzzle" && mz) { part(g, "mod.s0m", () => CY(0.021, 0.17, 12), m.metal, mz.x, mz.y, mz.z + 0.085); part(g, "mod.s0mg", () => CY(0.0215, 0.02, 12), m.s0Glow, mz.x, mz.y, mz.z + 0.15); mz.z += 0.17; }
     if (id === "s0_holo" && top) { part(g, "mod.s0h", () => B(0.036, 0.03, 0.055), m.poly, top.x, top.y + 0.012, top.z); part(g, "mod.s0hg", () => B(0.03, 0.024, 0.003), m.s0Glass, top.x, top.y + 0.03, top.z + 0.02); part(g, "mod.s0hd", () => B(0.005, 0.005, 0.002), m.s0Pink, top.x, top.y + 0.03, top.z + 0.022); }
-    if (id === "s0_drum") { const mg = g.getObjectByName("mag"); if (mg) { mg.visible = true; const d = new THREE.Mesh(G("mod.s0d", () => CY(0.06, 0.05, 18).rotateY(Math.PI / 2)), m.s0Drum); d.position.copy(mg.position); d.position.y -= 0.03; d.name = "mag"; mg.name = ""; mg.visible = false; g.add(d); part(g, "mod.s0dr", () => CY(0.061, 0.008, 18).rotateY(Math.PI / 2), m.s0Glow, d.position.x, d.position.y, d.position.z); } }
+    if (id === "s0_drum") { const mg = g.getObjectByName("mag"); if (mg) { mg.visible = true; const d = new THREE.Mesh(G("mod.s0d", () => geoTambour(0.06)), m.s0Drum); d.position.copy(mg.position); d.position.y = mg.geometry?.userData.tete ? -0.055 : mg.position.y - 0.03; d.name = "mag"; mg.name = ""; mg.visible = false; g.add(d); part(g, "mod.s0dr", () => new THREE.TorusGeometry(0.0605, 0.0028, 6, 24).rotateY(Math.PI / 2), m.s0Glow, d.position.x, d.position.y, d.position.z); } }
     if (id.startsWith("stock_")) {
-      const st = g.getObjectByName("stock"); if (st) st.scale.set(id === "stock_heavy" ? 1.3 : 1, id === "stock_heavy" ? 1.25 : id === "stock_light" ? 0.7 : 1.05, id === "stock_light" ? 0.85 : 1);
+      const L = g.children.filter(o => o.name === "stock"), lourd = id === "stock_heavy", leger = id === "stock_light", k = new THREE.Vector3(lourd ? 1.3 : 1, lourd ? 1.16 : leger ? 0.8 : 1.05, leger ? 0.82 : 1);
+      if (L.length) { const c = new THREE.Vector3(0, L[0].position.y, -Infinity); for (const o of L) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); c.z = Math.max(c.z, o.position.z + o.geometry.boundingBox.max.z); } for (const o of L) { o.position.sub(c).multiply(k).add(c); o.scale.multiply(k); } }
     }
   }
   if (mz) data.muzzle = mz.toArray();
@@ -765,6 +488,8 @@ function addMods(g, data, mods, m) {
 const ANIMATED = new Set(["mag", "pump", "bolt", "payload", "liquid", "canopy", "furl", "rib", "spin"]); // pièces gardées à part (animées, ou montrées/cachées : toile du parapluie)
 const bakeCache = new Map();
 /** Fusionne les pièces fixes d'une arme par matière : ~10 meshes → 2 à 4 (beaucoup moins d'appels de dessin). */
+/** Arêtes des pièces usinées : un peu plus claires, comme un métal frotté (couleur des sommets, aucun coût à l'écran). */
+function usure(geo) { const n = geo.attributes.normal, c = geo.attributes.color; for (let i = 0; i < n.count; i++) { const x = Math.abs(n.getX(i)); if (x > 0.3 && x < 0.95) c.setXYZ(i, Math.min(1, c.getX(i) * 1.55 + 0.03), Math.min(1, c.getY(i) * 1.55 + 0.03), Math.min(1, c.getZ(i) * 1.55 + 0.03)); } }
 function bake(g, key) {
   let baked = bakeCache.get(key);
   const fixed = g.children.filter(o => o.isMesh && o.visible && !ANIMATED.has(o.name));
@@ -774,8 +499,8 @@ function bake(g, key) {
       o.updateMatrix();
       let geo = o.geometry.clone().applyMatrix4(o.matrix); if (geo.index) geo = geo.toNonIndexed();
       for (const n of Object.keys(geo.attributes)) if (!["position", "normal", "uv"].includes(n)) geo.deleteAttribute(n);
-      if (o.material.userData.atelier) atelierWrap(geo);
-      const mat=packSurface(geo,o.material);
+      const use = o.geometry.userData.usure; if (o.material.userData.atelier) atelierWrap(geo);
+      const mat=packSurface(geo,o.material); if (use && geo.attributes.color && o.material.metalness >= 0.05) usure(geo);
       if (!byMat.has(mat)) byMat.set(mat, []); byMat.get(mat).push(geo);
     }
     baked = [...byMat].map(([mat, geos]) => ({ mat, geo: geos.length > 1 ? mergeGeometries(geos, false) : geos[0] })).filter(b => b.geo);
@@ -1125,9 +850,17 @@ export function makeItem(kind, mods = [], coat = null) {
   const m = mats(), g = new THREE.Group(), build = BUILDERS[kind];
   const data = build ? build(g, m) || {} : {};
   addMods(g, data, mods, m);
+  // Garder la couronne lumineuse avec le tambour mobile avant de fusionner les pièces fixes.
+  if (mods.includes("s0_drum")) {
+    const mag = g.getObjectByName("mag"), anneau = g.children.find(o => o.geometry && o.geometry === geoCache.get("mod.s0dr"));
+    if (anneau && mag?.geometry === geoCache.get("mod.s0d")) { anneau.position.setScalar(0); mag.add(anneau); }
+    else anneau?.removeFromParent();
+  }
   const cm = coatMaterial(coat);
-  if (cm) { const coatable = new Set([m.metal, m.steel, m.poly, m.wood, m.olive, m.tan, m.green, m.white, m.red, m.gold, m.darkGold, m.s1Pink, m.s1Turq, m.s1Mint, m.s1Cream]); g.traverse(o => { if (o.isMesh && coatable.has(o.material)) { o.material = cm; if (cm.userData.atelier && ANIMATED.has(o.name)) o.geometry = atelierWrap(o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()); } }); }
-  bake(g, kind + "|" + mods.join(",") + "|" + (cm ? coat : ""));
+  if (cm) { const coatable = new Set([m.metal, m.steel, m.poly, m.wood, m.olive, m.tan, m.green, m.white, m.red, m.gold, m.darkGold, m.s1Pink, m.s1Turq, m.s1Mint, m.s1Cream]); g.traverse(o => { if (o.isMesh && coatable.has(o.material)) { o.material = cm; if (cm.userData.atelier && ANIMATED.has(o.name)) o.geometry = G("atelier." + o.geometry.uuid, () => atelierWrap(o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone())); } }); }
+  const cle = (estLeger() ? "sol|" : "") + kind + "|" + mods.join(",") + "|" + (cm ? coat : "");
+  if (SPECIALES[kind]) for (const o of g.children) if (o.isGroup && o.name === "payload") bake(o, cle + "|payload");
+  bake(g, cle);
   g.userData = {
     kind, muzzle: new THREE.Vector3(...(data.muzzle || [0, 0, 0.2])), fore: data.fore ?? null,
     port: data.port ? new THREE.Vector3(...data.port) : null, scope: !!data.scope,

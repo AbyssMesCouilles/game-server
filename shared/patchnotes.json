@@ -1,20 +1,52 @@
 {
- "version": "S1.11.0",
- "title": "Liaison directe",
+ "version": "S1.12.0",
+ "title": "Arsenal refait",
  "date": "2 janvier 2027",
  "sections": [
   {
-   "title": "Serveurs maison",
-   "icon": "📡",
+   "title": "Armes",
+   "icon": "🔫",
    "items": [
-    "Ton PC et le serveur maison d’un pote peuvent maintenant se parler en direct, sans le détour par Genève ou Amsterdam. Plus tu habites près, plus ton ping baisse.",
-    "C’est automatique dès ta deuxième connexion, et seulement si c’est plus rapide. Sinon, ou si la liaison se coupe, le jeu repasse par le chemin habituel sans quitter la partie.",
-    "Dans Paramètres > Serveur, l’étiquette DIRECT indique que tu en profites.",
-    "Bon à savoir : en direct, ton PC et celui de l’hôte connaissent l’adresse IP l’un de l’autre."
+    "Presque toutes les armes à feu sont refaites : vrais boîtiers, rails, mires, crosses, chargeurs nervurés et canons creux. Les armes spéciales aussi, du lance-roquettes au lance-poulet.",
+    "Les accessoires ont de vraies fixations : lunettes sur colliers, viseurs serrés sur le rail, silencieux vissés, poignées et bipieds accrochés sous le canon."
+   ]
+  },
+  {
+   "title": "Rechargement et boissons",
+   "icon": "🖐️",
+   "items": [
+    "Le chargeur vide sort de l’arme, tombe au sol et y reste quelques secondes. Le neuf arrive dans ta main et claque au bon moment.",
+    "Le barillet bascule et se vide, les fusils s’ouvrent, les cartouches entrent une par une.",
+    "Dans les boissons, le liquide reste à l’horizontale, clapote et baisse à chaque gorgée. La bouteille finie et le bouchon sont jetés."
+   ]
+  },
+  {
+   "title": "Tirs",
+   "icon": "🔥",
+   "items": [
+    "Nouvelle flamme au bout du canon, différente à chaque tir et plus discrète avec un silencieux.",
+    "En effets élevés, le canon des armes automatiques rougit et fume après une longue rafale, les balles marquent les murs pendant 14 secondes et soulèvent de la poussière."
    ]
   }
  ],
  "history": [
+  {
+   "version": "S1.11.0",
+   "title": "Liaison directe",
+   "date": "2 janvier 2027",
+   "sections": [
+    {
+     "title": "Serveurs maison",
+     "icon": "📡",
+     "items": [
+      "Ton PC et le serveur maison d’un pote peuvent maintenant se parler en direct, sans le détour par Genève ou Amsterdam. Plus tu habites près, plus ton ping baisse.",
+      "C’est automatique dès ta deuxième connexion, et seulement si c’est plus rapide. Sinon, ou si la liaison se coupe, le jeu repasse par le chemin habituel sans quitter la partie.",
+      "Dans Paramètres > Serveur, l’étiquette DIRECT indique que tu en profites.",
+      "Bon à savoir : en direct, ton PC et celui de l’hôte connaissent l’adresse IP l’un de l’autre."
+     ]
+    }
+   ]
+  },
   {
    "version": "S1.10.1",
    "title": "Emotes à gagner",
