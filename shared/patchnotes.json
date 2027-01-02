@@ -1,45 +1,60 @@
 {
- "version": "S1.9.0",
- "title": "Tes idées",
+ "version": "S1.9.1",
+ "title": "Nouveaux objets en rotation",
  "date": "2 janvier 2027",
  "sections": [
   {
-   "title": "Mariage sur la péniche",
-   "icon": "💒",
-   "items": [
-    "Nouvelle carte : le bateau penche du côté où il y a le plus de monde, et tout le monde glisse.",
-    "La pièce montée roule sur la piste et renverse ceux qu’elle croise.",
-    "Demande au DJ d’arrêter. Il dira non, et il montera le son.",
-    "Ceux qui passent par-dessus bord finissent dans le canal."
-   ]
-  },
-  {
-   "title": "L’aire d’autoroute, 3 h 12",
-   "icon": "⛽",
-   "items": [
-    "Un décor complet pour ta piaule, posé d’un clic dans l’onglet Pièce. Ta pièce d’avant est gardée de côté.",
-    "Onze nouveaux objets : machine à soupe, sandwichs à 9,80 €, table gravée, phares qui passent derrière la vitre."
-   ]
-  },
-  {
-   "title": "Cochon renifleur",
-   "icon": "🐽",
-   "items": [
-    "Un gadget rare à trouver en partie : il tire sur sa laisse vers l’ennemi le plus proche.",
-    "De loin, il lui arrive de préférer une fleur."
-   ]
-  },
-  {
    "title": "Boutique",
-   "icon": "💡",
+   "icon": "🛍️",
    "items": [
-    "Nouveau rayon « Tes idées », toujours ouvert : 8 bannières, 5 tags, 3 revêtements, 3 sacs, une tenue, une emote et 2 écrans de chargement.",
-    "Cochon Couvée, Cochon Boule à Neige et le pigeon locataire, qui emménage pendant la partie.",
-    "Le pull de mamie porte le prénom d’un pote, différent chaque jour."
+    "Les 23 nouveaux objets rejoignent la boutique du jour : ils arrivent au hasard, avec les autres, à partir du 3 janvier.",
+    "Le rayon à part disparaît. Ce que tu as déjà acheté reste à toi."
    ]
   }
  ],
  "history": [
+  {
+   "version": "S1.9.0",
+   "title": "Mariage sur la péniche",
+   "date": "2 janvier 2027",
+   "sections": [
+    {
+     "title": "Mariage sur la péniche",
+     "icon": "💒",
+     "items": [
+      "Nouvelle carte : le bateau penche du côté où il y a le plus de monde, et tout le monde glisse.",
+      "La pièce montée roule sur la piste et renverse ceux qu’elle croise.",
+      "Demande au DJ d’arrêter. Il dira non, et il montera le son.",
+      "Ceux qui passent par-dessus bord finissent dans le canal."
+     ]
+    },
+    {
+     "title": "L’aire d’autoroute, 3 h 12",
+     "icon": "⛽",
+     "items": [
+      "Un décor complet pour ta piaule, posé d’un clic dans l’onglet Pièce. Ta pièce d’avant est gardée de côté.",
+      "Onze nouveaux objets : machine à soupe, sandwichs à 9,80 €, table gravée, phares qui passent derrière la vitre."
+     ]
+    },
+    {
+     "title": "Cochon renifleur",
+     "icon": "🐽",
+     "items": [
+      "Un gadget rare à trouver en partie : il tire sur sa laisse vers l’ennemi le plus proche.",
+      "De loin, il lui arrive de préférer une fleur."
+     ]
+    },
+    {
+     "title": "Boutique",
+     "icon": "🛍️",
+     "items": [
+      "23 nouveaux objets : 8 bannières, 5 tags, 3 revêtements, 3 sacs, une tenue, une emote et 2 écrans de chargement.",
+      "Cochon Couvée, Cochon Boule à Neige et le pigeon locataire, qui emménage pendant la partie.",
+      "Le pull de mamie porte le prénom d’un pote, différent chaque jour."
+     ]
+    }
+   ]
+  },
   {
    "version": "S1.8.2",
    "title": "Serveur maison",

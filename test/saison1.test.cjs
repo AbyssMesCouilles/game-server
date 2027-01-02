@@ -116,7 +116,7 @@ test("sauvegarde signée : l'archive et les poses reviennent, une copie modifié
 });
 
 test("boutique : une nouveauté chaque jour de la saison, jamais en dehors, sans toucher aux autres rotations", () => {
-  const vus = new Set(), base = now => shop.rotation(now).filter(i => i.season == null && !i.idee).map(i => i.type + i.id + i.ends);
+  const vus = new Set(), base = now => shop.rotation(now).filter(i => i.season == null).map(i => i.type + i.id + i.ends);
   assert(!shop.rotation(S1.start - 1).some(i => i.season)); assert(!shop.rotation(S1.end).some(i => i.season)); assert(!shop.bundles(S1.end).some(b => b.season));
   assert(!shop.bundles(S1.start - 1).some(b => b.season));
   for (let now = S1.start; now < S1.end; now += DAY) {

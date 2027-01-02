@@ -1,21 +1,21 @@
-// « Tes idées » : les objets choisis par le joueur. Tous en vente, tous complets, et rien d'autre n'a bougé dans la boutique.
+// Objets hors-série choisis par le joueur : tirés au sort avec les autres, tous complets.
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 delete process.env.DATABASE_URL; process.env.ACCOUNTS_FILE = path.join(__dirname, "nonexistent", "test-accounts.json");
 const R = path.join(__dirname, ".."), read = f => fs.readFileSync(path.join(R, f), "utf8"), pub = f => path.join(R, "public", f), SHOP = require("../shared/shop.json"), PROFIL = require("../shared/profile.json"), PROG = require("../shared/progression.json");
 const shop = require("../src/shop"), prog = require("../src/progression"), flair = require("../src/flair"), IDEES = SHOP.items.filter(i => i.idee), DAY = 86400000;
 
-test("les idées sont toutes en vente, tous les jours, et ne changent pas les autres tirages", () => {
+test("les objets hors-série sortent au hasard avec les autres, sans place à eux, et la boutique du 2 janvier ne bouge pas", () => {
   assert.equal(IDEES.length, 23); for (const i of IDEES) assert.equal(SHOP.items.filter(x => x.id === i.id).length, 1, i.id);
-  for (let now = Date.UTC(2027, 0, 2, 20); now < Date.UTC(2027, 3, 1); now += DAY) {
-    const L = shop.rotation(now); assert.deepEqual(L.filter(i => i.idee).map(i => i.id), IDEES.map(i => i.id)); assert(L.filter(i => i.idee).every(i => i.ends > now));
-    assert.equal(L.filter(i => i.season == null && !i.idee).length, 19);
-  }
+  const t0 = Date.UTC(2027, 0, 3, 12), vus = new Set(), parJour = new Set(); assert(!shop.rotation(t0 - DAY).some(i => i.idee)); let meme = 0, avant = "";
+  for (let d = 0; d < 365; d++) { const L = shop.rotation(t0 + d * DAY), m = L.filter(i => i.idee); assert.equal(L.filter(i => i.season == null).length, 19); assert.equal(new Set(L.map(i => i.type + i.id)).size, L.length); assert(m.every(i => i.ends > t0 + d * DAY && i.ends <= t0 + (d + 3) * DAY && !i.debut)); m.forEach(i => vus.add(i.id)); parJour.add(m.length); const k = m.map(i => i.id).join(); meme = k && k === avant ? meme + 1 : 0; avant = k; assert(meme < 3); }
+  assert.equal(vus.size, 23, "tous sortent dans l'année"); assert(Math.max(...parJour) < 9);
 });
 test("chaque idée s'achète et a son dessin, son image et sa collection", () => {
   const now = Date.UTC(2027, 0, 3), acc = { coins: 99999, unlocked: {} }; prog.ensure(acc);
   const idees = ["motifs", "sacs", "tenue", "emotes"].map(f => read(`public/js/idees/${f}.js`)).join("\n"), C = require("../shared/collections");
   for (const i of IDEES) {
-    assert.equal(shop.buy(acc, i.id, now), null, i.id); assert.match(shop.buy(acc, i.id, now), /déjà/); assert.equal(C.collection(i.type, i.id).name, "Tes idées", i.id);
+    let t = now; while (!shop.rotation(t).some(x => x.id === i.id)) t += DAY;
+    assert.equal(shop.buy(acc, i.id, t), null, i.id); assert.match(shop.buy(acc, i.id, t), /déjà/); assert.equal(C.collection(i.type, i.id).name, "Hors-série", i.id);
     const img = { banner: `img/banners/${i.id}.webp`, loading: `img/preview/${i.id}.jpg`, skin: `img/preview/${i.id}.png`, bag: `img/preview/bag-${i.id}.webp`, emote: `img/preview/emote-${i.id}.webp` }[i.type]; if (img) assert(fs.existsSync(pub(img)) && fs.statSync(pub(img)).size < 300 * 1024, img);
     if (i.type === "banner") assert.equal(PROFIL.banners.find(b => b.id === i.id).name, i.name); if (i.type === "tag") assert.equal(PROFIL.tags.find(b => b.id === i.id).name, i.name);
     if (["coat", "bag", "skin", "emote"].includes(i.type)) assert(idees.includes(i.id), i.id);

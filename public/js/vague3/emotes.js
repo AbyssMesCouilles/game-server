@@ -2,7 +2,7 @@
 import * as A from "./emotesA.js";
 import * as B from "./emotesB.js";
 import * as C from "./emotesC.js";
-import * as I from "../idees/emotes.js"; // « Tes idées » : même moteur, mais hors saison
+import * as I from "../idees/emotes.js"; // hors-série : même moteur, mais hors saison
 import { ajouteAttitudes } from "../lobbyAttitudes.js";
 import { QUEUES } from "./poses.js";
 
