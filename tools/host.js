@@ -285,6 +285,7 @@ function startGame() {
   const env = { ...process.env, NODE_ENV: "production", PORT: String(PORT), HOST: "127.0.0.1", SERVER_ID: INFO.id, ACCOUNTS_FILE: F("accounts.json"), PROTO_HUBS: hubs().join(",") };
   for (const k of ["DEV_TOOLS", "RENDER", "DATABASE_URL", "RENDER_SERVICE_ID", "SAVE_SECRET", "SAVE_SECRETS", "HOST_KEY", "REVOKED_HOSTS", "GAME_SERVERS"]) delete env[k];
   if (cfg.secret) { env.SAVE_SECRET = cfg.secret; if (cfg.old) env.SAVE_SECRETS = cfg.old; } else env.HOST_KEY = cfg.key;
+  if (cfg.direct === false) env.DIRECT = "0"; // « "direct": false » dans host.json : tout le monde passe par le tunnel
   const me = game = fork(path.join(ROOT, "src", "index.js"), [], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe", "ipc"], windowsHide: true });
   tellSelf();
   const out = d => String(d).split(/\r?\n/).forEach(l => { if (/[A-Za-zÀ-ÿ]{3}/.test(l) && !/colyseus|sponsor|star on GitHub|Multiplayer Framework/i.test(l)) log(`${C.dim}[jeu]${C.off} ${l.trim()}`); });

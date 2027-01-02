@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { settings, onSettingsChange, saveSettings, invPrefs, QUALITY, gfx, gfxLevel, ultraOn, aaOf, aaRatios, advanced, postActive, keyLabel } from "./settings.js";
 import { FrameWindow } from "./frameTiming.js";
 import { audio } from "./audio.js";
-import { net } from "./net.js";
+import { net, direct } from "./net.js";
 import { Character, loadCharacterAssets, EMOTES, SKINS, skinArt, setSkinSize } from "./character.js";
 import { Minuit } from "./minuit.js";
 import HEIST from "../../shared/heist.js";
@@ -353,12 +353,12 @@ const HOST_DL = () => `${httpOf(SERVERS.list[0]?.url || serverEndpoint())}/heber
 const pingQ = ms => ms < 70 ? "good" : ms < 140 ? "mid" : "bad";
 /** Ping d'un serveur : écho WebSocket (/__ping), le vrai chemin des messages du jeu. À travers un tunnel (serveur maison),
  *  une requête HTTP coûte bien plus cher qu'un message : la mesure HTTP sert seulement de repli (anciens serveurs). */
-function wsPing(url) {
+function wsPing(url, Ws = WebSocket) {
   return new Promise(res => {
     let ws = null, t0 = 0, n = 0, best = Infinity, fin = false, timer = 0;
     const done = v => { if (fin) return; fin = true; clearTimeout(timer); try { ws?.close(); } catch {} res(v); };
     timer = setTimeout(() => done(best < Infinity ? Math.round(best) : null), 4500);
-    try { ws = new WebSocket(`${String(url).replace(/[/]+$/, "")}/__ping`); } catch { return done(null); }
+    try { ws = new Ws(`${String(url).replace(/[/]+$/, "")}/__ping`); } catch { return done(null); }
     const send = () => { t0 = performance.now(); ws.send("p" + n); };
     ws.onopen = send;
     ws.onmessage = e => { if (e.data !== "p" + n) return done(null); best = Math.min(best, performance.now() - t0); if (++n < 4) send(); else done(Math.round(best)); };
@@ -366,7 +366,14 @@ function wsPing(url) {
     ws.onclose = () => done(best < Infinity ? Math.round(best) : null);
   });
 }
-async function pingOne(u) { const url = net.route(u), direct = url !== u; if (direct) { const d = await wsPing(url); if (d != null) return d; net.locaux.delete(String(u).replace(/[/]+$/, "")); return pingOne(u); } const ms = await wsPing(url); return ms != null ? ms : httpPing(url); }
+async function pingOne(u) { const url = net.route(u), direct = url !== u; if (direct) { const d = await wsPing(url); if (d != null) return d; net.locaux.delete(String(u).replace(/[/]+$/, "")); return pingOne(u); } const ms = await viaMaison(u, url); return ms != null ? ms : httpPing(url); }
+/** Serveur maison d'un pote : on essaie la liaison directe, et on ne la garde que si elle bat le tunnel. */
+async function viaMaison(u, url) {
+  if (!serverOf(u).live) return wsPing(url);
+  const [pret, tunnel] = await Promise.all([direct.tente(url, net.token), wsPing(url, direct.Tunnel).then(ms => { if (ms != null && !direct.relie(url)) serverPings.set(u, ms); return ms; })]); if (!pret) return tunnel;
+  const d = await wsPing(url); if (d != null && (tunnel == null || d <= tunnel + 2)) return d;
+  if (!net.social && !net.game) direct.coupe(url, 10); return d ?? tunnel;
+}
 /** Repli : meilleur de 3 allers-retours HTTP (null = injoignable ou en veille). */
 async function httpPing(url) {
   let best = Infinity;
@@ -411,7 +418,7 @@ function pickedServer() {
 /** Au démarrage : le serveur choisi dans les paramètres, ou le plus rapide en automatique (mesuré pendant le chargement). */
 async function chooseServer() {
   await fetchServerList();
-  await Promise.race([pingAll(), new Promise(r => setTimeout(r, 2200))]);
+  await Promise.race([pingAll(), new Promise(r => setTimeout(r, 2200)).then(() => direct.enCours() && new Promise(r => setTimeout(r, 1800)))]); // une liaison directe en train de s'ouvrir mérite un instant de plus
   if ((settings.server || "auto") !== "auto") {
     const s = pickedServer();
     if (s && (serverPings.get(s.url) !== null || !fastest())) { if (!sameUrl(s.url, net.endpoint)) net.setEndpoint(s.url); return; }
@@ -466,7 +473,7 @@ function renderServerTab() {
     ${!leader ? `<div class="sv-lock">🔒 Tu es dans le groupe de <b>${pesc(leaderName)}</b> : c'est son serveur qui s'applique. Quitte le groupe pour choisir le tien.</div>` : ""}
     <div class="sv-list ${leader ? "" : "locked"}">
       <button class="sv-card ${auto ? "on" : ""}" data-sv="auto"><span class="sv-flag">⚡</span><span class="sv-txt"><b>Automatique</b><small>${b ? `Le plus rapide : ${b.s.flag} ${pesc(b.s.name)}` : "Mesure en cours…"}</small></span>${b ? pingHtml(b.s.url) : `<span class="sv-ping wait">mesure…</span>`}</button>
-      ${list.map(s => `<button class="sv-card ${!auto && sameUrl(picked?.url, s.url) ? "on" : ""}" data-sv="${pesc(s.url)}">${flagHtml(s)}<span class="sv-txt"><b>${pesc(s.name)}${s.live ? ` <em class="sv-live" title="Le PC d'un joueur : disponible tant qu'il est allumé">MAISON</em>` : ""}${sameUrl(s.url, net.endpoint) ? ` <em class="sv-here">CONNECTÉ</em>` : ""}</b><small>${pesc(s.city || httpOf(s.url).replace(/^https?:[/][/]/, ""))}</small></span>${pingHtml(s.url)}</button>`).join("")}
+      ${list.map(s => `<button class="sv-card ${!auto && sameUrl(picked?.url, s.url) ? "on" : ""}" data-sv="${pesc(s.url)}">${flagHtml(s)}<span class="sv-txt"><b>${pesc(s.name)}${s.live ? ` <em class="sv-live" title="Le PC d'un joueur : disponible tant qu'il est allumé">MAISON</em>` : ""}${direct.relie(s.url) ? ` <em class="sv-live" title="Ton PC et ce serveur se parlent sans détour">DIRECT</em>` : ""}${sameUrl(s.url, net.endpoint) ? ` <em class="sv-here">CONNECTÉ</em>` : ""}</b><small>${pesc(s.city || httpOf(s.url).replace(/^https?:[/][/]/, ""))}</small></span>${pingHtml(s.url)}</button>`).join("")}
     </div>
     <div class="sv-host">
       <span class="sv-host-ico">🏠</span>

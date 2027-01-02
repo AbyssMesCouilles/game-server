@@ -1,5 +1,7 @@
 // Connexion au serveur (Colyseus). Le jeu est servi par le serveur lui-même.
+import { direct } from "./direct.js"; // avant colyseus.js
 import { Client } from "colyseus.js";
+export { direct };
 import { serverEndpoint } from "./platform.js";
 import COPIE from "../../shared/copie.js";
 const TOKEN_KEY = "proto.token", NAME_KEY = "proto.name", BACKUP_KEY = "proto.backup";

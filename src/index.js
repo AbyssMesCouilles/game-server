@@ -72,7 +72,7 @@ app.get("/servers", (_req, res) => {
 // (Windows n'a pas de SIGTERM).
 let selfLive = null;
 process.on("message", m => {
-  if (m === "shutdown") gameServer.gracefullyShutdown();
+  if (m === "shutdown") require("./direct").ferme(), gameServer.gracefullyShutdown();
   else if (m && m.self && /^wss?:[/][/][a-z0-9.:-]{3,200}$/.test(m.self.url || "")) selfLive = entry(m.self, { live: true });
 });
 // Version du jeu (le lanceur PC l'affiche ; les serveurs maison suivent le même commit que le serveur principal)
@@ -138,6 +138,9 @@ if (process.env.DEV_TOOLS === "1") app.post("/dev/shot/:name", express.raw({ typ
 });
 // Le jeu (client) est servi par le même serveur : les joueurs ouvrent juste l'adresse.
 app.use(express.static(PUB, { maxAge: 0 }));
+
+// Serveur maison : liaison directe avec les joueurs, sans le détour du tunnel (voir direct.js)
+require("./direct").monte(app, { actif: () => !!selfLive && process.env.DIRECT !== "0", port: PORT, json: express.json({ limit: "24kb" }), adresse: q => String(q.headers["cf-connecting-ip"] || q.socket.remoteAddress || "") });
 
 const httpServer = http.createServer(app);
 const transport = new WebSocketTransport({ server: httpServer, pingInterval: 5000, pingMaxRetries: 3, maxPayload: 128 * 1024 }); // photos de profil (~50 Ko) : la limite par défaut (4 Ko) coupait la connexion
